@@ -5,6 +5,7 @@ import re
 
 from playwright.sync_api import expect
 
+from tests import layout
 from tests.e2e.conftest import PHONE, SCREENSHOT_DIR, box_of
 from tests.e2e.test_layout import horizontal_overflow
 from tests import settings
@@ -110,10 +111,10 @@ def test_a_folders_move_comes_back_from_its_restore(page, wiki, monkeypatch):
     monkeypatch.setattr(settings, "USERS", {"alice": ("pw", "t1"), "bob": ("pw", "t2")})
     page.request.post("/login", form={"username": "alice", "password": "pw"})
     for name in ("p", "q"):
-        wiki.write(f"spaces/~alice/trip/{name}", f"# {name}\n\nThe {name}.\n")
+        wiki.write(layout.own("alice", f"trip/{name}"), f"# {name}\n\nThe {name}.\n")
     wiki.git("add", "-A")
     wiki.git("commit", "-q", "-m", "Create the trip")
-    wiki.git("mv", "spaces/~alice/trip", "trip")
+    wiki.git("mv", layout.own("alice", "trip"), "trip")
     wiki.git("commit", "-q", "-m", "Move spaces/~alice/trip/ to trip/")
     page.goto("/changes")
     rows = page.locator(".changes-row")
@@ -123,4 +124,4 @@ def test_a_folders_move_comes_back_from_its_restore(page, wiki, monkeypatch):
     assert page.url.endswith("/changes"), page.url
     expect(rows.first.locator(".changes-what")).to_have_text(re.compile(r"^Restore spaces/~alice/trip/ from before [0-9a-f]{7}$"))
     expect(page.locator(".changes-move-back")).to_have_count(0)
-    assert wiki.read("spaces/~alice/trip/q") == "# q\n\nThe q.\n" and wiki.read("trip/q") == "# q\n\nThe q.\n"
+    assert wiki.read(layout.own("alice", "trip/q")) == "# q\n\nThe q.\n" and wiki.read("trip/q") == "# q\n\nThe q.\n"

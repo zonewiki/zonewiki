@@ -8,6 +8,7 @@ import pytest
 from playwright.sync_api import expect
 
 from conftest import make_list
+from tests import layout
 from tests import said as say
 from tests import settings
 
@@ -21,7 +22,7 @@ def alice(page, wiki, monkeypatch):
     monkeypatch.setattr(settings, "USERS", {name: ("pw", "") for name in ("alice", "bob")})
     monkeypatch.setattr(settings, "USER_SETTINGS", {"alice": {"groups": "dev"}})
     wiki.write("garden", GARDEN)
-    wiki.write("spaces/dev/plan", "# Plan\n\n## Goals\n\nShip.\n")
+    wiki.write(layout.space("dev", "plan"), "# Plan\n\n## Goals\n\nShip.\n")
     page.request.post("/login", form={"username": "alice", "password": "pw"})
     make_list(page, "team")
     return page
@@ -135,7 +136,7 @@ def test_a_point_on_a_groups_page_says_when_more_people_see_the_list(alice):
 
 
 def test_a_page_of_your_own_has_no_discuss(alice, wiki):
-    wiki.write("spaces/~alice/diary", "# Diary\n\n## Monday\n\nMine.\n")
+    wiki.write(layout.own("alice", "diary"), "# Diary\n\n## Monday\n\nMine.\n")
     alice.goto("/page/spaces/~alice/diary")
     alice.locator(".page-header .page-menu-btn").click()
     expect(alice.get_by_role("menuitem", name="Print…")).to_be_visible()

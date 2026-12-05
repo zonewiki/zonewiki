@@ -17,6 +17,7 @@ from pathlib import Path
 import pytest
 
 from tests import goserver, settings
+from tests import layout
 from tests.conftest import HOST, create_task, write_page
 from tests.goserver import GoClient, GoServer, binary
 
@@ -58,8 +59,8 @@ def source(git_wiki_dir, monkeypatch, tmp_path_factory):
     monkeypatch.setattr(settings, "CONFIG_FILE", "storage-max = 1GB\nnotice = Moving soon\n")
     wiki = git_wiki_dir
     write_page(wiki, "garden/roses", "# Roses\n\nPrune in March.\n")
-    write_page(wiki, "spaces/~alice/secret", "# Secret\n\nOnly Alice.\n")
-    (wiki / "_assets" / "pic.bin").write_bytes(bytes(range(256)) * 4)
+    write_page(wiki, layout.own("alice", "secret"), "# Secret\n\nOnly Alice.\n")
+    (wiki / layout.uploads() / "pic.bin").write_bytes(bytes(range(256)) * 4)
     with GoClient(tmp_path_factory.mktemp("go") / "source.log") as c:
         c.live.ensure()
         assert login(c, "alice").status_code == 302
@@ -641,7 +642,7 @@ class TestSpacesMove:
             '{"at":"2026-11-01T10:00:00Z","by":"alice","space":"dev","added":["@dev:writes","alice:owns"]}\n')
         config = source / ".zone" / "config"
         config.write_text(config.read_text().replace("[user alice]", "[user alice]\ngroups = dev", 1))
-        write_page(source, "spaces/dev/plan", "# Plan\n\nThe dev plan.\n")
+        write_page(source, layout.space("dev", "plan"), "# Plan\n\nThe dev plan.\n")
         commit(source, "Dev's plan")
         return source
 

@@ -9,6 +9,7 @@ import time
 
 import pytest
 
+from tests import layout
 from tests import said as say
 from tests import settings
 from tests.conftest import HOST
@@ -262,7 +263,7 @@ def test_an_upload_ticket_has_no_more_than_its_user_has_now(client, config, wiki
     def ticket():
         resp = client.post("/mcp", headers={**HOST, "Authorization": "Bearer alice-token"}, json={
             "jsonrpc": "2.0", "id": 1, "method": "tools/call",
-            "params": {"name": "upload_file", "arguments": {"filename": "plan.txt", "page": "spaces/~alice/diary"}}})
+            "params": {"name": "upload_file", "arguments": {"filename": "plan.txt", "page": layout.own("alice", "diary")}}})
         text = resp.get_json()["result"]["content"][0]["text"]
         assert say.who_opens_own("alice") in text
         return text.split("Bearer ")[1].split("'")[0]
@@ -279,4 +280,4 @@ def test_an_upload_ticket_has_no_more_than_its_user_has_now(client, config, wiki
     write(config, user("alice", "alice-pw", "alice-token") + "disabled = true\n" + user("bob", "bob-pw") + "role = admin\n")
     assert until(lambda: mcp(client, "alice-token").status_code == 401)
     assert send(third).status_code == 401
-    assert sorted(p.name for p in (wiki_dir / "spaces/~alice/_assets").iterdir()) == ["plan.txt"]
+    assert sorted(p.name for p in (wiki_dir / layout.uploads(layout.own("alice"))).iterdir()) == ["plan.txt"]

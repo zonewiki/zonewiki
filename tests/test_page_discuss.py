@@ -9,6 +9,7 @@ import re
 
 import pytest
 
+from tests import layout
 from tests import settings
 from tests.conftest import HOST, make_list, write_page
 
@@ -28,8 +29,8 @@ def alice(client, wiki_dir, monkeypatch):
     monkeypatch.setattr(settings, "USERS", dict(USERS))
     monkeypatch.setattr(settings, "USER_SETTINGS", dict(USER_SETTINGS))
     write_page(wiki_dir, "garden", "# Garden\n\n## Beds\n\nSoil.\n\n## Paths\n\nGravel.\n")
-    write_page(wiki_dir, "spaces/dev/plan", "# Plan\n\n## Goals\n\nShip.\n")
-    write_page(wiki_dir, "spaces/~alice/diary", "# Diary\n\nMine.\n")
+    write_page(wiki_dir, layout.space("dev", "plan"), "# Plan\n\n## Goals\n\nShip.\n")
+    write_page(wiki_dir, layout.own("alice", "diary"), "# Diary\n\nMine.\n")
     login(client, "alice")
     make_list(client, "team", headers=HOST)
     return client
@@ -79,11 +80,11 @@ def test_a_page_others_read_has_discuss_in_its_menu(alice):
     assert discuss_item(view(alice, "garden")) == ("garden", "Garden", "", "main")
     # A group's page names its group: the dialog says when a list is seen by
     # more people, offers its lists first and makes a new one there.
-    assert discuss_item(view(alice, "spaces/dev/plan")) == ("spaces/dev/plan", "Plan", "dev", "dev")
+    assert discuss_item(view(alice, layout.space("dev", "plan"))) == (layout.space("dev", "plan"), "Plan", "dev", "dev")
 
 
 def test_a_page_of_your_own_has_nobody_to_discuss_with(alice):
-    assert discuss_item(view(alice, "spaces/~alice/diary")) is None
+    assert discuss_item(view(alice, layout.own("alice", "diary"))) is None
     # Nor a note, which is yours alone.
     slug = alice.post("/api/notes", data={"title": "Idea"}, headers=HOST).get_json()["slug"]
     assert discuss_item(view(alice, slug)) is None
@@ -166,7 +167,7 @@ def test_read_page_says_what_is_raised_on_the_page(alice):
     text, err = tool(alice, "read_page", slug="garden", heading="Paths")
     assert not err and "Is the soil still right?" in text
     # A page nothing is raised on says nothing of it.
-    text, err = tool(alice, "read_page", slug="spaces/dev/plan")
+    text, err = tool(alice, "read_page", slug=layout.space("dev", "plan"))
     assert not err and "Open tasks that link" not in text
 
 

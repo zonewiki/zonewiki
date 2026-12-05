@@ -11,6 +11,7 @@ import subprocess
 
 import pytest
 
+from tests import layout
 from tests import settings
 from tests.conftest import HOST
 from tests.test_git import commit_messages, save
@@ -98,7 +99,7 @@ def test_no_commit_and_no_page_is_changed_by_being_told(alice, smtp, wiki_dir):
 
 def test_only_who_reads_the_page_is_told(alice, smtp, wiki_dir):
     mail_on(alice, "bob", "mentioned")
-    save(alice, "spaces/~alice/diary", "# Diary\n\n@bob must never know.\n")
+    save(alice, layout.own("alice", "diary"), "# Diary\n\n@bob must never know.\n")
     assert kept(wiki_dir, "bob") == {}
     login(alice, "bob")
     assert bell(alice) == 0 and rows(alice) == []
@@ -107,8 +108,8 @@ def test_only_who_reads_the_page_is_told(alice, smtp, wiki_dir):
     login(alice, "alice")
     save(alice, "open", "# Open\n\n@bob\n")
     mails(smtp, 1)
-    (wiki_dir / "spaces/~alice").mkdir(parents=True, exist_ok=True)
-    (wiki_dir / "open.md").rename(wiki_dir / "spaces/~alice/open.md")
+    (wiki_dir / layout.own("alice")).mkdir(parents=True, exist_ok=True)
+    (wiki_dir / "open.md").rename(wiki_dir / layout.own("alice", "open.md"))
     login(alice, "bob")
     assert bell(alice) == 0 and rows(alice) == []
 
@@ -220,7 +221,7 @@ def test_a_name_that_tells_is_a_chip(alice, smtp, wiki_dir):
     assert '<span class="mention mention-me" title="That is you">@bob</span>, <span class="mention">@Carol</span>' in html
     # On her private page nobody else is told: only her own name is a chip.
     login(alice, "alice")
-    save(alice, "spaces/~alice/diary", "# Diary\n\n@bob and @alice.\n")
+    save(alice, layout.own("alice", "diary"), "# Diary\n\n@bob and @alice.\n")
     html = alice.get("/page/spaces/~alice/diary", headers=HOST).get_data(as_text=True)
     assert '@bob and <span class="mention mention-me" title="That is you">@alice</span>.' in html
     # The editor's preview shows what the page will.
@@ -242,8 +243,8 @@ def test_the_completion_offers_who_reads_the_page(alice, smtp, wiki_dir):
     login(alice, "bob")
     assert names(alice, "roadmap") == ["alice", "carol", "dan"]
     # His private page: nobody would be told. Someone else's: nothing is said.
-    assert names(alice, "spaces/~bob/notes") == []
-    assert names(alice, "spaces/~alice/diary") == []
+    assert names(alice, layout.own("bob", "notes")) == []
+    assert names(alice, layout.own("alice", "diary")) == []
     # A task's text (no page): who a task can be given to.
     assert names(alice) == ["alice", "dan"] and names(alice, "") == ["alice", "dan"]
     assert names(alice, "../etc/passwd") == []

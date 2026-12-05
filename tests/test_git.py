@@ -13,6 +13,7 @@ from pathlib import Path
 
 import pytest
 
+from tests import layout
 from tests import settings
 from tests.conftest import HOST, git_setup, write_page
 from tests.goserver import GoServer, _flags, _settings
@@ -211,9 +212,9 @@ class TestHomePage:
 class TestTasksFolder:
 
     def test_a_new_wiki_gets_the_folder_on_first_write(self, client, wiki_dir):
-        (wiki_dir / "_tasks").rmdir()   # as in a wiki without tasks yet
+        (wiki_dir / layout.tasks()).rmdir()   # as in a wiki without tasks yet
         client.post("/api/tasks", json={"title": "First"}, headers=HOST)
-        assert (wiki_dir / "_tasks" / "tasks.json").exists()
+        assert (wiki_dir / layout.tasks() / "tasks.json").exists()
         assert not list(wiki_dir.glob("_deck*.json"))
 
 
@@ -522,7 +523,7 @@ class TestDeletedPages:
         assert deleted_pages(client) == []
 
     def test_deleted_assets_not_listed(self, client, wiki_dir):
-        (wiki_dir / "_assets" / "note.md").write_text("x", encoding="utf-8")
+        (wiki_dir / layout.uploads() / "note.md").write_text("x", encoding="utf-8")
         git(wiki_dir, "add", "_assets/note.md")
         git(wiki_dir, "commit", "-qm", "add")
         git(wiki_dir, "rm", "-q", "_assets/note.md")
@@ -634,7 +635,7 @@ class TestUncommitted:
 
     def test_lists_modified_page_and_untracked_asset(self, client, wiki_dir):
         client.post("/api/save/index", data={"content": "# Home\n\nedit\n"}, headers=HOST)
-        (wiki_dir / "_assets" / "pic.png").write_bytes(b"png")
+        (wiki_dir / layout.uploads() / "pic.png").write_bytes(b"png")
         entries = {e["filepath"]: e for e in client.get("/api/uncommitted", headers=HOST).get_json()}
         assert entries["index.md"] == {"slug": "index", "title": "Home", "filepath": "index.md"}
         assert entries["_assets/pic.png"]["slug"] is None
@@ -674,7 +675,7 @@ class TestUncommitted:
         # Regression: git quotes such names in plain --porcelain output
         # ("_assets/my \303\274.pdf"), so the list showed the quoted name and
         # committing it failed.
-        (wiki_dir / "_assets" / "my ü.pdf").write_bytes(b"pdf")
+        (wiki_dir / layout.uploads() / "my ü.pdf").write_bytes(b"pdf")
         entries = client.get("/api/uncommitted", headers=HOST).get_json()
         assert [e["filepath"] for e in entries] == ["_assets/my ü.pdf"]
         resp = client.post("/api/commit-file", json={"filepath": "_assets/my ü.pdf"}, headers=HOST)
@@ -693,7 +694,7 @@ class TestUncommitted:
         assert is_clean(wiki_dir)
 
     def test_commit_file_asset_message(self, client, wiki_dir):
-        (wiki_dir / "_assets" / "pic.png").write_bytes(b"png")
+        (wiki_dir / layout.uploads() / "pic.png").write_bytes(b"png")
         client.post("/api/commit-file", json={"filepath": "_assets/pic.png"}, headers=HOST)
         assert commit_messages(wiki_dir)[0] == "Update _assets/pic.png"
 

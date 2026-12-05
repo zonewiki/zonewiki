@@ -11,6 +11,7 @@ from urllib.parse import parse_qs, urlencode, urlsplit
 
 import pytest
 
+from tests import layout
 from tests import settings
 from tests.conftest import HOST
 
@@ -350,7 +351,7 @@ class TestTokens:
         access, refresh = tokens["access_token"], tokens["refresh_token"]
         bob.cookies.clear()   # the assistant has no session, only its token
         status, text = mcp(bob, access, "write_page", note=True, slug="From Claude", content="Hello\n")
-        assert status == 200 and list((wiki_dir / "spaces/~bob").glob("*from-claude*")), text
+        assert status == 200 and list((wiki_dir / layout.own("bob")).glob("*from-claude*")), text
         # Kept as hashes, owner only, beside the other state.
         kept = (wiki_dir / ".zone" / "grants").read_text()
         assert access not in kept and refresh not in kept and client_id not in kept
@@ -721,7 +722,7 @@ class TestReadOnly:
         resp = bob.post("/api/upload", headers={**HOST, "Authorization": f"Bearer {tokens['access_token']}"},
                         data={"file": (io.BytesIO(b"x"), "x.png")})
         assert resp.status_code == 403 and b"only reads" in resp.data
-        assert not (wiki_dir / "_assets/x.png").exists()
+        assert not (wiki_dir / layout.uploads(layout.MAIN, "x.png")).exists()
 
     def test_it_stays_read_only_through_a_refresh(self, bob, wiki_dir):
         client_id, tokens = connect_to_read(bob, "bob-pw")
@@ -786,12 +787,12 @@ class TestChange:
         assert "/read-only" not in body and "Make read-only" not in body
 
     def test_taking_away_needs_no_password_and_holds_for_its_tokens(self, bob, wiki_dir):
-        (wiki_dir / "spaces/~bob").mkdir(parents=True)
-        (wiki_dir / "spaces/~bob/diary.md").write_text("# Diary\n\nquillwort\n")
+        (wiki_dir / layout.own("bob")).mkdir(parents=True)
+        (wiki_dir / layout.own("bob", "diary.md")).write_text("# Diary\n\nquillwort\n")
         client_id, tokens = connect(bob, "bob-pw")
         gid = grants(wiki_dir)[0]["id"]
         access = tokens["access_token"]
-        assert "quillwort" in mcp(bob, access, "read_page", slug="spaces/~bob/diary")[1]
+        assert "quillwort" in mcp(bob, access, "read_page", slug=layout.own("bob", "diary"))[1]
         resp = change(bob, gid, may="read", see=["space:main"])
         assert resp.status_code == 303 and resp.headers["Location"] == "/assistant?done=change"
         assert "Changed what that assistant may do and see" in bob.get(resp.headers["Location"], headers=HOST).data.decode()
@@ -799,7 +800,7 @@ class TestChange:
         # The token it has is asked with what was chosen, from its next call.
         text, refused = mcp_error(bob, access, "write_page", slug="x", content="x")
         assert refused and "only reads" in text and not (wiki_dir / "x.md").exists()
-        assert "quillwort" not in mcp(bob, access, "read_page", slug="spaces/~bob/diary")[1]
+        assert "quillwort" not in mcp(bob, access, "read_page", slug=layout.own("bob", "diary"))[1]
         assert "write_page" not in tool_names(bob, access)
         # And so is every refresh.
         fresh = token(bob, grant_type="refresh_token", refresh_token=tokens["refresh_token"], client_id=client_id).get_json()

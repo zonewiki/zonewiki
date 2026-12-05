@@ -9,6 +9,7 @@ from datetime import date, timedelta
 
 import pytest
 
+from tests import layout
 from tests import settings
 from tests.conftest import create_task, git_setup, list_page, make_list, preview
 
@@ -136,7 +137,7 @@ class TestValidation:
         assert [e["to"] for e in task["history"] if e["event"] == "due"][-1] == "2026-02-09"
         out = client.post("/api/tasks/batch-update", json={"tasks": [{"id": task["id"], "start_date": "2026-2-1"}]})
         assert out.get_json()[0]["start_date"] == "2026-02-01"
-        stored = (wiki_dir / "_tasks/tasks.json").read_text()
+        stored = (wiki_dir / layout.tasks_file()).read_text()
         assert '"2026-02-09"' in stored and '"2026-02-01"' in stored and "2026-2-" not in stored and "2026-1-" not in stored
         # What is no day stays refused.
         for bad in ("2026-2-30", "2026-13-1", "2026-0-5", "26-1-5", "2026-001-05", "2026-1-5 ", "2026-1-  5"):
@@ -1216,7 +1217,7 @@ class TestConcurrentWriteSafety:
         """A zero-length _deck.json (a torn write) must not be treated as an
         empty list and clobbered — the create is refused with 503."""
         create_task(client, title="Keeper")
-        tasks_file = wiki_dir / "_tasks" / "tasks.json"
+        tasks_file = wiki_dir / layout.tasks() / "tasks.json"
         tasks_file.write_text("", encoding="utf-8")  # simulate a torn write
         resp = create_task(client, title="Would clobber")
         assert resp.status_code == 503
@@ -1225,7 +1226,7 @@ class TestConcurrentWriteSafety:
 
     def test_corrupt_tasks_file_is_not_overwritten(self, client, wiki_dir):
         create_task(client, title="Keeper")
-        tasks_file = wiki_dir / "_tasks" / "tasks.json"
+        tasks_file = wiki_dir / layout.tasks() / "tasks.json"
         tasks_file.write_text("{ this is not json", encoding="utf-8")
         resp = create_task(client, title="Would clobber")
         assert resp.status_code == 503
@@ -1233,7 +1234,7 @@ class TestConcurrentWriteSafety:
 
     def test_genuinely_empty_tasks_still_creates(self, client, wiki_dir):
         """An empty tasks is stored as '[]', which must still accept new tasks."""
-        tasks_file = wiki_dir / "_tasks" / "tasks.json"
+        tasks_file = wiki_dir / layout.tasks() / "tasks.json"
         tasks_file.write_text("[]", encoding="utf-8")
         resp = create_task(client, title="First")
         assert resp.status_code == 201
@@ -1254,7 +1255,7 @@ class TestConcurrentWriteSafety:
         for t in threads:
             t.join()
 
-        titles = [t["title"] for t in json.loads((wiki_dir / "_tasks" / "tasks.json").read_text())]
+        titles = [t["title"] for t in json.loads((wiki_dir / layout.tasks() / "tasks.json").read_text())]
         assert len(titles) == threads_n * per_thread
         assert len(set(titles)) == threads_n * per_thread
 
@@ -1267,7 +1268,7 @@ class TestConcurrentWriteSafety:
         def reader():
             while not stop.is_set():
                 try:
-                    raw = (wiki_dir / "_tasks" / "tasks.json").read_text(encoding="utf-8")
+                    raw = (wiki_dir / layout.tasks() / "tasks.json").read_text(encoding="utf-8")
                 except FileNotFoundError:
                     continue  # not created yet, before the first write
                 if raw == "":
@@ -1676,7 +1677,7 @@ class TestFileFormat:
                               env=settings.GIT_ENV).stdout.splitlines()
 
     def test_rewritten_once_at_start(self, git_wiki_dir, tmp_path_factory):
-        tasks = git_wiki_dir / "_tasks" / "tasks.json"
+        tasks = git_wiki_dir / layout.tasks() / "tasks.json"
         tasks.write_text(json.dumps(self.OLD, indent=2), encoding="utf-8")
         subprocess.run(["git", "add", "-A"], cwd=git_wiki_dir, env=settings.GIT_ENV, check=True)
         subprocess.run(["git", "commit", "-qm", "old"], cwd=git_wiki_dir, env=settings.GIT_ENV, check=True)
@@ -1691,15 +1692,15 @@ class TestFileFormat:
         assert self.log(git_wiki_dir) == before
 
     def test_unknown_keys_survive_an_edit(self, client, wiki_dir):
-        (wiki_dir / "_tasks" / "tasks.json").write_text(json.dumps(self.OLD), encoding="utf-8")
+        (wiki_dir / layout.tasks() / "tasks.json").write_text(json.dumps(self.OLD), encoding="utf-8")
         resp = client.put("/api/tasks/a1", json={"title": "New"})
         assert resp.get_json()["blocked_by"] == ["x"]
-        task = json.loads((wiki_dir / "_tasks" / "tasks.json").read_text(encoding="utf-8"))[0]
+        task = json.loads((wiki_dir / layout.tasks() / "tasks.json").read_text(encoding="utf-8"))[0]
         assert task["title"] == "New" and task["blocked_by"] == ["x"]
 
     def test_text_is_written_as_it_is(self, client, wiki_dir):
         create_task(client, title="Fix <b> & “quotes” ü")
-        raw = (wiki_dir / "_tasks" / "tasks.json").read_text(encoding="utf-8")
+        raw = (wiki_dir / layout.tasks() / "tasks.json").read_text(encoding="utf-8")
         assert '"title": "Fix <b> & “quotes” ü"' in raw
 
 
@@ -1719,12 +1720,12 @@ def last_month():
 def closed_files(wiki_dir):
     """The closed tasks' files and the ids each holds, as the files have them."""
     return {p.name: [t["id"] for t in json.loads(p.read_text(encoding="utf-8"))]
-            for p in sorted((wiki_dir / "_tasks").glob("closed*.json"))}
+            for p in sorted((wiki_dir / layout.tasks()).glob("closed*.json"))}
 
 
 def write_closed(wiki_dir, name, tasks):
-    (wiki_dir / "_tasks").mkdir(exist_ok=True)
-    (wiki_dir / "_tasks" / name).write_text(json.dumps(tasks), encoding="utf-8")
+    (wiki_dir / layout.tasks()).mkdir(exist_ok=True)
+    (wiki_dir / layout.tasks() / name).write_text(json.dumps(tasks), encoding="utf-8")
 
 
 def wiki_git(wiki_dir, *args):
@@ -1734,7 +1735,7 @@ def wiki_git(wiki_dir, *args):
 
 class TestClosedArchive:
     def _seed_completed(self, wiki_dir, tasks):
-        (wiki_dir / "_tasks" / "closed.json").write_text(
+        (wiki_dir / layout.tasks() / "closed.json").write_text(
             json.dumps(tasks), encoding="utf-8")
 
     def test_old_months_rolled_into_archives(self, client, wiki_dir, tmp_path_factory):
@@ -1752,9 +1753,9 @@ class TestClosedArchive:
             f"closed-{year-2}-05.json": ["old1"], f"closed-{year-1}-11.json": ["old2", "old3"],
             f"closed-{last_month()}.json": ["last"], "closed.json": ["new1", "undated"]}
         # A second start has nothing to do.
-        before = {p.name: p.read_bytes() for p in (wiki_dir / "_tasks").iterdir()}
+        before = {p.name: p.read_bytes() for p in (wiki_dir / layout.tasks()).iterdir()}
         git_setup(tmp_path_factory)
-        assert {p.name: p.read_bytes() for p in (wiki_dir / "_tasks").iterdir()} == before
+        assert {p.name: p.read_bytes() for p in (wiki_dir / layout.tasks()).iterdir()} == before
 
     def test_archive_merges_into_existing_file(self, client, wiki_dir, tmp_path_factory):
         year = date.today().year
@@ -1771,7 +1772,7 @@ class TestClosedArchive:
             {"id": "new1", "title": "Recent", "closed_at": this_month()},
         ])
         git_setup(tmp_path_factory)   # a start archives
-        assert not list((wiki_dir / "_tasks").glob("closed-*.json"))
+        assert not list((wiki_dir / layout.tasks()).glob("closed-*.json"))
 
     def test_archived_tasks_stay_searchable(self, client, wiki_dir, tmp_path_factory):
         year = date.today().year
@@ -1792,7 +1793,7 @@ class TestClosedArchive:
             {"id": "old", "title": "Old", "closed_at": f"{year-1}-06-15T10:00:00"},
             {"id": "old2", "title": "Beside it", "closed_at": f"{year-1}-06-16T10:00:00"}])
         write_closed(wiki_dir, f"closed-{year-2}-05.json", [])
-        broken = wiki_dir / "_tasks" / f"closed-{year-2}-05.json"
+        broken = wiki_dir / layout.tasks() / f"closed-{year-2}-05.json"
         broken.write_text("not json", encoding="utf-8")
         a, b = (create_task(client, title=t).get_json()["id"] for t in ("One", "Two"))
         post = lambda route, **body: client.post(f"/api/tasks/{route}", json=body)
@@ -1811,7 +1812,7 @@ class TestClosedArchive:
         assert open_now["old"]["title"] == "Old, again" and open_now["old"]["tags"] == ["seen"]
         assert open_now[a]["title"] == "One, again"
         # The archive keeps the task the batches didn't name; the broken one is as it was.
-        held = lambda name: [t["id"] for t in json.loads((wiki_dir / "_tasks" / name).read_text(encoding="utf-8"))]
+        held = lambda name: [t["id"] for t in json.loads((wiki_dir / layout.tasks() / name).read_text(encoding="utf-8"))]
         assert held(f"closed-{year-1}-06.json") == ["old2"]
         assert held("closed.json") == []
         assert broken.read_text(encoding="utf-8") == "not json"
@@ -1823,10 +1824,10 @@ class TestClosedByYear:
 
     def _seed(self, wiki_dir):
         year = date.today().year
-        (wiki_dir / "_tasks" / f"closed-{year-1}-05.json").write_text(json.dumps([
+        (wiki_dir / layout.tasks() / f"closed-{year-1}-05.json").write_text(json.dumps([
             {"id": "old", "title": "Last year", "closed_at": f"{year-1}-05-01T10:00:00"},
         ]), encoding="utf-8")
-        (wiki_dir / "_tasks" / "closed.json").write_text(json.dumps([
+        (wiki_dir / layout.tasks() / "closed.json").write_text(json.dumps([
             {"id": "new", "title": "This year", "closed_at": this_month()},
         ]), encoding="utf-8")
         return year
@@ -1845,7 +1846,7 @@ class TestClosedByYear:
         # A year change without a restart: last year's task is still in the
         # current file, but belongs to last year's view.
         year = date.today().year
-        (wiki_dir / "_tasks" / "closed.json").write_text(json.dumps([
+        (wiki_dir / layout.tasks() / "closed.json").write_text(json.dumps([
             {"id": "old", "title": "Old", "closed_at": f"{year-1}-12-31T10:00:00"},
             {"id": "new", "title": "New", "closed_at": f"{year}-01-01T10:00:00"},
         ]), encoding="utf-8")
@@ -1857,7 +1858,7 @@ class TestClosedByYear:
     def test_completed_years_per_list(self, client, wiki_dir):
         year = self._seed(wiki_dir)
         make_list(client, "groceries")
-        arch = wiki_dir / "_tasks" / f"closed-{year-2}-05.json"
+        arch = wiki_dir / layout.tasks() / f"closed-{year-2}-05.json"
         arch.write_text(json.dumps([{"id": "g", "title": "Milk", "list": "groceries",
                                      "closed_at": f"{year-2}-05-01T10:00:00"}]), encoding="utf-8")
         years = lambda q: client.get("/api/tasks/closed-years" + q).get_json()["years"]  # noqa: E731
@@ -1869,10 +1870,10 @@ class TestClosedByYear:
         year = self._seed(wiki_dir)
         resp = client.put("/api/tasks/old", json={"title": "Renamed"})
         assert resp.status_code == 200
-        arch = wiki_dir / "_tasks" / f"closed-{year-1}-05.json"
+        arch = wiki_dir / layout.tasks() / f"closed-{year-1}-05.json"
         assert self._ids(arch) == ["old"]
         assert json.loads(arch.read_text(encoding="utf-8"))[0]["title"] == "Renamed"
-        assert self._ids(wiki_dir / "_tasks" / "closed.json") == ["new"]
+        assert self._ids(wiki_dir / layout.tasks() / "closed.json") == ["new"]
 
     def test_reopen_moves_task_out_of_archive(self, client, wiki_dir):
         year = self._seed(wiki_dir)
@@ -1892,19 +1893,19 @@ class TestClosedByYear:
         assert tagged[0]["tags"] == ["x"]
         done = client.post("/api/tasks/batch-complete", json={"ids": ["old"], "completed": False}).get_json()
         assert [t["id"] for t in done] == ["old"] and done[0]["tags"] == ["x"] and done[0]["closed_at"] is None
-        assert not (wiki_dir / "_tasks" / f"closed-{year-1}-05.json").exists()
+        assert not (wiki_dir / layout.tasks() / f"closed-{year-1}-05.json").exists()
         assert closed_files(wiki_dir) == {"closed.json": ["new"]}
 
     def test_delete_and_restore_archived_task(self, client, wiki_dir):
         year = self._seed(wiki_dir)
-        arch = wiki_dir / "_tasks" / f"closed-{year-1}-05.json"
+        arch = wiki_dir / layout.tasks() / f"closed-{year-1}-05.json"
         snapshot = json.loads(arch.read_text(encoding="utf-8"))[0]
         assert client.delete("/api/tasks/old").status_code == 204
         assert not arch.exists()
         # Undo puts it back into its own month, not this month's file.
         assert client.post("/api/tasks/restore", json={"tasks": [snapshot]}).status_code == 201
         assert self._ids(arch) == ["old"]
-        assert self._ids(wiki_dir / "_tasks" / "closed.json") == ["new"]
+        assert self._ids(wiki_dir / layout.tasks() / "closed.json") == ["new"]
 
     def test_batch_delete_reaches_archives(self, client, wiki_dir):
         year = self._seed(wiki_dir)
@@ -1914,7 +1915,7 @@ class TestClosedByYear:
 
     def test_unchanged_archives_are_not_rewritten(self, client, wiki_dir):
         year = self._seed(wiki_dir)
-        arch = wiki_dir / "_tasks" / f"closed-{year-1}-05.json"
+        arch = wiki_dir / layout.tasks() / f"closed-{year-1}-05.json"
         raw = '[{"id": "old", "title": "Last year", "closed_at": "%d-05-01T10:00:00"}]' % (year - 1)
         arch.write_text(raw, encoding="utf-8")
         create_task(client, title="Unrelated")
@@ -1925,7 +1926,7 @@ class TestClosedByYear:
         # Only closed-YYYY-MM.json is an archive: anything else that matches
         # the prefix is left alone by the split.
         self._seed(wiki_dir)
-        other = wiki_dir / "_tasks" / "closed-backup.json"
+        other = wiki_dir / layout.tasks() / "closed-backup.json"
         other.write_text(json.dumps([{"id": "b", "title": "B", "closed_at": "2001-01-01T00:00:00"}]),
                          encoding="utf-8")
         client.put("/api/tasks/new", json={"title": "Edited"})
@@ -1933,7 +1934,7 @@ class TestClosedByYear:
 
     def test_search_links_archived_task_to_its_year(self, client, wiki_dir):
         year = date.today().year
-        (wiki_dir / "_tasks" / f"closed-{year-1}-05.json").write_text(json.dumps([
+        (wiki_dir / layout.tasks() / f"closed-{year-1}-05.json").write_text(json.dumps([
             {"id": "old", "title": "Zephyrscale audit", "closed_at": f"{year-1}-05-01T10:00:00"},
         ]), encoding="utf-8")
         results = client.get("/api/search?q=zephyrscale").get_json()
@@ -1982,13 +1983,13 @@ class TestClosedByMonth:
 
     def test_the_views_are_by_year_whatever_the_files(self, client, wiki_dir):
         year = self._seed(wiki_dir)
-        before = {p.name: p.read_bytes() for p in (wiki_dir / "_tasks").glob("closed*.json")}
+        before = {p.name: p.read_bytes() for p in (wiki_dir / layout.tasks()).glob("closed*.json")}
         want = {"": ["now", "undated"], year: ["now", "undated"], year - 1: ["y1-dec", "y1-may"], year - 2: ["y2-mar", "y2-nov"],
                 year - 3: [], "years": [str(year), str(year - 1), str(year - 2)]}
         assert self._by_year(client, year) == want
         assert client.get("/api/tasks/closed-count").get_json() == {"count": 2}
         # A read files nothing.
-        assert {p.name: p.read_bytes() for p in (wiki_dir / "_tasks").glob("closed*.json")} == before
+        assert {p.name: p.read_bytes() for p in (wiki_dir / layout.tasks()).glob("closed*.json")} == before
         # The first write does (here: of an open task, by the reorder that
         # writes open and closed); the views are what they were.
         done = create_task(client, title="Just done").get_json()["id"]
@@ -2004,7 +2005,7 @@ class TestClosedByMonth:
         """Edit, tag, reopen and close again: tasks of a year's file, a
         month's file and closed.json alike, each write filing by month."""
         year = self._seed(wiki_dir)
-        file = lambda name: {t["id"]: t for t in json.loads((wiki_dir / "_tasks" / name).read_text(encoding="utf-8"))}  # noqa: E731
+        file = lambda name: {t["id"]: t for t in json.loads((wiki_dir / layout.tasks() / name).read_text(encoding="utf-8"))}  # noqa: E731
         # An edit of a task in the year's file: its month's file has it.
         assert client.put("/api/tasks/y2-mar", json={"title": "Renamed", "description": "More"}).status_code == 200
         assert closed_files(wiki_dir) == self._filed(year)
@@ -2043,7 +2044,7 @@ class TestClosedByMonth:
         # Ids as Zonewiki makes them: an import keeps those (and gives a task without one a new one).
         names = ["now", "undated", "y1-dec", "y1-may", "y2-mar", "y2-nov"]
         uid = {name: f"0000000{i}-0000-4000-8000-000000000000" for i, name in enumerate(names)}
-        for path in (wiki_dir / "_tasks").glob("closed*.json"):
+        for path in (wiki_dir / layout.tasks()).glob("closed*.json"):
             path.write_text(json.dumps([{**t, "id": uid[t["id"]]} for t in json.loads(path.read_text())]), encoding="utf-8")
         filed = {name: sorted(uid[i] for i in ids) for name, ids in self._filed(year).items()}
         open_id = create_task(client, title="Open").get_json()["id"]
@@ -2120,14 +2121,14 @@ class TestClosedByMonth:
         write_closed(wiki_dir, f"closed-{year-1}-05.json", [
             {"id": "y1-may", "title": "May, by hand", "closed_at": f"{year-1}-05-01T10:00:00"},
             {"id": "y1-may2", "title": "Added by hand", "closed_at": f"{year-1}-05-02T10:00:00"}])
-        (wiki_dir / "_tasks" / f"closed-{year-2}-03.json").unlink()
+        (wiki_dir / layout.tasks() / f"closed-{year-2}-03.json").unlink()
         got = {t["id"]: t["title"] for t in client.get(f"/api/tasks/closed?year={year-1}").get_json()}
         assert got == {"y1-dec": "New Year's Eve", "y1-may": "May, by hand", "y1-may2": "Added by hand"}
         assert client.put("/api/tasks/y1-may2", json={"tags": ["seen"]}).status_code == 200
         assert client.put("/api/tasks/y2-mar", json={"title": "Gone"}).status_code == 404
         assert closed_files(wiki_dir) == {**{k: v for k, v in self._filed(year).items() if k != f"closed-{year-2}-03.json"},
                                           f"closed-{year-1}-05.json": ["y1-may", "y1-may2"]}
-        text = (wiki_dir / "_tasks" / f"closed-{year-1}-05.json").read_text(encoding="utf-8")
+        text = (wiki_dir / layout.tasks() / f"closed-{year-1}-05.json").read_text(encoding="utf-8")
         assert "May, by hand" in text and '"seen"' in text
 
 class TestMalformedInput:
@@ -2236,7 +2237,7 @@ class TestTagCleaning:
         assert t["tags"] == ["a-b", "c"]
 
     def test_hand_edited_file_is_cleaned_on_read(self, client, wiki_dir):
-        (wiki_dir / "_tasks" / "tasks.json").write_text(json.dumps([
+        (wiki_dir / layout.tasks() / "tasks.json").write_text(json.dumps([
             {"id": "t", "title": "T", "tags": ["locallm xxx", "#x"], "created_at": "2026-01-01T00:00:00"},
         ]), encoding="utf-8")
         [t] = client.get("/api/tasks").get_json()
@@ -2371,7 +2372,7 @@ class TestImportance:
     """A task's importance: high or low; normal is what a task is when nothing says so."""
 
     def _in_file(self, wiki_dir, title):
-        return next(t for t in json.loads((wiki_dir / "_tasks/tasks.json").read_text()) if t["title"] == title)
+        return next(t for t in json.loads((wiki_dir / layout.tasks_file()).read_text()) if t["title"] == title)
 
     def test_set_changed_and_cleared(self, client, wiki_dir):
         plain = create_task(client, title="Plain").get_json()
@@ -2401,7 +2402,7 @@ class TestImportance:
     def test_a_file_edited_by_hand_reads(self, client, wiki_dir):
         tasks = [{"id": f"0000000{i}-0000-4000-8000-000000000000", "title": f"T{i}", "importance": v}
                  for i, v in enumerate(["HIGH", "low", "normal", "urgent", 3])]
-        (wiki_dir / "_tasks/tasks.json").write_text(json.dumps(tasks))
+        (wiki_dir / layout.tasks_file()).write_text(json.dumps(tasks))
         got = {t["title"]: t.get("importance") for t in client.get("/api/tasks").get_json()}
         assert got == {"T0": "high", "T1": "low", "T2": None, "T3": None, "T4": None}
 
@@ -2980,7 +2981,7 @@ def test_the_counts_follow_the_task_files(client, wiki_dir):
     for due, n in ((today, 1), (tomorrow, 0), (today, 1), (tomorrow, 0)):      # the file keeps its size
         assert client.put(f"/api/tasks/{task['id']}", json={"due_date": due}).status_code == 200
         assert count() == n
-    path = wiki_dir / "_tasks" / "tasks.json"
+    path = wiki_dir / layout.tasks() / "tasks.json"
     tasks = json.loads(path.read_text())
     tasks.append(dict(tasks[0], id="by-hand", title="By hand", due_date=today))
     path.write_text(json.dumps(tasks))
@@ -3014,7 +3015,7 @@ def test_a_page_brings_a_short_lists_tasks_only(client, wiki_dir):
     block = lambda: json.loads(client.get("/tasks").get_data(as_text=True)
                                .split('class="tasks-initial">', 1)[1].split("</script>", 1)[0])
     tasks = [{"id": f"t{i}", "title": f"Task {i}", "created_at": "2026-01-01T09:00:00"} for i in range(150)]
-    path = wiki_dir / "_tasks" / "tasks.json"
+    path = wiki_dir / layout.tasks() / "tasks.json"
     path.parent.mkdir(exist_ok=True)
     path.write_text(json.dumps(tasks))
     assert len(block()["tasks"]) == 150

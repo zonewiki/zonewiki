@@ -13,6 +13,7 @@ import pytest
 from playwright.sync_api import expect
 
 from conftest import box_of, make_list, more_menu, say_yes, wait_until
+from tests import layout
 from tests import said as say
 from tests import settings
 
@@ -491,7 +492,7 @@ def test_my_tasks_holds_what_is_mine(alice, wiki):
     dialog.locator("[name=view]").select_option("open")
     with alice.expect_navigation():
         dialog.get_by_role("button", name="Save").click()
-    assert '"mine": {"view": "open"}' in (wiki.root / "spaces/~alice/_tasks/lists.json").read_text()
+    assert '"mine": {"view": "open"}' in (wiki.root / layout.lists_file(layout.own("alice"))).read_text()
     expect(alice.locator(".task-item .task-title")).to_have_count(5)        # it opens on Open now
 
 
@@ -832,7 +833,7 @@ def test_a_spaces_owners_delete_its_tasks_and_comments(alice, wiki, new_page):
     """In the space garden bob owns and alice, the admin, only writes: bob
     has Delete for good… on a closed task alice made and × on her comment;
     alice has neither on his."""
-    path = wiki.root / ".zone/spaces/garden"
+    path = wiki.root / layout.member_list("garden")
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text("members = bob:owns, alice:writes\n")
     path.chmod(0o600)

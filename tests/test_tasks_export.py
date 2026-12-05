@@ -3,6 +3,7 @@ GET /api/tasks/export and POST /api/tasks/import."""
 
 import re
 
+from tests import layout
 from tests.conftest import HOST, create_task, make_list
 
 
@@ -128,7 +129,7 @@ def test_import_into_the_inbox_puts_the_tasks_in_no_list(client, wiki_dir):
     tasks = {t["title"]: t for t in client.get("/api/tasks", headers=HOST).get_json()}
     assert all("list" not in t and "private" not in t for t in tasks.values()) and len(tasks) == 4
     assert [t["title"] for t in export(client, list="inbox").get_json()["tasks"]] == ["Milk", "Salt", "Tea", "Rice"]
-    assert not (wiki_dir / "spaces").exists() and '"general"' not in (wiki_dir / "_tasks/lists.json").read_text()
+    assert not (wiki_dir / "spaces").exists() and '"general"' not in (wiki_dir / layout.lists_file()).read_text()
 
 
 def test_an_undone_delete_goes_back_where_it_was_or_into_the_inbox(client, wiki_dir):
@@ -140,5 +141,5 @@ def test_an_undone_delete_goes_back_where_it_was_or_into_the_inbox(client, wiki_
     assert client.post("/api/tasks/restore", json={"tasks": snaps}, headers=HOST).status_code == 201
     tasks = {t["title"]: t.get("list") for t in client.get("/api/tasks", headers=HOST).get_json()}
     assert tasks == {"Milk": "shop", "Salt": None, "Tea": None, "Rice": None}
-    registry = (wiki_dir / "_tasks/lists.json").read_text()
+    registry = (wiki_dir / layout.lists_file()).read_text()
     assert '"general"' not in registry and '"private"' not in registry and not (wiki_dir / "spaces").exists()

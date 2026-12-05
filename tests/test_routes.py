@@ -15,6 +15,7 @@ from urllib.parse import quote
 
 import pytest
 
+from tests import layout
 from tests import settings
 from tests.conftest import (HOST, backlinks, content_hash, create_task, list_page, make_list, preview, section_fields,
                             task_backlinks, write_page)
@@ -471,10 +472,10 @@ class TestViewPage:
         # end. Not a file that isn't there, one on another site, one in
         # code, one in a folder under _assets/, nor a link to a page.
         (wiki_dir / "_assets/My Deck (v2).pdf").write_bytes(b"%PDF" + b"x" * 2044)
-        (wiki_dir / "_assets/photo.png").write_bytes(b"\x89PNG")
-        (wiki_dir / "_assets/notes.txt").write_bytes(b"hi")
-        (wiki_dir / "_assets/sub").mkdir()
-        (wiki_dir / "_assets/sub/deep.png").write_bytes(b"x")
+        (wiki_dir / layout.uploads(layout.MAIN, "photo.png")).write_bytes(b"\x89PNG")
+        (wiki_dir / layout.uploads(layout.MAIN, "notes.txt")).write_bytes(b"hi")
+        (wiki_dir / layout.uploads(layout.MAIN, "sub")).mkdir()
+        (wiki_dir / layout.uploads(layout.MAIN, "sub/deep.png")).write_bytes(b"x")
         write_page(wiki_dir, "garden", (
             "# Garden\n\n![Beds](/_assets/photo.png)\n\n"
             "The [deck](/_assets/My%20Deck%20(v2).pdf), [again](/_assets/My Deck (v2).pdf) and ![](/_assets/photo.png).\n\n"
@@ -495,7 +496,7 @@ class TestViewPage:
         kinds = {"a.XLSX": "sheet", "b.csv": "sheet", "c.mp4": "media", "d.mp3": "media", "e.zip": "archive",
                  "f.docx": "doc", "g.SVG": "image", "h.bin": "file", "noext": "file"}
         for name in kinds:
-            (wiki_dir / "_assets" / name).write_bytes(b"x")
+            (wiki_dir / layout.uploads() / name).write_bytes(b"x")
         write_page(wiki_dir, "kinds", "# Kinds\n\n" + " ".join(f"[{n}](/_assets/{n})" for n in kinds) + "\n")
         body = client.get("/page/kinds", headers=HOST).get_data(as_text=True)
         foot = body.split('<div class="page-foot">', 1)[1].split("</div>", 1)[0]
@@ -1697,7 +1698,7 @@ class TestApiUpload:
         assert resp.status_code == 200
         url = resp.get_json()["url"]
         assert url.startswith("/_assets/")
-        assert (wiki_dir / "_assets" / "test.png").exists()
+        assert (wiki_dir / layout.uploads() / "test.png").exists()
 
     def test_a_name_with_spaces_gets_a_url_a_link_can_hold(self, client, wiki_dir):
         # Regression: the URL had the name as it is, and "[Deck](/_assets/My Deck (v2).pdf)"
@@ -1708,7 +1709,7 @@ class TestApiUpload:
                            content_type="multipart/form-data", headers=HOST)
         url = resp.get_json()["url"]
         assert url == "/_assets/My%20Deck%20%28v2%29%20f%C3%BCr%20J%C3%B6rg.pdf"
-        assert (wiki_dir / "_assets" / name).read_bytes() == b"%PDF-1.4"      # the file keeps its name
+        assert (wiki_dir / layout.uploads() / name).read_bytes() == b"%PDF-1.4"      # the file keeps its name
         got = client.get(url, headers=HOST)
         assert got.status_code == 200 and got.get_data() == b"%PDF-1.4"
         # As the editor writes it, it is a link that opens the file.
@@ -1718,8 +1719,8 @@ class TestApiUpload:
 
     def test_links_written_with_the_spaces_in_them_work_too(self, client, wiki_dir):
         # What the editor wrote before: such pages needn't be edited.
-        (wiki_dir / "_assets" / "My Deck (v2).pdf").write_bytes(b"%PDF-1.4")
-        (wiki_dir / "_assets" / "plain.pdf").write_bytes(b"%PDF-1.4")
+        (wiki_dir / layout.uploads() / "My Deck (v2).pdf").write_bytes(b"%PDF-1.4")
+        (wiki_dir / layout.uploads() / "plain.pdf").write_bytes(b"%PDF-1.4")
         text = ("# Journey\n\n[the deck](/_assets/My Deck (v2).pdf) and ![shot](/_assets/My Shot 1.png), "
                 "[plain](/_assets/plain.pdf) (see b c.pdf), [half](/_assets/Half%20done file.pdf)\n\n"
                 "`[code](/_assets/My Deck (v2).pdf)`\n")
@@ -1739,7 +1740,7 @@ class TestApiUpload:
 
     def test_upload_conflict_returns_409(self, client, wiki_dir):
         from io import BytesIO
-        (wiki_dir / "_assets" / "existing.png").write_bytes(b"original")
+        (wiki_dir / layout.uploads() / "existing.png").write_bytes(b"original")
         data = {"file": (BytesIO(b"new data"), "existing.png")}
         resp = client.post("/api/upload", data=data, content_type="multipart/form-data", headers=HOST)
         assert resp.status_code == 409
@@ -1747,7 +1748,7 @@ class TestApiUpload:
 
     def test_upload_overwrite(self, client, wiki_dir):
         from io import BytesIO
-        (wiki_dir / "_assets" / "overwrite.txt").write_bytes(b"old")
+        (wiki_dir / layout.uploads() / "overwrite.txt").write_bytes(b"old")
         data = {"file": (BytesIO(b"new"), "overwrite.txt"), "overwrite": "1"}
         resp = client.post("/api/upload", data=data, content_type="multipart/form-data", headers=HOST)
         assert resp.status_code == 200
@@ -1767,7 +1768,7 @@ class TestServeUpload:
     """Uploads must not run scripts with Zonewiki's origin (stored XSS)."""
 
     def put(self, wiki_dir, name, data=b"x"):
-        (wiki_dir / "_assets" / name).write_bytes(data)
+        (wiki_dir / layout.uploads() / name).write_bytes(data)
         return f"/_assets/{name}"
 
     def test_image_is_inline(self, client, wiki_dir):
@@ -2107,7 +2108,7 @@ class TestBodyLimits:
         resp = client.post("/api/upload", headers=HOST, content_type="multipart/form-data",
                            data={"file": (io.BytesIO(b"x" * 2000), "big.bin")})
         assert resp.status_code == 413 and "at most 1 KB" in resp.get_data(as_text=True)
-        assert not (wiki_dir / "_assets" / "big.bin").exists()
+        assert not (wiki_dir / layout.uploads() / "big.bin").exists()
         # Go reads a small body before it answers: sent, though refused on its length.
         status, text = self._raw(client, "/api/upload", {"Content-Length": "2000"}, b"x" * 2000)
         assert status == 413 and "at most 1 KB" in text
@@ -2130,7 +2131,7 @@ class TestStorageMax:
     def full(self, wiki_dir, monkeypatch):
         monkeypatch.setattr(settings, "CONFIG_FILE", "storage-max = 10KB\n")
         # 9.3 KB of the 10 KB: index.md, p and this.
-        (wiki_dir / "_assets" / "big.bin").write_bytes(b"x" * 9500)
+        (wiki_dir / layout.uploads() / "big.bin").write_bytes(b"x" * 9500)
         write_page(wiki_dir, "p", "# P\n")
         return wiki_dir
 
@@ -2183,7 +2184,7 @@ class TestStorageMax:
         assert self.upload(client, b"x" * 2000, "photo.png").status_code == 200
 
     def test_unset_no_limit(self, client, wiki_dir):
-        (wiki_dir / "_assets" / "big.bin").write_bytes(b"x" * 200_000)
+        (wiki_dir / layout.uploads() / "big.bin").write_bytes(b"x" * 200_000)
         assert self.upload(client, b"x" * 2000, "photo.png").status_code == 200
         assert client.get("/edit/new-page", headers=HOST).status_code == 200
 
@@ -2201,7 +2202,7 @@ class TestProduction:
             resp = client.get(path, headers=HOST)
             assert resp.headers["Content-Security-Policy"].endswith("; frame-ancestors 'none'"), path
             assert resp.headers["X-Frame-Options"] == "DENY", path
-        (wiki_dir / "_assets" / "a.pdf").write_bytes(b"%PDF-1.4\n")
+        (wiki_dir / layout.uploads() / "a.pdf").write_bytes(b"%PDF-1.4\n")
         resp = client.get("/_assets/a.pdf", headers=HOST)
         assert resp.headers["Content-Security-Policy"].endswith("; frame-ancestors 'self'")
         assert resp.headers["X-Frame-Options"] == "SAMEORIGIN"
@@ -2260,7 +2261,7 @@ class TestProduction:
         assert "img-src 'self' data: blob: *;" in client.get("/page/index", headers=HOST).headers["Content-Security-Policy"]
 
     def test_framing_rule_joins_an_existing_policy(self, client, wiki_dir):
-        (wiki_dir / "_assets" / "x.svg").write_text("<svg xmlns='http://www.w3.org/2000/svg'/>")
+        (wiki_dir / layout.uploads() / "x.svg").write_text("<svg xmlns='http://www.w3.org/2000/svg'/>")
         csp = client.get("/_assets/x.svg", headers=HOST).headers["Content-Security-Policy"]
         assert csp.startswith("sandbox; default-src 'none'") and csp.endswith("; frame-ancestors 'self'")
 
@@ -2529,7 +2530,7 @@ class TestRenameUpdatesAllReferences:
     def test_rename_without_tasks_files_does_not_create_them(self, client, wiki_dir):
         write_page(wiki_dir, "old", "# Old\n")
         self.rename(client, "old", "new")
-        assert not (wiki_dir / "_tasks" / "tasks.json").exists()
+        assert not (wiki_dir / layout.tasks() / "tasks.json").exists()
 
 
 # ===========================================================================

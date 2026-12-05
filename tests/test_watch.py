@@ -10,6 +10,7 @@ import re
 
 import pytest
 
+from tests import layout
 from tests import settings
 from tests.conftest import HOST, move_yes
 from tests.test_git import commit_messages, save
@@ -237,37 +238,37 @@ def test_a_folders_move_carries_the_watches_of_what_moved(alice, wiki_dir):
 
 def test_nothing_of_a_page_you_may_not_see(alice, wiki_dir):
     login(alice, "bob")
-    save(alice, "spaces/~bob/diary", "# Diary\n")
+    save(alice, layout.own("bob", "diary"), "# Diary\n")
     save(alice, "plan", "# Plan\n")
     login(alice, "alice")
     # A page she doesn't see, and one that isn't there, answer alike.
-    assert watch(alice, page="spaces/~bob/diary").status_code == 404
-    assert watch(alice, page="spaces/~bob/nothing").status_code == 404
+    assert watch(alice, page=layout.own("bob", "diary")).status_code == 404
+    assert watch(alice, page=layout.own("bob", "nothing")).status_code == 404
     assert watch(alice, page="no-such-page").status_code == 404
     assert watch(alice, page="../etc/passwd").status_code == 404
     assert watch(alice, folder="_tasks").status_code == 404
     assert watching(wiki_dir, "alice") is None
     # A folder is watched whatever is in it, and tells nothing of what she doesn't see.
-    assert watch(alice, folder="spaces/~bob").status_code == 303
+    assert watch(alice, folder=layout.own("bob")).status_code == 303
     watch(alice, page="plan")
-    as_user(alice, "bob", "spaces/~bob/diary", "# Diary\n\nDear diary.\n")
+    as_user(alice, "bob", layout.own("bob", "diary"), "# Diary\n\nDear diary.\n")
     assert count(alice) == 0 and [pages for _, _, pages in watched_rows(alice)] == [["plan"]]
     listed = alice.get("/changes?watched=1", headers=HOST).get_data(as_text=True)
-    assert "spaces/~bob" not in listed and "diary" not in listed
+    assert layout.own("bob") not in listed and "diary" not in listed
     # A watched page moved to where she doesn't see it: no news of it, nor that it went.
     login(alice, "bob")
-    yes = move_yes(alice, "plan", "spaces/~bob/plan")
-    assert alice.post("/rename/plan", data={"new_name": "spaces/~bob/plan", "confirmed": yes},
+    yes = move_yes(alice, "plan", layout.own("bob", "plan"))
+    assert alice.post("/rename/plan", data={"new_name": layout.own("bob", "plan"), "confirmed": yes},
                       headers=HOST).headers["Location"] == "/page/spaces/~bob/plan"
     # Her watch of it is dropped: under its old name it would lead nowhere, under the new name a place not hers.
     assert sorted(watching(wiki_dir, "alice")) == ["spaces/~bob/"]
-    save(alice, "spaces/~bob/plan", "# Plan\n\nSecret now.\n")
+    save(alice, layout.own("bob", "plan"), "# Plan\n\nSecret now.\n")
     login(alice, "alice")
     assert count(alice) == 0
     listed = alice.get("/changes?watched=1", headers=HOST).get_data(as_text=True)
-    assert "spaces/~bob" not in listed and "Secret" not in listed
+    assert layout.own("bob") not in listed and "Secret" not in listed
     text, err = tool(alice, "history", watched=True)
-    assert not err and "spaces/~bob" not in text
+    assert not err and layout.own("bob") not in text
 
 
 def test_a_viewer_watches_and_a_wiki_without_users_has_no_watching(alice, wiki_dir, client, monkeypatch):
@@ -301,7 +302,7 @@ def test_an_assistant_watches_for_its_user_and_its_changes_are_news(alice, wiki_
     text, err = tool(alice, "watch_page", slug="notes/")
     assert not err and "the folder notes/" in text
     assert sorted(kept(wiki_dir, "alice")["watch"]) == ["notes/", "roadmap"]
-    assert tool(alice, "watch_page", slug="spaces/~bob/diary")[1]
+    assert tool(alice, "watch_page", slug=layout.own("bob", "diary"))[1]
     assert tool(alice, "watch_page", slug="no-such-page")[1]
     # What her own assistant writes is news to her: she sees what it did.
     text, err = tool(alice, "append_to_page", slug="roadmap", content="Q2 is planned.", summary="plan")

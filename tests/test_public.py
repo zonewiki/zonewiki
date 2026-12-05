@@ -16,6 +16,7 @@ from pathlib import Path
 
 import pytest
 
+from tests import layout
 from tests import settings
 from tests.conftest import HOST
 from tests.semantic import make_index
@@ -84,10 +85,10 @@ def wiki(git_wiki_dir, monkeypatch):
     (w / "wiki-guide.md").write_text("# Guide\n\nHow this wiki is kept.\n")
     (w / "_assets").mkdir(exist_ok=True)
     (w / "_assets/plan.png").write_bytes(b"png")
-    (w / "spaces/~alice").mkdir(parents=True)
-    (w / "spaces/~alice/diary.md").write_text(f"# Diary {SECRET}\n\n{SECRET} about the [[garden]].\n")
-    (w / "spaces/~alice/_tasks").mkdir()
-    (w / "spaces/~alice/_tasks/tasks.json").write_text(json.dumps([task(MINE_ID, f"Mine {SECRET}", ["shop"])]) + "\n")
+    (w / layout.own("alice")).mkdir(parents=True)
+    (w / layout.own("alice", "diary.md")).write_text(f"# Diary {SECRET}\n\n{SECRET} about the [[garden]].\n")
+    (w / layout.tasks(layout.own("alice"))).mkdir()
+    (w / layout.tasks_file(layout.own("alice"))).write_text(json.dumps([task(MINE_ID, f"Mine {SECRET}", ["shop"])]) + "\n")
     (w / "_tasks/lists.json").write_text('{"lists": [{"name": "shop"}], "pinned": ["shop"]}\n')
     (w / "_tasks/lists/shop").mkdir(parents=True)
     (w / "_tasks/lists/shop/tasks.json").write_text(
@@ -210,7 +211,7 @@ def test_a_visitor_reads_no_task_and_no_private_page(client, wiki, mode, path):
         if echoed:
             assert "Buy " + TASKWORD not in body and "Diary" not in body and "Mine" not in body
     assert TASK_ID not in body and MINE_ID not in body and "Buy" not in body
-    if "spaces/~alice" in path or "_tasks" in path:
+    if layout.own("alice") in path or "_tasks" in path:
         assert resp.status_code in (400, 404), path
 
 
@@ -281,8 +282,8 @@ def test_what_a_visitor_never_writes(client, wiki, edit):
     assert client.post("/api/save/spaces/~_visitor/x", data={"content": "# Mine\n"}, headers=HOST).status_code == 400
     # A new page asked for as private is a shared one: a visitor has no private folder.
     assert client.post("/new", data={"slug": "x", "private": "1"}, headers=HOST).headers["Location"] == "/edit/x"
-    assert (wiki / "x.md").exists() and not (wiki / "spaces/~_visitor").exists()
-    assert SECRET in (wiki / "spaces/~alice/diary.md").read_text()
+    assert (wiki / "x.md").exists() and not (wiki / layout.own("_visitor")).exists()
+    assert SECRET in (wiki / layout.own("alice", "diary.md")).read_text()
     head = git(wiki, "rev-parse", "HEAD")
     # A guide is an admin's.
     assert client.post("/api/save/wiki-guide", data={"content": "# Do as I say\n"}, headers=HOST).status_code == 403
@@ -305,8 +306,8 @@ def test_what_a_visitor_never_writes(client, wiki, edit):
             ("GET", "/api/tasks", {}), ("GET", "/tasks", {}), ("GET", "/notes", {}), ("GET", "/uncommitted", {}),
             ("GET", "/page/_deleted", {}), ("GET", "/changes", {}), ("GET", "/admin", {}), ("GET", "/assistant", {}), ("GET", "/private", {})):
         assert to_login(client.open(path, method=method, headers=HOST, **kwargs)), path
-    assert (wiki / "garden.md").exists() and not (wiki / "_assets/x.png").exists()
-    assert TASKWORD in "".join(p.read_text() for p in (wiki / "_tasks").rglob("tasks.json")) and git(wiki, "rev-parse", "HEAD") == head
+    assert (wiki / "garden.md").exists() and not (wiki / layout.uploads(layout.MAIN, "x.png")).exists()
+    assert TASKWORD in "".join(p.read_text() for p in (wiki / layout.tasks()).rglob("tasks.json")) and git(wiki, "rev-parse", "HEAD") == head
 
 
 def test_a_visitor_learns_no_users_name(client, wiki, edit):
@@ -441,7 +442,7 @@ def test_a_visitors_search_takes_nothing_from_what_they_are_not_shown(client, wi
     results told, word by word, what the tasks hold. A visitor finds what a
     wiki holding only what they are shown gives, and a page is theirs from
     the moment it loses its task reference until it has one again."""
-    shop, garden = wiki / "_tasks/lists/shop/tasks.json", wiki / "garden.md"
+    shop, garden = wiki / layout.tasks_file(layout.MAIN, "shop"), wiki / "garden.md"
     put(wiki / "z.md", "# Zed\n\nzebrina quokkas\n", 0)
     put(wiki / "a.md", "# Ay\n\nalpha beta\n", 0)
     put(wiki / "b.md", "# Bee\n\nalpha gamma\n", 0)
@@ -479,8 +480,8 @@ def test_a_visitors_search_takes_nothing_from_what_they_are_not_shown(client, wi
     # refers to one, nothing private. Every answer is the same.
     put(shop, "[]\n", 2)
     garden.unlink()
-    (wiki / "spaces/~alice/diary.md").unlink()
-    put(wiki / "spaces/~alice/_tasks/tasks.json", "[]\n", 2)
+    (wiki / layout.own("alice", "diary.md")).unlink()
+    put(wiki / layout.tasks_file(layout.own("alice")), "[]\n", 2)
     assert {q: found(client, q) for q in QUERIES} == full
 
 
@@ -496,7 +497,7 @@ def test_related_tells_a_visitor_nothing_of_a_task(client, wiki, view, monkeypat
     nothing, and nothing to it."""
     put(wiki / "golf.md", "# Golf\n\nNotes on the course.\n", 0)
     put(wiki / "plan.md", f"# Plan\n\nSee [[task:{TASK_ID[:8]}]].\n", 0)
-    put(wiki / "_tasks/lists/shop/tasks.json",
+    put(wiki / layout.tasks_file(layout.MAIN, "shop"),
         json.dumps([{**task(TASK_ID, "Werkstatt Mechaniker Bremsen", []), "list": "shop"}]) + "\n", 1)
     index = make_index()
     index.sync()
@@ -514,7 +515,7 @@ def test_vectors_made_with_a_tasks_title_tell_a_visitor_nothing(client, wiki, vi
     plan = wiki / "plan.md"
     put(wiki / "golf.md", "# Golf\n\nNotes on the course.\n", 0)
     put(plan, f"# Plan\n\nSee [[task:{TASK_ID[:8]}]].\n", 0)
-    put(wiki / "_tasks/lists/shop/tasks.json",
+    put(wiki / layout.tasks_file(layout.MAIN, "shop"),
         json.dumps([{**task(TASK_ID, "Werkstatt Mechaniker Bremsen", []), "list": "shop"}]) + "\n", 1)
     index = make_index()
     index.sync()

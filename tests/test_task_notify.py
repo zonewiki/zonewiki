@@ -10,6 +10,7 @@ import time
 
 import pytest
 
+from tests import layout
 from tests import settings
 from tests.conftest import HOST, make_list, write_page
 from tests.test_signup import FakeSMTP
@@ -153,7 +154,7 @@ def test_the_mail_is_turned_on_and_off_under_notifications(alice, smtp, wiki_dir
     assert resp.status_code == 400
     mail_on(alice, "bob", "")
     assert not (wiki_dir / ".zone" / "watch" / "bob.json").exists()
-    assert not (wiki_dir / "spaces/~bob/_tasks/lists.json").exists()   # nothing of it in his task lists
+    assert not (wiki_dir / layout.lists_file(layout.own("bob"))).exists()   # nothing of it in his task lists
     new(alice, title="Quietly", assignee="bob")
     mails(smtp, 0)
     mail_on(alice, "bob", "comments,assigned,nonsense")           # the kinds Zonewiki knows, in its order
@@ -174,7 +175,7 @@ def test_a_choice_left_in_my_tasks_settings_says_nothing(alice, smtp, wiki_dir):
     such a line is passed over, and no mail goes out for it."""
     make_list(alice, "team", headers=HOST)
     mail_on(alice, "bob", "")
-    path = wiki_dir / "spaces/~bob/_tasks/lists.json"
+    path = wiki_dir / layout.lists_file(layout.own("bob"))
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text('{"lists": {}, "mine": {"mail": "assigned,digest", "limit": "4"}}\n')
     login(alice, "bob")
@@ -386,7 +387,7 @@ def test_a_look_is_the_users_not_the_tasks(alice, wiki_dir, smtp):
     import json
     task = new(alice, title="Check the invoice", assignee="bob", due_date="2030-01-01")
     url = f"/api/tasks/{task['id']}"
-    path = wiki_dir / "_tasks" / "lists" / "team" / "tasks.json"
+    path = wiki_dir / layout.tasks() / "lists" / "team" / "tasks.json"
     before = path.read_text()
     login(alice, "bob")
     word = alice.get("/api/tasks/due-count", headers=HOST).headers["Zone-Tasks"]

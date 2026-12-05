@@ -8,6 +8,7 @@ import pytest
 from playwright.sync_api import expect
 
 from conftest import TOUCH_PHONE, box_of
+from tests import layout
 from tests import said as say
 from tests import settings
 
@@ -227,7 +228,7 @@ def test_the_trail_is_its_users_alone(alice, wiki):
     """The trail of visited pages is kept for the browser's tab: who signs
     in next in that tab doesn't get the pages the one before visited, not
     even their titles (a private page's here)."""
-    wiki.write("spaces/~alice/diary", "# Dear diary\n\nx\n")
+    wiki.write(layout.own("alice", "diary"), "# Dear diary\n\nx\n")
     wiki.write("plans", "# Plans\n\nx\n")
     alice.goto("/page/spaces/~alice/diary")
     alice.goto("/page/plans")
@@ -312,8 +313,8 @@ def test_the_phone_has_private_and_quicknote_tabs(new_page, wiki, monkeypatch):
 
 def test_make_shared_from_the_page_menu(alice, wiki):
     wiki.write("plans", "# Plans\n\nSee [[spaces/~alice/ideas]].\n")
-    wiki.write("spaces/~alice/ideas", "# Ideas\n\nOne.\n")
-    wiki.write("spaces/~alice/diary", "# Diary\n\nSee [[spaces/~alice/ideas]].\n")
+    wiki.write(layout.own("alice", "ideas"), "# Ideas\n\nOne.\n")
+    wiki.write(layout.own("alice", "diary"), "# Diary\n\nSee [[spaces/~alice/ideas]].\n")
     wiki.git("add", "-A")
     wiki.git("commit", "-qm", "seed")
     alice.goto("/page/ideas")   # a shared page: no move offered, no lock
@@ -331,18 +332,18 @@ def test_make_shared_from_the_page_menu(alice, wiki):
     expect(dialog).to_contain_text(say.gains(None, "everyone and admins", say.MAIN, say.sees("alice")))
     dialog.get_by_role("button", name="Cancel").click()
     expect(dialog).to_be_hidden()
-    assert (wiki.root / "spaces/~alice/ideas.md").exists()
+    assert (wiki.root / layout.own("alice", "ideas.md")).exists()
     alice.locator(".page-menu-btn").first.click()
     alice.get_by_role("menuitem", name="Make shared…").click()
     dialog.get_by_role("button", name="Make shared").click()
     alice.wait_for_url("**/page/ideas")
     expect(alice.locator("h1 .lock")).to_have_count(0)
     # The links to it follow, on her private pages and on the shared one.
-    assert "[[ideas]]" in wiki.read("plans") and "[[ideas]]" in wiki.read("spaces/~alice/diary")
+    assert "[[ideas]]" in wiki.read("plans") and "[[ideas]]" in wiki.read(layout.own("alice", "diary"))
 
 
 def test_the_page_list_and_search_mark_private_pages(alice, wiki):
-    wiki.write("spaces/~alice/diary", "# Diary\n\nzebracorn\n")
+    wiki.write(layout.own("alice", "diary"), "# Diary\n\nzebracorn\n")
     wiki.write("ideas", "# Ideas\n\nzebracorn\n")
     alice.goto("/page/index")
     alice.keyboard.press("Control+p")
@@ -358,7 +359,7 @@ def test_the_page_list_and_search_mark_private_pages(alice, wiki):
 # ── [[ completion ────────────────────────────────────────────────────────────
 
 def test_completion_offers_a_new_private_page_on_a_private_page(alice, wiki):
-    wiki.write("spaces/~alice/diary", "# Diary\n\n")
+    wiki.write(layout.own("alice", "diary"), "# Diary\n\n")
     alice.goto("/edit/spaces/~alice/diary")
     alice.keyboard.press("Control+End")
     alice.keyboard.type("See [[Garden beds")
@@ -373,7 +374,7 @@ def test_the_offer_comes_first_unless_the_name_is_an_existing_page(alice, wiki):
     wiki.write("gardening", "# Gardening\n")
     wiki.write("old-plans", "# Old plans\n")
     wiki.write("plans", "# Plans\n")
-    wiki.write("spaces/~alice/diary", "# Diary\n\n")
+    wiki.write(layout.own("alice", "diary"), "# Diary\n\n")
     alice.goto("/edit/spaces/~alice/diary")
     alice.keyboard.press("Control+End")
     items = alice.locator(".wikilink-ac-item")
@@ -401,7 +402,7 @@ def test_a_shared_page_gets_no_offer(alice, wiki):
 
 @pytest.fixture()
 def diary(alice, wiki):
-    wiki.write("spaces/~alice/diary", "# Diary\n\nSee [[Garden]].\n")
+    wiki.write(layout.own("alice", "diary"), "# Diary\n\nSee [[Garden]].\n")
     wiki.git("add", "-A")
     wiki.git("commit", "-qm", "seed")
     alice.goto("/page/spaces/~alice/diary")
@@ -426,7 +427,7 @@ def test_the_link_is_marked_and_opens_a_warning_editor(diary):
 
 
 def test_the_editors_preview_marks_the_link_too(alice, wiki):
-    wiki.write("spaces/~alice/diary", "# Diary\n\n")
+    wiki.write(layout.own("alice", "diary"), "# Diary\n\n")
     alice.goto("/edit/spaces/~alice/diary")
     alice.keyboard.press("Control+End")
     alice.keyboard.type("See [[Garden]]")
@@ -437,7 +438,7 @@ def test_the_editors_preview_marks_the_link_too(alice, wiki):
 
 def test_completion_lists_private_pages_only_on_private_pages(alice, wiki):
     wiki.write("secretplans", "# Shared\n")
-    wiki.write("spaces/~alice/secretdiary", "# Diary\n\n")
+    wiki.write(layout.own("alice", "secretdiary"), "# Diary\n\n")
     wiki.write("notes", "# Notes\n\n")
     items = alice.locator(".wikilink-ac-item")
     alice.goto("/edit/notes")
@@ -447,11 +448,11 @@ def test_completion_lists_private_pages_only_on_private_pages(alice, wiki):
     alice.goto("/edit/spaces/~alice/secretdiary")
     alice.keyboard.press("Control+End")
     alice.keyboard.type("[[secret")
-    expect(items).to_have_text([re.compile("^New private page: secret"), "secretplans", "spaces/~alice/secretdiary"])
+    expect(items).to_have_text([re.compile("^New private page: secret"), "secretplans", layout.own("alice", "secretdiary")])
 
 
 def test_a_typed_link_from_a_shared_page_to_a_private_one_is_marked(alice, wiki):
-    wiki.write("spaces/~alice/diary", "# Diary\n")
+    wiki.write(layout.own("alice", "diary"), "# Diary\n")
     wiki.write("notes", "# Notes\n\n")
     alice.goto("/edit/notes")
     alice.keyboard.press("Control+End")
@@ -461,13 +462,13 @@ def test_a_typed_link_from_a_shared_page_to_a_private_one_is_marked(alice, wiki)
 
 
 def test_without_users_private_is_an_ordinary_folder_for_completion(page, wiki):
-    wiki.write("spaces/diary", "# Diary\n\n")
+    wiki.write(layout.space("diary"), "# Diary\n\n")
     wiki.write("notes", "# Notes\n\n")
     items = page.locator(".wikilink-ac-item")
     page.goto("/edit/notes")
     page.keyboard.press("Control+End")
     page.keyboard.type("[[dia")
-    expect(items).to_have_text(["spaces/diary"])
+    expect(items).to_have_text([layout.space("diary")])
     page.goto("/edit/spaces/diary")
     page.keyboard.press("Control+End")
     page.keyboard.type("[[note")

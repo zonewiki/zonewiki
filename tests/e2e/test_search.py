@@ -5,6 +5,7 @@ import re
 from playwright.sync_api import expect
 
 from conftest import TOUCH_PHONE, box_of, wait_until
+from tests import layout
 from tests import settings
 
 
@@ -569,8 +570,8 @@ def test_the_where_menu_writes_the_place(page, wiki, monkeypatch):
     monkeypatch.setattr(settings, "USER_SETTINGS", {"alice": {"groups": "dev"}})
     page.request.post("/login", form={"username": "alice", "password": "pw"})
     wiki.write("egret", "# Egret\n\nAn egret.\n")
-    wiki.write("spaces/~alice/egret-mine", "# My egret\n\nAn egret.\n")
-    wiki.write("spaces/dev/egret-dev", "# Dev egret\n\nAn egret.\n")
+    wiki.write(layout.own("alice", "egret-mine"), "# My egret\n\nAn egret.\n")
+    wiki.write(layout.space("dev", "egret-dev"), "# Dev egret\n\nAn egret.\n")
     page.goto("/page/index")
     page.keyboard.press("Control+p")
     query = page.locator("#modal-filter")
@@ -582,11 +583,11 @@ def test_the_where_menu_writes_the_place(page, wiki, monkeypatch):
     where.select_option("dev")
     expect(query).to_have_value("egret in:dev")
     expect(titles).to_have_count(1)
-    expect(titles.first).to_have_attribute("data-slug", "spaces/dev/egret-dev")
+    expect(titles.first).to_have_attribute("data-slug", layout.space("dev", "egret-dev"))
     expect(page.locator("#modal-content-matches .search-result-card")).to_have_count(1)
     where.select_option("private")
     expect(query).to_have_value("egret in:private")
-    expect(titles.first).to_have_attribute("data-slug", "spaces/~alice/egret-mine")
+    expect(titles.first).to_have_attribute("data-slug", layout.own("alice", "egret-mine"))
     query.fill("egret in:main")
     expect(where).to_have_value("main")
     expect(titles).to_have_count(1)

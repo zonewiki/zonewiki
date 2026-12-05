@@ -10,6 +10,7 @@ and the browser."""
 import json
 import time
 
+from tests import layout
 from tests import settings
 from tests.conftest import HOST
 from tests.test_task_notify import alice, login, mail_on, mails, new, smtp  # noqa: F401  (fixtures)
@@ -45,7 +46,7 @@ def test_follow_and_unfollow_are_kept_in_the_task(alice, wiki_dir, smtp):
     assert put(alice, task, follow=True).get_json()["followers"] == ["dan"]             # once
     login(alice, "alice")
     assert put(alice, task, follow=True).get_json()["followers"] == ["dan", "alice"]
-    kept = next(t for t in json.loads((wiki_dir / "_tasks/lists/team/tasks.json").read_text()) if t["id"] == task["id"])
+    kept = next(t for t in json.loads((wiki_dir / layout.tasks_file(layout.MAIN, "team")).read_text()) if t["id"] == task["id"])
     assert kept["followers"] == ["dan", "alice"]
     # That someone follows is no news and no history: only looks (seen), which the API answers, are there.
     assert {e["event"] for e in kept["history"]} <= {"created", "assigned"}
@@ -53,7 +54,7 @@ def test_follow_and_unfollow_are_kept_in_the_task(alice, wiki_dir, smtp):
     assert put(alice, task, follow=False).get_json()["followers"] == ["dan"]
     login(alice, "dan")
     assert "followers" not in put(alice, task, follow=False).get_json()
-    assert "followers" not in (wiki_dir / "_tasks/lists/team/tasks.json").read_text()
+    assert "followers" not in (wiki_dir / layout.tasks_file(layout.MAIN, "team")).read_text()
     assert "followers" not in put(alice, task, follow=False).get_json()                 # twice changes nothing
 
 
@@ -243,7 +244,7 @@ def test_a_changed_date_or_description_is_news_and_several_saves_are_one(alice, 
     login(alice, "alice")
     for text in ("Second", "Third", "Fourth"):
         assert put(alice, task, description=text).status_code == 200
-    kept = next(t for t in json.loads((wiki_dir / "_tasks/lists/team/tasks.json").read_text()) if t["id"] == task["id"])
+    kept = next(t for t in json.loads((wiki_dir / layout.tasks_file(layout.MAIN, "team")).read_text()) if t["id"] == task["id"])
     assert [e["event"] for e in kept["history"]].count("described") == 1
     login(alice, "bob")
     assert count(alice) == 1

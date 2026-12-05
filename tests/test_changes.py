@@ -16,6 +16,7 @@ from urllib.parse import quote
 
 import pytest
 
+from tests import layout
 from tests import settings
 from tests.conftest import HOST, create_task
 from tests.test_git import git, save
@@ -110,7 +111,7 @@ def test_a_commit_names_the_tasks_it_changed(client, wiki_dir):
         ("Delete task", [("Tasks", "/tasks")]), ("Comment on task", [("Water the garden beds", href(a))]),
         ("Complete task", [("Tasks", "/tasks")])]
     # So does a commit from before the trailers, made by hand here.
-    (wiki_dir / "_tasks/tasks.json").write_text((wiki_dir / "_tasks/tasks.json").read_text().replace("Water", "Wet"))
+    (wiki_dir / layout.tasks_file()).write_text((wiki_dir / layout.tasks_file()).read_text().replace("Water", "Wet"))
     git(wiki_dir, "commit", "-q", "-am", "Update task")
     assert changes(client)[0][3] == [("Tasks", "/tasks")]
 
@@ -440,15 +441,15 @@ def test_a_filtered_list_offers_undo_where_the_whole_list_does(client, wiki_dir,
         client.post("/logout", headers=HOST)
         assert client.post("/login", data={"username": name, "password": f"{name}-pw"}, headers=HOST).status_code == 302
     login("alice")
-    for slug in ("notes/a", "notes/b", "notes/c", "notes/d", "garden", "shed", "spaces/~alice/diary", "spaces/~alice/log"):
+    for slug in ("notes/a", "notes/b", "notes/c", "notes/d", "garden", "shed", layout.own("alice", "diary"), layout.own("alice", "log")):
         save(client, slug, "# P\n")
-    client.post("/api/upload", data={"file": (BytesIO(b"x"), "scan.png"), "page": "spaces/~alice/diary"}, headers=HOST)
+    client.post("/api/upload", data={"file": (BytesIO(b"x"), "scan.png"), "page": layout.own("alice", "diary")}, headers=HOST)
     with_other = one_commit(wiki_dir, "A page and a file of another kind", **{"notes/a.md": "# A\n", "data.txt": "1\n"})
     with_later = one_commit(wiki_dir, "Two pages, one changed again", **{"notes/b.md": "# B\n", "garden.md": "# Garden\n"})
     one_commit(wiki_dir, "The garden again", **{"garden.md": "# Garden\n\nBeds.\n"})
-    with_hers = one_commit(wiki_dir, "A page and one of hers", **{"notes/c.md": "# C\n", "spaces/~alice/diary.md": "# Diary\n"})
+    with_hers = one_commit(wiki_dir, "A page and one of hers", **{"notes/c.md": "# C\n", layout.own("alice", "diary.md"): "# Diary\n"})
     both = one_commit(wiki_dir, "Two pages", **{"notes/d.md": "# D\n", "shed.md": "# Shed\n"})
-    hers = one_commit(wiki_dir, "Her page and her file", **{"spaces/~alice/log.md": "# Log\n", "spaces/~alice/_assets/scan.png": "y"})
+    hers = one_commit(wiki_dir, "Her page and her file", **{layout.own("alice", "log.md"): "# Log\n", layout.uploads(layout.own("alice"), "scan.png"): "y"})
     mine = ["A page and a file of another kind", "Two pages, one changed again", "A page and one of hers", "Two pages", "Her page and her file"]
 
     def offered(told=None, **query):
@@ -463,7 +464,7 @@ def test_a_filtered_list_offers_undo_where_the_whole_list_does(client, wiki_dir,
         return out
     for name in ("bob", "alice"):
         login(name)
-        for folder in ("notes", "spaces/~alice"):
+        for folder in ("notes", layout.own("alice")):
             client.post("/watch", data={"folder": folder, "on": "1"}, headers=HOST)
         # bob doesn't see her page: that commit is told him in Zonewiki's
         # words; its row is the newest that says so.
@@ -478,7 +479,7 @@ def test_a_filtered_list_offers_undo_where_the_whole_list_does(client, wiki_dir,
             assert listed == {what: one for what, one in whole.items() if what in listed}, (name, query, listed)
             assert set(mine[:4]) <= set(listed), (name, query)
         if name == "alice":       # her upload, which the watched list doesn't show, goes back with her page
-            assert offered(watched="1")["Her page and her file"] == [hers] == offered(under="spaces/~alice")["Her page and her file"]
+            assert offered(watched="1")["Her page and her file"] == [hers] == offered(under=layout.own("alice"))["Her page and her file"]
     # The undo from the folder's list takes back the page elsewhere too.
     resp = client.post("/changes/undo", data={"sha": both, "back": "/changes?under=notes"}, headers=HOST)
     assert resp.status_code == 303 and "undone=" in resp.headers["Location"]
@@ -526,8 +527,8 @@ def test_what_an_undo_did_is_said_by_the_server_not_the_link(client, wiki_dir, m
     body = said(f"/changes?undone={quote(words)}&undo_error={quote(words)}&undo_refused={quote(words)}")
     assert words not in body and "Undone" not in body and "Not undone" not in body
     save(client, "garden", "# Garden\n\nBeds.\n")
-    save(client, "spaces/~alice/diary", "# Diary\n")
-    save(client, "spaces/~alice/diary", "# Diary\n\nDear diary.\n")
+    save(client, layout.own("alice", "diary"), "# Diary\n")
+    save(client, layout.own("alice", "diary"), "# Diary\n\nDear diary.\n")
     garden = git(wiki_dir, "log", "-n1", "--format=%H", "--", "garden.md").strip()
     diary = git(wiki_dir, "log", "-n1", "--format=%H").strip()
     assert "Undone" not in said(f"/changes?undone={garden}")              # no undo
@@ -659,7 +660,7 @@ def test_undo_of_tasks_is_offered_where_it_can_be_done(client, wiki_dir):
     said = client.get(resp.headers["Location"], headers=HOST).get_data(as_text=True)
     assert "Undone: the task “Water” as before." in html.unescape(said)
     # A change of tasks by hand, which names none, is offered no Undo.
-    (wiki_dir / "_tasks/tasks.json").write_text((wiki_dir / "_tasks/tasks.json").read_text().replace("Mow the lawn", "Mow"))
+    (wiki_dir / layout.tasks_file()).write_text((wiki_dir / layout.tasks_file()).read_text().replace("Mow the lawn", "Mow"))
     git(wiki_dir, "commit", "-q", "-am", "By hand")
     assert offers(client)[0] == ("By hand", [], [])
     assert offers(client)[3][1] == []                                    # nor the change it may have changed again
@@ -677,7 +678,7 @@ def test_an_assistants_run_of_task_changes_is_undone_together(client, wiki_dir):
     resp = client.post("/changes/undo", data={"sha": rows[0][2]}, headers=HOST)
     said = html.unescape(client.get(resp.headers["Location"], headers=HOST).get_data(as_text=True))
     assert "Undone: the task “Order mulch” deleted again." in said
-    assert tid not in (wiki_dir / "_tasks/tasks.json").read_text()
+    assert tid not in (wiki_dir / layout.tasks_file()).read_text()
 
 
 def test_an_undo_of_many_pages_names_a_few(client, wiki_dir):
@@ -764,19 +765,19 @@ def test_an_upload_is_offered_undo_and_said(client, wiki_dir):
     resp = client.post("/changes/undo", data={"sha": top[1]}, headers=HOST)
     said = html.unescape(client.get(resp.headers["Location"], headers=HOST).get_data(as_text=True))
     assert "Undone: the file _assets/scan.png deleted again." in said
-    assert not (wiki_dir / "_assets/scan.png").exists()
+    assert not (wiki_dir / layout.uploads(layout.MAIN, "scan.png")).exists()
     undo_sha = offers(client)[0][1]
     assert undo_sha                                                     # the undo, which can be undone
     text = tool(client, "undo_changes", versions=undo_sha)
     assert text.startswith("Undone: the file _assets/scan.png as before.")
-    assert (wiki_dir / "_assets/scan.png").read_bytes() == b"\x89PNG\r\n"
+    assert (wiki_dir / layout.uploads(layout.MAIN, "scan.png")).read_bytes() == b"\x89PNG\r\n"
 
 
 def test_her_private_upload_is_offered_to_her_alone(client, wiki_dir, monkeypatch):
     monkeypatch.setattr(settings, "MCP_TOKEN", "")
     monkeypatch.setattr(settings, "USERS", {"alice": ("alice-pw", ""), "bob": ("bob-pw", "")})
     client.post("/login", data={"username": "alice", "password": "alice-pw"}, headers=HOST)
-    client.post("/api/upload", data={"file": (BytesIO(b"x"), "secret.png"), "page": "spaces/~alice/diary"}, headers=HOST)
+    client.post("/api/upload", data={"file": (BytesIO(b"x"), "secret.png"), "page": layout.own("alice", "diary")}, headers=HOST)
     client.post("/api/upload", data={"file": (BytesIO(b"y"), "map.png"), "page": "garden"}, headers=HOST)
     rows = offers(client)
     assert [(what, bool(one)) for what, one, _ in rows[:2]] == [("Upload map.png", True), ("Upload spaces/~alice/_assets/secret.png", True)]
@@ -792,7 +793,7 @@ def test_a_viewer_is_offered_no_undo(client, wiki_dir, monkeypatch):
     monkeypatch.setattr(settings, "USER_SETTINGS", {"carol": {"role": "viewer"}})
     client.post("/login", data={"username": "alice", "password": "alice-pw"}, headers=HOST)
     save(client, "garden", "# Garden\n")
-    save(client, "spaces/~alice/diary", "# Diary\n")
+    save(client, layout.own("alice", "diary"), "# Diary\n")
     assert offers(client)[0][1] and offers(client)[1][1]
     client.post("/login", data={"username": "carol", "password": "carol-pw"}, headers=HOST)
     rows = offers(client)
@@ -964,6 +965,6 @@ def test_a_task_write_git_refuses_to_commit_says_so_as_a_page_save_does(client, 
     resp = client.put(f"/api/tasks/{task['id']}", json={"title": "Water the roses"})
     assert resp.status_code == page.status_code
     assert git(wiki_dir, "rev-parse", "HEAD").strip() == created
-    tasks = (wiki_dir / "_tasks" / "tasks.json").read_text()
+    tasks = (wiki_dir / layout.tasks() / "tasks.json").read_text()
     assert "Rake the leaves" not in tasks and all(t in tasks for t in ("Mow", "Weed the path", "Water the roses"))
     assert git(wiki_dir, "status", "--porcelain", "--", "_tasks")

@@ -13,6 +13,7 @@ import re
 
 import pytest
 
+from tests import layout
 from tests import settings
 from tests.conftest import HOST, write_page
 
@@ -22,9 +23,9 @@ USERS = {name: (f"{name}-pw", f"{name}-token") for name in ("alice", "bob", "car
 PAGES = {
     "shared": "birds",
     "note": f"2026-10-27_09-00-00_{WORD}-note",
-    "private": "spaces/~alice/hide",
-    "private-note": f"spaces/~alice/2026-10-28_09-00-00_{WORD}-mine",
-    "group": "spaces/dev/spec",
+    "private": layout.own("alice", "hide"),
+    "private-note": layout.own("alice", f"2026-10-28_09-00-00_{WORD}-mine"),
+    "group": layout.space("dev", "spec"),
 }
 
 
@@ -113,7 +114,7 @@ def test_a_filter_only_narrows_what_one_sees(client, wiki):
     assert found(search(client, f"{WORD} is:note")) == {PAGES["note"]}
     assert found(search(client, f"{WORD} -in:main")) == set()
     for q in (f"{WORD} in:dev", f"{WORD} in:private"):
-        assert "spaces/dev" not in mcp(client, "bob", "search_wiki", query=q)
+        assert layout.space("dev") not in mcp(client, "bob", "search_wiki", query=q)
         text = mcp(client, "bob", "search_tasks", query=q, status="all")
         assert TASKS["group"] not in text and TASKS["private"] not in text
 
@@ -147,7 +148,7 @@ def test_the_search_page_and_unlinked_take_them_too(client, wiki):
 
 def test_the_assistants_tools_take_them(client, wiki):
     text = mcp(client, "alice", "search_wiki", query=f"{WORD} in:dev")
-    assert "spaces/dev/spec" in text and "birds" not in text and "hide" not in text
+    assert layout.space("dev", "spec") in text and "birds" not in text and "hide" not in text
     text = mcp(client, "alice", "search_tasks", query="in:private", status="all")
     assert TASKS["private"] in text and TASKS["shared"] not in text and TASKS["group"] not in text
     assert WORD not in mcp(client, "alice", "search_tasks", query=f"{WORD} is:page", status="all")

@@ -9,6 +9,7 @@ import re
 
 import pytest
 
+from tests import layout
 from tests import settings
 from tests.conftest import HOST, write_page
 from tests.semantic import RELATED_MIN_CHARS, make_index
@@ -220,7 +221,7 @@ class TestRelatedWithUsers:
         bob still gets the shared page, since only what he may see is ranked."""
         monkeypatch.setattr(settings, "USERS", {"alice": ("alice-pw", "alice-token"), "bob": ("bob-pw", "bob-token")})
         for i in range(6):
-            write_page(wiki_dir, f"spaces/~alice/brakes-{i}", "# Brakes\n\nBremsen beim Mechaniker, Werkstatt Termin.\n")
+            write_page(wiki_dir, layout.own("alice", f"brakes-{i}"), "# Brakes\n\nBremsen beim Mechaniker, Werkstatt Termin.\n")
         write_page(wiki_dir, "brakes", "# Brakes\n\nBremsen beim Mechaniker. Rent and savings.\n")
         semantic.sync()
         client.post("/login", data={"username": "bob", "password": "bob-pw"}, headers=HOST)
@@ -238,7 +239,7 @@ class TestSearchWithUsers:
     @pytest.fixture()
     def alice_bob(self, client, semantic, wiki_dir, monkeypatch):
         monkeypatch.setattr(settings, "USERS", {"alice": ("alice-pw", "alice-token"), "bob": ("bob-pw", "bob-token")})
-        write_page(wiki_dir, "spaces/~alice/policy",
+        write_page(wiki_dir, layout.own("alice", "policy"),
                    "# Policy\n\nInsurance papers: the policy renewal is due, rent and savings stay.\n")
         semantic.sync()
 
@@ -248,15 +249,15 @@ class TestSearchWithUsers:
         return resp.get_json()["result"]["content"][0]["text"]
 
     def test_search_wiki_by_meaning(self, client, alice_bob):
-        assert "spaces/~alice/policy" not in self._mcp(client, "search_wiki", "bob-token", query="budget")
-        assert "spaces/~alice/policy" in self._mcp(client, "search_wiki", "alice-token", query="budget")
+        assert layout.own("alice", "policy") not in self._mcp(client, "search_wiki", "bob-token", query="budget")
+        assert layout.own("alice", "policy") in self._mcp(client, "search_wiki", "alice-token", query="budget")
 
     def test_the_search_route_by_meaning(self, client, alice_bob):
         client.post("/login", data={"username": "bob", "password": "bob-pw"}, headers=HOST)
-        assert "spaces/~alice/policy" not in str(_search(client, "budget"))
+        assert layout.own("alice", "policy") not in str(_search(client, "budget"))
         client.post("/logout", headers=HOST)
         client.post("/login", data={"username": "alice", "password": "alice-pw"}, headers=HOST)
-        assert "spaces/~alice/policy" in str(_search(client, "budget"))
+        assert layout.own("alice", "policy") in str(_search(client, "budget"))
 
     def test_tasks_by_meaning(self, client, semantic, alice_bob):
         self._mcp(client, "create_task_list", "alice-token", name="own", space="private")
@@ -268,7 +269,7 @@ class TestSearchWithUsers:
     def test_a_new_page_is_not_compared_with_her_private_pages(self, client, alice_bob):
         text = self._mcp(client, "write_page", "bob-token", slug="costs",
                          content="# Costs\n\n" + "Budget: rent and savings, insurance every month. " * 4)
-        assert "spaces/~alice" not in text
-        text = self._mcp(client, "write_page", "alice-token", slug="spaces/~alice/costs",
+        assert layout.own("alice") not in text
+        text = self._mcp(client, "write_page", "alice-token", slug=layout.own("alice", "costs"),
                          content="# Costs\n\n" + "Budget: rent and savings, insurance every month. " * 4)
-        assert "spaces/~alice/policy" in text   # the note exists, Bob's just had nothing to name
+        assert layout.own("alice", "policy") in text   # the note exists, Bob's just had nothing to name

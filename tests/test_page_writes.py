@@ -13,6 +13,7 @@ from urllib.parse import parse_qs, quote, urlparse
 
 import pytest
 
+from tests import layout
 from tests import settings
 from tests.conftest import HOST, notes_zip, put_yes, write_page
 
@@ -266,26 +267,26 @@ class TestAnotherUsersPrivatePage:
         monkeypatch.setattr(settings, "MCP_TOKEN", "")
         monkeypatch.setattr(settings, "USERS", {"alice": ("alice-pw", "alice-token"), "bob": ("bob-pw", "")})
         client.post("/login", data={"username": "alice", "password": "alice-pw"}, headers=HOST)
-        v1 = commit(wiki, "spaces/~bob/diary", "# Diary\n\nv1\n")
-        commit(wiki, "spaces/~bob/diary", "# Diary\n\nv2\n")
+        v1 = commit(wiki, layout.own("bob", "diary"), "# Diary\n\nv1\n")
+        commit(wiki, layout.own("bob", "diary"), "# Diary\n\nv2\n")
         return v1
 
     def test_delete_rename_restore(self, client, wiki, door, bobs):
         head = subjects(wiki)
-        assert not delete(client, door, "spaces/~bob/diary", "alice-token")
-        assert not rename(client, door, "spaces/~bob/diary", "diary", "alice-token")
-        assert not restore(client, door, "spaces/~bob/diary", bobs, "alice-token")
-        assert (wiki / "spaces/~bob/diary.md").read_text() == "# Diary\n\nv2\n"
+        assert not delete(client, door, layout.own("bob", "diary"), "alice-token")
+        assert not rename(client, door, layout.own("bob", "diary"), "diary", "alice-token")
+        assert not restore(client, door, layout.own("bob", "diary"), bobs, "alice-token")
+        assert (wiki / layout.own("bob", "diary.md")).read_text() == "# Diary\n\nv2\n"
         assert subjects(wiki) == head
 
     def test_create_in_bobs_folder(self, client, wiki, door, bobs):
-        create(client, door, "spaces/~bob/mine", "alice-token")
-        assert not (wiki / "spaces/~bob/mine.md").exists()
+        create(client, door, layout.own("bob", "mine"), "alice-token")
+        assert not (wiki / layout.own("bob", "mine.md")).exists()
 
     def test_rename_into_bobs_folder(self, client, wiki, door, bobs):
         commit(wiki, "p", "# P\n")
-        assert not rename(client, door, "p", "spaces/~bob/p", "alice-token")
-        assert (wiki / "p.md").exists() and not (wiki / "spaces/~bob/p.md").exists()
+        assert not rename(client, door, "p", layout.own("bob", "p"), "alice-token")
+        assert (wiki / "p.md").exists() and not (wiki / layout.own("bob", "p.md")).exists()
 
     def test_answers_dont_tell_it_exists(self, client, wiki, door, bobs):
         """The same answer as for a page that isn't there."""
@@ -293,8 +294,8 @@ class TestAnotherUsersPrivatePage:
             for url in ("/delete/spaces/~bob/diary", "/rename/spaces/~bob/diary", f"/restore/spaces/~bob/diary/{bobs}"):
                 assert client.post(url, data={"new_name": "x"}, headers=HOST).status_code == 404, url
         else:
-            text, _ = mcp(client, "delete_page", "alice-token", slug="spaces/~bob/diary")
-            missing, _ = mcp(client, "delete_page", "alice-token", slug="spaces/~bob/nothing")
+            text, _ = mcp(client, "delete_page", "alice-token", slug=layout.own("bob", "diary"))
+            missing, _ = mcp(client, "delete_page", "alice-token", slug=layout.own("bob", "nothing"))
             assert text == missing.replace("nothing", "diary")
 
 
@@ -360,8 +361,8 @@ class TestOneWriteAtATime:
 def full(wiki, monkeypatch):
     """A wiki holding more than its storage-max (go/internal/wiki/storage.go)."""
     monkeypatch.setattr(settings, "CONFIG_FILE", "storage-max = 10KB\n")
-    (wiki / "_assets").mkdir(exist_ok=True)
-    (wiki / "_assets" / "big.bin").write_bytes(b"x" * 20_000)
+    (wiki / layout.uploads()).mkdir(exist_ok=True)
+    (wiki / layout.uploads() / "big.bin").write_bytes(b"x" * 20_000)
     return wiki
 
 
@@ -521,7 +522,7 @@ class TestCommits:
 def tasks_file(wiki, name="tasks.json", list=""):
     """A task file's tasks: those of no list, or with list a list's
     (_tasks/lists/<list>/)."""
-    return json.loads((wiki / "_tasks" / (f"lists/{list}" if list else "") / name).read_text())
+    return json.loads((wiki / layout.tasks() / (f"lists/{list}" if list else "") / name).read_text())
 
 
 def stored_task(title, tags, closed_at=None):
@@ -554,11 +555,11 @@ def shop(client, wiki):
     """A tag #shop: on open, completed and archived tasks, in a page's
     embeds and links; and a list of that name with a task in it, which is
     no tag: a tag's rename leaves it alone, its own rename the tag."""
-    (wiki / "_tasks/tasks.json").write_text(json.dumps([
+    (wiki / layout.tasks_file()).write_text(json.dumps([
         stored_task("Milk", ["shop", "weekly"]),
         {**stored_task("See list", ["other"]), "description": "On [the tag](/tasks?tag=shop) and [the list](/tasks?list=shop)."}]))
-    (wiki / "_tasks/closed.json").write_text(json.dumps([stored_task("Eggs", ["Shop"], "2099-01-01T10:00:00")]))
-    (wiki / "_tasks/closed-2001-01.json").write_text(json.dumps([{**stored_task("Old", ["shop"], "2001-01-01T10:00:00"), "list": "shop"}]))
+    (wiki / layout.closed_file()).write_text(json.dumps([stored_task("Eggs", ["Shop"], "2099-01-01T10:00:00")]))
+    (wiki / layout.closed_file(layout.MAIN, "2001-01")).write_text(json.dumps([{**stored_task("Old", ["shop"], "2001-01-01T10:00:00"), "list": "shop"}]))
     assert client.post("/tasks/new-list", data={"name": "shop", "pin": "0"}, headers=HOST).headers["Location"] == "/tasks?list=shop"
     commit(wiki, "lists", "# Lists\n\n[[tasks: list=shop view=open]]\n\n[[tasks: tag=shop,-x new=shop]]\n\n"
                           "[Go](/tasks?tag=shop), [the list](/tasks?list=shop&view=open), #shop\n\n`[[tasks: list=shop tag=shop]]`\n")
@@ -694,7 +695,7 @@ def test_new_list_makes_a_list_and_no_page(client, wiki):
     before = git(wiki, "rev-parse", "HEAD").strip()
     assert new_list(client, " #Shop  Runs ") == "/tasks?list=shop-runs"   # the list's page; it is pinned
     assert not (wiki / "lists").exists()
-    assert (wiki / "_tasks/lists.json").read_text() == '{\n  "lists": [\n    {"name": "shop-runs"}\n  ],\n  "pinned": ["shop-runs"]\n}\n'
+    assert (wiki / layout.lists_file()).read_text() == '{\n  "lists": [\n    {"name": "shop-runs"}\n  ],\n  "pinned": ["shop-runs"]\n}\n'
     assert git(wiki, "log", "--format=%s", f"{before}..HEAD").splitlines() == ["Create list #shop-runs"]
     assert git(wiki, "show", "--name-only", "--format=", "HEAD").split() == ["_tasks/lists.json"]
     page = client.get("/tasks?list=shop-runs", headers=HOST).get_data(as_text=True)
@@ -746,7 +747,7 @@ def test_a_list_made_where_the_page_stays_answers_its_ref(client, wiki):
     # It is said as the task app knows its lists: with its name and space.
     assert resp.status_code == 201 and resp.get_json() == {"ref": "shop-runs", "name": "shop-runs", "private": False, "space": "main",
                                                            "space_title": "Wiki", "pinned": True}
-    registry = wiki / "_tasks/lists.json"
+    registry = wiki / layout.lists_file()
     assert [l["name"] for l in json.loads(registry.read_text())["lists"]] == ["shop-runs"]
     assert json.loads(registry.read_text())["pinned"] == ["shop-runs"]
     assert git(wiki, "log", "--format=%s", f"{before}..HEAD").splitlines() == ["Create list #shop-runs"]
@@ -1058,8 +1059,8 @@ class TestUndo:
         (wiki / "x.txt").write_text("x")                                # no page, no upload
         mixed = commit(wiki, "r", "# R\n")                              # git add -A: the file with it
         assert "changed files too" in undo(client, door, mixed)
-        (wiki / "_tasks/files/1234abcd/_assets").mkdir(parents=True)   # a task's file: its task's, not undone
-        (wiki / "_tasks/files/1234abcd/_assets/scan.png").write_bytes(b"x")
+        (wiki / layout.task_upload(layout.MAIN, "1234abcd")).mkdir(parents=True)   # a task's file: its task's, not undone
+        (wiki / layout.task_upload(layout.MAIN, "1234abcd", "scan.png")).write_bytes(b"x")
         scan = commit(wiki, "s", "# S\n")
         assert "changed a list or a task's files too" in undo(client, door, scan)
         head = git(wiki, "rev-parse", "HEAD")
@@ -1082,26 +1083,26 @@ class TestUndo:
         added = head(wiki)
         assert git(wiki, "log", "-n1", "--format=%s").strip() == "Upload scan.png"
         assert undo(client, door, added) is True
-        assert not (wiki / "_assets/scan.png").exists() and "_assets/scan.png" not in git(wiki, "ls-files")
+        assert not (wiki / layout.uploads(layout.MAIN, "scan.png")).exists() and "_assets/scan.png" not in git(wiki, "ls-files")
         assert git(wiki, "status", "--porcelain").strip() == ""
         assert undo(client, door, head(wiki)) is True                   # the undo undone: the file back
-        assert (wiki / "_assets/scan.png").read_bytes() == PICTURE
+        assert (wiki / layout.uploads(layout.MAIN, "scan.png")).read_bytes() == PICTURE
         assert git(wiki, "status", "--porcelain").strip() == ""
 
     def test_a_replaced_or_deleted_upload_is_written_back(self, client, wiki, door):
         upload(client, "deck.pdf", PICTURE)
         assert upload(client, "deck.pdf", b"v2\r\n", overwrite="1") == "/_assets/deck.pdf"
         assert undo(client, door, head(wiki)) is True
-        assert (wiki / "_assets/deck.pdf").read_bytes() == PICTURE
+        assert (wiki / layout.uploads(layout.MAIN, "deck.pdf")).read_bytes() == PICTURE
         git(wiki, "rm", "-q", "_assets/deck.pdf")
         git(wiki, "commit", "-q", "-m", "Delete deck.pdf")
         assert undo(client, door, head(wiki)) is True
-        assert (wiki / "_assets/deck.pdf").read_bytes() == PICTURE
+        assert (wiki / layout.uploads(layout.MAIN, "deck.pdf")).read_bytes() == PICTURE
         # With a page in the same change: both back, in one commit.
-        (wiki / "_assets/deck.pdf").write_bytes(b"v3")
+        (wiki / layout.uploads(layout.MAIN, "deck.pdf")).write_bytes(b"v3")
         both = commit(wiki, "talk", "# Talk\n\n[Deck](/_assets/deck.pdf)\n")
         assert undo(client, door, both) is True
-        assert (wiki / "_assets/deck.pdf").read_bytes() == PICTURE and not (wiki / "talk.md").exists()
+        assert (wiki / layout.uploads(layout.MAIN, "deck.pdf")).read_bytes() == PICTURE and not (wiki / "talk.md").exists()
         assert len(git(wiki, "show", "--name-only", "--format=", "HEAD").split()) == 2
 
     def test_not_an_upload_changed_again(self, client, wiki, door):
@@ -1109,20 +1110,20 @@ class TestUndo:
         first = head(wiki)
         upload(client, "scan.png", b"later", overwrite="1")
         assert "_assets/scan.png was changed again since" in undo(client, door, first)
-        (wiki / "_assets/scan.png").write_bytes(b"on disk")             # not committed: an undo would take it along
+        (wiki / layout.uploads(layout.MAIN, "scan.png")).write_bytes(b"on disk")             # not committed: an undo would take it along
         assert "isn't committed yet" in undo(client, door, head(wiki))
-        assert (wiki / "_assets/scan.png").read_bytes() == b"on disk"
+        assert (wiki / layout.uploads(layout.MAIN, "scan.png")).read_bytes() == b"on disk"
 
     def test_a_file_written_back_must_fit(self, client, wiki, door, monkeypatch):
         monkeypatch.setattr(settings, "CONFIG_FILE", "storage-max = 10KB\n")
-        (wiki / "_assets").mkdir(exist_ok=True)
-        (wiki / "_assets/big.bin").write_bytes(b"x" * 20_000)
+        (wiki / layout.uploads()).mkdir(exist_ok=True)
+        (wiki / layout.uploads(layout.MAIN, "big.bin")).write_bytes(b"x" * 20_000)
         git(wiki, "add", "-A")
         git(wiki, "commit", "-q", "-m", "Add big.bin")
         git(wiki, "rm", "-q", "_assets/big.bin")
         git(wiki, "commit", "-q", "-m", "Delete big.bin")
         assert "The wiki is full" in undo(client, door, head(wiki))
-        assert not (wiki / "_assets/big.bin").exists()
+        assert not (wiki / layout.uploads(layout.MAIN, "big.bin")).exists()
 
 
 # A picture's bytes, with what text would change: a CR LF, a lone CR, a NUL.
@@ -1151,23 +1152,23 @@ class TestUndoAnUploadWithUsers:
     @pytest.mark.parametrize("door", DOORS)
     def test_hers_is_no_change_to_bob(self, client, wiki, door):
         client.post("/login", data={"username": "alice", "password": "alice-pw"}, headers=HOST)
-        assert upload(client, "secret.png", PICTURE, page="spaces/~alice/diary") == "/spaces/~alice/_assets/secret.png"
+        assert upload(client, "secret.png", PICTURE, page=layout.own("alice", "diary")) == "/spaces/~alice/_assets/secret.png"
         hers = head(wiki)
         client.post("/login", data={"username": "bob", "password": "bob-pw"}, headers=HOST)
         nothing = undo(client, door, "abcdef1", token="bob-token")
         said = undo(client, door, hers, token="bob-token")
         assert said is not True and said == nothing.replace("abcdef1", hers)   # as a change that isn't there
-        assert (wiki / "spaces/~alice/_assets/secret.png").read_bytes() == PICTURE
+        assert (wiki / layout.uploads(layout.own("alice"), "secret.png")).read_bytes() == PICTURE
         # A shared upload of hers is his to undo, as he may upload there.
         client.post("/login", data={"username": "alice", "password": "alice-pw"}, headers=HOST)
         upload(client, "map.png", PICTURE, page="garden")
         client.post("/login", data={"username": "bob", "password": "bob-pw"}, headers=HOST)
         assert undo(client, door, head(wiki), token="bob-token") is True
-        assert not (wiki / "_assets/map.png").exists()
+        assert not (wiki / layout.uploads(layout.MAIN, "map.png")).exists()
         # And hers she undoes herself.
         client.post("/login", data={"username": "alice", "password": "alice-pw"}, headers=HOST)
         assert undo(client, door, hers, token="alice-token") is True
-        assert not (wiki / "spaces/~alice/_assets/secret.png").exists()
+        assert not (wiki / layout.uploads(layout.own("alice"), "secret.png")).exists()
 
     @pytest.mark.parametrize("door", DOORS)
     def test_a_viewer_undoes_none(self, client, wiki, door):
@@ -1178,15 +1179,15 @@ class TestUndoAnUploadWithUsers:
         assert said is not True
         if door == "browser":
             assert said == "403"
-        assert (wiki / "_assets/map.png").read_bytes() == PICTURE
+        assert (wiki / layout.uploads(layout.MAIN, "map.png")).read_bytes() == PICTURE
         # Another's private upload: no change to her, not a read-only one (that would say the change is there).
         client.post("/login", data={"username": "alice", "password": "alice-pw"}, headers=HOST)
-        upload(client, "secret.png", PICTURE, page="spaces/~alice/diary")
+        upload(client, "secret.png", PICTURE, page=layout.own("alice", "diary"))
         hers = head(wiki)
         client.post("/login", data={"username": "carol", "password": "carol-pw"}, headers=HOST)
         nothing = undo(client, door, "abcdef1", token="carol-token")
         assert undo(client, door, hers, token="carol-token") == nothing.replace("abcdef1", hers)
-        assert (wiki / "spaces/~alice/_assets/secret.png").read_bytes() == PICTURE
+        assert (wiki / layout.uploads(layout.own("alice"), "secret.png")).read_bytes() == PICTURE
 
 
 class TestUndoAnothersPages:
@@ -1298,7 +1299,7 @@ class TestUndoTasks:
         put_task(client, t["id"], list="home")
         moved = head(wiki)
         client.post("/tasks/delete-list", data={"list": "shop", "to": ""}, headers=HOST)
-        assert not (wiki / "_tasks/lists/shop").exists() and "shop" not in (wiki / "_tasks/lists.json").read_text()
+        assert not (wiki / layout.list_dir(layout.MAIN, "shop")).exists() and "shop" not in (wiki / layout.lists_file()).read_text()
         assert "isn't there any more" in undo(client, door, moved)
 
     def test_not_what_was_changed_again(self, client, wiki, door):
@@ -1341,8 +1342,8 @@ class TestUndoTasks:
     def test_not_a_list_nor_a_tasks_file(self, client, wiki, door):
         assert client.post("/tasks/new-list", data={"name": "shop"}, headers=HOST).status_code == 302
         assert "changed a list or a task's files too" in undo(client, door, head(wiki))
-        (wiki / "_tasks/files/1234abcd/_assets").mkdir(parents=True)
-        (wiki / "_tasks/files/1234abcd/_assets/scan.png").write_bytes(b"x")
+        (wiki / layout.task_upload(layout.MAIN, "1234abcd")).mkdir(parents=True)
+        (wiki / layout.task_upload(layout.MAIN, "1234abcd", "scan.png")).write_bytes(b"x")
         git(wiki, "add", "-A")
         git(wiki, "commit", "-q", "-m", "Upload by hand")
         assert "changed a list or a task's files too" in undo(client, door, head(wiki))

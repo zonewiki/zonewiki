@@ -16,6 +16,7 @@ import pytest
 from playwright.sync_api import expect
 
 from conftest import make_list, more_menu, say_yes, wait_until
+from tests import layout
 from tests import said as say
 from tests import settings
 
@@ -243,7 +244,7 @@ def test_leave_out_of_my_tasks_is_a_setting_of_your_own_lists(alice, wiki):
     expect(word).to_be_hidden()
     with alice.expect_navigation():
         dialog.get_by_role("button", name="Save").click()
-    registry = wiki.root / "spaces/~alice/_tasks/lists.json"
+    registry = wiki.root / layout.lists_file(layout.own("alice"))
     assert '"home": "off"' in registry.read_text()
     # The list says so, keeps its pill and its tasks; My tasks and the Tasks link are without them.
     facts = alice.locator(".tasks-list-facts")
@@ -458,7 +459,7 @@ def test_a_file_attached_in_the_dialog_is_the_tasks(alice, wiki):
     id = re.search(r"files/([0-9a-f-]{36})/", notes.input_value()).group(1)
     modal.get_by_role("button", name="Save").click()
     wait_for(alice, "With a file", id=id)
-    assert (wiki.root / "spaces/~alice/_tasks/files" / id / "_assets/notes.txt").read_bytes() == b"hello"
+    assert (wiki.root / layout.tasks(layout.own("alice"), "files") / id / "_assets/notes.txt").read_bytes() == b"hello"
     assert not (wiki.root / "_tasks/files" / id).exists()
     # An edited task's files go by its id.
     alice.goto("/tasks?view=open&group=none")

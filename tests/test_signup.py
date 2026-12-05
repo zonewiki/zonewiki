@@ -12,6 +12,7 @@ import threading
 
 import pytest
 
+from tests import layout
 from tests import settings
 from tests.conftest import HOST
 
@@ -179,13 +180,13 @@ class TestSignup:
         stranger signing up under the name would get them."""
         w = git_wiki_dir
         run = lambda *a: subprocess.run(["git", *a], cwd=w, check=True, capture_output=True, env=settings.GIT_ENV)
-        (w / "spaces/~bo").mkdir(parents=True)                  # there now, not committed
-        (w / "spaces/~bo/diary.md").write_text("# Diary\n")
-        (w / "spaces/~cy").mkdir(parents=True)                  # deleted, in the history
-        (w / "spaces/~cy/diary.md").write_text("# Diary\n")
-        run("add", "spaces/~cy")
+        (w / layout.own("bo")).mkdir(parents=True)                  # there now, not committed
+        (w / layout.own("bo", "diary.md")).write_text("# Diary\n")
+        (w / layout.own("cy")).mkdir(parents=True)                  # deleted, in the history
+        (w / layout.own("cy", "diary.md")).write_text("# Diary\n")
+        run("add", layout.own("cy"))
         run("commit", "-qm", "cy's diary")
-        run("rm", "-rq", "spaces/~cy")
+        run("rm", "-rq", layout.own("cy"))
         run("commit", "-qm", "gone")
         (w / "notes.md").write_text("# Notes\n")                 # a commit by dee, nothing private
         run("add", "notes.md")
@@ -208,7 +209,7 @@ class TestSignup:
         login = lambda name: client.post("/login", data={"username": name, "password": users[name][0]}, headers=HOST)
         assert login("alice").status_code == 302
         assert client.post("/tasks/new-list", data={"name": "secret"}, headers=HOST).status_code == 302
-        registry = git_wiki_dir / "_tasks/lists.json"     # an owner added by hand: bob wrote nothing
+        registry = git_wiki_dir / layout.lists_file()     # an owner added by hand: bob wrote nothing
         registry.write_text(registry.read_text().replace('"name": "secret", "owners": ["alice"]', '"name": "secret", "owners": ["alice", "bob"]'))
         assert '"owners": ["alice", "bob"]' in registry.read_text()
         assert client.post("/api/tasks", json={"list": "secret", "title": "Layoffs zebrafinch"}, headers=HOST).status_code in (200, 201)

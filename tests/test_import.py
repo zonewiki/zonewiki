@@ -14,6 +14,7 @@ from io import BytesIO
 
 import pytest
 
+from tests import layout
 from tests import settings
 from tests.conftest import HOST, notes_zip
 
@@ -71,15 +72,15 @@ def test_a_private_import_shows_its_report_and_imports_on_import(client, wiki):
     assert "It is an Obsidian vault" in body   # its .obsidian/ left out, but seen
     assert "<code>spaces/~alice/my-vault/</code>" in body
     # Nothing in the wiki yet; what waits is what was unpacked, never the zip.
-    assert not (wiki / "spaces/~alice/my-vault").exists()
+    assert not (wiki / layout.own("alice", "my-vault")).exists()
     id = import_id(resp)
     assert waiting(wiki) == {id: ["import.json", "notes/My Vault/Garden.md", "notes/My Vault/Roses.md",
                                   "notes/My Vault/pic.png"]}
     assert json.loads((wiki / ".zone/imports" / id / "import.json").read_text())["user"] == "alice"
     resp = client.post("/import/apply", data={"id": id}, headers=HOST)
     assert resp.status_code == 303 and resp.headers["Location"] == "/page/spaces/~alice/my-vault/index"
-    assert "[[spaces/~alice/my-vault/roses|Roses]]" in (wiki / "spaces/~alice/my-vault/garden.md").read_text()
-    assert (wiki / "spaces/~alice/_assets/pic.png").read_bytes() == b"\x89PNG\r\n\x1a\n"
+    assert "[[spaces/~alice/my-vault/roses|Roses]]" in (wiki / layout.own("alice", "my-vault/garden.md")).read_text()
+    assert (wiki / layout.uploads(layout.own("alice"), "pic.png")).read_bytes() == b"\x89PNG\r\n\x1a\n"
     assert git(wiki, "log", "-1", "--format=%s %an") == "Import 2 pages and 1 file from My Vault alice\n"
     assert waiting(wiki) == {}
     assert client.get("/page/spaces/~alice/my-vault/index", headers=HOST).status_code == 200
@@ -91,13 +92,13 @@ def test_a_groups_import_and_one_into_the_shared_wiki(client, wiki):
     assert "<code>spaces/dev/my-vault/</code>" in resp.get_data(as_text=True)
     assert client.post("/import/apply", data={"id": import_id(resp)}, headers=HOST).headers["Location"] == \
         "/page/spaces/dev/my-vault/index"
-    assert (wiki / "spaces/dev/my-vault/roses.md").exists() and (wiki / "spaces/dev/_assets/pic.png").exists()
+    assert (wiki / layout.space("dev", "my-vault/roses.md")).exists() and (wiki / layout.uploads(layout.space("dev"), "pic.png")).exists()
     # A group she isn't in is no choice: the shared wiki, as /new does.
     sign_in(client, "bob")
     resp = upload(client, folder="Notes/From Home", **{"for": "group:dev"})
     assert "<code>notes/from-home/</code>" in resp.get_data(as_text=True)
     assert client.post("/import/apply", data={"id": import_id(resp)}, headers=HOST).status_code == 303
-    assert (wiki / "notes/from-home/garden.md").exists() and (wiki / "_assets/pic.png").exists()
+    assert (wiki / "notes/from-home/garden.md").exists() and (wiki / layout.uploads(layout.MAIN, "pic.png")).exists()
     assert "[[notes/from-home/index|My Vault]]" in (wiki / "index.md").read_text()
 
 
@@ -149,7 +150,7 @@ def test_a_folder_there_already_is_refused(client, wiki):
     resp = upload(client)
     assert resp.status_code == 409 or resp.status_code == 400
     assert "is there already" in resp.get_data(as_text=True) and waiting(wiki) == {}
-    resp = upload(client, folder="spaces/~bob/x")
+    resp = upload(client, folder=layout.own("bob", "x"))
     assert resp.status_code == 404 and waiting(wiki) == {}
 
 
@@ -257,7 +258,7 @@ def test_the_import_is_undone_whole(client, wiki):
     sha = git(wiki, "rev-parse", "HEAD").strip()
     resp = client.post("/changes/undo", data={"sha": sha}, headers=HOST)
     assert resp.status_code in (302, 303)
-    assert sorted(p.name for p in (wiki / "my-vault").rglob("*")) == [] and not (wiki / "_assets/pic.png").exists(), resp.headers
+    assert sorted(p.name for p in (wiki / "my-vault").rglob("*")) == [] and not (wiki / layout.uploads(layout.MAIN, "pic.png")).exists(), resp.headers
     assert "my-vault" not in (wiki / "index.md").read_text()
     # The empty folders the undo leaves are no clash: it can be imported again.
     resp = upload(client)

@@ -9,6 +9,7 @@ import pytest
 from playwright.sync_api import expect
 
 from conftest import TABLET, box_of, list_page, make_list, more_menu, open_tab, pick_date, rank, say_yes, settle, still, wait_until
+from tests import layout
 from tests import said as say
 from tests import settings
 
@@ -2508,7 +2509,7 @@ def test_all_tasks_are_space_by_space_and_a_drag_stays_in_its_space(page, wiki, 
     it was, and nothing is written."""
     page.set_viewport_size({"width": 1000, "height": 1200})
     (wiki.root / ".zone/spaces").mkdir(parents=True, exist_ok=True)
-    (wiki.root / ".zone/spaces/dev").write_text("members = alice:owns\n")
+    (wiki.root / layout.member_list("dev")).write_text("members = alice:owns\n")
     monkeypatch.setattr(settings, "USERS", {"alice": ("pw", "")})
     page.request.post("/login", form={"username": "alice", "password": "pw"})
     for name, place in (("team", ""), ("code", "group:dev")):
@@ -2997,7 +2998,7 @@ def test_a_task_in_a_private_list_is_private(page, wiki, monkeypatch):
     monkeypatch.setattr(settings, "USERS", {"alice": ("pw", "token")})
     page.request.post("/login", form={"username": "alice", "password": "pw"})
     make_list(page, "team")
-    list_page(page, wiki, "spaces/~alice/todo", "# Todo\n\n[[tasks: list=mine view=open group=none]]\n")
+    list_page(page, wiki, layout.own("alice", "todo"), "# Todo\n\n[[tasks: list=mine view=open group=none]]\n")
     page.goto("/page/spaces/~alice/todo")
     page.locator("#task-add-btn").click()
     lists, note = page.locator("#task-edit-list"), page.locator("#task-edit-list-note")
@@ -3010,7 +3011,7 @@ def test_a_task_in_a_private_list_is_private(page, wiki, monkeypatch):
     page.locator("#task-edit-form button[type=submit]").click()
     expect(card(page, "Gift for Bob").locator(".task-private")).to_be_visible()
     wait_for_field(page, "Gift for Bob", "private", True)
-    assert "Gift for Bob" in (wiki.root / "spaces/~alice/_tasks/lists/mine/tasks.json").read_text()
+    assert "Gift for Bob" in (wiki.root / layout.tasks_file(layout.own("alice"), "mine")).read_text()
 
     page.keyboard.press("Enter")   # the new task is selected: edit it
     expect(lists).to_have_value("private/mine")
@@ -3032,7 +3033,7 @@ def test_a_task_in_a_private_list_is_private(page, wiki, monkeypatch):
     expect(card(page, "Gift for Bob").locator(".task-private")).to_have_count(0)
     assert "Gift for Bob" in (wiki.root / "_tasks/lists/team/tasks.json").read_text()
     # No undo of a share: the toast that says where it went has none to take it back.
-    assert not (wiki.root / "spaces/~alice/_tasks/lists/mine/tasks.json").exists()
+    assert not (wiki.root / layout.tasks_file(layout.own("alice"), "mine")).exists()
     # A shared task doesn't go back: neither her list nor her Inbox is offered.
     open_edit(page, "Gift for Bob")
     expect(lists.locator("option[value='private/mine']")).to_have_attribute("disabled", "")
@@ -3060,7 +3061,7 @@ def test_a_tag_named_as_a_private_list_keeps_a_task_shared(page, wiki, monkeypat
     assert task_by_title(page, "Book")["tags"] == ["gifts"] and task_by_title(page, "Book")["list"] == "team"
     # Nor does the title's #gifts, on a page of her own space: a #word in
     # a title is a tag, and the new task goes into her Inbox with it.
-    wiki.write("spaces/~alice/wishes", "# Wishes\n\n[[tasks: tag=wish view=open group=none]]\n")
+    wiki.write(layout.own("alice", "wishes"), "# Wishes\n\n[[tasks: tag=wish view=open group=none]]\n")
     page.goto("/page/spaces/~alice/wishes")
     page.locator("#task-add-btn").click()
     page.locator("#task-edit-title").fill("Ring #gifts")
@@ -3099,7 +3100,7 @@ def test_c_t_makes_a_private_task_in_the_users_inbox(page, wiki, monkeypatch):
     wait_for_field(page, "Call the bank", "private", True)
     made = task_by_title(page, "Call the bank")
     assert "list" not in made and "assignee" not in made
-    assert "Call the bank" in (wiki.root / "spaces/~alice/_tasks/tasks.json").read_text()
+    assert "Call the bank" in (wiki.root / layout.tasks_file(layout.own("alice"))).read_text()
     assert not (wiki.root / "_tasks/tasks.json").exists()   # the main space's file: not hers to make
     # The Tasks link counts it; My tasks and her Inbox show it, with a lock.
     link = page.locator(".breadcrumb .module-link[data-module=tasks]")

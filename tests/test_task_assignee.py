@@ -7,6 +7,7 @@ import re
 
 import pytest
 
+from tests import layout
 from tests import settings
 from tests.conftest import HOST, batch_yes, form_yes, make_list, put_yes
 
@@ -59,7 +60,7 @@ def shared_put(client, task, **fields):
 
 def stored(wiki_dir, task):
     """The task as its file has it."""
-    for path in (wiki_dir / "_tasks").rglob("tasks.json"):       # the Inbox's and each list's
+    for path in (wiki_dir / layout.tasks()).rglob("tasks.json"):       # the Inbox's and each list's
         for t in json.loads(path.read_text()):
             if t["id"] == task["id"]:
                 return t
@@ -213,7 +214,7 @@ class TestWhoCanBeAssigned:
 
     def test_without_users_a_file_keeps_its_assignee_unseen(self, client, wiki_dir):
         task = new(client)
-        path = wiki_dir / "_tasks" / "tasks.json"
+        path = wiki_dir / layout.tasks() / "tasks.json"
         tasks = json.loads(path.read_text())
         tasks[0]["assignee"] = "bob"
         path.write_text(json.dumps(tasks))
@@ -504,7 +505,7 @@ class TestMyTasks:
         in it again. On a shared list it changes nothing for who can be
         given tasks: a shared task is in My tasks by its assignee."""
         assert self.home(team, "private/own", "off").status_code == 200
-        assert '{"name": "own", "home": "off"}' in (wiki_dir / "spaces/~alice/_tasks/lists.json").read_text()
+        assert '{"name": "own", "home": "off"}' in (wiki_dir / layout.lists_file(layout.own("alice"))).read_text()
         assert self.titles(team) == ["A1", "A2", "I1"] and self.count(team) == 3
         html = self.page(team, "/tasks?mine=1")
         assert 'data-init-out="private/own|private/someday"' in html
@@ -575,7 +576,7 @@ class TestMyTasks:
         assert self.titles(client) == ["I1", "L1", "T1"] and self.count(client) == 3
         # But a list left out; pinning it brings nothing back.
         assert self.home(client, "later", "off").status_code == 200
-        assert '{"name": "later", "home": "off"}' in (wiki_dir / "_tasks/lists.json").read_text()
+        assert '{"name": "later", "home": "off"}' in (wiki_dir / layout.lists_file()).read_text()
         self.pin(client, "later")
         html = self.page(client, "/tasks?mine=1")
         assert 'data-init-mine="lists" data-init-out="later"' in html
@@ -587,7 +588,7 @@ class TestMyTasks:
         # Until 2026-11 "mine": true in a user's registry narrowed Pinned to
         # their own tasks, set by POST /tasks/pin-list with mine. It is read
         # as nothing and written back no more; the route takes no mine.
-        path = wiki_dir / "spaces/~alice/_tasks/lists.json"
+        path = wiki_dir / layout.lists_file(layout.own("alice"))
         path.write_text(path.read_text().replace("\n}\n", ',\n  "mine": true\n}\n'))
         assert '"mine": true' in path.read_text()
         assert self.titles(team) == ["A1", "A2", "I1", "P1"]
@@ -598,8 +599,8 @@ class TestMyTasks:
     def test_its_settings_are_each_users_own(self, team, wiki_dir):
         save = lambda: team.post("/api/tasks/settings", json={"mine": True, "was": "", "set": {"view": "open"}}, headers=HOST)
         assert save().status_code == 200
-        assert '"mine": {"view": "open"}' in (wiki_dir / "spaces/~alice/_tasks/lists.json").read_text()
-        assert '"mine"' not in (wiki_dir / "_tasks/lists.json").read_text()
+        assert '"mine": {"view": "open"}' in (wiki_dir / layout.lists_file(layout.own("alice"))).read_text()
+        assert '"mine"' not in (wiki_dir / layout.lists_file()).read_text()
         assert 'data-init-view="open"' in self.page(team, "/tasks?mine=1")
         login(team, "bob")
         assert 'data-init-view=""' in self.page(team, "/tasks?mine=1")
@@ -685,19 +686,19 @@ class TestASharedTaskIsInAList:
         assert self.targets(alice, "side") == [("", "#general"), ("team", "#team")]
         assert self.targets(alice, "private/own") == [("", "Your Inbox"), ("side", "#side (shared)"), ("team", "#team (shared)")]
         assert self.delete(alice, "side") == "/tasks"
-        registry = json.loads((wiki_dir / "_tasks/lists.json").read_text())
+        registry = json.loads((wiki_dir / layout.lists_file()).read_text())
         assert [l["name"] for l in registry["lists"]] == ["team", "general"]
         tasks = self.tasks(alice)
         assert tasks["One"]["list"] == tasks["Two"]["list"] == "general" and tasks["One"]["assignee"] == "bob"
         assert tasks["One"]["private"] is False
-        closed = json.loads((wiki_dir / "_tasks/lists/general/closed.json").read_text())
+        closed = json.loads((wiki_dir / layout.closed_file(layout.MAIN, list="general")).read_text())
         assert [(t["title"], t["list"]) for t in closed] == [("Done", "general")]
         login(alice, "bob")
         assert self.tasks(alice)["One"]["list"] == "general"        # everyone's, as its tasks were
         login(alice, "alice")
         # #general itself, while it has tasks, needs a list named: the dialog offers none without.
         assert self.targets(alice, "general") == [("team", "#team")]
-        assert "delete_to=" in self.delete(alice, "general") and "general" in (wiki_dir / "_tasks/lists.json").read_text()
+        assert "delete_to=" in self.delete(alice, "general") and "general" in (wiki_dir / layout.lists_file()).read_text()
         assert self.tasks(alice)["One"]["list"] == "general"
         assert self.delete(alice, "general", to="team") == "/tasks?list=team"
         assert self.tasks(alice)["One"]["list"] == "team"
@@ -708,7 +709,7 @@ class TestASharedTaskIsInAList:
         assert self.delete(alice, "private/own") == "/tasks"
         mine = self.tasks(alice)["Mine"]
         assert mine["private"] is True and "list" not in mine
-        assert "Mine" not in (wiki_dir / "_tasks/tasks.json").read_text()
+        assert "Mine" not in (wiki_dir / layout.tasks_file()).read_text()
 
     def test_a_restored_task_whose_list_is_gone(self, alice, wiki_dir):
         make_list(alice, "own", private=True, headers=HOST)
@@ -726,9 +727,9 @@ class TestASharedTaskIsInAList:
                        "Own": ("private/own", True, None), "Own gone": (None, True, None), "Inbox": (None, True, None),
                        "Private, a shared list's name": (None, True, None), "Shared, her list's name": ("general", False, None)}
         # #general is made, shared; no list "private" is made for her any more.
-        assert '{"name": "general"}' in (wiki_dir / "_tasks/lists.json").read_text()
-        assert '"private"' not in (wiki_dir / "spaces/~alice/_tasks/lists.json").read_text()
-        shared = (wiki_dir / "_tasks/tasks.json").read_text()
+        assert '{"name": "general"}' in (wiki_dir / layout.lists_file()).read_text()
+        assert '"private"' not in (wiki_dir / layout.lists_file(layout.own("alice"))).read_text()
+        shared = (wiki_dir / layout.tasks_file()).read_text()
         assert "Own gone" not in shared and '"Inbox"' not in shared and "Private, a shared" not in shared
         login(alice, "bob")
         assert sorted(self.tasks(alice)) == ["Gone", "In team", "Shared, her list's name", "Stray"]
@@ -747,7 +748,7 @@ class TestASharedTaskIsInAList:
             assert imp([{"title": f"Into {name}", "list": "team", "assignee": "bob"}], list=name).get_json()["added"] == 1
             task = self.tasks(alice)[f"Into {name}"]
             assert task["private"] is True and "list" not in task and "assignee" not in task
-        assert "Into inbox" not in (wiki_dir / "_tasks/tasks.json").read_text()
+        assert "Into inbox" not in (wiki_dir / layout.tasks_file()).read_text()
         # Into a shared list: there; one exported private stays private, in her Inbox.
         assert imp([{"title": "Listed", "assignee": "bob"}, {"title": "Was private", "private": True}], list="team").get_json()["added"] == 2
         tasks = self.tasks(alice)
@@ -761,8 +762,8 @@ class TestASharedTaskIsInAList:
         later, a file edited by hand) goes to #general at the next start,
         pinned for the wiki; a user's own without a list is their Inbox."""
         mine = new(alice, title="Hers", list="")
-        path = wiki_dir / "_tasks" / "tasks.json"
-        stray = {**json.loads((wiki_dir / "spaces/~alice/_tasks/tasks.json").read_text())[0], "id": "stray-1", "title": "Stray"}
+        path = wiki_dir / layout.tasks() / "tasks.json"
+        stray = {**json.loads((wiki_dir / layout.tasks_file(layout.own("alice"))).read_text())[0], "id": "stray-1", "title": "Stray"}
         path.write_text(json.dumps([stray]))  # no shared task yet, so no file of them
         assert "list" not in self.tasks(alice)["Stray"] and self.tasks(alice)["Stray"]["private"] is False
         # Until then it is no one's: in nobody's My tasks.
@@ -771,7 +772,7 @@ class TestASharedTaskIsInAList:
         tasks = self.tasks(alice)
         assert tasks["Stray"]["list"] == "general" and tasks["Stray"]["private"] is False
         assert tasks["Hers"]["private"] is True and "list" not in tasks["Hers"]
-        registry = json.loads((wiki_dir / "_tasks/lists.json").read_text())
+        registry = json.loads((wiki_dir / layout.lists_file()).read_text())
         assert "version" not in registry and "general" in [l["name"] for l in registry["lists"]] and "general" in registry["pinned"]
         assert [t["id"] for t in alice.get("/api/tasks/export?list=inbox", headers=HOST).get_json()["tasks"]] == [mine["id"]]
         assert [t["id"] for t in alice.get("/api/tasks/export?list=general", headers=HOST).get_json()["tasks"]] == ["stray-1"]

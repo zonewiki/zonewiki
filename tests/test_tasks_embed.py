@@ -5,6 +5,7 @@ import json
 import re
 from datetime import date
 
+from tests import layout
 from tests import said as say
 from tests.conftest import HOST, create_task, list_page, make_list, preview, write_page
 
@@ -451,7 +452,7 @@ class TestListSwitcher:
         assert 'data-settings-mine="1"' in html and 'data-settings-raw=""' in html
         save = lambda was, **set: client.post("/api/tasks/settings", json={"mine": True, "was": was, "set": set}, headers=HOST)
         assert save("", view="open", limit="4").status_code == 200
-        assert '"mine": {"view": "open", "limit": "4"}' in (wiki_dir / "_tasks/lists.json").read_text()
+        assert '"mine": {"view": "open", "limit": "4"}' in (wiki_dir / layout.lists_file()).read_text()
         assert git_log(wiki_dir)[0] == "Change the settings of My tasks"
         html = self.get(client, "/tasks?mine=1")
         assert 'data-init-view="open"' in html and 'data-init-limit="4"' in html
@@ -563,10 +564,10 @@ class TestListSwitcher:
         for name in ("None", "Inbox", "#inbox"):
             made = client.post("/tasks/new-list", data={"name": name}, headers=HOST)
             assert "newlist_name=" in made.headers["Location"], name
-        registry = (wiki_dir / "_tasks/lists.json").read_text()
+        registry = (wiki_dir / layout.lists_file()).read_text()
         assert '"none"' not in registry and '"inbox"' not in registry
         renamed = client.post("/tasks/rename-list", data={"list": "gifts", "new_name": "inbox"}, headers=HOST)
-        assert "rename_name=" in renamed.headers["Location"] and '"gifts"' in (wiki_dir / "_tasks/lists.json").read_text()
+        assert "rename_name=" in renamed.headers["Location"] and '"gifts"' in (wiki_dir / layout.lists_file()).read_text()
         # A task filed into a list leaves it; one taken out of its list is back in it.
         tasks = {t["title"]: t for t in client.get("/api/tasks").get_json()}
         assert client.put(f"/api/tasks/{tasks['Loose']['id']}", json={"list": "gifts"}).status_code == 200
@@ -624,13 +625,13 @@ class TestListSwitcher:
         html = self.get(client, "/tasks?list=work")
         assert places(html) == [("mine", "My tasks", False), ("inbox", "Inbox", False), ("list:home", "home", False),
                                 ("list:work", "work", True)]
-        text = (wiki_dir / "_tasks/lists.json").read_text()
+        text = (wiki_dir / layout.lists_file()).read_text()
         assert '"pinned": ["home", "work"]' in text
         assert git_log(wiki_dir)[:3] == ["Create list #work", "Create task", "Create list #home"]    # the pin is in the list's commit
         # A list made where the page stays (the dialog that moves tasks) too.
         resp = client.post("/api/tasks/lists", json={"name": "later"}, headers=HOST)
         assert resp.get_json() == {"ref": "later", "name": "later", "private": False, "space": "main", "space_title": "Wiki", "pinned": True}
-        assert '"pinned": ["home", "work", "later"]' in (wiki_dir / "_tasks/lists.json").read_text()
+        assert '"pinned": ["home", "work", "later"]' in (wiki_dir / layout.lists_file()).read_text()
 
     def test_the_pills_in_another_order(self, client, wiki_dir):
         # Dragging the pills posts their order: the pinned lists named first,
@@ -647,7 +648,7 @@ class TestListSwitcher:
         assert order("inbox", "mine", "b") == 204
         assert [k for k, _, _ in places(self.get(client, "/tasks"))] == ["mine", "inbox", "list:b", "list:c", "list:a"]
         assert order("c", "a") == 204
-        assert '"pinned": ["c", "a", "b"]' in (wiki_dir / "_tasks/lists.json").read_text()
+        assert '"pinned": ["c", "a", "b"]' in (wiki_dir / layout.lists_file()).read_text()
         before = git_log(wiki_dir)
         assert before[0] == "Reorder the pinned lists"
         assert order("c", "a", "b") == 204 and order() == 204 and git_log(wiki_dir) == before   # the same order: no commit

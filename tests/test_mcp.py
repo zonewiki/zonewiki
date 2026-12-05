@@ -15,6 +15,7 @@ import textwrap
 
 import pytest
 
+from tests import layout
 from tests import said as say
 from tests import settings
 from tests.conftest import HOST, content_hash, list_page, make_list, write_page
@@ -1151,12 +1152,12 @@ class TestUploadFile:
     def test_an_image_from_base64_is_linked_as_an_image(self, client, wiki_dir):
         text, err = call(client, "upload_file", filename="dot.png", content_base64=base64.b64encode(PNG).decode())
         assert not err and text.endswith("\n![dot.png](/_assets/dot.png)")
-        assert (wiki_dir / "_assets/dot.png").read_bytes() == PNG
+        assert (wiki_dir / layout.uploads(layout.MAIN, "dot.png")).read_bytes() == PNG
         # Line breaks in the base64, and no padding, are fine.
         wrapped = "\n".join(textwrap.wrap(base64.b64encode(PNG).decode().rstrip("="), 20))
         text, err = call(client, "upload_file", filename="dot.png", content_base64=wrapped)
         assert not err and "![dot-2.png](/_assets/dot-2.png)" in text            # a taken name gets a number
-        assert (wiki_dir / "_assets/dot-2.png").read_bytes() == PNG and (wiki_dir / "_assets/dot.png").read_bytes() == PNG
+        assert (wiki_dir / layout.uploads(layout.MAIN, "dot-2.png")).read_bytes() == PNG and (wiki_dir / layout.uploads(layout.MAIN, "dot.png")).read_bytes() == PNG
 
     def test_what_is_refused(self, client, wiki_dir):
         for args in ({"filename": "a.txt", "text": "x", "content_base64": "eA=="},
@@ -1164,18 +1165,18 @@ class TestUploadFile:
                      {"filename": "..", "text": "x"}, {"filename": ".env", "text": "x"}, {"text": "x"}):
             assert call(client, "upload_file", **args)[1], args
         text, err = call(client, "upload_file", filename="a/b/../../etc/passwd", text="x")
-        assert not err and (wiki_dir / "_assets/passwd").read_text() == "x"       # a path's last part is the name
-        assert sorted(p.name for p in (wiki_dir / "_assets").iterdir()) == ["passwd"]
+        assert not err and (wiki_dir / layout.uploads(layout.MAIN, "passwd")).read_text() == "x"       # a path's last part is the name
+        assert sorted(p.name for p in (wiki_dir / layout.uploads()).iterdir()) == ["passwd"]
         # Too big for a tool call: told how to send it instead.
         text, err = call(client, "upload_file", filename="big.bin", content_base64=base64.b64encode(b"x" * (1 << 20) + b"y").decode())
         assert err and "at most 1 MB" in text and "call upload_file with the filename (and page) alone" in text
-        assert not (wiki_dir / "_assets/big.bin").exists()
+        assert not (wiki_dir / layout.uploads(layout.MAIN, "big.bin")).exists()
 
     def test_a_full_wiki_takes_no_file(self, client, wiki_dir, monkeypatch):
         monkeypatch.setattr(settings, "CONFIG_FILE", "storage-max = 10KB\n")
-        (wiki_dir / "_assets" / "big.bin").write_bytes(b"x" * 20_000)
+        (wiki_dir / layout.uploads() / "big.bin").write_bytes(b"x" * 20_000)
         text, err = call(client, "upload_file", filename="more.txt", text="x")
-        assert err and "The wiki is full" in text and not (wiki_dir / "_assets/more.txt").exists()
+        assert err and "The wiki is full" in text and not (wiki_dir / layout.uploads(layout.MAIN, "more.txt")).exists()
 
 
 class TestUploadTicket:
@@ -1200,11 +1201,11 @@ class TestUploadTicket:
 
     def test_it_sends_a_file_from_disk(self, client, git_wiki_dir):
         ticket = self.ticket(client, filename="loaf.png")
-        assert not (git_wiki_dir / "_assets/loaf.png").exists()
+        assert not (git_wiki_dir / layout.uploads(layout.MAIN, "loaf.png")).exists()
         big = PNG + b"x" * (1 << 20)                       # more than a tool call takes
         resp = self.send(client, ticket, big)
         assert resp.get_json() == {"url": "/_assets/loaf.png", "markdown": "![loaf.png](/_assets/loaf.png)"}
-        assert (git_wiki_dir / "_assets/loaf.png").read_bytes() == big
+        assert (git_wiki_dir / layout.uploads(layout.MAIN, "loaf.png")).read_bytes() == big
         # An assistant's upload, as the tool's is.
         assert self_log(git_wiki_dir)[0] == "Upload loaf.png (MCP)"
 
@@ -1219,22 +1220,22 @@ class TestUploadTicket:
         resp = self.send(client, ticket, b"two")
         assert resp.status_code == 401 and "used or ran out" in resp.get_json()["error"]
         assert "invalid_token" in resp.headers["WWW-Authenticate"]
-        assert sorted(p.name for p in (wiki_dir / "_assets").iterdir()) == ["a.txt"]
+        assert sorted(p.name for p in (wiki_dir / layout.uploads()).iterdir()) == ["a.txt"]
         made_up = self.send(client, "upload-" + "0" * 64, b"x")
         assert made_up.status_code == 401 and "used or ran out" in made_up.get_json()["error"]
 
     def test_the_file_and_place_are_the_tickets(self, client, wiki_dir):
         """Nothing in the form names another file or place, or replaces one."""
-        (wiki_dir / "_assets/a.txt").write_text("kept")
+        (wiki_dir / layout.uploads(layout.MAIN, "a.txt")).write_text("kept")
         ticket = self.ticket(client, filename="a.txt")
         resp = self.send(client, ticket, b"new", name="other.bin", filename="evil.txt", overwrite="1",
-                         unique="1", page="spaces/~alice/diary", task="0" * 8)
+                         unique="1", page=layout.own("alice", "diary"), task="0" * 8)
         assert resp.get_json()["url"] == "/_assets/a-2.txt"   # a taken name gets a number, when it is sent
-        assert (wiki_dir / "_assets/a.txt").read_text() == "kept"
-        assert sorted(p.name for p in (wiki_dir / "_assets").iterdir()) == ["a-2.txt", "a.txt"]
+        assert (wiki_dir / layout.uploads(layout.MAIN, "a.txt")).read_text() == "kept"
+        assert sorted(p.name for p in (wiki_dir / layout.uploads()).iterdir()) == ["a-2.txt", "a.txt"]
 
     def test_it_opens_nothing_else(self, client, wiki_dir):
-        (wiki_dir / "_assets/a.txt").write_text("x")
+        (wiki_dir / layout.uploads(layout.MAIN, "a.txt")).write_text("x")
         ticket = self.ticket(client, filename="b.txt")
         bearer = {**HOST, "Authorization": f"Bearer {ticket}"}
         assert client.get("/_assets/a.txt", headers=bearer).status_code == 401
@@ -1253,7 +1254,7 @@ class TestUploadTicket:
         monkeypatch.setattr(settings, "CONFIG_FILE", "upload-max = 10KB\n")
         ticket = self.ticket(client, filename="big.bin")
         assert self.send(client, ticket, b"x" * 20_000).status_code == 413
-        assert not (wiki_dir / "_assets/big.bin").exists()
+        assert not (wiki_dir / layout.uploads(layout.MAIN, "big.bin")).exists()
         # Refused by its size, before the ticket was looked at: a smaller file still goes.
         assert self.send(client, ticket, b"x").status_code == 200
 
@@ -1267,26 +1268,26 @@ class TestReadFile:
             assert parts[1] == {"type": "image", "data": base64.b64encode(PNG).decode(), "mimeType": "image/png"}
 
     def test_a_text_file_comes_as_text(self, client, wiki_dir):
-        (wiki_dir / "_assets/data.csv").write_text("a,b\n1,2\n")
-        (wiki_dir / "_assets/drawing.svg").write_text("<svg></svg>")
+        (wiki_dir / layout.uploads(layout.MAIN, "data.csv")).write_text("a,b\n1,2\n")
+        (wiki_dir / layout.uploads(layout.MAIN, "drawing.svg")).write_text("<svg></svg>")
         assert call(client, "read_file", url="/_assets/data.csv") == ("data.csv (text/csv, 8 bytes):\n\na,b\n1,2\n", False)
         assert "<svg></svg>" in call(client, "read_file", url="/_assets/drawing.svg")[0]      # SVG is text
         # A long one is cut off, at a character, and says so.
-        (wiki_dir / "_assets/long.txt").write_text("ä" * 150_000)
+        (wiki_dir / layout.uploads(layout.MAIN, "long.txt")).write_text("ä" * 150_000)
         text, err = call(client, "read_file", url="/_assets/long.txt")
         assert not err and text.count("ä") == 102_400 and "[cut off after 200 KB." in text
 
     def test_other_files_are_named_with_the_way_to_fetch_them(self, client, wiki_dir):
-        (wiki_dir / "_assets/deck.pdf").write_bytes(b"%PDF-1.4\x00\xff\xfe binary")
+        (wiki_dir / layout.uploads(layout.MAIN, "deck.pdf")).write_bytes(b"%PDF-1.4\x00\xff\xfe binary")
         text, err = call(client, "read_file", url="/_assets/deck.pdf")
         assert not err and text.startswith("deck.pdf (application/pdf, ")
         assert "can't be shown here" in text and "curl -H 'Authorization: Bearer <token>' -o NAME http://localhost:5000<url>" in text
         assert "binary" not in text
 
     def test_only_uploads_are_read(self, client, wiki_dir):
-        (wiki_dir / "_assets/.hidden").write_text("x")
-        (wiki_dir / "_assets/sub").mkdir()
-        (wiki_dir / "_assets/sub/a.txt").write_text("x")
+        (wiki_dir / layout.uploads(layout.MAIN, ".hidden")).write_text("x")
+        (wiki_dir / layout.uploads(layout.MAIN, "sub")).mkdir()
+        (wiki_dir / layout.uploads(layout.MAIN, "sub/a.txt")).write_text("x")
         for url in ("/_assets/missing.png", "/_assets/../index.md", "/_assets/..%2Findex.md", "/index.md", "/page/index",
                     "/_assets/.hidden", "/_assets/sub/a.txt", "/_assets/sub", "/_assets/", "/_tasks/tasks.json",
                     "/spaces/~x/_assets/a.txt"):
@@ -1309,23 +1310,23 @@ class TestFileRoutesWithTheToken:
 
     def test_upload_and_download(self, client, wiki_dir):
         assert self.upload(client, "deck.pdf", b"%PDF-1").get_json() == {"url": "/_assets/deck.pdf"}
-        assert (wiki_dir / "_assets/deck.pdf").read_bytes() == b"%PDF-1"
+        assert (wiki_dir / layout.uploads(layout.MAIN, "deck.pdf")).read_bytes() == b"%PDF-1"
         # Nobody to ask about a taken name: it gets a number, and overwrite counts for nothing.
         assert self.upload(client, "deck.pdf", b"%PDF-2").get_json() == {"url": "/_assets/deck-2.pdf"}
         assert self.upload(client, "deck.pdf", b"%PDF-3", overwrite="1").get_json() == {"url": "/_assets/deck-3.pdf"}
-        assert (wiki_dir / "_assets/deck.pdf").read_bytes() == b"%PDF-1"
+        assert (wiki_dir / layout.uploads(layout.MAIN, "deck.pdf")).read_bytes() == b"%PDF-1"
         got = client.get("/_assets/deck-2.pdf", headers={**HOST, **AUTH})
         assert got.status_code == 200 and got.data == b"%PDF-2"
 
     def test_without_the_token_it_is_the_login_as_ever(self, client, wiki_dir):
-        (wiki_dir / "_assets/a.txt").write_text("x")
+        (wiki_dir / layout.uploads(layout.MAIN, "a.txt")).write_text("x")
         assert client.get("/_assets/a.txt", headers=HOST).status_code == 302
         assert self.upload(client, "b.txt", b"x", headers={}).status_code == 302
         wrong = {"Authorization": "Bearer nope"}
         assert client.get("/_assets/a.txt", headers={**HOST, **wrong}).status_code == 401
         resp = self.upload(client, "b.txt", b"x", headers=wrong)
         assert resp.status_code == 401 and "invalid_token" in resp.headers["WWW-Authenticate"]
-        assert not (wiki_dir / "_assets/b.txt").exists()
+        assert not (wiki_dir / layout.uploads(layout.MAIN, "b.txt")).exists()
 
     def test_the_token_opens_nothing_else(self, client, wiki_dir):
         for method, path in (("GET", "/page/index"), ("GET", "/api/tasks"), ("POST", "/api/tasks"),
@@ -1415,7 +1416,7 @@ class TestWritePage:
         for slug in ("_tasks/tasks", "_assets/x", "a/_b/c"):
             text, err = call(client, "write_page", slug=slug, content="# X")
             assert err and "folders starting with '_'" in text, slug
-        assert not (wiki_dir / "_tasks" / "tasks.md").exists()
+        assert not (wiki_dir / layout.tasks() / "tasks.md").exists()
         # A name Windows reads as a device is no page's, and the tool says why.
         for slug in ("aux", "notes/NUL", "Com1"):
             text, err = call(client, "write_page", slug=slug, content="# X")
@@ -2021,7 +2022,7 @@ class TestCreateTask:
         text = call(client, "search_tasks", list="inbox")[0]
         assert all(f"Task: {t}" in text for t in ("Report", "Fix", "Y", "Loose", "Tagged"))
         assert "Task: Milk" not in text and "Task: Listed" not in text and "Task: For bob" not in text
-        files = json.loads((wiki_dir / "_tasks/tasks.json").read_text())
+        files = json.loads((wiki_dir / layout.tasks_file()).read_text())
         assert {t["title"]: t.get("list") for t in files}["Report"] is None and not (wiki_dir / "spaces").exists()
         # Moved with update_task, and back into the Inbox (without users nothing is shared or private).
         tid = _task_id(call(client, "create_task", title="Moves")[0])
@@ -2033,11 +2034,11 @@ class TestCreateTask:
     def test_a_task_list_is_made_once(self, client, wiki_dir):
         text, err = call(client, "create_task_list", name="#Shop runs", summary="for the weekend")
         assert not err and "Created the list shop-runs. " in text and "/tasks?list=shop-runs" in text
-        assert '{"name": "shop-runs"}' in (wiki_dir / "_tasks/lists.json").read_text()
+        assert '{"name": "shop-runs"}' in (wiki_dir / layout.lists_file()).read_text()
         # An assistant's list is pinned as one made in the browser is: last, a pill of the switcher.
-        assert '"pinned": ["shop-runs"]' in (wiki_dir / "_tasks/lists.json").read_text()
+        assert '"pinned": ["shop-runs"]' in (wiki_dir / layout.lists_file()).read_text()
         assert "Created the list later" in call(client, "create_task_list", name="later")[0]
-        assert '"pinned": ["shop-runs", "later"]' in (wiki_dir / "_tasks/lists.json").read_text()
+        assert '"pinned": ["shop-runs", "later"]' in (wiki_dir / layout.lists_file()).read_text()
         # inbox and none name the Inbox: no list is called so.
         for name in ("inbox", " #Inbox", "none"):
             text, err = call(client, "create_task_list", name=name)
@@ -2133,7 +2134,7 @@ class TestUpdateTask:
     def test_ambiguous_prefix(self, client, wiki_dir):
         import json
         tasks = [{"id": f"abcd{i}000-0000-0000-0000-000000000000", "title": f"T{i}"} for i in (1, 2)]
-        (wiki_dir / "_tasks" / "tasks.json").write_text(json.dumps(tasks))
+        (wiki_dir / layout.tasks() / "tasks.json").write_text(json.dumps(tasks))
         text, err = call(client, "update_task", id="abcd", title="x")
         assert err and "Several tasks" in text
         assert not call(client, "update_task", id="abcd1", title="x")[1]

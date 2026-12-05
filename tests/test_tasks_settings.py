@@ -4,6 +4,7 @@ page's [[tasks: …]], a list's own settings or those of All tasks."""
 
 import json
 
+from tests import layout
 from tests.conftest import HOST, list_page, make_list, preview, rendered, write_page
 
 
@@ -109,7 +110,7 @@ class TestSave:
         path = write_page(wiki_dir, "lists", text)
         resp = save(client, list="Shop", set={"limit": "5", "labels": "To_buy,Cart", "keep": "yes", "new": "#weekly", "group": "none"})
         assert resp.status_code == 200 and resp.get_json() == {"ok": True}
-        registry = wiki_dir / "_tasks" / "lists.json"
+        registry = wiki_dir / layout.tasks() / "lists.json"
         assert '    {"name": "shop", "limit": "5", "group": "none", "keep": "1", "labels": "To_buy,Cart", "new": "weekly"}\n' in registry.read_text()
         assert path.read_text() == text             # no page is written
         # Wherever the list shows: its page, with the page's own tab, and /tasks?list=.
@@ -132,7 +133,7 @@ class TestSave:
     def test_all_tasks_keeps_its_settings_in_the_registry(self, client, wiki_dir):
         resp = save(client, all=True, was="", set={"view": "open", "limit": "4", "labels": "Backlog,Now"})
         assert resp.status_code == 200
-        registry = wiki_dir / "_tasks" / "lists.json"
+        registry = wiki_dir / layout.tasks() / "lists.json"
         assert '  "all": {"view": "open", "limit": "4", "labels": "Backlog,Now"}\n' in registry.read_text()
         html = client.get("/tasks", headers=HOST).get_data(as_text=True)
         assert 'data-settings-raw="view=open limit=4 labels=Backlog,Now"' in html
@@ -150,7 +151,7 @@ class TestSave:
         # is none (a name from before, written by hand): that one is left
         # out, not every setting beside it.
         make_list(client, "shop", headers=HOST)
-        registry = wiki_dir / "_tasks" / "lists.json"
+        registry = wiki_dir / layout.tasks() / "lists.json"
         data = json.loads(registry.read_text())
         data["mine"] = {"view": "focus", "limit": "5", "labels": "Backlog,Now"}
         data["all"] = {"group": "week", "limit": "7"}
