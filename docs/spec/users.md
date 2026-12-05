@@ -29,10 +29,8 @@ Three rules; the rest of this file is how they are kept.
 3. **A page moves to another space by whoever writes in both, asked first.**
    A page goes from one space to another (your private folder, a group's, the shared wiki) by a rename out of its folder (Share…), whichever way, more people or fewer;
    the screen says who will see it and who no longer will, and asks (Who may move a page to another space, below).
-   A private task goes to more people by moving it out of its private list (or making that list shared);
-   a task into a list fewer people see by who made it, or an admin;
-   a list is narrowed by its owners, or an admin.
-   The screen names who will no longer see it, and asks.
+   A task and a list move to another space the same way: a task by whoever writes in both, a list by who manages it and writes in both (a private task by moving it out of its private list, or making that list shared);
+   the screen says who will see it and who no longer will, and asks (Moving a task or a list to another space in `docs/spec/tasks.md`).
    One move stays refused to everyone: a shared task never goes into a private list or an Inbox (others have seen it and have comments on it; the error says so).
    Making a page shared takes the uploads it shows with it.
    Nothing else moves anything.
@@ -442,7 +440,7 @@ What an admin may do beyond an editor, each where it is described (the role is a
 | Users | change a user's role and groups, disable, enable or approve them, make invite and reset links and take them back, remove a user (`/admin`, Managing users below) |
 | Groups | manage every group, owned or not (who is in it, its owners, its name, removing it, also one that others are made of), make a group of groups and say what a group includes, see the folders of groups nobody is in (An admin on Groups, below) |
 | Guides | write the wiki's guide (`wiki-guide`, the `AGENTS.md`/`CLAUDE.md` at the top and what they pull in), and the main space's folder guides as its owners (its first list says `admins:owns`); a made space's guide only who owns the space (`guideRefused`, Guides below) |
-| Moves to fewer people | move a shared task into a list fewer people see (`mayNarrowTask` in `go/internal/wiki/tasks.go`); anyone else only a task they made. A page an admin moves as anyone does, where they write on both sides (Who may move a page to another space, below) |
+| Moves to fewer people | nothing by the role: a page, a task and a list an admin moves as anyone does, where they write on both sides (Who may move a page to another space, below; Moving a task or a list to another space in `docs/spec/tasks.md`) |
 | Task lists | nothing by the role: the lists of a space are managed by its owners (`CanManageList`, `OwnsTasksAt` in `go/internal/wiki/access.go`, Who manages a list in `docs/spec/tasks.md`), an admin among them where its list names them or `admins` (the main space's first list says `admins:owns`) |
 | Tasks | import a file with its comments' and history's names as they are (`checkBy` is skipped: a wiki moved, a backup put back; Names in comments and history in `docs/spec/tasks.md`); deleting any task of a space for good and anyone's comment there is its owners' (`mayDeleteTask`, `MayChangeComment`), an admin's only as one of them |
 | Undo on Changes | undo a change to a guide, which others don't |
@@ -1282,7 +1280,7 @@ read_page's `[[task:…]]` list ("no such task") and create_task's tag hints.
 `create_task` and `update_task` take `list`: a task in one of the user's private lists is theirs alone, any other shared;
 `create_task` without it puts the task in the user's Inbox, as `c t` does, where it is theirs alone.
 A task with an assignee needs a shared list: without one `create_task` is a tool error that names the shared lists to pass (or, with none, says to make one with `create_task_list`).
-`update_task` shares a private task only with `share: true`, and never takes a shared one into a private list or the Inbox.
+`update_task` shares a private task as it moves any task to another space, asked first: the refusal of its first try says the question, and `confirm` with the second is the yes; it never takes a shared one into a private list or the Inbox.
 `private` is no argument (the tool says to give `list`).
 The task text says "private" among its facts.
 
@@ -1746,7 +1744,7 @@ A rename inside one place is no delete, nor was the move into `spaces/` (`privat
 
 ### Why moves are ruled so
 
-**A task goes to fewer people** by who made it or an admin, unlike a page (`mayNarrowTask`): a move between shared lists that some would no longer see the task in is refused to anyone else ("… would no longer see the task: #… is for fewer people than it is seen by now. Only who made a task, or an admin, moves it there"; Moving tasks between lists in `docs/spec/tasks.md`).
+**A task and a list go to another space as a page does**: by whoever writes in both (a list: who manages it), asked first, with no further rule for fewer people (Moving a task or a list to another space in `docs/spec/tasks.md`).
 **Who may delete or manage is per kind, on purpose**: a page by whoever may write it; a task by who made it or its space's owners; a list by its owners or its space's owners; a comment by its author or its space's owners; a guide by who writes it (an admin the wiki's, a space's owners theirs).
 
 ## Private tasks
@@ -1775,9 +1773,9 @@ The dialog says so under the title: "Adds to your Inbox: only you see it.", for 
 
 ### Sharing a task
 
-Moving a task out of your Inbox or its private list to a shared list (`list` with `share: true` in `PUT /api/tasks`, `batch-update`, `update_task`; the dialog and the list picker send `share` after saying what it does) moves it from your files to the shared ones, in one commit;
+Moving a task out of your Inbox or its private list to a shared list (`list` in `PUT /api/tasks`, `batch-update`, `update_task`, asked first as any move to another space and made with its `confirm`: Moving a task or a list to another space in `docs/spec/tasks.md`) moves it from your files to the shared ones, in one commit;
 it is an event in the task's History (`shared`, by who did it; older tasks may show `private` events from when tasks could move the other way).
-Without `share` such a move is a 400 that says the task would be shared; a shared task into a private list or an Inbox is a 400 always.
+Without its yes such a move is a 409 with the question; a shared task into a private list or an Inbox is a 400 always.
 
 **A task you share is yours to do, unless the write says otherwise** (`sharedBy` in `go/internal/wiki/tasks.go`): shared without a word of who has it, it is assigned to who shares it, so it stays in their My tasks; a write that names someone, or no one (`assignee: null`), decides for itself.
 One rule for every door: the dialog (which shows your name, to be taken off), a move, a drop, a private list made shared or deleted into a shared one, an assistant's `update_task`.
@@ -1846,7 +1844,7 @@ A task for someone else is shared work, and they have to see it: so the name alo
 |------|----------------------|
 | The dialog's **Assignee** field | in the dialog's **List** field, which is marked and lets only shared lists be chosen; a line says why ("A task for bob needs a shared list: choose one in List."), and Save waits for one |
 | **Assign…**, **a**, a drop on someone's section By person | in the move dialog, opened next: "Give 1 task to bob: choose a shared list" |
-| An assistant, the API | `list` with `share` in the same write as `assignee`; the name alone is refused, saying so |
+| An assistant, the API | `list` (with its `confirm`) in the same write as `assignee`; the name alone is refused, saying so |
 
 Only the shared lists that person sees are offered (a group's list for its members), and **New list…**.
 Choosing one shares the task there and gives it to them in one write: everyone who sees the list sees the task from then on, and it can't be made private again, which the dialog says before the choice.
@@ -1933,8 +1931,8 @@ Any other name is refused with a 400 that says why (`NotAssignable`: "… is not
 No user has one: `zonewiki user add`, an invite, sign-up and the first-run page refuse it ("… can't be a user name"), and a settings file that has a `[user me]`, `[user none]` or `[user anonymous]` (written by hand) is refused like any other mistake in it: Zonewiki doesn't start with it, and a running Zonewiki keeps the settings it had.
 
 **A private task is its user's, and nobody else's** (A private task is yours): nobody else sees it, and it keeps no name.
-`assignee` with someone else's name on a private task is a 400 ("A private task is yours: to give it to bob, put it in a shared list in the same write (list, with share)"); with the user's own name, `me` or none it changes nothing and is taken.
-A write that shares a task (`list` with `share`) assigns it at once (`applyList` runs before `applyAssignee`).
+`assignee` with someone else's name on a private task is a 400 ("A private task is yours: to give it to bob, put it in a shared list in the same write (list; asked first, as a move to another space is)"); with the user's own name, `me` or none it changes nothing and is taken.
+A write that shares a task (`list`, said yes to) assigns it at once (`applyList` runs before `applyAssignee`).
 So a task for someone else is made in a shared list: the dialog asks for one when you name someone (Where a new task goes in `docs/spec/tasks.md`).
 
 **Only a change is checked.** A write that names the assignee the task already has changes nothing and is never refused.

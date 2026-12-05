@@ -448,7 +448,7 @@ The **Inbox** is always there, first; a list without tasks in the view has no se
 A drop moves the task (`moveTasks`, the function Move to list… uses, with its undo).
 A private task dropped on a shared list asks first ("Share this task?", `#task-share-modal`, `confirmShare`: who is in its space will see it, and it can't be made private again), and is then assigned to you, as the move dialog does it;
 a shared task is never taken by a private list or, with users, the Inbox ("A shared task stays shared": the section doesn't light up, `refusesDrop`);
-a task leaving a group's list for one more people see asks the same (Moving a task to fewer or more people).
+a task leaving a group's list for one more people see asks the same (Moving a task or a list to another space).
 A card there has no list chip.
 
 ### Today
@@ -805,7 +805,7 @@ A name that won't do is said in that dialog; Cancel or Esc leaves the field as i
 A new task starts in the list of the view it was made in, else in the Inbox (Where a new task goes); choosing another moves the task.
 
 A task is as private as its list (Private lists): for a shared task your private lists are off.
-Under the fields a line says who will see the task when that changes or is private (`syncListNote`): "Private: only you see this task." for a task in a private list or your Inbox (a new task says who sees it under its title instead), "Who is in the main space will see and change this task. It can’t be made private again." for a private task about to leave for a list of the main space ("The members of the space hiring …" for a made space's) (Save then sends `share`), and the lines of a task leaving a group's list (Moving a task to fewer or more people).
+Under the fields a line says who will see the task when that changes or is private (`syncListNote`): "Private: only you see this task." for a task in a private list or your Inbox (a new task says who sees it under its title instead), "Who is in the main space will see and change this task. It can’t be made private again." for a private task about to leave for a list of the main space ("The members of the space hiring …" for a made space's) (Save then sends `share`), and the lines of a task leaving a group's list (Moving a task or a list to another space).
 A shared list for a task of yours also puts your name in Assignee, once (`sharedByEdit`): it stays in your My tasks unless you take the name off.
 
 #### Tab order in the dialog
@@ -1642,7 +1642,7 @@ With users a list is private (yours alone), a group's, or everyone's: whoever se
 A new task may start in any list.
 
 **A shared task never goes into a private list nor into an Inbox** ("A shared task stays shared": others have seen it), by any route or tool.
-**A private task leaves for a shared list** only when the write says `share`, which the browser sends after telling you who will see it; its History then says `shared`.
+**A private task leaves for a shared list** as any task leaves its space: asked first, who will see it (Moving a task or a list to another space); its History then says `shared`.
 Out of a private list into your Inbox, or the other way, it stays private, and nothing is asked.
 A private list can be made shared with **Make shared…** (Making a list shared), its tasks with it; a shared one never private.
 
@@ -1664,8 +1664,8 @@ A group is offered only to who is in it (`cleanGroup`): a list they moved elsewh
 A private list goes to a group with **Make shared…**, whose For offers your groups beside everyone (`ShareListOp`), never through everyone on the way.
 
 A place's `general` doesn't move ("#general stays in its place: move its tasks to another list instead"), not even to a place that has none: it is where that place's tasks go when they lose their list. Nor does a list move to a place that has a list of its name ("There is a list #plans in the main space already. To make the two one, delete this one and move its tasks there."); the dialog's check refuses both as the move does.
-A move to fewer people asks when it takes tasks out of someone's sight (`AskError` from `SetListPlaceOp`): with open tasks there assigned to people not in the group, the dialog comes back saying so, "3 open tasks here are assigned to bob, dana, who will no longer see the list. The tasks keep their names and count as unassigned here, to hand on; in the space again, they are theirs as before. Save again to go on." (`for_to`, the place alone, from which the page puts the question again; a hidden `confirm`, the place and the question's digest, `wiki.ConfirmValue`); Save again moves it, unless the question changed since (another task given to someone outside), which asks again.
-With nobody's task at stake it asks nothing.
+A move to another space asks first, always (Moving a task or a list to another space): the dialog comes back with the question, "the list “hiring” will be seen by everyone and admins (the main space). Now @hiring sees it. New to it: bob and dana." (`for_to`, the place alone, from which the page puts the question again; a hidden `confirm`, the place and the question's digest, `wiki.ConfirmValue`); Save again moves it, unless the question changed since (a member list, a task added to the list), which asks again.
+Tasks given to someone who doesn't see the list there keep their names and count as no one's (Assigning in a group's list).
 
 #### Assigning in a group's list
 
@@ -1676,13 +1676,31 @@ The task keeps the name and **counts as no one's**, as the task of someone who c
 Nobody is unassigned by it: back in the group, their tasks are theirs as before.
 (A name kept on a task its bearer can't see, and shown as theirs, would be a task that looks taken care of and isn't.)
 
-#### Moving a task to fewer or more people
+#### Moving a task or a list to another space
 
-A task that leaves a made space's list for one of the main space says who will see it (`widens` in `tasks.js`), as sharing a private task does: the move dialog's row reads "more people will see it", the edit dialog's line "Who is in the main space will see and change this task. Now only the members of the space hiring do.", and a drop on the other list's section (By list) asks first (`confirmShare` with the list it leaves).
+**A task or a list moves to another space as a page does** (Moving a page to another space in `docs/spec/users.md`): by whoever writes in both spaces (a list: who manages it, Who manages a list), **asked first, always**, with who will see it and who no longer will, in the page question's words (`spaceMoveQuestion` in `go/internal/wiki/spacemoves.go`, the sentence `crossingSaid` shares with pages):
 
-Into a list fewer people see it goes only by who made it, or an admin (`taskLosers`, `mayNarrowTask` in `go/internal/wiki/tasks.go`), as a page goes to fewer people: a group's list that someone who sees the task now is not in.
-The edit dialog's line names them ("bob, dana will no longer see this task: fewer people see that list."; for anyone else "… would no longer see this task: only who made it, or an admin, moves it to a list fewer people see."), the move dialog's row reads "fewer people will see it" (`narrows` in `tasks.js`), and the server refuses anyone else (403).
-Between lists the same people see it moves without a word.
+| The move | The question |
+|----------|--------------|
+| to fewer people | "carol and vera will no longer see “Sow”, moved out of the main space: in garden, alice and bob see it." |
+| to more | "“Sow” will be seen by everyone and admins (the main space). Now alice and bob see it. New to it: carol and vera." |
+| some lose it, others gain it | "bob will no longer see “Sow”, moved out of garden, and carol will: in yard, alice and carol see it." |
+| the same people | "“Sow” moves to wide, and the same people see it there: everyone sees it, as everyone and admins see it now." |
+| out of your personal space | "“Sow” will be seen by everyone and admins (the main space). Now alice sees it. New to it: bob, carol and vera." |
+
+A list is named "the list “beds”", the tasks Delete… moves "every task of “mine”".
+Within one space it asks nothing, and without users there is one space.
+There is no further rule for a move to fewer people: who made the task, an admin or a space's owner moves it as anyone who writes in both spaces does.
+Into a personal space nothing moves (a shared task stays shared); a space the mover isn't in, an ended one and one that doesn't exist answer alike ("No list #…" for a task, "You aren't in a space called …" for a list), with a yes or without.
+
+**The yes is to that move alone** (`AskError`, `ConfirmValue`): the address of the list it goes to, `#`, and a digest of the question, what moves (the task's id, the list's address and the ids of the tasks it takes along, where they go), who gains and who loses it, by name, and both member lists with their roles.
+A yes to one task is none to another, one to a list none to another list, and a member list or a task added since asks again.
+The API answers a move without its yes 409 `{"error": the question, "confirm": the yes}` (`PUT /api/tasks/<id>`, `batch-update`), and the same write with `confirm` moves it; an assistant is told the question in the refusal of its first try and passes `confirm` with the second (`update_task`, `rename_task_list`); the dialogs come back with the question and send the yes (Who sees…, Make shared…, Delete…).
+
+**A move between spaces is a write of its own**: one that changes the task's comments too is refused ("A move to another space is a change of its own: move the task first, then change its comments"), so the write that takes a task out never changes what the space it left holds of it.
+**An undo doesn't move a task between spaces** ("The task … was in another space: move it back instead, which asks first."), as an undo of a page's move doesn't.
+
+A task that leaves a made space's list for one of the main space says who will see it in the browser too (`widens` in `tasks.js`): the move dialog's row reads "more people will see it", the edit dialog's line "Who is in the main space will see and change this task. Now only the members of the space hiring do.", a drop on the other list's section (By list) asks first (`confirmShare` with the list it leaves); a list fewer people see reads "fewer people will see it" (`narrows`).
 
 #### How a group's list shows
 
@@ -1769,22 +1787,20 @@ Text not yet in git is committed first (`keepPendingPages`).
 
 #### Deleting a list
 
-**Delete…** (`#list-delete-dialog`; `POST /tasks/delete-list` with `list`, `to`, `share`, `close` and `confirm`; `DeleteListOp`): the list goes, in one commit (`Delete list #shop`); **its tasks stay**, open and closed ones, in the list `to` names.
+**Delete…** (`#list-delete-dialog`; `POST /tasks/delete-list` with `list`, `to`, `close` and `confirm`; `DeleteListOp`): the list goes, in one commit (`Delete list #shop`); **its tasks stay**, open and closed ones, in the list `to` names.
 With none named, a private list's go to your Inbox (they stay private); a shared list's, with users, to the list `general` of the list's own space, the main space's or a space's, made there for them when there is none (a shared task is always in a list, and it never leaves its space unasked: The list general); without users to the Inbox.
 The dialog offers those first: "Your Inbox", "#general" (a space's "#dev/general"), "The Inbox (no list)", then the other lists ("#name (private)", or "(shared)" when deleting a private list), those of the list's own space before the others.
 `general` itself with tasks in it is deleted only with another list named for them ("With users a shared task is always in a list: name the list the tasks of #general go to"); with no other shared list the dialog says "No other shared list".
-Into a list of another space by name they go as a move there does (asked first below where fewer people see it); the commit, in the history of who sees that list, names the list that was the space's only to who sees the space's tasks (`HideNames`: a commit that wrote a space's files and names a list that space's registry had just before says "A list changed" to anyone else, though no registry has the name any more).
+Into a list of another space by name they go as a move there does, asked first (Moving a task or a list to another space: "every task of “mine” will be seen by …"; `delete_to`, from which the page puts the question again, and a hidden `confirm` naming that list with the question's digest, so a yes counts for it and that question alone); the commit, in the history of who sees that list, names the list that was the space's only to who sees the space's tasks (`HideNames`: a commit that wrote a space's files and names a list that space's registry had just before says "A list changed" to anyone else, though no registry has the name any more).
 
 **Close its N open tasks as won't do** (`#list-delete-close`, `close=1`; offered while the list has open tasks, not ticked): for a list that is over, its open tasks are closed undone in the same commit, as Won't do closes one (Closed shows them with "✗ won't do", and they can be reopened from there), so they aren't left open in another list or in none.
 No task is deleted by it.
-A shared list's tasks can't go into a private one, and a private list's go to a shared list only with `share` (the dialog's box: "Share its tasks if they go to a shared list").
-Into a list fewer people see (a group's list that someone who sees them now is not in) they go as any task goes there (Moving a task to fewer or more people): only when who deletes it made each of them, or is an admin, else the dialog says so ("bob, dana would no longer see the tasks of #ops: #hiring is for fewer people. Only who made a task, or an admin, moves it there: move them to a list as wide").
-And as narrowing a list does, it asks first when open tasks there would be with someone who doesn't see that list ("1 open task of #solo is assigned to bob, who doesn't see #hiring. … Delete again to go on."; `AskError`, `assignedOutside`; `delete_to`, from which the page puts the question again, and a hidden `confirm` naming that list with the question's digest, so a yes counts for it and that question alone), unless they are closed on the way.
+A shared list's tasks can't go into a private one; a private list's go to a shared list as a move to another space does, asked first.
 Pins of it go; pages keep their embeds of it, which then say that there is no such list.
 
 #### Making a list shared
 
-**Make shared…** (a private list; `#list-share-dialog`; `POST /tasks/share-list`; `ShareListOp`) moves the list to the shared registry and its tasks to the shared files, in one commit (`Share list #gifts`), each with `shared` in its History.
+**Make shared…** (a private list; `#list-share-dialog`; `POST /tasks/share-list`; `ShareListOp`) moves the list to the shared registry and its tasks to the shared files, in one commit (`Share list #gifts`), each with `shared` in its History, asked first as any list's move to another space (a hidden `confirm`, the place and the question's digest).
 Refused while a shared list has that name.
 There is no way back.
 
@@ -1796,7 +1812,7 @@ With users it is yours alone (the task is kept in your files, `spaces/~<user>/_t
 Without users it is the wiki's: the tasks in no list, in the shared files.
 
 **Filing** is moving a task to a list: the List field, **Move to list…**, `m`.
-Into a shared list that shares it (`share`), and Zonewiki then **assigns it to you** unless the write says who has it (`sharedBy`, whatever door shares it: Private tasks in `docs/spec/users.md`; the dialog shows the name, to be taken off; the move dialog sends it), so what was yours stays in your My tasks unless you say otherwise.
+Into a shared list that shares it (asked first: Moving a task or a list to another space), and Zonewiki then **assigns it to you** unless the write says who has it (`sharedBy`, whatever door shares it: Private tasks in `docs/spec/users.md`; the dialog shows the name, to be taken off; the move dialog sends it), so what was yours stays in your My tasks unless you say otherwise.
 
 Its view is `/tasks?list=inbox`, headed **Inbox** (with 🔒 with users), the second pill of the list switcher; a line under the heading says what it is for ("New tasks land here, and only you see them. Move one to a list to file it; in a shared list who is in its space sees it.", without users "New tasks land here, in no list. Move one to a list to file it.").
 It is All tasks narrowed: All tasks' settings (the tab, Plan, the limit), no settings dialog of its own, a locked chip **Inbox** in the filter field (the filter word `list:inbox`), and a new task made there is in the Inbox.
@@ -1987,7 +2003,7 @@ A task being edited asks the same, the line under its fields (A private task is 
 Taking the name away takes the question away.
 **Your own name asks nothing**: a task in your Inbox is yours as it is (a view's `assignee=me`, the title's `@me`), so it stays there, private, and is saved without an assignee.
 With no shared list the field has New list… alone to choose, which makes one, and Save without a shared list says so on the List field ("A task for someone else needs a shared list").
-An assistant's `create_task` for someone else with no shared list is refused, naming the shared lists; `POST /api/tasks` likewise answers 400 ("A private task is yours: to give it to bob, put it in a shared list in the same write (list, with share)").
+An assistant's `create_task` for someone else with no shared list is refused, naming the shared lists; `POST /api/tasks` likewise answers 400 ("A private task is yours: to give it to bob, put it in a shared list in the same write (list; asked first, as a move to another space is)").
 With the user's own name both make the task in the Inbox, theirs, with no name kept.
 
 ### Moving tasks between lists
@@ -2002,7 +2018,7 @@ The move sets each task's list in one `batch-update`; its tags stay.
 The row of the list every selected task is in is ticked and has the focus; a list only some are in says how many ("1 of 3").
 
 A task is as private as its list (Private lists): the rows of your private lists, and with users the Inbox's, are off while a shared task is selected ("a shared task stays shared"), and a row that would take a private task to a shared list says so ("shares it with the main space", for a made space's list "shares it with the space hiring"; with users "…, assigned to you") and sends `share`; Zonewiki gives it to you: a task of yours that you file stays in your My tasks (assign it to no one, or someone, afterwards).
-Rows for a list more or fewer people see say so too (Moving a task to fewer or more people).
+Rows for a list more or fewer people see say so too (Moving a task or a list to another space).
 
 One undo puts every task back in its list ("3 tasks moved to list “work”", "3 tasks moved to the Inbox"), but those that were private and are shared now: that can't be taken back, so a move of only such tasks has a notice and no undo.
 The selection stays, as after Tag…; in a list's own view the moved tasks leave it.

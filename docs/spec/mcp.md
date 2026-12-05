@@ -463,7 +463,7 @@ The token `/mcp` requires (Auth) guards writes as it guards reads, and git keeps
 | `undo_changes(versions, summary)` | Takes back changes named by their versions, as Undo on Changes. |
 | `restore_page(slug, version, summary)` | Writes a version's text back; brings back a deleted page. |
 | `create_task_list(name, space, summary)` | A new task list in a space: the main space's, a made space's, or the user's own. |
-| `rename_task_list(list, new_name, summary)` | A task list's name, on its tasks, in pins and on pages. |
+| `rename_task_list(list, new_name, confirm, summary)` | A task list's name, on its tasks, in pins and on pages; with a space in `new_name`, its move there, asked first. |
 | `create_task(title, description, tags, list, assignee, importance, due, start, repeat, repeat_every, repeat_from, keep, position, after, before, summary, source)` | A task, as `POST /api/tasks` makes it, where it goes in the manual order. |
 | `update_task(id, …same fields…, share, follow, add_tags, remove_tags, comment, status, ids, summary, source)` | Every change to existing tasks: fields, tags, a comment, status, its place in the manual order, several tasks' tags and order at once. |
 | `watch_page(slug, watch=true)` | The user watches a page, or a folder with a `/` after it, or follows a task list (`#team`); `watch=false` stops. |
@@ -599,6 +599,8 @@ A list is deleted in the browser.
 `RenameListOp`, as Rename… on a list's Tasks page (Renaming a list in `docs/spec/tasks.md`): the list's name, on its tasks, in the users' pins, and in the embeds and `/tasks` links on pages that name it, in one commit.
 A name of a list the user sees is a tool error (two lists are made one by deleting one into the other, in the browser).
 The answer names the list by its address before and after ("Renamed the list recipes/todo to recipes/menu, in one commit: …").
+**A `new_name` with a space moves the list there** under its name (`recipes/todo`, `main/todo`; `moveTaskList`), as Who sees… does a shared list and Make shared… a private one, by who manages it and writes in both, asked first: the first try is a tool error with the question and the `confirm` to pass, as `update_task`'s move is.
+Moved and renamed in one call it isn't, nor into a personal space, and a space the connection doesn't reach is refused as a list's is there (`listReached`).
 Says how many tasks and which pages it changed, of those the user sees; under a guide for one of those pages it needs the guide's id, as the page writes do.
 
 #### `create_task`
@@ -619,10 +621,12 @@ A name that can't be assigned is a tool error saying why.
 **Lists**: without `list` a new task goes into the user's Inbox, as `c t` does (with users theirs alone; The Inbox in `docs/spec/tasks.md`), and with no assignee unless one is given.
 A call that names someone else as assignee (with users) needs a shared list: without one it is a tool error that names the shared lists there are, since the Inbox is the user's alone.
 The user's own name (`me`) needs none: a task in their Inbox is theirs, and no name is kept with it (A private task is yours in `docs/spec/users.md`).
-`update_task` gives a private task to someone else only with `list` and `share` in the same call; the name alone is a tool error that says so, and nothing is shared without being asked.
+`update_task` gives a private task to someone else only with `list` in the same call, which asks first as any move to another space; the name alone is a tool error that says so, and nothing is shared without being asked.
 A task in the user's Inbox or one of their private lists is theirs alone (Private tasks in `docs/spec/users.md`), one in a shared list shared, and with users a shared task is always in a list (`update_task` with `list: ""` on one is a tool error): a tag never decides, and a list's name given as a tag is a tag.
 A name no list has is a tool error.
-`update_task` moves a task with `list`: never a shared task into a private list, and a private one to a shared place only with `share: true`.
+`update_task` moves a task with `list`: never a shared task into a private list; **to another space** (a private one to a shared list too) only asked first, as a page's move is (Moving a task or a list to another space in `docs/spec/tasks.md`): the first try is a tool error that says the question and the exact `confirm` to pass ("Not moved: … To move it all the same, ask the user, then call again with confirm=\"recipes/todo#3fa1c2d4e5f6\" …", `moveHint`), the second, with it, moves it; a yes to one move is none to another.
+A move to another space changes no comments in the same call.
+`share`, the yes before, is a tool error that says so.
 `private` is no argument anymore: given, the tool says to give `list`.
 
 **A task's place in the order**: without `position`, `after` or `before` a new task goes on top of the manual order, as one made in the browser does (The manual order in `docs/spec/tasks.md`).
@@ -661,7 +665,7 @@ It takes `create_task`'s fields, and:
 |----------|------|
 | `add_tags`, `remove_tags` | Work on the current tags (case ignored). |
 | `repeat_every`, `repeat_from` | Alone, keep the task's repeat type. |
-| `list`, `share` | Move the task to another list (`create_task`, Lists). |
+| `list`, `confirm` | Move the task to another list; to another space with the yes the first try's refusal gave (`create_task`, Lists). |
 | `position`, `after`, `before` | Its place in the manual order (`create_task`, A task's place in the order). |
 | `follow` | `true`, `false`: the user follows the shared task, or no longer (Following a task in `docs/spec/tasks.md`); only the user themselves, the tool names no one. |
 | `status` | `done`, `wont_do`, `skip`, `open` (below). |

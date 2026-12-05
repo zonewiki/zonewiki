@@ -245,8 +245,8 @@ A change users see updates its manual page in the same commit, as it updates the
 | POST   | `/tasks/rename`       | Rename a task tag (fields `tag`, `new_name`, `merge`; the Rename tag… dialog of `/tasks?tag=<tag>`, Renaming a tag in `docs/spec/tasks.md`); see below |
 | POST   | `/tasks/new-list`     | Make a task list, pinned for who makes it (fields `name`, `for`: empty for everyone, `group:<g>` for a group of theirs, `private`; `pin`: `0` leaves it unpinned); see below |
 | POST   | `/tasks/rename-list`  | Rename a list (fields `list`, `new_name`; its Rename… dialog): its tasks, the pins and the pages' embeds and links follow; see below |
-| POST   | `/tasks/delete-list`  | Delete a list (fields `list`, `to`, `share`, `close`, `confirm`; its Delete… dialog); see below |
-| POST   | `/tasks/share-list`   | Make a private list shared, its tasks with it (fields `list`, `for`: empty for everyone, `group:<g>` for a group of theirs; its Make shared… dialog); a refusal back to the dialog (`&share_for=…`) |
+| POST   | `/tasks/delete-list`  | Delete a list (fields `list`, `to`, `close`, `confirm`; its Delete… dialog); see below |
+| POST   | `/tasks/share-list`   | Make a private list shared, its tasks with it (fields `list`, `for`: empty for everyone, `group:<g>` for a group of theirs, `confirm`: the yes to its question; its Make shared… dialog); a refusal or the question back to the dialog (`&share_for=…`) |
 | POST   | `/tasks/list-for`     | Move a shared list to everyone or to a group (fields `list`, `for`; its Who sees it… dialog, its owners'; A group's lists in `docs/spec/tasks.md`); see below |
 | POST   | `/tasks/pin-list`     | Pin a list for the user (last), put its pill first, or unpin it (fields `list`, `pin`: `1`, `first`, `0`); see below |
 | POST   | `/tasks/follow-list`  | Follow a shared or group's list, or no longer (fields `list`, `follow`: `1`, `0`; Following a list in `docs/spec/tasks.md`); redirects to the list |
@@ -350,6 +350,7 @@ With `wont_do: true` the open ones are closed undone instead, as `PUT`'s `wont_d
 Status keys (`completed`, `wont_do`, `skip`) are refused (400); ids no longer in the tasks are skipped.
 It returns the updated tasks.
 Each change is one task's update (`ChangeTaskFields`): `was` makes a text changed meanwhile a conflict (409, nothing written), and who a description names now is logged and told.
+A change that moves a task to another space without its yes (`confirm`, Moving a task or a list to another space in `docs/spec/tasks.md`) is 409 `{error: the question, confirm: the yes, id: the task}`, nothing written; `PUT /api/tasks/<id>` answers the same without `id`.
 
 ### Restoring snapshots
 
