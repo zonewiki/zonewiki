@@ -543,3 +543,126 @@ func TestMoveToSpacesNamesNoSpaceToWhoIsntInIt(t *testing.T) {
 		t.Error("lists.md isn't named for a look")
 	}
 }
+
+// earlierMovedWiki: a wiki in format 2 with users from cfg, the main
+// space's lists shop and gifts, dev's devlist, and a main page embedding
+// devlist the old way (dev's list to who is in dev); earlierMove commits
+// the move as an earlier build made it, so the naming is due.
+func earlierMovedWiki(t *testing.T, cfg string, files ...string) *Wiki {
+	t.Helper()
+	wk, _ := configWiki(t, strings.ReplaceAll(cfg, "password = x", "password = "+HashPassword("pw")))
+	writeWikiFiles(t, wk, "", ".zone-format", "2\n")
+	wk.Cfg.GitEnabled = true
+	if err := wk.GitSetup(); err != nil {
+		t.Fatal(err)
+	}
+	if err := wk.writeMainSpaceAtStart("", true); err != nil {
+		t.Fatal(err)
+	}
+	writeWikiFiles(t, wk, "Lists", append([]string{
+		"_tasks/lists.json", `{"lists": [{"name": "shop"}, {"name": "gifts"}]}`,
+		"spaces/dev/_tasks/lists.json", `{"lists": [{"name": "devlist"}]}`,
+		"lists.md", "# Lists\n\n[[tasks: list=devlist]]\n"}, files...)...)
+	return wk
+}
+
+func earlierMove(t *testing.T, wk *Wiki) {
+	t.Helper()
+	if r := wk.RunGit("commit", "-q", "--allow-empty", "-m", spacesMoveMessage); r.Code != 0 {
+		t.Fatal(r.Stderr)
+	}
+}
+
+const bothInDev = "[user alice]\npassword = x\ngroups = dev\n[user bob]\npassword = x\ngroups = dev\n"
+
+// A public wiki's visitors read its main pages and are in no made space:
+// where every user is in dev, a main page's devlist stays as written,
+// as dev/devlist would tell visitors of dev.
+func TestNameListsByAddressNamesNoSpaceToVisitors(t *testing.T) {
+	wk := earlierMovedWiki(t, bothInDev)
+	earlierMove(t, wk)
+	wk.Cfg.Public = PublicView
+	if !wk.CanSee(AsUser(Visitor), "lists") || wk.CanSee(AsUser(Visitor), "spaces/dev/index") {
+		t.Fatal("setup: the visitor reads lists and isn't in dev")
+	}
+	if err := wk.NameListsByAddress(2); err != nil {
+		t.Fatal(err)
+	}
+	if got := fileText(t, filepath.Join(wk.Cfg.Data, "lists.md")); strings.Contains(got, "dev/") {
+		t.Errorf("a visitor of the public wiki reads dev's name in the main page:\n%s", got)
+	}
+}
+
+// A disabled user counts as a reader as she would once back: carol,
+// disabled and not in dev, reads the main page then, so its devlist stays.
+func TestNameListsByAddressCountsADisabledReader(t *testing.T) {
+	wk := earlierMovedWiki(t, bothInDev+"[user carol]\npassword = x\ndisabled = yes\n")
+	earlierMove(t, wk)
+	if err := wk.NameListsByAddress(2); err != nil {
+		t.Fatal(err)
+	}
+	if got := fileText(t, filepath.Join(wk.Cfg.Data, "lists.md")); strings.Contains(got, "dev/") {
+		t.Errorf("carol (disabled now, not in dev) reads dev's name in the main page once enabled:\n%s", got)
+	}
+}
+
+// A wiki where only a task's link names a list the old way has it named
+// too, not only marked.
+func TestNameListsByAddressNamesTasksAlone(t *testing.T) {
+	wk := earlierMovedWiki(t, "[user alice]\npassword = x\ngroups = dev\n[user bob]\npassword = x\n",
+		"spaces/~alice/_tasks/lists.json", `{"lists": [{"name": "gifts"}]}`)
+	writeWikiFiles(t, wk, "Page", "lists.md", "# Lists\n")
+	p := filepath.Join(wk.Cfg.Data, "spaces", "~alice", "_tasks", "tasks.json")
+	tasks := []*Task{{ID: "t-link", Title: "Buy", Description: "From [my gifts](/tasks?list=gifts)", List: "gifts", CreatedAt: "2026-01-02T10:00:00"}}
+	if err := os.MkdirAll(filepath.Dir(p), 0o777); err != nil || taskfiles.Write(p, tasks) != nil {
+		t.Fatal("task")
+	}
+	if err := wk.GitCommit("", "Task", p); err != nil {
+		t.Fatal(err)
+	}
+	earlierMove(t, wk)
+	if !wk.listNamesDue(2) {
+		t.Fatal("setup: not due")
+	}
+	if err := wk.NameListsByAddress(2); err != nil {
+		t.Fatal(err)
+	}
+	got, err := taskfiles.ReadStrict(p)
+	if err != nil || len(got) != 1 {
+		t.Fatal(err)
+	}
+	if !strings.Contains(got[0].Description, "list=private/gifts") {
+		t.Errorf("alice's task keeps %q (marked: %v): her link now opens the main space's gifts", got[0].Description, Exists(wk.listNamesMark()))
+	}
+}
+
+// A task edited by hand between two starts of the later naming keeps its
+// text, and the log says so, as of a page.
+func TestNameListsByAddressKeepsAnEditedTask(t *testing.T) {
+	wk := earlierMovedWiki(t, "[user alice]\npassword = x\ngroups = dev\n",
+		"spaces/~alice/_tasks/lists.json", `{"lists": [{"name": "gifts"}]}`)
+	p := filepath.Join(wk.Cfg.Data, "spaces", "~alice", "_tasks", "tasks.json")
+	tasks := []*Task{{ID: "t-link", Title: "Buy", Description: "From [my gifts](/tasks?list=gifts)", List: "gifts", CreatedAt: "2026-01-02T10:00:00"}}
+	if err := os.MkdirAll(filepath.Dir(p), 0o777); err != nil || taskfiles.Write(p, tasks) != nil || wk.GitCommit("", "Task", p) != nil {
+		t.Fatal("task")
+	}
+	earlierMove(t, wk)
+	if fix, err := wk.beginListNames(2); err != nil || fix == nil {
+		t.Fatalf("the beginning: %v", err)
+	}
+	tasks[0].Description = "From [gifts](/tasks?list=gifts), by hand"
+	if err := taskfiles.Write(p, tasks); err != nil {
+		t.Fatal(err)
+	}
+	said := stderrOf(t, func() {
+		if err := wk.NameListsByAddress(2); err != nil {
+			t.Fatal(err)
+		}
+	})
+	if !strings.Contains(said, "the task t-link changed since the start began naming the task lists") {
+		t.Errorf("the log:\n%s", said)
+	}
+	if got, _ := taskfiles.ReadStrict(p); len(got) != 1 || got[0].Description != tasks[0].Description {
+		t.Errorf("the edited task: %+v", got)
+	}
+}

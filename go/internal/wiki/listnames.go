@@ -231,14 +231,14 @@ func (n *listNamer) newMeaning(user, ref string, home Owner) (listID, bool) {
 // allIn: every one of readers is in the space the address c names, where
 // it names a made space (dev/todo): an address written into a text tells
 // its readers the space's name and its list's, so it is written only where
-// they all see that space. A plain name, main/ and private/ name no made
-// space.
-func (n *listNamer) allIn(c string, readers []string) bool {
+// they all see that space; visitors (of a public wiki, who read it) are
+// in none. A plain name, main/ and private/ name no made space.
+func (n *listNamer) allIn(c string, readers []string, visitors bool) bool {
 	switch a := ParseListAddress(c); a.Space {
 	case "", addressMain, addressPrivate:
 		return true
 	default:
-		return !slices.ContainsFunc(readers, func(u string) bool { return !n.seesList(u, taskmodel.GroupOwner(a.Space)) })
+		return !visitors && !slices.ContainsFunc(readers, func(u string) bool { return !n.seesList(u, taskmodel.GroupOwner(a.Space)) })
 	}
 }
 
@@ -250,7 +250,7 @@ func (n *listNamer) allIn(c string, readers []string) bool {
 // space one of them isn't in (allIn); where none does (it named different
 // lists to different readers, or another space's list to some who aren't
 // in it), ref as it is, and look.
-func (n *listNamer) address(ref string, home Owner, readers []string, link, own bool) (to string, look bool) {
+func (n *listNamer) address(ref string, home Owner, readers []string, visitors, link, own bool) (to string, look bool) {
 	type meaning struct {
 		id listID
 		ok bool
@@ -273,7 +273,7 @@ func (n *listNamer) address(ref string, home Owner, readers []string, link, own 
 	}
 	slices.Sort(cands)
 	for _, c := range append([]string{ref}, cands...) {
-		keeps := c == ref || n.allIn(c, readers)
+		keeps := c == ref || n.allIn(c, readers, visitors)
 		for i, u := range readers {
 			if !keeps {
 				break
@@ -304,9 +304,10 @@ func (n *listNamer) rewritePage(text, slug string) (string, bool) {
 			readers = append(readers, u)
 		}
 	}
+	visitors := n.seesAt(Visitor, p)
 	look := false
 	out := rewriteListRefs(text, n.wk.listsHome(slug), func(ref string, home Owner, link bool) string {
-		to, l := n.address(ref, home, readers, link, p.Personal())
+		to, l := n.address(ref, home, readers, visitors, link, p.Personal())
 		look = look || l
 		return to
 	})
@@ -321,7 +322,7 @@ func (n *listNamer) pins() (map[string][]string, int) {
 		pinned := n.reg(taskmodel.UserOwner(u)).Pinned
 		var after []string
 		for _, ref := range pinned {
-			to, _ := n.address(ref, taskmodel.SharedOwner, []string{u}, true, true)
+			to, _ := n.address(ref, taskmodel.SharedOwner, []string{u}, false, true, true)
 			if to != ref {
 				changed++
 			}
@@ -550,7 +551,7 @@ func (wk *Wiki) beginListNames(format int) (*listNamesFix, error) {
 		return nil, fmt.Errorf("the task lists can't be named by their addresses: a page or a list's file can't be read (%v); nothing is changed", err)
 	}
 	logListNamesLook(fix.Look)
-	if len(fix.Pages) == 0 && len(fix.Pins) == 0 {
+	if len(fix.Pages) == 0 && len(fix.Pins) == 0 && len(fix.Tasks) == 0 {
 		return nil, wk.markListNames()
 	}
 	if err := wk.CommitOthersDrafts(Asker{}, func(rel string) bool { _, ok := fix.Pages[rel]; return ok }); err != nil {
@@ -570,7 +571,7 @@ func (wk *Wiki) listNamesSteps(fix *listNamesFix) []func() error {
 	return []func() error{
 		func() error { return wk.writeNamedPages(fix) },
 		func() error { _, err := wk.pinsToAddresses(fix.Pins); return err },
-		func() error { return wk.tasksToAddresses(fix.Tasks) },
+		func() error { return wk.tasksToAddresses(fix.Tasks, true) },
 		func() error {
 			var paths []string
 			for _, rel := range SortedKeys(fix.Pages) {
@@ -761,7 +762,7 @@ func (n *listNamer) namedTasks() (map[string]namedText, []string, error) {
 						if !link {
 							return ref
 						}
-						to, lk := n.address(ref, home, readers, true, true)
+						to, lk := n.address(ref, home, readers, false, true, true) // a visitor sees no task
 						l = l || lk
 						return to
 					})
@@ -811,10 +812,12 @@ func eachTaskFile(dir string, each func([]*Task)) error {
 
 // tasksToAddresses writes the tasks' titles and notes texts names (by the
 // task's id and field) where each holds the text it had; one that holds
-// the new text already (a start that stopped wrote it) or another (the
-// links the move re-points, written after) stays. In the task files where
+// the new text already (a start that stopped wrote it) or another stays,
+// and with tellKept the log says so of the other, changed by hand between
+// two starts (in the move it may be the links it re-points after, which a
+// start that stopped wrote: not said). In the task files where
 // they are now, held as a task write is.
-func (wk *Wiki) tasksToAddresses(texts map[string]namedText) error {
+func (wk *Wiki) tasksToAddresses(texts map[string]namedText, tellKept bool) error {
 	if len(texts) == 0 {
 		return nil
 	}
@@ -834,8 +837,13 @@ func (wk *Wiki) tasksToAddresses(texts map[string]namedText) error {
 		changed := false
 		for _, t := range tasks {
 			for field, text := range map[string]*string{"title": &t.Title, "notes": &t.Description} {
-				if nt, ok := texts[t.ID+"/"+field]; ok && textHash(*text) == nt.Before {
+				switch nt, ok := texts[t.ID+"/"+field]; {
+				case !ok || *text == nt.After:
+				case textHash(*text) == nt.Before:
 					*text, changed = nt.After, true
+				case tellKept:
+					Logf("the task %s changed since the start began naming the task lists by their addresses: its %s is kept as it is, "+
+						"its names too", t.ID, field)
 				}
 			}
 		}

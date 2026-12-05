@@ -47,7 +47,7 @@ func (wk *Wiki) spacesSteps(m *spacesMove) []func() error {
 		func() error {
 			// The tasks' list names first, on the texts as planned; the links
 			// re-pointed then, which a start that stops in between does again.
-			if err := wk.tasksToAddresses(m.Tasks); err != nil {
+			if err := wk.tasksToAddresses(m.Tasks, false); err != nil {
 				return err
 			}
 			wk.tasksToSpaces(m)
