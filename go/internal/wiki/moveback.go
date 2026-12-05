@@ -33,17 +33,16 @@ type moveBackPlan struct {
 	back, taken, slugs []string
 }
 
-// planMoveBack: the pages the commit version moved out of their place
-// (renamed to another place, as git finds renames in it against its
-// first parent: movedOut) under from (a folder, with or without its "/",
+// planMoveBack: the pages the commit version took out of their place
+// (takenOut: moved to another place, or deleted) under from (a folder, with or without its "/",
 // or a page; "" for all of them), of those user may bring back: the
 // place they left is user's to write now (CanWrite) and the version the
 // commit took away theirs to read (DeletedVersion, Deleted Pages' rule,
 // asked of each page). Refused as a commit that moved nothing out, alike,
 // when none is left; with the pages that stand in the way when a page of
 // other text is at an old name (a page's restore brings nothing back over
-// a page, RestoreDeletedOp); as unchanged when every one is back as it
-// was.
+// a page, RestoreDeletedOp); as unchanged when every
+// one is back as it was.
 func (wk *Wiki) planMoveBack(user Asker, version, from string) (moveBackPlan, error) {
 	short := mdtext.RunePrefix(strings.TrimSpace(version), 12)
 	if !wk.Cfg.GitEnabled {
@@ -56,21 +55,17 @@ func (wk *Wiki) planMoveBack(user Asker, version, from string) (moveBackPlan, er
 	}
 	from = strings.Trim(strings.TrimSpace(from), "/")
 	plan := moveBackPlan{sha: sha}
-	r := wk.RunGit("diff-tree", "-M", "-r", "--name-status", "-z", sha+"^", sha)
-	f := strings.Split(strings.TrimSuffix(r.Stdout, "\x00"), "\x00")
-	for r.Code == 0 && len(f) >= 3 {
-		if !strings.HasPrefix(f[0], "R") {
-			f = f[2:]
-			continue
+	var gone []string
+	for _, c := range wk.commitChanges(sha) {
+		if c.Kind == 'D' {
+			gone = append(gone, c.Path)
 		}
-		old, went := f[1], f[2]
-		f = f[3:]
-		slug, isPage := strings.CutSuffix(old, ".md")
-		to, _ := strings.CutSuffix(went, ".md")
-		switch {
-		case !isPage || !deletedPageName(slug) || !wk.movedOut(DeletedPage{Slug: slug, to: to}),
-			from != "" && slug != from && !strings.HasPrefix(slug, from+"/"),
-			!wk.CanWrite(user, slug):
+	}
+	for _, slug := range wk.takenOut(gone, wk.renamesOf([]string{sha}).of(sha)) {
+		// Of a place user writes in: a guide there that isn't theirs to
+		// write refuses the whole as the write asks it (writePagesOp).
+		p := wk.PlaceOf(slug)
+		if from != "" && slug != from && !strings.HasPrefix(slug, from+"/") || !p.Sees(wk, user) || !p.Writes(wk, user) {
 			continue
 		}
 		path := wk.SafePath(slug)
@@ -97,6 +92,24 @@ func (wk *Wiki) planMoveBack(user Asker, version, from string) (moveBackPlan, er
 		return moveBackPlan{}, RefuseAs(RefusedUnchanged, msgMoveBackAlready)
 	}
 	return plan, nil
+}
+
+// takenOut: of the files gone (as a commit's file list has them: deleted,
+// or renamed away), the pages it took out of their place, by slug: a
+// page's name (deletedPageName) deleted, or renamed to another place
+// (movedOut, moves its renames: renamesOf), whether git pairs it with its
+// new name or not (a short page whose links the move re-pointed reads as
+// deleted and added). A rename inside one place took nothing away.
+func (wk *Wiki) takenOut(gone []string, moves map[string]string) []string {
+	var slugs []string
+	for _, f := range gone {
+		slug, isPage := strings.CutSuffix(f, ".md")
+		to := strings.TrimSuffix(moves[f], ".md")
+		if isPage && !IsTaskFile(f) && deletedPageName(slug) && wk.movedOut(DeletedPage{Slug: slug, to: to}) {
+			slugs = append(slugs, slug)
+		}
+	}
+	return slugs
 }
 
 // CheckMoveBack: why user can't bring back the move version under from
@@ -136,7 +149,7 @@ func (wk *Wiki) RestoreMoveOp(user Asker, version, from, suffix string, check fu
 }
 
 // MoveBackOffers: for each commit of listed (newest first, as user sees
-// them) that moved pages out of a place user writes in now, where one of
+// them) that took pages out of a place user writes in now (takenOut), where one of
 // them isn't at its old name again, what its Restore names (planMoveBack's
 // from): the page, or the folder they had in common with its "/" ("" for
 // pages of no one folder), by sha. Asked cheaply, from the commit's files
@@ -163,14 +176,10 @@ func (wk *Wiki) MoveBackOffers(user Asker, listed []LogEntry) map[string]string 
 	}
 	rn := wk.renamesOf(asks)
 	for _, sha := range asks {
-		moves := rn.of(sha)
 		var slugs []string
 		missing := false
-		for _, f := range gone[sha] {
-			slug := strings.TrimSuffix(f, ".md")
-			to, ok := moves[f]
-			if !ok || !deletedPageName(slug) || !wk.movedOut(DeletedPage{Slug: slug, to: strings.TrimSuffix(to, ".md")}) ||
-				!wk.CanWrite(user, slug) || !wk.CanSeeInHistory(user, f) {
+		for _, slug := range wk.takenOut(gone[sha], rn.of(sha)) {
+			if !wk.CanWrite(user, slug) || !wk.CanSeeInHistory(user, slug+".md") {
 				continue
 			}
 			slugs = append(slugs, slug)

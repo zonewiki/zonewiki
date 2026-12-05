@@ -1353,3 +1353,115 @@ def test_restore_page_brings_a_folders_move_back_for_who_writes_where_it_left(cl
     assert "spaces/ops" not in out, out
     assert (wiki / "spaces/dev/f/p.md").read_text() == "# P\n\nThe p.\n" and (wiki / "spaces/ops/f/p.md").exists()
     assert git(wiki, "log", "-1", "--format=%an|%s") == f"carol|Restore spaces/dev/f/ from before {sha[:7]}: bring f back (MCP)"
+
+
+def commit_by_hand(w, msg, moves=(), writes=()):
+    """writes committed, then moves made with git mv (and what writes gave
+    the new names) committed as msg, as someone may in git; its sha."""
+    for path, text in writes:
+        (w / path).parent.mkdir(parents=True, exist_ok=True)
+        (w / path).write_text(text)
+    git(w, "add", "-A")
+    git(w, "commit", "-qm", "setup " + msg, "--allow-empty")
+    for old, new in moves:
+        (w / new).parent.mkdir(parents=True, exist_ok=True)
+        git(w, "mv", old, new)
+    git(w, "commit", "-qm", msg)
+    return git(w, "log", "-1", "--format=%H")
+
+
+def restore_move(client, sha, frm):
+    r = client.post("/changes/restore", data={"sha": sha, "from": frm, "back": "/changes"}, headers=HOST)
+    return r.status_code, r.get_data()
+
+
+def test_a_short_page_whose_link_the_move_rebased_comes_back_with_the_rest(client, wiki):
+    """alice moves dev's f (a short p with a relative link to plans, a
+    longer q) to ops/sub/f: the move re-bases p's link, so git sees p
+    deleted and added, not renamed; carol's Restore brings both back, and
+    is offered until both are."""
+    (wiki / "spaces/dev/f").mkdir(parents=True)
+    (wiki / "spaces/dev/f/p.md").write_text("# P\n\nSee [plans](../../../plans).\n")
+    (wiki / "spaces/dev/f/q.md").write_text("# Q\n\nThe q, a page with some more words in it so it is longer than "
+                                             "one line of text here.\nSee [plans](../../../plans).\n")
+    git(wiki, "add", "-A")
+    git(wiki, "commit", "-qm", "f")
+    out = mcp(client, "alice", "rename_page", slug="spaces/dev/f/", new_slug="spaces/ops/sub/f")
+    out = mcp(client, "alice", "rename_page", slug="spaces/dev/f/", new_slug="spaces/ops/sub/f", confirm=confirm_of(out))
+    sha = git(wiki, "log", "-1", "--format=%H")
+    assert "D\tspaces/dev/f/p.md" in git(wiki, "diff-tree", "-M", "-r", "--name-status", sha + "^", sha), out
+    sign_in(client, "carol")
+    assert client.post("/delete/spaces/dev/roadmap", headers=HOST).status_code == 302   # Undo, not Restore, beside a delete
+    assert move_backs(client.get("/changes", headers=HOST).get_data(as_text=True)) == [(sha, "spaces/dev/f/")]
+    out, failed = errors(client, USERS["carol"][1], "restore_page", slug="spaces/dev/f/", version=sha[:12])
+    assert not failed and out.startswith("Restored 2 pages"), out
+    assert (wiki / "spaces/dev/f/p.md").read_text() == "# P\n\nSee [plans](../../../plans).\n"
+
+
+def test_a_hand_made_commit_across_spaces_brings_back_only_what_left_where_the_asker_writes(client, wiki):
+    """One hand-made commit: dev's g/a to ops (its text changed on the way),
+    ops' h/b to dev, ops' k to the main space, ops' run to alice's space.
+    carol (dev alone) gets a back in dev as it was, and nothing else,
+    through every from; the ops texts reach no place."""
+    sha = commit_by_hand(wiki, "mixed", writes=[("spaces/dev/g/a.md", "# A\n\nDev text a.\n"),
+                                                ("spaces/ops/h/b.md", "# B\n\nOps secret b.\n"),
+                                                ("spaces/ops/k.md", "# K\n\nOps secret k.\n")],
+                         moves=[("spaces/dev/g/a.md", "spaces/ops/g/a.md"), ("spaces/ops/h/b.md", "spaces/dev/h/b.md"),
+                                ("spaces/ops/k.md", "k.md"), ("spaces/ops/run.md", "spaces/~alice/run.md")])
+    (wiki / "spaces/ops/g/a.md").write_text("# A in ops\n\nAll new words, nothing like the old.\n")
+    git(wiki, "commit", "-q", "--amend", "-am", "mixed")
+    sha = git(wiki, "log", "-1", "--format=%H")
+    sign_in(client, "carol")
+    nothing = restore_move(client, "0" * 40, "")
+    for frm in ("spaces/ops/", "spaces/ops/h", "../spaces/ops", "/spaces/ops/", "spaces/~alice/", "spaces/dev/h/",
+                "spaces//ops/", "SPACES/OPS/", "k", "spaces/dev/f/../../ops/"):
+        assert restore_move(client, sha, frm)[0] == nothing[0] == 404, frm
+    assert restore_move(client, sha, "spaces/dev/g//")[0] == 303
+    assert (wiki / "spaces/dev/g/a.md").read_text() == "# A\n\nDev text a.\n"
+    assert git(wiki, "show", "--name-only", "--format=", "HEAD").split() == ["spaces/dev/g/a.md"]
+    assert "secret" not in git(wiki, "show", "HEAD")
+    out, failed = errors(client, USERS["carol"][1], "restore_page", slug="/", version=sha[:12])
+    assert failed and "back already" in out, out
+
+
+def test_commits_that_took_nothing_out_of_the_askers_space_answer_as_none(client, wiki):
+    """A move between ops and alice's space, a rename inside dev, a sha of
+    a tree: carol is told as for a commit that isn't there. A delete in
+    dev took road2 out of its folder: its Restore brings it back."""
+    other = commit_by_hand(wiki, "others", moves=[("spaces/ops/run.md", "spaces/~alice/run.md")])
+    inside = commit_by_hand(wiki, "inside", moves=[("spaces/dev/roadmap.md", "spaces/dev/road2.md")])
+    git(wiki, "rm", "-q", "spaces/dev/road2.md")
+    git(wiki, "commit", "-qm", "del")
+    deleted = git(wiki, "log", "-1", "--format=%H")
+    tree = git(wiki, "rev-parse", "HEAD^{tree}")
+    sign_in(client, "carol")
+    nothing = restore_move(client, "0" * 40, "")
+    for sha in (other, inside, tree, other[:7]):
+        assert restore_move(client, sha, "") == nothing, sha
+    for sha in (other, inside):
+        a = errors(client, USERS["carol"][1], "restore_page", slug="spaces/", version=sha[:12])
+        b = errors(client, USERS["carol"][1], "restore_page", slug="spaces/", version="0" * 12)
+        assert a[1] and a[0].replace(sha[:12], "0" * 12) == b[0], (sha, a, b)
+    assert not (wiki / "spaces/ops/run.md").exists()
+    sign_in(client, "bob")
+    assert restore_move(client, deleted, "spaces/dev/") == nothing
+    sign_in(client, "carol")
+    assert restore_move(client, deleted, "spaces/dev/")[0] == 303
+    assert (wiki / "spaces/dev/road2.md").read_text() == "# Roadmap\n"
+
+
+def test_a_folder_moved_with_its_guide_comes_back_whole_for_who_writes_the_guide(client, wiki):
+    """A hand-made move of dev's g, its guide AGENTS.md and a page, to ops:
+    alice, who writes in dev but not its guide, brings back nothing and is
+    told a guide stops it, as any write of it; carol, made an owner of dev, brings back
+    both."""
+    sha = commit_by_hand(wiki, "guide", writes=[("spaces/dev/g/AGENTS.md", "# Rules\n\nBe kind.\n"),
+                                                ("spaces/dev/g/a.md", "# A\n")],
+                         moves=[("spaces/dev/g/AGENTS.md", "spaces/ops/g/AGENTS.md"), ("spaces/dev/g/a.md", "spaces/ops/g/a.md")])
+    status, said = restore_move(client, sha, "spaces/dev/g/")
+    assert status == 403 and b"it is a guide" in said, (status, said)
+    assert not (wiki / "spaces/dev/g/a.md").exists()
+    (wiki / ".zone/spaces/dev").write_text("members = @dev, carol:owns\n")
+    sign_in(client, "carol")
+    assert until(lambda: restore_move(client, sha, "spaces/dev/g/")[0] == 303)
+    assert (wiki / "spaces/dev/g/AGENTS.md").read_text() == "# Rules\n\nBe kind.\n" and (wiki / "spaces/dev/g/a.md").exists()

@@ -313,7 +313,8 @@ func (sv *Server) changeDays(entries []wiki.LogEntry, now time.Time, offers map[
 		row := changeRow{Time: clock, Rel: e.Rel, Author: e.Author, Assistant: e.ByAssistant(), Via: e.Via(), Source: e.Source,
 			UndoOffer: offers[e.Sha], What: wiki.CommitWhat(e.Msg, e.CommitMark), Items: sv.wk.ChangeItems(e, ct),
 			New: fresh != nil && fresh(e)}
-		if from, ok := backs[e.Sha]; ok {
+		// A change Undo takes back whole (a delete) needs no Restore beside it.
+		if from, ok := backs[e.Sha]; ok && row.Undo == "" {
 			row.MoveBack, row.MoveBackFrom = e.Sha, from
 		}
 		days[len(days)-1].Rows = append(days[len(days)-1].Rows, row)
