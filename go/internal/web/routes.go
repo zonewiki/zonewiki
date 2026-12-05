@@ -185,9 +185,9 @@ func (sv *Server) viewPage(w http.ResponseWriter, r *http.Request) {
 // git history offers to come back; any other opens its editor, which makes
 // it.
 func (sv *Server) pageNotThere(w http.ResponseWriter, r *http.Request, rq *wiki.Req, slug string) {
-	if parent, date, ok := sv.wk.LastDeletion(slug); ok {
+	if sha, parent, date, ok := sv.wk.LastDeletion(slug); ok {
 		title := sv.wk.DeletedTitle(parent, slug)
-		sv.page(w, rq, http.StatusOK, "deleted_page.html", title, shell{}, &deletedPageView{Slug: slug, Sha: parent,
+		sv.page(w, rq, http.StatusOK, "deleted_page.html", title, shell{}, &deletedPageView{Slug: slug, Sha: sha,
 			Date: date, BreadcrumbHTML: sv.buildBreadcrumb(rq, slug, title, "", "")})
 		return
 	}
@@ -313,8 +313,8 @@ type pageView struct {
 	Start                                                                   *gettingStartedView // the Getting started panel of an empty home page (gettingStarted); nil elsewhere
 }
 
-// deletedPageView: a page deleted in git history, Sha the commit before
-// (deleted_page.html).
+// deletedPageView: a page deleted in git history, Sha the commit that
+// deleted it, which Deleted Pages' Restore takes (deleted_page.html).
 type deletedPageView struct {
 	view
 	Slug, Sha, Date string

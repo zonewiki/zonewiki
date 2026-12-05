@@ -116,7 +116,7 @@ Each entry shows title, slug, deletion date, and a one-click Restore button that
 A page moved to another space is listed in the space it left, as a deleted page there (What those left out keep in `docs/spec/users.md`); a rename inside one space is not.
 A page deleted in `private/<user>/` or `groups/<group>/` before `spaces/` is listed to who is in the place it became, without Restore (`SeesPast`; History from before spaces/ in `docs/spec/users.md`).
 Only available when `cfg.GitEnabled`.
-Navigating to a deleted page's URL directly also shows a restore prompt instead of redirecting to the editor.
+Navigating to a deleted page's URL directly also shows a restore prompt instead of redirecting to the editor; its Restore is the list's (`/restore-deleted/`, by the page's latest deletion, `LastDeletion`).
 It is in the search modal as "Deleted Pages" (Built-in pages, above).
 
 The list is read from the whole history once after Zonewiki starts (every commit, which takes seconds in a long one), and after that only from what was committed since (`ListDeletedPages`; a history rewritten is read anew); the titles, from each page's last version, are asked of git in one call and kept.

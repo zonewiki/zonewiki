@@ -563,7 +563,30 @@ class TestDeletedPages:
         client.post("/delete/gone", headers=HOST)
         resp = client.get("/page/gone", headers=HOST)
         assert resp.status_code == 200
-        assert b"/restore/gone/" in resp.data or b"/revision/gone/" in resp.data
+        assert b"/restore-deleted/gone/" in resp.data
+
+    @pytest.mark.parametrize("then", ["deleted at once", "others saved between", "saved with another page"])
+    def test_the_deleted_pages_prompt_brings_back_its_last_version(self, client, wiki_dir, then):
+        """The prompt at a deleted page's address restores the page's last
+        version, a version of its history, whatever was committed between
+        it and the deletion and whatever else its commit held."""
+        save(client, "gone", "# Gone\n\nfirst\n")
+        if then == "saved with another page":
+            (wiki_dir / "gone.md").write_text("# Gone\n\nlast\n")
+            (wiki_dir / "other.md").write_text("# Other\n")
+            git(wiki_dir, "add", "-A")
+            git(wiki_dir, "commit", "-qm", "Both pages")
+        else:
+            save(client, "gone", "# Gone\n\nlast\n")
+        last = head_sha(wiki_dir)
+        if then == "others saved between":
+            save(client, "other", "# Other\n")
+        client.post("/delete/gone", headers=HOST)
+        page = client.get("/page/gone", headers=HOST).get_data(as_text=True)
+        action = re.search(r'<form method="post" action="([^"]+)"', page)[1]
+        assert client.post(action, headers=HOST).headers["Location"] == "/page/gone"
+        assert (wiki_dir / "gone.md").read_text() == "# Gone\n\nlast\n"
+        assert git(wiki_dir, "log", "-1", "--format=%s").strip() == f"Restore gone to {last[:7]}"
 
     def test_deleted_listed_in_pages_list(self, client):
         slugs = [p["slug"] for p in client.get("/api/pages-list", headers=HOST).get_json()]

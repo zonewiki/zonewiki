@@ -561,6 +561,19 @@ def test_a_page_moved_out_is_in_the_deleted_pages_of_the_space_it_left(client, w
     assert "plans" not in deleted_pages(client)
 
 
+def test_the_prompt_at_the_old_name_brings_back_the_space_s_last_version(client, wiki):
+    """bob, in ops alone, opens the old name of a page moved to dev after
+    other pages were saved: its prompt restores ops's last version there."""
+    assert client.post("/api/save/spaces/ops/other", data={"content": "# Other\n"}, headers=HOST).status_code == 200
+    assert moved(client, "spaces/ops/run", "spaces/dev/run").status_code == 302
+    sign_in(client, "bob")
+    page = client.get("/page/spaces/ops/run", headers=HOST).get_data(as_text=True)
+    assert "spaces/dev" not in page
+    action = re.search(r'<form method="post" action="([^"]+)"', page)[1]
+    assert client.post(action, headers=HOST).headers["Location"] == "/page/spaces/ops/run"
+    assert (wiki / "spaces/ops/run.md").read_text() == "# Run\n" and (wiki / "spaces/dev/run.md").exists()
+
+
 def test_a_page_moved_between_spaces_is_deleted_only_in_the_one_it_left(client, wiki):
     """run moved from ops to dev: bob, in ops alone, finds it in Deleted
     Pages and restores it, not told where it went; carol, in dev alone,

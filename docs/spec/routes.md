@@ -98,7 +98,7 @@ A refusal comes back with `rename_name` too, the refusal said again from the nam
 | GET    | `/revision/<slug>/<sha>` | A page as one save left it (read-only), with ← Older / Newer → and Restore |
 | GET    | `/diff/<slug>/<sha>`  | What one save changed in a page; with `?since=<sha>`, an older version of the page, what all the saves after that version changed together, as one diff (Updates' **What changed** for a watched page that changed several times); a `since` that is no older version of the page is left out of account |
 | POST   | `/restore/<slug>/<sha>` | Restore a page to a prior version; creates a new commit |
-| POST   | `/restore-deleted/<slug>/<sha>` | Deleted Pages' Restore: `<sha>` the commit that deleted the page or moved it away, the page's last version before it restored |
+| POST   | `/restore-deleted/<slug>/<sha>` | Deleted Pages' Restore and a deleted page's prompt: `<sha>` the commit that deleted the page or moved it away, the page's last version before it restored |
 | GET    | `/changes`            | Changes: the wiki's commits, newest first, each as its reader may see it; `?user=`, `?assistant=1`, `?under=`, `?since=`, `?watched=1`, `?n=` (git only; see Version history) |
 | POST   | `/changes/undo`       | Undo changes: `sha` (one, or several: an assistant's run of work), `back` (the list's address); see below |
 | POST   | `/watch`              | Watch a page (`page`) or a folder (`folder`), or with `on=0` no longer; back to `back`, else the page (with users; Watching pages in `docs/spec/navigation.md`) |

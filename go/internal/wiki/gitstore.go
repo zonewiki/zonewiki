@@ -1888,19 +1888,20 @@ func deletionCommit(line string) (sha, parent, date string) {
 	return parts[0], parent, date
 }
 
-// LastDeletion: the commit before a page's latest deletion (which has its
-// last text) and the day it was deleted; ok false when git has none.
-func (wk *Wiki) LastDeletion(slug string) (parent, date string, ok bool) {
+// LastDeletion: a page's latest deletion (sha, which took it away or
+// moved it out of its path), the commit before it (which has its last
+// text) and the day it was deleted; ok false when git has none.
+func (wk *Wiki) LastDeletion(slug string) (sha, parent, date string, ok bool) {
 	if !wk.Cfg.GitEnabled {
-		return "", "", false
+		return "", "", "", false
 	}
 	r := wk.RunGit("log", "-1", "--format=%H\t%P\t%as", "--diff-filter=D", "--", slug+".md")
 	out := strings.TrimSpace(r.Stdout)
 	if r.Code != 0 || out == "" {
-		return "", "", false
+		return "", "", "", false
 	}
-	_, parent, date = deletionCommit(out)
-	return parent, date, parent != ""
+	sha, parent, date = deletionCommit(out)
+	return sha, parent, date, parent != ""
 }
 
 // VersionBeforeDeletion: the page slug's last version before the commit
