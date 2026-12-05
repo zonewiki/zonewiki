@@ -6,6 +6,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"zonewiki/internal/jsonobj"
@@ -416,5 +417,151 @@ func TestARenamedListIsFollowedOnlyWhereAllReadersSeeIt(t *testing.T) {
 	}
 	if said := changesSay(wk, "bob"); said != before {
 		t.Errorf("bob, not in dev, reads:\n%s", said)
+	}
+}
+
+// commitsChangesOneByOne: what commitsChanges answered before it kept a
+// set per commit, for TestThePastIsToldAlikeAskedOncePerPlace: each file
+// looked for among those listed already.
+func commitsChangesOneByOne(wk *Wiki, shas []string) map[string][]FileChange {
+	out := map[string][]FileChange{}
+	r := wk.RunGitIn(GitTimeout, strings.Join(shas, "\n")+"\n", "diff-tree", "--stdin", "--root", "-m", "-r", "--name-status", "--no-renames", "-z")
+	parts := strings.Split(r.Stdout, "\x00")
+	sha := ""
+	for i := 0; i < len(parts); i++ {
+		switch p := strings.TrimSpace(parts[i]); {
+		case p == "":
+		case ShaRE.MatchString(p) && len(p) >= 40:
+			sha = p
+		case i+1 < len(parts) && sha != "":
+			if path := parts[i+1]; !slices.ContainsFunc(out[sha], func(c FileChange) bool { return c.Path == path }) {
+				out[sha] = append(out[sha], FileChange{Path: path, Kind: p[0]})
+			}
+			i++
+		}
+	}
+	return out
+}
+
+// pastWiki: a history of several spaces, as TestThePastIsToldAlikeAskedOncePerPlace
+// reads it: alice in dev and ops, bob in ops, carol an admin in neither,
+// vera a viewer in dev, dan in none; commits in the main space, each
+// space and private places, one in all of them at once, a guide, an upload,
+// tasks and a task's files, pages moved between places, a merge, the old
+// layout's folders, and one commit of 1,200 files across them all.
+func pastWiki(t *testing.T) *Wiki {
+	t.Helper()
+	user := func(name, more string) string {
+		return "[user " + name + "]\npassword = " + HashPassword(name+"-pw") + "\n" + more
+	}
+	wk, _ := configWiki(t, user("alice", "groups = dev, ops\n")+user("bob", "groups = ops\n")+user("carol", "role = admin\n")+
+		user("vera", "role = viewer\ngroups = dev\n")+user("dan", ""))
+	wk.Cfg.Public = PublicView
+	wk.Cfg.GitEnabled = true
+	if err := wk.GitSetup(); err != nil {
+		t.Skip("no git")
+	}
+	at := func(rel string) string { return filepath.Join(wk.Cfg.Data, filepath.FromSlash(rel)) }
+	write := func(msg string, rels ...string) {
+		t.Helper()
+		var paths []string
+		for _, rel := range rels {
+			if err := os.MkdirAll(filepath.Dir(at(rel)), 0o777); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(at(rel), []byte("# "+rel+"\n\n"+msg+"\n"), 0o666); err != nil {
+				t.Fatal(err)
+			}
+			paths = append(paths, at(rel))
+		}
+		if err := wk.GitCommit("alice", msg, paths...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	move := func(from, to string) {
+		t.Helper()
+		_ = os.MkdirAll(filepath.Dir(at(to)), 0o777)
+		if err := os.Rename(at(from), at(to)); err != nil {
+			t.Fatal(err)
+		}
+		if err := wk.GitCommit("alice", "Rename "+strings.TrimSuffix(from, ".md")+" to "+strings.TrimSuffix(to, ".md"), at(from), at(to)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("Create private/alice/old", "private/alice/old.md")
+	write("Create groups/dev/old", "groups/dev/old.md")
+	write("Create plan", "plan.md")
+	write("Create spaces/dev/plan", "spaces/dev/plan.md")
+	write("Create spaces/ops/run", "spaces/ops/run.md")
+	write("Create spaces/~alice/diary", "spaces/~alice/diary.md")
+	write("Create spaces/~bob/b", "spaces/~bob/b.md")
+	write("Update the guides", "AGENTS.md", "spaces/dev/AGENTS.md")
+	write("Upload spaces/dev/_assets/chart.png", "spaces/dev/_assets/chart.png")
+	write("Update task", "spaces/dev/_tasks/tasks.json", "spaces/dev/_tasks/files/t-dev/_assets/a.txt", "_tasks/files/t-main/_assets/b.txt")
+	write("Update spaces/dev/plan, spaces/ops/run, spaces/~alice/diary and plan",
+		"spaces/dev/plan.md", "spaces/ops/run.md", "spaces/~alice/diary.md", "plan.md")
+	move("spaces/dev/plan.md", "spaces/ops/plan.md")
+	move("spaces/~alice/diary.md", "diary.md")
+	move("spaces/ops/plan.md", "spaces/ops/plans/plan.md")
+	var many []string
+	for i := range 1200 {
+		many = append(many, []string{"import", "spaces/dev/import", "spaces/ops/import", "spaces/~alice/import", "spaces/~bob/import",
+			"spaces/~carol/import"}[i%6]+fmt.Sprintf("/p%04d.md", i))
+	}
+	write("Import 1,200 pages", append(many, "plan.md", "spaces/ops/run.md")...)
+	// A merge: a commit on a side branch, one on main, then both joined.
+	head := strings.TrimSpace(wk.RunGit("rev-parse", "HEAD").Stdout)
+	write("Update spaces/ops/run", "spaces/ops/run.md")
+	side := strings.TrimSpace(wk.RunGit("rev-parse", "HEAD").Stdout)
+	wk.RunGit("reset", "-q", "--hard", head)
+	write("Update spaces/dev/import/p0001", "spaces/dev/import/p0001.md")
+	if r := wk.RunGit("merge", "-q", "--no-ff", "-m", "Merge", side); r.Code != 0 {
+		t.Fatalf("the merge: %s", r.Stderr)
+	}
+	return wk
+}
+
+// Who sees a file of the history is asked once per place for one request
+// (pastSeer), which the files of a commit kept at one place share: every
+// reader (in one space, in two, in none, a viewer, an admin, a visitor, a
+// connection given two spaces) reads every commit's files, Changes (all,
+// a space's, sharing) and every page's History exactly as when each file
+// was asked on its own; and a commit's files are listed as before.
+func TestThePastIsToldAlikeAskedOncePerPlace(t *testing.T) {
+	wk := pastWiki(t)
+	shas := strings.Fields(wk.RunGit("rev-list", "--all").Stdout)
+	changes := wk.commitsChanges(shas)
+	if want := commitsChangesOneByOne(wk, shas); !reflect.DeepEqual(changes, want) {
+		t.Errorf("the commits' files: %v, want %v", changes, want)
+	}
+	pages := strings.Fields(wk.RunGit("log", "--format=", "--name-only", "--all", "--", "*.md").Stdout)
+	slices.Sort(pages)
+	pages = slices.Compact(pages)
+	for name, a := range map[string]Asker{"alice": AsUser("alice"), "bob": AsUser("bob"), "carol": AsUser("carol"), "vera": AsUser("vera"),
+		"dan": AsUser("dan"), "a visitor": AsUser(Visitor), "alice's connection": {Name: "alice", OnlySpaces: true, Spaces: []string{"dev", "ops"}}} {
+		past, each := wk.pastSeer(a), &pastSeer{wk: wk, user: a}
+		seen := 0
+		for _, sha := range shas {
+			for _, c := range changes[sha] {
+				if got, want := past.at(c.Path, sha), wk.CanSeeInHistoryAt(a, c.Path, sha); got != want {
+					t.Errorf("%s, %s at %.7s: %v, alone %v", name, c.Path, sha, got, want)
+				} else if got {
+					seen++
+				}
+			}
+		}
+		for _, of := range []ChangesOf{{}, {Under: "spaces/dev"}, {Under: "spaces/ops"}, {Sharing: true}} {
+			if got, want := wk.WikiChanges(a, of, 100), wk.changesSeen(each, of, 100); !reflect.DeepEqual(got, want) {
+				t.Errorf("%s, Changes of %+v:\n%+v\nwant\n%+v", name, of, got, want)
+			}
+		}
+		for _, page := range pages {
+			if got, want := wk.PageLog(a, filepath.Join(wk.Cfg.Data, page)), wk.pageLogSeen(each, filepath.Join(wk.Cfg.Data, page)); !reflect.DeepEqual(got, want) {
+				t.Errorf("%s, History of %s:\n%+v\nwant\n%+v", name, page, got, want)
+			}
+		}
+		if listed := len(wk.WikiChanges(a, ChangesOf{}, 100)); seen == 0 || listed == 0 {
+			t.Errorf("%s sees %d files, %d commits listed", name, seen, listed)
+		}
 	}
 }

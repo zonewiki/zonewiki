@@ -248,8 +248,14 @@ func (of ChangesOf) takes(author string, m CommitMark) bool {
 // changed, so that too is asked of all the commit's files, also of those
 // a filter's paths leave out.
 func (wk *Wiki) WikiChanges(user Asker, of ChangesOf, limit int) []LogEntry {
+	return wk.changesSeen(wk.pastSeer(user), of, limit)
+}
+
+// changesSeen: WikiChanges, of the reader of past.
+func (wk *Wiki) changesSeen(past *pastSeer, of ChangesOf, limit int) []LogEntry {
+	user := past.user
 	shown := func(sha, path string) bool {
-		if !wk.CanSeeInHistoryAt(user, path, sha) {
+		if !past.at(path, sha) {
 			return false
 		}
 		slug, isPage := strings.CutSuffix(path, ".md")
@@ -268,7 +274,7 @@ func (wk *Wiki) WikiChanges(user Asker, of ChangesOf, limit int) []LogEntry {
 	keep := func(e LogEntry) bool {
 		// Who made it through what and its source, as commitSaid tells
 		// them: none of a commit they don't see all of.
-		if (of.Assistant || of.Via != "" || of.Outside) && !wk.seesWhole(user, e.Sha, e.all()) {
+		if (of.Assistant || of.Via != "" || of.Outside) && !seesWhole(past, e.Sha, e.all()) {
 			e.CommitMark = CommitMark{}
 		}
 		return of.takes(e.Author, e.CommitMark) &&
@@ -309,7 +315,7 @@ func (wk *Wiki) WikiChanges(user Asker, of ChangesOf, limit int) []LogEntry {
 				known[c.Path] = false
 			}
 		}
-		if splits[i] = wk.splitSeen(user, e.Sha, e.all(), known); splits[i].asksRenames() {
+		if splits[i] = past.split(e.Sha, e.all(), known); splits[i].asksRenames() {
 			asks = append(asks, e.Sha)
 		}
 	}
@@ -325,7 +331,7 @@ func (wk *Wiki) WikiChanges(user Asker, of ChangesOf, limit int) []LogEntry {
 		// other the files outside aren't asked about.
 		if mayNameHidden(e.Msg) {
 			for _, c := range e.Outside {
-				if !wk.CanSeeInHistoryAt(user, c.Path, e.Sha) {
+				if !past.at(c.Path, e.Sha) {
 					hidden = append(hidden, c.Path)
 				}
 			}
@@ -391,26 +397,26 @@ func (wk *Wiki) commitSaid(user Asker, sha, msg string, m *CommitMark, split com
 }
 
 // commitSplit: a commit's files, those its reader sees and those they
-// don't (splitSeen); unknown: git gave none (a merge it wasn't asked of
+// don't (pastSeer.split); unknown: git gave none (a merge it wasn't asked of
 // right, a failed call), so it is seen whole by no one.
 type commitSplit struct {
 	seen, hidden []FileChange
 	unknown      bool
 }
 
-// splitSeen: the commit sha's files (changes) as user sees them in the
+// split: the commit sha's files (changes) as its reader sees them in the
 // history (CanSeeInHistoryAt), but where known says already. No files at
 // all: unknown, as no commit a door lists changed none. A wiki without
 // users: none hidden, all told as written.
-func (wk *Wiki) splitSeen(user Asker, sha string, changes []FileChange, known map[string]bool) commitSplit {
-	if wk.Settings().Users == nil {
+func (ps *pastSeer) split(sha string, changes []FileChange, known map[string]bool) commitSplit {
+	if ps.wk.Settings().Users == nil {
 		return commitSplit{}
 	}
 	s := commitSplit{unknown: len(changes) == 0}
 	for _, c := range changes {
 		sees, ok := known[c.Path]
 		if !ok {
-			sees = wk.CanSeeInHistoryAt(user, c.Path, sha)
+			sees = ps.at(c.Path, sha)
 		}
 		if sees {
 			s.seen = append(s.seen, c)
@@ -433,11 +439,11 @@ func (s commitSplit) asksRenames() bool {
 	})
 }
 
-// seesWhole: user reads the commit as written, who made it through what
-// and its source too (commitSaid): they see every one of its files
-// (changes; none: not known, so not seen whole).
-func (wk *Wiki) seesWhole(user Asker, sha string, changes []FileChange) bool {
-	return !wk.splitSeen(user, sha, changes, nil).told()
+// seesWhole: the reader of past reads the commit as written, who made it
+// through what and its source too (commitSaid): they see every one of its
+// files (changes; none: not known, so not seen whole).
+func seesWhole(past *pastSeer, sha string, changes []FileChange) bool {
+	return !past.split(sha, changes, nil).told()
 }
 
 // partSaid: Zonewiki's words for the part of the commit sha its reader
@@ -464,9 +470,11 @@ func (wk *Wiki) partSaid(sha string, seen []FileChange, rn *renames) string {
 		}
 		return OnOneLine(p, len(p))
 	}
-	isSeen := func(p string) bool {
-		return slices.ContainsFunc(seen, func(c FileChange) bool { return c.Path == p })
+	seenPaths := make(map[string]bool, len(seen))
+	for _, c := range seen {
+		seenPaths[c.Path] = true
 	}
+	isSeen := func(p string) bool { return seenPaths[p] }
 	var gone, added, changed []string
 	tasks := false
 	for _, c := range seen {
@@ -613,9 +621,15 @@ func commonFolder(slugs []string) string {
 // it was in private/ or groups/, before spaces/, to who is in the place
 // it became.
 func (wk *Wiki) PageLog(user Asker, path string) []GitEntry {
+	return wk.pageLogSeen(wk.pastSeer(user), path)
+}
+
+// pageLogSeen: PageLog, of the reader of past.
+func (wk *Wiki) pageLogSeen(past *pastSeer, path string) []GitEntry {
+	user := past.user
 	var out []GitEntry
 	for _, e := range wk.GitLog(path, 0) {
-		if wk.CanSeeInHistoryAt(user, e.Path, e.Sha) {
+		if past.at(e.Path, e.Sha) {
 			out = append(out, e)
 		}
 	}
@@ -630,7 +644,7 @@ func (wk *Wiki) PageLog(user Asker, path string) []GitEntry {
 	splits := make([]commitSplit, len(out))
 	var asks []string
 	for i, e := range out {
-		if splits[i] = wk.splitSeen(user, e.Sha, changes[e.Sha], map[string]bool{e.Path: true}); splits[i].asksRenames() {
+		if splits[i] = past.split(e.Sha, changes[e.Sha], map[string]bool{e.Path: true}); splits[i].asksRenames() {
 			asks = append(asks, e.Sha)
 		}
 	}

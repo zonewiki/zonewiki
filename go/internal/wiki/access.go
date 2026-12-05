@@ -477,7 +477,7 @@ func (wk *Wiki) seesIn(user Asker, folder string) bool {
 // Deleted Pages, a commit's message) everywhere but in private/ and groups/
 // at the wiki's top: those ask CanSeeInHistory.
 func (wk *Wiki) CanSeePath(user Asker, rel string) bool {
-	return wk.seesPathIn(user, rel, wk.PlaceOf(rel), false, "")
+	return wk.seesPathIn(user, rel, wk.PlaceOf(rel), false, "", nil)
 }
 
 // CanSeeInHistory: user may see the file rel as the history names it, for
@@ -493,7 +493,7 @@ func (wk *Wiki) CanSeePath(user Asker, rel string) bool {
 // version (closedTaskFilesPast): a door that reads one asks
 // CanSeeInHistoryAt.
 func (wk *Wiki) CanSeeInHistory(user Asker, rel string) bool {
-	return wk.seesPathIn(user, rel, wk.HistoryPlaceOf(rel), true, "")
+	return wk.seesPathIn(user, rel, wk.HistoryPlaceOf(rel), true, "", nil)
 }
 
 // CanSeeInHistoryAt: CanSeeInHistory of the version of rel the commit sha
@@ -502,12 +502,49 @@ func (wk *Wiki) CanSeeInHistory(user Asker, rel string) bool {
 // is the main space's, what was committed there before no one's
 // (closedTaskFilesPast).
 func (wk *Wiki) CanSeeInHistoryAt(user Asker, rel, sha string) bool {
-	return wk.seesPathIn(user, rel, wk.HistoryPlaceOf(rel), true, sha)
+	return wk.seesPathIn(user, rel, wk.HistoryPlaceOf(rel), true, sha, nil)
+}
+
+// pastSeer: CanSeeInHistoryAt of one reader for the many files of the
+// commits one door shows them (Changes, a page's History: an import's
+// commit or the upgrade's holds tens of thousands, asked again on every
+// page whose history holds it): each file asked as ever (seesPathIn), but
+// who finds what is kept at a place (Place.Finds), the same for every file
+// kept there, asked of the place once. For one request: the settings
+// change only between requests.
+type pastSeer struct {
+	wk    *Wiki
+	user  Asker
+	finds map[Place]bool
+}
+
+// pastSeer: a pastSeer of user's.
+func (wk *Wiki) pastSeer(user Asker) *pastSeer {
+	return &pastSeer{wk: wk, user: user, finds: map[Place]bool{}}
+}
+
+// at: CanSeeInHistoryAt(user, rel, sha).
+func (ps *pastSeer) at(rel, sha string) bool {
+	return ps.wk.seesPathIn(ps.user, rel, ps.wk.HistoryPlaceOf(rel), true, sha, ps.placeFinds)
+}
+
+// placeFinds: p.Finds of the reader, asked once (without its map: every
+// time, as CanSeeInHistoryAt asks it).
+func (ps *pastSeer) placeFinds(p Place) bool {
+	finds, asked := ps.finds[p]
+	if !asked {
+		finds = p.Finds(ps.wk, ps.user)
+		if ps.finds != nil {
+			ps.finds[p] = finds
+		}
+	}
+	return finds
 }
 
 // seesPathIn: CanSeePath's rule, of the place p the path rel is in (as
-// the history holds it: past, at the commit at, "" for every version).
-func (wk *Wiki) seesPathIn(user Asker, rel string, p Place, past bool, at string) bool {
+// the history holds it: past, at the commit at, "" for every version);
+// finds: p.Finds of user (nil: asked of p).
+func (wk *Wiki) seesPathIn(user Asker, rel string, p Place, past bool, at string, finds func(Place) bool) bool {
 	if !cleanPath(rel) || strings.HasPrefix(rel, ".") && strings.Contains(rel, "/") || strings.Contains(rel, "/.") || markedHidden(rel) {
 		return false
 	}
@@ -522,7 +559,10 @@ func (wk *Wiki) seesPathIn(user Asker, rel string, p Place, past bool, at string
 	// Anything else, the main space's too, who is in its place (and the
 	// wiki's guide who is in the main space as well: Finds); and a visitor
 	// sees no task, so no task file's history either.
-	return p.Finds(wk, user) && (user.Name != Visitor || !inTasksDir(rel))
+	if finds == nil {
+		return p.Finds(wk, user) && (user.Name != Visitor || !inTasksDir(rel))
+	}
+	return finds(p) && (user.Name != Visitor || !inTasksDir(rel))
 }
 
 // seesTaskFilesAt: user may see the files of the task id kept in the

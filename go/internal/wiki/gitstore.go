@@ -1354,7 +1354,7 @@ func (wk *Wiki) commitChanges(sha string) []FileChange {
 // and name): of a merge those it changed against each of its parents
 // (-m), each file once. A commit git didn't answer for (a failed call, an
 // empty commit) has none: its files aren't known, and whoever asks what
-// it says is told in Zonewiki's words (splitSeen).
+// it says is told in Zonewiki's words (pastSeer.split).
 func (wk *Wiki) commitsChanges(shas []string) map[string][]FileChange {
 	out := map[string][]FileChange{}
 	if len(shas) == 0 {
@@ -1366,13 +1366,18 @@ func (wk *Wiki) commitsChanges(shas []string) map[string][]FileChange {
 	}
 	parts := strings.Split(r.Stdout, "\x00")
 	sha := ""
+	listed := map[string]map[string]bool{} // by sha, its files listed
 	for i := 0; i < len(parts); i++ {
 		switch p := strings.TrimSpace(parts[i]); {
 		case p == "":
 		case ShaRE.MatchString(p) && len(p) >= 40:
 			sha = p
+			if listed[sha] == nil {
+				listed[sha] = map[string]bool{}
+			}
 		case i+1 < len(parts) && sha != "":
-			if path := parts[i+1]; !slices.ContainsFunc(out[sha], func(c FileChange) bool { return c.Path == path }) {
+			if path := parts[i+1]; !listed[sha][path] {
+				listed[sha][path] = true
 				out[sha] = append(out[sha], FileChange{Path: path, Kind: p[0]})
 			}
 			i++
