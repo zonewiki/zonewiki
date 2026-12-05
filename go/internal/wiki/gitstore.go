@@ -1819,7 +1819,7 @@ func (wk *Wiki) readDeletions(revs string) ([]DeletedPage, bool) {
 				continue
 			}
 			slug := strings.TrimSuffix(name, ".md")
-			if deleted[slug] || strings.HasPrefix(slug, "_assets") {
+			if deleted[slug] || !deletedPageName(slug) {
 				continue
 			}
 			deleted[slug] = to == ""
@@ -1827,6 +1827,22 @@ func (wk *Wiki) readDeletions(revs string) ([]DeletedPage, bool) {
 		}
 	}
 	return out, true
+}
+
+// deletedPageName: slug, a deleted file's path without .md, names a page
+// as the wiki's walk finds pages (walkPages): every part of it a page's,
+// no folder of it hidden or beginning with "_" (an upload's folder, a
+// task's files' at the top and in every space), a user's mark only where
+// it may be. Anything else git holds as .md is no page Deleted Pages lists
+// or brings back.
+func deletedPageName(slug string) bool {
+	parts := strings.Split(slug, "/")
+	for i, part := range parts {
+		if !pagePart(part) || i < len(parts)-1 && (strings.HasPrefix(part, "_") || strings.HasPrefix(part, ".")) {
+			return false
+		}
+	}
+	return UserMarkPlaced(slug)
 }
 
 // addDeletedTitles gives each page its title as its last version has it
@@ -1892,12 +1908,13 @@ func deletionCommit(line string) (sha, parent, date string) {
 // commit that took a page of that name out of its place (sha: deleted it,
 // or moved it to another place; a rename inside one is passed by,
 // movedOut), the commit before it (which has its last text) and the day;
-// ok false when git has none. A log of the one file sees every rename
-// away as a deletion: each is asked what it renamed the file to, newest
-// first, until one left the place.
+// ok false when git has none, or for a name of no page (deletedPageName).
+// A log of the one file sees every rename away as a deletion: each is
+// asked what it renamed the file to, newest first, until one left the
+// place.
 func (wk *Wiki) LastDeletion(slug string) (sha, parent, date string, ok bool) {
 	rel := slug + ".md"
-	if !wk.Cfg.GitEnabled || strings.ContainsAny(rel, "\n\r") {
+	if !wk.Cfg.GitEnabled || strings.ContainsAny(rel, "\n\r") || !deletedPageName(slug) {
 		return "", "", "", false
 	}
 	r := wk.RunGit("--literal-pathspecs", "log", "--format=%H\t%P\t%as", "--diff-filter=D", "--", rel)
@@ -1925,7 +1942,7 @@ func (wk *Wiki) LastDeletion(slug string) (sha, parent, date string, ok bool) {
 // version user may not read.
 func (wk *Wiki) DeletedVersion(user Asker, slug, sha string) (version, text string, ok bool) {
 	rel := slug + ".md"
-	if !wk.Cfg.GitEnabled || !ShaRE.MatchString(sha) || strings.ContainsAny(rel, "\n\r") || !wk.CanSeeInHistory(user, rel) ||
+	if !wk.Cfg.GitEnabled || !ShaRE.MatchString(sha) || strings.ContainsAny(rel, "\n\r") || !deletedPageName(slug) || !wk.CanSeeInHistory(user, rel) ||
 		wk.RunGit("cat-file", "-e", sha+":"+rel).Code == 0 || wk.RunGit("cat-file", "-e", sha+"^:"+rel).Code != 0 ||
 		!wk.movedOut(DeletedPage{Slug: slug, to: wk.wentTo(rel, sha)}) {
 		return "", "", false
