@@ -266,15 +266,11 @@ function confirmDeadlineMove(task, day) {
 // Completing a task whose subtasks (checklist items in its notes) are not
 // all ticked: usually a slip, so it asks. True at once when none of `tasks`
 // (open ones count) has an open subtask.
-// A private task dropped on a shared list's section (By list): who is in
-// its space would see it from then on, and that can't be taken back, so it asks, as
-// the move dialog's row says it.
-// from: the task leaves a made space's list (its name) for one of the
-// main space: the same question, of a task that only that space saw.
-function confirmShare(task, listName, from = '') {
-  document.getElementById('task-share-text' + app.sfx).textContent = from
-    ? `“${plainTitle(task.title)}” goes to the list “${listName}”: who is in the main space will see and change it. Now only the members of the space of the list “${from}” do.`
-    : `“${plainTitle(task.title)}” goes to the list “${listName}”: who is in its space will see and change it. It can’t be made private again.`;
+// A task moved to another space (a drop, the move dialog, the edit dialog):
+// the server's question, who will see it and who no longer will, put as
+// text (askedWrite in taskutil.js); true for its yes.
+function confirmMove(question) {
+  document.getElementById('task-share-text' + app.sfx).textContent = question;
   return confirmModal(document.getElementById('task-share-modal' + app.sfx),
     document.getElementById('task-share-confirm' + app.sfx),
     document.getElementById('task-share-cancel' + app.sfx));
@@ -322,5 +318,5 @@ function confirmModal(dialog, okBtn, cancelBtn) {
   });
 }
 
-return { openTaskMenu, headerTasksMenu, showMenu, postReorder, confirmDeadlineMove, confirmOpenSubtasks, confirmShare };
+return { openTaskMenu, headerTasksMenu, showMenu, postReorder, confirmDeadlineMove, confirmOpenSubtasks, confirmMove };
 }

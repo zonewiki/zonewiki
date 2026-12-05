@@ -155,6 +155,19 @@ def make_list(page, name: str, private: bool = False, pin: bool = False):
     return resp
 
 
+def say_yes(page, times: int = 1):
+    """Yes to the server's question of a move to another space, times
+    questions in a row (several tasks moved at once are asked one by one:
+    Moving a task or a list to another space in docs/spec/tasks.md)."""
+    ask, said = page.locator("#task-share-modal"), None
+    for _ in range(times):
+        expect(ask).to_be_visible()
+        if said is not None:
+            expect(ask.locator("[id^=task-share-text]")).not_to_have_text(said)
+        said = ask.locator("[id^=task-share-text]").text_content()
+        ask.locator("[id^=task-share-confirm]").click()
+
+
 def list_page(page, wiki: "Wiki", slug: str, content: str) -> Path:
     """wiki.write, and the lists the page's [[tasks: list=…]] embeds show,
     made through the routes the browser uses (as tests/conftest.py's

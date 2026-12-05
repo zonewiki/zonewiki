@@ -8,7 +8,7 @@ from datetime import date, datetime, timedelta
 import pytest
 from playwright.sync_api import expect
 
-from conftest import TABLET, box_of, list_page, make_list, more_menu, open_tab, pick_date, rank, settle, still, wait_until
+from conftest import TABLET, box_of, list_page, make_list, more_menu, open_tab, pick_date, rank, say_yes, settle, still, wait_until
 from tests import settings
 
 
@@ -3021,6 +3021,7 @@ def test_a_task_in_a_private_list_is_private(page, wiki, monkeypatch):
     expect(note).to_have_text("Private: only you see this task.")
     lists.select_option("team")
     page.locator("#task-edit-form button[type=submit]").click()
+    say_yes(page)
     wait_for_field(page, "Gift for Bob", "private", False)
     assert task_by_title(page, "Gift for Bob")["list"] == "team"
     # It left the list this page shows; All tasks has it, without the lock.
@@ -3408,6 +3409,7 @@ def test_a_shared_task_cant_go_into_a_private_list(page, wiki, monkeypatch):
     expect(inbox_row).to_have_text(re.compile(r"🔒 Inbox\s*a shared task stays shared"))
     expect(dlg.locator(".bulk-list-row[data-list=team]")).to_contain_text("shares it with the main space")
     dlg.locator(".bulk-list-row[data-list=team]").click()
+    say_yes(page)
     wait_for_field(page, "Alice's errand", "private", False)
     wait_for_field(page, "Bob's errand", "list", "team")
     assert task_by_title(page, "Alice's errand")["list"] == "team"

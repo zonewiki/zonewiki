@@ -152,7 +152,7 @@ const app = {
   boardDivider, clearBoardDropOver, dropOnBucket, dropWrite, planOnDay,
   taskList, openOrder,
   filterTasks, boardBuckets,
-  refreshOtherInstances, listTooltip, listMembers, listGroup, assignableIn, widens, narrows, mayNarrow, ownsSpaceOf, inScope, listName, listLabel, byListLabel, spaceTitleOf, editPrivate, newTaskList,
+  refreshOtherInstances, listTooltip, listMembers, listGroup, assignableIn, widens, narrows, ownsSpaceOf, inScope, listName, listLabel, byListLabel, spaceTitleOf, editPrivate, newTaskList,
 
   flashTask,
 
@@ -263,9 +263,7 @@ async function dropWrite(id, div) {
   }
   if (dropList(div) !== undefined) {
     const ref = dropList(div), toPrivate = isPrivateList(ref);
-    if (task.private && !toPrivate && !await app.confirmShare(task, listLabel(ref))) return false;
-    if (widens(task, ref) && !await app.confirmShare(task, listLabel(ref), listLabel(taskList(task)))) return false;
-    return app.moveTasks([task], ref, toPrivate, false);
+    return app.moveTasks([task], ref, toPrivate, false);   // to another space asked first
   }
   return app.startOn([id], div.dataset.dropDay);
 }
@@ -527,7 +525,7 @@ function widens(task, ref) {
 }
 // The task would go to a list that some who see it now are none of: fewer
 // people see it than now. Their names (null: none lose it); the dialogs say
-// so, and only who made the task or an admin moves it there (applyList).
+// so, and the server asks first (Moving a task or a list to another space).
 function narrows(task, ref) {
   const to = listMembers(ref);
   if (task.private || isPrivateList(ref) || !to || (taskList(task) || '') === ref) return null;
@@ -539,7 +537,6 @@ function narrows(task, ref) {
 // in go/internal/wiki/access.go): its tasks are theirs to delete for good and
 // its comments to remove, whoever made them.
 function ownsSpaceOf(task) { return !!listChoices.find(l => l.ref === taskList(task))?.owns; }
-function mayNarrow(task) { return document.body.dataset.admin === '1' || !task.created_by || task.created_by === people.me; }
 // Who a task in the list ref can be given to.
 function assignableIn(ref) { return listMembers(ref) || people.users || new Set(); }
 // A list's name: its address without its space (a name holds no slash).

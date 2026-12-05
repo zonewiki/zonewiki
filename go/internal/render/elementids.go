@@ -28,7 +28,7 @@ fmt-attach-input format-bar getting-started-title group-people hljs imermaid img
 import-file import-folder import-for katex left-draft
 left-draft-conflict left-draft-content list-delete-btn
 list-delete-cancel list-delete-close list-delete-dialog
-list-delete-share list-delete-submit list-delete-to list-for-btn
+list-delete-submit list-delete-to list-for-btn
 list-for-cancel list-for-dialog list-for-input list-for-submit
 list-new-btn list-new-cancel list-new-dialog list-new-for list-new-input
 list-follow-btn list-new-submit list-pin-btn list-rename-btn list-rename-cancel list-unfollow-btn

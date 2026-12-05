@@ -15,7 +15,7 @@ from datetime import date
 import pytest
 from playwright.sync_api import expect
 
-from conftest import make_list, more_menu, wait_until
+from conftest import make_list, more_menu, say_yes, wait_until
 from tests import settings
 
 
@@ -89,6 +89,7 @@ def test_filing_an_inbox_task_through_the_dialog_shares_it_assigned_to_you(alice
     expect(chips).to_have_text(["@alice"])
     expect(modal.locator(".task-field-assignee .tag-chip-x")).to_have_count(1)     # a name the task keeps now: it can go
     modal.get_by_role("button", name="Save").click()
+    say_yes(alice)
     wait_for(alice, "Idea", private=False, list="team", assignee="alice")
     # It left the Inbox, and the notice says where it went; My tasks still has it.
     expect(card(alice, "Idea")).to_have_count(0)
@@ -106,6 +107,7 @@ def test_filing_an_inbox_task_through_the_dialog_shares_it_assigned_to_you(alice
     lists.select_option("team")
     expect(chips).to_have_count(0)
     modal.get_by_role("button", name="Save").click()
+    say_yes(alice)
     wait_for(alice, "Hand over", private=False, list="team", assignee=None)
 
     # Back in the Inbox before Save: nothing is shared, no one assigned.
@@ -148,6 +150,7 @@ def test_the_move_dialog_files_inbox_tasks_assigned_to_you(alice):
     expect(rows).to_have_text(["✓🔒 Inbox", re.compile(r"team\s*shares it with the main space, assigned to you"), "Private / own", "+New list…"])
     expect(dlg.locator(".bulk-list-row[data-list='']")).to_have_attribute("aria-current", "true")
     dlg.locator(".bulk-list-row[data-list=team]").click()
+    say_yes(alice, 2)
     toast = alice.get_by_text("2 tasks moved to list “team”")
     expect(toast).to_be_visible()
     for title in ("One", "Two"):
@@ -324,8 +327,7 @@ def test_delete_sends_a_private_lists_tasks_to_your_inbox(alice):
     dialog = delete_dialog(alice)
     expect(dialog.locator("#list-delete-to option")).to_have_text(["Your Inbox", "#notes (private)", "#team (shared)"])
     expect(dialog.locator("#list-delete-to")).to_have_value("")
-    expect(dialog.locator("label", has=alice.locator("#list-delete-share"))).to_contain_text(
-        "Share its tasks if they go to a shared list")
+    expect(dialog.locator("#list-delete-share")).to_have_count(0)     # into a shared list: asked first, no box
     dialog.locator("#list-delete-submit").click()
     alice.wait_for_url(re.compile(r"/tasks$"))
     wait_for(alice, "Own one", private=True, list=None)

@@ -142,7 +142,7 @@ WRITES = [
     ("POST /api/tasks/lists", "POST", "/api/tasks/lists", {"json": {"name": "../alice/x", "private": True}}),
     # Her private list, by its name: no list for bob.
     ("POST /tasks/rename-list", "POST", "/tasks/rename-list", {"data": {"list": "secretlist", "new_name": "stolen"}}),
-    ("POST /tasks/delete-list", "POST", "/tasks/delete-list", {"data": {"list": "secretlist", "to": "", "share": "1"}}),
+    ("POST /tasks/delete-list", "POST", "/tasks/delete-list", {"data": {"list": "secretlist", "to": "", "confirm": "general#0"}}),
     ("POST /tasks/share-list", "POST", "/tasks/share-list", {"data": {"list": "secretlist"}}),
     ("POST /tasks/list-for", "POST", "/tasks/list-for", {"data": {"list": "secretlist", "for": "bob"}}),
     ("POST /tasks/pin-list", "POST", "/tasks/pin-list", {"data": {"list": "secretlist", "pin": "1"}}),
@@ -183,14 +183,14 @@ WRITES = [
      {"json": {"page": "spaces/~alice/deck", "index": 0, "was": "list=secretlist", "set": {"view": "open"}}}),
     # alice's tasks, by id; a task of bob's for her list is refused (he has no such list).
     ("POST /api/tasks", "POST", "/api/tasks", {"json": {"title": "Bob's", "list": "secretlist"}}),
-    ("PUT /api/tasks/{id}", "PUT", f"/api/tasks/{TASK_ID}", {"json": {"list": "", "share": True}}),
-    ("PUT /api/tasks/{id}", "PUT", f"/api/tasks/{TASK_ID}", {"json": {"list": "team", "share": True}}),
+    ("PUT /api/tasks/{id}", "PUT", f"/api/tasks/{TASK_ID}", {"json": {"list": "", "confirm": "inbox#0"}}),
+    ("PUT /api/tasks/{id}", "PUT", f"/api/tasks/{TASK_ID}", {"json": {"list": "team", "confirm": "team#0"}}),
     # Her Inbox's task: filed into a shared list, taken into his Inbox, changed, deleted.
-    ("PUT /api/tasks/{id}", "PUT", f"/api/tasks/{INBOX_ID}", {"json": {"list": "team", "share": True}}),
+    ("PUT /api/tasks/{id}", "PUT", f"/api/tasks/{INBOX_ID}", {"json": {"list": "team", "confirm": "team#0"}}),
     ("PUT /api/tasks/{id}", "PUT", f"/api/tasks/{INBOX_ID}", {"json": {"list": "inbox"}}),
     ("PUT /api/tasks/{id}", "PUT", f"/api/tasks/{INBOX_ID}", {"json": {"title": "Bob was here", "assignee": "bob"}}),
     ("DELETE /api/tasks/{id}", "DELETE", f"/api/tasks/{INBOX_ID}", {}),
-    ("POST /api/tasks/batch-update", "POST", "/api/tasks/batch-update", {"json": {"tasks": [{"id": INBOX_ID, "list": "team", "share": True}]}}),
+    ("POST /api/tasks/batch-update", "POST", "/api/tasks/batch-update", {"json": {"tasks": [{"id": INBOX_ID, "list": "team", "confirm": "team#0"}]}}),
     ("POST /api/tasks/batch-complete", "POST", "/api/tasks/batch-complete", {"json": {"ids": [INBOX_ID]}}),
     # A list's settings: her Inbox has none to set, by either name.
     ("POST /api/tasks/settings", "POST", "/api/tasks/settings", {"json": {"list": "inbox", "set": {"home": "off"}}}),
@@ -293,9 +293,9 @@ MCP_WRITES = [
     ("create_task", {"title": "Bob's", "list": "secretlist"}),
     ("create_task_list", {"name": "secretlist", "space": "private"}),   # his own list of that name
     ("rename_task_list", {"list": "secretlist", "new_name": "bobs"}),          # her private list, by its name: no list for bob
-    ("update_task", {"id": TASK_ID, "list": "", "share": True}),
-    ("update_task", {"id": TASK_ID, "list": "team", "share": True}),
-    ("update_task", {"id": INBOX_ID, "list": "team", "share": True}),
+    ("update_task", {"id": TASK_ID, "list": "", "confirm": "inbox#0"}),
+    ("update_task", {"id": TASK_ID, "list": "team", "confirm": "team#0"}),
+    ("update_task", {"id": INBOX_ID, "list": "team", "confirm": "team#0"}),
     ("update_task", {"id": INBOX_ID[:8], "title": "Bob was here"}),
     ("update_task", {"ids": [INBOX_ID], "status": "done"}),
     ("update_task", {"id": TASK_ID[:8], "title": "Bob was here"}),

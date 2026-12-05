@@ -5,7 +5,7 @@
 // comes in app (its state in app.st).
 import TasksCore from '../tasks-core.js';
 import { putTask } from './util.js';
-import { attachTagAc, esc, formatDate, listForField, noSpacesInTags, noticeFromResponse, people, showNotice, startsAfterDeadline, tagWordOf, todayStr } from './taskutil.js';
+import { askedWrite, attachTagAc, esc, formatDate, listForField, noSpacesInTags, noticeFromResponse, people, showNotice, startsAfterDeadline, tagWordOf, todayStr } from './taskutil.js';
 
 const { tagCounts, selectionTags, bulkTagChange, rankTags } = TasksCore;
 // Past this many people the Assign… dialog has a field to find one.
@@ -300,9 +300,10 @@ async function moveTasks(chosen, target, targetPrivate, made) {
   if (!moving.length) return true;   // there already
   app.dismissUndo();
   // A task of the user's that is shared is given to them: the server's rule
-  // (sharedBy in go/internal/wiki/tasks.go), whatever shares it.
+  // (sharedBy in go/internal/wiki/tasks.go). One that goes to another space
+  // is asked first (batchUpdate).
   const shares = t => !!t.private && !targetPrivate;
-  if (!(await batchUpdate(moving.map(t => ({ id: t.id, list: target, ...(shares(t) ? { share: true } : {}) }))))) return false;
+  if (!(await batchUpdate(moving.map(t => ({ id: t.id, list: target }))))) return false;
   const what = `${moving.length} task${moving.length > 1 ? 's' : ''}`;
   const msg = target ? `${what} moved to ${made ? 'the new list' : 'list'} “${app.listLabel(target)}”` : `${what} moved to the Inbox`;
   // Back where they were, but those that were private and are shared now.
@@ -321,7 +322,7 @@ async function moveTasks(chosen, target, targetPrivate, made) {
 async function giveTasks(own, also, name, target, made) {
   const changing = also.filter(t => (t.assignee || '') !== name);
   app.dismissUndo();
-  if (!(await batchUpdate([...own.map(t => ({ id: t.id, list: target, share: true, assignee: name })),
+  if (!(await batchUpdate([...own.map(t => ({ id: t.id, list: target, assignee: name })),
     ...changing.map(t => ({ id: t.id, assignee: name }))]))) return false;
   const n = own.length + changing.length;
   const where = `${made ? 'the new list' : 'list'} “${app.listLabel(target)}”`;
@@ -593,13 +594,16 @@ function runSelectionAction(action) {
 }
 
 // Fields of several tasks in one request (each task its own; batch-update),
-// then the tasks reloads. False if the server refused.
+// then the tasks reloads; a task that goes to another space is asked first,
+// each its own question (askedWrite). False if the server refused, or a
+// question wasn't said yes to.
 async function batchUpdate(changes) {
-  const res = await fetch('/api/tasks/batch-update', {
+  const res = await askedWrite(yes => fetch('/api/tasks/batch-update', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ tasks: changes }),
-  });
+    body: JSON.stringify({ tasks: changes.map(c => yes[c.id] ? { ...c, confirm: yes[c.id] } : c) }),
+  }), app.confirmMove);
+  if (!res) return false;
   if (!res.ok) { await noticeFromResponse(res, 'Update rejected'); return false; }
   await app.afterBatchWrite();
   return true;

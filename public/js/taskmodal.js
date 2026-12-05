@@ -650,11 +650,7 @@ function namesOr(names) {
   return names.length > 3 ? `${names.slice(0, 3).join(', ')} and ${names.length - 3} others` : names.join(', ');
 }
 // A task moved to a list fewer people see: who loses it, and whose move it is.
-const lostNote = (lost, may) => {
-  const who = namesOr(lost);
-  return may ? `${who} will no longer see this task: fewer people see that list.`
-    : `${who} would no longer see this task: only who made it, or an admin, moves it to a list fewer people see.`;
-};
+const lostNote = lost => `${namesOr(lost)} will no longer see this task: fewer people see that list.`;
 function syncListNote() {
   if (!app.listNote) return;
   const users = document.body.dataset.users === '1';
@@ -677,7 +673,7 @@ function syncListNote() {
     : listTask && app.widens(listTask, app.listSelect.value)
       ? `Who is in the main space will see and change this task. Now only the members of the space ${app.spaceTitleOf(app.taskList(listTask))} do.`
     : listTask && app.narrows(listTask, app.listSelect.value)
-      ? lostNote(app.narrows(listTask, app.listSelect.value), app.mayNarrow(listTask)) : '';
+      ? lostNote(app.narrows(listTask, app.listSelect.value)) : '';
   app.listNote.hidden = !users || !text;
   app.listNote.textContent = text;
 }
@@ -1190,9 +1186,9 @@ function formData(assignee) {
     keep: app.keepCb.checked,
     importance: importanceSelect.value || 'normal',
     // Its list, and with it who sees it; leaving a private list for a shared
-    // place shares the task (the line under the fields said so).
+    // place shares the task (the line under the fields said so, and the
+    // server asks first, as of any move to another space).
     ...(app.listSelect ? { list: app.listSelect.value } : {}),
-    ...(privateWas && !app.editPrivate() ? { share: true } : {}),
     ...(assigning() ? { assignee } : {}),
   };
 }
@@ -1201,8 +1197,8 @@ function formData(assignee) {
 // meanwhile isn't written back as it was when the dialog opened.
 let openedData = null;
 // The fields of data that differ from what the dialog opened with. The
-// repeat's three go together (the server reads them as one), share with
-// the list. A changed title or description says what it started from
+// repeat's three go together (the server reads them as one), and a
+// private task's assignee with the list that shares it. A changed title or description says what it started from
 // (was): the server refuses it when the task's is another text by now.
 function changedFields(data) {
   if (!openedData) return data;
@@ -1210,12 +1206,11 @@ function changedFields(data) {
   const rec = ['rec_type', 'rec_interval', 'rec_from'];
   const out = {};
   for (const k of Object.keys(data)) {
-    if (k === 'share' || rec.includes(k)) continue;
+    if (rec.includes(k)) continue;
     if (!same(k)) out[k] = data[k];
   }
   if (!rec.every(same)) for (const k of rec) out[k] = data[k];
-  if ('list' in out && data.share) {
-    out.share = true;
+  if ('list' in out && privateWas && !app.editPrivate()) {
     // Who has it goes with a share, also when it is no one: without a word
     // the server gives a task to who shares it (sharedBy in go/internal/wiki/tasks.go).
     if ('assignee' in data) out.assignee = data.assignee;

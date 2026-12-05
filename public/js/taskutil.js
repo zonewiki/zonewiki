@@ -48,6 +48,25 @@ export function showNotice(msg) {
   setTimeout(() => el.remove(), 4000);
 }
 
+// A write that moves a task or a list to another space is asked first
+// (Moving a task or a list to another space in docs/spec/tasks.md): the
+// server answers 409 with its question, the yes and, from batch-update, the
+// task it is of. send(yes) writes, given the yeses so far by task id ('' for
+// a write of one task); ask(text) puts the question, as text. The answer
+// to the last write, or null when a question was declined.
+export async function askedWrite(send, ask) {
+  const yes = {};
+  let res = await send(yes);
+  for (let n = 0; n < 100 && res.status === 409; n++) {
+    const body = await res.clone().json().catch(() => ({}));
+    if (!body.confirm) break;                       // a conflict of another kind
+    if (!(await ask(body.error || ''))) return null;
+    yes[body.id || ''] = body.confirm;
+    res = await send(yes);
+  }
+  return res;
+}
+
 export async function noticeFromResponse(res, fallback) {
   try {
     const body = await res.json();

@@ -1479,3 +1479,29 @@ def test_a_restored_or_imported_task_takes_up_no_other_spaces_files(client, wiki
     client.live.stop()
     assert sign_in(client, "bob").get(f"/_tasks/files/{own['id']}/_assets/passport.png", headers=HOST).status_code == 404
     assert (wiki / f"spaces/~alice/_tasks/files/{own['id']}/_assets/passport.png").exists()
+
+
+def test_an_assistant_moves_a_task_and_a_list_with_the_yes_it_was_told(client, wiki):
+    """update_task and rename_task_list to another space: the first try
+    answers the question and the confirm to pass once the user said yes;
+    the second, with it, moves; a confirm of another move is none."""
+    sign_in(client, "carol")
+    task = client.post("/api/tasks", json={"title": "Desk", "list": "team"}, headers=HOST).get_json()["id"]
+    out = mcp(client, "carol", "update_task", id=task, list=REF)
+    assert "bob and dana will no longer see “Desk”, moved out of the main space" in out
+    yes = re.search(r'confirm="([^"]+)"', out).group(1)
+    chair = client.post("/api/tasks", json={"title": "Chair", "list": "team"}, headers=HOST).get_json()["id"]
+    assert "will no longer see “Chair”" in mcp(client, "carol", "update_task", id=chair, list=REF, confirm=yes)   # another task's yes
+    assert "Desk" in mcp(client, "carol", "update_task", id=task, list=REF, confirm=yes)
+    assert [t["list"] for t in client.get("/api/tasks", headers=HOST).get_json() if t["id"] == task] == [REF]
+    # A list by its new name with its space.
+    assert client.post("/tasks/new-list", data={"name": "desks"}, headers=HOST).status_code == 302
+    out = mcp(client, "carol", "rename_task_list", list="desks", new_name="hiring/desks")
+    assert "the list “desks”" in out and "moved out of the main space" in out, out
+    yes = re.search(r'confirm="([^"]+)"', out).group(1)
+    assert "desks" in (wiki / "_tasks/lists.json").read_text()
+    other = mcp(client, "carol", "rename_task_list", list="desks", new_name="hiring/desks", confirm=yes.split("#")[0] + "#0")
+    assert "Moved the list" not in other
+    out = mcp(client, "carol", "rename_task_list", list="desks", new_name="hiring/desks", confirm=yes)
+    assert out.startswith("Moved the list"), out
+    assert "desks" in (wiki / "spaces/hiring/_tasks/lists.json").read_text()

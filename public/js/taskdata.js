@@ -6,7 +6,7 @@
 
 import TasksCore from '../tasks-core.js';
 import { pageScopes, refreshDueBadge } from './chrome.js';
-import { formatDate, loadPeople, noticeFromResponse, people, placeToast, plainTitle, setPeople, showNotice, startsAfterDeadline } from './taskutil.js';
+import { askedWrite, formatDate, loadPeople, noticeFromResponse, people, placeToast, plainTitle, setPeople, showNotice, startsAfterDeadline } from './taskutil.js';
 import { keepRendered, renderTexts, textsOf } from './tasktexts.js';
 
 const { matchesFilter, parseFilter } = TasksCore;
@@ -330,12 +330,15 @@ async function setSeen(ids, on) {
   return seen.filter(Boolean).map(t => t.id);
 }
 
+// The fields data of the task id; a move to another space asked first
+// (askedWrite). The task as it is now, or null (refused, or not said yes to).
 async function updateTask(id, data) {
-  const res = await fetch(`/api/tasks/${id}`, {
+  const res = await askedWrite(yes => fetch(`/api/tasks/${id}`, {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(data),
-  });
+    body: JSON.stringify(yes[''] ? { ...data, confirm: yes[''] } : data),
+  }), app.confirmMove);
+  if (!res) return null;
   if (res.ok) {
     const updated = await res.json();
     await renderTexts(textsOf([updated]));

@@ -1339,7 +1339,7 @@ func (sv *Server) listMenuOf(rq *wiki.Req, q url.Values, v *tasksPageView, list 
 		if !ok {
 			v.DeleteError = msgListNotOffered
 		} else {
-			v.DeleteTo, v.DeleteShare, v.DeleteClose = to, q.Get("delete_share") != "", q.Get("delete_close") != ""
+			v.DeleteTo, v.DeleteClose = to, q.Get("delete_close") != ""
 			v.DeleteError, v.DeleteConfirm = listAsk(sv.wk.CheckListDelete(rq.Who(), list.Ref, to, v.DeleteClose), cmp.Or(to, wiki.GeneralListName))
 		}
 	}
@@ -1608,7 +1608,7 @@ func (sv *Server) renameListRoute(w http.ResponseWriter, r *http.Request) {
 // close: its open tasks are closed as won't do.
 func (sv *Server) deleteListRoute(w http.ResponseWriter, r *http.Request) {
 	ref, to := wiki.CleanList(r.PostFormValue("list")), wiki.CleanList(r.PostFormValue("to"))
-	share, wontDo := r.PostFormValue("share") != "", r.PostFormValue("close") != ""
+	wontDo := r.PostFormValue("close") != ""
 	// confirm: the yes to the question the dialog put of that list (its
 	// tasks to another space: who will see them, who no longer will), its
 	// digest with it: a yes to another list is none, and one to a question
@@ -1619,9 +1619,6 @@ func (sv *Server) deleteListRoute(w http.ResponseWriter, r *http.Request) {
 		// Back with the list chosen and the boxes alone: the dialog says the
 		// refusal or the question again from them (listMenuOf).
 		params := []string{"delete_to", to}
-		if share {
-			params = append(params, "delete_share", "1")
-		}
 		if wontDo {
 			params = append(params, "delete_close", "1")
 		}
@@ -1770,7 +1767,7 @@ type tasksPageView struct {
 	DeleteError, ShareError         string // a refusal or question said again (listMenuOf)
 	DeleteTo                        string // the list Delete… came back with (its tasks to go there)
 	DeleteConfirm                   string // and the yes to its question the form sends (wiki.ConfirmValue)
-	DeleteShare, DeleteClose        bool   // the boxes it came back with
+	DeleteClose                     bool   // the box it came back with
 	ShareFor                        string // the For Make shared… came back with
 	ShareConfirm                    string // and the yes to its question the form sends (wiki.ConfirmValue)
 	Menu, Write, Users              bool

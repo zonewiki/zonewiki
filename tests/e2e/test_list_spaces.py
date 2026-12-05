@@ -86,6 +86,9 @@ def test_lists_of_one_name_read_with_their_spaces(bob, wiki):
     rows = bob.locator(".bulk-list-modal .bulk-list-row .task-tag-list")
     expect(rows).to_have_text(["todo", "Private / todo", "Recipes / todo"])
     rows.nth(2).click()
+    ask = bob.locator("#task-share-modal")                  # to another space: asked first
+    expect(ask).to_contain_text("carol will no longer see “Main thing”, moved out of the main space")
+    ask.locator("#task-share-confirm").click()
     expect(bob.get_by_text("1 task moved to list “Recipes / todo”")).to_be_visible()
     # A list's own page is headed with its space.
     bob.goto("/tasks?list=recipes/todo")
@@ -158,6 +161,7 @@ def test_new_list_in_the_move_dialog_asks_for_which_space(bob, wiki):
     space.select_option("group:recipes")
     dlg.locator("#bulk-list-name").fill("soups")
     dlg.get_by_role("button", name="Create and move").click()
+    bob.locator("#task-share-confirm").click()           # to another space: asked first
     expect(card(bob, "Soup").locator(".task-tag-list")).to_have_text("👥 Recipes / soups")
     assert next(t for t in bob.request.get("/api/tasks").json() if t["title"] == "Soup")["list"] == "recipes/soups"
 
@@ -275,3 +279,68 @@ def test_a_spaces_title_is_text_in_every_dialog(bob, wiki):
     discuss.locator("select[id^=task-edit-list]").select_option("zoo")
     expect(discuss.locator("[id^=task-edit-target]")).to_contain_text(f"(the space {MARKUP})")
     assert bob.locator("#x").count() == 0
+
+
+def test_a_move_to_another_space_asks_the_servers_question(bob, wiki):
+    """A task moved to another space is asked first, in the server's words,
+    the space's title as text (an owner's free text, here with < " and &):
+    from the move dialog, by Save in the edit dialog, and several at once
+    one by one. Cancel moves nothing; the yes moves it."""
+    assert bob.request.post("/spaces/recipes/title", form={"title": MARKUP}).ok
+    new_list(bob, "todo", "")
+    new_list(bob, "todo", "group:recipes")
+    for title in ("One", "Two", "Three", "Four"):
+        new_task(bob, title, "todo")
+    where = lambda title: next(t for t in bob.request.get("/api/tasks").json() if t["title"] == title).get("list")
+    ask = bob.locator("#task-share-modal")
+    said = f"moved out of the main space: in {MARKUP}, "
+    bob.goto("/tasks?list=todo&view=open")
+    # The move dialog.
+    card(bob, "One").locator(".task-title").click(button="right")
+    bob.get_by_role("menuitem", name="Move to list…").click()
+    bob.locator('.bulk-list-modal .bulk-list-row[data-list="recipes/todo"]').click()
+    expect(ask).to_contain_text("carol will no longer see “One”, " + said)
+    expect(ask.locator(".modal-label")).to_have_text("Move it to another space?")
+    assert bob.locator("#x").count() == 0
+    ask.locator("#task-share-cancel").click()
+    assert where("One") == "todo"
+    card(bob, "One").locator(".task-title").click(button="right")
+    bob.get_by_role("menuitem", name="Move to list…").click()
+    bob.locator('.bulk-list-modal .bulk-list-row[data-list="recipes/todo"]').click()
+    ask.locator("#task-share-confirm").click()
+    expect(bob.get_by_text("1 task moved to list")).to_be_visible()
+    assert where("One") == "recipes/todo"
+    # The edit dialog's List: Save asks.
+    modal = open_edit(bob, "Two")
+    modal.locator("#task-edit-list").select_option("recipes/todo")
+    modal.get_by_role("button", name="Save").click()
+    expect(ask).to_contain_text("carol will no longer see “Two”, " + said)
+    assert bob.locator("#x").count() == 0
+    ask.locator("#task-share-confirm").click()
+    expect(ask).to_be_hidden()
+    for _ in range(50):
+        if where("Two") == "recipes/todo":
+            break
+        bob.wait_for_timeout(100)
+    assert where("Two") == "recipes/todo"
+    # Two at once: each its own question; Cancel on the second moves neither.
+    bob.reload()
+    card(bob, "Three").locator(".task-title").click()
+    card(bob, "Four").locator(".task-title").click(modifiers=["Control"])
+    bob.locator("#task-selbar [data-sel='list']").click()
+    bob.locator('.bulk-list-modal .bulk-list-row[data-list="recipes/todo"]').click()
+    expect(ask).to_contain_text(said)
+    first = ask.locator("#task-share-text").text_content()
+    ask.locator("#task-share-confirm").click()
+    expect(ask).to_be_visible()
+    expect(ask.locator("#task-share-text")).not_to_have_text(first)
+    ask.locator("#task-share-cancel").click()
+    assert where("Three") == "todo" and where("Four") == "todo"
+    bob.locator("#task-selbar [data-sel='list']").click()
+    bob.locator('.bulk-list-modal .bulk-list-row[data-list="recipes/todo"]').click()
+    expect(ask.locator("#task-share-text")).to_have_text(first)
+    ask.locator("#task-share-confirm").click()
+    expect(ask.locator("#task-share-text")).not_to_have_text(first)
+    ask.locator("#task-share-confirm").click()
+    expect(bob.get_by_text("2 tasks moved to list")).to_be_visible()
+    assert where("Three") == "recipes/todo" and where("Four") == "recipes/todo"

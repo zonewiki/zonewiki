@@ -12,7 +12,7 @@ from urllib.parse import quote
 import pytest
 from playwright.sync_api import expect
 
-from conftest import box_of, make_list, more_menu, wait_until
+from conftest import box_of, make_list, more_menu, say_yes, wait_until
 from tests import settings
 
 
@@ -695,7 +695,7 @@ def test_by_list_in_my_tasks_and_a_drop_moves(alice):
     expect(section(alice, "l:team").locator(".board-day-count")).to_have_text("1")   # a shared task stays shared
     card(alice, "Private").drag_to(section(alice, "l:team"))
     modal = alice.locator("#task-share-modal")
-    expect(modal).to_contain_text("who is in its space will see and change it")
+    expect(modal).to_contain_text("“Private” will be seen by everyone and admins (the main space). Now alice sees it.")
     modal.locator("#task-share-cancel").click()
     assert task(alice, "Private").get("list") is None
     card(alice, "Private").drag_to(section(alice, "l:team"))
@@ -989,6 +989,7 @@ def test_a_private_task_is_yours_and_assign_gives_it_away_with_a_shared_list(ali
     alice.keyboard.press("a")
     dialog.locator(".bulk-list-row", has_text="@bob").click()
     lists.locator(".bulk-list-row", has_text="team").click()
+    say_yes(alice)
     wait_for_assignee(alice, "My own", "bob")
     given = task(alice, "My own")
     assert given["private"] is False and given["list"] == "team"
@@ -1016,6 +1017,7 @@ def test_a_private_task_is_yours_and_assign_gives_it_away_with_a_shared_list(ali
     expect(lists.locator("#bulk-list-for")).to_have_value("")
     lists.locator("#bulk-list-name").fill("handover")
     lists.get_by_role("button", name="Create and move").click()
+    say_yes(alice)
     wait_for_assignee(alice, "Kept", "bob")
     wait_for_assignee(alice, "Shared, mine", "bob")
     assert task(alice, "Kept")["list"] == "handover" and task(alice, "Kept")["private"] is False
@@ -1095,6 +1097,7 @@ def test_the_dialog_of_a_private_task_names_you_and_another_name_asks_for_a_shar
     expect(chips).to_have_text(["@bob"])                    # her name isn't put over his
     expect(note).to_have_text("Who is in the main space will see and change this task. It can’t be made private again.")
     modal.get_by_role("button", name="Save").click()
+    say_yes(page)
     wait_for_assignee(page, "Ask Sam", "bob")
     given = task(page, "Ask Sam")
     assert given["private"] is False and given["list"] == "team"
@@ -1130,6 +1133,7 @@ def test_a_private_task_dropped_on_someone_asks_for_a_shared_list(alice):
     lists = alice.locator(".bulk-list-modal")
     expect(lists.locator(".modal-label")).to_have_text("Give 1 task to bob: choose a shared list")
     lists.locator(".bulk-list-row", has_text="team").click()
+    say_yes(alice)
     wait_for_assignee(alice, "My own", "bob")
     assert task(alice, "My own")["list"] == "team" and task(alice, "My own")["private"] is False
     expect(section(alice, "p:bob").locator(".board-day-count")).to_have_text("2")
@@ -1281,6 +1285,8 @@ def test_a_groups_list_is_made_and_its_tasks_go_to_its_members(page, wiki, monke
     expect(who.locator("#list-for-input")).to_have_value("group:hiring")
     who.locator("#list-for-input").select_option("")
     who.locator("#list-for-submit").click()
+    expect(who).to_contain_text("will be seen by everyone and admins (the main space)")   # asked first
+    who.locator("#list-for-submit").click()
     page.wait_for_url(re.compile(r"/tasks\?list=hiring$"))
     expect(page.locator("h1 .list-for")).to_have_count(0)
     card(page, "Call Zed").locator(".task-title").click(button="right")
@@ -1343,7 +1349,7 @@ def test_a_task_leaving_a_groups_list_says_who_will_see_it(page, wiki, monkeypat
     page.goto("/tasks?view=open&group=list")
     card(page, "Other").drag_to(section(page, "l:team"))
     ask = page.locator("#task-share-modal")
-    expect(ask).to_contain_text("who is in the main space will see and change it. Now only the members of the space of the list “hiring / hiring” do.")
+    expect(ask).to_contain_text("“Other” will be seen by everyone and admins (the main space). Now @hiring sees it. New to it: bob.")
     ask.locator("#task-share-cancel").click()
     assert task(page, "Other")["list"] == "hiring/hiring"
     card(page, "Other").drag_to(section(page, "l:team"))

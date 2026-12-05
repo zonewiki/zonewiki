@@ -135,7 +135,7 @@ func TestAMoveBetweenSpacesChangesNoComments(t *testing.T) {
 // Where a task may go says nothing of the spaces the mover isn't in: a
 // list of one is no list, as one of a space that doesn't exist, with a yes
 // or without. A viewer, who writes nowhere, moves nothing.
-func TestAMoveIntoASpaceTheMoverOnlyReadsIsToNoList(t *testing.T) {
+func TestAMoveIntoASpaceTheMoverIsntInIsToNoList(t *testing.T) {
 	wk := taskMoveWiki(t)
 	task := newTestTask(t, wk, "alice", "Sow", false, "list", "garden/beds")
 	var said []string
@@ -158,6 +158,55 @@ func TestAMoveIntoASpaceTheMoverOnlyReadsIsToNoList(t *testing.T) {
 	}
 	if err := moveTask(wk, "vera", task.ID, "board", ""); err == nil || question(err) != "" {
 		t.Errorf("vera moved it, or was asked: %v", err)
+	}
+}
+
+// A connection given only some of its user's spaces moves nothing into
+// another one, and an ended space takes nothing in: both answer as a
+// space that doesn't exist, with a yes or without, and name nothing of it.
+func TestAMoveIntoASpaceNotGivenOrEndedIsToNoList(t *testing.T) {
+	wk := taskMoveWiki(t)
+	writeSpace(t, wk, "shed", "members = alice:writes, bob:writes\n")
+	if _, err := wk.CreateListOp(AsUser("alice"), "tools", false, false, "shed", ""); err != nil {
+		t.Fatal(err)
+	}
+	writeSpace(t, wk, "shed", "members = alice:writes, bob:writes\nended = yes\n")
+	task := newTestTask(t, wk, "alice", "Sow", false, "list", "garden/beds")
+	limited := AsUser("alice").WithSpaces([]string{"main", "garden"})
+	var said []string
+	for _, c := range []struct {
+		who Asker
+		to  string
+	}{{limited, "yard/plots"}, {AsUser("alice"), "shed/tools"}, {AsUser("alice"), "nowhere/plots"}} {
+		for _, confirm := range []string{"", c.to + "#000000000000"} {
+			data := JSONObj{}
+			data.Set("list", c.to)
+			if confirm != "" {
+				data.Set("confirm", confirm)
+			}
+			_, err := wk.UpdateTask(c.who, task.ID, data, "")
+			rf, ok := RefusalOf(err)
+			if !ok || rf.Kind != RefusedNotFound && rf.Kind != RefusedInvalid {
+				t.Errorf("→ %s: %v", c.to, err)
+				continue
+			}
+			said = append(said, strings.Replace(rf.Text(), c.to, "X", 1))
+		}
+	}
+	for _, s := range said[1:] {
+		if s != said[0] {
+			t.Errorf("the answers differ: %q", said)
+			break
+		}
+	}
+	if openByID(wk, "alice")[task.ID].List != "beds" {
+		t.Error("it moved")
+	}
+	// The limited connection still moves it within what it was given.
+	data := JSONObj{}
+	data.Set("list", "board")
+	if _, err := wk.UpdateTask(limited, task.ID, data, ""); question(err) == "" {
+		t.Errorf("garden → board: %v", err)
 	}
 }
 
