@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"zonewiki/internal/taskmodel"
 )
 
 // commitFiles writes each file (by its path in the wiki) and commits them
@@ -304,5 +305,33 @@ func TestAStartWithoutGitKeepsTheMainFoldersPastClosed(t *testing.T) {
 	if wk.CanSeeInHistoryAt(AsUser("bob"), rel, added) {
 		raw, _ := os.ReadFile(wk.StatePath(mixedPastFile))
 		t.Errorf("bob reads alice's private task's file %s (kept: %s)", rel, raw)
+	}
+}
+
+// A task restored or imported into the main space under the id of a task
+// deleted for good before the upgrade (its files left in the main space's
+// folder, no one's: a private task's, a group's) doesn't take those files
+// up: they would be served to the main space. The undo of a delete
+// (a task Zonewiki had) still brings back a main task whose files were
+// there before the upgrade; a main task deleted after it, with no earlier
+// past there, comes back as before.
+func TestARestoredTaskTakesUpNoFilesFromBeforeTheUpgrade(t *testing.T) {
+	wk := oldLayoutWiki(t)
+	if _, err := startMove(t, wk); err != nil {
+		t.Fatal(err)
+	}
+	if !Exists(filepath.Join(wk.Cfg.Data, "_tasks/files/t-gone/_assets/g.txt")) {
+		t.Fatal("the files of the task deleted before the upgrade aren't left in the main space's folder")
+	}
+	main := taskmodel.SharedOwner
+	if wk.TaskFolderElsewhere("t-gone", main, false) == false {
+		t.Error("a task restored into the main space under t-gone takes up the files left from before the upgrade")
+	}
+	if wk.TaskFolderElsewhere("t-shared", main, true) {
+		t.Error("the undo of the delete of a main task from before the upgrade can't bring it back")
+	}
+	commitFiles(t, wk, "Upload", map[string]string{"_tasks/files/t-new/_assets/n.txt": "n"})
+	if wk.TaskFolderElsewhere("t-new", main, false) {
+		t.Error("a main task deleted after the upgrade can't come back with its files")
 	}
 }
