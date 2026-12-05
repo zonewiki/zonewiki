@@ -1238,14 +1238,14 @@ func (wk *Wiki) PlanListRename(user Asker, l ListInfo, name string) (*listRename
 // address, the list name of to (l's own place: a rename; another: a move
 // there), read under the task files' lock: the places whose text names it
 // anew, where every reader sees it where it is then (followsInto); whose
-// tasks' text that is, for a rename its own place's always (its tasks say
-// its name); and the registries of its place, of to, and of who sees it
+// tasks' text that is, its own place's always (its tasks say its name, and
+// go where it goes); and the registries of its place, of to, and of who sees it
 // there and is such a place (pinOwners).
 func (wk *Wiki) newListPlan(user Asker, l ListInfo, to Owner, name string) (*listRenamePlan, error) {
 	into := wk.followsInto(user, []Place{wk.OwnerPlace(to)})
 	var owners []Owner
 	for _, o := range wk.TaskFiles.EveryOwner() {
-		if o == l.Owner && to == l.Owner || into(wk.OwnerPlace(o)) {
+		if o == l.Owner || into(wk.OwnerPlace(o)) {
 			owners = append(owners, o)
 		}
 	}
@@ -1300,22 +1300,29 @@ func pinsRenamed(rename func(ref string, home Owner) string) func(string) string
 	return func(r string) string { return rename(r, taskmodel.SharedOwner) }
 }
 
-// scanTasks: the tasks in the plan: the list's own (their list), and the
-// text of every task that may name it.
+// scanTasks: the tasks in the plan: the list's own (their list renamed;
+// moved, their text read where they go, as every reader of them reads it
+// then), and the text of every task of a place that names it anew (into).
 func (p *listRenamePlan) scanTasks(wk *Wiki) error {
 	for _, f := range wk.TaskFiles.Files(p.owners) {
 		tasks, err := taskfiles.ReadStrict(f.Path)
 		if err != nil {
 			return err
 		}
-		changed, rename := false, p.renameFor(f.Owner)
+		changed, follows := false, p.into(wk.OwnerPlace(f.Owner))
 		for _, t := range tasks {
-			if f.Owner == p.l.Owner && p.to == p.l.Owner && t.List == p.l.Name {
+			own, home := f.Owner == p.l.Owner && t.List == p.l.Name, f.Owner
+			if own && p.to == p.l.Owner {
 				t.List, changed = p.name, true
 				p.Done.Tasks++
 			}
+			if own {
+				home = p.to
+			} else if !follows {
+				continue
+			}
 			for _, field := range []*string{&t.Title, &t.Description} {
-				if n := renameListInText(*field, f.Owner, rename); n != *field {
+				if n := renameListInText(*field, home, p.renameFor(f.Owner)); n != *field {
 					*field, changed = n, true
 				}
 			}

@@ -426,11 +426,16 @@ func TestTwoSpacesHaveAListOfOneName(t *testing.T) {
 // commit the page of dev, in Zonewiki's her own); the main space's page,
 // which bob reads, and bob's own page and pin keep the old address, which
 // names no list now; bob lets go of following it, alice follows it there.
-// bob's Changes say nothing of the re-pointing.
+// bob's Changes say nothing of the re-pointing. Its own task's text names
+// it by its address in dev, in the move's commit; another task of the main
+// space keeps its text.
 func TestAMovedListIsFollowedOnlyWhereAllReadersSeeIt(t *testing.T) {
 	wk := importOpWiki(t)
 	alice, bob := AsUser("alice"), AsUser("bob")
 	mustList(t, wk, "alice", "board", false)
+	text := "[go](/tasks?list=board) [[tasks: list=board]]"
+	own := newTestTask(t, wk, "alice", "Own", false, "list", "board", "description", text)
+	other := newTestTask(t, wk, "alice", "Other", false, "description", text)
 	for _, who := range []Asker{alice, bob} {
 		if err := wk.PinListOp(who, "board", "1"); err != nil {
 			t.Fatal(err)
@@ -461,9 +466,13 @@ func TestAMovedListIsFollowedOnlyWhereAllReadersSeeIt(t *testing.T) {
 		}
 	}
 	want := "Re-point links and pins to a moved list\n\nspaces/~alice/_tasks/lists.json\nspaces/~alice/mine.md\n" +
-		"Move list #board to the space dev\n\n_tasks/lists.json\nspaces/dev/_tasks/lists.json\nspaces/dev/plans.md\n"
+		"Move list #board to the space dev\n\n_tasks/lists.json\n_tasks/movedout.json\nspaces/dev/_tasks/lists.json\n" +
+		"spaces/dev/_tasks/lists/board/tasks.json\nspaces/dev/plans.md\n"
 	if r := wk.RunGit("log", "-2", "--name-only", "--format=%s"); r.Stdout != want {
 		t.Errorf("the commits:\n%s", r.Stdout)
+	}
+	if got := openByID(wk, "alice"); got[own.ID].Description != "[go](/tasks?list=dev/board) [[tasks: list=board]]" || got[other.ID].Description != text {
+		t.Errorf("the tasks' text: %q, %q", got[own.ID].Description, got[other.ID].Description)
 	}
 	if got := refsOf(wk.PinnedLists(alice, wk.TaskLists(alice))); !slices.Contains(got, "dev/board") {
 		t.Errorf("alice's pins: %v", got)

@@ -163,13 +163,17 @@ def test_a_list_shared_into_a_space_is_followed_where_its_readers_see_it(client,
     """alice's own jam made recipes': her own page's plain jam names
     recipes/jam, in Zonewiki's commit apart from the move's; the main
     space's page, which bob reads, keeps private/jam. Her pin follows in
-    her registry, which the move writes."""
+    her registry, which the move writes, and its task's text names it there."""
     assert client.post("/tasks/new-list", data={"name": "jam", "private": "1", "pin": "1"}, headers=HOST).status_code == 302
+    made = client.post("/api/tasks", json={"title": "Plums", "list": "private/jam", "description": "[all](/tasks?list=private/jam)"},
+                       headers=HOST)
+    assert made.status_code == 201
     for slug, text in (("spaces/~alice/pantry", "# Pantry\n\n[[tasks: list=jam]]\n"),
                        ("shelf", "# Shelf\n\n[[tasks: list=private/jam]]\n")):
         assert client.post(f"/api/save/{slug}", data={"content": text}, headers=HOST).status_code == 200
     assert form_yes(client, "/tasks/share-list", {"list": "private/jam", "for": "group:recipes"}).status_code == 302
-    assert titles(client, list="recipes/jam") == []
+    jam = client.get("/api/tasks", query_string={"list": "recipes/jam"}, headers=HOST).get_json()
+    assert [t["description"] for t in jam] == ["[all](/tasks?list=recipes/jam)"]     # its own task, moved with it
     assert (wiki / "spaces/~alice/pantry.md").read_text() == "# Pantry\n\n[[tasks: list=recipes/jam]]\n"
     assert (wiki / "shelf.md").read_text() == "# Shelf\n\n[[tasks: list=private/jam]]\n"
     assert git(wiki, "log", "-2", "--format=%s", "--name-only").startswith(
