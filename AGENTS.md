@@ -265,3 +265,15 @@ When a guard fails, read its message and do what it asks; its detail is in Guard
   The container itself listens on every interface (the `Containerfile`'s `--addr 0.0.0.0:5080`); don't make the binary's default do so.
 - **Other guards** (each a row in Guards in `docs/spec/testing.md`, with what to do when it fails): every route and tool probed (`test_every_route_is_covered`, `test_every_tool_is_covered`; for viewers `tests/test_roles.py`; for visitors `tests/test_public.py`); a group's list by hand (`tests/test_group_lists.py`); search keeps no index apart for everyone and makes a doc the same whoever searches (`go/retrieval_test.go`); a place's folder needs nothing of the Groups page (`TestAPlacesFolderNeedsNoGroupsPage`); the wiki's test helpers are `wikitest`'s twins (`TestTheWikisHelpersAreWikitests`); `Task.Same` notices every field (`TestSame`); Go and browser text functions agree (`TestGolden`, `tests/test_text_parity.py`, the `*_cases.json` runners); the task app's parts are wired (`tests/test_task_app_wiring.py`); pins, licenses and CodeQL rows (`tests/test_image.py`); `.env.example` lists every setting (`tests/test_env_example.py`); `--help` names every command (`TestUsage`); browser tests measure with `box_of` (`tests/test_e2e_harness.py`) and load nothing from other hosts, throw no JS error and break no CSP (`tests/e2e/conftest.py`).
 
+---
+
+## Code quality
+
+Build so the next change is cheap.
+
+- **Remove before adding**: when fixing something, first ask whether a mechanism can go instead; no new journal, mark, stored file, cache or start-time repair unless the commit message says why nothing existing serves.
+- **One function behind every door**: a rule about who sees or writes what is decided in one function (`go/internal/wiki/access.go`, `membership.go`, `place.go`) that the browser, MCP, search, history and mail all ask; extend it, never re-check beside it.
+- **A failed or empty answer never grants**: a git error, an unreadable file or member list refuses, or tells the user in Zonewiki's words (the refusal catalog); it is never read as "nothing there, go ahead".
+- **Fix where every door passes**: a bug is fixed in the function all doors share, not in the door it was seen at, with a test seen failing before the fix.
+- **Tests use what is shared**: they assert sentences and paths through the shared helpers and fixtures where there are any (`tests/conftest.py`, `wikitest`), not copies of them, and don't repeat what another test already asserts.
+- **Say what a change cost** when you report it to whoever asked for it: lines added and removed, the new mechanisms (files, stored state, exported functions) or none, the longest function added, and what was left to clean up.
