@@ -451,7 +451,11 @@ func TestWhoIsInWhatAnswersAChangeAtOnce(t *testing.T) {
 			if _, err := wk.EndSpaceOp(AsUser("root"), "s2", "", "", "", yes); err != nil {
 				t.Fatal(err)
 			}
-		}, func(wk *Wiki) bool { return len(wk.PlaceSeers(spacePlace("s2"))) == 0 }},
+		}, func(wk *Wiki) bool {
+			// Closed: its people still read it, as its list stood, and no one writes there.
+			p := spacePlace("s2")
+			return p.closed(wk) && !slices.ContainsFunc(peopleAskers(wk), func(a Asker) bool { return p.Sees(wk, a) && p.Writes(wk, a) || p.OwnedBy(wk, a) })
+		}},
 		{"the settings file reloaded", nil, func(t *testing.T, wk *Wiki) {
 			b, err := os.ReadFile(wk.ConfigPath())
 			if err != nil {

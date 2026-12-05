@@ -300,11 +300,11 @@ func (wk *Wiki) ListSpaceSaid(owner Owner) string {
 
 // entriesSaid: the made space p's member list as written, its entries'
 // names without their roles ("@family, bob"), more than eight by their
-// number; "no entry" for none, an ended space's or one whose file can't
-// be read, which take in no one.
+// number; "no entry" for none, or one whose file can't be read, which
+// takes in no one. An ended space's is the list as it stood.
 func (wk *Wiki) entriesSaid(p Place) string {
 	sp, ok := wk.Space(p.Name)
-	if !ok || sp.Ended || sp.Broken != "" || len(sp.Entries) == 0 {
+	if !ok || sp.Broken != "" || len(sp.Entries) == 0 {
 		return "no entry"
 	}
 	if len(sp.Entries) > 8 {

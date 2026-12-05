@@ -979,9 +979,10 @@ func (wk *Wiki) checkImportFolder(user Asker, folder string) (ImportInto, error)
 		return ImportInto{}, unsafeRefusal(folder, false)
 	}
 	// Said first, of the folder's place, whether or not they see it: who
-	// changes nothing is told so wherever they would import.
-	if !wk.PlaceOf(probe).Writes(wk, user) {
-		return ImportInto{}, RefuseSaid(RefusedReadOnly, wk.NoChangeMsg(user))
+	// changes nothing is told so wherever they would import (and a member
+	// of an ended space that it has ended).
+	if p := wk.PlaceOf(probe); !p.Writes(wk, user) {
+		return ImportInto{}, RefuseSaid(RefusedReadOnly, wk.NoChangeAt(user, p))
 	}
 	if !wk.CanWrite(user, probe) {
 		return ImportInto{}, wk.notWritable(user, probe, msgPageFolderNotYours.With(folder, wk.NotYoursFolder(folder)))
@@ -1461,7 +1462,7 @@ func (a *undoAsk) take(wk *Wiki, user Asker, v string) error {
 		slug, isPage := strings.CutSuffix(c.Path, ".md")
 		if p, _, isUpload := wk.UploadOf(c.Path); isUpload {
 			if !p.Writes(wk, user) && wk.CanSeePath(user, c.Path) { // one they don't see: no change of theirs, below
-				return RefuseSaid(RefusedReadOnly, wk.NoChangeMsg(user))
+				return RefuseSaid(RefusedReadOnly, wk.NoChangeAt(user, p))
 			}
 			if !wk.mayUndoUpload(user, c.Path) {
 				return none

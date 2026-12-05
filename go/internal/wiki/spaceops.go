@@ -11,7 +11,9 @@
 //
 // A space's name is its folder and the path its history is read under, so
 // it is taken for good (SpaceNameTaken): an ended space keeps its file,
-// with ended = yes, and is no one's (listOf). The file is written first and
+// with ended = yes, its list as it stood, closed (listOf): its members read
+// its history and nobody changes anything in it, until an owner of it or
+// an admin restores it (RestoreSpaceOp). The file is written first and
 // the folder after, so a stop in between leaves a space without pages,
 // never pages without their space. To anyone who isn't in a space and
 // isn't an admin it is not there: every refusal about one reads as for a
@@ -242,9 +244,6 @@ func (wk *Wiki) MakeSpaceOp(user Asker, nameText, title string, entries []SpaceE
 	if err != nil {
 		return "", err
 	}
-	if !spacePlace(name).Writes(wk, user) {
-		return "", RefuseSaid(RefusedReadOnly, wk.NoChangeMsg(user))
-	}
 	title = strings.TrimSpace(title)
 	if spaceTitleBad(title) {
 		return "", Refuse(msgSpaceTitleBad)
@@ -253,8 +252,13 @@ func (wk *Wiki) MakeSpaceOp(user Asker, nameText, title string, entries []SpaceE
 	if err := CheckSpaceEntries(wk.LatestSettings(), entries); err != nil {
 		return "", err
 	}
+	// Taken before anything is asked of its place: an ended space's
+	// members, whom its place refuses every write, are told "taken" too.
 	if wk.SpaceNameTaken(name) {
 		return "", RefuseAs(RefusedExists, msgSpaceNameTaken, name)
+	}
+	if !spacePlace(name).Writes(wk, user) {
+		return "", RefuseSaid(RefusedReadOnly, wk.NoChangeMsg(user))
 	}
 	return name, wk.writeNewSpace(user.Name, name, title, entries)
 }
@@ -300,7 +304,8 @@ func (wk *Wiki) SpaceHomeText(name string) string {
 
 // ManagesSpace: user changes the space name's member list and title and
 // ends it: one of its owners (OwnedBy), or an admin, who manages every
-// space without being in it. An ended space is no one's to manage.
+// space without being in it. An ended space is managed by no one: its
+// list stays as it stood until it is restored (RestoreSpaceOp).
 func (wk *Wiki) ManagesSpace(user Asker, name string) bool {
 	p, ok := managedPlace(name)
 	sp, there := wk.spaceOf(name)
@@ -313,11 +318,17 @@ func (wk *Wiki) ManagesSpace(user Asker, name string) bool {
 // spaceToManage: the space name as its file says and its place, for user,
 // who manages it (ManagesSpace) and may write; to anyone else who isn't in
 // it there is no such space, and to one who is but doesn't manage it, or
-// changes nothing, the refusal says so.
+// changes nothing, the refusal says so: of an ended space, to its members
+// and an admin, that it has ended.
 func (wk *Wiki) spaceToManage(user Asker, name string) (Space, Place, error) {
 	p, _ := managedPlace(name)
 	if !wk.ManagesSpace(user, name) {
-		if sp, there := wk.spaceOf(name); there && !sp.Ended && wk.Settings().Users[user.Name] != nil && p.Sees(wk, user) {
+		sp, there := wk.spaceOf(name)
+		switch s := wk.Settings(); {
+		case !there || s.Users[user.Name] == nil:
+		case sp.Ended && (p.Sees(wk, user) || s.IsAdmin(user.Name)):
+			return Space{}, Place{}, RefuseAs(RefusedReadOnly, msgSpaceEndedClosed, sp.Title)
+		case p.Sees(wk, user):
 			return Space{}, Place{}, RefuseAs(RefusedReadOnly, msgSpaceOwnersOnly, sp.Title)
 		}
 		return Space{}, Place{}, ErrNotFound
@@ -416,9 +427,6 @@ func (wk *Wiki) SpaceMembersOp(user Asker, name string, entries []SpaceEntry, co
 		return Refuse(msgSpaceKeepsOwner)
 	}
 	return wk.editSpaceMembers(user.Name, name, func(was Space) ([]SpaceEntry, error) {
-		if was.Ended {
-			return nil, ErrNotFound // ended meanwhile: no one's to manage
-		}
 		if ask, facts := wk.membersAsk(was, entries); ask != nil && confirmed != spaceMembersChoice(was.Entries, entries, facts) {
 			return nil, &AskError{said: *ask, facts: facts}
 		}
@@ -458,10 +466,15 @@ func (wk *Wiki) SpaceTitleOp(user Asker, name, title string) error {
 // editSpaceMembers changes the member list of the space name as change
 // says, onto the list its file has under the file's lock (so a change made
 // meanwhile isn't lost), by by: change returns the new list, or why not,
-// and then nothing is written.
+// and then nothing is written. An ended space's list stays as it stood
+// (ended meanwhile: refused as no space to change).
 func (wk *Wiki) editSpaceMembers(by, name string, change func(was Space) ([]SpaceEntry, error)) error {
 	var refused error
 	err := wk.changeSpaceFile(by, name, func(f *settingsfile.File, was Space, line *spaceLogLine) {
+		if was.Ended {
+			refused = ErrNotFound
+			return
+		}
 		entries, err := change(was)
 		if err == nil && !keepsOwner(entries) && keepsOwner(was.Entries) {
 			err = Refuse(msgSpaceKeepsOwner)
@@ -486,12 +499,12 @@ func (wk *Wiki) editSpaceMembers(by, name string, change func(was Space) ([]Spac
 // space.
 func (wk *Wiki) LeaveSpaceOp(user Asker, name string) error {
 	p, ok := managedPlace(name)
-	sp, there := wk.spaceOf(name)
-	if !ok || !there || sp.Ended || !p.Sees(wk, user) || wk.Settings().Users[user.Name] == nil {
+	_, there := wk.spaceOf(name)
+	if !ok || !there || !p.Sees(wk, user) || wk.Settings().Users[user.Name] == nil {
 		return ErrNotFound
 	}
 	if !p.Writes(wk, user) {
-		return RefuseSaid(RefusedReadOnly, wk.NoChangeMsg(user))
+		return RefuseSaid(RefusedReadOnly, wk.NoChangeAt(user, p))
 	}
 	return wk.editSpaceMembers(user.Name, name, func(was Space) ([]SpaceEntry, error) {
 		i := slices.IndexFunc(was.Entries, func(e SpaceEntry) bool { return e.Who == user.Name })
@@ -541,7 +554,7 @@ type spaceEnd struct {
 // it too, unless confirmed is what the question was about
 // (endChoice: the pages and the people it named too). Then its name leaves every connection's limit, and
 // its file is kept with ended = yes: the name stays taken, and the space
-// is no one's. Returns the folder its pages are in now ("" when none moved).
+// is closed, read by its members as its list stands. Returns the folder its pages are in now ("" when none moved).
 // The caller holds PagesMu.
 func (wk *Wiki) EndSpaceOp(user Asker, name, pages, to, folderText, confirmed string) (string, error) {
 	end, err := wk.planSpaceEnd(user, name, pages, to, folderText)

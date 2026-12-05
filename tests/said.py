@@ -164,6 +164,13 @@ def and_will_see_it(who):
     return f"{who} will see it"
 
 
+# ── An ended space ─────────────────────────────────────────────────────
+
+def space_ended(title):
+    """What a change in an ended space is refused with (msgSpaceEndedClosed)."""
+    return f"{title} has ended: nothing in it changes. Restore the space first (its owners or an admin, under Ended on Spaces)."
+
+
 # ── Who sees what is kept in a place ───────────────────────────────────
 
 EVERYONE = "everyone who uses the wiki"           # ListSeenBy, PageSeenBy, WhoOpens

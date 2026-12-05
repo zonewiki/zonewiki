@@ -585,6 +585,26 @@ class SpacePlace(GroupsPlace):
         return wiki
 
 
+class EndedSpacePlace(SpacePlace):
+    """The same space ended: its file says ended = yes, its member list as
+    it stood (alice owns it, the group crew, carol's, writes in it). Its
+    pages lie there still, as pages put into its folder by hand would: bob
+    and dana, an admin, are as outside it as before, and alice and carol,
+    who read it, change nothing of it through any door (closed)."""
+
+    name = "ended"
+    outsiders = ("bob", "dana")
+    closed = ("alice", "carol")     # its members, who read it and change nothing
+
+    def wiki(self, git_wiki_dir, monkeypatch):
+        wiki = super().wiki(git_wiki_dir, monkeypatch)
+        (wiki / ".zone/spaces/dev").write_text("members = alice:owns, @crew\nended = yes\n")
+        return wiki
+
+    def changed_by_them(self, stat, author):
+        return self.folder in stat and author in self.outsiders + self.closed
+
+
 class MainPlace(UsersPlace):
     """The main space, narrowed (everyone taken out, alice named, carol its
     owner) or off (carol alone), holding the secret word as alice's private
@@ -659,11 +679,11 @@ class ConnectionPlace(MainPlace):
         return author == "alice" and any(not p.startswith("spaces/") for p in paths)
 
 
-USERS_PLACE, GROUPS_PLACE, SPACE_PLACE = UsersPlace(), GroupsPlace(), SpacePlace()
+USERS_PLACE, GROUPS_PLACE, SPACE_PLACE, ENDED_PLACE = UsersPlace(), GroupsPlace(), SpacePlace(), EndedSpacePlace()
 MAIN_NARROWED, MAIN_OFF = MainPlace("main-narrowed", M.NARROWED), MainPlace("main-off", M.OFF)
 MAIN_ONLY_CREW = ConnectionPlace("main-conn-crew", M.ONLY_CREW, "alice-crew")
 MAIN_NO_SPACE = ConnectionPlace("main-conn-none", M.NO_SPACE, "alice-none")
-PLACES = [USERS_PLACE, GROUPS_PLACE, SPACE_PLACE, MAIN_NARROWED, MAIN_OFF, MAIN_ONLY_CREW, MAIN_NO_SPACE]
+PLACES = [USERS_PLACE, GROUPS_PLACE, SPACE_PLACE, ENDED_PLACE, MAIN_NARROWED, MAIN_OFF, MAIN_ONLY_CREW, MAIN_NO_SPACE]
 
 
 def test_the_space_is_its_lists_people(client, git_wiki_dir, monkeypatch):
@@ -684,6 +704,15 @@ def test_the_connections_are_alices_and_reach_what_they_were_given(client, git_w
     assert "Crew notes" in ask(client, MAIN_ONLY_CREW, "alice-crew", "read_page", slug="spaces/crew/notes")
     M.write_connections(git_wiki_dir, [(MAIN_NO_SPACE.users["alice-none"][1], "alice", MAIN_NO_SPACE.limit)])
     assert ask(client, MAIN_NO_SPACE, "alice-none", "read_page", slug="spaces/crew/notes").startswith('No page "spaces/crew/notes"')
+
+
+def test_the_ended_space_is_its_members_to_read(client, git_wiki_dir, monkeypatch):
+    """The ended space's probes ask something: its members read its pages
+    (as alice reads its diary), and who was outside it doesn't."""
+    ENDED_PLACE.wiki(git_wiki_dir, monkeypatch)
+    for who, sees in (("alice", True), ("carol", True), ("bob", False), ("dana", False)):
+        sign_in(client, ENDED_PLACE, who)
+        assert (client.get(f"/page/{G.DIARY}", headers=HOST).status_code == 200) == sees, who
 
 
 def test_the_probes_are_aimed_at_the_group():
@@ -780,6 +809,47 @@ def test_an_outsiders_assistant_changes_nothing_of_the_place(client, wiki, place
     text = ask(client, place, who, tool, **args)
     assert place.kept(wiki) == before, text
     assert place.secret not in text
+    for stat, author in commits_since(wiki, log):
+        assert not place.changed_by_them(stat, author), stat
+
+
+# ── An ended space, as its members ───────────────────────────────────────────
+
+def closed_to(table, *names):
+    """Runs a test for every probe in a table (writes, mcp_writes) of every
+    place that is closed to its own members (an ended space), as each of
+    them: "ended-alice-POST /edit/spaces/dev/diary 3"."""
+    cases = []
+    for place in PLACES:
+        for i, probe in enumerate(getattr(place, table)):
+            what = probe[-len(names):]
+            for who in getattr(place, "closed", ()):
+                cases.append(pytest.param(place, who, *what, id=f"{place.name}-{who}-{' '.join(map(str, what[:-1]))} {i}"))
+    return pytest.mark.parametrize(("place", "who") + names, cases)
+
+
+@closed_to("writes", "method", "path", "kwargs")
+def test_a_member_changes_nothing_of_an_ended_space(client, wiki, place, who, method, path, kwargs):
+    sign_in(client, place, who)
+    if "{bobs}" in path:   # their own note, aiming at the place's pages from there
+        path = path.replace("{bobs}", client.post("/api/notes", data={"title": "Mine"}, headers=HOST).get_json()["slug"])
+    kwargs = {k: v() if callable(v) else v for k, v in kwargs.items()}
+    before, log = place.kept(wiki), git(wiki, "log", "--format=%H")
+    client.open(place.fill(path, wiki), method=method, headers=HOST, **kwargs)
+    assert place.kept(wiki) == before
+    for stat, author in commits_since(wiki, log):
+        assert not place.changed_by_them(stat, author), stat
+
+
+@closed_to("mcp_writes", "tool", "args")
+def test_a_members_assistant_changes_nothing_of_an_ended_space(client, wiki, place, who, tool, args):
+    if "{bobs}" in args.values():
+        mine = ask(client, place, who, "write_page", note=True, slug="Mine", content="Mine\n")
+        args = {k: re.search(r"note (\S+)", mine)[1] if v == "{bobs}" else v for k, v in args.items()}
+    args = {k: place.fill(v, wiki) if isinstance(v, str) else v for k, v in args.items()}
+    before, log = place.kept(wiki), git(wiki, "log", "--format=%H")
+    text = ask(client, place, who, tool, **args)
+    assert place.kept(wiki) == before, text
     for stat, author in commits_since(wiki, log):
         assert not place.changed_by_them(stat, author), stat
 

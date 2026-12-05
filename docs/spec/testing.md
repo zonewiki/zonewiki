@@ -126,7 +126,7 @@ Tests that fail when a change forgets a step elsewhere: a new route, tool, setti
 |------|----------|---------------|
 | `test_every_route_is_covered` (`tests/test_places.py`) | Every route Zonewiki registers is probed for leaks of another user's private page and tasks, or exempt | Add a probe to `READS` or `WRITES` (or, with a reason, to `EXEMPT`) |
 | `test_every_tool_is_covered` (`tests/test_places.py`) | Every MCP tool is probed the same way | Add a probe to `MCP_READS` or `MCP_WRITES` |
-| `tests/test_places.py` | Those probes, asked of every place in `PLACES` as each of its outsiders: a user's private place as an editor, a group's folder and a made space (the probes that have to do with pages and files, aimed at it) as an editor and an admin outside it, and the main space narrowed and off as an editor and an admin outside it | Nothing to add for a place: each takes the tables' probes; fix the leak. A further kind of place is one more `Place` there |
+| `tests/test_places.py` | Those probes, asked of every place in `PLACES` as each of its outsiders: a user's private place as an editor, a group's folder and a made space (the probes that have to do with pages and files, aimed at it) as an editor and an admin outside it, the made space ended as the same and its writes as its own members too (`closed_to`: nobody changes an ended space through any door), and the main space narrowed and off as an editor and an admin outside it | Nothing to add for a place: each takes the tables' probes; fix the leak. A further kind of place is one more `Place` there |
 | `tests/test_group_lists.py` | A group's list leaks nothing to non-members on the routes that show or write tasks and lists | No completeness check: add a probe to `READS`/`WRITES` for a new task or list route by hand |
 | `tests/test_narrowed.py` | The MCP probes of the two modules above, asked by the owner through a connection without the place, answer as to a stranger | Fix the door that asks a name instead of the asker (`go/internal/wiki/access.go`, `go/internal/wiki/membership.go`) |
 | `test_every_write_route_is_probed` (`tests/test_roles.py`) | Every write route is refused to a viewer with nothing changed or committed | Add it to `WRITES` (or `EXEMPT`); a viewer's write goes in `viewerWrites` |
@@ -361,6 +361,7 @@ A test's wiki and the helpers the tests of every package share are in `go/intern
 | `tests/test_getting_started.py` | routes.md | Getting started: the panel on an empty home page only, to whom, not in sharing mode; the example pages in one commit, a second click, one undo taking them back |
 | `tests/test_group_pages.py` | users.md | A group's pages: members, moves, Share…, its home |
 | `tests/test_groups_own.py` | users.md | Groups made in the browser: names, owners, leaving, ending, renaming |
+| `tests/test_spaces_ended.py` | users.md | A space ended: its members read its history and Deleted Pages, its pages don't come back while it is ended, nothing else lists it, its list and title stay as they stood |
 | `tests/test_image.py` | deployment.md, security.md | Guard (above) |
 | `tests/test_js_guards.py` | testing.md | Guards (above): ESLint over the browser's code, and HTML set from text counted per file |
 | `tests/test_group_lists.py` | tasks.md | A group's lists: the leak probes, members, moving a list to or from a group, the task's files |

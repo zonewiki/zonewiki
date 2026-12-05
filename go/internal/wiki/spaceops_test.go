@@ -469,7 +469,7 @@ func endIt(t *testing.T, wk *Wiki, user Asker, name, pages, to, folder string) (
 	return wk.EndSpaceOp(user, name, pages, to, folder, wk.EndSpaceYes(user, name, pages, to, folder))
 }
 
-func TestASpaceEndedIsNoOnesAndKeepsItsName(t *testing.T) {
+func TestASpaceEndedIsClosedAndKeepsItsName(t *testing.T) {
 	t.Parallel()
 	wk := opsWiki(t)
 	if _, err := endIt(t, wk, AsUser("bob"), "garden", SpacePagesDelete, "", ""); !refusedWith(err, RefusedReadOnly) {
@@ -485,8 +485,14 @@ func TestASpaceEndedIsNoOnesAndKeepsItsName(t *testing.T) {
 	if !ok || !sp.Ended || wk.ManagesSpace(AsUser("dana"), "garden") {
 		t.Fatalf("%+v", sp)
 	}
-	if Exists(filepath.Join(wk.Cfg.Data, "spaces/garden/beds.md")) || spacePlace("garden").Sees(wk, AsUser("alice")) {
-		t.Error("its pages are there, or someone is in it")
+	// Kept, closed: its members read it (its history, its Deleted Pages),
+	// and nobody changes anything there, its owner neither.
+	p := spacePlace("garden")
+	if Exists(filepath.Join(wk.Cfg.Data, "spaces/garden/beds.md")) || !p.Sees(wk, AsUser("alice")) {
+		t.Error("its pages are there, or its owner doesn't read it")
+	}
+	if p.Writes(wk, AsUser("alice")) || p.OwnedBy(wk, AsUser("alice")) || !p.RestoredBy(wk, AsUser("alice")) || p.RestoredBy(wk, AsUser("bob")) {
+		t.Error("its owner writes or owns it while it is ended, or its owner alone doesn't restore it")
 	}
 	if _, err := wk.MakeSpaceOp(AsUser("frank"), "garden", "", nil); !refusedWith(err, RefusedExists) {
 		t.Errorf("its name: %v", err)

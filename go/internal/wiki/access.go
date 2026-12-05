@@ -86,9 +86,10 @@ func (wk *Wiki) keepsUnsaved(user Asker) bool {
 // MayWriteTasksAt, which a visitor never passes. The wiki's guide's place,
 // which every user reads, is written by who writes the guide (an admin,
 // writesGuide) and no one else, whatever a look at which pages it pulls in
-// says at the moment.
+// says at the moment; an ended space by no one, its members reading it
+// alone (closedTo).
 func (p Place) Writes(wk *Wiki, user Asker) bool {
-	return !wk.ChangesNothing(user) && (!p.WikiGuide() || p.writesGuide(wk, user))
+	return !wk.ChangesNothing(user) && !p.closedTo(wk, user) && (!p.WikiGuide() || p.writesGuide(wk, user))
 }
 
 // uploadedBy: a waiting upload (a markdown import's, go/internal/wiki/imports.go) by the
@@ -122,6 +123,17 @@ func (wk *Wiki) CanWrite(user Asker, slug string) bool {
 // MayWriteTasks ask it, so every write does.
 func (wk *Wiki) ChangesNothing(user Asker) bool {
 	return user.ReadOnly || wk.Settings().IsViewer(wk, user.Name)
+}
+
+// NoChangeAt: what user, who sees p but doesn't write there (Writes), is
+// told when they try: an ended space is restored first (its owners or an
+// admin restore it on Spaces), and otherwise they change nothing
+// (NoChangeMsg). The guide's own refusals are ReadOnlyWhy's.
+func (wk *Wiki) NoChangeAt(user Asker, p Place) said {
+	if p.closedTo(wk, user) {
+		return msgSpaceEndedClosed.With(wk.SpaceTitle(p))
+	}
+	return wk.NoChangeMsg(user)
 }
 
 // NoChangeMsg: what user, who changes nothing, is told when they try: a
@@ -268,12 +280,13 @@ func (wk *Wiki) samePlace(root, a, b string) bool {
 
 // ReadOnlyWhy: why user, who sees slug, may not change it (readOnly): a
 // visitor of a wiki that is public to read signs in first, a viewer changes
-// nothing, nor does a connection that only reads; anyone else no guide but
-// who writes it: the wiki's guide an admin, a space's its owners.
+// nothing, nor does a connection that only reads, and nobody anything of
+// an ended space (NoChangeAt); anyone else no guide but who writes it: the
+// wiki's guide an admin, a space's its owners.
 func (wk *Wiki) ReadOnlyWhy(user Asker, slug string) said {
 	p := wk.PlaceOf(slug)
-	if wk.ChangesNothing(user) {
-		return wk.NoChangeMsg(user)
+	if wk.ChangesNothing(user) || p.closedTo(wk, user) {
+		return wk.NoChangeAt(user, p)
 	}
 	if p.WikiGuide() {
 		return msgGuide.With()
@@ -410,7 +423,7 @@ func (wk *Wiki) MayWriteTasksAt(user Asker, p Place) error {
 	case user.Name == Visitor:
 		return RefuseAs(RefusedReadOnly, MsgVisitor)
 	case !p.Writes(wk, user):
-		return RefuseSaid(RefusedReadOnly, wk.NoChangeMsg(user))
+		return RefuseSaid(RefusedReadOnly, wk.NoChangeAt(user, p))
 	}
 	return nil
 }

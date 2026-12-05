@@ -537,8 +537,13 @@ func UploadExt(mimeType string) string {
 
 // StoreUpload writes an upload to a place's uploads (uploadDir) and commits
 // it as user, the commit's message ending with via (" (MCP)" for a tool's).
-// A wiki with no room for it refuses (CheckRoom).
+// The caller found the place user's (UploadPlace, TaskUploadPlace); one
+// they don't write in (an ended space) refuses here, for every door. A
+// wiki with no room for it refuses (CheckRoom).
 func (wk *Wiki) StoreUpload(user Asker, owner Place, filename string, src io.ReadSeeker, via string) error {
+	if !owner.Writes(wk, user) {
+		return RefuseSaid(RefusedReadOnly, wk.NoChangeAt(user, owner))
+	}
 	dest, ok := wk.UploadPath(owner, filename)
 	if !ok {
 		return Refuse(msgUploadBadName, filename)

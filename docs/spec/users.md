@@ -1525,7 +1525,7 @@ members = @family:writes, bob:writes, anna:owns
 |-----|------|--------|
 | `members` | who is in it and as what | entries, commas between them; none: no one |
 | `title` | what it is called | a line; its name when unset |
-| `ended` | the space is ended: no one's, its name taken for good (A space ended, below) | `yes`/`no` |
+| `ended` | the space is ended: kept, closed, read by its members as its list stands, its name taken for good (A space ended, below) | `yes`/`no` |
 | `archived`, `listed` | kept, not acted on yet | `yes`/`no` |
 
 | Entry | Takes in |
@@ -1608,7 +1608,13 @@ A user's name and a group's are free.
 A space with task lists is refused until they are moved or deleted (a list's ⋯ menu), the lists named to who is in it and counted to an admin who isn't.
 A list deleted without naming another leaves its tasks in the space, in its own `general` (The list general in `docs/spec/tasks.md`), which goes only with a list named for them: no task of a space ends up outside it unasked.
 **Its Moved out goes with it** (what it kept of tasks and lists that left it, Moved out in `docs/spec/tasks.md`): its `_tasks/movedout.json` is no page, so Delete them and Move them alike remove it with what else is left in its folder (it stays in git); nothing of it moves to another space.
-Then its name leaves every connection's limit (where "only this space" becomes "no space"), and its file is kept with `ended = yes`: **an ended space is no one's**, its history closed to everyone, it is listed only on an admin's Spaces, and its name stays taken. Bringing one back is not built.
+Then its name leaves every connection's limit (where "only this space" becomes "no space"), and its file is kept with `ended = yes`, its member list as it stood: **an ended space is kept, closed**, and its name stays taken.
+Its members, as its list takes them in (a group's people as they are now, a disabled user none), read its history and its Deleted Pages: Changes, the versions of its pages and what each changed (`listOf`: a closed list takes in whom its entries do, to read alone).
+Nobody changes anything in it, through any door, its owners neither: no page, upload, task or list is written there, nothing moves in or out, no deleted page comes back there and no undo writes there (`Place.Writes` says no to who is in a closed place, `closedTo`, and `StoreUpload` asks it for every upload); the refusal says why ("The garden has ended: nothing in it changes. Restore the space first (its owners or an admin, under Ended on Spaces)": `NoChangeAt`), and Deleted Pages and a deleted page's view say it where Restore would be (`NoRestoreWhy`).
+Its member list and title stay as they stood: no one manages it while it is ended (`ManagesSpace`), and its routes refuse its members and an admin with the same words.
+Nothing lists it to its members but Spaces: not the space switcher, search's Where, a new page's, an import's or a list's For, Share…, Remove's targets, a connection's spaces or an assistant's instructions (`SpacePlaces` leaves it out).
+To anyone its list doesn't take in, an ex-member taken out before the end too, it is a name no space has, but that the name is taken.
+It is listed only on an admin's Spaces. Bringing one back is not built.
 
 #### The commands
 

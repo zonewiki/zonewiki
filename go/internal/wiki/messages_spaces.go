@@ -61,7 +61,12 @@ const (
 	msgSpaceEndOutside   message = "An admin who isn't in a space removes it only by deleting its pages: moving them is for who writes in both spaces."
 	msgSpaceEndNoTarget  message = "You don't write in a space called %s: choose one of yours."
 	msgSpaceEndEmptyAsk  message = "Remove %s? It holds nothing. Its name stays taken."
-	msgSpaceEndDeleteAsk message = "Remove %s and delete its %d pages? Who loses them: %s. Its history is kept, closed to everyone, and its name stays taken."
+	msgSpaceEndDeleteAsk message = "Remove %s and delete its %d pages? Who loses them: %s. The space is kept, closed: its members still read its history and Deleted Pages, nothing in it changes, and its name stays taken."
 	msgSpaceEndMoveAsk   message = "Remove %s and move its %d pages to %s/ in %s, where %s them and the folder's name? Its name stays taken."
 	msgSpaceEndNoFolder  message = "Say the folder its pages go into. Who is in the space they go to sees its name."
+)
+
+// What a change in an ended space is refused with (NoChangeAt).
+const (
+	msgSpaceEndedClosed message = "%s has ended: nothing in it changes. Restore the space first (its owners or an admin, under Ended on Spaces)."
 )

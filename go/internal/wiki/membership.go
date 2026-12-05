@@ -103,10 +103,11 @@ func (p Place) tasksEveryReaderSees(wk *Wiki, refs []string) map[string]*Task {
 type membership int
 
 const (
-	notIn    membership = iota // the zero value: not in the place, which is then no place of theirs
-	asReader                   // in it to read alone: the wiki's guide, which every user reads (no space's list keeps reads yet)
-	asMember                   // in it: what is kept there is theirs to see (and to write, where they write at all)
-	asOwner                    // in it as an owner: who says who is in it
+	notIn        membership = iota // the zero value: not in the place, which is then no place of theirs
+	asReader                       // in it to read alone: the wiki's guide, which every user reads, and an ended space, for who its list takes in (no space's list keeps reads yet)
+	asEndedOwner                   // in an ended space to read alone, as one its list takes in as an owner: who may restore it (RestoredBy), and owns nothing while it is ended
+	asMember                       // in it: what is kept there is theirs to see (and to write, where they write at all)
+	asOwner                        // in it as an owner: who says who is in it
 )
 
 // in: the asker is in the place, as whatever.
@@ -157,6 +158,7 @@ type memberList struct {
 	made    bool                 // a made space's list: no one is in it whose account is disabled or waits for approval, nor anyone without one
 	main    bool                 // the main space's list: no one is in it whose account is disabled or waits for approval; its everyone takes in who has none too
 	reads   bool                 // its entries of the role reads take people in, to read alone (asReader): the wiki's guide's fixed list
+	closed  bool                 // an ended space's: who it takes in reads alone (asReader), and no one writes or owns there
 	users   map[string]SpaceRole // a made space's user entries, by the name; nil for any other list
 	groups  map[string]SpaceRole // a made space's group entries, by the group
 	words   []memberEntry        // the entries the lookups don't hold (everyone, admins; all of a list without them)
@@ -170,21 +172,22 @@ func fixedList(entries ...memberEntry) memberList {
 
 // listOf: a space's member list, as its file says it (spacefile.go): the
 // entries that were read, each as the kind it names, with the lookups;
-// none for a file that can't be read, so the space is no one's, and none
-// for a made space that is ended, which is no one's for good (its file
-// keeps the name taken). An entry
+// none for a file that can't be read, so the space is no one's. A made
+// space that is ended keeps its list as it stood, closed: who it takes in
+// reads what the space keeps (its history, its Deleted Pages) and changes
+// nothing there. An entry
 // of the role reads is never among them (parseMembers leaves it unread).
 // The main space's everyone takes in every asker (anyone: a public wiki's
 // visitor, Zonewiki itself) but a user whose account can't be used; a made
 // space's every user of the wiki.
 func listOf(sp Space) memberList {
 	main := sp.Name == mainSpaceFile
-	l := memberList{made: !main, main: main, users: map[string]SpaceRole{}, groups: map[string]SpaceRole{}}
+	l := memberList{made: !main, main: main, closed: sp.Ended && !main, users: map[string]SpaceRole{}, groups: map[string]SpaceRole{}}
 	every := everyUser
 	if main {
 		every = anyone
 	}
-	if sp.Broken != "" || sp.Ended {
+	if sp.Broken != "" {
 		return l
 	}
 	for _, e := range sp.Entries {
@@ -441,16 +444,22 @@ func (p Place) member(wk *Wiki, user Asker) membership {
 // read, and for a user asked as themselves all it answers (userIn).
 // readsOnly: to read alone at most (a connection without the main space,
 // at the wiki's guide). A role to read is a way in only where the list
-// keeps one (reads: the wiki's guide, which every user reads).
+// keeps one (reads: the wiki's guide, which every user reads); a closed
+// list (an ended space's) takes in whom its roles do, to read alone, its
+// owners as who may restore it.
 func (l memberList) membershipIn(s *Settings, name string, readsOnly bool) membership {
 	role := l.roleIn(s, name)
 	if readsOnly {
 		role = min(role, SpaceReads)
 	}
-	if l.reads && role == SpaceReads {
+	switch m := membershipAs(role); {
+	case l.closed && m.owns():
+		return asEndedOwner
+	case l.reads && role == SpaceReads, l.closed && m.in():
 		return asReader
+	default:
+		return m
 	}
-	return membershipAs(role)
 }
 
 // userIn: the list l, a place's (members), takes in the user of that name
@@ -501,8 +510,30 @@ func (p Place) writesGuide(wk *Wiki, user Asker) bool {
 }
 
 // OwnedBy: user is in the place p as an owner (member), who says who is
-// in it: what managing a space asks of who isn't an admin.
+// in it: what managing a space asks of who isn't an admin. No one owns an
+// ended space while it is ended.
 func (p Place) OwnedBy(wk *Wiki, user Asker) bool { return p.member(wk, user).owns() }
+
+// closed: p is an ended space, kept for its members to read and changed
+// by no one (listOf): out of every list of an asker's spaces (SpacePlaces)
+// but Ended on Spaces (EndedPlaces), until it is restored.
+func (p Place) closed(wk *Wiki) bool {
+	list, ok := p.members(wk)
+	return ok && list.closed
+}
+
+// closedTo: user is in p, an ended space, where they read alone: what a
+// write there is refused with says so (NoChangeAt), and Writes says no.
+func (p Place) closedTo(wk *Wiki, user Asker) bool {
+	return p.closed(wk) && p.member(wk, user).in()
+}
+
+// RestoredBy: user may bring back p, an ended space, as its owners may:
+// one its list as it stands takes in as an owner (asEndedOwner), whoever
+// an owning group takes in now, a connection only where it reaches the
+// space. An admin restores any (RestoresSpace); who changes nothing
+// restores none (the caller asks ChangesNothing).
+func (p Place) RestoredBy(wk *Wiki, user Asker) bool { return p.member(wk, user) == asEndedOwner }
 
 // listPeople: the users the space name's list of these entries would
 // take in (the main space's everyone as the main space's), each as member would answer them asked as themselves (roleOf), and
@@ -573,12 +604,21 @@ func (wk *Wiki) inSpace(user Asker, group string) bool {
 // name: for what lists them or their folders. The lists' lookups name the
 // spaces to ask about (spacesNaming: those naming the user, one of their
 // groups, everyone or admins), and member says which of them are this
-// asker's: no space is walked.
-func (wk *Wiki) SpacePlaces(user Asker) []Place {
+// asker's: no space is walked. An ended space is none of them (closed):
+// it is listed under Ended on Spaces alone (EndedPlaces).
+func (wk *Wiki) SpacePlaces(user Asker) []Place { return wk.spacePlaces(user, false) }
+
+// EndedPlaces: the ended spaces' places user is in, to read alone, A–Z by
+// the name: Ended on Spaces.
+func (wk *Wiki) EndedPlaces(user Asker) []Place { return wk.spacePlaces(user, true) }
+
+// spacePlaces: the made spaces' places user is in that are ended (closed)
+// or not, A–Z by the name (SpacePlaces, EndedPlaces).
+func (wk *Wiki) spacePlaces(user Asker, closed bool) []Place {
 	s := wk.Settings()
 	var out []Place
 	for _, name := range s.spaces.spacesNaming(user.Name, s.GroupsOf(user.Name), s.Users[user.Name] != nil, s.IsAdmin(user.Name)) {
-		if p := spacePlace(name); p.member(wk, user).in() {
+		if p := spacePlace(name); p.closed(wk) == closed && p.member(wk, user).in() {
 			out = append(out, p)
 		}
 	}

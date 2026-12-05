@@ -200,7 +200,7 @@ func (sv *Server) pageNotThere(w http.ResponseWriter, r *http.Request, rq *wiki.
 	if sha, parent, date, ok := sv.wk.LastDeletion(rq.User, slug); ok {
 		title := sv.wk.DeletedTitle(rq.User, parent, slug)
 		sv.page(w, rq, http.StatusOK, "deleted_page.html", title, shell{}, &deletedPageView{Slug: slug, Sha: sha,
-			Date: date, BreadcrumbHTML: sv.buildBreadcrumb(rq, slug, title, "", "")})
+			Date: date, NoRestore: sv.wk.NoRestoreWhy(rq.User, slug), BreadcrumbHTML: sv.buildBreadcrumb(rq, slug, title, "", "")})
 		return
 	}
 	// The page the link was on (wikilinker): its editor offers pages of the
@@ -326,11 +326,12 @@ type pageView struct {
 }
 
 // deletedPageView: a page deleted in git history, Sha the commit that
-// deleted it, which Deleted Pages' Restore takes (deleted_page.html).
+// deleted it, which Deleted Pages' Restore takes (deleted_page.html);
+// NoRestore why it can't come back yet (NoRestoreWhy).
 type deletedPageView struct {
 	view
-	Slug, Sha, Date string
-	BreadcrumbHTML  template.HTML
+	Slug, Sha, Date, NoRestore string
+	BreadcrumbHTML             template.HTML
 }
 
 // editView: the editor (edit.html).

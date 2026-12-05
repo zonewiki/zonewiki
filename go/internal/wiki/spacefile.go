@@ -139,7 +139,8 @@ type Space struct {
 	Unread []string
 	// Archived, Listed, Ended: what the file's archived, listed and ended
 	// say. Archived and Listed are read and kept, not yet acted on; an
-	// ended space is no one's (listOf), its file keeping its name taken.
+	// ended space is closed, its list read by its members alone (listOf),
+	// its file keeping its name taken.
 	Archived, Listed, Ended bool
 	// Broken: why the file can't be read, "" when it can: a space whose
 	// file can't be read is no one's, whatever the file says.

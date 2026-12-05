@@ -284,10 +284,12 @@ func (wk *Wiki) DeletedTitle(user Asker, parent, slug string) string {
 
 // DeletedPageShown: a deleted page as Deleted Pages shows it to its user,
 // Past when only its past is the user's (SeesPast), which offers no
-// Restore.
+// Restore; NoRestore why Restore would be refused where they read the
+// page's place but don't write there (NoRestoreWhy: an ended space).
 type DeletedPageShown struct {
 	DeletedPage
-	Past bool
+	Past      bool
+	NoRestore string
 }
 
 // DeletedPagesFor: the deleted pages (ListDeletedPages) Deleted Pages
@@ -301,10 +303,21 @@ func (wk *Wiki) DeletedPagesFor(rq *Req) []DeletedPageShown {
 	var pages []DeletedPageShown
 	for _, p := range wk.ListDeletedPages() {
 		if shown, past := wk.SeesPast(rq, p.Slug); shown && wk.ReadsDeleted(rq.User, p) {
-			pages = append(pages, DeletedPageShown{DeletedPage: p, Past: past})
+			pages = append(pages, DeletedPageShown{DeletedPage: p, Past: past, NoRestore: wk.NoRestoreWhy(rq.User, p.Slug)})
 		}
 	}
 	return pages
+}
+
+// NoRestoreWhy: why a page deleted at slug can't come back for user, who
+// reads its past there: its place is an ended space, restored first
+// (NoChangeAt); "" where Restore is theirs to try (its own refusals say
+// the rest).
+func (wk *Wiki) NoRestoreWhy(user Asker, slug string) string {
+	if p := wk.PlaceOf(slug); p.closedTo(wk, user) {
+		return wk.NoChangeAt(user, p).String()
+	}
+	return ""
 }
 
 // ReadsDeleted: user may read the page p of Deleted Pages in the history
