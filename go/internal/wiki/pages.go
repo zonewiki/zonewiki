@@ -1749,7 +1749,10 @@ func (n nameList) String() string { return string(n) }
 // RebaseLinks re-points the links in text, written by page source, for a
 // page now at newSource and for pages that moved (moves: old → new slug).
 // Every relative link still reaches the same page or file from where the
-// page is now; wikilinks name pages, so only their targets change.
+// page is now, but one of a moved page to a page or file not everyone
+// who sees where it is now sees (its old space's), which keeps the words
+// it had and leads to no page there, so its text names no space its
+// readers may not see; wikilinks name pages, so only their targets change.
 func (wk *Wiki) RebaseLinks(text, source, newSource string, moves map[string]string) string {
 	text, stash := mdtext.MaskCode(text)
 	text = mdtext.WikilinkRE.ReplaceAllStringFunc(text, func(m string) string {
@@ -1782,6 +1785,14 @@ func (wk *Wiki) RebaseLinks(text, source, newSource string, moves map[string]str
 			newTarget = n
 		}
 		if newSource == source && newTarget == target {
+			return text[m.start:m.end]
+		}
+		if readers := wk.PlaceOf(newSource); wk.HistoryPlaceOf(source+".md") != wk.HistoryPlaceOf(newSource+".md") &&
+			!readers.Within(wk, wk.PlaceOf(newTarget)) {
+			// Moved to another place (not the upgrade's move to spaces/,
+			// which keeps a page in its place), re-based it would name a
+			// place not all its new readers see (../ops/sib): it keeps its
+			// words, a link to no page there.
 			return text[m.start:m.end]
 		}
 		return m.prefix + relHref(newTarget, sourceDir, isMd) + m.rest

@@ -918,6 +918,22 @@ def test_a_public_wikis_visitor_reads_a_move_in_zonewikis_words(client, wiki, mo
         assert SUMMARY not in text and "spaces/" not in text, text
 
 
+def test_a_moved_pages_links_name_no_space_its_new_readers_dont_all_see(client, wiki):
+    """run's relative links, re-based where it goes: one to a page of ops,
+    which not all of dev sees, keeps the words it had and leads to no page
+    there, naming no space; one to the main space or to dev reaches the
+    same page from where run is now."""
+    (wiki / "spaces/ops/sib.md").write_text("# Sib\n")
+    text = "# Run\n\n[sib](sib) [md](sib.md) [also](./sib) [plans](../../plans) [road](../dev/roadmap.md)\n"
+    assert client.post("/api/save/spaces/ops/run", data={"content": text}, headers=HOST).status_code == 200
+    assert moved(client, "spaces/ops/run", "spaces/dev/run").status_code == 302
+    got = (wiki / "spaces/dev/run.md").read_text()
+    assert got == "# Run\n\n[sib](sib) [md](sib.md) [also](./sib) [plans](../../plans) [road](roadmap.md)\n", got
+    sign_in(client, "carol")
+    body = client.get("/page/spaces/dev/run", headers=HOST).get_data(as_text=True)
+    assert "ops" not in body.split('<article', 1)[1].split('</article>', 1)[0]
+
+
 # ── New pages ───────────────────────────────────────────────────────────────
 
 def test_a_link_to_a_page_that_isnt_there_offers_its_space_where_she_writes(client, wiki):
