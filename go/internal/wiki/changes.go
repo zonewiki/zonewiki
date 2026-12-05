@@ -693,8 +693,9 @@ type UndoOffer struct {
 }
 
 // undoWindow: how far back Changes looks for whether a page was changed
-// again: a commit older than the wiki's latest undoWindow offers no Undo
-// (a page's history restores any version).
+// again: a commit older than the wiki's latest undoWindow is undone
+// neither from there nor asked directly (undoRefusal; a page's history
+// restores any version).
 const undoWindow = 1000
 
 // sessionGap: an assistant's commits no further apart are one run of work.
@@ -735,8 +736,8 @@ func (wk *Wiki) UndoOffers(user Asker, listed []LogEntry, ct ChangedTasks) map[s
 		}
 		delete(runs, key)
 	}
-	for _, e := range entries {
-		if !wk.undoable(user, e, latest, ct) {
+	for i, e := range entries {
+		if !wk.undoable(user, listed[i], latest, ct) {
 			continue
 		}
 		if wk.undoneTogether([]LogEntry{e}, latest) {
@@ -757,41 +758,13 @@ func (wk *Wiki) UndoOffers(user Asker, listed []LogEntry, ct ChangedTasks) map[s
 	return offers
 }
 
-// undoable: e is a commit of the kind an undo takes: pages, uploads and
-// tasks' files alone, all of them seen, the pages the user's to write
-// and none moved, the uploads theirs to upload there (mayUndoUpload),
-// the tasks named, each one they see (or one deleted for good), in
-// files theirs to write (MayWriteTasksAt, of each file's owner's place);
-// not the upgrade's re-pointing of links (repointedAtUpgrade).
+// undoable: user may undo e, a commit as a list has it, by what an undo
+// asked directly is let through by (undoRefusal: of all its files, among
+// the latest commits), and the tasks it names are each one they see (or
+// one deleted for good): what the list knows of a conflict before
+// undoneTogether, as one they don't see now isn't as the change left it.
 func (wk *Wiki) undoable(user Asker, e LogEntry, latest recentCommits, ct ChangedTasks) bool {
-	if e.Hidden > 0 || len(e.Files) == 0 || len(e.Kinds) != len(e.Files) || repointedAtUpgrade(e.Msg) {
-		return false
-	}
-	tasks := false
-	pageKinds := "" // what it did to its pages: an A and a D moved one
-	for i, f := range e.Files {
-		if latest.Files[f] == nil {
-			return false
-		}
-		if owner, ok := wk.TaskFiles.FileOwner(f); ok {
-			if wk.MayWriteTasksAt(user, wk.OwnerPlace(owner)) != nil {
-				return false
-			}
-			tasks = true
-			continue
-		}
-		if wk.mayUndoUpload(user, f) {
-			continue
-		}
-		if slug, isPage := strings.CutSuffix(f, ".md"); !isPage || wk.SafePath(slug) == "" || !wk.CanWrite(user, slug) {
-			return false
-		}
-		pageKinds += e.Kinds[i : i+1]
-	}
-	if strings.Contains(pageKinds, "A") && strings.Contains(pageKinds, "D") {
-		return false
-	}
-	if tasks && (len(e.Tasks) == 0 || e.MoreTasks > 0) {
+	if wk.undoRefusal(user, e.Sha, e.Sha, e.Msg, e.all(), latest.has(e.Sha)) != nil {
 		return false
 	}
 	for _, id := range e.Tasks {
@@ -805,16 +778,20 @@ func (wk *Wiki) undoable(user Asker, e LogEntry, latest recentCommits, ct Change
 // undoneTogether: nothing but the commits of run changed their pages since the
 // oldest of them did, nor the tasks they name: a later commit that
 // changed one of their task files names none of their tasks, and names
-// every task it changed.
+// every task it changed. A task file one of them changed without naming
+// every task it changed (by hand, more than taskTrailersMost) is asked
+// as a page is: no later commit changed it.
 func (wk *Wiki) undoneTogether(run []LogEntry, latest recentCommits) bool {
 	touched := map[string]map[string]bool{} // file → the run's commits that changed it
 	names := map[string]bool{}              // the tasks the run names
+	asPage := map[string]bool{}             // the task files a commit of run changed without naming all it changed
 	for _, e := range run {
 		for _, f := range e.Files {
 			if touched[f] == nil {
 				touched[f] = map[string]bool{}
 			}
 			touched[f][e.Sha] = true
+			asPage[f] = asPage[f] || len(e.Tasks) == 0 || e.MoreTasks > 0
 		}
 		for _, id := range e.Tasks {
 			names[id] = true
@@ -824,7 +801,7 @@ func (wk *Wiki) undoneTogether(run []LogEntry, latest recentCommits) bool {
 		if len(latest.Files[f]) < len(ours) {
 			return false
 		}
-		if _, isTasks := wk.TaskFiles.FileOwner(f); !isTasks {
+		if _, isTasks := wk.TaskFiles.FileOwner(f); !isTasks || asPage[f] {
 			for _, sha := range latest.Files[f][:len(ours)] {
 				if !ours[sha] {
 					return false

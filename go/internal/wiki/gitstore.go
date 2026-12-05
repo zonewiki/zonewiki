@@ -1562,6 +1562,22 @@ func (wk *Wiki) LatestCommits(n int) recentCommits {
 	return out
 }
 
+// has: the commit sha is among them.
+func (r recentCommits) has(sha string) bool {
+	_, ok := r.tasks[sha]
+	return ok
+}
+
+// latestShas: the wiki's n latest commits, as LatestCommits finds them
+// (the same git log), by sha.
+func (wk *Wiki) latestShas(n int) map[string]bool {
+	out := map[string]bool{}
+	for _, sha := range strings.Fields(wk.RunGit("log", "-n", strconv.Itoa(n), "--format=%H").Stdout) {
+		out[sha] = true
+	}
+	return out
+}
+
 // newestFirst: where each of the wiki's n latest commits stands among
 // them, newest first, children before their parents (--topo-order: commits
 // of one second are in their order too).

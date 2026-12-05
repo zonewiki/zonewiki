@@ -1313,6 +1313,8 @@ func (u *undone) pages() []string { return append(slices.Clone(u.Back), u.gone..
 //   - it moved no page (a rename is undone by renaming back, which asks
 //     who may: checkReaders), and isn't the upgrade's re-pointing of the
 //     links to the folders it moved into spaces/ (repointedAtUpgrade);
+//   - it is among the wiki's latest undoWindow commits, as Changes offers
+//     it (undoRefusal says these rules, for both);
 //   - no page or upload it changed was changed since by a commit that
 //     isn't among those undone, or holds what isn't committed yet: the undo
 //     would take that along;
@@ -1405,13 +1407,13 @@ func (a *undoAsk) shas() []string {
 }
 
 // undoAsked: the changes versions name, as what user asks to undo: each a
-// change there is, of pages, uploads and tasks' files alone, that moved no
-// page, all of it seen by user and theirs to write (UndoChangesOp says the
-// rules). A change named twice counts once.
+// change there is that user may undo (undoRefusal). A change named twice
+// counts once.
 func (wk *Wiki) undoAsked(user Asker, versions []string) (*undoAsk, error) {
 	a := &undoAsk{how: map[string]map[string]byte{}, uploads: map[string]Place{}, tasks: map[string][]FileChange{}}
+	recent := wk.latestShas(undoWindow)
 	for _, v := range versions {
-		if err := a.take(wk, user, v); err != nil {
+		if err := a.take(wk, user, v, recent); err != nil {
 			return nil, err
 		}
 	}
@@ -1419,38 +1421,20 @@ func (wk *Wiki) undoAsked(user Asker, versions []string) (*undoAsk, error) {
 }
 
 // take: the change the version v names, added to what is asked, or why
-// user can't undo it.
-func (a *undoAsk) take(wk *Wiki, user Asker, v string) error {
-	none := RefuseAs(RefusedNotFound, msgUndoNoChange, v)
+// user can't undo it (undoRefusal; recent: the wiki's latest undoWindow
+// commits).
+func (a *undoAsk) take(wk *Wiki, user Asker, v string, recent map[string]bool) error {
 	sha, subject, ok := wk.CommitOf(strings.ToLower(strings.TrimSpace(v)))
 	if !ok {
-		return none
+		return RefuseAs(RefusedNotFound, msgUndoNoChange, v)
 	}
 	if slices.ContainsFunc(a.commits, func(c undoCommit) bool { return c.sha == sha }) {
 		return nil
 	}
 	changes := wk.commitChanges(sha)
-	if len(changes) == 0 {
-		// No file of its own (an empty commit, a merge): no change anyone
-		// sees all of, as of a commit that isn't there.
-		return none
+	if err := wk.undoRefusal(user, v, sha, subject, changes, recent[sha]); err != nil {
+		return err
 	}
-	for _, c := range changes {
-		// As what lies on disk: an undo writes there (a change in private/
-		// or groups/, from before spaces/, is no one's to undo). A task's
-		// file that went with its task goes back with it (carriedWith).
-		if !wk.CanSeePath(user, c.Path) && !wk.carriedWith(user, c.Path, changes) {
-			return none
-		}
-	}
-	short := mdtext.RunePrefix(sha, 7)
-	if repointedAtUpgrade(subject) {
-		return Refuse(msgUndoUpgrade, short)
-	}
-	if slices.ContainsFunc(changes, func(c FileChange) bool { return isMovedOutFile(c.Path) }) {
-		return Refuse(msgUndoMovedOut, short) // what a space keeps of what left it is put back by a move or a restore
-	}
-	kinds := ""
 	for _, c := range changes {
 		if _, isTasks := wk.TaskFiles.FileOwner(c.Path); isTasks {
 			a.tasks[sha] = append(a.tasks[sha], c)
@@ -1459,15 +1443,76 @@ func (a *undoAsk) take(wk *Wiki, user Asker, v string) error {
 		if wk.carriedWith(user, c.Path, changes) {
 			continue // the task's undo takes it back where the task goes
 		}
+		if p, _, isUpload := wk.UploadOf(c.Path); isUpload {
+			a.uploads[c.Path] = p
+		}
+		if a.how[c.Path] == nil {
+			a.how[c.Path] = map[string]byte{}
+			a.files = append(a.files, c.Path)
+		}
+		a.how[c.Path][sha] = c.Kind
+	}
+	a.commits = append(a.commits, undoCommit{sha, subject})
+	return nil
+}
+
+// undoRefusal: why user may not undo the commit sha (v: the version it was
+// asked by; subject: its first line; changes: every file it changed;
+// recent: it is among the wiki's latest undoWindow commits), nil when they
+// may. The one answer Changes' Undo (undoable) and an undo asked directly
+// (undoAsk.take) both give, so the button shows where the ask goes
+// through. A commit with a file user doesn't see (as an undo writes it, on
+// disk: CanSeePath; a task's file that went with its task, carriedWith,
+// goes back with it), or with none (an empty commit, a merge), is no
+// change to them: answered as one that isn't there. Then it may be no
+// upgrade's re-pointing of links, no record of what left a space, among
+// the latest commits (an older one no list finds, and what changed since
+// it isn't known cheaply: a page's History restores any version), of
+// pages user may write, uploads they may put back (mayUndoUpload) and
+// task files of places they write tasks in (MayWriteTasksAt), and moving
+// no page. Whether undoing would lose anything (a file changed since or
+// not committed, a task not as the change left it, one user may not put
+// back where it was) is no part of it: the operation asks that exactly
+// (planUndo, taskUndoLocked), the list from what it knows (undoneTogether).
+func (wk *Wiki) undoRefusal(user Asker, v, sha, subject string, changes []FileChange, recent bool) error {
+	none := RefuseAs(RefusedNotFound, msgUndoNoChange, v)
+	if len(changes) == 0 {
+		return none
+	}
+	for _, c := range changes {
+		if !wk.CanSeePath(user, c.Path) && !wk.carriedWith(user, c.Path, changes) {
+			return none
+		}
+	}
+	short := mdtext.RunePrefix(sha, 7)
+	switch {
+	case repointedAtUpgrade(subject):
+		return Refuse(msgUndoUpgrade, short)
+	case slices.ContainsFunc(changes, func(c FileChange) bool { return isMovedOutFile(c.Path) }):
+		return Refuse(msgUndoMovedOut, short) // what a space keeps of what left it is put back by a move or a restore
+	case !recent:
+		return Refuse(msgUndoTooOld, short, undoWindow)
+	}
+	kinds := ""
+	for _, c := range changes {
+		if owner, isTasks := wk.TaskFiles.FileOwner(c.Path); isTasks {
+			if err := wk.MayWriteTasksAt(user, wk.OwnerPlace(owner)); err != nil {
+				return err
+			}
+			continue
+		}
+		if wk.carriedWith(user, c.Path, changes) {
+			continue
+		}
 		slug, isPage := strings.CutSuffix(c.Path, ".md")
 		if p, _, isUpload := wk.UploadOf(c.Path); isUpload {
-			if !p.Writes(wk, user) && wk.CanSeePath(user, c.Path) { // one they don't see: no change of theirs, below
+			if !p.Writes(wk, user) {
 				return RefuseSaid(RefusedReadOnly, wk.NoChangeAt(user, p))
 			}
 			if !wk.mayUndoUpload(user, c.Path) {
 				return none
 			}
-			a.uploads[c.Path] = p
+			continue // its A and D are no page moved
 		} else if !isPage || wk.SafePath(slug) == "" {
 			what := msgUndoWhatFiles.With()
 			if IsTaskFile(c.Path) {
@@ -1477,19 +1522,11 @@ func (a *undoAsk) take(wk *Wiki, user Asker, v string) error {
 		} else if !wk.CanWrite(user, slug) {
 			return wk.notWritable(user, slug, msgUndoNoChange.With(v))
 		}
-		if a.how[c.Path] == nil {
-			a.how[c.Path] = map[string]byte{}
-			a.files = append(a.files, c.Path)
-		}
-		a.how[c.Path][sha] = c.Kind
-		if _, isUpload := a.uploads[c.Path]; !isUpload {
-			kinds += string(c.Kind) // a page moved: an upload's A and D are no move
-		}
+		kinds += string(c.Kind)
 	}
 	if strings.Contains(kinds, "A") && strings.Contains(kinds, "D") {
 		return Refuse(msgUndoMovedPage, short)
 	}
-	a.commits = append(a.commits, undoCommit{sha, subject})
 	return nil
 }
 

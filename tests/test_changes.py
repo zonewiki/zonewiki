@@ -647,7 +647,8 @@ def test_no_run_where_someone_else_changed_a_page_in_between(client, wiki_dir):
 def test_undo_of_tasks_is_offered_where_it_can_be_done(client, wiki_dir):
     """Changes offers Undo for a change of tasks while no later change in the
     wiki's latest commits names one of its tasks (their trailers: no task
-    file read), whoever changed other tasks in the same files meanwhile."""
+    file read), whoever changed other tasks in the same files meanwhile;
+    for one that names none, while no later change touched its file."""
     a = create_task(client, title="Water").get_json()
     b = create_task(client, title="Mow").get_json()
     client.put(f"/api/tasks/{a['id']}", json={"title": "Water the beds"}, headers=HOST)
@@ -659,11 +660,15 @@ def test_undo_of_tasks_is_offered_where_it_can_be_done(client, wiki_dir):
     resp = client.post("/changes/undo", data={"sha": listed[1][1]}, headers=HOST)
     said = client.get(resp.headers["Location"], headers=HOST).get_data(as_text=True)
     assert "Undone: the task “Water” as before." in html.unescape(said)
-    # A change of tasks by hand, which names none, is offered no Undo.
+    # A change of tasks by hand, which names none, is offered Undo as a
+    # page's change is, while no later commit changed its file: an undo
+    # asked directly goes through, and the button says the same.
     (wiki_dir / layout.tasks_file()).write_text((wiki_dir / layout.tasks_file()).read_text().replace("Mow the lawn", "Mow"))
     git(wiki_dir, "commit", "-q", "-am", "By hand")
-    assert offers(client)[0] == ("By hand", [], [])
-    assert offers(client)[3][1] == []                                    # nor the change it may have changed again
+    assert offers(client)[0] == ("By hand", [git(wiki_dir, "rev-parse", "HEAD").strip()], [])
+    assert offers(client)[3][1] == []                                    # not the change it may have changed again
+    create_task(client, title="Rake")
+    assert offers(client)[1] == ("By hand", [], [])                      # nor once another changed its file
 
 
 def test_an_assistants_run_of_task_changes_is_undone_together(client, wiki_dir):
