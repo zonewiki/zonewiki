@@ -255,3 +255,47 @@ func TestACopyIsServedOnlyOnceItsMoveIsMade(t *testing.T) {
 		}
 	}
 }
+
+// A file that comes where a copy goes after the move worked out its name
+// stops the move with nothing written, that file as it came: the page
+// would show it in place of its own. And no upload is written while the
+// move writes, until its copies are in place.
+func TestAFileThatComesWhereACopyGoesStopsTheMove(t *testing.T) {
+	wk := moveWiki(t)
+	putFile(t, wk, "_assets/a.png", []byte("a"))
+	putFile(t, wk, "x.md", []byte("# X\n\n![a](/_assets/a.png)\n"))
+	plan, err := wk.planUploads(map[string]string{"x": "spaces/dev/x"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	putFile(t, wk, "spaces/dev/_assets/a.png", []byte("bob's"))
+	if _, err := shareUploads(plan); err == nil || !strings.Contains(err.Error(), "spaces/dev/_assets/a.png is in the way") {
+		t.Errorf("the copies written all the same: %v", err)
+	}
+	if got, _ := os.ReadFile(filepath.Join(wk.Cfg.Data, "spaces/dev/_assets/a.png")); string(got) != "bob's" {
+		t.Errorf("the file that came now holds %q", got)
+	}
+	_ = os.Remove(filepath.Join(wk.Cfg.Data, "spaces/dev/_assets/a.png"))
+	from := filepath.Join(wk.Cfg.Data, "x.md")
+	to := filepath.Join(wk.Cfg.Data, "spaces/dev/x2.md")
+	uploading := false
+	_, taken, _, err := wk.moveWithLinks(AsUser("alice"), [][2]string{{from, to}}, map[string]string{"x": "spaces/dev/x2"},
+		map[string]string{"spaces/dev/x2": to}, func() error {
+			if wk.uploadMu.TryLock() {
+				uploading = true
+				wk.uploadMu.Unlock()
+			}
+			return nil
+		})
+	if err != nil || len(taken) != 1 {
+		t.Fatalf("moved %q: %v", taken, err)
+	}
+	if uploading {
+		t.Error("an upload could be written while the move wrote")
+	}
+	if !wk.uploadMu.TryLock() {
+		t.Error("uploads are still held after the move")
+	} else {
+		wk.uploadMu.Unlock()
+	}
+}

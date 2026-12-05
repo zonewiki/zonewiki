@@ -1823,16 +1823,24 @@ func (wk *Wiki) moveWithLinks(user Asker, pairs [][2]string, moves, paths map[st
 	// The moved pages that must be written come first: one that fails then
 	// stops the rest before any other page is written (writeFiles).
 	slices.SortStableFunc(files, func(a, b fileWrite) int { return cmpBool(!a.mayFail, !b.mayFail) })
+	// No upload is written from here till the copies are in place (the
+	// uploads' lock, after the task files' one, before CommitMu), so none
+	// takes a copy's name meanwhile: one that came since the plan refuses
+	// the move (shareUploads).
+	wk.uploadMu.Lock()
 	staged, err := shareUploads(plan)
 	if err != nil {
+		wk.uploadMu.Unlock()
 		return nil, nil, nil, err
 	}
 	changed, failed, err := wk.writeFiles(user, fileWrites{moves: pairs, files: files, first: first, whole: true})
 	if err != nil {
 		staged.drop() // nothing moved: what was made for the copies goes too
+		wk.uploadMu.Unlock()
 		return nil, nil, nil, movedPageFailed(err, files, paths)
 	}
 	taken = staged.place()
+	wk.uploadMu.Unlock()
 	tasks, err := wk.RenamePageRefs(rewrite)
 	for _, t := range tasks {
 		if !slices.Contains(changed, t) {

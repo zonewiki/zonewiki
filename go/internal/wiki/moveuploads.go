@@ -391,12 +391,20 @@ func (s stagedCopies) place() []string {
 }
 
 // shareUploads writes the copies a move takes along (planUploads), before
-// the move writes anything else (moveWithLinks), each streamed from its
-// file, none held whole, under a name nothing serves until the move is
-// made (stagedCopies). One that fails (a full disk) stops the move: what
-// it wrote is taken away again (drop), and the mover is told which copy
-// failed, as the space it goes to names it; the cause goes to the log.
+// the move writes anything else (moveWithLinks, which holds the uploads'
+// lock from here till they are in place), each streamed from its file,
+// none held whole, under a name nothing serves until the move is made
+// (stagedCopies). Where a copy goes is asked again first: a file that
+// came there since the plan (an upload) refuses the move, nothing written,
+// as one in the way does. One that fails (a full disk) stops the move:
+// what it wrote is taken away again (drop), and the mover is told which
+// copy failed, as the space it goes to names it; the cause goes to the log.
 func shareUploads(plan uploadPlan) (stagedCopies, error) {
+	for _, c := range plan.copies {
+		if !c.stillAsPlanned() {
+			return stagedCopies{}, RefuseAs(RefusedConflict, msgMoveUploadInTheWay, c.page, c.rel)
+		}
+	}
 	var s stagedCopies
 	for _, c := range plan.copies {
 		if c.there {
@@ -418,6 +426,16 @@ func shareUploads(plan uploadPlan) (stagedCopies, error) {
 		s.files = append(s.files, [2]string{staged, c.dest})
 	}
 	return s, nil
+}
+
+// stillAsPlanned: where the copy goes is as planUploads found it: no
+// file there, or one of the same bytes (there).
+func (c uploadCopy) stillAsPlanned() bool {
+	st, err := os.Lstat(c.dest)
+	if !c.there {
+		return os.IsNotExist(err)
+	}
+	return err == nil && st.Mode().IsRegular() && sameBytes(c.src, c.dest)
 }
 
 // makeFolders makes the folder dir and those on the way to it that
