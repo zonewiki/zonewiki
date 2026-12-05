@@ -403,7 +403,8 @@ func peopleMoved(c *peopleChange, was, now Space) (cameIn, left []string) {
 // where there is no file or it can't be read (without users everyone is in
 // the main space); a user in their own, as its owner; no one in no one's,
 // whose list is empty. A task's files
-// have no list: who sees the task is in them (seesTaskFiles). Everything
+// have no list: who sees the task is in them as in the task's place
+// (listedAs), so an ended space's members read them alone. Everything
 // that asks who sees a place, whose it is, which places are an asker's and
 // who a place's people are is built on this (sees, own, theirs, inSpace,
 // SpacePlaces, SpacesFor, hasPrivate, LacksPrivate, taskSpaces; PlaceSeers,
@@ -426,8 +427,8 @@ func (p Place) member(wk *Wiki, user Asker) membership {
 	given := limit == "" || user.HasSpace(limit)
 	switch {
 	case !ok:
-		if wk.seesTaskFiles(user, p.Name) {
-			return asMember
+		if q := p.listedAs(wk, user); q != p {
+			return q.member(wk, user)
 		}
 		return notIn
 	case p.Kind == OfUser && !user.HasPrivate(), !given && p.Kind != ofGuide:
@@ -441,6 +442,16 @@ func (p Place) member(wk *Wiki, user Asker) membership {
 		return notIn
 	}
 	return list.membershipIn(wk.Settings(), user.Name, !given && p.Kind == ofGuide)
+}
+
+// listedAs: the place whose list says how user is in p: for a task's
+// files, to who sees the task (seesTaskFiles), the task's place
+// (taskFilesOwner: an unsaved task's, its uploader's own); else p.
+func (p Place) listedAs(wk *Wiki, user Asker) Place {
+	if p.Kind == ofTask && wk.seesTaskFiles(user, p.Name) {
+		return wk.OwnerPlace(wk.taskFilesOwner(p.Name))
+	}
+	return p
 }
 
 // membershipIn: how the list l takes in the user of that name under the

@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
@@ -932,5 +933,38 @@ func TestASpacesMembersSeeTheChangesToItsList(t *testing.T) {
 	}
 	if c := wk.SpaceChanges(AsUser("frank"), "shed"); len(c) != 1 || c[0].Title != "The shed" {
 		t.Errorf("the shed's own: %+v", c)
+	}
+}
+
+// A task of an ended space: its members read it and write nothing of it,
+// its files neither (Place.Writes of its files' place, which upload and
+// undo ask), and are told that the space has ended.
+func TestAnEndedSpacesTaskFilesAreWrittenByNoOne(t *testing.T) {
+	t.Parallel()
+	wk := opsWiki(t)
+	ref, err := wk.CreateListOp(AsUser("alice"), "beds", false, false, "garden", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	data := jsonobj.Obj{}
+	data.Set("title", "Water")
+	data.Set("list", ref)
+	task, err := wk.CreateTask(AsUser("bob"), data, "Create task")
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeSpace(t, wk, "garden", "title = The garden\nmembers = alice:owns, bob:writes\nended = true\n")
+	if !spacePlace("garden").closed(wk) {
+		t.Fatal("garden isn't ended")
+	}
+	p, ok := wk.TaskUploadPlace(AsUser("bob"), task.ID)
+	if !ok || !p.Sees(wk, AsUser("bob")) {
+		t.Fatalf("bob doesn't read the files of a task of the ended space garden (%v)", ok)
+	}
+	if p.Writes(wk, AsUser("bob")) {
+		t.Errorf("bob writes the files of a task of the ended space garden")
+	}
+	if got, want := wk.WriteRefused(AsUser("bob"), p).String(), msgSpaceEndedClosed.With("The garden").String(); got != want {
+		t.Errorf("bob is told %q, want %q", got, want)
 	}
 }

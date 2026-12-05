@@ -146,8 +146,10 @@ func (wk *Wiki) mayRestore(user Asker, p Place) bool {
 // alone), the account's (a visitor signs in first, a viewer changes
 // nothing) or the connection's (it was let only read). Asked of who sees
 // p; with no place (Place{}) by a door that refuses before it knows one,
-// which then says the account's or the connection's.
+// which then says the account's or the connection's. A task's files, to
+// who sees the task, say what the task's place says (listedAs).
 func (wk *Wiki) WriteRefused(user Asker, p Place) said {
+	p = p.listedAs(wk, user)
 	switch {
 	case p.closedTo(wk, user):
 		return msgSpaceEndedClosed.With(wk.SpaceTitle(p))
