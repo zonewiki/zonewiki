@@ -502,3 +502,43 @@ func TestMoveToSpacesNamesTasksAlone(t *testing.T) {
 		t.Errorf("not committed: %s", st)
 	}
 }
+
+// listNameSaid: the dry run's lines of the list names (It names …, LOOK: …).
+func listNameSaid(t *testing.T, wk *Wiki) []string {
+	t.Helper()
+	lines, err := wk.SpacesMoveDryRun()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out []string
+	for _, l := range lines {
+		if strings.HasPrefix(l, "It names") || strings.HasPrefix(l, "LOOK:") {
+			out = append(out, l)
+		}
+	}
+	return out
+}
+
+// A group's owner who isn't in the group saw none of its lists before the
+// upgrade: bob's pin of gifts showed him the shared gifts, not dev's, and
+// does after it (the move makes him an owner of dev's space, which
+// doesn't make dev's gifts what his pin named). The dry run says what the
+// start does.
+func TestMoveToSpacesNamesByWhatAnOwnerSawBefore(t *testing.T) {
+	wk := formerWiki(t, "[user alice]\npassword = x\ngroups = dev\n[user bob]\npassword = x\n[group dev]\nowners = bob\n",
+		"groups/dev/_tasks/lists.json", `{"lists": [{"name": "devlist"}, {"name": "gifts"}]}`,
+		"private/bob/_tasks/lists.json", `{"lists": [], "pinned": ["gifts"]}`, "private/bob/index.md", "# Mine\n")
+	said := listNameSaid(t, wk)
+	if _, err := startMove(t, wk); err != nil {
+		t.Fatal(err)
+	}
+	if !wk.CanSee(AsUser("bob"), "spaces/dev/index") {
+		t.Fatal("setup: bob isn't in dev's space after the move")
+	}
+	if got := wk.TaskFiles.ReadLists(taskmodel.UserOwner("bob")).Pinned; !slices.Equal(got, []string{"gifts"}) {
+		t.Errorf("bob's pin of the shared gifts says %q: it shows him dev's gifts now", got)
+	}
+	if slices.ContainsFunc(said, func(l string) bool { return strings.Contains(l, "pins") }) {
+		t.Errorf("the dry run names pins the start leaves: %q", said)
+	}
+}

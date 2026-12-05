@@ -127,10 +127,28 @@ func (n *listNamer) seesList(user string, owner Owner) bool {
 	return n.seesAt(user, n.wk.OwnerPlace(owner))
 }
 
-// oldView: the lists user saw before addresses, by how they named them
-// (TaskLists then): their private lists by name; a group's and the shared
-// ones by name too, a group's first, but shared/<name> for one whose name
-// a private list of theirs has; a group's general as <group>/general.
+// sawList: user saw the lists of owner before the upgrade, by the rule
+// before spaces, whatever the spaces' files the move writes take in: their
+// own private ones, the shared ones (a user who can sign in), a group's
+// who is in the group (MemberOf), not its owner who isn't in it, whom the
+// move makes an owner of its space.
+func (n *listNamer) sawList(user string, owner Owner) bool {
+	s := n.wk.Settings()
+	if owner.Personal() {
+		return owner == taskmodel.UserOwner(user)
+	}
+	if g, ok := owner.Group(); ok {
+		return s.MemberOf(user, g)
+	}
+	u := s.Users[user]
+	return u != nil && !u.Disabled
+}
+
+// oldView: the lists user saw before addresses (sawList), by how they
+// named them (TaskLists then): their private lists by name; a group's and
+// the shared ones by name too, a group's first, but shared/<name> for one
+// whose name a private list of theirs has; a group's general as
+// <group>/general.
 func (n *listNamer) oldView(user string) map[string]formerList {
 	if v, ok := n.views[user]; ok {
 		return v
@@ -141,7 +159,7 @@ func (n *listNamer) oldView(user string) map[string]formerList {
 		out[l.Name] = formerList{listID{own, l.Name}, true}
 	}
 	for _, o := range append(slices.Clone(n.groups), taskmodel.SharedOwner) {
-		if !n.seesList(user, o) {
+		if !n.sawList(user, o) {
 			continue
 		}
 		for _, l := range n.reg(o).Lists {
