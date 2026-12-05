@@ -320,7 +320,7 @@ The wiki's own folder may be a symlink: Zonewiki follows it once, at start.
 - a short 8.3 name, or a case by which the file system would find another folder (the path it resolves is not the path asked for).
 
 Zonewiki refuses these on every system, not only on Windows (where it doesn't run but in WSL2): a wiki is plain files that are copied, synced and cloned, and a page that one system can't store is no page.
-For a `:` and a device's name, which a person may type (a page called "Aux"), the answer says why and to pick another name (`NameRefused`), in the browser and to an assistant.
+For a `:` and a device's name, which a person may type (a page called "Aux"), the answer says why and to pick another name (`NameRefused`), in the browser and to an assistant; for a `~` outside the users' folder, where a personal space's pages are, of the name alone.
 
 `spaces/` is judged in any case, as a case-insensitive volume folds it: `SPACES/~/alice/x` and `spaceſ/dev/x` are alice's and dev's.
 With users, `private/` and `groups/` at the wiki's top, in any case, are no one's, and so is a page named `spaces`, `private` or `groups` there.

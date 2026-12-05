@@ -58,6 +58,14 @@ def sees(*who):
     return names(*who) + (" see" if len(who) > 1 else " sees")
 
 
+def tilde_in_name(slug):
+    """Why a page's name with a "~" outside the users' folder is no page's,
+    the users' folders' spelling before (spaces/~alice/x) among them
+    (msgPageNameTilde): of the name alone, not of who is there."""
+    return (f'A page or folder can\'t have a "~" in its name ("{slug}"): only the folder of the '
+            "personal spaces is called so, and a personal space's pages are in spaces/~/<name>/.")
+
+
 def _upto(*parts):
     """The parts joined up to the first one missing (None)."""
     out = ""

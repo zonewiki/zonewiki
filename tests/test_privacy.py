@@ -7,6 +7,7 @@ every route and tool, asked by bob for a word of hers. This module holds
 the cases a probe doesn't make."""
 
 import datetime
+import html
 import json
 import re
 import subprocess
@@ -433,12 +434,20 @@ def test_the_users_folder_and_its_old_spelling_are_no_ones(client, wiki):
         sign_in(client, who)
         seen = lambda slug: client.get(f"/page/{slug}", headers=HOST)
         for slug in NOWHERE + MISPLACED:
-            twin = layout.own("bob", "diary") if slug in NOWHERE else "notes/~x"
+            twin = layout.own("bob", "diary") if slug in NOWHERE else "notes/a/../~x" if ".." in slug else "notes/~x"
             resp, other = seen(slug), seen(twin)
             if who == "alice" or slug in MISPLACED:
                 assert (resp.status_code, resp.get_data(as_text=True).replace(slug, "…")) == \
                     (other.status_code, other.get_data(as_text=True).replace(twin, "…")), slug
             assert resp.status_code == (404 if slug in NOWHERE else 400) and NOWHERE_WORD not in resp.get_data(as_text=True), (who, slug)
+            if slug in MISPLACED and ".." not in slug:     # a path with "..", any, is refused before (dotSegments)
+                # Said why, and alike by the doors that read a page's past.
+                for path in (f"/page/{slug}", f"/history/{slug}", f"/revision/{slug}/{'a' * 40}", f"/diff/{slug}/{'a' * 40}"):
+                    past = client.get(path, headers=HOST)
+                    assert (past.status_code, past.get_data(as_text=True).strip()) == (400, say.tilde_in_name(slug)), (who, path)
+                for tool, args in (("write_page", {"content": "# New\n"}), ("history", {})):
+                    if slug == MISPLACED[0]:     # the tools read a name as a slug first (spaces/~Alice is spaces/~alice)
+                        assert mcp(client, tool, token=USERS[who][1], slug=slug, **args) == say.tilde_in_name(slug), (who, tool)
             text = mcp(client, "read_page", token=USERS[who][1], slug=slug)
             if who == "alice" or slug in MISPLACED:
                 assert text.replace(slug, "…") == mcp(client, "read_page", token=USERS[who][1], slug=twin).replace(twin, "…"), slug
@@ -457,6 +466,19 @@ def test_the_users_folder_and_its_old_spelling_are_no_ones(client, wiki):
         body = client.get(f"/page/{note}", headers=HOST).get_data(as_text=True)
         folders = re.findall(r'<option value="([^"]*)/"', body.split('id="promote-folders">', 1)[1].split("</datalist>", 1)[0])
         assert [f for f in folders if f.startswith("spaces/")] == [layout.own(who)], (who, folders)
+
+
+def test_a_page_or_folder_named_as_a_users_folder_was_before_is_told_where_hers_are(alice, wiki):
+    """A rename or a folder's move to spaces/~alice/…, the
+    users' folders' spelling before, is refused saying where a personal
+    space's pages are, not with the words about Zonewiki's own folders,
+    and nothing is written."""
+    resp = alice.post("/rename/plans", data={"new_name": "spaces/~alice/plans"}, headers=HOST)
+    body = alice.get(resp.headers["Location"], headers=HOST).get_data(as_text=True)
+    assert say.tilde_in_name("spaces/~alice/plans") in html.unescape(body)
+    out = mcp(alice, "rename_page", token="alice-token", slug=layout.own("alice") + "/", new_slug="spaces/~alice/notes")
+    assert out == say.tilde_in_name("spaces/~alice/notes"), out
+    assert (wiki / "plans.md").exists() and not (wiki / "spaces/~alice").exists()
 
 
 def test_a_group_named_as_a_user_has_its_own_folder(client, wiki, monkeypatch):

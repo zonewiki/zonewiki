@@ -227,6 +227,10 @@ const (
 const (
 	msgPageNameDevice message = "A page or folder can't be named %q: Windows reads that as a device's name, so the wiki's files couldn't be copied there. Pick another name."
 	msgPageNameColon  message = "A page or folder can't have a ':' in its name (%q): Windows can't store such a file. Pick another name."
+	// msgPageNameTilde: a "~" outside the users' folder, as their folders
+	// were spelled before it (spaces/~alice/x): of the name alone, the
+	// same whoever asks and whatever lies there; %s is UserFolder's.
+	msgPageNameTilde  message = `A page or folder can't have a "~" in its name (%q): only the folder of the personal spaces is called so, and a personal space's pages are in %s/.`
 	msgPageTitleLines message = "A page's title is one line"
 )
 

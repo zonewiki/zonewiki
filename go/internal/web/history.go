@@ -138,6 +138,9 @@ func (sv *Server) refusePast(w http.ResponseWriter, r *http.Request, rq *wiki.Re
 
 func (sv *Server) historyView(w http.ResponseWriter, r *http.Request) {
 	rq, slug := sv.newReq(r), r.PathValue("slug")
+	if refuseName(w, slug) {
+		return
+	}
 	past, refused := sv.refusePast(w, r, rq, slug)
 	if refused {
 		return
@@ -188,6 +191,9 @@ func (sv *Server) versionArg(w http.ResponseWriter, r *http.Request, rq *wiki.Re
 	slug, sha, ok = slugAndSha(r.PathValue("rest"))
 	if !ok {
 		http.NotFound(w, r)
+		return "", "", "", false, false
+	}
+	if refuseName(w, slug) {
 		return "", "", "", false, false
 	}
 	past, refused := sv.refusePast(w, r, rq, slug)

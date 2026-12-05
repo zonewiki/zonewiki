@@ -140,7 +140,7 @@ func (wk *Wiki) folderHolds(from string) (paths []string, holds bool) {
 func (wk *Wiki) moveFolderInto(user Asker, from, folder string, paths []string, moved, what, doing string) (uncommitted, err error) {
 	switch {
 	case wk.SafePath(folder+"/page") == "":
-		return nil, Refuse(msgPageHiddenFolderQuoted, folder)
+		return nil, unsafeRefusal(folder, true)
 	case Exists(filepath.Join(wk.Cfg.Data, filepath.FromSlash(folder))):
 		return nil, RefuseAs(RefusedExists, msgShareFolderExists, folder)
 	}

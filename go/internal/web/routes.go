@@ -95,6 +95,18 @@ func badPageName(w http.ResponseWriter, slug string) {
 	http.Error(w, cmp.Or(why.String(), "Bad Request"), http.StatusBadRequest)
 }
 
+// refuseName: badPageName for a name NameRefused refuses, answered before
+// whose the page is is asked (the doors that read a page's past ask that
+// first): it depends on the name alone, so every door says it alike.
+// False: go ahead.
+func refuseName(w http.ResponseWriter, slug string) bool {
+	_, refused := wiki.NameRefused(slug)
+	if refused {
+		badPageName(w, slug)
+	}
+	return refused
+}
+
 func serverError(w http.ResponseWriter, r *http.Request, err error) {
 	wiki.Logf("%s %s: %v", r.Method, r.URL.Path, err)
 	http.Error(w, "Internal Server Error", http.StatusInternalServerError)

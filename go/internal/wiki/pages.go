@@ -222,17 +222,38 @@ func pagePart(name string) bool {
 // NameRefused says why pagePart refuses a part of slug that a person may
 // well have typed (a ':' or a device's name), ok false when it is none of
 // those: what a page's routes and an assistant's tools answer in place of a
-// bare "Bad Request". It speaks only of the name asked for.
+// bare "Bad Request". It speaks only of the name asked for: a "~" where
+// UserMarkPlaced has none (spaces/~alice/x, where a user's folder was
+// before spaces/~/) says where a personal space's pages are, not whether
+// there is such a user.
 func NameRefused(slug string) (why said, ok bool) {
-	for _, part := range strings.Split(slug, "/") {
+	parts := strings.Split(slug, "/")
+	for i, part := range parts {
 		switch {
 		case deviceName(part):
 			return msgPageNameDevice.With(part), true
 		case strings.ContainsRune(part, ':'):
 			return msgPageNameColon.With(part), true
+		case strings.Contains(part, userMark) && !(i == 1 && UserMarkPlaced(parts[0]+"/"+part)):
+			return msgPageNameTilde.With(slug, UserFolder("<name>")), true
 		}
 	}
 	return why, false
+}
+
+// unsafeRefusal: why SafePath refuses name (a page's slug, or a folder's
+// to move or import into), as a refusal: what NameRefused says of a name
+// a person may have typed, else that it is in a folder of Zonewiki's own
+// or a hidden one (msgPageHiddenFolder; quoted: with the name as Go
+// quotes it, msgPageHiddenFolderQuoted).
+func unsafeRefusal(name string, quoted bool) error {
+	switch why, ok := NameRefused(name); {
+	case ok:
+		return RefuseSaid(RefusedInvalid, why)
+	case quoted:
+		return Refuse(msgPageHiddenFolderQuoted, name)
+	}
+	return Refuse(msgPageHiddenFolder, name)
 }
 
 // TitleRefused: why title can't be the title of a page Zonewiki makes

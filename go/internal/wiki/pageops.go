@@ -330,7 +330,7 @@ func (wk *Wiki) writePagesOp(user Asker, w pagesWrite) (kept int, err error) {
 			path := wk.SafePath(p.slug)
 			switch {
 			case path == "":
-				return 0, Refuse(msgPageHiddenFolder, p.slug)
+				return 0, unsafeRefusal(p.slug, false)
 			case !wk.CanWrite(user, p.slug):
 				return 0, wk.notWritable(user, p.slug, msgPageFolderNotYours.With(p.slug, wk.NotYoursFolder(p.slug)))
 			case Exists(path):
@@ -603,7 +603,7 @@ func (wk *Wiki) checkTarget(user Asker, slug, newSlug, yes string) error {
 	newPath := wk.SafePath(newSlug)
 	switch {
 	case newPath == "":
-		return Refuse(msgPageHiddenFolder, newSlug)
+		return unsafeRefusal(newSlug, false)
 	case wk.ReadOnly(user, newSlug):
 		return RefuseSaid(RefusedReadOnly, wk.ReadOnlyWhy(user, newSlug))
 	case !wk.CanWrite(user, newSlug):
@@ -649,7 +649,7 @@ func (wk *Wiki) CheckFolderMove(user Asker, folder, newFolder, yes string) ([]st
 	case strings.HasPrefix(newFolder, folder+"/"):
 		return nil, Refuse(msgFolderIntoItself, folder)
 	case wk.SafePath(newFolder+"/page") == "":
-		return nil, Refuse(msgPageHiddenFolderQuoted, newFolder)
+		return nil, unsafeRefusal(newFolder, true)
 	case wk.SafePath(folder+"/page") == "":
 		return nil, RefuseAs(RefusedNotFound, msgNoFolder, folder) // a name with a line break, as SafePath
 	}
@@ -976,10 +976,7 @@ func (wk *Wiki) checkImportFolder(user Asker, folder string) (ImportInto, error)
 	probe := folder + "/index"
 	file := wk.SafePath(probe)
 	if file == "" {
-		if why, ok := NameRefused(folder); ok {
-			return ImportInto{}, RefuseSaid(RefusedInvalid, why)
-		}
-		return ImportInto{}, Refuse(msgPageHiddenFolder, folder)
+		return ImportInto{}, unsafeRefusal(folder, false)
 	}
 	// Said first, of the folder's place, whether or not they see it: who
 	// changes nothing is told so wherever they would import.
