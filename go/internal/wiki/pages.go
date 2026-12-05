@@ -1363,21 +1363,32 @@ type placeFiles struct {
 // user only where they see the place (linksUncommitted); where they
 // don't, their being told would be the bit the commits are apart for.
 func (wk *Wiki) commitRepointed(user Asker, to string, theirs []placeFiles) error {
+	if err := wk.commitApart(user, "Re-point links to "+to, theirs); err != nil {
+		return &linksLeft{err: err, uncommitted: true}
+	}
+	return nil
+}
+
+// commitApart commits the files of theirs (repointedApart) as Zonewiki's,
+// with message, which names nothing a reader of one of those places may
+// not see, one commit per place, once the actor's own commit is made: so
+// no commit holds files of a place only some of its readers see. One
+// that fails leaves its files on disk, uncommitted, as they are read:
+// said in the log, and returned (nil: none) only where user sees its
+// place.
+func (wk *Wiki) commitApart(user Asker, message string, theirs []placeFiles) error {
 	var told []error
 	for _, t := range theirs {
-		err := wk.gitCommitQuiet("", "Re-point links to "+to, t.files...)
+		err := wk.gitCommitQuiet("", message, t.files...)
 		if err == nil {
 			continue
 		}
-		Logf("re-pointing the links to %s: %v", to, err)
+		Logf("%s: %v", message, err)
 		if t.place.Sees(wk, user) {
 			told = append(told, err)
 		}
 	}
-	if len(told) == 0 {
-		return nil
-	}
-	return &linksLeft{err: errors.Join(told...), uncommitted: true}
+	return errors.Join(told...)
 }
 
 // moreLinksLeft: linkErr (linkErrors, or nil) with more too (the links
