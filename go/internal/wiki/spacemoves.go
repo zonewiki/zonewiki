@@ -66,6 +66,9 @@ func (wk *Wiki) taskMoveAsked(t *Task, data JSONObj, to ListInfo) error {
 	if ask == nil {
 		return nil
 	}
+	if err := wk.mayKeepMovedOut(t.Owner); err != nil {
+		return err
+	}
 	if data.Has("comments") {
 		return Refuse(msgTaskMoveAlone)
 	}
@@ -78,6 +81,23 @@ func (wk *Wiki) taskMoveAsked(t *Task, data JSONObj, to ListInfo) error {
 		confirm = s
 	}
 	return confirmedMove(ask, confirm, to.Ref)
+}
+
+// leavesAsked: a move out of the space from that asks ask first (nil:
+// none, within one space), refused where that space can't keep what
+// leaves it (mayKeepMovedOut), before the question; else ask until yes is
+// its digest. nil: the move may go on.
+func (wk *Wiki) leavesAsked(ask *AskError, from Owner, yes string) error {
+	if ask == nil {
+		return nil
+	}
+	if err := wk.mayKeepMovedOut(from); err != nil {
+		return err
+	}
+	if yes != ask.Digest() {
+		return ask
+	}
+	return nil
 }
 
 // listMoveQuestion: what moving the list l (of those tasks, its own) to the

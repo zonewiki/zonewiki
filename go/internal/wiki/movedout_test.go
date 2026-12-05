@@ -1,6 +1,7 @@
 package wiki
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
@@ -491,6 +492,53 @@ func TestAMoveWhoseTargetFailsLosesNoTask(t *testing.T) {
 				t.Errorf("Moved out keeps a move that took nothing out: %+v", got)
 			}
 		})
+	}
+}
+
+// A space's Moved out that can't be read refuses whole, before anything
+// is written and before its question, every write that would write it: a
+// rename of a list, a task's move out, a list's move out, a list deleted
+// into another space. The task files, the registry and the unreadable
+// file stay as they were.
+func TestAnUnreadableMovedOutRefusesWhatWouldWriteIt(t *testing.T) {
+	wk := taskMoveWiki(t)
+	task := newTestTask(t, wk, "alice", "Sow", false, "list", "board")
+	path := wk.movedOutPath(taskmodel.SharedOwner)
+	if err := os.WriteFile(path, []byte("{not json"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	files := func() string {
+		var all []string
+		for _, rel := range []string{"_tasks/lists.json", "_tasks/lists/board/tasks.json", "spaces/garden/_tasks/lists.json", "spaces/garden/_tasks/lists/beds/tasks.json"} {
+			raw, _ := os.ReadFile(filepath.Join(wk.Cfg.Data, filepath.FromSlash(rel)))
+			all = append(all, string(raw))
+		}
+		raw, _ := os.ReadFile(path)
+		return strings.Join(append(all, string(raw)), "\x00")
+	}
+	before := files()
+	for name, write := range map[string]func() error{
+		"rename": func() error { _, err := wk.RenameListOp(AsUser("alice"), "board", "rows", ""); return err },
+		"task's move": func() error {
+			return moveTask(wk, "alice", task.ID, "garden/beds", "")
+		},
+		"list's move": func() error { _, err := wk.SetListPlaceOp(AsUser("alice"), "board", "garden", "", ""); return err },
+		"delete into another space": func() error {
+			_, err := wk.DeleteListOp(AsUser("alice"), "board", "garden/beds", false, "", "")
+			return err
+		},
+	} {
+		err := write()
+		var ask *AskError
+		if err == nil || errors.As(err, &ask) {
+			t.Errorf("%s: not refused (%v)", name, err)
+		}
+		if files() != before {
+			t.Errorf("%s: written", name)
+		}
+	}
+	if got := openByID(wk, "alice")[task.ID]; got == nil || got.List != "board" {
+		t.Errorf("the task: %+v", got)
 	}
 }
 

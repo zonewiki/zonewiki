@@ -1117,6 +1117,7 @@ type listRenamePlan struct {
 	owners []Owner  // whose tasks' and pages' text it is renamed in
 	pins   []Owner  // whose registries name it: the owners', and theirs who see the list (their pins)
 	regs   map[Owner]*taskfiles.Registry
+	moved  *movedOut // its space's Moved out, what it kept of the list listed under the new name (nil: nothing to write)
 	Tasks  []listRenameTasks
 	Pages  []listRenamePage
 	Done   *listRename
@@ -1230,7 +1231,11 @@ func (wk *Wiki) PlanListRename(user Asker, l ListInfo, name string) (*listRename
 	// The list is renamed in its registry before any text is read:
 	// renameFor asks the registries which names their owners have.
 	entry.Name = name
-	plan := &listRenamePlan{l: l, name: name, owners: owners, pins: pins, regs: regs, Done: &listRename{Ref: ListRef(l.Owner, name)}}
+	moved, err := wk.movedOutRenamed(l.Owner, l.Name, name) // its Moved out follows it
+	if err != nil {
+		return nil, err
+	}
+	plan := &listRenamePlan{l: l, name: name, owners: owners, pins: pins, regs: regs, moved: moved, Done: &listRename{Ref: ListRef(l.Owner, name)}}
 	if err := plan.scanTasks(wk); err != nil {
 		return nil, err
 	}
@@ -1356,9 +1361,12 @@ func (wk *Wiki) ApplyListRename(user Asker, plan *listRenamePlan, suffix string)
 	if failed == nil {
 		// The list's tasks say its new name: into the folder of that name.
 		written = append(written, wk.TaskFiles.FileByListLocked([]Owner{l.Owner})...)
-		var path string
-		path, failed = wk.movedOutRenamed(l.Owner, l.Name, name) // its Moved out follows it
-		written = append(written, NonEmpty([]string{path})...)
+	}
+	if failed == nil && plan.moved != nil {
+		path := wk.movedOutPath(l.Owner)
+		if failed = plan.moved.write(path); failed == nil {
+			written = append(written, path)
+		}
 	}
 	for _, o := range plan.pins {
 		if failed != nil {
@@ -1605,8 +1613,8 @@ func (wk *Wiki) listDeleteTarget(l ListInfo, target *ListInfo, tasks []*Task, ye
 		general = &g
 	}
 	if has && target != nil {
-		if ask := wk.listTasksQuestion(l, *target, tasks); ask != nil && yes != ask.Digest() {
-			return nil, ask
+		if err := wk.leavesAsked(wk.listTasksQuestion(l, *target, tasks), l.Owner, yes); err != nil {
+			return nil, err
 		}
 	}
 	return general, nil
@@ -1674,9 +1682,7 @@ func (wk *Wiki) listShareAsked(user Asker, ref, group, yes string) (l ListInfo, 
 	if active, closed, err = wk.TaskFiles.ReadForWriteLocked(user); err != nil {
 		return
 	}
-	if ask := wk.listMoveQuestion(l, slices.Concat(active, closed), to); ask != nil && yes != ask.Digest() {
-		err = ask
-	}
+	err = wk.leavesAsked(wk.listMoveQuestion(l, slices.Concat(active, closed), to), l.Owner, yes)
 	return
 }
 
@@ -1932,9 +1938,7 @@ func (wk *Wiki) listPlaceAsked(user Asker, ref, group, yes string) (l ListInfo, 
 	if active, closed, err = wk.TaskFiles.ReadForWriteLocked(user); err != nil {
 		return
 	}
-	if ask := wk.listMoveQuestion(l, slices.Concat(active, closed), to); ask != nil && yes != ask.Digest() {
-		err = ask
-	}
+	err = wk.leavesAsked(wk.listMoveQuestion(l, slices.Concat(active, closed), to), l.Owner, yes)
 	return
 }
 

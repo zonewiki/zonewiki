@@ -518,15 +518,26 @@ func (wk *Wiki) RemoveMovedOut(user Asker, ref, id, suffix string) error {
 	return err
 }
 
-// movedOutRenamed: the list old of owner is renamed to name: what its
-// Moved out lists is listed under the new name; the file's path when it
-// was written (under the task files' lock, in the rename's commit), ""
-// when nothing was kept of the list.
-func (wk *Wiki) movedOutRenamed(owner Owner, old, name string) (string, error) {
-	path := wk.movedOutPath(owner)
-	m, err := readMovedOut(path, owner)
+// mayKeepMovedOut: why a write that would take a task or a list out of
+// owner's space is refused before anything of it is written, nil where it
+// may: the space's Moved out can't be read (taskfiles.ErrCorrupt), and is
+// never written over. Without users nothing is kept.
+func (wk *Wiki) mayKeepMovedOut(owner Owner) error {
+	if wk.Settings().Users == nil {
+		return nil
+	}
+	_, err := readMovedOut(wk.movedOutPath(owner), owner)
+	return err
+}
+
+// movedOutRenamed: the list old of owner is to be renamed to name: its
+// Moved out with what it lists under old listed under name, for the
+// rename to write (read while it plans, before anything is written: one
+// that can't be read refuses it); nil when nothing was kept of the list.
+func (wk *Wiki) movedOutRenamed(owner Owner, old, name string) (*movedOut, error) {
+	m, err := readMovedOut(wk.movedOutPath(owner), owner)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	changed := false
 	for _, e := range m.Entries {
@@ -535,9 +546,9 @@ func (wk *Wiki) movedOutRenamed(owner Owner, old, name string) (string, error) {
 		}
 	}
 	if !changed {
-		return "", nil
+		return nil, nil
 	}
-	return path, m.write(path)
+	return m, nil
 }
 
 // MovedOutShown: the address (where there is no page) of the list ref,
