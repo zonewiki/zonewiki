@@ -282,6 +282,31 @@ func (wk *Wiki) DeletedTitle(user Asker, parent, slug string) string {
 	return mdtext.SlugDisplayName(slug)
 }
 
+// DeletedPageShown: a deleted page as Deleted Pages shows it to its user,
+// Past when only its past is the user's (SeesPast), which offers no
+// Restore.
+type DeletedPageShown struct {
+	DeletedPage
+	Past bool
+}
+
+// DeletedPagesFor: the deleted pages (ListDeletedPages) Deleted Pages
+// shows rq's user, newest deletion first: those they read as they were
+// last (ReadsDeleted) and that sharing mode shows (SeesPast). Every door
+// that lists them asks this.
+func (wk *Wiki) DeletedPagesFor(rq *Req) []DeletedPageShown {
+	// Sharing mode: a deleted page's tags are gone with it; its folder still
+	// counts. One whose past alone is the user's (SeesPast: a page deleted
+	// in private/ or groups/, before spaces/) can't come back there.
+	var pages []DeletedPageShown
+	for _, p := range wk.ListDeletedPages() {
+		if shown, past := wk.SeesPast(rq, p.Slug); shown && wk.ReadsDeleted(rq.User, p) {
+			pages = append(pages, DeletedPageShown{DeletedPage: p, Past: past})
+		}
+	}
+	return pages
+}
+
 // ReadsDeleted: user may read the page p of Deleted Pages in the history
 // as it was last (CanSeeInHistoryAt of its last version, whose title the
 // list shows): the list shows no other.

@@ -48,15 +48,7 @@ func (sv *Server) deletedPagesView(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	// Sharing mode: a deleted page's tags are gone with it; its folder still
-	// counts. One whose past alone is the user's (SeesPast: a page deleted
-	// in private/ or groups/, before spaces/) can't come back there.
-	var pages []deletedRow
-	for _, p := range sv.wk.ListDeletedPages() {
-		if shown, past := sv.wk.SeesPast(rq, p.Slug); shown && sv.wk.ReadsDeleted(rq.User, p) {
-			pages = append(pages, deletedRow{DeletedPage: p, Past: past})
-		}
-	}
+	pages := sv.wk.DeletedPagesFor(rq)
 	sv.page(w, rq, http.StatusOK, "history/deleted.html", "Deleted Pages", shell{}, &deletedListView{Pages: pages,
 		BreadcrumbHTML: sv.buildBreadcrumb(rq, "_deleted", "Deleted Pages", "", "")})
 }
@@ -64,15 +56,8 @@ func (sv *Server) deletedPagesView(w http.ResponseWriter, r *http.Request) {
 // deletedListView: the pages deleted in git history (history/deleted.html).
 type deletedListView struct {
 	view
-	Pages          []deletedRow
+	Pages          []wiki.DeletedPageShown
 	BreadcrumbHTML template.HTML
-}
-
-// deletedRow: a deleted page, Past when only its past is the user's
-// (SeesPast), which offers no Restore.
-type deletedRow struct {
-	wiki.DeletedPage
-	Past bool
 }
 
 // historyListView: a page's versions (history/history.html).
