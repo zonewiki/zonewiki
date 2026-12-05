@@ -99,7 +99,7 @@ func TestARestoreBringsBackTheTaskAsItWasThere(t *testing.T) {
 		t.Fatal(err)
 	}
 	e := onlyEntry(t, wk, "carol", "board")
-	restored, err := wk.RestoreMovedOut(AsUser("carol"), "board", e.ID, "")
+	restored, _, err := wk.RestoreMovedOut(AsUser("carol"), "board", e.ID, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -119,7 +119,7 @@ func TestARestoreBringsBackTheTaskAsItWasThere(t *testing.T) {
 	if got := movedOutOf(t, wk, "carol", "board"); len(got) != 0 {
 		t.Errorf("Moved out after the restore: %+v", got)
 	}
-	if _, err := wk.RestoreMovedOut(AsUser("carol"), "board", e.ID, ""); err == nil {
+	if _, _, err := wk.RestoreMovedOut(AsUser("carol"), "board", e.ID, ""); err == nil {
 		t.Errorf("a second restore of the same entry went through")
 	}
 }
@@ -135,7 +135,7 @@ func TestMovedOutAsAReaderAndAsSomeoneOutside(t *testing.T) {
 	if e.CanRestore || e.CanRemove {
 		t.Errorf("vera, a viewer, may restore %v, remove %v", e.CanRestore, e.CanRemove)
 	}
-	if _, err := wk.RestoreMovedOut(AsUser("vera"), "board", e.ID, ""); err == nil {
+	if _, _, err := wk.RestoreMovedOut(AsUser("vera"), "board", e.ID, ""); err == nil {
 		t.Errorf("vera restored it")
 	}
 	if err := wk.RemoveMovedOut(AsUser("vera"), "board", e.ID, ""); err == nil {
@@ -152,8 +152,8 @@ func TestMovedOutAsAReaderAndAsSomeoneOutside(t *testing.T) {
 	}
 	_, inGarden := wk.MovedOut(AsUser("carol"), "garden/beds")
 	_, nowhere := wk.MovedOut(AsUser("carol"), "nospace/beds")
-	_, restoreGarden := wk.RestoreMovedOut(AsUser("carol"), "garden/beds", g.ID, "")
-	_, restoreNowhere := wk.RestoreMovedOut(AsUser("carol"), "nospace/beds", g.ID, "")
+	_, _, restoreGarden := wk.RestoreMovedOut(AsUser("carol"), "garden/beds", g.ID, "")
+	_, _, restoreNowhere := wk.RestoreMovedOut(AsUser("carol"), "nospace/beds", g.ID, "")
 	removeGarden := wk.RemoveMovedOut(AsUser("carol"), "garden/beds", g.ID, "")
 	removeNowhere := wk.RemoveMovedOut(AsUser("carol"), "nospace/beds", g.ID, "")
 	for _, c := range []struct{ door, inside, none string }{
@@ -234,7 +234,7 @@ func TestAListMovedWholeIsOneEntry(t *testing.T) {
 	if a := onlyEntry(t, wk, "alice", "garden/beds"); a.To != "" || strings.Contains(a.Line, "yard") {
 		t.Errorf("with yard ended alice reads %q", a.Line)
 	}
-	restored, err := wk.RestoreMovedOut(AsUser("bob"), "garden/beds", e.ID, "")
+	restored, _, err := wk.RestoreMovedOut(AsUser("bob"), "garden/beds", e.ID, "")
 	if err != nil || len(restored) != 2 {
 		t.Fatalf("restored %d: %v", len(restored), err)
 	}
@@ -276,7 +276,7 @@ func TestARestoreCopiesTheFilesBackFromTheHistory(t *testing.T) {
 		t.Fatal("the file stayed in garden's folder after the move")
 	}
 	e := onlyEntry(t, wk, "bob", "garden/beds")
-	restored, err := wk.RestoreMovedOut(AsUser("bob"), "garden/beds", e.ID, "")
+	restored, _, err := wk.RestoreMovedOut(AsUser("bob"), "garden/beds", e.ID, "")
 	if err != nil || len(restored) != 1 {
 		t.Fatalf("restored %d: %v", len(restored), err)
 	}
@@ -290,6 +290,57 @@ func TestARestoreCopiesTheFilesBackFromTheHistory(t *testing.T) {
 	}
 	if moved := openByID(wk, "alice")[task.ID]; moved == nil || !strings.Contains(moved.Description, task.ID) {
 		t.Errorf("the task that moved: %+v", moved)
+	}
+}
+
+// A restore brings each file as it was at its move, read at the commit
+// the move was written on: after the task moved back (its folder in the
+// space again since), and after the mover changed the file where it went
+// and moved it back and out again, the first move's entry restores
+// garden's own. Where the history doesn't hold them (no git), the task
+// comes back without its files, and the restorer is told which.
+func TestARestoreBringsTheFilesAsTheyWereAtTheMove(t *testing.T) {
+	wk := taskMoveWiki(t)
+	wk.Cfg.GitEnabled = true
+	wk.GitSetup()
+	garden, yard := taskmodel.GroupOwner("garden"), taskmodel.GroupOwner("yard")
+	task := newTestTask(t, wk, "bob", "Sow", false, "list", "garden/beds")
+	commitFiles(t, wk, "Upload", map[string]string{TaskFilesFolder(garden, task.ID) + "/_assets/plan.txt": "rows of three"})
+	moveWithYes(t, wk, "alice", task.ID, "yard/plots")
+	commitFiles(t, wk, "Change", map[string]string{TaskFilesFolder(yard, task.ID) + "/_assets/plan.txt": "nothing"})
+	moveWithYes(t, wk, "alice", task.ID, "garden/beds")
+	moveWithYes(t, wk, "alice", task.ID, "yard/plots")
+	entries := movedOutOf(t, wk, "bob", "garden/beds")
+	if len(entries) != 2 {
+		t.Fatalf("garden keeps %d entries", len(entries))
+	}
+	for i, want := range []string{"nothing", "rows of three"} { // the latest first
+		restored, missing, err := wk.RestoreMovedOut(AsUser("bob"), "garden/beds", entries[i].ID, "")
+		if err != nil || len(restored) != 1 || len(missing) != 0 {
+			t.Fatalf("restored %d, missing %v: %v", len(restored), missing, err)
+		}
+		got, err := os.ReadFile(filepath.Join(wk.Cfg.Data, filepath.FromSlash(TaskFilesFolder(garden, restored[0].ID)), "_assets", "plan.txt"))
+		if err != nil || string(got) != want {
+			t.Errorf("entry %d restored the file as %q (%v), want %q", i, got, err, want)
+		}
+	}
+
+	wk.Cfg.GitEnabled = false
+	other := newTestTask(t, wk, "bob", "Reap", false, "list", "garden/beds")
+	if err := os.MkdirAll(filepath.Join(wk.Cfg.Data, filepath.FromSlash(TaskFilesFolder(garden, other.ID)), "_assets"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(wk.Cfg.Data, filepath.FromSlash(TaskFilesFolder(garden, other.ID)), "_assets", "map.txt"), []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	moveWithYes(t, wk, "alice", other.ID, "yard/plots")
+	e := movedOutOf(t, wk, "bob", "garden/beds")[0]
+	_, missing, err := wk.RestoreMovedOut(AsUser("bob"), "garden/beds", e.ID, "")
+	if err != nil || !slices.Equal(missing, []string{"“Reap”: _assets/map.txt"}) {
+		t.Errorf("without git the restore says missing %v (%v)", missing, err)
+	}
+	if said := MovedOutMissing(missing); !strings.Contains(said, "_assets/map.txt") {
+		t.Errorf("the restorer is told %q", said)
 	}
 }
 
@@ -326,14 +377,14 @@ func TestAKillMidMoveOrMidRestoreLosesNoTask(t *testing.T) {
 		t.Fatal(err)
 	}
 	e := movedOutOf(t, wk, "alice", "later")[0]
-	if _, err := wk.RestoreMovedOut(AsUser("alice"), "later", e.ID, ""); err != nil {
+	if _, _, err := wk.RestoreMovedOut(AsUser("alice"), "later", e.ID, ""); err != nil {
 		t.Fatal(err)
 	}
 	// The kill: the task written, the entry still there.
 	if err := os.WriteFile(kept, entry, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := wk.RestoreMovedOut(AsUser("alice"), "later", e.ID, ""); err != nil {
+	if _, _, err := wk.RestoreMovedOut(AsUser("alice"), "later", e.ID, ""); err != nil {
 		t.Fatal(err)
 	}
 	raw, err := os.ReadFile(wk.TaskFiles.PathIn(taskmodel.SharedOwner, "later", "tasks.json"))

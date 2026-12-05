@@ -47,17 +47,22 @@ func movedOutFields(r *http.Request) (list, id string, err error) {
 
 // apiMovedOutRestore answers POST /api/tasks/moved-out/restore {list, id}:
 // the entry restored (wiki.RestoreMovedOut), 201 with {tasks}, the tasks
-// as they are back.
+// as they are back, and missing, what says the files that didn't come
+// back, where any didn't.
 func (sv *Server) apiMovedOutRestore(w http.ResponseWriter, r *http.Request) error {
 	list, id, err := movedOutFields(r)
 	if err != nil {
 		return err
 	}
-	tasks, err := sv.wk.RestoreMovedOut(userOf(r), list, id, "")
+	tasks, missing, err := sv.wk.RestoreMovedOut(userOf(r), list, id, "")
 	if err != nil {
 		return err
 	}
-	writeJSON(w, http.StatusCreated, map[string]any{"tasks": sv.wk.APITasks(tasks)})
+	answer := map[string]any{"tasks": sv.wk.APITasks(tasks)}
+	if len(missing) > 0 {
+		answer["missing"] = wiki.MovedOutMissing(missing)
+	}
+	writeJSON(w, http.StatusCreated, answer)
 	return nil
 }
 

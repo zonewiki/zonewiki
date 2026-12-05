@@ -60,13 +60,20 @@ function show(el, ref, entries) {
           showToast(await errorText(resp));
           return;
         }
-        done();
+        done(resp);
       });
       li.appendChild(b);
     };
     if (e.can_restore) {
+      // A restore whose files didn't all come back says which, as text,
+      // before the page shows the task.
       act('Restore', 'Bring it back here as it was when it left, as a task of its own', '/api/tasks/moved-out/restore',
-        () => location.reload());
+        async (resp) => {
+          const { missing } = await resp.json();
+          if (!missing) { location.reload(); return; }
+          load(el);
+          showToast(missing, () => location.reload(), 'Show it');
+        });
     }
     if (e.can_remove) {
       act('Remove', 'Take it out of Moved out for good (the history keeps it)', '/api/tasks/moved-out/remove',

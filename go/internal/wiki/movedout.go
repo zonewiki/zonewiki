@@ -52,7 +52,9 @@ type movedOut struct {
 // rename) and the one it left (Left), who moved it and when, where it went
 // (To, an owner as text, and ToList), a list's settings and owners, and its
 // tasks as their files had them. Files: each task's files then, by their
-// paths in its folder of _tasks/files/, which the space's history holds.
+// paths in its folder of _tasks/files/, which the space's history holds at
+// Commit, the commit it was at when the move was written (the one the
+// move's commit follows).
 type movedEntry struct {
 	ID       string              `json:"id"`
 	Kind     string              `json:"kind"`
@@ -65,6 +67,7 @@ type movedEntry struct {
 	Settings map[string]string   `json:"settings,omitempty"`
 	Owners   []string            `json:"owners,omitempty"`
 	Files    map[string][]string `json:"files,omitempty"`
+	Commit   string              `json:"commit,omitempty"`
 	Tasks    json.RawMessage     `json:"tasks"`
 	tasks    []*Task
 }
@@ -163,7 +166,10 @@ func (wk *Wiki) keepLeft(user Asker, left []taskfiles.Left) ([]string, func(), e
 		kept[o], order = m, append(order, o)
 		return m, nil
 	}
-	at := wk.Timestamp()
+	at, base := wk.Timestamp(), ""
+	if wk.Cfg.GitEnabled {
+		base = wk.headCommit().sha
+	}
 	wholes := map[string]*movedEntry{}
 	for _, l := range left {
 		from, err := get(l.From)
@@ -174,7 +180,7 @@ func (wk *Wiki) keepLeft(user Asker, left []taskfiles.Left) ([]string, func(), e
 		e := wholes[key]
 		if e == nil || l.Whole == nil {
 			e = &movedEntry{ID: UUID4(), Kind: movedTask, List: l.List, Left: l.List, By: user.Name, At: at,
-				To: l.To.String(), ToList: l.ToList, Files: map[string][]string{}}
+				To: l.To.String(), ToList: l.ToList, Files: map[string][]string{}, Commit: base}
 			if l.Whole != nil {
 				e.Kind, e.Settings, e.Owners = movedList, maps.Clone(l.Whole.Settings), l.Whole.Owners()
 				wholes[key] = e
@@ -352,27 +358,31 @@ func (wk *Wiki) movedOutFor(user Asker, ref, id string) (Owner, *movedOut, *move
 // once the tasks are written (WriteBothThen), so a kill between them leaves
 // it beside them, and a restore of it again makes a second copy, never
 // none. Returns the tasks restored.
-func (wk *Wiki) RestoreMovedOut(user Asker, ref, id, suffix string) ([]*Task, error) {
+func (wk *Wiki) RestoreMovedOut(user Asker, ref, id, suffix string) (restored []*Task, missing []string, err error) {
 	wk.TaskFiles.Lock()
 	defer wk.TaskFiles.Unlock()
 	owner, m, e, err := wk.movedOutFor(user, ref, id)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	active, closed, err := wk.TaskFiles.ReadForWriteLocked(user)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	list, also, err := wk.movedOutTarget(owner, e)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	var restored, opened []*Task
+	var opened []*Task
 	for _, t := range e.tasks {
 		newID, old := UUID4(), t.Clone()
 		t.ID, t.Owner, t.List, t.SortOrder = newID, owner, list, nil
 		relinkTaskFiles(t, old.ID)
-		also = append(also, wk.restoreTaskFiles(user, owner, old.ID, newID, e.Files[old.ID])...)
+		copied, lost := wk.restoreTaskFiles(user, owner, old.ID, newID, e.Files[old.ID], e.Commit)
+		also = append(also, copied...)
+		for _, f := range lost {
+			missing = append(missing, "“"+t.Title+"”: "+f)
+		}
 		if t.IsOpen() {
 			active, opened = append(active, t), append(opened, t)
 		} else {
@@ -390,7 +400,16 @@ func (wk *Wiki) RestoreMovedOut(user Asker, ref, id, suffix string) ([]*Task, er
 	if e.Kind == movedList {
 		msg = "Restore the list #" + e.Left + " moved out of its space"
 	}
-	return restored, wk.TaskFiles.WriteBothThen(user, active, closed, msg+suffix, then, NonEmpty(also)...)
+	return restored, missing, wk.TaskFiles.WriteBothThen(user, active, closed, msg+suffix, then, NonEmpty(also)...)
+}
+
+// MovedOutMissing: what a restore tells who restored it of the files that
+// didn't come back (RestoreMovedOut's missing); "" for none.
+func MovedOutMissing(missing []string) string {
+	if len(missing) == 0 {
+		return ""
+	}
+	return msgMovedOutFilesMissing.With(strings.Join(missing, ", ")).String()
 }
 
 // movedOutTarget: the list the tasks of the entry e of owner's Moved out
@@ -443,46 +462,36 @@ func relinkTaskFiles(t *Task, old string) {
 
 // restoreTaskFiles: the files (paths in its folder) the task old had in
 // owner's space when it left, copied from the space's history into the
-// folder of the task restored as id: each as the commit before the one
-// that took the folder away had it (the move's commit, or the start's
-// that ended a carry cut off), read through the doors to that history
-// (CanSeeInHistoryAt, which asks seesTaskFilesPast, and gitBlob). A file
-// the history doesn't hold (a wiki without git, a move not committed) is
-// said in the log and left out. The paths written, for the commit.
-func (wk *Wiki) restoreTaskFiles(user Asker, owner Owner, old, id string, files []string) []string {
-	if len(files) == 0 || !wk.Cfg.GitEnabled {
-		return nil
-	}
+// folder of the task restored as id, each as the commit at, the one the
+// move was written on, had it, read through the doors to that history
+// (CanSeeInHistoryAt, which asks seesTaskFilesPast, and gitBlob). The paths
+// written, for the commit, and those that didn't come back (a wiki without
+// git, a file that wasn't committed then), for who restores it.
+func (wk *Wiki) restoreTaskFiles(user Asker, owner Owner, old, id string, files []string, at string) (written, missing []string) {
 	folder := TaskFilesFolder(owner, old)
-	r := wk.RunGit("rev-list", "-1", "HEAD", "--", folder)
-	gone := strings.TrimSpace(r.Stdout)
-	if r.Code != 0 || gone == "" {
-		Logf("the files of the task %s aren't in the history of %s/: restored without them", old, folder)
-		return nil
-	}
-	var paths []string
 	for _, f := range files {
 		rel := folder + "/" + f
-		if !filepath.IsLocal(filepath.FromSlash(f)) || !wk.CanSeeInHistoryAt(user, rel, gone+"^") {
-			continue
-		}
-		b, ok := wk.gitBlob(gone+"^", rel)
-		if !ok {
-			Logf("the file %s isn't in the history before %s: the task restored as %s is without it", rel, gone, id)
-			continue
+		var b []byte
+		ok := wk.Cfg.GitEnabled && at != "" && filepath.IsLocal(filepath.FromSlash(f)) && wk.CanSeeInHistoryAt(user, rel, at)
+		if ok {
+			b, ok = wk.gitBlob(at, rel)
 		}
 		dest := filepath.Join(wk.Cfg.Data, filepath.FromSlash(TaskFilesFolder(owner, id)), filepath.FromSlash(f))
-		if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
-			Logf("%s: %v", dest, err)
+		if ok {
+			err := os.MkdirAll(filepath.Dir(dest), 0o755)
+			if err == nil {
+				err = atomicfile.Write(dest, string(b))
+			}
+			ok = err == nil
+		}
+		if !ok {
+			Logf("the file %s isn't restored with the task %s: not in the history at %q", rel, id, at)
+			missing = append(missing, f)
 			continue
 		}
-		if err := atomicfile.Write(dest, string(b)); err != nil {
-			Logf("%s: %v", dest, err)
-			continue
-		}
-		paths = append(paths, dest)
+		written = append(written, dest)
 	}
-	return paths
+	return written, missing
 }
 
 // RemoveMovedOut: user takes the entry id out of the Moved out of the

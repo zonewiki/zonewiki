@@ -57,7 +57,7 @@ func (tl *Tools) restoreMovedTool(args jsonobj.Obj, user asker.Asker) (string, e
 	if err != nil {
 		return "", err
 	}
-	tasks, err := tl.wk.RestoreMovedOut(user, list, strings.TrimSpace(id), suffix)
+	tasks, missing, err := tl.wk.RestoreMovedOut(user, list, strings.TrimSpace(id), suffix)
 	if err != nil {
 		return "", err
 	}
@@ -68,5 +68,9 @@ func (tl *Tools) restoreMovedTool(args jsonobj.Obj, user asker.Asker) (string, e
 	if len(titles) == 0 {
 		return "It was restored already.", nil
 	}
-	return "Restored into its space as tasks of their own: " + strings.Join(titles, ", ") + ". The task that moved stays where it went.", nil
+	text := "Restored into its space as tasks of their own: " + strings.Join(titles, ", ") + ". The task that moved stays where it went."
+	if note := wiki.MovedOutMissing(missing); note != "" {
+		text += " " + note + "."
+	}
+	return text, nil
 }

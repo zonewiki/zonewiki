@@ -52,10 +52,11 @@ const (
 // sees that space; an entry restored or taken out since; taking one out
 // for good.
 const (
-	msgMovedTo          message = "%s moved %s to #%s"
-	msgMovedOutOf       message = "%s moved %s out of this space"
-	msgMovedOutNone     message = "Moved out of #%s has no such entry: it was restored or taken out since"
-	msgMovedOutNotYours message = "Only the space's owners, and who made the task, take it out of Moved out for good"
+	msgMovedTo              message = "%s moved %s to #%s"
+	msgMovedOutOf           message = "%s moved %s out of this space"
+	msgMovedOutNone         message = "Moved out of #%s has no such entry: it was restored or taken out since"
+	msgMovedOutNotYours     message = "Only the space's owners, and who made the task, take it out of Moved out for good"
+	msgMovedOutFilesMissing message = "Restored without these files, which the space's history doesn't hold as they were when it moved: %s"
 )
 
 // Giving a task to someone (applyAssignee).

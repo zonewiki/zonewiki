@@ -680,7 +680,7 @@ It takes `create_task`'s fields, and:
 - `wont_do`.
 - `skip`: won't do this occurrence, the series goes on.
 - `open`: reopen; the spawned occurrence goes again unless it was changed since.
-- `restore`: with `id` an entry's of Moved out (`search_tasks` with `status: "moved_out"`) and `list` its list, the entry restored as tasks of their own (`RestoreMovedOut`, `mcpmovedout.go`); nothing else rides along.
+- `restore`: with `id` an entry's of Moved out (`search_tasks` with `status: "moved_out"`) and `list` its list, the entry restored as tasks of their own (`RestoreMovedOut`, `mcpmovedout.go`), the answer naming the files that didn't come back where any didn't; nothing else rides along.
 
 There is no `deleted`: a task made by mistake is closed with `wont_do`, as in the app, and the error for any other status says so.
 
