@@ -89,24 +89,27 @@ func (wk *Wiki) closedTaskFilesPast(rel, at string) bool {
 }
 
 // committedBefore: the version of rel at the commit at was committed by
-// a commit of past's history (one before the upgrade): the last commit up
-// to at that changed rel, or where that one deleted it, the one before
-// that wrote what it deleted. sure false where git didn't answer, which
-// counts as before.
+// a commit that isn't one after the upgrade: the last commit up to at that
+// changed rel, or where that one deleted it, the one before that wrote
+// what it deleted. A commit after the upgrade is one made on past.upTo, a
+// descendant of it; any other (one of its history, one of a branch that
+// left the history before it and came back since, one a host rewrote
+// under a new name) counts as before. sure false where git didn't answer,
+// which counts as before.
 func (wk *Wiki) committedBefore(past taskFilesPast, rel, at string) (before, sure bool) {
 	last := func(from string) (string, bool) {
 		r := wk.RunGit("rev-list", "-1", from, "--", rel)
 		return strings.TrimSpace(r.Stdout), r.Code == 0
 	}
 	in := func(c string) (bool, bool) {
-		if past.commits[c] {
+		if past.commits[c] || c == past.upTo {
 			return true, true
 		}
-		switch wk.RunGit("merge-base", "--is-ancestor", c, past.upTo).Code {
+		switch wk.RunGit("merge-base", "--is-ancestor", past.upTo, c).Code {
 		case 0:
-			return true, true
-		case 1:
 			return false, true
+		case 1:
+			return true, true
 		}
 		return true, false
 	}

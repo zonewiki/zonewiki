@@ -212,3 +212,74 @@ func TestAMendKeepsTheFileInTheTasksSpace(t *testing.T) {
 		t.Errorf("the leftover isn't committed beside the task's file: %q", got)
 	}
 }
+
+// A history the host rewrote after the upgrade (a rebase, a filter: each
+// commit made again under a new name, the old ones still kept by git)
+// holds the commits from before the upgrade under names that are no
+// ancestors of the commit kept, nor descendants: what they committed in
+// the main space's folder stays no one's, as it is read now and at the
+// next start.
+func TestARewrittenHistoryKeepsTheMainFoldersPastClosed(t *testing.T) {
+	wk := oldLayoutWiki(t)
+	rel := "_tasks/files/t-alice/_assets/scan.png" // alice's private task's file, from before the upgrade
+	if _, err := startMove(t, wk); err != nil {
+		t.Fatal(err)
+	}
+	if _, known := wk.mixedPast(); !known {
+		t.Fatal("the main folder's past isn't known")
+	}
+	if r := wk.RunGit("rebase", "-q", "--root", "--exec", `git commit -q --amend --allow-empty -m "$(git log -1 --format=%B) (copied)"`); r.Code != 0 {
+		t.Fatalf("the rewrite: %s", r.Stderr)
+	}
+	added := gitOut(wk, "log", "--diff-filter=A", "--format=%H", "--", rel)
+	if added == "" {
+		t.Fatal("no commit adds " + rel)
+	}
+	for _, start := range []string{"now", "at the next start"} {
+		if start != "now" {
+			wk.mixedTaskPast.past, wk.mixedTaskPast.versions = nil, map[string]bool{}
+		}
+		if wk.CanSeeInHistoryAt(AsUser("bob"), rel, added) {
+			t.Errorf("%s bob reads alice's private task's file %s as committed before the upgrade", start, rel)
+		}
+		for sha, files := range listed(wk, "bob") {
+			if slices.Contains(files, rel) {
+				t.Errorf("%s bob's changes list %s at %s", start, rel, sha[:7])
+			}
+		}
+	}
+}
+
+// A branch that left the history before the upgrade and is merged after
+// it brings commits from before into the history: what they committed in
+// the main space's folder is no one's, though no commit kept names them.
+func TestABranchFromBeforeTheUpgradeMergedAfterStaysClosed(t *testing.T) {
+	wk := oldLayoutWiki(t)
+	before := gitOut(wk, "rev-parse", "HEAD")
+	if _, err := startMove(t, wk); err != nil {
+		t.Fatal(err)
+	}
+	if _, known := wk.mixedPast(); !known {
+		t.Fatal("the main folder's past isn't known")
+	}
+	branch := gitOut(wk, "symbolic-ref", "HEAD")
+	rel := "_tasks/files/t-alice/_assets/other.png" // alice's private task's, in the earlier layout
+	if r := wk.RunGit("checkout", "-q", "-b", "old", before); r.Code != 0 {
+		t.Fatalf("the branch: %s", r.Stderr)
+	}
+	commitFiles(t, wk, "Upload "+rel, map[string]string{rel: "SECRET"})
+	side := gitOut(wk, "rev-parse", "HEAD")
+	for _, args := range [][]string{{"checkout", "-q", strings.TrimPrefix(branch, "refs/heads/")}, {"-c", "merge.directoryRenames=false", "merge", "-q", "--no-edit", "old"}} {
+		if r := wk.RunGit(args...); r.Code != 0 {
+			t.Fatalf("%v: %s%s", args, r.Stdout, r.Stderr)
+		}
+	}
+	if wk.CanSeeInHistoryAt(AsUser("bob"), rel, side) {
+		t.Errorf("bob reads alice's private task's file %s as committed on a branch from before the upgrade", rel)
+	}
+	for sha, files := range listed(wk, "bob") {
+		if slices.Contains(files, rel) {
+			t.Errorf("bob's changes list %s at %s", rel, sha[:7])
+		}
+	}
+}
