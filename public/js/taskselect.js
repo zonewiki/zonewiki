@@ -170,7 +170,7 @@ function openBulkListModal(ids, { giveTo = '', also = [] } = {}) {
       : anyPrivate && !isPrivate && !all ? `shares it with ${withWhom}` + (giveTo ? '' : people.users?.has(people.me) ? ', assigned to you' : '')
       : chosen.some(t => app.widens(t, ref)) ? 'more people will see it'
       : chosen.some(t => app.narrows(t, ref)) ? 'fewer people will see it' : '';
-    const part = note ? `<span class="bulk-tag-count">${note}</span>`
+    const part = note ? `<span class="bulk-tag-count">${esc(note)}</span>`
       : n && !all ? `<span class="bulk-tag-count">${n} of ${count}</span>` : '';
     const tip = ref ? ` title="${esc(app.listTooltip(ref))}"` : '';
     return `<li><button type="button" class="bulk-tag-row bulk-list-row" data-list="${esc(ref)}" aria-current="${all}"${off ? ' disabled' : ''}>` +

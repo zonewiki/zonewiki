@@ -207,3 +207,65 @@ def test_discuss_offers_the_pages_spaces_lists_first(bob, wiki):
     bob.locator("#task-add-btn").click()
     expect(bob.locator("#task-edit-list option")).to_have_text(
         ["🔒 Inbox", "todo", "zoo", "Private / todo", "Recipes / todo", "New list…"])
+
+
+MARKUP = 'Soup <b id="x">&amp; "co"</b>'    # a space's title, as its owner writes it: text, never markup
+
+
+def test_a_spaces_title_is_text_in_every_dialog(bob, wiki):
+    """recipes titled with < " and &: the move dialog's line for private
+    tasks, the cards, tooltips, the List field and its line, New list…'s
+    For in the dialogs and on the Tasks page, More, the left column and
+    Discuss… show the title as it was written, and nowhere as markup."""
+    assert bob.request.post("/spaces/recipes/title", form={"title": MARKUP}).ok
+    new_list(bob, "todo", "group:recipes")
+    new_task(bob, "Soup", "recipes/todo")
+    new_list(bob, "zoo", "")
+    for title in ("Mine one", "Mine two"):                              # private: in his Inbox
+        assert bob.request.post("/api/tasks", data={"title": title}).json()["private"]
+    label, tip = f"{MARKUP} / todo", f"The group {MARKUP}'s list: only its members (alice, bob) see it and its tasks"
+    bob.goto("/tasks?view=open&group=none")
+    expect(card(bob, "Soup").locator(".task-tag-list")).to_have_text(f"👥 {label}")
+    expect(card(bob, "Soup").locator(".task-tag-list")).to_have_attribute("title", tip)
+    # The move dialog: the line says the title, the row and its tooltip too.
+    card(bob, "Mine one").locator(".task-title").click(button="right")
+    bob.get_by_role("menuitem", name="Move to list…").click()
+    dlg = bob.locator(".bulk-list-modal")
+    row = dlg.locator('.bulk-list-row[data-list="recipes/todo"]')
+    expect(row.locator(".task-tag-list")).to_have_text(label)
+    expect(row.locator(".task-tag-list")).to_have_attribute("title", tip)
+    expect(row.locator(".bulk-tag-count")).to_have_text(f"shares it with the space {MARKUP}, assigned to you")
+    dlg.get_by_role("button", name="New list…").click()
+    expect(dlg.locator("#bulk-list-for option[value='group:recipes']")).to_have_text(f"{MARKUP} (recipes): its members see it")
+    expect(dlg.locator("#x")).to_have_count(0)
+    bob.keyboard.press("Escape")
+    # The List field, its line, and its New list….
+    modal = open_edit(bob, "Mine two")
+    modal.locator("#task-edit-list").select_option("recipes/todo")
+    expect(modal.locator("#task-edit-list option:checked")).to_have_text(label)
+    expect(modal.locator("#task-edit-list-note")).to_have_text(
+        f"The members of the space {MARKUP} will see and change this task. It can’t be made private again.")
+    modal.locator("#task-edit-list").select_option(label="New list…")
+    expect(bob.locator("#task-new-list-for option[value='group:recipes']")).to_have_text(f"{MARKUP} (recipes): its members see it")
+    bob.keyboard.press("Escape")
+    bob.keyboard.press("Escape")
+    # A new task's line under its title.
+    bob.locator("#task-add-btn").click()
+    bob.locator("#task-edit-list").select_option("recipes/todo")
+    expect(bob.locator("#task-edit-target")).to_have_text(f"Adds to the list {label}: only the space {MARKUP} sees it.")
+    bob.keyboard.press("Escape")
+    # The Tasks page: New list…'s For, More, the left column, the heading.
+    bob.locator(".page-header .page-menu-btn").click()
+    expect(bob.locator("#list-new-for option[value='group:recipes']")).to_have_text(f"{MARKUP} (recipes): its members see it")
+    expect(bob.locator(".lists-more-item[data-place='list:recipes/todo'] .lists-more-name")).to_have_text(label)
+    bob.goto("/tasks?list=recipes/todo")
+    expect(bob.locator("h1")).to_contain_text(label)
+    # Discuss… on a page of recipes: its line names the space by its title.
+    wiki.write("spaces/recipes/menu", "# Menu\n\nSoups.\n")
+    bob.goto("/page/spaces/recipes/menu")
+    bob.locator(".page-header .page-menu-btn").click()
+    bob.locator('#page-menu [data-action="discuss"]').click()
+    discuss = bob.locator(".task-edit-modal[open]")
+    discuss.locator("select[id^=task-edit-list]").select_option("zoo")
+    expect(discuss.locator("[id^=task-edit-target]")).to_contain_text(f"(the space {MARKUP})")
+    assert bob.locator("#x").count() == 0
