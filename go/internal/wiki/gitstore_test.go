@@ -18,6 +18,7 @@ import (
 )
 
 func TestRelativeTime(t *testing.T) {
+	t.Parallel()
 	wk := wiki.NewWiki()
 	at := wikitest.Clock(t, wk, time.Date(2026, 5, 1, 12, 0, 0, 0, time.Local))
 	for _, c := range []struct {
@@ -36,6 +37,7 @@ func TestRelativeTime(t *testing.T) {
 }
 
 func TestCommitMessage(t *testing.T) {
+	t.Parallel()
 	for path, want := range map[string]string{
 		"notes.md": "Save notes", "journal/day.md": "Save journal/day", "_assets/a.png": "Update _assets/a.png",
 	} {
@@ -49,6 +51,7 @@ func TestCommitMessage(t *testing.T) {
 // with Zonewiki as the container's PID 1 nobody reaped it, and zombies piled
 // up to the PID limit.
 func TestGitDoesNotDetach(t *testing.T) {
+	t.Parallel()
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
 	}
@@ -326,6 +329,7 @@ func TestHungGitCountsAsFailed(t *testing.T) {
 // GitLogAll fills its limit with the commits see takes, however far back
 // they are: here across several of its (growing) batches.
 func TestGitLogAllFillsTheLimit(t *testing.T) {
+	t.Parallel()
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
 	}
@@ -359,6 +363,7 @@ func TestGitLogAllFillsTheLimit(t *testing.T) {
 // paths, and keeps the commit's other files as outside (for HideNames:
 // what a message hides doesn't depend on the paths).
 func TestGitLogAllOfPathsKnowsTheOtherFiles(t *testing.T) {
+	t.Parallel()
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
 	}
@@ -402,6 +407,7 @@ func TestGitLogAllOfPathsKnowsTheOtherFiles(t *testing.T) {
 // paths keeps them all. Each commit's files are held against git's own
 // listing for the paths.
 func TestGitLogAllTakesAFolderOnlyWithItsSlash(t *testing.T) {
+	t.Parallel()
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
 	}
@@ -503,6 +509,7 @@ func benchPaths() (paths, files []string) {
 // a rename in a page's log, in the latest commits and among the deleted
 // pages (which left such a page out).
 func TestGitLogsNameFilesAsTheyAre(t *testing.T) {
+	t.Parallel()
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
 	}
@@ -548,6 +555,7 @@ func TestGitLogsNameFilesAsTheyAre(t *testing.T) {
 // its rename's message) doesn't start another, whose author and files a
 // writer would choose.
 func TestLogRecordsStartAfterANul(t *testing.T) {
+	t.Parallel()
 	out := "\x1eaaa\x1falice\x1fRename tag #x\x1ebbb\x1fdana\x1fy\x00\nM\x00notes/a.md\x00\x1eccc\x1fbob\x1fEmpty\x00"
 	want := []wiki.LogRecord{
 		{Head: "aaa\x1falice\x1fRename tag #x\x1ebbb\x1fdana\x1fy", Fields: []string{"M", "notes/a.md"}},
@@ -561,6 +569,7 @@ func TestLogRecordsStartAfterANul(t *testing.T) {
 // Before Zonewiki exits idle, a draft is committed in the name of who wrote it:
 // only memory knows, and the next Zonewiki couldn't say.
 func TestCommitDrafts(t *testing.T) {
+	t.Parallel()
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
 	}
@@ -587,6 +596,7 @@ func TestCommitDrafts(t *testing.T) {
 // A wiki whose history has users' commits but no settings file lost its
 // users (a clone of its remote): Zonewiki won't start on it, open.
 func TestMissingUsers(t *testing.T) {
+	t.Parallel()
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
 	}
@@ -1172,6 +1182,7 @@ func TestMissingUsersInAFolderOfAnotherOwner(t *testing.T) {
 // when it packs (NoDeltaForUploads): its own attributes, in no commit,
 // written once and beside what is there.
 func TestNoDeltaForUploads(t *testing.T) {
+	t.Parallel()
 	wk := wikitest.New(t, map[string]string{"p": "# P\n"})
 	wk.Cfg.GitEnabled = true
 	wk.GitSetup()
@@ -1253,6 +1264,7 @@ func (g gitWrites) remove(wk *wiki.Wiki, rel string) {
 // name a deleted page had (the deleted page's commits are not), with and
 // without a limit.
 func TestGitLogFollowsRenamesAsGitDoes(t *testing.T) {
+	t.Parallel()
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
 	}
@@ -1337,6 +1349,7 @@ func TestGitLogFollowsRenamesAsGitDoes(t *testing.T) {
 // rewritten is read anew. Each comes with its deleting commit and its title
 // as its last version has it.
 func TestDeletedPagesReadWhatIsNew(t *testing.T) {
+	t.Parallel()
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
 	}
@@ -1396,6 +1409,7 @@ func TestDeletedPagesReadWhatIsNew(t *testing.T) {
 // who the users are as the list is asked (without users every page is in
 // one place).
 func TestAPageMovedToAnotherPlaceIsDeletedThere(t *testing.T) {
+	t.Parallel()
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
 	}
@@ -1476,6 +1490,7 @@ func TestTheCommitGraphIsWritten(t *testing.T) {
 // start, and says how to go on. A folder that is a repository already is
 // the wiki's wherever it lies, and a folder in no repository is made one.
 func TestAWikiInsideAnotherRepository(t *testing.T) {
+	t.Parallel()
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
 	}
@@ -1557,6 +1572,7 @@ func TestAWikiInsideAnotherRepository(t *testing.T) {
 // TestZonewikisOwnCommitsShowNoName: Zonewiki's own commits show no author,
 // under its name now and under "Zone", the name older wikis' commits carry.
 func TestZonewikisOwnCommitsShowNoName(t *testing.T) {
+	t.Parallel()
 	wk := wikitest.New(t, nil)
 	wikitest.WithUsers(t, wk, "alice")
 	for name, want := range map[string]string{"Zonewiki": "", "Zone": "", "alice": "alice"} {

@@ -57,6 +57,7 @@ func question(err error) string {
 // from the main space to a made one and back. A move within a space asks
 // nothing, and a shared task never goes private.
 func TestATaskMovedToAnotherSpaceIsAskedFirst(t *testing.T) {
+	t.Parallel()
 	wk := taskMoveWiki(t)
 	for _, c := range []struct{ from, to, want string }{
 		{"board", "garden/beds", "carol and vera will no longer see “Sow”, moved out of the main space: in garden, alice and bob see it."},
@@ -88,6 +89,7 @@ func TestATaskMovedToAnotherSpaceIsAskedFirst(t *testing.T) {
 // people. A yes is to the move it was given for: not to another task's,
 // not to another list's, not once a member list changed since.
 func TestAYesIsToTheMoveItAnswers(t *testing.T) {
+	t.Parallel()
 	wk := taskMoveWiki(t)
 	one := newTestTask(t, wk, "alice", "Sow", false, "list", "garden/beds")
 	two := newTestTask(t, wk, "alice", "Reap", false, "list", "garden/beds")
@@ -115,6 +117,7 @@ func TestAYesIsToTheMoveItAnswers(t *testing.T) {
 // task's comments is refused, so nothing the space it leaves holds of it
 // is changed by the write that takes it out.
 func TestAMoveBetweenSpacesChangesNoComments(t *testing.T) {
+	t.Parallel()
 	wk := taskMoveWiki(t)
 	task := newTestTask(t, wk, "alice", "Sow", false, "list", "garden/beds")
 	if _, err := wk.AddComment(AsUser("alice"), task.ID, "Soak them first", "Comment"); err != nil {
@@ -137,6 +140,7 @@ func TestAMoveBetweenSpacesChangesNoComments(t *testing.T) {
 // list of one is no list, as one of a space that doesn't exist, with a yes
 // or without. A viewer, who writes nowhere, moves nothing.
 func TestAMoveIntoASpaceTheMoverIsntInIsToNoList(t *testing.T) {
+	t.Parallel()
 	wk := taskMoveWiki(t)
 	task := newTestTask(t, wk, "alice", "Sow", false, "list", "garden/beds")
 	var said []string
@@ -166,6 +170,7 @@ func TestAMoveIntoASpaceTheMoverIsntInIsToNoList(t *testing.T) {
 // another one, and an ended space takes nothing in: both answer as a
 // space that doesn't exist, with a yes or without, and name nothing of it.
 func TestAMoveIntoASpaceNotGivenOrEndedIsToNoList(t *testing.T) {
+	t.Parallel()
 	wk := taskMoveWiki(t)
 	writeSpace(t, wk, "shed", "members = alice:writes, bob:writes\n")
 	if _, err := wk.CreateListOp(AsUser("alice"), "tools", false, false, "shed", ""); err != nil {
@@ -213,6 +218,7 @@ func TestAMoveIntoASpaceNotGivenOrEndedIsToNoList(t *testing.T) {
 
 // Without users there is one space: nothing to ask.
 func TestWithoutUsersAMoveAsksNothing(t *testing.T) {
+	t.Parallel()
 	wk := testWiki(t, nil)
 	mustList(t, wk, "", "board", false)
 	mustList(t, wk, "", "later", false)
@@ -228,6 +234,7 @@ func TestWithoutUsersAMoveAsksNothing(t *testing.T) {
 // the personal space) and Delete… into a list of another space ask the
 // same.
 func TestAListMovedToAnotherSpaceIsAskedFirst(t *testing.T) {
+	t.Parallel()
 	wk := taskMoveWiki(t)
 	newTestTask(t, wk, "alice", "Sow", false, "list", "garden/beds")
 	_, err := wk.SetListPlaceOp(AsUser("alice"), "garden/beds", "", "", "")
@@ -272,6 +279,7 @@ func TestAListMovedToAnotherSpaceIsAskedFirst(t *testing.T) {
 // A list goes only where who moves it writes: a space they aren't in is
 // refused as one that doesn't exist.
 func TestAListGoesOnlyWhereItsMoverWrites(t *testing.T) {
+	t.Parallel()
 	wk := taskMoveWiki(t)
 	writeSpace(t, wk, "garden", "members = alice:owns, bob:owns\n")
 	_, read := wk.SetListPlaceOp(AsUser("bob"), "garden/beds", "yard", "", "")
@@ -286,6 +294,7 @@ func TestAListGoesOnlyWhereItsMoverWrites(t *testing.T) {
 // An undo that would put a task back into another space is refused: a
 // move between spaces is asked first, which an undo can't.
 func TestAnUndoMovesNoTaskBetweenSpaces(t *testing.T) {
+	t.Parallel()
 	wk := importOpWiki(t)
 	if _, err := wk.CreateListOp(AsUser("alice"), "devboard", false, false, "dev", ""); err != nil {
 		t.Fatal(err)
@@ -309,6 +318,7 @@ func TestAnUndoMovesNoTaskBetweenSpaces(t *testing.T) {
 // (here it completes the task too); no space named in either, as both
 // spaces read the commit. Within one space a write says nothing of it.
 func TestAMoveBetweenSpacesIsSaidWhateverElseTheWriteDoes(t *testing.T) {
+	t.Parallel()
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
 	}

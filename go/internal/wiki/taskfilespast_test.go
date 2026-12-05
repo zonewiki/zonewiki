@@ -36,6 +36,7 @@ func commitFiles(t *testing.T, wk *Wiki, msg string, files map[string]string) {
 // everyone, and once git answers the ids are made from the whole history,
 // alice's private task's among them.
 func TestTheMainFoldersPastStaysClosedUntilGitAnswers(t *testing.T) {
+	t.Parallel()
 	wk := oldLayoutWiki(t)
 	if _, err := startMove(t, wk); err != nil {
 		t.Fatal(err)
@@ -86,6 +87,7 @@ func listed(wk *Wiki, user string) map[string][]string {
 // the main task's own past too; what a commit after it deleted that was
 // committed before is no one's either.
 func TestMainTaskFilesCommittedAfterTheUpgradeAreTheMainSpaces(t *testing.T) {
+	t.Parallel()
 	wk := oldLayoutWiki(t)
 	before := shaOf(wk, "_tasks/files/t-shared/_assets/s.txt")
 	if _, err := startMove(t, wk); err != nil {
@@ -142,6 +144,7 @@ func TestMainTaskFilesCommittedAfterTheUpgradeAreTheMainSpaces(t *testing.T) {
 // before, which would put that version back (a task's file goes back
 // only with its task).
 func TestAPrivateTasksFileFromBeforeTheUpgradeStaysClosedInTheMainSpace(t *testing.T) {
+	t.Parallel()
 	wk := oldLayoutWiki(t)
 	rel := "_tasks/files/t-alice/_assets/scan.png"
 	commitFiles(t, wk, "Upload "+rel, map[string]string{rel: "SECRET v2"})
@@ -189,6 +192,7 @@ func TestAPrivateTasksFileFromBeforeTheUpgradeStaysClosedInTheMainSpace(t *testi
 // the leftover goes beside it under a free name, committed there; one that
 // holds the same bytes as the file there just goes.
 func TestAMendKeepsTheFileInTheTasksSpace(t *testing.T) {
+	t.Parallel()
 	wk := oldLayoutWiki(t)
 	if _, err := startMove(t, wk); err != nil {
 		t.Fatal(err)
@@ -222,6 +226,7 @@ func TestAMendKeepsTheFileInTheTasksSpace(t *testing.T) {
 // the main space's folder stays no one's, as it is read now and at the
 // next start.
 func TestARewrittenHistoryKeepsTheMainFoldersPastClosed(t *testing.T) {
+	t.Parallel()
 	wk := oldLayoutWiki(t)
 	rel := "_tasks/files/t-alice/_assets/scan.png" // alice's private task's file, from before the upgrade
 	if _, err := startMove(t, wk); err != nil {
@@ -256,6 +261,7 @@ func TestARewrittenHistoryKeepsTheMainFoldersPastClosed(t *testing.T) {
 // it brings commits from before into the history: what they committed in
 // the main space's folder is no one's, though no commit kept names them.
 func TestABranchFromBeforeTheUpgradeMergedAfterStaysClosed(t *testing.T) {
+	t.Parallel()
 	wk := oldLayoutWiki(t)
 	before := gitOut(wk, "rev-parse", "HEAD")
 	if _, err := startMove(t, wk); err != nil {
@@ -291,6 +297,7 @@ func TestABranchFromBeforeTheUpgradeMergedAfterStaysClosed(t *testing.T) {
 // folder's past stays closed, and once git is there the ids are made from
 // the whole history.
 func TestAStartWithoutGitKeepsTheMainFoldersPastClosed(t *testing.T) {
+	t.Parallel()
 	wk := oldLayoutWiki(t)
 	rel := "_tasks/files/t-alice/_assets/scan.png" // alice's private task's file, from before the upgrade
 	added := gitOut(wk, "log", "--diff-filter=A", "--format=%H", "--", rel)
@@ -317,6 +324,7 @@ func TestAStartWithoutGitKeepsTheMainFoldersPastClosed(t *testing.T) {
 // there before the upgrade; a main task deleted after it, with no earlier
 // past there, comes back as before.
 func TestARestoredTaskTakesUpNoFilesFromBeforeTheUpgrade(t *testing.T) {
+	t.Parallel()
 	wk := oldLayoutWiki(t)
 	if _, err := startMove(t, wk); err != nil {
 		t.Fatal(err)

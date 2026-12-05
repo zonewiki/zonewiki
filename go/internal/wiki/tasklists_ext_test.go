@@ -19,6 +19,7 @@ import (
 // A list's name: one word, as an embed can write it; one a list of its
 // space has is taken, and free in every other space.
 func TestCreateList(t *testing.T) {
+	t.Parallel()
 	wk := wikitest.New(t, nil)
 	wikitest.WithUsers(t, wk, "alice", "bob", "vera")
 	wk.Settings().Users["vera"].Role = wiki.RoleViewer
@@ -63,6 +64,7 @@ func TestCreateList(t *testing.T) {
 // private list's task is in its user's files. One that names no list is in
 // its maker's Inbox, private too; a shared task is always in a list.
 func TestTaskInAList(t *testing.T) {
+	t.Parallel()
 	wk := wikitest.New(t, nil)
 	wikitest.WithUsers(t, wk, "alice", "bob")
 	wikitest.MustList(t, wk, "alice", "shop", false)
@@ -145,6 +147,7 @@ func TestTaskInAList(t *testing.T) {
 
 // Without users a deleted list's tasks are in no list, the wiki's Inbox.
 func TestDeleteListWithoutUsers(t *testing.T) {
+	t.Parallel()
 	wk := wikitest.New(t, nil)
 	wikitest.MustList(t, wk, "", "shop", false)
 	milk := wikitest.NewTask(t, wk, "", "Milk", false, "list", "shop")
@@ -158,6 +161,7 @@ func TestDeleteListWithoutUsers(t *testing.T) {
 
 // A private list made shared takes its tasks with it; never the other way.
 func TestShareList(t *testing.T) {
+	t.Parallel()
 	wk := wikitest.New(t, nil)
 	wikitest.WithUsers(t, wk, "alice", "bob")
 	wikitest.MustList(t, wk, "alice", "gifts", true)
@@ -190,6 +194,7 @@ func TestShareList(t *testing.T) {
 // My tasks' rule, case by case: the cases the browser's rule runs through
 // too (TasksCore.inMine, tests/test_tasks_core.py).
 func TestInMineCases(t *testing.T) {
+	t.Parallel()
 	raw, err := os.ReadFile("../../testdata/mine_cases.json")
 	if err != nil {
 		t.Fatal(err)
@@ -221,6 +226,7 @@ func TestInMineCases(t *testing.T) {
 // browser's rule runs through too (TasksCore.openOrder,
 // tests/test_tasks_core.py). anna asks.
 func TestOpenOrderCases(t *testing.T) {
+	t.Parallel()
 	raw, err := os.ReadFile("../../testdata/order_cases.json")
 	if err != nil {
 		t.Fatal(err)
@@ -266,6 +272,7 @@ func TestOpenOrderCases(t *testing.T) {
 // What is for today and what is overdue, case by case: the cases the
 // browser's rule runs through too (TasksCore.isFocus, isOverdue).
 func TestFocusCases(t *testing.T) {
+	t.Parallel()
 	raw, err := os.ReadFile("../../testdata/focus_cases.json")
 	if err != nil {
 		t.Fatal(err)
@@ -295,6 +302,7 @@ func TestFocusCases(t *testing.T) {
 // API gives it, and home the space a plain name is read in (none: the main
 // space).
 func TestFilterCases(t *testing.T) {
+	t.Parallel()
 	wk := wikitest.New(t, nil)
 	wikitest.WithUsers(t, wk, "anna", "bob")
 	raw, err := os.ReadFile("../../testdata/filter_cases.json")
@@ -339,6 +347,7 @@ func TestFilterCases(t *testing.T) {
 // A list's settings are its registry's: what List settings… may set, each
 // checked as an embed's would be.
 func TestListSettings(t *testing.T) {
+	t.Parallel()
 	wk := wikitest.New(t, nil)
 	wikitest.MustList(t, wk, "", "shop", false)
 	if err := wk.SetListSettingsOp(wiki.Asker{}, "shop", map[string]string{"limit": "8", "keep": "yes", "labels": "Catalogue,Shopping", "noshare": "1"}); err != nil {
@@ -372,6 +381,7 @@ func TestListSettings(t *testing.T) {
 // task whose list is gone is in its user's Inbox, a shared one's, with
 // users, in #general.
 func TestPlaceSnapshot(t *testing.T) {
+	t.Parallel()
 	wk := wikitest.New(t, nil)
 	snap := func(list string, private bool) wiki.JSONObj {
 		o := wiki.JSONObj{}
@@ -428,6 +438,7 @@ func TestPlaceSnapshot(t *testing.T) {
 // kept in their files, with no list made for it; without users it is the
 // wiki's, in the shared file. A task there has no assignee.
 func TestInbox(t *testing.T) {
+	t.Parallel()
 	wk := wikitest.New(t, nil)
 	if wk.InboxOwner(wiki.Asker{}) != "" {
 		t.Error("an Inbox owner without users")
@@ -773,6 +784,7 @@ func TestTheSearchKeepsRecordsOfTasks(t *testing.T) {
 // layer, made once and kept while they are the same tasks, however many
 // others search in between, and everyone finds their own and nobody else's.
 func TestTheSearchKeepsNothingPerViewer(t *testing.T) {
+	t.Parallel()
 	wk := wikitest.New(t, nil)
 	var names []string
 	for i := 0; i < 12; i++ {

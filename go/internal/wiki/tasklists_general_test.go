@@ -34,6 +34,7 @@ func makeGeneral(t *testing.T, wk *Wiki, owner Owner) {
 // now, and it stops the upgrade): no space of that name is read, so no
 // list has the address shared/general, and general is the main space's.
 func TestAGroupCalledSharedNeverTakesTheMainSpacesRef(t *testing.T) {
+	t.Parallel()
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
 	}
@@ -73,6 +74,7 @@ func TestAGroupCalledSharedNeverTakesTheMainSpacesRef(t *testing.T) {
 // A task's list is the one of its name and place: one whose list is gone
 // is in none, not in its place's general.
 func TestATaskOfAListGoneIsInNoList(t *testing.T) {
+	t.Parallel()
 	wk := importOpWiki(t)
 	makeGeneral(t, wk, taskmodel.SharedOwner)
 	makeGeneral(t, wk, taskmodel.GroupOwner("dev"))
@@ -93,6 +95,7 @@ func TestATaskOfAListGoneIsInNoList(t *testing.T) {
 // general, made later, takes none of it. A pin of the main space's, and of
 // one's own general, stays.
 func TestOldPinsOfASpacesGeneralFollowIt(t *testing.T) {
+	t.Parallel()
 	wk := importOpWiki(t)
 	dev := taskmodel.GroupOwner("dev")
 	makeGeneral(t, wk, dev)
@@ -133,6 +136,7 @@ func TestOldPinsOfASpacesGeneralFollowIt(t *testing.T) {
 // No one makes a list general, nor renames or shares one to it: each
 // place's is made by Zonewiki, for the tasks that lose their list.
 func TestNoListIsMadeGeneralByHand(t *testing.T) {
+	t.Parallel()
 	wk := importOpWiki(t)
 	mustList(t, wk, "alice", "board", false)
 	mustList(t, wk, "alice", "mine", true)
@@ -160,6 +164,7 @@ func TestNoListIsMadeGeneralByHand(t *testing.T) {
 // it always did (a list's name was one across the spaces): a start without
 // the mark (lost, or a wiki that ran Zonewiki since) leaves such a pin.
 func TestAPinOfGeneralStaysWithTheMainSpacesGeneral(t *testing.T) {
+	t.Parallel()
 	wk := importOpWiki(t)
 	makeGeneral(t, wk, taskmodel.GroupOwner("dev"))
 	makeGeneral(t, wk, taskmodel.SharedOwner)
@@ -186,6 +191,7 @@ func TestAPinOfGeneralStaysWithTheMainSpacesGeneral(t *testing.T) {
 // lists have it once they can sign in again; a disabled user outside the
 // space keeps theirs.
 func TestADisabledMembersPinOfASpacesGeneralFollowsIt(t *testing.T) {
+	t.Parallel()
 	wk := importOpWiki(t)
 	makeGeneral(t, wk, taskmodel.GroupOwner("dev"))
 	for _, who := range []string{"alice", "bob"} {
@@ -213,6 +219,7 @@ func TestADisabledMembersPinOfASpacesGeneralFollowsIt(t *testing.T) {
 // FileInGeneral makes the main space's general for that task, and
 // alice's pin of her space's general still names hers, not the new one.
 func TestAPinOfASpacesGeneralFollowsItThoughTheStartMakesTheMainOne(t *testing.T) {
+	t.Parallel()
 	wk := importOpWiki(t)
 	makeGeneral(t, wk, taskmodel.GroupOwner("dev"))
 	mustList(t, wk, "alice", "board", false)
@@ -247,6 +254,7 @@ func TestAPinOfASpacesGeneralFollowsItThoughTheStartMakesTheMainOne(t *testing.T
 // refuses it as the move does, and not as lists changed since (which a
 // reload wouldn't mend).
 func TestAGeneralMovesNowhere(t *testing.T) {
+	t.Parallel()
 	wk := importOpWiki(t)
 	makeGeneral(t, wk, taskmodel.GroupOwner("dev"))
 	makeGeneral(t, wk, taskmodel.SharedOwner)
@@ -261,6 +269,7 @@ func TestAGeneralMovesNowhere(t *testing.T) {
 // no one's pins are renamed, nor is the mark written, and the next start
 // tries them all again.
 func TestPinsOfASpacesGeneralAreRenamedAllOrNone(t *testing.T) {
+	t.Parallel()
 	wk := importOpWiki(t)
 	makeGeneral(t, wk, taskmodel.GroupOwner("dev"))
 	bob := wk.Settings().Users["bob"]

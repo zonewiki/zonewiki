@@ -99,6 +99,7 @@ type envMap map[string]string
 func (e envMap) get(k string) string { return e[k] }
 
 func TestSendMail(t *testing.T) {
+	t.Parallel()
 	wk := NewWiki()
 	s := startSMTP(t, false)
 	if err := wk.SendMail(s.config("none"), "ann@example.org", "Grüße from Zonewiki", "Line one\nline two"); err != nil {
@@ -122,6 +123,7 @@ func TestSendMail(t *testing.T) {
 }
 
 func TestSendMailWantsSTARTTLS(t *testing.T) {
+	t.Parallel()
 	wk := NewWiki()
 	s := startSMTP(t, false)
 	err := wk.SendMail(s.config("starttls"), "ann@example.org", "x", "y")
@@ -151,6 +153,7 @@ func TestSendMailServerDown(t *testing.T) {
 }
 
 func TestLoadMail(t *testing.T) {
+	t.Parallel()
 	if m, err := LoadMail(envMap{}.get); err != nil || m.Host != "" {
 		t.Errorf("none: %v %+v", err, m)
 	}
@@ -181,6 +184,7 @@ func TestLoadMail(t *testing.T) {
 }
 
 func TestSignupSettings(t *testing.T) {
+	t.Parallel()
 	hash := HashPassword("p")
 	s, err := LoadSettings(mustParse(t, "signup-domains = Example.org, @b.net\nsignup-role = Editor\n"+
 		"signup-approval = yes\n[user a]\npassword = "+hash+"\nemail = A@Example.org\npending = yes\n"))
@@ -222,6 +226,7 @@ func TestSignupSettings(t *testing.T) {
 }
 
 func TestHourlyCap(t *testing.T) {
+	t.Parallel()
 	wk := NewWiki()
 	c := newHourlyCap(2)
 	if !c.Take(wk, "a") || !c.Take(wk, "a") || c.Take(wk, "a") || !c.Take(wk, "b") {

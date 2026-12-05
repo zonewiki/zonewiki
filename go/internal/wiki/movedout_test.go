@@ -47,6 +47,7 @@ func onlyEntry(t *testing.T, wk *Wiki, user, ref string) MovedOutEntry {
 // writes in garden and sees the main space, reads where it went; carol,
 // in the main space only, reads that it moved out.
 func TestATaskMovedOutStaysWithTheListItLeft(t *testing.T) {
+	t.Parallel()
 	wk := taskMoveWiki(t)
 	task := newTestTask(t, wk, "carol", "Sow", false, "list", "board")
 	if _, err := wk.AddComment(AsUser("carol"), task.ID, "Soak them first", "Comment"); err != nil {
@@ -80,6 +81,7 @@ func TestATaskMovedOutStaysWithTheListItLeft(t *testing.T) {
 // own under a new id, while the one that moved goes on apart; the entry
 // then leaves Moved out.
 func TestARestoreBringsBackTheTaskAsItWasThere(t *testing.T) {
+	t.Parallel()
 	wk := taskMoveWiki(t)
 	task := newTestTask(t, wk, "carol", "Sow", false, "list", "board")
 	if _, err := wk.AddComment(AsUser("carol"), task.ID, "Soak them first", "Comment"); err != nil {
@@ -130,6 +132,7 @@ func TestARestoreBringsBackTheTaskAsItWasThere(t *testing.T) {
 // takes nothing out; who isn't in the space, and an address of a space
 // there isn't, is answered alike, as a list there is none of.
 func TestMovedOutAsAReaderAndAsSomeoneOutside(t *testing.T) {
+	t.Parallel()
 	wk := taskMoveWiki(t)
 	task := newTestTask(t, wk, "alice", "Sow", false, "list", "board")
 	moveWithYes(t, wk, "alice", task.ID, "garden/beds")
@@ -178,6 +181,7 @@ func TestMovedOutAsAReaderAndAsSomeoneOutside(t *testing.T) {
 // comment off it where it went and moves it back leaves the comment kept.
 // A rename of the list takes its Moved out along.
 func TestATaskMovedBackKeepsItsEntry(t *testing.T) {
+	t.Parallel()
 	wk := taskMoveWiki(t)
 	task := newTestTask(t, wk, "carol", "Sow", false, "list", "board")
 	if _, err := wk.AddComment(AsUser("carol"), task.ID, "Soak them first", "Comment"); err != nil {
@@ -212,6 +216,7 @@ func TestATaskMovedBackKeepsItsEntry(t *testing.T) {
 // (not who restores it), its tasks back as their own. Where the space it
 // went to ended since, the line no longer names it.
 func TestAListMovedWholeIsOneEntry(t *testing.T) {
+	t.Parallel()
 	wk := taskMoveWiki(t)
 	if err := wk.SetListSettingsOp(AsUser("alice"), "garden/beds", map[string]string{"limit": "3"}); err != nil {
 		t.Fatal(err)
@@ -262,6 +267,7 @@ func TestAListMovedWholeIsOneEntry(t *testing.T) {
 // id it is restored under, and its text links them by that id; the task
 // that moved keeps its own.
 func TestARestoreCopiesTheFilesBackFromTheHistory(t *testing.T) {
+	t.Parallel()
 	wk := taskMoveWiki(t)
 	wk.Cfg.GitEnabled = true
 	wk.GitSetup()
@@ -302,6 +308,7 @@ func TestARestoreCopiesTheFilesBackFromTheHistory(t *testing.T) {
 // garden's own. Where the history doesn't hold them (no git), the task
 // comes back without its files, and the restorer is told which.
 func TestARestoreBringsTheFilesAsTheyWereAtTheMove(t *testing.T) {
+	t.Parallel()
 	wk := taskMoveWiki(t)
 	wk.Cfg.GitEnabled = true
 	wk.GitSetup()
@@ -352,6 +359,7 @@ func TestARestoreBringsTheFilesAsTheyWereAtTheMove(t *testing.T) {
 // after the task was written and before its entry went, a restore of it
 // again makes a second copy, never none, and takes the entry out.
 func TestAKillMidMoveOrMidRestoreLosesNoTask(t *testing.T) {
+	t.Parallel()
 	wk := taskMoveWiki(t)
 	task := newTestTask(t, wk, "alice", "Sow", false, "list", "board")
 	board := wk.TaskFiles.PathIn(taskmodel.SharedOwner, "board", "tasks.json")
@@ -402,6 +410,7 @@ func TestAKillMidMoveOrMidRestoreLosesNoTask(t *testing.T) {
 // the main space's, written first, where something is in the way), keeps
 // nothing: Moved out is as it was, the task where it was.
 func TestAMoveThatFailsKeepsNothing(t *testing.T) {
+	t.Parallel()
 	wk := taskMoveWiki(t)
 	task := newTestTask(t, wk, "alice", "Sow", false, "list", "garden/beds")
 	later := filepath.Dir(wk.TaskFiles.PathIn(taskmodel.SharedOwner, "later", "tasks.json"))
@@ -445,6 +454,7 @@ func blockList(t *testing.T, wk *Wiki, owner Owner, list string) {
 // is still in the space it left, and nothing is kept of a move that took
 // nothing out. An open task, a closed one, a list moved whole.
 func TestAMoveWhoseTargetFailsLosesNoTask(t *testing.T) {
+	t.Parallel()
 	garden := taskmodel.GroupOwner("garden")
 	for _, c := range []struct {
 		name   string
@@ -502,6 +512,7 @@ func TestAMoveWhoseTargetFailsLosesNoTask(t *testing.T) {
 // into another space. The task files, the registry and the unreadable
 // file stay as they were.
 func TestAnUnreadableMovedOutRefusesWhatWouldWriteIt(t *testing.T) {
+	t.Parallel()
 	wk := taskMoveWiki(t)
 	task := newTestTask(t, wk, "alice", "Sow", false, "list", "board")
 	path := wk.movedOutPath(taskmodel.SharedOwner)
@@ -546,6 +557,7 @@ func TestAnUnreadableMovedOutRefusesWhatWouldWriteIt(t *testing.T) {
 // A task moved out, back and out again, alike but for its moves, adds no
 // second entry; changed meanwhile, it does.
 func TestAMoveOutAndBackAddsNoSecondEntry(t *testing.T) {
+	t.Parallel()
 	wk := taskMoveWiki(t)
 	task := newTestTask(t, wk, "alice", "Sow", false, "list", "board")
 	for range 3 {
@@ -571,6 +583,7 @@ func TestAMoveOutAndBackAddsNoSecondEntry(t *testing.T) {
 // too, saying an owner removes entries first, and nothing is written, no
 // entry dropped; one entry removed, the move is asked again.
 func TestAFullMovedOutRefusesAMoveOut(t *testing.T) {
+	t.Parallel()
 	wk := taskMoveWiki(t)
 	first := newTestTask(t, wk, "alice", "Sow", false, "list", "board")
 	moveWithYes(t, wk, "alice", first.ID, "garden/beds")
@@ -615,6 +628,7 @@ func TestAFullMovedOutRefusesAMoveOut(t *testing.T) {
 // task, makes the file unreadable: a move out of its space is refused, the
 // file not written back with less.
 func TestAHandEditedEntryWithoutTasksIsUnreadable(t *testing.T) {
+	t.Parallel()
 	for _, tasks := range []string{`["Sow, by hand"]`, `[]`} {
 		wk := taskMoveWiki(t)
 		path := wk.movedOutPath(taskmodel.SharedOwner)
@@ -639,6 +653,7 @@ func TestAHandEditedEntryWithoutTasksIsUnreadable(t *testing.T) {
 // for its user. Its space's owners (and who made a task that moved alone)
 // take an entry out for good; a member who writes, no.
 func TestMovedOutOfAPersonalSpaceAndTakenOut(t *testing.T) {
+	t.Parallel()
 	wk := taskMoveWiki(t)
 	task := newTestTask(t, wk, "alice", "Sow", true)
 	moveWithYes(t, wk, "alice", task.ID, "garden/beds")
@@ -674,6 +689,7 @@ func inNoFile(wk *Wiki, id string) bool {
 // file) whose move's target fails; two tasks that swap spaces in one
 // write, where every space both gains and loses one.
 func TestAWriteThatFailsPartWayLosesNoTask(t *testing.T) {
+	t.Parallel()
 	garden := taskmodel.GroupOwner("garden")
 	t.Run("an archived task", func(t *testing.T) {
 		wk := taskMoveWiki(t)

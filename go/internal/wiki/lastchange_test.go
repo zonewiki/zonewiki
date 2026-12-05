@@ -93,6 +93,7 @@ func wantWho(t *testing.T, what string, got, want map[string]string) {
 // change is isn't known), nor one never committed. A visitor learns no
 // user's name, but an assistant's, and that a visitor made a change.
 func TestWhoChangedAPage(t *testing.T) {
+	t.Parallel()
 	wk := lastCommitsWiki(t, true)
 	commitPage(t, wk, "p.md", "alice", "Update p")
 	commitPage(t, wk, "q.md", "bob", "Update q (MCP)"+CommitTrailers("Claude", ""))
@@ -121,6 +122,7 @@ func TestWhoChangedAPage(t *testing.T) {
 
 // Without users there is nobody to name: only whether an assistant made it.
 func TestWhoChangedWithoutUsers(t *testing.T) {
+	t.Parallel()
 	wk := lastCommitsWiki(t, false)
 	commitPage(t, wk, "p.md", "", "Update p")
 	commitPage(t, wk, "q.md", "", "Update q (MCP)"+CommitTrailers("Claude", ""))
@@ -136,6 +138,7 @@ func TestWhoChangedWithoutUsers(t *testing.T) {
 // one made in a terminal, for the commits since; a reset to an older
 // commit reads the history again; a page deleted has no last change.
 func TestLastCommitsFollowTheRepository(t *testing.T) {
+	t.Parallel()
 	wk := lastCommitsWiki(t, true)
 	a, b := writePageSaying(t, wk, "a.md", "a"), writePageSaying(t, wk, "b.md", "b")
 	if err := wk.GitCommit("bob", "Make a and b", a, b); err != nil {

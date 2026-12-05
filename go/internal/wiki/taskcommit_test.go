@@ -23,6 +23,7 @@ func refuseCommits(t *testing.T, wk *Wiki) {
 // change is written (the task is there, its file in the Uncommitted list),
 // not committed, and the write's error says that.
 func TestTaskWriteSaysItsCommitWasRefused(t *testing.T) {
+	t.Parallel()
 	wk := importOpWiki(t)
 	newTestTask(t, wk, "alice", "first", false)
 	head := headSHA(t, wk)
@@ -44,6 +45,7 @@ func TestTaskWriteSaysItsCommitWasRefused(t *testing.T) {
 
 // An undo of a task write whose commit git refuses says so too.
 func TestTaskUndoSaysItsCommitWasRefused(t *testing.T) {
+	t.Parallel()
 	wk := importOpWiki(t)
 	task := newTestTask(t, wk, "alice", "first", false)
 	head := headSHA(t, wk)

@@ -15,6 +15,7 @@ import (
 // space's, where everyone in the main space reads them. The commit, which
 // writes nothing outside the space, is no change of an outsider's.
 func TestASpacesListDeletedKeepsItsTasksInItsSpace(t *testing.T) {
+	t.Parallel()
 	wk := importOpWiki(t)
 	if _, err := wk.CreateListOp(AsUser("alice"), "devplans", false, false, "dev", ""); err != nil {
 		t.Fatal(err)
@@ -48,6 +49,7 @@ func TestASpacesListDeletedKeepsItsTasksInItsSpace(t *testing.T) {
 // doesn't name the list that was the space's, though no list has that
 // name any more.
 func TestASpacesListDeletedIntoTheMainSpaceKeepsItsNameInTheSpace(t *testing.T) {
+	t.Parallel()
 	wk := importOpWiki(t)
 	if _, err := wk.CreateListOp(AsUser("alice"), "devplans", false, false, "dev", ""); err != nil {
 		t.Fatal(err)
@@ -83,6 +85,7 @@ func TestASpacesListDeletedIntoTheMainSpaceKeepsItsNameInTheSpace(t *testing.T) 
 // Ending a space whose lists were deleted leaves none of its tasks outside
 // it: they are in its general, which goes only with a list named for them.
 func TestEndingASpaceWhoseListsWentLeavesItsTasksInIt(t *testing.T) {
+	t.Parallel()
 	wk := opsWiki(t)
 	writeSpace(t, wk, "dev", "members = alice:owns, @dev:writes\n")
 	alice := AsUser("alice")
@@ -115,6 +118,7 @@ func TestEndingASpaceWhoseListsWentLeavesItsTasksInIt(t *testing.T) {
 // nowhere, where the restorer doesn't write there; never to the main
 // space's.
 func TestASnapshotWhoseListIsGoneGoesToItsSpace(t *testing.T) {
+	t.Parallel()
 	wk := importOpWiki(t)
 	if _, err := wk.CreateListOp(AsUser("alice"), "devplans", false, false, "dev", ""); err != nil {
 		t.Fatal(err)
@@ -163,6 +167,7 @@ func TestASnapshotWhoseListIsGoneGoesToItsSpace(t *testing.T) {
 // The API's task says its space, for a space's task: what a snapshot of it
 // carries back.
 func TestAnAPITaskSaysItsSpace(t *testing.T) {
+	t.Parallel()
 	wk := importOpWiki(t)
 	if _, err := wk.CreateListOp(AsUser("alice"), "devplans", false, false, "dev", ""); err != nil {
 		t.Fatal(err)
@@ -190,6 +195,7 @@ func TestAnAPITaskSaysItsSpace(t *testing.T) {
 // tasks, from a delete or a restore; a member of the space names the
 // space's as dev/general, and who isn't in it never sees it.
 func TestEachPlaceHasItsOwnGeneral(t *testing.T) {
+	t.Parallel()
 	wk := importOpWiki(t)
 	makeGeneral(t, wk, taskmodel.SharedOwner) // the main space's, as most wikis have it
 	if _, err := wk.CreateListOp(AsUser("alice"), "devplans", false, false, "dev", ""); err != nil {
@@ -270,6 +276,7 @@ func TestEachPlaceHasItsOwnGeneral(t *testing.T) {
 // falls back to another space's, and a space's list read by who isn't in
 // the space is no list, as a name no list has.
 func TestAPlainNameIsOneSpacesList(t *testing.T) {
+	t.Parallel()
 	wk := importOpWiki(t)
 	if _, err := wk.CreateListOp(AsUser("alice"), "plans", false, false, "dev", ""); err != nil {
 		t.Fatal(err)
@@ -317,6 +324,7 @@ func TestAPlainNameIsOneSpacesList(t *testing.T) {
 // dev's, only where every reader sees dev (bob, who reads the main space's
 // page, isn't in it).
 func TestTwoSpacesHaveAListOfOneName(t *testing.T) {
+	t.Parallel()
 	wk := importOpWiki(t)
 	alice, dev := AsUser("alice"), taskmodel.GroupOwner("dev")
 	mustList(t, wk, "alice", "todo", false)
@@ -431,6 +439,7 @@ func TestTwoSpacesHaveAListOfOneName(t *testing.T) {
 // space keeps its text, and the main space's Moved out keeps the task as
 // it was before the move.
 func TestAMovedListIsFollowedOnlyWhereAllReadersSeeIt(t *testing.T) {
+	t.Parallel()
 	wk := importOpWiki(t)
 	alice, bob := AsUser("alice"), AsUser("bob")
 	mustList(t, wk, "alice", "board", false)
@@ -502,6 +511,7 @@ func TestAMovedListIsFollowedOnlyWhereAllReadersSeeIt(t *testing.T) {
 // alice's own task file can't be written (a folder took its place after
 // the plan was made).
 func TestAMoveWhoseRePointingFailsMovesNothing(t *testing.T) {
+	t.Parallel()
 	wk := importOpWiki(t)
 	alice := AsUser("alice")
 	mustList(t, wk, "alice", "board", false)
@@ -546,6 +556,7 @@ func TestAMoveWhoseRePointingFailsMovesNothing(t *testing.T) {
 // saying the move: "Save pages before moving list #board" (the list's
 // name alone, which every reader of the page sees it by there).
 func TestAMoveKeepsTextNotYetCommittedFirst(t *testing.T) {
+	t.Parallel()
 	wk := importOpWiki(t)
 	alice := AsUser("alice")
 	mustList(t, wk, "alice", "board", false)
@@ -573,6 +584,7 @@ func TestAMoveKeepsTextNotYetCommittedFirst(t *testing.T) {
 // only where it sees: its page in the main space, not dev's page nor
 // alice's own, which it wasn't given, though alice sees the list there.
 func TestANarrowedConnectionRenamesAListOnlyWhereItSees(t *testing.T) {
+	t.Parallel()
 	wk := importOpWiki(t)
 	mustList(t, wk, "alice", "board", false)
 	pages := []string{"plans.md", "# P\n\n[[tasks: list=board]]\n", "spaces/dev/plans.md", "# P\n\n[[tasks: list=main/board]]\n",

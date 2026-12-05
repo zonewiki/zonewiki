@@ -8,6 +8,7 @@ import (
 )
 
 func TestSetEmbedArgs(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		args string
 		set  map[string]string
@@ -29,6 +30,7 @@ func TestSetEmbedArgs(t *testing.T) {
 }
 
 func TestSetEmbedParams(t *testing.T) {
+	t.Parallel()
 	text := "# Shop\n\n`[[tasks: tag=code]]`\n\n[[tasks:]]\n\ntext [[Tasks: list=shop  keep=1 ]] more\n\n[[TASKS:]]\n\n[[tasks: tag=a]]\n"
 	cases := []struct {
 		n    int
@@ -69,6 +71,7 @@ func TestSetEmbedParams(t *testing.T) {
 }
 
 func TestCheckEmbedSettings(t *testing.T) {
+	t.Parallel()
 	got, err := wiki.CheckEmbedSettings(map[string]string{"view": " Open ", "group": "NONE", "tag": "a|b", "assignee": "me"}, wiki.EmbedSettingKeys)
 	want := map[string]string{"view": "open", "group": "none", "tag": "a|b", "assignee": "me"}
 	if err != nil || !reflect.DeepEqual(got, want) {

@@ -31,6 +31,7 @@ func fillMovedOut(t *testing.T, wk *Wiki, owner Owner, list string, n int) {
 // is right without a parse; a hand edit is seen by the file's size and
 // time.
 func TestAViewOfAListParsesMovedOutOnce(t *testing.T) {
+	t.Parallel()
 	wk := taskMoveWiki(t)
 	a := newTestTask(t, wk, "alice", "Sow", false, "list", "board")
 	moveWithYes(t, wk, "alice", a.ID, "garden/beds")
@@ -74,6 +75,7 @@ func TestAViewOfAListParsesMovedOutOnce(t *testing.T) {
 // leaves the others; who may remove none is told as for one entry, and
 // who isn't in the space as for a list there is none of.
 func TestRemoveAllIMay(t *testing.T) {
+	t.Parallel()
 	wk := taskMoveWiki(t)
 	garden := taskmodel.GroupOwner("garden")
 	if _, err := wk.CreateListOp(AsUser("alice"), "rows", false, false, "garden", ""); err != nil {

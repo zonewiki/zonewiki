@@ -31,6 +31,7 @@ func inMain(t *testing.T, wk *Wiki) string {
 // its owners; a list without everyone takes in no visitor and no
 // Zonewiki.
 func TestTheMainSpaceTakesInWhomItsFileNames(t *testing.T) {
+	t.Parallel()
 	wk := spacesWiki(t)
 	for _, c := range []struct{ members, want string }{
 		{"everyone:writes, admins:owns", "alice bob dana! frank stranger vera visitor zonewiki"},
@@ -61,6 +62,7 @@ func TestTheMainSpaceTakesInWhomItsFileNames(t *testing.T) {
 // itself. Without users the file is asked nothing: everything is
 // everyone's.
 func TestAMainSpaceWithoutAFileIsNoOnes(t *testing.T) {
+	t.Parallel()
 	wk := spacesWiki(t)
 	writePages(t, wk, "plans", "notes/x")
 	for name, text := range map[string]string{"missing": "", "unreadable": "members = everyone\nowner = dana\n"} {
@@ -94,6 +96,7 @@ func TestAMainSpaceWithoutAFileIsNoOnes(t *testing.T) {
 // its list takes the user in, a made space while every entry of its list
 // is covered, and the main space is within itself whatever its list.
 func TestWithinTheMainSpaceGoesByItsList(t *testing.T) {
+	t.Parallel()
 	wk := spacesWiki(t)
 	writeSpace(t, wk, "devs", "members = @dev:owns\n")
 	writeSpace(t, wk, "all", "members = everyone\n")
@@ -117,6 +120,7 @@ func TestWithinTheMainSpaceGoesByItsList(t *testing.T) {
 // file that is there as it is, one that can't be read too, and says each
 // write in .zone/spaces.log.
 func TestTheMainSpacesFirstListIsWrittenOnce(t *testing.T) {
+	t.Parallel()
 	wk := spacesWiki(t)
 	_ = os.Remove(wk.StatePath(spaceFilesDir, mainSpaceFile))
 	if err := wk.WriteMainSpace(""); err != nil {
@@ -158,6 +162,7 @@ func narrowedMain(t *testing.T) *Wiki {
 // ones only in the main space itself, where every reader is in it: a
 // connection given a made space alone may lack the main space).
 func TestWhatReadsTheMainSpacesFilesAsksItsList(t *testing.T) {
+	t.Parallel()
 	wk := narrowedMain(t)
 	writePages(t, wk, "plans", "notes/x", "spaces/~bob/mine")
 	for who, want := range map[string]string{"alice": "|notes", "dana": "|notes", "bob": "spaces/~bob", "frank": ""} {
@@ -195,6 +200,7 @@ func TestWhatReadsTheMainSpacesFilesAsksItsList(t *testing.T) {
 // everyone, while everyone isn't in it; a commit message read by who isn't
 // in it names none of its paths.
 func TestTheMainSpaceIsSaidByItsList(t *testing.T) {
+	t.Parallel()
 	wk := narrowedMain(t)
 	if got := wk.PlaceWho(Everyone()).String(); got != "the space Wiki (alice, dana)" {
 		t.Errorf("PlaceWho: %q", got)
@@ -246,6 +252,7 @@ func guideWiki(t *testing.T) *Wiki {
 // history of who isn't in the main space; a visitor and Zonewiki itself
 // read it where they read the main space.
 func TestTheWikisGuideIsAPlaceOfItsOwn(t *testing.T) {
+	t.Parallel()
 	wk := guideWiki(t)
 	for slug, want := range map[string]bool{"wiki-guide": true, "Wiki-Guide": true, "AGENTS": true, "claude": true,
 		"notes/style": true, "notes/AGENTS": false, "notes/x": false, "spaces/devs/x": false} {
@@ -295,6 +302,7 @@ func TestTheWikisGuideIsAPlaceOfItsOwn(t *testing.T) {
 // guide's pulls are read anew while what the guides pull in was looked up
 // before the line was added.
 func TestOneReadingSaysWhatTheWikisGuidePullsIn(t *testing.T) {
+	t.Parallel()
 	wk := guideWiki(t)
 	if wk.guidePage("notes/x") || wk.PlaceOf("notes/x").WikiGuide() { // both looked up now
 		t.Fatal("notes/x is the guide's before a line pulls it in")
@@ -326,6 +334,7 @@ func TestOneReadingSaysWhatTheWikisGuidePullsIn(t *testing.T) {
 // pages the wiki's guide pulls in. A page a line pulls in is searched as
 // the guide's then, and as the main space's once the line is gone.
 func TestTheSearchSplitsItsDocsAnewWhenThePlacesChange(t *testing.T) {
+	t.Parallel()
 	wk := guideWiki(t)
 	docs := wk.PageSearchDocs(nil)
 	var c IndexCache
@@ -366,6 +375,7 @@ func TestTheSearchSplitsItsDocsAnewWhenThePlacesChange(t *testing.T) {
 // (frank, not dana, an admin who isn't one); and an assistant is told
 // whose it is.
 func TestASpacesGuideIsItsOwners(t *testing.T) {
+	t.Parallel()
 	wk := guideWiki(t)
 	_ = os.WriteFile(wk.Cfg.Data+"/notes/AGENTS.md", []byte("# Notes\n\n@x.md\n"), 0o666)
 	writeSpace(t, wk, "devs", "members = @dev, frank:owns, dana\n")

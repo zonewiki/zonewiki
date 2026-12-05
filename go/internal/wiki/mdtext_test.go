@@ -12,6 +12,7 @@ import (
 // A checkbox line's key stays when it is ticked and unticked (stamps and
 // all), and differs from another line's.
 func TestTaskLineKeys(t *testing.T) {
+	t.Parallel()
 	wk := wiki.NewWiki()
 	text := "---\n- [ ] not one\n---\n- [ ] a\n```\n- [ ] code\n```\n> - [x] b <!--t:2026-01-01T10:00:00 d:2026-01-02T10:00:00-->\n- [ ] c\n"
 	keys := render.TaskLineKeys(text, wiki.Logf)
@@ -27,6 +28,7 @@ func TestTaskLineKeys(t *testing.T) {
 }
 
 func TestToggleNthCheckbox(t *testing.T) {
+	t.Parallel()
 	wk := wiki.NewWiki()
 	text := "---\n- [ ] not one\n---\n- [ ] a\n```\n- [ ] code\n```\n> - [x] b <!--t:2026-01-01T10:00:00 d:2026-01-02T10:00:00-->\n- [ ]\n"
 	got := render.ToggleNthCheckbox(text, 1, true, wk.Now(), wiki.Logf)

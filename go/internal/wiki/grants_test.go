@@ -65,6 +65,7 @@ func limitOf(t *testing.T, wk *Wiki, client string) string {
 // space in both; a limit that can't be read is never every space, it fails
 // the file, and no connection is let in.
 func TestALimitKeptBeforeSpacesReachesWhatItDid(t *testing.T) {
+	t.Parallel()
 	wk := membersWiki(t)
 	writeGrants(t, wk, map[string]string{
 		"old-dev":   `"groups": ["dev"]`,
@@ -149,6 +150,7 @@ func TestALimitKeptBeforeSpacesReachesWhatItDid(t *testing.T) {
 // put it under "spaces", which no read takes, and no connection of
 // anyone's would be let in.
 func TestAnOldLimitDropsAGroupNameNoSpaceHas(t *testing.T) {
+	t.Parallel()
 	for _, group := range []string{"private", "admins", "everyone"} {
 		t.Run(group, func(t *testing.T) {
 			wk := membersWiki(t)
@@ -189,6 +191,7 @@ func TestAnOldLimitDropsAGroupNameNoSpaceHas(t *testing.T) {
 // space. A rename carries the name. The main space is a name like any
 // other there, and no space's end takes it.
 func TestASpacesEndTakesItOutOfEveryLimit(t *testing.T) {
+	t.Parallel()
 	wk := membersWiki(t)
 	writeGrants(t, wk, map[string]string{
 		"only-dev": `"spaces": ["dev"]`,
@@ -237,6 +240,7 @@ func TestASpacesEndTakesItOutOfEveryLimit(t *testing.T) {
 // What a connection reaches, in words for the Assistants page and the
 // answer to Allow: the spaces by their titles, the main space first.
 func TestWhatAConnectionReachesInWords(t *testing.T) {
+	t.Parallel()
 	wk := membersWiki(t)
 	writeSpace(t, wk, "dev", "title = Developers\nmembers = @dev\n")
 	for _, c := range []struct {
@@ -265,6 +269,7 @@ func TestWhatAConnectionReachesInWords(t *testing.T) {
 // one an old group's name reaches that was never theirs) is counted, not
 // named, as its title is told only to its members.
 func TestWhatAConnectionReachesNamesOnlyTheUsersSpaces(t *testing.T) {
+	t.Parallel()
 	wk := membersWiki(t)
 	writeSpace(t, wk, "ops", "title = Ops\nmembers = alice:owns, vera\n")
 	if err := wk.SetSpaceTitle("", "design", "Secret merger"); err != nil {

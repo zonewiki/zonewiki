@@ -76,6 +76,7 @@ func (s *fakeSMTP) mailsSent() (int, string) {
 // outside the morning, or one that finds everyone looked into today,
 // tells no one.
 func TestTheMorningsMailTellsWhenItLooked(t *testing.T) {
+	t.Parallel()
 	wk, _, morning := digestWiki(t)
 	told := 0
 	wk.DigestsSent = func() { told++ }
@@ -94,6 +95,7 @@ func TestTheMorningsMailTellsWhenItLooked(t *testing.T) {
 }
 
 func TestTheMorningsMail(t *testing.T) {
+	t.Parallel()
 	wk, smtp, morning := digestWiki(t)
 	day := IsoDay(morning)
 	// What is alice's: a task she gave bob, which he comments on; a page
@@ -176,6 +178,7 @@ func TestTheMorningsMail(t *testing.T) {
 }
 
 func TestTheMorningsMailIsForWhoSeesIt(t *testing.T) {
+	t.Parallel()
 	wk, smtp, morning := digestWiki(t)
 	mailOn(t, wk, "bob", "digest")
 	// alice's private page, which bob watches by its folder, and her
@@ -208,6 +211,7 @@ func TestTheMorningsMailIsForWhoSeesIt(t *testing.T) {
 }
 
 func TestNoMorningsMailWithoutAMailServer(t *testing.T) {
+	t.Parallel()
 	wk, _, morning := digestWiki(t)
 	set(t, &wk.Cfg.Mail, MailConfig{})
 	digestTaskBy(t, wk, "alice", map[string]string{"title": "Call the bank", "due_date": IsoDay(morning)})
@@ -231,6 +235,7 @@ func wakeFile(t *testing.T, wk *Wiki) string {
 // for it, tomorrow's after, in UTC whatever the wiki's timezone; with
 // nobody who wants the mail there is no file.
 func TestWhenToBeStarted(t *testing.T) {
+	t.Parallel()
 	wk, _, morning := digestWiki(t)
 	stamp := func(at time.Time) string { return at.UTC().Format(time.RFC3339) + "\n" }
 	tomorrow := morning.AddDate(0, 0, 1)
@@ -285,6 +290,7 @@ func TestWhenToBeStarted(t *testing.T) {
 // winter and 5:00 in summer, and the day before a clock change says the
 // next morning's hour as it will be.
 func TestWhenToBeStartedInTheWikisTimezone(t *testing.T) {
+	t.Parallel()
 	wk, _, _ := digestWiki(t)
 	text, err := os.ReadFile(wk.ConfigPath())
 	if err != nil {
@@ -313,6 +319,7 @@ func TestWhenToBeStartedInTheWikisTimezone(t *testing.T) {
 // else: no task is given to a viewer, and every list counts as theirs, so
 // what is due would be the whole wiki's. The other kinds stay off.
 func TestAViewersMorningsMail(t *testing.T) {
+	t.Parallel()
 	wk, smtp, morning := digestWiki(t)
 	mailOn(t, wk, "alice", "")
 	digestTaskBy(t, wk, "alice", map[string]string{"title": "Shared and due", "list": "team", "due_date": IsoDay(morning)})
@@ -373,6 +380,7 @@ func TestAViewersMorningsMail(t *testing.T) {
 // viewer too, whom a page can name. A mention read, or from before the
 // last mail, sends nothing by itself.
 func TestTheMorningsMailHasTheMentions(t *testing.T) {
+	t.Parallel()
 	wk, smtp, morning := digestWiki(t)
 	mailOn(t, wk, "vera", "digest")
 	if err := wk.GitCommit("bob", "Save roadmap", writePageSaying(t, wk, "roadmap.md", "Ask @alice and @vera.")); err != nil {
@@ -415,6 +423,7 @@ func TestTheMorningsMailHasTheMentions(t *testing.T) {
 
 // What a row of Updates says of a mention and of who changed a page.
 func TestWhatARowOfUpdatesSays(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct{ text, want string }{
 		{"# Plan\n\n- Ask @bob about the **budget** for [[roadmap|next year]].\n", "Ask @bob about the budget for next year."},
 		{"`@bob` in code\n\n> and @Bob here\n", "and @Bob here"},
@@ -439,6 +448,7 @@ func TestWhatARowOfUpdatesSays(t *testing.T) {
 // A page someone told you of (Tell…, tell.go) is in the morning's mail
 // with the mentions: who wants you to see it, and the line they wrote.
 func TestTheMorningsMailHasThePagesYouWereToldOf(t *testing.T) {
+	t.Parallel()
 	wk, _, morning := digestWiki(t)
 	if err := wk.GitCommit("bob", "Save roadmap", writePageSaying(t, wk, "roadmap.md", "Q1 and Q2.")); err != nil {
 		t.Fatal(err)
@@ -459,6 +469,7 @@ func TestTheMorningsMailHasThePagesYouWereToldOf(t *testing.T) {
 // The subject counts what is new, one or many, and leaves out what is
 // only overdue or from before.
 func TestDigestSubjectCounts(t *testing.T) {
+	t.Parallel()
 	d := digest{Updates: make([]digestTask, 2), Pages: make([]digestPage, 1), DueToday: make([]digestTask, 3),
 		Overdue: make([]digestTask, 4), OlderUpdates: 5, OlderMentions: 6}
 	if got, want := d.subject(), "Zonewiki: 2 updates, 1 watched page changed, 3 tasks due today"; got != want {

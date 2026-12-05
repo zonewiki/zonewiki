@@ -19,6 +19,7 @@ func zoneSettings(t *testing.T, text string) (*Settings, error) {
 // The setting timezone names a zone of the IANA database, which the binary
 // carries; anything else is refused when the settings are read.
 func TestTimezoneSetting(t *testing.T) {
+	t.Parallel()
 	s, err := zoneSettings(t, "timezone = Europe/Vienna\n")
 	if err != nil || s.Zone == nil || s.Zone.String() != "Europe/Vienna" {
 		t.Fatalf("%v, %v", s, err)
@@ -36,6 +37,7 @@ func TestTimezoneSetting(t *testing.T) {
 // With a timezone, the wiki's clock, its day and the days it reads are that
 // zone's, whatever the process's is; without, the process's.
 func TestTheWikisDayIsItsTimezones(t *testing.T) {
+	t.Parallel()
 	wk := NewWiki()
 	old := wk.Current.Load()
 	t.Cleanup(func() { wk.Current.Store(old) })

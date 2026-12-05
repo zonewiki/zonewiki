@@ -13,6 +13,7 @@ import (
 // The binary holds every file of public/ as it is in the repository: a
 // file go:embed would leave out (a name starting with . or _) fails here.
 func TestTheBinaryHoldsAllOfPublic(t *testing.T) {
+	t.Parallel()
 	n := 0
 	err := filepath.WalkDir(filepath.Join("..", "..", "..", "public"), func(p string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() {
@@ -36,6 +37,7 @@ func TestTheBinaryHoldsAllOfPublic(t *testing.T) {
 // zonewiki.js: a binary in ~/Downloads on a Mac, where ../public is
 // ~/Public, serves its own copy.
 func TestFindsOnlyZonesPublic(t *testing.T) {
+	t.Parallel()
 	home := t.TempDir()
 	bin := filepath.Join(home, "Downloads")
 	os.MkdirAll(bin, 0o777)

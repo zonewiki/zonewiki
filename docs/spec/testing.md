@@ -488,6 +488,11 @@ Both `./run.sh test` and `./run.sh e2e` run in parallel with pytest-xdist: `test
 An `-n` in the extra args overrides it (`-n 0`: one process, e.g. to debug one test).
 Workers are separate processes: each has its own temp wikis, servers (`base_url`) and browser, so the fixtures need no locking; a test must keep its files under `tmp_path`.
 
+The wiki's Go tests (`go/internal/wiki/`) run at once too: a test that uses only its own wiki starts with `t.Parallel()`.
+One that touches what the test binary shares stays without it, and runs alone before them: a package variable it sets (`wikitest.Set` on one of the wiki's, `KeySlots`), the environment (`t.Setenv`), `os.Stderr` (a test of the log), the process's memory or parse counts, or the wall clock (a sleep, a time it must stay under).
+`ReloadEvery` is set once for all of them (the package's `TestMain`), so `configWiki` and `wikitest.ConfigWiki` change it only in the other packages' tests.
+A test that limits the size of a file (`go/internal/wiki/moveuploads_linux_test.go`) runs again, alone, in a child process of the test binary (`aloneInAChild`), since the limit is the process's.
+
 ### A test that fails now and then
 
 A browser test that fails once in fifty runs fails on a busy machine: a CI runner with a second run beside it gives a browser a third of the CPU it has alone, and what was drawn in one frame takes several.

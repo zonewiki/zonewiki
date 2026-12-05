@@ -15,6 +15,7 @@ import (
 
 // The patterns that spell a kept folder's path, as their source reads.
 func TestTheKeptFoldersPatterns(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		name string
 		re   *regexp.Regexp
@@ -37,6 +38,7 @@ func TestTheKeptFoldersPatterns(t *testing.T) {
 // A note is one at the wiki's top or at the top of a user's own folder,
 // spelled as Zonewiki writes it (IsQuicknote).
 func TestANoteIsInTheUsersFolderAsSpelled(t *testing.T) {
+	t.Parallel()
 	wk := wikitest.New(t, nil)
 	wikitest.WithUsers(t, wk, "alice")
 	for slug, want := range map[string]bool{
@@ -58,6 +60,7 @@ func TestANoteIsInTheUsersFolderAsSpelled(t *testing.T) {
 // an owner back from a path as it did: Zonewiki tells it where
 // (OwnerFolder, FolderOwner), with or without users, whatever the name.
 func TestTheTaskStoreKeepsEachOwnerWhereItDid(t *testing.T) {
+	t.Parallel()
 	wk := wikitest.New(t, nil)
 	// What the store built itself when it was told the folders' names.
 	wasDir := func(owner string) string {
@@ -120,6 +123,7 @@ func TestTheTaskStoreKeepsEachOwnerWhereItDid(t *testing.T) {
 // in another user's, is committed first, under the folder's name: as
 // Zonewiki's for a group, as the user's for theirs.
 func TestOthersFilesInAGroupsFolderAreSavedUnderItsName(t *testing.T) {
+	t.Parallel()
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
 	}
@@ -148,6 +152,7 @@ func TestOthersFilesInAGroupsFolderAreSavedUnderItsName(t *testing.T) {
 // folder, NotYours and NotYoursFolder for a group's, of the path in lower
 // case.
 func TestAPathIsInTheUsersOrTheGroupsFolder(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		p             string
 		users, groups bool
@@ -190,6 +195,7 @@ func TestAPathIsInTheUsersOrTheGroupsFolder(t *testing.T) {
 // A group's home is linked by its route, /groups/<group>, for every name a
 // group can have, whatever folder its pages are kept in.
 func TestAGroupsHomeIsLinkedByItsRoute(t *testing.T) {
+	t.Parallel()
 	for _, g := range []string{"dev", "a", "0", "a-b", "ops-2", strings.Repeat("z", 40), "abcdefghijklmnopqrstuvwxyz0123456789-"} {
 		if !wiki.GroupNameRE.MatchString(g) {
 			t.Fatalf("%s is no group's name", g)
@@ -208,6 +214,7 @@ func TestAGroupsHomeIsLinkedByItsRoute(t *testing.T) {
 // The task store's folders, as Zonewiki tells it (OwnerFolder, FolderOwner),
 // for each folder the store's own TestFileOwner asks about.
 func TestTheTaskStoresFolders(t *testing.T) {
+	t.Parallel()
 	for owner, want := range map[wiki.Owner]string{"": "", "alice": "spaces/~alice", "@dev": "spaces/dev", "@": "spaces/~@", "@@dev": "spaces/@dev"} {
 		if got := wiki.OwnerFolder(owner); got != want {
 			t.Errorf("OwnerFolder(%q): %q, want %q", owner, got, want)

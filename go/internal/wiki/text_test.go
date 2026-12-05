@@ -12,6 +12,7 @@ import (
 
 // [[Page#Section]] links to the page: a backlink, renamed with it.
 func TestSectionLinks(t *testing.T) {
+	t.Parallel()
 	wk := wiki.NewWiki()
 	if got := wiki.PageLinkTargets("[[Garden#Beds]] [[#Here]]", "x"); !reflect.DeepEqual(got, map[string]bool{"garden": true}) {
 		t.Errorf("targets %v", got)
@@ -26,6 +27,7 @@ func TestSectionLinks(t *testing.T) {
 
 // Text like the masking tokens survives masking and renames as written.
 func TestMaskLookalikes(t *testing.T) {
+	t.Parallel()
 	wk := wiki.NewWiki()
 	text := "`a` 0 ``b`1`` 9\n```\n0\n```\n"
 	if got := mdtext.UnmaskCode(mdtext.MaskCode(text)); got != text {
@@ -37,6 +39,7 @@ func TestMaskLookalikes(t *testing.T) {
 }
 
 func TestToggleCheckboxCases(t *testing.T) {
+	t.Parallel()
 	wk := wiki.NewWiki()
 	toggle := func(content string, idx int) string {
 		return render.ToggleNthCheckbox(content, idx, true, wk.Now(), wiki.Logf)

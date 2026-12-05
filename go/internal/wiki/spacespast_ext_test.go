@@ -38,6 +38,7 @@ func sharingChanges(wk *wiki.Wiki) string {
 // spaces/ hides what its old folder's history holds (Deleted Pages, a
 // past page, Changes).
 func TestSharingModeJudgesThePastAsWhatItBecame(t *testing.T) {
+	t.Parallel()
 	wk := wikitest.OldLayout(t)
 	wk.Settings().NoshareTags = map[string]bool{"noshare": true}
 	p := write(t, wk, "spaces/~alice/diary.md", "---\ntags: [noshare]\n---\n# Diary\n\nfirst\nsecond\n")
@@ -68,6 +69,7 @@ func TestSharingModeJudgesThePastAsWhatItBecame(t *testing.T) {
 // the history, so a new group of the name reads none of an old one's
 // past; likewise a user's folder.
 func TestTheHistoryInSpacesFoldsAsTheNameCheck(t *testing.T) {
+	t.Parallel()
 	wk := wikitest.New(t, nil)
 	wk.Cfg.GitEnabled = true
 	wk.GitSetup()

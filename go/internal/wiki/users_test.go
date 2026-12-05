@@ -10,6 +10,7 @@ import (
 )
 
 func TestPasswordHash(t *testing.T) {
+	t.Parallel()
 	h := wiki.HashPassword("correct horse ✓")
 	if !strings.HasPrefix(h, "pbkdf2-sha256:600000:") || strings.Contains(h, "$") {
 		t.Fatalf("hash %q", h)
@@ -32,6 +33,7 @@ func TestPasswordHash(t *testing.T) {
 }
 
 func TestAuthenticate(t *testing.T) {
+	t.Parallel()
 	wk := wikitest.New(t, nil)
 	wk.Settings().Users = map[string]*wiki.User{"alice": {Name: "alice", PasswordHash: wiki.HashPassword("pw")}}
 	if u, right := wk.Authenticate(" Alice ", "pw"); u == nil || u.Name != "alice" || !right {
@@ -79,6 +81,7 @@ func TestKeyDerivationsWaitForASlot(t *testing.T) {
 // checked against parses, with a real hash's iterations and key length, and
 // matches no password, the empty one included.
 func TestDummyHash(t *testing.T) {
+	t.Parallel()
 	iterations, salt, key, err := wiki.ParseHash(wiki.DummyHash)
 	if err != nil || iterations != wiki.HashIterations || len(salt) != 16 || len(key) != wiki.HashLen {
 		t.Fatalf("DummyHash %q: %d iterations, salt %d, key %d, %v", wiki.DummyHash, iterations, len(salt), len(key), err)

@@ -11,6 +11,7 @@ import (
 // out and said. A file that can't be read, or of a name no space's file
 // has, is written not at all.
 func TestImportedSpaceFile(t *testing.T) {
+	t.Parallel()
 	s := &Settings{Users: map[string]*User{"alice": {Name: "alice", Groups: []string{"dev"}}, "bob": {Name: "bob"}}}
 	s.JoinGroups()
 	for _, c := range []struct{ name, in, out, left, why string }{
@@ -32,6 +33,7 @@ func TestImportedSpaceFile(t *testing.T) {
 // An import keeps the lines of a spaces.log that Zonewiki reads as its
 // own, written anew, and counts the rest.
 func TestImportedSpacesLog(t *testing.T) {
+	t.Parallel()
 	raw := `{"at":"2026-01-02T10:00:00Z","by":"","space":"dev","added":["@dev:writes"]}` + "\n" +
 		`not json` + "\n" + `{"at":"x","by":"","space":"../x"}` + "\n" + `{"space":"main","extra":1}` + "\n" +
 		`{"at":"2026-01-03T10:00:00Z","by":"bob","space":"main","removed":["carol"]}` + "\n"
@@ -48,6 +50,7 @@ func TestImportedSpacesLog(t *testing.T) {
 // a name that can be no user's among who came in or left, a title that is
 // none.
 func TestImportedSpacesLogLeavesOutWhatZonewikiNeverWrites(t *testing.T) {
+	t.Parallel()
 	good := `{"at":"2026-01-02T10:00:00Z","by":"alice","space":"dev","added":["@dev:writes","bob:owns"],"removed":["carol"],"came_in":["dana"],"left":["erin"]}`
 	for _, bad := range []string{
 		`{"at":"not a time","by":"","space":"main","added":["everyone:writes"]}`,

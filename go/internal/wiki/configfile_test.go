@@ -25,6 +25,7 @@ func TestMain(m *testing.M) {
 }
 
 func TestLoadSettingsFromFile(t *testing.T) {
+	t.Parallel()
 	hash := wiki.HashPassword("pw")
 	tok := wiki.HashToken("tok")
 	load := func(text string) (*wiki.Settings, error) {
@@ -101,6 +102,7 @@ func TestLoadSettingsFromFile(t *testing.T) {
 // parser in SettingParsers, and each parser is of such a key: a key added to
 // the file without its reading, or read twice, fails here.
 func TestEveryKeyHasAParser(t *testing.T) {
+	t.Parallel()
 	parsers := map[string]int{}
 	for _, p := range wiki.SettingParsers {
 		parsers[p.Key]++
@@ -218,6 +220,7 @@ func TestReloadDoesNotCommit(t *testing.T) {
 }
 
 func TestReloadClearsNoshare(t *testing.T) {
+	t.Parallel()
 	wk, path := wikitest.ConfigWiki(t, "noshare = #secret\n")
 	p := filepath.Join(wk.Cfg.Data, "a.md")
 	_ = os.WriteFile(p, []byte("---\ntags: [diary]\n---\n# A\n"), 0o666)
@@ -235,6 +238,7 @@ func TestReloadClearsNoshare(t *testing.T) {
 // includes = dev, design; who is in dev or in design is in product, and so
 // on through what those include.
 func TestGroupsOfGroups(t *testing.T) {
+	t.Parallel()
 	user := func(name, more string) string {
 		return "[user " + name + "]\npassword = " + wiki.HashPassword("p") + "\n" + more
 	}
@@ -315,6 +319,7 @@ func TestGroupsOfGroups(t *testing.T) {
 // group, a rename, and the settings file, which then keeps the settings
 // from before, as for any word that is no group's name.
 func TestEveryoneIsNoGroupsName(t *testing.T) {
+	t.Parallel()
 	for _, value := range []string{"everyone", "dev, @Everyone", "EVERYONE"} {
 		if _, bad := wiki.ParseGroups(value); !wiki.NoGroupsName(bad) {
 			t.Errorf("ParseGroups(%q): bad %q", value, bad)
@@ -366,6 +371,7 @@ func TestEveryoneIsNoGroupsName(t *testing.T) {
 // notice: a line every page shows; one line, trimmed, at most NoticeMax
 // characters (not bytes), and a change of it named so.
 func TestTheNotice(t *testing.T) {
+	t.Parallel()
 	s, err := wiki.LoadSettings(wikitest.MustParse(t, "notice =   Put back at every full hour  \n"))
 	if err != nil || s.Notice != "Put back at every full hour" {
 		t.Fatalf("%q, %v", s.Notice, err)
@@ -390,6 +396,7 @@ func TestTheNotice(t *testing.T) {
 // imprint, privacy: an http(s) address or a path in the wiki, trimmed;
 // anything else is an error that names the line, and a change is named.
 func TestTheLegalLinks(t *testing.T) {
+	t.Parallel()
 	s, err := wiki.LoadSettings(wikitest.MustParse(t, "imprint =  https://example.org/imprint.html \nprivacy = /page/privacy\n"))
 	if err != nil || s.Imprint != "https://example.org/imprint.html" || s.Privacy != "/page/privacy" {
 		t.Fatalf("%q, %q, %v", s.Imprint, s.Privacy, err)
@@ -419,6 +426,7 @@ func TestTheLegalLinks(t *testing.T) {
 }
 
 func TestRolesInTheFile(t *testing.T) {
+	t.Parallel()
 	wk := wiki.NewWiki()
 	hash := wiki.HashPassword("p")
 	f, err := wiki.ParseConfig("[user a]\npassword = " + hash + "\nrole = Admin\n\n[user b]\npassword = " + hash +
@@ -473,6 +481,7 @@ func TestRolesInTheFile(t *testing.T) {
 }
 
 func TestTokenHashes(t *testing.T) {
+	t.Parallel()
 	kept := wiki.HashToken("secret")
 	if !wiki.IsTokenHash(kept) || wiki.IsTokenHash("secret") || wiki.IsTokenHash("sha256:abc") {
 		t.Error("IsTokenHash")
@@ -484,6 +493,7 @@ func TestTokenHashes(t *testing.T) {
 }
 
 func TestSettingsChange(t *testing.T) {
+	t.Parallel()
 	u := func(name, pw, tok string) *wiki.User { return &wiki.User{Name: name, PasswordHash: pw, MCPToken: tok} }
 	old := &wiki.Settings{Locale: "de", Users: map[string]*wiki.User{"alice": u("alice", "a", ""), "bob": u("bob", "b", "t")}}
 	now := &wiki.Settings{Locale: "en", Hosts: map[string]bool{"x": true},
@@ -502,6 +512,7 @@ func TestSettingsChange(t *testing.T) {
 }
 
 func TestTrustedProxies(t *testing.T) {
+	t.Parallel()
 	wk, _ := wikitest.ConfigWiki(t, "")
 	if got := fmt.Sprint(wk.Settings().TrustedProxies); got != "[127.0.0.0/8 ::1/128]" {
 		t.Errorf("default: %s", got)
@@ -521,6 +532,7 @@ func TestTrustedProxies(t *testing.T) {
 }
 
 func TestGroupOwners(t *testing.T) {
+	t.Parallel()
 	wk := wiki.NewWiki()
 	user := func(name, more string) string {
 		return "[user " + name + "]\npassword = " + wiki.HashPassword("p") + "\n" + more

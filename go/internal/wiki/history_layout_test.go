@@ -106,6 +106,7 @@ var oldLayoutMovedOut = map[string]string{
 // oldLayoutMovedOut) and Changes with each commit's message, the
 // old paths named to who reads them and hidden from everyone else.
 func TestTheHistoryBeforeSpacesIsReadAsBefore(t *testing.T) {
+	t.Parallel()
 	wk := wikitest.OldLayout(t)
 	wk.Cfg.Public = wiki.PublicView
 	at := func(rel string) string { return filepath.Join(wk.Cfg.Data, filepath.FromSlash(rel)) }
@@ -181,6 +182,7 @@ func TestTheHistoryBeforeSpacesIsReadAsBefore(t *testing.T) {
 // where it was, it would be a page no one sees, so restoring is refused,
 // and so is undoing a change from before the move (it would write there).
 func TestThePastBeforeSpacesIsReadNotWritten(t *testing.T) {
+	t.Parallel()
 	wk := wikitest.OldLayout(t)
 	alice := wiki.AsUser("alice")
 	at := func(rel string) string { return filepath.Join(wk.Cfg.Data, filepath.FromSlash(rel)) }
@@ -230,6 +232,7 @@ func TestThePastBeforeSpacesIsReadNotWritten(t *testing.T) {
 // see her own old folder's file as a page, in a search, in the
 // uncommitted list or in grep, and doesn't write it.
 func TestWhatLiesInTheOldFoldersStaysNoOnes(t *testing.T) {
+	t.Parallel()
 	wk := wikitest.OldLayout(t)
 	alice := wiki.AsUser("alice")
 	if err := os.WriteFile(filepath.Join(wk.Cfg.Data, "Private", "Alice", "caps.md"), []byte("# Caps\n\nsecretlivewords\n"), 0o666); err != nil {
@@ -264,6 +267,7 @@ func TestWhatLiesInTheOldFoldersStaysNoOnes(t *testing.T) {
 // is in the made space of that name (HistoryPlaceOf), and making the group
 // gives no space's list its name. A name a group goes by now is taken.
 func TestAGroupsNameGivesItNoPast(t *testing.T) {
+	t.Parallel()
 	wk := wikitest.OldLayout(t)
 	bob := wiki.AsUser("bob")
 	for name, want := range map[string]bool{"nobody": false, "apollo": false, "dev": true, "artemis": true, "fresh": false} {
@@ -295,6 +299,7 @@ func TestAGroupsNameGivesItNoPast(t *testing.T) {
 // so the doors that read the past ask the rule of the doors to what is on
 // disk everywhere else; without users it is everyone's, as PlaceOf.
 func TestTheHistorysPlaceIsTheLiveOneButInTheOldFolders(t *testing.T) {
+	t.Parallel()
 	wk := wikitest.New(t, nil)
 	wikitest.WithGroups(t, wk, nil, "alice:dev", "bob")
 	for rel, want := range map[string]wiki.Place{
@@ -343,6 +348,7 @@ func TestTheHistorysPlaceIsTheLiveOneButInTheOldFolders(t *testing.T) {
 // in spaces/~ghost/, of a removed user) for a rename or a folder's move in
 // the main space: links follow a move only where someone reads.
 func TestOthersWritesLeaveTheOldFoldersAlone(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		name string
 		do   func(t *testing.T, wk *wiki.Wiki) (sha string)
@@ -463,6 +469,7 @@ func TestOthersWritesLeaveTheOldFoldersAlone(t *testing.T) {
 // as a place's. A group's name has no check: groups/<name>/ is read as the
 // made space of that name, whose list a new group of the name isn't in.
 func TestTheHistorysSpellingsAreTheNameChecks(t *testing.T) {
+	t.Parallel()
 	const kelvin = "K" // the Kelvin sign, which Unicode folds to k
 	wk := wikitest.OldLayout(t)
 	s := wk.Settings()
@@ -496,6 +503,7 @@ func TestTheHistorysSpellingsAreTheNameChecks(t *testing.T) {
 // spaces/ by its folder alone (as Deleted Pages does, SeesPast): the tags
 // of a file lying there now are not read.
 func TestChangesReadNoTagOfAFileLyingInTheOldFolders(t *testing.T) {
+	t.Parallel()
 	wk := wikitest.OldLayout(t)
 	wk.Settings().NoshareTags = map[string]bool{"noshare": true}
 	if err := os.WriteFile(filepath.Join(wk.Cfg.Data, "Private", "Alice", "caps.md"), []byte("---\ntags: [noshare]\n---\n# Caps\n"), 0o666); err != nil {

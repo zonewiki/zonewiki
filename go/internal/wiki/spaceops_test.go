@@ -45,6 +45,7 @@ func readOnly(name string) Asker {
 }
 
 func TestWhoeverMayWriteMakesASpaceAndOwnsIt(t *testing.T) {
+	t.Parallel()
 	wk := opsWiki(t)
 	name, err := wk.MakeSpaceOp(AsUser("bob"), " Kitchen ", "Our kitchen", entries(t, wk, "frank, @dev:owns"))
 	if err != nil || name != "kitchen" {
@@ -72,6 +73,7 @@ func TestWhoeverMayWriteMakesASpaceAndOwnsIt(t *testing.T) {
 }
 
 func TestASpaceNameIsOneASpaceCanHave(t *testing.T) {
+	t.Parallel()
 	wk := opsWiki(t)
 	for _, bad := range []string{"private", "main", "everyone", "admins", "Main", "a_b", "-x", strings.Repeat("a", 41), "~alice", "a/b", ""} {
 		if _, err := wk.MakeSpaceOp(AsUser("alice"), bad, "", nil); err == nil || refusedWith(err, RefusedExists) {
@@ -91,6 +93,7 @@ func TestASpaceNameIsOneASpaceCanHave(t *testing.T) {
 // What makes a name taken for good, each alone, and what is said: "taken",
 // the same for each.
 func TestASpacesNameIsTakenForGood(t *testing.T) {
+	t.Parallel()
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
 	}
@@ -180,6 +183,7 @@ func corruptHead(t *testing.T, wk *Wiki) {
 // A repository with no commit yet has no past under any name: a space
 // may have one, whatever git answers of a log there.
 func TestASpacesNameIsFreeInAHistoryWithNoCommitYet(t *testing.T) {
+	t.Parallel()
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
 	}
@@ -219,6 +223,7 @@ func committedAndGone(t *testing.T, wk *Wiki, rel string) {
 // written past the check), the new space's members would read a
 // stranger's past: so the check stands between them and it.
 func TestANewSpaceOnAnOldNameWouldReadAStrangersPast(t *testing.T) {
+	t.Parallel()
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
 	}
@@ -238,6 +243,7 @@ func TestANewSpaceOnAnOldNameWouldReadAStrangersPast(t *testing.T) {
 }
 
 func TestOwnersAndAdminsChangeASpacesListAndTitle(t *testing.T) {
+	t.Parallel()
 	wk := opsWiki(t)
 	writeSpace(t, wk, "shed", "members = alice:owns, vera:owns, @design:writes\n")
 	for who, c := range map[string]struct {
@@ -279,6 +285,7 @@ func TestOwnersAndAdminsChangeASpacesListAndTitle(t *testing.T) {
 }
 
 func TestAChangeToWhoSeesASpaceIsAskedFirst(t *testing.T) {
+	t.Parallel()
 	wk := opsWiki(t)
 	alice := AsUser("alice")
 	var ask *AskError
@@ -313,6 +320,7 @@ func TestAChangeToWhoSeesASpaceIsAskedFirst(t *testing.T) {
 // a change by another owner in between asks again, and the yes the new
 // question gives holds.
 func TestAYesToAMemberChangeHoldsOnlyOnTheListItWasAskedOn(t *testing.T) {
+	t.Parallel()
 	wk := opsWiki(t)
 	writeSpace(t, wk, "garden", "members = alice:owns, bob:owns\n")
 	alice, want := AsUser("alice"), entries(t, wk, "alice:owns")
@@ -339,6 +347,7 @@ func TestAYesToAMemberChangeHoldsOnlyOnTheListItWasAskedOn(t *testing.T) {
 // role, which asks nothing on the list she saw, would take frank out
 // unasked.
 func TestAMemberChangeIsCheckedOnTheListInTheFile(t *testing.T) {
+	t.Parallel()
 	wk := opsWiki(t)
 	if err := wk.editSpaceFile("bob", "garden", func(f *settingsfile.File, _ Space, _ *spaceLogLine) {
 		f.Set("", "members", "alice:owns, bob:writes, frank:writes")
@@ -361,6 +370,7 @@ func TestAMemberChangeIsCheckedOnTheListInTheFile(t *testing.T) {
 // A yes to a member change is a yes to the people its question named: had
 // a group the list names changed meanwhile, the yes holds no longer.
 func TestAYesToAMemberChangeHoldsOnlyForThePeopleItNamed(t *testing.T) {
+	t.Parallel()
 	wk := opsWiki(t)
 	writeSpace(t, wk, "garden", "members = alice:owns, @ops\n")
 	alice, want := AsUser("alice"), entries(t, wk, "alice:owns")
@@ -381,6 +391,7 @@ func TestAYesToAMemberChangeHoldsOnlyForThePeopleItNamed(t *testing.T) {
 // said would see them: had the list of the space they go to changed
 // meanwhile, it holds no longer.
 func TestAYesToAnEndHoldsOnlyForThePeopleItNamed(t *testing.T) {
+	t.Parallel()
 	wk := opsWiki(t)
 	writeSpace(t, wk, "shed", "members = alice:owns\n")
 	alice := AsUser("alice")
@@ -398,6 +409,7 @@ func TestAYesToAnEndHoldsOnlyForThePeopleItNamed(t *testing.T) {
 }
 
 func TestASpaceKeepsAnOwnerAndItsEntriesNameSomeone(t *testing.T) {
+	t.Parallel()
 	wk := opsWiki(t)
 	alice := AsUser("alice")
 	if err := wk.SpaceMembersOp(alice, "garden", entries(t, wk, "alice, bob"), "alice:writes, bob:writes"); err == nil || !strings.Contains(err.Error(), "keeps an owner") {
@@ -417,6 +429,7 @@ func TestASpaceKeepsAnOwnerAndItsEntriesNameSomeone(t *testing.T) {
 }
 
 func TestWhoTheListNamesLeavesButItsLastOwner(t *testing.T) {
+	t.Parallel()
 	wk := opsWiki(t)
 	if err := wk.LeaveSpaceOp(AsUser("alice"), "garden"); err == nil || !strings.Contains(err.Error(), "last owner") {
 		t.Errorf("the last owner left: %v", err)
@@ -457,6 +470,7 @@ func endIt(t *testing.T, wk *Wiki, user Asker, name, pages, to, folder string) (
 }
 
 func TestASpaceEndedIsNoOnesAndKeepsItsName(t *testing.T) {
+	t.Parallel()
 	wk := opsWiki(t)
 	if _, err := endIt(t, wk, AsUser("bob"), "garden", SpacePagesDelete, "", ""); !refusedWith(err, RefusedReadOnly) {
 		t.Errorf("a member who writes ended it: %v", err)
@@ -482,6 +496,7 @@ func TestASpaceEndedIsNoOnesAndKeepsItsName(t *testing.T) {
 // Ending a space with nothing in it is asked first ("removed after a plain
 // question"), as any end is, and ends at the yes.
 func TestAnEmptySpacesEndIsAskedFirst(t *testing.T) {
+	t.Parallel()
 	wk := opsWiki(t)
 	writeSpace(t, wk, "shed", "members = alice:owns\n")
 	wk.PagesMu.Lock()
@@ -503,6 +518,7 @@ func TestAnEmptySpacesEndIsAskedFirst(t *testing.T) {
 // empty list, never every space), in the format written now and in the
 // one from before spaces ("groups"), which also reached the main space.
 func TestAConnectionGivenOnlyAnEndedSpaceReachesNone(t *testing.T) {
+	t.Parallel()
 	wk := opsWiki(t)
 	exp := wk.Now().Add(time.Hour).Format(time.RFC3339)
 	raw := `[{"id":"a","user":"alice","spaces":["garden"],"refresh_expires":"` + exp + `"},` +
@@ -535,6 +551,7 @@ func TestAConnectionGivenOnlyAnEndedSpaceReachesNone(t *testing.T) {
 // A limit written before spaces names a group no space has: making a
 // space of that name later is refused, so the connection never reaches it.
 func TestAnOldLimitsNameIsTakenForNewSpaces(t *testing.T) {
+	t.Parallel()
 	wk := opsWiki(t)
 	exp := wk.Now().Add(time.Hour).Format(time.RFC3339)
 	raw := `[{"id":"b","user":"alice","groups":["attic"],"refresh_expires":"` + exp + `"}]`
@@ -551,6 +568,7 @@ func TestAnOldLimitsNameIsTakenForNewSpaces(t *testing.T) {
 }
 
 func TestAnEndMovesItsPagesToASpaceTheAskerWritesIn(t *testing.T) {
+	t.Parallel()
 	wk := opsWiki(t)
 	writeSpace(t, wk, "shed", "members = frank:owns\n")
 	if _, err := endIt(t, wk, AsUser("alice"), "garden", SpacePagesMove, "shed", ""); err == nil || !strings.Contains(err.Error(), "called shed") {
@@ -570,6 +588,7 @@ func TestAnEndMovesItsPagesToASpaceTheAskerWritesIn(t *testing.T) {
 }
 
 func TestASpaceWithListsEndsOnceThereAreNone(t *testing.T) {
+	t.Parallel()
 	wk := opsWiki(t)
 	r := wk.TaskFiles.ReadLists(taskmodel.GroupOwner("garden"))
 	r.Lists = append(r.Lists, &taskfiles.List{Name: "chores"})
@@ -585,6 +604,7 @@ func TestASpaceWithListsEndsOnceThereAreNone(t *testing.T) {
 }
 
 func TestAnEndTakesTheNameOutOfEveryConnectionsLimit(t *testing.T) {
+	t.Parallel()
 	wk := opsWiki(t)
 	if err := wk.changeGrants(func(g []Grant) ([]Grant, error) {
 		return append(g, Grant{ID: "x", User: "alice", Less: Less{Spaces: &[]string{"garden", "dev"}}, RefreshExpires: wk.Now().Add(time.Hour)}), nil
@@ -601,6 +621,7 @@ func TestAnEndTakesTheNameOutOfEveryConnectionsLimit(t *testing.T) {
 }
 
 func TestTheMainSpaceIsManagedButNeverEnded(t *testing.T) {
+	t.Parallel()
 	wk := opsWiki(t)
 	writeSpace(t, wk, mainSpaceFile, "members = everyone:writes, admins:owns, frank:owns\n")
 	for who, user := range map[string]Asker{"owner": AsUser("frank"), "admin": AsUser("dana")} {
@@ -635,6 +656,7 @@ func TestTheMainSpaceIsManagedButNeverEnded(t *testing.T) {
 }
 
 func TestManyLosingTheMainSpaceAreCounted(t *testing.T) {
+	t.Parallel()
 	wk := opsWiki(t)
 	for i := range 9 {
 		wk.Settings().Users["u"+Itoa(i)] = &User{Name: "u" + Itoa(i)}
@@ -647,6 +669,7 @@ func TestManyLosingTheMainSpaceAreCounted(t *testing.T) {
 }
 
 func TestAMemberWhoDoesntOwnIsToldWhoManages(t *testing.T) {
+	t.Parallel()
 	wk := opsWiki(t)
 	if err := wk.SpaceTitleOp(AsUser("bob"), "garden", "Bob's"); !refusedWith(err, RefusedReadOnly) || !strings.Contains(err.Error(), "Only the owners of The garden") {
 		t.Errorf("%v", err)
@@ -675,6 +698,7 @@ func gitOpsWiki(t *testing.T) *Wiki {
 // its links as they were (nobody in it learns of shed, nor is it written in
 // her name), while shed's own pages follow.
 func TestAnEndRepointsLinksOnlyInTheSpaceThePagesEnter(t *testing.T) {
+	t.Parallel()
 	wk := gitOpsWiki(t)
 	writeSpace(t, wk, "shed", "members = alice:owns\n")
 	writeSpace(t, wk, "cellar", "members = bob:owns\n")
@@ -712,6 +736,7 @@ func TestAnEndRepointsLinksOnlyInTheSpaceThePagesEnter(t *testing.T) {
 // from the space's name: an end by move without one is refused, and the
 // question says that the people where they go see the folder's name.
 func TestAnEndsMoveNamesNoSpaceToWhoWasntInIt(t *testing.T) {
+	t.Parallel()
 	wk := gitOpsWiki(t)
 	if spacePlace("garden").Sees(wk, AsUser("frank")) || !Everyone().Sees(wk, AsUser("frank")) {
 		t.Fatal("frank is in garden, or not in the main space")
@@ -746,6 +771,7 @@ func TestAnEndsMoveNamesNoSpaceToWhoWasntInIt(t *testing.T) {
 // who loses it (its shared pages; a made space's and a personal one's
 // aren't its), as well as who.
 func TestTakingEveryoneOutOfTheMainSpaceSaysHowManyPages(t *testing.T) {
+	t.Parallel()
 	wk := opsWiki(t)
 	writeSpace(t, wk, mainSpaceFile, "members = everyone:writes, admins:owns\n")
 	for _, rel := range []string{"index.md", "notes/a.md", "notes/b.md", "spaces/~bob/mine.md"} {
@@ -773,6 +799,7 @@ func TestTakingEveryoneOutOfTheMainSpaceSaysHowManyPages(t *testing.T) {
 // narrowing it says how many of its pages that is, apart from those that
 // go dark. A question that takes no one out says nothing of it.
 func TestNarrowingTheMainSpaceSaysWhatTheGuideKeepsRead(t *testing.T) {
+	t.Parallel()
 	wk := opsWiki(t)
 	writeSpace(t, wk, mainSpaceFile, "members = everyone:writes, admins:owns\n")
 	for _, rel := range []string{"index.md", "notes/a.md", "notes/b.md", "notes/style.md", "notes/terms.md"} {
@@ -807,6 +834,7 @@ func TestNarrowingTheMainSpaceSaysWhatTheGuideKeepsRead(t *testing.T) {
 // whose name is otherwise taken: a space's file (an ended one's too) or a
 // folder of the name from before spaces/.
 func TestTheHostGivesALeftoverFolderAFileWhenAsked(t *testing.T) {
+	t.Parallel()
 	wk := opsWiki(t)
 	writeTestPage(t, wk, "spaces/stray/page.md")
 	if !slices.Contains(wk.FoldersNoSpace(), "spaces/stray") {
@@ -839,6 +867,7 @@ func TestTheHostGivesALeftoverFolderAFileWhenAsked(t *testing.T) {
 // takes themselves out again is seen to by its members. Only that space's
 // lines, newest first, and to no one else.
 func TestASpacesMembersSeeTheChangesToItsList(t *testing.T) {
+	t.Parallel()
 	wk := opsWiki(t)
 	writeSpace(t, wk, "shed", "members = frank:owns\n")
 	if err := wk.SetSpaceTitle("frank", "shed", "The shed"); err != nil {

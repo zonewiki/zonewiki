@@ -57,6 +57,7 @@ func answersOf(wk *Wiki, p Place, user Asker, dir string) placeAnswers {
 // What a place answers, of each kind of place, with users and without:
 // what code outside the access code asks instead of the kind.
 func TestWhatAPlaceAnswers(t *testing.T) {
+	t.Parallel()
 	wk := testWiki(t, nil)
 	privateLink := [2]string{"wikilink wikilink-private", ` title="Links to a private page: others see plain text"`}
 	shared := placeAnswers{from: "private", home: "index", uploads: "_assets", who: "everyone who uses this wiki",
@@ -163,6 +164,7 @@ func TestWhatAPlaceAnswers(t *testing.T) {
 // the main space the shared ones; a made space's none (a connection given
 // it alone may lack the main space); without users all.
 func TestWhatEveryReaderOfAPlaceSees(t *testing.T) {
+	t.Parallel()
 	slugs := []string{"notes/x", "spaces/~alice/x", "Spaces/~Alice/x", "spaces/~bob/x", "spaces/~zed/x", "spaces/~x",
 		"spaces/dev/x", "spaces/ops/x", "spaces/nobody/x", "spaces/Not_A_Group/x"}
 	seen := func(wk *Wiki, slug string, tasks []*Task) []string {

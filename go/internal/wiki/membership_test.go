@@ -77,6 +77,7 @@ func memberAskers() map[string]Asker {
 // file says admins:owns), anyone else in any place as a member (a group's
 // space's file says @<group>:writes, the main space's everyone:writes).
 func TestWhoIsInAPlace(t *testing.T) {
+	t.Parallel()
 	in := func(wk *Wiki, user Asker) string {
 		var out []string
 		for _, c := range memberPlaces {
@@ -158,6 +159,7 @@ func TestWhoIsInAPlace(t *testing.T) {
 // user isn't in it isn't in either, and a space its user joins later is
 // its only where it was given every space.
 func TestAConnectionsLimitNamesSpacesTheMainOneAmongThem(t *testing.T) {
+	t.Parallel()
 	wk := membersWiki(t)
 	guide := wk.PlaceOf(GuideSlug)
 	dana := AsUser("dana")
@@ -218,6 +220,7 @@ func TestAConnectionsLimitNamesSpacesTheMainOneAmongThem(t *testing.T) {
 // their private place, a list and a task by their owner, what the task
 // store is told, and a place's people.
 func TestTheQuestionsOfAPlaceAgreeWithMember(t *testing.T) {
+	t.Parallel()
 	for _, users := range []bool{true, false} {
 		var wk *Wiki
 		if users {
@@ -347,6 +350,7 @@ func TestTheQuestionsOfAPlaceAgreeWithMember(t *testing.T) {
 // within is not member's question: it goes by how groups are made, not by
 // who is in them now, and a connection's limits don't enter it.
 func TestWithinGoesByHowGroupsAreMade(t *testing.T) {
+	t.Parallel()
 	wk := membersWiki(t)
 	// ops and old have the same people as far as alice's connection with no
 	// group goes (none), and dev's people are all in product: only the last
@@ -378,6 +382,7 @@ func TestWithinGoesByHowGroupsAreMade(t *testing.T) {
 // Who sees a task is in the place of its files: before there is a task,
 // who put the first file there, if their private place is there for them.
 func TestWhoSeesATaskIsInItsFilesPlace(t *testing.T) {
+	t.Parallel()
 	wk := membersWiki(t)
 	devList, err := wk.CreateListOp(AsUser("alice"), "devwork", false, false, "dev", "")
 	if err != nil {

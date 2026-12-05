@@ -15,6 +15,7 @@ func freshUsage(t *testing.T, wk *Wiki) {
 }
 
 func TestUsageCountsWhatTheUserHas(t *testing.T) {
+	t.Parallel()
 	wk := testWiki(t, map[string]string{"index": "12345", "notes/a": "123"})
 	freshUsage(t, wk)
 	for name, size := range map[string]int{

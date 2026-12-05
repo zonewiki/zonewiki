@@ -27,6 +27,7 @@ func saveSettings(t *testing.T, wk *Wiki, edit func(f *settingsfile.File)) error
 // group (and its maker) is in no space by its name alone. So for an entry
 // that can't be read (@ops:reads) and for the main space's file.
 func TestMakingAGroupTakesOutTheEntriesNamingIt(t *testing.T) {
+	t.Parallel()
 	wk, _ := configWiki(t, entriesUser("owner", "role = admin\n")+entriesUser("maker", ""))
 	writePages(t, wk, "spaces/board/minutes")
 	writeSpace(t, wk, "board", "members = owner:owns, @ops:owns, maker:reads\n")
@@ -70,6 +71,7 @@ func TestMakingAGroupTakesOutTheEntriesNamingIt(t *testing.T) {
 // left by hand are taken out first, so the renamed group's people get only
 // what was the old name's.
 func TestARenameCarriesTheGroupsEntries(t *testing.T) {
+	t.Parallel()
 	wk, _ := configWiki(t, entriesUser("owner", "groups = old\n")+entriesUser("member", "groups = old\n")+entriesUser("other", "")+
 		"[group old]\nowners = owner\n")
 	writePages(t, wk, "spaces/team/x", "spaces/lead/y", "spaces/stale/z")
@@ -110,6 +112,7 @@ func TestARenameCarriesTheGroupsEntries(t *testing.T) {
 // owns too: that space stays as it is for its other members, without an
 // owner.
 func TestAGroupsEndTakesOutItsEntries(t *testing.T) {
+	t.Parallel()
 	wk, _ := configWiki(t, entriesUser("owner", "groups = ops\n")+entriesUser("member", "")+"[group ops]\nowners = owner\n")
 	writePages(t, wk, "spaces/run/x")
 	writeSpace(t, wk, "run", "members = @ops:owns, member:writes\n")
@@ -131,6 +134,7 @@ func TestAGroupsEndTakesOutItsEntries(t *testing.T) {
 // admins or everyone, made before those names were kept, never touches the
 // words' entries.
 func TestAUsersEntriesComeAndGoWithThem(t *testing.T) {
+	t.Parallel()
 	wk, _ := configWiki(t, entriesUser("owner", "role = admin\n")+entriesUser("member", "")+entriesUser("admins", "")+
 		entriesUser("waiting", "disabled = yes\npending = yes\n"))
 	writePages(t, wk, "spaces/s/x")
@@ -167,6 +171,7 @@ func TestAUsersEntriesComeAndGoWithThem(t *testing.T) {
 // private, main, everyone, admins and shared are no group's name, by any door that
 // makes one; everyone and admins no new user's. One made before stays.
 func TestTheKeptNamesAreNoNewGroupsOrUsers(t *testing.T) {
+	t.Parallel()
 	wk, path := configWiki(t, entriesUser("owner", "role = admin\ngroups = dev\n")+"[group dev]\nowners = owner\n")
 	owner := AsUser("owner")
 	before, _ := os.ReadFile(path)
@@ -199,6 +204,7 @@ func TestTheKeptNamesAreNoNewGroupsOrUsers(t *testing.T) {
 // host mends the file, the new group's maker is in no space by its name
 // alone. It is no one's meanwhile.
 func TestAFileThatCantBeReadHasItsEntriesTakenOutToo(t *testing.T) {
+	t.Parallel()
 	wk, _ := configWiki(t, entriesUser("owner", "role = admin\n")+entriesUser("maker", ""))
 	writePages(t, wk, "spaces/board/minutes")
 	broken := map[string]string{
@@ -239,6 +245,7 @@ func TestAFileThatCantBeReadHasItsEntriesTakenOutToo(t *testing.T) {
 // key = value after it stops the name from being made, as such a line
 // does. Once the host mends the file the entry would be read.
 func TestALoneCRHidesNoEntry(t *testing.T) {
+	t.Parallel()
 	wk, _ := configWiki(t, entriesUser("owner", "role = admin\n")+entriesUser("maker", ""))
 	writeSpace(t, wk, "crtitle", "title = Ops\rmembers = @ops:owns, owner:owns\n")
 	maker := AsUser("maker")
@@ -327,6 +334,7 @@ func TestANameIsNotMadeWhileAFileNamingItCantBeChanged(t *testing.T) {
 // one that can, and the other entries are left byte for byte. @old:reads,
 // read and taking in no one, is carried as @new:reads.
 func TestARenameCarriesOnlyWhatIsRead(t *testing.T) {
+	t.Parallel()
 	wk, _ := configWiki(t, entriesUser("owner", "groups = old\n")+entriesUser("member", "groups = old\n")+entriesUser("other", "")+
 		"[group old]\nowners = owner\n")
 	writePages(t, wk, "spaces/s/x")
@@ -363,6 +371,7 @@ func TestARenameCarriesOnlyWhatIsRead(t *testing.T) {
 // beside no Zonewiki) which names it makes isn't known, so it isn't
 // written, and no list is touched.
 func TestMendingABrokenSettingsFileLeavesTheListsAsTheyAre(t *testing.T) {
+	t.Parallel()
 	wk, path := configWiki(t, entriesUser("owner", "role = admin\n")+entriesUser("bob", "groups = dev\n"))
 	writePages(t, wk, "spaces/s/x")
 	writeSpace(t, wk, "s", "members = owner:owns, bob:writes, @dev:writes, carol:writes\n")
@@ -417,6 +426,7 @@ func TestMendingABrokenSettingsFileLeavesTheListsAsTheyAre(t *testing.T) {
 // names, and for who becomes an admin where it names admins; a space
 // whose people don't change gets no line.
 func TestWhoComesIntoASpaceByAGroupOrAsAnAdminIsSeenTo(t *testing.T) {
+	t.Parallel()
 	wk, _ := configWiki(t, "[group family]\nowners = alice\n[group clan]\nincludes = family\nowners = alice\n"+
 		entriesUser("alice", "groups = family\n")+entriesUser("bob", "")+entriesUser("dana", "role = admin\n")+entriesUser("erin", ""))
 	writeSpace(t, wk, "garden", "members = @family:writes, bob:owns\n")

@@ -7,6 +7,7 @@ import (
 )
 
 func TestValidEmail(t *testing.T) {
+	t.Parallel()
 	for addr, want := range map[string]bool{
 		"ann@example.org": true, "a.b+c@sub.example.co.uk": true,
 		"ann": false, "ann@": false, "@example.org": false, "ann@localhost": false, "Ann <ann@example.org>": false,

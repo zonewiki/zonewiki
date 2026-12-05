@@ -15,6 +15,7 @@ var lineBreaks = []string{"\n", "\r", "\r\n", "\v", "\f", "\x1c", "\x1d", "\x1e"
 // pages' that link to the note, as lines of their own. Refused by Append
 // to page's check and by the append itself, with nothing written.
 func TestANotesHeadingWithALineBreakIsRefused(t *testing.T) {
+	t.Parallel()
 	wk := pullsWiki(t, true, map[string]string{"spaces/ops/t.md": "# T\n"})
 	dana := AsUser("dana")
 	for i, br := range lineBreaks {
@@ -46,6 +47,7 @@ func TestANotesHeadingWithALineBreakIsRefused(t *testing.T) {
 // A note's title is the note's first line, "# title": one with a line
 // break is refused, by either door (the form's title, the tool's name).
 func TestANotesTitleWithALineBreakIsRefused(t *testing.T) {
+	t.Parallel()
 	wk := pullsWiki(t, false, map[string]string{})
 	for _, br := range lineBreaks {
 		slug, err := wk.CreateQuicknote(AsUser("dana"), "Idea"+br+"@other.md", nil, "")
@@ -60,6 +62,7 @@ func TestANotesTitleWithALineBreakIsRefused(t *testing.T) {
 // clean-up makes a hyphen of most, but leaves U+001C-U+001E, which end a
 // line).
 func TestATagsNewNameWithALineBreakIsRefused(t *testing.T) {
+	t.Parallel()
 	wk := pullsWiki(t, false, map[string]string{"spaces/ops/p.md": "# P\n\n[[tasks: tag=old]]\n"})
 	for _, br := range lineBreaks {
 		_, err := wk.RenameTagOp(AsUser("dana"), "old", "new"+br+"@other.md", false, "")
@@ -75,6 +78,7 @@ func TestATagsNewNameWithALineBreakIsRefused(t *testing.T) {
 // A space's title is the first line of its home page and a line of its
 // file: one with any line break is no title.
 func TestASpacesTitleWithALineBreakIsRefused(t *testing.T) {
+	t.Parallel()
 	for _, br := range lineBreaks {
 		if !spaceTitleBad("Team" + br + "@other.md") {
 			t.Errorf("%q: a space's title", br)
@@ -85,6 +89,7 @@ func TestASpacesTitleWithALineBreakIsRefused(t *testing.T) {
 // The line an import adds to its home page names what was imported (an
 // archive's or a vault's name): its words keep no line break.
 func TestAnImportsLineHoldsNoLineBreak(t *testing.T) {
+	t.Parallel()
 	for _, br := range lineBreaks {
 		if line := importLine("vault", "vault/index", "My"+br+"@other.md"); mdtext.HasLineBreak(line) {
 			t.Errorf("%q: the import's line %q", br, line)

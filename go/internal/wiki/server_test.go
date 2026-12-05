@@ -12,6 +12,7 @@ import (
 // said so), taken as it is after; one that is set must exist, and nothing
 // is made for it.
 func TestTheWikiByDefault(t *testing.T) {
+	t.Parallel()
 	wk := wiki.NewWiki()
 	home := t.TempDir()
 	env := func(kv ...string) func(string) string {

@@ -12,6 +12,7 @@ import (
 // that history is read by a user of the name (HistoryPlaceOf), so the name
 // is taken, as it was before the folders moved (userNameHasHistory).
 func TestASignupNameWithAnOldFolderIsTaken(t *testing.T) {
+	t.Parallel()
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
 	}
@@ -47,6 +48,7 @@ func TestASignupNameWithAnOldFolderIsTaken(t *testing.T) {
 // A history git can't read may name the user as an author: the name is
 // taken then, as one it names, not free (authoredBy).
 func TestASignupNameIsTakenWhereGitCantReadTheAuthors(t *testing.T) {
+	t.Parallel()
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
 	}
@@ -65,6 +67,7 @@ func TestASignupNameIsTakenWhereGitCantReadTheAuthors(t *testing.T) {
 // A wiki folder with no repository yet (the command line before the first
 // start) has no author under any name.
 func TestASignupNameIsFreeWithoutARepository(t *testing.T) {
+	t.Parallel()
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
 	}

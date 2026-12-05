@@ -18,6 +18,7 @@ import (
 )
 
 func TestAccessWithoutUsers(t *testing.T) {
+	t.Parallel()
 	wk := wikitest.New(t, nil)
 	for _, slug := range []string{"index", "spaces/~alice/diary", "spaces/~x"} {
 		if p := wk.PlaceOf(slug); p.User() != "" || !p.Shared() || !wk.CanSee(wiki.Asker{}, slug) || !wk.CanWrite(wiki.Asker{}, slug) {
@@ -31,6 +32,7 @@ func TestAccessWithoutUsers(t *testing.T) {
 }
 
 func TestAccessWithUsers(t *testing.T) {
+	t.Parallel()
 	wk := wikitest.New(t, nil)
 	wikitest.WithUsers(t, wk, "alice", "mary-ann")
 	for _, c := range []struct {
@@ -95,6 +97,7 @@ func TestAccessWithUsers(t *testing.T) {
 }
 
 func TestHiddenPageAndSharing(t *testing.T) {
+	t.Parallel()
 	wk := wikitest.New(t, map[string]string{"secret/x": "# X\n"}) // noshare secret/ (testWiki)
 	wikitest.WithUsers(t, wk, "alice")
 	alice, aliceSharing := &wiki.Req{User: wiki.AsUser("alice")}, &wiki.Req{User: wiki.AsUser("alice"), Sharing: true}
@@ -110,6 +113,7 @@ func TestHiddenPageAndSharing(t *testing.T) {
 }
 
 func TestStrayPrivate(t *testing.T) {
+	t.Parallel()
 	wk := wikitest.New(t, map[string]string{"spaces/~alice/a": "# A\n", "spaces/~carol/c": "# C\n", "spaces/~loose": "# L\n"})
 	if wk.StrayPrivate() != nil {
 		t.Error("without users")
@@ -129,6 +133,7 @@ func TestStrayPrivate(t *testing.T) {
 // no page. A long list is cut; an earlier Zonewiki is named only where it
 // still opens the wiki (its format before 2).
 func TestStrayMarks(t *testing.T) {
+	t.Parallel()
 	wk := wikitest.New(t, map[string]string{"index": "# Home\n", "notes/a~b": "# A\n", "~drafts/x": "# X\n", "~drafts/y": "# Y\n",
 		"spaces/~alice/x": "# X\n", "spaces/~alice/~scratch": "# S\n", "private/alice/~scratch": "# S\n", "deep/~sub/more/z": "# Z\n"})
 	for _, rel := range []string{"_assets/~x.md", ".zone/~x.md", "_tasks/~y/z.md", "~empty/note.txt", "notes/~x.txt", ".~hidden/x.md"} {
@@ -177,6 +182,7 @@ func TestStrayMarks(t *testing.T) {
 // StraySpaces', a user's folder never among it; and private/ and groups/ at
 // the wiki's top are named for a warning with users, as they are no one's.
 func TestStrayGroupsAndClosedFolders(t *testing.T) {
+	t.Parallel()
 	wk := wikitest.New(t, map[string]string{"spaces/~alice/a": "# A\n", "spaces/~carol/c": "# C\n", "spaces/dev/x": "# X\n",
 		"spaces/nobody/x": "# X\n", "spaces/Not_A_Group/x": "# X\n", "spaces/loose": "# L\n", "private/alice/a": "# A\n",
 		"Groups/dev/x": "# X\n", "notes/private/x": "# X\n"})
@@ -193,6 +199,7 @@ func TestStrayGroupsAndClosedFolders(t *testing.T) {
 }
 
 func TestQuicknoteNotesInPrivateFolders(t *testing.T) {
+	t.Parallel()
 	wk := wikitest.New(t, nil)
 	note := "spaces/~alice/2026-10-27_12-00-00_idea"
 	if !wk.IsQuicknote("2026-10-27_12-00-00_idea") || wk.IsQuicknote(note) {
@@ -209,6 +216,7 @@ func TestQuicknoteNotesInPrivateFolders(t *testing.T) {
 }
 
 func TestInQuicknote(t *testing.T) {
+	t.Parallel()
 	wk := wikitest.New(t, nil)
 	old, mine, theirs := "2026-10-27_12-00-00_idea", "spaces/~alice/2026-10-27_12-00-00_idea", "spaces/~carol/2026-10-27_12-00-00_idea"
 	if !wk.InQuicknote(wiki.Asker{}, old) || wk.InQuicknote(wiki.Asker{}, "notes") {
@@ -221,6 +229,7 @@ func TestInQuicknote(t *testing.T) {
 }
 
 func TestHideNames(t *testing.T) {
+	t.Parallel()
 	wk := wikitest.New(t, nil)
 	msg := "Promote spaces/~alice/2026-10-27_12-00-00_idea to idea (MCP)"
 	if wk.HideNames(wiki.AsUser("bob"), msg, nil) != msg {
@@ -361,6 +370,7 @@ func TestHideNames(t *testing.T) {
 // see: git's quoting of a name it printed without -z (which named no
 // private folder), a backslash, a control character, a "." or ".." part.
 func TestCanSeePathOnlyOfCleanPaths(t *testing.T) {
+	t.Parallel()
 	wk := wikitest.New(t, nil)
 	wikitest.WithUsers(t, wk, "alice", "bob")
 	for path, want := range map[string]bool{
@@ -381,6 +391,7 @@ func TestCanSeePathOnlyOfCleanPaths(t *testing.T) {
 
 // A place and the places within it: who sees one sees the other.
 func TestPlaceWithin(t *testing.T) {
+	t.Parallel()
 	wk := wikitest.New(t, nil)
 	wikitest.WithUsers(t, wk, "alice", "bob")
 	shared, alice, bob, none := wk.PlaceOf("notes/x"), wk.PlaceOf("spaces/~alice/x"), wk.PlaceOf("spaces/~bob/x"), wk.PlaceOf("spaces/~carol/x")
@@ -407,6 +418,7 @@ func TestPlaceWithin(t *testing.T) {
 // A group's folder (docs/spec/users.md, Group pages): spaces/<group>/ is
 // its members', whoever they are now; anything else in spaces/ no one's.
 func TestGroupFolders(t *testing.T) {
+	t.Parallel()
 	wk := wikitest.New(t, nil)
 	wikitest.WithGroups(t, wk, map[string][]string{"product": {"dev", "design"}}, "alice:dev", "bob:design", "carol", "dana:ops", "eve:dev")
 	wk.Settings().Users["dana"].Role = wiki.RoleAdmin
@@ -521,6 +533,7 @@ func TestGroupFolders(t *testing.T) {
 // An asker that was given less than its user sees: not their private place,
 // or only some of their groups. Each only ever takes away.
 func TestANarrowedAskerSeesLess(t *testing.T) {
+	t.Parallel()
 	wk := wikitest.New(t, map[string]string{"plans": "# Plans\n", "spaces/~alice/diary": "# Diary\n",
 		"spaces/dev/roadmap": "# Roadmap\n", "spaces/ops/runbook": "# Runbook\n", "spaces/hr/files": "# Files\n"})
 	wikitest.WithGroups(t, wk, nil, "alice:dev,ops", "bob")
@@ -641,6 +654,7 @@ func TestANarrowedAskerSeesLess(t *testing.T) {
 // never starts with "~", so no group's folder is a user's, and a user's
 // name is never a group's folder: spaces/alice/ is the group alice's.
 func TestATildeIsOnlyAUsersFolders(t *testing.T) {
+	t.Parallel()
 	for _, users := range []bool{false, true} {
 		wk := wikitest.New(t, map[string]string{"spaces/~alice/diary": "# Diary\n", "notes/a": "# A\n"})
 		if users {
@@ -699,6 +713,7 @@ func TestATildeIsOnlyAUsersFolders(t *testing.T) {
 // IterPages lists none, and mdtext.ToSlug makes no such name it doesn't make
 // without the "~" (_x it keeps, for a note's timestamp, as everywhere).
 func TestATildeHidesNoRefusedName(t *testing.T) {
+	t.Parallel()
 	for _, users := range []bool{false, true} {
 		wk := wikitest.New(t, map[string]string{"spaces/~alice/diary": "# Diary\n"})
 		if users {
@@ -749,6 +764,7 @@ func TestATildeHidesNoRefusedName(t *testing.T) {
 // IterPages lists none of those; and PlaceOf folds the case of
 // spaces/ (and of private/ and groups/) as a case-insensitive volume does.
 func TestSafePathOpensWhatPlaceOfJudged(t *testing.T) {
+	t.Parallel()
 	wk := wikitest.New(t, map[string]string{"notes/a": "# A\n", "spaces/~alice/diary": "# Diary\n", "odd./x": "# Odd\n", "dots.": "# Dots\n"})
 	wikitest.WithUsers(t, wk, "alice", "bob")
 	root := wk.Cfg.Data
@@ -808,6 +824,7 @@ func TestSafePathOpensWhatPlaceOfJudged(t *testing.T) {
 // SafePath opens none, IterPages lists none. An upload may have a ':'
 // (a screenshot named by the time), but no device's name.
 func TestWindowsReadsNoNameAsAnother(t *testing.T) {
+	t.Parallel()
 	wk := wikitest.New(t, map[string]string{"notes/a": "# A\n", "nul": "# Nul\n", "aux/x": "# X\n", "notes/10:30": "# Time\n", "COM1.old": "# Port\n"})
 	wikitest.WithUsers(t, wk, "alice")
 	for _, slug := range []string{"nul", "NUL", "con", "prn", "aux", "aux/x", "notes/aux", "com1", "COM9", "lpt0", "com¹", "conin$", "CONOUT$",
@@ -842,6 +859,7 @@ func TestWindowsReadsNoNameAsAnother(t *testing.T) {
 // the group leaves the space dev's list; made again by alice, it is in no
 // space by its name, so neither she nor a connection reaches dev by it.
 func TestAGroupsEndAndRenameLeaveTheConnectionsAsTheyAre(t *testing.T) {
+	t.Parallel()
 	wk, _ := wikitest.ConfigWiki(t, "[user alice]\npassword = "+wiki.HashPassword("p")+"\ngroups = dev, ops\nrole = admin\n")
 	wikitest.WritePage(t, wk, "spaces/dev/plan.md")
 	alice := wiki.AsUser("alice")
@@ -899,6 +917,7 @@ func TestAGroupsEndAndRenameLeaveTheConnectionsAsTheyAre(t *testing.T) {
 // nothing a shared place is. The paths that name no place are no one's as
 // they were, and what is everyone's still is: it says so (everyone).
 func TestAPlaceNobodyNamedIsNoOnes(t *testing.T) {
+	t.Parallel()
 	wk := wikitest.New(t, nil)
 	root := wk.Cfg.Data
 	if err := os.MkdirAll(filepath.Join(root, "_assets"), 0o777); err != nil {
@@ -1063,6 +1082,7 @@ func TestAPlaceNobodyNamedIsNoOnes(t *testing.T) {
 // (CanWrite, CanWriteList), never instead. Asked here of each kind of place
 // as each kind of asker: the answer is the asker's, whichever the place.
 func TestWhoWritesAtAPlace(t *testing.T) {
+	t.Parallel()
 	wk := wikitest.New(t, map[string]string{"plans": "# Plans\n", "spaces/~alice/diary": "# Diary\n", "spaces/~bob/own": "# Own\n",
 		"spaces/dev/roadmap": "# Roadmap\n", "spaces/ops/runbook": "# Runbook\n"})
 	places := []struct {
@@ -1199,6 +1219,7 @@ func TestWhoWritesAtAPlace(t *testing.T) {
 // guide of the main space's folder makes what it pulls in there its
 // owners'.
 func TestOnlyAGuideOthersFollowMakesPagesAnAdmins(t *testing.T) {
+	t.Parallel()
 	const pull = "# Guide\n\n@../../notes/%s.md\n"
 	wk := wikitest.New(t, map[string]string{
 		"notes/a": "# A\n", "notes/b": "# B\n", "notes/c": "# C\n", "notes/d": "# D\n", "notes/e": "# E\n",
@@ -1226,6 +1247,7 @@ func TestOnlyAGuideOthersFollowMakesPagesAnAdmins(t *testing.T) {
 // a message whole), its words say which kind of place it was, and a task's
 // files spelled so are the task's (CanSeePath).
 func TestAPathsFolderIsReadInAnyCaseAsPlaceOfFolds(t *testing.T) {
+	t.Parallel()
 	wk := wikitest.New(t, nil)
 	wikitest.WithGroups(t, wk, nil, "alice:dev", "bob")
 	const kelvin = "K"

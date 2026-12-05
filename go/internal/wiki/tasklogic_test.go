@@ -18,6 +18,7 @@ import (
 
 // A task's last activity: its completion, history, comments, creation.
 func TestLastActivity(t *testing.T) {
+	t.Parallel()
 	// As a file has them: a junk history entry is no event.
 	task := func(s string) *wiki.Task { o, _ := jsonobj.Parse([]byte(s)); return taskmodel.FromJSON(o) }
 	for _, c := range []struct {
@@ -38,6 +39,7 @@ func TestLastActivity(t *testing.T) {
 }
 
 func TestParseTasksParams(t *testing.T) {
+	t.Parallel()
 	for raw, want := range map[string]map[string]string{
 		"":         {},
 		"tag=work": {"tag": "work"},
@@ -64,6 +66,7 @@ func titles(tasks []*wiki.Task) []string {
 // they read; the files never say "private" (whose files they are does),
 // the API does.
 func TestPrivateTasksInTheirUsersFiles(t *testing.T) {
+	t.Parallel()
 	wk := wikitest.New(t, nil)
 	wikitest.WithUsers(t, wk, "alice", "bob")
 	wikitest.NewTask(t, wk, "alice", "Shared one", false)
@@ -120,6 +123,7 @@ func TestPrivateTasksInTheirUsersFiles(t *testing.T) {
 // its private list leaves it in its user's Inbox, private still; into a
 // shared list it moves to the shared files, when the write says share.
 func TestPrivateTaskMovesAndCompletes(t *testing.T) {
+	t.Parallel()
 	wk := wikitest.New(t, nil)
 	wikitest.WithUsers(t, wk, "alice", "bob")
 	task := wikitest.NewTask(t, wk, "alice", "Water plants", true, "due_date", wiki.IsoDay(wk.Today()), "rec_type", "weekly")
@@ -170,6 +174,7 @@ func TestPrivateTaskMovesAndCompletes(t *testing.T) {
 // A task moving from a private file to the shared one is never missing
 // from a read (GET /api/tasks, allTasks): the move writes two files.
 func TestReadsSeeAMovingTask(t *testing.T) {
+	t.Parallel()
 	const n = 100
 	// The store's methods, not bound to a store: each run's is its wiki's.
 	for name, read := range map[string]func(*taskfiles.Store, wiki.Asker) []*wiki.Task{"Open": (*taskfiles.Store).Open, "All": (*taskfiles.Store).All} {
@@ -212,6 +217,7 @@ func TestReadsSeeAMovingTask(t *testing.T) {
 // Without users nothing is private: no private list is made, and the API's
 // JSON is as before (no "private"). private is no field of a write.
 func TestNoPrivateTasksWithoutUsers(t *testing.T) {
+	t.Parallel()
 	wk := wikitest.New(t, nil)
 	if _, err := wk.CreateListOp(wiki.Asker{}, "mine", true, false, "", ""); err == nil {
 		t.Error("a private list without users")
@@ -231,6 +237,7 @@ func TestNoPrivateTasksWithoutUsers(t *testing.T) {
 // What Zonewiki does over all task lists reaches every user's files: a rename's
 // links, the archive of closed tasks, the search index.
 func TestEveryUsersFiles(t *testing.T) {
+	t.Parallel()
 	wk := wikitest.New(t, map[string]string{"old": "# Old\n"})
 	wikitest.WithUsers(t, wk, "alice", "bob")
 	mine := wikitest.NewTask(t, wk, "alice", "See [[old]]", true)
@@ -272,6 +279,7 @@ func TestEveryUsersFiles(t *testing.T) {
 // A shared task stays shared, whoever asks: it never goes into a private
 // list; a private one can be shared, and then stays so.
 func TestASharedTaskStaysShared(t *testing.T) {
+	t.Parallel()
 	wk := wikitest.New(t, map[string]string{})
 	wikitest.WithUsers(t, wk, "alice", "bob")
 	task := wikitest.NewTask(t, wk, "bob", "Errand", false)
@@ -322,6 +330,7 @@ func TestASharedTaskStaysShared(t *testing.T) {
 // browser's rule runs through too (newsFor in tasks-core.js,
 // tests/test_tasks_core.py).
 func TestNewsCases(t *testing.T) {
+	t.Parallel()
 	wk := wikitest.New(t, nil)
 	raw, err := os.ReadFile("../../testdata/news_cases.json")
 	if err != nil {
@@ -378,6 +387,7 @@ func TestNewsCases(t *testing.T) {
 // asked (a skip only of an open task), and moving a task between the open
 // and the closed ones writes nothing until the update writes them.
 func TestATasksStatusIsWorkedOutBeforeTheWrite(t *testing.T) {
+	t.Parallel()
 	ask := func(text string) wiki.JSONObj {
 		data, ok := jsonobj.Parse([]byte(text))
 		if !ok {

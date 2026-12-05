@@ -45,6 +45,7 @@ func copiesSaid(plan uploadPlan) []string {
 // no new one, a name taken by a different file (or by another of the
 // page's copies) gets a number, and a link in code stays as written.
 func TestAMovingPagesFilesGoAlongOnceEachUnderNamesFreeThere(t *testing.T) {
+	t.Parallel()
 	wk := moveWiki(t)
 	for rel, data := range map[string]string{"_assets/a.png": "a", "_assets/b.png": "b", "_assets/b-2.png": "b2",
 		"spaces/dev/_assets/a.png": "a", "spaces/dev/_assets/b.png": "not b"} {
@@ -74,6 +75,7 @@ func TestAMovingPagesFilesGoAlongOnceEachUnderNamesFreeThere(t *testing.T) {
 // Another site's /_assets/, after '=', ']' or '#' in its address, is no
 // upload of the wiki's: its link stays as written and nothing is copied.
 func TestAnotherSitesAssetsStayAsWritten(t *testing.T) {
+	t.Parallel()
 	wk := moveWiki(t)
 	putFile(t, wk, "_assets/a.png", []byte("a"))
 	for _, text := range []string{
@@ -92,6 +94,7 @@ func TestAnotherSitesAssetsStayAsWritten(t *testing.T) {
 // A page that shows no upload has nothing to take along: what lies where
 // the new space's uploads would be is no reason to refuse its move.
 func TestAPageShowingNoFileMovesWhateverLiesWhereUploadsGo(t *testing.T) {
+	t.Parallel()
 	wk := moveWiki(t)
 	putFile(t, wk, "spaces/dev/_assets", []byte("not a folder"))
 	if err := wk.uploadsRefused(map[string]string{"x": "spaces/dev/y"}); err != nil {
@@ -144,6 +147,7 @@ func TestAMovesCopiesAreStreamedNotHeld(t *testing.T) {
 // A space ended into another whose uploads' folder is in the way is
 // refused before the end's question, as a move is.
 func TestAnEndWhoseFilesCantGoIsRefusedBeforeItsQuestion(t *testing.T) {
+	t.Parallel()
 	wk := opsWiki(t)
 	writeSpace(t, wk, "shed", "members = alice:owns\n")
 	putFile(t, wk, "spaces/garden/_assets/a.png", []byte("a"))
@@ -168,6 +172,7 @@ func TestAnEndWhoseFilesCantGoIsRefusedBeforeItsQuestion(t *testing.T) {
 // srcset, a ?query or a #fragment after the name, and the wiki's own
 // address before it (base-url); another site's stays as written.
 func TestEveryFormOfAnUploadsLinkIsPointedAtItsCopy(t *testing.T) {
+	t.Parallel()
 	wk := moveWiki(t)
 	wk.Settings().BaseURL = "https://wiki.example.org"
 	for _, f := range []string{"a.png", "b.png", "doc.pdf", "My Deck.pdf"} {
@@ -205,6 +210,7 @@ func TestEveryFormOfAnUploadsLinkIsPointedAtItsCopy(t *testing.T) {
 // what is done first failing) takes away what it made for them, the
 // folder too.
 func TestAMoveStoppedAfterItsCopiesLeavesNoFolder(t *testing.T) {
+	t.Parallel()
 	wk := moveWiki(t)
 	putFile(t, wk, "_assets/a.png", []byte("a"))
 	putFile(t, wk, "x.md", []byte("# X\n\n![a](/_assets/a.png)\n"))
@@ -224,6 +230,7 @@ func TestAMoveStoppedAfterItsCopiesLeavesNoFolder(t *testing.T) {
 // upload has (a dot file), put in place after; and what a move cut off
 // left so is taken away at a start, nothing else.
 func TestACopyIsServedOnlyOnceItsMoveIsMade(t *testing.T) {
+	t.Parallel()
 	wk := moveWiki(t)
 	putFile(t, wk, "_assets/a.png", []byte("a"))
 	putFile(t, wk, "x.md", []byte("![a](/_assets/a.png)\n"))
@@ -261,6 +268,7 @@ func TestACopyIsServedOnlyOnceItsMoveIsMade(t *testing.T) {
 // would show it in place of its own. And no upload is written while the
 // move writes, until its copies are in place.
 func TestAFileThatComesWhereACopyGoesStopsTheMove(t *testing.T) {
+	t.Parallel()
 	wk := moveWiki(t)
 	putFile(t, wk, "_assets/a.png", []byte("a"))
 	putFile(t, wk, "x.md", []byte("# X\n\n![a](/_assets/a.png)\n"))

@@ -23,6 +23,7 @@ import (
 // A page whose file vanishes or can't be read between listing and reading is
 // left out of the search, not a failed search.
 func TestUnreadablePagesAreSkipped(t *testing.T) {
+	t.Parallel()
 	wk := wikitest.New(t, map[string]string{"fine": "# Fine\n\nzzqword here\n"})
 	// A socket by a page's name can't be read (a link is no page at all:
 	// IterPages skips it).
@@ -45,6 +46,7 @@ func TestUnreadablePagesAreSkipped(t *testing.T) {
 }
 
 func TestChunkSections(t *testing.T) {
+	t.Parallel()
 	text := "Intro [link](http://x) text\n\n# Top\n\nOne\n\n```\n# not a heading\n```\n\n## Sub ##\n\nTwo\n\n#### Deep\n\nThree\n\n## Empty\n"
 	got := semantic.ChunkSections(text, semantic.MaxChunkChars)
 	want := []semantic.ChunkSection{
@@ -69,6 +71,7 @@ func TestChunkSections(t *testing.T) {
 // Adding users changes which documents are private without a document
 // changing: the cache must not keep the split it made before.
 func TestIndexCacheFollowsTheUsers(t *testing.T) {
+	t.Parallel()
 	wk := wikitest.New(t, nil)
 	docs := []*wiki.SearchDoc{
 		{Slug: "plans", Tokens: fixedTokens("plans", "quokkaflute")},
@@ -98,6 +101,7 @@ func TestIndexCacheFollowsTheUsers(t *testing.T) {
 // again. With the base in a file, Zonewiki starts again now and then, and finds
 // it there.
 func TestIndexCacheStaysAsIfBuiltAfresh(t *testing.T) {
+	t.Parallel()
 	for _, file := range []string{"", "test.idx"} {
 		t.Run("file "+file, func(t *testing.T) { indexCacheStaysAsIfBuiltAfresh(t, file) })
 	}
@@ -277,6 +281,7 @@ func testKey(wk *wiki.Wiki, d *wiki.SearchDoc) textsearch.DocKey {
 // are asked for, only those of a doc that changed meanwhile. A damaged file
 // is built again.
 func TestStartFindsTheIndexFile(t *testing.T) {
+	t.Parallel()
 	wk := wikitest.New(t, nil)
 	asked := 0
 	doc := func(slug string, words ...string) *wiki.SearchDoc {
@@ -345,6 +350,7 @@ func TestStartFindsTheIndexFile(t *testing.T) {
 // Users with nothing private of their own are searched with one and the same
 // index, also while it has changes: how many users there are costs nothing.
 func TestUsersWithNothingPrivateShareAnIndex(t *testing.T) {
+	t.Parallel()
 	wk := wikitest.New(t, nil)
 	wikitest.WithUsers(t, wk, "alice", "bob", "carol")
 	docs := []*wiki.SearchDoc{
@@ -372,6 +378,7 @@ func fixedTokens(w ...string) func() []string { return func() []string { return 
 // A -word goes by the index, so it has to see what the tokens would have: the
 // title and the slug, and a page edited since the index was built.
 func TestExcludedWordsComeFromTheIndex(t *testing.T) {
+	t.Parallel()
 	wk := wikitest.New(t, nil)
 	docs := []*wiki.SearchDoc{
 		{Slug: "a", Tokens: fixedTokens("apple", "spam")},
@@ -395,6 +402,7 @@ func TestExcludedWordsComeFromTheIndex(t *testing.T) {
 // Page and section docs keep no text: they read it from their file again,
 // their tokens too, and a page gone since gives none.
 func TestDocsReadTheirTextAgain(t *testing.T) {
+	t.Parallel()
 	page := "# Gärten  ÜBER\n\nIntro with a [link](http://example.com/zzqtarget).\n\n## Roses\n\nRed zzqrose here.\n\n## Tulips\n\nYellow   Straße zzqtulip.\n"
 	wk := wikitest.New(t, map[string]string{"garden": page})
 	docs := wk.PageSearchDocs(nil)
@@ -463,6 +471,7 @@ func TestDocsReadTheirTextAgain(t *testing.T) {
 // (TextHas) find what the docs' own texts find in an index built in memory,
 // also for a page changed since (not in the file) and after a start.
 func TestPhrasesInTheFileAsInMemory(t *testing.T) {
+	t.Parallel()
 	wk := wikitest.New(t, map[string]string{
 		"alpha": "# Alpha\n\nThe quick brown fox jumps.\n",
 		"beta":  "# Beta\n\nA quick fox, brown and lazy.\n",
@@ -504,6 +513,7 @@ func TestPhrasesInTheFileAsInMemory(t *testing.T) {
 // is: its heading, path, anchor and semantic key come from its page split
 // again, and are what the split gives, a long section's parts too.
 func TestSectionDocsReadWhatTheyShow(t *testing.T) {
+	t.Parallel()
 	long := strings.Repeat("Many words in a long section. ", semantic.MaxChunkChars/20)
 	page := "# Garden\n\nIntro.\n\n## Roses\n\nRed.\n\n### Pruning\n\nIn March.\n\n#### Tools\n\nShears.\n\n## Long\n\n" + long + "\n"
 	wk := wikitest.New(t, map[string]string{"garden": page})
@@ -534,6 +544,7 @@ func TestSectionDocsReadWhatTheyShow(t *testing.T) {
 // words (8 bytes each), not its text, headings or keys. A field added to
 // SearchDoc is one more for each of hundreds of thousands of sections.
 func TestSearchDocStaysSmall(t *testing.T) {
+	t.Parallel()
 	if n := unsafe.Sizeof(wiki.SearchDoc{}); n > 144 {
 		t.Errorf("a SearchDoc is %d bytes", n)
 	}
@@ -543,6 +554,7 @@ func TestSearchDocStaysSmall(t *testing.T) {
 // by meaning is matched to its doc by its key, worked out only for the
 // pages hit.
 func TestRetrieveFindsSectionsByMeaning(t *testing.T) {
+	t.Parallel()
 	wk := wikitest.New(t, wikitest.SemanticPages)
 	x := wikitest.SemanticIndex(t, wk)
 	x.Sync()
@@ -561,6 +573,7 @@ func TestRetrieveFindsSectionsByMeaning(t *testing.T) {
 // [[task:…]] is read, its doc depends on the tasks), and answers as an index
 // built anew. A page changed while Zonewiki was down is read, and only it.
 func TestStartReadsNoPages(t *testing.T) {
+	t.Parallel()
 	pages := map[string]string{
 		"tasky": "# Tasky\n\nSee [[task:a1b2c3]] about apples.\n",
 	}
@@ -641,6 +654,7 @@ func TestStartReadsNoPages(t *testing.T) {
 // there is the same file after, not one written anew with the same bytes),
 // whether its name is a group's or no one's.
 func TestALinkAmongTheGroupsIndexFoldersIsRemoved(t *testing.T) {
+	t.Parallel()
 	wk := wikitest.New(t, map[string]string{"a": "# Ay\n\nalpha\n", "spaces/dev/d": "# Dee\n\nalpha\n"})
 	wikitest.WithGroups(t, wk, nil, "alice:dev", "bob")
 	wikitest.RestartSearch(wk)
@@ -732,6 +746,7 @@ func TestALinkAmongTheGroupsIndexFoldersIsRemoved(t *testing.T) {
 // removed where the link points, and a member finds the group's pages from
 // memory.
 func TestALinkPutAmongTheGroupsIndexFoldersLaterIsNotFollowed(t *testing.T) {
+	t.Parallel()
 	wk := wikitest.New(t, map[string]string{"a": "# Ay\n\nalpha\n", "spaces/dev/d": "# Dee\n\nalpha\n"})
 	wikitest.WithGroups(t, wk, nil, "alice:dev", "bob")
 	wikitest.RestartSearch(wk)
@@ -816,6 +831,7 @@ func TestALinkPutAmongTheGroupsIndexFoldersLaterIsNotFollowed(t *testing.T) {
 // (sweep keeps them), so the first listing after a start reads none of
 // those pages, nor does the first search.
 func TestStartReadsNoPagesOfAGroupWithoutMembers(t *testing.T) {
+	t.Parallel()
 	pages := map[string]string{"a": "# Ay\n\nalpha\n"}
 	for i := range 10 {
 		pages[fmt.Sprintf("spaces/ops/n%d", i)] = fmt.Sprintf("# N %d\n\nalpha %d\n\n## More\n\nbeta %d\n", i, i, i)
@@ -857,6 +873,7 @@ func TestStartReadsNoPagesOfAGroupWithoutMembers(t *testing.T) {
 // A doc's meta in the index file makes the doc again; one that isn't a
 // doc's (a task's, cut short, another version) makes none.
 func TestDocMeta(t *testing.T) {
+	t.Parallel()
 	wk := wikitest.New(t, nil)
 	mtime := time.Date(2026, 11, 8, 15, 4, 5, 123456789, time.UTC)
 	key := textsearch.DocKey{1, 2, 3}
@@ -888,6 +905,7 @@ func TestDocMeta(t *testing.T) {
 // A rebuild with its base in a file merges from it: only the docs changed
 // since are asked for their tokens, and it answers as one built anew.
 func TestRebuildReadsOnlyChanges(t *testing.T) {
+	t.Parallel()
 	wk := wikitest.New(t, nil)
 	asked := 0
 	doc := func(slug string, words ...string) *wiki.SearchDoc {
@@ -923,6 +941,7 @@ func TestRebuildReadsOnlyChanges(t *testing.T) {
 // changed page for its tokens, and finds what an index built anew would.
 // Past MaxChanges the group's index is built again, and no one else's.
 func TestAnEditInAGroupReadsOnlyThatPage(t *testing.T) {
+	t.Parallel()
 	for _, file := range []string{"", "pages.idx"} {
 		wk := wikitest.New(t, nil)
 		wikitest.WithGroups(t, wk, nil, "alice:dev", "bob")
@@ -997,6 +1016,7 @@ func TestAnEditInAGroupReadsOnlyThatPage(t *testing.T) {
 // finds the group's there and asks no doc for its tokens, what is one
 // user's own is in no file, and a group's files go when its docs do.
 func TestAGroupsIndexIsAFileOfItsOwn(t *testing.T) {
+	t.Parallel()
 	wk := wikitest.New(t, nil)
 	wikitest.WithGroups(t, wk, nil, "alice:dev", "bob", "carol:dev")
 	asked := 0
@@ -1130,6 +1150,7 @@ func TestAGroupsIndexIsAFileOfItsOwn(t *testing.T) {
 // wiki without the folder, so neither a ranking nor a typo's suggestion
 // tells that a word is in there.
 func TestAGroupsPagesAreInItsMembersIndexAlone(t *testing.T) {
+	t.Parallel()
 	wk := wikitest.New(t, nil)
 	wikitest.WithGroups(t, wk, map[string][]string{"product": {"dev"}}, "alice:dev", "bob", "carol:dev")
 	shared := []*wiki.SearchDoc{
@@ -1187,6 +1208,7 @@ func TestAGroupsPagesAreInItsMembersIndexAlone(t *testing.T) {
 // members' index alone, and a member who leaves the group no longer has
 // them, though no task changed.
 func TestAGroupsTasksAreInItsMembersIndexAlone(t *testing.T) {
+	t.Parallel()
 	wk := wikitest.New(t, nil)
 	wikitest.WithGroups(t, wk, nil, "alice:hiring", "bob", "carol:hiring")
 	task := func(id string, owner wiki.Owner, words ...string) *wiki.SearchDoc {
@@ -1232,6 +1254,7 @@ func TestAGroupsTasksAreInItsMembersIndexAlone(t *testing.T) {
 // another's private task and pages; and the next search sees a change of
 // the group.
 func TestASearchHidesWhatHiddenDocDoes(t *testing.T) {
+	t.Parallel()
 	wk := wikitest.New(t, nil)
 	wikitest.WithGroups(t, wk, nil, "alice:hiring", "bob", "carol:hiring")
 	task := func(id string, owner wiki.Owner, list string) *wiki.SearchDoc {
@@ -1322,6 +1345,7 @@ var sharedTaskDocs = wiki.DocPlace{Place: wiki.Everyone(), Tasks: true}
 // no file, and to the last number the ranking of a wiki without the shared
 // pages.
 func TestTheSharedIndexIsChosenByItsPlace(t *testing.T) {
+	t.Parallel()
 	wk := wikitest.New(t, nil)
 	wikitest.WithGroups(t, wk, nil, "alice:dev", "bob", "carol:dev")
 	asked := map[string]int{}
@@ -1442,6 +1466,7 @@ func TestTheSharedIndexIsChosenByItsPlace(t *testing.T) {
 // under the visitor's name, were there one) still gives its tasks to no
 // visitor.
 func TestEveryAskerReadsTheIndexesOfTheirPlaces(t *testing.T) {
+	t.Parallel()
 	wk := wikitest.New(t, nil)
 	wikitest.WithGroups(t, wk, map[string][]string{"product": {"dev"}}, "alice:dev,ops", "bob", "carol:dev", "vera:dev", "dana")
 	wk.Settings().Users["vera"].Role, wk.Settings().Users["dana"].Role = wiki.RoleViewer, wiki.RoleAdmin
@@ -1563,6 +1588,7 @@ func TestEveryAskerReadsTheIndexesOfTheirPlaces(t *testing.T) {
 // over what its asker sees finds, whether the shared docs were never
 // there, went, came back, or a start found their file or none.
 func TestTheSharedPlaceWithoutDocsHasNoIndex(t *testing.T) {
+	t.Parallel()
 	wk := wikitest.New(t, nil)
 	wikitest.WithGroups(t, wk, nil, "alice:dev", "bob")
 	doc := func(slug string, words ...string) *wiki.SearchDoc {

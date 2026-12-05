@@ -8,6 +8,7 @@ import (
 
 // An asker put where a name is written reads as the name.
 func TestAnAskerIsWrittenAsItsName(t *testing.T) {
+	t.Parallel()
 	a := wiki.Asker{Name: "alice", ReadOnly: true}
 	if b, _ := json.Marshal(map[string]any{"me": a}); string(b) != `{"me":"alice"}` {
 		t.Errorf("in JSON: %s", b)

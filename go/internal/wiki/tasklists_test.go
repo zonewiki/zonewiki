@@ -36,6 +36,7 @@ func refsOf(lists []ListInfo) []string {
 // is main/<name>); nothing else of that name. A name is refused only for a
 // list of the same space.
 func TestRenameList(t *testing.T) {
+	t.Parallel()
 	wk := testWiki(t, map[string]string{
 		"shopping":            "# Shopping\n\n[[tasks: list=shop view=open]]\n\nAlso [here](/tasks?list=shop&view=open), `[[tasks: list=shop]]`.\n",
 		"other":               "# Other\n\n[[tasks: list=shopping tag=shop]]\n",
@@ -118,6 +119,7 @@ func TestRenameList(t *testing.T) {
 // ApplyListRename writes, in one commit, and the other user's page in
 // Zonewiki's right after.
 func TestAListRenamesPlanWritesNothing(t *testing.T) {
+	t.Parallel()
 	wk := importOpWiki(t)
 	alice := AsUser("alice")
 	mustList(t, wk, "alice", "shop", false)
@@ -240,6 +242,7 @@ func onDisk(t *testing.T, wk *Wiki) map[string]string {
 // tasks go, which registries change (its owner's, and a user's who pinned
 // it), the list gone from them. Applying the plan writes it in one commit.
 func TestAListDeletesPlanWritesNothing(t *testing.T) {
+	t.Parallel()
 	wk := importOpWiki(t)
 	mustList(t, wk, "alice", "shop", false)
 	mustList(t, wk, "alice", "market", false)
@@ -299,6 +302,7 @@ func TestAListDeletesPlanWritesNothing(t *testing.T) {
 // to a shared list only when the delete says share, and with no list named
 // to their user's Inbox; a shared list's then go to #general.
 func TestDeleteList(t *testing.T) {
+	t.Parallel()
 	wk := testWiki(t, nil)
 	withUsers(t, wk, "alice", "bob")
 	for _, l := range []struct {
@@ -405,6 +409,7 @@ func TestDeleteList(t *testing.T) {
 // Pins are the user's own (without users the wiki's): one who set none has
 // none, whatever anyone else pinned.
 func TestPins(t *testing.T) {
+	t.Parallel()
 	wk := testWiki(t, nil)
 	mustList(t, wk, "", "shop", false)
 	mustList(t, wk, "", "work", false)
@@ -460,6 +465,7 @@ func TestPins(t *testing.T) {
 // A new list is pinned for who made it, last (CreateListOp's pin): in their
 // own registry; nobody else's.
 func TestANewListIsPinnedForWhoMadeIt(t *testing.T) {
+	t.Parallel()
 	wk := testWiki(t, nil)
 	pins := func(u string) []string { return refsOf(wk.PinnedLists(AsUser(u), wk.TaskLists(AsUser(u)))) }
 	make := func(user, name string, private bool) {
@@ -491,6 +497,7 @@ func TestANewListIsPinnedForWhoMadeIt(t *testing.T) {
 // The pinned lists in another order: those named first, the rest as they
 // were; nothing is pinned or unpinned by it, and the same order writes nothing.
 func TestPinOrder(t *testing.T) {
+	t.Parallel()
 	wk := testWiki(t, nil)
 	for _, n := range []string{"a", "b", "c", "d"} {
 		if _, err := wk.CreateListOp(Asker{}, n, false, n != "d", "", ""); err != nil {
@@ -569,6 +576,7 @@ func inList(list string, tasks ...*Task) []*Task {
 // wiki whose users were turned on later). A user's own tasks without a list
 // are their Inbox and stay.
 func TestSharedTasksWithoutAListGoToGeneral(t *testing.T) {
+	t.Parallel()
 	wk := testWiki(t, nil)
 	writeRegistry(t, wk, "", `{"lists": [{"name": "work"}], "pinned": ["work"]}`)
 	writeTasks(t, wk, "", oldTask("1", "Loose"), inList("work", oldTask("2", "Report"))[0])
@@ -634,6 +642,7 @@ func TestSharedTasksWithoutAListGoToGeneral(t *testing.T) {
 // anything is written, and the start leaves no mark, so the next one reads
 // the task files again.
 func TestGeneralStopsAtAFileItCantRead(t *testing.T) {
+	t.Parallel()
 	wk := testWiki(t, nil)
 	withUsers(t, wk, "alice")
 	writeTasks(t, wk, "", oldTask("1", "Loose"))
@@ -660,6 +669,7 @@ func TestGeneralStopsAtAFileItCantRead(t *testing.T) {
 // A wiki with users that never had a list or a registry: its shared tasks
 // without a list go to #general at start all the same.
 func TestGeneralInAWikiWithoutARegistry(t *testing.T) {
+	t.Parallel()
 	wk := testWiki(t, nil)
 	withUsers(t, wk, "alice")
 	if err := os.MkdirAll(wk.TaskFiles.Dir(""), 0o777); err != nil {
@@ -685,6 +695,7 @@ func TestGeneralInAWikiWithoutARegistry(t *testing.T) {
 // shared list can't take a name a made space's list has, after the rename
 // too.
 func TestAMadeSpacesListsAreNamedOnlyToWhoSeesThem(t *testing.T) {
+	t.Parallel()
 	wk, _ := configWiki(t, entriesUser("owner", "groups = dev\n")+entriesUser("outsider", "")+"[group dev]\nowners = owner\n")
 	writeSpace(t, wk, "dev", "members = @dev:writes, owner:owns\n")
 	writeSpace(t, wk, "lone", "members = owner:owns\n")
@@ -736,6 +747,7 @@ func TestAMadeSpacesListsAreNamedOnlyToWhoSeesThem(t *testing.T) {
 // with its size too (one folder gone, one of a name as long come), and
 // its lists' names would be shown to everyone for good.
 func TestAMadeSpacesListNamesTakeInANewSpace(t *testing.T) {
+	t.Parallel()
 	wk, _ := configWiki(t, entriesUser("owner", "")+entriesUser("outsider", ""))
 	folder := filepath.Join(wk.Cfg.Data, SpacesDir)
 	for _, dir := range []string{"lone", "temp"} {
@@ -778,6 +790,7 @@ func TestAMadeSpacesListNamesTakeInANewSpace(t *testing.T) {
 // space a commit about one reads as Zonewiki's words, a list made after
 // the names were first read too.
 func TestTheMainSpacesListsAreNamedOnlyToWhoSeesThem(t *testing.T) {
+	t.Parallel()
 	wk, _ := configWiki(t, entriesUser("owner", "")+entriesUser("outsider", ""))
 	writeSpace(t, wk, mainSpaceFile, "members = owner:owns\n")
 	owner, outsider := AsUser("owner"), AsUser("outsider")

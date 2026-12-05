@@ -42,6 +42,7 @@ func dataFile(t *testing.T, wk *Wiki, rel string) (string, bool) {
 // Undo takes it all back (the line off the home, which keeps the text
 // kept first), and undoing that brings it all back.
 func TestImportOpIsOneCommitAndUndoesWhole(t *testing.T) {
+	t.Parallel()
 	wk := importOpWiki(t)
 	if err := os.WriteFile(filepath.Join(wk.Cfg.Data, "index.md"), []byte("# Home\n\nWelcome.\n\n- [[garden]]\n"), 0o666); err != nil {
 		t.Fatal(err) // an auto-save never committed
@@ -119,6 +120,7 @@ func TestImportOpIsOneCommitAndUndoesWhole(t *testing.T) {
 // commit, when it isn't there yet (so the import's undo never deletes a
 // home). Without files the message names only pages.
 func TestImportOpIntoAPlace(t *testing.T) {
+	t.Parallel()
 	wk := importOpWiki(t)
 	plan := vaultPlan("spaces/~alice/vault")
 	if _, err := wk.ImportOp(AsUser("alice"), "spaces/~alice/vault", plan, vaultFiles, "", ""); err != nil {
@@ -158,6 +160,7 @@ func TestImportOpIntoAPlace(t *testing.T) {
 // file (nor the uploads' folder made for them), no commit; files written
 // for pages that writePagesOp then refuses are removed again.
 func TestImportOpIsRefusedWhole(t *testing.T) {
+	t.Parallel()
 	wk := importOpWiki(t)
 	commitPage(t, wk, "taken/a.md", "bob", "Update taken/a")
 	writePageSaying(t, wk, "_assets/pic.png", "an upload of bob's")
@@ -249,6 +252,7 @@ func TestImportOpIsRefusedWhole(t *testing.T) {
 // and not given twice in one import, numbered otherwise; the link to it
 // the place's, percent-encoded; a page's part as a slug takes it.
 func TestImportOptions(t *testing.T) {
+	t.Parallel()
 	wk := importOpWiki(t)
 	writePageSaying(t, wk, "spaces/~alice/_assets/pic.png", "there")
 	if _, err := wk.ImportOptions(AsUser("alice"), "index"); err != nil {
@@ -317,6 +321,7 @@ func TestImportOptions(t *testing.T) {
 }
 
 func TestWithLine(t *testing.T) {
+	t.Parallel()
 	for text, want := range map[string]string{
 		"":                    "- L\n",
 		"# Home\n\n":          "# Home\n\n- L\n",

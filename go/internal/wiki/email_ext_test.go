@@ -15,6 +15,7 @@ import (
 // A mail in the folder: one line of subject, no carriage return, a name
 // that sorts by its time; the 501st is dropped and said so.
 func TestSpoolMail(t *testing.T) {
+	t.Parallel()
 	wk := wikitest.New(t, nil)
 	at := time.Date(2026, 11, 25, 19, 32, 48, 5, time.UTC)
 	wikitest.Set(t, &wk.Clock, func() time.Time { return at })

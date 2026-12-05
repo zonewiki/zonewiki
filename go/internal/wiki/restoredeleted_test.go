@@ -27,6 +27,7 @@ func listedBy(wk *Wiki, slug string) string {
 // to memo-two: the name's history follows draft, but the first memo is
 // listed, and comes back as it was from the list and from the prompt.
 func TestADeletedPageComesBackPastARenameIntoItsName(t *testing.T) {
+	t.Parallel()
 	wk := historyWiki(t)
 	alice := AsUser("alice")
 	commitText(t, wk, "alice", "memo.md", "# Memo\n\nThe first memo.\n", "Create memo")
@@ -63,6 +64,7 @@ func TestADeletedPageComesBackPastARenameIntoItsName(t *testing.T) {
 // that lives on as memo-two; a name only renamed inside its space offers
 // nothing, nor does the rename's commit.
 func TestThePromptOffersWhatTheListOffers(t *testing.T) {
+	t.Parallel()
 	wk := historyWiki(t)
 	alice := AsUser("alice")
 	commitText(t, wk, "alice", "memo.md", "# Memo\n\nThe first memo.\n", "Create memo")
@@ -94,6 +96,7 @@ func TestThePromptOffersWhatTheListOffers(t *testing.T) {
 // move, as the list does, and bob, in ops, brings it back there; carol, in
 // dev alone, may not.
 func TestThePromptOffersAPageMovedOut(t *testing.T) {
+	t.Parallel()
 	wk := historyWiki(t)
 	alice := AsUser("alice")
 	commitText(t, wk, "alice", "spaces/ops/run.md", "# Run\n", "Create run")
@@ -119,6 +122,7 @@ func TestThePromptOffersAPageMovedOut(t *testing.T) {
 // version for carol, who writes there now, as for a commit that took
 // nothing away; no door to the past reads more than the page's history.
 func TestADeletedVersionTheHistoryGivesNoOneStaysUnread(t *testing.T) {
+	t.Parallel()
 	wk := historyWiki(t)
 	carol := AsUser("carol")
 	rel := "ſpaces/dev/p.md"
@@ -152,6 +156,7 @@ func TestADeletedVersionTheHistoryGivesNoOneStaysUnread(t *testing.T) {
 // it), one deleted there since and one deleted in dev's folder are in no
 // Deleted Pages, offered by no prompt and read by no door of the list.
 func TestATasksFilesAreNoDeletedPages(t *testing.T) {
+	t.Parallel()
 	wk := oldLayoutWiki(t)
 	rel := "_tasks/files/t-alice/notes.md"
 	commitFiles(t, wk, "Upload "+rel, map[string]string{rel: "# Hushed\n\nAlice's own.\n"})

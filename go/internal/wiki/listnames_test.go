@@ -134,6 +134,7 @@ func checkNamed(t *testing.T, wk *Wiki) {
 // stays, and its page is named for a look; a next start names nothing
 // again.
 func TestMoveToSpacesNamesListsByAddress(t *testing.T) {
+	t.Parallel()
 	wk := listsLayoutWiki(t)
 	if _, err := startMove(t, wk); err != nil {
 		t.Fatal(err)
@@ -155,6 +156,7 @@ func TestMoveToSpacesNamesListsByAddress(t *testing.T) {
 // The dry run says how many pages and pins the upgrade names the lists on,
 // and which page it leaves for a look.
 func TestMoveToSpacesDryRunNamesLists(t *testing.T) {
+	t.Parallel()
 	wk := listsLayoutWiki(t)
 	before := wikiFiles(t, wk)
 	lines, err := wk.SpacesMoveDryRun()
@@ -176,6 +178,7 @@ func TestMoveToSpacesDryRunNamesLists(t *testing.T) {
 // A start killed after any step of a move that names lists goes on to what
 // one that wasn't killed makes.
 func TestMoveToSpacesNamesListsAfterAKill(t *testing.T) {
+	t.Parallel()
 	whole := listsLayoutWiki(t)
 	if _, err := startMove(t, whole); err != nil {
 		t.Fatal(err)
@@ -202,6 +205,7 @@ func TestMoveToSpacesNamesListsAfterAKill(t *testing.T) {
 // before anything is changed, as a page that can't be read does: but for
 // the spaces' files in .zone/, which a start writes first.
 func TestMoveToSpacesListFileUnreadable(t *testing.T) {
+	t.Parallel()
 	wk := listsLayoutWiki(t)
 	reg := filepath.Join(wk.Cfg.Data, "groups", "dev", "_tasks", "lists.json")
 	if err := os.Remove(reg); err != nil || os.Mkdir(reg, 0o777) != nil || os.WriteFile(filepath.Join(reg, "x"), nil, 0o666) != nil {
@@ -223,6 +227,7 @@ func TestMoveToSpacesListFileUnreadable(t *testing.T) {
 // pages and the pins keep their names (a development wiki of this branch,
 // mended by hand).
 func TestMoveJournalOfAnEarlierBuildNamesNothing(t *testing.T) {
+	t.Parallel()
 	wk := listsLayoutWiki(t)
 	m, err := wk.planSpacesMove(wk.Settings(), 1)
 	if err != nil {
@@ -270,6 +275,7 @@ func lookAfterMove(t *testing.T, _ *Wiki) []string {
 // pin of the main space's gifts and dev's page's shop (dev's, which dev
 // hasn't made yet) stay as they are.
 func TestMoveToSpacesInFormat2NamesNothing(t *testing.T) {
+	t.Parallel()
 	wk := layoutWiki(t, "2")
 	if err := wk.writeMainSpaceAtStart("", true); err != nil {
 		t.Fatal(err)
@@ -298,6 +304,7 @@ func TestMoveToSpacesInFormat2NamesNothing(t *testing.T) {
 // opened her own gifts, opens them after the move too (private/gifts); the
 // dry run counts the task.
 func TestMoveToSpacesNamesListsInTasks(t *testing.T) {
+	t.Parallel()
 	wk := listsLayoutWiki(t)
 	p := filepath.Join(wk.Cfg.Data, "private", "alice", "_tasks", "tasks.json")
 	tasks, err := taskfiles.ReadStrict(p)
@@ -339,6 +346,7 @@ func TestMoveToSpacesNamesListsInTasks(t *testing.T) {
 // reads them, now or later, of the space and its list. The names stay, for
 // a look.
 func TestMoveToSpacesNamesNoSpaceOutsideIt(t *testing.T) {
+	t.Parallel()
 	wk := listsLayoutWiki(t)
 	if _, err := startMove(t, wk); err != nil {
 		t.Fatal(err)
@@ -365,6 +373,7 @@ func TestMoveToSpacesNamesNoSpaceOutsideIt(t *testing.T) {
 // without users there were no private or group lists, so its names meant
 // the main space's lists, as they do now.
 func TestMoveToSpacesAfterUsersCameNamesNothing(t *testing.T) {
+	t.Parallel()
 	wk := listsLayoutWiki(t)
 	users := wk.Settings().Users
 	wk.Settings().Users = nil
@@ -416,6 +425,7 @@ const bothInDev = "[user alice]\npassword = x\ngroups = dev\n[user bob]\npasswor
 // devlist, for a look: who reads it later (a user who comes, one who
 // leaves dev, a visitor once the wiki is public) isn't asked.
 func TestMoveToSpacesNamesNoSpaceOnASharedPageOfItsMembers(t *testing.T) {
+	t.Parallel()
 	wk := formerWiki(t, bothInDev)
 	m, err := wk.planSpacesMove(wk.Settings(), 1)
 	if err != nil || m.newTexts(wk) != nil || !slices.Contains(m.Look, "lists.md") {
@@ -433,6 +443,7 @@ func TestMoveToSpacesNamesNoSpaceOnASharedPageOfItsMembers(t *testing.T) {
 // read where there is no page); the same link in a shared task stays, for
 // a look, though every user is in dev.
 func TestMoveToSpacesNamesASpaceInItsOwnTasks(t *testing.T) {
+	t.Parallel()
 	wk := formerWiki(t, bothInDev)
 	link := "See [devlist](/tasks?list=devlist)"
 	for _, rel := range []string{"groups/dev/_tasks/tasks.json", "_tasks/tasks.json"} {
@@ -460,6 +471,7 @@ func TestMoveToSpacesNamesASpaceInItsOwnTasks(t *testing.T) {
 // A pin of dev's devlist is its user's alone: a member's says dev/devlist,
 // and a non-member's, which named no list before, stays.
 func TestMoveToSpacesNamesAMembersPin(t *testing.T) {
+	t.Parallel()
 	wk := formerWiki(t, "[user alice]\npassword = x\ngroups = dev\n[user bob]\npassword = x\n",
 		"private/alice/_tasks/lists.json", `{"lists": [], "pinned": ["devlist"]}`, "private/alice/index.md", "# Mine\n",
 		"private/bob/_tasks/lists.json", `{"lists": [], "pinned": ["devlist"]}`, "private/bob/index.md", "# Mine\n")
@@ -476,6 +488,7 @@ func TestMoveToSpacesNamesAMembersPin(t *testing.T) {
 // A wiki where only a task's link names a list the old way (no page, no
 // pin) has it named by the move too, and the dry run counts it.
 func TestMoveToSpacesNamesTasksAlone(t *testing.T) {
+	t.Parallel()
 	wk := formerWiki(t, "[user alice]\npassword = x\ngroups = dev\n[user bob]\npassword = x\n",
 		"private/alice/_tasks/lists.json", `{"lists": [{"name": "gifts"}]}`, "private/alice/index.md", "# Mine\n")
 	writeWikiFiles(t, wk, "Page", "lists.md", "# Lists\n")
@@ -525,6 +538,7 @@ func listNameSaid(t *testing.T, wk *Wiki) []string {
 // doesn't make dev's gifts what his pin named). The dry run says what the
 // start does.
 func TestMoveToSpacesNamesByWhatAnOwnerSawBefore(t *testing.T) {
+	t.Parallel()
 	wk := formerWiki(t, "[user alice]\npassword = x\ngroups = dev\n[user bob]\npassword = x\n[group dev]\nowners = bob\n",
 		"groups/dev/_tasks/lists.json", `{"lists": [{"name": "devlist"}, {"name": "gifts"}]}`,
 		"private/bob/_tasks/lists.json", `{"lists": [], "pinned": ["gifts"]}`, "private/bob/index.md", "# Mine\n")
@@ -548,6 +562,7 @@ func TestMoveToSpacesNamesByWhatAnOwnerSawBefore(t *testing.T) {
 // the shared ones to bob is named by bob's alone in both, and the dry run
 // says what the start does.
 func TestMoveToSpacesDryRunCountsReadersAsTheStart(t *testing.T) {
+	t.Parallel()
 	wk := formerWiki(t, "[user alice]\npassword = x\ndisabled = yes\n[user bob]\npassword = x\n",
 		"private/alice/_tasks/lists.json", `{"lists": [{"name": "gifts"}]}`, "private/alice/index.md", "# Mine\n",
 		"links.md", "# Links\n\n[Gifts](/tasks?list=gifts)\n")
@@ -566,6 +581,7 @@ func TestMoveToSpacesDryRunCountsReadersAsTheStart(t *testing.T) {
 // gifts to alice, in dev, and none of dev's to bob, its owner, so the page
 // is named for a look in both.
 func TestMoveToSpacesDryRunCountsAnOwnerAsTheStart(t *testing.T) {
+	t.Parallel()
 	wk := formerWiki(t, "[user alice]\npassword = x\ngroups = dev\n[user bob]\npassword = x\n[group dev]\nowners = bob\n",
 		"groups/dev/_tasks/lists.json", `{"lists": [{"name": "devlist"}, {"name": "gifts"}]}`,
 		"groups/dev/gifts.md", "# Gifts\n\n[[tasks: list=gifts]]\n")
@@ -584,6 +600,7 @@ func TestMoveToSpacesDryRunCountsAnOwnerAsTheStart(t *testing.T) {
 // dev's file says dev/devlist, the one in the main space's keeps devlist,
 // so no made space's name is written into a file outside the space.
 func TestMoveToSpacesNamesATaskInTwoSpacesEachByItsOwn(t *testing.T) {
+	t.Parallel()
 	wk := formerWiki(t, bothInDev)
 	link := "See [devlist](/tasks?list=devlist)"
 	for _, rel := range []string{"groups/dev/_tasks/tasks.json", "_tasks/tasks.json"} {
@@ -610,6 +627,7 @@ func TestMoveToSpacesNamesATaskInTwoSpacesEachByItsOwn(t *testing.T) {
 // bob the main space's, so it is left for a look, and alice's pin of
 // general names dev's general after the upgrade, as it did before.
 func TestMoveToSpacesNamesAGroupsGeneralAsBeforeSpaces(t *testing.T) {
+	t.Parallel()
 	wk := formerWiki(t, "[user alice]\npassword = x\ngroups = dev\n[user bob]\npassword = x\n",
 		"_tasks/lists.json", `{"lists": [{"name": "shop"}, {"name": "general"}]}`,
 		"groups/dev/_tasks/lists.json", `{"lists": [{"name": "devlist"}, {"name": "general"}]}`,
@@ -631,6 +649,7 @@ func TestMoveToSpacesNamesAGroupsGeneralAsBeforeSpaces(t *testing.T) {
 // tasks' links are named as anyone's, alice's shared/gifts (the shared
 // gifts, no address now) as gifts.
 func TestMoveToSpacesNamesTasksOfAUserWithoutLists(t *testing.T) {
+	t.Parallel()
 	wk := formerWiki(t, "[user alice]\npassword = x\n[user bob]\npassword = x\n", "private/alice/index.md", "# Mine\n")
 	p := filepath.Join(wk.Cfg.Data, "private", "alice", "_tasks", "tasks.json")
 	tasks := []*Task{{ID: "t-inbox", Title: "Buy", Description: "From [the gifts](/tasks?list=shared/gifts)", CreatedAt: "2026-01-02T10:00:00"}}

@@ -8,6 +8,7 @@ import (
 // ZONE_MAIL_SPOOL is a way to send mail by itself: with it mail is on, and
 // a mail server beside it is refused.
 func TestLoadMailSpool(t *testing.T) {
+	t.Parallel()
 	m, err := LoadMail(envMap{"ZONE_MAIL_SPOOL": "1"}.get)
 	if err != nil || !m.Spool || !m.On() || m.Host != "" {
 		t.Errorf("spool: %v %+v", err, m)

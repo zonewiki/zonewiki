@@ -46,6 +46,7 @@ func TestTriesAtOnceAreCountedOneByOne(t *testing.T) {
 }
 
 func TestLongestWaitIsAnHour(t *testing.T) {
+	t.Parallel()
 	wk := wiki.NewWiki()
 	th := wiki.NewThrottle()
 	for range 30 {
@@ -57,6 +58,7 @@ func TestLongestWaitIsAnHour(t *testing.T) {
 }
 
 func TestQuietClientsAreForgotten(t *testing.T) {
+	t.Parallel()
 	wk := wiki.NewWiki()
 	at := wikitest.Clock(t, wk, time.Unix(1_000_000, 0))
 	th := wiki.NewThrottle()
@@ -75,6 +77,7 @@ func TestQuietClientsAreForgotten(t *testing.T) {
 // as oneself between guesses at someone else's password forgets none of
 // them (it used to clear the client: unlimited guesses for any user).
 func TestARightTryClearsOnlyItsAccount(t *testing.T) {
+	t.Parallel()
 	wk := wiki.NewWiki()
 	wikitest.Clock(t, wk, time.Unix(1_000_000, 0))
 	th := wiki.NewThrottle()
@@ -102,6 +105,7 @@ func TestARightTryClearsOnlyItsAccount(t *testing.T) {
 // every try of it waits, whatever name it is for, and a right one doesn't
 // clear the total.
 func TestNamesSprayedCountTogether(t *testing.T) {
+	t.Parallel()
 	wk := wiki.NewWiki()
 	at := wikitest.Clock(t, wk, time.Unix(1_000_000, 0))
 	th := wiki.NewThrottle()
@@ -137,6 +141,7 @@ func TestNamesSprayedCountTogether(t *testing.T) {
 // whenever it may: for one account, and over ever new names (or signing in
 // as itself between guesses, which the account's count ignores).
 func TestGuessesInADay(t *testing.T) {
+	t.Parallel()
 	wk := wiki.NewWiki()
 	count := func(next func(i int) string) int {
 		at := wikitest.Clock(t, wk, time.Unix(1_000_000, 0))
@@ -162,6 +167,7 @@ func TestGuessesInADay(t *testing.T) {
 }
 
 func TestHostName(t *testing.T) {
+	t.Parallel()
 	for in, want := range map[string]string{
 		"Wiki.Example.org:443": "wiki.example.org", "[::1]:5000": "[::1]", "leaf.home.arpa": "leaf.home.arpa",
 	} {
@@ -172,6 +178,7 @@ func TestHostName(t *testing.T) {
 }
 
 func TestSecretKeyIsMadeOnceAndKept(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	key := wiki.SecretKey(dir)
 	path := filepath.Join(dir, ".zone", "secret_key")
@@ -186,6 +193,7 @@ func TestSecretKeyIsMadeOnceAndKept(t *testing.T) {
 }
 
 func TestSecretKeyWithoutAWritableWiki(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	_ = os.WriteFile(filepath.Join(dir, ".zone"), []byte("not a folder"), 0o666)
 	first, second := wiki.SecretKey(dir), wiki.SecretKey(dir)
@@ -195,6 +203,7 @@ func TestSecretKeyWithoutAWritableWiki(t *testing.T) {
 }
 
 func TestLoadConfig(t *testing.T) {
+	t.Parallel()
 	wk := wiki.NewWiki()
 	dir := t.TempDir()
 	env := func(kv ...string) func(string) string {
@@ -253,12 +262,14 @@ func TestLoadConfig(t *testing.T) {
 }
 
 func TestVersionIsSemver(t *testing.T) {
+	t.Parallel()
 	if !regexp.MustCompile(`^\d+\.\d+\.\d+(-dev)?$`).MatchString(wiki.Version) {
 		t.Errorf("version %q", wiki.Version)
 	}
 }
 
 func TestUploadNames(t *testing.T) {
+	t.Parallel()
 	for in, want := range map[string]string{"a/b.png": "b.png", "..": "..", "x/": "x", ".": "", "": ""} {
 		if got := wiki.BaseName(in); got != want {
 			t.Errorf("BaseName(%q) = %q", in, got)

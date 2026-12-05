@@ -29,6 +29,7 @@ func TestSemanticFromEnv(t *testing.T) {
 // semantic-min-score in the settings file overrides the model's floor, as
 // it reloads.
 func TestSearchFloor(t *testing.T) {
+	t.Parallel()
 	wk := wikitest.New(t, nil)
 	x := wikitest.SemanticIndex(t, wk)
 	if x.LookupFloor() != 0.5 {
@@ -42,6 +43,7 @@ func TestSearchFloor(t *testing.T) {
 }
 
 func TestSemanticText(t *testing.T) {
+	t.Parallel()
 	wk := wikitest.New(t, nil)
 	// Tasks embeds are markup: pages of only an embed were each other's closest match.
 	_, body := wk.SemanticText("# Zonewiki\n\nNotes [[Tasks: tag=leaf view=open]] here.\n\n[[tasks:]]\n", "leaf")
@@ -58,6 +60,7 @@ func TestSemanticText(t *testing.T) {
 }
 
 func TestFuse(t *testing.T) {
+	t.Parallel()
 	if got := textsearch.Fuse([][]string{{"a", "b"}, {"c", "b"}}); got[0] != "b" {
 		t.Errorf("in both lists wins: %q", got)
 	}
@@ -72,6 +75,7 @@ func TestFuse(t *testing.T) {
 // .zone/ (the cache, the session key, the settings file) is in
 // .git/info/exclude, once.
 func TestExcludeFromGit(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	wiki.ExcludeState(dir)
 	if wiki.Exists(filepath.Join(dir, ".git")) {

@@ -7,6 +7,7 @@ import (
 )
 
 func TestParseSize(t *testing.T) {
+	t.Parallel()
 	for s, want := range map[string]int64{
 		"300": 300, "300 bytes": 300, "1b": 1, "512KB": 512 << 10, "25MB": 25 << 20, "25 mb": 25 << 20,
 		"5GB": 5 << 30, "1.5GB": 3 << 29, "2TB": 2 << 40, " 100MB ": 100 << 20,
@@ -23,6 +24,7 @@ func TestParseSize(t *testing.T) {
 }
 
 func TestFormatSize(t *testing.T) {
+	t.Parallel()
 	for n, want := range map[int64]string{
 		512: "512 bytes", 1 << 10: "1 KB", 100 << 20: "100 MB", 3 << 29: "1.5 GB", 5 << 30: "5 GB",
 		5<<30 - 1<<20: "5.0 GB", 2 << 40: "2 TB",
@@ -34,6 +36,7 @@ func TestFormatSize(t *testing.T) {
 }
 
 func TestSizeSettings(t *testing.T) {
+	t.Parallel()
 	load := func(text string) (*wiki.Settings, error) {
 		t.Helper()
 		f, err := wiki.ParseConfig(text)

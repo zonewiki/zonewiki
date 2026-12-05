@@ -8,6 +8,7 @@ import (
 // PageSeenBy and GroupTitle, which say a page's place by its slug, for each
 // kind of place and spelling, with users and without.
 func TestWhoSeesAPageInWords(t *testing.T) {
+	t.Parallel()
 	wk := wikitest.New(t, nil)
 	slugs := []string{"notes/x", "index", "spaces/~alice/x", "spaces/~alice/index", "Spaces/~Alice/x", "spaces/~bob/../~alice/x",
 		"spaces/~bob/x", "spaces/~zed/x", "spaces/~x", "private", "spaces/dev/x", "spaces/dev/index", "Spaces/Dev/x",

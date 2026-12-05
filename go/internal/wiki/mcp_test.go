@@ -31,6 +31,7 @@ func TestQueryLogMovesAsideWhenFull(t *testing.T) {
 // tasks' titles), what a user has seen, the semantic cache's pages, who
 // pasted a file for a task not made yet.
 func TestStateWithUsersWordsIsOwnerOnly(t *testing.T) {
+	t.Parallel()
 	wk := wikitest.New(t, map[string]string{"golf": "# Golf\n"})
 	wk.Settings().QueryLog = true
 	old := filepath.Join(filepath.Dir(wk.QueryLogPath()), "queries.jsonl")
@@ -74,6 +75,7 @@ func TestGrepTimeout(t *testing.T) {
 // git grep is told folders as patterns: one whose name holds a wildcard is
 // itself, and what is below Zonewiki's own folders (_…, .…) isn't searched.
 func TestGrepFoldersAreThemselves(t *testing.T) {
+	t.Parallel()
 	wk := wikitest.New(t, map[string]string{"top": "needle", "a[1]*?/x": "needle", "a1/x": "hay", "notes/_drafts/y": "needle",
 		"notes/.old/z": "needle", "notes/n": "needle"})
 	wk.Cfg.GitEnabled = true

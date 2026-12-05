@@ -19,6 +19,7 @@ func writeFormatFile(t *testing.T, wk *Wiki, text string) {
 // What .zone-format says: a number, or nothing (a new wiki). A
 // file that says anything else, or a format a newer Zonewiki wrote, is refused.
 func TestWikiFormatRead(t *testing.T) {
+	t.Parallel()
 	wk := testWiki(t, nil)
 	if n, err := wk.checkWikiFormat(); n != 0 || err != nil {
 		t.Errorf("without the file: %d, %v", n, err)
@@ -48,6 +49,7 @@ func TestWikiFormatRead(t *testing.T) {
 // places, its view=focus and a registry's version stay as written. A start
 // that finds the file changes nothing.
 func TestWikiFormatNoted(t *testing.T) {
+	t.Parallel()
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
 	}

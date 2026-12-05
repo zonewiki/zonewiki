@@ -198,6 +198,7 @@ func gitOut(wk *Wiki, args ...string) string { return strings.TrimSpace(wk.RunGi
 // (alice's uncommitted text committed first, in her name); what can be no
 // place stays, and a second start does nothing.
 func TestMoveToSpaces(t *testing.T) {
+	t.Parallel()
 	wk := oldLayoutWiki(t)
 	before := gitOut(wk, "rev-parse", "HEAD")
 	format, err := startMove(t, wk)
@@ -341,6 +342,7 @@ func TestMoveToSpaces(t *testing.T) {
 // What would make the move wrong stops the start with what to rename, and
 // changes nothing.
 func TestMoveToSpacesStops(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		name, make, want string
 	}{
@@ -390,6 +392,7 @@ func TestMoveToSpacesStops(t *testing.T) {
 // zonewiki upgrade --dry-run says what the start would do, and changes
 // nothing: not the files, not .zone/, not the history.
 func TestMoveToSpacesDryRun(t *testing.T) {
+	t.Parallel()
 	wk := oldLayoutWiki(t)
 	before := wikiFiles(t, wk)
 	lines, err := wk.SpacesMoveDryRun()
@@ -455,6 +458,7 @@ func formatGuards(t *testing.T, wk *Wiki, when string) {
 // wasn't killed makes, in the same one commit; .zone-format on disk says 2
 // all along once anything lies in spaces/.
 func TestMoveToSpacesResumesAtEveryPoint(t *testing.T) {
+	t.Parallel()
 	whole := oldLayoutWiki(t)
 	if _, err := startMove(t, whole); err != nil {
 		t.Fatal(err)
@@ -513,6 +517,7 @@ func TestMoveToSpacesResumesAtEveryPoint(t *testing.T) {
 // and before the commit goes on too: the journal, not the number on disk,
 // says a move is under way.
 func TestMoveToSpacesResumesAFailedCommit(t *testing.T) {
+	t.Parallel()
 	whole := oldLayoutWiki(t)
 	if _, err := startMove(t, whole); err != nil {
 		t.Fatal(err)
@@ -543,6 +548,7 @@ func TestMoveToSpacesResumesAFailedCommit(t *testing.T) {
 // written over with the journal's text: that start stops and names it, and
 // the one after keeps the change and finishes the move.
 func TestMoveToSpacesKeepsAnEditBetweenStarts(t *testing.T) {
+	t.Parallel()
 	wk := oldLayoutWiki(t)
 	m := beginMove(t, wk)
 	for _, step := range wk.spacesSteps(m)[:3] { // the format, the spaces' files, the folders
@@ -577,6 +583,7 @@ func TestMoveToSpacesKeepsAnEditBetweenStarts(t *testing.T) {
 // start, which moves her old folder into it, file by file. A path in both
 // stops it, naming the path.
 func TestMoveToSpacesAfterUsersCame(t *testing.T) {
+	t.Parallel()
 	for _, collide := range []bool{false, true} {
 		wk := oldLayoutWiki(t)
 		users := wk.Settings().Users
@@ -615,6 +622,7 @@ func TestMoveToSpacesAfterUsersCame(t *testing.T) {
 // groups/ whole to spaces/ whole (the folders of users and groups made
 // later too: never fewer hidden than before).
 func TestMoveToSpacesNoshare(t *testing.T) {
+	t.Parallel()
 	wk := oldLayoutWiki(t)
 	wk.Settings().NoshareFolder = []string{"private/", "groups/", "private/alice/"}
 	if _, err := startMove(t, wk); err != nil {
@@ -633,6 +641,7 @@ func TestMoveToSpacesNoshare(t *testing.T) {
 // A link named private or groups (at the top, or inside them) is never
 // followed: what it leads to stays where it is, and the link too.
 func TestMoveToSpacesLeavesLinks(t *testing.T) {
+	t.Parallel()
 	wk := oldLayoutWiki(t)
 	outside := t.TempDir()
 	if err := os.MkdirAll(filepath.Join(outside, "carol"), 0o777); err != nil {
@@ -660,6 +669,7 @@ func TestMoveToSpacesLeavesLinks(t *testing.T) {
 // A relative link from a moved page, or a shared one, to an upload of a
 // moved folder is re-pointed to where the upload is now.
 func TestMoveToSpacesRelativeUploadLinks(t *testing.T) {
+	t.Parallel()
 	wk := oldLayoutWiki(t)
 	for rel, text := range map[string]string{"private/alice/rel.md": "![q](../../groups/dev/_assets/chart.png) ![p](_assets/photo.png)\n",
 		"notes/rel.md": "![q](../groups/dev/_assets/chart.png)\n"} {
@@ -685,6 +695,7 @@ func TestMoveToSpacesRelativeUploadLinks(t *testing.T) {
 // as spacesFormat at once, one with something to move is moved at its next
 // start; a new wiki with users goes straight to spacesFormat.
 func TestMoveToSpacesFormats(t *testing.T) {
+	t.Parallel()
 	wk := oldLayoutWiki(t)
 	coming := &Settings{Users: wk.Settings().Users, Owners: wk.Settings().Owners}
 	wk.Settings().Users = nil
@@ -784,6 +795,7 @@ func layoutWiki(t *testing.T, format string, files ...string) *Wiki {
 // .zone-format that has such folders and nothing in spaces/ (a wiki served
 // before the format file, which came after private folders).
 func TestMoveToSpacesLeavesTheNewLayout(t *testing.T) {
+	t.Parallel()
 	newPages := []string{"spaces/~alice/plan.md", "# Plan\n", "spaces/dev/roadmap.md", "# Roadmap\n", "spaces/~ghost/x.md", "# X\n"}
 	for _, c := range []struct {
 		name, format string
@@ -839,6 +851,7 @@ func TestMoveToSpacesLeavesTheNewLayout(t *testing.T) {
 // nothing in spaces/ is one an earlier Zonewiki served before it wrote the
 // format file: its folders move.
 func TestMoveToSpacesTakesAWikiFromBeforeTheFormatFile(t *testing.T) {
+	t.Parallel()
 	wk := layoutWiki(t, "", "private/alice/plan.md", "# Plan\n", "groups/dev/roadmap.md", "# Roadmap\n", "index.md", "[[private/alice/plan]]\n")
 	if format, err := startMove(t, wk); err != nil || format != spacesFormat {
 		t.Fatalf("the start: %d, %v", format, err)
@@ -869,6 +882,7 @@ func usersCameWiki(t *testing.T) *Wiki {
 // says an earlier format: the first users that come while Zonewiki runs
 // bring format 2 at once, on disk and in the history, whatever is to move.
 func TestMoveToSpacesUsersCameWritesTheFormat(t *testing.T) {
+	t.Parallel()
 	for _, files := range [][]string{nil, {"spaces/vienna/office.md", "# O\n"}} {
 		wk := layoutWiki(t, "1", append([]string{"private/alice/diary.md", "# D\n"}, files...)...)
 		users := wk.Settings().Users
@@ -889,6 +903,7 @@ func TestMoveToSpacesUsersCameWritesTheFormat(t *testing.T) {
 // half-way through the pages, inside the tasks' rewrite, inside .zone/'s
 // step; each to the same tree and history as a start that wasn't killed.
 func TestMoveToSpacesResumesInsideASteps(t *testing.T) {
+	t.Parallel()
 	whole := usersCameWiki(t)
 	if _, err := startMove(t, whole); err != nil {
 		t.Fatal(err)
@@ -946,6 +961,7 @@ func TestMoveToSpacesResumesInsideASteps(t *testing.T) {
 // a hand edit then leave the edit as ordinary uncommitted work, not a
 // second commit of the move.
 func TestMoveToSpacesMendedAndAfterTheCommit(t *testing.T) {
+	t.Parallel()
 	wk := usersCameWiki(t)
 	m := beginMove(t, wk)
 	_ = wk.spacesSteps(m)[0]()
@@ -983,6 +999,7 @@ func TestMoveToSpacesMendedAndAfterTheCommit(t *testing.T) {
 // is committed first in her name; her home there as Zonewiki made it
 // gives way to her old one; a home she changed is a path in both.
 func TestMoveToSpacesMergesHersAsHers(t *testing.T) {
+	t.Parallel()
 	wk := usersCameWiki(t)
 	p := filepath.Join(wk.Cfg.Data, "spaces/~alice/new-here.md")
 	_ = os.WriteFile(p, []byte("# P\n\nalice's unsaved private words\n"), 0o666)
@@ -1010,6 +1027,7 @@ func TestMoveToSpacesMergesHersAsHers(t *testing.T) {
 // whenever the wiki comes to format 2, also with nothing to move; the old
 // ones stay, for the history.
 func TestMoveToSpacesNoshareByName(t *testing.T) {
+	t.Parallel()
 	wk := layoutWiki(t, "1", "index.md", "# Home\n")
 	wk.Settings().NoshareFolder = []string{"private/", "private/alice/x/", "groups/dev/"}
 	if format, err := startMove(t, wk); err != nil || format != 2 {
@@ -1032,6 +1050,7 @@ func TestMoveToSpacesNoshareByName(t *testing.T) {
 // private/ has folders is taken for one in the layout of spaces/, and says
 // so loudly; the mark (a file the host makes) has them moved.
 func TestMoveToSpacesNoFormatFileStaysUnlessAsked(t *testing.T) {
+	t.Parallel()
 	wk := layoutWiki(t, "", "private/alice/diary.md", "# D\n", "spaces/dev/office.md", "# O\n")
 	lines, err := wk.SpacesMoveDryRun()
 	if err != nil || !strings.Contains(strings.Join(lines, "\n"), "NOT MOVED") || !strings.Contains(strings.Join(lines, "\n"), "spaces-move-due") {
@@ -1051,6 +1070,7 @@ func TestMoveToSpacesNoFormatFileStaysUnlessAsked(t *testing.T) {
 // Links the move re-points beside a rename's: an image's link in angle
 // brackets, and a reference's definition, relative to a moved file.
 func TestMoveToSpacesImageAndReferenceLinks(t *testing.T) {
+	t.Parallel()
 	wk := oldLayoutWiki(t)
 	shared := "![r][ref]\n\n[ref]: ../groups/dev/_assets/chart.png\n\n![a](<../groups/dev/_assets/chart.png>)\n\n<img src=\"../groups/dev/_assets/chart.png\">\n"
 	if err := os.WriteFile(filepath.Join(wk.Cfg.Data, "notes/links.md"), []byte(shared), 0o666); err != nil {
@@ -1068,6 +1088,7 @@ func TestMoveToSpacesImageAndReferenceLinks(t *testing.T) {
 // A hook that refuses every commit: the start says that a commit by hand,
 // of what it names, lets it go on.
 func TestMoveToSpacesHookRefuses(t *testing.T) {
+	t.Parallel()
 	wk := oldLayoutWiki(t)
 	beginMove(t, wk)
 	hook := filepath.Join(wk.Cfg.Data, ".git", "hooks", "pre-commit")
@@ -1087,6 +1108,7 @@ func TestMoveToSpacesHookRefuses(t *testing.T) {
 // A repository the host made (git init) and never committed in: the move
 // is its first commit after the start's own.
 func TestMoveToSpacesUnbornHead(t *testing.T) {
+	t.Parallel()
 	wk, _ := configWiki(t, "[group ops]\n[user bob]\npassword = "+HashPassword("bob-pw")+"\n")
 	for rel, text := range map[string]string{"groups/ops/notes.md": "# Ops\n", "index.md": "[[groups/ops/notes]]\n", ".zone-format": "1\n"} {
 		p := filepath.Join(wk.Cfg.Data, filepath.FromSlash(rel))
@@ -1109,6 +1131,7 @@ func TestMoveToSpacesUnbornHead(t *testing.T) {
 
 // The dry run with the mark, and with a journal, changes nothing.
 func TestMoveToSpacesDryRunStates(t *testing.T) {
+	t.Parallel()
 	wk := usersCameWiki(t)
 	before := wikiFiles(t, wk)
 	if lines, err := wk.SpacesMoveDryRun(); err != nil || !strings.Contains(strings.Join(lines, "\n"), "into what is there already in spaces/~alice/") {
@@ -1130,6 +1153,7 @@ func TestMoveToSpacesDryRunStates(t *testing.T) {
 // may hold one, in every state it reports, one the move takes by its path
 // after the move too, and changes nothing.
 func TestMoveToSpacesDryRunNamesStrayMarks(t *testing.T) {
+	t.Parallel()
 	dryRun := func(t *testing.T, wk *Wiki, want ...string) {
 		t.Helper()
 		before := wikiFiles(t, wk)
@@ -1176,6 +1200,7 @@ func TestMoveToSpacesDryRunNamesStrayMarks(t *testing.T) {
 // and by the page lying now where it became, never by a file lying at the
 // old path: a tag there hides nothing, and its absence shows nothing.
 func TestPastNoshareReadsNothingAtTheOldPath(t *testing.T) {
+	t.Parallel()
 	wk := layoutWiki(t, "2", "private/alice/x.md", "---\ntags: [noshare]\n---\n# X\n", "private/alice/y.md", "# Y\n",
 		"spaces/~alice/y.md", "---\ntags: [noshare]\n---\n# Y\n")
 	wk.Settings().NoshareTags = map[string]bool{"noshare": true}
@@ -1189,6 +1214,7 @@ func TestPastNoshareReadsNothingAtTheOldPath(t *testing.T) {
 
 // usersCame's noshare change is overwritten by the stale settings.
 func TestMoveToSpacesNoshareInEffectAfterUsersCame(t *testing.T) {
+	t.Parallel()
 	hash := HashPassword("pw")
 	wk, path := configWiki(t, "password = "+hash+"\nnoshare = private/\n")
 	p := filepath.Join(wk.Cfg.Data, "private/alice/diary.md")
@@ -1216,6 +1242,7 @@ func TestMoveToSpacesNoshareInEffectAfterUsersCame(t *testing.T) {
 
 // a format-1 wiki where someone made a shared spaces/~bob/ page on main.
 func TestMoveToSpacesFormat1StopsForAnythingInSpaces(t *testing.T) {
+	t.Parallel()
 	wk := layoutWiki(t, "1", "private/alice/diary.md", "# Diary\n", "spaces/~bob/note.md", "# planted by alice on main\n",
 		"spaces/vienna/office.md", "# shared office\n")
 	format, err := startMove(t, wk)
@@ -1231,6 +1258,7 @@ func TestMoveToSpacesFormat1StopsForAnythingInSpaces(t *testing.T) {
 
 // no git: a start killed inside the merge drops the journal at the next start.
 func TestMoveToSpacesResumesWithoutGit(t *testing.T) {
+	t.Parallel()
 	wk := oldLayoutWiki(t)
 	m := beginMove(t, wk)
 	_ = wk.spacesSteps(m)[0]()
@@ -1254,6 +1282,7 @@ func TestMoveToSpacesResumesWithoutGit(t *testing.T) {
 
 // spacesCommitted true before the commit: untracked group folder merged into a committed place.
 func TestMoveToSpacesNotCommittedBeforeItsCommit(t *testing.T) {
+	t.Parallel()
 	wk := layoutWiki(t, "1", "index.md", "# H\n\n[[groups/dev/roadmap]]\n", "groups/dev/roadmap.md", "# R\n")
 	wk.RunGit("rm", "-r", "-q", "--cached", "groups/dev")
 	wk.RunGit("commit", "-q", "-m", "untrack dev")
@@ -1285,6 +1314,7 @@ func TestMoveToSpacesNotCommittedBeforeItsCommit(t *testing.T) {
 
 // a folder holding only a git-ignored file wedges every start.
 func TestMoveToSpacesIgnoredOnlyFolder(t *testing.T) {
+	t.Parallel()
 	wk := layoutWiki(t, "1", "private/alice/a.md", "# A\n")
 	_ = os.WriteFile(filepath.Join(wk.Cfg.Data, ".git/info/exclude"), []byte("/.zone/*\n.DS_Store\n"), 0o666)
 	_ = os.MkdirAll(filepath.Join(wk.Cfg.Data, "private/ghost"), 0o777)
@@ -1302,6 +1332,7 @@ func TestMoveToSpacesIgnoredOnlyFolder(t *testing.T) {
 // they bring is the one written on: one the same change set is kept, with
 // its folders in spaces/ added.
 func TestMoveToSpacesNoshareOfTheChangeKept(t *testing.T) {
+	t.Parallel()
 	hash := HashPassword("pw")
 	wk, path := configWiki(t, "password = "+hash+"\nnoshare = private/\n")
 	_ = os.WriteFile(wk.formatPath(), []byte("1\n"), 0o666)
@@ -1320,6 +1351,7 @@ func TestMoveToSpacesNoshareOfTheChangeKept(t *testing.T) {
 // take effect (the settings from before stay, the error said as a broken
 // settings file's), and a start with users stops.
 func TestMoveToSpacesNeedsTheFormatWritten(t *testing.T) {
+	t.Parallel()
 	hash := HashPassword("pw")
 	wk, path := configWiki(t, "password = "+hash+"\n")
 	if err := os.MkdirAll(filepath.Join(wk.formatPath(), "x"), 0o777); err != nil { // a folder where the file goes
@@ -1340,6 +1372,7 @@ func TestMoveToSpacesNeedsTheFormatWritten(t *testing.T) {
 
 // A footnote's definition ([^1]: …) is no reference's: the move leaves it.
 func TestMoveToSpacesLeavesFootnotes(t *testing.T) {
+	t.Parallel()
 	wk := oldLayoutWiki(t)
 	text := "a[^1]\n\n[^1]: ../groups/dev/_assets/chart.png\n"
 	if err := os.WriteFile(filepath.Join(wk.Cfg.Data, "notes/foot.md"), []byte(text), 0o666); err != nil {
@@ -1356,6 +1389,7 @@ func TestMoveToSpacesLeavesFootnotes(t *testing.T) {
 // A journal that can't be read is taken from the one before it, which the
 // journal keeps when it is written again.
 func TestMoveToSpacesJournalKeepsTheOneBefore(t *testing.T) {
+	t.Parallel()
 	wk := oldLayoutWiki(t)
 	m := beginMove(t, wk)
 	if err := wk.writeSpacesJournal(m); err != nil { // written again (a page kept): the one before is kept
@@ -1388,6 +1422,7 @@ func fix4Users(t *testing.T, noshare string) (*Wiki, string, string) {
 // reload's read and its write of noshare, is neither written over nor taken
 // unchecked; the next look takes it through the checks.
 func TestMoveToSpacesReloadTakesOnlyCheckedSettings(t *testing.T) {
+	t.Parallel()
 	wk, path, withAlice := fix4Users(t, "private/")
 	if err := os.WriteFile(path, []byte(withAlice), 0o600); err != nil {
 		t.Fatal(err)
@@ -1424,6 +1459,7 @@ func formatUnwritable(t *testing.T, wk *Wiki) {
 // writes no mark of a move due, as the mark is written only once the
 // format is on disk.
 func TestMoveToSpacesRefusedChangeIsTold(t *testing.T) {
+	t.Parallel()
 	wk, path := configWiki(t, "noshare = private/\n")
 	writeTestPage(t, wk, "private/alice/diary.md")
 	_ = os.WriteFile(wk.formatPath(), []byte("1\n"), 0o666)
@@ -1445,6 +1481,7 @@ func TestMoveToSpacesRefusedChangeIsTold(t *testing.T) {
 // The NOT MOVED line says whose what lies in spaces/ is by the settings
 // that are coming, not those still in effect.
 func TestMoveToSpacesNotMovedSaysWhoseByTheComingSettings(t *testing.T) {
+	t.Parallel()
 	wk := layoutWiki(t, "", "private/alice/x.md", "# X\n", "spaces/~alice/y.md", "# Y\n")
 	coming := wk.Settings()
 	wk.Current.Store(&Settings{})
@@ -1458,6 +1495,7 @@ func TestMoveToSpacesNotMovedSaysWhoseByTheComingSettings(t *testing.T) {
 // the journal is stale, and the wiki is judged afresh by its format, so it
 // is moved again; with users the start never ends with format < 2 on disk.
 func TestMoveToSpacesAfterTheCommitWasReverted(t *testing.T) {
+	t.Parallel()
 	wk := oldLayoutWiki(t)
 	m := beginMove(t, wk)
 	for _, step := range wk.spacesSteps(m)[:8] {
@@ -1479,6 +1517,7 @@ func TestMoveToSpacesAfterTheCommitWasReverted(t *testing.T) {
 // noshare's folders that can't be said in spaces/ at a start stop it, as
 // at a reload.
 func TestMoveToSpacesNoshareFailsAtStart(t *testing.T) {
+	t.Parallel()
 	wk := layoutWiki(t, "1", "index.md", "# H\n")
 	wk.Settings().NoshareFolder = []string{"private/"}
 	if err := os.MkdirAll(wk.ConfigPath()+".lock/x", 0o777); err != nil { // the settings file can't be written
@@ -1571,6 +1610,7 @@ func TestMoveToSpacesEmptyJournalStartsOver(t *testing.T) {
 // The journal's .before left by a kill after the journal went is removed
 // at the next start.
 func TestMoveToSpacesRemovesAStaleBefore(t *testing.T) {
+	t.Parallel()
 	wk := oldLayoutWiki(t)
 	if _, err := startMove(t, wk); err != nil {
 		t.Fatal(err)
@@ -1588,6 +1628,7 @@ func TestMoveToSpacesRemovesAStaleBefore(t *testing.T) {
 // with what to mend, and the journal stays. So too where the format file
 // says the old format again: git shows the folders moved.
 func TestMoveToSpacesEmptyJournalAfterTheFoldersMoved(t *testing.T) {
+	t.Parallel()
 	for _, oldFormat := range []bool{false, true} {
 		wk := oldLayoutWiki(t)
 		was, _ := os.ReadFile(wk.formatPath())
@@ -1615,6 +1656,7 @@ func TestMoveToSpacesEmptyJournalAfterTheFoldersMoved(t *testing.T) {
 // upgrade: a main space's file emptied by hand stays empty, no one's, and
 // an emptied group's first list stops the move with what to do.
 func TestMoveToSpacesDueLeavesAnEmptiedFile(t *testing.T) {
+	t.Parallel()
 	for _, file := range []string{mainSpaceFile, "dev"} {
 		wk := oldLayoutWiki(t)
 		users := wk.Settings().Users
@@ -1642,6 +1684,7 @@ func TestMoveToSpacesDueLeavesAnEmptiedFile(t *testing.T) {
 // journal was cut off, before anything moved: git and the disk show
 // nothing moved, so the journal is none and the move is made.
 func TestMoveToSpacesDueEmptyJournalStartsOver(t *testing.T) {
+	t.Parallel()
 	wk := oldLayoutWiki(t)
 	users := wk.Settings().Users
 	wk.Settings().Users = nil
@@ -1662,6 +1705,7 @@ func TestMoveToSpacesDueEmptyJournalStartsOver(t *testing.T) {
 // the folders gone from private/ and groups/, so the start stops with what
 // to mend, and the journal stays.
 func TestMoveToSpacesDueEmptyJournalAfterTheFoldersMoved(t *testing.T) {
+	t.Parallel()
 	wk := oldLayoutWiki(t)
 	users := wk.Settings().Users
 	wk.Settings().Users = nil
@@ -1688,6 +1732,7 @@ func TestMoveToSpacesDueEmptyJournalAfterTheFoldersMoved(t *testing.T) {
 // not committed: an edit of the users', which leaves an empty journal cut
 // off, as its ASCII twin does.
 func TestJournalCutOffWithANameGitQuotes(t *testing.T) {
+	t.Parallel()
 	for _, name := range []string{"gruesse.md", "grüße.md"} {
 		wk := oldLayoutWiki(t)
 		if err := os.WriteFile(filepath.Join(wk.Cfg.Data, "private/alice", name), []byte("# Hi\n"), 0o644); err != nil {
@@ -1708,6 +1753,7 @@ func TestJournalCutOffWithANameGitQuotes(t *testing.T) {
 // takes it for a new wiki or the upgrade, but the log has the file's
 // first write, so the empty file is no write cut off and stays.
 func TestFormatGoneLeavesAnEmptiedMain(t *testing.T) {
+	t.Parallel()
 	wk := oldLayoutWiki(t)
 	if _, err := startMove(t, wk); err != nil {
 		t.Fatal(err)
@@ -1730,6 +1776,7 @@ func TestFormatGoneLeavesAnEmptiedMain(t *testing.T) {
 // there and empty (a first write of it cut off): what it asks git to judge
 // that is asked without git's optional locks, as its other questions are.
 func TestSpacesMoveDryRunWithACutOffJournalChangesNothing(t *testing.T) {
+	t.Parallel()
 	wk := oldLayoutWiki(t)
 	if err := os.WriteFile(wk.spacesJournal(), nil, 0o600); err != nil {
 		t.Fatal(err)

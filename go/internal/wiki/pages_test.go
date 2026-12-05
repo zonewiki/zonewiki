@@ -16,6 +16,7 @@ import (
 // backlinks, renames' references; and the tasks syntax's tag rules.
 
 func TestReferenceWrites(t *testing.T) {
+	t.Parallel()
 	wk := testWiki(t, map[string]string{"old-page": "# Old\n\ncontent\n", "referencer": "# Ref\n\n[[old-page]]\n", "no-link": "# No Link\n\nbody\n"})
 	got, errs := wk.referenceWrites(Asker{}, wk.linksInto(Asker{}, map[string]string{"old-page": "new-page"}), "old-page", "new-page", "", nil)
 	if len(errs) > 0 || len(got) != 1 || got[0].path != filepath.Join(wk.Cfg.Data, "referencer.md") || *got[0].text != "# Ref\n\n[[new-page]]\n" || !got[0].mayFail {
@@ -36,6 +37,7 @@ func TestReferenceWrites(t *testing.T) {
 // A file whose links can't be re-pointed (here an unreadable task list)
 // doesn't stop the others, and the caller hears of it.
 func TestRelinkingReportsWhatFailed(t *testing.T) {
+	t.Parallel()
 	wk := testWiki(t, map[string]string{"old-page": "# Old\n", "referencer": "# Ref\n\n[[old-page]]\n"})
 	tasks := filepath.Join(wk.Cfg.Data, taskfiles.DirName, "tasks.json")
 	if err := os.MkdirAll(filepath.Dir(tasks), 0o777); err != nil {
@@ -60,6 +62,7 @@ func TestRelinkingReportsWhatFailed(t *testing.T) {
 
 // A folder move that fails part way moves back what it moved.
 func TestMoveFolderFailingMovesBack(t *testing.T) {
+	t.Parallel()
 	wk := testWiki(t, map[string]string{"a/one": "# One\n", "a/two": "# Two\n"})
 	// b/two.md is a folder with something in it: the second rename fails.
 	if err := os.MkdirAll(filepath.Join(wk.Cfg.Data, "b", "two.md", "x"), 0o777); err != nil {
@@ -79,6 +82,7 @@ func TestMoveFolderFailingMovesBack(t *testing.T) {
 }
 
 func TestParseWikilinkRoundTrips(t *testing.T) {
+	t.Parallel()
 	for _, link := range []string{"[[Page]]", "[[Page|Label]]", "[[Page#Sec]]", "[[ a/b #Sec|Label ]]", "[[#Sec]]", "[[Page#]]", "[[Page|]]"} {
 		if got := parseWikilink(link).String(); got != link {
 			t.Errorf("%s came back as %s", link, got)
@@ -91,6 +95,7 @@ func TestParseWikilinkRoundTrips(t *testing.T) {
 }
 
 func TestRenameTagInText(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct{ in, want string }{
 		{"[[tasks: list=shop keep=1]]", "[[tasks: list=shop keep=1]]"}, // a list is no tag (renameListInText)
 		{"[[tasks: tag=work,-shop]]", "[[tasks: tag=work,-food]]"},
@@ -118,6 +123,7 @@ func TestRenameTagInText(t *testing.T) {
 // what the renamer says an address becomes; code and everything else stay.
 // Here the main space's shop becomes food.
 func TestRenameListInText(t *testing.T) {
+	t.Parallel()
 	keep := func(ref string, home Owner) string {
 		if ListRefIn(ref, home) != "shop" {
 			return ref
@@ -160,6 +166,7 @@ func TestRenameListInText(t *testing.T) {
 }
 
 func TestRenamedTags(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		in, want []string
 		changed  bool
@@ -180,6 +187,7 @@ func TestRenamedTags(t *testing.T) {
 // A page that is gone doesn't stay in the per-page cache: the next look at
 // the wiki's pages drops it (it used to stay for as long as Zonewiki ran).
 func TestPageMetaForgetsPagesThatAreGone(t *testing.T) {
+	t.Parallel()
 	wk := testWiki(t, map[string]string{"a": "# A\n\n[[b]]\n", "b": "# B\n", "c": "# C\n\n[[b]]\n"})
 	at := clock(t, wk, time.Date(2026, 5, 1, 12, 0, 0, 0, time.Local))
 	cached := func(slug string) bool {
@@ -214,6 +222,7 @@ func TestPageMetaForgetsPagesThatAreGone(t *testing.T) {
 // pattern, as the folders of places they don't see are never named; without
 // users nothing is.
 func TestGrepReadsNoPageAtTheTopNoOneSees(t *testing.T) {
+	t.Parallel()
 	wk := testWiki(t, map[string]string{"index": "# I\n", "private": "# P\n", "Groups": "# G\n", "spaces": "# S\n",
 		"spaces/~alice/x": "# X\n", "notes/a": "# A\n"})
 	if got := wk.grepSpecs(AsUser("alice")); slices.ContainsFunc(got, func(s string) bool {

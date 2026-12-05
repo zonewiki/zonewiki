@@ -15,6 +15,7 @@ import (
 // backlinks, renames' references; and the tasks syntax's tag rules.
 
 func TestIterPagesSkipsUnderscoreAndHiddenFolders(t *testing.T) {
+	t.Parallel()
 	pages := map[string]string{"index": "# Home\n", "top": "# Top\n", "a/b/deep": "# Deep\n"}
 	for _, skipped := range []string{"_assets/x", ".leaf/y", ".zone/y", ".git/objects/z", "a/_drafts/w", "a/.hidden/v"} {
 		pages[skipped] = "# no\n"
@@ -45,6 +46,7 @@ func TestIterPagesSkipsUnderscoreAndHiddenFolders(t *testing.T) {
 }
 
 func TestPlainTaskTitle(t *testing.T) {
+	t.Parallel()
 	for in, want := range map[string]string{
 		"a < b & c":                   "a < b & c",
 		"[[My Page]]":                 "My Page",
@@ -60,6 +62,7 @@ func TestPlainTaskTitle(t *testing.T) {
 }
 
 func TestNewTaskTags(t *testing.T) {
+	t.Parallel()
 	for raw, want := range map[string][]string{
 		"list=Shop tag=weekly,food": {"weekly", "food"}, // its list is no tag
 		"tag=work,-mary":            {"work"},
@@ -75,6 +78,7 @@ func TestNewTaskTags(t *testing.T) {
 
 // An embed's tag= on the server (the due count), as tasks-core.js reads it.
 func TestTagParamMatches(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		raw  string
 		tags []string
@@ -92,6 +96,7 @@ func TestTagParamMatches(t *testing.T) {
 // Markdown links count as links (backlinks, renames): [x](slug),
 // [x](slug.md), [x](/page/slug), with an anchor or a title; not URLs.
 func TestMarkdownLinksAreBacklinks(t *testing.T) {
+	t.Parallel()
 	wk := wikitest.New(t, map[string]string{
 		"ivo-petrenko": "# Ivo Petrenko\n", "signals": "# Signals\n", "people/ivo": "# Ivo\n", "golf": "# Golf\n",
 		"state": "# State\n\n## Team\n\n- Kim\n  - [Ivo](ivo-petrenko)\n    - [ ] task\n[[Signals]]\n" +
@@ -136,6 +141,7 @@ func pageText(t *testing.T, wk *wiki.Wiki, slug string) string {
 }
 
 func TestRelInside(t *testing.T) {
+	t.Parallel()
 	for p, want := range map[string]string{"/w": ".", "/w/a/b.md": "a/b.md", "/w/..x/c": "..x/c"} {
 		if rel, ok := wiki.RelInside("/w", p); !ok || rel != want {
 			t.Errorf("RelInside(/w, %s) = %q, %v", p, rel, ok)
@@ -149,6 +155,7 @@ func TestRelInside(t *testing.T) {
 }
 
 func TestRetag(t *testing.T) {
+	t.Parallel()
 	got := wiki.Retag([]string{"Work", "home"}, []string{"work", "New", "new"}, []string{"HOME"})
 	if !reflect.DeepEqual(got, []string{"Work", "New"}) {
 		t.Errorf("retag: %q", got)

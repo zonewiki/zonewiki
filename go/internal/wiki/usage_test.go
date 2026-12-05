@@ -33,6 +33,7 @@ func readCounts(t *testing.T, wk *Wiki) usageCounts {
 }
 
 func TestUsageCountsNothingUnlessServing(t *testing.T) {
+	t.Parallel()
 	wk := countingWiki(t)
 	wk.UsageStats.Lock()
 	wk.UsageStats.on = false
@@ -47,6 +48,7 @@ func TestUsageCountsNothingUnlessServing(t *testing.T) {
 }
 
 func TestUsageCommitsByKind(t *testing.T) {
+	t.Parallel()
 	wk := countingWiki(t)
 	wk.usageCommit("Update index", []string{"index.md"})
 	wk.usageCommit("Add a file", []string{"_assets/a.png", "notes/a.md"})
@@ -65,6 +67,7 @@ func TestUsageCommitsByKind(t *testing.T) {
 }
 
 func TestUsageKeepsEightWeeksAndAUsersLastDay(t *testing.T) {
+	t.Parallel()
 	wk := countingWiki(t)
 	at := clock(t, wk, time.Date(2026, 3, 1, 23, 50, 0, 0, time.Local))
 	wk.UsageActive("")
@@ -110,6 +113,7 @@ func TestUsageKeepsEightWeeksAndAUsersLastDay(t *testing.T) {
 }
 
 func TestUsageIsWrittenAtMostOnceAMinute(t *testing.T) {
+	t.Parallel()
 	wk := countingWiki(t)
 	at := clock(t, wk, time.Date(2026, 3, 1, 12, 0, 0, 0, time.Local))
 	wk.CountUsage(func(d *UsageDay) { d.PageViews++ })

@@ -31,6 +31,7 @@ func headCommit(t *testing.T, wk *Wiki) (string, []string) {
 // was never in git is committed first, by its own commit, and the new
 // pages' bytes are counted in the wiki's usage.
 func TestWritePagesOpWritesAMixedList(t *testing.T) {
+	t.Parallel()
 	wk := lastCommitsWiki(t, true)
 	commitPage(t, wk, "a.md", "bob", "Update a")
 	writePageSaying(t, wk, "a.md", "typed, not saved") // an auto-save never committed
@@ -78,6 +79,7 @@ func TestWritePagesOpWritesAMixedList(t *testing.T) {
 // text kept first; so does a wiki without room for the new pages, which a
 // replacement alone never asks.
 func TestWritePagesOpIsRefusedWhole(t *testing.T) {
+	t.Parallel()
 	wk := lastCommitsWiki(t, true)
 	commitPage(t, wk, "a.md", "bob", "Update a")
 	commitPage(t, wk, "spaces/~bob/b.md", "bob", "Update b")
@@ -133,6 +135,7 @@ func TestWritePagesOpIsRefusedWhole(t *testing.T) {
 // its commit's message. Only applyUndo writes, and then the same question
 // has no plan any more: the pages were changed again, by the undo.
 func TestAnUndosPlanWritesNothing(t *testing.T) {
+	t.Parallel()
 	wk := importOpWiki(t)
 	alice := AsUser("alice")
 	home, made := filepath.Join(wk.Cfg.Data, "index.md"), filepath.Join(wk.Cfg.Data, "made.md")
@@ -219,6 +222,7 @@ func TestAnUndosPlanWritesNothing(t *testing.T) {
 // first, in its writer's name, and says so (kept), as for a text not in
 // git yet: a rename, a folder's move and a note appended to the page.
 func TestAMoveSaysAnotherUsersDraftWasKeptFirst(t *testing.T) {
+	t.Parallel()
 	for name, move := range map[string]func(wk *Wiki) (bool, error){
 		"a rename": func(wk *Wiki) (bool, error) {
 			_, kept, err := wk.RenamePageOp(AsUser("owner"), "notes/a", "notes/b", "", "")

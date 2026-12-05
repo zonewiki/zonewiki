@@ -93,6 +93,7 @@ func inSpace(t *testing.T, wk *Wiki, name string) string {
 // visitor or Zonewiki itself, and never a user who is disabled or waits for
 // approval, whatever names them.
 func TestAMadeSpaceTakesInWhomItsEntriesName(t *testing.T) {
+	t.Parallel()
 	wk := spacesWiki(t)
 	for _, c := range []struct{ members, want string }{
 		{"frank", "frank"},
@@ -189,6 +190,7 @@ func TestWhatCantBeReadIsNoOnes(t *testing.T) {
 // keys Zonewiki doesn't act on yet, which a write of the list leaves as
 // they are; each write a line of .zone/spaces.log.
 func TestASpacesFileIsWrittenWhole(t *testing.T) {
+	t.Parallel()
 	wk := spacesWiki(t)
 	writeSpace(t, wk, "recipes", "# Our recipes\ntitle = Recipes\nmembers = bob, frank:owns, nobody:maybe\narchived = no\nlisted = yes\n")
 	sp, ok := wk.Space("recipes")
@@ -245,6 +247,7 @@ func TestASpacesFileIsWrittenWhole(t *testing.T) {
 // promised), an entry that is none or names one twice, a name no space
 // can have; and a file that can't be read is left for a hand to fix.
 func TestASpacesListIsRefused(t *testing.T) {
+	t.Parallel()
 	wk := spacesWiki(t)
 	writeSpace(t, wk, "broken", "members = alice\nwho = bob\n")
 	for _, c := range []struct {
@@ -281,6 +284,7 @@ func TestASpacesListIsRefused(t *testing.T) {
 // (.zone/spaces/main is the main space's), and so is a task list of a group
 // of such a name.
 func TestNoFolderOfAKeptWordIsASpace(t *testing.T) {
+	t.Parallel()
 	wk := spacesWiki(t)
 	for _, name := range []string{"main", "everyone", "admins", "private"} {
 		writeSpace(t, wk, name, "members = everyone\n")
@@ -300,6 +304,7 @@ func TestNoFolderOfAKeptWordIsASpace(t *testing.T) {
 // asker is in comes from the lookups (a space no group is named after, too),
 // and a task list of a space by name is that space's.
 func TestTheSpacesOfAnAskerComeFromTheLists(t *testing.T) {
+	t.Parallel()
 	wk := spacesWiki(t)
 	writeSpace(t, wk, "recipes", "members = frank, @design:owns\n")
 	writeSpace(t, wk, "handbook", "members = everyone\n")
@@ -331,6 +336,7 @@ func TestTheSpacesOfAnAskerComeFromTheLists(t *testing.T) {
 // A made space's everyone is every user of the wiki: on a public wiki a
 // visitor reads the main place, never a made space everyone is in.
 func TestAVisitorIsInNoMadeSpace(t *testing.T) {
+	t.Parallel()
 	wk := spacesWiki(t)
 	wk.Cfg.Public = PublicEdit
 	writeSpace(t, wk, "handbook", "members = everyone\n")
@@ -348,6 +354,7 @@ func TestAVisitorIsInNoMadeSpace(t *testing.T) {
 // before its list is read: given only some spaces, it is in those its user
 // is in, whichever entry takes the user in.
 func TestAConnectionGivenLessIsInLessOfTheSpaces(t *testing.T) {
+	t.Parallel()
 	wk := spacesWiki(t)
 	writeSpace(t, wk, "recipes", "members = alice:owns\n")
 	writeSpace(t, wk, "handbook", "members = everyone\n")
@@ -377,6 +384,7 @@ func TestAConnectionGivenLessIsInLessOfTheSpaces(t *testing.T) {
 // user and their groups but not everyone's place, which has visitors in
 // it; admins covers an admin.
 func TestWithinBetweenMemberLists(t *testing.T) {
+	t.Parallel()
 	wk := spacesWiki(t)
 	for name, members := range map[string]string{
 		"all": "everyone", "staff": "admins", "pair": "alice, bob:owns", "devs": "@dev:owns", "prod": "@product",
@@ -411,6 +419,7 @@ func TestWithinBetweenMemberLists(t *testing.T) {
 // with an error meanwhile keeps the settings from before and holds no
 // space's change back.
 func TestASpacesFileIsTakenUpBetweenRequests(t *testing.T) {
+	t.Parallel()
 	wk, path := configWiki(t, "[user frank]\npassword = "+HashPassword("pw")+"\n")
 	p := wk.StatePath(spaceFilesDir, "recipes")
 	_ = os.MkdirAll(filepath.Dir(p), 0o700)

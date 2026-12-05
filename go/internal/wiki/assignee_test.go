@@ -9,6 +9,7 @@ import (
 // Who a task can be assigned to: a user who isn't disabled, pending or a
 // viewer, and isn't called by a reserved name.
 func TestAssignable(t *testing.T) {
+	t.Parallel()
 	s := &wiki.Settings{Users: map[string]*wiki.User{
 		"alice": {Name: "alice", Role: wiki.RoleAdmin}, "bob": {Name: "bob", Role: wiki.RoleEditor}, "ed": {Name: "ed"},
 		"carol": {Name: "carol", Role: wiki.RoleViewer}, "dan": {Name: "dan", Disabled: true},

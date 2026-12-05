@@ -20,6 +20,7 @@ func mergeWiki(t *testing.T) *Wiki {
 }
 
 func TestMergeText(t *testing.T) {
+	t.Parallel()
 	wk := mergeWiki(t)
 	base := "# Plans\n\n## One\n\nFirst.\n\n## Two\n\nSecond.\n"
 	for _, c := range []struct {
@@ -56,6 +57,7 @@ func TestMergeText(t *testing.T) {
 }
 
 func TestBases(t *testing.T) {
+	t.Parallel()
 	wk := NewWiki()
 	oldCount, oldBytes := baseCount, baseBytes
 	t.Cleanup(func() { baseCount, baseBytes = oldCount, oldBytes })
@@ -90,6 +92,7 @@ func TestBases(t *testing.T) {
 
 // A busy page's saves don't push out the text an editor was given.
 func TestGivenBasesOutlastSaves(t *testing.T) {
+	t.Parallel()
 	wk := NewWiki()
 	given := wk.KeepGivenBase("the text an idle editor started from")
 	for i := range 2 * baseCount {

@@ -9,6 +9,7 @@ import (
 // space's, the personal space's and the main space's, as a list's name is
 // matched (CleanList).
 func TestListAddressParses(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct{ in, space, name, out string }{
 		{"todo", "", "todo", "todo"},
 		{"recipes/todo", "recipes", "todo", "recipes/todo"},
@@ -28,6 +29,7 @@ func TestListAddressParses(t *testing.T) {
 // space's; on a page its own space's by its name alone, the main space's
 // from another space as main/<name>.
 func TestListAddressIsWritten(t *testing.T) {
+	t.Parallel()
 	main, dev, anna := taskmodel.SharedOwner, taskmodel.GroupOwner("dev"), taskmodel.UserOwner("anna")
 	for _, c := range []struct {
 		owner, home    Owner
@@ -57,6 +59,7 @@ func TestListAddressIsWritten(t *testing.T) {
 // The address an answer hands out for a page names the list on a page of
 // any space: the main space's, a made space's and one's own.
 func TestListRefOnAnyPage(t *testing.T) {
+	t.Parallel()
 	main, dev, anna := taskmodel.SharedOwner, taskmodel.GroupOwner("dev"), taskmodel.UserOwner("anna")
 	for _, owner := range []Owner{main, dev, anna} {
 		ref := ListRefOnAnyPage(owner, "todo")
@@ -71,6 +74,7 @@ func TestListRefOnAnyPage(t *testing.T) {
 // What an address names: a plain name never another space's list than the
 // one it is read in; private only for one who has a personal space.
 func TestAddressedList(t *testing.T) {
+	t.Parallel()
 	main, dev, anna := taskmodel.SharedOwner, taskmodel.GroupOwner("dev"), taskmodel.UserOwner("anna")
 	for _, c := range []struct {
 		ref       string
@@ -96,6 +100,7 @@ func TestAddressedList(t *testing.T) {
 
 // A list's link keeps the slash of its address readable.
 func TestListHrefKeepsTheSlash(t *testing.T) {
+	t.Parallel()
 	if got := ListHref("recipes/todo"); got != "/tasks?list=recipes/todo" {
 		t.Errorf("%q", got)
 	}

@@ -10,6 +10,7 @@ import (
 // swapped between the two rankings, and the best by words alone against the
 // best by meaning alone. A doc high in both still comes first.
 func TestAQuestionsTiesGoByMeaning(t *testing.T) {
+	t.Parallel()
 	wk := NewWiki()
 	a, b, c, d := &SearchDoc{Slug: "a"}, &SearchDoc{Slug: "b"}, &SearchDoc{Slug: "c"}, &SearchDoc{Slug: "d"}
 	slugs := func(docs []*SearchDoc) string {

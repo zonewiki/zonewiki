@@ -12,6 +12,7 @@ import (
 // that gains the task (its list's closed.json) is written before the one
 // that loses it (its open file), inside one space as between two.
 func TestClosingATaskWhoseClosedFileFailsKeepsIt(t *testing.T) {
+	t.Parallel()
 	wk := taskMoveWiki(t)
 	task := newTestTask(t, wk, "alice", "Sow", false, "list", "board")
 	if err := os.MkdirAll(wk.TaskFiles.PathIn(taskmodel.SharedOwner, "board", "closed.json"), 0o755); err != nil {
@@ -32,6 +33,7 @@ func TestClosingATaskWhoseClosedFileFailsKeepsIt(t *testing.T) {
 // (it took another task in the same write): they stay with the task, in
 // the space it is still in, and nobody of the other space sees them.
 func TestAFailedMoveCarriesNoFiles(t *testing.T) {
+	t.Parallel()
 	wk := taskMoveWiki(t)
 	garden := taskmodel.GroupOwner("garden")
 	if _, err := wk.CreateListOp(AsUser("alice"), "rows", false, false, "garden", ""); err != nil {
@@ -86,6 +88,7 @@ func TestAFailedMoveCarriesNoFiles(t *testing.T) {
 // stopped between them) is one task to every reader, in its newer state,
 // and the next write of it leaves it in one file.
 func TestATaskInItsOpenAndClosedFileIsOneTask(t *testing.T) {
+	t.Parallel()
 	for _, closedNewer := range []bool{true, false} {
 		wk := taskMoveWiki(t)
 		task := newTestTask(t, wk, "alice", "Sow", false, "list", "board")

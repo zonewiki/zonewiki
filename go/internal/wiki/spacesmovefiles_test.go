@@ -23,6 +23,7 @@ func spaceFileText(wk *Wiki, name string) string {
 // one's; and the main space's file, everyone:writes and admins:owns. Each
 // is a line of .zone/spaces.log by Zonewiki.
 func TestMoveToSpacesWritesTheSpacesFiles(t *testing.T) {
+	t.Parallel()
 	wk := oldLayoutWiki(t)
 	if _, err := startMove(t, wk); err != nil {
 		t.Fatal(err)
@@ -68,6 +69,7 @@ func TestMoveToSpacesWritesTheSpacesFiles(t *testing.T) {
 // dry run says the same; a start that goes on with the move and finds such
 // a file stops too.
 func TestMoveToSpacesSpaceFileThereAlready(t *testing.T) {
+	t.Parallel()
 	write := func(t *testing.T, wk *Wiki, name, text string) {
 		t.Helper()
 		_ = os.MkdirAll(wk.StatePath(spaceFilesDir), 0o700)
@@ -120,6 +122,7 @@ func TestMoveToSpacesSpaceFileThereAlready(t *testing.T) {
 // in format 2 without one isn't mended: its main space stays no one's,
 // and the start says so.
 func TestMoveToSpacesMainSpaceAtTheUpgrade(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct{ format, there, want string }{
 		{"1", "", "members = everyone:writes, admins:owns\n"},
 		{"1", "members = @dev:owns\n", "members = @dev:owns\n"},
@@ -152,6 +155,7 @@ func TestMoveToSpacesMainSpaceAtTheUpgrade(t *testing.T) {
 // says, before the folders that move; none for a group with no folder, nor
 // for a folder of no group, which is said to be no one's.
 func TestMoveToSpacesDryRunSaysTheSpacesFiles(t *testing.T) {
+	t.Parallel()
 	wk := oldLayoutWiki(t)
 	lines, err := wk.SpacesMoveDryRun()
 	if err != nil {
@@ -177,6 +181,7 @@ func TestMoveToSpacesDryRunSaysTheSpacesFiles(t *testing.T) {
 // under that name while the limit is there. The file isn't rewritten: the
 // old form is read as spaces (Grant.UnmarshalJSON).
 func TestMoveToSpacesConnectionsLimitedByGroup(t *testing.T) {
+	t.Parallel()
 	wk := oldLayoutWiki(t)
 	later := time.Now().Add(24 * time.Hour).UTC().Format(time.RFC3339)
 	grants := `[{"id": "a-dev", "user": "alice", "groups": ["dev"], "refresh_expires": "` + later + `"},` +
@@ -221,6 +226,7 @@ func TestMoveToSpacesConnectionsLimitedByGroup(t *testing.T) {
 // an owner changed a list meanwhile. With what would stop the move, no
 // group's file is written, the main space's is.
 func TestMoveToSpacesUsersCameWritesTheSpacesFiles(t *testing.T) {
+	t.Parallel()
 	wk := oldLayoutWiki(t)
 	coming := &Settings{Users: wk.Settings().Users, Owners: wk.Settings().Owners}
 	wk.Settings().Users = nil
@@ -255,6 +261,7 @@ func TestMoveToSpacesUsersCameWritesTheSpacesFiles(t *testing.T) {
 // is guessed from a group's name, the folder stays no one's, and the
 // start names it with what an admin does.
 func TestSpacesStartLinesNameFoldersWithNoFile(t *testing.T) {
+	t.Parallel()
 	wk := layoutWiki(t, "2", "spaces/dev/roadmap.md", "# R\n", "spaces/research/x.md", "# X\n", "spaces/~alice/p.md", "# P\n")
 	_ = os.Remove(wk.StatePath(spaceFilesDir, "dev")) // layoutWiki's helper wrote it for the group dev
 	wk.takeSpacesNow()
@@ -299,6 +306,7 @@ func usersComeWhileRunning(wk *Wiki) {
 // the group's owners then, and whoever a group of that name added later
 // would; the dry run says the same, and nothing is changed.
 func TestMoveToSpacesFileOfAGroupNoSettingNames(t *testing.T) {
+	t.Parallel()
 	want := ".zone/spaces/ops is there already, and no setting names the group ops whose folder moves to spaces/ops: remove it, or add the group"
 	for _, due := range []bool{false, true} {
 		wk := oldLayoutWiki(t)
@@ -334,6 +342,7 @@ func TestMoveToSpacesFileOfAGroupNoSettingNames(t *testing.T) {
 // A start that goes on with a journal from before the move wrote the
 // spaces' files judges them the same.
 func TestMoveToSpacesDueKeepsOnlyWhatTheUsersComingWrote(t *testing.T) {
+	t.Parallel()
 	write := func(t *testing.T, wk *Wiki, name, text string) {
 		t.Helper()
 		_ = os.MkdirAll(wk.StatePath(spaceFilesDir), 0o700)

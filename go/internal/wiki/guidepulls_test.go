@@ -67,6 +67,7 @@ func wikiFile(wk *Wiki, rel string) string {
 // leave one folder fewer before the line's ".."s and pull in the diary. A
 // line with a "?" or "[" pulls nothing, and the rename adds no pull.
 func TestATagsRenameMakesTheGuidePullNothingNew(t *testing.T) {
+	t.Parallel()
 	wk := pullsWiki(t, false, map[string]string{"spaces/ops/p.md": "# P\n\n[[tasks: tag=old]]\n"})
 	dana := AsUser("dana")
 	line := "@spaces/[/tasks?tag=old,a/..&z=/../../../diary.md"
@@ -87,6 +88,7 @@ func TestATagsRenameMakesTheGuidePullNothingNew(t *testing.T) {
 // and pulls in nothing; renamed one folder deeper it would reach the
 // diary. Such a line pulls nothing at all, and the rename adds no pull.
 func TestAPagesRenameMakesTheGuidePullNothingNew(t *testing.T) {
+	t.Parallel()
 	wk := pullsWiki(t, true, map[string]string{"spaces/ops/a.md": "# A\n"})
 	dana := AsUser("dana")
 	line := "@[x](spaces/ops/a.md)/../../../../diary.md"
@@ -102,6 +104,7 @@ func TestAPagesRenameMakesTheGuidePullNothingNew(t *testing.T) {
 // The same through a folder's move: the link's page moves with its folder
 // one folder deeper.
 func TestAFoldersMoveMakesTheGuidePullNothingNew(t *testing.T) {
+	t.Parallel()
 	wk := pullsWiki(t, true, map[string]string{"spaces/ops/x/a.md": "# A\n"})
 	dana := AsUser("dana")
 	line := "@[x](spaces/ops/x/a.md)/../../../../../diary.md"
@@ -121,6 +124,7 @@ func TestAFoldersMoveMakesTheGuidePullNothingNew(t *testing.T) {
 // is refused as she writes it, and a delete of a guide (AGENTS.md here)
 // can only make the guide pull in less.
 func TestADeleteMakesTheGuidePullNothingNew(t *testing.T) {
+	t.Parallel()
 	wk := pullsWiki(t, true, map[string]string{"wiki-guide.md": "# Guide\n\n@notes/style.md\n", "notes/style.md": "# Style\n"})
 	dana := AsUser("dana")
 	for _, step := range []struct{ slug, text string }{{"AGENTS", "# A\n\n@CLAUDE.md\n"}, {"CLAUDE", "# C\n\n@wiki-guide.md\n"}} {
@@ -158,6 +162,7 @@ func TestADeleteMakesTheGuidePullNothingNew(t *testing.T) {
 // page an operation writes is asked together, so the append is refused
 // and nothing is written.
 func TestANotesAppendMakesTheGuidePullNothingNew(t *testing.T) {
+	t.Parallel()
 	wk := pullsWiki(t, true, map[string]string{"spaces/ops/t.md": "# T\n"})
 	dana := AsUser("dana")
 	note, err := wk.CreateQuicknote(dana, "idea", nil, "")
@@ -182,6 +187,7 @@ func TestANotesAppendMakesTheGuidePullNothingNew(t *testing.T) {
 // guides that pull in each other, every file and every line taken away in
 // turn.
 func TestTakingAFileAwayMakesTheGuidePullInLess(t *testing.T) {
+	t.Parallel()
 	wk := pullsWiki(t, false, map[string]string{})
 	root := wk.wikiRoot()
 	names := []string{"wiki-guide.md", "AGENTS.md", "CLAUDE.md", "a.md", "b.md", "notes/c.md", "notes/d.md", "notes/deep/e.md", "f.md"}
@@ -237,6 +243,7 @@ func TestTakingAFileAwayMakesTheGuidePullInLess(t *testing.T) {
 // [, ( or %, nor one that leaves the wiki's folder on the way, even when it
 // comes back.
 func TestAGuidesLinePullsInWhatItNamesPlainly(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	guide := filepath.Join(root, "notes", "AGENTS.md")
 	for spec, want := range map[string]string{
@@ -266,6 +273,7 @@ func TestAGuidesLinePullsInWhatItNamesPlainly(t *testing.T) {
 // of them, and a refused write writes nothing. The moves are tried with
 // their checks skipped too (movePage, moveFolder): the write itself refuses.
 func TestEveryPageWriteAsksWhatTheGuidePullsIn(t *testing.T) {
+	t.Parallel()
 	dana := AsUser("dana")
 	guide := "# Guide\n\n@notes/style.md\n@notes/x.md\n@notes/f/q.md\n"
 	added := guide + "@diary.md\n"
@@ -357,6 +365,7 @@ func TestEveryPageWriteAsksWhatTheGuidePullsIn(t *testing.T) {
 // whichever guide is read first: bob, who writes in the space but doesn't
 // own it, writes neither.
 func TestASpacesGuidesPullsAreReadNearestFirst(t *testing.T) {
+	t.Parallel()
 	wk, _ := configWiki(t, entriesUser("alice", "")+entriesUser("bob", ""))
 	writeSpace(t, wk, mainSpaceFile, "members = everyone:writes, admins:owns\n")
 	writeSpace(t, wk, "dev", "members = alice:owns, bob:writes\n")
@@ -390,6 +399,7 @@ func TestASpacesGuidesPullsAreReadNearestFirst(t *testing.T) {
 // guides of a space that pull in each other, every file and every line
 // taken away in turn.
 func TestTakingAFileAwayMakesASpacesGuidePullInLess(t *testing.T) {
+	t.Parallel()
 	wk, _ := configWiki(t, entriesUser("alice", ""))
 	writeSpace(t, wk, mainSpaceFile, "members = everyone:writes, admins:owns\n")
 	writeSpace(t, wk, "dev", "members = alice:owns\n")
@@ -457,6 +467,7 @@ func TestTakingAFileAwayMakesASpacesGuidePullInLess(t *testing.T) {
 // one, against the guide as it was before, so neither is refused and the
 // guide isn't left with dana's text.
 func TestSettingAsideAnEditOfTheGuidePutsItBack(t *testing.T) {
+	t.Parallel()
 	theirs := "# Guide\n\n@diary.md\n\nThe owner's words.\n"
 	wk := pullsWiki(t, true, map[string]string{"wiki-guide.md": theirs})
 	dana := AsUser("dana")
@@ -480,6 +491,7 @@ func TestSettingAsideAnEditOfTheGuidePutsItBack(t *testing.T) {
 // (tried with the moves' own checks skipped, so the write's check
 // refuses), leave the history as it was.
 func TestARefusedOperationCommitsNothing(t *testing.T) {
+	t.Parallel()
 	dana := AsUser("dana")
 	for name, write := range map[string]func(wk *Wiki, note string) error{
 		"an append to no page": func(wk *Wiki, note string) error {
@@ -546,6 +558,7 @@ func TestARefusedOperationCommitsNothing(t *testing.T) {
 // as PlaceOf takes it (where file names don't tell case apart it is the
 // one file): what it pulls in is read and asked as wiki-guide's is.
 func TestTheWikisGuideInAnotherCasePullsIn(t *testing.T) {
+	t.Parallel()
 	wk := pullsWiki(t, false, map[string]string{"Wiki-Guide.md": "# Guide\n\n@notes/style.md\n", "notes/style.md": "# Style\n"})
 	if !wk.PlaceOf("Wiki-Guide").WikiGuide() || !wk.readGuidePulls(nil)["notes/style"] {
 		t.Errorf("Wiki-Guide's pull isn't read: %v", wk.readGuidePulls(nil))

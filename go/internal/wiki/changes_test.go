@@ -15,6 +15,7 @@ import (
 // Every commit an assistant writes carries the Assistant trailer, a token's
 // too; a client can't name itself as a token, nor a source a second line.
 func TestCommitTrailers(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct{ via, source, want string }{
 		{"", "", "\n\nAssistant: MCP token"},
 		{"Claude", "", "\n\nAssistant: Claude"},
@@ -41,6 +42,7 @@ func TestCommitTrailers(t *testing.T) {
 // first line's: a page named "notes (MCP)" saved by a person is a person's
 // change, and an assistant's keeps its mark for git log but not in Zonewiki.
 func TestAnAssistantsCommitIsToldByItsTrailer(t *testing.T) {
+	t.Parallel()
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
 	}
@@ -107,6 +109,7 @@ func TestAnAssistantsCommitIsToldByItsTrailer(t *testing.T) {
 // one plain word (an id from a file edited by hand that isn't is counted,
 // never written), and counts the rest; they are read back as written.
 func TestTaskTrailers(t *testing.T) {
+	t.Parallel()
 	ids := []string{"1a2b3c4d-0000-4000-8000-000000000001", "bad id\n\nAssistant: Claude", "x"}
 	for i := range taskTrailersMost {
 		ids = append(ids, fmt.Sprintf("t%02d", i))
@@ -139,6 +142,7 @@ func TestTaskTrailers(t *testing.T) {
 // a commit that names other tasks, and every task it changed, is; one
 // that names a task of the run, or not every task it changed, is not.
 func TestWhatIsUndoneTogether(t *testing.T) {
+	t.Parallel()
 	wk := testWiki(t, nil)
 	tasks := "_tasks/tasks.json"
 	latest := recentCommits{
@@ -184,6 +188,7 @@ func changesSay(wk *Wiki, user string) string {
 // the private list's name to its owner alone, not to one who has a
 // private list of that name too.
 func TestChangesHideAPrivateListDeletedIntoAShared(t *testing.T) {
+	t.Parallel()
 	wk := importOpWiki(t)
 	mustList(t, wk, "alice", "hideout", true)
 	mustList(t, wk, "bob", "hideout", true)
@@ -205,6 +210,7 @@ func TestChangesHideAPrivateListDeletedIntoAShared(t *testing.T) {
 // the list now, but not the space's registry the commit wrote too, so he
 // reads it in Zonewiki's words (commitSaid), not the commit's.
 func TestChangesNameAListMovedOutOfASpace(t *testing.T) {
+	t.Parallel()
 	wk := importOpWiki(t)
 	if _, err := wk.CreateListOp(AsUser("alice"), "devboard", false, false, "dev", ""); err != nil {
 		t.Fatal(err)
@@ -223,6 +229,7 @@ func TestChangesNameAListMovedOutOfASpace(t *testing.T) {
 // old name: who reads the main space sees a list by that name, but not the
 // one the move was about, and reads neither its name nor the space's.
 func TestChangesHideAMoveIntoASpaceWhoseNameIsTakenAgain(t *testing.T) {
+	t.Parallel()
 	wk := importOpWiki(t)
 	mustList(t, wk, "alice", "beds", false)
 	_, asked := wk.SetListPlaceOp(AsUser("alice"), "beds", "dev", "", "")
@@ -246,6 +253,7 @@ func TestChangesHideAMoveIntoASpaceWhoseNameIsTakenAgain(t *testing.T) {
 // pin's to her alone. Undo takes neither (a registry is no change it
 // undoes), so no undo leaves a pin without its list or the other way.
 func TestChangesNameAListMadeAndDeletedApartFromItsOwnersPin(t *testing.T) {
+	t.Parallel()
 	wk := importOpWiki(t)
 	apart := func(op, pin string) {
 		t.Helper()
@@ -281,6 +289,7 @@ func TestChangesNameAListMadeAndDeletedApartFromItsOwnersPin(t *testing.T) {
 // the main space's files alone, and bob's pin follows the new name in
 // Zonewiki's commit of his own registry right after (listFilesApart).
 func TestChangesNameARenamedListApartFromOthersPins(t *testing.T) {
+	t.Parallel()
 	wk := importOpWiki(t)
 	mustList(t, wk, "alice", "board", false)
 	if err := wk.PinListOp(AsUser("bob"), "board", "1"); err != nil {
@@ -306,6 +315,7 @@ func TestChangesNameARenamedListApartFromOthersPins(t *testing.T) {
 // names the space, and is none Zonewiki writes for a list moved where the
 // reader sees it.
 func TestChangesHideARevertedMoveIntoASpace(t *testing.T) {
+	t.Parallel()
 	wk := importOpWiki(t)
 	mustList(t, wk, "alice", "beds", false)
 	_, asked := wk.SetListPlaceOp(AsUser("alice"), "beds", "dev", "", "")
@@ -326,6 +336,7 @@ func TestChangesHideARevertedMoveIntoASpace(t *testing.T) {
 // tasks in no list is made by a write of its own tasks), so bob, in
 // neither place, is told of no task write at all.
 func TestChangesTellNoOneOutsideOfTheFirstTasksOfAPlace(t *testing.T) {
+	t.Parallel()
 	wk := importOpWiki(t)
 	ref, err := wk.CreateListOp(AsUser("alice"), "devboard", false, false, "dev", "")
 	if err != nil {
@@ -354,6 +365,7 @@ func TestChangesTellNoOneOutsideOfTheFirstTasksOfAPlace(t *testing.T) {
 // names it is read whole by who sees either of them, as it may be about
 // theirs.
 func TestHideNamesAListNameOfTwoPlaces(t *testing.T) {
+	t.Parallel()
 	wk := importOpWiki(t)
 	if _, err := wk.CreateListOp(AsUser("alice"), "devboard", false, false, "dev", ""); err != nil {
 		t.Fatal(err)
@@ -384,6 +396,7 @@ func TestHideNamesAListNameOfTwoPlaces(t *testing.T) {
 // space, read by bob too, who isn't in dev, keeps the old address, and
 // bob's Changes say nothing of it, not even Zonewiki's commit.
 func TestARenamedListIsFollowedOnlyWhereAllReadersSeeIt(t *testing.T) {
+	t.Parallel()
 	wk := importOpWiki(t)
 	ref, err := wk.CreateListOp(AsUser("alice"), "board", false, false, "dev", "")
 	if err != nil {

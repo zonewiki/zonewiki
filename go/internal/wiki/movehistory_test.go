@@ -70,6 +70,7 @@ func hasSha(entries []GitEntry, sha string) bool {
 // versions up to the move, for carol and alice. A version from before the
 // move is restored in ops as one the page never had: refused alike.
 func TestAMovedPagesHistoryStartsAtTheMove(t *testing.T) {
+	t.Parallel()
 	wk := historyWiki(t)
 	alice, bob, carol := AsUser("alice"), AsUser("bob"), AsUser("carol")
 	first := commitText(t, wk, "alice", "spaces/dev/p.md", "# P\n\nfirst dev words\n", "Create spaces/dev/p")
@@ -116,6 +117,7 @@ func TestAMovedPagesHistoryStartsAtTheMove(t *testing.T) {
 // name, and never ops's; ops keeps its own stretch at the old name there,
 // from the move in to the move out.
 func TestAPageMovedAwayAndBackReadsOnlyItsSpacesStretches(t *testing.T) {
+	t.Parallel()
 	wk := historyWiki(t)
 	alice, bob, carol := AsUser("alice"), AsUser("bob"), AsUser("carol")
 	one := commitText(t, wk, "carol", "spaces/dev/p.md", "# P\n\ndev one\n", "Create spaces/dev/p")
@@ -149,6 +151,7 @@ func TestAPageMovedAwayAndBackReadsOnlyItsSpacesStretches(t *testing.T) {
 
 // A rename inside one space is followed, as before.
 func TestARenameInsideASpaceKeepsItsHistory(t *testing.T) {
+	t.Parallel()
 	wk := historyWiki(t)
 	alice := AsUser("alice")
 	one := commitText(t, wk, "alice", "spaces/dev/p.md", "# P\n\none\n", "Create spaces/dev/p")
@@ -162,6 +165,7 @@ func TestARenameInsideASpaceKeepsItsHistory(t *testing.T) {
 // folder's, from the main space into a made space, from a personal space
 // into one, a note moved to the wiki, an ended space's pages moved whole.
 func TestEveryMoveToAnotherSpaceStartsTheHistory(t *testing.T) {
+	t.Parallel()
 	wk := historyWiki(t)
 	alice, carol := AsUser("alice"), AsUser("carol")
 	commitText(t, wk, "alice", "spaces/dev/f/a.md", "# A\n\none\n", "Create spaces/dev/f/a")
@@ -201,6 +205,7 @@ func TestEveryMoveToAnotherSpaceStartsTheHistory(t *testing.T) {
 // changed it there: one change, bob's, and no version from before the move
 // to diff from.
 func TestAWatchedPagesNewsStartAtTheMove(t *testing.T) {
+	t.Parallel()
 	wk := historyWiki(t)
 	alice := AsUser("alice")
 	seen := commitText(t, wk, "alice", "spaces/dev/p.md", "# P\n\none\n", "Create spaces/dev/p")

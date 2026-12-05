@@ -12,6 +12,7 @@ import (
 // ago, and keeps one within its hour, an upload under way and one being
 // imported, whatever its age.
 func TestSweepImports(t *testing.T) {
+	t.Parallel()
 	wk := testWiki(t, nil)
 	at := time.Date(2026, 11, 26, 12, 0, 0, 0, time.UTC)
 	set(t, &wk.Clock, func() time.Time { return at })

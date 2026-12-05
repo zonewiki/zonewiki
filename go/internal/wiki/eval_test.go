@@ -9,6 +9,7 @@ import (
 
 // The semantic index is read from the wiki's cache, written elsewhere.
 func TestEvalNeverWritesTheWikisCache(t *testing.T) {
+	t.Parallel()
 	wk := wikitest.EvalWiki(t)
 	x := wikitest.SemanticIndex(t, wk)
 	live := x.CachePath

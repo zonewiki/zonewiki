@@ -77,6 +77,7 @@ func asked(err error) (string, bool) {
 // write (another's space, no one's) is refused, asked or not, the same
 // as a move to a space that isn't there, or of a page that isn't.
 func TestAMoveBetweenSpacesIsAskedOfWhoWritesInBoth(t *testing.T) {
+	t.Parallel()
 	wk := moveWiki(t)
 	alice := AsUser("alice")
 	mine := []string{"", "spaces/~alice/", "spaces/dev/", "spaces/ops/", "spaces/owned/", "spaces/written/", "spaces/twin/"}
@@ -124,6 +125,7 @@ func TestAMoveBetweenSpacesIsAskedOfWhoWritesInBoth(t *testing.T) {
 // Nor does a page's sharer take it back by a rule of their own: an editor
 // moves a page out of the main space into their own as an admin does.
 func TestAnAdminHasNoSayOfTheirOwn(t *testing.T) {
+	t.Parallel()
 	wk := moveWiki(t)
 	dana := AsUser("dana")
 	_, _, gone := wk.CheckRename(dana, "x", "spaces/gone/x", yesTo(wk, dana, "x", "spaces/gone/x"))
@@ -149,6 +151,7 @@ func TestAnAdminHasNoSayOfTheirOwn(t *testing.T) {
 // moves nothing between one it was given and one it wasn't, refused as a
 // space or a page that isn't there.
 func TestWhoChangesNothingMovesNothing(t *testing.T) {
+	t.Parallel()
 	wk := moveWiki(t)
 	readOnly := AsUser("alice")
 	readOnly.ReadOnly = true
@@ -186,6 +189,7 @@ func TestWhoChangesNothingMovesNothing(t *testing.T) {
 // gains it, or that the same people see it there; more than eight people
 // by their number; a folder once, for all its pages.
 func TestTheQuestionSaysWhoGainsAndWhoLoses(t *testing.T) {
+	t.Parallel()
 	wk := moveWiki(t)
 	alice := AsUser("alice")
 	ask := func(from, to string) string {
@@ -240,6 +244,7 @@ func TestTheQuestionSaysWhoGainsAndWhoLoses(t *testing.T) {
 // holding dev/ and ops/, moved to spaces) is asked once, naming each space
 // with its own pages and who loses them there; one yes moves them all.
 func TestAFolderMovedIntoSeveralSpacesNamesEach(t *testing.T) {
+	t.Parallel()
 	wk := moveWiki(t)
 	writeTestPage(t, wk, "foo/dev/a.md")
 	writeTestPage(t, wk, "foo/dev/b.md")
@@ -269,6 +274,7 @@ func TestAFolderMovedIntoSeveralSpacesNamesEach(t *testing.T) {
 // she owns she does, asked first between spaces, and an admin, an owner of
 // the main space, moves its folder with a guide into a space she owns.
 func TestAMoveKeepsAGuidesRule(t *testing.T) {
+	t.Parallel()
 	wk := moveWiki(t)
 	writeTestPage(t, wk, GuideSlug+".md")
 	writeTestPage(t, wk, "docs/AGENTS.md")
@@ -305,6 +311,7 @@ func TestAMoveKeepsAGuidesRule(t *testing.T) {
 // don't see) is refused without saying what is in it; a folder of a space
 // they aren't in as one that isn't there.
 func TestAFolderMoveSaysNothingOfWhatItDoesntSee(t *testing.T) {
+	t.Parallel()
 	wk := moveWiki(t)
 	erin := AsUser("erin")
 	_, gone := wk.CheckFolderMove(erin, "spaces/gone", "f", folderYes(wk, erin, "spaces/gone", "f"))
@@ -323,6 +330,7 @@ func TestAFolderMoveSaysNothingOfWhatItDoesntSee(t *testing.T) {
 // nothing into it or out of it, and is told nothing of who is; who is moves
 // asked first, the question naming its list as written and its people.
 func TestAMoveToAndFromANarrowedMainSpace(t *testing.T) {
+	t.Parallel()
 	wk := moveWiki(t)
 	writeSpace(t, wk, mainSpaceFile, "members = alice, carol:owns\n")
 	erin := AsUser("erin")
@@ -361,6 +369,7 @@ func TestAMoveToAndFromANarrowedMainSpace(t *testing.T) {
 // it was asked, landing in a space the question never named, makes the
 // old yes ask again, with the new question; its yes moves them all.
 func TestAYesCoversOnlyTheFolderAsked(t *testing.T) {
+	t.Parallel()
 	wk := moveWiki(t)
 	writeTestPage(t, wk, "foo/dev/a.md")
 	alice := AsUser("alice")
@@ -382,6 +391,7 @@ func TestAYesCoversOnlyTheFolderAsked(t *testing.T) {
 // The same of a page whose space's member list changes between the
 // question and the yes: asked again, with who loses it now.
 func TestAYesGoesStaleWithTheList(t *testing.T) {
+	t.Parallel()
 	wk := moveWiki(t)
 	alice := AsUser("alice")
 	yes := yesTo(wk, alice, "x", "spaces/owned/y")
@@ -402,6 +412,7 @@ func TestAYesGoesStaleWithTheList(t *testing.T) {
 // so pages leaving two spaces for one are told apart: a page the wiki's
 // guide pulls in leaves the guide, said as what it is.
 func TestEachSentenceNamesTheSpaceItsPagesLeave(t *testing.T) {
+	t.Parallel()
 	wk := moveWiki(t)
 	alice := AsUser("alice")
 	wk.Settings().Users["alice"].Role = RoleAdmin
@@ -445,6 +456,7 @@ func crowdWiki(t *testing.T) *Wiki {
 // was, but not its yes, which names who gains the page by name: asked
 // again.
 func TestAYesGoesStaleWhenOneOfManyIsSwapped(t *testing.T) {
+	t.Parallel()
 	wk := crowdWiki(t)
 	alice := AsUser("alice")
 	yes := yesTo(wk, alice, "spaces/~alice/x", "spaces/big/x")
@@ -462,6 +474,7 @@ func TestAYesGoesStaleWhenOneOfManyIsSwapped(t *testing.T) {
 
 // The same of one of a group's many members, the space's list unchanged.
 func TestAYesGoesStaleWhenAGroupsMemberIsSwapped(t *testing.T) {
+	t.Parallel()
 	wk := crowdWiki(t)
 	alice := AsUser("alice")
 	wk.Settings().Users["alice"].Groups = []string{"crowd"}
@@ -482,6 +495,7 @@ func TestAYesGoesStaleWhenAGroupsMemberIsSwapped(t *testing.T) {
 // out and another put in since leaves its text as it was, but not its
 // yes, which covers every page by name: asked again.
 func TestAFolderYesGoesStaleWhenAPageIsSwapped(t *testing.T) {
+	t.Parallel()
 	wk := crowdWiki(t)
 	alice := AsUser("alice")
 	for _, p := range []string{"a", "b", "c"} {
@@ -504,6 +518,7 @@ func TestAFolderYesGoesStaleWhenAPageIsSwapped(t *testing.T) {
 // nobody who sees the page, and so not the question's text; its yes was
 // to the list with its roles: asked again.
 func TestAYesGoesStaleWhenARoleChanges(t *testing.T) {
+	t.Parallel()
 	wk := testWiki(t, nil)
 	withGroups(t, wk, nil, "alice", "bob")
 	writeSpace(t, wk, "two", "members = alice:owns, bob:writes\n")
@@ -521,6 +536,7 @@ func TestAYesGoesStaleWhenARoleChanges(t *testing.T) {
 
 // Share…'s yes, put with its dialog, is the one the move takes.
 func TestShareTargetsYesIsTheMovesYes(t *testing.T) {
+	t.Parallel()
 	wk := moveWiki(t)
 	writeTestPage(t, wk, "spaces/dev/y.md")
 	alice := AsUser("alice")
@@ -578,6 +594,7 @@ func followed(t *testing.T, files map[string]string) map[string]bool {
 // neither garden nor shed, doesn't learn of shed from it; shed's own page
 // follows (Moving a page to another space, What a move does to links).
 func TestARenameRepointsLinksOnlyInTheSpaceThePageEnters(t *testing.T) {
+	t.Parallel()
 	wk := gitOpsWiki(t)
 	writeSpace(t, wk, "shed", "members = alice:owns, bob\n")
 	writeSpace(t, wk, "cellar", "members = bob:owns, frank\n")
@@ -621,6 +638,7 @@ func TestARenameRepointsLinksOnlyInTheSpaceThePageEnters(t *testing.T) {
 // (the space it left, whose members don't all see ops), far's (which
 // alice isn't in) and the main space's keep the old address.
 func TestAMoveRepointsLinksOnlyInTheSpaceThePageEnters(t *testing.T) {
+	t.Parallel()
 	wk, files := linkWiki(t)
 	alice := AsUser("alice")
 	if _, _, err := wk.RenamePageOp(alice, "spaces/dev/x", "spaces/ops/y", "", yesTo(wk, alice, "spaces/dev/x", "spaces/ops/y")); err != nil {
@@ -638,6 +656,7 @@ func TestAMoveRepointsLinksOnlyInTheSpaceThePageEnters(t *testing.T) {
 // on no other space's but those whose readers all see it: the mover's
 // personal one, and owned (alice's alone, who is in dev).
 func TestAMoveInsideASpaceRepointsLinksAllOverIt(t *testing.T) {
+	t.Parallel()
 	wk, files := linkWiki(t)
 	writeTestPage(t, wk, "spaces/dev/deep/more.md")
 	more := filepath.Join(wk.Cfg.Data, "spaces/dev/deep/more.md")
@@ -659,6 +678,7 @@ func TestAMoveInsideASpaceRepointsLinksAllOverIt(t *testing.T) {
 // enters, the mover's personal space and owned (whose one member sees
 // ops), alone.
 func TestAFolderMoveRepointsLinksOnlyInTheSpaceItEnters(t *testing.T) {
+	t.Parallel()
 	wk, files := linkWiki(t)
 	alice := AsUser("alice")
 	if _, _, _, err := wk.MoveFolderOp(alice, "spaces/dev/f", "spaces/ops/f", "", folderYes(wk, alice, "spaces/dev/f", "spaces/ops/f")); err != nil {
@@ -676,6 +696,7 @@ func TestAFolderMoveRepointsLinksOnlyInTheSpaceItEnters(t *testing.T) {
 // in the space it goes to, ops, and not in dev, far or the main space,
 // whose readers don't all see ops.
 func TestANotesMoveRepointsLinksOnlyInTheSpaceItGoesTo(t *testing.T) {
+	t.Parallel()
 	for _, appendIt := range []bool{false, true} {
 		wk := moveWiki(t)
 		alice := AsUser("alice")
@@ -714,6 +735,7 @@ func TestANotesMoveRepointsLinksOnlyInTheSpaceItGoesTo(t *testing.T) {
 // alice isn't in, and one of dev, whose members don't all see ops, keep
 // the old address.
 func TestATasksLinkFollowsAMoveOnlyInTheSpaceThePageEnters(t *testing.T) {
+	t.Parallel()
 	wk := moveWiki(t)
 	alice, bob := AsUser("alice"), AsUser("bob")
 	tasks := map[string]*Task{}
@@ -747,6 +769,7 @@ func TestATasksLinkFollowsAMoveOnlyInTheSpaceThePageEnters(t *testing.T) {
 // another of her notes, and a rename in the main space the link on her
 // personal page and in her own task.
 func TestAMoveRepointsTheMoversOwnLinks(t *testing.T) {
+	t.Parallel()
 	for _, how := range []string{"append", "move to wiki"} {
 		wk := moveWiki(t)
 		alice := AsUser("alice")
@@ -794,6 +817,7 @@ func TestAMoveRepointsTheMoversOwnLinks(t *testing.T) {
 // dropped, with what he saw of x and his unread mention on it, under the
 // new name and the old. alice's follows.
 func TestAWatchFollowsAMoveOnlyForWhoSeesTheNewPlace(t *testing.T) {
+	t.Parallel()
 	wk := moveWiki(t)
 	alice, bob := AsUser("alice"), AsUser("bob")
 	wk.SetWatch(bob, "x", true)
@@ -827,6 +851,7 @@ func TestAWatchFollowsAMoveOnlyForWhoSeesTheNewPlace(t *testing.T) {
 // it would watch a page made there later). bob, disabled too and not in
 // dev, and dana, an admin dev's list doesn't take in, lose theirs.
 func TestAWatchFollowsAMoveForWhoIsDisabledMeanwhile(t *testing.T) {
+	t.Parallel()
 	wk := moveWiki(t)
 	alice := AsUser("alice")
 	for _, name := range []string{"carol", "bob", "dana"} {
@@ -857,6 +882,7 @@ func TestAWatchFollowsAMoveForWhoIsDisabledMeanwhile(t *testing.T) {
 // moves x into dev, finds her watch under the new name once approved; and
 // so does she where a test sets pending alone.
 func TestAWatchFollowsAMoveForWhoAwaitsApproval(t *testing.T) {
+	t.Parallel()
 	for _, disabled := range []bool{true, false} {
 		wk := moveWiki(t)
 		alice := AsUser("alice")
@@ -877,6 +903,7 @@ func TestAWatchFollowsAMoveForWhoAwaitsApproval(t *testing.T) {
 // still finds it on Updates after alice moves x into dev, under the new
 // name; and a page made at x later doesn't take it up.
 func TestAMentionFollowsAMove(t *testing.T) {
+	t.Parallel()
 	wk := moveWiki(t)
 	alice, carol := AsUser("alice"), AsUser("carol")
 	wk.changeWatches("carol", func(w *Watched) bool {
@@ -900,6 +927,7 @@ func TestAMentionFollowsAMove(t *testing.T) {
 // for each key that moved: the settings are copied once for carol, and her
 // watches all follow.
 func TestAWatchMoveForADisabledWatcherCopiesTheSettingsOnce(t *testing.T) {
+	t.Parallel()
 	wk := moveWiki(t)
 	moves := map[string]string{}
 	watch := map[string]int64{}
@@ -927,6 +955,7 @@ func TestAWatchMoveForADisabledWatcherCopiesTheSettingsOnce(t *testing.T) {
 // follows only for who sees where it went: alice's of z/dev/ to
 // spaces/dev/; bob's (not in dev) is dropped.
 func TestAFolderWatchFollowsAMoveToTheSpacesFolder(t *testing.T) {
+	t.Parallel()
 	wk := moveWiki(t)
 	alice, bob := AsUser("alice"), AsUser("bob")
 	for _, u := range []Asker{alice, bob} {
@@ -946,6 +975,7 @@ func TestAFolderWatchFollowsAMoveToTheSpacesFolder(t *testing.T) {
 // a file left uncommitted in cellar, which the rename doesn't touch, stays
 // uncommitted (not committed as Zonewiki's in a space alice isn't in).
 func TestAMoveCommitsOthersWorkOnlyWhereItWrites(t *testing.T) {
+	t.Parallel()
 	wk := gitOpsWiki(t)
 	writeSpace(t, wk, "shed", "members = alice:owns, bob\n")
 	writeSpace(t, wk, "cellar", "members = bob:owns, frank\n")
@@ -1001,6 +1031,7 @@ func followedTo(t *testing.T, files map[string]string, target string) []string {
 // page and in her private task too, though bob renames it and doesn't
 // read there, and in a space whose members all see the main space.
 func TestAMainSpaceRenameRepointsHerPrivateLink(t *testing.T) {
+	t.Parallel()
 	wk := moveWiki(t)
 	files := placeLinks(t, wk, "x", "~alice", "dev", "")
 	task := newTestTask(t, wk, "alice", "See [[x]]", true)
@@ -1019,6 +1050,7 @@ func TestAMainSpaceRenameRepointsHerPrivateLink(t *testing.T) {
 // of a member of dev (carol), not in that of a user who isn't in dev
 // (bob), nor in the main space, where not everyone sees dev.
 func TestAMoveIntoASpaceRepointsLinksOfItsMembersAlone(t *testing.T) {
+	t.Parallel()
 	wk := moveWiki(t)
 	files := placeLinks(t, wk, "x", "~carol", "~bob", "dev", "ops", "")
 	alice := AsUser("alice")
@@ -1035,6 +1067,7 @@ func TestAMoveIntoASpaceRepointsLinksOfItsMembersAlone(t *testing.T) {
 // links of the main space and of dev, not of her own personal space, nor
 // of carol's, nor of ops, which alice is in but wasn't given.
 func TestANarrowedMoveWritesNowhereItDoesntReach(t *testing.T) {
+	t.Parallel()
 	wk := moveWiki(t)
 	files := placeLinks(t, wk, "x", "~alice", "~carol", "dev", "ops", "")
 	narrowed := Asker{Name: "alice", NoPrivate: true}.WithSpaces([]string{"main", "dev"})
@@ -1054,6 +1087,7 @@ func TestANarrowedMoveWritesNowhereItDoesntReach(t *testing.T) {
 // no known author in dev, whose links the rename doesn't change, stay as
 // they lay, in no commit, though links follow in both places.
 func TestARenameCommitsOthersDraftsOnlyOfWhatItWrites(t *testing.T) {
+	t.Parallel()
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
 	}
@@ -1131,6 +1165,7 @@ func gitMoveWiki(t *testing.T, places ...string) (*Wiki, map[string]string) {
 // re-pointed in Zonewiki's commit, not his, which holds nothing hidden
 // from him; Zonewiki's he can't undo, as a commit that isn't there.
 func TestUndoOfARenameTellsNothingOfHiddenLinks(t *testing.T) {
+	t.Parallel()
 	wk, _ := gitMoveWiki(t, "~alice")
 	bob := AsUser("bob")
 	undo := func(sha string) string {
@@ -1164,6 +1199,7 @@ func TestUndoOfARenameTellsNothingOfHiddenLinks(t *testing.T) {
 // re-points alice's link isn't (he sees none of its files); alice sees it,
 // with her page alone.
 func TestChangesTellNothingOfHiddenLinks(t *testing.T) {
+	t.Parallel()
 	wk, _ := gitMoveWiki(t, "~alice")
 	for _, s := range []string{"y", "x"} {
 		if _, _, err := wk.RenamePageOp(AsUser("bob"), s, s+"2", "", ""); err != nil {
@@ -1192,6 +1228,7 @@ func TestChangesTellNothingOfHiddenLinks(t *testing.T) {
 // rename with a sentence that names neither the draft's author nor its
 // page.
 func TestADraftNotCommittedFirstIsNotNamedToWhoDoesntSeeIt(t *testing.T) {
+	t.Parallel()
 	wk, files := gitMoveWiki(t, "dev")
 	if err := os.WriteFile(files["dev"], []byte("Secret plan, see [[x]].\n"), 0o666); err != nil {
 		t.Fatal(err)
@@ -1216,6 +1253,7 @@ func TestADraftNotCommittedFirstIsNotNamedToWhoDoesntSeeIt(t *testing.T) {
 // personal space of erin (outside the main space), nor in a removed
 // user's leftover folder, nor in a task of erin's; it does in carol's.
 func TestANarrowedMainSpaceKeepsOutsidersLinks(t *testing.T) {
+	t.Parallel()
 	wk := moveWiki(t)
 	writeSpace(t, wk, "main", "members = @dev:writes\n")
 	files := placeLinks(t, wk, "x", "~erin", "~carol", "~ghost", "far")
@@ -1237,6 +1275,7 @@ func TestANarrowedMainSpaceKeepsOutsidersLinks(t *testing.T) {
 // dev: a main-space page's link follows, and its uncommitted text of no
 // known author goes into Zonewiki's commit with it, not into hers.
 func TestAMoverOutsideTheMainSpaceCommitsNoneOfItsText(t *testing.T) {
+	t.Parallel()
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
 	}
@@ -1273,6 +1312,7 @@ func TestAMoverOutsideTheMainSpaceCommitsNoneOfItsText(t *testing.T) {
 // stays as it was (the guide is an admin's to write), and no commit, his
 // or Zonewiki's, writes the guide; an admin's rename re-points it.
 func TestARenameRepointsAGuideOnlyForWhoWritesIt(t *testing.T) {
+	t.Parallel()
 	wk := moveWiki(t)
 	guide := filepath.Join(wk.Cfg.Data, "wiki-guide.md")
 	if err := os.WriteFile(guide, []byte("See [[x]].\n"), 0o666); err != nil {
@@ -1305,6 +1345,7 @@ func TestARenameRepointsAGuideOnlyForWhoWritesIt(t *testing.T) {
 // ops) is told the same of both renames, by undo and by Changes in
 // sharing mode, and nothing of the ops page.
 func TestAMoversCommitHoldsOnlyTheLinksWhereThePageWent(t *testing.T) {
+	t.Parallel()
 	wk, files := gitMoveWiki(t, "~alice")
 	dev := filepath.Join(wk.Cfg.Data, "spaces/dev/links.md")
 	ops := filepath.Join(wk.Cfg.Data, "spaces/ops/links.md")
@@ -1360,6 +1401,7 @@ func gitHook(t *testing.T, wk *Wiki, name, script string) {
 // bob's own commit of his rename fails: Zonewiki's commits of the links
 // aren't made either, and he is told of his commit.
 func TestAFailedMoveCommitMakesNoneOfZonewikis(t *testing.T) {
+	t.Parallel()
 	wk, _ := gitMoveWiki(t, "~alice")
 	gitHook(t, wk, "pre-commit", `[ "$GIT_AUTHOR_NAME" = bob ] && exit 1`)
 	_, _, err := wk.RenamePageOp(AsUser("bob"), "x", "x2", "", "")
@@ -1376,6 +1418,7 @@ func TestAFailedMoveCommitMakesNoneOfZonewikis(t *testing.T) {
 // personal space that the links there are re-pointed but not committed;
 // the links are on disk either way.
 func TestAFailedRepointCommitIsToldOnlyWhereTheMoverSees(t *testing.T) {
+	t.Parallel()
 	said := map[string]string{}
 	for _, place := range []string{"", "~alice", "~bob"} {
 		var places []string
@@ -1403,6 +1446,7 @@ func TestAFailedRepointCommitIsToldOnlyWhereTheMoverSees(t *testing.T) {
 // alike (the note taken away too, though it lies in alice's personal
 // space); the links in her personal space and in dev are Zonewiki's.
 func TestAMoversCommitHoldsTheLinksBesideThePage(t *testing.T) {
+	t.Parallel()
 	wk, _ := gitMoveWiki(t)
 	alice := AsUser("alice")
 	note, err := wk.CreateQuicknote(alice, "idea", nil, "")
@@ -1457,6 +1501,7 @@ func TestAMoversCommitHoldsTheLinksBesideThePage(t *testing.T) {
 // told would say that a page or a task of hers linked: for a rename, a
 // folder move and an append alike, as for nothing failing at all.
 func TestALinkThatCantBeRepointedIsToldOnlyWhereTheMoverSees(t *testing.T) {
+	t.Parallel()
 	type door struct {
 		name string
 		do   func(wk *Wiki, note string) error
@@ -1569,6 +1614,7 @@ func pageText(wk *Wiki, rel string) string {
 // of ops's files alone, whose words name nothing of dev; the pages that
 // moved stay in dev, apart.
 func TestAFolderMoveComesBackWhole(t *testing.T) {
+	t.Parallel()
 	wk, moved := moveBackWiki(t)
 	done, err := wk.RestoreMoveOp(AsUser("bob"), moved[:7], "spaces/ops/recipes/", "", nil)
 	if err != nil {
@@ -1601,6 +1647,7 @@ func TestAFolderMoveComesBackWhole(t *testing.T) {
 // connection of bob's given only dev; and from a folder the move didn't
 // leave. Who writes there brings it back.
 func TestAMoveComesBackOnlyForWhoWritesWhereItLeft(t *testing.T) {
+	t.Parallel()
 	wk, moved := moveBackWiki(t)
 	none := fmt.Sprint(wk.CheckMoveBack(AsUser("bob"), strings.Repeat("0", 7), ""))
 	if !strings.Contains(none, "No move 0000000") {
@@ -1630,6 +1677,7 @@ func TestAMoveComesBackOnlyForWhoWritesWhereItLeft(t *testing.T) {
 // it was (restored by itself from Deleted Pages) is passed by and said;
 // a second restore of the whole is refused as unchanged.
 func TestAMoveComesBackAroundWhatIsBackAlready(t *testing.T) {
+	t.Parallel()
 	wk, moved := moveBackWiki(t)
 	bob := AsUser("bob")
 	commitText(t, wk, "bob", "spaces/ops/recipes/soup.md", "# Soup\n\nA new soup.\n", "Create soup")
@@ -1663,6 +1711,7 @@ func TestAMoveComesBackAroundWhatIsBackAlready(t *testing.T) {
 // names as they were, so the restore of the first move is refused as
 // unchanged, and writes nothing over them.
 func TestAMoveMovedBackComesBackAsNothing(t *testing.T) {
+	t.Parallel()
 	wk, moved := moveBackWiki(t)
 	alice := AsUser("alice")
 	if _, _, _, err := wk.MoveFolderOp(alice, "spaces/dev/recipes", "spaces/ops/recipes", "", folderYes(wk, alice, "spaces/dev/recipes", "spaces/ops/recipes")); err != nil {
@@ -1681,6 +1730,7 @@ func TestAMoveMovedBackComesBackAsNothing(t *testing.T) {
 // page, so Changes can say why again from the move alone (CheckMoveBack),
 // not as a page bob can't change (RefusedReadOnly: a bare 403).
 func TestAMoveWithAGuideComesBackForNoOneButWhoWritesIt(t *testing.T) {
+	t.Parallel()
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
 	}
@@ -1725,6 +1775,7 @@ func TestAMoveWithAGuideComesBackForNoOneButWhoWritesIt(t *testing.T) {
 // on a page read by people outside it. One page's move, a folder's and
 // one out of a personal space alike.
 func TestAMovedPageKeepsItsLists(t *testing.T) {
+	t.Parallel()
 	wk := importOpWiki(t)
 	alice := AsUser("alice")
 	mustList(t, wk, "alice", "todo", false)
@@ -1764,6 +1815,7 @@ func TestAMovedPageKeepsItsLists(t *testing.T) {
 // main space's page, which others read (private/jam would show each reader
 // a list of their own).
 func TestAnAppendedNoteKeepsItsLists(t *testing.T) {
+	t.Parallel()
 	wk := importOpWiki(t)
 	alice := AsUser("alice")
 	mustList(t, wk, "alice", "jam", true)

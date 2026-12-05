@@ -8,6 +8,7 @@ import (
 )
 
 func TestOAuthLogSetting(t *testing.T) {
+	t.Parallel()
 	for text, want := range map[string]bool{"": false, "oauth-log = yes\n": true, "oauth-log = no\n": false, "oauth-log = 1\n": true} {
 		f, err := wiki.ParseConfig(text)
 		if err != nil {
