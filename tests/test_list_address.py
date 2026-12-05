@@ -12,6 +12,7 @@ import re
 
 import pytest
 
+from tests import said as say
 from tests import settings
 from tests.conftest import HOST, form_yes
 from tests.test_list_owners import write_space
@@ -156,7 +157,7 @@ def test_a_rename_follows_in_a_space_the_renamer_isnt_in(client, wiki):
     said = mcp(client, "rename_task_list", list="recipes/todo", new_name="dishes", summary="x")
     assert "Renamed" in said and "shelf" not in said
     assert (wiki / "spaces/ops/shelf.md").read_text() == shelf.replace("todo", "dishes")
-    assert git(wiki, "log", "-1", "--format=%an %s", "--", "spaces/ops/shelf.md").endswith("Re-point links and pins to a renamed list")
+    assert git(wiki, "log", "-1", "--format=%an %s", "--", "spaces/ops/shelf.md").endswith(say.REPOINT_RENAMED_LIST)
 
 
 def test_an_assistants_list_move_asks_the_guides_of_the_pages_it_re_points(client, wiki):
@@ -200,7 +201,7 @@ def test_a_list_shared_into_a_space_is_followed_where_its_readers_see_it(client,
     assert (wiki / "spaces/~alice/pantry.md").read_text() == "# Pantry\n\n[[tasks: list=recipes/jam]]\n"
     assert (wiki / "shelf.md").read_text() == "# Shelf\n\n[[tasks: list=private/jam]]\n"
     assert git(wiki, "log", "-2", "--format=%s", "--name-only").startswith(
-        "Re-point links and pins to a moved list\n\nspaces/~alice/pantry.md\nShare list #jam")
+        f"{say.REPOINT_MOVED_LIST}\n\nspaces/~alice/pantry.md\nShare list #jam")
 
 
 def editor_lists(client, slug):
@@ -359,9 +360,9 @@ def test_create_task_list_takes_space_not_private_or_group(client, wiki, args):
 
 
 @pytest.mark.parametrize("args,said", [
-    ({}, "Created the list shopping, seen with its tasks by the space Wiki, the main space (everyone who uses the wiki)."),
-    ({"space": "recipes"}, "Created the list recipes/shopping, seen with its tasks by the space recipes (alice: alice)."),
-    ({"space": "private"}, "Created the list private/shopping, seen with its tasks by only alice (a private list, in spaces/~alice/).")])
+    ({}, say.created_list("shopping", say.list_seen_main("Wiki", say.EVERYONE))),
+    ({"space": "recipes"}, say.created_list("recipes/shopping", say.list_seen_space("recipes", "alice", "alice"))),
+    ({"space": "private"}, say.created_list("private/shopping", say.list_seen_own("alice", "spaces/~alice")))])
 def test_a_new_lists_answer_names_it_by_its_address_and_its_space(client, wiki, args, said):
     """create_task_list names the list by its address, never by #, and says
     who sees it by its space, the main space's too, as a page's seen by
@@ -374,9 +375,9 @@ def test_the_lists_answers_name_them_by_their_addresses_and_spaces(client, wiki)
     and a follow name the list by its address, with no #."""
     mcp(client, "create_task", title="Tagged", tags=["errand"])     # list_tags says nothing of lists without a tag
     lines = mcp(client, "list_tags").split("Task lists")[1]
-    assert "- todo (1 open; the space Wiki, the main space)" in lines, lines
-    assert "- recipes/todo (1 open; the space recipes)" in lines
-    assert "- private/todo (1 open; private: only the user sees it)" in lines
+    assert f"- todo (1 open; {say.list_space_main('Wiki')})" in lines, lines
+    assert f"- recipes/todo (1 open; {say.list_space('recipes')})" in lines
+    assert f"- private/todo (1 open; {say.LIST_SPACE_OWN})" in lines
     assert "a list's tasks are seen by who is in its space" in lines
     assert mcp(client, "rename_task_list", list="recipes/todo", new_name="menu", summary="x").startswith(
         "Renamed the list recipes/todo to recipes/menu, in one commit: 1 task")

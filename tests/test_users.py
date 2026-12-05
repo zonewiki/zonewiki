@@ -10,6 +10,7 @@ from io import BytesIO
 
 import pytest
 
+from tests import said as say
 from tests import settings
 from tests.conftest import HOST, content_hash, make_list, move_yes, share_choice
 
@@ -361,7 +362,7 @@ class TestMakeShared:
             resp = alice.post(url, data=data, headers=HOST)
             loc = resp.headers["Location"]
             assert resp.status_code == 302 and loc == back + "?rename_name=spaces/~alice/ideas"
-            assert "will no longer see" in alice.get(loc, headers=HOST).get_data(as_text=True)
+            assert say.loses() in alice.get(loc, headers=HOST).get_data(as_text=True)
         assert (git_wiki_dir / "ideas.md").exists() and not (git_wiki_dir / "spaces/~alice/ideas.md").exists()
         assert (git_wiki_dir / "plans.md").read_text() == before and authors(git_wiki_dir)[0] == head
         body = alice.get("/page/ideas?rename_name=spaces/~alice/ideas", headers=HOST).get_data(as_text=True)
@@ -458,7 +459,7 @@ class TestModuleMenu:
         # A lock in Private and in Notes: only you see them; not in Wiki or Tasks.
         links = dict(re.findall(r'data-module="(\w+)"(.*?)</a>', crumb, re.S))
         assert [k for k, v in links.items() if "module-lock" in v] == ["private", "notes"]
-        assert 'title="Private: only you see it"' in crumb and 'title="Notes: only you see it"' in crumb
+        assert f'title="Private: {say.ONLY_YOU}"' in crumb and f'title="Notes: {say.ONLY_YOU}"' in crumb
         # The phone's bar: the four modules with a divider between the groups, then the actions.
         assert re.findall(r'class="action-label"[^>]*>(\w+)<', bar) == ["Wiki", "Private", "Tasks", "Notes", "Note", "Task", "Search"]
         assert bar.count('class="action-sep"') == 3
@@ -487,8 +488,8 @@ class TestModuleMenu:
         nav = client.get("/tasks", headers=HOST).data.decode().split('<nav class="tasks-places"', 1)[1].split("</nav>", 1)[0]
         entries = dict(re.findall(r'data-place="([^"]+)"(.*?)</a>', nav, re.S))
         assert list(entries) == ["mine", "updates", "inbox", "list:private/gifts", "list:shop"]   # My tasks, Updates, her Inbox; neither list pinned: under More
-        assert "tasks-place-lock" not in entries["inbox"] and "only you see it" in entries["inbox"]   # her Inbox is hers alone: its tooltip says so, its icon is the tray
-        assert "tasks-place-lock" in entries["list:private/gifts"] and "only you see it" in entries["list:private/gifts"]
+        assert "tasks-place-lock" not in entries["inbox"] and say.ONLY_YOU in entries["inbox"]   # her Inbox is hers alone: its tooltip says so, its icon is the tray
+        assert "tasks-place-lock" in entries["list:private/gifts"] and say.ONLY_YOU in entries["list:private/gifts"]
         assert "tasks-place-lock" not in entries["list:shop"]
         client.post("/logout", headers=HOST)
         login(client, "bob", "bob-pw")

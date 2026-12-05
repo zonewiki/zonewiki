@@ -7,6 +7,7 @@ import pytest
 from playwright.sync_api import expect
 
 from conftest import box_of, wait_ready
+from tests import said as say
 from tests import settings
 
 
@@ -31,8 +32,8 @@ def test_share_a_private_page_with_a_group(alice, wiki):
     dialog = alice.locator("#page-privacy-dialog")
     expect(dialog).to_be_visible()
     expect(dialog.locator(".share-choice")).to_have_count(2)
-    expect(dialog.locator(".share-choice").first).to_contain_text("will be seen by @dev (dev). Now alice sees it. New to it: carol.")
-    expect(dialog.locator(".share-choice").last).to_contain_text("will be seen by everyone and admins (the main space)")
+    expect(dialog.locator(".share-choice").first).to_contain_text(say.gains(None, "@dev", "dev", say.sees("alice"), "carol"))
+    expect(dialog.locator(".share-choice").last).to_contain_text(say.gains(None, "everyone and admins", say.MAIN))
     expect(dialog.get_by_role("radio").first).to_be_checked()      # the smaller step first
     dialog.get_by_role("button", name="Cancel").click()
     expect(dialog).to_be_hidden()
@@ -49,14 +50,14 @@ def test_share_a_private_page_with_a_group(alice, wiki):
     alice.locator(".page-menu-btn").first.click()
     alice.get_by_role("menuitem", name="Share…").click()
     expect(dialog.locator(".share-choice")).to_have_count(2)
-    expect(dialog.locator(".share-choice").first).to_contain_text("carol will no longer see")
+    expect(dialog.locator(".share-choice").first).to_contain_text(say.loses("carol"))
     dialog.get_by_role("radio").last.check()
     dialog.get_by_role("button", name="Share").click()
     alice.wait_for_url("**/page/ideas")
     # From the main space, back to her spaces: the same move, the other way.
     alice.locator(".page-menu-btn").first.click()
     alice.get_by_role("menuitem", name="Share…").click()
-    expect(dialog.locator(".share-choice").first).to_contain_text("bob will no longer see “ideas”, moved out of the main space: in dev, @dev sees it.")
+    expect(dialog.locator(".share-choice").first).to_contain_text(say.loses("bob", say.quoted("ideas"), say.MAIN, space="dev", seen=say.sees("@dev")))
 
 
 def test_rename_to_another_space_asks_first(alice, wiki):
@@ -73,8 +74,8 @@ def test_rename_to_another_space_asks_first(alice, wiki):
     dialog.get_by_role("button", name="Rename").click()
     alice.wait_for_url("**/page/spaces/dev/roadmap?**")
     expect(dialog).to_be_visible()
-    expect(dialog.locator(".rename-ask")).to_contain_text("will be seen by everyone and admins (the main space)")
-    expect(dialog.locator(".rename-ask")).to_contain_text("Now @dev sees it. New to it: bob.")
+    expect(dialog.locator(".rename-ask")).to_contain_text(say.gains(None, "everyone and admins", say.MAIN))
+    expect(dialog.locator(".rename-ask")).to_contain_text(say.now_sees(say.sees("@dev"), "bob"))
     assert (wiki.root / "spaces/dev/roadmap.md").exists()
     dialog.get_by_role("button", name="Yes, move it").click()
     alice.wait_for_url("**/page/roadmap")
@@ -85,7 +86,7 @@ def test_rename_to_another_space_asks_first(alice, wiki):
     dialog.locator("#page-rename-input").fill("spaces/dev/roadmap")
     dialog.get_by_role("button", name="Rename").click()
     expect(dialog).to_be_visible()
-    expect(dialog.locator(".rename-ask")).to_contain_text("bob will no longer see “roadmap”, moved out of the main space: in dev, @dev sees it.")
+    expect(dialog.locator(".rename-ask")).to_contain_text(say.loses("bob", say.quoted("roadmap"), say.MAIN, space="dev", seen=say.sees("@dev")))
     dialog.get_by_role("button", name="Yes, move it").click()
     alice.wait_for_url("**/page/spaces/dev/roadmap")
 
@@ -105,7 +106,7 @@ def test_move_to_wiki_asks_first_out_of_her_space(alice, wiki):
     dialog.get_by_role("button", name="Move").click()
     alice.wait_for_url("**/page/spaces/~alice/2026-10-08_14-03-11_standup?**")
     expect(dialog).to_be_visible()
-    expect(dialog.locator(".rename-ask")).to_contain_text("will be seen by @dev (dev). Now alice sees it. New to it: carol.")
+    expect(dialog.locator(".rename-ask")).to_contain_text(say.gains(None, "@dev", "dev", say.sees("alice"), "carol"))
     expect(alice.locator("#promote-slug")).to_have_text("spaces/dev/standup")
     assert (wiki.root / f"{note}.md").exists()
     dialog.get_by_role("button", name="Yes, move it").click()
@@ -185,7 +186,7 @@ def test_groups_in_the_switcher_leads_to_the_groups_home(alice, wiki):
     alice.goto("/page/spaces/dev/roadmap")
     mark = alice.locator("h1 .group-mark")
     expect(mark).to_have_text("👥 dev")
-    expect(mark).to_have_attribute("title", "@dev: alice and carol see this page")
+    expect(mark).to_have_attribute("title", say.page_mark("dev", "alice", "carol"))
     mark.click()
     alice.wait_for_url("**/page/spaces/dev/index")
     alice.goto("/page/index")

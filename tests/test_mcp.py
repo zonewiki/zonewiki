@@ -15,6 +15,7 @@ import textwrap
 
 import pytest
 
+from tests import said as say
 from tests import settings
 from tests.conftest import HOST, content_hash, list_page, make_list, write_page
 from tests.semantic import make_index
@@ -1139,7 +1140,7 @@ def content(client, tool, /, **args):
 class TestUploadFile:
     def test_a_text_file_and_its_link(self, client, git_wiki_dir):
         text, err = call(client, "upload_file", filename="My Notes (v2).txt", text="first line\n")
-        assert not err and text.startswith("Uploaded My Notes (v2).txt (11 bytes; everyone who uses the wiki can open it).")
+        assert not err and text.startswith(f"Uploaded My Notes (v2).txt (11 bytes; {say.EVERYONE_OPENS}).")
         assert text.endswith("\n[My Notes (v2).txt](/_assets/My%20Notes%20%28v2%29.txt)")
         assert (git_wiki_dir / "_assets/My Notes (v2).txt").read_text() == "first line\n"
         assert self_log(git_wiki_dir)[0] == "Upload My Notes (v2).txt (MCP)"
@@ -1210,7 +1211,7 @@ class TestUploadTicket:
     def test_the_answer_says_what_it_is_for(self, client, wiki_dir):
         text, _ = call(client, "upload_file", filename="deck.pdf")
         assert "within 5 minutes" in text and "works once" in text and "saved as deck.pdf" in text
-        assert "everyone who uses the wiki can open it" in text and "at most 100 MB" in text
+        assert say.EVERYONE_OPENS in text and "at most 100 MB" in text
 
     def test_it_works_once(self, client, wiki_dir):
         ticket = self.ticket(client, filename="a.txt")

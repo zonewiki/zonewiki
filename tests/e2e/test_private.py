@@ -8,6 +8,7 @@ import pytest
 from playwright.sync_api import expect
 
 from conftest import TOUCH_PHONE, box_of
+from tests import said as say
 from tests import settings
 
 
@@ -327,7 +328,7 @@ def test_make_shared_from_the_page_menu(alice, wiki):
     dialog = alice.locator("#page-privacy-dialog")
     expect(dialog).to_be_visible()
     expect(dialog).to_contain_text("ideas")
-    expect(dialog).to_contain_text("will be seen by everyone and admins (the main space). Now alice sees it.")
+    expect(dialog).to_contain_text(say.gains(None, "everyone and admins", say.MAIN, say.sees("alice")))
     dialog.get_by_role("button", name="Cancel").click()
     expect(dialog).to_be_hidden()
     assert (wiki.root / "spaces/~alice/ideas.md").exists()

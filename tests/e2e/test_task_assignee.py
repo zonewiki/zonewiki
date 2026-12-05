@@ -13,6 +13,7 @@ import pytest
 from playwright.sync_api import expect
 
 from conftest import box_of, make_list, more_menu, say_yes, wait_until
+from tests import said as say
 from tests import settings
 
 
@@ -156,12 +157,12 @@ def test_a_new_task_s_title_assigns(alice):
     target, note = modal.locator("#task-edit-target"), modal.locator("#task-edit-list-note")
     expect(target).to_have_text("A task for bob needs a shared list: choose one in List.")
     lists.select_option("team")
-    expect(target).to_have_text("Adds to the list team: the main space sees it.")
+    expect(target).to_have_text(say.adds_to(say.MAIN_SEES, "team"))
     expect(note).to_be_hidden()                  # a new task: the line under the title says who sees it
     expect(modal.locator("#task-edit-assignee")).to_be_visible()   # in a shared list: who has it shows
     # A task in a private list she chose is hers: the field says so, and @bob is text.
     lists.select_option("private/own")
-    expect(target).to_have_text("Adds to the list Private / own: only you see it.")
+    expect(target).to_have_text(say.adds_to(say.ONLY_YOU, "Private / own"))
     expect(note).to_be_hidden()
     expect(modal.locator(".task-field-assignee .tag-chip-label")).to_have_text(["@alice"])
     expect(modal.locator(".task-field-assignee .tag-chip-x")).to_have_count(0)     # hers: not to be taken off
@@ -170,11 +171,11 @@ def test_a_new_task_s_title_assigns(alice):
     # The same in the Inbox, once she chose it herself.
     lists.select_option("")
     expect(lists).to_have_value("")
-    expect(target).to_have_text("Adds to your Inbox: only you see it.")
+    expect(target).to_have_text(say.adds_to(say.ONLY_YOU))
     expect(modal.locator(".task-field-assignee .tag-chip-label")).to_have_text(["@alice"])
     expect(modal.locator("#task-edit-quick")).to_be_hidden()
     lists.select_option("team")
-    expect(target).to_have_text("Adds to the list team: the main space sees it.")
+    expect(target).to_have_text(say.adds_to(say.MAIN_SEES, "team"))
     expect(modal.locator("#task-edit-assignee")).to_be_visible()
     expect(modal.locator("#task-edit-quick")).to_have_text("@bob")
     modal.get_by_role("button", name="Save").click()
@@ -318,7 +319,7 @@ def test_one_page_shows_each_user_their_own_tasks(alice, wiki):
     modal = alice.locator("#task-edit-modal")
     expect(modal.locator(".task-field-assignee .tag-chip-label")).to_have_text(["@alice"])
     modal.locator("#task-edit-title").fill("Another of mine")
-    expect(modal.locator("#task-edit-target")).to_have_text("Adds to your Inbox: only you see it.")   # no question
+    expect(modal.locator("#task-edit-target")).to_have_text(say.adds_to(say.ONLY_YOU))   # no question
     modal.get_by_role("button", name="Save").click()
     expect(alice.locator(".task-item")).to_have_count(2)
     made = task(alice, "Another of mine")
@@ -695,7 +696,7 @@ def test_by_list_in_my_tasks_and_a_drop_moves(alice):
     expect(section(alice, "l:team").locator(".board-day-count")).to_have_text("1")   # a shared task stays shared
     card(alice, "Private").drag_to(section(alice, "l:team"))
     modal = alice.locator("#task-share-modal")
-    expect(modal).to_contain_text("“Private” will be seen by everyone and admins (the main space). Now alice sees it.")
+    expect(modal).to_contain_text(say.gains(say.quoted("Private"), "everyone and admins", say.MAIN, say.sees("alice")))
     modal.locator("#task-share-cancel").click()
     assert task(alice, "Private").get("list") is None
     card(alice, "Private").drag_to(section(alice, "l:team"))
@@ -1053,7 +1054,7 @@ def test_the_dialog_of_a_private_task_names_you_and_another_name_asks_for_a_shar
     expect(modal.locator(".task-field-assignee .tag-chip")).to_have_attribute(
         "title", "A private task is yours. Name someone else to give it away: it then goes to a shared list")
     expect(field).to_have_attribute("placeholder", "")
-    expect(note).to_have_text("Private: only you see this task.")
+    expect(note).to_have_text(say.PRIVATE_TASK)
     # Her own name is what it is; Backspace takes nothing off.
     field.fill("me")
     page.keyboard.press("Enter")
@@ -1061,7 +1062,7 @@ def test_the_dialog_of_a_private_task_names_you_and_another_name_asks_for_a_shar
     expect(modal.locator(".task-field-assignee .tag-chip-x")).to_have_count(0)
     field.press("Backspace")
     expect(chips).to_have_text(["@alice"])
-    expect(note).to_have_text("Private: only you see this task.")
+    expect(note).to_have_text(say.PRIVATE_TASK)
     # Bob: the List field asks, with the lists he sees, and Save waits for one.
     field.fill("bob")
     page.keyboard.press("Enter")
@@ -1085,7 +1086,7 @@ def test_the_dialog_of_a_private_task_names_you_and_another_name_asks_for_a_shar
     # The name taken off: hers again, and nothing to ask.
     modal.locator(".task-field-assignee .tag-chip-x").click()
     expect(chips).to_have_text(["@alice"])
-    expect(note).to_have_text("Private: only you see this task.")
+    expect(note).to_have_text(say.PRIVATE_TASK)
     expect(note).not_to_have_class(warn)
     expect(box).not_to_have_class(marked)
     assert lists.evaluate(to_choose) == everything
@@ -1249,18 +1250,18 @@ def test_a_groups_list_is_made_and_its_tasks_go_to_its_members(page, wiki, monke
     dialog = page.locator("#list-new-dialog")
     dialog.locator("input[name=name]").fill("hiring")
     field = dialog.locator("#list-new-for")
-    expect(field.locator("option")).to_have_text(["The main space: its members see it", "hiring: its members see it", "Only you"])
+    expect(field.locator("option")).to_have_text([say.members_see("The main space"), say.members_see("hiring"), "Only you"])
     field.select_option("group:hiring")
     dialog.locator("#list-new-submit").click()
     page.wait_for_url(re.compile(r"/tasks\?list=hiring/hiring$"))
     lock = page.locator("h1 .list-for")
-    expect(lock).to_have_attribute("title", "The group hiring's list: only its members see it and its tasks (alice, carol)")
+    expect(lock).to_have_attribute("title", f"{say.group_list('hiring')} (alice, carol)")
 
     # A task there: the title's @name and the Assignee field know its members.
     page.locator("#task-add-btn").click()
     modal = page.locator("#task-edit-modal")
     # The line under the title says who sees it: not everyone.
-    expect(modal.locator("#task-edit-target")).to_have_text("Adds to the list hiring / hiring: only the space hiring sees it.")
+    expect(modal.locator("#task-edit-target")).to_have_text(say.adds_to(say.space_sees("hiring"), "hiring / hiring"))
     title = modal.locator("#task-edit-title")
     title.type("Call Zed @")
     expect(modal.locator(".tag-ac-item")).to_have_text(["@alice", "@carol"])
@@ -1285,7 +1286,7 @@ def test_a_groups_list_is_made_and_its_tasks_go_to_its_members(page, wiki, monke
     expect(who.locator("#list-for-input")).to_have_value("group:hiring")
     who.locator("#list-for-input").select_option("")
     who.locator("#list-for-submit").click()
-    expect(who).to_contain_text("will be seen by everyone and admins (the main space)")   # asked first
+    expect(who).to_contain_text(say.gains(None, "everyone and admins", say.MAIN))   # asked first
     who.locator("#list-for-submit").click()
     page.wait_for_url(re.compile(r"/tasks\?list=hiring$"))
     expect(page.locator("h1 .list-for")).to_have_count(0)
@@ -1349,7 +1350,7 @@ def test_a_task_leaving_a_groups_list_says_who_will_see_it(page, wiki, monkeypat
     page.goto("/tasks?view=open&group=list")
     card(page, "Other").drag_to(section(page, "l:team"))
     ask = page.locator("#task-share-modal")
-    expect(ask).to_contain_text("“Other” will be seen by everyone and admins (the main space). Now @hiring sees it. New to it: bob.")
+    expect(ask).to_contain_text(say.gains(say.quoted("Other"), "everyone and admins", say.MAIN, say.sees("@hiring"), "bob"))
     ask.locator("#task-share-cancel").click()
     assert task(page, "Other")["list"] == "hiring/hiring"
     card(page, "Other").drag_to(section(page, "l:team"))

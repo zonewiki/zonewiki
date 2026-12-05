@@ -16,6 +16,7 @@ from io import BytesIO
 
 import pytest
 
+from tests import said as say
 from tests import settings, test_privacy
 from tests.conftest import HOST, confirm_of, move_yes, promote_yes, share_choice
 from tests.goserver import write_group_spaces
@@ -381,10 +382,10 @@ def test_a_group_s_page_moves_to_a_group_that_includes_it(client, wiki):
     assert _until(lambda: moved.exists() or (out.append(rename(client, "alice", DIARY, "spaces/product/diary")), moved.exists())[1]), out[-1]
     # A group that merely has her in it too is to other people: asked first, as every move between spaces.
     out = rename(client, "alice", "spaces/product/diary", "spaces/ops/diary", confirm="")
-    assert "Not moved" in out and confirm_of(out).startswith("spaces/ops/diary#") and not (wiki / "spaces/ops/diary.md").exists()
+    assert say.NOT_MOVED in out and confirm_of(out).startswith("spaces/ops/diary#") and not (wiki / "spaces/ops/diary.md").exists()
     # Back, where the same people are today: asked all the same, and it says so.
     out = rename(client, "alice", "spaces/product/diary", DIARY, confirm="")
-    assert "moves to dev, and the same people see it there" in out and confirm_of(out).startswith(f"{DIARY}#") and (wiki / "spaces/product/diary.md").exists()
+    assert say.same(space="dev") in out and confirm_of(out).startswith(f"{DIARY}#") and (wiki / "spaces/product/diary.md").exists()
     out = rename(client, "alice", "spaces/product/diary", DIARY, confirm=confirm_of(out))
     assert "Renamed" in out and (wiki / f"{DIARY}.md").exists() and not moved.exists(), out
 
@@ -399,7 +400,7 @@ def test_the_history_names_no_page_of_the_group_to_anyone_else(client, wiki):
     sign_in(client, "bob")
     body = client.get("/history/open-diary", headers=HOST).get_data(as_text=True)
     # Not even the kind of place it came from: Zonewiki's own words.
-    assert "spaces/dev" not in body and "a group&#39;s page" not in body and "Moved in from another space" in body
+    assert "spaces/dev" not in body and "a group&#39;s page" not in body and say.MOVED_IN in body
     assert "spaces/dev" not in mcp(client, "bob", "history", slug="open-diary")
     # The versions from when it was the group's are the group's.
     assert before[:7] not in body
@@ -462,7 +463,7 @@ def test_a_filtered_history_hides_the_same_names(client, wiki, folder, said):
     assert git(wiki, "log", "-1", "--format=%s", "--", "notes/plan.md") == f"Rename {old} to notes/plan (MCP)"
     sign_in(client, "bob")
     assert client.post("/watch", data={"folder": "notes", "on": "1"}, headers=HOST).status_code == 303
-    want = "Moved in from another space"    # Zonewiki's words for a move he sees one side of
+    want = say.MOVED_IN    # Zonewiki's words for a move he sees one side of
     for filtered in ({}, {"watched": True}, {"under": "notes"}, {"watched": True, "under": "notes"}):
         text = mcp(client, "bob", "history", **filtered)
         assert want in text and SECRET not in text and folder not in text, (filtered, text)
@@ -512,7 +513,7 @@ def test_a_filtered_history_hides_a_name_whatever_it_holds(client, wiki, folder,
         out = rename(client, "alice", f"{folder}/{name}", f"notes/plan-{i}")
         assert (wiki / f"notes/plan-{i}.md").exists(), out
         assert git(wiki, "log", "-1", "--format=%s") == f"Rename {folder}/{name} to notes/plan-{i} (MCP)"
-    reads_to_bob(client, ["Moved in from another space"], folder)
+    reads_to_bob(client, [say.MOVED_IN], folder)
     assert f"Rename {folder}/{ODD_NAMES[1]} to notes/plan-1" in mcp(client, "alice", "history", under="notes")
 
 
@@ -535,10 +536,10 @@ def test_a_folders_move_names_no_folder_its_reader_doesnt_see(client, wiki, fold
         assert (wiki / f"notes/moved-{i}/a.md").exists() and (wiki / f"notes/moved-{i}/below, here/b.md").exists(), out
         assert git(wiki, "log", "-1", "--format=%s") == f"Move {folder}/{name}/ to notes/moved-{i}/ (MCP)"
         assert len(git(wiki, "log", "-1", "--format=", "--name-only", "--no-renames").splitlines()) == 4
-    reads_to_bob(client, ["Moved in from another space"], folder)
+    reads_to_bob(client, [say.MOVED_IN], folder)
     # The moved page's own history starts with the move, in Zonewiki's words.
     page = client.get("/history/notes/moved-0/a", headers=HOST).get_data(as_text=True)
-    assert "Moved in from another space" in page and SECRET not in page and folder not in page
+    assert say.MOVED_IN in page and SECRET not in page and folder not in page
     assert SECRET not in mcp(client, "bob", "history", slug="notes/moved-0/a")
     # Who sees the folder reads its name, filtered or not.
     assert f"Move {folder}/{ODD_NAMES[0]}/ to notes/moved-0/" in mcp(client, "alice", "history", under="notes")
@@ -559,7 +560,7 @@ def test_a_commit_of_ones_own_names_the_folder_as_it_likes(client, wiki, folder,
         (wiki / f"notes/hand-{i}").parent.mkdir(exist_ok=True)
         git(wiki, "mv", f"{folder}/{name}", f"notes/hand-{i}")
         git(wiki, "commit", "-q", "-m", f"moved {written} into notes/hand-{i}")
-    reads_to_bob(client, ["Moved in from another space"], folder)
+    reads_to_bob(client, [say.MOVED_IN], folder)
     assert folder.upper() not in mcp(client, "bob", "history", limit=50)
 
 
@@ -604,7 +605,7 @@ def test_share_offers_the_places_a_page_can_go_to(client, wiki):
     assert choices("spaces/~alice/notes/idea") == ["spaces/dev/notes/idea", "spaces/product/notes/idea", "notes/idea"]
     assert 'data-action="privacy">Share…</button>' in body and "Make shared…" not in body
     assert "<strong>dev</strong>" in body and "<strong>the main space</strong>" in body
-    assert "will be seen by @dev (dev). Now alice sees it. New to it: carol and vera." in body
+    assert say.gains(None, "@dev", "dev", say.sees("alice"), "carol and vera") in body
     # Into the group: its members see it, with the file it shows.
     assert client.post("/rename/spaces/~alice/notes/idea", data={"from": "page", "share_to": share_choice(body, "spaces/dev/notes/idea")},
                        headers=HOST).status_code == 302
@@ -792,14 +793,14 @@ def test_the_place_is_named_not_the_path(client, wiki):
     (wiki / "spaces/~alice/notes/own.md").write_text(f"# Own\n\n{QUERY}\n")
     sign_in(client, "alice")
     body = client.get(f"/page/{DIARY}", headers=HOST).get_data(as_text=True)
-    assert ('<a class="lock group-mark" href="/groups/dev" title="@dev: alice, carol and vera see this page" '
-            'aria-label="A page of the group dev">👥 <span class="group-mark-name">dev</span></a>') in body and 'title="Private: only you see this page"' not in body
+    assert (f'<a class="lock group-mark" href="/groups/dev" title="{say.page_mark("dev", "alice", "carol", "vera")}" '
+            'aria-label="A page of the group dev">👥 <span class="group-mark-name">dev</span></a>') in body and f'title="{say.PRIVATE_PAGE}"' not in body
     assert crumbs(body).startswith(f"› 👥 dev › Diary {SECRET}")                 # then the backlinks' chip
     assert '<a href="/groups/dev">👥 dev</a>' in body
     assert crumbs(client.get(f"/page/{GROUP}/deck", headers=HOST).get_data(as_text=True)).startswith("› 👥 dev › Tasks")
     body = client.get("/page/spaces/~alice/notes/own", headers=HOST).get_data(as_text=True)
     assert crumbs(body).startswith("› 🔒 Private › Notes › Own") and '<a href="/private">🔒 Private</a>' in body
-    assert "group-mark" not in body and 'title="Private: only you see this page"' in body
+    assert "group-mark" not in body and f'title="{say.PRIVATE_PAGE}"' in body
     plans = client.get("/page/plans", headers=HOST).get_data(as_text=True)
     assert crumbs(plans).startswith("› Plans") and "group-mark" not in plans
     listed = {p["slug"]: (p.get("private"), p.get("group")) for p in client.get("/api/pages-list", headers=HOST).get_json()}
@@ -881,19 +882,19 @@ def test_an_assistant_is_told_who_sees_a_page(client, wiki):
     assert ("Where a page is kept is who sees it: spaces/~alice/ only this user, spaces/dev/ the people in that space, "
             "anywhere else everyone who uses the wiki.") in said and "a page moves to another space only once the user said yes to who will see it and who no longer will." in said
     assert "spaces/" not in instructions("bob") and "spaces/" not in instructions("dana")
-    line = "seen by: the space dev (@dev: alice, carol and vera; its folder is spaces/dev/). Not for a page or task outside the space"
+    line = say.page_seen_in_space("dev", "@dev", "alice, carol and vera", "spaces/dev")
     assert line in mcp(client, "alice", "read_page", slug=DIARY)
     ids = re.findall(r"[\w/-]+:[0-9a-f]{8}", mcp(client, "alice", "read_guides", slug=f"{GROUP}/retro"))
     made = mcp(client, "alice", "write_page", slug=f"{GROUP}/retro", content="# Retro\n\nWent well.\n", guides=ids)
     assert "Created page spaces/dev/retro." in made and line in made
     assert (wiki / GROUP / "retro.md").exists() and git(wiki, "log", "-n1", "--format=%an") == "alice"
-    assert "seen by" not in mcp(client, "alice", "read_page", slug="plans")
+    assert say.SEEN_BY not in mcp(client, "alice", "read_page", slug="plans")
     hers = mcp(client, "alice", "write_page", slug="spaces/~alice/own", content="# Own\n")
-    assert "seen by: only alice (a private page, in spaces/~alice/)" in hers
+    assert say.page_seen_own("alice", "spaces/~alice") in hers
     # Moved out to everyone, the line goes; its refusal the other way says why.
     moved = rename(client, "alice", f"{GROUP}/retro", "retro")
-    assert "Renamed page" in moved and "seen by" not in moved
-    assert "will no longer see" in rename(client, "alice", "retro", f"{GROUP}/retro", confirm="")      # back, asked first
+    assert "Renamed page" in moved and say.SEEN_BY not in moved
+    assert say.loses() in rename(client, "alice", "retro", f"{GROUP}/retro", confirm="")      # back, asked first
     # Who isn't in the group is told what is theirs, not what there is.
     refused = mcp(client, "bob", "write_page", slug=f"{GROUP}/sneak", content="# Sneak\n")
     assert "you are in no space" in refused and not (wiki / GROUP / "sneak.md").exists()

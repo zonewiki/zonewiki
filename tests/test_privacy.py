@@ -15,6 +15,7 @@ from urllib.parse import unquote
 
 import pytest
 
+from tests import said as say
 from tests import settings
 from tests.conftest import HOST, confirm_of, content_hash, git_setup, move_yes, promote_yes, put_yes
 
@@ -260,7 +261,7 @@ def test_changes_name_only_the_tasks_bob_sees(client, wiki):
     sign_in(client, "bob")
     body = client.get("/changes", headers=HOST).get_data(as_text=True)
     row = re.findall(r'<li class="hist-row changes-row">(.*?)</li>', body, re.S)[0]
-    assert "Change tasks" in row and f"task={shared['id']}" in row and "Order chairs" in row
+    assert say.CHANGE_TASKS in row and f"task={shared['id']}" in row and "Order chairs" in row
     assert SECRET not in body and TASK_ID not in body and "other tasks" not in row and ">Tasks<" not in row
     text = mcp(client, "history")
     assert '"Order chairs" (task ' in text and SECRET not in text and TASK_ID[:8] not in text and "other tasks" not in text
@@ -467,7 +468,7 @@ def test_an_old_shared_note_goes_into_private_only_once_asked(alice, wiki):
     (wiki / "log.md").write_text(f"# Log\n\nSee [[{note}]].\n")
     resp = alice.post(f"/promote/{note}", data={"folder": "spaces/~alice", "name": "old"}, headers=HOST)
     assert "promote_to=" in resp.headers["Location"]
-    assert "bob will no longer see" in alice.get(resp.headers["Location"], headers=HOST).get_data(as_text=True)
+    assert say.loses("bob") in alice.get(resp.headers["Location"], headers=HOST).get_data(as_text=True)
     assert (wiki / f"{note}.md").exists() and f"[[{note}]]" in (wiki / "log.md").read_text()
     # Into a shared folder it goes unasked, links following: the same space.
     alice.post(f"/promote/{note}", data={"folder": "notes", "name": "old"}, headers=HOST)
@@ -727,7 +728,7 @@ def test_a_task_moves_between_her_files_and_the_shared_ones(alice, wiki):
         assert "shared" not in [e["event"] for e in moved.get_json()["history"]]
     # Into a shared list it is shared: asked first, as a move to another space.
     refused = alice.put(f"/api/tasks/{task['id']}", json={"list": "team"}, headers=HOST)
-    assert refused.status_code == 409 and "will be seen by" in refused.get_json()["error"] and task["id"] in mine.read_text()
+    assert refused.status_code == 409 and say.gains() in refused.get_json()["error"] and task["id"] in mine.read_text()
     assert task["id"] not in shared_tasks(wiki)
     moved = put_yes(alice, task['id'], {"list": "team"}).get_json()
     assert moved["private"] is False and moved["list"] == "team"
@@ -890,7 +891,7 @@ def test_her_private_upload_is_hers_over_mcp_and_with_her_token(client, wiki):
     assert client.get(url, headers={**HOST, "Authorization": "Bearer bob-token"}).status_code == 404
     # A file for her private page goes to her folder; bob's for the same page doesn't.
     text = mcp(client, "upload_file", token="alice-token", filename="plan.txt", text="hers", page=DIARY)
-    assert "[plan.txt](/spaces/~alice/_assets/plan.txt)" in text and "only alice can open it" in text
+    assert "[plan.txt](/spaces/~alice/_assets/plan.txt)" in text and say.who_opens_own("alice") in text
     assert (wiki / "spaces/~alice/_assets/plan.txt").read_text() == "hers"
     refused = rpc(client, "tools/call", {"name": "upload_file", "arguments": {"filename": "bobs.txt", "text": "his", "page": DIARY}})
     assert refused["isError"] and "Nothing uploaded" in refused["content"][0]["text"]
@@ -1025,9 +1026,9 @@ def test_history_names_no_private_page(client, wiki):
     mcp(client, "file_note", token=alice, slug=NOTE, name="Idea", confirm=confirm_of(mcp(client, "file_note", token=alice, slug=NOTE, name="Idea")))
     assert NOTE in mcp(client, "history", token=alice, slug="idea")
     text = mcp(client, "history", slug="idea")
-    assert "Moved in from another space" in text and "private" not in text and "spaces/~alice" not in text
+    assert say.MOVED_IN in text and "private" not in text and "spaces/~alice" not in text
     text = mcp(client, "history")
-    assert "Moved in from another space" in text and "Promote" not in text and "spaces/~alice" not in text
+    assert say.MOVED_IN in text and "Promote" not in text and "spaces/~alice" not in text
 
 
 def test_recent_changes_fill_the_limit_with_visible_commits(client, wiki):
@@ -1150,12 +1151,12 @@ def test_an_assistant_makes_a_shared_page_private_only_once_asked(alice, wiki):
     (wiki / "games.md").write_text("# Games\n\nSee [[toy]].\n")
     out = mcp(alice, "rename_page", token="alice-token", slug="toy", new_slug="spaces/~alice/toy")
     toy = confirm_of(out)
-    assert "Not moved" in out and "bob will no longer see “toy”" in out and toy.startswith("spaces/~alice/toy#"), out
+    assert say.NOT_MOVED in out and say.loses("bob", say.quoted("toy")) in out and toy.startswith("spaces/~alice/toy#"), out
     assert (wiki / "toy.md").exists() and "[[toy]]" in (wiki / "games.md").read_text()
     (wiki / "stuff").mkdir()
     (wiki / "stuff/a.md").write_text("# A\n")
     out = mcp(alice, "rename_page", token="alice-token", slug="stuff/", new_slug="spaces/~alice/stuff")
-    assert "Not moved" in out and (wiki / "stuff/a.md").exists()
+    assert say.NOT_MOVED in out and (wiki / "stuff/a.md").exists()
     assert "Renamed page" in mcp(alice, "rename_page", token="alice-token", slug="toy", new_slug="spaces/~alice/toy", confirm=toy)
     assert "Moved folder" in mcp(alice, "rename_page", token="alice-token", slug="stuff/", new_slug="spaces/~alice/stuff", confirm=confirm_of(out))
     # Inside her folder nothing is asked.
@@ -1252,7 +1253,7 @@ def test_a_rename_leaves_her_saved_draft_to_her(client, wiki):
     client.post("/logout", headers=HOST)
     client.post("/login", data={"username": "bob", "password": "bob-pw"}, headers=HOST)
     log, stat = _rename_as_bob(client, wiki)
-    assert log[0] == ("Zonewiki", "Re-point links to plans-2") and DIARY in stat
+    assert log[0] == ("Zonewiki", say.repoint_links("plans-2")) and DIARY in stat
     assert log[1][0] == "bob" and "Rename" in log[1][1]
     assert DIARY not in git(wiki, "show", "HEAD~1", "--format=", "--stat")
     assert not any("has not committed" in l for l in _added(wiki))
@@ -1347,7 +1348,7 @@ def test_the_inbox_is_a_pill_and_a_view(bob, wiki):
     places = re.findall(r'data-place="([^"]+)"', page)
     assert places[:3] == ["mine", "updates", "inbox"]
     pill = page.split('data-place="inbox"', 1)[1].split("</a>", 1)[0]
-    assert 'aria-current="page"' in pill and "(only you see it)" in pill and ">Inbox<" in pill
+    assert 'aria-current="page"' in pill and f"({say.ONLY_YOU})" in pill and ">Inbox<" in pill
     assert '<a href="/tasks?list=inbox" class="tasks-place tasks-place-view" data-place="inbox"' in page
     assert "<h1>Inbox" in page and "Your Inbox: only you see its tasks" in page
     assert "New tasks land here, and only you see them." in page

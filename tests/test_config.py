@@ -9,6 +9,7 @@ import time
 
 import pytest
 
+from tests import said as say
 from tests import settings
 from tests.conftest import HOST
 from tests.goserver import password_hash, token_hash
@@ -263,7 +264,7 @@ def test_an_upload_ticket_has_no_more_than_its_user_has_now(client, config, wiki
             "jsonrpc": "2.0", "id": 1, "method": "tools/call",
             "params": {"name": "upload_file", "arguments": {"filename": "plan.txt", "page": "spaces/~alice/diary"}}})
         text = resp.get_json()["result"]["content"][0]["text"]
-        assert "only alice can open it" in text
+        assert say.who_opens_own("alice") in text
         return text.split("Bearer ")[1].split("'")[0]
 
     def send(ticket):

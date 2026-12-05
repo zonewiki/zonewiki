@@ -16,6 +16,7 @@ import pytest
 from playwright.sync_api import expect
 
 from conftest import make_list, more_menu, say_yes, wait_until
+from tests import said as say
 from tests import settings
 
 
@@ -81,7 +82,7 @@ def test_filing_an_inbox_task_through_the_dialog_shares_it_assigned_to_you(alice
     lists, note = modal.locator("#task-edit-list"), modal.locator("#task-edit-list-note")
     chips = modal.locator(".task-field-assignee .tag-chip-label")
     expect(lists).to_have_value("")
-    expect(note).to_have_text("Private: only you see this task.")
+    expect(note).to_have_text(say.PRIVATE_TASK)
     expect(chips).to_have_text(["@alice"])                           # hers: the field says so, with no ×
     expect(modal.locator(".task-field-assignee .tag-chip-x")).to_have_count(0)
     lists.select_option("team")
@@ -114,7 +115,7 @@ def test_filing_an_inbox_task_through_the_dialog_shares_it_assigned_to_you(alice
     modal = open_edit(alice, "Second thoughts")
     lists.select_option("team")
     lists.select_option("")
-    expect(note).to_have_text("Private: only you see this task.")
+    expect(note).to_have_text(say.PRIVATE_TASK)
     expect(chips).to_have_text(["@alice"])
     expect(modal.locator(".task-field-assignee .tag-chip-x")).to_have_count(0)
     modal.locator("#task-edit-title").fill("Second thoughts, kept")

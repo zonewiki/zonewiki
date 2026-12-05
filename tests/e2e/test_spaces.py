@@ -5,6 +5,7 @@ and removes it."""
 import pytest
 from playwright.sync_api import expect
 
+from tests import said as say
 from tests import settings
 
 
@@ -57,8 +58,8 @@ def test_manage_a_spaces_members_asks_first(bob, wiki):
     r.get_by_label("Members").fill("bob:owns, carol")
     r.get_by_role("button", name="Save").first.click()
     ask = bob.locator(".space-ask")
-    expect(ask).to_contain_text("alice will no longer see The garden")
-    expect(ask).to_contain_text("carol will see it")
+    expect(ask).to_contain_text(say.no_longer_sees_space("alice", "The garden"))
+    expect(ask).to_contain_text(say.and_will_see_it("carol"))
     assert "alice" in (wiki.root / ".zone/spaces/garden").read_text()
     ask.get_by_role("button", name="Yes, do it").click()
     expect(bob.locator(".users-done")).to_contain_text("Saved who is in The garden")

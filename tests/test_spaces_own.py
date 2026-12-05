@@ -19,6 +19,7 @@ from urllib.parse import urlencode
 
 import pytest
 
+from tests import said as say
 from tests import settings
 from tests.conftest import HOST, batch_yes, form_yes, put_yes
 from tests.test_oauth import asking, register
@@ -231,14 +232,14 @@ def test_taking_someone_out_is_asked_first(client, wiki):
     garden(client, wiki)
     resp = client.post("/spaces/garden/members", data={"members": "alice:owns"}, headers=HOST)
     text = body(resp)
-    assert resp.status_code == 200 and "bob will no longer see The garden" in text
+    assert resp.status_code == 200 and say.no_longer_sees_space("bob", "The garden") in text
     assert 'name="members" value="alice:owns"' in text and "bob:writes" in space_file(wiki, "garden")
     yes = confirmed_of(text)
     resp = client.post("/spaces/garden/members", data={"members": "alice:owns, everyone"}, headers=HOST)
-    assert "carol, dana, vera will see The garden" in body(resp) and "bob will no longer" not in body(resp)   # everyone takes bob in
+    assert say.will_see_space("carol, dana, vera", "The garden") in body(resp) and "bob will no longer" not in body(resp)   # everyone takes bob in
     for wrong in ("alice:owns", confirmed_of(body(resp))):                       # the list, or the yes to another change
         resp = client.post("/spaces/garden/members", data={"members": "alice:owns", "confirmed": wrong}, headers=HOST)
-        assert resp.status_code == 200 and "bob will no longer see The garden" in body(resp), wrong
+        assert resp.status_code == 200 and say.no_longer_sees_space("bob", "The garden") in body(resp), wrong
     resp = client.post("/spaces/garden/members", data={"members": "alice:owns", "confirmed": yes}, headers=HOST)
     assert resp.status_code == 303 and "members = alice:owns\n" in space_file(wiki, "garden")
     for members, said in (("alice", "keeps an owner"), ("alice:owns, bob:reads", "can't be given reads"),
@@ -351,9 +352,9 @@ def test_a_space_offered_by_title_shows_its_name_too(client, wiki):
         assert f'<strong>The garden ({name})</strong>' in text, name                                   # Share…
     assert "Your spaces: The garden (garden), The garden (garden-x)" in text
     text = page(client, "/new")
-    assert "The garden (garden): its members see it" in text and "The garden (garden-x): its members see it" in text
+    assert say.members_see("The garden (garden)") in text and say.members_see("The garden (garden-x)") in text
     text = page(client, "/tasks")
-    assert "The garden (garden-x): its members see it" in text
+    assert say.members_see("The garden (garden-x)") in text
     row = page(client).split('data-space="garden"', 1)[1].split("</li>", 1)[0]
     assert '<option value="garden-x">The garden (garden-x)</option>' in row                             # Remove's targets
     text = body(client.get("/oauth/authorize?" + urlencode(asking(register(client))), headers=HOST))
@@ -445,7 +446,7 @@ def test_a_list_moved_to_a_space_stays_unnamed_once_renamed(client, wiki):
     sign_in(client, "bob")
     changes = page(client, "/changes")
     said = re.findall(r'class="changes-what">([^<]*)<', changes)
-    assert "Create list #beds" in said and "Change tasks" in said, said
+    assert "Create list #beds" in said and say.CHANGE_TASKS in said, said
     assert not [m for m in said if "Move" in m or "Rename" in m or "plots" in m or " dev" in m], said
     sign_in(client, "carol")                               # in dev: she reads them whole
     changes = page(client, "/changes")

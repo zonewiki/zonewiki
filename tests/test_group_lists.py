@@ -18,6 +18,7 @@ from urllib.parse import quote, unquote_plus
 
 import pytest
 
+from tests import said as say
 from tests import settings
 from tests.conftest import HOST, batch_yes, form_yes, put_yes
 
@@ -102,7 +103,7 @@ def test_it_is_kept_in_the_groups_folder(wiki):
 def test_its_members_see_it(client, wiki, member):
     sign_in(client, member)
     page = client.get(f"/tasks?list={REF}", headers=HOST).get_data(as_text=True)
-    assert f"<h1>List: {LIST}" in page and "The group hiring's list: only its members see it" in page and "(alice, carol)" in page
+    assert f"<h1>List: {LIST}" in page and say.group_list("hiring", tasks=False) in page and "(alice, carol)" in page
     # A pill of who made it (pinned for them), under More for the others.
     row = client.get("/tasks", headers=HOST).get_data(as_text=True)
     assert (f'class="tasks-place tasks-place-pinned" data-place="list:{REF}"' if member == "alice" else f'class="lists-more-item" data-list="{LABEL}"') in row
@@ -307,7 +308,7 @@ def test_who_sees_it_is_its_owners_to_say(client, wiki):
     assert {"name": LIST, "owners": ["alice"]} in json.loads((wiki / "_tasks/lists.json").read_text())["lists"]
     assert LIST not in (wiki / "spaces/hiring/_tasks/lists.json").read_text()
     assert SECRET in (wiki / f"_tasks/lists/{LIST}/tasks.json").read_text() and not (wiki / FOLDER / "tasks.json").exists()
-    assert git(wiki, "log", "-2", "--format=%s").strip() == f"Re-point links and pins to a moved list\nMove list #{LIST} to the main space"
+    assert git(wiki, "log", "-2", "--format=%s").strip() == f"{say.REPOINT_MOVED_LIST}\n{say.move_list(LIST, say.MAIN)}"
     sign_in(client, "bob")
     assert SECRET in client.get("/api/tasks", headers=HOST).get_data(as_text=True)
     # The group's again: gone for bob at once, its tasks as they were.
@@ -363,7 +364,7 @@ def test_a_deleted_lists_tasks_go_to_another_space_asked_first_as_any_task_does(
     asked = client.post("/tasks/delete-list", data={"list": "ops", "to": REF}, headers=HOST).headers["Location"]
     assert asked == f"/tasks?list=ops&delete_to={quote(REF, safe='')}"
     dialog = html.unescape(dialog_in(client, asked, "list-delete-dialog"))
-    assert "bob and dana will no longer see every task of “ops”, moved out of the main space: in hiring, @hiring sees it." in dialog
+    assert say.loses("bob and dana", say.every_task_of("ops"), say.MAIN, space="hiring", seen=say.sees("@hiring")) in dialog
     yes = yes_in(dialog_in(client, asked, "list-delete-dialog"))
     assert yes.startswith(f"{REF}#")
     assert "Alice's job" in sign_in(client, "bob").get("/api/tasks", headers=HOST).get_data(as_text=True)
@@ -409,7 +410,7 @@ def test_a_lists_delete_question_is_the_servers_not_the_links(client, wiki):
     fake = "Nobody loses anything: all tasks stay with who sees them."
     dialog = dialog_in(client, f"/tasks?list=solo&delete_error={quote(fake)}&delete_to={REF}", "list-delete-dialog")
     assert fake not in dialog
-    assert "bob and dana will no longer see every task of “solo”, moved out of the main space: in hiring, @hiring sees it." in html.unescape(dialog) and yes_in(dialog).startswith(f"{REF}#")
+    assert say.loses("bob and dana", say.every_task_of("solo"), say.MAIN, space="hiring", seen=say.sees("@hiring")) in html.unescape(dialog) and yes_in(dialog).startswith(f"{REF}#")
     # Into a list of its own space it asks nothing, whatever the link says.
     dialog = dialog_in(client, f"/tasks?list=solo&delete_error={quote(fake)}&delete_to=team", "list-delete-dialog")
     assert fake not in dialog and not yes_in(dialog) and " data-open" not in dialog.split(">", 1)[0]
@@ -433,7 +434,7 @@ def test_a_lists_delete_yes_is_to_the_question_it_answers(client, wiki):
     # Another task in the list: the same words, another question.
     client.post("/api/tasks", json={"title": "Bob's other errand", "list": "solo"}, headers=HOST)
     dialog = dialog_in(client, asked, "list-delete-dialog")
-    assert "bob and dana will no longer see every task of “solo”, moved out of the main space: in hiring, @hiring sees it." in html.unescape(dialog) and yes_in(dialog) != yes
+    assert say.loses("bob and dana", say.every_task_of("solo"), say.MAIN, space="hiring", seen=say.sees("@hiring")) in html.unescape(dialog) and yes_in(dialog) != yes
     assert client.post("/tasks/delete-list", data={"list": "solo", "to": REF, "confirm": yes}, headers=HOST).headers["Location"] == asked
     assert client.post("/tasks/delete-list", data={"list": "solo", "to": REF, "confirm": yes_in(dialog)}, headers=HOST).headers["Location"] == f"/tasks?list={REF}"
 
@@ -451,7 +452,7 @@ def test_who_sees_its_question_is_the_servers_not_the_links(client, wiki):
     asked = client.post("/tasks/list-for", data={"list": "team", "for": "group:hiring"}, headers=HOST).headers["Location"]
     assert unquote_plus(asked) == "/tasks?list=team&for_to=group:hiring"
     dialog = dialog_in(client, asked + f"&for_error={quote(fake)}", "list-for-dialog")
-    assert fake not in dialog and "bob and dana will no longer see the list “team”, moved out of the main space: in hiring, @hiring sees it." in html.unescape(dialog)
+    assert fake not in dialog and say.loses("bob and dana", say.the_list("team"), say.MAIN, space="hiring", seen=say.sees("@hiring")) in html.unescape(dialog)
     yes = yes_in(dialog)
     assert yes.startswith("group:hiring#") and '<option value="group:hiring" selected>' in dialog
     # The old yes, or one to a question changed since, moves nothing.
@@ -515,7 +516,7 @@ def test_who_sees_asks_of_the_place_its_save_sends(client, in_ops, to):
     took the group's list to everyone, unasked."""
     sign_in(client, "alice")
     dialog = dialog_in(client, f"/tasks?list={REF}&for_to={to}", "list-for-dialog")
-    assert "carol will no longer see the list “hiring”, moved out of hiring, and bob will: in ops, @ops sees it." in html.unescape(dialog)
+    assert say.loses("carol", say.the_list("hiring"), "hiring", gains="bob", space="ops", seen=say.sees("@ops")) in html.unescape(dialog)
     assert yes_in(dialog).startswith("group:ops#") and selected_in(dialog) == ["group:ops"]
     form = {"list": REF, "for": selected_in(dialog)[0], "confirm": yes_in(dialog)}
     assert client.post("/tasks/list-for", data=form, headers=HOST).headers["Location"] == f"/tasks?list=ops/{LIST}"
@@ -579,7 +580,7 @@ def test_delete_asks_of_the_list_its_form_sends(client, wiki):
     client.post("/api/tasks", json={"title": "Bob's errand", "list": "solo", "assignee": "bob"}, headers=HOST)
     for to in (REF, f"#{REF.upper()}"):
         dialog = dialog_in(client, f"/tasks?list=solo&delete_to={quote(to)}", "list-delete-dialog")
-        assert "bob and dana will no longer see every task of “solo”, moved out of the main space: in hiring, @hiring sees it." in html.unescape(dialog), to
+        assert say.loses("bob and dana", say.every_task_of("solo"), say.MAIN, space="hiring", seen=say.sees("@hiring")) in html.unescape(dialog), to
         assert yes_in(dialog).startswith(f"{REF}#") and selected_in(dialog) == [REF], to
     yes = yes_in(dialog)
     for to in ("solo", "nosuchlist"):
@@ -645,7 +646,7 @@ def test_a_groups_list_needs_users_and_a_group_you_are_in(client, git_wiki_dir, 
         assert "newlist_name=" in resp.headers["Location"], place
     # New list… offers the groups she is in, beside everyone and herself.
     page = client.get("/tasks", headers=HOST).get_data(as_text=True)
-    assert '<option value="group:hiring">hiring: its members see it</option>' in page and "group:ops" not in page
+    assert f'<option value="group:hiring">{say.members_see("hiring")}</option>' in page and "group:ops" not in page
     # An assistant makes one with space.
     out = mcp(client, "alice", "create_task_list", name="deals", space="hiring", summary="x")
     assert "Created the list hiring/deals, seen with its tasks by the space hiring (" in out, out
@@ -748,7 +749,7 @@ def test_narrowing_says_whose_tasks_leave_their_sight(client, wiki):
     assert resp.status_code == 302 and "for_to=group%3Ahiring" in resp.headers["Location"]
     assert "team" in (wiki / "_tasks/lists.json").read_text()                  # asked, not done
     page = client.get(resp.headers["Location"], headers=HOST).get_data(as_text=True)
-    assert "bob and dana will no longer see the list “team”, moved out of the main space: in hiring, @hiring sees it." in html.unescape(page)
+    assert say.loses("bob and dana", say.the_list("team"), say.MAIN, space="hiring", seen=say.sees("@hiring")) in html.unescape(page)
     yes = yes_in(page.split('<dialog id="list-for-dialog"', 1)[1])
     assert yes.startswith("group:hiring#")
     # Save again: the group's, and nobody unassigned.
@@ -1159,8 +1160,8 @@ def test_a_commit_about_it_names_it_to_its_members_only(client, wiki):
     assert client.post("/tasks/new-list", data={"name": "offers"}, headers=HOST).status_code == 302
     assert place_list(client, "offers", "group:hiring").status_code == 302
     # Her pin of it follows in Zonewiki's commit right after.
-    assert git(wiki, "log", "-2", "--format=%s").strip() == "Re-point links and pins to a moved list\nMove list #offers to the space hiring"
-    assert "Move list #offers" in mcp(client, "carol", "history")
+    assert git(wiki, "log", "-2", "--format=%s").strip() == f"{say.REPOINT_MOVED_LIST}\n{say.move_list('offers', say.in_space('hiring'))}"
+    assert say.move_list("offers") in mcp(client, "carol", "history")
     for who in ("bob", "dana"):
         said = mcp(client, who, "history")
         assert "offers" not in said and "carol" not in said, said
@@ -1194,7 +1195,7 @@ def test_a_task_goes_to_another_space_by_whoever_writes_in_both_asked_first(clie
     sign_in(client, "bob")
     his = client.post("/api/tasks", json={"title": "Bob's chairs", "list": "team"}, headers=HOST).get_json()["id"]
     sign_in(client, "carol")                                   # in @hiring, an editor: not her task
-    question = "bob and dana will no longer see “Bob's chairs”, moved out of the main space: in hiring, @hiring sees it."
+    question = say.loses("bob and dana", say.quoted("Bob's chairs"), say.MAIN, space="hiring", seen=say.sees("@hiring"))
     resp = client.put(f"/api/tasks/{his}", json={"list": REF}, headers=HOST)
     assert resp.status_code == 409 and resp.get_json()["error"] == question, resp.get_data(as_text=True)
     assert resp.get_json()["confirm"].startswith(f"{REF}#")
@@ -1219,15 +1220,15 @@ def test_a_groups_list_carries_the_people_sign(client, wiki):
     body = sign_in(client, "alice").get("/tasks", query_string={"list": REF}, headers=HOST).get_data(as_text=True)
     head = body.split('<header class="page-header">', 1)[1].split("</header>", 1)[0]
     assert 'class="lock list-for"' in head and "👥" in head and "🔒" not in head
-    assert "The group hiring's list: only its members see it and its tasks" in head
+    assert say.group_list("hiring") in head
     row = body.split('<nav class="tasks-places"', 1)[1]
     pill = row.split(f'data-place="list:{REF}"', 1)[1].split("</a>", 1)[0]
-    assert "tasks-place-for" in pill and "(the space hiring's: only its members see it)" in pill
+    assert "tasks-place-for" in pill and say.space_list_mark("hiring") in pill
     team = row.split('data-place="list:team"', 1)
     assert len(team) == 1 or "tasks-place-for" not in team[1].split("</a>", 1)[0]
     # Its line in the left column: the people after its name.
     line = body.split('<nav class="lists-rail"', 1)[1].split(f'data-place="list:{REF}"', 1)[1].split("</a>", 1)[0]
-    assert "(the space hiring's: only its members see it)" in line and 'class="lists-rail-mark"' in line.split('class="lists-rail-name"', 1)[1]
+    assert say.space_list_mark("hiring") in line and 'class="lists-rail-mark"' in line.split('class="lists-rail-name"', 1)[1]
 
 
 def test_a_batch_update_changes_fields_as_one_tasks_update_does(client, wiki):
@@ -1347,7 +1348,7 @@ def test_a_deleted_lists_tasks_into_the_main_space_keep_its_name_in_the_space(cl
         sign_in(client, who)
         for said in (client.get("/changes", headers=HOST).get_data(as_text=True), mcp(client, who, "history")):
             assert f"#{LIST}" not in said
-        assert "Change tasks" in mcp(client, who, "history")
+        assert say.CHANGE_TASKS in mcp(client, who, "history")
 
 
 def test_a_task_back_whose_list_is_gone_stays_in_its_space(client, wiki):
@@ -1498,10 +1499,10 @@ def test_an_assistant_moves_a_task_and_a_list_with_the_yes_it_was_told(client, w
     sign_in(client, "carol")
     task = client.post("/api/tasks", json={"title": "Desk", "list": "team"}, headers=HOST).get_json()["id"]
     out = mcp(client, "carol", "update_task", id=task, list=REF)
-    assert "bob and dana will no longer see “Desk”, moved out of the main space" in out
+    assert say.loses("bob and dana", say.quoted("Desk"), say.MAIN) in out
     yes = re.search(r'confirm="([^"]+)"', out).group(1)
     chair = client.post("/api/tasks", json={"title": "Chair", "list": "team"}, headers=HOST).get_json()["id"]
-    assert "will no longer see “Chair”" in mcp(client, "carol", "update_task", id=chair, list=REF, confirm=yes)   # another task's yes
+    assert say.loses(what=say.quoted("Chair")) in mcp(client, "carol", "update_task", id=chair, list=REF, confirm=yes)   # another task's yes
     assert "Desk" in mcp(client, "carol", "update_task", id=task, list=REF, confirm=yes)
     assert [t["list"] for t in client.get("/api/tasks", headers=HOST).get_json() if t["id"] == task] == [REF]
     # A list by its new name with its space.

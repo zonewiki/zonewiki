@@ -11,6 +11,7 @@ import re
 
 import pytest
 
+from tests import said as say
 from tests import settings
 from tests.conftest import HOST
 from tests.test_privacy import git
@@ -68,7 +69,7 @@ def embed_for(client, path):
 def test_new_list_offers_the_spaces_one_writes_in(client, wiki):
     """Not the space alice isn't in; each by its title; her own last."""
     options, chosen = new_list_for(client, "/tasks")
-    assert options == [("", "The main space: its members see it"), ("group:recipes", "Recipes (recipes): its members see it"),
+    assert options == [("", say.members_see("The main space")), ("group:recipes", say.members_see("Recipes (recipes)")),
                        ("private", "Only you")]
     assert chosen == ""
     assert embed_for(client, "/page/board") == (["", "group:recipes", "private"], "")

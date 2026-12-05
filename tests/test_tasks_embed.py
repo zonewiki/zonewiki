@@ -5,6 +5,7 @@ import json
 import re
 from datetime import date
 
+from tests import said as say
 from tests.conftest import HOST, create_task, list_page, make_list, preview, write_page
 
 
@@ -526,7 +527,7 @@ class TestListSwitcher:
         nav = html.split('<nav class="tasks-places"', 1)[1].split("</nav>", 1)[0]
         pill = nav.split('data-place="inbox"', 1)[1].split("</a>", 1)[0]
         assert re.search(r'class="module-due"[^>]*>1<', pill) and re.search(r'class="module-focus"[^>]*>1<', pill)
-        assert "tasks-place-lock" not in pill and "only you see it" not in pill      # without users it is the wiki's
+        assert "tasks-place-lock" not in pill and say.ONLY_YOU not in pill      # without users it is the wiki's
         # The Tasks link counts every task; the refresh has the Inbox's too.
         data = client.get("/api/tasks/due-count?places=1").get_json()
         assert (data["count"], data["focus"]) == (2, 3)

@@ -13,6 +13,7 @@ import pytest
 from playwright.sync_api import expect
 
 from conftest import DESKTOP, PHONE, SCREENSHOT_DIR, TOUCH_PHONE, box_of, open_tab, still
+from tests import said as say
 from tests import settings
 
 # A page that stresses every wide element: long unbroken words/URLs, a wide
@@ -1010,7 +1011,7 @@ def test_rename_into_private_asks_first(page, wiki, monkeypatch):
     dialog.locator("#page-rename-input").fill("spaces/~alice/ideas")
     dialog.get_by_role("button", name="Rename").click()
     expect(dialog).to_be_visible()
-    expect(dialog.locator(".rename-ask")).to_contain_text("moves to the personal space of alice, and the same people see it there")
+    expect(dialog.locator(".rename-ask")).to_contain_text(say.same(space=say.personal("alice")))
     expect(dialog.locator("#page-rename-input")).to_have_value("spaces/~alice/ideas")
     expect(page).not_to_have_url(re.compile("rename_"))
     assert (wiki.root / "ideas.md").exists()

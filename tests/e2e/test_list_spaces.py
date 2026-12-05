@@ -6,6 +6,7 @@ tag, and Discuss… offers the page's space's lists first."""
 import pytest
 from playwright.sync_api import expect
 
+from tests import said as say
 from tests import settings
 
 
@@ -68,7 +69,7 @@ def test_lists_of_one_name_read_with_their_spaces(bob, wiki):
     expect(card(bob, "Own thing").locator(".task-tag-list")).to_have_text("Private / todo")
     expect(card(bob, "Soup").locator(".task-tag-list")).to_have_attribute("href", "/tasks?list=recipes/todo")
     expect(card(bob, "Soup").locator(".task-tag-list")).to_have_attribute(
-        "title", "The group Recipes's list: only its members (alice, bob) see it and its tasks")
+        "title", say.group_list("Recipes", "alice", "bob"))
     modal = open_edit(bob, "Own thing")
     expect(modal.locator("#task-edit-list option")).to_have_text(
         ["🔒 Inbox", "todo", "Private / todo", "Recipes / todo", "New list…"])
@@ -79,7 +80,7 @@ def test_lists_of_one_name_read_with_their_spaces(bob, wiki):
     expect(bob.locator(".lists-more-item .lists-more-name")).to_have_text(
         ["Private / todo", "Recipes / todo", "todo", "All tasks"])
     expect(bob.locator('.lists-more-item[data-place="list:recipes/todo"]')).to_have_attribute(
-        "title", "List Recipes / todo (the space Recipes's: only its members see it)")
+        "title", f"List Recipes / todo {say.space_list_mark('Recipes')}")
     # The dialog that moves tasks, and what it says when they moved.
     card(bob, "Main thing").locator(".task-title").click(button="right")
     bob.get_by_role("menuitem", name="Move to list…").click()
@@ -87,7 +88,7 @@ def test_lists_of_one_name_read_with_their_spaces(bob, wiki):
     expect(rows).to_have_text(["todo", "Private / todo", "Recipes / todo"])
     rows.nth(2).click()
     ask = bob.locator("#task-share-modal")                  # to another space: asked first
-    expect(ask).to_contain_text("carol will no longer see “Main thing”, moved out of the main space")
+    expect(ask).to_contain_text(say.loses("carol", say.quoted("Main thing"), say.MAIN))
     ask.locator("#task-share-confirm").click()
     expect(bob.get_by_text("1 task moved to list “Recipes / todo”")).to_be_visible()
     # A list's own page is headed with its space.
@@ -117,7 +118,7 @@ def test_a_new_tasks_hash_word_is_a_tag(bob, wiki):
     expect(modal.locator(".tag-ac-item")).to_have_count(0)
     title.fill("Stock #todo")
     expect(modal.locator("#task-edit-list")).to_have_value("")
-    expect(modal.locator("#task-edit-target")).to_have_text("Adds to your Inbox: only you see it.")
+    expect(modal.locator("#task-edit-target")).to_have_text(say.adds_to(say.ONLY_YOU))
     expect(modal.locator("#task-edit-quick")).to_have_text("#todo")
     title.press("Enter")
     expect(card(bob, "Stock")).to_be_visible()
@@ -136,13 +137,13 @@ def test_new_list_in_the_list_field_asks_for_which_space(bob, wiki):
     modal.locator("#task-edit-list").select_option(label="New list…")
     space = bob.locator("#task-new-list-for")
     expect(space.locator("option")).to_have_text(
-        ["The main space: its members see it", "Recipes (recipes): its members see it", "Only you"])
+        [say.members_see("The main space"), say.members_see("Recipes (recipes)"), "Only you"])
     expect(space).to_have_value("group:recipes")
     bob.locator("#task-new-list-name").fill("stock")
     bob.locator("#task-new-list-create").click()
     expect(modal.locator("#task-edit-list")).to_have_value("recipes/stock")
     expect(modal.locator("#task-edit-list option:checked")).to_have_text("Recipes / stock")
-    expect(modal.locator("#task-edit-target")).to_have_text("Adds to the list Recipes / stock: only the space Recipes sees it.")
+    expect(modal.locator("#task-edit-target")).to_have_text(say.adds_to(say.space_sees("Recipes"), "Recipes / stock"))
 
 
 def test_new_list_in_the_move_dialog_asks_for_which_space(bob, wiki):
@@ -233,7 +234,7 @@ def test_a_spaces_title_is_text_in_every_dialog(bob, wiki):
     new_list(bob, "zoo", "")
     for title in ("Mine one", "Mine two"):                              # private: in his Inbox
         assert bob.request.post("/api/tasks", data={"title": title}).json()["private"]
-    label, tip = f"{MARKUP} / todo", f"The group {MARKUP}'s list: only its members (alice, bob) see it and its tasks"
+    label, tip = f"{MARKUP} / todo", say.group_list(MARKUP, "alice", "bob")
     bob.goto("/tasks?view=open&group=none")
     expect(card(bob, "Soup").locator(".task-tag-list")).to_have_text(f"👥 {label}")
     expect(card(bob, "Soup").locator(".task-tag-list")).to_have_attribute("title", tip)
@@ -246,7 +247,7 @@ def test_a_spaces_title_is_text_in_every_dialog(bob, wiki):
     expect(row.locator(".task-tag-list")).to_have_attribute("title", tip)
     expect(row.locator(".bulk-tag-count")).to_have_text(f"shares it with the space {MARKUP}, assigned to you")
     dlg.get_by_role("button", name="New list…").click()
-    expect(dlg.locator("#bulk-list-for option[value='group:recipes']")).to_have_text(f"{MARKUP} (recipes): its members see it")
+    expect(dlg.locator("#bulk-list-for option[value='group:recipes']")).to_have_text(say.members_see(f"{MARKUP} (recipes)"))
     expect(dlg.locator("#x")).to_have_count(0)
     bob.keyboard.press("Escape")
     # The List field, its line, and its New list….
@@ -256,17 +257,17 @@ def test_a_spaces_title_is_text_in_every_dialog(bob, wiki):
     expect(modal.locator("#task-edit-list-note")).to_have_text(
         f"The members of the space {MARKUP} will see and change this task. It can’t be made private again.")
     modal.locator("#task-edit-list").select_option(label="New list…")
-    expect(bob.locator("#task-new-list-for option[value='group:recipes']")).to_have_text(f"{MARKUP} (recipes): its members see it")
+    expect(bob.locator("#task-new-list-for option[value='group:recipes']")).to_have_text(say.members_see(f"{MARKUP} (recipes)"))
     bob.keyboard.press("Escape")
     bob.keyboard.press("Escape")
     # A new task's line under its title.
     bob.locator("#task-add-btn").click()
     bob.locator("#task-edit-list").select_option("recipes/todo")
-    expect(bob.locator("#task-edit-target")).to_have_text(f"Adds to the list {label}: only the space {MARKUP} sees it.")
+    expect(bob.locator("#task-edit-target")).to_have_text(say.adds_to(say.space_sees(MARKUP), label))
     bob.keyboard.press("Escape")
     # The Tasks page: New list…'s For, More, the left column, the heading.
     bob.locator(".page-header .page-menu-btn").click()
-    expect(bob.locator("#list-new-for option[value='group:recipes']")).to_have_text(f"{MARKUP} (recipes): its members see it")
+    expect(bob.locator("#list-new-for option[value='group:recipes']")).to_have_text(say.members_see(f"{MARKUP} (recipes)"))
     expect(bob.locator(".lists-more-item[data-place='list:recipes/todo'] .lists-more-name")).to_have_text(label)
     bob.goto("/tasks?list=recipes/todo")
     expect(bob.locator("h1")).to_contain_text(label)
@@ -293,13 +294,13 @@ def test_a_move_to_another_space_asks_the_servers_question(bob, wiki):
         new_task(bob, title, "todo")
     where = lambda title: next(t for t in bob.request.get("/api/tasks").json() if t["title"] == title).get("list")
     ask = bob.locator("#task-share-modal")
-    said = f"moved out of the main space: in {MARKUP}, "
+    said = say.leaving(say.MAIN, space=MARKUP)
     bob.goto("/tasks?list=todo&view=open")
     # The move dialog.
     card(bob, "One").locator(".task-title").click(button="right")
     bob.get_by_role("menuitem", name="Move to list…").click()
     bob.locator('.bulk-list-modal .bulk-list-row[data-list="recipes/todo"]').click()
-    expect(ask).to_contain_text("carol will no longer see “One”, " + said)
+    expect(ask).to_contain_text(say.loses("carol", say.quoted("One"), say.MAIN, space=MARKUP))
     expect(ask.locator(".modal-label")).to_have_text("Move it to another space?")
     assert bob.locator("#x").count() == 0
     ask.locator("#task-share-cancel").click()
@@ -314,7 +315,7 @@ def test_a_move_to_another_space_asks_the_servers_question(bob, wiki):
     modal = open_edit(bob, "Two")
     modal.locator("#task-edit-list").select_option("recipes/todo")
     modal.get_by_role("button", name="Save").click()
-    expect(ask).to_contain_text("carol will no longer see “Two”, " + said)
+    expect(ask).to_contain_text(say.loses("carol", say.quoted("Two"), say.MAIN, space=MARKUP))
     assert bob.locator("#x").count() == 0
     ask.locator("#task-share-confirm").click()
     expect(ask).to_be_hidden()
@@ -361,7 +362,7 @@ def test_the_edit_dialogs_undo_of_a_move_asks_too(bob, wiki):
     ask.locator("#task-share-confirm").click()
     undo = bob.locator(".task-undo-toast .task-undo-btn")
     undo.click()
-    expect(ask).to_contain_text("“Two” will be seen by everyone and admins (the main space)")
+    expect(ask).to_contain_text(say.gains(say.quoted("Two"), "everyone and admins", say.MAIN))
     ask.locator("#task-share-confirm").click()
     expect(ask).to_be_hidden()
     for _ in range(50):
@@ -385,9 +386,9 @@ def test_moved_out_shows_and_restores_a_task_as_text(bob, wiki):
     assert bob.request.put(f"/api/tasks/{tid}", data={"list": "recipes/todo", "confirm": asked.json()["confirm"]}).ok
     bob.goto("/tasks?list=todo&view=open")
     section = bob.locator(".tasks-moved-out")
-    expect(section.locator("summary")).to_have_text("Moved out (1)")
+    expect(section.locator("summary")).to_have_text(say.moved_out_count(1))
     section.locator("summary").click()
-    expect(section.locator(".tasks-moved-out-line")).to_have_text(f"bob moved “{title}” to #recipes/todo")
+    expect(section.locator(".tasks-moved-out-line")).to_have_text(say.moved_to("bob", say.quoted(title), "recipes/todo"))
     assert bob.locator("#x").count() == 0
     section.get_by_role("button", name="Restore").click()
     expect(card(bob, title)).to_be_visible()

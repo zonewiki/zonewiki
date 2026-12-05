@@ -8,6 +8,7 @@ import pytest
 from playwright.sync_api import expect
 
 from conftest import make_list
+from tests import said as say
 from tests import settings
 
 GARDEN = "# Garden\n\n## Beds\n\nSoil from the old heap.\n\n## Paths\n\nGravel.\n"
@@ -72,7 +73,7 @@ def test_discuss_makes_a_task_that_links_to_the_page(alice):
     expect(modal).to_be_visible()                       # not saved into her Inbox
     assert tasks(alice) == []
     lists.select_option("team")
-    expect(target).to_have_text("Adds to the list team: the main space sees it.")
+    expect(target).to_have_text(say.adds_to(say.MAIN_SEES, "team"))
     modal.get_by_role("button", name="Save", exact=True).click()
     expect(modal).to_be_hidden()
     # The page lists it at once, without a reload.
@@ -130,7 +131,7 @@ def test_a_point_on_a_groups_page_says_when_more_people_see_the_list(alice):
     expect(modal.locator("#task-edit-desc")).to_have_value("[[spaces/dev/plan]]\n")
     modal.locator("#task-edit-list").select_option("team")
     expect(modal.locator("#task-edit-target")).to_have_text(
-        "Adds to the list team: the main space sees it. That is more people than see the page (the space dev).")
+        say.adds_to(say.MAIN_SEES, "team") + " That is more people than see the page (the space dev).")
 
 
 def test_a_page_of_your_own_has_no_discuss(alice, wiki):

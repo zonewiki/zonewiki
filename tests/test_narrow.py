@@ -15,6 +15,7 @@ from urllib.parse import parse_qs, quote, urlparse
 
 import pytest
 
+from tests import said as say
 from tests import settings
 from tests.conftest import HOST, confirm_of, move_yes
 from tests.test_narrowed import connect, errors
@@ -140,12 +141,12 @@ def test_who_writes_in_both_moves_a_page_and_is_asked_first(client, wiki):
     said = asked(client, resp)
     assert set(parse_qs(urlparse(resp.headers["Location"]).query)) == {"rename_name"}, resp.headers["Location"]
     # Who loses it, by name, and the space it goes to by its list.
-    assert said.startswith("bob, dana and erin will no longer see “plans”, moved out of the main space: in dev, @dev sees it."), said
+    assert said.startswith(say.loses("bob, dana and erin", say.quoted("plans"), say.MAIN, space="dev", seen=say.sees("@dev"))), said
     assert (wiki / "plans.md").exists() and not (wiki / "spaces/dev/plans.md").exists()
     # The dialog comes back open with the question, and the form's yes is to
     # that name and that question (its digest).
     body = client.get(resp.headers["Location"], headers=HOST).get_data(as_text=True)
-    assert re.fullmatch(r"spaces/dev/plans#[0-9a-f]{12}", yes_of(body)) and "Yes, move it" in body and "will no longer see" in body
+    assert re.fullmatch(r"spaces/dev/plans#[0-9a-f]{12}", yes_of(body)) and "Yes, move it" in body and say.loses() in body
     # A yes to another name is no yes to this one, nor is Share…'s old word,
     # the name alone, or the name with another question's digest.
     other = "spaces/dev/other#" + yes_of(body).split("#")[1]
@@ -158,11 +159,11 @@ def test_who_writes_in_both_moves_a_page_and_is_asked_first(client, wiki):
     assert "See [[plans]]." in (wiki / "notes/b.md").read_text()          # the space it left keeps its links as they were
     # Back to more people, asked too, with who gains it.
     said = asked(client, rename(client, "spaces/dev/plans", "plans"))
-    assert said == ("“spaces/dev/plans” will be seen by everyone and admins (the main space). Now @dev sees it. "
-                    "New to it: bob, dana and erin. Its earlier versions stay with dev."), said
+    assert said == say.kept(say.gains(say.quoted("spaces/dev/plans"), "everyone and admins", say.MAIN, say.sees("@dev"), "bob, dana and erin"),
+                             "dev"), said
     # Between two spaces of overlapping lists: who loses it and who gains it.
     said = asked(client, rename(client, "spaces/dev/plans", "spaces/ops/plans"))
-    assert said.startswith("carol and vera will no longer see “spaces/dev/plans”, moved out of dev, and bob will: in ops, @ops sees it."), said
+    assert said.startswith(say.loses("carol and vera", say.quoted("spaces/dev/plans"), "dev", gains="bob", space="ops", seen=say.sees("@ops"))), said
 
 
 def test_the_question_says_the_earlier_versions_stay_with_the_space_left(client, wiki):
@@ -176,24 +177,24 @@ def test_the_question_says_the_earlier_versions_stay_with_the_space_left(client,
         said = asked(client, rename(client, slug, new))
         tool = mcp(client, "alice", "rename_page", slug=slug, new_slug=new)
         if left is None:
-            assert "earlier versions" not in said + tool
+            assert say.EARLIER_VERSIONS not in said + tool
             continue
-        assert said.endswith(f" Its earlier versions stay with {left}."), said
-        assert f" Its earlier versions stay with {left}." in tool and "Not moved" in tool, tool
+        assert said.endswith(say.kept("", left)), said
+        assert say.kept("", left) in tool and say.NOT_MOVED in tool, tool
     (wiki / ".zone/spaces/twin").write_text((wiki / ".zone/spaces/dev").read_text())
     said = []
     assert until(lambda: (said.append(asked(client, rename(client, "spaces/dev/roadmap", "spaces/twin/roadmap"))), said[-1])[1]), said
     said = said[-1]
-    assert "the same people see it there" in said and said.endswith(" Its earlier versions stay with dev."), said
+    assert say.same() in said and said.endswith(say.kept("", "dev")), said
     out = mcp(client, "alice", "rename_page", slug="notes/", new_slug="spaces/dev/notes")
-    assert "2 pages (notes/a …)" in out and " Their earlier versions stay with the main space." in out, out
+    assert say.pages(2, "notes/a") in out and say.kept("", say.MAIN, many=True) in out, out
 
 
 def test_an_editor_takes_a_page_from_the_others_asked_first(client, wiki):
     """No further rule for a move to fewer people: erin, an editor in no
     space, takes a page everyone sees into her own, asked first."""
     sign_in(client, "erin")
-    assert "will no longer see “plans”, moved out of the main space: in the personal space of erin, erin sees it." in asked(client, rename(client, "plans", "spaces/~erin/plans"))
+    assert say.loses(what=say.quoted("plans"), left=say.MAIN, space=say.personal("erin"), seen=say.sees("erin")) in asked(client, rename(client, "plans", "spaces/~erin/plans"))
     assert moved(client, "plans", "spaces/~erin/plans").headers["Location"] == "/page/spaces/~erin/plans"
 
 
@@ -206,7 +207,7 @@ def test_a_page_its_sharer_shared_and_others_changed_is_taken_back_alike(client,
     sign_in(client, "bob")
     assert client.post("/api/save/draft", data={"content": "# Draft\n\nHers, and bob's.\n"}, headers=HOST).status_code == 200
     sign_in(client, "alice")
-    assert "will no longer see “draft”" in asked(client, rename(client, "draft", "spaces/~alice/draft"))
+    assert say.loses(what=say.quoted("draft")) in asked(client, rename(client, "draft", "spaces/~alice/draft"))
     assert moved(client, "draft", "spaces/~alice/draft").headers["Location"] == "/page/spaces/~alice/draft"
     # bob does the same with a page someone else wrote.
     sign_in(client, "bob")
@@ -263,13 +264,13 @@ def test_the_question_is_the_servers_not_the_links(client, wiki):
                 f"/edit/plans?rename_name=spaces/~alice/plans&rename_ask={quote(fake)}"):
         body = client.get(url, headers=HOST).get_data(as_text=True)
         assert fake not in body, url
-        assert question(body).startswith("bob, carol, dana, erin and vera will no longer see “plans”"), url
+        assert question(body).startswith(say.loses("bob, carol, dana, erin and vera", say.quoted("plans"))), url
     # A name inside the space asks nothing, whatever the link says.
     body = client.get(f"/page/plans?rename_name=plans-2026&rename_ask={quote(fake)}", headers=HOST).get_data(as_text=True)
     assert fake not in body and not question(body) and 'name="confirmed"' not in body
     note = note_of(client, "Standup")
     body = client.get(f"/page/{note}?promote_to=spaces/dev/standup&promote_ask={quote(fake)}", headers=HOST).get_data(as_text=True)
-    assert fake not in body and question(body) == f"“{note}” will be seen by @dev (dev). Now alice sees it. New to it: carol and vera. Its earlier versions stay with the personal space of alice."
+    assert fake not in body and question(body) == say.kept(say.gains(say.quoted(note), "@dev", "dev", say.sees("alice"), "carol and vera"), say.personal("alice"))
     body = client.get(f"/page/{note}?promote_to=spaces/~alice/standup&promote_ask={quote(fake)}", headers=HOST).get_data(as_text=True)
     assert fake not in body and not question(body) and 'name="confirmed"' not in body
 
@@ -303,21 +304,21 @@ def test_a_yes_is_to_the_question_it_answers(client, wiki):
     told = confirm_of(mcp(client, "alice", "rename_page", slug="plans", new_slug="spaces/dev/plans"))
     assert said.startswith("spaces/dev/plans#") and choice == said == told, (said, choice, told)
     (wiki / ".zone/spaces/main").write_text("members = alice, bob, carol:owns\n")
-    assert until(lambda: asked(client, rename(client, "plans", "spaces/dev/plans")).startswith("bob will no longer see “plans”"))
+    assert until(lambda: asked(client, rename(client, "plans", "spaces/dev/plans")).startswith(say.loses("bob", say.quoted("plans"))))
     resp = rename(client, "plans", "spaces/dev/plans", confirmed=said)
-    assert asked(client, resp).startswith("bob will no longer see"), resp.headers["Location"]
+    assert asked(client, resp).startswith(say.loses("bob")), resp.headers["Location"]
     resp = client.post("/rename/plans", data={"from": "page", "share_to": choice}, headers=HOST)
-    assert asked(client, resp).startswith("bob will no longer see"), resp.headers["Location"]
+    assert asked(client, resp).startswith(say.loses("bob")), resp.headers["Location"]
     out = mcp(client, "alice", "rename_page", slug="plans", new_slug="spaces/dev/plans", confirm=told)
-    assert out.startswith("Not moved: bob will no longer see") and confirm_of(out) != told, out
+    assert out.startswith(say.not_moved(say.loses("bob"))) and confirm_of(out) != told, out
     assert (wiki / "plans.md").exists()
     assert "Renamed page" in mcp(client, "alice", "rename_page", slug="plans", new_slug="spaces/dev/plans", confirm=confirm_of(out))
     # A folder: a page put into it since was never asked about.
     told = confirm_of(mcp(client, "alice", "rename_page", slug="notes/", new_slug="spaces/dev/notes"))
     (wiki / "notes/c.md").write_text("# C\n")
-    assert until(lambda: "3 pages" in mcp(client, "alice", "rename_page", slug="notes/", new_slug="spaces/dev/notes"))
+    assert until(lambda: say.pages(3) in mcp(client, "alice", "rename_page", slug="notes/", new_slug="spaces/dev/notes"))
     out = mcp(client, "alice", "rename_page", slug="notes/", new_slug="spaces/dev/notes", confirm=told)
-    assert out.startswith("Not moved: ") and "3 pages" in out and (wiki / "notes/c.md").exists(), out
+    assert out.startswith(say.not_moved()) and say.pages(3) in out and (wiki / "notes/c.md").exists(), out
     out = mcp(client, "alice", "rename_page", slug="notes/", new_slug="spaces/dev/notes", confirm=confirm_of(out))
     assert (wiki / "spaces/dev/notes/c.md").exists(), out
 
@@ -327,20 +328,20 @@ def test_a_yes_is_to_the_question_it_answers(client, wiki):
 def test_rename_page_is_told_the_question_and_confirms_the_name(client, wiki):
     out = mcp(client, "alice", "rename_page", slug="plans", new_slug="spaces/dev/plans")
     said = confirm_of(out)
-    assert out.startswith("Not moved: bob, dana and erin will no longer see “plans”") and re.fullmatch(r"spaces/dev/plans#[0-9a-f]{12}", said), out
+    assert out.startswith(say.not_moved(say.loses("bob, dana and erin", say.quoted("plans")))) and re.fullmatch(r"spaces/dev/plans#[0-9a-f]{12}", said), out
     for wrong in ("spaces/dev/other#" + said.split("#")[1], "spaces/dev/plans", "spaces/dev/plans#000000000000"):
-        assert "Not moved" in mcp(client, "alice", "rename_page", slug="plans", new_slug="spaces/dev/plans", confirm=wrong), wrong
+        assert say.NOT_MOVED in mcp(client, "alice", "rename_page", slug="plans", new_slug="spaces/dev/plans", confirm=wrong), wrong
     assert (wiki / "plans.md").exists()
     out = mcp(client, "alice", "rename_page", slug="plans", new_slug="spaces/dev/plans", confirm=said)
     assert "Renamed page" in out and (wiki / "spaces/dev/plans.md").exists()
     # To more people it asks as well: one rule both ways.
     out = mcp(client, "alice", "rename_page", slug="spaces/dev/plans", new_slug="plans")
-    assert "Not moved" in out and "New to it: bob, dana and erin" in out and (wiki / "spaces/dev/plans.md").exists()
+    assert say.NOT_MOVED in out and say.new_to_it("bob, dana and erin") in out and (wiki / "spaces/dev/plans.md").exists()
     # A folder: every page of it, asked once.
     out = mcp(client, "alice", "rename_page", slug="notes/", new_slug="spaces/dev/notes")
     said = confirm_of(out)
-    assert "Not moved" in out and "2 pages" in out and said.startswith("spaces/dev/notes#") and (wiki / "notes/a.md").exists()
-    assert "Not moved" in mcp(client, "alice", "rename_page", slug="notes/", new_slug="spaces/dev/notes", confirm="spaces/ops/notes#" + said.split("#")[1])
+    assert say.NOT_MOVED in out and say.pages(2) in out and said.startswith("spaces/dev/notes#") and (wiki / "notes/a.md").exists()
+    assert say.NOT_MOVED in mcp(client, "alice", "rename_page", slug="notes/", new_slug="spaces/dev/notes", confirm="spaces/ops/notes#" + said.split("#")[1])
     out = mcp(client, "alice", "rename_page", slug="notes/", new_slug="spaces/dev/notes", confirm=said)
     assert (wiki / "spaces/dev/notes/a.md").exists() and not (wiki / "notes").exists(), out
     # Inside one space nothing is asked.
@@ -356,9 +357,9 @@ def test_a_folder_moved_into_several_spaces_is_asked_once_naming_each(client, wi
     git(wiki, "add", "-A")
     git(wiki, "commit", "-qm", "foo")
     out = mcp(client, "alice", "rename_page", slug="foo/", new_slug="spaces")
-    assert out.startswith("Not moved: ") and confirm_of(out).startswith("spaces#"), out
-    assert "bob, dana and erin will no longer see “foo/dev/a”, moved out of the main space: in dev, @dev sees it." in out, out
-    assert "carol, dana, erin and vera will no longer see “foo/ops/b”, moved out of the main space: in ops, @ops sees it." in out, out
+    assert out.startswith(say.not_moved()) and confirm_of(out).startswith("spaces#"), out
+    assert say.loses("bob, dana and erin", say.quoted("foo/dev/a"), say.MAIN, space="dev", seen=say.sees("@dev")) in out, out
+    assert say.loses("carol, dana, erin and vera", say.quoted("foo/ops/b"), say.MAIN, space="ops", seen=say.sees("@ops")) in out, out
     out = mcp(client, "alice", "rename_page", slug="foo/", new_slug="spaces", confirm=confirm_of(out))
     assert (wiki / "spaces/dev/a.md").exists() and (wiki / "spaces/ops/b.md").exists() and not (wiki / "foo").exists(), out
 
@@ -406,7 +407,7 @@ def test_share_offers_the_spaces_she_writes_in_each_with_its_question(client, wi
     assert [c.split("#")[0] for c in choices] == ["spaces/dev/idea", "spaces/ops/idea", "idea"], choices
     assert all(re.fullmatch(r"[^#]+#[0-9a-f]{12}", c) for c in choices), choices
     assert "<strong>the main space</strong>" in body and "<strong>dev</strong>" in body
-    assert "“spaces/~alice/idea” will be seen by @dev (dev). Now alice sees it. New to it: carol and vera." in body
+    assert say.gains(say.quoted("spaces/~alice/idea"), "@dev", "dev", say.sees("alice"), "carol and vera") in body
     assert 'name="confirmed"' not in body.split('id="page-privacy-dialog"', 1)[1].split("</dialog>", 1)[0]
     # The old word confirms nothing: asked, not moved.
     resp = client.post("/rename/spaces/~alice/idea", data={"from": "page", "new_name": "spaces/dev/idea", "confirmed": "share"}, headers=HOST)
@@ -424,7 +425,7 @@ def test_share_offers_the_spaces_she_writes_in_each_with_its_question(client, wi
     # From the main space: her spaces and her own.
     body = client.get("/page/plans", headers=HOST).get_data(as_text=True)
     assert [c.split("#")[0] for c in share_choices(body)] == ["spaces/dev/plans", "spaces/ops/plans", "spaces/~alice/plans"]
-    assert "bob, dana and erin will no longer see “plans”, moved out of the main space: in dev, @dev sees it." in body.replace("&amp;", "&")
+    assert say.loses("bob, dana and erin", say.quoted("plans"), say.MAIN, space="dev", seen=say.sees("@dev")) in body.replace("&amp;", "&")
 
 
 def test_share_offers_nothing_where_she_doesnt_write(client, wiki):
@@ -442,7 +443,7 @@ def test_make_shared_shows_the_question_and_is_the_yes(client, wiki):
     client.post("/api/save/spaces/~erin/trip", data={"content": "# Trip\n"}, headers=HOST)
     body = client.get("/page/spaces/~erin/trip", headers=HOST).get_data(as_text=True)
     dialog = body.split('id="page-privacy-dialog"', 1)[1].split("</dialog>", 1)[0]
-    assert "Make shared" in dialog and "will be seen by everyone and admins (the main space). Now erin sees it. New to it:" in dialog
+    assert "Make shared" in dialog and say.gains(None, "everyone and admins", say.MAIN, say.sees("erin"), "") in dialog
     assert [c.split("#")[0] for c in share_choices(dialog)] == ["trip"] and 'name="confirmed"' not in dialog
     resp = client.post("/rename/spaces/~erin/trip", data={"from": "page", "share_to": share_choices(dialog)[0]}, headers=HOST)
     assert resp.headers["Location"] == "/page/trip"
@@ -467,12 +468,12 @@ def test_move_to_wiki_asks_and_offers_the_spaces_she_writes_in(client, wiki):
     # The dialog comes back filled in, with the question; the yes is to that name and question.
     body = client.get(resp.headers["Location"], headers=HOST).get_data(as_text=True)
     said = question(body)
-    assert said == f"“{note}” will be seen by @dev (dev). Now alice sees it. New to it: carol and vera. Its earlier versions stay with the personal space of alice.", said
+    assert said == say.kept(say.gains(say.quoted(note), "@dev", "dev", say.sees("alice"), "carol and vera"), say.personal("alice")), said
     dialog = body.split('id="page-promote-dialog"', 1)[1].split("</dialog>", 1)[0]
     assert "data-open" in body.split('id="page-promote-dialog"', 1)[1][:200]
     said = yes_of(dialog)
     assert re.fullmatch(r"spaces/dev/standup#[0-9a-f]{12}", said) and 'value="spaces/dev"' in dialog and 'value="standup"' in dialog
-    assert 'value="spaces/dev/roadmap" data-edited="1"' in dialog and "Yes, move it" in dialog and "New to it: carol and vera." in dialog
+    assert 'value="spaces/dev/roadmap" data-edited="1"' in dialog and "Yes, move it" in dialog and say.new_to_it("carol and vera") + "." in dialog
     # A yes to another name is none.
     for folder, wrong in (("spaces/ops", said), ("spaces/dev", "spaces/dev/standup")):
         resp = client.post(f"/promote/{note}", data={"folder": folder, "name": "standup", "confirmed": wrong}, headers=HOST)
@@ -499,9 +500,9 @@ def test_file_note_is_told_the_question_and_confirms_the_name(client, wiki):
     note = note_of(client, "Retro")
     out = mcp(client, "alice", "file_note", slug=note, folder="spaces/dev", name="retro")
     said = confirm_of(out)
-    assert out.startswith(f"Not moved: “{note}” will be seen by @dev (dev).") and said.startswith("spaces/dev/retro#"), out
+    assert out.startswith(say.not_moved(say.gains(say.quoted(note), "@dev", "dev", ""))) and said.startswith("spaces/dev/retro#"), out
     for wrong in ("spaces/ops/retro#" + said.split("#")[1], "spaces/dev/retro"):
-        assert "Not moved" in mcp(client, "alice", "file_note", slug=note, folder="spaces/dev", name="retro", confirm=wrong), wrong
+        assert say.NOT_MOVED in mcp(client, "alice", "file_note", slug=note, folder="spaces/dev", name="retro", confirm=wrong), wrong
     assert (wiki / f"{note}.md").exists()
     out = mcp(client, "alice", "file_note", slug=note, folder="spaces/dev", name="retro", confirm=said)
     assert "Moved note" in out and (wiki / "spaces/dev/retro.md").exists()
@@ -825,8 +826,8 @@ def test_the_old_name_of_a_page_renamed_inside_its_space_offers_no_restore(clien
 
 SUMMARY = "ocelot reasons"        # the mover's words, for who sees both spaces alone
 SOURCE = "https://example.com/ocelot"
-OUT = "Moved “spaces/ops/run” out of this space"
-IN = "Moved in from another space"
+OUT = say.moved_out_page("spaces/ops/run")
+IN = say.MOVED_IN
 
 
 def row_of(text, sha):
@@ -925,7 +926,7 @@ def test_a_public_wikis_visitor_reads_a_move_in_zonewikis_words(client, wiki, mo
     texts = [client.get(path, headers=HOST) for path in ("/history/plans", "/history/run")]
     assert [r.status_code for r in texts] == [200, 200]
     texts = [r.get_data(as_text=True) for r in texts]
-    assert "Moved “plans” out of this space" in texts[0] and IN in texts[1], texts
+    assert say.moved_out_page("plans") in texts[0] and IN in texts[1], texts
     for text in texts:
         assert SUMMARY not in text and "spaces/" not in text, text
 
@@ -976,7 +977,7 @@ def test_the_outside_filter_doesnt_tell_a_one_space_reader_which_move_had_a_sour
     tool = mcp(client, "bob", "history", outside=True)
     web = review_changes(client, "bob", "?outside=1")
     assert with_source[:7] not in tool and without[:7] not in tool, tool
-    assert OUT not in web and "Moved “spaces/ops/other”" not in web
+    assert OUT not in web and say.moved_out_page("spaces/ops/other", whole=False) not in web
     assert with_source[:7] in mcp(client, "alice", "history", outside=True)
 
 
@@ -1014,7 +1015,7 @@ def test_a_hand_made_swap_between_two_spaces_is_told_in_zonewikis_words(client, 
     }
     assert not [door for door, text in seen.items() if "ocelot" in text], seen
     assert changes_what(seen["bob changes"])[0] == OUT + "; " + IN
-    assert changes_what(seen["carol changes"])[0] == "Moved “spaces/dev/roadmap” out of this space; " + IN
+    assert changes_what(seen["carol changes"])[0] == say.moved_out_page("spaces/dev/roadmap") + "; " + IN
 
 
 def test_who_sees_neither_space_reads_only_the_page_they_see_changed(client, wiki):
@@ -1062,7 +1063,7 @@ def test_an_odd_old_name_reads_on_one_line_in_the_move_out_line(client, wiki):
     git(wiki, "commit", "-qm", "Odd")
     git(wiki, "mv", f"spaces/ops/{name}.md", "spaces/dev/x.md")
     git(wiki, "commit", "-qm", f"Away, {SUMMARY}")
-    want = "Moved “spaces/ops/say “<b>hi” & bye” out of this space"
+    want = say.moved_out_page("spaces/ops/say “<b>hi” & bye")
     web = review_changes(client, "bob")
     assert changes_what(web)[0] == want and "<b>hi" not in web and "ocelot" not in web, changes_what(web)
     tool = mcp(client, "bob", "history")
@@ -1112,7 +1113,7 @@ def test_a_commit_of_tasks_she_sees_part_of_keeps_the_assistants_summary_from_he
     web = changes_what(review_changes(client, "carol"))
     tool = mcp(client, "carol", "history")
     assert "ocelot" not in json.dumps(web, ensure_ascii=False) + tool, (web[:2], tool[:600])
-    assert web[0] == "Change tasks", web[:2]
+    assert web[0] == say.CHANGE_TASKS, web[:2]
 
 
 def test_a_hand_made_commit_of_tasks_she_sees_part_of_keeps_its_words_and_source(client, wiki):
@@ -1242,9 +1243,9 @@ def test_a_narrowed_main_space_is_moved_into_and_out_of_by_its_people_alone(clie
     assert "share_to" not in body and "Make shared…" not in body
     sign_in(client, "alice")
     assert asked(client, rename(client, "plans", "spaces/dev/plans")).startswith(
-        "“plans” will be seen by @dev (dev). Now alice and carol see it. New to it: vera."), asked(client, rename(client, "plans", "spaces/dev/plans"))
+        say.gains(say.quoted("plans"), "@dev", "dev", say.sees("alice", "carol"), "vera")), asked(client, rename(client, "plans", "spaces/dev/plans"))
     assert asked(client, rename(client, "spaces/dev/roadmap", "roadmap")).startswith(
-        "vera will no longer see “spaces/dev/roadmap”, moved out of dev: in the main space, alice and carol see it.")
+        say.loses("vera", say.quoted("spaces/dev/roadmap"), "dev", space=say.MAIN, seen=say.sees("alice", "carol")))
 
 
 # ── A move brought back whole ──────────────────────────────────────────────
@@ -1277,7 +1278,7 @@ def test_a_folders_move_comes_back_whole_from_its_line_in_changes(client, wiki):
     body = review_changes(client, "carol")
     assert move_backs(body) == [(sha, "spaces/dev/f/")], move_backs(body)
     row = next(li for li in body.split("<li ") if sha in li)
-    assert "Moved “spaces/dev/f/” out of this space" in html.unescape(row) and "spaces/ops" not in row, row
+    assert say.moved_out_page("spaces/dev/f/") in html.unescape(row) and "spaces/ops" not in row, row
     resp = client.post("/changes/restore", data={"sha": sha, "from": "spaces/dev/f/", "back": "/changes?under=spaces/dev"}, headers=HOST)
     assert resp.status_code == 303 and resp.headers["Location"] == "/changes?under=spaces%2Fdev", resp.headers
     assert (wiki / "spaces/dev/f/p.md").read_text() == "# P\n\nThe p.\n" and (wiki / "spaces/dev/f/q.md").read_text() == "# Q\n\nThe q.\n"
@@ -1303,7 +1304,7 @@ def test_a_moves_restore_is_offered_and_done_by_who_writes_where_it_left_alone(c
     body = review_changes(client, "alice")
     assert move_backs(body) == [(sha, "spaces/dev/f/")], move_backs(body)
     seen = {who: review_changes(client, who) for who in ("vera", "bob", "erin")}
-    assert "Moved “spaces/dev/f/” out of this space" in html.unescape(seen["vera"])
+    assert say.moved_out_page("spaces/dev/f/") in html.unescape(seen["vera"])
     assert IN in seen["bob"] and sha[:7] not in seen["erin"]
     for who in ("vera", "bob", "erin"):
         assert "/changes/restore" not in seen[who], who

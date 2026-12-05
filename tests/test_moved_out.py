@@ -10,6 +10,7 @@ import html
 import pathlib
 import re
 
+from tests import said as say
 from tests.conftest import HOST, form_yes, put_yes
 from tests.test_list_owners import garden, login, sign_in, wiki, write_space  # noqa: F401 (fixtures)
 
@@ -95,7 +96,7 @@ def test_in_the_main_space_too(client, wiki):
     assert "Rotate the keys" in all_task_text(wiki), "bob's task is deleted for good by dave"
     login(client, "bob")
     entry, = moved_out(client, "ops")
-    assert entry["line"] == "dave moved “Rotate the keys” to #shed/box"
+    assert entry["line"] == say.moved_to("dave", say.quoted("Rotate the keys"), "shed/box")
     assert restore(client, "ops", entry["id"]).status_code == 201
 
 
@@ -143,7 +144,7 @@ def test_a_list_deleted_into_another_space_with_close_keeps_its_open_tasks(clien
     resp = form_yes(client, "/tasks/delete-list", {"list": "garden/seeds", "to": "shed/box", "close": "1"})
     assert resp.status_code == 302 and "shed" in resp.headers["Location"], resp.headers.get("Location")
     entry, = moved_out(client, "garden/seeds")
-    assert entry["kind"] == "list" and entry["line"] == "carol moved the list “seeds” to #shed/box"
+    assert entry["kind"] == "list" and entry["line"] == say.moved_to("carol", say.the_list("seeds"), "shed/box")
     assert entry["tasks"][0]["closed_at"] is None and not entry["tasks"][0]["wont_do"]
     back = restore(client, "garden/seeds", entry["id"])
     assert back.status_code == 201 and back.get_json()["tasks"][0]["title"] == "Sow the beans"
@@ -160,10 +161,10 @@ def test_where_it_went_is_named_only_to_who_sees_that_space(client, garden):
     make_space(client, "attic", "carol:owns")
     client.post("/tasks/new-list", data={"name": "trunk", "for": "group:attic"}, headers=HOST)
     assert put_yes(client, garden["task"], {"list": "attic/trunk"}).status_code == 200
-    assert moved_out(client, "garden/seeds")[0]["line"] == "carol moved “Sow the beans” to #attic/trunk"
+    assert moved_out(client, "garden/seeds")[0]["line"] == say.moved_to("carol", say.quoted("Sow the beans"), "attic/trunk")
     sign_in(client, "dave")
     entry, = moved_out(client, "garden/seeds")
-    assert entry["line"] == "carol moved “Sow the beans” out of this space" and "to" not in entry
+    assert entry["line"] == say.moved_out_of("carol", say.quoted("Sow the beans")) and "to" not in entry
     assert "attic" not in str(entry) and "trunk" not in str(entry)
     page = client.get("/tasks", query_string={"list": "garden/seeds"}, headers=HOST).get_data(as_text=True)
     assert 'data-moved-out="garden/seeds"' in page and "attic" not in page
@@ -183,7 +184,7 @@ def test_an_assistant_lists_and_restores_it(client, garden):
 
     listed = tool("search_tasks", list="garden/seeds", status="moved_out")
     entry = re.search(r"id ([0-9a-f-]{36})", listed)
-    assert "dave moved “Sow the beans” to #shed/box" in listed and entry, listed
+    assert say.moved_to("dave", say.quoted("Sow the beans"), "shed/box") in listed and entry, listed
     done = tool("update_task", id=entry[1], list="garden/seeds", status="restore")
     assert "Restored" in done and "“Sow the beans”" in done, done
     assert "Nothing moved out" in tool("search_tasks", list="garden/seeds", status="moved_out")
