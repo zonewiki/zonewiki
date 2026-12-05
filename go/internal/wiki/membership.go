@@ -978,12 +978,13 @@ func (wk *Wiki) ListMembers(l ListInfo) []string {
 	return wk.PlaceSeers(wk.OwnerPlace(l.Owner))
 }
 
-// ListReaders: those of a group's list's members (ListMembers) who don't
-// write in its space, A–Z: who see its tasks and are told of them, and
-// aren't given them (writesIn); none for any other list, nor where all its
-// members write.
+// ListReaders: those who see a shared list l (the people of its place:
+// a group's list's members, the main space's for one that is everyone's)
+// and don't write there, A–Z: who see its tasks and are told of them, and
+// aren't given them (writesIn); none for a private list, nor where all who
+// see it write.
 func (wk *Wiki) ListReaders(l ListInfo) []string {
-	if l.Group() == "" {
+	if l.Private() {
 		return nil
 	}
 	people := wk.placePeople(wk.Settings(), wk.OwnerPlace(l.Owner))

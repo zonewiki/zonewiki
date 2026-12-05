@@ -669,6 +669,15 @@ class TestAssignee:
         assert run_core(f"TasksCore.assigneeGone({json.dumps(tasks[0])}, {self.PEOPLE})") is False
         assert run_core(f"TasksCore.assigneeGone({json.dumps(tasks[0])}, undefined)") is False
 
+    def test_who_reads_a_lists_space_alone_no_longer_has_its_task(self):
+        # Who reads a list's space alone (people.readers, by the list's ref)
+        # sees its tasks and isn't given them: a task given to them counts as
+        # no one's, in a list that is everyone's too.
+        people = "{me: 'alice', users: new Set(['alice', 'bob']), members: {hiring: ['alice', 'bob']}, readers: {hiring: ['bob'], team: ['alice']}}"
+        tasks = [{"id": "h", "assignee": "bob", "list": "hiring"}, {"id": "a", "assignee": "alice", "list": "hiring"},
+                 {"id": "t", "assignee": "alice", "list": "team"}, {"id": "b", "assignee": "bob", "list": "team"}]
+        assert run_core(f"{json.dumps(tasks)}.map(t => TasksCore.assigneeGone(t, {people}))") == [True, False, True, False]
+
     def test_the_filter_reads_the_words(self):
         f = run_core(f"(f => [f.assigneeGroups, f.excludeAssignees, f.tagGroups, f.text])"
                      f"(TasksCore.parseFilter('@Anna @bob|carol -@Dan|eve #work call @', {self.PEOPLE}))")

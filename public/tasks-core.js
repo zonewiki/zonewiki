@@ -248,15 +248,16 @@ function filterActive(f) {
 }
 
 // The task's assignee no longer has it: someone who can no longer be given
-// tasks (disabled, removed, a viewer now), or who is none of those its list
+// tasks (disabled, removed, a viewer now), who is none of those its list
 // is in (people.members: a group's list's members by the list's ref; a
-// list narrowed since, a group they left): they don't see the task. The
-// name stays on it, so when they are back it is theirs as before.
+// list narrowed since, a group they left): they don't see the task; or who
+// reads its space alone (people.readers, by the list's ref). The name
+// stays on it, so when they write there again it is theirs as before.
 function assigneeGone(t, people) {
   const a = (t.assignee || '').toLowerCase();
   if (!a || !people?.users) return false;
-  const members = people.members?.[t.list || ''];
-  return !people.users.has(a) || !!members && !members.includes(a);
+  const members = people.members?.[t.list || ''], readers = people.readers?.[t.list || ''];
+  return !people.users.has(a) || !!members && !members.includes(a) || !!readers && readers.includes(a);
 }
 
 // Whether the task's assignee is what a filter word names: a user, `me`
