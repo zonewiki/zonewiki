@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
 )
 
@@ -78,5 +79,64 @@ func TestAFailedMoveCarriesNoFiles(t *testing.T) {
 	dest := filepath.Join(wk.Cfg.Data, filepath.FromSlash(TaskFilesFolder(garden, a.ID)))
 	if _, err := os.Stat(dest); err == nil {
 		t.Error("the task's files are in the space it didn't enter")
+	}
+}
+
+// A task in its open file and its closed file at once (a write that
+// stopped between them) is one task to every reader, in its newer state,
+// and the next write of it leaves it in one file.
+func TestATaskInItsOpenAndClosedFileIsOneTask(t *testing.T) {
+	for _, closedNewer := range []bool{true, false} {
+		wk := taskMoveWiki(t)
+		task := newTestTask(t, wk, "alice", "Sow", false, "list", "board")
+		open := wk.TaskFiles.PathIn(taskmodel.SharedOwner, "board", "tasks.json")
+		closed := wk.TaskFiles.PathIn(taskmodel.SharedOwner, "board", "closed.json")
+		tasks, err := taskfiles.ReadStrict(open)
+		if err != nil || len(tasks) != 1 {
+			t.Fatalf("open: %v %v", tasks, err)
+		}
+		was := tasks[0]
+		shut := was.Clone()
+		shut.ClosedAt = wk.Timestamp()
+		wk.LogEvent(shut, "alice", "done", "", "")
+		if !closedNewer {
+			// Reopened: the open copy is the newer one.
+			was = shut.Clone()
+			was.ClosedAt = ""
+			wk.LogEvent(was, "alice", "reopened", "", "")
+			if err := taskfiles.Write(open, []*Task{was}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := taskfiles.Write(closed, []*Task{shut}); err != nil {
+			t.Fatal(err)
+		}
+		n, openShown := 0, false
+		for _, x := range wk.TaskFiles.All(AsUser("alice")) {
+			if x.ID == task.ID {
+				n++
+				openShown = x.IsOpen()
+			}
+		}
+		if n != 1 || openShown == closedNewer {
+			t.Errorf("closed newer %v: shown %d times, open %v", closedNewer, n, openShown)
+		}
+		inOpen := false
+		for _, x := range wk.TaskFiles.Open(AsUser("alice")) {
+			inOpen = inOpen || x.ID == task.ID
+		}
+		if inOpen == closedNewer {
+			t.Errorf("closed newer %v: among the open ones %v", closedNewer, inOpen)
+		}
+		data := JSONObj{}
+		data.Set("title", "Sow beans")
+		if _, err := wk.UpdateTask(AsUser("alice"), task.ID, data, ""); err != nil {
+			t.Fatal(err)
+		}
+		a, _ := taskfiles.ReadStrict(open)
+		c, _ := taskfiles.ReadStrict(closed)
+		if len(a)+len(c) != 1 || closedNewer != (len(c) == 1) {
+			t.Errorf("closed newer %v: after a write open %d, closed %d", closedNewer, len(a), len(c))
+		}
 	}
 }

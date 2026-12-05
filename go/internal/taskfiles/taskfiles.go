@@ -507,19 +507,112 @@ func (s *Store) Files(owners []Owner) []File {
 	return out
 }
 
-// unique: tasks without those whose id an earlier one has. One task in two
-// files is a write that stopped between them (a task moves to another
-// list's folder: its new file is written first, so nothing is lost); the
-// first read is kept, the next write of these tasks drops the other.
+// unique: tasks with one of those that have the same id, the newer
+// (newer), where the first of them was. One task in two files is a write
+// that stopped between them (a task moves to another list's folder: its
+// new file is written first, so nothing is lost); the next write of these
+// tasks drops the other.
 func unique(tasks []*Task) []*Task {
-	seen := make(map[string]bool, len(tasks))
+	at := make(map[string]int, len(tasks))
 	out := tasks[:0]
 	for _, t := range tasks {
-		if t.ID != "" && seen[t.ID] {
+		if i, ok := at[t.ID]; ok && t.ID != "" {
+			if newer(t, out[i]) {
+				out[i] = t
+			}
 			continue
 		}
-		seen[t.ID] = true
+		at[t.ID] = len(out)
 		out = append(out, t)
+	}
+	return out
+}
+
+// newer: a is a later state of its task than b, the same task found in two
+// files (a write that stopped between them, the file that gains a task
+// written before the one that loses it): by the time of the last change
+// its history has, then by how many changes it has, then the closed one.
+func newer(a, b *Task) bool {
+	la, lb := lastChange(a), lastChange(b)
+	if la != lb {
+		return la > lb
+	}
+	if len(a.History) != len(b.History) {
+		return len(a.History) > len(b.History)
+	}
+	return !a.IsOpen() && b.IsOpen()
+}
+
+func lastChange(t *Task) string {
+	if len(t.History) == 0 {
+		return ""
+	}
+	return t.History[len(t.History)-1].At
+}
+
+// oneOfTwo: an owner's open tasks and closed ones (Task.Owner says whose)
+// without the copy of a task that both have, the older (newer): a write
+// that stopped between a task's open file and its closed one. So a reader
+// sees it once, and the write that follows a read leaves it in one file.
+func oneOfTwo(active, closed []*Task) ([]*Task, []*Task) {
+	if len(active) == 0 || len(closed) == 0 {
+		return active, closed
+	}
+	key := func(t *Task) string { return t.ID + "\x00" + t.Owner.String() }
+	shut := make(map[string]*Task, len(closed))
+	for _, t := range closed {
+		shut[key(t)] = t
+	}
+	var older map[*Task]bool
+	for _, t := range active {
+		if c := shut[key(t)]; c != nil {
+			if older == nil {
+				older = map[*Task]bool{}
+			}
+			if newer(c, t) {
+				older[t] = true
+			} else {
+				older[c] = true
+			}
+		}
+	}
+	if older == nil {
+		return active, closed
+	}
+	drop := func(t *Task) bool { return older[t] }
+	return slices.DeleteFunc(active, drop), slices.DeleteFunc(closed, drop)
+}
+
+// twice: of owner's tasks, those in one of their open files and one of
+// their current closed files (closed.json) at once (oneOfTwo), by id:
+// true where the closed copy is the newer. nil for none, the usual: the
+// closed ones are looked through, not copied.
+func (s *Store) twice(who asker.Asker, owner Owner) map[string]bool {
+	var shut map[string]*Task
+	dirs := s.dirs(who, owner)
+	for _, d := range dirs {
+		kept, _, _ := peekFile(closedIn(d))
+		for _, t := range kept {
+			if shut == nil {
+				shut = map[string]*Task{}
+			}
+			shut[t.ID] = t
+		}
+	}
+	if shut == nil {
+		return nil
+	}
+	var out map[string]bool
+	for _, d := range dirs {
+		kept, _, _ := peekFile(openIn(d))
+		for _, t := range kept {
+			if c := shut[t.ID]; c != nil {
+				if out == nil {
+					out = map[string]bool{}
+				}
+				out[t.ID] = newer(c, t)
+			}
+		}
 	}
 	return out
 }
@@ -967,15 +1060,39 @@ func (s *Store) ReadOpenStrict(user asker.Asker) ([]*Task, error) {
 	return tasks, err
 }
 
-// readOpen: the open tasks user sees (shared and their own).
+// readOpen: the open tasks user sees (shared and their own); not one whose
+// newer copy is in a closed file of its owner's (twice).
 func (s *Store) readOpen(user asker.Asker) []*Task {
-	return eachOwner(s.Owners(user), s.lenient(user, s.openOf))
+	return eachOwner(s.Owners(user), func(o Owner) []*Task {
+		tasks := s.lenient(user, s.openOf)(o)
+		if two := s.twice(user, o); two != nil {
+			tasks = slices.DeleteFunc(tasks, func(t *Task) bool { return two[t.ID] })
+		}
+		return tasks
+	})
 }
 
 // readClosed: the closed tasks user sees that are in closed.json: this
-// month's (and, until the next write, an earlier month's).
+// month's (and, until the next write, an earlier month's); not one whose
+// newer copy is in an open file of its owner's (twice).
 func (s *Store) readClosed(user asker.Asker) []*Task {
-	return eachOwner(s.Owners(user), s.lenient(user, s.closedOf))
+	return eachOwner(s.Owners(user), func(o Owner) []*Task {
+		tasks := s.lenient(user, s.closedOf)(o)
+		if two := s.twice(user, o); two != nil {
+			tasks = slices.DeleteFunc(tasks, func(t *Task) bool { open, ok := two[t.ID]; return ok && !open })
+		}
+		return tasks
+	})
+}
+
+// openNewer: of a current closed file's tasks (closed.json) of owner's,
+// the one whose newer copy is in an open file (twice).
+func openNewer(two map[string]bool, path string, t *Task) bool {
+	if two == nil || filepath.Base(path) != "closed.json" {
+		return false
+	}
+	closedWins, ok := two[t.ID]
+	return ok && !closedWins
 }
 
 // readArchived: the archived tasks (earlier months') of owners, as who sees them.
@@ -1144,6 +1261,7 @@ func (s *Store) readOwnerStrict(who asker.Asker, owner Owner) (active, closed []
 	for _, t := range slices.Concat(active, closed) {
 		t.Owner = owner
 	}
+	active, closed = oneOfTwo(active, closed)
 	return active, closed, nil
 }
 
@@ -1193,47 +1311,62 @@ func (s *Store) ReadTasksForWriteLocked(user asker.Asker, ids map[string]bool) (
 			found[t.ID] = true
 		}
 	}
-	if len(found) >= len(ids) {
-		return active, closed, nil
-	}
-	// Closed ones: this month's files first, then the archives, the
-	// newest first (what is changed is mostly what was closed lately),
-	// until each task is found.
+	// Closed ones: this month's files first, each that holds one of the
+	// tasks, open or not (a write that stopped between a task's open file
+	// and its closed one left it in both: oneOfTwo keeps one, and this
+	// write leaves it in one file); then the archives, the newest first
+	// (what is changed is mostly what was closed lately), until each task
+	// is found.
 	type file struct {
 		path  string
 		owner Owner
 	}
-	var current, archives []file
+	var current []file
 	for _, o := range s.Owners(user) {
 		for _, d := range s.dirs(user, o) {
 			current = append(current, file{closedIn(d), o})
-			for _, p := range archivesIn(d) {
-				archives = append(archives, file{p, o})
-			}
 		}
 	}
-	sort.SliceStable(archives, func(i, j int) bool { return filepath.Base(archives[i].path) > filepath.Base(archives[j].path) })
-	for _, f := range append(current, archives...) {
-		if len(found) >= len(ids) {
-			break
+	look := func(files []file, archive bool) error {
+		for _, f := range files {
+			if archive && len(found) >= len(ids) {
+				break
+			}
+			kept, _, ok := peekFile(f.path)
+			if !ok || !slices.ContainsFunc(kept, func(t *Task) bool { return ids[t.ID] && (!archive || !found[t.ID]) }) {
+				continue
+			}
+			tasks, err := ReadStrict(f.path)
+			if err != nil {
+				return err
+			}
+			for _, t := range tasks {
+				t.Owner = f.owner
+				if ids[t.ID] {
+					found[t.ID] = true
+				}
+			}
+			closed = append(closed, tasks...)
+			s.scope[f.path] = true
 		}
-		kept, _, ok := peekFile(f.path)
-		if !ok || !slices.ContainsFunc(kept, func(t *Task) bool { return ids[t.ID] && !found[t.ID] }) {
-			continue
+		return nil
+	}
+	if err := look(current, false); err != nil {
+		return nil, nil, err
+	}
+	if len(found) < len(ids) {
+		var archives []file
+		for _, f := range current {
+			for _, p := range archivesIn(filepath.Dir(f.path)) {
+				archives = append(archives, file{p, f.owner})
+			}
 		}
-		tasks, err := ReadStrict(f.path)
-		if err != nil {
+		sort.SliceStable(archives, func(i, j int) bool { return filepath.Base(archives[i].path) > filepath.Base(archives[j].path) })
+		if err := look(archives, true); err != nil {
 			return nil, nil, err
 		}
-		for _, t := range tasks {
-			t.Owner = f.owner
-			if ids[t.ID] {
-				found[t.ID] = true
-			}
-		}
-		closed = append(closed, tasks...)
-		s.scope[f.path] = true
 	}
+	active, closed = oneOfTwo(active, closed)
 	return active, closed, nil
 }
 
@@ -1794,6 +1927,7 @@ func (s *Store) RecentClosed(user asker.Asker, keep func(*Task) bool) []*Task {
 	defer s.view.RUnlock()
 	out := []*Task{}
 	for _, o := range s.Owners(user) {
+		two := s.twice(user, o)
 		for _, d := range s.dirs(user, o) {
 			files := []string{closedIn(d)}
 			if p := filepath.Join(d, last); exists(p) {
@@ -1801,7 +1935,7 @@ func (s *Store) RecentClosed(user asker.Asker, keep func(*Task) bool) []*Task {
 			}
 			for _, p := range files {
 				lookAt(p, o, func(t *Task) {
-					if keep(t) {
+					if !openNewer(two, p, t) && keep(t) {
 						c := t.Clone()
 						out = append(out, c)
 					}
@@ -1844,6 +1978,7 @@ func (s *Store) ClosedPage(user asker.Asker, year string, keep func(*Task) bool,
 	s.view.RLock()
 	defer s.view.RUnlock()
 	for _, o := range s.Owners(user) {
+		two := s.twice(user, o)
 		for _, d := range s.dirs(user, o) {
 			files := []string{closedIn(d)}
 			for _, p := range archivesIn(d) {
@@ -1853,7 +1988,7 @@ func (s *Store) ClosedPage(user asker.Asker, year string, keep func(*Task) bool,
 			}
 			for _, p := range files {
 				lookAt(p, o, func(t *Task) {
-					if (year == current && pastYearOf(t, current) == "" || year != current && ClosedYear(t) == year) && keep(t) {
+					if !openNewer(two, p, t) && (year == current && pastYearOf(t, current) == "" || year != current && ClosedYear(t) == year) && keep(t) {
 						all = append(all, found{t.ClosedAt, t.ID, p, o})
 					}
 				})
@@ -1927,13 +2062,18 @@ func (s *Store) CountClosedInYear(user asker.Asker, year string, in func(*Task) 
 	defer s.view.RUnlock()
 	n := 0
 	for _, o := range s.Owners(user) {
+		two := s.twice(user, o)
 		count := func(t *Task) {
 			if (year == current && pastYearOf(t, current) == "" || year != current && ClosedYear(t) == year) && in(t) {
 				n++
 			}
 		}
 		for _, d := range s.dirs(user, o) {
-			lookAt(closedIn(d), o, count)
+			lookAt(closedIn(d), o, func(t *Task) {
+				if !openNewer(two, closedIn(d), t) {
+					count(t)
+				}
+			})
 			for _, p := range archivesIn(d) {
 				if archiveYear(p) == year {
 					lookAt(p, o, count)
@@ -1966,6 +2106,7 @@ func (s *Store) ReadAllStrict(user asker.Asker) (open, closed []*Task, err error
 		for _, t := range slices.Concat(a, c) {
 			t.Owner = o
 		}
+		a, c = oneOfTwo(a, c)
 		open, closed = append(open, a...), append(closed, c...)
 	}
 	return open, closed, nil
