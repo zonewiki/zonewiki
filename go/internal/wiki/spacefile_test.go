@@ -2,6 +2,7 @@ package wiki
 
 import (
 	"encoding/json"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -171,6 +172,41 @@ func TestWhoWritesInASpaceIsAskedOfItsList(t *testing.T) {
 	}
 	if got := wk.WriteRefused(Asker{Name: "bob", ReadOnly: true}, p); got.String() != MsgReadOnlyConnection.With().String() {
 		t.Errorf("bob's connection that only reads is told %q", got)
+	}
+}
+
+// A task of a space is given to who writes there: one who reads it alone
+// is refused, and a task given to them counts as no one's; a list's view
+// says who of its members read alone (ListReaders), as they still see it.
+func TestATaskIsGivenToWhoWritesInItsSpace(t *testing.T) {
+	wk := spacesWiki(t)
+	writeSpace(t, wk, "x", "members = frank:owns\n")
+	wk.Settings().spaces.space("x").list = memberList{made: true, reads: true, users: map[string]SpaceRole{
+		"alice": SpaceReads, "bob": SpaceWrites, "frank": SpaceOwns,
+	}}
+	owner, label := taskmodel.SpaceOwner("x"), wk.SpaceLabel(spacePlace("x"))
+	for who, gone := range map[string]bool{"alice": true, "bob": false, "frank": false, "dana": true} {
+		if got := wk.AssigneeGone(&Task{Owner: owner, List: "todo", Assignee: who}); got != gone {
+			t.Errorf("a task of x given to %s counts as no one's: %v, want %v", who, got, gone)
+		}
+	}
+	for who, want := range map[string]string{
+		"alice": msgTaskAssigneeReads.With("alice", label, "todo").String(),
+		"dana":  msgTaskAssigneeNotInGroup.With("dana", label, "todo").String(),
+		"bob":   "",
+	} {
+		task := &Task{Owner: owner, List: "todo"}
+		err := wk.applyAssignee(AsUser("frank"), task, JSONObj{"assignee": json.RawMessage(`"` + who + `"`)})
+		if got := fmt.Sprint(err); want == "" && err != nil || want != "" && got != want {
+			t.Errorf("giving a task of x to %s: %v, want %q", who, err, want)
+		}
+	}
+	l := ListInfo{Name: "todo", Owner: owner}
+	if got := wk.ListMembers(l); !slices.Equal(got, []string{"alice", "bob", "frank"}) {
+		t.Errorf("x's list is seen by %v", got)
+	}
+	if got := wk.ListReaders(l); !slices.Equal(got, []string{"alice"}) {
+		t.Errorf("x's list's readers: %v", got)
 	}
 }
 

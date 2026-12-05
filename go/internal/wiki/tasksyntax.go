@@ -402,11 +402,13 @@ func TagParamMatches(t *Task, raw string) bool {
 
 // AssigneeGone: the shared task's assignee no longer has it
 // (TasksCore.assigneeGone): someone who can no longer be given tasks, or
-// who doesn't see it (a group's list, of a group they left, or that the
-// list moved to since). The name stays on the task: back in the group, it is
-// theirs as before; until then it counts as no one's.
+// who doesn't write in its list's space (writesIn: a space they left, or
+// that the list moved to since, or one they only read now). The name
+// stays on the task: back among who writes there, it is theirs as before;
+// until then it counts as no one's.
 func (wk *Wiki) AssigneeGone(t *Task) bool {
-	return t.Assignee != "" && (!wk.Settings().Assignable(t.Assignee) || !wk.OwnerPlace(t.Owner).Sees(wk, AsUser(t.Assignee)))
+	s := wk.Settings()
+	return t.Assignee != "" && (!s.Assignable(t.Assignee) || !wk.writesIn(s, wk.OwnerPlace(t.Owner), t.Assignee))
 }
 
 // assigneeIs: t's assignee is what word names, for user: a user's name,

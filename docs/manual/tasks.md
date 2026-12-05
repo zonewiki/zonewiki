@@ -291,7 +291,7 @@ To give it to someone else, name them as you would on any task: in **Assignee**,
 Zonewiki then asks which shared list the task goes to: in the dialog the **List** field is marked and offers the shared lists that person sees; after **Assign…** or a drag a list of them opens.
 Choose one, and the task is shared there and theirs.
 Everyone who sees that list sees the task from then on, and it can't be made private again; **Cancel** leaves it yours.
-A task whose assignee has left (or lost access to the list) shows the name struck through and counts as no one's.
+A task whose assignee has left (or lost access to the list, or only reads its space now) shows the name struck through and counts as no one's.
 The full rules are in [Assigning tasks](../spec/users.md#assigning-tasks).
 
 ### News about your tasks

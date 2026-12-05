@@ -65,6 +65,7 @@ const (
 	msgTaskNoUsersToAssign    message = "This wiki has no users to assign a task to"
 	msgTaskPrivateNotGiven    message = "A private task is yours: to give it to %s, put it in a shared list in the same write (list; asked first, as a move to another space is)"
 	msgTaskAssigneeNotInGroup message = "%s isn't in the space %s: a task of its list #%s is given to one of its members"
+	msgTaskAssigneeReads      message = "%s only reads the space %s: a task of its list #%s is given to one who writes there"
 )
 
 // Who a task can't be given to (NotAssignable, users.go).

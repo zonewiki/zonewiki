@@ -404,9 +404,9 @@ function quickParse() {
 // without users.
 const quickPeople = () => {
   if (!titleAssigns()) return null;
-  // (In a made space's list, only its members: anyone else's name is text.)
-  const members = app.listMembers(app.listSelect?.value || '');
-  return members && people.users ? { me: people.me, users: new Set([...people.users].filter(n => members.has(n))) } : people;
+  // (In a made space's list, only who writes there: anyone else's name is text.)
+  const writers = app.listWriters(app.listSelect?.value || '');
+  return writers && people.users ? { me: people.me, users: new Set([...people.users].filter(n => writers.has(n))) } : people;
 };
 function quickText(q) {
   return [

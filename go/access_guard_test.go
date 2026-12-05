@@ -163,6 +163,7 @@ func TestAWriteIsDecidedInOneQuestion(t *testing.T) {
 		"internal/wiki/membership.go Place.RestoredBy":        1, // an ended space's owner
 		"internal/wiki/membership.go listPeople":              1, // whom a list would take in
 		"internal/wiki/membership.go peopleMoved":             2, // whom a change of a list takes in and leaves
+		"internal/wiki/membership.go settingsPeople.place":    2, // who writes, as people: whom a place's tasks are given to (writesIn)
 	}
 	s := readSource(t)
 	obj := s.lookup("membership")

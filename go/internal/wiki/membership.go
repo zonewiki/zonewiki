@@ -689,15 +689,25 @@ func (wk *Wiki) PlaceSeers(p Place) []string {
 }
 
 // placePeople: the people of the place p under the settings s (PlaceSeers),
-// and its owners: worked out once for these settings (Settings.people),
-// shared, never changed. A task's files, which have no list (who sees the
-// task, whom the task store says), are worked out on every call.
+// those of them who write there and its owners: worked out once for these
+// settings (Settings.people), shared, never changed. A task's files, which
+// have no list (who sees the task, whom the task store says), are worked
+// out on every call.
 func (wk *Wiki) placePeople(s *Settings, p Place) peopleOf {
 	list, ok := p.membersIn(s)
 	if !ok {
-		return peopleOf{in: usersWhere(s, func(user Asker) bool { return p.Sees(wk, user) })}
+		return peopleOf{in: usersWhere(s, func(user Asker) bool { return p.Sees(wk, user) }),
+			writers: usersWhere(s, func(user Asker) bool { return p.Writes(wk, user) })}
 	}
 	return s.people().place(p, list)
+}
+
+// writesIn: the user of that name is among the people of p who write there
+// (placePeople), as its tasks are given: what asks whether a task can be
+// given to someone, or still is theirs (applyAssignee, AssigneeGone).
+func (wk *Wiki) writesIn(s *Settings, p Place, name string) bool {
+	_, in := slices.BinarySearch(wk.placePeople(s, p).writers, name)
+	return in
 }
 
 // usersWhere: the users of the settings s who can sign in (not disabled)
@@ -709,8 +719,8 @@ func usersWhere(s *Settings, in func(user Asker) bool) []string {
 
 // settingsPeople: who is in what under one set of settings, worked out
 // from them once and kept on them (Settings.people): the users who can
-// sign in, A–Z; each group's people (MemberOf); and each place's people
-// and owners (placePeople), each the first time it is asked. Nothing here
+// sign in, A–Z; each group's people (MemberOf); and each place's people,
+// writers and owners (placePeople), each the first time it is asked. Nothing here
 // is read from anywhere but the settings it was made of, the spaces' files
 // as they read them (Settings.spaces) included, and the settings are never
 // changed once made: a reload, a change of a space's file, a user disabled
@@ -731,10 +741,12 @@ type settingsPeople struct {
 	places map[Place]peopleOf // each place the settings know asked about so far (placePeople, kept)
 }
 
-// peopleOf: a place's people (in) and those of them it takes in as owners
-// (owners), A–Z, as placePeople gives them: shared, never changed.
+// peopleOf: a place's people (in), those of them whose role there writes
+// (writers: members and owners, not who reads alone; an ended space's as
+// its roles say, so its tasks stay whose they were) and those it takes in
+// as owners (owners), A–Z, as placePeople gives them: shared, never changed.
 type peopleOf struct {
-	in, owners []string
+	in, writers, owners []string
 }
 
 // peopleMemo: where the settings keep their settingsPeople, made with them
@@ -803,8 +815,8 @@ func (f *settingsPeople) where(in func(name string) bool) []string {
 
 // place: the people of p, whose member list is list (p.membersIn(f.of)):
 // the users who can sign in whom the list takes in, asked as themselves
-// (userIn), and those it takes in as owners; worked out the first time p
-// is asked about. Kept only for a place the settings know (kept), so what
+// (userIn), those of them its roles let write and those it takes in as
+// owners; worked out the first time p is asked about. Kept only for a place the settings know (kept), so what
 // is kept can't grow with the names asked about.
 func (f *settingsPeople) place(p Place, list memberList) peopleOf {
 	f.mu.Lock()
@@ -815,6 +827,9 @@ func (f *settingsPeople) place(p Place, list memberList) peopleOf {
 	}
 	got.in = f.where(func(name string) bool { return list.userIn(f.of, name) })
 	for _, name := range got.in {
+		if membershipAs(list.roleIn(f.of, name)).writes() {
+			got.writers = append(got.writers, name)
+		}
 		if list.membershipIn(f.of, name, false).owns() {
 			got.owners = append(got.owners, name)
 		}
@@ -952,15 +967,33 @@ func (e memberEntry) covers(wk *Wiki, inner memberEntry) bool {
 	return false
 }
 
-// ListMembers: the users who see a group's list l and can be given its
-// tasks, A–Z: the people of the list's place (PlaceSeers), the group's
-// members; none for any other list (a shared one is everyone's, a private
-// one its user's alone).
+// ListMembers: the users who see a group's list l, A–Z: the people of the
+// list's place (PlaceSeers), the group's members; none for any other list
+// (a shared one is everyone's, a private one its user's alone). Its tasks
+// are given to those of them who write there: all but ListReaders.
 func (wk *Wiki) ListMembers(l ListInfo) []string {
 	if l.Group() == "" {
 		return nil
 	}
 	return wk.PlaceSeers(wk.OwnerPlace(l.Owner))
+}
+
+// ListReaders: those of a group's list's members (ListMembers) who don't
+// write in its space, A–Z: who see its tasks and are told of them, and
+// aren't given them (writesIn); none for any other list, nor where all its
+// members write.
+func (wk *Wiki) ListReaders(l ListInfo) []string {
+	if l.Group() == "" {
+		return nil
+	}
+	people := wk.placePeople(wk.Settings(), wk.OwnerPlace(l.Owner))
+	var out []string
+	for _, name := range people.in {
+		if _, writes := slices.BinarySearch(people.writers, name); !writes {
+			out = append(out, name)
+		}
+	}
+	return out
 }
 
 // PrivateFolder: user's private folder ("spaces/~/alice", UserFolder of

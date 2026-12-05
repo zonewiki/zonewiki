@@ -152,7 +152,7 @@ const app = {
   boardDivider, clearBoardDropOver, dropOnBucket, dropWrite, planOnDay,
   taskList, openOrder,
   filterTasks, boardBuckets,
-  refreshOtherInstances, listTooltip, listMembers, listGroup, assignableIn, widens, narrows, ownsSpaceOf, inScope, listName, listLabel, byListLabel, spaceTitleOf, editPrivate, newTaskList,
+  refreshOtherInstances, listTooltip, listMembers, listWriters, listGroup, assignableIn, widens, narrows, ownsSpaceOf, inScope, listName, listLabel, byListLabel, spaceTitleOf, editPrivate, newTaskList,
 
   flashTask,
 
@@ -475,9 +475,12 @@ const inboxPrivate = appEl?.dataset.inboxPrivate === '1';
 let listChoices = [];
 try { listChoices = JSON.parse(appEl?.dataset.lists || '[]'); } catch (_) {}
 const listSet = new Set(listChoices.map(l => l.ref));
-// The members of the groups' lists, where the rules ask who has a task
+// Those of a group's list's members who write in its space (all but its
+// readers), who its tasks are given to.
+const writersOf = l => l.readers ? l.members.filter(n => !l.readers.includes(n)) : l.members;
+// Who writes in the groups' lists, where the rules ask who has a task
 // (TasksCore.assigneeGone): the page's lists are every task app's.
-people.members = { ...people.members, ...Object.fromEntries(listChoices.filter(l => l.members).map(l => [l.ref, l.members])) };
+people.members = { ...people.members, ...Object.fromEntries(listChoices.filter(l => l.members).map(l => [l.ref, writersOf(l)])) };
 const privateLists = new Set(listChoices.filter(l => l.private).map(l => l.ref));
 // The lists the user follows, since when (listChoices' following), and the
 // tasks of them they unfollowed (data-unfollowed): when a task's news
@@ -494,20 +497,27 @@ people.listSince = t => {
 // tasks to a list, js/taskselect.js, which says so to every task app of the
 // page): one more list the user sees, in the List field and the dialogs.
 document.addEventListener('zone:list-made', e => {
-  const { ref, private: isPrivate, space = '', space_title: spaceTitle = '', group = '', members } = e.detail || {};
+  const { ref, private: isPrivate, space = '', space_title: spaceTitle = '', group = '', members, readers } = e.detail || {};
   if (!ref || listSet.has(ref)) return;
-  listChoices.push({ ref, name: listName(ref), private: !!isPrivate, space, space_title: spaceTitle, ...(group ? { group, members } : {}) });
+  const made = { ref, name: listName(ref), private: !!isPrivate, space, space_title: spaceTitle, ...(group ? { group, members, readers } : {}) };
+  listChoices.push(made);
   listChoices.sort((a, b) => listName(a.ref).localeCompare(listName(b.ref)) || a.ref.localeCompare(b.ref));
-  if (members) people.members = { ...people.members, [ref]: members };
+  if (members) people.members = { ...people.members, [ref]: writersOf(made) };
   listSet.add(ref);
   if (isPrivate) privateLists.add(ref);
 });
-// A group's list: its members, who its tasks can be given to (a Set of
-// names); null for a list that is everyone's, where that is whoever can be
-// given tasks (people.users).
+// A group's list: its members, who see it (a Set of names); null for a
+// list that is everyone's.
 function listMembers(ref) {
   const members = listChoices.find(l => l.ref === ref)?.members;
   return members ? new Set(members) : null;
+}
+// A group's list: those of its members who write in its space, who its
+// tasks can be given to (a Set of names); null for a list that is
+// everyone's, where that is whoever can be given tasks (people.users).
+function listWriters(ref) {
+  const l = listChoices.find(c => c.ref === ref);
+  return l?.members ? new Set(writersOf(l)) : null;
 }
 // The group whose list ref is ('' for any other).
 function listGroup(ref) { return listChoices.find(l => l.ref === ref)?.group || ''; }
@@ -538,7 +548,7 @@ function narrows(task, ref) {
 // its comments to remove, whoever made them.
 function ownsSpaceOf(task) { return !!listChoices.find(l => l.ref === taskList(task))?.owns; }
 // Who a task in the list ref can be given to.
-function assignableIn(ref) { return listMembers(ref) || people.users || new Set(); }
+function assignableIn(ref) { return listWriters(ref) || people.users || new Set(); }
 // A list's name: its address without its space (a name holds no slash).
 function listName(ref) { return String(ref).replace(/^[^/]*\//, ''); }
 // A list as a person reads it (its chip, the List field, the dialogs, the

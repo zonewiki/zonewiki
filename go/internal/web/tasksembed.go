@@ -302,10 +302,11 @@ type listChoice struct {
 	// space's name), and what the screen calls that space (SpaceTitle).
 	Space      string `json:"space"`
 	SpaceTitle string `json:"space_title"`
-	// A group's list: the group, and its members, who its tasks can be
-	// given to.
+	// A group's list: the group, its members, who see it, and those of
+	// them who read alone (ListReaders): its tasks are given to the others.
 	Group   string   `json:"group,omitempty"`
 	Members []string `json:"members,omitempty"`
+	Readers []string `json:"readers,omitempty"`
 	// Following: the minute the user began to follow the list
 	// (listfollow.go), what the browser's news rule reads; none: not.
 	Following string `json:"following,omitempty"`
@@ -331,7 +332,7 @@ func (sv *Server) listChoicesJSON(user asker.Asker, lists map[string]wiki.ListIn
 // user, who follows it since following ("" not).
 func (sv *Server) listChoiceOf(user asker.Asker, l wiki.ListInfo, following string) listChoice {
 	return listChoice{Ref: l.Ref, Name: l.Name, Private: l.Private(), Space: wiki.ListSpace(l.Owner),
-		SpaceTitle: sv.wk.SpaceTitle(sv.wk.OwnerPlace(l.Owner)), Group: l.Group(), Members: sv.wk.ListMembers(l), Following: following,
+		SpaceTitle: sv.wk.SpaceTitle(sv.wk.OwnerPlace(l.Owner)), Group: l.Group(), Members: sv.wk.ListMembers(l), Readers: sv.wk.ListReaders(l), Following: following,
 		Owns: sv.wk.Settings().Users != nil && !l.Private() && sv.wk.OwnsTasksAt(user, sv.wk.OwnerPlace(l.Owner))}
 }
 
