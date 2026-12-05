@@ -169,6 +169,27 @@ func TestUntrackStateTriesAgainAfterARefusal(t *testing.T) {
 	}
 }
 
+// A start killed while git wrote the commit's own index (a long hook)
+// leaves it and its lock behind: the next start takes .zone/ out all the
+// same, and leaves neither.
+func TestUntrackStateAfterAKillLeftItsIndex(t *testing.T) {
+	t.Parallel()
+	wk := trackedStateWiki(t)
+	index := filepath.Join(wk.Cfg.Data, ".git", "zonewiki-untrack-index")
+	for _, p := range []string{index, index + ".lock"} {
+		if err := os.WriteFile(p, []byte("half written"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	wk.untrackState()
+	if got := gitIn(t, wk, "ls-files", "--", ".zone/"); got != "" || gitIn(t, wk, "log", "-1", "--format=%s") != untrackMessage {
+		t.Errorf("still tracked after a kill left the index: %q", got)
+	}
+	if Exists(index) || Exists(index+".lock") {
+		t.Errorf("the index or its lock is left")
+	}
+}
+
 // A commit by hand in those words of files hidden from everyone but
 // outside .zone/ (.zonefoo/) is no such commit: Changes leaves it out, as
 // any commit of nothing its reader sees.

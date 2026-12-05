@@ -672,7 +672,10 @@ func (wk *Wiki) commitUntrack(dir string) error {
 	if r.Code != 0 || r.Stdout == "" {
 		return gitError("ls-tree", r) // nil: none to take out
 	}
+	// A start killed while git wrote it (a long hook) left the index and its
+	// lock, which no other git command reads: neither stops this one.
 	index := filepath.Join(wk.Cfg.Data, ".git", "zonewiki-untrack-index")
+	_ = os.Remove(index + ".lock")
 	defer os.Remove(index)
 	env := []string{"GIT_INDEX_FILE=" + index}
 	for _, args := range [][]string{{"read-tree", "HEAD"}, {"rm", "--cached", "-r", "-q", "--", dir}, {"commit", "-q", "-m", untrackMessage}} {
