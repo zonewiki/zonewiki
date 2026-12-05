@@ -1297,15 +1297,18 @@ func (wk *Wiki) commitChanges(sha string) []FileChange {
 	return out
 }
 
-// commitsChanges: commitChanges of each of the commits shas, by sha, from
+// commitsChanges: the files each of the commits shas changed, by sha, from
 // one git (diff-tree --stdin; -z: a commit's sha, then each file's letter
-// and name).
+// and name): of a merge those it changed against each of its parents
+// (-m), each file once. A commit git didn't answer for (a failed call, an
+// empty commit) has none: its files aren't known, and whoever asks what
+// it says is told in Zonewiki's words (splitSeen).
 func (wk *Wiki) commitsChanges(shas []string) map[string][]FileChange {
 	out := map[string][]FileChange{}
 	if len(shas) == 0 {
 		return out
 	}
-	r := wk.RunGitIn(GitTimeout, strings.Join(shas, "\n")+"\n", "diff-tree", "--stdin", "--root", "-r", "--name-status", "--no-renames", "-z")
+	r := wk.RunGitIn(GitTimeout, strings.Join(shas, "\n")+"\n", "diff-tree", "--stdin", "--root", "-m", "-r", "--name-status", "--no-renames", "-z")
 	if r.Code != 0 {
 		return out
 	}
@@ -1317,7 +1320,9 @@ func (wk *Wiki) commitsChanges(shas []string) map[string][]FileChange {
 		case ShaRE.MatchString(p) && len(p) >= 40:
 			sha = p
 		case i+1 < len(parts) && sha != "":
-			out[sha] = append(out[sha], FileChange{Path: parts[i+1], Kind: p[0]})
+			if path := parts[i+1]; !slices.ContainsFunc(out[sha], func(c FileChange) bool { return c.Path == path }) {
+				out[sha] = append(out[sha], FileChange{Path: path, Kind: p[0]})
+			}
 			i++
 		}
 	}

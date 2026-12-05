@@ -1092,7 +1092,31 @@ def test_a_page_moved_beyond_the_main_space_keeps_its_links_to_it(client, wiki):
     assert "/page/plans" not in his and "spaces/" not in his.split("<article", 1)[1].split("</article>", 1)[0]
 
 
-# ── New pages ───────────────────────────────────────────────────────────────
+def test_a_hand_made_merge_is_told_in_zonewikis_words_in_a_pages_history(client, wiki):
+    """A merge made in git brings a page into ops and changes plans on
+    both sides. erin, in neither space, reads plans' history: not the
+    merge's words, which git gives no files of unless asked against each
+    parent; she reads what she sees of it."""
+    (wiki / "plans.md").write_text("# Plans\n\nOne.\n\nTwo.\n\nThree.\n\nFour.\n\nFive.\n")
+    git(wiki, "add", "-A")
+    git(wiki, "commit", "-qm", "Longer")
+    base = git(wiki, "rev-parse", "--abbrev-ref", "HEAD")
+    git(wiki, "checkout", "-qb", "side")
+    (wiki / "plans.md").write_text("# Plans\n\nOne side.\n\nTwo.\n\nThree.\n\nFour.\n\nFive.\n")
+    (wiki / "spaces/ops/hush.md").write_text("# Hush\n")
+    git(wiki, "add", "-A")
+    git(wiki, "commit", "-qm", "Side")
+    git(wiki, "checkout", "-q", base)
+    (wiki / "plans.md").write_text("# Plans\n\nOne.\n\nTwo.\n\nThree.\n\nFour.\n\nFive main.\n")
+    git(wiki, "add", "-A")
+    git(wiki, "commit", "-qm", "Main side")
+    git(wiki, "merge", "-q", "--no-ff", "side", "-m", f"Merge {SUMMARY} for spaces/ops/hush")
+    assert "spaces/ops/hush.md" in git(wiki, "diff", "--name-only", "HEAD^1", "HEAD")
+    hist = review_history(client, "erin", "plans")
+    tool = mcp(client, "erin", "history", slug="plans")
+    assert "ocelot" not in hist and "ocelot" not in tool, tool
+    assert "| Update plans" in tool, tool
+
 
 def test_a_link_to_a_page_that_isnt_there_offers_its_space_where_she_writes(client, wiki):
     """A link's path names the space its new page is made in: one she

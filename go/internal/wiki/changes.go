@@ -397,16 +397,22 @@ func (wk *Wiki) commitSaid(user Asker, sha, msg string, m *CommitMark, split com
 }
 
 // commitSplit: a commit's files, those its reader sees and those they
-// don't (splitSeen).
-type commitSplit struct{ seen, hidden []FileChange }
+// don't (splitSeen); unknown: git gave none (a merge it wasn't asked of
+// right, a failed call), so it is seen whole by no one.
+type commitSplit struct {
+	seen, hidden []FileChange
+	unknown      bool
+}
 
 // splitSeen: the commit sha's files (changes) as user sees them in the
-// history (CanSeeInHistoryAt), but where known says already.
+// history (CanSeeInHistoryAt), but where known says already. No files at
+// all: unknown, as no commit a door lists changed none. A wiki without
+// users: none hidden, all told as written.
 func (wk *Wiki) splitSeen(user Asker, sha string, changes []FileChange, known map[string]bool) commitSplit {
-	var s commitSplit
 	if wk.Settings().Users == nil {
-		return s
+		return commitSplit{}
 	}
+	s := commitSplit{unknown: len(changes) == 0}
 	for _, c := range changes {
 		sees, ok := known[c.Path]
 		if !ok {
@@ -422,9 +428,10 @@ func (wk *Wiki) splitSeen(user Asker, sha string, changes []FileChange, known ma
 }
 
 // told: the commit is told to its reader in Zonewiki's words (commitSaid):
-// they don't see a file of it that is no task's.
+// they don't see a file of it that is no task's, or its files aren't
+// known.
 func (s commitSplit) told() bool {
-	return slices.ContainsFunc(s.hidden, func(c FileChange) bool { return !IsTaskFile(c.Path) })
+	return s.unknown || slices.ContainsFunc(s.hidden, func(c FileChange) bool { return !IsTaskFile(c.Path) })
 }
 
 // asksRenames: partSaid asks what the commit renamed: it is told, and
@@ -436,11 +443,10 @@ func (s commitSplit) asksRenames() bool {
 }
 
 // seesWhole: user reads the commit as written, its source too
-// (commitSaid): they see every file of it (changes) but tasks' files.
+// (commitSaid): they see every file of it (changes) but tasks' files
+// (none: not known, so not seen whole).
 func (wk *Wiki) seesWhole(user Asker, sha string, changes []FileChange) bool {
-	return wk.Settings().Users == nil || !slices.ContainsFunc(changes, func(c FileChange) bool {
-		return !IsTaskFile(c.Path) && !wk.CanSeeInHistoryAt(user, c.Path, sha)
-	})
+	return !wk.splitSeen(user, sha, changes, nil).told()
 }
 
 // partSaid: Zonewiki's words for the part of the commit sha its reader
