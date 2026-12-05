@@ -750,15 +750,19 @@ func (wk *Wiki) StraySpaces() []string {
 
 // seenAtUpgrade: user sees what is kept in p, as the upgrade to spaces
 // judges it when it names the task lists by their addresses
-// (listnames.go). The spaces' files the move writes may not be there yet
-// (its dry run): the main space is then every user's, as the shared wiki
-// was, and a group's space its group's people's, as its folder was.
+// (listnames.go): who reads it once the move is made. The spaces' files
+// the move writes may not be there yet (its dry run): a space without
+// one is judged by the list the move writes into it, the main space's
+// first list (mainFirstList: no disabled user) and a group's space its
+// group's people and its owners (groupEntries), so the dry run counts the
+// readers the start counts.
 func (p Place) seenAtUpgrade(wk *Wiki, user string) bool {
+	s := wk.Settings()
 	switch {
 	case p.Kind == OfEveryone && !wk.mainSpaceFileThere():
-		return true
+		return listOf(Space{Name: mainSpaceFile, Entries: mainFirstList}).userIn(s, user)
 	case p.Kind == OfSpace && !Exists(wk.StatePath(spaceFilesDir, p.Name)):
-		return wk.Settings().MemberOf(user, p.Name)
+		return listOf(Space{Name: p.Name, Entries: groupEntries(s, p.Name, func(string, ...any) {})}).userIn(s, user)
 	}
 	return p.Sees(wk, AsUser(user))
 }

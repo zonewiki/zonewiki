@@ -31,15 +31,18 @@ import (
 // word, never that user; and so is one who is no user of s (taken out
 // since, the settings keeping the name): an entry naming no one would
 // take in a user of that name added later.
-func groupSpaceEntries(s *Settings, g string) []SpaceEntry {
+func groupSpaceEntries(s *Settings, g string) []SpaceEntry { return groupEntries(s, g, Logf) }
+
+// groupEntries: groupSpaceEntries, what is left out said by logf.
+func groupEntries(s *Settings, g string, logf func(string, ...any)) []SpaceEntry {
 	entries := []SpaceEntry{{"@" + g, SpaceWrites}}
 	for _, o := range s.Owners[g] {
 		switch {
 		case UserNameKept(o):
-			Logf("the group %s's owner %s is left out of %s: a member list reads %s as a word, not as that user", g, o, spaceFileName(g), o)
+			logf("the group %s's owner %s is left out of %s: a member list reads %s as a word, not as that user", g, o, spaceFileName(g), o)
 			continue
 		case s.Users[o] == nil:
-			Logf("the group %s's owner %s is left out of %s: no user is called so", g, o, spaceFileName(g))
+			logf("the group %s's owner %s is left out of %s: no user is called so", g, o, spaceFileName(g))
 			continue
 		}
 		if e, ok := ParseSpaceEntry(o + ":owns"); ok && !slices.Contains(entries, e) {

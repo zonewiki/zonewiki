@@ -542,3 +542,39 @@ func TestMoveToSpacesNamesByWhatAnOwnerSawBefore(t *testing.T) {
 		t.Errorf("the dry run names pins the start leaves: %q", said)
 	}
 }
+
+// A disabled user reads no page now, in the dry run as in the start: a
+// link on a shared page that named alice's own gifts (alice disabled) and
+// the shared ones to bob is named by bob's alone in both, and the dry run
+// says what the start does.
+func TestMoveToSpacesDryRunCountsReadersAsTheStart(t *testing.T) {
+	wk := formerWiki(t, "[user alice]\npassword = x\ndisabled = yes\n[user bob]\npassword = x\n",
+		"private/alice/_tasks/lists.json", `{"lists": [{"name": "gifts"}]}`, "private/alice/index.md", "# Mine\n",
+		"links.md", "# Links\n\n[Gifts](/tasks?list=gifts)\n")
+	said := listNameSaid(t, wk)
+	m := beginMove(t, wk)
+	if slices.Contains(m.Look, "links.md") {
+		t.Fatalf("setup: the start names links.md for a look, a disabled user counted: %q", m.Look)
+	}
+	if slices.ContainsFunc(said, func(l string) bool { return strings.Contains(l, "links.md") }) {
+		t.Errorf("the dry run names links.md, the start doesn't: %q", said)
+	}
+}
+
+// A group's owner outside it reads its space's pages after the move, in
+// the dry run as in the start: an embed of gifts on dev's page named dev's
+// gifts to alice, in dev, and none of dev's to bob, its owner, so the page
+// is named for a look in both.
+func TestMoveToSpacesDryRunCountsAnOwnerAsTheStart(t *testing.T) {
+	wk := formerWiki(t, "[user alice]\npassword = x\ngroups = dev\n[user bob]\npassword = x\n[group dev]\nowners = bob\n",
+		"groups/dev/_tasks/lists.json", `{"lists": [{"name": "devlist"}, {"name": "gifts"}]}`,
+		"groups/dev/gifts.md", "# Gifts\n\n[[tasks: list=gifts]]\n")
+	said := listNameSaid(t, wk)
+	m := beginMove(t, wk)
+	if !slices.Contains(m.Look, "spaces/dev/gifts.md") {
+		t.Fatalf("setup: the start doesn't name dev's page for a look: %q", m.Look)
+	}
+	if !slices.ContainsFunc(said, func(l string) bool { return strings.Contains(l, "spaces/dev/gifts.md") }) {
+		t.Errorf("the dry run doesn't name spaces/dev/gifts.md, the start does: %q", said)
+	}
+}
