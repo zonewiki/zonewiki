@@ -131,7 +131,7 @@ Its owners still change its member list and title, and bring it back (**Unarchiv
 ### A space ended
 
 **Remove** asks what becomes of its pages: **Move them to another space** you write in (asked as a move is) or **Delete them**.
-Its lists go the same way; a list whose name the other space has is moved under a name the dialog asks for.
+A space that has task lists isn't removed until they are moved or deleted (a list's ⋯ menu), the lists named to who is in it and counted to an admin who isn't: a list has its own owners, who say where it goes.
 A space with nothing in it is removed after a plain question.
 Its name leaves every connection's limit, pin and followed list, and stays taken (A space's name, below).
 **An ended space is kept, closed**: its member list stays as it was, its members still read its history and its Deleted Pages, and nobody changes anything in it.
