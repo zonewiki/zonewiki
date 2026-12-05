@@ -522,14 +522,14 @@ func (wk *Wiki) commitSpacesMove(m *spacesMove) error {
 	// commit) are no longer in git's index, where GitCommit looks for a
 	// deletion to commit: back in the index as the last commit has them.
 	if wk.Cfg.GitEnabled {
-		args := []string{"reset", "-q", "--"}
+		var froms []string
 		for _, f := range m.Folders {
-			args = append(args, f.From)
+			froms = append(froms, f.From)
 		}
 		for _, id := range SortedKeys(m.TaskFiles) {
-			args = append(args, TaskFilesFolder(taskmodel.SharedOwner, id))
+			froms = append(froms, TaskFilesFolder(taskmodel.SharedOwner, id))
 		}
-		wk.RunGit(args...)
+		wk.runGitPaths(froms, "reset", "-q")
 	}
 	if err := wk.gitCommitQuiet("", spacesMoveMessage, wk.spacesCommitPaths(m)...); err != nil {
 		return fmt.Errorf("the users' and groups' folders are moved from private/ and groups/ into spaces/, but the move can't be committed (%v). "+
@@ -601,13 +601,13 @@ func (wk *Wiki) spacesCommitted(m *spacesMove) bool {
 		wk.headCommit().subject == spacesMoveMessage {
 		return true
 	}
-	rels := []string{"--no-optional-locks", "status", "--porcelain", "-z", "--untracked-files=all", "--"}
+	var rels []string
 	for _, p := range wk.spacesCommitPaths(m) {
 		if rel, ok := wk.WikiRel(p); ok {
 			rels = append(rels, rel)
 		}
 	}
-	if r := wk.RunGit(rels...); r.Code != 0 || r.Stdout != "" {
+	if r := wk.runGitShares(rels, "--no-optional-locks", "status", "--porcelain", "-z", "--untracked-files=all"); r.Code != 0 || r.Stdout != "" {
 		return false
 	}
 	for rel, text := range m.Pages {
@@ -626,11 +626,11 @@ func (wk *Wiki) headIsMoved(m *spacesMove) bool {
 	if strings.TrimSpace(wk.RunGit("show", "HEAD:"+FormatFileName).Stdout) != strconv.Itoa(spacesFormat) {
 		return false
 	}
-	froms := []string{"ls-tree", "-r", "--name-only", "HEAD", "--"}
+	var froms []string
 	for _, f := range m.Folders {
 		froms = append(froms, f.From)
 	}
-	return strings.TrimSpace(wk.RunGit(froms...).Stdout) == ""
+	return strings.TrimSpace(wk.runGitShares(froms, "ls-tree", "-r", "--name-only", "HEAD").Stdout) == ""
 }
 
 // spacesFoldersNamed: the move's folders, old and new, as a commit by hand

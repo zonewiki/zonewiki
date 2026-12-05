@@ -63,6 +63,50 @@ func (wk *Wiki) RunGitEnv(timeout time.Duration, input string, env []string, arg
 	return wk.WikiRepo().Run(context.Background(), gitrepo.Call{Timeout: timeout, Input: input, Env: env}, args...)
 }
 
+// A list of paths that grows with the wiki (a commit of an import or of
+// the upgrade's move: 44,728 paths at 500 spaces) doesn't fit on a command
+// line (ARG_MAX: 2 MiB with the usual stack), and git refused to start
+// ("argument list too long"). So such a list goes on git's standard input
+// where the command takes it (runGitPaths), or in shares that fit
+// (runGitShares).
+
+// runGitPaths: RunGit with paths as the pathspec, read from git's standard
+// input (--pathspec-from-file: add, commit, reset, rm, checkout, restore).
+// No paths: git isn't run, for none would mean every file.
+func (wk *Wiki) runGitPaths(paths []string, args ...string) GitResult {
+	if len(paths) == 0 {
+		return GitResult{}
+	}
+	return wk.RunGitIn(GitTimeout, strings.Join(paths, "\x00")+"\x00", append(args, "--pathspec-from-file=-", "--pathspec-file-nul")...)
+}
+
+// pathShare: the bytes of paths a share of runGitShares holds at most, a
+// tenth of the smallest ARG_MAX of a usual stack, leaving room for the
+// environment.
+const pathShare = 200 << 10
+
+// runGitShares: RunGit with args, "--" and the paths, as often as it
+// takes for the paths to fit (for a command that reads them from nowhere
+// else: status, diff, ls-files, ls-tree, log); the outputs one after the
+// other, and the first failure, which ends it. No paths: git is run with
+// none, as before.
+func (wk *Wiki) runGitShares(paths []string, args ...string) GitResult {
+	args = append(args[:len(args):len(args)], "--")
+	var out GitResult
+	for {
+		n, size := 0, 0
+		for ; n < len(paths) && (n == 0 || size+len(paths[n]) <= pathShare); n++ {
+			size += len(paths[n]) + 9 // and its end and its pointer
+		}
+		r := wk.RunGit(append(args, paths[:n]...)...)
+		out.Stdout, out.Stderr, out.Code = out.Stdout+r.Stdout, out.Stderr+r.Stderr, r.Code
+		if r.Code != 0 || n == len(paths) {
+			return out
+		}
+		paths = paths[n:]
+	}
+}
+
 // WikiRel: a file's path relative to the wiki, with "/" (as git names it).
 func (wk *Wiki) WikiRel(path string) (string, bool) {
 	rel, err := filepath.Rel(wk.Cfg.Data, path)
@@ -365,10 +409,15 @@ func (wk *Wiki) commitCandidates(message string, paths []string) (rels, candidat
 	}
 	if len(missing) > 0 {
 		// A deletion: only of what git has (a file, or a folder's files).
-		r := wk.RunGit(append([]string{"--literal-pathspecs", "ls-files", "-z", "--"}, missing...)...)
-		tracked := strings.Split(r.Stdout, "\x00")
+		r := wk.runGitShares(missing, "--literal-pathspecs", "ls-files", "-z")
+		tracked := map[string]bool{} // its files and their folders
+		for _, f := range strings.Split(r.Stdout, "\x00") {
+			for ; f != "" && f != "." && !tracked[f]; f = path.Dir(f) {
+				tracked[f] = true
+			}
+		}
 		for _, rel := range missing {
-			if slices.ContainsFunc(tracked, func(f string) bool { return f == rel || strings.HasPrefix(f, rel+"/") }) {
+			if tracked[rel] {
 				candidates = append(candidates, rel)
 			}
 		}
@@ -383,8 +432,11 @@ func (wk *Wiki) commitCandidates(message string, paths []string) (rels, candidat
 		if r.Code > 1 {
 			return nil, nil, commitFailed(message, "check-ignore", r)
 		}
-		ignored := strings.Split(r.Stdout, "\x00")
-		candidates = slices.DeleteFunc(candidates, func(rel string) bool { return slices.Contains(ignored, rel) })
+		ignored := map[string]bool{}
+		for _, f := range strings.Split(r.Stdout, "\x00") {
+			ignored[f] = true
+		}
+		candidates = slices.DeleteFunc(candidates, func(rel string) bool { return ignored[rel] })
 	}
 	return rels, candidates, nil
 }
@@ -394,11 +446,11 @@ func (wk *Wiki) commitCandidates(message string, paths []string) (rels, candidat
 // error, logged, when git add or diff fails. Called with CommitMu held:
 // another's add between this one and its commit would go into that commit.
 func (wk *Wiki) stageCandidates(message string, candidates []string) ([]string, error) {
-	if r := wk.RunGit(append([]string{"--literal-pathspecs", "add", "-A", "--"}, candidates...)...); r.Code != 0 {
+	if r := wk.runGitPaths(candidates, "--literal-pathspecs", "add", "-A"); r.Code != 0 {
 		return nil, commitFailed(message, "add", r)
 	}
 	// What of them changed: the commit's paths.
-	r := wk.RunGit(append([]string{"--literal-pathspecs", "diff", "--cached", "--no-renames", "--name-only", "-z", "--"}, candidates...)...)
+	r := wk.runGitShares(candidates, "--literal-pathspecs", "diff", "--cached", "--no-renames", "--name-only", "-z")
 	if r.Code != 0 {
 		return nil, commitFailed(message, "diff", r)
 	}
@@ -431,7 +483,7 @@ func (wk *Wiki) commitChanged(user, message string, tells bool, rels, changed []
 	if user != "" {
 		args = append(args, "--author", user+" <"+user+"@zone>")
 	}
-	r := wk.RunGit(append(append(args, "--"), changed...)...)
+	r := wk.runGitPaths(changed, args...)
 	if r.Code != 0 {
 		return "", commitFailed(message, "commit", r)
 	}

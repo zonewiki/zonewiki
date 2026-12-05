@@ -236,12 +236,12 @@ func (wk *Wiki) TasksChecked() bool {
 	if len(dirs) == 0 {
 		return true
 	}
-	r := wk.RunGit(append([]string{"status", "--porcelain", "--untracked-files=all", "--"}, dirs...)...)
+	r := wk.runGitShares(dirs, "status", "--porcelain", "--untracked-files=all")
 	if r.Code != 0 || strings.TrimSpace(r.Stdout) != "" {
 		return false
 	}
 	// (An error: the mark's commit is no longer there.)
-	r = wk.RunGit(append([]string{"log", "--format=%H", head + "..HEAD", "--"}, dirs...)...)
+	r = wk.runGitShares(dirs, "log", "--format=%H", head+"..HEAD")
 	return r.Code == 0 && strings.TrimSpace(r.Stdout) == ""
 }
 
