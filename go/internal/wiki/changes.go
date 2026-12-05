@@ -760,11 +760,11 @@ func (wk *Wiki) UndoOffers(user Asker, listed []LogEntry, ct ChangedTasks) map[s
 
 // undoable: user may undo e, a commit as a list has it, by what an undo
 // asked directly is let through by (undoRefusal: of all its files, among
-// the latest commits), and the tasks it names are each one they see (or
+// the latest commits, its first line as CommitOf reads it), and the tasks it names are each one they see (or
 // one deleted for good): what the list knows of a conflict before
 // undoneTogether, as one they don't see now isn't as the change left it.
 func (wk *Wiki) undoable(user Asker, e LogEntry, latest recentCommits, ct ChangedTasks) bool {
-	if wk.undoRefusal(user, e.Sha, e.Sha, e.Msg, e.all(), latest.has(e.Sha)) != nil {
+	if wk.undoRefusal(user, e.Sha, e.Sha, CommitWhat(e.Msg, e.CommitMark), e.all(), latest.has(e.Sha)) != nil {
 		return false
 	}
 	for _, id := range e.Tasks {
