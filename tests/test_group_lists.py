@@ -536,14 +536,20 @@ def test_who_sees_asks_nothing_of_a_place_it_doesnt_offer(client, in_ops):
 
 
 def test_who_sees_takes_a_yes_only_to_the_place_it_names(client, in_ops):
-    """A yes is to its place alone: ops's asks again for hiring."""
+    """A yes is to its place alone: ops's asks again for hiring, and so does
+    hiring's own question's digest under ops's name: the name alone stops
+    it."""
     sign_in(client, "alice")
     client.post("/api/tasks", json={"title": "Dana's job", "list": "team", "assignee": "dana"}, headers=HOST)
     ops = yes_in(dialog_in(client, "/tasks?list=team&for_to=group:ops", "list-for-dialog"))
-    assert ops.startswith("group:ops#")
-    resp = client.post("/tasks/list-for", data={"list": "team", "for": "group:hiring", "confirm": ops}, headers=HOST)
-    assert unquote_plus(resp.headers["Location"]) == "/tasks?list=team&for_to=group:hiring"
-    assert "team" in (in_ops / "_tasks/lists.json").read_text()
+    hiring = yes_in(dialog_in(client, "/tasks?list=team&for_to=group:hiring", "list-for-dialog"))
+    assert ops.startswith("group:ops#") and hiring.startswith("group:hiring#")
+    for no in (ops, "group:ops#" + hiring.split("#")[1]):
+        resp = client.post("/tasks/list-for", data={"list": "team", "for": "group:hiring", "confirm": no}, headers=HOST)
+        assert unquote_plus(resp.headers["Location"]) == "/tasks?list=team&for_to=group:hiring", no
+        assert "team" in (in_ops / "_tasks/lists.json").read_text()
+    resp = client.post("/tasks/list-for", data={"list": "team", "for": "group:hiring", "confirm": hiring}, headers=HOST)
+    assert resp.headers["Location"] == "/tasks?list=hiring/team"
 
 
 def test_make_shared_and_new_list_say_the_refusal_of_the_place_chosen(client, in_ops):
@@ -1505,3 +1511,26 @@ def test_an_assistant_moves_a_task_and_a_list_with_the_yes_it_was_told(client, w
     out = mcp(client, "carol", "rename_task_list", list="desks", new_name="hiring/desks", confirm=yes)
     assert out.startswith("Moved the list"), out
     assert "desks" in (wiki / "spaces/hiring/_tasks/lists.json").read_text()
+    # A new name written with the list's own space is a rename there.
+    out = mcp(client, "carol", "rename_task_list", list="hiring/desks", new_name="hiring/tables")
+    assert out.startswith("Renamed the list hiring/desks to hiring/tables"), out
+    assert "tables" in (wiki / "spaces/hiring/_tasks/lists.json").read_text()
+
+
+def test_a_batch_names_each_task_once(client, wiki):
+    """A move to another space is a write of its own for a whole request:
+    a batch-update that names a task twice (its move, and beside it the
+    removal of someone else's comment, checked against the space entered)
+    is refused whole, and nothing moves."""
+    sign_in(client, "alice")
+    task = client.post("/api/tasks", json={"title": "Desk", "list": "team"}, headers=HOST).get_json()["id"]
+    assert client.post(f"/api/tasks/{task}/comments", json={"text": "The oak one"}, headers=HOST).status_code == 201
+    sign_in(client, "carol")
+    yes = client.put(f"/api/tasks/{task}", json={"list": REF}, headers=HOST).get_json()["confirm"]
+    resp = client.post("/api/tasks/batch-update", json={"tasks": [
+        {"id": task, "list": REF, "confirm": yes}, {"id": task, "comments": []}]}, headers=HOST)
+    assert resp.status_code == 400 and "names each task once" in resp.get_json()["error"]
+    resp = client.post("/api/tasks/batch-update", json={"tasks": [{"id": task, "title": "Desk"}, {"id": task, "title": "Desk!"}]}, headers=HOST)
+    assert resp.status_code == 400
+    (t,) = [t for t in client.get("/api/tasks", headers=HOST).get_json() if t["id"] == task]
+    assert t["list"] == "team" and t["title"] == "Desk" and [c["text"] for c in t["comments"]] == ["The oak one"]
