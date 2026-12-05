@@ -344,3 +344,28 @@ def test_a_move_to_another_space_asks_the_servers_question(bob, wiki):
     ask.locator("#task-share-confirm").click()
     expect(bob.get_by_text("2 tasks moved to list")).to_be_visible()
     assert where("Three") == "recipes/todo" and where("Four") == "recipes/todo"
+
+
+def test_the_edit_dialogs_undo_of_a_move_asks_too(bob, wiki):
+    """Undo after a Save that moved a task to another space moves it back,
+    which is a move to another space too: asked first, as the move was."""
+    new_list(bob, "todo", "")
+    new_list(bob, "todo", "group:recipes")
+    new_task(bob, "Two", "todo")
+    where = lambda: next(t for t in bob.request.get("/api/tasks").json() if t["title"] == "Two").get("list")
+    ask = bob.locator("#task-share-modal")
+    bob.goto("/tasks?list=todo&view=open")
+    modal = open_edit(bob, "Two")
+    modal.locator("#task-edit-list").select_option("recipes/todo")
+    modal.get_by_role("button", name="Save").click()
+    ask.locator("#task-share-confirm").click()
+    undo = bob.locator(".task-undo-toast .task-undo-btn")
+    undo.click()
+    expect(ask).to_contain_text("“Two” will be seen by everyone and admins (the main space)")
+    ask.locator("#task-share-confirm").click()
+    expect(ask).to_be_hidden()
+    for _ in range(50):
+        if where() == "todo":
+            break
+        bob.wait_for_timeout(100)
+    assert where() == "todo"

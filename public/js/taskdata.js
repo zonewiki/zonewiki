@@ -438,11 +438,13 @@ function offerUndoLeave(msg, restores) {
   if (app.headless) return;
   showUndo(msg, async () => {
     for (const [id, fields] of restores) {
-      const res = await fetch(`/api/tasks/${id}`, {
+      // Back to another space is a move there: asked first (askedWrite).
+      const res = await askedWrite(yes => fetch(`/api/tasks/${id}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(fields),
-      });
+        body: JSON.stringify(yes[''] ? { ...fields, confirm: yes[''] } : fields),
+      }), app.confirmMove);
+      if (!res) break;
       if (!res.ok) { await noticeFromResponse(res, 'Undo failed'); break; }
     }
     await fetchTasks();
