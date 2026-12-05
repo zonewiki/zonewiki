@@ -343,7 +343,7 @@ def test_a_groups_guide_is_its_spaces_owners(client, wiki):
     assert "Short sentences" in (wiki / GROUP / "AGENTS.md").read_text()
 
 
-# ── A move to another space: whoever writes in both, asked first (tests/test_narrow.py) ─
+# ── A move to another space: whoever writes in both, asked first (tests/test_space_moves.py) ─
 
 @pytest.mark.parametrize("old,new,why", [
     (layout.own("alice", "mine"), layout.space("dev", "mine"), ""),            # hers, to a group she is in

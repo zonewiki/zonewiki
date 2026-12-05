@@ -353,7 +353,7 @@ class TestMakeShared:
 
     def test_a_shared_page_is_renamed_into_the_folder_only_once_asked(self, alice, git_wiki_dir):
         """Others have seen it, and link to it: the rename asks first, naming
-        them (tests/test_narrow.py), and nothing changes until the yes."""
+        them (tests/test_space_moves.py), and nothing changes until the yes."""
         before = (git_wiki_dir / "plans.md").read_text()
         head = authors(git_wiki_dir)[0]
         for url, back in (("/rename/ideas", "/edit/ideas"), ("/rename/ideas", "/page/ideas")):
