@@ -1277,15 +1277,16 @@ func (tl *Tools) moveTaskList(args jsonobj.Obj, ref string, to wiki.ListAddress,
 	group, _ := owner.Group()
 	yes := wiki.ConfirmedDigest(confirm, wiki.ListRef(owner, to.Name))
 	var moved string
+	guides := func(pages []string) error { return tl.checkGuides(args, pages, user) }
 	if ok && l.Private() {
-		moved, err = tl.wk.ShareListOp(user, ref, group, yes, suffix)
+		moved, err = tl.wk.ShareListOp(user, ref, group, yes, suffix, guides)
 	} else {
-		moved, err = tl.wk.SetListPlaceOp(user, ref, group, yes, suffix)
+		moved, err = tl.wk.SetListPlaceOp(user, ref, group, yes, suffix, guides)
 	}
 	if err != nil {
 		return "", moveHint(err)
 	}
-	return fmt.Sprintf("Moved the list %s to %s, with its tasks, in one commit.\n", wiki.CleanList(ref), moved) + base + wiki.ListHref(moved), nil
+	return fmt.Sprintf("Moved the list %s to %s, with its tasks.\n", wiki.CleanList(ref), moved) + base + wiki.ListHref(moved), nil
 }
 
 // createTaskListTool: a new task list in the space space names (main,

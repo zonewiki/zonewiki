@@ -159,6 +159,29 @@ def test_a_rename_follows_in_a_space_the_renamer_isnt_in(client, wiki):
     assert git(wiki, "log", "-1", "--format=%an %s", "--", "spaces/ops/shelf.md").endswith("Re-point links and pins to a renamed list")
 
 
+def test_an_assistants_list_move_asks_the_guides_of_the_pages_it_re_points(client, wiki):
+    """Moved by rename_task_list, alice's own jam re-points her page under
+    the wiki's guide: the move asks for the guide's id as the rename does,
+    writes nothing until it is given, and its answer says the move alone."""
+    assert client.post("/tasks/new-list", data={"name": "jam", "private": "1"}, headers=HOST).status_code == 302
+    pantry = "# Pantry\n\n[[tasks: list=jam]]\n"
+    (wiki / "spaces/~alice").mkdir(parents=True, exist_ok=True)
+    (wiki / "spaces/~alice/pantry.md").write_text(pantry)
+    (wiki / "wiki-guide.md").write_text("# Guide\n\nWrite well.\n")
+    git(wiki, "add", "-A")
+    git(wiki, "commit", "-qm", "Guide")
+    asked = mcp(client, "rename_task_list", list="private/jam", new_name="recipes/jam")
+    yes = re.search(r'confirm="([^"]+)"', asked).group(1)
+    head = git(wiki, "rev-parse", "HEAD")
+    refused = mcp(client, "rename_task_list", list="private/jam", new_name="recipes/jam", confirm=yes)
+    assert refused.startswith("Nothing was written"), refused
+    assert git(wiki, "rev-parse", "HEAD") == head and (wiki / "spaces/~alice/pantry.md").read_text() == pantry
+    ids = json.loads(refused.split("guides set to ", 1)[1].split("]", 1)[0] + "]")
+    moved = mcp(client, "rename_task_list", list="private/jam", new_name="recipes/jam", confirm=yes, guides=ids)
+    assert moved.startswith("Moved the list private/jam to recipes/jam") and "one commit" not in moved, moved
+    assert (wiki / "spaces/~alice/pantry.md").read_text() == "# Pantry\n\n[[tasks: list=recipes/jam]]\n"
+
+
 def test_a_list_shared_into_a_space_is_followed_where_its_readers_see_it(client, wiki):
     """alice's own jam made recipes': her own page's plain jam names
     recipes/jam, in Zonewiki's commit apart from the move's; the main

@@ -1119,6 +1119,7 @@ type listRenamePlan struct {
 	owners []Owner          // whose tasks' text it is renamed in
 	pins   []Owner          // whose registries name it: its place's, and theirs who see it (their pins)
 	regs   map[Owner]*taskfiles.Registry
+	check  []func(pages []string) error // a door's own, asked before anything is written (writeListRefs)
 	moved  *movedOut // its space's Moved out, what it kept of the list listed under the new name (nil: nothing to write)
 	Tasks  []listRenameTasks
 	Pages  []listRenamePage
@@ -1152,11 +1153,7 @@ func (wk *Wiki) RenameListOp(user Asker, ref, newName, suffix string, check ...f
 	if err != nil {
 		return nil, err
 	}
-	for _, ok := range check {
-		if err := ok(plan.Done.Pages); err != nil {
-			return nil, err
-		}
-	}
+	plan.check = check
 	return wk.ApplyListRename(user, plan, suffix)
 }
 
@@ -1426,11 +1423,18 @@ func (wk *Wiki) ApplyListRename(user Asker, plan *listRenamePlan, suffix string)
 }
 
 // writeListRefs writes the pages and the task files of plan, under the
-// task files' lock the caller holds: what the pages held uncommitted kept
-// first (keepPendingPages), then the pages, then the task files, none
-// committed. err: the pages' write refused, nothing written; failed: a
-// write that failed, which stops the rest; written: the files written.
+// task files' lock the caller holds: its door's checks asked first, with
+// the pages it changes as far as user sees them (plan.check: an
+// assistant's guides), then what the pages held uncommitted kept
+// (keepPendingPages), then the pages, then the task files, none
+// committed. err: refused, nothing written; failed: a write that failed,
+// which stops the rest; written: the files written.
 func (wk *Wiki) writeListRefs(user Asker, plan *listRenamePlan) (written []string, failed, err error) {
+	for _, ok := range plan.check {
+		if err := ok(plan.Done.Pages); err != nil {
+			return nil, nil, err
+		}
+	}
 	paths := make([]string, len(plan.Pages))
 	files := make([]fileWrite, len(plan.Pages))
 	for i, p := range plan.Pages {
@@ -1776,7 +1780,7 @@ func (wk *Wiki) CheckShareList(user Asker, ref, group string) error {
 // (yes: the digest of its question, listShareAsked). Never the other way.
 // What names it follows where every reader sees it there (moveListTo); the
 // door holds PagesMu (it writes pages).
-func (wk *Wiki) ShareListOp(user Asker, ref, group, yes, suffix string) (string, error) {
+func (wk *Wiki) ShareListOp(user Asker, ref, group, yes, suffix string, check ...func(pages []string) error) (string, error) {
 	wk.TaskFiles.Lock()
 	defer wk.TaskFiles.Unlock()
 	l, g, to, _, _, err := wk.listShareAsked(user, ref, group, yes)
@@ -1788,7 +1792,7 @@ func (wk *Wiki) ShareListOp(user Asker, ref, group, yes, suffix string) (string,
 		msg += " with the group " + g
 	}
 	// Shared now, and theirs to manage.
-	err = wk.moveListTo(user, l, to, msg+suffix, func(e *taskfiles.List) { e.SetOwners([]string{user.Name}) })
+	err = wk.moveListTo(user, l, to, msg+suffix, func(e *taskfiles.List) { e.SetOwners([]string{user.Name}) }, check)
 	return ListRef(to, l.Name), err
 }
 
@@ -1802,11 +1806,13 @@ func (wk *Wiki) ShareListOp(user Asker, ref, group, yes, suffix string) (string,
 // message with what was re-pointed in to that user writes; the rest in
 // Zonewiki's commits right after, one per place (listFilesApart). Who
 // followed it and sees it there follows it there (listFollowsMoved).
-func (wk *Wiki) moveListTo(user Asker, l ListInfo, to Owner, message string, made func(*taskfiles.List)) error {
+// check (a door's own) is asked as a rename asks it (RenameListOp).
+func (wk *Wiki) moveListTo(user Asker, l ListInfo, to Owner, message string, made func(*taskfiles.List), check []func(pages []string) error) error {
 	plan, err := wk.newListPlan(user, l, to, l.Name)
 	if err != nil {
 		return err
 	}
+	plan.check = check
 	from, dest := plan.regs[l.Owner], plan.regs[to]
 	entry := from.Find(l.Name)
 	if entry == nil || dest.Find(l.Name) != nil {
@@ -1965,14 +1971,14 @@ func placeWords(owner Owner) said {
 // (AssigneeGone). What names it follows where every reader sees it there
 // (moveListTo); the door holds PagesMu (it writes pages). Returns the
 // list's address there (ListRef).
-func (wk *Wiki) SetListPlaceOp(user Asker, ref, group, yes, suffix string) (string, error) {
+func (wk *Wiki) SetListPlaceOp(user Asker, ref, group, yes, suffix string, check ...func(pages []string) error) (string, error) {
 	wk.TaskFiles.Lock()
 	defer wk.TaskFiles.Unlock()
 	l, to, _, _, err := wk.listPlaceAsked(user, ref, group, yes)
 	if err != nil {
 		return "", err
 	}
-	return ListRef(to, l.Name), wk.moveListTo(user, l, to, "Move list #"+l.Name+" to "+placeWords(to).String()+suffix, nil)
+	return ListRef(to, l.Name), wk.moveListTo(user, l, to, "Move list #"+l.Name+" to "+placeWords(to).String()+suffix, nil, check)
 }
 
 // CheckListPlace: why SetListPlaceOp of the same list and group would be
