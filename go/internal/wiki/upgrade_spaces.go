@@ -160,8 +160,11 @@ func textHash(text string) string {
 // An error stops the start: what to rename, or what went wrong and that
 // the next start goes on. With users it never returns without an error
 // while the disk says a format before 2. A journal whose move's commit was
-// taken back (a revert) is dropped first, and the wiki judged afresh.
+// taken back (a revert) is dropped first, and the wiki judged afresh; and
+// before that, what a write of the format a kill cut off left beside it
+// (dropFormatTemps).
 func (wk *Wiki) MoveToSpaces(format int) (int, error) {
+	wk.dropFormatTemps()
 	wk.dropCutOffJournal()
 	format, err := wk.dropTakenBack(format)
 	if err != nil {

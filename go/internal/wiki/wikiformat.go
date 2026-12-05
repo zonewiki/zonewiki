@@ -83,6 +83,16 @@ func (wk *Wiki) checkWikiFormat() (int, error) {
 	return n, nil
 }
 
+// dropFormatTemps: at start, before anything writes .zone-format, the
+// temp files of its writes that a kill or a crash cut off (atomicfile)
+// are taken away, each said in the log: never in place, they are no part
+// of the wiki, and nothing commits them.
+func (wk *Wiki) dropFormatTemps() {
+	for _, f := range atomicfile.DropTemps(wk.formatPath()) {
+		Logf("took away %s, a write of %s a kill or a crash cut off", f, FormatFileName)
+	}
+}
+
 // writeWikiFormat writes format n into .zone-format and returns its path,
 // for the commit of the step that took the wiki there.
 func (wk *Wiki) writeWikiFormat(n int) (string, error) {

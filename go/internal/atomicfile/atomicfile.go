@@ -7,6 +7,7 @@ import (
 	"math/rand/v2"
 	"os"
 	"path/filepath"
+	"strings"
 )
 
 // Write writes a temp file and renames it into place: a reader sees
@@ -94,15 +95,39 @@ func syncDir(dir string) {
 // rename onto the target.
 var beforeRename = func(string) error { return nil }
 
+// tempMark: what a temp file's name has after its target's, before its
+// number (createTemp).
+const tempMark = ".tmp-"
+
 // createTemp: a new file beside path, named after it, made with perm less
 // the umask.
 func createTemp(path string, perm os.FileMode) (*os.File, error) {
 	for range 100 {
-		name := fmt.Sprintf("%s.tmp-%d", path, rand.Uint32())
+		name := fmt.Sprintf("%s%s%d", path, tempMark, rand.Uint32())
 		f, err := os.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, perm)
 		if !errors.Is(err, os.ErrExist) {
 			return f, err
 		}
 	}
 	return nil, fmt.Errorf("atomicfile: no free temp name beside %s", path)
+}
+
+// DropTemps removes the temp files of writes of path that a kill or a
+// crash cut off before their rename, and returns their paths: for where
+// no write of path can be under way (a start, before anything writes it),
+// as a temp file is never removed by the write that made it then.
+func DropTemps(path string) []string {
+	dir, name := filepath.Split(path)
+	entries, _ := os.ReadDir(filepath.Clean(dir))
+	var dropped []string
+	for _, e := range entries {
+		n, ok := strings.CutPrefix(e.Name(), name+tempMark)
+		if !ok || n == "" || strings.Trim(n, "0123456789") != "" || !e.Type().IsRegular() {
+			continue
+		}
+		if err := os.Remove(filepath.Join(dir, e.Name())); err == nil {
+			dropped = append(dropped, filepath.Join(dir, e.Name()))
+		}
+	}
+	return dropped
 }

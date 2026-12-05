@@ -465,7 +465,8 @@ func formatGuards(t *testing.T, wk *Wiki, when string) {
 // files, the move's commit, the pages, the tasks, .zone/, the links'
 // commit before the journal is removed; half-way through the folders, and
 // through a task's files; inside each commit, after git's add; after each
-// commit, before the journal notes it) goes on at the next start to what
+// commit, before the journal notes it; inside the format's write, its
+// file not yet in place) goes on at the next start to what
 // a start that wasn't killed makes, in the same two commits; .zone-format
 // on disk says 2 all along once anything lies in spaces/.
 func TestMoveToSpacesResumesAtEveryPoint(t *testing.T) {
@@ -477,10 +478,11 @@ func TestMoveToSpacesResumesAtEveryPoint(t *testing.T) {
 	steps := len(whole.spacesSteps(&spacesMove{}))
 	commitAt := map[int]int{4: movedCommit, 8: linksCommit} // the steps that commit
 	for k := 0; k <= steps; k++ {
-		for _, extra := range []string{"", "one folder", "one task's files", "git add", "not noted"} {
+		for _, extra := range []string{"", "one folder", "one task's files", "git add", "not noted", "format cut off"} {
 			_, commits := commitAt[k]
 			_, committed := commitAt[k-1]
-			if extra == "one folder" && k != 2 || extra == "one task's files" && k != 3 || extra == "git add" && !commits || extra == "not noted" && !committed {
+			if extra == "one folder" && k != 2 || extra == "one task's files" && k != 3 || extra == "git add" && !commits || extra == "not noted" && !committed ||
+				extra == "format cut off" && k != 0 {
 				continue
 			}
 			t.Run(strconv.Itoa(k)+" steps "+extra, func(t *testing.T) {
@@ -503,6 +505,10 @@ func TestMoveToSpacesResumesAtEveryPoint(t *testing.T) {
 					from, to := wk.taskFilesMove("t-dev", m.TaskFiles["t-dev"])
 					_ = os.MkdirAll(filepath.Join(to, "_assets"), 0o777)
 					if err := os.Rename(filepath.Join(from, "_assets", "spec.txt"), filepath.Join(to, "_assets", "spec.txt")); err != nil {
+						t.Fatal(err)
+					}
+				case "format cut off": // atomicfile's temporary file, written and not renamed
+					if err := os.WriteFile(wk.formatPath()+".tmp-12345", []byte("2\n"), 0o644); err != nil {
 						t.Fatal(err)
 					}
 				case "not noted":

@@ -322,7 +322,7 @@ A test's wiki and the helpers the tests of every package share are in `go/intern
 | `go/internal/web/users_test.go`, `go/internal/wiki/users_test.go` | users.md | The hash format, `Authenticate` |
 | `go/internal/web/views_test.go` | routes.md | A page view and a search walk the wiki once |
 | `go/internal/wiki/wikiformat_test.go` | deployment.md, tasks.md | `.zone-format`: what it may say, a newer format refused, written once into a new wiki, which a start takes nothing over in |
-| `go/internal/atomicfile/atomicfile_unix_test.go` | tasks.md | The atomic write: a new file's mode, an old one's kept, a link written through |
+| `go/internal/atomicfile/atomicfile_unix_test.go` | tasks.md | The atomic write: a new file's mode, an old one's kept, a link written through; a file's cut-off writes' temp files taken away (`DropTemps`) |
 | `go/internal/gitrepo/gitrepo_test.go` | rendering.md | Git's time limit and context, its output streamed and stopped early, no pack inside a commit, Pack, Prune, Join, Drop, when to join |
 | `go/internal/jsonobj/jsonobj_test.go` | mcp.md, tasks.md | JSON objects read a member at a time |
 | `go/internal/mdimport/convert_test.go` | editor.md | Importing pages: slugs, titles, links found and rewritten, files, Obsidian's syntax, the report and index page; the sample vault and plain folder in `testdata/` against their `.golden` files (`-update` writes them) |
