@@ -3,6 +3,7 @@ package wiki
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"zonewiki/internal/taskmodel"
@@ -73,9 +74,9 @@ func TestATaskMovedOutStaysWithTheListItLeft(t *testing.T) {
 
 // Whatever the task becomes where it went (changed, commented, deleted for
 // good there by an owner of that space), a restore brings back what the
-// space it left had, comments included, as a task of its own under the id
-// the entry chose, while the one that moved goes on apart; the entry then
-// leaves Moved out.
+// space it left had, comments included, its maker too, as a task of its
+// own under a new id, while the one that moved goes on apart; the entry
+// then leaves Moved out.
 func TestARestoreBringsBackTheTaskAsItWasThere(t *testing.T) {
 	wk := taskMoveWiki(t)
 	task := newTestTask(t, wk, "carol", "Sow", false, "list", "board")
@@ -111,7 +112,8 @@ func TestARestoreBringsBackTheTaskAsItWasThere(t *testing.T) {
 		t.Fatal("the restored task isn't in board")
 	case back.ID == task.ID:
 		t.Errorf("the restored task took the id of the one that moved")
-	case back.Title != "Sow" || back.List != "board" || len(back.Comments) != 1 || back.Comments[0].Text != "Soak them first":
+	case back.Title != "Sow" || back.List != "board" || back.CreatedBy != "carol" ||
+		len(back.Comments) != 1 || back.Comments[0].Text != "Soak them first":
 		t.Errorf("restored: %+v", back)
 	}
 	if got := movedOutOf(t, wk, "carol", "board"); len(got) != 0 {
@@ -168,16 +170,26 @@ func TestMovedOutAsAReaderAndAsSomeoneOutside(t *testing.T) {
 	}
 }
 
-// A task moved back to the space it left by a move takes its entry away:
-// the space has the task again. A rename of the list takes its Moved out
-// along.
-func TestATaskMovedBackLeavesMovedOut(t *testing.T) {
+// A task moved back to the space it left keeps its entry there, beside
+// it: nothing that comes into a space takes an entry away, only a restore
+// and Remove do. So a writer who moves another's task out, takes her
+// comment off it where it went and moves it back leaves the comment kept.
+// A rename of the list takes its Moved out along.
+func TestATaskMovedBackKeepsItsEntry(t *testing.T) {
 	wk := taskMoveWiki(t)
-	task := newTestTask(t, wk, "alice", "Sow", false, "list", "board")
+	task := newTestTask(t, wk, "carol", "Sow", false, "list", "board")
+	if _, err := wk.AddComment(AsUser("carol"), task.ID, "Soak them first", "Comment"); err != nil {
+		t.Fatal(err)
+	}
 	moveWithYes(t, wk, "alice", task.ID, "garden/beds")
+	data := JSONObj{}
+	data.Set("comments", []any{})
+	if _, err := wk.UpdateTask(AsUser("alice"), task.ID, data, ""); err != nil { // alice owns garden
+		t.Fatal(err)
+	}
 	moveWithYes(t, wk, "alice", task.ID, "later")
-	if got := movedOutOf(t, wk, "alice", "board"); len(got) != 0 {
-		t.Errorf("Moved out keeps a task that is back in its space: %+v", got)
+	if got := onlyEntry(t, wk, "carol", "board"); len(got.Tasks) != 1 || len(got.Tasks[0].Comments) != 1 {
+		t.Errorf("board keeps %+v", got)
 	}
 	if got := onlyEntry(t, wk, "alice", "garden/beds"); got.Title != "Sow" {
 		t.Errorf("garden keeps %+v", got)
@@ -194,9 +206,9 @@ func TestATaskMovedBackLeavesMovedOut(t *testing.T) {
 }
 
 // A list moved to another space whole is one entry of the list, restored
-// whole: the list made again with its settings, its tasks back as their
-// own. Where the space it went to ended since, the line no longer names
-// it.
+// whole: the list made again with its settings and the owners it had
+// (not who restores it), its tasks back as their own. Where the space it
+// went to ended since, the line no longer names it.
 func TestAListMovedWholeIsOneEntry(t *testing.T) {
 	wk := taskMoveWiki(t)
 	if err := wk.SetListSettingsOp(AsUser("alice"), "garden/beds", map[string]string{"limit": "3"}); err != nil {
@@ -229,6 +241,13 @@ func TestAListMovedWholeIsOneEntry(t *testing.T) {
 	l, ok := wk.TaskLists(AsUser("bob"))["garden/beds"]
 	if !ok || l.Params.Get("limit") != "3" {
 		t.Errorf("the list made again: %+v (there: %v)", l, ok)
+	}
+	reg, err := wk.TaskFiles.ReadListsStrict(taskmodel.GroupOwner("garden"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if made := reg.Find("beds"); made == nil || !slices.Equal(made.Owners(), []string{"alice"}) {
+		t.Errorf("the list made again is owned by %v, not by alice, who owned it", made.Owners())
 	}
 	for _, r := range restored {
 		if r.ID == one.ID || r.ID == two.ID || r.List != "beds" {
@@ -275,11 +294,11 @@ func TestARestoreCopiesTheFilesBackFromTheHistory(t *testing.T) {
 }
 
 // Killed mid-move, after Moved out was written and before the task left,
-// a start takes the entry of the task that is still there away; killed
-// mid-restore, after the task was written and before its entry went, the
-// start takes the entry away, and a restore of it again makes no second
-// copy.
-func TestAKillMidMoveOrMidRestoreLeavesOneTask(t *testing.T) {
+// the entry stays beside the task that is still there, as beside a task
+// moved back: no task is ever gone with nothing kept. Killed mid-restore,
+// after the task was written and before its entry went, a restore of it
+// again makes a second copy, never none, and takes the entry out.
+func TestAKillMidMoveOrMidRestoreLosesNoTask(t *testing.T) {
 	wk := taskMoveWiki(t)
 	task := newTestTask(t, wk, "alice", "Sow", false, "list", "board")
 	board := wk.TaskFiles.PathIn(taskmodel.SharedOwner, "board", "tasks.json")
@@ -295,12 +314,8 @@ func TestAKillMidMoveOrMidRestoreLeavesOneTask(t *testing.T) {
 	if err := os.WriteFile(board, before, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if len(movedOutOf(t, wk, "alice", "board")) != 1 {
-		t.Fatal("nothing kept to mend")
-	}
-	wk.MendMovedOut()
-	if got := movedOutOf(t, wk, "alice", "board"); len(got) != 0 {
-		t.Errorf("after a move cut off, Moved out keeps the task that is there: %+v", got)
+	if e := onlyEntry(t, wk, "alice", "board"); e.Title != "Sow" || !e.CanRemove {
+		t.Errorf("after a move cut off, Moved out: %+v", e)
 	}
 
 	other := newTestTask(t, wk, "alice", "Reap", false, "list", "later")
@@ -310,7 +325,7 @@ func TestAKillMidMoveOrMidRestoreLeavesOneTask(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	e := onlyEntry(t, wk, "alice", "later")
+	e := movedOutOf(t, wk, "alice", "later")[0]
 	if _, err := wk.RestoreMovedOut(AsUser("alice"), "later", e.ID, ""); err != nil {
 		t.Fatal(err)
 	}
@@ -322,15 +337,36 @@ func TestAKillMidMoveOrMidRestoreLeavesOneTask(t *testing.T) {
 		t.Fatal(err)
 	}
 	raw, err := os.ReadFile(wk.TaskFiles.PathIn(taskmodel.SharedOwner, "later", "tasks.json"))
-	if n := strings.Count(string(raw), `"title": "Reap"`); err != nil || n != 1 {
+	if n := strings.Count(string(raw), `"title": "Reap"`); err != nil || n != 2 {
 		t.Errorf("after a restore done twice, later's file has %d copies of the task (%v)", n, err)
 	}
-	if err := os.WriteFile(kept, entry, 0o644); err != nil {
+	if got := movedOutOf(t, wk, "alice", "later"); len(got) != 0 {
+		t.Errorf("after the second restore, Moved out keeps it: %+v", got)
+	}
+}
+
+// A move whose task files can't be written, failing before any is (here
+// the main space's, written first, where something is in the way), keeps
+// nothing: Moved out is as it was, the task where it was.
+func TestAMoveThatFailsKeepsNothing(t *testing.T) {
+	wk := taskMoveWiki(t)
+	task := newTestTask(t, wk, "alice", "Sow", false, "list", "garden/beds")
+	later := filepath.Dir(wk.TaskFiles.PathIn(taskmodel.SharedOwner, "later", "tasks.json"))
+	if err := os.MkdirAll(filepath.Dir(later), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	wk.MendMovedOut()
-	if got := movedOutOf(t, wk, "alice", "later"); len(got) != 0 {
-		t.Errorf("after a restore cut off, Moved out keeps it: %+v", got)
+	if err := os.WriteFile(later, []byte("in the way"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	asked := moveTask(wk, "alice", task.ID, "later", "")
+	if err := moveTask(wk, "alice", task.ID, "later", confirmOf(t, asked, "later")); err == nil {
+		t.Fatal("the move went through")
+	}
+	if got := openByID(wk, "alice")[task.ID]; got == nil || got.List != "beds" {
+		t.Fatalf("the task left garden/beds: %+v", got)
+	}
+	if got := movedOutOf(t, wk, "alice", "garden/beds"); len(got) != 0 {
+		t.Errorf("a move that failed is kept: %+v", got)
 	}
 }
 

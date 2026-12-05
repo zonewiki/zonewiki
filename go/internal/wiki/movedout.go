@@ -50,10 +50,8 @@ type movedOut struct {
 // movedEntry: what a move took out of the space, as it was then: its
 // kind, the list it is listed under (List, which follows the list's
 // rename) and the one it left (Left), who moved it and when, where it went
-// (To, an owner as text, and ToList), a list's settings, and its tasks as
-// their files had them. Restore: the id each task (by its id) gets when it
-// is restored, chosen at the move, so a restore cut off by a kill and done
-// again makes no second copy. Files: each task's files then, by their
+// (To, an owner as text, and ToList), a list's settings and owners, and its
+// tasks as their files had them. Files: each task's files then, by their
 // paths in its folder of _tasks/files/, which the space's history holds.
 type movedEntry struct {
 	ID       string              `json:"id"`
@@ -65,7 +63,7 @@ type movedEntry struct {
 	To       string              `json:"to"`
 	ToList   string              `json:"to_list"`
 	Settings map[string]string   `json:"settings,omitempty"`
-	Restore  map[string]string   `json:"restore"`
+	Owners   []string            `json:"owners,omitempty"`
 	Files    map[string][]string `json:"files,omitempty"`
 	Tasks    json.RawMessage     `json:"tasks"`
 	tasks    []*Task
@@ -134,30 +132,6 @@ func (m *movedOut) write(path string) error {
 	return atomicfile.Write(path, b.String())
 }
 
-// drop: the task id (as it was in the space, or as a restore makes it)
-// is in the space again: what is kept of it goes, and an entry left
-// without a task with it. True when something went.
-func (m *movedOut) drop(ids map[string]bool) bool {
-	gone := false
-	for _, e := range m.Entries {
-		n := len(e.tasks)
-		e.tasks = slices.DeleteFunc(e.tasks, func(t *Task) bool {
-			return ids[strings.ToLower(t.ID)] || ids[strings.ToLower(e.Restore[t.ID])]
-		})
-		if len(e.tasks) < n {
-			gone = true
-			for id := range e.Restore {
-				if !slices.ContainsFunc(e.tasks, func(t *Task) bool { return t.ID == id }) {
-					delete(e.Restore, id)
-					delete(e.Files, id)
-				}
-			}
-		}
-	}
-	m.Entries = slices.DeleteFunc(m.Entries, func(e *movedEntry) bool { return len(e.tasks) == 0 })
-	return gone
-}
-
 // find: the entry id listed under the list name; nil for none.
 func (m *movedOut) find(id, name string) *movedEntry {
 	for _, e := range m.Entries {
@@ -171,10 +145,11 @@ func (m *movedOut) find(id, name string) *movedEntry {
 // keepLeft: the Leave of the task store (taskfiles.Store.Leave): each task
 // a write of user's takes to another space is kept in the Moved out of the
 // space it leaves, as its file has it, an entry of its own; the tasks of a
-// list that moves whole one entry, of the list. A task that comes back
-// into a space by a move takes what that space kept of it away. Written
-// before the write's task files; the paths, for its commit.
-func (wk *Wiki) keepLeft(user Asker, left []taskfiles.Left) ([]string, error) {
+// list that moves whole one entry, of the list. Nothing a write brings
+// into a space takes an entry of it away: only a restore and Remove do.
+// Written before the write's task files; the paths, for its commit, and
+// how to put the files back as they were (Store.Leave).
+func (wk *Wiki) keepLeft(user Asker, left []taskfiles.Left) ([]string, func(), error) {
 	kept := map[Owner]*movedOut{}
 	var order []Owner
 	get := func(o Owner) (*movedOut, error) {
@@ -191,41 +166,49 @@ func (wk *Wiki) keepLeft(user Asker, left []taskfiles.Left) ([]string, error) {
 	at := wk.Timestamp()
 	wholes := map[string]*movedEntry{}
 	for _, l := range left {
-		to, err := get(l.To)
-		if err != nil {
-			return nil, err
-		}
-		to.drop(map[string]bool{strings.ToLower(l.Was.ID): true})
 		from, err := get(l.From)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		key := l.From.String() + "\x00" + l.List
 		e := wholes[key]
 		if e == nil || l.Whole == nil {
 			e = &movedEntry{ID: UUID4(), Kind: movedTask, List: l.List, Left: l.List, By: user.Name, At: at,
-				To: l.To.String(), ToList: l.ToList, Restore: map[string]string{}, Files: map[string][]string{}}
+				To: l.To.String(), ToList: l.ToList, Files: map[string][]string{}}
 			if l.Whole != nil {
-				e.Kind, e.Settings = movedList, maps.Clone(l.Whole.Settings)
+				e.Kind, e.Settings, e.Owners = movedList, maps.Clone(l.Whole.Settings), l.Whole.Owners()
 				wholes[key] = e
 			}
 			from.Entries = append(from.Entries, e)
 		}
 		e.tasks = append(e.tasks, l.Was)
-		e.Restore[l.Was.ID] = UUID4()
 		if files := wk.taskFilesNow(l.From, l.Was.ID); len(files) > 0 {
 			e.Files[l.Was.ID] = files
 		}
 	}
 	var paths []string
+	was := map[string][]byte{}
+	back := func() {
+		for _, path := range paths {
+			if raw, ok := was[path]; !ok {
+				_ = os.Remove(path)
+			} else if err := atomicfile.Write(path, string(raw)); err != nil {
+				Logf("%s can't be put back: %v", path, err)
+			}
+		}
+	}
 	for _, o := range order {
 		path := wk.movedOutPath(o)
+		if raw, err := os.ReadFile(path); err == nil {
+			was[path] = raw
+		}
 		if err := kept[o].write(path); err != nil {
-			return paths, err
+			back()
+			return nil, nil, err
 		}
 		paths = append(paths, path)
 	}
-	return paths, nil
+	return paths, back, nil
 }
 
 // taskFilesNow: the files of the task id in owner's folder as they lie on
@@ -358,15 +341,17 @@ func (wk *Wiki) movedOutFor(user Asker, ref, id string) (Owner, *movedOut, *move
 
 // RestoreMovedOut: user restores the entry id of the Moved out of the
 // list ref: its tasks, as they were when they left, come back into the
-// space as tasks of their own, each under the id the entry chose for it
-// (the task that moved keeps its id where it went, and the two go on
-// apart), its text's links to its files following it, its files copied
+// space as tasks of their own, each under a new id (the task that moved
+// keeps its id where it went, and the two go on apart), its maker kept,
+// its text's links to its files following it, its files copied
 // back from the space's history (restoreTaskFiles), the open ones on top
 // of the order. A task goes into the list it is listed under; where none
 // has that name now, a list that moved whole is made again with its
-// settings, as user's list, and a task's goes to its space's general (a
+// settings and owners, and a task's goes to its space's general (a
 // personal space's to the Inbox). One commit; the entry leaves Moved out
-// once the tasks are written (WriteBothThen). Returns the tasks restored.
+// once the tasks are written (WriteBothThen), so a kill between them leaves
+// it beside them, and a restore of it again makes a second copy, never
+// none. Returns the tasks restored.
 func (wk *Wiki) RestoreMovedOut(user Asker, ref, id, suffix string) ([]*Task, error) {
 	wk.TaskFiles.Lock()
 	defer wk.TaskFiles.Unlock()
@@ -378,18 +363,13 @@ func (wk *Wiki) RestoreMovedOut(user Asker, ref, id, suffix string) ([]*Task, er
 	if err != nil {
 		return nil, err
 	}
-	list, also, err := wk.movedOutTarget(user, owner, e)
+	list, also, err := wk.movedOutTarget(owner, e)
 	if err != nil {
 		return nil, err
 	}
-	existing := wk.TaskFiles.IDsLocked()
 	var restored, opened []*Task
 	for _, t := range e.tasks {
-		newID := e.Restore[t.ID]
-		if !UUID4RE.MatchString(newID) || existing[strings.ToLower(newID)] {
-			continue // restored already (a restore cut off), or no id to give it
-		}
-		old := t.Clone()
+		newID, old := UUID4(), t.Clone()
 		t.ID, t.Owner, t.List, t.SortOrder = newID, owner, list, nil
 		relinkTaskFiles(t, old.ID)
 		also = append(also, wk.restoreTaskFiles(user, owner, old.ID, newID, e.Files[old.ID])...)
@@ -414,13 +394,14 @@ func (wk *Wiki) RestoreMovedOut(user Asker, ref, id, suffix string) ([]*Task, er
 }
 
 // movedOutTarget: the list the tasks of the entry e of owner's Moved out
-// go to when user restores it, and the registry's path where it had to be
+// go to when it is restored, and the registry's path where it had to be
 // written for it: the list it is listed under where owner has one of that
 // name; else, of a list that moved whole, that list made again (its
-// settings, user its owner, as a list they make); of a task, the space's
+// settings, the owners it had, the space's owners managing it where none
+// of them is there now, as any list's); of a task, the space's
 // general, made when there is none (EnsureGeneralLocked), a personal
 // space's Inbox.
-func (wk *Wiki) movedOutTarget(user Asker, owner Owner, e *movedEntry) (string, []string, error) {
+func (wk *Wiki) movedOutTarget(owner Owner, e *movedEntry) (string, []string, error) {
 	reg, err := wk.TaskFiles.ReadListsStrict(owner)
 	if err != nil {
 		return "", nil, err
@@ -435,7 +416,7 @@ func (wk *Wiki) movedOutTarget(user Asker, owner Owner, e *movedEntry) (string, 
 			l.Settings = map[string]string{}
 		}
 		if !owner.Personal() {
-			l.SetOwners([]string{user.Name})
+			l.SetOwners(e.Owners)
 		}
 		reg.Lists = append(reg.Lists, l)
 		paths, err := wk.TaskFiles.WriteListsOf(owner, reg)
@@ -548,56 +529,6 @@ func (wk *Wiki) movedOutRenamed(owner Owner, old, name string) (string, error) {
 		return "", nil
 	}
 	return path, m.write(path)
-}
-
-// MendMovedOut: at start, what a space's Moved out keeps of a task that
-// is in that space (a move cut off by a kill after what was kept was
-// written, before the task left) or of one restored already (a restore
-// cut off before its entry went) goes; all in one commit by Zonewiki.
-func (wk *Wiki) MendMovedOut() {
-	if wk.Settings().Users == nil {
-		return
-	}
-	wk.TaskFiles.Lock()
-	defer wk.TaskFiles.Unlock()
-	ids := map[Owner]map[string]bool{}
-	every := wk.TaskFiles.EveryLocked()
-	var paths []string
-	for _, o := range wk.TaskFiles.EveryOwner() {
-		path := wk.movedOutPath(o)
-		if !Exists(path) {
-			continue
-		}
-		m, err := readMovedOut(path, o)
-		if err != nil {
-			Logf("%s can't be read: %v", path, err)
-			continue
-		}
-		if ids[o] == nil {
-			ids[o] = map[string]bool{}
-			for _, t := range every {
-				if t.Owner == o {
-					ids[o][strings.ToLower(t.ID)] = true
-				}
-			}
-		}
-		if !m.drop(ids[o]) {
-			continue
-		}
-		wk.TaskFiles.Hold()
-		if err := m.write(path); err != nil {
-			Logf("%s: %v", path, err)
-			continue
-		}
-		Logf("%s kept tasks that are in their space: taken out", path)
-		paths = append(paths, path)
-	}
-	wk.TaskFiles.Release()
-	if len(paths) > 0 {
-		if err := wk.GitCommit("", "Take from Moved out what is in its space", paths...); err != nil {
-			Logf("Moved out can't be committed: %v", err)
-		}
-	}
 }
 
 // MovedOutShown: the address (where there is no page) of the list ref,

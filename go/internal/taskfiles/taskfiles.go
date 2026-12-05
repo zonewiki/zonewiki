@@ -102,10 +102,11 @@ type Store struct {
 	// Leave: what is kept of the tasks the write in progress takes to
 	// another space (Leaves noted them), written before the first task
 	// file of the write, so that no kill leaves a task gone from its space
-	// with nothing kept there. The paths it wrote, for the write's commit;
-	// an error refuses the write before anything of it is written. nil:
-	// nothing is kept.
-	Leave func(user asker.Asker, left []Left) ([]string, error)
+	// with nothing kept there. The paths it wrote, for the write's commit,
+	// and how to put them back as they were (for a write that then fails
+	// before any task file is written); an error refuses the write before
+	// anything of it is written. nil: nothing is kept.
+	Leave func(user asker.Asker, left []Left) ([]string, func(), error)
 
 	// mu: one write at a time, from its read to its commit (Lock).
 	mu sync.Mutex
@@ -194,11 +195,11 @@ func (s *Store) Leaves(id string, from Owner, list string, whole *List) {
 
 // leave: Leave, by user, of the tasks Leaves noted that the write of active and
 // closed files under another owner than from, each as the file that holds
-// it has it now (heldNow); the paths it wrote. Readers wait from here
-// (Hold), as for the write's files.
-func (s *Store) leave(user asker.Asker, active, closed []*Task) ([]string, error) {
+// it has it now (heldNow); the paths it wrote and how to put them back
+// (Leave). Readers wait from here (Hold), as for the write's files.
+func (s *Store) leave(user asker.Asker, active, closed []*Task) ([]string, func(), error) {
 	if len(s.leaving) == 0 || s.Leave == nil {
-		return nil, nil
+		return nil, nil, nil
 	}
 	now := map[string]*Task{}
 	for _, t := range slices.Concat(active, closed) {
@@ -216,10 +217,22 @@ func (s *Store) leave(user asker.Asker, active, closed []*Task) ([]string, error
 	}
 	s.leaving = nil
 	if len(left) == 0 {
-		return nil, nil
+		return nil, nil, nil
 	}
 	s.Hold()
 	return s.Leave(user, left)
+}
+
+// leftBack: a write whose task files failed (err) before any was written
+// (wrote none past kept, what leave wrote) leaves nothing kept of a task
+// that didn't leave: what leave wrote is put back (back) and not committed.
+// The paths to commit.
+func leftBack(err error, kept, changed []string, back func()) []string {
+	if err == nil || back == nil || len(changed) > len(kept) {
+		return changed
+	}
+	back()
+	return changed[len(kept):]
 }
 
 // heldNow: the task id as owner's files hold it now (a copy, its Owner
@@ -1505,12 +1518,12 @@ func (s *Store) WriteOpenLocked(user asker.Asker, tasks []*Task, message string,
 	if err := s.MayWrite(user); err != nil {
 		return err
 	}
-	kept, err := s.leave(user, tasks, nil)
+	kept, back, err := s.leave(user, tasks, nil)
 	if err != nil {
 		return err
 	}
 	changed, err := s.writeOpenLocked(user, tasks)
-	changed = append(kept, changed...)
+	changed = leftBack(err, kept, append(kept, changed...), back)
 	_, cerr := s.CommitFiles(user, message, append(changed, also...))
 	return writeOrCommitErr(err, cerr)
 }
@@ -1555,7 +1568,7 @@ func (s *Store) writeBoth(user asker.Asker, active, closed []*Task, message stri
 	if err := s.MayWrite(user); err != nil {
 		return "", err
 	}
-	kept, err := s.leave(user, active, closed)
+	kept, back, err := s.leave(user, active, closed)
 	if err != nil {
 		return "", err
 	}
@@ -1573,6 +1586,7 @@ func (s *Store) writeBoth(user asker.Asker, active, closed []*Task, message stri
 			}
 		}
 	}
+	changed = leftBack(err, kept, changed, back)
 	if err == nil && then != nil {
 		var more []string
 		more, err = then()

@@ -188,3 +188,82 @@ def test_an_assistant_lists_and_restores_it(client, garden):
     assert "Restored" in done and "“Sow the beans”" in done, done
     assert "Nothing moved out" in tool("search_tasks", list="garden/seeds", status="moved_out")
     assert html.unescape(done).count("Sow the beans") == 1
+
+
+# ── Only a restore or Remove takes an entry out ─────────────────────────────
+
+
+def shed(client):
+    sign_in(client, "dave")
+    make_space(client, "shed", "everyone")
+    client.post("/tasks/new-list", data={"name": "box", "for": "group:shed"}, headers=HOST)
+
+
+def test_a_task_moved_back_keeps_its_entry_beside_it(client, garden):
+    """dave moves carol's task to shed, deletes carol's comment there as
+    shed's owner, and moves the task back: garden keeps the comment under
+    Moved out, beside the task; only a restore or Remove takes it out."""
+    shed(client)
+    t = garden["task"]
+    assert put_yes(client, t, {"list": "shed/box"}).status_code == 200
+    assert client.delete(f"/api/tasks/{t}/comments/{garden['comment']}", headers=HOST).status_code == 200
+    assert put_yes(client, t, {"list": "garden/seeds"}).status_code == 200
+    sign_in(client, "carol")
+    kept = moved_out(client, "garden/seeds")
+    assert "Soak them first" in all_task_text(garden["wiki"]), f"carol's comment is gone for good; Moved out: {kept}"
+
+
+def test_a_task_of_its_id_coming_in_takes_nothing_kept_away(client, garden):
+    """dave moves carol's task to shed, deletes it for good there, imports
+    a task of his under its id into shed and moves that into garden:
+    garden's entry of carol's task stays."""
+    shed(client)
+    t = garden["task"]
+    assert put_yes(client, t, {"list": "shed/box"}).status_code == 200
+    assert client.delete(f"/api/tasks/{t}", headers=HOST).status_code == 204
+    imp = client.post("/api/tasks/import", json={"file": [{"id": t, "title": "Nothing"}], "list": "shed/box"}, headers=HOST)
+    assert imp.status_code == 200 and imp.get_json()["added"] == 1, imp.get_data(as_text=True)
+    assert put_yes(client, t, {"list": "garden/seeds"}).status_code == 200
+    sign_in(client, "carol")
+    kept = moved_out(client, "garden/seeds")
+    assert "Sow the beans" in all_task_text(garden["wiki"]), f"carol's task is gone for good; Moved out: {kept}"
+
+
+def answers(client, ref, entry):
+    """What each door of Moved out answers about ref, ref's words taken out."""
+    got = client.get("/api/tasks/moved-out", query_string={"list": ref}, headers=HOST)
+    r = client.post("/api/tasks/moved-out/restore", json={"list": ref, "id": entry}, headers=HOST)
+    m = client.post("/api/tasks/moved-out/remove", json={"list": ref, "id": entry}, headers=HOST)
+    page = client.get("/tasks", query_string={"list": ref}, headers=HOST)
+    return [(x.status_code, x.get_data(as_text=True).replace(ref, "REF")) for x in (got, r, m, page)]
+
+
+def test_outsiders_and_visitors_get_what_a_list_there_isnt_gets(client, garden):
+    """alice, an admin not in garden, and a visitor signed out get from
+    every door of garden's Moved out what a list there isn't gets."""
+    shed(client)
+    assert put_yes(client, garden["task"], {"list": "shed/box"}).status_code == 200
+    sign_in(client, "carol")
+    entry, = moved_out(client, "garden/seeds")
+    sign_in(client, "alice")  # an admin, not in garden
+    hidden, none = answers(client, "garden/seeds", entry["id"]), answers(client, "nosuch/seeds", entry["id"])
+    for (h, n) in zip(hidden[:3], none[:3]):
+        assert h == n, (h, n)
+    assert "Sow the beans" not in str(hidden)
+    client.post("/logout", headers=HOST)
+    hidden, none = answers(client, "garden/seeds", entry["id"]), answers(client, "nosuch/seeds", entry["id"])
+    for (h, n) in zip(hidden[:3], none[:3]):
+        assert h == n, (h, n)
+    assert "Sow the beans" not in str(hidden)
+    assert (pathlib.Path(garden["wiki"]) / "spaces/garden/_tasks/movedout.json").exists()
+
+
+def test_an_entry_of_another_space_restores_nothing(client, garden):
+    """dave's own move out of shed has an entry in shed; dave, writing in
+    garden, sends that entry's id with garden's list: no such entry."""
+    shed(client)
+    t = client.post("/api/tasks", json={"title": "Dave's own", "list": "shed/box"}, headers=HOST).get_json()["id"]
+    assert put_yes(client, t, {"list": "garden/seeds"}).status_code == 200
+    entry, = moved_out(client, "shed/box")
+    r = client.post("/api/tasks/moved-out/restore", json={"list": "garden/seeds", "id": entry["id"]}, headers=HOST)
+    assert r.status_code == 404, r.get_data(as_text=True)
