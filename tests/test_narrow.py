@@ -810,6 +810,17 @@ def test_a_moved_pages_copies_have_their_past_in_the_new_space_alone(client, wik
     assert log == ["Rename plans to spaces/ops/plans"], log
 
 
+def test_the_old_name_of_a_page_renamed_inside_its_space_offers_no_restore(client, wiki):
+    """A rename inside one space is no delete: the old name offers no
+    Restore and is not in Deleted Pages, as a name never used isn't."""
+    assert rename(client, "spaces/dev/roadmap", "spaces/dev/road").status_code == 302
+    assert (wiki / "spaces/dev/road.md").exists()
+    resp = client.get("/page/spaces/dev/roadmap", headers=HOST)
+    assert "restore-deleted" not in resp.get_data(as_text=True)
+    assert resp.status_code == client.get("/page/spaces/dev/nothere", headers=HOST).status_code
+    assert "spaces/dev/roadmap" not in deleted_pages(client)
+
+
 # ── What a move says to whom ────────────────────────────────────────────────
 
 SUMMARY = "ocelot reasons"        # the mover's words, for who sees both spaces alone
