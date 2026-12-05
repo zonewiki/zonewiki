@@ -663,6 +663,91 @@ def test_a_page_back_or_made_again_at_its_old_name_is_not_deleted(client, wiki):
     assert "spaces/ops/run" not in deleted_pages(client)
 
 
+def committed(wiki, rev="HEAD"):
+    """The files a commit changed."""
+    return set(git(wiki, "show", "--name-only", "--format=", rev).split())
+
+
+def test_a_page_moved_out_of_the_main_space_takes_its_files_along(client, wiki):
+    """The main space's uploads (the top _assets/) go along as a space's do:
+    copied into the space the page enters, in the move's commit, the link
+    re-pointed, the file kept in the main space for its other pages. A link
+    to another site's _assets/ is no upload of the wiki's."""
+    (wiki / "_assets").mkdir(exist_ok=True)
+    (wiki / "_assets/photo.png").write_bytes(b"main's photo")
+    (wiki / "plans.md").write_text("# Plans\n\n![photo](/_assets/photo.png) ![far](https://example.com/_assets/photo.png)\n")
+    git(wiki, "add", "-A")
+    git(wiki, "commit", "-qm", "A photo")
+    assert moved(client, "plans", "spaces/dev/plans").headers["Location"] == "/page/spaces/dev/plans"
+    text = (wiki / "spaces/dev/plans.md").read_text()
+    assert "![photo](/spaces/dev/_assets/photo.png)" in text and "](https://example.com/_assets/photo.png)" in text, text
+    assert (wiki / "spaces/dev/_assets/photo.png").read_bytes() == b"main's photo"
+    assert (wiki / "_assets/photo.png").read_bytes() == b"main's photo"
+    assert {"plans.md", "spaces/dev/plans.md", "spaces/dev/_assets/photo.png"} <= committed(wiki)
+    assert git(wiki, "status", "--porcelain") == ""
+
+
+def test_a_folder_moved_out_of_the_main_space_takes_every_pages_files_along(client, wiki):
+    """A folder's move copies what each of its pages shows, all in its one commit."""
+    (wiki / "_assets").mkdir(exist_ok=True)
+    (wiki / "_assets/a.png").write_bytes(b"a")
+    (wiki / "_assets/b.png").write_bytes(b"b")
+    (wiki / "notes/a.md").write_text("# A\n\n![a](/_assets/a.png)\n")
+    (wiki / "notes/b.md").write_text("# B\n\n![b](/_assets/b.png)\n")
+    git(wiki, "add", "-A")
+    git(wiki, "commit", "-qm", "Photos")
+    out = mcp(client, "alice", "rename_page", slug="notes/", new_slug="spaces/dev/notes")
+    out = mcp(client, "alice", "rename_page", slug="notes/", new_slug="spaces/dev/notes", confirm=confirm_of(out))
+    assert (wiki / "spaces/dev/notes/a.md").exists(), out
+    assert "](/spaces/dev/_assets/a.png)" in (wiki / "spaces/dev/notes/a.md").read_text()
+    assert "](/spaces/dev/_assets/b.png)" in (wiki / "spaces/dev/notes/b.md").read_text()
+    assert {"spaces/dev/_assets/a.png", "spaces/dev/_assets/b.png", "spaces/dev/notes/a.md"} <= committed(wiki)
+    assert (wiki / "_assets/a.png").exists() and (wiki / "_assets/b.png").exists()
+
+
+def test_a_page_takes_along_only_the_files_of_the_space_it_leaves(client, wiki):
+    """A file of any other space than the one the page leaves isn't copied:
+    its link stays as it was, and nothing of that space is written."""
+    for f in ("_assets/m.png", "spaces/ops/_assets/o.png", "spaces/dev/_assets/d.png"):
+        (wiki / f).parent.mkdir(parents=True, exist_ok=True)
+        (wiki / f).write_bytes(f.encode())
+    shows = "![m](/_assets/m.png) ![o](/spaces/ops/_assets/o.png) ![d](/spaces/dev/_assets/d.png)\n"
+    (wiki / "spaces/dev/plans.md").write_text("# Plans\n\n" + shows)
+    (wiki / "plans.md").write_text("# Plans\n\n" + shows)
+    git(wiki, "add", "-A")
+    git(wiki, "commit", "-qm", "Photos")
+    assert moved(client, "spaces/dev/plans", "spaces/~alice/plans").status_code == 302
+    assert (wiki / "spaces/~alice/plans.md").read_text() == "# Plans\n\n" + shows.replace("/spaces/dev/", "/spaces/~alice/")
+    assert sorted(p.name for p in (wiki / "spaces/~alice/_assets").iterdir()) == ["d.png"]
+    assert moved(client, "plans", "spaces/ops/plans").status_code == 302
+    assert (wiki / "spaces/ops/plans.md").read_text() == "# Plans\n\n" + shows.replace("/_assets/m.png", "/spaces/ops/_assets/m.png")
+    assert sorted(p.name for p in (wiki / "spaces/ops/_assets").iterdir()) == ["m.png", "o.png"]
+    assert not (wiki / "spaces/ops/_assets/d.png").exists()
+
+
+def test_a_moved_pages_copies_have_their_past_in_the_new_space_alone(client, wiki):
+    """From a main space bob isn't in into ops, where he is: he opens the
+    copy, and its past starts at the move; the file it was copied from,
+    and the commit that brought that in, stay the main space's."""
+    (wiki / ".zone/spaces/main").write_text("members = alice, carol:owns\n")
+    (wiki / "_assets").mkdir(exist_ok=True)
+    (wiki / "_assets/photo.png").write_bytes(b"main's photo")
+    (wiki / "plans.md").write_text("# Plans\n\n![photo](/_assets/photo.png)\n")
+    git(wiki, "add", "-A")
+    git(wiki, "commit", "-qm", "The photo from the trip")
+    sign_in(client, "bob")
+    assert until(lambda: client.get("/page/plans", headers=HOST).status_code == 404)
+    sign_in(client, "alice")
+    assert moved(client, "plans", "spaces/ops/plans").headers["Location"] == "/page/spaces/ops/plans"
+    sign_in(client, "bob")
+    assert client.get("/spaces/ops/_assets/photo.png", headers=HOST).data == b"main's photo"
+    assert client.get("/_assets/photo.png", headers=HOST).status_code == 404
+    for text in (client.get("/changes", headers=HOST).get_data(as_text=True), mcp(client, "bob", "history")):
+        assert "spaces/ops/_assets/photo.png" in text and "The photo from the trip" not in text, text
+    log = git(wiki, "log", "--format=%s", "--", "spaces/ops/_assets/photo.png").splitlines()
+    assert log == ["Rename plans to spaces/ops/plans"], log
+
+
 # ── New pages ───────────────────────────────────────────────────────────────
 
 def test_a_link_to_a_page_that_isnt_there_offers_its_space_where_she_writes(client, wiki):

@@ -1532,3 +1532,43 @@ func TestALinkThatCantBeRepointedIsToldOnlyWhereTheMoverSees(t *testing.T) {
 		}
 	}
 }
+
+// A page moving out of the main space takes its files along once each: a
+// file linked twice is one copy, one already there with the same bytes is
+// no new one, a name taken by a different file (or by another of the
+// page's copies) gets a number, and a link in code stays as written.
+func TestAMovingPagesFilesGoAlongOnceEachUnderNamesFreeThere(t *testing.T) {
+	wk := moveWiki(t)
+	for rel, data := range map[string]string{"_assets/a.png": "a", "_assets/b.png": "b", "_assets/b-2.png": "b2",
+		"spaces/dev/_assets/a.png": "a", "spaces/dev/_assets/b.png": "not b"} {
+		path := filepath.Join(wk.Cfg.Data, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(path), 0o777); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(data), 0o666); err != nil {
+			t.Fatal(err)
+		}
+	}
+	text := "![a](/_assets/a.png) ![again](/_assets/a.png) ![b](/_assets/b.png) ![b2](/_assets/b-2.png) `/_assets/a.png`\n"
+	copies, out, err := wk.takenUploads("x", "spaces/dev/x", text)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "![a](/spaces/dev/_assets/a.png) ![again](/spaces/dev/_assets/a.png) ![b](/spaces/dev/_assets/b-2.png) " +
+		"![b2](/spaces/dev/_assets/b-2-2.png) `/_assets/a.png`\n"
+	if out != want {
+		t.Errorf("the text: %q, want %q", out, want)
+	}
+	var got []string
+	for _, c := range copies {
+		rel, _ := filepath.Rel(wk.Cfg.Data, c.dest)
+		got = append(got, fmt.Sprintf("%s=%s:%v", filepath.ToSlash(rel), c.data, c.there))
+	}
+	if w := []string{"spaces/dev/_assets/a.png=a:true", "spaces/dev/_assets/b-2.png=b:false", "spaces/dev/_assets/b-2-2.png=b2:false"}; !slices.Equal(got, w) {
+		t.Errorf("the copies: %q, want %q", got, w)
+	}
+	// Within one space, nothing goes anywhere.
+	if copies, out, err := wk.takenUploads("x", "y", text); err != nil || len(copies) != 0 || out != text {
+		t.Errorf("a rename in the main space: %v %q %v", copies, out, err)
+	}
+}

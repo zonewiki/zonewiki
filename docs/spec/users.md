@@ -1328,7 +1328,7 @@ A private page shows 🔒 (`.lock`) beside its title, in the search modal's page
 **Make shared…** (the ⋯ menu of your own private page, `ShareTargets` in `go/internal/wiki/private.go`, `#page-privacy-dialog`) moves it out of your folder (`spaces/~alice/notes/x` → `notes/x`).
 In a group, the entry is **Share…** and offers your groups' folders too (Share… under Group pages, below).
 The dialog says where it goes and that everyone who uses the wiki then sees and changes it,
-and submits the ordinary rename (`POST /rename/<slug>` with `from=page`: links re-point on the pages and in the tasks whose readers all see where it went (Links in `docs/spec/editor.md`), the uploads it shows are copied to `_assets/` (Private uploads, below), one commit `Rename <old> to <new>`; a refusal comes back in the Rename dialog; a place whose name is taken isn't offered).
+and submits the ordinary rename (`POST /rename/<slug>` with `from=page`: links re-point on the pages and in the tasks whose readers all see where it went (Links in `docs/spec/editor.md`), the uploads it shows of the space it leaves are copied to `_assets/` (Private uploads, below), one commit `Rename <old> to <new>`; a refusal comes back in the Rename dialog; a place whose name is taken isn't offered).
 Not offered without users, for a shared page, another user's page, the wiki's home or a private home, or a note (Move to wiki takes those out of the folder).
 Links never have to be unlinked: they follow on every page and in every task whose readers all see where the page went, so a move *out* of a private folder re-points the links of the shared pages that linked to it (marked 🔒 for you, below) and those on your own pages and in your tasks, in the rename's one commit (Who may move a page to another space, below).
 
@@ -1363,10 +1363,13 @@ a shared page's uploads go to `_assets/` as before.
 A file sent for a page in a place that isn't yours (another user's private folder, a group's you aren't in, the main space when you aren't in it, one your assistant's connection wasn't given) is refused, 404 with which folders are yours (`UploadPlace`), whether or not the page is there: kept anywhere else it would be seen by others than whoever sent it for that page meant.
 `GET /_assets/<file>` serves `_assets/<file>` (a file straight in it, no subfolder), and `GET /spaces/~<user>/_assets/<file>` only to that user (404 for anyone else, and for any other subfolder; `serveSpaceUpload`, the one route of a user's and a group's uploads, takes the `~` as written or as `%7E`).
 
-**A page taken out of your folder takes the uploads it shows with it** (`shareUploads`, in the rename's commit): each `/spaces/~<you>/_assets/<file>` it links,
+**A page that moves to another space takes the uploads it shows with it** (`shareUploads`, in the move's commit): each upload of the space it leaves that it links (`/spaces/~<you>/_assets/<file>`, `/spaces/<group>/_assets/<file>`, the main space's `/_assets/<file>`; `OwnUploadRE`),
 outside code,
-is copied to `_assets/` (your other pages keep their own; a name taken by a different file there gets `-2`, `-3` …) and the page points at the copy.
-A file goes only where the page goes: a page moved into a group's folder takes its files to the group's `_assets/`, and one taken into a private folder (by an admin, or back by whoever shared it) to that folder's, never to the shared `_assets/`.
+is copied to the uploads of the space it enters (the other pages of the space it left keep theirs; a name taken by a different file there gets `-2`, `-3` …) and the page points at the copy.
+A file goes only where the page goes: a page moved into a group's folder takes its files to the group's `_assets/`, and one taken into a private folder to that folder's, never to the shared `_assets/`.
+A link to an upload of any other space than the one it leaves stays as it is, and nothing of that space is copied; a link to another site's `/_assets/` is no upload.
+The copy is a new file of the space it entered: its history starts with the move, and the file it was copied from keeps its past in the space it left.
+A copy that can't be made (something in the way where it goes, a full disk) is said in the log, the copies made taken away again; the page then keeps its links to the files of the space it left.
 
 ### What "private" means
 
@@ -1663,7 +1666,7 @@ To the others the link is its words.
 Uploads for a group's page are the group's: the file is kept in `spaces/<group>/_assets/` (`UploadPlace`, `uploadDir`; URL `/spaces/<group>/_assets/<file>`) and served to its members only, 404 for anyone else and for any other subfolder (`serveSpaceUpload`);
 an assistant reads and adds them with `read_file` and `upload_file` (`page`), or over HTTP with its user's token.
 A file for a page of a group you aren't in is refused, as for another user's private page (Private uploads, above).
-A page that leaves the folder takes the uploads it shows with it (`shareUploads`), as one that leaves a private folder does: to `_assets/` for everyone, to another group's or a private folder's `_assets/` when it goes there (a move to fewer), never to more people than the page.
+A page that leaves the folder takes copies of the group's uploads it shows with it (`shareUploads`), as one that leaves a private folder or the main space does: to `_assets/` for everyone, to another group's or a private folder's `_assets/` when it goes there, never to more people than the page (Private uploads, above).
 
 ### A group's search, guides and tasks
 
