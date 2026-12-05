@@ -1,5 +1,8 @@
+// Part of the upgrade to spaces (the upgrade_*.go files): it runs once per
+// wiki, at the start that upgrades it, and is frozen but for fixes.
+//
 // The spaces' files the move into spaces/ writes (The move into spaces/ in
-// docs/spec/deployment.md; spacesmove.go says which wiki is moved): before the
+// docs/spec/deployment.md; upgrade_spaces.go says which wiki is moved): before the
 // first folder moves, a space's file for each group's folder that moves,
 // .zone/spaces/<group> with @<group>:writes and the group's owners as its
 // owners (none where it had none: not the admins, who would then read it),

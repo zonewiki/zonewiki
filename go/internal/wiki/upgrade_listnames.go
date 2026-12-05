@@ -1,3 +1,6 @@
+// Part of the upgrade to spaces (the upgrade_*.go files): it runs once per
+// wiki, at the start that upgrades it, and is frozen but for fixes.
+//
 // The task lists named by their addresses at the upgrade to spaces (A
 // list's address in docs/spec/tasks.md). Before it a plain name in a pin,
 // a /tasks?list= link and an embed on one's own private page meant one's

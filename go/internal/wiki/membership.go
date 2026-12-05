@@ -957,7 +957,7 @@ func (wk *Wiki) StraySpaces() []string {
 
 // seenAtUpgrade: user sees what is kept in p, as the upgrade to spaces
 // judges it when it names the task lists by their addresses
-// (listnames.go): who reads it once the move is made. The spaces' files
+// (upgrade_listnames.go): who reads it once the move is made. The spaces' files
 // the move writes may not be there yet (its dry run): a space without
 // one is judged by the list the move writes into it, the main space's
 // first list (mainFirstList: no disabled user) and a group's space its
@@ -976,7 +976,7 @@ func (p Place) seenAtUpgrade(wk *Wiki, user string) bool {
 
 // seenBeforeUpgrade: user saw what is kept in p before the upgrade to
 // spaces, by the rule then, whatever the spaces' files the move writes
-// take in (listnames.go): the shared wiki every user who can sign in, a
+// take in (upgrade_listnames.go): the shared wiki every user who can sign in, a
 // group's folder who is in the group (MemberOf), not its owner who isn't,
 // and a private folder its user.
 func (p Place) seenBeforeUpgrade(wk *Wiki, user string) bool {

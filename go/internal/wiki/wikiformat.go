@@ -22,7 +22,7 @@ import (
 // revert of the commit takes back both, and a Zonewiki that knows only an
 // older format refuses the wiki instead of misreading it (checkWikiFormat).
 // Format 1 is the first; 2 (spacesFormat): with users, a user's and a
-// group's pages are in spaces/, not in private/ and groups/ (spacesmove.go).
+// group's pages are in spaces/, not in private/ and groups/ (upgrade_spaces.go).
 const WikiFormat = spacesFormat
 
 // firstFormat: the format a wiki without users is noted as when it is new

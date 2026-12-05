@@ -1,3 +1,6 @@
+// Tests of the upgrade to spaces (the upgrade_*.go files), which runs once
+// per wiki, at the start that upgrades it, and is frozen but for fixes.
+
 package wiki
 
 import (

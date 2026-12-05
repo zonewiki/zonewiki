@@ -1,4 +1,7 @@
-// The move into spaces/'s steps (spacesmove.go says which wiki is moved
+// Part of the upgrade to spaces (the upgrade_*.go files): it runs once per
+// wiki, at the start that upgrades it, and is frozen but for fixes.
+//
+// The move into spaces/'s steps (upgrade_spaces.go says which wiki is moved
 // and when): the pages' new texts worked out before anything changes,
 // then, each done again by a start that finds the journal, the format on
 // disk, the folders moved (whole, or file by file into a place's folder
@@ -31,7 +34,7 @@ import (
 // which a start that finds the journal does again, done or not: the format
 // on disk first, then the spaces' files (writeSpaceFiles), the folders,
 // the pages, the tasks and the pins (named by their lists' addresses:
-// listnames.go), .zone/, the tasks' files, the commit, and the journal
+// upgrade_listnames.go), .zone/, the tasks' files, the commit, and the journal
 // removed once the commit is there.
 func (wk *Wiki) spacesSteps(m *spacesMove) []func() error {
 	return []func() error{
@@ -189,7 +192,7 @@ func (m *spacesMove) newTexts(wk *Wiki) error {
 			m.Pages[to+".md"], m.Before[to+".md"] = n, textHash(text)
 		}
 	}
-	// The task lists named by their addresses (listnames.go), on the texts
+	// The task lists named by their addresses (upgrade_listnames.go), on the texts
 	// with their links re-pointed, each page read in its space after the
 	// move; and the pins and the tasks' texts. Only by the upgrade from an
 	// earlier format: a wiki in format 2 (a move due, its first users came

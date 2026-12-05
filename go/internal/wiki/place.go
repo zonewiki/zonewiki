@@ -85,7 +85,7 @@ var keptDirs = SpacesDir + "|" + strings.Join(closedDirs, "|")
 // FormerUsersFolder, FormerGroupsFolder: the folders at the wiki's top
 // where, before spaces/, a user's pages were kept (private/<user>/) and a
 // group's (groups/<group>/), by their names: for the start that moves what
-// is there into spaces/ (spacesmove.go) and names what it leaves. No
+// is there into spaces/ (upgrade_spaces.go) and names what it leaves. No
 // place's folder: with users what lies there is no one's (closedDirs).
 func FormerUsersFolder() string { return closedPrivate }
 
@@ -116,7 +116,7 @@ func FormerIndexFolder() string { return closedGroups }
 // folder's _assets/: group 1 what is before it (nothing, or a character
 // no path holds), group 2 the folder of folders (private or groups), group
 // 3 the folder's name. The move into spaces/ re-points such links to the
-// folder's new place (spacesmove.go).
+// folder's new place (upgrade_spaces.go).
 var FormerUploadRE = regexp.MustCompile(`(^|[^\p{L}\p{N}\p{M}_./~%-])/(` + strings.Join(closedDirs, "|") + `)/([a-z0-9-]+)/_assets/`)
 
 // SpacesFolder: the folder that holds the users' and the groups' folders

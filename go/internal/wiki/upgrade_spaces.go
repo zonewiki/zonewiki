@@ -1,3 +1,6 @@
+// Part of the upgrade to spaces (the upgrade_*.go files): it runs once per
+// wiki, at the start that upgrades it, and is frozen but for fixes.
+//
 // The move into spaces/ (The move into spaces/ in docs/spec/deployment.md):
 // before spaces/, a user's pages were kept in private/<user>/ and a group's
 // in groups/<group>/. A start of a wiki with users in that layout moves
@@ -5,7 +8,7 @@
 // spaces/<group>/) with all that is in it, re-points the links to its
 // pages as a rename does and the links to its files, follows it with what
 // .zone/ keeps by a page's path, and commits it all in one commit by
-// Zonewiki, which holds the new format (spacessteps.go). What a user had
+// Zonewiki, which holds the new format (upgrade_steps.go). What a user had
 // uncommitted in their folder is committed first, in their name.
 //
 // Which wiki is in that layout is planSpacesMove's rule, by the format on
@@ -49,7 +52,7 @@ const spacesFormat = 2
 // its path after the move) and a hash of the text it had (Before), and the
 // pages found changed since the move began, kept as they are (Kept), the
 // member list each moved group's space's file gets where it has none
-// (Spaces: the space's name → its entries as written; spacesmovefiles.go),
+// (Spaces: the space's name → its entries as written; upgrade_spacefiles.go),
 // the tasks of the folders that move whose files lie in the main space's
 // _tasks/files/ (TaskFiles: the task's id → the folder in spaces/ its
 // files go to, with its task: taskFilesToSpaces), and the move's commit
@@ -70,7 +73,7 @@ type spacesMove struct {
 	Commit    string               `json:"commit,omitempty"`
 	Upgrade   bool                 `json:"upgrade,omitempty"` // begun by a start that read a format before spacesFormat
 	TaskFiles map[string]string    `json:"task_files,omitempty"`
-	Lists     []string             `json:"lists,omitempty"`       // the pages whose list names it names by their addresses (listnames.go)
+	Lists     []string             `json:"lists,omitempty"`       // the pages whose list names it names by their addresses (upgrade_listnames.go)
 	Pins      map[string][]string  `json:"pins,omitempty"`        // each user's pins named by their lists' addresses, where they change
 	Tasks     map[string]namedText `json:"named_tasks,omitempty"` // the tasks' texts whose links name lists by their addresses
 	Look      []string             `json:"look,omitempty"`        // the pages and tasks whose list names stay, for a look

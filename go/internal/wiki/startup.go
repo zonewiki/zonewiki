@@ -75,7 +75,7 @@ func (wk *Wiki) MakeReady(format int) {
 	NoDeltaForUploads(wk.Cfg.Data)
 	wk.mainSpaceOfNewWiki(format)
 	// private/ and groups/ into spaces/, before anything is written there
-	// (spacesmove.go); what stops it says what to rename.
+	// (upgrade_spaces.go); what stops it says what to rename.
 	format, err := wk.MoveToSpaces(format)
 	if err != nil {
 		Fatal(err)

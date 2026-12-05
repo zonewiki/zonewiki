@@ -439,7 +439,7 @@ func holdsPage(dir string) bool {
 // what lies in private/ or groups/ from before spaces/ (inFormerFolders),
 // which no one sees: written and committed, it would be read in the
 // history by its former place's people. The move into spaces/ itself
-// (spacesmove.go) reads IterPages.
+// (upgrade_spaces.go) reads IterPages.
 func (wk *Wiki) pagesToRewrite() []PageFile {
 	return slices.DeleteFunc(wk.IterPages(), func(p PageFile) bool { return wk.inFormerFolders(p.Slug) })
 }
