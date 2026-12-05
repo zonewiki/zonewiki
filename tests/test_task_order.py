@@ -386,7 +386,7 @@ def test_a_drag_in_one_space_writes_no_other_spaces_file(client, team):
     are: the unplaced are placed in the space of the tasks moved alone."""
     a = _new(client, "A", list="team", position="bottom")["id"]
     b = _new(client, "B", list="team", position="bottom")["id"]
-    _new(client, "Code", list="code")
+    _new(client, "Code", list="dev/code")
     path = team / "spaces/dev/_tasks/lists/code/tasks.json"
     path.write_text(re.sub(r'"sort_order": [-0-9.e]+', '"sort_order": null', path.read_text()))
     _git(team, "add", "-A")
@@ -408,7 +408,7 @@ def test_a_closed_task_that_changes_its_space_goes_on_top_when_reopened(client, 
     for t in ("M1", "M2"):
         _new(client, t, list="team", position="bottom")
     for t in ("C1", "C2", "C3", "C4", "C5", "C6"):
-        _new(client, t, list="code", position="bottom")
+        _new(client, t, list="dev/code", position="bottom")
     c5, c6 = _tasks(client)["C5"], _tasks(client)["C6"]
     for t in (c5, c6):
         assert client.put(f"/api/tasks/{t['id']}", json={"completed": True}, headers=HOST).status_code == 200
@@ -419,7 +419,7 @@ def test_a_closed_task_that_changes_its_space_goes_on_top_when_reopened(client, 
     assert _ranked_in(client, "") == ["C6", "M1", "M2"]
     # A list moved to another space takes its closed tasks along, out of its old order.
     _sign_in(client, "alice")
-    assert client.post("/tasks/list-for", data={"list": "code", "for": ""}, headers=HOST).status_code == 302
+    assert client.post("/tasks/list-for", data={"list": "dev/code", "for": ""}, headers=HOST).status_code == 302
     resp = client.post("/api/tasks/batch-complete", json={"ids": [c5["id"]], "completed": False}, headers=HOST)
     assert resp.status_code == 200, resp.get_json()
     assert _ranked_in(client, "")[0] == "C5"
@@ -428,7 +428,7 @@ def test_a_closed_task_that_changes_its_space_goes_on_top_when_reopened(client, 
 def test_a_hidden_neighbour_answers_as_no_task(client, team):
     """A task bob doesn't see, named as a neighbour or a position, answers
     as an id no task has, by every door that places a task."""
-    hidden = _new(client, "Alice's code", list="code")["id"]
+    hidden = _new(client, "Alice's code", list="dev/code")["id"]
     _sign_in(client, "bob")
     mine = _new(client, "Bob's", list="team")["id"]
     answers = []
@@ -449,8 +449,8 @@ def test_the_next_copy_of_a_task_moved_and_closed_is_on_top_of_its_new_space(cli
     for t in ("M1", "M2"):
         _new(client, t, list="team", position="bottom")
     for i in range(8):
-        _new(client, f"C{i}", list="code", position="bottom")
-    weekly = _new(client, "Weekly", list="code", position="bottom", due_date="2099-01-05", rec_type="weekly", rec_interval=1)
+        _new(client, f"C{i}", list="dev/code", position="bottom")
+    weekly = _new(client, "Weekly", list="dev/code", position="bottom", due_date="2099-01-05", rec_type="weekly", rec_interval=1)
     resp = client.put(f"/api/tasks/{weekly['id']}", json={"list": "team", **close}, headers=HOST)
     assert resp.status_code == 200, resp.get_json()
     copies = [t for t in client.get("/api/tasks", headers=HOST).get_json() if t.get("spawned_from") == weekly["id"]]
@@ -479,14 +479,14 @@ def test_a_closed_task_keeps_its_number_in_its_space_and_loses_it_leaving(client
     assert client.post("/tasks/new-list", data={"name": "code2", "for": "group:dev"}, headers=HOST).status_code == 302
     for t in ("M1", "M2"):
         _new(client, t, list="team", position="bottom")
-    ids = {t: _new(client, t, list="code", position="bottom")["id"] for t in ("C1", "C2", "C3", "C4")}
+    ids = {t: _new(client, t, list="dev/code", position="bottom")["id"] for t in ("C1", "C2", "C3", "C4")}
     for t in ("C3", "C4"):
         assert client.put(f"/api/tasks/{ids[t]}", json={"wont_do": True}, headers=HOST).status_code == 200
     kept = _kept(team, ids["C3"])["sort_order"]
     assert kept is not None
-    assert client.put(f"/api/tasks/{ids['C3']}", json={"list": "code2"}, headers=HOST).status_code == 200
+    assert client.put(f"/api/tasks/{ids['C3']}", json={"list": "dev/code2"}, headers=HOST).status_code == 200
     assert _kept(team, ids["C3"])["sort_order"] == kept
-    resp = client.post("/api/tasks/batch-update", json={"tasks": [{"id": ids["C3"], "list": "code"}, {"id": ids["C4"], "list": "team"}]}, headers=HOST)
+    resp = client.post("/api/tasks/batch-update", json={"tasks": [{"id": ids["C3"], "list": "dev/code"}, {"id": ids["C4"], "list": "team"}]}, headers=HOST)
     assert resp.status_code == 200, resp.get_json()
     assert _kept(team, ids["C3"])["sort_order"] == kept and _kept(team, ids["C4"])["sort_order"] is None
     _sign_in(client, "bob")

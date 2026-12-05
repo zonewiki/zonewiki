@@ -292,8 +292,8 @@ def test_a_general_made_by_a_members_list_delete_is_not_theirs(client, garden):
     came from: later deletes, restores and imports put others' tasks there."""
     sign_in(client, "dave")
     assert client.post("/tasks/new-list", data={"name": "mine", "for": "group:garden"}, headers=HOST).status_code == 302
-    assert client.post("/api/tasks", json={"title": "Water", "list": "mine"}, headers=HOST).status_code == 201
-    assert client.post("/tasks/delete-list", data={"list": "mine", "to": ""}, headers=HOST).status_code == 302
+    assert client.post("/api/tasks", json={"title": "Water", "list": "garden/mine"}, headers=HOST).status_code == 201
+    assert client.post("/tasks/delete-list", data={"list": "garden/mine", "to": ""}, headers=HOST).status_code == 302
     general = next(l for l in space_registry(garden["wiki"])["lists"] if l["name"] == "general")
     assert "owners" not in general, general
     resp = client.post("/api/tasks/settings", json={"list": "garden/general", "set": {"limit": "3"}}, headers=HOST)
