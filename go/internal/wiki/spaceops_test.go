@@ -469,6 +469,28 @@ func endIt(t *testing.T, wk *Wiki, user Asker, name, pages, to, folder string) (
 	return wk.EndSpaceOp(user, name, pages, to, folder, wk.EndSpaceYes(user, name, pages, to, folder))
 }
 
+// The question Restore the space asks names whom its row under Ended
+// shows: the same people for every kind of entry, a disabled member
+// (carol, in dev) and a viewer (vera) among them.
+func TestRestoreAsksOfWhomItsEndedRowShows(t *testing.T) {
+	t.Parallel()
+	for _, list := range []string{"alice:owns, everyone", "alice:owns, admins", "@dev:owns, bob", "@product:owns", "alice:owns, vera, carol"} {
+		wk := opsWiki(t)
+		writeSpace(t, wk, "yard", "title = Yard\nended = yes\nmembers = "+list+"\n")
+		wk.takeSpacesNow()
+		sp, _ := wk.Space("yard")
+		ask, _ := wk.restoreAsk(sp)
+		rows := wk.EndedSpaces(AsUser("alice"))
+		i := slices.IndexFunc(rows, func(r SpaceShown) bool { return r.Name == "yard" })
+		if i < 0 {
+			t.Fatalf("%s: no row under Ended", list)
+		}
+		if want := msgSpaceRestoreAsk.With("Yard", peopleSaid(rows[i].People)); ask.String() != want.String() {
+			t.Errorf("%s: asks %q, its row shows %v", list, ask, rows[i].People)
+		}
+	}
+}
+
 func TestASpaceEndedIsClosedAndKeepsItsName(t *testing.T) {
 	t.Parallel()
 	wk := opsWiki(t)
