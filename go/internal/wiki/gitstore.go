@@ -624,7 +624,7 @@ func ExcludeState(wiki string) { excludeFromGit(wiki, "/"+StateDirName+"/*") }
 
 // untrackMessage: the subject of Zonewiki's commit that stops git keeping
 // .zone/ (untrackState); Changes tells it in these words (ownStateCommit).
-const untrackMessage = "Stop keeping Zonewiki's own files in git"
+var untrackMessage = ownFilesUntracked.Say()
 
 // untrackState: what git tracks in .zone/ despite the exclude (a wiki
 // begun on an early build, or a git add -f by hand) is untracked, the files

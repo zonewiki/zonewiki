@@ -359,7 +359,7 @@ func (wk *Wiki) noteSpacesFormat(format int) error {
 		return fmt.Errorf("%s can't be written (%v), and with users the wiki's files must say format %d before anything is written "+
 			"in spaces/: mend that (the file's folder, its owner, the disk) and start again", FormatFileName, err, spacesFormat)
 	}
-	_ = wk.GitCommit("", "Note the format of the wiki's files", path)
+	_ = wk.GitCommit("", formatNoted.Say(), path)
 	return nil
 }
 

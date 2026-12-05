@@ -380,7 +380,7 @@ func (tl *Tools) replaceInPages(args jsonobj.Obj, base string, user asker.Asker)
 	// the pages of them they may see, and how many there were in all would
 	// tell of the others.
 	find := strconv.Quote(wiki.CutRunes(spec.find, 60, "…"))
-	msg, err := commitMsg("Replace "+find, args)
+	msg, err := commitMsg(wiki.PagesReplaced.Say(find), args)
 	if err != nil {
 		return "", err
 	}

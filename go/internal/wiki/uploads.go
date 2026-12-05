@@ -581,7 +581,7 @@ func (wk *Wiki) StoreUpload(user Asker, owner Place, filename string, src io.Rea
 	}
 	wk.added(size)
 	// Written; a commit that fails is said, as for any write (NotCommitted).
-	return NotCommitted(wk.GitCommit(user.Name, "Upload "+name+via, dest))
+	return NotCommitted(wk.GitCommit(user.Name, fileUploaded.Say(name)+via, dest))
 }
 
 // FreeUploadName: filename, or with a number before its extension

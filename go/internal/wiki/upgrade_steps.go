@@ -346,9 +346,9 @@ func (s uncommittedSave) message() string {
 	case len(s.files) == 1:
 		return CommitMessage(s.files[0])
 	case s.user != "":
-		return "Save " + strconv.Itoa(len(s.files)) + " files in " + s.dir
+		return filesSaved.Say(strconv.Itoa(len(s.files)), s.dir)
 	}
-	return "Save " + strconv.Itoa(len(s.files)) + " files before moving the folders into spaces/"
+	return savedBeforeMove.Say(strconv.Itoa(len(s.files)))
 }
 
 // uncommittedSaves: of the files git status calls changed (status), those
@@ -608,7 +608,7 @@ func (wk *Wiki) spacesCommits(m *spacesMove) [2]spacesCommit {
 	for _, u := range SortedKeys(m.Pins) {
 		links = append(links, wk.TaskFiles.ListsPath(taskmodel.UserOwner(u)))
 	}
-	return [2]spacesCommit{{spacesMoveMessage, moved, &m.Commit}, {spacesLinksMessage, links, &m.Linked}}
+	return [2]spacesCommit{{message: spacesMoveMessage, paths: moved, noted: &m.Commit}, {message: spacesLinksMessage, paths: links, noted: &m.Linked}}
 }
 
 // commitSpacesMove makes the move's commit i (spacesCommits) where it
@@ -658,9 +658,9 @@ func (wk *Wiki) commitSpacesMove(m *spacesMove, i int) error {
 // spacesMoveMessage: the move's first commit's message, the folders moved
 // as they are; spacesLinksMessage: its second's, the links re-pointed
 // (spacesCommits).
-const (
-	spacesMoveMessage  = "Move the users' and the groups' folders into spaces/"
-	spacesLinksMessage = "Re-point links, list names and pins to the folders in spaces/"
+var (
+	spacesMoveMessage  = foldersMoved.Say()
+	spacesLinksMessage = foldersRepointed.Say()
 )
 
 // repointedAtUpgrade: the commit whose subject is subject is the

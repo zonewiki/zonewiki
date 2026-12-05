@@ -344,7 +344,7 @@ func (wk *Wiki) ApplyListRename(user Asker, plan *listRenamePlan, suffix string)
 	if mine, theirs := wk.listFilesApart(user, l.Owner, written); len(mine) > 0 {
 		err := NotCommitted(wk.GitCommit(user.Name, listRenamed.Say(l.Name, name)+suffix, mine...))
 		if err == nil {
-			err = NotCommitted(wk.commitApart(user, "Re-point links and pins to a renamed list", theirs))
+			err = NotCommitted(wk.commitApart(user, renamedListPointed.Say(), theirs))
 		}
 		failed = errors.Join(failed, err)
 	}

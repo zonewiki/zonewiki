@@ -976,7 +976,7 @@ func (wk *Wiki) CreateListOp(user Asker, name string, private, pin bool, group, 
 	if err := wk.CommitLists(user, listCreated.Say(list)+suffix, mine); err != nil {
 		return ListRef(owner, list), err
 	}
-	return ListRef(owner, list), NotCommitted(wk.commitApart(user, "Pin a new list", theirs))
+	return ListRef(owner, list), NotCommitted(wk.commitApart(user, newListPinned.Say(), theirs))
 }
 
 // GeneralFor: the list "general" of the place owner (the main space's, a
@@ -1329,7 +1329,7 @@ func (wk *Wiki) ApplyListDelete(user Asker, plan *listDeletePlan, suffix string)
 	if err := wk.TaskFiles.WriteBothLocked(user, plan.Active, plan.closed, listDeleted.Say(l.Name)+suffix, mine...); err != nil {
 		return n, err
 	}
-	if err := wk.commitApart(user, "Unpin a deleted list", theirs); err != nil {
+	if err := wk.commitApart(user, deletedListUnpinned.Say(), theirs); err != nil {
 		return n, NotCommitted(err)
 	}
 	wk.listFollowsMoved(l.Owner, l.Name, taskmodel.SharedOwner, "") // nobody follows what is gone
@@ -1473,7 +1473,7 @@ func (wk *Wiki) moveListTo(user Asker, l ListInfo, to Owner, message string, mad
 		return err
 	}
 	wk.listFollowsMoved(l.Owner, l.Name, to, l.Name) // followed there by who sees it there
-	return NotCommitted(wk.commitApart(user, "Re-point links and pins to a moved list", theirs))
+	return NotCommitted(wk.commitApart(user, movedListPointed.Say(), theirs))
 }
 
 // moveStopped: a list's move to the place to that stopped (err) once
@@ -1487,7 +1487,7 @@ func (wk *Wiki) moveStopped(user Asker, to Owner, written []string, err error) e
 	if len(mine) > 0 {
 		theirs = append(theirs, placeFiles{place: wk.OwnerPlace(to), files: mine})
 	}
-	return errors.Join(err, NotCommitted(wk.commitApart(user, "Re-point links and pins to a moved list", theirs)))
+	return errors.Join(err, NotCommitted(wk.commitApart(user, movedListPointed.Say(), theirs)))
 }
 
 // PinListOp pins the list user names ref ("1": last), makes it their first

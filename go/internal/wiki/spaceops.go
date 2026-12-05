@@ -565,10 +565,10 @@ func (wk *Wiki) EndSpaceOp(user Asker, name, pages, to, folderText, confirmed st
 	var uncommitted error
 	switch end.pages {
 	case SpacePagesDelete:
-		uncommitted, err = wk.deletePlaceFolder(user, end.from, end.paths, "Remove the space "+name+": its pages")
+		uncommitted, err = wk.deletePlaceFolder(user, end.from, end.paths, spacePagesDeleted.Say(name))
 	case SpacePagesMove:
-		uncommitted, err = wk.moveFolderInto(user, end.from, end.folder, end.paths, "Move pages in from another space",
-			"Remove the space "+name, "removing the space "+name)
+		uncommitted, err = wk.moveFolderInto(user, end.from, end.folder, end.paths, spacePagesMovedIn.Say(),
+			spaceLeftRemoved.Say(name), "removing the space "+name)
 	}
 	if err != nil {
 		return "", err

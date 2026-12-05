@@ -366,7 +366,7 @@ type placeFiles struct {
 // user only where they see the place (linksUncommitted); where they
 // don't, their being told would be the bit the commits are apart for.
 func (wk *Wiki) commitRepointed(user Asker, to string, theirs []placeFiles) error {
-	if err := wk.commitApart(user, "Re-point links to "+to, theirs); err != nil {
+	if err := wk.commitApart(user, linksRepointed.Say(to), theirs); err != nil {
 		return &linksLeft{err: err, uncommitted: true}
 	}
 	return nil

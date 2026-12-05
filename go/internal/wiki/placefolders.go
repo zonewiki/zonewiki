@@ -134,10 +134,10 @@ func (wk *Wiki) folderHolds(from string) (paths []string, holds bool) {
 // place folder is in, and whether user may move the pages there, is the
 // caller's to have asked. moved is the message of the commit that brings
 // the pages in, which who is in the other place reads: it says nothing of
-// the place they came from. what begins the message of the commit that
+// the place they came from. left is the message of the commit that
 // touches from alone, doing a log line's. Returns why nothing moved (err),
 // or that it moved but not all of it is committed (uncommitted).
-func (wk *Wiki) moveFolderInto(user Asker, from, folder string, paths []string, moved, what, doing string) (uncommitted, err error) {
+func (wk *Wiki) moveFolderInto(user Asker, from, folder string, paths []string, moved, left, doing string) (uncommitted, err error) {
 	switch {
 	case wk.SafePath(folder+"/page") == "":
 		return nil, unsafeRefusal(folder, true)
@@ -162,7 +162,7 @@ func (wk *Wiki) moveFolderInto(user Asker, from, folder string, paths []string, 
 		wk.WatchesMoved(user, nil, from, folder, true) // the place moved whole: every watch in it, as its pages
 	}
 	// What no page shows goes with the folder (it stays in git).
-	if err := wk.removePlaceFolder(user, from, what+": the files no page showed"); err != nil {
+	if err := wk.removePlaceFolder(user, from, left); err != nil {
 		uncommitted = errOr(uncommitted, err)
 	}
 	return uncommitted, nil

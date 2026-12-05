@@ -118,5 +118,5 @@ func (wk *Wiki) noteWikiFormat(from int) {
 		Logf("%s couldn't be written (the next start tries again): %v", FormatFileName, err)
 		return
 	}
-	_ = wk.GitCommit("", "Note the format of the wiki's files", path)
+	_ = wk.GitCommit("", formatNoted.Say(), path)
 }

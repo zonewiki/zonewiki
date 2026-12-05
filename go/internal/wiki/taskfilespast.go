@@ -336,7 +336,7 @@ func (wk *Wiki) MendTaskFiles() {
 	}
 	wk.TaskFiles.Release()
 	if len(paths) > 0 {
-		if err := wk.GitCommit("", "Move tasks' files to their tasks' spaces", paths...); err != nil {
+		if err := wk.GitCommit("", taskFilesMended.Say(), paths...); err != nil {
 			Logf("the tasks' files moved to their spaces can't be committed: %v", err)
 		}
 	}

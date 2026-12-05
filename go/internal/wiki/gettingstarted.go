@@ -25,7 +25,6 @@ const (
 	examplesFolder = "tour"
 	ExamplesIndex  = examplesFolder + "/index"
 	examplesLine   = "- [[" + ExamplesIndex + "|A tour of Zonewiki]]"
-	examplesCommit = "Add the example pages"
 )
 
 // examplePages: the example pages by slug, as examples/tour/ holds them.
@@ -67,6 +66,6 @@ func (wk *Wiki) ExamplePagesOp(user Asker) error {
 		return RefuseAs(RefusedNotFound, msgPageNoHome)
 	}
 	pages = append(pages, pageWrite{slug: "index", text: withLine(*text, examplesLine)})
-	_, err = wk.writePagesOp(user, pagesWrite{pages: pages, message: examplesCommit, what: "the home page"})
+	_, err = wk.writePagesOp(user, pagesWrite{pages: pages, message: examplesAdded.Say(), what: "the home page"})
 	return err
 }

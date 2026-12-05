@@ -941,9 +941,9 @@ func (wk *Wiki) RenameTagOp(user Asker, tag, newName string, merge bool, suffix 
 			written = append(written, w.path)
 		}
 	}
-	msg := "Rename tag #" + plan.Old + " to #" + plan.name + suffix
+	msg := tagRenamed.Say(plan.Old, plan.name) + suffix
 	if plan.merges {
-		msg = "Merge tag #" + plan.Old + " into #" + plan.name + suffix
+		msg = tagMerged.Say(plan.Old, plan.name) + suffix
 	}
 	if len(written) > 0 {
 		failed = errors.Join(failed, NotCommitted(wk.GitCommit(user.Name, msg, written...)))
