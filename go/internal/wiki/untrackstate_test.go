@@ -169,6 +169,23 @@ func TestUntrackStateTriesAgainAfterARefusal(t *testing.T) {
 	}
 }
 
+// A commit by hand in those words of files hidden from everyone but
+// outside .zone/ (.zonefoo/) is no such commit: Changes leaves it out, as
+// any commit of nothing its reader sees.
+func TestUntrackStateLooksAlikeOutsideZoneIsLeftOut(t *testing.T) {
+	t.Parallel()
+	wk := trackedStateWiki(t)
+	gitIn(t, wk, "reset", "-q", "staged.md")
+	gitIn(t, wk, "rm", "-q", "--cached", ".zonefoo/x.md")
+	gitIn(t, wk, "commit", "-q", "-m", untrackMessage)
+	sha := gitIn(t, wk, "rev-parse", "HEAD")
+	for _, e := range wk.WikiChanges(AsUser(""), ChangesOf{}, 10) {
+		if e.Sha == sha {
+			t.Errorf("listed: %+v", e)
+		}
+	}
+}
+
 // Changes tells the commit to everyone, in its words alone, with no file
 // and no name; an undo is neither offered nor done (as of a change there
 // isn't); with users and without.
