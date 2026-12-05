@@ -324,8 +324,8 @@ func (wk *Wiki) saveFormerDrafts(m *spacesMove) error {
 // renameFormerFolders moves each folder of m that isn't moved yet to its
 // place in spaces/, whole, or file by file into a place's folder that is
 // there (collisions: a path in both stops it), with the task files in it
-// (held, as a task write is), and removes private/ and groups/ once they
-// are empty.
+// (held, as a task write is), noting it as moved by this start (movedNow,
+// for the log), and removes private/ and groups/ once they are empty.
 func (wk *Wiki) renameFormerFolders(m *spacesMove) error {
 	wk.TaskFiles.Lock()
 	defer wk.TaskFiles.Unlock()
@@ -346,6 +346,7 @@ func (wk *Wiki) renameFormerFolders(m *spacesMove) error {
 			return fmt.Errorf("%s/ can't be moved to %s/ (%v). %s says 2 and the folders before it are moved; mend what stops it and start "+
 				"Zonewiki again, and it goes on from there (%s says what it moves)", f.From, f.To, err, FormatFileName, wk.spacesJournal())
 		}
+		m.movedNow = append(m.movedNow, f)
 	}
 	for _, dir := range []string{FormerUsersFolder(), FormerGroupsFolder()} {
 		_ = os.Remove(filepath.Join(wk.Cfg.Data, dir)) // fails when something is left there
@@ -358,7 +359,8 @@ func (wk *Wiki) renameFormerFolders(m *spacesMove) error {
 // folder its task went to (TaskFiles), held as a task write is: file by
 // file, each copied and then taken away (moveInto), so a start killed on
 // the way finds each whole in one of the two and goes on; one moved by the
-// start that stopped is there already.
+// start that stopped is there already (taskFilesNow counts the others,
+// for the log).
 func (wk *Wiki) taskFilesToSpaces(m *spacesMove) error {
 	wk.TaskFiles.Lock()
 	defer wk.TaskFiles.Unlock()
@@ -374,6 +376,7 @@ func (wk *Wiki) taskFilesToSpaces(m *spacesMove) error {
 				"Zonewiki again, and it goes on from there (%s says what it moves)", id, TaskFilesFolder(taskmodel.SharedOwner, id),
 				path.Join(m.TaskFiles[id], TaskFilesDir, id), err, wk.spacesJournal())
 		}
+		m.taskFilesNow++
 	}
 	return nil
 }
@@ -603,7 +606,7 @@ func (wk *Wiki) headCommit() struct{ sha, subject string } {
 
 // finishSpacesMove: once both of the move's commits are there
 // (spacesCommitted), the journal and the mark of a move due go, and the
-// log says what moved and what stayed.
+// log says what this start moved and what stayed (logSpacesMoved).
 func (wk *Wiki) finishSpacesMove(m *spacesMove) error {
 	if wk.Cfg.GitEnabled && !wk.spacesCommitted(m, linksCommit) {
 		return fmt.Errorf("the users' and groups' folders are moved from private/ and groups/ into spaces/, but the move's commits aren't there: "+
@@ -613,17 +616,42 @@ func (wk *Wiki) finishSpacesMove(m *spacesMove) error {
 	_ = os.Remove(wk.spacesJournal() + ".before") // first: a kill between leaves the journal, which is read again, not a stray .before
 	_ = os.Remove(wk.spacesJournal())
 	_ = os.Remove(wk.spacesDue())
+	m.logSpacesMoved()
+	wk.forgetUsage()
+	return nil
+}
+
+// logSpacesMoved: the log's lines of what this start moved (movedNow,
+// taskFilesNow) and left; and, where a start that stopped began the move,
+// that it is finished, the folders that start had moved, and that this
+// one moved nothing where it didn't.
+func (m *spacesMove) logSpacesMoved() {
+	var before []string
 	for _, f := range m.Folders {
-		Logf("moved %s/ to %s/", f.From, f.To)
+		if slices.Contains(m.movedNow, f) {
+			Logf("moved %s/ to %s/", f.From, f.To)
+		} else {
+			before = append(before, f.From+"/ to "+f.To+"/")
+		}
 	}
 	for _, l := range m.left {
 		Logf("left %s where it is, seen by no one: no user's or group's folder can be named so", l)
 	}
-	if len(m.TaskFiles) > 0 {
-		Logf("moved the files of %d tasks from %s/ to their tasks' spaces", len(m.TaskFiles), TaskFilesDir)
+	if m.taskFilesNow > 0 {
+		Logf("moved the files of %d tasks from %s/ to their tasks' spaces", m.taskFilesNow, TaskFilesDir)
 	}
-	wk.forgetUsage()
-	return nil
+	if !m.resumed {
+		return
+	}
+	nothing := ""
+	if len(m.movedNow) == 0 && m.taskFilesNow == 0 {
+		nothing = "; nothing moved now"
+	}
+	if len(before) > 0 {
+		Logf("finished the move into spaces/ that a start began: it had moved %s%s", namesOr(before, 10), nothing)
+	} else {
+		Logf("finished the move into spaces/ that a start began%s", nothing)
+	}
 }
 
 // spacesCommitted: the move's commit i (spacesCommits) is in the history

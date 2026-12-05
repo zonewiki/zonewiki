@@ -1939,3 +1939,57 @@ func TestMoveToSpacesLinksAreNoUndos(t *testing.T) {
 		t.Errorf("Changes offers to undo the links' commit (%d entries)", len(entries))
 	}
 }
+
+// The log of a start says what that start moved: every folder when it
+// moves them all; after a start killed half-way, only those it moves
+// itself, and that the move a start began is finished; after one killed
+// past a commit, that nothing moved. Not parallel: it reads the process's
+// standard error.
+func TestMoveToSpacesLogsWhatItMoved(t *testing.T) {
+	for _, c := range []struct {
+		name         string
+		steps        int
+		moved, notMe []string
+	}{
+		{"whole", -1, []string{"Zonewiki: moved private/alice/ to spaces/~alice/", "Zonewiki: moved groups/dev/ to spaces/dev/", "Zonewiki: moved the files of 2 tasks"}, []string{"Zonewiki: finished"}},
+		{"after one folder", 2, []string{"Zonewiki: moved private/bob/ to spaces/~bob/", "Zonewiki: moved groups/dev/ to spaces/dev/", "Zonewiki: moved the files of 2 tasks",
+			"Zonewiki: finished the move into spaces/ that a start began: it had moved private/alice/ to spaces/~alice/"}, []string{"Zonewiki: moved private/alice/"}},
+		{"after the move's commit", 5, []string{"Zonewiki: finished the move into spaces/ that a start began: it had moved private/alice/ to spaces/~alice/, private/bob/ to spaces/~bob/"},
+			[]string{"Zonewiki: moved private/", "Zonewiki: moved groups/", "Zonewiki: moved the files"}},
+		{"after the links' commit", 9, []string{"Zonewiki: finished the move into spaces/ that a start began", "nothing moved now"},
+			[]string{"Zonewiki: moved private/", "Zonewiki: moved groups/", "Zonewiki: moved the files"}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			wk := oldLayoutWiki(t)
+			if c.steps >= 0 {
+				m := beginMove(t, wk)
+				for i, step := range wk.spacesSteps(m)[:c.steps] {
+					if err := step(); err != nil {
+						t.Fatalf("step %d: %v", i, err)
+					}
+				}
+				if c.steps == 2 {
+					_ = os.MkdirAll(filepath.Join(wk.Cfg.Data, "spaces"), 0o777)
+					if err := os.Rename(filepath.Join(wk.Cfg.Data, "private/alice"), filepath.Join(wk.Cfg.Data, "spaces/~alice")); err != nil {
+						t.Fatal(err)
+					}
+				}
+			}
+			var err error
+			said := stderrOf(t, func() { _, err = startMove(t, wk) })
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, want := range c.moved {
+				if !strings.Contains(said, want) {
+					t.Errorf("the log doesn't say %q:\n%s", want, said)
+				}
+			}
+			for _, not := range c.notMe {
+				if strings.Contains(said, not) {
+					t.Errorf("the log says %q:\n%s", not, said)
+				}
+			}
+		})
+	}
+}

@@ -65,30 +65,33 @@ const spacesFormat = 2
 // is from then on), how many folders of _tasks/files/ are no task's
 // (filesLeft: they stay, no one's), the spaces' files there already that
 // it keeps (filesKept), why it won't move anything (stops), whether a start
-// stopped half-way left it (resumed).
+// stopped half-way left it (resumed); and what this start moved itself
+// (movedNow, taskFilesNow), for the log.
 type spacesMove struct {
-	Folders   []folderMove         `json:"folders"`
-	Pages     map[string]string    `json:"pages"`
-	Before    map[string]string    `json:"before"`
-	Kept      []string             `json:"kept,omitempty"`
-	Spaces    map[string][]string  `json:"spaces"`
-	Commit    string               `json:"commit,omitempty"`
-	Linked    string               `json:"linked,omitempty"`  // the second commit, the links re-pointed (spacesCommits)
-	Upgrade   bool                 `json:"upgrade,omitempty"` // begun by a start that read a format before spacesFormat
-	TaskFiles map[string]string    `json:"task_files,omitempty"`
-	Lists     []string             `json:"lists,omitempty"`       // the pages whose list names it names by their addresses (upgrade_listnames.go)
-	Pins      map[string][]string  `json:"pins,omitempty"`        // each user's pins named by their lists' addresses, where they change
-	Tasks     map[string]namedText `json:"named_tasks,omitempty"` // the tasks' texts whose links name lists by their addresses
-	Look      []string             `json:"look,omitempty"`        // the pages and tasks whose list names stay, for a look
-	pinsN     int
-	filesLeft int
-	left      []string
-	filesKept []string
-	stays     []string
-	becomes   []string
-	stops     []string
-	resumed   bool
-	byFrom    map[string]folderMove
+	Folders      []folderMove         `json:"folders"`
+	Pages        map[string]string    `json:"pages"`
+	Before       map[string]string    `json:"before"`
+	Kept         []string             `json:"kept,omitempty"`
+	Spaces       map[string][]string  `json:"spaces"`
+	Commit       string               `json:"commit,omitempty"`
+	Linked       string               `json:"linked,omitempty"`  // the second commit, the links re-pointed (spacesCommits)
+	Upgrade      bool                 `json:"upgrade,omitempty"` // begun by a start that read a format before spacesFormat
+	TaskFiles    map[string]string    `json:"task_files,omitempty"`
+	Lists        []string             `json:"lists,omitempty"`       // the pages whose list names it names by their addresses (upgrade_listnames.go)
+	Pins         map[string][]string  `json:"pins,omitempty"`        // each user's pins named by their lists' addresses, where they change
+	Tasks        map[string]namedText `json:"named_tasks,omitempty"` // the tasks' texts whose links name lists by their addresses
+	Look         []string             `json:"look,omitempty"`        // the pages and tasks whose list names stay, for a look
+	pinsN        int
+	filesLeft    int
+	movedNow     []folderMove // the folders this start moved (renameFormerFolders)
+	taskFilesNow int          // the tasks whose files this start moved (taskFilesToSpaces)
+	left         []string
+	filesKept    []string
+	stays        []string
+	becomes      []string
+	stops        []string
+	resumed      bool
+	byFrom       map[string]folderMove
 }
 
 // folderMove: a user's or a group's folder, where it was (From,
