@@ -610,6 +610,30 @@ func TestAFullMovedOutRefusesAMoveOut(t *testing.T) {
 	}
 }
 
+// An entry a hand-edit left without tasks, or with an item that is no
+// task, makes the file unreadable: a move out of its space is refused, the
+// file not written back with less.
+func TestAHandEditedEntryWithoutTasksIsUnreadable(t *testing.T) {
+	for _, tasks := range []string{`["Sow, by hand"]`, `[]`} {
+		wk := taskMoveWiki(t)
+		path := wk.movedOutPath(taskmodel.SharedOwner)
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		hand := `{"entries":[{"id":"e1","kind":"task","list":"board","left":"board","by":"bob","at":"2026-01-01T00:00:00","tasks":` + tasks + `}]}`
+		if err := os.WriteFile(path, []byte(hand), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		task := newTestTask(t, wk, "alice", "Reap", false, "list", "board")
+		if err := moveTask(wk, "alice", task.ID, "garden/beds", ""); err == nil || strings.Contains(err.Error(), "see") {
+			t.Errorf("tasks %s: the move: %v", tasks, err)
+		}
+		if raw, _ := os.ReadFile(path); string(raw) != hand {
+			t.Errorf("tasks %s: written back as %s", tasks, raw)
+		}
+	}
+}
+
 // Out of a personal space too: what moves out of a private list is kept
 // for its user. Its space's owners (and who made a task that moved alone)
 // take an entry out for good; a member who writes, no.

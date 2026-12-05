@@ -90,8 +90,10 @@ func (wk *Wiki) movedOutPath(owner Owner) string {
 }
 
 // readMovedOut: the Moved out kept at path, owner's: none where there is
-// no file; taskfiles.ErrCorrupt where it can't be read, so a write refuses
-// rather than writing over what it keeps.
+// no file; taskfiles.ErrCorrupt where it can't be read (an entry without
+// tasks, or with an item that is no task, too), so a write refuses rather
+// than writing over what it keeps. Keys Zonewiki doesn't know are not
+// kept: a write leaves them out.
 func readMovedOut(path string, owner Owner) (*movedOut, error) {
 	raw, err := os.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -103,8 +105,11 @@ func readMovedOut(path string, owner Owner) (*movedOut, error) {
 	}
 	m.Entries = slices.DeleteFunc(m.Entries, func(e *movedEntry) bool { return e == nil })
 	for _, e := range m.Entries {
+		var items []json.RawMessage
 		var ok bool
-		if e.tasks, ok = taskmodel.Parse(e.Tasks); !ok {
+		// Every item a task: one left out (Parse leaves out what isn't an
+		// object) would be written back without it.
+		if e.tasks, ok = taskmodel.Parse(e.Tasks); !ok || json.Unmarshal(e.Tasks, &items) != nil || len(items) == 0 || len(e.tasks) != len(items) {
 			return nil, taskfiles.ErrCorrupt
 		}
 		for _, t := range e.tasks {
