@@ -124,11 +124,8 @@ func (wk *Wiki) writeFiles(user Asker, w fileWrites) (written []string, failed, 
 		}
 	}
 	for i, m := range w.moves {
-		dir := filepath.Dir(m[1])
-		if !IsDir(dir) {
-			made = append([]string{dir}, made...)
-		}
-		err := os.MkdirAll(dir, 0o777)
+		dirs, err := makeFolders(filepath.Dir(m[1])) // those on the way too, the deepest first
+		made = append(dirs, made...)
 		if err == nil {
 			err = os.Rename(m[0], m[1])
 		}

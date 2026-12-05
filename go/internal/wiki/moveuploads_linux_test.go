@@ -203,3 +203,25 @@ func TestAMoveTakenBackGivesAPageBackByteForByte(t *testing.T) {
 		t.Errorf("left outside git: %s", st)
 	}
 }
+
+// A move into a folder that isn't there, taken back, leaves none of the
+// folders it made on the way, the outer ones too.
+func TestAMoveTakenBackLeavesNoFolderItMade(t *testing.T) {
+	wk, _ := gitMoveWiki(t)
+	limit := writeLimit()
+	putFile(t, wk, "_assets/a.png", []byte("a"))
+	putFile(t, wk, "x.md", []byte("# X\n\n![a](/_assets/a.png)\n\n"+strings.Repeat("x", int(limit+1<<20))+"\n"))
+	if err := wk.GitCommit("alice", "Files", wk.Cfg.Data); err != nil {
+		t.Fatal(err)
+	}
+	alice := AsUser("alice")
+	yes := yesTo(wk, alice, "x", "spaces/dev/new/deep/moved")
+	var err error
+	limitWrites(t, limit, func() { _, _, err = wk.RenamePageOp(alice, "x", "spaces/dev/new/deep/moved", "", yes) })
+	if err == nil {
+		t.Fatal("moved")
+	}
+	if Exists(filepath.Join(wk.Cfg.Data, "spaces/dev/new")) {
+		t.Error("a folder the move made is left")
+	}
+}
