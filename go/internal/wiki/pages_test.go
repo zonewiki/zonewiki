@@ -48,7 +48,7 @@ func TestRelinkingReportsWhatFailed(t *testing.T) {
 		t.Error("RenamePageRefs: no error")
 	}
 	from, to := filepath.Join(wk.Cfg.Data, "old-page.md"), filepath.Join(wk.Cfg.Data, "new-page.md")
-	got, linkErr, err := wk.moveWithLinks(AsUser(""), [][2]string{{from, to}}, map[string]string{"old-page": "new-page"}, map[string]string{"new-page": to}, nil)
+	got, _, linkErr, err := wk.moveWithLinks(AsUser(""), [][2]string{{from, to}}, map[string]string{"old-page": "new-page"}, map[string]string{"new-page": to}, nil)
 	if err != nil || len(got) != 1 || !Exists(to) {
 		t.Errorf("the move and the page's link: %q, %v", got, err)
 	}

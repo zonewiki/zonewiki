@@ -7,11 +7,14 @@ package wiki
 
 import (
 	"bytes"
+	"errors"
+	"io"
 	"net/url"
 	"os"
 	"path"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"zonewiki/internal/mdtext"
@@ -204,150 +207,133 @@ func (wk *Wiki) SharedNewOffer(user Asker, slug, from string) (target, group str
 	return target, group
 }
 
-// shareUploads: oldSlug moved to newSlug (newPath) into another space. It
-// takes the uploads it shows with it, since those who see it there may not
-// open them where they were: each file kept in the space it left (the main
-// space's _assets/ too) is copied to the uploads of the space it entered
-// (the other pages there keep theirs) and the page points at the copy; a
-// file of any other space stays where it is, and so does its link
-// (takenUploads). A file goes only where the page goes, never to more
-// people. Returns the files written, for the move's commit. What can't be
-// copied refused the move before it was written (uploadsRefused); a copy
-// that fails all the same (a full disk) is taken away again, said in the
-// log, and the page keeps its links to the space it left.
-func (wk *Wiki) shareUploads(user Asker, oldSlug, newSlug, newPath string) []string {
-	text, err := ReadText(newPath)
-	if err != nil {
-		return nil
-	}
-	copies, n, err := wk.takenUploads(oldSlug, newSlug, text)
-	if err != nil {
-		Logf("%s moved to %s keeps its links to the files of the space it left: %s", oldSlug, newSlug, errDetail(err))
-		return nil
-	}
-	var written []string
-	for _, c := range copies {
-		if c.there {
-			continue
-		}
-		if err := writeCopy(c); err != nil {
-			for _, w := range written {
-				_ = os.Remove(w)
-			}
-			Logf("%s moved to %s keeps its links to the files of the space it left: %s can't be written (%v)", oldSlug, newSlug, c.dest, err)
-			return nil
-		}
-		written = append(written, c.dest)
-	}
-	if n != text && wk.writeFile(user, newPath, &n, nil) == nil {
-		written = append(written, newPath)
-	}
-	return written
+// uploadPlan: what the pages of a move take along of the uploads they show
+// (planUploads): the copies to make, each once, and for each page moved
+// (its old slug) the name in its new space's uploads of each file it
+// takes (takenText).
+type uploadPlan struct {
+	copies []uploadCopy
+	names  map[string]map[string]string
 }
 
-// writeCopy writes an upload's copy where it goes (takenUploads), its
-// folder made first.
-func writeCopy(c uploadCopy) error {
-	if err := os.MkdirAll(filepath.Dir(c.dest), 0o777); err != nil {
-		return err
-	}
-	return os.WriteFile(c.dest, c.data, 0o666)
-}
-
-// uploadCopy: an upload a moving page takes along (takenUploads): its
-// bytes, the file its copy goes to, and whether that file holds them
-// already (another page took it along, or it was there).
+// uploadCopy: one upload a move takes along: the page that takes it first
+// (for what a failure says), the file it is copied from, the file the copy
+// goes to and that file in the wiki as the space it goes to names it, and
+// whether that file holds the same bytes already (it was there).
 type uploadCopy struct {
-	data  []byte
-	dest  string
-	there bool
+	page, src, dest, rel string
+	there                bool
+}
+
+// copyKey: a file taken along into one space, which a move copies once
+// however many of its pages, and links, show it.
+type copyKey struct {
+	src string
+	to  Place
+}
+
+// takesUploads: a page moving from one place to another takes the uploads
+// it shows along: two different places, both keeping uploads (no one's
+// keeps none: its files stay, seen by no more people than before).
+func takesUploads(from, to Place) bool {
+	_, fromKeeps := from.uploads()
+	_, toKeeps := to.uploads()
+	return from != to && fromKeeps && toKeeps
 }
 
 // uploadsRefused: why the pages moved (a slug and its new one) can't take
-// the uploads they show along (takenUploads), nil when they can. Asked by
-// the moves' checks beside movePullsRefused, so that such a move is refused
-// before its question is asked, and again by the move's write
-// (moveWithLinks) before anything is written, for every door.
+// the uploads they show along (planUploads), nil when they can. Asked by
+// the moves' checks beside movePullsRefused and by a space's end, so that
+// such a move is refused before its question is asked, and again by the
+// move's write (moveWithLinks) before anything is written, for every door.
 func (wk *Wiki) uploadsRefused(moved map[string]string) error {
+	_, err := wk.planUploads(moved)
+	return err
+}
+
+// planUploads: what the pages moved (a slug and its new one) take along of
+// the uploads they show, outside code: each file kept in the space a page
+// leaves (a user's, a made space's, the main space's _assets/) is copied
+// into the uploads of the space it enters, once for the whole move, a name
+// taken there by a different file getting a number (-2, -3 …). Nothing for
+// a move within one space or from or into no one's (takesUploads); a link
+// to a file of any other space, or to a name no file of the space has,
+// stays as it is. No file's bytes are held: a file there under the same
+// name is compared as it is read. err refuses the move: what is in the
+// way where a copy goes, or a file of the space it leaves that can't be
+// opened (uploadCopyOf), named in a space whoever moves the page writes in.
+func (wk *Wiki) planUploads(moved map[string]string) (uploadPlan, error) {
+	plan := uploadPlan{names: map[string]map[string]string{}}
+	chosen, claimed := map[copyKey]string{}, map[string]bool{}
 	for _, slug := range SortedKeys(moved) {
+		from, to := wk.PlaceOf(slug), wk.PlaceOf(moved[slug])
+		if !takesUploads(from, to) {
+			continue
+		}
 		text, err := ReadText(wk.SafePath(slug))
 		if err != nil {
 			continue
 		}
-		if _, _, err := wk.takenUploads(slug, moved[slug], text); err != nil {
-			return err
+		for _, file := range uploadLinks(text, from) {
+			src, ok := wk.UploadPath(from, file)
+			if st, e := os.Lstat(src); !ok || e != nil || !st.Mode().IsRegular() {
+				continue // no upload of the space's: a name no file has
+			}
+			key := copyKey{src, to}
+			name, done := chosen[key]
+			if !done {
+				c, err := wk.uploadCopyOf(slug, from, to, file, src, claimed)
+				if err != nil {
+					return uploadPlan{}, err
+				}
+				name, chosen[key], claimed[c.dest] = filepath.Base(c.dest), filepath.Base(c.dest), true
+				plan.copies = append(plan.copies, c)
+			}
+			if plan.names[slug] == nil {
+				plan.names[slug] = map[string]string{}
+			}
+			plan.names[slug][file] = name
 		}
 	}
-	return nil
+	return plan, nil
 }
 
-// takenUploads: what the page oldSlug, moving to newSlug with text, takes
-// along of the uploads it shows, outside code: each file kept in the space
-// it leaves (a user's, a made space's, the main space's _assets/) is copied
-// into the uploads of the space it enters, a name taken there by a
-// different file getting a number (-2, -3 …), and out is text with its
-// links at the copies. Nothing for a move within one space, or from or into
-// a place that keeps no uploads (no one's: the files stay, seen by no more
-// people than before); a link to a file of any other space, or to a name
-// no file of the space has, stays as it is. err refuses the move: what is
-// in the way where a copy goes (something that is no folder where the
-// uploads' folder is, something that is no file under a file's name, a
-// link on the way), named in the space the page enters, or a file of the
-// space it leaves that can't be read; whoever moves the page writes in
-// both.
-func (wk *Wiki) takenUploads(oldSlug, newSlug, text string) (copies []uploadCopy, out string, err error) {
-	from, to := wk.PlaceOf(oldSlug), wk.PlaceOf(newSlug)
-	_, fromKeeps := from.uploads()
-	toFolder, toKeeps := to.uploads()
-	if from == to || !fromKeeps || !toKeeps {
-		return nil, text, nil
+// uploadLinks: the files of the place from's uploads that text links to
+// (OwnUploadRE), outside code, each once, in the order they come.
+func uploadLinks(text string, from Place) []string {
+	masked, _ := mdtext.MaskCode(text)
+	var files []string
+	for _, sub := range OwnUploadRE.FindAllStringSubmatch(masked, -1) {
+		if sub[2] != from.Folder() {
+			continue
+		}
+		if file, err := url.PathUnescape(sub[3]); err == nil && !slices.Contains(files, file) { // the link has the name percent-encoded (UploadURL)
+			files = append(files, file)
+		}
 	}
-	if st, e := os.Lstat(filepath.Join(wk.wikiRoot(), filepath.FromSlash(toFolder))); e == nil && !st.IsDir() {
-		return nil, text, RefuseAs(RefusedConflict, msgMoveUploadInTheWay, oldSlug, toFolder)
-	}
-	taken := map[string]string{} // a copy's name in to's uploads: the file it is the copy of
-	masked, stash := mdtext.MaskCode(text)
-	masked = OwnUploadRE.ReplaceAllStringFunc(masked, func(m string) string {
-		sub := OwnUploadRE.FindStringSubmatch(m)
-		if err != nil || sub[2] != from.Folder() {
-			return m
-		}
-		file, uerr := url.PathUnescape(sub[3]) // the link has the name percent-encoded (UploadURL)
-		if uerr != nil {
-			return m
-		}
-		src, ok := wk.UploadPath(from, file)
-		if st, e := os.Lstat(src); !ok || e != nil || !st.Mode().IsRegular() {
-			return m // no upload of the space's: a name no file has
-		}
-		data, rerr := os.ReadFile(src)
-		if rerr != nil {
-			err = RefuseAs(RefusedConflict, msgMoveUploadUnreadable, oldSlug, uploadRel(from, file))
-			return m
-		}
-		var c uploadCopy
-		var name string
-		if c, name, err = wk.uploadCopyOf(oldSlug, to, file, data, taken); err != nil {
-			return m
-		}
-		if taken[name] == "" {
-			taken[name] = file
-			copies = append(copies, c)
-		}
-		return sub[1] + UploadURL(to, name)
-	})
+	return files
+}
+
+// uploadCopyOf: where the copy of file (at src) of from's uploads goes when
+// the page slug takes it into to's: file's own name in to's uploads, or
+// with a number where a different file has it or another copy of the move
+// goes (claimed). err names what stops it: src can't be opened, or there
+// is something in the way (no folder where the uploads' folder is, no file
+// under a file's name, a link on the way).
+func (wk *Wiki) uploadCopyOf(slug string, from, to Place, file, src string, claimed map[string]bool) (uploadCopy, error) {
+	f, err := os.Open(src)
 	if err != nil {
-		return nil, text, err
+		return uploadCopy{}, RefuseAs(RefusedConflict, msgMoveUploadUnreadable, slug, uploadRel(from, file))
 	}
-	return copies, mdtext.UnmaskCode(masked, stash), nil
-}
-
-// uploadCopyOf: where the copy of file (its bytes data), an upload a page
-// moving into the space to takes along (takenUploads), goes: file's own
-// name in to's uploads, or with a number where a different file has it or
-// another of the page's files is copied to it (taken). err names what is in
-// the way there (oldSlug: the page).
-func (wk *Wiki) uploadCopyOf(oldSlug string, to Place, file string, data []byte, taken map[string]string) (uploadCopy, string, error) {
+	st, err := f.Stat()
+	_ = f.Close()
+	if err != nil {
+		return uploadCopy{}, RefuseAs(RefusedConflict, msgMoveUploadUnreadable, slug, uploadRel(from, file))
+	}
+	folder, _ := to.uploads()
+	if fst, e := os.Lstat(filepath.Join(wk.wikiRoot(), filepath.FromSlash(folder))); e == nil && !fst.IsDir() {
+		return uploadCopy{}, RefuseAs(RefusedConflict, msgMoveUploadInTheWay, slug, folder)
+	}
 	base, ext := file, ""
 	if i := strings.LastIndex(base, "."); i > 0 {
 		base, ext = base[:i], base[i:]
@@ -357,27 +343,145 @@ func (wk *Wiki) uploadCopyOf(oldSlug string, to Place, file string, data []byte,
 		if n > 1 {
 			name = base + "-" + strconv.Itoa(n) + ext
 		}
-		if of := taken[name]; of != "" {
-			if of == file {
-				return uploadCopy{}, name, nil // copied for this page already
-			}
+		dest, ok := wk.UploadPath(to, name)
+		c := uploadCopy{page: slug, src: src, dest: dest, rel: uploadRel(to, name)}
+		if !ok {
+			return uploadCopy{}, RefuseAs(RefusedConflict, msgMoveUploadInTheWay, slug, c.rel)
+		}
+		if claimed[dest] {
 			continue
 		}
-		dest, ok := wk.UploadPath(to, name)
-		if !ok {
-			return uploadCopy{}, "", RefuseAs(RefusedConflict, msgMoveUploadInTheWay, oldSlug, uploadRel(to, name))
-		}
-		st, err := os.Lstat(dest)
+		have, err := os.Lstat(dest)
 		switch {
 		case os.IsNotExist(err):
-			return uploadCopy{data: data, dest: dest}, name, nil
-		case err != nil || !st.Mode().IsRegular():
-			return uploadCopy{}, "", RefuseAs(RefusedConflict, msgMoveUploadInTheWay, oldSlug, uploadRel(to, name))
-		}
-		if have, err := os.ReadFile(dest); err != nil {
-			return uploadCopy{}, "", RefuseAs(RefusedConflict, msgMoveUploadInTheWay, oldSlug, uploadRel(to, name))
-		} else if bytes.Equal(have, data) {
-			return uploadCopy{data: data, dest: dest, there: true}, name, nil
+			return c, nil
+		case err != nil || !have.Mode().IsRegular():
+			return uploadCopy{}, RefuseAs(RefusedConflict, msgMoveUploadInTheWay, slug, c.rel)
+		case have.Size() == st.Size():
+			same, err := sameBytes(src, dest)
+			if err != nil {
+				return uploadCopy{}, RefuseAs(RefusedConflict, msgMoveUploadInTheWay, slug, c.rel)
+			}
+			if same {
+				c.there = true
+				return c, nil
+			}
 		}
 	}
+}
+
+// sameBytes: the files a and b hold the same bytes, read side by side a
+// piece at a time.
+func sameBytes(a, b string) (bool, error) {
+	fa, err := os.Open(a)
+	if err != nil {
+		return false, err
+	}
+	defer fa.Close()
+	fb, err := os.Open(b)
+	if err != nil {
+		return false, err
+	}
+	defer fb.Close()
+	ba, bb := make([]byte, 64<<10), make([]byte, 64<<10)
+	for {
+		na, ea := io.ReadFull(fa, ba)
+		nb, eb := io.ReadFull(fb, bb)
+		if na != nb || !bytes.Equal(ba[:na], bb[:nb]) {
+			return false, nil
+		}
+		endA := ea == io.EOF || ea == io.ErrUnexpectedEOF
+		endB := eb == io.EOF || eb == io.ErrUnexpectedEOF
+		switch {
+		case ea != nil && !endA:
+			return false, ea
+		case eb != nil && !endB:
+			return false, eb
+		case endA || endB:
+			return endA && endB, nil
+		}
+	}
+}
+
+// takenText: text, the page oldSlug's as it moves from the place from to
+// to, with its links to the files it takes along (plan) pointing at their
+// copies; the rest as it was, code too.
+func takenText(plan uploadPlan, oldSlug string, from, to Place, text string) string {
+	names := plan.names[oldSlug]
+	if len(names) == 0 {
+		return text
+	}
+	masked, stash := mdtext.MaskCode(text)
+	masked = OwnUploadRE.ReplaceAllStringFunc(masked, func(m string) string {
+		sub := OwnUploadRE.FindStringSubmatch(m)
+		if sub[2] != from.Folder() {
+			return m
+		}
+		file, err := url.PathUnescape(sub[3])
+		if name, ok := names[file]; err == nil && ok {
+			return sub[1] + UploadURL(to, name)
+		}
+		return m
+	})
+	return mdtext.UnmaskCode(masked, stash)
+}
+
+// shareUploads writes the copies a move takes along (planUploads), before
+// the move writes anything else (moveWithLinks), each streamed from its
+// file, none held whole: returns the files written, for the move's commit.
+// One that fails (a full disk) stops the move: what was written of it is
+// taken away again, a folder it made too, and the mover is told which copy
+// failed, as the space it goes to names it; the cause goes to the log.
+func shareUploads(plan uploadPlan) ([]string, error) {
+	var written, made []string
+	for _, c := range plan.copies {
+		if c.there {
+			continue
+		}
+		dir := filepath.Dir(c.dest)
+		err := error(nil)
+		if !IsDir(dir) {
+			if err = os.MkdirAll(dir, 0o777); err == nil {
+				made = append(made, dir)
+			}
+		}
+		if err == nil {
+			err = copyUpload(c.src, c.dest)
+		}
+		if err != nil {
+			for _, w := range written {
+				_ = os.Remove(w)
+			}
+			for _, d := range made {
+				_ = os.Remove(d) // only when nothing else is in it
+			}
+			Logf("a move of %s takes %s along: %v", c.page, c.rel, err)
+			return nil, writeFailed(msgMoveUploadNotWritten.With(c.page, c.rel).String(), errors.New("see Zonewiki's log"))
+		}
+		written = append(written, c.dest)
+	}
+	return written, nil
+}
+
+// copyUpload copies the file src to dest, a file that isn't there yet,
+// streamed; one that fails is taken away again.
+func copyUpload(src, dest string) error {
+	in, err := os.Open(src)
+	if err != nil {
+		return err
+	}
+	defer in.Close()
+	out, err := os.OpenFile(dest, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o666)
+	if err != nil {
+		return err
+	}
+	if _, err = io.Copy(out, in); err == nil {
+		err = out.Close()
+	} else {
+		_ = out.Close()
+	}
+	if err != nil {
+		_ = os.Remove(dest) // what was written of it
+	}
+	return err
 }

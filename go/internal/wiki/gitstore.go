@@ -809,7 +809,7 @@ var committedRE = regexp.MustCompile(`^\[[^\]\n]* ([0-9a-f]{7,40})\]`)
 
 // movePage moves a page's file, points the links to it at the new slug
 // (wherever every reader sees where it went: moveWithLinks), and commits
-// the move (by user) with the pages and tasks files whose links changed
+// the move (by user) with the copies of the uploads it takes along, the pages and tasks files whose links changed
 // beside the page where it went that user writes; the others are
 // committed right after, as Zonewiki's, a commit per place, and not when
 // the move's own commit failed (repointedApart, commitRepointed). Once the move may be made, first is done (the text
@@ -819,12 +819,12 @@ var committedRE = regexp.MustCompile(`^\[[^\]\n]* ([0-9a-f]{7,40})\]`)
 // nothing (othersFirst).
 func (wk *Wiki) movePage(user Asker, oldPath, newPath, slug, newSlug, message string, first func() error) ([]string, error) {
 	moves := map[string]string{slug: newSlug}
-	changed, linkErr, err := wk.moveWithLinks(user, [][2]string{{oldPath, newPath}}, moves, map[string]string{newSlug: newPath}, first)
+	changed, taken, linkErr, err := wk.moveWithLinks(user, [][2]string{{oldPath, newPath}}, moves, map[string]string{newSlug: newPath}, first)
 	if err != nil {
 		return nil, err
 	}
 	wk.WatchesMoved(user, moves, "", "", false)
-	files := append([]string{oldPath, newPath}, wk.shareUploads(user, slug, newSlug, newPath)...)
+	files := append([]string{oldPath, newPath}, taken...)
 	mine, theirs := wk.repointedApart(user, wk.placesOf(newSlug), nil, changed)
 	if err := NotCommitted(wk.GitCommit(user.Name, message, append(files, mine...)...)); err != nil {
 		return changed, err
@@ -886,14 +886,12 @@ func (wk *Wiki) moveFolder(user Asker, folder, newFolder, message string, first 
 		touched = append(touched, p.Path, newPath)
 	}
 	// Nothing moved when one can't be, as the refusals promise.
-	changed, linkErr, err := wk.moveWithLinks(user, pairs, moved, paths, first)
+	changed, taken, linkErr, err := wk.moveWithLinks(user, pairs, moved, paths, first)
 	if err != nil {
 		return nil, nil, err
 	}
 	wk.WatchesMoved(user, moved, folder, newFolder, false)
-	for _, m := range moves {
-		touched = append(touched, wk.shareUploads(user, m[0], m[1], paths[m[1]])...)
-	}
+	touched = append(touched, taken...)
 	var dirs []string
 	_ = filepath.WalkDir(filepath.Join(wk.Cfg.Data, filepath.FromSlash(folder)), func(p string, d fs.DirEntry, err error) error {
 		if err == nil && d.IsDir() {

@@ -1764,9 +1764,12 @@ func (wk *Wiki) RebaseLinks(text, source, newSource string, moves map[string]str
 // moveWithLinks moves the files of pairs (from, to), the pages of moves
 // (old → new slug; paths: new slug → its file), points the links to them
 // at the new slugs (pages and tasks) and re-bases the moved pages' own
-// links, every page it writes asked at once (writeFiles): err, a refusal
-// (the uploads the moved pages show that can't go along among them:
-// uploadsRefused) or a move that failed, moves and writes nothing. Only
+// links, every page it writes asked at once (writeFiles), and takes along
+// copies of the uploads the moved pages show (planUploads, shareUploads:
+// written first, each moved page's links at its copies; taken: the copies,
+// for the move's commit): err, a refusal (the uploads that can't go along
+// among them) or a move or a copy that failed, moves and writes nothing,
+// the copies made taken away again. Only
 // the pages and tasks of the places whose readers all see where the
 // moved pages are now are rewritten, and the mover's own personal space (linksInto): who
 // reads anywhere else learns nothing of where they went. Others' drafts
@@ -1779,9 +1782,10 @@ func (wk *Wiki) RebaseLinks(text, source, newSource string, moves map[string]str
 // commitRepointed); linkErr: what failed of those (linkErrors), as a file
 // that can't be read or written doesn't stop the others. first is done
 // once the write may be made, before anything moves (fileWrites.first).
-func (wk *Wiki) moveWithLinks(user Asker, pairs [][2]string, moves, paths map[string]string, first func() error) (changed []string, linkErr, err error) {
-	if err := wk.uploadsRefused(moves); err != nil {
-		return nil, nil, err // the uploads the pages show can't go along: nothing is written
+func (wk *Wiki) moveWithLinks(user Asker, pairs [][2]string, moves, paths map[string]string, first func() error) (changed, taken []string, linkErr, err error) {
+	plan, err := wk.planUploads(moves)
+	if err != nil {
+		return nil, nil, nil, err // the uploads the pages show can't go along: nothing is written
 	}
 	into := wk.linksInto(user, moves)
 	var written []string
@@ -1793,23 +1797,14 @@ func (wk *Wiki) moveWithLinks(user Asker, pairs [][2]string, moves, paths map[st
 	var files []fileWrite
 	var errs []error
 	for _, p := range wk.pagesToRewrite() {
-		newSlug, path := p.Slug, p.Path
-		n, moving := moves[p.Slug]
-		if moving {
-			newSlug, path = n, paths[n]
-		}
-		if !into(wk.PlaceOf(newSlug)) || !moving && wk.guideRefused(user, p.Slug) {
-			continue
-		}
-		content, err := ReadText(p.Path)
-		if err != nil {
-			errs = append(errs, &fileErr{p.Path, err})
-			continue
-		}
-		if n := wk.RebaseLinks(content, p.Slug, newSlug, moves); n != content {
-			files = append(files, fileWrite{path: path, text: &n, mayFail: true})
-			if path == p.Path {
-				written = append(written, path)
+		f, ok, err := wk.movedText(user, p, moves, paths, into, plan)
+		switch {
+		case err != nil:
+			errs = append(errs, err)
+		case ok:
+			files = append(files, f)
+			if f.path == p.Path {
+				written = append(written, f.path)
 			}
 		}
 	}
@@ -1825,9 +1820,15 @@ func (wk *Wiki) moveWithLinks(user Asker, pairs [][2]string, moves, paths map[st
 	}
 	written = append(written, wk.taskFilesRewritten(rewrite)...)
 	first = wk.othersFirst(user, first, wk.writtenBy(written))
+	if taken, err = shareUploads(plan); err != nil {
+		return nil, nil, nil, err
+	}
 	changed, failed, err := wk.writeFiles(user, fileWrites{moves: pairs, files: files, first: first})
 	if err != nil {
-		return nil, nil, err
+		for _, c := range taken {
+			_ = os.Remove(c) // nothing moved: the copies go too
+		}
+		return nil, nil, nil, err
 	}
 	tasks, err := wk.RenamePageRefs(rewrite)
 	for _, t := range tasks {
@@ -1835,7 +1836,42 @@ func (wk *Wiki) moveWithLinks(user Asker, pairs [][2]string, moves, paths map[st
 			changed = append(changed, t)
 		}
 	}
-	return changed, wk.linkErrors(user, append(errs, failed, err)), nil
+	return changed, taken, wk.linkErrors(user, append(errs, failed, err)), nil
+}
+
+// movedText: what a move (moveWithLinks) writes of the page p: its links
+// to the pages moved re-based, where every reader of where it is now sees
+// where they went (into; a guide the mover doesn't write keeps its own),
+// and for a page that moves, its links to the uploads it takes along
+// pointing at their copies (plan, takenText): a write that must not fail
+// then, or the page would show files of the space it left. ok false: it
+// stays as it is.
+func (wk *Wiki) movedText(user Asker, p PageFile, moves, paths map[string]string, into func(Place) bool, plan uploadPlan) (fileWrite, bool, error) {
+	newSlug, path := p.Slug, p.Path
+	n, moving := moves[p.Slug]
+	if moving {
+		newSlug, path = n, paths[n]
+	}
+	rebase := into(wk.PlaceOf(newSlug)) && (moving || !wk.guideRefused(user, p.Slug))
+	if !rebase && (!moving || len(plan.names[p.Slug]) == 0) {
+		return fileWrite{}, false, nil
+	}
+	content, err := ReadText(p.Path)
+	if err != nil {
+		return fileWrite{}, false, &fileErr{p.Path, err}
+	}
+	text := content
+	if rebase {
+		text = wk.RebaseLinks(content, p.Slug, newSlug, moves)
+	}
+	f := fileWrite{path: path, mayFail: true}
+	if moving {
+		if t := takenText(plan, p.Slug, wk.PlaceOf(p.Slug), wk.PlaceOf(newSlug), text); t != text {
+			text, f.mayFail = t, false
+		}
+	}
+	f.text = &text
+	return f, text != content, nil
 }
 
 // FolderChoice: a folder as a field suggests it: its path, and for the

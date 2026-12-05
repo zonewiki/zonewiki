@@ -73,10 +73,11 @@ const (
 	msgFolderNothingMoved     message = "Nothing was moved: %s"
 )
 
-// A moving page's uploads taken along (takenUploads).
+// A moving page's uploads taken along (planUploads, shareUploads).
 const (
 	msgMoveUploadInTheWay   message = "“%s” can't take the files it shows along: %s is in the way there. Nothing was moved"
 	msgMoveUploadUnreadable message = "“%s” can't take the files it shows along: %s can't be read. Nothing was moved"
+	msgMoveUploadNotWritten message = "nothing was moved: “%s” can't take the files it shows along, %s can't be written there"
 )
 
 // Renaming a tag (CheckTagRename).

@@ -847,7 +847,7 @@ var (
 	// page's text: group 1 what comes before it (no letter, digit, '.', '/'
 	// …: another site's /_assets/ is no upload of the wiki's), group 2 the
 	// space's folder ("spaces/~alice", "spaces/dev"; "" for the main
-	// space's _assets/), group 3 the file (takenUploads).
+	// space's _assets/), group 3 the file (planUploads, takenText).
 	OwnUploadRE = regexp.MustCompile(`(^|[^\p{L}\p{N}\p{M}_./~%-])/(?:(` + SpacesDir + `/~?[a-z0-9-]+)/)?_assets/([^\s)"'<>/]+)`)
 	// SpacedUploadRE: a link to an upload written with the file's name as it
 	// is, spaces and all: `[Deck](/_assets/My Deck.pdf)`, which markdown
