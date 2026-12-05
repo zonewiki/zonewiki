@@ -218,17 +218,14 @@ func (n *listNamer) newMeaning(user, ref string, home Owner) (listID, bool) {
 	return listID{owner, name}, true
 }
 
-// allIn: every one of readers is in the space the address c names, where
-// it names a made space (dev/todo): an address written into a text tells
-// its readers the space's name and its list's, so it is written only where
-// they all see that space; visitors (of a public wiki, who read it) are
-// in none. A plain name, main/ and private/ name no made space.
-func (n *listNamer) allIn(c string, readers []string, visitors bool) bool {
+// madeSpace: the made space the address c names (dev for dev/todo), ""
+// for a plain name, main/ and private/.
+func madeSpace(c string) string {
 	switch a := ParseListAddress(c); a.Space {
 	case "", addressMain, addressPrivate:
-		return true
+		return ""
 	default:
-		return !visitors && !slices.ContainsFunc(readers, func(u string) bool { return !n.seesList(u, taskmodel.GroupOwner(a.Space)) })
+		return a.Space
 	}
 }
 
@@ -236,11 +233,15 @@ func (n *listNamer) allIn(c string, readers []string, visitors bool) bool {
 // readers of where it is written: ref itself where it names to each of them
 // what it named before, else the address of a list it named that names to
 // each what it named before (an embed's as its page writes it, ListRefOn; a
-// link's or a pin's where there is no page, ListRef) and names no made
-// space one of them isn't in (allIn); where none does (it named different
-// lists to different readers, or another space's list to some who aren't
-// in it), ref as it is, and look.
-func (n *listNamer) address(ref string, home Owner, readers []string, visitors, link, own bool) (to string, look bool) {
+// link's or a pin's where there is no page, ListRef) and whose made space,
+// where it names one, mayName takes; where none does (it named different
+// lists to different readers, or a made space's list where its name may
+// not be written), ref as it is, and look. A made space's address is
+// written only into that space's own texts and into the pin of a user in
+// it: a space's name written elsewhere would tell whoever reads the text
+// later (a user who comes, one who leaves the space, a visitor once the
+// wiki is public) of the space and its list.
+func (n *listNamer) address(ref string, home Owner, readers []string, mayName func(space string) bool, link, own bool) (to string, look bool) {
 	type meaning struct {
 		id listID
 		ok bool
@@ -263,7 +264,7 @@ func (n *listNamer) address(ref string, home Owner, readers []string, visitors, 
 	}
 	slices.Sort(cands)
 	for _, c := range append([]string{ref}, cands...) {
-		keeps := c == ref || n.allIn(c, readers, visitors)
+		keeps := c == ref || madeSpace(c) == "" || mayName(madeSpace(c))
 		for i, u := range readers {
 			if !keeps {
 				break
@@ -294,10 +295,11 @@ func (n *listNamer) rewritePage(text, slug string) (string, bool) {
 			readers = append(readers, u)
 		}
 	}
-	visitors := n.seesAt(Visitor, p)
+	own := n.wk.listsHome(slug)
+	inOwn := func(space string) bool { return own == taskmodel.GroupOwner(space) }
 	look := false
-	out := rewriteListRefs(text, n.wk.listsHome(slug), func(ref string, home Owner, link bool) string {
-		to, l := n.address(ref, home, readers, visitors, link, p.Personal())
+	out := rewriteListRefs(text, own, func(ref string, home Owner, link bool) string {
+		to, l := n.address(ref, home, readers, inOwn, link, p.Personal())
 		look = look || l
 		return to
 	})
@@ -312,7 +314,8 @@ func (n *listNamer) pins() (map[string][]string, int) {
 		pinned := n.reg(taskmodel.UserOwner(u)).Pinned
 		var after []string
 		for _, ref := range pinned {
-			to, _ := n.address(ref, taskmodel.SharedOwner, []string{u}, false, true, true)
+			in := func(space string) bool { return n.seesList(u, taskmodel.GroupOwner(space)) }
+			to, _ := n.address(ref, taskmodel.SharedOwner, []string{u}, in, true, true)
 			if to != ref {
 				changed++
 			}
@@ -391,7 +394,7 @@ func (n *listNamer) namedPages(to func(slug string) string, pages, before map[st
 func logListNamesLook(look []string) {
 	if len(look) > 0 {
 		Logf("LOOK: %s name a task list that was another one to each reader (their own private list of the name, or another), "+
-			"or a space's list to some who aren't in it, which no one address keeps: their names stay as they are; give each the address meant "+
+			"or a made space's list outside that space, where its address isn't written: their names stay as they are; give each the address meant "+
 			"(recipes/todo, private/todo, main/todo)",
 			strings.Join(look, ", "))
 	}
@@ -417,7 +420,7 @@ func listNameLines(named []string, pins map[string][]string, pinsN int, tasks ma
 	}
 	if len(look) > 0 {
 		lines = append(lines, fmt.Sprintf("LOOK: it leaves as they are the list names on %d pages or tasks that named another list to each reader, "+
-			"or a space's list to some who aren't in it, which no one address keeps: %s.", len(look), strings.Join(look, ", ")))
+			"or a made space's list outside that space, where its address isn't written: %s.", len(look), strings.Join(look, ", ")))
 	}
 	return lines
 }
@@ -481,6 +484,7 @@ func (n *listNamer) namedTasks() (map[string]namedText, []string, error) {
 				readers = append(readers, u)
 			}
 		}
+		inOwn := func(space string) bool { return o == taskmodel.GroupOwner(space) }
 		err := eachTaskFile(filepath.Dir(n.at(o)), func(tasks []*Task) {
 			for _, t := range tasks {
 				for field, text := range map[string]string{"title": t.Title, "notes": t.Description} {
@@ -492,7 +496,7 @@ func (n *listNamer) namedTasks() (map[string]namedText, []string, error) {
 						if !link {
 							return ref
 						}
-						to, lk := n.address(ref, home, readers, false, true, true) // a visitor sees no task
+						to, lk := n.address(ref, home, readers, inOwn, true, true)
 						l = l || lk
 						return to
 					})

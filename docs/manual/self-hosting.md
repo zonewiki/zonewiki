@@ -412,7 +412,7 @@ A wiki with users that kept private pages in `private/<user>/` and groups' pages
 `private/<user>/` becomes `spaces/~<user>/`, and `groups/<group>/` becomes `spaces/<group>/`, a space whose member list names the group, with the group's owners as its owners.
 The main space gets its member list, everyone in it and the admins its owners.
 Links to the moved pages and files follow; the old addresses lead nowhere.
-The task lists named on pages, in tasks' links and in pins get their addresses (`dev/todo`, `main/shop`, `private/gifts`), so each shows every reader the list it showed them before; a name that showed different people different lists, or a space's list on a page that people outside the space read, stays as it was, and the start's log names its page, to give it the address meant.
+The task lists named on pages, in tasks' links and in pins get their addresses (`dev/todo`, `main/shop`, `private/gifts`), so each shows every reader the list it showed them before; a name that showed different people different lists, or a group space's list named outside that space (where its address would tell the space's name to whoever reads the page), stays as it was, and the start's log names its page, to give it the address meant.
 
 To see beforehand what the start will do, run `zonewiki upgrade --dry-run` on the server (with the container: `docker compose run --rm --no-deps zonewiki /app/zonewiki upgrade --dry-run`); it changes nothing.
 Where something is in the way (a folder in `spaces/` already, a name in capitals), Zonewiki doesn't start, and says what to rename.

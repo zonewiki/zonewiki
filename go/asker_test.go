@@ -47,7 +47,7 @@ func TestAskersAreMadeInFewPlaces(t *testing.T) {
 		"usersWhere",           // each user who can sign in: are they in the place, or in a list not yet written (PlaceSeers, listPeople)
 		"withUser",             // a session's user, or a visitor
 		"mcpAuthorized",        // an MCP token's user: a token is of no connection
-		"seenAtUpgrade",        // each user the settings name, and a visitor: do they read a page, see a list, as the upgrade names the lists by their addresses
+		"seenAtUpgrade",        // each user the settings name: do they read a page, see a list, as the upgrade names the lists by their addresses
 	}
 	// Where an asker is written out as a literal with a name.
 	askerMakers := []string{"Asker"} // Less.Asker: a connection's, from what its user gave it less

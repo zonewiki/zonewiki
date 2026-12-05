@@ -42,7 +42,7 @@ var formerListFiles = []string{
 	"groups/dev/_tasks/lists.json", `{"lists": [{"name": "devlist"}, {"name": "general"}]}`,
 	"lists.md", "# Lists\n\n[[tasks: list=shop]]\n\n[[tasks: list=devlist]]\n\n[[tasks: list=gifts]]\n\n[[tasks: list=shared/gifts]]\n\n" +
 		"[Gifts](/tasks?list=gifts), [Books](/tasks?list=books), [Dev](/tasks?list=devlist)\n\n```\n[[tasks: list=devlist]]\n```\n",
-	"groups/dev/lists.md", "# Dev's\n\n[[tasks: list=devlist]]\n\n[[tasks: list=shop]]\n\n[[tasks: list=general]]\n",
+	"groups/dev/lists.md", "# Dev's\n\n[[tasks: list=devlist]]\n\n[[tasks: list=shop]]\n\n[[tasks: list=general]]\n\n[Dev](/tasks?list=devlist)\n",
 	"private/alice/lists.md", "# Mine\n\n[[tasks: list=gifts]]\n\n[[tasks: list=shared/gifts]]\n\n[[tasks: list=shop]]\n\n[[tasks: list=devlist]]\n",
 }
 
@@ -64,14 +64,14 @@ func listsLayoutWiki(t *testing.T) *Wiki {
 // What the pages of listsLayoutWiki say after the upgrade: each name the
 // address that names to each reader what it named before, a name that
 // named alice's own list on a link and the shared one to bob left as it
-// is, and so is dev's list on the main page, which bob reads and isn't in
-// dev (dev/devlist would tell him of the space and its list); code as it
-// is.
+// is, and so is dev's list on the main page and on alice's own page: a
+// made space's address is written into that space's texts alone, where a
+// link to dev's list on dev's page says dev/devlist; code as it is.
 var namedTexts = map[string]string{
 	"lists.md": "# Lists\n\n[[tasks: list=shop]]\n\n[[tasks: list=devlist]]\n\n[[tasks: list=gifts]]\n\n[[tasks: list=gifts]]\n\n" +
 		"[Gifts](/tasks?list=gifts), [Books](/tasks?list=private/books), [Dev](/tasks?list=devlist)\n\n```\n[[tasks: list=devlist]]\n```\n",
-	"spaces/dev/lists.md":    "# Dev's\n\n[[tasks: list=devlist]]\n\n[[tasks: list=main/shop]]\n\n[[tasks: list=main/general]]\n",
-	"spaces/~alice/lists.md": "# Mine\n\n[[tasks: list=gifts]]\n\n[[tasks: list=main/gifts]]\n\n[[tasks: list=main/shop]]\n\n[[tasks: list=dev/devlist]]\n",
+	"spaces/dev/lists.md":    "# Dev's\n\n[[tasks: list=devlist]]\n\n[[tasks: list=main/shop]]\n\n[[tasks: list=main/general]]\n\n[Dev](/tasks?list=dev/devlist)\n",
+	"spaces/~alice/lists.md": "# Mine\n\n[[tasks: list=gifts]]\n\n[[tasks: list=main/gifts]]\n\n[[tasks: list=main/shop]]\n\n[[tasks: list=devlist]]\n",
 }
 
 // shown: what each reader saw before the upgrade where a page names a list
@@ -90,10 +90,10 @@ var shown = []struct {
 	{"spaces/dev/lists", false, "devlist", "dev/devlist", ""},
 	{"spaces/dev/lists", false, "main/shop", "shop", ""},
 	{"spaces/dev/lists", false, "main/general", "general", ""},
+	{"spaces/dev/lists", true, "dev/devlist", "dev/devlist", ""},
 	{"spaces/~alice/lists", false, "gifts", "private/gifts", ""},
 	{"spaces/~alice/lists", false, "main/gifts", "gifts", ""},
 	{"spaces/~alice/lists", false, "main/shop", "shop", ""},
-	{"spaces/~alice/lists", false, "dev/devlist", "dev/devlist", ""},
 }
 
 // checkNamed: wk's pages say namedTexts, and each name on them shows each
@@ -164,8 +164,8 @@ func TestMoveToSpacesDryRunNamesLists(t *testing.T) {
 	said := strings.Join(lines, "\n")
 	for _, want := range []string{"It names the task lists by their addresses on 3 pages: lists.md, spaces/dev/lists.md, spaces/~alice/lists.md.",
 		"It names 4 pins of 2 users by their lists' addresses: alice, bob.",
-		"LOOK: it leaves as they are the list names on 1 pages or tasks that named another list to each reader, " +
-			"or a space's list to some who aren't in it, which no one address keeps: lists.md."} {
+		"LOOK: it leaves as they are the list names on 2 pages or tasks that named another list to each reader, " +
+			"or a made space's list outside that space, where its address isn't written: lists.md, spaces/~alice/lists.md."} {
 		if !strings.Contains(said, want) {
 			t.Errorf("the dry run doesn't say %q:\n%s", want, said)
 		}
@@ -334,11 +334,11 @@ func TestMoveToSpacesNamesListsInTasks(t *testing.T) {
 	}
 }
 
-// The move writes no made space's address into a page one of whose readers
-// isn't in that space: lists.md names dev's devlist, and bob, who reads it
-// and isn't in dev, would read of the space and its list in the page, in
-// the embed's line and in the move's diff. The name stays, for a look.
-func TestMoveToSpacesNamesNoSpaceToWhoIsntInIt(t *testing.T) {
+// The move writes no made space's address outside that space: lists.md and
+// alice's own page name dev's devlist, and dev/devlist would tell whoever
+// reads them, now or later, of the space and its list. The names stay, for
+// a look.
+func TestMoveToSpacesNamesNoSpaceOutsideIt(t *testing.T) {
 	wk := listsLayoutWiki(t)
 	if _, err := startMove(t, wk); err != nil {
 		t.Fatal(err)
@@ -352,8 +352,11 @@ func TestMoveToSpacesNamesNoSpaceToWhoIsntInIt(t *testing.T) {
 	if !strings.Contains(before, "dev/") && strings.Contains(after, "dev/devlist") {
 		t.Errorf("the upgrade wrote dev's name and list into a page bob reads:\n%s", after)
 	}
-	if !slices.Contains(lookAfterMove(t, wk), "lists.md") {
-		t.Error("lists.md isn't named for a look")
+	if got := fileText(t, filepath.Join(wk.Cfg.Data, "spaces/~alice/lists.md")); strings.Contains(got, "dev/") {
+		t.Errorf("the upgrade wrote dev's name into alice's own page:\n%s", got)
+	}
+	if look := lookAfterMove(t, wk); !slices.Contains(look, "lists.md") || !slices.Contains(look, "spaces/~alice/lists.md") {
+		t.Errorf("not named for a look: %q", look)
 	}
 }
 
@@ -409,43 +412,64 @@ func formerWiki(t *testing.T, cfg string, files ...string) *Wiki {
 // Both users of formerWiki in dev.
 const bothInDev = "[user alice]\npassword = x\ngroups = dev\n[user bob]\npassword = x\ngroups = dev\n"
 
-// Where every user is in dev, the shared page's devlist becomes
-// dev/devlist (the list it showed each of them)...
-func TestMoveToSpacesNamesASpaceToAllInIt(t *testing.T) {
+// A shared page read by users who are all in dev keeps its name of dev's
+// devlist, for a look: who reads it later (a user who comes, one who
+// leaves dev, a visitor once the wiki is public) isn't asked.
+func TestMoveToSpacesNamesNoSpaceOnASharedPageOfItsMembers(t *testing.T) {
 	wk := formerWiki(t, bothInDev)
+	m, err := wk.planSpacesMove(wk.Settings(), 1)
+	if err != nil || m.newTexts(wk) != nil || !slices.Contains(m.Look, "lists.md") {
+		t.Errorf("lists.md isn't named for a look: %v %q", err, m.Look)
+	}
 	if _, err := startMove(t, wk); err != nil {
 		t.Fatal(err)
 	}
-	if got := fileText(t, filepath.Join(wk.Cfg.Data, "lists.md")); got != "# Lists\n\n[[tasks: list=dev/devlist]]\n" {
+	if got := fileText(t, filepath.Join(wk.Cfg.Data, "lists.md")); got != "# Lists\n\n[[tasks: list=devlist]]\n" {
 		t.Errorf("lists.md:\n%s", got)
 	}
 }
 
-// ...but a public wiki's visitors read it too, and are in no made space:
-// the name stays as written, as dev/devlist would tell them of dev.
-func TestMoveToSpacesNamesNoSpaceToVisitors(t *testing.T) {
+// A link to dev's devlist in a task of dev's says dev/devlist (a link is
+// read where there is no page); the same link in a shared task stays, for
+// a look, though every user is in dev.
+func TestMoveToSpacesNamesASpaceInItsOwnTasks(t *testing.T) {
 	wk := formerWiki(t, bothInDev)
-	wk.Cfg.Public = PublicView
+	link := "See [devlist](/tasks?list=devlist)"
+	for _, rel := range []string{"groups/dev/_tasks/tasks.json", "_tasks/tasks.json"} {
+		p := filepath.Join(wk.Cfg.Data, filepath.FromSlash(rel))
+		id := map[bool]string{true: "t-dev", false: "t-shared"}[strings.HasPrefix(rel, "groups")]
+		if taskfiles.Write(p, []*Task{{ID: id, Title: "Look", Description: link, CreatedAt: "2026-01-02T10:00:00"}}) != nil || wk.GitCommit("", "Task", p) != nil {
+			t.Fatal("task")
+		}
+	}
+	m, err := wk.planSpacesMove(wk.Settings(), 1)
+	if err != nil || m.newTexts(wk) != nil || !slices.Contains(m.Look, "the task t-shared") || slices.Contains(m.Look, "the task t-dev") {
+		t.Errorf("the look: %v %q", err, m.Look)
+	}
 	if _, err := startMove(t, wk); err != nil {
 		t.Fatal(err)
 	}
-	if !wk.CanSee(AsUser(Visitor), "lists") || wk.CanSee(AsUser(Visitor), "spaces/dev/index") {
-		t.Fatal("setup: the visitor reads lists and isn't in dev")
-	}
-	if got := fileText(t, filepath.Join(wk.Cfg.Data, "lists.md")); strings.Contains(got, "dev/") {
-		t.Errorf("a visitor of the public wiki reads dev's name in the shared page:\n%s", got)
+	for rel, want := range map[string]string{"spaces/dev/_tasks/tasks.json": "See [devlist](/tasks?list=dev/devlist)", "_tasks/tasks.json": link} {
+		got, err := taskfiles.ReadStrict(filepath.Join(wk.Cfg.Data, filepath.FromSlash(rel)))
+		if err != nil || len(got) != 1 || got[0].Description != want {
+			t.Errorf("%s: %v %+v, not %q", rel, err, got, want)
+		}
 	}
 }
 
-// ...and so does a disabled user, as she would once back: carol, disabled
-// and not in dev, reads the page then, so its devlist stays.
-func TestMoveToSpacesCountsADisabledReader(t *testing.T) {
-	wk := formerWiki(t, bothInDev+"[user carol]\npassword = x\ndisabled = yes\n")
+// A pin of dev's devlist is its user's alone: a member's says dev/devlist,
+// and a non-member's, which named no list before, stays.
+func TestMoveToSpacesNamesAMembersPin(t *testing.T) {
+	wk := formerWiki(t, "[user alice]\npassword = x\ngroups = dev\n[user bob]\npassword = x\n",
+		"private/alice/_tasks/lists.json", `{"lists": [], "pinned": ["devlist"]}`, "private/alice/index.md", "# Mine\n",
+		"private/bob/_tasks/lists.json", `{"lists": [], "pinned": ["devlist"]}`, "private/bob/index.md", "# Mine\n")
 	if _, err := startMove(t, wk); err != nil {
 		t.Fatal(err)
 	}
-	if got := fileText(t, filepath.Join(wk.Cfg.Data, "lists.md")); strings.Contains(got, "dev/") {
-		t.Errorf("carol (disabled now, not in dev) reads dev's name in the shared page once enabled:\n%s", got)
+	for user, want := range map[string][]string{"alice": {"dev/devlist"}, "bob": {"devlist"}} {
+		if got := wk.TaskFiles.ReadLists(taskmodel.UserOwner(user)).Pinned; !slices.Equal(got, want) {
+			t.Errorf("%s's pins: %q, not %q", user, got, want)
+		}
 	}
 }
 

@@ -325,7 +325,7 @@ FORMER_LISTS = {
 
 # What the pages say after the upgrade, by their paths then.
 NAMED = {
-    # dev's devlist stays as written: bob and carol read the page and aren't in dev, and dev/devlist would tell them of it
+    # dev's devlist stays as written, for a look: dev's address is written into dev's own texts alone
     "lists.md": "# Lists\n\n[[tasks: list=shop]]\n\n[[tasks: list=devlist]]\n\n[[tasks: list=gifts]]\n\n[Books](/tasks?list=private/books)\n",
     "spaces/dev/board.md": "# Board\n\n[[tasks: list=devlist]]\n\n[[tasks: list=main/shop]]\n",
     "spaces/~alice/mine.md": "# Mine\n\n[[tasks: list=gifts]]\n\n[[tasks: list=main/gifts]]\n",
@@ -391,7 +391,7 @@ def test_the_dry_run_says_what_it_names(lists_wiki):
     for line in ("It names the task lists by their addresses on 3 pages: lists.md, spaces/dev/board.md, spaces/~alice/mine.md.",
                  "It names 4 pins of 2 users by their lists' addresses: alice, bob.",
                  "LOOK: it leaves as they are the list names on 2 pages or tasks that named another list to each reader, or a "
-                 "space's list to some who aren't in it, which no one address keeps: lists.md, look.md."):
+                 "made space's list outside that space, where its address isn't written: lists.md, look.md."):
         assert line in out, out
 
 
