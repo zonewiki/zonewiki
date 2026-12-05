@@ -100,8 +100,8 @@ From your personal space it is how a folder gets a second reader.
 ### Managing a space
 
 An owner sees **Manage…** beside the space on **Spaces**: its members with their roles, its title, **Archive**, **Remove**.
-Adding an entry shows the people it takes in the whole space and its history at their next request; the dialog says so.
-Taking one out, or lowering a role, asks first and says whom it takes what from ("Yes, take out bob"; for a group, `everyone` or `admins`, the people who lose it, more than eight by their number); it holds at their next request.
+**A change that shows the space to anyone new, or takes it from anyone, is asked first**: adding an entry says who will see the space, its pages, lists and history; taking one out, or lowering a role, whom it takes what from (for a group, `everyone` or `admins`, the people, more than eight by their number).
+**Yes, do it** makes the change, which holds at their next request; the yes is to that list alone, so another owner's change meanwhile asks again (Making and managing a space in `docs/spec/users.md`).
 Someone named in the list leaves by **Leave…**, unless theirs is the last entry that owns; who is in a space only through a group, `everyone` or `admins` leaves by leaving that.
 
 | Action | Who may | Where |
@@ -183,7 +183,7 @@ One rule holds for all of them.
 | Who may | whoever writes in the space the page leaves and in the one it enters |
 | Asked first | always, with who will see the page and who no longer will |
 | Seen afterwards | by the space it left, as a delete is |
-| Brought back | by anyone who writes in the space it left, who restores the page as it was there; a folder's move, or Make this a space…, whole from its one line in Changes |
+| Brought back | by anyone who writes in the space it left, who restores the page as it was there; a folder's move, or Make this a space…, whole from its one line in Changes: what that one commit took out of the space, at the names it had (A move brought back whole in `docs/spec/rendering.md`) |
 
 There is no further rule for a move "to fewer people": whoever writes a page can delete it, and whoever reads it can copy it, so a rule could only keep a page from going quietly, and that is kept by showing the move.
 
@@ -191,15 +191,16 @@ There is no further rule for a move "to fewer people": whoever writes a page can
 
 The question names the two spaces by their member lists and, of the people, who gains the page and who loses it:
 "“spaces/recipes/pasta” will be seen by everyone (the main space). Now @family and bob see it."
-"bob will no longer see “plans”: in Dev, @dev sees it. He keeps its versions up to now in the history."
+"bob will no longer see “plans”, moved out of Dev: in Ops, @ops sees it. Links to it on pages they see lead to no page. Its earlier versions stay with Dev."
 Where the same people are in both, it says so.
-An assistant is told the same in the refusal of its first try and passes `confirm=<the new name>` with the second; a yes to one name is none to another.
+An assistant is told the same in the refusal of its first try and passes its `confirm` with the second: the new name, `#` and a digest of the question (`spaces/dev/plans#3fa1c2d4e5f6`), so a yes to one name is none to another, nor to a question that changed meanwhile (a member list, a page put into the folder).
 
 ### What the space it left keeps
 
-The move is in its Changes ("bob moved “plans” out of this space") and the page in its **Deleted Pages**, from where anyone who writes there restores the version the space last had.
+The move is in its Changes ("Moved “plans” out of this space", in Zonewiki's words, to whoever doesn't see where it went) and the page in its **Deleted Pages**, from where anyone who writes there restores the version the space last had.
 A restore puts that version back at its old name, as a page of its own: the page that moved stays where it went, and the two go on apart.
 Where it went is named only to those who see that space: the line in Changes is Zonewiki's words, not the mover's, for anyone who doesn't see both spaces.
+It says "Moved … out of this space" (and "Moved in from another space" on the other side) only where git pairs the two names as a rename in the commit, which Zonewiki's own moves are; otherwise it reads as a delete and a create (What a commit says to whom in `docs/spec/rendering.md`).
 **A page's history doesn't cross spaces.**
 Its versions up to the move stay in the history of the space it left, under its old name, for that space's members;
 in the space it entered its history starts with the move, so nobody there reads what was written or removed before.
@@ -211,6 +212,7 @@ A move or rename re-points the links to the page on every page and in every task
 A rename inside the main space is followed in every personal space and in each space whose members all see the main space; a move into a space, in that space and in its members' personal spaces.
 On pages of the space it left, and wherever a reader doesn't see its new place, a link to it keeps the old name and reads as a link to a page that isn't there, for everyone alike; restored, the page answers them again.
 So no page's text names a space its readers may not see.
+**A moved page's plain list names** (`[[tasks: list=todo]]`, the list of the space it leaves) **become that list's address** (`dev/todo`) only where every reader of its new place sees the space it left; elsewhere they stay plain (A group's uploads in `docs/spec/users.md`).
 An assistant's connection given less to see re-points only where it sees, a guide's links only for who may write the guide, and nothing is written where no one reads.
 
 **The mover's commit holds only the move and the links beside the page**: the page where it was and where it went, and the re-pointed links in the place it is in now that the mover writes.
@@ -233,9 +235,9 @@ A folder that holds a guide, or a page the mover may not move, doesn't move in p
 
 | Part | Rule |
 |------|------|
-| Uploads | kept in the space (`spaces/<name>/_assets/`, the main space's in `_assets/`) and served to who reads it |
+| Uploads | kept in the space (`spaces/<name>/_assets/`, the main space's in `_assets/`) and served to who reads it; a browser asks for one again before it shows it from its cache (`private, no-cache`), so whoever signs in next on it is asked of too (`docs/spec/security.md`) |
 | Search | each space has its own index, its pages apart from its tasks, read only by its members' searches; `in:<space>`, `in:private` and `in:main` filter; search by meaning and Related go by the same spaces |
-| History, Changes, Deleted Pages | only the files of your spaces; a commit that changed files of a space you aren't in shows with words of Zonewiki's for your part of it, never with its author's message |
+| History, Changes, Deleted Pages | only the files of your spaces; a commit is told as its author wrote it only to who sees every file of it, and to anyone else in Zonewiki's words for the part they see (a commit whose files git doesn't give too), never with its author's message (What a commit says to whom in `docs/spec/rendering.md`) |
 | Watching | a page or folder of a space you are in; a watch of one you are no longer in is kept and says nothing until you are back |
 | Links | wikilinks are paths from the wiki's top, in every space; a link to a page of another space is marked with that space for who sees it, and for the others is what a link to a page that isn't there is, in the page, in `check_links` and in every list of broken links |
 | Backlinks, "not linked from anywhere" | count only links on pages the asker sees |
@@ -243,6 +245,7 @@ A folder that holds a guide, or a page the mover may not move, doesn't move in p
 | Notes | private until moved; Move to wiki offers the spaces you write in, and a note's text added to a page is a write to that page's space |
 | Import | a folder of notes is imported into one space you write in |
 | Mentions and Tell… | reach only people who see the page; mail is decided when it is sent, by who sees the page then |
+| The navigation trail | its user's: kept with who visited, so who signs in next in the same tab never sees the pages, nor their titles, of the one before (`docs/spec/navigation.md`) |
 
 ## Task lists in a space
 
@@ -271,6 +274,8 @@ A list of a space you aren't in is no list: its address says what it says of a n
 
 A list is managed (renamed, deleted, its settings changed, moved to another space) by the list's own owners, who made it, and by its space's owners; everyone else who writes in the space changes its tasks and leaves the list as it is.
 A list moves to another space as a page does: by who manages it and writes in both, asked first with who gains and who loses it.
+**A list's rename and its move re-point what names it only where every reader sees it there**, as a moved page's links follow: the embeds and links on pages and in tasks, and the pins (Renaming a list in `docs/spec/tasks.md`).
+What a list's write changes in users' own registries (a new list's pin, pins re-pointed or dropped) and in other spaces is committed apart, right after, as Zonewiki's, one commit per space, so no commit holds files of a space only some of its readers see (`listFilesApart`, in `docs/spec/tasks.md`).
 
 ### Tasks and the people of a space
 
@@ -278,11 +283,13 @@ A list moves to another space as a page does: by who manages it and writes in bo
 |------|------|
 | Assigning | a task is given to whoever writes in its list's space; the task of someone who no longer does keeps the name and counts as no one's |
 | Moving a task | to a list of another space as a page moves: by whoever writes in both, asked first with who loses it; the list it left keeps it under **Moved out**, where anyone who writes there restores it as it was, comments included |
+| Moved out | the entry is the task as stored before the move; it leaves only by a restore or **Remove** (the space's owners, and who made a task that moved alone), never by a move back, and a task that leaves alike to an entry there adds none; at most 1,000 entries a space: a full one refuses moves out until an owner removes some; a restore makes a new task with a fresh id and names the files that didn't come back; a list restored whole keeps its owners (Moved out in `docs/spec/tasks.md`) |
 | A task's files | kept in its space (`_tasks/files/<id>/` there), and copied with a task that moves |
 | The list `general` | each space's own, made when it is first needed: for a task whose list is deleted, a restored or an imported task |
 | Discuss… | the List field offers the page's space's lists first |
 | The manual order | each space's own, for the tasks of its lists: a drag writes that space's files and no other's. My tasks keeps your own order; a view over several spaces shows them space by space, each in its order |
-| Pins, My tasks, followed lists | name a list by its address |
+| Pins | name a list by its address |
+| Followed lists | kept by their key, the list's owner and name (Tasks' files and owners in a space, below) |
 | Deleting a task for good | who made it, and its space's owners |
 | Removing anyone's comment | its space's owners |
 
@@ -346,6 +353,7 @@ Names are flat: a space's name holds no slash, and a title says where a space be
 | Name | Is |
 |------|----|
 | one a space has or ever had, or a folder in `spaces/` has | taken, for good: its history is read under that path |
+| one whose history git can't read | taken: a log git can't give counts as one that holds the name, but in a repository with no commit yet; a sign-up's name the same (A space's name and History from before spaces/ in `docs/spec/users.md`) |
 | `private`, `main`, `everyone`, `admins` | no space's and no group's name: they stand for your personal space, the main space, every user and the admins wherever a space or an entry is named (`in:private`, `main/todo`, `everyone:reads`) |
 | a user's name | free: a personal space's folder starts with `~`, which no space's name does |
 | a group's name | free: `@family` is the people, `spaces/family/` the place |
@@ -384,7 +392,7 @@ They are part of a backup of `.zone/` and of `zonewiki export`; `zonewiki import
 | Command on the host | Does |
 |---------------------|------|
 | `zonewiki space list` | every space with its member list; with `--member bob`, the spaces a user is in |
-| `zonewiki space add NAME` | makes a space |
+| `zonewiki space add NAME +anna:owns +@family` | makes a space with those entries, at least one, one of them owning; with `--existing-folder`, on a folder in `spaces/` that has no space's file |
 | `zonewiki space members NAME +bob:reads -anna` | changes its member list |
 | `zonewiki space title NAME TEXT` | changes its title |
 | `zonewiki space archive NAME`, `unarchive` | archives it, brings it back |
@@ -437,7 +445,9 @@ The spaces an asker is in are worked out once per request and shared by the spac
 
 What the code calls a task's or a list's owner (`taskmodel.Owner`, the place it is kept in, not who owns a space) names its space: the main one, a user's personal one, or a made one by its name; `OwnerPlace` gives its place and `OwnerFolder` its folder.
 The task store reads for an asker the files of the spaces they are in (`Store.Owners`), and refuses a write to any other; the manual order's numbers are a space's own.
-A followed list is kept in the user's watch file by its address.
+A followed list is kept in the user's watch file by the key `ListFollowKey` makes: the owner's text (`@<space>` for a made space, the user's name for a personal space, none for the main space), `#` and the list's name (`@sales#leads`, `alice#gifts`, `#team`).
+The main space's file of the tasks in no list is made, where it is missing, only by a write that holds main-space tasks: a write of another space's tasks alone holds no file of the main space, so its commit tells the main space's readers nothing (`writeOpenLocked` in `go/internal/taskfiles`).
+**A task write that fails leaves a task twice, never nowhere**: a write writes the files that gain a task before those that lose it, so a stop in between leaves it in two files (one task to every reader of one space), never in none (The task files in `docs/spec/tasks.md`).
 
 ### The upgrade to spaces
 
@@ -450,10 +460,10 @@ The first start on a wiki with users and the earlier layout moves it, in one com
 | the shared wiki | the main space, `everyone:writes, admins:owns` |
 | links to either folder, on pages and in tasks | re-pointed |
 | a list for `@<group>` | a list of the space of that name |
-| a list named on a page, in a pin or a filter (`todo`, `shared/todo`) | its address, where the plain name would now mean another list |
+| a list named on a page, in a task's text or in a pin (`todo`, `shared/todo`) | the address that names, to each who reads it, the list it named to them before (`main/shop`, `private/todo`); a made space's address only in that space's own texts and its members' pins; anywhere else the name stays, and the log names the page for a look (`LOOK:`; The task lists' names in `docs/spec/deployment.md`) |
 | the names a group went by before | no space's: the history under their old folders (`groups/<earlier name>/`) stays closed, read by no one, not with the space the group became |
 | a connection given only some groups | given the spaces of those names and the main space |
-| pins, followed lists, My tasks' settings | named by the lists' addresses |
+| followed lists | keep their keys: a group's list's owner (`@dev`) is the space's of that name; My tasks' settings name no list |
 | the search index, watch files' paths | made again, re-pointed |
 
 The history under `private/<user>/` and `groups/<group>/` is read by who is in the space it became, and by no one else: the two folders stay no one's at the wiki's top.
@@ -461,7 +471,9 @@ A top-level folder `spaces` of the wiki's own, or a group called `private`, `mai
 The spaces' files are written first and the commit that moves the folders last; a start that was stopped in between goes on from where it was.
 `zonewiki upgrade --dry-run` on the host says beforehand what the start would move and what would stop it, and changes nothing.
 Addresses of the earlier layout answer as a page that isn't there.
-Without users nothing moves; a wiki that gets its first user is upgraded then, and a `spaces/` folder it has stops that with what to rename.
+Without users nothing moves.
+A wiki that gets its first user while Zonewiki runs is marked (`.zone/spaces-move-due`) and moved into `spaces/` as it is at the next start; what lay in `spaces/` when the users came, which the mark names, stops it with what to rename.
+A wiki with no format noted and something in `spaces/` is left as it is: its folders in `private/` and `groups/` stay no one's, the log says so (`NOT MOVED`), and the mark, made by hand, has them moved (Which wiki is moved in `docs/spec/deployment.md`).
 
 ## The folder view of a space
 
