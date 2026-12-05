@@ -389,6 +389,71 @@ func TestMembershipIsAskedInOnePlace(t *testing.T) {
 			"and SpacePlaces(user) for the places to list or whose folders are wanted; SpacesFor is for a name that is shown.")
 }
 
+// Settings are never changed once they are in effect: who is in what is
+// worked out once for each set (Settings.people, membership.go), and it
+// checks only that the settings, their users map, groups of groups and
+// spaces' files are the ones it was made of. A user's role, a disabled
+// flag or a group flipped in place on the settings in effect would be
+// answered from before, so who left a space would still be among its
+// people. Counted wherever a write (=, ++, delete, clear) reaches a field
+// of a User that decides who is in what (Disabled, Pending, Role, Groups,
+// In) or a field of the settings that holds them (Users, Includes, Owners,
+// partOf, spaces, memo), straight or through an index; listed are the
+// functions that write settings not yet in effect: those being read, and
+// a copy made with its own memo (takeSpaces, signedIn). Not seen: a write
+// through a variable that was handed the map or slice itself
+// (m := s.Users; m[n] = u), or through package unsafe or reflect.
+func TestSettingsAreNotChangedOnceMade(t *testing.T) {
+	today := map[string]int{
+		"internal/wiki/config.go LoadConfig":          1, // the spaces' files read with the settings, before Zonewiki starts on them
+		"internal/wiki/configfile.go LoadSettings":    2, // settings being read: their users, groups and owners
+		"internal/wiki/configfile.go StartSettings":   1, // the spaces' files read again with the settings Zonewiki starts on, before they are in effect
+		"internal/wiki/configfile.go reloadSettings":  1, // the spaces' files read with settings just read, before betweenRequests
+		"internal/wiki/membership.go Settings.people": 1, // the memo itself: what is worked out, kept
+		"internal/wiki/spacefile.go takeSpaces":       1, // a copy with the spaces' files read again and its own memo
+		"internal/wiki/users.go Settings.JoinGroups":  3, // each user's groups and the groups of groups, worked out as the settings are read (LoadSettings)
+		"internal/wiki/watch.go signedIn":             3, // a copy with a user who may sign in, its own users map and memo
+	}
+	s := readSource(t)
+	writes := func(target ast.Expr) bool {
+		for e := target; e != nil; {
+			switch x := e.(type) {
+			case *ast.SelectorExpr:
+				if s.of(x, "User", "Disabled", "Pending", "Role", "Groups", "In") ||
+					s.of(x, "Settings", "Users", "Includes", "Owners", "partOf", "spaces", "memo") {
+					return s.info.Selections[x] != nil
+				}
+				e = x.X
+			case *ast.IndexExpr:
+				e = x.X
+			case *ast.ParenExpr:
+				e = x.X
+			case *ast.StarExpr:
+				e = x.X
+			default:
+				e = nil
+			}
+		}
+		return false
+	}
+	found := s.outside(nil, func(n ast.Node) bool {
+		switch x := n.(type) {
+		case *ast.AssignStmt:
+			return slices.ContainsFunc(x.Lhs, writes)
+		case *ast.IncDecStmt:
+			return writes(x.X)
+		case *ast.CallExpr:
+			id, ok := x.Fun.(*ast.Ident)
+			_, builtin := s.info.Uses[id].(*types.Builtin)
+			return ok && builtin && (id.Name == "delete" || id.Name == "clear") && len(x.Args) > 0 && writes(x.Args[0])
+		}
+		return false
+	})
+	holdTo(t, []string{"no file"}, found, today, "a write to what decides who is in what, on settings that may be in effect",
+		"Make new settings (LoadSettings, or a copy with its own memo: s.memo = &peopleMemo{}) and put them in effect "+
+			"(betweenRequests); never change the users, groups or spaces of settings in effect, which Settings.people would answer from before.")
+}
+
 // What a connection was given less than its user sees (Asker.NoPrivate,
 // Asker.OnlySpaces: HasPrivate, HasSpace, Narrowed) decides in one function,
 // Place.member, which every question about who is in a place asks: read
