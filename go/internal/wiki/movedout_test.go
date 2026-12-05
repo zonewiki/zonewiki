@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
 )
 
@@ -659,4 +660,81 @@ func TestMovedOutOfAPersonalSpaceAndTakenOut(t *testing.T) {
 	if got := movedOutOf(t, wk, "bob", "garden/beds"); len(got) != 0 {
 		t.Errorf("after alice took it out: %+v", got)
 	}
+}
+
+// inNoFile: the task id is in no space's task files.
+func inNoFile(wk *Wiki, id string) bool {
+	wk.TaskFiles.Lock()
+	defer wk.TaskFiles.Unlock()
+	return !wk.TaskFiles.IDsLocked()[strings.ToLower(id)]
+}
+
+// A write that fails part way loses no task, whatever file of whichever
+// space fails: a task closed in an earlier month (kept in its month's
+// file) whose move's target fails; two tasks that swap spaces in one
+// write, where every space both gains and loses one.
+func TestAWriteThatFailsPartWayLosesNoTask(t *testing.T) {
+	garden := taskmodel.GroupOwner("garden")
+	t.Run("an archived task", func(t *testing.T) {
+		wk := taskMoveWiki(t)
+		task := newTestTask(t, wk, "alice", "Sow", false, "list", "board")
+		data := JSONObj{}
+		data.Set("completed", true)
+		if _, err := wk.UpdateTask(AsUser("alice"), task.ID, data, ""); err != nil {
+			t.Fatal(err)
+		}
+		closed := wk.TaskFiles.PathIn(taskmodel.SharedOwner, "board", "closed.json")
+		tasks, err := taskfiles.ReadStrict(closed)
+		if err != nil || len(tasks) != 1 {
+			t.Fatalf("closed: %v %v", tasks, err)
+		}
+		tasks[0].ClosedAt = "2020-01-05T10:00:00"
+		if err := taskfiles.Write(wk.TaskFiles.PathIn(taskmodel.SharedOwner, "board", "closed-2020-01.json"), tasks); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Remove(closed); err != nil {
+			t.Fatal(err)
+		}
+		blockList(t, wk, garden, "beds")
+		if err := moveTask(wk, "alice", task.ID, "garden/beds", confirmOf(t, moveTask(wk, "alice", task.ID, "garden/beds", ""), "garden/beds")); err == nil {
+			t.Fatal("the move went through")
+		}
+		if inNoFile(wk, task.ID) {
+			t.Error("the task is in no space's files")
+		}
+	})
+	t.Run("two tasks swap spaces", func(t *testing.T) {
+		wk := taskMoveWiki(t)
+		if _, err := wk.CreateListOp(AsUser("alice"), "rows", false, false, "garden", ""); err != nil {
+			t.Fatal(err)
+		}
+		a := newTestTask(t, wk, "alice", "Sow", false, "list", "board")
+		b := newTestTask(t, wk, "alice", "Reap", false, "list", "garden/beds")
+		blockList(t, wk, garden, "rows")
+		wk.TaskFiles.Lock()
+		active, closed, err := wk.TaskFiles.ReadForWriteLocked(AsUser("alice"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, x := range active {
+			switch x.ID {
+			case a.ID:
+				wk.TaskFiles.Leaves(x.ID, x.Owner, x.List, nil)
+				x.Owner, x.List = garden, "rows"
+			case b.ID:
+				wk.TaskFiles.Leaves(x.ID, x.Owner, x.List, nil)
+				x.Owner, x.List = taskmodel.SharedOwner, "board"
+			}
+		}
+		err = wk.TaskFiles.WriteBothLocked(AsUser("alice"), active, closed, "Swap")
+		wk.TaskFiles.Unlock()
+		if err == nil {
+			t.Fatal("the write went through")
+		}
+		for _, x := range []*Task{a, b} {
+			if inNoFile(wk, x.ID) {
+				t.Errorf("%s is in no space's files", x.Title)
+			}
+		}
+	})
 }

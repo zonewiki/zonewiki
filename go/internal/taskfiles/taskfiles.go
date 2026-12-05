@@ -1325,10 +1325,11 @@ func (s *Store) writeOpenLocked(user asker.Asker, tasks []*Task) ([]string, erro
 }
 
 // writeLocked writes the open tasks (writeOpenOf) and, withClosed, every
-// closed task (writeClosed), owner by owner: those that gain a task from
-// another owner before those that lose one to another (losersLast), as
-// byDir orders one owner's folders, so a write that fails part way leaves
-// a task in two spaces' files, never in none. Returns the paths written.
+// closed task (writeClosed), owner by owner, in two rounds: first every
+// owner's files with what they gain and still with what they lose to
+// another owner (leavingHeld), then those that lose one without it; so a
+// write that fails part way leaves a task in two spaces' files, never in
+// none, even where two spaces swap tasks. Returns the paths written.
 func (s *Store) writeLocked(user asker.Asker, active, closed []*Task, withClosed bool) ([]string, error) {
 	if err := s.MayWrite(user); err != nil {
 		return nil, err
@@ -1343,44 +1344,84 @@ func (s *Store) writeLocked(user asker.Asker, active, closed []*Task, withClosed
 			return nil, err
 		}
 	}
+	held, goes := s.leavingHeld(user, slices.Concat(active, closed), withClosed)
 	var changed []string
-	for _, o := range s.losersLast(user, slices.Concat(active, closed)) {
-		more, err := s.writeOpenOf(user, o, open[o], false, len(open[o]) > 0)
+	write := func(o Owner, also []*Task) error {
+		a, c := open[o], shut[o]
+		for _, t := range also {
+			if t.IsOpen() {
+				a = append(slices.Clip(a), t)
+			} else {
+				c = append(slices.Clip(c), t)
+			}
+		}
+		more, err := s.writeOpenOf(user, o, a, false, len(open[o]) > 0)
 		changed = append(changed, more...)
 		if err == nil && withClosed {
-			more, err = s.writeClosed(user, o, shut[o], false)
+			more, err = s.writeClosed(user, o, c, false)
 			changed = append(changed, more...)
 		}
-		if err != nil {
+		return err
+	}
+	owners := s.Owners(user)
+	for _, o := range owners {
+		if err := write(o, held[o]); err != nil {
 			return changed, err
+		}
+	}
+	for _, o := range owners {
+		if len(held[o]) == 0 {
+			continue
+		}
+		if err := write(o, nil); err != nil {
+			return changed, err
+		}
+		for _, t := range held[o] {
+			if s.touched.nowOf[t.ID] == o { // where its first round noted it last
+				s.touched.now[t.ID], s.touched.nowOf[t.ID] = goes[t.ID], goes[t.ID].Owner
+			}
 		}
 	}
 	return changed, nil
 }
 
-// losersLast: user's owners (Owners), those whose files hold a task that
-// tasks (a write's) files under another owner last.
-func (s *Store) losersLast(user asker.Asker, tasks []*Task) []Owner {
-	goes := map[string]Owner{}
+// leavingHeld: of each of user's owners, the tasks its files hold, of
+// those the write rewrites (the open ones; withClosed the closed ones and
+// the months' it read), that tasks (a write's) file under other owners
+// only, as the files hold them (copies, their Owner the owner's); and of
+// each, by its id, where the write files it.
+func (s *Store) leavingHeld(user asker.Asker, tasks []*Task, withClosed bool) (map[Owner][]*Task, map[string]*Task) {
+	goes, stays := map[string]*Task{}, map[string]bool{}
 	for _, t := range tasks {
-		goes[t.ID] = t.Owner
+		goes[t.ID], stays[t.ID+"\x00"+t.Owner.String()] = t, true
 	}
-	owners := s.Owners(user)
-	loses := map[Owner]bool{}
-	for _, o := range owners {
-		held := slices.Concat(s.lenient(user, s.openOf)(o), s.lenient(user, s.closedOf)(o))
-		loses[o] = slices.ContainsFunc(held, func(t *Task) bool { to, ok := goes[t.ID]; return ok && to != o })
-	}
-	slices.SortStableFunc(owners, func(a, b Owner) int {
-		switch {
-		case loses[a] == loses[b]:
-			return 0
-		case loses[a]:
-			return 1
+	held := map[Owner][]*Task{}
+	for _, o := range s.Owners(user) {
+		for _, d := range s.dirs(user, o) {
+			files := []string{openIn(d)}
+			if withClosed && s.scope == nil {
+				files = append(files, closedIn(d))
+				files = append(files, archivesIn(d)...)
+			} else if withClosed {
+				for p := range s.scope {
+					if filepath.Dir(p) == d {
+						files = append(files, p)
+					}
+				}
+			}
+			for _, p := range files {
+				kept, _, _ := peekFile(p)
+				for _, t := range kept {
+					if goes[t.ID] != nil && !stays[t.ID+"\x00"+o.String()] {
+						c := t.Clone()
+						c.Owner = o
+						held[o] = append(held[o], c)
+					}
+				}
+			}
 		}
-		return -1
-	})
-	return owners
+	}
+	return held, goes
 }
 
 // writeOpenOf writes owner's open tasks, each folder's file when its tasks
