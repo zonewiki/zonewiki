@@ -909,7 +909,7 @@
  {
   "name": "rename_task_list",
   "title": "Rename a task list",
-  "description": "Rename a task list: embeds and /tasks links on pages follow, in one commit. new_name 'recipes/todo' moves it to that space, asked first: confirm.",
+  "description": "Rename a list in one commit: embeds and /tasks links follow where every reader sees it. new_name 'recipes/todo' moves it, asked first: confirm.",
   "inputSchema": {
    "type": "object",
    "properties": {
