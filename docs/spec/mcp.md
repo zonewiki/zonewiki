@@ -211,7 +211,7 @@ The question asks **What may it see?**, a box each, all ticked: **each space the
 |-------|---------|
 | everything | every space its user is in, those joined later too |
 | only some spaces | those, while its user is in them, and no space joined later |
-| not the personal space | all but `spaces/~<user>/` |
+| not the personal space | all but `spaces/~/<user>/` |
 | only reading | what it reaches, changing nothing (Read-only connections, above) |
 
 The main space is a space here too: a connection can be given only a made space, without the main space, or the main space alone, or no space at all.
@@ -219,7 +219,7 @@ All spaces ticked means every space of the user's, also one they join later; oth
 A connection given no space at all still reads the wiki's guide, which every user reads, and only reads it, an admin's too (Guides, below); it is found in no list or search, as for a user outside the main space.
 
 A space that wasn't given is, to that connection, what a space its user isn't in is to anyone: a page, list, task or upload of it is "No page …", as one that doesn't exist, and so is one of a space that doesn't exist; `in:` with such a space's name finds nothing either way; no search result, count, version or commit message names it, at any tool or route its token reaches.
-A write aimed at one is refused with the spaces that are its own, which says nothing of what is there (`NotYours` in `go/internal/mcp/mcpargs.go`: "\"plans\": outside spaces/ is the main space, which isn't among the spaces reached here; those are spaces/~alice/, spaces/crew/").
+A write aimed at one is refused with the spaces that are its own, which says nothing of what is there (`NotYours` in `go/internal/mcp/mcpargs.go`: "\"plans\": outside spaces/ is the main space, which isn't among the spaces reached here; those are spaces/~/alice/, spaces/crew/").
 A task list's the same: `create_task` into a list of such a space, `update_task` moving a task there and `rename_task_list` of one are refused naming the spaces whose lists it reaches, by the words of a list's address (`listReached` in `go/internal/mcp/mcptasks.go`, `ListSpacesReached`: "\"main/todo\": the main space isn't reached here; the spaces reached are private, crew"), and so is a list of a space that doesn't exist; a list missing from a space it reaches is "No list …"; `create_task_list`'s `space` is answered the same way.
 The instructions name the spaces the connection reaches, and no other, and say so where the main space isn't among them ("Only these spaces are reached here: … The main space, every page outside the spaces' folders, is not"; `GroupsNote` in `go/internal/mcp/mcpguides.go`).
 It holds because the limit is in the one question everything asks (`Place.member` in `go/internal/wiki/membership.go`, which `Place.Sees`, `CanSeeTask` and `CanSeeList` ask; the task store is told by it which owners' files to read), not in the tools: a connection without the main space gets from every door what a user outside the main space gets.
@@ -593,7 +593,7 @@ A name that is no space, a space the user isn't in and one the connection wasn't
 `private` and `group`, which it took before spaces, are a tool error that says to use `space`.
 
 The name is cleaned as a list's is (one word); a name of a list the user sees is a tool error.
-The answer names the list by its address (never with `#`, a tag's mark), says who sees it and its tasks by its space as a page's seen by line does (`ListSeenBy`: "seen with its tasks by the space Recipes (@family, bob: anna, bob and carol)", the main space's by its title and its people, "everyone who uses the wiki" while everyone is in it, a private list's "only alice (a private list, in spaces/~alice/)"), its URL, and the `[[tasks: list=…]]` that shows it on a page, its address written with its space so it names that list on a page of any space (`ListRefOnAnyPage`: the main space's `main/<name>`, a space's `<space>/<name>`, one's own `private/<name>`, which names each reader's own list, so the answer says that another reader of the page sees their own list of that name there, not this one).
+The answer names the list by its address (never with `#`, a tag's mark), says who sees it and its tasks by its space as a page's seen by line does (`ListSeenBy`: "seen with its tasks by the space Recipes (@family, bob: anna, bob and carol)", the main space's by its title and its people, "everyone who uses the wiki" while everyone is in it, a private list's "only alice (a private list, in spaces/~/alice/)"), its URL, and the `[[tasks: list=…]]` that shows it on a page, its address written with its space so it names that list on a page of any space (`ListRefOnAnyPage`: the main space's `main/<name>`, a space's `<space>/<name>`, one's own `private/<name>`, which names each reader's own list, so the answer says that another reader of the page sees their own list of that name there, not this one).
 A list is deleted in the browser.
 
 #### `rename_task_list`
@@ -740,7 +740,7 @@ The name is the last part of `filename` (no dot files); **a taken name gets a nu
 
 Where it goes, by `page`:
 
-- with users, a file for a page in the user's private folder goes to `spaces/~<user>/_assets/` and only they can open it;
+- with users, a file for a page in the user's private folder goes to `spaces/~/<user>/_assets/` and only they can open it;
 - one for a page of a group they are in to `spaces/<group>/_assets/`, for the group;
 - a task's id as `page` makes it the task's file, in `_tasks/files/<id>/_assets/` of the task's space's folder (its link `/_tasks/files/<id>/_assets/<file>` whatever the space), seen by who sees the task (A task's files in `docs/spec/tasks.md`; "No task with this id" for one the user doesn't see);
 - one for a shared page, or for none, is shared;
@@ -873,9 +873,9 @@ A refusal costs one call and sends each guide once per conversation, before the 
 ## Who sees a page
 
 With users (Group pages in `docs/spec/users.md`): for a user who is in a group the instructions say, before the guide, that where a page is kept is who sees it,
-and name their folders (`GroupsNote`: "spaces/~alice/ only this user, spaces/dev/ the people in that space, anywhere else everyone who uses the wiki … a page moves to another space only once the user said yes to who will see it and who no longer will").
+and name their folders (`GroupsNote`: "spaces/~/alice/ only this user, spaces/dev/ the people in that space, anywhere else everyone who uses the wiki … a page moves to another space only once the user said yes to who will see it and who no longer will").
 Every answer about a page that isn't everyone's says it with the page's facts
-(`pageInfo`, `PageSeenBy`: after `url:` and `file:` a line `seen by: the space Recipes (@family, bob: anna, bob and carol; its folder is spaces/recipes/). Not for a page or task outside the space`, or `seen by: only alice (a private page, in spaces/~alice/)`),
+(`pageInfo`, `PageSeenBy`: after `url:` and `file:` a line `seen by: the space Recipes (@family, bob: anna, bob and carol; its folder is spaces/recipes/). Not for a page or task outside the space`, or `seen by: only alice (a private page, in spaces/~/alice/)`),
 from `read_page` and from every write, so an assistant knows it before it quotes the page elsewhere.
 A page is made for a group by its slug (`write_page` with `spaces/dev/…`), and a write into a group the user isn't in is refused with which folders are theirs (`NotYours`), which says nothing of what is there.
 The tools' descriptions say only that a move to another space asks first, with `confirm` (`rename_page`; Who may move a page to another space in `docs/spec/users.md`): they are loaded by every session and kept under the budget of Size of the tool list (below).

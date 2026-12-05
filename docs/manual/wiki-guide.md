@@ -54,7 +54,7 @@ The reason: a guide steers the assistants that read it, so whoever writes one co
 
 - A folder's guide outside `spaces/` is the main space's: its owners change it (at first the admins).
 - A guide in a space's folder, such as `spaces/garden/AGENTS.md`, steers everyone in the space, so only its owners can change it, an admin who isn't one neither; assistants are told whose it is, and the wiki's guide holds over it.
-- A guide in your own private folder, such as `spaces/~<you>/AGENTS.md`, is yours: only your own assistant reads it.
+- A guide in your own private folder, such as `spaces/~/<you>/AGENTS.md`, is yours: only your own assistant reads it.
 - A guide pulls in (`@other.md`) only pages of its own space.
 
 See [Teams](teams.md) for roles.

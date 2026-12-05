@@ -1845,7 +1845,7 @@ There is no way back.
 
 **The Inbox** (`InboxRef`, `isInbox`, `InboxOwner` in `go/internal/wiki/tasklists.go`; `inboxView` in `tasks.js`) is the list every user has without making it: **the tasks without a `list`**.
 **A new task goes there unless it is made in a list's view or names a list**: from `c t`, New task, My tasks' **+ New**, an assistant's `create_task`, `POST /api/tasks` without `list`.
-With users it is yours alone (the task is kept in your files, `spaces/~<user>/_tasks/`): what you capture is seen by nobody until you file it.
+With users it is yours alone (the task is kept in your files, `spaces/~/<user>/_tasks/`): what you capture is seen by nobody until you file it.
 Without users it is the wiki's: the tasks in no list, in the shared files.
 
 **Filing** is moving a task to a list: the List field, **Move to list…**, `m`.
@@ -2098,7 +2098,7 @@ A list left out of My tasks says so there too ("Left out of My tasks", a link).
 
 ## A task's files
 
-With users, a file pasted, dropped or attached in a task's dialog (its description, a comment) is the task's: **kept in its space**, in `_tasks/files/<task id>/_assets/` of the space's folder (`spaces/<name>/_tasks/files/…` for a made space's task, `spaces/~<user>/_tasks/files/…` for a private one, `_tasks/files/…` at the top for the main space's: `TaskFilesFolder` in `go/internal/wiki/place.go`), and **seen by who sees the task** (`PlaceOfTask`, `seesTaskFiles` in `go/internal/wiki/membership.go`; `serveTaskUpload`), 404 for anyone else as for a file that isn't there.
+With users, a file pasted, dropped or attached in a task's dialog (its description, a comment) is the task's: **kept in its space**, in `_tasks/files/<task id>/_assets/` of the space's folder (`spaces/<name>/_tasks/files/…` for a made space's task, `spaces/~/<user>/_tasks/files/…` for a private one, `_tasks/files/…` at the top for the main space's: `TaskFilesFolder` in `go/internal/wiki/place.go`), and **seen by who sees the task** (`PlaceOfTask`, `seesTaskFiles` in `go/internal/wiki/membership.go`; `serveTaskUpload`), 404 for anyone else as for a file that isn't there.
 Its address is `/_tasks/files/<id>/_assets/<file>` whatever space keeps it: the route finds the file by its task (`keptFolder`), so a task's text links its files without naming a space, and the link stays good when the task moves.
 
 **A task that moves to another space takes its files along** (a list of another space, a private task shared, a list moved, shared or deleted into another space's `general`, an undo of such a move): in the move's one commit they are copied into the new space's folder and taken away from the folder of the space it left (`carryTaskFiles`, the task store's `Carry`, which every write of the store calls for the tasks it filed under another owner).
@@ -2110,10 +2110,10 @@ On disk a task's files count only in the folder of the space the task is in: a c
 A move whose files can't go along (in the folder they go to, something that is no folder where a folder goes, or no file where a file goes) is refused before anything is written, the task and its files where they were ("The task's files can't go with it to #team: … is in the way there. Nothing is moved", 409; `mayCarryTaskFiles`); one cut off all the same (a kill, a full disk) leaves every file whole where it was, and **a start takes a task's files it finds outside its space's folder there** (`MendTaskFiles`): each named in the log, all in one commit by Zonewiki, and only toward the task's own space (a dialog's left in the main space's folder toward its uploader's own); a folder that is no task's stays. A file of the same name already in the task's space (an upload since, which may be newer) stays as it is: the leftover goes beside it under the first free name (`report-2.txt`, as an assistant's upload is named), committed there, or, holding the same bytes, just goes (`mendInto`), so nothing leaves the disk without being in that commit.
 An undo of the move takes the files back with the task: the task's undo files it in its old space again, and the files go along (Undo, in What can be undone in `docs/spec/rendering.md`).
 Without users a task's file goes to `_assets/` like any other.
-A file attached before task files were kept apart (in `_assets/`, or in `spaces/~<you>/_assets/` for a private task) stays where it is.
+A file attached before task files were kept apart (in `_assets/`, or in `spaces/~/<you>/_assets/` for a private task) stays where it is.
 
 The dialog sends the task's id with an upload (`task`, `markdownEditor`'s `task` option); for a new task it makes one up (a version 4 UUID) and creates the task with it (`id` in `POST /api/tasks`: only an id of that form that no task has), so the files pasted before the first Save are the task's from the start.
-Until there is a task of that id (the dialog is open), its files wait in their uploader's own space (`spaces/~<user>/_tasks/files/<id>/`, committed there as that space's past, never in the main space's folder; one without a space of their own attaches nothing before the first Save) and go to the task's space with the commit that makes it; until then they are who put the first one there's alone, as their private place is (`ClaimUnsaved`, `unsavedBy`: a record in `.zone/unsaved-files.json`, out of git, forgotten after 30 days, as of a dialog closed without a Save): nobody else opens them, adds a file or replaces one, and the history names them to nobody else.
+Until there is a task of that id (the dialog is open), its files wait in their uploader's own space (`spaces/~/<user>/_tasks/files/<id>/`, committed there as that space's past, never in the main space's folder; one without a space of their own attaches nothing before the first Save) and go to the task's space with the commit that makes it; until then they are who put the first one there's alone, as their private place is (`ClaimUnsaved`, `unsavedBy`: a record in `.zone/unsaved-files.json`, out of git, forgotten after 30 days, as of a dialog closed without a Save): nobody else opens them, adds a file or replaces one, and the history names them to nobody else.
 Made, the task's readers see them; created with an id whose folder is another's, or a deleted task's in any space's folder, the task is refused ("There is a task with this id already").
 Once there is no task of that id any more (deleted for good; the files stay in its space's folder, for the undo), they are no one's, its maker's neither, until the undo brings the task back.
 Never a visitor's.
@@ -2314,7 +2314,7 @@ The due count is My tasks'.
 
 ### The registry
 
-The lists are in `lists.json` beside the task files (`go/internal/taskfiles/lists.go`; `ListsName`), the shared ones in `_tasks/lists.json`, a user's private ones in `spaces/~<user>/_tasks/lists.json`, read and written under the task files' lock, atomically, committed to git.
+The lists are in `lists.json` beside the task files (`go/internal/taskfiles/lists.go`; `ListsName`), the shared ones in `_tasks/lists.json`, a user's private ones in `spaces/~/<user>/_tasks/lists.json`, read and written under the task files' lock, atomically, committed to git.
 A group's lists are in its folder's own registry, `spaces/<group>/_tasks/lists.json` (How a group's list is kept).
 
 ```json
@@ -2350,8 +2350,8 @@ The tasks are plain JSON files in the wiki, committed to git; this is where they
 
 #### The task files
 
-- `_tasks/lists.json` is the lists' registry: the shared lists with their settings, the pins (without users) and the settings of All tasks; with users each user's own in `spaces/~<user>/_tasks/lists.json` (their private lists, their pins, their settings of My tasks), and each group's in `spaces/<group>/_tasks/lists.json` (its lists). It is no tasks file (The registry).
-- The tasks' files live in the `_tasks/` folder (with users each user's private tasks in `spaces/~<user>/_tasks/`, and a group's lists' tasks in `spaces/<group>/_tasks/`, the same files: Private tasks' files, below): open tasks in `tasks.json`,
+- `_tasks/lists.json` is the lists' registry: the shared lists with their settings, the pins (without users) and the settings of All tasks; with users each user's own in `spaces/~/<user>/_tasks/lists.json` (their private lists, their pins, their settings of My tasks), and each group's in `spaces/<group>/_tasks/lists.json` (its lists). It is no tasks file (The registry).
+- The tasks' files live in the `_tasks/` folder (with users each user's private tasks in `spaces/~/<user>/_tasks/`, and a group's lists' tasks in `spaces/<group>/_tasks/`, the same files: Private tasks' files, below): open tasks in `tasks.json`,
   closed ones in `closed.json` (flat JSON arrays, committed to git on change).
 - **Each list has its files in a folder of its own**, `lists/<name>/` in its owner's `_tasks/` (`_tasks/lists/shop/tasks.json`, `closed.json`, `closed-YYYY-MM.json`; `dirOf` in `go/internal/taskfiles`); the tasks in no list (an Inbox's) are in `_tasks/` itself.
   The main space's file of those is made, where it is missing, only by a write that holds main-space tasks: a write of another space's tasks alone holds no file of the main space, so its commit tells the main space's readers nothing (`writeOpenLocked` in `go/internal/taskfiles`; `TestChangesTellNoOneOutsideOfTheFirstTasksOfAPlace`).
@@ -2418,7 +2418,7 @@ What a month's end leaves to file is seen without that (`Unfiled`: the files' na
 
 With users, a user's private tasks (Private tasks in `docs/spec/users.md`) are kept apart from the shared ones, and nothing reads them for anyone else.
 
-Shared tasks are in `_tasks/` (`tasks.json`, `closed.json`, `closed-YYYY-MM.json`, each list's in its folder `lists/<name>/`: The task files, above); a user's private ones are in the same files and folders in `spaces/~<user>/_tasks/` (`TaskFiles.Dir(owner)`), created on their first private task, beside their lists' registry (`lists.json`: their private lists and their pins).
+Shared tasks are in `_tasks/` (`tasks.json`, `closed.json`, `closed-YYYY-MM.json`, each list's in its folder `lists/<name>/`: The task files, above); a user's private ones are in the same files and folders in `spaces/~/<user>/_tasks/` (`TaskFiles.Dir(owner)`), created on their first private task, beside their lists' registry (`lists.json`: their private lists and their pins).
 A task's file says whose it is: the task's `Owner` (`taskmodel.Owner`, The code, above) is not written into it, it is set from the folder a task was read from (`eachOwner`), and the API shows it as `"private": true|false` (only with users: without them the API's JSON has no such key).
 Nor is it in a registry, an export or the search index's saved records (`.zone/index/tasks/`, where whose the tasks are is the archive's folder): an owner's text is kept only as the start of a followed list's key in a user's watch file (`@sales#leads`, `ListFollowKey`).
 A write that puts a task in a list sets where it is kept (`applyList` in `go/internal/wiki/tasks.go`), and the task moves between the files in one commit.

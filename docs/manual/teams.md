@@ -72,7 +72,7 @@ Not its tags, not its links, not its name.
 
 | Where | Who sees and changes it | Mark |
 |-------|-------------------------|------|
-| `spaces/~<you>/` | only you | 🔒 |
+| `spaces/~/<you>/` | only you | 🔒 |
 | `spaces/<name>/` | whoever the space's member list takes in | 👥 name |
 | anywhere else | whoever is in the main space: at first everyone ([The main space](#the-main-space)) | none |
 
@@ -91,7 +91,7 @@ Link your private pages from it: a link to a page that doesn't exist yet opens t
 
 Other ways to make a private page:
 
-- Link to it by its path from any page you write, for example `[[spaces/~anna/diary]]`.
+- Link to it by its path from any page you write, for example `[[spaces/~/anna/diary]]`.
 - Write a link on your private home and click it: the editor offers **Make it private**.
 - File a note into your private folder ([Notes](notes.md)).
 
@@ -362,7 +362,7 @@ Setting a new password with it signs them out everywhere and ends the connection
 **Enable** undoes it.
 
 **Remove…** asks first, then removes the account.
-Their private pages, notes and tasks stay in `spaces/~<name>/`, seen by no one; someone added again under that name gets them back.
+Their private pages, notes and tasks stay in `spaces/~/<name>/`, seen by no one; someone added again under that name gets them back.
 Their open invite or reset link goes too.
 
 Tasks still assigned to a disabled user or a viewer show under their name as "2 open tasks to hand on", linked to the list where you select them and **Assign…** them to someone else.

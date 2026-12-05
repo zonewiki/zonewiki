@@ -322,7 +322,7 @@ The wiki's own folder may be a symlink: Zonewiki follows it once, at start.
 Zonewiki refuses these on every system, not only on Windows (where it doesn't run but in WSL2): a wiki is plain files that are copied, synced and cloned, and a page that one system can't store is no page.
 For a `:` and a device's name, which a person may type (a page called "Aux"), the answer says why and to pick another name (`NameRefused`), in the browser and to an assistant.
 
-`spaces/` is judged in any case, as a case-insensitive volume folds it: `SPACES/~alice/x` and `spaceſ/dev/x` are alice's and dev's.
+`spaces/` is judged in any case, as a case-insensitive volume folds it: `SPACES/~/alice/x` and `spaceſ/dev/x` are alice's and dev's.
 With users, `private/` and `groups/` at the wiki's top, in any case, are no one's, and so is a page named `spaces`, `private` or `groups` there.
 What the history holds in `private/<user>/` and `groups/<group>/`, from before `spaces/`, is read by who is in the place it became, and only by the doors that read the past (The history from before spaces/, below).
 
@@ -335,7 +335,7 @@ Its file is the one the name says, so an upload reached through a symlink (the f
 
 ### Private pages and tasks
 
-With users, another user's private pages and tasks (`spaces/~<user>/`, tasks in `spaces/~<user>/_tasks/`, `docs/spec/users.md`) are left out of every list, count and search.
+With users, another user's private pages and tasks (`spaces/~/<user>/`, tasks in `spaces/~/<user>/_tasks/`, `docs/spec/users.md`) are left out of every list, count and search.
 Opened directly they are 404, also when they don't exist (`refusePage`; an unknown task id likewise), so nothing tells what is in someone's folder.
 
 The rules are in `go/internal/wiki/access.go` alone (`CanSee`, `CanWrite`, `CanSeePath`, `CanSeeTask`; `CanSeeInHistory` for what reads the past alone).
@@ -381,7 +381,7 @@ What says whose a place is under a name of its own (`Place.author`, `Place.lists
 A place comes from `PlaceOf(path)`, `PlaceAt(folder)` (a user's or a group's folder exactly as a route or a link spells it), `OwnerPlace(owner)`, `PlaceOfTask(id)` or `Everyone()`; outside the access code no `Place` is written out with its fields, or converted from a value of its fields' type (`TestAPlacesKindIsNamedInOnePlace`, `TestWhatAPlaceAnswers`).
 What is told apart without a place is not held to this: a path's first folders (`InSpaceFolder`, where a refusal chooses its words for a group's folder or a user's), a task's or a list's owner (`Owner.Group`, `Owner.Personal`, `Task.Private`, `ListInfo.Private`, `ListInfo.Group`), and a link's `?from=` read back (`group:<name>`).
 A task's or a list's owner is a type, `taskmodel.Owner` (`go/internal/taskmodel/owner.go`), which alone knows how an owner is written: outside that file an owner is made by its constructors and asked by its methods, never compared with a string or taken apart (`TestAnOwnerIsAskedNotSpelled`), and the place it is in is `OwnerPlace(owner)`'s to say.
-Where a place is kept is said in `go/internal/wiki/place.go`: in the server's Go code no place's folder (`spaces/~<user>`, `spaces/<group>`) is put together outside it, and a path into one starts from the folder it gives; the templates' texts and the browser's code spell the names themselves.
+Where a place is kept is said in `go/internal/wiki/place.go`: in the server's Go code no place's folder (`spaces/~/<user>`, `spaces/<group>`) is put together outside it, and a path into one starts from the folder it gives; the templates' texts and the browser's code spell the names themselves.
 Code elsewhere asks for a place's folder (`Place.Folder()`, `PrivateFolder`, `UserFolder(name)`, `SpaceFolder(name)`, which are folders, not places: whose a path is stays `PlaceOf`'s), asks whether a path is in a user's or a group's folder (`InUserFolder`, `InSpaceFolder`), and asks for the name of the folder of them all where it lists it whole or names it in a message (`SpacesFolder()`);
 the task store is told where an owner's files are (`OwnerFolder`, `FolderOwner`), and a pattern that spells such a path (an upload's link, a note's name, a commit message's path) is defined in `go/internal/wiki/place.go` (`TestTheKeptFoldersAreBuiltInOnePlace`); what `go/internal/wiki/place.go` says doesn't depend on who asks, so nothing in it takes an asker (`TestAPlaceIsWhatItIsWhoeverAsks`).
 The routes are spelled where they are registered (`/private`, `/groups/{group}`, `/spaces/{space}/_assets/{file}`), and so are the templates' links to them.
@@ -860,7 +860,7 @@ Test: `test_no_name_starts_a_commit_messages_next_line` in `tests/test_changes.p
 Where git lists the files of commits, Zonewiki has it print them with `-z` (`LogRecords` in `go/internal/wiki/gitstore.go`), so a name comes as the file's own, whatever it holds.
 That is Changes and the tool `history`, a page's history across a rename, the deleted pages, and what Undo looks at.
 
-Without `-z`, git quotes a name with a letter outside ASCII, a quote, a backslash or a control character (`"spaces/~alice/_assets/K\303\274ndigung.pdf"`).
+Without `-z`, git quotes a name with a letter outside ASCII, a quote, a backslash or a control character (`"spaces/~/alice/_assets/K\303\274ndigung.pdf"`).
 That text, read as a path, starts with no private folder, so Changes would show other users' private files, groups' files and the folders of lists for some so named to everyone.
 
 - **What isn't a clean path is no one's to see** (`cleanPath` in `CanSeePath`: relative, no part empty, `.` or `..`, no control character or backslash, not starting with a double quote).
@@ -873,10 +873,10 @@ That text, read as a path, starts with no private folder, so Changes would show 
   That is the commit's own such files by their names, whatever those hold (a space, a comma, a parenthesis, a quote),
   the folders such a file is in, below its user's or group's own, as a message writes a folder, with its `/`, or without it,
   and any other path in such a folder, in any script's letters.
-  A name is found in whatever case the message writes it (but for the few letters whose small form takes another number of bytes, as İ: those as they are written), as a page in `Spaces/~Alice/` is alice's too: a commit made in git by hand may say "moved SPACES/~alice/how to quit into notes" (`test_a_commit_of_ones_own_names_the_folder_as_it_likes` in `tests/test_group_pages.py`).
+  A name is found in whatever case the message writes it (but for the few letters whose small form takes another number of bytes, as İ: those as they are written), as a page in `Spaces/~/Alice/` is alice's too: a commit made in git by hand may say "moved SPACES/~/alice/how to quit into notes" (`test_a_commit_of_ones_own_names_the_folder_as_it_likes` in `tests/test_group_pages.py`).
   What such a commit names that is no file of its own and no folder of one (a path inside a hidden folder, a page elsewhere) is left to the pattern, which may stop early at such a word.
   Such a name goes on past a space until a word that goes on with the message (` to `, ` (MCP)` …).
-  A folder reads as a page does, so the words tell nothing of what moved: "Move spaces/~alice/how to quit/ to notes/x/" reads "Move a private page to notes/x/", as "Rename spaces/~alice/how to quit to notes/plan" reads "Rename a private page to notes/plan".
+  A folder reads as a page does, so the words tell nothing of what moved: "Move spaces/~/alice/how to quit/ to notes/x/" reads "Move a private page to notes/x/", as "Rename spaces/~/alice/how to quit to notes/plan" reads "Rename a private page to notes/plan".
   A user's or a group's own folder (`spaces/dev/`, in the messages of a group renamed or removed) holds no such word and is taken by the pattern.
   A commit that holds any file its reader doesn't see, a task's file too, or whose files git doesn't give, is not told in its own words at all (What a commit says to whom, in `docs/spec/rendering.md`): Zonewiki's words of what the reader sees stand for it, so no summary, folder name or source its committer wrote reaches them; the names this hides are those of the commits they read as written.
   The commit's own files are all of them, whatever filter chose the commit: a history of the watched pages or of a folder asks git for the commits of those paths, which then lists of each commit only the files in them, so git is asked for the whole list all the same (`--full-diff` in `GitLogAll`, one `git log` as before), and the files outside the filter are not listed but hidden in the message as any other (`WikiChanges`).

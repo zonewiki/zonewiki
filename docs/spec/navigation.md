@@ -246,7 +246,7 @@ The **module switcher** (`switch` in `templates/partials/modules.html`, `.breadc
 On desktop it is set apart from the trail as a control: bordered white pills (`--surface`) with the current module shaded, and the first separator drawn as a thin vertical divider instead of `›` (`.module-switch + .breadcrumb-sep`).
 On phones and in the editor only the logo shows (the way home).
 
-The navigation trail leaves out the modules' own pages (`index`, `/notes`, `/tasks`, your private home `spaces/~<you>/index`, and whatever the Tasks link points at).
+The navigation trail leaves out the modules' own pages (`index`, `/notes`, `/tasks`, your private home `spaces/~/<you>/index`, and whatever the Tasks link points at).
 Where the row has no room for every page of the trail (a window narrower than the side columns' 1320px leaves it two or three names next to the switcher and the top actions), the oldest pages leave the row until each name left shows whole or at least 72px of it (`fitTrail`, `.trail-off`; the page itself always stays, and the pages stay in the list: a wider window shows them again).
 The trail is its user's: it is kept in `sessionStorage` with who visited (the body's `data-user`), and who signs in next in the same tab starts a trail of their own, never seeing the pages (nor their titles) of the one before, which may be in a space they aren't in.
 The trail itself is added by `js/chrome.js` from `sessionStorage` after the page is drawn, so until it has run (`.trail-ready` on the breadcrumb) `style.css` keeps the crumbs after the switcher invisible (they keep their room, so nothing jumps), showing them after a second should the script fail.
@@ -584,13 +584,13 @@ Quick notes: written down now, filed into the wiki later (Move to wiki, Append t
 **c** then **n** creates a note (see Keyboard Shortcuts); so do the phone's action bar's Note (see Action bar) and **+ New** in the Notes page's header (`.notes-new`, also when there are no notes yet; not shown to a viewer).
 
 The user types a title and submits → `POST /api/notes` → the server creates `<YYYY-MM-DD_HH-MM-SS>_<slug>.md` (local time;
-with users in your private folder, `spaces/~<you>/…`, so notes are your own: see `docs/spec/users.md`) with `# Title\n\n` (`CreateQuicknote`; a title is one line, one with a line break refused, `TitleRefused`, through the form and `write_page`'s note alike;
+with users in your private folder, `spaces/~/<you>/…`, so notes are your own: see `docs/spec/users.md`) with `# Title\n\n` (`CreateQuicknote`; a title is one line, one with a line break refused, `TitleRefused`, through the form and `write_page`'s note alike;
 a `/` in the title is a hyphen in the name, so it makes no folder, and a second note of the same name in the same second takes the next second) and returns `{ slug }` → the browser navigates to `/edit/<slug>`.
 The editor opens with the cursor under the title, ready for the body, as for a brand-new page: a page that holds only its `# Title` line (`onlyTitle` in `editViewOf`, `data-cursor="end"` on the textarea) starts with the cursor at its end; any other page at its start.
 
 ### Note filenames
 
-**Note filenames** match `QuicknoteRE` (`^\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}_(.+)$`, optionally after `spaces/~<user>/`) e.g. `2026-03-24_18-50-08_my-note.md`.
+**Note filenames** match `QuicknoteRE` (`^\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}_(.+)$`, optionally after `spaces/~/<user>/`) e.g. `2026-03-24_18-50-08_my-note.md`.
 `IsQuicknote(slug)` identifies them: at the top level, or with users at the top of a user's private folder.
 
 ### The Notes page

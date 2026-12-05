@@ -409,7 +409,7 @@ The version is shown in the shortcuts list (press `?`).
 ### A wiki from before spaces
 
 A wiki with users that kept private pages in `private/<user>/` and groups' pages in `groups/<group>/` is moved at the first start of a Zonewiki with spaces, in two commits, the folders moved as they are and then the links re-pointed, so each page keeps its history:
-`private/<user>/` becomes `spaces/~<user>/`, and `groups/<group>/` becomes `spaces/<group>/`, a space whose member list names the group, with the group's owners as its owners.
+`private/<user>/` becomes `spaces/~/<user>/`, and `groups/<group>/` becomes `spaces/<group>/`, a space whose member list names the group, with the group's owners as its owners.
 The main space gets its member list, everyone in it and the admins its owners.
 Links to the moved pages and files follow; the old addresses lead nowhere.
 The task lists named on pages, in tasks' links and in pins get their addresses (`dev/todo`, `main/shop`, `private/gifts`), so each shows every reader the list it showed them before; a name that showed different people different lists, or a group space's list named outside that space (where its address would tell the space's name to whoever reads the page), stays as it was, and the start's log names its page, to give it the address meant.

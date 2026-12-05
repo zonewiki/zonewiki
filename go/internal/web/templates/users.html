@@ -99,7 +99,7 @@
 </table>
 <p class="users-help">Groups are made and managed on <a href="/groups">Groups</a>.</p>
 {{- with .Stray}}
-<p class="users-help groups-stray" role="note"><strong>Seen by no one:</strong> {{range $i, $p := .}}{{if $i}}, {{end}}<code>{{$p}}</code>{{end}}. A folder <code>spaces/~&lt;name&gt;/</code> is for the user of that name: add that user, or move the folder on the host.</p>
+<p class="users-help groups-stray" role="note"><strong>Seen by no one:</strong> {{range $i, $p := .}}{{if $i}}, {{end}}<code>{{$p}}</code>{{end}}. A folder <code>spaces/~/A folder <code>spaces/~&lt;name&gt;/</code> is for the user of that namelt;nameA folder <code>spaces/~&lt;name&gt;/</code> is for the user of that namegt;/</code> is for the user of that name: add that user, or move the folder on the host.</p>
 {{- end}}
 <h2>Invite someone</h2>
 <form method="post" action="/admin/users/invite" class="users-invite">

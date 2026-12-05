@@ -110,14 +110,14 @@ Slugs are fetched once from `/api/pages`, shared by every field.
 
 All of this is with users only (`<body data-users>`): without them `spaces/` is an ordinary folder, its pages are offered everywhere and there is no new-private offer.
 
-- **On a page in your private folder** (`spaces/~<you>/…`, also in the notes of a private task) the list ends with **New private page: <what you typed>**, which inserts `[[spaces/~<you>/<slug>|<what you typed>]]`:
+- **On a page in your private folder** (`spaces/~/<you>/…`, also in the notes of a private task) the list ends with **New private page: <what you typed>**, which inserts `[[spaces/~/<you>/<slug>|<what you typed>]]`:
   wikilinks are absolute, so a private page is named in full, and the link shows your words.
   The offer is the **first** suggestion, so Enter makes the private page, unless what you typed is exactly an existing page's name: that page stays first and the offer follows.
   The offer is left out for a name that exists in your folder, one with `|` or `#`, or one starting `spaces/`.
   It only inserts text; the page exists once you open the link.
 - **On a shared page** (and in a shared task's title or notes) your private pages are not listed at all, and no new-private offer is made:
   other users couldn't follow a link to one (see Private pages in `docs/spec/users.md`).
-  To start a private page from a shared page, write `[[spaces/~<you>/name]]` yourself.
+  To start a private page from a shared page, write `[[spaces/~/<you>/name]]` yourself.
 - **On a group's page** (`spaces/<group>/…`) the first offer is **New page for @<group>: <what you typed>**, in the group's folder,
   and the list has what every reader of the page sees: the shared pages and that group's, not your private ones nor another group's;
   on a shared page a group's pages are not listed (Group pages in `docs/spec/users.md`).
@@ -340,7 +340,7 @@ Only an assistant's upload with its token, which nobody can ask, gets a numeric 
 
 ### Where the file goes
 
-The editor sends the page's slug along (`page`): with users, a file for a page in your private folder is kept in `spaces/~<you>/_assets/` and only you can open it (see `docs/spec/users.md`).
+The editor sends the page's slug along (`page`): with users, a file for a page in your private folder is kept in `spaces/~/<you>/_assets/` and only you can open it (see `docs/spec/users.md`).
 A file over `upload-max` (413), or one the wiki has no room for under `storage-max` (507), is refused: the placeholder goes, and an alert shows the server's message (Storage limit in `docs/spec/users.md`).
 
 ### The link's URL
@@ -354,7 +354,7 @@ the renderer encodes the target of a link to `/_assets/…` or `/spaces/~<user>/
 ## Importing pages
 
 A folder of markdown notes, an Obsidian vault for one, becomes a folder of pages in the wiki, with the images and files its notes link to.
-Every page is new, in a folder that isn't there yet (`my-vault`, `spaces/~<you>/my-vault`, `spaces/<group>/my-vault`), and that folder's index page lists them and says what changed on the way.
+Every page is new, in a folder that isn't there yet (`my-vault`, `spaces/~/<you>/my-vault`, `spaces/<group>/my-vault`), and that folder's index page lists them and says what changed on the way.
 
 The rule: rewrite only what Zonewiki would misread, keep the rest as written.
 A note whose text needs no change comes over byte for byte.
@@ -368,7 +368,7 @@ The server's own rules come to it as callbacks (`Options`): which part a page's 
    The form asks for a zip, the folder the pages go into, and, with users, whom they are for (everyone, a group of yours, only you; `for=` and `private=1` set where it starts).
    It asks for no format: a folder of markdown notes and an Obsidian vault are one kind of zip.
 2. **Upload** sends the zip.
-   The folder is the one typed, or one named after the zip (`My Vault.zip` → `my-vault`), in the place chosen (`spaces/~<you>/my-vault`, `spaces/<group>/my-vault`).
+   The folder is the one typed, or one named after the zip (`My Vault.zip` → `my-vault`), in the place chosen (`spaces/~/<you>/my-vault`, `spaces/<group>/my-vault`).
    A folder that is there already, or not one you may write into, is refused before the zip is unpacked, so nothing clashes; a folder holding only empty folders (what an undone import leaves) counts as not there.
 3. The answer is the report, and **Import** and **Cancel**: nothing is in the wiki yet.
    It says how many pages and files will go into which folder, whether it is an Obsidian vault, and the report's lines under the headings of the index page (The import's index page, below): names changed and clashes, links with several targets and the one chosen, links to nothing, what was lost, files left out.
@@ -489,7 +489,7 @@ A wikilink in a table's row, written with `\|`, keeps `\|` in what it becomes.
 
 ### Imported files
 
-Only a file a note links to is copied, into the uploads of the place the pages go to (`_assets/`, `spaces/~<you>/_assets/`, `spaces/<group>/_assets/`).
+Only a file a note links to is copied, into the uploads of the place the pages go to (`_assets/`, `spaces/~/<you>/_assets/`, `spaces/<group>/_assets/`).
 It gets its name there once, in the order of the paths: the same file linked twice is one file, and two files of the same name in different folders get `pic.png` and `pic-2.png` (the server's `FreeUploadName`).
 A file with no name an upload can have is left out and reported, and links to it stay as written.
 A file no note links to is left out and reported.
