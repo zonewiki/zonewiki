@@ -1224,8 +1224,15 @@ func (tl *Tools) renameTaskListTool(args jsonobj.Obj, base string, user asker.As
 	if err != nil {
 		return "", err
 	}
+	// A new name written with a space is a move there, but in the list's
+	// own space, where it is a rename (north/jobs to north/chores).
 	if to := wiki.ParseListAddress(name); to.Space != "" {
-		return tl.moveTaskList(args, ref, to, base, suffix, user)
+		owner, found := tl.wk.ListSpaceOwner(user, to.Space)
+		l, ok := wiki.ResolveList(wiki.CleanList(ref), tl.wk.TaskLists(user))
+		if !found || !ok || l.Owner != owner {
+			return tl.moveTaskList(args, ref, to, base, suffix, user)
+		}
+		name = to.Name
 	}
 	done, err := tl.wk.RenameListOp(user, ref, name, suffix, func(pages []string) error { return tl.checkGuides(args, pages, user) })
 	if err != nil {

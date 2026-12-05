@@ -599,7 +599,7 @@ A list is deleted in the browser.
 `RenameListOp`, as Rename… on a list's Tasks page (Renaming a list in `docs/spec/tasks.md`): the list's name, on its tasks, in the users' pins, and in the embeds and `/tasks` links on pages that name it, in one commit.
 A name of a list the user sees is a tool error (two lists are made one by deleting one into the other, in the browser).
 The answer names the list by its address before and after ("Renamed the list recipes/todo to recipes/menu, in one commit: …").
-**A `new_name` with a space moves the list there** under its name (`recipes/todo`, `main/todo`; `moveTaskList`), as Who sees… does a shared list and Make shared… a private one, by who manages it and writes in both, asked first: the first try is a tool error with the question and the `confirm` to pass, as `update_task`'s move is.
+**A `new_name` with another space moves the list there** (one with the list's own space, `recipes/menu` for `recipes/todo`, is a rename) under its name (`recipes/todo`, `main/todo`; `moveTaskList`), as Who sees… does a shared list and Make shared… a private one, by who manages it and writes in both, asked first: the first try is a tool error with the question and the `confirm` to pass, as `update_task`'s move is.
 Moved and renamed in one call it isn't, nor into a personal space, and a space the connection doesn't reach is refused as a list's is there (`listReached`).
 Says how many tasks and which pages it changed, of those the user sees; under a guide for one of those pages it needs the guide's id, as the page writes do.
 
