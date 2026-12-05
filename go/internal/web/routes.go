@@ -1224,7 +1224,8 @@ func (sv *Server) tasksPageViewOf(rq *wiki.Req, q url.Values, c tasksCase) *task
 	v.NewListFor = newListFor(v.NewListPlaces, view)
 	if q.Has("newlist_for") || q.Has("newlist_name") {
 		v.NewListOpen = true
-		if place := forValue(q.Get("newlist_for")); !newListOffers(v.NewListPlaces, place) && v.Users {
+		_, _, known := newListPlace(q.Get("newlist_for"))
+		if place := forValue(q.Get("newlist_for")); !known || !newListOffers(v.NewListPlaces, place) && v.Users {
 			v.NewListError = msgPlaceNotOffered
 		} else {
 			v.NewListFor = place
@@ -1561,11 +1562,14 @@ func (sv *Server) newListRoute(w http.ResponseWriter, r *http.Request) {
 	if r.PostFormValue("private") != "" {
 		place = "private"
 	}
-	private, group := placeField(place)
+	private, group, known := newListPlace(place)
 	ref, err := sv.wk.CreateListOp(user, name, private, r.PostFormValue("pin") != "0", group, "")
 	if err != nil {
 		if pe, ok := wiki.RefusalOf(err); ok && (pe.Kind == wiki.RefusedInvalid || pe.Kind == wiki.RefusedExists) {
-			http.Redirect(w, r, "/tasks?newlist_name="+url.QueryEscape(name)+"&newlist_for="+url.QueryEscape(forValue(place)), http.StatusFound)
+			if known {
+				place = forValue(place)
+			}
+			http.Redirect(w, r, "/tasks?newlist_name="+url.QueryEscape(name)+"&newlist_for="+url.QueryEscape(place), http.StatusFound)
 			return
 		}
 		pageFailed(w, r, err)
@@ -1643,6 +1647,22 @@ func placeField(v string) (private bool, group string) {
 		return false, strings.TrimPrefix(v, "@")
 	}
 	return false, ""
+}
+
+// newListPlace: New list…'s For (placeField's words, and "main" for the
+// main space as an address names it) as CreateListOp takes it, and whether
+// it is one: any other names no space (wiki.NoSpace), and is refused as a
+// space one isn't in is, never made a list of the main space.
+func newListPlace(v string) (private bool, group string, known bool) {
+	switch t := strings.TrimSpace(v); {
+	case t == "" || t == "main":
+		return false, "", true
+	case t == "private", strings.HasPrefix(t, "group:"), strings.HasPrefix(t, "@"):
+		private, group = placeField(t)
+		return private, group, true
+	default:
+		return false, wiki.NoSpace(t), false
+	}
 }
 
 // forValue: a For as the dialog's select names it ("group:dev"), from a

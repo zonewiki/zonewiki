@@ -1033,25 +1033,32 @@ def test_a_space_she_is_in_but_the_connection_wasnt_given_is_none_to_it(client, 
     assert not (wiki / "spaces/lab/_tasks/tasks.json").exists() or "Stolen" not in (wiki / "spaces/lab/_tasks/tasks.json").read_text()
 
 
-# New list…'s For, aimed at the made space dev ("{space}"): to who isn't in
-# it, it answers as for a space there is none of (group:nospace), and
-# offers it nowhere.
+# New list…'s For, aimed at the made space dev ("{space}"), for a list of
+# the name its list has (sprint): to who isn't in it, and to frank, whom
+# its list names to read alone (a role that takes in no one yet), it
+# answers as for a space there is none of (group:nospace), and offers it
+# nowhere.
 SPACE_FOR = [
-    ("POST", "/api/tasks/lists", {"json": {"name": "bobs", "for": "{space}"}}),
-    ("POST", "/tasks/new-list", {"data": {"name": "bobs", "for": "{space}"}}),
-    ("GET", "/tasks", {"query_string": {"newlist_for": "{space}"}}),
+    ("POST", "/api/tasks/lists", {"json": {"name": "sprint", "for": "{space}"}}),
+    ("POST", "/tasks/new-list", {"data": {"name": "sprint", "for": "{space}"}}),
+    ("GET", "/tasks", {"query_string": {"newlist_for": "{space}", "newlist_name": "sprint"}}),
 ]
 
 
-@pytest.mark.parametrize("who", SPACE_PLACE.outsiders)
+@pytest.mark.parametrize("who", SPACE_PLACE.outsiders + ("frank",))
 @pytest.mark.parametrize("method,path,kwargs", [pytest.param(*p, id=f"{p[0]} {p[1]}") for p in SPACE_FOR])
-def test_new_lists_for_names_no_space_one_isnt_in(client, space_list, who, method, path, kwargs):
-    sign_in(client, SPACE_PLACE, who)
+def test_new_lists_for_names_no_space_one_isnt_in(client, space_list, monkeypatch, who, method, path, kwargs):
+    monkeypatch.setattr(settings, "USERS", {**SPACE_PLACE.users, "frank": ("frank-pw", "frank-token")})
+    (space_list / ".zone/spaces/dev").write_text("members = alice:owns, @crew, frank:reads\n")
+    client.post("/logout", headers=HOST)
+    assert client.post("/login", data={"username": who, "password": f"{who}-pw"}, headers=HOST).status_code == 302
     before = SPACE_PLACE.kept(space_list)
     spaced = lambda space: {k: json.loads(json.dumps(v).replace("{space}", space)) for k, v in kwargs.items()}
     answer = _answer(client, client.open(path, method=method, headers=HOST, **spaced("group:dev")))
     other = _answer(client, client.open(path, method=method, headers=HOST, **spaced("group:nospace")))
     assert answer == tuple(x.replace("nospace", "dev") if isinstance(x, str) else x for x in other)
+    refused = answer[0] == 400 if path.startswith("/api/") else "That is none of the places to choose from" in answer[2] + answer[3]
+    assert refused, answer
     for page in ("/tasks", "/api/tasks/headless"):
         html = client.get(page, headers=HOST).get_data(as_text=True)
         assert 'value="group:dev"' not in html and "group:dev" not in html, page

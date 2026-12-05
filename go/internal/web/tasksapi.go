@@ -53,7 +53,8 @@ func tasksRoute(h func(w http.ResponseWriter, r *http.Request) error) http.Handl
 // apiNewList: a list made where the page stays (New list… in the dialog
 // that moves tasks to a list, js/taskselect.js, and in the List field):
 // {name, for} makes it in the space for names as New list…'s For does
-// ("", "group:<space>", "private"; private: true for "private") as
+// ("", "group:<space>", "private"; private: true for "private"; any
+// other is refused as a space one isn't in, newListPlace) as
 // the New list… dialog of /tasks does (CreateListOp) and answers the list
 // as the task app knows its lists (listChoice: its address, name and
 // space), and that it is pinned. It is pinned as every new list is, last
@@ -64,7 +65,7 @@ func (sv *Server) apiNewList(w http.ResponseWriter, r *http.Request) {
 	name, place, err := newListFields(r)
 	var ref string
 	const pin = true
-	private, group := placeField(place)
+	private, group, _ := newListPlace(place)
 	if err == nil {
 		ref, err = sv.wk.CreateListOp(user, name, private, pin, group, "")
 	}
@@ -89,7 +90,8 @@ func (sv *Server) apiNewList(w http.ResponseWriter, r *http.Request) {
 }
 
 // newListFields: the name and the space (for, as New list…'s For names it)
-// of apiNewList's body; private: true is for "private".
+// of apiNewList's body; private: true is for "private", and refused beside
+// a for that names another space.
 func newListFields(r *http.Request) (name, place string, err error) {
 	data, err := jsonObject(r)
 	if err != nil {
@@ -106,7 +108,10 @@ func newListFields(r *http.Request) (name, place string, err error) {
 		}
 	}
 	private, err := wiki.BoolField(data, "private")
-	if private {
+	switch {
+	case private && data.Has("for") && strings.TrimSpace(place) != "private":
+		return "", "", wiki.Refuse(wiki.MsgListForAndPrivate)
+	case private:
 		place = "private"
 	}
 	return strings.TrimSpace(name), place, err

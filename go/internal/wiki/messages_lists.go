@@ -50,6 +50,10 @@ const (
 	msgListExists         message = "There is a list #%s already"
 )
 
+// Making a list through the task API (the web's apiNewList): for and
+// private: true naming two places.
+const MsgListForAndPrivate message = "Give for or private: true, not both: private: true is for: \"private\""
+
 // Renaming a list (ListRenameAsked, PlanListRename, scanPages).
 const (
 	msgListRenameUnchanged  message = "The list is already called #%s"

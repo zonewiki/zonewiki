@@ -752,6 +752,16 @@ func (wk *Wiki) pinOwner(user Asker) Owner {
 	return taskmodel.SharedOwner
 }
 
+// noSpaceMark starts a group's name that names no space (NoSpace): no
+// group's name has it.
+const noSpaceMark = "\x00"
+
+// NoSpace: the group a new list's place takes for text, which names no
+// space (a For that is none of New list…'s): cleanGroup refuses it as it
+// refuses a space the asker isn't in, so a For mistyped makes the list
+// nowhere else and tells nothing.
+func NoSpace(text string) string { return noSpaceMark + text }
+
 // cleanGroup: the space a list is to be of, as it is named ("dev" or "@dev";
 // "" or "everyone", noGroupsName: none, a shared list), or why that can't
 // be: a space's list is its members', so it is one of a space user is in
@@ -766,6 +776,8 @@ func (wk *Wiki) cleanGroup(user Asker, text string) (string, error) {
 		return "", nil
 	case wk.Settings().Users == nil:
 		return "", Refuse(msgListGroupNoUsers)
+	case strings.HasPrefix(g, noSpaceMark):
+		return "", Refuse(msgListGroupNotMember, strings.TrimPrefix(g, noSpaceMark))
 	case !GroupNameRE.MatchString(g):
 		return "", Refuse(msgListGroupUnknown, g)
 	case !ok || !at.Sees(wk, user):

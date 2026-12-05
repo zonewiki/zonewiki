@@ -307,7 +307,7 @@ A task's fields, views and lists are in `docs/spec/tasks.md`.
 | POST   | `/api/tasks/reorder`   | The user's own order of My tasks, or a list's manual order; see Reordering, below |
 | GET    | `/api/tasks/due-count` | `{ count, overdue, today, focus }`, and `new`: the counts on the Tasks links; see below |
 | POST   | `/api/tasks/settings`  | The settings dialog's Save, for an embed, a list or All tasks; `{ok}` or `{error}`; see below |
-| POST   | `/api/tasks/lists`     | `{name, private}`: make a task list where the page stays, as `/tasks/new-list` does; see below |
+| POST   | `/api/tasks/lists`     | `{name, for}`: make a task list where the page stays, as `/tasks/new-list` does; see below |
 | GET    | `/api/tasks/export`    | The tasks a view shows (`?list=`, `?mine=1` for My tasks, `?tag=`, `?assignee=`; none of them: all), open and closed, as a JSON file to save (Export and import in `docs/spec/tasks.md`) |
 | POST   | `/api/tasks/import`    | `{file, list, tag, new, also, private}`: adds an export's tasks to a list; `{added, skipped, ids}` |
 | GET    | `/api/tasks/headless`  | A hidden task app (the headless embed, without its `<script>` tags), for a page that needs the edit modal (`c t`, the New task button; see Modules in `docs/spec/navigation.md`). |
@@ -381,7 +381,8 @@ The `Zone-Tasks` header is a word that changes with every write of tasks or list
 `POST /api/tasks/settings`: `{page, index, was, set}` rewrites the params of a page's `[[tasks: …]]`, `{list, set}` a list's own settings, `{all: true, was, set}` the settings of All tasks; `{ok}` or `{error}` (400, 403, 404, 409: Settings in `docs/spec/tasks.md`).
 
 `POST /api/tasks/lists` is New list… in the dialog that moves tasks to a list (A new list for the tasks in `docs/spec/tasks.md`).
-It answers 201 `{ref, private, pinned}` (pinned beside the user's other pins, never as their first), a refusal `{error}`.
+`for` is New list…'s For (`""` or `main` the main space, `group:<space>`, `private`); any other word is refused as a space one isn't in is, and `private: true` (for `"private"`) beside a `for` naming another space is refused.
+It answers 201 `{ref, name, private, space, space_title, pinned}` (pinned beside the user's other pins, never as their first), a refusal `{error}`.
 
 ### Closed tasks
 

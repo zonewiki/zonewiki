@@ -115,3 +115,35 @@ def test_the_dialogs_make_the_list_in_the_space_they_name(client, wiki):
     back = client.get(resp.headers["Location"], headers=HOST).get_data(as_text=True)
     assert "That is none of the places to choose from" in back
     assert git(wiki, "rev-parse", "HEAD") == head
+
+
+@pytest.mark.parametrize("said", ["recipes", "Recipes", "everyone else", "main space", "group"])
+def test_a_for_that_names_no_space_is_refused_as_a_space_one_isnt_in(client, wiki, said):
+    """A For that is none of New list…'s ("recipes" without group:, or any
+    other word) makes no list, in the main space or anywhere: it is
+    refused in the words a space alice isn't in is, by the API and by the
+    Tasks page's form."""
+    head = git(wiki, "rev-parse", "HEAD")
+    resp = client.post("/api/tasks/lists", json={"name": "fresh", "for": said}, headers=HOST)
+    other = client.post("/api/tasks/lists", json={"name": "fresh", "for": "group:nospace"}, headers=HOST)
+    assert resp.status_code == other.status_code == 400
+    assert resp.get_json()["error"] == other.get_json()["error"].replace("nospace", said.lower())
+    resp = client.post("/tasks/new-list", data={"name": "fresh", "for": said}, headers=HOST)
+    assert resp.status_code == 302 and "/tasks?newlist_name=" in resp.headers["Location"]
+    back = client.get(resp.headers["Location"], headers=HOST).get_data(as_text=True)
+    assert "That is none of the places to choose from" in back
+    assert git(wiki, "rev-parse", "HEAD") == head
+
+
+@pytest.mark.parametrize("said", ["", "main", "group:recipes", "group:archive", "group:nospace"])
+def test_for_and_private_naming_two_spaces_are_refused(client, wiki, said):
+    """private: true is for: "private"; beside a for naming another space
+    neither is taken: the pair is refused, whatever space it names, before
+    the space is asked. The same place said twice is a list of one's own."""
+    head = git(wiki, "rev-parse", "HEAD")
+    resp = client.post("/api/tasks/lists", json={"name": "both", "for": said, "private": True}, headers=HOST)
+    assert resp.status_code == 400
+    assert resp.get_json()["error"] == 'Give for or private: true, not both: private: true is for: "private"'
+    assert git(wiki, "rev-parse", "HEAD") == head
+    resp = client.post("/api/tasks/lists", json={"name": "both", "for": "private", "private": True}, headers=HOST)
+    assert resp.status_code == 201 and resp.get_json()["ref"] == "private/both"
