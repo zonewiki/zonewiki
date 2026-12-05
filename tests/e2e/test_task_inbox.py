@@ -334,11 +334,12 @@ def test_delete_sends_a_private_lists_tasks_to_your_inbox(alice):
     expect(alice.locator('.tasks-place[data-place="list:own"], .lists-more-item[data-place="list:own"]')).to_have_count(0)
 
 
-def test_delete_sends_a_shared_lists_tasks_to_general(alice):
+def test_delete_sends_a_shared_lists_tasks_to_general(alice, monkeypatch):
     """Delete… on a shared list, with users: a shared task is always in a
     list, so its tasks go to another shared list: #general (made if it
     isn't there) unless one is named. Her private lists and her Inbox are
-    not offered."""
+    not offered. general is the main space's owners' to manage: alice
+    deletes it once she is one (an admin)."""
     make_list(alice, "board")
     make_list(alice, "own", private=True)
     new(alice, "Agenda", list="team")
@@ -366,6 +367,8 @@ def test_delete_sends_a_shared_lists_tasks_to_general(alice):
     wait_for(alice, "Minutes", private=False, list="team")
     # general itself goes to another shared list; as the only one, it has none to
     # name, which the dialog says (and the server, when it has tasks).
+    monkeypatch.setattr(settings, "USER_SETTINGS", {"alice": {"role": "admin"}})
+    alice.request.post("/login", form={"username": "alice", "password": "pw"})
     alice.goto("/tasks?list=general")
     dialog = delete_dialog(alice)
     expect(dialog.locator("#list-delete-to option")).to_have_text(["#team"])
