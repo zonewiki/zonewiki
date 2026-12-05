@@ -3099,7 +3099,7 @@ def test_c_t_makes_a_private_task_in_the_users_inbox(page, wiki, monkeypatch):
     made = task_by_title(page, "Call the bank")
     assert "list" not in made and "assignee" not in made
     assert "Call the bank" in (wiki.root / "spaces/~alice/_tasks/tasks.json").read_text()
-    assert "Call the bank" not in (wiki.root / "_tasks/tasks.json").read_text()
+    assert not (wiki.root / "_tasks/tasks.json").exists()   # the main space's file: not hers to make
     # The Tasks link counts it; My tasks and her Inbox show it, with a lock.
     link = page.locator(".breadcrumb .module-link[data-module=tasks]")
     expect(link.locator(".module-focus")).to_have_text("1")
