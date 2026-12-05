@@ -879,6 +879,11 @@ func (s *Store) writeFile(path string, tasks []*Task, text string) error {
 	return writeTasks(path, tasks, text)
 }
 
+// StopEach: stop is asked before each task file of a write (stops): what
+// the wiki's tests stop a write at, to see it lose no task. Never set
+// outside tests.
+func (s *Store) StopEach(stop func(path string) error) { s.stops = stop }
+
 // forget: path is no longer the file that was parsed (it is gone).
 func forget(path string) {
 	parsed.Lock()
