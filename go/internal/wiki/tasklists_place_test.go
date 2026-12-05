@@ -428,7 +428,8 @@ func TestTwoSpacesHaveAListOfOneName(t *testing.T) {
 // names no list now; bob lets go of following it, alice follows it there.
 // bob's Changes say nothing of the re-pointing. Its own task's text names
 // it by its address in dev, in the move's commit; another task of the main
-// space keeps its text.
+// space keeps its text, and the main space's Moved out keeps the task as
+// it was before the move.
 func TestAMovedListIsFollowedOnlyWhereAllReadersSeeIt(t *testing.T) {
 	wk := importOpWiki(t)
 	alice, bob := AsUser("alice"), AsUser("bob")
@@ -473,6 +474,9 @@ func TestAMovedListIsFollowedOnlyWhereAllReadersSeeIt(t *testing.T) {
 	}
 	if got := openByID(wk, "alice"); got[own.ID].Description != "[go](/tasks?list=dev/board) [[tasks: list=board]]" || got[other.ID].Description != text {
 		t.Errorf("the tasks' text: %q, %q", got[own.ID].Description, got[other.ID].Description)
+	}
+	if kept := onlyEntry(t, wk, "bob", "board").Tasks; len(kept) != 1 || kept[0].Description != text {
+		t.Errorf("the main space's Moved out keeps the task as %+v", kept)
 	}
 	if got := refsOf(wk.PinnedLists(alice, wk.TaskLists(alice))); !slices.Contains(got, "dev/board") {
 		t.Errorf("alice's pins: %v", got)

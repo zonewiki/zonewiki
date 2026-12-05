@@ -1301,9 +1301,10 @@ func pinsRenamed(rename func(ref string, home Owner) string) func(string) string
 }
 
 // scanTasks: the tasks in the plan: the list's own (their list renamed;
-// moved, their text read where they go, as every reader of them reads it
-// then), and the text of every task of a place that names it anew (into).
+// moved, they are the move's own write: ownTextMoved), and the text of
+// every task of a place that names it anew (into).
 func (p *listRenamePlan) scanTasks(wk *Wiki) error {
+	moving := p.to != p.l.Owner
 	for _, f := range wk.TaskFiles.Files(p.owners) {
 		tasks, err := taskfiles.ReadStrict(f.Path)
 		if err != nil {
@@ -1311,20 +1312,16 @@ func (p *listRenamePlan) scanTasks(wk *Wiki) error {
 		}
 		changed, follows := false, p.into(wk.OwnerPlace(f.Owner))
 		for _, t := range tasks {
-			own, home := f.Owner == p.l.Owner && t.List == p.l.Name, f.Owner
-			if own && p.to == p.l.Owner {
+			own := f.Owner == p.l.Owner && t.List == p.l.Name
+			if own && moving || !own && !follows {
+				continue
+			}
+			if own {
 				t.List, changed = p.name, true
 				p.Done.Tasks++
 			}
-			if own {
-				home = p.to
-			} else if !follows {
-				continue
-			}
-			for _, field := range []*string{&t.Title, &t.Description} {
-				if n := renameListInText(*field, home, p.renameFor(f.Owner)); n != *field {
-					*field, changed = n, true
-				}
+			if p.renameText(t, f.Owner, f.Owner) {
+				changed = true
 			}
 		}
 		if changed {
@@ -1332,6 +1329,31 @@ func (p *listRenamePlan) scanTasks(wk *Wiki) error {
 		}
 	}
 	return nil
+}
+
+// renameText: the text of the task t of owner o, read in the space home,
+// with what names the list renamed (renameFor); true when it changed.
+func (p *listRenamePlan) renameText(t *Task, o, home Owner) bool {
+	changed := false
+	for _, field := range []*string{&t.Title, &t.Description} {
+		if n := renameListInText(*field, home, p.renameFor(o)); n != *field {
+			*field, changed = n, true
+		}
+	}
+	return changed
+}
+
+// ownTextMoved: of tasks (read for the move's write), the moving list's
+// own with their text read where they go, as every reader of them reads
+// it then. Re-pointed in the write that moves them, not before: the space
+// they leave keeps them as they were there (Moved out), and nothing is
+// written into its files that names the list's new place.
+func (p *listRenamePlan) ownTextMoved(tasks []*Task) {
+	for _, t := range tasks {
+		if t.Owner == p.l.Owner && t.List == p.l.Name {
+			p.renameText(t, p.l.Owner, p.to)
+		}
+	}
 }
 
 // scanPages: the pages in the plan: those of the places whose text names
@@ -1807,11 +1829,12 @@ func (wk *Wiki) moveListTo(user Asker, l ListInfo, to Owner, message string, mad
 			written = append(written, path...)
 		}
 	}
-	// Read after the tasks' text is written, so the move's write keeps it.
+	// Read after the other tasks' text is written, so the move's write keeps it.
 	active, closed, err := wk.TaskFiles.ReadForWriteLocked(user)
 	if err != nil {
 		return err
 	}
+	plan.ownTextMoved(slices.Concat(active, closed))
 	from.Lists = slices.DeleteFunc(from.Lists, func(x *taskfiles.List) bool { return x.Name == l.Name })
 	entry.Owner = to
 	if made != nil {
