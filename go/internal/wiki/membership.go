@@ -721,11 +721,32 @@ func (f *settingsPeople) place(p Place, list memberList) peopleOf {
 }
 
 // losers: who sees what is kept at from and wouldn't at to: the people of
-// from (PlaceSeers) who are not in to.
+// from (PlaceSeers) who are not in to, each asked as themselves, so not
+// among the people of to; A–Z, none as nil.
 func (wk *Wiki) losers(from, to Place) []string {
+	s := wk.Settings()
+	there := wk.placePeople(s, to).in
 	var out []string
-	for _, name := range wk.PlaceSeers(from) {
-		if !to.Sees(wk, AsUser(name)) {
+	for _, name := range wk.placePeople(s, from).in {
+		if _, in := slices.BinarySearch(there, name); !in {
+			out = append(out, name)
+		}
+	}
+	return out
+}
+
+// seersAmong: those of names (A–Z) who are among the people of the place
+// p (placePeople), A–Z: by the shorter of the two, each looked up in the
+// other.
+func (wk *Wiki) seersAmong(s *Settings, p Place, names []string) []string {
+	seers := wk.placePeople(s, p).in
+	walk, in := names, seers
+	if len(seers) < len(names) {
+		walk, in = seers, names
+	}
+	var out []string
+	for _, name := range walk {
+		if _, ok := slices.BinarySearch(in, name); ok {
 			out = append(out, name)
 		}
 	}
