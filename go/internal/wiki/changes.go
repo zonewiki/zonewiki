@@ -294,6 +294,26 @@ func (wk *Wiki) WikiChanges(user Asker, of ChangesOf, limit int) []LogEntry {
 		}
 	}
 	entries := wk.GitLogAll(of.Since, paths, limit, see, keep)
+	splits := make([]commitSplit, len(entries))
+	var asks []string
+	for i, e := range entries {
+		// What the log asked already isn't asked again: a listed file is
+		// one user sees, and one the log's see didn't take is one they
+		// don't, but where see asks more (the watched pages).
+		known := make(map[string]bool, len(e.Files)+len(e.hidden))
+		for _, f := range e.Files {
+			known[f] = true
+		}
+		if !of.Watched {
+			for _, c := range e.hidden {
+				known[c.Path] = false
+			}
+		}
+		if splits[i] = wk.splitSeen(user, e.Sha, e.all(), known); splits[i].asksRenames() {
+			asks = append(asks, e.Sha)
+		}
+	}
+	rn := wk.renamesOf(asks)
 	for i := range entries {
 		e := &entries[i]
 		var hidden []string
@@ -310,7 +330,7 @@ func (wk *Wiki) WikiChanges(user Asker, of ChangesOf, limit int) []LogEntry {
 				}
 			}
 		}
-		e.Msg = wk.commitSaid(user, e.Sha, e.Msg, &e.CommitMark, e.all(), hidden)
+		e.Msg = wk.commitSaid(user, e.Sha, e.Msg, &e.CommitMark, splits[i], hidden, rn)
 	}
 	return entries
 }
@@ -351,7 +371,9 @@ func movedOutMessage(what string) string {
 // docs/spec/rendering.md). Who sees every file of it reads it as
 // written, the names in it they may not see taken out all the same
 // (HideNames: with them those of unlisted, the files a list of the
-// watched pages leaves out). Anyone else reads Zonewiki's words alone,
+// watched pages leaves out; known: whether user sees a file, where the
+// caller asked it already; rn: what the commit renamed, for its list).
+// Anyone else reads Zonewiki's words alone,
 // never its committer's: no subject, body or source (m.Source is
 // cleared), worked out from the files they see alone (partSaid), so what
 // they read doesn't depend on the commit's shape or on what it holds
@@ -360,24 +382,57 @@ func movedOutMessage(what string) string {
 // tell it: its message with the names they don't see taken out, or that
 // a list changed (listChangeHidden). Every door that shows a commit's
 // words asks it (WikiChanges, PageLog).
-func (wk *Wiki) commitSaid(user Asker, sha, msg string, m *CommitMark, changes []FileChange, unlisted []string) string {
+func (wk *Wiki) commitSaid(user Asker, sha, msg string, m *CommitMark, split commitSplit, unlisted []string, rn *renames) string {
 	if wk.Settings().Users == nil {
 		return msg
 	}
-	var seen, hidden []FileChange
-	for _, c := range changes {
-		if wk.CanSeeInHistoryAt(user, c.Path, sha) {
-			seen = append(seen, c)
-		} else {
-			hidden = append(hidden, c)
+	if !split.told() {
+		for _, c := range split.hidden {
 			unlisted = append(unlisted, c.Path)
 		}
-	}
-	if !slices.ContainsFunc(hidden, func(c FileChange) bool { return !IsTaskFile(c.Path) }) {
 		return wk.hideCommitNames(user, sha, msg, unlisted)
 	}
 	m.Source = ""
-	return wk.partSaid(sha, seen, hidden)
+	return wk.partSaid(sha, split.seen, split.hidden, rn)
+}
+
+// commitSplit: a commit's files, those its reader sees and those they
+// don't (splitSeen).
+type commitSplit struct{ seen, hidden []FileChange }
+
+// splitSeen: the commit sha's files (changes) as user sees them in the
+// history (CanSeeInHistoryAt), but where known says already.
+func (wk *Wiki) splitSeen(user Asker, sha string, changes []FileChange, known map[string]bool) commitSplit {
+	var s commitSplit
+	if wk.Settings().Users == nil {
+		return s
+	}
+	for _, c := range changes {
+		sees, ok := known[c.Path]
+		if !ok {
+			sees = wk.CanSeeInHistoryAt(user, c.Path, sha)
+		}
+		if sees {
+			s.seen = append(s.seen, c)
+		} else {
+			s.hidden = append(s.hidden, c)
+		}
+	}
+	return s
+}
+
+// told: the commit is told to its reader in Zonewiki's words (commitSaid):
+// they don't see a file of it that is no task's.
+func (s commitSplit) told() bool {
+	return slices.ContainsFunc(s.hidden, func(c FileChange) bool { return !IsTaskFile(c.Path) })
+}
+
+// asksRenames: partSaid asks what the commit renamed: it is told, and
+// added or deleted a file its reader sees.
+func (s commitSplit) asksRenames() bool {
+	return s.told() && slices.ContainsFunc(s.seen, func(c FileChange) bool {
+		return (c.Kind == 'A' || c.Kind == 'D') && !IsTaskFile(c.Path)
+	})
 }
 
 // seesWhole: user reads the commit as written, its source too
@@ -391,7 +446,7 @@ func (wk *Wiki) seesWhole(user Asker, sha string, changes []FileChange) bool {
 // partSaid: Zonewiki's words for the part of the commit sha its reader
 // sees (seen), beside files they don't (hidden), a phrase for each kind
 // of change, "; " between them. A page renamed where they see, from and
-// to (as git finds renames in the commit: renamesIn), "Rename a to b"
+// to (as git finds renames in the commit: rn), "Rename a to b"
 // (more than one: "Move N pages"). A page taken from where they see,
 // "Moved “a” out of this space" when it went where they don't (renamed
 // there, or not renamed and the commit added a page they don't see),
@@ -404,7 +459,7 @@ func (wk *Wiki) seesWhole(user Asker, sha string, changes []FileChange) bool {
 // "Change files you don't see". The words are those of Zonewiki's own
 // commit messages ("Update p" reads Edited in a page's history:
 // VersionLabel), each name on one line.
-func (wk *Wiki) partSaid(sha string, seen, hidden []FileChange) string {
+func (wk *Wiki) partSaid(sha string, seen, hidden []FileChange, rn *renames) string {
 	isPage := func(p string) bool { return strings.HasSuffix(p, ".md") && !IsTaskFile(p) }
 	hiddenPage := func(kind byte) bool {
 		return slices.ContainsFunc(hidden, func(c FileChange) bool { return c.Kind == kind && isPage(c.Path) })
@@ -432,18 +487,18 @@ func (wk *Wiki) partSaid(sha string, seen, hidden []FileChange) string {
 			changed = append(changed, c.Path)
 		}
 	}
-	var renames map[string]string // old → new, as git finds them
+	var moves map[string]string // old → new, as git finds them
 	if len(gone) > 0 || len(added) > 0 {
-		renames = wk.renamesIn(sha)
+		moves = rn.of(sha)
 	}
 	from := map[string]string{}
-	for o, n := range renames {
+	for o, n := range moves {
 		from[n] = o
 	}
 	var phrases, renamed, deleted, created, movedOut []string
 	movedIn := false
 	for _, p := range gone {
-		switch n, ok := renames[p]; {
+		switch n, ok := moves[p]; {
 		case ok && isSeen(n):
 			renamed = append(renamed, "Rename "+name(p)+" to "+name(n))
 		case isPage(p) && (ok || hiddenPage('A')):
@@ -501,24 +556,47 @@ func (wk *Wiki) partSaid(sha string, seen, hidden []FileChange) string {
 	return strings.Join(phrases, "; ")
 }
 
-// renamesIn: the files the commit sha renamed, old → new name, as git
-// finds renames in it against its first parent (diff-tree -M, as
-// readDeletions and wentTo read them).
-func (wk *Wiki) renamesIn(sha string) map[string]string {
-	out := map[string]string{}
-	r := wk.RunGit("diff-tree", "--root", "-M", "-r", "--name-status", "-z", sha)
-	f := strings.Split(strings.TrimSuffix(r.Stdout, "\x00"), "\x00")
-	for i := 0; i < len(f); i++ {
-		switch {
-		case ShaRE.MatchString(f[i]) && len(f[i]) >= 40: // the commit, with --root
-		case strings.HasPrefix(f[i], "R") && i+2 < len(f):
-			out[f[i+1]] = f[i+2]
-			i += 2
-		default:
-			i++
+// renames: the files each of a list's commits renamed, old → new name,
+// as git finds renames in a commit against its first parent (diff-tree
+// -M, as readDeletions and wentTo read them), asked of git once for all
+// the commits shas, the first time one is asked of (of).
+type renames struct {
+	wk   *Wiki
+	shas []string
+	got  map[string]map[string]string
+}
+
+// renamesOf: renames of the commits shas (those partSaid asks of:
+// asksRenames).
+func (wk *Wiki) renamesOf(shas []string) *renames {
+	return &renames{wk: wk, shas: shas}
+}
+
+// of: what the commit sha renamed (none for one renamesOf wasn't given).
+func (r *renames) of(sha string) map[string]string {
+	if r.got == nil {
+		r.got = map[string]map[string]string{}
+		if len(r.shas) > 0 {
+			out := r.wk.RunGitIn(GitTimeout, strings.Join(r.shas, "\n")+"\n", "diff-tree", "--stdin", "--root", "-M", "-r", "--name-status", "-z").Stdout
+			f := strings.Split(strings.TrimSuffix(out, "\x00"), "\x00")
+			at := ""
+			for i := 0; i < len(f); i++ {
+				switch p := strings.TrimSpace(f[i]); {
+				case ShaRE.MatchString(p) && len(p) >= 40: // the commit
+					at = p
+				case strings.HasPrefix(p, "R") && i+2 < len(f) && at != "":
+					if r.got[at] == nil {
+						r.got[at] = map[string]string{}
+					}
+					r.got[at][f[i+1]] = f[i+2]
+					i += 2
+				default:
+					i++
+				}
+			}
 		}
 	}
-	return out
+	return r.got[sha]
 }
 
 // commonFolder: the folder all of slugs are in, with its "/" ("" for the
@@ -555,9 +633,17 @@ func (wk *Wiki) PageLog(user Asker, path string) []GitEntry {
 		}
 	}
 	changes := wk.commitsChanges(shas)
+	splits := make([]commitSplit, len(out))
+	var asks []string
+	for i, e := range out {
+		if splits[i] = wk.splitSeen(user, e.Sha, changes[e.Sha], map[string]bool{e.Path: true}); splits[i].asksRenames() {
+			asks = append(asks, e.Sha)
+		}
+	}
+	rn := wk.renamesOf(asks)
 	for i := range out {
 		e := &out[i]
-		e.Msg = wk.commitSaid(user, e.Sha, e.Msg, &e.CommitMark, changes[e.Sha], nil)
+		e.Msg = wk.commitSaid(user, e.Sha, e.Msg, &e.CommitMark, splits[i], nil, rn)
 		if user.Name == Visitor && e.Author != VisitorAuthor {
 			e.Author = "" // a public wiki's visitor learns no user's name
 		}
