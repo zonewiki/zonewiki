@@ -10,7 +10,7 @@ The rest of this file is how they are kept.
 
 1. **Everything is in one space, and whoever is in a space sees everything in it.**
    A page under `spaces/<name>/` is in the space of that name; any other page is in the wiki's **main space**.
-   `spaces/~<you>/` is your **personal space**: you alone are in it, for good.
+   `spaces/~/<you>/` is your **personal space**, named `~<you>`: you alone are in it, for good.
    To anyone who is not in a space its pages, uploads, task lists and history are not there.
    One thing is kept apart from every space: the wiki's guide, a place of its own that every user reads (Guides in a space, below).
 2. **Where something is kept is who sees it.**
@@ -29,7 +29,7 @@ The rest of this file is how they are kept.
 | Space | Folder | Member list | Made by |
 |-------|--------|-------------|---------|
 | Main | the wiki's top, all but `spaces/` | `everyone:writes, admins:owns` at first; its owners change it | there from the start; can't be removed |
-| Personal | `spaces/~<user>/` | its user, who owns; fixed | with the user |
+| Personal | `spaces/~/<user>/` | its user, who owns; fixed | with the user |
 | Made | `spaces/<name>/` | as its owners say | anyone who may write |
 
 A wiki without users has the main space only.
@@ -151,7 +151,7 @@ On **Users** an admin sees for each user the spaces they are in, through which e
 
 ### The personal space
 
-`/private` opens `spaces/~<you>/index`.
+`/private` opens `spaces/~/<you>/index`.
 Notes, the task Inbox and your private lists are kept there.
 Its member list can't be changed, by its user neither: what leaves it leaves by a move.
 A viewer changes nothing, so a viewer's personal space is offered nowhere; what is in it from before they were a viewer stays theirs to read.
@@ -323,7 +323,7 @@ A connection can be given less than its user has: only reading, not the personal
 |-------|---------|
 | everything | every space its user is in, those joined later too |
 | only some spaces | those, while its user is in them, and no space joined later |
-| not the personal space | all but `spaces/~<user>/` |
+| not the personal space | all but `spaces/~/<user>/` |
 | only reading | what it reaches, changing nothing |
 
 The main space is a space here too: a connection can be given only `recipes`, without the main space.
@@ -355,7 +355,7 @@ Names are flat: a space's name holds no slash, and a title says where a space be
 | one a space has or ever had, or a folder in `spaces/` has | taken, for good: its history is read under that path |
 | one whose history git can't read | taken: a log git can't give counts as one that holds the name, but in a repository with no commit yet; a sign-up's name the same (A space's name and History from before spaces/ in `docs/spec/users.md`) |
 | `private`, `main`, `everyone`, `admins` | no space's and no group's name: they stand for your personal space, the main space, every user and the admins wherever a space or an entry is named (`in:private`, `main/todo`, `everyone:reads`) |
-| a user's name | free: a personal space's folder starts with `~`, which no space's name does |
+| a user's name | free: the personal spaces' folders are in `spaces/~/`, and no space's name starts with `~` |
 | a group's name | free: `@family` is the people, `spaces/family/` the place |
 
 **Names of spaces you aren't in are not shown**, and nothing lists them but **Spaces** for an admin, unless a space is listed (A listed space, above).
@@ -412,7 +412,8 @@ A place (`Place` in `go/internal/wiki/place.go`) is what a path is kept in: a sp
 `PlaceOf` reads it from the path alone, and nothing in that file takes an asker: what a place is doesn't depend on who asks.
 **What can't say its place is no one's**: the zero value of a place is closed.
 A space's folder is its place whoever is in it, so emptying a member list publishes nothing, and what one reader sees never depends on another's memberships.
-A page's name holds `~` only as the first letter of a personal space's folder, `spaces/~<user>/`.
+A page's name holds `~` only as the folder of the personal spaces, `spaces/~/<user>/`; a personal space's name, `~<user>`, is an address (an upload's URL, a tool's `space`), never a path, and `spaces/~<user>/` is no page's name.
+The personal spaces have a folder of their own so that a commit rewrites a small tree in git, not one with an entry for every user beside the made spaces' (How big a wiki can be in `docs/spec/deployment.md`).
 With users, `spaces`, `private` and `groups` are no page's or folder's name at the wiki's top; a path under `spaces/` that is no space's is no one's.
 
 ### Every place answers from its member list
@@ -455,7 +456,7 @@ The first start on a wiki with users and the earlier layout moves it, in one com
 
 | Earlier | As spaces |
 |---------|-----------|
-| `private/<user>/` | `spaces/~<user>/` |
+| `private/<user>/` | `spaces/~/<user>/` |
 | `groups/<group>/` | `spaces/<group>/`, a space with `@<group>:writes` and the group's owners as its owners; where it had none, no owner, and an admin's to hand on |
 | the shared wiki | the main space, `everyone:writes, admins:owns` |
 | links to either folder, on pages and in tasks | re-pointed |
