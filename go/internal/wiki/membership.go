@@ -587,8 +587,8 @@ func (wk *Wiki) PlaceSeers(p Place) []string {
 	return slices.Clone(wk.placePeople(wk.Settings(), p).in)
 }
 
-// placePeople: the people of the place p under the settings s (PlaceSeers):
-// worked out once for these settings (Settings.people),
+// placePeople: the people of the place p under the settings s (PlaceSeers),
+// and its owners: worked out once for these settings (Settings.people),
 // shared, never changed. A task's files, which have no list (who sees the
 // task, whom the task store says), are worked out on every call.
 func (wk *Wiki) placePeople(s *Settings, p Place) peopleOf {
@@ -630,10 +630,10 @@ type settingsPeople struct {
 	places map[Place]peopleOf // each place asked about so far (placePeople)
 }
 
-// peopleOf: a place's people (in), A–Z, as placePeople gives them:
-// shared, never changed.
+// peopleOf: a place's people (in) and those of them it takes in as owners
+// (owners), A–Z, as placePeople gives them: shared, never changed.
 type peopleOf struct {
-	in []string
+	in, owners []string
 }
 
 // peopleMemo: where the settings keep their settingsPeople, made with them
@@ -702,7 +702,8 @@ func (f *settingsPeople) where(in func(name string) bool) []string {
 
 // place: the people of p, whose member list is list (p.membersIn(f.of)):
 // the users who can sign in whom the list takes in, asked as themselves
-// (userIn); worked out the first time p is asked about.
+// (userIn), and those it takes in as owners; worked out the first time p
+// is asked about.
 func (f *settingsPeople) place(p Place, list memberList) peopleOf {
 	f.mu.Lock()
 	got, ok := f.places[p]
@@ -711,6 +712,11 @@ func (f *settingsPeople) place(p Place, list memberList) peopleOf {
 		return got
 	}
 	got.in = f.where(func(name string) bool { return list.userIn(f.of, name) })
+	for _, name := range got.in {
+		if list.membershipIn(f.of, name, false).owns() {
+			got.owners = append(got.owners, name)
+		}
+	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if kept, ok := f.places[p]; ok {

@@ -41,14 +41,14 @@ type SpaceShown struct {
 // (SpacePlaces), A–Z by name.
 func (wk *Wiki) SpacesOf(user Asker) []SpaceShown {
 	var out []SpaceShown
-	pages := wk.spacePages()
+	pages, named := wk.spacePages(), entryNames(wk.Settings())
 	if Everyone().Sees(wk, user) {
-		if sp, ok := wk.spaceShown(user, mainSpaceFile, pages); ok {
+		if sp, ok := wk.spaceShown(user, mainSpaceFile, pages, named); ok {
 			out = append(out, sp)
 		}
 	}
 	for _, p := range wk.SpacePlaces(user) {
-		if sp, ok := wk.spaceShown(user, path.Base(p.Folder()), pages); ok {
+		if sp, ok := wk.spaceShown(user, path.Base(p.Folder()), pages, named); ok {
 			out = append(out, sp)
 		}
 	}
@@ -63,9 +63,9 @@ func (wk *Wiki) EverySpace(user Asker) []SpaceShown {
 		return nil
 	}
 	var out []SpaceShown
-	pages := wk.spacePages()
+	pages, named := wk.spacePages(), entryNames(wk.Settings())
 	for _, name := range append([]string{mainSpaceFile}, wk.SpaceNames()...) {
-		if sp, ok := wk.spaceShown(user, name, pages); ok {
+		if sp, ok := wk.spaceShown(user, name, pages, named); ok {
 			out = append(out, sp)
 		}
 	}
@@ -73,17 +73,18 @@ func (wk *Wiki) EverySpace(user Asker) []SpaceShown {
 }
 
 // spaceShown: the space name (main: the main space), as shown to user,
-// with pages its count of pages (spacePages).
-func (wk *Wiki) spaceShown(user Asker, name string, pages map[string]int) (SpaceShown, bool) {
+// with pages its count of pages (spacePages) and named the names an entry
+// may name (entryNames), both worked out once for all the rows.
+func (wk *Wiki) spaceShown(user Asker, name string, pages map[string]int, named map[string]bool) (SpaceShown, bool) {
 	sp, ok := wk.spaceOf(name)
 	p, placed := managedPlace(name)
 	if !ok || !placed {
 		return SpaceShown{}, false
 	}
-	v := SpaceShown{Space: sp, People: wk.PlaceSeers(p), Owns: p.OwnedBy(wk, user), In: p.Sees(wk, user),
-		Manages: wk.ManagesSpace(user, name), Pages: pages[name]}
 	s := wk.Settings()
-	named := entryNames(s)
+	people := wk.placePeople(s, p)
+	v := SpaceShown{Space: sp, People: slices.Clone(people.in), Owns: p.OwnedBy(wk, user), In: p.Sees(wk, user),
+		Manages: wk.ManagesSpace(user, name), Pages: pages[name]}
 	for _, e := range sp.Entries {
 		if e.Who != everyoneEntry && e.Who != adminsEntry && !named[e.Who] {
 			v.NoOne = append(v.NoOne, e.Who)
@@ -94,12 +95,10 @@ func (wk *Wiki) spaceShown(user Asker, name string, pages map[string]int) (Space
 		rest := slices.Delete(slices.Clone(sp.Entries), i, i+1)
 		v.Leaves = keepsOwner(rest)
 	}
-	v.NoOwner = !sp.Ended && sp.Broken == ""
-	for name, m := range wk.listPeople(sp.Name, sp.Entries) {
-		if m.owns() && !s.IsViewer(wk, name) {
-			v.NoOwner = false
-		}
-	}
+	// Its owners as its list takes them in (placePeople): the list as read
+	// where it can be read and the space isn't ended, the only case asked.
+	v.NoOwner = !sp.Ended && sp.Broken == "" &&
+		!slices.ContainsFunc(people.owners, func(name string) bool { return !s.IsViewer(wk, name) })
 	return v, true
 }
 

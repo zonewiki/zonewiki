@@ -213,16 +213,16 @@ func (s *Settings) groupIn(inner, outer string) bool {
 // Groups: every group there is, A–Z: those a user is in, and those the
 // settings file has a section for.
 func (s *Settings) Groups() []string {
-	out := SortedKeys(s.Includes)
+	seen := map[string]bool{}
+	for g := range s.Includes {
+		seen[g] = true
+	}
 	for _, u := range s.Users {
 		for _, g := range u.In {
-			if !slices.Contains(out, g) {
-				out = append(out, g)
-			}
+			seen[g] = true
 		}
 	}
-	slices.Sort(out)
-	return out
+	return SortedKeys(seen)
 }
 
 // isGroup: name is a group there is (groups), or one a group is said to
