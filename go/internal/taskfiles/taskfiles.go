@@ -1214,7 +1214,9 @@ func emptiesLast(order []string, tasks map[string][]*Task) {
 
 // writeOpenLocked writes the open tasks into their owners' files, each
 // list's into its folder, those whose tasks changed (and the shared one of
-// no list when it is missing); returns their paths.
+// no list when it is missing and the shared tasks are some: a write of
+// another place's tasks alone holds no file of the shared ones, which
+// their readers would be told of); returns their paths.
 func (s *Store) writeOpenLocked(user asker.Asker, tasks []*Task) ([]string, error) {
 	if err := s.MayWrite(user); err != nil {
 		return nil, err
@@ -1225,7 +1227,7 @@ func (s *Store) writeOpenLocked(user asker.Asker, tasks []*Task) ([]string, erro
 	}
 	var changed []string
 	for _, o := range s.Owners(user) {
-		more, err := s.writeOpenOf(user, o, split[o], false, true)
+		more, err := s.writeOpenOf(user, o, split[o], false, len(split[o]) > 0)
 		changed = append(changed, more...)
 		if err != nil {
 			return changed, err

@@ -8,6 +8,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/taskmodel"
 )
 
@@ -317,6 +318,35 @@ func TestChangesHideARevertedMoveIntoASpace(t *testing.T) {
 	}
 	if said := changesSay(wk, "bob"); strings.Contains(said, "dev") || !strings.Contains(said, "Change tasks") {
 		t.Errorf("bob, not in dev, reads:\n%s", said)
+	}
+}
+
+// The wiki's first task, made in a list of dev and one in alice's Inbox:
+// neither commit holds a file of the main space (its empty file of the
+// tasks in no list is made by a write of its own tasks), so bob, in
+// neither place, is told of no task write at all.
+func TestChangesTellNoOneOutsideOfTheFirstTasksOfAPlace(t *testing.T) {
+	wk := importOpWiki(t)
+	ref, err := wk.CreateListOp(AsUser("alice"), "devboard", false, false, "dev", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	before := changesSay(wk, "bob")
+	for _, list := range []string{ref, ""} {
+		data := jsonobj.Obj{}
+		data.Set("title", "Water the plants")
+		if list != "" {
+			data.Set("list", list)
+		}
+		if _, err := wk.CreateTask(AsUser("alice"), data, "Create task"); err != nil {
+			t.Fatal(err)
+		}
+		if r := wk.RunGit("show", "--name-only", "--format=", "HEAD"); strings.Contains("\n"+r.Stdout, "\n_tasks/") {
+			t.Errorf("the task's commit holds the main space's files:\n%s", r.Stdout)
+		}
+	}
+	if said := changesSay(wk, "bob"); said != before {
+		t.Errorf("bob, in neither place, reads:\n%s", said)
 	}
 }
 

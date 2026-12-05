@@ -713,9 +713,10 @@ def test_a_task_moves_between_her_files_and_the_shared_ones(alice, wiki):
     moved = put_yes(alice, task['id'], {"list": "team"}).get_json()
     assert moved["private"] is False and moved["list"] == "team"
     assert task["id"] in shared_tasks(wiki) and task["id"] not in mine.read_text()
-    # One commit, both files, in her name.
+    # One commit, both files, in her name (and, the main space's first
+    # tasks, its empty file of the tasks in no list).
     assert git(wiki, "show", "--name-only", "--format=%an", "HEAD").split() == [
-        "alice", "_tasks/lists/team/tasks.json", "spaces/~alice/_tasks/tasks.json"]
+        "alice", "_tasks/lists/team/tasks.json", "_tasks/tasks.json", "spaces/~alice/_tasks/tasks.json"]
     sign_in(alice, "bob")
     assert task["id"] in [t["id"] for t in alice.get("/api/tasks", headers=HOST).get_json()]
 

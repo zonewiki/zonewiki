@@ -763,7 +763,7 @@ class TestASharedTaskIsInAList:
         mine = new(alice, title="Hers", list="")
         path = wiki_dir / "_tasks" / "tasks.json"
         stray = {**json.loads((wiki_dir / "spaces/~alice/_tasks/tasks.json").read_text())[0], "id": "stray-1", "title": "Stray"}
-        path.write_text(json.dumps(json.loads(path.read_text()) + [stray]))
+        path.write_text(json.dumps([stray]))  # no shared task yet, so no file of them
         assert "list" not in self.tasks(alice)["Stray"] and self.tasks(alice)["Stray"]["private"] is False
         # Until then it is no one's: in nobody's My tasks.
         assert [t["id"] for t in alice.get("/api/tasks/export?mine=1", headers=HOST).get_json()["tasks"]] == [mine["id"]]
