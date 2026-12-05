@@ -379,7 +379,6 @@ def test_the_upgrade_names_the_lists_by_their_addresses(lists_wiki, client):
     assert pins(lists_wiki, "bob") == ["private/books"]
     assert git(lists_wiki, "log", "-1", "--format=%an|%s") == "Zonewiki|Move the users' and the groups' folders into spaces/"
     assert git(lists_wiki, "status", "--porcelain") == ""
-    assert (lists_wiki / ".zone" / "list-addresses").exists()
     for who in ("alice", "bob", "carol"):
         sign_in(client, who)
         for url, lists in SHOWN.items():
@@ -396,47 +395,17 @@ def test_the_dry_run_says_what_it_names(lists_wiki):
         assert line in out, out
 
 
-def test_a_wiki_moved_before_gets_its_lists_named_once(lists_wiki, tmp_path_factory):
-    """A wiki an earlier start moved into spaces/ without naming the lists
-    (format 2, Zonewiki's commit of the move without the line that says the
-    lists are named, no mark) has them named at
-    its next start, in a commit of their own; a start that stopped before
-    its commit is finished by the next; and once named, a page written the
-    old way again stays as it is."""
+def test_a_wiki_in_format_2_keeps_its_list_names(lists_wiki):
+    """Only the move from format 1 names the lists: once moved, a page that
+    names a list the old way again stays as it is, at the next start and in
+    the dry run."""
     code, out, err = run(lists_wiki)
     assert " listening on " in out, err
-    for rel in ("lists.md", "spaces/dev/board.md", "spaces/~alice/mine.md"):   # as an earlier start left them
-        (lists_wiki / rel).write_text(FORMER_LISTS[{"spaces/dev/board.md": "groups/dev/board.md",
-                                                    "spaces/~alice/mine.md": "private/alice/mine.md"}.get(rel, rel)])
-    reg = lists_wiki / "spaces/~alice/_tasks/lists.json"
-    reg.write_text(FORMER_LISTS["private/alice/_tasks/lists.json"])
-    # The move's commit as an earlier build made it: by Zonewiki, without the line that says the lists are named.
-    git(lists_wiki, "add", "-A")
-    git(lists_wiki, "commit", "-q", "--author", "Zonewiki <zonewiki@localhost>", "-m", "Move the users' and the groups' folders into spaces/")
-    (lists_wiki / ".zone" / "list-addresses").unlink()
-    code, out, err = run(lists_wiki, "upgrade", "--dry-run")
-    assert code == 0 and "It names the task lists by their addresses on 3 pages" in out, out
-    hook = lists_wiki / ".git" / "hooks" / "pre-commit"
-    hook.parent.mkdir(exist_ok=True)
-    hook.write_text("#!/bin/sh\nexit 1\n")
-    hook.chmod(0o755)
-    code, out, err = run(lists_wiki)
-    assert code != 0 and "can't be committed" in err, err
-    assert (lists_wiki / ".zone" / "list-names.json").exists()
-    hook.unlink()
-    with GoClient(tmp_path_factory.mktemp("go") / "again.log") as c:
-        c.live.ensure()
-        for rel in ("lists.md", "spaces/dev/board.md", "spaces/~alice/mine.md"):
-            assert (lists_wiki / rel).read_text() == NAMED[rel], rel
-        assert pins(lists_wiki, "alice") == ["private/gifts", "gifts", "dev/devlist"]
-        assert git(lists_wiki, "log", "-1", "--format=%an|%s") == "Zonewiki|Name the task lists by their addresses"
-        assert git(lists_wiki, "status", "--porcelain") == ""
-        assert not (lists_wiki / ".zone" / "list-names.json").exists()
-        for who in ("alice", "bob", "carol"):
-            sign_in(c, who)
-            for url, lists in SHOWN.items():
-                assert embedded(c, url) == lists[who], (who, url)
     (lists_wiki / "lists.md").write_text(FORMER_LISTS["lists.md"])
     git(lists_wiki, "commit", "-q", "-am", "Old again")
+    code, out, err = run(lists_wiki, "upgrade", "--dry-run")
+    assert code == 0 and "task lists" not in out, out
     code, out, err = run(lists_wiki)
-    assert " listening on " in out and (lists_wiki / "lists.md").read_text() == FORMER_LISTS["lists.md"], err
+    assert " listening on " in out, err
+    assert (lists_wiki / "lists.md").read_text() == FORMER_LISTS["lists.md"]
+    assert git(lists_wiki, "log", "-1", "--format=%s") == "Old again"

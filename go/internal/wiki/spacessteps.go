@@ -47,7 +47,7 @@ func (wk *Wiki) spacesSteps(m *spacesMove) []func() error {
 		func() error {
 			// The tasks' list names first, on the texts as planned; the links
 			// re-pointed then, which a start that stops in between does again.
-			if err := wk.tasksToAddresses(m.Tasks, false); err != nil {
+			if err := wk.tasksToAddresses(m.Tasks); err != nil {
 				return err
 			}
 			wk.tasksToSpaces(m)
@@ -191,10 +191,10 @@ func (m *spacesMove) newTexts(wk *Wiki) error {
 	}
 	// The task lists named by their addresses (listnames.go), on the texts
 	// with their links re-pointed, each page read in its space after the
-	// move; and the pins and the tasks' texts. Not in a wiki marked as
-	// naming them so already: its names are never read by the rule before.
-	m.Named = true
-	if Exists(wk.listNamesMark()) {
+	// move; and the pins and the tasks' texts. Only by the upgrade from an
+	// earlier format: a wiki in format 2 (a move due, its first users came
+	// later) has addresses for names, which the rule before never reads.
+	if !m.Upgrade {
 		return nil
 	}
 	names, err := wk.listNamerForMove(m)
@@ -531,11 +531,7 @@ func (wk *Wiki) commitSpacesMove(m *spacesMove) error {
 		}
 		wk.RunGit(args...)
 	}
-	message := spacesMoveMessage
-	if m.Named {
-		message += "\n\n" + listNamesTrailer
-	}
-	if err := wk.gitCommitQuiet("", message, wk.spacesCommitPaths(m)...); err != nil {
+	if err := wk.gitCommitQuiet("", spacesMoveMessage, wk.spacesCommitPaths(m)...); err != nil {
 		return fmt.Errorf("the users' and groups' folders are moved from private/ and groups/ into spaces/, but the move can't be committed (%v). "+
 			"Make git commit again (a stale .git/index.lock, a full disk) and start Zonewiki: it commits the move then (%s says what it moves). "+
 			"Where git refuses for good (a hook), commit it by hand instead, as one commit: what git status shows in %s, the pages and task files it shows "+
@@ -568,12 +564,6 @@ func (wk *Wiki) finishSpacesMove(m *spacesMove) error {
 	if wk.Cfg.GitEnabled && !wk.spacesCommitted(m) {
 		return fmt.Errorf("the users' and groups' folders are moved from private/ and groups/ into spaces/, but the move's commit isn't there: "+
 			"git status says what isn't committed; start Zonewiki again to commit it (%s says what it moves)", wk.spacesJournal())
-	}
-	// The list names are addresses now, where the move named them (a
-	// journal of an earlier build's move didn't: the next start does, as
-	// its commit lacks listNamesTrailer): marked before the journal goes.
-	if err := wk.markNamedMove(m); err != nil {
-		return err
 	}
 	logListNamesLook(m.Look)
 	_ = os.Remove(wk.spacesJournal() + ".before") // first: a kill between leaves the journal, which is read again, not a stray .before
@@ -806,18 +796,4 @@ func (wk *Wiki) noshareInFile(s *Settings, f *settingsfile.File) (*Settings, err
 		return nil, err
 	}
 	return LoadSettings(parsed)
-}
-
-// markNamedMove: the mark that the lists are named by their addresses,
-// once the move m that named them is committed; none for a move whose
-// journal an earlier build wrote, which named none.
-func (wk *Wiki) markNamedMove(m *spacesMove) error {
-	if !m.Named {
-		return nil
-	}
-	if err := wk.markListNames(); err != nil {
-		return fmt.Errorf("the users' and groups' folders are moved into spaces/ and committed, but %s can't be written (%v): mend it and "+
-			"start again", wk.listNamesMark(), err)
-	}
-	return nil
 }

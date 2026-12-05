@@ -9,18 +9,17 @@
 // there is no page, the main space's), and shared/ is no address. So the
 // upgrade rewrites each name on the pages (an embed's list=, a link's
 // /tasks?list=) and in the users' pins to the address that names, to each
-// reader, the list it named to them (listNamer.address), in the move's one
-// commit (newTexts, the tasks' step of spacesSteps); a name that named
-// different lists to different readers, which no one address names to
-// all, stays as it is, and its page is named for a look. A wiki an earlier
-// start moved without this gets it at its next start, once
-// (NameListsByAddress): the mark in .zone/ (listNamesMark) says the
-// stored names are addresses, and a wiki that has it is left alone.
+// reader, the list it named to them (listNamer.address), and so the links
+// in the tasks' texts, in the move's one commit (newTexts, the tasks' step
+// of spacesSteps); a name that named different lists to different readers,
+// which no one address names to all, stays as it is, and its page is named
+// for a look. Only the move from an earlier format does it (spacesMove's
+// Upgrade), and nothing else ever: a wiki in format 2 has addresses for
+// names, whatever made it.
 
 package wiki
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -29,7 +28,6 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
 )
@@ -37,13 +35,6 @@ import (
 // formerSharedRef: how a user named a shared list before addresses where a
 // private list of theirs had its name (shared/gifts).
 const formerSharedRef = sharedWord + "/"
-
-// listNamesMarkName: the mark in .zone/ that the wiki's stored list names
-// are addresses (listNamesMark).
-const listNamesMarkName = "list-addresses"
-
-// listNamesMessage: the commit of NameListsByAddress.
-const listNamesMessage = "Name the task lists by their addresses"
 
 // listID: one list, by its space's owner in the task store and its name.
 type listID struct {
@@ -64,7 +55,6 @@ type formerList struct {
 // (views, made when first asked).
 type listNamer struct {
 	wk     *Wiki
-	moving bool               // a move into spaces/ is planned: a space's file it writes may not be there yet (seesAt)
 	at     func(Owner) string // where each owner's registry is read, beside its task files
 	users  []string
 	groups []Owner // the made spaces' owners, A–Z: their lists before the shared ones, as the earlier rule had it
@@ -76,8 +66,8 @@ type listNamer struct {
 // more (the folders a move takes), each owner's registry read from at's
 // path; a registry that is there and can't be read is an error, as a page
 // that can't be read stops the upgrade before anything is written.
-func (wk *Wiki) newListNamer(more []Owner, at func(Owner) string, moving bool) (*listNamer, error) {
-	n := &listNamer{wk: wk, moving: moving, at: at, users: SortedKeys(wk.Settings().Users), regs: map[Owner]*taskfiles.Registry{},
+func (wk *Wiki) newListNamer(more []Owner, at func(Owner) string) (*listNamer, error) {
+	n := &listNamer{wk: wk, at: at, users: SortedKeys(wk.Settings().Users), regs: map[Owner]*taskfiles.Registry{},
 		views: map[string]map[string]formerList{}}
 	for _, o := range append(wk.TaskFiles.EveryOwner(), more...) {
 		if _, done := n.regs[o]; done {
@@ -126,7 +116,7 @@ func (n *listNamer) reg(owner Owner) *taskfiles.Registry {
 
 // seesAt: user sees what is kept in the place p, as the upgrade judges it
 // (Place.seenAtUpgrade).
-func (n *listNamer) seesAt(user string, p Place) bool { return p.seenAtUpgrade(n.wk, user, n.moving) }
+func (n *listNamer) seesAt(user string, p Place) bool { return p.seenAtUpgrade(n.wk, user) }
 
 // seesList: user sees the lists of owner: their own private ones, and
 // those of a space they are in.
@@ -363,19 +353,6 @@ func (wk *Wiki) pinsToAddresses(pins map[string][]string) ([]string, error) {
 	return paths, nil
 }
 
-// listNamesFix: what NameListsByAddress does, as its journal in .zone/
-// keeps it until it is done: each page's text after (by its path) where it
-// changes and a hash of the text before, each user's pins after where they
-// change, and the pages left for a look.
-type listNamesFix struct {
-	Pages  map[string]string    `json:"pages"`
-	Before map[string]string    `json:"before"`
-	Pins   map[string][]string  `json:"pins,omitempty"`
-	Tasks  map[string]namedText `json:"tasks,omitempty"`
-	Look   []string             `json:"look,omitempty"`
-	pinsN  int
-}
-
 // namedPages: the pages' new texts with the list names rewritten by n,
 // each page read where it is and judged at its path after the move (to);
 // what changes is put into pages and before (a hash of the text before),
@@ -407,234 +384,6 @@ func (n *listNamer) namedPages(to func(slug string) string, pages, before map[st
 	slices.Sort(named)
 	slices.Sort(look)
 	return named, look, nil
-}
-
-// listNamesMark: the mark in .zone/ that the stored list names are
-// addresses: written once they are (the move's end, NameListsByAddress),
-// and by a start of a wiki whose names are addresses from the start.
-func (wk *Wiki) listNamesMark() string { return wk.StatePath(listNamesMarkName) }
-
-// markListNames writes the mark.
-func (wk *Wiki) markListNames() error {
-	if err := os.MkdirAll(filepath.Dir(wk.listNamesMark()), 0o700); err != nil {
-		return err
-	}
-	return atomicfile.WriteOwnerOnly(wk.listNamesMark(), "The task lists are named by their addresses on the pages and in the pins.\n")
-}
-
-// listNamesJournal: NameListsByAddress's journal in .zone/.
-func (wk *Wiki) listNamesJournal() string { return wk.StatePath("list-names.json") }
-
-// listNamesDue: a start of a wiki with users of format (as read before
-// the move) whose list names are not marked as addresses must name them
-// so where its history says an earlier build moved it into spaces/
-// without naming them: of Zonewiki's own commits that move the folders
-// (spacesMoveMessage) or name the lists (listNamesMessage), the last is a
-// move whose message lacks listNamesTrailer, which a move that names them
-// writes. So a wiki that lost its mark (an import, .zone/ from an older
-// backup) isn't named twice, and no user's commit message counts. Any
-// other is marked as it is: one the move took this start named them with
-// the move; one of an earlier format with nothing to move had no private
-// or group lists, which lay in private/ and groups/, so its names meant
-// the main space's lists, as they do now; one made in format 2 has
-// addresses from the start; and without git nothing tells.
-func (wk *Wiki) listNamesDue(format int) bool {
-	if wk.Settings().Users == nil || Exists(wk.listNamesMark()) || format < spacesFormat || !wk.Cfg.GitEnabled {
-		return false
-	}
-	r := wk.RunGit("--no-optional-locks", "log", "--format=%an%x1f%B%x1e", "--fixed-strings", "--grep="+spacesMoveMessage,
-		"--grep="+listNamesMessage, "HEAD")
-	if r.Code != 0 {
-		return false
-	}
-	for entry := range strings.SplitSeq(r.Stdout, "\x1e") {
-		author, message, _ := strings.Cut(strings.TrimLeft(entry, "\n"), "\x1f")
-		subject, _, _ := strings.Cut(message, "\n")
-		switch {
-		case author != AppName:
-		case subject == listNamesMessage:
-			return false
-		case subject == spacesMoveMessage:
-			return !strings.Contains(message, listNamesTrailer)
-		}
-	}
-	return false
-}
-
-// listNamesTrailer: the line of the move's commit message that says the
-// move named the task lists by their addresses (listNamesDue).
-const listNamesTrailer = "Lists: named by their addresses"
-
-// planListNames: what NameListsByAddress does, read before anything is
-// written: the pages where they are, the registries where the task store
-// keeps them.
-func (wk *Wiki) planListNames() (*listNamesFix, error) {
-	n, err := wk.newListNamer(nil, wk.TaskFiles.ListsPath, false)
-	if err != nil {
-		return nil, err
-	}
-	fix := &listNamesFix{Pages: map[string]string{}, Before: map[string]string{}}
-	if _, fix.Look, err = n.namedPages(func(s string) string { return s }, fix.Pages, fix.Before); err != nil {
-		return nil, err
-	}
-	fix.Pins, fix.pinsN = n.pins()
-	var look []string
-	if fix.Tasks, look, err = n.namedTasks(); err != nil {
-		return nil, err
-	}
-	fix.Look = append(fix.Look, look...)
-	return fix, nil
-}
-
-// readListNamesJournal: the journal of a start that began naming the
-// lists and didn't finish, nil for none.
-func (wk *Wiki) readListNamesJournal() (*listNamesFix, error) {
-	b, err := os.ReadFile(wk.listNamesJournal())
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil, nil
-	}
-	fix := &listNamesFix{}
-	if err == nil {
-		err = json.Unmarshal(b, fix)
-	}
-	if err != nil {
-		return nil, fmt.Errorf("%s, what a start that named the task lists by their addresses began, can't be read (%v): mend it (its owner, the disk) "+
-			"and start again", wk.listNamesJournal(), err)
-	}
-	return fix, nil
-}
-
-// NameListsByAddress: at start, after the move into spaces/, a wiki with
-// users whose list names are due to be named by their addresses
-// (listNamesDue; format as read before the move) has them so named on its
-// pages and in its pins, in one commit by Zonewiki, and is marked; one not
-// due is marked as it is. Like the move it reads every page and registry
-// first (one that can't be read stops the start before anything is
-// written), commits what users left uncommitted on those pages in their
-// name, and writes a journal (listNamesJournal) before the first page, so
-// a start stopped anywhere goes on to the same end (listNamesSteps). A
-// page changed between two starts keeps its change, and its names, and the
-// log says so.
-func (wk *Wiki) NameListsByAddress(format int) error {
-	if wk.Settings().Users == nil {
-		return nil
-	}
-	fix, err := wk.readListNamesJournal()
-	if err != nil || fix == nil && Exists(wk.listNamesMark()) {
-		return err
-	}
-	wk.PagesMu.Lock()
-	defer wk.PagesMu.Unlock()
-	if fix == nil {
-		if fix, err = wk.beginListNames(format); err != nil || fix == nil {
-			return err
-		}
-	}
-	for _, step := range wk.listNamesSteps(fix) {
-		if err := step(); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-// beginListNames: what NameListsByAddress does before its steps: the plan
-// (none, and the wiki marked, where nothing is due or nothing changes),
-// the users' uncommitted text on its pages committed in their name, the
-// journal written.
-func (wk *Wiki) beginListNames(format int) (*listNamesFix, error) {
-	if !wk.listNamesDue(format) {
-		return nil, wk.markListNames()
-	}
-	fix, err := wk.planListNames()
-	if err != nil {
-		return nil, fmt.Errorf("the task lists can't be named by their addresses: a page or a list's file can't be read (%v); nothing is changed", err)
-	}
-	logListNamesLook(fix.Look)
-	if len(fix.Pages) == 0 && len(fix.Pins) == 0 && len(fix.Tasks) == 0 {
-		return nil, wk.markListNames()
-	}
-	if err := wk.CommitOthersDrafts(Asker{}, func(rel string) bool { _, ok := fix.Pages[rel]; return ok }); err != nil {
-		return nil, err
-	}
-	b, _ := json.Marshal(fix)
-	if err := atomicfile.WriteOwnerOnly(wk.listNamesJournal(), string(b)); err != nil {
-		return nil, fmt.Errorf("the task lists can't be named by their addresses: %s can't be written (%v); nothing is changed", wk.listNamesJournal(), err)
-	}
-	return fix, nil
-}
-
-// listNamesSteps: NameListsByAddress's steps after its journal, each of
-// which a start that finds the journal does again: the pages, the pins,
-// the commit, the mark, and the journal removed.
-func (wk *Wiki) listNamesSteps(fix *listNamesFix) []func() error {
-	return []func() error{
-		func() error { return wk.writeNamedPages(fix) },
-		func() error { _, err := wk.pinsToAddresses(fix.Pins); return err },
-		func() error { return wk.tasksToAddresses(fix.Tasks, true) },
-		func() error {
-			var paths []string
-			for _, rel := range SortedKeys(fix.Pages) {
-				if path := wk.SafePath(strings.TrimSuffix(rel, ".md")); path != "" && Exists(path) {
-					paths = append(paths, path)
-				}
-			}
-			for _, u := range SortedKeys(fix.Pins) {
-				paths = append(paths, wk.TaskFiles.ListsPath(taskmodel.UserOwner(u)))
-			}
-			if len(fix.Tasks) > 0 {
-				for _, f := range wk.TaskFiles.Files(wk.TaskFiles.EveryOwner()) {
-					if Exists(f.Path) {
-						paths = append(paths, f.Path) // one not changed adds nothing
-					}
-				}
-			}
-			if err := wk.GitCommit("", listNamesMessage, paths...); err != nil {
-				return fmt.Errorf("the task lists are named by their addresses, but that can't be committed (%v): mend git and start again, "+
-					"and it commits it (%s says what it changes)", err, wk.listNamesJournal())
-			}
-			return nil
-		},
-		func() error {
-			if err := wk.markListNames(); err != nil {
-				return fmt.Errorf("%s can't be written (%v): mend it and start again", wk.listNamesMark(), err)
-			}
-			return nil
-		},
-		func() error {
-			Logf("named the task lists by their addresses on %d pages and in the pins of %d users", len(fix.Pages), len(fix.Pins))
-			return os.Remove(wk.listNamesJournal())
-		},
-	}
-}
-
-// writeNamedPages writes each page of fix where it holds the text it had
-// (one that holds the new one already, which a start that stopped wrote,
-// stays); one changed since (by hand, between two starts) keeps its
-// change, and the log says so.
-func (wk *Wiki) writeNamedPages(fix *listNamesFix) error {
-	for _, rel := range SortedKeys(fix.Pages) {
-		path := wk.SafePath(strings.TrimSuffix(rel, ".md"))
-		if path == "" || !Exists(path) {
-			continue
-		}
-		text, err := ReadText(path)
-		switch {
-		case err != nil:
-		case text == fix.Pages[rel]:
-			continue
-		case textHash(text) != fix.Before[rel]:
-			Logf("%s changed since the start began naming the task lists by their addresses: it is kept as it is, its names too", rel)
-			continue
-		default:
-			err = WriteText(path, fix.Pages[rel])
-		}
-		if err != nil {
-			return fmt.Errorf("the task lists on %s can't be named by their addresses (%v): mend it and start again, and it goes on "+
-				"(%s says what it changes)", rel, err, wk.listNamesJournal())
-		}
-	}
-	return nil
 }
 
 // logListNamesLook: the log names the pages whose list names stay as they
@@ -673,25 +422,6 @@ func listNameLines(named []string, pins map[string][]string, pinsN int, tasks ma
 	return lines
 }
 
-// listNamesDryRun: the dry run's lines of what NameListsByAddress does at
-// the next start of a wiki of format (as read) that the move doesn't take.
-func (wk *Wiki) listNamesDryRun(format int) ([]string, error) {
-	if wk.Settings().Users == nil {
-		return nil, nil
-	}
-	if Exists(wk.listNamesJournal()) {
-		return []string{"A start that named the task lists by their addresses stopped half-way: the next start goes on, and commits it."}, nil
-	}
-	if !wk.listNamesDue(format) {
-		return nil, nil
-	}
-	fix, err := wk.planListNames()
-	if err != nil {
-		return nil, err
-	}
-	return listNameLines(SortedKeys(fix.Pages), fix.Pins, fix.pinsN, fix.Tasks, fix.Look), nil
-}
-
 // listNamerForMove: the namer of the move m plans, before it moves
 // anything: the registry of an owner whose folder moves read in its old
 // folder where it is there (private/alice/_tasks/), else where the task
@@ -714,7 +444,7 @@ func (wk *Wiki) listNamerForMove(m *spacesMove) (*listNamer, error) {
 			return p
 		}
 		return wk.TaskFiles.ListsPath(o)
-	}, true)
+	})
 }
 
 // namedText: a task's title or notes before (a hash) and after its lists
@@ -812,12 +542,10 @@ func eachTaskFile(dir string, each func([]*Task)) error {
 
 // tasksToAddresses writes the tasks' titles and notes texts names (by the
 // task's id and field) where each holds the text it had; one that holds
-// the new text already (a start that stopped wrote it) or another stays,
-// and with tellKept the log says so of the other, changed by hand between
-// two starts (in the move it may be the links it re-points after, which a
-// start that stopped wrote: not said). In the task files where
-// they are now, held as a task write is.
-func (wk *Wiki) tasksToAddresses(texts map[string]namedText, tellKept bool) error {
+// the new text already (a start that stopped wrote it) or another (the
+// links the move re-points after it, which a start that stopped wrote)
+// stays. In the task files where they are now, held as a task write is.
+func (wk *Wiki) tasksToAddresses(texts map[string]namedText) error {
 	if len(texts) == 0 {
 		return nil
 	}
@@ -841,9 +569,6 @@ func (wk *Wiki) tasksToAddresses(texts map[string]namedText, tellKept bool) erro
 				case !ok || *text == nt.After:
 				case textHash(*text) == nt.Before:
 					*text, changed = nt.After, true
-				case tellKept:
-					Logf("the task %s changed since the start began naming the task lists by their addresses: its %s is kept as it is, "+
-						"its names too", t.ID, field)
 				}
 			}
 		}

@@ -74,7 +74,6 @@ type spacesMove struct {
 	Pins      map[string][]string  `json:"pins,omitempty"`        // each user's pins named by their lists' addresses, where they change
 	Tasks     map[string]namedText `json:"named_tasks,omitempty"` // the tasks' texts whose links name lists by their addresses
 	Look      []string             `json:"look,omitempty"`        // the pages and tasks whose list names stay, for a look
-	Named     bool                 `json:"named,omitempty"`       // the move names the lists by their addresses (or they are, marked): its commit says so, and the wiki is marked then
 	pinsN     int
 	filesLeft int
 	left      []string
@@ -913,9 +912,7 @@ func (wk *Wiki) spacesMoveDryRun() (lines []string, folders []folderMove, stop e
 		return []string{"The wiki has no users: nothing moves. The start after its first user is added moves private/ and groups/ " +
 			"into spaces/ (The move into spaces/ in docs/spec/deployment.md)."}, nil, nil
 	case !journaled && !due && format >= spacesFormat:
-		lists, err := wk.listNamesDryRun(format)
-		return append([]string{fmt.Sprintf("The wiki's files are in format %d: nothing moves; what lies in private/ and groups/ is seen by no one.", format)},
-			lists...), nil, err
+		return []string{fmt.Sprintf("The wiki's files are in format %d: nothing moves; what lies in private/ and groups/ is seen by no one.", format)}, nil, nil
 	}
 	m, err := wk.planSpacesMove(wk.Settings(), format)
 	if err != nil {
@@ -927,8 +924,7 @@ func (wk *Wiki) spacesMoveDryRun() (lines []string, folders []folderMove, stop e
 			lines = append(lines, fmt.Sprintf("It writes the main space's member list, %s: members = %s.", spaceFileName(mainSpaceFile),
 				strings.Join(entryWords(mainFirstList), ", ")))
 		}
-		lists, err := wk.listNamesDryRun(format)
-		return append(append(lines, lists...), m.leftLines()...), nil, err
+		return append(lines, m.leftLines()...), nil, nil
 	}
 	if m.resumed {
 		lines = append(lines, "A start that moved them stopped half-way: the next start goes on from there, and commits it all.")

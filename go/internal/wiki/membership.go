@@ -753,18 +753,17 @@ func (wk *Wiki) StraySpaces() []string {
 // lists by their addresses (listnames.go): a disabled or pending user as
 // they would once back (signedIn), so that no address written now tells
 // them of a space they aren't in; a visitor of a public wiki as visitors
-// read. While a move into spaces/ is planned (moving), the spaces' files it
-// writes may not be there yet (its dry run): the main space is then every
-// user's, as the shared wiki was, and a group's space its group's people's,
-// as its folder was.
-func (p Place) seenAtUpgrade(wk *Wiki, user string, moving bool) bool {
+// read. The spaces' files the move writes may not be there yet (its dry
+// run): the main space is then every user's, as the shared wiki was, and a
+// group's space its group's people's, as its folder was.
+func (p Place) seenAtUpgrade(wk *Wiki, user string) bool {
 	set := wk.Settings()
 	switch {
 	case user == Visitor:
 		return p.Sees(wk, AsUser(Visitor))
-	case moving && p.Kind == OfEveryone && !wk.mainSpaceFileThere():
+	case p.Kind == OfEveryone && !wk.mainSpaceFileThere():
 		return true
-	case moving && p.Kind == OfSpace && !Exists(wk.StatePath(spaceFilesDir, p.Name)):
+	case p.Kind == OfSpace && !Exists(wk.StatePath(spaceFilesDir, p.Name)):
 		return set.MemberOf(user, p.Name)
 	}
 	back := wk.signedIn(set, user)

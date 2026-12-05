@@ -131,8 +131,8 @@ func checkNamed(t *testing.T, wk *Wiki) {
 // The upgrade names every list on the pages and in the pins by the address
 // that shows each reader what it showed them before, in the move's one
 // commit; a name that showed alice her own list and bob the shared one
-// stays, and its page is named for a look; the wiki is marked, and a next
-// start names nothing again.
+// stays, and its page is named for a look; a next start names nothing
+// again.
 func TestMoveToSpacesNamesListsByAddress(t *testing.T) {
 	wk := listsLayoutWiki(t)
 	if _, err := startMove(t, wk); err != nil {
@@ -145,11 +145,8 @@ func TestMoveToSpacesNamesListsByAddress(t *testing.T) {
 	if got := gitOut(wk, "status", "--porcelain", "--untracked-files=all"); got != "" {
 		t.Errorf("not committed: %q", got)
 	}
-	if !Exists(wk.listNamesMark()) {
-		t.Error("no mark")
-	}
 	head := gitOut(wk, "rev-parse", "HEAD")
-	if err := wk.NameListsByAddress(1); err != nil || gitOut(wk, "rev-parse", "HEAD") != head {
+	if _, err := startMove(t, wk); err != nil || gitOut(wk, "rev-parse", "HEAD") != head {
 		t.Errorf("a later start named them again: %v", err)
 	}
 	checkNamed(t, wk)
@@ -221,157 +218,37 @@ func TestMoveToSpacesListFileUnreadable(t *testing.T) {
 	}
 }
 
-// movedWiki: a wiki in format 2 that an earlier start moved into spaces/
-// before the upgrade named the lists (its commit in the history, moved
-// true) or that was made in format 2 (moved false), with the pages and
-// pins that name its lists the way before addresses.
-func movedWiki(t *testing.T, moved bool) *Wiki {
-	t.Helper()
-	wk := layoutWiki(t, "2")
-	if err := wk.writeMainSpaceAtStart("", true); err != nil {
-		t.Fatal(err)
-	}
-	writeWikiFiles(t, wk, "Lists",
-		"_tasks/lists.json", `{"lists": [{"name": "shop"}, {"name": "gifts"}]}`,
-		"spaces/dev/_tasks/lists.json", `{"lists": [{"name": "devlist"}]}`,
-		"spaces/~alice/_tasks/lists.json", `{"lists": [{"name": "gifts"}], "pinned": ["gifts", "shared/gifts", "devlist"]}`,
-		"lists.md", "# Lists\n\n[[tasks: list=devlist]]\n\n[[tasks: list=shared/gifts]]\n",
-		"spaces/dev/lists.md", "# Dev's\n\n[[tasks: list=shop]]\n",
-		"spaces/~alice/lists.md", "# Mine\n\n[[tasks: list=shop]]\n")
-	if moved {
-		if r := wk.RunGit("commit", "-q", "--allow-empty", "-m", spacesMoveMessage); r.Code != 0 {
-			t.Fatal(r.Stderr)
-		}
-	}
-	return wk
-}
-
-// movedNamed: what movedWiki's pages say once its lists are named.
-var movedNamed = map[string]string{
-	"lists.md":               "# Lists\n\n[[tasks: list=devlist]]\n\n[[tasks: list=gifts]]\n", // dev's list, on a page bob reads: left
-	"spaces/dev/lists.md":    "# Dev's\n\n[[tasks: list=main/shop]]\n",
-	"spaces/~alice/lists.md": "# Mine\n\n[[tasks: list=main/shop]]\n",
-}
-
-// A wiki an earlier start moved into spaces/ without naming the lists has
-// them named at its next start, once, in a commit of their own, and is
-// marked; the dry run says it beforehand. One made in format 2, and one
-// marked, are left as they are.
-func TestNameListsByAddressAfterAnEarlierMove(t *testing.T) {
-	wk := movedWiki(t, true)
-	lines, err := wk.SpacesMoveDryRun()
-	if said := strings.Join(lines, "\n"); err != nil || !strings.Contains(said, "It names the task lists by their addresses on 3 pages") ||
-		!strings.Contains(said, "It names 3 pins of 1 users") {
-		t.Errorf("the dry run: %v\n%s", err, said)
-	}
-	if err := wk.NameListsByAddress(2); err != nil {
-		t.Fatal(err)
-	}
-	for rel, want := range movedNamed {
-		if got := fileText(t, filepath.Join(wk.Cfg.Data, filepath.FromSlash(rel))); got != want {
-			t.Errorf("%s:\n%s\nnot\n%s", rel, got, want)
-		}
-	}
-	if got := wk.TaskFiles.ReadLists(taskmodel.UserOwner("alice")).Pinned; !slices.Equal(got, []string{"private/gifts", "gifts", "dev/devlist"}) {
-		t.Errorf("alice's pins: %q", got)
-	}
-	if got := gitOut(wk, "log", "-1", "--format=%an|%s"); got != "Zonewiki|"+listNamesMessage {
-		t.Errorf("the last commit: %s", got)
-	}
-	if got := gitOut(wk, "status", "--porcelain", "--untracked-files=all"); got != "" || !Exists(wk.listNamesMark()) || Exists(wk.listNamesJournal()) {
-		t.Errorf("not committed (%q), no mark, or the journal left", got)
-	}
-	// Once: a page written back the old way since stays so.
-	writeWikiFiles(t, wk, "Back", "lists.md", "# Lists\n\n[[tasks: list=shared/gifts]]\n")
-	if err := wk.NameListsByAddress(2); err != nil || fileText(t, filepath.Join(wk.Cfg.Data, "lists.md")) != "# Lists\n\n[[tasks: list=shared/gifts]]\n" {
-		t.Errorf("named again: %v", err)
-	}
-
-	for _, c := range []struct {
-		name   string
-		marked bool
-	}{{"made in format 2", false}, {"marked", true}} {
-		t.Run(c.name, func(t *testing.T) {
-			wk := movedWiki(t, c.marked) // marked: moved, and marked since
-			if c.marked && wk.markListNames() != nil {
-				t.Fatal("no mark")
-			}
-			before := wikiFiles(t, wk)
-			if lines, err := wk.SpacesMoveDryRun(); err != nil || strings.Contains(strings.Join(lines, "\n"), "names the task lists") {
-				t.Errorf("the dry run: %v %q", err, lines)
-			}
-			if err := wk.NameListsByAddress(2); err != nil {
-				t.Fatal(err)
-			}
-			after := wikiFiles(t, wk)
-			delete(after, ".zone/"+listNamesMarkName)
-			delete(before, ".zone/"+listNamesMarkName)
-			sameFiles(t, before, after)
-			if !Exists(wk.listNamesMark()) {
-				t.Error("not marked")
-			}
-		})
-	}
-}
-
-// A start killed after any of NameListsByAddress's steps goes on to what
-// one that wasn't killed makes.
-func TestNameListsByAddressAfterAKill(t *testing.T) {
-	whole := movedWiki(t, true)
-	if err := whole.NameListsByAddress(2); err != nil {
-		t.Fatal(err)
-	}
-	for k := 0; k <= len(whole.listNamesSteps(&listNamesFix{})); k++ {
-		t.Run(strconv.Itoa(k)+" steps", func(t *testing.T) {
-			wk := movedWiki(t, true)
-			fix, err := wk.beginListNames(2)
-			if err != nil || fix == nil {
-				t.Fatalf("the beginning: %v", err)
-			}
-			for i, step := range wk.listNamesSteps(fix)[:k] {
-				if err := step(); err != nil {
-					t.Fatalf("step %d: %v", i, err)
-				}
-			}
-			if err := wk.NameListsByAddress(2); err != nil {
-				t.Fatal(err)
-			}
-			sameFiles(t, comparable(t, whole), comparable(t, wk))
-			if a, b := gitOut(wk, "log", "--format=%an|%s"), gitOut(whole, "log", "--format=%an|%s"); a != b {
-				t.Errorf("the history:\n%s\nnot as\n%s", a, b)
-			}
-		})
-	}
-}
-
-// A move whose journal an earlier build wrote (no list names in it) and
-// this build finishes names no list and leaves no mark; its commit says
-// nothing of the lists, so the next start's later step names them.
-func TestMoveJournalOfAnEarlierBuildLeavesTheNamesDue(t *testing.T) {
+// A move whose journal an earlier build wrote (no list names in it), which
+// this build resumes, finishes as the journal says and names no list: the
+// pages and the pins keep their names (a development wiki of this branch,
+// mended by hand).
+func TestMoveJournalOfAnEarlierBuildNamesNothing(t *testing.T) {
 	wk := listsLayoutWiki(t)
-	if wk.markListNames() != nil { // so the plan names none, as an earlier build's
-		t.Fatal("no mark")
+	m, err := wk.planSpacesMove(wk.Settings(), 1)
+	if err != nil {
+		t.Fatal(err)
 	}
-	m := beginMove(t, wk)
-	m.Named = false
-	if os.Remove(wk.listNamesMark()) != nil || wk.writeSpacesJournal(m) != nil {
-		t.Fatal("the earlier build's journal")
+	m.Upgrade = false // so newTexts names nothing, as an earlier build's
+	if wk.writeSpaceFiles(m) != nil || m.newTexts(wk) != nil || wk.saveFormerDrafts(m) != nil {
+		t.Fatal("the earlier build's beginning")
+	}
+	m.Upgrade = true
+	if err := wk.writeSpacesJournal(m); err != nil {
+		t.Fatal(err)
 	}
 	if _, err := startMove(t, wk); err != nil {
 		t.Fatal(err)
 	}
-	if Exists(wk.listNamesMark()) || strings.Contains(gitOut(wk, "log", "-1", "--format=%B"), listNamesTrailer) {
-		t.Fatal("marked, or the commit says the lists are named")
+	if Exists(wk.spacesJournal()) || gitOut(wk, "log", "-1", "--format=%an|%s") != "Zonewiki|"+spacesMoveMessage {
+		t.Fatal("the move isn't finished")
 	}
-	if !wk.listNamesDue(2) {
-		t.Fatal("the later naming isn't due")
+	for rel, want := range map[string]string{"lists.md": formerListFiles[5], "spaces/~alice/lists.md": formerListFiles[9]} {
+		if got := fileText(t, filepath.Join(wk.Cfg.Data, filepath.FromSlash(rel))); got != want {
+			t.Errorf("%s:\n%s\nnot as it was:\n%s", rel, got, want)
+		}
 	}
-	if err := wk.NameListsByAddress(2); err != nil {
-		t.Fatal(err)
-	}
-	checkNamed(t, wk)
-	if !Exists(wk.listNamesMark()) || wk.listNamesDue(2) {
-		t.Error("not marked, or due again")
+	if got := wk.TaskFiles.ReadLists(taskmodel.UserOwner("alice")).Pinned; !slices.Equal(got, []string{"gifts", "shop", "shared/gifts", "devlist"}) {
+		t.Errorf("alice's pins: %q", got)
 	}
 }
 
@@ -388,72 +265,11 @@ func lookAfterMove(t *testing.T, _ *Wiki) []string {
 	return m.Look
 }
 
-// A wiki whose lists were named by their addresses and that lost its mark
-// since (an import, a .zone/ from an older backup) isn't named again: the
-// history holds Zonewiki's commit that named them, after the move's, so
-// alice's pin of the main space's gifts stays, and nothing is committed.
-func TestNameListsByAddressOnceWithoutTheMark(t *testing.T) {
-	wk := movedWiki(t, true)
-	if err := wk.NameListsByAddress(2); err != nil {
-		t.Fatal(err)
-	}
-	want := []string{"private/gifts", "gifts", "dev/devlist"}
-	if got := wk.TaskFiles.ReadLists(taskmodel.UserOwner("alice")).Pinned; !slices.Equal(got, want) {
-		t.Fatalf("alice's pins after the first naming: %q", got)
-	}
-	if err := os.Remove(wk.listNamesMark()); err != nil { // an import, a .zone/ from an older backup
-		t.Fatal(err)
-	}
-	head := gitOut(wk, "rev-parse", "HEAD")
-	if err := wk.NameListsByAddress(2); err != nil {
-		t.Fatal(err)
-	}
-	if got := wk.TaskFiles.ReadLists(taskmodel.UserOwner("alice")).Pinned; !slices.Equal(got, want) {
-		t.Errorf("alice's pins named a second time: %q, not %q (a commit %q)", got, want, gitOut(wk, "log", "-1", "--format=%s"))
-	}
-	if gitOut(wk, "rev-parse", "HEAD") != head {
-		t.Errorf("a second naming committed: %s", gitOut(wk, "log", "-1", "--stat", "--format=%an|%s"))
-	}
-}
-
-// Only Zonewiki's own commit of the move tells a wiki moved before the
-// lists were named: a wiki made in format 2 whose mark is gone, with a
-// user's commit whose message holds the move's words, is left as it is.
-func TestNameListsByAddressDueOnlyByZonewikisCommit(t *testing.T) {
-	wk := movedWiki(t, false)
-	if err := wk.markListNames(); err != nil {
-		t.Fatal(err)
-	}
-	note := filepath.Join(wk.Cfg.Data, "notes.md")
-	if err := os.WriteFile(note, []byte("# Notes\n"), 0o666); err != nil {
-		t.Fatal(err)
-	}
-	if err := wk.GitCommit("bob", "Plan: "+spacesMoveMessage+" next week", note); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Remove(wk.listNamesMark()); err != nil { // export and import
-		t.Fatal(err)
-	}
-	before := wikiFiles(t, wk)
-	if err := wk.NameListsByAddress(2); err != nil {
-		t.Fatal(err)
-	}
-	after := wikiFiles(t, wk)
-	delete(after, ".zone/"+listNamesMarkName)
-	delete(before, ".zone/"+listNamesMarkName)
-	for k, v := range after {
-		if before[k] != v {
-			t.Errorf("%s changed: a wiki made with addresses was named again, by bob's commit message (%s)", k,
-				gitOut(wk, "log", "-1", "--format=%an|%s"))
-		}
-	}
-}
-
-// A move in a wiki marked as naming its lists by their addresses (made in
-// format 2, its host having private/ moved with spaces-move-due) names
-// nothing again: alice's pin of the main space's gifts and dev's page's
-// shop (dev's, which dev hasn't made yet) stay as they are.
-func TestMoveToSpacesLeavesAMarkedWikisNames(t *testing.T) {
+// A move in a wiki in format 2 (made so, its host having private/ moved
+// with spaces-move-due) names nothing: its names are addresses, so alice's
+// pin of the main space's gifts and dev's page's shop (dev's, which dev
+// hasn't made yet) stay as they are.
+func TestMoveToSpacesInFormat2NamesNothing(t *testing.T) {
 	wk := layoutWiki(t, "2")
 	if err := wk.writeMainSpaceAtStart("", true); err != nil {
 		t.Fatal(err)
@@ -463,9 +279,6 @@ func TestMoveToSpacesLeavesAMarkedWikisNames(t *testing.T) {
 		"spaces/dev/_tasks/lists.json", `{"lists": [{"name": "devlist"}]}`,
 		"spaces/~alice/_tasks/lists.json", `{"lists": [{"name": "gifts"}], "pinned": ["gifts", "private/gifts"]}`,
 		"spaces/dev/lists.md", "# Dev's\n\n[[tasks: list=shop]]\n")
-	if err := wk.markListNames(); err != nil {
-		t.Fatal(err)
-	}
 	writeWikiFiles(t, wk, "", "private/alice/diary.md", "# Diary\n")
 	if err := os.WriteFile(wk.spacesDue(), nil, 0o600); err != nil {
 		t.Fatal(err)
@@ -544,125 +357,113 @@ func TestMoveToSpacesNamesNoSpaceToWhoIsntInIt(t *testing.T) {
 	}
 }
 
-// earlierMovedWiki: a wiki in format 2 with users from cfg, the main
-// space's lists shop and gifts, dev's devlist, and a main page embedding
-// devlist the old way (dev's list to who is in dev); earlierMove commits
-// the move as an earlier build made it, so the naming is due.
-func earlierMovedWiki(t *testing.T, cfg string, files ...string) *Wiki {
+// The move after a wiki of an earlier format without users had its first
+// users come (usersCame: format 2 at once, the move due) names nothing:
+// without users there were no private or group lists, so its names meant
+// the main space's lists, as they do now.
+func TestMoveToSpacesAfterUsersCameNamesNothing(t *testing.T) {
+	wk := listsLayoutWiki(t)
+	users := wk.Settings().Users
+	wk.Settings().Users = nil
+	wk.usersCame(&Settings{}, &Settings{Users: users}, nil)
+	wk.Settings().Users = users
+	if !Exists(wk.spacesDue()) || fileText(t, wk.formatPath()) != "2\n" {
+		t.Fatal("setup: the move isn't due in format 2")
+	}
+	if lines, err := wk.SpacesMoveDryRun(); err != nil || strings.Contains(strings.Join(lines, "\n"), "It names") {
+		t.Errorf("the dry run: %v\n%s", err, strings.Join(lines, "\n"))
+	}
+	if _, err := startMove(t, wk); err != nil {
+		t.Fatal(err)
+	}
+	for rel, want := range map[string]string{"lists.md": formerListFiles[5], "spaces/~alice/lists.md": formerListFiles[9]} {
+		if got := fileText(t, filepath.Join(wk.Cfg.Data, filepath.FromSlash(rel))); got != want {
+			t.Errorf("%s:\n%s\nnot as it was:\n%s", rel, got, want)
+		}
+	}
+}
+
+// formerWiki: a wiki of format 1 with users from cfg ("password = x" each),
+// the shared lists shop and gifts, dev's devlist, and a shared page
+// embedding devlist (dev's list to who is in dev), and files, committed.
+func formerWiki(t *testing.T, cfg string, files ...string) *Wiki {
 	t.Helper()
 	wk, _ := configWiki(t, strings.ReplaceAll(cfg, "password = x", "password = "+HashPassword("pw")))
-	writeWikiFiles(t, wk, "", ".zone-format", "2\n")
+	if err := os.RemoveAll(wk.StatePath(spaceFilesDir)); err != nil {
+		t.Fatal(err)
+	}
+	_ = os.Remove(wk.StatePath(spacesLogName))
+	wk.takeSpacesNow()
 	wk.Cfg.GitEnabled = true
 	if err := wk.GitSetup(); err != nil {
 		t.Fatal(err)
 	}
-	if err := wk.writeMainSpaceAtStart("", true); err != nil {
-		t.Fatal(err)
-	}
-	writeWikiFiles(t, wk, "Lists", append([]string{
+	writeWikiFiles(t, wk, "Lists", append([]string{".zone-format", "1\n",
 		"_tasks/lists.json", `{"lists": [{"name": "shop"}, {"name": "gifts"}]}`,
-		"spaces/dev/_tasks/lists.json", `{"lists": [{"name": "devlist"}]}`,
+		"groups/dev/_tasks/lists.json", `{"lists": [{"name": "devlist"}]}`,
+		"groups/dev/index.md", "# Dev\n",
 		"lists.md", "# Lists\n\n[[tasks: list=devlist]]\n"}, files...)...)
 	return wk
 }
 
-func earlierMove(t *testing.T, wk *Wiki) {
-	t.Helper()
-	if r := wk.RunGit("commit", "-q", "--allow-empty", "-m", spacesMoveMessage); r.Code != 0 {
-		t.Fatal(r.Stderr)
-	}
-}
-
+// Both users of formerWiki in dev.
 const bothInDev = "[user alice]\npassword = x\ngroups = dev\n[user bob]\npassword = x\ngroups = dev\n"
 
-// A public wiki's visitors read its main pages and are in no made space:
-// where every user is in dev, a main page's devlist stays as written,
-// as dev/devlist would tell visitors of dev.
-func TestNameListsByAddressNamesNoSpaceToVisitors(t *testing.T) {
-	wk := earlierMovedWiki(t, bothInDev)
-	earlierMove(t, wk)
+// A public wiki's visitors read its shared pages and are in no made
+// space: where every user is in dev, the shared page's devlist stays as
+// written, as dev/devlist would tell them of dev.
+func TestMoveToSpacesNamesNoSpaceToVisitors(t *testing.T) {
+	wk := formerWiki(t, bothInDev)
 	wk.Cfg.Public = PublicView
+	if _, err := startMove(t, wk); err != nil {
+		t.Fatal(err)
+	}
 	if !wk.CanSee(AsUser(Visitor), "lists") || wk.CanSee(AsUser(Visitor), "spaces/dev/index") {
 		t.Fatal("setup: the visitor reads lists and isn't in dev")
 	}
-	if err := wk.NameListsByAddress(2); err != nil {
-		t.Fatal(err)
-	}
 	if got := fileText(t, filepath.Join(wk.Cfg.Data, "lists.md")); strings.Contains(got, "dev/") {
-		t.Errorf("a visitor of the public wiki reads dev's name in the main page:\n%s", got)
+		t.Errorf("a visitor of the public wiki reads dev's name in the shared page:\n%s", got)
 	}
 }
 
-// A disabled user counts as a reader as she would once back: carol,
-// disabled and not in dev, reads the main page then, so its devlist stays.
-func TestNameListsByAddressCountsADisabledReader(t *testing.T) {
-	wk := earlierMovedWiki(t, bothInDev+"[user carol]\npassword = x\ndisabled = yes\n")
-	earlierMove(t, wk)
-	if err := wk.NameListsByAddress(2); err != nil {
+// A disabled user counts as a reader as she would once back: carol, disabled
+// and not in dev, reads the page then, so its devlist stays.
+func TestMoveToSpacesCountsADisabledReader(t *testing.T) {
+	wk := formerWiki(t, bothInDev+"[user carol]\npassword = x\ndisabled = yes\n")
+	if _, err := startMove(t, wk); err != nil {
 		t.Fatal(err)
 	}
 	if got := fileText(t, filepath.Join(wk.Cfg.Data, "lists.md")); strings.Contains(got, "dev/") {
-		t.Errorf("carol (disabled now, not in dev) reads dev's name in the main page once enabled:\n%s", got)
+		t.Errorf("carol (disabled now, not in dev) reads dev's name in the shared page once enabled:\n%s", got)
 	}
 }
 
-// A wiki where only a task's link names a list the old way has it named
-// too, not only marked.
-func TestNameListsByAddressNamesTasksAlone(t *testing.T) {
-	wk := earlierMovedWiki(t, "[user alice]\npassword = x\ngroups = dev\n[user bob]\npassword = x\n",
-		"spaces/~alice/_tasks/lists.json", `{"lists": [{"name": "gifts"}]}`)
+// A wiki where only a task's link names a list the old way (no page, no
+// pin) has it named by the move too, and the dry run counts it.
+func TestMoveToSpacesNamesTasksAlone(t *testing.T) {
+	wk := formerWiki(t, "[user alice]\npassword = x\ngroups = dev\n[user bob]\npassword = x\n",
+		"private/alice/_tasks/lists.json", `{"lists": [{"name": "gifts"}]}`, "private/alice/index.md", "# Mine\n")
 	writeWikiFiles(t, wk, "Page", "lists.md", "# Lists\n")
-	p := filepath.Join(wk.Cfg.Data, "spaces", "~alice", "_tasks", "tasks.json")
+	p := filepath.Join(wk.Cfg.Data, "private", "alice", "_tasks", "tasks.json")
 	tasks := []*Task{{ID: "t-link", Title: "Buy", Description: "From [my gifts](/tasks?list=gifts)", List: "gifts", CreatedAt: "2026-01-02T10:00:00"}}
-	if err := os.MkdirAll(filepath.Dir(p), 0o777); err != nil || taskfiles.Write(p, tasks) != nil {
+	if taskfiles.Write(p, tasks) != nil || wk.GitCommit("", "Task", p) != nil {
 		t.Fatal("task")
 	}
-	if err := wk.GitCommit("", "Task", p); err != nil {
+	if lines, err := wk.SpacesMoveDryRun(); err != nil || !strings.Contains(strings.Join(lines, "\n"), "in the text of 1 tasks") ||
+		strings.Contains(strings.Join(lines, "\n"), "It names the task lists by their addresses on") {
+		t.Errorf("the dry run: %v\n%s", err, strings.Join(lines, "\n"))
+	}
+	if _, err := startMove(t, wk); err != nil {
 		t.Fatal(err)
 	}
-	earlierMove(t, wk)
-	if !wk.listNamesDue(2) {
-		t.Fatal("setup: not due")
-	}
-	if err := wk.NameListsByAddress(2); err != nil {
-		t.Fatal(err)
-	}
-	got, err := taskfiles.ReadStrict(p)
+	got, err := taskfiles.ReadStrict(filepath.Join(wk.Cfg.Data, "spaces", "~alice", "_tasks", "tasks.json"))
 	if err != nil || len(got) != 1 {
 		t.Fatal(err)
 	}
 	if !strings.Contains(got[0].Description, "list=private/gifts") {
-		t.Errorf("alice's task keeps %q (marked: %v): her link now opens the main space's gifts", got[0].Description, Exists(wk.listNamesMark()))
+		t.Errorf("alice's task keeps %q: her link now opens the main space's gifts", got[0].Description)
 	}
-}
-
-// A task edited by hand between two starts of the later naming keeps its
-// text, and the log says so, as of a page.
-func TestNameListsByAddressKeepsAnEditedTask(t *testing.T) {
-	wk := earlierMovedWiki(t, "[user alice]\npassword = x\ngroups = dev\n",
-		"spaces/~alice/_tasks/lists.json", `{"lists": [{"name": "gifts"}]}`)
-	p := filepath.Join(wk.Cfg.Data, "spaces", "~alice", "_tasks", "tasks.json")
-	tasks := []*Task{{ID: "t-link", Title: "Buy", Description: "From [my gifts](/tasks?list=gifts)", List: "gifts", CreatedAt: "2026-01-02T10:00:00"}}
-	if err := os.MkdirAll(filepath.Dir(p), 0o777); err != nil || taskfiles.Write(p, tasks) != nil || wk.GitCommit("", "Task", p) != nil {
-		t.Fatal("task")
-	}
-	earlierMove(t, wk)
-	if fix, err := wk.beginListNames(2); err != nil || fix == nil {
-		t.Fatalf("the beginning: %v", err)
-	}
-	tasks[0].Description = "From [gifts](/tasks?list=gifts), by hand"
-	if err := taskfiles.Write(p, tasks); err != nil {
-		t.Fatal(err)
-	}
-	said := stderrOf(t, func() {
-		if err := wk.NameListsByAddress(2); err != nil {
-			t.Fatal(err)
-		}
-	})
-	if !strings.Contains(said, "the task t-link changed since the start began naming the task lists") {
-		t.Errorf("the log:\n%s", said)
-	}
-	if got, _ := taskfiles.ReadStrict(p); len(got) != 1 || got[0].Description != tasks[0].Description {
-		t.Errorf("the edited task: %+v", got)
+	if st := gitOut(wk, "status", "--porcelain"); st != "" {
+		t.Errorf("not committed: %s", st)
 	}
 }

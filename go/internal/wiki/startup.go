@@ -76,14 +76,8 @@ func (wk *Wiki) MakeReady(format int) {
 	wk.mainSpaceOfNewWiki(format)
 	// private/ and groups/ into spaces/, before anything is written there
 	// (spacesmove.go); what stops it says what to rename.
-	before := format
 	format, err := wk.MoveToSpaces(format)
 	if err != nil {
-		Fatal(err)
-	}
-	// The task lists named by their addresses where the move didn't
-	// (listnames.go): a wiki moved before it did, or with nothing to move.
-	if err := wk.NameListsByAddress(before); err != nil {
 		Fatal(err)
 	}
 	if wk.Settings().Users != nil {
