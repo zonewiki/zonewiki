@@ -401,6 +401,64 @@ def test_the_folders_before_spaces_are_no_ones(client, wiki):
     assert "private/ is no one's in a wiki with users" in log and "groups/ is no one's in a wiki with users" in log
 
 
+# Where no one is, though it looks like a user's folder: spaces/~ itself (a
+# page of that name, one straight in it), a folder there of no user; and,
+# no page's name at all, where a user's folder was before the users had
+# their own (spaces/~alice/, in another case too, and reached by way of
+# bob's), a "~" where no name holds one.
+NOWHERE = ("spaces/~", "spaces/~/stray", "spaces/~/ghost/x")
+MISPLACED = ("spaces/~alice/longago", "spaces/~Alice/capsago", "spaces/~/bob/../../~alice/longago")
+NOWHERE_WORD = "pangolinharp"
+
+
+def test_the_users_folder_and_its_old_spelling_are_no_ones(client, wiki):
+    """spaces/~ holds the users' folders and is no one's place, nor is
+    what isn't a user's folder in it, nor a folder spelled as a user's was
+    before (spaces/~alice/): what lies there is seen by no one, alice
+    neither, by any door, and written by no one; a page there answers as
+    a page of a space the asker isn't in does (bob's diary to alice), not
+    found. The folders offered for a page name none of them, and
+    spaces/~/ only as the asker's own folder. The spelling of a user's
+    folder before (spaces/~alice/) names no page: it is answered, to
+    everyone alike, as any name with a "~" where none may be (notes/~x),
+    whatever lies there, and so is no one's, and no other way to hers."""
+    (wiki / layout.own("bob", "diary.md")).parent.mkdir(parents=True, exist_ok=True)
+    (wiki / layout.own("bob", "diary.md")).write_text("# Diary\n")
+    for slug in NOWHERE + MISPLACED[:2]:
+        (wiki / f"{slug}.md").parent.mkdir(parents=True, exist_ok=True)
+        (wiki / f"{slug}.md").write_text(f"# Nowhere {NOWHERE_WORD}\n\n{QUERY} {NOWHERE_WORD}\n")
+    git(wiki, "add", "-A")
+    git(wiki, "commit", "-q", "-m", "Pages where no one is")
+    for who in ("alice", "bob"):
+        sign_in(client, who)
+        seen = lambda slug: client.get(f"/page/{slug}", headers=HOST)
+        for slug in NOWHERE + MISPLACED:
+            twin = layout.own("bob", "diary") if slug in NOWHERE else "notes/~x"
+            resp, other = seen(slug), seen(twin)
+            if who == "alice" or slug in MISPLACED:
+                assert (resp.status_code, resp.get_data(as_text=True).replace(slug, "…")) == \
+                    (other.status_code, other.get_data(as_text=True).replace(twin, "…")), slug
+            assert resp.status_code == (404 if slug in NOWHERE else 400) and NOWHERE_WORD not in resp.get_data(as_text=True), (who, slug)
+            text = mcp(client, "read_page", token=USERS[who][1], slug=slug)
+            if who == "alice" or slug in MISPLACED:
+                assert text.replace(slug, "…") == mcp(client, "read_page", token=USERS[who][1], slug=twin).replace(twin, "…"), slug
+            assert NOWHERE_WORD not in text, (who, slug)
+        for path in ("/api/search?q=" + QUERY, "/search?q=" + QUERY, "/api/pages-list", "/pages", "/changes"):
+            body = client.get(path, headers=HOST).get_data(as_text=True)
+            assert not [w for w in (NOWHERE_WORD, "stray", "ghost/x", "longago", "capsago") if w in body], (who, path)
+        for tool, args in (("search_wiki", {"query": QUERY}), ("grep_wiki", {"pattern": QUERY}), ("list_pages", {})):
+            text = mcp(client, tool, token=USERS[who][1], **args)
+            assert not [w for w in (NOWHERE_WORD, "stray", "ghost/x", "longago", "capsago") if w in text], (who, tool)
+        for slug in ("spaces/~/new", "spaces/~alice/new", "spaces/~/ghost/new"):
+            mcp(client, "write_page", token=USERS[who][1], slug=slug, content="# New\n")
+            client.post("/new", data={"slug": slug}, headers=HOST)
+            assert not (wiki / f"{slug}.md").exists(), (who, slug)
+        note = client.post("/api/notes", data={"title": "Standup"}, headers=HOST).get_json()["slug"]
+        body = client.get(f"/page/{note}", headers=HOST).get_data(as_text=True)
+        folders = re.findall(r'<option value="([^"]*)/"', body.split('id="promote-folders">', 1)[1].split("</datalist>", 1)[0])
+        assert [f for f in folders if f.startswith("spaces/")] == [layout.own(who)], (who, folders)
+
+
 def test_a_group_named_as_a_user_has_its_own_folder(client, wiki, monkeypatch):
     """spaces/alice/ is the folder of the group alice, which bob is in, and
     spaces/~/alice/ the user alice's: each sees their own, not the other's."""

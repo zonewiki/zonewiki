@@ -698,10 +698,17 @@ func TestATildeIsOnlyAUsersFolders(t *testing.T) {
 			t.Errorf("users %v: IterPages %q", users, slugs)
 		}
 	}
-	// The names of the two kinds can't be taken for each other.
+	// The names of the two kinds can't be taken for each other, and no
+	// user's name leads out of spaces/~/<name>/ or is another's spelled
+	// in other letters.
 	for _, name := range []string{"~alice", "~", "~dev"} {
 		if wiki.GroupNameRE.MatchString(name) || wiki.UserNameRE.MatchString(name) {
 			t.Errorf("%q is a group's or a user's name", name)
+		}
+	}
+	for _, name := range []string{"", ".", "..", "a/b", "../alice", "Alice", "_x", ".x"} {
+		if wiki.UserNameRE.MatchString(name) {
+			t.Errorf("%q is a user's name", name)
 		}
 	}
 	if wiki.UserFolder("alice") == wiki.SpaceFolder("alice") || !wiki.InUserFolder(wiki.UserFolder("alice")) || wiki.InUserFolder(wiki.SpaceFolder("alice")) ||
