@@ -154,7 +154,7 @@ function openBulkListModal(ids, { giveTo = '', also = [] } = {}) {
   const idSet = new Set(ids);
   const chosen = st.tasks.filter(t => idSet.has(t.id) && (!giveTo || t.private));
   // To give private tasks to someone: the shared lists that person sees.
-  const lists = [...app.listSet].sort((a, b) => app.listName(a).localeCompare(app.listName(b)) || a.localeCompare(b))
+  const lists = [...app.listSet].sort(app.byListLabel)
     .filter(ref => !giveTo || (!app.isPrivateList(ref) && app.assignableIn(ref).has(giveTo)));
   if (!chosen.length) return;
   const count = chosen.length;
@@ -165,7 +165,7 @@ function openBulkListModal(ids, { giveTo = '', also = [] } = {}) {
     const all = n === count;
     const isPrivate = app.isPrivateList(ref);
     const off = isPrivate && anyShared;
-    const withWhom = app.listGroup(ref) ? `the space ${app.listGroup(ref)}` : 'the main space';
+    const withWhom = app.listGroup(ref) ? `the space ${app.spaceTitleOf(ref)}` : 'the main space';
     const note = off ? 'a shared task stays shared'
       : anyPrivate && !isPrivate && !all ? `shares it with ${withWhom}` + (giveTo ? '' : people.users?.has(people.me) ? ', assigned to you' : '')
       : chosen.some(t => app.widens(t, ref)) ? 'more people will see it'
@@ -177,7 +177,7 @@ function openBulkListModal(ids, { giveTo = '', also = [] } = {}) {
       `<span class="bulk-list-mark" aria-hidden="true">${all ? '✓' : ''}</span>` +
       `<span class="${ref ? 'task-tag task-tag-list' : 'bulk-list-none'}"${tip}>${label}</span>${part}</button></li>`;
   };
-  const label = ref => (app.privateLists.has(ref) ? '🔒 ' : '') + esc(app.listName(ref));
+  const label = ref => esc(app.listLabel(ref));
   // Private lists are a user's (with users); a shared task stays shared,
   // and so does one given to someone.
   const canPrivate = !!app.appEl?.dataset.privateFolder && !giveTo;
@@ -302,7 +302,7 @@ async function moveTasks(chosen, target, targetPrivate, made) {
   const shares = t => !!t.private && !targetPrivate;
   if (!(await batchUpdate(moving.map(t => ({ id: t.id, list: target, ...(shares(t) ? { share: true } : {}) }))))) return false;
   const what = `${moving.length} task${moving.length > 1 ? 's' : ''}`;
-  const msg = target ? `${what} moved to ${made ? 'the new list' : 'list'} “${app.listName(target)}”` : `${what} moved to the Inbox`;
+  const msg = target ? `${what} moved to ${made ? 'the new list' : 'list'} “${app.listLabel(target)}”` : `${what} moved to the Inbox`;
   // Back where they were, but those that were private and are shared now.
   // (A list just made stays: it is a list from now on, empty or not.)
   const back = moving.filter(t => !shares(t));
@@ -322,7 +322,7 @@ async function giveTasks(own, also, name, target, made) {
   if (!(await batchUpdate([...own.map(t => ({ id: t.id, list: target, share: true, assignee: name })),
     ...changing.map(t => ({ id: t.id, assignee: name }))]))) return false;
   const n = own.length + changing.length;
-  const where = `${made ? 'the new list' : 'list'} “${app.listName(target)}”`;
+  const where = `${made ? 'the new list' : 'list'} “${app.listLabel(target)}”`;
   const msg = changing.length ? `${n} tasks assigned to ${name}, ${own.length} of them shared in ${where}`
     : `${n} task${n > 1 ? 's' : ''} shared in ${where} and assigned to ${name}`;
   if (changing.length) app.showUndo(msg, () => batchUpdate(changing.map(t => ({ id: t.id, assignee: t.assignee || null, history: t.history || [] }))));

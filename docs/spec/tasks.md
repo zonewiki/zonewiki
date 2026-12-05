@@ -796,7 +796,7 @@ The dialog's last parts are History (History) and Comments (Writing a comment), 
 
 The List field (`#task-edit-list`, `fillLists` in `js/taskmodal.js`) is one choice.
 It shows once the wiki has a list you see; a first list is made with New list… on the Tasks page or Move to list….
-Its choices are the lists you see, A–Z as the server names them (a private one with 🔒, the shared one of a name you have a private list of as "name (shared)"), first **Inbox** (with 🔒 with users, where it is off for a shared task), and last **New list…**.
+Its choices are the lists you see, each with its space (A list's address: the main space's first, then the others by space and name), first **Inbox** (with 🔒 with users, where it is off for a shared task), and last **New list…**.
 
 **New list…** asks for a name in a small dialog over this one (`.list-new-modal`, `openNewList`; with users **Private: only you see it and its tasks**, off for a shared task and ticked when the task is in a private list now) and makes the list at once (`POST /api/tasks/lists`, pinned as one made in the dialog that moves tasks: The move dialog); the field then names it, and the task goes into it with Save.
 A name that won't do is said in that dialog; Cancel or Esc leaves the field as it was.
@@ -1368,7 +1368,7 @@ Who follows is kept in the task (`"followers": ["dan", "alice"]`, in the order t
 **Follow list** in a shared or group's list's ⋯ menu on the Tasks page (**Unfollow list** the other way) makes you follow every task in it, those added later too: you are told what who follows a task is told (a comment, closed, reopened, its due date or description changed, given to someone else), and also that someone else **added** a task to it ("bob added it").
 It is opt-in: being one of a list's members follows nothing, since most of a team's list is someone else's work, and a badge that counts all of it stops meaning "something needs you".
 What happened in the list before you followed it is no news: following starts then, it reads nothing for you.
-A task you follow with its list says so in its dialog ("👁 Followed by you (with #team)"), and its **Unfollow** (in its ⋯ menu or dialog) is of that task alone: the rest of the list stays followed, and **Follow** takes it back.
+A task you follow with its list says so in its dialog ("👁 Followed by you (with the list team)"), and its **Unfollow** (in its ⋯ menu or dialog) is of that task alone: the rest of the list stays followed, and **Follow** takes it back.
 `is:following` lists those tasks too, and an assistant's `search_tasks` says "the user follows it with its list".
 An assistant follows a list for its user with `watch_page` and `#team` (`docs/spec/mcp.md`).
 
@@ -1618,6 +1618,11 @@ Where there is no page a list is written as `ListRef` writes it (`ListInfo.Ref`,
 A task's `list` in its file is the list's name, its folder says the space (A task's list); the API's task says the address.
 A wiki from before addresses has the names on its pages and in its pins rewritten into addresses at its upgrade to spaces, each into the one that names to every reader what it named before (The task lists' names in `docs/spec/deployment.md`).
 
+**The Tasks page shows every list but the main space's with its space**, where a person reads it: a task's list on its card in a view of several lists, the List field, the dialog that moves tasks, the pills, More and the left column, a list's heading, the notices and tooltips say the space's title before its name, "Recipes / todo", and your own "Private / todo" (`listLabel` in `tasks.js`, `Server.listLabel`); the main space's is its name alone.
+So two lists of one name in different spaces read apart everywhere, and as you see the list, the space it names is one you are in.
+Where a list is typed or linked it is its address (`/tasks?list=recipes/todo`, `list:recipes/todo`).
+The pickers offer the main space's lists first, then the others by space and name.
+
 ### A list that isn't there
 
 An embed of a list that isn't there (`noListHTML`, `tasks_no_list`; also `/tasks?list=<address>`) shows in the app's place a line, "There is no list #<address>.", and **Create the list #<address>** with a link to the tasks tagged with its name (`/tasks?tag=<name>`).
@@ -1678,7 +1683,7 @@ Between lists the same people see it moves without a word.
 #### How a group's list shows
 
 The heading says it: 👥 beside the list's name, "The group hiring's list: only its members see it and its tasks (anna, bo, …)", the sign a group's page has (🔒 is what is yours alone: a private list).
-Its pill and its entry under More carry the people icon and say whose it is (`TaskPlace.Group`; their tooltips add "(the group hiring's: only its members see it)"), a task's list chip on a card reads "👥 hiring", and its tooltip names its members.
+Its pill and its entry under More carry the people icon and say whose it is (`TaskPlace.Group`; their tooltips add "(the space Hiring's: only its members see it)", by the space's title), a task's list chip on a card reads "👥 Hiring / plans", and its tooltip names its members.
 
 It is pinned like any other list: for who made it, and for anyone else once they pin it; until then it is first under More and in the left column, among **Your lists**.
 
@@ -1877,11 +1882,11 @@ then **the pinned lists** in their order,
 then **More ▾**.
 **The row says which pills are views and which are lists**: My tasks, Updates and the Inbox each start with their icon, the left column's (a person, a bell, a tray; `.tasks-place-view`, drawn by `tasks.css` from `data-place`),
 a hairline follows them (`.tasks-places-rule`),
-and the lists come after it: the pins (`.tasks-place-pinned`, tooltip "Pinned list #<name>"), each its name alone, and More.
+and the lists come after it: the pins (`.tasks-place-pinned`, tooltip "Pinned list <name>"), each its name, with its space but the main space's (A list's address), and More.
 A pinned list has no pin on its pill (what stands after the rule and before More is pinned, as the column's **Pinned** heading says it); a private one has a lock (tooltip "… (only you see it)"), a group's the people icon.
 The Inbox, always yours, has its tray and no lock, as in the column.
 
-The heading names what is shown: **List: <name>** (with 🔒 for a private one), **My tasks**, **Updates**, **Inbox** or **All tasks** (the window's title likewise).
+The heading names what is shown: **List: <name>** (with its space, "List: Recipes / todo", and 🔒 for a private one), **My tasks**, **Updates**, **Inbox** or **All tasks** (the window's title likewise).
 Every list's pill or link goes to `/tasks?list=<ref>`: the list with its settings,
 and as its **Backlinks** every page that embeds it (`listPages`: any `[[tasks: list=<name>]]` outside code on a page you may see that shows this list, A–Z by title; at the end, in the right column on big screens and as the breadcrumb's `← N` chip, as on a page view).
 
@@ -1903,7 +1908,7 @@ the current one is shaded (`aria-current`): My tasks on `?mine=1`, the Inbox on 
 #### More
 
 **More** (`.lists-more`, a `<details>`; its pill is the summary, `.lists-more-btn`) opens on a click a panel under it (`.lists-more-panel`) of links, a line each:
-**each list you see and haven't pinned**, A–Z by name (your own before the shared one of that name), a private one with a lock,
+**each list you see and haven't pinned**, the main space's first, then the others by space and name, each with its space (A list's address), a private one with a lock,
 with users in two groups, each under its word when there are both (`TasksMore.Lists` and `Others`, `.lists-more-head`): **Your lists** (your private ones, your groups' lists, and the lists for everyone that hold an open task assigned to you), then **Other lists** (for everyone, the rest): among forty lists of a company the few that are yours come first, and the find field goes over both (a group's word goes with its last list);
 then **All tasks** (`/tasks`: every task you see, in whatever list).
 No counts on the lists in it, and **no number on the pill**: what is yours to do is in My tasks.
@@ -1987,7 +1992,7 @@ A task moves to another list with the List field of its dialog (The List field),
 
 #### The move dialog
 
-The selection bar's **List…**, **Move to list…** in a card's ⋯ menu (for the selection or that one task) and the **m** key on the selected tasks open it (`openBulkListModal`, `.bulk-list-modal`): "Move 3 tasks to a list" lists every list you see (A–Z by name, a private one with 🔒, the shared one of a name you have a private list of as "name (shared)"), **Inbox** (with 🔒 with users) and **New list…**.
+The selection bar's **List…**, **Move to list…** in a card's ⋯ menu (for the selection or that one task) and the **m** key on the selected tasks open it (`openBulkListModal`, `.bulk-list-modal`): "Move 3 tasks to a list" lists every list you see (each with its space, as the List field), **Inbox** (with 🔒 with users) and **New list…**.
 A click on a row moves the tasks at once (↑/↓ go through the rows, Enter picks, Esc or Cancel leaves).
 The move sets each task's list in one `batch-update`; its tags stay.
 The row of the list every selected task is in is ticked and has the focus; a list only some are in says how many ("1 of 3").

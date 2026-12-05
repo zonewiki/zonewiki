@@ -392,7 +392,7 @@ async function writeFollow(id, follow) {
 // A task saved out of a list view, into another list or none; say where it went.
 function listMovedNotice(task) {
   const ref = app.taskList(task);
-  return ref ? `Saved to list “${app.listName(ref)}”.` : 'Saved; it no longer shows here.';
+  return ref ? `Saved to list “${app.listLabel(ref)}”.` : 'Saved; it no longer shows here.';
 }
 
 // Why a saved task left this view, or null if it still shows: it went

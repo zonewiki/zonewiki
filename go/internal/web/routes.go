@@ -1169,7 +1169,7 @@ func (sv *Server) listTasksCase(rq *wiki.Req, ref string) tasksCase {
 	c := tasksCase{key: "/tasks?list=" + ref}
 	name := ref
 	if l, ok := wiki.ResolveList(ref, rq.TaskLists(sv.wk)); ok {
-		c.list, c.params, name, c.place = &l, l.Params, l.Name, "list:"+l.Ref // the name as the list has it
+		c.list, c.params, name, c.place = &l, l.Params, sv.listLabel(l), "list:"+l.Ref // the name as the list has it, with its space
 		// Backlinks: the pages that embed the list, as a page's are.
 		if pages := rq.ListPages(sv.wk, l.Ref); len(pages) > 0 {
 			c.sections = []linkSection{{ID: "backlinks", Heading: "Backlinks", Links: pageLinks(pages)}}

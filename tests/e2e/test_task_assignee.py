@@ -161,7 +161,7 @@ def test_a_new_task_s_title_assigns(alice):
     expect(modal.locator("#task-edit-assignee")).to_be_visible()   # in a shared list: who has it shows
     # A task in a private list she chose is hers: the field says so, and @bob is text.
     lists.select_option("private/own")
-    expect(target).to_have_text("Adds to the list own: only you see it.")
+    expect(target).to_have_text("Adds to the list Private / own: only you see it.")
     expect(note).to_be_hidden()
     expect(modal.locator(".task-field-assignee .tag-chip-label")).to_have_text(["@alice"])
     expect(modal.locator(".task-field-assignee .tag-chip-x")).to_have_count(0)     # hers: not to be taken off
@@ -445,7 +445,7 @@ def test_my_tasks_holds_what_is_mine(alice, wiki):
     alice.wait_for_url("**/tasks?mine=1")
     expect(alice.locator("h1")).to_have_text("My tasks")
     line = alice.locator(".tasks-mine-line")
-    expect(line).to_have_text("Your own tasks and what is assigned to you, but the lists left out of it (#someday). Given to others: 1")
+    expect(line).to_have_text("Your own tasks and what is assigned to you, but the lists left out of it (Private / someday). Given to others: 1")
     expect(line.locator("a").first).to_have_attribute("href", "/tasks?list=private/someday")
     alice.goto("/tasks?mine=1&view=open&group=none")
     titles = alice.locator(".task-item .task-title")
@@ -1043,7 +1043,7 @@ def test_the_dialog_of_a_private_task_names_you_and_another_name_asks_for_a_shar
     warn, marked = re.compile(r"\btask-edit-target-warn\b"), re.compile(r"\btask-prop-warn\b")
     box = modal.locator("[data-field=list]")
     to_choose = "el => [...el.options].filter(o => !o.disabled).map(o => o.textContent)"
-    everything = ["🔒 Inbox", "hiring", "team", "New list…"]
+    everything = ["🔒 Inbox", "team", "hiring / hiring", "New list…"]
     assert lists.evaluate(to_choose) == everything
     expect(chips).to_have_text(["@alice"])
     expect(modal.locator(".task-field-assignee .tag-chip-x")).to_have_count(0)
@@ -1078,7 +1078,7 @@ def test_the_dialog_of_a_private_task_names_you_and_another_name_asks_for_a_shar
     field.fill("carol")
     page.keyboard.press("Enter")
     expect(note).to_have_text("A task for carol needs a shared list: choose one in List.")
-    assert lists.evaluate(to_choose) == ["hiring", "team", "New list…"]
+    assert lists.evaluate(to_choose) == ["team", "hiring / hiring", "New list…"]
     # The name taken off: hers again, and nothing to ask.
     modal.locator(".task-field-assignee .tag-chip-x").click()
     expect(chips).to_have_text(["@alice"])
@@ -1255,7 +1255,7 @@ def test_a_groups_list_is_made_and_its_tasks_go_to_its_members(page, wiki, monke
     page.locator("#task-add-btn").click()
     modal = page.locator("#task-edit-modal")
     # The line under the title says who sees it: not everyone.
-    expect(modal.locator("#task-edit-target")).to_have_text("Adds to the list hiring: only the space hiring sees it.")
+    expect(modal.locator("#task-edit-target")).to_have_text("Adds to the list hiring / hiring: only the space hiring sees it.")
     title = modal.locator("#task-edit-title")
     title.type("Call Zed @")
     expect(modal.locator(".tag-ac-item")).to_have_text(["@alice", "@carol"])
@@ -1342,7 +1342,7 @@ def test_a_task_leaving_a_groups_list_says_who_will_see_it(page, wiki, monkeypat
     page.goto("/tasks?view=open&group=list")
     card(page, "Other").drag_to(section(page, "l:team"))
     ask = page.locator("#task-share-modal")
-    expect(ask).to_contain_text("who is in the main space will see and change it. Now only the members of the space of the list “hiring” do.")
+    expect(ask).to_contain_text("who is in the main space will see and change it. Now only the members of the space of the list “hiring / hiring” do.")
     ask.locator("#task-share-cancel").click()
     assert task(page, "Other")["list"] == "hiring/hiring"
     card(page, "Other").drag_to(section(page, "l:team"))
@@ -1650,7 +1650,7 @@ def test_follow_list_tells_of_every_task_and_one_can_be_unfollowed(alice):
     modal = open_edit(alice, "Added by alice")
     expect(modal.locator("#task-edit-follow-btn")).to_have_text("Follow")
     modal.locator("#task-edit-follow-btn").click()
-    expect(modal.locator("#task-edit-followers")).to_have_text("👁 Followed by you (with #team)")
+    expect(modal.locator("#task-edit-followers")).to_have_text("👁 Followed by you (with the list team)")
 
 
 def test_tell_tells_someone_of_a_page(alice, new_page):

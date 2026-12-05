@@ -6,6 +6,7 @@ package web
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"html/template"
 	"io"
@@ -307,14 +308,18 @@ type listChoice struct {
 func (sv *Server) listChoicesJSON(user asker.Asker, lists map[string]wiki.ListInfo) string {
 	choices := []listChoice{}
 	follows := sv.wk.FollowsList(user, lists)
-	users := sv.wk.Settings().Users != nil
 	for _, ref := range wiki.SortedKeys(lists) {
-		l := lists[ref]
-		choices = append(choices, listChoice{Ref: ref, Name: l.Name, Private: l.Private(), Space: wiki.ListSpace(l.Owner),
-			SpaceTitle: sv.wk.SpaceTitle(sv.wk.OwnerPlace(l.Owner)), Group: l.Group(), Members: sv.wk.ListMembers(l), Following: follows[ref],
-			Owns: users && !l.Private() && sv.wk.OwnsTasksAt(user, sv.wk.OwnerPlace(l.Owner))})
+		choices = append(choices, sv.listChoiceOf(user, lists[ref], follows[ref]))
 	}
 	return jsonobj.Text(choices)
+}
+
+// listChoiceOf: the list l as the task app knows it (listChoice), for
+// user, who follows it since following ("" not).
+func (sv *Server) listChoiceOf(user asker.Asker, l wiki.ListInfo, following string) listChoice {
+	return listChoice{Ref: l.Ref, Name: l.Name, Private: l.Private(), Space: wiki.ListSpace(l.Owner),
+		SpaceTitle: sv.wk.SpaceTitle(sv.wk.OwnerPlace(l.Owner)), Group: l.Group(), Members: sv.wk.ListMembers(l), Following: following,
+		Owns: sv.wk.Settings().Users != nil && !l.Private() && sv.wk.OwnsTasksAt(user, sv.wk.OwnerPlace(l.Owner))}
 }
 
 // noListHTML: what stands in the place of an embed whose list=<ref> no
@@ -677,7 +682,7 @@ func (sv *Server) leftOutLinks(rq *wiki.Req) []listLink {
 	lists, assigns := rq.TaskLists(sv.wk), sv.wk.MineAssigns(rq.Who())
 	for _, ref := range wiki.SortedKeys(lists) {
 		if l := lists[ref]; l.LeftOut() && (l.Private() || !assigns) && !rq.ListHidden(l) {
-			links = append(links, listLink{wiki.ListHref(l.Ref), "#" + l.Name})
+			links = append(links, listLink{wiki.ListHref(l.Ref), sv.listLabel(l)})
 		}
 	}
 	return links
@@ -733,7 +738,8 @@ func (sv *Server) countTasks(user asker.Asker, tasks []*wiki.Task, lists map[str
 type TaskPlace struct {
 	Key, Label, Title, Href  string
 	Pinned, Private, Current bool
-	Group                    string // a group's list: the group, for its 👥 and tooltip
+	Group                    string // a group's list: the group, for its 👥
+	Space                    string // a group's list: what the screen calls its space (SpaceTitle), for its tooltip
 	Counts                   wiki.TaskCounts
 }
 
@@ -769,11 +775,33 @@ func (sv *Server) taskPlaces(rq *wiki.Req) []TaskPlace {
 		if rq.ListHidden(l) {
 			continue
 		}
-		out = append(out, TaskPlace{Key: "list:" + l.Ref, Label: l.Name, Title: "Pinned list #" + l.Name, Href: wiki.ListHref(l.Ref),
-			Pinned: true, Private: l.Private(), Group: l.Group(),
+		out = append(out, TaskPlace{Key: "list:" + l.Ref, Label: sv.listLabel(l), Title: "Pinned list " + sv.listLabel(l), Href: wiki.ListHref(l.Ref),
+			Pinned: true, Private: l.Private(), Group: l.Group(), Space: sv.groupSpaceTitle(l),
 			Counts: rq.KeptCounts(sv.wk, "list:"+l.Ref, func() wiki.TaskCounts { return sv.countTasks(user, rq.OpenTasks(sv.wk), lists, l.Params) })})
 	}
 	return out
+}
+
+// listLabel: the list l as a person reads it on the Tasks page (its
+// pills, More, a list's heading; listLabel in tasks.js the same in the
+// browser): its name, and for every list but the main space's the title of
+// its space before it ("Recipes / todo", one's own "Private / todo"), so
+// two lists of one name in different spaces read apart. The user sees the
+// list, so the space it names is one they are in.
+func (sv *Server) listLabel(l wiki.ListInfo) string {
+	if l.Owner.Shared() {
+		return l.Name
+	}
+	return sv.wk.SpaceTitle(sv.wk.OwnerPlace(l.Owner)) + " / " + l.Name
+}
+
+// groupSpaceTitle: what the screen calls the space of a group's list l,
+// for the tooltip that says only its members see it; "" for any other.
+func (sv *Server) groupSpaceTitle(l wiki.ListInfo) string {
+	if l.Group() == "" {
+		return ""
+	}
+	return sv.wk.SpaceTitle(sv.wk.OwnerPlace(l.Owner))
 }
 
 // updatesPlace: Updates' key among the switcher's places.
@@ -824,11 +852,16 @@ func (sv *Server) taskMore(rq *wiki.Req, place string) *TasksMore {
 	if !any {
 		return nil
 	}
+	// The main space's lists first, then the others by space and name, as
+	// their labels read (listLabel).
 	slices.SortFunc(rest, func(a, b wiki.ListInfo) int {
-		if c := strings.Compare(a.Name, b.Name); c != 0 {
+		if c := cmp.Compare(btoi(!a.Owner.Shared()), btoi(!b.Owner.Shared())); c != 0 {
 			return c
 		}
-		return strings.Compare(a.Ref, b.Ref) // the user's own before the shared one of that name
+		if c := strings.Compare(strings.ToLower(sv.listLabel(a)), strings.ToLower(sv.listLabel(b))); c != 0 {
+			return c
+		}
+		return strings.Compare(a.Ref, b.Ref)
 	})
 	// With users: which of them are the user's.
 	user := rq.Who()
@@ -842,10 +875,10 @@ func (sv *Server) taskMore(rq *wiki.Req, place string) *TasksMore {
 		}
 	}
 	for _, l := range rest {
-		p := TaskPlace{Key: "list:" + l.Ref, Label: l.Name, Title: "List #" + l.Name, Href: wiki.ListHref(l.Ref),
-			Private: l.Private(), Group: l.Group(), Current: place == "list:"+l.Ref}
+		p := TaskPlace{Key: "list:" + l.Ref, Label: sv.listLabel(l), Title: "List " + sv.listLabel(l), Href: wiki.ListHref(l.Ref),
+			Private: l.Private(), Group: l.Group(), Space: sv.groupSpaceTitle(l), Current: place == "list:"+l.Ref}
 		if p.Current {
-			more.Label, more.Current = l.Name, true
+			more.Label, more.Current = p.Label, true
 		}
 		if has == nil || l.Private() || l.Group() != "" || has[l.Ref] {
 			more.Lists = append(more.Lists, p)

@@ -1051,6 +1051,7 @@ def test_a_private_list_made_where_the_page_stays_is_its_makers_alone(alice, cli
     space's gifts is another list."""
     resp = alice.post("/api/tasks/lists", json={"name": "Gifts", "private": True}, headers=HOST)
     assert resp.status_code == 201 and resp.get_json()["ref"] == "private/gifts" and resp.get_json()["private"] is True
+    assert (resp.get_json()["space"], resp.get_json()["space_title"]) == ("private", "Private")   # as the List field says it
     assert '{"name": "gifts"}' in (wiki / "spaces/~alice/_tasks/lists.json").read_text()
     assert "gifts" not in (wiki / "_tasks/lists.json").read_text()
     assert alice.post("/api/tasks/lists", json={"name": "gifts", "private": True}, headers=HOST).status_code == 400

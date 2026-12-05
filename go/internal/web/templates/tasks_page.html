@@ -54,7 +54,7 @@
 </nav>{{end}}
 {{- end}}
 {{- /* A list's line: a pin's has data-place's counts (lists-rail-place); any other has data-list, for the find field. */}}
-{{define "lists_rail_item"}}<a href="{{.Href}}" class="lists-rail-item{{if .Pinned}} lists-rail-place{{end}}"{{if not .Pinned}} data-list="{{.Label}}"{{end}} data-place="{{.Key}}" title="{{.Title}}{{if .Private}} (only you see it){{end}}{{with .Group}} (the space {{.}}'s: only its members see it){{end}}"{{if .Current}} aria-current="page"{{end}}><span class="lists-rail-name">{{.Label}}</span>
+{{define "lists_rail_item"}}<a href="{{.Href}}" class="lists-rail-item{{if .Pinned}} lists-rail-place{{end}}"{{if not .Pinned}} data-list="{{.Label}}"{{end}} data-place="{{.Key}}" title="{{.Title}}{{if .Private}} (only you see it){{end}}{{with .Space}} (the space {{.}}'s: only its members see it){{end}}"{{if .Current}} aria-current="page"{{end}}><span class="lists-rail-name">{{.Label}}</span>
 {{- if .Private}}<span class="lists-rail-mark" aria-hidden="true">{{template "icon_lock"}}</span>{{end}}{{if .Group}}<span class="lists-rail-mark" aria-hidden="true">{{template "icon_people"}}</span>{{end}}
 {{- if .Pinned}}{{template "module_counts" .Counts}}{{end}}</a>
 {{- end}}
@@ -76,7 +76,7 @@
     the pins and More. */}}
 {{- $rule := false}}
 {{- range .Places}}{{if and .Pinned (not $rule)}}{{$rule = true}}<span class="tasks-places-rule" aria-hidden="true"></span>{{end -}}
-<a href="{{.Href}}" class="tasks-place{{if .Pinned}} tasks-place-pinned{{else}} tasks-place-view{{end}}" data-place="{{.Key}}" title="{{.Title}}{{if .Private}} (only you see it){{end}}{{with .Group}} (the space {{.}}'s: only its members see it){{end}}"{{if .Current}} aria-current="page"{{end}}>
+<a href="{{.Href}}" class="tasks-place{{if .Pinned}} tasks-place-pinned{{else}} tasks-place-view{{end}}" data-place="{{.Key}}" title="{{.Title}}{{if .Private}} (only you see it){{end}}{{with .Space}} (the space {{.}}'s: only its members see it){{end}}"{{if .Current}} aria-current="page"{{end}}>
 {{- /* Whose a list is, as on a page: a lock for what is yours alone, people for what is some's (the Inbox, always yours, has its tray). */}}
 {{- if and .Private .Pinned}}<span class="tasks-place-lock" aria-hidden="true">{{template "icon_lock"}}</span>{{end}}{{if .Group}}<span class="tasks-place-lock tasks-place-for" aria-hidden="true">{{template "icon_people"}}</span>{{end}}<span class="tasks-place-label">{{.Label}}</span>{{template "module_counts" .Counts}}</a>
 {{- end}}
@@ -161,5 +161,5 @@
 {{- range .Groups}}<option value="group:{{.}}"{{if eq $.Value (print "group:" .)}} selected{{end}}>{{index $.Labels .}}: its members see it</option>{{end}}
 {{- if .Private}}<option value="private"{{if eq .Value "private"}} selected{{end}}>Only you</option>{{end}}
 </select>{{end}}
-{{define "lists_more_item"}}<a href="{{.Href}}" class="lists-more-item" data-list="{{.Label}}" data-place="{{.Key}}" title="{{.Title}}{{if .Private}} (only you see it){{end}}{{with .Group}} (the space {{.}}'s: only its members see it){{end}}"{{if .Current}} aria-current="page"{{end}}>
+{{define "lists_more_item"}}<a href="{{.Href}}" class="lists-more-item" data-list="{{.Label}}" data-place="{{.Key}}" title="{{.Title}}{{if .Private}} (only you see it){{end}}{{with .Space}} (the space {{.}}'s: only its members see it){{end}}"{{if .Current}} aria-current="page"{{end}}>
 {{- if .Private}}<span class="tasks-place-lock" aria-hidden="true">{{template "icon_lock"}}</span>{{end}}{{if .Group}}<span class="tasks-place-lock tasks-place-for" aria-hidden="true">{{template "icon_people"}}</span>{{end}}<span class="lists-more-name">{{.Label}}</span></a>{{end}}

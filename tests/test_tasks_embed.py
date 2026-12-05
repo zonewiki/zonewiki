@@ -307,7 +307,7 @@ class TestListSwitcher:
         assert more(html) == ("shop", True, [("/tasks?list=gifts", "gifts", False), ("/tasks?list=shop", "shop", True), ("/tasks", "All tasks", False)])
         nav = html.split('<nav class="tasks-places"', 1)[1].split("</nav>", 1)[0]
         assert re.findall(r'href="([^"]+)"', nav) == ["/tasks?mine=1", "/tasks?list=inbox", "/tasks?list=task", "/tasks?list=gifts", "/tasks?list=shop", "/tasks"]
-        assert 'title="List #shop"' in nav and 'title="Pinned list #task"' in nav
+        assert 'title="List shop"' in nav and 'title="Pinned list task"' in nav
         assert 'title="Inbox: new tasks land here"' in nav and 'title="Every task but those of the lists left out of My tasks"' in nav
         # The views are marked as views (their icons), the pinned list as a pin, one rule between them. No pill has a plus.
         assert re.findall(r'class="tasks-place tasks-place-pinned" data-place="([^"]+)"', nav) == ["list:task"]
@@ -404,8 +404,8 @@ class TestListSwitcher:
         assert "<h1>My tasks</h1>" in html and "<title>My tasks" in html
         # Under the heading: what it holds, the lists left out each a link to the list.
         line = html.split('class="tasks-list-home tasks-mine-line">', 1)[1].split("</p>", 1)[0]
-        assert re.sub(r"<[^>]+>", "", line) == "Every open task, but the lists left out of it (#gifts)."
-        assert re.findall(r'<a href="([^"]+)">([^<]*)</a>', line) == [("/tasks?list=gifts", "#gifts")]
+        assert re.sub(r"<[^>]+>", "", line) == "Every open task, but the lists left out of it (gifts)."
+        assert re.findall(r'<a href="([^"]+)">([^<]*)</a>', line) == [("/tasks?list=gifts", "gifts")]
         assert "tasks-pinned-lists" not in html and 'id="backlinks"' not in html     # no line of pins, no Backlinks
         # One task app: its own settings (none yet: not a list's view=today
         # or keep), new tasks into the Inbox.
@@ -628,7 +628,7 @@ class TestListSwitcher:
         assert git_log(wiki_dir)[:3] == ["Create list #work", "Create task", "Create list #home"]    # the pin is in the list's commit
         # A list made where the page stays (the dialog that moves tasks) too.
         resp = client.post("/api/tasks/lists", json={"name": "later"}, headers=HOST)
-        assert resp.get_json() == {"ref": "later", "private": False, "pinned": True}
+        assert resp.get_json() == {"ref": "later", "name": "later", "private": False, "space": "main", "space_title": "Wiki", "pinned": True}
         assert '"pinned": ["home", "work", "later"]' in (wiki_dir / "_tasks/lists.json").read_text()
 
     def test_the_pills_in_another_order(self, client, wiki_dir):

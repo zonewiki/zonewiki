@@ -743,14 +743,17 @@ def test_a_list_made_where_the_page_stays_answers_its_ref(client, wiki):
     first list too (a pin is a pill of the switcher, and takes no new task)."""
     before = git(wiki, "rev-parse", "HEAD").strip()
     resp = client.post("/api/tasks/lists", json={"name": " #Shop  Runs "}, headers=HOST)
-    assert resp.status_code == 201 and resp.get_json() == {"ref": "shop-runs", "private": False, "pinned": True}
+    # It is said as the task app knows its lists: with its name and space.
+    assert resp.status_code == 201 and resp.get_json() == {"ref": "shop-runs", "name": "shop-runs", "private": False, "space": "main",
+                                                           "space_title": "Wiki", "pinned": True}
     registry = wiki / "_tasks/lists.json"
     assert [l["name"] for l in json.loads(registry.read_text())["lists"]] == ["shop-runs"]
     assert json.loads(registry.read_text())["pinned"] == ["shop-runs"]
     assert git(wiki, "log", "--format=%s", f"{before}..HEAD").splitlines() == ["Create list #shop-runs"]
     assert git(wiki, "show", "--name-only", "--format=", "HEAD").split() == ["_tasks/lists.json"]
     resp = client.post("/api/tasks/lists", json={"name": "work"}, headers=HOST)
-    assert resp.status_code == 201 and resp.get_json() == {"ref": "work", "private": False, "pinned": True}
+    assert resp.status_code == 201 and resp.get_json() == {"ref": "work", "name": "work", "private": False, "space": "main",
+                                                           "space_title": "Wiki", "pinned": True}
     assert json.loads(registry.read_text())["pinned"] == ["shop-runs", "work"]
 
 

@@ -152,7 +152,7 @@ const app = {
   boardDivider, clearBoardDropOver, dropOnBucket, dropWrite, planOnDay,
   taskList, openOrder,
   filterTasks, boardBuckets,
-  refreshOtherInstances, listTooltip, listMembers, listGroup, assignableIn, widens, narrows, mayNarrow, ownsSpaceOf, inScope, listName, editPrivate, newTaskList,
+  refreshOtherInstances, listTooltip, listMembers, listGroup, assignableIn, widens, narrows, mayNarrow, ownsSpaceOf, inScope, listName, listLabel, byListLabel, spaceTitleOf, editPrivate, newTaskList,
 
   flashTask,
 
@@ -263,8 +263,8 @@ async function dropWrite(id, div) {
   }
   if (dropList(div) !== undefined) {
     const ref = dropList(div), toPrivate = isPrivateList(ref);
-    if (task.private && !toPrivate && !await app.confirmShare(task, listName(ref))) return false;
-    if (widens(task, ref) && !await app.confirmShare(task, listName(ref), listName(taskList(task)))) return false;
+    if (task.private && !toPrivate && !await app.confirmShare(task, listLabel(ref))) return false;
+    if (widens(task, ref) && !await app.confirmShare(task, listLabel(ref), listLabel(taskList(task)))) return false;
     return app.moveTasks([task], ref, toPrivate, false);
   }
   return app.startOn([id], div.dataset.dropDay);
@@ -496,10 +496,11 @@ people.listSince = t => {
 // tasks to a list, js/taskselect.js, which says so to every task app of the
 // page): one more list the user sees, in the List field and the dialogs.
 document.addEventListener('zone:list-made', e => {
-  const { ref, private: isPrivate } = e.detail || {};
+  const { ref, private: isPrivate, space = '', space_title: spaceTitle = '', group = '', members } = e.detail || {};
   if (!ref || listSet.has(ref)) return;
-  listChoices.push({ ref, name: listName(ref), private: !!isPrivate });
+  listChoices.push({ ref, name: listName(ref), private: !!isPrivate, space, space_title: spaceTitle, ...(group ? { group, members } : {}) });
   listChoices.sort((a, b) => listName(a.ref).localeCompare(listName(b.ref)) || a.ref.localeCompare(b.ref));
+  if (members) people.members = { ...people.members, [ref]: members };
   listSet.add(ref);
   if (isPrivate) privateLists.add(ref);
 });
@@ -512,6 +513,13 @@ function listMembers(ref) {
 }
 // The group whose list ref is ('' for any other).
 function listGroup(ref) { return listChoices.find(l => l.ref === ref)?.group || ''; }
+// What the screen calls the space of the list ref (its space's title:
+// "Recipes", one's own "Private", the main space's); '' for a list the
+// user doesn't see.
+function spaceTitleOf(ref) {
+  const l = listChoices.find(c => c.ref === ref);
+  return l ? l.space_title || l.space || '' : '';
+}
 // The task would leave a group's list for a list that is everyone's: more
 // people see it than now (the dialogs say so, a drop asks).
 function widens(task, ref) {
@@ -534,14 +542,28 @@ function ownsSpaceOf(task) { return !!listChoices.find(l => l.ref === taskList(t
 function mayNarrow(task) { return document.body.dataset.admin === '1' || !task.created_by || task.created_by === people.me; }
 // Who a task in the list ref can be given to.
 function assignableIn(ref) { return listMembers(ref) || people.users || new Set(); }
-// A list's name, as its chip and the dialogs show it: its address without
-// its space (a name holds no slash).
+// A list's name: its address without its space (a name holds no slash).
 function listName(ref) { return String(ref).replace(/^[^/]*\//, ''); }
+// A list as a person reads it (its chip, the List field, the dialogs, the
+// notices): its name, and for every list but the main space's its space's
+// title before it ("Recipes / todo", one's own "Private / todo"), so two
+// lists of one name in different spaces read apart. Where a list is typed
+// or linked it is its address (the ref).
+function listLabel(ref) {
+  const l = listChoices.find(c => c.ref === ref);
+  return l && l.space && l.space !== 'main' ? `${l.space_title || l.space} / ${listName(ref)}` : listName(ref);
+}
+// The order the pickers offer lists in: the main space's first, then the
+// others by space and name, as listLabel reads them.
+function byListLabel(a, b) {
+  const main = r => (listChoices.find(c => c.ref === r)?.space || 'main') === 'main' ? 0 : 1;
+  return main(a) - main(b) || listLabel(a).localeCompare(listLabel(b)) || a.localeCompare(b);
+}
 // The tooltip of a list's chip (cards, the filter).
 function listTooltip(ref) {
   const r = String(ref).replace(/^-?list:/, '').toLowerCase();
   if ((r === 'inbox' || r === 'none') && !listSet.has(r)) return inboxPrivate ? 'In your Inbox: only you see it' : 'In the Inbox: in no list';
-  if (listGroup(r)) return `The group ${listGroup(r)}'s list: only its members (${[...(listMembers(r) || [])].join(', ')}) see it and its tasks`;
+  if (listGroup(r)) return `The group ${spaceTitleOf(r)}'s list: only its members (${[...(listMembers(r) || [])].join(', ')}) see it and its tasks`;
   return privateLists.has(r) ? 'List (private: only you see it)' : 'List';
 }
 // The tabs' names: Open/Plan/Focus, or an embed's own (`labels=`, rendered
@@ -659,8 +681,8 @@ function cutBuckets(list) {
   if (st.cut === 'list') {
     // The user's own lists before the shared ones, each A–Z.
     const lists = [...listChoices].sort((a, b) => b.private - a.private
-      || listName(a.ref).localeCompare(listName(b.ref)) || a.ref.localeCompare(b.ref))
-      .map(l => ({ ref: l.ref, label: (l.private ? '🔒 ' : '') + listName(l.ref) }));
+      || byListLabel(a.ref, b.ref))
+      .map(l => ({ ref: l.ref, label: listLabel(l.ref) }));
     return TasksCore.listBuckets(list, todayStr(), activeSort(), lists, taskList, openOrder)
       .map(b => b.list ? b : { ...b, label: (inboxPrivate ? '🔒 ' : '') + 'Inbox' });
   }

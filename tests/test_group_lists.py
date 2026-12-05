@@ -26,6 +26,7 @@ SECRET = "zebrafinch"          # a word only the list's tasks have
 MARKS = ("Offer for the", "Interview the", "Call the", "About the")   # what its tasks and comment say
 LIST = "hiring"
 REF = f"hiring/{LIST}"         # its address: the space's list is named with its space
+LABEL = f"hiring / {LIST}"     # as the Tasks page shows it: with its space's title (its name)
 FOLDER = f"spaces/hiring/_tasks/lists/{LIST}"     # the list's folder, in the group's
 
 
@@ -104,7 +105,7 @@ def test_its_members_see_it(client, wiki, member):
     assert f"<h1>List: {LIST}" in page and "The group hiring's list: only its members see it" in page and "(alice, carol)" in page
     # A pill of who made it (pinned for them), under More for the others.
     row = client.get("/tasks", headers=HOST).get_data(as_text=True)
-    assert (f'class="tasks-place tasks-place-pinned" data-place="list:{REF}"' if member == "alice" else f'class="lists-more-item" data-list="{LIST}"') in row
+    assert (f'class="tasks-place tasks-place-pinned" data-place="list:{REF}"' if member == "alice" else f'class="lists-more-item" data-list="{LABEL}"') in row
     titles = [t["title"] for t in client.get("/api/tasks", headers=HOST).get_json()]
     assert f"Offer for the {SECRET}" in titles and "Order chairs" in titles
     assert SECRET in client.get("/search", query_string={"q": SECRET}, headers=HOST).get_data(as_text=True)
@@ -680,7 +681,7 @@ def test_a_list_you_are_one_of_is_under_your_lists_until_you_pin_it(client, wiki
     # among her lists, and a pill once she pins it.
     sign_in(client, "carol")
     pills, more = places(client)
-    assert pills == ["mine", "updates", "inbox"] and more == ["Your lists", LIST, "Other lists", "team"]
+    assert pills == ["mine", "updates", "inbox"] and more == ["Your lists", LABEL, "Other lists", "team"]
     page = client.get(f"/tasks?list={REF}", headers=HOST).get_data(as_text=True)
     assert 'id="list-pin-btn"' in page and 'id="list-unpin-btn"' not in page
     assert client.post("/tasks/pin-list", data={"list": REF, "pin": "1"}, headers=HOST).status_code == 302
@@ -705,16 +706,16 @@ def test_more_has_your_lists_before_the_others(client, wiki):
     # His: the private one, the one with a task of his; the rest are other lists.
     pills, more = places(client)
     assert pills == ["mine", "updates", "inbox"]
-    assert more == ["Your lists", "misc", "own", "Other lists", "archive", "team"]
+    assert more == ["Your lists", "misc", "Private / own", "Other lists", "archive", "team"]
     # carol's: the group's list, then the others.
     sign_in(client, "carol")
-    assert places(client)[1] == ["Your lists", LIST, "Other lists", "archive", "misc", "team"]
+    assert places(client)[1] == ["Your lists", LABEL, "Other lists", "archive", "misc", "team"]
     # Without the others there is no word over his.
     sign_in(client, "alice")
     for name in ("archive", "team"):
         place_list(client, name, "group:hiring")
     sign_in(client, "bob")
-    assert places(client)[1] == ["misc", "own"]
+    assert places(client)[1] == ["misc", "Private / own"]
 
 
 def test_a_pin_is_only_the_users_own(client, wiki):

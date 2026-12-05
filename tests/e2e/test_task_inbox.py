@@ -145,7 +145,7 @@ def test_the_move_dialog_files_inbox_tasks_assigned_to_you(alice):
     alice.keyboard.press("m")
     dlg = alice.locator(".bulk-list-modal")
     rows = dlg.locator(".bulk-list-row")
-    expect(rows).to_have_text(["✓🔒 Inbox", "🔒 own", re.compile(r"team\s*shares it with the main space, assigned to you"), "+New list…"])
+    expect(rows).to_have_text(["✓🔒 Inbox", re.compile(r"team\s*shares it with the main space, assigned to you"), "Private / own", "+New list…"])
     expect(dlg.locator(".bulk-list-row[data-list='']")).to_have_attribute("aria-current", "true")
     dlg.locator(".bulk-list-row[data-list=team]").click()
     toast = alice.get_by_text("2 tasks moved to list “team”")
@@ -252,7 +252,7 @@ def test_leave_out_of_my_tasks_is_a_setting_of_your_own_lists(alice, wiki):
     facts.locator("a").click()
     alice.wait_for_url(re.compile(r"/tasks\?mine=1$"))
     expect(alice.locator(".tasks-mine-line")).to_have_text(
-        "Your own tasks and what is assigned to you, but the lists left out of it (#someday).")
+        "Your own tasks and what is assigned to you, but the lists left out of it (Private / someday).")
     alice.locator("#tasks-tabs [data-view='open']").click()
     expect(alice.locator(".task-item .task-title")).to_have_text(["Call Sam"])
     # A task made in the list while My tasks is open elsewhere doesn't show there either:
@@ -299,7 +299,7 @@ def test_leave_out_of_my_tasks_without_users_is_any_lists(page, wiki):
     expect(page.locator(".tasks-list-facts")).to_have_text("Left out of My tasks.")
     expect(link.locator(".module-due")).to_have_text("1")
     page.goto("/tasks?mine=1&view=open&group=none")
-    expect(page.locator(".tasks-mine-line")).to_have_text("Every open task, but the lists left out of it (#catalogue).")
+    expect(page.locator(".tasks-mine-line")).to_have_text("Every open task, but the lists left out of it (catalogue).")
     expect(page.locator(".task-item .task-title")).to_have_text(["Call Sam"])
     # All tasks has every task, as ever.
     page.goto("/tasks?view=open&group=none")

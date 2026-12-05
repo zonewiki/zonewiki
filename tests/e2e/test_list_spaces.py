@@ -1,0 +1,101 @@
+"""Task lists in a space, in the browser (docs/spec/tasks.md, A list's
+address and Making a list): every list but the main space's reads with its
+space, New list… asks which space the list is for, a new task's #word is a
+tag, and Discuss… offers the page's space's lists first."""
+
+import pytest
+from playwright.sync_api import expect
+
+from tests import settings
+
+
+@pytest.fixture()
+def bob(page, wiki, monkeypatch):
+    """The browser, signed in as bob; alice and carol are users too. bob
+    owns the space recipes (titled Recipes), with alice in it; carol is in
+    none."""
+    monkeypatch.setattr(settings, "USERS", {"alice": ("pw", "t1"), "bob": ("pw", "t2"), "carol": ("pw", "t3")})
+    page.request.post("/login", form={"username": "bob", "password": "pw"})
+    resp = page.request.post("/spaces", form={"name": "recipes", "title": "Recipes", "members": "alice"})
+    assert resp.ok, resp.text()
+    return page
+
+
+def new_list(page, name, place):
+    """The list name made for place ("": the main space, group:<space>,
+    private) as New list… on the Tasks page makes it."""
+    resp = page.request.post("/tasks/new-list", form={"name": name, "for": place, "pin": "0"}, max_redirects=0)
+    assert resp.status == 302 and "newlist_name=" not in resp.headers.get("location", ""), resp.headers
+    return resp
+
+
+def new_task(page, title, ref):
+    resp = page.request.post("/api/tasks", data={"title": title, "list": ref})
+    assert resp.status == 201, resp.text()
+    return resp.json()
+
+
+def card(page, title):
+    return page.locator(".task-item").filter(has=page.get_by_text(title, exact=True))
+
+
+def open_edit(page, title):
+    card(page, title).locator(".task-title").click(button="right")
+    page.get_by_role("menuitem", name="Edit…").click()
+    modal = page.locator("#task-edit-modal")
+    expect(modal).to_be_visible()
+    return modal
+
+
+def three_todos(page):
+    """A list todo in the main space, in recipes and bob's own, a task in
+    each."""
+    for place in ("", "group:recipes", "private"):
+        new_list(page, "todo", place)
+    new_task(page, "Main thing", "todo")
+    new_task(page, "Soup", "recipes/todo")
+    new_task(page, "Own thing", "private/todo")
+
+
+def test_lists_of_one_name_read_with_their_spaces(bob, wiki):
+    """All tasks names each task's list with its space but the main
+    space's; the List field, the dialog that moves tasks and More tell the
+    three lists called todo apart, the space by its title."""
+    three_todos(bob)
+    bob.goto("/tasks?view=open&group=none")
+    expect(card(bob, "Main thing").locator(".task-tag-list")).to_have_text("todo")
+    expect(card(bob, "Soup").locator(".task-tag-list")).to_have_text("👥 Recipes / todo")
+    expect(card(bob, "Own thing").locator(".task-tag-list")).to_have_text("Private / todo")
+    expect(card(bob, "Soup").locator(".task-tag-list")).to_have_attribute("href", "/tasks?list=recipes/todo")
+    expect(card(bob, "Soup").locator(".task-tag-list")).to_have_attribute(
+        "title", "The group Recipes's list: only its members (alice, bob) see it and its tasks")
+    modal = open_edit(bob, "Own thing")
+    expect(modal.locator("#task-edit-list option")).to_have_text(
+        ["🔒 Inbox", "todo", "Private / todo", "Recipes / todo", "New list…"])
+    expect(modal.locator("#task-edit-list")).to_have_value("private/todo")
+    bob.keyboard.press("Escape")
+    # More lists them as the cards do (bob's own and his space's first:
+    # he has nothing in the main space's).
+    expect(bob.locator(".lists-more-item .lists-more-name")).to_have_text(
+        ["Private / todo", "Recipes / todo", "todo", "All tasks"])
+    expect(bob.locator('.lists-more-item[data-place="list:recipes/todo"]')).to_have_attribute(
+        "title", "List Recipes / todo (the space Recipes's: only its members see it)")
+    # The dialog that moves tasks, and what it says when they moved.
+    card(bob, "Main thing").locator(".task-title").click(button="right")
+    bob.get_by_role("menuitem", name="Move to list…").click()
+    rows = bob.locator(".bulk-list-modal .bulk-list-row .task-tag-list")
+    expect(rows).to_have_text(["todo", "Private / todo", "Recipes / todo"])
+    rows.nth(2).click()
+    expect(bob.get_by_text("1 task moved to list “Recipes / todo”")).to_be_visible()
+    # A list's own page is headed with its space.
+    bob.goto("/tasks?list=recipes/todo")
+    expect(bob.locator("h1")).to_contain_text("List: Recipes / todo")
+
+
+def test_a_list_reads_with_the_spaces_new_title(bob, wiki):
+    """A space retitled: its lists read with the new title."""
+    new_list(bob, "todo", "group:recipes")
+    new_task(bob, "Soup", "recipes/todo")
+    assert bob.request.post("/spaces/recipes/title", form={"title": "Kitchen"}).ok
+    bob.goto("/tasks?view=open&group=none")
+    expect(card(bob, "Soup").locator(".task-tag-list")).to_have_text("👥 Kitchen / todo")

@@ -196,6 +196,7 @@ When the pills don't fit on the line, swipe or scroll the row sideways; a faded 
 On a wider screen (from about 1024 pixels) the lists are a column on the left instead, every list a line, with your pinned lists under **Pinned** ([The list switcher](../spec/tasks.md#the-list-switcher)).
 The pill you pick is remembered: go to the wiki and click Tasks again, and you are back on it.
 A task's card names its list wherever tasks of several lists show (My tasks, a list on a page); click the name to open that list.
+Every list but the main space's is said with its space, by the space's title: **Recipes / todo**, and your own **Private / todo**, on a card, in the **List** field, in **Move to list…** and in the row of pills, so two lists of one name never look alike.
 On a phone, tap the task first, then the name.
 
 ### Making a list

@@ -52,9 +52,11 @@ func tasksRoute(h func(w http.ResponseWriter, r *http.Request) error) http.Handl
 
 // apiNewList: a list made where the page stays (New list… in the dialog
 // that moves tasks to a list, js/taskselect.js): {name, private} makes it as
-// the New list… dialog of /tasks does (CreateListOp) and answers how the
-// user names it. It is pinned as every new list is, last (a pin is a pill
-// of the switcher and nothing else). A refusal is {"error": …}.
+// the New list… dialog of /tasks does (CreateListOp) and answers the list
+// as the task app knows its lists (listChoice: its address, name and
+// space), and that it is pinned. It is pinned as every new list is, last
+// (a pin is a pill of the switcher and nothing else). A refusal is
+// {"error": …}.
 func (sv *Server) apiNewList(w http.ResponseWriter, r *http.Request) {
 	user := userOf(r)
 	name, private, err := newListFields(r)
@@ -66,7 +68,14 @@ func (sv *Server) apiNewList(w http.ResponseWriter, r *http.Request) {
 	rf, refused := wiki.RefusalOf(err)
 	switch {
 	case err == nil:
-		writeJSON(w, http.StatusCreated, map[string]any{"ref": ref, "private": private, "pinned": pin})
+		made := listChoice{Ref: ref, Private: private}
+		if l, ok := sv.wk.TaskLists(user)[ref]; ok {
+			made = sv.listChoiceOf(user, l, "")
+		}
+		writeJSON(w, http.StatusCreated, struct {
+			listChoice
+			Pinned bool `json:"pinned"`
+		}{made, pin})
 	case refused:
 		writeJSON(w, refusalStatus(rf.Kind), map[string]string{"error": rf.Text()})
 	default:

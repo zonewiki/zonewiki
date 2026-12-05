@@ -461,8 +461,8 @@ class TestMyTasks:
         html = self.page(team, "/tasks?mine=1")
         assert "<h1>My tasks</h1>" in html and 'data-init-mine="assign" data-init-out="private/someday"' in html
         assert "data-init-assignee" not in html and "mine-on-btn" not in html and "data-init-lists" not in html
-        assert self.line(html) == "Your own tasks and what is assigned to you, but the lists left out of it (#someday). Given to others: 1"
-        assert '<a href="/tasks?list=private/someday">#someday</a>' in html
+        assert self.line(html) == "Your own tasks and what is assigned to you, but the lists left out of it (Private / someday). Given to others: 1"
+        assert '<a href="/tasks?list=private/someday">Private / someday</a>' in html
         # The list itself shows everyone's.
         assert self.titles(team, "list=team") == ["A1", "B1", "N1"]
         assert "data-init-mine" not in self.page(team, "/tasks?list=team")
@@ -502,7 +502,7 @@ class TestMyTasks:
         assert self.titles(team) == ["A1", "A2", "I1"] and self.count(team) == 3
         html = self.page(team, "/tasks?mine=1")
         assert 'data-init-out="private/own|private/someday"' in html
-        assert self.line(html) == "Your own tasks and what is assigned to you, but the lists left out of it (#own, #someday). Given to others: 1"
+        assert self.line(html) == "Your own tasks and what is assigned to you, but the lists left out of it (Private / own, Private / someday). Given to others: 1"
         # The list says so, and still shows its tasks.
         own = self.page(team, "/tasks?list=private/own")
         assert 'Left out of <a href="/tasks?mine=1">My tasks</a>' in own and self.titles(team, "list=private/own") == ["P1"]
@@ -554,7 +554,7 @@ class TestMyTasks:
         assert self.titles(team) == ["A1", "B1", "N1"] and self.count(team) == 3
         html = self.page(team, "/tasks?mine=1")
         assert 'data-init-out="side"' in html
-        assert self.line(html) == "Every open task, but the lists left out of it (#side)."
+        assert self.line(html) == "Every open task, but the lists left out of it (side)."
         assert 'Left out of <a href="/tasks?mine=1">My tasks</a>' in self.page(team, "/tasks?list=side")
 
     def test_without_users_every_task_is_in_it(self, client, wiki_dir):
@@ -573,7 +573,7 @@ class TestMyTasks:
         self.pin(client, "later")
         html = self.page(client, "/tasks?mine=1")
         assert 'data-init-mine="lists" data-init-out="later"' in html
-        assert self.line(html) == "Every open task, but the lists left out of it (#later)."
+        assert self.line(html) == "Every open task, but the lists left out of it (later)."
         assert self.titles(client) == ["I1", "T1"] and self.count(client) == 2
         assert 'Left out of <a href="/tasks?mine=1">My tasks</a>' in self.page(client, "/tasks?list=later")
 

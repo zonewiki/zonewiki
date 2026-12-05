@@ -329,7 +329,7 @@ def test_tasks_link_shows_my_tasks(page, wiki):
     expect(tasks).to_have_attribute("aria-current", "page")
     expect(page.locator("h1")).to_have_text("My tasks")
     line = page.locator(".tasks-mine-line")
-    expect(line).to_have_text("Every open task, but the lists left out of it (#attic).")
+    expect(line).to_have_text("Every open task, but the lists left out of it (attic).")
     expect(line.locator("a")).to_have_attribute("href", "/tasks?list=attic")
     expect(page.locator(".tasks-pinned-lists")).to_have_count(0)
     expect(page.locator(".tasks-app")).to_have_count(1)
@@ -1146,7 +1146,7 @@ def test_a_new_list_from_the_list_field_is_as_private_as_the_task(page, wiki, mo
     page.locator("#task-new-list-name").fill("secret")
     page.locator("#task-new-list-create").click()
     expect(lists).to_have_value("private/secret")
-    expect(lists.locator("option")).to_have_text(["🔒 Inbox", "🔒 own", "🔒 secret", "team", "New list…"])
+    expect(lists.locator("option")).to_have_text(["🔒 Inbox", "team", "Private / own", "Private / secret", "New list…"])
     expect(note).to_have_text("Private: only you see this task.")
     modal.get_by_role("button", name="Save").click()
     wait_for_field(page, "Alice's errand", "list", "private/secret")
@@ -2999,8 +2999,8 @@ def test_a_task_in_a_private_list_is_private(page, wiki, monkeypatch):
     page.locator("#task-add-btn").click()
     lists, note = page.locator("#task-edit-list"), page.locator("#task-edit-list-note")
     expect(lists).to_have_value("private/mine")
-    expect(lists.locator("option")).to_have_text(["🔒 Inbox", "🔒 mine", "team", "New list…"])
-    expect(page.locator(".task-edit-target")).to_have_text("Adds to the list mine: only you see it.")
+    expect(lists.locator("option")).to_have_text(["🔒 Inbox", "team", "Private / mine", "New list…"])
+    expect(page.locator(".task-edit-target")).to_have_text("Adds to the list Private / mine: only you see it.")
     expect(note).to_be_hidden()                                      # a new task: the line under the title says it
     expect(page.locator("#task-edit-private")).to_have_count(0)      # no Private box: the list says it
     page.locator("#task-edit-title").fill("Gift for Bob")
@@ -3060,7 +3060,7 @@ def test_a_tag_named_as_a_private_list_keeps_a_task_shared(page, wiki, monkeypat
     page.goto("/page/spaces/~alice/wishes")
     page.locator("#task-add-btn").click()
     page.locator("#task-edit-title").fill("Ring #gifts")
-    expect(page.locator(".task-edit-target")).to_have_text("Adds to the list gifts: only you see it.")
+    expect(page.locator(".task-edit-target")).to_have_text("Adds to the list Private / gifts: only you see it.")
     page.locator("#task-edit-form button[type=submit]").click()
     wait_for_field(page, "Ring", "private", True)
     assert task_by_title(page, "Ring")["list"] == "private/gifts" and task_by_title(page, "Ring")["tags"] == ["wish"]
@@ -3170,7 +3170,7 @@ def test_a_name_on_a_new_inbox_task_asks_for_a_shared_list(page, wiki, monkeypat
     expect(target).to_have_text("Adds to your Inbox: only you see it.")
     expect(target).not_to_have_class(warn)
     expect(field).not_to_have_class(marked)
-    assert lists.evaluate(to_choose) == ["🔒 Inbox", "🔒 own", "New list…"]
+    assert lists.evaluate(to_choose) == ["🔒 Inbox", "Private / own", "New list…"]
     # The same for a name in the Assignee field, which is there with her own.
     expect(modal.locator(".task-field-assignee .tag-chip-label")).to_have_text(["@alice"])
     modal.locator("input[name=assignee]").fill("bob")
@@ -3205,7 +3205,7 @@ def test_a_name_on_a_new_inbox_task_asks_for_a_shared_list(page, wiki, monkeypat
     expect(target).to_have_text("Adds to the list team: the main space sees it.")
     expect(target).not_to_have_class(warn)
     expect(field).not_to_have_class(marked)
-    assert lists.evaluate(to_choose) == ["🔒 Inbox", "board", "🔒 own", "team", "zoo", "New list…"]
+    assert lists.evaluate(to_choose) == ["🔒 Inbox", "board", "team", "zoo", "Private / own", "New list…"]
     title.fill("Ask about the loan")                      # chosen by hand: it stays, whatever the title says
     expect(lists).to_have_value("team")
     title.fill("Ask about the loan @bob")
@@ -3331,7 +3331,7 @@ def test_a_private_and_a_shared_list_of_one_name(page, wiki, monkeypatch):
     modal = page.locator(".task-edit-modal[open]")
     lists = modal.locator("select[id^=task-edit-list]")
     expect(lists).to_have_value("task")
-    expect(lists.locator("option")).to_have_text(["🔒 Inbox", "🔒 task", "task", "New list…"])
+    expect(lists.locator("option")).to_have_text(["🔒 Inbox", "task", "Private / task", "New list…"])
     expect(modal.locator("[id^=task-edit-list-note]")).to_be_hidden()
     expect(modal.locator(".task-edit-target")).to_have_text("Adds to the list task: the main space sees it.")
     modal.locator("[id^=task-edit-title]").fill("Call the bank")
@@ -3344,7 +3344,7 @@ def test_a_private_and_a_shared_list_of_one_name(page, wiki, monkeypatch):
     page.locator("#task-add-btn").click()
     expect(lists).to_have_value("private/task")
     expect(modal.locator("[id^=task-edit-list-note]")).to_be_hidden()
-    expect(modal.locator(".task-edit-target")).to_have_text("Adds to the list task: only you see it.")
+    expect(modal.locator(".task-edit-target")).to_have_text("Adds to the list Private / task: only you see it.")
     modal.locator("[id^=task-edit-title]").fill("Buy a ring")
     modal.locator("button[type=submit]").click()
     wait_for_field(page, "Buy a ring", "private", True)
@@ -3375,7 +3375,7 @@ def test_a_shared_task_cant_go_into_a_private_list(page, wiki, monkeypatch):
     page.goto("/tasks?view=open&group=none")
     open_edit(page, "Bob's errand")
     lists, note = page.locator("#task-edit-list"), page.locator("#task-edit-list-note")
-    expect(lists.locator("option")).to_have_text(["🔒 Inbox", "board", "🔒 own", "team", "New list…"])
+    expect(lists.locator("option")).to_have_text(["🔒 Inbox", "board", "team", "Private / own", "New list…"])
     expect(lists.locator("option[value='private/own']")).to_have_attribute("disabled", "")
     inbox = lists.locator("option").first
     expect(inbox).to_have_attribute("disabled", "")
@@ -3449,7 +3449,7 @@ def test_a_new_list_from_the_move_dialog_is_as_private_as_its_tasks(page, wiki, 
     dlg.get_by_role("button", name="Create and move").click()
     wait_for_field(page, "Alice's errand", "list", "private/secret")
     assert task_by_title(page, "Alice's errand")["private"] is True
-    expect(card(page, "Alice's errand").locator(".task-tag-list")).to_have_text("secret")
+    expect(card(page, "Alice's errand").locator(".task-tag-list")).to_have_text("Private / secret")
 
 
 def test_a_comment_can_be_edited_by_its_author(page, wiki, monkeypatch):
@@ -5730,7 +5730,7 @@ def test_pin_and_move_first_from_a_lists_menu(page, wiki):
     labels = page.locator(".tasks-place .tasks-place-label")
     expect(labels).to_have_text(["My tasks", "Inbox", "shop", "work", "More"])
     expect(page.locator(".tasks-place-first")).to_have_count(0)                    # no pill is marked as the first
-    expect(page.locator('.tasks-place[data-place="list:shop"]')).to_have_attribute("title", "Pinned list #shop")
+    expect(page.locator('.tasks-place[data-place="list:shop"]')).to_have_attribute("title", "Pinned list shop")
     for attr in ("data-tasks-list", "data-tasks-tags"):
         assert page.locator("body").get_attribute(attr) is None
     # The menu has no Move first: the pills are put in order by dragging them
