@@ -617,6 +617,27 @@ def test_a_rename_inside_one_space_is_no_delete(client, wiki):
     assert not {"plans", "spaces/dev/roadmap", "notes/a", "notes/b"} & set(pages), pages
 
 
+def test_a_rename_inside_one_space_keeps_an_older_deleted_page_of_its_name(client, wiki):
+    """memo deleted, then a new memo made and renamed inside the main
+    space: the first memo, a page of its own, stays in Deleted Pages and
+    comes back from it as it was; while a page is at that name, or a name
+    was only ever renamed, nothing is listed."""
+    client.post("/api/save/memo", data={"content": "# Memo\n\nThe first memo.\n"}, headers=HOST)
+    assert client.post("/delete/memo", headers=HOST).status_code == 302
+    client.post("/api/save/memo", data={"content": "# Memo\n\nAnother memo.\n"}, headers=HOST)
+    assert "memo" not in deleted_pages(client)          # made anew and there
+    assert rename(client, "memo", "memo-two").status_code == 302
+    pages = deleted_pages(client)
+    assert "memo" in pages and "memo-two" not in pages, pages
+    assert client.post(pages["memo"], headers=HOST).headers["Location"] == "/page/memo"
+    assert (wiki / "memo.md").read_text() == "# Memo\n\nThe first memo.\n"
+    assert "Another memo" in (wiki / "memo-two.md").read_text()
+    assert "memo" not in deleted_pages(client)          # restored and there
+    client.post("/api/save/draft", data={"content": "# Draft\n"}, headers=HOST)
+    assert rename(client, "draft", "draft-two").status_code == 302
+    assert "draft" not in deleted_pages(client)         # only ever renamed
+
+
 def test_a_page_back_or_made_again_at_its_old_name_is_not_deleted(client, wiki):
     """A page moved away and back is where it was; one moved away and made
     anew at the old name is there too: neither is listed."""

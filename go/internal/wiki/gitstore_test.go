@@ -1391,9 +1391,10 @@ func TestDeletedPagesReadWhatIsNew(t *testing.T) {
 }
 
 // A page renamed into another place is deleted in the one it left, a
-// rename inside one place is none, and hides an older deletion of the
-// name: read with the rest from what is new, judged by who the users are
-// as the list is asked (without users every page is in one place).
+// rename inside one place is none, and hides no older deletion of the
+// name, a page of its own: read with the rest from what is new, judged by
+// who the users are as the list is asked (without users every page is in
+// one place).
 func TestAPageMovedToAnotherPlaceIsDeletedThere(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
@@ -1420,16 +1421,23 @@ func TestAPageMovedToAnotherPlaceIsDeletedThere(t *testing.T) {
 	g.move(wk, "notes/a.md", "papers/a.md")
 	g.write(wk, "gone.md", "# gone again\n")
 	g.move(wk, "gone.md", "kept.md")
-	if got := list(); got != nil {
+	if got := list(); !reflect.DeepEqual(got, []string{"gone: gone"}) {
 		t.Errorf("without users, nothing left its place: %q", got)
 	}
 	wikitest.WithUsers(t, wk, "alice")
-	if got := list(); !reflect.DeepEqual(got, []string{"plans: plans"}) {
+	if got := list(); !reflect.DeepEqual(got, []string{"plans: plans", "gone: gone"}) {
 		t.Errorf("with users: %q", got)
 	}
 	g.move(wk, "spaces/~alice/plans.md", "plans.md")
-	if got := list(); !reflect.DeepEqual(got, []string{"spaces/~alice/plans: plans"}) {
+	if got := list(); !reflect.DeepEqual(got, []string{"spaces/~alice/plans: plans", "gone: gone"}) {
 		t.Errorf("moved back: %q", got)
+	}
+	// Renamed again inside its place, read from what is new: the older
+	// deletion stays behind it.
+	g.write(wk, "gone.md", "# gone a third time\n")
+	g.move(wk, "gone.md", "kept-too.md")
+	if got := list(); !reflect.DeepEqual(got, []string{"spaces/~alice/plans: plans", "gone: gone"}) {
+		t.Errorf("renamed again: %q", got)
 	}
 }
 

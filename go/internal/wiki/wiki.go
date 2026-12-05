@@ -99,8 +99,9 @@ type Wiki struct {
 		Commits int
 		Running bool
 	}
-	// deletions: every page's latest deletion in the history, newest first
-	// (Sha the deleting commit, Title not yet known), as read up to the
+	// deletions: every page's latest deletion in the history and its
+	// renames since (readDeletions), newest first (Sha the deleting or
+	// renaming commit, Title not yet known), as read up to the
 	// commit head of the wiki's repository (wiki: cfg.Data then); and the
 	// titles found so far, by parent and slug. ListDeletedPages reads the
 	// history once and after that only what was committed since: a look for

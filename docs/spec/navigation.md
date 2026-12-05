@@ -120,7 +120,7 @@ Navigating to a deleted page's URL directly also shows a restore prompt instead 
 It is in the search modal as "Deleted Pages" (Built-in pages, above).
 
 The list is read from the whole history once after Zonewiki starts (every commit, which takes seconds in a long one), and after that only from what was committed since (`ListDeletedPages`; a history rewritten is read anew); the titles, from each page's last version, are asked of git in one call and kept.
-It keeps each name's latest delete or rename (git finds the renames either way, to tell them from deletes), and whether a rename left its place is asked as the list is shown, so a change of the users counts at once; a name's later rename inside its place hides an older delete of it.
+It keeps each name's latest delete and the renames since (git finds the renames either way, to tell them from deletes), and whether a rename left its place is asked as the list is shown, so a change of the users counts at once; a name is listed by its newest event that took a page out of its place, so a rename inside it hides no older delete (that was a page of its own).
 
 ---
 
