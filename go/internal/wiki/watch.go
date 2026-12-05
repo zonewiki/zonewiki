@@ -428,7 +428,7 @@ func (w Watched) changesSince(wk *Wiki, user Asker, slug string) (n int, by, bas
 	seen := w.Seen[slug]
 	var names []string
 	for _, e := range wk.GitLog(path, watchedLogMost) {
-		if !wk.CanSeeInHistory(user, e.Path) {
+		if !wk.CanSeeInHistoryAt(user, e.Path, e.Sha) {
 			break
 		}
 		// The commit seen, or one from before the watch (a log's time is

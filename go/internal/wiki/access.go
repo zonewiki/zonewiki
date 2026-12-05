@@ -464,7 +464,7 @@ func (wk *Wiki) seesIn(user Asker, folder string) bool {
 // Deleted Pages, a commit's message) everywhere but in private/ and groups/
 // at the wiki's top: those ask CanSeeInHistory.
 func (wk *Wiki) CanSeePath(user Asker, rel string) bool {
-	return wk.seesPathIn(user, rel, wk.PlaceOf(rel), false)
+	return wk.seesPathIn(user, rel, wk.PlaceOf(rel), false, "")
 }
 
 // CanSeeInHistory: user may see the file rel as the history names it, for
@@ -476,13 +476,25 @@ func (wk *Wiki) CanSeePath(user Asker, rel string) bool {
 // became, a connection's limits applied as for that place now, and by no
 // one else. Never asked by a door that shows or writes what lies on disk,
 // where private/ and groups/ are no one's (CanSeePath).
+// Of a task's file in the main space's folder it answers for every
+// version (closedTaskFilesPast): a door that reads one asks
+// CanSeeInHistoryAt.
 func (wk *Wiki) CanSeeInHistory(user Asker, rel string) bool {
-	return wk.seesPathIn(user, rel, wk.HistoryPlaceOf(rel), true)
+	return wk.seesPathIn(user, rel, wk.HistoryPlaceOf(rel), true, "")
+}
+
+// CanSeeInHistoryAt: CanSeeInHistory of the version of rel the commit sha
+// left (a commit that changed it, as a log lists it; or a later one): a
+// task's file in the main space's folder as committed after the upgrade
+// is the main space's, what was committed there before no one's
+// (closedTaskFilesPast).
+func (wk *Wiki) CanSeeInHistoryAt(user Asker, rel, sha string) bool {
+	return wk.seesPathIn(user, rel, wk.HistoryPlaceOf(rel), true, sha)
 }
 
 // seesPathIn: CanSeePath's rule, of the place p the path rel is in (as
-// the history holds it: past).
-func (wk *Wiki) seesPathIn(user Asker, rel string, p Place, past bool) bool {
+// the history holds it: past, at the commit at, "" for every version).
+func (wk *Wiki) seesPathIn(user Asker, rel string, p Place, past bool, at string) bool {
 	if !cleanPath(rel) || strings.HasPrefix(rel, ".") && strings.Contains(rel, "/") || strings.Contains(rel, "/.") || markedHidden(rel) {
 		return false
 	}
@@ -490,7 +502,7 @@ func (wk *Wiki) seesPathIn(user Asker, rel string, p Place, past bool) bool {
 	// in (seesTaskFilesAt); in the history who is in the space of the
 	// folder by its path (seesTaskFilesPast).
 	if id, ok := taskFileAt(rel); ok && past {
-		return wk.seesTaskFilesPast(user, rel, id, p)
+		return wk.seesTaskFilesPast(user, rel, id, p, at)
 	} else if ok {
 		return wk.seesTaskFilesAt(user, id, p)
 	}
@@ -895,7 +907,7 @@ func (wk *Wiki) hideCommitNames(user Asker, sha, msg string, hidden []string) st
 		}
 		name, end := msg[m[4]:m[5]], m[5]
 		out.WriteString(msg[last:m[4]])
-		if wk.CanSeeInHistory(user, strings.TrimSuffix(name, ".md")) {
+		if wk.CanSeeInHistoryAt(user, strings.TrimSuffix(name, ".md"), sha) {
 			out.WriteString(name)
 		} else {
 			for nameGoesOn(msg[end:]) {

@@ -133,17 +133,19 @@ type Wiki struct {
 		path string // the file the records were read from (a test's wiki is another)
 		by   map[string]unsavedFile
 	}
-	// mixedTaskPast: the ids of the tasks whose files the history holds in
-	// the main space's _tasks/files/ from when every task's files were kept
-	// there, whatever its space (mixedPast): closed to everyone. Read from
+	// mixedTaskPast: what the history holds in the main space's
+	// _tasks/files/ from when every task's files were kept there, whatever
+	// its space (mixedPast): closed to everyone. Read from
 	// .zone/task-files-mixed.json, made from the history once git answers
-	// whole (until then nil, and tried again after mixedPastRetry). Its own
-	// lock.
+	// whole (until then nil, and tried again after mixedPastRetry); and
+	// what closedTaskFilesPast found of a version there, by its commit and
+	// path. Its own lock.
 	mixedTaskPast struct {
 		sync.Mutex
-		path    string // the file the ids were read from (a test's wiki is another)
-		ids     map[string]bool
-		triedAt time.Time // when git last failed to answer
+		path     string // the file it was read from (a test's wiki is another)
+		past     *taskFilesPast
+		triedAt  time.Time // when git last failed to answer
+		versions map[string]bool
 	}
 	// spoolMu: one mail is counted and written at a time, so the mail
 	// folder never holds more than SpoolMax.

@@ -238,7 +238,7 @@ func (of ChangesOf) takes(author string, m CommitMark) bool {
 
 // WikiChanges: the wiki's latest commits, newest first, as user sees them,
 // for every door that lists them (Changes in the browser, the MCP tool
-// history): of a commit only the files they may see (CanSeeInHistory; of the
+// history): of a commit only the files they may see (CanSeeInHistoryAt; of the
 // watched changes only the pages they watch), not a
 // commit that changed none of those, and its message without the names of
 // what they don't see (HideNames), which are taken from all the commit's
@@ -248,8 +248,8 @@ func (of ChangesOf) takes(author string, m CommitMark) bool {
 // changed, so that too is asked of all the commit's files, also of those
 // a filter's paths leave out.
 func (wk *Wiki) WikiChanges(user Asker, of ChangesOf, limit int) []LogEntry {
-	shown := func(path string) bool {
-		if !wk.CanSeeInHistory(user, path) {
+	shown := func(sha, path string) bool {
+		if !wk.CanSeeInHistoryAt(user, path, sha) {
 			return false
 		}
 		slug, isPage := strings.CutSuffix(path, ".md")
@@ -267,7 +267,7 @@ func (wk *Wiki) WikiChanges(user Asker, of ChangesOf, limit int) []LogEntry {
 	see := shown
 	keep := func(e LogEntry) bool {
 		return of.takes(e.Author, e.CommitMark) &&
-			!(of.Sharing && (e.Hidden > 0 || slices.ContainsFunc(e.Outside, func(c FileChange) bool { return !shown(c.Path) })))
+			!(of.Sharing && (e.Hidden > 0 || slices.ContainsFunc(e.Outside, func(c FileChange) bool { return !shown(e.Sha, c.Path) })))
 	}
 	var paths []string
 	if of.Under != "" {
@@ -280,12 +280,12 @@ func (wk *Wiki) WikiChanges(user Asker, of ChangesOf, limit int) []LogEntry {
 		if paths = w.pathspecs(of.Under); len(paths) == 0 || !wk.MayWatch(user) {
 			return nil
 		}
-		see = func(path string) bool {
+		see = func(sha, path string) bool {
 			slug, isPage := strings.CutSuffix(path, ".md")
 			if _, ok := w.Covers(slug); !isPage || !ok {
 				return false
 			}
-			return shown(path)
+			return shown(sha, path)
 		}
 	}
 	entries := wk.GitLogAll(of.Since, paths, limit, see, keep)
@@ -300,7 +300,7 @@ func (wk *Wiki) WikiChanges(user Asker, of ChangesOf, limit int) []LogEntry {
 		// other the files outside aren't asked about.
 		if mayNameHidden(e.Msg) {
 			for _, c := range e.Outside {
-				if !wk.CanSeeInHistory(user, c.Path) {
+				if !wk.CanSeeInHistoryAt(user, c.Path, e.Sha) {
 					hidden = append(hidden, c.Path)
 				}
 			}
@@ -322,7 +322,7 @@ func mayNameHidden(msg string) bool {
 // see the place it came from: Zonewiki's words, not the mover's.
 const movedInMessage = "Moved in from another space"
 
-// PageLog: a page's versions (GitLog) user may see (CanSeeInHistory):
+// PageLog: a page's versions (GitLog) user may see (CanSeeInHistoryAt):
 // those since it came into its space (a page's history doesn't cross
 // spaces), the move's entry in Zonewiki's words (movedInMessage) to who
 // doesn't see where it came from; those from when it was in private/ or
@@ -330,13 +330,13 @@ const movedInMessage = "Moved in from another space"
 func (wk *Wiki) PageLog(user Asker, path string) []GitEntry {
 	var out []GitEntry
 	for _, e := range wk.GitLog(path, 0) {
-		if wk.CanSeeInHistory(user, e.Path) {
+		if wk.CanSeeInHistoryAt(user, e.Path, e.Sha) {
 			// The names of the commit's files user may not see, for a message that
 			// may name one: asked of git only then.
 			var hidden []string
 			if mayNameHidden(e.Msg) {
 				for _, c := range wk.commitChanges(e.Sha) {
-					if !wk.CanSeeInHistory(user, c.Path) {
+					if !wk.CanSeeInHistoryAt(user, c.Path, e.Sha) {
 						hidden = append(hidden, c.Path)
 					}
 				}

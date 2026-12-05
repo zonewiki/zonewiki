@@ -342,7 +342,7 @@ func TestGitLogAllFillsTheLimit(t *testing.T) {
 		wikitest.WritePage(t, wk, name)
 		wk.GitCommit("", "Add "+name, filepath.Join(wk.Cfg.Data, name))
 	}
-	see := func(path string) bool { return !strings.HasPrefix(path, "hidden/") }
+	see := func(_, path string) bool { return !strings.HasPrefix(path, "hidden/") }
 	var got []string
 	for _, e := range wk.GitLogAll("", nil, 3, see, nil) {
 		got = append(got, e.Files...)

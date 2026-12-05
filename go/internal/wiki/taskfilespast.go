@@ -22,114 +22,223 @@ import (
 	"zonewiki/internal/taskmodel"
 )
 
-// mixedPastFile: the file in .zone/ that keeps mixedPast's ids.
+// mixedPastFile: the file in .zone/ that keeps mixedPast.
 const mixedPastFile = "task-files-mixed.json"
 
 // mixedPastRetry: how long after git failed to answer mixedPast asks it
-// again (a time limit reached, git not there): until it answers whole,
-// the main space's folder's past stays closed to everyone.
+// again (a time limit reached, git not there, the commit it names gone):
+// until it answers whole, the main space's folder's past stays closed to
+// everyone.
 const mixedPastRetry = time.Minute
 
 // seesTaskFilesPast: user may read what the history holds of the task
-// id's files at rel, in the folder of the place p (HistoryPlaceOf): who is
-// in that space, whether or not they see the task now (one that moved
-// away, one deleted for good), and no one else, the task's readers
-// elsewhere neither: only that space's tasks' files are ever committed
-// there (a new task's dialog's wait in its uploader's own space,
-// taskFilesOwner). Never a visitor, who sees no task. In the main space's
-// folder no one reads the past of a task in mixedPast, which may have been
-// any space's, nor any task's while mixedPast isn't known.
-func (wk *Wiki) seesTaskFilesPast(user Asker, rel, id string, p Place) bool {
-	if user.Name == Visitor || !taskFolderRE.MatchString(id) {
+// id's files at rel, in the folder of the place p (HistoryPlaceOf), as the
+// commit at left it ("": any version of it): who is in that space,
+// whether or not they see the task now (one that moved away, one deleted
+// for good), and no one else, the task's readers elsewhere neither: only
+// that space's tasks' files are ever committed there (a new task's
+// dialog's wait in its uploader's own space, taskFilesOwner). Never a
+// visitor, who sees no task. In the main space's folder no one reads what
+// was committed there before the upgrade (closedTaskFilesPast).
+func (wk *Wiki) seesTaskFilesPast(user Asker, rel, id string, p Place, at string) bool {
+	if user.Name == Visitor || !taskFolderRE.MatchString(id) || wk.closedTaskFilesPast(rel, at) {
 		return false
-	}
-	if wk.Settings().Users != nil && mainTaskFile(rel) {
-		if ids, known := wk.mixedPast(); !known || ids[strings.ToLower(id)] {
-			return false
-		}
 	}
 	return p.Sees(wk, user)
 }
 
-// mixedPast: the ids (in lower case) of the tasks whose files the history
-// holds in the main space's _tasks/files/ as it was when this Zonewiki
-// first asked: before then a task's files lay there whatever its task's
-// space (a private task's, a group's), so that past is no space's; after,
-// only the main space's tasks' files are committed there. Read from
-// .zone/ (mixedPastFile), or made from the history (mixedPastOfGit) and
-// kept there, once: what is made later, from a longer history, would close
-// the main space's own past too. A file that can't be read is made again
-// (it closes more, never less); one that can't be written is said, and
-// the ids are kept for as long as Zonewiki runs. known false while git
-// hasn't answered whole (it failed, ran out of time, isn't there): nothing
+// closedTaskFilesPast: with users, rel is a task's file in the main
+// space's folder (_tasks/files/<id>/ at the wiki's top) whose version at
+// the commit at, a commit that changed it or any later one ("": every
+// version), was committed there before the upgrade (mixedPast), when that
+// folder kept every task's files whatever its space: closed to everyone,
+// as every version of that folder is while mixedPast isn't known. What a
+// commit deleted is the version it took away, committed when that was.
+func (wk *Wiki) closedTaskFilesPast(rel, at string) bool {
+	id, ok := taskFileAt(rel)
+	if !ok || !mainTaskFile(rel) || wk.Settings().Users == nil {
+		return false
+	}
+	past, known := wk.mixedPast()
+	switch {
+	case !known:
+		return true
+	case !past.ids[strings.ToLower(id)]:
+		return false // nothing of it was there before the upgrade
+	case at == "" || past.commits[at]:
+		return true
+	}
+	m := &wk.mixedTaskPast
+	key := at + "\x00" + rel
+	m.Lock()
+	closed, asked := m.versions[key]
+	m.Unlock()
+	if asked {
+		return closed
+	}
+	closed, sure := wk.committedBefore(past, rel, at)
+	if sure {
+		m.Lock()
+		if len(m.versions) >= 10000 {
+			clear(m.versions)
+		}
+		m.versions[key] = closed
+		m.Unlock()
+	}
+	return closed
+}
+
+// committedBefore: the version of rel at the commit at was committed by
+// a commit of past's history (one before the upgrade): the last commit up
+// to at that changed rel, or where that one deleted it, the one before
+// that wrote what it deleted. sure false where git didn't answer, which
+// counts as before.
+func (wk *Wiki) committedBefore(past taskFilesPast, rel, at string) (before, sure bool) {
+	last := func(from string) (string, bool) {
+		r := wk.RunGit("rev-list", "-1", from, "--", rel)
+		return strings.TrimSpace(r.Stdout), r.Code == 0
+	}
+	in := func(c string) (bool, bool) {
+		if past.commits[c] {
+			return true, true
+		}
+		switch wk.RunGit("merge-base", "--is-ancestor", c, past.upTo).Code {
+		case 0:
+			return true, true
+		case 1:
+			return false, true
+		}
+		return true, false
+	}
+	wrote, ok := last(at)
+	if !ok || wrote == "" {
+		return true, ok // no version there: nothing to read
+	}
+	if b, ok := in(wrote); b || !ok {
+		return true, ok
+	}
+	if wk.RunGit("cat-file", "-e", wrote+":"+rel).Code == 0 {
+		return false, true
+	}
+	if wrote, ok = last(wrote + "^"); !ok || wrote == "" {
+		return true, ok
+	}
+	return in(wrote)
+}
+
+// taskFilesPast: what the history held in the main space's _tasks/files/
+// when Zonewiki first asked (mixedPast): the commit HEAD named then (upTo,
+// "" for a history without one), the ids (in lower case) of the tasks
+// whose files its history holds there, and those of its commits that
+// changed a file there.
+type taskFilesPast struct {
+	upTo    string
+	ids     map[string]bool
+	commits map[string]bool
+}
+
+// taskFilesPastKept: taskFilesPast as mixedPastFile keeps it.
+type taskFilesPastKept struct {
+	UpTo    *string  `json:"upto"`
+	IDs     []string `json:"ids"`
+	Commits []string `json:"commits"`
+}
+
+// mixedPast: what the history holds in the main space's _tasks/files/ as
+// it was when this Zonewiki first asked, at its first start (after the
+// upgrade's commit, before anything is committed there): before then a
+// task's files lay there whatever its task's space (a private task's, a
+// group's), so that past is no space's; after, only the main space's
+// tasks' files are committed there. A wiki that needed no upgrade has
+// nothing there then. Read from .zone/ (mixedPastFile), or made from the
+// history (mixedPastOfGit) and kept there, once: what is made later, from
+// a longer history, would close the main space's own past too. A file
+// that can't be read, or one an earlier Zonewiki kept without the commit,
+// is made again (it closes more, never less); one that can't be written is
+// said, and what was made is kept for as long as Zonewiki runs. known
+// false while git hasn't answered whole (it failed, ran out of time, isn't
+// there, or the kept commit is no commit of the history any more): nothing
 // is kept then, and git is asked again after mixedPastRetry.
-func (wk *Wiki) mixedPast() (ids map[string]bool, known bool) {
+func (wk *Wiki) mixedPast() (past taskFilesPast, known bool) {
 	m := &wk.mixedTaskPast
 	m.Lock()
 	defer m.Unlock()
 	path := wk.StatePath(mixedPastFile)
 	if m.path != path {
-		m.path, m.ids, m.triedAt = path, nil, time.Time{}
+		m.path, m.past, m.triedAt, m.versions = path, nil, time.Time{}, map[string]bool{}
 	}
-	if m.ids != nil {
-		return m.ids, true
-	}
-	var kept struct {
-		IDs []string `json:"ids"`
-	}
-	if raw, err := os.ReadFile(path); err == nil && json.Unmarshal(raw, &kept) == nil && kept.IDs != nil {
-		m.ids = map[string]bool{}
-		for _, id := range kept.IDs {
-			m.ids[id] = true
-		}
-		return m.ids, true
+	if m.past != nil {
+		return *m.past, true
 	}
 	if !m.triedAt.IsZero() && time.Since(m.triedAt) < mixedPastRetry {
-		return nil, false
+		return past, false
 	}
-	found, err := wk.mixedPastOfGit()
+	var kept taskFilesPastKept
+	raw, err := os.ReadFile(path)
+	if err == nil && json.Unmarshal(raw, &kept) == nil && kept.UpTo != nil && kept.IDs != nil {
+		past = taskFilesPast{upTo: *kept.UpTo, ids: setOf(kept.IDs), commits: setOf(kept.Commits)}
+		if past.upTo != "" && wk.RunGit("cat-file", "-e", past.upTo+"^{commit}").Code != 0 {
+			err = errors.New("its commit " + past.upTo + " isn't there")
+		}
+	} else if past, err = wk.mixedPastOfGit(); err == nil {
+		kept = taskFilesPastKept{&past.upTo, SortedKeys(past.ids), SortedKeys(past.commits)}
+		b, _ := json.Marshal(kept)
+		if err := atomicfile.WriteOwnerOnly(path, string(b)+"\n"); err != nil {
+			Logf("%s can't be written (%v): the past of %d tasks' files in %s/ stays closed while Zonewiki runs, and is read again next time",
+				path, err, len(past.ids), TaskFilesDir)
+		}
+	}
 	if err != nil {
 		m.triedAt = time.Now()
 		Logf("the history of %s/ can't be read (%v): its past stays closed to everyone, and is read again in a minute", TaskFilesDir, err)
-		return nil, false
+		return taskFilesPast{}, false
 	}
-	m.ids = found
-	kept.IDs = SortedKeys(m.ids)
-	b, _ := json.Marshal(kept)
-	if err := atomicfile.WriteOwnerOnly(path, string(b)+"\n"); err != nil {
-		Logf("%s can't be written (%v): the past of %d tasks' files in %s/ stays closed while Zonewiki runs, and is read again next time",
-			path, err, len(m.ids), TaskFilesDir)
-	}
-	return m.ids, true
+	m.past = &past
+	return past, true
 }
 
-// mixedPastOfGit: mixedPast's ids, from every path of git's log of HEAD
-// that taskFileAt reads in the main space's folder, in any case; none for
-// a wiki without a history, or one whose history has no commit yet (no
-// branch at all). An error where git didn't answer whole: it failed, ran
-// out of time, or HEAD names no commit while branches are there.
-func (wk *Wiki) mixedPastOfGit() (map[string]bool, error) {
-	ids := map[string]bool{}
+// setOf: the strings as a set.
+func setOf(list []string) map[string]bool {
+	set := make(map[string]bool, len(list))
+	for _, s := range list {
+		set[s] = true
+	}
+	return set
+}
+
+// mixedPastOfGit: mixedPast, from git's log of HEAD: every path that
+// taskFileAt reads in the main space's folder, in any case, its commit and
+// its task's id; nothing for a wiki without a history, or one whose
+// history has no commit yet (no branch at all). An error where git didn't
+// answer whole: it failed, ran out of time, or HEAD names no commit while
+// branches are there.
+func (wk *Wiki) mixedPastOfGit() (taskFilesPast, error) {
+	past := taskFilesPast{ids: map[string]bool{}, commits: map[string]bool{}}
 	if !wk.Cfg.GitEnabled || !Exists(filepath.Join(wk.Cfg.Data, ".git")) {
-		return ids, nil
+		return past, nil
 	}
-	if head := wk.RunGit("rev-parse", "--verify", "-q", "HEAD^{commit}"); head.Code != 0 {
+	head := wk.RunGit("rev-parse", "--verify", "-q", "HEAD^{commit}")
+	if head.Code != 0 {
 		if refs := wk.RunGit("for-each-ref", "--count=1"); refs.Code == 0 && strings.TrimSpace(refs.Stdout) == "" {
-			return ids, nil
+			return past, nil
 		}
-		return nil, errors.New("HEAD names no commit")
+		return past, errors.New("HEAD names no commit")
 	}
-	log := wk.RunGitFor(10*time.Minute, "log", "--format=", "--name-only", "--no-renames", "-z", "HEAD")
+	past.upTo = strings.TrimSpace(head.Stdout)
+	log := wk.RunGitFor(10*time.Minute, "log", "-z", "--format=\x1e%H", "--name-only", "--no-renames", past.upTo)
 	if log.Code != 0 {
-		return nil, fmt.Errorf("git log: %s", strings.TrimSpace(log.Stderr))
+		return past, fmt.Errorf("git log: %s", strings.TrimSpace(log.Stderr))
 	}
-	for name := range strings.SplitSeq(log.Stdout, "\x00") {
-		name = strings.TrimSpace(name)
-		if id, ok := taskFileAt(name); ok && mainTaskFile(name) {
-			ids[strings.ToLower(id)] = true
+	for _, record := range LogRecords(log.Stdout) {
+		for _, name := range record.Fields {
+			name = strings.TrimSpace(name)
+			if id, ok := taskFileAt(name); ok && mainTaskFile(name) {
+				past.ids[strings.ToLower(id)] = true
+				past.commits[record.Head] = true
+			}
 		}
 	}
-	return ids, nil
+	return past, nil
 }
 
 // mayCarryTaskFiles: why the files of the task t can't go with it to the

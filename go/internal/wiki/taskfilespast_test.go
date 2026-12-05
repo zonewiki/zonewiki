@@ -3,6 +3,7 @@ package wiki
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -57,5 +58,126 @@ func TestTheMainFoldersPastStaysClosedUntilGitAnswers(t *testing.T) {
 	}
 	if raw, _ := os.ReadFile(wk.StatePath(mixedPastFile)); !strings.Contains(string(raw), `"t-alice"`) {
 		t.Errorf("the ids kept once git answered: %s", raw)
+	}
+}
+
+// shaOf: the commit the wiki's history names last for rel ("": the latest
+// commit), as git's log gives it.
+func shaOf(wk *Wiki, rel string) string {
+	if rel == "" {
+		return gitOut(wk, "rev-parse", "HEAD")
+	}
+	return gitOut(wk, "log", "-1", "--format=%H", "--", rel)
+}
+
+// listed: the files WikiChanges lists of user's latest changes, by commit.
+func listed(wk *Wiki, user string) map[string][]string {
+	out := map[string][]string{}
+	for _, e := range wk.WikiChanges(AsUser(user), ChangesOf{}, 50) {
+		out[e.Sha] = e.Files
+	}
+	return out
+}
+
+// What the main space's folder holds of a main task's files is the main
+// space's as committed after the upgrade (a file it gets, a change to it,
+// a file of a task that moves in), and no one's as committed before it,
+// the main task's own past too; what a commit after it deleted that was
+// committed before is no one's either.
+func TestMainTaskFilesCommittedAfterTheUpgradeAreTheMainSpaces(t *testing.T) {
+	wk := oldLayoutWiki(t)
+	before := shaOf(wk, "_tasks/files/t-shared/_assets/s.txt")
+	if _, err := startMove(t, wk); err != nil {
+		t.Fatal(err)
+	}
+	if _, known := wk.mixedPast(); !known { // as a start asks it
+		t.Fatal("the main folder's past isn't known")
+	}
+	rel := "_tasks/files/t-shared/_assets/minutes.txt"
+	commitFiles(t, wk, "Upload "+rel, map[string]string{rel: "v1"})
+	v1 := shaOf(wk, "")
+	commitFiles(t, wk, "Upload "+rel, map[string]string{rel: "v2", "_tasks/files/t-shared/_assets/s.txt": "s2"})
+	v2 := shaOf(wk, "")
+	gone := "_tasks/files/t-gone/_assets/g.txt" // a task deleted for good before the upgrade: no one's
+	if err := os.Remove(filepath.Join(wk.Cfg.Data, gone)); err != nil || wk.GitCommit("alice", "Delete "+gone, filepath.Join(wk.Cfg.Data, gone)) != nil {
+		t.Fatal("the deletion")
+	}
+	deleted := shaOf(wk, "")
+	for _, u := range []string{"alice", "bob"} {
+		for _, at := range []string{v1, v2} {
+			if !wk.CanSeeInHistoryAt(AsUser(u), rel, at) {
+				t.Errorf("%s, in the main space, doesn't read %s as committed after the upgrade (%s)", u, rel, at[:7])
+			}
+		}
+		if !wk.CanSeeInHistoryAt(AsUser(u), "_tasks/files/t-shared/_assets/s.txt", v2) {
+			t.Errorf("%s doesn't read the main task's older file as changed after the upgrade", u)
+		}
+		if wk.CanSeeInHistoryAt(AsUser(u), "_tasks/files/t-shared/_assets/s.txt", before) {
+			t.Errorf("%s reads the main task's file as committed before the upgrade", u)
+		}
+		if wk.CanSeeInHistoryAt(AsUser(u), gone, deleted) {
+			t.Errorf("%s reads what a commit after the upgrade deleted of before it", u)
+		}
+		if wk.CanSeeInHistory(AsUser(u), rel) {
+			t.Errorf("%s reads every version of %s", u, rel)
+		}
+		got := listed(wk, u)
+		if !slices.Contains(got[v1], rel) || !slices.Contains(got[v2], rel) {
+			t.Errorf("%s's changes don't list the main task's file: %v", u, got)
+		}
+		if slices.Contains(got[before], "_tasks/files/t-shared/_assets/s.txt") || len(got[deleted]) > 0 {
+			t.Errorf("%s's changes list what was committed before the upgrade: %v", u, got)
+		}
+	}
+	if wk.CanSeeInHistoryAt(AsUser("bob"), "_tasks/files/t-alice/_assets/scan.png", before) {
+		t.Error("bob reads alice's private task's file as committed before the upgrade")
+	}
+}
+
+// alice's private task's file from before the upgrade stays no one's in
+// the main space's folder after the task moves into the main space and
+// gets new files there: bob, in the main space, reads what came with it
+// and after, not its older version, nor can he undo the change from
+// before, which would put that version back (a task's file goes back
+// only with its task).
+func TestAPrivateTasksFileFromBeforeTheUpgradeStaysClosedInTheMainSpace(t *testing.T) {
+	wk := oldLayoutWiki(t)
+	rel := "_tasks/files/t-alice/_assets/scan.png"
+	commitFiles(t, wk, "Upload "+rel, map[string]string{rel: "SECRET v2"})
+	changed := shaOf(wk, rel)
+	if _, err := startMove(t, wk); err != nil {
+		t.Fatal(err)
+	}
+	if _, known := wk.mixedPast(); !known {
+		t.Fatal("the main folder's past isn't known")
+	}
+	list, err := wk.CreateListOp(AsUser("alice"), "todo", false, false, "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	move := JSONObj{}
+	move.Set("list", list)
+	move.Set("share", true)
+	if _, err := wk.UpdateTask(AsUser("alice"), "t-alice", move, ""); err != nil {
+		t.Fatal(err)
+	}
+	if !Exists(filepath.Join(wk.Cfg.Data, rel)) {
+		t.Fatalf("%s didn't come with its task", rel)
+	}
+	carried := shaOf(wk, rel)
+	added := "_tasks/files/t-alice/_assets/new.png"
+	commitFiles(t, wk, "Upload "+added, map[string]string{added: "NEW"})
+	if !wk.CanSeePath(AsUser("bob"), rel) {
+		t.Fatal("bob doesn't see the task's file in the main space")
+	}
+	got := listed(wk, "bob")
+	if !slices.Contains(got[carried], rel) || !slices.Contains(got[shaOf(wk, added)], added) {
+		t.Errorf("bob's changes don't list what came into the main space and after: %v", got)
+	}
+	if len(got[changed]) > 0 || wk.CanSeeInHistoryAt(AsUser("bob"), rel, changed) {
+		t.Errorf("bob reads alice's file as committed before the upgrade: %v", got[changed])
+	}
+	if _, err := wk.UndoChangesOp(AsUser("bob"), []string{changed}, "", nil); err == nil {
+		t.Errorf("bob undid alice's change from before the upgrade: %s holds %q", rel, fileText(t, filepath.Join(wk.Cfg.Data, rel)))
 	}
 }

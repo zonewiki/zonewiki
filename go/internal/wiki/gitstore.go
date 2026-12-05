@@ -1163,13 +1163,14 @@ type LogEntry struct {
 // each commit's files all the same (--full-diff), and those the paths
 // leave out are kept as outside: a commit's message may name any of its
 // files, so what is hidden in it must not depend on the paths. Of
-// each commit only the files see takes (nil: all), and a commit with none
+// each commit only the files see takes (given the commit and the path;
+// nil: all), and a commit with none
 // of them is left out, as is one keep refuses (nil: none; it is given the
 // commit with the files see took); git is asked for more until limit are found, twice
 // as many each time (each call walks the history from the start again, so
 // a fixed batch would cost quadratic time on a long history where see
 // and keep take few commits).
-func (wk *Wiki) GitLogAll(since string, paths []string, limit int, see func(path string) bool, keep func(LogEntry) bool) []LogEntry {
+func (wk *Wiki) GitLogAll(since string, paths []string, limit int, see func(sha, path string) bool, keep func(LogEntry) bool) []LogEntry {
 	if !wk.Cfg.GitEnabled {
 		return nil
 	}
@@ -1203,7 +1204,7 @@ func (wk *Wiki) GitLogAll(since string, paths []string, limit int, see func(path
 				case n == "" || kind == "":
 				case !asked.Takes(n):
 					e.Outside = append(e.Outside, FileChange{n, kind[0]})
-				case see == nil || see(n):
+				case see == nil || see(e.Sha, n):
 					e.Files = append(e.Files, n)
 					e.Kinds += kind[:1]
 				default:
