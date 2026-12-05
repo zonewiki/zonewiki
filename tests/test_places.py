@@ -935,8 +935,10 @@ def _answer(client, resp):
     """A route's answer to set beside another's: its status, where it
     sends, its text, and the text of the page it sends to (where a
     refusal is said now, again from the names the address carries), with
-    the id each answer makes anew (an import's, a form's) left out."""
-    text = lambda r: re.sub(r"\b[0-9a-f]{32}\b", "…", r.data.decode(errors="replace"))
+    the id each answer makes anew (an import's, a form's) and the second
+    an export is made in left out."""
+    text = lambda r: re.sub(r'("exported_at":\s*")[^"]*"', r'\1…"',
+                            re.sub(r"\b[0-9a-f]{32}\b", "…", r.data.decode(errors="replace")))
     location, then = resp.headers.get("Location", ""), ""
     if 300 <= resp.status_code < 400 and location.startswith("/"):
         then = text(client.get(location, headers=HOST))
