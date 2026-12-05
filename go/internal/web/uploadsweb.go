@@ -207,13 +207,17 @@ func (sv *Server) apiUpload(w http.ResponseWriter, r *http.Request) {
 
 // saveUpload: StoreUpload for the route, which answers what went wrong.
 // An assistant's upload with its token is marked as an assistant's, as
-// upload_file's is (mcpMark).
+// upload_file's is (mcpMark). Under PagesMu, as upload_file is and as the
+// end of a space is (spaceEndRoute): an upload into a space being ended
+// lands before the end, or is refused after it (StoreUpload asks Writes).
 func (sv *Server) saveUpload(w http.ResponseWriter, r *http.Request, src io.ReadSeeker, owner wiki.Place, filename string) bool {
 	via := ""
 	if byToken(r) {
 		via = " " + wiki.AssistantMark + wiki.CommitTrailers(viaOf(r), "")
 	}
+	sv.wk.PagesMu.Lock()
 	err := sv.wk.StoreUpload(userOf(r), owner, filename, src, via)
+	sv.wk.PagesMu.Unlock()
 	if pe, ok := wiki.RefusalOf(err); ok {
 		http.Error(w, pe.Text(), refusalStatus(pe.Kind))
 		return false

@@ -200,3 +200,34 @@ func TestAGroupsHomeRouteTakesNoUsersFolder(t *testing.T) {
 		t.Errorf("GET /groups/dev: %d", code)
 	}
 }
+
+// An upload into a space that is being ended waits for the end (PagesMu,
+// which the end holds) and is refused after it: no file of it lands in
+// the ended space, as no page does.
+func TestAnUploadWaitsForTheEndOfItsSpace(t *testing.T) {
+	wk := wikitest.New(t, nil)
+	wikitest.WithUsers(t, wk, "alice")
+	if _, err := wk.MakeSpaceOnHost("garden", []wiki.SpaceEntry{{Who: "alice", Role: wiki.SpaceOwns}}, false); err != nil {
+		t.Fatal(err)
+	}
+	alice, garden := wiki.AsUser("alice"), wk.PlaceOf("spaces/garden/beds")
+	wk.PagesMu.Lock()
+	done := make(chan int)
+	go func() {
+		w := httptest.NewRecorder()
+		web(wk).saveUpload(w, withUser(httptest.NewRequest("POST", "/api/upload", nil), "alice"), strings.NewReader("png"), garden, "a.png")
+		done <- w.Code
+	}()
+	time.Sleep(300 * time.Millisecond) // the upload is under way
+	_, err := wk.EndSpaceOp(alice, "garden", wiki.SpacePagesDelete, "", "", wk.EndSpaceYes(alice, "garden", wiki.SpacePagesDelete, "", ""))
+	wk.PagesMu.Unlock()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if code := <-done; code != http.StatusForbidden {
+		t.Errorf("the upload: %d", code)
+	}
+	if _, err := os.Stat(filepath.Join(wk.Cfg.Data, "spaces/garden/_assets/a.png")); err == nil {
+		t.Error("its file is in the ended space")
+	}
+}
