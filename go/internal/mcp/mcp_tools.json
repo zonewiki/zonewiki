@@ -908,7 +908,7 @@
  {
   "name": "rename_task_list",
   "title": "Rename a task list",
-  "description": "Rename a task list: its tasks stay in it, and embeds and /tasks links on pages follow, in one commit.",
+  "description": "Rename a task list: embeds and /tasks links on pages follow, in one commit. new_name 'recipes/todo' moves it to that space, asked first: confirm.",
   "inputSchema": {
    "type": "object",
    "properties": {
@@ -916,6 +916,9 @@
      "type": "string"
     },
     "new_name": {
+     "type": "string"
+    },
+    "confirm": {
      "type": "string"
     },
     "summary": {
@@ -1135,11 +1138,10 @@
     },
     "list": {
      "type": "string",
-     "description": "Move it to this list ('' the Inbox, a private task only). A shared task can't go into a private list."
+     "description": "Move it to this list ('' the Inbox, a private task only); a shared task can't go private. To another space it asks first: confirm."
     },
-    "share": {
-     "type": "boolean",
-     "description": "true: the move may take it out of a private list, for everyone to see."
+    "confirm": {
+     "type": "string"
     },
     "position": {
      "type": "string",

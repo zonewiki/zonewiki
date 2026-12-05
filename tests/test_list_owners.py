@@ -15,7 +15,7 @@ import time
 import pytest
 
 from tests import settings
-from tests.conftest import HOST
+from tests.conftest import HOST, batch_yes, form_yes, put_yes
 
 USERS = {"alice": ("alice-pw", "alice-token"), "bob": ("bob-pw", "bob-token"), "dave": ("dave-pw", "dave-token")}
 
@@ -54,7 +54,7 @@ def test_a_shared_list_is_its_makers(client, wiki):
     assert client.post("/tasks/new-list", data={"name": "mine", "private": "1"}, headers=HOST).status_code == 302
     assert '"owners"' not in (wiki / "spaces/~bob/_tasks/lists.json").read_text()
     # Made shared, it is theirs to manage.
-    assert client.post("/tasks/share-list", data={"list": "private/mine"}, headers=HOST).status_code == 302
+    assert form_yes(client, "/tasks/share-list", {"list": "private/mine"}).status_code == 302
     assert entry(wiki, "mine") == {"name": "mine", "owners": ["bob"]}
 
 

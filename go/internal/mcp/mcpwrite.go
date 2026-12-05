@@ -539,10 +539,26 @@ func (tl *Tools) confirmArg(args jsonobj.Obj, to string) (string, error) {
 // digest (wiki.AskError.Confirm).
 func confirmHint(err error, to string) error {
 	if ask := (*wiki.AskError)(nil); errors.As(err, &ask) {
-		return ToolErr("Not moved: " + ask.Text() + " To move it all the same, ask the user, then call again with confirm=" +
-			strconv.Quote(ask.Confirm(to)) + " (that exact value: it answers this question only).")
+		return askedHint(ask, ask.Confirm(to))
 	}
 	return err
+}
+
+// moveHint: a task's or a list's move to another space that asks first,
+// as a tool says it (confirmHint), with the yes of the list's address it
+// goes to (wiki.AskError.Yes).
+func moveHint(err error) error {
+	if ask := (*wiki.AskError)(nil); errors.As(err, &ask) {
+		return askedHint(ask, ask.Yes())
+	}
+	return err
+}
+
+// askedHint: the question ask, as a tool's refusal of its first try, and
+// yes, the exact confirm to pass with the second.
+func askedHint(ask *wiki.AskError, yes string) error {
+	return ToolErr("Not moved: " + ask.Text() + " To move it all the same, ask the user, then call again with confirm=" +
+		strconv.Quote(yes) + " (that exact value: it answers this question only).")
 }
 
 func (tl *Tools) renamePageTool(args jsonobj.Obj, base string, user asker.Asker) (string, error) {

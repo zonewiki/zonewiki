@@ -16,7 +16,7 @@ from urllib.parse import unquote
 import pytest
 
 from tests import settings
-from tests.conftest import HOST, confirm_of, content_hash, git_setup, move_yes, promote_yes
+from tests.conftest import HOST, confirm_of, content_hash, git_setup, move_yes, promote_yes, put_yes
 
 # In alice's private pages only: no response to bob may contain it. The
 # requests search for QUERY, which a response may echo.
@@ -705,11 +705,11 @@ def test_a_task_moves_between_her_files_and_the_shared_ones(alice, wiki):
         assert moved.get_json().get("list") == (body["list"] if body["list"] == "private/secretlist" else None)
         assert task["id"] in mine.read_text() and task["id"] not in shared_tasks(wiki)
         assert "shared" not in [e["event"] for e in moved.get_json()["history"]]
-    # Into a shared list it is shared: only when the write says so.
+    # Into a shared list it is shared: asked first, as a move to another space.
     refused = alice.put(f"/api/tasks/{task['id']}", json={"list": "team"}, headers=HOST)
-    assert refused.status_code == 400 and "share" in refused.get_json()["error"] and task["id"] in mine.read_text()
+    assert refused.status_code == 409 and "will be seen by" in refused.get_json()["error"] and task["id"] in mine.read_text()
     assert task["id"] not in shared_tasks(wiki)
-    moved = alice.put(f"/api/tasks/{task['id']}", json={"list": "team", "share": True}, headers=HOST).get_json()
+    moved = put_yes(alice, task['id'], {"list": "team"}).get_json()
     assert moved["private"] is False and moved["list"] == "team"
     assert task["id"] in shared_tasks(wiki) and task["id"] not in mine.read_text()
     # One commit, both files, in her name.
@@ -765,7 +765,7 @@ def test_a_shared_task_cannot_be_made_private(alice, wiki):
     # Her own private task goes the other way; unchanged (the list it is in) is no error.
     mine = alice.post("/api/tasks", json={"title": "Mine", "list": "private/secretlist"}, headers=HOST).get_json()
     assert alice.put(f"/api/tasks/{bobs['id']}", json={"list": "team"}, headers=HOST).status_code == 200
-    assert alice.put(f"/api/tasks/{mine['id']}", json={"list": "team", "share": True}, headers=HOST).get_json()["private"] is False
+    assert put_yes(alice, mine['id'], {"list": "team"}).get_json()["private"] is False
     assert alice.put(f"/api/tasks/{mine['id']}", json={"list": "private/secretlist"}, headers=HOST).status_code == 400
     assert alice.put(f"/api/tasks/{mine['id']}", json={"list": ""}, headers=HOST).status_code == 400
     assert mine["id"] in shared_file.read_text() and mine["id"] not in her_file.read_text()
@@ -797,7 +797,7 @@ def test_sharing_a_task_is_in_its_history(alice, wiki):
     # Into her Inbox nothing is shared: no event.
     inbox = alice.put(url, json={"list": "", "share": True}, headers=HOST).get_json()
     assert inbox["private"] is True and "shared" not in [e["event"] for e in inbox["history"]]
-    last, given = alice.put(url, json={"list": "team", "share": True}, headers=HOST).get_json()["history"][-2:]
+    last, given = put_yes(alice, task["id"], {"list": "team"}).get_json()["history"][-2:]
     assert (given["event"], given["to"]) == ("assigned", "alice")              # and it stays hers to do
     assert (last["event"], last["by"]) == ("shared", "alice")
     # Unchanged is no event, and a new private task has none to start with.
@@ -1338,7 +1338,7 @@ def test_the_inbox_is_a_pill_and_a_view(bob, wiki):
     counts = lambda: bob.get("/api/tasks/due-count?places=1", headers=HOST).get_json()
     assert counts()["count"] == 1 and counts()["places"]["inbox"]["count"] == 1
     # Filed (share) as no one's: it is the list's, and in no Inbox.
-    filed = bob.put(f"/api/tasks/{made['id']}", json={"list": "team", "share": True, "assignee": None}, headers=HOST)
+    filed = put_yes(bob, made['id'], {"list": "team", "assignee": None})
     assert filed.status_code == 200 and filed.get_json()["private"] is False
     assert counts()["count"] == 0 and counts()["places"]["inbox"]["count"] == 0
     assert bob.get("/api/tasks/export?list=inbox", headers=HOST).get_json()["tasks"] == []

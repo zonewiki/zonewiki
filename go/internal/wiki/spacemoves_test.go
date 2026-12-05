@@ -180,17 +180,17 @@ func TestWithoutUsersAMoveAsksNothing(t *testing.T) {
 func TestAListMovedToAnotherSpaceIsAskedFirst(t *testing.T) {
 	wk := taskMoveWiki(t)
 	newTestTask(t, wk, "alice", "Sow", false, "list", "garden/beds")
-	_, err := wk.SetListPlaceOp(AsUser("alice"), "garden/beds", "", "")
+	_, err := wk.SetListPlaceOp(AsUser("alice"), "garden/beds", "", "", "")
 	if want := "the list “beds” will be seen by everyone and admins (the main space). Now alice and bob see it. New to it: carol and vera."; question(err) != want {
 		t.Errorf("the list's move asks %q", question(err))
 	}
 	yes := askDigest(t, err)
 	newTestTask(t, wk, "bob", "Reap", false, "list", "garden/beds")
-	if _, err := wk.SetListPlaceOp(AsUser("alice"), "garden/beds", "", yes); question(err) == "" {
+	if _, err := wk.SetListPlaceOp(AsUser("alice"), "garden/beds", "", yes, ""); question(err) == "" {
 		t.Errorf("a yes from before a task came moved the list: %v", err)
 	}
-	_, err = wk.SetListPlaceOp(AsUser("alice"), "garden/beds", "", "")
-	if ref, err := wk.SetListPlaceOp(AsUser("alice"), "garden/beds", "", askDigest(t, err)); err != nil || ref != "beds" {
+	_, err = wk.SetListPlaceOp(AsUser("alice"), "garden/beds", "", "", "")
+	if ref, err := wk.SetListPlaceOp(AsUser("alice"), "garden/beds", "", askDigest(t, err), ""); err != nil || ref != "beds" {
 		t.Fatalf("moved: %q, %v", ref, err)
 	}
 	if got := len(wk.TaskFiles.Open(AsUser("carol"))); got != 2 {
@@ -224,8 +224,8 @@ func TestAListMovedToAnotherSpaceIsAskedFirst(t *testing.T) {
 func TestAListGoesOnlyWhereItsMoverWrites(t *testing.T) {
 	wk := taskMoveWiki(t)
 	writeSpace(t, wk, "garden", "members = alice:owns, bob:owns\n")
-	_, read := wk.SetListPlaceOp(AsUser("bob"), "garden/beds", "yard", "")
-	_, out := wk.SetListPlaceOp(AsUser("bob"), "garden/beds", "nowhere", "")
+	_, read := wk.SetListPlaceOp(AsUser("bob"), "garden/beds", "yard", "", "")
+	_, out := wk.SetListPlaceOp(AsUser("bob"), "garden/beds", "nowhere", "", "")
 	rr, ok1 := RefusalOf(read)
 	ro, ok2 := RefusalOf(out)
 	if !ok1 || !ok2 || strings.Replace(rr.Text(), "yard", "X", 1) != strings.Replace(ro.Text(), "nowhere", "X", 1) || rr.Kind != ro.Kind {

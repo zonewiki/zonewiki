@@ -50,7 +50,7 @@ const (
 // Giving a task to someone (applyAssignee).
 const (
 	msgTaskNoUsersToAssign    message = "This wiki has no users to assign a task to"
-	msgTaskPrivateNotGiven    message = "A private task is yours: to give it to %s, put it in a shared list in the same write (list, with share)"
+	msgTaskPrivateNotGiven    message = "A private task is yours: to give it to %s, put it in a shared list in the same write (list; asked first, as a move to another space is)"
 	msgTaskAssigneeNotInGroup message = "%s isn't in the space %s: a task of its list #%s is given to one of its members"
 )
 

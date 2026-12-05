@@ -19,7 +19,7 @@ from urllib.parse import quote, unquote_plus
 import pytest
 
 from tests import settings
-from tests.conftest import HOST
+from tests.conftest import HOST, batch_yes, form_yes, put_yes
 
 USERS = {name: (f"{name}-pw", f"{name}-token") for name in ("alice", "bob", "carol", "dana")}
 SECRET = "zebrafinch"          # a word only the list's tasks have
@@ -301,9 +301,9 @@ def test_who_sees_it_is_its_owners_to_say(client, wiki):
         assert resp.status_code == 302 and "for_to=" in resp.headers["Location"]
         said = html.unescape(client.get(resp.headers["Location"], headers=HOST).get_data(as_text=True))
         assert "That is none of the places to choose from" in said, words
-    # Everyone's: its entry in the shared registry, its files in the shared
-    # folder, its tasks with it, one commit.
-    assert client.post("/tasks/list-for", data={"list": REF, "for": ""}, headers=HOST).headers["Location"] == f"/tasks?list={LIST}"
+    # Everyone's, asked first: its entry in the shared registry, its files
+    # in the shared folder, its tasks with it, one commit.
+    assert place_list(client, REF, "").headers["Location"] == f"/tasks?list={LIST}"
     assert {"name": LIST, "owners": ["alice"]} in json.loads((wiki / "_tasks/lists.json").read_text())["lists"]
     assert LIST not in (wiki / "spaces/hiring/_tasks/lists.json").read_text()
     assert SECRET in (wiki / f"_tasks/lists/{LIST}/tasks.json").read_text() and not (wiki / FOLDER / "tasks.json").exists()
@@ -312,7 +312,7 @@ def test_who_sees_it_is_its_owners_to_say(client, wiki):
     assert SECRET in client.get("/api/tasks", headers=HOST).get_data(as_text=True)
     # The group's again: gone for bob at once, its tasks as they were.
     sign_in(client, "alice")
-    assert client.post("/tasks/list-for", data={"list": LIST, "for": "group:hiring"}, headers=HOST).status_code == 302
+    assert place_list(client, LIST, "group:hiring").status_code == 302
     assert SECRET in (wiki / FOLDER / "tasks.json").read_text() and LIST not in (wiki / "_tasks/lists.json").read_text()
     sign_in(client, "bob")
     assert SECRET not in client.get("/api/tasks", headers=HOST).get_data(as_text=True)
@@ -342,48 +342,39 @@ def test_renamed_and_deleted_it_stays_in_the_groups_folder(client, wiki):
     for line in git(wiki, "log", "--format=%H", "--", "spaces/hiring/_tasks").splitlines():
         for f in ("lists/recruiting/tasks.json", f"lists/{LIST}/tasks.json"):
             assert SECRET not in client.get(f"/diff/spaces/hiring/_tasks/{f}/{line}", headers=HOST).get_data(as_text=True)
-    # Deleted, its tasks to the list for everyone (which she says by moving them there).
+    # Deleted, its tasks to the list for everyone (which she says by moving
+    # them there, asked first).
     sign_in(client, "alice")
-    assert client.post("/tasks/delete-list", data={"list": "hiring/recruiting", "to": "team"}, headers=HOST).headers["Location"] == "/tasks?list=team"
+    assert form_yes(client, "/tasks/delete-list", {"list": "hiring/recruiting", "to": "team"}).headers["Location"] == "/tasks?list=team"
     sign_in(client, "bob")
     assert SECRET in client.get("/api/tasks", headers=HOST).get_data(as_text=True)      # in team now: everyone's
 
 
-def test_a_deleted_lists_tasks_go_to_fewer_people_as_any_task_does(client, wiki):
-    """Deleted into a list fewer people see, a list's tasks go there as any
-    task does: only those who deletes it made, or any by an admin; and the
-    dialog asks first when open tasks would be with someone who doesn't see
-    that list."""
+def test_a_deleted_lists_tasks_go_to_another_space_asked_first_as_any_task_does(client, wiki):
+    """Deleted into a list of another space, a list's tasks go there as any
+    task does: by whoever writes in both, a task someone else made too
+    (no further rule for fewer people), asked first with who no longer
+    sees them; a yes to another list is none."""
     sign_in(client, "carol")                          # a member of hiring, not an admin
     assert client.post("/tasks/new-list", data={"name": "ops"}, headers=HOST).status_code == 302
     sign_in(client, "alice")
     assert client.post("/api/tasks", json={"title": "Alice's job", "list": "ops"}, headers=HOST).status_code == 201
     sign_in(client, "carol")
-    resp = client.post("/tasks/delete-list", data={"list": "ops", "to": REF}, headers=HOST)
-    assert resp.headers["Location"] == f"/tasks?list=ops&delete_to={quote(REF, safe='')}"
-    assert "Only who made a task" in client.get(resp.headers["Location"], headers=HOST).get_data(as_text=True)
-    assert "Alice's job" in sign_in(client, "bob").get("/api/tasks", headers=HOST).get_data(as_text=True)
-    # Her own tasks, one given to bob: asked first, then moved.
-    sign_in(client, "carol")
-    assert client.post("/tasks/new-list", data={"name": "solo"}, headers=HOST).status_code == 302
-    client.post("/api/tasks", json={"title": "Carol's job", "list": "solo"}, headers=HOST)
-    client.post("/api/tasks", json={"title": "Bob's errand", "list": "solo", "assignee": "bob"}, headers=HOST)
-    asked = client.post("/tasks/delete-list", data={"list": "solo", "to": REF}, headers=HOST).headers["Location"]
-    assert asked == f"/tasks?list=solo&delete_to={quote(REF, safe='')}"
-    page = client.get(asked, headers=HOST).get_data(as_text=True)
-    assert "1 open task of #solo is assigned to bob" in page.replace("&#39;", "'")
+    asked = client.post("/tasks/delete-list", data={"list": "ops", "to": REF}, headers=HOST).headers["Location"]
+    assert asked == f"/tasks?list=ops&delete_to={quote(REF, safe='')}"
+    dialog = html.unescape(dialog_in(client, asked, "list-delete-dialog"))
+    assert "bob and dana will no longer see every task of “ops”, moved out of the main space: in hiring, @hiring sees it." in dialog
     yes = yes_in(dialog_in(client, asked, "list-delete-dialog"))
     assert yes.startswith(f"{REF}#")
-    assert "Carol's job" in sign_in(client, "bob").get("/api/tasks", headers=HOST).get_data(as_text=True)
+    assert "Alice's job" in sign_in(client, "bob").get("/api/tasks", headers=HOST).get_data(as_text=True)
     sign_in(client, "carol")
     # A yes for another list is none.
-    again = client.post("/tasks/delete-list", data={"list": "solo", "to": REF, "confirm": "team#" + yes.split("#")[1]}, headers=HOST)
+    again = client.post("/tasks/delete-list", data={"list": "ops", "to": REF, "confirm": "team#" + yes.split("#")[1]}, headers=HOST)
     assert again.headers["Location"] == asked
-    done = client.post("/tasks/delete-list", data={"list": "solo", "to": REF, "confirm": yes}, headers=HOST)
+    done = client.post("/tasks/delete-list", data={"list": "ops", "to": REF, "confirm": yes}, headers=HOST)
     assert done.headers["Location"] == f"/tasks?list={REF}"
-    titles = [t["title"] for t in client.get("/api/tasks", query_string={"list": REF}, headers=HOST).get_json()]
-    assert "Carol's job" in titles and "Bob's errand" in titles
-    assert "Carol's job" not in sign_in(client, "bob").get("/api/tasks", headers=HOST).get_data(as_text=True)
+    assert "Alice's job" in [t["title"] for t in client.get("/api/tasks", query_string={"list": REF}, headers=HOST).get_json()]
+    assert "Alice's job" not in sign_in(client, "bob").get("/api/tasks", headers=HOST).get_data(as_text=True)
 
 
 def place_list(client, name, place):
@@ -418,8 +409,8 @@ def test_a_lists_delete_question_is_the_servers_not_the_links(client, wiki):
     fake = "Nobody loses anything: all tasks stay with who sees them."
     dialog = dialog_in(client, f"/tasks?list=solo&delete_error={quote(fake)}&delete_to={REF}", "list-delete-dialog")
     assert fake not in dialog
-    assert "1 open task of #solo is assigned to bob" in html.unescape(dialog) and yes_in(dialog).startswith(f"{REF}#")
-    # Into a list as wide it asks nothing, whatever the link says.
+    assert "bob and dana will no longer see every task of “solo”, moved out of the main space: in hiring, @hiring sees it." in html.unescape(dialog) and yes_in(dialog).startswith(f"{REF}#")
+    # Into a list of its own space it asks nothing, whatever the link says.
     dialog = dialog_in(client, f"/tasks?list=solo&delete_error={quote(fake)}&delete_to=team", "list-delete-dialog")
     assert fake not in dialog and not yes_in(dialog) and " data-open" not in dialog.split(">", 1)[0]
     # A refusal is the server's too: of a list the select doesn't offer
@@ -430,26 +421,20 @@ def test_a_lists_delete_question_is_the_servers_not_the_links(client, wiki):
 
 def test_a_lists_delete_yes_is_to_the_question_it_answers(client, wiki):
     """Delete…'s yes carries its question's digest: one to another list, or
-    to a question changed since (another task given to someone who doesn't
-    see the list), deletes nothing and asks again."""
+    to a question changed since (another task in the list, a member list
+    changed), deletes nothing and asks again, though its words stay."""
     sign_in(client, "carol")
     assert client.post("/tasks/new-list", data={"name": "solo"}, headers=HOST).status_code == 302
-    errand = client.post("/api/tasks", json={"title": "Bob's errand", "list": "solo", "assignee": "bob"}, headers=HOST).get_json()
+    client.post("/api/tasks", json={"title": "Bob's errand", "list": "solo", "assignee": "bob"}, headers=HOST)
     asked = client.post("/tasks/delete-list", data={"list": "solo", "to": REF}, headers=HOST).headers["Location"]
     yes = yes_in(dialog_in(client, asked, "list-delete-dialog"))
     for no in (REF, "team#" + yes.split("#")[1]):
         assert client.post("/tasks/delete-list", data={"list": "solo", "to": REF, "confirm": no}, headers=HOST).headers["Location"] == asked
-    # Another task given to bob in its stead: the same words, another question.
-    client.put(f"/api/tasks/{errand['id']}", json={"completed": True}, headers=HOST)
-    client.post("/api/tasks", json={"title": "Bob's other errand", "list": "solo", "assignee": "bob"}, headers=HOST)
+    # Another task in the list: the same words, another question.
+    client.post("/api/tasks", json={"title": "Bob's other errand", "list": "solo"}, headers=HOST)
     dialog = dialog_in(client, asked, "list-delete-dialog")
-    assert "1 open task of #solo is assigned to bob" in html.unescape(dialog) and yes_in(dialog) != yes
+    assert "bob and dana will no longer see every task of “solo”, moved out of the main space: in hiring, @hiring sees it." in html.unescape(dialog) and yes_in(dialog) != yes
     assert client.post("/tasks/delete-list", data={"list": "solo", "to": REF, "confirm": yes}, headers=HOST).headers["Location"] == asked
-    yes = yes_in(dialog)
-    client.post("/api/tasks", json={"title": "Dana's errand", "list": "solo", "assignee": "dana"}, headers=HOST)
-    assert client.post("/tasks/delete-list", data={"list": "solo", "to": REF, "confirm": yes}, headers=HOST).headers["Location"] == asked
-    dialog = dialog_in(client, asked, "list-delete-dialog")
-    assert "2 open tasks of #solo are assigned to bob, dana" in html.unescape(dialog) and yes_in(dialog) != yes
     assert client.post("/tasks/delete-list", data={"list": "solo", "to": REF, "confirm": yes_in(dialog)}, headers=HOST).headers["Location"] == f"/tasks?list={REF}"
 
 
@@ -466,12 +451,12 @@ def test_who_sees_its_question_is_the_servers_not_the_links(client, wiki):
     asked = client.post("/tasks/list-for", data={"list": "team", "for": "group:hiring"}, headers=HOST).headers["Location"]
     assert unquote_plus(asked) == "/tasks?list=team&for_to=group:hiring"
     dialog = dialog_in(client, asked + f"&for_error={quote(fake)}", "list-for-dialog")
-    assert fake not in dialog and "1 open task here is assigned to bob" in html.unescape(dialog)
+    assert fake not in dialog and "bob and dana will no longer see the list “team”, moved out of the main space: in hiring, @hiring sees it." in html.unescape(dialog)
     yes = yes_in(dialog)
     assert yes.startswith("group:hiring#") and '<option value="group:hiring" selected>' in dialog
     # The old yes, or one to a question changed since, moves nothing.
     assert client.post("/tasks/list-for", data={"list": "team", "for": "group:hiring", "confirm": "1"}, headers=HOST).headers["Location"] == asked
-    client.post("/api/tasks", json={"title": "Two", "list": "team", "assignee": "dana"}, headers=HOST)
+    client.post("/api/tasks", json={"title": "Two", "list": "team"}, headers=HOST)    # another task it takes along
     assert client.post("/tasks/list-for", data={"list": "team", "for": "group:hiring", "confirm": yes}, headers=HOST).headers["Location"] == asked
     assert "team" in (wiki / "_tasks/lists.json").read_text()
     yes = yes_in(dialog_in(client, asked, "list-for-dialog"))
@@ -530,7 +515,7 @@ def test_who_sees_asks_of_the_place_its_save_sends(client, in_ops, to):
     took the group's list to everyone, unasked."""
     sign_in(client, "alice")
     dialog = dialog_in(client, f"/tasks?list={REF}&for_to={to}", "list-for-dialog")
-    assert "assigned to carol, who will no longer see the list" in html.unescape(dialog)
+    assert "carol will no longer see the list “hiring”, moved out of hiring, and bob will: in ops, @ops sees it." in html.unescape(dialog)
     assert yes_in(dialog).startswith("group:ops#") and selected_in(dialog) == ["group:ops"]
     form = {"list": REF, "for": selected_in(dialog)[0], "confirm": yes_in(dialog)}
     assert client.post("/tasks/list-for", data=form, headers=HOST).headers["Location"] == f"/tasks?list=ops/{LIST}"
@@ -551,13 +536,11 @@ def test_who_sees_asks_nothing_of_a_place_it_doesnt_offer(client, in_ops):
 
 
 def test_who_sees_takes_a_yes_only_to_the_place_it_names(client, in_ops):
-    """A yes is to its place alone: the same question of another place
-    (dana is in neither group) asks again there."""
+    """A yes is to its place alone: ops's asks again for hiring."""
     sign_in(client, "alice")
     client.post("/api/tasks", json={"title": "Dana's job", "list": "team", "assignee": "dana"}, headers=HOST)
     ops = yes_in(dialog_in(client, "/tasks?list=team&for_to=group:ops", "list-for-dialog"))
-    hiring = yes_in(dialog_in(client, "/tasks?list=team&for_to=group:hiring", "list-for-dialog"))
-    assert ops.split("#")[1] == hiring.split("#")[1]                     # one question of both
+    assert ops.startswith("group:ops#")
     resp = client.post("/tasks/list-for", data={"list": "team", "for": "group:hiring", "confirm": ops}, headers=HOST)
     assert unquote_plus(resp.headers["Location"]) == "/tasks?list=team&for_to=group:hiring"
     assert "team" in (in_ops / "_tasks/lists.json").read_text()
@@ -590,7 +573,7 @@ def test_delete_asks_of_the_list_its_form_sends(client, wiki):
     client.post("/api/tasks", json={"title": "Bob's errand", "list": "solo", "assignee": "bob"}, headers=HOST)
     for to in (REF, f"#{REF.upper()}"):
         dialog = dialog_in(client, f"/tasks?list=solo&delete_to={quote(to)}", "list-delete-dialog")
-        assert f"who doesn't see #{LIST}" in html.unescape(dialog), to
+        assert "bob and dana will no longer see every task of “solo”, moved out of the main space: in hiring, @hiring sees it." in html.unescape(dialog), to
         assert yes_in(dialog).startswith(f"{REF}#") and selected_in(dialog) == [REF], to
     yes = yes_in(dialog)
     for to in ("solo", "nosuchlist"):
@@ -759,8 +742,7 @@ def test_narrowing_says_whose_tasks_leave_their_sight(client, wiki):
     assert resp.status_code == 302 and "for_to=group%3Ahiring" in resp.headers["Location"]
     assert "team" in (wiki / "_tasks/lists.json").read_text()                  # asked, not done
     page = client.get(resp.headers["Location"], headers=HOST).get_data(as_text=True)
-    assert "3 open tasks here are assigned to bob, dana, who will no longer see the list." in page
-    assert "keep their names and count as unassigned here" in page
+    assert "bob and dana will no longer see the list “team”, moved out of the main space: in hiring, @hiring sees it." in html.unescape(page)
     yes = yes_in(page.split('<dialog id="list-for-dialog"', 1)[1])
     assert yes.startswith("group:hiring#")
     # Save again: the group's, and nobody unassigned.
@@ -777,8 +759,9 @@ def test_narrowing_says_whose_tasks_leave_their_sight(client, wiki):
     assert out.count("who doesn't see its list anymore: it counts as no one's") == 3
     none = mcp(client, "alice", "search_tasks", list="hiring/team", assignee="none")
     assert "One" in none and "Three" in none and "Hers" not in none
-    # Everyone's again, the tasks are theirs as before; no question then.
-    resp = client.post("/tasks/list-for", data={"list": "hiring/team", "for": ""}, headers=HOST)
+    # Everyone's again (asked first, as every move to another space), the
+    # tasks are theirs as before.
+    resp = place_list(client, "hiring/team", "")
     assert resp.headers["Location"] == "/tasks?list=team"
     sign_in(client, "bob")
     assert sorted(t["title"] for t in client.get("/api/tasks", query_string={"mine": "1"}, headers=HOST).get_json()) == ["One", "Two"]
@@ -827,7 +810,7 @@ def test_a_follower_who_no_longer_sees_the_list_is_told_nothing(client, wiki):
     assert client.put(f"/api/tasks/{IDS['shared']}", json={"follow": False}, headers=HOST).status_code == 404
     assert "the user follows it" not in mcp(client, "bob", "search_tasks")
     sign_in(client, "alice")
-    client.post("/tasks/list-for", data={"list": "hiring/team", "for": ""}, headers=HOST)
+    place_list(client, "hiring/team", "")
     sign_in(client, "bob")
     assert count() == 1                                                         # the comment made meanwhile
 
@@ -937,7 +920,7 @@ def test_a_tasks_files_go_with_the_task(client, wiki):
     assert (wiki / hiring / "_assets/offer.png").read_bytes() == PNG and not (wiki / main).exists()
     assert sign_in(client, "bob").get(url, headers=HOST).status_code == 404
     sign_in(client, "alice")
-    assert client.put(f"/api/tasks/{IDS['open']}", json={"list": "team"}, headers=HOST).status_code == 200
+    assert put_yes(client, IDS['open'], {"list": "team"}).status_code == 200
     assert (wiki / main / "_assets/offer.png").read_bytes() == PNG and not (wiki / hiring).exists()
     moved = git(wiki, "show", "--no-renames", "--name-status", "--format=", "HEAD")
     assert f"D\t{hiring}/_assets/offer.png" in moved and f"A\t{main}/_assets/offer.png" in moved
@@ -952,7 +935,7 @@ def test_a_tasks_files_go_with_the_task(client, wiki):
     assert (wiki / f"spaces/~alice/_tasks/files/{own['id']}/_assets/offer.png").exists()
     assert sign_in(client, "carol").get(url, headers=HOST).status_code == 404
     sign_in(client, "alice")
-    assert client.put(f"/api/tasks/{own['id']}", json={"list": REF, "share": True}, headers=HOST).status_code == 200
+    assert put_yes(client, own['id'], {"list": REF}).status_code == 200
     assert (wiki / f"spaces/hiring/_tasks/files/{own['id']}/_assets/offer.png").exists()
     assert not (wiki / f"spaces/~alice/_tasks/files/{own['id']}").exists()
     assert sign_in(client, "carol").get(url, headers=HOST).status_code == 200
@@ -968,7 +951,7 @@ def test_a_moved_tasks_files_keep_their_past_in_the_space_they_left(client, wiki
     client.post("/api/upload", data={"file": (io.BytesIO(PNG2), "offer.png"), "task": IDS["open"], "overwrite": "1"},
                 content_type="multipart/form-data", headers=HOST)
     uploads = git(wiki, "log", "--format=%H", "-2").split()
-    assert client.put(f"/api/tasks/{IDS['open']}", json={"list": "team"}, headers=HOST).status_code == 200
+    assert put_yes(client, IDS['open'], {"list": "team"}).status_code == 200
     assert sign_in(client, "bob").get(url, headers=HOST).data == PNG2
     hiring = f"spaces/hiring/_tasks/files/{IDS['open']}"
     changes = client.get("/changes", headers=HOST).get_data(as_text=True)
@@ -984,14 +967,15 @@ def test_a_moved_tasks_files_keep_their_past_in_the_space_they_left(client, wiki
     assert f"{hiring}/_assets/offer.png" in mcp(client, "carol", "history")
 
 
-def test_an_undone_move_takes_a_tasks_files_back(client, wiki):
-    """Undoing a task's move to another space takes its files back with it,
-    in the undo's one commit."""
+def test_a_task_moved_back_takes_its_files_back(client, wiki):
+    """A task moved to another space and back (an undo moves none between
+    spaces) takes its files back with it, in the move's one commit."""
     sign_in(client, "alice")
     url = upload(client, task=IDS["open"]).get_json()["url"]
-    assert client.put(f"/api/tasks/{IDS['open']}", json={"list": "team"}, headers=HOST).status_code == 200
+    assert put_yes(client, IDS['open'], {"list": "team"}).status_code == 200
     moved = git(wiki, "rev-parse", "HEAD").strip()
-    assert "undone=" in client.post("/changes/undo", data={"sha": moved}, headers=HOST).headers["Location"]
+    assert "undone=" not in client.post("/changes/undo", data={"sha": moved}, headers=HOST).headers["Location"]
+    assert put_yes(client, IDS['open'], {"list": REF}).status_code == 200
     assert IDS["open"] in (wiki / FOLDER / "tasks.json").read_text()
     assert (wiki / f"spaces/hiring/_tasks/files/{IDS['open']}/_assets/offer.png").read_bytes() == PNG
     assert not (wiki / f"_tasks/files/{IDS['open']}").exists() and not git(wiki, "status", "--porcelain")
@@ -1005,12 +989,12 @@ def test_a_list_moved_to_another_space_takes_its_tasks_files(client, wiki):
     sign_in(client, "alice")
     url = upload(client, task=IDS["done"]).get_json()["url"]      # a closed task's too
     hiring, main = f"spaces/hiring/_tasks/files/{IDS['done']}", f"_tasks/files/{IDS['done']}"
-    assert client.post("/tasks/list-for", data={"list": REF, "for": ""}, headers=HOST).status_code == 302
+    assert place_list(client, REF, "").status_code == 302
     assert (wiki / main / "_assets/offer.png").read_bytes() == PNG and not (wiki / hiring).exists()
     assert f"{main}/_assets/offer.png" in git(wiki, "show", "--no-renames", "--name-only", "--format=", "HEAD")
     assert sign_in(client, "bob").get(url, headers=HOST).data == PNG
     sign_in(client, "alice")
-    assert client.post("/tasks/list-for", data={"list": LIST, "for": "group:hiring"}, headers=HOST).status_code == 302
+    assert place_list(client, LIST, "group:hiring").status_code == 302
     assert (wiki / hiring / "_assets/offer.png").read_bytes() == PNG and not (wiki / main).exists()
     assert sign_in(client, "bob").get(url, headers=HOST).status_code == 404
     assert not git(wiki, "status", "--porcelain")
@@ -1166,7 +1150,7 @@ def test_a_commit_about_it_names_it_to_its_members_only(client, wiki):
     only to the group's members."""
     sign_in(client, "alice")
     assert client.post("/tasks/new-list", data={"name": "offers"}, headers=HOST).status_code == 302
-    assert client.post("/tasks/list-for", data={"list": "offers", "for": "group:hiring"}, headers=HOST).status_code == 302
+    assert place_list(client, "offers", "group:hiring").status_code == 302
     assert git(wiki, "log", "-1", "--format=%s").strip() == "Move list #offers to the space hiring"
     assert "Move list #offers" in mcp(client, "carol", "history")
     for who in ("bob", "dana"):
@@ -1194,37 +1178,31 @@ def test_a_shared_list_of_its_name_shows_none_of_its_tasks(client, wiki):
         assert not any(m in body for m in MARKS) and SECRET not in body
 
 
-def test_a_task_goes_to_a_list_fewer_people_see_by_its_maker_or_an_admin(client, wiki):
-    """As a page goes to fewer people: a shared task moves into a list that
-    some who see it now are none of only by who made it, or an admin; to
-    more people by whoever may write it."""
+def test_a_task_goes_to_another_space_by_whoever_writes_in_both_asked_first(client, wiki):
+    """As a page moves: a shared task goes to a list of another space by
+    whoever writes in both, someone else's too (no further rule for fewer
+    people), asked first at every door with who no longer sees it; the
+    yes moves it. Between lists of one space nothing is asked."""
     sign_in(client, "bob")
     his = client.post("/api/tasks", json={"title": "Bob's chairs", "list": "team"}, headers=HOST).get_json()["id"]
     sign_in(client, "carol")                                   # in @hiring, an editor: not her task
+    question = "bob and dana will no longer see “Bob's chairs”, moved out of the main space: in hiring, @hiring sees it."
     resp = client.put(f"/api/tasks/{his}", json={"list": REF}, headers=HOST)
-    assert resp.status_code == 403 and "bob, dana would no longer see the task" in resp.get_data(as_text=True), resp.get_data(as_text=True)
+    assert resp.status_code == 409 and resp.get_json()["error"] == question, resp.get_data(as_text=True)
+    assert resp.get_json()["confirm"].startswith(f"{REF}#")
     out = mcp(client, "carol", "update_task", id=his, list=REF)
-    assert "would no longer see the task" in out
-    assert client.post("/api/tasks/batch-update", json={"tasks": [{"id": his, "list": REF}]}, headers=HOST).status_code == 403
+    assert question in out and f'confirm="{REF}#' in out
+    batch = client.post("/api/tasks/batch-update", json={"tasks": [{"id": his, "list": REF}]}, headers=HOST)
+    assert batch.status_code == 409 and batch.get_json()["id"] == his and batch.get_json()["error"] == question
     sign_in(client, "bob")
     assert [t["list"] for t in client.get("/api/tasks", headers=HOST).get_json() if t["id"] == his] == ["team"]
-    # Her own task she moves there, and back out to everyone.
+    # With the yes it goes, and back out to everyone the same way.
     sign_in(client, "carol")
-    hers = client.post("/api/tasks", json={"title": "Carol's desk", "list": "team"}, headers=HOST).get_json()["id"]
-    assert client.put(f"/api/tasks/{hers}", json={"list": REF}, headers=HOST).status_code == 200
-    assert client.put(f"/api/tasks/{hers}", json={"list": "team"}, headers=HOST).status_code == 200
-    # Between lists the same people see nothing is lost: anyone's move.
-    assert client.put(f"/api/tasks/{IDS['open']}", json={"list": "team"}, headers=HOST).status_code == 200   # to everyone
-    # An admin who is in the list moves anyone's task there.
-    config = wiki / ".zone" / "config"
-    config.write_text(config.read_text().replace("[user dana]\n", "[user dana]\ngroups = hiring\n"))
-    sign_in(client, "dana")
-    for _ in range(50):
-        if client.get("/tasks", query_string={"list": REF}, headers=HOST).status_code == 200 and \
-                f"list={REF}" in client.get("/tasks", headers=HOST).get_data(as_text=True):
-            break
-        time.sleep(0.1)
-    assert client.put(f"/api/tasks/{his}", json={"list": REF}, headers=HOST).status_code == 200
+    assert put_yes(client, his, {"list": REF}).status_code == 200
+    assert put_yes(client, his, {"list": "team"}).status_code == 200
+    # Between lists of one space: anyone's move, unasked.
+    assert client.post("/tasks/new-list", data={"name": "later"}, headers=HOST).status_code == 302
+    assert client.put(f"/api/tasks/{his}", json={"list": "later"}, headers=HOST).status_code == 200
 
 
 def test_a_groups_list_carries_the_people_sign(client, wiki):
@@ -1277,14 +1255,14 @@ def test_a_tags_rename_writes_only_where_he_writes(client, wiki):
 
 
 @pytest.mark.parametrize("door", ["browser", "mcp"])
-def test_an_undo_takes_a_task_back_to_fewer_people_as_a_move_does(client, wiki, door):
+def test_an_undo_takes_no_task_back_to_another_space(client, wiki, door):
     """Carol moves alice's task out of the group's list into everyone's
-    team, which anyone who may write does; undoing that takes it back to
-    fewer people, which only who made it (or an admin) does, as a move
-    there is: carol is refused and says why, alice undoes it. Bob, outside
-    the group, sees the change as no change at all."""
+    team, asked first; an undo would take it back into another space,
+    which a move asks first and an undo can't: refused to anyone, who is
+    told to move it back. Bob, outside the group, sees the change as no
+    change at all."""
     sign_in(client, "carol")
-    assert client.put(f"/api/tasks/{IDS['open']}", json={"list": "team"}, headers=HOST).status_code == 200
+    assert put_yes(client, IDS["open"], {"list": "team"}).status_code == 200
     moved = git(wiki, "rev-parse", "HEAD").strip()
     assert IDS["open"] not in (wiki / FOLDER / "tasks.json").read_text()
 
@@ -1300,13 +1278,14 @@ def test_an_undo_takes_a_task_back_to_fewer_people_as_a_move_does(client, wiki, 
             return html.unescape(said.group(1)) if said else ""
         text = mcp(client, who, "undo_changes", versions=[moved])
         return "done" if text.startswith("Undone:") else text
-    assert "would no longer see the task" in undo("carol") and "Only who made a task, or an admin" in undo("carol")
+    for who in ("carol", "alice"):
+        assert "was in another space: move it back instead, which asks first" in undo(who)
     said = undo("bob")
     assert said == "404" if door == "browser" else "No change" in said
     assert IDS["open"] not in (wiki / FOLDER / "tasks.json").read_text()
-    assert undo("alice") == "done"
+    sign_in(client, "carol")
+    assert put_yes(client, IDS["open"], {"list": REF}).status_code == 200      # moved back, asked first
     assert IDS["open"] in (wiki / FOLDER / "tasks.json").read_text()
-    assert IDS["open"] not in (wiki / "_tasks/lists/team/tasks.json").read_text()
 
 
 def delete_options(client, name):
@@ -1352,7 +1331,7 @@ def test_a_deleted_lists_tasks_into_the_main_space_keep_its_name_in_the_space(cl
     the commit, in everyone's history for them, names the list that is gone
     only to the group's members."""
     sign_in(client, "alice")
-    assert client.post("/tasks/delete-list", data={"list": REF, "to": "team"}, headers=HOST).headers["Location"] == "/tasks?list=team"
+    assert form_yes(client, "/tasks/delete-list", {"list": REF, "to": "team"}).headers["Location"] == "/tasks?list=team"
     assert f"Delete list #{LIST}" in mcp(client, "carol", "history")
     for who in ("bob", "dana"):
         sign_in(client, who)
@@ -1419,7 +1398,7 @@ def test_a_new_tasks_dialog_files_wait_in_its_uploaders_space(client, wiki):
     own = client.post("/api/tasks", json={"title": "Mine", "id": tid}, headers=HOST)
     assert own.status_code == 201 and own.get_json()["private"] is True
     assert (wiki / f"spaces/~alice/_tasks/files/{tid}/_assets/draft.txt").exists()
-    assert client.put(f"/api/tasks/{tid}", json={"list": REF, "share": True}, headers=HOST).status_code == 200
+    assert put_yes(client, tid, {"list": REF}).status_code == 200
     assert (wiki / f"spaces/hiring/_tasks/files/{tid}/_assets/draft.txt").read_bytes() == b"FIRST"
     sign_in(client, "carol")
     assert client.get(f"/_tasks/files/{tid}/_assets/draft.txt", headers=HOST).data == b"FIRST"
@@ -1436,7 +1415,7 @@ def test_the_space_a_task_left_keeps_reading_its_files_past(client, wiki):
     upload(client, task=IDS["shared"])
     main = f"_tasks/files/{IDS['shared']}/_assets/offer.png"
     assert main in mcp(client, "bob", "history")
-    assert client.put(f"/api/tasks/{IDS['shared']}", json={"list": REF}, headers=HOST).status_code == 200
+    assert put_yes(client, IDS['shared'], {"list": REF}).status_code == 200
     assert (wiki / f"spaces/hiring/{main}").exists() and not (wiki / main).exists()
     sign_in(client, "bob")
     assert client.get(f"/{main}", headers=HOST).status_code == 404
@@ -1453,7 +1432,7 @@ def test_a_move_whose_files_cant_go_along_is_refused(client, wiki):
     url = up(client, PNG, "b.png", task=IDS["open"]).get_json()["url"]
     (wiki / f"_tasks/files/{IDS['open']}/_assets/b.png").mkdir(parents=True)
     head = git(wiki, "rev-parse", "HEAD")
-    r = client.put(f"/api/tasks/{IDS['open']}", json={"list": "team"}, headers=HOST)
+    r = put_yes(client, IDS['open'], {"list": "team"})
     assert r.status_code == 409 and "can't go with it" in r.get_data(as_text=True)
     assert git(wiki, "rev-parse", "HEAD") == head and IDS["open"] in (wiki / FOLDER / "tasks.json").read_text()
     for name in ("a.png", "b.png"):

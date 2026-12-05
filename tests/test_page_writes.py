@@ -14,7 +14,7 @@ from urllib.parse import parse_qs, quote, urlparse
 import pytest
 
 from tests import settings
-from tests.conftest import HOST, notes_zip, write_page
+from tests.conftest import HOST, notes_zip, put_yes, write_page
 
 pytestmark = pytest.mark.skipif(not settings.GIT_ENABLED, reason="git not installed")
 
@@ -1411,7 +1411,7 @@ class TestUndoAnothersTasks:
         self.sign_in(client, "alice")
         assert client.post("/tasks/new-list", data={"name": "team"}, headers=HOST).status_code == 302
         t = new_task(client, title="Mine first")
-        put_task(client, t["id"], list="team", share=True)
+        assert put_yes(client, t["id"], {"list": "team"}).status_code == 200
         assert all_tasks(wiki)[t["id"]]["file"] == "_tasks/lists/team/tasks.json"
         assert "a shared task stays shared" in undo(client, "browser", head(wiki))
         assert all_tasks(wiki)[t["id"]]["file"] == "_tasks/lists/team/tasks.json"

@@ -11,7 +11,7 @@ import subprocess
 import pytest
 
 from tests import settings
-from tests.conftest import HOST, create_task
+from tests.conftest import HOST, batch_yes, create_task, form_yes, put_yes
 
 
 def _tasks(client):
@@ -348,13 +348,13 @@ def test_a_task_moved_to_another_space_is_on_top_there(client, team):
     for t in ("M1", "M2", "M3"):
         _new(client, t, list="team", position="bottom")
     code = {t: _new(client, t, list="dev/code", position="bottom")["id"] for t in ("C1", "C2", "C3", "C4", "C5")}
-    assert client.put(f"/api/tasks/{code['C5']}", json={"list": "team"}, headers=HOST).status_code == 200
+    assert put_yes(client, code['C5'], {"list": "team"}).status_code == 200
     assert _ranked_in(client, "") == ["C5", "M1", "M2", "M3"]
-    resp = client.post("/api/tasks/batch-update", json={"tasks": [{"id": code["C4"], "list": "team"}, {"id": code["C3"], "list": "team"}]}, headers=HOST)
+    resp = batch_yes(client, [{"id": code["C4"], "list": "team"}, {"id": code["C3"], "list": "team"}])
     assert resp.status_code == 200
     assert _ranked_in(client, "") == ["C3", "C4", "C5", "M1", "M2", "M3"]
     # A list that goes to another space takes its tasks on top there, in their order.
-    assert client.post("/tasks/list-for", data={"list": "team", "for": "group:dev"}, headers=HOST).status_code == 302
+    assert form_yes(client, "/tasks/list-for", {"list": "team", "for": "group:dev"}).status_code == 302
     assert _ranked_in(client, "dev") == ["C3", "C4", "C5", "M1", "M2", "M3", "C1", "C2"]
 
 
@@ -412,14 +412,14 @@ def test_a_closed_task_that_changes_its_space_goes_on_top_when_reopened(client, 
     c5, c6 = _tasks(client)["C5"], _tasks(client)["C6"]
     for t in (c5, c6):
         assert client.put(f"/api/tasks/{t['id']}", json={"completed": True}, headers=HOST).status_code == 200
-    assert client.put(f"/api/tasks/{c6['id']}", json={"list": "team"}, headers=HOST).status_code == 200
+    assert put_yes(client, c6['id'], {"list": "team"}).status_code == 200
     _sign_in(client, "bob")
     reopened = client.put(f"/api/tasks/{c6['id']}", json={"completed": False}, headers=HOST).get_json()
     assert reopened["sort_order"] != c6["sort_order"]
     assert _ranked_in(client, "") == ["C6", "M1", "M2"]
     # A list moved to another space takes its closed tasks along, out of its old order.
     _sign_in(client, "alice")
-    assert client.post("/tasks/list-for", data={"list": "dev/code", "for": ""}, headers=HOST).status_code == 302
+    assert form_yes(client, "/tasks/list-for", {"list": "dev/code", "for": ""}).status_code == 302
     resp = client.post("/api/tasks/batch-complete", json={"ids": [c5["id"]], "completed": False}, headers=HOST)
     assert resp.status_code == 200, resp.get_json()
     assert _ranked_in(client, "")[0] == "C5"
@@ -451,7 +451,7 @@ def test_the_next_copy_of_a_task_moved_and_closed_is_on_top_of_its_new_space(cli
     for i in range(8):
         _new(client, f"C{i}", list="dev/code", position="bottom")
     weekly = _new(client, "Weekly", list="dev/code", position="bottom", due_date="2099-01-05", rec_type="weekly", rec_interval=1)
-    resp = client.put(f"/api/tasks/{weekly['id']}", json={"list": "team", **close}, headers=HOST)
+    resp = put_yes(client, weekly['id'], {"list": "team", **close})
     assert resp.status_code == 200, resp.get_json()
     copies = [t for t in client.get("/api/tasks", headers=HOST).get_json() if t.get("spawned_from") == weekly["id"]]
     assert len(copies) == 1 and _space(copies[0]) == ""
@@ -486,7 +486,7 @@ def test_a_closed_task_keeps_its_number_in_its_space_and_loses_it_leaving(client
     assert kept is not None
     assert client.put(f"/api/tasks/{ids['C3']}", json={"list": "dev/code2"}, headers=HOST).status_code == 200
     assert _kept(team, ids["C3"])["sort_order"] == kept
-    resp = client.post("/api/tasks/batch-update", json={"tasks": [{"id": ids["C3"], "list": "dev/code"}, {"id": ids["C4"], "list": "team"}]}, headers=HOST)
+    resp = batch_yes(client, [{"id": ids["C3"], "list": "dev/code"}, {"id": ids["C4"], "list": "team"}])
     assert resp.status_code == 200, resp.get_json()
     assert _kept(team, ids["C3"])["sort_order"] == kept and _kept(team, ids["C4"])["sort_order"] is None
     _sign_in(client, "bob")

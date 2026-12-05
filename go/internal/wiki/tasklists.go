@@ -1805,7 +1805,7 @@ func placeWords(owner Owner) said {
 // (AskError.Digest; a question changed since asks again); tasks given to
 // someone who no longer sees them keep their names and count as no one's
 // (AssigneeGone). Returns the list's address there (ListRef).
-func (wk *Wiki) SetListPlaceOp(user Asker, ref, group, yes string) (string, error) {
+func (wk *Wiki) SetListPlaceOp(user Asker, ref, group, yes, suffix string) (string, error) {
 	wk.TaskFiles.Lock()
 	defer wk.TaskFiles.Unlock()
 	l, to, active, closed, err := wk.listPlaceAsked(user, ref, group, yes)
@@ -1837,7 +1837,7 @@ func (wk *Wiki) SetListPlaceOp(user Asker, ref, group, yes string) (string, erro
 		}
 		paths = append(paths, path...)
 	}
-	if err := wk.TaskFiles.WriteBothLocked(user, active, closed, "Move list #"+l.Name+" to "+placeWords(to).String(), paths...); err != nil {
+	if err := wk.TaskFiles.WriteBothLocked(user, active, closed, "Move list #"+l.Name+" to "+placeWords(to).String()+suffix, paths...); err != nil {
 		return "", err
 	}
 	wk.listFollowsMoved(l.Owner, l.Name, to, l.Name) // followed there too, by who sees it there (ListSince asks the task)
@@ -1911,6 +1911,7 @@ func (wk *Wiki) listPlaceAsked(user Asker, ref, group, yes string) (l ListInfo, 
 type AskError struct {
 	said
 	facts string
+	name  string // what a yes to a move names (Yes): where the task or list goes; "" for other questions
 }
 
 // Text: the question for the user, the key's text with its values.
@@ -1926,6 +1927,11 @@ func (e *AskError) Digest() string { return QuestionDigest(e.digested()) }
 // Confirm: the yes a door sends back to the question, of a move to the
 // name to (ConfirmValue of its text and its facts).
 func (e *AskError) Confirm(to string) string { return ConfirmValue(to, e.digested()) }
+
+// Yes: the yes a door sends back to the question of a task's or a list's
+// move to another space (spaceMoveQuestion), of the name it goes to: the
+// list's address (Confirm of that name).
+func (e *AskError) Yes() string { return e.Confirm(e.name) }
 
 // digested: what Digest is of: the text, and its facts after it.
 func (e *AskError) digested() string {

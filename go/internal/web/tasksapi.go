@@ -28,14 +28,19 @@ import (
 
 // tasksRoute answers a task list API request: a refusal as {"error": …} (400,
 // 403 for a viewer's change to a shared task, 409 for a text someone else
-// changed meanwhile),
+// changed meanwhile), a move to another space that asks first as 409
+// {"error": the question, "confirm": the yes to send back with the same
+// write} (wiki.AskError.Yes),
 // 404, or 503 when a task list file is unreadable (the client retries).
 func tasksRoute(h func(w http.ResponseWriter, r *http.Request) error) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		err := h(w, r)
 		rf, refused := wiki.RefusalOf(err)
+		ask := (*wiki.AskError)(nil)
 		switch {
 		case err == nil:
+		case errors.As(err, &ask):
+			writeJSON(w, http.StatusConflict, map[string]string{"error": ask.Text(), "confirm": ask.Yes()})
 		case errors.Is(err, taskfiles.ErrCorrupt):
 			writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": err.Error()})
 		case refused && (rf.Kind == wiki.RefusedInvalid || rf.Kind == wiki.RefusedReadOnly || rf.Kind == wiki.RefusedConflict):
@@ -1058,6 +1063,13 @@ func (sv *Server) apiBatchUpdate(w http.ResponseWriter, r *http.Request) error {
 		// that changed meanwhile is a conflict, and who a description names
 		// now is logged and told.
 		who, err := sv.wk.ChangeTaskFields(userOf(r), t, change)
+		if ask := (*wiki.AskError)(nil); errors.As(err, &ask) {
+			// A move to another space asks first, task by task: the question
+			// of the first that asks, which task it is, and its yes, nothing
+			// written (tasksRoute's answer, with the id).
+			writeJSON(w, http.StatusConflict, map[string]string{"error": ask.Text(), "confirm": ask.Yes(), "id": id})
+			return nil
+		}
 		if err != nil {
 			return err
 		}

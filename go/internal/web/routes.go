@@ -1691,7 +1691,7 @@ func (sv *Server) listForRoute(w http.ResponseWriter, r *http.Request) {
 	_, group := placeField(r.PostFormValue("for"))
 	// confirm: the yes to the question the dialog put of that place (what
 	// it would take out of others' sight), its digest with it.
-	moved, err := sv.wk.SetListPlaceOp(userOf(r), ref, group, wiki.ConfirmedDigest(r.PostFormValue("confirm"), placeName(group)))
+	moved, err := sv.wk.SetListPlaceOp(userOf(r), ref, group, wiki.ConfirmedDigest(r.PostFormValue("confirm"), placeName(group)), "")
 	if err != nil {
 		// Back with the place alone: the dialog says the refusal or the
 		// question again from it (listMenuOf).

@@ -21,8 +21,9 @@ import (
 // list's address, the ids of the tasks it takes along, where they go),
 // which the yes is to as well, so a yes to one move is none to another;
 // the facts add who loses and who gains it, by name, and both member
-// lists with their roles, as a page's move's do (moveFacts).
-func (wk *Wiki) spaceMoveQuestion(what said, subject string, from, to Owner) *AskError {
+// lists with their roles, as a page's move's do (moveFacts). name: the
+// list's address it goes to, which its yes names (AskError.Yes).
+func (wk *Wiki) spaceMoveQuestion(what said, subject, name string, from, to Owner) *AskError {
 	if wk.Settings().Users == nil {
 		return nil
 	}
@@ -33,6 +34,7 @@ func (wk *Wiki) spaceMoveQuestion(what said, subject string, from, to Owner) *As
 	return &AskError{
 		said:  wk.crossingSaid(f, t, what, false),
 		facts: subject + "\n" + wk.crossingFacts(f, t) + wk.memberFacts(f, t),
+		name:  name,
 	}
 }
 
@@ -60,7 +62,7 @@ func confirmedMove(ask *AskError, confirm, to string) error {
 // confirm is the yes to the question of that move (confirmedMove, to the
 // list's address).
 func (wk *Wiki) taskMoveAsked(t *Task, data JSONObj, to ListInfo) error {
-	ask := wk.spaceMoveQuestion(msgQuoted.With(t.Title), "task "+t.ID+" "+ListRef(t.Owner, t.List)+" "+to.Ref, t.Owner, to.Owner)
+	ask := wk.spaceMoveQuestion(msgQuoted.With(t.Title), "task "+t.ID+" "+ListRef(t.Owner, t.List)+" "+to.Ref, to.Ref, t.Owner, to.Owner)
 	if ask == nil {
 		return nil
 	}
@@ -83,14 +85,14 @@ func (wk *Wiki) taskMoveAsked(t *Task, data JSONObj, to ListInfo) error {
 // list by its name, its yes to the list, its address there and the tasks
 // it takes along.
 func (wk *Wiki) listMoveQuestion(l ListInfo, tasks []*Task, to Owner) *AskError {
-	return wk.spaceMoveQuestion(msgListQuoted.With(l.Name), "list "+l.Ref+" "+ListRef(to, l.Name)+" "+taskIDsOf(tasks, l), l.Owner, to)
+	return wk.spaceMoveQuestion(msgListQuoted.With(l.Name), "list "+l.Ref+" "+ListRef(to, l.Name)+" "+taskIDsOf(tasks, l), ListRef(to, l.Name), l.Owner, to)
 }
 
 // listTasksQuestion: what moving the tasks of the list l (of those tasks)
 // into the list target of another place asks first, as Delete… moves
 // them (spaceMoveQuestion; nil within one place).
 func (wk *Wiki) listTasksQuestion(l, target ListInfo, tasks []*Task) *AskError {
-	return wk.spaceMoveQuestion(msgListTasksQuoted.With(l.Name), "tasks of "+l.Ref+" to "+target.Ref+" "+taskIDsOf(tasks, l), l.Owner, target.Owner)
+	return wk.spaceMoveQuestion(msgListTasksQuoted.With(l.Name), "tasks of "+l.Ref+" to "+target.Ref+" "+taskIDsOf(tasks, l), target.Ref, l.Owner, target.Owner)
 }
 
 // taskIDsOf: the ids of the tasks (of tasks) in the list l, A–Z, by

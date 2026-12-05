@@ -109,6 +109,51 @@ def confirm_of(text: str) -> str:
     return m.group(1) if m else ""
 
 
+def put_yes(client, tid: str, body: dict, **kwargs):
+    """PUT the task tid's fields; where that moves it to another space, which
+    asks first (409 with the question and its confirm), again with the yes,
+    as the browser does once told yes. The last response."""
+    kwargs.setdefault("headers", HOST)
+    resp = client.put(f"/api/tasks/{tid}", json=body, **kwargs)
+    asked = resp.get_json(silent=True) or {}
+    if resp.status_code == 409 and asked.get("confirm"):
+        resp = client.put(f"/api/tasks/{tid}", json={**body, "confirm": asked["confirm"]}, **kwargs)
+    return resp
+
+
+def batch_yes(client, tasks: list, **kwargs):
+    """POST batch-update; each task whose move to another space asks first
+    (409 naming it) is sent again with its yes. The last response."""
+    kwargs.setdefault("headers", HOST)
+    tasks = [dict(t) for t in tasks]
+    for _ in range(len(tasks) + 1):
+        resp = client.post("/api/tasks/batch-update", json={"tasks": tasks}, **kwargs)
+        asked = resp.get_json(silent=True) or {}
+        if resp.status_code != 409 or not asked.get("confirm"):
+            return resp
+        for t in tasks:
+            if t["id"] == asked.get("id"):
+                t["confirm"] = asked["confirm"]
+    return resp
+
+
+def form_yes(client, url: str, data: dict, **kwargs):
+    """POST a list dialog's form (Who sees…, Delete…, Make shared…); where it
+    comes back asking (the dialog with a hidden confirm), again with that
+    yes. The last response."""
+    kwargs.setdefault("headers", HOST)
+    resp = client.post(url, data=data, **kwargs)
+    loc = resp.headers.get("Location", "")
+    if resp.status_code in (302, 303) and loc.startswith("/tasks?list="):
+        body = client.get(loc, **kwargs).get_data(as_text=True)
+        start = body.find(f'<form method="post" action="{url}">')
+        form = body[start:body.find("</form>", start)] if start >= 0 else ""
+        m = re.search(r'name="confirm" value="([^"]*)"', form)
+        if m:
+            resp = client.post(url, data={**data, "confirm": html.unescape(m.group(1))}, **kwargs)
+    return resp
+
+
 def share_choice(body: str, name: str) -> str:
     """The share_to Share… or Make shared… sends for the name it offers
     (the name and its question's digest), "" when it isn't offered."""

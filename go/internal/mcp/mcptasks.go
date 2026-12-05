@@ -525,7 +525,19 @@ func (tl *Tools) taskFields(args jsonobj.Obj, task *wiki.Task) (jsonobj.Obj, err
 		}
 		data.Set("list", strings.TrimLeft(strings.TrimSpace(s), "#"))
 	}
-	for _, f := range []string{"keep", "share", "follow"} {
+	// An assistant whose tool list is from before a move between spaces
+	// was asked: share was its yes.
+	if args.Has("share") {
+		return nil, ToolErr("A move to another space is asked first: call without share, and with confirm once the answer gives one and the user said yes")
+	}
+	if args.Has("confirm") {
+		s, err := strArg(args, "confirm", false)
+		if err != nil {
+			return nil, err
+		}
+		data.Set("confirm", s)
+	}
+	for _, f := range []string{"keep", "follow"} {
 		if args.Has(f) {
 			b, ok := jsonobj.As[bool](args[f])
 			if !ok {
@@ -964,7 +976,7 @@ func (tl *Tools) applyTaskUpdate(u *taskUpdate, user asker.Asker) (*wiki.Task, e
 			data.Set("position", pos.Field())
 		}
 		if task, err = tl.wk.UpdateTask(user, task.ID, data, u.suffix); err != nil {
-			return nil, err
+			return nil, moveHint(err)
 		}
 	case pos != nil && !u.mine:
 		moved, err := tl.wk.ReorderTasks(user, []string{task.ID}, *pos, "Reorder tasks"+u.suffix)
@@ -1194,7 +1206,8 @@ func (tl *Tools) tagBatch(args jsonobj.Obj, b *tasksBatch, found []string, befor
 }
 
 // renameTaskListTool: a list renamed, with its tasks, the pins, and the
-// embeds and links on pages that name it (RenameListOp).
+// embeds and links on pages that name it (RenameListOp); or, where
+// new_name names a space, moved there (moveTaskList).
 func (tl *Tools) renameTaskListTool(args jsonobj.Obj, base string, user asker.Asker) (string, error) {
 	ref, err := strArg(args, "list", true)
 	if err != nil {
@@ -1211,6 +1224,9 @@ func (tl *Tools) renameTaskListTool(args jsonobj.Obj, base string, user asker.As
 	if err != nil {
 		return "", err
 	}
+	if to := wiki.ParseListAddress(name); to.Space != "" {
+		return tl.moveTaskList(args, ref, to, base, suffix, user)
+	}
 	done, err := tl.wk.RenameListOp(user, ref, name, suffix, func(pages []string) error { return tl.checkGuides(args, pages, user) })
 	if err != nil {
 		return "", err
@@ -1220,6 +1236,43 @@ func (tl *Tools) renameTaskListTool(args jsonobj.Obj, base string, user asker.As
 		out += fmt.Sprintf(", %d %s (%s)", len(done.Pages), wiki.Plural(len(done.Pages), "page"), strings.Join(done.Pages, ", "))
 	}
 	return out + ".\n" + base + wiki.ListHref(done.Ref), nil
+}
+
+// moveTaskList: rename_task_list with a new_name that names a space
+// ("recipes/todo", "main/todo"): the list ref moved there under its name,
+// as Who sees… moves a shared list (SetListPlaceOp) and Make shared… a
+// private one (ShareListOp), asked first: confirm is the yes to the
+// question the first try was refused with (moveHint), of the list's
+// address there. Moved and renamed in one call it isn't, nor into a
+// personal space.
+func (tl *Tools) moveTaskList(args jsonobj.Obj, ref string, to wiki.ListAddress, base, suffix string, user asker.Asker) (string, error) {
+	if err := tl.listReached(to.String(), user); err != nil {
+		return "", err
+	}
+	owner, _ := tl.wk.ListSpaceOwner(user, to.Space)
+	if owner.Personal() {
+		return "", ToolErr("A list doesn't move into a personal space: a shared list stays shared")
+	}
+	l, ok := wiki.ResolveList(wiki.CleanList(ref), tl.wk.TaskLists(user))
+	if ok && to.Name != l.Name {
+		return "", ToolErr("Move the list or rename it, not both in one call: new_name " + strconv.Quote(to.Space+"/"+l.Name) + " moves it")
+	}
+	confirm, err := strArg(args, "confirm", false)
+	if err != nil {
+		return "", err
+	}
+	group, _ := owner.Group()
+	yes := wiki.ConfirmedDigest(confirm, wiki.ListRef(owner, to.Name))
+	var moved string
+	if ok && l.Private() {
+		moved, err = tl.wk.ShareListOp(user, ref, group, yes, suffix)
+	} else {
+		moved, err = tl.wk.SetListPlaceOp(user, ref, group, yes, suffix)
+	}
+	if err != nil {
+		return "", moveHint(err)
+	}
+	return fmt.Sprintf("Moved the list %s to %s, with its tasks, in one commit.\n", wiki.CleanList(ref), moved) + base + wiki.ListHref(moved), nil
 }
 
 // createTaskListTool: a new task list in the space space names (main,

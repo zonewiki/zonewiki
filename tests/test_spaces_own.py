@@ -20,7 +20,7 @@ from urllib.parse import urlencode
 import pytest
 
 from tests import settings
-from tests.conftest import HOST
+from tests.conftest import HOST, batch_yes, form_yes, put_yes
 from tests.test_oauth import asking, register
 
 USERS = {name: (f"{name}-pw", f"{name}-token") for name in ("alice", "bob", "carol", "dana", "vera")}
@@ -409,10 +409,10 @@ def test_a_made_space_that_is_no_group_has_lists(client, wiki):
     resp = client.post("/tasks/new-list", data={"name": "seeds", "for": "group:garden"}, headers=HOST)
     assert resp.headers["Location"] == "/tasks?list=garden/seeds", resp.headers["Location"]
     assert client.post("/tasks/new-list", data={"name": "beds"}, headers=HOST).status_code == 302
-    resp = client.post("/tasks/list-for", data={"list": "beds", "for": "group:garden"}, headers=HOST)
+    resp = form_yes(client, "/tasks/list-for", {"list": "beds", "for": "group:garden"})
     assert "for_to=" not in resp.headers["Location"], resp.headers["Location"]
     assert client.post("/tasks/new-list", data={"name": "pots", "private": "1"}, headers=HOST).status_code == 302
-    resp = client.post("/tasks/share-list", data={"list": "private/pots", "for": "group:garden"}, headers=HOST)
+    resp = form_yes(client, "/tasks/share-list", {"list": "private/pots", "for": "group:garden"})
     assert "share_for=" not in resp.headers["Location"], resp.headers["Location"]
     lists = (wiki / "spaces/garden/_tasks/lists.json").read_text()
     assert all(f'"{name}"' in lists for name in ("seeds", "beds", "pots")), lists
@@ -435,7 +435,7 @@ def test_a_list_moved_to_a_space_stays_unnamed_once_renamed(client, wiki):
     which nor where: not by the name it had, nor by its new one."""
     sign_in(client, "carol")
     assert client.post("/tasks/new-list", data={"name": "beds"}, headers=HOST).status_code == 302
-    resp = client.post("/tasks/list-for", data={"list": "beds", "for": "group:dev"}, headers=HOST)
+    resp = form_yes(client, "/tasks/list-for", {"list": "beds", "for": "group:dev"})
     assert "for_to=" not in resp.headers["Location"], resp.headers["Location"]
     resp = client.post("/tasks/rename-list", data={"list": "dev/beds", "new_name": "plots"}, headers=HOST)
     assert "rename_name=" not in resp.headers["Location"], resp.headers["Location"]

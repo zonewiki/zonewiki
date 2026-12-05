@@ -251,7 +251,7 @@ func TestAGeneralMovesNowhere(t *testing.T) {
 	makeGeneral(t, wk, taskmodel.GroupOwner("dev"))
 	makeGeneral(t, wk, taskmodel.SharedOwner)
 	checked := wk.CheckListPlace(AsUser("alice"), "dev/general", "")
-	_, err := wk.SetListPlaceOp(AsUser("alice"), "dev/general", "", "")
+	_, err := wk.SetListPlaceOp(AsUser("alice"), "dev/general", "", "", "")
 	if err == nil || checked == nil || strings.Contains(err.Error(), "changed since") {
 		t.Errorf("check: %v, move: %v", checked, err)
 	}

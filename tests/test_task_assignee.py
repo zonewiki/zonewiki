@@ -8,7 +8,7 @@ import re
 import pytest
 
 from tests import settings
-from tests.conftest import HOST, make_list
+from tests.conftest import HOST, batch_yes, form_yes, make_list, put_yes
 
 USERS = {name: (f"{name}-pw", "") for name in ("alice", "bob", "carol", "dan", "eve")}
 USER_SETTINGS = {"alice": {"role": "admin"}, "carol": {"role": "viewer"}, "dan": {"disabled": "yes"},
@@ -49,6 +49,12 @@ def new(client, **fields):
 
 def put(client, task, **fields):
     return client.put(f"/api/tasks/{task['id']}", json=fields, headers=HOST)
+
+
+def shared_put(client, task, **fields):
+    """put, of a move to another space (a private task into a shared list),
+    with the yes to its question, as the browser sends it once told yes."""
+    return put_yes(client, task["id"], fields)
 
 
 def stored(wiki_dir, task):
@@ -167,10 +173,10 @@ class TestWhoCanBeAssigned:
         assert resp.status_code == 400
         assert "A private task is yours: to give it to bob, put it in a shared list in the same write" in resp.get_json()["error"]
         # Out of its private list it is in her Inbox, private still: no assignee there.
-        resp = put(alice, mine, list="", share=True, assignee="bob")
+        resp = put(alice, mine, list="", assignee="bob")
         assert resp.status_code == 400 and "private task" in resp.get_json()["error"]
         # Shared (into a shared list) and assigned in one write.
-        shared = put(alice, mine, list="team", share=True, assignee="bob").get_json()
+        shared = shared_put(alice, mine, list="team", assignee="bob").get_json()
         assert shared["private"] is False and shared["assignee"] == "bob"
 
     @pytest.mark.parametrize("list_", [None, "", "inbox", "none"])
@@ -194,8 +200,8 @@ class TestWhoCanBeAssigned:
         assert put(alice, mine, assignee="").status_code == 200       # none is what it has
         # An empty assignee on a new one is no assignee.
         assert "assignee" not in new(alice, list=list_, assignee="")
-        # Filed into a shared list (share), it takes one in the same write.
-        filed = put(alice, mine, list="team", share=True, assignee="me").get_json()
+        # Filed into a shared list (said yes to), it takes one in the same write.
+        filed = shared_put(alice, mine, list="team", assignee="me").get_json()
         assert filed["private"] is False and filed["list"] == "team" and filed["assignee"] == "alice"
         assert stored(wiki_dir, mine)["assignee"] == "alice"
 
@@ -473,7 +479,7 @@ class TestMyTasks:
         assert self.titles(team) == ["A2", "I1", "N2", "P1"]
         # An Inbox task filed into a shared list as no one's is the list's:
         # it leaves My tasks (filed without a word of who has it, it is hers).
-        assert put(team, tasks["I1"], list="team", share=True, assignee=None).status_code == 200
+        assert shared_put(team, tasks["I1"], list="team", assignee=None).status_code == 200
         assert self.titles(team) == ["A2", "N2", "P1"]
         assert put(team, tasks["I1"], assignee="me").status_code == 200
         assert self.titles(team) == ["A2", "I1", "N2", "P1"]
@@ -997,29 +1003,29 @@ def test_a_task_shared_is_given_to_who_shares_it_whatever_the_door(alice, wiki_d
     get = lambda title: next(t for t in alice.get("/api/tasks", headers=HOST).get_json() if t["title"] == title)
     events = lambda title: [(e["event"], e.get("to")) for e in get(title)["history"]]
     own = lambda title, **f: alice.post("/api/tasks", json={"title": title, "list": "", **f}, headers=HOST).get_json()
-    # PUT with share (the dialog, an assistant's update_task).
+    # PUT, said yes to (the dialog, an assistant's update_task).
     t = own("By put")
-    assert put(alice, t, list="team", share=True).status_code == 200
+    assert shared_put(alice, t, list="team").status_code == 200
     assert get("By put")["assignee"] == "alice" and events("By put") == [("created", None), ("shared", None), ("assigned", "alice")]
     # … naming someone else, or no one.
     t = own("For bob")
-    assert put(alice, t, list="team", share=True, assignee="bob").status_code == 200
+    assert shared_put(alice, t, list="team", assignee="bob").status_code == 200
     assert get("For bob")["assignee"] == "bob"
     t = own("No one's")
-    assert put(alice, t, list="team", share=True, assignee=None).status_code == 200
+    assert shared_put(alice, t, list="team", assignee=None).status_code == 200
     assert "assignee" not in get("No one's") and events("No one's") == [("created", None), ("shared", None)]
     # A batch.
     t = own("By batch")
-    resp = alice.post("/api/tasks/batch-update", json={"tasks": [{"id": t["id"], "list": "team", "share": True}]}, headers=HOST)
+    resp = batch_yes(alice, [{"id": t["id"], "list": "team"}])
     assert resp.status_code == 200 and get("By batch")["assignee"] == "alice"
     # A private list made shared, and one deleted into a shared list.
     assert make_list(alice, "gifts", private=True, headers=HOST).status_code == 302
     assert make_list(alice, "someday", private=True, headers=HOST).status_code == 302
     own("A gift", list="private/gifts")
     own("Some day", list="private/someday")
-    assert alice.post("/tasks/share-list", data={"list": "private/gifts"}, headers=HOST).status_code == 302
+    assert form_yes(alice, "/tasks/share-list", {"list": "private/gifts"}).status_code == 302
     assert get("A gift")["assignee"] == "alice" and not get("A gift")["private"]
-    assert alice.post("/tasks/delete-list", data={"list": "private/someday", "to": "team", "share": "1"}, headers=HOST).status_code == 302
+    assert form_yes(alice, "/tasks/delete-list", {"list": "private/someday", "to": "team"}).status_code == 302
     assert get("Some day")["assignee"] == "alice" and get("Some day")["list"] == "team"
     # A viewer can't be given tasks, so nothing of theirs is shared by them; a
     # task that stays private has no one.

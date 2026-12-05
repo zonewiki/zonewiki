@@ -207,8 +207,8 @@ func TestChangesNameAListMovedOutOfASpace(t *testing.T) {
 	if _, err := wk.CreateListOp(AsUser("alice"), "devboard", false, false, "dev", ""); err != nil {
 		t.Fatal(err)
 	}
-	_, asked := wk.SetListPlaceOp(AsUser("alice"), "dev/devboard", "", "")
-	if _, err := wk.SetListPlaceOp(AsUser("alice"), "dev/devboard", "", askDigest(t, asked)); err != nil {
+	_, asked := wk.SetListPlaceOp(AsUser("alice"), "dev/devboard", "", "", "")
+	if _, err := wk.SetListPlaceOp(AsUser("alice"), "dev/devboard", "", askDigest(t, asked), ""); err != nil {
 		t.Fatal(err)
 	}
 	said := changesSay(wk, "bob")
@@ -223,8 +223,8 @@ func TestChangesNameAListMovedOutOfASpace(t *testing.T) {
 func TestChangesHideAMoveIntoASpaceWhoseNameIsTakenAgain(t *testing.T) {
 	wk := importOpWiki(t)
 	mustList(t, wk, "alice", "beds", false)
-	_, asked := wk.SetListPlaceOp(AsUser("alice"), "beds", "dev", "")
-	if _, err := wk.SetListPlaceOp(AsUser("alice"), "beds", "dev", askDigest(t, asked)); err != nil {
+	_, asked := wk.SetListPlaceOp(AsUser("alice"), "beds", "dev", "", "")
+	if _, err := wk.SetListPlaceOp(AsUser("alice"), "beds", "dev", askDigest(t, asked), ""); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := wk.RenameListOp(AsUser("alice"), "dev/beds", "plots", ""); err != nil {
@@ -264,8 +264,8 @@ func TestChangesNameADeletedListItsOwnersPinWentWith(t *testing.T) {
 func TestChangesHideARevertedMoveIntoASpace(t *testing.T) {
 	wk := importOpWiki(t)
 	mustList(t, wk, "alice", "beds", false)
-	_, asked := wk.SetListPlaceOp(AsUser("alice"), "beds", "dev", "")
-	if _, err := wk.SetListPlaceOp(AsUser("alice"), "beds", "dev", askDigest(t, asked)); err != nil {
+	_, asked := wk.SetListPlaceOp(AsUser("alice"), "beds", "dev", "", "")
+	if _, err := wk.SetListPlaceOp(AsUser("alice"), "beds", "dev", askDigest(t, asked), ""); err != nil {
 		t.Fatal(err)
 	}
 	sha := strings.TrimSpace(wk.RunGit("rev-parse", "HEAD").Stdout)
