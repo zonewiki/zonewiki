@@ -139,8 +139,9 @@ function orderMoves(order, moved) {
 // `@me` (whoever is signed in) and `@none` (assigned to no one).
 // `list:shop` filters by the list a task is in, by its address
 // (listAddress: `list:recipes/todo`, `list:private/todo`, `list:main/todo`;
-// a plain name is the list of the space `home`, the main space unless
-// given: the space of the page an embed is on; `list:a|b` either,
+// a leading '#' dropped, listWord; a plain name is the list of the space
+// `home`, the main space unless given: the space of the page an embed is
+// on; `list:a|b` either,
 // `-list:shop` not in it, `list:inbox` in no list: the Inbox; `list:none`
 // says the same).
 // Returns { text, tagGroups, excludeTags, importance, assigneeGroups,
@@ -159,7 +160,7 @@ function parseFilter(q, people, home = '') {
   const text = [];
   // from:anna (with users): the tasks anna made; from:me the user's own.
   const fromOf = w => w.replace(/^from:/i, '').split('|').map(n => n.replace(/^@/, '').toLowerCase()).filter(Boolean);
-  const listsOf = w => w.replace(/^list:/i, '').split('|').map(n => n.toLowerCase()).filter(Boolean)
+  const listsOf = w => w.replace(/^list:/i, '').split('|').map(listWord).filter(Boolean)
     .map(n => n === 'inbox' || n === 'none' ? n : listAddress(n, home));
   const partsOf = (w, sigil) => w.split('|').map(t => (t.startsWith(sigil) ? t.slice(1) : t).toLowerCase()).filter(Boolean);
   const tagsOf = w => partsOf(w, '#');
@@ -190,6 +191,11 @@ function parseFilter(q, people, home = '') {
   return { text: text.join(' ').toLowerCase(), tagGroups, excludeTags, importance, assigneeGroups, excludeAssignees, listGroups, excludeLists, fromGroups, excludeFrom, updated, following, people };
 }
 
+// A list word's part as an address is read: lowercase, a leading '#'
+// dropped (a '#' is a tag's, no part of a list's address, as cleanList drops
+// it from a name; ParseTaskFilter in go/internal/wiki/tasksyntax.go).
+const listWord = n => n.toLowerCase().replace(/^#+/, '');
+
 // A list's address (ref) read in the space home ('' or 'main' the main
 // space, 'private' one's own, else a space's name), as a task's `list` and
 // a list choice's `ref` write it where there is no page (ListRefIn in
@@ -219,7 +225,7 @@ function filterAddresses(q, home = '') {
   return (q || '').trim().split(/\s+/).filter(Boolean).map(w => {
     const m = /^(-?list:)(.+)$/i.exec(w);
     if (!m) return w;
-    return m[1] + m[2].split('|').map(n => /^(inbox|none|)$/i.test(n) ? n : listAddress(n, home)).join('|');
+    return m[1] + m[2].split('|').map(listWord).map(n => /^(inbox|none|)$/.test(n) ? n : listAddress(n, home)).join('|');
   }).join(' ');
 }
 

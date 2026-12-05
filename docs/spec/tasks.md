@@ -724,7 +724,7 @@ The **filter field** (`#task-filter-search`, `TasksCore.parseFilter`/`matchesFil
 | `#word` | the tasks with that tag; several `#words` must all match |
 | `#a\|b` | the tasks with either tag |
 | `-#word` | the tasks without that tag (`-#a\|b`: with neither) |
-| `list:shop` | the tasks in that list, by its address (`list:recipes/todo`, `list:private/todo`, `list:main/shop`; a plain name is the main space's, in a page's embed its page's space's: `TasksCore.parseFilter`'s `home`, `data-list-home`); `list:a\|b` either; a list is no tag, so `#shop` doesn't find it |
+| `list:shop` | the tasks in that list, by its address (`list:recipes/todo`, `list:private/todo`, `list:main/shop`; a plain name is the main space's, in a page's embed its page's space's: `TasksCore.parseFilter`'s `home`, `data-list-home`); `list:a\|b` either; a list is no tag, so `#shop` doesn't find it, and a `#` is no part of an address: `list:#shop` is `list:shop`, in the server's filter and the browser's alike |
 | `-list:shop` | the tasks not in it |
 | `list:inbox` | the tasks in no list, the Inbox, as `list:none` says too |
 | `!high` (or `!`), `!low` | the tasks of that importance |

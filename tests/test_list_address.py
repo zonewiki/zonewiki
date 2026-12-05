@@ -15,6 +15,7 @@ import pytest
 from tests import settings
 from tests.conftest import HOST
 from tests.test_privacy import git
+from tests.test_tasks_core import run_core
 
 USERS = {"alice": ("alice-pw", "alice-token"), "bob": ("bob-pw", "bob-token")}
 LISTS = {"todo": "Main todo", "recipes/todo": "Recipes todo", "dev/todo": "Dev todo", "private/todo": "Own todo"}
@@ -204,3 +205,14 @@ def test_no_button_makes_a_list_in_a_space_one_isnt_in(client, wiki):
     assert len(missing) == 3
     assert missing[0] == missing[1].replace("nospace", "recipes") and "<form" not in missing[0]
     assert "<form" in missing[2], "a list bob may make in the main space is offered"
+
+
+def test_a_lists_hash_reads_alike_on_closed_and_in_the_browser(client, wiki):
+    """list:#todo is the list todo, the # being a tag's and no part of an
+    address: the Closed view, which the server filters, and Open, which the
+    browser filters, show the same."""
+    assert run_core("TasksCore.matchesFilter({title: 'x', list: 'todo'}, TasksCore.parseFilter('list:#todo'))") is True
+    for t in client.get("/api/tasks", headers=HOST).get_json():
+        assert client.put(f"/api/tasks/{t['id']}", json={"completed": True}, headers=HOST).status_code == 200
+    closed = client.get("/api/tasks/closed", query_string={"q": "list:#todo", "limit": "50"}, headers=HOST).get_json()["tasks"]
+    assert [t["title"] for t in closed] == ["Main todo"]
