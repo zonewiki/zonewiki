@@ -44,7 +44,8 @@ func partSeed() (open, closed []*Task) {
 // (ReadTasksForWriteLocked; the case runs with every task read too);
 // change: what it does to them, under the lock, Leaves said as the doors
 // say it; openOnly: written as WriteOpenLocked writes; start: not a write
-// but a start's filing (ArchiveOldClosed), which fails no one.
+// but a start's filing (ArchiveOldClosed), which fails no one; reads: the
+// spaces alice only reads in, whose files MayWrite refuses her.
 type partCase struct {
 	name     string
 	ids      []string
@@ -52,6 +53,7 @@ type partCase struct {
 	change   func(f *fixture, active, closed []*Task) ([]*Task, []*Task)
 	openOnly bool
 	start    bool
+	reads    []Owner
 }
 
 // pick: the task id among active and closed.
@@ -343,6 +345,16 @@ func (c partCase) run(t *testing.T, all bool, k int) partRun {
 	}
 	if !c.now.IsZero() {
 		f.now = c.now
+	}
+	if c.reads != nil {
+		f.MayWrite = func(_ asker.Asker, owners ...Owner) error {
+			for _, o := range owners {
+				if slices.Contains(c.reads, o) {
+					return errors.New("only reads in " + o.String())
+				}
+			}
+			return nil
+		}
 	}
 	r.before = f.look(t)
 	if c.start {

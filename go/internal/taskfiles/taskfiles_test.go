@@ -36,7 +36,7 @@ func newStore(t testing.TB, users ...string) *fixture {
 		FolderOwner: keeperOf,
 		Users:       func() []string { return users },
 		Private:     func(user asker.Asker) bool { return slices.Contains(users, user.Name) },
-		MayWrite: func(asks asker.Asker) error {
+		MayWrite: func(asks asker.Asker, _ ...Owner) error {
 			user := asks.Name
 			if user != "" && user == f.viewer {
 				return errors.New("read only")

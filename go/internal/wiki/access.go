@@ -454,6 +454,22 @@ func (wk *Wiki) MayWriteTasks(user Asker) error {
 	return nil
 }
 
+// mayWriteTaskFiles: the task store's MayWrite: user may write task files
+// at all (MayWriteTasks) and, of each of owners, those kept at its place
+// (MayWriteTasksAt): a write that would change a task or a list of a space
+// user only reads is refused whole, however a door came to it.
+func (wk *Wiki) mayWriteTaskFiles(user Asker, owners ...Owner) error {
+	if err := wk.MayWriteTasks(user); err != nil {
+		return err
+	}
+	for _, o := range owners {
+		if err := wk.MayWriteTasksAt(user, wk.OwnerPlace(o)); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // OwnPrivate: slug is a page in user's own private folder (where a new
 // task defaults to private).
 func (wk *Wiki) OwnPrivate(user Asker, slug string) bool { return wk.PlaceOf(slug).Own(wk, user) }

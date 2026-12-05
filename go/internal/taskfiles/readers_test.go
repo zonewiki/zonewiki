@@ -1,0 +1,156 @@
+package taskfiles
+
+import (
+	"errors"
+	"maps"
+	"os"
+	"slices"
+	"strings"
+	"testing"
+	"zonewiki/internal/asker"
+	"zonewiki/internal/taskmodel"
+)
+
+// Writes over partSeed's tasks that change a file of a space alice only
+// reads in (reads): each is refused whole.
+var readerRefused = []partCase{
+	{name: "an edit", ids: []string{"g1"}, reads: []Owner{garden}, change: func(f *fixture, a, c []*Task) ([]*Task, []*Task) {
+		retitle(a, c, "g1")
+		return a, c
+	}},
+	{name: "a comment", ids: []string{"g1"}, reads: []Owner{garden}, change: func(f *fixture, a, c []*Task) ([]*Task, []*Task) {
+		x := pick(a, c, "g1")
+		x.Comments = append(x.Comments, taskmodel.Comment{ID: "k-new", At: "2026-06-01T11:00:00", By: "alice", Text: "Me too"})
+		return a, c
+	}},
+	{name: "an assignment", ids: []string{"g1"}, reads: []Owner{garden}, change: func(f *fixture, a, c []*Task) ([]*Task, []*Task) {
+		pick(a, c, "g1").Assignee = "bob"
+		return a, c
+	}},
+	{name: "a reorder", ids: []string{"o1", "o2"}, reads: []Owner{""}, change: func(f *fixture, a, c []*Task) ([]*Task, []*Task) {
+		i, j := slices.Index(a, pick(a, c, "o1")), slices.Index(a, pick(a, c, "o2"))
+		a[i], a[j] = a[j], a[i]
+		return a, c
+	}},
+	{name: "a reopen", ids: []string{"gc"}, reads: []Owner{garden}, change: func(f *fixture, a, c []*Task) ([]*Task, []*Task) {
+		x := pick(a, c, "gc")
+		x.ClosedAt = ""
+		return append(a, x), slices.DeleteFunc(c, func(t *Task) bool { return t == x })
+	}},
+	{name: "a move into the space", ids: []string{"o1"}, reads: []Owner{garden}, change: func(f *fixture, a, c []*Task) ([]*Task, []*Task) {
+		moveTo(f, a, c, "o1", garden, "beds", nil)
+		return a, c
+	}},
+	{name: "a move out of the space", ids: []string{"g1"}, reads: []Owner{garden}, change: func(f *fixture, a, c []*Task) ([]*Task, []*Task) {
+		moveTo(f, a, c, "g1", "", "board", nil)
+		return a, c
+	}},
+	{name: "a move out of the space, the open ones written", ids: []string{"g1"}, reads: []Owner{garden}, openOnly: true,
+		change: func(f *fixture, a, c []*Task) ([]*Task, []*Task) {
+			moveTo(f, a, c, "g1", yard, "plots", nil)
+			return a, c
+		}},
+	{name: "an edit beside a move into the space", ids: []string{"o1", "o2"}, reads: []Owner{yard}, change: func(f *fixture, a, c []*Task) ([]*Task, []*Task) {
+		retitle(a, c, "o2")
+		moveTo(f, a, c, "o1", yard, "plots", nil)
+		return a, c
+	}},
+}
+
+// A write that would change a task file of a space its writer only reads
+// in is refused while it is planned, before any file is written: the
+// wiki's folder is byte for byte as it was, no file was even begun (no
+// task file, no Moved out written and put back), nothing is committed. Over an edit, a comment, an assignment, a reorder,
+// a reopen, moves into and out of the space, each with the tasks read for
+// the write alone and with every task read.
+func TestAWriteInASpaceOnlyReadIsRefusedWhole(t *testing.T) {
+	for _, c := range readerRefused {
+		for _, all := range []bool{false, true} {
+			r := c.run(t, all, 0)
+			if r.err == nil || r.writes != 0 || r.commits != 0 || !maps.Equal(r.before.bytes, r.after.bytes) {
+				t.Errorf("%s (every task read: %v): err %v, %d files written, %d commits, folder changed: %v",
+					c.name, all, r.err, r.writes, r.commits, !maps.Equal(r.before.bytes, r.after.bytes))
+			}
+		}
+	}
+}
+
+// A write that leaves the files of a space its writer only reads as they
+// are goes through: one of their own tasks, or the main space's, where
+// they read garden too, whatever the write read.
+func TestAWriteBesideASpaceOnlyReadGoesThrough(t *testing.T) {
+	for _, c := range []partCase{
+		{name: "an edit", ids: []string{"o1"}, reads: []Owner{garden}, change: func(f *fixture, a, c []*Task) ([]*Task, []*Task) {
+			retitle(a, c, "o1")
+			return a, c
+		}},
+		{name: "a move between two others", ids: []string{"p1"}, reads: []Owner{garden}, change: func(f *fixture, a, c []*Task) ([]*Task, []*Task) {
+			moveTo(f, a, c, "p1", yard, "plots", nil)
+			return a, c
+		}},
+	} {
+		for _, all := range []bool{false, true} {
+			r := c.run(t, all, 0)
+			if r.err != nil || r.commits != 1 {
+				t.Errorf("%s (every task read: %v): err %v, %d commits", c.name, all, r.err, r.commits)
+			}
+			for rel, raw := range r.before.bytes {
+				if strings.HasPrefix(rel, keptIn(garden)+"/") && r.after.bytes[rel] != raw {
+					t.Errorf("%s: %s changed", c.name, rel)
+				}
+			}
+		}
+	}
+}
+
+// A list's registry is written only where its writer writes: refused in
+// a space they only read; their own registry, which holds their pins, is
+// theirs to write all the same.
+func TestListsOfASpaceOnlyReadAreRefused(t *testing.T) {
+	f := groupsStore(t)
+	ops := taskmodel.SpaceOwner("ops")
+	f.MayWrite = func(_ asker.Asker, owners ...Owner) error {
+		if slices.Contains(owners, ops) {
+			return errors.New("only reads in ops")
+		}
+		return nil
+	}
+	before, _ := os.ReadFile(f.ListsPath(ops))
+	f.Lock()
+	defer f.Unlock()
+	if _, err := f.WriteListsLocked(asker.User("alice"), ops, &Registry{}); err == nil {
+		t.Error("alice wrote the lists of a space she only reads")
+	}
+	if after, _ := os.ReadFile(f.ListsPath(ops)); string(after) != string(before) {
+		t.Errorf("a refused write changed the lists: %q", after)
+	}
+	if _, err := f.WriteListsLocked(asker.User("alice"), "alice", &Registry{Pinned: []string{"@ops/hiring"}, PinsSet: true}); err != nil {
+		t.Errorf("alice's own pins: %v", err)
+	}
+}
+
+// Without its MayWrite the store writes nothing (never: everyone may),
+// and a MayWrite that fails refuses.
+func TestNoMayWriteRefuses(t *testing.T) {
+	for name, may := range map[string]func(asker.Asker, ...Owner) error{
+		"unset": nil,
+		"fails": func(asker.Asker, ...Owner) error { return errors.New("unknown") },
+	} {
+		f := newStore(t, "alice")
+		f.MayWrite = may
+		f.Lock()
+		if err := f.WriteOpenLocked(asker.User("alice"), []*Task{task("a", "", "")}, "x"); err == nil {
+			t.Errorf("%s: a write went through", name)
+		}
+		if err := f.WriteBothLocked(asker.User("alice"), []*Task{task("a", "", "")}, nil, "x"); err == nil {
+			t.Errorf("%s: a write of both went through", name)
+		}
+		if _, err := f.WriteListsLocked(asker.User("alice"), "alice", &Registry{}); err == nil {
+			t.Errorf("%s: a write of the lists went through", name)
+		}
+		f.Unlock()
+		if len(f.commits) != 0 || f.text(t, "_tasks/tasks.json") != "" || f.text(t, "spaces/~/alice/_tasks/lists.json") != "" {
+			t.Errorf("%s: something was written: %q", name, f.commits)
+		}
+	}
+}

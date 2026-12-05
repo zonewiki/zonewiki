@@ -304,15 +304,16 @@ func (s *Store) ReadListsStrict(owner Owner) (*Registry, error) {
 	return r.own(owner), nil
 }
 
-// WriteListsLocked writes owner's registry for user (who must be allowed
-// to write, and to write owner's files: the shared ones or their own);
+// WriteListsLocked writes owner's registry for user (whose files owner's
+// are, Owners, and who writes there, MayWrite: a user's own registry,
+// which holds their pins, is theirs to write wherever they only read);
 // returns the paths of the files that changed, for the commit.
 func (s *Store) WriteListsLocked(user asker.Asker, owner Owner, r *Registry) ([]string, error) {
-	if err := s.MayWrite(user); err != nil {
-		return nil, err
-	}
 	if !slices.Contains(s.Owners(user), owner) {
 		return nil, errors.New("tasks: the lists of " + owner.String() + " in a write by " + user.Name)
+	}
+	if err := s.mayWrite(user, owner); err != nil {
+		return nil, err
 	}
 	return s.WriteListsOf(owner, r)
 }

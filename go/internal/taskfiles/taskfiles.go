@@ -76,9 +76,12 @@ type Store struct {
 	// NoTasks: user sees no task at all (a public wiki's visitor); nil: no
 	// such user. Every read asks (Owners), so nothing above it can forget to.
 	NoTasks func(user asker.Asker) bool
-	// MayWrite: nil when user may write the task files, else why not (a
-	// viewer). Every write asks, so nothing above it can forget to.
-	MayWrite func(user asker.Asker) error
+	// MayWrite: nil when user may write the task files of each of owners
+	// (none: any task file at all), else why not (a viewer; one who only
+	// reads in an owner's space). Every write asks, so nothing above it can
+	// forget to: of the owners whose files it changes once it has planned
+	// them, before it writes any (mayWritePlanned). nil: nobody writes.
+	MayWrite func(user asker.Asker, owners ...Owner) error
 	// Shared: user reads and writes the shared lists and tasks (with users,
 	// they are in the main space); nil: everyone does. Never asked for
 	// Everyone, which reads every owner's.
@@ -1428,7 +1431,8 @@ func (s *Store) byOwner(user asker.Asker, tasks []*Task) (map[Owner][]*Task, err
 	return out, nil
 }
 
-// planned: a file a write writes and the tasks it is to hold. stays: it
+// planned: a file a write writes, of owner's, and the tasks it is to
+// hold. stays: it
 // is kept when it holds none (an owner's own tasks.json and closed.json),
 // where another file is removed, its folder too when nothing else is in
 // it; create: it is written so even where it isn't there (the shared
@@ -1438,6 +1442,7 @@ func (s *Store) byOwner(user asker.Asker, tasks []*Task) (map[Owner][]*Task, err
 // holds the same tasks is left as it is, unless the write reformats.
 type planned struct {
 	path                  string
+	owner                 Owner
 	tasks                 []*Task
 	stays, create, closed bool
 }
@@ -1490,7 +1495,7 @@ func (s *Store) planOpen(who asker.Asker, owner Owner, tasks []*Task, create boo
 	out := make([]planned, len(order))
 	for i, d := range order {
 		own := d == s.Dir(owner)
-		out[i] = planned{path: openIn(d), tasks: in[d], stays: own, create: own && create && owner.Shared()}
+		out[i] = planned{path: openIn(d), owner: owner, tasks: in[d], stays: own, create: own && create && owner.Shared()}
 	}
 	return emptiesLast(out)
 }
@@ -1545,7 +1550,7 @@ func (s *Store) planClosed(who asker.Asker, owner Owner, closed []*Task) ([]plan
 	order = append(fresh, order...)
 	out := make([]planned, len(order))
 	for i, p := range order {
-		out[i] = planned{path: p, tasks: in[p], stays: p == closedIn(s.Dir(owner)), closed: true}
+		out[i] = planned{path: p, owner: owner, tasks: in[p], stays: p == closedIn(s.Dir(owner)), closed: true}
 	}
 	return emptiesLast(out), nil
 }
@@ -1560,7 +1565,9 @@ func emptiesLast(files []planned) []planned {
 }
 
 // writeLocked writes the open tasks and, withClosed, every closed task,
-// each into its owner's files (plan); the paths written. The rule of every
+// each into its owner's files (plan); the paths written. It is refused
+// whole, before anything of it is written, where user doesn't write in a
+// space whose files it changes (mayWritePlanned). The rule of every
 // task write: **one that fails part way leaves a task in two files at
 // worst, never in none** (writePlanned); the space a task leaves keeps it
 // under Moved out as its file had it, written before the first task file
@@ -1570,15 +1577,18 @@ func emptiesLast(files []planned) []planned {
 // the write read (scope), so an ordinary edit reads and writes its own
 // file alone.
 func (s *Store) writeLocked(user asker.Asker, active, closed []*Task, withClosed bool) ([]string, error) {
+	files, err := s.plan(user, active, closed, withClosed)
+	if err == nil {
+		err = s.mayWritePlanned(user, files)
+	}
+	if err != nil {
+		return nil, err
+	}
 	kept, back, err := s.leave(user, active, closed)
 	if err != nil {
 		return nil, err
 	}
-	files, err := s.plan(user, active, closed, withClosed)
-	var changed []string
-	if err == nil {
-		changed, err = s.writePlanned(files, slices.Concat(active, closed), false)
-	}
+	changed, err := s.writePlanned(files, slices.Concat(active, closed), false)
 	if err != nil && len(changed) == 0 && back != nil {
 		back()
 		return nil, err
@@ -1646,13 +1656,63 @@ func (s *Store) writePlanned(files []planned, tasks []*Task, reformat bool) (cha
 	return changed, nil
 }
 
+// mayWritePlanned: user may write the files of each owner whose files
+// (planned) the write changes (MayWrite; due says which do), asked before
+// any of them is written: a write that would change one of a space user
+// doesn't write in is refused whole, and one that leaves it as it is (a
+// change of their own tasks, where they also read another's) is not.
+func (s *Store) mayWritePlanned(user asker.Asker, files []planned) error {
+	var owners []Owner
+	for _, f := range files {
+		if slices.Contains(owners, f.owner) || holds(f.path, f.tasks) {
+			continue
+		}
+		raw, rerr := os.ReadFile(f.path)
+		if _, write, err := due(f, raw, rerr, f.tasks, false); err != nil {
+			return err
+		} else if write {
+			owners = append(owners, f.owner)
+		}
+	}
+	return s.mayWrite(user, owners...)
+}
+
+// mayWrite: MayWrite, refused where it isn't set.
+func (s *Store) mayWrite(user asker.Asker, owners ...Owner) error {
+	if s.MayWrite == nil {
+		return errors.New("tasks: nobody may write the task files")
+	}
+	return s.MayWrite(user, owners...)
+}
+
+// due: what writing the file f with tasks does, where it holds raw (rerr:
+// why it couldn't be read): write is false where it does nothing, and
+// text "" where it removes the file (planned: it is to hold none).
+func due(f planned, raw []byte, rerr error, tasks []*Task, reformat bool) (text string, write bool, err error) {
+	switch {
+	case len(tasks) == 0 && !f.stays:
+		return "", rerr == nil, nil
+	case errors.Is(rerr, os.ErrNotExist) && len(tasks) == 0 && !f.create:
+		return "", false, nil // no file for no tasks
+	}
+	if text, err = taskmodel.Encode(tasks); err != nil {
+		return "", false, err
+	}
+	same := rerr == nil && (string(raw) == text || f.closed && !reformat && sameTasks(raw, text))
+	return text, !same, nil
+}
+
 // writePlannedFile writes the file f with tasks, where it held old
 // (peekFile's), unless it holds them already, or removes it where it is
 // to hold none (planned); changed with its path when it did.
 func (s *Store) writePlannedFile(changed []string, f planned, old, tasks []*Task, reformat bool) ([]string, error) {
 	raw, rerr := os.ReadFile(f.path)
+	text, write, err := due(f, raw, rerr, tasks, reformat)
+	if err != nil {
+		return changed, err
+	}
 	if len(tasks) == 0 && !f.stays {
-		if rerr == nil && os.Remove(f.path) == nil {
+		if write && os.Remove(f.path) == nil {
 			forget(f.path)
 			s.note(f.path, old, nil)
 			changed = appendNew(changed, f.path)
@@ -1660,14 +1720,7 @@ func (s *Store) writePlannedFile(changed []string, f planned, old, tasks []*Task
 		_ = os.Remove(filepath.Dir(f.path)) // a list's folder, when nothing else is in it
 		return changed, nil
 	}
-	if errors.Is(rerr, os.ErrNotExist) && len(tasks) == 0 && !f.create {
-		return changed, nil // no file for no tasks
-	}
-	text, err := taskmodel.Encode(tasks)
-	if err != nil {
-		return changed, err
-	}
-	if rerr == nil && (string(raw) == text || f.closed && !reformat && sameTasks(raw, text)) {
+	if !write {
 		return changed, nil
 	}
 	if err := s.writeFile(f.path, tasks, text); err != nil {
@@ -1718,7 +1771,7 @@ func (s *Store) CommitFiles(user asker.Asker, message string, changed []string) 
 // committed by user; also: files written with them (a list's registry)
 // that belong in that commit.
 func (s *Store) WriteOpenLocked(user asker.Asker, tasks []*Task, message string, also ...string) error {
-	if err := s.MayWrite(user); err != nil {
+	if err := s.mayWrite(user); err != nil {
 		return err
 	}
 	changed, err := s.writeLocked(user, tasks, nil, false)
@@ -1763,7 +1816,7 @@ func (s *Store) WriteBothThen(user asker.Asker, active, closed []*Task, message 
 
 // writeBoth: WriteBothCommitted, with WriteBothThen's then (nil: none).
 func (s *Store) writeBoth(user asker.Asker, active, closed []*Task, message string, then func() ([]string, error), also []string) (sha string, err error) {
-	if err := s.MayWrite(user); err != nil {
+	if err := s.mayWrite(user); err != nil {
 		return "", err
 	}
 	changed, err := s.writeLocked(user, active, closed, true)

@@ -34,7 +34,7 @@ func (wk *Wiki) newTaskStore() *taskfiles.Store {
 		Private:     wk.hasPrivate,
 		NoTasks:     func(user Asker) bool { return user.Name == Visitor },
 		Shared:      func(user Asker) bool { return wk.seesTasksAt(user, wk.OwnerPlace(taskmodel.SharedOwner)) },
-		MayWrite:    wk.MayWriteTasks,
+		MayWrite:    wk.mayWriteTaskFiles,
 		Groups:      wk.taskSpaces,
 		Commit:      wk.commitTasks,
 		Carry:       wk.carryTaskFiles,
