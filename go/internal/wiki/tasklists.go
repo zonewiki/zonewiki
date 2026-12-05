@@ -1120,7 +1120,7 @@ type listRenamePlan struct {
 	pins   []Owner          // whose registries name it: its place's, and theirs who see it (their pins)
 	regs   map[Owner]*taskfiles.Registry
 	check  []func(pages []string) error // a door's own, asked before anything is written (writeListRefs)
-	moved  *movedOut // its space's Moved out, what it kept of the list listed under the new name (nil: nothing to write)
+	moved  *movedOut                    // its space's Moved out, what it kept of the list listed under the new name (nil: nothing to write)
 	Tasks  []listRenameTasks
 	Pages  []listRenamePage
 	Done   *listRename
