@@ -1139,6 +1139,31 @@ func TestMoveToSpacesHookRefuses(t *testing.T) {
 	}
 }
 
+// A move due in a wiki whose last commit is an earlier move's, by its
+// subject (the host put a group's folder back into groups/ right after
+// the upgrade, never committed, and asked for the move): that commit is
+// no commit of this move, which commits the folder and its links.
+func TestMoveToSpacesCountsNoCommitFromBefore(t *testing.T) {
+	t.Parallel()
+	wk := oldLayoutWiki(t)
+	if _, err := startMove(t, wk); err != nil {
+		t.Fatal(err)
+	}
+	writeWikiFiles(t, wk, "", "groups/dev/again.md", "# Again\n\n[[groups/dev/roadmap]]\n")
+	if err := os.WriteFile(wk.spacesDue(), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := startMove(t, wk); err != nil {
+		t.Fatal(err)
+	}
+	if got := gitOut(wk, "status", "--porcelain", "--untracked-files=all"); got != "" {
+		t.Errorf("left uncommitted: %s", got)
+	}
+	if got := fileText(t, filepath.Join(wk.Cfg.Data, "spaces/dev/again.md")); !strings.Contains(got, "[[spaces/dev/roadmap]]") {
+		t.Errorf("the link isn't re-pointed: %s", got)
+	}
+}
+
 // A repository the host made (git init) and never committed in: the move
 // is its first commit after the start's own.
 func TestMoveToSpacesUnbornHead(t *testing.T) {

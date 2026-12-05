@@ -574,7 +574,7 @@ func (wk *Wiki) commitSpacesMove(m *spacesMove, i int) error {
 	}
 	// The commit made is the move's, by its hash: a start killed after it
 	// finds it there whatever changed since.
-	if head := wk.headCommit(); head.subject == c.message {
+	if head := wk.headCommit(); m.madeBySubject(head, c.message) {
 		*c.noted = head.sha
 		if err := wk.writeSpacesJournal(m); err != nil {
 			Logf("%s can't be written (%v): the next start finds the move's commit by its message", wk.spacesJournal(), err)
@@ -597,6 +597,14 @@ const (
 // no page is. By its subject alone: one of a user's own that says just
 // that can't be undone either, which loses nothing.
 func repointedAtUpgrade(subject string) bool { return subject == spacesLinksMessage }
+
+// madeBySubject: head, the last commit, is the move's commit whose
+// message is message by its subject: it says that, and isn't the last
+// commit before the move began (Base: an earlier move's, a user's own
+// that says the same).
+func (m *spacesMove) madeBySubject(head struct{ sha, subject string }, message string) bool {
+	return head.subject == message && head.sha != m.Base
+}
 
 // headCommit: the last commit's hash and subject ("" for none).
 func (wk *Wiki) headCommit() struct{ sha, subject string } {
@@ -659,7 +667,8 @@ func (m *spacesMove) logSpacesMoved() {
 // format 2 and holds nothing of the old folders (headIsMoved); and it, or
 // a later one of the move's, is there by its hash when the journal has it
 // (an ancestor of the last commit), or is the last one by its message (a
-// start killed between the commit and the journal's note of it); else,
+// start killed between the commit and the journal's note of it), if that
+// isn't the last one from before the move (madeBySubject); else,
 // the commits before it made, by what lies on disk: git status shows
 // nothing of what it commits (spacesCommits: the folders, .zone-format
 // and the tasks' files moved; the pages and the task files; what git
@@ -671,9 +680,9 @@ func (wk *Wiki) spacesCommitted(m *spacesMove, i int) bool {
 	if !wk.headIsMoved(m) {
 		return false
 	}
-	cs, head := wk.spacesCommits(m), wk.headCommit().subject
+	cs, head := wk.spacesCommits(m), wk.headCommit()
 	for _, c := range cs[i:] {
-		if *c.noted != "" && wk.RunGit("merge-base", "--is-ancestor", *c.noted, "HEAD").Code == 0 || head == c.message {
+		if *c.noted != "" && wk.RunGit("merge-base", "--is-ancestor", *c.noted, "HEAD").Code == 0 || m.madeBySubject(head, c.message) {
 			return true
 		}
 	}
@@ -693,13 +702,13 @@ func (wk *Wiki) spacesCommitted(m *spacesMove, i int) bool {
 }
 
 // spacesLinked: the links' commit is in the history and not taken back:
-// by its hash, or the last commit by its message. A start that finds it
-// only finishes the move (what changed since is no part of it); without
+// by its hash, or the last commit by its message (madeBySubject). A start
+// that finds it only finishes the move (what changed since is no part of it); without
 // it the steps are done again, which a commit with nothing to commit (no
 // link re-pointed) or one made by hand leaves as they are.
 func (wk *Wiki) spacesLinked(m *spacesMove) bool {
 	return wk.headIsMoved(m) && (m.Linked != "" && wk.RunGit("merge-base", "--is-ancestor", m.Linked, "HEAD").Code == 0 ||
-		wk.headCommit().subject == spacesLinksMessage)
+		m.madeBySubject(wk.headCommit(), spacesLinksMessage))
 }
 
 // spacesPagesWritten: each page with a new text holds it, or is kept.

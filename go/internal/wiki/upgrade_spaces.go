@@ -58,7 +58,7 @@ const spacesFormat = 2
 // _tasks/files/ (TaskFiles: the task's id → the folder in spaces/ its
 // files go to, with its task: taskFilesToSpaces), and the move's two
 // commits once each is made (Commit, the folders moved; Linked, the links:
-// spacesCommits). And,
+// spacesCommits), and the last commit before it began (Base). And,
 // worked out each time: what it leaves where it is (left: what no user's
 // or group's folder can be; stays: what a wiki taken for one in the layout
 // of spaces/ has there; becomes: whose what lies in such a wiki's spaces/
@@ -75,6 +75,7 @@ type spacesMove struct {
 	Spaces       map[string][]string  `json:"spaces"`
 	Commit       string               `json:"commit,omitempty"`
 	Linked       string               `json:"linked,omitempty"`  // the second commit, the links re-pointed (spacesCommits)
+	Base         string               `json:"base,omitempty"`    // the last commit before the move began: none of its commits (madeBySubject)
 	Upgrade      bool                 `json:"upgrade,omitempty"` // begun by a start that read a format before spacesFormat
 	TaskFiles    map[string]string    `json:"task_files,omitempty"`
 	Lists        []string             `json:"lists,omitempty"`       // the pages whose list names it names by their addresses (upgrade_listnames.go)
@@ -311,6 +312,7 @@ func (wk *Wiki) moveToSpaces(format int) (int, error) {
 		if err := wk.saveFormerDrafts(m); err != nil {
 			return format, err
 		}
+		m.Base = wk.headCommit().sha
 		if err := wk.writeSpacesJournal(m); err != nil {
 			return format, fmt.Errorf("the users' and groups' folders can't move from private/ and groups/ into spaces/: %s can't be written (%v); "+
 				"nothing is moved", wk.spacesJournal(), err)
