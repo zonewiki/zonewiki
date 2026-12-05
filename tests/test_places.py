@@ -28,7 +28,7 @@ from urllib.parse import unquote
 import pytest
 
 from tests import said as say
-from tests import settings, test_group_pages, test_main_space, test_privacy
+from tests import layout, settings, test_group_pages, test_main_space, test_privacy
 from tests.conftest import HOST, notes_zip
 from tests.test_privacy import (COMMENT_ID, DIARY, DONE_ID, HER_TASKS, INBOX_ID, NOTE, OLD_ID, QUERY, SECRET, SNEAK,
                                 TASK_ID, git)
@@ -591,14 +591,36 @@ class EndedSpacePlace(SpacePlace):
     it stood (alice owns it, the group crew, carol's, writes in it). Its
     pages lie there still, as pages put into its folder by hand would: bob
     and dana, an admin, are as outside it as before, and alice and carol,
-    who read it, change nothing of it through any door (closed)."""
+    who read it, change nothing of it through any door (closed). It keeps
+    a task in its list beds, with a file of the task's: a task's files are
+    the task's place's, ended with it."""
 
     name = "ended"
     outsiders = ("bob", "dana")
     closed = ("alice", "carol")     # its members, who read it and change nothing
+    task = "e0ded000-0000-4000-8000-000000000001"
+    writes = GroupsPlace.writes + [
+        ("POST /api/upload", "POST", "/api/upload", {"data": lambda: {"file": (BytesIO(b"x"), "photo.png"),
+                                                                      "task": EndedSpacePlace.task, "overwrite": "1"}}),
+        ("POST /api/upload", "POST", "/api/upload", {"data": lambda: {"file": (BytesIO(b"x"), "new.png"),
+                                                                      "task": EndedSpacePlace.task}}),
+    ]
+    mcp_writes = GroupsPlace.mcp_writes + [
+        ("upload_file", {"filename": "new.txt", "text": "Written", "page": task}),
+        ("upload_file", {"filename": "photo.png", "text": "Written", "page": task[:8]}),     # its short id
+    ]
 
     def wiki(self, git_wiki_dir, monkeypatch):
         wiki = super().wiki(git_wiki_dir, monkeypatch)
+        folder = layout.space("dev")
+        (wiki / layout.list_dir(folder, "beds")).mkdir(parents=True)
+        (wiki / layout.lists_file(folder)).write_text('{\n  "lists": [\n    {"name": "beds"}\n  ]\n}\n')
+        (wiki / layout.tasks_file(folder, "beds")).write_text(
+            json.dumps([{**P.private_task(self.task, "Water"), "list": "beds", "tags": []}], indent=2) + "\n")
+        (wiki / layout.task_upload(folder, self.task)).mkdir(parents=True)
+        (wiki / layout.task_upload(folder, self.task, "photo.png")).write_bytes(b"the task's")
+        git(wiki, "add", "-A")
+        git(wiki, "commit", "-q", "-m", "The space's task")
         (wiki / ".zone/spaces/dev").write_text("members = alice:owns, @crew\nended = yes\n")
         return wiki
 
@@ -709,11 +731,14 @@ def test_the_connections_are_alices_and_reach_what_they_were_given(client, git_w
 
 def test_the_ended_space_is_its_members_to_read(client, git_wiki_dir, monkeypatch):
     """The ended space's probes ask something: its members read its pages
-    (as alice reads its diary), and who was outside it doesn't."""
+    (as alice reads its diary) and its task's file, and who was outside it
+    doesn't."""
     ENDED_PLACE.wiki(git_wiki_dir, monkeypatch)
     for who, sees in (("alice", True), ("carol", True), ("bob", False), ("dana", False)):
         sign_in(client, ENDED_PLACE, who)
         assert (client.get(f"/page/{G.DIARY}", headers=HOST).status_code == 200) == sees, who
+        file = client.get(f"/_tasks/files/{ENDED_PLACE.task}/_assets/photo.png", headers=HOST)
+        assert (file.status_code == 200 and file.data == b"the task's") == sees, who
 
 
 def test_the_probes_are_aimed_at_the_group():
