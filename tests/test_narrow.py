@@ -901,11 +901,12 @@ def test_a_move_says_where_it_went_only_to_who_sees_both_spaces(client, wiki):
     assert "spaces/dev" not in bob and "a group" not in bob and OUT in bob and IN not in bob, bob
     assert "spaces/ops" not in carol and "a group" not in carol and IN in carol and OUT not in carol, carol
     for door in ("changes", "changes?watched=1"):
-        assert [OUT, '<span class="hist-by">alice</span> <span class="changes-assistant"'] in [[w, h.split(" title=")[0]] for w, h in said["bob"][door]], said["bob"][door]
+        # Who moved it, but not through what: the assistant is the commit's word too.
+        assert (OUT, '<span class="hist-by">alice') in said["bob"][door], said["bob"][door]
     assert said["bob"]["history spaces/ops/run"][1][0].startswith(OUT), said["bob"]
     assert said["carol"]["history spaces/dev/run"][1][-1].startswith(IN), said["carol"]
-    assert said["bob"]["tool spaces/ops/run"].split(" | ")[3].startswith(OUT + " (by alice through"), said["bob"]
-    assert said["carol"]["tool changes {}"].split(" | ")[2].startswith(IN + " (by alice through"), said["carol"]
+    assert said["bob"]["tool spaces/ops/run"].split(" | ")[3] == OUT + " (by alice)", said["bob"]
+    assert said["carol"]["tool changes {}"].split(" | ")[2] == IN + " (by alice)", said["carol"]
     assert sha[:7] not in json.dumps(said["erin"]) and said["erin"]["tool changes {}"] == ""
     alice = json.dumps(said["alice"], ensure_ascii=False)
     assert SUMMARY in alice and SOURCE in alice and OUT not in alice and IN not in alice
@@ -1160,6 +1161,23 @@ def test_a_hand_made_merge_is_told_in_zonewikis_words_in_a_pages_history(client,
     tool = mcp(client, "erin", "history", slug="plans")
     assert "ocelot" not in hist and "ocelot" not in tool, tool
     assert "| Update plans" in tool, tool
+
+
+def test_a_hand_made_assistant_trailer_is_no_part_of_zonewikis_words(client, wiki):
+    """A commit made in git moves run from ops to dev, its Assistant
+    trailer holding words: bob, in ops alone, is told the move in
+    Zonewiki's words, and reads no assistant of it either: not in the
+    list, nor among the assistants Changes filters by."""
+    git(wiki, "mv", "spaces/ops/run.md", "spaces/dev/run.md")
+    git(wiki, "commit", "-qm", "Away", "-m", "Assistant: ocelot to dev")
+    web = review_changes(client, "bob")
+    tool = mcp(client, "bob", "history")
+    assert changes_what(web)[0] == OUT, changes_what(web)
+    assert "ocelot" not in web and "ocelot" not in tool, [l for l in tool.splitlines() if "Moved" in l]
+    sha = git(wiki, "log", "-1", "--format=%h")
+    assert sha not in mcp(client, "bob", "history", assistant="ocelot to dev")
+    assert OUT not in changes_what(review_changes(client, "bob", "?assistant=1"))
+    assert "ocelot" not in review_changes(client, "bob")
 
 
 def test_a_link_to_a_page_that_isnt_there_offers_its_space_where_she_writes(client, wiki):

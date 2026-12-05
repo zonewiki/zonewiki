@@ -266,10 +266,10 @@ func (wk *Wiki) WikiChanges(user Asker, of ChangesOf, limit int) []LogEntry {
 	}
 	see := shown
 	keep := func(e LogEntry) bool {
-		// The source a reader is told, as commitSaid tells it: none of a
-		// commit they don't see all of.
-		if of.Outside && !wk.seesWhole(user, e.Sha, e.all()) {
-			e.Source = ""
+		// Who made it through what and its source, as commitSaid tells
+		// them: none of a commit they don't see all of.
+		if (of.Assistant || of.Via != "" || of.Outside) && !wk.seesWhole(user, e.Sha, e.all()) {
+			e.CommitMark = CommitMark{}
 		}
 		return of.takes(e.Author, e.CommitMark) &&
 			!(of.Sharing && (e.Hidden > 0 || slices.ContainsFunc(e.Outside, func(c FileChange) bool { return !shown(e.Sha, c.Path) })))
@@ -373,7 +373,7 @@ func movedOutMessage(what string) string {
 // the same (HideNames: with them those of unlisted, the files a list of
 // the watched pages leaves out). Anyone else, and anyone of a commit
 // whose files aren't known, reads Zonewiki's words alone, never its
-// committer's: no subject, body or source (m.Source is cleared),
+// committer's: no subject, body, source or assistant (m is cleared),
 // worked out from the files they see alone (partSaid; rn: what the
 // commits of the list renamed), so what they read doesn't depend on the
 // commit's shape or on what it holds where they don't see, tasks' files
@@ -386,7 +386,7 @@ func (wk *Wiki) commitSaid(user Asker, sha, msg string, m *CommitMark, split com
 	if !split.told() {
 		return wk.hideCommitNames(user, sha, msg, unlisted)
 	}
-	m.Source = ""
+	*m = CommitMark{}
 	return wk.partSaid(sha, split.seen, split.hidden, rn)
 }
 
@@ -433,9 +433,9 @@ func (s commitSplit) asksRenames() bool {
 	})
 }
 
-// seesWhole: user reads the commit as written, its source too
-// (commitSaid): they see every one of its files (changes; none: not
-// known, so not seen whole).
+// seesWhole: user reads the commit as written, who made it through what
+// and its source too (commitSaid): they see every one of its files
+// (changes; none: not known, so not seen whole).
 func (wk *Wiki) seesWhole(user Asker, sha string, changes []FileChange) bool {
 	return !wk.splitSeen(user, sha, changes, nil).told()
 }
