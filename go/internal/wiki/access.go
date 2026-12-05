@@ -418,7 +418,7 @@ func (wk *Wiki) MayWriteTasksAt(user Asker, p Place) error {
 // MayWriteTasks: user may write the task files: anyone but a visitor, a
 // viewer and an asker that only reads (ChangesNothing). Asked where there
 // is no place to ask with: by the task store at every write
-// (writeOpenLocked, writeBothLocked), which writes the files of several
+// (WriteOpenLocked, WriteBothLocked), which writes the files of several
 // owners at once, so no route or tool changes a task for a viewer, whatever
 // it does; and by a door before it knows which tasks or list it writes.
 func (wk *Wiki) MayWriteTasks(user Asker) error {

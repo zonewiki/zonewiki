@@ -226,18 +226,6 @@ func (s *Store) leave(user asker.Asker, active, closed []*Task) ([]string, func(
 	return s.Leave(user, left)
 }
 
-// leftBack: a write whose task files failed (err) before any was written
-// (wrote none past kept, what leave wrote) leaves nothing kept of a task
-// that didn't leave: what leave wrote is put back (back) and not committed.
-// The paths to commit.
-func leftBack(err error, kept, changed []string, back func()) []string {
-	if err == nil || back == nil || len(changed) > len(kept) {
-		return changed
-	}
-	back()
-	return changed[len(kept):]
-}
-
 // heldNow: the task id as owner's files hold it now (a copy, its Owner
 // owner), looked for in the list's folder first, then in every other of
 // owner's; nil where none holds it.
@@ -1250,7 +1238,7 @@ func (s *Store) ClosedYears(user asker.Asker, in func(*Task) bool) []string {
 // ---- reading for a write ----
 
 // readClosedAllStrict: every closed task of owner's, the archives
-// first, for a write (writeClosed files each by month again).
+// first, for a write (planClosed files each by month again).
 func (s *Store) readClosedAllStrict(who asker.Asker, owner Owner) ([]*Task, error) {
 	tasks, err := s.archivedOf(who, owner, true)
 	if err != nil {
@@ -1306,7 +1294,7 @@ func (s *Store) ReadTaskForWriteLocked(user asker.Asker, id string) (active, clo
 // change of tasks then reads and copies their own files, not every closed
 // task of the wiki's years; the write that follows (WriteBothLocked) writes
 // whole only the closed files read here, and reads any other it has to put
-// a task into (writeClosed).
+// a task into (planClosed).
 func (s *Store) ReadTasksForWriteLocked(user asker.Asker, ids map[string]bool) (active, closed []*Task, err error) {
 	// Closed tasks that wait to be filed (a month has ended): this write
 	// reads everything and files them,
@@ -1427,61 +1415,23 @@ func (s *Store) byOwner(user asker.Asker, tasks []*Task) (map[Owner][]*Task, err
 	return out, nil
 }
 
-// byDir: owner's tasks by the folder each is kept in (dirOf), with every
-// folder of theirs that is there: one whose last task left has its file
-// taken away. The folders in the order they are written: those that gain a
-// task first (a list's new folder, a task moved there), so a write that
-// stops halfway leaves a task in two files, never in none; then the others.
-func (s *Store) byDir(who asker.Asker, owner Owner, tasks []*Task) (order []string, in map[string][]*Task) {
-	in = map[string][]*Task{}
-	have := s.dirs(who, owner)
-	for _, d := range have {
-		in[d] = []*Task{}
-	}
-	for _, t := range tasks {
-		d := s.dirOf(owner, t.List)
-		if _, ok := in[d]; !ok {
-			order = append(order, d) // a folder that isn't there yet
-		}
-		in[d] = append(in[d], t)
-	}
-	return append(order, have...), in
-}
-
-// emptiesLast: the files (or folders) that keep tasks before those left
-// without any, in their order otherwise.
-func emptiesLast(order []string, tasks map[string][]*Task) {
-	slices.SortStableFunc(order, func(a, b string) int {
-		switch ea, eb := len(tasks[a]) == 0, len(tasks[b]) == 0; {
-		case ea == eb:
-			return 0
-		case ea:
-			return 1
-		}
-		return -1
-	})
-}
-
-// writeOpenLocked writes the open tasks into their owners' files, each
-// list's into its folder, those whose tasks changed (and the shared one of
-// no list when it is missing and the shared tasks are some: a write of
+// planned: a file a write writes and the tasks it is to hold. stays: it
+// is kept when it holds none (an owner's own tasks.json and closed.json),
+// where another file is removed, its folder too when nothing else is in
+// it; create: it is written so even where it isn't there (the shared
+// tasks.json of no list, when the shared tasks are some: a write of
 // another place's tasks alone holds no file of the shared ones, which
-// their readers would be told of); returns their paths.
-func (s *Store) writeOpenLocked(user asker.Asker, tasks []*Task) ([]string, error) {
-	return s.writeLocked(user, tasks, nil, false)
+// their readers would be told of); closed: one in another format that
+// holds the same tasks is left as it is, unless the write reformats.
+type planned struct {
+	path                  string
+	tasks                 []*Task
+	stays, create, closed bool
 }
 
-// writeLocked writes the open tasks (writeOpenOf) and, withClosed, every
-// closed task (writeClosed), owner by owner, in two rounds (inRounds):
-// first every file with what it gains and still with what it loses to
-// another file, then those that lose one without it; so a write that fails
-// part way leaves a task in two files, never in none: between two spaces,
-// a list's open file and its closed one, two months, even where two files
-// swap tasks. Returns the paths written.
-func (s *Store) writeLocked(user asker.Asker, active, closed []*Task, withClosed bool) ([]string, error) {
-	if err := s.MayWrite(user); err != nil {
-		return nil, err
-	}
+// plan: the files of user's owners and what each is to hold of active
+// and, withClosed, of closed (planOpen, planClosed).
+func (s *Store) plan(user asker.Asker, active, closed []*Task, withClosed bool) ([]planned, error) {
 	open, err := s.byOwner(user, active)
 	if err != nil {
 		return nil, err
@@ -1492,22 +1442,216 @@ func (s *Store) writeLocked(user asker.Asker, active, closed []*Task, withClosed
 			return nil, err
 		}
 	}
-	var changed []string
-	err = s.inRounds([][]*Task{active, closed}, func(r *round) error {
-		for _, o := range s.Owners(user) {
-			more, err := s.writeOpenOf(user, o, open[o], false, len(open[o]) > 0, r)
-			changed = appendNew(changed, more...)
-			if err == nil && withClosed {
-				more, err = s.writeClosed(user, o, shut[o], false, r)
-				changed = appendNew(changed, more...)
-			}
+	var files []planned
+	for _, o := range s.Owners(user) {
+		files = append(files, s.planOpen(user, o, open[o], len(open[o]) > 0)...)
+		if withClosed {
+			more, err := s.planClosed(user, o, shut[o])
 			if err != nil {
-				return err
+				return nil, err
+			}
+			files = append(files, more...)
+		}
+	}
+	return files, nil
+}
+
+// planOpen: the files of owner's open tasks, one in each folder a task
+// goes to (dirOf), the new ones first, and in each of theirs that is
+// there; create: planned's.
+func (s *Store) planOpen(who asker.Asker, owner Owner, tasks []*Task, create bool) []planned {
+	var order []string
+	have := s.dirs(who, owner)
+	in := map[string][]*Task{}
+	for _, d := range have {
+		in[d] = []*Task{}
+	}
+	for _, t := range tasks {
+		d := s.dirOf(owner, t.List)
+		if _, ok := in[d]; !ok {
+			order = append(order, d)
+		}
+		in[d] = append(in[d], t)
+	}
+	order = append(order, have...)
+	out := make([]planned, len(order))
+	for i, d := range order {
+		own := d == s.Dir(owner)
+		out[i] = planned{path: openIn(d), tasks: in[d], stays: own, create: own && create && owner.Shared()}
+	}
+	return out
+}
+
+// planClosed: the files of owner's closed tasks, each list's in its
+// folder, by month (this month's, and those without a usable date, in
+// closed.json, an earlier one's in closed-YYYY-MM.json): a new one first,
+// then every one there, or for a write that read some of them
+// (ReadTasksForWriteLocked) those alone, whole, and one it didn't read
+// that takes a task (one just closed, one filed under its month) with
+// what it holds, read now, so it is never written without it.
+func (s *Store) planClosed(who asker.Asker, owner Owner, closed []*Task) ([]planned, error) {
+	var order []string
+	if s.scope == nil {
+		for _, d := range s.dirs(who, owner) {
+			order = append(append(order, closedIn(d)), archivesIn(d)...)
+		}
+	} else {
+		for p := range s.scope {
+			if strings.HasPrefix(p, s.Dir(owner)+string(filepath.Separator)) {
+				order = append(order, p)
 			}
 		}
-		return nil
-	})
-	return changed, err
+		slices.Sort(order)
+	}
+	in := map[string][]*Task{}
+	for _, p := range order {
+		in[p] = []*Task{}
+	}
+	var fresh []string
+	current := s.currentMonth()
+	for _, t := range closed {
+		p := closedIn(s.dirOf(owner, t.List))
+		if m := pastMonthOf(t, current); m != "" {
+			p = archiveIn(s.dirOf(owner, t.List), m)
+		}
+		if _, ok := in[p]; !ok {
+			in[p] = []*Task{}
+			if s.scope == nil || !exists(p) {
+				fresh = append(fresh, p)
+			} else {
+				there, err := ReadStrict(p)
+				if err != nil {
+					return nil, err
+				}
+				order, in[p] = append(order, p), slices.DeleteFunc(there, func(x *Task) bool { return x.ID == t.ID })
+			}
+		}
+		in[p] = append(in[p], t)
+	}
+	order = append(fresh, order...)
+	out := make([]planned, len(order))
+	for i, p := range order {
+		out[i] = planned{path: p, tasks: in[p], stays: p == closedIn(s.Dir(owner)), closed: true}
+	}
+	return out, nil
+}
+
+// writeLocked writes the open tasks and, withClosed, every closed task,
+// each into its owner's files (plan); the paths written. The rule of every
+// task write: **one that fails part way leaves a task in two files at
+// worst, never in none** (writePlanned); the space a task leaves keeps it
+// under Moved out as its file had it, written before the first task file
+// (leave) and put back when none gets written; a task's files go only
+// where a file of the task was written (note, moved, CommitFiles); and
+// only files whose tasks change are written, closed ones only of those
+// the write read (scope), so an ordinary edit reads and writes its own
+// file alone.
+func (s *Store) writeLocked(user asker.Asker, active, closed []*Task, withClosed bool) ([]string, error) {
+	kept, back, err := s.leave(user, active, closed)
+	if err != nil {
+		return nil, err
+	}
+	files, err := s.plan(user, active, closed, withClosed)
+	var changed []string
+	if err == nil {
+		changed, err = s.writePlanned(files, slices.Concat(active, closed), false)
+	}
+	if err != nil && len(changed) == 0 && back != nil {
+		back()
+		return nil, err
+	}
+	return append(kept, changed...), err
+}
+
+// writePlanned writes files as planned, those whose tasks change (reformat:
+// also those in another format), and returns the paths written and
+// removed; tasks: every task the write files. First each file is written
+// with what it gains and still with what it holds that goes to another
+// file, then those to their plan alone: so a task is in its new file
+// before it leaves its old one, between two spaces, a list's open file
+// and its closed one, two months, even where two files swap tasks. A file
+// that can't be read refuses the write when it comes to it: what it holds
+// is not known.
+func (s *Store) writePlanned(files []planned, tasks []*Task, reformat bool) (changed []string, err error) {
+	s.Hold()
+	goes := map[string]bool{}
+	for _, t := range tasks {
+		goes[t.ID] = true
+	}
+	var later []planned
+	for _, f := range files {
+		if !reformat && holds(f.path, f.tasks) {
+			continue
+		}
+		old, exists, ok := peekFile(f.path)
+		if exists && !ok {
+			return changed, ErrCorrupt
+		}
+		here := map[string]bool{}
+		for _, t := range f.tasks {
+			here[t.ID] = true
+		}
+		var kept, rest []*Task
+		for _, t := range old {
+			if !here[t.ID] && goes[t.ID] {
+				kept = append(kept, t)
+			} else {
+				rest = append(rest, t)
+			}
+		}
+		write := f.tasks
+		if len(kept) > 0 {
+			later = append(later, f)
+			if slices.EqualFunc(rest, f.tasks, (*Task).Same) {
+				continue // it only loses tasks
+			}
+			write = append(slices.Clip(f.tasks), kept...)
+		}
+		if changed, err = s.writePlannedFile(changed, f, old, write, reformat); err != nil {
+			return changed, err
+		}
+	}
+	for _, f := range later {
+		if !reformat && holds(f.path, f.tasks) {
+			continue
+		}
+		old, _, _ := peekFile(f.path)
+		if changed, err = s.writePlannedFile(changed, f, old, f.tasks, reformat); err != nil {
+			return changed, err
+		}
+	}
+	return changed, nil
+}
+
+// writePlannedFile writes the file f with tasks, where it held old
+// (peekFile's), unless it holds them already, or removes it where it is
+// to hold none (planned); changed with its path when it did.
+func (s *Store) writePlannedFile(changed []string, f planned, old, tasks []*Task, reformat bool) ([]string, error) {
+	raw, rerr := os.ReadFile(f.path)
+	if len(tasks) == 0 && !f.stays {
+		if rerr == nil && os.Remove(f.path) == nil {
+			forget(f.path)
+			s.note(f.path, old, nil)
+			changed = appendNew(changed, f.path)
+		}
+		_ = os.Remove(filepath.Dir(f.path)) // a list's folder, when nothing else is in it
+		return changed, nil
+	}
+	if errors.Is(rerr, os.ErrNotExist) && len(tasks) == 0 && !f.create {
+		return changed, nil // no file for no tasks
+	}
+	text, err := taskmodel.Encode(tasks)
+	if err != nil {
+		return changed, err
+	}
+	if rerr == nil && (string(raw) == text || f.closed && !reformat && sameTasks(raw, text)) {
+		return changed, nil
+	}
+	if err := s.writeFile(f.path, tasks, text); err != nil {
+		return changed, err
+	}
+	s.note(f.path, old, f.tasks)
+	return appendNew(changed, f.path), nil
 }
 
 // appendNew: paths with each of more that isn't among them yet.
@@ -1518,246 +1662,6 @@ func appendNew(paths []string, more ...string) []string {
 		}
 	}
 	return paths
-}
-
-// round: a round of a write in two (inRounds). In the first (going set), a
-// file that loses a task the write files in another (one of going's) keeps
-// it, as the file has it, and is noted in later; the second writes those
-// files alone, as the write has them.
-type round struct {
-	tasks [][]*Task
-	going map[string]bool // the ids of tasks, made when first asked for
-	later map[string]bool
-	first bool
-}
-
-// inRounds: write (a write's files: writeOpenOf, writeClosed), twice where
-// a file loses a task to another: first with what each file gains and
-// still with what it loses, then those files that lose one, without it. A
-// first round that fails leaves the second undone: every task is still in
-// the file it was in. tasks: every task the write files.
-func (s *Store) inRounds(tasks [][]*Task, write func(r *round) error) error {
-	r := &round{tasks: tasks, later: map[string]bool{}, first: true}
-	if err := write(r); err != nil || len(r.later) == 0 {
-		return err
-	}
-	return write(&round{later: r.later})
-}
-
-// skips: r leaves the file at path alone (the second round writes only
-// the files that lost a task).
-func (r *round) skips(path string) bool { return !r.first && !r.later[path] }
-
-// keeping: what r writes into the file at path, whose tasks the write
-// files there are tasks: in the first round, tasks and every task the file
-// holds that the write files in another file (as the file holds it); none
-// (skip) where the file only loses tasks, which then stays as it is until
-// the second round. An unreadable file is ErrCorrupt: what it holds is not
-// known, so the write doesn't go on as if it held nothing.
-func (r *round) keeping(path string, tasks []*Task) (out []*Task, skip bool, err error) {
-	if !r.first {
-		return tasks, false, nil
-	}
-	old, exists, ok := peekFile(path)
-	if exists && !ok {
-		return nil, false, ErrCorrupt
-	}
-	var here map[string]bool
-	var kept, rest []*Task
-	for _, t := range old {
-		if here == nil {
-			here = make(map[string]bool, len(tasks))
-			for _, x := range tasks {
-				here[x.ID] = true
-			}
-		}
-		if !here[t.ID] && r.goes(t.ID) {
-			kept = append(kept, t)
-		} else {
-			rest = append(rest, t)
-		}
-	}
-	if len(kept) == 0 {
-		return tasks, false, nil
-	}
-	r.later[path] = true
-	if slices.EqualFunc(rest, tasks, (*Task).Same) {
-		return nil, true, nil
-	}
-	return append(slices.Clip(tasks), kept...), false, nil
-}
-
-// goes: the write files the task id (somewhere).
-func (r *round) goes(id string) bool {
-	if r.going == nil {
-		r.going = map[string]bool{}
-		for _, l := range r.tasks {
-			for _, t := range l {
-				r.going[t.ID] = true
-			}
-		}
-	}
-	return r.going[id]
-}
-
-// writeOpenOf writes owner's open tasks, each folder's file when its tasks
-// changed (reformat: also when it is in another format); returns the paths
-// written and removed. A list's file left without a task is removed, and
-// its folder when nothing else is in it; the file of the tasks in no list
-// stays, empty (create: the shared one is written even when it wasn't
-// there, as a user's write does; not what only files tasks where they
-// belong). r: the round of the write (inRounds).
-func (s *Store) writeOpenOf(who asker.Asker, owner Owner, tasks []*Task, reformat, create bool, r *round) ([]string, error) {
-	s.Hold()
-	var changed []string
-	order, in := s.byDir(who, owner, tasks)
-	// A list's emptied file goes last: a task that left it for another
-	// folder is in that one by then.
-	emptiesLast(order, in)
-	for _, d := range order {
-		p, own := openIn(d), d == s.Dir(owner)
-		if r.skips(p) || !reformat && holds(p, in[d]) {
-			continue
-		}
-		write, skip, err := r.keeping(p, in[d])
-		if err != nil {
-			return changed, err
-		}
-		if skip {
-			continue
-		}
-		old, _, _ := peekFile(p)
-		raw, rerr := os.ReadFile(p)
-		if len(write) == 0 && !own {
-			if rerr == nil && os.Remove(p) == nil {
-				forget(p)
-				s.note(p, old, nil)
-				changed = append(changed, p)
-			}
-			_ = os.Remove(d) // when nothing else is in it
-			continue
-		}
-		text, err := taskmodel.Encode(write)
-		if err != nil {
-			return changed, err
-		}
-		if rerr == nil && string(raw) == text || errors.Is(rerr, os.ErrNotExist) && (!owner.Shared() || !create) && len(write) == 0 {
-			continue
-		}
-		if err := s.writeFile(p, write, text); err != nil {
-			return changed, err
-		}
-		s.note(p, old, in[d])
-		changed = append(changed, p)
-	}
-	return changed, nil
-}
-
-// writeClosed writes owner's closed tasks, each list's in its folder, filed
-// by month (this month's, and those without a usable date, into
-// closed.json, earlier ones into closed-YYYY-MM.json); only files whose
-// tasks change (with reformat also those in another format). An archive
-// left without a task is removed, and so is a list's closed.json (that of
-// the tasks in no list stays). Returns the paths written and removed, for
-// the commit. r: the round of the write (inRounds).
-func (s *Store) writeClosed(who asker.Asker, owner Owner, closed []*Task, reformat bool, r *round) ([]string, error) {
-	s.Hold()
-	current := s.currentMonth()
-	var order []string
-	byPath := map[string][]*Task{}
-	if s.scope == nil {
-		for _, d := range s.dirs(who, owner) {
-			for _, p := range append([]string{closedIn(d)}, archivesIn(d)...) {
-				order = append(order, p)
-				byPath[p] = []*Task{}
-			}
-		}
-	} else {
-		// A write that read some closed files (ReadTasksForWriteLocked):
-		// those are the ones it writes whole; any other stays as it is.
-		for p := range s.scope {
-			if strings.HasPrefix(p, s.Dir(owner)+string(filepath.Separator)) {
-				order = append(order, p)
-				byPath[p] = []*Task{}
-			}
-		}
-		sort.Strings(order)
-	}
-	var fresh []string // files that aren't there yet: written first (byDir)
-	for _, t := range closed {
-		d := s.dirOf(owner, t.List)
-		p := closedIn(d)
-		if m := pastMonthOf(t, current); m != "" {
-			p = archiveIn(d, m)
-		}
-		if _, ok := byPath[p]; !ok {
-			// A file this write didn't read takes a task (one just closed,
-			// one filed under its month): what it holds is read now, so it
-			// is never written without it.
-			var there []*Task
-			if s.scope != nil && exists(p) {
-				var err error
-				if there, err = ReadStrict(p); err != nil {
-					return nil, err
-				}
-				for _, x := range there {
-					x.Owner = owner
-				}
-			}
-			if there != nil {
-				order = append(order, p)
-				byPath[p] = slices.DeleteFunc(there, func(x *Task) bool { return x.ID == t.ID })
-			} else {
-				fresh = append(fresh, p)
-			}
-		}
-		byPath[p] = append(byPath[p], t)
-	}
-	order = append(fresh, order...)
-	emptiesLast(order, byPath)
-	keep := closedIn(s.Dir(owner))
-	var changed []string
-	for _, p := range order {
-		if r.skips(p) || !reformat && holds(p, byPath[p]) {
-			continue
-		}
-		tasks, skip, err := r.keeping(p, byPath[p])
-		if err != nil {
-			return changed, err
-		}
-		if skip {
-			continue
-		}
-		old, _, _ := peekFile(p)
-		raw, err := os.ReadFile(p)
-		if errors.Is(err, os.ErrNotExist) && len(tasks) == 0 {
-			continue // no file for no tasks
-		}
-		// A file that holds no task anymore goes: a month's whose tasks were
-		// all reopened; a list's closed.json.
-		if err == nil && len(tasks) == 0 && p != keep {
-			if os.Remove(p) == nil {
-				forget(p)
-				s.note(p, old, nil)
-				changed = append(changed, p)
-			}
-			_ = os.Remove(filepath.Dir(p)) // a list's folder, when nothing else is in it
-			continue
-		}
-		text, encErr := taskmodel.Encode(tasks)
-		if encErr != nil {
-			return changed, encErr
-		}
-		if err == nil && (string(raw) == text || !reformat && sameTasks(raw, text)) {
-			continue
-		}
-		if err := s.writeFile(p, tasks, text); err != nil {
-			return changed, err
-		}
-		s.note(p, old, byPath[p])
-		changed = append(changed, p)
-	}
-	return changed, nil
 }
 
 // sameTasks: a file holds the tasks text has, whatever its format.
@@ -1794,12 +1698,7 @@ func (s *Store) WriteOpenLocked(user asker.Asker, tasks []*Task, message string,
 	if err := s.MayWrite(user); err != nil {
 		return err
 	}
-	kept, back, err := s.leave(user, tasks, nil)
-	if err != nil {
-		return err
-	}
-	changed, err := s.writeOpenLocked(user, tasks)
-	changed = leftBack(err, kept, append(kept, changed...), back)
+	changed, err := s.writeLocked(user, tasks, nil, false)
 	_, cerr := s.CommitFiles(user, message, append(changed, also...))
 	return writeOrCommitErr(err, cerr)
 }
@@ -1844,12 +1743,7 @@ func (s *Store) writeBoth(user asker.Asker, active, closed []*Task, message stri
 	if err := s.MayWrite(user); err != nil {
 		return "", err
 	}
-	kept, back, err := s.leave(user, active, closed)
-	if err != nil {
-		return "", err
-	}
 	changed, err := s.writeLocked(user, active, closed, true)
-	changed = leftBack(err, kept, append(kept, changed...), back)
 	if err == nil && then != nil {
 		var more []string
 		more, err = then()
@@ -1910,21 +1804,15 @@ func (s *Store) FileByListLocked(owners []Owner) []string {
 }
 
 // fileOwner: owner's tasks, as read (readOwnerStrict), written where each
-// belongs (with reformat in Zonewiki's format), in two rounds (inRounds);
-// the paths written and removed. A file that fails is left as it is, and
-// the files that would lose a task to it: this is never worth failing over.
+// belongs (with reformat in Zonewiki's format: writePlanned); the paths
+// written and removed. A file that fails is left as it is, and the files
+// that would lose a task to it: this is never worth failing over.
 func (s *Store) fileOwner(owner Owner, active, closed []*Task, reformat bool) []string {
-	var changed []string
-	_ = s.inRounds([][]*Task{active, closed}, func(r *round) error {
-		more, err := s.writeOpenOf(Everyone, owner, active, reformat, false, r)
-		changed = appendNew(changed, more...)
-		if err != nil {
-			return err
-		}
-		more, err = s.writeClosed(Everyone, owner, closed, reformat, r)
-		changed = appendNew(changed, more...)
-		return err
-	})
+	more, err := s.planClosed(Everyone, owner, closed)
+	if err != nil {
+		return nil
+	}
+	changed, _ := s.writePlanned(append(s.planOpen(Everyone, owner, active, false), more...), slices.Concat(active, closed), reformat)
 	return changed
 }
 

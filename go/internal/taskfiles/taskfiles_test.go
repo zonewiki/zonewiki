@@ -1452,7 +1452,7 @@ func TestACommitNamesTheTasksItChanged(t *testing.T) {
 	active, _, err := f.ReadForWriteLocked(asker.User("alice"))
 	if err == nil {
 		active[0].Title = "Changed, not committed"
-		_, err = f.writeOpenLocked(asker.User("alice"), active)
+		_, err = f.writeLocked(asker.User("alice"), active, nil, false)
 	}
 	f.Unlock()
 	if err != nil {
