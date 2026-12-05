@@ -855,7 +855,7 @@ Uploaded image URLs use `/_assets/<filename>` (served by `serveUpload` from `cfg
 
 ### What is in .zone/
 
-Zonewiki's own state, none of it in git (`.git/info/exclude` has `/.zone/*`, `ExcludeState`; each file's name is `StatePath(…)` in the code):
+Zonewiki's own state, none of it in git (`.git/info/exclude` has `/.zone/*`, `ExcludeState`, and a start untracks what git tracked there before: Kept out of git in `docs/spec/users.md`; each file's name is `StatePath(…)` in the code):
 
 - `config` — the settings file: the wiki's settings and users, password and token hashes (`docs/spec/users.md`)
 - `secret_key` — the key that signs the session cookies (0600; `SecretKey`)

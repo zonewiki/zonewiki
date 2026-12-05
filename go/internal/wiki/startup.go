@@ -61,7 +61,7 @@ func (wk *Wiki) StartFromSettings(s *Settings) int {
 // MakeReady: the wiki made ready to serve: the session key, git, the
 // users' folders, the excludes, a new wiki's main space's file, the users'
 // and groups' folders moved into
-// spaces/ (MoveToSpaces), the home page, what an earlier run left (drafts,
+// spaces/ (MoveToSpaces), .zone/ out of git, the home page, what an earlier run left (drafts,
 // imports), the task files, the format note and the packing.
 func (wk *Wiki) MakeReady(format int) {
 	wk.SessionKey = SecretKey(wk.Cfg.Data)
@@ -80,6 +80,8 @@ func (wk *Wiki) MakeReady(format int) {
 	if err != nil {
 		Fatal(err)
 	}
+	// After the move, which reads the last commit's subject to resume.
+	wk.untrackState() // what git still tracks in .zone/ (gitstore.go)
 	if wk.Settings().Users != nil {
 		_, _ = wk.mixedPast() // the past of the tasks' files kept apart, before anything is committed there
 	}

@@ -153,7 +153,7 @@ What each file and folder of the repository is for.
 │   │   ├── repointlinks.go # The links that follow a page that moves: markdown links found and replaced, the links to a renamed page re-pointed where its readers see where it went, a moved page's own re-based, the files committed apart by place, what kept a link from following
 │   │   ├── spacemoves.go   # A move to another space, of a page, a task or a list: whether it crosses spaces, the question it asks first (who will see it, who no longer will, both member lists) and whether a yes is to that question
 │   │   ├── taskaddress.go  # The addresses of tasks and lists on the Tasks page (TaskHref, TaskLink, ListHref), which renders, views, the changes and the MCP tools give
-│   │   ├── gitstore.go     # Git: setup, commits, moves, grep over pages, a page's log, diffs
+│   │   ├── gitstore.go     # Git: setup, .zone/ kept out of git (ExcludeState, untrackState), commits, moves, grep over pages, a page's log, diffs
 │   │   ├── versions.go     # A page's versions as its history shows them: what a commit did in words (VersionLabel), a version's text, path and diff
 │   │   ├── deletedpages.go # Deleted Pages: the pages the history holds that aren't on disk, each's last deletion, title and last version, who may read one
 │   │   ├── changes.go      # The wiki's commits as their reader may see them (WikiChanges, which Changes and the MCP tool history list), filtered by user, assistant, folder and day, and a page's versions (PageLog); whether an assistant wrote a commit and which (its trailer alone: commitMarkOf); what a row offers to undo (UndoOffers; UndoChangesOp in pageops.go does it)

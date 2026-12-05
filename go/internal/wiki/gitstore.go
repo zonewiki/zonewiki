@@ -622,6 +622,75 @@ func (wk *Wiki) JoinPacks(repo gitrepo.Repo) gitrepo.Result {
 // data stays out of git).
 func ExcludeState(wiki string) { excludeFromGit(wiki, "/"+StateDirName+"/*") }
 
+// untrackMessage: the subject of Zonewiki's commit that stops git keeping
+// .zone/ (untrackState).
+const untrackMessage = "Stop keeping Zonewiki's own files in git"
+
+// untrackState: what git tracks in .zone/ despite the exclude (a wiki
+// begun on an early build, or a git add -f by hand) is untracked, the files
+// left on disk as they are, and taken out of the last commit in a commit
+// of its own by Zonewiki (commitUntrack); the log says how many earlier
+// commits hold them. A commit git refuses (a hook) leaves it all as it
+// was, said in the log, and the next start tries again. An ordinary start
+// asks git one ls-files.
+func (wk *Wiki) untrackState() {
+	if !wk.Cfg.GitEnabled || !IsDir(filepath.Join(wk.Cfg.Data, ".git")) {
+		return
+	}
+	dir := StateDirName + "/"
+	tracked := wk.RunGit("ls-files", "-z", "--", dir)
+	if tracked.Code != 0 || tracked.Stdout == "" {
+		return
+	}
+	files := strings.Count(tracked.Stdout, "\x00")
+	wk.CommitMu.Lock()
+	defer wk.CommitMu.Unlock()
+	earlier := "0"
+	if wk.RunGit("rev-parse", "-q", "--verify", "HEAD").Code == 0 { // else an unborn HEAD: only staged
+		earlier = strings.TrimSpace(wk.RunGit("rev-list", "--count", "HEAD", "--", dir).Stdout)
+		if err := wk.commitUntrack(dir); err != nil {
+			Logf("git keeps %d of Zonewiki's own files in %s and won't take them out (%v): "+
+				"they stay in git, and the next start tries again", files, dir, err)
+			return
+		}
+	}
+	if r := wk.RunGit("rm", "--cached", "-r", "-q", "-f", "--ignore-unmatch", "--", dir); r.Code != 0 {
+		Logf("git keeps %d of Zonewiki's own files in %s, and git rm --cached failed: %s", files, dir, strings.TrimSpace(r.Stderr))
+		return
+	}
+	Logf("git kept %d of Zonewiki's own files in %s (the settings file holds password hashes): they are out of git now (%q) and stay on disk as they were; "+
+		"%s earlier commits still hold them: to take them out of the history too, rewrite it (git filter-repo --invert-paths --path %s)",
+		files, dir, untrackMessage, earlier, dir)
+}
+
+// commitUntrack: the last commit's files in dir taken out, in a commit by
+// Zonewiki made from an index of its own (GIT_INDEX_FILE), so nothing else
+// staged goes in; none when the last commit holds none. Called with
+// CommitMu held.
+func (wk *Wiki) commitUntrack(dir string) error {
+	r := wk.RunGit("ls-tree", "-r", "-z", "--name-only", "HEAD", "--", dir)
+	if r.Code != 0 || r.Stdout == "" {
+		return gitError("ls-tree", r) // nil: none to take out
+	}
+	index := filepath.Join(wk.Cfg.Data, ".git", "zonewiki-untrack-index")
+	defer os.Remove(index)
+	env := []string{"GIT_INDEX_FILE=" + index}
+	for _, args := range [][]string{{"read-tree", "HEAD"}, {"rm", "--cached", "-r", "-q", "--", dir}, {"commit", "-q", "-m", untrackMessage}} {
+		if r := wk.RunGitEnv(GitTimeout, "", env, args...); r.Code != 0 {
+			return gitError(args[0], r)
+		}
+	}
+	return nil
+}
+
+// gitError: the failure of the git call what ("ls-tree"), nil for none.
+func gitError(what string, r GitResult) error {
+	if r.Code == 0 {
+		return nil
+	}
+	return fmt.Errorf("git %s: %s", what, strings.TrimSpace(r.Stderr+" "+r.Stdout))
+}
+
 // usersInHistory: a user who made a commit in the wiki's history (Zonewiki
 // commits as "name <name@zone>" for a user: GitCommit), "" if none did.
 // A wiki with such commits whose settings set no login lost its users (a

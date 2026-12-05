@@ -238,6 +238,7 @@ A plain token in the file is an error.
 ### Kept out of git
 
 The file is kept out of git, as all of `.zone/` is (the session key, caches, the query log): `.git/info/exclude` has `/.zone/*` (`ExcludeState`, also before a new wiki's first commit).
+An exclude doesn't untrack what git already tracks (a wiki begun on an early build, a `git add -f`): each start takes what git tracks in `.zone/` out of it, the files left on disk as they are, in a commit of those files alone by Zonewiki, "Stop keeping Zonewiki's own files in git", and says in the log how many earlier commits still hold them, which only rewriting the history takes out (`untrackState`, after the move into spaces/, which reads the last commit's subject when it resumes; a commit git refuses is said in the log and tried again at the next start).
 Zonewiki never shows it either (The settings file is never shown in `docs/spec/security.md`): `CanSeePath` is false for `.zone/` for everyone, so history, the uncommitted list, Commit all and the MCP tools leave it (and a commit of nothing else) out, and `SafePath` refuses it to every page route and MCP tool.
 
 A wiki still moves with its users: `zonewiki export` puts the file beside the history in its archive, and `zonewiki import` takes it from there, so everyone signs in where the wiki moves to with the password they had.
