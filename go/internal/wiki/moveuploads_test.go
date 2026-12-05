@@ -70,6 +70,24 @@ func TestAMovingPagesFilesGoAlongOnceEachUnderNamesFreeThere(t *testing.T) {
 	}
 }
 
+// Another site's /_assets/, after '=', ']' or '#' in its address, is no
+// upload of the wiki's: its link stays as written and nothing is copied.
+func TestAnotherSitesAssetsStayAsWritten(t *testing.T) {
+	wk := moveWiki(t)
+	putFile(t, wk, "_assets/a.png", []byte("a"))
+	for _, text := range []string{
+		"[r](https://example.com/go?to=/_assets/a.png)\n",
+		"[v6](http://[::1]/_assets/a.png)\n",
+		"[h](https://example.com/app#/_assets/a.png)\n",
+	} {
+		putFile(t, wk, "x.md", []byte(text))
+		plan, err := wk.planUploads(map[string]string{"x": "spaces/dev/x"})
+		if out := takenText(plan, "x", wk.PlaceOf("x"), wk.PlaceOf("spaces/dev/x"), text); err != nil || out != text || len(plan.copies) != 0 {
+			t.Errorf("%q became %q, copies %q (%v)", text, out, copiesSaid(plan), err)
+		}
+	}
+}
+
 // A page that shows no upload has nothing to take along: what lies where
 // the new space's uploads would be is no reason to refuse its move.
 func TestAPageShowingNoFileMovesWhateverLiesWhereUploadsGo(t *testing.T) {
