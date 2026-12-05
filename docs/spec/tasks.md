@@ -1676,7 +1676,7 @@ The task keeps the name and **counts as no one's**, as the task of someone who c
 Nobody is unassigned by it: back in the group, their tasks are theirs as before.
 (A name kept on a task its bearer can't see, and shown as theirs, would be a task that looks taken care of and isn't.)
 
-#### Moving a task or a list to another space
+### Moving a task or a list to another space
 
 **A task or a list moves to another space as a page does** (Moving a page to another space in `docs/spec/users.md`): by whoever writes in both spaces (a list: who manages it, Who manages a list), **asked first, always**, with who will see it and who no longer will, in the page question's words (`spaceMoveQuestion` in `go/internal/wiki/spacemoves.go`, the sentence `crossingSaid` shares with pages):
 
