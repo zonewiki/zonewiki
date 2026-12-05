@@ -496,7 +496,9 @@ class TestDeletedPages:
         sha = head_sha(wiki_dir)
         html = client.get("/page/_deleted", headers=HOST).get_data(as_text=True)
         assert "Gone Title" in html
-        assert f'action="/restore/gone/{sha}"' in html
+        # Restore brings back the version before the deletion, which has its text.
+        before = git(wiki_dir, "rev-parse", sha + "^").strip()
+        assert f'action="/restore/gone/{before}"' in html
 
     def test_newest_deletion_first(self, client, wiki_dir):
         for slug in ("first", "second"):
@@ -537,6 +539,14 @@ class TestDeletedPages:
         client.post(f"/restore/gone/{restore_sha}", headers=HOST)
         assert (wiki_dir / "gone.md").read_text() == "# Gone\n\nbody\n"
         assert deleted_pages(client) == []
+
+    def test_restore_button_of_the_list_brings_the_page_back(self, client, wiki_dir):
+        save(client, "gone", "# Gone\n\nbody\n")
+        client.post("/delete/gone", headers=HOST)
+        page = client.get("/page/_deleted", headers=HOST).get_data(as_text=True)
+        action = re.search(r'<form method="post" action="(/restore/gone/\w+)"', page)[1]
+        assert client.post(action, headers=HOST).headers["Location"] == "/page/gone"
+        assert (wiki_dir / "gone.md").read_text() == "# Gone\n\nbody\n"
 
     def test_visiting_deleted_page_offers_restore(self, client, wiki_dir):
         save(client, "gone", "# Gone\n")

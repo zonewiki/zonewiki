@@ -1720,7 +1720,7 @@ func (wk *Wiki) UncommittedEntries() []UncommittedFile {
 // DeletedPage is a page in git history but not on disk.
 type DeletedPage struct {
 	Slug, Title, Sha, Date string
-	parent                 string // the commit before the deletion, which has the page's last text
+	Parent                 string // the commit before the deletion, which has the page's last text: what Restore brings back
 }
 
 // ListDeletedPages: the deleted pages (not on disk now), newest deletion
@@ -1770,7 +1770,7 @@ func (wk *Wiki) ListDeletedPages() []DeletedPage {
 
 // readDeletions: the pages deleted in the commits of revs (git log's
 // range), each slug's latest deletion only, newest first, with the commit
-// before it (DeletedPage.parent: its tree has the last text).
+// before it (DeletedPage.Parent: its tree has the last text).
 func (wk *Wiki) readDeletions(revs string) ([]DeletedPage, bool) {
 	r := wk.RunGit("log", "--diff-filter=D", "--format=%x1e%H\t%P\t%as", "--name-only", "-z", revs)
 	if r.Code != 0 {
@@ -1792,7 +1792,7 @@ func (wk *Wiki) readDeletions(revs string) ([]DeletedPage, bool) {
 				continue
 			}
 			seen[slug] = true
-			out = append(out, DeletedPage{Slug: slug, Sha: sha, Date: date, parent: parent})
+			out = append(out, DeletedPage{Slug: slug, Sha: sha, Date: date, Parent: parent})
 		}
 	}
 	return out, true
@@ -1808,8 +1808,8 @@ func (wk *Wiki) addDeletedTitles(pages []DeletedPage) {
 	var ask []string
 	for _, p := range pages {
 		// A name with a line break can't be asked in a batch (a line a name).
-		if _, ok := wk.deletions.titles[p.parent+":"+p.Slug]; !ok && !strings.ContainsAny(p.Slug, "\n\r") {
-			ask = append(ask, p.parent+":"+p.Slug+".md")
+		if _, ok := wk.deletions.titles[p.Parent+":"+p.Slug]; !ok && !strings.ContainsAny(p.Slug, "\n\r") {
+			ask = append(ask, p.Parent+":"+p.Slug+".md")
 		}
 	}
 	if len(ask) > 0 {
@@ -1834,7 +1834,7 @@ func (wk *Wiki) addDeletedTitles(pages []DeletedPage) {
 		}
 	}
 	for i := range pages {
-		if t := wk.deletions.titles[pages[i].parent+":"+pages[i].Slug]; t != "" {
+		if t := wk.deletions.titles[pages[i].Parent+":"+pages[i].Slug]; t != "" {
 			pages[i].Title = t
 		} else {
 			pages[i].Title = mdtext.SlugDisplayName(pages[i].Slug)
