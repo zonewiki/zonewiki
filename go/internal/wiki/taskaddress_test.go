@@ -54,6 +54,20 @@ func TestListAddressIsWritten(t *testing.T) {
 	}
 }
 
+// The address an answer hands out for a page names the list on a page of
+// any space: the main space's, a made space's and one's own.
+func TestListRefOnAnyPage(t *testing.T) {
+	main, dev, anna := taskmodel.SharedOwner, taskmodel.GroupOwner("dev"), taskmodel.UserOwner("anna")
+	for _, owner := range []Owner{main, dev, anna} {
+		ref := ListRefOnAnyPage(owner, "todo")
+		for _, home := range []Owner{main, dev, anna, taskmodel.GroupOwner("ops")} {
+			if got, name, ok := addressedList(ref, home, anna); !ok || got != owner || name != "todo" {
+				t.Errorf("%q (%q) on a page of %q: %q %q %v", owner, ref, home, got, name, ok)
+			}
+		}
+	}
+}
+
 // What an address names: a plain name never another space's list than the
 // one it is read in; private only for one who has a personal space.
 func TestAddressedList(t *testing.T) {

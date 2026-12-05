@@ -1237,12 +1237,17 @@ func (tl *Tools) createTaskListTool(args jsonobj.Obj, base string, user asker.As
 		return "", err
 	}
 	kind := "shared: everyone who uses the wiki sees it and its tasks"
-	if l, ok := wiki.ResolveList(ref, tl.wk.TaskLists(user)); ok && l.Group() != "" {
-		kind = "the group " + l.Group() + "'s: only its members see it and its tasks, and its tasks are given only to them"
+	// The embed names it with its space, so it shows this list on a page of any space.
+	embed := ref
+	if l, ok := wiki.ResolveList(ref, tl.wk.TaskLists(user)); ok {
+		embed = wiki.ListRefOnAnyPage(l.Owner, l.Name)
+		if l.Group() != "" {
+			kind = "the group " + l.Group() + "'s: only its members see it and its tasks, and its tasks are given only to them"
+		}
 	}
 	if private {
 		kind = "private: only the user sees it and its tasks"
 	}
 	return "Created the list #" + ref + " (" + kind + "). create_task's and update_task's list puts a task in it; " +
-		"[[tasks: list=" + ref + "]] shows it on a page.\n" + base + wiki.ListHref(ref), nil
+		"[[tasks: list=" + embed + "]] shows it on a page.\n" + base + wiki.ListHref(ref), nil
 }

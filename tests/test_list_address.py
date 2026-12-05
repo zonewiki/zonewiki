@@ -216,3 +216,19 @@ def test_a_lists_hash_reads_alike_on_closed_and_in_the_browser(client, wiki):
         assert client.put(f"/api/tasks/{t['id']}", json={"completed": True}, headers=HOST).status_code == 200
     closed = client.get("/api/tasks/closed", query_string={"q": "list:#todo", "limit": "50"}, headers=HOST).get_json()["tasks"]
     assert [t["title"] for t in closed] == ["Main todo"]
+
+
+@pytest.mark.parametrize("args,made", [({}, "shopping"), ({"group": "recipes"}, "recipes/shopping"),
+                                       ({"private": True}, "private/shopping")])
+def test_the_assistant_is_given_an_embed_that_shows_the_list_on_any_page(client, wiki, args, made):
+    """create_task_list's answer gives the [[tasks: …]] that shows the list
+    made, with its space, so on a page of dev too it is that list: the main
+    space's as main/<name>."""
+    out = mcp(client, "create_task_list", name="shopping", summary="x", **args)
+    embed = re.search(r"\[\[tasks: list=[^\]]*\]\]", out).group(0)
+    for page in ("spaces/dev/shop", "shop"):
+        (wiki / f"{page}.md").write_text(f"# Shop\n\n{embed}\n")
+        git(wiki, "add", "-A")
+        git(wiki, "commit", "-qm", "Shop page")
+        assert init_list(client.get(f"/page/{page}", headers=HOST).get_data(as_text=True))[0] == made, (page, embed)
+

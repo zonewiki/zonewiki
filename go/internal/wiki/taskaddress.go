@@ -94,6 +94,18 @@ func ListRefOn(owner Owner, name string, home Owner) string {
 	return ListRef(owner, name)
 }
 
+// ListRefOnAnyPage: the address of the list name of owner that names it on
+// a page of any space: always with its space (the main space's
+// main/<name>, a user's own private/<name> to that user, a made space's
+// <space>/<name>). What an answer hands out to be written into a page whose
+// space it doesn't know.
+func ListRefOnAnyPage(owner Owner, name string) string {
+	if owner.Shared() {
+		return ListAddress{Space: addressMain, Name: name}.String()
+	}
+	return ListRef(owner, name)
+}
+
 // ListRefIn: the address ref, read in the space home (whose list a plain
 // name is), as ListRef writes it where there is no page: a plain name
 // becomes home's, main/<name> the plain name. So it is a key of TaskLists.
