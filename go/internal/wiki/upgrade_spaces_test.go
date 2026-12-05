@@ -2068,7 +2068,9 @@ func handEdited(t *testing.T) *Wiki {
 
 // handSaved: the subject of the commit the move makes first of what was
 // changed outside Zonewiki elsewhere than in a user's own folder, n files.
-func handSaved(n int) string { return "Save " + strconv.Itoa(n) + " files before moving the folders into spaces/" }
+func handSaved(n int) string {
+	return "Save " + strconv.Itoa(n) + " files before moving the folders into spaces/"
+}
 
 // What was changed outside Zonewiki and isn't committed, in a file the
 // move's commits would take, elsewhere than in a user's folder, is
