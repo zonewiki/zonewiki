@@ -128,20 +128,11 @@ func (n *listNamer) seesList(user string, owner Owner) bool {
 }
 
 // sawList: user saw the lists of owner before the upgrade, by the rule
-// before spaces, whatever the spaces' files the move writes take in: their
-// own private ones, the shared ones (a user who can sign in), a group's
-// who is in the group (MemberOf), not its owner who isn't in it, whom the
-// move makes an owner of its space.
+// before spaces (Place.seenBeforeUpgrade): a group's to who is in the
+// group, not to its owner who isn't in it, whom the move makes an owner
+// of its space.
 func (n *listNamer) sawList(user string, owner Owner) bool {
-	s := n.wk.Settings()
-	if owner.Personal() {
-		return owner == taskmodel.UserOwner(user)
-	}
-	if g, ok := owner.Group(); ok {
-		return s.MemberOf(user, g)
-	}
-	u := s.Users[user]
-	return u != nil && !u.Disabled
+	return n.wk.OwnerPlace(owner).seenBeforeUpgrade(n.wk, user)
 }
 
 // oldView: the lists user saw before addresses (sawList), by how they
@@ -480,7 +471,7 @@ type namedText struct {
 // named texts ("<id>/notes@<owner>"): a task a move between two spaces
 // that stopped left in both is named in each by its own space's rule.
 func namedTextKey(id, field string, owner Owner) string {
-	return id + "/" + field + "@" + string(owner)
+	return id + "/" + field + "@" + owner.String()
 }
 
 // namedTaskCount: how many tasks texts holds a field of.

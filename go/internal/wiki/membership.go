@@ -766,3 +766,22 @@ func (p Place) seenAtUpgrade(wk *Wiki, user string) bool {
 	}
 	return p.Sees(wk, AsUser(user))
 }
+
+// seenBeforeUpgrade: user saw what is kept in p before the upgrade to
+// spaces, by the rule then, whatever the spaces' files the move writes
+// take in (listnames.go): the shared wiki every user who can sign in, a
+// group's folder who is in the group (MemberOf), not its owner who isn't,
+// and a private folder its user.
+func (p Place) seenBeforeUpgrade(wk *Wiki, user string) bool {
+	s := wk.Settings()
+	switch p.Kind {
+	case OfEveryone:
+		u := s.Users[user]
+		return u != nil && !u.Disabled
+	case OfSpace:
+		return s.MemberOf(user, p.Name)
+	case OfUser:
+		return p.Name == user
+	}
+	return false
+}
