@@ -8,12 +8,16 @@ The wiki is tests/test_spaces_own.py's: alice, bob and carol are editors,
 dana an admin, vera a viewer; alice makes the garden with bob in it, writes
 a page there and removes the space, deleting its pages."""
 
+import html
 import re
+from io import BytesIO
 from urllib.parse import urlencode
+
+import pytest
 
 from tests import layout
 from tests import said as say
-from tests.conftest import HOST
+from tests.conftest import HOST, move_yes, notes_zip
 from tests.test_oauth import asking, register
 from tests.test_spaces_own import USERS, body, garden, git, page, sign_in, space_file, until, wiki, write_space  # noqa: F401
 
@@ -306,3 +310,127 @@ def test_no_list_or_task_goes_into_it(client, wiki):
     assert resp.status_code >= 400
     assert say.space_ended("The garden") in ask(client, "alice", "create_task_list", name="weeds", space="garden")
     assert not lists.exists() and not (wiki / layout.tasks(layout.space("garden"))).exists()
+
+
+# ── Every door, open and ended ───────────────────────────────────────────────
+
+ROWS, OLD, LOOSE = layout.space("garden", "rows"), layout.space("garden", "old"), layout.space("garden", "loose")
+BEDS_TEXT = "# Beds\n\n- [ ] weed\n\ntomatoes beans\n\n[[tasks: tag=seedy]]\n"
+
+
+@pytest.fixture(params=[False, True], ids=["open", "ended"])
+def lying(request, wiki):
+    """The garden with pages lying in it, as pages put there by hand
+    would (beds in two versions, old deleted, loose not yet committed):
+    open, or the same ended. alice and bob are named in it, carol owns it
+    through dev, and dana, an admin, writes in it."""
+    git(wiki, "commit", "-q", "--allow-empty", "-m", "The garden's start")
+    (wiki / layout.space("garden")).mkdir(parents=True)
+    (wiki / f"{BEDS}.md").write_text(BEDS_TEXT.replace(" beans", ""))
+    (wiki / f"{OLD}.md").write_text("# Old\n")
+    (wiki / "plans.md").write_text("# Plans\n")
+    git(wiki, "add", "-A")
+    git(wiki, "commit", "-q", "-m", "one")
+    (wiki / f"{BEDS}.md").write_text(BEDS_TEXT)
+    git(wiki, "commit", "-q", "-am", "two")
+    git(wiki, "rm", "-q", f"{OLD}.md")
+    git(wiki, "commit", "-q", "-m", "gone")
+    (wiki / f"{LOOSE}.md").write_text("# Loose\n")
+    space = wiki / ".zone/spaces/garden"     # before the server starts (the test asks for it first): taken up at once
+    space.parent.mkdir(parents=True, exist_ok=True)
+    space.write_text("members = alice:owns, bob:writes, @dev:owns, dana:writes\n" + ("ended = yes\n" if request.param else ""))
+    space.chmod(0o600)
+    return request.param
+
+
+def commit_of(wiki, message):
+    return git(wiki, "log", "--format=%H", f"--grep=^{message}$")
+
+
+def tool(client, who, tool_name, **args):
+    resp = client.post("/mcp", headers={**HOST, "Authorization": f"Bearer {USERS[who][1]}"}, json={
+        "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": tool_name, "arguments": args}})
+    return "".join(c.get("text", "") for c in resp.get_json()["result"]["content"])
+
+
+def note(client):
+    return client.post("/api/notes", data={"title": "Mine"}, headers=HOST).get_json()["slug"]
+
+
+def imported(client):
+    resp = client.post("/import", data={"file": (BytesIO(notes_zip()), "v.zip"), "folder": layout.space("garden", "vault")}, headers=HOST)
+    ids = set(re.findall(r'name="id" value="([0-9a-f]{32})"', resp.get_data(as_text=True)))
+    return client.post("/import/apply", data={"id": ids.pop()}, headers=HOST) if len(ids) == 1 else resp
+
+
+def promoted(client):
+    slug, data = note(client), {"folder": layout.space("garden"), "name": "idea"}
+    loc = client.post(f"/promote/{slug}", data=data, headers=HOST).headers.get("Location", "")
+    m = re.search(r'name="confirmed" value="([^"]*)"', page(client, loc)) if loc else None
+    return client.post(f"/promote/{slug}", data={**data, "confirmed": html.unescape(m.group(1)) if m else ""}, headers=HOST)
+
+
+def moved(client, slug, new):
+    return client.post(f"/rename/{slug}", data={"new_name": new, "confirmed": move_yes(client, slug, new)}, headers=HOST)
+
+
+# Each a write that changes the garden while it is open, as who is in it.
+DOORS = {
+    "edit": lambda c, w, who: c.post(f"/edit/{BEDS}", data={"content": "# X\n"}, headers=HOST),
+    "save": lambda c, w, who: c.post(f"/api/save/{BEDS}", data={"content": "# X\n"}, headers=HOST),
+    "checkbox": lambda c, w, who: c.post(f"/api/toggle-checkbox/{BEDS}", data={"idx": "0"}, headers=HOST),
+    "delete": lambda c, w, who: c.post(f"/delete/{BEDS}", headers=HOST),
+    "new": lambda c, w, who: c.post("/new", data={"slug": layout.space("garden", "fresh")}, headers=HOST),
+    "rename within": lambda c, w, who: moved(c, BEDS, ROWS),
+    "move out": lambda c, w, who: moved(c, BEDS, "beds"),
+    "move in": lambda c, w, who: moved(c, "plans", layout.space("garden", "plans")),
+    "restore a version": lambda c, w, who: c.post(f"/restore/{BEDS}/{commit_of(w, 'one')}", headers=HOST),
+    "restore deleted": lambda c, w, who: c.post(f"/restore-deleted/{OLD}/{commit_of(w, 'gone')}", headers=HOST),
+    "undo an edit": lambda c, w, who: c.post(f"/changes/undo?sha={commit_of(w, 'two')}", headers=HOST),
+    "undo a delete": lambda c, w, who: c.post(f"/changes/undo?sha={commit_of(w, 'gone')}", headers=HOST),
+    "restore from changes": lambda c, w, who: c.post(f"/changes/restore?sha={commit_of(w, 'gone')}", headers=HOST),
+    "upload": lambda c, w, who: c.post("/api/upload", data={"file": (BytesIO(b"x"), "p.png"), "page": BEDS}, headers=HOST),
+    "commit a file": lambda c, w, who: c.post("/api/commit-file", json={"filepath": f"{LOOSE}.md"}, headers=HOST),
+    "commit all": lambda c, w, who: c.post("/api/commit-all", headers=HOST),
+    "import": lambda c, w, who: imported(c),
+    "append a note": lambda c, w, who: c.post(f"/append/{note(c)}", data={"page": BEDS, "heading": "H"}, headers=HOST),
+    "promote a note": lambda c, w, who: promoted(c),
+    "embed's settings": lambda c, w, who: c.post("/api/tasks/settings", json={"page": BEDS, "index": 0, "was": "tag=seedy",
+                                                                             "set": {"view": "open"}}, headers=HOST),
+    "tag renamed": lambda c, w, who: c.post("/tasks/rename", data={"tag": "seedy", "new_name": "sown"}, headers=HOST),
+    "new list": lambda c, w, who: c.post("/tasks/new-list", data={"name": "seeds", "for": "group:garden"}, headers=HOST),
+    "write_page": lambda c, w, who: tool(c, who, "write_page", slug=layout.space("garden", "fresh"), content="# F\n"),
+    "write_page over": lambda c, w, who: tool(c, who, "write_page", slug=BEDS, content="# F\n", overwrite=True),
+    "edit_page": lambda c, w, who: tool(c, who, "edit_page", slug=BEDS, old_string="beans", new_string="peas"),
+    "append_to_page": lambda c, w, who: tool(c, who, "append_to_page", slug=BEDS, content="more"),
+    "replace_in_pages": lambda c, w, who: tool(c, who, "replace_in_pages", find="beans", replace="peas", dry_run=False),
+    "delete_page": lambda c, w, who: tool(c, who, "delete_page", slug=BEDS),
+    "rename_page": lambda c, w, who: tool(c, who, "rename_page", slug=BEDS, new_slug=ROWS),
+    "restore_page": lambda c, w, who: tool(c, who, "restore_page", slug=BEDS, version=commit_of(w, "one")),
+    "undo_changes": lambda c, w, who: tool(c, who, "undo_changes", versions=commit_of(w, "two")),
+    "undo_changes a delete": lambda c, w, who: tool(c, who, "undo_changes", versions=commit_of(w, "gone")),
+    "upload_file": lambda c, w, who: tool(c, who, "upload_file", filename="a.txt", text="x", page=BEDS),
+    "file_note": lambda c, w, who: tool(c, who, "file_note", slug=note(c), page=BEDS),
+    "rename_task_tag": lambda c, w, who: tool(c, who, "rename_task_tag", tag="seedy", new_tag="sown"),
+    "create_task_list": lambda c, w, who: tool(c, who, "create_task_list", name="seeds", space="garden"),
+}
+
+
+@pytest.mark.parametrize("who", ["alice", "bob", "carol", "dana"])
+@pytest.mark.parametrize("door", list(DOORS))
+def test_every_door_writes_in_it_open_and_none_ended(wiki, lying, client, door, who):
+    """Twins: each door changes the garden while it is open, as its owner,
+    one who writes in it, an owner through a group and an admin named in
+    it; the same, ended, changes nothing of it (its files, its history),
+    whoever asks. The probes of tests/test_places.py's ended place mostly
+    stop short of the closed space (a guide not read, a move not said yes
+    to); these go as far as the open space lets them."""
+    sign_in(client, who)
+    folder = wiki / layout.space("garden")
+    files = lambda: {p: p.read_bytes() for p in sorted(folder.rglob("*")) if p.is_file()}
+    before, head = files(), git(wiki, "rev-parse", "HEAD")
+    answer = DOORS[door](client, wiki, who)
+    commits = git(wiki, "log", "--format=%H", f"{head}..HEAD").split()
+    touched = [c for c in commits if layout.space("garden") in git(wiki, "show", "--stat", "--format=", c)]
+    changed = files() != before or touched != []
+    assert changed != lying, answer if isinstance(answer, str) else (answer.status_code, body(answer)[:300])
