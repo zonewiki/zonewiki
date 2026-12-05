@@ -26,7 +26,7 @@ type fixture struct {
 	now     time.Time  // the clock
 }
 
-func newStore(t *testing.T, users ...string) *fixture {
+func newStore(t testing.TB, users ...string) *fixture {
 	t.Helper()
 	forgetAll()
 	f := &fixture{root: t.TempDir(), now: time.Date(2026, 6, 1, 12, 0, 0, 0, time.UTC)}
@@ -358,7 +358,8 @@ func TestAMonthAndAYearEnd(t *testing.T) {
 			t.Errorf("%s: %q, want only %s", rel, got, want)
 		}
 	}
-	if want := []string{"|Close|_tasks/tasks.json _tasks/closed-2026-12.json _tasks/closed.json"}; !reflect.DeepEqual(f.commits, want) {
+	// The files that gain a task are written before those that lose one.
+	if want := []string{"|Close|_tasks/closed-2026-12.json _tasks/closed.json _tasks/tasks.json"}; !reflect.DeepEqual(f.commits, want) {
 		t.Errorf("commits %q, want %q", f.commits, want)
 	}
 	if got := ids(f.ClosedInYear(asker.User(""), "2027")); !reflect.DeepEqual(got, []string{"open"}) {
@@ -1112,7 +1113,7 @@ func TestAWriteOfOneTaskReadsItsOwnFile(t *testing.T) {
 	if got := f.ids(t, "_tasks/lists/shop/closed.json"); !reflect.DeepEqual(got, []string{"c-now", "o1"}) {
 		t.Errorf("this month's closed tasks: %v", got)
 	}
-	if want := []string{"alice|Done|_tasks/lists/shop/tasks.json _tasks/lists/shop/closed.json"}; !reflect.DeepEqual(f.commits, want) {
+	if want := []string{"alice|Done|_tasks/lists/shop/closed.json _tasks/lists/shop/tasks.json"}; !reflect.DeepEqual(f.commits, want) {
 		t.Errorf("commits %q, want %q", f.commits, want)
 	}
 	// A task of an archive changes: that archive, with its other task.

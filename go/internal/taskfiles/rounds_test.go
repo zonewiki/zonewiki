@@ -1,0 +1,146 @@
+package taskfiles
+
+import (
+	"errors"
+	"fmt"
+	"path/filepath"
+	"testing"
+	"zonewiki/internal/asker"
+	"zonewiki/internal/taskmodel"
+)
+
+// A file that loses a task and can't be read when the write comes to it
+// (changed on the host since the write read it) refuses the write: it is
+// neither overwritten nor taken for empty, and the task is still in a file.
+func TestAFileThatLosesATaskAndCantBeReadRefuses(t *testing.T) {
+	f := newStore(t, "alice")
+	f.write(t, "alice", []*Task{in("shop", task("o1", "", "")), in("shop", task("o2", "", ""))}, nil, "Make")
+	f.Lock()
+	active, closed, err := f.ReadForWriteLocked(asker.User("alice"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, x := range active {
+		if x.ID == "o1" {
+			x.List = "garden"
+		}
+	}
+	f.put(t, "_tasks/lists/shop/tasks.json", "{")
+	err = f.WriteBothLocked(asker.User("alice"), active, closed, "Move")
+	f.Unlock()
+	if !errors.Is(err, ErrCorrupt) {
+		t.Errorf("the write: %v", err)
+	}
+	if got := f.text(t, "_tasks/lists/shop/tasks.json"); got != "{" {
+		t.Errorf("the unreadable file was overwritten: %q", got)
+	}
+	if got := f.ids(t, "_tasks/lists/garden/tasks.json"); len(got) != 1 || got[0] != "o1" {
+		t.Errorf("the task's new file: %v", got)
+	}
+}
+
+// An ordinary change of one task (it moves nowhere) reads no archive and
+// no closed file it doesn't hold, and writes its own file alone.
+func TestAnOrdinaryChangeReadsAndWritesItsFileAlone(t *testing.T) {
+	f := newStore(t, "alice")
+	f.write(t, "alice", []*Task{in("shop", task("o1", "", "")), in("home", task("o2", "", ""))},
+		[]*Task{in("shop", task("c1", "", "2026-06-01T09:00:00")), in("shop", task("c2", "", "2025-02-01T09:00:00"))}, "Make")
+	forgetAll()
+	f.commits = nil
+	f.one(t, "alice", "o1", "Retitle", func(active, closed []*Task) ([]*Task, []*Task) {
+		for _, x := range active {
+			if x.ID == "o1" {
+				x.Title = "Another"
+			}
+		}
+		return active, closed
+	})
+	if want := "alice|Retitle|_tasks/lists/shop/tasks.json"; len(f.commits) != 1 || f.commits[0] != want {
+		t.Errorf("commits %q, want %q", f.commits, want)
+	}
+	if KeepsParsed(filepath.Join(f.root, "_tasks/lists/shop/closed-2025-02.json")) {
+		t.Error("an archive was read")
+	}
+}
+
+// benchWiki: a store with 30 groups beside the shared tasks, each with 10
+// lists of 40 open tasks and 24 months of archives of 20 tasks each.
+func benchWiki(b *testing.B) (*fixture, string) {
+	f := newStore(b, "alice")
+	var groups []string
+	for g := range 30 {
+		groups = append(groups, fmt.Sprintf("g%02d", g))
+	}
+	f.Groups = func(asker.Asker) []string { return groups }
+	f.Folder = keptIn
+	var first string
+	for _, o := range append([]Owner{taskmodel.SharedOwner}, func() (out []Owner) {
+		for _, g := range groups {
+			out = append(out, taskmodel.GroupOwner(g))
+		}
+		return
+	}()...) {
+		for l := range 10 {
+			list := fmt.Sprintf("list%d", l)
+			var open []*Task
+			for i := range 40 {
+				x := in(list, task(fmt.Sprintf("%s-%s-o%d", o, list, i), o, ""))
+				x.Description = "A description of some length, as tasks have one."
+				open = append(open, x)
+				if first == "" {
+					first = x.ID
+				}
+			}
+			if err := Write(openIn(f.dirOf(o, list)), open); err != nil {
+				b.Fatal(err)
+			}
+			for m := range 24 {
+				month := fmt.Sprintf("%04d-%02d", 2024+m/12, m%12+1)
+				var shut []*Task
+				for i := range 20 {
+					shut = append(shut, in(list, task(fmt.Sprintf("%s-%s-%s-%d", o, list, month, i), o, month+"-05T10:00:00")))
+				}
+				if err := Write(archiveIn(f.dirOf(o, list), month), shut); err != nil {
+					b.Fatal(err)
+				}
+			}
+		}
+	}
+	return f, first
+}
+
+// BenchmarkAnOrdinaryChange: one task's title changed, as UpdateTask
+// writes it, in a wiki of many spaces and months: the files parsed, the
+// files written, the time.
+func BenchmarkAnOrdinaryChange(b *testing.B) {
+	f, id := benchWiki(b)
+	f.Commit = func(user, message string, tasks []string, paths ...string) (string, error) {
+		b.ReportMetric(float64(len(paths)), "files-written")
+		return "", nil
+	}
+	n := 0
+	change := func() {
+		f.Lock()
+		defer f.Unlock()
+		active, closed, err := f.ReadTaskForWriteLocked(asker.User("alice"), id)
+		if err != nil {
+			b.Fatal(err)
+		}
+		for _, x := range active {
+			if x.ID == id {
+				n++
+				x.Title = fmt.Sprintf("Title %d", n)
+			}
+		}
+		if err := f.WriteBothLocked(asker.User("alice"), active, closed, "Retitle"); err != nil {
+			b.Fatal(err)
+		}
+	}
+	change()
+	parsedBefore := Parsed()
+	b.ResetTimer()
+	for range b.N {
+		change()
+	}
+	b.ReportMetric(float64(Parsed()-parsedBefore)/float64(b.N), "parses/op")
+}
