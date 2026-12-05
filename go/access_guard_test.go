@@ -147,17 +147,40 @@ func TestAWriteSaysWhyItIsRefusedInOneFunction(t *testing.T) {
 // Place.Writes: who is in it to write (membership.writes), capped by the
 // account's role and the connection. That way of being in a place is read
 // there alone, and by writesGuide, which says who writes a guide; the ways
-// that write (asMember, asOwner) are named only where a role becomes one
-// and by the membership's own questions, so no one compares them instead.
+// of being in a place but notIn are named, a membership ordered (m >
+// asEndedOwner, m >= 3) and a list's role read (roleOf, roleIn) only where
+// a role becomes one and by the membership's own questions, so no one
+// compares them instead.
 func TestAWriteIsDecidedInOneQuestion(t *testing.T) {
 	today := map[string]int{
-		"internal/wiki/membership.go Place.writesGuide": 1, // the wiki's guide is written by its list's admins (guideRefused asks it beside Writes)
-		"internal/wiki/membership.go membership.writes": 2, // the question itself
-		"internal/wiki/membership.go membership.owns":   1, // who owns, asked beside Writes
-		"internal/wiki/membership.go membershipAs":      2, // a role's way of being in a place
+		"internal/wiki/membership.go Place.writesGuide":       1, // the wiki's guide is written by its list's admins (guideRefused asks it beside Writes)
+		"internal/wiki/membership.go membership.writes":       2, // the question itself
+		"internal/wiki/membership.go membership.owns":         1, // who owns, asked beside Writes
+		"internal/wiki/membership.go membershipAs":            2, // a role's way of being in a place
+		"internal/wiki/membership.go memberList.membershipIn": 3, // the list's answer: the role, read once, as the way it gives
+		"internal/wiki/membership.go memberList.roleOf":       1, // the role, for who asks
+		"internal/wiki/membership.go Place.member":            1, // who is no user reads the wiki's guide
+		"internal/wiki/membership.go Place.RestoredBy":        1, // an ended space's owner
+		"internal/wiki/membership.go listPeople":              1, // whom a list would take in
+		"internal/wiki/membership.go peopleMoved":             2, // whom a change of a list takes in and leaves
 	}
 	s := readSource(t)
-	found := s.outside(nil, func(n ast.Node) bool { return s.of(n, "membership", "writes") || s.named(n, "asMember", "asOwner") })
+	obj := s.lookup("membership")
+	if obj == nil {
+		t.Fatal("no type membership in the wiki: say here what a way of being in a place is now")
+	}
+	way := obj.Type()
+	ordered := func(n ast.Node) bool {
+		b, ok := n.(*ast.BinaryExpr)
+		if !ok || !slices.Contains([]token.Token{token.LSS, token.LEQ, token.GTR, token.GEQ}, b.Op) {
+			return false
+		}
+		return types.Identical(s.info.TypeOf(b.X), way) || types.Identical(s.info.TypeOf(b.Y), way)
+	}
+	found := s.outside(nil, func(n ast.Node) bool {
+		return s.of(n, "membership", "writes") || s.of(n, "memberList", "roleOf", "roleIn") || ordered(n) ||
+			s.named(n, "asMember", "asOwner", "asReader", "asEndedOwner")
+	})
 	delete(found, "internal/wiki/access.go Place.Writes")
 	holdTo(t, []string{"Place.Writes"}, found, today, "who writes in a place read from the way they are in it",
 		"Ask Place.Writes(wk, user), or CanWrite / CanWriteList / MayWriteTasksAt, which ask it.")
