@@ -150,8 +150,12 @@ What each file and folder of the repository is for.
 │   │   ├── messages_lists.go # The texts of the task lists' refusals (tasklists.go, listfollow.go), message constants alone
 │   │   ├── words.go        # Small helpers for text that every layer uses: a text cut short (CutRunes), a word for a count (plural), a count with its word (counted), trailing newlines off (TrimNewlines), a number as text (itoa)
 │   │   ├── pages.go        # The wiki's files: slugs, listing, sharing mode, link graph, renames, the pages that embed a list; what a request (Req) looks up once
+│   │   ├── repointlinks.go # The links that follow a page that moves: markdown links found and replaced, the links to a renamed page re-pointed where its readers see where it went, a moved page's own re-based, the files committed apart by place, what kept a link from following
+│   │   ├── spacemoves.go   # A move to another space, of a page, a task or a list: whether it crosses spaces, the question it asks first (who will see it, who no longer will, both member lists) and whether a yes is to that question
 │   │   ├── taskaddress.go  # The addresses of tasks and lists on the Tasks page (TaskHref, TaskLink, ListHref), which renders, views, the changes and the MCP tools give
-│   │   ├── gitstore.go     # Git: setup, commits, moves, grep over pages, a page's log, versions, diffs, deleted pages
+│   │   ├── gitstore.go     # Git: setup, commits, moves, grep over pages, a page's log, diffs
+│   │   ├── versions.go     # A page's versions as its history shows them: what a commit did in words (VersionLabel), a version's text, path and diff
+│   │   ├── deletedpages.go # Deleted Pages: the pages the history holds that aren't on disk, each's last deletion, title and last version, who may read one
 │   │   ├── changes.go      # The wiki's commits as their reader may see them (WikiChanges, which Changes and the MCP tool history list), filtered by user, assistant, folder and day, and a page's versions (PageLog); whether an assistant wrote a commit and which (its trailer alone: commitMarkOf); what a row offers to undo (UndoOffers; UndoChangesOp in pageops.go does it)
 │   │   ├── lastchange.go   # Who changed each page last (its last commit's author, whether an assistant and which, when, the commit), kept in memory from one scan of the history and the commits since, for search results and for what is news on a watched page; what git says of a page for its view, dirty or its last commit's time (ChangeFacts)
 │   │   ├── listfollow.go   # Following a task list: who follows which (in the watch files), since when, the index, Follow list, a task unfollowed alone
@@ -161,6 +165,7 @@ What each file and folder of the repository is for.
 │   │   ├── tasks.go        # Task writes (create, change, comment, tag, move in the manual order, delete; the tasks an undo from Changes puts back), as functions the routes and the MCP tools share
 │   │   ├── movedout.go     # Moved out: what a space keeps of a task or list that moved to another space, its restore, its mend at start
 │   │   ├── tasklists.go    # Task lists: the lists a user sees (TaskLists, refs), their pins, My tasks (the home view's rule, MineFilter, and its settings), and the list operations (make, rename, delete, share, pin, settings)
+│   │   ├── listrename.go   # A list's rename, and the plan its move to another space shares: worked out under the task files' lock before anything is written (the registries, task files and pages that name it), then written and committed, the pins following
 │   │   ├── tasksetup.go    # What a start does over the task files (filed by month and list, Zonewiki's format, a shared task in no list into #general), and the mark that lets later starts skip it
 │   │   ├── wikiformat.go   # The format of the wiki's files, .zone-format at its root (in git): read at start, a newer one refused, written into a new wiki
 │   │   ├── upgrade_spaces.go # The upgrade_*.go files run once per wiki, at its upgrade to spaces, and are frozen but for fixes. The step to format 2: which wiki with users has its users' and groups' folders moved from private/ and groups/ into spaces/ (by the format on disk, the mark of a move due, a journal), what stops it, the first users brought by a change of the settings (usersCame, which writes format 2 at once), the dry run (SpacesMoveDryRun)

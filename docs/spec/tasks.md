@@ -1589,7 +1589,7 @@ Every door that makes a list has it, the same choices and the same start: the Ta
 Then the list opens (`/tasks?list=<name>`).
 Nothing else changes by it: new tasks still go to the Inbox, and the tasks there stay.
 
-**The new list is pinned for you**, last, so it is a pill at once and not out of sight under More: in the list's commit where the pin is in the list's own registry; with users, for a list of a space, the pin is in your own registry, committed right after the list's as Zonewiki's (`Pin a new list`), as no commit holds files of a space only some of its readers see (`listFilesApart` in `go/internal/wiki/tasklists.go`, `commitApart` in `pages.go`).
+**The new list is pinned for you**, last, so it is a pill at once and not out of sight under More: in the list's commit where the pin is in the list's own registry; with users, for a list of a space, the pin is in your own registry, committed right after the list's as Zonewiki's (`Pin a new list`), as no commit holds files of a space only some of its readers see (`listFilesApart` in `go/internal/wiki/tasklists.go`, `commitApart` in `repointlinks.go`).
 A stop between the two leaves the pin written but not committed, in effect as it is read; the next commit of your registry takes it along.
 Undo takes neither commit: a registry is no change it undoes.
 (`pin=0` in the form leaves the list unpinned; no dialog sends it.)

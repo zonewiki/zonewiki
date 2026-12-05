@@ -1,15 +1,20 @@
-// A task or a list that moves to another space (docs/spec/tasks.md, A
-// task or list in another space): asked first, as a page's move is
-// (moveQuestion in pages.go), in the page question's words and with the
-// same yes (ConfirmValue): who will see it, who no longer will, or that
-// the same people see it there. Who may move it is asked by the doors'
-// own checks before (CanWriteList, CanManageList, MayPutAt): this file
-// says only whether a move crosses spaces, what it asks and whether a yes
-// is to that question.
+// A move to another space, of a page, a task or a list (Who may move a
+// page to another space in docs/spec/users.md; A task or list in another
+// space in docs/spec/tasks.md): asked first. A page's move asks
+// moveQuestion (checkReaders): who will see it, who no longer will; a
+// task's or a list's asks the same, in the page question's words and with
+// the same yes (ConfirmValue), or that the same people see it there. Who
+// may move it is asked by the doors' own checks before (CanWrite of both
+// ends; CanWriteList, CanManageList, MayPutAt): this file says only
+// whether a move crosses spaces, what it asks and whether a yes is to
+// that question.
 
 package wiki
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
+	"fmt"
 	"slices"
 	"strings"
 )
@@ -127,3 +132,224 @@ func taskIDsOf(tasks []*Task, l ListInfo) string {
 	slices.Sort(ids)
 	return strings.Join(ids, ",")
 }
+
+// checkReaders: the moves (old → new slug) as far as they take pages to
+// another space (docs/spec/users.md, Who may move a page to another space):
+// a move inside one space asks nothing; one between two is made only once
+// the door has put the question (moveQuestion) and been told yes to it:
+// yes, the digest of the question it put (AskError.Digest), "" for none.
+// A question that is no longer the one asked (a member list changed, a
+// role on it, a page put into the folder since) is asked again, even
+// where its words stay the same, so a yes moves nothing it wasn't asked.
+// Who may make it the door's own checks ask before, of both ends: whoever
+// writes in the space the page leaves and in the one it enters (CanWrite of
+// the old slug and of the new), with no further rule for a move to fewer
+// people, an admin's too. So the question names nothing the asker doesn't
+// see. One rule for a rename, a folder's move, Share…, a note's Move to wiki
+// and an assistant's rename_page and file_note.
+func (wk *Wiki) checkReaders(moves map[string]string, yes string) error {
+	if ask := wk.moveQuestion(moves); ask != nil && yes != ask.Digest() {
+		return ask
+	}
+	return nil
+}
+
+// QuestionDigest: what a yes to a move's question carries of it: the first
+// 12 hex digits of the SHA-256 of its text, enough that a yes can't be
+// guessed, and one to another question is none (checkReaders).
+func QuestionDigest(question string) string {
+	sum := sha256.Sum256([]byte(question))
+	return hex.EncodeToString(sum[:6])
+}
+
+// ConfirmValue: the yes a door sends back to the question of a move to the
+// name to: the name, # and the question's digest ("spaces/dev/plans#3fa1c2d4e5f6").
+// A question with facts beyond its words is digested with them
+// (AskError.Confirm).
+func ConfirmValue(to, question string) string { return to + "#" + QuestionDigest(question) }
+
+// SplitConfirm: the name and the digest a yes (ConfirmValue) carries; the
+// digest "" when it carries none.
+func SplitConfirm(confirm string) (name, digest string) {
+	i := strings.LastIndexByte(confirm, '#')
+	if i < 0 {
+		return confirm, ""
+	}
+	return confirm[:i], confirm[i+1:]
+}
+
+// ConfirmedDigest: the digest a yes carries when it is to the name to; ""
+// for none, or for a yes to another name.
+func ConfirmedDigest(confirm, to string) string {
+	if name, digest := SplitConfirm(confirm); name == to && to != "" {
+		return digest
+	}
+	return ""
+}
+
+// moveQuestion: what a move to another space asks before it is made (nil
+// for moves that all stay in their space): who will no longer see the
+// pages and who will see them for the first time, by name (losers both
+// ways), and the space they go to by its title and its member list as
+// written (spaceWords), or that the same people see it there. A folder's
+// move asks once, of all its pages: one sentence for each pair of spaces
+// its pages leave and enter (by its first page A–Z), each naming its own
+// pages and people. Its words name a few where there are many (the first
+// page, "12 people", "10 entries") and no roles; its facts (moveFacts)
+// name them all, so its yes is to them.
+func (wk *Wiki) moveQuestion(moves map[string]string) *AskError {
+	var all []*crossing
+	for _, o := range SortedKeys(moves) {
+		from, to := wk.PlaceOf(o), wk.PlaceOf(moves[o])
+		if from == to {
+			continue
+		}
+		i := slices.IndexFunc(all, func(c *crossing) bool { return c.from == from && c.to == to })
+		if i < 0 {
+			i = len(all)
+			all = append(all, &crossing{from: from, to: to})
+		}
+		all[i].pages = append(all[i].pages, o)
+	}
+	if len(all) == 0 {
+		return nil
+	}
+	ask := wk.crossingQuestion(all[0].from, all[0].to, all[0].pages)
+	for _, c := range all[1:] {
+		ask = msgMoveAskThen.With(ask, wk.crossingQuestion(c.from, c.to, c.pages))
+	}
+	return &AskError{said: ask, facts: wk.moveFacts(moves, all)}
+}
+
+// crossing: the pages (A–Z) of a move that leave the place from for to.
+type crossing struct {
+	from, to Place
+	pages    []string
+}
+
+// moveFacts: what a move's question stands for, written out for its
+// digest alone: every move (old → new slug, A–Z); for each crossing, who
+// loses its pages and who gains them, every name A–Z; and the member list
+// of each place pages leave or enter, every entry with its role. The
+// question puts the same in words, short; a change to any of it changes
+// its yes.
+func (wk *Wiki) moveFacts(moves map[string]string, all []*crossing) string {
+	var b strings.Builder
+	for _, o := range SortedKeys(moves) {
+		fmt.Fprintf(&b, "move %q %q\n", o, moves[o])
+	}
+	var places []Place
+	for _, c := range all {
+		b.WriteString(wk.crossingFacts(c.from, c.to))
+		for _, p := range []Place{c.from, c.to} {
+			if !slices.Contains(places, p) {
+				places = append(places, p)
+			}
+		}
+	}
+	b.WriteString(wk.memberFacts(places...))
+	return b.String()
+}
+
+// crossingFacts: who loses what leaves the place from for to and who gains
+// it, every name A–Z, a line: a move's facts (moveFacts, spaceMoveQuestion).
+func (wk *Wiki) crossingFacts(from, to Place) string {
+	lose, gain := wk.losers(from, to), wk.losers(to, from)
+	slices.Sort(lose)
+	slices.Sort(gain)
+	return fmt.Sprintf("crossing %v %v loses %q gains %q\n", from, to, lose, gain)
+}
+
+// memberFacts: the member list of each of places, every entry with its
+// role, a line each: a move's facts (moveFacts, spaceMoveQuestion).
+func (wk *Wiki) memberFacts(places ...Place) string {
+	var b strings.Builder
+	for _, p := range places {
+		l, ok := p.members(wk)
+		fmt.Fprintf(&b, "list %v %t", p, ok)
+		for _, e := range l.entries {
+			fmt.Fprintf(&b, " %d:%q:%d", e.who, e.name, e.role)
+		}
+		b.WriteString("\n")
+	}
+	return b.String()
+}
+
+// crossingQuestion: moveQuestion's sentence of the pages (A–Z) that leave
+// the space from for the space to. A sentence of who loses them names the
+// space they leave too, so a folder's pages that leave several spaces for
+// one are told apart.
+func (wk *Wiki) crossingQuestion(from, to Place, pages []string) said {
+	left, _, _ := wk.spaceWords(from)
+	if len(pages) > 1 {
+		return msgMoveAskKeptMany.With(wk.crossingSaid(from, to, msgMovePages.With(len(pages), pages[0]), true), left)
+	}
+	return msgMoveAskKept.With(wk.crossingSaid(from, to, msgQuoted.With(pages[0]), true), left)
+}
+
+// crossingSaid: the question of what (said) leaving the space from for the
+// space to: who loses it, by name, and the space it leaves, or who gains
+// it, or that the same people see it there, and the space it goes to by
+// its title and its member list (spaceWords). A page's question (page,
+// crossingQuestion) and a task's or a list's (spaceMoveQuestion) differ
+// only in what a page's says more to who loses it: that links to it on
+// pages they see lead to no page (crossingQuestion adds, for everyone,
+// that a page's earlier versions stay with the space it leaves).
+func (wk *Wiki) crossingSaid(from, to Place, what said, page bool) said {
+	left, _, now := wk.spaceWords(from)
+	title, list, sees := wk.spaceWords(to)
+	losing, gaining := people(wk.losers(from, to)), people(wk.losers(to, from))
+	switch {
+	case losing != nil && gaining != nil:
+		return msgSpaceMoveBoth.With(losing, what, left, gaining, title, sees)
+	case losing != nil && page:
+		return msgMoveAskLose.With(losing, what, left, title, sees)
+	case losing != nil:
+		return msgSpaceMoveLose.With(losing, what, left, title, sees)
+	case gaining != nil:
+		return msgMoveAskGain.With(what, list, title, now, gaining)
+	}
+	return msgMoveAskSame.With(what, title, sees, now)
+}
+
+// namesOr: names in a row, the first most of them and how many more
+// ("anna, bo and 12 others"), the value of a text's %s: the names alone
+// are no words of any language and stay a nameList, the more a text of the
+// catalog. No names are none ("").
+func namesOr(names []string, most int) fmt.Stringer {
+	if len(names) > most {
+		return msgNamesAndOthers.With(strings.Join(names[:most], ", "), len(names)-most)
+	}
+	return nameList(strings.Join(names, ", "))
+}
+
+// people: the people named, each once, A–Z, in a row ("anna, bo and
+// carol"), more than eight by their number ("12 people"); nil for none.
+func people(names []string) fmt.Stringer {
+	slices.Sort(names)
+	names = slices.Compact(names)
+	switch {
+	case len(names) == 0:
+		return nil
+	case len(names) > 8:
+		return msgPeopleCount.With(len(names))
+	}
+	return namesAnd(names)
+}
+
+// namesAnd: names in a row, the last after "and" ("@dev and bob", "anna,
+// bo and carol"), one name as it is.
+func namesAnd(names []string) fmt.Stringer {
+	if len(names) == 1 {
+		return nameList(names[0])
+	}
+	return msgNamesAnd.With(nameList(strings.Join(names[:len(names)-1], ", ")), nameList(names[len(names)-1]))
+}
+
+// nameList: names in a row (anna, bo), or a single name, as the value of a
+// text's %s where another value of the same %s is a said: what names say
+// is themselves, in any language. String gives them as they are
+// (fmt.Stringer).
+type nameList string
+
+func (n nameList) String() string { return string(n) }

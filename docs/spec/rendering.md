@@ -487,7 +487,7 @@ Every save of a page is a git commit, so each page has a history of versions, an
 ### How a page write is made
 
 Every page write is an operation in `go/internal/wiki/pageops.go`: delete, rename, restore, create, a save, Keep mine and Set aside after a conflict, a replace across pages, a link pointed at a new page's folder, a task tag's rename, an undo from Changes, a markdown import;
-a note's move and append are in `go/internal/wiki/quicknotes.go`, and a list's rename (`RenameListOp` in `go/internal/wiki/tasklists.go`) writes pages too, the embeds and links that name the list.
+a note's move and append are in `go/internal/wiki/quicknotes.go`, and a list's rename (`RenameListOp` in `go/internal/wiki/listrename.go`) writes pages too, the embeds and links that name the list.
 An operation checks access itself and keeps text not yet in git: `keepPending` before a write that replaces or removes a page's text, `commitOthersDraft` before one that continues it.
 The routes and MCP tools only parse their input and turn the result or the refusal into their answer, so a new write is a new operation, with a test through each door in `tests/test_page_writes.py`.
 That is a convention, not a guard: nothing fails when a write has no such test.

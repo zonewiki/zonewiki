@@ -269,7 +269,7 @@ and text the page held that wasn't committed yet is committed first (`Save <slug
 
 ### Links
 
-When a page is renamed, the links to it are re-pointed on every page and in every task whose readers all see where the page is now, and nowhere else (`moveWithLinks`, `linksInto` in `go/internal/wiki/pages.go`, which asks `Place.Within`; Who may move a page to another space in `docs/spec/users.md`):
+When a page is renamed, the links to it are re-pointed on every page and in every task whose readers all see where the page is now, and nowhere else (`moveWithLinks` in `go/internal/wiki/pages.go`, `linksInto` in `go/internal/wiki/repointlinks.go`, which asks `Place.Within`; Who may move a page to another space in `docs/spec/users.md`):
 for a rename inside the main space, those of the main space, of every user's personal space and of each space whose members all see the main space;
 for a rename inside another space, or a move into one, those of that space, of its members' personal spaces and of each other space whose members all see it;
 and always those of the mover's own personal space, which only they read, so that their own notes, pages and tasks keep working links.
@@ -304,7 +304,7 @@ A folder's move, a note's Move to wiki and Append to page (links to the note, at
 The move's own commit (`Rename <old> to <new>`, `Move <folder>/ to <new>/`, `Append <note> to <page>`) holds what the move itself is:
 the page taken away where it was and put where it goes (with the files it shows: `shareUploads`; for an append, the page appended to and the note taken away),
 and of the pages and tasks files whose links it re-points only those in the place the page is in now that the mover writes (`CanWrite`, `MayWriteTasksAt`).
-Every other file whose links it re-points, in another space the mover writes as in one they don't see, their own personal space too, is committed right after it as Zonewiki's, `Re-point links to <new>`, one commit per space (`repointedApart`, `commitRepointed` in `go/internal/wiki/pages.go`).
+Every other file whose links it re-points, in another space the mover writes as in one they don't see, their own personal space too, is committed right after it as Zonewiki's, `Re-point links to <new>`, one commit per space (`repointedApart`, `commitRepointed` in `go/internal/wiki/repointlinks.go`).
 So no one's commit holds a file they don't see, and every commit's files are seen alike by each reader:
 what an undo of a commit, or Changes in sharing mode, tell any reader, the mover or another, never depends on which pages of another place linked to the page
 (a reader of the place it left or of the place it went sees half of the move's commit, whatever linked);
