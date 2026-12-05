@@ -1678,7 +1678,7 @@ A `[[task:…]]` on a group's page counts as its title in search only for a task
 
 ### A group's pages and assistants
 
-A group's page is a page at a path, so there is nothing new to call (`docs/spec/mcp.md`): `write_page` with `spaces/dev/…` makes one, `rename_page` moves one (to fewer people only by an admin or by whoever shared it while nobody else changed it, with `narrow`), `upload_file` with `page` keeps a file with it.
+A group's page is a page at a path, so there is nothing new to call (`docs/spec/mcp.md`): `write_page` with `spaces/dev/…` makes one, `rename_page` moves one (to another space by whoever writes in both, asked first, with its `confirm`: Who may move a page to another space, below), `upload_file` with `page` keeps a file with it.
 An assistant is told who sees a page with every answer about one that isn't everyone's ("seen by: the space Recipes (@family, bob: …)"), and the instructions name the folders of the groups its user is in.
 
 **What Zonewiki didn't see saved** in a group's folder (written on disk) has no known author: before a write that may change many pages by someone who isn't in the group, where that write writes such a file, it is committed as Zonewiki's ("Save 3 files in spaces/dev"), so nobody's commit carries text they don't see (`CommitOthersDrafts`).
@@ -1758,15 +1758,14 @@ A task can be private: only its user sees it, on every task list, in search, on 
 **Private and shared are said of lists, not of tasks**: a task is private when it is in your **Inbox** (it has no list yet: every new task starts there unless it is made in a list or names one) or in a private list of yours (Lists in `docs/spec/tasks.md`), and a task in a shared list is shared.
 **A shared task is always in a list**, so nothing is everyone's without a place.
 **Where a task is kept is the one thing that decides who sees it; its tags never do**, and its list is what says where it is kept.
-Everything else (shared tasks) is everyone's to see and change, as shared pages are.
+Everything else (shared tasks) is its list's space's to see and change, as that space's pages are: a main space list's tasks are the main space's people's, a made space's list's its members'.
 
-**One thing of a private task is shared with every task: its place in the manual order**, a number (The manual order in `docs/spec/tasks.md`).
-The order is one for the whole wiki, so that whoever sees two tasks sees them the same way round; someone else's write therefore learns the lowest and the highest number there is, and, where the numbers around a spot are used up, gives the tasks standing there new ones, a private task among them.
-Nothing else of the task is read or shown for it, the task's file is written in a commit of Zonewiki's own that names no task, and only its user's history shows that commit.
+**A private task's place in the manual order is its own space's**, a number among your own tasks alone (The manual order in `docs/spec/tasks.md`): each space has its own order, room is made among a space's own tasks only, and nobody else's write reads or renumbers yours.
+Nothing of the task is read or shown for anyone else, the task's file is written in a commit of Zonewiki's own that names no task, and only its user's history shows that commit.
 
 ### Making a private task
 
-You make a private list with **New list…** and its **Private** box, and a private task by making it: from anywhere (`c t`, New task: the Inbox), or in a private list, with the dialog's **List** field or in a view of the list.
+You make a private list with **New list…** and **Only you** in its **For** (Making a list in `docs/spec/tasks.md`), and a private task by making it: from anywhere (`c t`, New task: the Inbox), or in a private list, with the dialog's **List** field or in a view of the list.
 The dialog says under its fields who sees the task ("Private: only you see this task.").
 Cards of private tasks show 🔒 (`.task-private`).
 
