@@ -24,12 +24,13 @@ func commentKey(id string, c Comment) string {
 }
 
 // taskKey: the task t as Zonewiki had it, what it is to its readers (its id, title,
-// description, when it was made, who has it, the occurrence before it): a
-// snapshot of another task under its id (deleted, its id taken again), or
-// of it given to another or put in another series, is not it
-// (CheckArrived).
+// description, when it was made and by whom, who has it, the occurrence
+// before it): a snapshot of another task under its id (deleted, its id
+// taken again), or of it given to another, said to be another's or put in
+// another series, is not it (CheckArrived).
 func taskKey(t *Task) string {
-	return "k\x00" + t.ID + "\x00" + t.Title + "\x00" + t.Description + "\x00" + t.CreatedAt + "\x00" + t.Assignee + "\x00" + t.SpawnedFrom
+	return "k\x00" + t.ID + "\x00" + t.Title + "\x00" + t.Description + "\x00" + t.CreatedAt + "\x00" + t.CreatedBy + "\x00" +
+		t.Assignee + "\x00" + t.SpawnedFrom
 }
 
 // KnownTask: with users, t comes back from a snapshot as Zonewiki had it
@@ -204,7 +205,9 @@ func (wk *Wiki) checkBy(user string, t *Task) {
 // so a task deleted for good lends its id to no other task that would carry
 // its people's names; nor does it keep a series it says it is in
 // (spawned_from), which would make a [[task:…]] of a closed task stand for
-// it (ResolveTaskRefs). Returns whether it came back as Zonewiki had it.
+// it (ResolveTaskRefs). Any other is made by user, as a task they make:
+// its maker is who deletes it for good (mayDeleteTask). Returns whether it
+// came back as Zonewiki had it.
 func (wk *Wiki) CheckArrived(user string, t *Task) bool {
 	if wk.Settings().Users == nil {
 		return false
@@ -214,7 +217,7 @@ func (wk *Wiki) CheckArrived(user string, t *Task) bool {
 	known := wk.seenBy.set[taskKey(t)]
 	wk.checkByLocked(user, t, known)
 	if !known {
-		t.SpawnedFrom = ""
+		t.SpawnedFrom, t.CreatedBy = "", user
 	}
 	return known
 }

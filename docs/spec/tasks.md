@@ -236,7 +236,7 @@ With users the API also answers `"private": true|false`, from where the task is 
 No key at all when there is none: in the file and in the API's answers, so a wiki that assigns nothing keeps its files as they were.
 A write takes a user's name, `me` (whoever writes) or `""`/`null`/`none` (no one); a leading `@` and the case don't matter.
 
-`created_by` is the user who made the task (`Task.CreatedBy`, set by `CreateTask`, carried on by a series' next occurrence).
+`created_by` is the user who made the task (`Task.CreatedBy`, set by `CreateTask`, carried on by a series' next occurrence). A restore or an import keeps the snapshot's only where the task comes back as Zonewiki had it (the undo of its delete: `CheckArrived`), and an admin's import keeps the file's; any other such task is made by who sends it.
 No key in the file without one: a wiki without users, or a task written by hand.
 It is not taken from a write.
 

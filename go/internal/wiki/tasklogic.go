@@ -1179,6 +1179,12 @@ func (wk *Wiki) SanitizeSnapshot(snap JSONObj) *Task {
 	if s, ok := jsonobj.As[string](snap["created_at"]); ok && snapshotTimeRE.MatchString(s) {
 		t.CreatedAt = s
 	}
+	// Who made it as the snapshot says, believed only where it comes back
+	// as Zonewiki had it, else the sender's (CheckArrived); an admin's
+	// import keeps it.
+	if s, ok := jsonobj.As[string](snap["created_by"]); ok && wk.Settings().Users != nil {
+		t.CreatedBy = taskmodel.CleanAssignee(s)
+	}
 	if s, ok := jsonobj.As[string](snap["closed_at"]); ok && s != "" {
 		if t.ClosedAt = s; !snapshotTimeRE.MatchString(s) {
 			t.ClosedAt = wk.Timestamp()

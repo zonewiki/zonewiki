@@ -1026,6 +1026,25 @@ def test_a_task_shared_is_given_to_who_shares_it_whatever_the_door(alice, wiki_d
     assert "assignee" not in own("Still mine")
 
 
+def test_a_restored_task_keeps_who_made_it(alice, wiki_dir):
+    """The undo of a delete (the task sent back as Zonewiki had it) brings
+    the task back with its maker: anyone else still only closes it. A task
+    restored or imported that Zonewiki didn't have is its sender's, as one
+    they make."""
+    made = new(alice, title="Alice made it")
+    assert alice.delete(f"/api/tasks/{made['id']}", headers=HOST).status_code == 204
+    back = alice.post("/api/tasks/restore", json={"tasks": [made]}, headers=HOST)
+    assert back.status_code == 201 and back.get_json()[0]["created_by"] == "alice"
+    fresh = dict(made, id="0b7c1b0e-3c6e-4c56-9d8e-2a6f1f3b9a11", title="Sent by hand", created_by="nobody")
+    sent = alice.post("/api/tasks/restore", json={"tasks": [fresh]}, headers=HOST).get_json()
+    assert sent[0]["created_by"] == "alice"
+    login(alice, "bob")
+    assert alice.delete(f"/api/tasks/{made['id']}", headers=HOST).status_code == 403
+    file = {"zone_tasks": 1, "tasks": [dict(made, id="0b7c1b0e-3c6e-4c56-9d8e-2a6f1f3b9a12", title="Imported")]}
+    ids = alice.post("/api/tasks/import", json={"file": file, "list": "team"}, headers=HOST).get_json()["ids"]
+    assert [t["created_by"] for t in alice.get("/api/tasks", headers=HOST).get_json() if t["id"] in ids] == ["bob"]
+
+
 def test_a_task_is_deleted_by_who_made_it_or_an_admin(alice, wiki_dir):
     """Delete for good: a task's maker and its space's owners (alice, an
     admin, owns the main space: admins:owns) delete it; anyone else
