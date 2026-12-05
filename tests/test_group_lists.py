@@ -1418,7 +1418,7 @@ def test_a_new_tasks_dialog_files_wait_in_its_uploaders_space(client, wiki):
     own = client.post("/api/tasks", json={"title": "Mine", "id": tid}, headers=HOST)
     assert own.status_code == 201 and own.get_json()["private"] is True
     assert (wiki / f"spaces/~alice/_tasks/files/{tid}/_assets/draft.txt").exists()
-    assert client.put(f"/api/tasks/{tid}", json={"list": LIST, "share": True}, headers=HOST).status_code == 200
+    assert client.put(f"/api/tasks/{tid}", json={"list": REF, "share": True}, headers=HOST).status_code == 200
     assert (wiki / f"spaces/hiring/_tasks/files/{tid}/_assets/draft.txt").read_bytes() == b"FIRST"
     sign_in(client, "carol")
     assert client.get(f"/_tasks/files/{tid}/_assets/draft.txt", headers=HOST).data == b"FIRST"
@@ -1435,7 +1435,7 @@ def test_the_space_a_task_left_keeps_reading_its_files_past(client, wiki):
     upload(client, task=IDS["shared"])
     main = f"_tasks/files/{IDS['shared']}/_assets/offer.png"
     assert main in mcp(client, "bob", "history")
-    assert client.put(f"/api/tasks/{IDS['shared']}", json={"list": LIST}, headers=HOST).status_code == 200
+    assert client.put(f"/api/tasks/{IDS['shared']}", json={"list": REF}, headers=HOST).status_code == 200
     assert (wiki / f"spaces/hiring/{main}").exists() and not (wiki / main).exists()
     sign_in(client, "bob")
     assert client.get(f"/{main}", headers=HOST).status_code == 404
