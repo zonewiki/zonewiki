@@ -578,3 +578,27 @@ func TestMoveToSpacesDryRunCountsAnOwnerAsTheStart(t *testing.T) {
 		t.Errorf("the dry run doesn't name spaces/dev/gifts.md, the start does: %q", said)
 	}
 }
+
+// A task in two spaces' files (a move between them that stopped half-way
+// leaves it in both) is named in each by that space's rule: the copy in
+// dev's file says dev/devlist, the one in the main space's keeps devlist,
+// so no made space's name is written into a file outside the space.
+func TestMoveToSpacesNamesATaskInTwoSpacesEachByItsOwn(t *testing.T) {
+	wk := formerWiki(t, bothInDev)
+	link := "See [devlist](/tasks?list=devlist)"
+	for _, rel := range []string{"groups/dev/_tasks/tasks.json", "_tasks/tasks.json"} {
+		p := filepath.Join(wk.Cfg.Data, filepath.FromSlash(rel))
+		if taskfiles.Write(p, []*Task{{ID: "t-both", Title: "Look", Description: link, CreatedAt: "2026-01-02T10:00:00"}}) != nil || wk.GitCommit("", "Task", p) != nil {
+			t.Fatal("task")
+		}
+	}
+	if _, err := startMove(t, wk); err != nil {
+		t.Fatal(err)
+	}
+	for rel, want := range map[string]string{"spaces/dev/_tasks/tasks.json": "See [devlist](/tasks?list=dev/devlist)", "_tasks/tasks.json": link} {
+		got, err := taskfiles.ReadStrict(filepath.Join(wk.Cfg.Data, filepath.FromSlash(rel)))
+		if err != nil || len(got) != 1 || got[0].Description != want {
+			t.Errorf("%s: %v %+v, not %q", rel, err, got, want)
+		}
+	}
+}

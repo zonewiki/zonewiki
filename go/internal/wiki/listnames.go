@@ -469,11 +469,18 @@ func (wk *Wiki) listNamerForMove(m *spacesMove) (*listNamer, error) {
 }
 
 // namedText: a task's title or notes before (a hash) and after its lists
-// are named by their addresses; by the task's id and the field
-// (namedTasks).
+// are named by their addresses; by the task's id, the field and the
+// owner whose file holds it (namedTextKey).
 type namedText struct {
 	Before string `json:"before"`
 	After  string `json:"after"`
+}
+
+// namedTextKey: the key of a task's field in owner's files among the
+// named texts ("<id>/notes@<owner>"): a task a move between two spaces
+// that stopped left in both is named in each by its own space's rule.
+func namedTextKey(id, field string, owner Owner) string {
+	return id + "/" + field + "@" + string(owner)
 }
 
 // namedTaskCount: how many tasks texts holds a field of.
@@ -489,7 +496,7 @@ func namedTaskCount(texts map[string]namedText) int {
 // namedTasks: the titles and notes of every owner's tasks (open, closed,
 // archived, in its task files beside its registry) whose links to
 // /tasks?list= change, each read as a link on a page is, by the users who
-// see the task's list's space; keyed "<id>/title" and "<id>/notes". Their
+// see the task's list's space; keyed by namedTextKey. Their
 // embeds aren't shown, and stay. The tasks left for a look are named.
 func (n *listNamer) namedTasks() (map[string]namedText, []string, error) {
 	out := map[string]namedText{}
@@ -522,7 +529,7 @@ func (n *listNamer) namedTasks() (map[string]namedText, []string, error) {
 						look = append(look, "the task "+t.ID)
 					}
 					if after != text {
-						out[t.ID+"/"+field] = namedText{textHash(text), after}
+						out[namedTextKey(t.ID, field, o)] = namedText{textHash(text), after}
 					}
 				}
 			}
@@ -563,7 +570,8 @@ func eachTaskFile(dir string, each func([]*Task)) error {
 }
 
 // tasksToAddresses writes the tasks' titles and notes texts names (by the
-// task's id and field) where each holds the text it had; one that holds
+// task's id, field and owner: namedTextKey) where each holds the text it
+// had; one that holds
 // the new text already (a start that stopped wrote it) or another (the
 // links the move re-points after it, which a start that stopped wrote)
 // stays. In the task files where they are now, held as a task write is.
@@ -587,7 +595,7 @@ func (wk *Wiki) tasksToAddresses(texts map[string]namedText) error {
 		changed := false
 		for _, t := range tasks {
 			for field, text := range map[string]*string{"title": &t.Title, "notes": &t.Description} {
-				switch nt, ok := texts[t.ID+"/"+field]; {
+				switch nt, ok := texts[namedTextKey(t.ID, field, f.Owner)]; {
 				case !ok || *text == nt.After:
 				case textHash(*text) == nt.Before:
 					*text, changed = nt.After, true
