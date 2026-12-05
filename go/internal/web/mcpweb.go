@@ -236,7 +236,7 @@ func (sv *Server) callMCPTool(r *http.Request, name string, args jsonobj.Obj) ([
 	// at anything; the operations refuse the same on their own (CanWrite,
 	// MayWriteTasks).
 	if tool.Writes != mcp.ToolWritesNothing && sv.wk.ChangesNothing(userOf(r)) {
-		return nil, mcp.ToolErr(sv.wk.NoChangeMsg(userOf(r)).String())
+		return nil, mcp.ToolErr(sv.wk.WriteRefused(userOf(r), wiki.Place{}).String())
 	}
 	// Which connection the call came through goes with the arguments, for
 	// the commit's message (mcpMark); whatever a client sent under that

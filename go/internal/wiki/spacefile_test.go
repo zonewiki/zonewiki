@@ -139,6 +139,41 @@ func TestAMadeSpaceTakesInWhomItsEntriesName(t *testing.T) {
 	}
 }
 
+// Who writes in a space is asked of its list, as who is in it: one it
+// takes in to read alone writes nothing there, one it takes in to write or
+// to own writes, and the account's role caps what the list says (a viewer
+// who owns writes nothing). The list is put together by hand, below the
+// file's reading, which keeps no entry of the role reads yet.
+func TestWhoWritesInASpaceIsAskedOfItsList(t *testing.T) {
+	wk := spacesWiki(t)
+	writeSpace(t, wk, "x", "members = frank:owns\n")
+	k := wk.Settings().spaces.space("x")
+	k.list = memberList{made: true, reads: true, users: map[string]SpaceRole{
+		"alice": SpaceReads, "bob": SpaceWrites, "frank": SpaceOwns, "vera": SpaceOwns,
+	}}
+	p := spacePlace("x")
+	for who, want := range map[string]bool{"alice": false, "bob": true, "frank": true, "vera": false, "dana": false} {
+		if got := p.Writes(wk, AsUser(who)); got != want {
+			t.Errorf("%s writes in x: %v, want %v", who, got, want)
+		}
+	}
+	if !p.Sees(wk, AsUser("alice")) {
+		t.Error("alice, who reads x, doesn't see it")
+	}
+	// Why not: the place's for who reads there, the account's for a viewer,
+	// the connection's for one that only reads, each as one function says.
+	for who, want := range map[string]said{
+		"alice": msgSpaceReadsOnly.With("x"), "vera": MsgReadOnly.With(),
+	} {
+		if got := wk.WriteRefused(AsUser(who), p); got.String() != want.String() {
+			t.Errorf("%s is told %q, want %q", who, got, want)
+		}
+	}
+	if got := wk.WriteRefused(Asker{Name: "bob", ReadOnly: true}, p); got.String() != MsgReadOnlyConnection.With().String() {
+		t.Errorf("bob's connection that only reads is told %q", got)
+	}
+}
+
 // Who the closed default leaves out: a folder in spaces/ with no file is
 // no one's, a file that can't be read leaves its whole space no one's, an
 // entry that can't be read and one with the role reads (not kept yet) are

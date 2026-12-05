@@ -542,7 +542,7 @@ func UploadExt(mimeType string) string {
 // wiki with no room for it refuses (CheckRoom).
 func (wk *Wiki) StoreUpload(user Asker, owner Place, filename string, src io.ReadSeeker, via string) error {
 	if !owner.Writes(wk, user) {
-		return RefuseSaid(RefusedReadOnly, wk.NoChangeAt(user, owner))
+		return RefuseSaid(RefusedReadOnly, wk.WriteRefused(user, owner))
 	}
 	dest, ok := wk.UploadPath(owner, filename)
 	if !ok {

@@ -122,6 +122,42 @@ func TestAWriteIsAskedWithWhatItWrites(t *testing.T) {
 			"what is offered on a page is asked the same way, of the page, list or place it is offered for.")
 }
 
+// Why a write is refused is said in one function, WriteRefused: the
+// place's reason (an ended space, the wiki's guide, a space read alone),
+// the account's (a visitor, a viewer) or the connection's (it only reads).
+// A door words none of them itself, so a refusal can't say one thing at
+// one door and another at the next. The list holds the doors that word a
+// refusal on their own today, each saying why.
+func TestAWriteSaysWhyItIsRefusedInOneFunction(t *testing.T) {
+	today := map[string]int{
+		"internal/wiki/access.go errReadOnly":      1, // a list's tasks not written (CanWriteList): a viewer's words, also for a connection that only reads
+		"internal/wiki/spaceops.go spaceToManage":  1, // an ended space, also to an admin who isn't in it, whom WriteRefused doesn't count among its members
+		"internal/web/server.go Server.viewerGate": 1, // a viewer's write, before the route runs and knows where it writes
+	}
+	s := readSource(t)
+	found := s.outside([]string{"internal/wiki/messages.go", "internal/wiki/messages_spaces.go"}, func(n ast.Node) bool {
+		return s.named(n, "MsgVisitor", "MsgReadOnly", "MsgReadOnlyConnection", "msgSpaceEndedClosed", "msgSpaceReadsOnly", "msgGuide")
+	})
+	delete(found, "internal/wiki/access.go WriteRefused")
+	holdTo(t, []string{"Wiki.WriteRefused"}, found, today, "a write's refusal worded on the spot",
+		"Say why with WriteRefused(user, place), or WriteRefused(user, Place{}) where no place is known yet.")
+}
+
+// Whether an asker writes in a place is decided in one question,
+// Place.Writes: who is in it to write (membership.writes), capped by the
+// account's role and the connection. That way of being in a place is read
+// there alone, and by writesGuide, which says who writes a guide.
+func TestAWriteIsDecidedInOneQuestion(t *testing.T) {
+	today := map[string]int{
+		"internal/wiki/membership.go Place.writesGuide": 1, // the wiki's guide is written by its list's admins (guideRefused asks it beside Writes)
+	}
+	s := readSource(t)
+	found := s.outside(nil, func(n ast.Node) bool { return s.of(n, "membership", "writes") })
+	delete(found, "internal/wiki/access.go Place.Writes")
+	holdTo(t, []string{"Place.Writes"}, found, today, "who writes in a place read from the way they are in it",
+		"Ask Place.Writes(wk, user), or CanWrite / CanWriteList / MayWriteTasksAt, which ask it.")
+}
+
 // The files a guard doesn't count, each for its own rule. accessFile:
 // access.go, where who may see and change what is decided, and so whether a
 // user may write at all. placeFile: place.go, where each place keeps what

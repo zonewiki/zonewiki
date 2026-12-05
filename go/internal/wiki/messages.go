@@ -55,7 +55,7 @@ const (
 	msgNotFound message = "Not Found"
 )
 
-// Who changes nothing and is told so when they try (NoChangeMsg), and
+// Who changes nothing and is told so when they try (WriteRefused), and
 // who wasn't given a private place, making something in it (LacksPrivate).
 const (
 	// MsgVisitor: what a visitor is told about what only users do.

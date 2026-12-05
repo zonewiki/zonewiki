@@ -116,6 +116,10 @@ func (m membership) in() bool { return m != notIn }
 // owns: the asker is in the place as an owner.
 func (m membership) owns() bool { return m == asOwner }
 
+// writes: the asker is in the place to write there, as a member or an
+// owner: not to read alone (asReader, asEndedOwner).
+func (m membership) writes() bool { return m == asMember || m == asOwner }
+
 // membershipAs: the way of being in a place that the role r gives: writes
 // a member, owns an owner; reads, and no role, none.
 func membershipAs(r SpaceRole) membership {
@@ -502,7 +506,7 @@ func (p Place) Finds(wk *Wiki, user Asker) bool {
 func (p Place) writesGuide(wk *Wiki, user Asker) bool {
 	switch p.Kind {
 	case ofGuide:
-		return p.member(wk, user) == asMember
+		return p.member(wk, user).writes()
 	case OfUser, OfEveryone, OfSpace:
 		return p.member(wk, user).owns()
 	}
@@ -523,7 +527,7 @@ func (p Place) closed(wk *Wiki) bool {
 }
 
 // closedTo: user is in p, an ended space, where they read alone: what a
-// write there is refused with says so (NoChangeAt), and Writes says no.
+// write there is refused with says so (WriteRefused), and Writes says no.
 func (p Place) closedTo(wk *Wiki, user Asker) bool {
 	return p.closed(wk) && p.member(wk, user).in()
 }

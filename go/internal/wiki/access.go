@@ -78,18 +78,22 @@ func (wk *Wiki) keepsUnsaved(user Asker) bool {
 }
 
 // Writes: user changes what is kept there, asked beside sees (CanWrite asks
-// both) and never instead of it: whoever changes anything at all
-// (ChangesNothing: not a viewer, not a connection that only reads), in
-// whichever place. Asked of the place a write goes to, by every door that
-// writes there or offers to, so that who may write where is said here and
-// nowhere else. A page's or a file's write asks this; a task's or a list's
+// both) and never instead of it: who is in it to write (Place.member: as a
+// member or an owner, not to read alone) and changes anything at all
+// (ChangesNothing: not a viewer, not a connection that only reads), the
+// account's role capping what the list says. Asked of the place a write
+// goes to, by every door that writes there or offers to, so that who may
+// write where is said here and nowhere else; why not is WriteRefused's. A
+// page's or a file's write asks this; a task's or a list's
 // MayWriteTasksAt, which a visitor never passes. The wiki's guide's place,
-// which every user reads, is written by who writes the guide (an admin,
-// writesGuide) and no one else, whatever a look at which pages it pulls in
-// says at the moment; an ended space by no one, its members reading it
-// alone (closedTo).
+// which every user reads, is written by its list's admins and no one else,
+// whatever a look at which pages it pulls in says at the moment; an ended
+// space by no one, its members reading it alone (closedTo). A door that
+// writes where the asker is in no place yet (a space being made, an admin
+// managing one they aren't in, leaving one) asks the account's cap and the
+// place apart instead.
 func (p Place) Writes(wk *Wiki, user Asker) bool {
-	return !wk.ChangesNothing(user) && !p.closedTo(wk, user) && (!p.WikiGuide() || p.writesGuide(wk, user))
+	return !wk.ChangesNothing(user) && p.member(wk, user).writes()
 }
 
 // uploadedBy: a waiting upload (a markdown import's, go/internal/wiki/imports.go) by the
@@ -135,28 +139,28 @@ func (wk *Wiki) mayRestore(user Asker, p Place) bool {
 	return !wk.ChangesNothing(user) && p.closed(wk) && (wk.Settings().IsAdmin(user.Name) || p.RestoredBy(wk, user))
 }
 
-// NoChangeAt: what user, who sees p but doesn't write there (Writes), is
-// told when they try: an ended space is restored first (its owners or an
-// admin restore it on Spaces), and otherwise they change nothing
-// (NoChangeMsg). The guide's own refusals are ReadOnlyWhy's.
-func (wk *Wiki) NoChangeAt(user Asker, p Place) said {
-	if p.closedTo(wk, user) {
-		return msgSpaceEndedClosed.With(wk.SpaceTitle(p))
-	}
-	return wk.NoChangeMsg(user)
-}
-
-// NoChangeMsg: what user, who changes nothing, is told when they try: a
-// visitor signs in first, a viewer is one by their role, and otherwise it
-// is a connection that was let only read.
-func (wk *Wiki) NoChangeMsg(user Asker) said {
+// WriteRefused: why user may not write at p (Writes), the one answer
+// every refusal of a write gives, of one of three: the place's (an ended
+// space is restored first, its owners or an admin restore it on Spaces;
+// the wiki's guide is its admins' to write; elsewhere they read there
+// alone), the account's (a visitor signs in first, a viewer changes
+// nothing) or the connection's (it was let only read). Asked of who sees
+// p; with no place (Place{}) by a door that refuses before it knows one,
+// which then says the account's or the connection's.
+func (wk *Wiki) WriteRefused(user Asker, p Place) said {
 	switch {
+	case p.closedTo(wk, user):
+		return msgSpaceEndedClosed.With(wk.SpaceTitle(p))
 	case user.Name == Visitor:
 		return MsgVisitor.With()
 	case wk.Settings().IsViewer(wk, user.Name):
 		return MsgReadOnly.With()
+	case user.ReadOnly || !p.member(wk, user).in():
+		return MsgReadOnlyConnection.With()
+	case p.WikiGuide():
+		return msgGuide.With()
 	}
-	return MsgReadOnlyConnection.With()
+	return msgSpaceReadsOnly.With(wk.SpaceTitle(p))
 }
 
 // guideRefused: slug is a guide (guidePage) that with users user doesn't
@@ -288,18 +292,16 @@ func (wk *Wiki) samePlace(root, a, b string) bool {
 	return okA && okB && wk.PlaceOf(filepath.ToSlash(ra)) == wk.PlaceOf(filepath.ToSlash(rb))
 }
 
-// ReadOnlyWhy: why user, who sees slug, may not change it (readOnly): a
-// visitor of a wiki that is public to read signs in first, a viewer changes
-// nothing, nor does a connection that only reads, and nobody anything of
-// an ended space (NoChangeAt); anyone else no guide but who writes it: the
-// wiki's guide an admin, a space's its owners.
+// ReadOnlyWhy: why user, who sees slug, may not change it (readOnly):
+// where they don't write in its place, what WriteRefused says (a visitor
+// of a wiki that is public to read signs in first, a viewer changes
+// nothing, nor does a connection that only reads, nobody anything of an
+// ended space, who reads a space alone nothing there, and the wiki's
+// guide but its admins); anyone else no guide of a space but its owners.
 func (wk *Wiki) ReadOnlyWhy(user Asker, slug string) said {
 	p := wk.PlaceOf(slug)
-	if wk.ChangesNothing(user) || p.closedTo(wk, user) {
-		return wk.NoChangeAt(user, p)
-	}
-	if p.WikiGuide() {
-		return msgGuide.With()
+	if !p.Writes(wk, user) {
+		return wk.WriteRefused(user, p)
 	}
 	return MsgSpaceGuide.With(wk.SpaceTitle(p))
 }
@@ -429,11 +431,8 @@ func (wk *Wiki) NewListSpaces(user Asker) []string {
 // is asked beside who sees the place (CanWriteList asks both), by every
 // door that writes tasks there or offers to; its refusal is MayWriteTasks'.
 func (wk *Wiki) MayWriteTasksAt(user Asker, p Place) error {
-	switch {
-	case user.Name == Visitor:
-		return RefuseAs(RefusedReadOnly, MsgVisitor)
-	case !p.Writes(wk, user):
-		return RefuseSaid(RefusedReadOnly, wk.NoChangeAt(user, p))
+	if user.Name == Visitor || !p.Writes(wk, user) {
+		return RefuseSaid(RefusedReadOnly, wk.WriteRefused(user, p))
 	}
 	return nil
 }
@@ -445,11 +444,23 @@ func (wk *Wiki) MayWriteTasksAt(user Asker, p Place) error {
 // owners at once, so no route or tool changes a task for a viewer, whatever
 // it does; and by a door before it knows which tasks or list it writes.
 func (wk *Wiki) MayWriteTasks(user Asker) error {
-	if user.Name == Visitor {
-		return RefuseAs(RefusedReadOnly, MsgVisitor)
-	}
-	if wk.ChangesNothing(user) {
-		return RefuseSaid(RefusedReadOnly, wk.NoChangeMsg(user))
+	return wk.capRefused(user, Place{})
+}
+
+// capRefused: why user writes nothing at p whether or not they are in it
+// to write, nil if that isn't so: a visitor, who the account's role or the
+// connection caps (ChangesNothing), and who is in p, an ended space. Asked
+// with WriteRefused's words by the doors that write for the asker where
+// they aren't in the place to write, each then asking the place its own
+// way: an admin managing a space they aren't in (ManagesSpace), a member
+// leaving one (who reads it alone may leave), an import's folder, said
+// first whether or not they see it (CanWrite after), and their own
+// registry (My tasks, their pins) through a connection not given their
+// private place, which says so in its own words (LacksPrivate). Every
+// other write asks Writes.
+func (wk *Wiki) capRefused(user Asker, p Place) error {
+	if user.Name == Visitor || wk.ChangesNothing(user) || p.closedTo(wk, user) {
+		return RefuseSaid(RefusedReadOnly, wk.WriteRefused(user, p))
 	}
 	return nil
 }

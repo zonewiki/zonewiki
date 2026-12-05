@@ -981,8 +981,8 @@ func (wk *Wiki) checkImportFolder(user Asker, folder string) (ImportInto, error)
 	// Said first, of the folder's place, whether or not they see it: who
 	// changes nothing is told so wherever they would import (and a member
 	// of an ended space that it has ended).
-	if p := wk.PlaceOf(probe); !p.Writes(wk, user) {
-		return ImportInto{}, RefuseSaid(RefusedReadOnly, wk.NoChangeAt(user, p))
+	if err := wk.capRefused(user, wk.PlaceOf(probe)); err != nil {
+		return ImportInto{}, err
 	}
 	if !wk.CanWrite(user, probe) {
 		return ImportInto{}, wk.notWritable(user, probe, msgPageFolderNotYours.With(folder, wk.NotYoursFolder(folder)))
@@ -1511,7 +1511,7 @@ func (wk *Wiki) undoRefusal(user Asker, v, sha, subject string, changes []FileCh
 		slug, isPage := strings.CutSuffix(c.Path, ".md")
 		if p, _, isUpload := wk.UploadOf(c.Path); isUpload {
 			if !p.Writes(wk, user) {
-				return RefuseSaid(RefusedReadOnly, wk.NoChangeAt(user, p))
+				return RefuseSaid(RefusedReadOnly, wk.WriteRefused(user, p))
 			}
 			if !wk.mayUndoUpload(user, c.Path) {
 				return none

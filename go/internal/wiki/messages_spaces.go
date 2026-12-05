@@ -66,9 +66,11 @@ const (
 	msgSpaceEndNoFolder  message = "Say the folder its pages go into. Who is in the space they go to sees its name."
 )
 
-// What a change in an ended space is refused with (NoChangeAt), and
-// bringing one back (RestoreSpaceOp).
+// What a change in an ended space is refused with (WriteRefused), and
+// bringing one back (RestoreSpaceOp); what one who reads a space alone is
+// told when they try to change it (WriteRefused).
 const (
+	msgSpaceReadsOnly     message = "You can read %s but not change it: you read it alone. Ask one of its owners."
 	msgSpaceEndedClosed   message = "%s has ended: nothing in it changes. Restore the space first (its owners or an admin, under Ended on Spaces)."
 	msgSpaceRestoreOwners message = "Only the owners of %s, and an admin, restore it."
 	msgSpaceRestoreAsk    message = "Restore %s? %s will see it again and write in it as before. Its pages stay in its Deleted Pages, to restore from there, and connections given only some spaces don't get it back."

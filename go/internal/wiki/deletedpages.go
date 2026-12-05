@@ -311,11 +311,11 @@ func (wk *Wiki) DeletedPagesFor(rq *Req) []DeletedPageShown {
 
 // NoRestoreWhy: why a page deleted at slug can't come back for user, who
 // reads its past there: its place is an ended space, restored first
-// (NoChangeAt); "" where Restore is theirs to try (its own refusals say
+// (WriteRefused); "" where Restore is theirs to try (its own refusals say
 // the rest).
 func (wk *Wiki) NoRestoreWhy(user Asker, slug string) string {
 	if p := wk.PlaceOf(slug); p.closedTo(wk, user) {
-		return wk.NoChangeAt(user, p).String()
+		return wk.WriteRefused(user, p).String()
 	}
 	return ""
 }

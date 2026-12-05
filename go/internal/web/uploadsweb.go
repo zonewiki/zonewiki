@@ -153,7 +153,7 @@ func (sv *Server) apiUpload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !owner.Writes(sv.wk, userOf(r)) {
-		http.Error(w, sv.wk.NoChangeAt(userOf(r), owner).String(), http.StatusForbidden)
+		http.Error(w, sv.wk.WriteRefused(userOf(r), owner).String(), http.StatusForbidden)
 		return
 	}
 	// unique=1: a random file name (clipboard screenshots).

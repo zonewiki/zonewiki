@@ -238,7 +238,7 @@ func (wk *Wiki) MayMakeSpace(user Asker) bool { return wk.MayMakeGroup(wk.Latest
 // space's file is taken up between requests. Returns the name.
 func (wk *Wiki) MakeSpaceOp(user Asker, nameText, title string, entries []SpaceEntry) (string, error) {
 	if !wk.MayMakeSpace(user) {
-		return "", RefuseSaid(RefusedReadOnly, wk.NoChangeMsg(user))
+		return "", RefuseSaid(RefusedReadOnly, wk.WriteRefused(user, Place{}))
 	}
 	name, err := SpaceNameOf(nameText)
 	if err != nil {
@@ -252,13 +252,11 @@ func (wk *Wiki) MakeSpaceOp(user Asker, nameText, title string, entries []SpaceE
 	if err := CheckSpaceEntries(wk.LatestSettings(), entries); err != nil {
 		return "", err
 	}
-	// Taken before anything is asked of its place: an ended space's
-	// members, whom its place refuses every write, are told "taken" too.
+	// Taken whoever asks: an ended space's members, whom its place refuses
+	// every write, are told "taken" too. No one is in a space not made
+	// yet, so its place is asked nothing: who makes it owns it.
 	if wk.SpaceNameTaken(name) {
 		return "", RefuseAs(RefusedExists, msgSpaceNameTaken, name)
-	}
-	if !spacePlace(name).Writes(wk, user) {
-		return "", RefuseSaid(RefusedReadOnly, wk.NoChangeMsg(user))
 	}
 	return name, wk.writeNewSpace(user.Name, name, title, entries)
 }
@@ -333,8 +331,8 @@ func (wk *Wiki) spaceToManage(user Asker, name string) (Space, Place, error) {
 		}
 		return Space{}, Place{}, ErrNotFound
 	}
-	if !p.Writes(wk, user) {
-		return Space{}, Place{}, RefuseSaid(RefusedReadOnly, wk.NoChangeMsg(user))
+	if err := wk.capRefused(user, p); err != nil {
+		return Space{}, Place{}, err
 	}
 	sp, _ := wk.spaceOf(name)
 	return sp, p, nil
@@ -503,8 +501,8 @@ func (wk *Wiki) LeaveSpaceOp(user Asker, name string) error {
 	if !ok || !there || !p.Sees(wk, user) || wk.Settings().Users[user.Name] == nil {
 		return ErrNotFound
 	}
-	if !p.Writes(wk, user) {
-		return RefuseSaid(RefusedReadOnly, wk.NoChangeAt(user, p))
+	if err := wk.capRefused(user, p); err != nil {
+		return err
 	}
 	return wk.editSpaceMembers(user.Name, name, func(was Space) ([]SpaceEntry, error) {
 		i := slices.IndexFunc(was.Entries, func(e SpaceEntry) bool { return e.Who == user.Name })
@@ -761,7 +759,7 @@ func (wk *Wiki) RestoreSpaceOp(user Asker, name, confirmed string) error {
 		case !there || !sp.Ended || wk.Settings().Users[user.Name] == nil || !p.Sees(wk, user):
 			return ErrNotFound
 		case p.RestoredBy(wk, user): // an owner who changes nothing
-			return RefuseSaid(RefusedReadOnly, wk.NoChangeMsg(user))
+			return RefuseSaid(RefusedReadOnly, wk.WriteRefused(user, Place{}))
 		}
 		return RefuseAs(RefusedReadOnly, msgSpaceRestoreOwners, sp.Title)
 	}

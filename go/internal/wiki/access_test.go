@@ -1093,11 +1093,13 @@ func TestAPlaceNobodyNamedIsNoOnes(t *testing.T) {
 	}
 }
 
-// Who writes at a place (Place.Writes; of its tasks, MayWriteTasksAt): the
-// account's role and what a connection was let do, the same in every place,
-// also in one the asker doesn't see: it is asked beside who sees the place
-// (CanWrite, CanWriteList), never instead. Asked here of each kind of place
-// as each kind of asker: the answer is the asker's, whichever the place.
+// Who writes at a place (Place.Writes; of its tasks, MayWriteTasksAt): who
+// is in it to write, capped by the account's role and what a connection was
+// let do, so no one writes where they don't see; still asked beside who
+// sees the place (CanWrite, CanWriteList), never instead. Asked here of
+// each kind of place as each kind of asker: one the cap holds writes
+// nothing anywhere and is told so wherever they ask; anyone else writes
+// where they see, none of these places taking anyone in to read alone.
 func TestWhoWritesAtAPlace(t *testing.T) {
 	t.Parallel()
 	wk := wikitest.New(t, map[string]string{"plans": "# Plans\n", "spaces/~/alice/diary": "# Diary\n", "spaces/~/bob/own": "# Own\n",
@@ -1121,21 +1123,25 @@ func TestWhoWritesAtAPlace(t *testing.T) {
 	type who struct {
 		what   string
 		user   wiki.Asker
-		writes bool   // Place.Writes, in every place
-		tasks  string // MayWriteTasksAt's refusal, in every place; "": none
+		writes bool   // Place.Writes, in every place they see
+		tasks  string // MayWriteTasksAt's refusal, in every place; "": none where they see
 	}
 	check := func(when string, askers []who) {
 		t.Helper()
 		for _, a := range askers {
 			for _, pl := range places {
 				p := pl.p()
-				if got := p.Writes(wk, a.user); got != a.writes {
-					t.Errorf("%s, %s at %s place: writes %v, want %v", when, a.what, pl.what, got, a.writes)
+				sees := p.Sees(wk, a.user)
+				if got := p.Writes(wk, a.user); got != (a.writes && sees) {
+					t.Errorf("%s, %s at %s place: writes %v, want %v", when, a.what, pl.what, got, a.writes && sees)
 				}
 				err := wk.MayWriteTasksAt(a.user, p)
 				if a.tasks == "" {
-					if err != nil {
-						t.Errorf("%s, %s at %s place: tasks refused: %v", when, a.what, pl.what, err)
+					if (err == nil) != sees {
+						t.Errorf("%s, %s at %s place (sees it: %v): tasks refused: %v", when, a.what, pl.what, sees, err)
+					}
+					if !sees {
+						continue
 					}
 				} else if rf, ok := wiki.RefusalOf(err); !ok || rf.Kind != wiki.RefusedReadOnly || rf.Text() != a.tasks {
 					t.Errorf("%s, %s at %s place: tasks: %v, want refused read-only with %q", when, a.what, pl.what, err, a.tasks)
@@ -1144,7 +1150,7 @@ func TestWhoWritesAtAPlace(t *testing.T) {
 				if alone := wk.MayWriteTasks(a.user); (alone == nil) != (err == nil) || alone != nil && alone.Error() != err.Error() {
 					t.Errorf("%s, %s at %s place: tasks: %v, of the user alone %v", when, a.what, pl.what, err, alone)
 				}
-				if p.Writes(wk, a.user) == wk.ChangesNothing(a.user) {
+				if p.Writes(wk, a.user) && wk.ChangesNothing(a.user) {
 					t.Errorf("%s, %s at %s place: writes, and changes nothing", when, a.what, pl.what)
 				}
 			}

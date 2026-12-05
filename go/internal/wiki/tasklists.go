@@ -436,7 +436,7 @@ func (wk *Wiki) MineParams(user Asker) TasksParams {
 // changed, in a commit by user; was: the params as the dialog saw them.
 func (wk *Wiki) SetMineParams(user Asker, was string, set map[string]string) error {
 	owner := wk.MineOwner(user)
-	if err := wk.MayWriteTasksAt(user, wk.OwnerPlace(owner)); err != nil {
+	if err := wk.capRefused(user, wk.OwnerPlace(owner)); err != nil {
 		return err
 	}
 	set, err := CheckEmbedSettings(set, mineSettingKeys)
@@ -548,7 +548,7 @@ func moveIDs(order []string, moves []TaskMove) []string {
 // is written, and no list's order changes.
 func (wk *Wiki) ReorderMine(user Asker, message string, moves func(order []string) ([]TaskMove, error)) error {
 	owner := wk.MineOwner(user)
-	if err := wk.MayWriteTasksAt(user, wk.OwnerPlace(owner)); err != nil {
+	if err := wk.capRefused(user, wk.OwnerPlace(owner)); err != nil {
 		return err
 	}
 	if wk.LacksPrivate(user) {
@@ -1495,7 +1495,7 @@ func (wk *Wiki) moveStopped(user Asker, to Owner, written []string, err error) e
 // (their registry); without users the wiki's.
 func (wk *Wiki) PinListOp(user Asker, ref, pin string) error {
 	owner := wk.pinOwner(user)
-	if err := wk.MayWriteTasksAt(user, wk.OwnerPlace(owner)); err != nil {
+	if err := wk.capRefused(user, wk.OwnerPlace(owner)); err != nil {
 		return err
 	}
 	if wk.LacksPrivate(user) {
@@ -1542,7 +1542,7 @@ func (wk *Wiki) PinListOp(user Asker, ref, pin string) error {
 // they have writes nothing.
 func (wk *Wiki) PinOrderOp(user Asker, refs []string) error {
 	owner := wk.pinOwner(user)
-	if err := wk.MayWriteTasksAt(user, wk.OwnerPlace(owner)); err != nil {
+	if err := wk.capRefused(user, wk.OwnerPlace(owner)); err != nil {
 		return err
 	}
 	wk.TaskFiles.Lock()
