@@ -88,6 +88,11 @@ func TestAWriteBesideASpaceOnlyReadGoesThrough(t *testing.T) {
 			moveTo(f, a, c, "p1", yard, "plots", nil)
 			return a, c
 		}},
+		{name: "an edit once garden's closed task waits for its month's archive", ids: []string{"o1"}, reads: []Owner{garden}, now: july,
+			change: func(f *fixture, a, c []*Task) ([]*Task, []*Task) {
+				retitle(a, c, "o1")
+				return a, c
+			}},
 	} {
 		for _, all := range []bool{false, true} {
 			r := c.run(t, all, 0)

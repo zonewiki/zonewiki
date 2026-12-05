@@ -1579,7 +1579,7 @@ func emptiesLast(files []planned) []planned {
 func (s *Store) writeLocked(user asker.Asker, active, closed []*Task, withClosed bool) ([]string, error) {
 	files, err := s.plan(user, active, closed, withClosed)
 	if err == nil {
-		err = s.mayWritePlanned(user, files)
+		files, err = s.mayWritePlanned(user, files)
 	}
 	if err != nil {
 		return nil, err
@@ -1660,8 +1660,11 @@ func (s *Store) writePlanned(files []planned, tasks []*Task, reformat bool) (cha
 // (planned) the write changes (MayWrite; due says which do), asked before
 // any of them is written: a write that would change one of a space user
 // doesn't write in is refused whole, and one that leaves it as it is (a
-// change of their own tasks, where they also read another's) is not.
-func (s *Store) mayWritePlanned(user asker.Asker, files []planned) error {
+// change of their own tasks, where they also read another's) is not. The
+// files of such a space that the write would only refile or reformat
+// (refiledOnly: a closed task of a month that ended, a file edited by
+// hand) are left as they are, out of the files returned to be written.
+func (s *Store) mayWritePlanned(user asker.Asker, files []planned) ([]planned, error) {
 	var owners []Owner
 	for _, f := range files {
 		if slices.Contains(owners, f.owner) || holds(f.path, f.tasks) {
@@ -1669,12 +1672,47 @@ func (s *Store) mayWritePlanned(user asker.Asker, files []planned) error {
 		}
 		raw, rerr := os.ReadFile(f.path)
 		if _, write, err := due(f, raw, rerr, f.tasks, false); err != nil {
-			return err
+			return nil, err
 		} else if write {
 			owners = append(owners, f.owner)
 		}
 	}
-	return s.mayWrite(user, owners...)
+	asked := owners[:0]
+	for _, o := range owners {
+		if s.mayWrite(user, o) != nil && refiledOnly(o, files) {
+			files = slices.DeleteFunc(files, func(f planned) bool { return f.owner == o })
+		} else {
+			asked = append(asked, o)
+		}
+	}
+	return files, s.mayWrite(user, asked...)
+}
+
+// refiledOnly: owner's files (planned) are to hold the tasks they hold
+// now, each as it is: its open files each the same tasks in the same
+// order, its closed ones together the same tasks, wherever each is filed.
+// False where one can't be read or a task is in two of them now.
+func refiledOnly(owner Owner, files []planned) bool {
+	now, to := map[string]*Task{}, map[string]*Task{}
+	for _, f := range files {
+		if f.owner != owner {
+			continue
+		}
+		kept, exists, ok := peekFile(f.path)
+		if exists && !ok || !f.closed && !slices.EqualFunc(kept, f.tasks, (*Task).Same) {
+			return false
+		}
+		for _, t := range kept {
+			if now[t.ID] != nil {
+				return false
+			}
+			now[t.ID] = t
+		}
+		for _, t := range f.tasks {
+			to[t.ID] = t
+		}
+	}
+	return maps.EqualFunc(now, to, (*Task).Same)
 }
 
 // mayWrite: MayWrite, refused where it isn't set.
