@@ -555,6 +555,7 @@ func noRel[T any](entries []T) []T {
 // a space's, sharing) and every page's History exactly as when each file
 // was asked on its own; and a commit's files are listed as before.
 func TestThePastIsToldAlikeAskedOncePerPlace(t *testing.T) {
+	t.Parallel()
 	wk := pastWiki(t)
 	shas := strings.Fields(wk.RunGit("rev-list", "--all").Stdout)
 	changes := wk.commitsChanges(shas)
@@ -599,6 +600,7 @@ func TestThePastIsToldAlikeAskedOncePerPlace(t *testing.T) {
 // what was asked of the settings before, any more than when each file is
 // asked alone.
 func TestAPastSeerAsksAnewOnceTheSettingsChange(t *testing.T) {
+	t.Parallel()
 	wk, _ := configWiki(t, "[user alice]\npassword = "+HashPassword("a")+"\ngroups = dev\n[user bob]\npassword = "+HashPassword("b")+"\n")
 	past := wk.pastSeer(AsUser("alice"))
 	if !past.at("spaces/dev/plan.md", "") {

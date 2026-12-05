@@ -351,6 +351,7 @@ func naiveKnownGroups(s *Settings) []string {
 // What is worked out once answers what is worked out anew, over settings
 // generated with every kind of user, group, member list and place.
 func TestWhoIsInWhatIsWorkedOutOnceAsAnew(t *testing.T) {
+	t.Parallel()
 	for seed := range uint64(6) {
 		wk := peopleWiki(t, seed)
 		got, want := peopleAnswers(wk, false), peopleAnswers(wk, true)
@@ -389,6 +390,7 @@ func changeUser(t *testing.T, wk *Wiki, edit func(f *settingsfile.File)) {
 // isn't asked again. Each kind checks what it changed too, so a change
 // that changed nothing isn't taken for one answered right.
 func TestWhoIsInWhatAnswersAChangeAtOnce(t *testing.T) {
+	t.Parallel()
 	sees := func(wk *Wiki, p Place, name string) bool { return slices.Contains(wk.PlaceSeers(p), name) }
 	cases := []struct {
 		name    string
@@ -506,6 +508,7 @@ func TestWhoIsInWhatAnswersAChangeAtOnce(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
 			wk := changesWiki(t)
 			if c.prepare != nil {
 				c.prepare(t, wk)
@@ -561,6 +564,7 @@ func changesWiki(t *testing.T) *Wiki {
 // A change refused (a group made of itself by way of another) keeps the
 // settings and so the answers: nothing worked out under the refused ones.
 func TestWhoIsInWhatKeepsItsAnswersOnARefusedReload(t *testing.T) {
+	t.Parallel()
 	wk := changesWiki(t)
 	before := peopleAnswers(wk, false)
 	b, err := os.ReadFile(wk.ConfigPath())
@@ -585,6 +589,7 @@ func TestWhoIsInWhatKeepsItsAnswersOnARefusedReload(t *testing.T) {
 // settings changed in place the way the tests change them (their users,
 // their groups of groups) answer from what was worked out before.
 func TestSettingsPeopleAreTheirOwn(t *testing.T) {
+	t.Parallel()
 	wk := changesWiki(t)
 	s := wk.Settings()
 	if !slices.Contains(wk.PlaceSeers(spacePlace("s0")), "zed") {
@@ -628,6 +633,7 @@ func TestSettingsPeopleAreTheirOwn(t *testing.T) {
 // sorts, cuts or writes into a place's people or a group's doesn't change
 // what the next is told.
 func TestKeptPeopleAreHandedOutAsCopies(t *testing.T) {
+	t.Parallel()
 	wk := changesWiki(t)
 	s, p := wk.Settings(), spacePlace("s0")
 	// What it was first told, kept apart from anything handed out.
@@ -695,6 +701,7 @@ func naivePeopleMoved(before, after *Settings, was, now Space) (cameIn, left []s
 // group renamed, nothing); where no group's people and no admin change,
 // no list is looked at.
 func TestPeopleMovedIsWorkedOutOnceAsAnew(t *testing.T) {
+	t.Parallel()
 	for seed := range uint64(4) {
 		wk := peopleWiki(t, seed)
 		b, err := os.ReadFile(wk.ConfigPath())

@@ -268,8 +268,10 @@ func (door partDoor) run(t *testing.T, k int) partWikiRun {
 // (this month's, an earlier month's), a close, a reopen, a list moved
 // whole or deleted into another space, a restore, an ordinary edit.
 func TestAWriteThroughADoorStoppedAtAnyFileLosesNoTask(t *testing.T) {
+	t.Parallel()
 	for _, door := range partDoors {
 		t.Run(door.name, func(t *testing.T) {
+			t.Parallel()
 			done := door.run(t, 0)
 			if done.err != nil {
 				t.Fatalf("the write: %v", done.err)
