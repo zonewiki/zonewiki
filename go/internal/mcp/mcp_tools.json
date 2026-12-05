@@ -61,10 +61,11 @@
       "open",
       "closed",
       "all",
-      "updated"
+      "updated",
+      "moved_out"
      ],
      "default": "open",
-     "description": "open, closed (done or won't do), all, or updated: tasks with news the user hasn't seen (a comment, a mention, given, closed)."
+     "description": "open, closed (done or won't do), all, or updated: tasks with news the user hasn't seen (a comment, a mention, given, closed); moved_out: what left list for another space."
     },
     "query": {
      "type": "string",
@@ -1191,7 +1192,8 @@
       "open",
       "done",
       "wont_do",
-      "skip"
+      "skip",
+      "restore"
      ]
     },
     "summary": {

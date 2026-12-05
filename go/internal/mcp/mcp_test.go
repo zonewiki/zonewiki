@@ -311,7 +311,7 @@ func TestTaskSearchIsAskedBeforeItSearches(t *testing.T) {
 		want string
 	}{
 		{jsonobj.Obj{"list": json.RawMessage(`"nosuch"`), "status": json.RawMessage(`"gone"`)}, "No list #nosuch (list_tags shows the lists)"},
-		{jsonobj.Obj{"status": json.RawMessage(`"gone"`), "order": json.RawMessage(`"title"`)}, "status must be open, closed, all or updated"},
+		{jsonobj.Obj{"status": json.RawMessage(`"gone"`), "order": json.RawMessage(`"title"`)}, "status must be open, closed, all, updated or moved_out"},
 		{jsonobj.Obj{"order": json.RawMessage(`"title"`)}, "order must be deadline or manual"},
 	} {
 		if _, err := toolsFor(wk).taskSearchAsked(c.args, user); err == nil || err.Error() != c.want {
