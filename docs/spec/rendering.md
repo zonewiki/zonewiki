@@ -522,7 +522,7 @@ History is in the page view's ⋯ menu (and the breadcrumb of a revision or diff
 **`/history/<slug>`** lists the page's saved versions,
 newest first,
 one row each (`.hist-list`): date and time,
-what the save did in words (`VersionLabel`, of the message as `CommitWhat` gives it, an assistant's without its `(MCP)`: Zonewiki's own commit messages read alike, so "Update p" → Edited, "Rename a to b" → Renamed from “a” or, on a page whose link was updated, Link updated, "Restore p to <sha>" → Restored the version of <date>, also Created/Deleted/Imported;
+what the save did in words (`VersionLabel`, of the message as `CommitWhat` gives it, an assistant's without its `(MCP)`: Zonewiki's own commit messages read alike, so "Update p" → Edited, "Rename a to b" → Renamed from “a”, at the old name Renamed to “b”, or, on a page whose link was updated, Link updated ("Promote <note> to b" likewise: Moved from Notes, at the note Moved to the wiki as “b”), "Restore p to <sha>" → Restored the version of <date>, also Created/Deleted/Imported;
 other messages as written), who made it (with users) and, for an assistant's, through which ("alice through Claude"; "alice through an assistant" for a token's, or without a name: Which assistant in `docs/spec/mcp.md`), and the lines added/removed (`--numstat`).
 The row opens that version; the page as it is now is marked **Current** and opens the page itself (`IsCurrent`: the newest commit equals the file on disk; with edits not committed yet a "Now · Not committed yet" row is the current one instead).
 **Changes** opens the diff.

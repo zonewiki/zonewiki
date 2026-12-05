@@ -2021,14 +2021,20 @@ func VersionLabel(e GitEntry, entries []GitEntry) string {
 		return "Imported"
 	}
 	if m := renamedRE.FindStringSubmatch(msg); m != nil {
-		if e.Path == m[2]+".md" {
+		switch e.Path {
+		case m[2] + ".md":
 			return "Renamed from “" + m[1] + "”"
+		case m[1] + ".md":
+			return "Renamed to “" + m[2] + "”" // the old name's last version
 		}
 		return "Link updated (“" + m[1] + "” renamed)"
 	}
 	if m := promotedRE.FindStringSubmatch(msg); m != nil {
-		if e.Path == m[2]+".md" {
+		switch e.Path {
+		case m[2] + ".md":
 			return "Moved from Notes"
+		case m[1] + ".md":
+			return "Moved to the wiki as “" + m[2] + "”"
 		}
 		return "Link updated (a note moved to the wiki)"
 	}

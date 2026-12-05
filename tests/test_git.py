@@ -260,6 +260,7 @@ class TestHistory:
         html = client.get("/history/notes", headers=HOST).get_data(as_text=True)
         what = re.findall(r'<span class="hist-what">([^<]*)</span>', html)
         assert what == ["Moved from Notes", "Edited"]
+        assert history_labels(client, note) == ["Moved to the wiki as “notes”", "Edited"]
 
     def test_append_commits_and_names_it_in_history(self, client, wiki_dir):
         note = "2026-10-08_14-03-11_notes"
@@ -291,6 +292,8 @@ class TestHistory:
         save(client, "before", "# Page\n\nv1\n")
         client.post("/rename/before", data={"new_name": "after"}, headers=HOST)
         assert history_labels(client, "after") == ["Renamed from “before”", "Edited"]
+        # The old name's history ends with the rename, said as one.
+        assert history_labels(client, "before") == ["Renamed to “after”", "Edited"]
 
     def test_history_of_uncommitted_page_shows_empty_state(self, client, wiki_dir):
         (wiki_dir / "loose.md").write_text("# Loose\n", encoding="utf-8")
