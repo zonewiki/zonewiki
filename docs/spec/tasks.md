@@ -114,7 +114,7 @@ Nothing is chosen for you.
 Who sees the point is who sees its list, not who sees the page: a point on everyone's page in your group's list is your group's.
 On a group's page, a list that others see says so under the title: "Adds to the list team: the main space sees it. That is more people than see the page (the space Developers)." (by the space's title)
 (another group's list: "Not the same people as see the page (the space Developers).").
-New list… in its List field is for the page's space unless you choose another (For, in Making a list).
+Its List field offers the page's space's lists first, then the others, each with its space (A list's address); New list… there is for the page's space unless you choose another (For, in Making a list).
 Nobody is told by a point alone: name who should answer in **Assignee**, or with `@name` in the text (Mentions), or let them follow the list (Following a list).
 
 Discuss… is there with users, for who may make tasks, on a page others read (`mayDiscuss` in `go/internal/web/views.go`):

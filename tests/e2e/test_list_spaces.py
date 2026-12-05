@@ -187,3 +187,23 @@ def test_new_list_on_a_spaces_page_starts_on_that_space(bob, wiki):
     bob.locator(".page-header .page-menu-btn").click()
     bob.locator("#list-new-btn").click()
     expect(bob.locator("#list-new-for")).to_have_value("")
+
+
+def test_discuss_offers_the_pages_spaces_lists_first(bob, wiki):
+    """Discuss… on a page of recipes: its List field has recipes' lists
+    first, then the others, each with its space."""
+    three_todos(bob)
+    new_list(bob, "zoo", "")
+    wiki.write("spaces/recipes/menu", "# Menu\n\nSoups.\n")
+    bob.goto("/page/spaces/recipes/menu")
+    bob.locator(".page-header .page-menu-btn").click()
+    bob.locator('#page-menu [data-action="discuss"]').click()
+    modal = bob.locator(".task-edit-modal[open]")
+    expect(modal.locator("select[id^=task-edit-list] option")).to_have_text(
+        ["🔒 Inbox", "Recipes / todo", "todo", "zoo", "Private / todo", "New list…"])
+    bob.keyboard.press("Escape")
+    # Elsewhere the main space's come first.
+    bob.goto("/tasks?view=open&group=none")
+    bob.locator("#task-add-btn").click()
+    expect(bob.locator("#task-edit-list option")).to_have_text(
+        ["🔒 Inbox", "todo", "zoo", "Private / todo", "Recipes / todo", "New list…"])

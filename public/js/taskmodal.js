@@ -537,7 +537,10 @@ function fillLists(task, ref) {
   if (inbox.disabled) inbox.title = 'A shared task stays shared';
   if (inbox.disabled) inbox.dataset.off = '1';
   const options = [inbox];
-  for (const l of [...app.listChoices].sort((a, b) => app.byListLabel(a.ref, b.ref))) {
+  // A point on a page (Discuss…): the page's space's lists first.
+  const home = aboutPage?.home;
+  const first = l => home && (l.space || 'main') === home ? 0 : 1;
+  for (const l of [...app.listChoices].sort((a, b) => first(a) - first(b) || app.byListLabel(a.ref, b.ref))) {
     const o = new Option(app.listLabel(l.ref), l.ref);
     o.disabled = l.private && shared;
     if (o.disabled) o.title = 'A shared task stays shared';

@@ -80,7 +80,7 @@ With users, you can raise a point on a page without changing it: "is this still 
    Select a passage first, and it is quoted.
 2. A dialog for a new task opens, with the link to the page or section already in its description.
    Type your point as the title.
-3. Choose a **List** that the people you mean can see.
+3. Choose a **List** that the people you mean can see: the lists of the page's space come first.
    Your Inbox won't do: only you see it.
 4. To tell someone, put their name in **Assignee**, or write `@name` in the description.
 5. **Save**.
