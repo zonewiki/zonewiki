@@ -241,10 +241,37 @@ var (
 	AllSettingsChanged = commitWords("Change the settings of All tasks")
 )
 
-// saidWordings: the entries of commits no page's history holds (of lists
-// and tasks), written with Say. They are not in commitWordings, the order
-// a page's subject is read in: "Update task" is a page's edit there, as
-// it always was.
+// The wordings of the rest of Zonewiki's commits, which a page's history
+// tells as written: a space's end (EndSpaceOp), an upload (with its
+// suffix), a tag's rename, the links and pins re-pointed beside a write
+// (commitApart), the assistant's replace, what a start mends or notes, the
+// move into spaces/ and the saves before it (saveUncommitted).
+var (
+	spacePagesDeleted   = commitWords("Remove the space %s: its pages", aName)
+	spaceLeftRemoved    = commitWords("Remove the space %s: the files no page showed", aName)
+	spacePagesMovedIn   = commitWords("Move pages in from another space")
+	fileUploaded        = commitWords("Upload %s", aName)
+	tagRenamed          = commitWords("Rename tag #%s to #%s", aName, aName)
+	tagMerged           = commitWords("Merge tag #%s into #%s", aName, aName)
+	linksRepointed      = commitWords("Re-point links to %s", aPhrase)
+	renamedListPointed  = commitWords("Re-point links and pins to a renamed list")
+	movedListPointed    = commitWords("Re-point links and pins to a moved list")
+	newListPinned       = commitWords("Pin a new list")
+	deletedListUnpinned = commitWords("Unpin a deleted list")
+	PagesReplaced       = commitWords("Replace %s", aText)
+	examplesAdded       = commitWords("Add the example pages")
+	formatNoted         = commitWords("Note the format of the wiki's files")
+	taskFilesMended     = commitWords("Move tasks' files to their tasks' spaces")
+	ownFilesUntracked   = commitWords("Stop keeping Zonewiki's own files in git")
+	foldersMoved        = commitWords("Move the users' and the groups' folders into spaces/")
+	foldersRepointed    = commitWords("Re-point links, list names and pins to the folders in spaces/")
+	savedBeforeMove     = commitWords("Save %s files before moving the folders into spaces/", aCount)
+)
+
+// saidWordings: the entries of commits no page's history reads by kind
+// (of lists, tasks and the rest), written with Say. They are not in
+// commitWordings, the order a page's subject is read in: "Update task" is
+// a page's edit there, as it always was.
 var saidWordings = []commitWord{
 	listCreated, listDeleted, listShared, listSharedWith, listMovedTo, listRenamed,
 	listSettingsChanged, mySettingsChanged, listPinned, listPinnedFirst, listUnpinned,
@@ -255,6 +282,10 @@ var saidWordings = []commitWord{
 	TaskCreated, TaskCommented, TaskDeleted, TasksDeleted, TasksTagged, TaskCommentEdited,
 	TaskCommentDeleted, TasksRestored, TasksImported, TasksReopened, TasksClosedWontDo,
 	TasksCompleted, TasksUpdated, TasksReordered, MyTasksReordered, AllSettingsChanged,
+	spacePagesDeleted, spaceLeftRemoved, spacePagesMovedIn, fileUploaded, tagRenamed, tagMerged,
+	linksRepointed, renamedListPointed, movedListPointed, newListPinned, deletedListUnpinned,
+	PagesReplaced, examplesAdded, formatNoted, taskFilesMended, ownFilesUntracked,
+	foldersMoved, foldersRepointed, savedBeforeMove,
 }
 
 // startsLike: subject starts with w's words before its first slot: a

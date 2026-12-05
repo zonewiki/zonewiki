@@ -174,3 +174,46 @@ func TestSaysListCameToReadsTheSubjectsAsBefore(t *testing.T) {
 		}
 	}
 }
+
+// TestOtherSubjectsAreSpelledAsBefore: the rest of Zonewiki's subjects
+// (a space's end, an upload, a tag's rename, links re-pointed, the
+// assistant's replace, a start's), said with any name and suffix, are
+// byte for byte what their writers built by hand before the table.
+func TestOtherSubjectsAreSpelledAsBefore(t *testing.T) {
+	for _, a := range hostileNames {
+		for _, b := range hostileNames {
+			for old, said := range map[string]string{
+				"Remove the space " + a + ": its pages":                spacePagesDeleted.Say(a),
+				"Remove the space " + a + ": the files no page showed": spaceLeftRemoved.Say(a),
+				"Upload " + a + b:                                             fileUploaded.Say(a) + b,
+				"Rename tag #" + a + " to #" + b:                              tagRenamed.Say(a, b),
+				"Merge tag #" + a + " into #" + b:                             tagMerged.Say(a, b),
+				"Re-point links to " + a:                                      linksRepointed.Say(a),
+				"Replace " + a + b:                                            PagesReplaced.Say(a) + b,
+				"Save " + a + " files in " + b:                                filesSaved.Say(a, b),
+				"Save " + a + " files before moving the folders into spaces/": savedBeforeMove.Say(a),
+			} {
+				if old != said {
+					t.Errorf("said %q, was %q", said, old)
+				}
+			}
+		}
+	}
+	for old, said := range map[string]string{
+		"Move pages in from another space":                              spacePagesMovedIn.Say(),
+		"Re-point links and pins to a renamed list":                     renamedListPointed.Say(),
+		"Re-point links and pins to a moved list":                       movedListPointed.Say(),
+		"Pin a new list":                                                newListPinned.Say(),
+		"Unpin a deleted list":                                          deletedListUnpinned.Say(),
+		"Add the example pages":                                         examplesAdded.Say(),
+		"Note the format of the wiki's files":                           formatNoted.Say(),
+		"Move tasks' files to their tasks' spaces":                      taskFilesMended.Say(),
+		"Stop keeping Zonewiki's own files in git":                      ownFilesUntracked.Say(),
+		"Move the users' and the groups' folders into spaces/":          foldersMoved.Say(),
+		"Re-point links, list names and pins to the folders in spaces/": foldersRepointed.Say(),
+	} {
+		if old != said {
+			t.Errorf("said %q, was %q", said, old)
+		}
+	}
+}
