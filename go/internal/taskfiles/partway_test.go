@@ -506,3 +506,28 @@ func checkCommitted(t *testing.T, when string, r partRun) {
 		t.Errorf("%s: %d commits of %q, want one of %q", when, r.commits, got, want)
 	}
 }
+
+// A file a write leaves without a task because its tasks were deleted
+// goes after the files that gain one, in each owner's open and closed
+// files, as a file its tasks left for another does: a write stopped at its
+// first file (here the closed file that takes a task just closed) deletes
+// nothing and commits nothing, though the March archive whose one task it
+// deletes comes first A–Z.
+func TestAFileEmptiedByADeleteGoesLast(t *testing.T) {
+	c := partCase{name: "a delete beside a close", ids: []string{"a1", "o1"}, change: func(f *fixture, a, c []*Task) ([]*Task, []*Task) {
+		x := pick(a, c, "o1")
+		x.ClosedAt = "2026-06-01T10:00:00"
+		a = slices.DeleteFunc(a, func(t *Task) bool { return t == x })
+		c = slices.DeleteFunc(c, func(t *Task) bool { return t.ID == "a1" })
+		return a, append(c, x)
+	}}
+	for _, all := range []bool{false, true} {
+		r := c.run(t, all, 1)
+		if !errors.Is(r.err, errStopped) {
+			t.Fatalf("every task read %v: the write answers %v", all, r.err)
+		}
+		if changed := changedFiles(r); len(changed) > 0 || r.commits > 0 {
+			t.Errorf("every task read %v: stopped at its first file, the write changed %q, %d commits", all, changed, r.commits)
+		}
+	}
+}

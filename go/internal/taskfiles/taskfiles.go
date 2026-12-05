@@ -1458,7 +1458,7 @@ func (s *Store) plan(user asker.Asker, active, closed []*Task, withClosed bool) 
 
 // planOpen: the files of owner's open tasks, one in each folder a task
 // goes to (dirOf), the new ones first, and in each of theirs that is
-// there; create: planned's.
+// there, those left without a task last (emptiesLast); create: planned's.
 func (s *Store) planOpen(who asker.Asker, owner Owner, tasks []*Task, create bool) []planned {
 	var order []string
 	have := s.dirs(who, owner)
@@ -1479,7 +1479,7 @@ func (s *Store) planOpen(who asker.Asker, owner Owner, tasks []*Task, create boo
 		own := d == s.Dir(owner)
 		out[i] = planned{path: openIn(d), tasks: in[d], stays: own, create: own && create && owner.Shared()}
 	}
-	return out
+	return emptiesLast(out)
 }
 
 // planClosed: the files of owner's closed tasks, each list's in its
@@ -1488,7 +1488,8 @@ func (s *Store) planOpen(who asker.Asker, owner Owner, tasks []*Task, create boo
 // then every one there, or for a write that read some of them
 // (ReadTasksForWriteLocked) those alone, whole, and one it didn't read
 // that takes a task (one just closed, one filed under its month) with
-// what it holds, read now, so it is never written without it.
+// what it holds, read now, so it is never written without it; those left
+// without a task last (emptiesLast).
 func (s *Store) planClosed(who asker.Asker, owner Owner, closed []*Task) ([]planned, error) {
 	var order []string
 	if s.scope == nil {
@@ -1533,7 +1534,16 @@ func (s *Store) planClosed(who asker.Asker, owner Owner, closed []*Task) ([]plan
 	for i, p := range order {
 		out[i] = planned{path: p, tasks: in[p], stays: p == closedIn(s.Dir(owner)), closed: true}
 	}
-	return out, nil
+	return emptiesLast(out), nil
+}
+
+// emptiesLast: files, those that keep a task before those left without
+// one, in their order otherwise: a file whose tasks were deleted goes
+// once every file that gains one is written.
+func emptiesLast(files []planned) []planned {
+	empty := func(f planned) int { return 1 - min(len(f.tasks), 1) }
+	slices.SortStableFunc(files, func(a, b planned) int { return cmp.Compare(empty(a), empty(b)) })
+	return files
 }
 
 // writeLocked writes the open tasks and, withClosed, every closed task,
