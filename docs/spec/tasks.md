@@ -446,7 +446,7 @@ A card there doesn't repeat who has it (a former assignee's name still shows, st
 
 The **Inbox** is always there, first; a list without tasks in the view has no section (**m** moves a task to any list).
 A drop moves the task (`moveTasks`, the function Move to list… uses, with its undo).
-A private task dropped on a shared list asks first ("Share this task?", `#task-share-modal`, `confirmShare`: who is in its space will see it, and it can't be made private again), and is then assigned to you, as the move dialog does it;
+A private task dropped on a shared list asks first, as any move to another space (the server's question in "Move it to another space?", `#task-share-modal`: Moving a task or a list to another space), and is then assigned to you, as the move dialog does it;
 a shared task is never taken by a private list or, with users, the Inbox ("A shared task stays shared": the section doesn't light up, `refusesDrop`);
 a task leaving a group's list for one more people see asks the same (Moving a task or a list to another space).
 A card there has no list chip.
@@ -805,7 +805,7 @@ A name that won't do is said in that dialog; Cancel or Esc leaves the field as i
 A new task starts in the list of the view it was made in, else in the Inbox (Where a new task goes); choosing another moves the task.
 
 A task is as private as its list (Private lists): for a shared task your private lists are off.
-Under the fields a line says who will see the task when that changes or is private (`syncListNote`): "Private: only you see this task." for a task in a private list or your Inbox (a new task says who sees it under its title instead), "Who is in the main space will see and change this task. It can’t be made private again." for a private task about to leave for a list of the main space ("The members of the space hiring …" for a made space's) (Save then sends `share`), and the lines of a task leaving a group's list (Moving a task or a list to another space).
+Under the fields a line says who will see the task when that changes or is private (`syncListNote`): "Private: only you see this task." for a task in a private list or your Inbox (a new task says who sees it under its title instead), "Who is in the main space will see and change this task. It can’t be made private again." for a private task about to leave for a list of the main space ("The members of the space hiring …" for a made space's) (Save then asks the server's question first), and the lines of a task leaving a group's list (Moving a task or a list to another space).
 A shared list for a task of yours also puts your name in Assignee, once (`sharedByEdit`): it stays in your My tasks unless you take the name off.
 
 #### Tab order in the dialog
@@ -859,7 +859,7 @@ A newly created task is flashed the same way when the view shows it.
 
 ### Two people on one task
 
-The dialog remembers the task as it opened and **Save sends only the fields changed in it** (`changedFields`, `openedData` in `js/taskmodal.js`; the repeat's three together, `share` with the list), so a deadline, a tag or an assignee someone else set meanwhile is not written back as it was.
+The dialog remembers the task as it opened and **Save sends only the fields changed in it** (`changedFields`, `openedData` in `js/taskmodal.js`; the repeat's three together, a private task's assignee with the list that shares it), so a deadline, a tag or an assignee someone else set meanwhile is not written back as it was.
 Nothing changed, nothing is sent.
 Fields merge that way; a text can't.
 A changed title or description goes with what it started from (`was: {title, description}`; `textUnchanged` in `go/internal/wiki/tasks.go`), and when the task's text is another one by now the write is refused whole (409, "Someone changed this task's description while you were editing it. …"): the dialog comes back with what was typed still in it, to copy.
@@ -1700,7 +1700,8 @@ The API answers a move without its yes 409 `{"error": the question, "confirm": t
 **A move between spaces is a write of its own**: one that changes the task's comments too is refused ("A move to another space is a change of its own: move the task first, then change its comments"), so the write that takes a task out never changes what the space it left holds of it.
 **An undo doesn't move a task between spaces** ("The task … was in another space: move it back instead, which asks first."), as an undo of a page's move doesn't.
 
-A task that leaves a made space's list for one of the main space says who will see it in the browser too (`widens` in `tasks.js`): the move dialog's row reads "more people will see it", the edit dialog's line "Who is in the main space will see and change this task. Now only the members of the space hiring do.", a drop on the other list's section (By list) asks first (`confirmShare` with the list it leaves); a list fewer people see reads "fewer people will see it" (`narrows`).
+**In the browser the question is the server's**: every write that moves a task (the move dialog, a drop on a list's section By list, the edit dialog's List, giving private tasks to someone) goes out without a yes, and its 409 puts the question in "Move it to another space?" (`#task-share-modal`, `confirmMove` in `js/taskmenu.js`, the words as text: a space's title is its owner's free text), Yes sends the write again with it (`askedWrite` in `js/taskutil.js`); several tasks moved at once are asked one by one, Cancel moves none.
+Before that, the move dialog's row says "more people will see it" or "fewer people will see it" (`widens`, `narrows` in `tasks.js`), the edit dialog's line "Who is in the main space will see and change this task. Now only the members of the space hiring do." or who will no longer see it.
 
 #### How a group's list shows
 
@@ -2017,7 +2018,7 @@ A click on a row moves the tasks at once (↑/↓ go through the rows, Enter pic
 The move sets each task's list in one `batch-update`; its tags stay.
 The row of the list every selected task is in is ticked and has the focus; a list only some are in says how many ("1 of 3").
 
-A task is as private as its list (Private lists): the rows of your private lists, and with users the Inbox's, are off while a shared task is selected ("a shared task stays shared"), and a row that would take a private task to a shared list says so ("shares it with the main space", for a made space's list "shares it with the space hiring"; with users "…, assigned to you") and sends `share`; Zonewiki gives it to you: a task of yours that you file stays in your My tasks (assign it to no one, or someone, afterwards).
+A task is as private as its list (Private lists): the rows of your private lists, and with users the Inbox's, are off while a shared task is selected ("a shared task stays shared"), and a row that would take a private task to a shared list says so ("shares it with the main space", for a made space's list "shares it with the space hiring"; with users "…, assigned to you"), and the move is asked first as any to another space; Zonewiki gives it to you: a task of yours that you file stays in your My tasks (assign it to no one, or someone, afterwards).
 Rows for a list more or fewer people see say so too (Moving a task or a list to another space).
 
 One undo puts every task back in its list ("3 tasks moved to list “work”", "3 tasks moved to the Inbox"), but those that were private and are shared now: that can't be taken back, so a move of only such tasks has a notice and no undo.
