@@ -752,15 +752,15 @@ func (wk *Wiki) StraySpaces() []string {
 // kept in p, as the upgrade to spaces judges it when it names the task
 // lists by their addresses (listnames.go): a disabled or pending user as
 // they would once back (signedIn), so that no address written now tells
-// them of a space they aren't in; a visitor of a public wiki as visitors
-// read. The spaces' files the move writes may not be there yet (its dry
+// them of a space they aren't in; a visitor as visitors read where the
+// wiki is public now (PublicMode), and nothing where it isn't. The spaces' files the move writes may not be there yet (its dry
 // run): the main space is then every user's, as the shared wiki was, and a
 // group's space its group's people's, as its folder was.
 func (p Place) seenAtUpgrade(wk *Wiki, user string) bool {
 	set := wk.Settings()
 	switch {
 	case user == Visitor:
-		return p.Sees(wk, AsUser(Visitor))
+		return wk.PublicMode() != "" && p.Sees(wk, AsUser(Visitor))
 	case p.Kind == OfEveryone && !wk.mainSpaceFileThere():
 		return true
 	case p.Kind == OfSpace && !Exists(wk.StatePath(spaceFilesDir, p.Name)):

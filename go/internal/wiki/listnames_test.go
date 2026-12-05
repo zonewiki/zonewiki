@@ -409,9 +409,20 @@ func formerWiki(t *testing.T, cfg string, files ...string) *Wiki {
 // Both users of formerWiki in dev.
 const bothInDev = "[user alice]\npassword = x\ngroups = dev\n[user bob]\npassword = x\ngroups = dev\n"
 
-// A public wiki's visitors read its shared pages and are in no made
-// space: where every user is in dev, the shared page's devlist stays as
-// written, as dev/devlist would tell them of dev.
+// Where every user is in dev, the shared page's devlist becomes
+// dev/devlist (the list it showed each of them)...
+func TestMoveToSpacesNamesASpaceToAllInIt(t *testing.T) {
+	wk := formerWiki(t, bothInDev)
+	if _, err := startMove(t, wk); err != nil {
+		t.Fatal(err)
+	}
+	if got := fileText(t, filepath.Join(wk.Cfg.Data, "lists.md")); got != "# Lists\n\n[[tasks: list=dev/devlist]]\n" {
+		t.Errorf("lists.md:\n%s", got)
+	}
+}
+
+// ...but a public wiki's visitors read it too, and are in no made space:
+// the name stays as written, as dev/devlist would tell them of dev.
 func TestMoveToSpacesNamesNoSpaceToVisitors(t *testing.T) {
 	wk := formerWiki(t, bothInDev)
 	wk.Cfg.Public = PublicView
@@ -426,7 +437,7 @@ func TestMoveToSpacesNamesNoSpaceToVisitors(t *testing.T) {
 	}
 }
 
-// A disabled user counts as a reader as she would once back: carol, disabled
+// ...and so does a disabled user, as she would once back: carol, disabled
 // and not in dev, reads the page then, so its devlist stays.
 func TestMoveToSpacesCountsADisabledReader(t *testing.T) {
 	wk := formerWiki(t, bothInDev+"[user carol]\npassword = x\ndisabled = yes\n")
