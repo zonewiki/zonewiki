@@ -2064,7 +2064,7 @@ Until there is a task of that id (the dialog is open), its files wait in their u
 Made, the task's readers see them; created with an id whose folder is another's, or a deleted task's in any space's folder, the task is refused ("There is a task with this id already").
 Once there is no task of that id any more (deleted for good; the files stay in its space's folder, for the undo), they are no one's, its maker's neither, until the undo brings the task back.
 Never a visitor's.
-A task restored or imported (Undo of a delete, Import tasks) whose id has files in another space's folder than the one it goes to (a deleted task's, a dialog's not saved) is skipped, as one whose id is here: it would take those files up (`TaskFolderElsewhere`).
+A task restored or imported (Undo of a delete, Import tasks) whose id has files in another space's folder than the one it goes to (a deleted task's, a dialog's not saved) is skipped, as one whose id is here: it would take those files up (`TaskFolderElsewhere`); so is one going into the main space whose id has files left in the main space's folder from before the upgrade (a task deleted for good then, perhaps a private or a group's: no one's), unless it comes back as Zonewiki had it (the undo of its delete).
 A task's id in another case is no task's (`Find` matches it, `seesTaskFiles` refuses it): on a file system that ignores case (macOS, Windows) it would name the task's folder, so nobody reads or puts a file by it, and no task restored or imported takes an id another task has in any case (`IDsLocked`).
 An assistant's `upload_file` takes a task's id as `page`.
 A file's history is its folder's space's (above).
