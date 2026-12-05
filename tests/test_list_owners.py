@@ -14,6 +14,7 @@ import time
 
 import pytest
 
+from tests import layout
 from tests import settings
 from tests.conftest import HOST, batch_yes, form_yes, put_yes
 
@@ -27,7 +28,7 @@ def login(client, name):
 
 
 def registry(wiki):
-    return json.loads((wiki / "_tasks/lists.json").read_text())
+    return json.loads((wiki / layout.lists_file()).read_text())
 
 
 def entry(wiki, name):
@@ -52,7 +53,7 @@ def test_a_shared_list_is_its_makers(client, wiki):
     assert entry(wiki, "ops") == {"name": "ops", "owners": ["bob"]}
     # A private list has no owners to name: it is its user's.
     assert client.post("/tasks/new-list", data={"name": "mine", "private": "1"}, headers=HOST).status_code == 302
-    assert '"owners"' not in (wiki / "spaces/~bob/_tasks/lists.json").read_text()
+    assert '"owners"' not in (wiki / layout.lists_file(layout.own("bob"))).read_text()
     # Made shared, it is theirs to manage.
     assert form_yes(client, "/tasks/share-list", {"list": "private/mine"}).status_code == 302
     assert entry(wiki, "mine") == {"name": "mine", "owners": ["bob"]}
@@ -68,18 +69,18 @@ def test_a_member_changes_its_tasks_and_leaves_the_list(client, wiki):
     html = page(client, "ops")
     assert 'id="list-rename-btn"' not in html and 'id="list-delete-btn"' not in html and 'id="list-pin-btn"' in html
     assert "data-settings-list=" not in html                     # no List settings… for the list
-    before = (wiki / "_tasks/lists.json").read_text()
+    before = (wiki / layout.lists_file()).read_text()
     resp = client.post("/tasks/rename-list", data={"list": "ops", "new_name": "daves"}, headers=HOST)
     assert resp.status_code == 403 and "bob's list" in resp.get_data(as_text=True)
     assert client.post("/tasks/delete-list", data={"list": "ops", "to": ""}, headers=HOST).status_code == 403
     resp = client.post("/api/tasks/settings", json={"list": "ops", "set": {"limit": "3"}}, headers=HOST)
     assert resp.status_code == 403 and "bob's list" in resp.get_json()["error"]
-    assert (wiki / "_tasks/lists.json").read_text() == before
+    assert (wiki / layout.lists_file()).read_text() == before
     # An assistant of his is refused the same way.
     out = client.post("/mcp", headers={**HOST, "Authorization": "Bearer dave-token"}, json={
         "jsonrpc": "2.0", "id": 1, "method": "tools/call",
         "params": {"name": "rename_task_list", "arguments": {"list": "ops", "new_name": "daves", "summary": "x"}}}).get_json()
-    assert "bob's list" in json.dumps(out) and (wiki / "_tasks/lists.json").read_text() == before
+    assert "bob's list" in json.dumps(out) and (wiki / layout.lists_file()).read_text() == before
 
 
 @pytest.mark.parametrize("who", ["bob", "alice"])
@@ -112,7 +113,7 @@ def test_a_list_from_before_owners_is_its_spaces_owners(client, wiki):
     # The main space's: its first list makes the admins its owners (admins:owns).
     reg = registry(wiki)
     reg["lists"].append({"name": "old"})
-    (wiki / "_tasks/lists.json").write_text(json.dumps(reg))
+    (wiki / layout.lists_file()).write_text(json.dumps(reg))
     login(client, "bob")
     assert 'id="list-rename-btn"' not in page(client, "old")
     resp = client.post("/tasks/rename-list", data={"list": "old", "new_name": "older"}, headers=HOST)
@@ -187,11 +188,11 @@ def garden(client, git_wiki_dir, monkeypatch):
 
 def space_tasks(wiki):
     """The text of every task file of garden."""
-    return "".join(f.read_text() for f in sorted((wiki / "spaces/garden/_tasks").rglob("*.json")) if f.name != "lists.json")
+    return "".join(f.read_text() for f in sorted((wiki / layout.tasks(layout.space("garden"))).rglob("*.json")) if f.name != "lists.json")
 
 
 def space_registry(wiki):
-    return json.loads((wiki / "spaces/garden/_tasks/lists.json").read_text())
+    return json.loads((wiki / layout.lists_file(layout.space("garden"))).read_text())
 
 
 @pytest.mark.parametrize("who", ["bob", "erin"])
@@ -222,12 +223,12 @@ def test_a_member_who_writes_manages_none_of_it(client, garden):
     assert "owns" not in choices(html_text)["garden/seeds"]
     t, c = garden["task"], garden["comment"]
     assert client.put(f"/api/tasks/{t}", json={"title": "Sow the broad beans"}, headers=HOST).status_code == 200
-    before = (garden["wiki"] / "spaces/garden/_tasks/lists.json").read_text()
+    before = (garden["wiki"] / layout.lists_file(layout.space("garden"))).read_text()
     resp = client.post("/tasks/rename-list", data={"list": "garden/seeds", "new_name": "daves"}, headers=HOST)
     assert resp.status_code == 403 and "carol's list" in resp.get_data(as_text=True) and "owners" in resp.get_data(as_text=True)
     assert client.post("/tasks/delete-list", data={"list": "garden/seeds", "to": ""}, headers=HOST).status_code == 403
     assert client.post("/api/tasks/settings", json={"list": "garden/seeds", "set": {"limit": "3"}}, headers=HOST).status_code == 403
-    assert (garden["wiki"] / "spaces/garden/_tasks/lists.json").read_text() == before
+    assert (garden["wiki"] / layout.lists_file(layout.space("garden"))).read_text() == before
     resp = client.delete(f"/api/tasks/{t}/comments/{c}", headers=HOST)
     assert resp.status_code == 403
     resp = client.delete(f"/api/tasks/{t}", headers=HOST)
@@ -307,7 +308,7 @@ def test_a_generals_own_owners_from_before_manage_nothing(client, garden):
     is its space's owners' all the same: its own owners are not read."""
     reg = space_registry(garden["wiki"])
     reg["lists"].append({"name": "general", "owners": ["dave"]})
-    (garden["wiki"] / "spaces/garden/_tasks/lists.json").write_text(json.dumps(reg))
+    (garden["wiki"] / layout.lists_file(layout.space("garden"))).write_text(json.dumps(reg))
     sign_in(client, "dave")
     assert 'id="list-rename-btn"' not in page(client, "garden/general")
     resp = client.post("/api/tasks/settings", json={"list": "garden/general", "set": {"limit": "3"}}, headers=HOST)
@@ -322,7 +323,7 @@ def test_a_generals_owners_from_before_are_not_named_in_its_refusal(client, gard
     not that it is dave's: the owners an older Zonewiki wrote are no one's."""
     reg = space_registry(garden["wiki"])
     reg["lists"].append({"name": "general", "owners": ["dave"]})
-    (garden["wiki"] / "spaces/garden/_tasks/lists.json").write_text(json.dumps(reg))
+    (garden["wiki"] / layout.lists_file(layout.space("garden"))).write_text(json.dumps(reg))
     for who in ("dave", "carol"):
         sign_in(client, who)
         resp = client.post("/api/tasks/settings", json={"list": "garden/general", "set": {"limit": "3"}}, headers=HOST)
@@ -336,9 +337,9 @@ def test_all_tasks_settings_are_the_main_spaces_owners(client, wiki):
     owners change them (alice, an admin: admins:owns), whoever else writes
     there doesn't."""
     login(client, "dave")
-    before = (wiki / "_tasks/lists.json").read_text()
+    before = (wiki / layout.lists_file()).read_text()
     resp = client.post("/api/tasks/settings", json={"all": True, "was": "", "set": {"limit": "7"}}, headers=HOST)
-    assert resp.status_code == 403 and (wiki / "_tasks/lists.json").read_text() == before
+    assert resp.status_code == 403 and (wiki / layout.lists_file()).read_text() == before
     assert "data-settings-raw" not in client.get("/tasks", headers=HOST).get_data(as_text=True)
     login(client, "alice")
     assert "data-settings-raw" in client.get("/tasks", headers=HOST).get_data(as_text=True)

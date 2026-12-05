@@ -5,6 +5,7 @@ and removes it."""
 import pytest
 from playwright.sync_api import expect
 
+from tests import layout
 from tests import said as say
 from tests import settings
 
@@ -60,7 +61,7 @@ def test_manage_a_spaces_members_asks_first(bob, wiki):
     ask = bob.locator(".space-ask")
     expect(ask).to_contain_text(say.no_longer_sees_space("alice", "The garden"))
     expect(ask).to_contain_text(say.and_will_see_it("carol"))
-    assert "alice" in (wiki.root / ".zone/spaces/garden").read_text()
+    assert "alice" in (wiki.root / layout.member_list("garden")).read_text()
     ask.get_by_role("button", name="Yes, do it").click()
     expect(bob.locator(".users-done")).to_contain_text("Saved who is in The garden")
     expect(row(bob, "garden").locator(".group-who")).to_contain_text("bob:owns, carol:writes")
@@ -88,7 +89,7 @@ def test_remove_a_space_and_its_pages(bob, wiki):
     """Remove… asks what becomes of its pages; Delete them, then Yes: the
     space is gone from the list and its pages from the wiki."""
     make_garden(bob)
-    wiki.write("spaces/garden/beds", "# Beds\n")
+    wiki.write(layout.space("garden", "beds"), "# Beds\n")
     bob.goto("/spaces")
     r = row(bob, "garden")
     r.locator(".space-manage summary").click()
@@ -99,14 +100,14 @@ def test_remove_a_space_and_its_pages(bob, wiki):
     ask.get_by_role("button", name="Yes, do it").click()
     expect(bob.locator(".users-done")).to_have_text("Removed the space. Its name stays taken.")
     expect(row(bob, "garden")).to_have_count(0)
-    assert not (wiki.root / "spaces/garden").exists()
+    assert not (wiki.root / layout.space("garden")).exists()
 
 
 def test_remove_a_space_and_move_its_pages_to_a_folder(bob, wiki):
     """Remove… with Move them to: the main space and a folder there; the
     question says where they go, and Yes moves them, the space gone."""
     make_garden(bob)
-    wiki.write("spaces/garden/beds", "# Beds\n")
+    wiki.write(layout.space("garden", "beds"), "# Beds\n")
     bob.goto("/spaces")
     r = row(bob, "garden")
     r.locator(".space-manage summary").click()
@@ -116,12 +117,12 @@ def test_remove_a_space_and_move_its_pages_to_a_folder(bob, wiki):
     r.get_by_role("button", name="Remove…").click()
     ask = bob.locator(".space-ask")
     expect(ask).to_contain_text("Remove The garden and move its 2 pages to old-garden/ in")
-    assert (wiki.root / "spaces/garden/beds.md").exists()
+    assert (wiki.root / layout.space("garden", "beds.md")).exists()
     ask.get_by_role("button", name="Yes, do it").click()
     expect(bob.locator(".users-done")).to_have_text("Removed the space. Its name stays taken.")
     expect(row(bob, "garden")).to_have_count(0)
     assert (wiki.root / "old-garden/beds.md").exists() and (wiki.root / "old-garden/index.md").exists()
-    assert not (wiki.root / "spaces/garden").exists()
+    assert not (wiki.root / layout.space("garden")).exists()
 
 
 def test_an_admin_outside_a_space_sees_its_row_but_no_way_in(page, wiki, monkeypatch):

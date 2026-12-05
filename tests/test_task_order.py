@@ -10,6 +10,7 @@ import subprocess
 
 import pytest
 
+from tests import layout
 from tests import settings
 from tests.conftest import HOST, batch_yes, create_task, form_yes, put_yes
 
@@ -36,7 +37,7 @@ def _move(client, moves, **more):
 
 def _unplace(wiki_dir, *ids):
     """The tasks ids without a place, as in a file edited by hand."""
-    path = wiki_dir / "_tasks" / "tasks.json"
+    path = wiki_dir / layout.tasks() / "tasks.json"
     tasks = json.loads(path.read_text())
     for t in tasks:
         if t["id"] in ids:
@@ -228,8 +229,8 @@ def team(client, git_wiki_dir, monkeypatch):
     server starts again with the users."""
     monkeypatch.setattr(settings, "USERS", dict(USERS))
     (git_wiki_dir / ".zone/spaces").mkdir(parents=True, exist_ok=True)
-    (git_wiki_dir / ".zone/spaces/dev").write_text("title = Zebra\nmembers = alice:owns\n")
-    (git_wiki_dir / ".zone/spaces/ops").write_text("title = Apes\nmembers = alice:owns\n")
+    (git_wiki_dir / layout.member_list("dev")).write_text("title = Zebra\nmembers = alice:owns\n")
+    (git_wiki_dir / layout.member_list("ops")).write_text("title = Apes\nmembers = alice:owns\n")
     _sign_in(client, "alice")
     for name, place in (("team", ""), ("code", "group:dev"), ("runs", "group:ops")):
         resp = client.post("/tasks/new-list", data={"name": name, "for": place}, headers=HOST)
@@ -295,7 +296,7 @@ def test_a_new_tasks_number_tells_nothing_of_a_space_its_maker_isnt_in(client, t
     no answer of his tells him that they are there."""
     _new(client, "Team task", list="team")
     hidden = [_new(client, "Alice's own")["id"], _new(client, "Alice's code", list="dev/code")["id"]]
-    for path, number in ((team / "spaces/~alice/_tasks/tasks.json", -1000.0), (team / "spaces/dev/_tasks/lists/code/tasks.json", 1000.0)):
+    for path, number in ((team / layout.tasks_file(layout.own("alice")), -1000.0), (team / layout.tasks_file(layout.space("dev"), "code"), 1000.0)):
         tasks = json.loads(path.read_text())
         for t in tasks:
             t["sort_order"] = number                                    # far above and below every task of his
@@ -387,16 +388,16 @@ def test_a_drag_in_one_space_writes_no_other_spaces_file(client, team):
     a = _new(client, "A", list="team", position="bottom")["id"]
     b = _new(client, "B", list="team", position="bottom")["id"]
     _new(client, "Code", list="dev/code")
-    path = team / "spaces/dev/_tasks/lists/code/tasks.json"
+    path = team / layout.tasks_file(layout.space("dev"), "code")
     path.write_text(re.sub(r'"sort_order": [-0-9.e]+', '"sort_order": null', path.read_text()))
     _git(team, "add", "-A")
     _git(team, "commit", "-qm", "Edit by hand")
-    theirs = _files(team, "spaces/dev")
+    theirs = _files(team, layout.space("dev"))
     assert _move(client, [{"id": b, "after": None, "before": a}]).status_code == 204
     assert _ranked_in(client, "") == ["B", "A"]
-    assert _files(team, "spaces/dev") == theirs
+    assert _files(team, layout.space("dev")) == theirs
     _new(client, "New in main", list="team")
-    assert _files(team, "spaces/dev") == theirs
+    assert _files(team, layout.space("dev")) == theirs
 
 
 def test_a_closed_task_that_changes_its_space_goes_on_top_when_reopened(client, team):

@@ -19,6 +19,7 @@ from urllib.parse import urlencode
 
 import pytest
 
+from tests import layout
 from tests import said as say
 from tests import settings
 from tests.conftest import HOST, batch_yes, form_yes, put_yes
@@ -37,8 +38,8 @@ def wiki(git_wiki_dir, monkeypatch):
     monkeypatch.setattr(settings, "USERS", dict(USERS))
     monkeypatch.setattr(settings, "USER_SETTINGS", {"carol": {"groups": "dev"}, "dana": {"role": "admin"}, "vera": {"role": "viewer"}})
     w = git_wiki_dir
-    (w / "spaces/dev").mkdir(parents=True)
-    (w / "spaces/dev/notes.md").write_text("# Dev notes\n")
+    (w / layout.space("dev")).mkdir(parents=True)
+    (w / layout.space("dev", "notes.md")).write_text("# Dev notes\n")
     (w / "groups/attic").mkdir(parents=True)
     (w / "groups/attic/diary.md").write_text("# Diary\n\nonlythem\n")
     git(w, "add", "-A")
@@ -121,10 +122,10 @@ def test_whoever_may_write_makes_a_space_and_owns_it(client, wiki):
     resp = make(client, "Garden", "bob", "The garden")
     assert resp.status_code == 303 and resp.headers["Location"] == "/groups/garden?made"
     assert space_file(wiki, "garden") == "members = bob:writes, alice:owns\ntitle = The garden\n"
-    assert git(wiki, "rev-parse", "HEAD") == head and not (wiki / "spaces/garden").exists()
+    assert git(wiki, "rev-parse", "HEAD") == head and not (wiki / layout.space("garden")).exists()
     resp = client.get("/groups/garden", headers=HOST)
     assert resp.status_code == 302 and resp.headers["Location"] == "/page/spaces/garden/index"
-    assert (wiki / "spaces/garden/index.md").read_text().startswith("# The garden\n\n_What is this space for?")
+    assert (wiki / layout.space("garden", "index.md")).read_text().startswith("# The garden\n\n_What is this space for?")
     assert git(wiki, "log", "-1", "--format=%an") == "alice"
     row = page(client).split('data-space="garden"', 1)[1].split("</li>", 1)[0]
     assert "The garden" in row and "bob:writes, alice:owns" in row and "alice, bob" in row and "you own it" in row
@@ -150,7 +151,7 @@ def test_who_changes_nothing_makes_no_space(client, wiki, who, monkeypatch):
         headers = HOST
     resp = client.post("/spaces", data={"name": "porch", "members": ""}, headers=headers)
     assert resp.status_code in (302, 403, 404)          # 302: to the login page, for what has no session
-    assert not (wiki / ".zone/spaces/porch").exists()
+    assert not (wiki / layout.member_list("porch")).exists()
 
 
 def test_the_names_a_space_cant_have(client, wiki):
@@ -164,7 +165,7 @@ def test_the_names_a_space_cant_have(client, wiki):
     resp = make(client, "attic")
     assert resp.status_code == 409 and "The name attic is taken" in body(resp)
     assert "onlythem" not in body(resp) and "groups/attic" not in body(resp)
-    assert not (wiki / ".zone/spaces/attic").exists()
+    assert not (wiki / layout.member_list("attic")).exists()
     resp = make(client, "dev")                         # the fixtures' space of the group dev
     assert resp.status_code == 409 and "is taken" in body(resp)
     assert client.post("/groups", data={"name": "crew", "people": ""}, headers=HOST).status_code == 303
@@ -271,11 +272,11 @@ def test_a_space_removed_deletes_its_pages_and_keeps_its_name(client, wiki):
     resp = client.post("/spaces/garden/end", data={"pages": "delete"}, headers=HOST)
     text = body(resp)
     assert resp.status_code == 200 and "Remove The garden and delete its 1 pages?" in text and "alice, bob" in text
-    assert (wiki / "spaces/garden/index.md").exists()
+    assert (wiki / layout.space("garden", "index.md")).exists()
     confirmed = re.search(r'name="confirmed" value="([^"]*)"', text).group(1)
     resp = client.post("/spaces/garden/end", data={"pages": "delete", "confirmed": confirmed}, headers=HOST)
     assert resp.status_code == 303 and resp.headers["Location"] == "/spaces?done=ended"
-    assert not (wiki / "spaces/garden").exists() and "ended = yes" in space_file(wiki, "garden")
+    assert not (wiki / layout.space("garden")).exists() and "ended = yes" in space_file(wiki, "garden")
     assert until(lambda: client.get("/groups/garden", headers=HOST).status_code == 404)
     assert "garden" not in page(client).lower()
     assert make(client, "garden").status_code == 409
@@ -299,7 +300,7 @@ def test_a_space_removed_moves_its_pages_where_its_owner_writes(client, wiki):
     assert "move its 1 pages to beds/ in Wiki" in body(resp)
     confirmed = re.search(r'name="confirmed" value="([^"]*)"', body(resp)).group(1)
     assert client.post("/spaces/garden/end", data={**data, "confirmed": confirmed}, headers=HOST).status_code == 303
-    assert (wiki / "beds/index.md").exists() and not (wiki / "spaces/garden").exists()
+    assert (wiki / "beds/index.md").exists() and not (wiki / layout.space("garden")).exists()
 
 
 def test_an_ended_spaces_pages_are_offered_only_where_its_owner_writes(client, wiki):
@@ -343,8 +344,8 @@ def test_a_space_offered_by_title_shows_its_name_too(client, wiki):
     assert make(client, "garden-x", "alice", "The garden").status_code == 303
     sign_in(client, "alice")
     assert until(lambda: "(garden-x)" in page(client))
-    (wiki / "spaces/~alice").mkdir(parents=True, exist_ok=True)
-    (wiki / "spaces/~alice/mine.md").write_text("# Mine\n")
+    (wiki / layout.own("alice")).mkdir(parents=True, exist_ok=True)
+    (wiki / layout.own("alice", "mine.md")).write_text("# Mine\n")
     text = page(client, "/page/spaces/~alice/mine")
     for name in ("garden", "garden-x"):
         assert f'<a href="/groups/{name}" role="menuitem">👥 The garden ({name})</a>' in text, name   # the switcher
@@ -415,7 +416,7 @@ def test_a_made_space_that_is_no_group_has_lists(client, wiki):
     assert client.post("/tasks/new-list", data={"name": "pots", "private": "1"}, headers=HOST).status_code == 302
     resp = form_yes(client, "/tasks/share-list", {"list": "private/pots", "for": "group:garden"})
     assert "share_for=" not in resp.headers["Location"], resp.headers["Location"]
-    lists = (wiki / "spaces/garden/_tasks/lists.json").read_text()
+    lists = (wiki / layout.lists_file(layout.space("garden"))).read_text()
     assert all(f'"{name}"' in lists for name in ("seeds", "beds", "pots")), lists
     sign_in(client, "bob")
     assert "seeds" in page(client, "/tasks?list=garden/seeds")
@@ -426,7 +427,7 @@ def test_a_made_space_that_is_no_group_has_lists(client, wiki):
         assert "newlist_name=" in resp.headers["Location"]
         refused.append(page(client, resp.headers["Location"]).split('id="list-new-dialog"', 1)[1].split("</dialog>", 1)[0].replace(space, "?"))
     assert refused[0] == refused[1]
-    assert "weeds" not in (wiki / "spaces/garden/_tasks/lists.json").read_text()
+    assert "weeds" not in (wiki / layout.lists_file(layout.space("garden"))).read_text()
 
 
 def test_a_list_moved_to_a_space_stays_unnamed_once_renamed(client, wiki):

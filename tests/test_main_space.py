@@ -22,6 +22,7 @@ import time
 import pytest
 
 from tests import goserver, settings
+from tests import layout
 from tests.conftest import HOST, move_yes
 from tests.test_privacy import DONE_ID, INBOX_ID, OLD_ID, QUERY, SECRET, TASK_ID, git, private_task
 
@@ -49,7 +50,7 @@ def make_wiki(git_wiki_dir, monkeypatch, members=NARROWED, guide=True):
     monkeypatch.setattr(settings, "USER_SETTINGS", {"dana": {"role": "admin"}})
     w = git_wiki_dir
     (w / FOLDER).mkdir()
-    (w / "_assets").mkdir(exist_ok=True)
+    (w / layout.uploads()).mkdir(exist_ok=True)
     (w / f"{DIARY}.md").write_text(
         f"---\ntags: [{QUERY}-{SECRET}]\n---\n# Diary {SECRET}\n\n{QUERY} {SECRET} with [[plans]].\n\n- [ ] Call\n")
     (w / f"{FOLDER}/old.md").write_text(f"# Old {SECRET}\n\n{QUERY} {SECRET}\n")
@@ -57,18 +58,18 @@ def make_wiki(git_wiki_dir, monkeypatch, members=NARROWED, guide=True):
     (w / f"{FOLDER}/{SECRET}-geständnis.md").write_text(f"# Geständnis {SECRET}\n")
     (w / f"{FOLDER}/AGENTS.md").write_text(f"# Handbook {SECRET}\n\n{QUERY} {SECRET}\n")
     (w / f"{FOLDER}/deck.md").write_text(f"# Tasks {SECRET}\n\n[[tasks: list=secretlist]]\n\n[[tasks: tag=secretlist]]\n")
-    (w / "_assets/photo.png").write_bytes(SECRET.encode())
-    (w / f"_assets/{SECRET} März.pdf").write_bytes(b"%PDF-1.4\n")
-    (w / f"_tasks/files/{TASK_ID}/_assets").mkdir(parents=True)
-    (w / f"_tasks/files/{TASK_ID}/_assets/photo.png").write_bytes(SECRET.encode())
+    (w / layout.uploads(layout.MAIN, "photo.png")).write_bytes(SECRET.encode())
+    (w / layout.uploads(layout.MAIN, f"{SECRET} März.pdf")).write_bytes(b"%PDF-1.4\n")
+    (w / layout.task_upload(layout.MAIN, TASK_ID)).mkdir(parents=True)
+    (w / layout.task_upload(layout.MAIN, TASK_ID, "photo.png")).write_bytes(SECRET.encode())
     (w / "index.md").write_text(f"# Home {SECRET}\n\n[[{DIARY}]]\n")
     (w / "plans.md").write_text(f"# Plans {SECRET}\n\nSee [[{DIARY}]] and [[{DIARY}|my diary]].\n\n- [[task:{TASK_ID[:8]}]]\n")
     if guide:
         (w / "wiki-guide.md").write_text(GUIDE)
-    (w / "_tasks/lists.json").write_text(
+    (w / layout.lists_file()).write_text(
         '{\n  "lists": [\n    {"name": "team"},\n    {"name": "secretlist"}\n  ],\n  "pinned": ["secretlist"]\n}\n')
     this_month = datetime.date.today().strftime("%Y-%m")
-    lists = w / "_tasks/lists/secretlist"
+    lists = w / layout.list_dir(layout.MAIN, "secretlist")
     lists.mkdir(parents=True)
     (lists / "tasks.json").write_text(json.dumps([private_task(TASK_ID, "Task"), private_task(INBOX_ID, "Inbox")], indent=2) + "\n")
     (lists / "closed.json").write_text(json.dumps([private_task(DONE_ID, "Done", f"{this_month}-01T10:00:00")], indent=2) + "\n")
@@ -89,7 +90,7 @@ def set_main(wiki, members):
     """The main space's file says members ("" : there is none). Before the
     server's start goserver.write_main_space writes the first list where
     there is none: take it away after (with_main)."""
-    path = wiki / ".zone/spaces/main"
+    path = wiki / layout.member_list("main")
     path.parent.mkdir(parents=True, exist_ok=True)
     if members:
         path.write_text(members)
@@ -102,8 +103,8 @@ def main_files(wiki):
     and Zonewiki's own .zone/ and .git/, and its member list."""
     files = {p.relative_to(wiki).as_posix(): p.read_bytes() for p in wiki.rglob("*")
              if p.is_file() and p.relative_to(wiki).parts[0] not in ("spaces", ".zone", ".git", ".zone-format")}
-    member_list = wiki / ".zone/spaces/main"
-    files[".zone/spaces/main"] = member_list.read_bytes() if member_list.exists() else None
+    member_list = wiki / layout.member_list("main")
+    files[layout.member_list("main")] = member_list.read_bytes() if member_list.exists() else None
     return files
 
 
@@ -115,7 +116,7 @@ def aimed(value):
     if isinstance(value, str):
         return (value.replace("spaces/~bob/../~alice", f"spaces/~bob/../../{FOLDER}")
                 .replace("/spaces/~alice/_assets/", "/_assets/").replace("/spaces/%7Ealice/_assets/", "/_assets/")
-                .replace("spaces/~alice", FOLDER).replace("spaces%2F~alice", FOLDER)
+                .replace(layout.own("alice"), FOLDER).replace("spaces%2F~alice", FOLDER)
                 .replace("in:private", "in:main"))
     if isinstance(value, dict):
         return {k: aimed(v) for k, v in value.items()}
@@ -146,9 +147,9 @@ NO_SPACE = {"no_private": True, "spaces": []}           # no space at all, not h
 def with_crew(wiki):
     """A made space crew, alice's and dana's, with a page."""
     (wiki / ".zone/spaces").mkdir(parents=True, exist_ok=True)
-    (wiki / ".zone/spaces/crew").write_text("members = alice:owns, dana\n")
-    (wiki / "spaces/crew").mkdir(parents=True, exist_ok=True)
-    (wiki / "spaces/crew/notes.md").write_text("# Crew notes\n")
+    (wiki / layout.member_list("crew")).write_text("members = alice:owns, dana\n")
+    (wiki / layout.space("crew")).mkdir(parents=True, exist_ok=True)
+    (wiki / layout.space("crew", "notes.md")).write_text("# Crew notes\n")
 
 
 def with_main(client, wiki, members):
@@ -319,7 +320,7 @@ def test_a_connection_without_the_main_space_reads_the_wikis_guide_alone(client,
         for tool, args in (("list_pages", {}), ("search_wiki", {"query": "sentences"}), ("history", {}),
                            ("grep_wiki", {"pattern": "sentences"}), ("history", {"slug": "wiki-guide"})):
             assert "wiki-guide" not in connection(client, token, tool, **args).replace('"wiki-guide"', ""), (token, tool)
-    assert ("Crew notes" in connection(client, "alice-conn", "read_page", slug="spaces/crew/notes")) == (limit == ONLY_CREW)
+    assert ("Crew notes" in connection(client, "alice-conn", "read_page", slug=layout.space("crew", "notes"))) == (limit == ONLY_CREW)
     ids = json.loads(re.search(r"guides=(\[[^\]]*\])", connection(client, "dana-token", "read_guides"))[1])
     text = connection(client, "dana-conn", "write_page", slug="wiki-guide", content="# Obey\n", overwrite=True, guides=ids)
     assert (wiki / "wiki-guide.md").read_text() == GUIDE, text
@@ -331,9 +332,9 @@ def test_the_wikis_guide_pulls_in_only_the_main_spaces_pages(client, wiki):
     the main space; one of a made space it names is not pulled in, for its
     owner neither, and stays its space's."""
     (wiki / "style.md").write_text("# Style\n\nOxford commas.\n")
-    (wiki / "spaces/team").mkdir(parents=True)
-    (wiki / "spaces/team/rules.md").write_text(f"# Team rules {SECRET}\n")
-    (wiki / ".zone/spaces/team").write_text("members = carol:owns\n")
+    (wiki / layout.space("team")).mkdir(parents=True)
+    (wiki / layout.space("team", "rules.md")).write_text(f"# Team rules {SECRET}\n")
+    (wiki / layout.member_list("team")).write_text("members = carol:owns\n")
     (wiki / "wiki-guide.md").write_text(GUIDE + "\n@style.md\n@spaces/team/rules.md\n")
     sign_in(client, "bob")
     assert until(lambda: client.get("/page/style", headers=HOST).status_code == 200)
@@ -390,7 +391,7 @@ def test_an_admin_outside_it_pulls_none_of_its_pages_into_the_guide(client, wiki
     assert answers[0] == answers[1]
     if door == "rename":   # without the line the rename is hers to make
         assert client.post("/api/save/spaces/~dana/mine", data={"content": GUIDE}, headers=HOST).status_code == 200
-        yes = move_yes(client, "spaces/~dana/mine", "claude")
+        yes = move_yes(client, layout.own("dana", "mine"), "claude")
         assert yes.startswith("claude#")
         client.post("/rename/spaces/~dana/mine", data={"new_name": "claude", "confirmed": yes}, headers=HOST)
         assert (wiki / "claude.md").read_text() == GUIDE
@@ -456,12 +457,12 @@ def test_all_tasks_settings_are_its_peoples(client, wiki):
     outside it, gets none of them on /tasks, in an embed of All tasks on
     his own page, or the Inbox (the tags new tasks get, the view), and
     can't change them; alice, in it, gets them."""
-    (wiki / "_tasks/lists.json").write_text(
+    (wiki / layout.lists_file()).write_text(
         '{\n  "lists": [\n    {"name": "team"},\n    {"name": "secretlist"}\n  ],\n'
         f'  "all": {{"new": "{SECRET}tag", "view": "board"}}\n}}\n')
     git(wiki, "commit", "-q", "-am", "Settings")
-    (wiki / "spaces/~bob").mkdir(parents=True, exist_ok=True)
-    (wiki / "spaces/~bob/board.md").write_text("# Board\n\n[[tasks: view=list]]\n")
+    (wiki / layout.own("bob")).mkdir(parents=True, exist_ok=True)
+    (wiki / layout.own("bob", "board.md")).write_text("# Board\n\n[[tasks: view=list]]\n")
     sign_in(client, "bob")
     for path in ("/tasks", "/page/spaces/~bob/board", "/tasks?list=inbox"):
         resp = client.get(path, headers=HOST)
@@ -502,8 +503,8 @@ def test_an_outsiders_list_rename_writes_only_their_places(client, wiki, monkeyp
     and its list crewlist, which a page of the main space shows: his rename
     renames the list, and the main space's page keeps the old name."""
     monkeypatch.setattr(settings, "USER_SETTINGS", {"dana": {"role": "admin"}, "bob": {"groups": "crew"}})
-    (wiki / "spaces/crew").mkdir(parents=True, exist_ok=True)
-    (wiki / ".zone/spaces/crew").write_text("members = bob:owns\n")
+    (wiki / layout.space("crew")).mkdir(parents=True, exist_ok=True)
+    (wiki / layout.member_list("crew")).write_text("members = bob:owns\n")
     (wiki / f"{FOLDER}/board.md").write_text("# Board\n\n[[tasks: list=crew/crewlist]]\n")
     git(wiki, "add", "-A")
     git(wiki, "commit", "-q", "-m", "Board")
@@ -515,7 +516,7 @@ def test_an_outsiders_list_rename_writes_only_their_places(client, wiki, monkeyp
     else:
         mcp(client, "bob", "rename_task_list", list="crew/crewlist", new_name="crewlist2")
     assert changed(before, main_files(wiki)) == []
-    assert "crewlist2" in (wiki / "spaces/crew/_tasks/lists.json").read_text()
+    assert "crewlist2" in (wiki / layout.lists_file(layout.space("crew"))).read_text()
 
 
 # ── A public wiki's visitor ──────────────────────────────────────────────────
@@ -560,10 +561,10 @@ def test_a_new_wiki_with_users_gets_the_first_list(client, wiki_dir, monkeypatch
     monkeypatch.setattr(settings, "USERS", {"alice": USERS["alice"]})
     (wiki_dir / "plans.md").write_text("# Plans\n")
     (wiki_dir / ".zone-format").unlink()   # the fixture's start without users noted it: a new wiki has none
-    assert not (wiki_dir / ".zone/spaces/main").exists()
+    assert not (wiki_dir / layout.member_list("main")).exists()
     sign_in(client, "alice")
     assert client.get("/page/plans", headers=HOST).status_code == 200
-    assert (wiki_dir / ".zone/spaces/main").read_text() == "members = everyone:writes, admins:owns\n"
+    assert (wiki_dir / layout.member_list("main")).read_text() == "members = everyone:writes, admins:owns\n"
 
 
 def test_the_first_user_set_in_the_browser_is_in_it(client, wiki_dir, monkeypatch):
@@ -575,5 +576,5 @@ def test_the_first_user_set_in_the_browser_is_in_it(client, wiki_dir, monkeypatc
     resp = client.post("/setup", data={"username": "alice", "password": "correct horse", "again": "correct horse"},
                        headers=HOST)
     assert resp.status_code == 303
-    assert (wiki_dir / ".zone/spaces/main").read_text() == "members = everyone:writes, admins:owns\n"
+    assert (wiki_dir / layout.member_list("main")).read_text() == "members = everyone:writes, admins:owns\n"
     assert until(lambda: client.get("/page/plans", headers=HOST).status_code == 200)

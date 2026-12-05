@@ -10,6 +10,7 @@ import html
 import pathlib
 import re
 
+from tests import layout
 from tests import said as say
 from tests.conftest import HOST, form_yes, put_yes
 from tests.test_list_owners import garden, login, sign_in, wiki, write_space  # noqa: F401 (fixtures)
@@ -256,7 +257,7 @@ def test_outsiders_and_visitors_get_what_a_list_there_isnt_gets(client, garden):
     for (h, n) in zip(hidden[:3], none[:3]):
         assert h == n, (h, n)
     assert "Sow the beans" not in str(hidden)
-    assert (pathlib.Path(garden["wiki"]) / "spaces/garden/_tasks/movedout.json").exists()
+    assert (pathlib.Path(garden["wiki"]) / layout.moved_out_file(layout.space("garden"))).exists()
 
 
 def test_an_entry_of_another_space_restores_nothing(client, garden):
@@ -276,7 +277,7 @@ def test_a_batch_whose_target_fails_loses_no_task(client, garden):
     nothing is kept under Moved out."""
     shed(client)
     mine = client.post("/api/tasks", json={"title": "Dave's own", "list": "garden/seeds"}, headers=HOST).get_json()["id"]
-    box = pathlib.Path(garden["wiki"]) / "spaces/shed/_tasks/lists/box"
+    box = pathlib.Path(garden["wiki"]) / layout.list_dir(layout.space("shed"), "box")
     box.parent.mkdir(parents=True, exist_ok=True)
     box.write_text("in the way")
     entries = [{"id": garden["task"], "list": "shed/box"}, {"id": mine, "list": "shed/box"}]

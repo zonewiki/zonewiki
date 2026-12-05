@@ -6,6 +6,7 @@ tag, and Discuss… offers the page's space's lists first."""
 import pytest
 from playwright.sync_api import expect
 
+from tests import layout
 from tests import said as say
 from tests import settings
 
@@ -173,7 +174,7 @@ def test_new_list_on_a_spaces_page_starts_on_that_space(bob, wiki):
     a private one's starts on his own); the Tasks page's own New list…
     on a view of no one list is for the main space."""
     new_list(bob, "todo", "")                     # a list there is: the List field shows
-    wiki.write("spaces/recipes/menu", "# Menu\n\n## Soups\n\n[[tasks: tag=soup]]\n")
+    wiki.write(layout.space("recipes", "menu"), "# Menu\n\n## Soups\n\n[[tasks: tag=soup]]\n")
     bob.goto("/page/spaces/recipes/menu")
     bob.locator("#task-add-btn").click()
     bob.locator("#task-edit-list").select_option(label="New list…")
@@ -205,7 +206,7 @@ def test_discuss_offers_the_pages_spaces_lists_first(bob, wiki):
     first, then the others, each with its space."""
     three_todos(bob)
     new_list(bob, "zoo", "")
-    wiki.write("spaces/recipes/menu", "# Menu\n\nSoups.\n")
+    wiki.write(layout.space("recipes", "menu"), "# Menu\n\nSoups.\n")
     bob.goto("/page/spaces/recipes/menu")
     bob.locator(".page-header .page-menu-btn").click()
     bob.locator('#page-menu [data-action="discuss"]').click()
@@ -272,7 +273,7 @@ def test_a_spaces_title_is_text_in_every_dialog(bob, wiki):
     bob.goto("/tasks?list=recipes/todo")
     expect(bob.locator("h1")).to_contain_text(label)
     # Discuss… on a page of recipes: its line names the space by its title.
-    wiki.write("spaces/recipes/menu", "# Menu\n\nSoups.\n")
+    wiki.write(layout.space("recipes", "menu"), "# Menu\n\nSoups.\n")
     bob.goto("/page/spaces/recipes/menu")
     bob.locator(".page-header .page-menu-btn").click()
     bob.locator('#page-menu [data-action="discuss"]').click()

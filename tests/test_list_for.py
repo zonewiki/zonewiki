@@ -11,6 +11,7 @@ import re
 
 import pytest
 
+from tests import layout
 from tests import said as say
 from tests import settings
 from tests.conftest import HOST
@@ -30,10 +31,10 @@ def wiki(client, git_wiki_dir, monkeypatch):
     (spaces / "recipes").write_text("title = Recipes\nmembers = alice:owns\n")
     (spaces / "archive").write_text("title = Old things\nmembers = bob:owns\n")
     (spaces / "main").write_text("members = alice:owns, bob\n")
-    for page, text in (("board", "# Board\n"), ("spaces/recipes/menu", "# Menu\n"), ("spaces/~alice/mine", "# Mine\n")):
+    for page, text in (("board", "# Board\n"), (layout.space("recipes", "menu"), "# Menu\n"), (layout.own("alice", "mine"), "# Mine\n")):
         (git_wiki_dir / f"{page}.md").parent.mkdir(parents=True, exist_ok=True)
         (git_wiki_dir / f"{page}.md").write_text(text + "\n[[tasks: tag=soup]]\n")
-    (git_wiki_dir / "spaces/archive").mkdir(parents=True, exist_ok=True)
+    (git_wiki_dir / layout.space("archive")).mkdir(parents=True, exist_ok=True)
     git(git_wiki_dir, "add", "-A")
     git(git_wiki_dir, "commit", "-qm", "Spaces")
     sign_in(client, "bob")
