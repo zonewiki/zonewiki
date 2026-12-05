@@ -146,8 +146,9 @@ func (wk *Wiki) writeFiles(user Asker, w fileWrites) (written []string, failed, 
 				err = nil
 			}
 		} else {
-			if was, rerr := ReadText(f.path); w.whole && rerr == nil {
-				before = append(before, fileWrite{path: f.path, text: &was})
+			if was, rerr := os.ReadFile(f.path); w.whole && rerr == nil {
+				raw := string(was) // as it is, its line ends too (not ReadText)
+				before = append(before, fileWrite{path: f.path, text: &raw})
 			}
 			err = WriteText(f.path, *f.text)
 		}

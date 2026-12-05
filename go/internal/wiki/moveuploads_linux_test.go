@@ -172,3 +172,34 @@ func TestAMovedPageThatCantBeWrittenTakesTheMoveBack(t *testing.T) {
 		t.Error("committed, or left outside git")
 	}
 }
+
+// A folder's move taken back after its first page was written gives that
+// page back byte for byte, its line ends as written ("\r\n") too: nothing
+// is left changed outside git.
+func TestAMoveTakenBackGivesAPageBackByteForByte(t *testing.T) {
+	wk, _ := gitMoveWiki(t)
+	limit := writeLimit()
+	putFile(t, wk, "_assets/a.png", []byte("a"))
+	putFile(t, wk, "_assets/b.png", []byte("b"))
+	texts := map[string]string{"proj/a.md": "# A\r\n\r\n![a](/_assets/a.png)\r\n",
+		"proj/b.md": "# B\n\n![b](/_assets/b.png)\n\n" + strings.Repeat("x", int(limit+1<<20)) + "\n"}
+	for rel, s := range texts {
+		putFile(t, wk, rel, []byte(s))
+	}
+	if err := wk.GitCommit("alice", "Files", wk.Cfg.Data); err != nil {
+		t.Fatal(err)
+	}
+	alice := AsUser("alice")
+	yes := folderYes(wk, alice, "proj", "spaces/dev/proj")
+	var err error
+	limitWrites(t, limit, func() { _, _, _, err = wk.MoveFolderOp(alice, "proj", "spaces/dev/proj", "", yes) })
+	if err == nil {
+		t.Fatal("moved")
+	}
+	if got, _ := os.ReadFile(filepath.Join(wk.Cfg.Data, "proj/a.md")); string(got) != texts["proj/a.md"] {
+		t.Errorf("proj/a.md now %q", got)
+	}
+	if st := gitOf(t, wk, "status", "--porcelain", "--untracked-files=all"); strings.TrimSpace(st) != "" {
+		t.Errorf("left outside git: %s", st)
+	}
+}
