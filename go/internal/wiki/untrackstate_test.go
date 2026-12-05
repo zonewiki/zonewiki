@@ -235,6 +235,13 @@ func TestUntrackStateInChanges(t *testing.T) {
 			if _, err := wk.UndoChangesOp(user, []string{sha}, "", nil); err == nil || gitIn(t, wk, "ls-files", "--", ".zone/") != "" {
 				t.Errorf("users %v, %v: undone: %v", users, user, err)
 			}
+			// Refused as a change there isn't, in a batch too.
+			missing := strings.Repeat("0", 40)
+			_, none := wk.UndoChangesOp(user, []string{missing}, "", nil)
+			if _, err := wk.UndoChangesOp(user, []string{gitIn(t, wk, "rev-parse", "HEAD~"), sha}, "", nil); err == nil || none == nil ||
+				err.Error() != strings.Replace(none.Error(), missing, sha, 1) {
+				t.Errorf("users %v, %v: refused as %v, a missing change as %v", users, user, err, none)
+			}
 		}
 		for _, e := range wk.WikiChanges(AsUser("alice"), ChangesOf{By: "alice"}, 10) {
 			if e.Sha == sha {
