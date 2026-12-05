@@ -490,3 +490,30 @@ func TestAMovedListIsFollowedOnlyWhereAllReadersSeeIt(t *testing.T) {
 		t.Errorf("bob's Changes, before:\n%s\nnow:\n%s", before, said)
 	}
 }
+
+// A connection given only the main space renames the main space's board
+// only where it sees: its page in the main space, not dev's page nor
+// alice's own, which it wasn't given, though alice sees the list there.
+func TestANarrowedConnectionRenamesAListOnlyWhereItSees(t *testing.T) {
+	wk := importOpWiki(t)
+	mustList(t, wk, "alice", "board", false)
+	pages := []string{"plans.md", "# P\n\n[[tasks: list=board]]\n", "spaces/dev/plans.md", "# P\n\n[[tasks: list=main/board]]\n",
+		"spaces/~alice/mine.md", "# P\n\n[go](/tasks?list=board)\n"}
+	writeWikiFiles(t, wk, "Pages", pages...)
+	narrowed := Asker{Name: "alice", NoPrivate: true}.WithSpaces([]string{"main"})
+	wk.PagesMu.Lock()
+	_, err := wk.RenameListOp(narrowed, "board", "plank", "")
+	wk.PagesMu.Unlock()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < len(pages); i += 2 {
+		want := pages[i+1]
+		if i == 0 {
+			want = "# P\n\n[[tasks: list=plank]]\n"
+		}
+		if got := fileText(t, filepath.Join(wk.Cfg.Data, pages[i])); got != want {
+			t.Errorf("%s reads:\n%s", pages[i], got)
+		}
+	}
+}
