@@ -684,7 +684,7 @@ func daysBetween(a, b time.Time) int {
 // sends the old history back with the old fields, so an undone change
 // leaves no trace.
 var historyEvents = map[string]bool{"created": true, "start": true, "due": true, "done": true,
-	"reopened": true, "wontdo": true, "skipped": true, "repeat": true, "private": true, "shared": true, "assigned": true, "seen": true, "mentioned": true, "described": true}
+	"reopened": true, "wontdo": true, "skipped": true, "repeat": true, "private": true, "shared": true, "assigned": true, "seen": true, "mentioned": true, "described": true, "moved": true}
 
 const historyLimit = 30
 

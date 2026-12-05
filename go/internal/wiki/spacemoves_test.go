@@ -2,6 +2,7 @@ package wiki
 
 import (
 	"errors"
+	"os/exec"
 	"strings"
 	"testing"
 	"zonewiki/internal/taskmodel"
@@ -300,5 +301,50 @@ func TestAnUndoMovesNoTaskBetweenSpaces(t *testing.T) {
 	}
 	if got := openByID(wk, "alice")[task.ID]; got.List != "devboard" {
 		t.Errorf("after the undo: %+v", got)
+	}
+}
+
+// A write that moves a task to another space says so in its commit's words
+// and in the task's history, the move first, whatever else it changes
+// (here it completes the task too); no space named in either, as both
+// spaces read the commit. Within one space a write says nothing of it.
+func TestAMoveBetweenSpacesIsSaidWhateverElseTheWriteDoes(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("no git")
+	}
+	wk := taskMoveWiki(t)
+	wk.Cfg.GitEnabled = true
+	wk.GitSetup()
+	subject := func() string { return strings.TrimSpace(wk.RunGit("log", "-1", "--format=%s").Stdout) }
+	moved := func(task *Task) int {
+		n := 0
+		for _, e := range task.History {
+			if e.Event == "moved" {
+				n++
+			}
+		}
+		return n
+	}
+	task := newTestTask(t, wk, "alice", "Sow", false, "list", "board")
+	data := JSONObj{}
+	data.Set("list", "garden/beds")
+	data.Set("completed", true)
+	data.Set("confirm", confirmOf(t, moveTask(wk, "alice", task.ID, "garden/beds", ""), "garden/beds"))
+	done, err := wk.UpdateTask(AsUser("alice"), task.ID, data, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := subject(); got != "Move task to another space and complete task" {
+		t.Errorf("the commit says %q", got)
+	}
+	if moved(done) != 1 {
+		t.Errorf("its history has %d moves", moved(done))
+	}
+	other := newTestTask(t, wk, "alice", "Rake", false, "list", "board")
+	if err := moveTask(wk, "alice", other.ID, "later", ""); err != nil {
+		t.Fatal(err)
+	}
+	if got := subject(); got != "Update task" || moved(openByID(wk, "alice")[other.ID]) != 0 {
+		t.Errorf("within one space: %q", got)
 	}
 }

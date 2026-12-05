@@ -428,6 +428,10 @@ func (wk *Wiki) applyList(user Asker, t *Task, data JSONObj, fresh bool) error {
 	if !fresh && !toPrivate && fromPrivate {
 		t.Owner = owner
 		wk.sharedBy(t, user.Name, !data.Has("assignee"))
+	} else if !fresh && wk.OtherSpace(t.Owner, owner) {
+		// Its history says the move, whatever else the write changes; not
+		// where from: who sees it now may not see the space it left.
+		wk.LogEvent(t, user.Name, "moved", "", "")
 	}
 	if err := wk.mayCarryTaskFiles(t, owner, name); err != nil {
 		return err
@@ -793,7 +797,11 @@ func (wk *Wiki) updateTaskLocked(user Asker, id string, data JSONObj, suffix str
 		}
 	}
 	wk.SentBack(user, t, data)
-	if err := wk.TaskFiles.WriteBothLocked(user, active, closed, StatusMessage(data, st, didSkip)+suffix); err != nil {
+	msg := StatusMessage(data, st, didSkip)
+	if wk.OtherSpace(space, t.Owner) {
+		msg = MovedMessage(msg, false)
+	}
+	if err := wk.TaskFiles.WriteBothLocked(user, active, closed, msg+suffix); err != nil {
 		return t, err
 	}
 	wk.TellAssigned(user.Name, before, t)
@@ -895,6 +903,27 @@ func (wk *Wiki) MoveStatus(user Asker, t *Task, data JSONObj, st statusChange, a
 		}
 	}
 	return active, closed
+}
+
+// OtherSpace: a task of from that goes to to changes its space (with
+// users; without, there is one).
+func (wk *Wiki) OtherSpace(from, to Owner) bool {
+	return wk.Settings().Users != nil && wk.OwnerPlace(from) != wk.OwnerPlace(to)
+}
+
+// MovedMessage: the commit message of a write that moved a task (tasks:
+// several) to another space: the move first, whatever else it changed
+// (msg, its words without the move), and no space named, as the commit is
+// read in both.
+func MovedMessage(msg string, tasks bool) string {
+	words := "Move task to another space"
+	if tasks {
+		words = "Move tasks to another space"
+	}
+	if msg == "Update task" || msg == "Update tasks" {
+		return words
+	}
+	return words + " and " + strings.ToLower(msg[:1]) + msg[1:]
 }
 
 // StatusMessage: the commit message of a task's update, by the status

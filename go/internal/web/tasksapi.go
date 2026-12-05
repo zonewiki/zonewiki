@@ -1001,6 +1001,27 @@ func (sv *Server) apiReorder(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
+// arrivedOnTop: the tasks of a batch that came into another space on top
+// there (a closed one out of its old order), and the batch's commit
+// message, which says a move first.
+func (sv *Server) arrivedOnTop(active, updated []*wiki.Task, space map[*wiki.Task]wiki.Owner) string {
+	var arrived []*wiki.Task
+	msg := "Update tasks"
+	for _, t := range updated {
+		if sv.wk.OtherSpace(space[t], t.Owner) {
+			msg = wiki.MovedMessage("Update tasks", true)
+		}
+		switch {
+		case t.IsOpen() && t.Owner != space[t]:
+			arrived = append(arrived, t)
+		case t.Owner != space[t]:
+			wiki.LeftItsSpace(t)
+		}
+	}
+	wiki.PutOnTop(active, arrived)
+	return msg
+}
+
 // apiBatchUpdate changes fields of several tasks in one commit: tasks is a
 // list of {id, …fields as PUT takes them}, each task once (a second entry
 // would ride beside a move to another space, checked against the space
@@ -1084,18 +1105,9 @@ func (sv *Server) apiBatchUpdate(w http.ResponseWriter, r *http.Request) error {
 		}
 		mentioned[t] = append(mentioned[t], who...)
 	}
-	var arrived []*wiki.Task
-	for _, t := range updated {
-		switch {
-		case t.IsOpen() && t.Owner != space[t]:
-			arrived = append(arrived, t)
-		case t.Owner != space[t]:
-			wiki.LeftItsSpace(t)
-		}
-	}
-	wiki.PutOnTop(active, arrived)
+	msg := sv.arrivedOnTop(active, updated, space)
 	if len(updated) > 0 {
-		if err := sv.wk.TaskFiles.WriteBothLocked(userOf(r), active, closed, "Update tasks"); err != nil {
+		if err := sv.wk.TaskFiles.WriteBothLocked(userOf(r), active, closed, msg); err != nil {
 			return err
 		}
 		sv.wk.TellAssigned(userOf(r).Name, before, updated...)

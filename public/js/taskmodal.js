@@ -749,7 +749,7 @@ const historyDetails = document.getElementById('task-edit-history' + app.sfx);
 const HISTORY_TEXT = {
   created: () => 'Created', done: () => 'Done', reopened: () => 'Reopened',
   wontdo: () => "Won't do", skipped: () => 'Skipped',
-  private: () => 'Made private', shared: () => 'Made shared', seen: () => 'Seen', mentioned: e => `Mentioned ${e.to || ''}`.trim(),
+  private: () => 'Made private', shared: () => 'Made shared', moved: () => 'Moved to another space', seen: () => 'Seen', mentioned: e => `Mentioned ${e.to || ''}`.trim(),
   described: () => 'Description changed',
   start: e => `Start ${historyDate(e.from)} → ${historyDate(e.to)}`,
   due: e => `Due ${historyDate(e.from)} → ${historyDate(e.to)}`,
