@@ -114,7 +114,7 @@ func peopleWiki(t *testing.T, seed uint64) *Wiki {
 		}
 	}
 	fmt.Fprintf(&b, "[group eng]\nincludes = dev, qa\nowners = %s\n[group biz]\nincludes = sales, legal\n"+
-		"[group all]\nincludes = eng, biz, design\n[group empty]\nowners = %s\n", pick(peopleUsers), pick(peopleUsers))
+		"[group all]\nincludes = eng, biz, design\n[group empty]\nowners = %s", pick(peopleUsers), pick(peopleUsers))
 	wk, _ := configWiki(t, b.String())
 	writeSpace(t, wk, mainSpaceFile, "members = @all:writes, admins:owns, "+pick(peopleUsers)+":writes\n")
 	who := append(slices.Clone(peopleUsers), "@dev", "@ops", "@design", "@sales", "@legal", "@qa", "@eng", "@biz", "@all", "@empty",
@@ -553,5 +553,119 @@ func TestSettingsPeopleAreTheirOwn(t *testing.T) {
 	s.JoinGroups()
 	if got := s.GroupMembers("dev"); !slices.Contains(got, "newcomer") {
 		t.Errorf("a user added in place isn't in dev: %q", got)
+	}
+}
+
+// naivePeopleMoved: peopleMoved as it was worked out for each list: every
+// user sorted, and each asked of both settings for each entry.
+func naivePeopleMoved(before, after *Settings, was, now Space) (cameIn, left []string) {
+	users := SortedKeys(after.Users)
+	for _, u := range SortedKeys(before.Users) {
+		if after.Users[u] == nil {
+			users = append(users, u)
+		}
+	}
+	touched := false
+	for i, e := range now.Entries {
+		g, isGroup := strings.CutPrefix(e.Who, "@")
+		old, _ := strings.CutPrefix(was.Entries[i].Who, "@")
+		touched = touched || slices.ContainsFunc(users, func(u string) bool {
+			if isGroup {
+				return before.MemberOf(u, old) != after.MemberOf(u, g)
+			}
+			return e.Who == adminsEntry && before.IsAdmin(u) != after.IsAdmin(u)
+		})
+	}
+	if !touched {
+		return nil, nil
+	}
+	then, list := listOf(was), listOf(now)
+	for _, u := range users {
+		in := before.Users[u] != nil && membershipAs(then.roleIn(before, u)).in()
+		switch is := after.Users[u] != nil && membershipAs(list.roleIn(after, u)).in(); {
+		case is && !in:
+			cameIn = append(cameIn, u)
+		case in && !is:
+			left = append(left, u)
+		}
+	}
+	slices.Sort(cameIn)
+	slices.Sort(left)
+	return cameIn, left
+}
+
+// Whom a change of the settings brings into each space's list and takes
+// out of it, with the change worked out once (peopleChange), is whom it
+// was worked out for each list anew, for changes of every kind (a group's
+// people, a role, a user disabled, removed, a group made of another, a
+// group renamed, nothing); where no group's people and no admin change,
+// no list is looked at.
+func TestPeopleMovedIsWorkedOutOnceAsAnew(t *testing.T) {
+	for seed := range uint64(4) {
+		wk := peopleWiki(t, seed)
+		b, err := os.ReadFile(wk.ConfigPath())
+		if err != nil {
+			t.Fatal(err)
+		}
+		load := func(f *settingsfile.File) *Settings {
+			t.Helper()
+			parsed, err := ParseConfig(f.Text())
+			if err != nil {
+				t.Fatal(err)
+			}
+			s, err := LoadSettings(parsed)
+			if err != nil {
+				t.Fatal(err)
+			}
+			return s
+		}
+		before := load(mustParse(t, string(b)))
+		spaces := wk.Settings().spaces.byName()
+		if m := wk.Settings().spaces.mainKept(); m != nil {
+			spaces = append(spaces, m)
+		}
+		lines := 0
+		for i, c := range []struct {
+			edit    func(f *settingsfile.File)
+			renamed map[string]string
+		}{
+			{func(f *settingsfile.File) { f.Set("alice", "groups", "sales") }, nil},
+			{func(f *settingsfile.File) { f.Set("bob", "role", "admin"); f.Set("carol", "role", "editor") }, nil},
+			{func(f *settingsfile.File) { f.Set("dana", "disabled", "yes"); f.Unset("erin", "disabled") }, nil},
+			{func(f *settingsfile.File) { f.RemoveUser("frank"); f.RemoveUser("gus") }, nil},
+			{func(f *settingsfile.File) { f.SetGroup("biz", "includes", "sales, legal, qa") }, nil},
+			{func(f *settingsfile.File) { f.RenameGroup("eng", "build") }, map[string]string{"eng": "build"}},
+			{func(f *settingsfile.File) { f.Set("hana", "email-pending", "hana@example.org") }, nil},
+		} {
+			f := mustParse(t, string(b))
+			c.edit(f)
+			after := load(f)
+			change := newPeopleChange(before, after)
+			moves := change.movesAny(c.renamed)
+			for _, k := range spaces {
+				was, now := k.Space, k.Space
+				now.Entries = slices.Clone(k.Entries)
+				for j, e := range now.Entries {
+					if g, ok := strings.CutPrefix(e.Who, "@"); ok && c.renamed[g] != "" {
+						now.Entries[j].Who = "@" + c.renamed[g]
+					}
+				}
+				wantIn, wantLeft := naivePeopleMoved(before, after, was, now)
+				var gotIn, gotLeft []string
+				if moves {
+					gotIn, gotLeft = peopleMoved(change, was, now)
+				}
+				if !slices.Equal(gotIn, wantIn) || !slices.Equal(gotLeft, wantLeft) {
+					t.Errorf("seed %d, change %d, %s: came in %q, left %q; anew %q, %q", seed, i, k.Name, gotIn, gotLeft, wantIn, wantLeft)
+				}
+				lines += len(wantIn) + len(wantLeft)
+			}
+			if i == 6 && moves {
+				t.Errorf("seed %d: a change of no group's people and no admin has lists looked at", seed)
+			}
+		}
+		if lines == 0 {
+			t.Errorf("seed %d: no change moved anyone", seed)
+		}
 	}
 }

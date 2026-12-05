@@ -357,9 +357,15 @@ func (wk *Wiki) entriesAfter(by string, gone []string, renamed map[string]string
 // change, a group renamed (renamed: old → new name) by its old name before
 // it: an entry the change took out or carried is a line of its own
 // (entriesAfter). An ended space, and a file that can't be read, get none;
-// nor does any space when the settings before aren't known.
+// nor does any space when the settings before aren't known. Who of whom
+// is in which group, and who is an admin, is compared once for all the
+// lists (peopleChange), and where no one moves no file is read.
 func (wk *Wiki) logPeopleMoved(by string, before, after *Settings, renamed map[string]string) {
 	if before == nil || after == nil || before == after {
+		return
+	}
+	change := newPeopleChange(before, after)
+	if !change.movesAny(renamed) {
 		return
 	}
 	names, err := wk.spaceFileNames()
@@ -383,7 +389,7 @@ func (wk *Wiki) logPeopleMoved(by string, before, after *Settings, renamed map[s
 			}
 		}
 		line := spaceLogLine{At: wk.Now().UTC().Format("2006-01-02T15:04:05Z"), By: by, Space: name}
-		if line.CameIn, line.Left = peopleMoved(before, after, was, sp); len(line.CameIn)+len(line.Left) == 0 {
+		if line.CameIn, line.Left = peopleMoved(change, was, sp); len(line.CameIn)+len(line.Left) == 0 {
 			continue
 		}
 		if err := wk.appendSpaceLog(line); err != nil {

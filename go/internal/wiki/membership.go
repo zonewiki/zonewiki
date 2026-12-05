@@ -300,46 +300,92 @@ func (l memberList) roleIn(s *Settings, name string) SpaceRole {
 	return best
 }
 
-// peopleMoved: whom a change of the settings from before to after brings
-// into a space's list, read as was before it and as now after it
-// (cameIn), and whom it takes out of it (left), A–Z, where an entry of it
-// that names no one user is touched: a group whose people change (one
-// named, or one a group named is made of, as GroupsOf counts both), or
-// admins where who is an admin changes. Nothing for a list whose such
-// entries take in the same people, nor for one that names users alone.
-func peopleMoved(before, after *Settings, was, now Space) (cameIn, left []string) {
-	users := SortedKeys(after.Users)
-	for _, u := range SortedKeys(before.Users) {
-		if after.Users[u] == nil {
-			users = append(users, u)
+// peopleChange: what a change of the settings from before to after does
+// to the people of the groups and to who is an admin, worked out once for
+// every space's list (peopleMoved, logPeopleMoved): every user before or
+// after, A–Z, whether who is an admin changes, and the groups (by the name
+// before and after, a renamed one's differing) whose people do.
+type peopleChange struct {
+	before, after *Settings
+	users         []string
+	admins        bool
+	groups        map[[2]string]bool
+	was, now      *settingsPeople
+}
+
+// newPeopleChange: the change from before to after (peopleChange).
+func newPeopleChange(before, after *Settings) *peopleChange {
+	c := &peopleChange{before: before, after: after, groups: map[[2]string]bool{}, was: before.people(), now: after.people()}
+	seen := map[string]bool{}
+	for _, s := range []*Settings{before, after} {
+		for u := range s.Users {
+			seen[u] = true
 		}
 	}
+	c.users = SortedKeys(seen)
+	c.admins = !slices.Equal(c.was.where(before.IsAdmin), c.now.where(after.IsAdmin))
+	return c
+}
+
+// groupMoved: who is in the group old before the change isn't who is in
+// the group now after it (MemberOf: the same users, who can use the wiki).
+func (c *peopleChange) groupMoved(old, now string) bool {
+	k := [2]string{old, now}
+	moved, ok := c.groups[k]
+	if !ok {
+		moved = !slices.Equal(c.was.groups[old], c.now.groups[now])
+		c.groups[k] = moved
+	}
+	return moved
+}
+
+// movesAny: the change moves someone into or out of some group (renamed:
+// old → new name, the new one compared with the old) or the admins, so a
+// list may be touched; else no list is.
+func (c *peopleChange) movesAny(renamed map[string]string) bool {
+	if c.admins {
+		return true
+	}
+	for _, g := range slices.Concat(SortedKeys(c.was.groups), SortedKeys(c.now.groups)) {
+		if c.groupMoved(g, g) {
+			return true
+		}
+	}
+	for old, now := range renamed {
+		if c.groupMoved(old, now) {
+			return true
+		}
+	}
+	return false
+}
+
+// peopleMoved: whom the change c brings into a space's list, read as was
+// before it and as now after it (cameIn), and whom it takes out of it
+// (left), A–Z, where an entry of it that names no one user is touched: a
+// group whose people change (one named, or one a group named is made of,
+// as GroupsOf counts both), or admins where who is an admin changes.
+// Nothing for a list whose such entries take in the same people, nor for
+// one that names users alone.
+func peopleMoved(c *peopleChange, was, now Space) (cameIn, left []string) {
 	touched := false
 	for i, e := range now.Entries {
 		g, isGroup := strings.CutPrefix(e.Who, "@")
 		old, _ := strings.CutPrefix(was.Entries[i].Who, "@")
-		touched = touched || slices.ContainsFunc(users, func(u string) bool {
-			if isGroup {
-				return before.MemberOf(u, old) != after.MemberOf(u, g)
-			}
-			return e.Who == adminsEntry && before.IsAdmin(u) != after.IsAdmin(u)
-		})
+		touched = touched || isGroup && c.groupMoved(old, g) || !isGroup && e.Who == adminsEntry && c.admins
 	}
 	if !touched {
 		return nil, nil
 	}
 	then, list := listOf(was), listOf(now)
-	for _, u := range users {
-		in := before.Users[u] != nil && membershipAs(then.roleIn(before, u)).in()
-		switch is := after.Users[u] != nil && membershipAs(list.roleIn(after, u)).in(); {
+	for _, u := range c.users {
+		in := c.before.Users[u] != nil && membershipAs(then.roleIn(c.before, u)).in()
+		switch is := c.after.Users[u] != nil && membershipAs(list.roleIn(c.after, u)).in(); {
 		case is && !in:
 			cameIn = append(cameIn, u)
 		case in && !is:
 			left = append(left, u)
 		}
 	}
-	slices.Sort(cameIn)
-	slices.Sort(left)
 	return cameIn, left
 }
 
