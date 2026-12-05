@@ -1245,9 +1245,12 @@ func (tl *Tools) createTaskListTool(args jsonobj.Obj, base string, user asker.As
 			kind = "the group " + l.Group() + "'s: only its members see it and its tasks, and its tasks are given only to them"
 		}
 	}
+	shows := " shows it on a page."
 	if private {
 		kind = "private: only the user sees it and its tasks"
+		// private/<name> names each reader's own list.
+		shows = " shows it on a page to the user alone; another reader of the page sees their own list " + embed + " there, not this one."
 	}
 	return "Created the list #" + ref + " (" + kind + "). create_task's and update_task's list puts a task in it; " +
-		"[[tasks: list=" + embed + "]] shows it on a page.\n" + base + wiki.ListHref(ref), nil
+		"[[tasks: list=" + embed + "]]" + shows + "\n" + base + wiki.ListHref(ref), nil
 }

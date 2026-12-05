@@ -587,7 +587,7 @@ A new task list (`CreateListOp`, as New list… on the Tasks page: pinned for th
 - or with `private` (with users) the user's own, whose tasks only they see.
 
 The name is cleaned as a list's is (one word); a name of a list the user sees is a tool error.
-The answer names the list, its URL, and the `[[tasks: list=…]]` that shows it on a page, its address written with its space so it names that list on a page of any space (`ListRefOnAnyPage`: the main space's `main/<name>`, a space's `<space>/<name>`, one's own `private/<name>`).
+The answer names the list, its URL, and the `[[tasks: list=…]]` that shows it on a page, its address written with its space so it names that list on a page of any space (`ListRefOnAnyPage`: the main space's `main/<name>`, a space's `<space>/<name>`, one's own `private/<name>`, which names each reader's own list, so the answer says that another reader of the page sees their own list of that name there, not this one).
 A list is deleted in the browser.
 
 #### `rename_task_list`

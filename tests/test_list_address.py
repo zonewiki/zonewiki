@@ -226,7 +226,7 @@ def test_the_assistant_is_given_an_embed_that_shows_the_list_on_any_page(client,
     space's as main/<name>."""
     out = mcp(client, "create_task_list", name="shopping", summary="x", **args)
     embed = re.search(r"\[\[tasks: list=[^\]]*\]\]", out).group(0)
-    for page in ("spaces/dev/shop", "shop"):
+    for page in ("spaces/dev/shop", "shop", "spaces/~alice/shop"):
         (wiki / f"{page}.md").write_text(f"# Shop\n\n{embed}\n")
         git(wiki, "add", "-A")
         git(wiki, "commit", "-qm", "Shop page")
@@ -274,3 +274,13 @@ def test_odd_list_words_read_alike_open_and_closed(client, wiki, home):
     sent = run_core(f"{words}.map(q => TasksCore.filterAddresses(q, {home!r}))")
     wrong = [(q, s, o, closed_titles(client, s)) for q, s, o in zip(ODD_WORDS, sent, open_) if closed_titles(client, s) != o]
     assert not wrong
+
+
+def test_the_assistant_is_told_a_private_lists_embed_shows_each_reader_their_own(client, wiki):
+    """private/<name> names each reader's own list: on a page others read,
+    the answer for a private list says it shows them theirs, not this one;
+    a shared list's says nothing of the kind."""
+    out = mcp(client, "create_task_list", name="shopping", summary="x", private=True)
+    assert "[[tasks: list=private/shopping]] shows it on a page to the user alone; another reader of the page sees " \
+           "their own list private/shopping there, not this one" in out, out
+    assert "another reader" not in mcp(client, "create_task_list", name="errands", summary="x", group="recipes")
