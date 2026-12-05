@@ -468,6 +468,41 @@ func TestWhoIsInWhatAnswersAChangeAtOnce(t *testing.T) {
 			}
 			wk.ReloadSettings()
 		}, func(wk *Wiki) bool { return !sees(wk, spacePlace("s0"), "zed") }},
+		{"a space's file broken by hand", nil, func(t *testing.T, wk *Wiki) {
+			writeSpace(t, wk, "s0", "members = @dev:writes\nbogus = 1\n")
+		}, func(wk *Wiki) bool { return len(wk.PlaceSeers(spacePlace("s0"))) == 0 }},
+		{"a broken space's file mended by hand", func(t *testing.T, wk *Wiki) {
+			writeSpace(t, wk, "s0", "members = @dev:writes\nbogus = 1\n")
+		}, func(t *testing.T, wk *Wiki) {
+			writeSpace(t, wk, "s0", "members = @dev:writes, @ops:writes\n")
+		}, func(wk *Wiki) bool { return sees(wk, spacePlace("s0"), "zed") }},
+		{"the main space narrowed", nil, func(t *testing.T, wk *Wiki) {
+			if err := wk.SetSpaceMembers("", mainSpaceFile, []SpaceEntry{{"root", SpaceOwns}}); err != nil {
+				t.Fatal(err)
+			}
+		}, func(wk *Wiki) bool { return !sees(wk, Everyone(), "zed") && sees(wk, Everyone(), "root") }},
+		{"the main space opened", func(t *testing.T, wk *Wiki) {
+			if err := wk.SetSpaceMembers("", mainSpaceFile, []SpaceEntry{{"root", SpaceOwns}}); err != nil {
+				t.Fatal(err)
+			}
+		}, func(t *testing.T, wk *Wiki) {
+			if err := wk.SetSpaceMembers("", mainSpaceFile, []SpaceEntry{{"everyone", SpaceWrites}, {"root", SpaceOwns}}); err != nil {
+				t.Fatal(err)
+			}
+		}, func(wk *Wiki) bool { return sees(wk, Everyone(), "zed") }},
+		{"a group renamed", nil, func(t *testing.T, wk *Wiki) {
+			if _, err := wk.RenameGroupOp(AsUser("root"), "dev", "build"); err != nil {
+				t.Fatal(err)
+			}
+		}, func(wk *Wiki) bool {
+			return sees(wk, spacePlace("s0"), "zed") && slices.Contains(wk.Settings().GroupMembers("build"), "zed") &&
+				len(wk.Settings().GroupMembers("dev")) == 0
+		}},
+		{"a user waiting for approval approved", func(t *testing.T, wk *Wiki) {
+			changeUser(t, wk, func(f *settingsfile.File) { f.Set("zed", "pending", "yes") })
+		}, func(t *testing.T, wk *Wiki) {
+			changeUser(t, wk, func(f *settingsfile.File) { f.Unset("zed", "pending") })
+		}, func(wk *Wiki) bool { return sees(wk, spacePlace("s0"), "zed") && sees(wk, Place{OfUser, "zed"}, "zed") }},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -586,6 +621,32 @@ func TestSettingsPeopleAreTheirOwn(t *testing.T) {
 	s.JoinGroups()
 	if got := s.GroupMembers("dev"); !slices.Contains(got, "newcomer") {
 		t.Errorf("a user added in place isn't in dev: %q", got)
+	}
+}
+
+// What is handed out of what is kept is the caller's: a request that
+// sorts, cuts or writes into a place's people or a group's doesn't change
+// what the next is told.
+func TestKeptPeopleAreHandedOutAsCopies(t *testing.T) {
+	wk := changesWiki(t)
+	s, p := wk.Settings(), spacePlace("s0")
+	// What it was first told, kept apart from anything handed out.
+	seers, dev := slices.Clone(wk.PlaceSeers(p)), slices.Clone(s.GroupMembers("dev"))
+	if len(seers) < 2 || len(dev) < 2 {
+		t.Fatalf("s0's people %q, dev's %q: too few to change", seers, dev)
+	}
+	for _, got := range [][]string{wk.PlaceSeers(p), s.GroupMembers("dev"), wk.SpacesOf(AsUser("zed"))[0].People} {
+		slices.Reverse(got)
+		got[0] = "intruder"
+	}
+	if again := wk.PlaceSeers(p); !slices.Equal(again, seers) {
+		t.Errorf("s0's people after a caller changed what it was handed: %q, want %q", again, seers)
+	}
+	if again := s.GroupMembers("dev"); !slices.Equal(again, dev) {
+		t.Errorf("dev's people after a caller changed what it was handed: %q, want %q", again, dev)
+	}
+	if again := wk.placePeople(s, Everyone()).in; slices.Contains(again, "intruder") {
+		t.Errorf("the main space's people after a caller changed a row of the Spaces page: %q", again)
 	}
 }
 
