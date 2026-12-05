@@ -1453,15 +1453,17 @@ def test_commits_that_took_nothing_out_of_the_askers_space_answer_as_none(client
 def test_a_folder_moved_with_its_guide_comes_back_whole_for_who_writes_the_guide(client, wiki):
     """A hand-made move of dev's g, its guide AGENTS.md and a page, to ops:
     alice, who writes in dev but not its guide, brings back nothing and is
-    told a guide stops it, as any write of it; carol, made an owner of dev, brings back
-    both."""
+    told on Changes which guide stops it, as for a page at an old name
+    (not a bare 403); carol, made an owner of dev, brings back both."""
     sha = commit_by_hand(wiki, "guide", writes=[("spaces/dev/g/AGENTS.md", "# Rules\n\nBe kind.\n"),
                                                 ("spaces/dev/g/a.md", "# A\n")],
                          moves=[("spaces/dev/g/AGENTS.md", "spaces/ops/g/AGENTS.md"), ("spaces/dev/g/a.md", "spaces/ops/g/a.md")])
-    status, said = restore_move(client, sha, "spaces/dev/g/")
-    assert status == 403 and b"it is a guide" in said, (status, said)
+    resp = client.post("/changes/restore", data={"sha": sha, "from": "spaces/dev/g/", "back": "/changes"}, headers=HOST)
+    assert resp.status_code == 303 and "restore_refused=" in resp.headers["Location"], (resp.status_code, resp.headers)
+    said = html.unescape(client.get(resp.headers["Location"], headers=HOST).get_data(as_text=True))
+    assert "Not restored. Nothing was restored: spaces/dev/g/AGENTS is among the pages." in said and "it is a guide" in said, said
     assert not (wiki / "spaces/dev/g/a.md").exists()
     (wiki / ".zone/spaces/dev").write_text("members = @dev, carol:owns\n")
     sign_in(client, "carol")
-    assert until(lambda: restore_move(client, sha, "spaces/dev/g/")[0] == 303)
+    assert until(lambda: restore_move(client, sha, "spaces/dev/g/")[0] == 303 and (wiki / "spaces/dev/g/a.md").exists())
     assert (wiki / "spaces/dev/g/AGENTS.md").read_text() == "# Rules\n\nBe kind.\n" and (wiki / "spaces/dev/g/a.md").exists()

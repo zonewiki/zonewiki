@@ -1674,3 +1674,43 @@ func TestAMoveMovedBackComesBackAsNothing(t *testing.T) {
 		t.Errorf("a move moved back: %v", err)
 	}
 }
+
+// A guide among the pages a move took out, which bob may not write (only
+// ops's owners write its guides): the whole restore is refused before
+// anything is written, as one that stands in the way is, saying which
+// page, so Changes can say why again from the move alone (CheckMoveBack),
+// not as a page bob can't change (RefusedReadOnly: a bare 403).
+func TestAMoveWithAGuideComesBackForNoOneButWhoWritesIt(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("no git")
+	}
+	wk := testWiki(t, nil)
+	withGroups(t, wk, nil, "alice:dev,ops", "bob:ops")
+	writeSpace(t, wk, "ops", "members = alice:owns, bob:writes\n")
+	writeSpace(t, wk, "dev", "members = alice:owns\n")
+	wk.Cfg.GitEnabled = true
+	if err := wk.GitSetup(); err != nil {
+		t.Fatal(err)
+	}
+	commitText(t, wk, "alice", "spaces/ops/recipes/pasta.md", "# Pasta\n\nBoil it.\n", "Create pasta")
+	commitText(t, wk, "alice", "spaces/ops/recipes/CLAUDE.md", "# Recipes\n\nMetric units.\n", "Create the guide")
+	alice := AsUser("alice")
+	if _, _, _, err := wk.MoveFolderOp(alice, "spaces/ops/recipes", "spaces/dev/recipes", "", folderYes(wk, alice, "spaces/ops/recipes", "spaces/dev/recipes")); err != nil {
+		t.Fatal(err)
+	}
+	moved, bob := headOf(t, wk), AsUser("bob")
+	if !wk.guideRefused(bob, "spaces/ops/recipes/CLAUDE") {
+		t.Fatal("bob writes ops's guides: the test needs one he doesn't")
+	}
+	_, err := wk.RestoreMoveOp(bob, moved, "", "", nil)
+	rf, ok := RefusalOf(err)
+	if !ok || rf.Kind == RefusedReadOnly || rf.Kind == RefusedNotFound || !strings.Contains(err.Error(), "spaces/ops/recipes/CLAUDE") {
+		t.Errorf("bob's restore over a guide: %v", err)
+	}
+	if fmt.Sprint(wk.CheckMoveBack(bob, moved, "")) != fmt.Sprint(err) {
+		t.Errorf("Changes says %v, the restore %v", wk.CheckMoveBack(bob, moved, ""), err)
+	}
+	if pageText(wk, "spaces/ops/recipes/pasta.md") != "" || headOf(t, wk) != moved {
+		t.Error("restored in part")
+	}
+}

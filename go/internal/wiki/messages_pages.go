@@ -21,6 +21,7 @@ const (
 	msgNoMoveToBringBack message = "No move %s to bring back here: Changes lists the changes."
 	msgMoveBackTaken     message = "Nothing was restored: pages are at these names again: %s"
 	msgMoveBackAlready   message = "The pages of this move are back already, as they were."
+	msgMoveBackGuide     message = "Nothing was restored: %s is among the pages. %s"
 )
 
 // Writing pages (writePagesOp).

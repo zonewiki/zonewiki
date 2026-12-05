@@ -28,9 +28,9 @@ type MoveBack struct {
 // at their old names), what is back already (back), and what stands in
 // the way (taken: a page of other text at its old name).
 type moveBackPlan struct {
-	sha                string
-	pages              []pageWrite
-	back, taken, slugs []string
+	sha                        string
+	pages                      []pageWrite
+	back, taken, guides, slugs []string
 }
 
 // planMoveBack: the pages the commit version took out of their place
@@ -41,8 +41,10 @@ type moveBackPlan struct {
 // asked of each page). Refused as a commit that moved nothing out, alike,
 // when none is left; with the pages that stand in the way when a page of
 // other text is at an old name (a page's restore brings nothing back over
-// a page, RestoreDeletedOp); as unchanged when every
-// one is back as it was.
+// a page, RestoreDeletedOp); with the first guide among them user may not
+// write (guideRefused), which the write would refuse, so that the refusal
+// is said again from the move alone (CheckMoveBack); as unchanged when
+// every one is back as it was.
 func (wk *Wiki) planMoveBack(user Asker, version, from string) (moveBackPlan, error) {
 	short := mdtext.RunePrefix(strings.TrimSpace(version), 12)
 	if !wk.Cfg.GitEnabled {
@@ -63,7 +65,7 @@ func (wk *Wiki) planMoveBack(user Asker, version, from string) (moveBackPlan, er
 	}
 	for _, slug := range wk.takenOut(gone, wk.renamesOf([]string{sha}).of(sha)) {
 		// Of a place user writes in: a guide there that isn't theirs to
-		// write refuses the whole as the write asks it (writePagesOp).
+		// write refuses the whole (plan.guides), as the write would.
 		p := wk.PlaceOf(slug)
 		if from != "" && slug != from && !strings.HasPrefix(slug, from+"/") || !p.Sees(wk, user) || !p.Writes(wk, user) {
 			continue
@@ -74,6 +76,8 @@ func (wk *Wiki) planMoveBack(user Asker, version, from string) (moveBackPlan, er
 			continue
 		}
 		switch now, _ := CurrentText(path); {
+		case now == nil && wk.guideRefused(user, slug):
+			plan.guides = append(plan.guides, slug)
 		case now == nil:
 			plan.pages = append(plan.pages, pageWrite{slug: slug, text: text, isNew: true})
 			plan.slugs = append(plan.slugs, slug)
@@ -84,10 +88,12 @@ func (wk *Wiki) planMoveBack(user Asker, version, from string) (moveBackPlan, er
 		}
 	}
 	switch {
-	case len(plan.pages)+len(plan.back)+len(plan.taken) == 0:
+	case len(plan.pages)+len(plan.back)+len(plan.taken)+len(plan.guides) == 0:
 		return moveBackPlan{}, none
 	case len(plan.taken) > 0:
 		return moveBackPlan{}, RefuseAs(RefusedExists, msgMoveBackTaken, strings.Join(plan.taken, ", "))
+	case len(plan.guides) > 0:
+		return moveBackPlan{}, Refuse(msgMoveBackGuide, plan.guides[0], wk.ReadOnlyWhy(user, plan.guides[0]).String())
 	case len(plan.pages) == 0:
 		return moveBackPlan{}, RefuseAs(RefusedUnchanged, msgMoveBackAlready)
 	}
