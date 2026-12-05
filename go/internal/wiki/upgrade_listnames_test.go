@@ -237,7 +237,7 @@ func TestMoveJournalOfAnEarlierBuildNamesNothing(t *testing.T) {
 		t.Fatal(err)
 	}
 	m.Upgrade = false // so newTexts names nothing, as an earlier build's
-	if wk.writeSpaceFiles(m) != nil || m.newTexts(wk) != nil || wk.saveFormerDrafts(m) != nil {
+	if wk.writeSpaceFiles(m) != nil || m.newTexts(wk) != nil || wk.saveUncommitted(m) != nil {
 		t.Fatal("the earlier build's beginning")
 	}
 	m.Upgrade = true

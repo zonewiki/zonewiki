@@ -299,37 +299,98 @@ func (m *spacesMove) namesFormer(text string) bool {
 	return slices.ContainsFunc(m.Folders, func(f folderMove) bool { return strings.Contains(low, f.From+"/") })
 }
 
-// saveFormerDrafts: what a user has uncommitted in their folder, the old
-// one and their place in spaces/ that is there already (an auto-save not
-// committed, a file edited on disk), is committed first, in their name, as
-// Zonewiki commits it before another's write (CommitOthersDrafts): so the
-// move's commit carries no text of theirs. In a group's folder, or a
-// removed user's, it goes with the move, as Zonewiki's.
-func (wk *Wiki) saveFormerDrafts(m *spacesMove) error {
-	for _, f := range m.Folders {
-		if f.User == "" || wk.Settings().Users[f.User] == nil {
-			continue
+// saveUncommitted: what is uncommitted in a file the move's commits would
+// take (an auto-save not committed, a file edited or added on disk) is
+// committed first, so those commits hold only the move: every file renamed
+// as it is, each page's history going on, and a hand edit told as what it
+// was and undone apart (uncommittedSaves). In a user's folder, the old one
+// and their place in spaces/ that is there already, in their name, as
+// Zonewiki commits it before another's write (CommitOthersDrafts); the
+// rest (a page whose links are re-pointed, a task file, a group's folder,
+// a removed user's) in one commit as Zonewiki's, as the Uncommitted list
+// commits what nobody is known to have written ("Save <slug>"). What the
+// move doesn't take stays uncommitted, as at any start. One git status
+// for it all.
+func (wk *Wiki) saveUncommitted(m *spacesMove) error {
+	for _, s := range wk.uncommittedSaves(m, wk.GitUncommittedFiles()) {
+		paths := make([]string, len(s.files))
+		for i, rel := range s.files {
+			paths[i] = filepath.Join(wk.Cfg.Data, filepath.FromSlash(rel))
 		}
-		for _, dir := range []string{f.From, f.To} {
-			files := wk.GitUncommittedFiles(dir)
-			if len(files) == 0 {
-				continue
+		if s.user == "" {
+			if err := wk.gitCommitQuiet("", s.message(), paths...); err != nil {
+				return fmt.Errorf("the users' and groups' folders can't move from private/ and groups/ into spaces/: the %d files changed outside Zonewiki "+
+					"that the move would commit can't be committed first (%v); nothing is moved (what was committed before it stays committed)", len(paths), err)
 			}
-			msg := CommitMessage(files[0].Filepath)
-			if len(files) > 1 {
-				msg = "Save " + strconv.Itoa(len(files)) + " files in " + dir
-			}
-			paths := make([]string, len(files))
-			for i, file := range files {
-				paths[i] = filepath.Join(wk.Cfg.Data, filepath.FromSlash(file.Filepath))
-			}
-			if err := wk.GitCommit(f.User, msg, paths...); err != nil {
-				return fmt.Errorf("the users' and groups' folders can't move from private/ and groups/ into spaces/: what %s has uncommitted in %s/ can't be committed first (%v); "+
-					"nothing is moved (what was committed before it stays committed)", f.User, dir, err)
-			}
+		} else if err := wk.GitCommit(s.user, s.message(), paths...); err != nil {
+			return fmt.Errorf("the users' and groups' folders can't move from private/ and groups/ into spaces/: what %s has uncommitted in %s/ can't be committed first (%v); "+
+				"nothing is moved (what was committed before it stays committed)", s.user, s.dir, err)
 		}
 	}
 	return nil
+}
+
+// uncommittedSave: one of the commits saveUncommitted makes: whose (a
+// user's name; "" Zonewiki's), the user's folder it is of, and its files
+// (relative to the wiki).
+type uncommittedSave struct {
+	user, dir string
+	files     []string
+}
+
+// message: the save's commit message: "Save <slug>" for one page, as the
+// Uncommitted list gives it (CommitMessage), else how many files, in the
+// user's folder, or before the move.
+func (s uncommittedSave) message() string {
+	switch {
+	case len(s.files) == 1:
+		return CommitMessage(s.files[0])
+	case s.user != "":
+		return "Save " + strconv.Itoa(len(s.files)) + " files in " + s.dir
+	}
+	return "Save " + strconv.Itoa(len(s.files)) + " files before moving the folders into spaces/"
+}
+
+// uncommittedSaves: of the files git status calls changed (status), those
+// the move's commits would take (spacesCommits: the folders that move, the
+// tasks' files, the pages re-pointed, the task files, the pins; not
+// .zone-format, which the move writes), as the commits saveUncommitted
+// makes of them: one per user's folder, old and new, then Zonewiki's.
+// .zone/ is no commit's, and git status leaves out what git ignores.
+func (wk *Wiki) uncommittedSaves(m *spacesMove, status []UncommittedFile) []uncommittedSave {
+	taken := map[string]bool{}
+	for _, c := range wk.spacesCommits(m) {
+		for _, p := range c.paths {
+			if rel, ok := wk.WikiRel(p); ok && rel != FormatFileName {
+				taken[rel] = true
+			}
+		}
+	}
+	var saves []uncommittedSave
+	at := map[string]int{} // a user's folder's save, by the folder
+	for _, f := range m.Folders {
+		if f.User != "" && wk.Settings().Users[f.User] != nil {
+			for _, dir := range []string{f.From, f.To} {
+				at[dir] = len(saves)
+				saves = append(saves, uncommittedSave{user: f.User, dir: dir})
+			}
+		}
+	}
+	at[""] = len(saves)
+	saves = append(saves, uncommittedSave{})
+	for _, file := range status {
+		takes, of := false, ""
+		for p := file.Filepath; p != "." && p != "/"; p = path.Dir(p) {
+			takes = takes || taken[p]
+			if _, ok := at[p]; ok && p != "" {
+				of = p
+			}
+		}
+		if takes {
+			saves[at[of]].files = append(saves[at[of]].files, file.Filepath)
+		}
+	}
+	return slices.DeleteFunc(saves, func(s uncommittedSave) bool { return len(s.files) == 0 })
 }
 
 // renameFormerFolders moves each folder of m that isn't moved yet to its

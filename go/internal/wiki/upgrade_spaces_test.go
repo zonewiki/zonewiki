@@ -129,7 +129,7 @@ func oldLayoutWiki(t *testing.T) *Wiki {
 func beginMove(t *testing.T, wk *Wiki) *spacesMove {
 	t.Helper()
 	m, err := wk.planSpacesMove(wk.Settings(), 1)
-	if err != nil || m.stopped() != nil || wk.writeSpaceFiles(m) != nil || m.newTexts(wk) != nil || wk.saveFormerDrafts(m) != nil ||
+	if err != nil || m.stopped() != nil || wk.writeSpaceFiles(m) != nil || m.newTexts(wk) != nil || wk.saveUncommitted(m) != nil ||
 		wk.writeSpacesJournal(m) != nil {
 		t.Fatalf("the move's beginning: %v %v", err, m.stopped())
 	}
@@ -282,11 +282,11 @@ func TestMoveToSpaces(t *testing.T) {
 			}
 		}
 	}
-	// Two commits by Zonewiki, after alice's own: the folders moved, with
-	// the format in it, then the links.
+	// Two commits by Zonewiki, after alice's own and Zonewiki's of dev's
+	// new draft: the folders moved, with the format in it, then the links.
 	log := strings.Split(gitOut(wk, "log", "--format=%an|%s", before+"..HEAD"), "\n")
 	if !slices.Equal(log, []string{"Zonewiki|Re-point links, list names and pins to the folders in spaces/",
-		"Zonewiki|Move the users' and the groups' folders into spaces/", "alice|Save 2 files in private/alice"}) {
+		"Zonewiki|Move the users' and the groups' folders into spaces/", "Zonewiki|Save groups/dev/draft", "alice|Save 2 files in private/alice"}) {
 		t.Errorf("the commits: %q", log)
 	}
 	for commit, wants := range map[string][]string{"HEAD~1": {".zone-format", "spaces/~/alice/plan.md", "private/alice/plan.md", "spaces/dev/draft.md",
@@ -411,6 +411,7 @@ func TestMoveToSpacesDryRun(t *testing.T) {
 	said := strings.Join(lines, "\n")
 	for _, want := range []string{"private/alice/ to spaces/~/alice/ (alice's)", "private/ghost/ to spaces/~/ghost/ (no such user: seen by no one until a user named ghost is added)",
 		"groups/dev/ to spaces/dev/ (the group dev's", "groups/ops/ to spaces/ops/", "in alice's name, the 2 files",
+		"as Zonewiki's, in a commit of its own, the 1 file elsewhere",
 		"index.md", "spaces/~/alice/plan.md", "private/notes.txt", "groups/Bad_Name", "format 2"} {
 		if !strings.Contains(said, want) {
 			t.Errorf("the dry run doesn't say %q:\n%s", want, said)
@@ -1355,7 +1356,7 @@ func TestMoveToSpacesNotCommittedBeforeItsCommit(t *testing.T) {
 		t.Fatal(err)
 	}
 	m, err := wk.planSpacesMove(wk.Settings(), 2)
-	if err != nil || m.stopped() != nil || wk.writeSpaceFiles(m) != nil || m.newTexts(wk) != nil || wk.saveFormerDrafts(m) != nil ||
+	if err != nil || m.stopped() != nil || wk.writeSpaceFiles(m) != nil || m.newTexts(wk) != nil || wk.saveUncommitted(m) != nil ||
 		wk.writeSpacesJournal(m) != nil {
 		t.Fatalf("begin: %v %v", err, m.stopped())
 	}
@@ -2034,6 +2035,209 @@ func TestAJournalMovesOnlyIntoAPlacesFolder(t *testing.T) {
 		}
 		if _, err := wk.readJournalFile(file); (err == nil) != ok {
 			t.Errorf("%s: %v", to, err)
+		}
+	}
+}
+
+// handEdited: oldLayoutWiki with more changes made outside Zonewiki and not
+// committed, beside its own (alice's two files, dev's new draft), each in
+// a file the move's commits take: an edit of the home, whose links the
+// move re-points, a task added by hand to the main space's task file (no
+// link in it), an edit of dev's home; and a file git ignores.
+func handEdited(t *testing.T) *Wiki {
+	t.Helper()
+	wk := oldLayoutWiki(t)
+	data := wk.Cfg.Data
+	idx := filepath.Join(data, "index.md")
+	edits := map[string]string{"index.md": fileText(t, idx) + "\nA HAND EDIT\n", "groups/dev/index.md": "# dev\n\nedited by hand\n", "scratch.tmp": "ignored"}
+	for rel, text := range edits {
+		if err := os.WriteFile(filepath.Join(data, filepath.FromSlash(rel)), []byte(text), 0o666); err != nil {
+			t.Fatal(err)
+		}
+	}
+	exclude := filepath.Join(data, ".git", "info", "exclude")
+	if err := os.WriteFile(exclude, []byte(fileText(t, exclude)+"\n*.tmp\n"), 0o666); err != nil {
+		t.Fatal(err)
+	}
+	if err := taskfiles.Write(filepath.Join(data, "_tasks", "tasks.json"), []*Task{{ID: "t-shared", Title: "See [[groups/dev/roadmap]]", CreatedAt: "2026-01-02T10:00:00"},
+		{ID: "t-milk", Title: "Buy milk", CreatedAt: "2026-01-03T10:00:00"}}); err != nil {
+		t.Fatal(err)
+	}
+	return wk
+}
+
+// handSaved: the subject of the commit the move makes first of what was
+// changed outside Zonewiki elsewhere than in a user's own folder, n files.
+func handSaved(n int) string { return "Save " + strconv.Itoa(n) + " files before moving the folders into spaces/" }
+
+// What was changed outside Zonewiki and isn't committed, in a file the
+// move's commits would take, elsewhere than in a user's folder, is
+// committed before the move in a commit of its own, as Zonewiki's: so the
+// move's commits hold only the move (dev's home, edited by hand, is
+// renamed as it is, and keeps its history), and the hand edits are told
+// apart, each reader seeing in Changes the files they see (dev's past
+// only who is in dev). What the move doesn't take (a new page of the main
+// space) stays uncommitted, as at any start; what .zone/ holds and what
+// git ignores never enter.
+func TestMoveToSpacesSavesOutsideChangesFirst(t *testing.T) {
+	t.Parallel()
+	wk := handEdited(t)
+	exclude := filepath.Join(wk.Cfg.Data, ".git", "info", "exclude")
+	if err := os.WriteFile(exclude, []byte("*.tmp\n"), 0o666); err != nil { // .zone/ listed by git status too
+		t.Fatal(err)
+	}
+	writeWikiFiles(t, wk, "", "notes/new.md", "# New\n")
+	root, before := gitOut(wk, "rev-list", "--max-parents=0", "HEAD"), headSHA(t, wk)
+	if _, err := startMove(t, wk); err != nil {
+		t.Fatal(err)
+	}
+	log := strings.Split(gitOut(wk, "log", "--format=%an|%s", before+"..HEAD"), "\n")
+	if !slices.Equal(log, []string{"Zonewiki|" + spacesLinksMessage, "Zonewiki|" + spacesMoveMessage, "Zonewiki|" + handSaved(4), "alice|Save 2 files in private/alice"}) {
+		t.Fatalf("the commits: %q", log)
+	}
+	saved := gitOut(wk, "rev-parse", "HEAD~2")
+	if got := gitOut(wk, "show", "--name-only", "--format=", saved); got != "_tasks/tasks.json\ngroups/dev/draft.md\ngroups/dev/index.md\nindex.md" {
+		t.Errorf("the hand edits' commit holds:\n%s", got)
+	}
+	if got := gitOut(wk, "show", saved+":index.md"); !strings.Contains(got, "A HAND EDIT") || !strings.Contains(got, "[[private/alice/plan]]") {
+		t.Errorf("the home as edited by hand: %s", got)
+	}
+	if got := gitOut(wk, "show", saved+":_tasks/tasks.json"); !strings.Contains(got, "Buy milk") {
+		t.Errorf("the task added by hand: %s", got)
+	}
+	renamed := gitOut(wk, "diff-tree", "--no-commit-id", "-M", "-r", "--name-status", "HEAD~1") + "\n"
+	for _, rel := range []string{"index.md", "draft.md"} {
+		if !strings.Contains(renamed, "R100\tgroups/dev/"+rel+"\tspaces/dev/"+rel+"\n") {
+			t.Errorf("the move's commit doesn't rename groups/dev/%s as it is:\n%s", rel, renamed)
+		}
+	}
+	var shas []string
+	for _, e := range wk.PageLog(AsUser("alice"), filepath.Join(wk.Cfg.Data, "spaces/dev/index.md")) {
+		shas = append(shas, e.Sha)
+	}
+	if !slices.Contains(shas, root) || !slices.Contains(shas, saved) {
+		t.Errorf("dev's home's history: %q, not from %s through %s", shas, root, saved)
+	}
+	for _, u := range []string{"alice", "bob"} {
+		var files []string
+		for _, e := range wk.WikiChanges(AsUser(u), ChangesOf{}, 20) {
+			if e.Sha == saved {
+				files = e.Files
+			}
+		}
+		if !slices.Contains(files, "index.md") || slices.Contains(files, "groups/dev/index.md") != (u == "alice") { // dev's past is its space's
+			t.Errorf("%s's Changes show of the hand edits' commit: %q", u, files)
+		}
+	}
+	for line := range strings.SplitSeq(gitOut(wk, "status", "--porcelain", "--untracked-files=all"), "\n") {
+		if line != "" && !strings.HasPrefix(line[3:], ".zone/") && line[3:] != "scratch.tmp" && line != "?? notes/new.md" {
+			t.Errorf("not committed: %q", line)
+		}
+	}
+	if got := gitOut(wk, "log", "--format=%h", "--", ".zone", "scratch.tmp", "notes/new.md"); got != "" {
+		t.Errorf("committed from .zone/, what git ignores or what the move doesn't take: %s", got)
+	}
+}
+
+// A start killed before the commit of what was changed outside Zonewiki,
+// inside it (after git's add), after it (before the journal, or with the
+// journal's write cut off) or after the journal goes on at the next start
+// to what a start that wasn't killed makes: that commit once, then the
+// move's two.
+func TestMoveToSpacesSavesOutsideChangesOnce(t *testing.T) {
+	t.Parallel()
+	whole := handEdited(t)
+	if _, err := startMove(t, whole); err != nil {
+		t.Fatal(err)
+	}
+	for _, point := range []string{"before", "git add", "after", "journal cut off", "journal"} {
+		t.Run(point, func(t *testing.T) {
+			wk := handEdited(t)
+			m, err := wk.planSpacesMove(wk.Settings(), 1)
+			if err != nil || wk.writeSpaceFiles(m) != nil || m.newTexts(wk) != nil {
+				t.Fatalf("the plan: %v", err)
+			}
+			switch point {
+			case "git add":
+				if r := wk.RunGit("add", "-A", "--", "index.md", "_tasks/tasks.json", "groups/dev/index.md", "groups/dev/draft.md"); r.Code != 0 {
+					t.Fatal(r.Stderr)
+				}
+			case "after", "journal cut off", "journal":
+				if err := wk.saveUncommitted(m); err != nil {
+					t.Fatal(err)
+				}
+			}
+			switch point {
+			case "journal cut off":
+				if err := os.WriteFile(wk.spacesJournal(), nil, 0o600); err != nil {
+					t.Fatal(err)
+				}
+			case "journal":
+				m.Base = wk.headCommit().sha
+				if err := wk.writeSpacesJournal(m); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if _, err := startMove(t, wk); err != nil {
+				t.Fatalf("the start after: %v", err)
+			}
+			sameAsWhole(t, wk, whole)
+		})
+	}
+}
+
+// The commit of what was changed outside Zonewiki is undone as any such
+// change is where its files stay where they were and nothing changed them
+// since (the main space's task file, its tasks' links not re-pointed); one
+// of a folder the move took is no one's, and its undo answers as a change
+// that isn't there. A wiki with nothing uncommitted gets no such commit.
+func TestMoveToSpacesSavedChangesUndo(t *testing.T) {
+	t.Parallel()
+	for _, edited := range []string{"", "_tasks/tasks.json", "groups/dev/x.md"} {
+		wk, _ := configWiki(t, "[user alice]\npassword = "+HashPassword("pw")+"\n")
+		if err := os.RemoveAll(wk.StatePath(spaceFilesDir)); err != nil {
+			t.Fatal(err)
+		}
+		wk.takeSpacesNow()
+		wk.Cfg.GitEnabled = true
+		if err := wk.GitSetup(); err != nil {
+			t.Fatal(err)
+		}
+		writeWikiFiles(t, wk, "Pages", ".zone-format", "1\n", "index.md", "# Home\n\n[[private/alice/plan]]\n",
+			"private/alice/plan.md", "# Plan\n", "groups/dev/x.md", "# X\n")
+		tasks := filepath.Join(wk.Cfg.Data, "_tasks", "tasks.json")
+		water := &Task{ID: "t-water", Title: "Water the beds", CreatedAt: "2026-01-02T10:00:00"}
+		if taskfiles.Write(tasks, []*Task{water}) != nil || wk.GitCommit("", "Tasks", tasks) != nil {
+			t.Fatal("the tasks' commit")
+		}
+		switch edited {
+		case "_tasks/tasks.json":
+			if err := taskfiles.Write(tasks, []*Task{water, {ID: "t-milk", Title: "Buy milk", CreatedAt: "2026-01-03T10:00:00"}}); err != nil {
+				t.Fatal(err)
+			}
+		case "groups/dev/x.md":
+			writeWikiFiles(t, wk, "", edited, "# Edited by hand\n")
+		}
+		if _, err := startMove(t, wk); err != nil {
+			t.Fatal(err)
+		}
+		subjects := gitOut(wk, "log", "--format=%s", "-4")
+		if edited == "" {
+			if subjects != spacesLinksMessage+"\n"+spacesMoveMessage+"\nTasks\nPages" {
+				t.Errorf("with nothing uncommitted: %q", subjects)
+			}
+			continue
+		}
+		saved := gitOut(wk, "rev-parse", "HEAD~2")
+		if got := gitOut(wk, "log", "-1", "--format=%an|%s", saved); got != "Zonewiki|"+CommitMessage(edited) {
+			t.Errorf("%s: the commits %q", edited, subjects)
+		}
+		err, missing := wk.CheckUndo(AsUser("alice"), []string{saved}), wk.CheckUndo(AsUser("alice"), []string{strings.Repeat("ab", 20)})
+		if edited == "_tasks/tasks.json" && err != nil {
+			t.Errorf("an undo of the hand edit of the main space's tasks: %v", err)
+		}
+		if edited == "groups/dev/x.md" && (err == nil || err.Error() != strings.ReplaceAll(missing.Error(), strings.Repeat("ab", 20), saved)) {
+			t.Errorf("an undo of the hand edit in the folder moved: %v, not as %v", err, missing)
 		}
 	}
 }

@@ -422,7 +422,7 @@ func TestMoveToSpacesDueKeepsOnlyWhatTheUsersComingWrote(t *testing.T) {
 	t.Run("a journal from before", func(t *testing.T) {
 		wk := oldLayoutWiki(t)
 		m, err := wk.planSpacesMove(wk.Settings(), 1)
-		if err != nil || m.stopped() != nil || m.newTexts(wk) != nil || wk.saveFormerDrafts(m) != nil {
+		if err != nil || m.stopped() != nil || m.newTexts(wk) != nil || wk.saveUncommitted(m) != nil {
 			t.Fatalf("the move's beginning: %v %v", err, m.stopped())
 		}
 		m.Spaces = nil

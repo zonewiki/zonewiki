@@ -1791,8 +1791,13 @@ func (wk *Wiki) GitUncommittedFiles(under ...string) []UncommittedFile {
 	if len(under) > 0 {
 		args = append(append(args, "--"), under...)
 	}
-	r := wk.RunGit(args...)
-	fields := strings.Split(r.Stdout, "\x00")
+	return wk.uncommittedOf(wk.RunGit(args...).Stdout)
+}
+
+// uncommittedOf: the files of what git status --porcelain -z said, as
+// GitUncommittedFiles gives them.
+func (wk *Wiki) uncommittedOf(said string) []UncommittedFile {
+	fields := strings.Split(said, "\x00")
 	var files []UncommittedFile
 	for i := 0; i < len(fields); i++ {
 		entry := fields[i]

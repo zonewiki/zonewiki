@@ -9,8 +9,9 @@
 // pages as a rename does and the links to its files, follows it with what
 // .zone/ keeps by a page's path, and commits it in two commits by
 // Zonewiki: the folders as they were, with the new format, then the links
-// (upgrade_steps.go). What a user had
-// uncommitted in their folder is committed first, in their name.
+// (upgrade_steps.go). What is uncommitted in a file those commits would
+// take is committed first: a user's folder's in their name, the rest as
+// Zonewiki's (saveUncommitted).
 //
 // Which wiki is in that layout is planSpacesMove's rule, by the format on
 // disk: one in format 2 never is, unless its first users came while
@@ -210,8 +211,8 @@ func (wk *Wiki) dropCutOffJournal() {
 // sign of the move's steps), and git says nothing in the kept folders is
 // gone and nothing changed but in private/ and groups/ (the users' own
 // edits there), so nothing in spaces/. Nothing moves before the journal
-// is written (moveToSpaces: before it only the spaces' files and a commit
-// of the users' drafts). Without git that can't be seen, and an empty
+// is written (moveToSpaces: before it only the spaces' files and the
+// commits of what was uncommitted, saveUncommitted). Without git that can't be seen, and an empty
 // journal is never taken as cut off.
 func (wk *Wiki) journalCutOff() bool {
 	j := wk.spacesJournal()
@@ -310,7 +311,7 @@ func (wk *Wiki) moveToSpaces(format int) (int, error) {
 			return format, fmt.Errorf("the users' and groups' folders can't move from private/ and groups/ into spaces/: a page or a list's file can't be read (%v); "+
 				"nothing is moved", err)
 		}
-		if err := wk.saveFormerDrafts(m); err != nil {
+		if err := wk.saveUncommitted(m); err != nil {
 			return format, err
 		}
 		m.Base = wk.headCommit().sha
@@ -972,8 +973,14 @@ func (wk *Wiki) spacesMoveDryRun() (lines []string, folders []folderMove, stop e
 }
 
 // folderLines: the dry run's lines of the folders that move, each with
-// whose it is then, and what is committed first.
+// whose it is then, and what is committed first (uncommittedSaves, of one
+// git status without its optional locks): in a user's folder in their
+// name, how many files elsewhere as Zonewiki's.
 func (wk *Wiki) folderLines(m *spacesMove) []string {
+	var saves []uncommittedSave
+	if !m.resumed && wk.Cfg.GitEnabled {
+		saves = wk.uncommittedSaves(m, wk.uncommittedOf(wk.RunGit("--no-optional-locks", "status", "--porcelain", "-z", "--untracked-files=all").Stdout))
+	}
 	lines := []string{"The start moves:"}
 	for _, f := range m.Folders {
 		into := "to"
@@ -981,16 +988,23 @@ func (wk *Wiki) folderLines(m *spacesMove) []string {
 			into = "into what is there already in"
 		}
 		lines = append(lines, fmt.Sprintf("  %s/ %s %s/ (%s)", f.From, into, f.To, wk.whoseMoved(m, f)))
-		if f.User != "" && wk.Settings().Users[f.User] != nil && !m.resumed {
-			n := 0
-			for _, dir := range []string{f.From, f.To} {
-				r := wk.RunGit("--no-optional-locks", "status", "--porcelain", "-z", "--untracked-files=all", "--", dir)
-				n += strings.Count(r.Stdout, "\x00")
-			}
-			if n > 0 {
-				lines = append(lines, fmt.Sprintf("    first committing, in %s's name, the %d files there that aren't committed yet", f.User, n))
+		n := 0
+		for _, s := range saves {
+			if s.user != "" && s.user == f.User && (s.dir == f.From || s.dir == f.To) {
+				n += len(s.files)
 			}
 		}
+		if n > 0 {
+			lines = append(lines, fmt.Sprintf("    first committing, in %s's name, the %d files there that aren't committed yet", f.User, n))
+		}
+	}
+	if i := slices.IndexFunc(saves, func(s uncommittedSave) bool { return s.user == "" }); i >= 0 {
+		files := fmt.Sprintf("the %d files elsewhere that aren't", len(saves[i].files))
+		if len(saves[i].files) == 1 {
+			files = "the 1 file elsewhere that isn't"
+		}
+		lines = append(lines, "  first committing, as Zonewiki's, in a commit of its own, "+files+" committed yet and that the move would commit "+
+			"(changed outside Zonewiki: a page or a task file edited by hand)")
 	}
 	return lines
 }
