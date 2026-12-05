@@ -695,6 +695,9 @@ func (tl *Tools) createTaskTool(args jsonobj.Obj, base string, user asker.Asker)
 	if err != nil {
 		return "", err
 	}
+	if err := tl.listReached(fieldList(data), user); err != nil {
+		return "", err
+	}
 	// As c t in the browser: without a list, into the user's Inbox, which
 	// with users is theirs alone. A task for someone else needs a shared
 	// list (their own is theirs as it is): say which there are rather than
@@ -920,6 +923,9 @@ func (tl *Tools) taskUpdateAsked(args jsonobj.Obj, user asker.Asker) (*taskUpdat
 		u.comment = &c
 	}
 	if u.data, err = tl.taskFields(args, u.task); err != nil {
+		return nil, err
+	}
+	if err := tl.listReached(fieldList(u.data), user); err != nil {
 		return nil, err
 	}
 	if args.Has("status") {
@@ -1198,6 +1204,9 @@ func (tl *Tools) renameTaskListTool(args jsonobj.Obj, base string, user asker.As
 	if err != nil {
 		return "", err
 	}
+	if err := tl.listReached(ref, user); err != nil {
+		return "", err
+	}
 	suffix, err := msgSuffix(args)
 	if err != nil {
 		return "", err
@@ -1280,6 +1289,40 @@ func (tl *Tools) newListSpace(args jsonobj.Obj, user asker.Asker) (owner wiki.Ow
 		return owner, ToolErr(strconv.Quote(strings.TrimSpace(space)) + " is no space reached here; " + tl.spacesReached(user))
 	}
 	return owner, nil
+}
+
+// fieldList: the list a task's fields name ("" for none).
+func fieldList(data jsonobj.Obj) string {
+	s, _ := jsonobj.As[string](data["list"])
+	return s
+}
+
+// listReached: nil where the list raw (an address read where there is no
+// page) is in a space whose lists user
+// sees through this connection, is the Inbox, or isn't given; else the
+// refusal of a write aimed at it, which names the spaces reached, alike
+// for a space there is none of, one they aren't in and one the connection
+// wasn't given. A list missing from a space reached is the write's own
+// "No list".
+func (tl *Tools) listReached(raw string, user asker.Asker) error {
+	ref := wiki.CleanList(raw)
+	if ref == "" || wiki.IsInbox(ref, tl.wk.TaskLists(user)) {
+		return nil
+	}
+	a := wiki.ParseListAddress(ref)
+	if _, ok := tl.wk.ListSpaceOwner(user, a.Space); ok {
+		return nil
+	}
+	where := a.Space + " is no space reached here"
+	switch a.Space {
+	case "":
+		where = "a list named without its space is the main space's, which isn't reached here"
+	case "main":
+		where = "the main space isn't reached here"
+	case "private":
+		where = "the user's own lists aren't reached here"
+	}
+	return ToolErr(strconv.Quote(ref) + ": " + where + "; " + tl.spacesReached(user))
 }
 
 // spacesReached: the spaces whose lists user sees through this connection

@@ -975,3 +975,32 @@ def test_a_space_the_connection_wasnt_given_is_none_to_create_task_list(client, 
     M.write_connections(wiki, [(none, "alice", MAIN_NO_SPACE.limit)])
     assert ask(client, MAIN_NO_SPACE, "alice-none", "create_task_list", name="x", space="crew", summary="x") == \
         '"crew" is no space reached here; no space is reached here: only the wiki\'s guide is read'
+
+
+# ── A write into a list of a space not reached ───────────────────────────────
+
+def test_a_write_into_a_list_the_connection_doesnt_reach_names_its_spaces(client, git_wiki_dir, monkeypatch):
+    """A connection given crew and alice's own puts no task into a list of
+    the main space, moves none there and renames none there: each is
+    refused with the spaces it reaches, as a list of a space there is none
+    of is, and the main space's files are as they were."""
+    wiki = MAIN_ONLY_CREW.wiki(git_wiki_dir, monkeypatch)
+    conn = lambda tool, **args: ask(client, MAIN_ONLY_CREW, "alice-crew", tool, **args)  # noqa: E731
+    assert "Created the list" in conn("create_task_list", name="crewlist", space="crew", summary="x")
+    made = conn("create_task", title="Crew's", list="crew/crewlist")
+    tid = re.search(r"id: (\S+)", made)[1]
+    before = M.main_files(wiki)
+    reached = "the spaces reached are private, crew"
+    for ref, where in (("secretlist", "a list named without its space is the main space's, which isn't reached here"),
+                       ("main/secretlist", "the main space isn't reached here")):
+        said = f'"{ref}": {where}; {reached}'
+        assert conn("create_task", title="Stolen", list=ref) == said
+        assert conn("update_task", id=tid, list=ref) == said
+        assert conn("rename_task_list", list=ref, new_name="stolen", summary="x") == said
+    for tool, args in (("create_task", {"title": "Stolen"}), ("update_task", {"id": tid}),
+                       ("rename_task_list", {"new_name": "stolen", "summary": "x"})):
+        there = conn(tool, list="main/secretlist", **args)
+        assert there == conn(tool, list="main/nolist", **args).replace("nolist", "secretlist"), tool
+        assert conn(tool, list="nospace/secretlist", **args) == f'"nospace/secretlist": nospace is no space reached here; {reached}', tool
+    assert M.main_files(wiki) == before
+    assert "list: crew/crewlist" in conn("search_tasks", list="crew/crewlist")
