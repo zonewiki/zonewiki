@@ -1016,13 +1016,20 @@ func dropRefs(reg *taskfiles.Registry, drop func(ref string) bool) bool {
 // shows it (ListOnPage), a link's in the main space, as the Tasks page
 // reads it (ResolveList). Code stays as written.
 func renameListInText(text string, home Owner, rename func(ref string, home Owner) string) string {
+	return rewriteListRefs(text, home, func(ref string, home Owner, _ bool) string { return rename(ref, home) })
+}
+
+// rewriteListRefs: renameListInText, rename told also whether the address
+// is a link's (link: read where there is no page) or an embed's, which the
+// upgrade to spaces reads by different rules (listnames.go).
+func rewriteListRefs(text string, home Owner, rename func(ref string, home Owner, link bool) string) string {
 	masked, stash := mdtext.MaskCode(text)
 	masked = TasksRE.ReplaceAllStringFunc(masked, func(m string) string {
 		at := TasksRE.FindStringSubmatchIndex(m) // at[2:4]: the args
 		args := embedWordRE.ReplaceAllStringFunc(m[at[2]:at[3]], func(word string) string {
 			k, v, ok := strings.Cut(word, "=")
 			if ok && strings.ToLower(k) == "list" {
-				if n := rename(CleanList(v), home); n != CleanList(v) {
+				if n := rename(CleanList(v), home, false); n != CleanList(v) {
 					return k + "=" + n
 				}
 			}
@@ -1039,7 +1046,7 @@ func renameListInText(text string, home Owner, rename func(ref string, home Owne
 			if err != nil || k != "list" {
 				continue
 			}
-			if n := rename(CleanList(value), taskmodel.SharedOwner); n != CleanList(value) {
+			if n := rename(CleanList(value), taskmodel.SharedOwner, true); n != CleanList(value) {
 				parts[i] = k + "=" + strings.TrimPrefix(ListHref(n), "/tasks?list=")
 			}
 		}
