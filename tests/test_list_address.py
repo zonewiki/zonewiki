@@ -251,3 +251,26 @@ def test_a_list_word_is_cleaned_alike_on_closed_and_in_the_browser(client, wiki,
     sent = run_core(f"TasksCore.filterAddresses({q!r})")
     assert browser is want
     assert closed_titles(client, sent) == (["Main todo", "Read the list: soon"] if want else []), sent
+
+
+ODD_WORDS = ["list:", "list:#", "list:-", "list:#-", "list:INBOX", "list:#none", "list:none-", "list:dev/", "list:main/",
+             "list:/todo", "list:dev/#todo", "list:dev/todo-", "-list:#todo", 'list:"todo"', "list:todo list:dev/todo",
+             "list:TODO", "list:Recipes/Todo", "list:todo|main/", "-list:main/", "list:private/", "list:#/todo"]
+
+
+@pytest.mark.parametrize("home", ["", "dev"])
+def test_odd_list_words_read_alike_open_and_closed(client, wiki, home):
+    """Each odd list word finds the same tasks in the browser (Open, which
+    reads it in the embed's space) as on the server (Closed, sent as
+    filterAddresses writes it)."""
+    assert client.post("/api/tasks", json={"title": "Read the list: soon"}, headers=HOST).status_code == 201
+    for t in client.get("/api/tasks", headers=HOST).get_json():
+        assert client.put(f"/api/tasks/{t['id']}", json={"completed": True}, headers=HOST).status_code == 200
+    tasks = client.get("/api/tasks/closed", query_string={"limit": "50"}, headers=HOST).get_json()["tasks"]
+    assert len(tasks) == 5
+    words = json.dumps(ODD_WORDS)
+    open_ = run_core(f"{words}.map(q => {json.dumps(tasks)}.filter(t => TasksCore.matchesFilter(t, "
+                     f"TasksCore.parseFilter(q, null, {home!r}))).map(t => t.title).sort())")
+    sent = run_core(f"{words}.map(q => TasksCore.filterAddresses(q, {home!r}))")
+    wrong = [(q, s, o, closed_titles(client, s)) for q, s, o in zip(ODD_WORDS, sent, open_) if closed_titles(client, s) != o]
+    assert not wrong

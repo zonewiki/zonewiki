@@ -956,6 +956,14 @@ class TestFilterCases:
         wrong = [(c["name"], c["q"], g) for c, g in zip(self.CASES, got) if g != c["want"]]
         assert not wrong and len(got) > 40
 
+    def test_the_cases_as_the_closed_view_sends_them(self):
+        """What the Closed view sends of a case's filter (filterAddresses,
+        read where there is no page) finds what the filter does in its space."""
+        got = run_core(f"{json.dumps(self.CASES)}.map(c => TasksCore.matchesFilter(c.task, "
+                       f"TasksCore.parseFilter(TasksCore.filterAddresses(c.q, c.home || ''), {self.PEOPLE})))")
+        wrong = [(c["name"], c["q"], g) for c, g in zip(self.CASES, got) if g != c["want"]]
+        assert not wrong
+
 
 class TestFocusCases:
     """For today, and overdue, case by case: the cases the server's rule

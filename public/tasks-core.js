@@ -202,11 +202,14 @@ const listWord = n => String(n).trim().replace(/^#+/, '').trim().toLowerCase()
 // space, 'private' one's own, else a space's name), as a task's `list` and
 // a list choice's `ref` write it where there is no page (ListRefIn in
 // go/internal/wiki/taskaddress.go): a plain name is home's list,
-// main/<name> the main space's plain name, any other as written.
+// main/<name> the main space's plain name, any other as written; a slash
+// with no space before it (/todo) leaves a plain name, as ParseListAddress
+// reads it.
 function listAddress(ref, home = '') {
-  const r = String(ref || '').toLowerCase();
+  let r = String(ref || '').toLowerCase();
   const at = r.indexOf('/');
-  if (at < 0) return home && home !== 'main' ? `${home}/${r}` : r;
+  if (at === 0) r = r.slice(1);
+  if (at <= 0) return home && home !== 'main' ? `${home}/${r}` : r;
   return r.slice(0, at) === 'main' ? r.slice(at + 1) : r;
 }
 
@@ -227,11 +230,12 @@ function filterAddresses(q, home = '') {
   return (q || '').trim().split(/\s+/).filter(Boolean).map(w => {
     const m = /^(-?list:)(.+)$/i.exec(w);
     if (!m) return w;
-    // A part that names no list is sent as written: the server reads it as
-    // naming none too, where a bare list: would be text.
+    // A part that names no list ('' cleaned, or main/ alone) is sent as
+    // written: the server reads it as naming none too, where a bare list:
+    // would be text.
     return m[1] + m[2].split('|').map(n => {
       const c = listWord(n);
-      return !c ? n : /^(inbox|none)$/.test(c) ? c : listAddress(c, home);
+      return !c ? n : /^(inbox|none)$/.test(c) ? c : listAddress(c, home) || c;
     }).join('|');
   }).join(' ');
 }
@@ -439,7 +443,8 @@ function matchesFilter(t, f) {
   const from = n => (n === 'me' ? f.people?.me || '' : n) === maker && !!maker;
   if ((f.excludeFrom || []).some(from)) return false;
   if (!(f.fromGroups || []).every(g => g.some(from))) return false;
-  const inList = n => n === 'inbox' || n === 'none' ? !t.list : (t.list || '').toLowerCase() === n;
+  // An address that names no list ('', as main/ alone reads) holds no task.
+  const inList = n => n === 'inbox' || n === 'none' ? !t.list : !!t.list && t.list.toLowerCase() === n;
   if ((f.excludeLists || []).some(inList)) return false;
   if (!(f.listGroups || []).every(g => g.some(inList))) return false;
   return f.tagGroups.every(g => g.some(tag => tags.includes(tag)));
