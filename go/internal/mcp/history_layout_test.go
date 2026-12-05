@@ -73,7 +73,7 @@ func TestAnAssistantReadsThePastBeforeSpacesAsBefore(t *testing.T) {
 	if got := recent(alice); !strings.Contains(got, "Create private/alice/diary") || !strings.Contains(got, "Rename groups/dev/out to notes/out") {
 		t.Errorf("alice's recent changes: %s", got)
 	}
-	if got := recent(bob); strings.Contains(got, "private/alice") || strings.Contains(got, "groups/dev") || !strings.Contains(got, "Rename a private page to notes/moved") {
+	if got := recent(bob); strings.Contains(got, "private/alice") || strings.Contains(got, "groups/dev") || !strings.Contains(got, "Moved in from another space") {
 		t.Errorf("bob's recent changes: %s", got)
 	}
 	if got := recent(noPrivate); strings.Contains(got, "private/alice") || !strings.Contains(got, "Create groups/dev/plan") {

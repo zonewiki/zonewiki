@@ -462,7 +462,7 @@ def test_a_filtered_history_hides_the_same_names(client, wiki, folder, said):
     assert git(wiki, "log", "-1", "--format=%s", "--", "notes/plan.md") == f"Rename {old} to notes/plan (MCP)"
     sign_in(client, "bob")
     assert client.post("/watch", data={"folder": "notes", "on": "1"}, headers=HOST).status_code == 303
-    want = f"Rename {said} to notes/plan"
+    want = "Moved in from another space"    # Zonewiki's words for a move he sees one side of
     for filtered in ({}, {"watched": True}, {"under": "notes"}, {"watched": True, "under": "notes"}):
         text = mcp(client, "bob", "history", **filtered)
         assert want in text and SECRET not in text and folder not in text, (filtered, text)
@@ -512,7 +512,7 @@ def test_a_filtered_history_hides_a_name_whatever_it_holds(client, wiki, folder,
         out = rename(client, "alice", f"{folder}/{name}", f"notes/plan-{i}")
         assert (wiki / f"notes/plan-{i}.md").exists(), out
         assert git(wiki, "log", "-1", "--format=%s") == f"Rename {folder}/{name} to notes/plan-{i} (MCP)"
-    reads_to_bob(client, [f"Rename {said} to notes/plan-{i}" for i in range(len(ODD_NAMES))], folder)
+    reads_to_bob(client, ["Moved in from another space"], folder)
     assert f"Rename {folder}/{ODD_NAMES[1]} to notes/plan-1" in mcp(client, "alice", "history", under="notes")
 
 
@@ -535,7 +535,7 @@ def test_a_folders_move_names_no_folder_its_reader_doesnt_see(client, wiki, fold
         assert (wiki / f"notes/moved-{i}/a.md").exists() and (wiki / f"notes/moved-{i}/below, here/b.md").exists(), out
         assert git(wiki, "log", "-1", "--format=%s") == f"Move {folder}/{name}/ to notes/moved-{i}/ (MCP)"
         assert len(git(wiki, "log", "-1", "--format=", "--name-only", "--no-renames").splitlines()) == 4
-    reads_to_bob(client, [f"Move {said} to notes/moved-{i}/" for i in range(len(ODD_NAMES))], folder)
+    reads_to_bob(client, ["Moved in from another space"], folder)
     # The moved page's own history starts with the move, in Zonewiki's words.
     page = client.get("/history/notes/moved-0/a", headers=HOST).get_data(as_text=True)
     assert "Moved in from another space" in page and SECRET not in page and folder not in page
@@ -559,7 +559,7 @@ def test_a_commit_of_ones_own_names_the_folder_as_it_likes(client, wiki, folder,
         (wiki / f"notes/hand-{i}").parent.mkdir(exist_ok=True)
         git(wiki, "mv", f"{folder}/{name}", f"notes/hand-{i}")
         git(wiki, "commit", "-q", "-m", f"moved {written} into notes/hand-{i}")
-    reads_to_bob(client, [f"moved {said} into notes/hand-{i}" for i in range(2)], folder)
+    reads_to_bob(client, ["Moved in from another space"], folder)
     assert folder.upper() not in mcp(client, "bob", "history", limit=50)
 
 

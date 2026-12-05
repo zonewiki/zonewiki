@@ -7,6 +7,7 @@ folder's move, Share… and Make shared…, Move to wiki, an assistant's
 rename_page and file_note."""
 
 import html
+import json
 import re
 import subprocess
 import time
@@ -783,6 +784,114 @@ def test_a_moved_pages_copies_have_their_past_in_the_new_space_alone(client, wik
         assert "spaces/ops/_assets/photo.png" in text and "The photo from the trip" not in text, text
     log = git(wiki, "log", "--format=%s", "--", "spaces/ops/_assets/photo.png").splitlines()
     assert log == ["Rename plans to spaces/ops/plans"], log
+
+
+# ── What a move says to whom ────────────────────────────────────────────────
+
+SUMMARY = "ocelot reasons"        # the mover's words, for who sees both spaces alone
+SOURCE = "https://example.com/ocelot"
+OUT = "Moved “spaces/ops/run” out of this space"
+IN = "Moved in from another space"
+
+
+def row_of(text, sha):
+    """The line of a list of the history tool's that names the commit sha
+    ("" for none)."""
+    return next((line for line in text.splitlines() if f"| {sha[:7]} |" in line or line.startswith(f"{sha[:7]} |")), "")
+
+
+def what_said(client, who, access, sha):
+    """What the move sha says to who (signed in) and to their connection
+    access, at every door that shows a commit's words: Changes and the
+    watched changes, the old name's and the new name's history, a version's
+    diff and the history tool's lists and versions."""
+    said = {}
+    for query in ("", "?watched=1"):
+        body = client.get(f"/changes{query}", headers=HOST).get_data(as_text=True)
+        said["changes" + query] = re.findall(r'<span class="changes-what">([^<]*)</span>(?: <span class="changes-who">(.*?)</span></span>)?', body)
+    for slug in ("spaces/ops/run", "spaces/dev/run"):
+        resp = client.get(f"/history/{slug}", headers=HOST)
+        said["history " + slug] = (resp.status_code, re.findall(r'<span class="hist-what">(.*?)</span><span class="hist-counts">', resp.get_data(as_text=True)))
+        resp = client.get(f"/diff/{slug}/{sha}", headers=HOST)
+        said["diff " + slug] = (resp.status_code, re.findall(r'<p class="version-where">([^<]*)<', resp.get_data(as_text=True)))
+        said["tool " + slug] = row_of(mcp_as(client, access, "history", slug=slug), sha)
+        said["tool version " + slug] = mcp_as(client, access, "history", slug=slug, version=sha).split("\n")[0]
+    for filtered in ({}, {"watched": True}):
+        said["tool changes " + str(filtered)] = row_of(mcp_as(client, access, "history", **filtered), sha)
+    return said
+
+
+def mcp_as(client, access, tool, **args):
+    return errors(client, access, tool, **args)[0]
+
+
+def test_a_move_says_where_it_went_only_to_who_sees_both_spaces(client, wiki):
+    """alice's assistant moves run from ops to dev with a summary and a
+    source. bob, in ops alone, reads at every door that the page moved out
+    of his space, in Zonewiki's words; carol, in dev alone, that it moved in
+    from another space; neither reads the summary or the source, or the
+    other space. A connection of alice's given one of the two spaces reads,
+    byte for byte, what one in that space alone reads; erin, in neither,
+    and her connection read nothing of it; alice reads it as committed."""
+    for who, folder in (("bob", "spaces/ops"), ("carol", "spaces/dev"), ("alice", "spaces/ops"), ("alice", "spaces/dev"),
+                        ("erin", "notes")):
+        sign_in(client, who)
+        assert client.post("/watch", data={"folder": folder, "on": "1"}, headers=HOST).status_code == 303
+    tokens = {"ops": connect(client, "alice", "alice-pw", see=["space:main", "space:ops"]),
+              "dev": connect(client, "alice", "alice-pw", see=["space:main", "space:dev"])}
+    sign_in(client, "alice")
+    out = mcp(client, "alice", "rename_page", slug="spaces/ops/run", new_slug="spaces/dev/run", summary=SUMMARY, source=SOURCE)
+    out = mcp(client, "alice", "rename_page", slug="spaces/ops/run", new_slug="spaces/dev/run", summary=SUMMARY, source=SOURCE,
+              confirm=confirm_of(out))
+    assert (wiki / "spaces/dev/run.md").exists(), out
+    sha = git(wiki, "log", "-1", "--format=%H")
+    assert SUMMARY in git(wiki, "log", "-1", "--format=%s")
+    said = {}
+    for who in ("bob", "carol", "erin", "alice"):
+        sign_in(client, who)
+        said[who] = what_said(client, who, USERS[who][1], sha)
+    # The tool's answers as each reads them, for the connections given less.
+    for space, reader in (("ops", "bob"), ("dev", "carol")):
+        theirs, mine = said[reader], what_said(client, "alice", tokens[space], sha)
+        for door in theirs:
+            if door.startswith("tool"):
+                assert theirs[door] == mine[door], (space, door, theirs[door], mine[door])
+    for who in ("bob", "carol", "erin"):
+        text = json.dumps(said[who], ensure_ascii=False)
+        assert SUMMARY not in text and "ocelot" not in text, (who, text)
+    # What each reads, but the answers to their asking for the other
+    # space's name, which they wrote themselves.
+    bob = json.dumps({k: v for k, v in said["bob"].items() if "spaces/dev/run" not in k}, ensure_ascii=False)
+    carol = json.dumps({k: v for k, v in said["carol"].items() if "spaces/ops/run" not in k}, ensure_ascii=False)
+    assert "spaces/dev" not in bob and "a group" not in bob and OUT in bob and IN not in bob, bob
+    assert "spaces/ops" not in carol and "a group" not in carol and IN in carol and OUT not in carol, carol
+    for door in ("changes", "changes?watched=1"):
+        assert [OUT, '<span class="hist-by">alice</span> <span class="changes-assistant"'] in [[w, h.split(" title=")[0]] for w, h in said["bob"][door]], said["bob"][door]
+    assert said["bob"]["history spaces/ops/run"][1][0].startswith(OUT), said["bob"]
+    assert said["carol"]["history spaces/dev/run"][1][-1].startswith(IN), said["carol"]
+    assert said["bob"]["tool spaces/ops/run"].split(" | ")[3].startswith(OUT + " (by alice through"), said["bob"]
+    assert said["carol"]["tool changes {}"].split(" | ")[2].startswith(IN + " (by alice through"), said["carol"]
+    assert sha[:7] not in json.dumps(said["erin"]) and said["erin"]["tool changes {}"] == ""
+    alice = json.dumps(said["alice"], ensure_ascii=False)
+    assert SUMMARY in alice and SOURCE in alice and OUT not in alice and IN not in alice
+
+
+def test_a_public_wikis_visitor_reads_a_move_in_zonewikis_words(client, wiki, monkeypatch):
+    """A visitor of a public wiki, in the main space alone, reads plans'
+    move to dev and run's from ops to the main space as anyone in one of
+    the two spaces does: not the summary, not the other space."""
+    for slug, new in (("plans", "spaces/dev/plans"), ("spaces/ops/run", "run")):
+        out = mcp(client, "alice", "rename_page", slug=slug, new_slug=new, summary=SUMMARY)
+        out = mcp(client, "alice", "rename_page", slug=slug, new_slug=new, summary=SUMMARY, confirm=confirm_of(out))
+        assert (wiki / f"{new}.md").exists(), out
+    monkeypatch.setattr(settings, "ENV", {"ZONE_PUBLIC": "view"})
+    client.post("/logout", headers=HOST)
+    texts = [client.get(path, headers=HOST) for path in ("/history/plans", "/history/run")]
+    assert [r.status_code for r in texts] == [200, 200]
+    texts = [r.get_data(as_text=True) for r in texts]
+    assert "Moved “plans” out of this space" in texts[0] and IN in texts[1], texts
+    for text in texts:
+        assert SUMMARY not in text and "spaces/" not in text, text
 
 
 # ── New pages ───────────────────────────────────────────────────────────────

@@ -998,16 +998,15 @@ def test_guides_in_private_folders_stay_private(client, wiki):
 def test_history_names_no_private_page(client, wiki):
     """A commit that moved alice's note into the wiki is in the shared
     page's history, but its message doesn't name the note for bob: in
-    Changes it reads as a private page's, and the page's history, which
-    starts with the move, says it in Zonewiki's words, which name no kind
-    of place."""
+    Changes and in the page's history, which starts with the move, it says
+    it in Zonewiki's words, which name no kind of place."""
     alice = "alice-token"
     mcp(client, "file_note", token=alice, slug=NOTE, name="Idea", confirm=confirm_of(mcp(client, "file_note", token=alice, slug=NOTE, name="Idea")))
     assert NOTE in mcp(client, "history", token=alice, slug="idea")
     text = mcp(client, "history", slug="idea")
     assert "Moved in from another space" in text and "private" not in text and "spaces/~alice" not in text
     text = mcp(client, "history")
-    assert "Promote a private page to idea" in text and "spaces/~alice" not in text
+    assert "Moved in from another space" in text and "Promote" not in text and "spaces/~alice" not in text
 
 
 def test_recent_changes_fill_the_limit_with_visible_commits(client, wiki):

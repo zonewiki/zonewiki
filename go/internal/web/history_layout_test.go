@@ -113,9 +113,9 @@ func TestTheBrowserReadsThePastBeforeSpacesAsBefore(t *testing.T) {
 	// Changes: the old paths to who reads them, hidden from the rest.
 	for user, c := range map[string]struct{ in, out []string }{
 		"alice": {[]string{"Create private/alice/diary", "Rename private/alice/moved to notes/moved", "Rename groups/dev/out to notes/out", "Create Private/Alice/caps"}, nil},
-		"vera":  {[]string{"Rename groups/dev/out to notes/out", "Rename a private page to notes/moved"}, []string{"private/alice"}},
-		"bob":   {[]string{"Rename a private page to notes/moved", "Rename a group&#39;s page to notes/out", "Create private/bob/b"}, []string{"private/alice", "groups/dev"}},
-		"carol": {[]string{"Rename a private page to notes/moved"}, []string{"private/alice", "private/bob", "groups/dev", "Private/Alice"}},
+		"vera":  {[]string{"Rename groups/dev/out to notes/out", "Moved in from another space"}, []string{"private/alice"}},
+		"bob":   {[]string{"Moved in from another space", "Create private/bob/b"}, []string{"private/alice", "groups/dev"}},
+		"carol": {[]string{"Moved in from another space"}, []string{"private/alice", "private/bob", "groups/dev", "Private/Alice"}},
 	} {
 		_, body := get(user, "/changes?n=100")
 		for _, s := range c.in {

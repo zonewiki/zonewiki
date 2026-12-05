@@ -1009,6 +1009,7 @@ type GitEntry struct {
 	Added, Deleted                    int
 	Path                              string
 	created                           bool   // the commit made the file (GitLog asks whether by a rename)
+	gone                              bool   // the commit deleted the file (or moved it away: PageLog asks whether to another place)
 	movedFrom                         string // the file's path in another place, which the commit moved it from (GitLog): where its history starts
 }
 
@@ -1092,6 +1093,7 @@ func (wk *Wiki) parseFileLog(out, rel string) []GitEntry {
 			if strings.HasPrefix(field, ":") {
 				f := strings.Fields(field)
 				e.created = e.created || (len(f) > 0 && strings.HasPrefix(f[len(f)-1], "A"))
+				e.gone = e.gone || (len(f) > 0 && strings.HasPrefix(f[len(f)-1], "D"))
 				i++ // its name
 				continue
 			}

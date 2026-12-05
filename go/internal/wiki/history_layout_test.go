@@ -44,7 +44,8 @@ var oldLayoutPaths = []struct{ was, now string }{
 // What each asker read before the folders moved, per asker: the files of
 // oldLayoutPaths they saw (CanSeePath then), how many versions each page's
 // history showed them (PageLog), the deleted pages they were shown, and
-// the messages of the commits Changes listed for them.
+// the messages of the commits Changes listed for them (a move from a
+// place they don't see in Zonewiki's words: moveSaid).
 var oldLayoutBefore = map[string]struct {
 	seen     string
 	versions []int
@@ -56,22 +57,22 @@ var oldLayoutBefore = map[string]struct {
 		"Rename groups/dev/out to notes/out | Create groups/dev/out | Rename private/alice/moved to notes/moved | Create private/alice/moved | Create notes/shared | Create Private/Alice/caps | Delete groups/dev/gone | Create groups/dev/gone | Update groups/dev/plan | Create groups/dev/plan | Delete private/alice/old | Create private/alice/old | Update private/alice/diary | Create private/alice/diary"},
 	"bob": {"private/bob/b.md notes/shared.md notes/moved.md notes/out.md",
 		[]int{0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1}, "",
-		"Rename a group's page to notes/out | Rename a private page to notes/moved | Create notes/shared | Create private/bob/b"},
+		"Moved in from another space | Moved in from another space | Create notes/shared | Create private/bob/b"},
 	"carol": {"notes/shared.md notes/moved.md notes/out.md",
 		[]int{0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1}, "",
-		"Rename a group's page to notes/out | Rename a private page to notes/moved | Create notes/shared"},
+		"Moved in from another space | Moved in from another space | Create notes/shared"},
 	"vera": {"groups/dev/plan.md groups/dev/gone.md notes/shared.md notes/moved.md notes/out.md",
 		[]int{0, 0, 0, 2, 2, 0, 0, 0, 0, 0, 0, 1, 1, 2}, "groups/dev/gone",
-		"Rename groups/dev/out to notes/out | Create groups/dev/out | Rename a private page to notes/moved | Create notes/shared | Delete groups/dev/gone | Create groups/dev/gone | Update groups/dev/plan | Create groups/dev/plan"},
+		"Rename groups/dev/out to notes/out | Create groups/dev/out | Moved in from another space | Create notes/shared | Delete groups/dev/gone | Create groups/dev/gone | Update groups/dev/plan | Create groups/dev/plan"},
 	"visitor": {"notes/shared.md notes/moved.md notes/out.md",
 		[]int{0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1}, "",
-		"Rename a group's page to notes/out | Rename a private page to notes/moved | Create notes/shared"},
+		"Moved in from another space | Moved in from another space | Create notes/shared"},
 	"alice without her private place": {"groups/dev/plan.md groups/dev/gone.md notes/shared.md notes/moved.md notes/out.md",
 		[]int{0, 0, 0, 2, 2, 0, 0, 0, 0, 0, 0, 1, 1, 2}, "groups/dev/gone",
-		"Rename groups/dev/out to notes/out | Create groups/dev/out | Rename a private page to notes/moved | Create notes/shared | Delete groups/dev/gone | Create groups/dev/gone | Update groups/dev/plan | Create groups/dev/plan"},
+		"Rename groups/dev/out to notes/out | Create groups/dev/out | Moved in from another space | Create notes/shared | Delete groups/dev/gone | Create groups/dev/gone | Update groups/dev/plan | Create groups/dev/plan"},
 	"alice given only artemis": {"private/alice/diary.md private/alice/old.md Private/Alice/caps.md notes/shared.md notes/moved.md notes/out.md",
 		[]int{2, 2, 0, 0, 0, 0, 0, 0, 1, 0, 0, 1, 2, 1}, "private/alice/old",
-		"Rename a group's page to notes/out | Rename private/alice/moved to notes/moved | Create private/alice/moved | Create notes/shared | Create Private/Alice/caps | Delete private/alice/old | Create private/alice/old | Update private/alice/diary | Create private/alice/diary"},
+		"Moved in from another space | Rename private/alice/moved to notes/moved | Create private/alice/moved | Create notes/shared | Create Private/Alice/caps | Delete private/alice/old | Create private/alice/old | Update private/alice/diary | Create private/alice/diary"},
 	"alice given only dev": {"private/alice/diary.md private/alice/old.md groups/dev/plan.md groups/dev/gone.md Private/Alice/caps.md notes/shared.md notes/moved.md notes/out.md",
 		[]int{2, 2, 0, 2, 2, 0, 0, 0, 1, 0, 0, 1, 2, 2}, "groups/dev/gone private/alice/old",
 		"Rename groups/dev/out to notes/out | Create groups/dev/out | Rename private/alice/moved to notes/moved | Create private/alice/moved | Create notes/shared | Create Private/Alice/caps | Delete groups/dev/gone | Create groups/dev/gone | Update groups/dev/plan | Create groups/dev/plan | Delete private/alice/old | Create private/alice/old | Update private/alice/diary | Create private/alice/diary"},

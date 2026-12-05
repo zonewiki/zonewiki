@@ -306,8 +306,21 @@ func (wk *Wiki) WikiChanges(user Asker, of ChangesOf, limit int) []LogEntry {
 			}
 		}
 		e.Msg = wk.hideCommitNames(user, e.Sha, e.Msg, hidden)
+		all := append(append(slices.Clone(e.hidden), e.Outside...), e.shown()...)
+		e.Msg = wk.saidByMove(user, e.Sha, all, e.Msg, &e.CommitMark)
 	}
 	return entries
+}
+
+// shown: the files of e listed, with what it did to each.
+func (e LogEntry) shown() []FileChange {
+	var out []FileChange
+	for i, f := range e.Files {
+		if i < len(e.Kinds) {
+			out = append(out, FileChange{f, e.Kinds[i]})
+		}
+	}
+	return out
 }
 
 // mayNameHidden: msg may name what a file user doesn't see holds, which
@@ -317,15 +330,115 @@ func mayNameHidden(msg string) bool {
 	return namesKeptDir(msg) || strings.Contains(msg, "#")
 }
 
-// movedInMessage: what the commit that moved a page in from another
-// space says, as the first entry of its history there, to who doesn't
-// see the place it came from: Zonewiki's words, not the mover's.
+// movedInMessage: what a commit that moved pages in from another space
+// says, in Changes and as the first entry of a page's history there, to
+// who doesn't see the place they came from: Zonewiki's words, not the
+// mover's (moveSaid).
 const movedInMessage = "Moved in from another space"
+
+// movedOutMessage: what a commit that moved pages out of a space says
+// there to who doesn't see where they went, of the page (or the folder,
+// with its "/") that left (moveSaid).
+func movedOutMessage(what string) string {
+	return "Moved “" + what + "” out of this space"
+}
+
+// moveSaid: what the commit sha, whose files are changes (all of them),
+// says to user when it moved pages from one place to another (a page
+// deleted in a place none was added in, and one added in a place none
+// was deleted in, as HistoryPlaceOf reads their paths) and user doesn't see every place it moved them from and
+// to: Zonewiki's words alone, never its author's message (a summary, a
+// folder's name, a source), which only who sees both reads
+// (docs/spec/rendering.md, Changes). To who sees where they left, that
+// the page or folder moved out of this space (movedOutMessage); to who
+// sees only where they went, that they moved in (movedInMessage). ok
+// false: the commit moved nothing between places, or user sees both.
+func (wk *Wiki) moveSaid(user Asker, sha string, changes []FileChange) (said string, ok bool) {
+	var left, entered []string
+	for _, c := range changes {
+		if !strings.HasSuffix(c.Path, ".md") || taskFile(c.Path) {
+			continue
+		}
+		switch c.Kind {
+		case 'D':
+			left = append(left, c.Path)
+		case 'A':
+			entered = append(entered, c.Path)
+		}
+	}
+	// Of a place pages both left and entered (the upgrade to spaces/, a
+	// rename inside it) nothing moved out or in.
+	placesOf := func(paths []string) map[Place]bool {
+		m := map[Place]bool{}
+		for _, p := range paths {
+			m[wk.HistoryPlaceOf(p)] = true
+		}
+		return m
+	}
+	from, to := placesOf(left), placesOf(entered)
+	only := func(paths []string, other map[Place]bool) []string {
+		var out []string
+		for _, p := range paths {
+			if !other[wk.HistoryPlaceOf(p)] {
+				out = append(out, p)
+			}
+		}
+		return out
+	}
+	if left, entered = only(left, to), only(entered, from); len(left) == 0 || len(entered) == 0 {
+		return "", false
+	}
+	var seenLeft []string
+	seesAll := true
+	for _, l := range left {
+		if wk.CanSeeInHistoryAt(user, l, sha) {
+			seenLeft = append(seenLeft, strings.TrimSuffix(l, ".md"))
+		} else {
+			seesAll = false
+		}
+	}
+	for _, e := range entered {
+		seesAll = seesAll && wk.CanSeeInHistoryAt(user, e, sha)
+	}
+	switch {
+	case seesAll:
+		return "", false
+	case len(seenLeft) == 0:
+		return movedInMessage, true
+	case len(seenLeft) == 1:
+		return movedOutMessage(seenLeft[0]), true
+	}
+	return movedOutMessage(commonFolder(seenLeft)), true
+}
+
+// commonFolder: the folder all of slugs are in, with its "/" ("" for the
+// wiki's top).
+func commonFolder(slugs []string) string {
+	folder := slugs[0][:strings.LastIndexByte(slugs[0], '/')+1]
+	for _, s := range slugs[1:] {
+		for !strings.HasPrefix(s, folder) {
+			folder = folder[:strings.LastIndexByte(strings.TrimSuffix(folder, "/"), '/')+1]
+		}
+	}
+	return folder
+}
+
+// saidByMove: e as user reads it when its commit, of these files, moved
+// pages between places user doesn't both see (moveSaid): Zonewiki's words,
+// and no source of the mover's.
+func (wk *Wiki) saidByMove(user Asker, sha string, changes []FileChange, msg string, m *CommitMark) string {
+	said, ok := wk.moveSaid(user, sha, changes)
+	if !ok {
+		return msg
+	}
+	m.Source = ""
+	return said
+}
 
 // PageLog: a page's versions (GitLog) user may see (CanSeeInHistoryAt):
 // those since it came into its space (a page's history doesn't cross
-// spaces), the move's entry in Zonewiki's words (movedInMessage) to who
-// doesn't see where it came from; those from when it was in private/ or
+// spaces), a move's entry in Zonewiki's words to who doesn't see both
+// places (moveSaid: moved in, or out of this space at the old name); those from when it was in private/ or
 // groups/, before spaces/, to who is in the place it became.
 func (wk *Wiki) PageLog(user Asker, path string) []GitEntry {
 	var out []GitEntry
@@ -342,8 +455,10 @@ func (wk *Wiki) PageLog(user Asker, path string) []GitEntry {
 				}
 			}
 			e.Msg = wk.hideCommitNames(user, e.Sha, e.Msg, hidden)
-			if e.movedFrom != "" && !wk.CanSeeInHistory(user, e.movedFrom) {
-				e.Msg = movedInMessage // names no place user doesn't see, not even by its kind
+			if e.created || e.gone {
+				// A move between places adds the page in one and deletes
+				// it in the other: only then are the commit's files asked.
+				e.Msg = wk.saidByMove(user, e.Sha, wk.commitChanges(e.Sha), e.Msg, &e.CommitMark)
 			}
 			if user.Name == Visitor && e.Author != VisitorAuthor {
 				e.Author = "" // a public wiki's visitor learns no user's name
