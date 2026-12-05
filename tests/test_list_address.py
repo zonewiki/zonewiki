@@ -14,6 +14,7 @@ import pytest
 
 from tests import settings
 from tests.conftest import HOST
+from tests.test_list_owners import write_space
 from tests.test_privacy import git
 from tests.test_tasks_core import run_core
 
@@ -101,12 +102,15 @@ def test_an_embed_reads_a_plain_name_in_its_pages_space(client, wiki):
 
 
 def test_a_rename_re_points_only_what_names_that_list(client, wiki):
-    """Renaming recipes/todo rewrites the recipes page's plain todo and the
-    main page's recipes/todo and link; the main space's todo and dev's,
-    and the pages that name them, stay."""
+    """Renaming recipes/todo rewrites the recipes page's plain todo and
+    link; the main space's todo and dev's, and the pages that name them,
+    stay, and so does the main page's recipes/todo, which bob reads, who
+    isn't in recipes: text names a list anew only where every reader sees
+    it."""
+    board = (wiki / "board.md").read_text()
     assert client.post("/tasks/rename-list", data={"list": "recipes/todo", "new_name": "dishes"},
                        headers=HOST).headers["Location"] == "/tasks?list=recipes/dishes"
-    assert (wiki / "board.md").read_text() == "# Board\n\n[[tasks: list=todo]]\n\n[[tasks: list=recipes/dishes]]\n\n[go](/tasks?list=todo)\n"
+    assert (wiki / "board.md").read_text() == board
     assert (wiki / "spaces/recipes/menu.md").read_text() == \
         "# Menu\n\n[[tasks: list=dishes]]\n\n[[tasks: list=main/todo]]\n\n[go](/tasks?list=recipes/dishes)\n"
     assert (wiki / "spaces/dev/plan.md").read_text() == "# Plan\n\n[[tasks: list=todo]]\n"
@@ -138,6 +142,21 @@ def test_an_assistant_names_a_list_by_its_address(client, wiki):
     assert titles(client, list="recipes/todo") == ["Fix the oven", "Recipes todo"]
     assert "renamed" in mcp(client, "rename_task_list", list="dev/todo", new_name="backlog", summary="x").lower()
     assert titles(client, list="dev/backlog") == ["Dev todo"] and titles(client, list="todo") == ["Main todo"]
+
+
+def test_a_rename_follows_in_a_space_the_renamer_isnt_in(client, wiki):
+    """A page of ops, whose readers (bob alone now) all see recipes, names
+    recipes/todo anew when alice's assistant renames it, though she isn't
+    in ops: in Zonewiki's commit, and her answer doesn't name the page."""
+    write_space(wiki, "ops", "members = alice:owns\n")
+    shelf = "# Shelf\n\n[[tasks: list=recipes/todo]]\n"
+    assert client.post("/api/save/spaces/ops/shelf", data={"content": shelf}, headers=HOST).status_code == 200
+    write_space(wiki, "recipes", "members = alice:owns, bob:writes\n")
+    write_space(wiki, "ops", "members = bob:owns\n")
+    said = mcp(client, "rename_task_list", list="recipes/todo", new_name="dishes", summary="x")
+    assert "Renamed" in said and "shelf" not in said
+    assert (wiki / "spaces/ops/shelf.md").read_text() == shelf.replace("todo", "dishes")
+    assert git(wiki, "log", "-1", "--format=%an %s", "--", "spaces/ops/shelf.md").endswith("Re-point links and pins to a renamed list")
 
 
 def editor_lists(client, slug):

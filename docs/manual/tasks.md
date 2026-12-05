@@ -270,6 +270,7 @@ Pins are your own: a list you make is pinned for you, and a list someone else ma
 Only the first two show at first; the others are offered as "+ WIP limit" and so on.
 On a wiki page that shows the list, **Opens on**, **The Open tab shows** and the filters are that page's own, written into its `[[tasks: …]]`; the rest is the list's wherever it shows.
 The same menu has **Rename…**, **Who sees it…** and **Delete…**, for the list's owners (who made it) and the owners of its space (in the main space at first the admins).
+A renamed list is followed by the pages, tasks and pins that name it, wherever everyone who reads them sees the list; a page that people outside the list's space read keeps the old name, which then names no list.
 Deleting a list keeps its tasks: the dialog asks which list they go to, or offers to close the open ones as won't do.
 
 ## Assigning tasks

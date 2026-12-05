@@ -379,3 +379,29 @@ func TestHideNamesAListNameOfTwoPlaces(t *testing.T) {
 		}
 	}
 }
+
+// A list of dev renamed: a page of dev names it anew, a page of the main
+// space, read by bob too, who isn't in dev, keeps the old address, and
+// bob's Changes say nothing of it, not even Zonewiki's commit.
+func TestARenamedListIsFollowedOnlyWhereAllReadersSeeIt(t *testing.T) {
+	wk := importOpWiki(t)
+	ref, err := wk.CreateListOp(AsUser("alice"), "board", false, false, "dev", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	link := "# Plans\n\nSee [it](/tasks?list=" + ref + ").\n"
+	writeWikiFiles(t, wk, "Plans", "plans.md", link, "spaces/dev/plans.md", link)
+	before := changesSay(wk, "bob")
+	if _, err := wk.RenameListOp(AsUser("alice"), ref, "plank", ""); err != nil {
+		t.Fatal(err)
+	}
+	if got := fileText(t, filepath.Join(wk.Cfg.Data, "plans.md")); got != link {
+		t.Errorf("the main space's page reads:\n%s", got)
+	}
+	if got := fileText(t, filepath.Join(wk.Cfg.Data, "spaces/dev/plans.md")); got != strings.Replace(link, ref, "dev/plank", 1) {
+		t.Errorf("dev's page reads:\n%s", got)
+	}
+	if said := changesSay(wk, "bob"); said != before {
+		t.Errorf("bob, not in dev, reads:\n%s", said)
+	}
+}

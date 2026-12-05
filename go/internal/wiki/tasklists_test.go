@@ -112,10 +112,11 @@ func TestRenameList(t *testing.T) {
 
 // A list's rename is asked, planned and done in three steps, and the first
 // two write nothing: the plan says which task files it would write with
-// their tasks renamed, which pages with what text (those of the places its
-// user writes in: another user's personal page that names the shared list
-// keeps the old name), and what the rename will say it did. Only
-// ApplyListRename writes, in one commit.
+// their tasks renamed, which pages with what text (those of the places
+// whose readers all see the list: another user's personal page that names
+// the main space's list too), and what the rename will say it did. Only
+// ApplyListRename writes, in one commit, and the other user's page in
+// Zonewiki's right after.
 func TestAListRenamesPlanWritesNothing(t *testing.T) {
 	wk := importOpWiki(t)
 	alice := AsUser("alice")
@@ -165,7 +166,8 @@ func TestAListRenamesPlanWritesNothing(t *testing.T) {
 		texts[p.Slug] = p.Text
 	}
 	if want := map[string]string{
-		"shopping": "# Shopping\n\n[[tasks: list=market view=open]]\n",
+		"shopping":          "# Shopping\n\n[[tasks: list=market view=open]]\n",
+		"spaces/~bob/notes": "# Notes\n\nSee [the shop](/tasks?list=market&view=open).\n",
 	}; !maps.Equal(texts, want) {
 		t.Errorf("the pages: %v", texts)
 	}
@@ -193,17 +195,18 @@ func TestAListRenamesPlanWritesNothing(t *testing.T) {
 			t.Errorf("%s after the rename: %q", slug, got)
 		}
 	}
-	for _, slug := range []string{"other", "spaces/~bob/notes"} {
-		if got, _ := dataFile(t, wk, slug+".md"); got != pages[slug] {
-			t.Errorf("%s, which the rename doesn't write: %q", slug, got)
-		}
+	if got, _ := dataFile(t, wk, "other.md"); got != pages["other"] {
+		t.Errorf("other, which the rename doesn't write: %q", got)
 	}
 	if _, ok := wk.TaskLists(alice)["market"]; !ok || openByID(wk, "alice")[milk.ID].List != "market" {
 		t.Error("the list or its task wasn't renamed")
 	}
-	subject, files := headCommit(t, wk)
-	if subject != "Rename list #shop to #market (test)" || !slices.Contains(files, "shopping.md") || slices.Contains(files, "spaces/~bob/notes.md") {
-		t.Errorf("the rename's commit: %q %v", subject, files)
+	if subject, files := headCommit(t, wk); subject != "Re-point links and pins to a renamed list" || !slices.Equal(files, []string{"spaces/~bob/notes.md"}) {
+		t.Errorf("Zonewiki's commit: %q %v", subject, files)
+	}
+	r := wk.RunGit("show", "--name-only", "--format=%s", "HEAD~1")
+	if !strings.HasPrefix(r.Stdout, "Rename list #shop to #market (test)\n") || !strings.Contains(r.Stdout, "\nshopping.md") || strings.Contains(r.Stdout, "~bob") {
+		t.Errorf("the rename's commit: %q", r.Stdout)
 	}
 	if wk.IsUncommitted(filepath.Join(wk.Cfg.Data, "shopping.md")) {
 		t.Error("a page the rename wrote isn't committed")

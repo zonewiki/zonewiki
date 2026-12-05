@@ -313,7 +313,9 @@ func TestAPlainNameIsOneSpacesList(t *testing.T) {
 // Two spaces with a list of one name each: a name is one list's in its
 // space only. Each is made, renamed and deleted by its own address, and a
 // rename or a delete re-points only what names that list: an embed by its
-// page's space, a link and a pin as the Tasks page reads them.
+// page's space, a link and a pin as the Tasks page reads them; and of
+// dev's, only where every reader sees dev (bob, who reads the main space's
+// page, isn't in it).
 func TestTwoSpacesHaveAListOfOneName(t *testing.T) {
 	wk := importOpWiki(t)
 	alice, dev := AsUser("alice"), taskmodel.GroupOwner("dev")
@@ -362,7 +364,7 @@ func TestTwoSpacesHaveAListOfOneName(t *testing.T) {
 		t.Fatalf("dev's rename: %+v, %v", done, err)
 	}
 	for slug, want := range map[string]string{
-		"notes":            "# Notes\n\n[[tasks: list=todo]] [[tasks: list=dev/doing]] [go](/tasks?list=todo)\n",
+		"notes":            pages["notes"],
 		"spaces/dev/notes": "# Dev\n\n[[tasks: list=doing]] [[tasks: list=main/todo]] [go](/tasks?list=todo) [dev](/tasks?list=dev/doing)\n",
 	} {
 		if text, _ := ReadText(wk.SafePath(slug)); text != want {
@@ -383,7 +385,7 @@ func TestTwoSpacesHaveAListOfOneName(t *testing.T) {
 		t.Fatalf("the main space's rename: %+v, %v", done, err)
 	}
 	for slug, want := range map[string]string{
-		"notes":            "# Notes\n\n[[tasks: list=doing]] [[tasks: list=dev/doing]] [go](/tasks?list=doing)\n",
+		"notes":            "# Notes\n\n[[tasks: list=doing]] [[tasks: list=dev/todo]] [go](/tasks?list=doing)\n",
 		"spaces/dev/notes": "# Dev\n\n[[tasks: list=doing]] [[tasks: list=main/doing]] [go](/tasks?list=doing) [dev](/tasks?list=dev/doing)\n",
 	} {
 		if text, _ := ReadText(wk.SafePath(slug)); text != want {

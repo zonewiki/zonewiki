@@ -1744,7 +1744,7 @@ A group's rename or end moves nothing: the space keeps its name, folder, lists a
 
 In search its tasks have the group's own index, as its pages have (`PlaceOfDoc` in `go/internal/wiki/searchindex.go`; Who searches what in `docs/spec/search.md`): they are in no index but its members', so their words, counts and lengths take part in no one else's ranking and a typo of a word only the group has suggests nothing to anyone else.
 
-A commit about it that writes what everyone sees too (a list moved into the group writes the shared registry; a rename the pages that show it) names it to who sees the space's tasks only: anyone else doesn't see the space's file it wrote too, so it is told to them in Zonewiki's words, "Change tasks" (What a commit says to whom in `docs/spec/rendering.md`); a message that names it on a commit they see all of reads "A list changed" (`HideNames` in `go/internal/wiki/access.go`).
+A commit about it that writes what everyone sees too (a list moved into the group writes the shared registry) names it to who sees the space's tasks only: anyone else doesn't see the space's file it wrote too, so it is told to them in Zonewiki's words, "Change tasks" (What a commit says to whom in `docs/spec/rendering.md`); a message that names it on a commit they see all of reads "A list changed" (`HideNames` in `go/internal/wiki/access.go`).
 The main space's lists are hidden so from who isn't in it, and a private list's name from everyone but its owner (a private list deleted into a shared one, its tasks shared).
 Which list a commit named is told by the commit's files and the list registries as that commit has them (`listChangeHidden`), not by the names the lists have now: a list moved into a space and renamed there, its old name given to a new list of the main space, stays unnamed in the move's commit.
 A list moved out of a space into a place the reader sees is named to them: that commit wrote the registry they see with the list in it.
@@ -1804,12 +1804,15 @@ The Updates page has **Mark all read** beside its heading (Updates).
 #### Renaming a list
 
 **Rename…** (`#list-rename-dialog`; `POST /tasks/rename-list` with `list` and `new_name`; `RenameListOp`) changes in one commit (`Rename list #shop to #food`) the list's name in its registry, the `list` of its tasks (open, closed, archived), the users' pins of it, and where pages and tasks' text name it: the `list=` of `[[tasks: …]]` embeds and the `?list=` of links to `/tasks`.
-What of that lies in another space (users' pins in their own registries, pages of other spaces, or of the list's that you don't write) is committed right after as Zonewiki's, `Re-point links and pins to a renamed list`, one commit per space (`listFilesApart`).
+What of that lies in another space (users' pins in their own registries, pages and tasks of other spaces, your personal space's too, or of the list's that you don't write) is committed right after as Zonewiki's, `Re-point links and pins to a renamed list`, one commit per space (`listFilesApart`), shown only to who sees that space.
 Only what names that list is rewritten, by its address (A list's address): an embed is read in its page's space, a link to `/tasks?list=` (and a pin) as where there is no page, so a plain `todo` on a page of `recipes` is `recipes/todo` and is renamed with it, and the main space's `todo` or another space's stays; the new name keeps the spelling the text had (`main/todo` becomes `main/chores`, `todo` `chores`).
 Code stays as written, and so do a tag of that name, `tag=` and `#word` in prose.
 An assistant renames a list with `rename_task_list`, the same operation.
 A name the list's space has already is refused: two lists become one by deleting one into the other.
-A shared list's name is everyone's, so the rename reaches the pins of everyone who sees the list, and the pages and tasks' text of every space the renamer writes in ; a space they aren't in keeps the old name, as nothing is written there in their name. A private list's only its owner's.
+**Text names the list anew only where every reader sees it**, as a moved page's links follow (What a move does to links in `docs/spec/spaces.md`; `followsInto`, `newListPlan`): on the pages and in the tasks of its own space, of each space whose members all see it (every space, for a list of a main space everyone is in), and in the personal spaces of who sees it, the renamer's too; and the pins of everyone who sees it.
+A page or a task of a space some of whose readers don't see the list keeps the old address, which reads as a name no list has, for everyone alike: so no page, diff or commit tells anyone of a list they don't see (a main-space page's `dev/board` stays when dev's `board` becomes `plank`).
+A guide keeps its text unless the renamer writes it, and an assistant's connection given less to see renames only where it sees.
+A private list's is renamed only in its owner's personal space.
 Refused with nothing changed: a tasks file, a registry or a page that can't be read.
 Text not yet in git is committed first (`keepPendingPages`).
 

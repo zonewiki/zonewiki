@@ -1253,6 +1253,13 @@ func (wk *Wiki) linksInto(mover Asker, moves map[string]string) func(Place) bool
 			to = append(to, p)
 		}
 	}
+	return wk.followsInto(mover, to)
+}
+
+// followsInto: linksInto's rule for what is now in the places to (where
+// moved pages are, where a renamed or moved list is): whether the text of
+// a place names it there, written by mover's move or rename.
+func (wk *Wiki) followsInto(mover Asker, to []Place) func(Place) bool {
 	narrowed := wk.reachesLess(mover)
 	seen := map[Place]bool{}
 	return func(q Place) bool {

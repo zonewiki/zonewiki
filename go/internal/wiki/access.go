@@ -329,9 +329,8 @@ func (wk *Wiki) CanWriteList(user Asker, l ListInfo) bool {
 
 // ownersWritten: the owners whose tasks and lists user sees and writes
 // (seesTasksAt, MayWriteTasksAt): the places a change that reaches every
-// place holding a name (a tag's rename, a shared list's rename) writes
-// text in for them. Nothing of a place they aren't in is written in their
-// name.
+// place holding a name (a tag's rename) writes text in for them. Nothing
+// of a place they aren't in is written in their name.
 func (wk *Wiki) ownersWritten(user Asker) []Owner {
 	var out []Owner
 	for _, o := range wk.TaskFiles.EveryOwner() {
