@@ -1,6 +1,7 @@
 import TasksCore from '../tasks-core.js';
 import { openTasksEdit } from '../tasks.js';
 import { localDate, localizeDates, showToast } from './util.js';
+import { readTrail } from './chrome.js';
 import { markdownEditor } from './mdedit.js';
 import { taskListDialog } from './tasklist.js';
 import { mathFence, mathFenceEnd, opensCodeFence, wikilinkHref } from './mdtext.js';
@@ -632,8 +633,7 @@ function wikilinkAtCursor() {
 // ── Delete confirmation ───────────────────────────────────────────────────────
 
 function getPrevPageUrl() {
-  const KEY = 'zoneHistory';
-  const hist = JSON.parse(sessionStorage.getItem(KEY) || '[]');
+  const hist = readTrail();
   const currentSlug = document.querySelector('.breadcrumb[data-slug]')?.dataset.slug;
   for (let i = hist.length - 1; i >= 0; i--) {
     if (hist[i].slug !== currentSlug) return hist[i].url || '/page/' + hist[i].slug;

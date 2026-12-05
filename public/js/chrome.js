@@ -2,6 +2,21 @@ import { whileUsed } from './util.js';
 
 // ── Navigation trail breadcrumb ───────────────────────────────────────────────
 
+// The trail is kept for the browser's tab (sessionStorage), with whom it is
+// of (the body's data-user; '' for no one signed in): who signs in next in
+// that tab starts a trail of their own, and never gets the pages, nor their
+// titles, of the one before, which may be in a space they aren't in.
+const TRAIL_KEY = 'zoneHistory';
+export function readTrail() {
+  try {
+    const t = JSON.parse(sessionStorage.getItem(TRAIL_KEY) || 'null');
+    return t && t.who === (document.body.dataset.user || '') && Array.isArray(t.pages) ? t.pages : [];
+  } catch (_) { return []; }
+}
+function writeTrail(pages) {
+  try { sessionStorage.setItem(TRAIL_KEY, JSON.stringify({ who: document.body.dataset.user || '', pages })); } catch (_) {}
+}
+
 (function () {
   const bc = document.querySelector('.breadcrumb[data-slug]');
   if (!bc) return;
@@ -14,12 +29,11 @@ import { whileUsed } from './util.js';
   const ready = () => bc.classList.add('trail-ready');
 
   // MRU list: visiting a page already in the list moves it to the end
-  const KEY = 'zoneHistory';
-  let hist = JSON.parse(sessionStorage.getItem(KEY) || '[]');
+  let hist = readTrail();
   hist = hist.filter(p => p.slug !== slug);
   hist.push({ slug, title, url: window.location.pathname + window.location.search });
   if (hist.length > 6) hist = hist.slice(-6);
-  sessionStorage.setItem(KEY, JSON.stringify(hist));
+  writeTrail(hist);
 
   // All entries before the current page (last) become breadcrumb links. A
   // phone shows only the last 3 of them, so the trail is at most 4 pages.
@@ -73,7 +87,7 @@ import { whileUsed } from './util.js';
   clr.title = 'Clear navigation history';
   clr.textContent = '×';
   clr.addEventListener('click', () => {
-    sessionStorage.removeItem(KEY);
+    sessionStorage.removeItem(TRAIL_KEY);
     bc.innerHTML = '';
     bc.appendChild(homeEl);
     bc.appendChild(mkSep());

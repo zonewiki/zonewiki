@@ -30,6 +30,8 @@
       settings file; tasks-core.js). */}}
   {{- /* With users, spaces/~<user>/ holds a user's private pages and spaces/<group>/ a group's (js/completion.js, js/chrome.js). */}}
   {{- if .Shell.Users}} data-users="1"{{end}}
+  {{- /* Who is signed in: whose the navigation trail is (js/chrome.js). */}}
+  {{- with .Shell.User}} data-user="{{.}}"{{end}}
   {{- /* The made spaces' order in a view of tasks over several spaces (TasksCore.openOrder). */}}
   {{- with .Shell.SpaceOrder}} data-space-order="{{.}}"{{end}}
   {{- /* An admin may delete anyone's task comment (js/taskmodal.js). */}}

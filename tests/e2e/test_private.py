@@ -222,6 +222,28 @@ def test_sign_out_is_in_the_menu_on_desktop(alice):
     alice.wait_for_url("**/login**")
 
 
+def test_the_trail_is_its_users_alone(alice, wiki):
+    """The trail of visited pages is kept for the browser's tab: who signs
+    in next in that tab doesn't get the pages the one before visited, not
+    even their titles (a private page's here)."""
+    wiki.write("spaces/~alice/diary", "# Dear diary\n\nx\n")
+    wiki.write("plans", "# Plans\n\nx\n")
+    alice.goto("/page/spaces/~alice/diary")
+    alice.goto("/page/plans")
+    expect(alice.locator(".breadcrumb .trail-link")).to_have_text(["Dear diary"])
+    alice.locator(".top-user").click()
+    alice.get_by_role("menuitem", name="Sign out").click()
+    alice.wait_for_url("**/login**")
+    alice.fill("input[name=username]", "bob")
+    alice.fill("input[name=password]", "pw")
+    alice.locator("input[name=password]").press("Enter")
+    alice.wait_for_url(lambda u: "/login" not in u)
+    alice.goto("/page/plans")
+    expect(alice.locator(".breadcrumb.trail-ready")).to_be_attached()
+    expect(alice.locator(".breadcrumb")).not_to_contain_text("diary")
+    assert "diary" not in alice.evaluate("JSON.stringify(sessionStorage)").lower()
+
+
 def test_without_users_the_menu_is_at_the_top_right(page, wiki):
     """A wiki without users has no user menu, but the menu: three lines after
     Search open Connect an assistant, Set a login and Help."""

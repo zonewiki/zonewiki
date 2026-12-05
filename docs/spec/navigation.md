@@ -248,6 +248,7 @@ On phones and in the editor only the logo shows (the way home).
 
 The navigation trail leaves out the modules' own pages (`index`, `/notes`, `/tasks`, your private home `spaces/~<you>/index`, and whatever the Tasks link points at).
 Where the row has no room for every page of the trail (a window narrower than the side columns' 1320px leaves it two or three names next to the switcher and the top actions), the oldest pages leave the row until each name left shows whole or at least 72px of it (`fitTrail`, `.trail-off`; the page itself always stays, and the pages stay in the list: a wider window shows them again).
+The trail is its user's: it is kept in `sessionStorage` with who visited (the body's `data-user`), and who signs in next in the same tab starts a trail of their own, never seeing the pages (nor their titles) of the one before, which may be in a space they aren't in.
 The trail itself is added by `js/chrome.js` from `sessionStorage` after the page is drawn, so until it has run (`.trail-ready` on the breadcrumb) `style.css` keeps the crumbs after the switcher invisible (they keep their room, so nothing jumps), showing them after a second should the script fail.
 
 ### Top actions
