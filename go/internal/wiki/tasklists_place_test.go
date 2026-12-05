@@ -542,6 +542,33 @@ func TestAMoveWhoseRePointingFailsMovesNothing(t *testing.T) {
 	}
 }
 
+// Text left unsaved on a page a list's move re-points is committed first,
+// saying the move: "Save pages before moving list #board" (the list's
+// name alone, which every reader of the page sees it by there).
+func TestAMoveKeepsTextNotYetCommittedFirst(t *testing.T) {
+	wk := importOpWiki(t)
+	alice := AsUser("alice")
+	mustList(t, wk, "alice", "board", false)
+	writeWikiFiles(t, wk, "Pages", "spaces/dev/plans.md", "# P\n\n[[tasks: list=main/board]]\n")
+	draft := "# P\n\n[[tasks: list=main/board]]\n\nA draft line\n"
+	if err := WriteText(filepath.Join(wk.Cfg.Data, "spaces/dev/plans.md"), draft); err != nil {
+		t.Fatal(err)
+	}
+	_, asked := wk.SetListPlaceOp(alice, "board", "dev", "", "")
+	wk.PagesMu.Lock()
+	_, err := wk.SetListPlaceOp(alice, "board", "dev", askDigest(t, asked), "")
+	wk.PagesMu.Unlock()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r := wk.RunGit("log", "-1", "--skip=1", "--format=%s", "--", "spaces/dev/plans.md"); r.Stdout != "Save pages before moving list #board\n" {
+		t.Errorf("the commit before the move: %q", r.Stdout)
+	}
+	if got := fileText(t, filepath.Join(wk.Cfg.Data, "spaces/dev/plans.md")); got != strings.Replace(draft, "main/board", "board", 1) {
+		t.Errorf("the page reads:\n%s", got)
+	}
+}
+
 // A connection given only the main space renames the main space's board
 // only where it sees: its page in the main space, not dev's page nor
 // alice's own, which it wasn't given, though alice sees the list there.

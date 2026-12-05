@@ -1440,8 +1440,12 @@ func (wk *Wiki) writeListRefs(user Asker, plan *listRenamePlan) (written []strin
 	for i, p := range plan.Pages {
 		paths[i], files[i] = p.Path, fileWrite{path: p.Path, text: &p.Text}
 	}
+	what := "renaming"
+	if plan.to != plan.l.Owner {
+		what = "moving" // its name alone: every reader of these pages sees the list by it there
+	}
 	keep := func() error {
-		_, err := wk.keepPendingPages(paths, "pages before renaming list #"+plan.l.Name)
+		_, err := wk.keepPendingPages(paths, "pages before "+what+" list #"+plan.l.Name)
 		return err
 	}
 	written, failed, err = wk.writeFiles(user, fileWrites{files: files, first: keep})
