@@ -147,3 +147,16 @@ def test_for_and_private_naming_two_spaces_are_refused(client, wiki, said):
     assert git(wiki, "rev-parse", "HEAD") == head
     resp = client.post("/api/tasks/lists", json={"name": "both", "for": "private", "private": True}, headers=HOST)
     assert resp.status_code == 201 and resp.get_json()["ref"] == "private/both"
+
+
+@pytest.mark.parametrize("said", ["group:", "group: ", "@", "group:everyone", "@everyone"])
+def test_a_group_of_no_space_is_refused_never_the_main_space(client, wiki, said):
+    """group: or @ with no space's name, or everyone (the main space's old
+    word), is no For: the main space's is "" or main alone, so it is refused
+    as a space alice isn't in, and no list is made."""
+    head = git(wiki, "rev-parse", "HEAD")
+    resp = client.post("/api/tasks/lists", json={"name": "fresh", "for": said}, headers=HOST)
+    other = client.post("/api/tasks/lists", json={"name": "fresh", "for": "group:nospace"}, headers=HOST)
+    assert resp.status_code == other.status_code == 400, resp.get_json()
+    assert resp.get_json()["error"] == other.get_json()["error"].replace("nospace", said.strip())
+    assert git(wiki, "rev-parse", "HEAD") == head

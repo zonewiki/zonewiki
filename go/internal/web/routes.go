@@ -1651,18 +1651,24 @@ func placeField(v string) (private bool, group string) {
 
 // newListPlace: New list…'s For (placeField's words, and "main" for the
 // main space as an address names it) as CreateListOp takes it, and whether
-// it is one: any other names no space (wiki.NoSpace), and is refused as a
-// space one isn't in is, never made a list of the main space.
+// it is one: any other, a group: or @ of no space's name among them, names
+// no space (wiki.NoSpace), and is refused as a space one isn't in is, never
+// made a list of the main space.
 func newListPlace(v string) (private bool, group string, known bool) {
-	switch t := strings.TrimSpace(v); {
+	t := strings.TrimSpace(v)
+	switch {
 	case t == "" || t == "main":
 		return false, "", true
-	case t == "private", strings.HasPrefix(t, "group:"), strings.HasPrefix(t, "@"):
-		private, group = placeField(t)
-		return private, group, true
-	default:
-		return false, wiki.NoSpace(t), false
+	case t == "private":
+		return true, "", true
+	case strings.HasPrefix(t, "group:"), strings.HasPrefix(t, "@"):
+		// A space's name, never none or everyone (the main space's is
+		// "" or main alone).
+		if _, group = placeField(t); !wiki.NoSpaceName(group) {
+			return false, group, true
+		}
 	}
+	return false, wiki.NoSpace(t), false
 }
 
 // forValue: a For as the dialog's select names it ("group:dev"), from a

@@ -762,6 +762,14 @@ const noSpaceMark = "\x00"
 // nowhere else and tells nothing.
 func NoSpace(text string) string { return noSpaceMark + text }
 
+// NoSpaceName: whether a space's name as a For says it after group: or @
+// names none, which cleanGroup takes for the main space: empty or
+// everyone (noGroupsName).
+func NoSpaceName(name string) bool {
+	name = strings.ToLower(strings.TrimSpace(name))
+	return name == "" || name == noGroupsName
+}
+
 // cleanGroup: the space a list is to be of, as it is named ("dev" or "@dev";
 // "" or "everyone", noGroupsName: none, a shared list), or why that can't
 // be: a space's list is its members', so it is one of a space user is in
