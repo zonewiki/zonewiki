@@ -823,8 +823,8 @@ var ToolTable = map[string]mcpTool{
 	"delete_page":      {Run: (*Tools).deletePageTool, Writes: ToolWritesPages},
 	"restore_page":     {Run: (*Tools).restorePage, Writes: ToolWritesPages},
 	"undo_changes":     {Run: (*Tools).undoChangesTool, Writes: ToolWritesPages},
-	"rename_task_tag":  {Run: (*Tools).renameTaskTag, Writes: ToolWritesPages}, // the tag in tasks, and in the pages' embeds
-	"create_task_list": {Run: (*Tools).createTaskListTool, Writes: toolWritesTasks},
+	"rename_task_tag":  {Run: (*Tools).renameTaskTag, Writes: ToolWritesPages},      // the tag in tasks, and in the pages' embeds
+	"create_task_list": {Run: (*Tools).createTaskListTool, Writes: ToolWritesPages}, // as the routes that make a list: none goes into a space as it ends
 	"rename_task_list": {Run: (*Tools).renameTaskListTool, Writes: ToolWritesPages}, // the list on its tasks, and in the pages' embeds
 	"create_task":      {Run: (*Tools).createTaskTool, Writes: toolWritesTasks},
 	"update_task":      {Run: (*Tools).updateTaskTool, Writes: toolWritesTasks},

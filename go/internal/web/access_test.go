@@ -205,29 +205,50 @@ func TestAGroupsHomeRouteTakesNoUsersFolder(t *testing.T) {
 // which the end holds) and is refused after it: no file of it lands in
 // the ended space, as no page does.
 func TestAnUploadWaitsForTheEndOfItsSpace(t *testing.T) {
-	wk := wikitest.New(t, nil)
-	wikitest.WithUsers(t, wk, "alice")
-	if _, err := wk.MakeSpaceOnHost("garden", []wiki.SpaceEntry{{Who: "alice", Role: wiki.SpaceOwns}}, false); err != nil {
-		t.Fatal(err)
-	}
-	alice, garden := wiki.AsUser("alice"), wk.PlaceOf("spaces/garden/beds")
-	wk.PagesMu.Lock()
-	done := make(chan int)
-	go func() {
+	wk := gardenWiki(t)
+	code := endsDuring(t, wk, func() int {
 		w := httptest.NewRecorder()
-		web(wk).saveUpload(w, withUser(httptest.NewRequest("POST", "/api/upload", nil), "alice"), strings.NewReader("png"), garden, "a.png")
-		done <- w.Code
-	}()
-	time.Sleep(300 * time.Millisecond) // the upload is under way
-	_, err := wk.EndSpaceOp(alice, "garden", wiki.SpacePagesDelete, "", "", wk.EndSpaceYes(alice, "garden", wiki.SpacePagesDelete, "", ""))
-	wk.PagesMu.Unlock()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if code := <-done; code != http.StatusForbidden {
+		web(wk).saveUpload(w, withUser(httptest.NewRequest("POST", "/api/upload", nil), "alice"), strings.NewReader("png"),
+			wk.PlaceOf("spaces/garden/beds"), "a.png")
+		return w.Code
+	})
+	if code != http.StatusForbidden {
 		t.Errorf("the upload: %d", code)
 	}
 	if _, err := os.Stat(filepath.Join(wk.Cfg.Data, "spaces/garden/_assets/a.png")); err == nil {
 		t.Error("its file is in the ended space")
 	}
+}
+
+// gardenWiki: a wiki with the user alice and the space garden she owns.
+func gardenWiki(t *testing.T) *wiki.Wiki {
+	t.Helper()
+	wk := wikitest.New(t, nil)
+	wikitest.WithUsers(t, wk, "alice")
+	if _, err := wk.MakeSpaceOnHost("garden", []wiki.SpaceEntry{{Who: "alice", Role: wiki.SpaceOwns}}, false); err != nil {
+		t.Fatal(err)
+	}
+	return wk
+}
+
+// endsDuring: write, started while alice ends the space garden (under
+// PagesMu, as its route holds it), its pages deleted: it waits for the
+// end; what it answered after.
+func endsDuring(t *testing.T, wk *wiki.Wiki, write func() int) int {
+	t.Helper()
+	alice := wiki.AsUser("alice")
+	wk.PagesMu.Lock()
+	done := make(chan int)
+	go func() { done <- write() }()
+	select {
+	case <-done:
+		t.Fatal("the write didn't wait for the end")
+	case <-time.After(300 * time.Millisecond):
+	}
+	_, err := wk.EndSpaceOp(alice, "garden", wiki.SpacePagesDelete, "", "", wk.EndSpaceYes(alice, "garden", wiki.SpacePagesDelete, "", ""))
+	wk.PagesMu.Unlock()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return <-done
 }

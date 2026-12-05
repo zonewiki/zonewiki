@@ -1,11 +1,14 @@
 package web
 
 import (
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
+	"zonewiki/internal/jsonobj"
+	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
 )
@@ -68,5 +71,21 @@ func TestUploadTickets(t *testing.T) {
 	// bob isn't a user of this wiki (it has none): his ticket is none.
 	if _, ok := web(wk).takeUploadTicket(with("POST", "/api/upload", theirs)); ok {
 		t.Error("a ticket of a user who is no more works")
+	}
+}
+
+// A list made by an assistant in a space that is being ended waits for the
+// end (PagesMu, as the route that makes a list does) and is refused after
+// it: no list goes into an ended space.
+func TestCreateTaskListWaitsForTheEndOfItsSpace(t *testing.T) {
+	wk := gardenWiki(t)
+	var err error
+	endsDuring(t, wk, func() int {
+		args := jsonobj.Obj{"name": json.RawMessage(`"seeds"`), "space": json.RawMessage(`"garden"`)}
+		_, err = web(wk).callMCPTool(withUser(httptest.NewRequest("POST", "/mcp", nil), "alice"), "create_task_list", args)
+		return 0
+	})
+	if err == nil || len(wk.TaskFiles.ReadLists(taskmodel.SpaceOwner("garden")).Lists) > 0 {
+		t.Errorf("the list went into the ended space: %v", err)
 	}
 }
