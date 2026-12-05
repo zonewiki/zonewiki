@@ -179,9 +179,11 @@ function openBulkListModal(ids, { giveTo = '', also = [] } = {}) {
   };
   const label = ref => esc(app.listLabel(ref));
   // With users, New list… asks which space the list is for (listForField:
-  // the spaces the user writes in, starting with the view's); a shared task
+  // the spaces the user writes in, starting with the view's, for private
+  // tasks their own: nothing is shared by not looking); a shared task
   // stays shared, and so does one given to someone: not their own then.
-  const forField = listForField(app.appEl, 'bulk-list-for', { shared: anyShared || !!giveTo });
+  const shared = anyShared || !!giveTo;
+  const forField = listForField(app.appEl, 'bulk-list-for', { shared, preset: shared ? null : 'private' });
   const heading = giveTo ? `Give ${tasksWord} to ${giveTo}: choose a shared list` : `Move ${tasksWord} to a list`;
   const dlg = document.createElement('dialog');
   dlg.className = 'modal bulk-tag-modal bulk-list-modal';

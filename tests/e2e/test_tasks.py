@@ -1141,13 +1141,10 @@ def test_a_new_list_from_the_list_field_is_as_private_as_the_task(page, wiki, mo
     expect(space).to_have_value("")                       # the view's space: All tasks, the main space
     page.keyboard.press("Escape")
     page.keyboard.press("Escape")
-    # A private task: its new list starts in the view's space too; made
-    # her own, the task stays private.
+    # A private task: its new list starts private, and the task stays so.
     modal = open_edit(page, "Alice's errand")
     lists.select_option(label="New list…")
-    expect(space).to_have_value("")
-    expect(space.locator("option[value=private]")).to_have_js_property("disabled", False)
-    space.select_option("private")
+    expect(space).to_have_value("private")
     page.locator("#task-new-list-name").fill("secret")
     page.locator("#task-new-list-create").click()
     expect(lists).to_have_value("private/secret")
@@ -3442,10 +3439,12 @@ def test_a_new_list_from_the_move_dialog_is_as_private_as_its_tasks(page, wiki, 
     expect(space).to_have_value("")
     expect(note).to_be_hidden()
     page.keyboard.press("Escape")
-    # A private task: the new list starts in the view's space, the main
-    # space, and the line says what that does; her own takes the line away.
+    # A private task: the new list starts private, and choosing another
+    # space says what that does.
     new_list_for("Alice's errand")
-    expect(space).to_have_value("")
+    expect(space).to_have_value("private")
+    expect(note).to_be_hidden()
+    space.select_option("")
     expect(note).to_have_text("Who is in the space of the list will see and change this task. It can’t be made private again.")
     space.select_option("private")
     expect(note).to_be_hidden()

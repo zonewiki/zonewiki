@@ -564,8 +564,9 @@ app.listSelect?.addEventListener('change', e => {
 }, true);
 // New list…: a small dialog over the edit modal with the list's name and,
 // with users, the space it is for (listForField: the spaces the user
-// writes in, starting with the view's, for Discuss… the page's; not their
-// own for a shared task, which stays shared). The list is made at once
+// writes in, starting with the view's, for Discuss… the page's, for a
+// private task their own; not their own for a shared task, which stays
+// shared). The list is made at once
 // (POST /api/tasks/lists, as the dialog that moves tasks makes one), every
 // task app of the page learns of it (zone:list-made), and the field names
 // it.
@@ -591,7 +592,10 @@ function openNewList() {
   document.body.appendChild(dlg);
   const nameInput = dlg.querySelector('#task-new-list-name');
   const error = dlg.querySelector('.rename-error');
-  const forField = listForField(app.appEl, 'task-new-list-for', { shared, preset: aboutPage ? homeFor(aboutPage.home) : null });
+  // A private task's starts on the user's own: nothing is shared by not
+  // looking (but one for someone else, which needs a shared list).
+  const preset = aboutPage ? homeFor(aboutPage.home) : app.editPrivate() && !assignedNow() ? 'private' : null;
+  const forField = listForField(app.appEl, 'task-new-list-for', { shared, preset });
   if (forField) error.before(forField.el);
   const close = () => { if (dlg.open) dlg.close(); };
   dlg.addEventListener('close', () => { dlg.remove(); sel.focus(); });

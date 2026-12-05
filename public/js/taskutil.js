@@ -379,7 +379,8 @@ export function dragChip(item) {
 // New list…'s For (with users): the spaces the user may make a list in,
 // the task app's data-list-places ([{for, label}]: newListPlaces in
 // go/internal/web/routes.go, each asked of its place), as a select that
-// starts on `preset` (Discuss…: the page's space), else on the space of
+// starts on `preset` (Discuss…: the page's space; a private task's: the
+// user's own), else on the space of
 // the view (data-list-for), else the main space; "private" is off for a
 // shared task, which stays shared. null where there is nothing to choose
 // (no users: a list is the main space's).

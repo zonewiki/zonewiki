@@ -164,12 +164,18 @@ def test_new_list_in_the_move_dialog_asks_for_which_space(bob, wiki):
 
 def test_new_list_on_a_spaces_page_starts_on_that_space(bob, wiki):
     """An embed on a page of recipes, and Discuss… on it: New list… is for
-    recipes unless bob chooses otherwise; the Tasks page's own New list…
+    recipes unless bob chooses otherwise (for a task in a list others see:
+    a private one's starts on his own); the Tasks page's own New list…
     on a view of no one list is for the main space."""
     new_list(bob, "todo", "")                     # a list there is: the List field shows
     wiki.write("spaces/recipes/menu", "# Menu\n\n## Soups\n\n[[tasks: tag=soup]]\n")
     bob.goto("/page/spaces/recipes/menu")
     bob.locator("#task-add-btn").click()
+    bob.locator("#task-edit-list").select_option(label="New list…")
+    expect(bob.locator("#task-new-list-for")).to_have_value("private")     # the new task is in his Inbox
+    bob.keyboard.press("Escape")
+    expect(bob.locator(".list-new-modal")).to_have_count(0)
+    bob.locator("#task-edit-list").select_option("todo")
     bob.locator("#task-edit-list").select_option(label="New list…")
     expect(bob.locator("#task-new-list-for")).to_have_value("group:recipes")
     bob.keyboard.press("Escape")

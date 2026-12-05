@@ -212,7 +212,7 @@ Moving a task out of your Inbox into a list is called filing it.
 ### Who sees a list
 
 With several users, a list is in a place, as a page is, and **For** in **New list…** chooses it, of the spaces you write in.
-It starts on the space you are looking at: the space of the list the Tasks page shows, the space of the page you made it from; otherwise the main space.
+It starts on the space you are looking at: the space of the list the Tasks page shows, the space of the page you made it from; otherwise the main space. For a private task (in its List field, or moving private tasks) it starts on **Only you**: nothing is shared unless you choose a space.
 **New list…** in a task's **List** field and in **Move to list…** asks the same.
 
 | For | Who sees it and its tasks |
