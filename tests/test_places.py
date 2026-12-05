@@ -1005,3 +1005,29 @@ def test_a_write_into_a_list_the_connection_doesnt_reach_names_its_spaces(client
         assert conn(tool, list="nospace/secretlist", **args) == f'"nospace/secretlist": nospace is no space reached here; {reached}', tool
     assert M.main_files(wiki) == before
     assert "list: crew/crewlist" in conn("search_tasks", list="crew/crewlist")
+
+
+@pytest.mark.parametrize("list_name", ["plan", "nolist"])
+def test_a_space_she_is_in_but_the_connection_wasnt_given_is_none_to_it(client, git_wiki_dir, monkeypatch, list_name):
+    """The made space lab is alice's, with her list plan, but her connection
+    was given crew alone: create_task_list's space lab and a write into a
+    list of lab answer as for a space there is none of, list or no list."""
+    wiki = MAIN_ONLY_CREW.wiki(git_wiki_dir, monkeypatch)
+    (wiki / ".zone/spaces/lab").write_text("members = alice:owns\n")
+    (wiki / "spaces/lab").mkdir(parents=True, exist_ok=True)
+    sign_in(client, MAIN_ONLY_CREW, "alice")
+    assert client.post("/tasks/new-list", data={"name": "plan", "for": "group:lab"}, headers=HOST).headers["Location"] == "/tasks?list=lab/plan"
+    conn = lambda tool, **args: ask(client, MAIN_ONLY_CREW, "alice-crew", tool, **args)  # noqa: E731
+    made = conn("create_task_list", name="stolen", space="lab", summary="x")
+    assert made == conn("create_task_list", name="stolen", space="nospace", summary="x").replace("nospace", "lab")
+    assert made == '"lab" is no space reached here; the spaces reached are private, crew', made
+    assert "Created the list" in conn("create_task_list", name="crewlist", space="crew", summary="x")
+    tid = re.search(r"id: (\S+)", conn("create_task", title="Crew's", list="crew/crewlist"))[1]
+    before = (wiki / "spaces/lab/_tasks/lists.json").read_text()
+    for tool, args in (("create_task", {"title": "Stolen"}), ("update_task", {"id": tid}),
+                       ("rename_task_list", {"new_name": "stolen", "summary": "x"})):
+        there = conn(tool, list=f"lab/{list_name}", **args)
+        assert there == conn(tool, list=f"nospace/{list_name}", **args).replace("nospace", "lab"), tool
+        assert there.startswith(f'"lab/{list_name}": lab is no space reached here; '), there
+    assert (wiki / "spaces/lab/_tasks/lists.json").read_text() == before
+    assert not (wiki / "spaces/lab/_tasks/tasks.json").exists() or "Stolen" not in (wiki / "spaces/lab/_tasks/tasks.json").read_text()

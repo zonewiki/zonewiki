@@ -660,7 +660,7 @@ def test_a_groups_list_needs_users_and_a_group_you_are_in(client, git_wiki_dir, 
     out = mcp(client, "alice", "create_task_list", name="deals", space="hiring", summary="x")
     assert "Created the list hiring/deals, seen with its tasks by the space hiring (" in out, out
     assert "deals" in (git_wiki_dir / "spaces/hiring/_tasks/lists.json").read_text()
-    assert "group ops" in mcp(client, "alice", "create_task_list", name="other", space="ops", summary="x").replace("&#39;", "'") or True
+    assert mcp(client, "alice", "create_task_list", name="other", space="ops", summary="x").startswith('"ops" is no space reached here; ')
     # Its name is the space's alone: the main space can have one too.
     sign_in(client, "carol")
     resp = client.post("/tasks/new-list", data={"name": "deals"}, headers=HOST)
