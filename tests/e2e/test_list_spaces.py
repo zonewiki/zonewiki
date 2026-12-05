@@ -99,3 +99,24 @@ def test_a_list_reads_with_the_spaces_new_title(bob, wiki):
     assert bob.request.post("/spaces/recipes/title", form={"title": "Kitchen"}).ok
     bob.goto("/tasks?view=open&group=none")
     expect(card(bob, "Soup").locator(".task-tag-list")).to_have_text("👥 Kitchen / todo")
+
+
+def test_a_new_tasks_hash_word_is_a_tag(bob, wiki):
+    """#todo in a new task's title is a tag, though lists are called todo:
+    the List field keeps what it had, the completion offers no list, and
+    the task is made in bob's Inbox with the tag."""
+    three_todos(bob)
+    bob.goto("/tasks?view=open&group=none")
+    bob.locator("#task-add-btn").click()
+    modal = bob.locator("#task-edit-modal")
+    title = modal.locator("#task-edit-title")
+    title.type("Stock #to")
+    expect(modal.locator(".tag-ac-item")).to_have_count(0)
+    title.fill("Stock #todo")
+    expect(modal.locator("#task-edit-list")).to_have_value("")
+    expect(modal.locator("#task-edit-target")).to_have_text("Adds to your Inbox: only you see it.")
+    expect(modal.locator("#task-edit-quick")).to_have_text("#todo")
+    title.press("Enter")
+    expect(card(bob, "Stock")).to_be_visible()
+    made = next(t for t in bob.request.get("/api/tasks").json() if t["title"] == "Stock")
+    assert (made.get("list") or "", made["tags"]) == ("", ["todo"])

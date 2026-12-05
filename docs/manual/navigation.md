@@ -198,6 +198,7 @@ The keys from `n` on act on the selected tasks.
 | `Ctrl+Enter` or `Ctrl+S` | Save the task or comment |
 | `Tab` | Next field |
 | `Enter` | In Tags (and Assignee): make a chip |
+| `#word` | In a new task's title: a tag, never a list (the list is chosen in **List**) |
 | `Alt+C` | Write a comment |
 | `F2` | Preview the description |
 | `Esc` | Cancel |

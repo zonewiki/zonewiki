@@ -283,7 +283,7 @@ function editAssignee() {
 // task went where nobody had looked. Save without one asks for it.
 // The title's @name of a new task assigns only in the user's Inbox that
 // nobody chose a list for (autoInbox: with users, for as long as the List
-// field holds what the dialog put there or what the title's #list says):
+// field holds what the dialog put there):
 // in a private list the user chose, @name stays text. Choosing a list
 // oneself ends it.
 let autoInbox = false;
@@ -293,8 +293,7 @@ let autoInbox = false;
 // says so when more people see that list than see the page.
 let aboutPage = null;
 const discussing = () => !!aboutPage && document.body.dataset.users === '1';
-let autoSetting = false;   // the List field set by the dialog (the title's #list): no choice of the user's
-app.listSelect?.addEventListener('change', () => { if (!autoSetting) autoInbox = false; });
+app.listSelect?.addEventListener('change', () => { autoInbox = false; });
 // Someone else is named on the task: the chip, a name being typed, the
 // title's @name. Yourself doesn't count: a task in your Inbox is yours
 // already, and stays there without a question (Save sends no assignee).
@@ -361,11 +360,11 @@ function refuseAssignee() {
 }
 
 // A new task's title: the #tag shorthand (TasksCore.parseQuickAdd) gets the
-// same suggestions, from every tag in use and the lists (#shop puts the
-// task in the list shop: quickList).
+// same suggestions, from every tag in use. A #word is a tag, always: the
+// list is chosen in the List field.
 if (app.titleInput) attachTagAc(app.titleInput, {
   word: () => document.getElementById('task-edit-id' + app.sfx).value ? null : hashWordAtCaret(app.titleInput),
-  suggest: w => rankTags(w.partial, { ...Object.fromEntries([...quickNames().keys()].map(n => [n, 1])), ...tagCounts(st.tasks) }, w.partial ? 8 : 12),
+  suggest: w => rankTags(w.partial, tagCounts(st.tasks), w.partial ? 8 : 12),
   accept: (tag, w) => { insertHashTag(app.titleInput, tag, w); titleChanged(); },
 });
 // And the @name shorthand, from the users who can be assigned.
@@ -409,26 +408,12 @@ const quickPeople = () => {
   const members = app.listMembers(app.listSelect?.value || '');
   return members && people.users ? { me: people.me, users: new Set([...people.users].filter(n => members.has(n))) } : people;
 };
-// The lists a #word names: those of the view's space, by their names (a
-// plain name read there: TasksCore.listAddress), each to its ref.
-function quickNames() {
-  return new Map([...app.listSet].map(r => [app.listName(r), r])
-    .filter(([name, ref]) => TasksCore.listAddress(name, app.listHome) === ref));
-}
-// The shorthand's #words: one that names a list (the first) is the task's
-// list, as a ref, the others its tags.
-function quickList(q) {
-  const names = quickNames(), word = q.tags.find(t => names.has(t));
-  return { list: word ? names.get(word) : '', tags: q.tags.filter(t => t !== word) };
-}
 function quickText(q) {
-  const { list, tags } = quickList(q);
   return [
     q.start_date && `📅 start ${formatDate(q.start_date)}`,
     q.due_date && `⏰ due ${formatDate(q.due_date)}`,
     q.importance && IMPORTANCE[q.importance][1].toLowerCase(),
-    list && `list ${app.listName(list)}`,
-    ...tags.map(t => '#' + t),
+    ...q.tags.map(t => '#' + t),
     q.assignee && '@' + q.assignee,
   ].filter(Boolean).join(' · ');
 }
@@ -469,7 +454,7 @@ function syncQuickPreview() {
   quickPreview.textContent = quickText(q);
 }
 
-// A new task's fields follow its title: List, Start, Due, Importance and
+// A new task's fields follow its title: Start, Due, Importance and
 // Assignee show what the title's words say while they say it, and what they
 // showed before once the word is gone (followed: the fields the title sets
 // now, each with what it held before). So the dialog never says two things:
@@ -479,29 +464,17 @@ function syncQuickPreview() {
 const startEl = document.getElementById('task-edit-start' + app.sfx);
 const dueEl = document.getElementById('task-edit-due' + app.sfx);
 const FOLLOW = {
-  list: {
-    get: () => app.listSelect.value,
-    set: v => {
-      autoSetting = true;
-      app.listSelect.value = v;
-      app.listSelect.dispatchEvent(new Event('change'));
-      autoSetting = false;
-    },
-  },
   start_date: { get: () => startEl.value, set: v => { startEl.value = v; } },
   due_date: { get: () => dueEl.value, set: v => { dueEl.value = v; } },
   importance: { get: () => importanceSelect.value, set: v => { importanceSelect.value = v; } },
   assignee: { get: () => assigneeChip.words()[0] || '', set: v => setAssignee(v) },
 };
 let followed = {};
-let saidList = '';       // the list the title names while 'list' is followed
 let following = false;   // the fields are being set from the title: no hand's change
 function titleSays() {
   const q = !batchTitles && quickParse();
   if (!q) return {};
-  const list = app.listSelect ? quickList(q).list : '';
   return {
-    ...(list ? { list } : {}),
     ...(q.start_date ? { start_date: q.start_date } : {}),
     ...(q.due_date ? { due_date: q.due_date } : {}),
     ...(q.importance ? { importance: q.importance } : {}),
@@ -510,18 +483,14 @@ function titleSays() {
 }
 function followTitle() {
   following = true;
-  // The list first: whom the title's @name may name depends on it.
-  for (const fields of [['list'], ['start_date', 'due_date', 'importance', 'assignee']]) {
-    const says = titleSays();
-    for (const f of fields) {
-      if (f in says) {
-        if (!(f in followed)) followed[f] = FOLLOW[f].get();
-        if (f === 'list') saidList = says[f];
-        if (FOLLOW[f].get() !== says[f]) FOLLOW[f].set(says[f]);
-      } else if (f in followed) {
-        FOLLOW[f].set(followed[f]);
-        delete followed[f];
-      }
+  const says = titleSays();
+  for (const f of Object.keys(FOLLOW)) {
+    if (f in says) {
+      if (!(f in followed)) followed[f] = FOLLOW[f].get();
+      if (FOLLOW[f].get() !== says[f]) FOLLOW[f].set(says[f]);
+    } else if (f in followed) {
+      FOLLOW[f].set(followed[f]);
+      delete followed[f];
     }
   }
   following = false;
@@ -539,20 +508,13 @@ function titleChanged() {
 function byHand(field) {
   if (following || !(field in followed)) return;
   delete followed[field];
-  // (Read with every user a name could be: the list just chosen may take
-  // none, and the words before an @name are still the title's shorthand.)
-  app.titleInput.value = field === 'list'
-    ? TasksCore.dropQuickWord(app.titleInput.value, todayStr(), people, 'tag', app.listName(saidList))
-    : TasksCore.dropQuickWord(app.titleInput.value, todayStr(), quickPeople(), field);
+  app.titleInput.value = TasksCore.dropQuickWord(app.titleInput.value, todayStr(), quickPeople(), field);
   titleChanged();
 }
 importanceSelect.addEventListener('change', () => byHand('importance'));
-// The List field changed by hand: its word goes, and the title is read
-// again either way (whom its @name may name depends on the list).
-app.listSelect?.addEventListener('change', () => {
-  if (autoSetting) return;
-  if ('list' in followed) byHand('list'); else titleChanged();
-});
+// The List field changed: the title is read again (whom its @name may
+// name depends on the list).
+app.listSelect?.addEventListener('change', titleChanged);
 
 // The List field: the lists the user sees, their own private ones marked,
 // and the Inbox (no list). A task is as private as its list: one in a private list is
@@ -711,8 +673,8 @@ function syncListNote() {
 }
 app.listSelect?.addEventListener('change', syncListNote);
 
-// Where a new task goes, under its title: the list the List field names
-// (or the title's #shorthand), or none, and whether that makes it private.
+// Where a new task goes, under its title: the list the List field names,
+// or none, and whether that makes it private.
 const targetEl = document.getElementById('task-edit-target' + app.sfx);
 function syncTarget() {
   syncListNote();   // a task being edited says it under its fields
@@ -721,8 +683,7 @@ function syncTarget() {
   targetEl.hidden = !isNew;
   if (batchTitles) askForList(false);   // several titles: each says its own
   if (!isNew) return;
-  const q = quickParse();
-  const ref = q && quickList(q).list || app.listSelect?.value || '';
+  const ref = app.listSelect?.value || '';
   // With users it says who sees it: a shared list's task can't be made
   // private later.
   const users = document.body.dataset.users === '1';
@@ -1271,13 +1232,11 @@ app.form.addEventListener('submit', async e => {
     const today = todayStr(), made = [];
     for (const title of titles) {
       const q = parseQuickAdd(title, today, quickPeople());
-      const ql = quickList(q);
       const task = await app.createTask({
         ...data, title: q.title,
         start_date: q.start_date || data.start_date, due_date: q.due_date || data.due_date,
         importance: q.importance || data.importance,
-        ...(ql.list ? { list: ql.list } : {}),
-        tags: [...new Set([...data.tags, ...ql.tags])],
+        tags: [...new Set([...data.tags, ...q.tags])],
         ...(q.assignee ? { assignee: q.assignee } : {}),
       });
       made.push(task);
@@ -1293,9 +1252,7 @@ app.form.addEventListener('submit', async e => {
     data.title = quick.title;
     if (quick.start_date) data.start_date = quick.start_date;
     if (quick.due_date) data.due_date = quick.due_date;
-    const ql = quickList(quick);
-    if (ql.list) data.list = ql.list;
-    data.tags = [...new Set([...data.tags, ...ql.tags])];
+    data.tags = [...new Set([...data.tags, ...quick.tags])];
     if (quick.importance) data.importance = quick.importance;
     if (quick.assignee) data.assignee = quick.assignee;
   }

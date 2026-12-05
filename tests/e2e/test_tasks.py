@@ -359,7 +359,8 @@ def test_tasks_link_shows_my_tasks(page, wiki):
     expect(lists).to_have_value("")
     expect(target).to_have_text("Adds to the Inbox.")
     expect(target).not_to_have_class(re.compile("task-edit-target-warn"))
-    # The target follows the List field, and a #list in the title.
+    # The target follows the List field; a #word in the title is a tag,
+    # even one that names a list.
     lists.select_option("task")
     expect(target).to_have_text("Adds to the list task.")
     lists.select_option("shop")
@@ -367,12 +368,13 @@ def test_tasks_link_shows_my_tasks(page, wiki):
     lists.select_option("")
     expect(target).to_have_text("Adds to the Inbox.")
     modal.locator("[id^=task-edit-title]").fill("Eggs #shop #weekly")
-    expect(target).to_have_text("Adds to the list shop.")
-    expect(modal.locator("[id^=task-edit-quick]")).to_have_text("list shop · #weekly")
+    expect(target).to_have_text("Adds to the Inbox.")
+    expect(lists).to_have_value("")
+    expect(modal.locator("[id^=task-edit-quick]")).to_have_text("#shop · #weekly")
     modal.locator("[id^=task-edit-title]").press("Enter")
     expect(card(page, "Eggs")).to_be_visible()
     eggs = next(t for t in page.request.get("/api/tasks").json() if t["title"] == "Eggs")
-    assert (eggs["list"], eggs["tags"]) == ("shop", ["weekly"])
+    assert (eggs.get("list") or "", eggs["tags"]) == ("", ["shop", "weekly"])
     # Editing a task: no target line.
     card(page, "Eggs").dblclick()
     expect(page.locator(".task-edit-modal[open] .task-edit-target")).to_be_hidden()
@@ -3054,16 +3056,16 @@ def test_a_tag_named_as_a_private_list_keeps_a_task_shared(page, wiki, monkeypat
     page.locator("#task-edit-form button[type=submit]").click()
     wait_for_field(page, "Book", "private", False)
     assert task_by_title(page, "Book")["tags"] == ["gifts"] and task_by_title(page, "Book")["list"] == "team"
-    # The title's shorthand names a list of the view's space: on a page of
-    # her own space #gifts is her list, and the new task goes into it, private.
+    # Nor does the title's #gifts, on a page of her own space: a #word in
+    # a title is a tag, and the new task goes into her Inbox with it.
     wiki.write("spaces/~alice/wishes", "# Wishes\n\n[[tasks: tag=wish view=open group=none]]\n")
     page.goto("/page/spaces/~alice/wishes")
     page.locator("#task-add-btn").click()
     page.locator("#task-edit-title").fill("Ring #gifts")
-    expect(page.locator(".task-edit-target")).to_have_text("Adds to the list Private / gifts: only you see it.")
+    expect(page.locator(".task-edit-target")).to_have_text("Adds to your Inbox: only you see it.")
     page.locator("#task-edit-form button[type=submit]").click()
     wait_for_field(page, "Ring", "private", True)
-    assert task_by_title(page, "Ring")["list"] == "private/gifts" and task_by_title(page, "Ring")["tags"] == ["wish"]
+    assert (task_by_title(page, "Ring").get("list") or "") == "" and sorted(task_by_title(page, "Ring")["tags"]) == ["gifts", "wish"]
 
 
 def test_c_t_makes_a_private_task_in_the_users_inbox(page, wiki, monkeypatch):
@@ -3242,7 +3244,7 @@ def test_a_new_tasks_fields_follow_its_title(page, wiki, monkeypatch):
     expect(start).to_have_value("")
 
     title.fill("Fix footer @bob #website tomorrow due:+3 !")
-    expect(lists).to_have_value("website")
+    expect(lists).to_have_value("team")                   # #website is a tag: the list is chosen in List
     expect(start).to_have_value(_day(1))
     expect(due).to_have_value(_day(3))
     expect(importance).to_have_value("high")
@@ -3251,7 +3253,6 @@ def test_a_new_tasks_fields_follow_its_title(page, wiki, monkeypatch):
 
     # A word gone: its field is what it was before.
     title.fill("Fix footer @bob tomorrow")
-    expect(lists).to_have_value("team")
     expect(due).to_have_value("")
     expect(importance).to_have_value("")
     expect(start).to_have_value(_day(1))
@@ -3260,8 +3261,8 @@ def test_a_new_tasks_fields_follow_its_title(page, wiki, monkeypatch):
     expect(chip).to_have_count(0)
 
     # A field changed by hand takes its word out of the title, and keeps the hand's.
-    title.fill("Fix footer @bob #website tomorrow !low")
-    lists.select_option("team")
+    title.fill("Fix footer @bob tomorrow !low")
+    lists.select_option("website")                        # the list says no word of the title
     expect(title).to_have_value("Fix footer @bob tomorrow !low")
     importance.select_option("")
     expect(title).to_have_value("Fix footer @bob tomorrow")
@@ -3274,14 +3275,14 @@ def test_a_new_tasks_fields_follow_its_title(page, wiki, monkeypatch):
     expect(chip).to_have_count(0)
     title.fill("Fix footer !")                            # typed on: the other fields keep the hand's
     expect(importance).to_have_value("high")
-    expect(lists).to_have_value("team")
+    expect(lists).to_have_value("website")
     expect(start).to_have_value(_day(2))
 
     modal.locator("button[type=submit]").click()
     expect(modal).to_be_hidden()
     wait_for_field(page, "Fix footer", "importance", "high")
     task = task_by_title(page, "Fix footer")
-    assert (task["list"], task["start_date"], task["due_date"], task.get("assignee")) == ("team", _day(2), None, None)
+    assert (task["list"], task["start_date"], task["due_date"], task.get("assignee")) == ("website", _day(2), None, None)
 
 
 def test_a_name_typed_before_the_users_are_known_still_counts(page, wiki, monkeypatch):

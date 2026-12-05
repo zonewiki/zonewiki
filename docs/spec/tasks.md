@@ -824,14 +824,14 @@ A new task's title takes trailing shorthand (`TasksCore.parseQuickAdd`), like `C
 |------|------|
 | `today`, `tomorrow`/`tmrw`, a weekday (the next one, never today), `+3`/`+3d`/`+2w`, `YYYY-MM-DD` | Start |
 | `due:` + the same | Due |
-| `#tag` starting with a letter | A tag; the first that names a list of the view's space by its name (a plain name read there: A list's address) puts the task in that list instead (`#shop`: `quickList` in `js/taskmodal.js`; the completion offers those lists with the tags) |
+| `#tag` starting with a letter | A tag, always, whatever lists there are: a list is named with its space by a slash, never by `#` (A list's address), and a new task's list is chosen in the List field; the completion offers the tags in use |
 | `@name` of a user who can be assigned, or `@me` | With users, the assignee (anything else stays in the title) |
 | `!` (or `!high`), `!low`, as words of their own ("Call Bob !", not "Call Bob!") | Importance |
 
 Only trailing words count, and shorthand that would empty the title is ignored.
 `#task-edit-quick` previews the result.
 
-The fields follow the title (`followTitle` in `js/taskmodal.js`): List, Start, Due, Importance and Assignee show what the title's words say as they are typed, and what they showed before once the word is gone, so the dialog never says two things.
+The fields follow the title (`followTitle` in `js/taskmodal.js`): Start, Due, Importance and Assignee show what the title's words say as they are typed, and what they showed before once the word is gone, so the dialog never says two things.
 A field changed by hand takes its word out of the title (`byHand`, `TasksCore.dropQuickWord`) and keeps what the hand gave it: with "Call Bob tomorrow" typed, picking Friday in Start leaves "Call Bob".
 Tags stay words of the title until Save (the line under it names them): the Tags field holds the ones you put there.
 
@@ -1971,7 +1971,7 @@ Pins in the shared registry from before the wiki had users (or from an older Zon
 ### Where a new task goes
 
 The edit dialog of a new task says it under the title (`.task-edit-target`, `syncTarget` in `js/taskmodal.js`), and with users who sees it: "Adds to your Inbox: only you see it.", "Adds to the list team: the main space sees it.", "Adds to the list hiring: only the space hiring sees it." (a made space's list), "Adds to the list diary: only you see it."; without users "Adds to the Inbox." or "Adds to the list shop.".
-It follows the List field, and a `#word` in the title that names a list (Quick-add: `#shop` puts the task in the list shop, the first such word; the others are tags).
+It follows the List field (a `#word` in the title is a tag: Quick-add).
 Hidden when editing a task and for several titles at once.
 
 **A task for someone else needs a shared list** (with users; `askForList`): a private task is yours alone, so on a new task in the Inbox or a private list, naming someone else (the Assignee field; the title's `@name` and a view's `assignee=` while the task is in the Inbox that nobody chose a list for, `autoInbox`) makes the List field ask for one.
