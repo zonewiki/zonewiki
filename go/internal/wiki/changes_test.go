@@ -192,7 +192,7 @@ func TestChangesHideAPrivateListDeletedIntoAShared(t *testing.T) {
 	if _, err := wk.DeleteListOp(AsUser("alice"), "private/hideout", "board", false, askDigest(t, asked), ""); err != nil {
 		t.Fatal(err)
 	}
-	if said := changesSay(wk, "bob"); strings.Contains(said, "Delete") || !strings.Contains(said, "A list changed") {
+	if said := changesSay(wk, "bob"); strings.Contains(said, "Delete") || !strings.Contains(said, "Change tasks") {
 		t.Errorf("bob's Changes:\n%s", said)
 	}
 	if said := changesSay(wk, "alice"); !strings.Contains(said, "Delete list #hideout") {
@@ -201,7 +201,8 @@ func TestChangesHideAPrivateListDeletedIntoAShared(t *testing.T) {
 }
 
 // A space's list moved into the main space: who reads the main space sees
-// the list now, and reads its commit whole.
+// the list now, but not the space's registry the commit wrote too, so he
+// reads it in Zonewiki's words (commitSaid), not the commit's.
 func TestChangesNameAListMovedOutOfASpace(t *testing.T) {
 	wk := importOpWiki(t)
 	if _, err := wk.CreateListOp(AsUser("alice"), "devboard", false, false, "dev", ""); err != nil {
@@ -212,7 +213,7 @@ func TestChangesNameAListMovedOutOfASpace(t *testing.T) {
 		t.Fatal(err)
 	}
 	said := changesSay(wk, "bob")
-	if !strings.Contains(said, "Move list #devboard to the main space") || strings.Contains(said, "Create list #devboard") {
+	if !strings.Contains(said, "Change tasks") || strings.Contains(said, "devboard") || strings.Contains(said, "dev") {
 		t.Errorf("bob's Changes:\n%s", said)
 	}
 }
@@ -232,14 +233,14 @@ func TestChangesHideAMoveIntoASpaceWhoseNameIsTakenAgain(t *testing.T) {
 	}
 	mustList(t, wk, "bob", "beds", false)
 	said := changesSay(wk, "bob")
-	if strings.Contains(said, "Move") || strings.Contains(said, "dev") || strings.Contains(said, "plots") || !strings.Contains(said, "A list changed") {
+	if strings.Contains(said, "Move") || strings.Contains(said, "dev") || strings.Contains(said, "plots") || !strings.Contains(said, "Change tasks") {
 		t.Errorf("bob's Changes:\n%s", said)
 	}
 }
 
 // A list of the main space that alice pinned, deleted: the commit writes
-// her own registry too (the pin goes), which held no list of that name, and
-// names the list to everyone who saw it.
+// her own registry too (the pin goes), which no one else sees, so to them
+// it is told in Zonewiki's words (commitSaid), naming no list.
 func TestChangesNameADeletedListItsOwnersPinWentWith(t *testing.T) {
 	wk := importOpWiki(t)
 	if _, err := wk.CreateListOp(AsUser("alice"), "board", false, true, "", ""); err != nil {
@@ -251,7 +252,7 @@ func TestChangesNameADeletedListItsOwnersPinWentWith(t *testing.T) {
 	if r := wk.RunGit("show", "--name-only", "--format=", "HEAD"); !strings.Contains(r.Stdout, "spaces/~alice/") {
 		t.Fatalf("the delete wrote no file of alice's: %s", r.Stdout)
 	}
-	if said := changesSay(wk, "bob"); !strings.Contains(said, "Delete list #board") {
+	if said := changesSay(wk, "bob"); strings.Contains(said, "board") || !strings.Contains(said, "Change tasks") {
 		t.Errorf("bob's Changes:\n%s", said)
 	}
 }
@@ -272,7 +273,7 @@ func TestChangesHideARevertedMoveIntoASpace(t *testing.T) {
 	if r := wk.RunGit("revert", "--no-edit", sha); r.Code != 0 {
 		t.Fatal(r.Stderr)
 	}
-	if said := changesSay(wk, "bob"); strings.Contains(said, "dev") || !strings.Contains(said, "A list changed") {
+	if said := changesSay(wk, "bob"); strings.Contains(said, "dev") || !strings.Contains(said, "Change tasks") {
 		t.Errorf("bob, not in dev, reads:\n%s", said)
 	}
 }

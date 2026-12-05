@@ -247,7 +247,8 @@ def test_changes_name_only_the_tasks_bob_sees(client, wiki):
     """A commit that changed a shared task and one of alice's own names both
     (its Task trailers), and bob sees the commit for the shared one: Changes
     and the tool history give him that task's title, and nothing of hers,
-    not her title, her id, nor that there was one more."""
+    not her title, her id, nor that there was one more. He doesn't see her
+    task file, so the commit is told him in Zonewiki's words."""
     sign_in(client, "alice")
     shared = client.post("/api/tasks", json={"title": "Order chairs", "list": "team"}, headers=HOST).get_json()
     resp = client.post("/api/tasks/batch-tag", json={"ids": [shared["id"], TASK_ID], "add": ["both"]}, headers=HOST)
@@ -259,7 +260,7 @@ def test_changes_name_only_the_tasks_bob_sees(client, wiki):
     sign_in(client, "bob")
     body = client.get("/changes", headers=HOST).get_data(as_text=True)
     row = re.findall(r'<li class="hist-row changes-row">(.*?)</li>', body, re.S)[0]
-    assert "Tag tasks" in row and f"task={shared['id']}" in row and "Order chairs" in row
+    assert "Change tasks" in row and f"task={shared['id']}" in row and "Order chairs" in row
     assert SECRET not in body and TASK_ID not in body and "other tasks" not in row and ">Tasks<" not in row
     text = mcp(client, "history")
     assert '"Order chairs" (task ' in text and SECRET not in text and TASK_ID[:8] not in text and "other tasks" not in text

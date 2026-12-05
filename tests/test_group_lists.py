@@ -1153,7 +1153,8 @@ def test_a_task_that_comes_back_brings_no_one_in(client, wiki):
 def test_a_commit_about_it_names_it_to_its_members_only(client, wiki):
     """Moving a list for everyone into a group writes the registry everyone
     reads: the commit is in everyone's history, and says the list's name
-    only to the group's members."""
+    only to the group's members; to anyone else, who doesn't see the
+    group's registry it wrote too, it is told in Zonewiki's words."""
     sign_in(client, "alice")
     assert client.post("/tasks/new-list", data={"name": "offers"}, headers=HOST).status_code == 302
     assert place_list(client, "offers", "group:hiring").status_code == 302
@@ -1162,11 +1163,13 @@ def test_a_commit_about_it_names_it_to_its_members_only(client, wiki):
     for who in ("bob", "dana"):
         said = mcp(client, who, "history")
         assert "offers" not in said and "carol" not in said, said
-        assert "A list changed" in said
-    # A list for everyone is named to everyone, one whose name only starts like it too.
+        assert "Change tasks" in said
+    # A list for everyone, one whose name only starts like it too: its
+    # making wrote alice's own registry (her pin), so bob reads it in
+    # Zonewiki's words as well, its name to her alone.
     assert client.post("/tasks/new-list", data={"name": LIST + "-2"}, headers=HOST).status_code == 302
-    said = mcp(client, "bob", "history")
-    assert f"Create list #{LIST}-2" in said
+    assert f"Create list #{LIST}-2" in mcp(client, "alice", "history")
+    assert mcp(client, "bob", "history").split("\n")[1].split(" | ")[2] == "Change tasks (by alice)"
 
 
 def test_a_shared_list_of_its_name_shows_none_of_its_tasks(client, wiki):
@@ -1335,15 +1338,17 @@ def test_a_deleted_lists_tasks_stay_in_its_space(client, wiki):
 def test_a_deleted_lists_tasks_into_the_main_space_keep_its_name_in_the_space(client, wiki):
     """Deleted into a list for everyone, a group's list's tasks go there;
     the commit, in everyone's history for them, names the list that is gone
-    only to the group's members."""
+    to no one but alice: it wrote her own registry too (her pin went), so
+    anyone else, a member of the group too, reads it in Zonewiki's words."""
     sign_in(client, "alice")
     assert form_yes(client, "/tasks/delete-list", {"list": REF, "to": "team"}).headers["Location"] == "/tasks?list=team"
-    assert f"Delete list #{LIST}" in mcp(client, "carol", "history")
+    assert f"Delete list #{LIST}" in mcp(client, "alice", "history")
+    assert "Change tasks" in mcp(client, "carol", "history")
     for who in ("bob", "dana"):
         sign_in(client, who)
         for said in (client.get("/changes", headers=HOST).get_data(as_text=True), mcp(client, who, "history")):
             assert f"#{LIST}" not in said
-        assert "A list changed" in mcp(client, who, "history")
+        assert "Change tasks" in mcp(client, who, "history")
 
 
 def test_a_task_back_whose_list_is_gone_stays_in_its_space(client, wiki):

@@ -366,30 +366,24 @@ func movedOutMessage(what string) string {
 	return "Moved “" + what + "” out of this space"
 }
 
-// commitSaid: what the commit sha, whose files are changes (all of them)
-// and whose message is msg, says to user (What a commit says to whom in
-// docs/spec/rendering.md). Who sees every file of it reads it as
-// written, the names in it they may not see taken out all the same
-// (HideNames: with them those of unlisted, the files a list of the
-// watched pages leaves out; known: whether user sees a file, where the
-// caller asked it already; rn: what the commit renamed, for its list).
-// Anyone else reads Zonewiki's words alone,
-// never its committer's: no subject, body or source (m.Source is
-// cleared), worked out from the files they see alone (partSaid), so what
-// they read doesn't depend on the commit's shape or on what it holds
-// where they don't see. A commit whose files they don't see are all
-// tasks' (a list's registry, its tasks) is told as the task lists' rules
-// tell it: its message with the names they don't see taken out, or that
-// a list changed (listChangeHidden). Every door that shows a commit's
-// words asks it (WikiChanges, PageLog).
+// commitSaid: what the commit sha, its files split by what user sees of
+// them (split), and whose message is msg, says to user (What a commit
+// says to whom in docs/spec/rendering.md). Who sees every file of it
+// reads it as written, the names in it they may not see taken out all
+// the same (HideNames: with them those of unlisted, the files a list of
+// the watched pages leaves out). Anyone else, and anyone of a commit
+// whose files aren't known, reads Zonewiki's words alone, never its
+// committer's: no subject, body or source (m.Source is cleared),
+// worked out from the files they see alone (partSaid; rn: what the
+// commits of the list renamed), so what they read doesn't depend on the
+// commit's shape or on what it holds where they don't see, tasks' files
+// as much as pages. Every door that shows a commit's words asks it
+// (WikiChanges, PageLog).
 func (wk *Wiki) commitSaid(user Asker, sha, msg string, m *CommitMark, split commitSplit, unlisted []string, rn *renames) string {
 	if wk.Settings().Users == nil {
 		return msg
 	}
 	if !split.told() {
-		for _, c := range split.hidden {
-			unlisted = append(unlisted, c.Path)
-		}
 		return wk.hideCommitNames(user, sha, msg, unlisted)
 	}
 	m.Source = ""
@@ -428,11 +422,8 @@ func (wk *Wiki) splitSeen(user Asker, sha string, changes []FileChange, known ma
 }
 
 // told: the commit is told to its reader in Zonewiki's words (commitSaid):
-// they don't see a file of it that is no task's, or its files aren't
-// known.
-func (s commitSplit) told() bool {
-	return s.unknown || slices.ContainsFunc(s.hidden, func(c FileChange) bool { return !IsTaskFile(c.Path) })
-}
+// they don't see a file of it, or its files aren't known.
+func (s commitSplit) told() bool { return s.unknown || len(s.hidden) > 0 }
 
 // asksRenames: partSaid asks what the commit renamed: it is told, and
 // added or deleted a file its reader sees.
@@ -443,8 +434,8 @@ func (s commitSplit) asksRenames() bool {
 }
 
 // seesWhole: user reads the commit as written, its source too
-// (commitSaid): they see every file of it (changes) but tasks' files
-// (none: not known, so not seen whole).
+// (commitSaid): they see every one of its files (changes; none: not
+// known, so not seen whole).
 func (wk *Wiki) seesWhole(user Asker, sha string, changes []FileChange) bool {
 	return !wk.splitSeen(user, sha, changes, nil).told()
 }

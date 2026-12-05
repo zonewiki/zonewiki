@@ -1092,6 +1092,50 @@ def test_a_page_moved_beyond_the_main_space_keeps_its_links_to_it(client, wiki):
     assert "/page/plans" not in his and "spaces/" not in his.split("<article", 1)[1].split("</article>", 1)[0]
 
 
+def test_a_commit_of_tasks_she_sees_part_of_keeps_the_assistants_summary_from_her(client, wiki):
+    """alice's assistant tags a task of the ops list and one of the main
+    space's list in one commit, with a summary. carol, in dev and the main
+    space, doesn't see the ops list's file: she reads the commit in
+    Zonewiki's words, without the summary."""
+    sign_in(client, "alice")
+    assert client.post("/tasks/new-list", data={"name": "team"}, headers=HOST).status_code == 302
+    resp = client.post("/tasks/new-list", data={"name": "ol", "for": "group:ops"}, headers=HOST)
+    assert resp.status_code == 302, resp.headers
+    ref = resp.headers["Location"].split("list=")[-1]
+    a = client.post("/api/tasks", json={"title": "Plain one", "list": ref}, headers=HOST).get_json()
+    b = client.post("/api/tasks", json={"title": "Plain two", "list": "team"}, headers=HOST).get_json()
+    out = mcp(client, "alice", "update_task", ids=[a["id"], b["id"]], add_tags=["x"], summary=SUMMARY)
+    assert "Tags changed on 2" in out, out
+    files = git(wiki, "show", "--name-only", "--format=", "HEAD").split()
+    assert any(f.startswith("spaces/ops/") for f in files) and any(not f.startswith("spaces/") for f in files), files
+    web = changes_what(review_changes(client, "carol"))
+    tool = mcp(client, "carol", "history")
+    assert "ocelot" not in json.dumps(web, ensure_ascii=False) + tool, (web[:2], tool[:600])
+    assert web[0] == "Change tasks", web[:2]
+
+
+def test_a_hand_made_commit_of_tasks_she_sees_part_of_keeps_its_words_and_source(client, wiki):
+    """A commit made in git changes a task file of ops and one of the main
+    space, with words and a Source trailer: carol, in dev, reads neither."""
+    sign_in(client, "alice")
+    assert client.post("/tasks/new-list", data={"name": "team"}, headers=HOST).status_code == 302
+    resp = client.post("/tasks/new-list", data={"name": "ol", "for": "group:ops"}, headers=HOST)
+    ref = resp.headers["Location"].split("list=")[-1]
+    client.post("/api/tasks", json={"title": "Plain one", "list": ref}, headers=HOST)
+    client.post("/api/tasks", json={"title": "Plain two", "list": "team"}, headers=HOST)
+    tracked = git(wiki, "ls-files").split()
+    ops = next(f for f in tracked if f.startswith("spaces/ops/_tasks/") and not f.endswith("lists.json"))
+    main = next(f for f in tracked if f.startswith("_tasks/") and not f.endswith("lists.json"))
+    for f in (ops, main):
+        with open(wiki / f, "a") as fh:
+            fh.write("\n")
+    git(wiki, "add", "-A")
+    git(wiki, "commit", "-qm", f"Tidy, {SUMMARY}", "-m", "Assistant: Claude\nSource: https://example.com/ocelot")
+    tool = mcp(client, "carol", "history")
+    web = review_changes(client, "carol")
+    assert "ocelot" not in tool and "ocelot" not in web, (changes_what(web)[:2], tool[:600])
+
+
 def test_a_hand_made_merge_is_told_in_zonewikis_words_in_a_pages_history(client, wiki):
     """A merge made in git brings a page into ops and changes plans on
     both sides. erin, in neither space, reads plans' history: not the

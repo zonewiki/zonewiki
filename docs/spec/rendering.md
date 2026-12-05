@@ -585,7 +585,7 @@ That is asked of all the commit's files in a filtered list too: a commit that ch
 
 #### What a commit says to whom
 
-**A commit that holds a file its reader doesn't see is told to that reader in Zonewiki's words, never its committer's**: no subject, body or source (an assistant's "from …"), which may hold a summary, a folder's name or where a page went (`commitSaid` in `changes.go`).
+**A commit that holds a file its reader doesn't see is told to that reader in Zonewiki's words, never its committer's**: no subject, body or source (an assistant's "from …"), which may hold a summary, a folder's name or where a page went (`commitSaid` in `changes.go`); tasks' files count as any other.
 A commit whose files git doesn't give (a failed call; a merge is asked against each of its parents) is seen whole by no one, so it is told in Zonewiki's words too.
 Who sees every file of it reads it as written, the names of what they don't see taken out all the same (`HideNames`).
 Zonewiki's words are worked out from the files the reader sees alone, so they don't depend on what the commit holds where the reader doesn't see, nor on how it was made (a rename, a folder's move, Share…, Move to wiki, Make this a space…, a commit made in git) (`partSaid`), a phrase for each kind of change, "; " between them:
@@ -600,7 +600,6 @@ Zonewiki's words are worked out from the files the reader sees alone, so they do
 | nothing they see (a commit whose files aren't known) | "Change files you don't see" |
 
 These are Zonewiki's own commit messages' words, so a page's History names them by kind as it names those (Update → Edited, Create → Created, Rename → Renamed from “…”), and each name is on one line.
-A commit whose files the reader doesn't see are tasks' files alone (a list's registry, its tasks) is told by the task lists' rules: its message without the names they don't see, or "A list changed".
 The same words at every door that shows a commit's message: Changes and its filtered lists, the MCP tool `history`, a page's History, a version's revision and diff; Changes' filter of what an assistant said is from outside (`outside`) asks the source the reader is told, so a commit they don't see all of is never in it (`test_a_move_says_where_it_went_only_to_who_sees_both_spaces` and the tests after it in `tests/test_narrow.py`).
 
 #### The tasks a commit changed
