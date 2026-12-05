@@ -20,9 +20,9 @@ func (tl *Tools) followListTool(user asker.Asker, ref string, on bool) (string, 
 		return "", ToolErr(err.Error() + ". search_tasks lists the lists by their names.")
 	}
 	if !on {
-		return "The user no longer follows the task list #" + l.Name + ".", nil
+		return "The user no longer follows the task list " + l.Ref + ".", nil
 	}
-	return "The user follows the task list #" + l.Name + " now: what someone else does on any task in it, and a task someone adds to it, is news to them (search_tasks with updated).", nil
+	return "The user follows the task list " + l.Ref + " now: what someone else does on any task in it, and a task someone adds to it, is news to them (search_tasks with updated).", nil
 }
 
 // noWatchMsg: what a tool answers where nobody can watch.

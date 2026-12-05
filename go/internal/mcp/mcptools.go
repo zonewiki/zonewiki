@@ -610,8 +610,8 @@ func (tl *Tools) mcpListsText(user asker.Asker) string {
 	var lines []string
 	for _, ref := range wiki.SortedKeys(lists) {
 		facts := []string{fmt.Sprintf("%d open", open[ref])}
-		if lists[ref].Private() {
-			facts = append(facts, "private: only the user sees it and its tasks")
+		if said := tl.wk.ListSpaceSaid(lists[ref].Owner); said != "" {
+			facts = append(facts, said)
 		}
 		if lists[ref].LeftOut() && (lists[ref].Private() || !tl.wk.MineAssigns(user)) {
 			facts = append(facts, "left out of My tasks")
@@ -620,7 +620,7 @@ func (tl *Tools) mcpListsText(user asker.Asker) string {
 	}
 	inbox := "a new task without a list is in the Inbox"
 	if !tl.wk.InboxOwner(user).Shared() {
-		inbox = "a new task without a list is in the user's Inbox, which only they see; a shared list's tasks everyone sees"
+		inbox = "a new task without a list is in the user's Inbox, which only they see; a list's tasks are seen by who is in its space"
 	}
 	return "\n\nTask lists (a task is in one list, its list, not a tag; " + inbox + "):\n" + strings.Join(lines, "\n")
 }

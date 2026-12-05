@@ -794,7 +794,7 @@ class TestAssistant:
     def mcp(self, bare_mcp):
         """bare_mcp in a wiki with the shared list team: a task has an
         assignee only in a shared list."""
-        assert "Created the list #team" in bare_mcp("create_task_list", name="team")
+        assert "Created the list team" in bare_mcp("create_task_list", name="team")
         return bare_mcp
 
     @pytest.fixture()
@@ -825,7 +825,7 @@ class TestAssistant:
         assert "Task: No" not in mcp("search_tasks")
 
     def test_a_private_task_has_none(self, mcp):
-        assert "Created the list #private/own" in mcp("create_task_list", name="own", space="private")
+        assert "Created the list private/own" in mcp("create_task_list", name="own", space="private")
         assert "private task" in mcp("create_task", title="Mine", list="private/own", assignee="bob")
         assert "Task: Mine" not in mcp("search_tasks")
 

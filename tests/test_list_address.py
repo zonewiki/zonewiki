@@ -293,3 +293,28 @@ def test_create_task_list_takes_space_not_private_or_group(client, wiki, args):
     out = mcp(client, "create_task_list", name="shopping", summary="x", **args)
     assert out == "create_task_list takes space (main, private or a space's name), not private or group", out
     assert "shopping" not in mcp(client, "list_tags")
+
+
+@pytest.mark.parametrize("args,said", [
+    ({}, "Created the list shopping, seen with its tasks by the space Wiki, the main space (everyone who uses the wiki)."),
+    ({"space": "recipes"}, "Created the list recipes/shopping, seen with its tasks by the space recipes (alice: alice)."),
+    ({"space": "private"}, "Created the list private/shopping, seen with its tasks by only alice (a private list, in spaces/~alice/).")])
+def test_a_new_lists_answer_names_it_by_its_address_and_its_space(client, wiki, args, said):
+    """create_task_list names the list by its address, never by #, and says
+    who sees it by its space, the main space's too, as a page's seen by
+    does."""
+    assert mcp(client, "create_task_list", name="shopping", summary="x", **args).startswith(said + " ")
+
+
+def test_the_lists_answers_name_them_by_their_addresses_and_spaces(client, wiki):
+    """list_tags names each list by its address with its space; a rename
+    and a follow name the list by its address, with no #."""
+    mcp(client, "create_task", title="Tagged", tags=["errand"])     # list_tags says nothing of lists without a tag
+    lines = mcp(client, "list_tags").split("Task lists")[1]
+    assert "- todo (1 open; the space Wiki, the main space)" in lines, lines
+    assert "- recipes/todo (1 open; the space recipes)" in lines
+    assert "- private/todo (1 open; private: only the user sees it)" in lines
+    assert "a list's tasks are seen by who is in its space" in lines
+    assert mcp(client, "rename_task_list", list="recipes/todo", new_name="menu", summary="x").startswith(
+        "Renamed the list recipes/todo to recipes/menu, in one commit: 1 task")
+    assert mcp(client, "watch_page", slug="#recipes/menu").startswith("The user follows the task list recipes/menu now")

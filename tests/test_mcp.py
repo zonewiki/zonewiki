@@ -527,7 +527,7 @@ class TestSearchTasks:
         assert "1 matching tasks" in text and "Write the importer" in text
 
     def test_list_label_and_link(self, client, wiki_dir):
-        assert "Created the list #groceries" in call(client, "create_task_list", name="Groceries")[0]
+        assert "Created the list groceries" in call(client, "create_task_list", name="Groceries")[0]
         task(client, title="Milk", list="groceries")
         task(client, title="Main task", tags=["groceries"])     # a tag of that name: not in the list
         text, _ = call(client, "search_tasks", list="Groceries")
@@ -2031,11 +2031,11 @@ class TestCreateTask:
 
     def test_a_task_list_is_made_once(self, client, wiki_dir):
         text, err = call(client, "create_task_list", name="#Shop runs", summary="for the weekend")
-        assert not err and "Created the list #shop-runs (shared" in text and "/tasks?list=shop-runs" in text
+        assert not err and "Created the list shop-runs. " in text and "/tasks?list=shop-runs" in text
         assert '{"name": "shop-runs"}' in (wiki_dir / "_tasks/lists.json").read_text()
         # An assistant's list is pinned as one made in the browser is: last, a pill of the switcher.
         assert '"pinned": ["shop-runs"]' in (wiki_dir / "_tasks/lists.json").read_text()
-        assert "Created the list #later" in call(client, "create_task_list", name="later")[0]
+        assert "Created the list later" in call(client, "create_task_list", name="later")[0]
         assert '"pinned": ["shop-runs", "later"]' in (wiki_dir / "_tasks/lists.json").read_text()
         # inbox and none name the Inbox: no list is called so.
         for name in ("inbox", " #Inbox", "none"):
@@ -2217,7 +2217,7 @@ class TestTaskPosition:
             text, err = call(client, "create_task", title=title, list="plan", position="bottom")
             assert not err, text
         assert text.startswith("Created (today is ") and \
-            "). In the manual order of #plan it comes last, after “Second”.\n\nTask: Third" in text
+            "). In the manual order of plan it comes last, after “Second”.\n\nTask: Third" in text
         assert self._order(client, "plan") == ["First", "Second", "Third"]
         log = self_log(git_wiki_dir)
         assert len(log) == before + 3 and log[0] == "Create task (MCP)"   # one commit each, as without

@@ -859,7 +859,7 @@ def test_an_assistant_renames_a_list_as_the_dialog_does(client, shop):
     before = git(shop, "rev-parse", "HEAD").strip()
     text, err = mcp(client, "rename_task_list", list="shop", new_name="#Food", summary="it is food")
     assert not err, text
-    assert text.startswith("Renamed the list #shop to #food, in one commit: 2 tasks, 1 page (lists).") and "/tasks?list=food" in text
+    assert text.startswith("Renamed the list shop to food, in one commit: 2 tasks, 1 page (lists).") and "/tasks?list=food" in text
     assert tasks_file(shop, list="food")[-1]["list"] == "food" and tasks_file(shop, "closed-2001-01.json", list="food")[0]["list"] == "food"
     assert "[[tasks: list=food view=open]]" in (shop / "lists.md").read_text()
     assert '{"name": "food"}' in (shop / "_tasks/lists.json").read_text()

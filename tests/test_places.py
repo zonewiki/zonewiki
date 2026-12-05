@@ -970,7 +970,8 @@ def test_a_space_the_connection_wasnt_given_is_none_to_create_task_list(client, 
         "Give space: the main space isn't one the user writes lists in here; the spaces reached are private, crew"
     assert M.main_files(wiki) == before
     assert "Created the list" in ask(client, MAIN_ONLY_CREW, "alice-crew", "create_task_list", name="crewlist", space="crew", summary="x")
-    assert "Created the list" in ask(client, MAIN_ONLY_CREW, "alice", "create_task_list", name="hers", space="main", summary="x")
+    assert ask(client, MAIN_ONLY_CREW, "alice", "create_task_list", name="hers", space="main", summary="x").startswith(
+        "Created the list hers, seen with its tasks by the space Wiki, the main space (alice and carol). ")
     none = MAIN_NO_SPACE.users["alice-none"][1]
     M.write_connections(wiki, [(none, "alice", MAIN_NO_SPACE.limit)])
     assert ask(client, MAIN_NO_SPACE, "alice-none", "create_task_list", name="x", space="crew", summary="x") == \

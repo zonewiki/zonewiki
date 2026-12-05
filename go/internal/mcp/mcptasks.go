@@ -796,7 +796,7 @@ func (tl *Tools) positionText(task *wiki.Task, user asker.Asker) string {
 	}
 	where := "the Inbox"
 	if list := wiki.TaskListRef(task, tl.wk.TaskLists(user)); list != "" {
-		where = "#" + list
+		where = list
 	}
 	text := "In the manual order of " + where + " it comes "
 	switch {
@@ -1215,7 +1215,7 @@ func (tl *Tools) renameTaskListTool(args jsonobj.Obj, base string, user asker.As
 	if err != nil {
 		return "", err
 	}
-	out := fmt.Sprintf("Renamed the list #%s to #%s, in one commit: %d %s", wiki.CleanList(ref), done.Ref, done.Tasks, wiki.Plural(done.Tasks, "task"))
+	out := fmt.Sprintf("Renamed the list %s to %s, in one commit: %d %s", wiki.CleanList(ref), done.Ref, done.Tasks, wiki.Plural(done.Tasks, "task"))
 	if len(done.Pages) > 0 {
 		out += fmt.Sprintf(", %d %s (%s)", len(done.Pages), wiki.Plural(len(done.Pages), "page"), strings.Join(done.Pages, ", "))
 	}
@@ -1247,22 +1247,18 @@ func (tl *Tools) createTaskListTool(args jsonobj.Obj, base string, user asker.As
 	if err != nil {
 		return "", err
 	}
-	kind := "shared: everyone who uses the wiki sees it and its tasks"
-	// The embed names it with its space, so it shows this list on a page of any space.
-	embed := ref
-	if l, ok := wiki.ResolveList(ref, tl.wk.TaskLists(user)); ok {
-		embed = wiki.ListRefOnAnyPage(l.Owner, l.Name)
-		if l.Group() != "" {
-			kind = "the group " + l.Group() + "'s: only its members see it and its tasks, and its tasks are given only to them"
-		}
+	seen := ""
+	if by := tl.wk.ListSeenBy(owner); by != "" {
+		seen = ", seen with its tasks by " + by
 	}
+	// The embed names it with its space, so it shows this list on a page of any space.
+	embed := wiki.ListRefOnAnyPage(owner, wiki.ParseListAddress(ref).Name)
 	shows := " shows it on a page."
 	if private {
-		kind = "private: only the user sees it and its tasks"
 		// private/<name> names each reader's own list.
 		shows = " shows it on a page to the user alone; another reader of the page sees their own list " + embed + " there, not this one."
 	}
-	return "Created the list #" + ref + " (" + kind + "). create_task's and update_task's list puts a task in it; " +
+	return "Created the list " + ref + seen + ". create_task's and update_task's list puts a task in it; " +
 		"[[tasks: list=" + embed + "]]" + shows + "\n" + base + wiki.ListHref(ref), nil
 }
 

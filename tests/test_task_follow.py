@@ -350,7 +350,7 @@ def test_an_assistant_follows_a_list_for_its_user(alice, wiki_dir, smtp):
             "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "watch_page", "arguments": args}}).get_json()
         return resp["result"]["content"][0]["text"], resp["result"].get("isError", False)
     text, err = call(slug="#team")
-    assert not err and "follows the task list #team" in text
+    assert not err and "follows the task list team" in text
     assert "#team" in watch_file(wiki_dir, "dan")["lists"]
     task = new(alice, title="Added by alice")
     login(alice, "dan")

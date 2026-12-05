@@ -387,7 +387,7 @@ Filtering the hits afterwards wasn't enough: a pattern that gives up only on a l
 #### `list_tags`
 
 `tag | pages | open tasks | done tasks`, most used first: page frontmatter tags (`mdtext.PageTags`) and the tags of every task (`allTasks`, archived ones included), lowercased.
-Then the task lists the user sees, apart (`mcpListsText`: each with its open tasks, whether it is private or left out of My tasks, and that a new task without a list is in the Inbox), since a list is where a task is and no tag.
+Then the task lists the user sees, apart (`mcpListsText`: each by its address, with its open tasks, its space in a few words (`ListSpaceSaid`: "the space Recipes", "the space Wiki, the main space", "private: only the user sees it"), whether it is left out of My tasks, and that a new task without a list is in the Inbox and a list's tasks are seen by who is in its space), since a list is where a task is and no tag.
 So the model reuses tags instead of inventing `back-end` next to `backend`.
 
 #### `history`
@@ -591,13 +591,14 @@ A name that is no space, a space the user isn't in and one the connection wasn't
 `private` and `group`, which it took before spaces, are a tool error that says to use `space`.
 
 The name is cleaned as a list's is (one word); a name of a list the user sees is a tool error.
-The answer names the list, its URL, and the `[[tasks: list=…]]` that shows it on a page, its address written with its space so it names that list on a page of any space (`ListRefOnAnyPage`: the main space's `main/<name>`, a space's `<space>/<name>`, one's own `private/<name>`, which names each reader's own list, so the answer says that another reader of the page sees their own list of that name there, not this one).
+The answer names the list by its address (never with `#`, a tag's mark), says who sees it and its tasks by its space as a page's seen by line does (`ListSeenBy`: "seen with its tasks by the space Recipes (@family, bob: anna, bob and carol)", the main space's by its title and its people, "everyone who uses the wiki" while everyone is in it, a private list's "only alice (a private list, in spaces/~alice/)"), its URL, and the `[[tasks: list=…]]` that shows it on a page, its address written with its space so it names that list on a page of any space (`ListRefOnAnyPage`: the main space's `main/<name>`, a space's `<space>/<name>`, one's own `private/<name>`, which names each reader's own list, so the answer says that another reader of the page sees their own list of that name there, not this one).
 A list is deleted in the browser.
 
 #### `rename_task_list`
 
 `RenameListOp`, as Rename… on a list's Tasks page (Renaming a list in `docs/spec/tasks.md`): the list's name, on its tasks, in the users' pins, and in the embeds and `/tasks` links on pages that name it, in one commit.
 A name of a list the user sees is a tool error (two lists are made one by deleting one into the other, in the browser).
+The answer names the list by its address before and after ("Renamed the list recipes/todo to recipes/menu, in one commit: …").
 Says how many tasks and which pages it changed, of those the user sees; under a guide for one of those pages it needs the guide's id, as the page writes do.
 
 #### `create_task`

@@ -254,6 +254,50 @@ func (wk *Wiki) PageSeenBy(slug string) string {
 	return ""
 }
 
+// ListSeenBy: who sees a list of owner and its tasks, by its space, as
+// PageSeenBy says it of a page: "the space Wiki, the main space
+// (everyone who uses the wiki)" or, narrowed, "(alice and carol)"; "the
+// space Recipes (@family, bob: anna, bob and carol)"; "only alice (a
+// private list, in spaces/~alice/)". "" without users, where everyone
+// sees every list.
+func (wk *Wiki) ListSeenBy(owner Owner) string {
+	if wk.Settings().Users == nil {
+		return ""
+	}
+	p := wk.OwnerPlace(owner)
+	who := strings.TrimSuffix(strings.TrimSuffix(wk.WhoSees(p), " sees"), " see")
+	switch p.Kind {
+	case OfEveryone:
+		if wk.everyoneIn(p) {
+			who = "everyone who uses the wiki"
+		}
+		return "the space " + wk.mainTitle() + ", the main space (" + who + ")"
+	case OfUser:
+		return "only " + p.Name + " (a private list, in " + p.Folder() + "/)"
+	case OfSpace:
+		return "the space " + wk.SpaceLabel(p) + " (" + wk.entriesSaid(p) + ": " + who + ")"
+	}
+	return ""
+}
+
+// ListSpaceSaid: the space of a list of owner in a few words, for a line
+// of lists: "the space Wiki, the main space", "the space Recipes"
+// (SpaceLabel), "private: only the user sees it"; "" without users.
+func (wk *Wiki) ListSpaceSaid(owner Owner) string {
+	if wk.Settings().Users == nil {
+		return ""
+	}
+	switch p := wk.OwnerPlace(owner); p.Kind {
+	case OfEveryone:
+		return "the space " + wk.mainTitle() + ", the main space"
+	case OfUser:
+		return "private: only the user sees it"
+	case OfSpace:
+		return "the space " + wk.SpaceLabel(p)
+	}
+	return ""
+}
+
 // entriesSaid: the made space p's member list as written, its entries'
 // names without their roles ("@family, bob"), more than eight by their
 // number; "no entry" for none, an ended space's or one whose file can't
