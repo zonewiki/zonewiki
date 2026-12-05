@@ -24,17 +24,27 @@ import (
 // ("Groups/Dev/x" is dev's), whatever is there now; false without git.
 // A log git couldn't give (a timeout, a broken object) is no proof of no
 // past: the folders have one then, unless git says it has no commit at
-// all, as a repository just made has none. No repository (a folder never
-// started as a wiki, git not set up there): no past.
+// all, as a repository just made has none, or there is no repository
+// (logFinds).
 func (wk *Wiki) folderHasHistory(folders ...string) bool {
-	if !wk.Cfg.GitEnabled || !Exists(filepath.Join(wk.Cfg.Data, ".git")) {
+	if !wk.Cfg.GitEnabled {
 		return false
 	}
 	args := []string{"log", "-1", "--format=%H", "--"}
 	for _, f := range folders {
 		args = append(args, ":(icase,literal)"+f)
 	}
-	r := wk.RunGitEnv(GitTimeout, "", []string{"GIT_LITERAL_PATHSPECS=0"}, args...)
+	return wk.logFinds(wk.RunGitEnv(GitTimeout, "", []string{"GIT_LITERAL_PATHSPECS=0"}, args...))
+}
+
+// logFinds: a git log asked for one commit (r, its answer) found one,
+// for whether a name has a past: a log git couldn't give counts as one
+// that did, unless the repository has no commit at all. No repository
+// (a folder never started as a wiki): nothing found.
+func (wk *Wiki) logFinds(r GitResult) bool {
+	if !Exists(filepath.Join(wk.Cfg.Data, ".git")) {
+		return false
+	}
 	if r.Code != 0 {
 		any := wk.RunGit("rev-list", "-n1", "--all")
 		return any.Code != 0 || strings.TrimSpace(any.Stdout) != ""

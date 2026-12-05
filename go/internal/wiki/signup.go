@@ -211,8 +211,13 @@ func (wk *Wiki) userNameHasHistory(name string) bool {
 	if !wk.Cfg.GitEnabled {
 		return false
 	}
-	return wk.folderHasHistory(UserFolders(name)...) ||
-		strings.TrimSpace(wk.RunGit("log", "-1", "--format=%H", "--fixed-strings", "--author=<"+name+"@zone>").Stdout) != ""
+	return wk.folderHasHistory(UserFolders(name)...) || wk.authoredBy(name)
+}
+
+// authoredBy: a commit of the history names the user name as its author,
+// or git couldn't say (logFinds).
+func (wk *Wiki) authoredBy(name string) bool {
+	return wk.logFinds(wk.RunGit("log", "-1", "--format=%H", "--fixed-strings", "--author=<"+name+"@zone>"))
 }
 
 // namedInTasks: a shared or a group's list names name among its owners, or

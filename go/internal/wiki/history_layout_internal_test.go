@@ -43,3 +43,34 @@ func TestASignupNameWithAnOldFolderIsTaken(t *testing.T) {
 		t.Error("a private folder from before left on disk")
 	}
 }
+
+// A history git can't read may name the user as an author: the name is
+// taken then, as one it names, not free (authoredBy).
+func TestASignupNameIsTakenWhereGitCantReadTheAuthors(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("no git")
+	}
+	wk := testWiki(t, nil)
+	wk.Cfg.GitEnabled = true
+	wk.GitSetup()
+	if wk.authoredBy("carol") {
+		t.Fatal("carol wrote nothing")
+	}
+	corruptHead(t, wk)
+	if !wk.authoredBy("carol") {
+		t.Error("a log git couldn't give names no one")
+	}
+}
+
+// A wiki folder with no repository yet (the command line before the first
+// start) has no author under any name.
+func TestASignupNameIsFreeWithoutARepository(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("no git")
+	}
+	wk := testWiki(t, nil)
+	wk.Cfg.GitEnabled = true
+	if wk.userNameHasHistory("carol") {
+		t.Error("taken in a folder with no repository")
+	}
+}
