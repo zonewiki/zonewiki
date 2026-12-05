@@ -22,15 +22,24 @@ import (
 // folders (a place's, by the names it is or was kept under: GroupFolders,
 // UserFolders), in any case, as PlaceOf and HistoryPlaceOf read a path
 // ("Groups/Dev/x" is dev's), whatever is there now; false without git.
+// A log git couldn't give (a timeout, a broken object) is no proof of no
+// past: the folders have one then, unless git says it has no commit at
+// all, as a repository just made has none. No repository (a folder never
+// started as a wiki, git not set up there): no past.
 func (wk *Wiki) folderHasHistory(folders ...string) bool {
-	if !wk.Cfg.GitEnabled {
+	if !wk.Cfg.GitEnabled || !Exists(filepath.Join(wk.Cfg.Data, ".git")) {
 		return false
 	}
 	args := []string{"log", "-1", "--format=%H", "--"}
 	for _, f := range folders {
 		args = append(args, ":(icase,literal)"+f)
 	}
-	return strings.TrimSpace(wk.RunGitEnv(GitTimeout, "", []string{"GIT_LITERAL_PATHSPECS=0"}, args...).Stdout) != ""
+	r := wk.RunGitEnv(GitTimeout, "", []string{"GIT_LITERAL_PATHSPECS=0"}, args...)
+	if r.Code != 0 {
+		any := wk.RunGit("rev-list", "-n1", "--all")
+		return any.Code != 0 || strings.TrimSpace(any.Stdout) != ""
+	}
+	return strings.TrimSpace(r.Stdout) != ""
 }
 
 // folderLies: one of the folders (each two names, as place.go gives them:

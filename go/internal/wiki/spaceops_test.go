@@ -110,6 +110,10 @@ func TestASpacesNameIsTakenForGood(t *testing.T) {
 		},
 		"the history under spaces/, in another case": func(t *testing.T, wk *Wiki) { committedAndGone(t, wk, "SPACES/Garden2/old.md") },
 		"the history under groups/":                  func(t *testing.T, wk *Wiki) { committedAndGone(t, wk, "groups/garden2/old.md") },
+		"the history under spaces/, where git can't read it": func(t *testing.T, wk *Wiki) {
+			committedAndGone(t, wk, "spaces/garden2/old.md")
+			corruptHead(t, wk)
+		},
 		"a connection's limit": func(t *testing.T, wk *Wiki) {
 			if err := wk.changeGrants(func(g []Grant) ([]Grant, error) {
 				return append(g, Grant{ID: "x", User: "alice", Less: Less{Spaces: &[]string{"garden2"}}, RefreshExpires: wk.Now().Add(time.Hour)}), nil
@@ -155,6 +159,37 @@ func TestASpacesNameIsTakenForGood(t *testing.T) {
 				t.Error("the file was written")
 			}
 		})
+	}
+}
+
+// corruptHead: the wiki's latest commit made unreadable (its object's
+// bytes replaced), so that a git log fails while HEAD still names it.
+func corruptHead(t *testing.T, wk *Wiki) {
+	t.Helper()
+	head := strings.TrimSpace(wk.RunGit("rev-parse", "HEAD").Stdout)
+	obj := filepath.Join(wk.Cfg.Data, ".git", "objects", head[:2], head[2:])
+	_ = os.Chmod(obj, 0o644)
+	if err := os.WriteFile(obj, []byte("junk"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if r := wk.RunGit("log", "-1"); r.Code == 0 {
+		t.Fatal("git still reads the log")
+	}
+}
+
+// A repository with no commit yet has no past under any name: a space
+// may have one, whatever git answers of a log there.
+func TestASpacesNameIsFreeInAHistoryWithNoCommitYet(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("no git")
+	}
+	wk := opsWiki(t)
+	wk.Cfg.GitEnabled = true
+	if r := wk.RunGit("init", "-q"); r.Code != 0 {
+		t.Fatal(r.Stderr)
+	}
+	if _, err := wk.MakeSpaceOp(AsUser("frank"), "garden2", "", nil); err != nil {
+		t.Fatal(err)
 	}
 }
 

@@ -1592,7 +1592,7 @@ An admin also sees **Other spaces**: every space there is, ended ones too, with 
 #### A space's name
 
 A name is lowercase letters, digits and hyphens, starts with a letter or digit, at most 40, and not `private`, `main`, `everyone` or `admins`.
-**It is taken for good** (`SpaceNameTaken`) when a space has it or had it (its file, also one that can't be read or one that is ended), a folder lies under it in `spaces/` or the earlier `groups/`, in any case, git's history holds anything under either (in any ASCII case), a connection's limit or an open authorization code names it, or a user's watch file names a page in it or follows a list of it: what the history and a watch hold there is read by who is in the space of that name, so a new space on such a name would show a stranger's past.
+**It is taken for good** (`SpaceNameTaken`) when a space has it or had it (its file, also one that can't be read or one that is ended), a folder lies under it in `spaces/` or the earlier `groups/`, in any case, git's history holds anything under either (in any ASCII case; a log git can't give counts as one that does, but in a repository with no commit yet), a connection's limit or an open authorization code names it, or a user's watch file names a page in it or follows a list of it: what the history and a watch hold there is read by who is in the space of that name, so a new space on such a name would show a stranger's past.
 A user's name and a group's are free.
 "Taken" is all that is said, and the tries are throttled as a guesser's of passwords are (`SpaceNameThrottle`: five taken names free a client and user, then a minute's wait, doubling).
 
