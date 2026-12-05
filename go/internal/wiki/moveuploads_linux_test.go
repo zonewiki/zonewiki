@@ -5,7 +5,6 @@ package wiki
 
 import (
 	"errors"
-	"flag"
 	"os"
 	"os/exec"
 	"os/signal"
@@ -15,30 +14,52 @@ import (
 	"testing"
 )
 
-// writeLimit: a size no file may grow past while limitWrites holds,
-// above what the test binary's own log holds (go test writes it while the
-// test runs).
-func writeLimit() int64 {
-	limit := int64(1 << 20)
-	if f := flag.Lookup("test.testlogfile"); f != nil && f.Value.String() != "" {
-		if st, err := os.Stat(f.Value.String()); err == nil {
-			limit += st.Size()
-		}
+// writeLimit: a size no file may grow past while limitWrites holds.
+const writeLimit = 1 << 20
+
+// limitedChild: set in the environment of the process a test of limited
+// writes runs in (aloneInAChild).
+const limitedChild = "ZONE_TEST_LIMITED_WRITES"
+
+// aloneInAChild runs the test that calls it once more, alone, in a child
+// process of the test binary, and reports how it went there: true in the
+// child, where the test goes on; false in the test's own process, where it
+// returns. A limit on the size of a file is the process's, so in a process
+// of its own it holds back no other test's writes (go test's log of the
+// test binary included, which grows past any small limit), and no other
+// test runs beside it.
+func aloneInAChild(t *testing.T) bool {
+	t.Helper()
+	if os.Getenv(limitedChild) == "1" {
+		return true
 	}
-	return limit
+	cmd := exec.Command(os.Args[0], "-test.run=^"+t.Name()+"$", "-test.count=1", "-test.v", "-test.timeout=5m")
+	cmd.Env = append(os.Environ(), limitedChild+"=1")
+	out, err := cmd.CombinedOutput()
+	switch {
+	case strings.Contains(string(out), "--- SKIP: "+t.Name()+" "):
+		t.Skipf("in the child: %s", out)
+	case err != nil || !strings.Contains(string(out), "--- PASS: "+t.Name()+" "):
+		t.Fatalf("in the child (%v):\n%s", err, out)
+	}
+	return false
 }
 
-// limitWrites runs f with no file of the process growing past limit: a
-// write past it fails (EFBIG) instead of ending the process.
-func limitWrites(t *testing.T, limit int64, f func()) {
+// limitWrites runs f with no file of the process growing past writeLimit:
+// a write past it fails (EFBIG) instead of ending the process. Only in a
+// test's own child process (aloneInAChild).
+func limitWrites(t *testing.T, f func()) {
 	t.Helper()
+	if os.Getenv(limitedChild) != "1" {
+		t.Fatal("limitWrites outside a child process of its own")
+	}
 	var was syscall.Rlimit
 	if err := syscall.Getrlimit(syscall.RLIMIT_FSIZE, &was); err != nil {
 		t.Fatal(err)
 	}
 	signal.Ignore(syscall.SIGXFSZ)
 	defer signal.Reset(syscall.SIGXFSZ)
-	if err := syscall.Setrlimit(syscall.RLIMIT_FSIZE, &syscall.Rlimit{Cur: uint64(limit), Max: was.Max}); err != nil {
+	if err := syscall.Setrlimit(syscall.RLIMIT_FSIZE, &syscall.Rlimit{Cur: writeLimit, Max: was.Max}); err != nil {
 		t.Skip("the size of a file can't be limited here:", err)
 	}
 	defer func() { _ = syscall.Setrlimit(syscall.RLIMIT_FSIZE, &was) }()
@@ -69,10 +90,13 @@ func sparseFile(t *testing.T, wk *Wiki, rel string, size int64) {
 // nothing is committed, and the mover is told which copy failed, as that
 // space names it.
 func TestACopyThatFailsStopsTheMoveWithNothingWritten(t *testing.T) {
+	t.Parallel()
+	if !aloneInAChild(t) {
+		return
+	}
 	wk, _ := gitMoveWiki(t)
-	limit := writeLimit()
 	putFile(t, wk, "_assets/a.png", []byte("a"))
-	sparseFile(t, wk, "_assets/b.bin", limit+1<<20)
+	sparseFile(t, wk, "_assets/b.bin", writeLimit+1<<20)
 	putFile(t, wk, "x.md", []byte("# X\n\n![a](/_assets/a.png) [b](/_assets/b.bin)\n"))
 	if err := wk.GitCommit("alice", "Files", wk.Cfg.Data); err != nil {
 		t.Fatal(err)
@@ -81,7 +105,7 @@ func TestACopyThatFailsStopsTheMoveWithNothingWritten(t *testing.T) {
 	alice := AsUser("alice")
 	yes := yesTo(wk, alice, "x", "spaces/dev/moved")
 	var err error
-	limitWrites(t, limit, func() { _, _, err = wk.RenamePageOp(alice, "x", "spaces/dev/moved", "", yes) })
+	limitWrites(t, func() { _, _, err = wk.RenamePageOp(alice, "x", "spaces/dev/moved", "", yes) })
 	var we *WriteError
 	if !errors.As(err, &we) || !strings.Contains(err.Error(), "spaces/dev/_assets/b.bin can't be written there") ||
 		strings.Contains(err.Error(), wk.Cfg.Data) {
@@ -103,12 +127,15 @@ func TestACopyThatFailsStopsTheMoveWithNothingWritten(t *testing.T) {
 // stay, the pages' texts are as they were, and nothing is committed or
 // left outside git.
 func TestAFolderMoveWhoseLastCopyFailsLeavesAllAsItWas(t *testing.T) {
+	t.Parallel()
+	if !aloneInAChild(t) {
+		return
+	}
 	wk, _ := gitMoveWiki(t)
-	limit := writeLimit()
 	putFile(t, wk, "_assets/a.png", []byte("a"))
 	putFile(t, wk, "spaces/dev/_assets/a.png", []byte("a")) // there already, the same bytes
 	putFile(t, wk, "_assets/b.png", []byte("b"))
-	sparseFile(t, wk, "_assets/c.bin", limit+1<<20)
+	sparseFile(t, wk, "_assets/c.bin", writeLimit+1<<20)
 	texts := map[string]string{"proj/a.md": "# A\n\n![a](/_assets/a.png)\n", "proj/b.md": "# B\n\n![b](/_assets/b.png)\n",
 		"proj/c.md": "# C\n\n[c](/_assets/c.bin)\n"}
 	for rel, s := range texts {
@@ -121,7 +148,7 @@ func TestAFolderMoveWhoseLastCopyFailsLeavesAllAsItWas(t *testing.T) {
 	alice := AsUser("alice")
 	yes := folderYes(wk, alice, "proj", "spaces/dev/proj")
 	var err error
-	limitWrites(t, limit, func() { _, _, _, err = wk.MoveFolderOp(alice, "proj", "spaces/dev/proj", "", yes) })
+	limitWrites(t, func() { _, _, _, err = wk.MoveFolderOp(alice, "proj", "spaces/dev/proj", "", yes) })
 	if err == nil {
 		t.Fatal("moved")
 	}
@@ -145,10 +172,13 @@ func TestAFolderMoveWhoseLastCopyFailsLeavesAllAsItWas(t *testing.T) {
 // copies, takes the move back: the page where it was, as it was, no copy
 // committed or left, and the mover told which page.
 func TestAMovedPageThatCantBeWrittenTakesTheMoveBack(t *testing.T) {
+	t.Parallel()
+	if !aloneInAChild(t) {
+		return
+	}
 	wk, _ := gitMoveWiki(t)
-	limit := writeLimit()
 	putFile(t, wk, "_assets/a.png", []byte("a"))
-	text := "# X\n\n![a](/_assets/a.png)\n\n" + strings.Repeat("x", int(limit+1<<20)) + "\n"
+	text := "# X\n\n![a](/_assets/a.png)\n\n" + strings.Repeat("x", int(writeLimit+1<<20)) + "\n"
 	putFile(t, wk, "x.md", []byte(text))
 	if err := wk.GitCommit("alice", "Files", wk.Cfg.Data); err != nil {
 		t.Fatal(err)
@@ -157,7 +187,7 @@ func TestAMovedPageThatCantBeWrittenTakesTheMoveBack(t *testing.T) {
 	alice := AsUser("alice")
 	yes := yesTo(wk, alice, "x", "spaces/dev/moved")
 	var err error
-	limitWrites(t, limit, func() { _, _, err = wk.RenamePageOp(alice, "x", "spaces/dev/moved", "", yes) })
+	limitWrites(t, func() { _, _, err = wk.RenamePageOp(alice, "x", "spaces/dev/moved", "", yes) })
 	var we *WriteError
 	if !errors.As(err, &we) || !strings.Contains(err.Error(), "“spaces/dev/moved” can't be written where it goes") {
 		t.Errorf("the mover is told %v", err)
@@ -177,12 +207,15 @@ func TestAMovedPageThatCantBeWrittenTakesTheMoveBack(t *testing.T) {
 // page back byte for byte, its line ends as written ("\r\n") too: nothing
 // is left changed outside git.
 func TestAMoveTakenBackGivesAPageBackByteForByte(t *testing.T) {
+	t.Parallel()
+	if !aloneInAChild(t) {
+		return
+	}
 	wk, _ := gitMoveWiki(t)
-	limit := writeLimit()
 	putFile(t, wk, "_assets/a.png", []byte("a"))
 	putFile(t, wk, "_assets/b.png", []byte("b"))
 	texts := map[string]string{"proj/a.md": "# A\r\n\r\n![a](/_assets/a.png)\r\n",
-		"proj/b.md": "# B\n\n![b](/_assets/b.png)\n\n" + strings.Repeat("x", int(limit+1<<20)) + "\n"}
+		"proj/b.md": "# B\n\n![b](/_assets/b.png)\n\n" + strings.Repeat("x", int(writeLimit+1<<20)) + "\n"}
 	for rel, s := range texts {
 		putFile(t, wk, rel, []byte(s))
 	}
@@ -192,7 +225,7 @@ func TestAMoveTakenBackGivesAPageBackByteForByte(t *testing.T) {
 	alice := AsUser("alice")
 	yes := folderYes(wk, alice, "proj", "spaces/dev/proj")
 	var err error
-	limitWrites(t, limit, func() { _, _, _, err = wk.MoveFolderOp(alice, "proj", "spaces/dev/proj", "", yes) })
+	limitWrites(t, func() { _, _, _, err = wk.MoveFolderOp(alice, "proj", "spaces/dev/proj", "", yes) })
 	if err == nil {
 		t.Fatal("moved")
 	}
@@ -207,17 +240,20 @@ func TestAMoveTakenBackGivesAPageBackByteForByte(t *testing.T) {
 // A move into a folder that isn't there, taken back, leaves none of the
 // folders it made on the way, the outer ones too.
 func TestAMoveTakenBackLeavesNoFolderItMade(t *testing.T) {
+	t.Parallel()
+	if !aloneInAChild(t) {
+		return
+	}
 	wk, _ := gitMoveWiki(t)
-	limit := writeLimit()
 	putFile(t, wk, "_assets/a.png", []byte("a"))
-	putFile(t, wk, "x.md", []byte("# X\n\n![a](/_assets/a.png)\n\n"+strings.Repeat("x", int(limit+1<<20))+"\n"))
+	putFile(t, wk, "x.md", []byte("# X\n\n![a](/_assets/a.png)\n\n"+strings.Repeat("x", int(writeLimit+1<<20))+"\n"))
 	if err := wk.GitCommit("alice", "Files", wk.Cfg.Data); err != nil {
 		t.Fatal(err)
 	}
 	alice := AsUser("alice")
 	yes := yesTo(wk, alice, "x", "spaces/dev/new/deep/moved")
 	var err error
-	limitWrites(t, limit, func() { _, _, err = wk.RenamePageOp(alice, "x", "spaces/dev/new/deep/moved", "", yes) })
+	limitWrites(t, func() { _, _, err = wk.RenamePageOp(alice, "x", "spaces/dev/new/deep/moved", "", yes) })
 	if err == nil {
 		t.Fatal("moved")
 	}
