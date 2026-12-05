@@ -361,7 +361,7 @@ A test's wiki and the helpers the tests of every package share are in `go/intern
 | `tests/test_getting_started.py` | routes.md | Getting started: the panel on an empty home page only, to whom, not in sharing mode; the example pages in one commit, a second click, one undo taking them back |
 | `tests/test_group_pages.py` | users.md | A group's pages: members, moves, Share…, its home |
 | `tests/test_groups_own.py` | users.md | Groups made in the browser: names, owners, leaving, ending, renaming |
-| `tests/test_spaces_ended.py` | users.md | A space ended: its members read its history and Deleted Pages, its pages don't come back while it is ended, nothing else lists it, its list and title stay as they stood |
+| `tests/test_spaces_ended.py` | users.md | A space ended: its members read its history and Deleted Pages, its pages don't come back while it is ended, nothing else lists it but Ended on Spaces, its list and title stay as they stood; Restore the space, asked first, and who may; its pages moved out telling its members nothing of where; twins: to a stranger and an ex-member taken out before the end, every route and tool that reads or changes it or its past answers as for a name no space has |
 | `tests/test_image.py` | deployment.md, security.md | Guard (above) |
 | `tests/test_js_guards.py` | testing.md | Guards (above): ESLint over the browser's code, and HTML set from text counted per file |
 | `tests/test_group_lists.py` | tasks.md | A group's lists: the leak probes, members, moving a list to or from a group, the task's files |

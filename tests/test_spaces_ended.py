@@ -208,3 +208,84 @@ def test_who_restores_it(client, wiki):
     write_space(wiki, "shed", "members = @dev:owns\nended = yes\n")
     sign_in(client, "carol")
     assert restore(client, "shed")[1].status_code == 303 and "ended" not in space_file(wiki, "shed")
+
+
+def ask(client, who, tool, **args):
+    """A tool's answer to who's assistant: all of its text."""
+    resp = client.post("/mcp", headers={**HOST, "Authorization": f"Bearer {USERS[who][1]}"}, json={
+        "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": tool, "arguments": args}})
+    return "".join(c.get("text", "") for c in resp.get_json()["result"]["content"])
+
+
+def test_its_pages_moved_out_tell_its_members_nothing_of_where(client, wiki):
+    """alice moves the garden's pages into the folder hidden-beds of her
+    own space yard, which bob isn't in, and ends it: bob reads the garden's
+    history, the move out of it too, and nothing of yard, its title or the
+    folder, through any door that reads the past."""
+    garden(client, wiki)
+    resp = client.post(f"/edit/{BEDS}", data={"content": "# Beds\n\ntomatoes\n"}, headers=HOST)
+    assert resp.status_code in (302, 303)
+    assert client.post("/spaces", data={"name": "yard", "title": "The yard", "members": ""}, headers=HOST).status_code == 303
+    assert until(lambda: client.get("/groups/yard", headers=HOST).status_code == 302)
+    data = {"pages": "move", "to": "yard", "folder": "hidden-beds"}
+    resp = client.post("/spaces/garden/end", data=data, headers=HOST)
+    confirmed = re.search(r'name="confirmed" value="([^"]*)"', body(resp)).group(1)
+    assert client.post("/spaces/garden/end", data={**data, "confirmed": confirmed}, headers=HOST).status_code == 303
+    assert (wiki / layout.space("yard", "hidden-beds", "beds.md")).exists()
+    moved = git(wiki, "log", "-1", "--format=%H")
+    sign_in(client, "bob")
+    texts = [page(client, path) for path in ("/page/_deleted", "/changes?under=spaces/garden", "/changes", f"/history/{BEDS}",
+                                             f"/revision/{BEDS}/{moved}", f"/diff/{BEDS}/{moved}", f"/page/{BEDS}", "/spaces")]
+    assert BEDS in texts[0] and BEDS in texts[1] and "Beds" in texts[3]
+    texts += [ask(client, "bob", "history", slug=BEDS), ask(client, "bob", "history"), ask(client, "bob", "read_page", slug=BEDS)]
+    for i, text in enumerate(texts):
+        assert "yard" not in text.lower() and "hidden-beds" not in text, i
+
+
+def twins(client, git_wiki, sha):
+    """The answers to who isn't in the garden, ended, beside those to the
+    same asked of nothere, a name no space has: each the same, the names
+    swapped. Routes and tools that read or change the space or its past."""
+    def answer(name):
+        beds = layout.space(name, "beds")
+        out = []
+        for method, path, data in (
+                ("GET", "/spaces", None), ("GET", f"/groups/{name}", None), ("GET", f"/changes?under=spaces/{name}", None),
+                ("GET", f"/history/{beds}", None), ("GET", f"/revision/{beds}/{sha}", None), ("GET", f"/diff/{beds}/{sha}", None),
+                ("GET", f"/page/{beds}", None), ("GET", "/page/_deleted", None), ("GET", f"/spaces/{name}/_assets/photo.png", None),
+                ("POST", f"/restore-deleted/{beds}/{sha}", {}), ("POST", f"/spaces/{name}/restore", {}),
+                ("POST", f"/spaces/{name}/restore", {"confirmed": "x"}), ("POST", f"/spaces/{name}/members", {"members": "bob:owns"}),
+                ("POST", f"/spaces/{name}/title", {"title": "Mine"}), ("POST", f"/spaces/{name}/leave", {}),
+                ("POST", f"/spaces/{name}/end", {"pages": "delete"})):
+            resp = client.open(path, method=method, data=data, headers=HOST)
+            text = re.sub(r"\b[0-9a-f]{32}\b", "…", resp.get_data(as_text=True))
+            out.append((path, resp.status_code, resp.headers.get("Location", ""), text))
+        return out
+    return answer("garden"), [tuple(v.replace("nothere", "garden") if isinstance(v, str) else v for v in a) for a in answer("nothere")]
+
+
+def test_to_who_wasnt_in_it_it_is_no_space(client, wiki):
+    """carol, never in it, and bob, taken out before its end, are answered
+    of the ended garden as of nothere, by every route and tool that reads
+    or changes it or its past; making a space of its name is "taken"."""
+    garden(client, wiki)
+    resp = client.post(f"/edit/{BEDS}", data={"content": "# Beds\n\ntomatoes\n"}, headers=HOST)
+    assert resp.status_code in (302, 303)
+    resp = client.post("/spaces/garden/members", data={"members": "alice:owns"}, headers=HOST)
+    confirmed = re.search(r'name="confirmed" value="([^"]*)"', body(resp)).group(1)
+    assert client.post("/spaces/garden/members", data={"members": "alice:owns", "confirmed": confirmed}, headers=HOST).status_code == 303
+    sha = git(wiki, "log", "-1", "--format=%H", "--", f"{BEDS}.md")
+    end(client)
+    assert until(lambda: "ended = yes" in space_file(wiki, "garden"))
+    for who in ("carol", "bob"):
+        sign_in(client, who)
+        there, nothing = twins(client, wiki, sha)
+        for a, b in zip(there, nothing):
+            assert a == b, (who, a[0])
+        for name in ("garden", "nothere"):
+            text = ask(client, who, "history", slug=layout.space(name, "beds"))
+            other = ask(client, who, "history", slug=layout.space("nothere" if name == "garden" else "garden", "beds"))
+            assert text.replace("nothere", "garden") == other.replace("nothere", "garden"), who
+        assert ask(client, who, "restore_page", slug=BEDS, version=sha[:7]).replace("garden", "nothere") == \
+            ask(client, who, "restore_page", slug=layout.space("nothere", "beds"), version=sha[:7]), who
+        assert client.post("/spaces", data={"name": "garden"}, headers=HOST).status_code == 409
