@@ -181,3 +181,34 @@ func TestAPrivateTasksFileFromBeforeTheUpgradeStaysClosedInTheMainSpace(t *testi
 		t.Errorf("bob undid alice's change from before the upgrade: %s holds %q", rel, fileText(t, filepath.Join(wk.Cfg.Data, rel)))
 	}
 }
+
+// A leftover of a carry cut off doesn't replace what the task's space got
+// since under the same name (an upload made again there): that stays, and
+// the leftover goes beside it under a free name, committed there; one that
+// holds the same bytes as the file there just goes.
+func TestAMendKeepsTheFileInTheTasksSpace(t *testing.T) {
+	wk := oldLayoutWiki(t)
+	if _, err := startMove(t, wk); err != nil {
+		t.Fatal(err)
+	}
+	space := "spaces/dev/_tasks/files/t-dev/_assets/"
+	if !Exists(filepath.Join(wk.Cfg.Data, space, "spec.txt")) {
+		t.Fatal("t-dev's files aren't in dev's folder after the upgrade")
+	}
+	commitFiles(t, wk, "a carry cut off, then uploaded again", map[string]string{
+		"_tasks/files/t-dev/_assets/report.txt": "OLD", space + "report.txt": "NEW",
+		"_tasks/files/t-dev/_assets/spec.txt": "spec", // as in dev's folder
+	})
+	wk.MendTaskFiles()
+	for name, want := range map[string]string{"report.txt": "NEW", "report-2.txt": "OLD", "spec.txt": "spec"} {
+		if got := fileText(t, filepath.Join(wk.Cfg.Data, space, name)); got != want {
+			t.Errorf("%s in the task's space after the mend: %q, want %q", name, got, want)
+		}
+	}
+	if Exists(filepath.Join(wk.Cfg.Data, space, "spec-2.txt")) || Exists(filepath.Join(wk.Cfg.Data, "_tasks/files/t-dev")) {
+		t.Error("a file that holds the same bytes went beside, or the leftover is still there")
+	}
+	if got := gitOut(wk, "show", "HEAD:"+space+"report-2.txt"); got != "OLD" || gitOut(wk, "status", "--porcelain") != "" {
+		t.Errorf("the leftover isn't committed beside the task's file: %q", got)
+	}
+}

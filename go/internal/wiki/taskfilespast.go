@@ -282,10 +282,14 @@ func (wk *Wiki) mayCarryTaskFiles(t *Task, to Owner, name string) error {
 // another folder than its space's (a carry cut off by a kill or a full
 // disk, a wiki moved into spaces/ before the files went with their tasks,
 // where they lie in the main space's folder and answer no one) go to its
-// space's (moveInto), and the files a new task's dialog left in the main
-// space's folder to its uploader's own; each said in the log, all in one
-// commit by Zonewiki. Only toward the task's own space, or the uploader's:
-// a folder of no task, and one that already is where it belongs, stays.
+// space's, and the files a new task's dialog left in the main space's
+// folder to its uploader's own; each said in the log, all in one commit by
+// Zonewiki. Where the folder they go to has a file of the same name (an
+// upload since, which may be newer), that one stays and the leftover goes
+// beside it under a free name, unless it holds the same bytes (mendInto):
+// no file leaves the disk without going into that commit where it then
+// lies. Only toward the task's own space, or the uploader's: a folder of
+// no task, and one that already is where it belongs, stays.
 func (wk *Wiki) MendTaskFiles() {
 	if wk.Settings().Users == nil {
 		return
@@ -311,7 +315,7 @@ func (wk *Wiki) MendTaskFiles() {
 	wk.TaskFiles.Hold() // after the tasks are found (Find reads as a reader does)
 	for _, m := range moves {
 		src, dest := filepath.Join(wk.Cfg.Data, filepath.FromSlash(m.here)), filepath.Join(wk.Cfg.Data, filepath.FromSlash(m.to))
-		if err := moveInto(src, dest); err != nil {
+		if err := mendInto(src, dest); err != nil {
 			Logf("the files of the task %s lie in %s/, not in its space's folder, and can't go to %s/: %v", m.id, m.here, m.to, err)
 		} else {
 			Logf("the files of the task %s lay in %s/, not in its space's folder: moved to %s/", m.id, m.here, m.to)

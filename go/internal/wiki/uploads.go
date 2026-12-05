@@ -6,6 +6,7 @@
 package wiki
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -215,7 +216,18 @@ func (wk *Wiki) carryTaskFiles(moved []taskfiles.Moved) []string {
 // whole in src, and the next move ends it. Not a link (a symlink made on
 // the host, which could lead to another's file): it stays, and is said in
 // the error.
-func moveInto(src, dest string) error {
+func moveInto(src, dest string) error { return moveFilesInto(src, dest, false) }
+
+// mendInto: moveInto, but where dest has a file of that name, dest's
+// stays as it is (MendTaskFiles: the task's own, which may be newer, an
+// upload made after a carry was cut off): src's is copied beside it under
+// the first free name (report-2.txt, report-3.txt …: mendTarget), unless
+// that file already holds the same bytes, so no file is lost and each is
+// committed where it lies then.
+func mendInto(src, dest string) error { return moveFilesInto(src, dest, true) }
+
+// moveFilesInto: moveInto, with mendInto's rule where keepDest.
+func moveFilesInto(src, dest string, keepDest bool) error {
 	if filepath.Clean(src) == filepath.Clean(dest) {
 		return nil
 	}
@@ -239,7 +251,13 @@ func moveInto(src, dest string) error {
 			break
 		}
 		rel, _ := filepath.Rel(src, p)
-		to := filepath.Join(dest, rel)
+		to, copies := filepath.Join(dest, rel), true
+		if keepDest {
+			to, copies = mendTarget(p, to)
+		}
+		if !copies {
+			continue
+		}
 		_, there := os.Lstat(to)
 		if err = copyFile(p, to); err == nil && there != nil {
 			made = append(made, to)
@@ -263,6 +281,42 @@ func moveInto(src, dest string) error {
 		return fmt.Errorf("%s holds what is no file: %s", src, strings.Join(left, ", "))
 	}
 	return nil
+}
+
+// mendTarget: where mendInto copies the file p whose name in dest is to:
+// to itself where nothing is there; nowhere (copies false) where a file
+// there holds the same bytes; else the first name beside it (report-2.txt,
+// report-3.txt …) that is free or holds those bytes (a mend cut off
+// half-way copied it there already).
+func mendTarget(p, to string) (string, bool) {
+	ext := Suffix(filepath.Base(to))
+	stem := strings.TrimSuffix(to, ext)
+	for n := 1; ; n++ {
+		at := to
+		if n > 1 {
+			at = stem + "-" + strconv.Itoa(n) + ext
+		}
+		st, err := os.Lstat(at)
+		if err != nil {
+			return at, true
+		}
+		if st.Mode().IsRegular() && sameBytes(p, at) {
+			return at, false
+		}
+	}
+}
+
+// sameBytes: the files a and b hold the same bytes (false where either
+// can't be read).
+func sameBytes(a, b string) bool {
+	sa, errA := os.Stat(a)
+	sb, errB := os.Stat(b)
+	if errA != nil || errB != nil || sa.Size() != sb.Size() {
+		return false
+	}
+	ba, errA := os.ReadFile(a)
+	bb, errB := os.ReadFile(b)
+	return errA == nil && errB == nil && bytes.Equal(ba, bb)
 }
 
 // copyFile copies the file src to dest (its folders made), over a file

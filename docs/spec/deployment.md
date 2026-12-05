@@ -979,7 +979,7 @@ A wiki with users in format 1 with nothing to move gets the main space's file to
 - The old addresses lead nowhere: no route redirects `/private/<user>/_assets/…` or `/page/private/…`.
 - A folder in `_tasks/files/` whose task is no task of a folder that moves stays where it is: a main space's task's (its space's folder is the top), and one that is no task's at all (a task deleted for good, a new one never saved), which is no one's; the dry run counts those ("It leaves where they are, seen by no one, 2 folders in `_tasks/files/` that are no task's").
 - What the history holds in `_tasks/files/` from before the move (where every task's files lay, whatever its space) stays there, closed to everyone, the main space's own tasks' files' too: no door to the past names those versions (`mixedPast`, `closedTaskFilesPast`, A task's files in `docs/spec/tasks.md`); what is committed there after is the main space's, told by each version's commit, a deletion by when what it deleted was written.
-- A wiki an earlier start moved into `spaces/` without its tasks' files (they lay in `_tasks/files/` and answered no one) has them taken to their tasks' spaces at its next start, each named in the log (`MendTaskFiles`).
+- A wiki an earlier start moved into `spaces/` without its tasks' files (they lay in `_tasks/files/` and answered no one) has them taken to their tasks' spaces at its next start, each named in the log (`MendTaskFiles`; a file of that name already there stays, the one taken goes beside it under a free name).
 
 #### What stops the start
 
