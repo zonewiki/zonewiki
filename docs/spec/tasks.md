@@ -1706,6 +1706,28 @@ Other fields may change in the same write, and **the move is said first**: the c
 **In the browser the question is the server's**: every write that moves a task (the move dialog, a drop on a list's section By list, the edit dialog's List, giving private tasks to someone) goes out without a yes, and its 409 puts the question in "Move it to another space?" (`#task-share-modal`, `confirmMove` in `js/taskmenu.js`, the words as text: a space's title is its owner's free text), Yes sends the write again with it (`askedWrite` in `js/taskutil.js`); several tasks moved at once are asked one by one, Cancel moves none.
 Before that, the move dialog's row says "more people will see it" or "fewer people will see it" (`widens`, `narrows` in `tasks.js`), the edit dialog's line "Who is in the main space will see and change this task. Now only the members of the space hiring do." or who will no longer see it.
 
+#### Moved out
+
+**The list a task left keeps it under Moved out**, as the space a page left keeps it in Deleted Pages: the task as it was stored before the write that moved it (title, notes, fields, tags, comments, history, and the names of its files, whose bytes the space's history holds), for that space's members, whatever happens to the task where it went (changed, commented, deleted for good there, the space ended).
+What rode along in the moving write (a new title from the edit dialog's Save, Delete…'s "close as won't do") went with the task and isn't in the entry.
+Under a list (and the Inbox) with such entries a folded **Moved out (N)** section lists them beside Closed, and the line "There is no list …" of a list that isn't there any more lists those of its name (`js/movedout.js`, every word as text).
+Each says who moved what, in Zonewiki's words: "bob moved “Sow” to #garden/beds" to who sees the space it went to, "bob moved “Sow” out of this space" to anyone else; nothing of that space, its name neither, reaches who doesn't see it.
+
+**Restore** is for anyone who writes in the space: the task comes back into the list as **a task of its own**, the one that moved staying where it went, and the two go on apart.
+The restored task has a new id, the one the entry chose at the move (`restore` in the file), so links to the old id (`[[task:…]]`, `?task=`) keep leading to the task that moved, for who sees it, and its own text's links to its files (`/_tasks/files/<id>/…`) are rewritten to the new id; its files are copied back from the space's history (the commit before the one that took them away, read through `CanSeeInHistoryAt` and `gitBlob`; a wiki without git restores the task without them).
+It goes into the list it is listed under, or where none has that name now its space's `general` (a personal space's Inbox); open, on top of the order.
+**A list moved whole** (Who sees…, Make shared…, Delete… into a list of another space) is one entry, "bob moved the list “beds” …", listed under its own name, restored whole: the list made again with its settings, as the restorer's list, its tasks back as their own (into the list of that name where one is there by then).
+**Remove** takes an entry out for good, for its space's owners and for who made a task that moved alone (who may delete it for good); the space's history keeps it. Nothing else empties Moved out: it is kept as long as Deleted Pages is.
+A task that comes back into the space by a move takes its entry away (the space has it again); a rename of the list takes its Moved out along; a list deleted later leaves its entries under its name.
+A reader of the space sees Moved out and restores nothing; a list of a space the asker isn't in, or of one there isn't, answers alike ("No list #…").
+Without users there is one space and nothing to keep.
+
+**How it is kept**: in the space's `_tasks/movedout.json` (`MovedOutName`, `go/internal/wiki/movedout.go`), a list of entries each with its id, kind (`task`, `list`), the list it is listed under and the one it left, who and when, where it went (`to`, `to_list`), a list's settings, each task's restore id and files, and the tasks in the task files' format.
+A list nothing ever left has no such file, and a view reads that file alone, never the history.
+The move's write writes it before its first task file (the doors that move a task between spaces tell the store, `Store.Leaves`; the store's `Leave`, `keepLeft`, takes each task from the file that holds it then) and commits it in the move's commit: a kill leaves the task where it was with an entry that a start takes away (`MendMovedOut`), never a task gone with nothing kept.
+A restore takes the entry out only once its tasks are written, in the same commit (`Store.WriteBothThen`); a restore done again after a kill makes no second copy (its ids are there), and a start takes the entry away.
+An undo of a commit that changed Moved out is refused ("…took a task to another space or restored one from Moved out…"): a move is undone by a move, a restore by Remove or a move.
+
 #### How a group's list shows
 
 The heading says it: 👥 beside the list's name, "The group hiring's list: only its members see it and its tasks (anna, bo, …)", the sign a group's page has (🔒 is what is yours alone: a private list).

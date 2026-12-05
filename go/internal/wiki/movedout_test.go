@@ -321,14 +321,9 @@ func TestAKillMidMoveOrMidRestoreLeavesOneTask(t *testing.T) {
 	if _, err := wk.RestoreMovedOut(AsUser("alice"), "later", e.ID, ""); err != nil {
 		t.Fatal(err)
 	}
-	n := 0
-	for _, x := range openByID(wk, "alice") {
-		if x.Title == "Reap" && x.List == "later" {
-			n++
-		}
-	}
-	if n != 1 {
-		t.Errorf("after a restore done twice, later has %d copies of the task", n)
+	raw, err := os.ReadFile(wk.TaskFiles.PathIn(taskmodel.SharedOwner, "later", "tasks.json"))
+	if n := strings.Count(string(raw), `"title": "Reap"`); err != nil || n != 1 {
+		t.Errorf("after a restore done twice, later's file has %d copies of the task (%v)", n, err)
 	}
 	if err := os.WriteFile(kept, entry, 0o644); err != nil {
 		t.Fatal(err)

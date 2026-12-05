@@ -306,6 +306,9 @@ A task's fields, views and lists are in `docs/spec/tasks.md`.
 | POST   | `/api/tasks/batch-tag` | Add/remove tags from multiple tasks; body `{ ids: [...], add: [...], remove: [...] }` |
 | POST   | `/api/tasks/batch-update` | Change fields of several tasks in one commit; body `{ tasks: [{ id, ...fields as PUT takes them, history? }] }`; see below |
 | POST   | `/api/tasks/restore`   | Re-insert full task snapshots; body `{ tasks: [...] }`; returns restored tasks (201); see below |
+| GET    | `/api/tasks/moved-out` | `{ entries }`: the Moved out of `?list=<address>` (Moved out in `docs/spec/tasks.md`), the latest first, each `{id, kind, list, title, line, to?, by, at, tasks, can_restore, can_remove}`; a list of a space the asker isn't in answers as one there isn't |
+| POST   | `/api/tasks/moved-out/restore` | `{list, id}`: the entry restored as tasks of their own; `{tasks}` (201) |
+| POST   | `/api/tasks/moved-out/remove` | `{list, id}`: the entry taken out for good (its space's owners, who made a task that moved alone); 204 |
 | POST   | `/api/tasks/reorder`   | The user's own order of My tasks, or a list's manual order; see Reordering, below |
 | GET    | `/api/tasks/due-count` | `{ count, overdue, today, focus }`, and `new`: the counts on the Tasks links; see below |
 | POST   | `/api/tasks/settings`  | The settings dialog's Save, for an embed, a list or All tasks; `{ok}` or `{error}`; see below |

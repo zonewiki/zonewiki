@@ -51,7 +51,7 @@ What each file and folder of the repository is for.
 │   │   ├── mcpwatch.go     # The MCP tool watch_page: a page or folder watched, or a task list followed (followListTool)
 │   │   ├── mcptell.go      # The MCP tool tell
 │   │   ├── mcpfiles.go     # Uploads for assistants: read_file, upload_file
-│   │   ├── mcptools.go     # The MCP tools that read, and the table of all tools (ToolTable); mcpwrite.go and mcpreplace.go those that write pages, mcptasks.go the task tools, mcpguides.go the guides, mcpargs.go what they share
+│   │   ├── mcptools.go     # The MCP tools that read, and the table of all tools (ToolTable); mcpwrite.go and mcpreplace.go those that write pages, mcptasks.go the task tools (mcpmovedout.go their Moved out), mcpguides.go the guides, mcpargs.go what they share
 │   │   ├── mcp_tools.json  # The tool definitions as clients see them (tools/list), embedded by mcp.go
 │   │   └── *_test.go       # The tools' tests (go test ./internal/mcp/): those that name nothing of the web or main, package mcp, as each names the tools' inside or reaches it through their helpers (toolsFor)
 │   ├── internal/web/     # Package web, the web: the routes and their handlers, the views and templates, login, sessions, OAuth, the browser's files, the HTTP door of /mcp, all through its Server (server.go), which main makes (New) and serves; it imports of Zonewiki only the tools, the wiki and the packages below them (TestWebImportsOnlyThoseBelow), and is the one package that serves HTTP (TestOnlyTheWebServesHTTP)
@@ -89,6 +89,7 @@ What each file and folder of the repository is for.
 │   │   ├── tellweb.go      # Telling someone about a page in the browser: POST /tell/{slug...}, the names its form's fields hold
 │   │   ├── updates.go      # Updates (/updates): what is new for the user, a page of its own with a section a kind (the pages that mention them, the watched pages that changed; the task app in its Updates mode), a row marked read and unread again; the top bar's bell and its count
 │   │   ├── tasksapi.go     # The /api/tasks routes
+│   │   ├── movedoutapi.go  # The /api/tasks/moved-out routes: a list's Moved out, its restore and remove
 │   │   ├── tasksembed.go   # The [[tasks:]] embed: its HTML, its settings dialog, the counts the Tasks links show
 │   │   ├── retrievalweb.go # Search as the browser shows it: the results of the search modal and the /search page (doSearch), a page's Related section (relatedSection)
 │   │   ├── mcpweb.go       # The HTTP door of /mcp: the route (mcpEndpoint), who a bearer token is (mcpAuthorized, connectionUser), a later version's probe (laterVersion), a tool run for a request (callMCPTool)
@@ -158,6 +159,7 @@ What each file and folder of the repository is for.
 │   │   ├── quicknotes.go   # Notes: create, Move to wiki, Append to page (the routes and MCP share it)
 │   │   ├── merge.go        # Several editors on one page: drafts' authors, the bases, the three-way merge, texts left in conflict
 │   │   ├── tasks.go        # Task writes (create, change, comment, tag, move in the manual order, delete; the tasks an undo from Changes puts back), as functions the routes and the MCP tools share
+│   │   ├── movedout.go     # Moved out: what a space keeps of a task or list that moved to another space, its restore, its mend at start
 │   │   ├── tasklists.go    # Task lists: the lists a user sees (TaskLists, refs), their pins, My tasks (the home view's rule, MineFilter, and its settings), and the list operations (make, rename, delete, share, pin, settings)
 │   │   ├── tasksetup.go    # What a start does over the task files (filed by month and list, Zonewiki's format, a shared task in no list into #general), and the mark that lets later starts skip it
 │   │   ├── wikiformat.go   # The format of the wiki's files, .zone-format at its root (in git): read at start, a newer one refused, written into a new wiki
@@ -205,7 +207,7 @@ What each file and folder of the repository is for.
     ├── zonewiki.js             # The entry ES module every page loads; imports the modules below
     ├── js/                 # ES modules: forms (a submit only from a form where Zonewiki puts one), chrome, git, util, completion, search, actions, pagemenu, listsrow,
     │                       #   shortcuts, mdedit, mdtext (the text functions shared with the server), editor, tasklist (its Task list button), page, discuss (Discuss… and a page's linked tasks), figures, fold, present, copyline (Copy buttons), assistant (a connection's Change… dialog), namepick (users and groups as pills); the task app's parts
-    │                       #   taskdata, taskview, taskorder, tasktabs, taskchips, taskrender, taskmodal, taskselect, taskmenu, taskkeys, taskdnd, tasktouch, tasksettings; tasktexts, taskutil, datepicker (see Client code in `docs/spec/rendering.md`)
+    │                       #   taskdata, taskview, taskorder, tasktabs, taskchips, taskrender, taskmodal, taskselect, taskmenu, taskkeys, taskdnd, tasktouch, tasksettings, movedout; tasktexts, taskutil, datepicker (see Client code in `docs/spec/rendering.md`)
     ├── tasks-core.js       # Pure task logic (no DOM), an ES module — shared by tasks.js, the editor and Node-run tests
     ├── tasks.js            # The task app, an ES module zonewiki.js imports; initTaskApps() starts each .tasks-app: it puts one together and starts its parts in js/task*.js (app, app.st; tests/test_task_app_wiring.py checks what they use of each other)
     ├── favicon.svg         # Browser tab icon
