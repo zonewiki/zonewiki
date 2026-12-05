@@ -331,7 +331,8 @@ func (s *Store) Touched() []string {
 // Hold: the write in progress (under Lock) is about to change task files or
 // registries: readers wait from here until Release, so that they see every
 // file of the write or none. Every write of the store's takes it itself;
-// code that writes a task file on its own (taskfiles.Write) calls it first.
+// code that writes a task file on its own (taskfiles.Write) calls it first,
+// or writes it with WriteHeld, which does both.
 // Without Lock (a command without a running Zonewiki, a test) there is no write
 // in progress to hold it for.
 func (s *Store) Hold() {
@@ -832,6 +833,13 @@ func ReadLenient(path string) []*Task {
 		return []*Task{}
 	}
 	return tasks
+}
+
+// WriteHeld: Write, for code that writes a task file on its own under
+// Lock, the write in progress held first (Hold).
+func (s *Store) WriteHeld(path string, tasks []*Task) error {
+	s.Hold()
+	return Write(path, tasks)
 }
 
 // Write writes a task list file, atomically.

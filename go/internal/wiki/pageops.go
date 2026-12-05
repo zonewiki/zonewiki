@@ -937,8 +937,7 @@ func (wk *Wiki) RenameTagOp(user Asker, tag, newName string, merge bool, suffix 
 		if failed != nil {
 			break
 		}
-		wk.TaskFiles.Hold()
-		if failed = taskfiles.Write(w.path, w.tasks); failed == nil {
+		if failed = wk.TaskFiles.WriteHeld(w.path, w.tasks); failed == nil {
 			written = append(written, w.path)
 		}
 	}

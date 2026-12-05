@@ -388,8 +388,7 @@ func (wk *Wiki) writeListRefs(user Asker, plan *listRenamePlan) (written []strin
 		if failed != nil {
 			break
 		}
-		wk.TaskFiles.Hold()
-		if failed = taskfiles.Write(w.path, w.Tasks); failed == nil {
+		if failed = wk.TaskFiles.WriteHeld(w.path, w.Tasks); failed == nil {
 			written = append(written, w.path)
 		}
 	}

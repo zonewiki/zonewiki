@@ -238,7 +238,7 @@ When a guard fails, read its message and do what it asks; its detail is in Guard
 - **Paths**: check every path with `SafePath()` before reading or writing (inside the wiki, no `_…`/`.…` folders, no symlinks, no control character or backslash); a path handed to git names one file (`GIT_LITERAL_PATHSPECS`), don't turn that off.
   Slugs are paths relative to `ZONE_DATA` without `.md`, lowercase with hyphens and `/` (`mdtext.ToSlug()`), and a `~` only as the first letter of a user's folder, `spaces/~<user>/` (`UserMarkPlaced`: `SafePath` opens no other); `IterPages()` skips `_*` and hidden folders.
 - **A page write is an operation in `go/internal/wiki/pageops.go`**, under `PagesMu` taken by the door (`writesPages`, `ToolWritesPages`), lock order `PagesMu` → `TaskFiles.Lock` → `CommitMu`; it keeps text not yet in git (`keepPending`) and returns `GitCommit`'s error.
-  Code writing a task file itself calls `TaskFiles.Hold()` first.
+  Code writing a task file itself calls `TaskFiles.Hold()` first, or writes it with `TaskFiles.WriteHeld`, which does both.
   A new write gets a test through each door in `tests/test_page_writes.py`; no guard catches a miss.
   See How a page write is made in `docs/spec/rendering.md`.
 - **One process.** The binary serves with `net/http` (at most 100 connections, idle ones closed after 60s); Zonewiki must stay a single process: the page and task locks (`PagesMu`, `TaskFiles`' lock), the page/search caches, the throttles and the semantic-search worker live in its memory, so two processes on one wiki lose page and task writes.

@@ -929,8 +929,7 @@ func (wk *Wiki) pageRefs(rewrite func(owner Owner, text string) string, write bo
 		if dirty && !write {
 			changed = append(changed, p)
 		} else if dirty {
-			wk.TaskFiles.Hold()
-			if err := taskfiles.Write(p, tasks); err != nil {
+			if err := wk.TaskFiles.WriteHeld(p, tasks); err != nil {
 				errs = append(errs, &fileErr{p, err})
 				continue
 			}

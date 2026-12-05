@@ -495,7 +495,7 @@ That is a convention, not a guard: nothing fails when a write has no such test.
 Page writes run one at a time (`PagesMu`), from the reads they decide on to their commit.
 The doors take it, not the operations: a route that writes pages is registered as `writesPages(handler)`, an MCP tool that does says `ToolWritesPages` in `ToolTable`, and code under it never takes it again.
 The lock order is `PagesMu`, then the task files' lock (`TaskFiles.Lock`), then `CommitMu`.
-Task reads don't take the task files' lock: they wait only while a write replaces its files (`TaskFiles.Hold` … `Release`, Storage in `docs/spec/tasks.md`), so code that writes a task file itself calls `TaskFiles.Hold()` first, and a section under `TaskFiles.Lock` calls only the store's `…Locked` readers.
+Task reads don't take the task files' lock: they wait only while a write replaces its files (`TaskFiles.Hold` … `Release`, Storage in `docs/spec/tasks.md`), so code that writes a task file itself calls `TaskFiles.Hold()` first (or writes it with `TaskFiles.WriteHeld`), and a section under `TaskFiles.Lock` calls only the store's `…Locked` readers.
 
 Pages made or replaced in one commit are one operation, `writePagesOp`: a list of pages, each new or there already, the commit's message, and what to call them in the commit of text kept first.
 A new page must have a path (`SafePath()`), be the asker's to write (`CanWrite`) and not be there yet;
