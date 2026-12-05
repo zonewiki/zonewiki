@@ -1672,11 +1672,11 @@ func (wk *Wiki) memberFacts(places ...Place) string {
 // space they leave too, so a folder's pages that leave several spaces for
 // one are told apart.
 func (wk *Wiki) crossingQuestion(from, to Place, pages []string) said {
-	what := msgQuoted.With(pages[0])
+	left, _, _ := wk.spaceWords(from)
 	if len(pages) > 1 {
-		what = msgMovePages.With(len(pages), pages[0])
+		return msgMoveAskKeptMany.With(wk.crossingSaid(from, to, msgMovePages.With(len(pages), pages[0]), true), left)
 	}
-	return wk.crossingSaid(from, to, what, true)
+	return msgMoveAskKept.With(wk.crossingSaid(from, to, msgQuoted.With(pages[0]), true), left)
 }
 
 // crossingSaid: the question of what (said) leaving the space from for the
@@ -1684,14 +1684,14 @@ func (wk *Wiki) crossingQuestion(from, to Place, pages []string) said {
 // it, or that the same people see it there, and the space it goes to by
 // its title and its member list (spaceWords). A page's question (page,
 // crossingQuestion) and a task's or a list's (spaceMoveQuestion) differ
-// only in what they say to who loses it: a page's versions stay with them.
+// only in what a page's says more to who loses it: that links to it on
+// pages they see lead to no page (crossingQuestion adds, for everyone,
+// that a page's earlier versions stay with the space it leaves).
 func (wk *Wiki) crossingSaid(from, to Place, what said, page bool) said {
 	left, _, now := wk.spaceWords(from)
 	title, list, sees := wk.spaceWords(to)
 	losing, gaining := people(wk.losers(from, to)), people(wk.losers(to, from))
 	switch {
-	case losing != nil && gaining != nil && page:
-		return msgMoveAskBoth.With(losing, what, left, gaining, title, sees)
 	case losing != nil && gaining != nil:
 		return msgSpaceMoveBoth.With(losing, what, left, gaining, title, sees)
 	case losing != nil && page:

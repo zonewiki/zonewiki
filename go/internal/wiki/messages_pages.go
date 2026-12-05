@@ -235,15 +235,19 @@ const (
 // Moving pages to another space, asked first (moveQuestion): what moves
 // (one page: msgQuoted; several), then the question with it: who no longer
 // sees it and the space it leaves, who sees it for the first time, the space it goes to by its
-// title and its list (spaceWords), who sees it now; a folder's pages that
+// title and its list (spaceWords), who sees it now, and that its versions
+// so far stay with the space it leaves; a folder's pages that
 // go between other spaces too, one such question after another.
 const (
 	msgMovePages   message = "%d pages (%s …)"
 	msgMoveAskThen message = "%s %s"
-	msgMoveAskLose message = "%s will no longer see %s, moved out of %s: in %s, %s it. They keep its versions up to now in the history, and links to it on pages they see lead to no page."
-	msgMoveAskBoth message = "%s will no longer see %s, moved out of %s, and %s will: in %s, %s it. Who no longer sees it keeps its versions up to now in the history."
+	msgMoveAskLose message = "%s will no longer see %s, moved out of %s: in %s, %s it. Links to it on pages they see lead to no page."
 	msgMoveAskGain message = "%s will be seen by %s (%s). Now %s it. New to it: %s."
 	msgMoveAskSame message = "%s moves to %s, and the same people see it there: %s it, as %s it now."
+	// A page's history doesn't cross spaces: each sentence ends with where
+	// the versions so far stay (one page's, several).
+	msgMoveAskKept     message = "%s Its earlier versions stay with %s."
+	msgMoveAskKeptMany message = "%s Their earlier versions stay with %s."
 )
 
 // A space as a move's question names it (spaceWords): the main space, the

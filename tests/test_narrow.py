@@ -159,10 +159,34 @@ def test_who_writes_in_both_moves_a_page_and_is_asked_first(client, wiki):
     # Back to more people, asked too, with who gains it.
     said = asked(client, rename(client, "spaces/dev/plans", "plans"))
     assert said == ("“spaces/dev/plans” will be seen by everyone and admins (the main space). Now @dev sees it. "
-                    "New to it: bob, dana and erin."), said
+                    "New to it: bob, dana and erin. Its earlier versions stay with dev."), said
     # Between two spaces of overlapping lists: who loses it and who gains it.
     said = asked(client, rename(client, "spaces/dev/plans", "spaces/ops/plans"))
     assert said.startswith("carol and vera will no longer see “spaces/dev/plans”, moved out of dev, and bob will: in ops, @ops sees it."), said
+
+
+def test_the_question_says_the_earlier_versions_stay_with_the_space_left(client, wiki):
+    """A page's history doesn't cross spaces: every kind of question says
+    where its versions so far stay, to the browser and to an assistant in
+    the refusal of its first try; of a folder's pages, theirs."""
+    for slug, new, left in (("plans", "spaces/dev/plans", "the main space"),            # some lose it
+                            ("spaces/dev/roadmap", "roadmap", "dev"),                   # some gain it
+                            ("spaces/dev/roadmap", "spaces/ops/roadmap", "dev"),        # both
+                            ("spaces/~alice/x", "spaces/~alice/y", None)):              # inside one space: nothing asked
+        said = asked(client, rename(client, slug, new))
+        tool = mcp(client, "alice", "rename_page", slug=slug, new_slug=new)
+        if left is None:
+            assert "earlier versions" not in said + tool
+            continue
+        assert said.endswith(f" Its earlier versions stay with {left}."), said
+        assert f" Its earlier versions stay with {left}." in tool and "Not moved" in tool, tool
+    (wiki / ".zone/spaces/twin").write_text((wiki / ".zone/spaces/dev").read_text())
+    said = []
+    assert until(lambda: (said.append(asked(client, rename(client, "spaces/dev/roadmap", "spaces/twin/roadmap"))), said[-1])[1]), said
+    said = said[-1]
+    assert "the same people see it there" in said and said.endswith(" Its earlier versions stay with dev."), said
+    out = mcp(client, "alice", "rename_page", slug="notes/", new_slug="spaces/dev/notes")
+    assert "2 pages (notes/a …)" in out and " Their earlier versions stay with the main space." in out, out
 
 
 def test_an_editor_takes_a_page_from_the_others_asked_first(client, wiki):
@@ -245,7 +269,7 @@ def test_the_question_is_the_servers_not_the_links(client, wiki):
     assert fake not in body and not question(body) and 'name="confirmed"' not in body
     note = note_of(client, "Standup")
     body = client.get(f"/page/{note}?promote_to=spaces/dev/standup&promote_ask={quote(fake)}", headers=HOST).get_data(as_text=True)
-    assert fake not in body and question(body) == f"“{note}” will be seen by @dev (dev). Now alice sees it. New to it: carol and vera."
+    assert fake not in body and question(body) == f"“{note}” will be seen by @dev (dev). Now alice sees it. New to it: carol and vera. Its earlier versions stay with the personal space of alice."
     body = client.get(f"/page/{note}?promote_to=spaces/~alice/standup&promote_ask={quote(fake)}", headers=HOST).get_data(as_text=True)
     assert fake not in body and not question(body) and 'name="confirmed"' not in body
 
@@ -443,7 +467,7 @@ def test_move_to_wiki_asks_and_offers_the_spaces_she_writes_in(client, wiki):
     # The dialog comes back filled in, with the question; the yes is to that name and question.
     body = client.get(resp.headers["Location"], headers=HOST).get_data(as_text=True)
     said = question(body)
-    assert said == f"“{note}” will be seen by @dev (dev). Now alice sees it. New to it: carol and vera.", said
+    assert said == f"“{note}” will be seen by @dev (dev). Now alice sees it. New to it: carol and vera. Its earlier versions stay with the personal space of alice.", said
     dialog = body.split('id="page-promote-dialog"', 1)[1].split("</dialog>", 1)[0]
     assert "data-open" in body.split('id="page-promote-dialog"', 1)[1][:200]
     said = yes_of(dialog)

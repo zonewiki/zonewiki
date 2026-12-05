@@ -1723,10 +1723,12 @@ A folder's move skips the pages its mover doesn't see, so a folder of a space th
 It names the space the page goes to by its title (a made space's own, else its name; the main space's where its file sets one, else "the main space"; someone's personal space) and its member list as written, more than eight entries by their number,
 and of the people who no longer sees the page and who sees it for the first time, by name, more than eight by their number (`spaceWords` in `go/internal/wiki/placewords.go`):
 
-- "bob, dana and erin will no longer see “plans”, moved out of the main space: in dev, @dev sees it. They keep its versions up to now in the history, and links to it on pages they see lead to no page."
-- "“spaces/dev/plans” will be seen by everyone and admins (the main space). Now @dev sees it. New to it: bob, dana and erin."
+- "bob, dana and erin will no longer see “plans”, moved out of the main space: in dev, @dev sees it. Links to it on pages they see lead to no page. Its earlier versions stay with the main space."
+- "“spaces/dev/plans” will be seen by everyone and admins (the main space). Now @dev sees it. New to it: bob, dana and erin. Its earlier versions stay with dev."
 - "carol will no longer see “spaces/dev/plans”, moved out of dev, and bob will: in ops, @ops sees it. …"
 - Where the same people are in both: "“spaces/dev/x” moves to Twin team, and the same people see it there: @dev sees it, as @dev sees it now."
+
+Each sentence ends with where the page's versions so far stay, as a page's history doesn't cross spaces ("Its earlier versions stay with dev."; of a folder's pages, "Their earlier versions …"), in the browser and in an assistant's refusal alike.
 
 A folder's move asks once for all its pages ("2 pages (notes/a …)"): one sentence for each space its pages leave and the one they enter, each with its own pages and people.
 A sentence of who no longer sees them names the space they leave as well ("…, moved out of the main space: in dev, …"), so pages leaving two spaces for one are told apart; a page the wiki's guide pulls in leaves the guide, said as what it is ("moved out of the wiki's guide, written by admins").
