@@ -860,7 +860,8 @@ def test_an_admin_is_told_of_the_folders_no_one_sees(client, wiki):
     (wiki / layout.own("gone", "y.md")).write_text("# Y\n")
     sign_in(client, "dana")
     body = client.get("/admin/users", headers=HOST).get_data(as_text=True)
-    assert "<strong>Seen by no one:</strong> <code>spaces/~/gone</code>." in body and layout.space("ghosts") not in body
+    assert "<strong>Seen by no one:</strong> <code>spaces/~/gone</code>. A folder <code>spaces/~/&lt;name&gt;/</code> is for the user of " \
+           "that name: add that user, or move the folder on the host.</p>" in body and layout.space("ghosts") not in body
     body = client.get("/groups", headers=HOST).get_data(as_text=True)
     assert "<strong>Seen by no one:</strong> <code>spaces/ghosts</code>." in body and layout.own("gone") not in body
     dev = body.split('data-group="dev"', 1)[1].split("</li>", 1)[0]
