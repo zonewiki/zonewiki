@@ -621,12 +621,6 @@ func (wk *Wiki) PositionMine(user Asker, ids []string, pos OrderPos, message str
 
 // ---- operations ----
 
-// shareNeeded: a write would make private tasks shared, and didn't say so;
-// what: the tasks, said (msgShareTheTask).
-func shareNeeded(what said) error {
-	return Refuse(msgListShareNeeded, what)
-}
-
 // ErrSharedListed: a shared task can't be taken out of its list into its
 // user's own place (the Inbox): a shared task is always in a shared list.
 var ErrSharedListed = Refuse(msgListSharedTaskListed)
@@ -1414,27 +1408,24 @@ func (wk *Wiki) moveListTasks(user Asker, tasks []*Task, from ListInfo, to *List
 // list, to the list "general" of the list's own place, the main space's or
 // a space's (made for them when there is none; refused where it can't be,
 // GeneralFor), so they never leave the place; without users they are in no
-// list, the wiki's Inbox. A private list's
-// tasks that would become shared need share. wontDo: its open tasks are closed
+// list, the wiki's Inbox. wontDo: its open tasks are closed
 // undone on the way, as Won't do closes one (no next occurrence, a keep
 // task too), so a list that is over leaves no open tasks behind; they can
 // be reopened from Closed. Pins of it go; embeds that name it stay, and say
 // that there is no such list.
 //
-// Into a list fewer people see (a list for some that someone who sees its
-// tasks now is none of) its tasks go as any task goes there: only those
-// user made, or any by an admin (mayNarrowTask); and, as narrowing a list
-// does, it asks first (AskError) when open tasks would be with someone who
-// doesn't see that list, until yes is the digest of that question
+// Into a list of another space (a private list's into a shared one too)
+// its tasks go as a task moves there: it asks first (AskError,
+// listTasksQuestion), until yes is the digest of that question
 // (AskError.Digest): a yes to a question changed since asks again.
-func (wk *Wiki) DeleteListOp(user Asker, ref, to string, share, wontDo bool, yes, suffix string) (int, error) {
+func (wk *Wiki) DeleteListOp(user Asker, ref, to string, wontDo bool, yes, suffix string) (int, error) {
 	wk.TaskFiles.Lock()
 	defer wk.TaskFiles.Unlock()
 	l, target, err := wk.ListDeleteAsked(user, ref, to)
 	if err != nil {
 		return 0, err
 	}
-	plan, err := wk.PlanListDelete(user, l, target, share, wontDo, yes)
+	plan, err := wk.PlanListDelete(user, l, target, wontDo, yes)
 	if err != nil {
 		return 0, err
 	}
@@ -1445,7 +1436,7 @@ func (wk *Wiki) DeleteListOp(user Asker, ref, to string, share, wontDo bool, yes
 // would be refused or asked first (its AskError, no yes given), nil when it
 // would go on; nothing is written. Delete…'s dialog says its refusal and its
 // question again from it, of the names alone.
-func (wk *Wiki) CheckListDelete(user Asker, ref, to string, share, wontDo bool) error {
+func (wk *Wiki) CheckListDelete(user Asker, ref, to string, wontDo bool) error {
 	wk.TaskFiles.Lock()
 	defer wk.TaskFiles.Unlock()
 	l, target, err := wk.ListDeleteAsked(user, ref, to)
@@ -1456,7 +1447,7 @@ func (wk *Wiki) CheckListDelete(user Asker, ref, to string, share, wontDo bool) 
 	if err != nil {
 		return err
 	}
-	_, err = wk.listDeleteTarget(user, l, target, slices.Concat(active, closed), share, wontDo, "")
+	_, err = wk.listDeleteTarget(l, target, slices.Concat(active, closed), "")
 	return err
 }
 
@@ -1502,16 +1493,17 @@ type listDeletePlan struct {
 // PlanListDelete: what deleting the list l takes, its tasks going to
 // target (nil: none named), read under the task files' lock, which the
 // caller holds until the plan is written: the tasks and the registries,
-// refused where its tasks can't go there (deleteNarrows); then the list
+// refused or asked first where its tasks can't go there yet
+// (listDeleteTarget); then the list
 // taken out of its owner's registry (with general made for its tasks when
 // they go there and there is none), its open tasks closed with wontDo, its
 // tasks moved, and the refs to it dropped. Nothing is written.
-func (wk *Wiki) PlanListDelete(user Asker, l ListInfo, target *ListInfo, share, wontDo bool, yes string) (*listDeletePlan, error) {
+func (wk *Wiki) PlanListDelete(user Asker, l ListInfo, target *ListInfo, wontDo bool, yes string) (*listDeletePlan, error) {
 	active, closed, err := wk.TaskFiles.ReadForWriteLocked(user)
 	if err != nil {
 		return nil, err
 	}
-	general, err := wk.listDeleteTarget(user, l, target, slices.Concat(active, closed), share, wontDo, yes)
+	general, err := wk.listDeleteTarget(l, target, slices.Concat(active, closed), yes)
 	if err != nil {
 		return nil, err
 	}
@@ -1562,17 +1554,16 @@ func (wk *Wiki) PlanListDelete(user Asker, l ListInfo, target *ListInfo, share, 
 
 // listDeleteTarget: why the list l's tasks (of those tasks holds) can't go
 // to target (nil: none named) as DeleteListOp would move them, if not:
-// refused, or asked first (deleteNarrows); and general, the list "general"
-// of l's own place (GeneralFor) they go to when none is named and they are
-// shared, with users (nil otherwise): refused where that place's general
-// can't be made. Nothing is changed.
-func (wk *Wiki) listDeleteTarget(user Asker, l ListInfo, target *ListInfo, tasks []*Task, share, wontDo bool, yes string) (general *ListInfo, err error) {
+// refused, or asked first where target is in another space
+// (listTasksQuestion) and yes isn't the digest of that question; and
+// general, the list "general" of l's own place (GeneralFor) they go to
+// when none is named and they are shared, with users (nil otherwise):
+// refused where that place's general can't be made. Nothing is changed.
+func (wk *Wiki) listDeleteTarget(l ListInfo, target *ListInfo, tasks []*Task, yes string) (general *ListInfo, err error) {
 	has := slices.ContainsFunc(tasks, func(t *Task) bool { return t.List == l.Name && t.Owner == l.Owner })
 	switch {
 	case has && !l.Private() && target != nil && target.Private():
 		return nil, errSharedStays
-	case has && l.Private() && target != nil && !target.Private() && !share:
-		return nil, shareNeeded(msgShareTheTasksOf.With(l.Name))
 	case has && !l.Private() && target == nil && wk.Settings().Users != nil && l.Name == GeneralListName:
 		return nil, Refuse(msgListDeleteNeedsTarget, l.Name)
 	}
@@ -1581,41 +1572,14 @@ func (wk *Wiki) listDeleteTarget(user Asker, l ListInfo, target *ListInfo, tasks
 		if !ok {
 			return nil, Refuse(msgListDeleteNeedsTarget, l.Name)
 		}
-		general, target = &g, &g
+		general = &g
 	}
-	if has && target != nil && !l.Private() && !target.Private() {
-		if err := wk.deleteNarrows(user, l, *target, tasks, wontDo, yes); err != nil {
-			return nil, err
+	if has && target != nil {
+		if ask := wk.listTasksQuestion(l, *target, tasks); ask != nil && yes != ask.Digest() {
+			return nil, ask
 		}
 	}
 	return general, nil
-}
-
-// deleteNarrows: refused when the tasks of the shared list l (of those
-// tasks holds) going to the shared list target would leave someone who
-// sees them now without them, and user may not move one of them there
-// (mayNarrowTask); asked first (AskError) when open tasks would be with
-// someone who doesn't see target, unless wontDo closes them or user said
-// yes to that question (yes, its AskError.Digest: its words and the tasks).
-func (wk *Wiki) deleteNarrows(user Asker, l, target ListInfo, tasks []*Task, wontDo bool, yes string) error {
-	lost := wk.taskLosers(l.Owner, target.Owner)
-	if len(lost) == 0 {
-		return nil
-	}
-	moving, _ := SelectTasks(tasks, func(t *Task) bool { return t.List == l.Name && t.Owner == l.Owner })
-	if slices.ContainsFunc(moving, func(t *Task) bool { return !wk.mayNarrowTask(user, t) }) {
-		return Refuse(msgListDeleteNarrows, namesOr(lost, 3), l.Name, target.Name)
-	}
-	if n, names, facts := wk.assignedOutside(moving, target.Owner); n > 0 && !wontDo {
-		ask := &AskError{said: msgListDeleteAsk.With(outsideTasks(n, msgOutsideOfList.With(l.Name)), strings.Join(names, ", "), target.Name)}
-		if len(names) == 1 {
-			ask.said = msgListDeleteAskOne.With(outsideTasks(n, msgOutsideOfList.With(l.Name)), strings.Join(names, ", "), target.Name)
-		}
-		if ask.facts = facts; yes != ask.Digest() {
-			return ask
-		}
-	}
-	return nil
 }
 
 // ApplyListDelete writes what plan says, under the task files' lock the
@@ -1641,9 +1605,12 @@ func (wk *Wiki) ApplyListDelete(user Asker, plan *listDeletePlan, suffix string)
 
 // listShareAsked: the private list user names ref, the group (cleanGroup)
 // and the place it is to be shared with, as ShareListOp asks, under the
-// task files' lock, which the caller holds: refused where it is shared
-// already or a list of the place it goes to has its name.
-func (wk *Wiki) listShareAsked(user Asker, ref, group string) (l ListInfo, g string, to Owner, err error) {
+// task files' lock, which the caller holds, with the tasks read for the
+// write: refused where it is shared already or a list of the place it
+// goes to has its name, and asked first (AskError, listMoveQuestion) as
+// any list's move to another space is, where yes isn't the digest of its
+// question.
+func (wk *Wiki) listShareAsked(user Asker, ref, group, yes string) (l ListInfo, g string, to Owner, active, closed []*Task, err error) {
 	if g, err = wk.cleanGroup(user, group); err != nil {
 		return
 	}
@@ -1665,26 +1632,37 @@ func (wk *Wiki) listShareAsked(user Asker, ref, group string) (l ListInfo, g str
 	case regTaken(wk.TaskFiles.ReadLists(to), l.Name):
 		err = RefuseAs(RefusedExists, msgListSharedExists, l.Name)
 	}
+	if err != nil {
+		return
+	}
+	if active, closed, err = wk.TaskFiles.ReadForWriteLocked(user); err != nil {
+		return
+	}
+	if ask := wk.listMoveQuestion(l, slices.Concat(active, closed), to); ask != nil && yes != ask.Digest() {
+		err = ask
+	}
 	return
 }
 
 // CheckShareList: why ShareListOp of the same list and group would be
-// refused, nil when it would go on; nothing is written. Make shared…'s
-// dialog says its refusal again from it, of the names alone.
+// refused or asked first (its AskError, no yes given), nil when it would
+// go on; nothing is written. Make shared…'s dialog says its refusal and
+// its question again from it, of the names alone.
 func (wk *Wiki) CheckShareList(user Asker, ref, group string) error {
 	wk.TaskFiles.Lock()
 	defer wk.TaskFiles.Unlock()
-	_, _, _, err := wk.listShareAsked(user, ref, group)
+	_, _, _, _, _, err := wk.listShareAsked(user, ref, group, "")
 	return err
 }
 
 // ShareListOp makes user's private list ref a shared one, its tasks with
 // it: everyone who uses the wiki then sees them, or the members of group
-// (cleanGroup: one user is in; "": everyone). Never the other way.
-func (wk *Wiki) ShareListOp(user Asker, ref, group, suffix string) (string, error) {
+// (cleanGroup: one user is in; "": everyone), once asked and said yes to
+// (yes: the digest of its question, listShareAsked). Never the other way.
+func (wk *Wiki) ShareListOp(user Asker, ref, group, yes, suffix string) (string, error) {
 	wk.TaskFiles.Lock()
 	defer wk.TaskFiles.Unlock()
-	l, g, to, err := wk.listShareAsked(user, ref, group)
+	l, g, to, active, closed, err := wk.listShareAsked(user, ref, group, yes)
 	if err != nil {
 		return "", err
 	}
@@ -1699,10 +1677,6 @@ func (wk *Wiki) ShareListOp(user Asker, ref, group, suffix string) (string, erro
 	entry := own.Find(l.Name)
 	if entry == nil {
 		return "", RefuseAs(RefusedConflict, msgListsChanged)
-	}
-	active, closed, err := wk.TaskFiles.ReadForWriteLocked(user)
-	if err != nil {
-		return "", err
 	}
 	own.Lists = slices.DeleteFunc(own.Lists, func(x *taskfiles.List) bool { return x.Name == l.Name })
 	entry.Owner = to
@@ -1826,11 +1800,11 @@ func placeWords(owner Owner) said {
 // tasks, to the place group says (cleanGroup: a group user is in; "":
 // everyone's), for who manages it (CanManageList): its entry goes to that
 // place's registry and its tasks' files to that place's folder, in one
-// commit. To fewer people it asks first when open tasks there are given to
-// someone who would no longer see them (AskError), until yes is the digest
-// of that question (AskError.Digest; a question changed since asks again):
-// they keep their names and count as no one's (AssigneeGone). Returns
-// the list's address there (ListRef).
+// commit. It asks first (AskError, listMoveQuestion: who will see it, who
+// no longer will), until yes is the digest of that question
+// (AskError.Digest; a question changed since asks again); tasks given to
+// someone who no longer sees them keep their names and count as no one's
+// (AssigneeGone). Returns the list's address there (ListRef).
 func (wk *Wiki) SetListPlaceOp(user Asker, ref, group, yes string) (string, error) {
 	wk.TaskFiles.Lock()
 	defer wk.TaskFiles.Unlock()
@@ -1884,9 +1858,8 @@ func (wk *Wiki) CheckListPlace(user Asker, ref, group string) error {
 // listPlaceAsked: the list user names ref and the place group says, as
 // SetListPlaceOp asks to move it there, under the task files' lock, which
 // the caller holds; with the tasks read for the write. Refused where it
-// can't go there, asked first (AskError) where open tasks there would be
-// given to someone who no longer sees them and yes is not the digest of
-// that question.
+// can't go there, asked first (AskError, listMoveQuestion) where yes is
+// not the digest of its question.
 func (wk *Wiki) listPlaceAsked(user Asker, ref, group, yes string) (l ListInfo, to Owner, active, closed []*Task, err error) {
 	if l, err = wk.listForManage(user, ref, wk.TaskLists(user)); err != nil {
 		return
@@ -1923,46 +1896,10 @@ func (wk *Wiki) listPlaceAsked(user Asker, ref, group, yes string) (l ListInfo, 
 	if active, closed, err = wk.TaskFiles.ReadForWriteLocked(user); err != nil {
 		return
 	}
-	mine, _ := SelectTasks(active, func(t *Task) bool { return t.Owner == l.Owner && t.List == l.Name })
-	if n, names, facts := wk.assignedOutside(mine, to); n > 0 {
-		ask := &AskError{said: msgListPlaceAsk.With(outsideTasks(n, msgOutsideHere.With()), strings.Join(names, ", ")), facts: facts}
-		if yes != ask.Digest() {
-			err = ask
-		}
+	if ask := wk.listMoveQuestion(l, slices.Concat(active, closed), to); ask != nil && yes != ask.Digest() {
+		err = ask
 	}
 	return
-}
-
-// assignedOutside: of tasks, how many are open and given to someone who
-// doesn't see the place to (an owner, OwnerPlace), and those people, A–Z:
-// what a list moved there, or tasks moved into a list there, would leave
-// counting as no one's (AssigneeGone). facts: what a question of them stands
-// for beyond its words (AskError's facts): each of those tasks by id with
-// whom it is given to, a line each, sorted; so a yes is to those tasks, not
-// to as many others given to the same people.
-func (wk *Wiki) assignedOutside(tasks []*Task, to Owner) (n int, names []string, facts string) {
-	p := wk.OwnerPlace(to)
-	var lines []string
-	for _, t := range tasks {
-		if t.IsOpen() && !t.Owner.Personal() && t.Assignee != "" && !p.Sees(wk, AsUser(t.Assignee)) {
-			if n++; !slices.Contains(names, t.Assignee) {
-				names = append(names, t.Assignee)
-			}
-			lines = append(lines, t.ID+" "+t.Assignee)
-		}
-	}
-	slices.Sort(names)
-	slices.Sort(lines)
-	return n, names, strings.Join(lines, "\n")
-}
-
-// outsideTasks: "3 open tasks <where> are", for assignedOutside's question;
-// where: of which list, said (msgOutsideHere).
-func outsideTasks(n int, where said) said {
-	if n == 1 {
-		return msgOutsideTasksOne.With(where)
-	}
-	return msgOutsideTasks.With(n, where)
 }
 
 // AskError: an operation that wants a yes first: what it would do, said;

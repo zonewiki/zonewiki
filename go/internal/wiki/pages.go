@@ -1632,16 +1632,30 @@ func (wk *Wiki) moveFacts(moves map[string]string, all []*crossing) string {
 	}
 	var places []Place
 	for _, c := range all {
-		lose, gain := wk.losers(c.from, c.to), wk.losers(c.to, c.from)
-		slices.Sort(lose)
-		slices.Sort(gain)
-		fmt.Fprintf(&b, "crossing %v %v loses %q gains %q\n", c.from, c.to, lose, gain)
+		b.WriteString(wk.crossingFacts(c.from, c.to))
 		for _, p := range []Place{c.from, c.to} {
 			if !slices.Contains(places, p) {
 				places = append(places, p)
 			}
 		}
 	}
+	b.WriteString(wk.memberFacts(places...))
+	return b.String()
+}
+
+// crossingFacts: who loses what leaves the place from for to and who gains
+// it, every name A–Z, a line: a move's facts (moveFacts, spaceMoveQuestion).
+func (wk *Wiki) crossingFacts(from, to Place) string {
+	lose, gain := wk.losers(from, to), wk.losers(to, from)
+	slices.Sort(lose)
+	slices.Sort(gain)
+	return fmt.Sprintf("crossing %v %v loses %q gains %q\n", from, to, lose, gain)
+}
+
+// memberFacts: the member list of each of places, every entry with its
+// role, a line each: a move's facts (moveFacts, spaceMoveQuestion).
+func (wk *Wiki) memberFacts(places ...Place) string {
+	var b strings.Builder
 	for _, p := range places {
 		l, ok := p.members(wk)
 		fmt.Fprintf(&b, "list %v %t", p, ok)
@@ -1662,14 +1676,28 @@ func (wk *Wiki) crossingQuestion(from, to Place, pages []string) said {
 	if len(pages) > 1 {
 		what = msgMovePages.With(len(pages), pages[0])
 	}
+	return wk.crossingSaid(from, to, what, true)
+}
+
+// crossingSaid: the question of what (said) leaving the space from for the
+// space to: who loses it, by name, and the space it leaves, or who gains
+// it, or that the same people see it there, and the space it goes to by
+// its title and its member list (spaceWords). A page's question (page,
+// crossingQuestion) and a task's or a list's (spaceMoveQuestion) differ
+// only in what they say to who loses it: a page's versions stay with them.
+func (wk *Wiki) crossingSaid(from, to Place, what said, page bool) said {
 	left, _, now := wk.spaceWords(from)
 	title, list, sees := wk.spaceWords(to)
 	losing, gaining := people(wk.losers(from, to)), people(wk.losers(to, from))
 	switch {
-	case losing != nil && gaining != nil:
+	case losing != nil && gaining != nil && page:
 		return msgMoveAskBoth.With(losing, what, left, gaining, title, sees)
-	case losing != nil:
+	case losing != nil && gaining != nil:
+		return msgSpaceMoveBoth.With(losing, what, left, gaining, title, sees)
+	case losing != nil && page:
 		return msgMoveAskLose.With(losing, what, left, title, sees)
+	case losing != nil:
+		return msgSpaceMoveLose.With(losing, what, left, title, sees)
 	case gaining != nil:
 		return msgMoveAskGain.With(what, list, title, now, gaining)
 	}

@@ -368,9 +368,10 @@ func applyOrder(t *Task, data JSONObj) error {
 // alone, in a shared list shared. A new task that names no list is in its
 // maker's Inbox; it may start in any list. A shared task never goes into a
 // private list nor into an Inbox (with users a shared task is always in a
-// list), and a private task leaves for a shared list only when the write
-// says share. Only a change is checked. private is no field of a write: a
-// task is private by its list.
+// list). A move to a list of another space (a private task's to a shared
+// list too) is made only once it was asked and said yes to
+// (taskMoveAsked), by whoever writes in both. Only a change is checked.
+// private is no field of a write: a task is private by its list.
 func (wk *Wiki) applyList(user Asker, t *Task, data JSONObj, fresh bool) error {
 	if data.Has("private") {
 		return Refuse(msgTaskPrivateNotSet)
@@ -391,10 +392,6 @@ func (wk *Wiki) applyList(user Asker, t *Task, data JSONObj, fresh bool) error {
 			return err
 		}
 		ref = CleanList(s)
-	}
-	share, err := BoolField(data, "share")
-	if err != nil {
-		return err
 	}
 	lists := wk.TaskLists(user)
 	name, owner := "", wk.InboxOwner(user)
@@ -422,40 +419,21 @@ func (wk *Wiki) applyList(user Asker, t *Task, data JSONObj, fresh bool) error {
 		return ErrSharedListed
 	case toPrivate && !fromPrivate:
 		return errSharedStays
-	case !toPrivate && fromPrivate && !share:
-		return shareNeeded(msgShareTheTask.With())
-	case !toPrivate && fromPrivate:
+	}
+	if !fresh {
+		if err := wk.taskMoveAsked(t, data, ListInfo{Ref: ListRef(owner, name), Name: name, Owner: owner}); err != nil {
+			return err
+		}
+	}
+	if !fresh && !toPrivate && fromPrivate {
 		t.Owner = owner
 		wk.sharedBy(t, user.Name, !data.Has("assignee"))
-	case !toPrivate:
-		// Between shared lists: to a list fewer people see only by who made
-		// the task or an admin, as a page goes to fewer people (checkReaders).
-		if lost := wk.taskLosers(t.Owner, owner); len(lost) > 0 && !wk.mayNarrowTask(user, t) {
-			return RefuseAs(RefusedReadOnly, msgTaskListNarrows, namesOr(lost, 3), name)
-		}
 	}
 	if err := wk.mayCarryTaskFiles(t, owner, name); err != nil {
 		return err
 	}
 	t.List, t.Owner = name, owner
 	return nil
-}
-
-// taskLosers: who sees a shared task kept by from (an owner: the main
-// space's or a made space's place) and wouldn't in to's (a space they
-// aren't in, the main space too), A–Z; none without users.
-func (wk *Wiki) taskLosers(from, to Owner) []string {
-	if wk.Settings().Users == nil {
-		return nil
-	}
-	return wk.losers(wk.OwnerPlace(from), wk.OwnerPlace(to))
-}
-
-// mayNarrowTask: user may move the shared task t to a list fewer people
-// see: who made it (a task nobody is known to have made: anyone, as for
-// deleting it), or an admin.
-func (wk *Wiki) mayNarrowTask(user Asker, t *Task) bool {
-	return t.CreatedBy == user.Name || t.CreatedBy == "" || wk.Settings().IsAdmin(user.Name)
 }
 
 // sharedBy: the private task t (its Owner set to none already) is shared
@@ -1845,8 +1823,9 @@ func (wk *Wiki) taskUndoLocked(user Asker, plan []*taskUndo) (*taskUndoWrite, er
 // the changes made goes as deleting it goes (mayDeleteTask); one goes back
 // into its list only while that list is there and is the user's to write
 // (CanWriteList), or into its user's own Inbox; a shared task never into
-// a private place, and into a list fewer people see only by who made it or
-// an admin (mayNarrowTask), as a move takes it there (applyList).
+// a private place, and never into another space: a move between spaces
+// is asked first (applyList), which an undo can't, so it is made as a
+// move.
 func (wk *Wiki) mayUndoTask(user Asker, u *taskUndo, cur *Task, lists map[string]ListInfo) error {
 	if u.to == nil {
 		if !wk.mayDeleteTask(user, cur) {
@@ -1878,10 +1857,8 @@ func (wk *Wiki) mayUndoTask(user Asker, u *taskUndo, cur *Task, lists map[string
 	switch fromPrivate, toPrivate := cur.Owner.Personal(), to.Owner.Personal(); {
 	case toPrivate && !fromPrivate:
 		return Refuse(msgUndoTaskUnshare, u.title())
-	case !toPrivate && !fromPrivate:
-		if lost := wk.taskLosers(cur.Owner, to.Owner); len(lost) > 0 && !wk.mayNarrowTask(user, cur) {
-			return Refuse(msgUndoTaskListNarrows, namesOr(lost, 3), u.title(), to.List)
-		}
+	case wk.Settings().Users != nil && wk.OwnerPlace(cur.Owner) != wk.OwnerPlace(to.Owner):
+		return Refuse(msgUndoTaskOtherSpace, u.title())
 	}
 	return nil
 }

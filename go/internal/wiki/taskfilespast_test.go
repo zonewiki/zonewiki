@@ -158,7 +158,8 @@ func TestAPrivateTasksFileFromBeforeTheUpgradeStaysClosedInTheMainSpace(t *testi
 	}
 	move := JSONObj{}
 	move.Set("list", list)
-	move.Set("share", true)
+	_, asked := wk.UpdateTask(AsUser("alice"), "t-alice", move, "")
+	move.Set("confirm", confirmOf(t, asked, list))
 	if _, err := wk.UpdateTask(AsUser("alice"), "t-alice", move, ""); err != nil {
 		t.Fatal(err)
 	}

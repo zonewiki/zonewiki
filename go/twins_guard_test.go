@@ -27,6 +27,7 @@ import (
 var wikiHelperTwins = map[string]string{
 	"clock":         "Clock",
 	"configWiki":    "ConfigWiki",
+	"askDigest":     "AskDigest",
 	"fileText":      "FileText",
 	"headSHA":       "HeadSHA",
 	"importOpWiki":  "ImportOpWiki",
@@ -42,6 +43,7 @@ var wikiHelperTwins = map[string]string{
 	"withGroups":    "WithGroups",
 	"withUsers":     "WithUsers",
 	"writeTestPage": "WritePage",
+	"confirmOf":     "ConfirmOf",
 }
 
 // TestTheWikisHelpersAreWikitests: every declaration of helpers_test.go is

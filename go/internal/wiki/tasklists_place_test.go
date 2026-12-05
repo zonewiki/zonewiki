@@ -20,7 +20,7 @@ func TestASpacesListDeletedKeepsItsTasksInItsSpace(t *testing.T) {
 		t.Fatal(err)
 	}
 	task := newTestTask(t, wk, "alice", "Buy the quokkazeph company", false, "list", "dev/devplans")
-	if _, err := wk.DeleteListOp(AsUser("alice"), "dev/devplans", "", false, false, "", ""); err != nil {
+	if _, err := wk.DeleteListOp(AsUser("alice"), "dev/devplans", "", false, "", ""); err != nil {
 		t.Fatal(err)
 	}
 	dev := taskmodel.GroupOwner("dev")
@@ -54,7 +54,8 @@ func TestASpacesListDeletedIntoTheMainSpaceKeepsItsNameInTheSpace(t *testing.T) 
 	}
 	mustList(t, wk, "alice", "board", false)
 	task := newTestTask(t, wk, "alice", "Plan the year", false, "list", "dev/devplans")
-	if _, err := wk.DeleteListOp(AsUser("alice"), "dev/devplans", "board", false, false, "", ""); err != nil {
+	_, asked := wk.DeleteListOp(AsUser("alice"), "dev/devplans", "board", false, "", "")
+	if _, err := wk.DeleteListOp(AsUser("alice"), "dev/devplans", "board", false, askDigest(t, asked), ""); err != nil {
 		t.Fatal(err)
 	}
 	if got := openByID(wk, "bob")[task.ID]; got == nil || got.List != "board" {
@@ -89,10 +90,10 @@ func TestEndingASpaceWhoseListsWentLeavesItsTasksInIt(t *testing.T) {
 		t.Fatal(err)
 	}
 	task := newTestTask(t, wk, "alice", "Dig the zebrawombat bed", false, "list", "dev/beds")
-	if _, err := wk.DeleteListOp(alice, "dev/beds", "", false, false, "", ""); err != nil {
+	if _, err := wk.DeleteListOp(alice, "dev/beds", "", false, "", ""); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := wk.DeleteListOp(alice, "dev/general", "", false, false, "", ""); !refusedWith(err, RefusedInvalid) {
+	if _, err := wk.DeleteListOp(alice, "dev/general", "", false, "", ""); !refusedWith(err, RefusedInvalid) {
 		t.Errorf("the space's general, which alice manages as she did beds, went with its tasks and no list named: %v", err)
 	}
 	if _, err := endIt(t, wk, alice, "dev", SpacePagesDelete, "", ""); err == nil || !strings.Contains(err.Error(), "#"+GeneralListName) {
@@ -195,7 +196,7 @@ func TestEachPlaceHasItsOwnGeneral(t *testing.T) {
 		t.Fatal(err)
 	}
 	inDev := newTestTask(t, wk, "alice", "In the space", false, "list", "dev/devplans")
-	if _, err := wk.DeleteListOp(AsUser("alice"), "dev/devplans", "", false, false, "", ""); err != nil {
+	if _, err := wk.DeleteListOp(AsUser("alice"), "dev/devplans", "", false, "", ""); err != nil {
 		t.Fatalf("dev's list, no list named, with a main space's general: %v", err)
 	}
 	dev := taskmodel.GroupOwner("dev")
@@ -204,7 +205,7 @@ func TestEachPlaceHasItsOwnGeneral(t *testing.T) {
 	}
 	mustList(t, wk, "bob", "board", false)
 	inMain := newTestTask(t, wk, "bob", "In the main space", false, "list", "board")
-	if _, err := wk.DeleteListOp(AsUser("bob"), "board", "", false, false, "", ""); err != nil {
+	if _, err := wk.DeleteListOp(AsUser("bob"), "board", "", false, "", ""); err != nil {
 		t.Errorf("bob's main-space list, no list named: %v", err)
 	}
 	if got := openByID(wk, "bob")[inMain.ID]; got == nil || got.List != GeneralListName || !got.Owner.Shared() {
@@ -243,7 +244,7 @@ func TestEachPlaceHasItsOwnGeneral(t *testing.T) {
 	// The space's general goes, and its pins; the main space's stays. A
 	// general has no owners of its own: it is its space's owners' (alice,
 	// made one here), not who deleted a list into it.
-	if _, err := wk.DeleteListOp(AsUser("alice"), "dev/general", "devplans", false, false, "", ""); !refusedWith(err, RefusedReadOnly) {
+	if _, err := wk.DeleteListOp(AsUser("alice"), "dev/general", "devplans", false, "", ""); !refusedWith(err, RefusedReadOnly) {
 		t.Errorf("dev/general deleted by who owns no space: %v", err)
 	}
 	writeSpace(t, wk, "dev", "members = @dev:writes, alice:owns\n")
@@ -253,7 +254,7 @@ func TestEachPlaceHasItsOwnGeneral(t *testing.T) {
 	if _, err := wk.CreateListOp(AsUser("alice"), "devlater", false, false, "dev", ""); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := wk.DeleteListOp(AsUser("alice"), "dev/general", "dev/devlater", false, false, "", ""); err != nil {
+	if _, err := wk.DeleteListOp(AsUser("alice"), "dev/general", "dev/devlater", false, "", ""); err != nil {
 		t.Fatal(err)
 	}
 	if got := refsOf(wk.PinnedLists(AsUser("alice"), wk.TaskLists(AsUser("alice")))); len(got) != 0 {
@@ -391,7 +392,7 @@ func TestTwoSpacesHaveAListOfOneName(t *testing.T) {
 	}
 	// dev's goes, its task to dev's general; the main space's stays, and
 	// so does its pin.
-	if _, err := wk.DeleteListOp(alice, "dev/doing", "", false, false, "", ""); err != nil {
+	if _, err := wk.DeleteListOp(alice, "dev/doing", "", false, "", ""); err != nil {
 		t.Fatal(err)
 	}
 	lists := wk.TaskLists(alice)
@@ -409,10 +410,11 @@ func TestTwoSpacesHaveAListOfOneName(t *testing.T) {
 	if _, err := wk.CreateListOp(alice, "plans", false, false, "dev", ""); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := wk.ShareListOp(alice, "private/plans", "dev", ""); !refusedWith(err, RefusedExists) {
+	if _, err := wk.ShareListOp(alice, "private/plans", "dev", "", ""); !refusedWith(err, RefusedExists) {
 		t.Errorf("shared into dev beside its plans: %v", err)
 	}
-	if ref, err := wk.ShareListOp(alice, "private/plans", "", ""); err != nil || ref != "plans" {
+	_, asked := wk.ShareListOp(alice, "private/plans", "", "", "")
+	if ref, err := wk.ShareListOp(alice, "private/plans", "", askDigest(t, asked), ""); err != nil || ref != "plans" {
 		t.Errorf("shared into the main space: %q, %v", ref, err)
 	}
 }

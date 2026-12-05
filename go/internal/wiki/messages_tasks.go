@@ -31,8 +31,20 @@ const (
 // Putting a task in a list (applyList).
 const (
 	msgTaskPrivateNotSet message = "private is not set on a task: a task is private when its list is. Give list"
-	msgTaskListNarrows   message = "%s would no longer see the task: #%s is for fewer people than it is seen by now. Only who made a task, or an admin, moves it there"
+	msgTaskMoveAlone     message = "A move to another space is a change of its own: move the task first, then change its comments"
 	msgTaskFilesStay     message = "The task's files can't go with it to #%s: %s is in the way there. Nothing is moved"
+)
+
+// A task or a list moving to another space, asked first (spaceMoveQuestion),
+// as a page's move is (msgMoveAskGain and msgMoveAskSame are the page's):
+// who no longer sees it and the space it leaves, who sees it for the first
+// time, the space it goes to by its title, and who sees it there; what
+// moves: a list, a list's tasks (Delete… into a list of another space).
+const (
+	msgSpaceMoveLose   message = "%s will no longer see %s, moved out of %s: in %s, %s it."
+	msgSpaceMoveBoth   message = "%s will no longer see %s, moved out of %s, and %s will: in %s, %s it."
+	msgListQuoted      message = "the list “%s”"
+	msgListTasksQuoted message = "every task of “%s”"
 )
 
 // Giving a task to someone (applyAssignee).
@@ -100,7 +112,7 @@ const (
 	msgUndoTaskListGone          message = "The task %s was in the list #%s, which isn't there any more: undoing would leave it in none."
 	msgUndoTaskNoList            message = "The task %s was in no list: a shared task is always in one, and Undo doesn't put it back so."
 	msgUndoTaskUnshare           message = "The change shared the task %s: a shared task stays shared, others have seen it, and Undo doesn't make it private again."
-	msgUndoTaskListNarrows       message = "%s would no longer see the task %s: it was in #%s, which is for fewer people than it is seen by now. Only who made a task, or an admin, moves it there"
+	msgUndoTaskOtherSpace        message = "The task %s was in another space: move it back instead, which asks first."
 )
 
 // A request's body in the tasks API (jsonObject).

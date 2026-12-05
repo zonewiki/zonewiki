@@ -9,6 +9,7 @@ package wikitest
 
 import (
 	"encoding/json"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -402,6 +403,29 @@ func MustList(t *testing.T, wk *wiki.Wiki, user, name string, private bool) stri
 func RefusedWith(err error, kind wiki.Refusal) bool {
 	rf, ok := wiki.RefusalOf(err)
 	return ok && rf.Kind == kind
+}
+
+// ConfirmOf: the yes to the question err asks (a move to another space, a
+// wiki.AskError) of a move to the name to, as a door sends it back
+// (AskError.Confirm); the test fails where err asks nothing.
+func ConfirmOf(t *testing.T, err error, to string) string {
+	t.Helper()
+	var ask *wiki.AskError
+	if !errors.As(err, &ask) {
+		t.Fatalf("asked nothing: %v", err)
+	}
+	return ask.Confirm(to)
+}
+
+// AskDigest: the digest of the question err asks (ConfirmOf), as an operation
+// that takes a yes alone is given it (AskError.Digest).
+func AskDigest(t *testing.T, err error) string {
+	t.Helper()
+	var ask *wiki.AskError
+	if !errors.As(err, &ask) {
+		t.Fatalf("asked nothing: %v", err)
+	}
+	return ask.Digest()
 }
 
 // OwnList: the address of user's private list "own", made when it isn't there.

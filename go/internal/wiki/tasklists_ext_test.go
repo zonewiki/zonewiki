@@ -90,13 +90,14 @@ func TestTaskInAList(t *testing.T) {
 	if err := set(milk.ID, "list", "private/gifts"); err == nil {
 		t.Error("a shared task went into a private list")
 	}
-	if err := set(cake.ID, "list", "shop"); err == nil {
-		t.Error("a private task was shared without saying so")
-	}
 	if err := set(cake.ID, "list", "private/gifts", "title", "Cake!"); err != nil { // the list it is in: no change, no question
 		t.Error(err)
 	}
-	if err := set(cake.ID, "list", "shop", "share", true); err != nil {
+	asked := set(cake.ID, "list", "shop")
+	if asked == nil {
+		t.Error("a private task was shared without asking")
+	}
+	if err := set(cake.ID, "list", "shop", "confirm", wikitest.ConfirmOf(t, asked, "shop")); err != nil {
 		t.Fatal(err)
 	}
 	if got := wikitest.OpenByID(wk, "bob")[cake.ID]; got == nil || got.List != "shop" || got.Owner != "" {
@@ -121,12 +122,13 @@ func TestTaskInAList(t *testing.T) {
 	if err := set(extra.ID, "list", "private/gifts"); err != nil || wikitest.OpenByID(wk, "alice")[extra.ID].List != "gifts" {
 		t.Errorf("from the Inbox into her private list: %v", err)
 	}
-	// The Inbox's task is shared by filing it into a shared list, and only
-	// when the write says so.
-	if err := set(loose.ID, "list", "shop"); err == nil {
-		t.Error("an Inbox task was shared without saying so")
+	// The Inbox's task is shared by filing it into a shared list, asked
+	// first as a move to another space is.
+	asked = set(loose.ID, "list", "shop")
+	if asked == nil {
+		t.Error("an Inbox task was shared without asking")
 	}
-	if err := set(loose.ID, "list", "shop", "share", true); err != nil {
+	if err := set(loose.ID, "list", "shop", "confirm", wikitest.ConfirmOf(t, asked, "shop")); err != nil {
 		t.Fatal(err)
 	}
 	if got := wikitest.OpenByID(wk, "bob")[loose.ID]; got == nil || got.List != "shop" || got.Owner != "" {
@@ -146,7 +148,7 @@ func TestDeleteListWithoutUsers(t *testing.T) {
 	wk := wikitest.New(t, nil)
 	wikitest.MustList(t, wk, "", "shop", false)
 	milk := wikitest.NewTask(t, wk, "", "Milk", false, "list", "shop")
-	if n, err := wk.DeleteListOp(wiki.Asker{}, "shop", "", false, false, "", ""); err != nil || n != 1 {
+	if n, err := wk.DeleteListOp(wiki.Asker{}, "shop", "", false, "", ""); err != nil || n != 1 {
 		t.Fatalf("delete: %d, %v", n, err)
 	}
 	if got := wikitest.OpenByID(wk, "")[milk.ID]; got == nil || got.List != "" || got.Owner != "" || len(wk.TaskLists(wiki.Asker{})) != 0 {
@@ -161,13 +163,14 @@ func TestShareList(t *testing.T) {
 	wikitest.MustList(t, wk, "alice", "gifts", true)
 	wikitest.MustList(t, wk, "alice", "shop", false)
 	cake := wikitest.NewTask(t, wk, "alice", "Cake", false, "list", "private/gifts")
-	if _, err := wk.ShareListOp(wiki.AsUser("alice"), "shop", "", ""); !wikitest.RefusedWith(err, wiki.RefusedUnchanged) {
+	if _, err := wk.ShareListOp(wiki.AsUser("alice"), "shop", "", "", ""); !wikitest.RefusedWith(err, wiki.RefusedUnchanged) {
 		t.Errorf("a shared list shared: %v", err)
 	}
-	if _, err := wk.ShareListOp(wiki.AsUser("bob"), "private/gifts", "", ""); !wikitest.RefusedWith(err, wiki.RefusedNotFound) {
+	if _, err := wk.ShareListOp(wiki.AsUser("bob"), "private/gifts", "", "", ""); !wikitest.RefusedWith(err, wiki.RefusedNotFound) {
 		t.Errorf("bob shared alice's list: %v", err)
 	}
-	if _, err := wk.ShareListOp(wiki.AsUser("alice"), "private/gifts", "", ""); err != nil {
+	_, asked := wk.ShareListOp(wiki.AsUser("alice"), "private/gifts", "", "", "")
+	if _, err := wk.ShareListOp(wiki.AsUser("alice"), "private/gifts", "", wikitest.AskDigest(t, asked), ""); err != nil {
 		t.Fatal(err)
 	}
 	if l, ok := wk.TaskLists(wiki.AsUser("bob"))["gifts"]; !ok || l.Private() {
@@ -179,7 +182,7 @@ func TestShareList(t *testing.T) {
 	// A name a list of the main space has already: hers stays hers.
 	wikitest.MustList(t, wk, "alice", "wishes", true)
 	wikitest.MustList(t, wk, "bob", "wishes", false)
-	if _, err := wk.ShareListOp(wiki.AsUser("alice"), "private/wishes", "", ""); !wikitest.RefusedWith(err, wiki.RefusedExists) {
+	if _, err := wk.ShareListOp(wiki.AsUser("alice"), "private/wishes", "", "", ""); !wikitest.RefusedWith(err, wiki.RefusedExists) {
 		t.Errorf("shared onto a shared list's name: %v", err)
 	}
 }
@@ -489,10 +492,11 @@ func TestInbox(t *testing.T) {
 	// Filed into a shared list with share, it can be, in the same write.
 	wikitest.MustList(t, wk, "alice", "team", false)
 	set.Set("list", "team")
-	if _, err := wk.UpdateTask(wiki.AsUser("alice"), capture.ID, set, ""); err == nil {
-		t.Error("filed without share")
+	_, asked := wk.UpdateTask(wiki.AsUser("alice"), capture.ID, set, "")
+	if asked == nil {
+		t.Error("filed without asking")
 	}
-	set.Set("share", true)
+	set.Set("confirm", wikitest.ConfirmOf(t, asked, "team"))
 	if _, err := wk.UpdateTask(wiki.AsUser("alice"), capture.ID, set, ""); err != nil {
 		t.Fatal(err)
 	}

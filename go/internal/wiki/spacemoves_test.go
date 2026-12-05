@@ -1,0 +1,255 @@
+package wiki
+
+import (
+	"errors"
+	"strings"
+	"testing"
+	"zonewiki/internal/taskmodel"
+)
+
+// taskMoveWiki: alice (in dev), bob and carol, editors, and vera, a viewer;
+// the spaces garden (alice owns it, bob writes), yard (alice and carol
+// write) and wide (everyone writes); a list in each, board and later in
+// the main space, devboard in dev, and alice's private own.
+func taskMoveWiki(t *testing.T) *Wiki {
+	t.Helper()
+	user := func(name, more string) string {
+		return "[user " + name + "]\npassword = " + HashPassword(name+"-pw") + "\n" + more
+	}
+	wk, _ := configWiki(t, user("alice", "groups = dev\n")+user("bob", "")+user("carol", "")+user("vera", "role = viewer\n"))
+	writeSpace(t, wk, "garden", "members = alice:owns, bob:writes\n")
+	writeSpace(t, wk, "yard", "members = alice:writes, carol:writes\n")
+	writeSpace(t, wk, "wide", "members = everyone:writes\n")
+	for _, l := range []struct{ name, space string }{{"board", ""}, {"later", ""}, {"devboard", "dev"}, {"beds", "garden"}, {"plots", "yard"}, {"all", "wide"}} {
+		if _, err := wk.CreateListOp(AsUser("alice"), l.name, false, false, l.space, ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ownList(t, wk, "alice")
+	return wk
+}
+
+// moveTask: the task id moved to the list to by user, with confirm ("":
+// none); the error the write answers.
+func moveTask(wk *Wiki, user, id, to, confirm string) error {
+	data := JSONObj{}
+	data.Set("list", to)
+	if confirm != "" {
+		data.Set("confirm", confirm)
+	}
+	_, err := wk.UpdateTask(AsUser(user), id, data, "")
+	return err
+}
+
+// question: the question err asks, "" for none.
+func question(err error) string {
+	var ask *AskError
+	if errors.As(err, &ask) {
+		return ask.Text()
+	}
+	return ""
+}
+
+// A task moved to a list of another space is asked first, in the page
+// question's words: who no longer sees it, who sees it for the first time,
+// or that the same people see it there; into and out of a personal space,
+// from the main space to a made one and back. A move within a space asks
+// nothing, and a shared task never goes private.
+func TestATaskMovedToAnotherSpaceIsAskedFirst(t *testing.T) {
+	wk := taskMoveWiki(t)
+	for _, c := range []struct{ from, to, want string }{
+		{"board", "garden/beds", "carol and vera will no longer see “Sow”, moved out of the main space: in garden, alice and bob see it."},
+		{"garden/beds", "board", "“Sow” will be seen by everyone and admins (the main space). Now alice and bob see it. New to it: carol and vera."},
+		{"garden/beds", "yard/plots", "bob will no longer see “Sow”, moved out of garden, and carol will: in yard, alice and carol see it."},
+		{"board", "wide/all", "“Sow” moves to wide, and the same people see it there: everyone sees it, as everyone and admins see it now."},
+		{"private/own", "board", "“Sow” will be seen by everyone and admins (the main space). Now alice sees it. New to it: bob, carol and vera."},
+		{"board", "dev/devboard", "bob, carol and vera will no longer see “Sow”, moved out of the main space: in dev, @dev sees it."},
+	} {
+		task := newTestTask(t, wk, "alice", "Sow", false, "list", c.from)
+		if got := question(moveTask(wk, "alice", task.ID, c.to, "")); got != c.want {
+			t.Errorf("%s → %s asks:\n  %q\nwant\n  %q", c.from, c.to, got, c.want)
+		}
+		if openByID(wk, "alice")[task.ID].List != ParseListAddress(c.from).Name {
+			t.Errorf("%s → %s moved without its yes", c.from, c.to)
+		}
+	}
+	task := newTestTask(t, wk, "alice", "Sow", false, "list", "board")
+	if err := moveTask(wk, "alice", task.ID, "later", ""); err != nil {
+		t.Errorf("within the main space: %v", err)
+	}
+	if err := moveTask(wk, "alice", task.ID, "private/own", ""); question(err) != "" || err == nil {
+		t.Errorf("a shared task into a private list: %v", err)
+	}
+}
+
+// The yes moves it, by whoever writes in both spaces: bob, who neither made
+// the task nor owns a space, moves alice's task out of garden to fewer
+// people. A yes is to the move it was given for: not to another task's,
+// not to another list's, not once a member list changed since.
+func TestAYesIsToTheMoveItAnswers(t *testing.T) {
+	wk := taskMoveWiki(t)
+	one := newTestTask(t, wk, "alice", "Sow", false, "list", "garden/beds")
+	two := newTestTask(t, wk, "alice", "Reap", false, "list", "garden/beds")
+	yes := confirmOf(t, moveTask(wk, "bob", one.ID, "board", ""), "board")
+	if err := moveTask(wk, "bob", two.ID, "board", yes); question(err) == "" {
+		t.Errorf("one task's yes moved another: %v", err)
+	}
+	if err := moveTask(wk, "bob", one.ID, "later", strings.Replace(yes, "board#", "later#", 1)); question(err) == "" {
+		t.Errorf("a yes to board moved it to later: %v", err)
+	}
+	writeSpace(t, wk, "garden", "members = alice:owns, bob:writes, carol:writes\n")
+	if err := moveTask(wk, "bob", one.ID, "board", yes); question(err) == "" {
+		t.Errorf("a yes from before carol joined moved it: %v", err)
+	}
+	yes = confirmOf(t, moveTask(wk, "bob", one.ID, "board", ""), "board")
+	if err := moveTask(wk, "bob", one.ID, "board", yes); err != nil {
+		t.Fatal(err)
+	}
+	if got := openByID(wk, "carol")[one.ID]; got == nil || got.List != "board" || got.Owner != taskmodel.SharedOwner {
+		t.Errorf("after the yes: %+v", got)
+	}
+}
+
+// A move between spaces is a write of its own: one that also changes the
+// task's comments is refused, so nothing the space it leaves holds of it
+// is changed by the write that takes it out.
+func TestAMoveBetweenSpacesChangesNoComments(t *testing.T) {
+	wk := taskMoveWiki(t)
+	task := newTestTask(t, wk, "alice", "Sow", false, "list", "garden/beds")
+	if _, err := wk.AddComment(AsUser("alice"), task.ID, "Soak them first", "Comment"); err != nil {
+		t.Fatal(err)
+	}
+	yes := confirmOf(t, moveTask(wk, "alice", task.ID, "board", ""), "board")
+	data := JSONObj{}
+	data.Set("list", "board")
+	data.Set("confirm", yes)
+	data.Set("comments", []any{})
+	if _, err := wk.UpdateTask(AsUser("alice"), task.ID, data, ""); !refusedWith(err, RefusedInvalid) {
+		t.Errorf("moved and its comments changed in one write: %v", err)
+	}
+	if got := openByID(wk, "alice")[task.ID]; got.List != "beds" || len(got.Comments) != 1 {
+		t.Errorf("after the refusal: %+v", got)
+	}
+}
+
+// Where a task may go says nothing of the spaces the mover isn't in: a
+// list of one is no list, as one of a space that doesn't exist, with a yes
+// or without. A viewer, who writes nowhere, moves nothing.
+func TestAMoveIntoASpaceTheMoverOnlyReadsIsToNoList(t *testing.T) {
+	wk := taskMoveWiki(t)
+	task := newTestTask(t, wk, "alice", "Sow", false, "list", "garden/beds")
+	var said []string
+	for _, to := range []string{"yard/plots", "dev/devboard", "nowhere/plots"} {
+		for _, confirm := range []string{"", to + "#000000000000"} {
+			err := moveTask(wk, "bob", task.ID, to, confirm)
+			rf, ok := RefusalOf(err)
+			if !ok || rf.Kind != RefusedNotFound && rf.Kind != RefusedInvalid {
+				t.Errorf("bob → %s: %v", to, err)
+				continue
+			}
+			said = append(said, strings.Replace(rf.Text(), to, "X", 1))
+		}
+	}
+	for _, s := range said[1:] {
+		if s != said[0] {
+			t.Errorf("the answers differ: %q", said)
+			break
+		}
+	}
+	if err := moveTask(wk, "vera", task.ID, "board", ""); err == nil || question(err) != "" {
+		t.Errorf("vera moved it, or was asked: %v", err)
+	}
+}
+
+// Without users there is one space: nothing to ask.
+func TestWithoutUsersAMoveAsksNothing(t *testing.T) {
+	wk := testWiki(t, nil)
+	mustList(t, wk, "", "board", false)
+	mustList(t, wk, "", "later", false)
+	task := newTestTask(t, wk, "", "Sow", false, "list", "board")
+	if err := moveTask(wk, "", task.ID, "later", ""); err != nil {
+		t.Error(err)
+	}
+}
+
+// A list moves to another space as a task does: asked first with who
+// gains and who loses it, by who manages it; its yes is to the list and the
+// tasks it takes along, so one more task asks again. Make shared… (out of
+// the personal space) and Delete… into a list of another space ask the
+// same.
+func TestAListMovedToAnotherSpaceIsAskedFirst(t *testing.T) {
+	wk := taskMoveWiki(t)
+	newTestTask(t, wk, "alice", "Sow", false, "list", "garden/beds")
+	_, err := wk.SetListPlaceOp(AsUser("alice"), "garden/beds", "", "")
+	if want := "the list “beds” will be seen by everyone and admins (the main space). Now alice and bob see it. New to it: carol and vera."; question(err) != want {
+		t.Errorf("the list's move asks %q", question(err))
+	}
+	yes := askDigest(t, err)
+	newTestTask(t, wk, "bob", "Reap", false, "list", "garden/beds")
+	if _, err := wk.SetListPlaceOp(AsUser("alice"), "garden/beds", "", yes); question(err) == "" {
+		t.Errorf("a yes from before a task came moved the list: %v", err)
+	}
+	_, err = wk.SetListPlaceOp(AsUser("alice"), "garden/beds", "", "")
+	if ref, err := wk.SetListPlaceOp(AsUser("alice"), "garden/beds", "", askDigest(t, err)); err != nil || ref != "beds" {
+		t.Fatalf("moved: %q, %v", ref, err)
+	}
+	if got := len(wk.TaskFiles.Open(AsUser("carol"))); got != 2 {
+		t.Errorf("carol sees %d tasks", got)
+	}
+
+	mustList(t, wk, "alice", "mine", true)
+	newTestTask(t, wk, "alice", "Mine", false, "list", "private/mine")
+	_, err = wk.ShareListOp(AsUser("alice"), "private/mine", "yard", "", "")
+	if want := "the list “mine” will be seen by alice and carol (yard). Now alice sees it. New to it: carol."; question(err) != want {
+		t.Errorf("Make shared… asks %q", question(err))
+	}
+	if _, err := wk.ShareListOp(AsUser("alice"), "private/mine", "yard", askDigest(t, err), ""); err != nil {
+		t.Fatal(err)
+	}
+
+	_, err = wk.DeleteListOp(AsUser("alice"), "yard/mine", "board", false, "", "")
+	if want := "every task of “mine” will be seen by everyone and admins (the main space). Now alice and carol see it. New to it: bob and vera."; question(err) != want {
+		t.Errorf("Delete… into the main space asks %q", question(err))
+	}
+	if _, err := wk.DeleteListOp(AsUser("alice"), "yard/mine", "board", false, askDigest(t, err), ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := wk.DeleteListOp(AsUser("alice"), "later", "board", false, "", ""); err != nil {
+		t.Errorf("Delete… within the main space: %v", err)
+	}
+}
+
+// A list goes only where who moves it writes: a space they aren't in is
+// refused as one that doesn't exist.
+func TestAListGoesOnlyWhereItsMoverWrites(t *testing.T) {
+	wk := taskMoveWiki(t)
+	writeSpace(t, wk, "garden", "members = alice:owns, bob:owns\n")
+	_, read := wk.SetListPlaceOp(AsUser("bob"), "garden/beds", "yard", "")
+	_, out := wk.SetListPlaceOp(AsUser("bob"), "garden/beds", "nowhere", "")
+	rr, ok1 := RefusalOf(read)
+	ro, ok2 := RefusalOf(out)
+	if !ok1 || !ok2 || strings.Replace(rr.Text(), "yard", "X", 1) != strings.Replace(ro.Text(), "nowhere", "X", 1) || rr.Kind != ro.Kind {
+		t.Errorf("into yard, which bob isn't in: %v; into nowhere, which isn't there: %v", read, out)
+	}
+}
+
+// An undo that would put a task back into another space is refused: a
+// move between spaces is asked first, which an undo can't.
+func TestAnUndoMovesNoTaskBetweenSpaces(t *testing.T) {
+	wk := importOpWiki(t)
+	if _, err := wk.CreateListOp(AsUser("alice"), "devboard", false, false, "dev", ""); err != nil {
+		t.Fatal(err)
+	}
+	mustList(t, wk, "alice", "board", false)
+	task := newTestTask(t, wk, "alice", "Sow", false, "list", "board")
+	yes := confirmOf(t, moveTask(wk, "alice", task.ID, "dev/devboard", ""), "dev/devboard")
+	if err := moveTask(wk, "alice", task.ID, "dev/devboard", yes); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := wk.UndoChangesOp(AsUser("alice"), []string{headSHA(t, wk)}, "", nil); err == nil || !strings.Contains(err.Error(), "another space") {
+		t.Errorf("the move undone: %v", err)
+	}
+	if got := openByID(wk, "alice")[task.ID]; got.List != "devboard" {
+		t.Errorf("after the undo: %+v", got)
+	}
+}

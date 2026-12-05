@@ -9,12 +9,9 @@ const (
 	msgListMineNotInOrder message = "Only an open task that is in My tasks has a place in its order"
 )
 
-// A write that would make private tasks shared, or move a shared task out
-// of the shared lists (shareNeeded, ErrSharedListed, errSharedStays).
+// A write that would move a shared task out of the shared lists
+// (ErrSharedListed, errSharedStays).
 const (
-	msgListShareNeeded      message = "%s would be shared: who is in the space of its list will see it. Say so to go on (share)"
-	msgShareTheTask         message = "The task"
-	msgShareTheTasksOf      message = "The tasks of #%s"
 	msgListSharedTaskListed message = "A shared task is always in a list: move it to another shared list"
 	msgListSharedTaskStays  message = "A shared task stays shared: others have seen it. Make a new task in your private list and copy the text"
 )
@@ -62,13 +59,10 @@ const (
 	msgListsChanged         message = "The lists have changed since. Reload and try again."
 )
 
-// Deleting a list (ListDeleteAsked, PlanListDelete, deleteNarrows).
+// Deleting a list (ListDeleteAsked, PlanListDelete, listDeleteTarget).
 const (
 	msgListDeleteSameTarget  message = "Move its tasks to another list"
 	msgListDeleteNeedsTarget message = "With users a shared task is always in a list: name the list the tasks of #%s go to"
-	msgListDeleteNarrows     message = "%s would no longer see the tasks of #%s: #%s is for fewer people. Only who made a task, or an admin, moves it there: move them to a list as wide"
-	msgListDeleteAsk         message = "%s assigned to %s, who don't see #%s. The tasks keep their names and count as unassigned there, to hand on; for them again, they are theirs as before. Delete again to go on."
-	msgListDeleteAskOne      message = "%s assigned to %s, who doesn't see #%s. The tasks keep their names and count as unassigned there, to hand on; for them again, they are theirs as before. Delete again to go on."
 )
 
 // Sharing a private list (ShareListOp).
@@ -89,18 +83,7 @@ const (
 	msgListPlaceUnchanged message = "#%s is %s's already"
 	msgListPlaceGeneral   message = "#general stays in its place: move its tasks to another list instead"
 	msgListPlaceTaken     message = "There is a list #%s in %s already. To make the two one, delete this one and move its tasks there."
-	msgListPlaceAsk       message = "%s assigned to %s, who will no longer see the list. The tasks keep their names and count as unassigned here, to hand on; in the space again, they are theirs as before. Save again to go on."
 	msgListPlaceGroup     message = "the space %s"
-)
-
-// The open tasks that would be given to someone who doesn't see where
-// they go (outsideTasks), one or more, of a list or here: the start of
-// msgListDeleteAsk and msgListPlaceAsk.
-const (
-	msgOutsideTasksOne message = "1 open task %s is"
-	msgOutsideTasks    message = "%d open tasks %s are"
-	msgOutsideOfList   message = "of #%s"
-	msgOutsideHere     message = "here"
 )
 
 // Following a list (FollowListOp).

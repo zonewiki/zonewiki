@@ -154,10 +154,11 @@ func TestPrivateTaskMovesAndCompletes(t *testing.T) {
 	}
 	shared := wiki.JSONObj{}
 	shared.Set("list", wikitest.TeamList(t, wk, "alice"))
-	if _, err := wk.UpdateTask(wiki.AsUser("alice"), open[0].ID, shared, ""); err == nil {
-		t.Fatal("shared without saying so")
+	_, asked := wk.UpdateTask(wiki.AsUser("alice"), open[0].ID, shared, "")
+	if asked == nil {
+		t.Fatal("shared without asking")
 	}
-	shared.Set("share", true)
+	shared.Set("confirm", wikitest.ConfirmOf(t, asked, "team"))
 	if _, err := wk.UpdateTask(wiki.AsUser("alice"), open[0].ID, shared, ""); err != nil {
 		t.Fatal(err)
 	}
@@ -185,7 +186,8 @@ func TestReadsSeeAMovingTask(t *testing.T) {
 			for _, id := range ids {
 				data := wiki.JSONObj{}
 				data.Set("list", "team")
-				data.Set("share", true)
+				_, asked := wk.UpdateTask(wiki.AsUser("alice"), id, data, "")
+				data.Set("confirm", wikitest.ConfirmOf(t, asked, "team"))
 				if _, err := wk.UpdateTask(wiki.AsUser("alice"), id, data, ""); err != nil {
 					t.Error(err)
 					return
@@ -291,7 +293,8 @@ func TestASharedTaskStaysShared(t *testing.T) {
 	}
 	shared := wiki.JSONObj{}
 	shared.Set("list", "team")
-	shared.Set("share", true)
+	_, asked := wk.UpdateTask(wiki.AsUser("alice"), mine.ID, shared, "")
+	shared.Set("confirm", wikitest.ConfirmOf(t, asked, "team"))
 	got, err := wk.UpdateTask(wiki.AsUser("alice"), mine.ID, shared, "")
 	if err != nil {
 		t.Fatal(err)

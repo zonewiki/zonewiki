@@ -256,7 +256,7 @@ func TestAListDeletesPlanWritesNothing(t *testing.T) {
 		wk.TaskFiles.Unlock()
 		t.Fatalf("asked: %+v, %+v, %v", l, target, err)
 	}
-	plan, err := wk.PlanListDelete(alice, l, target, false, false, "")
+	plan, err := wk.PlanListDelete(alice, l, target, false, "")
 	if err != nil {
 		wk.TaskFiles.Unlock()
 		t.Fatal(err)
@@ -308,16 +308,16 @@ func TestDeleteList(t *testing.T) {
 	if err := wk.PinListOp(AsUser("bob"), "shop", "1"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := wk.DeleteListOp(AsUser("alice"), "shop", "private/gifts", false, false, "", ""); err == nil {
+	if _, err := wk.DeleteListOp(AsUser("alice"), "shop", "private/gifts", false, "", ""); err == nil {
 		t.Error("shared tasks moved into a private list")
 	}
-	if _, err := wk.DeleteListOp(AsUser("alice"), "shop", "shop", false, false, "", ""); err == nil {
+	if _, err := wk.DeleteListOp(AsUser("alice"), "shop", "shop", false, "", ""); err == nil {
 		t.Error("moved into itself")
 	}
-	if _, err := wk.DeleteListOp(AsUser("bob"), "private/gifts", "", true, false, "", ""); !refusedWith(err, RefusedNotFound) {
+	if _, err := wk.DeleteListOp(AsUser("bob"), "private/gifts", "", false, "", ""); !refusedWith(err, RefusedNotFound) {
 		t.Errorf("bob deleted alice's list: %v", err)
 	}
-	if n, err := wk.DeleteListOp(AsUser("alice"), "shop", "market", false, false, "", ""); err != nil || n != 1 {
+	if n, err := wk.DeleteListOp(AsUser("alice"), "shop", "market", false, "", ""); err != nil || n != 1 {
 		t.Fatalf("delete: %d, %v", n, err)
 	}
 	if _, ok := wk.TaskLists(AsUser("alice"))["shop"]; ok || openByID(wk, "bob")[milk.ID].List != "market" {
@@ -327,14 +327,14 @@ func TestDeleteList(t *testing.T) {
 		t.Errorf("bob still pins it: %v", refsOf(got))
 	}
 	// Her private list: to another of hers, no question.
-	if _, err := wk.DeleteListOp(AsUser("alice"), "private/gifts", "private/wishes", false, false, "", ""); err != nil {
+	if _, err := wk.DeleteListOp(AsUser("alice"), "private/gifts", "private/wishes", false, "", ""); err != nil {
 		t.Fatal(err)
 	}
 	if got := openByID(wk, "alice")[cake.ID]; got.List != "wishes" || got.Owner != "alice" {
 		t.Errorf("cake %+v", got)
 	}
 	// To no list: her Inbox. Its tasks stay hers alone, share or not.
-	if _, err := wk.DeleteListOp(AsUser("alice"), "private/wishes", "", false, false, "", ""); err != nil {
+	if _, err := wk.DeleteListOp(AsUser("alice"), "private/wishes", "", false, "", ""); err != nil {
 		t.Fatal(err)
 	}
 	if got := openByID(wk, "alice")[cake.ID]; got == nil || got.List != "" || got.Owner != "alice" || openByID(wk, "bob")[cake.ID] != nil {
@@ -346,13 +346,15 @@ func TestDeleteList(t *testing.T) {
 	if _, ok := wk.TaskLists(AsUser("alice"))["private/wishes"]; ok {
 		t.Error("wishes is still there")
 	}
-	// A private list's tasks into a shared one: only when the delete says share.
+	// A private list's tasks into a shared one: asked first, as a move to
+	// another space is, and made with the yes to the question.
 	mustList(t, wk, "alice", "plans", true)
 	plan := newTestTask(t, wk, "alice", "Plan", false, "list", "private/plans")
-	if _, err := wk.DeleteListOp(AsUser("alice"), "private/plans", "market", false, false, "", ""); err == nil {
-		t.Fatal("private tasks shared without saying so")
+	_, asked := wk.DeleteListOp(AsUser("alice"), "private/plans", "market", false, "", "")
+	if asked == nil {
+		t.Fatal("private tasks shared without asking")
 	}
-	if _, err := wk.DeleteListOp(AsUser("alice"), "private/plans", "market", true, false, "", ""); err != nil {
+	if _, err := wk.DeleteListOp(AsUser("alice"), "private/plans", "market", false, askDigest(t, asked), ""); err != nil {
 		t.Fatal(err)
 	}
 	if got := openByID(wk, "bob")[plan.ID]; got == nil || got.List != "market" || got.Owner != "" || got.History[len(got.History)-2].Event != "shared" || got.Assignee != "alice" {
@@ -361,7 +363,7 @@ func TestDeleteList(t *testing.T) {
 	// A shared list with no list named, by who made it (bob, who didn't,
 	// manages none of the main space's lists in a wiki without an admin):
 	// its tasks go to #general, made for them.
-	if n, err := wk.DeleteListOp(AsUser("alice"), "market", "", false, false, "", ""); err != nil || n != 2 {
+	if n, err := wk.DeleteListOp(AsUser("alice"), "market", "", false, "", ""); err != nil || n != 2 {
 		t.Fatalf("delete market: %d, %v", n, err)
 	}
 	if l, ok := wk.TaskLists(AsUser("alice"))[GeneralListName]; !ok || l.Private() {
@@ -375,15 +377,15 @@ func TestDeleteList(t *testing.T) {
 	// #general itself, while it has tasks, needs a list named; another takes
 	// them. It has no owners of its own: it is the main space's owners',
 	// whose first list makes the admins so (admins:owns).
-	if _, err := wk.DeleteListOp(AsUser("alice"), GeneralListName, "team", false, false, "", ""); !refusedWith(err, RefusedReadOnly) {
+	if _, err := wk.DeleteListOp(AsUser("alice"), GeneralListName, "team", false, "", ""); !refusedWith(err, RefusedReadOnly) {
 		t.Errorf("#general deleted by who owns no space: %v", err)
 	}
 	wk.Settings().Users["alice"].Role = RoleAdmin
-	if _, err := wk.DeleteListOp(AsUser("alice"), GeneralListName, "", false, false, "", ""); !refusedWith(err, RefusedInvalid) {
+	if _, err := wk.DeleteListOp(AsUser("alice"), GeneralListName, "", false, "", ""); !refusedWith(err, RefusedInvalid) {
 		t.Errorf("#general deleted into itself: %v", err)
 	}
 	mustList(t, wk, "alice", "team", false)
-	if _, err := wk.DeleteListOp(AsUser("alice"), GeneralListName, "team", false, false, "", ""); err != nil {
+	if _, err := wk.DeleteListOp(AsUser("alice"), GeneralListName, "team", false, "", ""); err != nil {
 		t.Fatal(err)
 	}
 	if got := openByID(wk, "bob")[milk.ID]; got.List != "team" {
@@ -391,7 +393,7 @@ func TestDeleteList(t *testing.T) {
 	}
 	// An empty #general goes without a list named.
 	makeGeneral(t, wk, taskmodel.SharedOwner)
-	if _, err := wk.DeleteListOp(AsUser("alice"), GeneralListName, "", false, false, "", ""); err != nil {
+	if _, err := wk.DeleteListOp(AsUser("alice"), GeneralListName, "", false, "", ""); err != nil {
 		t.Errorf("an empty #general: %v", err)
 	}
 }

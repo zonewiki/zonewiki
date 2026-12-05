@@ -7,6 +7,7 @@ package wiki
 // made to both. The external tests (package wiki_test) use wikitest's.
 
 import (
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -172,6 +173,29 @@ func mustList(t *testing.T, wk *Wiki, user, name string, private bool) string {
 		t.Fatal(err)
 	}
 	return ref
+}
+
+// confirmOf: the yes to the question err asks of a move to the name to, as a
+// door sends it back; fails where err asks nothing.
+func confirmOf(t *testing.T, err error, to string) string {
+	t.Helper()
+	var ask *AskError
+	if !errors.As(err, &ask) {
+		t.Fatalf("asked nothing: %v", err)
+	}
+	return ask.Confirm(to)
+}
+
+// askDigest: the digest of the question err asks (an AskError: a move to
+// another space), as an operation is given its yes; fails where err asks
+// nothing.
+func askDigest(t *testing.T, err error) string {
+	t.Helper()
+	var ask *AskError
+	if !errors.As(err, &ask) {
+		t.Fatalf("asked nothing: %v", err)
+	}
+	return ask.Digest()
 }
 
 func refusedWith(err error, kind Refusal) bool {
