@@ -1714,3 +1714,42 @@ func TestAMoveWithAGuideComesBackForNoOneButWhoWritesIt(t *testing.T) {
 		t.Error("restored in part")
 	}
 }
+
+// A page that moves to another space shows the lists it showed: its
+// embeds' plain names that named a list of the space it leaves become that
+// list's address (dev/todo, main/todo, private/jam); a name no list had,
+// an address with its space, a link and code stay. One page's move, a
+// folder's and one out of a personal space alike.
+func TestAMovedPageKeepsItsLists(t *testing.T) {
+	wk := importOpWiki(t)
+	alice := AsUser("alice")
+	mustList(t, wk, "alice", "todo", false)
+	mustList(t, wk, "alice", "jam", true)
+	for _, name := range []string{"todo", "board"} {
+		if _, err := wk.CreateListOp(alice, name, false, false, "dev", ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+	plan := "# Plan\n\n[[tasks: list=todo]] [[tasks: list=Board view=open]] [[tasks: list=gone]] [[tasks: list=main/todo]]\n\n" +
+		"[go](/tasks?list=todo) `[[tasks: list=todo]]`\n"
+	writeWikiFiles(t, wk, "Pages", "spaces/dev/plan.md", plan, "notes/a.md", "# A\n\n[[tasks: list=todo]]\n",
+		"spaces/~alice/mine.md", "# Mine\n\n[[tasks: list=jam]] [[tasks: list=todo]]\n")
+	for _, m := range [][2]string{{"spaces/dev/plan", "plan"}, {"spaces/~alice/mine", "mine"}} {
+		if _, _, err := wk.RenamePageOp(alice, m[0], m[1], "", yesTo(wk, alice, m[0], m[1])); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, _, _, err := wk.MoveFolderOp(alice, "notes", "spaces/dev/notes", "", folderYes(wk, alice, "notes", "spaces/dev/notes")); err != nil {
+		t.Fatal(err)
+	}
+	for slug, want := range map[string]string{
+		"plan.md": "# Plan\n\n[[tasks: list=dev/todo]] [[tasks: list=dev/board view=open]] [[tasks: list=gone]] [[tasks: list=main/todo]]\n\n" +
+			"[go](/tasks?list=todo) `[[tasks: list=todo]]`\n",
+		"mine.md":               "# Mine\n\n[[tasks: list=private/jam]] [[tasks: list=todo]]\n",
+		"spaces/dev/notes/a.md": "# A\n\n[[tasks: list=main/todo]]\n",
+	} {
+		if got := fileText(t, filepath.Join(wk.Cfg.Data, slug)); got != want {
+			t.Errorf("%s reads:\n%s", slug, got)
+		}
+	}
+}

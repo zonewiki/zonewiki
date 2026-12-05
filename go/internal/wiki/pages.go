@@ -1947,10 +1947,10 @@ func movedPageFailed(err error, files []fileWrite, paths map[string]string) erro
 // movedText: what a move (moveWithLinks) writes of the page p: its links
 // to the pages moved re-based, where every reader of where it is now sees
 // where they went (into; a guide the mover doesn't write keeps its own),
-// and for a page that moves, its links to the uploads it takes along
-// pointing at their copies (plan, takenText): a write that must not fail
-// then, or the page would show files of the space it left. ok false: it
-// stays as it is.
+// and for a page that moves, its lists kept (listsKept) and its links to
+// the uploads it takes along pointing at their copies (plan, takenText): a
+// write that must not fail then, or the page would show lists or files of
+// the space it left. ok false: it stays as it is.
 func (wk *Wiki) movedText(user Asker, p PageFile, moves, paths map[string]string, into func(Place) bool, plan uploadPlan) (fileWrite, bool, error) {
 	newSlug, path := p.Slug, p.Path
 	n, moving := moves[p.Slug]
@@ -1958,7 +1958,7 @@ func (wk *Wiki) movedText(user Asker, p PageFile, moves, paths map[string]string
 		newSlug, path = n, paths[n]
 	}
 	rebase := into(wk.PlaceOf(newSlug)) && (moving || !wk.guideRefused(user, p.Slug))
-	if !rebase && (!moving || len(plan.names[p.Slug]) == 0) {
+	if !rebase && !moving {
 		return fileWrite{}, false, nil
 	}
 	content, err := ReadText(p.Path)
@@ -1971,12 +1971,36 @@ func (wk *Wiki) movedText(user Asker, p PageFile, moves, paths map[string]string
 	}
 	f := fileWrite{path: path, mayFail: true}
 	if moving {
-		if t := takenText(plan, p.Slug, wk.PlaceOf(p.Slug), wk.PlaceOf(newSlug), text); t != text {
+		if t := takenText(plan, p.Slug, wk.PlaceOf(p.Slug), wk.PlaceOf(newSlug), wk.listsKept(text, p.Slug, newSlug)); t != text {
 			text, f.mayFail = t, false
 		}
 	}
 	f.text = &text
 	return f, text != content, nil
+}
+
+// listsKept: the text of a page that moves from slug to newSlug, so that
+// it shows the lists it showed: where the space whose lists a plain name
+// means changes (listsHome), an embed's plain name ([[tasks: list=todo]])
+// that named a list of the space it leaves becomes that list's address as
+// the space it enters writes it (ListRefOn: main/todo, dev/todo; a
+// personal space's private/todo, right for its user, who alone moves a
+// page out of it). A name that named no list, an address with its space
+// (read alike in every space) and a link's (read where there is no page)
+// stay, and so does code (rewriteListRefs).
+func (wk *Wiki) listsKept(text, slug, newSlug string) string {
+	from, to := wk.listsHome(slug), wk.listsHome(newSlug)
+	if from == to {
+		return text
+	}
+	reg := wk.TaskFiles.ReadLists(from)
+	return rewriteListRefs(text, from, func(ref string, _ Owner, link bool) string {
+		a := ParseListAddress(ref)
+		if link || a.Space != "" || reg.Find(a.Name) == nil {
+			return ref
+		}
+		return ListRefOn(from, a.Name, to)
+	})
 }
 
 // FolderChoice: a folder as a field suggests it: its path, and for the
