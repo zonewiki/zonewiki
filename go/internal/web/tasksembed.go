@@ -440,7 +440,7 @@ func (sv *Server) setAllTasksParams(user asker.Asker, was string, set map[string
 	if err != nil {
 		return err
 	}
-	return sv.wk.CommitLists(user, "Change the settings of All tasks", path)
+	return sv.wk.CommitLists(user, wiki.AllSettingsChanged.Say(), path)
 }
 
 // setEmbedParamsOp changes the params of the index-th [[tasks: …]] of the
