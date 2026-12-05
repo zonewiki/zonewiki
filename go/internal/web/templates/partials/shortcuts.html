@@ -144,8 +144,7 @@
         <dl>
           <dt><kbd>Ctrl+Enter</kbd> <kbd>Ctrl+S</kbd></dt><dd>Save (task or comment)</dd>
           <dt><kbd>Tab</kbd></dt><dd>Next field</dd>
-          <dt><kbd>Enter</kbd></dt><dd>In Tags{{if .Users}}, Assignee{{end}}: a chip</dd>
-          <dt><kbd>#word</kbd></dt><dd>In a new title: a tag (the list: List)</dd>
+          <dt><kbd>Enter</kbd></dt><dd>In Tags{{if .Users}}, Assignee{{end}}: a chip; #word in a title: a tag</dd>
           <dt><kbd>Alt+C</kbd></dt><dd>Write a comment</dd>
           <dt><kbd>F2</kbd></dt><dd>Preview the description</dd>
           <dt><kbd>Esc</kbd></dt><dd>Cancel</dd>
@@ -158,7 +157,7 @@
           <dt><kbd>"a phrase"</kbd></dt><dd>Words in this order</dd>
           <dt><kbd>-word</kbd> <kbd>-"phrase"</kbd></dt><dd>Leave out</dd>
           <dt><kbd>#tag</kbd> <kbd>-#tag</kbd></dt><dd>Only / not this tag</dd>
-          <dt><kbd>edited:2026-09</kbd></dt><dd>Edited that year, month or day</dd>
+          <dt><kbd>edited:2026-09</kbd></dt><dd>Edited in that time</dd>
           <dt><kbd>after:</kbd> <kbd>before:</kbd></dt><dd>Edited from / before</dd>
           {{- /* is:page/task/note/open/done, in:main/private/<space>: one row, so the sheet fits a laptop's screen */}}
           <dt><kbd>is:task</kbd> <kbd>is:open</kbd>{{if .Users}} <kbd>in:<i>space</i></kbd>{{end}}</dt><dd>Only a kind, a task's status{{if .Users}}, a place{{end}}</dd>
