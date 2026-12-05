@@ -945,7 +945,7 @@ func (wk *Wiki) StraySpaces() []string {
 	entries, _ := os.ReadDir(filepath.Join(wk.Cfg.Data, SpacesFolder()))
 	var stray []string
 	for _, e := range entries {
-		if strings.HasPrefix(e.Name(), ".") || userMarked(e.Name()) {
+		if strings.HasPrefix(e.Name(), ".") || !InSpaceFolder(SpaceFolder(e.Name())) {
 			continue
 		}
 		if !e.IsDir() || len(wk.PlaceSeers(wk.PlaceOf(SpaceFolder(e.Name())+"/x"))) == 0 {

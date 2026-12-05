@@ -515,7 +515,7 @@ func (wk *Wiki) spacesEntries() (entries []string) {
 		for _, e := range inside {
 			switch {
 			case emptyFolder(filepath.Join(dir, e.Name())):
-			case e.IsDir() && usersEntry(e.Name()):
+			case e.IsDir() && holdsFolders(top.Name()+"/"+e.Name()):
 				users, _ := os.ReadDir(filepath.Join(dir, e.Name()))
 				for _, u := range users {
 					if !emptyFolder(filepath.Join(dir, e.Name(), u.Name())) {
@@ -722,7 +722,8 @@ func (wk *Wiki) readJournalFile(path string) (*spacesMove, error) {
 	m := &spacesMove{}
 	err = json.Unmarshal(b, m)
 	for _, f := range m.Folders {
-		named := placeFolderShaped(f.To) && filepath.IsLocal(f.From)
+		_, placed := FolderOwner(f.To) // a user's folder or a made space's, as the task store reads one back
+		named := placed && filepath.IsLocal(f.From)
 		if err == nil && !named {
 			err = fmt.Errorf("it moves %q to %q", f.From, f.To)
 		}

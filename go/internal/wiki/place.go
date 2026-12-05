@@ -815,13 +815,6 @@ func FolderOwner(folder string) (Owner, bool) {
 	return taskmodel.SharedOwner, false
 }
 
-// placeFolderShaped: folder (relative to the wiki) has the shape of a
-// user's folder (spaces/~/<name>) or a made space's (spaces/<name>), the
-// names unchecked: for what reads a folder back from a file it wrote.
-func placeFolderShaped(folder string) bool {
-	return InUserFolder(folder) && strings.Count(folder, "/") == 2 || InSpaceFolder(folder) && strings.Count(folder, "/") == 1
-}
-
 // StrayPrivate: what lies in spaces/~/ outside every user's folder (seen
 // by no one), and in spaces/ under a name starting with "~" but the users'
 // folder, for a warning at start: the folder of a user who was removed, a
@@ -847,13 +840,6 @@ func (wk *Wiki) StrayPrivate() []string {
 	}
 	return stray
 }
-
-// userMarked: name, an entry of spaces/, is the users' folder or spelled
-// as one would have been before it (a "~" first): no made space's.
-func userMarked(name string) bool { return strings.HasPrefix(name, userMark) }
-
-// usersEntry: name, an entry of spaces/, is the users' folder (spaces/~).
-func usersEntry(name string) bool { return name == userMark }
 
 // folderUser: the user whose folder rel is (spaces/~/<name> exactly,
 // spaces in any case, the rest as spelled), the name unchecked; ok false

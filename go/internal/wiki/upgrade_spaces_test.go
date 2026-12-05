@@ -2019,3 +2019,21 @@ func TestMoveToSpacesLogsWhatItMoved(t *testing.T) {
 		})
 	}
 }
+
+// TestAJournalMovesOnlyIntoAPlacesFolder: a journal read back moves a
+// folder only to a user's folder (spaces/~/alice) or a made space's
+// (spaces/dev), never below one, to the users' folders' spelling before
+// spaces/~/ (spaces/~alice) or to spaces/~ itself.
+func TestAJournalMovesOnlyIntoAPlacesFolder(t *testing.T) {
+	t.Parallel()
+	wk, file := new(Wiki), filepath.Join(t.TempDir(), "journal") // what it reads is the file alone
+	for to, ok := range map[string]bool{"spaces/~/alice": true, "spaces/dev": true, "spaces/~alice": false, "spaces/~": false,
+		"spaces/~/alice/x": false, "spaces/dev/x": false, "spaces/~/": false, "private/alice": false} {
+		if err := os.WriteFile(file, []byte(`{"folders": [{"from": "private/alice", "to": "`+to+`"}]}`), 0o666); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := wk.readJournalFile(file); (err == nil) != ok {
+			t.Errorf("%s: %v", to, err)
+		}
+	}
+}
