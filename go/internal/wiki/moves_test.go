@@ -1532,3 +1532,145 @@ func TestALinkThatCantBeRepointedIsToldOnlyWhereTheMoverSees(t *testing.T) {
 		}
 	}
 }
+
+// moveBackWiki: a wiki with git: alice in dev and ops, carol in dev, bob
+// in ops, erin a viewer in ops (who only reads there); ops's folder
+// recipes (pasta, soup) moved by alice to dev whole. Returns the move's
+// commit.
+func moveBackWiki(t *testing.T) (*Wiki, string) {
+	t.Helper()
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("no git")
+	}
+	wk := testWiki(t, nil)
+	withGroups(t, wk, nil, "alice:dev,ops", "carol:dev", "bob:ops", "erin:ops")
+	wk.Settings().Users["erin"].Role = RoleViewer
+	wk.Cfg.GitEnabled = true
+	if err := wk.GitSetup(); err != nil {
+		t.Fatal(err)
+	}
+	commitText(t, wk, "alice", "spaces/ops/recipes/pasta.md", "# Pasta\n\nBoil it.\n", "Create pasta")
+	commitText(t, wk, "alice", "spaces/ops/recipes/soup.md", "# Soup\n\nStir it.\n", "Create soup")
+	alice := AsUser("alice")
+	if _, _, _, err := wk.MoveFolderOp(alice, "spaces/ops/recipes", "spaces/dev/recipes", "", folderYes(wk, alice, "spaces/ops/recipes", "spaces/dev/recipes")); err != nil {
+		t.Fatal(err)
+	}
+	return wk, headOf(t, wk)
+}
+
+// pageText: the page rel's text on disk ("" when it isn't there).
+func pageText(wk *Wiki, rel string) string {
+	b, _ := os.ReadFile(filepath.Join(wk.Cfg.Data, filepath.FromSlash(rel)))
+	return string(b)
+}
+
+// A folder moved from ops to dev comes back whole for bob, who writes in
+// ops alone: both pages at their old names as they were, in one commit
+// of ops's files alone, whose words name nothing of dev; the pages that
+// moved stay in dev, apart.
+func TestAFolderMoveComesBackWhole(t *testing.T) {
+	wk, moved := moveBackWiki(t)
+	done, err := wk.RestoreMoveOp(AsUser("bob"), moved[:7], "spaces/ops/recipes/", "", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(done.Restored, []string{"spaces/ops/recipes/pasta", "spaces/ops/recipes/soup"}) || len(done.Back) > 0 {
+		t.Errorf("restored %q, back %q", done.Restored, done.Back)
+	}
+	if pageText(wk, "spaces/ops/recipes/pasta.md") != "# Pasta\n\nBoil it.\n" || pageText(wk, "spaces/ops/recipes/soup.md") != "# Soup\n\nStir it.\n" {
+		t.Error("the pages aren't back as they were")
+	}
+	if pageText(wk, "spaces/dev/recipes/pasta.md") == "" || pageText(wk, "spaces/dev/recipes/soup.md") == "" {
+		t.Error("the pages that moved didn't stay where they went")
+	}
+	if parent := strings.TrimSpace(wk.RunGit("rev-parse", "HEAD^").Stdout); parent != moved {
+		t.Errorf("not one commit after the move: HEAD^ is %s", parent)
+	}
+	files := strings.Fields(wk.RunGit("show", "--name-only", "--format=", "HEAD").Stdout)
+	if !slices.Equal(files, []string{"spaces/ops/recipes/pasta.md", "spaces/ops/recipes/soup.md"}) {
+		t.Errorf("the commit holds %q", files)
+	}
+	msg := wk.RunGit("log", "-1", "--format=%an %B").Stdout
+	if !strings.HasPrefix(msg, "bob Restore spaces/ops/recipes/ from before "+moved[:7]) || strings.Contains(msg, "dev") {
+		t.Errorf("the commit says %q", msg)
+	}
+}
+
+// The door refuses alike: a commit that isn't there, a move out of a
+// space carol isn't in, the same for erin who only reads it, and for a
+// connection of bob's given only dev; and from a folder the move didn't
+// leave. Who writes there brings it back.
+func TestAMoveComesBackOnlyForWhoWritesWhereItLeft(t *testing.T) {
+	wk, moved := moveBackWiki(t)
+	none := fmt.Sprint(wk.CheckMoveBack(AsUser("bob"), strings.Repeat("0", 7), ""))
+	if !strings.Contains(none, "No move 0000000") {
+		t.Fatalf("a commit that isn't there: %s", none)
+	}
+	narrow := AsUser("bob").WithSpaces([]string{"dev"})
+	for name, user := range map[string]Asker{"carol": AsUser("carol"), "erin": AsUser("erin"), "a connection given dev": narrow} {
+		err := wk.CheckMoveBack(user, "0000000", "")
+		_, err2 := wk.RestoreMoveOp(user, moved[:7], "", "", nil)
+		rf, _ := RefusalOf(err2)
+		if fmt.Sprint(err) != none || strings.Replace(fmt.Sprint(err2), moved[:7], "0000000", 1) != none || rf == nil || rf.Kind != RefusedNotFound {
+			t.Errorf("%s is told %q, of a commit that isn't there %q", name, err2, none)
+		}
+	}
+	if _, err := wk.RestoreMoveOp(AsUser("bob"), moved, "spaces/ops/other", "", nil); err == nil || !strings.Contains(err.Error(), "No move") {
+		t.Errorf("a folder the move didn't leave: %v", err)
+	}
+	if pageText(wk, "spaces/ops/recipes/pasta.md") != "" {
+		t.Fatal("a refusal wrote a page")
+	}
+	if _, err := wk.RestoreMoveOp(AsUser("alice"), moved, "", "", nil); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A page of other text at an old name stops the whole, named; one back as
+// it was (restored by itself from Deleted Pages) is passed by and said;
+// a second restore of the whole is refused as unchanged.
+func TestAMoveComesBackAroundWhatIsBackAlready(t *testing.T) {
+	wk, moved := moveBackWiki(t)
+	bob := AsUser("bob")
+	commitText(t, wk, "bob", "spaces/ops/recipes/soup.md", "# Soup\n\nA new soup.\n", "Create soup")
+	_, err := wk.RestoreMoveOp(bob, moved, "", "", nil)
+	if rf, ok := RefusalOf(err); !ok || rf.Kind != RefusedExists || !strings.Contains(err.Error(), "spaces/ops/recipes/soup") {
+		t.Errorf("a page at an old name: %v", err)
+	}
+	if pageText(wk, "spaces/ops/recipes/pasta.md") != "" {
+		t.Error("restored in part")
+	}
+	if _, err := wk.DeletePageOp(bob, "spaces/ops/recipes/soup", ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := wk.RestoreDeletedOp(bob, "spaces/ops/recipes/pasta", moved, ""); err != nil {
+		t.Fatal(err)
+	}
+	done, err := wk.RestoreMoveOp(bob, moved, "", "", nil)
+	if err != nil || !slices.Equal(done.Restored, []string{"spaces/ops/recipes/soup"}) || !slices.Equal(done.Back, []string{"spaces/ops/recipes/pasta"}) {
+		t.Errorf("restored %q, back %q: %v", done.Restored, done.Back, err)
+	}
+	if pageText(wk, "spaces/ops/recipes/soup.md") != "# Soup\n\nStir it.\n" {
+		t.Errorf("soup reads %q", pageText(wk, "spaces/ops/recipes/soup.md"))
+	}
+	_, err = wk.RestoreMoveOp(bob, moved, "", "", nil)
+	if rf, ok := RefusalOf(err); !ok || rf.Kind != RefusedUnchanged {
+		t.Errorf("restored twice: %v", err)
+	}
+}
+
+// Moved back by a move (dev to ops again): the pages are at their old
+// names as they were, so the restore of the first move is refused as
+// unchanged, and writes nothing over them.
+func TestAMoveMovedBackComesBackAsNothing(t *testing.T) {
+	wk, moved := moveBackWiki(t)
+	alice := AsUser("alice")
+	if _, _, _, err := wk.MoveFolderOp(alice, "spaces/dev/recipes", "spaces/ops/recipes", "", folderYes(wk, alice, "spaces/dev/recipes", "spaces/ops/recipes")); err != nil {
+		t.Fatal(err)
+	}
+	head := headOf(t, wk)
+	_, err := wk.RestoreMoveOp(AsUser("bob"), moved, "", "", nil)
+	if rf, ok := RefusalOf(err); !ok || rf.Kind != RefusedUnchanged || headOf(t, wk) != head {
+		t.Errorf("a move moved back: %v", err)
+	}
+}
