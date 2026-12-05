@@ -283,3 +283,26 @@ func TestABranchFromBeforeTheUpgradeMergedAfterStaysClosed(t *testing.T) {
 		}
 	}
 }
+
+// A start without git on its path (an image without it, a path set
+// wrong), where the wiki has its history, keeps nothing: the main space's
+// folder's past stays closed, and once git is there the ids are made from
+// the whole history.
+func TestAStartWithoutGitKeepsTheMainFoldersPastClosed(t *testing.T) {
+	wk := oldLayoutWiki(t)
+	rel := "_tasks/files/t-alice/_assets/scan.png" // alice's private task's file, from before the upgrade
+	added := gitOut(wk, "log", "--diff-filter=A", "--format=%H", "--", rel)
+	if _, err := startMove(t, wk); err != nil {
+		t.Fatal(err)
+	}
+	wk.Cfg.GitEnabled = false
+	if _, known := wk.mixedPast(); known {
+		t.Error("the main folder's past is known without git")
+	}
+	wk.Cfg.GitEnabled = true
+	wk.mixedTaskPast.past, wk.mixedTaskPast.triedAt = nil, time.Time{} // the next start
+	if wk.CanSeeInHistoryAt(AsUser("bob"), rel, added) {
+		raw, _ := os.ReadFile(wk.StatePath(mixedPastFile))
+		t.Errorf("bob reads alice's private task's file %s (kept: %s)", rel, raw)
+	}
+}

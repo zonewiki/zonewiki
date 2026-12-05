@@ -193,7 +193,9 @@ func (wk *Wiki) mixedPast() (past taskFilesPast, known bool) {
 	}
 	if err != nil {
 		m.triedAt = time.Now()
-		Logf("the history of %s/ can't be read (%v): its past stays closed to everyone, and is read again in a minute", TaskFilesDir, err)
+		if !errors.Is(err, errNoGit) { // a wiki kept without git reads no past
+			Logf("the history of %s/ can't be read (%v): its past stays closed to everyone, and is read again in a minute", TaskFilesDir, err)
+		}
 		return taskFilesPast{}, false
 	}
 	m.past = &past
@@ -209,15 +211,22 @@ func setOf(list []string) map[string]bool {
 	return set
 }
 
+// errNoGit: git isn't on the path (mixedPastOfGit), though the wiki may
+// keep a history it reads once git is there.
+var errNoGit = errors.New("git isn't there")
+
 // mixedPastOfGit: mixedPast, from git's log of HEAD: every path that
 // taskFileAt reads in the main space's folder, in any case, its commit and
 // its task's id; nothing for a wiki without a history, or one whose
 // history has no commit yet (no branch at all). An error where git didn't
-// answer whole: it failed, ran out of time, or HEAD names no commit while
-// branches are there.
+// answer whole: it isn't there (errNoGit), it failed, ran out of time, or
+// HEAD names no commit while branches are there.
 func (wk *Wiki) mixedPastOfGit() (taskFilesPast, error) {
 	past := taskFilesPast{ids: map[string]bool{}, commits: map[string]bool{}}
-	if !wk.Cfg.GitEnabled || !Exists(filepath.Join(wk.Cfg.Data, ".git")) {
+	if !wk.Cfg.GitEnabled {
+		return past, errNoGit
+	}
+	if !Exists(filepath.Join(wk.Cfg.Data, ".git")) {
 		return past, nil
 	}
 	head := wk.RunGit("rev-parse", "--verify", "-q", "HEAD^{commit}")
