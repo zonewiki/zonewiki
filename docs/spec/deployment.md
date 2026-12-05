@@ -1396,17 +1396,12 @@ Who changed a page last, which a search result says (Who changed a page last in 
 
 The pages' last commits take some 160 bytes a page in memory.
 
-Changes and a page's history read git's log, and each commit costs git a walk of the trees it changed, so what lies beside a changed folder counts.
-The users' folders are kept in `spaces/~/`, not straight in `spaces/` beside the made spaces' (The users' folders are in `spaces/~/` in `docs/spec/users.md`), for this:
-measured with git's own log (`log --no-renames --name-status`, packed, with a commit graph) on a generated wiki of 2,500 users, 500 spaces and some 85,000 files whose history was written in each layout, in 2026-12,
-
-| Layout | The last 500 commits | The whole log |
-|--------|----------------------|---------------|
-| `private/` and `groups/` at the top, before format 2 | 37 ms | 1.3 s |
-| `spaces/~<user>/` beside the spaces' folders | 53 ms | 3.2 s |
-| `spaces/~/<user>/` | 38 ms | 1.4 s |
-
-The move into `spaces/` is one commit that names every file it moves (35 ms alone on that wiki), so until 500 commits came after it the last 500 take that much longer.
+Changes and a page's history read git's log, and each commit costs git a walk of the trees it changed, so what lies beside a changed folder counts:
+that is why the users' folders are in `spaces/~/` and not beside the made spaces' in `spaces/` (Private pages in `docs/spec/users.md`).
+Measured with git's log alone (`log --no-renames --name-status`, packed, with a commit graph) on a generated wiki of 2,500 users, 500 spaces and some 85,000 files, in 2026-12:
+a history written in this layout reads its newest 500 commits in 38 ms and all of it in 1.4 s, as one with `private/` and `groups/` at the top did (37 ms, 1.3 s), where one with the users' folders beside the spaces' took 53 ms and 3.2 s.
+An upgraded wiki's older commits keep the shape they were made in, so what this layout saves is in the commits made after the upgrade.
+The upgrade's move into `spaces/` is one commit that names every file it moves (85,447 on that wiki): until 500 commits have come after it, the newest 500 take some 70 ms where they would take 33 ms without it.
 
 A page's history, a link to a deleted page and the deleted pages in a long history (100,000 commits) are measured by the bench's `test_a_long_history` (The bench in `docs/spec/testing.md`), against the budgets in `tests/bench_tasks.py`: a page's history in some 0.1 s, as it is in a short one, with the commit-graph (above).
 Page writes run one at a time (`PagesMu`), each with its git commit (a few git processes), so a wiki is not for many people saving at once.
