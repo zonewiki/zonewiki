@@ -417,6 +417,7 @@ func TestAWriteStoppedAtAnyFileLosesNoTask(t *testing.T) {
 				for id := range done.after.tasks {
 					done.after.only(t, id)
 				}
+				checkStopped(t, 0, c, done, done)
 				for k := 1; k <= done.writes; k++ {
 					r := c.run(t, all, k)
 					t.Logf("stopped at %d: commit %q, tasks %q", k, r.committed, r.touched)
@@ -428,50 +429,55 @@ func TestAWriteStoppedAtAnyFileLosesNoTask(t *testing.T) {
 }
 
 // checkStopped: what TestAWriteStoppedAtAnyFileLosesNoTask asks of the run
-// r stopped at its k-th file, against done, the same write gone through.
+// r stopped at its k-th file (0: done itself, gone through), against
+// done, the same write gone through.
 func checkStopped(t *testing.T, k int, c partCase, r, done partRun) {
 	t.Helper()
-	if r.writes < k {
-		t.Fatalf("stopped at %d: came to %d files only", k, r.writes)
+	at := "stopped at " + strconv.Itoa(k)
+	if k == 0 {
+		at = "written whole"
 	}
-	if !c.start && !errors.Is(r.err, errStopped) {
-		t.Errorf("stopped at %d: the write answers %v", k, r.err)
+	if r.writes < k {
+		t.Fatalf("%s: came to %d files only", at, r.writes)
+	}
+	if k > 0 && !c.start && !errors.Is(r.err, errStopped) {
+		t.Errorf("%s: the write answers %v", at, r.err)
 	}
 	for id, was := range r.before.tasks {
 		before, after := was[0], done.after.only(t, id)
 		copies := r.after.tasks[id]
 		if len(copies) == 0 {
-			t.Errorf("stopped at %d: %s is in no file", k, id)
+			t.Errorf("%s: %s is in no file", at, id)
 		}
 		for _, h := range copies {
 			if h.owner != before.owner && h.owner != after.owner {
-				t.Errorf("stopped at %d: %s is in %q's files, neither where it was nor where it went", k, id, h.owner)
+				t.Errorf("%s: %s is in %q's files, neither where it was nor where it went", at, id, h.owner)
 			}
 			if !h.task.Same(before.task) && !h.task.Same(after.task) {
-				t.Errorf("stopped at %d: %s is %+v, neither as it was nor as written", k, id, h.task)
+				t.Errorf("%s: %s is %+v, neither as it was nor as written", at, id, h.task)
 			}
 			if !slices.Equal(h.task.Comments, before.task.Comments) {
-				t.Errorf("stopped at %d: %s has the comments %v", k, id, h.task.Comments)
+				t.Errorf("%s: %s has the comments %v", at, id, h.task.Comments)
 			}
 		}
 		for _, o := range r.after.files[id] {
 			if !r.after.in(id, o) {
-				t.Errorf("stopped at %d: the files of %s are in %q's folder, which doesn't hold it", k, id, o)
+				t.Errorf("%s: the files of %s are in %q's folder, which doesn't hold it", at, id, o)
 			}
 		}
 		if len(r.after.files[id]) == 0 {
-			t.Errorf("stopped at %d: the files of %s are gone", k, id)
+			t.Errorf("%s: the files of %s are gone", at, id)
 		}
 		if before.owner != after.owner && (!r.after.in(id, before.owner) || r.after.in(id, after.owner)) &&
 			!slices.ContainsFunc(r.after.moved[before.owner], before.task.Same) {
-			t.Errorf("stopped at %d: %s left %q (or is on its way), whose Moved out doesn't keep it as it was", k, id, before.owner)
+			t.Errorf("%s: %s left %q (or is on its way), whose Moved out doesn't keep it as it was", at, id, before.owner)
 		}
 	}
 	changed := changedFiles(r)
 	if len(changed) > 0 && !slices.ContainsFunc(changed, func(p string) bool { return !strings.HasPrefix(p, "moved/") }) {
-		t.Errorf("stopped at %d: no task file changed, yet Moved out did: %q", k, changed)
+		t.Errorf("%s: no task file changed, yet Moved out did: %q", at, changed)
 	}
-	checkCommitted(t, "stopped at "+strconv.Itoa(k), r)
+	checkCommitted(t, at, r)
 }
 
 // changedFiles: the files r changed, made or removed (not a task's files).
