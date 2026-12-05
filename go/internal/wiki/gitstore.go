@@ -1908,13 +1908,14 @@ func deletionCommit(line string) (sha, parent, date string) {
 // commit that took a page of that name out of its place (sha: deleted it,
 // or moved it to another place; a rename inside one is passed by,
 // movedOut), the commit before it (which has its last text) and the day;
-// ok false when git has none, or for a name of no page (deletedPageName).
-// A log of the one file sees every rename away as a deletion: each is
-// asked what it renamed the file to, newest first, until one left the
-// place.
-func (wk *Wiki) LastDeletion(slug string) (sha, parent, date string, ok bool) {
+// ok false when git has none, for a name of no page (deletedPageName),
+// and for user where the history doesn't give them that last text
+// (CanSeeInHistoryAt), as for a name that never had a page. A log of the
+// one file sees every rename away as a deletion: each is asked what it
+// renamed the file to, newest first, until one left the place.
+func (wk *Wiki) LastDeletion(user Asker, slug string) (sha, parent, date string, ok bool) {
 	rel := slug + ".md"
-	if !wk.Cfg.GitEnabled || strings.ContainsAny(rel, "\n\r") || !deletedPageName(slug) {
+	if !wk.Cfg.GitEnabled || strings.ContainsAny(rel, "\n\r") || !deletedPageName(slug) || !wk.CanSeeInHistory(user, rel) {
 		return "", "", "", false
 	}
 	r := wk.RunGit("--literal-pathspecs", "log", "--format=%H\t%P\t%as", "--diff-filter=D", "--", rel)
@@ -1923,7 +1924,7 @@ func (wk *Wiki) LastDeletion(slug string) (sha, parent, date string, ok bool) {
 	}
 	for _, line := range strings.Split(strings.TrimSpace(r.Stdout), "\n") {
 		if sha, parent, date = deletionCommit(line); parent != "" && wk.movedOut(DeletedPage{Slug: slug, to: wk.wentTo(rel, sha)}) {
-			return sha, parent, date, true
+			return sha, parent, date, wk.CanSeeInHistoryAt(user, rel, parent)
 		}
 	}
 	return "", "", "", false
@@ -1974,12 +1975,23 @@ func (wk *Wiki) wentTo(rel, sha string) string {
 	return ""
 }
 
-// DeletedTitle: a deleted page's title as its last version (at parent) has it.
-func (wk *Wiki) DeletedTitle(parent, slug string) string {
-	if r := wk.RunGit("show", parent+":"+slug+".md"); r.Code == 0 {
-		return mdtext.PageTitle(r.Stdout, slug)
+// DeletedTitle: a deleted page's title as its last version (at parent)
+// has it, read only where the history gives user that version
+// (CanSeeInHistoryAt); its name's otherwise.
+func (wk *Wiki) DeletedTitle(user Asker, parent, slug string) string {
+	if wk.CanSeeInHistoryAt(user, slug+".md", parent) {
+		if r := wk.RunGit("show", parent+":"+slug+".md"); r.Code == 0 {
+			return mdtext.PageTitle(r.Stdout, slug)
+		}
 	}
 	return mdtext.SlugDisplayName(slug)
+}
+
+// ReadsDeleted: user may read the page p of Deleted Pages in the history
+// as it was last (CanSeeInHistoryAt of its last version, whose title the
+// list shows): the list shows no other.
+func (wk *Wiki) ReadsDeleted(user Asker, p DeletedPage) bool {
+	return wk.CanSeeInHistoryAt(user, p.Slug+".md", p.parent)
 }
 
 var (

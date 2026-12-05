@@ -185,8 +185,8 @@ func (sv *Server) viewPage(w http.ResponseWriter, r *http.Request) {
 // git history offers to come back; any other opens its editor, which makes
 // it.
 func (sv *Server) pageNotThere(w http.ResponseWriter, r *http.Request, rq *wiki.Req, slug string) {
-	if sha, parent, date, ok := sv.wk.LastDeletion(slug); ok {
-		title := sv.wk.DeletedTitle(parent, slug)
+	if sha, parent, date, ok := sv.wk.LastDeletion(rq.User, slug); ok {
+		title := sv.wk.DeletedTitle(rq.User, parent, slug)
 		sv.page(w, rq, http.StatusOK, "deleted_page.html", title, shell{}, &deletedPageView{Slug: slug, Sha: sha,
 			Date: date, BreadcrumbHTML: sv.buildBreadcrumb(rq, slug, title, "", "")})
 		return

@@ -52,7 +52,7 @@ func (sv *Server) deletedPagesView(w http.ResponseWriter, r *http.Request) {
 	// in private/ or groups/, before spaces/) can't come back there.
 	var pages []deletedRow
 	for _, p := range sv.wk.ListDeletedPages() {
-		if shown, past := sv.wk.SeesPast(rq, p.Slug); shown {
+		if shown, past := sv.wk.SeesPast(rq, p.Slug); shown && sv.wk.ReadsDeleted(rq.User, p) {
 			pages = append(pages, deletedRow{DeletedPage: p, Past: past})
 		}
 	}

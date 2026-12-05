@@ -40,7 +40,7 @@ func TestADeletedPageComesBackPastARenameIntoItsName(t *testing.T) {
 	if got := listedBy(wk, "memo"); got != gone {
 		t.Fatalf("memo listed by %q, want its deletion %q", got, gone)
 	}
-	if sha, _, _, ok := wk.LastDeletion("memo"); !ok || sha != gone {
+	if sha, _, _, ok := wk.LastDeletion(alice, "memo"); !ok || sha != gone {
 		t.Errorf("the prompt offers %q (%v), the list %q", sha, ok, gone)
 	}
 	if _, text, ok := wk.DeletedVersion(alice, "memo", gone); !ok || !strings.Contains(text, "The first memo") {
@@ -73,7 +73,7 @@ func TestThePromptOffersWhatTheListOffers(t *testing.T) {
 	commitText(t, wk, "alice", "memo.md", "# Memo\n\nAnother memo.\n", "Create memo")
 	movePageTo(t, wk, alice, "memo", "memo-two")
 	renamed := headOf(t, wk)
-	sha, _, _, ok := wk.LastDeletion("memo")
+	sha, _, _, ok := wk.LastDeletion(alice, "memo")
 	if !ok || sha != gone || listedBy(wk, "memo") != gone {
 		t.Errorf("the prompt offers %q (%v), the list %q, want %q", sha, ok, listedBy(wk, "memo"), gone)
 	}
@@ -85,7 +85,7 @@ func TestThePromptOffersWhatTheListOffers(t *testing.T) {
 	}
 	commitText(t, wk, "alice", "plan.md", "# Plan\n", "Create plan")
 	movePageTo(t, wk, alice, "plan", "plan-two")
-	if sha, _, _, ok := wk.LastDeletion("plan"); ok || listedBy(wk, "plan") != "" {
+	if sha, _, _, ok := wk.LastDeletion(alice, "plan"); ok || listedBy(wk, "plan") != "" {
 		t.Errorf("a name only renamed offers %q", sha)
 	}
 }
@@ -99,7 +99,7 @@ func TestThePromptOffersAPageMovedOut(t *testing.T) {
 	commitText(t, wk, "alice", "spaces/ops/run.md", "# Run\n", "Create run")
 	movePageTo(t, wk, alice, "spaces/ops/run", "spaces/dev/run")
 	moved := headOf(t, wk)
-	if sha, _, _, ok := wk.LastDeletion("spaces/ops/run"); !ok || sha != moved || listedBy(wk, "spaces/ops/run") != moved {
+	if sha, _, _, ok := wk.LastDeletion(alice, "spaces/ops/run"); !ok || sha != moved || listedBy(wk, "spaces/ops/run") != moved {
 		t.Errorf("the prompt offers %q (%v), want the move %q", sha, ok, moved)
 	}
 	if _, err := wk.RestoreDeletedOp(AsUser("carol"), "spaces/ops/run", moved, ""); err == nil {
@@ -172,7 +172,7 @@ func TestATasksFilesAreNoDeletedPages(t *testing.T) {
 		if sha := listedBy(wk, slug); sha != "" {
 			t.Errorf("Deleted Pages lists %s", slug)
 		}
-		if sha, _, _, ok := wk.LastDeletion(slug); ok {
+		if sha, _, _, ok := wk.LastDeletion(AsUser("alice"), slug); ok {
 			t.Errorf("the prompt at %s offers %s", slug, sha)
 		}
 	}
