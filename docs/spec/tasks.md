@@ -2358,7 +2358,7 @@ The tasks are plain JSON files in the wiki, committed to git; this is where they
   A write goes in two rounds (`inRounds`): first every file with what it gains and still with what it loses to another file (a file that only loses stays as it is), then those that lose one without it; so a task closed or reopened, a move whose file in the space it enters fails, a task closed in an earlier month and two tasks that swap files in one write all stay in a file.
   A file that loses a task and can't be read when the write comes to it (changed on the host since the write read it) refuses the write rather than being taken for empty.
   A write that moves nothing is one round, and looks at no file beyond those it writes.
-  Such a write commits what it wrote all the same (as a page's write does), which then shows the task in two files at worst, never in none; the files of a task that is only gained so far stay where they are.
+  Such a write commits what it wrote all the same (as a page's write does), which then shows the task in two files at worst, never in none; the files of a task that is only gained so far stay where they are, and so do those of a task whose file in the space it enters failed: a write is taken for done (`note`, what `Carry` goes by) only once its file is written.
 - A list's file left without a task is removed, and its folder with it; a list's rename files its tasks into the folder of the new name in the rename's commit (`FileByListLocked`).
   A list's name that is no folder's name (a dot first, a path separator: none a list can be given, but a file edited by hand may say so) has no folder: its tasks stay with those of no list.
 - `atomicfile.Write` creates the folder, so a new wiki gets it on the first write.

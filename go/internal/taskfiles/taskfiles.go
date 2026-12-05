@@ -256,11 +256,13 @@ func (s *Store) heldNow(owner Owner, list, id string) *Task {
 	return nil
 }
 
-// note: the write in progress is about to write tasks into the file at
-// path, or remove it (tasks nil): what the file held and what it will hold
-// are kept for Touched. What it held is what the store knows of it, which
-// the write read (peekFile: no copy, nothing of it changed).
-func (s *Store) note(path string, tasks []*Task) {
+// note: the write in progress wrote tasks into the file at path, or
+// removed it (tasks nil), where it held old before (peekFile's, taken
+// before the write: no copy, nothing of it changed): what the file held
+// and what it holds now are kept for Touched and moved. Only once the file
+// is written, so a task whose new file failed is not taken for moved
+// (its files are carried only where it is).
+func (s *Store) note(path string, old, tasks []*Task) {
 	t := &s.touched
 	if t.was == nil {
 		t.was, t.now = map[string]*Task{}, map[string]*Task{}
@@ -274,12 +276,10 @@ func (s *Store) note(path string, tasks []*Task) {
 			}
 		}
 	}
-	if old, _, ok := peekFile(path); ok {
-		for _, x := range old {
-			add(x.ID)
-			if _, ok := t.was[x.ID]; !ok {
-				t.was[x.ID], t.wasOf[x.ID] = x, owner
-			}
+	for _, x := range old {
+		add(x.ID)
+		if _, ok := t.was[x.ID]; !ok {
+			t.was[x.ID], t.wasOf[x.ID] = x, owner
 		}
 	}
 	for _, x := range tasks {
@@ -1479,13 +1479,12 @@ func (s *Store) writeOpenOf(who asker.Asker, owner Owner, tasks []*Task, reforma
 		if skip {
 			continue
 		}
+		old, _, _ := peekFile(p)
 		raw, rerr := os.ReadFile(p)
 		if len(write) == 0 && !own {
-			if rerr == nil {
-				s.note(p, nil)
-			}
 			if rerr == nil && os.Remove(p) == nil {
 				forget(p)
+				s.note(p, old, nil)
 				changed = append(changed, p)
 			}
 			_ = os.Remove(d) // when nothing else is in it
@@ -1498,10 +1497,10 @@ func (s *Store) writeOpenOf(who asker.Asker, owner Owner, tasks []*Task, reforma
 		if rerr == nil && string(raw) == text || errors.Is(rerr, os.ErrNotExist) && (!owner.Shared() || !create) && len(write) == 0 {
 			continue
 		}
-		s.note(p, in[d])
 		if err := writeTasks(p, write, text); err != nil {
 			return changed, err
 		}
+		s.note(p, old, in[d])
 		changed = append(changed, p)
 	}
 	return changed, nil
@@ -1582,6 +1581,7 @@ func (s *Store) writeClosed(who asker.Asker, owner Owner, closed []*Task, reform
 		if skip {
 			continue
 		}
+		old, _, _ := peekFile(p)
 		raw, err := os.ReadFile(p)
 		if errors.Is(err, os.ErrNotExist) && len(tasks) == 0 {
 			continue // no file for no tasks
@@ -1589,9 +1589,9 @@ func (s *Store) writeClosed(who asker.Asker, owner Owner, closed []*Task, reform
 		// A file that holds no task anymore goes: a month's whose tasks were
 		// all reopened; a list's closed.json.
 		if err == nil && len(tasks) == 0 && p != keep {
-			s.note(p, nil)
 			if os.Remove(p) == nil {
 				forget(p)
+				s.note(p, old, nil)
 				changed = append(changed, p)
 			}
 			_ = os.Remove(filepath.Dir(p)) // a list's folder, when nothing else is in it
@@ -1604,10 +1604,10 @@ func (s *Store) writeClosed(who asker.Asker, owner Owner, closed []*Task, reform
 		if err == nil && (string(raw) == text || !reformat && sameTasks(raw, text)) {
 			continue
 		}
-		s.note(p, byPath[p])
 		if err := writeTasks(p, tasks, text); err != nil {
 			return changed, err
 		}
+		s.note(p, old, byPath[p])
 		changed = append(changed, p)
 	}
 	return changed, nil
