@@ -87,7 +87,7 @@ def test_leave_a_space(bob, wiki, page):
 
 def test_remove_a_space_and_its_pages(bob, wiki):
     """Remove… asks what becomes of its pages; Delete them, then Yes: the
-    space is gone from the list and its pages from the wiki."""
+    space leaves the list for Ended, and its pages leave the wiki."""
     make_garden(bob)
     wiki.write(layout.space("garden", "beds"), "# Beds\n")
     bob.goto("/spaces")
@@ -99,13 +99,14 @@ def test_remove_a_space_and_its_pages(bob, wiki):
     expect(ask).to_contain_text("Remove The garden and delete its 2 pages?")
     ask.get_by_role("button", name="Yes, do it").click()
     expect(bob.locator(".users-done")).to_have_text("Removed the space. Its name stays taken.")
-    expect(row(bob, "garden")).to_have_count(0)
+    expect(row(bob, "garden")).to_have_count(1)
+    expect(bob.locator('.spaces-ended li[data-space="garden"]')).to_have_count(1)
     assert not (wiki.root / layout.space("garden")).exists()
 
 
 def test_remove_a_space_and_move_its_pages_to_a_folder(bob, wiki):
     """Remove… with Move them to: the main space and a folder there; the
-    question says where they go, and Yes moves them, the space gone."""
+    question says where they go, and Yes moves them, the space ended."""
     make_garden(bob)
     wiki.write(layout.space("garden", "beds"), "# Beds\n")
     bob.goto("/spaces")
@@ -120,7 +121,8 @@ def test_remove_a_space_and_move_its_pages_to_a_folder(bob, wiki):
     assert (wiki.root / layout.space("garden", "beds.md")).exists()
     ask.get_by_role("button", name="Yes, do it").click()
     expect(bob.locator(".users-done")).to_have_text("Removed the space. Its name stays taken.")
-    expect(row(bob, "garden")).to_have_count(0)
+    expect(row(bob, "garden")).to_have_count(1)
+    expect(bob.locator('.spaces-ended li[data-space="garden"]')).to_have_count(1)
     assert (wiki.root / "old-garden/beds.md").exists() and (wiki.root / "old-garden/index.md").exists()
     assert not (wiki.root / layout.space("garden")).exists()
 

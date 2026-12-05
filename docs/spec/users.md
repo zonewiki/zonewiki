@@ -1593,7 +1593,7 @@ Every one of these is a write, asked with the space's place: a viewer who owns, 
 **A change of the list that takes the space from anyone, or shows it to anyone new, is asked first** (`AskError`): "bob will no longer see Recipes: its pages, lists and history", or who will see it, people by name and more than eight by their number; the yes is a digest of the list in the space's file, the new one and the people the question is of (`SpaceMembersYes`), checked under the file's lock the write is made under, so a yes to one list is none to another, nor to the same one once another owner changed the list or a group it names changed meanwhile. A role changed between writes and owns asks nothing.
 A space keeps an owner: a list without an entry that owns is refused, and so is a leave by the last owning entry.
 To anyone who isn't in a space and isn't an admin it isn't there: every refusal about it is a 404, as for one that doesn't exist, and a message after a change names a space only to who is in it or manages it (Leave… and Remove come back to Spaces naming none).
-An admin also sees **Other spaces**: every space there is, ended ones too, with its member list, how many pages it holds, whether it is without an owner (no entry that owns takes in anyone who may change things), the entries that name no one or can't be read; and the folders in `spaces/` that are no space (`FoldersNoSpace`), with how the host gives one a file (`zonewiki space add NAME --existing-folder`, below; no route does). No link leads them into the pages of a space they aren't in.
+An admin also sees **Other spaces**: every space there is but the ended ones, with its member list, how many pages it holds, whether it is without an owner (no entry that owns takes in anyone who may change things), the entries that name no one or can't be read; and the folders in `spaces/` that are no space (`FoldersNoSpace`), with how the host gives one a file (`zonewiki space add NAME --existing-folder`, below; no route does). No link leads them into the pages of a space they aren't in.
 
 #### A space's name
 
@@ -1612,9 +1612,10 @@ Then its name leaves every connection's limit (where "only this space" becomes "
 Its members, as its list takes them in (a group's people as they are now, a disabled user none), read its history and its Deleted Pages: Changes, the versions of its pages and what each changed (`listOf`: a closed list takes in whom its entries do, to read alone).
 Nobody changes anything in it, through any door, its owners neither: no page, upload, task or list is written there, nothing moves in or out, no deleted page comes back there and no undo writes there (`Place.Writes` says no to who is in a closed place, `closedTo`, and `StoreUpload` asks it for every upload); the refusal says why ("The garden has ended: nothing in it changes. Restore the space first (its owners or an admin, under Ended on Spaces)": `NoChangeAt`), and Deleted Pages and a deleted page's view say it where Restore would be (`NoRestoreWhy`).
 Its member list and title stay as they stood: no one manages it while it is ended (`ManagesSpace`), and its routes refuse its members and an admin with the same words.
-Nothing lists it to its members but Spaces: not the space switcher, search's Where, a new page's, an import's or a list's For, Share…, Remove's targets, a connection's spaces or an assistant's instructions (`SpacePlaces` leaves it out).
+**Ended** on Spaces lists it to its members, with its member list as it stood and the people it takes in, its **Changes** (`/changes?under=spaces/<name>`) and **Deleted Pages**, and to an admin, every ended space, with its list and no link into it (`EndedSpaces`); no Manage… and no Leave….
+Nothing else lists it: not the space switcher, search's Where, a new page's, an import's or a list's For, Share…, Remove's targets, a connection's spaces or an assistant's instructions (`SpacePlaces` leaves it out).
 To anyone its list doesn't take in, an ex-member taken out before the end too, it is a name no space has, but that the name is taken.
-It is listed only on an admin's Spaces. Bringing one back is not built.
+Bringing one back is not built.
 
 #### The commands
 

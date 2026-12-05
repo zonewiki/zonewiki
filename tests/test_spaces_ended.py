@@ -39,6 +39,40 @@ def ended(client, wiki):
     return git(wiki, "log", "-1", "--format=%H")
 
 
+def ended_row(text):
+    """The garden's row under Ended on Spaces, "" where there is none."""
+    ended = text.split('<h2 id="ended-spaces">', 1)
+    if len(ended) < 2 or 'data-space="garden"' not in ended[1]:
+        return ""
+    return ended[1].split('data-space="garden"', 1)[1].split("</li>", 1)[0]
+
+
+def plain(html):
+    """Text without its tags, as it reads, its white space one space."""
+    return " ".join(re.sub(r"<[^>]+>", "", html).split())
+
+
+def test_spaces_lists_it_under_ended(client, wiki):
+    """Its members find it under Ended, with its list as it stood and its
+    Changes and Deleted Pages; an admin outside it finds it there too, with
+    no link into it, and among no other spaces; carol nowhere."""
+    ended(client, wiki)
+    for who in ("alice", "bob"):
+        sign_in(client, who)
+        text = page(client)
+        row = ended_row(text)
+        assert "The garden" in row and "bob:writes, alice:owns · alice, bob" in plain(row), who
+        changes = re.search(r'<a href="([^"]+)">Changes</a>', row).group(1)
+        assert BEDS in page(client, changes) and 'href="/page/_deleted"' in row, who
+        assert text.count('data-space="garden"') == 1 and 'action="/spaces/garden/' not in text, who   # no Manage…, no Leave…
+    sign_in(client, "dana")
+    text = page(client)
+    row = ended_row(text)
+    assert "bob:writes, alice:owns" in plain(row) and "href=" not in row and text.count('data-space="garden"') == 1
+    sign_in(client, "carol")
+    assert "garden" not in page(client).lower()
+
+
 def test_its_members_read_its_history_and_its_deleted_pages(client, wiki):
     """alice and bob read the garden's past as before: Deleted Pages lists
     beds, its versions and what each changed open, and Changes lists it;

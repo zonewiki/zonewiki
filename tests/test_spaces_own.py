@@ -267,7 +267,8 @@ def test_who_is_named_leaves_but_the_last_owner(client, wiki):
 
 def test_a_space_removed_deletes_its_pages_and_keeps_its_name(client, wiki):
     """Remove asks first, then deletes its pages (in git still), keeps its
-    file as ended: no one is in it, its name stays taken."""
+    file as ended: listed under Ended alone, its name taken
+    (tests/test_spaces_ended.py has the rest)."""
     garden(client, wiki)
     resp = client.post("/spaces/garden/end", data={"pages": "delete"}, headers=HOST)
     text = body(resp)
@@ -278,7 +279,7 @@ def test_a_space_removed_deletes_its_pages_and_keeps_its_name(client, wiki):
     assert resp.status_code == 303 and resp.headers["Location"] == "/spaces?done=ended"
     assert not (wiki / layout.space("garden")).exists() and "ended = yes" in space_file(wiki, "garden")
     assert until(lambda: client.get("/groups/garden", headers=HOST).status_code == 404)
-    assert "garden" not in page(client).lower()
+    assert page(client).count('data-space="garden"') == 1 and '<h2 id="ended-spaces">' in page(client)
     assert make(client, "garden").status_code == 409
 
 

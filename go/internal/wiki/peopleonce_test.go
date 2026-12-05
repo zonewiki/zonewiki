@@ -224,11 +224,11 @@ func peopleAnswers(wk *Wiki, naive bool) string {
 			}
 			fmt.Fprintf(&b, "%s tells of %s %q %q\n", n, slug, names, groups)
 		}
-		rows, every := wk.SpacesOf(AsUser(n)), wk.EverySpace(AsUser(n))
+		rows, every, ended := wk.SpacesOf(AsUser(n)), wk.EverySpace(AsUser(n)), wk.EndedSpaces(AsUser(n))
 		if naive {
-			rows, every = naiveSpacesOf(wk, AsUser(n)), naiveEverySpace(wk, AsUser(n))
+			rows, every, ended = naiveSpacesOf(wk, AsUser(n)), naiveEverySpace(wk, AsUser(n), false), naiveEndedSpaces(wk, AsUser(n))
 		}
-		fmt.Fprintf(&b, "%s spaces %+v\nevery space %+v\n", n, rows, every)
+		fmt.Fprintf(&b, "%s spaces %+v\nevery space %+v\nended %+v\n", n, rows, every, ended)
 	}
 	return b.String()
 }
@@ -259,8 +259,9 @@ func naiveTellables(wk *Wiki, user Asker, slug string) (names []string, groups [
 	return names, groups
 }
 
-// naiveSpacesOf, naiveEverySpace: SpacesOf and EverySpace, their rows
-// worked out anew (naiveSpaceShown).
+// naiveSpacesOf, naiveEverySpace, naiveEndedSpaces: SpacesOf, EverySpace
+// (ended: the ended ones instead) and EndedSpaces, their rows worked out
+// anew (naiveSpaceShown).
 func naiveSpacesOf(wk *Wiki, user Asker) []SpaceShown {
 	var out []SpaceShown
 	pages := wk.spacePages()
@@ -277,14 +278,28 @@ func naiveSpacesOf(wk *Wiki, user Asker) []SpaceShown {
 	return out
 }
 
-func naiveEverySpace(wk *Wiki, user Asker) []SpaceShown {
+func naiveEverySpace(wk *Wiki, user Asker, ended bool) []SpaceShown {
 	if !wk.Settings().IsAdmin(user.Name) {
 		return nil
 	}
 	var out []SpaceShown
 	pages := wk.spacePages()
 	for _, name := range append([]string{mainSpaceFile}, wk.SpaceNames()...) {
-		if sp, ok := naiveSpaceShown(wk, user, name, pages); ok {
+		if sp, ok := naiveSpaceShown(wk, user, name, pages); ok && sp.Ended == ended {
+			out = append(out, sp)
+		}
+	}
+	return out
+}
+
+func naiveEndedSpaces(wk *Wiki, user Asker) []SpaceShown {
+	if wk.Settings().IsAdmin(user.Name) {
+		return naiveEverySpace(wk, user, true)
+	}
+	var out []SpaceShown
+	pages := wk.spacePages()
+	for _, name := range wk.SpaceNames() {
+		if sp, ok := naiveSpaceShown(wk, user, name, pages); ok && sp.Ended && sp.In {
 			out = append(out, sp)
 		}
 	}

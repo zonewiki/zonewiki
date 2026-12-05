@@ -55,17 +55,39 @@ func (wk *Wiki) SpacesOf(user Asker) []SpaceShown {
 	return out
 }
 
-// EverySpace: every space there is a file of, the main one first, the
-// ended ones too, as the Spaces page shows them to user, an admin; nil for
-// anyone else.
-func (wk *Wiki) EverySpace(user Asker) []SpaceShown {
+// EverySpace: every space there is a file of, the main one first, but the
+// ended ones (EndedSpaces), as the Spaces page shows them to user, an
+// admin; nil for anyone else.
+func (wk *Wiki) EverySpace(user Asker) []SpaceShown { return wk.adminsSpaces(user, false) }
+
+// EndedSpaces: the ended spaces, as Ended on the Spaces page shows them to
+// user: those they are in (EndedPlaces), to an admin every one, A–Z by
+// name.
+func (wk *Wiki) EndedSpaces(user Asker) []SpaceShown {
+	if wk.Settings().IsAdmin(user.Name) {
+		return wk.adminsSpaces(user, true)
+	}
+	var out []SpaceShown
+	pages, named := wk.spacePages(), entryNames(wk.Settings())
+	for _, p := range wk.EndedPlaces(user) {
+		if sp, ok := wk.spaceShown(user, path.Base(p.Folder()), pages, named); ok {
+			out = append(out, sp)
+		}
+	}
+	return out
+}
+
+// adminsSpaces: every space there is a file of that is ended, or every
+// other one (the main one first), as the Spaces page shows them to user,
+// an admin; nil for anyone else.
+func (wk *Wiki) adminsSpaces(user Asker, ended bool) []SpaceShown {
 	if !wk.Settings().IsAdmin(user.Name) {
 		return nil
 	}
 	var out []SpaceShown
 	pages, named := wk.spacePages(), entryNames(wk.Settings())
 	for _, name := range append([]string{mainSpaceFile}, wk.SpaceNames()...) {
-		if sp, ok := wk.spaceShown(user, name, pages, named); ok {
+		if sp, ok := wk.spaceShown(user, name, pages, named); ok && sp.Ended == ended {
 			out = append(out, sp)
 		}
 	}

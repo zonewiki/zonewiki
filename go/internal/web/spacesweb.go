@@ -3,7 +3,8 @@
 // Settings beside Groups. A user sees the spaces they are in, each with
 // its member list as written and the people it comes to and their role,
 // makes a space, manages one they own (its list, its title, Remove) and
-// leaves one their name is in; an admin besides sees and manages every
+// leaves one their name is in, and finds the ended spaces they were in
+// under Ended, with their history; an admin besides sees and manages every
 // space there is, and is told of those without an owner, the folders in
 // spaces/ that are no space and the entries that name no one, and is led
 // into the pages of none. Each form is a route that asks an operation of
@@ -36,7 +37,8 @@ type spacesView struct {
 	view
 	BreadcrumbHTML template.HTML
 	Spaces         []spaceRow // the spaces the user is in
-	Others         []spaceRow // an admin's: every other space there is, the ended ones too
+	Others         []spaceRow // an admin's: every other space there is, but the ended ones
+	Ended          []spaceRow // the ended spaces the user is in, an admin's every one: Ended
 	Admin          bool
 	MayMake        bool     // the form that makes a space
 	NoSpace        []string // an admin's: folders in spaces/ that are no space
@@ -53,6 +55,7 @@ type target struct{ Name, Label string }
 // spaceRow: a space as /spaces lists it.
 type spaceRow struct {
 	wiki.SpaceShown
+	Folder      string             // its folder, for an ended one's Changes (/changes?under=)
 	MembersText string             // its list as written, for the field
 	Counted     bool               // more people than namedMost: said by their number
 	Changes     []wiki.SpaceChange // the changes to its list, newest first (Manage…)
@@ -140,6 +143,7 @@ func (sv *Server) showSpaces(w http.ResponseWriter, r *http.Request, status int,
 		}
 		v.Others, v.NoSpace = sv.spaceRows(user, others), sv.wk.FoldersNoSpace()
 	}
+	v.Ended = sv.spaceRows(user, sv.wk.EndedSpaces(user))
 	sv.page(w, rq, status, "spaces.html", "Spaces", shell{settings: "spaces"}, v)
 }
 
@@ -148,8 +152,8 @@ func (sv *Server) spaceRows(user wiki.Asker, spaces []wiki.SpaceShown) []spaceRo
 	var out []spaceRow
 	for _, sp := range spaces {
 		changes := sv.wk.SpaceChanges(user, sp.Name)
-		out = append(out, spaceRow{SpaceShown: sp, MembersText: wiki.SpaceEntriesText(sp.Entries), Counted: len(sp.People) > namedMost,
-			Changes: changes, SeesChanges: changes != nil})
+		out = append(out, spaceRow{SpaceShown: sp, Folder: wiki.SpaceFolder(sp.Name), MembersText: wiki.SpaceEntriesText(sp.Entries),
+			Counted: len(sp.People) > namedMost, Changes: changes, SeesChanges: changes != nil})
 	}
 	return out
 }

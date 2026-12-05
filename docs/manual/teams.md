@@ -160,7 +160,7 @@ If you are in a space only through a group, `everyone` or `admins`, leave that i
 Links to them on that space's pages follow; links on the pages of other spaces keep the old address.
 Zonewiki asks once more, saying who loses them.
 A space that still has task lists can't be removed: move or delete them first.
-A removed space is kept, closed: its members still read its history and its **Deleted Pages**, and nothing in it changes any more, its member list neither.
+A removed space is kept, closed: its members find it under **Ended** on **Spaces**, with its **Changes** and **Deleted Pages**, and nothing in it changes any more, its member list neither.
 It is listed nowhere else, and its name stays taken.
 [Spaces in the spec](../spec/users.md#making-and-managing-a-space) has the full rules.
 
