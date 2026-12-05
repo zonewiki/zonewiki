@@ -22,6 +22,7 @@ package wiki
 
 import (
 	"regexp"
+	"strconv"
 	"strings"
 )
 
@@ -88,13 +89,17 @@ func (w commitWord) told(i int, as commitWord) commitWord {
 	return w
 }
 
-// say: the subject of w with these slots, in order.
+// say: the subject of w with these slots, in order: one for each of its
+// slots, or it fails as a wrong entry does (commitWords).
 func (w commitWord) say(slots ...string) string {
+	if len(slots) != len(w.slots) {
+		panic("commit wording " + w.words + ": said with " + strconv.Itoa(len(slots)) + " slots")
+	}
 	parts := strings.Split(w.words, "%s")
 	var b strings.Builder
 	for i, p := range parts {
 		b.WriteString(p)
-		if i < len(slots) && i < len(parts)-1 {
+		if i < len(slots) {
 			b.WriteString(slots[i])
 		}
 	}

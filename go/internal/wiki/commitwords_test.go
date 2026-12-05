@@ -41,6 +41,22 @@ func TestEveryCommitWordingReadsBack(t *testing.T) {
 	}
 }
 
+// TestASubjectSaidWithTheWrongSlotsFails: a writer that gives an entry
+// fewer or more slots than its words have fails at once, as a wrong entry
+// does at load, rather than writing a subject no reader reads back.
+func TestASubjectSaidWithTheWrongSlotsFails(t *testing.T) {
+	for _, slots := range [][]string{{"plans"}, {"plans", "plans2", "extra"}} {
+		func() {
+			defer func() {
+				if recover() == nil {
+					t.Errorf("pageRenamed.say(%q) didn't fail", slots)
+				}
+			}()
+			pageRenamed.say(slots...)
+		}()
+	}
+}
+
 // TestEveryCommitWordingIsInTheTable: each entry made in commitwords.go
 // is one of commitWordings, once.
 func TestEveryCommitWordingIsInTheTable(t *testing.T) {
