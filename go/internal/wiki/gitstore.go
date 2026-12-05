@@ -1720,7 +1720,7 @@ func (wk *Wiki) UncommittedEntries() []UncommittedFile {
 // DeletedPage is a page in git history but not on disk.
 type DeletedPage struct {
 	Slug, Title, Sha, Date string
-	Parent                 string // the commit before the deletion, which has the page's last text: what Restore brings back
+	parent                 string // the commit before the deletion, which has the page's last text
 	// to: the page the commit Sha renamed it to ("" for a delete): a move
 	// to another place is a delete in the place it left, a rename inside
 	// one place none (movedOut).
@@ -1784,7 +1784,7 @@ func (wk *Wiki) ListDeletedPages() []DeletedPage {
 // readDeletions: the pages deleted or renamed in the commits of revs
 // (git log's range, renames found as git finds them), each slug's latest
 // such commit only, newest first, with the commit before it
-// (DeletedPage.Parent: its tree has the last text) and, for a rename, the
+// (DeletedPage.parent: its tree has the last text) and, for a rename, the
 // name it went to (DeletedPage.to): whether that left the page's place is
 // asked as the list is (movedOut). A slug's latest rename inside its
 // place hides an older deletion of it: the page went on under the new
@@ -1818,7 +1818,7 @@ func (wk *Wiki) readDeletions(revs string) ([]DeletedPage, bool) {
 				continue
 			}
 			seen[slug] = true
-			out = append(out, DeletedPage{Slug: slug, Sha: sha, Date: date, Parent: parent, to: strings.TrimSuffix(to, ".md")})
+			out = append(out, DeletedPage{Slug: slug, Sha: sha, Date: date, parent: parent, to: strings.TrimSuffix(to, ".md")})
 		}
 	}
 	return out, true
@@ -1834,8 +1834,8 @@ func (wk *Wiki) addDeletedTitles(pages []DeletedPage) {
 	var ask []string
 	for _, p := range pages {
 		// A name with a line break can't be asked in a batch (a line a name).
-		if _, ok := wk.deletions.titles[p.Parent+":"+p.Slug]; !ok && !strings.ContainsAny(p.Slug, "\n\r") {
-			ask = append(ask, p.Parent+":"+p.Slug+".md")
+		if _, ok := wk.deletions.titles[p.parent+":"+p.Slug]; !ok && !strings.ContainsAny(p.Slug, "\n\r") {
+			ask = append(ask, p.parent+":"+p.Slug+".md")
 		}
 	}
 	if len(ask) > 0 {
@@ -1860,7 +1860,7 @@ func (wk *Wiki) addDeletedTitles(pages []DeletedPage) {
 		}
 	}
 	for i := range pages {
-		if t := wk.deletions.titles[pages[i].Parent+":"+pages[i].Slug]; t != "" {
+		if t := wk.deletions.titles[pages[i].parent+":"+pages[i].Slug]; t != "" {
 			pages[i].Title = t
 		} else {
 			pages[i].Title = mdtext.SlugDisplayName(pages[i].Slug)
@@ -1896,6 +1896,21 @@ func (wk *Wiki) LastDeletion(slug string) (parent, date string, ok bool) {
 	}
 	_, parent, date = deletionCommit(out)
 	return parent, date, parent != ""
+}
+
+// VersionBeforeDeletion: the page slug's last version before the commit
+// sha deleted it or moved it away (the newest commit before sha that
+// changed its file), what Deleted Pages' Restore brings back; ok false
+// when sha didn't take the page away.
+func (wk *Wiki) VersionBeforeDeletion(slug, sha string) (version string, ok bool) {
+	rel := slug + ".md"
+	if !wk.Cfg.GitEnabled || !ShaRE.MatchString(sha) || strings.ContainsAny(rel, "\n\r") ||
+		wk.RunGit("cat-file", "-e", sha+":"+rel).Code == 0 || wk.RunGit("cat-file", "-e", sha+"^:"+rel).Code != 0 {
+		return "", false
+	}
+	r := wk.RunGit("--literal-pathspecs", "log", "-1", "--format=%H", sha+"^", "--", rel)
+	version = strings.TrimSpace(r.Stdout)
+	return version, r.Code == 0 && version != ""
 }
 
 // DeletedTitle: a deleted page's title as its last version (at parent) has it.

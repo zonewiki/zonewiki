@@ -112,7 +112,7 @@ It updates 80ms after the highlight settles.
 ## Deleted Pages
 
 **`/page/_deleted`** — special auto-generated page listing all pages that exist in git history but not on disk (deleted pages), newest deletion first.
-Each entry shows title, slug, deletion date, and a one-click Restore button that calls `POST /restore/<slug>/<sha>` with the commit before the deletion, whose version it brings back (the deleting commit has no text of the page).
+Each entry shows title, slug, deletion date, and a one-click Restore button that calls `POST /restore-deleted/<slug>/<sha>` with the deleting commit: it brings back the page's last version before that commit (`VersionBeforeDeletion`), a version of its history; `/restore/` refuses the deleting commit itself, which has no text of the page.
 A page moved to another space is listed in the space it left, as a deleted page there (What those left out keep in `docs/spec/users.md`); a rename inside one space is not.
 A page deleted in `private/<user>/` or `groups/<group>/` before `spaces/` is listed to who is in the place it became, without Restore (`SeesPast`; History from before spaces/ in `docs/spec/users.md`).
 Only available when `cfg.GitEnabled`.

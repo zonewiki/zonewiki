@@ -24,6 +24,7 @@ func (sv *Server) historyRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /revision/{rest...}", sv.revisionView)
 	mux.HandleFunc("GET /diff/{rest...}", sv.diffView)
 	mux.HandleFunc("POST /restore/{rest...}", sv.writesPages(sv.restoreRevision))
+	mux.HandleFunc("POST /restore-deleted/{rest...}", sv.writesPages(sv.restoreDeleted))
 	mux.HandleFunc("GET /uncommitted", sv.uncommittedView)
 	mux.HandleFunc("GET /diff-uncommitted/{slug...}", sv.diffUncommitted)
 	mux.HandleFunc("GET /api/uncommitted", sv.apiUncommitted)
@@ -310,15 +311,48 @@ func (sv *Server) diffView(w http.ResponseWriter, r *http.Request) {
 }
 
 func (sv *Server) restoreRevision(w http.ResponseWriter, r *http.Request) {
-	slug, sha, ok := slugAndSha(r.PathValue("rest"))
+	if slug, sha, ok := sv.restoreArg(w, r); ok {
+		sv.restoreTo(w, r, slug, sha)
+	}
+}
+
+// restoreDeleted: Deleted Pages' Restore, by the commit that deleted the
+// page or moved it away: its last version before that commit comes back
+// (VersionBeforeDeletion). A commit that didn't take the page away is
+// asked of the restore as it is, which answers as for any version (the
+// commit that deleted a page refused: it has no text of it).
+func (sv *Server) restoreDeleted(w http.ResponseWriter, r *http.Request) {
+	slug, sha, ok := sv.restoreArg(w, r)
+	if !ok {
+		return
+	}
+	// Nothing of the history is read for who may not restore the page: the
+	// restore refuses them as for any version.
+	if sv.wk.CanWrite(userOf(r), slug) {
+		if version, ok := sv.wk.VersionBeforeDeletion(slug, sha); ok {
+			sha = version
+		}
+	}
+	sv.restoreTo(w, r, slug, sha)
+}
+
+// restoreArg: the page and the version a restore's URL names; answered
+// (404, 400) when there are none.
+func (sv *Server) restoreArg(w http.ResponseWriter, r *http.Request) (slug, sha string, ok bool) {
+	slug, sha, ok = slugAndSha(r.PathValue("rest"))
 	if !ok || !sv.wk.Cfg.GitEnabled {
 		http.NotFound(w, r)
-		return
+		return "", "", false
 	}
 	if !wiki.ShaRE.MatchString(sha) || sv.wk.SafePath(slug) == "" {
 		badRequestPage(w)
-		return
+		return "", "", false
 	}
+	return slug, sha, true
+}
+
+// restoreTo restores the page slug to the version sha and shows it.
+func (sv *Server) restoreTo(w http.ResponseWriter, r *http.Request, slug, sha string) {
 	// A page that already reads as the version: nothing to do but show it.
 	if _, _, err := sv.wk.RestorePageOp(userOf(r), slug, sha, ""); err != nil {
 		if pe, ok := wiki.RefusalOf(err); !ok || pe.Kind != wiki.RefusedUnchanged {

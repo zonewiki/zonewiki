@@ -104,6 +104,7 @@ WRITES = [
     ("POST /rename/{slug...}", "POST", "/rename/plans", {"data": {"new_name": "spaces/~carol/plans"}}),
     ("POST /delete/{slug...}", "POST", "/delete/plans", {}),
     ("POST /restore/{rest...}", "POST", "/restore/plans/HEAD", {}),
+    ("POST /restore-deleted/{rest...}", "POST", "/restore-deleted/plans/HEAD", {}),
     ("POST /changes/undo", "POST", "/changes/undo?sha=abcdef1", {}),
     ("POST /promote/{slug...}", "POST", "/promote/{note}", {"data": {"folder": "", "name": "carols"}}),
     ("POST /promote/{slug...}", "POST", "/promote/{note}", {"data": {"folder": "folder", "name": "carols"}}),

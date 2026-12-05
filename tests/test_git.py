@@ -496,9 +496,7 @@ class TestDeletedPages:
         sha = head_sha(wiki_dir)
         html = client.get("/page/_deleted", headers=HOST).get_data(as_text=True)
         assert "Gone Title" in html
-        # Restore brings back the version before the deletion, which has its text.
-        before = git(wiki_dir, "rev-parse", sha + "^").strip()
-        assert f'action="/restore/gone/{before}"' in html
+        assert f'action="/restore-deleted/gone/{sha}"' in html
 
     def test_newest_deletion_first(self, client, wiki_dir):
         for slug in ("first", "second"):
@@ -544,9 +542,21 @@ class TestDeletedPages:
         save(client, "gone", "# Gone\n\nbody\n")
         client.post("/delete/gone", headers=HOST)
         page = client.get("/page/_deleted", headers=HOST).get_data(as_text=True)
-        action = re.search(r'<form method="post" action="(/restore/gone/\w+)"', page)[1]
+        action = re.search(r'<form method="post" action="(/restore-deleted/gone/\w+)"', page)[1]
         assert client.post(action, headers=HOST).headers["Location"] == "/page/gone"
         assert (wiki_dir / "gone.md").read_text() == "# Gone\n\nbody\n"
+        # The version it came back from is the page's last, a version of its history.
+        last = git(wiki_dir, "log", "-1", "--format=%H", "HEAD^^", "--", "gone.md").strip()
+        assert git(wiki_dir, "log", "-1", "--format=%s").strip() == f"Restore gone to {last[:7]}"
+
+    def test_restore_deleted_by_a_commit_that_kept_the_page_restores_that(self, client, wiki_dir):
+        """Deleted Pages' door with a commit that didn't take the page away
+        is a restore to that commit: refused where it has no text."""
+        save(client, "p", "# P\n\nv1\n")
+        v1 = head_sha(wiki_dir)
+        save(client, "p", "# P\n\nv2\n")
+        assert client.post(f"/restore-deleted/p/{v1}", headers=HOST).headers["Location"] == "/page/p"
+        assert (wiki_dir / "p.md").read_text() == "# P\n\nv1\n"
 
     def test_visiting_deleted_page_offers_restore(self, client, wiki_dir):
         save(client, "gone", "# Gone\n")

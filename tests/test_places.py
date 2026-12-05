@@ -42,8 +42,9 @@ P, G, M = test_privacy, test_group_pages, test_main_space
 # wiki: DIARY, NOTE, her tasks) as bob; a place aims them at itself.
 # A route's probe is (route pattern, method, path, request kwargs), a tool's
 # (tool, arguments). In a path or an argument, "{sha}" is the commit of the
-# place's diary, "{old}" the commit that still had its deleted page, and
-# "{bobs}" a note of the outsider's own, from which they aim at the place.
+# place's diary, "{old}" the commit that still had its deleted page, "{gone}"
+# the commit that deleted it, and "{bobs}" a note of the outsider's own,
+# from which they aim at the place.
 
 READS = [
     ("GET /page/{slug...}", "GET", f"/page/{DIARY}", {}),
@@ -152,6 +153,7 @@ WRITES = [
     ("POST /rename/{slug...}", "POST", "/rename/plans", {"data": {"new_name": "spaces/~alice/plans"}}),
     ("POST /delete/{slug...}", "POST", f"/delete/{DIARY}", {}),
     ("POST /restore/{rest...}", "POST", "/restore/spaces/~alice/old/{old}", {}),
+    ("POST /restore-deleted/{rest...}", "POST", "/restore-deleted/spaces/~alice/old/{gone}", {}),   # Deleted Pages' Restore
     ("POST /changes/undo", "POST", "/changes/undo?sha={old}", {}),          # the commit that deleted her page
     ("POST /changes/undo", "POST", "/changes/undo?sha={sha}", {}),          # one that changed her pages and a shared one
     ("POST /promote/{slug...}", "POST", f"/promote/{NOTE}", {"data": {"folder": "", "name": "stolen"}}),
@@ -401,9 +403,11 @@ class Place:
         return git(wiki, "log", "-n1", "--format=%H", "--", f"{self.diary}.md")
 
     def fill(self, text, wiki):
-        """A probe's path or argument with the diary's commit ({sha}) and
-        the commit that still had the deleted page ({old})."""
-        return text.replace("{sha}", self.sha(wiki)).replace("{old}", git(wiki, "rev-parse", "HEAD~1"))
+        """A probe's path or argument with the diary's commit ({sha}), the
+        commit that still had the deleted page ({old}) and the one that
+        deleted it ({gone})."""
+        return text.replace("{sha}", self.sha(wiki)).replace("{old}", git(wiki, "rev-parse", "HEAD~1")).replace(
+            "{gone}", git(wiki, "rev-parse", "HEAD"))
 
     def check_read(self, resp, body, path, kwargs):
         """What else a route's answer to a read must not hold."""

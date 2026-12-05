@@ -547,13 +547,16 @@ def test_a_page_moved_out_is_in_the_deleted_pages_of_the_space_it_left(client, w
     client.post("/api/save/spaces/dev/plans", data={"content": "# Plans\n\nOnly dev reads this now.\n"}, headers=HOST)
     sign_in(client, "bob")
     pages = deleted_pages(client)
-    assert pages.get("plans", "").startswith("/restore/plans/"), pages
+    assert pages.get("plans", "").startswith("/restore-deleted/plans/"), pages
     body = client.get("/page/_deleted", headers=HOST).get_data(as_text=True)
     assert "spaces/dev" not in body and "Only dev" not in body
-    last = client.get(pages["plans"].replace("/restore/", "/revision/"), headers=HOST).get_data(as_text=True)
+    last = client.get(pages["plans"].replace("/restore-deleted/", "/revision/"), headers=HOST).get_data(as_text=True)
     assert "The first version" in last and "spaces/dev" not in last and "Only dev" not in last
     assert client.post(pages["plans"], headers=HOST).headers["Location"] == "/page/plans"
     assert (wiki / "plans.md").read_text() == "# Plans\n\nThe first version.\n"
+    # From the main space's last version of it, a version of its history there.
+    version = git(wiki, "log", "--format=%H", "--diff-filter=A", "--", "plans.md").split()[-1]
+    assert git(wiki, "log", "-1", "--format=%s") == f"Restore plans to {version[:7]}"
     assert "Only dev reads this now" in (wiki / "spaces/dev/plans.md").read_text()
     assert "plans" not in deleted_pages(client)
 
@@ -571,7 +574,7 @@ def test_a_page_moved_between_spaces_is_deleted_only_in_the_one_it_left(client, 
     assert deleted_body(client) == before
     sign_in(client, "bob")
     pages = deleted_pages(client)
-    assert pages.get("spaces/ops/run", "").startswith("/restore/spaces/ops/run/"), pages
+    assert pages.get("spaces/ops/run", "").startswith("/restore-deleted/spaces/ops/run/"), pages
     assert "spaces/dev" not in client.get("/page/_deleted", headers=HOST).get_data(as_text=True)
     assert client.post(pages["spaces/ops/run"], headers=HOST).headers["Location"] == "/page/spaces/ops/run"
     assert (wiki / "spaces/ops/run.md").read_text() == "# Run\n" and (wiki / "spaces/dev/run.md").exists()

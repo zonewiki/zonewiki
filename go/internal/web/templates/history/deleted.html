@@ -1,13 +1,13 @@
 {{- /* Pages deleted in git history, newest deletion first, with Restore
-    of the version before the deletion (not for one whose past alone is
-    the reader's: Past). */ -}}
+    of the last version before the deletion, by the deleting commit (not
+    for one whose past alone is the reader's: Past). */ -}}
 {{define "body"}}
 {{.BreadcrumbHTML}}
 <div class="sheet">
 <header class="page-header"><h1>Deleted Pages</h1></header>
 <article class="page-content">
 {{- if .Pages}}<ul class='notes-list'>
-{{- range .Pages}}<li><span class="deleted-page-info"><a href="{{url "revision" .Slug}}/{{.Sha}}" class="deleted-page-title">{{.Title}}</a><span class="note-date">{{.Slug}} &middot; {{.Date}}</span></span>{{if not .Past}}<form method="post" action="{{url "restore" .Slug}}/{{.Parent}}"><button type="submit" class="btn btn-sm">Restore</button></form>{{end}}</li>{{end -}}
+{{- range .Pages}}<li><span class="deleted-page-info"><a href="{{url "revision" .Slug}}/{{.Sha}}" class="deleted-page-title">{{.Title}}</a><span class="note-date">{{.Slug}} &middot; {{.Date}}</span></span>{{if not .Past}}<form method="post" action="{{url "restore-deleted" .Slug}}/{{.Sha}}"><button type="submit" class="btn btn-sm">Restore</button></form>{{end}}</li>{{end -}}
 </ul>
 {{- else}}<p>No deleted pages in history.</p>{{end -}}
 </article>
