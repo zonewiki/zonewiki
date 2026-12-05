@@ -218,3 +218,27 @@ What each file and folder of the repository is for.
     ├── vendor/katex/       # KaTeX 0.19.0 (MIT): katex.min.js, katex.min.css, fonts/*.woff2
     └── vendor/mermaid/     # Mermaid 12.3.0 (MIT): mermaid.min.js, THIRD_PARTY_LICENSES (what it bundles), COPYING.GPL-3.0 (elkjs's license as Zonewiki takes it)
 ```
+
+## Tech stack
+
+What each concern is built with (Tech Stack in `AGENTS.md` is the short form).
+
+| Concern             | Choice                                       |
+|---------------------|----------------------------------------------|
+| Server              | Go (`net/http`), one process, one binary (`go/`) |
+| Markdown render     | `goldmark` (server renders to HTML), with Zonewiki's rules (`go/internal/render/markdown.go`) |
+| HTML views          | Go `html/template` in `go/internal/web/templates` (embedded in the binary), auto-escaped; what every page's layout shows is a typed `pageShell` (`.Shell`), a view's data a struct embedding `view` (`pageView`, `editView`, `historyListView` …; `page()` takes nothing else) |
+| Syntax highlight    | `highlight.js` (vendored in `public/vendor/`, no CDN) |
+| Math, diagrams      | KaTeX and Mermaid, vendored in `public/vendor/`, loaded by a page that has math or a diagram |
+| Fonts               | The system's sans for text; Source Serif 4 for headings, vendored in `public/vendor/source-serif/` (variable weight, Latin and Latin Extended) |
+| Styling             | Custom CSS (classless, semantic HTML); the look (warm paper and ink, a deep green accent, serif headings) is shared with zonewiki.com and Zonewiki CP's pages: its tokens are the `:root` variables at the top of `public/style.css` |
+| In-browser editor   | Plain `<textarea>` with live preview         |
+| Search              | BM25 in `go/internal/textsearch`, optionally fused with semantic search (`go/internal/semantic`; its model run in Go, `go/internal/encoder`); search modal (Ctrl+P) and `/search` |
+| Storage             | Plain `.md` files in `$ZONE_DATA` (tasks in `_tasks/*.json`) |
+| Container           | Compose with Podman or Docker (Ubuntu 26.04 LTS base image) |
+| Tests               | `go test` for the server's internals; pytest over HTTP against the server, Playwright in a browser |
+
+No build step for the browser code (no bundler: the server serves `public/` as it is).
+The binary carries `public/` and the docs too (`go:embed` in `zonefiles.go` at the root, a module `go/go.mod` takes from `../`), but a checkout's folders win, so an edit there needs no rebuild (What the binary holds in `docs/spec/deployment.md`).
+No database.
+Auth is optional (a password, or users; see Key Constraints).

@@ -164,7 +164,7 @@ Tests: `test_a_name_that_tells_is_a_chip` in `tests/test_page_mentions.py`.
 
 ### Syntax highlighting
 
-`highlight.js` (vendored, see Dependencies in `AGENTS.md`) auto-highlights fenced code blocks client-side after load; math and Mermaid diagrams render client-side too (Math and diagrams).
+`highlight.js` (vendored, see Pins and vendored libraries in `docs/spec/security.md`) auto-highlights fenced code blocks client-side after load; math and Mermaid diagrams render client-side too (Math and diagrams).
 
 ### Task descriptions and comments
 
@@ -400,7 +400,7 @@ The open text sets only its top and bottom margins: from 1320px the side columns
 
 ## Math and diagrams
 
-Both render in the browser from vendored copies (`public/vendor/katex/`, `public/vendor/mermaid/`; see Dependencies in `AGENTS.md`), nothing from other hosts.
+Both render in the browser from vendored copies (`public/vendor/katex/`, `public/vendor/mermaid/`; see Pins and vendored libraries in `docs/spec/security.md`), nothing from other hosts.
 `js/figures.js` (`renderFigures`) loads a library the first time a page has something for it,
 so a page without math or diagrams loads neither (Mermaid is 5.5 MB, 1.5 MB as it is sent: `/public/vendor/` scripts and styles go gzipped to a browser that takes it, gzipped once and kept in memory, and with `Cache-Control: public, max-age=86400`, since they change only with an update of Zonewiki;
 `servePublic`).
@@ -827,3 +827,19 @@ The parts, each `initTask…(app)`, called by `initTasksInstance` for each task 
 `app` holds what a part uses of the app (its elements and functions, as getters what is set later or changes), `app.st` the state the parts share (`st.tasks`, `st.activeView`, `st.selectedIds` …); what one part alone uses stays its own variable.
 A part's functions go back into `app` for the others.
 `tests/test_task_app_wiring.py` reads the sources: every `app.name` a part uses is put on `app` by `tasks.js` or returned by a part, and by one of them only.
+
+## Styling guidelines
+
+Read this before changing `public/style.css`, `public/tasks.css` or a page's look (Styling in `AGENTS.md` is the short form).
+
+- Max content width: `720px`, centered.
+- Font: system font stack (`-apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`), 16px on every screen (phones too), line height 1.6. Headings in pages: `##` 1.4rem, `###` 1.15rem, so sections stand out by size, not only by weight and rule.
+- Monospace: `"JetBrains Mono", "Fira Code", monospace`.
+- Light/dark mode via `prefers-color-scheme` media query.
+- No nav bar (keyboard shortcuts): the module switcher in the breadcrumb, Sharing mode and Search at the top right on desktop (new notes and tasks from the keyboard, `c n` / `c t`), a bottom tab bar on phones (see Modules in `docs/spec/navigation.md`).
+- Big screens (≥1320px): page views get side columns, TOC left and links right (see Side columns in `docs/spec/routes.md`); the text keeps its width.
+  The Tasks page has its lists' column already from 1024px (The lists in the left column in `docs/spec/tasks.md`).
+- No external CSS frameworks — keep `style.css` and `tasks.css` (the task app's) self-contained.
+- The settings and admin pages share one look (`.sheet.settings`; One look in `docs/spec/navigation.md`): a new one takes the class, three sizes of text, and help of a sentence or two with the rest in the manual.
+- Mobile breakpoint at `640px`: page content readable, tables/pre scroll horizontally, larger touch targets.
+  The editor is fully usable on phones (Mobile editor in `docs/spec/editor.md`).

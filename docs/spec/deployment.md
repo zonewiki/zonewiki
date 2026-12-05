@@ -193,6 +193,7 @@ edited by hand or with `./run.sh user …`/`./run.sh group …`/`./run.sh config
 | `./run.sh user …` | The users in the wiki's settings file (`zonewiki user`) |
 | `./run.sh group …` | Groups made of groups and a group's owners (`zonewiki group`) |
 | `./run.sh config …` | The wiki's settings file (`zonewiki config`) |
+| `./run.sh space …` | The spaces' member lists and titles (`zonewiki space`) |
 | `./run.sh export > FILE` | The whole wiki in one file, to move it to another Zonewiki (`zonewiki export`; Moving a wiki, below) |
 | `./run.sh import < FILE` | The wiki from such a file, into an empty wiki folder (`zonewiki import`; its options before the `<`) |
 | `./run.sh build` | Checkout only: build the container image only (`compose build`) |
@@ -229,6 +230,7 @@ and where what it makes lands (`binaries`: the `dist/` folder by its full path; 
 - `user`: `user add|passwd|token|role|email|group|disable|enable|shared|invite|reset|remove NAME`, `user list`, in a one-off container (compose run; see `docs/spec/users.md`); in a checkout the image is built first, quietly.
 - `group`: `group includes NAME [+G] [-G]`, `group owners NAME [+U] [-U]`, `group list`.
 - `config`: `config check|set|unset|passwd|token`: check it, set a key, the password and MCP token without users.
+- `space`: `space list [--member U]`, `space add NAME +ENTRY…`, `space members NAME [+E] [-W]`, `space title NAME TEXT`: the spaces' member lists and titles (`.zone/spaces/<name>`; `zonewiki space` in `docs/spec/users.md`).
 
 Zonewiki is available at **http://localhost:5080** after `./run.sh up` (the port `ZONE_PORT` says, if set).
 To update: `./run.sh update`.

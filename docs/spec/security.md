@@ -1132,7 +1132,7 @@ So what builds Zonewiki is named by hash:
 
 - **the base images by digest**, each the tag's multi-arch index: `ARG UBUNTU=ubuntu:26.04@sha256:…` in the `Containerfile`, used by its three stages; the Playwright image in `Containerfile.tools`; the job container `docker:…-cli@sha256:…` in `.forgejo/workflows/ci.yml`;
 - **every CI action by its commit**, in every workflow: `uses: actions/checkout@<40 hex> # v4.4.0`;
-- **Go, gitleaks, ast-grep and the model**, by version and SHA-256 (Dependencies in `AGENTS.md`);
+- **Go, gitleaks, ast-grep and the model**, by version and SHA-256 (Pins and vendored libraries, below);
   **gopls**, which only reads the code in the tools image, by version, built there with its Go and its modules checked by Go's checksum database;
   **ESLint**, which only reads the browser's code in the tools image, by `tests/eslint/package-lock.json` (each package's version and hash, installed with `npm ci --ignore-scripts`).
   Nothing else runs the model: the binary does, in Go (Running the model in `docs/spec/search.md`), so no runtime or native library is downloaded, linked or loaded.
@@ -1146,3 +1146,35 @@ The job attaches them with the runner's own `gh`, GitHub's tool on GitHub's runn
 A pin doesn't follow updates.
 Bump the base images' digests now and then (the `Docker-Content-Digest` of the registry's manifest for the tag, or `skopeo inspect`), and an action's commit with its version comment.
 Test: `test_base_images_and_ci_actions_are_pinned_by_hash` in `tests/test_image.py`.
+
+### Pins and vendored libraries
+
+Read this before adding or updating a dependency, a vendored library, the model or a pin (Dependencies in `AGENTS.md` is the short form).
+
+`go/go.mod`: `github.com/yuin/goldmark` (markdown), `golang.org/x/text` (search's case folding and NFKD).
+Nothing else; add a dependency only when it clearly pays for itself.
+**Everything is pinned to an exact version** (`go.sum` checks the modules; the Containerfiles pin Go, gitleaks, ast-grep and the model by version and SHA-256, and gopls by version, its modules checked by Go's checksum database; `tests/test_image.py` checks that they agree): to update,
+raise a version,
+run `./run.sh test` and `./run.sh e2e`,
+and commit the new pins.
+**What Zonewiki ships keeps its license notices**: a new or updated Go module, Go release or model changes `THIRD_PARTY_LICENSES`, a new vendored library brings its `LICENSE`; `tests/test_image.py` checks.
+The binary carries them all (`zonewiki licenses` prints them).
+
+- `highlight.js` 11.9.0 is vendored in `public/vendor/highlight/`, committed as downloaded: no CDN, no npm.
+  Pages load nothing from other hosts.
+  To update it, replace the three files with a newer release's.
+  Likewise gemoji 4.1.0's `db/emoji.json` (and its LICENSE) in `public/vendor/gemoji/`, fetched by the browser only when emoji completion first opens.
+  KaTeX 0.19.0 and Mermaid 12.3.0 likewise,
+  from their npm packages (`dist/`): KaTeX's `katex.min.js`,
+  `katex.min.css` and `fonts/*.woff2` (browsers take the woff2 the CSS names first) in `public/vendor/katex/`,
+  Mermaid's `mermaid.min.js` (the one-file build that sets `window.mermaid`) in `public/vendor/mermaid/`,
+  each with its LICENSE;
+  a page loads them only when it has math or a diagram (`js/figures.js`).
+  To update, replace those files with a newer release's and run `./run.sh e2e` (`tests/e2e/test_figures.py`); for Mermaid also `python3 docs/licenses/mermaid_notices.py VERSION`, and check the licenses of what it now bundles.
+- Semantic search's model is run by the binary itself (`go/internal/encoder`: its network in Go, no runtime, no cgo; Running the model in `docs/spec/search.md`),
+  on Go's `simd` package, an experiment of Go 1.27: both Containerfiles build with `GOEXPERIMENT=simd` (`tests/test_image.py` checks),
+  and a build without it has the same arithmetic in plain loops, many times slower (`kernels_plain.go`; `./run.sh test` tests both).
+  A Go update may change `simd`: the package's tests and `./run.sh retrieval` say whether the vectors stayed.
+  With `ZONE_SEMANTIC_SEARCH` on at build time the image has the model in `/opt/zonewiki-model` (the `Containerfile`'s `semantic` stage, its own layer); elsewhere it is downloaded on first use.
+- The tests' Python packages (`tests/requirements.txt`: pytest, pytest-xdist, Playwright, werkzeug), pinned too, live only in the tools image;
+  so does ESLint, which reads the browser's code (`tests/eslint/`: its version in `package.json`, every package's hash in `package-lock.json`, its rules in `eslint.config.mjs`).
