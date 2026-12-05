@@ -1616,6 +1616,7 @@ A plain name never falls back to a list of another space: what a name means does
 A list of a space you aren't in is no list: its address says what a name no list has says.
 Where there is no page a list is written as `ListRef` writes it (`ListInfo.Ref`, the keys of `TaskLists(user)`): the main space's by its name, your own as `private/<name>`, a space's as `<space>/<name>`; a page writes its own space's by its name and the main space's from another space as `main/<name>` (`ListRefOn`).
 A task's `list` in its file is the list's name, its folder says the space (A task's list); the API's task says the address.
+A wiki from before addresses has the names on its pages and in its pins rewritten into addresses at its upgrade to spaces, each into the one that names to every reader what it named before (The task lists' names in `docs/spec/deployment.md`).
 
 ### A list that isn't there
 

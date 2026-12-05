@@ -2,7 +2,8 @@
 // and when): the pages' new texts worked out before anything changes,
 // then, each done again by a start that finds the journal, the format on
 // disk, the folders moved (whole, or file by file into a place's folder
-// there), the pages written, the tasks re-pointed, what .zone/ keeps by a
+// there), the pages written, the tasks re-pointed and the pins named by
+// their lists' addresses, what .zone/ keeps by a
 // page's path followed, the tasks' files moved to their tasks' spaces, the
 // commit, and the journal removed once the commit is there.
 
@@ -29,8 +30,9 @@ import (
 // spacesSteps: the move's steps after its journal, in their order, each of
 // which a start that finds the journal does again, done or not: the format
 // on disk first, then the spaces' files (writeSpaceFiles), the folders,
-// the pages, the tasks, .zone/, the tasks' files, the
-// commit, and the journal removed once the commit is there.
+// the pages, the tasks and the pins (named by their lists' addresses:
+// listnames.go), .zone/, the tasks' files, the commit, and the journal
+// removed once the commit is there.
 func (wk *Wiki) spacesSteps(m *spacesMove) []func() error {
 	return []func() error{
 		func() error {
@@ -42,7 +44,7 @@ func (wk *Wiki) spacesSteps(m *spacesMove) []func() error {
 		func() error { return wk.writeSpaceFiles(m) },
 		func() error { return wk.renameFormerFolders(m) },
 		func() error { return wk.writeSpacesPages(m) },
-		func() error { wk.tasksToSpaces(m); return nil },
+		func() error { wk.tasksToSpaces(m); _, err := wk.pinsToAddresses(m.Pins); return err },
 		func() error { return wk.stateToSpaces(m) },
 		func() error { return wk.taskFilesToSpaces(m) },
 		func() error { return wk.commitSpacesMove(m) },
@@ -178,6 +180,23 @@ func (m *spacesMove) newTexts(wk *Wiki) error {
 			m.Pages[to+".md"], m.Before[to+".md"] = n, textHash(text)
 		}
 	}
+	// The task lists named by their addresses (listnames.go), on the texts
+	// with their links re-pointed, each page read in its space after the
+	// move; and the pins.
+	names, err := wk.listNamerForMove(m)
+	if err != nil {
+		return err
+	}
+	after := func(slug string) string {
+		if to, ok := moves[slug]; ok {
+			return to
+		}
+		return slug
+	}
+	if m.Lists, m.Look, err = names.namedPages(after, m.Pages, m.Before); err != nil {
+		return err
+	}
+	m.Pins, m.pinsN = names.pins()
 	return nil
 }
 
@@ -467,6 +486,9 @@ func (wk *Wiki) spacesCommitPaths(m *spacesMove) []string {
 		from, to := wk.taskFilesMove(id, m.TaskFiles[id])
 		paths = append(paths, from, to)
 	}
+	for _, u := range SortedKeys(m.Pins) {
+		paths = append(paths, wk.TaskFiles.ListsPath(taskmodel.UserOwner(u)))
+	}
 	return append(paths, wk.formatPath())
 }
 
@@ -524,6 +546,13 @@ func (wk *Wiki) finishSpacesMove(m *spacesMove) error {
 		return fmt.Errorf("the users' and groups' folders are moved from private/ and groups/ into spaces/, but the move's commit isn't there: "+
 			"git status says what isn't committed; start Zonewiki again to commit it (%s says what it moves)", wk.spacesJournal())
 	}
+	// The list names are addresses now: marked before the journal goes, so
+	// that no later start names them again (NameListsByAddress).
+	if err := wk.markListNames(); err != nil {
+		return fmt.Errorf("the users' and groups' folders are moved into spaces/ and committed, but %s can't be written (%v): mend it and "+
+			"start again", wk.listNamesMark(), err)
+	}
+	logListNamesLook(m.Look)
 	_ = os.Remove(wk.spacesJournal() + ".before") // first: a kill between leaves the journal, which is read again, not a stray .before
 	_ = os.Remove(wk.spacesJournal())
 	_ = os.Remove(wk.spacesDue())

@@ -763,6 +763,7 @@ func TestAPageIsWrittenInOnePlace(t *testing.T) {
 		"internal/wiki/spacessteps.go mergeFolder":         1, // the upgrade into spaces/: a folder's files
 		"internal/wiki/spacessteps.go renameFormerFolders": 1, // the upgrade into spaces/: the former folders
 		"internal/wiki/spacessteps.go writeSpacesPages":    1, // the upgrade into spaces/: the pages it re-points
+		"internal/wiki/listnames.go writeNamedPages":       1, // the upgrade: the pages whose list names it names by their addresses
 		"transfer.go importRun.moveIntoPlace":              1, // zonewiki import on the host: a whole wiki put in place
 		"transfer.go writeArchiveFile":                     1, // zonewiki export on the host: the archive, outside the wiki
 	}

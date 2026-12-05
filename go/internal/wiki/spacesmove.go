@@ -70,6 +70,10 @@ type spacesMove struct {
 	Commit    string              `json:"commit,omitempty"`
 	Upgrade   bool                `json:"upgrade,omitempty"` // begun by a start that read a format before spacesFormat
 	TaskFiles map[string]string   `json:"task_files,omitempty"`
+	Lists     []string            `json:"lists,omitempty"` // the pages whose list names it names by their addresses (listnames.go)
+	Pins      map[string][]string `json:"pins,omitempty"`  // each user's pins named by their lists' addresses, where they change
+	Look      []string            `json:"look,omitempty"`  // the pages whose list names stay, for a look
+	pinsN     int
 	filesLeft int
 	left      []string
 	filesKept []string
@@ -286,7 +290,7 @@ func (wk *Wiki) moveToSpaces(format int) (int, error) {
 			return format, err
 		}
 		if err := m.newTexts(wk); err != nil {
-			return format, fmt.Errorf("the users' and groups' folders can't move from private/ and groups/ into spaces/: a page can't be read (%v); "+
+			return format, fmt.Errorf("the users' and groups' folders can't move from private/ and groups/ into spaces/: a page or a list's file can't be read (%v); "+
 				"nothing is moved", err)
 		}
 		if err := wk.saveFormerDrafts(m); err != nil {
@@ -907,7 +911,9 @@ func (wk *Wiki) spacesMoveDryRun() (lines []string, folders []folderMove, stop e
 		return []string{"The wiki has no users: nothing moves. The start after its first user is added moves private/ and groups/ " +
 			"into spaces/ (The move into spaces/ in docs/spec/deployment.md)."}, nil, nil
 	case !journaled && !due && format >= spacesFormat:
-		return []string{fmt.Sprintf("The wiki's files are in format %d: nothing moves; what lies in private/ and groups/ is seen by no one.", format)}, nil, nil
+		lists, err := wk.listNamesDryRun(format)
+		return append([]string{fmt.Sprintf("The wiki's files are in format %d: nothing moves; what lies in private/ and groups/ is seen by no one.", format)},
+			lists...), nil, err
 	}
 	m, err := wk.planSpacesMove(wk.Settings(), format)
 	if err != nil {
@@ -919,7 +925,8 @@ func (wk *Wiki) spacesMoveDryRun() (lines []string, folders []folderMove, stop e
 			lines = append(lines, fmt.Sprintf("It writes the main space's member list, %s: members = %s.", spaceFileName(mainSpaceFile),
 				strings.Join(entryWords(mainFirstList), ", ")))
 		}
-		return append(lines, m.leftLines()...), nil, nil
+		lists, err := wk.listNamesDryRun(format)
+		return append(append(lines, lists...), m.leftLines()...), nil, err
 	}
 	if m.resumed {
 		lines = append(lines, "A start that moved them stopped half-way: the next start goes on from there, and commits it all.")
@@ -929,6 +936,9 @@ func (wk *Wiki) spacesMoveDryRun() (lines []string, folders []folderMove, stop e
 	lines = append(lines, wk.spaceFileLines(m)...)
 	lines = append(lines, wk.folderLines(m)...)
 	lines = append(lines, wk.spacesPagesLines(m)...)
+	if !m.resumed {
+		lines = append(lines, listNameLines(m.Lists, m.Pins, m.pinsN, m.Look)...)
+	}
 	lines = append(lines, m.taskFilesLines()...)
 	lines = append(lines, m.leftLines()...)
 	lines = append(lines, fmt.Sprintf("All in one commit by Zonewiki, which writes format %d into %s.", spacesFormat, FormatFileName))

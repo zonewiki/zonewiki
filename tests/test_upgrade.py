@@ -11,6 +11,7 @@ import datetime
 import hashlib
 import json
 import os
+import re
 import subprocess
 import time
 
@@ -305,3 +306,132 @@ def test_a_wiki_in_spaces_without_the_files_is_named_and_not_mended(git_wiki_dir
         assert c.get("/page/spaces/dev/roadmap", headers=HOST).status_code == 404
     said = log.read_text()
     assert "spaces/dev: no space's file names them" in said and "--existing-folder" in said
+
+
+# The lists of lists_wiki, and pages and pins that name them the way before
+# addresses: a plain name was one's own private list first, else the
+# shared or group one; shared/<name> the shared one beside a private one;
+# an embed on a page not one's own showed the shared or group list.
+FORMER_LISTS = {
+    "_tasks/lists.json": '{"lists": [{"name": "shop"}, {"name": "gifts"}]}',
+    "private/alice/_tasks/lists.json": '{"lists": [{"name": "gifts"}], "pinned": ["gifts", "shared/gifts", "devlist"]}',
+    "private/bob/_tasks/lists.json": '{"lists": [{"name": "books"}], "pinned": ["books"]}',
+    "groups/dev/_tasks/lists.json": '{"lists": [{"name": "devlist"}]}',
+    "lists.md": "# Lists\n\n[[tasks: list=shop]]\n\n[[tasks: list=devlist]]\n\n[[tasks: list=shared/gifts]]\n\n[Books](/tasks?list=books)\n",
+    "groups/dev/board.md": "# Board\n\n[[tasks: list=devlist]]\n\n[[tasks: list=shop]]\n",
+    "private/alice/mine.md": "# Mine\n\n[[tasks: list=gifts]]\n\n[[tasks: list=shared/gifts]]\n",
+    "look.md": "# Look\n\n[Gifts](/tasks?list=gifts)\n",
+}
+
+# What the pages say after the upgrade, by their paths then.
+NAMED = {
+    "lists.md": "# Lists\n\n[[tasks: list=shop]]\n\n[[tasks: list=dev/devlist]]\n\n[[tasks: list=gifts]]\n\n[Books](/tasks?list=private/books)\n",
+    "spaces/dev/board.md": "# Board\n\n[[tasks: list=devlist]]\n\n[[tasks: list=main/shop]]\n",
+    "spaces/~alice/mine.md": "# Mine\n\n[[tasks: list=gifts]]\n\n[[tasks: list=main/gifts]]\n",
+    "look.md": "# Look\n\n[Gifts](/tasks?list=gifts)\n",   # alice's own gifts to her, the shared one to bob: left for a look
+}
+
+# The lists each page's embeds showed each reader before the upgrade, in
+# order (a list one doesn't see shows none); a page one doesn't read: None.
+SHOWN = {
+    "/page/lists": {"alice": ["shop", "dev/devlist", "gifts"], "bob": ["shop", "gifts"], "carol": ["shop", "gifts"]},
+    "/page/spaces/dev/board": {"alice": ["dev/devlist", "shop"], "bob": None, "carol": None},
+    "/page/spaces/~alice/mine": {"alice": ["private/gifts", "gifts"], "bob": None, "carol": None},
+}
+
+
+@pytest.fixture()
+def lists_wiki(wiki):
+    for rel, text in FORMER_LISTS.items():
+        (wiki / rel).parent.mkdir(parents=True, exist_ok=True)
+        (wiki / rel).write_text(text)
+    git(wiki, "add", "-A")
+    git(wiki, "commit", "-q", "-m", "Lists")
+    return wiki
+
+
+def embedded(client, url):
+    """The lists a page's embeds show to who asks, in order (data-init-list:
+    a list's address where there is no page), None for a page they don't
+    read."""
+    resp = client.get(url, headers=HOST)
+    if resp.status_code == 404:
+        return None
+    return re.findall(r'data-init-list="([^"]*)"', resp.get_data(as_text=True))
+
+
+def pins(wiki, user):
+    return json.loads((wiki / f"spaces/~{user}/_tasks/lists.json").read_text()).get("pinned")
+
+
+def test_the_upgrade_names_the_lists_by_their_addresses(lists_wiki, client):
+    """Each name on a page and in a pin becomes the address that shows each
+    reader the list it showed them before, and no other, in the move's one
+    commit; a link that showed alice her own gifts and bob the shared
+    one stays as it is."""
+    sign_in(client, "alice")
+    for rel, text in NAMED.items():
+        assert (lists_wiki / rel).read_text() == text, rel
+    assert pins(lists_wiki, "alice") == ["private/gifts", "gifts", "dev/devlist"]
+    assert pins(lists_wiki, "bob") == ["private/books"]
+    assert git(lists_wiki, "log", "-1", "--format=%an|%s") == "Zonewiki|Move the users' and the groups' folders into spaces/"
+    assert git(lists_wiki, "status", "--porcelain") == ""
+    assert (lists_wiki / ".zone" / "list-addresses").exists()
+    for who in ("alice", "bob", "carol"):
+        sign_in(client, who)
+        for url, lists in SHOWN.items():
+            assert embedded(client, url) == lists[who], (who, url)
+
+
+def test_the_dry_run_says_what_it_names(lists_wiki):
+    code, out, err = run(lists_wiki, "upgrade", "--dry-run")
+    assert code == 0, err
+    for line in ("It names the task lists by their addresses on 3 pages: lists.md, spaces/dev/board.md, spaces/~alice/mine.md.",
+                 "It names 4 pins of 2 users by their lists' addresses: alice, bob.",
+                 "LOOK: it leaves as they are the list names on 1 pages that named another list to each reader, which no one "
+                 "address keeps: look.md."):
+        assert line in out, out
+
+
+def test_a_wiki_moved_before_gets_its_lists_named_once(lists_wiki, tmp_path_factory):
+    """A wiki an earlier start moved into spaces/ without naming the lists
+    (format 2, the move's commit in its history, no mark) has them named at
+    its next start, in a commit of their own; a start that stopped before
+    its commit is finished by the next; and once named, a page written the
+    old way again stays as it is."""
+    code, out, err = run(lists_wiki)
+    assert " listening on " in out, err
+    for rel in ("lists.md", "spaces/dev/board.md", "spaces/~alice/mine.md"):   # as an earlier start left them
+        (lists_wiki / rel).write_text(FORMER_LISTS[{"spaces/dev/board.md": "groups/dev/board.md",
+                                                    "spaces/~alice/mine.md": "private/alice/mine.md"}.get(rel, rel)])
+    reg = lists_wiki / "spaces/~alice/_tasks/lists.json"
+    reg.write_text(FORMER_LISTS["private/alice/_tasks/lists.json"])
+    git(lists_wiki, "add", "-A")
+    git(lists_wiki, "commit", "-q", "-m", "The names before addresses")
+    (lists_wiki / ".zone" / "list-addresses").unlink()
+    code, out, err = run(lists_wiki, "upgrade", "--dry-run")
+    assert code == 0 and "It names the task lists by their addresses on 3 pages" in out, out
+    hook = lists_wiki / ".git" / "hooks" / "pre-commit"
+    hook.parent.mkdir(exist_ok=True)
+    hook.write_text("#!/bin/sh\nexit 1\n")
+    hook.chmod(0o755)
+    code, out, err = run(lists_wiki)
+    assert code != 0 and "can't be committed" in err, err
+    assert (lists_wiki / ".zone" / "list-names.json").exists()
+    hook.unlink()
+    with GoClient(tmp_path_factory.mktemp("go") / "again.log") as c:
+        c.live.ensure()
+        for rel in ("lists.md", "spaces/dev/board.md", "spaces/~alice/mine.md"):
+            assert (lists_wiki / rel).read_text() == NAMED[rel], rel
+        assert pins(lists_wiki, "alice") == ["private/gifts", "gifts", "dev/devlist"]
+        assert git(lists_wiki, "log", "-1", "--format=%an|%s") == "Zonewiki|Name the task lists by their addresses"
+        assert git(lists_wiki, "status", "--porcelain") == ""
+        assert not (lists_wiki / ".zone" / "list-names.json").exists()
+        for who in ("alice", "bob", "carol"):
+            sign_in(c, who)
+            for url, lists in SHOWN.items():
+                assert embedded(c, url) == lists[who], (who, url)
+    (lists_wiki / "lists.md").write_text(FORMER_LISTS["lists.md"])
+    git(lists_wiki, "commit", "-q", "-am", "Old again")
+    code, out, err = run(lists_wiki)
+    assert " listening on " in out and (lists_wiki / "lists.md").read_text() == FORMER_LISTS["lists.md"], err

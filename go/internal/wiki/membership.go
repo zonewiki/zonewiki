@@ -747,3 +747,19 @@ func (wk *Wiki) StraySpaces() []string {
 	}
 	return stray
 }
+
+// seenAtUpgrade: user (a user the settings name) sees what is kept in p,
+// as the upgrade to spaces judges it when it names the task lists by their
+// addresses (listnames.go). While a move into spaces/ is planned (moving),
+// the spaces' files it writes may not be there yet (its dry run): the main
+// space is then every user's, as the shared wiki was, and a group's space
+// its group's people's, as its folder was.
+func (p Place) seenAtUpgrade(wk *Wiki, user string, moving bool) bool {
+	switch {
+	case moving && p.Kind == OfEveryone && !wk.mainSpaceFileThere():
+		return true
+	case moving && p.Kind == OfSpace && !Exists(wk.StatePath(spaceFilesDir, p.Name)):
+		return wk.Settings().MemberOf(user, p.Name)
+	}
+	return p.Sees(wk, AsUser(user))
+}
