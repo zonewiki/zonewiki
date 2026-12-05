@@ -569,6 +569,19 @@ func TestSettingsPeopleAreTheirOwn(t *testing.T) {
 	if back := wk.signedIn(s, "zed"); !slices.Contains(back.people().live, "zed") || slices.Contains(s.people().live, "zed") {
 		t.Errorf("signedIn's copy: zed among its people %v, among the settings' %v", slices.Contains(back.people().live, "zed"), slices.Contains(s.people().live, "zed"))
 	}
+	// What is asked about places the settings don't know isn't kept.
+	for i := range 50 {
+		_ = wk.PlaceSeers(spacePlace(fmt.Sprintf("nosuch%d", i)))
+		_ = wk.PlaceSeers(Place{OfUser, fmt.Sprintf("nobody%d", i)})
+	}
+	f := s.people()
+	f.mu.Lock()
+	for p := range f.places {
+		if !f.kept(p) {
+			t.Errorf("kept the people of %v, a place the settings don't know", p)
+		}
+	}
+	f.mu.Unlock()
 	s.Users["newcomer"] = &User{Name: "newcomer", Groups: []string{"dev"}}
 	s.JoinGroups()
 	if got := s.GroupMembers("dev"); !slices.Contains(got, "newcomer") {

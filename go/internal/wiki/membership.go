@@ -673,7 +673,7 @@ type settingsPeople struct {
 	groups map[string][]string // each group's people (GroupsOf), A–Z
 
 	mu     sync.Mutex
-	places map[Place]peopleOf // each place asked about so far (placePeople)
+	places map[Place]peopleOf // each place the settings know asked about so far (placePeople, kept)
 }
 
 // peopleOf: a place's people (in) and those of them it takes in as owners
@@ -749,7 +749,8 @@ func (f *settingsPeople) where(in func(name string) bool) []string {
 // place: the people of p, whose member list is list (p.membersIn(f.of)):
 // the users who can sign in whom the list takes in, asked as themselves
 // (userIn), and those it takes in as owners; worked out the first time p
-// is asked about.
+// is asked about. Kept only for a place the settings know (kept), so what
+// is kept can't grow with the names asked about.
 func (f *settingsPeople) place(p Place, list memberList) peopleOf {
 	f.mu.Lock()
 	got, ok := f.places[p]
@@ -763,6 +764,9 @@ func (f *settingsPeople) place(p Place, list memberList) peopleOf {
 			got.owners = append(got.owners, name)
 		}
 	}
+	if !f.kept(p) {
+		return got
+	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if kept, ok := f.places[p]; ok {
@@ -770,6 +774,20 @@ func (f *settingsPeople) place(p Place, list memberList) peopleOf {
 	}
 	f.places[p] = got
 	return got
+}
+
+// kept: p is a place the settings know, whose people are kept: the main
+// space, the wiki's guide, a user's own, a space there is a file of.
+func (f *settingsPeople) kept(p Place) bool {
+	switch p.Kind {
+	case OfEveryone, ofGuide:
+		return true
+	case OfUser:
+		return f.of.Users[p.Name] != nil
+	case OfSpace:
+		return f.spaces.space(p.Name) != nil
+	}
+	return false
 }
 
 // losers: who sees what is kept at from and wouldn't at to: the people of
