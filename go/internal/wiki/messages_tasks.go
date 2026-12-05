@@ -144,6 +144,7 @@ const (
 	MsgTaskMovesInvalid       message = "moves must be a list of {id, after, before}, one for each task moved"
 	MsgTaskBatchNotObjects    message = "tasks must be a list of objects with an id"
 	MsgTaskBatchNoStatus      message = "batch-update changes fields, not status"
+	MsgTaskBatchTwice         message = "batch-update names each task once: put a task's changes in one entry (a move to another space is a change of its own)"
 )
 
 // Changing someone else's comment (ErrNotYourComment).

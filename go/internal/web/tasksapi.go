@@ -1002,7 +1002,9 @@ func (sv *Server) apiReorder(w http.ResponseWriter, r *http.Request) error {
 }
 
 // apiBatchUpdate changes fields of several tasks in one commit: tasks is a
-// list of {id, …fields as PUT takes them}; status changes are refused, ids
+// list of {id, …fields as PUT takes them}, each task once (a second entry
+// would ride beside a move to another space, checked against the space
+// entered: the move is a write of its own); status changes are refused, ids
 // no longer there skipped.
 func (sv *Server) apiBatchUpdate(w http.ResponseWriter, r *http.Request) error {
 	data, err := jsonObject(r)
@@ -1033,6 +1035,9 @@ func (sv *Server) apiBatchUpdate(w http.ResponseWriter, r *http.Request) error {
 	named := map[string]bool{}
 	for _, c := range changes {
 		if id, ok := jsonobj.As[string](c["id"]); ok {
+			if named[id] {
+				return wiki.Refuse(wiki.MsgTaskBatchTwice)
+			}
 			named[id] = true
 		}
 	}

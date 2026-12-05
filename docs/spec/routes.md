@@ -347,7 +347,7 @@ Comments, Keep tasks and Sections, which the rows and sections here name, are in
 With `wont_do: true` the open ones are closed undone instead, as `PUT`'s `wont_do` does one: no next occurrence, a keep task archived too.
 
 `POST /api/tasks/batch-update` gives each task its own fields (a selection's Start today, the undo of a bulk tag or start).
-Status keys (`completed`, `wont_do`, `skip`) are refused (400); ids no longer in the tasks are skipped.
+Status keys (`completed`, `wont_do`, `skip`) are refused (400), and so is a task named twice: a second entry would ride beside a move to another space, checked against the space entered, and a move is a write of its own; ids no longer in the tasks are skipped.
 It returns the updated tasks.
 Each change is one task's update (`ChangeTaskFields`): `was` makes a text changed meanwhile a conflict (409, nothing written), and who a description names now is logged and told.
 A change that moves a task to another space without its yes (`confirm`, Moving a task or a list to another space in `docs/spec/tasks.md`) is 409 `{error: the question, confirm: the yes, id: the task}`, nothing written; `PUT /api/tasks/<id>` answers the same without `id`.
