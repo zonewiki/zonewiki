@@ -2047,7 +2047,7 @@ class TestCreateTask:
         assert err and "There is a list #shop-runs already" in text
         assert call(client, "create_task_list", name="a,b")[1] and call(client, "create_task_list", name=" ")[1]
         # Without users there is nobody for a list to be private to.
-        assert call(client, "create_task_list", name="mine", private=True)[1]
+        assert call(client, "create_task_list", name="mine", space="private")[1]
 
     def test_bad_input_is_a_tool_error(self, client, wiki_dir):
         text, err = call(client, "create_task", title="x", due="next week")

@@ -461,7 +461,7 @@ The token `/mcp` requires (Auth) guards writes as it guards reads, and git keeps
 | `delete_page(slug, summary)` | Deletes and commits (restorable from Deleted Pages); names the pages that still link to it. Not the home page. |
 | `undo_changes(versions, summary)` | Takes back changes named by their versions, as Undo on Changes. |
 | `restore_page(slug, version, summary)` | Writes a version's text back; brings back a deleted page. |
-| `create_task_list(name, private, group, summary)` | A new task list: everyone's, a group's, or private. |
+| `create_task_list(name, space, summary)` | A new task list in a space: the main space's, a made space's, or the user's own. |
 | `rename_task_list(list, new_name, summary)` | A task list's name, on its tasks, in pins and on pages. |
 | `create_task(title, description, tags, list, assignee, importance, due, start, repeat, repeat_every, repeat_from, keep, position, after, before, summary, source)` | A task, as `POST /api/tasks` makes it, where it goes in the manual order. |
 | `update_task(id, …same fields…, share, follow, add_tags, remove_tags, comment, status, ids, summary, source)` | Every change to existing tasks: fields, tags, a comment, status, its place in the manual order, several tasks' tags and order at once. |
@@ -582,9 +582,12 @@ The delete commit itself has no text (an error pointing at the version before it
 
 A new task list (`CreateListOp`, as New list… on the Tasks page: pinned for the user, last, so it is a pill of their list switcher):
 
-- shared;
-- with `group` (with users: a group the user is in) the group's, kept in its folder, which only its members see (A group's lists in `docs/spec/tasks.md`);
-- or with `private` (with users) the user's own, whose tasks only they see.
+- `space` says whose (with users): `main` the main space's, `private` the user's own, whose tasks only they see, or a made space's name, kept in its folder, which only its members see (A group's lists in `docs/spec/tasks.md`);
+- without `space`, the main space's, where the user writes lists there through this connection; where not (a connection not given the main space, a user outside it or who only reads there), it is a tool error that asks for `space` and names the spaces reached ("Give space: the main space isn't one the user writes lists in here; the spaces reached are private, crew").
+
+`space` is only a space whose lists the user sees through this connection (`ListSpaceOwner`), and there the list is made as New list… makes it, refused where they only read.
+A name that is no space, a space the user isn't in and one the connection wasn't given are one tool error, which names the spaces reached and no other (`ListSpacesReached`: "\"ops\" is no space reached here; the spaces reached are main, private, dev"), so it tells nothing of which spaces there are.
+`private` and `group`, which it took before spaces, are a tool error that says to use `space`.
 
 The name is cleaned as a list's is (one word); a name of a list the user sees is a tool error.
 The answer names the list, its URL, and the `[[tasks: list=…]]` that shows it on a page, its address written with its space so it names that list on a page of any space (`ListRefOnAnyPage`: the main space's `main/<name>`, a space's `<space>/<name>`, one's own `private/<name>`, which names each reader's own list, so the answer says that another reader of the page sees their own list of that name there, not this one).

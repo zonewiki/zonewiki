@@ -794,6 +794,27 @@ func (wk *Wiki) MayPutAt(user Asker, owner Owner) error {
 	return Refuse(msgNoPrivate)
 }
 
+// ListSpaceOwner: whose lists the word word of a list's address names
+// (ListAddress.Space, "" read as where there is no page: the main space;
+// "main", "private" user's own, a made space's name), and whether user
+// sees the tasks kept there (seesTasksAt). False alike for a word that
+// names no space, a space they aren't in and one their connection wasn't
+// given, so what says so tells nothing of which spaces there are; without
+// users the main space is the only one.
+func (wk *Wiki) ListSpaceOwner(user Asker, word string) (Owner, bool) {
+	if strings.Contains(word, "/") {
+		return taskmodel.SharedOwner, false
+	}
+	owner, _, ok := addressedList(word+"/x", taskmodel.SharedOwner, wk.InboxOwner(user))
+	if word == "" {
+		owner, ok = taskmodel.SharedOwner, true
+	}
+	if _, made := owner.Group(); made && wk.Settings().Users == nil {
+		ok = false
+	}
+	return owner, ok && wk.seesTasksAt(user, wk.OwnerPlace(owner))
+}
+
 // newListAsked: the name and the place of the list user asks to make
 // (CreateListOp's name, private and group), refused where it won't do.
 func (wk *Wiki) newListAsked(user Asker, name string, private bool, group string) (list string, owner Owner, err error) {

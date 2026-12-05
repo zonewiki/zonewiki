@@ -1213,18 +1213,18 @@ func (tl *Tools) renameTaskListTool(args jsonobj.Obj, base string, user asker.As
 	return out + ".\n" + base + wiki.ListHref(done.Ref), nil
 }
 
-// createTaskListTool: a new task list, shared (everyone's or a group's) or
-// (private) the user's own.
+// createTaskListTool: a new task list in the space space names (main,
+// private: the user's own, a made space's name; without, the main space
+// where the user writes lists there through this connection).
 func (tl *Tools) createTaskListTool(args jsonobj.Obj, base string, user asker.Asker) (string, error) {
 	name, err := strArg(args, "name", true)
 	if err != nil {
 		return "", err
 	}
-	private, err := boolArg(args, "private")
-	if err != nil {
-		return "", err
+	if args.Has("private") || args.Has("group") {
+		return "", ToolErr("create_task_list takes space (main, private or a space's name), not private or group")
 	}
-	group, err := strArg(args, "group", false)
+	owner, err := tl.newListSpace(args, user)
 	if err != nil {
 		return "", err
 	}
@@ -1232,6 +1232,8 @@ func (tl *Tools) createTaskListTool(args jsonobj.Obj, base string, user asker.As
 	if err != nil {
 		return "", err
 	}
+	private := owner.Personal()
+	group, _ := owner.Group()
 	ref, err := tl.wk.CreateListOp(user, name, private, true, group, suffix)
 	if err != nil {
 		return "", err
@@ -1253,4 +1255,39 @@ func (tl *Tools) createTaskListTool(args jsonobj.Obj, base string, user asker.As
 	}
 	return "Created the list #" + ref + " (" + kind + "). create_task's and update_task's list puts a task in it; " +
 		"[[tasks: list=" + embed + "]]" + shows + "\n" + base + wiki.ListHref(ref), nil
+}
+
+// newListSpace: whose create_task_list's list is, by its space: a space
+// the user's lists are seen in through this connection (ListSpaceOwner);
+// without space the main space, where they write lists there. Any other
+// is refused naming the spaces reached, alike for a space there is none
+// of, one they aren't in and one the connection wasn't given.
+func (tl *Tools) newListSpace(args jsonobj.Obj, user asker.Asker) (owner wiki.Owner, err error) {
+	space, err := strArg(args, "space", false)
+	if err != nil {
+		return owner, err
+	}
+	word := strings.ToLower(strings.TrimSpace(space))
+	if word == "" {
+		owner, ok := tl.wk.ListSpaceOwner(user, "main")
+		if !ok || tl.wk.MayPutAt(user, owner) != nil {
+			return owner, ToolErr("Give space: the main space isn't one the user writes lists in here; " + tl.spacesReached(user))
+		}
+		return owner, nil
+	}
+	owner, ok := tl.wk.ListSpaceOwner(user, word)
+	if !ok {
+		return owner, ToolErr(strconv.Quote(strings.TrimSpace(space)) + " is no space reached here; " + tl.spacesReached(user))
+	}
+	return owner, nil
+}
+
+// spacesReached: the spaces whose lists user sees through this connection
+// (ListSpacesReached), as a refusal of a write aimed at another names them.
+func (tl *Tools) spacesReached(user asker.Asker) string {
+	reached := tl.wk.ListSpacesReached(user)
+	if len(reached) == 0 {
+		return "no space is reached here: only the wiki's guide is read"
+	}
+	return "the spaces reached are " + strings.Join(reached, ", ")
 }

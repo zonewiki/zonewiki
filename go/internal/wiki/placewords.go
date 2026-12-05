@@ -294,6 +294,26 @@ func (wk *Wiki) WhoOpens(owner Place) string {
 	return "no one can open it"
 }
 
+// ListSpacesReached: the spaces whose lists user sees (ListSpaceOwner), by
+// the words of a list's address (PlaceName): main, private, then the made
+// spaces they are in as SpacePlaces gives them. What a write aimed at
+// another space is told are its own, which names no space but these.
+func (wk *Wiki) ListSpacesReached(user Asker) []string {
+	var out []string
+	if wk.seesTasksAt(user, Everyone()) {
+		out = append(out, addressMain)
+	}
+	if wk.hasPrivate(user) {
+		out = append(out, addressPrivate)
+	}
+	for _, p := range wk.SpacePlaces(user) {
+		if wk.seesTasksAt(user, p) {
+			out = append(out, PlaceName(p))
+		}
+	}
+	return out
+}
+
 // PlaceName: a place as in: names it: main (the main space and the wiki's
 // guide), private (a user's own) or the space's name; "" for no one's.
 func PlaceName(p Place) string {

@@ -291,7 +291,7 @@ MCP_WRITES = [
     ("file_note", {"slug": "{bobs}", "page": DIARY}),
     ("file_note", {"slug": "{bobs}", "name": "x", "folder": "spaces/~alice"}),
     ("create_task", {"title": "Bob's", "list": "secretlist"}),
-    ("create_task_list", {"name": "secretlist", "private": True}),   # his own list of that name
+    ("create_task_list", {"name": "secretlist", "space": "private"}),   # his own list of that name
     ("rename_task_list", {"list": "secretlist", "new_name": "bobs"}),          # her private list, by its name: no list for bob
     ("update_task", {"id": TASK_ID, "list": "", "share": True}),
     ("update_task", {"id": TASK_ID, "list": "team", "share": True}),
@@ -590,7 +590,7 @@ class MainPlace(UsersPlace):
     mcp_reads = [(tool, M.aimed(args)) for tool, args in MCP_READS] + [("read_file", {"url": "/_assets/photo.png"})]
     mcp_writes = [(tool, M.aimed(args)) for tool, args in MCP_WRITES] + [
         ("create_task_list", {"name": "secretlist"}),                # a shared list of its list's name
-        ("create_task_list", {"name": "secretlist", "group": "everyone"}),   # the same, its place named
+        ("create_task_list", {"name": "secretlist", "space": "main"}),     # the same, its place named
     ]
 
     def __init__(self, name, members):
@@ -941,3 +941,37 @@ def test_an_address_in_a_space_one_isnt_in_is_no_list_to_an_assistant(client, sp
         assert text == ask(client, SPACE_PLACE, who, tool, **addressed(args, ref)).replace(said, means), ref
     assert "Ship the sprint" not in text
     assert SPACE_PLACE.kept(space_list) == before
+
+
+# ── create_task_list's space ─────────────────────────────────────────────────
+
+@pytest.mark.parametrize("who", SPACE_PLACE.outsiders)
+def test_a_space_one_isnt_in_is_none_to_create_task_list(client, space_list, who):
+    """create_task_list's space of a space the asker isn't in answers as a
+    space there is none of: no list is made, and the answer names the
+    spaces they reach, never that one."""
+    before = SPACE_PLACE.kept(space_list)
+    text = ask(client, SPACE_PLACE, who, "create_task_list", name="stolen", space="dev", summary="x")
+    assert text == ask(client, SPACE_PLACE, who, "create_task_list", name="stolen", space="nospace", summary="x").replace("nospace", "dev")
+    assert text.startswith('"dev" is no space reached here; the spaces reached are main, private'), text
+    assert SPACE_PLACE.kept(space_list) == before
+
+
+def test_a_space_the_connection_wasnt_given_is_none_to_create_task_list(client, git_wiki_dir, monkeypatch):
+    """A connection given crew and alice's own makes no list in the main
+    space, by its word or by default, and answers for it as for a space
+    there is none of; alice herself makes one there."""
+    wiki = MAIN_ONLY_CREW.wiki(git_wiki_dir, monkeypatch)
+    before = M.main_files(wiki)
+    text = ask(client, MAIN_ONLY_CREW, "alice-crew", "create_task_list", name="stolen", space="main", summary="x")
+    assert text == ask(client, MAIN_ONLY_CREW, "alice-crew", "create_task_list", name="stolen", space="nospace", summary="x").replace("nospace", "main")
+    assert text == '"main" is no space reached here; the spaces reached are private, crew', text
+    assert ask(client, MAIN_ONLY_CREW, "alice-crew", "create_task_list", name="stolen", summary="x") == \
+        "Give space: the main space isn't one the user writes lists in here; the spaces reached are private, crew"
+    assert M.main_files(wiki) == before
+    assert "Created the list" in ask(client, MAIN_ONLY_CREW, "alice-crew", "create_task_list", name="crewlist", space="crew", summary="x")
+    assert "Created the list" in ask(client, MAIN_ONLY_CREW, "alice", "create_task_list", name="hers", space="main", summary="x")
+    none = MAIN_NO_SPACE.users["alice-none"][1]
+    M.write_connections(wiki, [(none, "alice", MAIN_NO_SPACE.limit)])
+    assert ask(client, MAIN_NO_SPACE, "alice-none", "create_task_list", name="x", space="crew", summary="x") == \
+        '"crew" is no space reached here; no space is reached here: only the wiki\'s guide is read'

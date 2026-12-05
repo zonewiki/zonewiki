@@ -886,13 +886,9 @@
      "type": "string",
      "description": "One word."
     },
-    "private": {
-     "type": "boolean",
-     "description": "With users: only the user sees it and its tasks."
-    },
-    "group": {
+    "space": {
      "type": "string",
-     "description": "With users: a group the user is in whose list it is, e.g. \"hiring\": only its members see it and its tasks (kept in spaces/<group>/). Omit: everyone."
+     "description": "With users: the space it is in, whose members see it and its tasks: main (default), private (the user's own) or a space's name, e.g. \"recipes\"."
     },
     "summary": {
      "type": "string"

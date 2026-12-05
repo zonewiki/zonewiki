@@ -483,7 +483,7 @@ def test_an_outsiders_tag_rename_writes_only_their_places(client, wiki, door):
     """bob, outside the main space, renames a tag his own task has, which
     the main space's tasks and a page there have too: his task gets the new
     one, and the main space's files keep the old one, byte for byte."""
-    mcp(client, "bob", "create_task_list", name="mine", private=True)
+    mcp(client, "bob", "create_task_list", name="mine", space="private")
     made = mcp(client, "bob", "create_task", title="Mine", tags=["secretlist"], list="private/mine")
     before = main_files(wiki)
     if door == "web":
@@ -507,7 +507,7 @@ def test_an_outsiders_list_rename_writes_only_their_places(client, wiki, monkeyp
     (wiki / f"{FOLDER}/board.md").write_text("# Board\n\n[[tasks: list=crew/crewlist]]\n")
     git(wiki, "add", "-A")
     git(wiki, "commit", "-q", "-m", "Board")
-    assert "Created" in mcp(client, "bob", "create_task_list", name="crewlist", group="crew")
+    assert "Created" in mcp(client, "bob", "create_task_list", name="crewlist", space="crew")
     before = main_files(wiki)
     if door == "web":
         sign_in(client, "bob")

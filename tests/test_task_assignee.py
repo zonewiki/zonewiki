@@ -825,7 +825,7 @@ class TestAssistant:
         assert "Task: No" not in mcp("search_tasks")
 
     def test_a_private_task_has_none(self, mcp):
-        assert "Created the list #private/own" in mcp("create_task_list", name="own", private=True)
+        assert "Created the list #private/own" in mcp("create_task_list", name="own", space="private")
         assert "private task" in mcp("create_task", title="Mine", list="private/own", assignee="bob")
         assert "Task: Mine" not in mcp("search_tasks")
 
@@ -835,7 +835,7 @@ class TestAssistant:
         see: for someone else that is a tool error naming the shared lists.
         The user's own name is what an Inbox task is already: it is made
         there, and no name is kept."""
-        mcp("create_task_list", name="own", private=True)
+        mcp("create_task_list", name="own", space="private")
         mcp("create_task_list", name="side")
         text = mcp("create_task", title="For someone", assignee="bob", **named)
         assert "A task assigned to someone else has to be in a shared list" in text
@@ -850,7 +850,7 @@ class TestAssistant:
         assert "Task: Nobody's" in mcp("search_tasks", list="inbox")
 
     def test_a_task_for_someone_in_a_wiki_without_a_shared_list(self, bare_mcp):
-        bare_mcp("create_task_list", name="own", private=True)
+        bare_mcp("create_task_list", name="own", space="private")
         text = bare_mcp("create_task", title="For bob", assignee="bob")
         assert "this wiki has none: make one with create_task_list" in text and "own" not in text
         assert "Task: For bob" not in bare_mcp("search_tasks")

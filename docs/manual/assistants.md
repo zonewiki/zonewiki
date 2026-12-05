@@ -188,7 +188,7 @@ An assistant has a set of tools, which it picks by itself from what you ask.
 |------|--------|
 | Read and search | Search the wiki and the tasks, find every place exact text occurs, read a page or one section, list pages and folders, list tags and task lists, find broken links. |
 | Write pages | Create a page, edit or append to one, find and replace across pages (showing a preview first), rename or move a page or folder with links following, delete a page. |
-| Tasks | Find tasks by tag, list, person or status; add a task; change one (dates, tags, list, assignee, done, a comment); put tasks in order; make and rename lists and tags. |
+| Tasks | Find tasks by tag, list, person or status; add a task; change one (dates, tags, list, assignee, done, a comment); put tasks in order; make lists in a space you write in, and rename lists and tags. |
 | Notes | Write a note, find notes, file a note into the wiki or onto a page. |
 | Files | Look at an uploaded image or text file, upload a file (one on its own disk too, if it can run commands). |
 | History | See recent changes or a page's versions, restore an old version or a deleted page, undo changes. |

@@ -218,8 +218,8 @@ def test_a_lists_hash_reads_alike_on_closed_and_in_the_browser(client, wiki):
     assert [t["title"] for t in closed] == ["Main todo"]
 
 
-@pytest.mark.parametrize("args,made", [({}, "shopping"), ({"group": "recipes"}, "recipes/shopping"),
-                                       ({"private": True}, "private/shopping")])
+@pytest.mark.parametrize("args,made", [({}, "shopping"), ({"space": "recipes"}, "recipes/shopping"),
+                                       ({"space": "private"}, "private/shopping")])
 def test_the_assistant_is_given_an_embed_that_shows_the_list_on_any_page(client, wiki, args, made):
     """create_task_list's answer gives the [[tasks: …]] that shows the list
     made, with its space, so on a page of dev too it is that list: the main
@@ -280,7 +280,16 @@ def test_the_assistant_is_told_a_private_lists_embed_shows_each_reader_their_own
     """private/<name> names each reader's own list: on a page others read,
     the answer for a private list says it shows them theirs, not this one;
     a shared list's says nothing of the kind."""
-    out = mcp(client, "create_task_list", name="shopping", summary="x", private=True)
+    out = mcp(client, "create_task_list", name="shopping", summary="x", space="private")
     assert "[[tasks: list=private/shopping]] shows it on a page to the user alone; another reader of the page sees " \
            "their own list private/shopping there, not this one" in out, out
-    assert "another reader" not in mcp(client, "create_task_list", name="errands", summary="x", group="recipes")
+    assert "another reader" not in mcp(client, "create_task_list", name="errands", summary="x", space="recipes")
+
+
+@pytest.mark.parametrize("args", [{"private": True}, {"group": "recipes"}, {"private": False, "space": "recipes"}])
+def test_create_task_list_takes_space_not_private_or_group(client, wiki, args):
+    """A list's space is create_task_list's space: private and group are
+    no longer taken, and the refusal says to use space."""
+    out = mcp(client, "create_task_list", name="shopping", summary="x", **args)
+    assert out == "create_task_list takes space (main, private or a space's name), not private or group", out
+    assert "shopping" not in mcp(client, "list_tags")

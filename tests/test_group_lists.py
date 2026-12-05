@@ -656,11 +656,11 @@ def test_a_groups_list_needs_users_and_a_group_you_are_in(client, git_wiki_dir, 
     # New list… offers the groups she is in, beside everyone and herself.
     page = client.get("/tasks", headers=HOST).get_data(as_text=True)
     assert '<option value="group:hiring">hiring: its members see it</option>' in page and "group:ops" not in page
-    # An assistant makes one with group.
-    out = mcp(client, "alice", "create_task_list", name="deals", group="hiring", summary="x")
+    # An assistant makes one with space.
+    out = mcp(client, "alice", "create_task_list", name="deals", space="hiring", summary="x")
     assert "the group hiring's: only its members see it" in out
     assert "deals" in (git_wiki_dir / "spaces/hiring/_tasks/lists.json").read_text()
-    assert "group ops" in mcp(client, "alice", "create_task_list", name="other", group="ops", summary="x").replace("&#39;", "'") or True
+    assert "group ops" in mcp(client, "alice", "create_task_list", name="other", space="ops", summary="x").replace("&#39;", "'") or True
     # Its name is the space's alone: the main space can have one too.
     sign_in(client, "carol")
     resp = client.post("/tasks/new-list", data={"name": "deals"}, headers=HOST)
@@ -743,8 +743,8 @@ def test_a_list_is_of_groups_there_are(client, wiki):
     resp = client.post("/tasks/list-for", data={"list": REF, "for": "group:nosuch"}, headers=HOST)
     assert "for_to=" in resp.headers["Location"]
     assert SECRET in (wiki / FOLDER / "tasks.json").read_text()
-    out = mcp(client, "alice", "create_task_list", name="ghosts", group="nosuch", summary="x")
-    assert "You aren't in a space called nosuch" in out.replace("&#39;", "'")
+    out = mcp(client, "alice", "create_task_list", name="ghosts", space="nosuch", summary="x")
+    assert '"nosuch" is no space reached here; the spaces reached are main, private, hiring' in out, out
     assert not (wiki / "spaces/nosuch").exists()
     # So the name is free for a group.
     assert client.post("/groups", data={"name": "nosuch", "people": ""}, headers=HOST).status_code == 303

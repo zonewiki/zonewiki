@@ -1649,7 +1649,7 @@ Without users nothing is anyone's: a group's folder is an ordinary folder then, 
 
 #### Making a group's list
 
-You make one with **New list…** (For: a group you are in; an assistant's `create_task_list` with `group`), and its owners move it with **Who sees it…** in its ⋯ menu (`#list-for-dialog`, `POST /tasks/list-for` with `for`: `group:<g>` or empty for everyone; `SetListPlaceOp`): to everyone, or to another group of theirs, its entry to that place's registry and its tasks' files to that place's folder, in one commit ("Move list #hiring to the group hiring", "… to everyone").
+You make one with **New list…** (For: a group you are in; an assistant's `create_task_list` with `space`), and its owners move it with **Who sees it…** in its ⋯ menu (`#list-for-dialog`, `POST /tasks/list-for` with `for`: `group:<g>` or empty for everyone; `SetListPlaceOp`): to everyone, or to another group of theirs, its entry to that place's registry and its tasks' files to that place's folder, in one commit ("Move list #hiring to the group hiring", "… to everyone").
 A group is offered only to who is in it (`cleanGroup`): a list they moved elsewhere they wouldn't see.
 A private list goes to a group with **Make shared…**, whose For offers your groups beside everyone (`ShareListOp`), never through everyone on the way.
 
@@ -1710,11 +1710,11 @@ A private list is its user's.
 
 | Action | Who may | In the browser | Route | MCP tool |
 |--------|---------|----------------|-------|----------|
-| Make a list | whoever may write tasks | New list… (the Tasks page's ⋯ menu, the List field, the move dialog), Create the list #<name> | `POST /tasks/new-list`; `POST /api/tasks/lists` (the List field and the move dialog) | `create_task_list` (with `private`, `group`) |
+| Make a list | whoever may write tasks | New list… (the Tasks page's ⋯ menu, the List field, the move dialog), Create the list #<name> | `POST /tasks/new-list`; `POST /api/tasks/lists` (the List field and the move dialog) | `create_task_list` (with `space`) |
 | Rename it | its owners and its space's owners (a private list: its user) | Rename… | `POST /tasks/rename-list` | `rename_task_list` |
 | Delete it | its owners and its space's owners (a private list: its user) | Delete… | `POST /tasks/delete-list` | — |
 | Change its settings | its owners and its space's owners (a private list: its user) | List settings… | `POST /api/tasks/settings` (`{list, set}`) | — |
-| Move it to everyone or a group | who manages a shared list and writes in that group's space | Who sees it… | `POST /tasks/list-for` | `create_task_list` with `group`, as it is made |
+| Move it to everyone or a group | who manages a shared list and writes in that group's space | Who sees it… | `POST /tasks/list-for` | `create_task_list` with `space`, as it is made |
 | Make it shared | a private list's user | Make shared… (everyone, or a group of theirs) | `POST /tasks/share-list` | — |
 | Pin or unpin it, for yourself | whoever sees it and may write tasks | Pin, Unpin | `POST /tasks/pin-list` (`pin`: `1`, `first`, `0`) | — (`create_task_list` pins the list it makes) |
 | Follow it, for yourself (a shared or group's list) | whoever sees it and may write tasks | Follow list, Unfollow list | `POST /tasks/follow-list` (`follow`: `1`, `0`) | `watch_page` with `#name` |

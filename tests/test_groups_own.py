@@ -201,8 +201,8 @@ def test_everyone_is_no_groups_name(client, wiki):
     """A list for everyone is a shared list, and everyone on a member
     list every user, so a group called everyone would be read as everyone: no door
     makes one or renames a group to it, and the name is said to be one that
-    can't be used, not taken. An assistant's list for @everyone is the
-    shared list it always meant."""
+    can't be used, not taken. An assistant's list for the space everyone
+    is refused: the main space's word is main."""
     sign_in(client, "alice")
     assert make(client, "apollo").status_code == 303
     before = config(wiki)
@@ -217,9 +217,9 @@ def test_everyone_is_no_groups_name(client, wiki):
     assert config(wiki) == before
     resp = client.post("/mcp", headers={**HOST, "Authorization": f"Bearer {USERS['alice'][1]}"}, json={
         "jsonrpc": "2.0", "id": 1, "method": "tools/call",
-        "params": {"name": "create_task_list", "arguments": {"name": "all-hands", "group": "@everyone", "summary": "x"}}})
+        "params": {"name": "create_task_list", "arguments": {"name": "all-hands", "space": "everyone", "summary": "x"}}})
     out = "".join(c["text"] for c in resp.get_json()["result"]["content"])
-    assert "shared: everyone who uses the wiki sees it" in out
+    assert resp.get_json()["result"]["isError"] and '"everyone" is no space reached here' in out, out
     assert not (wiki / "spaces/everyone").exists()
 
 
