@@ -65,7 +65,7 @@
       "moved_out"
      ],
      "default": "open",
-     "description": "open, closed (done or won't do), all, or updated: tasks with news the user hasn't seen (a comment, a mention, given, closed); moved_out: what left list for another space."
+     "description": "closed: done or won't do; updated: with news the user hasn't seen; moved_out: what list lost to other spaces."
     },
     "query": {
      "type": "string",
