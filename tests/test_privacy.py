@@ -506,6 +506,25 @@ def test_an_upload_for_a_private_page_is_private(alice, wiki):
     assert none.status_code == 404 and none.get_data(as_text=True) == resp.get_data(as_text=True).replace("diary", "none")
 
 
+def test_an_upload_is_asked_for_again_before_it_is_shown_from_the_cache(alice, wiki):
+    """An upload is served with its time (Last-Modified), from which a
+    browser would keep it in its cache and show it again without asking:
+    to whoever signs in next on that browser, or to its user after they
+    left the space. So every upload is asked for again (no-cache): the
+    server says who sees it each time, a 304 only to them."""
+    for path in ("/spaces/~alice/_assets/photo.png", "/_assets/pic.png"):
+        if path == "/_assets/pic.png":
+            (wiki / "_assets/pic.png").write_bytes(b"\x89PNG")
+        resp = alice.get(path, headers=HOST)
+        assert resp.status_code == 200 and resp.headers.get("Last-Modified")
+        assert {"private", "no-cache"} <= {v.strip() for v in resp.headers.get("Cache-Control", "").split(",")}, path
+        again = alice.get(path, headers={**HOST, "If-Modified-Since": resp.headers["Last-Modified"]})
+        assert again.status_code == 304
+    sign_in(alice, "bob")
+    resp = alice.get("/spaces/~alice/_assets/photo.png", headers={**HOST, "If-Modified-Since": "Sun, 01 Jan 2090 00:00:00 GMT"})
+    assert resp.status_code == 404
+
+
 def test_assets_in_other_folders_are_not_served(alice, wiki):
     (wiki / "_assets/sub").mkdir()
     (wiki / "_assets/sub/a.png").write_bytes(b"x")

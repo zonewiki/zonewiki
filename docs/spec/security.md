@@ -297,6 +297,9 @@ Uploads are served only from an `_assets/` folder, by name, and the client code 
 | `/spaces/<group>/_assets/<filename>` | The group's members |
 | `/_tasks/files/<task id>/_assets/<filename>` | Whoever sees the task (the file kept in its space's folder) |
 
+An upload is sent with `Cache-Control: private, no-cache` (`serveUploadFile`): a browser keeps it but asks again each time it shows it, so the server says who sees it each time (a 304 only to them).
+Without that, its time (`Last-Modified`) would let the browser show it from its cache to whoever signs in next on it, or to its user after they left the space.
+
 ### A page is the file its name says
 
 What a route or tool opens for a page is the file its slug names and no other.

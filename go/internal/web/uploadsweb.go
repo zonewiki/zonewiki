@@ -103,6 +103,11 @@ func (sv *Server) serveUploadFile(w http.ResponseWriter, r *http.Request, p wiki
 		w.Header().Set("Content-Security-Policy", svgCSP)
 	}
 	frameableBySelf(w.Header()) // a page may show it in an <iframe>
+	// Its time (Last-Modified) would let a browser keep it and show it
+	// again without asking: to who signs in next on that browser, or after
+	// its user left the space. Asked for again each time, who sees it is
+	// asked again too (a 304 only to them).
+	w.Header().Set("Cache-Control", "private, no-cache")
 	servePath(w, r, path, filename, disposition)
 }
 
