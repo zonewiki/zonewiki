@@ -44,7 +44,16 @@ func (wk *Wiki) spacesSteps(m *spacesMove) []func() error {
 		func() error { return wk.writeSpaceFiles(m) },
 		func() error { return wk.renameFormerFolders(m) },
 		func() error { return wk.writeSpacesPages(m) },
-		func() error { wk.tasksToSpaces(m); _, err := wk.pinsToAddresses(m.Pins); return err },
+		func() error {
+			// The tasks' list names first, on the texts as planned; the links
+			// re-pointed then, which a start that stops in between does again.
+			if err := wk.tasksToAddresses(m.Tasks); err != nil {
+				return err
+			}
+			wk.tasksToSpaces(m)
+			_, err := wk.pinsToAddresses(m.Pins)
+			return err
+		},
 		func() error { return wk.stateToSpaces(m) },
 		func() error { return wk.taskFilesToSpaces(m) },
 		func() error { return wk.commitSpacesMove(m) },
@@ -182,7 +191,12 @@ func (m *spacesMove) newTexts(wk *Wiki) error {
 	}
 	// The task lists named by their addresses (listnames.go), on the texts
 	// with their links re-pointed, each page read in its space after the
-	// move; and the pins.
+	// move; and the pins and the tasks' texts. Not in a wiki marked as
+	// naming them so already: its names are never read by the rule before.
+	m.Named = true
+	if Exists(wk.listNamesMark()) {
+		return nil
+	}
 	names, err := wk.listNamerForMove(m)
 	if err != nil {
 		return err
@@ -197,6 +211,11 @@ func (m *spacesMove) newTexts(wk *Wiki) error {
 		return err
 	}
 	m.Pins, m.pinsN = names.pins()
+	var look []string
+	if m.Tasks, look, err = names.namedTasks(); err != nil {
+		return err
+	}
+	m.Look = append(m.Look, look...)
 	return nil
 }
 
@@ -512,7 +531,11 @@ func (wk *Wiki) commitSpacesMove(m *spacesMove) error {
 		}
 		wk.RunGit(args...)
 	}
-	if err := wk.gitCommitQuiet("", spacesMoveMessage, wk.spacesCommitPaths(m)...); err != nil {
+	message := spacesMoveMessage
+	if m.Named {
+		message += "\n\n" + listNamesTrailer
+	}
+	if err := wk.gitCommitQuiet("", message, wk.spacesCommitPaths(m)...); err != nil {
 		return fmt.Errorf("the users' and groups' folders are moved from private/ and groups/ into spaces/, but the move can't be committed (%v). "+
 			"Make git commit again (a stale .git/index.lock, a full disk) and start Zonewiki: it commits the move then (%s says what it moves). "+
 			"Where git refuses for good (a hook), commit it by hand instead, as one commit: what git status shows in %s, the pages and task files it shows "+
@@ -546,11 +569,11 @@ func (wk *Wiki) finishSpacesMove(m *spacesMove) error {
 		return fmt.Errorf("the users' and groups' folders are moved from private/ and groups/ into spaces/, but the move's commit isn't there: "+
 			"git status says what isn't committed; start Zonewiki again to commit it (%s says what it moves)", wk.spacesJournal())
 	}
-	// The list names are addresses now: marked before the journal goes, so
-	// that no later start names them again (NameListsByAddress).
-	if err := wk.markListNames(); err != nil {
-		return fmt.Errorf("the users' and groups' folders are moved into spaces/ and committed, but %s can't be written (%v): mend it and "+
-			"start again", wk.listNamesMark(), err)
+	// The list names are addresses now, where the move named them (a
+	// journal of an earlier build's move didn't: the next start does, as
+	// its commit lacks listNamesTrailer): marked before the journal goes.
+	if err := wk.markNamedMove(m); err != nil {
+		return err
 	}
 	logListNamesLook(m.Look)
 	_ = os.Remove(wk.spacesJournal() + ".before") // first: a kill between leaves the journal, which is read again, not a stray .before
@@ -783,4 +806,18 @@ func (wk *Wiki) noshareInFile(s *Settings, f *settingsfile.File) (*Settings, err
 		return nil, err
 	}
 	return LoadSettings(parsed)
+}
+
+// markNamedMove: the mark that the lists are named by their addresses,
+// once the move m that named them is committed; none for a move whose
+// journal an earlier build wrote, which named none.
+func (wk *Wiki) markNamedMove(m *spacesMove) error {
+	if !m.Named {
+		return nil
+	}
+	if err := wk.markListNames(); err != nil {
+		return fmt.Errorf("the users' and groups' folders are moved into spaces/ and committed, but %s can't be written (%v): mend it and "+
+			"start again", wk.listNamesMark(), err)
+	}
+	return nil
 }

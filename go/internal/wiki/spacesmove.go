@@ -62,17 +62,19 @@ const spacesFormat = 2
 // it keeps (filesKept), why it won't move anything (stops), whether a start
 // stopped half-way left it (resumed).
 type spacesMove struct {
-	Folders   []folderMove        `json:"folders"`
-	Pages     map[string]string   `json:"pages"`
-	Before    map[string]string   `json:"before"`
-	Kept      []string            `json:"kept,omitempty"`
-	Spaces    map[string][]string `json:"spaces"`
-	Commit    string              `json:"commit,omitempty"`
-	Upgrade   bool                `json:"upgrade,omitempty"` // begun by a start that read a format before spacesFormat
-	TaskFiles map[string]string   `json:"task_files,omitempty"`
-	Lists     []string            `json:"lists,omitempty"` // the pages whose list names it names by their addresses (listnames.go)
-	Pins      map[string][]string `json:"pins,omitempty"`  // each user's pins named by their lists' addresses, where they change
-	Look      []string            `json:"look,omitempty"`  // the pages whose list names stay, for a look
+	Folders   []folderMove         `json:"folders"`
+	Pages     map[string]string    `json:"pages"`
+	Before    map[string]string    `json:"before"`
+	Kept      []string             `json:"kept,omitempty"`
+	Spaces    map[string][]string  `json:"spaces"`
+	Commit    string               `json:"commit,omitempty"`
+	Upgrade   bool                 `json:"upgrade,omitempty"` // begun by a start that read a format before spacesFormat
+	TaskFiles map[string]string    `json:"task_files,omitempty"`
+	Lists     []string             `json:"lists,omitempty"`       // the pages whose list names it names by their addresses (listnames.go)
+	Pins      map[string][]string  `json:"pins,omitempty"`        // each user's pins named by their lists' addresses, where they change
+	Tasks     map[string]namedText `json:"named_tasks,omitempty"` // the tasks' texts whose links name lists by their addresses
+	Look      []string             `json:"look,omitempty"`        // the pages and tasks whose list names stay, for a look
+	Named     bool                 `json:"named,omitempty"`       // the move names the lists by their addresses (or they are, marked): its commit says so, and the wiki is marked then
 	pinsN     int
 	filesLeft int
 	left      []string
@@ -937,7 +939,7 @@ func (wk *Wiki) spacesMoveDryRun() (lines []string, folders []folderMove, stop e
 	lines = append(lines, wk.folderLines(m)...)
 	lines = append(lines, wk.spacesPagesLines(m)...)
 	if !m.resumed {
-		lines = append(lines, listNameLines(m.Lists, m.Pins, m.pinsN, m.Look)...)
+		lines = append(lines, listNameLines(m.Lists, m.Pins, m.pinsN, m.Tasks, m.Look)...)
 	}
 	lines = append(lines, m.taskFilesLines()...)
 	lines = append(lines, m.leftLines()...)

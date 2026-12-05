@@ -325,16 +325,19 @@ FORMER_LISTS = {
 
 # What the pages say after the upgrade, by their paths then.
 NAMED = {
-    "lists.md": "# Lists\n\n[[tasks: list=shop]]\n\n[[tasks: list=dev/devlist]]\n\n[[tasks: list=gifts]]\n\n[Books](/tasks?list=private/books)\n",
+    # dev's devlist stays as written: bob and carol read the page and aren't in dev, and dev/devlist would tell them of it
+    "lists.md": "# Lists\n\n[[tasks: list=shop]]\n\n[[tasks: list=devlist]]\n\n[[tasks: list=gifts]]\n\n[Books](/tasks?list=private/books)\n",
     "spaces/dev/board.md": "# Board\n\n[[tasks: list=devlist]]\n\n[[tasks: list=main/shop]]\n",
     "spaces/~alice/mine.md": "# Mine\n\n[[tasks: list=gifts]]\n\n[[tasks: list=main/gifts]]\n",
     "look.md": "# Look\n\n[Gifts](/tasks?list=gifts)\n",   # alice's own gifts to her, the shared one to bob: left for a look
 }
 
-# The lists each page's embeds showed each reader before the upgrade, in
-# order (a list one doesn't see shows none); a page one doesn't read: None.
+# The lists each page's embeds show each reader after the upgrade, in order
+# (a list one doesn't see shows none), as they did before but for the name
+# left for a look (dev's devlist on lists.md, which alice saw); a page one
+# doesn't read: None.
 SHOWN = {
-    "/page/lists": {"alice": ["shop", "dev/devlist", "gifts"], "bob": ["shop", "gifts"], "carol": ["shop", "gifts"]},
+    "/page/lists": {"alice": ["shop", "gifts"], "bob": ["shop", "gifts"], "carol": ["shop", "gifts"]},
     "/page/spaces/dev/board": {"alice": ["dev/devlist", "shop"], "bob": None, "carol": None},
     "/page/spaces/~alice/mine": {"alice": ["private/gifts", "gifts"], "bob": None, "carol": None},
 }
@@ -388,14 +391,15 @@ def test_the_dry_run_says_what_it_names(lists_wiki):
     assert code == 0, err
     for line in ("It names the task lists by their addresses on 3 pages: lists.md, spaces/dev/board.md, spaces/~alice/mine.md.",
                  "It names 4 pins of 2 users by their lists' addresses: alice, bob.",
-                 "LOOK: it leaves as they are the list names on 1 pages that named another list to each reader, which no one "
-                 "address keeps: look.md."):
+                 "LOOK: it leaves as they are the list names on 2 pages or tasks that named another list to each reader, or a "
+                 "space's list to some who aren't in it, which no one address keeps: lists.md, look.md."):
         assert line in out, out
 
 
 def test_a_wiki_moved_before_gets_its_lists_named_once(lists_wiki, tmp_path_factory):
     """A wiki an earlier start moved into spaces/ without naming the lists
-    (format 2, the move's commit in its history, no mark) has them named at
+    (format 2, Zonewiki's commit of the move without the line that says the
+    lists are named, no mark) has them named at
     its next start, in a commit of their own; a start that stopped before
     its commit is finished by the next; and once named, a page written the
     old way again stays as it is."""
@@ -406,8 +410,9 @@ def test_a_wiki_moved_before_gets_its_lists_named_once(lists_wiki, tmp_path_fact
                                                     "spaces/~alice/mine.md": "private/alice/mine.md"}.get(rel, rel)])
     reg = lists_wiki / "spaces/~alice/_tasks/lists.json"
     reg.write_text(FORMER_LISTS["private/alice/_tasks/lists.json"])
+    # The move's commit as an earlier build made it: by Zonewiki, without the line that says the lists are named.
     git(lists_wiki, "add", "-A")
-    git(lists_wiki, "commit", "-q", "-m", "The names before addresses")
+    git(lists_wiki, "commit", "-q", "--author", "Zonewiki <zonewiki@localhost>", "-m", "Move the users' and the groups' folders into spaces/")
     (lists_wiki / ".zone" / "list-addresses").unlink()
     code, out, err = run(lists_wiki, "upgrade", "--dry-run")
     assert code == 0 and "It names the task lists by their addresses on 3 pages" in out, out
