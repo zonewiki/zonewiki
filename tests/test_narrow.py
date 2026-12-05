@@ -1335,3 +1335,21 @@ def test_a_moves_restore_names_a_page_made_meanwhile_and_brings_nothing_back(cli
     assert (wiki / "spaces/dev/f/q.md").read_text() == "# Q\n\nThe q.\n"
     assert git(wiki, "show", "--name-only", "--format=", "HEAD").split() == ["spaces/dev/f/q.md"]
 
+
+def test_restore_page_brings_a_folders_move_back_for_who_writes_where_it_left(client, wiki):
+    """restore_page with the folder and the move's version: bob's
+    assistant (in ops alone) and a connection of carol's not given dev are
+    told what a version that isn't there tells them, and nothing is
+    written; carol's own brings p and q back in dev, in one commit with
+    her summary."""
+    sha = folder_moved(client, wiki)
+    narrow = connect(client, "carol", "carol-pw", see=["space:main"])
+    for who, access in (("bob", USERS["bob"][1]), ("carol given main", narrow)):
+        said = [errors(client, access, "restore_page", slug="spaces/dev/f/", version=v) for v in (sha[:12], "0" * 12)]
+        assert said[0][0].replace(sha[:12], "0" * 12) == said[1][0] and said[0][1] and "No move 000000000000" in said[1][0], (who, said)
+    assert not (wiki / "spaces/dev/f/p.md").exists()
+    out, failed = errors(client, USERS["carol"][1], "restore_page", slug="spaces/dev/f/", version=sha[:7], summary="bring f back")
+    assert not failed and out.startswith("Restored 2 pages as they were before the move."), out
+    assert "spaces/ops" not in out, out
+    assert (wiki / "spaces/dev/f/p.md").read_text() == "# P\n\nThe p.\n" and (wiki / "spaces/ops/f/p.md").exists()
+    assert git(wiki, "log", "-1", "--format=%an|%s") == f"carol|Restore spaces/dev/f/ from before {sha[:7]}: bring f back (MCP)"

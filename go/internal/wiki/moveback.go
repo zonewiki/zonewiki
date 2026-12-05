@@ -191,7 +191,7 @@ func (wk *Wiki) MoveBackOffers(user Asker, listed []LogEntry) map[string]string 
 
 // MoveBackSays: what a move brought back did, in a sentence or two.
 func MoveBackSays(done MoveBack) string {
-	out := "Restored " + strings.Join(done.Restored, ", ") + " as they were before the move."
+	out := "Restored " + strconv.Itoa(len(done.Restored)) + " pages as they were before the move."
 	if len(done.Restored) == 1 {
 		out = "Restored " + done.Restored[0] + " as it was before the move."
 	}

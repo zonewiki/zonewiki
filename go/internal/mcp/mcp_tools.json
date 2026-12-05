@@ -769,7 +769,7 @@
    "properties": {
     "slug": {
      "type": "string",
-     "description": "The page, also a deleted one."
+     "description": "The page, also a deleted one; or 'folder/' to bring back what the move (version) took out of its space."
     },
     "version": {
      "type": "string",

@@ -663,6 +663,9 @@ func (tl *Tools) restorePage(args jsonobj.Obj, base string, user asker.Asker) (s
 		return "", err
 	}
 	version = strings.ToLower(strings.TrimSpace(version))
+	if strings.HasSuffix(strings.TrimSpace(raw), "/") {
+		return tl.restoreMove(args, raw, version, base, user)
+	}
 	slug, err := tl.pageOrNewSlug(raw, user)
 	if err != nil {
 		return "", err
@@ -691,6 +694,25 @@ func (tl *Tools) restorePage(args jsonobj.Obj, base string, user asker.Asker) (s
 	content, _ := wiki.ReadText(tl.wk.SafePath(slug))
 	return what + " " + slug + " as of version " + mdtext.RunePrefix(sha, 7) + " (" + entries[i].Time + ").\n" +
 		tl.pageInfo(slug, base) + wiki.PendingNote(slug, kept) + tl.linkWarning(slug, before, content, user) + tl.guideNote(slug, user), nil
+}
+
+// restoreMove: restore_page of a folder ("recipes/") and the version of
+// a move that took it out of its space: Changes' Restore of the move
+// (RestoreMoveOp), the guides asked of the pages it brings back.
+func (tl *Tools) restoreMove(args jsonobj.Obj, folder, version, base string, user asker.Asker) (string, error) {
+	suffix, err := msgSuffix(args)
+	if err != nil {
+		return "", err
+	}
+	done, err := tl.wk.RestoreMoveOp(user, version, folder, suffix, func(slugs []string) error { return tl.checkGuides(args, slugs, user) })
+	if err != nil {
+		return "", err
+	}
+	lines := []string{wiki.MoveBackSays(done) + " What moved stays where it went."}
+	for _, slug := range done.Restored[:min(len(done.Restored), undoPageLines)] {
+		lines = append(lines, tl.pageInfo(slug, base)+tl.guideNote(slug, user))
+	}
+	return strings.Join(lines, "\n"), nil
 }
 
 // undoPageLines: how many pages put back undo_changes describes, a line

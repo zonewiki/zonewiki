@@ -461,7 +461,7 @@ The token `/mcp` requires (Auth) guards writes as it guards reads, and git keeps
 | `rename_task_tag(tag, new_tag, merge, summary)` | A task tag renamed on all tasks and in embeds and `/tasks` links on pages. |
 | `delete_page(slug, summary)` | Deletes and commits (restorable from Deleted Pages); names the pages that still link to it. Not the home page. |
 | `undo_changes(versions, summary)` | Takes back changes named by their versions, as Undo on Changes. |
-| `restore_page(slug, version, summary)` | Writes a version's text back; brings back a deleted page. |
+| `restore_page(slug, version, summary)` | Writes a version's text back; brings back a deleted page, or a folder's move whole. |
 | `create_task_list(name, space, summary)` | A new task list in a space: the main space's, a made space's, or the user's own. |
 | `rename_task_list(list, new_name, confirm, summary)` | A task list's name, on its tasks, in pins and on pages; with a space in `new_name`, its move there, asked first. |
 | `create_task(title, description, tags, list, assignee, importance, due, start, repeat, repeat_every, repeat_from, keep, position, after, before, summary, source)` | A task, as `POST /api/tasks` makes it, where it goes in the manual order. |
@@ -578,6 +578,8 @@ The answer says which pages and files are as before and which are deleted again,
 
 Writes a version's text back (`GitShow` at the page's path then, across renames; only a version `history` lists, none from before the page came into its space) and commits `Restore <slug> to <sha>`, as the browser's Restore; a deleted page comes back the same way.
 The delete commit itself has no text (an error pointing at the version before it), and a version the page already reads as is an error.
+With a folder (`slug="recipes/"`, its `/` saying so) and the version of a change that moved it out of its space (a folder's move, Make this a space…), it is Changes' **Restore** of that move (`RestoreMoveOp`; A move brought back whole in `docs/spec/rendering.md`): every page of it back at its old name as the space last had it, in one commit, the guides asked of those pages; what moved stays where it went.
+A move the user, or the connection, can't bring back (one out of a space not reached, or only read) is the error of a change that isn't there ("No move … to bring back here").
 
 #### `create_task_list`
 

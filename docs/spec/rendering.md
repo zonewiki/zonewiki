@@ -692,7 +692,7 @@ It asks first, saying how many, by which assistant and from when to when; the re
 
 ### A move brought back whole
 
-A change that moved pages out of a space (a folder's move to another space, Make this a space…, a page's move) offers **Restore** on its row of Changes (`POST /changes/restore`, `RestoreMoveOp` in `go/internal/wiki/moveback.go`) to whoever writes in the space the pages left.
+A change that moved pages out of a space (a folder's move to another space, Make this a space…, a page's move) offers **Restore** on its row of Changes (`POST /changes/restore`, `RestoreMoveOp` in `go/internal/wiki/moveback.go`; an assistant's `restore_page` with the folder, `recipes/`, and the move's version) to whoever writes in the space the pages left.
 It brings every page of that move back at its old name, as the space last had it, in one commit, "Restore recipes/ from before 1a2b3c4", Zonewiki's words, which name nothing of where the pages went.
 The pages that moved stay where they went, and the two go on apart, as after Deleted Pages' Restore of one page (What the space it left keeps in Moving a page to another space, `docs/spec/users.md`).
 Undo takes no move back: it would take the pages away from where they went.
