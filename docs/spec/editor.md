@@ -296,7 +296,7 @@ A folder's move, a note's Move to wiki and Append to page (links to the note, at
 - **Moved pages keep their own links.** A page that moves into another folder (a rename into a folder, a folder move, a note promoted into a folder) has its relative links re-based,
   through `rewriteMovedLinks()` (`RebaseLinks()` per page): each still reaches the same page or file from where the page is now,
   including links to other pages that moved too.
-  But a page moved to another space keeps the words of a link to a page or file not everyone in its new space sees (`[sib](sib)` of a page that left ops for dev stays `[sib](sib)`, not `../ops/sib`): it reads as a link to a page that isn't there, for everyone alike, and its text names no space its readers may not see.
+  But a page moved to another space keeps the words of a link to a page or file not everyone in its new space sees (`[sib](sib)` of a page that left ops for dev stays `[sib](sib)`, not `../ops/sib`): it reads as a link to a page that isn't there, for everyone alike, and its text names no space its readers may not see. A link to a page of the main space (or the wiki's guide) names no space and is re-based all the same, leading there for who sees it, as a wikilink does.
   Wikilinks name pages, so they only change when their target moves.
 
 #### Who commits the links

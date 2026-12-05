@@ -1069,13 +1069,13 @@ def test_an_odd_old_name_reads_on_one_line_in_the_move_out_line(client, wiki):
     assert "ocelot" not in tool
 
 
-def test_a_page_moved_beyond_the_main_space_keeps_its_links_to_it_alike(client, wiki):
+def test_a_page_moved_beyond_the_main_space_keeps_its_links_to_it(client, wiki):
     """With the main space's list alice and carol, alice moves notes/b,
     whose wikilink and relative link lead to plans, into ops, where bob
-    isn't in the main space: the wikilink, a path from the top, still
-    leads to plans for who sees it; the relative link, which would name a
-    place not all of ops sees, keeps its words and leads to no page, for
-    everyone alike."""
+    isn't in the main space: both go on leading to plans, the relative
+    link re-based from where the page is now (a main-space page's path
+    names no space), the same text for everyone; to alice they lead to
+    the page, to bob each reads as a link to a page that isn't there."""
     (wiki / "notes/b.md").write_text("# B\n\nSee [[plans]] and [the plans](../plans).\n")
     git(wiki, "add", "-A")
     git(wiki, "commit", "-qm", "Links")
@@ -1084,14 +1084,12 @@ def test_a_page_moved_beyond_the_main_space_keeps_its_links_to_it_alike(client, 
     assert until(lambda: client.get("/page/plans", headers=HOST).status_code == 404)
     sign_in(client, "alice")
     assert moved(client, "notes/b", "spaces/ops/b").status_code == 302
-    assert (wiki / "spaces/ops/b.md").read_text() == "# B\n\nSee [[plans]] and [the plans](../plans).\n"
+    assert (wiki / "spaces/ops/b.md").read_text() == "# B\n\nSee [[plans]] and [the plans](../../plans).\n"
     hers = client.get("/page/spaces/ops/b", headers=HOST).get_data(as_text=True)
-    assert 'href="/page/plans"' in hers
+    assert hers.count('href="/page/plans"') == 2, hers
     sign_in(client, "bob")
     his = client.get("/page/spaces/ops/b", headers=HOST).get_data(as_text=True)
-    assert "/page/plans" not in his
-    relative = lambda body: re.search(r'<a [^>]*>the plans</a>', body)[0]
-    assert relative(hers) == relative(his), (relative(hers), relative(his))
+    assert "/page/plans" not in his and "spaces/" not in his.split("<article", 1)[1].split("</article>", 1)[0]
 
 
 # ── New pages ───────────────────────────────────────────────────────────────
