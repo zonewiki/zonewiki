@@ -431,9 +431,9 @@ def test_a_made_space_that_is_no_group_has_lists(client, wiki):
 def test_a_list_moved_to_a_space_stays_unnamed_once_renamed(client, wiki):
     """carol (in dev) makes the list beds in the main space, moves it to
     the space dev and renames it plots there. bob, in the main space but not
-    in dev, reads both in Zonewiki's words, as each wrote a registry he
-    doesn't see (carol's own, dev's): that tasks changed, not which list
-    nor where: not by the name it had, nor by its new one."""
+    in dev, read beds made; of the move, which wrote dev's files too, he
+    reads in Zonewiki's words that tasks changed, not which list nor
+    where: not by the name it had, nor by its new one."""
     sign_in(client, "carol")
     assert client.post("/tasks/new-list", data={"name": "beds"}, headers=HOST).status_code == 302
     resp = form_yes(client, "/tasks/list-for", {"list": "beds", "for": "group:dev"})
@@ -445,7 +445,7 @@ def test_a_list_moved_to_a_space_stays_unnamed_once_renamed(client, wiki):
     sign_in(client, "bob")
     changes = page(client, "/changes")
     said = re.findall(r'class="changes-what">([^<]*)<', changes)
-    assert said[:2] == ["Change tasks", "Change tasks"], said
+    assert "Create list #beds" in said and "Change tasks" in said, said
     assert not [m for m in said if "Move" in m or "Rename" in m or "plots" in m or " dev" in m], said
     sign_in(client, "carol")                               # in dev: she reads them whole
     changes = page(client, "/changes")

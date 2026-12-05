@@ -12,6 +12,7 @@ import (
 	"zonewiki/internal/asker"
 	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/jsonobj"
+	"zonewiki/internal/taskmodel"
 )
 
 // The lists: lists.json beside the task files, the shared lists in _tasks/,
@@ -250,6 +251,19 @@ func (l *List) encode() []byte { return textObject(ListSettings, l.Settings, l.E
 
 // ListsPath: owner's registry.
 func (s *Store) ListsPath(owner Owner) string { return filepath.Join(s.Dir(owner), ListsName) }
+
+// ListsOwner: whose registry rel is (slash-separated, relative to Root,
+// as git names it, as FileOwner reads a task file's): the lists.json of
+// an owner's _tasks/ folder. False for any other file.
+func (s *Store) ListsOwner(rel string) (owner Owner, ok bool) {
+	switch dir, found := strings.CutSuffix(rel, "/"+DirName+"/"+ListsName); {
+	case rel == DirName+"/"+ListsName:
+		return taskmodel.SharedOwner, true
+	case found && strings.Count(dir, "/") == 1:
+		return s.FolderOwner(dir)
+	}
+	return taskmodel.SharedOwner, false
+}
 
 // own marks the registry's lists as owner's.
 func (r *Registry) own(owner Owner) *Registry {

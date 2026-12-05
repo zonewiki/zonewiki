@@ -726,6 +726,15 @@ func NonEmpty(paths []string) []string {
 	return slices.DeleteFunc(paths, func(p string) bool { return p == "" })
 }
 
+// listFilesApart: of the files a list's op wrote (paths), those of
+// user's commit, of the place of owner (the list's), and the others by
+// place (repointedApart), for Zonewiki's commits after it (commitApart):
+// the pins in users' own registries (the actor's, those a rename takes
+// along or a delete drops), the pages of other places a rename rewrites.
+func (wk *Wiki) listFilesApart(user Asker, owner Owner, paths []string) (mine []string, theirs []placeFiles) {
+	return wk.repointedApart(user, []Place{wk.OwnerPlace(owner)}, nil, NonEmpty(paths))
+}
+
 // CommitLists commits what a list operation wrote, by user.
 func (wk *Wiki) CommitLists(user Asker, message string, paths []string) error {
 	paths = NonEmpty(paths)
@@ -917,7 +926,8 @@ func (wk *Wiki) NewListAt(user Asker, ref, page string) (name string, private bo
 // CreateListOp makes a list called name, shared or (private) user's own;
 // returns its address (ListRef). A name of a list they see is refused. pin:
 // the new list is pinned for user, last (it would else be out of sight
-// under More), in the same commit. group: a group user is in whose list it
+// under More): in the same commit where the pin is in the list's own
+// registry, else in Zonewiki's commit right after (listFilesApart). group: a group user is in whose list it
 // is (cleanGroup; "": a shared list, for everyone), kept in its folder.
 func (wk *Wiki) CreateListOp(user Asker, name string, private, pin bool, group, suffix string) (string, error) {
 	list, owner, err := wk.newListAsked(user, name, private, group)
@@ -961,7 +971,11 @@ func (wk *Wiki) CreateListOp(user Asker, name string, private, pin bool, group, 
 		}
 		paths = append(paths, path...)
 	}
-	return ListRef(owner, list), wk.CommitLists(user, "Create list #"+list+suffix, paths)
+	mine, theirs := wk.listFilesApart(user, owner, paths)
+	if err := wk.CommitLists(user, "Create list #"+list+suffix, mine); err != nil {
+		return ListRef(owner, list), err
+	}
+	return ListRef(owner, list), NotCommitted(wk.commitApart(user, "Pin a new list", theirs))
 }
 
 // GeneralFor: the list "general" of the place owner (the main space's, a
@@ -1305,11 +1319,13 @@ func (p *listRenamePlan) scanPages(wk *Wiki, user Asker) error {
 	return nil
 }
 
-// ApplyListRename does what plan says, in one commit, under the task
-// files' lock the caller still holds: the pages kept as they were where
-// they hold what isn't committed, then the pages, the task files and the
-// registries written (the pins renamed on the way), in that order. A write
-// that fails stops the rest; what was written is committed all the same.
+// ApplyListRename does what plan says, in one commit of the list's place
+// and Zonewiki's of each other place right after (listFilesApart: other
+// users' pins, other places' pages), under the task files' lock the
+// caller still holds: the pages kept as they were where they hold what
+// isn't committed, then the pages, the task files and the registries
+// written (the pins renamed on the way), in that order. A write that
+// fails stops the rest; what was written is committed all the same.
 func (wk *Wiki) ApplyListRename(user Asker, plan *listRenamePlan, suffix string) (*listRename, error) {
 	l, name, regs, done := plan.l, plan.name, plan.regs, plan.Done
 	paths := make([]string, len(plan.Pages))
@@ -1355,8 +1371,12 @@ func (wk *Wiki) ApplyListRename(user Asker, plan *listRenamePlan, suffix string)
 		path, failed = wk.TaskFiles.WriteListsOf(o, regs[o])
 		written = append(written, path...)
 	}
-	if len(written) > 0 {
-		failed = errors.Join(failed, NotCommitted(wk.GitCommit(user.Name, "Rename list #"+l.Name+" to #"+name+suffix, written...)))
+	if mine, theirs := wk.listFilesApart(user, l.Owner, written); len(mine) > 0 {
+		err := NotCommitted(wk.GitCommit(user.Name, "Rename list #"+l.Name+" to #"+name+suffix, mine...))
+		if err == nil {
+			err = NotCommitted(wk.commitApart(user, "Re-point links and pins to a renamed list", theirs))
+		}
+		failed = errors.Join(failed, err)
 	}
 	if failed == nil {
 		wk.listFollowsMoved(l.Owner, l.Name, l.Owner, name) // who followed it follows it by its new name
@@ -1584,7 +1604,9 @@ func (wk *Wiki) listDeleteTarget(l ListInfo, target *ListInfo, tasks []*Task, ye
 
 // ApplyListDelete writes what plan says, under the task files' lock the
 // caller still holds: the registries that change, then the tasks, in one
-// commit; then nobody follows the list any more. Returns how many tasks
+// commit of the list's place, and the pins it drops from users' own
+// registries in Zonewiki's commits right after (listFilesApart); then
+// nobody follows the list any more. Returns how many tasks
 // moved.
 func (wk *Wiki) ApplyListDelete(user Asker, plan *listDeletePlan, suffix string) (int, error) {
 	l, n := plan.l, plan.Moved
@@ -1596,8 +1618,12 @@ func (wk *Wiki) ApplyListDelete(user Asker, plan *listDeletePlan, suffix string)
 		}
 		paths = append(paths, path...)
 	}
-	if err := wk.TaskFiles.WriteBothLocked(user, plan.Active, plan.closed, "Delete list #"+l.Name+suffix, NonEmpty(paths)...); err != nil {
+	mine, theirs := wk.listFilesApart(user, l.Owner, paths)
+	if err := wk.TaskFiles.WriteBothLocked(user, plan.Active, plan.closed, "Delete list #"+l.Name+suffix, mine...); err != nil {
 		return n, err
+	}
+	if err := wk.commitApart(user, "Unpin a deleted list", theirs); err != nil {
+		return n, NotCommitted(err)
 	}
 	wk.listFollowsMoved(l.Owner, l.Name, taskmodel.SharedOwner, "") // nobody follows what is gone
 	return n, nil

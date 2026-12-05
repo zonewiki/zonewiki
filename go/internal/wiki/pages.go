@@ -1326,9 +1326,13 @@ func (wk *Wiki) repointedApart(user Asker, to []Place, own, files []string) (min
 
 // placeOfFile: the place whose readers see the file rel (its path from
 // the wiki's folder, as git names it) that a move or an append re-points
-// links on: a task file's owner's (isTasks), a page's.
+// links on, or a list's op writes: a task file's or a registry's owner's
+// (isTasks), a page's.
 func (wk *Wiki) placeOfFile(rel string) (p Place, isTasks bool) {
 	if owner, ok := wk.TaskFiles.FileOwner(rel); ok {
+		return wk.OwnerPlace(owner), true
+	}
+	if owner, ok := wk.TaskFiles.ListsOwner(rel); ok {
 		return wk.OwnerPlace(owner), true
 	}
 	return wk.PlaceOf(strings.TrimSuffix(rel, ".md")), false

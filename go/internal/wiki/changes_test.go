@@ -238,22 +238,64 @@ func TestChangesHideAMoveIntoASpaceWhoseNameIsTakenAgain(t *testing.T) {
 	}
 }
 
-// A list of the main space that alice pinned, deleted: the commit writes
-// her own registry too (the pin goes), which no one else sees, so to them
-// it is told in Zonewiki's words (commitSaid), naming no list.
-func TestChangesNameADeletedListItsOwnersPinWentWith(t *testing.T) {
+// A list of the main space that alice makes pinned and deletes: each
+// commit holds the main space's files alone, and her pin goes in and out
+// of her own registry in Zonewiki's commit right after (listFilesApart),
+// so the list's commits are named to everyone who saw the list, and the
+// pin's to her alone. Undo takes neither (a registry is no change it
+// undoes), so no undo leaves a pin without its list or the other way.
+func TestChangesNameAListMadeAndDeletedApartFromItsOwnersPin(t *testing.T) {
 	wk := importOpWiki(t)
+	apart := func(op, pin string) {
+		t.Helper()
+		if r := wk.RunGit("show", "--name-only", "--format=%s", "HEAD~1"); !strings.HasPrefix(r.Stdout, op+"\n") || strings.Contains(r.Stdout, "spaces/") {
+			t.Errorf("the list's commit:\n%s", r.Stdout)
+		}
+		if r := wk.RunGit("show", "--name-only", "--format=%s", "HEAD"); strings.Join(strings.Fields(r.Stdout), " ") != pin+" spaces/~alice/_tasks/lists.json" {
+			t.Errorf("the pin's commit:\n%s", r.Stdout)
+		}
+		for _, v := range []string{"HEAD~1", "HEAD"} {
+			if _, err := wk.UndoChangesOp(AsUser("alice"), []string{strings.TrimSpace(wk.RunGit("rev-parse", v).Stdout)}, "", nil); err == nil {
+				t.Errorf("the undo of %s's %s took a registry", op, v)
+			}
+		}
+	}
 	if _, err := wk.CreateListOp(AsUser("alice"), "board", false, true, "", ""); err != nil {
 		t.Fatal(err)
 	}
+	apart("Create list #board", "Pin a new list")
 	if _, err := wk.DeleteListOp(AsUser("alice"), "board", "", false, "", ""); err != nil {
 		t.Fatal(err)
 	}
-	if r := wk.RunGit("show", "--name-only", "--format=", "HEAD"); !strings.Contains(r.Stdout, "spaces/~alice/") {
-		t.Fatalf("the delete wrote no file of alice's: %s", r.Stdout)
-	}
-	if said := changesSay(wk, "bob"); strings.Contains(said, "board") || !strings.Contains(said, "Change tasks") {
+	apart("Delete list #board", "Unpin a deleted list")
+	if said := changesSay(wk, "bob"); !strings.Contains(said, "Create list #board\nDelete list #board") && !strings.Contains(said, "Delete list #board\nCreate list #board") || strings.Contains(said, "pin") {
 		t.Errorf("bob's Changes:\n%s", said)
+	}
+	if said := changesSay(wk, "alice"); !strings.Contains(said, "Unpin a deleted list") || !strings.Contains(said, "Pin a new list") {
+		t.Errorf("alice's Changes:\n%s", said)
+	}
+}
+
+// A list of the main space bob pinned, renamed by alice: her commit holds
+// the main space's files alone, and bob's pin follows the new name in
+// Zonewiki's commit of his own registry right after (listFilesApart).
+func TestChangesNameARenamedListApartFromOthersPins(t *testing.T) {
+	wk := importOpWiki(t)
+	mustList(t, wk, "alice", "board", false)
+	if err := wk.PinListOp(AsUser("bob"), "board", "1"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := wk.RenameListOp(AsUser("alice"), "board", "plank", ""); err != nil {
+		t.Fatal(err)
+	}
+	if r := wk.RunGit("show", "--name-only", "--format=%s", "HEAD~1"); !strings.HasPrefix(r.Stdout, "Rename list #board to #plank\n") || strings.Contains(r.Stdout, "spaces/") {
+		t.Errorf("the list's commit:\n%s", r.Stdout)
+	}
+	if r := wk.RunGit("show", "--name-only", "--format=%s", "HEAD"); strings.Join(strings.Fields(r.Stdout), " ") != "Re-point links and pins to a renamed list spaces/~bob/_tasks/lists.json" {
+		t.Errorf("the pin's commit:\n%s", r.Stdout)
+	}
+	if said := changesSay(wk, "carol"); !strings.Contains(said, "Rename list #board to #plank") {
+		t.Errorf("carol's Changes:\n%s", said)
 	}
 }
 

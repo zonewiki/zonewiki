@@ -286,8 +286,9 @@ func TestAListDeletesPlanWritesNothing(t *testing.T) {
 	if got := wk.PinnedLists(AsUser("bob"), wk.TaskLists(AsUser("bob"))); len(got) != 0 {
 		t.Errorf("bob still pins it: %v", refsOf(got))
 	}
-	if subject, _ := headCommit(t, wk); subject != "Delete list #shop (test)" {
-		t.Errorf("the delete's commit: %q", subject)
+	// bob's pin goes in Zonewiki's commit of his own registry, right after the delete's.
+	if subjects := wk.RunGit("log", "-2", "--format=%s").Stdout; subjects != "Unpin a deleted list\nDelete list #shop (test)\n" {
+		t.Errorf("the delete's commits: %q", subjects)
 	}
 }
 

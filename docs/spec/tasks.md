@@ -1589,7 +1589,9 @@ Every door that makes a list has it, the same choices and the same start: the Ta
 Then the list opens (`/tasks?list=<name>`).
 Nothing else changes by it: new tasks still go to the Inbox, and the tasks there stay.
 
-**The new list is pinned for you**, last, in the same commit (a shared list with users: the list in the shared registry, the pin in your own), so it is a pill at once and not out of sight under More.
+**The new list is pinned for you**, last, so it is a pill at once and not out of sight under More: in the list's commit where the pin is in the list's own registry; with users, for a list of a space, the pin is in your own registry, committed right after the list's as Zonewiki's (`Pin a new list`), as no commit holds files of a space only some of its readers see (`listFilesApart` in `go/internal/wiki/tasklists.go`, `commitApart` in `pages.go`).
+A stop between the two leaves the pin written but not committed, in effect as it is read; the next commit of your registry takes it along.
+Undo takes neither commit: a registry is no change it undoes.
 (`pin=0` in the form leaves the list unpinned; no dialog sends it.)
 An assistant makes a list with `create_task_list`, the same operation: the list is pinned for its user, last (not for a connection that isn't given its user's private place: the pin is kept with their own lists).
 
@@ -1779,6 +1781,7 @@ The Updates page has **Mark all read** beside its heading (Updates).
 #### Renaming a list
 
 **Rename…** (`#list-rename-dialog`; `POST /tasks/rename-list` with `list` and `new_name`; `RenameListOp`) changes in one commit (`Rename list #shop to #food`) the list's name in its registry, the `list` of its tasks (open, closed, archived), the users' pins of it, and where pages and tasks' text name it: the `list=` of `[[tasks: …]]` embeds and the `?list=` of links to `/tasks`.
+What of that lies in another space (users' pins in their own registries, pages of other spaces, or of the list's that you don't write) is committed right after as Zonewiki's, `Re-point links and pins to a renamed list`, one commit per space (`listFilesApart`).
 Only what names that list is rewritten, by its address (A list's address): an embed is read in its page's space, a link to `/tasks?list=` (and a pin) as where there is no page, so a plain `todo` on a page of `recipes` is `recipes/todo` and is renamed with it, and the main space's `todo` or another space's stays; the new name keeps the spelling the text had (`main/todo` becomes `main/chores`, `todo` `chores`).
 Code stays as written, and so do a tag of that name, `tag=` and `#word` in prose.
 An assistant renames a list with `rename_task_list`, the same operation.
@@ -1789,7 +1792,7 @@ Text not yet in git is committed first (`keepPendingPages`).
 
 #### Deleting a list
 
-**Delete…** (`#list-delete-dialog`; `POST /tasks/delete-list` with `list`, `to`, `close` and `confirm`; `DeleteListOp`): the list goes, in one commit (`Delete list #shop`); **its tasks stay**, open and closed ones, in the list `to` names.
+**Delete…** (`#list-delete-dialog`; `POST /tasks/delete-list` with `list`, `to`, `close` and `confirm`; `DeleteListOp`): the list goes, in one commit (`Delete list #shop`; the pins it drops from users' own registries in Zonewiki's `Unpin a deleted list` right after, one per user: `listFilesApart`); **its tasks stay**, open and closed ones, in the list `to` names.
 With none named, a private list's go to your Inbox (they stay private); a shared list's, with users, to the list `general` of the list's own space, the main space's or a space's, made there for them when there is none (a shared task is always in a list, and it never leaves its space unasked: The list general); without users to the Inbox.
 The dialog offers those first: "Your Inbox", "#general" (a space's "#dev/general"), "The Inbox (no list)", then the other lists ("#name (private)", or "(shared)" when deleting a private list), those of the list's own space before the others.
 `general` itself with tasks in it is deleted only with another list named for them ("With users a shared task is always in a list: name the list the tasks of #general go to"); with no other shared list the dialog says "No other shared list".
