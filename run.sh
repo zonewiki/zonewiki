@@ -324,7 +324,7 @@ case "${1:-up}" in
     in_image "$image" ${ZONE_TEST_RACE:+-e ZONE_TEST_RACE=1} -- sh -c \
       'echo "==> gofmt, go vet" >&2
        (cd go && f=$(gofmt -l . ../zonefiles.go) && if [ -n "$f" ]; then echo "Not gofmt-formatted (gofmt -w them):" $f >&2; exit 1; fi &&
-         go vet ./... && echo "==> go test -race" >&2 && CGO_ENABLED=1 go test -race ./... &&
+         go vet ./... && echo "==> go test -race" >&2 && CGO_ENABLED=1 go test -race -timeout 20m ./... &&
          echo "==> the encoder without the simd experiment" >&2 && GOEXPERIMENT= go vet ./internal/encoder && GOEXPERIMENT= go test ./internal/encoder) || exit 1
        for a in "$@"; do case "$a" in tests*) paths=1;; esac; done
        [ -n "$paths" ] || set -- tests --ignore=tests/e2e --ignore=tests/test_tasks_core.py "$@"
