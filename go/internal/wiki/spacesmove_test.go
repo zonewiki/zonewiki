@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/taskfiles"
 )
@@ -1723,4 +1724,23 @@ func TestFormatGoneLeavesAnEmptiedMain(t *testing.T) {
 	if text := fileText(t, main); text != "" {
 		t.Errorf("an emptied main written (the start: %v): %q", err, text)
 	}
+}
+
+// The dry run changes nothing, git's index too, where a start's journal is
+// there and empty (a first write of it cut off): what it asks git to judge
+// that is asked without git's optional locks, as its other questions are.
+func TestSpacesMoveDryRunWithACutOffJournalChangesNothing(t *testing.T) {
+	wk := oldLayoutWiki(t)
+	if err := os.WriteFile(wk.spacesJournal(), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	later := time.Now().Add(time.Hour)
+	if err := os.Chtimes(filepath.Join(wk.Cfg.Data, "index.md"), later, later); err != nil {
+		t.Fatal(err) // a page whose file's time git's index doesn't have yet
+	}
+	before := wikiFiles(t, wk)
+	if _, err := wk.SpacesMoveDryRun(); err != nil {
+		t.Fatal(err)
+	}
+	sameFiles(t, before, wikiFiles(t, wk))
 }

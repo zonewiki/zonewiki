@@ -210,7 +210,9 @@ func (wk *Wiki) journalCutOff() bool {
 	}
 	// -z: each path as it is, not quoted (a name not in ASCII), one entry
 	// to a NUL; a rename's second entry is never read, as a rename stops it.
-	r := wk.RunGit(append([]string{"status", "--porcelain", "-z", "--untracked-files=all", "--"}, TopNamesKept()...)...)
+	// Without git's optional locks: the dry run asks it too, and changes
+	// nothing, not even git's index.
+	r := wk.RunGit(append([]string{"--no-optional-locks", "status", "--porcelain", "-z", "--untracked-files=all", "--"}, TopNamesKept()...)...)
 	if r.Code != 0 {
 		return false
 	}
