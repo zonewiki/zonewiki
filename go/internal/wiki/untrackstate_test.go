@@ -169,6 +169,43 @@ func TestUntrackStateTriesAgainAfterARefusal(t *testing.T) {
 	}
 }
 
+// Changes tells the commit to everyone, in its words alone, with no file
+// and no name; an undo is neither offered nor done (as of a change there
+// isn't); with users and without.
+func TestUntrackStateInChanges(t *testing.T) {
+	t.Parallel()
+	for _, users := range []bool{false, true} {
+		wk := trackedStateWiki(t)
+		if users {
+			withUsers(t, wk, "alice")
+		}
+		gitIn(t, wk, "commit", "-q", "-m", "Save the staged page")
+		wk.untrackState()
+		sha := gitIn(t, wk, "rev-parse", "HEAD")
+		for _, user := range []Asker{AsUser("alice"), AsUser("")} {
+			entries := wk.WikiChanges(user, ChangesOf{}, 10)
+			if len(entries) == 0 || entries[0].Sha != sha {
+				t.Fatalf("users %v, %v: not listed: %+v", users, user, entries)
+			}
+			e := entries[0]
+			if e.Msg != untrackMessage || len(e.Files) != 0 || e.Author != "" || e.ByAssistant() {
+				t.Errorf("users %v, %v: told as %+v", users, user, e)
+			}
+			if _, offered := wk.UndoOffers(user, entries, ChangedTasks{})[sha]; offered {
+				t.Errorf("users %v, %v: undo offered", users, user)
+			}
+			if _, err := wk.UndoChangesOp(user, []string{sha}, "", nil); err == nil || gitIn(t, wk, "ls-files", "--", ".zone/") != "" {
+				t.Errorf("users %v, %v: undone: %v", users, user, err)
+			}
+		}
+		for _, e := range wk.WikiChanges(AsUser("alice"), ChangesOf{By: "alice"}, 10) {
+			if e.Sha == sha {
+				t.Errorf("listed as alice's")
+			}
+		}
+	}
+}
+
 // A wiki in the earlier layout whose settings file git tracks: its start
 // moves the folders into spaces/, then takes .zone/ out of git, and git
 // shows nothing uncommitted after it.

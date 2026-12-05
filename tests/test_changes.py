@@ -968,3 +968,34 @@ def test_a_task_write_git_refuses_to_commit_says_so_as_a_page_save_does(client, 
     tasks = (wiki_dir / layout.tasks() / "tasks.json").read_text()
     assert "Rake the leaves" not in tasks and all(t in tasks for t in ("Mow", "Weed the path", "Water the roses"))
     assert git(wiki_dir, "status", "--porcelain", "--", "_tasks")
+
+
+def test_a_settings_file_git_tracked_is_taken_out_at_start(wiki_dir, tmp_path_factory):
+    """A wiki begun on an early build kept .zone/config in git: a start
+    takes it out, the file left on disk (the server writes the tests'
+    settings), so nothing shows as uncommitted;
+    Changes tells the commit in Zonewiki's words, no path, and neither the
+    browser nor the MCP tool undoes it."""
+    from tests.goserver import GoClient
+    config = wiki_dir / ".zone" / "config"
+    git(wiki_dir, "add", "-f", ".zone/config")
+    git(wiki_dir, "commit", "-q", "-m", "Save settings")
+    log = tmp_path_factory.mktemp("go") / "server.log"
+    with GoClient(log) as client:
+        client.live.ensure()
+        assert client.get("/page/index", headers=HOST).status_code == 200
+        assert git(wiki_dir, "ls-files", "--", ".zone/") == "" and config.exists()   # its bytes kept: the Go tests
+        assert git(wiki_dir, "status", "--porcelain", "--untracked-files=all") == ""
+        assert client.get("/api/uncommitted", headers=HOST).get_json() == []
+        sha = git(wiki_dir, "rev-parse", "HEAD").strip()
+        body = client.get("/changes", headers=HOST).get_data(as_text=True)
+        assert ".zone/" not in body and "config" not in body
+        assert offers(client)[0] == ("Stop keeping Zonewiki's own files in git", [], [])
+        assert ".zone/" not in tool(client, "history")
+        assert client.post("/changes/undo", data={"sha": sha}, headers=HOST).status_code == 404
+        r = client.post("/mcp", json={"jsonrpc": "2.0", "id": 1, "method": "tools/call",
+                                      "params": {"name": "undo_changes", "arguments": {"versions": sha}}},
+                        headers={**HOST, "Authorization": f"Bearer {TOKEN}"}).get_json()["result"]
+        assert r["isError"], r
+        assert git(wiki_dir, "ls-files", "--", ".zone/") == ""
+    assert "1 earlier commits still hold them" in log.read_text()

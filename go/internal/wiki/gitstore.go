@@ -623,7 +623,7 @@ func (wk *Wiki) JoinPacks(repo gitrepo.Repo) gitrepo.Result {
 func ExcludeState(wiki string) { excludeFromGit(wiki, "/"+StateDirName+"/*") }
 
 // untrackMessage: the subject of Zonewiki's commit that stops git keeping
-// .zone/ (untrackState).
+// .zone/ (untrackState); Changes tells it in these words (ownStateCommit).
 const untrackMessage = "Stop keeping Zonewiki's own files in git"
 
 // untrackState: what git tracks in .zone/ despite the exclude (a wiki
@@ -1284,7 +1284,8 @@ type LogEntry struct {
 // files, so what is hidden in it must not depend on the paths. Of
 // each commit only the files see takes (given the commit and the path;
 // nil: all), and a commit with none
-// of them is left out, as is one keep refuses (nil: none; it is given the
+// of them is left out (but Zonewiki's own that took .zone/ out of git:
+// ownStateCommit), as is one keep refuses (nil: none; it is given the
 // commit with the files see took); git is asked for more until limit are found, twice
 // as many each time (each call walks the history from the start again, so
 // a fixed batch would cost quadratic time on a long history where see
@@ -1331,7 +1332,10 @@ func (wk *Wiki) GitLogAll(since string, paths []string, limit int, see func(sha,
 					e.hidden = append(e.hidden, FileChange{n, kind[0]})
 				}
 			}
-			if (see == nil || len(e.Files) > 0) && (keep == nil || keep(e)) {
+			if see != nil && ownStateCommit(e) {
+				e.Author, e.CommitMark = "", CommitMark{} // Zonewiki's, in its words alone
+			}
+			if (see == nil || len(e.Files) > 0 || ownStateCommit(e)) && (keep == nil || keep(e)) {
 				entries = append(entries, e)
 			}
 		}

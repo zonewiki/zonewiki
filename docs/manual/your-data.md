@@ -50,6 +50,7 @@ They are plain text, in git like the pages, and readable by any script.
 - `usage/`: how much the wiki is used, as counts a day for 8 weeks ([Usage](teams.md#usage)).
 
 Zonewiki never shows this folder in the browser, in history or to an assistant.
+If git kept files of it anyway (a wiki begun on an early version), Zonewiki takes them out of git when it starts, with the change **Stop keeping Zonewiki's own files in git** in **Changes**; earlier commits still hold them, so its log says how many.
 It holds password hashes and keys, so treat it as confidential.
 The full list is in [What is in .zone/](../spec/deployment.md#what-is-in-zone).
 

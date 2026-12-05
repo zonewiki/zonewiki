@@ -240,7 +240,7 @@ func (of ChangesOf) takes(author string, m CommitMark) bool {
 // for every door that lists them (Changes in the browser, the MCP tool
 // history): of a commit only the files they may see (CanSeeInHistoryAt; of the
 // watched changes only the pages they watch), not a
-// commit that changed none of those, and its message without the names of
+// commit that changed none of those (but ownStateCommit), and its message without the names of
 // what they don't see (HideNames), which are taken from all the commit's
 // files, not only those the filter asked git for: a commit listed for a
 // watched page may name a private one it moved there. In sharing mode a
@@ -336,9 +336,22 @@ func (wk *Wiki) changesSeen(past *pastSeer, of ChangesOf, limit int) []LogEntry 
 				}
 			}
 		}
-		e.Msg = wk.commitSaid(user, e.Sha, e.Msg, &e.CommitMark, splits[i], hidden, rn)
+		if !ownStateCommit(*e) {
+			e.Msg = wk.commitSaid(user, e.Sha, e.Msg, &e.CommitMark, splits[i], hidden, rn)
+		}
 	}
 	return entries
+}
+
+// ownStateCommit: e is Zonewiki's commit that took its own files in .zone/
+// out of git (untrackState), by its subject and its files, all in .zone/,
+// none of which anyone sees: Changes lists it, to everyone, in those words
+// alone and with no file, no name and no mark (GitLogAll); a commit by
+// hand of that subject is told the same, as it says nothing else. An
+// undo refuses it (undoAsk.take: no one sees its files).
+func ownStateCommit(e LogEntry) bool {
+	return e.Msg == untrackMessage && len(e.Files)+len(e.Outside) == 0 && len(e.hidden) > 0 &&
+		!slices.ContainsFunc(e.hidden, func(c FileChange) bool { return !strings.HasPrefix(c.Path, StateDirName+"/") })
 }
 
 // all: every file of e's commit, with what it did to each: those listed,

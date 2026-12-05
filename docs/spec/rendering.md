@@ -577,6 +577,7 @@ Not for a public wiki's visitor.
 
 It is the list the MCP tool `history` gives without a slug, from the same function (`WikiChanges`), so both doors show a commit alike:
 only the files its reader may see (`CanSeePath`), not a commit that changed none of them (it doesn't count toward the 50 either), and its message without the names of what they don't see (`HideNames`).
+One such commit is listed to everyone: Zonewiki's "Stop keeping Zonewiki's own files in git" (Kept out of git in `docs/spec/users.md`), in those words alone, with no file, no author and nothing to undo (`ownStateCommit`).
 What the list of all changes hides in a message, a list of the watched pages or of a folder hides too: the names are taken from all the commit's files, not only from those the list shows (A commit message names a file its reader may not see, in `docs/spec/security.md`; `test_a_filtered_history_hides_the_same_names`, `test_a_filtered_history_hides_a_name_whatever_it_holds` and `test_a_folders_move_names_no_folder_its_reader_doesnt_see` in `tests/test_group_pages.py`).
 The list of the watched pages hides one name more: a file in a watched folder of the reader's own, or of their group, that is no page (an upload), which that list doesn't show, reads "a private page" or "a group's page" in a message there, to its reader too.
 What a commit says to a reader who doesn't see all of it is Zonewiki's words, never its committer's (What a commit says to whom, below).
