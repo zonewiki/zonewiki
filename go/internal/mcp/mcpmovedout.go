@@ -9,6 +9,7 @@ import (
 	"strings"
 	"zonewiki/internal/asker"
 	"zonewiki/internal/jsonobj"
+	"zonewiki/internal/wiki"
 )
 
 // movedOutTool: search_tasks with status moved_out: the Moved out of the
@@ -19,11 +20,15 @@ func (tl *Tools) movedOutTool(args jsonobj.Obj, user asker.Asker) (string, error
 		return "", ToolErr("status moved_out needs the list (its address) whose Moved out to show")
 	}
 	entries, err := tl.wk.MovedOut(user, list)
-	if err != nil {
+	if _, refused := wiki.RefusalOf(err); refused {
+		// Not the address again: an answer of a read repeats no name of a
+		// place the asker may not see.
+		return "", ToolErr("No list of that address (list_tags shows the lists)")
+	} else if err != nil {
 		return "", err
 	}
 	if len(entries) == 0 {
-		return "Nothing moved out of #" + list + " is kept.", nil
+		return "Nothing moved out of that list is kept.", nil
 	}
 	var lines []string
 	for _, e := range entries {
@@ -33,7 +38,7 @@ func (tl *Tools) movedOutTool(args jsonobj.Obj, user asker.Asker) (string, error
 		}
 		lines = append(lines, line)
 	}
-	return "Moved out of #" + list + ", the latest first:\n" + strings.Join(lines, "\n") +
+	return "Moved out of that list, the latest first:\n" + strings.Join(lines, "\n") +
 		"\nupdate_task with that id, this list and status restore brings one back as a task of its own.", nil
 }
 
