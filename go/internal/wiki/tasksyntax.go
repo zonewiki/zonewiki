@@ -568,8 +568,8 @@ type taskFilter struct {
 // ParseTaskFilter: the filter the words of q make: #tag (#a|b either),
 // -#tag, list:address, -list:address (a list's address read in the space
 // home, ListRefIn: the main space where there is no page, a page's space
-// in its embed; a leading # dropped, as from a list's name; list:inbox the
-// tasks in no list), !high and !low,
+// in its embed; cleaned as a list's name, CleanList: a leading # dropped;
+// one that names no list matches nothing; list:inbox the tasks in no list), !high and !low,
 // is:updated, is:following, with users @name and from:name (and their -),
 // the rest text.
 func (wk *Wiki) ParseTaskFilter(q string, home Owner) taskFilter {
@@ -588,8 +588,9 @@ func (wk *Wiki) ParseTaskFilter(q string, home Owner) taskFilter {
 	lists := func(w string) []string {
 		var out []string
 		for _, p := range strings.Split(w[len("list:"):], "|") {
-			// A # is a tag's: no part of a list's address (CleanList).
-			switch p = strings.TrimLeft(strings.ToLower(p), "#"); {
+			// Cleaned as a list's name (a # is a tag's, no part of a list's
+			// address), as the browser's listWord does.
+			switch p = CleanList(p); {
 			case p == "":
 			case p == InboxRef || p == "none":
 				out = append(out, p)

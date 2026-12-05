@@ -191,10 +191,12 @@ function parseFilter(q, people, home = '') {
   return { text: text.join(' ').toLowerCase(), tagGroups, excludeTags, importance, assigneeGroups, excludeAssignees, listGroups, excludeLists, fromGroups, excludeFrom, updated, following, people };
 }
 
-// A list word's part as an address is read: lowercase, a leading '#'
-// dropped (a '#' is a tag's, no part of a list's address, as cleanList drops
-// it from a name; ParseTaskFilter in go/internal/wiki/tasksyntax.go).
-const listWord = n => n.toLowerCase().replace(/^#+/, '');
+// A list word's part as an address is read: cleaned as a list's name is
+// (cleanList in js/mdtext.js, CleanList on the server, which ParseTaskFilter
+// reads it with): lowercase, a leading '#' dropped (a '#' is a tag's, no part
+// of a list's address), hyphens at either end trimmed; '' names no list.
+const listWord = n => String(n).trim().replace(/^#+/, '').trim().toLowerCase()
+  .replace(/[\s\v\p{Z}\u0085]+/gu, '-').replace(/^-+|-+$/g, '');
 
 // A list's address (ref) read in the space home ('' or 'main' the main
 // space, 'private' one's own, else a space's name), as a task's `list` and
@@ -225,7 +227,12 @@ function filterAddresses(q, home = '') {
   return (q || '').trim().split(/\s+/).filter(Boolean).map(w => {
     const m = /^(-?list:)(.+)$/i.exec(w);
     if (!m) return w;
-    return m[1] + m[2].split('|').map(listWord).map(n => /^(inbox|none|)$/.test(n) ? n : listAddress(n, home)).join('|');
+    // A part that names no list is sent as written: the server reads it as
+    // naming none too, where a bare list: would be text.
+    return m[1] + m[2].split('|').map(n => {
+      const c = listWord(n);
+      return !c ? n : /^(inbox|none)$/.test(c) ? c : listAddress(c, home);
+    }).join('|');
   }).join(' ');
 }
 

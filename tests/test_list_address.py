@@ -232,3 +232,22 @@ def test_the_assistant_is_given_an_embed_that_shows_the_list_on_any_page(client,
         git(wiki, "commit", "-qm", "Shop page")
         assert init_list(client.get(f"/page/{page}", headers=HOST).get_data(as_text=True))[0] == made, (page, embed)
 
+
+def closed_titles(client, q):
+    return sorted(t["title"] for t in client.get("/api/tasks/closed", query_string={"q": q, "limit": "50"},
+                                                 headers=HOST).get_json()["tasks"])
+
+
+@pytest.mark.parametrize("q,want", [("list:#", False), ("list:todo-", True), ("list:#-todo", True)])
+def test_a_list_word_is_cleaned_alike_on_closed_and_in_the_browser(client, wiki, q, want):
+    """A list word is cleaned as a list's name, in the browser (Open) and on
+    the server (Closed, sent as filterAddresses writes it): list:# names no
+    list and finds nothing, not the tasks with "list:" in their title, and
+    list:todo- is list:todo."""
+    assert client.post("/api/tasks", json={"title": "Read the list: soon", "list": "todo"}, headers=HOST).status_code == 201
+    for t in client.get("/api/tasks", headers=HOST).get_json():
+        assert client.put(f"/api/tasks/{t['id']}", json={"completed": True}, headers=HOST).status_code == 200
+    browser = run_core(f"TasksCore.matchesFilter({{title: 'Main todo', list: 'todo'}}, TasksCore.parseFilter({q!r}))")
+    sent = run_core(f"TasksCore.filterAddresses({q!r})")
+    assert browser is want
+    assert closed_titles(client, sent) == (["Main todo", "Read the list: soon"] if want else []), sent
