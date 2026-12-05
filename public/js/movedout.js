@@ -3,7 +3,8 @@
 // page's footer, and the line of a list that isn't there any more). Each
 // element with data-moved-out (the list's address) asks the server
 // (GET /api/tasks/moved-out) and shows its entries, each with Restore for
-// who writes in the space and Remove for who may take it out for good.
+// who writes in the space and Remove for who may take it out for good, and
+// Remove all I may where they may take out more than one of the space's.
 // A title is its writer's free text and a line names a space by its
 // title: every word goes in as text, never as HTML.
 
@@ -19,8 +20,9 @@ async function errorText(resp) {
   try { return JSON.parse(text).error || text; } catch { return text; }
 }
 
-// show: the entries of the list ref in el, as a folded section.
-function show(el, ref, entries) {
+// show: the entries of the list ref in el, as a folded section; removable:
+// how many of the space's entries (of every list) the asker may remove.
+function show(el, ref, entries, removable) {
   el.replaceChildren();
   el.hidden = entries.length === 0;
   if (!entries.length) return;
@@ -29,6 +31,30 @@ function show(el, ref, entries) {
   const summary = document.createElement('summary');
   summary.textContent = `Moved out (${entries.length})`;
   box.appendChild(summary);
+  if (removable > 1) {
+    // Remove all I may: every entry of the space's the asker may remove,
+    // under every list, in one write; asked first.
+    const row = document.createElement('div');
+    row.className = 'tasks-moved-out-entry';
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'btn tasks-moved-out-remove-all';
+    b.textContent = `Remove all I may (${removable})`;
+    b.title = 'Take every entry of this space\'s Moved out you may remove out for good, under every list';
+    b.addEventListener('click', async () => {
+      if (!confirm(`Remove the ${removable} entries of this space's Moved out you may remove, under every list, for good? The space's history keeps them.`)) return;
+      b.disabled = true;
+      const resp = await post('/api/tasks/moved-out/remove', { list: ref, all: true });
+      if (!resp.ok) {
+        b.disabled = false;
+        showToast(await errorText(resp));
+        return;
+      }
+      document.querySelectorAll('[data-moved-out]').forEach(load);
+    });
+    row.appendChild(b);
+    box.appendChild(row);
+  }
   const ul = document.createElement('ul');
   ul.className = 'tasks-moved-out-list';
   for (const e of entries) {
@@ -92,7 +118,7 @@ async function load(el) {
   const resp = await fetch('/api/tasks/moved-out?list=' + encodeURIComponent(ref));
   if (!resp.ok) { el.hidden = true; return; }
   const data = await resp.json();
-  show(el, ref, data.entries || []);
+  show(el, ref, data.entries || [], data.removable || 0);
 }
 
 document.querySelectorAll('[data-moved-out]').forEach(load);

@@ -26,6 +26,7 @@ import (
 	"path"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/taskfiles"
@@ -396,13 +397,27 @@ func (wk *Wiki) movedOutAt(user Asker, ref string) (Owner, string, error) {
 // MovedOut: the Moved out of the list user names ref (movedOutAt), the
 // latest first.
 func (wk *Wiki) MovedOut(user Asker, ref string) ([]MovedOutEntry, error) {
+	entries, _, err := wk.MovedOutRemovable(user, ref)
+	return entries, err
+}
+
+// MovedOutRemovable: MovedOut, and how many entries of the whole space's
+// Moved out (of every list) user may remove (mayRemoveMoved): what
+// Remove all I may takes out (RemoveAllMovedOut).
+func (wk *Wiki) MovedOutRemovable(user Asker, ref string) ([]MovedOutEntry, int, error) {
 	owner, name, err := wk.movedOutAt(user, ref)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	m, err := wk.readMovedOut(wk.movedOutPath(owner), owner)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
+	}
+	removable := 0
+	for _, e := range m.Entries {
+		if wk.mayRemoveMoved(user, owner, e) {
+			removable++
+		}
 	}
 	writes := wk.MayWriteTasksAt(user, wk.OwnerPlace(owner)) == nil
 	out := []MovedOutEntry{}
@@ -426,7 +441,7 @@ func (wk *Wiki) MovedOut(user Asker, ref string) ([]MovedOutEntry, error) {
 		}
 		out = append(out, v)
 	}
-	return out, nil
+	return out, removable, nil
 }
 
 // mayRemoveMoved: user may take the entry e out of the Moved out of
@@ -636,6 +651,49 @@ func (wk *Wiki) RemoveMovedOut(user Asker, ref, id, suffix string) error {
 	}
 	_, err = wk.TaskFiles.CommitFiles(user, "Remove from Moved out of #"+e.List+suffix, []string{path})
 	return err
+}
+
+// RemoveAllMovedOut: user takes every entry of the Moved out of the space
+// of the list ref, of every list, that they may (mayRemoveMoved) out for
+// good, in one write and one commit, as an owner clears a full one; how
+// many. Refused as RemoveMovedOut refuses one: as a list there is none of
+// where they don't see the space, read-only where they only read, as an
+// entry restored or taken out since where none is left, and as one not
+// theirs where they may remove none.
+func (wk *Wiki) RemoveAllMovedOut(user Asker, ref, suffix string) (int, error) {
+	wk.TaskFiles.Lock()
+	defer wk.TaskFiles.Unlock()
+	owner, _, err := wk.movedOutAt(user, ref)
+	if err != nil {
+		return 0, err
+	}
+	if err := wk.MayWriteTasksAt(user, wk.OwnerPlace(owner)); err != nil {
+		return 0, err
+	}
+	path := wk.movedOutPath(owner)
+	m, err := wk.readMovedOut(path, owner)
+	if err != nil {
+		return 0, err
+	}
+	if len(m.Entries) == 0 {
+		return 0, RefuseAs(RefusedNotFound, msgMovedOutNone, CleanList(ref))
+	}
+	was := len(m.Entries)
+	m.Entries = slices.DeleteFunc(m.Entries, func(e *movedEntry) bool { return wk.mayRemoveMoved(user, owner, e) })
+	n := was - len(m.Entries)
+	if n == 0 {
+		return 0, RefuseAs(RefusedReadOnly, msgMovedOutNotYours)
+	}
+	wk.TaskFiles.Hold()
+	if err := m.write(wk, path); err != nil {
+		return 0, err
+	}
+	what := "an entry"
+	if n > 1 {
+		what = strconv.Itoa(n) + " entries"
+	}
+	_, err = wk.TaskFiles.CommitFiles(user, "Remove "+what+" from Moved out of the space of #"+CleanList(ref)+suffix, []string{path})
+	return n, err
 }
 
 // mayKeepMovedOut: why a write that would take a task or a list out of

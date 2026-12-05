@@ -6165,3 +6165,36 @@ def test_a_long_list_renders_a_description_when_it_is_opened(page, wiki):
     page.goto("/tasks?view=open&group=none")
     assert json.loads(page.locator("script.tasks-initial").inner_text())["notes"] == ["<p>Some <strong>bold</strong> words</p>\n"]
     expect(card(page, "Task 000").locator(".task-desc strong")).to_have_count(1)
+
+
+def test_remove_all_i_may_clears_a_spaces_moved_out(page, wiki, monkeypatch):
+    """An owner of a space clears its Moved out in one step: Remove all I
+    may, above the entries, asks first (Cancel removes nothing), then takes
+    every entry of the space out, under every list, in one request."""
+    monkeypatch.setattr(settings, "USERS", {"alice": ("pw", "t1"), "bob": ("pw", "t2")})
+    page.request.post("/login", form={"username": "bob", "password": "pw"})
+    assert page.request.post("/spaces", form={"name": "recipes", "title": "Recipes", "members": "alice"}).ok
+    for name, place in (("todo", ""), ("todo", "group:recipes"), ("later", "group:recipes")):
+        resp = page.request.post("/tasks/new-list", form={"name": name, "for": place, "pin": "0"}, max_redirects=0)
+        assert resp.status == 302, resp.headers
+    for title, ref in (("Soup", "recipes/todo"), ("Stew", "recipes/todo"), ("Bread", "recipes/later")):
+        tid = page.request.post("/api/tasks", data={"title": title, "list": ref}).json()["id"]
+        asked = page.request.put(f"/api/tasks/{tid}", data={"list": "todo"})
+        assert asked.status == 409
+        assert page.request.put(f"/api/tasks/{tid}", data={"list": "todo", "confirm": asked.json()["confirm"]}).ok
+    page.goto("/tasks?list=recipes/todo&view=open")
+    section = page.locator(".tasks-moved-out")
+    expect(section.locator("summary")).to_have_text("Moved out (2)")
+    section.locator("summary").click()
+    button = section.get_by_role("button", name="Remove all I may (3)")
+    asked = []
+    page.once("dialog", lambda d: (asked.append(d.message), d.dismiss()))
+    button.click()
+    wait_until(page, lambda: asked)
+    assert asked[0].startswith("Remove the 3 entries of this space's Moved out you may remove, under every list")
+    expect(section.locator(".tasks-moved-out-entry[data-entry]")).to_have_count(2)
+    page.once("dialog", lambda d: d.accept())
+    button.click()
+    expect(section).to_be_hidden()
+    for ref in ("recipes/todo", "recipes/later"):
+        assert page.request.get("/api/tasks/moved-out", params={"list": ref}).json()["entries"] == []
