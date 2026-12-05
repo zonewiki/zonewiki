@@ -17,7 +17,8 @@
 // A new wording is a new entry here, in commitWordings when a page's
 // history reads it, else in saidWordings; written with Say and read with
 // read. TestEveryCommitWordingReadsBack writes each with sample slots and
-// reads it back.
+// reads it back; TestCommitSubjectsAreSaidWithTheTable finds a writer that
+// says a subject of its own words.
 
 package wiki
 
