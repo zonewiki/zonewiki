@@ -451,26 +451,30 @@ def test_a_filtered_list_offers_undo_where_the_whole_list_does(client, wiki_dir,
     hers = one_commit(wiki_dir, "Her page and her file", **{"spaces/~alice/log.md": "# Log\n", "spaces/~alice/_assets/scan.png": "y"})
     mine = ["A page and a file of another kind", "Two pages, one changed again", "A page and one of hers", "Two pages", "Her page and her file"]
 
-    def offered(**query):
+    def offered(told=None, **query):
         """What the rows of these commits offer to undo (also a row that is news to who watches)."""
         body = client.get("/changes", query_string=query, headers=HOST).get_data(as_text=True)
         out = {}
         for row in re.findall(r'<li class="hist-row changes-row[^"]*">(.*?)</li>', body, re.S):
-            what = [m for m in mine if m in html.unescape(row)]
+            # bob doesn't see her page: that commit is told him in Zonewiki's words.
+            what = [m for m in mine if m in html.unescape(row)] or [m for words, m in (told or {}).items() if words in row]
             if what:
-                out[what[0]] = re.findall(r'action="/changes/undo">.*?name="sha" value="(\w+)"', row, re.S)
+                out.setdefault(what[0], re.findall(r'action="/changes/undo">.*?name="sha" value="(\w+)"', row, re.S))
         return out
     for name in ("bob", "alice"):
         login(name)
         for folder in ("notes", "spaces/~alice"):
             client.post("/watch", data={"folder": folder, "on": "1"}, headers=HOST)
-        whole = offered()
+        # bob doesn't see her page: that commit is told him in Zonewiki's
+        # words; its row is the newest that says so.
+        told = {"Update notes/c</span>": "A page and one of hers"} if name == "bob" else None
+        whole = offered(told)
         assert whole["A page and a file of another kind"] == [] and whole["Two pages, one changed again"] == [], name
         assert whole["Two pages"] == [both], name
         assert whole["A page and one of hers"] == ([with_hers] if name == "alice" else []), name
         assert whole.get("Her page and her file") == ([hers] if name == "alice" else None), name
         for query in ({"under": "notes"}, {"watched": "1"}, {"watched": "1", "under": "notes"}):
-            listed = offered(**query)
+            listed = offered(told, **query)
             assert listed == {what: one for what, one in whole.items() if what in listed}, (name, query, listed)
             assert set(mine[:4]) <= set(listed), (name, query)
         if name == "alice":       # her upload, which the watched list doesn't show, goes back with her page

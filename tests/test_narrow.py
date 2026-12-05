@@ -945,6 +945,155 @@ def test_a_moved_pages_links_name_no_space_its_new_readers_dont_all_see(client, 
     assert "ops" not in body.split('<article', 1)[1].split('</article>', 1)[0]
 
 
+def review_changes(client, who, query=""):
+    sign_in(client, who)
+    return client.get(f"/changes{query}", headers=HOST).get_data(as_text=True)
+
+
+def review_history(client, who, slug):
+    sign_in(client, who)
+    return client.get(f"/history/{slug}", headers=HOST).get_data(as_text=True)
+
+
+def changes_what(body):
+    return [html.unescape(w) for w in re.findall(r'<span class="changes-what">([^<]*)</span>', body)]
+
+
+def test_the_outside_filter_doesnt_tell_a_one_space_reader_which_move_had_a_source(client, wiki):
+    """bob, in ops alone, filters the changes to those with text from
+    outside. Of two moves out of ops, one given a source, one not, he
+    can't tell which had one: the source is the mover's, for who sees both
+    spaces alone."""
+    (wiki / "spaces/ops/other.md").write_text("# Other\n")
+    git(wiki, "add", "-A")
+    git(wiki, "commit", "-qm", "Other")
+    for slug, more in (("run", {"source": SOURCE}), ("other", {})):
+        out = mcp(client, "alice", "rename_page", slug=f"spaces/ops/{slug}", new_slug=f"spaces/dev/{slug}", summary=SUMMARY, **more)
+        mcp(client, "alice", "rename_page", slug=f"spaces/ops/{slug}", new_slug=f"spaces/dev/{slug}", summary=SUMMARY,
+            confirm=confirm_of(out), **more)
+    with_source, without = git(wiki, "log", "-2", "--format=%H").split()[::-1]
+    tool = mcp(client, "bob", "history", outside=True)
+    web = review_changes(client, "bob", "?outside=1")
+    assert with_source[:7] not in tool and without[:7] not in tool, tool
+    assert OUT not in web and "Moved “spaces/ops/other”" not in web
+    assert with_source[:7] in mcp(client, "alice", "history", outside=True)
+
+
+def test_a_hand_made_move_with_an_add_in_the_space_left_is_told_in_zonewikis_words(client, wiki):
+    """A commit made in the wiki's folder moves run from ops to dev and
+    adds a page in ops: carol, in dev alone, and bob, in ops alone, read
+    Zonewiki's words of what they see, never its message."""
+    git(wiki, "mv", "spaces/ops/run.md", "spaces/dev/run.md")
+    (wiki / "spaces/ops/later.md").write_text("# Later\n")
+    git(wiki, "add", "-A")
+    git(wiki, "commit", "-qm", f"Took run to dev, {SUMMARY}")
+    seen = {
+        "carol changes": review_changes(client, "carol"),
+        "carol history": review_history(client, "carol", "spaces/dev/run"),
+        "carol tool": mcp(client, "carol", "history", slug="spaces/dev/run"),
+        "bob changes": review_changes(client, "bob"),
+        "bob history": review_history(client, "bob", "spaces/ops/run"),
+    }
+    assert not [door for door, text in seen.items() if "ocelot" in text], seen
+    assert changes_what(seen["bob changes"])[0] == OUT + "; Create spaces/ops/later"
+    assert changes_what(seen["carol changes"])[0] == IN
+    assert changes_what(review_changes(client, "alice"))[0] == f"Took run to dev, {SUMMARY}"
+
+
+def test_a_hand_made_swap_between_two_spaces_is_told_in_zonewikis_words(client, wiki):
+    """One commit moves run from ops to dev and roadmap from dev to ops."""
+    git(wiki, "mv", "spaces/ops/run.md", "spaces/dev/run.md")
+    git(wiki, "mv", "spaces/dev/roadmap.md", "spaces/ops/roadmap.md")
+    git(wiki, "commit", "-qm", f"Swapped run and roadmap, {SUMMARY}")
+    seen = {
+        "carol changes": review_changes(client, "carol"),
+        "carol history": review_history(client, "carol", "spaces/dev/run"),
+        "bob changes": review_changes(client, "bob"),
+        "bob history": review_history(client, "bob", "spaces/ops/roadmap"),
+    }
+    assert not [door for door, text in seen.items() if "ocelot" in text], seen
+    assert changes_what(seen["bob changes"])[0] == OUT + "; " + IN
+    assert changes_what(seen["carol changes"])[0] == "Moved “spaces/dev/roadmap” out of this space; " + IN
+
+
+def test_who_sees_neither_space_reads_only_the_page_they_see_changed(client, wiki):
+    """A hand-made commit moves run from ops to dev and changes plans (main
+    space). erin, in neither space, reads that plans changed, nothing of a
+    move."""
+    git(wiki, "mv", "spaces/ops/run.md", "spaces/dev/run.md")
+    (wiki / "plans.md").write_text("# Plans\n\nThe second version.\n")
+    git(wiki, "add", "-A")
+    git(wiki, "commit", "-qm", "Tidy up")
+    tool = mcp(client, "erin", "history")
+    row = next(line for line in tool.splitlines() if "plans" in line and "|" in line)
+    assert " | Update plans | plans" in row and "Moved" not in row and "Tidy" not in row, row
+    assert review_history(client, "erin", "plans").count('<span class="hist-what">Edited') == 1
+
+
+def test_an_odd_name_in_a_commit_that_is_no_move_is_hidden(client, wiki):
+    """A commit that is no move but names a page of ops whose name has
+    quotes, parentheses and a comma, and changes plans too: carol, in dev,
+    reads plans' commit without the name, in Changes, the tool and the
+    page's history."""
+    name = "(ocelot) in “a” 'b' \"c\", one"
+    (wiki / f"spaces/ops/{name}.md").write_text("# X\n")
+    git(wiki, "add", "-A")
+    git(wiki, "commit", "-qm", "Odd")
+    (wiki / f"spaces/ops/{name}.md").write_text("# X\n\nMore.\n")
+    (wiki / "plans.md").write_text("# Plans\n\nThe second version.\n")
+    git(wiki, "add", "-A")
+    git(wiki, "commit", "-qm", f"Edit spaces/ops/{name} and plans")
+    tool = mcp(client, "carol", "history")
+    web = review_changes(client, "carol")
+    hist = review_history(client, "carol", "plans")
+    assert "ocelot" not in tool + web + hist, tool
+    assert changes_what(web)[0] == "Update plans" and " | Update plans | plans" in tool
+
+
+def test_an_odd_old_name_reads_on_one_line_in_the_move_out_line(client, wiki):
+    """A page of ops whose name has quotes and markup moves to dev by hand:
+    bob, in ops alone, reads its old name in the line, escaped in the
+    browser and as it is in the tool. (A name with a line break is no
+    one's to see: cleanPath.)"""
+    name = 'say “<b>hi” & bye'
+    (wiki / f"spaces/ops/{name}.md").write_text("# X\n")
+    git(wiki, "add", "-A")
+    git(wiki, "commit", "-qm", "Odd")
+    git(wiki, "mv", f"spaces/ops/{name}.md", "spaces/dev/x.md")
+    git(wiki, "commit", "-qm", f"Away, {SUMMARY}")
+    want = "Moved “spaces/ops/say “<b>hi” & bye” out of this space"
+    web = review_changes(client, "bob")
+    assert changes_what(web)[0] == want and "<b>hi" not in web and "ocelot" not in web, changes_what(web)
+    tool = mcp(client, "bob", "history")
+    assert f"| {want} | " in tool, tool
+    assert "ocelot" not in tool
+
+
+def test_a_page_moved_beyond_the_main_space_keeps_its_links_to_it_alike(client, wiki):
+    """With the main space's list alice and carol, alice moves notes/b,
+    whose wikilink and relative link lead to plans, into ops, where bob
+    isn't in the main space: the wikilink, a path from the top, still
+    leads to plans for who sees it; the relative link, which would name a
+    place not all of ops sees, keeps its words and leads to no page, for
+    everyone alike."""
+    (wiki / "notes/b.md").write_text("# B\n\nSee [[plans]] and [the plans](../plans).\n")
+    git(wiki, "add", "-A")
+    git(wiki, "commit", "-qm", "Links")
+    (wiki / ".zone/spaces/main").write_text("members = alice, carol:owns\n")
+    sign_in(client, "bob")
+    assert until(lambda: client.get("/page/plans", headers=HOST).status_code == 404)
+    sign_in(client, "alice")
+    assert moved(client, "notes/b", "spaces/ops/b").status_code == 302
+    assert (wiki / "spaces/ops/b.md").read_text() == "# B\n\nSee [[plans]] and [the plans](../plans).\n"
+    hers = client.get("/page/spaces/ops/b", headers=HOST).get_data(as_text=True)
+    assert 'href="/page/plans"' in hers
+    sign_in(client, "bob")
+    his = client.get("/page/spaces/ops/b", headers=HOST).get_data(as_text=True)
+    assert "/page/plans" not in his
+    relative = lambda body: re.search(r'<a [^>]*>the plans</a>', body)[0]
+    assert relative(hers) == relative(his), (relative(hers), relative(his))
+
+
 # ── New pages ───────────────────────────────────────────────────────────────
 
 def test_a_link_to_a_page_that_isnt_there_offers_its_space_where_she_writes(client, wiki):

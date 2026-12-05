@@ -1009,7 +1009,6 @@ type GitEntry struct {
 	Added, Deleted                    int
 	Path                              string
 	created                           bool   // the commit made the file (GitLog asks whether by a rename)
-	gone                              bool   // the commit deleted the file (or moved it away: PageLog asks whether to another place)
 	movedFrom                         string // the file's path in another place, which the commit moved it from (GitLog): where its history starts
 }
 
@@ -1093,7 +1092,6 @@ func (wk *Wiki) parseFileLog(out, rel string) []GitEntry {
 			if strings.HasPrefix(field, ":") {
 				f := strings.Fields(field)
 				e.created = e.created || (len(f) > 0 && strings.HasPrefix(f[len(f)-1], "A"))
-				e.gone = e.gone || (len(f) > 0 && strings.HasPrefix(f[len(f)-1], "D"))
 				i++ // its name
 				continue
 			}
@@ -1294,6 +1292,33 @@ func (wk *Wiki) commitChanges(sha string) []FileChange {
 	for i := 0; i+1 < len(parts); i += 2 {
 		if parts[i] != "" && parts[i+1] != "" {
 			out = append(out, FileChange{Path: parts[i+1], Kind: parts[i][0]})
+		}
+	}
+	return out
+}
+
+// commitsChanges: commitChanges of each of the commits shas, by sha, from
+// one git (diff-tree --stdin; -z: a commit's sha, then each file's letter
+// and name).
+func (wk *Wiki) commitsChanges(shas []string) map[string][]FileChange {
+	out := map[string][]FileChange{}
+	if len(shas) == 0 {
+		return out
+	}
+	r := wk.RunGitIn(GitTimeout, strings.Join(shas, "\n")+"\n", "diff-tree", "--stdin", "--root", "-r", "--name-status", "--no-renames", "-z")
+	if r.Code != 0 {
+		return out
+	}
+	parts := strings.Split(r.Stdout, "\x00")
+	sha := ""
+	for i := 0; i < len(parts); i++ {
+		switch p := strings.TrimSpace(parts[i]); {
+		case p == "":
+		case ShaRE.MatchString(p) && len(p) >= 40:
+			sha = p
+		case i+1 < len(parts) && sha != "":
+			out[sha] = append(out[sha], FileChange{Path: parts[i+1], Kind: p[0]})
+			i++
 		}
 	}
 	return out

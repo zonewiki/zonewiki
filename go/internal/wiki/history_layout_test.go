@@ -78,6 +78,16 @@ var oldLayoutBefore = map[string]struct {
 		"Rename groups/dev/out to notes/out | Create groups/dev/out | Rename private/alice/moved to notes/moved | Create private/alice/moved | Create notes/shared | Create Private/Alice/caps | Delete groups/dev/gone | Create groups/dev/gone | Update groups/dev/plan | Create groups/dev/plan | Delete private/alice/old | Create private/alice/old | Update private/alice/diary | Create private/alice/diary"},
 }
 
+// oldLayoutMoveSaid: what the commit that moved the folders into spaces/
+// (wikitest.OldLayoutMove) says to each asker it moved something of: in
+// Zonewiki's words of what they see, as none sees all of it (commitSaid).
+var oldLayoutMoveSaid = map[string]string{
+	"alice": "Move 2 pages", "alice given only dev": "Move 2 pages",
+	"bob": "Rename private/bob/b to spaces/~bob/b", "vera": "Rename groups/dev/plan to spaces/dev/plan",
+	"alice without her private place": "Rename groups/dev/plan to spaces/dev/plan",
+	"alice given only artemis":        "Rename private/alice/diary to spaces/~alice/diary",
+}
+
 // oldLayoutMovedOut: the pages each asker finds in Deleted Pages beside
 // the old rule's (oldLayoutBefore), as a page that left its place is
 // deleted there (docs/spec/spaces.md, What the space it left keeps): the
@@ -149,8 +159,8 @@ func TestTheHistoryBeforeSpacesIsReadAsBefore(t *testing.T) {
 			}
 		}
 		want := before.changes
-		if before.seen != "notes/shared.md notes/moved.md notes/out.md" { // something of theirs moved
-			want = wikitest.OldLayoutMove + " | " + want
+		if said := oldLayoutMoveSaid[a.name]; said != "" { // something of theirs moved
+			want = said + " | " + want
 		}
 		if got := strings.Join(msgs, " | "); got != want {
 			t.Errorf("%s: Changes\n %s\nwant\n %s", a.name, got, want)

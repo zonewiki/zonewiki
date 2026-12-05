@@ -554,7 +554,7 @@ a commit that made the file anew (a page deleted and made again) is no end, as f
 
 **A page's history doesn't cross spaces**, for anyone, also for who is in both: a rename from another place (`OnePast`: the places the two paths' history belongs to, `HistoryPlaceOf`, the wiki's guide counted as the main space's) is not followed but read as a page made anew, so in the space the page entered its history starts with the move (a rename, Share…, a folder's move, a note moved to the wiki, an ended space's pages moved whole).
 The versions before it are the old space's, read at the old name there (`/history/<old name>`, up to the move, also after a new page is made at that name), by that space's people; a page moved away and back reads its own space's stretches under its one name, never the other space's.
-The move's entry is marked (`movedFrom`); to who doesn't see where the page came from it says "Moved in from another space", Zonewiki's words that name no place, not even its kind, as Changes says it (A move in Changes, below); who sees both reads the move as committed (Renamed from “…”).
+The move's entry is marked (`movedFrom`); to who doesn't see where the page came from it says "Moved in from another space", Zonewiki's words that name no place, not even its kind (What a commit says to whom, below); who sees both reads the move as committed (Renamed from “…”).
 **Every door that takes a version takes only one of the page's log**: the revision, the diff (with `?since=` too), Restore (`RestorePageOp`, `VersionText`), the tools `history` and `restore_page`, and a watched page's news (`changesSince`, reading `GitLog`); a version from before the move, or any commit not in the log, answers exactly as a version the page never had (404; the same refusal).
 A deletion's revision shows the text it deleted, and its Restore takes the version before it.
 The diff of a rename passes both names (`gitDiff(sha, paths…)`, `-M`), so a pure rename shows no change instead of the whole page as new.
@@ -579,11 +579,28 @@ It is the list the MCP tool `history` gives without a slug, from the same functi
 only the files its reader may see (`CanSeePath`), not a commit that changed none of them (it doesn't count toward the 50 either), and its message without the names of what they don't see (`HideNames`).
 What the list of all changes hides in a message, a list of the watched pages or of a folder hides too: the names are taken from all the commit's files, not only from those the list shows (A commit message names a file its reader may not see, in `docs/spec/security.md`; `test_a_filtered_history_hides_the_same_names`, `test_a_filtered_history_hides_a_name_whatever_it_holds` and `test_a_folders_move_names_no_folder_its_reader_doesnt_see` in `tests/test_group_pages.py`).
 The list of the watched pages hides one name more: a file in a watched folder of the reader's own, or of their group, that is no page (an upload), which that list doesn't show, reads "a private page" or "a group's page" in a message there, to its reader too.
-**A move between spaces says where it went only to who sees both**: a commit that deleted pages in one place and added pages in another (a rename, a folder's move, Share…, Move to wiki, Make this a space…, or a commit made in git that does the same; `HistoryPlaceOf` of each path, a place pages both left and entered counting as neither) reads, to anyone who doesn't see every place it moved them from and to, in Zonewiki's words alone (`moveSaid` in `changes.go`), never with its author's message, which may hold a summary, a folder's name or a source the mover gave:
-to who sees where they left, "Moved “spaces/ops/run” out of this space" (of a folder's pages, the folder with its "/"), to who sees only where they went, "Moved in from another space"; the assistant's source is not shown with it either.
-The same words at every door that shows a commit's message: Changes and its filtered lists, the MCP tool `history`, a page's History (at the old name, and as the first entry at the new one), a version's diff; who sees both spaces reads the commit as it was written (`test_a_move_says_where_it_went_only_to_who_sees_both_spaces` in `tests/test_narrow.py`).
+What a commit says to a reader who doesn't see all of it is Zonewiki's words, never its committer's (What a commit says to whom, below).
 In sharing mode a commit shows only when nothing it changed is hidden: its message names what it changed.
 That is asked of all the commit's files in a filtered list too: a commit that changed a page not for sharing and a page in `notes/` is in no list, not in the one of `notes/` or of the watched pages either (the list of the watched pages leaves out more: a commit with a file it doesn't list, an upload in a watched folder) (`test_sharing_mode_leaves_it_out_of_a_folders_changes_and_the_watched_ones_too` in `tests/test_changes.py`).
+
+#### What a commit says to whom
+
+**A commit that holds a file its reader doesn't see is told to that reader in Zonewiki's words, never its committer's**: no subject, body or source (an assistant's "from …"), which may hold a summary, a folder's name or where a page went (`commitSaid` in `changes.go`).
+Who sees every file of it reads it as written, the names of what they don't see taken out all the same (`HideNames`).
+Zonewiki's words are worked out from the files the reader sees alone, so they don't depend on what the commit holds where the reader doesn't see, nor on how it was made (a rename, a folder's move, Share…, Move to wiki, Make this a space…, a commit made in git) (`partSaid`), a phrase for each kind of change, "; " between them:
+
+| What the commit did, of what the reader sees | What it says |
+|------|------|
+| took a page from where they see to where they don't (renamed there, as git finds renames in the commit, or not renamed and it added a page they don't see) | "Moved “spaces/ops/run” out of this space" (of several pages, their folder with its "/") |
+| added a page where they see from where they don't (renamed from there, or not renamed and it deleted a page they don't see) | "Moved in from another space" |
+| renamed a page where they see from and to | "Rename a to b" (more: "Move 3 pages") |
+| deleted, added or changed a page or another file | "Delete a", "Create b", "Update c" (more: "Update 3 pages", "… 3 files") |
+| changed tasks' files | "Change tasks" |
+| nothing they see (a commit listed for none of its files) | "Change files you don't see" |
+
+These are Zonewiki's own commit messages' words, so a page's History names them by kind as it names those (Update → Edited, Create → Created, Rename → Renamed from “…”), and each name is on one line.
+A commit whose files the reader doesn't see are tasks' files alone (a list's registry, its tasks) is told by the task lists' rules: its message without the names they don't see, or "A list changed".
+The same words at every door that shows a commit's message: Changes and its filtered lists, the MCP tool `history`, a page's History, a version's revision and diff; Changes' filter of what an assistant said is from outside (`outside`) asks the source the reader is told, so a commit they don't see all of is never in it (`test_a_move_says_where_it_went_only_to_who_sees_both_spaces` and the tests after it in `tests/test_narrow.py`).
 
 #### The tasks a commit changed
 
