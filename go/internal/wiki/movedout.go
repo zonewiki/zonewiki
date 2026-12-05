@@ -35,6 +35,11 @@ import (
 // MovedOutName: the file of a space's Moved out, in its _tasks/.
 const MovedOutName = "movedout.json"
 
+// movedOutMost: the most entries a space's Moved out keeps (a list moved
+// whole is one); a move out of a space whose Moved out has as many is
+// refused until an owner of the space removes some, none dropped for it.
+const movedOutMost = 1000
+
 // The kinds of a Moved out entry: a task that moved alone, a list that
 // moved whole with its tasks.
 const (
@@ -135,6 +140,24 @@ func (m *movedOut) write(path string) error {
 	return atomicfile.Write(path, b.String())
 }
 
+// keeps: m has an entry of the task t alone, listed under list, that
+// keeps it as t is, without files: alike but for its moves (the "moved"
+// lines of its history) and its place in the order, which a move out and
+// back changes. (A task with files has an entry each time: their bytes
+// may have changed, at the commit each entry reads them at.)
+func (m *movedOut) keeps(list string, t *Task) bool {
+	bare := func(x *Task) *Task {
+		c := x.Clone()
+		c.SortOrder = nil
+		c.History = slices.DeleteFunc(c.History, func(h taskmodel.HistoryEntry) bool { return h.Event == "moved" })
+		return c
+	}
+	was := bare(t)
+	return slices.ContainsFunc(m.Entries, func(e *movedEntry) bool {
+		return e.Kind == movedTask && e.List == list && len(e.tasks) == 1 && len(e.Files) == 0 && bare(e.tasks[0]).Same(was)
+	})
+}
+
 // find: the entry id listed under the list name; nil for none.
 func (m *movedOut) find(id, name string) *movedEntry {
 	for _, e := range m.Entries {
@@ -176,6 +199,10 @@ func (wk *Wiki) keepLeft(user Asker, left []taskfiles.Left) ([]string, func(), e
 		if err != nil {
 			return nil, nil, err
 		}
+		files := wk.taskFilesNow(l.From, l.Was.ID)
+		if l.Whole == nil && len(files) == 0 && from.keeps(l.List, l.Was) {
+			continue // a move out and back and out again adds nothing
+		}
 		key := l.From.String() + "\x00" + l.List
 		e := wholes[key]
 		if e == nil || l.Whole == nil {
@@ -188,10 +215,17 @@ func (wk *Wiki) keepLeft(user Asker, left []taskfiles.Left) ([]string, func(), e
 			from.Entries = append(from.Entries, e)
 		}
 		e.tasks = append(e.tasks, l.Was)
-		if files := wk.taskFilesNow(l.From, l.Was.ID); len(files) > 0 {
+		if len(files) > 0 {
 			e.Files[l.Was.ID] = files
 		}
 	}
+	return wk.writeMovedOut(order, kept)
+}
+
+// writeMovedOut: the Moved out of each owner of order, as kept has it,
+// written; the paths, and how to put them back as they were (keepLeft).
+// One that fails puts back those written before it.
+func (wk *Wiki) writeMovedOut(order []Owner, kept map[Owner]*movedOut) ([]string, func(), error) {
 	var paths []string
 	was := map[string][]byte{}
 	back := func() {
@@ -521,12 +555,16 @@ func (wk *Wiki) RemoveMovedOut(user Asker, ref, id, suffix string) error {
 // mayKeepMovedOut: why a write that would take a task or a list out of
 // owner's space is refused before anything of it is written, nil where it
 // may: the space's Moved out can't be read (taskfiles.ErrCorrupt), and is
-// never written over. Without users nothing is kept.
+// never written over; or it is full (movedOutMost). Without users nothing
+// is kept.
 func (wk *Wiki) mayKeepMovedOut(owner Owner) error {
 	if wk.Settings().Users == nil {
 		return nil
 	}
-	_, err := readMovedOut(wk.movedOutPath(owner), owner)
+	m, err := readMovedOut(wk.movedOutPath(owner), owner)
+	if err == nil && len(m.Entries) >= movedOutMost {
+		return Refuse(msgMovedOutFull, movedOutMost)
+	}
 	return err
 }
 

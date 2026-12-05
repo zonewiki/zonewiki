@@ -542,6 +542,74 @@ func TestAnUnreadableMovedOutRefusesWhatWouldWriteIt(t *testing.T) {
 	}
 }
 
+// A task moved out, back and out again, alike but for its moves, adds no
+// second entry; changed meanwhile, it does.
+func TestAMoveOutAndBackAddsNoSecondEntry(t *testing.T) {
+	wk := taskMoveWiki(t)
+	task := newTestTask(t, wk, "alice", "Sow", false, "list", "board")
+	for range 3 {
+		moveWithYes(t, wk, "alice", task.ID, "garden/beds")
+		moveWithYes(t, wk, "alice", task.ID, "board")
+	}
+	if got := movedOutOf(t, wk, "alice", "board"); len(got) != 1 {
+		t.Errorf("after three moves out and back, board keeps %d entries", len(got))
+	}
+	data := JSONObj{}
+	data.Set("title", "Sow early")
+	if _, err := wk.UpdateTask(AsUser("alice"), task.ID, data, ""); err != nil {
+		t.Fatal(err)
+	}
+	moveWithYes(t, wk, "alice", task.ID, "garden/beds")
+	if got := movedOutOf(t, wk, "alice", "board"); len(got) != 2 || got[0].Title != "Sow early" {
+		t.Errorf("after a change and a move out, board keeps %+v", got)
+	}
+}
+
+// A space's Moved out keeps at most movedOutMost entries: a move out of a
+// space whose Moved out is full is refused before its question, a list's
+// too, saying an owner removes entries first, and nothing is written, no
+// entry dropped; one entry removed, the move is asked again.
+func TestAFullMovedOutRefusesAMoveOut(t *testing.T) {
+	wk := taskMoveWiki(t)
+	first := newTestTask(t, wk, "alice", "Sow", false, "list", "board")
+	moveWithYes(t, wk, "alice", first.ID, "garden/beds")
+	path := wk.movedOutPath(taskmodel.SharedOwner)
+	m, err := readMovedOut(path, taskmodel.SharedOwner)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for len(m.Entries) < movedOutMost {
+		e := *m.Entries[0]
+		e.ID = UUID4()
+		m.Entries = append(m.Entries, &e)
+	}
+	if err := m.write(path); err != nil {
+		t.Fatal(err)
+	}
+	full, _ := os.ReadFile(path)
+	task := newTestTask(t, wk, "alice", "Reap", false, "list", "board")
+	_, listErr := wk.SetListPlaceOp(AsUser("alice"), "board", "garden", "", "")
+	for name, err := range map[string]error{"task": moveTask(wk, "alice", task.ID, "garden/beds", ""), "list": listErr} {
+		var ask *AskError
+		if err == nil || errors.As(err, &ask) || !strings.Contains(err.Error(), "An owner of the space removes entries under Moved out first") {
+			t.Errorf("%s: %v", name, err)
+		}
+		if strings.Contains(err.Error(), "garden") {
+			t.Errorf("%s: the refusal names the space it would enter: %v", name, err)
+		}
+	}
+	if raw, _ := os.ReadFile(path); string(raw) != string(full) {
+		t.Errorf("a refused move changed Moved out")
+	}
+	if err := wk.RemoveMovedOut(AsUser("alice"), "board", movedOutOf(t, wk, "alice", "board")[0].ID, ""); err != nil {
+		t.Fatal(err)
+	}
+	var ask *AskError
+	if err := moveTask(wk, "alice", task.ID, "garden/beds", ""); !errors.As(err, &ask) {
+		t.Errorf("with room again, the move: %v", err)
+	}
+}
+
 // Out of a personal space too: what moves out of a private list is kept
 // for its user. Its space's owners (and who made a task that moved alone)
 // take an entry out for good; a member who writes, no.
