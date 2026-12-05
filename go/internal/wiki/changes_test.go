@@ -533,6 +533,21 @@ func pastWiki(t *testing.T) *Wiki {
 	return wk
 }
 
+// noRel: entries without their "… ago", which says when it was asked: two
+// askings a second apart must still compare as alike.
+func noRel[T any](entries []T) []T {
+	for i := range entries {
+		v := reflect.ValueOf(&entries[i]).Elem()
+		for v.Kind() == reflect.Pointer {
+			v = v.Elem()
+		}
+		if f := v.FieldByName("Rel"); f.IsValid() && f.CanSet() {
+			f.SetString("")
+		}
+	}
+	return entries
+}
+
 // Who sees a file of the history is asked once per place for one request
 // (pastSeer), which the files of a commit kept at one place share: every
 // reader (in one space, in two, in none, a viewer, an admin, a visitor, a
@@ -563,12 +578,12 @@ func TestThePastIsToldAlikeAskedOncePerPlace(t *testing.T) {
 			}
 		}
 		for _, of := range []ChangesOf{{}, {Under: "spaces/dev"}, {Under: "spaces/ops"}, {Sharing: true}} {
-			if got, want := wk.WikiChanges(a, of, 100), wk.changesSeen(each, of, 100); !reflect.DeepEqual(got, want) {
+			if got, want := noRel(wk.WikiChanges(a, of, 100)), noRel(wk.changesSeen(each, of, 100)); !reflect.DeepEqual(got, want) {
 				t.Errorf("%s, Changes of %+v:\n%+v\nwant\n%+v", name, of, got, want)
 			}
 		}
 		for _, page := range pages {
-			if got, want := wk.PageLog(a, filepath.Join(wk.Cfg.Data, page)), wk.pageLogSeen(each, filepath.Join(wk.Cfg.Data, page)); !reflect.DeepEqual(got, want) {
+			if got, want := noRel(wk.PageLog(a, filepath.Join(wk.Cfg.Data, page))), noRel(wk.pageLogSeen(each, filepath.Join(wk.Cfg.Data, page))); !reflect.DeepEqual(got, want) {
 				t.Errorf("%s, History of %s:\n%+v\nwant\n%+v", name, page, got, want)
 			}
 		}
