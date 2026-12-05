@@ -166,6 +166,7 @@ func (sv *Server) tasksRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/tasks/reorder", tasksRoute(sv.apiReorder))
 	mux.HandleFunc("POST /api/tasks/batch-tag", tasksRoute(sv.apiBatchTag))
 	mux.HandleFunc("POST /api/tasks/batch-update", tasksRoute(sv.apiBatchUpdate))
+	sv.movedOutRoutes(mux)
 }
 
 // heldScopes: the scopes of the lists a page holds, as its requests name

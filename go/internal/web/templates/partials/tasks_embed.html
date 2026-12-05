@@ -37,6 +37,10 @@
   <ul class="tasks-list" id="tasks-list{{.Sfx}}"></ul>
   <div class="tasks-footer">
     <button type="button" class="tasks-closed-link" id="task-closed-link{{.Sfx}}">Closed</button>
+    {{- with .MovedOut}}
+    {{- /* What left this list for another space (js/movedout.js). */}}
+    <div class="tasks-moved-out" data-moved-out="{{.}}" hidden></div>
+    {{- end}}
   </div>
   {{- /* Shown while several tasks are selected (tasks.js syncSelBar). */}}
   <div class="tasks-selbar" id="task-selbar{{.Sfx}}" role="toolbar" aria-label="Selected tasks" hidden>
@@ -352,5 +356,6 @@
     and its space as New list…'s For or private). */}}
 {{define "tasks_no_list" -}}
 <div class="tasks-no-list" id="tasks-no-list{{.Sfx}}"><p>There is no list <code>#{{.Ref}}</code>.{{if not .Create}} A task list is made on the Tasks page (New list…).{{end}}</p>
-{{- if .Create}}<form method="post" action="/tasks/new-list"><input type="hidden" name="name" value="{{.Name}}">{{if .Private}}<input type="hidden" name="private" value="1">{{else if .Group}}<input type="hidden" name="for" value="group:{{.Group}}">{{end}}<button type="submit" class="btn">Create the list #{{.Ref}}</button> <a href="/tasks?tag={{.Name}}">Tasks tagged #{{.Name}}</a></form>{{end}}</div>
+{{- if .Create}}<form method="post" action="/tasks/new-list"><input type="hidden" name="name" value="{{.Name}}">{{if .Private}}<input type="hidden" name="private" value="1">{{else if .Group}}<input type="hidden" name="for" value="group:{{.Group}}">{{end}}<button type="submit" class="btn">Create the list #{{.Ref}}</button> <a href="/tasks?tag={{.Name}}">Tasks tagged #{{.Name}}</a></form>{{end}}
+{{- with .MovedOut}}<div class="tasks-moved-out" data-moved-out="{{.}}" hidden></div>{{end}}</div>
 {{- end}}

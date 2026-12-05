@@ -1,0 +1,76 @@
+// The task API's doors to a list's Moved out (wiki/movedout.go): what the
+// space a task or a list left keeps of it, restored by who writes there,
+// taken out for good by its owners.
+
+package web
+
+import (
+	"net/http"
+	"zonewiki/internal/wiki"
+)
+
+// movedOutRoutes registers the routes of Moved out.
+func (sv *Server) movedOutRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("GET /api/tasks/moved-out", tasksRoute(sv.apiMovedOut))
+	mux.HandleFunc("POST /api/tasks/moved-out/restore", tasksRoute(sv.apiMovedOutRestore))
+	mux.HandleFunc("POST /api/tasks/moved-out/remove", tasksRoute(sv.apiMovedOutRemove))
+}
+
+// apiMovedOut answers GET /api/tasks/moved-out?list=<address>: {entries},
+// the list's Moved out, the latest first (wiki.MovedOut); a list of a
+// space the asker isn't in as one there isn't.
+func (sv *Server) apiMovedOut(w http.ResponseWriter, r *http.Request) error {
+	entries, err := sv.wk.MovedOut(userOf(r), r.URL.Query().Get("list"))
+	if err != nil {
+		return err
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"entries": entries})
+	return nil
+}
+
+// movedOutFields: the list's address and the entry's id a write of Moved
+// out names ({list, id}).
+func movedOutFields(r *http.Request) (list, id string, err error) {
+	data, err := jsonObject(r)
+	if err != nil {
+		return "", "", err
+	}
+	for k, v := range map[string]*string{"list": &list, "id": &id} {
+		if data.Has(k) {
+			if *v, err = wiki.AsStr(data[k], k); err != nil {
+				return "", "", err
+			}
+		}
+	}
+	return list, id, nil
+}
+
+// apiMovedOutRestore answers POST /api/tasks/moved-out/restore {list, id}:
+// the entry restored (wiki.RestoreMovedOut), 201 with {tasks}, the tasks
+// as they are back.
+func (sv *Server) apiMovedOutRestore(w http.ResponseWriter, r *http.Request) error {
+	list, id, err := movedOutFields(r)
+	if err != nil {
+		return err
+	}
+	tasks, err := sv.wk.RestoreMovedOut(userOf(r), list, id, "")
+	if err != nil {
+		return err
+	}
+	writeJSON(w, http.StatusCreated, map[string]any{"tasks": sv.wk.APITasks(tasks)})
+	return nil
+}
+
+// apiMovedOutRemove answers POST /api/tasks/moved-out/remove {list, id}:
+// the entry taken out of Moved out for good (wiki.RemoveMovedOut), 204.
+func (sv *Server) apiMovedOutRemove(w http.ResponseWriter, r *http.Request) error {
+	list, id, err := movedOutFields(r)
+	if err != nil {
+		return err
+	}
+	if err := sv.wk.RemoveMovedOut(userOf(r), list, id, ""); err != nil {
+		return err
+	}
+	w.WriteHeader(http.StatusNoContent)
+	return nil
+}
