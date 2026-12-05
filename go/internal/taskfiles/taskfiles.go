@@ -129,6 +129,9 @@ type Store struct {
 	// leaving: the tasks the write in progress takes to another space
 	// (Leaves), for Leave. Lives as long as the lock is held.
 	leaving []leaving
+	// stops: nil, or what a test of this package makes of a write's task
+	// file at path before it is written (writeFile): an error fails it.
+	stops func(path string) error
 }
 
 // Left: a task the write in progress takes to another space: as the file
@@ -875,6 +878,17 @@ func writeTasks(path string, tasks []*Task, text string) error {
 		parsed.files[path] = parsedFile{info: info, tasks: kept, ok: true, used: time.Now()}
 	}
 	return nil
+}
+
+// writeFile: writeTasks, for a write of the store's (writeLocked), which a
+// test may stop at any of its files (stops).
+func (s *Store) writeFile(path string, tasks []*Task, text string) error {
+	if s.stops != nil {
+		if err := s.stops(path); err != nil {
+			return err
+		}
+	}
+	return writeTasks(path, tasks, text)
 }
 
 // forget: path is no longer the file that was parsed (it is gone).
@@ -1630,7 +1644,7 @@ func (s *Store) writeOpenOf(who asker.Asker, owner Owner, tasks []*Task, reforma
 		if rerr == nil && string(raw) == text || errors.Is(rerr, os.ErrNotExist) && (!owner.Shared() || !create) && len(write) == 0 {
 			continue
 		}
-		if err := writeTasks(p, write, text); err != nil {
+		if err := s.writeFile(p, write, text); err != nil {
 			return changed, err
 		}
 		s.note(p, old, in[d])
@@ -1737,7 +1751,7 @@ func (s *Store) writeClosed(who asker.Asker, owner Owner, closed []*Task, reform
 		if err == nil && (string(raw) == text || !reformat && sameTasks(raw, text)) {
 			continue
 		}
-		if err := writeTasks(p, tasks, text); err != nil {
+		if err := s.writeFile(p, tasks, text); err != nil {
 			return changed, err
 		}
 		s.note(p, old, byPath[p])
