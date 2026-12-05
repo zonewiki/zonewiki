@@ -495,6 +495,53 @@ func TestAMovedListIsFollowedOnlyWhereAllReadersSeeIt(t *testing.T) {
 	}
 }
 
+// A move whose re-pointing fails part way stops there, as a rename does:
+// the list and its task stay in the main space, nothing of it is in dev,
+// and what was re-pointed (the pages) is committed, as Zonewiki's: the
+// move wasn't made, and they name no list until it is moved again.
+// alice's own task file can't be written (a folder took its place after
+// the plan was made).
+func TestAMoveWhoseRePointingFailsMovesNothing(t *testing.T) {
+	wk := importOpWiki(t)
+	alice := AsUser("alice")
+	mustList(t, wk, "alice", "board", false)
+	task := newTestTask(t, wk, "alice", "Own", false, "list", "board")
+	note := newTestTask(t, wk, "alice", "Note", true, "description", "[go](/tasks?list=board)")
+	writeWikiFiles(t, wk, "Pages", "spaces/dev/plans.md", "# P\n\n[[tasks: list=main/board]]\n",
+		"spaces/~alice/mine.md", "# P\n\n[go](/tasks?list=board)\n")
+	var notes string
+	for _, f := range wk.TaskFiles.Files([]Owner{taskmodel.UserOwner("alice")}) {
+		if strings.Contains(fileText(t, f.Path), note.ID) {
+			notes = f.Path
+		}
+	}
+	block := func([]string) error {
+		if err := os.Remove(notes); err != nil {
+			return err
+		}
+		return os.MkdirAll(filepath.Join(notes, "in-the-way"), 0o755)
+	}
+	_, asked := wk.SetListPlaceOp(alice, "board", "dev", "", "")
+	wk.PagesMu.Lock()
+	_, err := wk.SetListPlaceOp(alice, "board", "dev", askDigest(t, asked), "", block)
+	wk.PagesMu.Unlock()
+	if err == nil {
+		t.Fatal("the move went on")
+	}
+	if wk.TaskFiles.ReadLists(taskmodel.SharedOwner).Find("board") == nil || wk.TaskFiles.ReadLists(taskmodel.GroupOwner("dev")).Find("board") != nil {
+		t.Error("the list moved")
+	}
+	if got := openByID(wk, "alice")[task.ID]; got == nil || got.Owner != taskmodel.SharedOwner {
+		t.Errorf("its task: %+v", got)
+	}
+	if r := wk.RunGit("status", "--porcelain", "--", "spaces/dev", "spaces/~alice/mine.md"); r.Stdout != "" {
+		t.Errorf("left uncommitted:\n%s", r.Stdout)
+	}
+	if r := wk.RunGit("log", "-1", "--format=%an|%s"); strings.Contains(r.Stdout, "Move list") {
+		t.Errorf("the last commit: %s", r.Stdout)
+	}
+}
+
 // A connection given only the main space renames the main space's board
 // only where it sees: its page in the main space, not dev's page nor
 // alice's own, which it wasn't given, though alice sees the list there.

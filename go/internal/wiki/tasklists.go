@@ -1837,8 +1837,8 @@ func (wk *Wiki) moveListTo(user Asker, l ListInfo, to Owner, message string, mad
 	}
 	// Read after the other tasks' text is written, so the move's write keeps it.
 	active, closed, err := wk.TaskFiles.ReadForWriteLocked(user)
-	if err != nil {
-		return err
+	if err = errors.Join(failed, err); err != nil {
+		return wk.moveStopped(user, to, written, err)
 	}
 	plan.ownTextMoved(slices.Concat(active, closed))
 	from.Lists = slices.DeleteFunc(from.Lists, func(x *taskfiles.List) bool { return x.Name == l.Name })
@@ -1861,7 +1861,21 @@ func (wk *Wiki) moveListTo(user Asker, l ListInfo, to Owner, message string, mad
 		return err
 	}
 	wk.listFollowsMoved(l.Owner, l.Name, to, l.Name) // followed there by who sees it there
-	return errors.Join(failed, NotCommitted(wk.commitApart(user, "Re-point links and pins to a moved list", theirs)))
+	return NotCommitted(wk.commitApart(user, "Re-point links and pins to a moved list", theirs))
+}
+
+// moveStopped: a list's move to the place to that stopped (err) once
+// what names it was re-pointed (written): as a rename stops, the rest isn't
+// done, and the list stays where it was; what was written is committed as
+// Zonewiki's, one commit per place (commitApart: the move, user's, wasn't
+// made), naming the list's address there, which names no list until it is
+// moved again. err, and why a commit failed.
+func (wk *Wiki) moveStopped(user Asker, to Owner, written []string, err error) error {
+	mine, theirs := wk.listFilesApart(user, to, written)
+	if len(mine) > 0 {
+		theirs = append(theirs, placeFiles{place: wk.OwnerPlace(to), files: mine})
+	}
+	return errors.Join(err, NotCommitted(wk.commitApart(user, "Re-point links and pins to a moved list", theirs)))
 }
 
 // PinListOp pins the list user names ref ("1": last), makes it their first
