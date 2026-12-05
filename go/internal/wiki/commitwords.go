@@ -8,9 +8,8 @@
 // An entry is its words, a %s for each slot, and what each slot holds
 // (a slot): a page's or file's name, a version, a number, free text. A
 // slot of a name (aName, aPhrase) is one a reader may not see the place
-// of, which HideNames takes out of a subject: what such a
-// reader reads instead is the entry's unseen, by slot (none: the commit's
-// part they see is told by the other entries, nothing of that slot).
+// of, which HideNames takes out of a subject: such a reader is told the
+// part of the commit they see in the words of other entries (partSaid).
 // How an entry reads back in a page's history is its label (none: the
 // subject as written).
 //
@@ -51,11 +50,10 @@ const (
 // commitWord: one wording of a commit subject (the package's comment).
 // Its regular expression is made of its words and slots (commitWords).
 type commitWord struct {
-	words  string
-	slots  []slot
-	label  func(m []string, e GitEntry, entries []GitEntry) string
-	unseen map[int]commitWord
-	re     *regexp.Regexp
+	words string
+	slots []slot
+	label func(m []string, e GitEntry, entries []GitEntry) string
+	re    *regexp.Regexp
 }
 
 // commitWords: the entry of these words and slots, read back whole.
@@ -75,17 +73,6 @@ func commitWords(words string, slots ...slot) commitWord {
 // the commit's entry and the page's entries).
 func (w commitWord) labelled(label func(m []string, e GitEntry, entries []GitEntry) string) commitWord {
 	w.label = label
-	return w
-}
-
-// told: w, read by a reader who doesn't see the place its slot i names as
-// the entry for it.
-func (w commitWord) told(i int, as commitWord) commitWord {
-	unseen := map[int]commitWord{i: as}
-	for j, other := range w.unseen {
-		unseen[j] = other
-	}
-	w.unseen = unseen
 	return w
 }
 
@@ -129,9 +116,10 @@ var (
 	pagesImported   = commitWords("Import %s from %s", aText, aText)
 	folderMoved     = commitWords("Move %s/ to %s/", aName, aName)
 	moveBroughtBack = commitWords("Restore %s from before %s", aPhrase, aSha)
-	pageRenamed     = commitWords("Rename %s to %s", aName, aName).labelled(moved(
-		"Renamed from “%s”", "Renamed to “%s”", "Link updated (“%s” renamed)")).
-		told(0, pageMovedIn).told(1, pageMovedOut)
+	// pageRenamed: to a reader who sees one end alone, a page moved in
+	// (pageMovedIn) or out (pageMovedOut) of their sight.
+	pageRenamed = commitWords("Rename %s to %s", aName, aName).labelled(moved(
+		"Renamed from “%s”", "Renamed to “%s”", "Link updated (“%s” renamed)"))
 	notePromoted = commitWords("Promote %s to %s", aName, aName).labelled(moved(
 		"Moved from Notes", "Moved to the wiki as “%s”", "Link updated (a note moved to the wiki)"))
 	noteAppended = commitWords("Append %s to %s", aName, aName).labelled(moved(

@@ -461,9 +461,9 @@ func seesWhole(past *pastSeer, sha string, changes []FileChange) bool {
 // names their number ("Update 3 pages"), a folder's pages moved out the
 // folder. Nothing they see (a commit whose files aren't known): "Change
 // files you don't see". The words are entries of Zonewiki's own commit
-// wordings (commitWordings: "Update p" reads Edited in a page's history,
-// a rename's unseen what a reader of one end alone is told), each name on
-// one line.
+// wordings (commitWordings: "Update p" reads Edited in a page's history;
+// a rename's reader of one end alone is told pageMovedIn or pageMovedOut),
+// each name on one line.
 func (wk *Wiki) partSaid(sha string, seen []FileChange, rn *renames) string {
 	isPage := func(p string) bool { return strings.HasSuffix(p, ".md") && !IsTaskFile(p) }
 	name := func(p string) string {
@@ -541,12 +541,12 @@ func (wk *Wiki) partSaid(sha string, seen []FileChange, rn *renames) string {
 	}
 	switch {
 	case len(movedOut) == 1:
-		phrases = append(phrases, pageRenamed.unseen[1].say(movedOut[0]))
+		phrases = append(phrases, pageMovedOut.say(movedOut[0]))
 	case len(movedOut) > 1:
-		phrases = append(phrases, pageRenamed.unseen[1].say(commonFolder(movedOut)))
+		phrases = append(phrases, pageMovedOut.say(commonFolder(movedOut)))
 	}
 	if movedIn {
-		phrases = append(phrases, pageRenamed.unseen[0].say())
+		phrases = append(phrases, pageMovedIn.say())
 	}
 	some(pageDeleted, someDeleted, deleted)
 	some(pageCreated, someCreated, created)
