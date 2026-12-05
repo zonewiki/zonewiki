@@ -13,12 +13,10 @@ With users, every page and task is in a space: a user's own (private), a made sp
 
 - **Keep this file and the spec up to date** — whenever the commands, constraints, or conventions change, update `AGENTS.md`, and `docs/structure.md` when the project structure does; whenever a feature's behaviour changes, update its file in `docs/spec/` (see Spec).
   Do it in the same change.
-- **Keep the manual up to date** — a change users see (a feature, a label, a step, a setting) updates its page in `docs/manual/` in the same change, as it updates the spec.
-  The manual is for users, the spec for whoever builds Zonewiki: the manual says how to do things in what a user sees and clicks, briefly, and links to the spec for the full rules (see Manual).
-  The manual, the README and the spec are also Zonewiki's help: `/help` shows the manual in the browser, and the MCP tool `zone_help` serves all three to assistants answering users' questions about Zonewiki (the manual's passages first), so a feature's spec should say how to use it, not only how it is built.
-- **Commit messages** — a short subject (at most 72 characters) that says what the commit does, in the imperative ("Give shared lists owners", "Fix the tab bar's touch times"), a blank line, then the body: why, what was found on the way, what the tests cover, wrapped at about 72 columns.
-  The explanation goes in the body, never in the subject: GitHub's commit list and blame cut a subject at about 70 characters.
-  Older commits state the result instead ("A shared list has owners"); they stay as they are.
+- **Keep the manual up to date** — a change users see (a feature, a label, a step, a setting) updates its page in `docs/manual/` in the same change (see Manual).
+  The manual, the README and the spec are also Zonewiki's help (`/help`, and `zone_help` for assistants), so a feature's spec says how to use it, not only how it is built.
+- **Commit messages** — a subject of at most 72 characters saying what the commit does, in the imperative ("Give shared lists owners"), a blank line, then the body: why, what was found on the way, what the tests cover, wrapped at about 72 columns.
+  The why goes in the body, never in the subject; older commits stay as they are.
 
 ## Spec
 
@@ -39,23 +37,14 @@ Read the file for the area you are working on before changing it (its headings s
 | `docs/spec/deployment.md` | Containerfile, compose, `run.sh`, `.env`, CI, mail, network, the data directory and its format, backups, export and import, packing, size |
 | `docs/spec/testing.md` | The harness, the guards (and the access code file by file, the catalog, the layers), where tests live, suites and the bench, asking about the code, secret scanning |
 
-The spec and this file are written a sentence a line (a long sentence a clause a line; a list item's following lines indented under its text), so a change shows as the sentence that changed, not as its paragraph.
-Markdown joins the lines when it renders them.
-
-A spec file is Zonewiki's help as much as its design (`zone_help` hands it out by section), so it is laid out for a reader:
-per feature, how to use it first (what a user sees and does), how it works after (the code, the files, the reasons);
-enumerations (routes, tools, keys, shortcuts, syntax) as tables, a cell a line or two, the detail in a section below;
-real headings, not long bullets with a bold label, and each heading unique in its file (`go/internal/wiki/manual.go` finds a section by it);
-and the rule as it is now, not how it was measured: measurements and test results go in the commit message (a spec says where the current numbers live, as How big a wiki can be in `docs/spec/deployment.md` does).
+The spec, the manual and this file are written a sentence a line (a long sentence a clause a line; a list item's following lines indented under its text), so a diff shows the sentence that changed.
+A spec file is help as much as design (`zone_help` hands it out by section): per feature, how to use it first, how it works after; enumerations as tables; real headings, each unique in its file (`go/internal/wiki/manual.go` finds a section by it); the rule as it is now, measurements in the commit message.
 
 ## Manual
 
-`docs/manual/` is Zonewiki's manual, for users: `README.md` is its contents and fixes the reading order, one file per area (getting started, pages, writing, history, notes, tasks, search, getting around, teams, assistants, the wiki guide, your data, importing notes, running Zonewiki yourself).
-It is in the browser at `/help` (Help in `docs/spec/routes.md`), in `zone_help`, and on zonewiki.com (`zonewiki manual DIR` writes it out as HTML).
-The site's copy is a build of main's manual, made apart from this repository: a change here shows there only once the site is rebuilt from it.
-It is written like the spec, a sentence a line, with headings unique in a file, but for a person in a browser: what to click or type and what happens, the words on the screen in **bold**, no function or file names of the code, only what is built.
-A page stays readable in a few minutes; the full rules are a link away (`../spec/tasks.md#views`).
-Links are written for the files (`tasks.md#lists`, `../screenshots/page.png`), and `tests/test_help.py` fails for one that leads nowhere, a heading renamed included.
+`docs/manual/` is the users' manual (`README.md` its contents, one file per area), shown at `/help`, by `zone_help` and on zonewiki.com.
+It is written for a person in a browser: what to click or type and what happens, the screen's words in **bold**, no names from the code, only what is built, a page readable in a few minutes, the full rules a link away (`../spec/tasks.md#views`).
+Links are written for the files (`tasks.md#lists`); `tests/test_help.py` fails for one that leads nowhere.
 
 ---
 
@@ -65,12 +54,10 @@ Links are written for the files (`tasks.md#lists`, `../screenshots/page.png`), a
 - **Markdown is the source of truth** — `.md` files in the data directory (`$ZONE_DATA`) are the wiki content.
   Deliberate exception: Tasks live in `_tasks/tasks.json`/`_tasks/closed.json` (a list's in `_tasks/lists/<name>/`) and their lists in `_tasks/lists.json` (structured fields, concurrency-safe writes) — still plain files, still git-versioned, but not markdown.
 - **Editable two ways** — edit files in any text editor, or click "Edit" in the browser
-- **First-class for people and for their assistants** — more and more of a wiki is read and written by an AI assistant acting for its user, so an assistant is a user's second pair of hands, not an add-on;
-  and a person's UX is never traded for an assistant's, nor the other way round (Zonewiki must be as good in the browser as if no assistant ever used it):
-  what a person does in the browser an assistant can do over MCP, through the same operations (never a second implementation) and never with more than its user;
-  what an assistant did is seen, told apart from its user's own work and undone as easily as it was done;
-  and the wiki stays plain files that any model, tool or person reads without Zonewiki.
-  Zonewiki is the memory and the rules, not the assistant: it brings no model of its own to chat with.
+- **First-class for people and for their assistants** — an assistant is a user's second pair of hands, not an add-on, and neither's UX is traded for the other's:
+  what a person does in the browser an assistant can do over MCP, through the same operations and never with more than its user;
+  what an assistant did is seen, told apart from its user's work and undone as easily;
+  the wiki stays plain files anyone reads without Zonewiki, and Zonewiki brings no model of its own.
 - **Good UX** — a feature is done when it is easy to use, not when it works: few steps, the obvious thing where a person looks for it, and nothing to learn that the screen could say.
 - **Conceptually sound and clean** — a few ideas that hold everywhere (a page's place, a list's members, who may write), each said once and used by every door; a new feature fits them or the ideas change, never a special case beside them.
 - **Nice looking** — clean typography, readable line lengths, good contrast
@@ -78,9 +65,8 @@ Links are written for the files (`tasks.md#lists`, `../screenshots/page.png`), a
 - **Secure by default** — a wiki holds what people would not publish, so every door (browser, MCP, files, mail links) is closed until it is opened on purpose, and a new feature adds no way around a rule that holds elsewhere.
   Least privilege: a token, link or user can do what it was given and no more, and a leaked one is limited, expiring or revocable.
   Input is untrusted (escaped on output, checked on arrival), secrets stay out of git and logs, and `docs/spec/security.md` says what each protection is and tests prove it.
-- **One robust permission model** — who may read, write or administer a page, a task, a list or a folder is decided in one place that every door asks (the web UI, MCP tools, search, history, exports, mail digests), never re-implemented per feature.
-  It denies by default, is the same for a person and for an AI agent acting for them (an agent never has more than its user), and what a user may not see doesn't appear in a search result, a count, a link preview or an error message.
-  A rule is easy to read and to change, and tested at each door, including that a denied thing is really denied.
+- **One robust permission model** — who may read, write or administer anything is decided in one place that every door asks (web, MCP, search, history, exports, mail), denies by default, and is tested at each door, including that a denied thing is really denied;
+  what a user may not see doesn't appear in a search result, a count, a link preview or an error message.
 - **Scalable** — a wiki stays fast as it grows in pages, tasks and users (tens of thousands of pages, a team of a hundred):
   a request doesn't cost in proportion to the whole wiki where an index can answer it,
   and what is said about size is measured, not assumed.
@@ -89,14 +75,10 @@ Links are written for the files (`tasks.md#lists`, `../screenshots/page.png`), a
 
 ## Tech Stack
 
-A Go server (`net/http`, `go/`), one process, one binary; markdown rendered by `goldmark` with Zonewiki's rules (`go/internal/render/markdown.go`); views in Go `html/template` (`go/internal/web/templates`, embedded, auto-escaped: what every page's layout shows is a typed `pageShell`, a view's data a struct embedding `view`, and `page()` takes nothing else).
-The browser's code is plain ES modules and custom classless CSS (`public/`), with highlight.js, KaTeX, Mermaid and the headings' font vendored in `public/vendor/`; the editor a `<textarea>` with live preview.
-Search is BM25 (`go/internal/textsearch`), optionally fused with semantic search run in Go (`go/internal/semantic`, `go/internal/encoder`); storage is plain `.md` files in `$ZONE_DATA` (tasks in `_tasks/*.json`); Compose with Podman or Docker; tests are `go test`, pytest over HTTP and Playwright.
-No build step for the browser code (no bundler: the server serves `public/` as it is).
-The binary carries `public/` and the docs too (`go:embed` in `zonefiles.go`), but a checkout's folders win, so an edit there needs no rebuild.
-No database.
-Auth is optional (a password, or users; see Key Constraints).
-The full table (fonts, the look's tokens, the base image) is Tech stack in `docs/structure.md`.
+A Go server (`net/http`, `go/`), one process, one binary, no database; markdown by `goldmark` (`go/internal/render/markdown.go`); views in `html/template` (`go/internal/web/templates`: a page's layout gets a typed `pageShell`, a view's data a struct embedding `view`, and `page()` takes nothing else).
+The browser's code is plain ES modules and classless CSS in `public/`, served as it is (libraries vendored in `public/vendor/`); the binary embeds `public/` and the docs, but a checkout's folders win, so an edit needs no rebuild.
+Search is BM25 (`go/internal/textsearch`), optionally fused with semantic search in Go (`go/internal/semantic`); tests are `go test`, pytest over HTTP and Playwright.
+The full table is Tech stack in `docs/structure.md`.
 
 ---
 
@@ -104,9 +86,6 @@ The full table (fonts, the look's tokens, the base image) is Tech stack in `docs
 
 The repository's layout, a line for each file and folder and what it is for, is in `docs/structure.md`.
 Read it before looking for where something lives; when the project structure changes, update it in the same change.
-
-Page content does not live in the repo tree.
-It lives in the host directory pointed to by `ZONE_DATA` (default: `~/zonewiki`), where markdown files sit at the root and in folders (a folder is part of the slug, see Key Constraints) and uploads live under `_assets/`.
 
 ---
 
@@ -130,20 +109,9 @@ It lives in the host directory pointed to by `ZONE_DATA` (default: `~/zonewiki`)
 ```
 
 Zonewiki is at **http://localhost:5080**.
-The deployment's settings are in `.env` (gitignored; `ZONE_DATA`, `ZONE_ALLOW_REMOTE`, `TZ` …, read once into `Cfg`); the wiki's own (users, password, MCP token, hosts, locale …) are in the wiki's settings file `.zone/config`, kept out of git and reloaded when it changes (`Settings()`).
-The wiki lives outside the repo, in `ZONE_DATA` (default `~/zonewiki`), which must exist (unset, the binary makes `~/zonewiki`): pages at its root and in folders, uploads in `_assets/`, tasks and their lists in `_tasks/`, the settings file, the search index files, the semantic cache and session key in `.zone/`.
-Details: `docs/spec/deployment.md`.
-
-Without the container (Go 1.27; `GOEXPERIMENT=simd` builds semantic search's model at full speed, a plain build many times slower):
-
-```bash
-(cd go && go build -o zonewiki .)
-go/zonewiki                                      # http://localhost:5080, the wiki in ~/zonewiki (ZONE_DATA=… for another), the checkout's public/ and docs/
-ZONE_DATA=~/zonewiki go/zonewiki eval FILE       # measure retrieval
-```
-
-`zonewiki --help` lists the flags, commands and environment.
-Flags are written with two dashes everywhere (`--addr :8080`, `user add NAME --mcp-token`); one dash works too.
+The deployment's settings are in `.env` (gitignored, read once into `Cfg`); the wiki's own (users, password, MCP token …) in its settings file `.zone/config`, kept out of git and reloaded when it changes (`Settings()`).
+The wiki lives outside the repo, in `ZONE_DATA` (default `~/zonewiki`): pages at its root and in folders, uploads in `_assets/`, tasks in `_tasks/`, settings, indexes and caches in `.zone/` (`docs/spec/deployment.md`).
+Without the container: `(cd go && go build -o zonewiki .)` with Go 1.27 (`GOEXPERIMENT=simd` for full-speed semantic search); `zonewiki --help` lists the flags (written with two dashes), commands and environment.
 
 ### Asking about the code
 
@@ -184,13 +152,10 @@ CI runs the same `run.sh` commands in the image `Containerfile.tools` builds, so
 
 ## Dependencies
 
-`go/go.mod`: `github.com/yuin/goldmark` (markdown), `golang.org/x/text` (search's case folding and NFKD).
-Nothing else; add a dependency only when it clearly pays for itself.
-**Everything is pinned to an exact version** (Go modules by `go.sum`, Go, gitleaks, ast-grep and the model by version and SHA-256, base images by digest and CI actions by commit, never by tag alone): to update, raise a version, run `./run.sh test` and `./run.sh e2e`, and commit the new pins; `tests/test_image.py` checks that they agree.
-**What Zonewiki ships keeps its license notices** (`THIRD_PARTY_LICENSES`, a vendored library's `LICENSE`; `tests/test_image.py` checks).
-The browser's libraries (highlight.js, gemoji, KaTeX, Mermaid) are vendored in `public/vendor/` as downloaded: no CDN, no npm, and pages load nothing from other hosts.
-Before adding or updating a dependency, a vendored library, the model or a pin, read Pins and vendored libraries in `docs/spec/security.md` (each library's files, the update steps, the model's `simd` build, the tests' packages and ESLint).
-GitHub's code scanning is told which functions check a path, a redirect or HTML in `.github/codeql/extensions/zone-go/models.yml` (Code scanning in `docs/spec/security.md`): a check that is renamed or moved takes its row along (`tests/test_image.py` fails for a row without its function), and only a function that really checks gets one.
+`go/go.mod` has `goldmark` and `golang.org/x/text`, nothing else; add a dependency only when it clearly pays for itself.
+Everything is pinned to an exact version (never a tag alone) and shipped code keeps its license notices (`tests/test_image.py` checks both); the browser's libraries are vendored as downloaded (no CDN, no npm), and pages load nothing from other hosts (`tests/e2e/conftest.py`).
+Before adding or updating a dependency, a vendored library, the model or a pin, read Pins and vendored libraries in `docs/spec/security.md`.
+A path, redirect or HTML check renamed or moved takes its row in `.github/codeql/extensions/zone-go/models.yml` along (Code scanning in `docs/spec/security.md`).
 
 ---
 
@@ -222,9 +187,8 @@ When a guard fails, read its message and do what it asks; its detail is in Guard
   Guards: `TestAWriteIsAskedWithWhatItWrites`, `TestAWriteIsAskedWithItsOwnPlace`.
   Viewers and read-only connections write nowhere (`ChangesNothing`); a writing MCP tool says so in `ToolTable`; a token becomes an asker only in `mcpAuthorized`.
   A new write route gets a probe in `tests/test_roles.py`.
-- **A task's owner is a type** (`taskmodel.Owner`, `go/internal/taskmodel/owner.go`; The code in `docs/spec/tasks.md`): whose tasks and lists are is made by `SharedOwner`, `UserOwner(name)`, `SpaceOwner(group)` or `ParseOwner(text)` and asked by its methods (`Shared`, `User`, `Group`, `Personal`, `Private`), and written as text only with `String` (a key, a message).
-  Outside that file, the task store and the access code too, an owner is never compared with a string, converted, or taken apart or put together as text (`owner == ""`, `"@" + g`, `strings.HasPrefix(owner, "@")`); who sees an owner's tasks is `OwnerPlace(owner)`.
-  Guard: `TestAnOwnerIsAskedNotSpelled` (an empty list).
+- **A task's owner is a type** (`taskmodel.Owner`, `go/internal/taskmodel/owner.go`): made by its constructors and `ParseOwner`, asked by its methods, written as text only with `String`; outside that file an owner is never compared with, taken apart from or put together as a string (`owner == ""`, `"@" + g`); who sees an owner's tasks is `OwnerPlace(owner)`.
+  Guard: `TestAnOwnerIsAskedNotSpelled` (its list stays empty: the task store and the access code too).
 - **A move to another space is asked** (`checkReaders`: whoever writes in both, the question first; `mayNarrowTask` for a task; Who may move a page to another space in `docs/spec/users.md`): no move may skip it.
   A shared task never goes into a private list, a private one leaves only with `share` (`applyList`).
   A group's name is never reused for another (`GroupNameTaken`), nor a space's (`SpaceNameTaken`: what the history or a watch holds under it would be a stranger's), and what a non-admin may change in the settings file stays one group they own (`go/internal/wiki/groups.go`): don't widen either.
@@ -241,21 +205,17 @@ When a guard fails, read its message and do what it asks; its detail is in Guard
   Code writing a task file itself calls `TaskFiles.Hold()` first, or writes it with `TaskFiles.WriteHeld`, which does both.
   A new write gets a test through each door in `tests/test_page_writes.py`; no guard catches a miss.
   See How a page write is made in `docs/spec/rendering.md`.
-- **One process.** The binary serves with `net/http` (at most 100 connections, idle ones closed after 60s); Zonewiki must stay a single process: the page and task locks (`PagesMu`, `TaskFiles`' lock), the page/search caches, the throttles and the semantic-search worker live in its memory, so two processes on one wiki lose page and task writes.
+- **One process.** The locks, caches, throttles and the semantic-search worker live in its memory, so two processes on one wiki lose writes.
 - **The wiki's timezone** (`timezone`; The wiki's timezone in `docs/spec/users.md`): the time is `Now()`, the day `Today()`, a time to show `t.In(Zone())`; never `time.Local` or `.Local()`, which are the process's.
   Guard: `TestTheZoneIsAskedInOnePlace`.
 - **The data format** (`.zone-format`, `WikiFormat` in `go/internal/wiki/wikiformat.go`): a change to what Zonewiki keeps in git that an older Zonewiki would misread raises it, with a start-up step that writes the new number in its own commit (The data format in `docs/spec/deployment.md`).
 - **No new state of the process, no longer functions**: a variable at the top of a file that changes while Zonewiki runs (a cache, a lock, a count, a setting) is not added, nor a function made longer than 100 lines; what is there today is listed and only gets less.
-  What a wiki keeps is a field of `Wiki`, and a function that reaches it is a method of `*Wiki` (receiver `wk`), in the web of `*Server` (`sv`), in the tools of `*Tools` (`tl`); package main hands `wk *wiki.Wiki` first, and no variable holds a wiki.
-  Before adding such a function or a variable at the top of a file, read What a wiki keeps, and who reaches it in `docs/spec/testing.md`.
+  What a wiki keeps is a field of `Wiki`, reached by methods of `*Wiki` (`wk`), `*Server` (`sv`) or `*Tools` (`tl`); no variable holds a wiki; before adding such a function or a top-level variable, read What a wiki keeps, and who reaches it in `docs/spec/testing.md`.
   In the browser's code HTML is not put together as text in new places (`innerHTML = …`), and the code passes ESLint.
   Guards: `TestTheProcessKeepsNoNewState`, `TestNoFunctionGetsLonger` (`go/structure_guard_test.go`), `tests/test_js_guards.py`.
-- **The Go code is packages whose imports point down** (from the bottom: the leaf packages, `go/internal/render`, `go/internal/semantic`, `go/internal/wiki`, `go/internal/mcp`, `go/internal/web`, package main in `go/`): each imports of Zonewiki only what its guard's list names, each with why; a new file goes in the package of what it holds, and package main keeps the flags, the start and the commands.
-  The renderer and the index know no wiki, the tools never import the web, and only the web serves HTTP.
-  Guards: the six of `go/layers_guard_test.go` (`TestRenderImportsOnlyLeaves`, `TestSemanticImportsOnlyLeaves`, `TestWikiImportsOnlyThoseBelow`, `TestMCPImportsOnlyThoseBelow`, `TestWebImportsOnlyThoseBelow`, `TestOnlyTheWebServesHTTP`).
-  Before adding an import between them or a file to one, read The packages' layers in `docs/spec/testing.md`.
-- **Every exported name has a doc comment** (the wiki, the tools, the web, the renderer, the semantic index, `wikitest`): in the colon form (`// Name: …`), what it is or gives and why or when, not the signature again; a method that only fulfils an interface from outside Zonewiki (`Error`, `Write`, goldmark's `Kind`) is left out, its type says once which interface it is.
-  Each package's comment (`doc.go`) says what it is, what it must not know, and where to start reading.
+- **The Go code is packages whose imports point down** (leaves, `internal/render`, `internal/semantic`, `internal/wiki`, `internal/mcp`, `internal/web`, package main): a new file goes in the package of what it holds; the renderer and the index know no wiki, the tools never import the web, only the web serves HTTP, and package main keeps the flags, the start and the commands.
+  Guards: the six of `go/layers_guard_test.go`; before adding an import between packages, read The packages' layers in `docs/spec/testing.md`.
+- **Every exported name has a doc comment** in the colon form (`// Name: …`): what it is or gives and why or when, not the signature again; each package's `doc.go` says what it is, what it must not know and where to start reading.
   Guard: `TestExportedNamesSayWhatTheyAre` (`go/docs_guard_test.go`).
 - **What an operation refuses with is a catalog** (`go/internal/wiki/messages.go`, `go/internal/wiki/refusal.go`): a refusal is `Refuse`, `RefuseAs` or `RefuseSaid` with a key, a question asked first `&AskError{…}`, and the text a `message` constant in its area's `go/internal/wiki/messages_*.go`; no sentence is put together in an operation, and one text is one key.
   Guard: `TestMessagesAreTheCatalogs` (`go/messages_guard_test.go`).
@@ -263,7 +223,8 @@ When a guard fails, read its message and do what it asks; its detail is in Guard
 - `index.md` always exists and can't be deleted or renamed; a rename re-points the links to the page, on pages and in tasks, wherever every reader sees where it went: in the rename's commit those beside the page that the mover writes, the others in Zonewiki's right after, one per place (Who commits the links in `docs/spec/editor.md`).
 - `ZONE_ALLOW_REMOTE` is the one knob for network access, with `run.sh` and for the binary; unset, the port is bound to loopback (compose's mapping; the binary's `--addr :PORT` on `127.0.0.1`, `ListenAddr`).
   The container itself listens on every interface (the `Containerfile`'s `--addr 0.0.0.0:5080`); don't make the binary's default do so.
-- **Other guards** (each a row in Guards in `docs/spec/testing.md`, with what to do when it fails): every route and tool probed (`test_every_route_is_covered`, `test_every_tool_is_covered`; for viewers `tests/test_roles.py`; for visitors `tests/test_public.py`); a group's list by hand (`tests/test_group_lists.py`); search keeps no index apart for everyone and makes a doc the same whoever searches (`go/retrieval_test.go`); a place's folder needs nothing of the Groups page (`TestAPlacesFolderNeedsNoGroupsPage`); the wiki's test helpers are `wikitest`'s twins (`TestTheWikisHelpersAreWikitests`); `Task.Same` notices every field (`TestSame`); Go and browser text functions agree (`TestGolden`, `tests/test_text_parity.py`, the `*_cases.json` runners); the task app's parts are wired (`tests/test_task_app_wiring.py`); pins, licenses and CodeQL rows (`tests/test_image.py`); `.env.example` lists every setting (`tests/test_env_example.py`); `--help` names every command (`TestUsage`); browser tests measure with `box_of` (`tests/test_e2e_harness.py`) and load nothing from other hosts, throw no JS error and break no CSP (`tests/e2e/conftest.py`).
+- A new task or list route gets a probe in `tests/test_group_lists.py` by hand: nothing fails for a missing one.
+- **Other guards** (route and tool coverage, text parity between Go and the browser, `Task.Same`, `.env.example`, `--help`, the browser tests' harness and more) fail with what to do; each is a row in Guards in `docs/spec/testing.md`.
 
 ---
 
