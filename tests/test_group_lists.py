@@ -1285,7 +1285,8 @@ def test_an_undo_takes_no_task_back_to_another_space(client, wiki, door):
         text = mcp(client, who, "undo_changes", versions=[moved])
         return "done" if text.startswith("Undone:") else text
     for who in ("carol", "alice"):
-        assert "was in another space: move it back instead, which asks first" in undo(who)
+        # The move's commit wrote the group's Moved out, which no undo puts back.
+        assert "took a task to another space or restored one from Moved out, which Undo doesn't put back: move it back (asked first)" in undo(who)
     said = undo("bob")
     assert said == "404" if door == "browser" else "No change" in said
     assert IDS["open"] not in (wiki / FOLDER / "tasks.json").read_text()
