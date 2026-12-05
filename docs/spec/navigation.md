@@ -112,11 +112,12 @@ It updates 80ms after the highlight settles.
 ## Deleted Pages
 
 **`/page/_deleted`** — special auto-generated page listing all pages that exist in git history but not on disk (deleted pages), newest deletion first.
-Each entry shows title, slug, deletion date, and a one-click Restore button that calls `POST /restore-deleted/<slug>/<sha>` with the deleting commit: it brings back the page's last version before that commit (`VersionBeforeDeletion`), a version of its history; `/restore/` refuses the deleting commit itself, which has no text of the page.
+Each entry shows title, slug, deletion date, and a one-click Restore button that calls `POST /restore-deleted/<slug>/<sha>` with the deleting commit: it brings back the page as it was last before that commit (`DeletedVersion`, `RestoreDeletedOp`: the file at that name, so a version of that place alone), also where the name's history no longer reaches it (a page renamed to the name since, whose history follows its own past), and only while no page is at the name (its History restores a version of that one); `/restore/` refuses the deleting commit itself, which has no text of the page.
+The title opens that same last version (`/revision/<slug>/<sha>`), with the same Restore.
 A page moved to another space is listed in the space it left, as a deleted page there (What those left out keep in `docs/spec/users.md`); a rename inside one space is not.
 A page deleted in `private/<user>/` or `groups/<group>/` before `spaces/` is listed to who is in the place it became, without Restore (`SeesPast`; History from before spaces/ in `docs/spec/users.md`).
 Only available when `cfg.GitEnabled`.
-Navigating to a deleted page's URL directly also shows a restore prompt instead of redirecting to the editor; its Restore is the list's (`/restore-deleted/`, by the page's latest deletion, `LastDeletion`).
+Navigating to a deleted page's URL directly also shows a restore prompt instead of redirecting to the editor; its Restore is the list's (`/restore-deleted/`), of the page the list offers for the name (`LastDeletion`: the newest commit that took a page of that name out of its place), and with none there is no prompt.
 It is in the search modal as "Deleted Pages" (Built-in pages, above).
 
 The list is read from the whole history once after Zonewiki starts (every commit, which takes seconds in a long one), and after that only from what was committed since (`ListDeletedPages`; a history rewritten is read anew); the titles, from each page's last version, are asked of git in one call and kept.

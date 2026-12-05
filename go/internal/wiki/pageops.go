@@ -191,6 +191,41 @@ func (wk *Wiki) RestorePageOp(user Asker, slug, sha, suffix string) (old *string
 	if !ok || deleted {
 		return nil, false, RefuseAs(RefusedNotFound, msgPageVersionHasNoText, short, slug)
 	}
+	return wk.restoreText(user, path, slug, content, short, suffix)
+}
+
+// RestoreDeletedOp brings back the page slug that the commit sha took out
+// of its place, as it was last (DeletedVersion): Deleted Pages' Restore,
+// for a page that is gone, which its history may no longer reach (a page
+// renamed to its name since follows its own past). Refused as
+// RestorePageOp refuses, for who may not write there, for a commit that
+// took no page of that name away, and while a page is at the name (its
+// History restores a version of it).
+func (wk *Wiki) RestoreDeletedOp(user Asker, slug, sha, suffix string) (kept bool, err error) {
+	if !wk.Cfg.GitEnabled {
+		return false, RefuseAs(RefusedNotFound, msgPageNoHistory)
+	}
+	path := ""
+	if wk.CanWrite(user, slug) {
+		path = wk.SafePath(slug)
+	}
+	if path == "" {
+		return false, wk.notWritable(user, slug, msgNoPage.With(slug))
+	}
+	if Exists(path) {
+		return false, RefuseAs(RefusedExists, msgPageExists, slug)
+	}
+	version, content, ok := wk.DeletedVersion(slug, sha)
+	if !ok {
+		return false, RefuseAs(RefusedNotFound, msgPageVersionHasNoText, mdtext.RunePrefix(sha, 7), slug)
+	}
+	_, kept, err = wk.restoreText(user, path, slug, content, mdtext.RunePrefix(version, 7), suffix)
+	return kept, err
+}
+
+// restoreText writes content, the version short of the page slug (its
+// file path), as user's restore: RestorePageOp's write.
+func (wk *Wiki) restoreText(user Asker, path, slug, content, short, suffix string) (old *string, kept bool, err error) {
 	if old, err = CurrentText(path); err != nil {
 		return nil, false, err
 	}

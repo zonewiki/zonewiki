@@ -549,14 +549,39 @@ class TestDeletedPages:
         last = git(wiki_dir, "log", "-1", "--format=%H", "HEAD^^", "--", "gone.md").strip()
         assert git(wiki_dir, "log", "-1", "--format=%s").strip() == f"Restore gone to {last[:7]}"
 
-    def test_restore_deleted_by_a_commit_that_kept_the_page_restores_that(self, client, wiki_dir):
-        """Deleted Pages' door with a commit that didn't take the page away
-        is a restore to that commit: refused where it has no text."""
+    def test_a_listed_page_opens_and_comes_back_past_a_rename_into_its_name(self, client, wiki_dir):
+        """memo deleted, then draft renamed to memo and on to memo-two: the
+        list's memo opens from its title and comes back as it was, though
+        the name's history follows draft."""
+        save(client, "memo", "# Memo\n\nThe first memo.\n")
+        client.post("/delete/memo", headers=HOST)
+        save(client, "draft", "# Draft\n")
+        for old, new in (("draft", "memo"), ("memo", "memo-two")):
+            assert client.post(f"/rename/{old}", data={"new_name": new}, headers=HOST).status_code == 302
+        page = client.get("/page/_deleted", headers=HOST).get_data(as_text=True)
+        href = re.search(r'<a href="(/revision/memo/\w+)" class="deleted-page-title">', page)[1]
+        version = client.get(href, headers=HOST).get_data(as_text=True)
+        assert "The first memo" in version
+        action = re.search(r'<form method="post" action="(/restore-deleted/memo/\w+)" class="version-restore"', version)[1]
+        assert action == re.search(r'<form method="post" action="(/restore-deleted/memo/\w+)"', page)[1]
+        assert client.post(action, headers=HOST).headers["Location"] == "/page/memo"
+        assert (wiki_dir / "memo.md").read_text() == "# Memo\n\nThe first memo.\n"
+        assert (wiki_dir / "memo-two.md").read_text() == "# Draft\n"
+
+    def test_restore_deleted_is_for_a_page_that_is_gone(self, client, wiki_dir):
+        """Deleted Pages' door brings back only a page a commit took away,
+        and only while nothing is at its name: a page there keeps its text
+        (its History restores a version of it)."""
         save(client, "p", "# P\n\nv1\n")
         v1 = head_sha(wiki_dir)
         save(client, "p", "# P\n\nv2\n")
-        assert client.post(f"/restore-deleted/p/{v1}", headers=HOST).headers["Location"] == "/page/p"
-        assert (wiki_dir / "p.md").read_text() == "# P\n\nv1\n"
+        client.post("/delete/p", headers=HOST)
+        gone = head_sha(wiki_dir)
+        assert client.post(f"/restore-deleted/p/{v1}", headers=HOST).status_code == 404
+        assert not (wiki_dir / "p.md").exists()
+        save(client, "p", "# P\n\nanew\n")
+        assert client.post(f"/restore-deleted/p/{gone}", headers=HOST).status_code == 400
+        assert (wiki_dir / "p.md").read_text() == "# P\n\nanew\n"
 
     def test_visiting_deleted_page_offers_restore(self, client, wiki_dir):
         save(client, "gone", "# Gone\n")

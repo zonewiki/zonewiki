@@ -1888,35 +1888,69 @@ func deletionCommit(line string) (sha, parent, date string) {
 	return parts[0], parent, date
 }
 
-// LastDeletion: a page's latest deletion (sha, which took it away or
-// moved it out of its path), the commit before it (which has its last
-// text) and the day it was deleted; ok false when git has none.
+// LastDeletion: what Deleted Pages lists for the page slug: the newest
+// commit that took a page of that name out of its place (sha: deleted it,
+// or moved it to another place; a rename inside one is passed by,
+// movedOut), the commit before it (which has its last text) and the day;
+// ok false when git has none. A log of the one file sees every rename
+// away as a deletion: each is asked what it renamed the file to, newest
+// first, until one left the place.
 func (wk *Wiki) LastDeletion(slug string) (sha, parent, date string, ok bool) {
-	if !wk.Cfg.GitEnabled {
+	rel := slug + ".md"
+	if !wk.Cfg.GitEnabled || strings.ContainsAny(rel, "\n\r") {
 		return "", "", "", false
 	}
-	r := wk.RunGit("log", "-1", "--format=%H\t%P\t%as", "--diff-filter=D", "--", slug+".md")
-	out := strings.TrimSpace(r.Stdout)
-	if r.Code != 0 || out == "" {
+	r := wk.RunGit("--literal-pathspecs", "log", "--format=%H\t%P\t%as", "--diff-filter=D", "--", rel)
+	if r.Code != 0 {
 		return "", "", "", false
 	}
-	sha, parent, date = deletionCommit(out)
-	return sha, parent, date, parent != ""
+	for _, line := range strings.Split(strings.TrimSpace(r.Stdout), "\n") {
+		if sha, parent, date = deletionCommit(line); parent != "" && wk.movedOut(DeletedPage{Slug: slug, to: wk.wentTo(rel, sha)}) {
+			return sha, parent, date, true
+		}
+	}
+	return "", "", "", false
 }
 
-// VersionBeforeDeletion: the page slug's last version before the commit
-// sha deleted it or moved it away (the newest commit before sha that
-// changed its file), what Deleted Pages' Restore brings back; ok false
-// when sha didn't take the page away.
-func (wk *Wiki) VersionBeforeDeletion(slug, sha string) (version string, ok bool) {
+// DeletedVersion: the page slug that the commit sha took out of its
+// place (deleted it, or moved it to another place: movedOut, as Deleted
+// Pages has it), as it was last: its last version before sha (the newest
+// commit before sha that changed its file) and that version's text. The
+// file at that name, read at the name, so a version of that place alone;
+// whatever the page's history (PageLog) follows to under another name.
+// ok false when sha took no page of that name out of its place.
+func (wk *Wiki) DeletedVersion(slug, sha string) (version, text string, ok bool) {
 	rel := slug + ".md"
 	if !wk.Cfg.GitEnabled || !ShaRE.MatchString(sha) || strings.ContainsAny(rel, "\n\r") ||
-		wk.RunGit("cat-file", "-e", sha+":"+rel).Code == 0 || wk.RunGit("cat-file", "-e", sha+"^:"+rel).Code != 0 {
-		return "", false
+		wk.RunGit("cat-file", "-e", sha+":"+rel).Code == 0 || wk.RunGit("cat-file", "-e", sha+"^:"+rel).Code != 0 ||
+		!wk.movedOut(DeletedPage{Slug: slug, to: wk.wentTo(rel, sha)}) {
+		return "", "", false
 	}
 	r := wk.RunGit("--literal-pathspecs", "log", "-1", "--format=%H", sha+"^", "--", rel)
-	version = strings.TrimSpace(r.Stdout)
-	return version, r.Code == 0 && version != ""
+	if version = strings.TrimSpace(r.Stdout); r.Code != 0 || version == "" {
+		return "", "", false
+	}
+	show := wk.RunGit("show", version+":"+rel)
+	return version, show.Stdout, show.Code == 0
+}
+
+// wentTo: the page the file rel went to in the commit sha, as git
+// finds renames in it against its first parent (as readDeletions reads
+// them): "" when sha deleted it, or didn't take it away.
+func (wk *Wiki) wentTo(rel, sha string) string {
+	r := wk.RunGit("diff-tree", "-M", "-r", "--name-status", "-z", sha+"^", sha)
+	f := strings.Split(strings.TrimSuffix(r.Stdout, "\x00"), "\x00")
+	for len(f) >= 2 {
+		if strings.HasPrefix(f[0], "R") && len(f) >= 3 {
+			if f[1] == rel {
+				return strings.TrimSuffix(f[2], ".md")
+			}
+			f = f[3:]
+		} else {
+			f = f[2:]
+		}
+	}
+	return ""
 }
 
 // DeletedTitle: a deleted page's title as its last version (at parent) has it.

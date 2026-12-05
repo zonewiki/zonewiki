@@ -98,6 +98,7 @@ type revisionPageView struct {
 	Slug, Sha, RestoreSha, PageTitle, When string // RestoreSha: Sha's parent for a deletion
 	PageExists, Current                    bool
 	Past                                   bool // only its past is the user's (SeesPast): no Restore
+	Gone                                   bool // Sha took the page away, its log doesn't reach it: Restore is Deleted Pages' (DeletedVersion)
 	Entries                                []wiki.GitEntry
 	I                                      int  // Sha's place in Entries, 0 if HasI is false
 	HasI                                   bool // Sha is in the page's log
@@ -229,6 +230,14 @@ func (sv *Server) revisionView(w http.ResponseWriter, r *http.Request) {
 	entries := sv.wk.PageLog(rq.User, path)
 	i := wiki.VersionIndex(entries, sha)
 	content, deleted, found := sv.wk.VersionText(path, entries, sha)
+	gone := false
+	if !found && (past || !wiki.Exists(path)) {
+		// Deleted Pages' line of a page gone that the history of its name no
+		// longer reaches (a page renamed to the name since follows its own
+		// past): the page as it was last, which its Restore brings back.
+		_, content, gone = sv.wk.DeletedVersion(slug, sha)
+		found = gone
+	}
 	if !found {
 		http.NotFound(w, r)
 		return
@@ -258,7 +267,7 @@ func (sv *Server) revisionView(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	sv.page(w, rq, http.StatusOK, "history/revision.html", when+" — "+title, shell{}, &revisionPageView{Slug: slug, Sha: sha,
-		RestoreSha: restoreSha, PageTitle: title, PageExists: pageExists, Past: past, Entries: entries,
+		RestoreSha: restoreSha, Gone: gone, PageTitle: title, PageExists: pageExists, Past: past, Entries: entries,
 		I: max(i, 0), HasI: i >= 0, Current: current, When: when, Back: back,
 		ArticleHTML: htmlOf(sv.renderMd(rq, mdtext.StripH1(content), RenderOpts{})), BreadcrumbHTML: bc})
 }
@@ -316,24 +325,19 @@ func (sv *Server) restoreRevision(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// restoreDeleted: Deleted Pages' Restore, by the commit that deleted the
-// page or moved it away: its last version before that commit comes back
-// (VersionBeforeDeletion). A commit that didn't take the page away is
-// asked of the restore as it is, which answers as for any version (the
-// commit that deleted a page refused: it has no text of it).
+// restoreDeleted: Deleted Pages' Restore (and a deleted page's prompt), by
+// the commit that took the page out of its place: the page as it was last
+// comes back (RestoreDeletedOp), for a page that is gone.
 func (sv *Server) restoreDeleted(w http.ResponseWriter, r *http.Request) {
 	slug, sha, ok := sv.restoreArg(w, r)
 	if !ok {
 		return
 	}
-	// Nothing of the history is read for who may not restore the page: the
-	// restore refuses them as for any version.
-	if sv.wk.CanWrite(userOf(r), slug) {
-		if version, ok := sv.wk.VersionBeforeDeletion(slug, sha); ok {
-			sha = version
-		}
+	if _, err := sv.wk.RestoreDeletedOp(userOf(r), slug, sha, ""); err != nil {
+		pageFailed(w, r, err)
+		return
 	}
-	sv.restoreTo(w, r, slug, sha)
+	http.Redirect(w, r, mdtext.PathURL("page", slug), http.StatusFound)
 }
 
 // restoreArg: the page and the version a restore's URL names; answered
