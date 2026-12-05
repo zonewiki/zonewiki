@@ -235,7 +235,7 @@ func (sv *Server) revisionView(w http.ResponseWriter, r *http.Request) {
 		// Deleted Pages' line of a page gone that the history of its name no
 		// longer reaches (a page renamed to the name since follows its own
 		// past): the page as it was last, which its Restore brings back.
-		_, content, gone = sv.wk.DeletedVersion(slug, sha)
+		_, content, gone = sv.wk.DeletedVersion(rq.User, slug, sha)
 		found = gone
 	}
 	if !found {

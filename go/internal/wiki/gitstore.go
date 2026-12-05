@@ -1918,16 +1918,20 @@ func (wk *Wiki) LastDeletion(slug string) (sha, parent, date string, ok bool) {
 // commit before sha that changed its file) and that version's text. The
 // file at that name, read at the name, so a version of that place alone;
 // whatever the page's history (PageLog) follows to under another name.
-// ok false when sha took no page of that name out of its place.
-func (wk *Wiki) DeletedVersion(slug, sha string) (version, text string, ok bool) {
+// Only a version user may read in the history (CanSeeInHistoryAt), as
+// PageLog gives none other, asked of the path before git is: who writes
+// the name now may still not read every version git holds there. ok
+// false when sha took no page of that name out of its place, or for a
+// version user may not read.
+func (wk *Wiki) DeletedVersion(user Asker, slug, sha string) (version, text string, ok bool) {
 	rel := slug + ".md"
-	if !wk.Cfg.GitEnabled || !ShaRE.MatchString(sha) || strings.ContainsAny(rel, "\n\r") ||
+	if !wk.Cfg.GitEnabled || !ShaRE.MatchString(sha) || strings.ContainsAny(rel, "\n\r") || !wk.CanSeeInHistory(user, rel) ||
 		wk.RunGit("cat-file", "-e", sha+":"+rel).Code == 0 || wk.RunGit("cat-file", "-e", sha+"^:"+rel).Code != 0 ||
 		!wk.movedOut(DeletedPage{Slug: slug, to: wk.wentTo(rel, sha)}) {
 		return "", "", false
 	}
 	r := wk.RunGit("--literal-pathspecs", "log", "-1", "--format=%H", sha+"^", "--", rel)
-	if version = strings.TrimSpace(r.Stdout); r.Code != 0 || version == "" {
+	if version = strings.TrimSpace(r.Stdout); r.Code != 0 || version == "" || !wk.CanSeeInHistoryAt(user, rel, version) {
 		return "", "", false
 	}
 	show := wk.RunGit("show", version+":"+rel)

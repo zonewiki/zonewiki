@@ -43,7 +43,7 @@ func TestADeletedPageComesBackPastARenameIntoItsName(t *testing.T) {
 	if sha, _, _, ok := wk.LastDeletion("memo"); !ok || sha != gone {
 		t.Errorf("the prompt offers %q (%v), the list %q", sha, ok, gone)
 	}
-	if _, text, ok := wk.DeletedVersion("memo", gone); !ok || !strings.Contains(text, "The first memo") {
+	if _, text, ok := wk.DeletedVersion(alice, "memo", gone); !ok || !strings.Contains(text, "The first memo") {
 		t.Errorf("the listed memo reads %q (%v)", text, ok)
 	}
 	if _, err := wk.RestoreDeletedOp(alice, "memo", gone, ""); err != nil {
@@ -77,10 +77,10 @@ func TestThePromptOffersWhatTheListOffers(t *testing.T) {
 	if !ok || sha != gone || listedBy(wk, "memo") != gone {
 		t.Errorf("the prompt offers %q (%v), the list %q, want %q", sha, ok, listedBy(wk, "memo"), gone)
 	}
-	if _, text, ok := wk.DeletedVersion("memo", sha); !ok || !strings.Contains(text, "The first memo") {
+	if _, text, ok := wk.DeletedVersion(alice, "memo", sha); !ok || !strings.Contains(text, "The first memo") {
 		t.Errorf("the prompt brings back %q (%v)", text, ok)
 	}
-	if _, _, ok := wk.DeletedVersion("memo", renamed); ok {
+	if _, _, ok := wk.DeletedVersion(alice, "memo", renamed); ok {
 		t.Error("the rename inside its space read as taking memo away")
 	}
 	commitText(t, wk, "alice", "plan.md", "# Plan\n", "Create plan")
@@ -110,5 +110,39 @@ func TestThePromptOffersAPageMovedOut(t *testing.T) {
 	}
 	if b, _ := os.ReadFile(filepath.Join(wk.Cfg.Data, "spaces/ops/run.md")); string(b) != "# Run\n" {
 		t.Errorf("run now: %q", b)
+	}
+}
+
+// A file whose versions the history gives no one (HistoryPlaceOf: ſpaces/,
+// a spelling of spaces/ no name check finds, though PlaceOf reads it as
+// dev's on disk): Deleted Pages' door neither reads nor restores its last
+// version for carol, who writes there now, as for a commit that took
+// nothing away; no door to the past reads more than the page's history.
+func TestADeletedVersionTheHistoryGivesNoOneStaysUnread(t *testing.T) {
+	wk := historyWiki(t)
+	carol := AsUser("carol")
+	rel := "ſpaces/dev/p.md"
+	commitText(t, wk, "alice", rel, "# P\n\nKept from everyone.\n", "Create p")
+	p := filepath.Join(wk.Cfg.Data, rel)
+	if err := os.Remove(p); err != nil {
+		t.Fatal(err)
+	}
+	if err := wk.GitCommit("alice", "Delete p", p); err != nil {
+		t.Fatal(err)
+	}
+	gone := headOf(t, wk)
+	if !wk.CanWrite(carol, "ſpaces/dev/p") || wk.CanSeeInHistory(carol, rel) {
+		t.Fatal("the case isn't one of a page carol writes and whose past is no one's")
+	}
+	if _, text, ok := wk.DeletedVersion(carol, "ſpaces/dev/p", gone); ok {
+		t.Errorf("carol reads %q", text)
+	}
+	_, err := wk.RestoreDeletedOp(carol, "ſpaces/dev/p", gone, "")
+	_, errNone := wk.RestoreDeletedOp(carol, "ſpaces/dev/p", strings.Repeat("0", 40), "")
+	if err == nil || errNone == nil || err.Error() != strings.Replace(errNone.Error(), "0000000", gone[:7], 1) {
+		t.Errorf("carol's restore answers %v, a commit that took nothing %v", err, errNone)
+	}
+	if Exists(p) {
+		t.Errorf("carol restored %q", fileText(t, p))
 	}
 }

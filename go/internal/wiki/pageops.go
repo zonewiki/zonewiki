@@ -215,7 +215,7 @@ func (wk *Wiki) RestoreDeletedOp(user Asker, slug, sha, suffix string) (kept boo
 	if Exists(path) {
 		return false, RefuseAs(RefusedExists, msgPageExists, slug)
 	}
-	version, content, ok := wk.DeletedVersion(slug, sha)
+	version, content, ok := wk.DeletedVersion(user, slug, sha)
 	if !ok {
 		return false, RefuseAs(RefusedNotFound, msgPageVersionHasNoText, mdtext.RunePrefix(sha, 7), slug)
 	}
