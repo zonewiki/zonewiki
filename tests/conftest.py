@@ -169,7 +169,7 @@ _EMBED_RE = re.compile(r"\[\[tasks:\s*([^\]]*)\]\]", re.I)
 def list_page(client, wiki_dir: Path, slug: str, content: str, **kwargs) -> Path:
     """write_page, and the lists the page's [[tasks: list=…]] embeds show,
     made through the routes the browser uses: each list if it isn't there
-    yet (private for a page in spaces/~<you>/), with the embed's list settings
+    yet (private for a page in spaces/~/<you>/), with the embed's list settings
     (view, keep, limit, plan, labels, new) when it was made here, and pinned
     as a pin= in the embed says (pin=1; pin=default: pinned first). A list is no longer
     declared by a page nor pinned by one: pin= in the text means nothing to
@@ -182,8 +182,8 @@ def list_page(client, wiki_dir: Path, slug: str, content: str, **kwargs) -> Path
         name = p.get("list", "").strip("#").lower()
         if not name:
             continue
-        made = client.post("/tasks/new-list", data={"name": name, "pin": "0", **({"private": "1"} if slug.startswith("spaces/~") else {})}, **kwargs)
-        ref = f"private/{name}" if slug.startswith("spaces/~") and "/" not in name else name   # its address
+        made = client.post("/tasks/new-list", data={"name": name, "pin": "0", **({"private": "1"} if slug.startswith("spaces/~/") else {})}, **kwargs)
+        ref = f"private/{name}" if slug.startswith("spaces/~/") and "/" not in name else name   # its address
         own = {k: p[k] for k in ("view", "keep", "limit", "plan", "labels", "new") if k in p}
         if own and "newlist_name=" not in made.headers.get("Location", ""):
             assert client.post("/api/tasks/settings", json={"list": ref, "set": own}, **kwargs).status_code == 200

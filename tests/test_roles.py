@@ -332,10 +332,10 @@ class TestWhatTheyAreTold:
 
     def test_the_refusal_tells_nothing_of_another_users_folder(self, client, wiki):
         """The gate refuses before the route looks: alice's folder answers as anywhere."""
-        a = client.post("/api/save/spaces/~alice/x", data={"content": "# C\n"}, headers=HOST)
+        a = client.post("/api/save/spaces/~/alice/x", data={"content": "# C\n"}, headers=HOST)
         b = client.post("/api/save/nothing-here", data={"content": "# C\n"}, headers=HOST)
         assert (a.status_code, a.data) == (b.status_code, b.data) == (403, b.data)
-        assert client.get("/page/spaces/~alice/x", headers=HOST).status_code == 404
+        assert client.get("/page/spaces/~/alice/x", headers=HOST).status_code == 404
 
     def test_she_reads_everything_shared(self, client, wiki):
         assert "shared words" in client.get("/page/plans", headers=HOST).data.decode()
@@ -491,7 +491,7 @@ class TestGuidesAreAnAdmins:
 
     def test_an_editor_writes_the_other_pages_and_their_own_guide(self, client, guides):
         assert client.post("/api/save/tickets/t1", data={"content": "# T1\n\nmine\n"}, headers=HOST).status_code == 200
-        assert client.post("/api/save/spaces/~bob/AGENTS", data={"content": "# Mine\n"}, headers=HOST).status_code == 200
+        assert client.post("/api/save/spaces/~/bob/AGENTS", data={"content": "# Mine\n"}, headers=HOST).status_code == 200
         assert (guides / layout.own("bob", "AGENTS.md")).read_text() == "# Mine\n"
 
     def test_an_editor_commits_no_guide(self, client, guides):

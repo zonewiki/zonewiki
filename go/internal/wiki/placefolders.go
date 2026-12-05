@@ -52,24 +52,29 @@ func (wk *Wiki) logFinds(r GitResult) bool {
 	return strings.TrimSpace(r.Stdout) != ""
 }
 
-// folderLies: one of the folders (each two names, as place.go gives them:
-// SpaceFolders, UserFolders) lies on disk in the wiki, in any case
-// (EqualFold, wider than git's ASCII: on disk more names are taken, never
-// fewer), whatever is in it: for whether a name is taken.
+// folderLies: one of the folders (as place.go gives them: SpaceFolders,
+// UserFolders) lies on disk in the wiki, in any case (EqualFold, wider
+// than git's ASCII: on disk more names are taken, never fewer), whatever
+// is in it: for whether a name is taken.
 func (wk *Wiki) folderLies(folders ...string) bool {
-	top, _ := os.ReadDir(wk.Cfg.Data)
 	for _, f := range folders {
-		dir, name, _ := strings.Cut(f, "/")
-		for _, d := range top {
-			if !d.IsDir() || !strings.EqualFold(d.Name(), dir) {
-				continue
-			}
-			inside, _ := os.ReadDir(filepath.Join(wk.Cfg.Data, d.Name()))
-			for _, e := range inside {
-				if strings.EqualFold(e.Name(), name) {
-					return true
-				}
-			}
+		if liesFolded(wk.Cfg.Data, strings.Split(f, "/")) {
+			return true
+		}
+	}
+	return false
+}
+
+// liesFolded: the path of names lies in dir, each name in any case
+// (EqualFold), each but the last a folder, the last anything.
+func liesFolded(dir string, names []string) bool {
+	entries, _ := os.ReadDir(dir)
+	for _, e := range entries {
+		if !strings.EqualFold(e.Name(), names[0]) {
+			continue
+		}
+		if len(names) == 1 || e.IsDir() && liesFolded(filepath.Join(dir, e.Name()), names[1:]) {
+			return true
 		}
 	}
 	return false

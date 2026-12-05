@@ -49,7 +49,7 @@ func TestUpgradeDryRun(t *testing.T) {
 	if code := upgradeMain(wiki.NewWiki(), []string{"--dry-run"}, envOf(wk.Cfg.Data), &out, &errs); code != 0 {
 		t.Fatalf("exit %d: %s%s", code, out.String(), errs.String())
 	}
-	for _, want := range []string{"private/alice/ to spaces/~alice/ (alice's)", "groups/dev/ to spaces/dev/", "index.md"} {
+	for _, want := range []string{"private/alice/ to spaces/~/alice/ (alice's)", "groups/dev/ to spaces/dev/", "index.md"} {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("it doesn't say %q:\n%s", want, out.String())
 		}
@@ -103,17 +103,17 @@ func TestAnImportedEarlierWikiMovesAtItsFirstStart(t *testing.T) {
 	if format, err = wk.MoveToSpaces(format); err != nil || format != wiki.WikiFormat {
 		t.Fatalf("the first start: %d, %v", format, err)
 	}
-	if !wiki.Exists(filepath.Join(dst, "spaces", "~alice", "plan.md")) || !wiki.Exists(filepath.Join(dst, "spaces", "dev", "roadmap.md")) ||
+	if !wiki.Exists(filepath.Join(dst, "spaces", "~", "alice", "plan.md")) || !wiki.Exists(filepath.Join(dst, "spaces", "dev", "roadmap.md")) ||
 		wiki.Exists(filepath.Join(dst, "private")) {
 		t.Error("the folders aren't in spaces/")
 	}
-	if got := wikitest.FileText(t, filepath.Join(dst, "spaces", "~alice", "plan.md")); !strings.Contains(got, "(/spaces/~alice/_assets/p.png)") {
+	if got := wikitest.FileText(t, filepath.Join(dst, "spaces", "~", "alice", "plan.md")); !strings.Contains(got, "(/spaces/~alice/_assets/p.png)") {
 		t.Errorf("alice's plan: %q", got)
 	}
 	if got := wikitest.FileText(t, filepath.Join(dst, "index.md")); !strings.Contains(got, "[[spaces/dev/roadmap") {
 		t.Errorf("the home: %q", got)
 	}
-	if !wk.CanSee(wiki.AsUser("alice"), "spaces/~alice/plan") || wk.CanSee(wiki.AsUser("bob"), "spaces/~alice/plan") {
+	if !wk.CanSee(wiki.AsUser("alice"), "spaces/~/alice/plan") || wk.CanSee(wiki.AsUser("bob"), "spaces/~/alice/plan") {
 		t.Error("alice's plan isn't hers alone")
 	}
 }

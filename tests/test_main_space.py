@@ -114,9 +114,9 @@ def aimed(value):
     space's _assets/, her tasks the shared list secretlist's (the same
     ids), search's word for it, in:private, in:main."""
     if isinstance(value, str):
-        return (value.replace("spaces/~bob/../~alice", f"spaces/~bob/../../{FOLDER}")
+        return (value.replace("spaces/~/bob/../alice", f"spaces/~/bob/../../../{FOLDER}")
                 .replace("/spaces/~alice/_assets/", "/_assets/").replace("/spaces/%7Ealice/_assets/", "/_assets/")
-                .replace(layout.own("alice"), FOLDER).replace("spaces%2F~alice", FOLDER)
+                .replace(layout.own("alice"), FOLDER).replace("spaces%2F~%2Falice", FOLDER)
                 .replace("in:private", "in:main"))
     if isinstance(value, dict):
         return {k: aimed(v) for k, v in value.items()}
@@ -276,7 +276,7 @@ def test_every_user_reads_the_wikis_guide(client, git_wiki_dir, monkeypatch, mem
         assert GUIDE_WORD in client.get("/page/wiki-guide", headers=HOST).data.decode()
         assert GUIDE_WORD in mcp(client, who, "read_page", slug="wiki-guide")
         assert GUIDE_WORD in mcp(client, who, "read_guides")
-        assert GUIDE_WORD in mcp(client, who, "read_guides", slug=f"spaces/~{who}/")
+        assert GUIDE_WORD in mcp(client, who, "read_guides", slug=f"spaces/~/{who}/")
         assert GUIDE_WORD in instructions(client, who)
         assert "wiki-guide" not in client.get("/api/pages", headers=HOST).data.decode()
         assert "wiki-guide" not in client.get("/api/search", query_string={"q": "sentences"}, headers=HOST).data.decode()
@@ -374,8 +374,8 @@ def test_an_admin_outside_it_pulls_none_of_its_pages_into_the_guide(client, wiki
         elif door == "mcp":
             answer = mcp(client, "dana", "append_to_page", slug="wiki-guide", content=line, guides=guide_ids(client, "dana"))
         elif door == "rename":
-            assert client.post("/api/save/spaces/~dana/mine", data={"content": GUIDE + line}, headers=HOST).status_code == 200
-            resp = client.post("/rename/spaces/~dana/mine", data={"new_name": "claude", "confirmed": "claude"}, headers=HOST)
+            assert client.post("/api/save/spaces/~/dana/mine", data={"content": GUIDE + line}, headers=HOST).status_code == 200
+            resp = client.post("/rename/spaces/~/dana/mine", data={"new_name": "claude", "confirmed": "claude"}, headers=HOST)
             answer = (resp.status_code, resp.headers.get("Location"), resp.data.decode())
         else:
             # A version of the guide with the line, made by hand on disk: restoring it adds the line.
@@ -390,10 +390,10 @@ def test_an_admin_outside_it_pulls_none_of_its_pages_into_the_guide(client, wiki
         answers.append(str(answer).replace(slug, "SLUG"))
     assert answers[0] == answers[1]
     if door == "rename":   # without the line the rename is hers to make
-        assert client.post("/api/save/spaces/~dana/mine", data={"content": GUIDE}, headers=HOST).status_code == 200
+        assert client.post("/api/save/spaces/~/dana/mine", data={"content": GUIDE}, headers=HOST).status_code == 200
         yes = move_yes(client, layout.own("dana", "mine"), "claude")
         assert yes.startswith("claude#")
-        client.post("/rename/spaces/~dana/mine", data={"new_name": "claude", "confirmed": yes}, headers=HOST)
+        client.post("/rename/spaces/~/dana/mine", data={"new_name": "claude", "confirmed": yes}, headers=HOST)
         assert (wiki / "claude.md").read_text() == GUIDE
     for who in ("dana", "bob"):
         sign_in(client, who)
@@ -464,7 +464,7 @@ def test_all_tasks_settings_are_its_peoples(client, wiki):
     (wiki / layout.own("bob")).mkdir(parents=True, exist_ok=True)
     (wiki / layout.own("bob", "board.md")).write_text("# Board\n\n[[tasks: view=list]]\n")
     sign_in(client, "bob")
-    for path in ("/tasks", "/page/spaces/~bob/board", "/tasks?list=inbox"):
+    for path in ("/tasks", "/page/spaces/~/bob/board", "/tasks?list=inbox"):
         resp = client.get(path, headers=HOST)
         assert resp.status_code == 200 and f"{SECRET}tag" not in resp.data.decode(), path
     before = main_files(wiki)

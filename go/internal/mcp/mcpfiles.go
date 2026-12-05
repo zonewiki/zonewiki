@@ -176,8 +176,8 @@ func (tl *Tools) UploadFile(target string, user asker.Asker) (path, name string,
 			owner, name = p, m[1]
 		}
 	} else if m := wiki.PrivateUploadRE.FindStringSubmatch(target); m != nil {
-		// Its place as its path says it (the name as written: "Alice" is no one's folder here).
-		if p, ok := tl.wk.PlaceAt(m[1] + "/" + m[2]); ok && p.Theirs(tl.wk, user) {
+		// Its place as its address names it (the name as written: "~Alice" is no one's folder here).
+		if p, ok := tl.wk.PlaceAt(wiki.AddressedFolder(m[2])); ok && p.Theirs(tl.wk, user) {
 			owner, name = p, m[3]
 		}
 	} else if m := TaskUploadRE.FindStringSubmatch(target); m != nil {

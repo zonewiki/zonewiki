@@ -121,7 +121,7 @@ class TestExport:
         assert "hashes of their passwords" in r.stdout.decode()
         assert stat.S_IMODE(archive.stat().st_mode) == 0o600
         held = names(archive)
-        for name in ("wiki/.git/HEAD", "wiki/index.md", "wiki/garden/roses.md", "wiki/spaces/~alice/secret.md",
+        for name in ("wiki/.git/HEAD", "wiki/index.md", "wiki/garden/roses.md", "wiki/spaces/~/alice/secret.md",
                      "wiki/_assets/pic.bin", "wiki/.zone-format", "wiki/.zone/config"):
             assert name in held, name
         # Of .zone/, the settings file and who is in each space (the main
@@ -225,7 +225,7 @@ class TestImport:
             assert c.get("/page/garden/roses", headers=HOST).status_code == 302   # nobody is signed in
             assert login(c, "alice").status_code == 302
             assert b"Prune in March" in c.get("/page/garden/roses", headers=HOST).data
-            assert b"Only Alice" in c.get("/page/spaces/~alice/secret", headers=HOST).data
+            assert b"Only Alice" in c.get("/page/spaces/~/alice/secret", headers=HOST).data
             assert b"Water the roses" in c.get("/api/tasks", headers=HOST).data
             assert c.get("/history/garden/roses", headers=HOST).status_code == 200
             mcp = c.post("/mcp", headers={**HOST, "Authorization": "Bearer alice-token"}, json={
@@ -234,7 +234,7 @@ class TestImport:
             assert mcp.status_code == 200 and b"Prune in March" in mcp.data
             assert login(c, "bob").status_code == 302
             assert b"Prune in March" in c.get("/page/garden/roses", headers=HOST).data
-            private = c.get("/page/spaces/~alice/secret", headers=HOST)
+            private = c.get("/page/spaces/~/alice/secret", headers=HOST)
             assert private.status_code in (403, 404) and b"Only Alice" not in private.data
 
     def test_from_stdin(self, source, out):

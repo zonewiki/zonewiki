@@ -10,8 +10,8 @@ import (
 func TestWhoSeesAPageInWords(t *testing.T) {
 	t.Parallel()
 	wk := wikitest.New(t, nil)
-	slugs := []string{"notes/x", "index", "spaces/~alice/x", "spaces/~alice/index", "Spaces/~Alice/x", "spaces/~bob/../~alice/x",
-		"spaces/~bob/x", "spaces/~zed/x", "spaces/~x", "private", "spaces/dev/x", "spaces/dev/index", "Spaces/Dev/x",
+	slugs := []string{"notes/x", "index", "spaces/~/alice/x", "spaces/~/alice/index", "Spaces/~/Alice/x", "spaces/~/bob/../alice/x",
+		"spaces/~/bob/x", "spaces/~/zed/x", "spaces/~/x", "private", "spaces/dev/x", "spaces/dev/index", "Spaces/Dev/x",
 		"spaces/ops/../dev/x", "spaces/ops/x", "spaces/nobody/x", "spaces/Not_A_Group/x", "spaces/x", "groups", "spaces/alice/x",
 		"private/alice/x", "groups/dev/x",
 		"_tasks/files/t1/_assets/a.png"}
@@ -22,13 +22,13 @@ func TestWhoSeesAPageInWords(t *testing.T) {
 	}
 
 	wikitest.WithGroups(t, wk, nil, "alice:dev", "bob:ops", "carol:dev")
-	const alices, devs = "\nseen by: only alice (a private page, in spaces/~alice/)",
+	const alices, devs = "\nseen by: only alice (a private page, in spaces/~/alice/)",
 		"\nseen by: the space dev (@dev: alice and carol; its folder is spaces/dev/). Not for a page or task outside the space"
 	const devTitle = "@dev: alice and carol see this page"
 	want := map[string][2]string{
-		"spaces/~alice/x": {alices, ""}, "spaces/~alice/index": {alices, ""}, "Spaces/~Alice/x": {alices, ""},
-		"spaces/~bob/../~alice/x": {alices, ""},
-		"spaces/~bob/x":           {"\nseen by: only bob (a private page, in spaces/~bob/)", ""},
+		"spaces/~/alice/x": {alices, ""}, "spaces/~/alice/index": {alices, ""}, "Spaces/~/Alice/x": {alices, ""},
+		"spaces/~/bob/../alice/x": {alices, ""},
+		"spaces/~/bob/x":          {"\nseen by: only bob (a private page, in spaces/~/bob/)", ""},
 		"spaces/dev/x":            {devs, devTitle}, "spaces/dev/index": {devs, devTitle}, "Spaces/Dev/x": {devs, devTitle},
 		"spaces/ops/../dev/x": {devs, devTitle},
 		"spaces/ops/x": {"\nseen by: the space ops (@ops: bob; its folder is spaces/ops/). Not for a page or task outside the space",

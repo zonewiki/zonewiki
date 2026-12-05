@@ -291,7 +291,7 @@ class TestAnotherUsersPrivatePage:
     def test_answers_dont_tell_it_exists(self, client, wiki, door, bobs):
         """The same answer as for a page that isn't there."""
         if door == "browser":
-            for url in ("/delete/spaces/~bob/diary", "/rename/spaces/~bob/diary", f"/restore/spaces/~bob/diary/{bobs}"):
+            for url in ("/delete/spaces/~/bob/diary", "/rename/spaces/~/bob/diary", f"/restore/spaces/~/bob/diary/{bobs}"):
                 assert client.post(url, data={"new_name": "x"}, headers=HOST).status_code == 404, url
         else:
             text, _ = mcp(client, "delete_page", "alice-token", slug=layout.own("bob", "diary"))
@@ -1388,7 +1388,7 @@ class TestUndoAnothersTasks:
     def test_who_doesnt_see_them_all_finds_no_change(self, client, wiki, door):
         self.sign_in(client, "alice")
         t = new_task(client, title="Alice's own")                         # her Inbox: private
-        assert all_tasks(wiki)[t["id"]]["file"].startswith("spaces/~alice/")
+        assert all_tasks(wiki)[t["id"]]["file"].startswith("spaces/~/alice/")
         put_task(client, t["id"], title="Alice's own, renamed")
         hers = head(wiki)
         self.sign_in(client, "bob")

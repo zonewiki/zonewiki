@@ -33,7 +33,7 @@ func sharingChanges(wk *wiki.Wiki) string {
 }
 
 // In sharing mode the past from before spaces/ (private/alice/…) is judged
-// as the path it became too: a page now at spaces/~alice/diary tagged
+// as the path it became too: a page now at spaces/~/alice/diary tagged
 // #noshare hides its commits from before, and a folder noshare names in
 // spaces/ hides what its old folder's history holds (Deleted Pages, a
 // past page, Changes).
@@ -41,11 +41,11 @@ func TestSharingModeJudgesThePastAsWhatItBecame(t *testing.T) {
 	t.Parallel()
 	wk := wikitest.OldLayout(t)
 	wk.Settings().NoshareTags = map[string]bool{"noshare": true}
-	p := write(t, wk, "spaces/~alice/diary.md", "---\ntags: [noshare]\n---\n# Diary\n\nfirst\nsecond\n")
-	if err := wk.GitCommit("alice", "Tag spaces/~alice/diary", p); err != nil {
+	p := write(t, wk, "spaces/~/alice/diary.md", "---\ntags: [noshare]\n---\n# Diary\n\nfirst\nsecond\n")
+	if err := wk.GitCommit("alice", "Tag spaces/~/alice/diary", p); err != nil {
 		t.Fatal(err)
 	}
-	if all := sharingChanges(wk); strings.Contains(all, "spaces/~alice/diary") || strings.Contains(all, "private/alice/diary") {
+	if all := sharingChanges(wk); strings.Contains(all, "spaces/~/alice/diary") || strings.Contains(all, "private/alice/diary") {
 		t.Errorf("the #noshare page's commits, from before spaces/ too, in sharing mode: %q", all)
 	}
 

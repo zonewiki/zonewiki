@@ -25,7 +25,7 @@ func TestWhereAnEmbedsSettingsGo(t *testing.T) {
 	if at := web(wk).embedSettingsFor(alice, onPage, "notes", wiki.ListInfo{}, false); at == nil || !at.Embed || at.Page != "notes" || at.Index != 0 || at.Raw != "view=open" || at.List != "" {
 		t.Errorf("an embed on a page she may write: %+v", at)
 	}
-	if at := web(wk).embedSettingsFor(alice, onPage, "spaces/~bob/notes", wiki.ListInfo{}, false); at != nil {
+	if at := web(wk).embedSettingsFor(alice, onPage, "spaces/~/bob/notes", wiki.ListInfo{}, false); at != nil {
 		t.Errorf("an embed on a page she may not write: %+v", at)
 	}
 	all := embed("view=open", -1)
@@ -43,11 +43,11 @@ func TestWhereAnEmbedsSettingsGo(t *testing.T) {
 	if !ok {
 		t.Fatal("no list gifts")
 	}
-	at := web(wk).embedSettingsFor(alice, embed("list=gifts", 0), "spaces/~bob/notes", gifts, true)
+	at := web(wk).embedSettingsFor(alice, embed("list=gifts", 0), "spaces/~/bob/notes", gifts, true)
 	if at == nil || at.Embed || at.Index != -1 || at.List != gifts.Ref || !at.Home {
 		t.Errorf("her own list, on a page she may not write: %+v", at)
 	}
-	if at := web(wk).embedSettingsFor(bob, embed("list=gifts", 0), "spaces/~alice/notes", gifts, true); at != nil {
+	if at := web(wk).embedSettingsFor(bob, embed("list=gifts", 0), "spaces/~/alice/notes", gifts, true); at != nil {
 		t.Errorf("her list for bob: %+v", at)
 	}
 }

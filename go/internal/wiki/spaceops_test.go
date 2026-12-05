@@ -774,7 +774,7 @@ func TestTakingEveryoneOutOfTheMainSpaceSaysHowManyPages(t *testing.T) {
 	t.Parallel()
 	wk := opsWiki(t)
 	writeSpace(t, wk, mainSpaceFile, "members = everyone:writes, admins:owns\n")
-	for _, rel := range []string{"index.md", "notes/a.md", "notes/b.md", "spaces/~bob/mine.md"} {
+	for _, rel := range []string{"index.md", "notes/a.md", "notes/b.md", "spaces/~/bob/mine.md"} {
 		writeTestPage(t, wk, rel)
 	}
 	var ask *AskError

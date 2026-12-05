@@ -4,7 +4,7 @@
 // The move into spaces/ (The move into spaces/ in docs/spec/deployment.md):
 // before spaces/, a user's pages were kept in private/<user>/ and a group's
 // in groups/<group>/. A start of a wiki with users in that layout moves
-// each such folder to its place in spaces/ (spaces/~<user>/,
+// each such folder to its place in spaces/ (spaces/~/<user>/,
 // spaces/<group>/) with all that is in it, re-points the links to its
 // pages as a rename does and the links to its files, follows it with what
 // .zone/ keeps by a page's path, and commits it in two commits by
@@ -96,7 +96,8 @@ type spacesMove struct {
 }
 
 // folderMove: a user's or a group's folder, where it was (From,
-// "private/alice") and its place in spaces/ (To, "spaces/~alice"); User:
+// "private/alice") and its place in spaces/ (To, "spaces/~/alice"); User:
+
 // the name of a user's folder, "" for a group's.
 type folderMove struct {
 	From string `json:"from"`
@@ -512,10 +513,18 @@ func (wk *Wiki) spacesEntries() (entries []string) {
 		}
 		inside, _ := os.ReadDir(dir)
 		for _, e := range inside {
-			if emptyFolder(filepath.Join(dir, e.Name())) {
-				continue
+			switch {
+			case emptyFolder(filepath.Join(dir, e.Name())):
+			case e.IsDir() && usersEntry(e.Name()):
+				users, _ := os.ReadDir(filepath.Join(dir, e.Name()))
+				for _, u := range users {
+					if !emptyFolder(filepath.Join(dir, e.Name(), u.Name())) {
+						entries = append(entries, top.Name()+"/"+e.Name()+"/"+u.Name())
+					}
+				}
+			default:
+				entries = append(entries, top.Name()+"/"+e.Name())
 			}
-			entries = append(entries, top.Name()+"/"+e.Name())
 		}
 	}
 	return entries
@@ -527,24 +536,25 @@ func (wk *Wiki) spacesEntries() (entries []string) {
 // file is there, and nothing else anyone's: no list is guessed from a
 // group's name, as a folder in spaces/ without a file is no one's.
 func (wk *Wiki) whoseNow(s *Settings, e string) string {
-	_, name, _ := strings.Cut(strings.ToLower(e), "/")
-	user, mine := strings.CutPrefix(name, "~")
-	switch {
+	low := strings.ToLower(e)
+	user, mine := folderUser(low)
+	_, name, _ := strings.Cut(low, "/")
+	switch made := !mine && spaceName(name); {
 	case mine && s.Users[user] != nil:
 		return "(" + user + "'s)"
-	case !mine && spaceName(name) && Exists(wk.StatePath(spaceFilesDir, name)):
+	case made && Exists(wk.StatePath(spaceFilesDir, name)):
 		return "(the space " + name + "'s, whom " + spaceFileName(name) + " takes in)"
-	case !mine && spaceName(name):
+	case made:
 		return "(no space's file: seen by no one until an admin says who is in it)"
 	}
 	return "(seen by no one)"
 }
 
-// placeShaped: e (spaces/<name>) is a folder's path a user's or a group's
-// folder can have.
+// placeShaped: e (spaces/~/<name>, spaces/<name>) is a folder's path a
+// user's or a group's folder can have.
 func placeShaped(e string) bool {
+	user, mine := folderUser(e)
 	_, name, _ := strings.Cut(e, "/")
-	user, mine := strings.CutPrefix(name, "~")
 	return mine && UserNameRE.MatchString(user) || !mine && GroupNameRE.MatchString(name)
 }
 
@@ -694,7 +704,7 @@ func (wk *Wiki) readSpacesJournal() (*spacesMove, error) {
 	if err != nil {
 		return nil, fmt.Errorf("%s, what a start that moved private/ and groups/ into spaces/ began, can't be read (%v), nor the one before it. "+
 			"Copy the wiki's folder first (cp -a), and use no git clean, reset or checkout: what moved is only on disk. Then, for each file git status "+
-			"lists as deleted in private/<user>/ or groups/<group>/, move it back from the same path below spaces/~<user>/ or spaces/<group>/ "+
+			"lists as deleted in private/<user>/ or groups/<group>/, move it back from the same path below "+UserFolder("<user>")+"/ or "+SpaceFolder("<group>")+"/ "+
 			"(what the users had there before stays: git doesn't list it as deleted); for each page git status shows as changed, git diff shows "+
 			"the move's re-pointed links beside anyone's edits: take back the move's lines alone. Then remove the file and start again", wk.spacesJournal(), err)
 	}
@@ -712,7 +722,7 @@ func (wk *Wiki) readJournalFile(path string) (*spacesMove, error) {
 	m := &spacesMove{}
 	err = json.Unmarshal(b, m)
 	for _, f := range m.Folders {
-		named := (InUserFolder(f.To) || InSpaceFolder(f.To)) && strings.Count(f.To, "/") == 1 && filepath.IsLocal(f.From)
+		named := placeFolderShaped(f.To) && filepath.IsLocal(f.From)
 		if err == nil && !named {
 			err = fmt.Errorf("it moves %q to %q", f.From, f.To)
 		}

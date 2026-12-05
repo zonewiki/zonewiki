@@ -34,7 +34,7 @@ func moveWiki(t *testing.T) *Wiki {
 	writeSpace(t, wk, "owned", "members = alice:owns\n")
 	writeSpace(t, wk, "written", "members = alice:writes, carol:owns\n")
 	writeSpace(t, wk, "twin", "title = Twin team\nmembers = @dev:owns\n")
-	for _, f := range []string{"", "spaces/~alice/", "spaces/dev/", "spaces/ops/", "spaces/far/", "spaces/owned/",
+	for _, f := range []string{"", "spaces/~/alice/", "spaces/dev/", "spaces/ops/", "spaces/far/", "spaces/owned/",
 		"spaces/written/", "spaces/twin/", "spaces/nobody/"} {
 		writeTestPage(t, wk, f+"x.md")
 	}
@@ -80,7 +80,7 @@ func TestAMoveBetweenSpacesIsAskedOfWhoWritesInBoth(t *testing.T) {
 	t.Parallel()
 	wk := moveWiki(t)
 	alice := AsUser("alice")
-	mine := []string{"", "spaces/~alice/", "spaces/dev/", "spaces/ops/", "spaces/owned/", "spaces/written/", "spaces/twin/"}
+	mine := []string{"", "spaces/~/alice/", "spaces/dev/", "spaces/ops/", "spaces/owned/", "spaces/written/", "spaces/twin/"}
 	for _, from := range mine {
 		for _, to := range mine {
 			_, _, err := wk.CheckRename(alice, from+"x", to+"y", "")
@@ -99,7 +99,7 @@ func TestAMoveBetweenSpacesIsAskedOfWhoWritesInBoth(t *testing.T) {
 	notThere := func(err error, name string) string { return strings.ReplaceAll(err.Error(), name, "NAME") }
 	for _, from := range mine {
 		_, _, gone := wk.CheckRename(alice, from+"x", "spaces/gone/y", yesTo(wk, alice, from+"x", "spaces/gone/y"))
-		for _, to := range []string{"spaces/far/", "spaces/nobody/", "spaces/~bob/"} {
+		for _, to := range []string{"spaces/far/", "spaces/nobody/", "spaces/~/bob/"} {
 			_, _, err := wk.CheckRename(alice, from+"x", to+"y", yesTo(wk, alice, from+"x", to+"y"))
 			if _, ok := asked(err); err == nil || ok {
 				t.Errorf("%sx → %sy: %v", from, to, err)
@@ -111,7 +111,7 @@ func TestAMoveBetweenSpacesIsAskedOfWhoWritesInBoth(t *testing.T) {
 		}
 	}
 	_, _, gone := wk.CheckRename(alice, "spaces/gone/x", "y", yesTo(wk, alice, "spaces/gone/x", "y"))
-	for _, from := range []string{"spaces/far/", "spaces/nobody/", "spaces/~bob/"} {
+	for _, from := range []string{"spaces/far/", "spaces/nobody/", "spaces/~/bob/"} {
 		_, _, err := wk.CheckRename(alice, from+"x", "y", yesTo(wk, alice, from+"x", "y"))
 		if err == nil || notThere(err, from) != notThere(gone, "spaces/gone/") {
 			t.Errorf("%sx → y: %v, not %v", from, err, gone)
@@ -136,11 +136,11 @@ func TestAnAdminHasNoSayOfTheirOwn(t *testing.T) {
 		}
 	}
 	for _, who := range []string{"dana", "erin"} {
-		_, _, err := wk.CheckRename(AsUser(who), "x", "spaces/~"+who+"/x", "")
+		_, _, err := wk.CheckRename(AsUser(who), "x", UserFolder(who)+"/x", "")
 		if q, ok := asked(err); !ok || !strings.Contains(q, "will no longer see “x”") {
 			t.Errorf("%s: x → own: %v", who, err)
 		}
-		if _, _, err := wk.CheckRename(AsUser(who), "x", "spaces/~"+who+"/x", yesTo(wk, AsUser(who), "x", "spaces/~"+who+"/x")); err != nil {
+		if _, _, err := wk.CheckRename(AsUser(who), "x", UserFolder(who)+"/x", yesTo(wk, AsUser(who), "x", UserFolder(who)+"/x")); err != nil {
 			t.Errorf("%s: x → own, asked: %v", who, err)
 		}
 	}
@@ -174,7 +174,7 @@ func TestWhoChangesNothingMovesNothing(t *testing.T) {
 	if err == nil || strings.ReplaceAll(err.Error(), "ops", "gone") != gone.Error() {
 		t.Errorf("ops → dev, given dev alone: %v, not %v", err, gone)
 	}
-	for _, to := range []string{"spaces/~alice/x", "spaces/far/x"} { // given the main space too, which is no other space
+	for _, to := range []string{"spaces/~/alice/x", "spaces/far/x"} { // given the main space too, which is no other space
 		if _, _, err := wk.CheckRename(onlyDev, "spaces/dev/x", to, yesTo(wk, onlyDev, "spaces/dev/x", to)); err == nil {
 			t.Errorf("dev → %s, given dev alone", to)
 		}
@@ -206,16 +206,16 @@ func TestTheQuestionSaysWhoGainsAndWhoLoses(t *testing.T) {
 		{"x", "spaces/dev/y", "bob, dana and erin will no longer see “x”, moved out of the main space: in dev, @dev sees it."},
 		{"spaces/dev/x", "spaces/ops/y", "carol and vera will no longer see “spaces/dev/x”, moved out of dev, and bob will: in ops, @ops sees it."},
 		{"spaces/dev/x", "spaces/twin/y", "“spaces/dev/x” moves to Twin team, and the same people see it there: @dev sees it, as @dev sees it now."},
-		{"spaces/written/x", "spaces/~alice/y", "carol will no longer see “spaces/written/x”, moved out of written: in the personal space of alice, alice sees it."},
-		{"spaces/~alice/x", "spaces/written/y", "New to it: carol."},
-		{"spaces/~alice/x", "spaces/written/y", "will be seen by alice and carol (written). Now alice sees it."},
+		{"spaces/written/x", "spaces/~/alice/y", "carol will no longer see “spaces/written/x”, moved out of written: in the personal space of alice, alice sees it."},
+		{"spaces/~/alice/x", "spaces/written/y", "New to it: carol."},
+		{"spaces/~/alice/x", "spaces/written/y", "will be seen by alice and carol (written). Now alice sees it."},
 	} {
 		if got := ask(c.from, c.to); !strings.Contains(got, c.want) {
 			t.Errorf("%s → %s: %q, not %q", c.from, c.to, got, c.want)
 		}
 	}
 	// A viewer is among the people: vera, in dev, loses it too.
-	if got := ask("spaces/dev/x", "spaces/~alice/y"); !strings.HasPrefix(got, "carol and vera will no longer see") {
+	if got := ask("spaces/dev/x", "spaces/~/alice/y"); !strings.HasPrefix(got, "carol and vera will no longer see") {
 		t.Errorf("dev → alice's: %q", got)
 	}
 	writeTestPage(t, wk, "spaces/dev/f/a.md")
@@ -235,7 +235,7 @@ func TestTheQuestionSaysWhoGainsAndWhoLoses(t *testing.T) {
 	for i := range 9 {
 		wk.Settings().Users["user"+string(rune('a'+i))] = &User{Name: "user" + string(rune('a'+i))}
 	}
-	if got := ask("x", "spaces/~alice/y"); !strings.HasPrefix(got, "14 people will no longer see “x”") {
+	if got := ask("x", "spaces/~/alice/y"); !strings.HasPrefix(got, "14 people will no longer see “x”") {
 		t.Errorf("many: %q", got)
 	}
 }
@@ -281,7 +281,7 @@ func TestAMoveKeepsAGuidesRule(t *testing.T) {
 	writeTestPage(t, wk, "docs/a.md")
 	alice := AsUser("alice")
 	for _, m := range [][2]string{{GuideSlug, "old-guide"}, {"x", "AGENTS"}, {"x", "notes/CLAUDE"}, {"spaces/dev/x", "spaces/dev/AGENTS"},
-		{"spaces/~alice/x", "AGENTS"}, {"docs/AGENTS", "spaces/~alice/AGENTS"}, {"x", "spaces/dev/AGENTS"}} {
+		{"spaces/~/alice/x", "AGENTS"}, {"docs/AGENTS", "spaces/~/alice/AGENTS"}, {"x", "spaces/dev/AGENTS"}} {
 		if _, _, err := wk.CheckRename(alice, m[0], m[1], yesTo(wk, alice, m[0], m[1])); err == nil {
 			t.Errorf("alice: %s → %s", m[0], m[1])
 		}
@@ -290,7 +290,7 @@ func TestAMoveKeepsAGuidesRule(t *testing.T) {
 		t.Error("alice moved a folder with the main space's guide")
 	}
 	// Her own personal space's guide is hers alone, and a space she owns hers to write.
-	if _, _, err := wk.CheckRename(alice, "spaces/~alice/x", "spaces/~alice/AGENTS", ""); err != nil {
+	if _, _, err := wk.CheckRename(alice, "spaces/~/alice/x", "spaces/~/alice/AGENTS", ""); err != nil {
 		t.Errorf("alice: her own guide: %v", err)
 	}
 	if _, _, err := wk.CheckRename(alice, "x", "spaces/owned/AGENTS", ""); err == nil {
@@ -315,7 +315,7 @@ func TestAFolderMoveSaysNothingOfWhatItDoesntSee(t *testing.T) {
 	wk := moveWiki(t)
 	erin := AsUser("erin")
 	_, gone := wk.CheckFolderMove(erin, "spaces/gone", "f", folderYes(wk, erin, "spaces/gone", "f"))
-	for _, f := range []string{"spaces/far", "spaces/nobody", "spaces/~alice"} {
+	for _, f := range []string{"spaces/far", "spaces/nobody", "spaces/~/alice"} {
 		_, err := wk.CheckFolderMove(erin, f, "f", folderYes(wk, erin, f, "f"))
 		if err == nil || strings.ReplaceAll(err.Error(), f, "spaces/gone") != gone.Error() {
 			t.Errorf("erin moves %s: %v, not %v", f, err, gone)
@@ -334,16 +334,16 @@ func TestAMoveToAndFromANarrowedMainSpace(t *testing.T) {
 	wk := moveWiki(t)
 	writeSpace(t, wk, mainSpaceFile, "members = alice, carol:owns\n")
 	erin := AsUser("erin")
-	_, _, err := wk.CheckRename(erin, "spaces/~erin/x", "y", yesTo(wk, erin, "spaces/~erin/x", "y"))
+	_, _, err := wk.CheckRename(erin, "spaces/~/erin/x", "y", yesTo(wk, erin, "spaces/~/erin/x", "y"))
 	if err == nil || strings.Contains(err.Error(), "alice") || strings.Contains(err.Error(), "carol") {
 		t.Errorf("erin into the main space: %v", err)
 	}
-	writeTestPage(t, wk, "spaces/~erin/x.md")
-	if _, _, err := wk.CheckRename(erin, "spaces/~erin/x", "y", yesTo(wk, erin, "spaces/~erin/x", "y")); err == nil {
+	writeTestPage(t, wk, "spaces/~/erin/x.md")
+	if _, _, err := wk.CheckRename(erin, "spaces/~/erin/x", "y", yesTo(wk, erin, "spaces/~/erin/x", "y")); err == nil {
 		t.Error("erin moved a page into a main space she isn't in")
 	}
-	_, _, err = wk.CheckRename(erin, "x", "spaces/~erin/y", yesTo(wk, erin, "x", "spaces/~erin/y"))
-	_, _, gone := wk.CheckRename(erin, "gone", "spaces/~erin/y", yesTo(wk, erin, "gone", "spaces/~erin/y"))
+	_, _, err = wk.CheckRename(erin, "x", "spaces/~/erin/y", yesTo(wk, erin, "x", "spaces/~/erin/y"))
+	_, _, gone := wk.CheckRename(erin, "gone", "spaces/~/erin/y", yesTo(wk, erin, "gone", "spaces/~/erin/y"))
 	if err == nil || strings.ReplaceAll(err.Error(), `"x"`, `"gone"`) != gone.Error() {
 		t.Errorf("erin out of the main space: %v, not %v", err, gone)
 	}
@@ -447,7 +447,7 @@ func crowdWiki(t *testing.T) *Wiki {
 	}
 	withGroups(t, wk, nil, users...)
 	writeSpace(t, wk, "big", "members = alice:owns, u01, u02, u03, u04, u05, u06, u07, u08, u09\n")
-	writeTestPage(t, wk, "spaces/~alice/x.md")
+	writeTestPage(t, wk, "spaces/~/alice/x.md")
 	return wk
 }
 
@@ -459,15 +459,15 @@ func TestAYesGoesStaleWhenOneOfManyIsSwapped(t *testing.T) {
 	t.Parallel()
 	wk := crowdWiki(t)
 	alice := AsUser("alice")
-	yes := yesTo(wk, alice, "spaces/~alice/x", "spaces/big/x")
+	yes := yesTo(wk, alice, "spaces/~/alice/x", "spaces/big/x")
 	if yes == "" {
 		t.Fatal("~alice → big: not asked")
 	}
 	writeSpace(t, wk, "big", "members = alice:owns, u01, u02, u03, u04, u05, u06, u07, u08, u10\n")
-	if _, _, err := wk.CheckRename(alice, "spaces/~alice/x", "spaces/big/x", yes); err == nil {
+	if _, _, err := wk.CheckRename(alice, "spaces/~/alice/x", "spaces/big/x", yes); err == nil {
 		t.Error("u09 swapped for u10 since the question: the old yes still moves the page")
 	}
-	if _, _, err := wk.CheckRename(alice, "spaces/~alice/x", "spaces/big/x", yesTo(wk, alice, "spaces/~alice/x", "spaces/big/x")); err != nil {
+	if _, _, err := wk.CheckRename(alice, "spaces/~/alice/x", "spaces/big/x", yesTo(wk, alice, "spaces/~/alice/x", "spaces/big/x")); err != nil {
 		t.Errorf("the yes to the new question: %v", err)
 	}
 }
@@ -479,14 +479,14 @@ func TestAYesGoesStaleWhenAGroupsMemberIsSwapped(t *testing.T) {
 	alice := AsUser("alice")
 	wk.Settings().Users["alice"].Groups = []string{"crowd"}
 	wk.Settings().JoinGroups()
-	yes := yesTo(wk, alice, "spaces/~alice/x", "spaces/crowd/x")
+	yes := yesTo(wk, alice, "spaces/~/alice/x", "spaces/crowd/x")
 	if yes == "" {
 		t.Fatal("~alice → crowd: not asked")
 	}
 	s := wk.Settings()
 	s.Users["u10"].Groups, s.Users["u11"].Groups = nil, []string{"crowd"}
 	s.JoinGroups()
-	if _, _, err := wk.CheckRename(alice, "spaces/~alice/x", "spaces/crowd/x", yes); err == nil {
+	if _, _, err := wk.CheckRename(alice, "spaces/~/alice/x", "spaces/crowd/x", yes); err == nil {
 		t.Error("u10 swapped for u11 in crowd since the question: the old yes still moves the page")
 	}
 }
@@ -499,17 +499,17 @@ func TestAFolderYesGoesStaleWhenAPageIsSwapped(t *testing.T) {
 	wk := crowdWiki(t)
 	alice := AsUser("alice")
 	for _, p := range []string{"a", "b", "c"} {
-		writeTestPage(t, wk, "spaces/~alice/f/"+p+".md")
+		writeTestPage(t, wk, "spaces/~/alice/f/"+p+".md")
 	}
-	yes := folderYes(wk, alice, "spaces/~alice/f", "spaces/big/f")
+	yes := folderYes(wk, alice, "spaces/~/alice/f", "spaces/big/f")
 	if yes == "" {
 		t.Fatal("~alice/f → big: not asked")
 	}
-	if err := os.Remove(filepath.Join(wk.Cfg.Data, "spaces/~alice/f/c.md")); err != nil {
+	if err := os.Remove(filepath.Join(wk.Cfg.Data, "spaces/~/alice/f/c.md")); err != nil {
 		t.Fatal(err)
 	}
-	writeTestPage(t, wk, "spaces/~alice/f/secret.md")
-	if _, err := wk.CheckFolderMove(alice, "spaces/~alice/f", "spaces/big/f", yes); err == nil {
+	writeTestPage(t, wk, "spaces/~/alice/f/secret.md")
+	if _, err := wk.CheckFolderMove(alice, "spaces/~/alice/f", "spaces/big/f", yes); err == nil {
 		t.Error("c swapped for secret since the question: the old yes still moves secret")
 	}
 }
@@ -522,14 +522,14 @@ func TestAYesGoesStaleWhenARoleChanges(t *testing.T) {
 	wk := testWiki(t, nil)
 	withGroups(t, wk, nil, "alice", "bob")
 	writeSpace(t, wk, "two", "members = alice:owns, bob:writes\n")
-	writeTestPage(t, wk, "spaces/~alice/x.md")
+	writeTestPage(t, wk, "spaces/~/alice/x.md")
 	alice := AsUser("alice")
-	yes := yesTo(wk, alice, "spaces/~alice/x", "spaces/two/x")
+	yes := yesTo(wk, alice, "spaces/~/alice/x", "spaces/two/x")
 	if yes == "" {
 		t.Fatal("~alice → two: not asked")
 	}
 	writeSpace(t, wk, "two", "members = alice:owns, bob:owns\n")
-	if _, _, err := wk.CheckRename(alice, "spaces/~alice/x", "spaces/two/x", yes); err == nil {
+	if _, _, err := wk.CheckRename(alice, "spaces/~/alice/x", "spaces/two/x", yes); err == nil {
 		t.Error("bob writes → owns since the question: the old yes still moves the page")
 	}
 }
@@ -564,7 +564,7 @@ func linkWiki(t *testing.T) (*Wiki, map[string]string) {
 	for _, f := range []string{"dev", "ops", "far", "owned", "~alice", ""} {
 		rel := "links.md"
 		if f != "" {
-			rel = "spaces/" + f + "/links.md"
+			rel = AddressedFolder(f) + "/links.md"
 		}
 		files[f] = filepath.Join(wk.Cfg.Data, filepath.FromSlash(rel))
 		if err := os.WriteFile(files[f], []byte(linkText), 0o666); err != nil {
@@ -700,14 +700,14 @@ func TestANotesMoveRepointsLinksOnlyInTheSpaceItGoesTo(t *testing.T) {
 	for _, appendIt := range []bool{false, true} {
 		wk := moveWiki(t)
 		alice := AsUser("alice")
-		note := "spaces/~alice/2026-12-01_10-00-00_idea"
+		note := "spaces/~/alice/2026-12-01_10-00-00_idea"
 		writeTestPage(t, wk, note+".md")
 		text := "# Links\n\nSee [[" + note + "]].\n"
 		files := map[string]string{}
 		for _, f := range []string{"ops", "far", "dev", ""} {
 			rel := "links.md"
 			if f != "" {
-				rel = "spaces/" + f + "/links.md"
+				rel = AddressedFolder(f) + "/links.md"
 			}
 			files[f] = filepath.Join(wk.Cfg.Data, filepath.FromSlash(rel))
 			if err := os.WriteFile(files[f], []byte(text), 0o666); err != nil {
@@ -796,7 +796,7 @@ func TestAMoveRepointsTheMoversOwnLinks(t *testing.T) {
 	}
 	wk := moveWiki(t)
 	alice := AsUser("alice")
-	mine := filepath.Join(wk.Cfg.Data, "spaces/~alice/mine.md")
+	mine := filepath.Join(wk.Cfg.Data, "spaces/~/alice/mine.md")
 	if err := os.WriteFile(mine, []byte("See [[x]].\n"), 0o666); err != nil {
 		t.Fatal(err)
 	}
@@ -1002,7 +1002,7 @@ func placeLinks(t *testing.T, wk *Wiki, target string, places ...string) map[str
 	for _, f := range places {
 		rel := "links.md"
 		if f != "" {
-			rel = "spaces/" + f + "/links.md"
+			rel = AddressedFolder(f) + "/links.md"
 		}
 		files[f] = filepath.Join(wk.Cfg.Data, filepath.FromSlash(rel))
 		_ = os.MkdirAll(filepath.Dir(files[f]), 0o777)
@@ -1101,13 +1101,13 @@ func TestARenameCommitsOthersDraftsOnlyOfWhatItWrites(t *testing.T) {
 		t.Fatalf("not all committed: %s", r.Stdout)
 	}
 	files := placeLinks(t, wk, "x", "~alice")
-	other := filepath.Join(wk.Cfg.Data, "spaces/~alice/other.md")
-	writeTestPage(t, wk, "spaces/~alice/other.md")
+	other := filepath.Join(wk.Cfg.Data, "spaces/~/alice/other.md")
+	writeTestPage(t, wk, "spaces/~/alice/other.md")
 	writeTestPage(t, wk, "spaces/dev/loose.md")
 	for _, p := range []string{files["~alice"], other} {
 		wk.NoteDraft(p, "alice")
 	}
-	t.Cleanup(func() { wk.ForgetDrafts("spaces/~alice/links.md", "spaces/~alice/other.md") })
+	t.Cleanup(func() { wk.ForgetDrafts("spaces/~/alice/links.md", "spaces/~/alice/other.md") })
 	var taskFile string
 	for _, f := range wk.TaskFiles.Files(wk.TaskFiles.EveryOwner()) {
 		if strings.Contains(fileText(t, f.Path), "See [[x]]") {
@@ -1124,7 +1124,7 @@ func TestARenameCommitsOthersDraftsOnlyOfWhatItWrites(t *testing.T) {
 		t.Fatalf("her page's link didn't follow: %q", got)
 	}
 	log := wk.RunGit("log", "--format=%an: %s", "--name-only").Stdout
-	if !strings.Contains(log, "alice: Save spaces/~alice/links\n\nspaces/~alice/links.md") {
+	if !strings.Contains(log, "alice: Save spaces/~/alice/links\n\nspaces/~/alice/links.md") {
 		t.Errorf("her draft of the page whose link follows isn't committed first, as hers:\n%s", log)
 	}
 	if got := strings.TrimSpace(wk.RunGit("log", "--format=%an", "--", taskFile).Stdout); got != "Zonewiki\nalice\nalice" {
@@ -1134,7 +1134,7 @@ func TestARenameCommitsOthersDraftsOnlyOfWhatItWrites(t *testing.T) {
 	for _, f := range wk.GitUncommittedFiles() {
 		left[f.Filepath] = true
 	}
-	if !left["spaces/~alice/other.md"] || !left["spaces/dev/loose.md"] || len(left) != 2 {
+	if !left["spaces/~/alice/other.md"] || !left["spaces/dev/loose.md"] || len(left) != 2 {
 		t.Errorf("left uncommitted: %v; want her other draft and dev's loose file alone", left)
 	}
 }
@@ -1185,7 +1185,7 @@ func TestUndoOfARenameTellsNothingOfHiddenLinks(t *testing.T) {
 	if said[0] != said[1] {
 		t.Errorf("undo says %q where nothing hidden links, %q where alice's private page does", said[0], said[1])
 	}
-	if got := wk.RunGit("log", "-2", "--format=%an|%s", "--name-only").Stdout; !strings.Contains(got, "Zonewiki|Re-point links to x2\n\nspaces/~alice/links.md\n") || !strings.Contains(got, "bob|Rename x to x2") {
+	if got := wk.RunGit("log", "-2", "--format=%an|%s", "--name-only").Stdout; !strings.Contains(got, "Zonewiki|Re-point links to x2\n\nspaces/~/alice/links.md\n") || !strings.Contains(got, "bob|Rename x to x2") {
 		t.Fatalf("the two commits:\n%s", got)
 	}
 	theirs := strings.TrimSpace(wk.RunGit("rev-parse", "HEAD").Stdout)
@@ -1219,7 +1219,7 @@ func TestChangesTellNothingOfHiddenLinks(t *testing.T) {
 			t.Errorf("bob's Changes (sharing %v): %q", sharing, got)
 		}
 	}
-	if got := msgs("alice", false); !strings.Contains(got, "Re-point links to x2 spaces/~alice/links.md |") {
+	if got := msgs("alice", false); !strings.Contains(got, "Re-point links to x2 spaces/~/alice/links.md |") {
 		t.Errorf("alice's Changes: %q", got)
 	}
 }
@@ -1285,8 +1285,8 @@ func TestAMoverOutsideTheMainSpaceCommitsNoneOfItsText(t *testing.T) {
 	if err := wk.GitSetup(); err != nil {
 		t.Fatal(err)
 	}
-	writeTestPage(t, wk, "spaces/~carol/p.md")
-	files := placeLinks(t, wk, "spaces/~carol/p", "")
+	writeTestPage(t, wk, "spaces/~/carol/p.md")
+	files := placeLinks(t, wk, "spaces/~/carol/p", "")
 	if err := wk.GitCommit("alice", "The links", wk.Cfg.Data); err != nil {
 		t.Fatal(err)
 	}
@@ -1294,10 +1294,10 @@ func TestAMoverOutsideTheMainSpaceCommitsNoneOfItsText(t *testing.T) {
 	if Everyone().Sees(wk, carol) {
 		t.Fatal("carol sees the main space")
 	}
-	if err := os.WriteFile(files[""], []byte("Alice's secret, see [[spaces/~carol/p]].\n"), 0o666); err != nil {
+	if err := os.WriteFile(files[""], []byte("Alice's secret, see [[spaces/~/carol/p]].\n"), 0o666); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := wk.RenamePageOp(carol, "spaces/~carol/p", "spaces/dev/p", "", yesTo(wk, carol, "spaces/~carol/p", "spaces/dev/p")); err != nil {
+	if _, _, err := wk.RenamePageOp(carol, "spaces/~/carol/p", "spaces/dev/p", "", yesTo(wk, carol, "spaces/~/carol/p", "spaces/dev/p")); err != nil {
 		t.Fatal(err)
 	}
 	if got := fileText(t, files[""]); got != "Alice's secret, see [[spaces/dev/p]].\n" {
@@ -1455,7 +1455,7 @@ func TestAMoversCommitHoldsTheLinksBesideThePage(t *testing.T) {
 	}
 	writeTestPage(t, wk, "f/p.md")
 	links := "See [[x]], [[f/p]] and [[" + note + "]].\n"
-	for _, rel := range []string{"links.md", "spaces/~alice/links.md", "spaces/dev/links.md"} {
+	for _, rel := range []string{"links.md", "spaces/~/alice/links.md", "spaces/dev/links.md"} {
 		path := filepath.Join(wk.Cfg.Data, filepath.FromSlash(rel))
 		_ = os.MkdirAll(filepath.Dir(path), 0o777)
 		if err := os.WriteFile(path, []byte(links), 0o666); err != nil {
@@ -1531,7 +1531,7 @@ func TestALinkThatCantBeRepointedIsToldOnlyWhereTheMoverSees(t *testing.T) {
 				newTestTask(t, wk, "bob", "See [[x]], [[f/p]] and [["+note+"]]", true)
 				var locked string
 				if place != "" {
-					dir := filepath.Join(wk.Cfg.Data, "spaces", place)
+					dir := filepath.Join(wk.Cfg.Data, filepath.FromSlash(AddressedFolder(place)))
 					switch kind {
 					case "page":
 						locked = filepath.Join(dir, "sub")
@@ -1558,7 +1558,7 @@ func TestALinkThatCantBeRepointedIsToldOnlyWhereTheMoverSees(t *testing.T) {
 				said[place] = fmt.Sprint(d.do(wk, note))
 				old := map[string]string{"rename": "[[x]]", "folder move": "[[f/p]]", "append": "[[" + note + "]]"}[d.name]
 				var tasks string
-				_ = filepath.WalkDir(filepath.Join(wk.Cfg.Data, "spaces/~bob/_tasks"), func(p string, e fs.DirEntry, err error) error {
+				_ = filepath.WalkDir(filepath.Join(wk.Cfg.Data, "spaces/~/bob/_tasks"), func(p string, e fs.DirEntry, err error) error {
 					if err == nil && e.Name() == "tasks.json" {
 						tasks += fileText(t, p)
 					}
@@ -1788,8 +1788,8 @@ func TestAMovedPageKeepsItsLists(t *testing.T) {
 	plan := "# Plan\n\n[[tasks: list=todo]] [[tasks: list=Board view=open]] [[tasks: list=gone]] [[tasks: list=main/todo]]\n\n" +
 		"[go](/tasks?list=todo) `[[tasks: list=todo]]`\n"
 	writeWikiFiles(t, wk, "Pages", "spaces/dev/plan.md", plan, "spaces/dev/out.md", plan, "notes/a.md", "# A\n\n[[tasks: list=todo]]\n",
-		"spaces/~alice/mine.md", "# Mine\n\n[[tasks: list=jam]] [[tasks: list=todo]]\n")
-	for _, m := range [][2]string{{"spaces/dev/plan", "spaces/~alice/plan"}, {"spaces/dev/out", "out"}, {"spaces/~alice/mine", "mine"}} {
+		"spaces/~/alice/mine.md", "# Mine\n\n[[tasks: list=jam]] [[tasks: list=todo]]\n")
+	for _, m := range [][2]string{{"spaces/dev/plan", "spaces/~/alice/plan"}, {"spaces/dev/out", "out"}, {"spaces/~/alice/mine", "mine"}} {
 		if _, _, err := wk.RenamePageOp(alice, m[0], m[1], "", yesTo(wk, alice, m[0], m[1])); err != nil {
 			t.Fatal(err)
 		}
@@ -1798,7 +1798,7 @@ func TestAMovedPageKeepsItsLists(t *testing.T) {
 		t.Fatal(err)
 	}
 	for slug, want := range map[string]string{
-		"spaces/~alice/plan.md": "# Plan\n\n[[tasks: list=dev/todo]] [[tasks: list=dev/board view=open]] [[tasks: list=gone]] [[tasks: list=main/todo]]\n\n" +
+		"spaces/~/alice/plan.md": "# Plan\n\n[[tasks: list=dev/todo]] [[tasks: list=dev/board view=open]] [[tasks: list=gone]] [[tasks: list=main/todo]]\n\n" +
 			"[go](/tasks?list=todo) `[[tasks: list=todo]]`\n",
 		"out.md":                plan,
 		"mine.md":               "# Mine\n\n[[tasks: list=jam]] [[tasks: list=todo]]\n",

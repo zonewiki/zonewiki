@@ -115,13 +115,13 @@ def test_a_folders_move_comes_back_from_its_restore(page, wiki, monkeypatch):
     wiki.git("add", "-A")
     wiki.git("commit", "-q", "-m", "Create the trip")
     wiki.git("mv", layout.own("alice", "trip"), "trip")
-    wiki.git("commit", "-q", "-m", "Move spaces/~alice/trip/ to trip/")
+    wiki.git("commit", "-q", "-m", "Move spaces/~/alice/trip/ to trip/")
     page.goto("/changes")
     rows = page.locator(".changes-row")
-    expect(rows.first).to_contain_text("Move spaces/~alice/trip/ to trip/")
+    expect(rows.first).to_contain_text("Move spaces/~/alice/trip/ to trip/")
     with page.expect_navigation():
         rows.first.get_by_role("button", name="Restore").click()
     assert page.url.endswith("/changes"), page.url
-    expect(rows.first.locator(".changes-what")).to_have_text(re.compile(r"^Restore spaces/~alice/trip/ from before [0-9a-f]{7}$"))
+    expect(rows.first.locator(".changes-what")).to_have_text(re.compile(r"^Restore spaces/~/alice/trip/ from before [0-9a-f]{7}$"))
     expect(page.locator(".changes-move-back")).to_have_count(0)
     assert wiki.read(layout.own("alice", "trip/q")) == "# q\n\nThe q.\n" and wiki.read("trip/q") == "# q\n\nThe q.\n"

@@ -153,13 +153,23 @@ func (m *spacesMove) moves(wk *Wiki) map[string]string {
 			out[p.Slug] = to
 			continue
 		}
-		if parts := strings.SplitN(p.Slug, "/", 3); len(parts) == 3 {
-			if f, ok := byTo[parts[0]+"/"+parts[1]]; ok {
-				out[f.From+"/"+parts[2]] = p.Slug
-			}
+		if f, rest, ok := movedTo(byTo, p.Slug); ok {
+			out[f.From+"/"+rest] = p.Slug
 		}
 	}
 	return out
+}
+
+// movedTo: the folder of byTo (the moves by their folders in spaces/:
+// spaces/<group>, spaces/~/<user>) the path p lies in, and what follows it.
+func movedTo(byTo map[string]folderMove, p string) (folderMove, string, bool) {
+	parts := strings.Split(p, "/")
+	for n := 2; n <= 3 && n < len(parts); n++ {
+		if f, ok := byTo[strings.Join(parts[:n], "/")]; ok {
+			return f, strings.Join(parts[n:], "/"), true
+		}
+	}
+	return folderMove{}, "", false
 }
 
 // newTexts: the text each page will have after the move, where it is not
@@ -261,7 +271,8 @@ func (m *spacesMove) imageLinks(text, source, newSource string) string {
 
 // uploadLinks: text with its links to an upload of a folder that moves
 // ("/private/alice/_assets/f.png", FormerUploadRE) pointed at the folder's
-// place in spaces/ ("/spaces/~alice/_assets/f.png"); code is left alone,
+// place in spaces/ as an address names it ("/spaces/~alice/_assets/f.png",
+// kept in spaces/~/alice/_assets/: FolderAddress); code is left alone,
 // as a rename leaves it.
 func (m *spacesMove) uploadLinks(text string) string {
 	if !strings.Contains(text, "/_assets/") {
@@ -271,7 +282,7 @@ func (m *spacesMove) uploadLinks(text string) string {
 	out := FormerUploadRE.ReplaceAllStringFunc(masked, func(s string) string {
 		g := FormerUploadRE.FindStringSubmatch(s)
 		if to, ok := m.moved(FormerFolder(g[2], g[3]) + "/_assets/x"); ok {
-			return g[1] + "/" + strings.TrimSuffix(to, "x")
+			return g[1] + "/" + strings.TrimSuffix(FolderAddress(to), "x")
 		}
 		return s
 	})
@@ -829,7 +840,7 @@ func (wk *Wiki) indexesToSpaces(m *spacesMove) {
 
 // noshareAdded: the noshare of s with each folder it names in private/ or
 // groups/ named in spaces/ too, by name, whether or not it moved or is
-// there (private/alice/x/ is spaces/~alice/x/ too), and private/ or
+// there (private/alice/x/ is spaces/~/alice/x/ too), and private/ or
 // groups/ whole as spaces/ whole too, the users' and the groups' folders
 // of now and of later (never fewer than before: noshare can't name all
 // users' folders alone); the old names stay, for the history from before

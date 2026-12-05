@@ -261,7 +261,7 @@ func TestChangesNameAListMadeAndDeletedApartFromItsOwnersPin(t *testing.T) {
 		if r := wk.RunGit("show", "--name-only", "--format=%s", "HEAD~1"); !strings.HasPrefix(r.Stdout, op+"\n") || strings.Contains(r.Stdout, "spaces/") {
 			t.Errorf("the list's commit:\n%s", r.Stdout)
 		}
-		if r := wk.RunGit("show", "--name-only", "--format=%s", "HEAD"); strings.Join(strings.Fields(r.Stdout), " ") != pin+" spaces/~alice/_tasks/lists.json" {
+		if r := wk.RunGit("show", "--name-only", "--format=%s", "HEAD"); strings.Join(strings.Fields(r.Stdout), " ") != pin+" spaces/~/alice/_tasks/lists.json" {
 			t.Errorf("the pin's commit:\n%s", r.Stdout)
 		}
 		for _, v := range []string{"HEAD~1", "HEAD"} {
@@ -302,7 +302,7 @@ func TestChangesNameARenamedListApartFromOthersPins(t *testing.T) {
 	if r := wk.RunGit("show", "--name-only", "--format=%s", "HEAD~1"); !strings.HasPrefix(r.Stdout, "Rename list #board to #plank\n") || strings.Contains(r.Stdout, "spaces/") {
 		t.Errorf("the list's commit:\n%s", r.Stdout)
 	}
-	if r := wk.RunGit("show", "--name-only", "--format=%s", "HEAD"); strings.Join(strings.Fields(r.Stdout), " ") != "Re-point links and pins to a renamed list spaces/~bob/_tasks/lists.json" {
+	if r := wk.RunGit("show", "--name-only", "--format=%s", "HEAD"); strings.Join(strings.Fields(r.Stdout), " ") != "Re-point links and pins to a renamed list spaces/~/bob/_tasks/lists.json" {
 		t.Errorf("the pin's commit:\n%s", r.Stdout)
 	}
 	if said := changesSay(wk, "carol"); !strings.Contains(said, "Rename list #board to #plank") {
@@ -495,15 +495,15 @@ func pastWiki(t *testing.T) *Wiki {
 	write("Create plan", "plan.md")
 	write("Create spaces/dev/plan", "spaces/dev/plan.md")
 	write("Create spaces/ops/run", "spaces/ops/run.md")
-	write("Create spaces/~alice/diary", "spaces/~alice/diary.md")
-	write("Create spaces/~bob/b", "spaces/~bob/b.md")
+	write("Create spaces/~/alice/diary", "spaces/~/alice/diary.md")
+	write("Create spaces/~/bob/b", "spaces/~/bob/b.md")
 	write("Update the guides", "AGENTS.md", "spaces/dev/AGENTS.md")
 	write("Upload spaces/dev/_assets/chart.png", "spaces/dev/_assets/chart.png")
 	write("Update task", "spaces/dev/_tasks/tasks.json", "spaces/dev/_tasks/files/t-dev/_assets/a.txt", "_tasks/files/t-main/_assets/b.txt")
-	write("Update spaces/dev/plan, spaces/ops/run, spaces/~alice/diary and plan",
-		"spaces/dev/plan.md", "spaces/ops/run.md", "spaces/~alice/diary.md", "plan.md")
+	write("Update spaces/dev/plan, spaces/ops/run, spaces/~/alice/diary and plan",
+		"spaces/dev/plan.md", "spaces/ops/run.md", "spaces/~/alice/diary.md", "plan.md")
 	move("spaces/dev/plan.md", "spaces/ops/plan.md")
-	move("spaces/~alice/diary.md", "diary.md")
+	move("spaces/~/alice/diary.md", "diary.md")
 	move("spaces/ops/plan.md", "spaces/ops/plans/plan.md")
 	// Files whose place shares a key with another's or is no one's: an
 	// ended space, one whose file can't be read, one without a file, a
@@ -513,12 +513,12 @@ func pastWiki(t *testing.T) *Wiki {
 	writeSpace(t, wk, "gone", "members = alice:owns\nended = yes\n")
 	writeSpace(t, wk, "broken", "members = alice:owns\nbogus = 1\n")
 	write("Create pages at places that are few people's", "spaces/gone/x.md", "spaces/broken/x.md", "spaces/nosuch/x.md",
-		"spaces/~ghost/x.md", "Spaces/Dev/x.md", "spaces/DEV/y.md", "private/Alice/x.md", "spaces/~Bob/x.md", "groups/ops/x.md",
-		"spaces/~bob/_assets/up.png", "spaces/~bob/AGENTS.md", "spaces/~bob/_tasks/files/t-b/_assets/c.txt", "spaces/~bob/_tasks/tasks.json")
+		"spaces/~/ghost/x.md", "Spaces/Dev/x.md", "spaces/DEV/y.md", "private/Alice/x.md", "spaces/~/Bob/x.md", "groups/ops/x.md",
+		"spaces/~/bob/_assets/up.png", "spaces/~/bob/AGENTS.md", "spaces/~/bob/_tasks/files/t-b/_assets/c.txt", "spaces/~/bob/_tasks/tasks.json")
 	var many []string
 	for i := range 1200 {
-		many = append(many, []string{"import", "spaces/dev/import", "spaces/ops/import", "spaces/~alice/import", "spaces/~bob/import",
-			"spaces/~carol/import"}[i%6]+fmt.Sprintf("/p%04d.md", i))
+		many = append(many, []string{"import", "spaces/dev/import", "spaces/ops/import", "spaces/~/alice/import", "spaces/~/bob/import",
+			"spaces/~/carol/import"}[i%6]+fmt.Sprintf("/p%04d.md", i))
 	}
 	write("Import 1,200 pages", append(many, "plan.md", "spaces/ops/run.md")...)
 	// A merge: a commit on a side branch, one on main, then both joined.

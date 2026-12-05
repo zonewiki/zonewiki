@@ -2999,7 +2999,7 @@ def test_a_task_in_a_private_list_is_private(page, wiki, monkeypatch):
     page.request.post("/login", form={"username": "alice", "password": "pw"})
     make_list(page, "team")
     list_page(page, wiki, layout.own("alice", "todo"), "# Todo\n\n[[tasks: list=mine view=open group=none]]\n")
-    page.goto("/page/spaces/~alice/todo")
+    page.goto("/page/spaces/~/alice/todo")
     page.locator("#task-add-btn").click()
     lists, note = page.locator("#task-edit-list"), page.locator("#task-edit-list-note")
     expect(lists).to_have_value("private/mine")
@@ -3062,7 +3062,7 @@ def test_a_tag_named_as_a_private_list_keeps_a_task_shared(page, wiki, monkeypat
     # Nor does the title's #gifts, on a page of her own space: a #word in
     # a title is a tag, and the new task goes into her Inbox with it.
     wiki.write(layout.own("alice", "wishes"), "# Wishes\n\n[[tasks: tag=wish view=open group=none]]\n")
-    page.goto("/page/spaces/~alice/wishes")
+    page.goto("/page/spaces/~/alice/wishes")
     page.locator("#task-add-btn").click()
     page.locator("#task-edit-title").fill("Ring #gifts")
     expect(page.locator(".task-edit-target")).to_have_text(say.adds_to(say.ONLY_YOU))

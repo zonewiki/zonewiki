@@ -694,7 +694,7 @@ const titleInput = document.getElementById('task-edit-title' + sfx);
 const descTextarea = document.getElementById('task-edit-desc' + sfx);
 if (titleInput) {
   // A private task's title may link private pages, a shared one's not.
-  linkAutocomplete(titleInput, { page: () => editPrivate() ? 'spaces/~task' : '' });
+  linkAutocomplete(titleInput, { page: () => editPrivate() ? 'spaces/~/task' : '' });
   // Pasting a URL asks for its name, as in the notes and the editor
   // (pasteUrlAsLink): [name](url), shown as a link on the card.
   titleInput.addEventListener('paste', e => pasteUrlAsLink(titleInput, e));

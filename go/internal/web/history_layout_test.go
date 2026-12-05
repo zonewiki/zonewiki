@@ -14,7 +14,7 @@ import (
 
 // The browser's doors that read the past read the history from before
 // spaces/ as before (docs/spec/users.md, Private pages, History and
-// commits): alice's page moved to spaces/~alice/ shows its versions from
+// commits): alice's page moved to spaces/~/alice/ shows its versions from
 // private/alice/, a page she deleted there before the move is in her
 // Deleted Pages, with its history, versions and diffs, but no Restore
 // (it would be a page no one sees); Changes names her old paths to her.
@@ -47,7 +47,7 @@ func TestTheBrowserReadsThePastBeforeSpacesAsBefore(t *testing.T) {
 	}
 	alice := wiki.AsUser("alice")
 	at := func(rel string) string { return filepath.Join(wk.Cfg.Data, filepath.FromSlash(rel)) }
-	diary := wk.PageLog(alice, at("spaces/~alice/diary.md"))
+	diary := wk.PageLog(alice, at("spaces/~/alice/diary.md"))
 	old := wk.PageLog(alice, at("private/alice/old.md"))
 	plan := wk.PageLog(alice, at("spaces/dev/plan.md"))
 	if len(diary) != 3 || len(old) != 2 || len(plan) != 3 {
@@ -57,9 +57,9 @@ func TestTheBrowserReadsThePastBeforeSpacesAsBefore(t *testing.T) {
 		users, path string // users: who gets it (a 200 holding want), the rest a 404 without it
 		want        string
 	}{
-		{"alice", "/history/spaces/~alice/diary", diary[2].Sha[:7]},
-		{"alice", "/revision/spaces/~alice/diary/" + diary[2].Sha, "first"},
-		{"alice", "/diff/spaces/~alice/diary/" + diary[1].Sha, "second"},
+		{"alice", "/history/spaces/~/alice/diary", diary[2].Sha[:7]},
+		{"alice", "/revision/spaces/~/alice/diary/" + diary[2].Sha, "first"},
+		{"alice", "/diff/spaces/~/alice/diary/" + diary[1].Sha, "second"},
 		{"alice", "/history/private/alice/old", old[1].Sha[:7]},
 		{"alice", "/revision/private/alice/old/" + old[1].Sha, "her old words"},
 		{"alice", "/revision/private/alice/old/" + old[0].Sha, "her old words"}, // the deletion: its parent's text
@@ -95,7 +95,7 @@ func TestTheBrowserReadsThePastBeforeSpacesAsBefore(t *testing.T) {
 	if _, body := get("alice", "/revision/private/alice/old/"+old[1].Sha); strings.Contains(body, `action="/restore/`) {
 		t.Error("a page deleted before spaces/ offers Restore")
 	}
-	if _, body := get("alice", "/revision/spaces/~alice/diary/"+diary[2].Sha); !strings.Contains(body, `action="/restore/`) {
+	if _, body := get("alice", "/revision/spaces/~/alice/diary/"+diary[2].Sha); !strings.Contains(body, `action="/restore/`) {
 		t.Error("her page's version from before the move offers no Restore")
 	}
 	// Deleted Pages: hers and her group's from before the move, no Restore.
@@ -147,7 +147,7 @@ func TestTheBrowserReadsThePastBeforeSpacesAsBefore(t *testing.T) {
 	if code := restore("private/alice/old", old[1].Sha); code != http.StatusNotFound || wiki.Exists(at("private/alice/old.md")) {
 		t.Errorf("restored where no one sees it: %d", code)
 	}
-	if code := restore("spaces/~alice/diary", diary[2].Sha); code != http.StatusFound || wikitest.FileText(t, at("spaces/~alice/diary.md")) != "# Diary\n\nfirst\n" {
+	if code := restore("spaces/~/alice/diary", diary[2].Sha); code != http.StatusFound || wikitest.FileText(t, at("spaces/~/alice/diary.md")) != "# Diary\n\nfirst\n" {
 		t.Errorf("her page back to a version from before the move: %d", code)
 	}
 }

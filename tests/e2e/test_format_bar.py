@@ -375,7 +375,7 @@ def test_attach_to_a_private_page_keeps_the_file_private(page, wiki, monkeypatch
     monkeypatch.setattr(settings, "USERS", {"alice": ("pw", "token")})
     page.request.post("/login", form={"username": "alice", "password": "pw"})
     wiki.write(layout.own("alice", "fmt"), "# Fmt\n\n")
-    page.goto("/edit/spaces/~alice/fmt")
+    page.goto("/edit/spaces/~/alice/fmt")
     page.locator("#fmt-attach-input").set_input_files(
         {"name": "notes.txt", "mimeType": "text/plain", "buffer": b"hello"})
     expect(page.locator("#editor-textarea")).to_have_value(

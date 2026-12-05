@@ -202,7 +202,7 @@ def test_a_list_shared_into_a_space_is_followed_where_its_readers_see_it(client,
     assert (wiki / layout.own("alice", "pantry.md")).read_text() == "# Pantry\n\n[[tasks: list=recipes/jam]]\n"
     assert (wiki / "shelf.md").read_text() == "# Shelf\n\n[[tasks: list=private/jam]]\n"
     assert git(wiki, "log", "-2", "--format=%s", "--name-only").startswith(
-        f"{say.REPOINT_MOVED_LIST}\n\nspaces/~alice/pantry.md\nShare list #jam")
+        f"{say.REPOINT_MOVED_LIST}\n\nspaces/~/alice/pantry.md\nShare list #jam")
 
 
 def editor_lists(client, slug):

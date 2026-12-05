@@ -87,7 +87,7 @@ def test_new_list_starts_on_the_space_of_the_view(client, wiki):
 
 def test_an_embeds_new_list_starts_on_its_pages_space(client, wiki):
     assert embed_for(client, "/page/spaces/recipes/menu")[1] == "group:recipes"
-    assert embed_for(client, "/page/spaces/~alice/mine")[1] == "private"
+    assert embed_for(client, "/page/spaces/~/alice/mine")[1] == "private"
     assert embed_for(client, "/page/board")[1] == ""
     # The Tasks page's embed of a list starts on the list's space.
     assert embed_for(client, "/tasks?list=recipes/todo")[1] == "group:recipes"

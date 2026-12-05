@@ -1,5 +1,5 @@
 // The private home (docs/spec/users.md, Private pages): with users, each
-// user's private folder has an index page, spaces/~<user>/index, the hub of
+// user's private folder has an index page, spaces/~/<user>/index, the hub of
 // their own sub-wiki. /private opens it (privateweb.go), making it first if
 // it is missing (EnsurePrivateHome).
 
@@ -15,7 +15,7 @@ import (
 // privateHomeText is what a new private home holds.
 const privateHomeText = "# Private\n\nPages in your private folder are hidden from the other users of this wiki.\n\n## Links\n\n"
 
-// PrivateHomeSlug: user's private home ("spaces/~alice/index"), "" without users.
+// PrivateHomeSlug: user's private home ("spaces/~/alice/index"), "" without users.
 func (wk *Wiki) PrivateHomeSlug(user Asker) string {
 	if folder := wk.PrivateFolder(user); folder != "" {
 		return folder + "/index"

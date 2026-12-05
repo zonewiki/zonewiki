@@ -258,7 +258,7 @@ def test_it_watches_and_unwatches_only_a_folder_it_reaches(client, group_wiki, m
     for folder in (layout.own("alice"), layout.space("ops")):
         assert client.post("/watch", data={"folder": folder}, headers=HOST).status_code == 303
     client.post("/logout", headers=HOST)
-    hers = ["spaces/ops/", "spaces/~alice/"]
+    hers = ["spaces/ops/", "spaces/~/alice/"]
     assert watches() == hers
 
     def none(access, slug):
@@ -273,21 +273,21 @@ def test_it_watches_and_unwatches_only_a_folder_it_reaches(client, group_wiki, m
         assert (file.read_bytes(), file.stat().st_mtime_ns) == before, slug
 
     # Her group that it wasn't given, a group that isn't, her private folder, another's, and no user's: all alike.
-    for slug in ("spaces/ops/", "spaces/nosuch/", "spaces/~alice/", "spaces/~bob/", "spaces/~nobody/",
+    for slug in ("spaces/ops/", "spaces/nosuch/", "spaces/~/alice/", "spaces/~/bob/", "spaces/~/nobody/",
                  "spaces/ops/minutes/", "spaces/", "private/", "groups/", "Spaces/OPS/", "spaces/dev/../ops/", "/page/spaces/ops/"):
         none(only_dev, slug)
-    for slug in ("spaces/dev/", "spaces/ops/", "spaces/nosuch/", "spaces/~bob/", "spaces/~nobody/"):
+    for slug in ("spaces/dev/", "spaces/ops/", "spaces/nosuch/", "spaces/~/bob/", "spaces/~/nobody/"):
         none(only_private, slug)
     # What it reaches it watches and unwatches: its group's folder, a shared one, her private one where it was given.
-    for access, slug in ((only_dev, "spaces/dev/"), (only_dev, "notes/"), (only_private, "spaces/~alice/drafts/")):
+    for access, slug in ((only_dev, "spaces/dev/"), (only_dev, "notes/"), (only_private, "spaces/~/alice/drafts/")):
         text, refused = errors(client, access, "watch_page", slug=slug)
         assert not refused and f"the folder {slug}" in text and watches() == sorted(hers + [slug]), text
         assert not errors(client, access, "watch_page", slug=slug, watch=False)[1] and watches() == hers
     # A connection given everything is alice: a folder is watched whatever is in it, and hers is unwatched.
-    assert not errors(client, full, "watch_page", slug="spaces/~bob/")[1]
-    assert not errors(client, full, "watch_page", slug="spaces/~alice/", watch=False)[1]
+    assert not errors(client, full, "watch_page", slug="spaces/~/bob/")[1]
+    assert not errors(client, full, "watch_page", slug="spaces/~/alice/", watch=False)[1]
     assert not errors(client, full, "watch_page", slug="spaces/ops/", watch=False)[1]
-    assert watches() == ["spaces/~bob/"]
+    assert watches() == ["spaces/~/bob/"]
 
 
 def test_a_folder_it_moves_takes_no_watch_to_where_it_doesnt_reach(client, group_wiki, monkeypatch):
@@ -341,22 +341,22 @@ def test_what_she_watches_where_it_doesnt_reach_is_nothing_to_it(client, group_w
         assert "The user watches nothing" not in call(client, access, "history", watched=True)
     only_private = connect(client, "alice", "alice-pw", see=["private", "space:main"])         # none of her groups
     assert "The user watches nothing" not in call(client, only_private, "history", watched=True)   # spaces/ has her private place too
-    # A watch of spaces/~alice/, which covers her private place: told to who has it, listed for her, ended there.
+    # A watch of spaces/~/alice/, which covers her private place: told to who has it, listed for her, ended there.
     assert client.post("/login", data={"username": "alice", "password": "alice-pw"}, headers=HOST).status_code == 302
     assert client.post("/watch", data={"folder": "spaces", "on": "0"}, headers=HOST).status_code == 303
     assert client.post("/watch", data={"folder": layout.own("alice")}, headers=HOST).status_code == 303
-    assert 'name="folder" value="spaces/~alice"' in client.get("/changes?watched=1", headers=HOST).get_data(as_text=True)
+    assert 'name="folder" value="spaces/~/alice"' in client.get("/changes?watched=1", headers=HOST).get_data(as_text=True)
     client.post("/logout", headers=HOST)
     assert "The user watches nothing" in call(client, only_dev, "history", watched=True)
     for access in (only_private, full):
         assert "The user watches nothing" not in call(client, access, "history", watched=True)
     assert client.post("/login", data={"username": "alice", "password": "alice-pw"}, headers=HOST).status_code == 302
     assert client.post("/watch", data={"folder": layout.own("alice"), "on": "0"}, headers=HOST).status_code == 303
-    assert 'name="folder" value="spaces/~alice"' not in client.get("/changes?watched=1", headers=HOST).get_data(as_text=True)
+    assert 'name="folder" value="spaces/~/alice"' not in client.get("/changes?watched=1", headers=HOST).get_data(as_text=True)
     client.post("/logout", headers=HOST)
     # What it reaches and she watches is told as ever.
     assert "The user watches nothing" in call(client, only_private, "history", watched=True)
-    assert not errors(client, only_private, "watch_page", slug="spaces/~alice/drafts/")[1]
+    assert not errors(client, only_private, "watch_page", slug="spaces/~/alice/drafts/")[1]
     assert "The user watches nothing" not in call(client, only_private, "history", watched=True)
 
 
@@ -461,13 +461,13 @@ def test_without_the_main_space_it_reaches_what_it_was_given(client, main_wiki):
     for slug in ("plans", "nosuch"):
         text, refused = errors(client, crew, "write_page", slug=slug, content="# Mine\n", overwrite=True)
         assert refused and text == (f'"{slug}": outside spaces/ is the main space, which isn\'t among the spaces reached here; '
-                                    "those are spaces/~alice/, spaces/crew/"), text
+                                    "those are spaces/~/alice/, spaces/crew/"), text
     text, refused = errors(client, crew, "create_task", title="Smuggled", list="secretlist")
     assert refused and P.TASK_ID[:8] not in text
     assert M.main_files(main_wiki) == before
     said = instructions(client, crew)
-    assert "Only these spaces are reached here: spaces/~alice/, spaces/crew/. The main space" in said
-    assert "spaces/~alice/ only this user, spaces/crew/ the people in that space." in said
+    assert "Only these spaces are reached here: spaces/~/alice/, spaces/crew/. The main space" in said
+    assert "spaces/~/alice/ only this user, spaces/crew/ the people in that space." in said
     assert "everyone who uses the wiki" not in said and "Only these spaces" not in instructions(client, full)
 
 

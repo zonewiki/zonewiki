@@ -169,7 +169,7 @@ func ImportOpWiki(t *testing.T) *wiki.Wiki {
 // whose history was written in the folders a user's and a group's pages
 // were kept in before spaces/ (private/<user>/, groups/<group>/), then
 // moved by one commit, as an upgrade moves them: private/alice/ to
-// spaces/~alice/, private/bob/ to spaces/~bob/, groups/dev/ to spaces/dev/.
+// spaces/~/alice/, private/bob/ to spaces/~/bob/, groups/dev/ to spaces/dev/.
 // What else was there stays on disk where it was (groups/apollo/,
 // private/ghost/, groups/nobody/, Private/Alice/, private/alice.md,
 // groups/x_y/), as a folder left by hand. Each commit's message names what
@@ -248,7 +248,7 @@ func OldLayout(t *testing.T) *wiki.Wiki {
 	move("groups/dev/out.md", "notes/out.md", "Rename groups/dev/out to notes/out")
 	// The upgrade: the folders moved whole, in one commit.
 	var moved []string
-	for from, to := range map[string]string{"private/alice": "spaces/~alice", "private/bob": "spaces/~bob", "groups/dev": "spaces/dev"} {
+	for from, to := range map[string]string{"private/alice": wiki.UserFolder("alice"), "private/bob": wiki.UserFolder("bob"), "groups/dev": wiki.SpaceFolder("dev")} {
 		if err := os.MkdirAll(filepath.Dir(at(to)), 0o777); err != nil {
 			t.Fatal(err)
 		}

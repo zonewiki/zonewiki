@@ -122,24 +122,24 @@ func TestImportOpIsOneCommitAndUndoesWhole(t *testing.T) {
 func TestImportOpIntoAPlace(t *testing.T) {
 	t.Parallel()
 	wk := importOpWiki(t)
-	plan := vaultPlan("spaces/~alice/vault")
-	if _, err := wk.ImportOp(AsUser("alice"), "spaces/~alice/vault", plan, vaultFiles, "", ""); err != nil {
+	plan := vaultPlan("spaces/~/alice/vault")
+	if _, err := wk.ImportOp(AsUser("alice"), "spaces/~/alice/vault", plan, vaultFiles, "", ""); err != nil {
 		t.Fatal(err)
 	}
 	msg, files := headCommit(t, wk)
-	if msg != "Import 2 pages and 2 files from vault" || !slices.Contains(files, "spaces/~alice/_assets/pic.png") || !slices.Contains(files, "spaces/~alice/index.md") {
+	if msg != "Import 2 pages and 2 files from vault" || !slices.Contains(files, "spaces/~/alice/_assets/pic.png") || !slices.Contains(files, "spaces/~/alice/index.md") {
 		t.Errorf("the commit: %q %v", msg, files)
 	}
-	if r := wk.RunGit("log", "-1", "--format=%s", "HEAD~1"); strings.TrimSpace(r.Stdout) != "Create spaces/~alice/index" {
+	if r := wk.RunGit("log", "-1", "--format=%s", "HEAD~1"); strings.TrimSpace(r.Stdout) != "Create spaces/~/alice/index" {
 		t.Errorf("the home made first: %q", r.Stdout)
 	}
-	if got, _ := dataFile(t, wk, "spaces/~alice/index.md"); got != privateHomeText+"- [[spaces/~alice/vault/index|vault]]\n" {
+	if got, _ := dataFile(t, wk, "spaces/~/alice/index.md"); got != privateHomeText+"- [[spaces/~/alice/vault/index|vault]]\n" {
 		t.Errorf("the private home: %q", got)
 	}
 	if _, err := wk.UndoChangesOp(AsUser("alice"), []string{headSHA(t, wk)}, "", nil); err != nil {
 		t.Errorf("the import's undo: %v", err)
 	}
-	if got, _ := dataFile(t, wk, "spaces/~alice/index.md"); got != privateHomeText {
+	if got, _ := dataFile(t, wk, "spaces/~/alice/index.md"); got != privateHomeText {
 		t.Errorf("the private home after the undo: %q", got)
 	}
 
@@ -197,7 +197,7 @@ func TestImportOpIsRefusedWhole(t *testing.T) {
 		kind   Refusal
 	}{
 		{"an existing folder", "alice", "taken", vault(nil), false, RefusedExists},
-		{"another user's private folder", "alice", "spaces/~bob/notes", vault(nil), false, RefusedNotFound},
+		{"another user's private folder", "alice", "spaces/~/bob/notes", vault(nil), false, RefusedNotFound},
 		{"a group's the asker isn't in", "bob", "spaces/dev/notes", vault(nil), false, RefusedNotFound},
 		{"a place's own folder", "alice", "spaces/dev", vault(nil), false, RefusedInvalid},
 		{"a viewer", "vera", "fresh", vault(nil), false, RefusedReadOnly},
@@ -226,7 +226,7 @@ func TestImportOpIsRefusedWhole(t *testing.T) {
 		if got, _ := dataFile(t, wk, "_assets/pic.png"); got != pic {
 			t.Errorf("%s: bob's upload overwritten", c.name)
 		}
-		for _, dir := range []string{"fresh", "spaces/~bob/notes", "spaces/dev"} {
+		for _, dir := range []string{"fresh", "spaces/~/bob/notes", "spaces/dev"} {
 			if Exists(filepath.Join(wk.Cfg.Data, filepath.FromSlash(dir))) {
 				t.Errorf("%s: %s made", c.name, dir)
 			}
@@ -254,7 +254,7 @@ func TestImportOpIsRefusedWhole(t *testing.T) {
 func TestImportOptions(t *testing.T) {
 	t.Parallel()
 	wk := importOpWiki(t)
-	writePageSaying(t, wk, "spaces/~alice/_assets/pic.png", "there")
+	writePageSaying(t, wk, "spaces/~/alice/_assets/pic.png", "there")
 	if _, err := wk.ImportOptions(AsUser("alice"), "index"); err != nil {
 		t.Errorf("a folder of the page index's name: %v", err) // a page, not a folder
 	}
@@ -270,8 +270,8 @@ func TestImportOptions(t *testing.T) {
 		t.Error("a folder with a page in it: no refusal")
 	}
 	for folder, kind := range map[string]Refusal{
-		"spaces/~bob/x": RefusedNotFound, "_hidden/x": RefusedInvalid, "a//b": RefusedInvalid, "../x": RefusedInvalid,
-		"spaces/~alice": RefusedInvalid, "spaces/~alice/_assets": RefusedInvalid,
+		"spaces/~/bob/x": RefusedNotFound, "_hidden/x": RefusedInvalid, "a//b": RefusedInvalid, "../x": RefusedInvalid,
+		"spaces/~/alice": RefusedInvalid, "spaces/~/alice/_assets": RefusedInvalid,
 	} {
 		if _, err := wk.ImportOptions(AsUser("alice"), folder); err == nil {
 			t.Errorf("%s: no refusal", folder)
@@ -283,11 +283,11 @@ func TestImportOptions(t *testing.T) {
 		t.Error("a viewer's import: no refusal")
 	}
 
-	o, err := wk.ImportOptions(AsUser("alice"), "spaces/~alice/vault")
+	o, err := wk.ImportOptions(AsUser("alice"), "spaces/~/alice/vault")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if o.Folder != "spaces/~alice/vault" || o.PagePart("a:b") || !o.PagePart("notes") {
+	if o.Folder != "spaces/~/alice/vault" || o.PagePart("a:b") || !o.PagePart("notes") {
 		t.Errorf("folder %q, page parts", o.Folder)
 	}
 	if o.NoteRefused("agents") == "" || o.NoteRefused("claude") == "" || o.NoteRefused("notes") != "" {

@@ -523,7 +523,7 @@ func (wk *Wiki) listPeople(name string, entries []SpaceEntry) map[string]members
 }
 
 // readByNoOne: no one reads what is kept at p: its list takes in no one
-// (members): no one's (spaces/~name of a removed user, a folder that is no
+// (members): no one's (spaces/~/name of a removed user, a folder that is no
 // space's), a made space without a file. A move's links aren't written
 // there (linksInto), though such a place is within a main space with
 // everyone in it (Within).
@@ -908,7 +908,7 @@ func (wk *Wiki) ListMembers(l ListInfo) []string {
 	return wk.PlaceSeers(wk.OwnerPlace(l.Owner))
 }
 
-// PrivateFolder: user's private folder ("spaces/~alice", UserFolder of
+// PrivateFolder: user's private folder ("spaces/~/alice", UserFolder of
 // their name), "" without users (or for Zonewiki itself, which has no
 // user, and for a visitor).
 func (wk *Wiki) PrivateFolder(user Asker) string {
@@ -945,7 +945,7 @@ func (wk *Wiki) StraySpaces() []string {
 	entries, _ := os.ReadDir(filepath.Join(wk.Cfg.Data, SpacesFolder()))
 	var stray []string
 	for _, e := range entries {
-		if strings.HasPrefix(e.Name(), ".") || InUserFolder(SpaceFolder(e.Name())) {
+		if strings.HasPrefix(e.Name(), ".") || userMarked(e.Name()) {
 			continue
 		}
 		if !e.IsDir() || len(wk.PlaceSeers(wk.PlaceOf(SpaceFolder(e.Name())+"/x"))) == 0 {

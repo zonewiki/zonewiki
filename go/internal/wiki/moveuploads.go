@@ -132,7 +132,7 @@ func uploadLinks(text string, from Place, host string) []string {
 	masked, _ := mdtext.MaskCode(text)
 	var files []string
 	for _, r := range uploadRefs(masked, host) {
-		if r.folder == from.Folder() && !slices.Contains(files, r.file) {
+		if r.folder == from.addressFolder() && !slices.Contains(files, r.file) {
 			files = append(files, r.file)
 		}
 	}
@@ -336,7 +336,7 @@ func takenText(plan uploadPlan, oldSlug string, from, to Place, text string) str
 	at := 0
 	for _, r := range uploadRefs(masked, plan.host) {
 		name, ok := names[r.file]
-		if r.folder != from.Folder() || !ok {
+		if r.folder != from.addressFolder() || !ok {
 			continue
 		}
 		b.WriteString(masked[at:r.start])

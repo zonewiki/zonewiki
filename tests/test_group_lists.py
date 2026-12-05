@@ -1056,7 +1056,7 @@ def test_a_new_tasks_files_are_its_uploaders_until_it_is_made(client, wiki):
     assert client.post("/api/tasks", json={"title": "Lease", "list": REF, "id": id}, headers=HOST).status_code == 201
     assert sign_in(client, "carol").get(url, headers=HOST).data == PNG
     # What the dialog uploaded stays her own space's past.
-    assert f"~alice/_tasks/files/{id}" not in client.get("/changes", headers=HOST).get_data(as_text=True)
+    assert f"~/alice/_tasks/files/{id}" not in client.get("/changes", headers=HOST).get_data(as_text=True)
     assert sign_in(client, "bob").get(url, headers=HOST).status_code == 404
 
 
@@ -1416,7 +1416,7 @@ def test_a_new_tasks_dialog_files_wait_in_its_uploaders_space(client, wiki):
     assert client.get(f"/_tasks/files/{tid}/_assets/draft.txt", headers=HOST).data == b"FIRST"
     for text in (client.get("/changes", headers=HOST).get_data(as_text=True), mcp(client, "carol", "history")):
         assert f"Upload {layout.task_files(layout.own('alice'), tid)}" not in text and f"Upload {layout.task_files(layout.MAIN, tid)}" not in text
-        assert f"~alice/_tasks/files/{tid}" not in text
+        assert f"~/alice/_tasks/files/{tid}" not in text
 
 
 def test_the_space_a_task_left_keeps_reading_its_files_past(client, wiki):

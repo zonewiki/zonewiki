@@ -23,7 +23,7 @@ func TestAnAssistantReadsThePastBeforeSpacesAsBefore(t *testing.T) {
 	tl := toolsFor(wk)
 	alice, bob, noPrivate := wiki.AsUser("alice"), wiki.AsUser("bob"), asker.Asker{Name: "alice", NoPrivate: true}
 	at := func(rel string) string { return filepath.Join(wk.Cfg.Data, filepath.FromSlash(rel)) }
-	diary := wk.PageLog(alice, at("spaces/~alice/diary.md"))
+	diary := wk.PageLog(alice, at("spaces/~/alice/diary.md"))
 	old := wk.PageLog(alice, at("private/alice/old.md"))
 	if len(diary) != 3 || len(old) != 2 {
 		t.Fatalf("versions: %d, %d", len(diary), len(old))
@@ -44,8 +44,8 @@ func TestAnAssistantReadsThePastBeforeSpacesAsBefore(t *testing.T) {
 		args jsonobj.Obj
 		want string // "" for a refusal
 	}{
-		{alice, args("slug", "spaces/~alice/diary"), diary[2].Sha[:7]},
-		{alice, args("slug", "spaces/~alice/diary", "version", diary[1].Sha), "+second"},
+		{alice, args("slug", "spaces/~/alice/diary"), diary[2].Sha[:7]},
+		{alice, args("slug", "spaces/~/alice/diary", "version", diary[1].Sha), "+second"},
 		{alice, args("slug", "private/alice/old"), "from a folder no one sees now"},
 		{alice, args("slug", "private/alice/old", "version", old[1].Sha), "her old words"},
 		{alice, args("slug", "groups/dev/gone"), "Create groups/dev/gone"},
@@ -85,10 +85,10 @@ func TestAnAssistantReadsThePastBeforeSpacesAsBefore(t *testing.T) {
 	if _, err := tl.undoChangesTool(args("versions", old[0].Sha), "", alice); err == nil || wiki.Exists(at("private/alice/old.md")) {
 		t.Errorf("undo_changes of a deletion in private/: %v", err)
 	}
-	if _, err := tl.restorePage(args("slug", "spaces/~alice/diary", "version", diary[2].Sha), "", alice); err != nil {
+	if _, err := tl.restorePage(args("slug", "spaces/~/alice/diary", "version", diary[2].Sha), "", alice); err != nil {
 		t.Fatal(err)
 	}
-	if text := wikitest.FileText(t, at("spaces/~alice/diary.md")); text != "# Diary\n\nfirst\n" {
+	if text := wikitest.FileText(t, at("spaces/~/alice/diary.md")); text != "# Diary\n\nfirst\n" {
 		t.Errorf("her page back to its first version: %q", text)
 	}
 }

@@ -28,7 +28,7 @@
   {{- if .Shell.Module}} data-module="{{.Shell.Module}}"{{end}}
   {{- /* How dates read and the week starts (locale, date-format in the
       settings file; tasks-core.js). */}}
-  {{- /* With users, spaces/~<user>/ holds a user's private pages and spaces/<group>/ a group's (js/completion.js, js/chrome.js). */}}
+  {{- /* With users, spaces/~/<user>/ holds a user's private pages and spaces/<group>/ a group's (js/completion.js, js/chrome.js). */}}
   {{- if .Shell.Users}} data-users="1"{{end}}
   {{- /* Who is signed in: whose the navigation trail is (js/chrome.js). */}}
   {{- with .Shell.User}} data-user="{{.}}"{{end}}

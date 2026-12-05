@@ -1,5 +1,5 @@
 // What a place is and where it is kept (docs/spec/users.md): with users, a
-// folder in spaces/ is one user's (spaces/~<user>/, which only that user
+// folder in spaces/ is one user's (spaces/~/<user>/, which only that user
 // sees) or a made space's (spaces/<name>/, which whoever its file's member
 // list takes in sees: a group's folder is the space of its name), and
 // anything outside spaces/ is everyone's; what else lies under spaces/ (a
@@ -51,16 +51,24 @@ import (
 	"zonewiki/internal/taskmodel"
 )
 
-// SpacesDir is the folder of the places' folders: spaces/~<user>/ holds a
+// SpacesDir is the folder of the places' folders: spaces/~/<user>/ holds a
 // user's private pages, spaces/<group>/ a group's (docs/spec/users.md,
 // Private pages, Group pages). A group's name never starts with "~"
-// (GroupNameRE), so a user's folder is never a group's, whatever the two
-// are called.
+// (GroupNameRE), so the users' folder is never a group's, whatever the
+// two are called.
 const SpacesDir = "spaces"
 
-// userMark: the first letter of a user's folder in spaces/ ("~alice"), and
-// the one place a page's name may hold it (UserMarkPlaced, mdtext.ToSlug).
+// userMark: the name of the folder in spaces/ that holds the users'
+// folders (spaces/~/alice/), the first letter of a personal space's name
+// in an address ("~alice", AddressedFolder), and the one name a page's
+// path may hold it as (UserMarkPlaced, mdtext.ToSlug).
 const userMark = "~"
+
+// usersDir: the folder of the users' folders, spaces/~: no place itself,
+// what lies in it outside a user's folder is no one's (PlaceOf). Its own
+// folder rather than beside the made spaces' in spaces/, so that a commit
+// in one space rewrites a small tree, not one with an entry per user.
+const usersDir = SpacesDir + "/" + userMark
 
 // closedDirs: the folders at the wiki's top where, before spaces/, a user's
 // pages were kept (private/<user>/) and a group's (groups/<group>/): with
@@ -129,19 +137,33 @@ var FormerUploadRE = regexp.MustCompile(`(^|[^\p{L}\p{N}\p{M}_./~%-])/(` + strin
 // part of it.
 func SpacesFolder() string { return SpacesDir }
 
-// spacesFolderKey: the watch key is spaces/ itself, in whatever case: no
-// one's place, whose watch lists only what its user sees below it.
-func spacesFolderKey(key string) bool { return strings.EqualFold(key, SpacesDir+"/") }
+// spacesFolderKey: the watch key is spaces/ itself or spaces/~/ (holdsFolders):
+// no one's place, whose watch lists only what its user sees below it.
+func spacesFolderKey(key string) bool {
+	folder, ok := strings.CutSuffix(key, "/")
+	return ok && holdsFolders(folder)
+}
+
+// holdsFolders: rel (slash-separated, cleaned) is spaces/ itself or the
+// users' folder in it, spaces/~, spaces in any case: a folder that holds
+// places' folders and is no place itself, where what is put straight in it
+// is no one's, so no folder a page may be put in, but walked, watched and
+// listed for the places below it.
+func holdsFolders(rel string) bool {
+	dir, rest, found := strings.Cut(rel, "/")
+	return strings.EqualFold(dir, SpacesDir) && (!found || rest == userMark)
+}
 
 // InUserFolder, InSpaceFolder: the path p (slash-separated, relative to the
-// wiki) is in a user's folder ("spaces/~alice/x", "spaces/~alice"), or in a
-// group's ("spaces/dev/x"): its first name is spaces, as spelled, and its
-// second starts with "~", or is there and doesn't. Not whose it is
-// (PlaceOf, which cleans the path, folds its case and knows the users):
-// what asks this cleans or folds p first where it means to.
+// wiki) is in a user's folder ("spaces/~/alice/x", "spaces/~/alice"), or in
+// a group's ("spaces/dev/x"): it starts with spaces/~/ and a name, as
+// spelled, or its first name is spaces and its second is there and doesn't
+// start with "~". Not whose it is (PlaceOf, which cleans the path, folds
+// its case and knows the users): what asks this cleans or folds p first
+// where it means to.
 func InUserFolder(p string) bool {
-	dir, rest, _ := strings.Cut(p, "/")
-	return dir == SpacesDir && strings.HasPrefix(rest, userMark)
+	user, ok := strings.CutPrefix(p, usersDir+"/")
+	return ok && user != "" && !strings.HasPrefix(user, "/")
 }
 
 // InSpaceFolder: p is in a made space's folder, as InUserFolder says of a
@@ -152,32 +174,25 @@ func InSpaceFolder(p string) bool {
 }
 
 // UserMarkPlaced: every "~" in the path p (slash-separated, cleaned) is
-// where a user's folder has it, the first letter of the second name under
-// spaces/ (in any case of spaces, as PlaceOf reads it): a page's or a
-// folder's name holds it nowhere else (SafePath, IterPages; mdtext.ToSlug
-// makes no other), with users or without. And the mark hides no name that
-// would be refused without it: what follows it is a name, not empty
-// ("spaces/~"), and doesn't start with "_" or "." ("spaces/~_visitor/x"),
-// as Zonewiki's own folders do, which SafePath opens and IterPages lists
+// the users' folder, the whole of the second name under spaces/ (in any
+// case of spaces, as PlaceOf reads it): a page's or a folder's name holds
+// it nowhere else (SafePath, IterPages; mdtext.ToSlug makes no other),
+// with users or without, so "spaces/~alice/x" is refused. And what is in
+// that folder is a user's name that would be opened without it: not empty
+// ("spaces/~//x" cleaned), nor starting with "_" ("spaces/~/_x"), as
+// Zonewiki's own folders do, which SafePath opens and IterPages lists
 // nothing in.
 func UserMarkPlaced(p string) bool {
 	if !strings.Contains(p, userMark) {
 		return true
 	}
 	dir, rest, _ := strings.Cut(p, "/")
-	name, after, _ := strings.Cut(rest, "/")
-	user, mine := strings.CutPrefix(name, userMark)
-	return strings.EqualFold(dir, SpacesDir) && mine && user != "" && !strings.HasPrefix(user, "_") && !strings.HasPrefix(user, ".") &&
-		!strings.Contains(user, userMark) && !strings.Contains(after, userMark)
-}
-
-// markedHidden: the path rel (slash-separated, cleaned) is in a hidden
-// folder behind a user's mark, or is one ("spaces/~.git/config"), in any
-// case of spaces: what a "/." in a path is (CanSeePath), a "~" before it
-// changing nothing, with users or without (UserMarkPlaced).
-func markedHidden(rel string) bool {
-	dir, rest, _ := strings.Cut(rel, "/")
-	return strings.EqualFold(dir, SpacesDir) && strings.HasPrefix(rest, userMark+".")
+	mark, after, inside := strings.Cut(rest, "/")
+	if !strings.EqualFold(dir, SpacesDir) || mark != userMark || strings.Contains(after, userMark) {
+		return false
+	}
+	user, _, _ := strings.Cut(after, "/")
+	return !inside || user != "" && !strings.HasPrefix(user, "_") && !strings.HasPrefix(user, ".")
 }
 
 // Place: whose a page or a file is, which its path alone says (where
@@ -201,9 +216,9 @@ type Place struct {
 type PlaceKind int
 
 const (
-	OfNoOne    PlaceKind = iota // the first, so a place's zero value: in spaces/ but in no user's folder nor a group's ("spaces/~carol/x", "spaces/~alice" itself, "spaces/x_y/z"), or in private/ or groups/
+	OfNoOne    PlaceKind = iota // the first, so a place's zero value: in spaces/ but in no user's folder nor a group's ("spaces/~/carol/x", "spaces/~/alice" itself, "spaces/~/x", "spaces/~alice/x", "spaces/x_y/z"), or in private/ or groups/
 	OfEveryone                  // shared: outside spaces/, private/ and groups/, or a wiki without users
-	OfUser                      // in spaces/~<user>/
+	OfUser                      // in spaces/~/<user>/
 	OfSpace                     // in spaces/<name>/: a made space's, whoever its file's list takes in now (nobody, too; with no file, nobody)
 	ofTask                      // a task's files, in _tasks/files/<id>/: whoever sees the task (PlaceOfTask; no page is there, so PlaceOf never says it)
 	ofGuide                     // the wiki's guide (wiki-guide, the AGENTS.md and CLAUDE.md at the top, what they pull in): a place of its own, every user reads it, admins write it
@@ -270,14 +285,30 @@ func (wk *Wiki) taskFolderAnywhere(id string) bool {
 }
 
 // taskFilesFolders: every space's folder of tasks' files that is there
-// (_tasks/files at the top, spaces/<name>/_tasks/files), relative to the
-// wiki, as the file system spells them.
+// (_tasks/files at the top, spaces/<name>/_tasks/files,
+// spaces/~/<user>/_tasks/files), relative to the wiki, as the file system
+// spells them.
 func (wk *Wiki) taskFilesFolders() []string {
 	out := []string{TaskFilesDir}
-	entries, _ := os.ReadDir(filepath.Join(wk.Cfg.Data, SpacesDir))
-	for _, e := range entries {
-		if e.IsDir() && Exists(filepath.Join(wk.Cfg.Data, SpacesDir, e.Name(), filepath.FromSlash(TaskFilesDir))) {
-			out = append(out, SpacesDir+"/"+e.Name()+"/"+TaskFilesDir)
+	for _, folder := range wk.foldersOnDisk() {
+		if Exists(filepath.Join(wk.Cfg.Data, filepath.FromSlash(folder), filepath.FromSlash(TaskFilesDir))) {
+			out = append(out, folder+"/"+TaskFilesDir)
+		}
+	}
+	return out
+}
+
+// foldersOnDisk: the folders in spaces/ and in spaces/~/ as the file
+// system spells them, relative to the wiki (spaces/dev, spaces/~/alice),
+// whoever's they are or not: not spaces/~ itself, nor a file.
+func (wk *Wiki) foldersOnDisk() []string {
+	var out []string
+	for _, dir := range []string{SpacesDir, usersDir} {
+		entries, _ := os.ReadDir(filepath.Join(wk.Cfg.Data, filepath.FromSlash(dir)))
+		for _, e := range entries {
+			if e.IsDir() && dir+"/"+e.Name() != usersDir {
+				out = append(out, dir+"/"+e.Name())
+			}
 		}
 	}
 	return out
@@ -291,19 +322,21 @@ var taskFolderRE = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$`)
 func PlaceOfTask(id string) Place { return Place{ofTask, id} }
 
 // PlaceOf: the place of the page slug, or of the file rel (slash-separated,
-// relative to the wiki): spaces/~<user>/… is that user's, spaces/<name>/…
+// relative to the wiki): spaces/~/<user>/… is that user's, spaces/<name>/…
 // the made space's of that name (spaceName), anything else in spaces/ no
-// one's, and so is spaces itself and all of private/ and groups/ (the
-// names alone too, a page "private" at the top), the rest everyone's. A
-// space's folder is its space's whether or not its list takes anyone in,
-// or there is a file of it: so what is shared never depends on who is in
-// which space, and emptying a list publishes nothing. A user's folder
-// starts with "~", which no space's name does, so spaces/alice/ is the
-// space alice's, never the user's. Without users nothing is private. It
-// is judged as SafePath opens it, cleaned ("spaces/~bob/../~alice/x" is
-// alice's), and in any case: where file names don't tell case apart,
-// "Spaces/~Alice" is spaces/~alice, and so is "SPACES" or "ſpaces" (ſ is
-// an s to a case-insensitive volume, which folds case as EqualFold does).
+// one's (spaces/~ and what lies straight in it, a folder of no user, a
+// name starting with "~" as spaces/~alice/), and so is spaces itself and
+// all of private/ and groups/ (the names alone too, a page "private" at
+// the top), the rest everyone's. A space's folder is its space's whether
+// or not its list takes anyone in, or there is a file of it: so what is
+// shared never depends on who is in which space, and emptying a list
+// publishes nothing. The users' folders are in spaces/~/, a name no
+// space's starts with, so spaces/alice/ is the space alice's, never the
+// user's. Without users nothing is private. It is judged as SafePath
+// opens it, cleaned ("spaces/~/bob/../alice/x" is alice's), and in any
+// case: where file names don't tell case apart, "Spaces/~/Alice" is
+// spaces/~/alice, and so is "SPACES" or "ſpaces" (ſ is an s to a
+// case-insensitive volume, which folds case as EqualFold does).
 func (wk *Wiki) PlaceOf(rel string) Place { return wk.placeOf(rel, true) }
 
 // placeApart: the place of the page slug as PlaceOf says it but for the
@@ -332,14 +365,14 @@ func (wk *Wiki) placeOf(rel string, pulls bool) Place {
 	case !found:
 		return Place{Kind: OfNoOne}
 	}
-	name, _, inside := strings.Cut(strings.ToLower(rest), "/")
-	user, mine := strings.CutPrefix(name, userMark)
+	name, after, inside := strings.Cut(strings.ToLower(rest), "/")
+	user, _, in := strings.Cut(after, "/")
 	switch {
 	case !inside:
 		return Place{Kind: OfNoOne}
-	case mine && user != "" && s.Users[user] != nil:
+	case name == userMark && in && user != "" && s.Users[user] != nil:
 		return Place{OfUser, user}
-	case !mine:
+	case !strings.HasPrefix(name, userMark):
 		return spacePlace(name)
 	}
 	return Place{Kind: OfNoOne}
@@ -405,7 +438,7 @@ func spacePlace(name string) Place {
 // top, never in it), and private/ and groups/ at the top, those names too,
 // in any case as PlaceOf reads them. The folder it is in (or is), as
 // Zonewiki spells it, and whether rel is the name of spaces/. Not a path in
-// spaces/ that is no one's (spaces/~ghost/x, spaces/x_y/z): whether that is
+// spaces/ that is no one's (spaces/~/ghost/x, spaces/x_y/z): whether that is
 // a user's depends on who the users are, which a refusal doesn't tell.
 func (wk *Wiki) keptNowhere(rel string) (folder string, spaces, ok bool) {
 	if s := wk.Settings(); s == nil || s.Users == nil {
@@ -445,17 +478,18 @@ func (wk *Wiki) keptNowhere(rel string) (folder string, spaces, ok bool) {
 func (wk *Wiki) HistoryPlaceOf(rel string) Place {
 	s := wk.Settings()
 	dir, rest, _ := strings.Cut(path.Clean(rel), "/")
-	name, _, inside := strings.Cut(asciiLower(rest), "/")
-	user, mine := strings.CutPrefix(name, userMark)
+	name, after, inside := strings.Cut(asciiLower(rest), "/")
+	user, _, in := strings.Cut(after, "/")
 	switch {
 	case s == nil || s.Users == nil:
 	case asciiLower(dir) == SpacesDir && !inside:
 		return Place{Kind: OfNoOne}
-	case asciiLower(dir) == closedPrivate && inside && s.Users[name] != nil,
-		asciiLower(dir) == SpacesDir && mine && UserNameRE.MatchString(user) && s.Users[user] != nil:
-		return Place{OfUser, strings.TrimPrefix(name, userMark)}
+	case asciiLower(dir) == closedPrivate && inside && s.Users[name] != nil:
+		return Place{OfUser, name}
+	case asciiLower(dir) == SpacesDir && name == userMark && in && UserNameRE.MatchString(user) && s.Users[user] != nil:
+		return Place{OfUser, user}
 	case asciiLower(dir) == closedGroups && inside && GroupNameRE.MatchString(name),
-		asciiLower(dir) == SpacesDir && !mine && GroupNameRE.MatchString(name):
+		asciiLower(dir) == SpacesDir && GroupNameRE.MatchString(name):
 		return spacePlace(name)
 	case asciiLower(dir) == SpacesDir, strings.EqualFold(dir, SpacesDir):
 		return Place{Kind: OfNoOne} // a spelling the name check (:(icase), A–Z alone) can't find
@@ -483,7 +517,7 @@ func (p Place) spaceOfPast() Place {
 }
 
 // FormerPathNow: the path rel (slash-separated) had in private/<user>/ or
-// groups/<group>/ before spaces/ became in spaces/: spaces/~<user>/… or
+// groups/<group>/ before spaces/ became in spaces/: spaces/~/<user>/… or
 // spaces/<group>/…, its folders' names read as the history reads them
 // (A–Z in any case, nothing else folded: HistoryPlaceOf), the rest as it
 // is; false for a path anywhere else, or of a name no user or group can
@@ -537,10 +571,10 @@ func SpaceFolders(group string) []string {
 }
 
 // PlaceAt: the place whose folder (Place.Folder) is folder, exactly as it
-// is spelled: a user's ("spaces/~alice", of a user there is) or a group's
+// is spelled: a user's ("spaces/~/alice", of a user there is) or a group's
 // ("spaces/dev", a name a group can have), as a route or a link names it.
 // ok false for any other folder (one that only folds to a place's,
-// "spaces/~Alice"; of no user; everyone's; no one's), and the place then
+// "spaces/~/Alice"; of no user; everyone's; no one's), and the place then
 // no one's: what it gives is PlaceOf's answer, never a place PlaceOf
 // wouldn't give.
 func (wk *Wiki) PlaceAt(folder string) (Place, bool) {
@@ -553,8 +587,8 @@ func (wk *Wiki) PlaceAt(folder string) (Place, bool) {
 // GroupPlace: the place of the group named group, as a route, a form or a
 // tool names it: its folder's (PlaceAt of SpaceFolder), when that is a
 // group's place. ok false for any other name, and the place no one's: a
-// name no group can have, and above all a user's folder ("~alice", whose
-// SpaceFolder is spaces/~alice, hers), which is never a group's.
+// name no group can have, and above all a personal space's ("~alice",
+// whose SpaceFolder spaces/~alice is no one's), which is never a group's.
 func (wk *Wiki) GroupPlace(group string) (Place, bool) {
 	if p, ok := wk.PlaceAt(SpaceFolder(group)); ok && p.Kind == OfSpace {
 		return p, true
@@ -665,7 +699,7 @@ func (p Place) Group() string {
 	return ""
 }
 
-// Folder: the place's folder ("spaces/~alice", "spaces/dev"), "" for the
+// Folder: the place's folder ("spaces/~/alice", "spaces/dev"), "" for the
 // shared pages (the wiki itself) and for no one's.
 func (p Place) Folder() string {
 	switch p.Kind {
@@ -680,19 +714,54 @@ func (p Place) Folder() string {
 }
 
 // UserFolder: the folder the user name's private pages are kept in
-// ("spaces/~alice"), as SpaceFolder is a made space's ("spaces/dev"), by
+// ("spaces/~/alice"), as SpaceFolder is a made space's ("spaces/dev"), by
 // the name alone: for where such a folder is (a user who was removed, a
 // group that is being renamed or ended, a page to be filed there), with
 // users or without, the name unchecked. A folder, not a place: whose what
 // is kept there is, and who sees it, is PlaceOf's to judge (no one's for a
 // folder no group can be named as, or of no user; everyone's without
 // users). PrivateFolder(user) is the asker's own, where they have one.
-func UserFolder(name string) string { return SpaceFolder(userMark + name) }
+func UserFolder(name string) string { return usersDir + "/" + name }
 
-// SpaceFolder: the folder in spaces/ of the name it has there, as a route
-// or a link names it: a user's with its "~" ("~alice"), a group's as its
-// name ("dev"), the name unchecked (PlaceAt judges what it is).
+// SpaceFolder: the folder in spaces/ of a made space's name ("dev"), the
+// name unchecked (PlaceAt judges what it is): of "~alice" spaces/~alice,
+// which is no one's. A personal space's folder is UserFolder's, and the
+// folder of a space as an address names it ("~alice" too) AddressedFolder's.
 func SpaceFolder(name string) string { return SpacesDir + "/" + name }
+
+// AddressedFolder: the folder of the space named name where an address
+// names a personal space as "~" and its user, beside the made spaces by
+// their names: the route of a space's uploads (/spaces/{space}/_assets/…),
+// a link to one (OwnUploadRE). "~alice" is UserFolder("alice"), any other
+// name SpaceFolder's, the name unchecked (PlaceAt judges what it is: "~",
+// "~a/b", "~Alice" are no place's folder).
+func AddressedFolder(name string) string {
+	if user, mine := strings.CutPrefix(name, userMark); mine {
+		return UserFolder(user)
+	}
+	return SpaceFolder(name)
+}
+
+// addressFolder: the place's folder as an address names it (AddressedFolder
+// the other way): a user's by the personal space's name, "spaces/~alice",
+// any other its Folder.
+func (p Place) addressFolder() string {
+	if p.Kind == OfUser {
+		return SpaceFolder(userMark + p.Name)
+	}
+	return p.Folder()
+}
+
+// FolderAddress: the path rel (slash-separated) as an address names it: in
+// a user's folder by the personal space's name ("spaces/~/alice/_assets/x"
+// is "spaces/~alice/_assets/x"), any other as it is. For a link to an
+// upload made from where it is kept (the move into spaces/ re-pointing one).
+func FolderAddress(rel string) string {
+	if !InUserFolder(rel) {
+		return rel
+	}
+	return SpaceFolder(userMark + strings.TrimPrefix(rel, usersDir+"/"))
+}
 
 // OwnerPlace: the place of the tasks and lists of owner, as the task store
 // files them (Store.Dir): the shared owner's everyone's, a user's
@@ -725,51 +794,78 @@ func OwnerFolder(owner Owner) string {
 	return ""
 }
 
-// FolderOwner: whose task files a folder (relative to the wiki, two names:
-// "spaces/~alice") holds, as OwnerFolder files them (Store.FolderOwner):
-// a user's folder that user's (of a name that reads as a user's,
-// Owner.Private: one starting with "@" no user's, nor one UserMarkPlaced
-// refuses, "~_visitor"), a group's that group's;
-// false for any other folder. As spelled, not in any case: the store reads
-// back what it wrote.
+// FolderOwner: whose task files a folder (relative to the wiki:
+// "spaces/~/alice", "spaces/dev") holds, as OwnerFolder files them
+// (Store.FolderOwner): a user's folder that user's (of a name that reads
+// as a user's, Owner.Private: one starting with "@" no user's, nor one
+// UserMarkPlaced refuses, "spaces/~/_visitor"), a group's that group's;
+// false for any other folder ("spaces/~alice" too). As spelled, not in any
+// case: the store reads back what it wrote.
 func FolderOwner(folder string) (Owner, bool) {
 	dir, name, _ := strings.Cut(folder, "/")
-	user, mine := strings.CutPrefix(name, userMark)
+	user, mine := strings.CutPrefix(name, userMark+"/")
 	switch {
-	case dir != SpacesDir || name == "" || strings.Contains(name, "/"):
+	case dir != SpacesDir || name == "":
 		return taskmodel.SharedOwner, false
-	case mine && UserMarkPlaced(folder) && taskmodel.UserOwner(user).Private():
+	case mine && user != "" && !strings.Contains(user, "/") && UserMarkPlaced(folder) && taskmodel.UserOwner(user).Private():
 		return taskmodel.UserOwner(user), true
-	case !mine:
+	case !mine && !strings.HasPrefix(name, userMark) && !strings.Contains(name, "/"):
 		return taskmodel.SpaceOwner(name), true
 	}
 	return taskmodel.SharedOwner, false
 }
 
-// StrayPrivate: what lies in spaces/ as a user's folder (its name starts
-// with "~") outside every user's (seen by no one), for a warning at start:
-// the folder of a user who was removed, or a file so named. What else lies
-// in spaces/ that no one sees is StraySpaces'.
+// placeFolderShaped: folder (relative to the wiki) has the shape of a
+// user's folder (spaces/~/<name>) or a made space's (spaces/<name>), the
+// names unchecked: for what reads a folder back from a file it wrote.
+func placeFolderShaped(folder string) bool {
+	return InUserFolder(folder) && strings.Count(folder, "/") == 2 || InSpaceFolder(folder) && strings.Count(folder, "/") == 1
+}
+
+// StrayPrivate: what lies in spaces/~/ outside every user's folder (seen
+// by no one), and in spaces/ under a name starting with "~" but the users'
+// folder, for a warning at start: the folder of a user who was removed, a
+// file so named, a folder spelled as no user's is (spaces/~alice/), or
+// spaces/~ itself as a file. What else lies in spaces/ that no one sees is
+// StraySpaces'.
 func (wk *Wiki) StrayPrivate() []string {
 	if wk.Settings().Users == nil {
 		return nil
 	}
-	entries, _ := os.ReadDir(filepath.Join(wk.Cfg.Data, SpacesDir))
 	var stray []string
+	entries, _ := os.ReadDir(filepath.Join(wk.Cfg.Data, SpacesDir))
 	for _, e := range entries {
-		user, mine := strings.CutPrefix(e.Name(), userMark)
-		if !mine {
-			continue
-		}
-		if !e.IsDir() || wk.Settings().Users[strings.ToLower(user)] == nil {
+		if strings.HasPrefix(e.Name(), userMark) && (e.Name() != userMark || !e.IsDir()) {
 			stray = append(stray, SpaceFolder(e.Name()))
+		}
+	}
+	entries, _ = os.ReadDir(filepath.Join(wk.Cfg.Data, filepath.FromSlash(usersDir)))
+	for _, e := range entries {
+		if !e.IsDir() || wk.Settings().Users[strings.ToLower(e.Name())] == nil {
+			stray = append(stray, UserFolder(e.Name()))
 		}
 	}
 	return stray
 }
 
+// userMarked: name, an entry of spaces/, is the users' folder or spelled
+// as one would have been before it (a "~" first): no made space's.
+func userMarked(name string) bool { return strings.HasPrefix(name, userMark) }
+
+// usersEntry: name, an entry of spaces/, is the users' folder (spaces/~).
+func usersEntry(name string) bool { return name == userMark }
+
+// folderUser: the user whose folder rel is (spaces/~/<name> exactly,
+// spaces in any case, the rest as spelled), the name unchecked; ok false
+// for any other path.
+func folderUser(rel string) (string, bool) {
+	dir, rest, _ := strings.Cut(rel, "/")
+	user, mine := strings.CutPrefix(rest, userMark+"/")
+	return user, strings.EqualFold(dir, SpacesDir) && mine && user != "" && !strings.Contains(user, "/")
+}
+
 // madeSpacesOnDisk: the names of the folders in spaces/ that are made
-// spaces' (spaceName: not a user's, ~<user>), A–Z, whatever the spaces'
+// spaces' (spaceName: not the users' folder, ~), A–Z, whatever the spaces'
 // files say: a folder with no file is a space, no one's.
 func (wk *Wiki) madeSpacesOnDisk() []string {
 	entries, _ := os.ReadDir(filepath.Join(wk.Cfg.Data, SpacesDir))
@@ -807,7 +903,7 @@ func (wk *Wiki) ClosedFolders() []string {
 }
 
 // privateNameRE: a page's or file's path in a user's or a group's folder
-// as a commit message names it ("Move spaces/~alice/2026-…_idea into the
+// as a commit message names it ("Move spaces/~/alice/2026-…_idea into the
 // wiki as ideas/x"), at the start of a path, not inside one
 // ("notspaces/x", "notes/spaces/x"): group 2, after group 1. Its letters
 // are any script's ("Gehälter"), "~" among them. A task's files likewise
@@ -842,7 +938,8 @@ var (
 	PrivateUploadRE = regexp.MustCompile(`^/(` + SpacesDir + `)/([^/\\]+)/_assets/([^/\\]+)$`)
 	// OwnUploadRE: an address of an upload kept in a space (UploadURL), in
 	// a page's text, with a site's address before it or not: group 1 the
-	// space's folder ("spaces/~alice", "spaces/dev"; "" for the main
+	// space's folder as an address names it ("spaces/~alice", kept in
+	// spaces/~/alice, AddressedFolder; "spaces/dev"; "" for the main
 	// space's _assets/), group 2 the file and what follows it. Whether it is
 	// a link of the wiki's own is asked of what comes before it and of the
 	// site (uploadRefs, which finds the other forms too).
@@ -861,7 +958,7 @@ var (
 	// QuicknoteRE: a note's slug, at the wiki's top level or at the top of
 	// a user's private folder (IsQuicknote checks the user); the first group
 	// is its timestamp.
-	QuicknoteRE = regexp.MustCompile(`^(?:` + SpacesDir + `/` + userMark + `[a-z0-9-]+/)?(\d{4}-\d{2}-\d{2}_` +
+	QuicknoteRE = regexp.MustCompile(`^(?:` + usersDir + `/[a-z0-9-]+/)?(\d{4}-\d{2}-\d{2}_` +
 		`\d{2}-\d{2}-\d{2})_(.+)$`)
 )
 
@@ -870,7 +967,8 @@ var (
 // ones, every user's and every group's in their folders, every task's in
 // its space's folder.
 func UploadFolderGlobs() []string {
-	return []string{"_assets", SpacesDir + "/*/_assets", TaskFilesDir + "/*/_assets", SpacesDir + "/*/" + TaskFilesDir + "/*/_assets"}
+	return []string{"_assets", SpacesDir + "/*/_assets", TaskFilesDir + "/*/_assets", SpacesDir + "/*/" + TaskFilesDir + "/*/_assets",
+		usersDir + "/*/_assets", usersDir + "/*/" + TaskFilesDir + "/*/_assets"}
 }
 
 // taskFile: rel is a task's file (_tasks/files/<id>/… of any space's
@@ -890,16 +988,21 @@ func mainTaskFile(rel string) bool {
 
 // taskFileAt: the id of the task whose file rel is: in _tasks/files/<id>/
 // at the wiki's top (taskFileOf) or in a space's folder
-// (spaces/<name>/_tasks/files/<id>/…, spaces/ in any case as PlaceOf reads
-// it); ok false for any other path, and for a task's folder itself.
+// (spaces/<name>/_tasks/files/<id>/…, spaces/~/<user>/_tasks/files/<id>/…,
+// spaces/ in any case as PlaceOf reads it); ok false for any other path,
+// and for a task's folder itself.
 func taskFileAt(rel string) (id string, ok bool) {
 	rest, ok := taskFileOf(rel)
 	if !ok {
 		top, after, found := strings.Cut(rel, "/")
+		if users, mine := strings.CutPrefix(after, userMark+"/"); mine {
+			after = users
+		}
 		if _, inner, inside := strings.Cut(after, "/"); found && inside && strings.EqualFold(top, SpacesDir) {
 			rest, ok = taskFileOf(inner)
 		}
 	}
+
 	id, _, inFolder := strings.Cut(rest, "/")
 	return id, ok && inFolder
 }
@@ -990,4 +1093,15 @@ func (wk *Wiki) StrayMarksLine(paths []string) string {
 	return fmt.Sprintf(`%s: a "~" in the name, where only a user's folder in %s/ may start with one (%s/), so Zonewiki doesn't `+
 		"list, open or search these pages, nor re-point the links on them when a page moves. %s.",
 		strings.Join(shown, ", "), SpacesDir, UserFolder("<name>"), todo)
+}
+
+// folderNames: how many names the folder of the place a file (slash-
+// separated, relative to the wiki, in any case as a commit message may
+// write it) is kept in has: three in the users' folder (spaces/~/alice),
+// two anywhere else (spaces/dev, private/alice).
+func folderNames(file string) int {
+	if dir, rest, _ := strings.Cut(file, "/"); strings.EqualFold(dir, SpacesDir) && strings.HasPrefix(rest, userMark+"/") {
+		return 3
+	}
+	return 2
 }

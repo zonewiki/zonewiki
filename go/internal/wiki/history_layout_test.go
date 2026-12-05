@@ -35,7 +35,7 @@ var oldLayoutAskers = []struct {
 // them before the folders moved, and where each is now ("" where it
 // stayed).
 var oldLayoutPaths = []struct{ was, now string }{
-	{"private/alice/diary.md", "spaces/~alice/diary.md"}, {"private/alice/old.md", ""}, {"private/bob/b.md", "spaces/~bob/b.md"},
+	{"private/alice/diary.md", "spaces/~/alice/diary.md"}, {"private/alice/old.md", ""}, {"private/bob/b.md", "spaces/~/bob/b.md"},
 	{"groups/dev/plan.md", "spaces/dev/plan.md"}, {"groups/dev/gone.md", ""}, {"groups/apollo/a.md", ""}, {"private/ghost/g.md", ""},
 	{"groups/nobody/n.md", ""}, {"Private/Alice/caps.md", ""}, {"private/alice.md", ""}, {"groups/x_y/z.md", ""},
 	{"notes/shared.md", ""}, {"notes/moved.md", ""}, {"notes/out.md", ""},
@@ -83,9 +83,9 @@ var oldLayoutBefore = map[string]struct {
 // Zonewiki's words of what they see, as none sees all of it (commitSaid).
 var oldLayoutMoveSaid = map[string]string{
 	"alice": "Move 2 pages", "alice given only dev": "Move 2 pages",
-	"bob": "Rename private/bob/b to spaces/~bob/b", "vera": "Rename groups/dev/plan to spaces/dev/plan",
+	"bob": "Rename private/bob/b to spaces/~/bob/b", "vera": "Rename groups/dev/plan to spaces/dev/plan",
 	"alice without her private place": "Rename groups/dev/plan to spaces/dev/plan",
-	"alice given only artemis":        "Rename private/alice/diary to spaces/~alice/diary",
+	"alice given only artemis":        "Rename private/alice/diary to spaces/~/alice/diary",
 }
 
 // oldLayoutMovedOut: the pages each asker finds in Deleted Pages beside
@@ -186,24 +186,24 @@ func TestThePastBeforeSpacesIsReadNotWritten(t *testing.T) {
 	wk := wikitest.OldLayout(t)
 	alice := wiki.AsUser("alice")
 	at := func(rel string) string { return filepath.Join(wk.Cfg.Data, filepath.FromSlash(rel)) }
-	diary := wk.PageLog(alice, at("spaces/~alice/diary.md"))
+	diary := wk.PageLog(alice, at("spaces/~/alice/diary.md"))
 	if len(diary) != 3 || diary[2].Path != "private/alice/diary.md" {
 		t.Fatalf("diary's versions: %+v", diary)
 	}
 	first := diary[2].Sha
-	if text, ok := wk.GitShow(first, wk.VersionPath(at("spaces/~alice/diary.md"), diary, first)); !ok || text != "# Diary\n\nfirst\n" {
+	if text, ok := wk.GitShow(first, wk.VersionPath(at("spaces/~/alice/diary.md"), diary, first)); !ok || text != "# Diary\n\nfirst\n" {
 		t.Errorf("the first version: %q %v", text, ok)
 	}
-	if diff, ok := wk.VersionDiff(at("spaces/~alice/diary.md"), diary, diary[1].Sha); !ok || !strings.Contains(diff, "+second") {
+	if diff, ok := wk.VersionDiff(at("spaces/~/alice/diary.md"), diary, diary[1].Sha); !ok || !strings.Contains(diff, "+second") {
 		t.Errorf("the second version's diff: %q", diff)
 	}
-	if _, _, err := wk.RestorePageOp(alice, "spaces/~alice/diary", first, ""); err != nil {
+	if _, _, err := wk.RestorePageOp(alice, "spaces/~/alice/diary", first, ""); err != nil {
 		t.Fatal(err)
 	}
-	if text := wikitest.FileText(t, at("spaces/~alice/diary.md")); text != "# Diary\n\nfirst\n" {
+	if text := wikitest.FileText(t, at("spaces/~/alice/diary.md")); text != "# Diary\n\nfirst\n" {
 		t.Errorf("restored: %q", text)
 	}
-	if wk.PageLog(wiki.AsUser("bob"), at("spaces/~alice/diary.md")) != nil {
+	if wk.PageLog(wiki.AsUser("bob"), at("spaces/~/alice/diary.md")) != nil {
 		t.Error("bob reads alice's versions")
 	}
 	old := wk.PageLog(alice, at("private/alice/old.md"))
@@ -213,7 +213,7 @@ func TestThePastBeforeSpacesIsReadNotWritten(t *testing.T) {
 	if shown, past := wk.SeesPast(&wiki.Req{User: alice}, "private/alice/old"); !shown || !past {
 		t.Errorf("alice reads her deleted page's past: %v, only its past: %v", shown, past)
 	}
-	if shown, past := wk.SeesPast(&wiki.Req{User: alice}, "spaces/~alice/diary"); !shown || past {
+	if shown, past := wk.SeesPast(&wiki.Req{User: alice}, "spaces/~/alice/diary"); !shown || past {
 		t.Errorf("alice reads her page as it is: %v, only its past: %v", shown, past)
 	}
 	if _, _, err := wk.RestorePageOp(alice, "private/alice/old", old[1].Sha, ""); err == nil || wiki.Exists(at("private/alice/old.md")) {
@@ -309,7 +309,7 @@ func TestTheHistorysPlaceIsTheLiveOneButInTheOldFolders(t *testing.T) {
 		"groups/ghost/x":  {Kind: wiki.OfSpace, Name: "ghost"}, // a group nobody is in: its folder's past is read by nobody
 		"private/carol/x": {}, "private/alice": {}, "private/alice.md": {}, "private": {}, "private/x.md": {},
 		"private/~alice/x": {}, "groups/~alice/x": {}, "groups/x_y/z": {}, "groups/Not_A_Group/x": {},
-		"private/../spaces/~alice/x": {Kind: wiki.OfUser, Name: "alice"}, "notes/private/alice/x": wiki.Everyone(),
+		"private/../spaces/~/alice/x": {Kind: wiki.OfUser, Name: "alice"}, "notes/private/alice/x": wiki.Everyone(),
 	} {
 		if got := wk.HistoryPlaceOf(rel); got != want {
 			t.Errorf("HistoryPlaceOf(%q) = %+v, want %+v", rel, got, want)
@@ -320,8 +320,8 @@ func TestTheHistorysPlaceIsTheLiveOneButInTheOldFolders(t *testing.T) {
 	if rel := "_tasks/files/abc/_assets/a.png"; wk.HistoryPlaceOf(rel) != wk.PlaceOf(rel) {
 		t.Errorf("%s: the history's place isn't PlaceOf's", rel)
 	}
-	for _, rel := range []string{"index", "notes/x.md", "spaces/~alice/x", "spaces/~bob/x", "spaces/dev/x", "spaces/x_y/z", "spaces/~ghost/x",
-		"spaces", "Spaces/~Alice/x", "_tasks/tasks.json", ".zone/config", "privately/alice/x", "groupsx/dev/x"} {
+	for _, rel := range []string{"index", "notes/x.md", "spaces/~/alice/x", "spaces/~/bob/x", "spaces/dev/x", "spaces/x_y/z", "spaces/~/ghost/x",
+		"spaces", "Spaces/~/Alice/x", "_tasks/tasks.json", ".zone/config", "privately/alice/x", "groupsx/dev/x"} {
 		if wk.HistoryPlaceOf(rel) != wk.PlaceOf(rel) {
 			t.Errorf("%s: the history's place isn't PlaceOf's", rel)
 		}
@@ -345,7 +345,7 @@ func TestTheHistorysPlaceIsTheLiveOneButInTheOldFolders(t *testing.T) {
 // not written, not committed, so its former place's people don't read it
 // in the history, and the commit holds only what its writer sees (bob
 // undoes his own tag's rename). Nor is a no one's page elsewhere (a link
-// in spaces/~ghost/, of a removed user) for a rename or a folder's move in
+// in spaces/~/ghost/, of a removed user) for a rename or a folder's move in
 // the main space: links follow a move only where someone reads.
 func TestOthersWritesLeaveTheOldFoldersAlone(t *testing.T) {
 	t.Parallel()
@@ -370,7 +370,7 @@ func TestOthersWritesLeaveTheOldFoldersAlone(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			for _, rel := range []string{"Private/Alice/caps.md", "groups/apollo/a.md", "spaces/~ghost/g.md"} {
+			for _, rel := range []string{"Private/Alice/caps.md", "groups/apollo/a.md", "spaces/~/ghost/g.md"} {
 				p := filepath.Join(wk.Cfg.Data, filepath.FromSlash(rel))
 				text := wikitest.FileText(t, p)
 				if err := os.WriteFile(p, []byte(text+" [["+note+"]]\n"), 0o666); err != nil {
@@ -413,19 +413,19 @@ func TestOthersWritesLeaveTheOldFoldersAlone(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			wikitest.WritePage(t, wk, "spaces/~ghost/g.md")
-			if err := os.WriteFile(at("spaces/~ghost/g.md"), []byte("# G\n\n[[notes/shared]]\n"), 0o666); err != nil {
+			wikitest.WritePage(t, wk, "spaces/~/ghost/g.md")
+			if err := os.WriteFile(at("spaces/~/ghost/g.md"), []byte("# G\n\n[[notes/shared]]\n"), 0o666); err != nil {
 				t.Fatal(err)
 			}
 			if err := os.WriteFile(at("notes/shared.md"), []byte("# Shared\n\n[[tasks: tag=foo]] [[tasks: list=team]]\n"), 0o666); err != nil {
 				t.Fatal(err)
 			}
-			if err := wk.GitCommit("bob", "Save", at("notes/shared.md"), at("spaces/~ghost/g.md")); err != nil {
+			if err := wk.GitCommit("bob", "Save", at("notes/shared.md"), at("spaces/~/ghost/g.md")); err != nil {
 				t.Fatal(err)
 			}
 			setup := wikitest.HeadSHA(t, wk)
 			before := len(wk.PageLog(wiki.AsUser("alice"), at("Private/Alice/caps.md")))
-			ghost := wikitest.FileText(t, at("spaces/~ghost/g.md"))
+			ghost := wikitest.FileText(t, at("spaces/~/ghost/g.md"))
 			sha := c.do(t, wk)
 			for rel, text := range left {
 				if got := wikitest.FileText(t, at(rel)); !strings.HasPrefix(got, text) {
@@ -454,7 +454,7 @@ func TestOthersWritesLeaveTheOldFoldersAlone(t *testing.T) {
 			if out := wk.RunGit("show", "--name-only", "--format=", sha).Stdout; strings.Contains(strings.ToLower(out), "private/") || strings.Contains(out, "groups/") {
 				t.Errorf("the commit holds %q", out)
 			}
-			if (c.name == "a rename" || c.name == "a folder's move") && wikitest.FileText(t, at("spaces/~ghost/g.md")) != ghost {
+			if (c.name == "a rename" || c.name == "a folder's move") && wikitest.FileText(t, at("spaces/~/ghost/g.md")) != ghost {
 				t.Error("a no one's page outside the main space was rewritten")
 			}
 		})

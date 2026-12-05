@@ -105,7 +105,7 @@ def test_only_who_reads_it_is_told(alice, wiki_dir):
     assert kept(wiki_dir, "bob") == {}
     # Her private page: nobody else reads it, so the menu has no Tell…, and the route tells nobody.
     assert tell(alice, layout.own("alice", "diary"), user="bob")[1] == {"tell_error": "nobody-else"}
-    assert 'data-action="tell"' not in alice.get("/page/spaces/~alice/diary", headers=HOST).get_data(as_text=True)
+    assert 'data-action="tell"' not in alice.get("/page/spaces/~/alice/diary", headers=HOST).get_data(as_text=True)
     assert kept(wiki_dir, "bob") == {}
     # bob about her private page, or a page that isn't there: not found, as if there were none.
     login(alice, "bob")
@@ -134,7 +134,7 @@ def test_the_page_says_who_was_told_only_of_who_reads_it(alice, wiki_dir):
     for words in ("sign-in-again-at-zone-login-example", "bob,sign-in-again", "zed", "bob,alice", ""):
         assert told(f"told={words}") == [], words
     save(alice, layout.own("alice", "diary"), "# Diary\n")                     # nobody else reads it
-    assert "data-told" not in alice.get("/page/spaces/~alice/diary?told=bob", headers=HOST).get_data(as_text=True)
+    assert "data-told" not in alice.get("/page/spaces/~/alice/diary?told=bob", headers=HOST).get_data(as_text=True)
 
 
 def test_an_assistant_tells_for_its_user(alice, wiki_dir):

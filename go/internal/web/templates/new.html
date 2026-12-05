@@ -13,11 +13,11 @@
     {{- range .Groups}}
     <option value="group:{{.}}"{{if eq $.For (print "group:" .)}} selected{{end}}>{{index $.Shell.SpaceLabels .}}: its members see it (in spaces/{{.}}/)</option>
     {{- end}}
-    <option value="private"{{if eq .For "private"}} selected{{end}}>Only you (in spaces/~{{.Shell.User}}/)</option>
+    <option value="private"{{if eq .For "private"}} selected{{end}}>Only you (in spaces/~/{{.Shell.User}}/)</option>
   </select>
   {{- else}}
   {{- with .Shell.User}}
-  <label class="promote-check"><input type="checkbox" name="private" value="1"{{if eq $.For "private"}} checked{{end}}> Private: only you see it (in spaces/~{{.}}/)</label>
+  <label class="promote-check"><input type="checkbox" name="private" value="1"{{if eq $.For "private"}} checked{{end}}> Private: only you see it (in spaces/~/{{.}}/)</label>
   {{- end}}
   {{- end}}
   <div class="new-page-actions">

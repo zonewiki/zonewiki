@@ -73,8 +73,8 @@ func listsLayoutWiki(t *testing.T) *Wiki {
 var namedTexts = map[string]string{
 	"lists.md": "# Lists\n\n[[tasks: list=shop]]\n\n[[tasks: list=devlist]]\n\n[[tasks: list=gifts]]\n\n[[tasks: list=gifts]]\n\n" +
 		"[Gifts](/tasks?list=gifts), [Books](/tasks?list=private/books), [Dev](/tasks?list=devlist)\n\n```\n[[tasks: list=devlist]]\n```\n",
-	"spaces/dev/lists.md":    "# Dev's\n\n[[tasks: list=devlist]]\n\n[[tasks: list=main/shop]]\n\n[[tasks: list=general]]\n\n[Dev](/tasks?list=dev/devlist)\n",
-	"spaces/~alice/lists.md": "# Mine\n\n[[tasks: list=gifts]]\n\n[[tasks: list=main/gifts]]\n\n[[tasks: list=main/shop]]\n\n[[tasks: list=devlist]]\n",
+	"spaces/dev/lists.md":     "# Dev's\n\n[[tasks: list=devlist]]\n\n[[tasks: list=main/shop]]\n\n[[tasks: list=general]]\n\n[Dev](/tasks?list=dev/devlist)\n",
+	"spaces/~/alice/lists.md": "# Mine\n\n[[tasks: list=gifts]]\n\n[[tasks: list=main/gifts]]\n\n[[tasks: list=main/shop]]\n\n[[tasks: list=devlist]]\n",
 }
 
 // shown: what each reader saw before the upgrade where a page names a list
@@ -94,9 +94,9 @@ var shown = []struct {
 	{"spaces/dev/lists", false, "main/shop", "shop", ""},
 	{"spaces/dev/lists", false, "general", "dev/general", ""},
 	{"spaces/dev/lists", true, "dev/devlist", "dev/devlist", ""},
-	{"spaces/~alice/lists", false, "gifts", "private/gifts", ""},
-	{"spaces/~alice/lists", false, "main/gifts", "gifts", ""},
-	{"spaces/~alice/lists", false, "main/shop", "shop", ""},
+	{"spaces/~/alice/lists", false, "gifts", "private/gifts", ""},
+	{"spaces/~/alice/lists", false, "main/gifts", "gifts", ""},
+	{"spaces/~/alice/lists", false, "main/shop", "shop", ""},
 }
 
 // checkNamed: wk's pages say namedTexts, and each name on them shows each
@@ -167,10 +167,10 @@ func TestMoveToSpacesDryRunNamesLists(t *testing.T) {
 		t.Fatal(err)
 	}
 	said := strings.Join(lines, "\n")
-	for _, want := range []string{"It names the task lists by their addresses on 3 pages: lists.md, spaces/dev/lists.md, spaces/~alice/lists.md.",
+	for _, want := range []string{"It names the task lists by their addresses on 3 pages: lists.md, spaces/dev/lists.md, spaces/~/alice/lists.md.",
 		"It names 4 pins of 2 users by their lists' addresses: alice, bob.",
 		"LOOK: it leaves as they are the list names on 2 pages or tasks that named another list to each reader, " +
-			"or a made space's list outside that space, where its address isn't written: lists.md, spaces/~alice/lists.md."} {
+			"or a made space's list outside that space, where its address isn't written: lists.md, spaces/~/alice/lists.md."} {
 		if !strings.Contains(said, want) {
 			t.Errorf("the dry run doesn't say %q:\n%s", want, said)
 		}
@@ -250,7 +250,7 @@ func TestMoveJournalOfAnEarlierBuildNamesNothing(t *testing.T) {
 	if Exists(wk.spacesJournal()) || gitOut(wk, "log", "-1", "--format=%an|%s") != "Zonewiki|"+spacesLinksMessage {
 		t.Fatalf("the move isn't finished: %s", gitOut(wk, "log", "-1", "--format=%an|%s"))
 	}
-	for rel, want := range map[string]string{"lists.md": formerListFiles[5], "spaces/~alice/lists.md": formerListFiles[9]} {
+	for rel, want := range map[string]string{"lists.md": formerListFiles[5], "spaces/~/alice/lists.md": formerListFiles[9]} {
 		if got := fileText(t, filepath.Join(wk.Cfg.Data, filepath.FromSlash(rel))); got != want {
 			t.Errorf("%s:\n%s\nnot as it was:\n%s", rel, got, want)
 		}
@@ -286,13 +286,13 @@ func TestMoveToSpacesInFormat2NamesNothing(t *testing.T) {
 	writeWikiFiles(t, wk, "Lists",
 		"_tasks/lists.json", `{"lists": [{"name": "shop"}, {"name": "gifts"}]}`,
 		"spaces/dev/_tasks/lists.json", `{"lists": [{"name": "devlist"}]}`,
-		"spaces/~alice/_tasks/lists.json", `{"lists": [{"name": "gifts"}], "pinned": ["gifts", "private/gifts"]}`,
+		"spaces/~/alice/_tasks/lists.json", `{"lists": [{"name": "gifts"}], "pinned": ["gifts", "private/gifts"]}`,
 		"spaces/dev/lists.md", "# Dev's\n\n[[tasks: list=shop]]\n")
 	writeWikiFiles(t, wk, "", "private/alice/diary.md", "# Diary\n")
 	if err := os.WriteFile(wk.spacesDue(), nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := startMove(t, wk); err != nil || !Exists(filepath.Join(wk.Cfg.Data, "spaces/~alice/diary.md")) {
+	if _, err := startMove(t, wk); err != nil || !Exists(filepath.Join(wk.Cfg.Data, "spaces/~/alice/diary.md")) {
 		t.Fatalf("the move: %v", err)
 	}
 	if got := wk.TaskFiles.ReadLists(taskmodel.UserOwner("alice")).Pinned; !slices.Equal(got, []string{"gifts", "private/gifts"}) {
@@ -328,7 +328,7 @@ func TestMoveToSpacesNamesListsInTasks(t *testing.T) {
 	if _, err := startMove(t, wk); err != nil {
 		t.Fatal(err)
 	}
-	moved, err := taskfiles.ReadStrict(filepath.Join(wk.Cfg.Data, "spaces", "~alice", "_tasks", "tasks.json"))
+	moved, err := taskfiles.ReadStrict(filepath.Join(wk.Cfg.Data, "spaces", "~", "alice", "_tasks", "tasks.json"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -363,10 +363,10 @@ func TestMoveToSpacesNamesNoSpaceOutsideIt(t *testing.T) {
 	if !strings.Contains(before, "dev/") && strings.Contains(after, "dev/devlist") {
 		t.Errorf("the upgrade wrote dev's name and list into a page bob reads:\n%s", after)
 	}
-	if got := fileText(t, filepath.Join(wk.Cfg.Data, "spaces/~alice/lists.md")); strings.Contains(got, "dev/") {
+	if got := fileText(t, filepath.Join(wk.Cfg.Data, "spaces/~/alice/lists.md")); strings.Contains(got, "dev/") {
 		t.Errorf("the upgrade wrote dev's name into alice's own page:\n%s", got)
 	}
-	if look := lookAfterMove(t, wk); !slices.Contains(look, "lists.md") || !slices.Contains(look, "spaces/~alice/lists.md") {
+	if look := lookAfterMove(t, wk); !slices.Contains(look, "lists.md") || !slices.Contains(look, "spaces/~/alice/lists.md") {
 		t.Errorf("not named for a look: %q", look)
 	}
 }
@@ -391,7 +391,7 @@ func TestMoveToSpacesAfterUsersCameNamesNothing(t *testing.T) {
 	if _, err := startMove(t, wk); err != nil {
 		t.Fatal(err)
 	}
-	for rel, want := range map[string]string{"lists.md": formerListFiles[5], "spaces/~alice/lists.md": formerListFiles[9]} {
+	for rel, want := range map[string]string{"lists.md": formerListFiles[5], "spaces/~/alice/lists.md": formerListFiles[9]} {
 		if got := fileText(t, filepath.Join(wk.Cfg.Data, filepath.FromSlash(rel))); got != want {
 			t.Errorf("%s:\n%s\nnot as it was:\n%s", rel, got, want)
 		}
@@ -507,7 +507,7 @@ func TestMoveToSpacesNamesTasksAlone(t *testing.T) {
 	if _, err := startMove(t, wk); err != nil {
 		t.Fatal(err)
 	}
-	got, err := taskfiles.ReadStrict(filepath.Join(wk.Cfg.Data, "spaces", "~alice", "_tasks", "tasks.json"))
+	got, err := taskfiles.ReadStrict(filepath.Join(wk.Cfg.Data, "spaces", "~", "alice", "_tasks", "tasks.json"))
 	if err != nil || len(got) != 1 {
 		t.Fatal(err)
 	}
@@ -662,7 +662,7 @@ func TestMoveToSpacesNamesTasksOfAUserWithoutLists(t *testing.T) {
 	if _, err := startMove(t, wk); err != nil {
 		t.Fatal(err)
 	}
-	got, err := taskfiles.ReadStrict(filepath.Join(wk.Cfg.Data, "spaces", "~alice", "_tasks", "tasks.json"))
+	got, err := taskfiles.ReadStrict(filepath.Join(wk.Cfg.Data, "spaces", "~", "alice", "_tasks", "tasks.json"))
 	if err != nil || len(got) != 1 || !strings.Contains(got[0].Description, "(/tasks?list=gifts)") {
 		t.Errorf("alice's task: %v %+v: its link names no list now", err, got)
 	}

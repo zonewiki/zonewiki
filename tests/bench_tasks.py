@@ -126,7 +126,7 @@ def team(git_wiki_dir, monkeypatch):
     (root / "_tasks/lists.json").write_text(json.dumps(
         {"lists": [{"name": n} for n in lists], "pinned": lists[:3]}), encoding="utf-8")
     for u in users:      # everyone's Inbox
-        dump(root / f"spaces/~{u}/_tasks/tasks.json", [task(rng, users, lists, private=True) for _ in range(10)])
+        dump(root / f"spaces/~/{u}/_tasks/tasks.json", [task(rng, users, lists, private=True) for _ in range(10)])
     (root / "plain.md").write_text("# Plain\n\nNo task list here.\n", encoding="utf-8")
     git = lambda *args: subprocess.run(["git", "-C", str(root), *args], check=True, capture_output=True)
     git("add", "-A")

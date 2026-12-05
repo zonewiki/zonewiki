@@ -210,9 +210,9 @@ func TestMoveToSpaces(t *testing.T) {
 		t.Fatalf("the move: %d, %v", format, err)
 	}
 	data := wk.Cfg.Data
-	for _, rel := range []string{"spaces/~alice/index.md", "spaces/~alice/plan.md", "spaces/~alice/_assets/photo.png",
-		"spaces/~alice/2026-01-02_10-00-00_x.md", "spaces/~alice/new.md", "spaces/~alice/_tasks/tasks.json", "spaces/~bob/diary.md",
-		"spaces/~ghost/old.md", "spaces/dev/roadmap.md", "spaces/dev/_assets/chart.png", "spaces/dev/AGENTS.md", "spaces/dev/draft.md",
+	for _, rel := range []string{"spaces/~/alice/index.md", "spaces/~/alice/plan.md", "spaces/~/alice/_assets/photo.png",
+		"spaces/~/alice/2026-01-02_10-00-00_x.md", "spaces/~/alice/new.md", "spaces/~/alice/_tasks/tasks.json", "spaces/~/bob/diary.md",
+		"spaces/~/ghost/old.md", "spaces/dev/roadmap.md", "spaces/dev/_assets/chart.png", "spaces/dev/AGENTS.md", "spaces/dev/draft.md",
 		"spaces/dev/_tasks/tasks.json", "spaces/ops/notes.md", "private/notes.txt", "groups/Bad_Name/x.md"} {
 		if !Exists(filepath.Join(data, filepath.FromSlash(rel))) {
 			t.Errorf("%s isn't there", rel)
@@ -223,17 +223,17 @@ func TestMoveToSpaces(t *testing.T) {
 			t.Errorf("%s is still there", rel)
 		}
 	}
-	if got := fileText(t, filepath.Join(data, "spaces/~alice/ideas.md")); got != "# Ideas\n\nmore\n" {
+	if got := fileText(t, filepath.Join(data, "spaces/~/alice/ideas.md")); got != "# Ideas\n\nmore\n" {
 		t.Errorf("alice's uncommitted text: %q", got)
 	}
 	texts := map[string][]string{
-		"index.md": {"[[spaces/~alice/plan|", "[[spaces/dev/roadmap|", "[r](spaces/dev/roadmap.md)", "![chart](/spaces/dev/_assets/chart.png)",
+		"index.md": {"[[spaces/~/alice/plan|", "[[spaces/dev/roadmap|", "[r](spaces/dev/roadmap.md)", "![chart](/spaces/dev/_assets/chart.png)",
 			"```\n[[groups/dev/roadmap]] /groups/dev/_assets/chart.png\n```"},
-		"notes/shared.md":        {"(/page/spaces/~bob/diary)"},
-		"spaces/~alice/plan.md":  {"[[spaces/~alice/ideas]]", "[[spaces/dev/roadmap]]", "[diary](../~bob/diary.md)", "(/spaces/~alice/_assets/photo.png)"},
-		"spaces/~alice/index.md": {"[[spaces/~alice/plan]]"},
-		"spaces/~bob/diary.md":   {"[[spaces/~alice/plan|"},
-		"spaces/dev/roadmap.md":  {"(/spaces/dev/_assets/chart.png)"},
+		"notes/shared.md":         {"(/page/spaces/~/bob/diary)"},
+		"spaces/~/alice/plan.md":  {"[[spaces/~/alice/ideas]]", "[[spaces/dev/roadmap]]", "[diary](../bob/diary.md)", "(/spaces/~alice/_assets/photo.png)"},
+		"spaces/~/alice/index.md": {"[[spaces/~/alice/plan]]"},
+		"spaces/~/bob/diary.md":   {"[[spaces/~/alice/plan|"},
+		"spaces/dev/roadmap.md":   {"(/spaces/dev/_assets/chart.png)"},
 	}
 	for rel, wants := range texts {
 		got := fileText(t, filepath.Join(data, filepath.FromSlash(rel)))
@@ -244,7 +244,7 @@ func TestMoveToSpaces(t *testing.T) {
 		}
 	}
 	tasks := openByID(wk, "alice")
-	if a := tasks["t-alice"]; a == nil || a.Title != "Read [[spaces/~alice/plan]]" ||
+	if a := tasks["t-alice"]; a == nil || a.Title != "Read [[spaces/~/alice/plan]]" ||
 		!strings.Contains(a.Description, "(/spaces/~alice/_assets/photo.png)") || !strings.Contains(a.Description, "[[spaces/dev/roadmap") {
 		t.Errorf("alice's task: %+v", a)
 	}
@@ -253,7 +253,7 @@ func TestMoveToSpaces(t *testing.T) {
 	}
 	// Each task's files went to its space; the shared task's stay, and so
 	// do those of no task, seen by no one.
-	for rel, there := range map[string]bool{"spaces/~alice/_tasks/files/t-alice/_assets/scan.png": true,
+	for rel, there := range map[string]bool{"spaces/~/alice/_tasks/files/t-alice/_assets/scan.png": true,
 		"spaces/dev/_tasks/files/t-dev/_assets/spec.txt": true, "spaces/dev/_tasks/files/t-dev/_assets/old.txt": true,
 		"_tasks/files/t-shared/_assets/s.txt": true, "_tasks/files/t-gone/_assets/g.txt": true,
 		"_tasks/files/t-alice": false, "_tasks/files/t-dev": false} {
@@ -261,7 +261,7 @@ func TestMoveToSpaces(t *testing.T) {
 			t.Errorf("%s there: %v", rel, !there)
 		}
 	}
-	for rel, who := range map[string][]string{"spaces/~alice/_tasks/files/t-alice/_assets/scan.png": {"alice"},
+	for rel, who := range map[string][]string{"spaces/~/alice/_tasks/files/t-alice/_assets/scan.png": {"alice"},
 		"spaces/dev/_tasks/files/t-dev/_assets/spec.txt": {"alice"}, "_tasks/files/t-shared/_assets/s.txt": {"alice", "bob"},
 		"_tasks/files/t-gone/_assets/g.txt": nil} {
 		for _, u := range []string{"alice", "bob"} {
@@ -275,7 +275,7 @@ func TestMoveToSpaces(t *testing.T) {
 	// space's folder it is that space's.
 	for rel, who := range map[string][]string{"_tasks/files/t-alice/_assets/scan.png": nil, "_tasks/files/t-dev/_assets/spec.txt": nil,
 		"_tasks/files/t-shared/_assets/s.txt": nil, "_tasks/files/t-gone/_assets/g.txt": nil,
-		"spaces/dev/_tasks/files/t-dev/_assets/spec.txt": {"alice"}, "spaces/~alice/_tasks/files/t-alice/_assets/scan.png": {"alice"}} {
+		"spaces/dev/_tasks/files/t-dev/_assets/spec.txt": {"alice"}, "spaces/~/alice/_tasks/files/t-alice/_assets/scan.png": {"alice"}} {
 		for _, u := range []string{"alice", "bob"} {
 			if got := wk.CanSeeInHistory(AsUser(u), rel); got != slices.Contains(who, u) {
 				t.Errorf("%s reads the past of %s: %v", u, rel, got)
@@ -289,9 +289,9 @@ func TestMoveToSpaces(t *testing.T) {
 		"Zonewiki|Move the users' and the groups' folders into spaces/", "alice|Save 2 files in private/alice"}) {
 		t.Errorf("the commits: %q", log)
 	}
-	for commit, wants := range map[string][]string{"HEAD~1": {".zone-format", "spaces/~alice/plan.md", "private/alice/plan.md", "spaces/dev/draft.md",
-		"_tasks/files/t-dev/_assets/spec.txt", "spaces/dev/_tasks/files/t-dev/_assets/spec.txt", "spaces/~alice/_tasks/files/t-alice/_assets/scan.png"},
-		"HEAD": {"spaces/~alice/plan.md", "index.md", "_tasks/tasks.json"}} {
+	for commit, wants := range map[string][]string{"HEAD~1": {".zone-format", "spaces/~/alice/plan.md", "private/alice/plan.md", "spaces/dev/draft.md",
+		"_tasks/files/t-dev/_assets/spec.txt", "spaces/dev/_tasks/files/t-dev/_assets/spec.txt", "spaces/~/alice/_tasks/files/t-alice/_assets/scan.png"},
+		"HEAD": {"spaces/~/alice/plan.md", "index.md", "_tasks/tasks.json"}} {
 		changed := gitOut(wk, "show", "--no-renames", "--name-only", "--format=", commit)
 		for _, want := range wants {
 			if !slices.Contains(strings.Split(changed, "\n"), want) {
@@ -307,18 +307,18 @@ func TestMoveToSpaces(t *testing.T) {
 	}
 	// .zone/ follows.
 	w := wk.WatchesOf("alice")
-	for _, key := range []string{"spaces/~alice/plan", "spaces/dev/", "index"} {
+	for _, key := range []string{"spaces/~/alice/plan", "spaces/dev/", "index"} {
 		if _, ok := w.Watch[key]; !ok {
 			t.Errorf("alice doesn't watch %s: %v", key, w.Watch)
 		}
 	}
-	if _, ok := w.Seen["spaces/~alice/plan"]; !ok {
+	if _, ok := w.Seen["spaces/~/alice/plan"]; !ok {
 		t.Errorf("what alice saw: %v", w.Seen)
 	}
 	if _, ok := w.Mentions["spaces/dev/roadmap"]; !ok {
 		t.Errorf("alice's mentions: %v", w.Mentions)
 	}
-	if !Exists(wk.StatePath("drafts", "alice", "spaces", "~alice", "plan.json")) || Exists(wk.StatePath("drafts", "alice", "private")) {
+	if !Exists(wk.StatePath("drafts", "alice", "spaces", "~", "alice", "plan.json")) || Exists(wk.StatePath("drafts", "alice", "private")) {
 		t.Error("the text left in a conflict didn't follow its page")
 	}
 	if Exists(wk.StatePath("index", "groups")) || Exists(wk.spacesJournal()) {
@@ -326,8 +326,8 @@ func TestMoveToSpaces(t *testing.T) {
 	}
 	// Who sees what: ops, which nobody is in, is its owner bob's, whom its
 	// space's file names as its owner.
-	sees := map[string][]string{"spaces/~alice/plan": {"alice"}, "spaces/~bob/diary": {"bob"}, "spaces/dev/roadmap": {"alice"},
-		"spaces/~ghost/old": nil, "spaces/ops/notes": {"bob"}, "private/notes": nil, "notes/shared": {"alice", "bob"}}
+	sees := map[string][]string{"spaces/~/alice/plan": {"alice"}, "spaces/~/bob/diary": {"bob"}, "spaces/dev/roadmap": {"alice"},
+		"spaces/~/ghost/old": nil, "spaces/ops/notes": {"bob"}, "private/notes": nil, "notes/shared": {"alice", "bob"}}
 	for slug, who := range sees {
 		for _, u := range []string{"alice", "bob"} {
 			if got := wk.CanSee(AsUser(u), slug); got != slices.Contains(who, u) {
@@ -357,7 +357,7 @@ func TestMoveToSpacesStops(t *testing.T) {
 	}{
 		{"a spaces of its own", "spaces/x.md", "spaces/x.md is the wiki's own"},
 		{"a shared folder in spaces of a group's name", "spaces/vienna/office.md", "spaces/vienna is the wiki's own"},
-		{"due: a page in both places", "spaces/~alice/plan.md", "private/alice/ and spaces/~alice/ both hold plan.md"},
+		{"due: a page in both places", "spaces/~/alice/plan.md", "private/alice/ and spaces/~/alice/ both hold plan.md"},
 		{"due: task files in both places", "spaces/dev/_tasks/tasks.json", "groups/dev/_tasks/ and spaces/dev/_tasks/ both hold tasks"},
 		{"due: a page in spaces of its own", "spaces/notes.md", "spaces/notes.md is the wiki's own"},
 		{"a page named spaces", "spaces.md", "the page spaces.md would be seen by no one"},
@@ -409,9 +409,9 @@ func TestMoveToSpacesDryRun(t *testing.T) {
 		t.Fatal(err)
 	}
 	said := strings.Join(lines, "\n")
-	for _, want := range []string{"private/alice/ to spaces/~alice/ (alice's)", "private/ghost/ to spaces/~ghost/ (no such user: seen by no one until a user named ghost is added)",
+	for _, want := range []string{"private/alice/ to spaces/~/alice/ (alice's)", "private/ghost/ to spaces/~/ghost/ (no such user: seen by no one until a user named ghost is added)",
 		"groups/dev/ to spaces/dev/ (the group dev's", "groups/ops/ to spaces/ops/", "in alice's name, the 2 files",
-		"index.md", "spaces/~alice/plan.md", "private/notes.txt", "groups/Bad_Name", "format 2"} {
+		"index.md", "spaces/~/alice/plan.md", "private/notes.txt", "groups/Bad_Name", "format 2"} {
 		if !strings.Contains(said, want) {
 			t.Errorf("the dry run doesn't say %q:\n%s", want, said)
 		}
@@ -497,7 +497,7 @@ func TestMoveToSpacesResumesAtEveryPoint(t *testing.T) {
 				switch extra {
 				case "one folder":
 					first := m.Folders[0]
-					_ = os.MkdirAll(filepath.Join(wk.Cfg.Data, "spaces"), 0o777)
+					_ = os.MkdirAll(filepath.Dir(filepath.Join(wk.Cfg.Data, first.To)), 0o777)
 					if err := os.Rename(filepath.Join(wk.Cfg.Data, first.From), filepath.Join(wk.Cfg.Data, first.To)); err != nil {
 						t.Fatal(err)
 					}
@@ -601,13 +601,13 @@ func TestMoveToSpacesKeepsAnEditBetweenStarts(t *testing.T) {
 	if got := gitOut(wk, "status", "--porcelain", "--untracked-files=all"); got != "" {
 		t.Errorf("not committed: %q", got)
 	}
-	if !strings.Contains(fileText(t, filepath.Join(wk.Cfg.Data, "spaces", "~alice", "plan.md")), "[[spaces/~alice/ideas]]") {
+	if !strings.Contains(fileText(t, filepath.Join(wk.Cfg.Data, "spaces", "~", "alice", "plan.md")), "[[spaces/~/alice/ideas]]") {
 		t.Error("the other pages aren't re-pointed")
 	}
 }
 
 // The first users come with a change of the settings while private/ holds
-// folders; alice writes a private page in spaces/~alice/ before the next
+// folders; alice writes a private page in spaces/~/alice/ before the next
 // start, which moves her old folder into it, file by file. A path in both
 // stops it, naming the path.
 func TestMoveToSpacesAfterUsersCame(t *testing.T) {
@@ -621,13 +621,13 @@ func TestMoveToSpacesAfterUsersCame(t *testing.T) {
 		if !Exists(wk.spacesDue()) || fileText(t, wk.formatPath()) != "2\n" || gitOut(wk, "show", "HEAD:.zone-format") != "2" {
 			t.Fatal("the move isn't marked as due, or the format isn't 2 at once")
 		}
-		writeTestPage(t, wk, "spaces/~alice/new-here.md")
+		writeTestPage(t, wk, "spaces/~/alice/new-here.md")
 		if collide {
-			writeTestPage(t, wk, "spaces/~alice/plan.md")
+			writeTestPage(t, wk, "spaces/~/alice/plan.md")
 		}
 		_, err := startMove(t, wk)
 		if collide {
-			if err == nil || !strings.Contains(err.Error(), "private/alice/ and spaces/~alice/ both hold plan.md") {
+			if err == nil || !strings.Contains(err.Error(), "private/alice/ and spaces/~/alice/ both hold plan.md") {
 				t.Errorf("a path in both: %v", err)
 			}
 			continue
@@ -635,7 +635,7 @@ func TestMoveToSpacesAfterUsersCame(t *testing.T) {
 		if err != nil {
 			t.Fatalf("the start: %v", err)
 		}
-		for _, rel := range []string{"spaces/~alice/new-here.md", "spaces/~alice/plan.md", "spaces/~alice/_tasks/tasks.json"} {
+		for _, rel := range []string{"spaces/~/alice/new-here.md", "spaces/~/alice/plan.md", "spaces/~/alice/_tasks/tasks.json"} {
 			if !Exists(filepath.Join(wk.Cfg.Data, rel)) {
 				t.Errorf("%s isn't there", rel)
 			}
@@ -656,7 +656,7 @@ func TestMoveToSpacesNoshare(t *testing.T) {
 	if _, err := startMove(t, wk); err != nil {
 		t.Fatal(err)
 	}
-	for _, slug := range []string{"spaces/~bob/diary", "spaces/dev/roadmap", "spaces/~alice/plan", "spaces/~carol/later"} {
+	for _, slug := range []string{"spaces/~/bob/diary", "spaces/dev/roadmap", "spaces/~/alice/plan", "spaces/~/carol/later"} {
 		if !wk.IsNoshare(slug) {
 			t.Errorf("%s is shown in sharing mode", slug)
 		}
@@ -685,7 +685,7 @@ func TestMoveToSpacesLeavesLinks(t *testing.T) {
 	if _, err := startMove(t, wk); err != nil {
 		t.Fatal(err)
 	}
-	if Exists(filepath.Join(wk.Cfg.Data, "spaces", "~dave")) || Exists(filepath.Join(wk.Cfg.Data, "spaces", "carol")) ||
+	if Exists(filepath.Join(wk.Cfg.Data, "spaces", "~", "dave")) || Exists(filepath.Join(wk.Cfg.Data, "spaces", "carol")) ||
 		!Exists(filepath.Join(outside, "carol")) {
 		t.Error("a link was followed")
 	}
@@ -710,7 +710,7 @@ func TestMoveToSpacesRelativeUploadLinks(t *testing.T) {
 	if _, err := startMove(t, wk); err != nil {
 		t.Fatal(err)
 	}
-	if got := fileText(t, filepath.Join(wk.Cfg.Data, "spaces", "~alice", "rel.md")); got != "![q](../dev/_assets/chart.png) ![p](_assets/photo.png)\n" {
+	if got := fileText(t, filepath.Join(wk.Cfg.Data, "spaces", "~", "alice", "rel.md")); got != "![q](../../dev/_assets/chart.png) ![p](_assets/photo.png)\n" {
 		t.Errorf("alice's page: %q", got)
 	}
 	if got := fileText(t, filepath.Join(wk.Cfg.Data, "notes", "rel.md")); got != "![q](../spaces/dev/_assets/chart.png)\n" {
@@ -824,7 +824,7 @@ func layoutWiki(t *testing.T, format string, files ...string) *Wiki {
 // before the format file, which came after private folders).
 func TestMoveToSpacesLeavesTheNewLayout(t *testing.T) {
 	t.Parallel()
-	newPages := []string{"spaces/~alice/plan.md", "# Plan\n", "spaces/dev/roadmap.md", "# Roadmap\n", "spaces/~ghost/x.md", "# X\n"}
+	newPages := []string{"spaces/~/alice/plan.md", "# Plan\n", "spaces/dev/roadmap.md", "# Roadmap\n", "spaces/~/ghost/x.md", "# X\n"}
 	for _, c := range []struct {
 		name, format string
 		files        []string
@@ -855,7 +855,7 @@ func TestMoveToSpacesLeavesTheNewLayout(t *testing.T) {
 			if got := gitOut(wk, "status", "--porcelain", "--untracked-files=all"); got != "" {
 				t.Errorf("not committed: %q", got)
 			}
-			if !wk.CanSee(AsUser("alice"), "spaces/~alice/plan") || wk.CanSee(AsUser("bob"), "spaces/dev/roadmap") ||
+			if !wk.CanSee(AsUser("alice"), "spaces/~/alice/plan") || wk.CanSee(AsUser("bob"), "spaces/dev/roadmap") ||
 				wk.CanSee(AsUser("alice"), "private/alice/left") {
 				t.Error("who sees what isn't the layout's rule")
 			}
@@ -884,14 +884,14 @@ func TestMoveToSpacesTakesAWikiFromBeforeTheFormatFile(t *testing.T) {
 	if format, err := startMove(t, wk); err != nil || format != spacesFormat {
 		t.Fatalf("the start: %d, %v", format, err)
 	}
-	if !Exists(filepath.Join(wk.Cfg.Data, "spaces", "~alice", "plan.md")) || !Exists(filepath.Join(wk.Cfg.Data, "spaces", "dev", "roadmap.md")) {
+	if !Exists(filepath.Join(wk.Cfg.Data, "spaces", "~", "alice", "plan.md")) || !Exists(filepath.Join(wk.Cfg.Data, "spaces", "dev", "roadmap.md")) {
 		t.Error("not moved")
 	}
 }
 
 // usersCameWiki: oldLayoutWiki whose users came with a change of the
 // settings (the move marked as due), and alice then wrote
-// spaces/~alice/new-here.md, committed in her name, as a save does.
+// spaces/~/alice/new-here.md, committed in her name, as a save does.
 func usersCameWiki(t *testing.T) *Wiki {
 	t.Helper()
 	wk := oldLayoutWiki(t)
@@ -899,8 +899,8 @@ func usersCameWiki(t *testing.T) *Wiki {
 	wk.Settings().Users = nil
 	wk.usersCame(&Settings{}, &Settings{Users: users}, nil)
 	wk.Settings().Users = users
-	writeTestPage(t, wk, "spaces/~alice/new-here.md")
-	if err := wk.GitCommit("alice", "Create spaces/~alice/new-here", filepath.Join(wk.Cfg.Data, "spaces/~alice/new-here.md")); err != nil {
+	writeTestPage(t, wk, "spaces/~/alice/new-here.md")
+	if err := wk.GitCommit("alice", "Create spaces/~/alice/new-here", filepath.Join(wk.Cfg.Data, "spaces/~/alice/new-here.md")); err != nil {
 		t.Fatal(err)
 	}
 	return wk
@@ -952,7 +952,7 @@ func TestMoveToSpacesResumesInsideASteps(t *testing.T) {
 			case "merge":
 				run(2)
 				for _, rel := range []string{"2026-01-02_10-00-00_x.md", "_assets/photo.png", "_tasks/tasks.json"} {
-					to := filepath.Join(wk.Cfg.Data, "spaces/~alice", rel)
+					to := filepath.Join(wk.Cfg.Data, "spaces/~/alice", rel)
 					_ = os.MkdirAll(filepath.Dir(to), 0o777)
 					if err := os.Rename(filepath.Join(wk.Cfg.Data, "private/alice", rel), to); err != nil {
 						t.Fatal(err)
@@ -993,7 +993,7 @@ func TestMoveToSpacesMendedAndAfterTheCommit(t *testing.T) {
 	wk := usersCameWiki(t)
 	m := beginMove(t, wk)
 	_ = wk.spacesSteps(m)[0]()
-	blocker := filepath.Join(wk.Cfg.Data, "spaces/~alice/plan.md")
+	blocker := filepath.Join(wk.Cfg.Data, "spaces/~/alice/plan.md")
 	_ = os.MkdirAll(filepath.Join(blocker, "x"), 0o777)
 	if _, err := startMove(t, wk); err == nil || !strings.Contains(err.Error(), "plan.md") {
 		t.Errorf("with a file in the way: %v", err)
@@ -1029,23 +1029,23 @@ func TestMoveToSpacesMendedAndAfterTheCommit(t *testing.T) {
 func TestMoveToSpacesMergesHersAsHers(t *testing.T) {
 	t.Parallel()
 	wk := usersCameWiki(t)
-	p := filepath.Join(wk.Cfg.Data, "spaces/~alice/new-here.md")
+	p := filepath.Join(wk.Cfg.Data, "spaces/~/alice/new-here.md")
 	_ = os.WriteFile(p, []byte("# P\n\nalice's unsaved private words\n"), 0o666)
-	home := filepath.Join(wk.Cfg.Data, "spaces/~alice/index.md")
+	home := filepath.Join(wk.Cfg.Data, "spaces/~/alice/index.md")
 	_ = os.WriteFile(home, []byte(privateHomeText), 0o666)
-	_ = wk.GitCommit("alice", "Create spaces/~alice/index", home)
+	_ = wk.GitCommit("alice", "Create spaces/~/alice/index", home)
 	if _, err := startMove(t, wk); err != nil {
 		t.Fatal(err)
 	}
-	if who := gitOut(wk, "log", "-1", "--format=%an", "--", "spaces/~alice/new-here.md"); who != "alice" {
+	if who := gitOut(wk, "log", "-1", "--format=%an", "--", "spaces/~/alice/new-here.md"); who != "alice" {
 		t.Errorf("her text is committed by %q", who)
 	}
-	if got := fileText(t, home); got == privateHomeText || !strings.Contains(got, "[[spaces/~alice/plan]]") {
+	if got := fileText(t, home); got == privateHomeText || !strings.Contains(got, "[[spaces/~/alice/plan]]") {
 		t.Errorf("her home: %q", got)
 	}
 
 	wk = usersCameWiki(t)
-	_ = os.WriteFile(filepath.Join(wk.Cfg.Data, "spaces/~alice/index.md"), []byte("# Mine now\n"), 0o666)
+	_ = os.WriteFile(filepath.Join(wk.Cfg.Data, "spaces/~/alice/index.md"), []byte("# Mine now\n"), 0o666)
 	if _, err := startMove(t, wk); err == nil || !strings.Contains(err.Error(), "both hold index.md") {
 		t.Errorf("a home she changed: %v", err)
 	}
@@ -1061,13 +1061,13 @@ func TestMoveToSpacesNoshareByName(t *testing.T) {
 	if format, err := startMove(t, wk); err != nil || format != 2 {
 		t.Fatal(format, err)
 	}
-	for _, slug := range []string{"spaces/~alice/plan", "spaces/dev/a", "private/alice/x/y", "groups/dev/a"} {
+	for _, slug := range []string{"spaces/~/alice/plan", "spaces/dev/a", "private/alice/x/y", "groups/dev/a"} {
 		if !wk.IsNoshare(slug) {
 			t.Errorf("%s is shown in sharing mode", slug)
 		}
 	}
 	got := wk.Settings().NoshareFolder
-	for _, want := range []string{"private/", "spaces/", "spaces/~alice/x/", "spaces/dev/"} {
+	for _, want := range []string{"private/", "spaces/", "spaces/~/alice/x/", "spaces/dev/"} {
 		if !slices.Contains(got, want) {
 			t.Errorf("noshare %v lacks %s", got, want)
 		}
@@ -1090,7 +1090,7 @@ func TestMoveToSpacesNoFormatFileStaysUnlessAsked(t *testing.T) {
 	if err := os.WriteFile(wk.spacesDue(), nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := startMove(t, wk); err != nil || !Exists(filepath.Join(wk.Cfg.Data, "spaces/~alice/diary.md")) {
+	if _, err := startMove(t, wk); err != nil || !Exists(filepath.Join(wk.Cfg.Data, "spaces/~/alice/diary.md")) {
 		t.Errorf("asked to: %v", err)
 	}
 }
@@ -1123,7 +1123,7 @@ func TestMoveToSpacesHookRefuses(t *testing.T) {
 	_ = os.MkdirAll(filepath.Dir(hook), 0o777)
 	_ = os.WriteFile(hook, []byte("#!/bin/sh\nexit 1\n"), 0o755)
 	_, err := startMove(t, wk)
-	if err == nil || !strings.Contains(err.Error(), "commit it by hand") || !strings.Contains(err.Error(), "private/alice/, spaces/~alice/") {
+	if err == nil || !strings.Contains(err.Error(), "commit it by hand") || !strings.Contains(err.Error(), "private/alice/, spaces/~/alice/") {
 		t.Fatalf("the start: %v", err)
 	}
 	wk.RunGit("add", "-A")
@@ -1193,7 +1193,7 @@ func TestMoveToSpacesDryRunStates(t *testing.T) {
 	t.Parallel()
 	wk := usersCameWiki(t)
 	before := wikiFiles(t, wk)
-	if lines, err := wk.SpacesMoveDryRun(); err != nil || !strings.Contains(strings.Join(lines, "\n"), "into what is there already in spaces/~alice/") {
+	if lines, err := wk.SpacesMoveDryRun(); err != nil || !strings.Contains(strings.Join(lines, "\n"), "into what is there already in spaces/~/alice/") {
 		t.Errorf("with the mark: %v %q", err, lines)
 	}
 	sameFiles(t, before, wikiFiles(t, wk))
@@ -1229,21 +1229,21 @@ func TestMoveToSpacesDryRunNamesStrayMarks(t *testing.T) {
 		return layoutWiki(t, "1", "private/alice/plan.md", "# P\n", "private/alice/~scratch.md", "# S\n", "notes/a~b.md", "# A\n")
 	}
 	t.Run("something to move", func(t *testing.T) {
-		dryRun(t, moving(t), "private/alice/ to spaces/~alice/", "notes/a~b.md, private/alice/~scratch.md (spaces/~alice/~scratch.md after the move)",
+		dryRun(t, moving(t), "private/alice/ to spaces/~/alice/", "notes/a~b.md, private/alice/~scratch.md (spaces/~/alice/~scratch.md after the move)",
 			`without the "~"`, "earlier Zonewiki")
 	})
 	t.Run("stopped half-way", func(t *testing.T) {
 		wk := moving(t)
 		m := beginMove(t, wk)
 		_ = wk.spacesSteps(m)[0]()
-		dryRun(t, wk, "stopped half-way", "notes/a~b.md", "spaces/~alice/~scratch.md")
+		dryRun(t, wk, "stopped half-way", "notes/a~b.md", "spaces/~/alice/~scratch.md")
 	})
 	t.Run("nothing to move", func(t *testing.T) {
 		dryRun(t, layoutWiki(t, "1", "notes/a~b.md", "# A\n"), "Nothing to move", "notes/a~b.md", "earlier Zonewiki")
 	})
 	t.Run("already moved", func(t *testing.T) {
-		wk := layoutWiki(t, "2", "spaces/~alice/~scratch.md", "# S\n", "~drafts/x.md", "# X\n")
-		dryRun(t, wk, "nothing moves", "spaces/~alice/~scratch.md, ~drafts/", `without the "~"`)
+		wk := layoutWiki(t, "2", "spaces/~/alice/~scratch.md", "# S\n", "~drafts/x.md", "# X\n")
+		dryRun(t, wk, "nothing moves", "spaces/~/alice/~scratch.md, ~drafts/", `without the "~"`)
 		if lines, _ := wk.SpacesMoveDryRun(); strings.Contains(strings.Join(lines, "\n"), "earlier Zonewiki") {
 			t.Errorf("an earlier Zonewiki is named, which won't open format 2: %q", lines)
 		}
@@ -1261,7 +1261,7 @@ func TestMoveToSpacesDryRunNamesStrayMarks(t *testing.T) {
 func TestPastNoshareReadsNothingAtTheOldPath(t *testing.T) {
 	t.Parallel()
 	wk := layoutWiki(t, "2", "private/alice/x.md", "---\ntags: [noshare]\n---\n# X\n", "private/alice/y.md", "# Y\n",
-		"spaces/~alice/y.md", "---\ntags: [noshare]\n---\n# Y\n")
+		"spaces/~/alice/y.md", "---\ntags: [noshare]\n---\n# Y\n")
 	wk.Settings().NoshareTags = map[string]bool{"noshare": true}
 	if wk.pastNoshare("private/alice/x") {
 		t.Error("the tag of a file at the old path was read")
@@ -1294,21 +1294,21 @@ func TestMoveToSpacesNoshareInEffectAfterUsersCame(t *testing.T) {
 	if !strings.Contains(strings.Join(wk.Settings().NoshareFolder, ","), "spaces/") {
 		t.Errorf("in effect: noshare lacks spaces/: %v", wk.Settings().NoshareFolder)
 	}
-	if !wk.IsNoshare("spaces/~alice/secret") {
-		t.Errorf("spaces/~alice/secret is shown in sharing mode")
+	if !wk.IsNoshare("spaces/~/alice/secret") {
+		t.Errorf("spaces/~/alice/secret is shown in sharing mode")
 	}
 }
 
-// a format-1 wiki where someone made a shared spaces/~bob/ page on main.
+// a format-1 wiki where someone made a shared spaces/~/bob/ page on main.
 func TestMoveToSpacesFormat1StopsForAnythingInSpaces(t *testing.T) {
 	t.Parallel()
-	wk := layoutWiki(t, "1", "private/alice/diary.md", "# Diary\n", "spaces/~bob/note.md", "# planted by alice on main\n",
+	wk := layoutWiki(t, "1", "private/alice/diary.md", "# Diary\n", "spaces/~/bob/note.md", "# planted by alice on main\n",
 		"spaces/vienna/office.md", "# shared office\n")
 	format, err := startMove(t, wk)
 	t.Logf("format %d err %v", format, err)
-	t.Logf("diary still in private/: %v; alice sees spaces/~bob/note: %v; bob sees it: %v; alice sees spaces/vienna/office: %v",
+	t.Logf("diary still in private/: %v; alice sees spaces/~/bob/note: %v; bob sees it: %v; alice sees spaces/vienna/office: %v",
 		Exists(filepath.Join(wk.Cfg.Data, "private/alice/diary.md")),
-		wk.CanSee(AsUser("alice"), "spaces/~bob/note"), wk.CanSee(AsUser("bob"), "spaces/~bob/note"),
+		wk.CanSee(AsUser("alice"), "spaces/~/bob/note"), wk.CanSee(AsUser("bob"), "spaces/~/bob/note"),
 		wk.CanSee(AsUser("alice"), "spaces/vienna/office"))
 	if err == nil {
 		t.Errorf("a format-1 wiki of an earlier Zonewiki started without moving private/alice")
@@ -1322,9 +1322,9 @@ func TestMoveToSpacesResumesWithoutGit(t *testing.T) {
 	m := beginMove(t, wk)
 	_ = wk.spacesSteps(m)[0]()
 	// killed after moving private/alice only
-	if err := os.Rename(filepath.Join(wk.Cfg.Data, "private/alice"), filepath.Join(wk.Cfg.Data, "spaces/~alice")); err != nil {
-		_ = os.MkdirAll(filepath.Join(wk.Cfg.Data, "spaces"), 0o777)
-		if err := os.Rename(filepath.Join(wk.Cfg.Data, "private/alice"), filepath.Join(wk.Cfg.Data, "spaces/~alice")); err != nil {
+	if err := os.Rename(filepath.Join(wk.Cfg.Data, "private/alice"), filepath.Join(wk.Cfg.Data, "spaces/~/alice")); err != nil {
+		_ = os.MkdirAll(filepath.Join(wk.Cfg.Data, "spaces", "~"), 0o777)
+		if err := os.Rename(filepath.Join(wk.Cfg.Data, "private/alice"), filepath.Join(wk.Cfg.Data, "spaces/~/alice")); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -1541,7 +1541,7 @@ func TestMoveToSpacesRefusedChangeIsTold(t *testing.T) {
 // that are coming, not those still in effect.
 func TestMoveToSpacesNotMovedSaysWhoseByTheComingSettings(t *testing.T) {
 	t.Parallel()
-	wk := layoutWiki(t, "", "private/alice/x.md", "# X\n", "spaces/~alice/y.md", "# Y\n")
+	wk := layoutWiki(t, "", "private/alice/x.md", "# X\n", "spaces/~/alice/y.md", "# Y\n")
 	coming := wk.Settings()
 	wk.Current.Store(&Settings{})
 	m, err := wk.planSpacesMove(coming, 0)
@@ -1658,7 +1658,7 @@ func TestMoveToSpacesEmptyJournalStartsOver(t *testing.T) {
 	var err error
 	said := stderrOf(t, func() { format, err = startMove(t, wk) })
 	if err != nil || format != spacesFormat || Exists(wk.spacesJournal()) || Exists(filepath.Join(wk.Cfg.Data, "private/alice")) ||
-		!Exists(filepath.Join(wk.Cfg.Data, "spaces/~alice/plan.md")) {
+		!Exists(filepath.Join(wk.Cfg.Data, "spaces/~/alice/plan.md")) {
 		t.Errorf("the start: %d %v", format, err)
 	}
 	if !strings.Contains(said, "is empty") {
@@ -1882,10 +1882,10 @@ func TestMoveToSpacesKeepsEachFilesHistory(t *testing.T) {
 	if got := gitOut(wk, "log", "-2", "--format=%an|%s"); got != "Zonewiki|"+spacesLinksMessage+"\nZonewiki|"+spacesMoveMessage {
 		t.Errorf("the move's commits: %q", got)
 	}
-	if !strings.Contains(fileText(t, filepath.Join(data, "spaces/~alice/links.md")), "[[spaces/~alice/plan]]") {
+	if !strings.Contains(fileText(t, filepath.Join(data, "spaces/~/alice/links.md")), "[[spaces/~/alice/plan]]") {
 		t.Error("the links aren't re-pointed")
 	}
-	for page, want := range map[string][]string{"spaces/~alice/links.md": versions[:3], "spaces/~alice/short.md": versions[3:]} {
+	for page, want := range map[string][]string{"spaces/~/alice/links.md": versions[:3], "spaces/~/alice/short.md": versions[3:]} {
 		var shas []string
 		for _, e := range wk.PageLog(AsUser("alice"), filepath.Join(data, page)) {
 			shas = append(shas, e.Sha)
@@ -1903,11 +1903,11 @@ func TestMoveToSpacesKeepsEachFilesHistory(t *testing.T) {
 	}
 	renamed := gitOut(wk, "diff-tree", "--no-commit-id", "-M", "-r", "--name-status", "HEAD~1") + "\n"
 	for _, rel := range []string{"links.md", "short.md", "plan.md", "_assets/photo.png", "_tasks/tasks.json"} {
-		if !strings.Contains(renamed, "R100\tprivate/alice/"+rel+"\tspaces/~alice/"+rel+"\n") {
+		if !strings.Contains(renamed, "R100\tprivate/alice/"+rel+"\tspaces/~/alice/"+rel+"\n") {
 			t.Errorf("the move's commit doesn't rename private/alice/%s as it is:\n%s", rel, renamed)
 		}
 	}
-	if !strings.Contains(renamed, "R100\t_tasks/files/t-alice/_assets/scan.png\tspaces/~alice/_tasks/files/t-alice/_assets/scan.png\n") {
+	if !strings.Contains(renamed, "R100\t_tasks/files/t-alice/_assets/scan.png\tspaces/~/alice/_tasks/files/t-alice/_assets/scan.png\n") {
 		t.Errorf("the move's commit doesn't rename the task's file as it is:\n%s", renamed)
 	}
 	if deleted := gitOut(wk, "diff-tree", "--no-commit-id", "-M", "-r", "--name-status", "--diff-filter=DM", "HEAD~1"); deleted != "M\t.zone-format" {
@@ -1917,14 +1917,15 @@ func TestMoveToSpacesKeepsEachFilesHistory(t *testing.T) {
 
 // The tree the move commits is the one its one commit made before it was
 // made in two (by its hash, for each of these wikis, as that build made
-// it): the second commit changes nothing of what the move does.
+// it, but for the users' folders, in spaces/~/ since, and the links that
+// name them): the second commit changes nothing of what the move does.
 func TestMoveToSpacesCommitsTheTreeOfOneCommit(t *testing.T) {
 	t.Parallel()
 	for name, c := range map[string]struct {
 		wiki func(*testing.T) *Wiki
 		tree string
-	}{"old layout": {oldLayoutWiki, "0d56f88459509ebd0484dbbae839796b2d35dc5d"}, "users came": {usersCameWiki, "33062e1f48aac3a09a148c9b5097b68801d0f581"},
-		"lists": {listsLayoutWiki, "9d403839517c1883feabb05006b21c35f27e5f28"}} {
+	}{"old layout": {oldLayoutWiki, "56d79317a3089b444095f6b4e9595cb37c77e574"}, "users came": {usersCameWiki, "42c1abe1921fffed24ab0b5d8e48b43bb86a5948"},
+		"lists": {listsLayoutWiki, "f0e218b2989f00f72173921dd6792a4060b142e0"}} {
 		wk := c.wiki(t)
 		if _, err := startMove(t, wk); err != nil {
 			t.Fatal(err)
@@ -1976,10 +1977,10 @@ func TestMoveToSpacesLogsWhatItMoved(t *testing.T) {
 		steps        int
 		moved, notMe []string
 	}{
-		{"whole", -1, []string{"Zonewiki: moved private/alice/ to spaces/~alice/", "Zonewiki: moved groups/dev/ to spaces/dev/", "Zonewiki: moved the files of 2 tasks"}, []string{"Zonewiki: finished"}},
-		{"after one folder", 2, []string{"Zonewiki: moved private/bob/ to spaces/~bob/", "Zonewiki: moved groups/dev/ to spaces/dev/", "Zonewiki: moved the files of 2 tasks",
-			"Zonewiki: finished the move into spaces/ that a start began: it had moved private/alice/ to spaces/~alice/"}, []string{"Zonewiki: moved private/alice/"}},
-		{"after the move's commit", 5, []string{"Zonewiki: finished the move into spaces/ that a start began: it had moved private/alice/ to spaces/~alice/, private/bob/ to spaces/~bob/"},
+		{"whole", -1, []string{"Zonewiki: moved private/alice/ to spaces/~/alice/", "Zonewiki: moved groups/dev/ to spaces/dev/", "Zonewiki: moved the files of 2 tasks"}, []string{"Zonewiki: finished"}},
+		{"after one folder", 2, []string{"Zonewiki: moved private/bob/ to spaces/~/bob/", "Zonewiki: moved groups/dev/ to spaces/dev/", "Zonewiki: moved the files of 2 tasks",
+			"Zonewiki: finished the move into spaces/ that a start began: it had moved private/alice/ to spaces/~/alice/"}, []string{"Zonewiki: moved private/alice/"}},
+		{"after the move's commit", 5, []string{"Zonewiki: finished the move into spaces/ that a start began: it had moved private/alice/ to spaces/~/alice/, private/bob/ to spaces/~/bob/"},
 			[]string{"Zonewiki: moved private/", "Zonewiki: moved groups/", "Zonewiki: moved the files"}},
 		{"after the links' commit", 9, []string{"Zonewiki: finished the move into spaces/ that a start began", "nothing moved now"},
 			[]string{"Zonewiki: moved private/", "Zonewiki: moved groups/", "Zonewiki: moved the files"}},
@@ -1994,8 +1995,8 @@ func TestMoveToSpacesLogsWhatItMoved(t *testing.T) {
 					}
 				}
 				if c.steps == 2 {
-					_ = os.MkdirAll(filepath.Join(wk.Cfg.Data, "spaces"), 0o777)
-					if err := os.Rename(filepath.Join(wk.Cfg.Data, "private/alice"), filepath.Join(wk.Cfg.Data, "spaces/~alice")); err != nil {
+					_ = os.MkdirAll(filepath.Join(wk.Cfg.Data, "spaces", "~"), 0o777)
+					if err := os.Rename(filepath.Join(wk.Cfg.Data, "private/alice"), filepath.Join(wk.Cfg.Data, "spaces/~/alice")); err != nil {
 						t.Fatal(err)
 					}
 				}

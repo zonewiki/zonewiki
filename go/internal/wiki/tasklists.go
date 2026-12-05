@@ -1,7 +1,7 @@
 // Task lists: a list is a place a task is in, kept in a registry beside the
 // task files (lists.json; package taskfiles) in the folder of the list's
 // space: the main space's lists in _tasks/, a user's own in
-// spaces/~<user>/_tasks/, a made space's in spaces/<name>/_tasks/. A task
+// spaces/~/<user>/_tasks/, a made space's in spaces/<name>/_tasks/. A task
 // names its list (Task.List), and its file says which registry that name
 // is in, so a task is seen by whoever is in its list's space (OwnerPlace).
 // Here: the lists a user sees, their pins, and the operations on lists

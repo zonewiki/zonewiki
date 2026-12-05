@@ -311,7 +311,7 @@ func (tl *Tools) NotYours(slug string, user asker.Asker) string {
 		return strconv.Quote(slug) + ": " + why.String()
 	}
 	clean, spaces := strings.ToLower(path.Clean(slug)), wiki.SpacesFolder()
-	if tl.wk.Settings().Users != nil && !wiki.InUserFolder(clean) && !wiki.InSpaceFolder(clean) && !wiki.Everyone().Sees(tl.wk, user) {
+	if tl.wk.Settings().Users != nil && !strings.HasPrefix(clean, spaces+"/") && !wiki.Everyone().Sees(tl.wk, user) {
 		if yours := tl.yourFolders(user); len(yours) > 0 {
 			return strconv.Quote(slug) + ": outside " + spaces + "/ is the main space, which isn't among the spaces reached here; those are " +
 				strings.Join(yours, ", ")

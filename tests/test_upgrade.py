@@ -1,7 +1,7 @@
 """The move into spaces/ (The move into spaces/ in docs/spec/deployment.md): a wiki with users that an
 earlier Zonewiki kept, alice's pages in private/alice/ and the groups'
 in groups/<group>/, with no space's file, is moved at the first start into
-spaces/~alice/ and spaces/<group>/, each group's folder a space whose
+spaces/~/alice/ and spaces/<group>/, each group's folder a space whose
 member list names the group and its owners, and the main space's list
 written. Its pages and uploads are served at the new addresses to who
 sees them and to no one else, the old addresses lead nowhere, and a
@@ -102,7 +102,7 @@ def connection(client, token, slug):
     return "".join(c.get("text", "") for c in resp.get_json()["result"]["content"])
 
 
-NEW = {"alice": ["/page/spaces/~alice/plan", "/spaces/~alice/_assets/photo.png", "/spaces/%7Ealice/_assets/photo.png",
+NEW = {"alice": ["/page/spaces/~/alice/plan", "/spaces/~alice/_assets/photo.png", "/spaces/%7Ealice/_assets/photo.png",
                  "/page/spaces/dev/roadmap", "/spaces/dev/_assets/chart.png"]}
 OLD = ["/page/private/alice/plan", "/private/alice/_assets/photo.png", "/page/groups/dev/roadmap", "/groups/dev/_assets/chart.png"]
 
@@ -114,7 +114,7 @@ def test_the_first_start_moves_them_into_spaces(wiki, client):
     assert not (wiki / "private").exists() and not (wiki / "groups").exists()
     assert git(wiki, "log", "-2", "--format=%an|%s") == COMMITS
     assert git(wiki, "status", "--porcelain") == ""
-    assert "/spaces/~alice/_assets/photo.png" in (wiki / "spaces/~alice/plan.md").read_text()
+    assert "/spaces/~alice/_assets/photo.png" in (wiki / "spaces/~/alice/plan.md").read_text()
     assert "[[spaces/dev/roadmap" in (wiki / "index.md").read_text()
 
 
@@ -168,7 +168,7 @@ def test_their_new_addresses_are_theirs_alone(wiki, client):
     sign_in(client, "alice")
     for url in NEW["alice"]:
         assert client.get(url, headers=HOST).status_code == 200, url
-    page = client.get("/page/spaces/~alice/plan", headers=HOST).get_data(as_text=True)
+    page = client.get("/page/spaces/~/alice/plan", headers=HOST).get_data(as_text=True)
     assert "/spaces/~alice/_assets/photo.png" in page
     assert client.get("/spaces/~alice/_assets/photo.png", headers=HOST).get_data() == b"alice's photo"
     sign_in(client, "bob")
@@ -250,9 +250,9 @@ def test_a_moved_page_keeps_its_history(wiki, tmp_path_factory):
         shas.append(git(wiki, "rev-parse", "HEAD"))
     with GoClient(tmp_path_factory.mktemp("go") / "history.log") as c:
         c.live.ensure()
-        assert "[[spaces/~alice/plan" in (wiki / "spaces/~alice/links.md").read_text()
+        assert "[[spaces/~/alice/plan" in (wiki / "spaces/~/alice/links.md").read_text()
         sign_in(c, "alice")
-        history = c.get("/history/spaces/~alice/links", headers=HOST).get_data(as_text=True)
+        history = c.get("/history/spaces/~/alice/links", headers=HOST).get_data(as_text=True)
         assert all(sha in history for sha in shas), history
         deleted = c.get("/page/_deleted", headers=HOST).get_data(as_text=True)
         assert 'class="deleted-page-title">Links<' not in deleted and "private/alice/links" not in deleted
@@ -309,7 +309,7 @@ def test_users_that_come_while_it_runs_get_the_spaces(git_wiki_dir, monkeypatch,
         assert (spaces / "ops").read_text() == "members = @ops:writes, bob:owns\n"
         sign_in(c, "alice")
         assert c.get("/page/spaces/dev/roadmap", headers=HOST).status_code == 200
-        assert c.get("/page/spaces/~alice/plan", headers=HOST).status_code == 200
+        assert c.get("/page/spaces/~/alice/plan", headers=HOST).status_code == 200
         sign_in(c, "carol")
         assert c.get("/page/spaces/dev/roadmap", headers=HOST).status_code == 404
         assert c.get("/page/index", headers=HOST).status_code == 200
@@ -359,7 +359,7 @@ NAMED = {
     # dev's devlist stays as written, for a look: dev's address is written into dev's own texts alone
     "lists.md": "# Lists\n\n[[tasks: list=shop]]\n\n[[tasks: list=devlist]]\n\n[[tasks: list=gifts]]\n\n[Books](/tasks?list=private/books)\n",
     "spaces/dev/board.md": "# Board\n\n[[tasks: list=devlist]]\n\n[[tasks: list=main/shop]]\n",
-    "spaces/~alice/mine.md": "# Mine\n\n[[tasks: list=gifts]]\n\n[[tasks: list=main/gifts]]\n",
+    "spaces/~/alice/mine.md": "# Mine\n\n[[tasks: list=gifts]]\n\n[[tasks: list=main/gifts]]\n",
     "look.md": "# Look\n\n[Gifts](/tasks?list=gifts)\n",   # alice's own gifts to her, the shared one to bob: left for a look
 }
 
@@ -370,7 +370,7 @@ NAMED = {
 SHOWN = {
     "/page/lists": {"alice": ["shop", "gifts"], "bob": ["shop", "gifts"], "carol": ["shop", "gifts"]},
     "/page/spaces/dev/board": {"alice": ["dev/devlist", "shop"], "bob": None, "carol": None},
-    "/page/spaces/~alice/mine": {"alice": ["private/gifts", "gifts"], "bob": None, "carol": None},
+    "/page/spaces/~/alice/mine": {"alice": ["private/gifts", "gifts"], "bob": None, "carol": None},
 }
 
 
@@ -395,7 +395,7 @@ def embedded(client, url):
 
 
 def pins(wiki, user):
-    return json.loads((wiki / f"spaces/~{user}/_tasks/lists.json").read_text()).get("pinned")
+    return json.loads((wiki / f"spaces/~/{user}/_tasks/lists.json").read_text()).get("pinned")
 
 
 def test_the_upgrade_names_the_lists_by_their_addresses(lists_wiki, client):
@@ -419,7 +419,7 @@ def test_the_upgrade_names_the_lists_by_their_addresses(lists_wiki, client):
 def test_the_dry_run_says_what_it_names(lists_wiki):
     code, out, err = run(lists_wiki, "upgrade", "--dry-run")
     assert code == 0, err
-    for line in ("It names the task lists by their addresses on 3 pages: lists.md, spaces/dev/board.md, spaces/~alice/mine.md.",
+    for line in ("It names the task lists by their addresses on 3 pages: lists.md, spaces/dev/board.md, spaces/~/alice/mine.md.",
                  "It names 4 pins of 2 users by their lists' addresses: alice, bob.",
                  "LOOK: it leaves as they are the list names on 2 pages or tasks that named another list to each reader, or a "
                  "made space's list outside that space, where its address isn't written: lists.md, look.md."):

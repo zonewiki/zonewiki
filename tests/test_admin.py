@@ -206,13 +206,13 @@ class TestChanges:
         assert "role = viewer" in section(git_wiki_dir, "bob")
 
     def test_remove_says_their_files_stay(self, admin, git_wiki_dir):
-        (git_wiki_dir / "spaces" / "~carol").mkdir(parents=True)
-        (git_wiki_dir / "spaces" / "~carol" / "x.md").write_text("# X\n")
+        (git_wiki_dir / "spaces" / "~" / "carol").mkdir(parents=True)
+        (git_wiki_dir / "spaces" / "~" / "carol" / "x.md").write_text("# X\n")
         resp = post(admin, "/admin/users/carol/remove")
         assert resp.status_code == 303 and section(git_wiki_dir, "carol") is None
         body = admin.get(resp.headers["Location"], headers=HOST).data.decode()
-        assert "Removed carol." in body and "spaces/~carol/" in body
-        assert (git_wiki_dir / "spaces" / "~carol" / "x.md").exists()
+        assert "Removed carol." in body and "spaces/~/carol/" in body
+        assert (git_wiki_dir / "spaces" / "~" / "carol" / "x.md").exists()
 
     def test_the_change_is_logged_with_the_admin_and_not_committed(self, admin, client, git_wiki_dir):
         post(admin, "/admin/users/bob/role", role="viewer")

@@ -23,10 +23,10 @@ def alice(page, wiki, monkeypatch):
 
 def test_share_a_private_page_with_a_group(alice, wiki):
     wiki.write(layout.own("alice", "ideas"), "# Ideas\n\nOne.\n")
-    wiki.write("plans", "# Plans\n\nSee [[spaces/~alice/ideas]].\n")
+    wiki.write("plans", "# Plans\n\nSee [[spaces/~/alice/ideas]].\n")
     wiki.git("add", "-A")
     wiki.git("commit", "-qm", "seed")
-    alice.goto("/page/spaces/~alice/ideas")
+    alice.goto("/page/spaces/~/alice/ideas")
     alice.locator(".page-menu-btn").first.click()
     expect(alice.get_by_role("menuitem", name="Make shared…")).to_have_count(0)
     alice.get_by_role("menuitem", name="Share…").click()
@@ -46,7 +46,7 @@ def test_share_a_private_page_with_a_group(alice, wiki):
     # plans is everyone's, the page now @dev's: not every reader of plans
     # sees dev, so its link keeps the old name and says nothing of where
     # the page went.
-    assert "[[spaces/~alice/ideas]]" in wiki.read("plans")
+    assert "[[spaces/~/alice/ideas]]" in wiki.read("plans")
     # From the group's folder it goes on to her own or to everyone, each asked in its line.
     alice.locator(".page-menu-btn").first.click()
     alice.get_by_role("menuitem", name="Share…").click()
@@ -105,7 +105,7 @@ def test_move_to_wiki_asks_first_out_of_her_space(alice, wiki):
     dialog = alice.locator("#page-promote-dialog")
     alice.locator("#promote-folder").fill(layout.space("dev"))
     dialog.get_by_role("button", name="Move").click()
-    alice.wait_for_url("**/page/spaces/~alice/2026-10-08_14-03-11_standup?**")
+    alice.wait_for_url("**/page/spaces/~/alice/2026-10-08_14-03-11_standup?**")
     expect(dialog).to_be_visible()
     expect(dialog.locator(".rename-ask")).to_contain_text(say.gains(None, "@dev", "dev", say.sees("alice"), "carol"))
     expect(alice.locator("#promote-slug")).to_have_text(layout.space("dev", "standup"))
@@ -137,7 +137,7 @@ def test_completion_offers_what_every_reader_of_the_page_sees(alice, wiki):
     alice.keyboard.press("Control+End")
     alice.keyboard.type("[[secret")
     expect(items).to_have_text(["secretplans"])
-    alice.goto("/edit/spaces/~alice/secretdiary")       # hers alone: all she sees
+    alice.goto("/edit/spaces/~/alice/secretdiary")       # hers alone: all she sees
     alice.keyboard.press("Control+End")
     alice.keyboard.type("[[secretr")
     expect(items).to_have_text([re.compile("^New private page: secretr"), "👥 spaces/dev/secretroadmap"])

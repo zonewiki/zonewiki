@@ -24,7 +24,7 @@ type DeletedPage struct {
 
 // movedOut: the page p went away from its place: deleted, or renamed into
 // another place, as the history reads the two names (HistoryPlaceOf: a
-// page of private/<user>/ that became spaces/~<user>/ stayed with its
+// page of private/<user>/ that became spaces/~/<user>/ stayed with its
 // user); judged as it is asked, so a change of the users counts at once.
 func (wk *Wiki) movedOut(p DeletedPage) bool {
 	return p.to == "" || wk.HistoryPlaceOf(p.Slug) != wk.HistoryPlaceOf(p.to)

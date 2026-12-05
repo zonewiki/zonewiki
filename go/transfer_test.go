@@ -103,11 +103,11 @@ func TestImportGivesUpByWhetherMovingHasBegun(t *testing.T) {
 
 // What an import says it brought counts the pages the wiki then has
 // (IterPages): none in Zonewiki's own folders, nor behind a "~" that hides
-// one's name (spaces/~_x/, spaces/~.x/, notes/~x/).
+// one's name (spaces/~/_x/, spaces/~/.x/, notes/~x/), nor where a user's folder was before spaces/~/ (spaces/~f/).
 func TestAnImportCountsThePagesTheWikiHas(t *testing.T) {
 	dir := t.TempDir()
-	for _, rel := range []string{"a.md", "spaces/~alice/b.md", "spaces/dev/c.md", "_assets/x.md", ".zone/y.md",
-		"spaces/~_x/d.md", "spaces/~.x/e.md", "spaces/~/f.md", "notes/~x/g.md"} {
+	for _, rel := range []string{"a.md", "spaces/~/alice/b.md", "spaces/dev/c.md", "_assets/x.md", ".zone/y.md",
+		"spaces/~/_x/d.md", "spaces/~/.x/e.md", "spaces/~f/f.md", "notes/~x/g.md"} {
 		p := filepath.Join(dir, filepath.FromSlash(rel))
 		if err := os.MkdirAll(filepath.Dir(p), 0o777); err != nil {
 			t.Fatal(err)

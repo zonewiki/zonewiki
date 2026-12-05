@@ -230,7 +230,7 @@ func TestAVisitorsSearchReadsNothingOfATask(t *testing.T) {
 	write("s", "# Ess\n\nalpha intro\n\n## Part\n\nsectionword "+ref(task)+" beta\n")
 	write("c", "# Cee\n\nalpha\n\n```\ncode block "+ref(task)+"\n```\n")
 	write("u", "# You\n\nalpha unresolved [[task:ffff0000]] gamma\n")
-	write("spaces/~alice/p", "# Pee\n\nalpha "+ref(own)+" secret\n")
+	write("spaces/~/alice/p", "# Pee\n\nalpha "+ref(own)+" secret\n")
 	for i := range 12 {
 		write(fmt.Sprintf("spaces/dev/g%d", i), fmt.Sprintf("# Gee %d\n\ndevword alpha beta %d\n", i, i))
 	}
@@ -240,7 +240,7 @@ func TestAVisitorsSearchReadsNothingOfATask(t *testing.T) {
 	}
 	asIfAlone("a visitor, with pages that refer to a task", guest, shown)
 	asIfAlone("alice, with pages that refer to a task", alice, all)
-	for q, page := range map[string]string{"zebrinxa": "e", "sectionword": "s#part", "code block": "c", "unresolved": "u", "quokkax": "spaces/~alice/p", "devword plan": "spaces/dev/r"} {
+	for q, page := range map[string]string{"zebrinxa": "e", "sectionword": "s#part", "code block": "c", "unresolved": "u", "quokkax": "spaces/~/alice/p", "devword plan": "spaces/dev/r"} {
 		if got := sections(alice, q); !slices.Contains(got, page) {
 			t.Errorf("alice's %q: %v, want %s among them", q, got, page)
 		}

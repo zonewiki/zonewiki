@@ -535,9 +535,9 @@ def test_what_an_undo_did_is_said_by_the_server_not_the_link(client, wiki_dir, m
     assert "Not undone" not in said(f"/changes?undo_refused={garden}")      # one that can be undone
     resp = client.post("/changes/undo", data={"sha": diary}, headers=HOST)
     assert resp.headers["Location"].startswith("/changes?undone=")
-    assert "Undone: spaces/~alice/diary as before." in said(resp.headers["Location"])
+    assert "Undone: spaces/~/alice/diary as before." in said(resp.headers["Location"])
     again = client.post("/changes/undo", data={"sha": diary}, headers=HOST).headers["Location"]
-    assert "Not undone. spaces/~alice/diary was changed again since" in said(again)
+    assert "Not undone. spaces/~/alice/diary was changed again since" in said(again)
     client.post("/logout", headers=HOST)
     client.post("/login", data={"username": "bob", "password": "bob-pw"}, headers=HOST)
     for url in (resp.headers["Location"], again):                       # her diary's: bob sees none of it
@@ -780,7 +780,7 @@ def test_her_private_upload_is_offered_to_her_alone(client, wiki_dir, monkeypatc
     client.post("/api/upload", data={"file": (BytesIO(b"x"), "secret.png"), "page": layout.own("alice", "diary")}, headers=HOST)
     client.post("/api/upload", data={"file": (BytesIO(b"y"), "map.png"), "page": "garden"}, headers=HOST)
     rows = offers(client)
-    assert [(what, bool(one)) for what, one, _ in rows[:2]] == [("Upload map.png", True), ("Upload spaces/~alice/_assets/secret.png", True)]
+    assert [(what, bool(one)) for what, one, _ in rows[:2]] == [("Upload map.png", True), ("Upload spaces/~/alice/_assets/secret.png", True)]
     client.post("/login", data={"username": "bob", "password": "bob-pw"}, headers=HOST)
     body = client.get("/changes", headers=HOST).get_data(as_text=True)
     assert "secret.png" not in body

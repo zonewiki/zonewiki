@@ -134,7 +134,7 @@ func peopleWiki(t *testing.T, seed uint64) *Wiki {
 	}
 	writeSpace(t, wk, "broken", "members = @dev:writes, alice:owns\nbogus = 1\n")
 	writeSpace(t, wk, "gone", "members = @dev:writes, alice:owns\nended = yes\n")
-	for _, slug := range []string{"index", "spaces/s0/index", "spaces/s1/notes", "spaces/~alice/mine"} {
+	for _, slug := range []string{"index", "spaces/s0/index", "spaces/s1/notes", "spaces/~/alice/mine"} {
 		p := filepath.Join(wk.Cfg.Data, slug+".md")
 		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
 			t.Fatal(err)
@@ -217,7 +217,7 @@ func peopleAnswers(wk *Wiki, naive bool) string {
 		fmt.Fprintf(&b, "group %s %q\n", g, members)
 	}
 	for _, n := range SortedKeys(s.Users) {
-		for _, slug := range []string{"index", "spaces/s0/index", "spaces/s1/notes", "spaces/~alice/mine"} {
+		for _, slug := range []string{"index", "spaces/s0/index", "spaces/s1/notes", "spaces/~/alice/mine"} {
 			names, groups := wk.Tellables(AsUser(n), slug)
 			if naive {
 				names, groups = naiveTellables(wk, AsUser(n), slug)

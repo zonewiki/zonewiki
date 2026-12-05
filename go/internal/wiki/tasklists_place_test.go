@@ -456,7 +456,7 @@ func TestAMovedListIsFollowedOnlyWhereAllReadersSeeIt(t *testing.T) {
 	}
 	embed, link := "# P\n\n[[tasks: list=board]]\n", "# P\n\n[go](/tasks?list=board)\n"
 	writeWikiFiles(t, wk, "Pages", "plans.md", embed, "spaces/dev/plans.md", "# P\n\n[[tasks: list=main/board]]\n",
-		"spaces/~alice/mine.md", link, "spaces/~bob/mine.md", link)
+		"spaces/~/alice/mine.md", link, "spaces/~/bob/mine.md", link)
 	before := changesSay(wk, "bob")
 	_, asked := wk.SetListPlaceOp(alice, "board", "dev", "", "")
 	wk.PagesMu.Lock()
@@ -466,16 +466,16 @@ func TestAMovedListIsFollowedOnlyWhereAllReadersSeeIt(t *testing.T) {
 		t.Fatalf("the move: %q, %v", ref, err)
 	}
 	for slug, want := range map[string]string{
-		"plans.md":              embed,
-		"spaces/dev/plans.md":   "# P\n\n[[tasks: list=board]]\n",
-		"spaces/~alice/mine.md": "# P\n\n[go](/tasks?list=dev/board)\n",
-		"spaces/~bob/mine.md":   link,
+		"plans.md":               embed,
+		"spaces/dev/plans.md":    "# P\n\n[[tasks: list=board]]\n",
+		"spaces/~/alice/mine.md": "# P\n\n[go](/tasks?list=dev/board)\n",
+		"spaces/~/bob/mine.md":   link,
 	} {
 		if got := fileText(t, filepath.Join(wk.Cfg.Data, slug)); got != want {
 			t.Errorf("%s reads:\n%s", slug, got)
 		}
 	}
-	want := "Re-point links and pins to a moved list\n\nspaces/~alice/_tasks/lists.json\nspaces/~alice/mine.md\n" +
+	want := "Re-point links and pins to a moved list\n\nspaces/~/alice/_tasks/lists.json\nspaces/~/alice/mine.md\n" +
 		"Move list #board to the space dev\n\n_tasks/lists.json\n_tasks/movedout.json\nspaces/dev/_tasks/lists.json\n" +
 		"spaces/dev/_tasks/lists/board/tasks.json\nspaces/dev/plans.md\n"
 	if r := wk.RunGit("log", "-2", "--name-only", "--format=%s"); r.Stdout != want {
@@ -518,7 +518,7 @@ func TestAMoveWhoseRePointingFailsMovesNothing(t *testing.T) {
 	task := newTestTask(t, wk, "alice", "Own", false, "list", "board")
 	note := newTestTask(t, wk, "alice", "Note", true, "description", "[go](/tasks?list=board)")
 	writeWikiFiles(t, wk, "Pages", "spaces/dev/plans.md", "# P\n\n[[tasks: list=main/board]]\n",
-		"spaces/~alice/mine.md", "# P\n\n[go](/tasks?list=board)\n")
+		"spaces/~/alice/mine.md", "# P\n\n[go](/tasks?list=board)\n")
 	var notes string
 	for _, f := range wk.TaskFiles.Files([]Owner{taskmodel.UserOwner("alice")}) {
 		if strings.Contains(fileText(t, f.Path), note.ID) {
@@ -544,7 +544,7 @@ func TestAMoveWhoseRePointingFailsMovesNothing(t *testing.T) {
 	if got := openByID(wk, "alice")[task.ID]; got == nil || got.Owner != taskmodel.SharedOwner {
 		t.Errorf("its task: %+v", got)
 	}
-	if r := wk.RunGit("status", "--porcelain", "--", "spaces/dev", "spaces/~alice/mine.md"); r.Stdout != "" {
+	if r := wk.RunGit("status", "--porcelain", "--", "spaces/dev", "spaces/~/alice/mine.md"); r.Stdout != "" {
 		t.Errorf("left uncommitted:\n%s", r.Stdout)
 	}
 	if r := wk.RunGit("log", "-1", "--format=%an|%s"); strings.Contains(r.Stdout, "Move list") {
@@ -588,7 +588,7 @@ func TestANarrowedConnectionRenamesAListOnlyWhereItSees(t *testing.T) {
 	wk := importOpWiki(t)
 	mustList(t, wk, "alice", "board", false)
 	pages := []string{"plans.md", "# P\n\n[[tasks: list=board]]\n", "spaces/dev/plans.md", "# P\n\n[[tasks: list=main/board]]\n",
-		"spaces/~alice/mine.md", "# P\n\n[go](/tasks?list=board)\n"}
+		"spaces/~/alice/mine.md", "# P\n\n[go](/tasks?list=board)\n"}
 	writeWikiFiles(t, wk, "Pages", pages...)
 	narrowed := Asker{Name: "alice", NoPrivate: true}.WithSpaces([]string{"main"})
 	wk.PagesMu.Lock()

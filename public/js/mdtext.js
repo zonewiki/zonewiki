@@ -10,12 +10,17 @@
 
 // mdtext.ToSlug: each part between "/" lowercase, runs of anything but
 // [a-z0-9_] a hyphen; a "~" kept only first in the part after spaces at the
-// top, where a user's folder has it (spaces/~alice).
+// top: the whole of it where the users' folder has it (spaces/~/alice), and
+// first in a name there no folder has (spaces/~alice).
 export function toSlug(name) {
   const parts = [];
   for (const part of name.trim().split('/')) {
     let p = part.trim().toLowerCase();
     let mark = '';
+    if (parts.length === 1 && parts[0] === 'spaces' && p === '~') {
+      parts.push(p);
+      continue;
+    }
     if (parts.length === 1 && parts[0] === 'spaces' && p.startsWith('~')) [p, mark] = [p.slice(1), '~'];
     const s = p.replace(/[^a-z0-9_]+/g, '-').replace(/^-+|-+$/g, '');
     if (s) parts.push(mark + s);

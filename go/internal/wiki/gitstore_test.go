@@ -370,7 +370,7 @@ func TestGitLogAllOfPathsKnowsTheOtherFiles(t *testing.T) {
 	wk := wikitest.New(t, nil)
 	wk.Cfg.GitEnabled = true
 	wk.GitSetup()
-	all := []string{"notes.md", "notes/a.md", "notes/sub/b.md", "notesx/c.md", "spaces/~alice/how to quit.md"}
+	all := []string{"notes.md", "notes/a.md", "notes/sub/b.md", "notesx/c.md", "spaces/~/alice/how to quit.md"}
 	var files []string
 	for _, name := range all {
 		wikitest.WritePage(t, wk, name)
@@ -425,7 +425,7 @@ func TestGitLogAllTakesAFolderOnlyWithItsSlash(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	commit("The file", "solo", "other.md", "spaces/~alice/a, b.md", "spaces/dev/c to d.md")
+	commit("The file", "solo", "other.md", "spaces/~/alice/a, b.md", "spaces/dev/c to d.md")
 	if err := os.Remove(filepath.Join(wk.Cfg.Data, "solo")); err != nil {
 		t.Fatal(err)
 	}
@@ -456,7 +456,7 @@ func TestGitLogAllTakesAFolderOnlyWithItsSlash(t *testing.T) {
 			}
 		}
 	}
-	if e := wk.GitLogAll("", []string{"other.md"}, 1, nil, nil); len(e) != 1 || !slices.Equal(e[0].Outside, []wiki.FileChange{{Path: "solo", Kind: 'A'}, {Path: "spaces/dev/c to d.md", Kind: 'A'}, {Path: "spaces/~alice/a, b.md", Kind: 'A'}}) {
+	if e := wk.GitLogAll("", []string{"other.md"}, 1, nil, nil); len(e) != 1 || !slices.Equal(e[0].Outside, []wiki.FileChange{{Path: "solo", Kind: 'A'}, {Path: "spaces/dev/c to d.md", Kind: 'A'}, {Path: "spaces/~/alice/a, b.md", Kind: 'A'}}) {
 		t.Errorf("the files outside other.md: %+v", e)
 	}
 }
@@ -1199,11 +1199,11 @@ func TestNoDeltaForUploads(t *testing.T) {
 	wiki.NoDeltaForUploads(wk.Cfg.Data)
 	wiki.NoDeltaForUploads(wk.Cfg.Data)
 	b, _ := os.ReadFile(path)
-	if want := "*.psd binary\n_assets/** -delta\nspaces/*/_assets/** -delta\n_tasks/files/*/_assets/** -delta\nspaces/*/_tasks/files/*/_assets/** -delta\n"; string(b) != want {
+	if want := "*.psd binary\n_assets/** -delta\nspaces/*/_assets/** -delta\n_tasks/files/*/_assets/** -delta\nspaces/*/_tasks/files/*/_assets/** -delta\nspaces/~/*/_assets/** -delta\nspaces/~/*/_tasks/files/*/_assets/** -delta\n"; string(b) != want {
 		t.Errorf("attributes: %q, want %q", b, want)
 	}
-	if out := wk.RunGitEnv(wiki.GitTimeout, "", []string{"GIT_LITERAL_PATHSPECS=0"}, "check-attr", "delta", "--", "_assets/photo.png", "spaces/~anna/_assets/a.pdf", "p.md").Stdout; !strings.Contains(out, "_assets/photo.png: delta: unset") ||
-		!strings.Contains(out, "spaces/~anna/_assets/a.pdf: delta: unset") || !strings.Contains(out, "p.md: delta: unspecified") {
+	if out := wk.RunGitEnv(wiki.GitTimeout, "", []string{"GIT_LITERAL_PATHSPECS=0"}, "check-attr", "delta", "--", "_assets/photo.png", "spaces/~/anna/_assets/a.pdf", "p.md").Stdout; !strings.Contains(out, "_assets/photo.png: delta: unset") ||
+		!strings.Contains(out, "spaces/~/anna/_assets/a.pdf: delta: unset") || !strings.Contains(out, "p.md: delta: unspecified") {
 		t.Errorf("git reads them as: %s", out)
 	}
 	if out := wk.RunGit("status", "--porcelain").Stdout; strings.Contains(out, "attributes") {
@@ -1431,7 +1431,7 @@ func TestAPageMovedToAnotherPlaceIsDeletedThere(t *testing.T) {
 	if got := list(); !reflect.DeepEqual(got, []string{"gone: gone"}) {
 		t.Fatalf("first: %q", got)
 	}
-	g.move(wk, "plans.md", "spaces/~alice/plans.md")
+	g.move(wk, "plans.md", "spaces/~/alice/plans.md")
 	g.move(wk, "notes/a.md", "papers/a.md")
 	g.write(wk, "gone.md", "# gone again\n")
 	g.move(wk, "gone.md", "kept.md")
@@ -1442,15 +1442,15 @@ func TestAPageMovedToAnotherPlaceIsDeletedThere(t *testing.T) {
 	if got := list(); !reflect.DeepEqual(got, []string{"plans: plans", "gone: gone"}) {
 		t.Errorf("with users: %q", got)
 	}
-	g.move(wk, "spaces/~alice/plans.md", "plans.md")
-	if got := list(); !reflect.DeepEqual(got, []string{"spaces/~alice/plans: plans", "gone: gone"}) {
+	g.move(wk, "spaces/~/alice/plans.md", "plans.md")
+	if got := list(); !reflect.DeepEqual(got, []string{"spaces/~/alice/plans: plans", "gone: gone"}) {
 		t.Errorf("moved back: %q", got)
 	}
 	// Renamed again inside its place, read from what is new: the older
 	// deletion stays behind it.
 	g.write(wk, "gone.md", "# gone a third time\n")
 	g.move(wk, "gone.md", "kept-too.md")
-	if got := list(); !reflect.DeepEqual(got, []string{"spaces/~alice/plans: plans", "gone: gone"}) {
+	if got := list(); !reflect.DeepEqual(got, []string{"spaces/~/alice/plans: plans", "gone: gone"}) {
 		t.Errorf("renamed again: %q", got)
 	}
 }

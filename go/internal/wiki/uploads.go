@@ -1,4 +1,4 @@
-// Uploads: _assets/ (a private page's in spaces/~<user>/_assets/, a
+// Uploads: _assets/ (a private page's in spaces/~/<user>/_assets/, a
 // group's in spaces/<group>/_assets/, a task's in _tasks/files/<id>/_assets/
 // of its space's folder): where a file is kept and under what name,
 // and how it is written; served and saved in the browser by uploadsweb.go.
@@ -26,9 +26,9 @@ import (
 )
 
 // uploadDir: where the uploads of a place are kept: _assets/ for the shared
-// ones, spaces/~<user>/_assets/ for a user's private ones and
+// ones, spaces/~/<user>/_assets/ for a user's private ones and
 // spaces/<group>/_assets/ for a group's, in the folder like its pages. Their
-// URLs follow the folders: /_assets/<file>, /spaces/~<user>/_assets/<file>,
+// URLs follow the spaces' names: /_assets/<file>, /spaces/~<user>/_assets/<file>,
 // /spaces/<group>/_assets/<file>. "" for no one's, which keeps none
 // (Place.uploads).
 func (wk *Wiki) uploadDir(p Place) string {
@@ -403,7 +403,7 @@ func (wk *Wiki) keptRel(p Place, file string) string {
 
 // UploadOf: the place and name of the upload at rel (a path in the wiki,
 // as git names it), as uploadRel makes one: a file straight in the shared
-// _assets/, a user's spaces/~<user>/_assets/ or a group's
+// _assets/, a user's spaces/~/<user>/_assets/ or a group's
 // spaces/<group>/_assets/, by a name an upload can have. ok false for any
 // other file, a task's files among them (_tasks/files/<id>/_assets/).
 func (wk *Wiki) UploadOf(rel string) (Place, string, bool) {
@@ -429,14 +429,17 @@ func (wk *Wiki) mayUndoUpload(user Asker, rel string) bool {
 
 // UploadURL: the URL of file in a place's uploads, as a markdown link takes
 // it: percent-encoded (mdtext.PathURL), since a space in a link's target ends the
-// link and a bracket may ("My Deck (v2).pdf"). "" for no one's, which keeps
-// none.
+// link and a bracket may ("My Deck (v2).pdf"); a personal space's by its
+// name (/spaces/~alice/_assets/…, addressFolder), where it is kept in
+// spaces/~/alice/_assets/. "" for no one's, which keeps none.
 func UploadURL(p Place, file string) string {
-	rel := uploadRel(p, file)
-	if rel == "" {
+	if uploadRel(p, file) == "" {
 		return "" // no one's: it keeps no uploads
 	}
-	return mdtext.PathURL(strings.Split(rel, "/")...)
+	if p.Shared() {
+		return mdtext.PathURL("_assets", file)
+	}
+	return mdtext.PathURL(append(strings.Split(p.addressFolder(), "/"), "_assets", file)...)
 }
 
 // EncodeUploadLinks: text with the links to uploads that are written with

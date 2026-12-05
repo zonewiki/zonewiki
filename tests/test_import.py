@@ -70,7 +70,7 @@ def test_a_private_import_shows_its_report_and_imports_on_import(client, wiki):
     assert resp.status_code == 200, body[:500]
     assert "Import “My Vault”" in body and "<strong>2 pages</strong>" in body and "<strong>1 file</strong>" in body
     assert "It is an Obsidian vault" in body   # its .obsidian/ left out, but seen
-    assert "<code>spaces/~alice/my-vault/</code>" in body
+    assert "<code>spaces/~/alice/my-vault/</code>" in body
     # Nothing in the wiki yet; what waits is what was unpacked, never the zip.
     assert not (wiki / layout.own("alice", "my-vault")).exists()
     id = import_id(resp)
@@ -78,12 +78,12 @@ def test_a_private_import_shows_its_report_and_imports_on_import(client, wiki):
                                   "notes/My Vault/pic.png"]}
     assert json.loads((wiki / ".zone/imports" / id / "import.json").read_text())["user"] == "alice"
     resp = client.post("/import/apply", data={"id": id}, headers=HOST)
-    assert resp.status_code == 303 and resp.headers["Location"] == "/page/spaces/~alice/my-vault/index"
-    assert "[[spaces/~alice/my-vault/roses|Roses]]" in (wiki / layout.own("alice", "my-vault/garden.md")).read_text()
+    assert resp.status_code == 303 and resp.headers["Location"] == "/page/spaces/~/alice/my-vault/index"
+    assert "[[spaces/~/alice/my-vault/roses|Roses]]" in (wiki / layout.own("alice", "my-vault/garden.md")).read_text()
     assert (wiki / layout.uploads(layout.own("alice"), "pic.png")).read_bytes() == b"\x89PNG\r\n\x1a\n"
     assert git(wiki, "log", "-1", "--format=%s %an") == "Import 2 pages and 1 file from My Vault alice\n"
     assert waiting(wiki) == {}
-    assert client.get("/page/spaces/~alice/my-vault/index", headers=HOST).status_code == 200
+    assert client.get("/page/spaces/~/alice/my-vault/index", headers=HOST).status_code == 200
 
 
 def test_a_groups_import_and_one_into_the_shared_wiki(client, wiki):

@@ -4,7 +4,7 @@
 // The shared tasks are in _tasks/ (tasks.json: the open ones;
 // closed.json: this month's closed; closed-YYYY-MM.json: an earlier
 // month's), a user's private ones in the same files under
-// spaces/~<user>/_tasks/: private because they lie in their folder, like
+// spaces/~/<user>/_tasks/: private because they lie in their folder, like
 // their pages. A task's file says whose it is (Task.Owner: the shared
 // owner, a user's, a group's), and a write files it there.
 //
@@ -65,7 +65,7 @@ type Store struct {
 	// Where a task is kept is who sees it, as for a page, so where that is
 	// is the wiki's to say, not the store's.
 	Folder func(owner Owner) string
-	// FolderOwner: whose files a folder (two names, slash-separated, as
+	// FolderOwner: whose files a folder (slash-separated, as
 	// Folder gives them) holds, Folder read back; false for any other.
 	FolderOwner func(folder string) (owner Owner, ok bool)
 	// Users: the users who may have task files of their own, sorted; none
@@ -356,7 +356,7 @@ func (s *Store) Release() {
 
 // Dir: the folder of owner's task files: _tasks/ in owner's Folder (the
 // wiki itself for the shared tasks, taskmodel.SharedOwner), such as
-// spaces/~<user>/_tasks/ for a user's private ones (taskmodel.UserOwner)
+// spaces/~/<user>/_tasks/ for a user's private ones (taskmodel.UserOwner)
 // and spaces/<group>/_tasks/ for a group's (taskmodel.SpaceOwner).
 // Where a task is kept is who sees it, as for a page: the place's folder.
 func (s *Store) Dir(owner Owner) string {
@@ -381,8 +381,8 @@ func (s *Store) FileOwner(rel string) (owner Owner, ok bool) {
 	switch {
 	case len(dir) == 1 && dir[0] == DirName:
 		return taskmodel.SharedOwner, true
-	case len(dir) == 3 && dir[2] == DirName:
-		return s.FolderOwner(dir[0] + "/" + dir[1])
+	case len(dir) > 1 && dir[len(dir)-1] == DirName:
+		return s.FolderOwner(strings.Join(dir[:len(dir)-1], "/"))
 	}
 	return taskmodel.SharedOwner, false
 }

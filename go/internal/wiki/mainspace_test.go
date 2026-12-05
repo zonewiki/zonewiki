@@ -164,8 +164,8 @@ func narrowedMain(t *testing.T) *Wiki {
 func TestWhatReadsTheMainSpacesFilesAsksItsList(t *testing.T) {
 	t.Parallel()
 	wk := narrowedMain(t)
-	writePages(t, wk, "plans", "notes/x", "spaces/~bob/mine")
-	for who, want := range map[string]string{"alice": "|notes", "dana": "|notes", "bob": "spaces/~bob", "frank": ""} {
+	writePages(t, wk, "plans", "notes/x", "spaces/~/bob/mine")
+	for who, want := range map[string]string{"alice": "|notes", "dana": "|notes", "bob": "spaces/~/bob", "frank": ""} {
 		if got := strings.Join(wk.seenFolders(AsUser(who)), "|"); got != want {
 			t.Errorf("%s greps %q, want %q", who, got, want)
 		}
@@ -176,7 +176,7 @@ func TestWhatReadsTheMainSpacesFilesAsksItsList(t *testing.T) {
 	if p, ok := wk.UploadPlace(AsUser("alice"), "plans"); !ok || p != Everyone() {
 		t.Errorf("alice's upload for plans: %+v %v", p, ok)
 	}
-	if p, ok := wk.UploadPlace(AsUser("bob"), "spaces/~bob/mine"); !ok || !p.Personal() {
+	if p, ok := wk.UploadPlace(AsUser("bob"), "spaces/~/bob/mine"); !ok || !p.Personal() {
 		t.Errorf("bob's upload for his own page: %+v %v", p, ok)
 	}
 	for who, shared := range map[string]bool{"alice": true, "dana": true, "bob": false, "frank": false} {
@@ -188,7 +188,7 @@ func TestWhatReadsTheMainSpacesFilesAsksItsList(t *testing.T) {
 	writeSpace(t, wk, "everyone", "members = everyone\n") // no space's name: never read
 	writeSpace(t, wk, "all", "members = everyone\n")
 	writeSpace(t, wk, "devs", "members = @dev\n")
-	for slug, want := range map[string]bool{"plans": true, "spaces/devs/x": false, "spaces/all/x": false, "spaces/~bob/x": false} {
+	for slug, want := range map[string]bool{"plans": true, "spaces/devs/x": false, "spaces/all/x": false, "spaces/~/bob/x": false} {
 		got := wk.PlaceOf(slug).tasksEveryReaderSees(wk, []string{task.ID})[task.ID] != nil
 		if got != want {
 			t.Errorf("%s: the shared task's title %v, want %v", slug, got, want)

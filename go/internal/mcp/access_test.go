@@ -19,10 +19,10 @@ import (
 // its user sees and changes nothing: the permission model says so itself,
 // whichever door asks.
 func TestAReadOnlyAskerChangesNothing(t *testing.T) {
-	wk := wikitest.New(t, map[string]string{"plans": "# Plans\n", "spaces/~alice/diary": "# Diary\n", "spaces/~bob/own": "# Own\n"})
+	wk := wikitest.New(t, map[string]string{"plans": "# Plans\n", "spaces/~/alice/diary": "# Diary\n", "spaces/~/bob/own": "# Own\n"})
 	wikitest.WithUsers(t, wk, "alice", "bob")
 	alice, reading := wiki.AsUser("alice"), asker.Asker{Name: "alice", ReadOnly: true}
-	for _, slug := range []string{"plans", "spaces/~alice/diary"} {
+	for _, slug := range []string{"plans", "spaces/~/alice/diary"} {
 		if !wk.CanSee(reading, slug) || !wk.CanWrite(alice, slug) {
 			t.Errorf("%s: alice writes it, and reading she sees it", slug)
 		}
@@ -33,7 +33,7 @@ func TestAReadOnlyAskerChangesNothing(t *testing.T) {
 			t.Errorf("%s: told %q", slug, why)
 		}
 	}
-	if wk.CanSee(reading, "spaces/~bob/own") {
+	if wk.CanSee(reading, "spaces/~/bob/own") {
 		t.Error("reading, alice sees bob's page")
 	}
 	if wk.MayWriteTasks(alice) != nil {
@@ -72,7 +72,7 @@ func TestAReadOnlyAskerChangesNothing(t *testing.T) {
 func TestAnUploadIsReadByItsLinkInItsPlace(t *testing.T) {
 	wk := wikitest.New(t, nil)
 	wikitest.WithGroups(t, wk, nil, "alice:dev", "bob")
-	for _, rel := range []string{"spaces/~alice/_assets/a.png", "spaces/dev/_assets/d.png", "private/alice/_assets/a.png", "groups/dev/_assets/d.png"} {
+	for _, rel := range []string{"spaces/~/alice/_assets/a.png", "spaces/dev/_assets/d.png", "private/alice/_assets/a.png", "groups/dev/_assets/d.png"} {
 		wikitest.WritePage(t, wk, rel)
 	}
 	for _, c := range []struct {
@@ -133,12 +133,12 @@ func TestAFolderMoveIsJudgedByWhereItsPagesGo(t *testing.T) {
 	if got, err := move(onlyDev, "x/", "spaces"); err != nil || !there("spaces/dev/a.md") {
 		t.Fatalf("x/ to spaces: %q, %v", got, err)
 	}
-	for _, to := range []string{"spaces", "spaces/~ghost", "spaces/x_y", "spaces/ops", "spaces/~alice", "spaces/~bob",
+	for _, to := range []string{"spaces", "spaces/~/ghost", "spaces/x_y", "spaces/ops", "spaces/~/alice", "spaces/~/bob",
 		"private", "groups", "private/alice", "groups/dev", "Private", "GROUPS/dev"} {
 		if got, err := move(onlyDev, "y/", to); err == nil {
 			t.Errorf("y/ to %s: %q", to, got)
 		}
-		if to == "spaces/ops" || to == "spaces/~alice" {
+		if to == "spaces/ops" || to == "spaces/~/alice" {
 			continue // hers, given her whole
 		}
 		if got, err := move(wiki.AsUser("alice"), "y/", to); err == nil {
@@ -174,7 +174,7 @@ func TestNoOnesFolderIsSaidAsNoOnes(t *testing.T) {
 				t.Errorf("%s: %q", slug, said)
 			}
 		}
-		if a, b := tl.NotYours("spaces/~ghost/x", who), tl.NotYours("spaces/~bob/x", who); strings.ReplaceAll(a, "ghost", "bob") != b {
+		if a, b := tl.NotYours("spaces/~/ghost/x", who), tl.NotYours("spaces/~/bob/x", who); strings.ReplaceAll(a, "ghost", "bob") != b {
 			t.Errorf("%s told whether bob is a user: %q, %q", who.Name, a, b)
 		}
 	}
@@ -207,17 +207,17 @@ func TestTheInstructionsNameTheSpacesReached(t *testing.T) {
 		has, lack []string
 	}{
 		{"everything", everything,
-			[]string{"Where a page is kept is who sees it: spaces/~alice/ only this user, spaces/dev/, spaces/ops/ the people in that space, anywhere else everyone"},
+			[]string{"Where a page is kept is who sees it: spaces/~/alice/ only this user, spaces/dev/, spaces/ops/ the people in that space, anywhere else everyone"},
 			[]string{"isn't reached", "is not:"}},
 		{"the main space and dev, not her own", given(false, "main", "dev"),
 			[]string{"Where a page is kept is who sees it: spaces/dev/ the people in that space, anywhere else everyone"},
-			[]string{"spaces/~alice", "spaces/ops", "is not:"}},
+			[]string{"spaces/~/alice", "spaces/ops", "is not:"}},
 		{"the main space alone", given(true, "main"), nil, []string{"spaces/"}},
 		{"dev alone", given(false, "dev"),
 			[]string{"Only these spaces are reached here: spaces/dev/. The main space, every page outside the spaces' folders, is not"},
-			[]string{"spaces/~alice", "spaces/ops", "everyone who uses the wiki"}},
+			[]string{"spaces/~/alice", "spaces/ops", "everyone who uses the wiki"}},
 		{"her own and ops", given(true, "ops"),
-			[]string{"Only these spaces are reached here: spaces/~alice/, spaces/ops/.", "spaces/~alice/ only this user, spaces/ops/ the people in that space."},
+			[]string{"Only these spaces are reached here: spaces/~/alice/, spaces/ops/.", "spaces/~/alice/ only this user, spaces/ops/ the people in that space."},
 			[]string{"spaces/dev", "everyone who uses the wiki"}},
 		{"no space", given(false),
 			[]string{"No space of this wiki is reached here, the main space neither: only the wiki's guide is read"},

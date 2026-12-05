@@ -137,7 +137,7 @@ def test_a_point_on_a_groups_page_says_when_more_people_see_the_list(alice):
 
 def test_a_page_of_your_own_has_no_discuss(alice, wiki):
     wiki.write(layout.own("alice", "diary"), "# Diary\n\n## Monday\n\nMine.\n")
-    alice.goto("/page/spaces/~alice/diary")
+    alice.goto("/page/spaces/~/alice/diary")
     alice.locator(".page-header .page-menu-btn").click()
     expect(alice.get_by_role("menuitem", name="Print…")).to_be_visible()
     expect(alice.get_by_role("menuitem", name="Discuss…")).to_have_count(0)

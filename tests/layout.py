@@ -17,8 +17,8 @@ def _join(*parts):
 
 
 def own(user, *rest):
-    """A personal space's folder, or a path in it: own("alice", "diary") is spaces/~alice/diary."""
-    return _join(f"spaces/~{user}", *rest)
+    """A personal space's folder, or a path in it: own("alice", "diary") is spaces/~/alice/diary."""
+    return _join(f"spaces/~/{user}", *rest)
 
 
 def space(name, *rest):

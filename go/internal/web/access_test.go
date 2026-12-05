@@ -15,7 +15,7 @@ import (
 
 // A visit to Private whose home is there doesn't wait for a page write.
 func TestPrivateHomeDoesntWaitForWrites(t *testing.T) {
-	wk := wikitest.New(t, map[string]string{"spaces/~alice/index": "# Alice\n"})
+	wk := wikitest.New(t, map[string]string{"spaces/~/alice/index": "# Alice\n"})
 	s := *wk.Settings()
 	s.Users = map[string]*wiki.User{"alice": {Name: "alice"}}
 	wk.Current.Store(&s)
@@ -47,19 +47,19 @@ func TestUploadPathIsTheNamesOwnFile(t *testing.T) {
 	wk := wikitest.New(t, nil)
 	wikitest.WithUsers(t, wk, "alice", "bob")
 	root := wk.Cfg.Data
-	for _, dir := range []string{"_assets", "spaces/~alice/_assets", "spaces/~bob"} {
+	for _, dir := range []string{"_assets", "spaces/~/alice/_assets", "spaces/~/bob"} {
 		if err := os.MkdirAll(filepath.Join(root, dir), 0o777); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if err := os.WriteFile(filepath.Join(root, "spaces/~alice/_assets/photo.png"), []byte("hers"), 0o666); err != nil {
+	if err := os.WriteFile(filepath.Join(root, "spaces/~/alice/_assets/photo.png"), []byte("hers"), 0o666); err != nil {
 		t.Fatal(err)
 	}
 	for link, target := range map[string]string{
-		"_assets/leak.png":    filepath.Join(root, "spaces/~alice/_assets/photo.png"),
-		"_assets/passwd.txt":  "/etc/passwd",
-		"_assets/gone.png":    filepath.Join(root, "nowhere.png"),
-		"spaces/~bob/_assets": filepath.Join(root, "spaces/~alice/_assets"),
+		"_assets/leak.png":     filepath.Join(root, "spaces/~/alice/_assets/photo.png"),
+		"_assets/passwd.txt":   "/etc/passwd",
+		"_assets/gone.png":     filepath.Join(root, "nowhere.png"),
+		"spaces/~/bob/_assets": filepath.Join(root, "spaces/~/alice/_assets"),
 	} {
 		if err := os.Symlink(target, filepath.Join(root, link)); err != nil {
 			t.Fatal(err)
@@ -78,7 +78,7 @@ func TestUploadPathIsTheNamesOwnFile(t *testing.T) {
 			t.Errorf("UploadPath(%v, %q) = %s", c.p, c.name, p)
 		}
 	}
-	if p, ok := wk.UploadPath(alice, "photo.png"); !ok || p != filepath.Join(root, "spaces/~alice/_assets/photo.png") {
+	if p, ok := wk.UploadPath(alice, "photo.png"); !ok || p != filepath.Join(root, "spaces/~/alice/_assets/photo.png") {
 		t.Errorf("her own upload: %q %v", p, ok)
 	}
 	if p, ok := wk.UploadPath(shared, "new.png"); !ok || p != filepath.Join(root, "_assets/new.png") {
@@ -104,8 +104,8 @@ func TestSpaceUploadsAreServedToWhoSeesThePlace(t *testing.T) {
 	wk.SessionKey = []byte(strings.Repeat("k", 64))
 	root := wk.Cfg.Data
 	for rel, text := range map[string]string{
-		"spaces/~alice/_assets/a b.png": "hers", "spaces/dev/_assets/d.png": "the group's",
-		"spaces/alice/_assets/g.png": "the group alice's", "spaces/~ghost/_assets/x.png": "no one's",
+		"spaces/~/alice/_assets/a b.png": "hers", "spaces/dev/_assets/d.png": "the group's",
+		"spaces/alice/_assets/g.png": "the group alice's", "spaces/~/ghost/_assets/x.png": "no one's",
 		"private/alice/_assets/a b.png": "from before", "groups/dev/_assets/d.png": "from before",
 	} {
 		if err := os.MkdirAll(filepath.Join(root, filepath.Dir(rel)), 0o777); err != nil {
@@ -133,7 +133,7 @@ func TestSpaceUploadsAreServedToWhoSeesThePlace(t *testing.T) {
 		body, _ := io.ReadAll(resp.Body)
 		return resp.StatusCode, string(body)
 	}
-	hers := wiki.UploadURL(wk.PlaceOf("spaces/~alice/x"), "a b.png")
+	hers := wiki.UploadURL(wk.PlaceOf("spaces/~/alice/x"), "a b.png")
 	devs := wiki.UploadURL(wk.PlaceOf("spaces/dev/x"), "d.png")
 	if hers != "/spaces/~alice/_assets/a%20b.png" || devs != "/spaces/dev/_assets/d.png" {
 		t.Fatalf("the links: %s, %s", hers, devs)
@@ -165,7 +165,7 @@ func TestSpaceUploadsAreServedToWhoSeesThePlace(t *testing.T) {
 }
 
 // GET /groups/{group} opens a group's home and nothing else: a user's
-// folder named there ("~alice", as spaces/~alice is hers) is no group's,
+// folder named there ("~alice", as spaces/~/alice is hers) is no group's,
 // so it is a 404 and nothing is written, to its user too.
 func TestAGroupsHomeRouteTakesNoUsersFolder(t *testing.T) {
 	wk := wikitest.New(t, nil)
@@ -193,7 +193,7 @@ func TestAGroupsHomeRouteTakesNoUsersFolder(t *testing.T) {
 			t.Errorf("GET %s: %d", path, code)
 		}
 	}
-	if wiki.Exists(filepath.Join(wk.Cfg.Data, "spaces", "~alice", "index.md")) {
+	if wiki.Exists(filepath.Join(wk.Cfg.Data, "spaces", "~", "alice", "index.md")) {
 		t.Error("a group's home written into alice's folder")
 	}
 	if code := get("/groups/dev"); code != http.StatusFound {

@@ -224,7 +224,7 @@ func TestPageMetaForgetsPagesThatAreGone(t *testing.T) {
 func TestGrepReadsNoPageAtTheTopNoOneSees(t *testing.T) {
 	t.Parallel()
 	wk := testWiki(t, map[string]string{"index": "# I\n", "private": "# P\n", "Groups": "# G\n", "spaces": "# S\n",
-		"spaces/~alice/x": "# X\n", "notes/a": "# A\n"})
+		"spaces/~/alice/x": "# X\n", "notes/a": "# A\n"})
 	if got := wk.grepSpecs(AsUser("alice")); slices.ContainsFunc(got, func(s string) bool {
 		return s[:3] == ":(e" && s != ":(exclude,glob)**/_*/**" && s != ":(exclude,glob)**/.*/**"
 	}) {
@@ -233,7 +233,7 @@ func TestGrepReadsNoPageAtTheTopNoOneSees(t *testing.T) {
 	withUsers(t, wk, "alice")
 	got := wk.grepSpecs(AsUser("alice"))
 	for _, want := range []string{":(glob)*.md", ":(exclude,glob)private.md", ":(exclude,glob)Groups.md", ":(exclude,glob)spaces.md",
-		":(glob)spaces/~alice/**/*.md", ":(glob)notes/**/*.md"} {
+		":(glob)spaces/~/alice/**/*.md", ":(glob)notes/**/*.md"} {
 		if !slices.Contains(got, want) {
 			t.Errorf("no %q in %q", want, got)
 		}

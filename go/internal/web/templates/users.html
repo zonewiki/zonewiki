@@ -85,7 +85,7 @@
           <details class="user-remove">
             <summary class="user-more-item user-more-danger">Remove…</summary>
             <div class="user-remove-body">
-              <p>Remove {{.Name}} from this wiki? They can't sign in any more.{{if .Private}} Their private pages, notes and tasks stay in the wiki, in <code>spaces/~{{.Name}}/</code>, seen by no one; someone added again as {{.Name}} gets them back.{{end}}</p>
+              <p>Remove {{.Name}} from this wiki? They can't sign in any more.{{if .Private}} Their private pages, notes and tasks stay in the wiki, in <code>spaces/~/{{.Name}}/</code>, seen by no one; someone added again as {{.Name}} gets them back.{{end}}</p>
               <form method="post" action="/admin/users/{{.Name}}/remove"><button type="submit" class="btn btn-danger">Remove {{.Name}}</button></form>
             </div>
           </details>

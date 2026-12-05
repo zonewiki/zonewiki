@@ -359,8 +359,10 @@ func (sv *Server) buildBreadcrumb(rq *wiki.Req, slug, title string, right templa
 	var crumbs []wiki.Crumb
 	first := 0
 	if rq != nil && len(parts) > 2 {
-		if c, ok := sv.wk.PlaceCrumb(sv.wk.PlaceOf(slug), rq.Who()); ok {
-			crumbs, first = append(crumbs, c), 2
+		if p := sv.wk.PlaceOf(slug); p.Folder() != "" {
+			if c, ok := sv.wk.PlaceCrumb(p, rq.Who()); ok {
+				crumbs, first = append(crumbs, c), strings.Count(p.Folder(), "/")+1 // the place's folder's names
+			}
 		}
 	}
 	for i, part := range parts[:len(parts)-1] {

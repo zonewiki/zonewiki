@@ -176,9 +176,9 @@ func TestEveryMoveToAnotherSpaceStartsTheHistory(t *testing.T) {
 	commitText(t, wk, "alice", "m.md", "# M\n\none\n", "Create m")
 	commitText(t, wk, "alice", "m.md", "# M\n\ntwo\n", "Update m")
 	movePageTo(t, wk, alice, "m", "spaces/dev/m")
-	commitText(t, wk, "alice", "spaces/~alice/q.md", "# Q\n\none\n", "Create spaces/~alice/q")
-	commitText(t, wk, "alice", "spaces/~alice/q.md", "# Q\n\ntwo\n", "Update spaces/~alice/q")
-	movePageTo(t, wk, alice, "spaces/~alice/q", "spaces/dev/q")
+	commitText(t, wk, "alice", "spaces/~/alice/q.md", "# Q\n\none\n", "Create spaces/~/alice/q")
+	commitText(t, wk, "alice", "spaces/~/alice/q.md", "# Q\n\ntwo\n", "Update spaces/~/alice/q")
+	movePageTo(t, wk, alice, "spaces/~/alice/q", "spaces/dev/q")
 	for _, rel := range []string{"spaces/ops/f/a.md", "spaces/dev/m.md", "spaces/dev/q.md"} {
 		if log := logOf(wk, alice, rel); len(log) != 1 {
 			t.Errorf("%s: %d versions, want the move alone", rel, len(log))

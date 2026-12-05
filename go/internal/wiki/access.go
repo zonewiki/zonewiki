@@ -236,9 +236,9 @@ func (wk *Wiki) spaceGuidesReading() GuideReading {
 			}
 			// Only where an assistant follows a guide (othersFollow): one no
 			// one sees (private/, groups/, a folder in spaces/ of no user or
-			// space) steers no one. spaces/ itself is walked for the spaces'
-			// folders in it.
-			if p != root && !strings.EqualFold(rel, SpacesFolder()) && !othersFollow(wk.PlaceOf(rel+"/x")) {
+			// space) steers no one. spaces/ itself and spaces/~ are walked
+			// for the spaces' folders in them (holdsFolders).
+			if p != root && !holdsFolders(rel) && !othersFollow(wk.PlaceOf(rel+"/x")) {
 				return filepath.SkipDir
 			}
 			return nil
@@ -446,9 +446,9 @@ func (wk *Wiki) InQuicknote(user Asker, slug string) bool {
 }
 
 // seesIn: user sees pages that can be in the folder or below it: the
-// folder is in a place they see, or it is spaces/ itself, which is no
-// one's place but holds theirs (their private place where it is there for
-// them, a group's they are in). The folder as it was
+// folder is in a place they see, or it is spaces/ itself or spaces/~
+// (holdsFolders), which are no one's place but hold theirs (their private
+// place where it is there for them, a group's they are in). The folder as it was
 // typed: cleaned and without regard to case here, as PlaceOf takes a page.
 // For a folder's watch, which covers every page below it: whether it is
 // one the asker has anything of (WatchedItems).
@@ -456,7 +456,7 @@ func (wk *Wiki) seesIn(user Asker, folder string) bool {
 	switch top := strings.ToLower(path.Clean(folder)); {
 	case wk.CanSee(user, folder+"/page"):
 		return true
-	case top == SpacesFolder():
+	case holdsFolders(top):
 		return wk.hasPrivate(user) || len(wk.SpacePlaces(user)) > 0
 	}
 	return false
@@ -464,11 +464,11 @@ func (wk *Wiki) seesIn(user Asker, folder string) bool {
 
 // CanSeePath: user may see the file rel (relative to the wiki, slash-
 // separated), as git names it in the history: a page by its slug, anything
-// else in spaces/ (a user's uploads and tasks in spaces/~<user>/_assets/
+// else in spaces/ (a user's uploads and tasks in spaces/~/<user>/_assets/
 // and _tasks/ too) like a page there. What lies in a hidden folder no one
 // sees in Zonewiki: its own files in .zone/ (the settings file, with its
-// password hashes), and whatever else the history holds in one, behind a
-// user's mark too (spaces/~.x/, markedHidden). Nor does
+// password hashes), and whatever else the history holds in one, in the
+// users' folder too (spaces/~/.x/). Nor does
 // anyone see what isn't a clean path (cleanPath): a slip in reading git's
 // output hides a file rather than showing it.
 //
@@ -550,7 +550,7 @@ func (ps *pastSeer) placeFinds(p Place) bool {
 // the history holds it: past, at the commit at, "" for every version);
 // finds: p.Finds of user (nil: asked of p).
 func (wk *Wiki) seesPathIn(user Asker, rel string, p Place, past bool, at string, finds func(Place) bool) bool {
-	if !cleanPath(rel) || strings.HasPrefix(rel, ".") && strings.Contains(rel, "/") || strings.Contains(rel, "/.") || markedHidden(rel) {
+	if !cleanPath(rel) || strings.HasPrefix(rel, ".") && strings.Contains(rel, "/") || strings.Contains(rel, "/.") {
 		return false
 	}
 	// A task's files: on disk who sees the task, in the space they are kept
@@ -616,7 +616,7 @@ func (wk *Wiki) seenFiles(user Asker, files []string) []string {
 // no control character or backslash in it (mdtext.BadNameRune) and no
 // double quote at its start. Without -z git quotes a name that holds a byte
 // outside ASCII, a quote, a backslash or a control character: in double
-// quotes, with backslashes ("spaces/~alice/K\303\274ndigung.pdf"), and that
+// quotes, with backslashes ("spaces/~/alice/K\303\274ndigung.pdf"), and that
 // text, read as a path, starts with no private folder: Changes showed
 // other users' private files to everyone (2026-11).
 func cleanPath(rel string) bool {
@@ -779,7 +779,7 @@ func (wk *Wiki) VisibleSlugs(user Asker) map[string]bool {
 // told these and no other): "" for the wiki's top and each folder at the
 // top that is the main space's, where they are in it, and in spaces/ the
 // folders of the places user sees (PlaceOf, which judges in lower case: a
-// hand-made Spaces/~Alice/ is alice's, and only alice's).
+// hand-made Spaces/~/Alice/ is alice's, and only alice's).
 // Slash-separated, relative to the wiki, as they are on disk. Zonewiki's own
 // folders (_…, .…) are none of them, and the caller leaves them out below
 // these too. Listed from what is there: a folder made since isn't searched,
@@ -803,12 +803,26 @@ func (wk *Wiki) seenFolders(user Asker) []string {
 			continue
 		}
 		// spaces/ (or private/, groups/, whose folders are no one's): its
-		// folders are places, each its own.
-		inside, _ := os.ReadDir(filepath.Join(wk.Cfg.Data, name))
-		for _, f := range inside {
-			if folder := name + "/" + f.Name(); f.IsDir() && wk.PlaceOf(folder+"/page").Sees(wk, user) {
-				out = append(out, folder)
-			}
+		// folders are places, each its own, and so are those in spaces/~.
+		out = append(out, wk.seenPlacesIn(user, name)...)
+	}
+	return out
+}
+
+// seenPlacesIn: the folders in dir (spaces/ as on disk, or private/,
+// groups/) whose place user sees, and those in the users' folder there
+// (holdsFolders), relative to the wiki (seenFolders).
+func (wk *Wiki) seenPlacesIn(user Asker, dir string) []string {
+	var out []string
+	inside, _ := os.ReadDir(filepath.Join(wk.Cfg.Data, filepath.FromSlash(dir)))
+	for _, f := range inside {
+		folder := dir + "/" + f.Name()
+		switch {
+		case !f.IsDir():
+		case holdsFolders(folder):
+			out = append(out, wk.seenPlacesIn(user, folder)...)
+		case wk.PlaceOf(folder+"/page").Sees(wk, user):
+			out = append(out, folder)
 		}
 	}
 	return out
@@ -831,7 +845,7 @@ func (wk *Wiki) unseenAtTop(user Asker) []string {
 
 // nameGoesOn: after a path privateNameRE found in a commit message, at a
 // space, the name goes on: an upload's name may hold spaces ("Upload
-// spaces/~alice/_assets/Arztbrief März.pdf"), so the words after it are
+// spaces/~/alice/_assets/Arztbrief März.pdf"), so the words after it are
 // its until one that goes on with Zonewiki's message (" to ", " (MCP)" …).
 func nameGoesOn(rest string) bool {
 	if !strings.HasPrefix(rest, " ") || len(rest) < 2 {
@@ -871,7 +885,7 @@ func pathRune(r rune) bool {
 // as git gives them, which are taken out whole
 // whatever they hold (a space, a comma, a parenthesis), and with them the
 // folders such a file is in, inside its place, as a message writes a
-// folder, with its "/" ("Move spaces/~alice/how to quit/ to notes/x/" reads
+// folder, with its "/" ("Move spaces/~/alice/how to quit/ to notes/x/" reads
 // "Move a private page to notes/x/": a folder reads as a page does, and
 // tells no more) or, in a commit made by hand, without it, each in
 // whatever case the message has it (ReplaceName); then any other path in a private or a group's folder, or
@@ -945,7 +959,7 @@ func (wk *Wiki) hideCommitNames(user Asker, sha, msg string, hidden []string) st
 		if !mainTaskFile(f) && !wk.HistoryPlaceOf(f).Sees(wk, user) {
 			for _, folder := range FoldersWithin(f) {
 				// With its "/", as Zonewiki writes a folder, and without,
-				// as someone's own commit may ("moved spaces/~alice/a b
+				// as someone's own commit may ("moved spaces/~/alice/a b
 				// into notes").
 				names[folder], names[strings.TrimSuffix(folder, "/")] = as, as
 			}
@@ -994,14 +1008,14 @@ func nextSlash(s string, i int) int {
 // FoldersWithin: the folders a file kept in a user's or a group's folder
 // is in, below that folder (the place's own is its user's or group's name,
 // which privateNameRE takes whole), each with its "/" as a commit message
-// writes a folder: of spaces/~alice/a b/c/d.md, spaces/~alice/a b/ and
-// spaces/~alice/a b/c/.
+// writes a folder: of spaces/~/alice/a b/c/d.md, spaces/~/alice/a b/ and
+// spaces/~/alice/a b/c/.
 func FoldersWithin(file string) []string {
 	var folders []string
-	depth := 0
+	depth, own := 0, folderNames(file)
 	for i := 0; i < len(file); i++ {
 		if file[i] == '/' {
-			if depth++; depth > 2 {
+			if depth++; depth > own {
 				folders = append(folders, file[:i+1])
 			}
 		}

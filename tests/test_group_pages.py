@@ -93,9 +93,10 @@ def rename(client, who, slug, new_slug, **more):
 
 
 def placeof(slug):
-    """Whose a page is, by its path: ("spaces", "~" + user), ("spaces", group) or ()."""
+    """Whose a page is, by its path: ("spaces", "~", user), ("spaces", group) or ()."""
     parts = slug.split("/")
-    return tuple(parts[:2]) if parts[0] == "spaces" and len(parts) > 2 else ()
+    n = 3 if parts[1:2] == ["~"] else 2
+    return tuple(parts[:n]) if parts[0] == "spaces" and len(parts) > n else ()
 
 
 def sha(wiki):
@@ -104,7 +105,7 @@ def sha(wiki):
 
 def group_files(wiki):
     """The group's files, byte for byte, and every group's folder in spaces/
-    (a user's there, "~" and their name, isn't one)."""
+    (the users' folder there, "~", isn't one)."""
     files = {p.relative_to(wiki).as_posix(): p.read_bytes() for p in (wiki / "spaces").rglob("*")
              if p.is_file() and not p.relative_to(wiki / "spaces").as_posix().startswith("~")}
     files["folders"] = sorted(p.name for p in (wiki / "spaces").iterdir() if not p.name.startswith("~"))
@@ -601,14 +602,14 @@ def test_share_offers_the_places_a_page_can_go_to(client, wiki):
     _set_config(wiki, lambda t: t + "\n[group product]\nincludes = dev\n\n[group other]\nincludes = design\n")
     choices = lambda slug: [v.split("#")[0] for v in re.findall(r'name="share_to" value="([^"]+)"', client.get(f"/page/{slug}", headers=HOST).get_data(as_text=True))]  # noqa: E731
     assert _until(lambda: layout.space("product", "notes/idea") in choices(layout.own("alice", "notes/idea")))
-    body = client.get("/page/spaces/~alice/notes/idea", headers=HOST).get_data(as_text=True)
+    body = client.get("/page/spaces/~/alice/notes/idea", headers=HOST).get_data(as_text=True)
     # Her spaces, A–Z, then the main space.
     assert choices(layout.own("alice", "notes/idea")) == [layout.space("dev", "notes/idea"), layout.space("product", "notes/idea"), "notes/idea"]
     assert 'data-action="privacy">Share…</button>' in body and "Make shared…" not in body
     assert "<strong>dev</strong>" in body and "<strong>the main space</strong>" in body
     assert say.gains(None, "@dev", "dev", say.sees("alice"), "carol and vera") in body
     # Into the group: its members see it, with the file it shows.
-    assert client.post("/rename/spaces/~alice/notes/idea", data={"from": "page", "share_to": share_choice(body, layout.space("dev", "notes/idea"))},
+    assert client.post("/rename/spaces/~/alice/notes/idea", data={"from": "page", "share_to": share_choice(body, layout.space("dev", "notes/idea"))},
                        headers=HOST).status_code == 302
     assert "/spaces/dev/_assets/a.png" in (wiki / layout.space("dev", "notes/idea.md")).read_text()
     assert (wiki / layout.uploads(layout.space("dev"), "a.png")).read_bytes() == b"hers" and (wiki / layout.uploads(layout.own("alice"), "a.png")).exists()
@@ -631,7 +632,7 @@ def test_a_private_page_of_someone_in_no_group_keeps_make_shared(client, wiki):
     (wiki / layout.own("bob")).mkdir(parents=True)
     (wiki / layout.own("bob", "x.md")).write_text("# X\n")
     sign_in(client, "bob")
-    body = client.get("/page/spaces/~bob/x", headers=HOST).get_data(as_text=True)
+    body = client.get("/page/spaces/~/bob/x", headers=HOST).get_data(as_text=True)
     assert "Make shared…" in body and "Share…" not in body and share_choice(body, "x")
 
 
@@ -669,7 +670,7 @@ def test_a_link_is_marked_where_not_every_reader_of_the_page_sees_its_target(cli
     (wiki / layout.space("ops", "other.md")).write_text("# Other\n")
     sign_in(client, "alice")
     _set_config(wiki, lambda t: t.replace("groups = dev\n", "groups = dev, ops\n", 1) + "\n[group product]\nincludes = dev\n")
-    links = "[[spaces/dev/diary]] [[spaces/~alice/own]] [[spaces/product/wide]] [[spaces/ops/other]] [[plans]] [[Brand New]]"
+    links = "[[spaces/dev/diary]] [[spaces/~/alice/own]] [[spaces/product/wide]] [[spaces/ops/other]] [[plans]] [[Brand New]]"
 
     def marks(page):
         html = client.post("/api/preview", query_string={"page": page} if page else {}, data=links, headers=HOST).get_data(as_text=True)
@@ -720,7 +721,7 @@ def test_new_page_asks_whom_it_is_for(client, wiki):
     assert re.findall(r'<option value="([^"]*)"', select) == ["", "group:dev", "private"] and 'name="private"' not in form
     assert client.post("/new", data={"slug": "Retro Notes", "for": "group:dev"}, headers=HOST).headers["Location"] == "/edit/spaces/dev/retro-notes"
     assert (wiki / layout.space("dev", "retro-notes.md")).exists()
-    assert client.post("/new", data={"slug": "Mine", "for": "private"}, headers=HOST).headers["Location"] == "/edit/spaces/~alice/mine"
+    assert client.post("/new", data={"slug": "Mine", "for": "private"}, headers=HOST).headers["Location"] == "/edit/spaces/~/alice/mine"
     assert client.post("/new", data={"slug": "Open", "for": ""}, headers=HOST).headers["Location"] == "/edit/open"
     # A group she isn't in, or no group's name: the page is a shared one, as typed.
     assert client.post("/new", data={"slug": "Sneak", "for": "group:ops"}, headers=HOST).headers["Location"] == "/edit/sneak"
@@ -799,7 +800,7 @@ def test_the_place_is_named_not_the_path(client, wiki):
     assert crumbs(body).startswith(f"› 👥 dev › Diary {SECRET}")                 # then the backlinks' chip
     assert '<a href="/groups/dev">👥 dev</a>' in body
     assert crumbs(client.get(f"/page/{GROUP}/deck", headers=HOST).get_data(as_text=True)).startswith("› 👥 dev › Tasks")
-    body = client.get("/page/spaces/~alice/notes/own", headers=HOST).get_data(as_text=True)
+    body = client.get("/page/spaces/~/alice/notes/own", headers=HOST).get_data(as_text=True)
     assert crumbs(body).startswith("› 🔒 Private › Notes › Own") and '<a href="/private">🔒 Private</a>' in body
     assert "group-mark" not in body and f'title="{say.PRIVATE_PAGE}"' in body
     plans = client.get("/page/plans", headers=HOST).get_data(as_text=True)
@@ -846,7 +847,7 @@ def test_filing_a_note_names_your_places_first(client, wiki):
     note = client.post("/api/notes", data={"title": "Standup"}, headers=HOST).get_json()["slug"]
     body = client.get(f"/page/{note}", headers=HOST).get_data(as_text=True)
     options = re.findall(r'<option value="([^"]*)"(?: label="([^"]*)")?>', body.split('id="promote-folders">', 1)[1].split("</datalist>", 1)[0])
-    assert options == [("spaces/dev/", "👥 dev"), ("spaces/~alice/", "🔒 Private"), ("projects/", "")]
+    assert options == [("spaces/dev/", "👥 dev"), ("spaces/~/alice/", "🔒 Private"), ("projects/", "")]
 
 
 def test_an_admin_is_told_of_the_folders_no_one_sees(client, wiki):
@@ -859,7 +860,7 @@ def test_an_admin_is_told_of_the_folders_no_one_sees(client, wiki):
     (wiki / layout.own("gone", "y.md")).write_text("# Y\n")
     sign_in(client, "dana")
     body = client.get("/admin/users", headers=HOST).get_data(as_text=True)
-    assert "<strong>Seen by no one:</strong> <code>spaces/~gone</code>." in body and layout.space("ghosts") not in body
+    assert "<strong>Seen by no one:</strong> <code>spaces/~/gone</code>." in body and layout.space("ghosts") not in body
     body = client.get("/groups", headers=HOST).get_data(as_text=True)
     assert "<strong>Seen by no one:</strong> <code>spaces/ghosts</code>." in body and layout.own("gone") not in body
     dev = body.split('data-group="dev"', 1)[1].split("</li>", 1)[0]
@@ -880,7 +881,7 @@ def test_an_assistant_is_told_who_sees_a_page(client, wiki):
             "jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-06-18", "capabilities": {}}})
         return resp.get_json()["result"]["instructions"]
     said = instructions("alice")
-    assert ("Where a page is kept is who sees it: spaces/~alice/ only this user, spaces/dev/ the people in that space, "
+    assert ("Where a page is kept is who sees it: spaces/~/alice/ only this user, spaces/dev/ the people in that space, "
             "anywhere else everyone who uses the wiki.") in said and "a page moves to another space only once the user said yes to who will see it and who no longer will." in said
     assert "spaces/" not in instructions("bob") and "spaces/" not in instructions("dana")
     line = say.page_seen_in_space("dev", "@dev", "alice, carol and vera", layout.space("dev"))
@@ -926,4 +927,4 @@ def test_a_groups_space_has_no_new_page_button(client, wiki):
     tasks = client.get("/tasks?newlist_for=@dev", headers=HOST).get_data(as_text=True)
     assert 'data-params="newlist_name newlist_for" data-open' in tasks and '<option value="group:dev" selected>' in tasks
     client.get("/private", headers=HOST)
-    assert "/new?" not in client.get("/page/spaces/~alice/index", headers=HOST).get_data(as_text=True)
+    assert "/new?" not in client.get("/page/spaces/~/alice/index", headers=HOST).get_data(as_text=True)

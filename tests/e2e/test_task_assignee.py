@@ -1624,7 +1624,7 @@ def test_the_editor_completes_a_name_and_the_page_shows_it_as_a_chip(alice, wiki
     expect(alice.locator("article .mention-me")).to_have_text(["@alice"])
     expect(alice.locator("article code")).to_have_text("@b")
     # On her private page nobody would be told: nothing is offered.
-    alice.goto("/edit/spaces/~alice/diary")
+    alice.goto("/edit/spaces/~/alice/diary")
     textarea.click()
     alice.keyboard.type("Dear @")
     alice.wait_for_timeout(300)

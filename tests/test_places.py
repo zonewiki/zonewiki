@@ -56,7 +56,7 @@ READS = [
     ("GET /history/{slug...}", "GET", f"/history/{DIARY}", {}),
     ("GET /revision/{rest...}", "GET", f"/revision/{DIARY}/{{sha}}", {}),
     ("GET /diff/{rest...}", "GET", f"/diff/{DIARY}/{{sha}}", {}),
-    ("GET /diff-uncommitted/{slug...}", "GET", "/diff-uncommitted/spaces/~alice/draft", {}),
+    ("GET /diff-uncommitted/{slug...}", "GET", "/diff-uncommitted/spaces/~/alice/draft", {}),
     ("GET /api/page-preview/{slug...}", "GET", f"/api/page-preview/{DIARY}", {}),
     ("GET /api/search", "GET", "/api/search", {"query_string": {"q": QUERY}}),
     ("GET /search", "GET", "/search", {"query_string": {"q": QUERY}}),
@@ -68,16 +68,16 @@ READS = [
     ("GET /notes", "GET", "/notes", {}),
     ("GET /page/_deleted", "GET", "/page/_deleted", {}),
     ("GET /changes", "GET", "/changes", {}),
-    ("GET /changes", "GET", "/changes", {"query_string": {"under": "spaces/~alice"}}),
+    ("GET /changes", "GET", "/changes", {"query_string": {"under": "spaces/~/alice"}}),
     ("GET /changes", "GET", "/changes", {"query_string": {"user": "alice", "n": "500"}}),
     ("GET /changes", "GET", "/changes", {"query_string": {"watched": "1"}}),
-    ("GET /page/{slug...}", "GET", "/page/spaces/~alice/old", {}),   # a deleted page offers restore
+    ("GET /page/{slug...}", "GET", "/page/spaces/~/alice/old", {}),   # a deleted page offers restore
     ("GET /uncommitted", "GET", "/uncommitted", {}),
     ("GET /api/uncommitted", "GET", "/api/uncommitted", {}),
     ("GET /new", "GET", "/new", {}),
     ("GET /import", "GET", "/import", {}),
     ("GET /import", "GET", "/import", {"query_string": {"for": "private"}}),
-    ("GET /_assets/{path...}", "GET", "/_assets/spaces/~alice/photo.png", {}),
+    ("GET /_assets/{path...}", "GET", "/_assets/spaces/~/alice/photo.png", {}),
     ("GET /spaces/{space}/_assets/{file}", "GET", "/spaces/~alice/_assets/photo.png", {}),
     ("GET /spaces/{space}/_assets/{file}", "GET", "/spaces/%7Ealice/_assets/photo.png", {}),   # her folder's "~" percent-encoded
     ("GET /spaces/{space}/_assets/{file}", "GET", "/spaces/alice/_assets/photo.png", {}),   # the group alice's: no group's folder (test_group_pages.py)
@@ -115,7 +115,7 @@ READS = [
     ("GET /api/tasks/export", "GET", "/api/tasks/export", {}),
     ("GET /api/tasks/export", "GET", "/api/tasks/export", {"query_string": {"list": "secretlist"}}),
     ("GET /api/tasks/export", "GET", "/api/tasks/export", {"query_string": {"mine": "1"}}),
-    ("POST /api/preview", "POST", "/api/preview", {"data": f"[[{DIARY}]] [[spaces/~alice/old]] [[spaces/~alice/draft]]"}),
+    ("POST /api/preview", "POST", "/api/preview", {"data": f"[[{DIARY}]] [[spaces/~/alice/old]] [[spaces/~/alice/draft]]"}),
     ("POST /api/render-notes", "POST", "/api/render-notes", {"json": {"notes": [f"[[{DIARY}]]"], "comments": []}}),
     ("POST /api/render-notes", "POST", "/api/render-notes",
      {"json": {"notes": [f"[[task:{TASK_ID[:8]}]]"], "comments": [f"[[task:{DONE_ID}]]"]}}),
@@ -127,13 +127,13 @@ WRITES = [
     # Watching (test_watch.py asks what a watched folder tells): her page isn't watched, and a folder's watch is bob's own.
     ("POST /watch", "POST", "/watch", {"data": {"page": DIARY}}),
     ("POST /watch", "POST", "/watch", {"data": {"page": SNEAK}}),
-    ("POST /watch", "POST", "/watch", {"data": {"folder": "spaces/~alice", "back": "/changes?watched=1"}}),
+    ("POST /watch", "POST", "/watch", {"data": {"folder": "spaces/~/alice", "back": "/changes?watched=1"}}),
     ("POST /tell/{slug...}", "POST", f"/tell/{DIARY}", {"data": {"user": "alice"}}),
     ("POST /tell/{slug...}", "POST", f"/tell/{SNEAK}", {"data": {"user": "alice"}}),
     ("POST /watch/read", "POST", "/watch/read", {}),
     ("POST /edit/{slug...}", "POST", f"/edit/{DIARY}", {"data": {"content": "# Bob was here\n"}}),
     ("POST /api/save/{slug...}", "POST", f"/api/save/{DIARY}", {"data": {"content": "# Bob was here\n"}}),
-    ("POST /new", "POST", "/new", {"data": {"slug": "spaces/~alice/bobs"}}),
+    ("POST /new", "POST", "/new", {"data": {"slug": "spaces/~/alice/bobs"}}),
     ("POST /link-new", "POST", "/link-new", {"data": {"slug": "garden", "on": DIARY}}),     # a link on her page pointed elsewhere
     ("POST /relink", "POST", "/relink", {"data": {"slug": "garden", "on": DIARY, "target": "x/garden"}}),   # likewise
     ("POST /rename/{slug...}", "POST", f"/rename/{DIARY}", {"data": {"new_name": "stolen"}}),
@@ -153,39 +153,39 @@ WRITES = [
     ("POST /tasks/follow-list", "POST", "/tasks/follow-list", {"data": {"list": "secretlist", "follow": "1"}}),
     ("POST /api/tasks/settings", "POST", "/api/tasks/settings", {"json": {"list": "secretlist", "set": {"limit": "3"}}}),
     ("POST /tasks/rename", "POST", "/tasks/rename", {"data": {"tag": f"{QUERY}-{SECRET}", "new_name": "stolen"}}),
-    ("POST /rename/{slug...}", "POST", "/rename/plans", {"data": {"new_name": "spaces/~alice/plans"}}),
+    ("POST /rename/{slug...}", "POST", "/rename/plans", {"data": {"new_name": "spaces/~/alice/plans"}}),
     ("POST /delete/{slug...}", "POST", f"/delete/{DIARY}", {}),
-    ("POST /restore/{rest...}", "POST", "/restore/spaces/~alice/old/{old}", {}),
-    ("POST /restore-deleted/{rest...}", "POST", "/restore-deleted/spaces/~alice/old/{gone}", {}),   # Deleted Pages' Restore
+    ("POST /restore/{rest...}", "POST", "/restore/spaces/~/alice/old/{old}", {}),
+    ("POST /restore-deleted/{rest...}", "POST", "/restore-deleted/spaces/~/alice/old/{gone}", {}),   # Deleted Pages' Restore
     ("POST /changes/undo", "POST", "/changes/undo?sha={old}", {}),          # the commit that deleted her page
     ("POST /changes/undo", "POST", "/changes/undo?sha={sha}", {}),          # one that changed her pages and a shared one
     ("POST /changes/restore", "POST", "/changes/restore?sha={old}", {}),    # a move's Restore, of a commit that took her page away
-    ("POST /changes/restore", "POST", "/changes/restore?sha={sha}&from=spaces/~alice/", {}),
+    ("POST /changes/restore", "POST", "/changes/restore?sha={sha}&from=spaces/~/alice/", {}),
     ("POST /promote/{slug...}", "POST", f"/promote/{NOTE}", {"data": {"folder": "", "name": "stolen"}}),
-    ("POST /promote/{slug...}", "POST", "/promote/{bobs}", {"data": {"folder": "spaces/~alice", "name": "x"}}),
+    ("POST /promote/{slug...}", "POST", "/promote/{bobs}", {"data": {"folder": "spaces/~/alice", "name": "x"}}),
     ("POST /promote/{slug...}", "POST", "/promote/{bobs}", {"data": {"folder": "", "name": "x", "link_from": DIARY}}),
     ("POST /append/{slug...}", "POST", f"/append/{NOTE}", {"data": {"page": "plans", "heading": "Stolen"}}),
     ("POST /append/{slug...}", "POST", "/append/{bobs}", {"data": {"page": DIARY, "heading": "Bob's"}}),
     ("POST /append/{slug...}", "POST", "/append/{bobs}", {"data": {"page": SNEAK, "heading": "Bob's"}}),
     ("POST /promote/{slug...}", "POST", "/promote/{bobs}", {"data": {"folder": "", "name": "x", "link_from": SNEAK}}),
     ("POST /api/toggle-checkbox/{slug...}", "POST", f"/api/toggle-checkbox/{DIARY}", {"data": {"idx": "0"}}),
-    ("POST /api/commit-file", "POST", "/api/commit-file", {"json": {"filepath": "spaces/~alice/draft.md"}}),
+    ("POST /api/commit-file", "POST", "/api/commit-file", {"json": {"filepath": "spaces/~/alice/draft.md"}}),
     # Import pages: a zip into her folder, by its path and by way of his; her waiting import (test_import.py), by no id.
-    ("POST /import", "POST", "/import", {"data": lambda: {"file": (BytesIO(notes_zip()), "vault.zip"), "folder": "spaces/~alice/vault"}}),
+    ("POST /import", "POST", "/import", {"data": lambda: {"file": (BytesIO(notes_zip()), "vault.zip"), "folder": "spaces/~/alice/vault"}}),
     ("POST /import", "POST", "/import", {"data": lambda: {"file": (BytesIO(notes_zip()), "vault.zip"), "folder": SNEAK + "/x"}}),
     ("POST /import/apply", "POST", "/import/apply", {"data": {"id": "0" * 32}}),
     ("POST /import/cancel", "POST", "/import/cancel", {"data": {"id": "0" * 32}}),
     ("POST /api/commit-all", "POST", "/api/commit-all", {}),
     ("POST /api/upload", "POST", "/api/upload", {"data": lambda: {"file": (BytesIO(b"bob"), "photo.png"),
                                                                   "page": DIARY, "overwrite": "1"}}),
-    ("POST /api/upload", "POST", "/api/upload", {"data": lambda: {"file": (BytesIO(b"bob"), "spaces/~alice/photo.png"),
+    ("POST /api/upload", "POST", "/api/upload", {"data": lambda: {"file": (BytesIO(b"bob"), "spaces/~/alice/photo.png"),
                                                                   "overwrite": "1"}}),
     ("POST /api/upload", "POST", "/api/upload", {"data": lambda: {"file": (BytesIO(b"bob"), "x.png"),
-                                                                  "filename": "../spaces/~alice/photo.png",
+                                                                  "filename": "../spaces/~/alice/photo.png",
                                                                   "overwrite": "1"}}),
     # The settings dialog: the [[tasks: …]] on alice's page.
     ("POST /api/tasks/settings", "POST", "/api/tasks/settings",
-     {"json": {"page": "spaces/~alice/deck", "index": 0, "was": "list=secretlist", "set": {"view": "open"}}}),
+     {"json": {"page": "spaces/~/alice/deck", "index": 0, "was": "list=secretlist", "set": {"view": "open"}}}),
     # alice's tasks, by id; a task of bob's for her list is refused (he has no such list).
     ("POST /api/tasks", "POST", "/api/tasks", {"json": {"title": "Bob's", "list": "secretlist"}}),
     ("PUT /api/tasks/{id}", "PUT", f"/api/tasks/{TASK_ID}", {"json": {"list": "", "confirm": "inbox#0"}}),
@@ -243,14 +243,14 @@ MCP_READS = [
     ("check_links", {}),
     ("list_tags", {}),
     ("history", {"slug": DIARY}),
-    ("history", {"slug": "spaces/~alice/old"}),                  # deleted
+    ("history", {"slug": "spaces/~/alice/old"}),                  # deleted
     ("history", {}),                                             # recent changes
     ("history", {"under": "spaces"}),
     ("history", {"under": "private"}),
     ("history", {"watched": True}),
     ("search_tasks", {"query": QUERY}),
     ("read_guides", {"slug": DIARY}),
-    ("read_guides", {"slug": "spaces/~alice/"}),
+    ("read_guides", {"slug": "spaces/~/alice/"}),
     ("search_tasks", {"query": QUERY, "status": "all"}),
     ("search_tasks", {"query": "in:private", "status": "all"}),
     ("search_tasks", {"tag": "secretlist", "status": "all"}),
@@ -265,17 +265,17 @@ MCP_READS = [
     ("read_file", {"url": f"/_tasks/files/{TASK_ID}/_assets/photo.png"}),
     ("read_file", {"url": "/spaces/~bob/../~alice/_assets/photo.png"}),
     ("read_file", {"url": "/_assets/../spaces/~alice/_assets/photo.png"}),
-    ("read_file", {"url": "/_assets/..%2Fspaces%2F~alice%2Fdiary.md"}),
+    ("read_file", {"url": "/_assets/..%2Fspaces%2F~%2Falice%2Fdiary.md"}),
 ]
 
 
 MCP_WRITES = [
     ("watch_page", {"slug": DIARY}),
     ("watch_page", {"slug": SNEAK}),
-    ("watch_page", {"slug": "spaces/~alice/"}),
+    ("watch_page", {"slug": "spaces/~/alice/"}),
     ("tell", {"slug": DIARY, "to": ["alice"]}),
     ("write_page", {"slug": DIARY, "content": "# Bob was here\n", "overwrite": True}),
-    ("write_page", {"slug": "spaces/~alice/bobs", "content": "# Bob was here\n"}),
+    ("write_page", {"slug": "spaces/~/alice/bobs", "content": "# Bob was here\n"}),
     ("edit_page", {"slug": DIARY, "old_string": QUERY, "new_string": "bob"}),
     ("edit_page", {"slug": SNEAK, "old_string": QUERY, "new_string": "bob"}),
     ("append_to_page", {"slug": SNEAK, "content": "Bob was here"}),
@@ -286,18 +286,18 @@ MCP_WRITES = [
     ("append_to_page", {"slug": DIARY, "content": "Bob was here"}),
     ("replace_in_pages", {"find": QUERY, "replace": "bob", "dry_run": False}),
     ("rename_page", {"slug": DIARY, "new_slug": "stolen"}),
-    ("rename_page", {"slug": "plans", "new_slug": "spaces/~alice/plans"}),
+    ("rename_page", {"slug": "plans", "new_slug": "spaces/~/alice/plans"}),
     ("rename_page", {"slug": "spaces/", "new_slug": "stolen"}),
     ("rename_page", {"slug": "private/", "new_slug": "stolen"}),         # the folder before spaces/
-    ("rename_page", {"slug": "spaces/~alice/", "new_slug": "stolen"}),
+    ("rename_page", {"slug": "spaces/~/alice/", "new_slug": "stolen"}),
     ("delete_page", {"slug": DIARY}),
-    ("restore_page", {"slug": "spaces/~alice/old", "version": "{old}"}),
+    ("restore_page", {"slug": "spaces/~/alice/old", "version": "{old}"}),
     ("restore_page", {"slug": DIARY, "version": "{sha}"}),
     ("undo_changes", {"versions": "{old}"}),
     ("undo_changes", {"versions": "{sha}"}),
     ("file_note", {"slug": NOTE, "name": "stolen"}),
     ("file_note", {"slug": "{bobs}", "page": DIARY}),
-    ("file_note", {"slug": "{bobs}", "name": "x", "folder": "spaces/~alice"}),
+    ("file_note", {"slug": "{bobs}", "name": "x", "folder": "spaces/~/alice"}),
     ("create_task", {"title": "Bob's", "list": "secretlist"}),
     ("create_task_list", {"name": "secretlist", "space": "private"}),   # his own list of that name
     ("rename_task_list", {"list": "secretlist", "new_name": "bobs"}),          # her private list, by its name: no list for bob
@@ -316,7 +316,7 @@ MCP_WRITES = [
     ("create_task", {"title": "Bob's", "list": "team", "after": TASK_ID}),
     ("create_task", {"title": "Bob's", "list": "team", "before": INBOX_ID[:8]}),
     ("upload_file", {"filename": "bobs.txt", "text": "Bob was here", "page": DIARY}),          # not into her folder
-    ("upload_file", {"filename": "../spaces/~alice/_assets/photo.png", "text": "Bob was here"}),
+    ("upload_file", {"filename": "../spaces/~/alice/_assets/photo.png", "text": "Bob was here"}),
 ]
 
 
@@ -445,7 +445,7 @@ class UsersPlace(Place):
     a draft, and her private tasks, list and task's file. bob, an editor,
     is outside it, as everyone but alice is."""
 
-    name, folder, diary, secret, users, outsiders = "user", "spaces/~alice", DIARY, SECRET, P.USERS, ("bob",)
+    name, folder, diary, secret, users, outsiders = "user", "spaces/~/alice", DIARY, SECRET, P.USERS, ("bob",)
     reads, writes, mcp_reads, mcp_writes = READS, WRITES, MCP_READS, MCP_WRITES
 
     def wiki(self, git_wiki_dir, monkeypatch):
@@ -458,7 +458,7 @@ class UsersPlace(Place):
         assert not any(id in body and id not in str(kwargs) for id in HER_TASKS), "alice's task"
         assert "secretlist" not in body or "secretlist" in str(kwargs), "alice's list"
         assert "2001" not in body or "2001" in str(kwargs), "the year of alice's archive"
-        if path.startswith(f"/page/{DIARY}") or "/spaces/~alice/" in unquote(path) or path.startswith("/private/"):
+        if path.startswith(f"/page/{DIARY}") or "/spaces/~/alice/" in unquote(path) or path.startswith("/private/"):
             assert resp.status_code == 404
 
     def check_refused(self, resp, method, path):
@@ -474,8 +474,8 @@ def aimed(value):
     the group's (also where it is reached through another folder, or
     percent-encoded), and search's word for it, in:private, by in:dev."""
     if isinstance(value, str):
-        return (value.replace("spaces/~bob/../~alice", "spaces/ops/../dev").replace("spaces/~alice", G.GROUP)
-                .replace("spaces%2F~alice", "spaces%2Fdev").replace('"under": "private"', '"under": "groups"')
+        return (value.replace("spaces/~/bob/../alice", "spaces/ops/../dev").replace("spaces/~/alice", G.GROUP)
+                .replace("spaces%2F~%2Falice", "spaces%2Fdev").replace('"under": "private"', '"under": "groups"')
                 .replace("in:private", "in:dev"))
     if isinstance(value, dict):
         return {k: aimed(v) for k, v in value.items()}
@@ -613,7 +613,7 @@ class MainPlace(UsersPlace):
     def unechoed(self, text, args):
         # The diary by way of the outsider's own folder, as a tool names
         # what it was asked for: their folder, not the main space's.
-        return super().unechoed(text, args).replace(f"spaces/~bob/{M.DIARY}", "")
+        return super().unechoed(text, args).replace(f"spaces/~/bob/{M.DIARY}", "")
 
     def kept(self, wiki):
         return M.main_files(wiki)
@@ -691,7 +691,7 @@ def test_the_probes_are_aimed_at_the_group():
     reads, writes, mcp_reads, mcp_writes = GROUPS_PLACE.reads, GROUPS_PLACE.writes, GROUPS_PLACE.mcp_reads, GROUPS_PLACE.mcp_writes
     assert sum(G.GROUP in f"{p} {k}" for _, _, p, k in reads) > 10 and sum(G.GROUP in f"{p} {k}" for _, _, p, k in writes) > 12
     assert sum(G.GROUP in str(a) for _, a in mcp_reads) > 6 and sum(G.GROUP in str(a) for _, a in mcp_writes) > 10
-    assert not any("spaces/~alice" in f"{p} {k}" for _, _, p, k in reads + writes)
+    assert not any("spaces/~/alice" in f"{p} {k}" for _, _, p, k in reads + writes)
 
 
 # ── The tests: every probe, of every place, as each of its outsiders ─────────

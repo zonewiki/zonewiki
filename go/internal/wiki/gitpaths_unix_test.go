@@ -102,7 +102,7 @@ func TestMoveToSpacesCommitsMoreThanACommandLine(t *testing.T) {
 	if got := gitOut(wk, "status", "--porcelain", "--", "many"); got != "" {
 		t.Errorf("not committed: %.200s", got)
 	}
-	if text := fileText(t, paths[0]); !strings.Contains(text, "spaces/~alice/plan") {
+	if text := fileText(t, paths[0]); !strings.Contains(text, "spaces/~/alice/plan") {
 		t.Errorf("a page's link: %q", text)
 	}
 	if format, err := startMove(t, wk); err != nil || format != spacesFormat || Exists(wk.spacesJournal()) {

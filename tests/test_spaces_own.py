@@ -346,7 +346,7 @@ def test_a_space_offered_by_title_shows_its_name_too(client, wiki):
     assert until(lambda: "(garden-x)" in page(client))
     (wiki / layout.own("alice")).mkdir(parents=True, exist_ok=True)
     (wiki / layout.own("alice", "mine.md")).write_text("# Mine\n")
-    text = page(client, "/page/spaces/~alice/mine")
+    text = page(client, "/page/spaces/~/alice/mine")
     for name in ("garden", "garden-x"):
         assert f'<a href="/groups/{name}" role="menuitem">👥 The garden ({name})</a>' in text, name   # the switcher
         assert f'<option value="{name}">👥 The garden ({name})</option>' in text, name                # search's Where

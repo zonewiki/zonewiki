@@ -75,7 +75,7 @@ func TestIndexCacheFollowsTheUsers(t *testing.T) {
 	wk := wikitest.New(t, nil)
 	docs := []*wiki.SearchDoc{
 		{Slug: "plans", Tokens: fixedTokens("plans", "quokkaflute")},
-		{Slug: "spaces/~alice/diary", Tokens: fixedTokens("diary", "secretword")},
+		{Slug: "spaces/~/alice/diary", Tokens: fixedTokens("diary", "secretword")},
 	}
 	var c wiki.IndexCache
 	bob := &wiki.Req{User: wiki.AsUser("bob")}
@@ -124,12 +124,12 @@ func indexCacheStaysAsIfBuiltAfresh(t *testing.T, file string) {
 		serial++
 		switch r.Intn(8) {
 		case 6: // a group's page, a group's that includes it, a group's nobody is in, no one's
-			folder := []string{"spaces/dev", "spaces/all", "spaces/empty", "spaces/~nobody"}[r.Intn(4)]
+			folder := []string{"spaces/dev", "spaces/all", "spaces/empty", "spaces/~/nobody"}[r.Intn(4)]
 			return &wiki.SearchDoc{Slug: fmt.Sprintf("%s/g%d", folder, serial), Tokens: fixedTokens(tokens()...)}
 		case 0:
-			return &wiki.SearchDoc{Slug: fmt.Sprintf("spaces/~alice/a%d", serial), Tokens: fixedTokens(tokens()...)}
+			return &wiki.SearchDoc{Slug: fmt.Sprintf("spaces/~/alice/a%d", serial), Tokens: fixedTokens(tokens()...)}
 		case 1:
-			return &wiki.SearchDoc{Slug: fmt.Sprintf("spaces/~bob/b%d", serial), Tokens: fixedTokens(tokens()...)}
+			return &wiki.SearchDoc{Slug: fmt.Sprintf("spaces/~/bob/b%d", serial), Tokens: fixedTokens(tokens()...)}
 		case 2:
 			owner := []wiki.Owner{"", "alice", "bob"}[r.Intn(3)]
 			return &wiki.SearchDoc{Slug: taskfiles.DirName, Task: &wiki.Task{ID: fmt.Sprintf("t%d", serial), Owner: owner}, Tokens: fixedTokens(tokens()...)}
@@ -355,7 +355,7 @@ func TestUsersWithNothingPrivateShareAnIndex(t *testing.T) {
 	wikitest.WithUsers(t, wk, "alice", "bob", "carol")
 	docs := []*wiki.SearchDoc{
 		{Slug: "p1", Tokens: fixedTokens("apple")}, {Slug: "p2", Tokens: fixedTokens("pear")},
-		{Slug: "spaces/~alice/a", Tokens: fixedTokens("fig")},
+		{Slug: "spaces/~/alice/a", Tokens: fixedTokens("fig")},
 	}
 	var c wiki.IndexCache
 	c.Get(wk, &wiki.Req{User: wiki.AsUser("bob")}, docs)
@@ -1030,7 +1030,7 @@ func TestAGroupsIndexIsAFileOfItsOwn(t *testing.T) {
 		docs = append(docs, doc(fmt.Sprintf("p%d", i), nil, "apple", fmt.Sprintf("w%d", i%7)))
 		docs = append(docs, doc(fmt.Sprintf("spaces/dev/g%d", i), nil, "apple", "ocelotharp", fmt.Sprintf("w%d", i%5)))
 	}
-	docs = append(docs, doc("spaces/~alice/diary", nil, "apple", "annasword"))
+	docs = append(docs, doc("spaces/~/alice/diary", nil, "apple", "annasword"))
 	docs = append(docs, doc(taskfiles.DirName, &wiki.Task{ID: "t1", Owner: taskmodel.SpaceOwner("dev")}, "apple", "devtask"))
 	docs = append(docs, doc(taskfiles.DirName, &wiki.Task{ID: "t2", Owner: "alice"}, "apple", "ownt"))
 	alice, bob, carol := &wiki.Req{User: wiki.AsUser("alice")}, &wiki.Req{User: wiki.AsUser("bob")}, &wiki.Req{User: wiki.AsUser("carol")}
@@ -1263,7 +1263,7 @@ func TestASearchHidesWhatHiddenDocDoes(t *testing.T) {
 	docs := []*wiki.SearchDoc{
 		task("t1", "", ""), task("t2", "", "team"), task("h1", "@hiring", "hiring"), task("t3", "", "team"),
 		task("h2", "@hiring", "hiring"), task("a1", "alice", ""), task("b1", "bob", "mine"),
-		{Slug: "p1"}, {Slug: "spaces/~alice/notes"}, {Slug: "spaces/hiring/plan"},
+		{Slug: "p1"}, {Slug: "spaces/~/alice/notes"}, {Slug: "spaces/hiring/plan"},
 	}
 	for _, rq := range []*wiki.Req{nil, {User: wiki.AsUser("alice")}, {User: wiki.AsUser("bob")}, {User: wiki.AsUser("carol")}, {User: wiki.AsUser(wiki.Visitor)}} {
 		hidden := wk.DocHider(rq)
@@ -1364,7 +1364,7 @@ func TestTheSharedIndexIsChosenByItsPlace(t *testing.T) {
 	for i := range 6 {
 		docs = append(docs, doc(fmt.Sprintf("spaces/dev/g%d", i), nil, "apple", "ocelotharp", fmt.Sprintf("w%d", i%4)))
 	}
-	docs = append(docs, doc("spaces/~alice/diary", nil, "apple", "annasword"))
+	docs = append(docs, doc("spaces/~/alice/diary", nil, "apple", "annasword"))
 	sharedTask := doc(taskfiles.DirName, &wiki.Task{ID: "t0"}, "apple", "sharedtask")
 	docs = append(docs, sharedTask)
 	docs = append(docs, doc(taskfiles.DirName, &wiki.Task{ID: "t1", Owner: taskmodel.SpaceOwner("dev")}, "apple", "devtask"))
@@ -1597,7 +1597,7 @@ func TestTheSharedPlaceWithoutDocsHasNoIndex(t *testing.T) {
 		return d
 	}
 	none := []*wiki.SearchDoc{
-		doc("spaces/dev/a", "apple", "ocelotharp"), doc("spaces/dev/b", "apple", "pear", "pear"), doc("spaces/~alice/c", "apple", "fig"),
+		doc("spaces/dev/a", "apple", "ocelotharp"), doc("spaces/dev/b", "apple", "pear", "pear"), doc("spaces/~/alice/c", "apple", "fig"),
 	}
 	with := slices.Concat([]*wiki.SearchDoc{doc("p1", "apple", "sharedword"), doc("p2", "pear", "sharedword", "plum")}, none)
 	alice, bob := &wiki.Req{User: wiki.AsUser("alice")}, &wiki.Req{User: wiki.AsUser("bob")}

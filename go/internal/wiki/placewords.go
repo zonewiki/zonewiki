@@ -258,7 +258,7 @@ func (wk *Wiki) PageSeenBy(slug string) string {
 // PageSeenBy says it of a page: "the space Wiki, the main space
 // (everyone who uses the wiki)" or, narrowed, "(alice and carol)"; "the
 // space Recipes (@family, bob: anna, bob and carol)"; "only alice (a
-// private list, in spaces/~alice/)". "" without users, where everyone
+// private list, in spaces/~/alice/)". "" without users, where everyone
 // sees every list.
 func (wk *Wiki) ListSeenBy(owner Owner) string {
 	if wk.Settings().Users == nil {

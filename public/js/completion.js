@@ -7,8 +7,8 @@ import { toSlug } from './mdtext.js';
 // implementation for the editor and the task app's task fields (tasks.js). `page`
 // (its slug, or a function giving it; '' for text that is on no page, such as
 // a shared task's; null: unknown) says where the text is. On a page in a private folder
-// (spaces/~<user>/), or in a group's (spaces/<group>/), `[[` also offers a new page in that folder: wikilinks
-// are absolute, so the page is named in full, `[[spaces/~alice/idea|Idea]]`.
+// (spaces/~/<user>/), or in a group's (spaces/<group>/), `[[` also offers a new page in that folder: wikilinks
+// are absolute, so the page is named in full, `[[spaces/~/alice/idea|Idea]]`.
 // What is offered is what every reader of the text sees: on a shared page no
 // private page and no group's, on a group's page that group's and the shared
 // ones: the others couldn't follow a link to anything else.
@@ -182,7 +182,7 @@ export function linkAutocomplete(ta, { tasks = false, page = null } = {}) {
   }
 
   // With users (<body data-users>) spaces/ holds the users' private pages
-  // (spaces/~<user>/, the "~" a user's folder starts with) and the groups'
+  // (spaces/~/<user>/, in the folder "~") and the groups'
   // (spaces/<group>/); without, it is an ordinary folder.
   const users = () => document.body.dataset.users === '1';
 
@@ -194,17 +194,17 @@ export function linkAutocomplete(ta, { tasks = false, page = null } = {}) {
   // group's; on a shared page (or text on no page) the shared ones.
   function offered() {
     const slug = typeof page === 'function' ? page() : page;
-    if (!users() || slug === null || slug.startsWith('spaces/~')) return wikiPages;
+    if (!users() || slug === null || slug.startsWith('spaces/~/')) return wikiPages;
     const own = privateFolder();   // a group's folder here, or ''
     return wikiPages.filter(p => !p.startsWith('spaces/') || own && p.startsWith(own + '/'));
   }
 
   // The folder of the private or the group's page being edited
-  // ("spaces/~alice", "spaces/dev"), or ''.
+  // ("spaces/~/alice", "spaces/dev"), or ''.
   function privateFolder() {
     if (!users()) return '';
     const slug = typeof page === 'function' ? page() : page;
-    const m = /^spaces\/[^/]+(?=\/)/.exec(slug || '');
+    const m = /^spaces\/(?:~\/[^/]+|[^~/][^/]*)(?=\/)/.exec(slug || '');
     return m ? m[0] : '';
   }
 

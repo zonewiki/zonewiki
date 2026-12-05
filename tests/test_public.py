@@ -80,7 +80,7 @@ def wiki(git_wiki_dir, monkeypatch):
     (w / "index.md").write_text("# Home\n\nWelcome. See [[garden]].\n")
     (w / "garden.md").write_text(
         f"# Garden\n\nBeds and paths.\n\n- [ ] water\n\n[[tasks: list=shop]]\n\nSee [[task:{TASK_ID[:8]}]] and "
-        "[[spaces/~alice/diary]].\n\n## Later\n\nMore.\n")
+        "[[spaces/~/alice/diary]].\n\n## Later\n\nMore.\n")
     (w / "2026-01-01_10-00-00_old-note.md").write_text("# Old note\n\nFrom before users.\n")
     (w / "wiki-guide.md").write_text("# Guide\n\nHow this wiki is kept.\n")
     (w / "_assets").mkdir(exist_ok=True)
@@ -188,13 +188,13 @@ def test_nothing_changes_for_a_visitor_of_a_wiki_to_read(client, wiki, view):
 # ── What a visitor reads ─────────────────────────────────────────────────────
 
 READS = [
-    "/page/index", "/page/garden", "/page/2026-01-01_10-00-00_old-note", "/page/spaces/~alice/diary", "/page/nosuchpage",
-    "/api/page-preview/garden", "/api/page-preview/spaces/~alice/diary",
+    "/page/index", "/page/garden", "/page/2026-01-01_10-00-00_old-note", "/page/spaces/~/alice/diary", "/page/nosuchpage",
+    "/api/page-preview/garden", "/api/page-preview/spaces/~/alice/diary",
     "/pages", "/api/pages", "/api/pages-list",
     f"/search?q={TASKWORD}", f"/search?q={SECRET}", "/search?q=garden", "/search?q=shop",
     f"/api/search?q={TASKWORD}", f"/api/search?q={SECRET}", "/api/search?q=garden", "/api/search?q=buy",
-    "/history/garden", "/history/spaces/~alice/diary", "/revision/garden/{sha}", "/diff/garden/{sha}",
-    "/revision/spaces/~alice/diary/{sha}", "/diff/spaces/~alice/diary/{sha}",
+    "/history/garden", "/history/spaces/~/alice/diary", "/revision/garden/{sha}", "/diff/garden/{sha}",
+    "/revision/spaces/~/alice/diary/{sha}", "/diff/spaces/~/alice/diary/{sha}",
     "/revision/_tasks/tasks.json/{sha}", "/diff/_tasks/tasks/{sha}", "/history/_tasks/tasks",
     "/_assets/plan.png", "/api/version", "/",
 ]
@@ -277,9 +277,9 @@ def test_a_visitor_edits_and_makes_pages_as_anonymous(client, wiki, edit):
 def test_what_a_visitor_never_writes(client, wiki, edit):
     client.get("/page/index", headers=HOST)   # Zonewiki has started: its own commits are made
     # A private page: not there for them, to read or to write.
-    assert client.get("/edit/spaces/~alice/diary", headers=HOST).status_code == 404
-    assert client.post("/api/save/spaces/~alice/diary", data={"content": "# Mine\n"}, headers=HOST).status_code == 404
-    assert client.post("/api/save/spaces/~_visitor/x", data={"content": "# Mine\n"}, headers=HOST).status_code == 400
+    assert client.get("/edit/spaces/~/alice/diary", headers=HOST).status_code == 404
+    assert client.post("/api/save/spaces/~/alice/diary", data={"content": "# Mine\n"}, headers=HOST).status_code == 404
+    assert client.post("/api/save/spaces/~/_visitor/x", data={"content": "# Mine\n"}, headers=HOST).status_code == 400
     # A new page asked for as private is a shared one: a visitor has no private folder.
     assert client.post("/new", data={"slug": "x", "private": "1"}, headers=HOST).headers["Location"] == "/edit/x"
     assert (wiki / "x.md").exists() and not (wiki / layout.own("_visitor")).exists()
@@ -390,7 +390,7 @@ def test_signed_in_nothing_changes(client, wiki, mode):
     client.post("/login", data={"username": "alice", "password": "alice-pw"}, headers=HOST)
     page = text(client.get("/page/garden", headers=HOST))
     assert "tasks-app" in page and 'data-visitor' not in page and 'data-module="tasks"' in page and "top-signin" not in page
-    assert SECRET in text(client.get("/page/spaces/~alice/diary", headers=HOST))
+    assert SECRET in text(client.get("/page/spaces/~/alice/diary", headers=HOST))
     tasks = client.get("/api/tasks", headers=HOST).get_json()
     assert {t["id"] for t in tasks} == {TASK_ID, MINE_ID}
     assert client.post("/rename/garden", data={"new_name": "yard"}, headers=HOST).status_code == 302

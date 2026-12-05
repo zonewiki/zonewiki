@@ -204,9 +204,9 @@ func TestMoveToSpacesConnectionsLimitedByGroup(t *testing.T) {
 		t.Fatalf("the grants: %v %v", read, err)
 	}
 	reach := map[string]map[string]bool{
-		"a-dev": {"spaces/dev/roadmap": true, "index": true, "spaces/~alice/plan": true, "spaces/ops/notes": false},
-		"a-qa":  {"spaces/dev/roadmap": false, "index": true, "spaces/~alice/plan": true},
-		"b-ops": {"spaces/ops/notes": true, "index": true, "spaces/~bob/diary": false, "spaces/dev/roadmap": false},
+		"a-dev": {"spaces/dev/roadmap": true, "index": true, "spaces/~/alice/plan": true, "spaces/ops/notes": false},
+		"a-qa":  {"spaces/dev/roadmap": false, "index": true, "spaces/~/alice/plan": true},
+		"b-ops": {"spaces/ops/notes": true, "index": true, "spaces/~/bob/diary": false, "spaces/dev/roadmap": false},
 	}
 	for _, g := range read {
 		for slug, want := range reach[g.ID] {
@@ -265,7 +265,7 @@ func TestMoveToSpacesUsersCameWritesTheSpacesFiles(t *testing.T) {
 // start names it with what an admin does.
 func TestSpacesStartLinesNameFoldersWithNoFile(t *testing.T) {
 	t.Parallel()
-	wk := layoutWiki(t, "2", "spaces/dev/roadmap.md", "# R\n", "spaces/research/x.md", "# X\n", "spaces/~alice/p.md", "# P\n")
+	wk := layoutWiki(t, "2", "spaces/dev/roadmap.md", "# R\n", "spaces/research/x.md", "# X\n", "spaces/~/alice/p.md", "# P\n")
 	_ = os.Remove(wk.StatePath(spaceFilesDir, "dev")) // layoutWiki's helper wrote it for the group dev
 	wk.takeSpacesNow()
 	if _, err := startMove(t, wk); err != nil {

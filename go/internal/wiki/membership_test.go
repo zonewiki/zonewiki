@@ -145,7 +145,7 @@ func TestWhoIsInAPlace(t *testing.T) {
 				t.Errorf("%s is in %q, want %q", name, got, want)
 			}
 		}
-		if p := wk.PlaceOf("spaces/~alice/diary"); !p.Shared() || !p.member(wk, Asker{}).in() {
+		if p := wk.PlaceOf("spaces/~/alice/diary"); !p.Shared() || !p.member(wk, Asker{}).in() {
 			t.Error("a path in spaces/ without users: everyone's, with everyone in it")
 		}
 	})
@@ -196,7 +196,7 @@ func TestAConnectionsLimitNamesSpacesTheMainOneAmongThem(t *testing.T) {
 		t.Error("given dev alone: the wiki's guide read by its name, and found in no list, as by who isn't in the main space")
 	}
 	none := Less{Spaces: &[]string{}}.Asker("alice")
-	if Everyone().Sees(wk, none) || len(wk.SpacePlaces(none)) > 0 || wk.PlaceOf("spaces/~alice/x").Sees(wk, none) != true {
+	if Everyone().Sees(wk, none) || len(wk.SpacePlaces(none)) > 0 || wk.PlaceOf("spaces/~/alice/x").Sees(wk, none) != true {
 		t.Error("given no space: no space of the wiki's, her own still (it is limited apart)")
 	}
 	if wk.TaskFiles.Owners(none)[0] != taskmodel.UserOwner("alice") || len(wk.TaskFiles.Owners(none)) != 1 {
@@ -208,7 +208,7 @@ func TestAConnectionsLimitNamesSpacesTheMainOneAmongThem(t *testing.T) {
 	all := Less{}.Asker("alice")
 	writeSpace(t, wk, "garden", "members = alice:writes\n")
 	switch {
-	case !Everyone().Sees(wk, onlyMain), spacePlace("garden").Sees(wk, onlyMain), wk.PlaceOf("spaces/~alice/x").Sees(wk, onlyMain):
+	case !Everyone().Sees(wk, onlyMain), spacePlace("garden").Sees(wk, onlyMain), wk.PlaceOf("spaces/~/alice/x").Sees(wk, onlyMain):
 		t.Error("given the main space alone: it alone")
 	case !spacePlace("garden").Sees(wk, all):
 		t.Error("given everything: a space joined later")
