@@ -1460,8 +1460,12 @@ func (a *undoAsk) take(wk *Wiki, user Asker, v string, recent map[string]bool) e
 // asked by; subject: its first line; changes: every file it changed;
 // recent: it is among the wiki's latest undoWindow commits), nil when they
 // may. The one answer Changes' Undo (undoable) and an undo asked directly
-// (undoAsk.take) both give, so the button shows where the ask goes
-// through. A commit with a file user doesn't see (as an undo writes it, on
+// (undoAsk.take) both give, so the button shows where the ask gets past
+// it; the operation's task rules (mayUndoTask) may still refuse what the
+// button offers: a commit that made a task someone else created is
+// offered, and its undo, which would delete the task, refused where user
+// may not delete it (mayDeleteTask).
+// A commit with a file user doesn't see (as an undo writes it, on
 // disk: CanSeePath; a task's file that went with its task, carriedWith,
 // goes back with it), or with none (an empty commit, a merge), is no
 // change to them: answered as one that isn't there. Then it may be no
