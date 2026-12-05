@@ -1715,11 +1715,15 @@ func TestAMoveWithAGuideComesBackForNoOneButWhoWritesIt(t *testing.T) {
 	}
 }
 
-// A page that moves to another space shows the lists it showed: its
-// embeds' plain names that named a list of the space it leaves become that
-// list's address (dev/todo, main/todo, private/jam); a name no list had,
-// an address with its space, a link and code stay. One page's move, a
-// folder's and one out of a personal space alike.
+// A page that moves to another space shows the lists it showed where
+// every reader of its new place sees them: its embeds' plain names that
+// named a list of the space it leaves become that list's address (dev/todo
+// in alice's own space, main/todo in dev); a name no list had, an address
+// with its space, a link and code stay. Moved where some readers don't see
+// the space it left (dev's page and alice's own into the main space), a
+// plain name stays plain: Zonewiki writes no space's name, nor its list's,
+// on a page read by people outside it. One page's move, a folder's and
+// one out of a personal space alike.
 func TestAMovedPageKeepsItsLists(t *testing.T) {
 	wk := importOpWiki(t)
 	alice := AsUser("alice")
@@ -1732,9 +1736,9 @@ func TestAMovedPageKeepsItsLists(t *testing.T) {
 	}
 	plan := "# Plan\n\n[[tasks: list=todo]] [[tasks: list=Board view=open]] [[tasks: list=gone]] [[tasks: list=main/todo]]\n\n" +
 		"[go](/tasks?list=todo) `[[tasks: list=todo]]`\n"
-	writeWikiFiles(t, wk, "Pages", "spaces/dev/plan.md", plan, "notes/a.md", "# A\n\n[[tasks: list=todo]]\n",
+	writeWikiFiles(t, wk, "Pages", "spaces/dev/plan.md", plan, "spaces/dev/out.md", plan, "notes/a.md", "# A\n\n[[tasks: list=todo]]\n",
 		"spaces/~alice/mine.md", "# Mine\n\n[[tasks: list=jam]] [[tasks: list=todo]]\n")
-	for _, m := range [][2]string{{"spaces/dev/plan", "plan"}, {"spaces/~alice/mine", "mine"}} {
+	for _, m := range [][2]string{{"spaces/dev/plan", "spaces/~alice/plan"}, {"spaces/dev/out", "out"}, {"spaces/~alice/mine", "mine"}} {
 		if _, _, err := wk.RenamePageOp(alice, m[0], m[1], "", yesTo(wk, alice, m[0], m[1])); err != nil {
 			t.Fatal(err)
 		}
@@ -1743,9 +1747,10 @@ func TestAMovedPageKeepsItsLists(t *testing.T) {
 		t.Fatal(err)
 	}
 	for slug, want := range map[string]string{
-		"plan.md": "# Plan\n\n[[tasks: list=dev/todo]] [[tasks: list=dev/board view=open]] [[tasks: list=gone]] [[tasks: list=main/todo]]\n\n" +
+		"spaces/~alice/plan.md": "# Plan\n\n[[tasks: list=dev/todo]] [[tasks: list=dev/board view=open]] [[tasks: list=gone]] [[tasks: list=main/todo]]\n\n" +
 			"[go](/tasks?list=todo) `[[tasks: list=todo]]`\n",
-		"mine.md":               "# Mine\n\n[[tasks: list=private/jam]] [[tasks: list=todo]]\n",
+		"out.md":                plan,
+		"mine.md":               "# Mine\n\n[[tasks: list=jam]] [[tasks: list=todo]]\n",
 		"spaces/dev/notes/a.md": "# A\n\n[[tasks: list=main/todo]]\n",
 	} {
 		if got := fileText(t, filepath.Join(wk.Cfg.Data, slug)); got != want {
@@ -1754,9 +1759,10 @@ func TestAMovedPageKeepsItsLists(t *testing.T) {
 	}
 }
 
-// A note's text appended to a page of another space shows the lists it
-// showed, as a moved page does: its plain jam, alice's own list, reads
-// private/jam in the main space's page.
+// A note's text appended to a page of another space keeps its lists as a
+// moved page does: its plain jam, alice's own list, stays plain in the
+// main space's page, which others read (private/jam would show each reader
+// a list of their own).
 func TestAnAppendedNoteKeepsItsLists(t *testing.T) {
 	wk := importOpWiki(t)
 	alice := AsUser("alice")
@@ -1770,7 +1776,7 @@ func TestAnAppendedNoteKeepsItsLists(t *testing.T) {
 	if _, _, _, err := wk.AppendQuicknote(alice, note, "pantry", "Jam", ""); err != nil {
 		t.Fatal(err)
 	}
-	if got := fileText(t, filepath.Join(wk.Cfg.Data, "pantry.md")); !strings.Contains(got, "[[tasks: list=private/jam]] [[tasks: list=gone]]") {
+	if got := fileText(t, filepath.Join(wk.Cfg.Data, "pantry.md")); !strings.Contains(got, "[[tasks: list=jam]] [[tasks: list=gone]]") {
 		t.Errorf("the page reads:\n%s", got)
 	}
 }

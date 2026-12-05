@@ -1980,17 +1980,19 @@ func (wk *Wiki) movedText(user Asker, p PageFile, moves, paths map[string]string
 }
 
 // listsKept: the text of a page that moves from slug to newSlug (or of a
-// note appended to the page newSlug), so that it shows the lists it showed: where the space whose lists a plain name
-// means changes (listsHome), an embed's plain name ([[tasks: list=todo]])
-// that named a list of the space it leaves becomes that list's address as
-// the space it enters writes it (ListRefOn: main/todo, dev/todo; a
-// personal space's private/todo, right for its user, who alone moves a
-// page out of it). A name that named no list, an address with its space
+// note appended to the page newSlug), so that it shows the lists it
+// showed: where the space whose lists a plain name means changes
+// (listsHome), an embed's plain name ([[tasks: list=todo]]) that named a
+// list of the space it leaves becomes that list's address as the space it
+// enters writes it (ListRefOn: main/todo, dev/todo), where every reader of
+// newSlug sees that space (Within). Elsewhere it stays plain: an address
+// would name a space to readers outside it, or (private/) a list of each
+// reader's own. A name that named no list, an address with its space
 // (read alike in every space) and a link's (read where there is no page)
 // stay, and so does code (rewriteListRefs).
 func (wk *Wiki) listsKept(text, slug, newSlug string) string {
 	from, to := wk.listsHome(slug), wk.listsHome(newSlug)
-	if from == to {
+	if from == to || !wk.PlaceOf(newSlug).Within(wk, wk.OwnerPlace(from)) {
 		return text
 	}
 	reg := wk.TaskFiles.ReadLists(from)
