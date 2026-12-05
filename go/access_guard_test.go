@@ -146,13 +146,18 @@ func TestAWriteSaysWhyItIsRefusedInOneFunction(t *testing.T) {
 // Whether an asker writes in a place is decided in one question,
 // Place.Writes: who is in it to write (membership.writes), capped by the
 // account's role and the connection. That way of being in a place is read
-// there alone, and by writesGuide, which says who writes a guide.
+// there alone, and by writesGuide, which says who writes a guide; the ways
+// that write (asMember, asOwner) are named only where a role becomes one
+// and by the membership's own questions, so no one compares them instead.
 func TestAWriteIsDecidedInOneQuestion(t *testing.T) {
 	today := map[string]int{
 		"internal/wiki/membership.go Place.writesGuide": 1, // the wiki's guide is written by its list's admins (guideRefused asks it beside Writes)
+		"internal/wiki/membership.go membership.writes": 2, // the question itself
+		"internal/wiki/membership.go membership.owns":   1, // who owns, asked beside Writes
+		"internal/wiki/membership.go membershipAs":      2, // a role's way of being in a place
 	}
 	s := readSource(t)
-	found := s.outside(nil, func(n ast.Node) bool { return s.of(n, "membership", "writes") })
+	found := s.outside(nil, func(n ast.Node) bool { return s.of(n, "membership", "writes") || s.named(n, "asMember", "asOwner") })
 	delete(found, "internal/wiki/access.go Place.Writes")
 	holdTo(t, []string{"Place.Writes"}, found, today, "who writes in a place read from the way they are in it",
 		"Ask Place.Writes(wk, user), or CanWrite / CanWriteList / MayWriteTasksAt, which ask it.")
