@@ -387,7 +387,7 @@ func (wk *Wiki) commitSaid(user Asker, sha, msg string, m *CommitMark, split com
 		return wk.hideCommitNames(user, sha, msg, unlisted)
 	}
 	*m = CommitMark{}
-	return wk.partSaid(sha, split.seen, split.hidden, rn)
+	return wk.partSaid(sha, split.seen, rn)
 }
 
 // commitSplit: a commit's files, those its reader sees and those they
@@ -441,26 +441,23 @@ func (wk *Wiki) seesWhole(user Asker, sha string, changes []FileChange) bool {
 }
 
 // partSaid: Zonewiki's words for the part of the commit sha its reader
-// sees (seen), beside files they don't (hidden), a phrase for each kind
-// of change, "; " between them. A page renamed where they see, from and
-// to (as git finds renames in the commit: rn), "Rename a to b"
-// (more than one: "Move N pages"). A page taken from where they see,
-// "Moved “a” out of this space" when it went where they don't (renamed
-// there, or not renamed and the commit added a page they don't see),
-// else "Delete a". A page added, "Moved in from another space" when it
-// came from where they don't (renamed from there, or not renamed and the
-// commit deleted a page they don't see), else "Create b". "Update c" of
-// one changed; other files alike by their paths; "Change tasks" for
-// tasks' files. A phrase of more than one names their number ("Update 3
-// pages"), a folder's pages moved out the folder. Nothing they see:
-// "Change files you don't see". The words are those of Zonewiki's own
-// commit messages ("Update p" reads Edited in a page's history:
-// VersionLabel), each name on one line.
-func (wk *Wiki) partSaid(sha string, seen, hidden []FileChange, rn *renames) string {
+// sees (seen), beside files they don't, a phrase for each kind
+// of change, "; " between them, as git pairs a deleted file with an added
+// one in the commit (a rename: rn, which Zonewiki's own moves are). A
+// page renamed where they see, from and to, "Rename a to b" (more than
+// one: "Move N pages"). A page renamed from where they see to where they
+// don't, "Moved “a” out of this space"; one renamed the other way,
+// "Moved in from another space"; a delete or an add git pairs with
+// nothing is "Delete a", "Create b", so nothing is told of a file out of
+// their sight. "Update c" of one changed; other files alike by their
+// paths; "Change tasks" for tasks' files. A phrase of more than one
+// names their number ("Update 3 pages"), a folder's pages moved out the
+// folder. Nothing they see (a commit whose files aren't known): "Change
+// files you don't see". The words are those of Zonewiki's own commit
+// messages ("Update p" reads Edited in a page's history: VersionLabel),
+// each name on one line.
+func (wk *Wiki) partSaid(sha string, seen []FileChange, rn *renames) string {
 	isPage := func(p string) bool { return strings.HasSuffix(p, ".md") && !IsTaskFile(p) }
-	hiddenPage := func(kind byte) bool {
-		return slices.ContainsFunc(hidden, func(c FileChange) bool { return c.Kind == kind && isPage(c.Path) })
-	}
 	name := func(p string) string {
 		if isPage(p) {
 			p = strings.TrimSuffix(p, ".md")
@@ -498,7 +495,7 @@ func (wk *Wiki) partSaid(sha string, seen, hidden []FileChange, rn *renames) str
 		switch n, ok := moves[p]; {
 		case ok && isSeen(n):
 			renamed = append(renamed, "Rename "+name(p)+" to "+name(n))
-		case isPage(p) && (ok || hiddenPage('A')):
+		case isPage(p) && ok: // renamed to a page they don't see
 			movedOut = append(movedOut, name(p))
 		default:
 			deleted = append(deleted, p)
@@ -508,7 +505,7 @@ func (wk *Wiki) partSaid(sha string, seen, hidden []FileChange, rn *renames) str
 		switch o, ok := from[p]; {
 		case ok && isSeen(o):
 			// told with its old name
-		case isPage(p) && (ok || hiddenPage('D')):
+		case isPage(p) && ok: // renamed from a page they don't see
 			movedIn = true
 		default:
 			created = append(created, p)

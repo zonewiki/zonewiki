@@ -1180,6 +1180,41 @@ def test_a_hand_made_assistant_trailer_is_no_part_of_zonewikis_words(client, wik
     assert "ocelot" not in review_changes(client, "bob")
 
 
+def test_two_listed_commits_take_their_own_renames(client, wiki):
+    """Two commits, both asking renames: one moves run from ops to dev, the
+    next deletes ops/other and makes notes/z. bob reads each by its own."""
+    (wiki / "spaces/ops/other.md").write_text("# Other\n\nSame words here, long enough to pair.\n")
+    git(wiki, "add", "-A")
+    git(wiki, "commit", "-qm", "Other")
+    git(wiki, "mv", "spaces/ops/run.md", "spaces/dev/run.md")
+    git(wiki, "commit", "-qm", "One")
+    git(wiki, "rm", "-q", "spaces/ops/other.md")
+    (wiki / "notes/z.md").write_text("# Zed\n\nquite different text\n")
+    (wiki / "spaces/dev/blob.txt").write_text("unrelated\n")
+    git(wiki, "add", "-A")
+    git(wiki, "commit", "-qm", "Two")
+    what = changes_what(review_changes(client, "bob"))
+    assert what[:2] == ["Delete spaces/ops/other; Create notes/z", OUT], what[:3]
+
+
+def test_a_delete_beside_an_add_out_of_sight_is_no_move(client, wiki):
+    """A commit made in git deletes a page of ops and makes an unrelated
+    one in dev, which git pairs with nothing: bob, in ops alone, reads a
+    delete, carol, in dev alone, a new page; neither reads of a move, which
+    would tell of a page out of their sight."""
+    (wiki / "spaces/ops/other.md").write_text("# Other\n\nThe words of ops, long enough to be a page.\n")
+    git(wiki, "add", "-A")
+    git(wiki, "commit", "-qm", "Other")
+    git(wiki, "rm", "-q", "spaces/ops/other.md")
+    (wiki / "spaces/dev/fresh.md").write_text("# Fresh\n\nNothing like it at all, in dev alone.\n")
+    git(wiki, "add", "-A")
+    git(wiki, "commit", "-qm", "Both")
+    assert changes_what(review_changes(client, "bob"))[0] == "Delete spaces/ops/other"
+    assert changes_what(review_changes(client, "carol"))[0] == "Create spaces/dev/fresh"
+
+
+# ── New pages ───────────────────────────────────────────────────────────────
+
 def test_a_link_to_a_page_that_isnt_there_offers_its_space_where_she_writes(client, wiki):
     """A link's path names the space its new page is made in: one she
     writes in opens the editor, one she isn't in is no page."""
