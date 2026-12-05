@@ -26,9 +26,10 @@ var recurrenceUnits = map[string]string{"daily": "day", "weekly": "week", "month
 func shortID(id string) string { return mdtext.RunePrefix(id, wiki.ShortIDLen) }
 
 // mcpTaskText: one task for user's LLM: title, a line of facts
-// (status, private, tags, dates, repeat, list), its link in the tasks, its
-// notes and comments.
-func (tl *Tools) mcpTaskText(t *wiki.Task, base string, user asker.Asker) string {
+// (status, private, tags, dates, repeat, list: of lists, the lists user
+// sees, TaskLists, read once for all the tasks of an answer), its link in
+// the tasks, its notes and comments.
+func (tl *Tools) mcpTaskText(t *wiki.Task, base string, user asker.Asker, lists map[string]wiki.ListInfo) string {
 	status := wiki.TaskStatus(t)
 	fact := "status: " + status
 	if status != "open" {
@@ -102,7 +103,7 @@ func (tl *Tools) mcpTaskText(t *wiki.Task, base string, user asker.Asker) string
 		}
 		facts = append(facts, keep+")")
 	}
-	list := wiki.TaskListRef(t, tl.wk.TaskLists(user))
+	list := wiki.TaskListRef(t, lists)
 	if list != "" {
 		facts = append(facts, "list: "+list)
 	}
@@ -239,7 +240,7 @@ func (tl *Tools) searchTasks(args jsonobj.Obj, base string, user asker.Asker) (s
 	} else {
 		docs = tl.sortTasks(s, docs, user)
 	}
-	return tl.taskSearchText(docs, s.limit, base, user), nil
+	return tl.taskSearchText(docs, s, base, user), nil
 }
 
 // taskSearchAsked: search_tasks' arguments, checked in the order an
@@ -405,8 +406,9 @@ func (tl *Tools) sortTasks(s *taskSearch, docs []*wiki.SearchDoc, user asker.Ask
 }
 
 // taskSearchText: search_tasks' answer: today, how many tasks match, and
-// the first limit of them.
-func (tl *Tools) taskSearchText(docs []*wiki.SearchDoc, limit int, base string, user asker.Asker) string {
+// the first of them, as many as s asks.
+func (tl *Tools) taskSearchText(docs []*wiki.SearchDoc, s *taskSearch, base string, user asker.Asker) string {
+	limit := s.limit
 	day := wiki.IsoDay(tl.wk.Today())
 	if len(docs) == 0 {
 		return "Today is " + day + ". No matching tasks."
@@ -417,7 +419,7 @@ func (tl *Tools) taskSearchText(docs []*wiki.SearchDoc, limit int, base string, 
 	}
 	var body []string
 	for _, d := range docs[:min(limit, len(docs))] {
-		body = append(body, tl.mcpTaskText(d.WholeTask(), base, user))
+		body = append(body, tl.mcpTaskText(d.WholeTask(), base, user, s.lists))
 	}
 	return "Today is " + day + ". " + count + ":\n\n" + strings.Join(body, "\n\n---\n\n")
 }
@@ -755,7 +757,7 @@ func (tl *Tools) createTaskTool(args jsonobj.Obj, base string, user asker.Asker)
 	if pos != nil {
 		head += " " + tl.positionText(task, user)
 	}
-	return head + "\n\n" + tl.mcpTaskText(task, base, user) + tl.tagHints(task, user), nil
+	return head + "\n\n" + tl.mcpTaskText(task, base, user, tl.wk.TaskLists(user)) + tl.tagHints(task, user), nil
 }
 
 // positionArg: the position in the manual order that position, after or
@@ -1025,11 +1027,12 @@ func (tl *Tools) taskUpdateText(u *taskUpdate, task *wiki.Task, base string, use
 	} else if u.pos != nil {
 		head += " " + tl.positionText(task, user)
 	}
-	out := head + "\n\n" + tl.mcpTaskText(task, base, user)
+	lists := tl.wk.TaskLists(user)
+	out := head + "\n\n" + tl.mcpTaskText(task, base, user, lists)
 	if u.status == "done" || u.status == "skip" {
 		for _, t := range tl.wk.TaskFiles.Open(user) {
 			if t.SpawnedFrom == task.ID && t.IsOpen() {
-				out += "\n\nNext occurrence:\n\n" + tl.mcpTaskText(t, base, user)
+				out += "\n\nNext occurrence:\n\n" + tl.mcpTaskText(t, base, user, lists)
 				break
 			}
 		}

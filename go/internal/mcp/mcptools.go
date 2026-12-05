@@ -743,9 +743,13 @@ func (tl *Tools) searchWiki(args jsonobj.Obj, base string, user asker.Asker) (st
 		by = tl.wk.WhoChanged(rq)
 	}
 	var out []string
+	var lists map[string]wiki.ListInfo // the lists user sees, read once for the tasks found
 	for i, d := range hits {
 		if d.IsTask() {
-			out = append(out, fmt.Sprintf("[%d] ", i+1)+tl.mcpTaskText(d.WholeTask(), base, user))
+			if lists == nil {
+				lists = tl.wk.TaskLists(user)
+			}
+			out = append(out, fmt.Sprintf("[%d] ", i+1)+tl.mcpTaskText(d.WholeTask(), base, user, lists))
 			continue
 		}
 		body, ok := d.Body(tl.wk)
