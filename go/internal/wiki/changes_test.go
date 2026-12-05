@@ -448,7 +448,9 @@ func commitsChangesOneByOne(wk *Wiki, shas []string) map[string][]FileChange {
 // vera a viewer in dev, dan in none; commits in the main space, each
 // space and private places, one in all of them at once, a guide, an upload,
 // tasks and a task's files, pages moved between places, a merge, the old
-// layout's folders, and one commit of 1,200 files across them all.
+// layout's folders, files at places that are few people's or no one's
+// (an ended space, one that can't be read, folders in another case,
+// another's personal space), and one commit of 1,200 files across them all.
 func pastWiki(t *testing.T) *Wiki {
 	t.Helper()
 	user := func(name, more string) string {
@@ -503,6 +505,16 @@ func pastWiki(t *testing.T) *Wiki {
 	move("spaces/dev/plan.md", "spaces/ops/plan.md")
 	move("spaces/~alice/diary.md", "diary.md")
 	move("spaces/ops/plan.md", "spaces/ops/plans/plan.md")
+	// Files whose place shares a key with another's or is no one's: an
+	// ended space, one whose file can't be read, one without a file, a
+	// user there is none of, folders in another case, the old layout's
+	// folder of a space there is, another's personal space with an
+	// upload, a guide and a task's files in it.
+	writeSpace(t, wk, "gone", "members = alice:owns\nended = yes\n")
+	writeSpace(t, wk, "broken", "members = alice:owns\nbogus = 1\n")
+	write("Create pages at places that are few people's", "spaces/gone/x.md", "spaces/broken/x.md", "spaces/nosuch/x.md",
+		"spaces/~ghost/x.md", "Spaces/Dev/x.md", "spaces/DEV/y.md", "private/Alice/x.md", "spaces/~Bob/x.md", "groups/ops/x.md",
+		"spaces/~bob/_assets/up.png", "spaces/~bob/AGENTS.md", "spaces/~bob/_tasks/files/t-b/_assets/c.txt", "spaces/~bob/_tasks/tasks.json")
 	var many []string
 	for i := range 1200 {
 		many = append(many, []string{"import", "spaces/dev/import", "spaces/ops/import", "spaces/~alice/import", "spaces/~bob/import",
@@ -563,5 +575,27 @@ func TestThePastIsToldAlikeAskedOncePerPlace(t *testing.T) {
 		if listed := len(wk.WikiChanges(a, ChangesOf{}, 100)); seen == 0 || listed == 0 {
 			t.Errorf("%s sees %d files, %d commits listed", name, seen, listed)
 		}
+	}
+}
+
+// What a pastSeer asked once is asked anew once other settings are in
+// effect: a request held up past DrainWait sees a change come in, and
+// a reader taken out of a space mustn't go on being told its files from
+// what was asked of the settings before, any more than when each file is
+// asked alone.
+func TestAPastSeerAsksAnewOnceTheSettingsChange(t *testing.T) {
+	wk, _ := configWiki(t, "[user alice]\npassword = "+HashPassword("a")+"\ngroups = dev\n[user bob]\npassword = "+HashPassword("b")+"\n")
+	past := wk.pastSeer(AsUser("alice"))
+	if !past.at("spaces/dev/plan.md", "") {
+		t.Fatal("alice, in dev, doesn't see spaces/dev/plan.md")
+	}
+	if err := wk.SetSpaceMembers("", "dev", []SpaceEntry{{"bob", SpaceOwns}}); err != nil {
+		t.Fatal(err)
+	}
+	if wk.CanSeeInHistoryAt(AsUser("alice"), "spaces/dev/plan.md", "") {
+		t.Fatal("alice still in dev once its list names bob alone")
+	}
+	if past.at("spaces/dev/plan.md", "") {
+		t.Error("the pastSeer still tells alice spaces/dev/plan.md, from the settings before")
 	}
 }

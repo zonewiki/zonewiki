@@ -510,11 +510,13 @@ func (wk *Wiki) CanSeeInHistoryAt(user Asker, rel, sha string) bool {
 // commit or the upgrade's holds tens of thousands, asked again on every
 // page whose history holds it): each file asked as ever (seesPathIn), but
 // who finds what is kept at a place (Place.Finds), the same for every file
-// kept there, asked of the place once. For one request: the settings
-// change only between requests.
+// kept there, asked of the place once under the settings in effect
+// (under: those it was asked under; others put in effect, as they are
+// once a request is held up past DrainWait, are asked anew).
 type pastSeer struct {
 	wk    *Wiki
 	user  Asker
+	under *Settings
 	finds map[Place]bool
 }
 
@@ -528,9 +530,12 @@ func (ps *pastSeer) at(rel, sha string) bool {
 	return ps.wk.seesPathIn(ps.user, rel, ps.wk.HistoryPlaceOf(rel), true, sha, ps.placeFinds)
 }
 
-// placeFinds: p.Finds of the reader, asked once (without its map: every
-// time, as CanSeeInHistoryAt asks it).
+// placeFinds: p.Finds of the reader, asked once for the settings in
+// effect (without its map: every time, as CanSeeInHistoryAt asks it).
 func (ps *pastSeer) placeFinds(p Place) bool {
+	if s := ps.wk.Settings(); ps.finds != nil && s != ps.under {
+		ps.under, ps.finds = s, map[Place]bool{}
+	}
 	finds, asked := ps.finds[p]
 	if !asked {
 		finds = p.Finds(ps.wk, ps.user)
