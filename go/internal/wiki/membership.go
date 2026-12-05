@@ -26,8 +26,10 @@ package wiki
 import (
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
+	"sync"
 	askerpkg "zonewiki/internal/asker"
 	"zonewiki/internal/taskfiles"
 )
@@ -464,7 +466,7 @@ func (p Place) OwnedBy(wk *Wiki, user Asker) bool { return p.member(wk, user).ow
 func (wk *Wiki) listPeople(name string, entries []SpaceEntry) map[string]membership {
 	l := listOf(Space{Name: name, Entries: entries})
 	out := map[string]membership{}
-	wk.usersWhere(func(user Asker) bool {
+	usersWhere(wk.Settings(), func(user Asker) bool {
 		m := membershipAs(l.roleOf(wk, user))
 		if m.in() {
 			out[user.Name] = m
@@ -580,28 +582,142 @@ func (p Place) Theirs(wk *Wiki, user Asker) bool {
 // each asked as themselves) and can sign in, A–Z. What asks for all of a
 // place's people asks here: losers, ListMembers, who sees a place in words
 // (PlaceWho), who can be told of a page (MentionableOn), who a share
-// reaches (ShareTargets).
+// reaches (ShareTargets). A copy of placePeople's, the caller's to change.
 func (wk *Wiki) PlaceSeers(p Place) []string {
-	list, ok := p.members(wk)
-	if !ok { // a task's files, which have no list: who sees the task
-		return wk.usersWhere(func(user Asker) bool { return p.Sees(wk, user) })
-	}
-	s := wk.Settings()
-	return wk.usersWhere(func(user Asker) bool { return list.userIn(s, user.Name) })
+	return slices.Clone(wk.placePeople(wk.Settings(), p).in)
 }
 
-// usersWhere: the users who can sign in (not disabled) of whom in says
-// yes, each asked as themselves, A–Z: a place's people (PlaceSeers), and
-// the people a list would take in (listPeople).
-func (wk *Wiki) usersWhere(in func(user Asker) bool) []string {
-	var out []string
-	s := wk.Settings()
+// placePeople: the people of the place p under the settings s (PlaceSeers):
+// worked out once for these settings (Settings.people),
+// shared, never changed. A task's files, which have no list (who sees the
+// task, whom the task store says), are worked out on every call.
+func (wk *Wiki) placePeople(s *Settings, p Place) peopleOf {
+	list, ok := p.membersIn(s)
+	if !ok {
+		return peopleOf{in: usersWhere(s, func(user Asker) bool { return p.Sees(wk, user) })}
+	}
+	return s.people().place(p, list)
+}
+
+// usersWhere: the users of the settings s who can sign in (not disabled)
+// of whom in says yes, each asked as themselves, A–Z: the people a list
+// would take in (listPeople), who sees a task's files (placePeople).
+func usersWhere(s *Settings, in func(user Asker) bool) []string {
+	return s.people().where(func(name string) bool { return in(AsUser(name)) })
+}
+
+// settingsPeople: who is in what under one set of settings, worked out
+// from them once and kept on them (Settings.people): the users who can
+// sign in, A–Z; each group's people (MemberOf); and each place's people
+// and owners (placePeople), each the first time it is asked. Nothing here
+// is read from anywhere but the settings it was made of, the spaces' files
+// as they read them (Settings.spaces) included, and the settings are never
+// changed once made: a reload, a change of a space's file, a user disabled
+// are new settings, with nothing worked out yet. So none of it can say
+// what the settings it is asked with don't (madeOf). Where a member list
+// can't be read its place takes in no one (listOf), so its people are
+// none here too.
+type settingsPeople struct {
+	of     *Settings           // the settings it was made of
+	spaces *spaceBook          // their spaces' files, as they were then
+	users  map[string]*User    // their users, as they were then
+	partOf map[string][]string // their groups of groups (JoinGroups), as they were then
+	count  int                 // how many users they had then
+	live   []string            // the users who can sign in (not disabled), A–Z
+	groups map[string][]string // each group's people (GroupsOf), A–Z
+
+	mu     sync.Mutex
+	places map[Place]peopleOf // each place asked about so far (placePeople)
+}
+
+// peopleOf: a place's people (in), A–Z, as placePeople gives them:
+// shared, never changed.
+type peopleOf struct {
+	in []string
+}
+
+// peopleMemo: where the settings keep their settingsPeople, made with them
+// (LoadSettings) and anew for a copy that changes them (takeSpaces,
+// signedIn); settings made without one work it out on every call.
+type peopleMemo struct {
+	mu    sync.Mutex
+	facts *settingsPeople
+}
+
+// people: the settings' settingsPeople, made the first time it is asked
+// for and kept (peopleMemo); made anew where what is kept wasn't made of
+// these settings as they are now (madeOf: settings copied with the memo of
+// another, or a test's that changed the users or groups in place).
+func (s *Settings) people() *settingsPeople {
+	if s.memo == nil {
+		return newSettingsPeople(s)
+	}
+	s.memo.mu.Lock()
+	defer s.memo.mu.Unlock()
+	if f := s.memo.facts; f != nil && f.madeOf(s) {
+		return f
+	}
+	s.memo.facts = newSettingsPeople(s)
+	return s.memo.facts
+}
+
+// newSettingsPeople: what settingsPeople works out of s at once: the users
+// who can sign in, and each group's people.
+func newSettingsPeople(s *Settings) *settingsPeople {
+	f := &settingsPeople{of: s, spaces: s.spaces, users: s.Users, partOf: s.partOf, count: len(s.Users),
+		groups: map[string][]string{}, places: map[Place]peopleOf{}}
 	for _, name := range SortedKeys(s.Users) {
-		if !s.Users[name].Disabled && in(AsUser(name)) {
+		if s.Users[name].Disabled {
+			continue
+		}
+		f.live = append(f.live, name)
+		for _, g := range s.GroupsOf(name) {
+			f.groups[g] = append(f.groups[g], name)
+		}
+	}
+	return f
+}
+
+// madeOf: f was made of s as s is: the same settings, with the same spaces'
+// files, users and groups of groups.
+func (f *settingsPeople) madeOf(s *Settings) bool {
+	return f.of == s && f.spaces == s.spaces && f.count == len(s.Users) && sameMap(f.users, s.Users) && sameMap(f.partOf, s.partOf)
+}
+
+// sameMap: a and b are one map (or both nil).
+func sameMap[V any](a, b map[string]V) bool {
+	return reflect.ValueOf(a).UnsafePointer() == reflect.ValueOf(b).UnsafePointer()
+}
+
+// where: the users who can sign in of whom in says yes, A–Z.
+func (f *settingsPeople) where(in func(name string) bool) []string {
+	var out []string
+	for _, name := range f.live {
+		if in(name) {
 			out = append(out, name)
 		}
 	}
 	return out
+}
+
+// place: the people of p, whose member list is list (p.membersIn(f.of)):
+// the users who can sign in whom the list takes in, asked as themselves
+// (userIn); worked out the first time p is asked about.
+func (f *settingsPeople) place(p Place, list memberList) peopleOf {
+	f.mu.Lock()
+	got, ok := f.places[p]
+	f.mu.Unlock()
+	if ok {
+		return got
+	}
+	got.in = f.where(func(name string) bool { return list.userIn(f.of, name) })
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if kept, ok := f.places[p]; ok {
+		return kept
+	}
+	f.places[p] = got
+	return got
 }
 
 // losers: who sees what is kept at from and wouldn't at to: the people of

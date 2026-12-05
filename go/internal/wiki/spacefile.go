@@ -758,7 +758,7 @@ func (wk *Wiki) takeSpaces() {
 		return
 	}
 	s := *base
-	s.spaces = book
+	s.spaces, s.memo = book, &peopleMemo{}
 	wk.betweenRequests(&s)
 }
 

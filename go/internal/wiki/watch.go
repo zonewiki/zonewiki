@@ -770,7 +770,7 @@ func (wk *Wiki) signedIn(s *Settings, name string) *Settings {
 	wk.signedInCopies.Add(1)
 	back, them := *s, *u
 	them.Disabled, them.Pending = false, false
-	back.Users = maps.Clone(s.Users)
+	back.Users, back.memo = maps.Clone(s.Users), &peopleMemo{}
 	back.Users[name] = &them
 	return &back
 }

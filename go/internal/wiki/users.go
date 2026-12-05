@@ -240,15 +240,10 @@ func (s *Settings) isGroup(name string) bool {
 	return false
 }
 
-// GroupMembers: the users in group who can use the wiki, A–Z.
+// GroupMembers: the users in group who can use the wiki, A–Z: worked out
+// once for these settings (Settings.people); a copy, the caller's.
 func (s *Settings) GroupMembers(group string) []string {
-	var out []string
-	for _, name := range SortedKeys(s.Users) {
-		if s.MemberOf(name, group) {
-			out = append(out, name)
-		}
-	}
-	return out
+	return slices.Clone(s.people().groups[group])
 }
 
 // The roles (docs/spec/users.md): an admin manages the users and does what

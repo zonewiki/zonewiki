@@ -200,6 +200,9 @@ type Settings struct {
 	// with the settings so a request sees one of each from its checks to
 	// its answer; nil: none read, every made space no one's.
 	spaces *spaceBook
+	// memo: who is in what under these settings, worked out once
+	// (Settings.people, membership.go); nil: worked out on every call.
+	memo *peopleMemo
 	// from: the settings file these settings were read from (LoadSettings),
 	// which a change of the spaces' files alone keeps (takeSpaces), so its
 	// log line doesn't say the settings changed (tookSettings).
@@ -222,7 +225,7 @@ func LoadSettings(f *settingsfile.File) (*Settings, error) {
 	if f == nil {
 		f = settingsfile.Empty()
 	}
-	s := &Settings{Hosts: map[string]bool{}, from: f}
+	s := &Settings{Hosts: map[string]bool{}, from: f, memo: &peopleMemo{}}
 	for _, p := range SettingParsers {
 		if err := p.parse(s, fileSetting(f, p.Key)); err != nil {
 			return nil, err
