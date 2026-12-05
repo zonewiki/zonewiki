@@ -690,6 +690,24 @@ This is the history's undo; the editor's Ctrl+Z after pasting a file takes back 
 The latest of them offers **Undo all N** when the run can be undone as one: nothing but the run's own commits changed its pages since the first of them, nor its tasks (as for one change, above).
 It asks first, saying how many, by which assistant and from when to when; the result is one commit, "Undo 3 changes: …".
 
+### A move brought back whole
+
+A change that moved pages out of a space (a folder's move to another space, Make this a space…, a page's move) offers **Restore** on its row of Changes (`POST /changes/restore`, `RestoreMoveOp` in `go/internal/wiki/moveback.go`) to whoever writes in the space the pages left.
+It brings every page of that move back at its old name, as the space last had it, in one commit, "Restore recipes/ from before 1a2b3c4", Zonewiki's words, which name nothing of where the pages went.
+The pages that moved stay where they went, and the two go on apart, as after Deleted Pages' Restore of one page (What the space it left keeps in Moving a page to another space, `docs/spec/users.md`).
+Undo takes no move back: it would take the pages away from where they went.
+
+- **The move**: the commit and the place left: the pages the commit renamed from a place to another (`movedOut`, as git finds renames in it against its first parent, as Deleted Pages reads them), under the folder the row names (`from`: the folder they had in common, or the page).
+  Each page is read as Deleted Pages' Restore reads it (`DeletedVersion`: the version the commit took away, at the old name, one its asker reads in the history, `CanSeeInHistoryAt`), so nothing of the space entered is read or named, and only by who writes its place now (`CanWrite`).
+- **Who**: whoever writes in the space left; a member who only reads there (a viewer), who isn't in it, or a connection not given it sees the line and no Restore, and the door answers them as for a change that isn't there (404; the tool's "No move … to bring back here").
+  Who sees only the space entered reads the line as "Moved in from another space", with no Restore.
+- **A name taken meanwhile**: as a page's restore brings nothing back over a page, a page of other text at an old name refuses the whole, naming it ("Nothing was restored: pages are at these names again: …"); a page back as it was (restored by itself from Deleted Pages, or moved back by a move) is passed by and said ("Back already: …"); when every one is back, Restore is no longer offered and the door says so ("The pages of this move are back already, as they were.").
+- **What comes back**: pages alone, as a folder's move moves pages alone: what else lay in the folder stayed there, and a folder that held a guide, or a page its mover may not move, never moved (A folder that holds a guide in Moving a page to another space), so only whole moves exist.
+  The uploads the pages show are where they were: the move took copies along and the files stayed in the space left.
+- **Make this a space…**: the pages come back in the space the folder left; the space that was made stays as it is, with its members and its pages.
+
+Changes offers it from what the list knows (`MoveBackOffers`: the commit's pages deleted as the list has them and the renames git finds in the list's commits, `renamesOf`, once for the list), while one of the pages isn't at its old name; the operation checks again, exactly, and a refused Restore comes back to the list, which says why again from the move alone ("Not restored. …").
+
 ## How a page is rendered
 
 ### The render pipeline

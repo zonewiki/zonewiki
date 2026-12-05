@@ -18,6 +18,7 @@ func (sv *Server) historyRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /page/_deleted", sv.deletedPagesView)
 	mux.HandleFunc("GET /changes", sv.changesView)
 	mux.HandleFunc("POST /changes/undo", sv.writesPages(sv.undoChangesRoute))
+	mux.HandleFunc("POST /changes/restore", sv.writesPages(sv.moveBackRoute))
 	mux.HandleFunc("POST /watch", sv.watchRoute)
 	mux.HandleFunc("POST /watch/read", sv.watchReadRoute)
 	mux.HandleFunc("GET /history/{slug...}", sv.historyView)

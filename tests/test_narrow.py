@@ -1245,3 +1245,93 @@ def test_a_narrowed_main_space_is_moved_into_and_out_of_by_its_people_alone(clie
         "“plans” will be seen by @dev (dev). Now alice and carol see it. New to it: vera."), asked(client, rename(client, "plans", "spaces/dev/plans"))
     assert asked(client, rename(client, "spaces/dev/roadmap", "roadmap")).startswith(
         "vera will no longer see “spaces/dev/roadmap”, moved out of dev: in the main space, alice and carol see it.")
+
+
+# ── A move brought back whole ──────────────────────────────────────────────
+
+def folder_moved(client, wiki, folder="spaces/dev/f", to="spaces/ops/f"):
+    """dev's folder f (p, q) moved whole to ops by alice; the move's sha."""
+    (wiki / folder).mkdir(parents=True, exist_ok=True)
+    (wiki / folder / "p.md").write_text("# P\n\nThe p.\n")
+    (wiki / folder / "q.md").write_text("# Q\n\nThe q.\n")
+    git(wiki, "add", "-A")
+    git(wiki, "commit", "-qm", "f")
+    out = mcp(client, "alice", "rename_page", slug=folder + "/", new_slug=to)
+    out = mcp(client, "alice", "rename_page", slug=folder + "/", new_slug=to, confirm=confirm_of(out))
+    assert (wiki / to / "p.md").exists(), out
+    return git(wiki, "log", "-1", "--format=%H")
+
+
+def move_backs(body):
+    """The Restore forms of the rows of Changes: each its sha and from."""
+    return re.findall(r'<form method="post" action="/changes/restore"><input type="hidden" name="sha" value="([^"]*)">'
+                      r'<input type="hidden" name="from" value="([^"]*)">', body)
+
+
+def test_a_folders_move_comes_back_whole_from_its_line_in_changes(client, wiki):
+    """carol, in dev alone, reads the move of f to ops in Zonewiki's words
+    with a Restore, which brings p and q back in dev as they were, in one
+    commit, while the pages that moved stay in ops; then it is offered no
+    more, and a second one is refused, said on Changes."""
+    sha = folder_moved(client, wiki)
+    body = review_changes(client, "carol")
+    assert move_backs(body) == [(sha, "spaces/dev/f/")], move_backs(body)
+    row = next(li for li in body.split("<li ") if sha in li)
+    assert "Moved “spaces/dev/f/” out of this space" in html.unescape(row) and "spaces/ops" not in row, row
+    resp = client.post("/changes/restore", data={"sha": sha, "from": "spaces/dev/f/", "back": "/changes?under=spaces/dev"}, headers=HOST)
+    assert resp.status_code == 303 and resp.headers["Location"] == "/changes?under=spaces%2Fdev", resp.headers
+    assert (wiki / "spaces/dev/f/p.md").read_text() == "# P\n\nThe p.\n" and (wiki / "spaces/dev/f/q.md").read_text() == "# Q\n\nThe q.\n"
+    assert (wiki / "spaces/ops/f/p.md").exists() and (wiki / "spaces/ops/f/q.md").exists()
+    assert git(wiki, "log", "-1", "--format=%an|%s") == f"carol|Restore spaces/dev/f/ from before {sha[:7]}"
+    assert git(wiki, "rev-parse", "HEAD^") == sha
+    assert move_backs(review_changes(client, "carol")) == []
+    resp = client.post("/changes/restore", data={"sha": sha, "from": "spaces/dev/f/", "back": "/changes"}, headers=HOST)
+    assert resp.status_code == 303 and "restore_refused=" in resp.headers["Location"], resp.headers
+    said = client.get(resp.headers["Location"], headers=HOST).get_data(as_text=True)
+    assert "Not restored. The pages of this move are back already, as they were." in said, said
+
+
+def test_a_moves_restore_is_offered_and_done_by_who_writes_where_it_left_alone(client, wiki):
+    """Of the move of f from dev to ops: alice, in both, has the Restore
+    beside the move as written; vera, a viewer in dev, sees the line and
+    no Restore; bob, in ops alone, reads it moved in, and erin, in
+    neither, not at all, without a Restore. The door answers each of
+    them as it answers them for a commit that isn't there (a 404; vera,
+    who writes nowhere, the viewer's 403 of every write), and writes
+    nothing."""
+    sha = folder_moved(client, wiki)
+    body = review_changes(client, "alice")
+    assert move_backs(body) == [(sha, "spaces/dev/f/")], move_backs(body)
+    seen = {who: review_changes(client, who) for who in ("vera", "bob", "erin")}
+    assert "Moved “spaces/dev/f/” out of this space" in html.unescape(seen["vera"])
+    assert IN in seen["bob"] and sha[:7] not in seen["erin"]
+    for who in ("vera", "bob", "erin"):
+        assert "/changes/restore" not in seen[who], who
+        sign_in(client, who)
+        answers = [client.post("/changes/restore", data={"sha": s, "from": f, "back": "/changes"}, headers=HOST)
+                   for s, f in ((sha, "spaces/dev/f/"), (sha, ""), ("0" * 40, "spaces/dev/f/"))]
+        assert [r.status_code for r in answers] == [403 if who == "vera" else 404] * 3, (who, [r.status_code for r in answers])
+        assert len({r.get_data() for r in answers}) == 1, who
+    assert not (wiki / "spaces/dev/f/p.md").exists()
+
+
+def test_a_moves_restore_names_a_page_made_meanwhile_and_brings_nothing_back(client, wiki):
+    """A new q in dev at the old name: carol's Restore brings nothing back
+    and Changes says which page stops it; with q gone and p brought back
+    from Deleted Pages, the Restore brings q back and leaves p."""
+    sha = folder_moved(client, wiki)
+    sign_in(client, "carol")
+    assert client.post("/api/save/spaces/dev/f/q", data={"content": "# Q\n\nA new q.\n"}, headers=HOST).status_code == 200
+    assert move_backs(client.get("/changes", headers=HOST).get_data(as_text=True)) == [(sha, "spaces/dev/f/")]
+    resp = client.post("/changes/restore", data={"sha": sha, "from": "spaces/dev/f/", "back": "/changes"}, headers=HOST)
+    said = html.unescape(client.get(resp.headers["Location"], headers=HOST).get_data(as_text=True))
+    assert "Not restored. Nothing was restored: pages are at these names again: spaces/dev/f/q" in said, said
+    assert not (wiki / "spaces/dev/f/p.md").exists()
+    assert client.post("/delete/spaces/dev/f/q", headers=HOST).status_code == 302
+    pages = deleted_pages(client)
+    assert client.post(pages["spaces/dev/f/p"], headers=HOST).status_code == 302
+    resp = client.post("/changes/restore", data={"sha": sha, "from": "spaces/dev/f/", "back": "/changes"}, headers=HOST)
+    assert resp.status_code == 303 and "restore_refused" not in resp.headers["Location"]
+    assert (wiki / "spaces/dev/f/q.md").read_text() == "# Q\n\nThe q.\n"
+    assert git(wiki, "show", "--name-only", "--format=", "HEAD").split() == ["spaces/dev/f/q.md"]
+

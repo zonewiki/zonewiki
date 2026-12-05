@@ -1,10 +1,13 @@
 """Changes (/changes) in a browser: found from the search list, its filter
 form, a page's link to what the commit changed, and its fit on a phone."""
 
+import re
+
 from playwright.sync_api import expect
 
 from tests.e2e.conftest import PHONE, SCREENSHOT_DIR, box_of
 from tests.e2e.test_layout import horizontal_overflow
+from tests import settings
 
 
 def _commits(wiki):
@@ -99,3 +102,25 @@ def test_a_task_named_and_its_change_undone(page, wiki):
     page.wait_for_url("**/changes?undone=**")
     expect(page.get_by_role("status")).to_contain_text("Undone: the task “Water the beds” deleted again.")
     assert made.json()["id"] not in (wiki.root / "_tasks/tasks.json").read_text()
+
+
+def test_a_folders_move_comes_back_from_its_restore(page, wiki, monkeypatch):
+    """A folder moved out of alice's own space: its row's Restore brings
+    its pages back there, and the restore is the change at the top."""
+    monkeypatch.setattr(settings, "USERS", {"alice": ("pw", "t1"), "bob": ("pw", "t2")})
+    page.request.post("/login", form={"username": "alice", "password": "pw"})
+    for name in ("p", "q"):
+        wiki.write(f"spaces/~alice/trip/{name}", f"# {name}\n\nThe {name}.\n")
+    wiki.git("add", "-A")
+    wiki.git("commit", "-q", "-m", "Create the trip")
+    wiki.git("mv", "spaces/~alice/trip", "trip")
+    wiki.git("commit", "-q", "-m", "Move spaces/~alice/trip/ to trip/")
+    page.goto("/changes")
+    rows = page.locator(".changes-row")
+    expect(rows.first).to_contain_text("Move spaces/~alice/trip/ to trip/")
+    with page.expect_navigation():
+        rows.first.get_by_role("button", name="Restore").click()
+    assert page.url.endswith("/changes"), page.url
+    expect(rows.first.locator(".changes-what")).to_have_text(re.compile(r"^Restore spaces/~alice/trip/ from before [0-9a-f]{7}$"))
+    expect(page.locator(".changes-move-back")).to_have_count(0)
+    assert wiki.read("spaces/~alice/trip/q") == "# q\n\nThe q.\n" and wiki.read("trip/q") == "# q\n\nThe q.\n"
