@@ -302,11 +302,10 @@ type listChoice struct {
 	// space's name), and what the screen calls that space (SpaceTitle).
 	Space      string `json:"space"`
 	SpaceTitle string `json:"space_title"`
-	// A group's list: the group, its members, who see it, and those of
-	// them who read alone (ListReaders): its tasks are given to the others.
+	// A group's list: the group, and its members, who see it (who of them
+	// its tasks can be given to: WritersSaid, with the people).
 	Group   string   `json:"group,omitempty"`
 	Members []string `json:"members,omitempty"`
-	Readers []string `json:"readers,omitempty"`
 	// Following: the minute the user began to follow the list
 	// (listfollow.go), what the browser's news rule reads; none: not.
 	Following string `json:"following,omitempty"`
@@ -332,7 +331,7 @@ func (sv *Server) listChoicesJSON(user asker.Asker, lists map[string]wiki.ListIn
 // user, who follows it since following ("" not).
 func (sv *Server) listChoiceOf(user asker.Asker, l wiki.ListInfo, following string) listChoice {
 	return listChoice{Ref: l.Ref, Name: l.Name, Private: l.Private(), Space: wiki.ListSpace(l.Owner),
-		SpaceTitle: sv.wk.SpaceTitle(sv.wk.OwnerPlace(l.Owner)), Group: l.Group(), Members: sv.wk.ListMembers(l), Readers: sv.wk.ListReaders(l), Following: following,
+		SpaceTitle: sv.wk.SpaceTitle(sv.wk.OwnerPlace(l.Owner)), Group: l.Group(), Members: sv.wk.ListMembers(l), Following: following,
 		Owns: sv.wk.Settings().Users != nil && !l.Private() && sv.wk.OwnsTasksAt(user, sv.wk.OwnerPlace(l.Owner))}
 }
 
@@ -582,7 +581,8 @@ func (sv *Server) processTasksEmbeds(rq *wiki.Req, text, page string, settings b
 }
 
 // assignablePeople: who a task can be assigned to, and who asks ("me"): for
-// the browser's completion, its cards and its @me. No names in sharing mode.
+// the browser's completion, its cards and its @me; and by space, who writes
+// there where some only read (WritersSaid). No names in sharing mode.
 func (sv *Server) assignablePeople(r *http.Request) map[string]any {
 	return sv.peopleToAssign(sharingOn(r), userOf(r))
 }
@@ -590,11 +590,15 @@ func (sv *Server) assignablePeople(r *http.Request) map[string]any {
 // peopleToAssign: assignablePeople of a request in sharing mode or not,
 // by user.
 func (sv *Server) peopleToAssign(sharing bool, user asker.Asker) map[string]any {
-	names := []string{}
-	if !sharing {
-		names = sv.wk.Settings().AssignableUsers()
+	out := map[string]any{"users": []string{}, "me": user.Name}
+	if sharing {
+		return out
 	}
-	return map[string]any{"users": names, "me": user.Name}
+	out["users"] = sv.wk.Settings().AssignableUsers()
+	if writers := sv.wk.WritersSaid(user); len(writers) > 0 {
+		out["writers"] = writers // only where some read alone
+	}
+	return out
 }
 
 // tasksInitial: what a page view with a task list brings along, so the list

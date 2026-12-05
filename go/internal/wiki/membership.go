@@ -24,6 +24,7 @@
 package wiki
 
 import (
+	"cmp"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -970,7 +971,7 @@ func (e memberEntry) covers(wk *Wiki, inner memberEntry) bool {
 // ListMembers: the users who see a group's list l, A–Z: the people of the
 // list's place (PlaceSeers), the group's members; none for any other list
 // (a shared one is everyone's, a private one its user's alone). Its tasks
-// are given to those of them who write there: all but ListReaders.
+// are given to those of them who write there (WritersSaid).
 func (wk *Wiki) ListMembers(l ListInfo) []string {
 	if l.Group() == "" {
 		return nil
@@ -978,21 +979,42 @@ func (wk *Wiki) ListMembers(l ListInfo) []string {
 	return wk.PlaceSeers(wk.OwnerPlace(l.Owner))
 }
 
-// ListReaders: those who see a shared list l (the people of its place:
-// a group's list's members, the main space's for one that is everyone's)
-// and don't write there, A–Z: who see its tasks and are told of them, and
-// aren't given them (writesIn); none for a private list, nor where all who
-// see it write.
-func (wk *Wiki) ListReaders(l ListInfo) []string {
-	if l.Private() {
-		return nil
+// WritersOf: who writes in a space, said by the smaller of two sets of its
+// people: those who write there (Readers false), or those who read there
+// alone (Readers true), so it doesn't grow with all who see it either way.
+type WritersOf struct {
+	Names   []string `json:"names"`
+	Readers bool     `json:"readers,omitempty"`
+}
+
+// WritersSaid: for each space user is in (the main space by "main", a made
+// one by its name) where some of its people read alone, who writes there
+// (WritersOf): who its tasks can be given to (writesIn), for the browser's
+// menus and its rule of whose a task is (TasksCore.assigneeGone). A space
+// where all who see it write is left out.
+func (wk *Wiki) WritersSaid(user Asker) map[string]WritersOf {
+	s := wk.Settings()
+	places := wk.SpacePlaces(user)
+	if Everyone().Sees(wk, user) {
+		places = append(places, Everyone())
 	}
-	people := wk.placePeople(wk.Settings(), wk.OwnerPlace(l.Owner))
-	var out []string
-	for _, name := range people.in {
-		if _, writes := slices.BinarySearch(people.writers, name); !writes {
-			out = append(out, name)
+	out := map[string]WritersOf{}
+	for _, p := range places {
+		people := wk.placePeople(s, p)
+		if len(people.writers) == len(people.in) {
+			continue
 		}
+		var readers []string
+		for _, name := range people.in {
+			if _, writes := slices.BinarySearch(people.writers, name); !writes {
+				readers = append(readers, name)
+			}
+		}
+		w := WritersOf{Names: slices.Clone(people.writers)}
+		if len(readers) < len(people.writers) {
+			w = WritersOf{Names: readers, Readers: true}
+		}
+		out[cmp.Or(p.Name, addressMain)] = w
 	}
 	return out
 }

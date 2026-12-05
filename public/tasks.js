@@ -475,11 +475,9 @@ const inboxPrivate = appEl?.dataset.inboxPrivate === '1';
 let listChoices = [];
 try { listChoices = JSON.parse(appEl?.dataset.lists || '[]'); } catch (_) {}
 const listSet = new Set(listChoices.map(l => l.ref));
-// The members of the groups' lists, and who reads a shared list's space
-// alone, where the rules ask who has a task (TasksCore.assigneeGone): the
-// page's lists are every task app's.
+// The members of the groups' lists, where the rules ask who has a task
+// (TasksCore.assigneeGone): the page's lists are every task app's.
 people.members = { ...people.members, ...Object.fromEntries(listChoices.filter(l => l.members).map(l => [l.ref, l.members])) };
-people.readers = { ...people.readers, ...Object.fromEntries(listChoices.filter(l => l.readers).map(l => [l.ref, l.readers])) };
 const privateLists = new Set(listChoices.filter(l => l.private).map(l => l.ref));
 // The lists the user follows, since when (listChoices' following), and the
 // tasks of them they unfollowed (data-unfollowed): when a task's news
@@ -496,12 +494,11 @@ people.listSince = t => {
 // tasks to a list, js/taskselect.js, which says so to every task app of the
 // page): one more list the user sees, in the List field and the dialogs.
 document.addEventListener('zone:list-made', e => {
-  const { ref, private: isPrivate, space = '', space_title: spaceTitle = '', group = '', members, readers } = e.detail || {};
+  const { ref, private: isPrivate, space = '', space_title: spaceTitle = '', group = '', members } = e.detail || {};
   if (!ref || listSet.has(ref)) return;
-  listChoices.push({ ref, name: listName(ref), private: !!isPrivate, space, space_title: spaceTitle, ...(group ? { group, members } : {}), ...(readers ? { readers } : {}) });
+  listChoices.push({ ref, name: listName(ref), private: !!isPrivate, space, space_title: spaceTitle, ...(group ? { group, members } : {}) });
   listChoices.sort((a, b) => listName(a.ref).localeCompare(listName(b.ref)) || a.ref.localeCompare(b.ref));
   if (members) people.members = { ...people.members, [ref]: members };
-  if (readers) people.readers = { ...people.readers, [ref]: readers };
   listSet.add(ref);
   if (isPrivate) privateLists.add(ref);
 });
@@ -542,8 +539,7 @@ function ownsSpaceOf(task) { return !!listChoices.find(l => l.ref === taskList(t
 // Who a task in the list ref can be given to.
 function assignableIn(ref) {
   const all = listMembers(ref) || people.users || new Set();
-  const readers = listChoices.find(l => l.ref === ref)?.readers;
-  return readers ? new Set([...all].filter(name => !readers.includes(name))) : all;
+  return new Set([...all].filter(name => TasksCore.writesIn(ref, name, people)));
 }
 // A list's name: its address without its space (a name holds no slash).
 function listName(ref) { return String(ref).replace(/^[^/]*\//, ''); }
@@ -591,7 +587,7 @@ const inboxView = initList === 'inbox' && !listSet.has('inbox');
 function inScope(t) {
   if (initUpdates) return !!newsOf(t);
   if (initMine) {
-    return TasksCore.inMine(t, initOut.includes(taskList(t)), { me: people.me, assigns: initMine === 'assign' });
+    return TasksCore.inMine(t, initOut.includes(taskList(t)), { me: people.me, assigns: initMine === 'assign', people });
   }
   if (inboxView) return !t.list;
   return !initList || taskList(t) === initList;

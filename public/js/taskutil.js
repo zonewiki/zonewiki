@@ -273,6 +273,7 @@ let peopleLoading = null;
 export function setPeople(d) {
   people.me = d.me || '';
   people.users = new Set(d.users || []);
+  people.writers = d.writers || {};
   peopleLoading = Promise.resolve(people);
 }
 export function loadPeople() {

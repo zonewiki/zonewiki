@@ -251,13 +251,23 @@ function filterActive(f) {
 // tasks (disabled, removed, a viewer now), who is none of those its list
 // is in (people.members: a group's list's members by the list's ref; a
 // list narrowed since, a group they left): they don't see the task; or who
-// reads its space alone (people.readers, by the list's ref). The name
-// stays on it, so when they write there again it is theirs as before.
+// doesn't write in its space (people.writers: by the space, as the list's
+// address names it, who writes there, or who reads alone with readers).
+// The name stays on it, so when they write there again it is theirs as
+// before.
 function assigneeGone(t, people) {
   const a = (t.assignee || '').toLowerCase();
   if (!a || !people?.users) return false;
-  const members = people.members?.[t.list || ''], readers = people.readers?.[t.list || ''];
-  return !people.users.has(a) || !!members && !members.includes(a) || !!readers && readers.includes(a);
+  const members = people.members?.[t.list || ''];
+  return !people.users.has(a) || !!members && !members.includes(a) || !writesIn(t.list || '', a, people);
+}
+
+// The user name writes in the space of the list ref (people.writers, which
+// names only the spaces where some read alone): who its tasks are given to.
+function writesIn(ref, name, people) {
+  const at = String(ref).indexOf('/');
+  const w = people?.writers?.[at > 0 ? ref.slice(0, at) : 'main'];
+  return !w || !!w.readers !== w.names.includes(name);
 }
 
 // Whether the task's assignee is what a filter word names: a user, `me`
@@ -277,12 +287,14 @@ function assigneeIs(t, word, people) {
 // go/internal/wiki/tasklists.go; go/testdata/mine_cases.json runs through both): what is
 // the user's. A task of their own (a private one: in their Inbox or a
 // private list) unless its list is left out of My tasks, and a shared task
-// assigned to them, wherever it is; an unassigned shared task is its
+// assigned to them, wherever it is, while it is theirs (one that counts as
+// no one's, assigneeGone, is nobody's); an unassigned shared task is its
 // list's. out: the task's list is left out (its setting home=off); who:
 // { me, assigns (assignment counts for this user: not without users, nor
-// for a viewer, where every list is the user's own) }.
+// for a viewer, where every list is the user's own), people (who has a
+// task: assigneeGone) }.
 function inMine(t, out, who) {
-  if (who?.assigns && !t.private) return (t.assignee || '').toLowerCase() === who.me;
+  if (who?.assigns && !t.private) return (t.assignee || '').toLowerCase() === who.me && !assigneeGone(t, who.people);
   return !out;
 }
 
@@ -853,7 +865,7 @@ function dropQuickWord(input, today, people, field, value) {
 const TasksCore = {
   dateToStr, addDays, isOverdue, isFocus, isCarried, byOpenOrder, spaceOf, openOrder, byDeadline, byCreated, SORTS, placeInOrder, tagMatchScore, tagCounts, selectionTags, bulkTagChange,
   rankTags, sanitizeTagInput,
-  parseFilter, matchesFilter, filterActive, listAddress, listWordAt, filterAddresses, assigneeIs, assigneeGone, inMine, newsFor, newsAll, newsText, givenToMe, orderMoves, tasksInView, tagParamToQuery, importanceWord,
+  parseFilter, matchesFilter, filterActive, listAddress, listWordAt, filterAddresses, assigneeIs, assigneeGone, writesIn, inMine, newsFor, newsAll, newsText, givenToMe, orderMoves, tasksInView, tagParamToQuery, importanceWord,
   bucketKey, fullDayLabel, boardBuckets, personBuckets, listBuckets, parseQuickAdd, dropQuickWord, parseDateWord,
   dateSettings, localeDate, shortDate, longDayLabel, weekStart, weekdayNames, monthTitle,
 };

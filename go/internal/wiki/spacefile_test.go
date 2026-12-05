@@ -185,7 +185,7 @@ func TestATaskIsGivenToWhoWritesInItsSpace(t *testing.T) {
 		"alice": SpaceReads, "bob": SpaceWrites, "frank": SpaceOwns,
 	}}
 	wk.Settings().spaces.mainKept().list = memberList{main: true, reads: true, words: []memberEntry{{everyUser, "", SpaceReads}},
-		users: map[string]SpaceRole{"alice": SpaceWrites, "dana": SpaceWrites, "frank": SpaceWrites}}
+		users: map[string]SpaceRole{"alice": SpaceWrites, "frank": SpaceWrites}}
 	owner, label := taskmodel.SpaceOwner("x"), wk.SpaceLabel(spacePlace("x"))
 	for who, gone := range map[string]bool{"alice": true, "bob": false, "frank": false, "dana": true} {
 		if got := wk.AssigneeGone(&Task{Owner: owner, List: "todo", Assignee: who}); got != gone {
@@ -207,13 +207,11 @@ func TestATaskIsGivenToWhoWritesInItsSpace(t *testing.T) {
 	if got := wk.ListMembers(l); !slices.Equal(got, []string{"alice", "bob", "frank"}) {
 		t.Errorf("x's list is seen by %v", got)
 	}
-	if got := wk.ListReaders(l); !slices.Equal(got, []string{"alice"}) {
-		t.Errorf("x's list's readers: %v", got)
-	}
-	// The main space's lists alike.
+	// The main space alike; who writes in each, as the browser is told:
+	// by the smaller set, readers in x, writers in the main space.
 	main := ListInfo{Name: "todo", Owner: Owner("")}
-	if got := wk.ListReaders(main); !slices.Equal(got, []string{"bob", "vera"}) {
-		t.Errorf("the main space's list's readers: %v", got)
+	if got := fmt.Sprint(wk.WritersSaid(AsUser("frank"))); got != "map[main:{[alice frank] false} x:{[alice] true}]" {
+		t.Errorf("who writes, by space: %s", got)
 	}
 	if !wk.AssigneeGone(&Task{Owner: main.Owner, List: "todo", Assignee: "bob"}) || wk.AssigneeGone(&Task{Owner: main.Owner, List: "todo", Assignee: "alice"}) {
 		t.Error("a task of the main space given to bob, who reads it alone, is his")
