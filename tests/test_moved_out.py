@@ -267,3 +267,25 @@ def test_an_entry_of_another_space_restores_nothing(client, garden):
     entry, = moved_out(client, "shed/box")
     r = client.post("/api/tasks/moved-out/restore", json={"list": "garden/seeds", "id": entry["id"]}, headers=HOST)
     assert r.status_code == 404, r.get_data(as_text=True)
+
+
+def test_a_batch_whose_target_fails_loses_no_task(client, garden):
+    """A batch moving carol's task and one of dave's to shed, where the
+    file shed's list is kept in can't be written: both stay in garden, and
+    nothing is kept under Moved out."""
+    shed(client)
+    mine = client.post("/api/tasks", json={"title": "Dave's own", "list": "garden/seeds"}, headers=HOST).get_json()["id"]
+    box = pathlib.Path(garden["wiki"]) / "spaces/shed/_tasks/lists/box"
+    box.parent.mkdir(parents=True, exist_ok=True)
+    box.write_text("in the way")
+    entries = [{"id": garden["task"], "list": "shed/box"}, {"id": mine, "list": "shed/box"}]
+    resp = client.post("/api/tasks/batch-update", json={"tasks": entries}, headers=HOST)
+    while resp.status_code == 409 and "confirm" in resp.get_json():  # each task asked in turn
+        asked = resp.get_json()
+        entries = [{**e, "confirm": asked["confirm"]} if e["id"] == asked["id"] else e for e in entries]
+        resp = client.post("/api/tasks/batch-update", json={"tasks": entries}, headers=HOST)
+    assert resp.status_code >= 400, resp.get_data(as_text=True)
+    text = all_task_text(garden["wiki"])
+    assert "Sow the beans" in text and "Dave's own" in text
+    sign_in(client, "carol")
+    assert moved_out(client, "garden/seeds") == []

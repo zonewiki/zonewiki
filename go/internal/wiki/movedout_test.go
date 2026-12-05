@@ -370,6 +370,79 @@ func TestAMoveThatFailsKeepsNothing(t *testing.T) {
 	}
 }
 
+// blockList: something in the way of the list's folder of owner, so the
+// write of its file fails.
+func blockList(t *testing.T, wk *Wiki, owner Owner, list string) {
+	t.Helper()
+	dir := filepath.Dir(wk.TaskFiles.PathIn(owner, list, "tasks.json"))
+	if err := os.RemoveAll(dir); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Dir(dir), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(dir, []byte("in the way"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A move whose file in the space it enters fails loses no task, the main
+// space's files written first or not: the files of the spaces that gain a
+// task are written before those of the spaces that lose one, so the task
+// is still in the space it left, and nothing is kept of a move that took
+// nothing out. An open task, a closed one, a list moved whole.
+func TestAMoveWhoseTargetFailsLosesNoTask(t *testing.T) {
+	garden := taskmodel.GroupOwner("garden")
+	for _, c := range []struct {
+		name   string
+		closed bool
+		move   func(t *testing.T, wk *Wiki, id string) error
+	}{
+		{"an open task", false, func(t *testing.T, wk *Wiki, id string) error {
+			return moveTask(wk, "alice", id, "garden/beds", confirmOf(t, moveTask(wk, "alice", id, "garden/beds", ""), "garden/beds"))
+		}},
+		{"a closed task", true, func(t *testing.T, wk *Wiki, id string) error {
+			return moveTask(wk, "alice", id, "garden/beds", confirmOf(t, moveTask(wk, "alice", id, "garden/beds", ""), "garden/beds"))
+		}},
+		{"a list moved whole", false, func(t *testing.T, wk *Wiki, id string) error {
+			_, err := wk.SetListPlaceOp(AsUser("alice"), "board", "garden", "", "")
+			_, err = wk.SetListPlaceOp(AsUser("alice"), "board", "garden", askDigest(t, err), "")
+			return err
+		}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			wk := taskMoveWiki(t)
+			wk.Cfg.GitEnabled = true
+			wk.GitSetup()
+			task := newTestTask(t, wk, "alice", "Sow", false, "list", "board")
+			if c.closed {
+				data := JSONObj{}
+				data.Set("completed", true)
+				if _, err := wk.UpdateTask(AsUser("alice"), task.ID, data, ""); err != nil {
+					t.Fatal(err)
+				}
+			}
+			to := "beds"
+			if c.name == "a list moved whole" {
+				to = "board"
+			}
+			blockList(t, wk, garden, to)
+			if err := c.move(t, wk, task.ID); err == nil {
+				t.Fatal("the move went through")
+			}
+			wk.TaskFiles.Lock()
+			ids := wk.TaskFiles.IDsLocked()
+			wk.TaskFiles.Unlock()
+			if !ids[strings.ToLower(task.ID)] {
+				t.Fatal("the task is in no space's files")
+			}
+			if got := movedOutOf(t, wk, "alice", "board"); len(got) != 0 {
+				t.Errorf("Moved out keeps a move that took nothing out: %+v", got)
+			}
+		})
+	}
+}
+
 // Out of a personal space too: what moves out of a private list is kept
 // for its user. Its space's owners (and who made a task that moved alone)
 // take an entry out for good; a member who writes, no.

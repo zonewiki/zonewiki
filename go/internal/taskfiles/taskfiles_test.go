@@ -218,7 +218,8 @@ func TestWriteFilesByOwnerAndMonth(t *testing.T) {
 		"spaces/~alice/_tasks/closed-2025-01.json", "spaces/~alice/_tasks/tasks.json"}) {
 		t.Errorf("the files: %v", got)
 	}
-	want := "alice|Write|_tasks/tasks.json spaces/~alice/_tasks/tasks.json _tasks/closed-2026-03.json _tasks/closed-2024-05.json _tasks/closed.json spaces/~alice/_tasks/closed-2025-01.json"
+	// Owner by owner, each one's open file and then its closed ones.
+	want := "alice|Write|_tasks/tasks.json _tasks/closed-2026-03.json _tasks/closed-2024-05.json _tasks/closed.json spaces/~alice/_tasks/tasks.json spaces/~alice/_tasks/closed-2025-01.json"
 	if len(f.commits) != 1 || f.commits[0] != want {
 		t.Errorf("commits %q,\nwant one: %q", f.commits, want)
 	}

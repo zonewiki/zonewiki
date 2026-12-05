@@ -1321,22 +1321,66 @@ func emptiesLast(order []string, tasks map[string][]*Task) {
 // another place's tasks alone holds no file of the shared ones, which
 // their readers would be told of); returns their paths.
 func (s *Store) writeOpenLocked(user asker.Asker, tasks []*Task) ([]string, error) {
+	return s.writeLocked(user, tasks, nil, false)
+}
+
+// writeLocked writes the open tasks (writeOpenOf) and, withClosed, every
+// closed task (writeClosed), owner by owner: those that gain a task from
+// another owner before those that lose one to another (losersLast), as
+// byDir orders one owner's folders, so a write that fails part way leaves
+// a task in two spaces' files, never in none. Returns the paths written.
+func (s *Store) writeLocked(user asker.Asker, active, closed []*Task, withClosed bool) ([]string, error) {
 	if err := s.MayWrite(user); err != nil {
 		return nil, err
 	}
-	split, err := s.byOwner(user, tasks)
+	open, err := s.byOwner(user, active)
 	if err != nil {
 		return nil, err
 	}
+	var shut map[Owner][]*Task
+	if withClosed {
+		if shut, err = s.byOwner(user, closed); err != nil {
+			return nil, err
+		}
+	}
 	var changed []string
-	for _, o := range s.Owners(user) {
-		more, err := s.writeOpenOf(user, o, split[o], false, len(split[o]) > 0)
+	for _, o := range s.losersLast(user, slices.Concat(active, closed)) {
+		more, err := s.writeOpenOf(user, o, open[o], false, len(open[o]) > 0)
 		changed = append(changed, more...)
+		if err == nil && withClosed {
+			more, err = s.writeClosed(user, o, shut[o], false)
+			changed = append(changed, more...)
+		}
 		if err != nil {
 			return changed, err
 		}
 	}
 	return changed, nil
+}
+
+// losersLast: user's owners (Owners), those whose files hold a task that
+// tasks (a write's) files under another owner last.
+func (s *Store) losersLast(user asker.Asker, tasks []*Task) []Owner {
+	goes := map[string]Owner{}
+	for _, t := range tasks {
+		goes[t.ID] = t.Owner
+	}
+	owners := s.Owners(user)
+	loses := map[Owner]bool{}
+	for _, o := range owners {
+		held := slices.Concat(s.lenient(user, s.openOf)(o), s.lenient(user, s.closedOf)(o))
+		loses[o] = slices.ContainsFunc(held, func(t *Task) bool { to, ok := goes[t.ID]; return ok && to != o })
+	}
+	slices.SortStableFunc(owners, func(a, b Owner) int {
+		switch {
+		case loses[a] == loses[b]:
+			return 0
+		case loses[a]:
+			return 1
+		}
+		return -1
+	})
+	return owners
 }
 
 // writeOpenOf writes owner's open tasks, each folder's file when its tasks
@@ -1572,21 +1616,8 @@ func (s *Store) writeBoth(user asker.Asker, active, closed []*Task, message stri
 	if err != nil {
 		return "", err
 	}
-	changed, err := s.writeOpenLocked(user, active)
-	changed = append(kept, changed...)
-	if err == nil {
-		var split map[Owner][]*Task
-		if split, err = s.byOwner(user, closed); err == nil {
-			for _, o := range s.Owners(user) {
-				more, werr := s.writeClosed(user, o, split[o], false)
-				changed = append(changed, more...)
-				if err = werr; err != nil {
-					break
-				}
-			}
-		}
-	}
-	changed = leftBack(err, kept, changed, back)
+	changed, err := s.writeLocked(user, active, closed, true)
+	changed = leftBack(err, kept, append(kept, changed...), back)
 	if err == nil && then != nil {
 		var more []string
 		more, err = then()
