@@ -13,6 +13,17 @@ import (
 	"zonewiki/internal/wiki/wikitest"
 )
 
+// TestMain: the settings file is looked at again on every reload, in all
+// the wiki's tests, as configWiki and wikitest.ConfigWiki would set it for
+// each test that calls them; set once here, before the tests start, those
+// that run at once (t.Parallel) don't each change it under the others.
+// Only tests that reload the settings ask it, and each of them makes its
+// wiki with one of the two.
+func TestMain(m *testing.M) {
+	wiki.ReloadEvery = 0
+	os.Exit(m.Run())
+}
+
 func TestLoadSettingsFromFile(t *testing.T) {
 	hash := wiki.HashPassword("pw")
 	tok := wiki.HashToken("tok")
@@ -158,7 +169,7 @@ func TestReloadSettings(t *testing.T) {
 		t.Fatal("back")
 	}
 	// At most once per ReloadEvery.
-	wiki.ReloadEvery = 1 << 62
+	wikitest.Set(t, &wiki.ReloadEvery, 1<<62)
 	wikitest.Rewrite(t, path, "locale = es\n")
 	wk.ReloadSettings()
 	if wk.Settings().Locale != "it" {

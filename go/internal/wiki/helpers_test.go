@@ -70,9 +70,9 @@ func configWiki(t *testing.T, text string) (*Wiki, string) {
 	if err := wk.WriteGroupSpaces(s); err != nil {
 		t.Fatal(err)
 	}
-	oldEvery := ReloadEvery
-	ReloadEvery = 0
-	t.Cleanup(func() { ReloadEvery = oldEvery })
+	if ReloadEvery != 0 { // the wiki's own tests set it once, for tests that run at once (TestMain)
+		set(t, &ReloadEvery, 0)
+	}
 	wk.StartSettings(s)
 	return wk, path
 }
