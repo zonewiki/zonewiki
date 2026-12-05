@@ -112,8 +112,9 @@ The task has no start date: it is planned by whoever takes it.
 "A point on a page is for its readers: choose a list in List.", the Inbox and your private lists off ("Only you see it: a point on a page is for its readers"), and Save without one says so.
 Nothing is chosen for you.
 Who sees the point is who sees its list, not who sees the page: a point on everyone's page in your group's list is your group's.
-On a group's page, a list that others see says so under the title: "Adds to the list team: the main space sees it. That is more people than see the page (the space dev)."
-(another group's list: "Not the same people as see the page (the group dev).").
+On a group's page, a list that others see says so under the title: "Adds to the list team: the main space sees it. That is more people than see the page (the space Developers)." (by the space's title)
+(another group's list: "Not the same people as see the page (the space Developers).").
+New list… in its List field is for the page's space unless you choose another (For, in Making a list).
 Nobody is told by a point alone: name who should answer in **Assignee**, or with `@name` in the text (Mentions), or let them follow the list (Following a list).
 
 Discuss… is there with users, for who may make tasks, on a page others read (`mayDiscuss` in `go/internal/web/views.go`):
@@ -121,9 +122,9 @@ not on a private page or a note (a task of your own that links to it is made as 
 A link to a page in any task does the same, however the task was made: an assistant raises a point with `create_task` and the link in `description`, and reads the points on a page with `read_page` (`docs/spec/mcp.md`).
 
 How: `js/discuss.js`.
-The menu's entry carries the page's slug, title and group (`data-page`, `data-title`, `data-group`); the headings' buttons (`.heading-discuss`) are added there.
+The menu's entry carries the page's slug, title and group (`data-page`, `data-title`, `data-group`, the group's space's title `data-group-title`), and the page's space as a list's address names it (`data-list-home`: main, private, a space's name); the headings' buttons (`.heading-discuss`) are added there.
 A section is linked by its text where that names the heading (`[[page#Section]]`: `headingId` of the text, in `js/mdtext.js`, is the heading's id), else by a markdown link to `/page/<slug>#<id>` (a second heading of one name, a name with a bracket).
-The dialog is the task app's (`openNewTask` in `js/actions.js`: the page's task app, or the hidden one), opened with `about` (the page's title and group), which makes `js/taskmodal.js` ask for the list (`discussing`, in `syncTarget`, `askForList` and the save).
+The dialog is the task app's (`openNewTask` in `js/actions.js`: the page's task app, or the hidden one), opened with `about` (the page's title, group and space), which makes `js/taskmodal.js` ask for the list (`discussing`, in `syncTarget`, `askForList` and the save).
 A quote is at most 600 characters.
 After the save the page asks for itself again and takes from the answer its Linked tasks (at its end and in the right column) and its sections' `☑ N` (`refreshLinked`);
 from then on it does so whenever a write changed the tasks (`zone:counts` with another `data-tasks-word`), so what the dialog of a linked task changed shows too.
@@ -798,7 +799,7 @@ The List field (`#task-edit-list`, `fillLists` in `js/taskmodal.js`) is one choi
 It shows once the wiki has a list you see; a first list is made with New list… on the Tasks page or Move to list….
 Its choices are the lists you see, each with its space (A list's address: the main space's first, then the others by space and name), first **Inbox** (with 🔒 with users, where it is off for a shared task), and last **New list…**.
 
-**New list…** asks for a name in a small dialog over this one (`.list-new-modal`, `openNewList`; with users **Private: only you see it and its tasks**, off for a shared task and ticked when the task is in a private list now) and makes the list at once (`POST /api/tasks/lists`, pinned as one made in the dialog that moves tasks: The move dialog); the field then names it, and the task goes into it with Save.
+**New list…** asks for a name in a small dialog over this one (`.list-new-modal`, `openNewList`; with users **For**, as on the Tasks page: Making a list, your own space off for a shared task, which stays shared) and makes the list at once (`POST /api/tasks/lists`, pinned as one made in the dialog that moves tasks: The move dialog); the field then names it, and the task goes into it with Save.
 A name that won't do is said in that dialog; Cancel or Esc leaves the field as it was.
 
 A new task starts in the list of the view it was made in, else in the Inbox (Where a new task goes); choosing another moves the task.
@@ -1581,7 +1582,10 @@ Tags go across lists: `[[tasks: tag=sam]]` on Sam's page shows every task tagged
 **New list…** (`#list-new-dialog`; `POST /tasks/new-list`, `CreateListOp` in `go/internal/wiki/tasklists.go`) asks for the list's name and makes it: an entry in the registry, in one commit (`Create list #shop`).
 A name can't hold `[ ] , | = / "`, a backslash or a control character (`checkListName`; a space or line break becomes `-`).
 No page is written.
-With users the dialog has **For**, as `/new` and Import pages have (`list_for_select`): **The main space: its members see it** (the main space's title instead where one is set and you are in it: `MainLabel`), each other space you are in ("dev: its members see it": A group's lists), or **Only you** (a private list).
+With users the dialog has **For**: which space the list is for, **of the spaces you write in**, each asked of its place (`newListPlaces`: `MayPutAt`, never the account's role): **The main space: its members see it** (the main space's title instead where one is set and you are in it: `MainLabel`), each other space you are in and write in, by its title ("Recipes (recipes): its members see it": A group's lists), and **Only you** (a list of your own).
+A space you aren't in, or only read, is never offered, nor named: the For that names one is refused as one there is none of.
+**It starts on the space of the view it is opened from** (`newListFor`): on the Tasks page of a space's list that space, in an embed on a page of a space the page's space (`data-list-for`), Discuss… the page's; otherwise the main space if you write there, else your own.
+Every door that makes a list has it, the same choices and the same start: the Tasks page's New list…, the List field's (Fields), the move dialog's (`#bulk-list-for`, The move dialog), Discuss…'s (Discussing a page); **Create the list #<address>** under a missing embed makes the list the address names (A list that isn't there).
 Then the list opens (`/tasks?list=<name>`).
 Nothing else changes by it: new tasks still go to the Inbox, and the tasks there stay.
 
@@ -2013,8 +2017,8 @@ A click shares the tasks there and makes them bob's in one write (`giveTasks`); 
 
 **New list…**, the last row, makes a list and moves the tasks into it, so the dialog is there with no list too (then Inbox, ticked, and New list…).
 The rows give way to the list's name (`.bulk-list-form`, `#bulk-list-name`), **Create and move** (or Enter) and **Back**; a name that won't do is said under it and the dialog stays ("There is a list #shop already").
-With users it asks **Private: only you see it and its tasks** (`#bulk-list-private`): off and not to be ticked while a shared task is selected, ticked when every selected task is private, so no task is shared by not looking; unticked with a private task selected, a line says that who is in the space of the list will see it and that it can't be made private again.
-The list is made as New list… on the Tasks page makes it (`POST /api/tasks/lists`, `apiNewList`: `CreateListOp`), pinned, last, in a commit of its own before the move's, and the page stays: every task list on it knows the new list at once (the `zone:list-made` event, `tasks.js`), and on `/tasks` the list switcher (the row and the left column) is drawn again with it (`js/listsrow.js`).
+With users it asks **For** (`#bulk-list-for`, as New list… on the Tasks page: the spaces you write in, starting on the view's), your own space off while a shared task is selected (and when giving tasks to someone); for a list others see with a private task selected, a line says that who is in the space of the list will see it and that it can't be made private again.
+The list is made as New list… on the Tasks page makes it (`POST /api/tasks/lists` with `name` and `for`, `apiNewList`: `CreateListOp`; it answers the list as the task app knows its lists, with its space and the space's title), pinned, last, in a commit of its own before the move's, and the page stays: every task list on it knows the new list at once (the `zone:list-made` event, `tasks.js`), and on `/tasks` the list switcher (the row and the left column) is drawn again with it (`js/listsrow.js`).
 The toast says "3 tasks moved to the new list “shop”"; its undo takes the tasks back and leaves the list, which **Delete…** removes.
 
 ### A list on screen

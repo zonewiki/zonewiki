@@ -46,6 +46,8 @@ type tasksEmbedView struct {
 	Assignee      string           // assignee=, with users: whose tasks it shows
 	PrivateFolder string           // the user's private folder: where a private task's pasted files go
 	ListsJSON     string           // the lists the user sees, [{ref, name, space …}], as JSON: the List field's choices, and which the user follows
+	ListPlaces    string           // with users, the spaces New list… may make a list in, [{for, label}] as JSON (newListPlaces); "" none
+	ListFor       string           // what New list…'s For starts with (newListFor): the space of the list shown or of the embed's page
 	Unfollowed    string           // the tasks of lists the user follows that they unfollowed, ids with commas (listfollow.go)
 	InboxPrivate  bool             // with users: a task without a list is in the user's Inbox, private
 	Settings      *embedSettingsAt // where the settings dialog writes; nil: no dialog (List settings… in the ⋯ menu)
@@ -199,6 +201,15 @@ func (sv *Server) buildTasksEmbed(rq *wiki.Req, params wiki.TasksParams, instanc
 		v.List = list.Ref
 	} else if wiki.IsInbox(scope, lists) {
 		v.List = wiki.InboxRef // the Inbox: the tasks in no list; a new one there is in none
+	}
+	// New list…'s For (with users): where the user may make a list,
+	// starting with the space of the embed's page, else of the list shown.
+	if sv.wk.PrivateFolder(user) != "" {
+		places, view := sv.newListPlaces(user), homeFor(home)
+		if home == "" && shown {
+			view = listFor(list)
+		}
+		v.ListPlaces, v.ListFor = jsonobj.Text(places), newListFor(places, view)
 	}
 	var b bytes.Buffer
 	if err := partials.ExecuteTemplate(&b, "tasks_embed", v); err != nil {

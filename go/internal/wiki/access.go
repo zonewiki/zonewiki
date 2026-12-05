@@ -387,6 +387,20 @@ func (wk *Wiki) OwnsTasksAt(user Asker, p Place) bool {
 	return wk.Settings().Users == nil || p.OwnedBy(wk, user)
 }
 
+// NewListSpaces: the made spaces user may make a list in, by their names,
+// as New list…'s For shows them: those they are in (SpacesFor) where they
+// may put a list (MayPutAt: they see its tasks and write there), never by
+// the account's role.
+func (wk *Wiki) NewListSpaces(user Asker) []string {
+	var out []string
+	for _, g := range wk.SpacesFor(user) {
+		if wk.MayPutAt(user, taskmodel.GroupOwner(g)) == nil {
+			out = append(out, g)
+		}
+	}
+	return out
+}
+
 // MayWriteTasksAt: user may write the tasks and lists kept at p (OwnerPlace:
 // a list's, a task's, a registry's), else why not: no visitor, who sees no
 // task, and otherwise who writes there (Place.Writes). Like Place.Writes it

@@ -120,3 +120,70 @@ def test_a_new_tasks_hash_word_is_a_tag(bob, wiki):
     expect(card(bob, "Stock")).to_be_visible()
     made = next(t for t in bob.request.get("/api/tasks").json() if t["title"] == "Stock")
     assert (made.get("list") or "", made["tags"]) == ("", ["todo"])
+
+
+def test_new_list_in_the_list_field_asks_for_which_space(bob, wiki):
+    """New list… in the List field offers the spaces bob writes in, by
+    their titles, starting on the space of the view: on the Tasks page of
+    recipes' list, recipes. The list is made there and the field names it."""
+    new_list(bob, "todo", "group:recipes")
+    bob.goto("/tasks?list=recipes/todo&view=open")
+    bob.locator("#task-add-btn").click()
+    modal = bob.locator("#task-edit-modal")
+    modal.locator("#task-edit-list").select_option(label="New list…")
+    space = bob.locator("#task-new-list-for")
+    expect(space.locator("option")).to_have_text(
+        ["The main space: its members see it", "Recipes (recipes): its members see it", "Only you"])
+    expect(space).to_have_value("group:recipes")
+    bob.locator("#task-new-list-name").fill("stock")
+    bob.locator("#task-new-list-create").click()
+    expect(modal.locator("#task-edit-list")).to_have_value("recipes/stock")
+    expect(modal.locator("#task-edit-list option:checked")).to_have_text("Recipes / stock")
+    expect(modal.locator("#task-edit-target")).to_have_text("Adds to the list Recipes / stock: only the space Recipes sees it.")
+
+
+def test_new_list_in_the_move_dialog_asks_for_which_space(bob, wiki):
+    """The dialog that moves tasks: New list… starts on the main space on
+    All tasks, and makes the list in the space chosen."""
+    new_list(bob, "todo", "")
+    new_task(bob, "Soup", "todo")
+    bob.goto("/tasks?view=open&group=none")
+    card(bob, "Soup").locator(".task-title").click(button="right")
+    bob.get_by_role("menuitem", name="Move to list…").click()
+    dlg = bob.locator(".bulk-list-modal")
+    dlg.get_by_role("button", name="New list…").click()
+    space = dlg.locator("#bulk-list-for")
+    expect(space).to_have_value("")
+    expect(space.locator("option[value=private]")).to_have_js_property("disabled", True)     # a shared task stays shared
+    space.select_option("group:recipes")
+    dlg.locator("#bulk-list-name").fill("soups")
+    dlg.get_by_role("button", name="Create and move").click()
+    expect(card(bob, "Soup").locator(".task-tag-list")).to_have_text("👥 Recipes / soups")
+    assert next(t for t in bob.request.get("/api/tasks").json() if t["title"] == "Soup")["list"] == "recipes/soups"
+
+
+def test_new_list_on_a_spaces_page_starts_on_that_space(bob, wiki):
+    """An embed on a page of recipes, and Discuss… on it: New list… is for
+    recipes unless bob chooses otherwise; the Tasks page's own New list…
+    on a view of no one list is for the main space."""
+    new_list(bob, "todo", "")                     # a list there is: the List field shows
+    wiki.write("spaces/recipes/menu", "# Menu\n\n## Soups\n\n[[tasks: tag=soup]]\n")
+    bob.goto("/page/spaces/recipes/menu")
+    bob.locator("#task-add-btn").click()
+    bob.locator("#task-edit-list").select_option(label="New list…")
+    expect(bob.locator("#task-new-list-for")).to_have_value("group:recipes")
+    bob.keyboard.press("Escape")
+    bob.keyboard.press("Escape")
+    bob.goto("/page/spaces/recipes/menu")
+    bob.locator(".page-header .page-menu-btn").click()
+    bob.locator('#page-menu [data-action="discuss"]').click()
+    modal = bob.locator(".task-edit-modal[open]")
+    expect(modal).to_be_visible()
+    modal.locator("select[id^=task-edit-list]").select_option(label="New list…")
+    expect(bob.locator("#task-new-list-for")).to_have_value("group:recipes")
+    bob.keyboard.press("Escape")
+    bob.keyboard.press("Escape")
+    bob.goto("/tasks")
+    bob.locator(".page-header .page-menu-btn").click()
+    bob.locator("#list-new-btn").click()
+    expect(bob.locator("#list-new-for")).to_have_value("")

@@ -42,9 +42,10 @@ def view(client, slug):
 
 
 def discuss_item(html):
-    """The menu's Discuss… as (page, title, group), None without one."""
+    """The menu's Discuss… as (page, title, group, the page's space as a
+    list's address names it), None without one."""
     m = re.search(r'<button type="button" role="menuitem" data-action="discuss" data-page="([^"]*)" '
-                  r'data-title="([^"]*)" data-group="([^"]*)">Discuss…</button>', html)
+                  r'data-title="([^"]*)" data-group="([^"]*)"(?: data-group-title="[^"]*")? data-list-home="([^"]*)">Discuss…</button>', html)
     return m and m.groups()
 
 
@@ -75,9 +76,10 @@ def tool(client, name, token="alice-token", **args):
 # ── Discuss… in the page's menu ───────────────────────────────────────────────
 
 def test_a_page_others_read_has_discuss_in_its_menu(alice):
-    assert discuss_item(view(alice, "garden")) == ("garden", "Garden", "")
-    # A group's page names its group: the dialog says when a list is seen by more people.
-    assert discuss_item(view(alice, "spaces/dev/plan")) == ("spaces/dev/plan", "Plan", "dev")
+    assert discuss_item(view(alice, "garden")) == ("garden", "Garden", "", "main")
+    # A group's page names its group: the dialog says when a list is seen by
+    # more people, offers its lists first and makes a new one there.
+    assert discuss_item(view(alice, "spaces/dev/plan")) == ("spaces/dev/plan", "Plan", "dev", "dev")
 
 
 def test_a_page_of_your_own_has_nobody_to_discuss_with(alice):

@@ -1211,16 +1211,27 @@ func (sv *Server) tasksPageViewOf(rq *wiki.Req, q url.Values, c tasksCase) *task
 		Groups: sv.wk.SpacesFor(rq.Who()), NewListName: q.Get("newlist_name"),
 		Places: places, More: more, TasksHTML: htmlOf(tasksHTML), LinkSections: c.sections,
 		BreadcrumbHTML: sv.breadcrumb(rq, c.crumbs, c.key, true, c.title, c.chip)}
-	// New list… back from a refusal, with the name and the place alone:
-	// what they are refused for is said again here, of a place its select
-	// offers (and then has chosen).
-	if place, ok := offeredFor(q.Get("newlist_for"), v.Groups, v.Users); !ok {
-		v.NewListError = msgPlaceNotOffered
-	} else {
-		v.NewListFor = place
-		if q.Has("newlist_name") {
-			private, group := placeField(place)
-			v.NewListError, _ = listAsk(sv.wk.CheckNewList(rq.Who(), v.NewListName, private, group), "")
+	// New list…'s For: the spaces the user may make a list in, starting with
+	// the view's (a list's space; else the main space). Back from a refusal,
+	// with the name and the place alone, what they are refused for is said
+	// again here, of a place its select offers (and then has chosen); a link
+	// may open it on a space (?newlist_for=@dev).
+	v.NewListPlaces = sv.newListPlaces(rq.Who())
+	view := ""
+	if c.list != nil {
+		view = listFor(*c.list)
+	}
+	v.NewListFor = newListFor(v.NewListPlaces, view)
+	if q.Has("newlist_for") || q.Has("newlist_name") {
+		v.NewListOpen = true
+		if place := forValue(q.Get("newlist_for")); !newListOffers(v.NewListPlaces, place) && v.Users {
+			v.NewListError = msgPlaceNotOffered
+		} else {
+			v.NewListFor = place
+			if q.Has("newlist_name") {
+				private, group := placeField(place)
+				v.NewListError, _ = listAsk(sv.wk.CheckNewList(rq.Who(), v.NewListName, private, group), "")
+			}
 		}
 	}
 	if c.mine {
@@ -1371,6 +1382,79 @@ func offeredFor(v string, groups []string, private bool) (string, bool) {
 	default:
 		return place, slices.Contains(groups, strings.TrimPrefix(place, "group:"))
 	}
+}
+
+// listPlace: a space New list… offers to make the list in, as its For
+// names it (For: "" the main space, "group:<space>", "private") and says it
+// (Label).
+type listPlace struct {
+	For   string `json:"for"`
+	Label string `json:"label"`
+}
+
+// newListPlaces: the spaces user may make a list in, New list…'s For, each
+// asked of its place (MayPutAt: they see its tasks and write there), never
+// of the account's role: the main space, the made spaces they are in (by
+// their titles), their own. A space they aren't in is never among them.
+func (sv *Server) newListPlaces(user asker.Asker) []listPlace {
+	var out []listPlace
+	if sv.wk.MayPutAt(user, taskmodel.SharedOwner) == nil {
+		out = append(out, listPlace{"", sv.wk.MainLabel(user) + ": its members see it"})
+	}
+	groups := sv.wk.NewListSpaces(user)
+	labels := sv.spaceLabels(groups)
+	for _, g := range groups {
+		out = append(out, listPlace{"group:" + g, labels[g] + ": its members see it"})
+	}
+	if sv.wk.PrivateFolder(user) != "" && !sv.wk.LacksPrivate(user) && sv.wk.MayPutAt(user, sv.wk.InboxOwner(user)) == nil {
+		out = append(out, listPlace{"private", "Only you"})
+	}
+	return out
+}
+
+// newListFor: what New list…'s For starts with, of places: the space of the
+// view it was opened from (view, a For: the Tasks page of a space's list,
+// the page of an embed) where the user may make a list there, else the
+// main space, else their own, else the first space offered.
+func newListFor(places []listPlace, view string) string {
+	for _, want := range []string{view, "", "private"} {
+		if newListOffers(places, want) {
+			return want
+		}
+	}
+	if len(places) > 0 {
+		return places[0].For
+	}
+	return ""
+}
+
+// newListOffers: places offers the For place.
+func newListOffers(places []listPlace, place string) bool {
+	return slices.ContainsFunc(places, func(p listPlace) bool { return p.For == place })
+}
+
+// listFor: the For of the space the list l is in.
+func listFor(l wiki.ListInfo) string {
+	if l.Private() {
+		return "private"
+	}
+	if g := l.Group(); g != "" {
+		return "group:" + g
+	}
+	return ""
+}
+
+// homeFor: the For of the space home names as an address does (ListSpace:
+// main, private, a space's name; "" where there is no page: the main
+// space).
+func homeFor(home string) string {
+	switch home {
+	case "", "main":
+		return ""
+	case "private":
+		return "private"
+	}
+	return "group:" + home
 }
 
 // placeName: what Who sees…'s yes names of the place group says: the group
@@ -1670,7 +1754,9 @@ type tasksPageView struct {
 	Members, Groups           []string
 	Mine, MineAssigns         bool
 	NewListName, NewListError string
-	NewListFor                string // what New list…'s For starts with ("group:dev"), the dialog open (?newlist_for=@dev: New list on a group's entry of Groups)
+	NewListFor                string      // what New list…'s For starts with ("group:dev"): the view's space, or what the dialog came back with
+	NewListOpen               bool        // New list… opens with the page: back from a refusal, or a link's ?newlist_for=@dev (New list on a group's entry of Groups)
+	NewListPlaces             []listPlace // the spaces New list… offers (newListPlaces)
 	Places                    []TaskPlace
 	More                      *TasksMore
 	Inbox, InboxPrivate       bool

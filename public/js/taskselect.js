@@ -5,7 +5,7 @@
 // comes in app (its state in app.st).
 import TasksCore from '../tasks-core.js';
 import { putTask } from './util.js';
-import { attachTagAc, esc, formatDate, noSpacesInTags, noticeFromResponse, people, showNotice, startsAfterDeadline, tagWordOf, todayStr } from './taskutil.js';
+import { attachTagAc, esc, formatDate, listForField, noSpacesInTags, noticeFromResponse, people, showNotice, startsAfterDeadline, tagWordOf, todayStr } from './taskutil.js';
 
 const { tagCounts, selectionTags, bulkTagChange, rankTags } = TasksCore;
 // Past this many people the Assign… dialog has a field to find one.
@@ -178,9 +178,10 @@ function openBulkListModal(ids, { giveTo = '', also = [] } = {}) {
       `<span class="${ref ? 'task-tag task-tag-list' : 'bulk-list-none'}"${tip}>${label}</span>${part}</button></li>`;
   };
   const label = ref => esc(app.listLabel(ref));
-  // Private lists are a user's (with users); a shared task stays shared,
-  // and so does one given to someone.
-  const canPrivate = !!app.appEl?.dataset.privateFolder && !giveTo;
+  // With users, New list… asks which space the list is for (listForField:
+  // the spaces the user writes in, starting with the view's); a shared task
+  // stays shared, and so does one given to someone: not their own then.
+  const forField = listForField(app.appEl, 'bulk-list-for', { shared: anyShared || !!giveTo });
   const heading = giveTo ? `Give ${tasksWord} to ${giveTo}: choose a shared list` : `Move ${tasksWord} to a list`;
   const dlg = document.createElement('dialog');
   dlg.className = 'modal bulk-tag-modal bulk-list-modal';
@@ -195,8 +196,6 @@ function openBulkListModal(ids, { giveTo = '', also = [] } = {}) {
         <input type="text" id="bulk-list-name" autocomplete="off" spellcheck="false" required
                aria-label="The list's name" placeholder="Its name, e.g. shop">
       </div>
-      ${canPrivate ? `<label class="promote-check"${anyShared ? ' title="A shared task stays shared"' : ''}>` +
-        `<input type="checkbox" id="bulk-list-private"${anyShared ? ' disabled' : ' checked'}> Private: only you see it and its tasks</label>` : ''}
       <p class="bulk-list-note" hidden></p>
       <p class="rename-error" hidden></p>
       <div class="modal-actions">
@@ -214,8 +213,9 @@ function openBulkListModal(ids, { giveTo = '', also = [] } = {}) {
   dlg.addEventListener('click', ev => { if (ev.target === dlg) close(); });
   const title = dlg.querySelector('.modal-label'), listEl = dlg.querySelector('.bulk-tag-list');
   const form = dlg.querySelector('.bulk-list-form'), actions = dlg.querySelector('.bulk-list-actions');
-  const nameInput = form.querySelector('#bulk-list-name'), privateBox = form.querySelector('#bulk-list-private');
+  const nameInput = form.querySelector('#bulk-list-name');
   const note = form.querySelector('.bulk-list-note'), error = form.querySelector('.rename-error');
+  if (forField) note.before(forField.el);
   const giveNote = dlg.querySelector('.bulk-give-note');
   const rows = [...dlg.querySelectorAll('.bulk-list-row:not([disabled])')];
   dlg.addEventListener('keydown', ev => {
@@ -236,11 +236,11 @@ function openBulkListModal(ids, { giveTo = '', also = [] } = {}) {
     move(target, app.isPrivateList(target), false);
   });
 
-  // New list…: the rows give way to the name (and, with users, whether the
-  // list is private: off for a shared task, on when every task is private,
-  // so nothing is shared by not looking).
+  // New list…: the rows give way to the name (and, with users, the space
+  // it is for); a private task that goes to a list others see is shared,
+  // which the line under it says.
   const syncNote = () => {
-    const sharing = anyPrivate && !privateBox?.checked;
+    const sharing = anyPrivate && forField?.value() !== 'private';
     note.hidden = !sharing;
     const n = chosen.filter(t => t.private).length;
     note.textContent = !sharing ? '' : n === count
@@ -255,7 +255,7 @@ function openBulkListModal(ids, { giveTo = '', also = [] } = {}) {
     error.hidden = true;
     if (on) { syncNote(); nameInput.focus(); } else dlg.querySelector('.bulk-list-new').focus();
   }
-  privateBox?.addEventListener('change', syncNote);
+  forField?.select.addEventListener('change', syncNote);
   form.querySelector('#bulk-list-back').addEventListener('click', () => showForm(false));
   let creating = false;
   form.addEventListener('submit', async ev => {
@@ -267,7 +267,7 @@ function openBulkListModal(ids, { giveTo = '', also = [] } = {}) {
       const res = await fetch('/api/tasks/lists', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name: nameInput.value, private: !!privateBox?.checked }),
+        body: JSON.stringify({ name: nameInput.value, for: forField?.value() || '' }),
       });
       const data = await res.json().catch(() => ({}));
       if (res.ok && data.ref) made = data; else if (data.error) why = data.error;

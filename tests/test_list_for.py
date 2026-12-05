@@ -1,0 +1,117 @@
+"""New list…'s For (docs/spec/tasks.md, Making a list): every door that
+makes a list asks which space it is for, offering only the spaces the asker
+writes in (asked of the place, never of the account's role), and starts on
+the space of the view or page it was opened from: a space's list on the
+Tasks page, an embed's page; otherwise the main space where the asker
+writes there, else their own."""
+
+import html
+import json
+import re
+
+import pytest
+
+from tests import settings
+from tests.conftest import HOST
+from tests.test_privacy import git
+
+USERS = {"alice": ("alice-pw", "alice-token"), "bob": ("bob-pw", "bob-token"), "carol": ("carol-pw", "carol-token")}
+
+
+@pytest.fixture()
+def wiki(client, git_wiki_dir, monkeypatch):
+    """alice owns the space recipes; bob owns the space archive, which
+    alice isn't in; carol isn't in the main space. Pages in the main space,
+    in recipes and alice's own show tasks tagged soup."""
+    monkeypatch.setattr(settings, "USERS", dict(USERS))
+    spaces = git_wiki_dir / ".zone/spaces"
+    spaces.mkdir(parents=True, exist_ok=True)
+    (spaces / "recipes").write_text("title = Recipes\nmembers = alice:owns\n")
+    (spaces / "archive").write_text("title = Old things\nmembers = bob:owns\n")
+    (spaces / "main").write_text("members = alice:owns, bob\n")
+    for page, text in (("board", "# Board\n"), ("spaces/recipes/menu", "# Menu\n"), ("spaces/~alice/mine", "# Mine\n")):
+        (git_wiki_dir / f"{page}.md").parent.mkdir(parents=True, exist_ok=True)
+        (git_wiki_dir / f"{page}.md").write_text(text + "\n[[tasks: tag=soup]]\n")
+    (git_wiki_dir / "spaces/archive").mkdir(parents=True, exist_ok=True)
+    git(git_wiki_dir, "add", "-A")
+    git(git_wiki_dir, "commit", "-qm", "Spaces")
+    sign_in(client, "bob")
+    assert client.post("/tasks/new-list", data={"name": "old", "for": "group:archive"}, headers=HOST).status_code == 302
+    sign_in(client, "alice")
+    for name, place in (("todo", ""), ("todo", "group:recipes"), ("todo", "private")):
+        assert client.post("/tasks/new-list", data={"name": name, "for": place}, headers=HOST).status_code == 302
+    return git_wiki_dir
+
+
+def sign_in(client, name):
+    client.post("/logout", headers=HOST)
+    client.post("/login", data={"username": name, "password": USERS[name][0]}, headers=HOST)
+
+
+def new_list_for(client, path):
+    """New list…'s For on the Tasks page at path: its choices (value,
+    label) and the one it starts on."""
+    body = client.get(path, headers=HOST).get_data(as_text=True)
+    sel = body.split('id="list-new-for"', 1)[1].split("</select>", 1)[0]
+    options = [(html.unescape(v), html.unescape(t)) for v, t in re.findall(r'<option value="([^"]*)"[^>]*>([^<]*)</option>', sel)]
+    chosen = re.findall(r'<option value="([^"]*)" selected>', sel)
+    return options, chosen[0] if chosen else options[0][0]
+
+
+def embed_for(client, path):
+    """An embed's New list… For: its choices and the one it starts on."""
+    body = client.get(path, headers=HOST).get_data(as_text=True)
+    m = re.search(r'data-list-places="([^"]*)" data-list-for="([^"]*)"', body)
+    return [p["for"] for p in json.loads(html.unescape(m.group(1)))], m.group(2)
+
+
+def test_new_list_offers_the_spaces_one_writes_in(client, wiki):
+    """Not the space alice isn't in; each by its title; her own last."""
+    options, chosen = new_list_for(client, "/tasks")
+    assert options == [("", "The main space: its members see it"), ("group:recipes", "Recipes (recipes): its members see it"),
+                       ("private", "Only you")]
+    assert chosen == ""
+    assert embed_for(client, "/page/board") == (["", "group:recipes", "private"], "")
+
+
+def test_new_list_starts_on_the_space_of_the_view(client, wiki):
+    """A space's list on the Tasks page: that space; one's own: one's
+    own; the main space's, and a view of no one list: the main space."""
+    assert new_list_for(client, "/tasks?list=recipes/todo")[1] == "group:recipes"
+    assert new_list_for(client, "/tasks?list=private/todo")[1] == "private"
+    assert new_list_for(client, "/tasks?list=todo")[1] == ""
+    assert new_list_for(client, "/tasks?mine=1")[1] == ""
+
+
+def test_an_embeds_new_list_starts_on_its_pages_space(client, wiki):
+    assert embed_for(client, "/page/spaces/recipes/menu")[1] == "group:recipes"
+    assert embed_for(client, "/page/spaces/~alice/mine")[1] == "private"
+    assert embed_for(client, "/page/board")[1] == ""
+    # The Tasks page's embed of a list starts on the list's space.
+    assert embed_for(client, "/tasks?list=recipes/todo")[1] == "group:recipes"
+
+
+def test_who_isnt_in_the_main_space_starts_on_their_own(client, wiki):
+    """carol isn't in the main space: it isn't offered, and her own is first."""
+    sign_in(client, "carol")
+    assert new_list_for(client, "/tasks") == ([("private", "Only you")], "private")
+    assert embed_for(client, "/api/tasks/headless") == (["private"], "private")   # c t on any page
+
+
+def test_the_dialogs_make_the_list_in_the_space_they_name(client, wiki):
+    """POST /api/tasks/lists (the List field's and the move dialog's New
+    list…) takes the space as For names it; one alice isn't in is
+    refused, as the Tasks page's New list… refuses it."""
+    resp = client.post("/api/tasks/lists", json={"name": "Stock", "for": "group:recipes"}, headers=HOST)
+    assert resp.status_code == 201, resp.get_json()
+    assert (resp.get_json()["ref"], resp.get_json()["space"], resp.get_json()["space_title"]) == ("recipes/stock", "recipes", "Recipes")
+    resp = client.post("/api/tasks/lists", json={"name": "Lists", "for": "private"}, headers=HOST)
+    assert resp.status_code == 201 and resp.get_json()["ref"] == "private/lists"
+    head = git(wiki, "rev-parse", "HEAD")
+    resp = client.post("/api/tasks/lists", json={"name": "Stolen", "for": "group:archive"}, headers=HOST)
+    assert resp.status_code == 400 and resp.get_json()["error"]
+    resp = client.post("/tasks/new-list", data={"name": "Stolen", "for": "group:archive"}, headers=HOST)
+    assert resp.status_code == 302 and "newlist_for=group%3Aarchive" in resp.headers["Location"]
+    back = client.get(resp.headers["Location"], headers=HOST).get_data(as_text=True)
+    assert "That is none of the places to choose from" in back
+    assert git(wiki, "rev-parse", "HEAD") == head

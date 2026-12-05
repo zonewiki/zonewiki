@@ -65,7 +65,10 @@ async function discuss(heading, quote) {
   const ok = await openNewTask({
     title: '', description: lines.join('\n') + '\n', placeholder: 'Your point, e.g. Is this still right?',
     list: '', tags: '', assignee: '', keep: false, start_date: '',
-    about: { title: item.dataset.title, group: item.dataset.group || '' },
+    // The page's space: its lists first in List (as an address names a
+    // space: main, private, a space's name), its New list… for it.
+    about: { title: item.dataset.title, group: item.dataset.group || '', groupTitle: item.dataset.groupTitle || item.dataset.group || '',
+      home: item.dataset.listHome || 'main' },
     onCreated: task => {
       if (!task) return;
       showToast(`Added “${task.title}” to this page’s linked tasks`);

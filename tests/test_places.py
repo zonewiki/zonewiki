@@ -1031,3 +1031,29 @@ def test_a_space_she_is_in_but_the_connection_wasnt_given_is_none_to_it(client, 
         assert there.startswith(f'"lab/{list_name}": lab is no space reached here; '), there
     assert (wiki / "spaces/lab/_tasks/lists.json").read_text() == before
     assert not (wiki / "spaces/lab/_tasks/tasks.json").exists() or "Stolen" not in (wiki / "spaces/lab/_tasks/tasks.json").read_text()
+
+
+# New list…'s For, aimed at the made space dev ("{space}"): to who isn't in
+# it, it answers as for a space there is none of (group:nospace), and
+# offers it nowhere.
+SPACE_FOR = [
+    ("POST", "/api/tasks/lists", {"json": {"name": "bobs", "for": "{space}"}}),
+    ("POST", "/tasks/new-list", {"data": {"name": "bobs", "for": "{space}"}}),
+    ("GET", "/tasks", {"query_string": {"newlist_for": "{space}"}}),
+]
+
+
+@pytest.mark.parametrize("who", SPACE_PLACE.outsiders)
+@pytest.mark.parametrize("method,path,kwargs", [pytest.param(*p, id=f"{p[0]} {p[1]}") for p in SPACE_FOR])
+def test_new_lists_for_names_no_space_one_isnt_in(client, space_list, who, method, path, kwargs):
+    sign_in(client, SPACE_PLACE, who)
+    before = SPACE_PLACE.kept(space_list)
+    spaced = lambda space: {k: json.loads(json.dumps(v).replace("{space}", space)) for k, v in kwargs.items()}
+    answer = _answer(client, client.open(path, method=method, headers=HOST, **spaced("group:dev")))
+    other = _answer(client, client.open(path, method=method, headers=HOST, **spaced("group:nospace")))
+    assert answer == tuple(x.replace("nospace", "dev") if isinstance(x, str) else x for x in other)
+    for page in ("/tasks", "/api/tasks/headless"):
+        html = client.get(page, headers=HOST).get_data(as_text=True)
+        assert 'value="group:dev"' not in html and "group:dev" not in html, page
+    assert SPACE_PLACE.kept(space_list) == before
+

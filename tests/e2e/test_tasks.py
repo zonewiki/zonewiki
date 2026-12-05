@@ -1093,7 +1093,7 @@ def test_the_list_field_makes_a_new_list(page, wiki):
     name = dlg.locator("#task-new-list-name")
     expect(name).to_be_focused()
     expect(lists).to_have_value("")                                   # New list… is no choice: the field is as it was
-    expect(dlg.locator("#task-new-list-private")).to_have_count(0)    # no users: no private lists
+    expect(dlg.locator("#task-new-list-for")).to_have_count(0)        # no users: no For, a list is the main space's
     # Escape leaves only this dialog; the edit modal stays.
     page.keyboard.press("Escape")
     expect(dlg).to_have_count(0)
@@ -1133,18 +1133,21 @@ def test_a_new_list_from_the_list_field_is_as_private_as_the_task(page, wiki, mo
     page.request.post("/api/tasks", data={"title": "Alice's errand", "list": "private/own"})
     page.goto("/tasks?view=open&group=none")
     lists, note = page.locator("#task-edit-list"), page.locator("#task-edit-list-note")
-    box = page.locator("#task-new-list-private")
-    # A shared task stays shared: its new list can't be private.
+    space = page.locator("#task-new-list-for")
+    # A shared task stays shared: its new list can't be her own.
     open_edit(page, "Bob's errand")
     lists.select_option(label="New list…")
-    expect(box).to_be_disabled()
-    expect(box).not_to_be_checked()
+    expect(space.locator("option[value=private]")).to_have_js_property("disabled", True)
+    expect(space).to_have_value("")                       # the view's space: All tasks, the main space
     page.keyboard.press("Escape")
     page.keyboard.press("Escape")
-    # A private task: its new list starts private, and the task stays so.
+    # A private task: its new list starts in the view's space too; made
+    # her own, the task stays private.
     modal = open_edit(page, "Alice's errand")
     lists.select_option(label="New list…")
-    expect(box).to_be_checked()
+    expect(space).to_have_value("")
+    expect(space.locator("option[value=private]")).to_have_js_property("disabled", False)
+    space.select_option("private")
     page.locator("#task-new-list-name").fill("secret")
     page.locator("#task-new-list-create").click()
     expect(lists).to_have_value("private/secret")
@@ -1775,7 +1778,7 @@ def test_the_move_dialog_makes_a_new_list(page, wiki):
     expect(dlg.locator(".bulk-tag-list")).to_be_hidden()
     name = dlg.locator("#bulk-list-name")
     expect(name).to_be_focused()
-    expect(dlg.locator("#bulk-list-private")).to_have_count(0)        # no users: no private lists
+    expect(dlg.locator("#bulk-list-for")).to_have_count(0)            # no users: no For, a list is the main space's
     # A name that won't do: the dialog stays and says why.
     name.fill("a,b")
     name.press("Enter")
@@ -3426,26 +3429,26 @@ def test_a_new_list_from_the_move_dialog_is_as_private_as_its_tasks(page, wiki, 
     page.request.post("/api/tasks", data={"title": "Alice's errand", "list": "private/own"})
     page.goto("/tasks?view=open&group=none")
     dlg = page.locator(".bulk-list-modal")
-    box, note = dlg.locator("#bulk-list-private"), dlg.locator(".bulk-list-note")
+    space, note = dlg.locator("#bulk-list-for"), dlg.locator(".bulk-list-note")
 
     def new_list_for(title):
         card(page, title).locator(".task-title").click(button="right")
         page.locator(".task-menu").get_by_role("menuitem", name="Move to list…").click()
         dlg.get_by_role("button", name="New list…").click()
 
-    # A shared task stays shared: the new list can't be private.
+    # A shared task stays shared: the new list can't be her own.
     new_list_for("Bob's errand")
-    expect(box).to_be_disabled()
-    expect(box).not_to_be_checked()
+    expect(space.locator("option[value=private]")).to_have_js_property("disabled", True)
+    expect(space).to_have_value("")
     expect(note).to_be_hidden()
     page.keyboard.press("Escape")
-    # A private task: the new list starts private, and unticking says what that does.
+    # A private task: the new list starts in the view's space, the main
+    # space, and the line says what that does; her own takes the line away.
     new_list_for("Alice's errand")
-    expect(box).to_be_checked()
-    expect(note).to_be_hidden()
-    box.uncheck()
+    expect(space).to_have_value("")
     expect(note).to_have_text("Who is in the space of the list will see and change this task. It can’t be made private again.")
-    box.check()
+    space.select_option("private")
+    expect(note).to_be_hidden()
     dlg.locator("#bulk-list-name").fill("secret")
     dlg.get_by_role("button", name="Create and move").click()
     wait_for_field(page, "Alice's errand", "list", "private/secret")

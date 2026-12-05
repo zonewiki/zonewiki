@@ -10,7 +10,7 @@ import { markdownEditor } from './mdedit.js';
 import { toggleCheckboxText } from './mdtext.js';
 import { renderFigures } from './figures.js';
 import { openDatePicker } from './datepicker.js';
-import { IMPORTANCE, attachTagAc, commentStamp, dateOffset, esc, formatDate, hashWordAtCaret, insertHashTag, loadPeople, noticeFromResponse, people, shortDate, tagWordOf, todayStr } from './taskutil.js';
+import { IMPORTANCE, attachTagAc, commentStamp, dateOffset, esc, formatDate, hashWordAtCaret, insertHashTag, listForField, loadPeople, noticeFromResponse, people, shortDate, tagWordOf, todayStr } from './taskutil.js';
 import { highlightIn, renderTexts, textsOf } from './tasktexts.js';
 
 const { addDays, tagCounts, rankTags, parseQuickAdd } = TasksCore;
@@ -560,14 +560,17 @@ app.listSelect?.addEventListener('change', e => {
   openNewList();
 }, true);
 // New list…: a small dialog over the edit modal with the list's name and,
-// with users, whether it is private (off for a shared task, which stays
-// shared; on when the task is in a private list now). The list is made at
-// once (POST /api/tasks/lists, as the dialog that moves tasks makes one),
-// every task app of the page learns of it (zone:list-made), and the field
-// names it.
+// with users, the space it is for (listForField: the spaces the user
+// writes in, starting with the view's, for Discuss… the page's; not their
+// own for a shared task, which stays shared). The list is made at once
+// (POST /api/tasks/lists, as the dialog that moves tasks makes one), every
+// task app of the page learns of it (zone:list-made), and the field names
+// it.
+// New list…'s For of the space home, as an address names it (main,
+// private, a space's name).
+const homeFor = home => !home || home === 'main' ? '' : home === 'private' ? 'private' : `group:${home}`;
 function openNewList() {
   const sel = app.listSelect;
-  const canPrivate = !!app.appEl?.dataset.privateFolder;
   const shared = !!listTask && !listTask.private;
   const dlg = document.createElement('dialog');
   dlg.className = 'modal list-new-modal';
@@ -576,8 +579,6 @@ function openNewList() {
     <form>
       <input type="text" id="task-new-list-name" autocomplete="off" spellcheck="false" required
              aria-label="The list's name" placeholder="Its name, e.g. shop">
-      ${canPrivate ? `<label class="promote-check"${shared ? ' title="A shared task stays shared"' : ''}>` +
-        `<input type="checkbox" id="task-new-list-private"${shared ? ' disabled' : app.editPrivate() && !assignedNow() && !discussing() ? ' checked' : ''}> Private: only you see it and its tasks</label>` : ''}
       <p class="rename-error" hidden></p>
       <div class="modal-actions">
         <button type="submit" class="btn btn-primary" id="task-new-list-create">Create</button>
@@ -585,8 +586,10 @@ function openNewList() {
       </div>
     </form>`;
   document.body.appendChild(dlg);
-  const nameInput = dlg.querySelector('#task-new-list-name'), privateBox = dlg.querySelector('#task-new-list-private');
+  const nameInput = dlg.querySelector('#task-new-list-name');
   const error = dlg.querySelector('.rename-error');
+  const forField = listForField(app.appEl, 'task-new-list-for', { shared, preset: aboutPage ? homeFor(aboutPage.home) : null });
+  if (forField) error.before(forField.el);
   const close = () => { if (dlg.open) dlg.close(); };
   dlg.addEventListener('close', () => { dlg.remove(); sel.focus(); });
   dlg.querySelector('#task-new-list-cancel').addEventListener('click', close);
@@ -604,7 +607,7 @@ function openNewList() {
       const res = await fetch('/api/tasks/lists', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name: nameInput.value, private: !!privateBox?.checked }),
+        body: JSON.stringify({ name: nameInput.value, for: forField?.value() || '' }),
       });
       const data = await res.json().catch(() => ({}));
       if (res.ok && data.ref) made = data; else if (data.error) why = data.error;
@@ -699,8 +702,8 @@ function syncTarget() {
   if (needsList) targetEl.textContent = needsListText();
   // A point on a group's page in a list others see too: the quote goes with it.
   else if (discussing() && aboutPage.group && app.listGroup(ref) !== aboutPage.group) {
-    targetEl.textContent += app.listGroup(ref) ? ` Not the same people as see the page (the space ${aboutPage.group}).`
-      : ` That is more people than see the page (the space ${aboutPage.group}).`;
+    targetEl.textContent += app.listGroup(ref) ? ` Not the same people as see the page (the space ${aboutPage.groupTitle}).`
+      : ` That is more people than see the page (the space ${aboutPage.groupTitle}).`;
   }
   askForList(needsList);
 }

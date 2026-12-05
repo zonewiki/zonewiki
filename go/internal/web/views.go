@@ -846,6 +846,8 @@ type pageMenuView struct {
 	WatchedBy               string             // the watched folder it is in, "" for none
 	Discuss                 bool               // Discuss…: a task about the page, for who reads it (mayDiscuss)
 	Group                   string             // the group whose page it is, "" for everyone's: what Discuss… says of a list more people see
+	GroupTitle              string             // what the screen calls that group's space (SpaceTitle)
+	ListHome                string             // the page's space as a list's address names it (ListHomeOf: main, private, a space's name): Discuss…'s List field offers its lists first, and its New list… is for it
 	TellNames               []string           // Tell…: who else reads the page and can be told of it (tell.go)
 	TellGroups              []wiki.TellGroup   // and the reader's groups with some of them in
 	Told                    string             // back from Tell…: who was told, of TellNames alone (toldOf)
@@ -897,6 +899,12 @@ func (sv *Server) pageMenu(rq *wiki.Req, slug, title string, q url.Values) *page
 	at := sv.wk.PlaceOf(slug)
 	_, group := wiki.MarkedAs(at)
 	m.Discuss, m.Group = sv.mayDiscuss(rq, slug), group
+	if m.Discuss {
+		m.ListHome = sv.wk.ListHomeOf(slug)
+		if group != "" {
+			m.GroupTitle = sv.wk.SpaceTitle(at)
+		}
+	}
 	if !rq.Sharing && !sv.wk.IsQuicknote(slug) {
 		m.TellNames, m.TellGroups = sv.wk.Tellables(rq.Who(), slug)
 		m.Told = toldOf(q.Get("told"), m.TellNames)

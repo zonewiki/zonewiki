@@ -51,7 +51,9 @@ func tasksRoute(h func(w http.ResponseWriter, r *http.Request) error) http.Handl
 }
 
 // apiNewList: a list made where the page stays (New list… in the dialog
-// that moves tasks to a list, js/taskselect.js): {name, private} makes it as
+// that moves tasks to a list, js/taskselect.js, and in the List field):
+// {name, for} makes it in the space for names as New list…'s For does
+// ("", "group:<space>", "private"; private: true for "private") as
 // the New list… dialog of /tasks does (CreateListOp) and answers the list
 // as the task app knows its lists (listChoice: its address, name and
 // space), and that it is pinned. It is pinned as every new list is, last
@@ -59,11 +61,12 @@ func tasksRoute(h func(w http.ResponseWriter, r *http.Request) error) http.Handl
 // {"error": …}.
 func (sv *Server) apiNewList(w http.ResponseWriter, r *http.Request) {
 	user := userOf(r)
-	name, private, err := newListFields(r)
+	name, place, err := newListFields(r)
 	var ref string
 	const pin = true
+	private, group := placeField(place)
 	if err == nil {
-		ref, err = sv.wk.CreateListOp(user, name, private, pin, "", "")
+		ref, err = sv.wk.CreateListOp(user, name, private, pin, group, "")
 	}
 	rf, refused := wiki.RefusalOf(err)
 	switch {
@@ -85,19 +88,28 @@ func (sv *Server) apiNewList(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// newListFields: the name and private of apiNewList's body.
-func newListFields(r *http.Request) (name string, private bool, err error) {
+// newListFields: the name and the space (for, as New list…'s For names it)
+// of apiNewList's body; private: true is for "private".
+func newListFields(r *http.Request) (name, place string, err error) {
 	data, err := jsonObject(r)
 	if err != nil {
-		return "", false, err
+		return "", "", err
 	}
 	if data.Has("name") {
 		if name, err = wiki.AsStr(data["name"], "name"); err != nil {
-			return "", false, err
+			return "", "", err
 		}
 	}
-	private, err = wiki.BoolField(data, "private")
-	return strings.TrimSpace(name), private, err
+	if data.Has("for") {
+		if place, err = wiki.AsStr(data["for"], "for"); err != nil {
+			return "", "", err
+		}
+	}
+	private, err := wiki.BoolField(data, "private")
+	if private {
+		place = "private"
+	}
+	return strings.TrimSpace(name), place, err
 }
 
 // jsonObject is the request's JSON body, which must be an object (any

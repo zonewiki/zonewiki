@@ -120,8 +120,9 @@
 <button type="button" role="menuitem" data-tasks-action="import" hidden>Import tasks…</button>
 </div>
 {{- /* New list…: a place for tasks (POST /tasks/new-list). */}}
-<dialog id="list-new-dialog" class="modal" data-params="newlist_name newlist_for"{{if or .NewListError .NewListFor}} data-open{{end}}><p class="modal-label">New list</p><p class="modal-desc">A list is a place for tasks, with an entry of its own in the row above them. A task is in one list; a new one starts in {{if .Users}}your{{else}}the{{end}} Inbox.</p><form method="post" action="/tasks/new-list"><input type="text" name="name" id="list-new-input" value="{{.NewListName}}" placeholder="Its name, e.g. shop" aria-label="The list's name" autocomplete="off" spellcheck="false" required>
-{{- if .Users}}<label class="list-for-field" for="list-new-for">For {{template "list_for_select" (dict "Name" "for" "ID" "list-new-for" "Groups" .Groups "Labels" .Shell.SpaceLabels "Main" .Shell.MainLabel "Value" .NewListFor "Private" true)}}</label>{{end}}
+<dialog id="list-new-dialog" class="modal" data-params="newlist_name newlist_for"{{if or .NewListError .NewListOpen}} data-open{{end}}><p class="modal-label">New list</p><p class="modal-desc">A list is a place for tasks, with an entry of its own in the row above them. A task is in one list; a new one starts in {{if .Users}}your{{else}}the{{end}} Inbox.</p><form method="post" action="/tasks/new-list"><input type="text" name="name" id="list-new-input" value="{{.NewListName}}" placeholder="Its name, e.g. shop" aria-label="The list's name" autocomplete="off" spellcheck="false" required>
+{{- if .Users}}<label class="list-for-field" for="list-new-for">For <select name="for" id="list-new-for" title="Who sees the list and its tasks: the space it is kept in, as for a page">
+{{- range .NewListPlaces}}<option value="{{.For}}"{{if and $.NewListFor (eq $.NewListFor .For)}} selected{{end}}>{{.Label}}</option>{{end}}</select></label>{{end}}
 {{- template "error" (dict "message" .NewListError)}}<div class="modal-actions"><button type="submit" class="btn btn-primary" id="list-new-submit">Create</button><button type="button" class="btn" data-close id="list-new-cancel">Cancel</button></div></form></dialog>
 {{- with .List}}
 {{- /* Rename…: the list's name, on its tasks, in the pins and where pages name it. */}}
