@@ -212,9 +212,9 @@ func (wk *Wiki) SharedNewOffer(user Asker, slug, from string) (target, group str
 // file of any other space stays where it is, and so does its link
 // (takenUploads). A file goes only where the page goes, never to more
 // people. Returns the files written, for the move's commit. What can't be
-// copied (takenUploads), or a copy that fails (a full disk), is said in the
-// log, the copies written taken away again, and the page keeps its links
-// to the space it left.
+// copied refused the move before it was written (uploadsRefused); a copy
+// that fails all the same (a full disk) is taken away again, said in the
+// log, and the page keeps its links to the space it left.
 func (wk *Wiki) shareUploads(user Asker, oldSlug, newSlug, newPath string) []string {
 	text, err := ReadText(newPath)
 	if err != nil {
@@ -263,6 +263,24 @@ type uploadCopy struct {
 	there bool
 }
 
+// uploadsRefused: why the pages moved (a slug and its new one) can't take
+// the uploads they show along (takenUploads), nil when they can. Asked by
+// the moves' checks beside movePullsRefused, so that such a move is refused
+// before its question is asked, and again by the move's write
+// (moveWithLinks) before anything is written, for every door.
+func (wk *Wiki) uploadsRefused(moved map[string]string) error {
+	for _, slug := range SortedKeys(moved) {
+		text, err := ReadText(wk.SafePath(slug))
+		if err != nil {
+			continue
+		}
+		if _, _, err := wk.takenUploads(slug, moved[slug], text); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // takenUploads: what the page oldSlug, moving to newSlug with text, takes
 // along of the uploads it shows, outside code: each file kept in the space
 // it leaves (a user's, a made space's, the main space's _assets/) is copied
@@ -271,7 +289,7 @@ type uploadCopy struct {
 // links at the copies. Nothing for a move within one space, or from or into
 // a place that keeps no uploads (no one's: the files stay, seen by no more
 // people than before); a link to a file of any other space, or to a name
-// no file of the space has, stays as it is. err says why they can't go: what is
+// no file of the space has, stays as it is. err refuses the move: what is
 // in the way where a copy goes (something that is no folder where the
 // uploads' folder is, something that is no file under a file's name, a
 // link on the way), named in the space the page enters, or a file of the

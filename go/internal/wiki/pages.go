@@ -1765,9 +1765,10 @@ func (wk *Wiki) RebaseLinks(text, source, newSource string, moves map[string]str
 // (old → new slug; paths: new slug → its file), points the links to them
 // at the new slugs (pages and tasks) and re-bases the moved pages' own
 // links, every page it writes asked at once (writeFiles): err, a refusal
-// or a move that failed, moves and writes nothing. Only the pages and
-// tasks of the places whose readers all see where the moved pages are now
-// are rewritten, and the mover's own personal space (linksInto): who
+// (the uploads the moved pages show that can't go along among them:
+// uploadsRefused) or a move that failed, moves and writes nothing. Only
+// the pages and tasks of the places whose readers all see where the
+// moved pages are now are rewritten, and the mover's own personal space (linksInto): who
 // reads anywhere else learns nothing of where they went. Others' drafts
 // are committed first only in the files it writes, the moved pages and
 // those whose links it re-points (othersFirst, writtenBy): a draft
@@ -1779,6 +1780,9 @@ func (wk *Wiki) RebaseLinks(text, source, newSource string, moves map[string]str
 // that can't be read or written doesn't stop the others. first is done
 // once the write may be made, before anything moves (fileWrites.first).
 func (wk *Wiki) moveWithLinks(user Asker, pairs [][2]string, moves, paths map[string]string, first func() error) (changed []string, linkErr, err error) {
+	if err := wk.uploadsRefused(moves); err != nil {
+		return nil, nil, err // the uploads the pages show can't go along: nothing is written
+	}
 	into := wk.linksInto(user, moves)
 	var written []string
 	for _, pr := range pairs {

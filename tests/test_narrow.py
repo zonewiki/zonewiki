@@ -725,6 +725,43 @@ def test_a_page_takes_along_only_the_files_of_the_space_it_leaves(client, wiki):
     assert not (wiki / "spaces/ops/_assets/d.png").exists()
 
 
+def test_a_move_whose_files_cant_go_along_is_refused_before_anything_is_written(client, wiki):
+    """Where a copy can't be made (something in the way where it would go:
+    a file where the uploads' folder is, a folder under the file's name),
+    the move is refused, naming what is in the way in the space the page
+    would enter, and nothing is written: the page stays, no commit."""
+    (wiki / "_assets").mkdir(exist_ok=True)
+    (wiki / "_assets/photo.png").write_bytes(b"main's photo")
+    (wiki / "plans.md").write_text("# Plans\n\n![photo](/_assets/photo.png)\n")
+    (wiki / "notes/a.md").write_text("# A\n\n![photo](/_assets/photo.png)\n")
+    (wiki / "spaces/ops/_assets").write_text("not a folder")
+    (wiki / "spaces/dev/_assets/photo.png").mkdir(parents=True)
+    (wiki / "spaces/dev/_assets/photo.png/x").write_text("in the way")
+    git(wiki, "add", "-A")
+    git(wiki, "commit", "-qm", "Photos")
+    head = git(wiki, "rev-parse", "HEAD")
+    for to, way in (("spaces/ops/plans", "spaces/ops/_assets"), ("spaces/dev/plans", "spaces/dev/_assets/photo.png")):
+        said = refused(client, moved(client, "plans", to))
+        assert said and way in said, (to, said)
+        assert (wiki / "plans.md").exists() and not (wiki / f"{to}.md").exists()
+    out = mcp(client, "alice", "rename_page", slug="plans", new_slug="spaces/ops/plans")
+    out = mcp(client, "alice", "rename_page", slug="plans", new_slug="spaces/ops/plans", confirm=confirm_of(out))
+    assert "spaces/ops/_assets" in out and (wiki / "plans.md").exists(), out
+    out = mcp(client, "alice", "rename_page", slug="notes/", new_slug="spaces/ops/notes")
+    out = mcp(client, "alice", "rename_page", slug="notes/", new_slug="spaces/ops/notes", confirm=confirm_of(out))
+    assert "spaces/ops/_assets" in out and (wiki / "notes/a.md").exists() and not (wiki / "spaces/ops/notes").exists(), out
+    assert git(wiki, "rev-parse", "HEAD") == head and git(wiki, "status", "--porcelain") == ""
+    # Who isn't in the space the page leaves is told what a page that isn't there tells.
+    (wiki / "spaces/dev/roadmap.md").write_text("# Roadmap\n\n![photo](/spaces/dev/_assets/other.png)\n")
+    (wiki / "spaces/dev/_assets/other.png").write_bytes(b"dev's")
+    (wiki / "spaces/~erin/_assets").parent.mkdir(parents=True)
+    (wiki / "spaces/~erin/_assets").write_text("not a folder")
+    sign_in(client, "erin")
+    there = rename(client, "spaces/dev/roadmap", "spaces/~erin/roadmap", confirmed="spaces/~erin/roadmap")
+    gone = rename(client, "spaces/dev/nothere", "spaces/~erin/roadmap", confirmed="spaces/~erin/roadmap")
+    assert there.status_code == gone.status_code == 404 and there.data == gone.data
+
+
 def test_a_moved_pages_copies_have_their_past_in_the_new_space_alone(client, wiki):
     """From a main space bob isn't in into ops, where he is: he opens the
     copy, and its past starts at the move; the file it was copied from,

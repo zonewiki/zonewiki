@@ -589,6 +589,9 @@ func (wk *Wiki) checkTarget(user Asker, slug, newSlug, yes string) error {
 	if err := wk.movePullsRefused(user, map[string]string{slug: newSlug}); err != nil {
 		return err
 	}
+	if err := wk.uploadsRefused(map[string]string{slug: newSlug}); err != nil {
+		return err
+	}
 	return wk.checkReaders(map[string]string{slug: newSlug}, yes)
 }
 
@@ -662,6 +665,9 @@ func (wk *Wiki) CheckFolderMove(user Asker, folder, newFolder, yes string) ([]st
 		return nil, RefuseAs(RefusedExists, msgFolderMovePagesExist, strings.Join(taken, ", "))
 	}
 	if err := wk.movePullsRefused(user, moved); err != nil {
+		return nil, err
+	}
+	if err := wk.uploadsRefused(moved); err != nil {
 		return nil, err
 	}
 	if err := wk.checkReaders(moved, yes); err != nil {

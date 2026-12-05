@@ -187,6 +187,7 @@ Where a page is kept says who sees it.
 On one of your private pages, **Make shared…** in the ⋯ menu moves it into the shared wiki, where everyone who uses the wiki sees and changes it.
 If you're in a space, the entry is **Share…**: it offers every place you write in (your spaces, your private folder, the main space), each with who would then see the page and who no longer would.
 Links to the page on the pages of the place it goes to, and on your own private pages, follow, and copies of the files it shows go with it (those of the place it leaves: that place keeps its own); links elsewhere keep the old name and lead nowhere, so nobody learns where it went.
+If a file can't go along (something in the way where its copy would go), nothing moves and you're told what is in the way.
 
 Moving a page to *fewer* people works the same way, and asks the same.
 A rename into another place says who will see the page and who no longer will, before it asks **Yes, move it**.
