@@ -4,7 +4,7 @@
 // its member list as written and the people it comes to and their role,
 // makes a space, manages one they own (its list, its title, Remove) and
 // leaves one their name is in, and finds the ended spaces they were in
-// under Ended, with their history; an admin besides sees and manages every
+// under Ended, with their history, and brings back one they own; an admin besides sees and manages every
 // space there is, and is told of those without an owner, the folders in
 // spaces/ that are no space and the entries that name no one, and is led
 // into the pages of none. Each form is a route that asks an operation of
@@ -30,6 +30,7 @@ func (sv *Server) spacesRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /spaces/{space}/title", sv.spaceTitleRoute)
 	mux.HandleFunc("POST /spaces/{space}/leave", sv.spaceLeaveRoute)
 	mux.HandleFunc("POST /spaces/{space}/end", sv.writesPages(sv.spaceEndRoute))
+	mux.HandleFunc("POST /spaces/{space}/restore", sv.spaceRestoreRoute)
 }
 
 // spacesView: /spaces (spaces.html).
@@ -103,6 +104,8 @@ func (sv *Server) spacesDone(r *http.Request) string {
 		return "Saved who is in " + sp.Title + ". It holds at their next request."
 	case "title":
 		return "The space is called " + sp.Title + " now."
+	case "restored":
+		return "Restored the space " + sp.Title + ". Its pages are in its Deleted Pages, to restore from there."
 	}
 	return ""
 }
@@ -293,4 +296,22 @@ func (sv *Server) spaceEndRoute(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	http.Redirect(w, r, "/spaces?done=ended", http.StatusSeeOther)
+}
+
+// spaceRestoreRoute: POST /spaces/{space}/restore: the ended space comes
+// back (RestoreSpaceOp), asked first with who will see it again;
+// confirmed is the yes to that question (RestoreSpaceYes).
+func (sv *Server) spaceRestoreRoute(w http.ResponseWriter, r *http.Request) {
+	if sv.noGroupsHere(w, r) {
+		return
+	}
+	name := r.PathValue("space")
+	if err := sv.wk.RestoreSpaceOp(userOf(r), name, r.PostFormValue("confirmed")); err != nil {
+		sv.spaceAnswer(w, r, err, func(ask string) *spaceAsk {
+			return &spaceAsk{Text: ask, Action: "/spaces/" + url.PathEscape(name) + "/restore",
+				Fields: map[string]string{"confirmed": sv.wk.RestoreSpaceYes(name)}}
+		})
+		return
+	}
+	http.Redirect(w, r, "/spaces?done=restored&space="+url.QueryEscape(name), http.StatusSeeOther)
 }

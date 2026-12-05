@@ -125,6 +125,16 @@ func (wk *Wiki) ChangesNothing(user Asker) bool {
 	return user.ReadOnly || wk.Settings().IsViewer(wk, user.Name)
 }
 
+// mayRestore: user may bring back p, an ended space (RestoreSpaceOp):
+// who changes anything at all (ChangesNothing: no viewer, no connection
+// that only reads), as an owner of it as its list stands (RestoredBy) or
+// an admin, who manages every space without being in it. Restoring writes
+// no page, so this, not Writes, which says no to who is in a closed place,
+// is what it asks with the place.
+func (wk *Wiki) mayRestore(user Asker, p Place) bool {
+	return !wk.ChangesNothing(user) && p.closed(wk) && (wk.Settings().IsAdmin(user.Name) || p.RestoredBy(wk, user))
+}
+
 // NoChangeAt: what user, who sees p but doesn't write there (Writes), is
 // told when they try: an ended space is restored first (its owners or an
 // admin restore it on Spaces), and otherwise they change nothing

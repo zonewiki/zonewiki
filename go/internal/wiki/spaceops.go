@@ -734,6 +734,69 @@ func (wk *Wiki) endAsk(end spaceEnd) said {
 	return msgSpaceEndEmptyAsk.With(end.space.Title)
 }
 
+// RestoresSpace: user brings back the ended space name: an owner of it as
+// its list stands (RestoredBy: a group's people as they are now), or an
+// admin, who manages every space without being in it; never who changes
+// nothing (a viewer who owns it, a connection that only reads).
+func (wk *Wiki) RestoresSpace(user Asker, name string) bool {
+	p, ok := managedPlace(name)
+	sp, there := wk.spaceOf(name)
+	return ok && there && sp.Ended && wk.mayRestore(user, p)
+}
+
+// RestoreSpaceOp brings back the ended space name for user, who restores
+// it (RestoresSpace): ended goes from its file, which takes it up at once,
+// and its members, as its list stood, see it listed and write in it again.
+// It shows the space to people again, so it is asked first (AskError):
+// who will see it, and that it brings back no page (its Deleted Pages
+// restore them) and no connection's limit its end took its name out of;
+// confirmed is the yes to that question (RestoreSpaceYes), checked under
+// the file's lock. To who isn't in it and isn't an admin there is no such
+// space; a member who doesn't restore it is told why.
+func (wk *Wiki) RestoreSpaceOp(user Asker, name, confirmed string) error {
+	if !wk.RestoresSpace(user, name) {
+		p, _ := managedPlace(name)
+		sp, there := wk.spaceOf(name)
+		switch {
+		case !there || !sp.Ended || wk.Settings().Users[user.Name] == nil || !p.Sees(wk, user):
+			return ErrNotFound
+		case p.RestoredBy(wk, user): // an owner who changes nothing
+			return RefuseSaid(RefusedReadOnly, wk.NoChangeMsg(user))
+		}
+		return RefuseAs(RefusedReadOnly, msgSpaceRestoreOwners, sp.Title)
+	}
+	var refused error
+	err := wk.changeSpaceFile(user.Name, name, func(f *settingsfile.File, was Space, line *spaceLogLine) {
+		ask, yes := wk.restoreAsk(was)
+		switch {
+		case !was.Ended: // restored meanwhile: nothing to do
+		case confirmed != yes:
+			refused = &AskError{said: ask}
+		default:
+			f.Unset("", "ended")
+			line.Restored = true
+		}
+	})
+	return errOr(refused, err)
+}
+
+// RestoreSpaceYes: what a yes to restoring the space name is
+// (RestoreSpaceOp), for the form that says yes: the digest of its
+// question, as its file has it now.
+func (wk *Wiki) RestoreSpaceYes(name string) string {
+	_, yes := wk.restoreAsk(readSpace(wk.StatePath(spaceFilesDir, name), name))
+	return yes
+}
+
+// restoreAsk: what restoring the ended space sp asks first: whom it shows
+// the space to again (its list's people, more than eight by their number),
+// and the yes to it: a digest of the question and of the list, so a yes
+// holds no longer once the list or its people are other.
+func (wk *Wiki) restoreAsk(sp Space) (said, string) {
+	ask := msgSpaceRestoreAsk.With(sp.Title, peopleSaid(SortedKeys(wk.listPeople(sp.Name, sp.Entries))))
+	return ask, QuestionDigest(ask.String() + "\n" + SpaceEntriesText(sp.Entries))
+}
+
 // MakeSpaceOnHost makes the space nameText for zonewiki space add, by the
 // host: with the entries, one of which owns (a space keeps an owner), each
 // naming a user or group there is; refused for a name no space can have,

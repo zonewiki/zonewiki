@@ -348,9 +348,10 @@ EXEMPT = {
     "POST /groups/{group}/remove",  # ends a group and moves or deletes its pages: asked as who doesn't manage it (test_groups_own.py)
     "POST /groups/includes",        # an admin's: what a group is made of, names only, no page (test_groups_own.py)
     # A space's file: made, its list and title, left, ended; asked as owner, member, outsider, admin outside,
-    # viewer who owns and visitor (test_spaces_own.py), the end's pages as who may move them
+    # viewer who owns and visitor (test_spaces_own.py), the end's pages as who may move them; an ended one
+    # restored, asked as the same (test_spaces_ended.py, its twins there as who wasn't in it)
     "POST /spaces", "POST /spaces/{space}/members", "POST /spaces/{space}/title", "POST /spaces/{space}/leave",
-    "POST /spaces/{space}/end",
+    "POST /spaces/{space}/end", "POST /spaces/{space}/restore",
     "GET /assistant", "POST /assistant/token", "POST /assistant/revoke",   # the caller's own MCP token, no page (test_assistant.py)
     "GET /password", "POST /password",   # the caller's own password, no page (test_password.py)
     # the caller's own mail address, no page; an admin's: a user's address (test_email.py)

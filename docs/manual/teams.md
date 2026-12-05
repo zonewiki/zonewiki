@@ -164,6 +164,13 @@ A removed space is kept, closed: its members find it under **Ended** on **Spaces
 It is listed nowhere else, and its name stays taken.
 [Spaces in the spec](../spec/users.md#making-and-managing-a-space) has the full rules.
 
+### Restoring a space
+
+An owner of a removed space, or an admin, finds **Restore the space…** on its row under **Ended**.
+Zonewiki asks first, naming who will see it again; then it is back as it was, listed and written in by its members.
+Its pages don't come back by themselves: restore the ones you want from its **Deleted Pages**.
+An assistant's connection that was given the space before it was removed doesn't get it back: change the connection.
+
 ### The main space
 
 Everything outside `spaces/` is the **main space**, called Wiki unless its owners give it another title.

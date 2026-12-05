@@ -1588,6 +1588,7 @@ A user called `everyone` or `admins` from before those names were kept is never 
 | **Manage…**: Remove | the same, not of the main space | asks what becomes of its pages, then ends it (A space ended, below) |
 | **Manage…**: Changes to its member list | whoever is in it, and who manages it (a member who doesn't own has Manage… for this alone) | the latest 20 lines of `.zone/spaces.log` of that space, newest first: when, by whom ("Zonewiki" for Zonewiki or the host), the entries added, taken out and changed, the title it was given (`SpaceChanges`); and who came into it and left it by a change of the settings elsewhere, to a group it names (also by way of a group of groups) or to who is an admin where it names `admins`, with who made it (`logPeopleMoved`, from `saveConfig`); so an admin who lets themselves in, and out again, directly or through a group, is seen to. Nobody else reads them, an ended space's nobody |
 | **Leave…** | whoever the list names by their name, but its last owning entry | takes their entry out; who is in it through a group, `everyone` or `admins` leaves that |
+| **Ended**: Restore the space… | an ended space's owners as its list stands; an admin | asks who will see it again, then brings it back (A space ended, below) |
 
 Every one of these is a write, asked with the space's place: a viewer who owns, or a connection that only reads, changes nothing.
 **A change of the list that takes the space from anyone, or shows it to anyone new, is asked first** (`AskError`): "bob will no longer see Recipes: its pages, lists and history", or who will see it, people by name and more than eight by their number; the yes is a digest of the list in the space's file, the new one and the people the question is of (`SpaceMembersYes`), checked under the file's lock the write is made under, so a yes to one list is none to another, nor to the same one once another owner changed the list or a group it names changed meanwhile. A role changed between writes and owns asks nothing.
@@ -1615,7 +1616,12 @@ Its member list and title stay as they stood: no one manages it while it is ende
 **Ended** on Spaces lists it to its members, with its member list as it stood and the people it takes in, its **Changes** (`/changes?under=spaces/<name>`) and **Deleted Pages**, and to an admin, every ended space, with its list and no link into it (`EndedSpaces`); no Manage… and no Leave….
 Nothing else lists it: not the space switcher, search's Where, a new page's, an import's or a list's For, Share…, Remove's targets, a connection's spaces or an assistant's instructions (`SpacePlaces` leaves it out).
 To anyone its list doesn't take in, an ex-member taken out before the end too, it is a name no space has, but that the name is taken.
-Bringing one back is not built.
+
+**An owner of it, or an admin, brings it back**: **Restore the space…** on its row under Ended (`RestoreSpaceOp`; who may: `RestoresSpace`, an owner as its list stands, a group's people as they are now, or an admin, who restores it without being shown its pages; never who changes nothing, a viewer who owns it neither; a member who doesn't own it is told its owners restore it, anyone else gets a 404).
+It shows the space to people again, so it is asked first: "Restore The garden? alice, bob will see it again and write in it as before. Its pages stay in its Deleted Pages, to restore from there, and connections given only some spaces don't get it back."; the yes is a digest of that question and the list (`RestoreSpaceYes`), checked under the file's lock.
+Then `ended` goes from its file, which is taken up at once: it is listed again as before and its members write in it.
+It brings back no page by itself: the pages its Deleted Pages hold come back one by one by Restore there, and the names its end took out of connections' limits, pins and follows stay out.
+There is no command for it on the host.
 
 #### The commands
 

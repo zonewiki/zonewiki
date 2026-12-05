@@ -15,7 +15,7 @@ from tests import layout
 from tests import said as say
 from tests.conftest import HOST
 from tests.test_oauth import asking, register
-from tests.test_spaces_own import USERS, body, garden, git, page, sign_in, space_file, until, wiki  # noqa: F401
+from tests.test_spaces_own import USERS, body, garden, git, page, sign_in, space_file, until, wiki, write_space  # noqa: F401
 
 BEDS = layout.space("garden", "beds")
 
@@ -39,12 +39,12 @@ def ended(client, wiki):
     return git(wiki, "log", "-1", "--format=%H")
 
 
-def ended_row(text):
-    """The garden's row under Ended on Spaces, "" where there is none."""
+def ended_row(text, name="garden"):
+    """A space's row under Ended on Spaces, "" where there is none."""
     ended = text.split('<h2 id="ended-spaces">', 1)
-    if len(ended) < 2 or 'data-space="garden"' not in ended[1]:
+    if len(ended) < 2 or f'data-space="{name}"' not in ended[1]:
         return ""
-    return ended[1].split('data-space="garden"', 1)[1].split("</li>", 1)[0]
+    return ended[1].split(f'data-space="{name}"', 1)[1].split("</li>", 1)[0]
 
 
 def plain(html):
@@ -64,7 +64,8 @@ def test_spaces_lists_it_under_ended(client, wiki):
         assert "The garden" in row and "bob:writes, alice:owns · alice, bob" in plain(row), who
         changes = re.search(r'<a href="([^"]+)">Changes</a>', row).group(1)
         assert BEDS in page(client, changes) and 'href="/page/_deleted"' in row, who
-        assert text.count('data-space="garden"') == 1 and 'action="/spaces/garden/' not in text, who   # no Manage…, no Leave…
+        assert text.count('data-space="garden"') == 1, who
+        assert re.findall(r'action="/spaces/garden/(\w+)"', text) == (["restore"] if who == "alice" else []), who   # no Manage…, no Leave…
     sign_in(client, "dana")
     text = page(client)
     row = ended_row(text)
@@ -146,3 +147,64 @@ def test_no_one_changes_its_member_list_or_title(client, wiki):
     sign_in(client, "carol")
     assert client.post("/spaces/garden/title", data={"title": "Yard"}, headers=HOST).status_code == 404
     assert space_file(wiki, "garden") == before
+
+
+def restore(client, name="garden"):
+    """POST Restore the space; where it asks, again with the yes. Both responses."""
+    asked = client.post(f"/spaces/{name}/restore", headers=HOST)
+    m = re.search(r'name="confirmed" value="([^"]*)"', body(asked))
+    if asked.status_code != 200 or not m:
+        return asked, asked
+    return asked, client.post(f"/spaces/{name}/restore", data={"confirmed": m.group(1)}, headers=HOST)
+
+
+def test_its_owner_restores_it_asked_first(client, wiki):
+    """Restore the space asks first, who will see it again, that its pages
+    stay in Deleted Pages and connections don't get it back; Yes brings it
+    back as it was: listed, written in, its pages restored one by one."""
+    gone = ended(client, wiki)
+    row = ended_row(page(client))
+    assert 'action="/spaces/garden/restore"' in row and "Restore the space…" in row
+    resp = client.post("/spaces/garden/restore", headers=HOST)
+    assert resp.status_code == 200 and say.restore_asks("The garden", "alice, bob") in body(resp)
+    assert "ended = yes" in space_file(wiki, "garden")
+    resp = client.post("/spaces/garden/restore", data={"confirmed": "nope"}, headers=HOST)
+    assert resp.status_code == 200 and "ended = yes" in space_file(wiki, "garden")      # a yes to another question
+    asked, resp = restore(client)
+    assert resp.status_code == 303 and resp.headers["Location"] == "/spaces?done=restored&space=garden"
+    assert "ended" not in space_file(wiki, "garden") and "bob:writes, alice:owns" in space_file(wiki, "garden")
+    assert "Restored the space The garden." in page(client, resp.headers["Location"])
+    assert until(lambda: ended_row(page(client)) == "" and 'action="/spaces/garden/members"' in page(client))
+    sign_in(client, "bob")
+    assert client.post(f"/restore-deleted/{BEDS}/{gone}", headers=HOST).status_code == 302
+    assert (wiki / f"{BEDS}.md").read_text() == "# Beds\n\ntomatoes, beans\n"
+    assert not (wiki / layout.space("garden", "index.md")).exists()        # no page comes back by itself
+
+
+def test_who_restores_it(client, wiki):
+    """bob, who writes in it, is told its owners restore it; carol is told
+    of no such space; dana, an admin outside it, restores it without a
+    word of its pages; vera, a viewer who owns a space, changes nothing;
+    carol restores one her group owns."""
+    ended(client, wiki)
+    sign_in(client, "bob")
+    assert 'action="/spaces/garden/restore"' not in page(client)
+    resp = client.post("/spaces/garden/restore", headers=HOST)
+    assert resp.status_code == 403 and "Only the owners of The garden, and an admin, restore it." in body(resp)
+    sign_in(client, "carol")
+    resp = client.post("/spaces/garden/restore", headers=HOST)
+    assert resp.status_code == 404 and "garden" not in body(resp).lower()
+    sign_in(client, "dana")
+    assert 'action="/spaces/garden/restore"' in ended_row(page(client))
+    asked, resp = restore(client)
+    assert "beds" not in body(asked).lower() and "tomatoes" not in body(asked)
+    assert resp.status_code == 303 and "ended" not in space_file(wiki, "garden")
+    write_space(wiki, "yard", "members = vera:owns, bob:writes\nended = yes\n")
+    sign_in(client, "vera")
+    row = ended_row(page(client), "yard")
+    assert "vera:owns" in row and "restore" not in row
+    resp = client.post("/spaces/yard/restore", headers=HOST)
+    assert resp.status_code == 403 and "ended = yes" in space_file(wiki, "yard")
+    write_space(wiki, "shed", "members = @dev:owns\nended = yes\n")
+    sign_in(client, "carol")
+    assert restore(client, "shed")[1].status_code == 303 and "ended" not in space_file(wiki, "shed")

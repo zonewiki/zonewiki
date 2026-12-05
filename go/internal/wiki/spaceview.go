@@ -34,6 +34,8 @@ type SpaceShown struct {
 	NoOwner bool     // no entry that owns takes in anyone who may change things
 	NoOne   []string // its entries that name no user and no group of the wiki
 	Main    bool     // the main space: never ended, its home the wiki's
+	// Restores: they bring it back, an ended space (RestoresSpace).
+	Restores bool
 }
 
 // SpacesOf: the spaces user is in, as the Spaces page shows them: the
@@ -106,7 +108,7 @@ func (wk *Wiki) spaceShown(user Asker, name string, pages map[string]int, named 
 	s := wk.Settings()
 	people := wk.placePeople(s, p)
 	v := SpaceShown{Space: sp, People: slices.Clone(people.in), Owns: p.OwnedBy(wk, user), In: p.Sees(wk, user),
-		Manages: wk.ManagesSpace(user, name), Pages: pages[name]}
+		Manages: wk.ManagesSpace(user, name), Pages: pages[name], Restores: sp.Ended && wk.RestoresSpace(user, name)}
 	for _, e := range sp.Entries {
 		if e.Who != everyoneEntry && e.Who != adminsEntry && !named[e.Who] {
 			v.NoOne = append(v.NoOne, e.Who)
@@ -227,7 +229,7 @@ func (wk *Wiki) SpaceChanges(user Asker, name string) []SpaceChange {
 	sc.Buffer(nil, 1<<20)
 	for sc.Scan() {
 		var l spaceLogLine
-		if json.Unmarshal(sc.Bytes(), &l) != nil || l.Space != name || l.Ended {
+		if json.Unmarshal(sc.Bytes(), &l) != nil || l.Space != name || l.Ended || l.Restored {
 			continue
 		}
 		c := SpaceChange{By: l.By, Added: l.Added, Removed: l.Removed, Changed: l.Changed, CameIn: l.CameIn, Left: l.Left}

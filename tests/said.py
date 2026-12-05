@@ -171,6 +171,12 @@ def space_ended(title):
     return f"{title} has ended: nothing in it changes. Restore the space first (its owners or an admin, under Ended on Spaces)."
 
 
+def restore_asks(title, who):
+    """What Restore the space asks first (msgSpaceRestoreAsk, peopleSaid)."""
+    return (f"Restore {title}? {who} will see it again and write in it as before. Its pages stay in its Deleted Pages, "
+            "to restore from there, and connections given only some spaces don't get it back.")
+
+
 # ── Who sees what is kept in a place ───────────────────────────────────
 
 EVERYONE = "everyone who uses the wiki"           # ListSeenBy, PageSeenBy, WhoOpens

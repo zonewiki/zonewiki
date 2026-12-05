@@ -152,7 +152,7 @@ What a user sees, the report and the waiting folder are in Importing pages in `d
 | GET    | `/private`            | With users: your private home `spaces/~/<you>/index` (made on the first visit); 404 without users |
 | GET    | `/spaces`             | Your spaces, the main one first; the form that makes one, Manage… and Leave…; for an admin every space, the folders in `spaces/` that are no space (Making and managing a space in `docs/spec/users.md`); 404 without users |
 | POST   | `/spaces`             | Make a space (name, title, members); a taken name is throttled |
-| POST   | `/spaces/{space}/members`, `/title`, `/leave`, `/end` | Its member list (asked first where it takes it from or shows it to anyone), its title, leaving it, ending it (asked first) |
+| POST   | `/spaces/{space}/members`, `/title`, `/leave`, `/end`, `/restore` | Its member list (asked first where it takes it from or shows it to anyone), its title, leaving it, ending it (asked first), bringing an ended one back (asked first) |
 | GET    | `/groups`             | Your groups: those you are in and those you own, with who is in each; the form that makes one, and Manage… for those you own; more for an admin (below); 404 without users |
 | POST   | `/groups`             | Makes a group (`name`, `people`): you are in it and own it; refused for a name that is taken, 403 for a viewer |
 | POST   | `/groups/includes`    | What a group includes (`group`, `includes`: groups there are; a new `group` makes a group of groups); admins only, 404 for anyone else |
@@ -166,7 +166,7 @@ For an admin `/groups` also lists every other group, what each includes, the for
 After a change the page says what was done (`?done=…&group=…`: the group's people, who is no longer in it), to who sees that group's people on the page anyway: who is in it, its owners and an admin.
 To anyone else such a link says nothing, not even that there is such a group (`groupsDone`).
 
-`POST /spaces/<space>/end` takes `pages=delete`, or `pages=move` with `to`, the space to move them to, and `folder` there (one of the two when its folder holds anything; A space ended in `docs/spec/users.md`).
+`POST /spaces/<space>/end` takes `pages=delete`, or `pages=move` with `to`, the space to move them to, and `folder` there (one of the two when its folder holds anything; A space ended in `docs/spec/users.md`); `POST /spaces/<space>/restore` takes `confirmed`, the yes to its question.
 
 ### Signing in and accounts
 

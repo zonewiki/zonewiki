@@ -578,20 +578,22 @@ func (wk *Wiki) lockSpaceFile(name string) (path string, unlock func(), err erro
 // spaceLogLine: a line of .zone/spaces.log, one JSON object: when (UTC),
 // who ("" for Zonewiki or the host), which space, the entries added, taken
 // out (an entry that couldn't be read as written) and changed (with the
-// role they have now), the title it was given, and that it was ended; or
+// role they have now), the title it was given, and that it was ended or
+// restored; or
 // the users who came into it and left it by a change of the settings, to
 // a group its list names or to who is an admin (logPeopleMoved).
 type spaceLogLine struct {
-	At      string   `json:"at"`
-	By      string   `json:"by"`
-	Space   string   `json:"space"`
-	Added   []string `json:"added,omitempty"`
-	Removed []string `json:"removed,omitempty"`
-	Changed []string `json:"changed,omitempty"`
-	Title   *string  `json:"title,omitempty"`
-	Ended   bool     `json:"ended,omitempty"`
-	CameIn  []string `json:"came_in,omitempty"`
-	Left    []string `json:"left,omitempty"`
+	At       string   `json:"at"`
+	By       string   `json:"by"`
+	Space    string   `json:"space"`
+	Added    []string `json:"added,omitempty"`
+	Removed  []string `json:"removed,omitempty"`
+	Changed  []string `json:"changed,omitempty"`
+	Title    *string  `json:"title,omitempty"`
+	Ended    bool     `json:"ended,omitempty"`
+	Restored bool     `json:"restored,omitempty"`
+	CameIn   []string `json:"came_in,omitempty"`
+	Left     []string `json:"left,omitempty"`
 }
 
 // diff: what the list now, entries, changes of was's.

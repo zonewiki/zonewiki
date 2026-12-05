@@ -315,7 +315,7 @@ func naiveSpaceShown(wk *Wiki, user Asker, name string, pages map[string]int) (S
 		return SpaceShown{}, false
 	}
 	v := SpaceShown{Space: sp, People: naivePlaceSeers(wk, p), Owns: p.OwnedBy(wk, user), In: p.Sees(wk, user),
-		Manages: wk.ManagesSpace(user, name), Pages: pages[name]}
+		Manages: wk.ManagesSpace(user, name), Pages: pages[name], Restores: sp.Ended && wk.RestoresSpace(user, name)}
 	s := wk.Settings()
 	named := map[string]bool{}
 	for n := range s.Users {

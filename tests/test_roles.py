@@ -197,6 +197,7 @@ WRITES = [
     ("POST /spaces/{space}/title", "POST", "/spaces/carols/title", {"data": {"title": "Carol's"}}),
     ("POST /spaces/{space}/leave", "POST", "/spaces/carols/leave", {}),
     ("POST /spaces/{space}/end", "POST", "/spaces/carols/end", {"data": {"pages": "delete"}}),
+    ("POST /spaces/{space}/restore", "POST", "/spaces/carols/restore", {}),
 ]
 
 # Writes that change nothing shared, or are someone else's to check.
