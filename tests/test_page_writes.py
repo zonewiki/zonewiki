@@ -1379,7 +1379,7 @@ class TestUndoAnothersTasks:
         made = head(wiki)
         self.sign_in(client, "alice")
         said = undo(client, door, made, token="alice-token")
-        assert "only who made a task, or an admin, deletes it" in said and t["id"] in all_tasks(wiki)
+        assert "only who made a task, or its space's owners, delete it" in said and t["id"] in all_tasks(wiki)
         self.sign_in(client, "bob")
         assert undo(client, door, made, token="bob-token") is True and t["id"] not in all_tasks(wiki)
 

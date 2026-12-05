@@ -121,7 +121,7 @@ const (
 	msgUndoTaskTooFarBack        message = "Change %s is too far back to undo together with later changes of its tasks: undo it on its own."
 	msgUndoTaskChangedBetween    message = "The task %s was changed between these changes: undoing them would take that along."
 	msgUndoTaskChangedSince      message = "The task %s was changed again since: undoing would take that along."
-	msgUndoTaskWouldDelete       message = "The change made the task %s, and undoing it would delete it: only who made a task, or an admin, deletes it."
+	msgUndoTaskWouldDelete       message = "The change made the task %s, and undoing it would delete it: only who made a task, or its space's owners, delete it."
 	msgUndoTaskListGone          message = "The task %s was in the list #%s, which isn't there any more: undoing would leave it in none."
 	msgUndoTaskNoList            message = "The task %s was in no list: a shared task is always in one, and Undo doesn't put it back so."
 	msgUndoTaskUnshare           message = "The change shared the task %s: a shared task stays shared, others have seen it, and Undo doesn't make it private again."
