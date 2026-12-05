@@ -672,7 +672,8 @@ func (wk *Wiki) spaceListsLeft(user Asker, sp Space, p Place) error {
 // ending, for a space user doesn't write in, said as for one that isn't
 // there, and without a folder: none is made up from the space's name,
 // which the people of the space they go to, who may never have been in
-// it, would read.
+// it, would read; and where the uploads its pages show can't go along
+// (uploadsRefused), before the end's question, as a move's checks refuse.
 func (wk *Wiki) endTarget(user Asker, end *spaceEnd, to, folderText string) error {
 	if !end.place.Sees(wk, user) {
 		return RefuseAs(RefusedReadOnly, msgSpaceEndOutside)
@@ -693,6 +694,15 @@ func (wk *Wiki) endTarget(user Asker, end *spaceEnd, to, folderText string) erro
 		return Refuse(msgSpaceEndNoTarget, to)
 	}
 	if err := wk.folderMoveRefused(user, end.from, folder); err != nil {
+		return err
+	}
+	moved := map[string]string{}
+	for _, p := range wk.SortedPages() {
+		if rest, ok := strings.CutPrefix(p.Slug, end.from+"/"); ok {
+			moved[p.Slug] = folder + "/" + rest
+		}
+	}
+	if err := wk.uploadsRefused(moved); err != nil {
 		return err
 	}
 	end.to, end.toTitle, end.folder = tp, tsp.Title, folder

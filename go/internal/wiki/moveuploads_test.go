@@ -8,6 +8,7 @@ package wiki
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -133,5 +134,25 @@ func TestAMovesCopiesAreStreamedNotHeld(t *testing.T) {
 	}
 	if got, _ := os.ReadFile(filepath.Join(wk.Cfg.Data, "spaces/dev/_assets/f63.bin")); !bytes.Equal(got, append([]byte("f63.bin"), big...)) {
 		t.Errorf("the last copy holds %d bytes", len(got))
+	}
+}
+
+// A space ended into another whose uploads' folder is in the way is
+// refused before the end's question, as a move is.
+func TestAnEndWhoseFilesCantGoIsRefusedBeforeItsQuestion(t *testing.T) {
+	wk := opsWiki(t)
+	writeSpace(t, wk, "shed", "members = alice:owns\n")
+	putFile(t, wk, "spaces/garden/_assets/a.png", []byte("a"))
+	putFile(t, wk, "spaces/garden/beds.md", []byte("# Beds\n\n![a](/spaces/garden/_assets/a.png)\n"))
+	putFile(t, wk, "spaces/shed/_assets", []byte("not a folder"))
+	wk.PagesMu.Lock()
+	defer wk.PagesMu.Unlock()
+	_, err := wk.EndSpaceOp(AsUser("alice"), "garden", SpacePagesMove, "shed", "beds", "")
+	var ask *AskError
+	if errors.As(err, &ask) {
+		t.Errorf("asked first, refused only after the yes: %s", ask.Text())
+	}
+	if pe, ok := RefusalOf(err); !ok || !strings.Contains(pe.Error(), "spaces/shed/_assets is in the way") {
+		t.Errorf("refused with %v", err)
 	}
 }
