@@ -8,81 +8,21 @@ package wiki
 
 import (
 	"path/filepath"
-	"regexp"
 	"strings"
 )
 
-var (
-	editedRE   = regexp.MustCompile(`^(?:Update|Save) \S+$`)
-	createdRE  = regexp.MustCompile(`^Create \S+$`)
-	deletedRE  = regexp.MustCompile(`^Delete \S+$`)
-	renamedRE  = regexp.MustCompile(`^Rename (\S+) to (\S+)$`)
-	promotedRE = regexp.MustCompile(`^Promote (\S+) to (\S+)$`)
-	appendedRE = regexp.MustCompile(`^Append (\S+) to (\S+)$`)
-	restoredRE = regexp.MustCompile(`^Restore \S+ to ([0-9a-f]{7,40})$`)
-	undoneRE   = regexp.MustCompile(`^Undo ([0-9a-f]{7,40}): `)
-	undoneNRE  = regexp.MustCompile(`^Undo (\d+) changes: `)
-)
-
 // VersionLabel: what a commit did to the page, in words: Zonewiki's own commit
-// messages read alike in a list, so they are named by kind; others as written.
+// messages read alike in a list, so they are named by kind (the labels of
+// commitWordings); others as written.
 func VersionLabel(e GitEntry, entries []GitEntry) string {
 	msg := CommitWhat(e.Msg, e.CommitMark)
-	switch {
-	case editedRE.MatchString(msg):
-		return "Edited"
-	case createdRE.MatchString(msg):
-		return "Created"
-	case deletedRE.MatchString(msg):
-		return "Deleted"
-	case msg == "Initial import":
-		return "Imported"
-	}
-	if m := renamedRE.FindStringSubmatch(msg); m != nil {
-		switch e.Path {
-		case m[2] + ".md":
-			return "Renamed from “" + m[1] + "”"
-		case m[1] + ".md":
-			return "Renamed to “" + m[2] + "”" // the old name's last version
+	for _, w := range commitWordings {
+		if w.label == nil {
+			continue
 		}
-		return "Link updated (“" + m[1] + "” renamed)"
-	}
-	if m := promotedRE.FindStringSubmatch(msg); m != nil {
-		switch e.Path {
-		case m[2] + ".md":
-			return "Moved from Notes"
-		case m[1] + ".md":
-			return "Moved to the wiki as “" + m[2] + "”"
+		if m := w.read(msg); m != nil {
+			return w.label(m, e, entries)
 		}
-		return "Link updated (a note moved to the wiki)"
-	}
-	if m := appendedRE.FindStringSubmatch(msg); m != nil {
-		switch e.Path {
-		case m[2] + ".md":
-			return "Note appended"
-		case m[1] + ".md":
-			return "Appended to “" + m[2] + "”"
-		}
-		return "Link updated (a note appended to a page)"
-	}
-	if m := restoredRE.FindStringSubmatch(msg); m != nil {
-		for _, old := range entries {
-			if strings.HasPrefix(old.Sha, m[1]) {
-				return "Restored the version of " + old.Time
-			}
-		}
-		return "Restored an older version"
-	}
-	if m := undoneRE.FindStringSubmatch(msg); m != nil {
-		for _, old := range entries {
-			if strings.HasPrefix(old.Sha, m[1]) {
-				return "Undid the change of " + old.Time
-			}
-		}
-		return "Undid a change"
-	}
-	if m := undoneNRE.FindStringSubmatch(msg); m != nil {
-		return "Undid " + m[1] + " changes"
 	}
 	return msg
 }

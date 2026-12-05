@@ -373,18 +373,6 @@ func mayNameHidden(msg string) bool {
 	return namesKeptDir(msg) || strings.Contains(msg, "#")
 }
 
-// movedInMessage: what a commit says of a page it added where its reader
-// sees, when it deleted one where they don't: it moved in from another
-// space (commitSaid).
-const movedInMessage = "Moved in from another space"
-
-// movedOutMessage: what a commit says of a page (or a folder's pages,
-// with its "/") it took from a place its reader sees, when it added one
-// where they don't (commitSaid).
-func movedOutMessage(what string) string {
-	return "Moved “" + what + "” out of this space"
-}
-
 // commitSaid: what the commit sha, its files split by what user sees of
 // them (split), and whose message is msg, says to user (What a commit
 // says to whom in docs/spec/rendering.md). Who sees every file of it
@@ -472,9 +460,10 @@ func seesWhole(past *pastSeer, sha string, changes []FileChange) bool {
 // paths; "Change tasks" for tasks' files. A phrase of more than one
 // names their number ("Update 3 pages"), a folder's pages moved out the
 // folder. Nothing they see (a commit whose files aren't known): "Change
-// files you don't see". The words are those of Zonewiki's own commit
-// messages ("Update p" reads Edited in a page's history: VersionLabel),
-// each name on one line.
+// files you don't see". The words are entries of Zonewiki's own commit
+// wordings (commitWordings: "Update p" reads Edited in a page's history,
+// a rename's unseen what a reader of one end alone is told), each name on
+// one line.
 func (wk *Wiki) partSaid(sha string, seen []FileChange, rn *renames) string {
 	isPage := func(p string) bool { return strings.HasSuffix(p, ".md") && !IsTaskFile(p) }
 	name := func(p string) string {
@@ -515,7 +504,7 @@ func (wk *Wiki) partSaid(sha string, seen []FileChange, rn *renames) string {
 	for _, p := range gone {
 		switch n, ok := moves[p]; {
 		case ok && isSeen(n):
-			renamed = append(renamed, "Rename "+name(p)+" to "+name(n))
+			renamed = append(renamed, pageRenamed.say(name(p), name(n)))
 		case isPage(p) && ok: // renamed to a page they don't see
 			movedOut = append(movedOut, name(p))
 		default:
@@ -532,41 +521,41 @@ func (wk *Wiki) partSaid(sha string, seen []FileChange, rn *renames) string {
 			created = append(created, p)
 		}
 	}
-	some := func(verb string, paths []string) {
+	some := func(one, many commitWord, paths []string) {
 		switch {
 		case len(paths) == 1:
-			phrases = append(phrases, verb+" "+name(paths[0]))
+			phrases = append(phrases, one.say(name(paths[0])))
 		case len(paths) > 1:
 			what := "pages"
 			if slices.ContainsFunc(paths, func(p string) bool { return !isPage(p) }) {
 				what = "files"
 			}
-			phrases = append(phrases, verb+" "+strconv.Itoa(len(paths))+" "+what)
+			phrases = append(phrases, many.say(strconv.Itoa(len(paths)), what))
 		}
 	}
 	switch {
 	case len(renamed) == 1:
 		phrases = append(phrases, renamed[0])
 	case len(renamed) > 1:
-		phrases = append(phrases, "Move "+strconv.Itoa(len(renamed))+" pages")
+		phrases = append(phrases, pagesMoved.say(strconv.Itoa(len(renamed))))
 	}
 	switch {
 	case len(movedOut) == 1:
-		phrases = append(phrases, movedOutMessage(movedOut[0]))
+		phrases = append(phrases, pageRenamed.unseen[1].say(movedOut[0]))
 	case len(movedOut) > 1:
-		phrases = append(phrases, movedOutMessage(commonFolder(movedOut)))
+		phrases = append(phrases, pageRenamed.unseen[1].say(commonFolder(movedOut)))
 	}
 	if movedIn {
-		phrases = append(phrases, movedInMessage)
+		phrases = append(phrases, pageRenamed.unseen[0].say())
 	}
-	some("Delete", deleted)
-	some("Create", created)
-	some("Update", changed)
+	some(pageDeleted, someDeleted, deleted)
+	some(pageCreated, someCreated, created)
+	some(pageUpdated, someUpdated, changed)
 	if tasks {
-		phrases = append(phrases, "Change tasks")
+		phrases = append(phrases, tasksChanged.say())
 	}
 	if len(phrases) == 0 {
-		return "Change files you don't see"
+		return noneSeen.say()
 	}
 	return strings.Join(phrases, "; ")
 }
@@ -902,7 +891,7 @@ func UndoneSays(u *undone) string {
 // alone, so no words of a link are said there.
 func (wk *Wiki) UndoneSaid(user Asker, sha string) string {
 	full, what, ok := wk.CommitOf(strings.ToLower(strings.TrimSpace(sha)))
-	if !ok || !strings.HasPrefix(what, "Undo ") {
+	if !ok || !changeUndone.startsLike(what) {
 		return ""
 	}
 	a, err := wk.undoAsked(user, []string{full})

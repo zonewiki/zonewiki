@@ -1,0 +1,130 @@
+package wiki
+
+import (
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"slices"
+	"strconv"
+	"strings"
+	"testing"
+)
+
+// sampleSlots: a value of each kind of slot, as a writer fills it.
+var sampleSlots = map[slot]string{
+	aName:   "notes/plan",
+	aPhrase: "recipes/",
+	aSha:    "abc1234",
+	aCount:  "3",
+	aKind:   "pages",
+	aText:   "Update notes/plan",
+}
+
+// TestEveryCommitWordingReadsBack: every entry, written with sample
+// slots, is read back by itself with the same slots, and by no other
+// entry, so what writes a subject and what reads it agree.
+func TestEveryCommitWordingReadsBack(t *testing.T) {
+	for _, w := range commitWordings {
+		var slots []string
+		for _, s := range w.slots {
+			slots = append(slots, sampleSlots[s])
+		}
+		subject := w.say(slots...)
+		if got := w.read(subject); !slices.Equal(got, slots) {
+			t.Errorf("%q reads back as %q, want %q", subject, got, slots)
+		}
+		for _, other := range commitWordings {
+			if other.words != w.words && other.read(subject) != nil {
+				t.Errorf("%q is read by %q too", subject, other.words)
+			}
+		}
+	}
+}
+
+// TestEveryCommitWordingIsInTheTable: each entry made in commitwords.go
+// is one of commitWordings, once.
+func TestEveryCommitWordingIsInTheTable(t *testing.T) {
+	f, err := parser.ParseFile(token.NewFileSet(), "commitwords.go", nil, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	made := 0
+	ast.Inspect(f, func(n ast.Node) bool {
+		if c, ok := n.(*ast.CallExpr); ok {
+			if id, ok := c.Fun.(*ast.Ident); ok && id.Name == "commitWords" {
+				made++
+			}
+		}
+		return true
+	})
+	seen := map[string]bool{}
+	for _, w := range commitWordings {
+		if seen[w.words] {
+			t.Errorf("%q is in commitWordings twice", w.words)
+		}
+		seen[w.words] = true
+	}
+	if made != len(seen) {
+		t.Errorf("commitwords.go makes %d entries, commitWordings holds %d", made, len(seen))
+	}
+}
+
+// TestCommitsAreReadOnlyThroughTheTable: the readers of commit subjects
+// (a page's history, Changes) have no pattern of their own: no regular
+// expression, and no text that begins as an entry's words do.
+func TestCommitsAreReadOnlyThroughTheTable(t *testing.T) {
+	for _, file := range []string{"versions.go", "changes.go"} {
+		f, err := parser.ParseFile(token.NewFileSet(), file, nil, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, imp := range f.Imports {
+			if imp.Path.Value == `"regexp"` {
+				t.Errorf("%s reads with regexp: a commit wording goes in commitwords.go", file)
+			}
+		}
+		ast.Inspect(f, func(n ast.Node) bool {
+			lit, ok := n.(*ast.BasicLit)
+			if !ok || lit.Kind != token.STRING {
+				return true
+			}
+			s, _ := strconv.Unquote(lit.Value)
+			for _, w := range commitWordings {
+				if start := strings.Split(w.words, "%s")[0]; len(start) > 4 && strings.HasPrefix(s, start) {
+					t.Errorf("%s spells %q, the words of the entry %q: say or read it", file, s, w.words)
+				}
+			}
+			return true
+		})
+	}
+}
+
+// TestOldSubjectsReadAsBefore: subjects written by earlier versions of
+// Zonewiki (the Python one's "Initial import", the wordings unchanged
+// since 2026-10-26, the undos since 2026-11-18) read in a page's history
+// as they always did.
+func TestOldSubjectsReadAsBefore(t *testing.T) {
+	entries := []GitEntry{{Sha: "abc1234ffff", Time: "2026-11-01 10:00", Path: "notes/b.md"}}
+	for subject, want := range map[string]string{
+		"Initial import":                     "Imported",
+		"Save notes/b":                       "Edited",
+		"Update notes/b":                     "Edited",
+		"Update how to quit":                 "Update how to quit",
+		"Create notes/b":                     "Created",
+		"Delete notes/b":                     "Deleted",
+		"Rename notes/a to notes/b":          "Renamed from “notes/a”",
+		"Rename notes/b to notes/c":          "Renamed to “notes/c”",
+		"Rename notes/x to notes/y":          "Link updated (“notes/x” renamed)",
+		"Promote 2026-10-01_idea to notes/b": "Moved from Notes",
+		"Append 2026-10-01_idea to notes/b":  "Note appended",
+		"Restore notes/b to abc1234":         "Restored the version of 2026-11-01 10:00",
+		"Restore notes/b to def5678":         "Restored an older version",
+		"Undo abc1234: Update notes/b":       "Undid the change of 2026-11-01 10:00",
+		"Undo 2 changes: abc1234 def5678":    "Undid 2 changes",
+		"Save 3 files in spaces/dev":         "Save 3 files in spaces/dev",
+	} {
+		if got := VersionLabel(GitEntry{Msg: subject, Path: "notes/b.md"}, entries); got != want {
+			t.Errorf("%q reads %q, want %q", subject, got, want)
+		}
+	}
+}
