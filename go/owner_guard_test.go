@@ -19,7 +19,7 @@ import (
 // Whose tasks and lists are is a type, taskmodel.Owner, which alone knows
 // how an owner is written (internal/taskmodel/owner.go: "" the shared one,
 // a user's name, "@<group>" a group's). Everywhere else an owner is made by
-// its constructors (SharedOwner, UserOwner, GroupOwner, ParseOwner for one
+// its constructors (SharedOwner, UserOwner, SpaceOwner, ParseOwner for one
 // read from text) and asked by its methods (Shared, User, Group, Personal,
 // Private), so a new kind of owner, or another way to write one, changes
 // that file and no other. Owner is a string underneath (its text is a map's
@@ -40,7 +40,7 @@ import (
 //   - an owner indexed, sliced, ranged over, measured (len), added to (+,
 //     +=) or spread into an append (append(b, o...));
 //   - text put together with + (UserOwner("@" + g)), or a constant that
-//     starts with "@", handed to UserOwner, GroupOwner or ParseOwner;
+//     starts with "@", handed to UserOwner, SpaceOwner or ParseOwner;
 //   - the helpers an owner was read by before it was a type (GroupOf,
 //     privateOwner), by their names.
 //
@@ -79,7 +79,7 @@ func TestAnOwnerIsAskedNotSpelled(t *testing.T) {
 		b, isBuiltin := s.info.Uses[id].(*types.Builtin)
 		return ok && isBuiltin && b.Name() == name
 	}
-	isMaker := func(fun ast.Expr) bool { // taskmodel.UserOwner, GroupOwner, ParseOwner
+	isMaker := func(fun ast.Expr) bool { // taskmodel.UserOwner, SpaceOwner, ParseOwner
 		var id *ast.Ident
 		switch f := ast.Unparen(fun).(type) {
 		case *ast.Ident:
@@ -87,7 +87,7 @@ func TestAnOwnerIsAskedNotSpelled(t *testing.T) {
 		case *ast.SelectorExpr:
 			id = f.Sel
 		}
-		return id != nil && slices.ContainsFunc([]string{"UserOwner", "GroupOwner", "ParseOwner"}, func(name string) bool {
+		return id != nil && slices.ContainsFunc([]string{"UserOwner", "SpaceOwner", "ParseOwner"}, func(name string) bool {
 			return s.info.Uses[id] != nil && s.info.Uses[id] == model.Scope().Lookup(name)
 		})
 	}
@@ -147,7 +147,7 @@ func TestAnOwnerIsAskedNotSpelled(t *testing.T) {
 		return false
 	})
 	holdTo(t, ownerFile, found, map[string]int{}, "an owner treated as text (converted to or from a string, compared with one, taken apart or put together)",
-		"Make an owner with taskmodel.SharedOwner, UserOwner(name), GroupOwner(group), or ParseOwner(text) for one read from text, "+
+		"Make an owner with taskmodel.SharedOwner, UserOwner(name), SpaceOwner(group), or ParseOwner(text) for one read from text, "+
 			"and ask it: Shared(), User(), Group(), Personal(), Private(); compare two owners with ==. Write one with String() only where text is "+
 			"wanted (a key, a message). Who sees an owner's tasks is OwnerPlace(owner)'s to say, in go/internal/wiki/place.go. "+
 			"What no method answers yet becomes a method of Owner in internal/taskmodel/owner.go.")

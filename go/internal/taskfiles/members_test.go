@@ -21,7 +21,7 @@ func groupsStore(t *testing.T) *fixture {
 		}
 		return nil
 	}
-	ops := taskmodel.GroupOwner("ops")
+	ops := taskmodel.SpaceOwner("ops")
 	f.Lock()
 	if _, err := f.WriteListsLocked(asker.User("alice"), "", &Registry{Lists: []*List{{Name: "team"}}}); err != nil {
 		t.Fatal(err)
@@ -67,7 +67,7 @@ func TestAGroupsTasksAreKeptInItsFolder(t *testing.T) {
 	if got := f.ids(t, "spaces/ops/_tasks/lists/hiring/closed-2026-03.json"); !slices.Equal(got, []string{"h3"}) {
 		t.Errorf("its archive: %v", got)
 	}
-	if got := f.ReadLists(taskmodel.GroupOwner("ops")).Find("hiring"); got == nil || got.Owner != "@ops" {
+	if got := f.ReadLists(taskmodel.SpaceOwner("ops")).Find("hiring"); got == nil || got.Owner != "@ops" {
 		t.Errorf("read back: %+v", got)
 	}
 }

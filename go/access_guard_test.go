@@ -49,7 +49,7 @@ import (
 //   - a place's folder, or a path, taken apart as text
 //     (strings.HasPrefix(p.Folder(), …)), or asked which folder of them all
 //     it is in to tell a group's from a user's (NotYours and NotYoursFolder
-//     choose their words by InGroupFolder);
+//     choose their words by InSpaceFolder);
 //   - an owner read as a place's kind (Owner.Group, Owner.Personal,
 //     Task.Private, ListInfo.Group), which TestAnOwnerIsAskedNotSpelled
 //     holds to asking the owner;
@@ -176,9 +176,9 @@ func TestAWriteIsAskedWithItsOwnPlace(t *testing.T) {
 }
 
 // Where the users' and the groups' folders are is place.go's to say: a
-// place's folder (Place.Folder, UserFolder, GroupFolder, SpaceFolder,
+// place's folder (Place.Folder, UserFolder, SpaceFolder,
 // OwnerFolder; PrivateFolder, an asker's own, is made of UserFolder),
-// whether a path is in a user's or a group's (InUserFolder, InGroupFolder),
+// whether a path is in a user's or a group's (InUserFolder, InSpaceFolder),
 // whose a path is (PlaceOf), and every pattern that spells such a path. A
 // path put together elsewhere from SpacesDir, in access.go and membership.go
 // too, is a second copy of the rule. Counted: SpacesDir, keptDirs,
@@ -234,8 +234,8 @@ func TestTheKeptFoldersAreBuiltInOnePlace(t *testing.T) {
 		return false
 	})
 	holdTo(t, placeFile, found, map[string]int{}, "SpacesDir, keptDirs or closedDirs (or a path spelled out), from which a kept folder is put together",
-		"Ask place.go: PlaceOf(path) for whose a path is, Place.Folder(), PrivateFolder(user), UserFolder(name), GroupFolder(group), "+
-			"SpaceFolder(name) or OwnerFolder(owner) for where a place keeps its pages, InUserFolder or InGroupFolder for whether a path is in one; "+
+		"Ask place.go: PlaceOf(path) for whose a path is, Place.Folder(), PrivateFolder(user), UserFolder(name), "+
+			"SpaceFolder(name) or OwnerFolder(owner) for where a place keeps its pages, InUserFolder or InSpaceFolder for whether a path is in one; "+
 			"a pattern that spells such a path goes in place.go, beside privateNameRE. What is missing is a function in place.go, beside them.")
 
 	today := map[string]int{
@@ -248,8 +248,8 @@ func TestTheKeptFoldersAreBuiltInOnePlace(t *testing.T) {
 	}
 	found = s.outside(accessFiles, func(n ast.Node) bool { return s.named(n, "SpacesFolder") })
 	holdTo(t, accessFiles, found, today, "SpacesFolder(), the name of the folder of them all",
-		"Name or list that folder whole only: a place's folder is UserFolder(name), GroupFolder(group) or SpaceFolder(name), "+
-			"whether a path is in one InUserFolder or InGroupFolder, never this with a name joined to it or compared with a part of a path.")
+		"Name or list that folder whole only: a place's folder is UserFolder(name) or SpaceFolder(name), "+
+			"whether a path is in one InUserFolder or InSpaceFolder, never this with a name joined to it or compared with a part of a path.")
 }
 
 // Which kind a place is (a user's, a group's, everyone's, no one's, a
@@ -681,7 +681,7 @@ func (s *source) of(n ast.Node, typ string, names ...string) bool {
 	}
 	if id, ok := sel.X.(*ast.Ident); ok {
 		if _, imported := s.info.Uses[id].(*types.PkgName); imported {
-			return false // another package's name: taskmodel.GroupOwner
+			return false // another package's name: taskmodel.SpaceOwner
 		}
 	}
 	return true

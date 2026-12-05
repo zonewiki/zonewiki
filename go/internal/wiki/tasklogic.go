@@ -113,7 +113,7 @@ func (wk *Wiki) PlaceSnapshot(user Asker, t *Task, snap JSONObj, lists map[strin
 	case private:
 		home = own
 	case space != "" && space != mainSpaceFile:
-		home = taskmodel.GroupOwner(space)
+		home = taskmodel.SpaceOwner(space)
 	}
 	owner, name, named := addressedList(ref, home, own)
 	place := home

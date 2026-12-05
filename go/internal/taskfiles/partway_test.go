@@ -17,8 +17,8 @@ import (
 // The spaces of the cases below: the main space's, alice's own, garden's
 // and yard's tasks.
 var (
-	garden = taskmodel.GroupOwner("garden")
-	yard   = taskmodel.GroupOwner("yard")
+	garden = taskmodel.SpaceOwner("garden")
+	yard   = taskmodel.SpaceOwner("yard")
 	mine   = taskmodel.UserOwner("alice")
 )
 

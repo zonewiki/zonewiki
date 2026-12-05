@@ -136,7 +136,7 @@ func addressedList(ref string, home, own Owner) (Owner, string, bool) {
 	case a.Space == addressPrivate:
 		return own, a.Name, own.Personal()
 	}
-	return taskmodel.GroupOwner(a.Space), a.Name, true
+	return taskmodel.SpaceOwner(a.Space), a.Name, true
 }
 
 // TaskLinkObj is a TaskLink as a task, for TaskListRef.

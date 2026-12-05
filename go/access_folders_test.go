@@ -11,8 +11,8 @@ import (
 )
 
 // Where the users' and the groups' folders are is asked of place.go
-// (UserFolder, GroupFolder, SpaceFolder, SpacesFolder, InUserFolder,
-// InGroupFolder, OwnerFolder, FolderOwner, its patterns): the paths,
+// (UserFolder, SpaceFolder, SpacesFolder, InUserFolder,
+// InSpaceFolder, OwnerFolder, FolderOwner, its patterns): the paths,
 // patterns and words built from its answers are pinned here as they are
 // spelled, each with every case that could tell two ways of building them
 // apart.

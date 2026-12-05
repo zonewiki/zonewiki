@@ -393,7 +393,7 @@ func (wk *Wiki) OwnsTasksAt(user Asker, p Place) bool {
 func (wk *Wiki) NewListSpaces(user Asker) []string {
 	var out []string
 	for _, g := range wk.SpacesFor(user) {
-		if wk.MayPutAt(user, taskmodel.GroupOwner(g)) == nil {
+		if wk.MayPutAt(user, taskmodel.SpaceOwner(g)) == nil {
 			out = append(out, g)
 		}
 	}

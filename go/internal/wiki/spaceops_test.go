@@ -137,7 +137,7 @@ func TestASpacesNameIsTakenForGood(t *testing.T) {
 		},
 		"a list of it followed": func(t *testing.T, wk *Wiki) {
 			wk.changeWatches("frank", func(w *Watched) bool {
-				w.Lists = map[string]string{ListFollowKey(taskmodel.GroupOwner("garden2"), "todo"): "2026-01-01T00:00"}
+				w.Lists = map[string]string{ListFollowKey(taskmodel.SpaceOwner("garden2"), "todo"): "2026-01-01T00:00"}
 				return true
 			})
 		},
@@ -590,9 +590,9 @@ func TestAnEndMovesItsPagesToASpaceTheAskerWritesIn(t *testing.T) {
 func TestASpaceWithListsEndsOnceThereAreNone(t *testing.T) {
 	t.Parallel()
 	wk := opsWiki(t)
-	r := wk.TaskFiles.ReadLists(taskmodel.GroupOwner("garden"))
+	r := wk.TaskFiles.ReadLists(taskmodel.SpaceOwner("garden"))
 	r.Lists = append(r.Lists, &taskfiles.List{Name: "chores"})
-	if _, err := wk.TaskFiles.WriteListsOf(taskmodel.GroupOwner("garden"), r); err != nil {
+	if _, err := wk.TaskFiles.WriteListsOf(taskmodel.SpaceOwner("garden"), r); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := endIt(t, wk, AsUser("alice"), "garden", SpacePagesDelete, "", ""); err == nil || !strings.Contains(err.Error(), "#chores") {

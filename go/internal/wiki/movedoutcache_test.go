@@ -77,7 +77,7 @@ func TestAViewOfAListParsesMovedOutOnce(t *testing.T) {
 func TestRemoveAllIMay(t *testing.T) {
 	t.Parallel()
 	wk := taskMoveWiki(t)
-	garden := taskmodel.GroupOwner("garden")
+	garden := taskmodel.SpaceOwner("garden")
 	if _, err := wk.CreateListOp(AsUser("alice"), "rows", false, false, "garden", ""); err != nil {
 		t.Fatal(err)
 	}

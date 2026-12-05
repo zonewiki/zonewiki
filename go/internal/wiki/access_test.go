@@ -696,9 +696,9 @@ func TestATildeIsOnlyAUsersFolders(t *testing.T) {
 			t.Errorf("%q is a group's or a user's name", name)
 		}
 	}
-	if wiki.UserFolder("alice") == wiki.GroupFolder("alice") || !wiki.InUserFolder(wiki.UserFolder("alice")) || wiki.InUserFolder(wiki.GroupFolder("alice")) ||
-		!wiki.InGroupFolder(wiki.GroupFolder("alice")) || wiki.InGroupFolder(wiki.UserFolder("alice")) {
-		t.Errorf("a user's folder %s and a group's %s of the same name", wiki.UserFolder("alice"), wiki.GroupFolder("alice"))
+	if wiki.UserFolder("alice") == wiki.SpaceFolder("alice") || !wiki.InUserFolder(wiki.UserFolder("alice")) || wiki.InUserFolder(wiki.SpaceFolder("alice")) ||
+		!wiki.InSpaceFolder(wiki.SpaceFolder("alice")) || wiki.InSpaceFolder(wiki.UserFolder("alice")) {
+		t.Errorf("a user's folder %s and a group's %s of the same name", wiki.UserFolder("alice"), wiki.SpaceFolder("alice"))
 	}
 	if mdtext.ToSlug(wiki.UserFolder("alice")+"/My Notes") != wiki.UserFolder("alice")+"/my-notes" {
 		t.Error("mdtext.ToSlug and UserFolder spell a user's folder apart")
@@ -899,7 +899,7 @@ func TestAGroupsEndAndRenameLeaveTheConnectionsAsTheyAre(t *testing.T) {
 		t.Fatal(err)
 	}
 	wk.ReloadSettings()
-	dev, _ := wk.PlaceAt(wiki.GroupFolder("dev"))
+	dev, _ := wk.PlaceAt(wiki.SpaceFolder("dev"))
 	if !wk.Settings().MemberOf("alice", "dev") || dev.Sees(wk, alice) {
 		t.Error("alice, in the new group dev, is in the space dev by its name alone")
 	}

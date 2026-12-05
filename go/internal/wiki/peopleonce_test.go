@@ -202,7 +202,7 @@ func peopleAnswers(wk *Wiki, naive bool) string {
 		}
 	}
 	for _, n := range append(s.spaces.names(), "nosuch") {
-		l := ListInfo{Name: "l", Owner: taskmodel.GroupOwner(n)}
+		l := ListInfo{Name: "l", Owner: taskmodel.SpaceOwner(n)}
 		members := wk.ListMembers(l)
 		if naive {
 			members = naiveListMembers(wk, l)

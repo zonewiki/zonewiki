@@ -249,7 +249,7 @@ func TestAListMovedWholeIsOneEntry(t *testing.T) {
 	if !ok || l.Params.Get("limit") != "3" {
 		t.Errorf("the list made again: %+v (there: %v)", l, ok)
 	}
-	reg, err := wk.TaskFiles.ReadListsStrict(taskmodel.GroupOwner("garden"))
+	reg, err := wk.TaskFiles.ReadListsStrict(taskmodel.SpaceOwner("garden"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -272,7 +272,7 @@ func TestARestoreCopiesTheFilesBackFromTheHistory(t *testing.T) {
 	wk.Cfg.GitEnabled = true
 	wk.GitSetup()
 	task := newTestTask(t, wk, "bob", "Sow", false, "list", "garden/beds")
-	rel := TaskFilesFolder(taskmodel.GroupOwner("garden"), task.ID) + "/_assets/plan.txt"
+	rel := TaskFilesFolder(taskmodel.SpaceOwner("garden"), task.ID) + "/_assets/plan.txt"
 	commitFiles(t, wk, "Upload", map[string]string{rel: "rows of three"})
 	data := JSONObj{}
 	data.Set("description", "See /_tasks/files/"+task.ID+"/_assets/plan.txt")
@@ -289,7 +289,7 @@ func TestARestoreCopiesTheFilesBackFromTheHistory(t *testing.T) {
 		t.Fatalf("restored %d: %v", len(restored), err)
 	}
 	r := restored[0]
-	got, err := os.ReadFile(filepath.Join(wk.Cfg.Data, filepath.FromSlash(TaskFilesFolder(taskmodel.GroupOwner("garden"), r.ID)), "_assets", "plan.txt"))
+	got, err := os.ReadFile(filepath.Join(wk.Cfg.Data, filepath.FromSlash(TaskFilesFolder(taskmodel.SpaceOwner("garden"), r.ID)), "_assets", "plan.txt"))
 	if err != nil || string(got) != "rows of three" {
 		t.Errorf("the restored task's file: %q %v", got, err)
 	}
@@ -312,7 +312,7 @@ func TestARestoreBringsTheFilesAsTheyWereAtTheMove(t *testing.T) {
 	wk := taskMoveWiki(t)
 	wk.Cfg.GitEnabled = true
 	wk.GitSetup()
-	garden, yard := taskmodel.GroupOwner("garden"), taskmodel.GroupOwner("yard")
+	garden, yard := taskmodel.SpaceOwner("garden"), taskmodel.SpaceOwner("yard")
 	task := newTestTask(t, wk, "bob", "Sow", false, "list", "garden/beds")
 	commitFiles(t, wk, "Upload", map[string]string{TaskFilesFolder(garden, task.ID) + "/_assets/plan.txt": "rows of three"})
 	moveWithYes(t, wk, "alice", task.ID, "yard/plots")
@@ -455,7 +455,7 @@ func blockList(t *testing.T, wk *Wiki, owner Owner, list string) {
 // nothing out. An open task, a closed one, a list moved whole.
 func TestAMoveWhoseTargetFailsLosesNoTask(t *testing.T) {
 	t.Parallel()
-	garden := taskmodel.GroupOwner("garden")
+	garden := taskmodel.SpaceOwner("garden")
 	for _, c := range []struct {
 		name   string
 		closed bool
@@ -690,7 +690,7 @@ func inNoFile(wk *Wiki, id string) bool {
 // write, where every space both gains and loses one.
 func TestAWriteThatFailsPartWayLosesNoTask(t *testing.T) {
 	t.Parallel()
-	garden := taskmodel.GroupOwner("garden")
+	garden := taskmodel.SpaceOwner("garden")
 	t.Run("an archived task", func(t *testing.T) {
 		wk := taskMoveWiki(t)
 		task := newTestTask(t, wk, "alice", "Sow", false, "list", "board")

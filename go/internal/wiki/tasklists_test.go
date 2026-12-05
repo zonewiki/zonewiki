@@ -704,7 +704,7 @@ func TestAMadeSpacesListsAreNamedOnlyToWhoSeesThem(t *testing.T) {
 		t.Fatal(err)
 	}
 	lists := &taskfiles.Registry{Lists: []*taskfiles.List{{Name: "lonelist", Settings: map[string]string{}}}}
-	if _, err := wk.TaskFiles.WriteListsOf(taskmodel.GroupOwner("lone"), lists); err != nil {
+	if _, err := wk.TaskFiles.WriteListsOf(taskmodel.SpaceOwner("lone"), lists); err != nil {
 		t.Fatal(err)
 	}
 	msg := "Add a task to #secretplan"
@@ -767,7 +767,7 @@ func TestAMadeSpacesListNamesTakeInANewSpace(t *testing.T) {
 	if err := os.Remove(filepath.Join(folder, "temp")); err != nil {
 		t.Fatal(err)
 	}
-	reg := wk.TaskFiles.ListsPath(taskmodel.GroupOwner("frsh"))
+	reg := wk.TaskFiles.ListsPath(taskmodel.SpaceOwner("frsh"))
 	if err := os.MkdirAll(filepath.Dir(reg), 0o777); err != nil {
 		t.Fatal(err)
 	}

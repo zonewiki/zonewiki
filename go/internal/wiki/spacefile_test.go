@@ -291,7 +291,7 @@ func TestNoFolderOfAKeptWordIsASpace(t *testing.T) {
 		if p := wk.PlaceOf("spaces/" + name + "/x"); p.Sees(wk, AsUser("alice")) || p.ForMembers() {
 			t.Errorf("spaces/%s/ is %+v", name, p)
 		}
-		if wk.OwnerPlace(taskmodel.GroupOwner(name)).Sees(wk, AsUser("alice")) {
+		if wk.OwnerPlace(taskmodel.SpaceOwner(name)).Sees(wk, AsUser("alice")) {
 			t.Errorf("@%s's lists are seen", name)
 		}
 	}
@@ -320,7 +320,7 @@ func TestTheSpacesOfAnAskerComeFromTheLists(t *testing.T) {
 	if got := strings.Join(wk.PlaceSeers(spacePlace("recipes")), " "); got != "bob frank" {
 		t.Errorf("recipes' people: %q", got)
 	}
-	l := ListInfo{Name: "dinners", Owner: taskmodel.GroupOwner("recipes")}
+	l := ListInfo{Name: "dinners", Owner: taskmodel.SpaceOwner("recipes")}
 	if !wk.CanSeeList(AsUser("frank"), l) || wk.CanSeeList(AsUser("alice"), l) || !slices.Equal(wk.ListMembers(l), []string{"bob", "frank"}) {
 		t.Error("recipes' list is not its people's")
 	}

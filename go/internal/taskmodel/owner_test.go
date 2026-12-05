@@ -21,9 +21,9 @@ func TestOwnerConstructors(t *testing.T) {
 		{SharedOwner, ""},
 		{UserOwner("alice"), "alice"},
 		{UserOwner(""), ""}, // no user: the shared owner
-		{GroupOwner("dev"), "@dev"},
-		{GroupOwner(""), "@"}, // no group: "@", which names none
-		{GroupOwner("@x"), "@@x"},
+		{SpaceOwner("dev"), "@dev"},
+		{SpaceOwner(""), "@"}, // no group: "@", which names none
+		{SpaceOwner("@x"), "@@x"},
 	} {
 		if c.o.String() != c.text {
 			t.Errorf("%q: written %q", c.text, c.o.String())
@@ -133,7 +133,7 @@ func TestOwnersOrderAsTheirText(t *testing.T) {
 	if b, _ := json.Marshal(map[Owner][]Owner{"@dev": {"", "alice"}}); string(b) != `{"@dev":["","alice"]}` {
 		t.Errorf("in JSON: %s", b)
 	}
-	if UserOwner("dev") == GroupOwner("dev") || GroupOwner("dev") != ParseOwner("@dev") {
+	if UserOwner("dev") == SpaceOwner("dev") || SpaceOwner("dev") != ParseOwner("@dev") {
 		t.Error("owners compare otherwise than their text")
 	}
 }

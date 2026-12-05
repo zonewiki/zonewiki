@@ -20,10 +20,10 @@
 // code no place's folder is put together outside this file, and a path into
 // one starts from the folder this file gives (the templates' texts and the
 // browser's code spell the names themselves). Elsewhere code asks for a
-// place's folder (Place.Folder, UserFolder, GroupFolder, SpaceFolder,
+// place's folder (Place.Folder, UserFolder, SpaceFolder,
 // OwnerFolder for the task store; PrivateFolder in membership.go for an
 // asker's own), whether a path is in a user's or a group's folder
-// (InUserFolder, InGroupFolder), and for the name of the folder of them all
+// (InUserFolder, InSpaceFolder), and for the name of the folder of them all
 // where it lists it or names it in a message (SpacesFolder); the patterns
 // that spell such a path in a text are here too. The routes are spelled
 // where they are registered (/private, /groups/{group}, the uploads'), not
@@ -123,9 +123,9 @@ var FormerUploadRE = regexp.MustCompile(`(^|[^\p{L}\p{N}\p{M}_./~%-])/(` + strin
 // (spaces), no place itself: what lies in it outside such a folder is no
 // one's (PlaceOf). For what takes that folder as a whole: lists it (what is
 // in it, what lies uncommitted there), compares with it, or names it in a
-// message or a log line. A place's own folder is UserFolder, GroupFolder
-// or SpaceFolder, never this with a name joined to it, and whether a path
-// is in one is InUserFolder or InGroupFolder, never this compared with a
+// message or a log line. A place's own folder is UserFolder or
+// SpaceFolder, never this with a name joined to it, and whether a path
+// is in one is InUserFolder or InSpaceFolder, never this compared with a
 // part of it.
 func SpacesFolder() string { return SpacesDir }
 
@@ -133,7 +133,7 @@ func SpacesFolder() string { return SpacesDir }
 // one's place, whose watch lists only what its user sees below it.
 func spacesFolderKey(key string) bool { return strings.EqualFold(key, SpacesDir+"/") }
 
-// InUserFolder, InGroupFolder: the path p (slash-separated, relative to the
+// InUserFolder, InSpaceFolder: the path p (slash-separated, relative to the
 // wiki) is in a user's folder ("spaces/~alice/x", "spaces/~alice"), or in a
 // group's ("spaces/dev/x"): its first name is spaces, as spelled, and its
 // second starts with "~", or is there and doesn't. Not whose it is
@@ -144,8 +144,9 @@ func InUserFolder(p string) bool {
 	return dir == SpacesDir && strings.HasPrefix(rest, userMark)
 }
 
-// InGroupFolder: p is in a group's folder, as InUserFolder says of a user's.
-func InGroupFolder(p string) bool {
+// InSpaceFolder: p is in a made space's folder, as InUserFolder says of a
+// user's.
+func InSpaceFolder(p string) bool {
 	dir, rest, _ := strings.Cut(p, "/")
 	return dir == SpacesDir && rest != "" && !strings.HasPrefix(rest, userMark)
 }
@@ -497,7 +498,7 @@ func FormerPathNow(rel string) (string, bool) {
 	case asciiLower(dir) == closedPrivate && UserNameRE.MatchString(name):
 		return UserFolder(name) + "/" + after, true
 	case asciiLower(dir) == closedGroups && GroupNameRE.MatchString(name):
-		return GroupFolder(name) + "/" + after, true
+		return SpaceFolder(name) + "/" + after, true
 	}
 	return "", false
 }
@@ -524,15 +525,15 @@ func (wk *Wiki) inFormerFolders(rel string) bool {
 	return found && slices.ContainsFunc(closedDirs, func(c string) bool { return strings.EqualFold(dir, c) })
 }
 
-// UserFolders, GroupFolders: every folder the history may hold the user's
+// UserFolders, SpaceFolders: every folder the history may hold the user's
 // (or the group's) pages in under the name: its folder in spaces/, and the
 // one before spaces/ (private/<name>, groups/<name>), whose history is its
 // too (HistoryPlaceOf). For what asks whether a name left a history.
 func UserFolders(name string) []string { return []string{UserFolder(name), closedPrivate + "/" + name} }
 
-// GroupFolders: the group's, as UserFolders the user's.
-func GroupFolders(group string) []string {
-	return []string{GroupFolder(group), closedGroups + "/" + group}
+// SpaceFolders: a made space's, as UserFolders the user's.
+func SpaceFolders(group string) []string {
+	return []string{SpaceFolder(group), closedGroups + "/" + group}
 }
 
 // PlaceAt: the place whose folder (Place.Folder) is folder, exactly as it
@@ -550,12 +551,12 @@ func (wk *Wiki) PlaceAt(folder string) (Place, bool) {
 }
 
 // GroupPlace: the place of the group named group, as a route, a form or a
-// tool names it: its folder's (PlaceAt of GroupFolder), when that is a
+// tool names it: its folder's (PlaceAt of SpaceFolder), when that is a
 // group's place. ok false for any other name, and the place no one's: a
 // name no group can have, and above all a user's folder ("~alice", whose
-// GroupFolder is spaces/~alice, hers), which is never a group's.
+// SpaceFolder is spaces/~alice, hers), which is never a group's.
 func (wk *Wiki) GroupPlace(group string) (Place, bool) {
-	if p, ok := wk.PlaceAt(GroupFolder(group)); ok && p.Kind == OfSpace {
+	if p, ok := wk.PlaceAt(SpaceFolder(group)); ok && p.Kind == OfSpace {
 		return p, true
 	}
 	return Place{}, false
@@ -604,7 +605,7 @@ func (p Place) tasksOwner() (Owner, bool) {
 	case OfUser:
 		return taskmodel.UserOwner(p.User()), true
 	case OfSpace:
-		return taskmodel.GroupOwner(p.Group()), true
+		return taskmodel.SpaceOwner(p.Group()), true
 	}
 	return taskmodel.SharedOwner, false
 }
@@ -671,15 +672,15 @@ func (p Place) Folder() string {
 	case OfUser:
 		return UserFolder(p.Name)
 	case OfSpace:
-		return GroupFolder(p.Name)
+		return SpaceFolder(p.Name)
 	case ofTask:
 		return TaskFilesDir + "/" + p.Name
 	}
 	return ""
 }
 
-// UserFolder, GroupFolder: the folder the user name's private pages are
-// kept in ("spaces/~alice"), and the one the group's are ("spaces/dev"), by
+// UserFolder: the folder the user name's private pages are kept in
+// ("spaces/~alice"), as SpaceFolder is a made space's ("spaces/dev"), by
 // the name alone: for where such a folder is (a user who was removed, a
 // group that is being renamed or ended, a page to be filed there), with
 // users or without, the name unchecked. A folder, not a place: whose what
@@ -687,10 +688,6 @@ func (p Place) Folder() string {
 // folder no group can be named as, or of no user; everyone's without
 // users). PrivateFolder(user) is the asker's own, where they have one.
 func UserFolder(name string) string { return SpaceFolder(userMark + name) }
-
-// GroupFolder: the folder a group's pages are kept in, as UserFolder is a
-// user's.
-func GroupFolder(group string) string { return SpaceFolder(group) }
 
 // SpaceFolder: the folder in spaces/ of the name it has there, as a route
 // or a link names it: a user's with its "~" ("~alice"), a group's as its
@@ -720,7 +717,7 @@ func (wk *Wiki) OwnerPlace(owner Owner) Place {
 // or not: who sees what is kept there is OwnerPlace's question.
 func OwnerFolder(owner Owner) string {
 	if g, ok := owner.Group(); ok {
-		return GroupFolder(g)
+		return SpaceFolder(g)
 	}
 	if u, ok := owner.User(); ok {
 		return UserFolder(u)
@@ -744,7 +741,7 @@ func FolderOwner(folder string) (Owner, bool) {
 	case mine && UserMarkPlaced(folder) && taskmodel.UserOwner(user).Private():
 		return taskmodel.UserOwner(user), true
 	case !mine:
-		return taskmodel.GroupOwner(name), true
+		return taskmodel.SpaceOwner(name), true
 	}
 	return taskmodel.SharedOwner, false
 }
@@ -952,7 +949,7 @@ func hiddenAs(name string) string {
 	switch low := strings.ToLower(foldTop(name)); {
 	case taskFile(name):
 		return "a task's file"
-	case InGroupFolder(low), strings.HasPrefix(low, closedGroups+"/"):
+	case InSpaceFolder(low), strings.HasPrefix(low, closedGroups+"/"):
 		return "a group's page"
 	}
 	return "a private page"

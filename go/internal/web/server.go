@@ -91,7 +91,7 @@ func (sv *Server) LogStartWarnings(s *wiki.Settings) {
 	}
 	for _, f := range sv.wk.ClosedFolders() {
 		wiki.Logf("%s/ is no one's in a wiki with users: no one sees what lies there. A user's pages are kept in %s/, "+
-			"a group's in %s/.", f, wiki.UserFolder("<name>"), wiki.GroupFolder("<group>"))
+			"a group's in %s/.", f, wiki.UserFolder("<name>"), wiki.SpaceFolder("<group>"))
 	}
 	if line := sv.wk.StrayMarksLine(sv.wk.StrayMarks()); line != "" {
 		wiki.Logf("%s", line)

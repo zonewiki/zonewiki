@@ -222,7 +222,7 @@ When a guard fails, read its message and do what it asks; its detail is in Guard
   Guards: `TestAWriteIsAskedWithWhatItWrites`, `TestAWriteIsAskedWithItsOwnPlace`.
   Viewers and read-only connections write nowhere (`ChangesNothing`); a writing MCP tool says so in `ToolTable`; a token becomes an asker only in `mcpAuthorized`.
   A new write route gets a probe in `tests/test_roles.py`.
-- **A task's owner is a type** (`taskmodel.Owner`, `go/internal/taskmodel/owner.go`; The code in `docs/spec/tasks.md`): whose tasks and lists are is made by `SharedOwner`, `UserOwner(name)`, `GroupOwner(group)` or `ParseOwner(text)` and asked by its methods (`Shared`, `User`, `Group`, `Personal`, `Private`), and written as text only with `String` (a key, a message).
+- **A task's owner is a type** (`taskmodel.Owner`, `go/internal/taskmodel/owner.go`; The code in `docs/spec/tasks.md`): whose tasks and lists are is made by `SharedOwner`, `UserOwner(name)`, `SpaceOwner(group)` or `ParseOwner(text)` and asked by its methods (`Shared`, `User`, `Group`, `Personal`, `Private`), and written as text only with `String` (a key, a message).
   Outside that file, the task store and the access code too, an owner is never compared with a string, converted, or taken apart or put together as text (`owner == ""`, `"@" + g`, `strings.HasPrefix(owner, "@")`); who sees an owner's tasks is `OwnerPlace(owner)`.
   Guard: `TestAnOwnerIsAskedNotSpelled` (an empty list).
 - **A move to another space is asked** (`checkReaders`: whoever writes in both, the question first; `mayNarrowTask` for a task; Who may move a page to another space in `docs/spec/users.md`): no move may skip it.

@@ -185,7 +185,7 @@ func (wk *Wiki) ImportFolder(user Asker, who, typed, zip string) string {
 			folder = own + "/" + folder
 		}
 	case isGroup:
-		if own := GroupFolder(g); !strings.HasPrefix(folder+"/", own+"/") {
+		if own := SpaceFolder(g); !strings.HasPrefix(folder+"/", own+"/") {
 			folder = own + "/" + folder
 		}
 	}

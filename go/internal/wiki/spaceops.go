@@ -103,7 +103,7 @@ func (wk *Wiki) SpaceNameTaken(name string) bool {
 	if _, err := os.Lstat(wk.StatePath(spaceFilesDir, name)); !errors.Is(err, os.ErrNotExist) {
 		return true // a file the settings in effect haven't taken up yet, or one that can't be looked at
 	}
-	return wk.folderLies(GroupFolders(name)...) || wk.folderHasHistory(GroupFolders(name)...) ||
+	return wk.folderLies(SpaceFolders(name)...) || wk.folderHasHistory(SpaceFolders(name)...) ||
 		wk.grantsName(name) || wk.watchesName(name)
 }
 
@@ -134,7 +134,7 @@ func (wk *Wiki) grantsName(name string) bool {
 // name would tell a stranger's news. Read from disk, every file; one that
 // can't be read names every name.
 func (wk *Wiki) watchesName(name string) bool {
-	folder, list := GroupFolder(name), taskmodel.GroupOwner(name).String()+"#"
+	folder, list := SpaceFolder(name), taskmodel.SpaceOwner(name).String()+"#"
 	inside := func(key string) bool {
 		key = strings.Trim(key, "/")
 		return len(key) >= len(folder) && strings.EqualFold(key[:len(folder)], folder) && (len(key) == len(folder) || key[len(folder)] == '/')
@@ -652,7 +652,7 @@ func (wk *Wiki) planSpaceEnd(user Asker, name, pages, to, folderText string) (sp
 // it has task lists, named to who is in it and counted to an admin who
 // isn't.
 func (wk *Wiki) spaceListsLeft(user Asker, sp Space, p Place) error {
-	lists := wk.TaskFiles.ReadLists(taskmodel.GroupOwner(sp.Name)).Lists
+	lists := wk.TaskFiles.ReadLists(taskmodel.SpaceOwner(sp.Name)).Lists
 	if len(lists) == 0 {
 		return nil
 	}
@@ -767,7 +767,7 @@ func (wk *Wiki) FolderFreeToTake(name string) bool {
 	if _, err := os.Lstat(wk.StatePath(spaceFilesDir, name)); !errors.Is(err, os.ErrNotExist) {
 		return false
 	}
-	former := GroupFolders(name)[1] // groups/<name>
+	former := SpaceFolders(name)[1] // groups/<name>
 	return !wk.folderLies(former) && !wk.folderHasHistory(former) && !wk.grantsName(name) && !wk.watchesName(name)
 }
 

@@ -19,7 +19,7 @@ import (
 )
 
 // folderHasHistory: git has a commit that touched something in one of the
-// folders (a place's, by the names it is or was kept under: GroupFolders,
+// folders (a place's, by the names it is or was kept under: SpaceFolders,
 // UserFolders), in any case, as PlaceOf and HistoryPlaceOf read a path
 // ("Groups/Dev/x" is dev's), whatever is there now; false without git.
 // A log git couldn't give (a timeout, a broken object) is no proof of no
@@ -53,7 +53,7 @@ func (wk *Wiki) logFinds(r GitResult) bool {
 }
 
 // folderLies: one of the folders (each two names, as place.go gives them:
-// GroupFolders, UserFolders) lies on disk in the wiki, in any case
+// SpaceFolders, UserFolders) lies on disk in the wiki, in any case
 // (EqualFold, wider than git's ASCII: on disk more names are taken, never
 // fewer), whatever is in it: for whether a name is taken.
 func (wk *Wiki) folderLies(folders ...string) bool {

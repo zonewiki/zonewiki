@@ -306,7 +306,7 @@ func (n *listNamer) rewritePage(text, slug string) (string, bool) {
 		}
 	}
 	own := n.wk.listsHome(slug)
-	inOwn := func(space string) bool { return own == taskmodel.GroupOwner(space) }
+	inOwn := func(space string) bool { return own == taskmodel.SpaceOwner(space) }
 	look := false
 	out := rewriteListRefs(text, own, func(ref string, home Owner, link bool) string {
 		to, l := n.address(ref, home, readers, inOwn, link, p.Personal())
@@ -324,7 +324,7 @@ func (n *listNamer) pins() (map[string][]string, int) {
 		pinned := n.reg(taskmodel.UserOwner(u)).Pinned
 		var after []string
 		for _, ref := range pinned {
-			in := func(space string) bool { return n.seesList(u, taskmodel.GroupOwner(space)) }
+			in := func(space string) bool { return n.seesList(u, taskmodel.SpaceOwner(space)) }
 			to, _ := n.address(ref, taskmodel.SharedOwner, []string{u}, in, true, true)
 			if to != ref {
 				changed++
@@ -446,7 +446,7 @@ func (wk *Wiki) listNamerForMove(m *spacesMove) (*listNamer, error) {
 	for _, f := range m.Folders {
 		owner := taskmodel.UserOwner(f.User)
 		if f.User == "" {
-			owner = taskmodel.GroupOwner(strings.TrimPrefix(f.From, FormerGroupsFolder()+"/"))
+			owner = taskmodel.SpaceOwner(strings.TrimPrefix(f.From, FormerGroupsFolder()+"/"))
 		}
 		more = append(more, owner)
 		at[owner] = filepath.Join(wk.Cfg.Data, filepath.FromSlash(f.From), taskfiles.DirName, taskfiles.ListsName)
@@ -500,7 +500,7 @@ func (n *listNamer) namedTasks() (map[string]namedText, []string, error) {
 				readers = append(readers, u)
 			}
 		}
-		inOwn := func(space string) bool { return o == taskmodel.GroupOwner(space) }
+		inOwn := func(space string) bool { return o == taskmodel.SpaceOwner(space) }
 		err := eachTaskFile(filepath.Dir(n.at(o)), func(tasks []*Task) {
 			for _, t := range tasks {
 				for field, text := range map[string]string{"title": t.Title, "notes": t.Description} {

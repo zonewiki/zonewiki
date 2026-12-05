@@ -61,7 +61,7 @@ type Store struct {
 	// Folder: the folder owner's task files are kept in (slash-separated,
 	// relative to Root; Dir is its DirName): "" for the shared ones
 	// (taskmodel.SharedOwner), a user's own folder, a group's
-	// (taskmodel.GroupOwner).
+	// (taskmodel.SpaceOwner).
 	// Where a task is kept is who sees it, as for a page, so where that is
 	// is the wiki's to say, not the store's.
 	Folder func(owner Owner) string
@@ -356,7 +356,7 @@ func (s *Store) Release() {
 // Dir: the folder of owner's task files: _tasks/ in owner's Folder (the
 // wiki itself for the shared tasks, taskmodel.SharedOwner), such as
 // spaces/~<user>/_tasks/ for a user's private ones (taskmodel.UserOwner)
-// and spaces/<group>/_tasks/ for a group's (taskmodel.GroupOwner).
+// and spaces/<group>/_tasks/ for a group's (taskmodel.SpaceOwner).
 // Where a task is kept is who sees it, as for a page: the place's folder.
 func (s *Store) Dir(owner Owner) string {
 	return filepath.Join(s.Root(), s.Folder(owner), DirName)
@@ -678,7 +678,7 @@ func (s *Store) groupOwners(user asker.Asker) []Owner {
 	}
 	var out []Owner
 	for _, g := range s.Groups(user) {
-		out = append(out, taskmodel.GroupOwner(g))
+		out = append(out, taskmodel.SpaceOwner(g))
 	}
 	return out
 }

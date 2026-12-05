@@ -180,8 +180,8 @@ func TestAPathIsInTheUsersOrTheGroupsFolder(t *testing.T) {
 		if got := wiki.InUserFolder(c.p); got != c.users {
 			t.Errorf("InUserFolder(%q): %v", c.p, got)
 		}
-		if got := wiki.InGroupFolder(c.p); got != c.groups {
-			t.Errorf("InGroupFolder(%q): %v", c.p, got)
+		if got := wiki.InSpaceFolder(c.p); got != c.groups {
+			t.Errorf("InSpaceFolder(%q): %v", c.p, got)
 		}
 		// noteTaskCommit's test of a user's task file.
 		for _, f := range []string{c.p, c.p + "/_tasks/tasks.json"} {

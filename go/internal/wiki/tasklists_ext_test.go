@@ -254,7 +254,7 @@ func TestOpenOrderCases(t *testing.T) {
 			case x.Private:
 				task.Owner = taskmodel.UserOwner("anna")
 			case x.Space != "":
-				task.Owner = taskmodel.GroupOwner(x.Space)
+				task.Owner = taskmodel.SpaceOwner(x.Space)
 			}
 			tasks = append(tasks, task)
 		}
@@ -330,7 +330,7 @@ func TestFilterCases(t *testing.T) {
 			case "private":
 				return taskmodel.UserOwner("anna")
 			}
-			return taskmodel.GroupOwner(space)
+			return taskmodel.SpaceOwner(space)
 		}
 		list := wiki.ParseListAddress(c.Task.List)
 		task := &wiki.Task{Title: c.Task.Title, Description: c.Task.Description, List: list.Name, Owner: owner(list.Space), Assignee: c.Task.Assignee,

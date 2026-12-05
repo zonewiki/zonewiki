@@ -279,7 +279,7 @@ func TestTheQuestionsOfAPlaceAgreeWithMember(t *testing.T) {
 				want = append(want, taskmodel.UserOwner(user.Name))
 			}
 			for _, g := range groups {
-				want = append(want, taskmodel.GroupOwner(g))
+				want = append(want, taskmodel.SpaceOwner(g))
 			}
 			if user.Name == taskfiles.Everyone.Name && users {
 				want = []Owner{"", taskmodel.UserOwner(user.Name), "@design", "@dev", "@old", "@ops", "@product"}
@@ -320,7 +320,7 @@ func TestTheQuestionsOfAPlaceAgreeWithMember(t *testing.T) {
 				}
 			}
 			if c.p.ForMembers() {
-				if got := wk.ListMembers(ListInfo{Name: "l", Owner: taskmodel.GroupOwner(c.name)}); !slices.Equal(got, wk.PlaceSeers(wk.OwnerPlace(taskmodel.GroupOwner(c.name)))) {
+				if got := wk.ListMembers(ListInfo{Name: "l", Owner: taskmodel.SpaceOwner(c.name)}); !slices.Equal(got, wk.PlaceSeers(wk.OwnerPlace(taskmodel.SpaceOwner(c.name)))) {
 					t.Errorf("users %v, %s: ListMembers %v", users, c.name, got)
 				}
 			}

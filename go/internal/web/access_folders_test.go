@@ -10,8 +10,8 @@ import (
 )
 
 // Where the users' and the groups' folders are is asked of place.go
-// (UserFolder, GroupFolder, SpaceFolder, SpacesFolder, InUserFolder,
-// InGroupFolder, OwnerFolder, FolderOwner, its patterns): the paths,
+// (UserFolder, SpaceFolder, SpacesFolder, InUserFolder,
+// InSpaceFolder, OwnerFolder, FolderOwner, its patterns): the paths,
 // patterns and words built from its answers are pinned here as they are
 // spelled, each with every case that could tell two ways of building them
 // apart.
@@ -36,7 +36,7 @@ func TestTheKeptFoldersInWords(t *testing.T) {
 		{mcp.For(wk).NotYours("spaces/~carol/x", asker.Asker{Name: "bob", NoPrivate: true}), `"spaces/~carol/x": spaces/ holds the users' private folders, and this connection wasn't given yours`},
 		{mcp.For(wk).NotYours("spaces/~carol/x", wiki.AsUser("")), `"spaces/~carol/x": spaces/ holds the users' private folders, which only their users see`},
 		{wiki.GroupHomeURL("dev"), "/groups/dev"},
-		{wiki.GroupFolder("dev"), "spaces/dev"},
+		{wiki.SpaceFolder("dev"), "spaces/dev"},
 		{wiki.UserFolder("carol"), "spaces/~carol"},
 		{wk.PrivateFolder(wiki.AsUser("carol")), "spaces/~carol"},
 	} {

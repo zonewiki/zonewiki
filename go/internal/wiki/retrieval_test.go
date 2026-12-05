@@ -790,7 +790,7 @@ func TestALinkPutAmongTheGroupsIndexFoldersLaterIsNotFollowed(t *testing.T) {
 	}
 	for _, c := range []*wiki.IndexCache{&wk.SearchIndexCache, &wk.ChunkIndexCache} {
 		for _, tasks := range []bool{false, true} {
-			if path := c.PlacePath(wk, wiki.DocPlace{Place: wk.OwnerPlace(taskmodel.GroupOwner("dev")), Tasks: tasks}); path != "" {
+			if path := c.PlacePath(wk, wiki.DocPlace{Place: wk.OwnerPlace(taskmodel.SpaceOwner("dev")), Tasks: tasks}); path != "" {
 				t.Errorf("a group whose index folder is a link has its index at %q, want in memory", path)
 			}
 		}
@@ -1031,7 +1031,7 @@ func TestAGroupsIndexIsAFileOfItsOwn(t *testing.T) {
 		docs = append(docs, doc(fmt.Sprintf("spaces/dev/g%d", i), nil, "apple", "ocelotharp", fmt.Sprintf("w%d", i%5)))
 	}
 	docs = append(docs, doc("spaces/~alice/diary", nil, "apple", "annasword"))
-	docs = append(docs, doc(taskfiles.DirName, &wiki.Task{ID: "t1", Owner: taskmodel.GroupOwner("dev")}, "apple", "devtask"))
+	docs = append(docs, doc(taskfiles.DirName, &wiki.Task{ID: "t1", Owner: taskmodel.SpaceOwner("dev")}, "apple", "devtask"))
 	docs = append(docs, doc(taskfiles.DirName, &wiki.Task{ID: "t2", Owner: "alice"}, "apple", "ownt"))
 	alice, bob, carol := &wiki.Req{User: wiki.AsUser("alice")}, &wiki.Req{User: wiki.AsUser("bob")}, &wiki.Req{User: wiki.AsUser("carol")}
 	sharedFile, pagesFile, tasksFile := wk.StatePath("index", "pages.idx"), wk.StatePath("index", "spaces", "dev", "pages.idx"), wk.StatePath("index", "spaces", "dev", "tasks-pages.idx")
@@ -1367,7 +1367,7 @@ func TestTheSharedIndexIsChosenByItsPlace(t *testing.T) {
 	docs = append(docs, doc("spaces/~alice/diary", nil, "apple", "annasword"))
 	sharedTask := doc(taskfiles.DirName, &wiki.Task{ID: "t0"}, "apple", "sharedtask")
 	docs = append(docs, sharedTask)
-	docs = append(docs, doc(taskfiles.DirName, &wiki.Task{ID: "t1", Owner: taskmodel.GroupOwner("dev")}, "apple", "devtask"))
+	docs = append(docs, doc(taskfiles.DirName, &wiki.Task{ID: "t1", Owner: taskmodel.SpaceOwner("dev")}, "apple", "devtask"))
 	queries := []string{"apple", "sharedword", "sharedwort", "sharedtask", "ocelotharp", "ocelothar", "annasword", "apple w1", "devtask w3"}
 	sharedFile := wk.StatePath("index", "pages.idx")
 	exists := func(path string) bool { _, err := os.Stat(path); return err == nil }
@@ -1496,13 +1496,13 @@ func TestEveryAskerReadsTheIndexesOfTheirPlaces(t *testing.T) {
 		task(user+"'s", taskmodel.UserOwner(user))
 	}
 	for _, group := range []string{"dev", "ops", "product"} {
-		pages(group+"'s", wiki.GroupFolder(group)+"/")
-		task(group+"'s", taskmodel.GroupOwner(group))
+		pages(group+"'s", wiki.SpaceFolder(group)+"/")
+		task(group+"'s", taskmodel.SpaceOwner(group))
 	}
 	// No one's: a group nobody is in, a user there isn't, spaces/ itself, and
 	// private/ and groups/, where users' and groups' pages were kept before.
-	pages("no one's", wiki.GroupFolder("nobody")+"/")
-	task("no one's", taskmodel.GroupOwner("nobody"))
+	pages("no one's", wiki.SpaceFolder("nobody")+"/")
+	task("no one's", taskmodel.SpaceOwner("nobody"))
 	pages("no one's", wiki.UserFolder("ghost")+"/")
 	task("no one's", taskmodel.UserOwner("ghost"))
 	pages("no one's", wiki.SpacesFolder()+"/")

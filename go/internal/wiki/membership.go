@@ -949,7 +949,7 @@ func (wk *Wiki) StraySpaces() []string {
 			continue
 		}
 		if !e.IsDir() || len(wk.PlaceSeers(wk.PlaceOf(SpaceFolder(e.Name())+"/x"))) == 0 {
-			stray = append(stray, GroupFolder(e.Name()))
+			stray = append(stray, SpaceFolder(e.Name()))
 		}
 	}
 	return stray

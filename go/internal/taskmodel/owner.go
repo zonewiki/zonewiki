@@ -4,8 +4,8 @@ import "strings"
 
 // Owner: whose tasks and lists are, which is where their files are kept
 // (Task.Owner, a list's registry): everyone's (SharedOwner), one user's
-// (UserOwner, their private tasks and lists) or a group's (GroupOwner,
-// its members'). Who sees an owner's tasks is the server's to say, from
+// (UserOwner, their private tasks and lists) or a made space's
+// (SpaceOwner, its members'). Who sees an owner's tasks is the server's to say, from
 // the place it keeps them in.
 //
 // An owner is written as text in one way, its String: "" the shared one,
@@ -30,9 +30,9 @@ const SharedOwner Owner = ""
 // to Private (Personal says why).
 func UserOwner(name string) Owner { return Owner(name) }
 
-// GroupOwner: the group's tasks and lists, its members': "@dev". A group
-// is taken as it is: "" makes "@", which is no group's (Group).
-func GroupOwner(group string) Owner { return Owner("@" + group) }
+// SpaceOwner: the made space's tasks and lists, its members': "@dev". A
+// name is taken as it is: "" makes "@", which is no space's (Group).
+func SpaceOwner(group string) Owner { return Owner("@" + group) }
 
 // ParseOwner: the owner s writes (String), whatever s is: every text is
 // some owner's, so nothing here is refused. It is the way back from String

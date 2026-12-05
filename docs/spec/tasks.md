@@ -1744,7 +1744,7 @@ It is pinned like any other list: for who made it, and for anyone else once they
 
 #### How a group's list is kept
 
-Who sees a task is decided by where it is kept (Storage): a group's lists and tasks are the task store's owner `@<group>` (`taskmodel.GroupOwner`, `Store.Dir`), whose files are in the group's folder, and the store reads and writes a user's groups' files with theirs (`Store.Owners`, through `Groups`: `taskSpaces`, the groups the asker is in, `SpacesFor`), so a reader never sees, and a write never touches, the files of a group its user isn't in (a task of such a group in a write is refused by the store itself, `byOwner`).
+Who sees a task is decided by where it is kept (Storage): a group's lists and tasks are the task store's owner `@<group>` (`taskmodel.SpaceOwner`, `Store.Dir`), whose files are in the group's folder, and the store reads and writes a user's groups' files with theirs (`Store.Owners`, through `Groups`: `taskSpaces`, the groups the asker is in, `SpacesFor`), so a reader never sees, and a write never touches, the files of a group its user isn't in (a task of such a group in a write is refused by the store itself, `byOwner`).
 What holds every user's tasks (the search index, a task found by its id) asks `CanSeeTask`, which asks the task's place (`OwnerPlace`); `CanSeePath` hides the group's folder in the history, as it hides its pages.
 A group's rename or end moves nothing: the space keeps its name, folder, lists and tasks (A group renamed in `docs/spec/users.md`); a space that has lists isn't removed until they are moved or deleted (A space ended in `docs/spec/users.md`).
 
@@ -2248,7 +2248,7 @@ Server side is `go/internal/web/tasksapi.go` (the `/api/tasks/*` routes, `tasksR
 `go/internal/wiki/tasks.go` (the writes, which the MCP tools share) and `go/internal/web/tasksembed.go` (the embed's HTML, `taskCounts`) on top of `go/internal/taskfiles` (the files: where they are, read and written under one lock), `go/internal/taskmodel` (a task and its file's format) and `go/internal/wiki/tasklogic.go` (recurrence, completing, history, comments, task backlinks) and `go/internal/wiki/tasksyntax.go` (the syntax in page text).
 Client side is `tasks.js` (DOM, one instance per embed, its parts in `js/task*.js`: The task app's modules in `docs/spec/rendering.md`) plus `tasks-core.js` (pure logic, tested under Node).
 
-Whose tasks and lists are is a type, `taskmodel.Owner` (`go/internal/taskmodel/owner.go`): everyone's (`SharedOwner`), a user's (`UserOwner(name)`) or a group's (`GroupOwner(group)`).
+Whose tasks and lists are is a type, `taskmodel.Owner` (`go/internal/taskmodel/owner.go`): everyone's (`SharedOwner`), a user's (`UserOwner(name)`) or a made space's (`SpaceOwner(group)`).
 It is written as text in one way (`String`: `""`, the user's name, `@<group>`), and `ParseOwner` makes an owner of such text (nothing reads one from text now, since no file holds it: Storage), and it answers what is asked of it (`Shared`, `User`, `Group`, `Personal`, `Private`).
 Owners compare, sort and key a map as their text does.
 Outside that file nothing compares an owner with a string, converts one, or takes one apart or puts one together (`TestAnOwnerIsAskedNotSpelled`, Guards in `docs/spec/testing.md`): the task store, the access code and the rest make an owner with the constructors and ask its methods, and who sees an owner's tasks is `OwnerPlace(owner)`'s question (`go/internal/wiki/access.go`).

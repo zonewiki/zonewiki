@@ -1,8 +1,9 @@
 // Task lists: a list is a place a task is in, kept in a registry beside the
-// task files (lists.json; package taskfiles): the shared lists in _tasks/,
-// a user's private ones in spaces/~<user>/_tasks/. A task names its list
-// (Task.List), and its file says which registry that name is in, so a task
-// in a private list is its user's alone and every other task is shared.
+// task files (lists.json; package taskfiles) in the folder of the list's
+// space: the main space's lists in _tasks/, a user's own in
+// spaces/~<user>/_tasks/, a made space's in spaces/<name>/_tasks/. A task
+// names its list (Task.List), and its file says which registry that name
+// is in, so a task is seen by whoever is in its list's space (OwnerPlace).
 // Here: the lists a user sees, their pins, and the operations on lists
 // (make, rename, delete, share, pin, settings), which the routes and the
 // MCP tools share.
@@ -169,7 +170,7 @@ func (wk *Wiki) spaceListNames() map[string][]Owner {
 func spaceListOwners(spaces []string) []Owner {
 	owners := []Owner{taskmodel.SharedOwner}
 	for _, name := range spaces {
-		owners = append(owners, taskmodel.GroupOwner(name))
+		owners = append(owners, taskmodel.SpaceOwner(name))
 	}
 	return owners
 }
@@ -853,7 +854,7 @@ func (wk *Wiki) newListAsked(user Asker, name string, private bool, group string
 	}
 	owner = taskmodel.SharedOwner
 	if g != "" {
-		owner = taskmodel.GroupOwner(g)
+		owner = taskmodel.SpaceOwner(g)
 	}
 	if private {
 		switch {
@@ -904,11 +905,11 @@ func (wk *Wiki) CheckNewList(user Asker, name string, private bool, group string
 
 // NewListAt: the list the address ref names where no list has it, read on
 // page ("": where there is no page, the main space's for a plain name), as
-// CreateListOp takes it: its name, and private or the group whose it is;
-// false where user may not make it (CheckNewList: they aren't in that
+// CreateListOp takes it: its name, and private or the made space whose it
+// is; false where user may not make it (CheckNewList: they aren't in that
 // space, don't write there, the name is refused or taken), which answers a
 // space they aren't in as one there isn't.
-func (wk *Wiki) NewListAt(user Asker, ref, page string) (name string, private bool, group string, ok bool) {
+func (wk *Wiki) NewListAt(user Asker, ref, page string) (name string, private bool, space string, ok bool) {
 	home := taskmodel.SharedOwner
 	if page != "" {
 		home = wk.listsHome(page)
@@ -919,8 +920,8 @@ func (wk *Wiki) NewListAt(user Asker, ref, page string) (name string, private bo
 		return "", false, "", false
 	}
 	private = owner.Personal()
-	group, _ = owner.Group()
-	return name, private, group, wk.CheckNewList(user, name, private, group) == nil
+	space, _ = owner.Group()
+	return name, private, space, wk.CheckNewList(user, name, private, space) == nil
 }
 
 // CreateListOp makes a list called name, shared or (private) user's own;
@@ -1741,7 +1742,7 @@ func (wk *Wiki) listShareAsked(user Asker, ref, group, yes string) (l ListInfo, 
 	}
 	to = taskmodel.SharedOwner
 	if g != "" {
-		to = taskmodel.GroupOwner(g)
+		to = taskmodel.SpaceOwner(g)
 	}
 	if err = wk.MayPutAt(user, to); err != nil {
 		return
@@ -2029,7 +2030,7 @@ func (wk *Wiki) listPlaceAsked(user Asker, ref, group, yes string) (l ListInfo, 
 	}
 	to = taskmodel.SharedOwner
 	if g != "" {
-		to = taskmodel.GroupOwner(g)
+		to = taskmodel.SpaceOwner(g)
 	}
 	if err = wk.MayPutAt(user, to); err != nil {
 		return

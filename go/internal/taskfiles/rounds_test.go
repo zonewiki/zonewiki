@@ -76,7 +76,7 @@ func benchWiki(b *testing.B) (*fixture, string) {
 	var first string
 	for _, o := range append([]Owner{taskmodel.SharedOwner}, func() (out []Owner) {
 		for _, g := range groups {
-			out = append(out, taskmodel.GroupOwner(g))
+			out = append(out, taskmodel.SpaceOwner(g))
 		}
 		return
 	}()...) {

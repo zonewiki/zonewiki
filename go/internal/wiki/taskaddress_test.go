@@ -30,7 +30,7 @@ func TestListAddressParses(t *testing.T) {
 // from another space as main/<name>.
 func TestListAddressIsWritten(t *testing.T) {
 	t.Parallel()
-	main, dev, anna := taskmodel.SharedOwner, taskmodel.GroupOwner("dev"), taskmodel.UserOwner("anna")
+	main, dev, anna := taskmodel.SharedOwner, taskmodel.SpaceOwner("dev"), taskmodel.UserOwner("anna")
 	for _, c := range []struct {
 		owner, home    Owner
 		ref, refOnPage string
@@ -42,7 +42,7 @@ func TestListAddressIsWritten(t *testing.T) {
 		{dev, dev, "dev/todo", "todo"},
 		{anna, anna, "private/todo", "todo"},
 		{main, anna, "todo", "main/todo"},
-		{taskmodel.GroupOwner("ops"), dev, "ops/todo", "ops/todo"},
+		{taskmodel.SpaceOwner("ops"), dev, "ops/todo", "ops/todo"},
 	} {
 		if got := ListRef(c.owner, "todo"); got != c.ref {
 			t.Errorf("%q: ListRef %q, want %q", c.owner, got, c.ref)
@@ -60,10 +60,10 @@ func TestListAddressIsWritten(t *testing.T) {
 // any space: the main space's, a made space's and one's own.
 func TestListRefOnAnyPage(t *testing.T) {
 	t.Parallel()
-	main, dev, anna := taskmodel.SharedOwner, taskmodel.GroupOwner("dev"), taskmodel.UserOwner("anna")
+	main, dev, anna := taskmodel.SharedOwner, taskmodel.SpaceOwner("dev"), taskmodel.UserOwner("anna")
 	for _, owner := range []Owner{main, dev, anna} {
 		ref := ListRefOnAnyPage(owner, "todo")
-		for _, home := range []Owner{main, dev, anna, taskmodel.GroupOwner("ops")} {
+		for _, home := range []Owner{main, dev, anna, taskmodel.SpaceOwner("ops")} {
 			if got, name, ok := addressedList(ref, home, anna); !ok || got != owner || name != "todo" {
 				t.Errorf("%q (%q) on a page of %q: %q %q %v", owner, ref, home, got, name, ok)
 			}
@@ -75,7 +75,7 @@ func TestListRefOnAnyPage(t *testing.T) {
 // one it is read in; private only for one who has a personal space.
 func TestAddressedList(t *testing.T) {
 	t.Parallel()
-	main, dev, anna := taskmodel.SharedOwner, taskmodel.GroupOwner("dev"), taskmodel.UserOwner("anna")
+	main, dev, anna := taskmodel.SharedOwner, taskmodel.SpaceOwner("dev"), taskmodel.UserOwner("anna")
 	for _, c := range []struct {
 		ref       string
 		home, own Owner

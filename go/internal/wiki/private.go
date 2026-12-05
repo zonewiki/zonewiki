@@ -65,7 +65,7 @@ func isGroupHomeText(text, group string) bool {
 }
 
 // GroupHomeSlug: the home of a group's folder ("spaces/dev/index").
-func GroupHomeSlug(group string) string { return GroupFolder(group) + "/index" }
+func GroupHomeSlug(group string) string { return SpaceFolder(group) + "/index" }
 
 // GroupHomeURL: the URL of a group's home, the route GET /groups/{group}
 // (groupRoute; the templates link it as the route too): a route's, spelled

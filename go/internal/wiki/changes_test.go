@@ -380,7 +380,7 @@ func TestHideNamesAListNameOfTwoPlaces(t *testing.T) {
 	if _, err := wk.DeleteListOp(AsUser("bob"), "board", "", false, "", ""); err != nil {
 		t.Fatal(err)
 	}
-	for _, owner := range []Owner{taskmodel.SharedOwner, taskmodel.GroupOwner("dev")} {
+	for _, owner := range []Owner{taskmodel.SharedOwner, taskmodel.SpaceOwner("dev")} {
 		if wk.TaskFiles.ReadLists(owner).Find(GeneralListName) == nil {
 			t.Fatalf("no general of %q", owner)
 		}

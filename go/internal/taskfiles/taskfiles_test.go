@@ -84,7 +84,7 @@ func keeperOf(folder string) (Owner, bool) {
 	case mine && user != "" && taskmodel.UserOwner(user).Private():
 		return taskmodel.UserOwner(user), true
 	case !mine:
-		return taskmodel.GroupOwner(name), true
+		return taskmodel.SpaceOwner(name), true
 	}
 	return taskmodel.SharedOwner, false
 }

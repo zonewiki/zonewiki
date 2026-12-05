@@ -1541,7 +1541,7 @@ func (wk *Wiki) NotYoursFolder(slug string) said {
 	if why, ok := wk.NoOnesFolder(slug); ok {
 		return why
 	}
-	if InGroupFolder(strings.ToLower(path.Clean(slug))) && wk.Settings().Users != nil {
+	if InSpaceFolder(strings.ToLower(path.Clean(slug))) && wk.Settings().Users != nil {
 		return msgFolderGroupNotYours.With()
 	}
 	return msgFolderUserNotYours.With()

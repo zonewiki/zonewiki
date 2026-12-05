@@ -628,7 +628,7 @@ func (m *spacesMove) scanFormer(wk *Wiki, dir string, users bool) (found []strin
 		name, low := e.Name(), strings.ToLower(e.Name())
 		where := FormerFolder(dir, name)
 		named := users && UserNameRE.MatchString(low) || !users && GroupNameRE.MatchString(low)
-		to, user := GroupFolder(name), ""
+		to, user := SpaceFolder(name), ""
 		if users {
 			to, user = UserFolder(name), name
 		}
@@ -701,7 +701,7 @@ func (wk *Wiki) readJournalFile(path string) (*spacesMove, error) {
 	m := &spacesMove{}
 	err = json.Unmarshal(b, m)
 	for _, f := range m.Folders {
-		named := (InUserFolder(f.To) || InGroupFolder(f.To)) && strings.Count(f.To, "/") == 1 && filepath.IsLocal(f.From)
+		named := (InUserFolder(f.To) || InSpaceFolder(f.To)) && strings.Count(f.To, "/") == 1 && filepath.IsLocal(f.From)
 		if err == nil && !named {
 			err = fmt.Errorf("it moves %q to %q", f.From, f.To)
 		}

@@ -24,7 +24,7 @@ func TestASpacesListDeletedKeepsItsTasksInItsSpace(t *testing.T) {
 	if _, err := wk.DeleteListOp(AsUser("alice"), "dev/devplans", "", false, "", ""); err != nil {
 		t.Fatal(err)
 	}
-	dev := taskmodel.GroupOwner("dev")
+	dev := taskmodel.SpaceOwner("dev")
 	if got := openByID(wk, "alice")[task.ID]; got == nil || got.Owner != dev || got.List != GeneralListName {
 		t.Errorf("the task after its list went: %+v", got)
 	}
@@ -108,7 +108,7 @@ func TestEndingASpaceWhoseListsWentLeavesItsTasksInIt(t *testing.T) {
 		}
 	}
 	got := openByID(wk, "alice")[task.ID]
-	if got == nil || got.Owner != taskmodel.GroupOwner("dev") {
+	if got == nil || got.Owner != taskmodel.SpaceOwner("dev") {
 		t.Errorf("the task left the space: %+v", got)
 	}
 }
@@ -131,7 +131,7 @@ func TestASnapshotWhoseListIsGoneGoesToItsSpace(t *testing.T) {
 		}
 		return task, wk.PlaceSnapshot(AsUser(user), task, snap, wk.TaskLists(AsUser(user))), false
 	}
-	dev := taskmodel.GroupOwner("dev")
+	dev := taskmodel.SpaceOwner("dev")
 	if task, general, inbox := place("alice", `{"list":"devplans-renamed","space":"dev"}`); !general || inbox || task.Owner != dev || task.List != GeneralListName {
 		t.Errorf("alice's: owner %q, list %q (general %v, inbox %v)", task.Owner, task.List, general, inbox)
 	}
@@ -205,7 +205,7 @@ func TestEachPlaceHasItsOwnGeneral(t *testing.T) {
 	if _, err := wk.DeleteListOp(AsUser("alice"), "dev/devplans", "", false, "", ""); err != nil {
 		t.Fatalf("dev's list, no list named, with a main space's general: %v", err)
 	}
-	dev := taskmodel.GroupOwner("dev")
+	dev := taskmodel.SpaceOwner("dev")
 	if got := openByID(wk, "alice")[inDev.ID]; got == nil || got.List != GeneralListName || got.Owner != dev {
 		t.Errorf("dev's task: %+v", got)
 	}
@@ -281,7 +281,7 @@ func TestAPlainNameIsOneSpacesList(t *testing.T) {
 	if _, err := wk.CreateListOp(AsUser("alice"), "plans", false, false, "dev", ""); err != nil {
 		t.Fatal(err)
 	}
-	dev := taskmodel.GroupOwner("dev")
+	dev := taskmodel.SpaceOwner("dev")
 	lists := wk.TaskLists(AsUser("alice"))
 	if l, ok := ResolveList("plans", lists); ok {
 		t.Errorf("plans where there is no page is %q's", l.Owner)
@@ -326,7 +326,7 @@ func TestAPlainNameIsOneSpacesList(t *testing.T) {
 func TestTwoSpacesHaveAListOfOneName(t *testing.T) {
 	t.Parallel()
 	wk := importOpWiki(t)
-	alice, dev := AsUser("alice"), taskmodel.GroupOwner("dev")
+	alice, dev := AsUser("alice"), taskmodel.SpaceOwner("dev")
 	mustList(t, wk, "alice", "todo", false)
 	if ref, err := wk.CreateListOp(alice, "todo", false, false, "dev", ""); err != nil || ref != "dev/todo" {
 		t.Fatalf("dev's todo beside the main space's: %q, %v", ref, err)
@@ -493,7 +493,7 @@ func TestAMovedListIsFollowedOnlyWhereAllReadersSeeIt(t *testing.T) {
 	if reg := wk.TaskFiles.ReadLists(taskmodel.UserOwner("bob")); !slices.Contains(reg.Pinned, "board") {
 		t.Errorf("bob's pins: %v", reg.Pinned)
 	}
-	if w := wk.WatchesOf("alice"); w.Lists[ListFollowKey(taskmodel.GroupOwner("dev"), "board")] == "" {
+	if w := wk.WatchesOf("alice"); w.Lists[ListFollowKey(taskmodel.SpaceOwner("dev"), "board")] == "" {
 		t.Errorf("alice follows %v", w.Lists)
 	}
 	if w := wk.WatchesOf("bob"); len(w.Lists) != 0 {
@@ -538,7 +538,7 @@ func TestAMoveWhoseRePointingFailsMovesNothing(t *testing.T) {
 	if err == nil {
 		t.Fatal("the move went on")
 	}
-	if wk.TaskFiles.ReadLists(taskmodel.SharedOwner).Find("board") == nil || wk.TaskFiles.ReadLists(taskmodel.GroupOwner("dev")).Find("board") != nil {
+	if wk.TaskFiles.ReadLists(taskmodel.SharedOwner).Find("board") == nil || wk.TaskFiles.ReadLists(taskmodel.SpaceOwner("dev")).Find("board") != nil {
 		t.Error("the list moved")
 	}
 	if got := openByID(wk, "alice")[task.ID]; got == nil || got.Owner != taskmodel.SharedOwner {

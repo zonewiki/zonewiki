@@ -47,7 +47,7 @@ func TestAGroupCalledSharedNeverTakesTheMainSpacesRef(t *testing.T) {
 	}
 	wk.Cfg.GitEnabled = true
 	wk.GitSetup()
-	space := taskmodel.GroupOwner("shared")
+	space := taskmodel.SpaceOwner("shared")
 	if _, err := wk.CreateListOp(AsUser("alice"), "plans", false, false, "shared", ""); err == nil {
 		t.Error("a list made in the space shared")
 	}
@@ -77,8 +77,8 @@ func TestATaskOfAListGoneIsInNoList(t *testing.T) {
 	t.Parallel()
 	wk := importOpWiki(t)
 	makeGeneral(t, wk, taskmodel.SharedOwner)
-	makeGeneral(t, wk, taskmodel.GroupOwner("dev"))
-	for _, task := range []*Task{{ID: "x", List: "ghost", Owner: taskmodel.SharedOwner}, {ID: "y", List: "ghost", Owner: taskmodel.GroupOwner("dev")}} {
+	makeGeneral(t, wk, taskmodel.SpaceOwner("dev"))
+	for _, task := range []*Task{{ID: "x", List: "ghost", Owner: taskmodel.SharedOwner}, {ID: "y", List: "ghost", Owner: taskmodel.SpaceOwner("dev")}} {
 		lists := wk.TaskLists(AsUser("alice"))
 		if ref := TaskListRef(task, lists); ref != "" {
 			t.Errorf("a task of the list ghost of %q is in %q", task.Owner, ref)
@@ -97,7 +97,7 @@ func TestATaskOfAListGoneIsInNoList(t *testing.T) {
 func TestOldPinsOfASpacesGeneralFollowIt(t *testing.T) {
 	t.Parallel()
 	wk := importOpWiki(t)
-	dev := taskmodel.GroupOwner("dev")
+	dev := taskmodel.SpaceOwner("dev")
 	makeGeneral(t, wk, dev)
 	for _, who := range []string{"alice", "bob"} {
 		mustList(t, wk, who, "mine", true)
@@ -153,7 +153,7 @@ func TestNoListIsMadeGeneralByHand(t *testing.T) {
 			t.Errorf("%s renamed general", ref)
 		}
 	}
-	for _, o := range []Owner{taskmodel.SharedOwner, taskmodel.UserOwner("alice"), taskmodel.GroupOwner("dev")} {
+	for _, o := range []Owner{taskmodel.SharedOwner, taskmodel.UserOwner("alice"), taskmodel.SpaceOwner("dev")} {
 		if wk.TaskFiles.ReadLists(o).Find(GeneralListName) != nil {
 			t.Errorf("%q has a general", o)
 		}
@@ -166,7 +166,7 @@ func TestNoListIsMadeGeneralByHand(t *testing.T) {
 func TestAPinOfGeneralStaysWithTheMainSpacesGeneral(t *testing.T) {
 	t.Parallel()
 	wk := importOpWiki(t)
-	makeGeneral(t, wk, taskmodel.GroupOwner("dev"))
+	makeGeneral(t, wk, taskmodel.SpaceOwner("dev"))
 	makeGeneral(t, wk, taskmodel.SharedOwner)
 	mustList(t, wk, "alice", "mine", true)
 	own := taskmodel.UserOwner("alice")
@@ -193,7 +193,7 @@ func TestAPinOfGeneralStaysWithTheMainSpacesGeneral(t *testing.T) {
 func TestADisabledMembersPinOfASpacesGeneralFollowsIt(t *testing.T) {
 	t.Parallel()
 	wk := importOpWiki(t)
-	makeGeneral(t, wk, taskmodel.GroupOwner("dev"))
+	makeGeneral(t, wk, taskmodel.SpaceOwner("dev"))
 	for _, who := range []string{"alice", "bob"} {
 		mustList(t, wk, who, "mine", true)
 		own := taskmodel.UserOwner(who)
@@ -221,7 +221,7 @@ func TestADisabledMembersPinOfASpacesGeneralFollowsIt(t *testing.T) {
 func TestAPinOfASpacesGeneralFollowsItThoughTheStartMakesTheMainOne(t *testing.T) {
 	t.Parallel()
 	wk := importOpWiki(t)
-	makeGeneral(t, wk, taskmodel.GroupOwner("dev"))
+	makeGeneral(t, wk, taskmodel.SpaceOwner("dev"))
 	mustList(t, wk, "alice", "board", false)
 	newTestTask(t, wk, "alice", "Loose", false, "list", "board")
 	for _, f := range wk.TaskFiles.Files([]Owner{taskmodel.SharedOwner}) {
@@ -256,7 +256,7 @@ func TestAPinOfASpacesGeneralFollowsItThoughTheStartMakesTheMainOne(t *testing.T
 func TestAGeneralMovesNowhere(t *testing.T) {
 	t.Parallel()
 	wk := importOpWiki(t)
-	makeGeneral(t, wk, taskmodel.GroupOwner("dev"))
+	makeGeneral(t, wk, taskmodel.SpaceOwner("dev"))
 	makeGeneral(t, wk, taskmodel.SharedOwner)
 	checked := wk.CheckListPlace(AsUser("alice"), "dev/general", "")
 	_, err := wk.SetListPlaceOp(AsUser("alice"), "dev/general", "", "", "")
@@ -271,7 +271,7 @@ func TestAGeneralMovesNowhere(t *testing.T) {
 func TestPinsOfASpacesGeneralAreRenamedAllOrNone(t *testing.T) {
 	t.Parallel()
 	wk := importOpWiki(t)
-	makeGeneral(t, wk, taskmodel.GroupOwner("dev"))
+	makeGeneral(t, wk, taskmodel.SpaceOwner("dev"))
 	bob := wk.Settings().Users["bob"]
 	bob.Groups, bob.In = []string{"dev"}, []string{"dev"}
 	for _, who := range []string{"alice", "bob"} {

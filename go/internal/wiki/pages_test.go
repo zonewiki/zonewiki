@@ -159,7 +159,7 @@ func TestRenameListInText(t *testing.T) {
 		{"[[tasks: list=main/shop]]", "[[tasks: list=main/food]]"},
 		{"[go](/tasks?list=shop)", "[go](/tasks?list=food)"},
 	} {
-		if got := renameListInText(c.in, taskmodel.GroupOwner("dev"), keep); got != c.want {
+		if got := renameListInText(c.in, taskmodel.SpaceOwner("dev"), keep); got != c.want {
 			t.Errorf("on dev's page %q: got %q, want %q", c.in, got, c.want)
 		}
 	}

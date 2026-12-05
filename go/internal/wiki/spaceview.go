@@ -108,7 +108,7 @@ func (wk *Wiki) spacePages() map[string]int {
 	out := map[string]int{}
 	for _, p := range wk.SortedPages() {
 		switch {
-		case InGroupFolder(p.Slug) && !InUserFolder(p.Slug):
+		case InSpaceFolder(p.Slug) && !InUserFolder(p.Slug):
 			_, rest, _ := strings.Cut(p.Slug, "/")
 			name, _, _ := strings.Cut(rest, "/")
 			out[name]++

@@ -347,8 +347,8 @@ func (sv *Server) noListHTML(rq *wiki.Req, ref, page string, instance int) strin
 	}
 	data := map[string]any{"Ref": ref, "Name": wiki.ParseListAddress(ref).Name, "Sfx": sfx}
 	if rq != nil && !rq.Sharing {
-		if name, private, group, ok := sv.wk.NewListAt(rq.Who(), ref, page); ok {
-			data["Create"], data["Name"], data["Private"], data["Group"] = true, name, private, group
+		if name, private, space, ok := sv.wk.NewListAt(rq.Who(), ref, page); ok {
+			data["Create"], data["Name"], data["Private"], data["Group"] = true, name, private, space
 		}
 		data["MovedOut"] = sv.wk.MovedOutShown(rq.Who(), ref, page)
 	}

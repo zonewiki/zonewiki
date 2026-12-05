@@ -600,7 +600,7 @@ Zonewiki's words are worked out from the files the reader sees alone, so they do
 | nothing they see (a commit whose files aren't known) | "Change files you don't see" |
 
 These are Zonewiki's own commit messages' words, so a page's History names them by kind as it names those (Update → Edited, Create → Created, Rename → Renamed from “…”), and each name is on one line.
-The same words at every door that shows a commit's message: Changes and its filtered lists, the MCP tool `history`, a page's History, a version's revision and diff; Changes' filters by assistant, by connection (`via`) and of what an assistant said is from outside (`outside`), and the connections it offers to filter by, ask what the reader is told, so a commit they don't see all of is in none of them (`test_a_move_says_where_it_went_only_to_who_sees_both_spaces` and the tests after it in `tests/test_narrow.py`).
+The same words at every door that shows a commit's message: Changes and its filtered lists, the MCP tool `history`, a page's History, a version's revision and diff; Changes' filters by assistant, by connection (`via`) and of what an assistant said is from outside (`outside`), and the connections it offers to filter by, ask what the reader is told, so a commit they don't see all of is in none of them (`test_a_move_says_where_it_went_only_to_who_sees_both_spaces` and the tests after it in `tests/test_space_moves.py`).
 
 #### The tasks a commit changed
 

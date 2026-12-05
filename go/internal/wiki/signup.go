@@ -226,7 +226,7 @@ func (wk *Wiki) authoredBy(name string) bool {
 func (wk *Wiki) namedInTasks(name string) bool {
 	owners := []Owner{taskmodel.SharedOwner}
 	for _, g := range KnownGroups(wk.Settings()) {
-		owners = append(owners, taskmodel.GroupOwner(g))
+		owners = append(owners, taskmodel.SpaceOwner(g))
 	}
 	for _, o := range owners {
 		for _, l := range wk.TaskFiles.ReadLists(o).Lists {

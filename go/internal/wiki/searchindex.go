@@ -800,7 +800,7 @@ func (c *IndexCache) startFiles(wk *Wiki) []*textsearch.Index {
 		c.found = map[string]*textsearch.Index{}
 		owners := wk.TaskFiles.EveryOwner()
 		for _, dir := range wk.groupIndexDirs() {
-			owners = append(owners, taskmodel.GroupOwner(dir))
+			owners = append(owners, taskmodel.SpaceOwner(dir))
 		}
 		tried := map[string]bool{}
 		for _, owner := range owners {
