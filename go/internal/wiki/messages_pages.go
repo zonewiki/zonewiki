@@ -128,6 +128,7 @@ const (
 	msgUndoWhatFiles     message = "files"
 	msgUndoWhatTaskFiles message = "a list or a task's files"
 	msgUndoMovedPage     message = "Change %s moved a page: rename it back instead."
+	msgUndoUpgrade       message = "Change %s re-pointed the links to the folders the upgrade moved into spaces/, which Undo doesn't put back: undone, they would lead where no page is."
 )
 
 // What undoing would do (planUndo).

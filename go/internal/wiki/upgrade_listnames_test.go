@@ -132,8 +132,8 @@ func checkNamed(t *testing.T, wk *Wiki) {
 }
 
 // The upgrade names every list on the pages and in the pins by the address
-// that shows each reader what it showed them before, in the move's one
-// commit; a name that showed alice her own list and bob the shared one
+// that shows each reader what it showed them before, in the move's commit
+// of the links; a name that showed alice her own list and bob the shared one
 // stays, and its page is named for a look; a next start names nothing
 // again.
 func TestMoveToSpacesNamesListsByAddress(t *testing.T) {
@@ -143,7 +143,7 @@ func TestMoveToSpacesNamesListsByAddress(t *testing.T) {
 		t.Fatal(err)
 	}
 	checkNamed(t, wk)
-	if got := gitOut(wk, "log", "-1", "--format=%an|%s"); got != "Zonewiki|"+spacesMoveMessage {
+	if got := gitOut(wk, "log", "-1", "--format=%an|%s"); got != "Zonewiki|"+spacesLinksMessage {
 		t.Errorf("the last commit: %s", got)
 	}
 	if got := gitOut(wk, "status", "--porcelain", "--untracked-files=all"); got != "" {
@@ -247,8 +247,8 @@ func TestMoveJournalOfAnEarlierBuildNamesNothing(t *testing.T) {
 	if _, err := startMove(t, wk); err != nil {
 		t.Fatal(err)
 	}
-	if Exists(wk.spacesJournal()) || gitOut(wk, "log", "-1", "--format=%an|%s") != "Zonewiki|"+spacesMoveMessage {
-		t.Fatal("the move isn't finished")
+	if Exists(wk.spacesJournal()) || gitOut(wk, "log", "-1", "--format=%an|%s") != "Zonewiki|"+spacesLinksMessage {
+		t.Fatalf("the move isn't finished: %s", gitOut(wk, "log", "-1", "--format=%an|%s"))
 	}
 	for rel, want := range map[string]string{"lists.md": formerListFiles[5], "spaces/~alice/lists.md": formerListFiles[9]} {
 		if got := fileText(t, filepath.Join(wk.Cfg.Data, filepath.FromSlash(rel))); got != want {

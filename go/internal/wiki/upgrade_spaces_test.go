@@ -197,8 +197,9 @@ func gitOut(wk *Wiki, args ...string) string { return strings.TrimSpace(wk.RunGi
 // A start of a wiki with users in the earlier layout moves every user's
 // and group's folder into spaces/ with all that is in it, re-points the
 // links and upload links on every page and in the tasks, and what .zone/
-// keeps by a page's path, in one commit by Zonewiki with the format in it
-// (alice's uncommitted text committed first, in her name); what can be no
+// keeps by a page's path, in two commits by Zonewiki, the folders moved
+// with the format, then the links (alice's uncommitted text committed
+// first, in her name); what can be no
 // place stays, and a second start does nothing.
 func TestMoveToSpaces(t *testing.T) {
 	t.Parallel()
@@ -281,16 +282,21 @@ func TestMoveToSpaces(t *testing.T) {
 			}
 		}
 	}
-	// One commit by Zonewiki, after alice's own, with the format in it.
+	// Two commits by Zonewiki, after alice's own: the folders moved, with
+	// the format in it, then the links.
 	log := strings.Split(gitOut(wk, "log", "--format=%an|%s", before+"..HEAD"), "\n")
-	if !slices.Equal(log, []string{"Zonewiki|Move the users' and the groups' folders into spaces/", "alice|Save 2 files in private/alice"}) {
+	if !slices.Equal(log, []string{"Zonewiki|Re-point links, list names and pins to the folders in spaces/",
+		"Zonewiki|Move the users' and the groups' folders into spaces/", "alice|Save 2 files in private/alice"}) {
 		t.Errorf("the commits: %q", log)
 	}
-	changed := gitOut(wk, "show", "--name-only", "--format=", "HEAD")
-	for _, want := range []string{".zone-format", "spaces/~alice/plan.md", "private/alice/plan.md", "spaces/dev/draft.md", "index.md", "_tasks/tasks.json",
-		"_tasks/files/t-dev/_assets/spec.txt", "spaces/dev/_tasks/files/t-dev/_assets/spec.txt", "spaces/~alice/_tasks/files/t-alice/_assets/scan.png"} {
-		if !strings.Contains(changed, want) {
-			t.Errorf("the commit doesn't hold %s: %s", want, changed)
+	for commit, wants := range map[string][]string{"HEAD~1": {".zone-format", "spaces/~alice/plan.md", "private/alice/plan.md", "spaces/dev/draft.md",
+		"_tasks/files/t-dev/_assets/spec.txt", "spaces/dev/_tasks/files/t-dev/_assets/spec.txt", "spaces/~alice/_tasks/files/t-alice/_assets/scan.png"},
+		"HEAD": {"spaces/~alice/plan.md", "index.md", "_tasks/tasks.json"}} {
+		changed := gitOut(wk, "show", "--no-renames", "--name-only", "--format=", commit)
+		for _, want := range wants {
+			if !slices.Contains(strings.Split(changed, "\n"), want) {
+				t.Errorf("%s doesn't hold %s: %s", commit, want, changed)
+			}
 		}
 	}
 	if got := fileText(t, wk.formatPath()); got != "2\n" {
@@ -455,11 +461,13 @@ func formatGuards(t *testing.T, wk *Wiki, when string) {
 }
 
 // A start killed at any point of the move (after its journal, after each
-// step: the format on disk, the spaces' files, the folders, the pages, the tasks, .zone/,
-// the tasks' files, git's add, the commit before the journal is removed;
-// and half-way through the folders, and through a task's files) goes on at the next start to what a start that
-// wasn't killed makes, in the same one commit; .zone-format on disk says 2
-// all along once anything lies in spaces/.
+// step: the format on disk, the spaces' files, the folders, the tasks'
+// files, the move's commit, the pages, the tasks, .zone/, the links'
+// commit before the journal is removed; half-way through the folders, and
+// through a task's files; inside each commit, after git's add; after each
+// commit, before the journal notes it) goes on at the next start to what
+// a start that wasn't killed makes, in the same two commits; .zone-format
+// on disk says 2 all along once anything lies in spaces/.
 func TestMoveToSpacesResumesAtEveryPoint(t *testing.T) {
 	t.Parallel()
 	whole := oldLayoutWiki(t)
@@ -467,9 +475,12 @@ func TestMoveToSpacesResumesAtEveryPoint(t *testing.T) {
 		t.Fatal(err)
 	}
 	steps := len(whole.spacesSteps(&spacesMove{}))
+	commitAt := map[int]int{4: movedCommit, 8: linksCommit} // the steps that commit
 	for k := 0; k <= steps; k++ {
-		for _, extra := range []string{"", "one folder", "one task's files", "git add"} {
-			if extra == "one folder" && k != 2 || extra == "one task's files" && k != 6 || extra == "git add" && k != 7 {
+		for _, extra := range []string{"", "one folder", "one task's files", "git add", "not noted"} {
+			_, commits := commitAt[k]
+			_, committed := commitAt[k-1]
+			if extra == "one folder" && k != 2 || extra == "one task's files" && k != 3 || extra == "git add" && !commits || extra == "not noted" && !committed {
 				continue
 			}
 			t.Run(strconv.Itoa(k)+" steps "+extra, func(t *testing.T) {
@@ -494,9 +505,17 @@ func TestMoveToSpacesResumesAtEveryPoint(t *testing.T) {
 					if err := os.Rename(filepath.Join(from, "_assets", "spec.txt"), filepath.Join(to, "_assets", "spec.txt")); err != nil {
 						t.Fatal(err)
 					}
+				case "not noted":
+					if commitAt[k-1] == movedCommit {
+						m.Commit = ""
+					}
+					m.Linked = ""
+					if err := wk.writeSpacesJournal(m); err != nil {
+						t.Fatal(err)
+					}
 				case "git add":
 					var rels []string
-					for _, p := range wk.spacesCommitPaths(m) {
+					for _, p := range wk.spacesCommits(m)[commitAt[k]].paths {
 						rel, _ := wk.WikiRel(p)
 						rels = append(rels, rel)
 					}
@@ -934,17 +953,17 @@ func TestMoveToSpacesResumesInsideASteps(t *testing.T) {
 					}
 				}
 			case "pages":
-				run(3)
+				run(5)
 				for i, rel := range SortedKeys(m.Pages) {
 					if i%2 == 0 {
 						_ = WriteText(filepath.Join(wk.Cfg.Data, filepath.FromSlash(rel)), m.Pages[rel])
 					}
 				}
 			case "tasks":
-				run(5)
+				run(7)
 				wk.RunGit("checkout", "--", "_tasks/tasks.json") // that file not re-pointed yet
 			case "state":
-				run(5)
+				run(7)
 				wk.watchesToSpaces(m)
 			}
 			for i := 0; i < 2; i++ { // a second start, should the first stop
@@ -980,7 +999,7 @@ func TestMoveToSpacesMendedAndAfterTheCommit(t *testing.T) {
 
 	wk = oldLayoutWiki(t)
 	m = beginMove(t, wk)
-	for _, step := range wk.spacesSteps(m)[:8] {
+	for _, step := range wk.spacesSteps(m)[:9] {
 		if err := step(); err != nil {
 			t.Fatal(err)
 		}
@@ -1089,7 +1108,7 @@ func TestMoveToSpacesImageAndReferenceLinks(t *testing.T) {
 }
 
 // A hook that refuses every commit: the start says that a commit by hand,
-// of what it names, lets it go on.
+// of what it names, lets it go on; and so for the links' commit after.
 func TestMoveToSpacesHookRefuses(t *testing.T) {
 	t.Parallel()
 	wk := oldLayoutWiki(t)
@@ -1103,8 +1122,14 @@ func TestMoveToSpacesHookRefuses(t *testing.T) {
 	}
 	wk.RunGit("add", "-A")
 	wk.RunGit("commit", "-q", "--no-verify", "-m", "The move, by hand")
+	if _, err := startMove(t, wk); err == nil || !strings.Contains(err.Error(), "the links re-pointed to them can't be committed") ||
+		!strings.Contains(err.Error(), "commit by hand") {
+		t.Fatalf("the start after: %v", err)
+	}
+	wk.RunGit("add", "-A")
+	wk.RunGit("commit", "-q", "--no-verify", "-m", "The links, by hand")
 	if _, err := startMove(t, wk); err != nil || Exists(wk.spacesJournal()) {
-		t.Errorf("after the commit by hand: %v", err)
+		t.Errorf("after the commits by hand: %v", err)
 	}
 }
 
@@ -1501,12 +1526,12 @@ func TestMoveToSpacesAfterTheCommitWasReverted(t *testing.T) {
 	t.Parallel()
 	wk := oldLayoutWiki(t)
 	m := beginMove(t, wk)
-	for _, step := range wk.spacesSteps(m)[:8] {
+	for _, step := range wk.spacesSteps(m)[:9] {
 		if err := step(); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if r := wk.RunGit("revert", "--no-edit", "HEAD"); r.Code != 0 {
+	if r := wk.RunGit("revert", "--no-edit", "HEAD~2..HEAD"); r.Code != 0 {
 		t.Fatal(r.Stderr)
 	}
 	format, err := startMove(t, wk)
@@ -1793,4 +1818,118 @@ func TestSpacesMoveDryRunWithACutOffJournalChangesNothing(t *testing.T) {
 		t.Fatal(err)
 	}
 	sameFiles(t, before, wikiFiles(t, wk))
+}
+
+// A page whose links the move re-points on most of its lines keeps its
+// whole history across the move, and so does a short one whose one line
+// is re-pointed, an upload, a task file and a task's file: the move's
+// first commit holds each byte for byte under its new name, which git
+// pairs with the old (Deleted Pages lists none of them), and its second
+// re-points the links.
+func TestMoveToSpacesKeepsEachFilesHistory(t *testing.T) {
+	t.Parallel()
+	wk := oldLayoutWiki(t)
+	data := wk.Cfg.Data
+	long := "# Links\n\n"
+	for i := range 8 {
+		long += "- [[private/alice/plan]] and [[groups/dev/roadmap]], item " + strconv.Itoa(i) + "\n"
+	}
+	var versions []string
+	for i, text := range []string{"# Links\n", "# Links\n\nfirst words\n", long, "[[private/alice/plan]]\n"} {
+		rel := "private/alice/links.md"
+		if i == 3 {
+			rel = "private/alice/short.md"
+		}
+		if err := os.WriteFile(filepath.Join(data, rel), []byte(text), 0o666); err != nil || wk.GitCommit("alice", "Save "+rel, filepath.Join(data, rel)) != nil {
+			t.Fatal("alice's commit")
+		}
+		versions = append(versions, headSHA(t, wk))
+	}
+	if _, err := startMove(t, wk); err != nil {
+		t.Fatal(err)
+	}
+	if got := gitOut(wk, "log", "-2", "--format=%an|%s"); got != "Zonewiki|"+spacesLinksMessage+"\nZonewiki|"+spacesMoveMessage {
+		t.Errorf("the move's commits: %q", got)
+	}
+	if !strings.Contains(fileText(t, filepath.Join(data, "spaces/~alice/links.md")), "[[spaces/~alice/plan]]") {
+		t.Error("the links aren't re-pointed")
+	}
+	for page, want := range map[string][]string{"spaces/~alice/links.md": versions[:3], "spaces/~alice/short.md": versions[3:]} {
+		var shas []string
+		for _, e := range wk.PageLog(AsUser("alice"), filepath.Join(data, page)) {
+			shas = append(shas, e.Sha)
+		}
+		for _, sha := range want {
+			if !slices.Contains(shas, sha) {
+				t.Errorf("%s's history lacks %s: %q", page, sha, shas)
+			}
+		}
+	}
+	for _, p := range wk.ListDeletedPages() {
+		if strings.HasPrefix(p.Slug, "private/") || strings.HasPrefix(p.Slug, "groups/") {
+			t.Errorf("Deleted Pages lists %s", p.Slug)
+		}
+	}
+	renamed := gitOut(wk, "diff-tree", "--no-commit-id", "-M", "-r", "--name-status", "HEAD~1") + "\n"
+	for _, rel := range []string{"links.md", "short.md", "plan.md", "_assets/photo.png", "_tasks/tasks.json"} {
+		if !strings.Contains(renamed, "R100\tprivate/alice/"+rel+"\tspaces/~alice/"+rel+"\n") {
+			t.Errorf("the move's commit doesn't rename private/alice/%s as it is:\n%s", rel, renamed)
+		}
+	}
+	if !strings.Contains(renamed, "R100\t_tasks/files/t-alice/_assets/scan.png\tspaces/~alice/_tasks/files/t-alice/_assets/scan.png\n") {
+		t.Errorf("the move's commit doesn't rename the task's file as it is:\n%s", renamed)
+	}
+	if deleted := gitOut(wk, "diff-tree", "--no-commit-id", "-M", "-r", "--name-status", "--diff-filter=DM", "HEAD~1"); deleted != "M\t.zone-format" {
+		t.Errorf("the move's commit deletes or changes more than the format:\n%s", deleted)
+	}
+}
+
+// The tree the move commits is the one its one commit made before it was
+// made in two (by its hash, for each of these wikis, as that build made
+// it): the second commit changes nothing of what the move does.
+func TestMoveToSpacesCommitsTheTreeOfOneCommit(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct {
+		wiki func(*testing.T) *Wiki
+		tree string
+	}{"old layout": {oldLayoutWiki, "0d56f88459509ebd0484dbbae839796b2d35dc5d"}, "users came": {usersCameWiki, "33062e1f48aac3a09a148c9b5097b68801d0f581"},
+		"lists": {listsLayoutWiki, "9d403839517c1883feabb05006b21c35f27e5f28"}} {
+		wk := c.wiki(t)
+		if _, err := startMove(t, wk); err != nil {
+			t.Fatal(err)
+		}
+		if got := gitOut(wk, "rev-parse", "HEAD^{tree}"); got != c.tree {
+			t.Errorf("%s: the tree %s, not %s", name, got, c.tree)
+		}
+	}
+}
+
+// The move's second commit, the links re-pointed, is no undo's, even to a
+// user who sees every file of it (the wiki's one user): undone, its links
+// would lead where no page is. Changes offers no Undo for it either.
+func TestMoveToSpacesLinksAreNoUndos(t *testing.T) {
+	t.Parallel()
+	wk, _ := configWiki(t, "[user alice]\npassword = "+HashPassword("pw")+"\n")
+	if err := os.RemoveAll(wk.StatePath(spaceFilesDir)); err != nil {
+		t.Fatal(err)
+	}
+	wk.takeSpacesNow()
+	wk.Cfg.GitEnabled = true
+	if err := wk.GitSetup(); err != nil {
+		t.Fatal(err)
+	}
+	writeWikiFiles(t, wk, "Pages", ".zone-format", "1\n", "index.md", "# Home\n\n[[private/alice/plan]]\n",
+		"private/alice/plan.md", "# Plan\n\n[[private/alice/ideas]]\n", "private/alice/ideas.md", "# Ideas\n")
+	if _, err := startMove(t, wk); err != nil {
+		t.Fatal(err)
+	}
+	alice := AsUser("alice")
+	head := headSHA(t, wk)
+	if err := wk.CheckUndo(alice, []string{head}); err == nil || !strings.Contains(err.Error(), "re-pointed the links to the folders the upgrade moved") {
+		t.Errorf("an undo of the links' commit: %v", err)
+	}
+	entries := wk.WikiChanges(alice, ChangesOf{}, 10)
+	if _, offered := wk.UndoOffers(alice, entries, wk.TasksOfChanges(alice, entries, false))[head]; offered || len(entries) == 0 || entries[0].Sha != head {
+		t.Errorf("Changes offers to undo the links' commit (%d entries)", len(entries))
+	}
 }

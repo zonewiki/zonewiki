@@ -748,9 +748,10 @@ func (wk *Wiki) UndoOffers(user Asker, listed []LogEntry, ct ChangedTasks) map[s
 // tasks' files alone, all of them seen, the pages the user's to write
 // and none moved, the uploads theirs to upload there (mayUndoUpload),
 // the tasks named, each one they see (or one deleted for good), in
-// files theirs to write (MayWriteTasksAt, of each file's owner's place).
+// files theirs to write (MayWriteTasksAt, of each file's owner's place);
+// not the upgrade's re-pointing of links (repointedAtUpgrade).
 func (wk *Wiki) undoable(user Asker, e LogEntry, latest recentCommits, ct ChangedTasks) bool {
-	if e.Hidden > 0 || len(e.Files) == 0 || len(e.Kinds) != len(e.Files) {
+	if e.Hidden > 0 || len(e.Files) == 0 || len(e.Kinds) != len(e.Files) || repointedAtUpgrade(e.Msg) {
 		return false
 	}
 	tasks := false

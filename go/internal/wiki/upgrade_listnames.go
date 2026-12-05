@@ -13,7 +13,7 @@
 // upgrade rewrites each name on the pages (an embed's list=, a link's
 // /tasks?list=) and in the users' pins to the address that names, to each
 // reader, the list it named to them (listNamer.address), and so the links
-// in the tasks' texts, in the move's one commit (newTexts, the tasks' step
+// in the tasks' texts, in the move's commit of the links (newTexts, the tasks' step
 // of spacesSteps); a name that named different lists to different readers,
 // which no one address names to all, stays as it is, and its page is named
 // for a look. Only the move from an earlier format does it (spacesMove's

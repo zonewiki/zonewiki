@@ -5,10 +5,11 @@
 // and when): the pages' new texts worked out before anything changes,
 // then, each done again by a start that finds the journal, the format on
 // disk, the folders moved (whole, or file by file into a place's folder
-// there), the pages written, the tasks re-pointed and the pins named by
-// their lists' addresses, what .zone/ keeps by a
-// page's path followed, the tasks' files moved to their tasks' spaces, the
-// commit, and the journal removed once the commit is there.
+// there), the tasks' files moved to their tasks' spaces, the move's
+// commit, the pages written, the tasks re-pointed and the pins named by
+// their lists' addresses, what .zone/ keeps by a page's path followed, the
+// commit of the links, and the journal removed once both commits are
+// there.
 
 package wiki
 
@@ -33,9 +34,10 @@ import (
 // spacesSteps: the move's steps after its journal, in their order, each of
 // which a start that finds the journal does again, done or not: the format
 // on disk first, then the spaces' files (writeSpaceFiles), the folders,
-// the pages, the tasks and the pins (named by their lists' addresses:
-// upgrade_listnames.go), .zone/, the tasks' files, the commit, and the journal
-// removed once the commit is there.
+// the tasks' files, the move's commit (every file as it was, under its new
+// name: spacesCommits), the pages, the tasks and the pins (named by their
+// lists' addresses: upgrade_listnames.go), .zone/, the commit of the
+// links, and the journal removed once both commits are there.
 func (wk *Wiki) spacesSteps(m *spacesMove) []func() error {
 	return []func() error{
 		func() error {
@@ -46,6 +48,8 @@ func (wk *Wiki) spacesSteps(m *spacesMove) []func() error {
 		},
 		func() error { return wk.writeSpaceFiles(m) },
 		func() error { return wk.renameFormerFolders(m) },
+		func() error { return wk.taskFilesToSpaces(m) },
+		func() error { return wk.commitSpacesMove(m, movedCommit) },
 		func() error { return wk.writeSpacesPages(m) },
 		func() error {
 			// The tasks' list names first, on the texts as planned; the links
@@ -58,8 +62,7 @@ func (wk *Wiki) spacesSteps(m *spacesMove) []func() error {
 			return err
 		},
 		func() error { return wk.stateToSpaces(m) },
-		func() error { return wk.taskFilesToSpaces(m) },
-		func() error { return wk.commitSpacesMove(m) },
+		func() error { return wk.commitSpacesMove(m, linksCommit) },
 		func() error { return wk.finishSpacesMove(m) },
 	}
 }
@@ -485,46 +488,66 @@ func (wk *Wiki) tasksToSpaces(m *spacesMove) {
 	}
 }
 
-// spacesCommitPaths: what the move's commit takes: both places of every folder,
-// every page with a new text, every task file of the store (one not
-// changed adds nothing), both places of the tasks' files that moved, and
-// .zone-format.
-func (wk *Wiki) spacesCommitPaths(m *spacesMove) []string {
-	var paths []string
+// The move's two commits (spacesCommits), by their order.
+const (
+	movedCommit = iota
+	linksCommit
+)
+
+// spacesCommit: one of the move's commits: its message, what it takes
+// (paths) and where the journal notes it once made (noted).
+type spacesCommit struct {
+	message string
+	paths   []string
+	noted   *string
+}
+
+// spacesCommits: the move's two commits, by Zonewiki. First the folders
+// moved as they are: both places of every folder, both places of the
+// tasks' files that moved, and .zone-format, every file byte for byte
+// under its new name, so git pairs each with its old name however many
+// of its links the move re-points (a page keeps its versions and isn't
+// deleted where it was: GitLog, Deleted Pages). Then the links: every
+// page with a new text, every task file of the store (one not changed
+// adds nothing) and the pins named by their lists' addresses.
+func (wk *Wiki) spacesCommits(m *spacesMove) [2]spacesCommit {
+	var moved, links []string
 	for _, f := range m.Folders {
-		paths = append(paths, filepath.Join(wk.Cfg.Data, f.From), filepath.Join(wk.Cfg.Data, f.To))
+		moved = append(moved, filepath.Join(wk.Cfg.Data, f.From), filepath.Join(wk.Cfg.Data, f.To))
 	}
+	for _, id := range SortedKeys(m.TaskFiles) {
+		from, to := wk.taskFilesMove(id, m.TaskFiles[id])
+		moved = append(moved, from, to)
+	}
+	moved = append(moved, wk.formatPath())
 	for _, rel := range SortedKeys(m.Pages) {
 		if path := wk.SafePath(strings.TrimSuffix(rel, ".md")); path != "" && Exists(path) {
-			paths = append(paths, path)
+			links = append(links, path)
 		}
 	}
 	for _, f := range wk.TaskFiles.Files(wk.TaskFiles.EveryOwner()) {
 		if Exists(f.Path) {
-			paths = append(paths, f.Path)
+			links = append(links, f.Path)
 		}
 	}
-	for _, id := range SortedKeys(m.TaskFiles) {
-		from, to := wk.taskFilesMove(id, m.TaskFiles[id])
-		paths = append(paths, from, to)
-	}
 	for _, u := range SortedKeys(m.Pins) {
-		paths = append(paths, wk.TaskFiles.ListsPath(taskmodel.UserOwner(u)))
+		links = append(links, wk.TaskFiles.ListsPath(taskmodel.UserOwner(u)))
 	}
-	return append(paths, wk.formatPath())
+	return [2]spacesCommit{{spacesMoveMessage, moved, &m.Commit}, {spacesLinksMessage, links, &m.Linked}}
 }
 
-// commitSpacesMove makes the move's one commit; one that fails stops the
-// start, the format on disk saying 2 and the journal kept, and the next
-// start commits.
-func (wk *Wiki) commitSpacesMove(m *spacesMove) error {
-	if !wk.Cfg.GitEnabled || wk.spacesCommitted(m) {
+// commitSpacesMove makes the move's commit i (spacesCommits) where it
+// isn't made; one that fails stops the start, the format on disk saying 2
+// and the journal kept, and the next start commits.
+func (wk *Wiki) commitSpacesMove(m *spacesMove, i int) error {
+	if !wk.Cfg.GitEnabled || wk.spacesCommitted(m, i) {
 		return nil // no history, or made by the start that stopped
 	}
-	// An old folder's files staged as gone, a task's files' too (a git add killed before its
-	// commit) are no longer in git's index, where GitCommit looks for a
-	// deletion to commit: back in the index as the last commit has them.
-	if wk.Cfg.GitEnabled {
+	c := wk.spacesCommits(m)[i]
+	if i == movedCommit {
+		// An old folder's files staged as gone, a task's files' too (a git add killed before its
+		// commit) are no longer in git's index, where GitCommit looks for a
+		// deletion to commit: back in the index as the last commit has them.
 		var froms []string
 		for _, f := range m.Folders {
 			froms = append(froms, f.From)
@@ -534,16 +557,22 @@ func (wk *Wiki) commitSpacesMove(m *spacesMove) error {
 		}
 		wk.runGitPaths(froms, "reset", "-q")
 	}
-	if err := wk.gitCommitQuiet("", spacesMoveMessage, wk.spacesCommitPaths(m)...); err != nil {
+	if err := wk.gitCommitQuiet("", c.message, c.paths...); err != nil {
+		if i == linksCommit {
+			return fmt.Errorf("the users' and groups' folders are moved from private/ and groups/ into spaces/ and committed, but the links re-pointed "+
+				"to them can't be committed (%v). Make git commit again (a stale .git/index.lock, a full disk) and start Zonewiki: it commits them then "+
+				"(%s says what it re-points). Where git refuses for good (a hook), commit by hand instead, as one commit, the pages and task files git "+
+				"status shows as changed; the next start finds them committed and goes on", err, wk.spacesJournal())
+		}
 		return fmt.Errorf("the users' and groups' folders are moved from private/ and groups/ into spaces/, but the move can't be committed (%v). "+
 			"Make git commit again (a stale .git/index.lock, a full disk) and start Zonewiki: it commits the move then (%s says what it moves). "+
-			"Where git refuses for good (a hook), commit it by hand instead, as one commit: what git status shows in %s, the pages and task files it shows "+
-			"as changed, and %s; the next start finds it there and goes on", err, wk.spacesJournal(), wk.spacesFoldersNamed(m), FormatFileName)
+			"Where git refuses for good (a hook), commit it by hand instead, as one commit: what git status shows in %s and %s; "+
+			"the next start finds it there and goes on", err, wk.spacesJournal(), wk.spacesFoldersNamed(m), FormatFileName)
 	}
 	// The commit made is the move's, by its hash: a start killed after it
 	// finds it there whatever changed since.
-	if head := wk.headCommit(); head.subject == spacesMoveMessage {
-		m.Commit = head.sha
+	if head := wk.headCommit(); head.subject == c.message {
+		*c.noted = head.sha
 		if err := wk.writeSpacesJournal(m); err != nil {
 			Logf("%s can't be written (%v): the next start finds the move's commit by its message", wk.spacesJournal(), err)
 		}
@@ -551,8 +580,20 @@ func (wk *Wiki) commitSpacesMove(m *spacesMove) error {
 	return nil
 }
 
-// spacesMoveMessage: the move's commit's message.
-const spacesMoveMessage = "Move the users' and the groups' folders into spaces/"
+// spacesMoveMessage: the move's first commit's message, the folders moved
+// as they are; spacesLinksMessage: its second's, the links re-pointed
+// (spacesCommits).
+const (
+	spacesMoveMessage  = "Move the users' and the groups' folders into spaces/"
+	spacesLinksMessage = "Re-point links, list names and pins to the folders in spaces/"
+)
+
+// repointedAtUpgrade: the commit whose subject is subject is the
+// upgrade's second (spacesCommits), the links re-pointed to the folders
+// moved into spaces/: no undo takes it back, which would point them where
+// no page is. By its subject alone: one of a user's own that says just
+// that can't be undone either, which loses nothing.
+func repointedAtUpgrade(subject string) bool { return subject == spacesLinksMessage }
 
 // headCommit: the last commit's hash and subject ("" for none).
 func (wk *Wiki) headCommit() struct{ sha, subject string } {
@@ -560,12 +601,12 @@ func (wk *Wiki) headCommit() struct{ sha, subject string } {
 	return struct{ sha, subject string }{sha, subject}
 }
 
-// finishSpacesMove: once the move's commit is there (spacesCommitted), the
-// journal and the mark of a move due go, and the log says what moved and
-// what stayed.
+// finishSpacesMove: once both of the move's commits are there
+// (spacesCommitted), the journal and the mark of a move due go, and the
+// log says what moved and what stayed.
 func (wk *Wiki) finishSpacesMove(m *spacesMove) error {
-	if wk.Cfg.GitEnabled && !wk.spacesCommitted(m) {
-		return fmt.Errorf("the users' and groups' folders are moved from private/ and groups/ into spaces/, but the move's commit isn't there: "+
+	if wk.Cfg.GitEnabled && !wk.spacesCommitted(m, linksCommit) {
+		return fmt.Errorf("the users' and groups' folders are moved from private/ and groups/ into spaces/, but the move's commits aren't there: "+
 			"git status says what isn't committed; start Zonewiki again to commit it (%s says what it moves)", wk.spacesJournal())
 	}
 	logListNamesLook(m.Look)
@@ -585,27 +626,34 @@ func (wk *Wiki) finishSpacesMove(m *spacesMove) error {
 	return nil
 }
 
-// spacesCommitted: the move's commit is in the history (with git), and no
-// revert took it back since: the last commit says format 2 and holds
-// nothing of the old folders (headIsMoved), and the move's commit is
-// there by its hash when the journal has it (Commit, an ancestor of the
-// last one), or is the last one by its message (a start killed between the
-// commit and the journal's note of it); else by what lies on disk: git status shows
-// nothing of what the move commits (spacesCommitPaths: the folders, the
-// pages, the task files, .zone-format; what git ignores aside), and each
-// page holds the journal's text or is kept (a move with nothing left to
-// commit). What changed after the move's commit is ordinary work, no part
-// of it.
-func (wk *Wiki) spacesCommitted(m *spacesMove) bool {
+// spacesCommitted: the move's commit i (spacesCommits) is in the history
+// (with git), and no revert took it back since: the last commit says
+// format 2 and holds nothing of the old folders (headIsMoved); and it, or
+// a later one of the move's, is there by its hash when the journal has it
+// (an ancestor of the last commit), or is the last one by its message (a
+// start killed between the commit and the journal's note of it); else,
+// the commits before it made, by what lies on disk: git status shows
+// nothing of what it commits (spacesCommits: the folders, .zone-format
+// and the tasks' files moved; the pages and the task files; what git
+// ignores aside), and for the links' each page holds the journal's text
+// or is kept (a commit with nothing left to commit: made by hand, or none
+// needed). What changed after the move's commits is ordinary work, no
+// part of them.
+func (wk *Wiki) spacesCommitted(m *spacesMove, i int) bool {
 	if !wk.headIsMoved(m) {
 		return false
 	}
-	if m.Commit != "" && wk.RunGit("merge-base", "--is-ancestor", m.Commit, "HEAD").Code == 0 ||
-		wk.headCommit().subject == spacesMoveMessage {
-		return true
+	cs, head := wk.spacesCommits(m), wk.headCommit().subject
+	for _, c := range cs[i:] {
+		if *c.noted != "" && wk.RunGit("merge-base", "--is-ancestor", *c.noted, "HEAD").Code == 0 || head == c.message {
+			return true
+		}
+	}
+	if i > movedCommit && !wk.spacesCommitted(m, i-1) {
+		return false
 	}
 	var rels []string
-	for _, p := range wk.spacesCommitPaths(m) {
+	for _, p := range cs[i].paths {
 		if rel, ok := wk.WikiRel(p); ok {
 			rels = append(rels, rel)
 		}
@@ -613,6 +661,21 @@ func (wk *Wiki) spacesCommitted(m *spacesMove) bool {
 	if r := wk.runGitShares(rels, "--no-optional-locks", "status", "--porcelain", "-z", "--untracked-files=all"); r.Code != 0 || r.Stdout != "" {
 		return false
 	}
+	return i == movedCommit || wk.spacesPagesWritten(m)
+}
+
+// spacesLinked: the links' commit is in the history and not taken back:
+// by its hash, or the last commit by its message. A start that finds it
+// only finishes the move (what changed since is no part of it); without
+// it the steps are done again, which a commit with nothing to commit (no
+// link re-pointed) or one made by hand leaves as they are.
+func (wk *Wiki) spacesLinked(m *spacesMove) bool {
+	return wk.headIsMoved(m) && (m.Linked != "" && wk.RunGit("merge-base", "--is-ancestor", m.Linked, "HEAD").Code == 0 ||
+		wk.headCommit().subject == spacesLinksMessage)
+}
+
+// spacesPagesWritten: each page with a new text holds it, or is kept.
+func (wk *Wiki) spacesPagesWritten(m *spacesMove) bool {
 	for rel, text := range m.Pages {
 		if path := wk.SafePath(strings.TrimSuffix(rel, ".md")); path != "" && Exists(path) && !slices.Contains(m.Kept, rel) {
 			if now, err := ReadText(path); err != nil || now != text {

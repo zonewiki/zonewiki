@@ -1313,7 +1313,8 @@ func (u *undone) pages() []string { return append(slices.Clone(u.Back), u.gone..
 //     empty commit or a merge), each page one they may write, each upload
 //     one they may upload there (mayUndoUpload);
 //   - it moved no page (a rename is undone by renaming back, which asks
-//     who may: checkReaders);
+//     who may: checkReaders), and isn't the upgrade's re-pointing of the
+//     links to the folders it moved into spaces/ (repointedAtUpgrade);
 //   - no page or upload it changed was changed since by a commit that
 //     isn't among those undone, or holds what isn't committed yet: the undo
 //     would take that along;
@@ -1445,6 +1446,9 @@ func (a *undoAsk) take(wk *Wiki, user Asker, v string) error {
 		}
 	}
 	short := mdtext.RunePrefix(sha, 7)
+	if repointedAtUpgrade(subject) {
+		return Refuse(msgUndoUpgrade, short)
+	}
 	if slices.ContainsFunc(changes, func(c FileChange) bool { return isMovedOutFile(c.Path) }) {
 		return Refuse(msgUndoMovedOut, short) // what a space keeps of what left it is put back by a move or a restore
 	}

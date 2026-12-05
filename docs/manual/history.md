@@ -130,7 +130,7 @@ A page's history calls it "Undid the change of …".
 
 - the change touched only pages, uploaded files and tasks, not a list's settings or a task's files;
 - you may edit every page it touched, upload where each of its files is, and every task (a task it made is deleted only by whoever made it, or an owner of its space; a shared task doesn't become private again; a task goes back to a list fewer people see only when you made it, or are an admin);
-- it didn't rename or move a page (rename it back instead, or bring a move to another space back with **Restore**, below);
+- it didn't rename or move a page (rename it back instead, or bring a move to another space back with **Restore**, below), and isn't the upgrade's re-pointing of links to the folders it moved into spaces/;
 - none of its pages, files or tasks has changed since, by anyone.
   Other tasks changing in the meantime don't matter.
 

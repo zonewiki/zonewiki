@@ -7,8 +7,9 @@
 // each such folder to its place in spaces/ (spaces/~<user>/,
 // spaces/<group>/) with all that is in it, re-points the links to its
 // pages as a rename does and the links to its files, follows it with what
-// .zone/ keeps by a page's path, and commits it all in one commit by
-// Zonewiki, which holds the new format (upgrade_steps.go). What a user had
+// .zone/ keeps by a page's path, and commits it in two commits by
+// Zonewiki: the folders as they were, with the new format, then the links
+// (upgrade_steps.go). What a user had
 // uncommitted in their folder is committed first, in their name.
 //
 // Which wiki is in that layout is planSpacesMove's rule, by the format on
@@ -20,7 +21,7 @@
 // holds nothing. Before the first folder moves, a journal in .zone/
 // (spacesJournal) holds the folders and the pages' texts before and
 // after, and .zone-format says 2 on disk, so a start stopped anywhere goes
-// on from there to the same commit and no earlier Zonewiki serves what
+// on from there to the same commits and no earlier Zonewiki serves what
 // lies in spaces/ meanwhile. What would make the move wrong stops the
 // start with what to rename, before anything is changed; zonewiki upgrade
 // --dry-run says it all beforehand (SpacesMoveDryRun).
@@ -55,8 +56,9 @@ const spacesFormat = 2
 // (Spaces: the space's name → its entries as written; upgrade_spacefiles.go),
 // the tasks of the folders that move whose files lie in the main space's
 // _tasks/files/ (TaskFiles: the task's id → the folder in spaces/ its
-// files go to, with its task: taskFilesToSpaces), and the move's commit
-// once it is made (Commit). And,
+// files go to, with its task: taskFilesToSpaces), and the move's two
+// commits once each is made (Commit, the folders moved; Linked, the links:
+// spacesCommits). And,
 // worked out each time: what it leaves where it is (left: what no user's
 // or group's folder can be; stays: what a wiki taken for one in the layout
 // of spaces/ has there; becomes: whose what lies in such a wiki's spaces/
@@ -71,6 +73,7 @@ type spacesMove struct {
 	Kept      []string             `json:"kept,omitempty"`
 	Spaces    map[string][]string  `json:"spaces"`
 	Commit    string               `json:"commit,omitempty"`
+	Linked    string               `json:"linked,omitempty"`  // the second commit, the links re-pointed (spacesCommits)
 	Upgrade   bool                 `json:"upgrade,omitempty"` // begun by a start that read a format before spacesFormat
 	TaskFiles map[string]string    `json:"task_files,omitempty"`
 	Lists     []string             `json:"lists,omitempty"`       // the pages whose list names it names by their addresses (upgrade_listnames.go)
@@ -285,8 +288,8 @@ func (wk *Wiki) moveToSpaces(format int) (int, error) {
 	}
 	wk.PagesMu.Lock()
 	defer wk.PagesMu.Unlock()
-	if m.resumed && wk.Cfg.GitEnabled && wk.spacesCommitted(m) {
-		return spacesFormat, wk.finishSpacesMove(m) // killed after its commit: what changed since is no part of it
+	if m.resumed && wk.Cfg.GitEnabled && wk.spacesLinked(m) {
+		return spacesFormat, wk.finishSpacesMove(m) // killed after its commits: what changed since is no part of them
 	}
 	if !m.resumed {
 		// The spaces' files first, a space's before its folder, and in
@@ -944,7 +947,8 @@ func (wk *Wiki) spacesMoveDryRun() (lines []string, folders []folderMove, stop e
 	}
 	lines = append(lines, m.taskFilesLines()...)
 	lines = append(lines, m.leftLines()...)
-	lines = append(lines, fmt.Sprintf("All in one commit by Zonewiki, which writes format %d into %s.", spacesFormat, FormatFileName))
+	lines = append(lines, fmt.Sprintf("In two commits by Zonewiki: the folders moved as they are, with format %d written into %s, then the links re-pointed.",
+		spacesFormat, FormatFileName))
 	return lines, m.Folders, m.stopped()
 }
 

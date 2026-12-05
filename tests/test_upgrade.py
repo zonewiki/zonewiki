@@ -28,6 +28,12 @@ USERS = {name: (f"{name}-pw", "") for name in ("alice", "bob", "carol")}
 GROUPS = "[group ops]\nowners = bob\n\n[group qa]\nowners = alice\n"
 
 
+# The upgrade's two commits by Zonewiki, newest first: the links re-pointed
+# after the folders moved as they are (git log's "%an|%s").
+COMMITS = "Zonewiki|Re-point links, list names and pins to the folders in spaces/\n" \
+          "Zonewiki|Move the users' and the groups' folders into spaces/"
+
+
 def git(wiki, *args):
     return subprocess.run(["git", *args], cwd=wiki, capture_output=True, text=True, check=True,
                           env=settings.GIT_ENV).stdout.strip()
@@ -106,7 +112,7 @@ def test_the_first_start_moves_them_into_spaces(wiki, client):
     assert client.get("/page/index", headers=HOST).status_code == 200   # the start has happened
     assert (wiki / ".zone-format").read_text() == "2\n"
     assert not (wiki / "private").exists() and not (wiki / "groups").exists()
-    assert git(wiki, "log", "-1", "--format=%an|%s") == "Zonewiki|Move the users' and the groups' folders into spaces/"
+    assert git(wiki, "log", "-2", "--format=%an|%s") == COMMITS
     assert git(wiki, "status", "--porcelain") == ""
     assert "/spaces/~alice/_assets/photo.png" in (wiki / "spaces/~alice/plan.md").read_text()
     assert "[[spaces/dev/roadmap" in (wiki / "index.md").read_text()
@@ -221,12 +227,37 @@ def test_a_start_stopped_half_way_is_finished_by_the_next(wiki, tmp_path_factory
     with GoClient(tmp_path_factory.mktemp("go") / "again.log") as c:
         c.live.ensure()
         assert not (wiki / ".zone" / "spaces-move.json").exists()
-        assert git(wiki, "log", "-1", "--format=%an|%s") == "Zonewiki|Move the users' and the groups' folders into spaces/"
+        assert git(wiki, "log", "-2", "--format=%an|%s") == COMMITS
         assert git(wiki, "status", "--porcelain") == ""
         assert (wiki / ".zone" / "spaces" / "ops").read_text() == "members = @ops:writes, bob:owns\n"
         sign_in(c, "bob")
         assert c.get("/page/spaces/ops/notes", headers=HOST).status_code == 200
         assert c.get("/page/spaces/dev/roadmap", headers=HOST).status_code == 404
+
+
+def test_a_moved_page_keeps_its_history(wiki, tmp_path_factory):
+    """A page whose links the upgrade re-points on most of its lines keeps
+    its versions from before in its History, and isn't in Deleted Pages:
+    git pairs it with its old name, as the move's first commit holds it as
+    it was."""
+    page = wiki / "private/alice/links.md"
+    shas = []
+    for text in ("# Links\n", "# Links\n\nfirst words\n",
+                 "# Links\n\n" + "".join(f"- [[private/alice/plan]] item {i}\n" for i in range(8))):
+        page.write_text(text)
+        git(wiki, "add", "-A")
+        git(wiki, "commit", "-q", "--author", "alice <alice@zone>", "-m", "Update private/alice/links")
+        shas.append(git(wiki, "rev-parse", "HEAD"))
+    with GoClient(tmp_path_factory.mktemp("go") / "history.log") as c:
+        c.live.ensure()
+        assert "[[spaces/~alice/plan" in (wiki / "spaces/~alice/links.md").read_text()
+        sign_in(c, "alice")
+        history = c.get("/history/spaces/~alice/links", headers=HOST).get_data(as_text=True)
+        assert all(sha in history for sha in shas), history
+        deleted = c.get("/page/_deleted", headers=HOST).get_data(as_text=True)
+        assert 'class="deleted-page-title">Links<' not in deleted and "private/alice/links" not in deleted
+        assert 'class="deleted-page-title">' not in deleted, deleted   # nothing at all: every page moved as it was
+        assert git(wiki, "log", "-2", "--format=%an|%s") == COMMITS
 
 
 def until(check):
@@ -369,15 +400,15 @@ def pins(wiki, user):
 
 def test_the_upgrade_names_the_lists_by_their_addresses(lists_wiki, client):
     """Each name on a page and in a pin becomes the address that shows each
-    reader the list it showed them before, and no other, in the move's one
-    commit; a link that showed alice her own gifts and bob the shared
+    reader the list it showed them before, and no other, in the move's
+    commit of the links; a link that showed alice her own gifts and bob the shared
     one stays as it is."""
     sign_in(client, "alice")
     for rel, text in NAMED.items():
         assert (lists_wiki / rel).read_text() == text, rel
     assert pins(lists_wiki, "alice") == ["private/gifts", "gifts", "dev/devlist"]
     assert pins(lists_wiki, "bob") == ["private/books"]
-    assert git(lists_wiki, "log", "-1", "--format=%an|%s") == "Zonewiki|Move the users' and the groups' folders into spaces/"
+    assert git(lists_wiki, "log", "-2", "--format=%an|%s") == COMMITS
     assert git(lists_wiki, "status", "--porcelain") == ""
     for who in ("alice", "bob", "carol"):
         sign_in(client, who)

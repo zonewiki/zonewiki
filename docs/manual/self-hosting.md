@@ -408,7 +408,7 @@ The version is shown in the shortcuts list (press `?`).
 
 ### A wiki from before spaces
 
-A wiki with users that kept private pages in `private/<user>/` and groups' pages in `groups/<group>/` is moved at the first start of a Zonewiki with spaces, in one commit:
+A wiki with users that kept private pages in `private/<user>/` and groups' pages in `groups/<group>/` is moved at the first start of a Zonewiki with spaces, in two commits, the folders moved as they are and then the links re-pointed, so each page keeps its history:
 `private/<user>/` becomes `spaces/~<user>/`, and `groups/<group>/` becomes `spaces/<group>/`, a space whose member list names the group, with the group's owners as its owners.
 The main space gets its member list, everyone in it and the admins its owners.
 Links to the moved pages and files follow; the old addresses lead nowhere.

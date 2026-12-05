@@ -83,9 +83,9 @@ func TestACommitTakesMoreFilesThanACommandLine(t *testing.T) {
 	}
 }
 
-// The move into spaces/ of a wiki whose commit names more paths than fit on
-// git's command line (each page with a link re-pointed is one) is
-// committed, as one commit, and the next start finds it done.
+// The move into spaces/ of a wiki whose commit of the links names more
+// paths than fit on git's command line (each page with a link re-pointed
+// is one) is committed, as one commit, and the next start finds it done.
 func TestMoveToSpacesCommitsMoreThanACommandLine(t *testing.T) {
 	t.Parallel()
 	wk := oldLayoutWiki(t)
@@ -96,7 +96,7 @@ func TestMoveToSpacesCommitsMoreThanACommandLine(t *testing.T) {
 	if format, err := startMove(t, wk); err != nil || format != spacesFormat {
 		t.Fatalf("the move: %d, %v", format, err)
 	}
-	if got := gitOut(wk, "log", "-1", "--format=%s"); got != spacesMoveMessage {
+	if got := gitOut(wk, "log", "-1", "--format=%s"); got != spacesLinksMessage {
 		t.Errorf("the last commit: %q", got)
 	}
 	if got := gitOut(wk, "status", "--porcelain", "--", "many"); got != "" {
