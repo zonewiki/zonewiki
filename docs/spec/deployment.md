@@ -936,7 +936,7 @@ The first start of this Zonewiki on a wiki with users in that layout moves them,
 | What `.zone/` keeps by a page's path: each user's watches, what they saw of them and the pages that mention them (`watch/`), a text left in a conflict (`drafts/`; where a text is at the new path already, the old one stays, and the log names its path) | under the new path |
 | A folder `noshare` names in `private/` or `groups/` | named in `spaces/` too, the old name kept (Sharing mode, below) |
 | The groups' search index files in `.zone/index/groups/`, the saved docs of a closed tasks' archive that moved | removed: they are made again under the new paths |
-| The files of a task of a folder that moves, in the main space's `_tasks/files/<id>/` where an earlier Zonewiki kept every task's | in its space's folder, `spaces/~<user>/_tasks/files/<id>/` or `spaces/<group>/_tasks/files/<id>/` (A task's files in `docs/spec/tasks.md`), each file copied and then taken away, after `.zone/`'s step; their address, and so the links in the tasks, stay the same; what the history holds of them under `_tasks/files/` is read by who sees the task and is in the main space |
+| The files of a task of a folder that moves, in the main space's `_tasks/files/<id>/` where an earlier Zonewiki kept every task's | in its space's folder, `spaces/~<user>/_tasks/files/<id>/` or `spaces/<group>/_tasks/files/<id>/` (A task's files in `docs/spec/tasks.md`), each file copied and then taken away, after `.zone/`'s step; their address, and so the links in the tasks, stay the same; what the history holds of them under `_tasks/files/` stays closed to everyone (What moves and what stays, below) |
 
 #### Which wiki is moved
 
