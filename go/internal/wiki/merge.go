@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -59,7 +60,7 @@ func (wk *Wiki) commitOthersDraft(user Asker, slug, path string) error {
 		return nil
 	}
 	if author := wk.DraftAuthor(path); author != "" && author != user.Name && wk.IsUncommitted(path) {
-		if err := wk.GitCommit(author, "Save "+slug, path); err != nil {
+		if err := wk.GitCommit(author, pageSaved.say(slug), path); err != nil {
 			if rel, _ := wk.WikiRel(path); !wk.CanSeePath(user, rel) {
 				return wk.unseenNotCommitted(err)
 			}
@@ -130,7 +131,7 @@ func (wk *Wiki) CommitOthersDrafts(user Asker, in func(rel string) bool) error {
 		files := byGroup[folder]
 		msg := CommitMessage(files[0])
 		if len(files) > 1 {
-			msg = fmt.Sprintf("Save %d files in %s", len(files), folder)
+			msg = filesSaved.say(strconv.Itoa(len(files)), folder)
 		}
 		paths := make([]string, len(files))
 		for i, fp := range files {
@@ -144,7 +145,7 @@ func (wk *Wiki) CommitOthersDrafts(user Asker, in func(rel string) bool) error {
 		files := byOwner[owner]
 		msg := CommitMessage(files[0])
 		if len(files) > 1 {
-			msg = fmt.Sprintf("Save %d files in %s", len(files), UserFolder(owner))
+			msg = filesSaved.say(strconv.Itoa(len(files)), UserFolder(owner))
 		}
 		paths := make([]string, len(files))
 		for i, fp := range files {
@@ -181,7 +182,7 @@ func (wk *Wiki) CommitDrafts() {
 		if !wk.IsUncommitted(path) {
 			continue
 		}
-		if err := wk.GitCommit(authors[rel], "Save "+strings.TrimSuffix(rel, ".md"), path); err != nil {
+		if err := wk.GitCommit(authors[rel], pageSaved.say(strings.TrimSuffix(rel, ".md")), path); err != nil {
 			Logf("%s's draft of %s couldn't be committed before the exit: %v", authors[rel], rel, err)
 		}
 	}

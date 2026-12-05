@@ -149,7 +149,7 @@ func (wk *Wiki) RestoreMoveOp(user Asker, version, from, suffix string, check fu
 			what = strconv.Itoa(len(plan.slugs)) + " pages"
 		}
 	}
-	message := "Restore " + what + " from before " + mdtext.RunePrefix(plan.sha, 7) + suffix
+	message := moveBroughtBack.say(what, mdtext.RunePrefix(plan.sha, 7)) + suffix
 	kept, err := wk.writePagesOp(user, pagesWrite{pages: plan.pages, message: message})
 	return MoveBack{Sha: plan.sha, Restored: plan.slugs, Back: plan.back, Kept: kept}, err
 }

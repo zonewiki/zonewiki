@@ -135,7 +135,7 @@ func (wk *Wiki) ensureHomePage() {
 	path := filepath.Join(wk.Cfg.Data, "index.md")
 	if _, err := os.Stat(path); errors.Is(err, os.ErrNotExist) {
 		if os.WriteFile(path, []byte("# Home\n\n"), 0o666) == nil {
-			wk.GitCommit("", "Create index", path)
+			wk.GitCommit("", pageCreated.say("index"), path)
 		}
 	}
 }
