@@ -919,14 +919,14 @@ func (wk *Wiki) OtherSpace(from, to Owner) bool {
 // (msg, its words without the move), and no space named, as the commit is
 // read in both.
 func MovedMessage(msg string, tasks bool) string {
-	words := "Move task to another space"
+	moved, and := taskMoved, taskMovedAnd
 	if tasks {
-		words = "Move tasks to another space"
+		moved, and = tasksMoved, tasksMovedAnd
 	}
-	if msg == "Update task" || msg == "Update tasks" {
-		return words
+	if msg == taskUpdated.Say() || msg == TasksUpdated.Say() {
+		return moved.Say()
 	}
-	return words + " and " + strings.ToLower(msg[:1]) + msg[1:]
+	return and.Say(strings.ToLower(msg[:1]) + msg[1:])
 }
 
 // StatusMessage: the commit message of a task's update, by the status
@@ -934,19 +934,19 @@ func MovedMessage(msg string, tasks bool) string {
 func StatusMessage(data JSONObj, st statusChange, didSkip bool) string {
 	switch {
 	case didSkip:
-		return "Skip task"
+		return taskSkipped.Say()
 	case data.Has("wont_do"):
 		if !st.wontDo {
-			return "Reopen task"
+			return taskReopened.Say()
 		}
-		return "Close task as won't do"
+		return taskClosedWontDo.Say()
 	case data.Has("completed"):
 		if !st.done {
-			return "Uncomplete task"
+			return taskUncompleted.Say()
 		}
-		return "Complete task"
+		return taskCompleted.Say()
 	}
-	return "Update task"
+	return taskUpdated.Say()
 }
 
 // textUnchanged: a write that changes a task's title or description may say

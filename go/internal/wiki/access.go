@@ -756,13 +756,13 @@ func (wk *Wiki) listChangeHidden(user Asker, sha, msg string, hidden []string) b
 // name moved to owner's place (SetListPlaceOp) or made shared there
 // (ShareListOp), a message that names nothing but the list and that place.
 func saysListCameTo(msg, name string, owner Owner) bool {
-	if msg == "Move list #"+name+" to "+placeWords(owner).String() {
+	if msg == listMovedTo.Say(name, placeWords(owner).String()) {
 		return true
 	}
 	if g, ok := owner.Group(); ok {
-		return msg == "Share list #"+name+" with the group "+g
+		return msg == listSharedWith.Say(name, g)
 	}
-	return owner.Shared() && msg == "Share list #"+name
+	return owner.Shared() && msg == listShared.Say(name)
 }
 
 // registryAt: the names of the lists in owner's registry as the commit at
@@ -787,11 +787,11 @@ func (wk *Wiki) registryAt(at string, owner Owner) []string {
 // a whole word ("#hiring-2" is another list).
 func namesList(msg, name string) bool {
 	for rest := msg; ; {
-		i := strings.Index(rest, "#"+name)
+		i := strings.Index(rest, listMark+name)
 		if i < 0 {
 			return false
 		}
-		rest = rest[i+1+len(name):]
+		rest = rest[i+len(listMark)+len(name):]
 		if listNameEnds(rest) {
 			return true
 		}

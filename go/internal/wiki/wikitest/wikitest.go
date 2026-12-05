@@ -467,7 +467,7 @@ func NewTask(t *testing.T, wk *wiki.Wiki, user, title string, private bool, more
 	for i := 0; i+1 < len(more); i += 2 {
 		data.Set(more[i], more[i+1])
 	}
-	task, err := wk.CreateTask(wiki.AsUser(user), data, "Create task")
+	task, err := wk.CreateTask(wiki.AsUser(user), data, wiki.TaskCreated.Say())
 	if err != nil {
 		t.Fatal(err)
 	}

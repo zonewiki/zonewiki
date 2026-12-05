@@ -1873,8 +1873,9 @@ func (s *Store) writeBoth(user asker.Asker, active, closed []*Task, message stri
 // format (a hand-edited file) as Zonewiki writes them, so later commits show
 // only what changed; every owner's files, in one commit. An unreadable
 // file is left alone (its owner's files are): this is never worth failing
-// over.
-func (s *Store) ArchiveOldClosed() {
+// over. The commit says archived when closed tasks went into an archive,
+// rewritten when files were only written again (the caller's words).
+func (s *Store) ArchiveOldClosed(rewritten, archived string) {
 	s.Lock()
 	defer s.Unlock()
 	moved := false
@@ -1892,9 +1893,9 @@ func (s *Store) ArchiveOldClosed() {
 	if len(changed) == 0 {
 		return
 	}
-	msg := "Write the task files in Zonewiki's format"
+	msg := rewritten
 	if moved {
-		msg = "Archive closed tasks"
+		msg = archived
 	}
 	_, _ = s.Commit("", msg, s.Touched(), changed...)
 }

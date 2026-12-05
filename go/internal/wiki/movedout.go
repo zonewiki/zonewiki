@@ -531,9 +531,9 @@ func (wk *Wiki) RestoreMovedOut(user Asker, ref, id, suffix string) (restored []
 		m.Entries = slices.DeleteFunc(m.Entries, func(x *movedEntry) bool { return x == e })
 		return []string{path}, m.write(wk, path)
 	}
-	msg := "Restore a task moved out of #" + e.List
+	msg := movedTaskRestored.Say(e.List)
 	if e.Kind == movedList {
-		msg = "Restore the list #" + e.Left + " moved out of its space"
+		msg = movedListRestored.Say(e.Left)
 	}
 	return restored, missing, wk.TaskFiles.WriteBothThen(user, active, closed, msg+suffix, then, NonEmpty(also)...)
 }
@@ -649,7 +649,7 @@ func (wk *Wiki) RemoveMovedOut(user Asker, ref, id, suffix string) error {
 	if err := m.write(wk, path); err != nil {
 		return err
 	}
-	_, err = wk.TaskFiles.CommitFiles(user, "Remove from Moved out of #"+e.List+suffix, []string{path})
+	_, err = wk.TaskFiles.CommitFiles(user, movedOutRemoved.Say(e.List)+suffix, []string{path})
 	return err
 }
 
@@ -688,11 +688,11 @@ func (wk *Wiki) RemoveAllMovedOut(user Asker, ref, suffix string) (int, error) {
 	if err := m.write(wk, path); err != nil {
 		return 0, err
 	}
-	what := "an entry"
+	msg := movedEntryRemoved.Say(CleanList(ref))
 	if n > 1 {
-		what = strconv.Itoa(n) + " entries"
+		msg = movedEntriesRemoved.Say(strconv.Itoa(n), CleanList(ref))
 	}
-	_, err = wk.TaskFiles.CommitFiles(user, "Remove "+what+" from Moved out of the space of #"+CleanList(ref)+suffix, []string{path})
+	_, err = wk.TaskFiles.CommitFiles(user, msg+suffix, []string{path})
 	return n, err
 }
 

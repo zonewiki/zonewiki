@@ -1,9 +1,10 @@
 // The words of Zonewiki's own commit subjects, in one table that both
-// sides use: what writes a commit says it with its entry (say), and what
+// sides use: what writes a commit says it with its entry (Say), and what
 // reads a commit back asks the same entry (read): a page's history names
 // it by kind (VersionLabel), Changes tells a reader who doesn't see all of
-// a commit Zonewiki's words for the part they see (partSaid), and an undo
-// is known by its subject (UndoneSaid).
+// a commit Zonewiki's words for the part they see (partSaid), an undo is
+// known by its subject (UndoneSaid), and a list's move or share into a
+// place a reader sees is told them as Zonewiki wrote it (saysListCameTo).
 //
 // An entry is its words, a %s for each slot, and what each slot holds
 // (a slot): a page's or file's name, a version, a number, free text. A
@@ -13,9 +14,10 @@
 // How an entry reads back in a page's history is its label (none: the
 // subject as written).
 //
-// A new wording is a new entry here, written with say and read with read;
-// TestEveryCommitWordingReadsBack writes each with sample slots and reads
-// it back.
+// A new wording is a new entry here, in commitWordings when a page's
+// history reads it, else in saidWordings; written with Say and read with
+// read. TestEveryCommitWordingReadsBack writes each with sample slots and
+// reads it back.
 
 package wiki
 
@@ -76,9 +78,9 @@ func (w commitWord) labelled(label func(m []string, e GitEntry, entries []GitEnt
 	return w
 }
 
-// say: the subject of w with these slots, in order: one for each of its
+// Say: the subject of w with these slots, in order: one for each of its
 // slots, or it fails as a wrong entry does (commitWords).
-func (w commitWord) say(slots ...string) string {
+func (w commitWord) Say(slots ...string) string {
 	if len(slots) != len(w.slots) {
 		panic("commit wording " + w.words + ": said with " + strconv.Itoa(len(slots)) + " slots")
 	}
@@ -165,6 +167,96 @@ var commitWordings = []commitWord{
 	tasksChanged, noneSeen,
 }
 
+// aList: a list's name, one word (CleanList), as a commit names it right
+// after listMark; read as aName is, spelled apart so that each is a slot
+// of its own (a list's name has no "/").
+const aList slot = `[^\s]+`
+
+// listMark: what a commit's words put before a list's name ("#recipes"),
+// where namesList finds it.
+const listMark = "#"
+
+// The wordings of a list's commits (tasklists.go, listrename.go,
+// movedout.go, tasksetup.go). Those that tell a reader the list came to a
+// place they see are listMovedTo, listShared and listSharedWith
+// (saysListCameTo).
+var (
+	listCreated         = commitWords("Create list #%s", aList)
+	listDeleted         = commitWords("Delete list #%s", aList)
+	listShared          = commitWords("Share list #%s", aList)
+	listSharedWith      = commitWords("Share list #%s with the group %s", aList, aName)
+	listMovedTo         = commitWords("Move list #%s to %s", aList, aPhrase)
+	listRenamed         = commitWords("Rename list #%s to #%s", aList, aList)
+	listSettingsChanged = commitWords("Change the settings of list #%s", aList)
+	mySettingsChanged   = commitWords("Change the settings of My tasks")
+	listPinned          = commitWords("Pin list #%s", aList)
+	listPinnedFirst     = commitWords("Pin list #%s first", aList)
+	listUnpinned        = commitWords("Unpin list #%s", aList)
+	pinsReordered       = commitWords("Reorder the pinned lists")
+	movedTaskRestored   = commitWords("Restore a task moved out of #%s", aList)
+	movedListRestored   = commitWords("Restore the list #%s moved out of its space", aList)
+	movedOutRemoved     = commitWords("Remove from Moved out of #%s", aList)
+	movedEntryRemoved   = commitWords("Remove an entry from Moved out of the space of #%s", aList)
+	movedEntriesRemoved = commitWords("Remove %s entries from Moved out of the space of #%s", aCount, aList)
+	generalPinsNamed    = commitWords("Name the pins of a space's #%s with its space", aList)
+	generalFilled       = commitWords("Put the shared tasks without a list in #%s", aList)
+)
+
+// The wordings of a task's commits written in this package: a task's
+// update by what it changed (StatusMessage), a move to another space with
+// it (MovedMessage), the task files rewritten at start (ArchiveOldClosed).
+var (
+	taskUpdated        = commitWords("Update task")
+	taskSkipped        = commitWords("Skip task")
+	taskReopened       = commitWords("Reopen task")
+	taskClosedWontDo   = commitWords("Close task as won't do")
+	taskUncompleted    = commitWords("Uncomplete task")
+	taskCompleted      = commitWords("Complete task")
+	taskMoved          = commitWords("Move task to another space")
+	tasksMoved         = commitWords("Move tasks to another space")
+	taskMovedAnd       = commitWords("Move task to another space and %s", aText)
+	tasksMovedAnd      = commitWords("Move tasks to another space and %s", aText)
+	tasksArchived      = commitWords("Archive closed tasks")
+	taskFilesRewritten = commitWords("Write the task files in Zonewiki's format")
+)
+
+// The wordings of a task's commits that the web and the assistant's doors
+// write, each with Say (plus their suffix: who wrote it through what).
+var (
+	TaskCreated        = commitWords("Create task")
+	TaskCommented      = commitWords("Comment on task")
+	TaskDeleted        = commitWords("Delete task")
+	TasksDeleted       = commitWords("Delete tasks")
+	TasksTagged        = commitWords("Tag tasks")
+	TaskCommentEdited  = commitWords("Edit task comment")
+	TaskCommentDeleted = commitWords("Delete task comment")
+	TasksRestored      = commitWords("Restore tasks")
+	TasksImported      = commitWords("Import %s tasks", aCount)
+	TasksReopened      = commitWords("Reopen tasks")
+	TasksClosedWontDo  = commitWords("Close tasks as won't do")
+	TasksCompleted     = commitWords("Complete tasks")
+	TasksUpdated       = commitWords("Update tasks")
+	TasksReordered     = commitWords("Reorder tasks")
+	MyTasksReordered   = commitWords("Reorder My tasks")
+	AllSettingsChanged = commitWords("Change the settings of All tasks")
+)
+
+// saidWordings: the entries of commits no page's history holds (of lists
+// and tasks), written with Say. They are not in commitWordings, the order
+// a page's subject is read in: "Update task" is a page's edit there, as
+// it always was.
+var saidWordings = []commitWord{
+	listCreated, listDeleted, listShared, listSharedWith, listMovedTo, listRenamed,
+	listSettingsChanged, mySettingsChanged, listPinned, listPinnedFirst, listUnpinned,
+	pinsReordered, movedTaskRestored, movedListRestored, movedOutRemoved, movedEntryRemoved,
+	movedEntriesRemoved, generalPinsNamed, generalFilled,
+	taskUpdated, taskSkipped, taskReopened, taskClosedWontDo, taskUncompleted, taskCompleted,
+	taskMoved, tasksMoved, taskMovedAnd, tasksMovedAnd, tasksArchived, taskFilesRewritten,
+	TaskCreated, TaskCommented, TaskDeleted, TasksDeleted, TasksTagged, TaskCommentEdited,
+	TaskCommentDeleted, TasksRestored, TasksImported, TasksReopened, TasksClosedWontDo,
+	TasksCompleted, TasksUpdated, TasksReordered, MyTasksReordered, AllSettingsChanged,
+}
+
 // startsLike: subject starts with w's words before its first slot: a
 // commit that may be of w's kind, also one written by hand.
 func (w commitWord) startsLike(subject string) bool {
@@ -205,4 +297,4 @@ func versionOf(entries []GitEntry, sha, found, none string) string {
 }
 
 // PageCreatedMessage: the subject of a commit that made the page slug.
-func PageCreatedMessage(slug string) string { return pageCreated.say(slug) }
+func PageCreatedMessage(slug string) string { return pageCreated.Say(slug) }

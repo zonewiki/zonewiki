@@ -45,7 +45,7 @@ func (wk *Wiki) EnsurePrivateHome(user Asker) (string, error) {
 	if err := wk.writeFile(user, p, &text, nil); err != nil {
 		return "", err
 	}
-	return slug, NotCommitted(wk.GitCommit(user.Name, pageCreated.say(slug), p))
+	return slug, NotCommitted(wk.GitCommit(user.Name, pageCreated.Say(slug), p))
 }
 
 // GroupHomeText is what a new group's home holds: a line that asks what

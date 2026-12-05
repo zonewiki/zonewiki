@@ -457,7 +457,7 @@ func (wk *Wiki) SetMineParams(user Asker, was string, set map[string]string) err
 	if err != nil {
 		return err
 	}
-	return wk.CommitLists(user, "Change the settings of My tasks", path)
+	return wk.CommitLists(user, mySettingsChanged.Say(), path)
 }
 
 // MineOrder: the manual order of user's My tasks as the view shows it, task
@@ -973,7 +973,7 @@ func (wk *Wiki) CreateListOp(user Asker, name string, private, pin bool, group, 
 		paths = append(paths, path...)
 	}
 	mine, theirs := wk.listFilesApart(user, owner, paths)
-	if err := wk.CommitLists(user, "Create list #"+list+suffix, mine); err != nil {
+	if err := wk.CommitLists(user, listCreated.Say(list)+suffix, mine); err != nil {
 		return ListRef(owner, list), err
 	}
 	return ListRef(owner, list), NotCommitted(wk.commitApart(user, "Pin a new list", theirs))
@@ -1326,7 +1326,7 @@ func (wk *Wiki) ApplyListDelete(user Asker, plan *listDeletePlan, suffix string)
 		paths = append(paths, path...)
 	}
 	mine, theirs := wk.listFilesApart(user, l.Owner, paths)
-	if err := wk.TaskFiles.WriteBothLocked(user, plan.Active, plan.closed, "Delete list #"+l.Name+suffix, mine...); err != nil {
+	if err := wk.TaskFiles.WriteBothLocked(user, plan.Active, plan.closed, listDeleted.Say(l.Name)+suffix, mine...); err != nil {
 		return n, err
 	}
 	if err := wk.commitApart(user, "Unpin a deleted list", theirs); err != nil {
@@ -1399,9 +1399,9 @@ func (wk *Wiki) ShareListOp(user Asker, ref, group, yes, suffix string, check ..
 	if err != nil {
 		return "", err
 	}
-	msg := "Share list #" + l.Name
+	msg := listShared.Say(l.Name)
 	if g != "" {
-		msg += " with the group " + g
+		msg = listSharedWith.Say(l.Name, g)
 	}
 	// Shared now, and theirs to manage.
 	err = wk.moveListTo(user, l, to, msg+suffix, func(e *taskfiles.List) { e.SetOwners([]string{user.Name}) }, check)
@@ -1513,18 +1513,18 @@ func (wk *Wiki) PinListOp(user Asker, ref, pin string) error {
 		return err
 	}
 	is := func(r string) bool { x, ok := ResolveList(r, lists); return ok && x.Ref == l.Ref }
-	msg := "Pin list #" + l.Name
+	msg := listPinned.Say(l.Name)
 	switch pin {
 	case "0":
 		reg.Pinned = slices.DeleteFunc(reg.Pinned, is)
-		msg = "Unpin list #" + l.Name
+		msg = listUnpinned.Say(l.Name)
 	case "1":
 		if !slices.ContainsFunc(reg.Pinned, is) {
 			reg.Pinned = append(reg.Pinned, l.Ref)
 		}
 	case "first":
 		reg.Pinned = append([]string{l.Ref}, slices.DeleteFunc(reg.Pinned, is)...)
-		msg = "Pin list #" + l.Name + " first"
+		msg = listPinnedFirst.Say(l.Name)
 	default:
 		return Refuse(msgListPinInvalid)
 	}
@@ -1574,7 +1574,7 @@ func (wk *Wiki) PinOrderOp(user Asker, refs []string) error {
 	if err != nil {
 		return err
 	}
-	return wk.CommitLists(user, "Reorder the pinned lists", path)
+	return wk.CommitLists(user, pinsReordered.Say(), path)
 }
 
 // placeWords: a list's place as a commit or a message says it: "everyone",
@@ -1604,7 +1604,7 @@ func (wk *Wiki) SetListPlaceOp(user Asker, ref, group, yes, suffix string, check
 	if err != nil {
 		return "", err
 	}
-	return ListRef(to, l.Name), wk.moveListTo(user, l, to, "Move list #"+l.Name+" to "+placeWords(to).String()+suffix, nil, check)
+	return ListRef(to, l.Name), wk.moveListTo(user, l, to, listMovedTo.Say(l.Name, placeWords(to).String())+suffix, nil, check)
 }
 
 // CheckListPlace: why SetListPlaceOp of the same list and group would be
@@ -1734,5 +1734,5 @@ func (wk *Wiki) SetListSettingsOp(user Asker, ref string, set map[string]string)
 	if err != nil {
 		return err
 	}
-	return wk.CommitLists(user, "Change the settings of list #"+l.Name, path)
+	return wk.CommitLists(user, listSettingsChanged.Say(l.Name), path)
 }

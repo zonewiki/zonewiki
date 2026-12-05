@@ -26,7 +26,7 @@ import (
 func (wk *Wiki) SetUpTasks() {
 	checked := wk.TasksChecked()
 	if !checked || wk.TaskFiles.Unfiled() {
-		wk.TaskFiles.ArchiveOldClosed()
+		wk.TaskFiles.ArchiveOldClosed(taskFilesRewritten.Say(), tasksArchived.Say())
 	}
 	// The pins first: whether the main space has a general is asked of the
 	// lists as they were, before FileInGeneral may make one, which an old
@@ -113,10 +113,10 @@ func (wk *Wiki) repinSpaceGenerals() error {
 		if err != nil {
 			// What was written is committed, the mark not: the next start
 			// renames the rest (a pin renamed is no pin of general).
-			return errors.Join(err, wk.CommitLists(Asker{}, "Name the pins of a space's #"+GeneralListName+" with its space", written))
+			return errors.Join(err, wk.CommitLists(Asker{}, generalPinsNamed.Say(GeneralListName), written))
 		}
 	}
-	if err := wk.CommitLists(Asker{}, "Name the pins of a space's #"+GeneralListName+" with its space", written); err != nil {
+	if err := wk.CommitLists(Asker{}, generalPinsNamed.Say(GeneralListName), written); err != nil {
 		return err
 	}
 	return os.WriteFile(wk.spaceGeneralPinsPath(), nil, 0o666)
@@ -183,7 +183,7 @@ func (wk *Wiki) FileInGeneral() error {
 	}
 	written = append(written, wk.TaskFiles.FileByListLocked([]Owner{taskmodel.SharedOwner})...)
 	Logf("lists: %d shared tasks without a list are in #%s", moved, GeneralListName)
-	return wk.CommitLists(Asker{}, "Put the shared tasks without a list in #"+GeneralListName, written)
+	return wk.CommitLists(Asker{}, generalFilled.Say(GeneralListName), written)
 }
 
 // TasksCheckedPath: the mark that the task files are as a start of this

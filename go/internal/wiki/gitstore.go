@@ -146,7 +146,7 @@ func (wk *Wiki) GitSetup() error {
 			}
 		}
 		made := true
-		for _, args := range [][]string{{"add", "."}, {"commit", "--allow-empty", "-m", initialImport.say()}} {
+		for _, args := range [][]string{{"add", "."}, {"commit", "--allow-empty", "-m", initialImport.Say()}} {
 			if r := wk.RunGit(args...); r.Code != 0 {
 				Logf("git %s failed: %s", args[0], strings.TrimSpace(r.Stderr))
 				made = false
@@ -1839,9 +1839,9 @@ func (wk *Wiki) uncommittedOf(said string) []UncommittedFile {
 // CommitMessage: the message for committing a file from the uncommitted list.
 func CommitMessage(fp string) string {
 	if strings.HasSuffix(fp, ".md") {
-		return pageSaved.say(strings.TrimSuffix(fp, ".md"))
+		return pageSaved.Say(strings.TrimSuffix(fp, ".md"))
 	}
-	return pageUpdated.say(fp)
+	return pageUpdated.Say(fp)
 }
 
 // gitDiff: what a commit changed in a file; also: its name before the

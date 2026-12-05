@@ -504,7 +504,7 @@ func (wk *Wiki) partSaid(sha string, seen []FileChange, rn *renames) string {
 	for _, p := range gone {
 		switch n, ok := moves[p]; {
 		case ok && isSeen(n):
-			renamed = append(renamed, pageRenamed.say(name(p), name(n)))
+			renamed = append(renamed, pageRenamed.Say(name(p), name(n)))
 		case isPage(p) && ok: // renamed to a page they don't see
 			movedOut = append(movedOut, name(p))
 		default:
@@ -524,38 +524,38 @@ func (wk *Wiki) partSaid(sha string, seen []FileChange, rn *renames) string {
 	some := func(one, many commitWord, paths []string) {
 		switch {
 		case len(paths) == 1:
-			phrases = append(phrases, one.say(name(paths[0])))
+			phrases = append(phrases, one.Say(name(paths[0])))
 		case len(paths) > 1:
 			what := "pages"
 			if slices.ContainsFunc(paths, func(p string) bool { return !isPage(p) }) {
 				what = "files"
 			}
-			phrases = append(phrases, many.say(strconv.Itoa(len(paths)), what))
+			phrases = append(phrases, many.Say(strconv.Itoa(len(paths)), what))
 		}
 	}
 	switch {
 	case len(renamed) == 1:
 		phrases = append(phrases, renamed[0])
 	case len(renamed) > 1:
-		phrases = append(phrases, pagesMoved.say(strconv.Itoa(len(renamed))))
+		phrases = append(phrases, pagesMoved.Say(strconv.Itoa(len(renamed))))
 	}
 	switch {
 	case len(movedOut) == 1:
-		phrases = append(phrases, pageMovedOut.say(movedOut[0]))
+		phrases = append(phrases, pageMovedOut.Say(movedOut[0]))
 	case len(movedOut) > 1:
-		phrases = append(phrases, pageMovedOut.say(commonFolder(movedOut)))
+		phrases = append(phrases, pageMovedOut.Say(commonFolder(movedOut)))
 	}
 	if movedIn {
-		phrases = append(phrases, pageMovedIn.say())
+		phrases = append(phrases, pageMovedIn.Say())
 	}
 	some(pageDeleted, someDeleted, deleted)
 	some(pageCreated, someCreated, created)
 	some(pageUpdated, someUpdated, changed)
 	if tasks {
-		phrases = append(phrases, tasksChanged.say())
+		phrases = append(phrases, tasksChanged.Say())
 	}
 	if len(phrases) == 0 {
-		return noneSeen.say()
+		return noneSeen.Say()
 	}
 	return strings.Join(phrases, "; ")
 }
