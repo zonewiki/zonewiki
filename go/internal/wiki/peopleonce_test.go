@@ -80,8 +80,8 @@ var peopleLeaves = []string{"dev", "ops", "design", "sales", "legal", "qa"}
 // peopleWiki: a wiki of generated settings, the same for a seed: users of
 // every role, some disabled, some waiting for approval, each in up to two
 // groups; groups of groups (eng of dev and qa, biz of sales and legal, all
-// of eng, biz and design), owners who are in no group they own, a group
-// nobody is in; a main space narrowed to all and a user; made spaces
+// of eng, biz and design, void of hollow, which nobody is in), owners who
+// are in no group they own, a group nobody is in; a main space narrowed to all and a user; made spaces
 // naming users, groups, a group there is none of, everyone and admins,
 // as writers and owners; a space whose file can't be read and an ended
 // one; and pages in the main space, in spaces and in a personal space.
@@ -114,11 +114,11 @@ func peopleWiki(t *testing.T, seed uint64) *Wiki {
 		}
 	}
 	fmt.Fprintf(&b, "[group eng]\nincludes = dev, qa\nowners = %s\n[group biz]\nincludes = sales, legal\n"+
-		"[group all]\nincludes = eng, biz, design\n[group empty]\nowners = %s", pick(peopleUsers), pick(peopleUsers))
+		"[group all]\nincludes = eng, biz, design\n[group empty]\nowners = %s\n[group void]\nincludes = hollow\n", pick(peopleUsers), pick(peopleUsers))
 	wk, _ := configWiki(t, b.String())
 	writeSpace(t, wk, mainSpaceFile, "members = @all:writes, admins:owns, "+pick(peopleUsers)+":writes\n")
 	who := append(slices.Clone(peopleUsers), "@dev", "@ops", "@design", "@sales", "@legal", "@qa", "@eng", "@biz", "@all", "@empty",
-		"@ghost", "everyone", "admins")
+		"@void", "@hollow", "@ghost", "everyone", "admins")
 	for i := range 8 {
 		var entries []string
 		for range 1 + r.IntN(4) {
@@ -306,7 +306,7 @@ func naiveSpaceShown(wk *Wiki, user Asker, name string, pages map[string]int) (S
 	for n := range s.Users {
 		named[n] = n != everyoneEntry && n != adminsEntry
 	}
-	for _, g := range KnownGroups(s) {
+	for _, g := range naiveKnownGroups(s) {
 		named["@"+g] = true
 	}
 	for _, e := range sp.Entries {
@@ -326,6 +326,26 @@ func naiveSpaceShown(wk *Wiki, user Asker, name string, pages map[string]int) (S
 		}
 	}
 	return v, true
+}
+
+// naiveKnownGroups: KnownGroups as it was worked out, each group looked up
+// in the list so far.
+func naiveKnownGroups(s *Settings) []string {
+	out := SortedKeys(s.Includes)
+	more := SortedKeys(s.Owners)
+	for _, u := range s.Users {
+		more = append(more, u.In...)
+	}
+	for _, in := range s.Includes {
+		more = append(more, in...)
+	}
+	for _, g := range more {
+		if !slices.Contains(out, g) {
+			out = append(out, g)
+		}
+	}
+	slices.Sort(out)
+	return out
 }
 
 // What is worked out once answers what is worked out anew, over settings
