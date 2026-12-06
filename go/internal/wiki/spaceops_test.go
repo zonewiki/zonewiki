@@ -1117,3 +1117,18 @@ func TestAnArchivedThatCantBeReadOpensNothing(t *testing.T) {
 		}
 	}
 }
+
+// Restoring an ended space that was archived brings it back archived: its
+// question says its people will read it again, not that they write in it
+// as before, and its row comes back under Archived.
+func TestRestoringAnArchivedSpaceSaysItComesBackArchived(t *testing.T) {
+	t.Parallel()
+	wk := opsWiki(t)
+	writeSpace(t, wk, "yard", "title = Yard\nended = yes\narchived = yes\nmembers = alice:owns, bob\n")
+	wk.takeSpacesNow()
+	sp, _ := wk.Space("yard")
+	ask, _ := wk.restoreAsk(sp)
+	if want := msgSpaceRestoreArchivedAsk.With("Yard", "alice, bob"); ask.String() != want.String() || strings.Contains(ask.String(), "write in it") {
+		t.Errorf("asks %q", ask)
+	}
+}

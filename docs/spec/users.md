@@ -1631,6 +1631,7 @@ The refusal, the read-only line under a page's title and an assistant's error sa
 Its owners keep what an owner needs to keep it (`asArchivedOwner`, `OwnedBy`): its member list and title, Archive and Unarchive, Remove (ending it, which moves its pages out or deletes them as for any space), and they count as its owners for a space keeps an owner; they write no page, task, list, comment or upload, its guide neither, manage none of its lists, and delete no one's task or comment there (`OwnsTasksAt` asks `MayWriteTasksAt` first). Its tasks stay whose they were: who they can be given to goes by the roles its list gives, archived or not (`writesIn`).
 It leaves the Spaces menu (`MenuSpaces`) for **Archived** on Spaces, listed to its members with Manage… as before (Unarchive in it for who manages it), to an admin also among Other spaces; its pages are still read, searched (search's Where offers it), listed and linked to for its members.
 A file whose `archived` isn't yes or no can't be read, so the space is no one's, as any such file.
+An archived space that ends keeps `archived`: **Restore the space…** brings it back archived, and its question says so ("… will see it again, archived as before: nothing in it changes until its owners unarchive it.", `restoreAsk`).
 
 #### A space ended
 

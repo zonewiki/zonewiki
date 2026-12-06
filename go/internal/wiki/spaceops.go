@@ -920,9 +920,13 @@ func (wk *Wiki) RestoreSpaceYes(name string) string {
 // restoreAsk: what restoring the ended space sp asks first: whom it shows
 // the space to again (its list's people, more than eight by their number),
 // and the yes to it: a digest of the question and of the list, so a yes
-// holds no longer once the list or its people are other.
+// holds no longer once the list or its people are other. One that was
+// archived comes back archived, and its question says so.
 func (wk *Wiki) restoreAsk(sp Space) (said, string) {
 	ask := msgSpaceRestoreAsk.With(sp.Title, peopleSaid(wk.listPeople(sp.Name, sp.Entries).in))
+	if sp.Archived {
+		ask = msgSpaceRestoreArchivedAsk.With(sp.Title, peopleSaid(wk.listPeople(sp.Name, sp.Entries).in))
+	}
 	return ask, QuestionDigest(ask.String() + "\n" + SpaceEntriesText(sp.Entries))
 }
 
