@@ -352,6 +352,28 @@ def test_who_reads_its_space_is_told_so_of_its_list(client, readers):
         assert "you read it alone" in said, (tool, said)
 
 
+def test_who_reads_its_space_leaves_its_filing_to_who_writes(client, readers):
+    """The space's closed task from a month that ended, its file edited by
+    hand: bob's own writes and the main space's go through and leave the
+    space's files as they are (only a writer's write files it); his change
+    of its task is refused whole."""
+    closed = readers / FOLDER / "closed.json"
+    old = re.sub(r'("(?:closed_at|completed_at)": ?")\d{4}-\d{2}', r"\g<1>2020-01", closed.read_text())
+    assert old != closed.read_text()
+    closed.write_text(json.dumps(json.loads(old)))     # by hand: compact
+    git(readers, "commit", "-qam", "By hand")
+    before, head = _its_files(readers), git(readers, "rev-parse", "HEAD").strip()
+    own = client.post("/api/tasks", json={"title": "Bob's own"}, headers=HOST).get_json()
+    assert client.put(f"/api/tasks/{own['id']}", json={"completed": True}, headers=HOST).status_code == 200
+    assert client.put(f"/api/tasks/{IDS['shared']}", json={"title": "Chairs and desks"}, headers=HOST).status_code == 200
+    assert client.put(f"/api/tasks/{IDS['open']}", json={"title": "Taken"}, headers=HOST).status_code == 403
+    assert _its_files(readers) == before
+    assert f"lists/{LIST}/" not in git(readers, "diff", "--name-only", head, "HEAD")
+    sign_in(client, "alice")
+    assert client.put(f"/api/tasks/{IDS['open']}", json={"title": "Alice's"}, headers=HOST).status_code == 200
+    assert "closed-2020-01.json" in {p.name for p in (readers / FOLDER).iterdir()}
+
+
 def test_its_history_is_its_members(client, wiki):
     # The commits of its tasks and of the list itself show to its members only.
     sign_in(client, "bob")
