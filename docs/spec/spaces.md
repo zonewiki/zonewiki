@@ -83,6 +83,8 @@ It is then an admin's to hand on (What an admin does, below), and stays as it is
 
 A public wiki's visitors (`ZONE_PUBLIC`, Public wikis in `docs/spec/security.md`) read the main space's pages and the main space's uploads they show while `everyone` is in it.
 Where the wiki is public to edit they change them while `everyone` writes there: a visitor never has more than `everyone`'s role.
+Under `everyone:reads` they read the main space, also on a wiki public to edit, where each save is refused (403) and asks them to sign in.
+So a main space whose file says `everyone:reads` takes visitors in to read from the build that keeps the role on.
 They reach nothing else: no made space, also one `everyone` is in, no upload of another space, no task, no list.
 A main space without `everyone` shows a visitor nothing but the sign-in page.
 
@@ -166,7 +168,7 @@ A removed user's personal space is no one's; an admin deletes it from **Users**,
 
 It is a space like the others, with a member list and a title, but that its folder is the wiki's top and it can't be ended.
 Its list is `everyone:writes, admins:owns` when the wiki is made, and is its owners' to change from then on.
-Changing `everyone` to fewer people asks first and says how many pages and how many people it takes them from.
+Changing `everyone` to fewer people asks first and says how many pages and how many people it takes them from; lowering it to `everyone:reads` asks too, as any role lowered (Managing a space).
 **With no entry but its owners' it is theirs alone; with none that reads or writes it is off for everyone else:** the space switcher then starts at your personal space or the space you used last, and search and the folder view leave it out.
 The wiki's guide is not part of it (Guides in a space, below).
 
