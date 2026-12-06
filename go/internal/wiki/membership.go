@@ -109,16 +109,23 @@ const (
 	asEndedOwner                   // in an ended space to read alone, as one its list takes in as an owner: who may restore it (RestoredBy), and owns nothing while it is ended
 	asMember                       // in it: what is kept there is theirs to see (and to write, where they write at all)
 	asOwner                        // in it as an owner: who says who is in it
+
+	// asArchivedOwner: in an archived space as one its list takes in as
+	// an owner: who manages it (OwnedBy: its list, its title, Unarchive,
+	// ending it) and writes nothing in it.
+	asArchivedOwner
 )
 
 // in: the asker is in the place, as whatever.
 func (m membership) in() bool { return m != notIn }
 
-// owns: the asker is in the place as an owner.
-func (m membership) owns() bool { return m == asOwner }
+// owns: the asker is in the place as an owner, an archived space's too,
+// who says who is in it and writes nothing there (writes).
+func (m membership) owns() bool { return m == asOwner || m == asArchivedOwner }
 
 // writes: the asker is in the place to write there, as a member or an
-// owner: not to read alone (asReader, asEndedOwner).
+// owner: not to read alone (asReader, asEndedOwner), nor as an archived
+// space's owner (asArchivedOwner).
 func (m membership) writes() bool { return m == asMember || m == asOwner }
 
 // membershipAs: the way of being in a place that the role r gives: reads
@@ -168,6 +175,11 @@ type memberList struct {
 	users   map[string]SpaceRole // a made space's user entries, by the name; nil for any other list
 	groups  map[string]SpaceRole // a made space's group entries, by the group
 	words   []memberEntry        // the entries the lookups don't hold (everyone, admins; all of a list without them)
+
+	// archived: an archived space's: who it takes in reads alone, its
+	// owners managing it (asArchivedOwner); the one place the file's
+	// archived is turned into what people may do (membershipIn).
+	archived bool
 }
 
 // fixedList: a member list of these entries alone, worked out from a
@@ -181,13 +193,16 @@ func fixedList(entries ...memberEntry) memberList {
 // none for a file that can't be read, so the space is no one's. A made
 // space that is ended keeps its list as it stood, closed: who it takes in
 // reads what the space keeps (its history, its Deleted Pages) and changes
-// nothing there.
+// nothing there. A made space that is archived keeps its list too, every
+// entry read alone, its owners still managing it (membershipIn); a file
+// that can't be read is no one's, archived or not.
 // The main space's everyone takes in every asker (anyone: a public wiki's
 // visitor, Zonewiki itself) but a user whose account can't be used; a made
 // space's every user of the wiki.
 func listOf(sp Space) memberList {
 	main := sp.Name == mainSpaceFile
-	l := memberList{made: !main, main: main, closed: sp.Ended && !main, users: map[string]SpaceRole{}, groups: map[string]SpaceRole{}}
+	l := memberList{made: !main, main: main, closed: sp.Ended && !main, archived: sp.Archived && !main,
+		users: map[string]SpaceRole{}, groups: map[string]SpaceRole{}}
 	every := everyUser
 	if main {
 		every = anyone
@@ -458,7 +473,8 @@ func (p Place) listedAs(wk *Wiki, user Asker) Place {
 // read, and for a user asked as themselves all it answers (userIn).
 // readsOnly: to read alone at most (a connection without the main space,
 // at the wiki's guide). A closed list (an ended space's) takes in whom
-// its roles do, to read alone, its owners as who may restore it.
+// its roles do, to read alone, its owners as who may restore it; an
+// archived space's to read alone too, its owners as who manage it.
 func (l memberList) membershipIn(s *Settings, name string, readsOnly bool) membership {
 	role := l.roleIn(s, name)
 	if readsOnly {
@@ -468,6 +484,10 @@ func (l memberList) membershipIn(s *Settings, name string, readsOnly bool) membe
 	case l.closed && m.owns():
 		return asEndedOwner
 	case l.closed && m.in():
+		return asReader
+	case l.archived && m.owns():
+		return asArchivedOwner
+	case l.archived && m.in():
 		return asReader
 	default:
 		return m
@@ -532,6 +552,13 @@ func (p Place) OwnedBy(wk *Wiki, user Asker) bool { return p.member(wk, user).ow
 func (p Place) closed(wk *Wiki) bool {
 	list, ok := p.members(wk)
 	return ok && list.closed
+}
+
+// archivedTo: user is in p, an archived space, where they read alone:
+// what a write there is refused with says so (WriteRefused).
+func (p Place) archivedTo(wk *Wiki, user Asker) bool {
+	list, ok := p.membersIn(wk.settingsOf(user))
+	return ok && list.archived && p.member(wk, user).in()
 }
 
 // closedTo: user is in p, an ended space, where they read alone: what a
@@ -660,6 +687,19 @@ func (wk *Wiki) SpacesFor(user Asker) []string {
 	var out []string
 	for _, p := range wk.SpacePlaces(user) {
 		out = append(out, p.Name)
+	}
+	return out
+}
+
+// MenuSpaces: SpacesFor but the archived spaces, which are under Archived
+// on Spaces alone: what the Spaces menu offers. Their pages are still
+// searched, listed and linked to for their members.
+func (wk *Wiki) MenuSpaces(user Asker) []string {
+	var out []string
+	for _, p := range wk.SpacePlaces(user) {
+		if list, _ := p.members(wk); !list.archived {
+			out = append(out, p.Name)
+		}
 	}
 	return out
 }

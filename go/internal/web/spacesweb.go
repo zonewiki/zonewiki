@@ -30,6 +30,7 @@ func (sv *Server) spacesRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /spaces/{space}/members", sv.spaceMembersRoute)
 	mux.HandleFunc("POST /spaces/{space}/title", sv.spaceTitleRoute)
 	mux.HandleFunc("POST /spaces/{space}/listed", sv.spaceListedRoute)
+	mux.HandleFunc("POST /spaces/{space}/archive", sv.spaceArchiveRoute)
 	mux.HandleFunc("POST /spaces/{space}/leave", sv.spaceLeaveRoute)
 	mux.HandleFunc("POST /spaces/{space}/end", sv.writesPages(sv.spaceEndRoute))
 	mux.HandleFunc("POST /spaces/{space}/restore", sv.spaceRestoreRoute)
@@ -39,7 +40,8 @@ func (sv *Server) spacesRoutes(mux *http.ServeMux) {
 type spacesView struct {
 	view
 	BreadcrumbHTML template.HTML
-	Spaces         []spaceRow         // the spaces the user is in
+	Spaces         []spaceRow         // the spaces the user is in, but the archived ones
+	Archived       []spaceRow         // the archived spaces the user is in: Archived
 	Others         []spaceRow         // an admin's: every other space there is, but the ended ones
 	Ended          []spaceRow         // the ended spaces the user is in, an admin's every one: Ended
 	Listed         []wiki.ListedSpace // the listed spaces the user isn't in (ListedSpaces)
@@ -113,6 +115,10 @@ func (sv *Server) spacesDone(r *http.Request) string {
 			return "Listed " + sp.Title + ": every user sees its name, title and owners on Spaces."
 		}
 		return sp.Title + " isn't listed now: only who is in it sees it."
+	case "archived":
+		return "Archived " + sp.Title + ": nothing in it changes until it is unarchived."
+	case "unarchived":
+		return "Unarchived " + sp.Title + ": its members write in it again as their roles say."
 	case "restored":
 		return "Restored the space " + sp.Title + ". Its pages are in its Deleted Pages, to restore from there."
 	}
@@ -161,6 +167,8 @@ func (sv *Server) showSpaces(w http.ResponseWriter, r *http.Request, status int,
 		v.Spaces[i].EndTargets = slices.DeleteFunc(slices.Clone(targets), func(t target) bool { return t.Name == v.Spaces[i].Name })
 	}
 	v.Others, v.Ended = spaceRows(others, changes), spaceRows(ended, changes)
+	v.Archived = slices.DeleteFunc(slices.Clone(v.Spaces), func(s spaceRow) bool { return !s.Archived })
+	v.Spaces = slices.DeleteFunc(v.Spaces, func(s spaceRow) bool { return s.Archived })
 	sv.page(w, rq, status, "spaces.html", "Spaces", shell{settings: "spaces"}, v)
 }
 
@@ -289,6 +297,21 @@ func (sv *Server) spaceListedRoute(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	http.Redirect(w, r, "/spaces?done=listed&space="+url.QueryEscape(name), http.StatusSeeOther)
+}
+
+// spaceArchiveRoute: POST /spaces/{space}/archive: archived=yes archives
+// the space, no brings it back (SpaceArchiveOp).
+func (sv *Server) spaceArchiveRoute(w http.ResponseWriter, r *http.Request) {
+	if sv.noGroupsHere(w, r) {
+		return
+	}
+	name, archived := r.PathValue("space"), r.PostFormValue("archived") != "no"
+	if err := sv.wk.SpaceArchiveOp(userOf(r), name, archived); err != nil {
+		sv.spaceAnswer(w, r, err, nil)
+		return
+	}
+	done := map[bool]string{true: "archived", false: "unarchived"}[archived]
+	http.Redirect(w, r, "/spaces?done="+done+"&space="+url.QueryEscape(name), http.StatusSeeOther)
 }
 
 // spaceLeaveRoute: POST /spaces/{space}/leave: whoever asks takes their

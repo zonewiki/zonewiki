@@ -1063,3 +1063,57 @@ func TestARenameAsksWhoWritesUnderTheTaskFilesLock(t *testing.T) {
 		t.Errorf("garden's lists: %v", lists)
 	}
 }
+
+// An archived space is read alone by everyone in it (listOf): bob, who
+// wrote, and alice, its owner, write no page, task or list there and her
+// guide neither, and are told it is archived; alice still manages it, and
+// Unarchive gives both their roles back. bob, who doesn't manage it,
+// archives nothing, and the main space is never archived.
+func TestAnArchivedSpaceIsReadAloneAndManagedByItsOwners(t *testing.T) {
+	t.Parallel()
+	wk := opsWiki(t)
+	p, alice, bob := spacePlace("garden"), AsUser("alice"), AsUser("bob")
+	if err := wk.SpaceArchiveOp(bob, "garden", true); err == nil {
+		t.Fatal("bob, who writes in it, archived it")
+	}
+	if err := wk.SpaceArchiveOp(alice, "garden", true); err != nil {
+		t.Fatal(err)
+	}
+	for _, u := range []Asker{alice, bob} {
+		if !p.Sees(wk, u) || p.Writes(wk, u) || wk.CanWrite(u, "spaces/garden/beds") || wk.CanWrite(u, "spaces/garden/AGENTS") ||
+			wk.MayWriteTasksAt(u, p) == nil || wk.OwnsTasksAt(u, p) {
+			t.Errorf("%s: sees %v, writes %v", u.Name, p.Sees(wk, u), p.Writes(wk, u))
+		}
+		if why := wk.ReadOnlyWhy(u, "spaces/garden/beds").String(); !strings.Contains(why, "The garden is archived") {
+			t.Errorf("%s is told %q", u.Name, why)
+		}
+	}
+	if !p.OwnedBy(wk, alice) || !wk.ManagesSpace(alice, "garden") || wk.ManagesSpace(bob, "garden") {
+		t.Error("its owner doesn't manage it, or bob does")
+	}
+	if slices.Contains(wk.MenuSpaces(bob), "garden") || !slices.Contains(wk.SpacesFor(bob), "garden") {
+		t.Error("in the Spaces menu, or out of what bob's spaces are by name")
+	}
+	if err := wk.SpaceArchiveOp(alice, "garden", false); err != nil {
+		t.Fatal(err)
+	}
+	if !p.Writes(wk, bob) || !p.Writes(wk, alice) || !p.OwnedBy(wk, alice) || p.OwnedBy(wk, bob) {
+		t.Error("Unarchive didn't give the roles back as they were")
+	}
+	if err := wk.SpaceArchiveOp(AsUser("dana"), MainSpaceName, true); err == nil {
+		t.Error("the main space archived")
+	}
+}
+
+// A space's file whose archived can't be read is no one's, as any file
+// that can't be read: no one sees or writes there.
+func TestAnArchivedThatCantBeReadOpensNothing(t *testing.T) {
+	t.Parallel()
+	wk := opsWiki(t)
+	writeSpace(t, wk, "garden", "members = alice:owns, bob:writes\narchived = maybe\n")
+	for _, u := range []Asker{AsUser("alice"), AsUser("bob")} {
+		if p := spacePlace("garden"); p.Sees(wk, u) || p.Writes(wk, u) {
+			t.Errorf("%s is in it", u.Name)
+		}
+	}
+}

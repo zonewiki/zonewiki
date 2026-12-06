@@ -167,7 +167,7 @@ For an admin `/groups` also lists every other group, what each includes, the for
 After a change the page says what was done (`?done=…&group=…`: the group's people, who is no longer in it), to who sees that group's people on the page anyway: who is in it, its owners and an admin.
 To anyone else such a link says nothing, not even that there is such a group (`groupsDone`).
 
-`POST /spaces/<space>/end` takes `pages=delete`, or `pages=move` with `to`, the space to move them to, and `folder` there (one of the two when its folder holds anything; A space ended in `docs/spec/users.md`); `POST /spaces/<space>/restore` takes `confirmed`, the yes to its question.
+`POST /spaces/<space>/end` takes `pages=delete`, or `pages=move` with `to`, the space to move them to, and `folder` there (one of the two when its folder holds anything; A space ended in `docs/spec/users.md`); `POST /spaces/<space>/restore` takes `confirmed`, the yes to its question. `POST /spaces/<space>/archive` takes `archived=yes`, or `no` to unarchive it (A space archived in `docs/spec/users.md`).
 
 ### Signing in and accounts
 

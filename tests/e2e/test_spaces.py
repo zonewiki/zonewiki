@@ -191,6 +191,34 @@ def test_remove_a_space_and_its_pages(bob, wiki):
     assert not (wiki.root / layout.space("garden")).exists()
 
 
+def test_archive_a_space_and_unarchive_it(bob, wiki):
+    """Archive under Manage…: the space leaves the Spaces menu for Archived,
+    its page says under its title that it is archived and offers no Edit;
+    Unarchive there brings it back as it was."""
+    make_garden(bob)
+    wiki.write(layout.space("garden", "beds"), "# Beds\n")
+    bob.goto("/spaces")
+    r = row(bob, "garden")
+    r.locator(".space-manage summary").click()
+    r.get_by_role("button", name="Archive").click()
+    expect(bob.locator(".users-done")).to_have_text("Archived The garden: nothing in it changes until it is unarchived.")
+    archived = bob.locator('.spaces-archived li[data-space="garden"]')
+    expect(archived).to_have_count(1)
+    expect(bob.locator('.module-switch .module-link[data-module="spaces"]')).to_have_count(0)
+    bob.goto("/page/" + layout.space("garden", "beds"))
+    expect(bob.locator(".page-reads")).to_have_text("The garden is archived: nothing in it changes. Its owners unarchive it under Archived on Spaces.")
+    expect(bob.get_by_role("link", name="Edit")).to_have_count(0)
+    bob.goto("/spaces")
+    archived.locator(".space-manage summary").click()
+    archived.get_by_role("button", name="Unarchive").click()
+    expect(bob.locator(".users-done")).to_have_text("Unarchived The garden: its members write in it again as their roles say.")
+    expect(bob.locator('.spaces-archived li[data-space="garden"]')).to_have_count(0)
+    expect(row(bob, "garden").locator(".group-who")).to_contain_text("alice:writes, bob:owns")
+    expect(row(bob, "garden").locator(".group-who")).to_contain_text("you own it")
+    bob.goto("/page/" + layout.space("garden", "beds"))
+    expect(bob.locator(".page-reads")).to_have_count(0)
+
+
 def test_remove_a_space_and_move_its_pages_to_a_folder(bob, wiki):
     """Remove… with Move them to: the main space and a folder there; the
     question says where they go, and Yes moves them, the space ended."""

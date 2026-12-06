@@ -168,6 +168,12 @@ An admin can turn listing off for the whole wiki (below).
 If the member list names you, **Leave…** takes you out, unless you are its last owner.
 If you are in a space only through a group, `everyone` or `admins`, leave that instead, or ask its owners.
 
+### Archiving a space
+
+**Archive** under **Manage…** keeps a space that has done its work for reading: nobody changes anything in it, its owners neither, and nothing moves in or out.
+Its members still read and search its pages; it leaves the **Spaces** menu for **Archived** on **Spaces**, and a page of it says under its title that it is archived.
+Its owners still change its members and title, and **Unarchive** it under **Manage…**, which gives everyone their role back as it was.
+
 ### Removing a space
 
 **Remove…** under **Manage…** asks what becomes of the space's pages: **Delete them**, or move them to another space you write in, into a folder there.

@@ -31,7 +31,8 @@ const (
 	msgSpaceListedOwners message = "Only the owners of %s mark it listed."
 	msgSpaceListedMain   message = "The main space isn't listed: who is in it is what its member list says."
 	msgSpaceListingOff   message = "An admin has turned listed spaces off: no space is shown to anyone who isn't in it."
-	msgSpaceOwnersOnly   message = "Only the owners of %s, and an admin, change who is in it, its title, or remove it."
+	msgSpaceMainStays    message = "%s is the main space, which is never archived: the whole wiki works in it."
+	msgSpaceOwnersOnly   message = "Only the owners of %s, and an admin, change who is in it, its title, archive it or remove it."
 	msgSpaceKeepsOwner   message = "A space keeps an owner: name another entry that owns it before you take the last one out or lower it."
 	msgSpaceTakesFrom    message = "%s will no longer see %s: its pages, lists and history."
 	msgSpaceShowsTo      message = "%s will see %s, its pages, lists and history, also what was written before."
@@ -84,6 +85,7 @@ const (
 // told when they try to change it (WriteRefused).
 const (
 	msgSpaceReadsOnly     message = "You can read %s but not change it: you read it alone. Ask one of its owners."
+	msgSpaceArchived      message = "%s is archived: nothing in it changes. Its owners unarchive it under Archived on Spaces."
 	msgSpaceEndedClosed   message = "%s has ended: nothing in it changes. Restore the space first (its owners or an admin, under Ended on Spaces)."
 	msgSpaceRestoreOwners message = "Only the owners of %s, and an admin, restore it."
 	msgSpaceRestoreAsk    message = "Restore %s? %s will see it again and write in it as before. Its pages stay in its Deleted Pages, to restore from there, and connections given only some spaces don't get it back."

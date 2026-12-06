@@ -134,8 +134,10 @@ type Space struct {
 	// alone, and takes in no one.
 	Unread []string
 	// Archived, Listed, Ended: what the file's archived, listed and ended
-	// say. Archived is read and kept, not yet acted on; a listed space's
-	// name, title and owners are shown to every user (ListedSpaces); an
+	// say. An archived space is read alone by its members, its owners
+	// managing it (listOf, the one place it is acted on but Manage and
+	// Spaces); a listed space's name, title and owners are shown to every
+	// user (ListedSpaces); an
 	// ended space is closed, its list read by its members alone (listOf),
 	// its file keeping its name taken.
 	Archived, Listed, Ended bool
@@ -582,6 +584,7 @@ type spaceLogLine struct {
 	Title    *string  `json:"title,omitempty"`
 	Listed   *bool    `json:"listed,omitempty"`
 	Ended    bool     `json:"ended,omitempty"`
+	Archived *bool    `json:"archived,omitempty"` // archived (true) or unarchived (false)
 	Restored bool     `json:"restored,omitempty"`
 	CameIn   []string `json:"came_in,omitempty"`
 	Left     []string `json:"left,omitempty"`

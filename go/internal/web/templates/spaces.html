@@ -1,9 +1,10 @@
 {{- /* /spaces: the spaces the user is in, each with its member list as
     written and the people it comes to, their role, Manage… for who
-    manages it (its list, its title, Remove) and for who is in it (the
-    changes to its list, .zone/spaces.log), and Leave… for who its list
-    names, and Listed for who owns it; the listed spaces the user isn't
-    in, by name, title and owners alone; the form that makes a space; and for an admin every other space
+    manages it (its list, its title, Archive or Unarchive, Remove) and
+    for who is in it (the changes to its list, .zone/spaces.log), and
+    Leave… for who its list names, and Listed for who owns it; under
+    Archived the archived spaces the user is in; the listed spaces the
+    user isn't in, by name, title and owners alone; the form that makes a space; and for an admin every other space
     there is, those without an owner, the folders in spaces/ that are no
     space and the entries that name no one; under Ended the ended spaces
     the user is in (an admin's every one), with their Changes and Deleted
@@ -59,6 +60,11 @@
       </form>
       {{- end}}
       {{- if not $s.Main}}
+      <form method="post" action="/spaces/{{$s.Name}}/archive" class="group-form space-archive">
+        <input type="hidden" name="archived" value="{{if $s.Archived}}no{{else}}yes{{end}}">
+        <button type="submit" class="btn">{{if $s.Archived}}Unarchive{{else}}Archive{{end}}</button>
+        <p class="users-help">{{if $s.Archived}}Its members write in it again, each as their role says.{{else}}For a space that has done its work: nobody changes anything in it, nothing moves in or out, and its members still read and search it, under Archived. Its owners still change its members and title, and unarchive it.{{end}}</p>
+      </form>
       <form method="post" action="/spaces/{{$s.Name}}/end" class="group-form space-end">
         <p class="users-help"><strong>Remove the space.</strong> Its name stays taken. What becomes of its pages:</p>
         <label><input type="radio" name="pages" value="delete" checked> Delete them</label>
@@ -148,6 +154,13 @@
     {{- /* Ask to join, which tells its owners, goes here. */}}
   </li>
   {{- end}}
+</ul>
+{{- end}}
+{{- with .Archived}}
+<h2 id="archived-spaces">Archived</h2>
+<p class="users-help">Kept for reading: their members read and search them, and nothing in them changes. Their owners unarchive them under Manage….</p>
+<ul class="groups-list spaces-list spaces-archived">
+  {{- range .}}{{template "space" (dict "S" . "Admin" $.Admin)}}{{end}}
 </ul>
 {{- end}}
 {{- if .MayMake}}

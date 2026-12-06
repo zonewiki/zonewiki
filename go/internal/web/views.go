@@ -343,7 +343,7 @@ func (sv *Server) moduleLinks(rq *wiki.Req) []moduleLink {
 	users := sv.wk.PrivateFolder(rq.Who()) != ""
 	viewer := sv.wk.Settings().IsViewer(sv.wk, rq.Who().Name)
 	var out []moduleLink
-	spaces := sv.wk.SpacesFor(rq.Who()) // the made spaces the user is in: Spaces, for who is in one
+	spaces := sv.wk.MenuSpaces(rq.Who()) // the made spaces the user is in, but the archived ones: Spaces, for who is in one
 	for _, m := range modules {
 		if m[0] == "private" && !users || viewer && (m[0] == "private" || m[0] == "notes") {
 			continue // a viewer makes nothing: no private pages, no notes

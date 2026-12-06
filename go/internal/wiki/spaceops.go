@@ -562,6 +562,36 @@ func (wk *Wiki) SpaceListedOp(user Asker, name string, listed bool) error {
 	return errOr(refused, err)
 }
 
+// SpaceArchiveOp archives the space name (archived) or brings it back,
+// for user, who manages it (ManagesSpace): its file's archived, which its
+// member list turns into what its people may do (listOf), its roles kept
+// as they are for Unarchive to give back. Not the main space, which a
+// whole wiki writes in (and a personal space has no file to say it).
+// One ended meanwhile is no space to change, as for its list.
+func (wk *Wiki) SpaceArchiveOp(user Asker, name string, archived bool) error {
+	sp, _, err := wk.spaceToManage(user, name)
+	if err != nil {
+		return err
+	}
+	if name == mainSpaceFile {
+		return Refuse(msgSpaceMainStays, sp.Title)
+	}
+	var refused error
+	err = wk.changeSpaceFile(user.Name, name, func(f *settingsfile.File, was Space, line *spaceLogLine) {
+		if was.Ended {
+			refused = ErrNotFound
+			return
+		}
+		if archived {
+			f.Set("", "archived", "yes")
+		} else {
+			f.Unset("", "archived")
+		}
+		line.Archived = &archived
+	})
+	return errOr(refused, err)
+}
+
 // editSpaceMembers changes the member list of the space name as change
 // says, onto the list its file has under the file's lock (so a change made
 // meanwhile isn't lost), by by: change returns the new list, or why not,

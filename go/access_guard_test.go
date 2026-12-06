@@ -155,9 +155,9 @@ func TestAWriteIsDecidedInOneQuestion(t *testing.T) {
 	today := map[string]int{
 		"internal/wiki/membership.go Place.writesGuide":       1, // the wiki's guide is written by its list's admins (guideRefused asks it beside Writes)
 		"internal/wiki/membership.go membership.writes":       2, // the question itself
-		"internal/wiki/membership.go membership.owns":         1, // who owns, asked beside Writes
+		"internal/wiki/membership.go membership.owns":         2, // who owns, asked beside Writes, an archived space's owner too
 		"internal/wiki/membership.go membershipAs":            3, // a role's way of being in a place, one for each of the three roles
-		"internal/wiki/membership.go memberList.membershipIn": 3, // the list's answer: the role, read once, as the way it gives
+		"internal/wiki/membership.go memberList.membershipIn": 5, // the list's answer: the role, read once, as the way it gives, an ended or archived space's lowered
 		"internal/wiki/membership.go memberList.roleOf":       1, // the role, for who asks
 		"internal/wiki/membership.go Place.member":            1, // who is no user reads the wiki's guide
 		"internal/wiki/membership.go Place.RestoredBy":        1, // an ended space's owner
@@ -179,11 +179,35 @@ func TestAWriteIsDecidedInOneQuestion(t *testing.T) {
 	}
 	found := s.outside(nil, func(n ast.Node) bool {
 		return s.of(n, "membership", "writes") || s.of(n, "memberList", "roleOf", "roleIn") || ordered(n) ||
-			s.named(n, "asMember", "asOwner", "asReader", "asEndedOwner")
+			s.named(n, "asMember", "asOwner", "asReader", "asEndedOwner", "asArchivedOwner")
 	})
 	delete(found, "internal/wiki/access.go Place.Writes")
 	holdTo(t, []string{"Place.Writes"}, found, today, "who writes in a place read from the way they are in it",
 		"Ask Place.Writes(wk, user), or CanWrite / CanWriteList / MayWriteTasksAt, which ask it.")
+}
+
+// An archived space is written by no one because its list takes everyone
+// in to read alone (listOf, membershipIn), not because a write asks: its
+// file's archived is read where the file is read and written (spacefile.go,
+// spacetransfer.go, upgrade_spacefiles.go), where its list is made (listOf) and by the Spaces
+// page and menu, and the list's archived in membership.go alone. A write
+// that asked it would be a second rule beside Place.Writes, missed by the
+// next door.
+func TestAnArchivedSpaceIsLoweredInOnePlace(t *testing.T) {
+	today := map[string]int{
+		"internal/wiki/spacefile.go parseSpace":               1, // read from the file
+		"internal/wiki/spacetransfer.go ImportedSpaceFile":    1, // an imported file, written again
+		"internal/wiki/upgrade_spacefiles.go sameFirstList":   1, // a file the upgrade wrote, told from one changed since
+		"internal/wiki/membership.go listOf":                  1, // the list, every entry read alone
+		"internal/web/spacesweb.go Server.showSpaces":         2, // the Spaces page: under Archived, not among the others
+		"internal/wiki/membership.go Place.archivedTo":        1, // a refusal's words
+		"internal/wiki/membership.go MenuSpaces":              1, // out of the Spaces menu
+		"internal/wiki/membership.go memberList.membershipIn": 2, // the roles lowered
+	}
+	s := readSource(t)
+	found := s.outside(nil, func(n ast.Node) bool { return s.of(n, "Space", "Archived") || s.of(n, "memberList", "archived") })
+	holdTo(t, nil, found, today, "whether a space is archived read",
+		"Ask Place.Writes(wk, user), CanWrite or MayWriteTasksAt: an archived space's list already lets no one write.")
 }
 
 // A write is asked under the settings in effect and under a change that
@@ -501,7 +525,6 @@ func TestMembershipIsAskedInOnePlace(t *testing.T) {
 		"internal/web/routes.go Server.pageRoutes":      1, // New page's form: the spaces it offers, those written in
 		"internal/web/routes.go Server.tasksPageViewOf": 1, // a list's Who sees it… and Make shared…: the spaces written in
 		"internal/wiki/tell.go Tellables":               1, // Tell…'s menu names the groups
-		"internal/web/views.go Server.moduleLinks":      1, // the Groups module's link and its tip
 		"internal/web/views.go Server.page":             1, // every page's layout: search's Where menu
 	}
 	s := readSource(t)

@@ -355,8 +355,10 @@ EXEMPT = {
     "POST /groups/includes",        # an admin's: what a group is made of, names only, no page (test_groups_own.py)
     # A space's file: made, its list and title, left, ended; asked as owner, member, outsider, admin outside,
     # viewer who owns and visitor (test_spaces_own.py), the end's pages as who may move them; an ended one
-    # restored, asked as the same (test_spaces_ended.py, its twins there as who wasn't in it)
+    # restored, asked as the same (test_spaces_ended.py, its twins there as who wasn't in it); archived and
+    # unarchived, asked as its owner, a member, who is outside it and an admin outside (test_spaces_archived.py)
     "POST /spaces", "POST /spaces/{space}/members", "POST /spaces/{space}/title", "POST /spaces/{space}/leave",
+    "POST /spaces/{space}/archive",
     "POST /spaces/{space}/end", "POST /spaces/{space}/restore",
     "POST /spaces/{space}/listed",   # a space listed by its owners alone; refused as for no space to who isn't in it (test_spaces_listed.py)
     "GET /assistant", "POST /assistant/token", "POST /assistant/revoke",   # the caller's own MCP token, no page (test_assistant.py)
@@ -696,6 +698,21 @@ class ReaderSpacePlace(EndedSpacePlace):
         return wiki
 
 
+class ArchivedSpacePlace(EndedSpacePlace):
+    """The same space with its task, archived: its file says archived =
+    yes, its member list as it stands (alice owns it, the group crew,
+    carol's, writes in it). alice and carol read it and change nothing of
+    it through any door (closed), alice managing it all the same; bob and
+    dana, an admin, are as outside it as before."""
+
+    name = "archived"
+
+    def wiki(self, git_wiki_dir, monkeypatch):
+        wiki = super().wiki(git_wiki_dir, monkeypatch)
+        (wiki / ".zone/spaces/dev").write_text("members = alice:owns, @crew\narchived = yes\n")
+        return wiki
+
+
 class MainPlace(UsersPlace):
     """The main space, narrowed (everyone taken out, alice named, carol its
     owner) or off (carol alone), holding the secret word as alice's private
@@ -771,12 +788,12 @@ class ConnectionPlace(MainPlace):
 
 
 USERS_PLACE, GROUPS_PLACE, SPACE_PLACE, ENDED_PLACE = UsersPlace(), GroupsPlace(), SpacePlace(), EndedSpacePlace()
-READER_PLACE = ReaderSpacePlace()
+READER_PLACE, ARCHIVED_PLACE = ReaderSpacePlace(), ArchivedSpacePlace()
 LISTED_PLACE = ListedSpacePlace()
 MAIN_NARROWED, MAIN_OFF = MainPlace("main-narrowed", M.NARROWED), MainPlace("main-off", M.OFF)
 MAIN_ONLY_CREW = ConnectionPlace("main-conn-crew", M.ONLY_CREW, "alice-crew")
 MAIN_NO_SPACE = ConnectionPlace("main-conn-none", M.NO_SPACE, "alice-none")
-PLACES = [USERS_PLACE, GROUPS_PLACE, SPACE_PLACE, LISTED_PLACE, ENDED_PLACE, READER_PLACE, MAIN_NARROWED, MAIN_OFF, MAIN_ONLY_CREW, MAIN_NO_SPACE]
+PLACES = [USERS_PLACE, GROUPS_PLACE, SPACE_PLACE, LISTED_PLACE, ENDED_PLACE, READER_PLACE, ARCHIVED_PLACE, MAIN_NARROWED, MAIN_OFF, MAIN_ONLY_CREW, MAIN_NO_SPACE]
 
 
 def test_the_space_is_its_lists_people(client, git_wiki_dir, monkeypatch):

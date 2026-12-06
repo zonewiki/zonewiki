@@ -212,6 +212,7 @@ func (wk *Wiki) mayRestore(user Asker, p Place) bool {
 // WriteRefused: why user may not write at p (Writes), the one answer
 // every refusal of a write gives, of one of three: the place's (an ended
 // space is restored first, its owners or an admin restore it on Spaces;
+// an archived one is unarchived first, which its owners do on Spaces;
 // the wiki's guide is its admins' to write; elsewhere they read there
 // alone), the account's (a visitor signs in first, a viewer changes
 // nothing) or the connection's (it was let only read). Asked of who sees
@@ -234,6 +235,8 @@ func (wk *Wiki) WriteRefused(user Asker, p Place) said {
 	switch {
 	case p.closedTo(wk, user):
 		return msgSpaceEndedClosed.With(wk.SpaceTitle(p))
+	case p.archivedTo(wk, user):
+		return msgSpaceArchived.With(wk.SpaceTitle(p))
 	case user.Name == Visitor:
 		return MsgVisitor.With()
 	case wk.settingsOf(user).IsViewer(wk, user.Name):
