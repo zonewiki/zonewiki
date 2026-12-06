@@ -141,7 +141,7 @@ The **Connect an assistant?** page asks two questions:
 
 A connection that only reads is refused anything that would write, and tells you what it would have written.
 A connection without your private place can't see your private pages, notes, private lists or Inbox, so it doesn't make any either: a task it adds goes into a shared list.
-A space you untick is, for that assistant, like a space you aren't in: its pages, lists and files aren't there for it, and it is told which spaces it reaches.
+A space you untick is, for that assistant, like a space you aren't in: its pages, lists and files aren't there for it, and it is told which spaces it reaches, and in which of them it may write: it files pages and makes lists only there, not in a space you only read.
 With every space ticked it also reaches the spaces you join later; with some unticked, only those ticked.
 With nothing ticked it reads only the wiki's guide.
 

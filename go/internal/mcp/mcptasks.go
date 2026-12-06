@@ -1392,11 +1392,25 @@ func (tl *Tools) listReached(raw string, user asker.Asker) error {
 }
 
 // spacesReached: the spaces whose lists user sees through this connection
-// (ListSpacesReached), as a refusal of a write aimed at another names them.
+// (ListSpacesReached), as a refusal of a write aimed at another names them:
+// those they put lists and tasks in (MayPutAt) first, then those they only
+// read, said so.
 func (tl *Tools) spacesReached(user asker.Asker) string {
-	reached := tl.wk.ListSpacesReached(user)
-	if len(reached) == 0 {
-		return "no space is reached here: only the wiki's guide is read"
+	var writes, reads []string
+	for _, name := range tl.wk.ListSpacesReached(user) {
+		if owner, _ := tl.wk.ListSpaceOwner(user, name); tl.wk.MayPutAt(user, owner) == nil {
+			writes = append(writes, name)
+		} else {
+			reads = append(reads, name)
+		}
 	}
-	return "the spaces reached are " + strings.Join(reached, ", ")
+	switch {
+	case len(writes) == 0 && len(reads) == 0:
+		return "no space is reached here: only the wiki's guide is read"
+	case len(reads) == 0:
+		return "the spaces reached are " + strings.Join(writes, ", ")
+	case len(writes) == 0:
+		return "the spaces reached are " + strings.Join(reads, ", ") + ", to read only"
+	}
+	return "the spaces reached are " + strings.Join(writes, ", ") + ", and to read only " + strings.Join(reads, ", ")
 }

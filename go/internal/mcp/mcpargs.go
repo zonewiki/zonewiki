@@ -312,20 +312,19 @@ func (tl *Tools) NotYours(slug string, user asker.Asker) string {
 	}
 	clean, spaces := strings.ToLower(path.Clean(slug)), wiki.SpacesFolder()
 	if tl.wk.Settings().Users != nil && !strings.HasPrefix(clean, spaces+"/") && !wiki.Everyone().Sees(tl.wk, user) {
-		if yours := tl.yourFolders(user); len(yours) > 0 {
-			return strconv.Quote(slug) + ": outside " + spaces + "/ is the main space, which isn't among the spaces reached here; those are " +
-				strings.Join(yours, ", ")
+		if yours := tl.yourSpaces(user, true); len(yours) > 0 {
+			those := "those are "
+			if !allWrite(yours) {
+				those = "of those "
+			}
+			return strconv.Quote(slug) + ": outside " + spaces + "/ is the main space, which isn't among the spaces reached here; " + those + foldersSaid(yours)
 		}
 		return strconv.Quote(slug) + ": outside " + spaces + "/ is the main space, which isn't reached here, nor is any other space: only the wiki's guide is read"
 	}
 	if wiki.InSpaceFolder(clean) && tl.wk.Settings().Users != nil {
-		if in := tl.wk.SpacePlaces(user); len(in) > 0 {
-			folders := make([]string, len(in))
-			for i, p := range in {
-				folders[i] = p.Folder()
-			}
+		if in := tl.yourSpaces(user, false); len(in) > 0 {
 			return strconv.Quote(slug) + ": of " + spaces + "/, only the folders of the spaces you are in are yours to read or write (" +
-				strings.Join(folders, "/, ") + "/)"
+				foldersSaid(in) + ")"
 		}
 		return strconv.Quote(slug) + ": " + spaces + "/ holds the spaces' folders, which only a space's members see, and you are in no space"
 	}
@@ -338,18 +337,90 @@ func (tl *Tools) NotYours(slug string, user asker.Asker) string {
 	return strconv.Quote(slug) + ": " + spaces + "/ holds the users' private folders, which only their users see"
 }
 
-// yourFolders: the folders of the spaces user reaches outside the main
-// space, as a refusal or the instructions name them: their own where it is
-// there for them, then the made spaces' they are in, A–Z.
-func (tl *Tools) yourFolders(user asker.Asker) []string {
-	var out []string
-	if own := tl.wk.PrivateFolder(user); own != "" && !tl.wk.LacksPrivate(user) {
-		out = append(out, own+"/")
+// yourSpaces: the spaces user reaches outside the main space, as a
+// refusal or the instructions name them, by their folders: with own their
+// own where it is there for them, then the made spaces they are in, A–Z,
+// each with what they may do there (reachedAs).
+func (tl *Tools) yourSpaces(user asker.Asker, own bool) []reached {
+	var out []reached
+	if folder := tl.wk.PrivateFolder(user); own && folder != "" && !tl.wk.LacksPrivate(user) {
+		// Theirs alone, whose owner goes without saying.
+		out = append(out, reached{name: folder + "/", writes: tl.wk.PlaceOf(path.Join(folder, "index")).Writes(tl.wk, user)})
 	}
 	for _, p := range tl.wk.SpacePlaces(user) {
-		out = append(out, p.Folder()+"/")
+		out = append(out, tl.reachedAs(user, p, p.Folder()+"/"))
 	}
 	return out
+}
+
+// reached: a space an asker reaches, by the name an assistant is told
+// (its folder, "the main space"), and whether they write there and own it.
+type reached struct {
+	name         string
+	writes, owns bool
+}
+
+// reachedAs: the place p, which user reaches, named name, with what they
+// may do there as this connection is given (Place.Writes: not a reader, a
+// viewer or a connection that only reads; Place.OwnedBy, said only of who
+// writes).
+func (tl *Tools) reachedAs(user asker.Asker, p wiki.Place, name string) reached {
+	writes := p.Writes(tl.wk, user)
+	return reached{name, writes, writes && p.OwnedBy(tl.wk, user)}
+}
+
+// rolesSaid: what the asker does in each of rs, in words: "writes in
+// spaces/dev/ (which they own) and only reads spaces/ops/", by the verbs
+// of who is spoken of ("the user" or "you": writes or write, reads or
+// read, they or you); owners only where own.
+func rolesSaid(rs []reached, you, own bool) string {
+	write, read, they := "writes in ", "only reads ", "they"
+	if you {
+		write, read, they = "write in ", "only read ", "you"
+	}
+	var writes, reads []string
+	for _, r := range rs {
+		switch {
+		case r.owns && own:
+			writes = append(writes, r.name+" (which "+they+" own)")
+		case r.writes:
+			writes = append(writes, r.name)
+		default:
+			reads = append(reads, r.name)
+		}
+	}
+	var said []string
+	if len(writes) > 0 {
+		said = append(said, write+strings.Join(writes, ", "))
+	}
+	if len(reads) > 0 {
+		said = append(said, read+strings.Join(reads, ", "))
+	}
+	return strings.Join(said, ", and ")
+}
+
+// allWrite: the asker writes in each of rs.
+func allWrite(rs []reached) bool {
+	return !slices.ContainsFunc(rs, func(r reached) bool { return !r.writes })
+}
+
+// reachedNames: the names of rs, in their order.
+func reachedNames(rs []reached) []string {
+	names := make([]string, len(rs))
+	for i, r := range rs {
+		names[i] = r.name
+	}
+	return names
+}
+
+// foldersSaid: the spaces rs as a refusal names them: "spaces/dev/,
+// spaces/ops/" where the asker writes in each, else what they do in each
+// ("you write in spaces/dev/, and only read spaces/ops/").
+func foldersSaid(rs []reached) string {
+	if allWrite(rs) {
+		return strings.Join(reachedNames(rs), ", ")
+	}
+	return "you " + rolesSaid(rs, true, false)
 }
 
 // similarPages: existing pages whose title or file name is close to a new

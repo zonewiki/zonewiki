@@ -257,3 +257,70 @@ func TestTheInstructionsNameTheSpacesReached(t *testing.T) {
 		t.Errorf("ops, by one given dev alone: %q", got)
 	}
 }
+
+// The instructions say what the user may do in each space reached, as
+// this connection may: write (owns too), or read alone; pages are filed
+// and lists made only where they write. A refusal that names the spaces
+// says so too. One who is in no space named isn't told of it, whether or
+// not it is there.
+func TestTheInstructionsSayWhatTheUserDoesInEachSpace(t *testing.T) {
+	wk := wikitest.New(t, nil)
+	wikitest.WithGroups(t, wk, nil, "alice:dev", "bob", "carol:dev", "dan", "erin")
+	tl := toolsFor(wk)
+	members := func(name, text string) {
+		t.Helper()
+		entries, err := wiki.ParseSpaceEntries(wk.Settings(), text)
+		if err == nil {
+			err = wk.SetSpaceMembers("", name, entries)
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	members(wiki.MainSpaceName, "everyone:reads, alice:owns")
+	outsider := tl.GroupsNote(wiki.AsUser("erin"))
+	members("book", "alice:owns, bob:writes, carol:reads, dan:reads, @dev:writes")
+	readOnly := wiki.Less{ReadOnly: true}.Asker("alice")
+	files := ": file pages and make task lists only where they write."
+	for _, c := range []struct {
+		name string
+		who  asker.Asker
+		want string
+	}{
+		{"an owner", wiki.AsUser("alice"), " Here the user writes in spaces/~/alice/, spaces/book/ (which they own), spaces/dev/, the main space (which they own)."},
+		{"a writer", wiki.AsUser("bob"), " Here the user writes in spaces/~/bob/, spaces/book/, and only reads the main space" + files},
+		{"a reader who writes through a group", wiki.AsUser("carol"), " Here the user writes in spaces/~/carol/, spaces/book/, spaces/dev/, and only reads the main space" + files},
+		{"a reader", wiki.AsUser("dan"), " Here the user writes in spaces/~/dan/, and only reads spaces/book/, the main space" + files},
+		{"a connection of an owner that only reads", readOnly,
+			" Here the user only reads spaces/~/alice/, spaces/book/, spaces/dev/, the main space: nothing can be written, no page filed and no task list made."},
+		{"in no made space, the main space read", wiki.AsUser("erin"), " Here the user writes in spaces/~/erin/, and only reads the main space" + files},
+	} {
+		if note := tl.GroupsNote(c.who); !strings.HasSuffix(note, c.want) {
+			t.Errorf("%s: %q, want it to end %q", c.name, note, c.want)
+		}
+	}
+	if got := tl.GroupsNote(wiki.AsUser("erin")); got != outsider || strings.Contains(got, "book") {
+		t.Errorf("erin is told of a space she isn't in: %q, before it %q", got, outsider)
+	}
+	for _, c := range []struct {
+		who        asker.Asker
+		refused    string
+		listsAimed string
+	}{
+		{wiki.AsUser("dan"), "(you only read spaces/book/)", "the spaces reached are private, and to read only main, book"},
+		{wiki.AsUser("bob"), "(spaces/book/)", "the spaces reached are private, book, and to read only main"},
+		{readOnly, "(you only read spaces/book/, spaces/dev/)", "the spaces reached are main, private, book, dev, to read only"},
+	} {
+		if got := tl.NotYours("spaces/x/y", c.who); !strings.HasSuffix(got, c.refused) {
+			t.Errorf("%s, spaces/x/y: %q, want it to end %q", c.who.Name, got, c.refused)
+		}
+		if got := tl.spacesReached(c.who); got != c.listsAimed {
+			t.Errorf("%s, spaces reached: %q, want %q", c.who.Name, got, c.listsAimed)
+		}
+	}
+	book := []string{"book"}
+	if got, want := tl.NotYours("plans", wiki.Less{Spaces: &book}.Asker("dan")),
+		`"plans": outside spaces/ is the main space, which isn't among the spaces reached here; of those you write in spaces/~/dan/, and only read spaces/book/`; got != want {
+		t.Errorf("dan given book alone: %q, want %q", got, want)
+	}
+}

@@ -402,42 +402,57 @@ func (tl *Tools) instructionsWithGuide(user asker.Asker) string {
 	return tl.instructionsFor(mcpInstructions + tl.GroupsNote(user))
 }
 
-// GroupsNote: with users, which spaces are reached here and who sees
-// each, said with the instructions: an assistant that files a page must
-// know that the folder decides who reads it. It names the spaces the asker
-// reaches (a connection given less, only those) and no other, and says so
-// where the main space isn't among them. Nothing for one who reaches the
-// main space and no made space.
+// GroupsNote: with users, which spaces are reached here, who sees each
+// and what the user may do in each, said with the instructions: an
+// assistant that files a page must know that the folder decides who
+// reads it, and that a space only read takes no page or list. It names
+// the spaces the asker reaches (a connection given less, only those, and
+// what it may do there) and no other, and says so where the main space
+// isn't among them. Nothing for one who reaches the main space and no
+// made space and writes wherever they reach.
 func (tl *Tools) GroupsNote(user asker.Asker) string {
 	if tl.wk.Settings().Users == nil {
 		return ""
 	}
-	in := tl.wk.SpacePlaces(user)
-	folders := make([]string, len(in))
-	for i, p := range in {
-		folders[i] = p.Folder() + "/"
-	}
+	roles := tl.yourSpaces(user, true)
+	in := roles // the made spaces'
 	var where []string
 	if own := tl.wk.PrivateFolder(user); own != "" && !tl.wk.LacksPrivate(user) {
 		where = append(where, own+"/ only this user")
+		in = roles[1:]
 	}
 	if len(in) > 0 {
-		where = append(where, strings.Join(folders, ", ")+" the people in that space")
+		where = append(where, strings.Join(reachedNames(in), ", ")+" the people in that space")
 	}
 	rule := "File what is meant for a space in its folder, and don't copy from a narrower place into a wider one unless the user says so; " +
 		"a page moves to another space only once the user said yes to who will see it and who no longer will."
-	switch {
-	case wiki.Everyone().Sees(tl.wk, user):
-		if len(in) == 0 {
+	switch main := wiki.Everyone(); {
+	case main.Sees(tl.wk, user):
+		roles = append(roles, tl.reachedAs(user, main, "the main space"))
+		if len(in) == 0 && allWrite(roles) {
 			return ""
 		}
-		return "\n\nWhere a page is kept is who sees it: " + strings.Join(append(where, "anywhere else everyone who uses the wiki"), ", ") + ". " + rule
+		return "\n\nWhere a page is kept is who sees it: " + strings.Join(append(where, "anywhere else everyone who uses the wiki"), ", ") + ". " + rule + rolesNote(roles)
 	case len(where) == 0:
 		return "\n\nNo space of this wiki is reached here, the main space neither: only the wiki's guide is read, and nothing can be written."
 	}
-	return "\n\nOnly these spaces are reached here: " + strings.Join(tl.yourFolders(user), ", ") +
+	return "\n\nOnly these spaces are reached here: " + strings.Join(reachedNames(roles), ", ") +
 		". The main space, every page outside the spaces' folders, is not: nothing there is read or written. " +
-		"Where a page is kept is who sees it: " + strings.Join(where, ", ") + ". " + rule
+		"Where a page is kept is who sees it: " + strings.Join(where, ", ") + ". " + rule + rolesNote(roles)
+}
+
+// rolesNote: what the user may do in each space reached here (rolesSaid),
+// as the instructions say it: pages are filed and lists made only where
+// they write.
+func rolesNote(roles []reached) string {
+	said := " Here the user " + rolesSaid(roles, false, true)
+	switch {
+	case !slices.ContainsFunc(roles, func(r reached) bool { return r.writes }):
+		return said + ": nothing can be written, no page filed and no task list made."
+	case !allWrite(roles):
+		return said + ": file pages and make task lists only where they write."
+	}
+	return said + "."
 }
 
 // instructionsFor: base (the server's instructions, with what holds for
