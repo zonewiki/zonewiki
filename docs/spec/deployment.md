@@ -1094,6 +1094,9 @@ and a commit beside it failed (`index.lock: File exists`), so a write (a task ti
 `git diff` writes its refreshed index back all the same, so a page's uncommitted change is shown with `git diff-files -p`, which doesn't (`diffUncommitted` in `go/internal/web/history.go`).
 A git stopped while it writes the index (Zonewiki, its container or machine ended) leaves `.git/index.lock`, and every commit after it fails the same way:
 at start, before its first git write, Zonewiki removes one older than a minute and logs it; a younger one may be a person's git, and is left, logged with what to do (`removeStaleIndexLock`, called by `GitSetup`).
+Zonewiki's own git calls end within the minute (`GitTimeout`), so an older one is a stopped git's, or a person's: `git commit -a` or `git commit PATH` holds it while its editor is open (git 2.43; a plain `git commit` doesn't),
+and one open over a minute when Zonewiki starts loses it: git then says the repository was updated but its index not, and `git restore --staged :/` mends the index.
+A time in the future (a clock set back) counts as young.
 
 ### When Zonewiki packs
 
