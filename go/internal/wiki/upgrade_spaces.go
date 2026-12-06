@@ -973,7 +973,11 @@ func (wk *Wiki) spacesMoveDryRun() (lines []string, folders []folderMove, stop e
 		return nil, nil, err
 	}
 	lines = append(lines, wk.spaceFileLines(m)...)
-	lines = append(lines, wk.folderLines(m)...)
+	moving, err := wk.folderLines(m)
+	if err != nil {
+		return nil, nil, err
+	}
+	lines = append(lines, moving...)
 	lines = append(lines, wk.spacesPagesLines(m)...)
 	if !m.resumed {
 		lines = append(lines, listNameLines(m.Lists, m.Pins, m.pinsN, m.Tasks, m.Look)...)
@@ -988,11 +992,16 @@ func (wk *Wiki) spacesMoveDryRun() (lines []string, folders []folderMove, stop e
 // folderLines: the dry run's lines of the folders that move, each with
 // whose it is then, and what is committed first (uncommittedSaves, of one
 // git status without its optional locks): in a user's folder in their
-// name, how many files elsewhere as Zonewiki's.
-func (wk *Wiki) folderLines(m *spacesMove) []string {
+// name, how many files elsewhere as Zonewiki's. The error: git status
+// fails (uncommittedNow), as the start stops.
+func (wk *Wiki) folderLines(m *spacesMove) ([]string, error) {
 	var saves []uncommittedSave
 	if !m.resumed && wk.Cfg.GitEnabled {
-		saves = wk.uncommittedSaves(m, wk.uncommittedOf(wk.RunGit("status", "--porcelain", "-z", "--untracked-files=all").Stdout))
+		files, err := wk.uncommittedNow()
+		if err != nil {
+			return nil, err
+		}
+		saves = wk.uncommittedSaves(m, files)
 	}
 	lines := []string{"The start moves:"}
 	for _, f := range m.Folders {
@@ -1019,7 +1028,7 @@ func (wk *Wiki) folderLines(m *spacesMove) []string {
 		lines = append(lines, "  first committing, as Zonewiki's, in a commit of its own, "+files+" committed yet and that the move would commit "+
 			"(changed outside Zonewiki: a page or a task file edited by hand)")
 	}
-	return lines
+	return lines, nil
 }
 
 // whoseMoved: whose f's folder is after the move, in the dry run's and the

@@ -299,6 +299,19 @@ func (m *spacesMove) namesFormer(text string) bool {
 	return slices.ContainsFunc(m.Folders, func(f folderMove) bool { return strings.Contains(low, f.From+"/") })
 }
 
+// uncommittedNow: what git status says is uncommitted in the wiki. The
+// error: git status fails, which says neither that nothing is nor what is,
+// so the move's commits could take a user's edit as the move's.
+func (wk *Wiki) uncommittedNow() ([]UncommittedFile, error) {
+	r := wk.RunGit("status", "--porcelain", "-z", "--untracked-files=all")
+	if r.Code != 0 {
+		return nil, fmt.Errorf("the users' and groups' folders can't move from private/ and groups/ into spaces/: git status fails (%s), so what "+
+			"is uncommitted can't be committed first. Mend the repository (git fsck says what is broken) and start Zonewiki again; nothing is moved",
+			strings.TrimSpace(r.Stderr))
+	}
+	return wk.uncommittedOf(r.Stdout), nil
+}
+
 // saveUncommitted: what is uncommitted in a file the move's commits would
 // take (an auto-save not committed, a file edited or added on disk) is
 // committed first, so those commits hold only the move: every file renamed
@@ -310,9 +323,16 @@ func (m *spacesMove) namesFormer(text string) bool {
 // a removed user's) in one commit as Zonewiki's, as the Uncommitted list
 // commits what nobody is known to have written ("Save <slug>"). What the
 // move doesn't take stays uncommitted, as at any start. One git status
-// for it all.
+// for it all; one that fails stops the start (uncommittedNow).
 func (wk *Wiki) saveUncommitted(m *spacesMove) error {
-	for _, s := range wk.uncommittedSaves(m, wk.GitUncommittedFiles()) {
+	if !wk.Cfg.GitEnabled {
+		return nil
+	}
+	files, err := wk.uncommittedNow()
+	if err != nil {
+		return err
+	}
+	for _, s := range wk.uncommittedSaves(m, files) {
 		paths := make([]string, len(s.files))
 		for i, rel := range s.files {
 			paths[i] = filepath.Join(wk.Cfg.Data, filepath.FromSlash(rel))

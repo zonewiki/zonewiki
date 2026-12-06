@@ -58,3 +58,22 @@ func TestMoveToSpacesStopsWhereTheTasksFilesCantBeRead(t *testing.T) {
 		t.Errorf("the plan: %v", err)
 	}
 }
+
+// A git status that fails says nothing is uncommitted no more than that
+// something is: alice's edit isn't left for the move's commit, the start
+// stops before anything moves, and the dry run says why.
+func TestMoveToSpacesStopsWhereGitStatusFails(t *testing.T) {
+	t.Parallel()
+	wk := oldLayoutWiki(t)
+	m, err := wk.planSpacesMove(wk.Settings(), 1)
+	if err != nil || m.stopped() != nil {
+		t.Fatalf("the plan: %v %v", err, m.stopped())
+	}
+	corruptObject(t, wk, "HEAD^{tree}")
+	if err := wk.saveUncommitted(m); err == nil {
+		t.Error("saved what is uncommitted with git status failing")
+	}
+	if lines, err := wk.SpacesMoveDryRun(); err == nil {
+		t.Errorf("the dry run with git status failing: %q", lines)
+	}
+}
