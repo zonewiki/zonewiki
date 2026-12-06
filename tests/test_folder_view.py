@@ -102,3 +102,18 @@ def test_a_spaces_top_is_its_first_folder(client, git_wiki_dir, monkeypatch):
     G.sign_in(client, "vera")
     viewer = client.get("/folder/spaces/dev", headers=HOST).get_data(as_text=True)
     assert f"Diary {G.SECRET}" in viewer and "New page here" not in viewer
+
+
+def test_a_page_read_but_not_found_leads_to_no_folder(client, git_wiki_dir, monkeypatch):
+    """A page of the main space the wiki's guide pulls in, read by a user
+    outside the narrowed main space, who doesn't find it in a list: its
+    folder crumb is no link to a folder view that answers them 404."""
+    from tests import test_main_space as M
+    wiki = M.make_wiki(git_wiki_dir, monkeypatch)
+    (wiki / "wiki-guide.md").write_text(M.GUIDE + "\n@style/rules.md\n")
+    write_page(wiki, "style/rules", "# Rules\n\nShort.\n")
+    M.sign_in(client, "bob")
+    body = client.get("/page/style/rules", headers=HOST).get_data(as_text=True)
+    assert ">Style<" in body and client.get("/folder/style", headers=HOST).status_code == 404
+    assert 'href="/folder/style"' not in body
+

@@ -357,9 +357,16 @@ func (sv *Server) breadcrumb(rq *wiki.Req, crumbs []wiki.Crumb, key string, hasK
 // A page in a private or a group's folder names its place, not its path:
 // "🔒 Private › Diary" and "👥 dev › Roadmap", the first crumb leading to
 // the place's folder view, so such a folder is never taken for one of the
-// wiki's.
+// wiki's. A page its asker reads but doesn't find (HiddenPage: the wiki's
+// guide's pulls, outside the main space) has its folders as plain words:
+// their views list only what the asker finds, and would answer 404.
 func (sv *Server) buildBreadcrumb(rq *wiki.Req, slug, title string, right template.HTML, query string, extra ...wiki.Crumb) template.HTML {
 	crumbs := sv.folderCrumbs(rq, path.Dir(slug))
+	if sv.wk.HiddenPage(rq, slug) {
+		for i := range crumbs {
+			crumbs[i].Href = ""
+		}
+	}
 	href := ""
 	if len(extra) > 0 || query != "" {
 		href = mdtext.PathURL("page", slug) + query
