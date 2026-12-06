@@ -215,7 +215,7 @@ So whoever fears an account was taken over also ends its assistants:
 - Revoke the token and End each connection on Connect an assistant (`/assistant`),
 - or have an admin send a reset link, whose new password ends the OAuth connections too (`RevokeGrantsOf`; the static token stays even then, to be revoked there).
 
-Disabling or removing a user stops both: a removed user's connections are ended, a disabled user's token and connections are refused.
+Disabling or removing a user stops both: a removed user's connections are ended, however they were removed (the admin page, `zonewiki user remove`, the settings file edited by hand, also while Zonewiki was down: at the next start), a disabled user's token and connections are refused.
 
 ### First run
 
@@ -281,6 +281,7 @@ The settings file `.zone/config` holds password hashes and MCP tokens, the token
 - **A broken edit changes nothing**: a reload with an error keeps the settings from before, so it neither locks everyone out nor opens the wiki; so does removing the file while Zonewiki runs (Reloading in `docs/spec/users.md`).
   `GET /api/health` (no login, for the healthcheck) then answers 503.
   It gives the error, which never repeats a password or token, only with a session or in a wiki without a login, since it may name users; otherwise it points to the log.
+- **A change made while a form was on the way lets no one in**: what a welcome link, a sign-up or an OAuth token call writes is judged again as it is written (a welcome link still there and its maker still an admin, sign-up still on, an OAuth connection's user still in the newest settings), so a link revoked, an admin lowered, sign-up turned off or a user removed while its form was held open makes no user and no connection (How reloading works in `docs/spec/users.md`).
 
 ### Zonewiki's own folders are not served
 

@@ -399,7 +399,7 @@ Changes go to the log, not the history: each reload that took a change logs what
 
 The request checks (`checks` in `go/internal/web/server.go`) call `ReloadSettings`, which looks at the file at most once a second (`ReloadEvery`: its time, size and whether it is still the same file, as an editor may replace it); a change reads it again.
 No file watcher.
-The work after a change (`applySettings`: the git remote, the `noshare` cache; `tookSettings`: the log line) runs outside the lock (`takeSettings`), so the other requests don't wait for it.
+The work after a change (`applySettings`: the git remote, the `noshare` cache, the links of who is no admin, the connections of who is no user; `tookSettings`: the log line) runs outside the lock (`takeSettings`), so the other requests don't wait for it.
 The settings are held behind an atomic pointer (`Settings()`, `Settings`); what is fixed for the process stays in `Cfg`.
 
 **A change takes effect between requests**: the checks count the requests running (`BeginRequest`, `EndRequest`),
@@ -409,7 +409,7 @@ until then requests go on with the settings before, so nothing waits for the cha
 So a request sees one set of settings from its session check to its answer: else one whose session was checked against the users before the change could be judged by the ones after (a switch from users to a password makes `private/` an ordinary folder, for a user who no longer has a login).
 A request still running after 10 s (`DrainWait`: a slow download) doesn't hold the change up longer; the log says so.
 A request answers from the set it began with, but what a welcome link, a sign-up or an OAuth token call writes is judged again as it is written: a welcome link against the settings file and the links (still there, its maker still an admin: `linkOpens`), a sign-up besides that sign-up is still on and with the role and approval the file has now, and an OAuth connection against the newest settings under the connections' lock (`NewGrant`, `RefreshGrant`), so a removal that ends the user's connections after it ends this one too; a form held open as long as its sender likes changes nothing that was taken back meanwhile.
-A user who is no longer in the settings, however they went (the admin page, the file edited by hand), loses their connections as the change takes effect (`applySettings`), so none comes alive again for a user later made under that name.
+A user who is no longer in the settings, however they went (the admin page, `zonewiki user remove`, the file edited by hand, a switch to a password), loses their connections as the change takes effect, and one taken out of the file while Zonewiki was down at the next start (`endGoneUsersGrants`), so none comes alive again for a user later made under that name; a disabled user keeps theirs, refused while they are. A file saved for a moment with a user left out ends that user's connections too: they connect again.
 
 ## Roles
 
@@ -846,7 +846,7 @@ any other name is refused and nothing changes: a new group is made on Groups.
 
 Remove…'s dialog is opened by `js/admin.js` with what the row's `<details>` holds, and without JavaScript the `<details>` unfolds instead:
 their private pages, notes and tasks stay in `private/NAME/`, seen by no one, and someone added again under that name gets them back;
-an open link of theirs goes too, and their assistants' connections end (`RevokeGrantsOf`), as with `zonewiki user remove`.
+an open link of theirs goes too, and their assistants' connections end (`RevokeGrantsOf`), as with `zonewiki user remove` and with a hand edit of the file that leaves them out (`endGoneUsersGrants`).
 
 ### Not yourself
 
