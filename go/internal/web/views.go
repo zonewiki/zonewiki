@@ -943,7 +943,7 @@ func (sv *Server) changeOf(slug, path string, st os.FileInfo) wiki.ChangeFacts {
 	// Single-file status: much cheaper than the whole tree's. Without the
 	// optional lock, so that asking doesn't write the index it is stamped by
 	// (git refreshes it after a look, for as long as a file is as new as it).
-	if r := sv.wk.RunGit("--no-optional-locks", "status", "--porcelain", "--untracked-files=all", "--", slug+".md"); strings.TrimSpace(r.Stdout) != "" {
+	if r := sv.wk.RunGit("status", "--porcelain", "--untracked-files=all", "--", slug+".md"); strings.TrimSpace(r.Stdout) != "" {
 		c.Dirty = true
 	} else if rel, ok := sv.wk.WikiRel(path); ok {
 		// The file is as committed under this name, so its latest commit is

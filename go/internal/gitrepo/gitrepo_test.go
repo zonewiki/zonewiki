@@ -58,6 +58,29 @@ func TestRun(t *testing.T) {
 	}
 }
 
+// A git status leaves the index as it is, though a file's time on disk no
+// longer matches it: written back, the index is locked meanwhile, and a
+// commit beside it failed ("index.lock: File exists").
+func TestStatusTakesNoLock(t *testing.T) {
+	r := repo(t)
+	commitFiles(t, r, Call{}, 0, 1)
+	old := time.Now().Add(-time.Hour)
+	if err := os.Chtimes(filepath.Join(r.Dir, "f0.txt"), old, old); err != nil {
+		t.Fatal(err)
+	}
+	index := filepath.Join(r.Dir, ".git", "index")
+	before, err := os.ReadFile(index)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out := must(t, r, Call{}, "status", "--porcelain"); out != "" {
+		t.Fatalf("status: %q, want nothing changed", out)
+	}
+	if after, _ := os.ReadFile(index); string(after) != string(before) {
+		t.Error("git status wrote the index back")
+	}
+}
+
 // A git that hangs is stopped at its time limit, or when its context ends.
 func TestRunStops(t *testing.T) {
 	r := repo(t)

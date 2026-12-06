@@ -54,8 +54,8 @@ const importUsage = `Usage: zonewiki import [--max-size SIZE] [--users-only] [--
 const transferTimeout = time.Hour
 
 // transferGit runs git in dir, for as long as a whole wiki takes.
-func transferGit(dir string, env []string, args ...string) wiki.GitResult {
-	return gitrepo.Repo{Dir: dir}.Run(context.Background(), gitrepo.Call{Timeout: transferTimeout, Env: env}, args...)
+func transferGit(dir string, args ...string) wiki.GitResult {
+	return gitrepo.Repo{Dir: dir}.Run(context.Background(), gitrepo.Call{Timeout: transferTimeout}, args...)
 }
 
 // onInterrupt runs cleanup and exits when the command is stopped (^C, a
@@ -227,11 +227,11 @@ func (r *exportRun) cloneWiki(wk *wiki.Wiki) error {
 	// are plain ones (a link in the history is a file that names its
 	// target), as an import's are.
 	r.clone = filepath.Join(r.tmp, wikiarchive.Top)
-	if res := transferGit(r.tmp, nil, "clone", "--quiet", "--no-local", "-c", "core.symlinks=false", wk.Cfg.Data, r.clone); res.Code != 0 {
+	if res := transferGit(r.tmp, "clone", "--quiet", "--no-local", "-c", "core.symlinks=false", wk.Cfg.Data, r.clone); res.Code != 0 {
 		return fmt.Errorf("the wiki's repository couldn't be copied: %s", strings.TrimSpace(res.Stderr))
 	}
 	// origin would name the folder the wiki was in.
-	if res := transferGit(r.clone, nil, "remote", "remove", "origin"); res.Code != 0 {
+	if res := transferGit(r.clone, "remote", "remove", "origin"); res.Code != 0 {
 		return fmt.Errorf("the copy of the repository couldn't be finished: %s", strings.TrimSpace(res.Stderr))
 	}
 	wiki.ExcludeState(r.clone)
@@ -336,10 +336,10 @@ func writeArchiveFile(path, dir string) (int64, error) {
 
 // notInGit: the wiki's files with changes git doesn't hold yet (an
 // auto-save not committed, an edit on disk, a new file): a clone, and so
-// an export, is without them. Read without taking git's locks, which a
-// running Zonewiki's commits need.
+// an export, is without them. Read without taking git's locks (no git
+// call does: gitrepo), which a running Zonewiki's commits need.
 func notInGit(wk *wiki.Wiki) []string {
-	r := transferGit(wk.Cfg.Data, []string{"GIT_OPTIONAL_LOCKS=0"}, "status", "--porcelain", "--untracked-files=all")
+	r := transferGit(wk.Cfg.Data, "status", "--porcelain", "--untracked-files=all")
 	var names []string
 	for _, line := range strings.Split(r.Stdout, "\n") {
 		if len(line) > 3 {
@@ -618,7 +618,7 @@ func (r *importRun) fetchHistory() error {
 		{"rev-parse", "--verify", "--quiet", r.branch + "^{commit}"},
 		{"symbolic-ref", "HEAD", r.branch},
 	} {
-		if res := transferGit(r.wiki, nil, step...); res.Code != 0 {
+		if res := transferGit(r.wiki, step...); res.Code != 0 {
 			if step[0] == "rev-parse" {
 				return fmt.Errorf("the archive's repository has no commit on its branch %s.", strings.TrimPrefix(r.branch, "refs/heads/"))
 			}
@@ -634,7 +634,7 @@ func (r *importRun) fetchHistory() error {
 			return r.tooBig()
 		}
 	}
-	if res := transferGit(r.wiki, nil, "reset", "--hard", "--quiet"); res.Code != 0 {
+	if res := transferGit(r.wiki, "reset", "--hard", "--quiet"); res.Code != 0 {
 		return historyError(res)
 	}
 	if r.work == "" {
@@ -753,7 +753,7 @@ func archiveBranch(head string) (string, error) {
 // they are checked out, asked before they are: a history compresses, so a
 // small one can hold files far bigger than itself.
 func checkedOutSize(wiki string) (int64, error) {
-	r := transferGit(wiki, nil, "ls-tree", "-r", "-l", "HEAD")
+	r := transferGit(wiki, "ls-tree", "-r", "-l", "HEAD")
 	if r.Code != 0 {
 		return 0, fmt.Errorf("the archive's history can't be read: %s", strings.TrimSpace(r.Stderr))
 	}

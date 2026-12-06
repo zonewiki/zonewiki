@@ -41,8 +41,14 @@ const TimedOut = 124
 // inside it, and when its turn comes that one commit, and the request that
 // made it, waits for the whole repository's loose objects to be packed.
 // Whoever commits packs when it suits them (Pack, Prune, Join, Drop).
+//
+// A reading git takes no lock (GIT_OPTIONAL_LOCKS=0, git's
+// --no-optional-locks): git status writes back the index it has refreshed,
+// and while it holds the index's lock a commit beside it (a task ticked off
+// as the page asks what is uncommitted) failed, and the write answered 500.
 var baseEnv = append(os.Environ(),
 	"GIT_LITERAL_PATHSPECS=1",
+	"GIT_OPTIONAL_LOCKS=0",
 	"GIT_CONFIG_COUNT=4",
 	"GIT_CONFIG_KEY_0=maintenance.autoDetach", "GIT_CONFIG_VALUE_0=false",
 	"GIT_CONFIG_KEY_1=gc.autoDetach", "GIT_CONFIG_VALUE_1=false",

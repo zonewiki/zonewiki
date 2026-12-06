@@ -1088,6 +1088,10 @@ Not detached, git reaps its own children; the compose files' `init: true` (a min
 git's own packing after a commit is off too (`gc.auto=0`, `maintenance.auto=false` in the same environment),
 since it runs inside the commit, and the request that made it, when its turn comes.
 
+A git that only reads takes no lock (`GIT_OPTIONAL_LOCKS=0`, git's `--no-optional-locks`, in the same environment):
+`git status` (what is uncommitted, asked by every page) wrote back the index it had refreshed, holding the index's lock meanwhile,
+and a commit beside it failed (`index.lock: File exists`), so a write (a task ticked off) answered 500.
+
 ### When Zonewiki packs
 
 `packSoon`, `PackNow` in `go/internal/wiki/gitstore.go`; `Repo.Pack` in package `gitrepo`.
