@@ -829,6 +829,102 @@ def test_a_comment_is_its_authors(alice, new_page):
     assert [c["text"] for c in task(alice, "Talk")["comments"]] == ["bob's second word", "alice's word"]
 
 
+def members(wiki, space, line):
+    """The space's members file says line (a look at it is at most once a second)."""
+    path = wiki.root / layout.member_list(space)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(line)
+    path.chmod(0o600)
+    time.sleep(1.1)
+
+
+def offers_to_read_only(page, title):
+    """The card of title offers it to read: no tick, a menu with Open… and
+    Copy link alone, whose dialog changes, saves and comments on nothing;
+    Space and a leave nothing changed (the task is still open)."""
+    c = card(page, title)
+    expect(c.locator(".task-checkbox input")).to_be_disabled()
+    c.locator(".task-title").click(button="right")
+    expect(page.get_by_role("menu").get_by_role("menuitem")).to_have_text(["Open…", "Copy link"])
+    page.get_by_role("menuitem", name="Open…").click()
+    modal = page.locator("#task-edit-modal")
+    expect(modal).to_be_visible()
+    expect(modal.locator("#task-edit-title")).not_to_be_editable()
+    for hidden in ("button[type=submit]", ".task-comment-open", ".task-follow-btn", ".task-edit-wontdo"):
+        expect(modal.locator(hidden)).to_be_hidden()
+    modal.locator("#task-edit-cancel").filter(has_text="Close").click()
+    expect(modal).to_be_hidden()
+    c.locator(".task-title").click()
+    page.keyboard.press(" ")
+    page.keyboard.press("a")
+    expect(page.locator("dialog[open]")).to_have_count(0)
+    page.wait_for_timeout(300)
+    assert not task(page, title).get("closed_at")   # still among the open ones
+
+
+def test_a_reader_of_a_space_is_offered_its_tasks_to_read(alice, wiki, new_page):
+    """bob reads the space garden alone: its list, a page that shows it and
+    All tasks offer him its task to read, nothing to change (no New, no
+    tick, no menu but Open… and Copy link, a dialog with nothing to save,
+    no keys); his own Inbox task beside it in All tasks is his as ever.
+    The list's backlog pill doesn't offer to take one; he still pins and
+    follows the list."""
+    members(wiki, "garden", "members = alice:owns, bob:reads\n")
+    assert alice.request.post("/tasks/new-list", form={"name": "seeds", "for": "group:garden"}).ok
+    sow = new(alice, "Sow", list="garden/seeds")
+    alice.request.post(f"/api/tasks/{sow['id']}/comments", data={"text": "soon"})
+    wiki.write("beds", "# Beds\n\n[[tasks: list=garden/seeds]]\n")
+    bob = new_page()
+    bob.request.post("/login", form={"username": "bob", "password": "pw"})
+    new(bob, "Own", list=None)
+    bob.goto("/tasks?list=garden/seeds&view=open")
+    expect(card(bob, "Sow")).to_be_visible()
+    expect(bob.locator("#task-add-btn")).to_be_hidden()
+    bob.keyboard.press("n")
+    expect(bob.locator("#task-edit-modal")).to_be_hidden()
+    expect(bob.locator(".tasks-unassigned")).to_have_attribute("title", "The tasks of this list that no one has")
+    expect(bob.locator('form[action="/tasks/pin-list"]')).to_have_count(1)
+    expect(bob.locator('form[action="/tasks/follow-list"]')).to_have_count(1)
+    offers_to_read_only(bob, "Sow")
+    bob.goto("/page/beds")
+    expect(card(bob, "Sow")).to_be_visible()
+    expect(bob.locator("#task-add-btn")).to_be_hidden()
+    expect(card(bob, "Sow").locator(".task-checkbox input")).to_be_disabled()
+    bob.goto("/tasks?view=open&group=none")
+    expect(bob.locator("#task-add-btn")).to_be_visible()
+    expect(card(bob, "Own").locator(".task-checkbox input")).to_be_enabled()
+    offers_to_read_only(bob, "Sow")
+    card(bob, "Own").locator(".task-title").click()
+    bob.keyboard.press("Control+a")
+    expect(bob.locator(".tasks-selbar [data-sel=done]")).to_be_disabled()
+    card(bob, "Sow").locator(".task-title").click()
+    card(bob, "Own").locator(".task-checkbox input").check()
+    wait_until(bob, lambda: all(t["title"] != "Own" for t in bob.request.get("/api/tasks").json()))   # closed
+
+
+@pytest.mark.parametrize("crew", [False, True])
+def test_a_reader_of_the_main_space_reads_and_a_writer_through_a_group_writes(alice, wiki, new_page, monkeypatch, crew):
+    """Under everyone:reads bob reads the main space's list team alone and
+    is offered its task to read; in the group crew, which writes there, he
+    has New, the tick and the whole menu."""
+    monkeypatch.setattr(settings, "USER_SETTINGS", {**settings.USER_SETTINGS, "bob": {"groups": "crew"} if crew else {}})
+    new(alice, "Shared")
+    members(wiki, "main", "members = everyone:reads, alice:owns, @crew:writes\n")
+    bob = new_page()
+    bob.request.post("/login", form={"username": "bob", "password": "pw"})
+    bob.goto("/tasks?list=team&view=open")
+    expect(card(bob, "Shared")).to_be_visible()
+    if not crew:
+        expect(bob.locator("#task-add-btn")).to_be_hidden()
+        offers_to_read_only(bob, "Shared")
+        return
+    expect(bob.locator("#task-add-btn")).to_be_visible()
+    expect(card(bob, "Shared").locator(".task-checkbox input")).to_be_enabled()
+    card(bob, "Shared").locator(".task-title").click(button="right")
+    for name in ("Edit…", "Assign…", "Follow", "Won't do"):
+        expect(bob.get_by_role("menuitem", name=name)).to_be_visible()
+
+
 def test_a_spaces_owners_delete_its_tasks_and_comments(alice, wiki, new_page):
     """In the space garden bob owns and alice, the admin, only writes: bob
     has Delete for good… on a closed task alice made and × on her comment;

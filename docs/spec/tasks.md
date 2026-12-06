@@ -857,6 +857,16 @@ Paste it anywhere: chat, mail, a page.
 `?task=<id>` selects, scrolls to and flashes (`.task-flash`) that task; a missing task gets a notice.
 A newly created task is flashed the same way when the view shows it.
 
+### A task you only read
+
+A task of a list the user sees and doesn't write (a space they read alone, `CanWriteList`; marked `reads` in the page's lists, `listChoice`, so the browser knows it task by task, in My tasks and All tasks too: `writesTask` in `tasks.js`) is offered to read, as the server would refuse every change anyway:
+its card has its box greyed and unticked by a click or Space, and its dates and Skip open nothing (`.task-reads`); it isn't dragged or swiped;
+its ⋯ menu has **Open…** and **Copy link** alone (no single-task Follow);
+its dialog shows it as it is, the description rendered, with nothing to change, save, follow or comment on, and **Close** (`setReads` in `js/taskmodal.js`);
+the keys that change a task (Space, Del, `f`, `F`, `0`–`7`, `i`, `t`, `m`, `a`, the reordering ones) do nothing while one such task is selected, and the selection bar's actions are off (`selectionWrites`).
+A view of one such list, on the Tasks page or embedded in a page, has no **New** (and `n` opens nothing: `data-reads`), and its "N unassigned" doesn't offer to take one.
+Following and pinning the list stay, and its Moved out has no Restore (`can_restore`).
+
 ### Two people on one task
 
 The dialog remembers the task as it opened and **Save sends only the fields changed in it** (`changedFields`, `openedData` in `js/taskmodal.js`; the repeat's three together, a private task's assignee with the list that shares it), so a deadline, a tag or an assignee someone else set meanwhile is not written back as it was.

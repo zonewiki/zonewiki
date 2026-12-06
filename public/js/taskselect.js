@@ -557,7 +557,9 @@ function syncSelBar() {
   app.selBar.querySelector('[data-sel="unplan"]').hidden = !anyPlanned();
   app.selBar.querySelector('.tasks-selbar-count').textContent =
     st.selectedIds.size ? `${st.selectedIds.size} selected` : 'Tap tasks to select';
-  app.selBar.querySelectorAll('.tasks-selbar-actions .btn').forEach(b => { b.disabled = !st.selectedIds.size; });
+  // Nothing to do to them while one is the user's only to read.
+  const writes = app.selectionWrites();
+  app.selBar.querySelectorAll('.tasks-selbar-actions .btn').forEach(b => { b.disabled = !st.selectedIds.size || !writes; });
   app.selBar.querySelector('[data-sel="today"]').hidden = allDone;
   app.selBar.querySelector('[data-sel="wontdo"]').hidden = allDone;
   const done = app.selBar.querySelector('[data-sel="done"]');
@@ -578,6 +580,7 @@ app.selBar?.addEventListener('click', e => {
 // What the selection bar and a selected card's ⋯ menu do to every selected task.
 function runSelectionAction(action) {
   const ids = [...st.selectedIds];
+  if (action !== 'all' && action !== 'clear' && !app.selectionWrites()) return;
   switch (action) {
     case 'all':    selectAllVisible(); break;
     case 'clear':  exitSelectMode(); break;

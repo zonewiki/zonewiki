@@ -80,7 +80,10 @@ function taskHTML(task, draggable = !!app.ORDERED[st.activeView], extraClass = '
   // A task ticked off here shows as it was, struck through (st.ticked), and
   // isn't picked up.
   const pending = st.ticked.has(task.id);
-  if (pending) draggable = false;
+  // One the user only reads (app.writesTask) is neither picked up nor
+  // ticked, and its dates and Skip don't open (task-reads, tasks.css).
+  const reads = !app.writesTask(task);
+  if (pending || reads) draggable = false;
   const checked = task.closed_at || pending ? 'checked' : '';
   const closedClass = (task.closed_at ? 'task-closed' : '') + (task.wont_do ? ' task-wont-do' : '') +
     (pending ? ' task-completing' : '');
@@ -222,9 +225,9 @@ function taskHTML(task, draggable = !!app.ORDERED[st.activeView], extraClass = '
   const expandBtn = descHtml || commentsHtml
     ? `<button type="button" class="task-expand-btn" data-id="${esc(task.id)}" aria-expanded="${detailsShown}" aria-label="Description and comments" title="Description and comments (l / h)">${app.EXPAND_ICON}</button>` : '';
   return `
-    <li class="task-item ${closedClass} ${urgClass}${plannedClass} ${extraClass}${task.id === st.expandedId ? ' task-expanded' + (st.detailsOpen ? ' task-details' : '') : ''}" data-id="${esc(task.id)}" ${dragAttr}>
+    <li class="task-item ${closedClass} ${urgClass}${plannedClass}${reads ? ' task-reads' : ''} ${extraClass}${task.id === st.expandedId ? ' task-expanded' + (st.detailsOpen ? ' task-details' : '') : ''}" data-id="${esc(task.id)}" ${dragAttr}>
       <label class="task-checkbox">
-        <input type="checkbox" ${checked} data-id="${esc(task.id)}">
+        <input type="checkbox" ${checked}${reads ? ' disabled' : ''} data-id="${esc(task.id)}">
       </label>
       <div class="task-content" data-id="${esc(task.id)}">
         ${importanceMark(task)}<span class="task-title" data-id="${esc(task.id)}">${linkifyTitle(task.title)}</span>

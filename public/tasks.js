@@ -152,7 +152,7 @@ const app = {
   boardDivider, clearBoardDropOver, dropOnBucket, dropWrite, planOnDay,
   taskList, openOrder,
   filterTasks, boardBuckets,
-  refreshOtherInstances, listTooltip, listMembers, listGroup, assignableIn, widens, narrows, ownsSpaceOf, inScope, listName, listLabel, byListLabel, spaceTitleOf, editPrivate, newTaskList,
+  refreshOtherInstances, listTooltip, listMembers, listGroup, assignableIn, widens, narrows, ownsSpaceOf, writesTask, selectionWrites, inScope, listName, listLabel, byListLabel, spaceTitleOf, editPrivate, newTaskList,
 
   flashTask,
 
@@ -536,6 +536,20 @@ function narrows(task, ref) {
 // in go/internal/wiki/access.go): its tasks are theirs to delete for good and
 // its comments to remove, whoever made them.
 function ownsSpaceOf(task) { return !!listChoices.find(l => l.ref === taskList(task))?.owns; }
+// The user writes the task: its list is none they only read (listChoices'
+// reads: not CanWriteList in go/internal/wiki/access.go; a task in no list
+// is in their own Inbox). One they only read is there to read: no tick,
+// edit, comment, drag, assign or follow of its own on its card, in its
+// menu or dialog, by a key or a swipe, nor in a selection (the server
+// refuses those anyway). A view of one such list offers no New either
+// (data-reads, tasks.css).
+function writesTask(task) { return !!task && !listChoices.find(l => l.ref === taskList(task))?.reads; }
+// Every task selected (else the one the keys act on) is the user's to write.
+function selectionWrites() {
+  const ids = st.selectedIds.size ? [...st.selectedIds] : [st.selectedId];
+  return ids.every(id => !id || writesTask(st.tasks.find(t => t.id === id)));
+}
+if (initList && listChoices.find(l => l.ref === initList)?.reads) appEl.dataset.reads = '1';
 // Who a task in the list ref can be given to.
 function assignableIn(ref) {
   const all = listMembers(ref) || people.users || new Set();

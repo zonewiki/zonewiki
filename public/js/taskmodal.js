@@ -962,6 +962,20 @@ commentList.addEventListener('click', async e => {
 // `titles` instead of `title` makes one task per title (batch mode), and
 // onCreated gets them all (a null where creating failed, then it stops).
 let onCreated = null;
+// The task shown is one the user only reads (app.writesTask): the dialog
+// shows it as it is, its description as the card does, with nothing to
+// change, save or comment (task-reads, tasks.css), and Close.
+let readsTask = false;
+function setReads(task) {
+  readsTask = !!task && !app.writesTask(task);
+  app.modal.classList.toggle('task-reads', readsTask);
+  for (const el of [app.titleInput, app.descTextarea, editTagsInput]) el.readOnly = readsTask;
+  for (const id of ['task-edit-props', 'task-edit-more', 'task-edit-assignee-field', 'task-edit-format']) {
+    document.getElementById(id + app.sfx)?.toggleAttribute('inert', readsTask);
+  }
+  editTagsInput.closest('.task-field').toggleAttribute('inert', readsTask);
+  app.cancelBtn.textContent = readsTask ? 'Close' : 'Cancel';
+}
 function openEditModal(taskId, opts) {
   const task = taskId ? st.tasks.find(t => t.id === taskId) : null;
   aboutPage = !task && opts?.about || null;
@@ -1011,8 +1025,10 @@ function openEditModal(taskId, opts) {
   app.wontDoBtn.style.display = task && !task.closed_at ? '' : 'none';
   syncDates('open');
   if (!task) titleChanged();   // a title the dialog opens with (the editor's Make task)
+  setReads(task);
   openedData = task ? formData(assigning() ? editAssignee() : null) : null;
   app.modal.showModal();
+  if (readsTask && task.description) setNotesPreview(true, false);
   // A task someone gave you, opened: no longer new, and its History here says so.
   if (task) app.markSeen(task.id)?.then(seen => {
     if (seen && app.modal.open && document.getElementById('task-edit-id' + app.sfx).value === seen.id) renderHistory(seen);
@@ -1022,7 +1038,7 @@ function openEditModal(taskId, opts) {
     // Tell…: a comment that starts with @, the names offered at once.
     openCommentBox(null, '@');
     commentInput.dispatchEvent(new Event('input', { bubbles: true }));
-  } else if (task && opts?.focusComment) openCommentBox();
+  } else if (task && opts?.focusComment && !readsTask) openCommentBox();
   else (batchTitles ? editTagsInput : app.titleInput).focus();
 }
 
@@ -1159,7 +1175,7 @@ app.modal.addEventListener('keydown', e => {
 // Alt+C: the comment field ("Write a comment…" is no stop for Tab).
 app.modal.addEventListener('keydown', e => {
   if (e.code !== 'KeyC' || !e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
-  if (!st.commentsTaskId) return;   // a new task has no comments yet
+  if (!st.commentsTaskId || readsTask) return;   // a new task has no comments yet, nor one the user only reads
   e.preventDefault(); e.stopPropagation();
   if (commentBox.hidden) openCommentBox(); else commentInput.focus();
 }, true);
@@ -1223,6 +1239,7 @@ function changedFields(data) {
 
 app.form.addEventListener('submit', async e => {
   e.preventDefault();
+  if (readsTask) return;   // nothing to save
   // A name typed into Assignee that names no one: say so, save nothing.
   const assignee = assigning() ? editAssignee() : null;
   if (assignee === undefined) return refuseAssignee();

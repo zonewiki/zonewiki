@@ -28,6 +28,10 @@ function planKeyMove(direction) {
 
 // An input whose text the browser's own Ctrl+Z undoes (not a checkbox or a
 // button).
+// The keys below that change the selected tasks: importance, start, tick,
+// Won't do, tags, list, assignee.
+const WRITE_KEYS = /^([ifFtTma0-7 ]|Delete)$/;
+
 const typesText = el => el.matches('input') && !['checkbox', 'radio', 'button', 'submit', 'reset', 'range', 'color', 'file'].includes(el.type);
 
 document.addEventListener('keydown', async e => {
@@ -113,6 +117,7 @@ document.addEventListener('keydown', async e => {
 
   // 'n' opens new task modal
   if (e.key === 'n' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+    if (app.appEl.dataset.reads) return;   // a list the user only reads: no New (app.writesTask)
     e.preventDefault();
     app.openEditModal(null);
     return;
@@ -120,6 +125,10 @@ document.addEventListener('keydown', async e => {
 
   // 'i' — the importance of the selected tasks, in turn: high, low, normal
   // (several: all get what follows the first one's)
+  // A key that changes the selected tasks, or reorders them, does nothing
+  // while one of them is the user's only to read (app.selectionWrites).
+  if ((WRITE_KEYS.test(e.key) || e.ctrlKey && e.shiftKey && /^(ArrowDown|ArrowUp|J|K)$/.test(e.key)) && !app.selectionWrites()) return;
+
   if (e.key === 'i' && !e.ctrlKey && !e.metaKey && !e.altKey && st.selectedId) {
     e.preventDefault();
     const ids = st.selectedIds.size ? [...st.selectedIds] : [st.selectedId];

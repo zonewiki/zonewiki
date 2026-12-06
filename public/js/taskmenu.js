@@ -30,6 +30,7 @@ function closeTaskMenu() {
 function openTaskMenu(id, anchor, at) {
   closeTaskMenu();
   if (app.inSelection(id)) {
+    if (!app.selectionWrites()) return;   // one of them the user only reads: nothing to do to all
     const allDone = st.tasks.filter(t => st.selectedIds.has(t.id)).every(t => t.closed_at);
     const items = grouped([
       [['tag', 'Tag…', '', 't'], ['list', 'Move to list…', '', 'm'], people.users && ['assign', 'Assign…', '', 'a']],
@@ -41,6 +42,12 @@ function openTaskMenu(id, anchor, at) {
   }
   const task = st.tasks.find(t => t.id === id);
   if (!task) return;
+  if (!app.writesTask(task)) {
+    // A task the user only reads: to open, and its link.
+    showMenu(plainTitle(task.title), [['edit', 'Open…', '', 'Enter'], '-', ['copylink', 'Copy link']],
+      action => runTaskAction(task, action, anchor), anchor, at);
+    return;
+  }
   // A closed task can be deleted for good by who made it, or its space's
   // owners (a task of one's own, and without users any: mayDeleteTask in
   // go/internal/wiki/tasks.go).
