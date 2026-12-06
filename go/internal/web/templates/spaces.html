@@ -52,7 +52,7 @@
         <p class="users-help">What the space is called on the screen.{{if not $s.Main}} Its name, {{$s.Name}}, is its address for good.{{end}}</p>
       </form>
       {{- if and $s.Lists $.Listing}}
-      <form method="post" action="/spaces/{{$s.Name}}/listed" class="group-form space-listed">
+      <form method="post" action="/spaces/{{$s.Name}}/listed" class="group-form space-listed-form">
         <label><input type="checkbox" name="listed" value="yes"{{if $s.Listed}} checked{{end}}> Listed</label>
         <button type="submit" class="btn">Save</button>
         <p class="users-help">Listed, every user sees its name, its title and its owners on Spaces, and nothing in it.</p>

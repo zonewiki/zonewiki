@@ -250,3 +250,25 @@ def test_a_spaces_lists_show_by_their_addresses(bob, wiki):
     assert bob.request.post("/tasks/delete-list", form={"list": "garden/beds"}).ok
     bob.goto("/tasks?list=garden/general&view=open&group=none")
     expect(titles).to_have_text(["Dig the bed"])
+
+
+def test_an_owner_lists_a_space_and_another_user_finds_it(bob, wiki):
+    """Listed under Manage… shows the space to every user under Listed
+    spaces on Spaces: its title, its name and its owner, and no way in."""
+    make_garden(bob)
+    bob.goto("/spaces")
+    r = row(bob, "garden")
+    r.locator(".space-manage summary").click()
+    expect(r.locator(".space-listed-form")).to_contain_text("every user sees its name, its title and its owners")
+    r.get_by_label("Listed", exact=True).check()
+    r.locator(".space-listed-form").get_by_role("button", name="Save").click()
+    expect(bob.locator(".users-done")).to_contain_text("Listed The garden")
+    expect(row(bob, "garden").locator(".space-listed")).to_have_text("· listed")
+    bob.request.post("/logout")
+    bob.request.post("/login", form={"username": "carol", "password": "pw"})
+    bob.goto("/spaces")
+    listed = bob.locator('#listed-spaces ~ .spaces-listed li[data-space="garden"]')
+    expect(listed.locator(".group-name")).to_have_text("👥 The garden (garden)")
+    expect(listed.locator(".group-who")).to_have_text("owned by bob")
+    expect(listed.locator("a")).to_have_count(0)
+    expect(bob.locator(".spaces-list li[data-space='garden']")).to_have_count(1)
