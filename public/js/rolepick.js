@@ -52,8 +52,10 @@ function fill(select, who, role) {
   select.value = offered.includes(role) ? role : 'writes';
 }
 
-function setup(field) {
-  let list = entries(field.value);
+// makeBox: what takes the place of the field, which becomes hidden: a list for
+// the rows (rows) and under it the box to add one (input), with its role
+// (role) and Add (button).
+function makeBox(field) {
   const box = document.createElement('div');
   box.className = 'roles';
   const rows = document.createElement('ul');
@@ -81,6 +83,12 @@ function setup(field) {
   field.type = 'hidden';
   field.removeAttribute('placeholder');
   (field.closest('label') || field).after(box);
+  return { rows, input, role, button };
+}
+
+function setup(field) {
+  let list = entries(field.value);
+  const { rows, input, role, button } = makeBox(field);
 
   // The field holds the list; who listens to it hears of each change.
   function write() {
