@@ -215,7 +215,7 @@ So whoever fears an account was taken over also ends its assistants:
 - Revoke the token and End each connection on Connect an assistant (`/assistant`),
 - or have an admin send a reset link, whose new password ends the OAuth connections too (`RevokeGrantsOf`; the static token stays even then, to be revoked there).
 
-Disabling or removing a user stops both: a removed user's connections are ended, however they were removed (the admin page, `zonewiki user remove`, the settings file edited by hand, also while Zonewiki was down: at the next start), a disabled user's token and connections are refused.
+Disabling or removing a user stops both: a removed user's connections are ended, however they were removed (the admin page, `zonewiki user remove`, the settings file edited by hand, also while Zonewiki was down: at the next start, unless the settings file is lost and the start refused), a disabled user's token and connections are refused.
 
 ### First run
 
