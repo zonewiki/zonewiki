@@ -12,7 +12,9 @@ import (
 // movedOutRoutes registers the routes of Moved out.
 func (sv *Server) movedOutRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/tasks/moved-out", tasksRoute(sv.apiMovedOut))
-	mux.HandleFunc("POST /api/tasks/moved-out/restore", tasksRoute(sv.apiMovedOutRestore))
+	// A restore can make a list in a space again: under PagesMu, as the
+	// routes that make a list are, so none lands in a space as it ends.
+	mux.HandleFunc("POST /api/tasks/moved-out/restore", sv.writesPages(tasksRoute(sv.apiMovedOutRestore)))
 	mux.HandleFunc("POST /api/tasks/moved-out/remove", tasksRoute(sv.apiMovedOutRemove))
 }
 

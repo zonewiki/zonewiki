@@ -57,6 +57,11 @@ func (tl *Tools) restoreMovedTool(args jsonobj.Obj, user asker.Asker) (string, e
 	if err != nil {
 		return "", err
 	}
+	// It can make a list in a space again: under PagesMu, as the route is
+	// (update_task doesn't take it otherwise), so none lands in a space as
+	// it ends.
+	tl.wk.PagesMu.Lock()
+	defer tl.wk.PagesMu.Unlock()
 	tasks, missing, err := tl.wk.RestoreMovedOut(user, list, strings.TrimSpace(id), suffix)
 	if err != nil {
 		return "", err

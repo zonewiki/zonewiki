@@ -2,6 +2,7 @@ package web
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -87,5 +88,54 @@ func TestCreateTaskListWaitsForTheEndOfItsSpace(t *testing.T) {
 	})
 	if err == nil || len(wk.TaskFiles.ReadLists(taskmodel.SpaceOwner("garden")).Lists) > 0 {
 		t.Errorf("the list went into the ended space: %v", err)
+	}
+}
+
+// A restore of a list from the Moved out of a space that is being ended
+// (which may end: the list left it) waits for the end, through the route
+// and through update_task, and is refused after it: the list isn't made
+// again in the ended space. Other task writes need a list there, which
+// the end refuses while any is (spaceListsLeft).
+func TestARestoreFromMovedOutWaitsForTheEndOfItsSpace(t *testing.T) {
+	for _, door := range []string{"route", "update_task"} {
+		t.Run(door, func(t *testing.T) {
+			wk := gardenWiki(t)
+			alice := wiki.AsUser("alice")
+			if _, err := wk.CreateListOp(alice, "beds", false, false, "garden", ""); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := wk.CreateTask(alice, wiki.JSONObj{"title": json.RawMessage(`"Sow the beans"`), "list": json.RawMessage(`"garden/beds"`)}, ""); err != nil {
+				t.Fatal(err)
+			}
+			_, err := wk.SetListPlaceOp(alice, "garden/beds", "", "", "")
+			var ask *wiki.AskError
+			if !errors.As(err, &ask) {
+				t.Fatalf("asked nothing: %v", err)
+			}
+			if _, err := wk.SetListPlaceOp(alice, "garden/beds", "", ask.Digest(), ""); err != nil {
+				t.Fatal(err)
+			}
+			entries, err := wk.MovedOut(alice, "garden/beds")
+			if err != nil || len(entries) != 1 {
+				t.Fatalf("Moved out: %v %v", entries, err)
+			}
+			id := entries[0].ID
+			endsDuring(t, wk, func() int {
+				if door == "route" {
+					mux := http.NewServeMux()
+					web(wk).tasksRoutes(mux)
+					w := httptest.NewRecorder()
+					body := `{"list": "garden/beds", "id": "` + id + `"}`
+					mux.ServeHTTP(w, withUser(httptest.NewRequest("POST", "/api/tasks/moved-out/restore", strings.NewReader(body)), "alice"))
+					return w.Code
+				}
+				args := jsonobj.Obj{"status": json.RawMessage(`"restore"`), "list": json.RawMessage(`"garden/beds"`), "id": json.RawMessage(`"` + id + `"`)}
+				web(wk).callMCPTool(withUser(httptest.NewRequest("POST", "/mcp", nil), "alice"), "update_task", args)
+				return 0
+			})
+			if lists := wk.TaskFiles.ReadLists(taskmodel.SpaceOwner("garden")).Lists; len(lists) > 0 {
+				t.Errorf("a list in the ended space: %v", lists[0].Name)
+			}
+		})
 	}
 }
