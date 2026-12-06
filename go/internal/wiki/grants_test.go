@@ -5,6 +5,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"zonewiki/internal/settingsfile"
 )
@@ -94,5 +95,39 @@ func TestAStartLeavesAnUnreadableGrantsFileAsItIs(t *testing.T) {
 	wk.StartFromSettings(wk.Settings())
 	if b, _ := os.ReadFile(wk.grantsPath()); string(b) != half {
 		t.Errorf("grants file now %q", b)
+	}
+}
+
+// A connection whose user was allowed just before a reload took their
+// removal, and that is written while the reload's end of the gone users'
+// connections runs, is ended by it too: else it lived on until the next
+// change of the settings.
+func TestAConnectionWrittenWhileTheGoneUsersAreEndedIsEndedToo(t *testing.T) {
+	wk, _ := configWiki(t, "[user alice]\npassword = "+HashPassword("alice-pw")+"\n")
+	without, err := LoadSettings(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan struct{})
+	may := func(string) bool {
+		// Allowed under the set before; the end of the gone users'
+		// connections starts before this connection is written.
+		go func() { wk.endGoneUsersGrants(without); close(done) }()
+		select {
+		case <-done:
+		case <-time.After(300 * time.Millisecond):
+		}
+		return true
+	}
+	if _, _, err := wk.NewGrant("alice", "C", HashToken("c"), "client.example", Less{}, may); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the end of the gone users' connections never ran")
+	}
+	if grants, _ := wk.ReadGrants(); len(grants) != 0 {
+		t.Errorf("connections left: %+v", grants)
 	}
 }
