@@ -8,6 +8,7 @@ import (
 	"math/rand/v2"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 )
 
@@ -159,13 +160,15 @@ func dropTemps(dir string, of func(target string) bool) []string {
 }
 
 // tempTarget: the name of the file a temp file's name is written for
-// (createTemp), and whether name is a temp file's.
+// (createTemp), and whether name is a temp file's: only in the writer's
+// own form, its number a Uint32 as %d writes it (no sign, no leading 0).
 func tempTarget(name string) (string, bool) {
 	i := strings.LastIndex(name, tempMark)
 	if i < 2 || name[0] != '.' {
 		return "", false
 	}
-	if n := name[i+len(tempMark):]; n == "" || strings.Trim(n, "0123456789") != "" {
+	n := name[i+len(tempMark):]
+	if v, err := strconv.ParseUint(n, 10, 32); err != nil || strconv.FormatUint(v, 10) != n {
 		return "", false
 	}
 	return name[1:i], true
