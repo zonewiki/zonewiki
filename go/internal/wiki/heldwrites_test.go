@@ -241,3 +241,28 @@ func TestAWriteRefusedByAChangeWaitingSaysItsReason(t *testing.T) {
 		})
 	}
 }
+
+// A task's files follow its place under a change waiting: bob, taken off
+// recipes, uploads to a task of its list no more, while he still sees the
+// files until the swap.
+func TestATaskFileUploadIsRefusedAtOnceToAMemberRemoved(t *testing.T) {
+	t.Parallel()
+	wk, _ := heldWiki(t)
+	bob := AsUser("bob")
+	list, err := wk.CreateListOp(AsUser("alice"), "soups", false, false, "recipes", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	files := PlaceOfTask(newTestTask(t, wk, "alice", "Soup", false, "list", list).ID)
+	if wk.MayUpload(bob, files) != nil {
+		t.Fatal("bob doesn't upload to the task's files before the change")
+	}
+	whileHeld(t, wk, func() { writeSpace(t, wk, "recipes", "members = alice:owns\n") }, func() {
+		if wk.MayUpload(bob, files) == nil {
+			t.Error("bob, taken off recipes, uploads to a task of its list")
+		}
+		if !files.Sees(wk, bob) {
+			t.Error("what bob reads changed before the swap")
+		}
+	})
+}
