@@ -291,3 +291,33 @@ def test_a_batch_whose_target_fails_loses_no_task(client, garden):
     assert "Sow the beans" in text and "Dave's own" in text
     sign_in(client, "carol")
     assert moved_out(client, "garden/seeds") == []
+
+
+def test_who_reads_the_space_sees_its_entries_and_neither_restores_nor_removes_them(client, garden, monkeypatch):
+    """fern reads garden alone: she sees its Moved out, through the web and
+    the tools, and her restore and her Remove are refused at each door;
+    the entry stays."""
+    from tests import settings
+    from tests.test_list_owners import SPACE_USERS
+    users = {**SPACE_USERS, "fern": ("fern-pw", "fern-token")}
+    monkeypatch.setattr(settings, "USERS", users)
+    shed(client)
+    assert put_yes(client, garden["task"], {"list": "shed/box"}).status_code == 200
+    write_space(garden["wiki"], "garden", "members = bob:owns, @crew:owns, carol:writes, dave:writes, fern:reads\n")
+    client.post("/logout", headers=HOST)
+    assert client.post("/login", data={"username": "fern", "password": "fern-pw"}, headers=HOST).status_code == 302
+    entry, = moved_out(client, "garden/seeds")
+    assert entry["line"] == say.moved_to("dave", say.quoted("Sow the beans"), "shed/box")
+    assert restore(client, "garden/seeds", entry["id"]).status_code == 403
+    assert client.post("/api/tasks/moved-out/remove", json={"list": "garden/seeds", "id": entry["id"]}, headers=HOST).status_code == 403
+
+    def tool(name, **args):
+        resp = client.post("/mcp", headers={**HOST, "Authorization": "Bearer fern-token"}, json={
+            "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": name, "arguments": args}})
+        return resp.get_json()["result"]
+
+    listed = "".join(c["text"] for c in tool("search_tasks", list="garden/seeds", status="moved_out")["content"])
+    assert entry["id"] in listed and "Sow the beans" in listed, listed
+    done = tool("update_task", id=entry["id"], list="garden/seeds", status="restore")
+    assert done.get("isError") and "Restored" not in done["content"][0]["text"], done
+    assert [e["id"] for e in moved_out(client, "garden/seeds")] == [entry["id"]]
