@@ -161,6 +161,9 @@ WRITES = [
     # Move folder… of the folder view: her folder out to the main space, and into his.
     ("POST /move-folder/{path...}", "POST", "/move-folder/spaces/~/alice", {"data": {"space": "", "path": "stolen"}}),
     ("POST /move-folder/{path...}", "POST", "/move-folder/spaces/~/alice", {"data": {"space": "spaces/~/bob", "path": "x"}}),
+    # Her subfolder trips/ (TRIPS), which a space's own folder's refusal by its shape doesn't answer.
+    ("POST /move-folder/{path...}", "POST", "/move-folder/spaces/~/alice/trips", {"data": {"space": "", "path": "stolen"}}),
+    ("POST /move-folder/{path...}", "POST", "/move-folder/spaces/~/alice/trips", {"data": {"space": "spaces/~/bob", "path": "x"}}),
     ("POST /delete/{slug...}", "POST", f"/delete/{DIARY}", {}),
     ("POST /restore/{rest...}", "POST", "/restore/spaces/~/alice/old/{old}", {}),
     ("POST /restore-deleted/{rest...}", "POST", "/restore-deleted/spaces/~/alice/old/{gone}", {}),   # Deleted Pages' Restore
@@ -445,6 +448,17 @@ class Place:
         return text
 
 
+def with_trips(wiki, folder):
+    """The wiki with a subfolder of the place's, trips/, holding a page of
+    its secret, committed: what Move folder… may be asked of (the place's
+    own folder is refused by its shape alone)."""
+    (wiki / folder / "trips").mkdir(parents=True, exist_ok=True)
+    (wiki / folder / "trips/rome.md").write_text(f"# Rome {SECRET}\n")
+    G.git(wiki, "add", "-A")
+    G.git(wiki, "commit", "-qm", "A trip")
+    return wiki
+
+
 class UsersPlace(Place):
     """alice's private place (test_privacy.py): her pages, a note, uploads,
     a draft, and her private tasks, list and task's file. bob, an editor,
@@ -454,7 +468,7 @@ class UsersPlace(Place):
     reads, writes, mcp_reads, mcp_writes = READS, WRITES, MCP_READS, MCP_WRITES
 
     def wiki(self, git_wiki_dir, monkeypatch):
-        return P.make_wiki(git_wiki_dir, monkeypatch)
+        return with_trips(P.make_wiki(git_wiki_dir, monkeypatch), self.folder)
 
     def kept(self, wiki):
         return P._alices_files(wiki)
@@ -554,7 +568,7 @@ class GroupsPlace(Place):
     ]
 
     def wiki(self, git_wiki_dir, monkeypatch):
-        return G.make_wiki(git_wiki_dir, monkeypatch)
+        return with_trips(G.make_wiki(git_wiki_dir, monkeypatch), self.folder)
 
     def kept(self, wiki):
         return G.group_files(wiki)
@@ -581,7 +595,7 @@ class SpacePlace(GroupsPlace):
     outsiders = ("bob", "dana", "erin")
 
     def wiki(self, git_wiki_dir, monkeypatch):
-        wiki = G.make_wiki(git_wiki_dir, monkeypatch)
+        wiki = with_trips(G.make_wiki(git_wiki_dir, monkeypatch), self.folder)
         monkeypatch.setattr(settings, "USERS", dict(self.users))
         monkeypatch.setattr(settings, "USER_SETTINGS", {"carol": {"groups": "crew"}, "erin": {"groups": "dev"},
                                                         "dana": {"role": "admin"}, "vera": {"groups": "dev", "role": "viewer"}})
