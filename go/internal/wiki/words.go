@@ -36,6 +36,19 @@ func Counted(n int, one, many string) string {
 	return strconv.Itoa(n) + " " + many
 }
 
+// movedSaid: how many pages and how many files moved, a zero part left
+// out, one singular: "20 pages and 12 files", "1 page", "12 files"; what
+// a commit says of pages moved where its reader sees (pagesMoved).
+func movedSaid(pages, files int) string {
+	switch {
+	case files == 0:
+		return Counted(pages, "page", "pages")
+	case pages == 0:
+		return Counted(files, "file", "files")
+	}
+	return Counted(pages, "page", "pages") + " and " + Counted(files, "file", "files")
+}
+
 // TrimNewlines: s without the newlines at its end.
 func TrimNewlines(s string) string { return strings.TrimRight(s, "\n") }
 

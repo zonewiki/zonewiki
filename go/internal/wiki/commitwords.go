@@ -45,6 +45,11 @@ const (
 	aCount slot = `\d+`
 	// aKind: what a count is of.
 	aKind slot = `pages|files`
+	// someMoves: how many pages and files moved, a zero part left out,
+	// one singular ("20 pages and 1 file", "12 files"; movedSaid); older
+	// subjects counted pages and files together as pages ("Move 32
+	// pages"), which read alike.
+	someMoves slot = `\d+ pages?(?: and \d+ files?)?|\d+ files?`
 	// aText: the rest of the subject, whatever it says (another commit's
 	// subject, a list of shas).
 	aText slot = `(?s:.*)`
@@ -150,7 +155,7 @@ const movedInMessage = "Moved in from another space"
 var (
 	pageMovedOut = commitWords("Moved “%s” out of this space", aPhrase)
 	pageMovedIn  = commitWords(movedInMessage)
-	pagesMoved   = commitWords("Move %s pages", aCount)
+	pagesMoved   = commitWords("Move %s", someMoves)
 	someDeleted  = commitWords("Delete %s %s", aCount, aKind)
 	someCreated  = commitWords("Create %s %s", aCount, aKind)
 	someUpdated  = commitWords("Update %s %s", aCount, aKind)

@@ -184,9 +184,10 @@ func changesSay(wk *Wiki, user string) string {
 	return strings.Join(out, "\n")
 }
 
-// One commit moving pages in two personal spaces, alice's two and bob's
-// three: each reads how many of their own moved, never the other's
-// (What a commit says to whom in docs/spec/rendering.md).
+// One commit moving pages in two personal spaces, alice's two and a file
+// and bob's three: each reads how many of their own moved, pages and
+// files apart, never the other's (What a commit says to whom in
+// docs/spec/rendering.md).
 func TestMovedPagesAreCountedWhereTheReaderSees(t *testing.T) {
 	t.Parallel()
 	user := func(name string) string { return "[user " + name + "]\npassword = " + HashPassword(name+"-pw") + "\n" }
@@ -196,7 +197,7 @@ func TestMovedPagesAreCountedWhereTheReaderSees(t *testing.T) {
 		t.Skip("no git")
 	}
 	at := func(rel string) string { return filepath.Join(wk.Cfg.Data, filepath.FromSlash(rel)) }
-	pages := []string{"spaces/~/alice/a.md", "spaces/~/alice/b.md", "spaces/~/bob/c.md", "spaces/~/bob/d.md", "spaces/~/bob/e.md"}
+	pages := []string{"spaces/~/alice/a.md", "spaces/~/alice/b.md", "spaces/~/alice/_assets/f.png", "spaces/~/bob/c.md", "spaces/~/bob/d.md", "spaces/~/bob/e.md"}
 	var made, moved []string
 	for _, rel := range pages {
 		_ = os.MkdirAll(filepath.Dir(at(rel)), 0o777)
@@ -219,7 +220,7 @@ func TestMovedPagesAreCountedWhereTheReaderSees(t *testing.T) {
 	if err := wk.GitCommit("alice", "Move pages", moved...); err != nil {
 		t.Fatal(err)
 	}
-	for name, want := range map[string]string{"alice": "Move 2 pages", "bob": "Move 3 pages"} {
+	for name, want := range map[string]string{"alice": "Move 2 pages and 1 file", "bob": "Move 3 pages"} {
 		if said := strings.Split(changesSay(wk, name), "\n")[0]; said != want {
 			t.Errorf("%s reads %q, want %q", name, said, want)
 		}

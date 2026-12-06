@@ -596,7 +596,7 @@ Zonewiki's words are worked out from the files the reader sees alone, so they do
 |------|------|
 | took a page from where they see to where they don't (renamed there, as git finds renames in the commit, which Zonewiki's own moves are) | "Moved “spaces/ops/run” out of this space" (of several pages, their folder with its "/") |
 | added a page where they see renamed from where they don't | "Moved in from another space" |
-| renamed a page where they see from and to | "Rename a to b" (more: "Move 3 pages") |
+| renamed a page where they see from and to | "Rename a to b" (more: "Move 3 pages and 2 files", pages and other files counted apart, a zero part left out, "1 page" for one; older Zonewikis said "Move 5 pages" of both together) |
 | deleted, added or changed a page or another file (a delete or an add git pairs with nothing too) | "Delete a", "Create b", "Update c" (more: "Update 3 pages", "… 3 files") |
 | changed tasks' files | "Change tasks" |
 | nothing they see (a commit whose files aren't known) | "Change files you don't see" |

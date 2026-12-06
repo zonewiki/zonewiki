@@ -452,7 +452,7 @@ func seesWhole(past *pastSeer, sha string, changes []FileChange) bool {
 // of change, "; " between them, as git pairs a deleted file with an added
 // one in the commit (a rename: rn, which Zonewiki's own moves are). A
 // page renamed where they see, from and to, "Rename a to b" (more than
-// one: "Move N pages"). A page renamed from where they see to where they
+// one: "Move N pages and M files", pages and other files apart). A page renamed from where they see to where they
 // don't, "Moved “a” out of this space"; one renamed the other way,
 // "Moved in from another space"; a delete or an add git pairs with
 // nothing is "Delete a", "Create b", so nothing is told of a file out of
@@ -500,11 +500,15 @@ func (wk *Wiki) partSaid(sha string, seen []FileChange, rn *renames) string {
 		from[n] = o
 	}
 	var phrases, renamed, deleted, created, movedOut []string
+	movedPages := 0
 	movedIn := false
 	for _, p := range gone {
 		switch n, ok := moves[p]; {
 		case ok && isSeen(n):
 			renamed = append(renamed, pageRenamed.Say(name(p), name(n)))
+			if isPage(p) {
+				movedPages++
+			}
 		case isPage(p) && ok: // renamed to a page they don't see
 			movedOut = append(movedOut, name(p))
 		default:
@@ -537,7 +541,7 @@ func (wk *Wiki) partSaid(sha string, seen []FileChange, rn *renames) string {
 	case len(renamed) == 1:
 		phrases = append(phrases, renamed[0])
 	case len(renamed) > 1:
-		phrases = append(phrases, pagesMoved.Say(strconv.Itoa(len(renamed))))
+		phrases = append(phrases, pagesMoved.Say(movedSaid(movedPages, len(renamed)-movedPages)))
 	}
 	switch {
 	case len(movedOut) == 1:

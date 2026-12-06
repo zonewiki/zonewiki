@@ -12,13 +12,14 @@ import (
 
 // sampleSlots: a value of each kind of slot, as a writer fills it.
 var sampleSlots = map[slot]string{
-	aName:   "notes/plan",
-	aPhrase: "recipes/",
-	aSha:    "abc1234",
-	aCount:  "3",
-	aKind:   "pages",
-	aText:   "Update notes/plan",
-	aList:   "recipes",
+	aName:     "notes/plan",
+	aPhrase:   "recipes/",
+	aSha:      "abc1234",
+	aCount:    "3",
+	someMoves: "20 pages and 1 file",
+	aKind:     "pages",
+	aText:     "Update notes/plan",
+	aList:     "recipes",
 }
 
 // allWordings: every entry of both tables.
@@ -166,9 +167,30 @@ func TestOldSubjectsReadAsBefore(t *testing.T) {
 		"Note the format of the wiki's files":                 "Note the format of the wiki's files",
 		"Save 3 files before moving the folders into spaces/": "Save 3 files before moving the folders into spaces/",
 		"Add the example pages":                               "Add the example pages",
+		"Move 32 pages":                                       "Move 32 pages",
 	} {
 		if got := VersionLabel(GitEntry{Msg: subject, Path: "notes/b.md"}, entries); got != want {
 			t.Errorf("%q reads %q, want %q", subject, got, want)
 		}
+	}
+}
+
+// TestMovedPagesAndFilesReadBack: what a commit says of pages and files
+// moved where its reader sees, pages and files apart, reads back as that
+// entry, and so does the count of before, of pages and files together.
+func TestMovedPagesAndFilesReadBack(t *testing.T) {
+	for _, c := range []struct {
+		pages, files int
+		said         string
+	}{{20, 12, "20 pages and 12 files"}, {20, 0, "20 pages"}, {0, 12, "12 files"}, {1, 1, "1 page and 1 file"}, {2, 1, "2 pages and 1 file"}} {
+		if got := movedSaid(c.pages, c.files); got != c.said {
+			t.Errorf("movedSaid(%d, %d) = %q, want %q", c.pages, c.files, got, c.said)
+		}
+		if got := pagesMoved.read("Move " + c.said); !slices.Equal(got, []string{c.said}) {
+			t.Errorf("%q reads back as %q", "Move "+c.said, got)
+		}
+	}
+	if got := pagesMoved.read("Move 32 pages"); !slices.Equal(got, []string{"32 pages"}) {
+		t.Errorf("an older subject reads back as %q", got)
 	}
 }
