@@ -229,7 +229,7 @@ def test_owners_and_an_admin_outside_manage_a_space(client, wiki):
 def test_taking_someone_out_is_asked_first(client, wiki):
     """Taking bob out says whom it takes the space from, and the change is
     made only with that list confirmed; letting everyone in says whom it
-    shows the space to. A list keeps an owner, and reads isn't offered."""
+    shows the space to. A list keeps an owner."""
     garden(client, wiki)
     resp = client.post("/spaces/garden/members", data={"members": "alice:owns"}, headers=HOST)
     text = body(resp)
@@ -247,7 +247,6 @@ def test_taking_someone_out_is_asked_first(client, wiki):
                           ("everyone:owns, alice:owns", "isn't an entry")):
         resp = client.post("/spaces/garden/members", data={"members": members, "confirmed": members}, headers=HOST)
         assert resp.status_code == 400 and said in body(resp), members
-    assert ":reads" not in page(client)
     sign_in(client, "bob")
     assert client.get("/page/spaces/garden/index", headers=HOST).status_code == 404
 

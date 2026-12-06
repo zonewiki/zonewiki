@@ -135,7 +135,7 @@ A **space** is a folder `spaces/<name>/` with a member list: whoever is in it se
 
 ### Making a space
 
-Under **Make a space**, give it a name (lowercase letters, digits and hyphens), a title if it should read otherwise, and who else is in it, for example `@family, anna:owns`.
+Under **Make a space**, give it a name (lowercase letters, digits and hyphens), a title if it should read otherwise, and who else is in it: type a user, a group (`@family`), `everyone` or `admins`, choose whether they read, write or own, and click **Add**.
 Click **Make the space**: you own it, and Zonewiki opens its home page, which asks what the space is for.
 The name is its address for good; the title is what it is called, and can change.
 A name that a space has or ever had, or that pages were kept under, is taken.
@@ -143,7 +143,7 @@ A name that a space has or ever had, or that pages were kept under, is taken.
 ### Managing a space
 
 If you own a space, **Manage…** beside it changes its **Members** and its **Title**.
-Each entry is a user, a group (`@dev`), `everyone` or `admins`, and reads (`:reads`), writes (the default) or owns (`:owns`); owners say who is in the space.
+Each entry is a user, a group (`@dev`), `everyone` or `admins`, listed with its role beside it to choose: reads, writes or owns (`everyone` never owns); × takes an entry out, and the box under them adds one. Owners say who is in the space.
 Who reads a space sees all of it and changes nothing there; they can still follow and pin its lists, watch its pages, be mentioned or told of them, and leave it.
 Its pages say so below their title, and offer them no Edit, Rename…, Delete…, Commit or Restore; the ⋯ menu keeps History, Watch and Tell….
 Its tasks are there for them to read: no **New** in its lists, no box to tick, and a task's menu and dialog only open it and copy its link.

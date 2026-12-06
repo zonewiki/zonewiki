@@ -56,7 +56,8 @@ def test_manage_a_spaces_members_asks_first(bob, wiki):
     bob.goto("/spaces")
     r = row(bob, "garden")
     r.locator(".space-manage summary").click()
-    r.get_by_label("Members").fill("bob:owns, carol")
+    r.get_by_role("button", name="Take out alice").click()
+    r.get_by_label("Members").fill("carol")
     r.get_by_role("button", name="Save").first.click()
     ask = bob.locator(".space-ask")
     expect(ask).to_contain_text(say.no_longer_sees_space("alice", "The garden"))
@@ -69,6 +70,36 @@ def test_manage_a_spaces_members_asks_first(bob, wiki):
     row(bob, "garden").get_by_label("Title").fill("Beds")
     row(bob, "garden").get_by_role("button", name="Save").nth(1).click()
     expect(bob.locator(".users-done")).to_have_text("The space is called Beds now.")
+
+
+def test_each_entry_has_its_role_chosen(bob, wiki):
+    """Manage… lists each entry with its role to choose; lowering alice to
+    reads is asked first, and the row then shows her role. One added
+    takes the role chosen beside it, and everyone is never offered owns."""
+    make_garden(bob)
+    bob.goto("/spaces")
+    r = row(bob, "garden")
+    r.locator(".space-manage summary").click()
+    expect(r.get_by_label("The role of bob")).to_have_value("owns")
+    r.get_by_label("The role of alice").select_option("reads")
+    r.get_by_role("button", name="Save").first.click()
+    ask = bob.locator(".space-ask")
+    expect(ask).to_contain_text(say.no_longer_writes_space("alice", "The garden"))
+    ask.get_by_role("button", name="Yes, do it").click()
+    expect(row(bob, "garden").locator(".group-who")).to_contain_text("alice:reads, bob:owns")
+    r = row(bob, "garden")
+    r.locator(".space-manage summary").click()
+    expect(r.locator(".roles-row")).to_have_count(2)                 # the page's code has made the rows
+    r.get_by_label("Members").fill("everyone")
+    expect(r.get_by_label("Their role").locator("option")).to_have_text(["reads", "writes"])
+    r.get_by_label("Their role").select_option("reads")
+    r.get_by_role("button", name="Add").click()
+    expect(r.get_by_label("The role of everyone").locator("option")).to_have_text(["reads", "writes"])
+    expect(r.get_by_label("The role of everyone")).to_have_value("reads")
+    r.get_by_role("button", name="Save").first.click()
+    bob.locator(".space-ask").get_by_role("button", name="Yes, do it").click()
+    expect(bob.locator(".users-done")).to_contain_text("Saved who is in The garden")
+    assert "everyone:reads" in (wiki.root / layout.member_list("garden")).read_text()
 
 
 def test_leave_a_space(bob, wiki, page):
