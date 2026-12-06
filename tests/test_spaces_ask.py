@@ -123,7 +123,7 @@ def test_an_owner_demoted_before_isnt_told(mailing, wiki):
     assert kept(wiki, "bob") == {} and list(kept(wiki, "alice")) == ["garden/carol"]
 
 
-@pytest.mark.parametrize("change", ["unlisted", "ended", "joined", "removed"])
+@pytest.mark.parametrize("change", ["unlisted", "ended", "archived", "joined", "removed"])
 def test_an_ask_of_a_space_no_longer_listed_to_its_asker_isnt_shown(mailing, wiki, change):
     client = mailing
     assert ask(client).status_code == 303
@@ -133,7 +133,7 @@ def test_an_ask_of_a_space_no_longer_listed_to_its_asker_isnt_shown(mailing, wik
         sign_in(client, "alice")
     else:
         text = {"unlisted": GARDEN.replace("listed = yes\n", ""), "ended": GARDEN + "ended = yes\n",
-                "joined": GARDEN.replace("bob:owns", "bob:owns, carol:reads")}[change]
+                "archived": GARDEN + "archived = yes\n", "joined": GARDEN.replace("bob:owns", "bob:owns, carol:reads")}[change]
         write_space(wiki, "garden", text)
         sign_in(client, "alice")
     assert until(lambda: ask_rows(client) == [])
@@ -164,6 +164,7 @@ def test_without_an_owner_who_can_be_told_the_ask_is_answered_the_same(client, w
 REFUSED = {
     "not listed": ("carol", "title = Garden beds\nmembers = alice:owns\n"),
     "ended": ("carol", GARDEN + "ended = yes\n"),
+    "archived": ("carol", GARDEN + "archived = yes\n"),
     "file unread": ("carol", GARDEN + "colour = green\n"),
     "in it": ("bob", GARDEN),
     "a viewer in it": ("vera", GARDEN.replace("bob:owns", "bob:owns, vera:reads")),
