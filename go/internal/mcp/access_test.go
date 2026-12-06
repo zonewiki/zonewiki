@@ -323,4 +323,8 @@ func TestTheInstructionsSayWhatTheUserDoesInEachSpace(t *testing.T) {
 		`"plans": outside spaces/ is the main space, which isn't among the spaces reached here; of those you write in spaces/~/dan/, and only read spaces/book/`; got != want {
 		t.Errorf("dan given book alone: %q, want %q", got, want)
 	}
+	if got, want := tl.GroupsNote(wiki.Less{NoPrivate: true}.Asker("erin")),
+		"\n\nHere the user only reads the main space: nothing can be written, no page filed and no task list made."; got != want {
+		t.Errorf("erin without her own folder: %q, want %q", got, want)
+	}
 }

@@ -432,6 +432,9 @@ func (tl *Tools) GroupsNote(user asker.Asker) string {
 		if len(in) == 0 && allWrite(roles) {
 			return ""
 		}
+		if len(where) == 0 { // the main space alone, so a page's folder decides nothing
+			return "\n\n" + strings.TrimPrefix(rolesNote(roles), " ")
+		}
 		return "\n\nWhere a page is kept is who sees it: " + strings.Join(append(where, "anywhere else everyone who uses the wiki"), ", ") + ". " + rule + rolesNote(roles)
 	case len(where) == 0:
 		return "\n\nNo space of this wiki is reached here, the main space neither: only the wiki's guide is read, and nothing can be written."
