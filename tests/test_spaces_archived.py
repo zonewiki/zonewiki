@@ -15,7 +15,7 @@ import re
 
 from tests import layout
 from tests.conftest import HOST
-from tests.test_spaces_own import USERS, body, garden, page, sign_in, space_file, until, wiki  # noqa: F401
+from tests.test_spaces_own import USERS, body, garden, git, page, set_members, sign_in, space_file, until, wiki  # noqa: F401
 
 BEDS = layout.space("garden", "beds")
 
@@ -111,3 +111,36 @@ def test_a_member_of_an_archived_space_still_manages_and_leaves_it(client, wiki)
     assert client.post("/spaces/garden/leave", headers=HOST).status_code == 303
     assert until(lambda: "bob" not in space_file(wiki, "garden"))
     assert "archived = yes" in space_file(wiki, "garden")
+
+
+def test_an_admin_who_owns_it_and_its_assignee_change_nothing_of_it(client, wiki):
+    """Beside the probes' doors (whose admin is outside it): dana, an admin
+    who owns it, saves no page and changes no task; bob, a task's assignee,
+    completes it nowhere nor ticks its box; no task moves in or out, even
+    with the move's yes; no page is renamed in or out. Nothing is committed."""
+    with_beds(client, wiki)
+    assert set_members(client, "garden", "alice:owns, bob:writes, dana:owns").status_code == 303
+    plot = client.post("/api/tasks/lists", json={"name": "plot", "for": "group:garden"}, headers=HOST).get_json()["ref"]
+    water = client.post("/api/tasks", json={"title": "Water", "list": plot, "assignee": "bob", "description": "- [ ] seeds"},
+                        headers=HOST).get_json()["id"]
+    chores = client.post("/api/tasks/lists", json={"name": "chores", "for": ""}, headers=HOST).get_json()["ref"]
+    main = client.post("/api/tasks", json={"title": "Sweep", "list": chores}, headers=HOST).get_json()["id"]
+    assert client.post("/edit/kale", data={"content": "# Kale\n"}, headers=HOST).status_code in (302, 303)
+    assert archived(client, wiki).status_code == 303
+    assert until(lambda: "archived = yes" in space_file(wiki, "garden"))
+    log = git(wiki, "log", "--format=%H")
+    for who in ("dana", "bob"):
+        sign_in(client, who)
+        out = client.put(f"/api/tasks/{water}", json={"list": chores}, headers=HOST).get_json()
+        resps = [client.post(f"/api/save/{BEDS}", data={"content": "# X\n"}, headers=HOST),
+                 client.put(f"/api/tasks/{water}", json={"completed": True}, headers=HOST),
+                 client.post("/api/tasks/batch-complete", json={"ids": [water], "completed": True}, headers=HOST),
+                 client.post(f"/api/tasks/{water}/toggle-check", json={"idx": 0}, headers=HOST),
+                 client.put(f"/api/tasks/{water}", json={"assignee": "alice"}, headers=HOST),
+                 client.put(f"/api/tasks/{main}", json={"list": plot}, headers=HOST),
+                 client.put(f"/api/tasks/{water}", json={"list": chores, "confirm": out.get("confirm")}, headers=HOST),
+                 client.post(f"/rename/{BEDS}", data={"new_name": "beds"}, headers=HOST),
+                 client.post("/rename/kale", data={"new_name": layout.space("garden", "kale")}, headers=HOST)]
+        assert [r.status_code for r in resps] == [403] * len(resps), [(r.status_code, body(r)[:80]) for r in resps]
+        assert all("The garden is archived" in body(r) for r in resps)
+    assert git(wiki, "log", "--format=%H") == log
