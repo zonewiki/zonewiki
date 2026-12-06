@@ -2787,6 +2787,22 @@ class TestVersion:
         assert "made a new wiki" not in r.stderr and (made / "notes.md").exists()
         assert f"found a git repository in {made}" in r.stderr and f"made {made} a git repository" not in r.stderr
 
+    def test_git_dir_in_the_environment_points_nowhere_else(self, tmp_path):
+        # Started with GIT_DIR naming another repository (from a git hook, or
+        # a shell that exports it), the wiki's git calls still act on its own
+        # repository: the other's config and history stay as they were.
+        home = Path(os.path.realpath(tmp_path))
+        other = home / "other"
+        subprocess.run(["git", "init", "-q", str(other)], check=True, env=settings.GIT_ENV)
+        r = self._start(None, home, GIT_DIR=str(other / ".git"), GIT_INDEX_FILE=str(other / ".git" / "index"))
+        assert r.returncode == 0, r.stderr
+        git = lambda d, *a: subprocess.run(["git", "-C", str(d), *a], capture_output=True, text=True,
+                                           env=settings.GIT_ENV)
+        assert git(other, "config", "--local", "user.name").stdout == ""
+        assert git(other, "rev-list", "--all", "--count").stdout.strip() in ("", "0")
+        assert git(home / "zonewiki", "config", "--local", "user.name").stdout.strip() == "Zonewiki"
+        assert int(git(home / "zonewiki", "rev-list", "--all", "--count").stdout) >= 1
+
     def test_says_when_there_is_no_git(self, tmp_path):
         # Without git on PATH the wiki runs with no history: the log says so.
         wiki = tmp_path / "wiki"

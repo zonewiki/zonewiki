@@ -1090,6 +1090,12 @@ Not detached, git reaps its own children; the compose files' `init: true` (a min
 git's own packing after a commit is off too (`gc.auto=0`, `maintenance.auto=false` in the same environment),
 since it runs inside the commit, and the request that made it, when its turn comes.
 
+Every git call finds its repository from the wiki's folder, where it runs, whatever environment Zonewiki was started with.
+The variables git takes as local to a repository (`git rev-parse --local-env-vars`: `GIT_DIR`, `GIT_WORK_TREE`, `GIT_INDEX_FILE`, `GIT_OBJECT_DIRECTORY`, `GIT_CONFIG_PARAMETERS`, `GIT_CONFIG_COUNT` and the others, with its `GIT_CONFIG_KEY_n` and `GIT_CONFIG_VALUE_n`) are left out of what Zonewiki inherits (`withoutRepoVars` in `go/internal/gitrepo`).
+So a `GIT_DIR` naming another repository (Zonewiki started from a git hook, or a shell that exports it) doesn't send the wiki's `user.name` and commits there.
+`GIT_CONFIG_GLOBAL`, `GIT_CONFIG_SYSTEM` and `GIT_CONFIG_NOSYSTEM` aren't in git's list and stay; a caller's own additions for a repository or a call (`Repo.Env`, `Call.Env`: the wiki's `TZ`, `GIT_LITERAL_PATHSPECS=0`, `LC_ALL=C`) stay too.
+`tests/test_routes.py` starts the binary with `GIT_DIR` and `GIT_INDEX_FILE` naming another repository.
+
 A git that only reads takes no lock (`GIT_OPTIONAL_LOCKS=0`, git's `--no-optional-locks`, in the same environment):
 `git status` (what is uncommitted, asked by every page) wrote back the index it had refreshed, holding the index's lock meanwhile,
 and a commit beside it failed (`index.lock: File exists`), so a write (a task ticked off) answered 500.

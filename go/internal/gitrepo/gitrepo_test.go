@@ -58,6 +58,50 @@ func TestRun(t *testing.T) {
 	}
 }
 
+// What git takes as naming a repository, its index, objects or config is
+// left out of the environment Zonewiki was started with; the rest stays.
+func TestWithoutRepoVars(t *testing.T) {
+	for _, tc := range []struct {
+		in   string
+		kept bool
+	}{
+		{"GIT_DIR=/elsewhere/.git", false},
+		{"GIT_WORK_TREE=/elsewhere", false},
+		{"GIT_INDEX_FILE=/elsewhere/.git/index", false},
+		{"GIT_OBJECT_DIRECTORY=/elsewhere/.git/objects", false},
+		{"GIT_ALTERNATE_OBJECT_DIRECTORIES=/elsewhere/.git/objects", false},
+		{"GIT_COMMON_DIR=/elsewhere/.git", false},
+		{"GIT_GRAFT_FILE=/g", false},
+		{"GIT_SHALLOW_FILE=/s", false},
+		{"GIT_REPLACE_REF_BASE=refs/x/", false},
+		{"GIT_NO_REPLACE_OBJECTS=1", false},
+		{"GIT_PREFIX=sub/", false},
+		{"GIT_IMPLICIT_WORK_TREE=0", false},
+		{"GIT_CONFIG=/elsewhere/config", false},
+		{"GIT_CONFIG_PARAMETERS='user.name'='x'", false},
+		{"GIT_CONFIG_COUNT=6", false},
+		{"GIT_CONFIG_KEY_5=core.hooksPath", false},
+		{"GIT_CONFIG_VALUE_5=/elsewhere/hooks", false},
+		{"GIT_DIR", false}, // no "=": still a name
+		{"GIT_CONFIG_GLOBAL=/home/u/.gitconfig", true},
+		{"GIT_CONFIG_SYSTEM=/etc/gitconfig", true},
+		{"GIT_CONFIG_NOSYSTEM=1", true},
+		{"GIT_DIRECTORY=x", true},
+		{"GIT_TRACE=1", true},
+		{"HOME=/home/u", true},
+		{"PATH=/usr/bin", true},
+	} {
+		got := withoutRepoVars([]string{"A=1", tc.in, "B=2"})
+		want := []string{"A=1", "B=2"}
+		if tc.kept {
+			want = []string{"A=1", tc.in, "B=2"}
+		}
+		if strings.Join(got, "\n") != strings.Join(want, "\n") {
+			t.Errorf("%s: got %q, want %q", tc.in, got, want)
+		}
+	}
+}
+
 // A git status leaves the index as it is, though a file's time on disk no
 // longer matches it: written back, the index is locked meanwhile, and a
 // commit beside it failed ("index.lock: File exists").

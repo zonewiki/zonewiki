@@ -46,7 +46,13 @@ const TimedOut = 124
 // --no-optional-locks): git status writes back the index it has refreshed,
 // and while it holds the index's lock a commit beside it (a task ticked off
 // as the page asks what is uncommitted) failed, and the write answered 500.
-var baseEnv = append(os.Environ(),
+//
+// Of the environment Zonewiki was started with, what names a repository is
+// left out (withoutRepoVars): every call finds its repository from where it
+// runs (Repo.Dir), and with GIT_DIR naming another one (Zonewiki started from
+// a git hook, or a shell that exports it) the wiki's config and commits went
+// to that other repository. A caller's own Repo.Env and Call.Env are kept.
+var baseEnv = append(withoutRepoVars(os.Environ()),
 	"GIT_LITERAL_PATHSPECS=1",
 	"GIT_OPTIONAL_LOCKS=0",
 	"GIT_CONFIG_COUNT=4",
@@ -55,6 +61,23 @@ var baseEnv = append(os.Environ(),
 	"GIT_CONFIG_KEY_2=gc.auto", "GIT_CONFIG_VALUE_2=0",
 	"GIT_CONFIG_KEY_3=maintenance.auto", "GIT_CONFIG_VALUE_3=false",
 )
+
+// withoutRepoVars: env without the variables git takes as local to a
+// repository, as `git rev-parse --local-env-vars` lists them (the same on
+// git 2.43 and 2.56), and the GIT_CONFIG_KEY_n and GIT_CONFIG_VALUE_n that
+// go with GIT_CONFIG_COUNT. GIT_CONFIG_GLOBAL, GIT_CONFIG_SYSTEM and
+// GIT_CONFIG_NOSYSTEM aren't among them and stay.
+func withoutRepoVars(env []string) []string {
+	local := []string{"GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_CONFIG", "GIT_CONFIG_PARAMETERS",
+		"GIT_CONFIG_COUNT", "GIT_OBJECT_DIRECTORY", "GIT_DIR", "GIT_WORK_TREE", "GIT_IMPLICIT_WORK_TREE",
+		"GIT_GRAFT_FILE", "GIT_INDEX_FILE", "GIT_NO_REPLACE_OBJECTS", "GIT_REPLACE_REF_BASE", "GIT_PREFIX",
+		"GIT_SHALLOW_FILE", "GIT_COMMON_DIR"}
+	return slices.DeleteFunc(slices.Clone(env), func(kv string) bool {
+		name, _, _ := strings.Cut(kv, "=")
+		return slices.Contains(local, name) ||
+			strings.HasPrefix(name, "GIT_CONFIG_KEY_") || strings.HasPrefix(name, "GIT_CONFIG_VALUE_")
+	})
+}
 
 // Pack packs the repository's loose objects into a pack of their own (git
 // repack -l: what is packed already stays as it is, so it costs what is
