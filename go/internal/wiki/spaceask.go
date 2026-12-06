@@ -93,14 +93,6 @@ func (wk *Wiki) askIn(owner, key string) (SpaceAsk, bool) {
 	return SpaceAsk{}, false
 }
 
-// watchUnread: owner's watch file is there and can't be read.
-func (wk *Wiki) watchUnread(owner string) bool {
-	wk.watchStore.Lock()
-	defer wk.watchStore.Unlock()
-	wk.loadWatches()
-	return wk.watchStore.unread[owner]
-}
-
 // askStands: a, at an owner's, stops a second ask of the space sp: made
 // within a day under the member list sp has now.
 func (wk *Wiki) askStands(a SpaceAsk, sp Space) bool {
@@ -138,7 +130,7 @@ func (wk *Wiki) asksToday(s *Settings, asker string) int {
 // each owner under the newest settings is told once (on Updates, and by
 // mail where they have the mail of mentions), unless an ask of theirs
 // stands (askStands), user asked askDayMost spaces today, or the owner's
-// watch file can't be read, which is never written over. To anyone else
+// watch file can't be read, which changeWatches never writes over. To anyone else
 // ErrNotFound, as for a space that isn't there.
 func (wk *Wiki) AskToJoin(user Asker, name string) error {
 	if !wk.listedToBoth(user, name) {
@@ -151,9 +143,6 @@ func (wk *Wiki) AskToJoin(user Asker, name string) error {
 	}
 	ask, key := SpaceAsk{At: wk.Now().Unix(), Members: membersMark(sp)}, askKey(name, user.Name)
 	for _, owner := range wk.placePeople(s, p).owners {
-		if wk.watchUnread(owner) {
-			continue
-		}
 		told := false
 		wk.changeWatches(owner, func(w *Watched) bool {
 			if a, ok := w.Asks[key]; ok && wk.askStands(a, sp) {

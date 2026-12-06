@@ -105,7 +105,8 @@ func (wk *Wiki) watchPath(user string) string {
 }
 
 // loadWatches reads every user's file, once for a wiki's folder
-// (watchStore locked). A file that can't be read is no watches.
+// (watchStore locked). A file that can't be read is no watches, and is
+// never written over (watchStore.unread).
 func (wk *Wiki) loadWatches() {
 	dir := wk.watchDir()
 	if wk.watchStore.by != nil && wk.watchStore.dir == dir {
@@ -181,7 +182,8 @@ func (wk *Wiki) watchers() []string {
 // changeWatches changes user's watches under the store's lock and writes
 // their file (none for one who watches nothing any more, has no mail
 // turned on and no mention unread). change says
-// whether it changed anything.
+// whether it changed anything. A file that was there and couldn't be read
+// is left as it is, and nothing is changed.
 func (wk *Wiki) changeWatches(user string, change func(w *Watched) bool) {
 	path := wk.watchPath(user)
 	if path == "" {
@@ -190,6 +192,10 @@ func (wk *Wiki) changeWatches(user string, change func(w *Watched) bool) {
 	wk.watchStore.Lock()
 	defer wk.watchStore.Unlock()
 	wk.loadWatches()
+	if wk.watchStore.unread[user] {
+		Logf("watching: what %s watches can't be read, so it is not written over", user)
+		return
+	}
 	w := wk.watchStore.by[user]
 	if w == nil {
 		w = &Watched{Watch: map[string]int64{}}
@@ -229,8 +235,6 @@ func (wk *Wiki) changeWatches(user string, change func(w *Watched) bool) {
 	}
 	if err != nil {
 		Logf("watching: what %s watches could not be written: %v", user, err)
-	} else {
-		delete(wk.watchStore.unread, user)
 	}
 }
 

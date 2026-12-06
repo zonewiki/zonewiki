@@ -421,7 +421,7 @@ type Wiki struct {
 		dir string
 		by  map[string]*Watched
 		// unread: the users whose file was there and couldn't be read,
-		// which an ask doesn't write over (AskToJoin).
+		// which no write goes over (changeWatches).
 		unread map[string]bool
 		// follows: who follows which list, built from by when asked
 		// (listFollowsLocked) and dropped when by changes.

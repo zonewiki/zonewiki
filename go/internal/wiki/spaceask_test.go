@@ -94,3 +94,21 @@ func TestAnAskWritesNoWatchFileThatCantBeRead(t *testing.T) {
 		t.Error("bob, whose file reads, not told")
 	}
 }
+
+// No write of any kind (here the mail a user turns on) writes over a watch
+// file that can't be read, losing what it holds: it is refused and logged.
+func TestNoWriteGoesOverAWatchFileThatCantBeRead(t *testing.T) {
+	t.Parallel()
+	wk, _ := askWiki(t)
+	broken := filepath.Join(wk.watchDir(), "alice.json")
+	if err := os.MkdirAll(wk.watchDir(), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(broken, []byte("{not json"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	wk.SetMails(wk.Settings(), "alice", []string{"mentioned"})
+	if b, _ := os.ReadFile(broken); string(b) != "{not json" {
+		t.Errorf("written over: %q", b)
+	}
+}
