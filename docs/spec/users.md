@@ -1659,7 +1659,7 @@ Who sees what is kept there is said by the list while `everyone` isn't in it ("t
 
 ### The group's mark
 
-A group's page shows **👥 dev** beside its title (`.group-mark`, a link to the group's home; its tooltip says who sees the page: "@dev: anna, bo and carol see this page", a group of more than eight by its number), 👥 in the search modal's page list (`group` in `/api/pages-list`), on a search result (`ResultMeta`: "👥 dev · edited …", the group named, not its path) and before a group's page in `[[` completion.
+A group's page shows **👥 dev** beside its title (`.group-mark`, a link to the group's home; its tooltip says who sees the page: "@dev: anna, bo and carol see this page", a group of more than eight by its number; where an entry of the list reads, its list as written, who reads and who writes, owners among who writes: "@handbook: everyone reads, @hr writes", more than eight entries of a role by their number, `whoReadsWrites`), 👥 in the search modal's page list (`group` in `/api/pages-list`), on a search result (`ResultMeta`: "👥 dev · edited …", the group named, not its path) and before a group's page in `[[` completion.
 🔒 stays what is yours alone; a shared page has no mark.
 **The breadcrumb names the place, not the path** (`buildBreadcrumb`): "👥 dev › Roadmap" and "🔒 Private › Diary", the first crumb leading to the place's home (in a browser the navigation trail takes the crumbs' place: `docs/spec/navigation.md`).
 **Where a folder is chosen** (Move to wiki's folder field: `FolderChoices`) your places come first and are named, "👥 dev" for `spaces/dev/` and "🔒 Private" for your own folder, then the wiki's folders; what is typed and saved is the path.

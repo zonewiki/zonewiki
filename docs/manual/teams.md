@@ -78,7 +78,7 @@ Not its tags, not its links, not its name.
 
 To anyone who may not see a page, it isn't there: it's left out of search, lists, backlinks and history, and opening its address says there is no such page.
 A link to it shows as plain words.
-Hover over a page's 🔒 or 👥 mark to see who sees it; on a phone a line under the title says it.
+Hover over a page's 🔒 or 👥 mark to see who sees it (in a space some only read, who reads and who writes); on a phone a line under the title says it.
 
 > [!WARNING]
 > Private means hidden inside Zonewiki, from other users and their assistants.

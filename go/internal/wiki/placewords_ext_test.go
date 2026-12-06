@@ -2,6 +2,7 @@ package wiki_test
 
 import (
 	"testing"
+	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
 )
 
@@ -43,5 +44,33 @@ func TestWhoSeesAPageInWords(t *testing.T) {
 		if got := [2]string{wk.PageSeenBy(slug), wk.GroupTitle(slug)}; got != want[slug] {
 			t.Errorf("with users, %s: %q, want %q", slug, got, want[slug])
 		}
+	}
+}
+
+// GroupTitle of a space an entry reads: who reads and who writes, as its
+// list writes them, the owners among who writes; a list without a reader
+// still said by its people.
+func TestTheMarkSaysWhoReadsAndWhoWrites(t *testing.T) {
+	t.Parallel()
+	wk := wikitest.New(t, nil)
+	wikitest.WithGroups(t, wk, nil, "alice:dev", "bob:ops", "carol:dev")
+	set := func(entries ...wiki.SpaceEntry) {
+		t.Helper()
+		if err := wk.SetSpaceMembers("", "dev", entries); err != nil {
+			t.Fatal(err)
+		}
+	}
+	set(wiki.SpaceEntry{Who: "everyone", Role: wiki.SpaceReads}, wiki.SpaceEntry{Who: "@dev", Role: wiki.SpaceOwns})
+	if got, want := wk.GroupTitle("spaces/dev/x"), "@dev: everyone reads, @dev writes"; got != want {
+		t.Errorf("a handbook: %q, want %q", got, want)
+	}
+	set(wiki.SpaceEntry{Who: "bob", Role: wiki.SpaceReads}, wiki.SpaceEntry{Who: "carol", Role: wiki.SpaceReads},
+		wiki.SpaceEntry{Who: "alice", Role: wiki.SpaceOwns}, wiki.SpaceEntry{Who: "@ops", Role: wiki.SpaceWrites})
+	if got, want := wk.GroupTitle("spaces/dev/x"), "@dev: bob and carol read, alice and @ops write"; got != want {
+		t.Errorf("readers and writers: %q, want %q", got, want)
+	}
+	set(wiki.SpaceEntry{Who: "alice", Role: wiki.SpaceOwns}, wiki.SpaceEntry{Who: "bob", Role: wiki.SpaceWrites})
+	if got, want := wk.GroupTitle("spaces/dev/x"), "@dev: alice and bob see this page"; got != want {
+		t.Errorf("no reader: %q, want %q", got, want)
 	}
 }

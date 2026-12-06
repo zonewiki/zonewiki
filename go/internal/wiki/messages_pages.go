@@ -279,3 +279,13 @@ const (
 	msgListSees      message = "%s sees"
 	msgListSee       message = "%s see"
 )
+
+// A space's list as its mark says it where an entry reads
+// (whoReadsWrites): the entries that read, and those that write, with
+// their verb (one entry, several).
+const (
+	msgListReads  message = "%s reads"
+	msgListRead   message = "%s read"
+	msgListWrites message = "%s writes"
+	msgListWrite  message = "%s write"
+)

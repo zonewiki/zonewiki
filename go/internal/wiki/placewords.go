@@ -89,16 +89,7 @@ func (wk *Wiki) spaceWords(p Place) (title, list, sees fmt.Stringer) {
 	var entries []string
 	l, _ := p.members(wk)
 	for _, e := range l.entries {
-		w := e.name
-		switch e.who {
-		case anyone, everyUser:
-			w = everyoneEntry
-		case theAdmins:
-			w = adminsEntry
-		case aGroup:
-			w = "@" + e.name
-		}
-		if w != "" && !slices.Contains(entries, w) {
+		if w := e.word(); w != "" && !slices.Contains(entries, w) {
 			entries = append(entries, w)
 		}
 	}
@@ -114,6 +105,72 @@ func (wk *Wiki) spaceWords(p Place) (title, list, sees fmt.Stringer) {
 		return title, list, msgListSee.With(list)
 	}
 	return title, list, msgListSees.With(list)
+}
+
+// word: the entry as a member list writes it, without its role ("bob",
+// "@family", "everyone", "admins"); "" for one that takes in no one.
+func (e memberEntry) word() string {
+	switch e.who {
+	case anyone, everyUser:
+		return everyoneEntry
+	case theAdmins:
+		return adminsEntry
+	case aGroup:
+		return "@" + e.name
+	}
+	return e.name
+}
+
+// whoReadsWrites: the member list of p, a space, as its mark says it where
+// an entry of it reads: who reads and who writes, each entry once with its
+// highest role, those that own among who writes ("everyone reads, @hr
+// writes"; more than eight of a role by their number); ok false where no
+// entry reads, which WhoSees says.
+func (wk *Wiki) whoReadsWrites(p Place) (string, bool) {
+	l, _ := p.members(wk)
+	roles := map[string]SpaceRole{}
+	var order []string
+	for _, e := range l.entries {
+		w := e.word()
+		if _, seen := roles[w]; !seen && w != "" {
+			order = append(order, w)
+		}
+		roles[w] = max(roles[w], e.role)
+	}
+	var readers, writers []string
+	for _, w := range order {
+		if roles[w] == SpaceReads {
+			readers = append(readers, w)
+		} else {
+			writers = append(writers, w)
+		}
+	}
+	if len(readers) == 0 {
+		return "", false
+	}
+	out := roleSaid(readers, true)
+	if len(writers) > 0 {
+		out += ", " + roleSaid(writers, false)
+	}
+	return out, true
+}
+
+// roleSaid: entries with their verb, reads where they read, else
+// writes; more than eight by their number.
+func roleSaid(entries []string, reads bool) string {
+	var who fmt.Stringer = namesAnd(entries)
+	if len(entries) > 8 {
+		who = msgSpaceEntries.With(len(entries))
+	}
+	switch {
+	case reads && len(entries) > 1:
+		return msgListRead.With(who).String()
+	case reads:
+		return msgListReads.With(who).String()
+	case len(entries) > 1:
+		return msgListWrite.With(who).String()
+	}
+	return msgListWrites.With(who).String()
 }
 
 // WhoSees: who sees what is kept at p, by its member list (PlaceSeers), as
@@ -388,12 +445,16 @@ func placeIcon(p Place) string {
 // placeMark: the mark a page in a place that isn't everyone's carries beside
 // its name, and what it says: 🔒 for the user's own private page, 👥 and
 // the group for a group's ("@dev: anna, bo and carol see this page"; a large
-// group is said by its number).
+// group is said by its number), its list by role where an entry of it
+// reads ("@handbook: everyone reads, @hr writes": whoReadsWrites).
 func (wk *Wiki) placeMark(p Place) (icon, title string) {
 	switch p.Kind {
 	case OfUser:
 		return "🔒", "Private: only you see this page"
 	case OfSpace:
+		if who, ok := wk.whoReadsWrites(p); ok {
+			return "👥", "@" + p.Name + ": " + who
+		}
 		return "👥", "@" + p.Name + ": " + wk.WhoSees(p) + " this page"
 	}
 	return "", ""
