@@ -450,7 +450,8 @@ func TestAPlacesKindIsNamedInOnePlace(t *testing.T) {
 // with fewer exceptions: the settings are asked with an asker's name only
 // in the lines it lists.
 //
-// The groups of an asker by their names (SpacesFor; inSpace, which nothing
+// The groups of an asker by their names (SpacesFor, and SpacesWritten and
+// NewListSpaces, which narrow it to where they write; inSpace, which nothing
 // outside the access files asks any more): the access code's own answer,
 // with the connection's limits, so no way round them; listed because a name is all
 // that a form's choices, a menu or a connection's grant can show, and
@@ -468,10 +469,14 @@ func TestMembershipIsAskedInOnePlace(t *testing.T) {
 		"internal/wiki/users.go Settings.MemberOf":     1, // the same
 	}
 	names := map[string]int{
-		"internal/web/oauth.go Server.reachableSpaces": 1, // the spaces a connection can be given: a grant keeps their names
-		"internal/wiki/tell.go Tellables":              1, // Tell…'s menu names the groups
-		"internal/web/views.go Server.moduleLinks":     1, // the Groups module's link and its tip
-		"internal/web/views.go Server.page":            1, // every page's layout: search's Where menu
+		"internal/web/importsweb.go Server.showImport":  1, // Import pages' form: the spaces it offers, those written in
+		"internal/web/oauth.go Server.reachableSpaces":  1, // the spaces a connection can be given: a grant keeps their names
+		"internal/web/routes.go Server.newListPlaces":   1, // New list…'s For: the spaces a list may be made in
+		"internal/web/routes.go Server.pageRoutes":      1, // New page's form: the spaces it offers, those written in
+		"internal/web/routes.go Server.tasksPageViewOf": 1, // a list's Who sees it… and Make shared…: the spaces written in
+		"internal/wiki/tell.go Tellables":               1, // Tell…'s menu names the groups
+		"internal/web/views.go Server.moduleLinks":      1, // the Groups module's link and its tip
+		"internal/web/views.go Server.page":             1, // every page's layout: search's Where menu
 	}
 	s := readSource(t)
 	found := s.outside(membershipFile, func(n ast.Node) bool {
@@ -480,8 +485,8 @@ func TestMembershipIsAskedInOnePlace(t *testing.T) {
 	holdTo(t, membershipFile, found, people, "who is in a group, asked of the settings (MemberOf, GroupsOf, groupIn, GroupMembers)",
 		"Ask the place: PlaceOf(slug).Sees(user), CanSee, CanSeeTask or CanSeeList for what an asker sees, PlaceSeers(place) or ListMembers "+
 			"for a place's people; what is missing is a function in membership.go, which takes the asker (never the settings with an asker's name).")
-	found = s.outside(accessFiles, func(n ast.Node) bool { return s.named(n, "inSpace", "SpacesFor") })
-	holdTo(t, accessFiles, found, names, "an asker's groups by their names (SpacesFor, inSpace)",
+	found = s.outside(accessFiles, func(n ast.Node) bool { return s.named(n, "inSpace", "SpacesFor", "SpacesWritten", "NewListSpaces") })
+	holdTo(t, accessFiles, found, names, "an asker's groups by their names (SpacesFor, inSpace, and SpacesWritten and NewListSpaces built on it)",
 		"Ask the place whether the asker sees it (PlaceAt(folder), OwnerPlace(owner), PlaceOf(slug), then Place.Sees), "+
 			"and SpacePlaces(user) for the places to list or whose folders are wanted; SpacesFor is for a name that is shown.")
 }
