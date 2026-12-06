@@ -343,6 +343,15 @@ func (wk *Wiki) crossingSaid(from, to Place, what said, page bool) said {
 	return msgMoveAskSame.With(what, title, sees, now)
 }
 
+// pagesSaid: how many pages, "1 page" for one ("12 pages"), the value of
+// a text's %s: what an end of a space asks of its pages (endAsk).
+func pagesSaid(n int) said {
+	if n == 1 {
+		return msgOnePage.With()
+	}
+	return msgPagesCount.With(n)
+}
+
 // namesOr: names in a row, the first most of them and how many more
 // ("anna, bo and 12 others"), the value of a text's %s: the names alone
 // are no words of any language and stay a nameList, the more a text of the

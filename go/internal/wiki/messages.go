@@ -99,6 +99,12 @@ const (
 	msgNamesAndOthers message = "%s and %d others"
 )
 
+// How many pages (pagesSaid): one, more or none.
+const (
+	msgOnePage    message = "1 page"
+	msgPagesCount message = "%d pages"
+)
+
 // Names in a row, the last after "and" (namesAnd), and people too many to
 // name (people): the names before the last, the last; how many.
 const (

@@ -325,7 +325,7 @@ def test_a_space_removed_deletes_its_pages_and_keeps_its_name(client, wiki):
     garden(client, wiki)
     resp = client.post("/spaces/garden/end", data={"pages": "delete"}, headers=HOST)
     text = body(resp)
-    assert resp.status_code == 200 and "Remove The garden and delete its 1 pages?" in text and "alice, bob" in text
+    assert resp.status_code == 200 and "Remove The garden and delete its 1 page?" in text and "alice, bob" in text
     assert (wiki / layout.space("garden", "index.md")).exists()
     confirmed = re.search(r'name="confirmed" value="([^"]*)"', text).group(1)
     resp = client.post("/spaces/garden/end", data={"pages": "delete", "confirmed": confirmed}, headers=HOST)
@@ -351,7 +351,7 @@ def test_a_space_removed_moves_its_pages_where_its_owner_writes(client, wiki):
     assert resp.status_code == 400 and "Say the folder its pages go into" in body(resp)
     data = {"pages": "move", "to": "main", "folder": "beds"}
     resp = client.post("/spaces/garden/end", data=data, headers=HOST)
-    assert "move its 1 pages to beds/ in Wiki" in body(resp)
+    assert "move its 1 page to beds/ in Wiki" in body(resp)
     confirmed = re.search(r'name="confirmed" value="([^"]*)"', body(resp)).group(1)
     assert client.post("/spaces/garden/end", data={**data, "confirmed": confirmed}, headers=HOST).status_code == 303
     assert (wiki / "beds/index.md").exists() and not (wiki / layout.space("garden")).exists()

@@ -766,9 +766,9 @@ func (wk *Wiki) endTarget(user Asker, end *spaceEnd, to, folderText string) erro
 func (wk *Wiki) endAsk(end spaceEnd) said {
 	switch end.pages {
 	case SpacePagesDelete:
-		return msgSpaceEndDeleteAsk.With(end.space.Title, len(end.paths), peopleSaid(wk.PlaceSeers(end.place)))
+		return msgSpaceEndDeleteAsk.With(end.space.Title, pagesSaid(len(end.paths)), peopleSaid(wk.PlaceSeers(end.place)))
 	case SpacePagesMove:
-		return msgSpaceEndMoveAsk.With(end.space.Title, len(end.paths), end.folder, end.toTitle, wk.WhoSees(end.to))
+		return msgSpaceEndMoveAsk.With(end.space.Title, pagesSaid(len(end.paths)), end.folder, end.toTitle, wk.WhoSees(end.to))
 	}
 	return msgSpaceEndEmptyAsk.With(end.space.Title)
 }

@@ -70,8 +70,8 @@ const (
 	msgSpaceEndOutside   message = "An admin who isn't in a space removes it only by deleting its pages: moving them is for who writes in both spaces."
 	msgSpaceEndNoTarget  message = "You don't write in a space called %s: choose one of yours."
 	msgSpaceEndEmptyAsk  message = "Remove %s? It holds nothing. Its name stays taken."
-	msgSpaceEndDeleteAsk message = "Remove %s and delete its %d pages? Who loses them: %s. The space is kept, closed: its members still read its history and Deleted Pages, nothing in it changes, and its name stays taken."
-	msgSpaceEndMoveAsk   message = "Remove %s and move its %d pages to %s/ in %s, where %s them and the folder's name? Its name stays taken."
+	msgSpaceEndDeleteAsk message = "Remove %s and delete its %s? Who loses them: %s. The space is kept, closed: its members still read its history and Deleted Pages, nothing in it changes, and its name stays taken."
+	msgSpaceEndMoveAsk   message = "Remove %s and move its %s to %s/ in %s, where %s them and the folder's name? Its name stays taken."
 	msgSpaceEndNoFolder  message = "Say the folder its pages go into. Who is in the space they go to sees its name."
 )
 
