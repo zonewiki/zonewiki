@@ -997,6 +997,17 @@ def test_a_dead_session_clears_what_this_browser_remembers(client, wiki):
     assert client.get_cookie(RECENT) is None and client.get_cookie("zone-tasks-place") is None
 
 
+def test_a_session_the_browser_dropped_clears_what_it_remembers(client, wiki):
+    """The session cookie runs out in the browser after 30 days, the
+    remembered views live longer: on a wiki without visitors the next
+    request, which has no session at all, clears them too."""
+    _spaces(wiki, hiring="members = alice:writes\n")
+    client.set_cookie(RECENT, "hiring")
+    client.set_cookie("zone-tasks-place", "list:dev/todo")
+    assert client.get("/page/index", headers=HOST).status_code == 302
+    assert client.get_cookie(RECENT) is None and client.get_cookie("zone-tasks-place") is None
+
+
 def test_filing_a_note_names_your_places_first(client, wiki):
     (wiki / "projects").mkdir()
     (wiki / "projects/x.md").write_text("# X\n")
