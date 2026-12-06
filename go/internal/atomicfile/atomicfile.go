@@ -130,33 +130,39 @@ func createTemp(path string, perm os.FileMode) (*os.File, error) {
 // as a temp file is never removed by the write that made it then.
 func DropTemps(path string) []string {
 	dir, name := filepath.Split(path)
-	return dropTemps(filepath.Clean(dir), func(target string) bool {
+	temps, _ := tempsIn(filepath.Clean(dir), func(target string) bool {
 		// An earlier version named a dot file's temp without the added dot (target
 		// "zone-format" for ".zone-format"): a kill before an upgrade
 		// left it, and nothing else takes it away.
 		return target == name || "."+target == name
 	})
-}
-
-// DropTempsIn: DropTemps for every file in dir (an uploads folder).
-func DropTempsIn(dir string) []string {
-	return dropTemps(dir, func(string) bool { return true })
-}
-
-// dropTemps removes the temp files in dir whose target's name of says yes.
-func dropTemps(dir string, of func(target string) bool) []string {
-	entries, _ := os.ReadDir(dir)
 	var dropped []string
-	for _, e := range entries {
-		target, ok := tempTarget(e.Name())
-		if !ok || !of(target) || !e.Type().IsRegular() {
-			continue
-		}
-		if err := os.Remove(filepath.Join(dir, e.Name())); err == nil {
-			dropped = append(dropped, filepath.Join(dir, e.Name()))
+	for _, f := range temps {
+		if err := os.Remove(f); err == nil {
+			dropped = append(dropped, f)
 		}
 	}
 	return dropped
+}
+
+// TempsIn: the paths of the temp files of every file in dir (an uploads
+// folder), for the caller to take away (DropTemps); an error is a folder
+// read in part or not at all.
+func TempsIn(dir string) ([]string, error) {
+	return tempsIn(dir, func(string) bool { return true })
+}
+
+// tempsIn: the paths of the temp files (regular files only) in dir whose
+// target's name of says yes.
+func tempsIn(dir string, of func(target string) bool) ([]string, error) {
+	entries, err := os.ReadDir(dir)
+	var temps []string
+	for _, e := range entries {
+		if target, ok := tempTarget(e.Name()); ok && of(target) && e.Type().IsRegular() {
+			temps = append(temps, filepath.Join(dir, e.Name()))
+		}
+	}
+	return temps, err
 }
 
 // tempTarget: the name of the file a temp file's name is written for

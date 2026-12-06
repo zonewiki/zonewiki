@@ -91,3 +91,60 @@ func TestAnUploadsTempFileIsNoUpload(t *testing.T) {
 		t.Error("the temp file is left after a start")
 	}
 }
+
+// A file git tracks is no write's temp file, whatever its name: a start
+// leaves it, and takes away the temp file beside it that git doesn't know.
+func TestAStartLeavesATrackedTempLikeFile(t *testing.T) {
+	wk := importOpWiki(t)
+	putFile(t, wk, "_assets/.x.tmp-12", []byte("kept"))
+	putFile(t, wk, "_assets/.a.png.tmp-5", []byte("half"))
+	gitIn(t, wk, "add", "-f", "_assets/.x.tmp-12")
+	gitIn(t, wk, "commit", "-q", "-m", "Keep it", "--", "_assets/.x.tmp-12")
+	wk.DropStagedCopies()
+	if !Exists(filepath.Join(wk.Cfg.Data, "_assets/.x.tmp-12")) {
+		t.Error("a start took away a file git tracks")
+	}
+	if Exists(filepath.Join(wk.Cfg.Data, "_assets/.a.png.tmp-5")) {
+		t.Error("a start left a temp file git doesn't know")
+	}
+}
+
+// An uploads folder that can't be read stops no start: the others are
+// swept as ever (skipped for root, who reads it anyway).
+func TestAStartGoesOnPastAnUnreadableUploadsFolder(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root reads a folder without read permission")
+	}
+	wk := importOpWiki(t)
+	putFile(t, wk, "_assets/.a.png.tmp-5", []byte("half"))
+	putFile(t, wk, "spaces/dev/_assets/.b.png.tmp-6", []byte("half"))
+	shut := filepath.Join(wk.Cfg.Data, "_assets")
+	if err := os.Chmod(shut, 0); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(shut, 0o755) })
+	format, err := wk.checkWikiFormat()
+	if err != nil {
+		t.Fatal(err)
+	}
+	wk.MakeReady(format)
+	if Exists(filepath.Join(wk.Cfg.Data, "spaces/dev/_assets/.b.png.tmp-6")) {
+		t.Error("the readable uploads folder kept its temp file")
+	}
+	_ = os.Chmod(shut, 0o755)
+	if !Exists(filepath.Join(wk.Cfg.Data, "_assets/.a.png.tmp-5")) {
+		t.Error("the unreadable folder's temp file is gone")
+	}
+}
+
+// A git that can't say what it tracks (a broken index) leaves every
+// temp-like file where it is: none is taken for a temp file unasked.
+func TestAStartLeavesTempLikeFilesGitCantTell(t *testing.T) {
+	wk := importOpWiki(t)
+	putFile(t, wk, "_assets/.a.png.tmp-5", []byte("half"))
+	putFile(t, wk, ".git/index", []byte("broken"))
+	wk.DropStagedCopies()
+	if !Exists(filepath.Join(wk.Cfg.Data, "_assets/.a.png.tmp-5")) {
+		t.Error("a start took away a file git couldn't say it doesn't track")
+	}
+}

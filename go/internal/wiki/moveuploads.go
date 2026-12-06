@@ -479,8 +479,10 @@ func copyUpload(src, dest string) error {
 // place (stagingPrefix: cut off by a kill or a crash, a move that never
 // was made) are taken away from every uploads' folder, each said in the
 // log, as are the temp files of uploads' writes a kill cut off
-// (atomicfile.DropTempsIn). They were never served nor committed.
+// (atomicfile.TempsIn) that git doesn't track. They were never served nor
+// committed. A folder that can't be read is said in the log and left.
 func (wk *Wiki) DropStagedCopies() {
+	var temps []string
 	for _, glob := range UploadFolderGlobs() {
 		dirs, _ := filepath.Glob(filepath.Join(wk.Cfg.Data, filepath.FromSlash(glob)))
 		for _, dir := range dirs {
@@ -490,9 +492,42 @@ func (wk *Wiki) DropStagedCopies() {
 					Logf("took away %s, a moved page's copy its move left unplaced", f)
 				}
 			}
-			for _, f := range atomicfile.DropTempsIn(dir) {
-				Logf("took away %s, an upload's write cut off", f)
+			found, err := atomicfile.TempsIn(dir)
+			if err != nil {
+				Logf("can't read all of %s for the temp files of cut-off uploads (%v): what wasn't read is left", dir, err)
 			}
+			temps = append(temps, found...)
 		}
 	}
+	for _, f := range wk.untracked(temps) {
+		if err := os.Remove(f); err == nil {
+			Logf("took away %s, an upload's write cut off", f)
+		}
+	}
+}
+
+// untracked: those of paths (in the wiki's folder) git doesn't track, by
+// one ls-files when there are any; a git error leaves none, said in the log.
+func (wk *Wiki) untracked(paths []string) []string {
+	if len(paths) == 0 || !wk.Cfg.GitEnabled || !IsDir(filepath.Join(wk.Cfg.Data, ".git")) {
+		return paths
+	}
+	args := []string{"--literal-pathspecs", "ls-files", "-z", "--"}
+	for _, p := range paths {
+		rel, _ := filepath.Rel(wk.Cfg.Data, p)
+		args = append(args, filepath.ToSlash(rel))
+	}
+	r := wk.RunGit(args...)
+	if r.Code != 0 {
+		Logf("git can't say whether it tracks %d temp-like files in the uploads folders (%s): all are left", len(paths), strings.TrimSpace(r.Stderr))
+		return nil
+	}
+	tracked := strings.Split(r.Stdout, "\x00")
+	var left []string
+	for i, p := range paths {
+		if !slices.Contains(tracked, args[4+i]) {
+			left = append(left, p)
+		}
+	}
+	return left
 }
