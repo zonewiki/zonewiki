@@ -101,7 +101,8 @@ func (p Place) Writes(wk *Wiki, user Asker) bool {
 // (betweenRequests), under that change too (LatestSettings): someone whose
 // role was lowered, who left a space or whose account went writes nothing
 // from the change on, while what they read follows at the swap; a role
-// raised writes from the swap, not in the request running before it. Both,
+// raised writes from the swap, not in the request running before it; who
+// can't sign in under the change (accountGone) writes nowhere. Both,
 // so it fails closed: a switch from users to a password, under which
 // spaces/ is an ordinary folder, writes nothing for the request still
 // signed in under the users. Asked once where no change waits, the usual
@@ -119,11 +120,20 @@ func (wk *Wiki) underBoth(user Asker, asks func(Asker) bool) bool {
 	if latest == now {
 		return true
 	}
-	if latest == nil {
+	if latest == nil || now.Users[user.Name] != nil && accountGone(latest, user.Name) {
 		return false
 	}
 	user.Under = latest
 	return asks(user)
+}
+
+// accountGone: under s the user of that name can't sign in (removed,
+// disabled, or no users at all): a session of theirs signed in under the
+// settings before writes nothing under s, their own place neither, which
+// no list but their account's says is theirs.
+func accountGone(s *Settings, name string) bool {
+	u := s.Users[name]
+	return u == nil || u.Disabled
 }
 
 // settingsOf: the settings user is asked under: those it was put under

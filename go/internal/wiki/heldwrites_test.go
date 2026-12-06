@@ -50,8 +50,8 @@ func writeSettings(t *testing.T, wk *Wiki, path, text string) {
 // A change that takes a write from someone holds for their writes at once,
 // while a request running holds the settings in effect back: lowered to
 // read in a space, removed from it, the space ended or its file broken,
-// their role lowered to viewer, their account removed, users given up for
-// a password. A page, a task, a task's files, an upload and the guide are
+// their role lowered to viewer, their account removed or disabled (then
+// nowhere, their own place neither), users given up for a password. A page, a task, a task's files, an upload and the guide are
 // each refused; what they read follows at the swap, as before.
 func TestAWriteIsRefusedAtOnceByAChangeWaiting(t *testing.T) {
 	t.Parallel()
@@ -73,6 +73,9 @@ func TestAWriteIsRefusedAtOnceByAChangeWaiting(t *testing.T) {
 			writeSettings(t, wk, path, userSection("alice", "")+userSection("bob", "role = viewer\n"))
 		},
 		"deleted": func(t *testing.T, wk *Wiki, path string) { writeSettings(t, wk, path, userSection("alice", "")) },
+		"disabled": func(t *testing.T, wk *Wiki, path string) {
+			writeSettings(t, wk, path, userSection("alice", "")+userSection("bob", "disabled = yes\n"))
+		},
 		"a password": func(t *testing.T, wk *Wiki, path string) {
 			writeSettings(t, wk, path, "password = "+HashPassword("pw")+"\n")
 		},
@@ -92,6 +95,9 @@ func TestAWriteIsRefusedAtOnceByAChangeWaiting(t *testing.T) {
 				}
 				if wk.MayUpload(bob, recipes) == nil {
 					t.Error("bob uploads to recipes")
+				}
+				if gone := name == "deleted" || name == "disabled" || name == "a password"; gone && (wk.CanWrite(bob, "soup") || wk.CanWrite(bob, UserFolder("bob")+"/notes")) {
+					t.Error("bob, whose account went, writes in the main space or his own")
 				}
 				if name != "a password" && !wk.CanSee(bob, page) {
 					t.Error("what bob reads changed before the swap")
