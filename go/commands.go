@@ -342,6 +342,17 @@ func (c *userCommand) setRole(wk *wiki.Wiki) int {
 	return 0
 }
 
+// noLoginNote: what the next start takes, said when a change of key leaves
+// no login and no no-login = yes: a wiki whose history has users' changes
+// is refused then (MissingUsers), which only git knows, so it is said, not
+// refused here.
+func noLoginNote(stdout io.Writer, f *settingsfile.File, key string) {
+	if s := wiki.SettingsOf(f.Text()); (key == "password" || key == "no-login") && !s.AuthOn() && !s.NoLogin {
+		fmt.Fprintln(stdout, "Where the wiki's history has users' changes, Zonewiki starts on it only with a login, "+
+			"or with no login on purpose: zonewiki config set no-login yes.")
+	}
+}
+
 // setEmail: email NAME ADDRESS sets a user's address (refused when it
 // isn't one, or another user has it: an address is one person's, as
 // sign-up holds it); --remove takes it out; alone it says the address.
@@ -723,6 +734,7 @@ func configMain(wk *wiki.Wiki, args []string, getenv func(string) string, stdin 
 			fmt.Fprintln(stdout, "The wiki has no login now. A running Zonewiki takes this only at its next "+
 				"start (restart it).")
 		}
+		noLoginNote(stdout, f, key)
 	case "passwd", "token":
 		if len(f.Users) > 0 {
 			return fail("with users, each has their own: zonewiki user %s NAME", args[0])

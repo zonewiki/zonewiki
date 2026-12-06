@@ -625,6 +625,16 @@ func TestConfigCommands(t *testing.T) {
 	if code2, _, _ := run("", "unset", "mcp-token"); code != 0 || code2 != 0 || !strings.Contains(out, "no login") {
 		t.Errorf("unset password, token: %d %d %q", code, code2, errs)
 	}
+	// What the next start of a wiki with users in its history takes (MissingUsers).
+	if !strings.Contains(out, "starts on it only with a login, or with no login on purpose: zonewiki config set no-login yes") {
+		t.Errorf("unset password, the next start: %q", out)
+	}
+	if _, out, _ := run("", "set", "no-login", "yes"); strings.Contains(out, "no-login yes") {
+		t.Errorf("no-login = yes, the next start: %q", out)
+	}
+	if _, out, _ := run("", "unset", "no-login"); !strings.Contains(out, "zonewiki config set no-login yes") {
+		t.Errorf("no-login unset, the next start: %q", out)
+	}
 	if f, _ = wiki.ReadConfigFile(filepath.Join(wiki2, ".zone", "config")); f.Top["password"].Line != 0 ||
 		f.Top["mcp-token"].Line != 0 {
 		t.Errorf("unset password, token: %s", f.Text())

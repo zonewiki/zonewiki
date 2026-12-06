@@ -349,6 +349,7 @@ a user who is there already (add) or isn't (the others),
 a value that doesn't check (or isn't one line),
 `config passwd`/`token` with users (each has their own),
 `config set password`/`mcp-token` (those have their commands; `config unset` takes them out: no login, `/mcp` off).
+A change of `password` or `no-login` that leaves no login and no `no-login = yes` isn't refused, since only the history can say whether the next start takes it: the command says that a wiki whose history has users' commits starts only with a login or `no-login = yes` (A wiki that lost its users, above).
 `user add` of a name with an open invite is refused too (Invite and reset links, below).
 
 #### Between a password and users
