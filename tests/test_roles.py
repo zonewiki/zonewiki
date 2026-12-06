@@ -5,6 +5,7 @@ may change, nor any commit be made (test_every_write_route_is_probed fails
 for a new write route without a probe, as test_places.py does for
 reads)."""
 
+import html
 import json
 import re
 import subprocess
@@ -405,6 +406,18 @@ def test_who_reads_the_main_space_follows_pins_watches_and_is_told(client, membe
     assert client.post("/tell/plans", data={"user": "carol"}, headers=HOST).headers["Location"] == "/page/plans?told=carol"
     client.post("/edit/handbook", data={"content": "# Handbook\n\n@carol, see this.\n"}, headers=HOST)
     assert set(json.loads((wiki / ".zone/watch/carol.json").read_text())["mentions"]) == {"plans", "handbook"}
+
+
+@pytest.mark.parametrize("member", ["reads", "reads-and-writes"], indirect=True)
+def test_the_task_app_knows_the_lists_she_only_reads(request, client, member):
+    """The task app's lists (data-lists) mark the shared list team as one
+    carol reads alone where she reads the main space, so it offers its
+    tasks to read; not where she also writes through a group, and never
+    her own list."""
+    page = client.get("/tasks", headers=HOST).get_data(as_text=True)
+    lists = {c["ref"]: c for c in json.loads(html.unescape(re.search(r'data-lists="([^"]*)"', page).group(1)))}
+    assert lists["team"].get("reads", False) is (request.node.callspec.params["member"] == "reads")
+    assert "reads" not in lists["private/carols-own"]
 
 
 @pytest.mark.parametrize("member", ["reads-and-writes"], indirect=True)

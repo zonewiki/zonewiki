@@ -314,6 +314,10 @@ type listChoice struct {
 	// comments to remove, whoever made them (the task menu's Delete for
 	// good…, a comment's ×). A private list's are its user's anyway.
 	Owns bool `json:"owns,omitempty"`
+	// Reads: the user sees the list but writes nothing in it (not
+	// CanWriteList: who reads its space alone, a viewer): the task app
+	// offers its tasks to read, nothing to change (tasks.js writesTask).
+	Reads bool `json:"reads,omitempty"`
 }
 
 // listChoicesJSON: the lists user sees, by their refs in order, as JSON
@@ -332,7 +336,8 @@ func (sv *Server) listChoicesJSON(user asker.Asker, lists map[string]wiki.ListIn
 func (sv *Server) listChoiceOf(user asker.Asker, l wiki.ListInfo, following string) listChoice {
 	return listChoice{Ref: l.Ref, Name: l.Name, Private: l.Private(), Space: wiki.ListSpace(l.Owner),
 		SpaceTitle: sv.wk.SpaceTitle(sv.wk.OwnerPlace(l.Owner)), Group: l.Group(), Members: sv.wk.ListMembers(l), Following: following,
-		Owns: sv.wk.Settings().Users != nil && !l.Private() && sv.wk.OwnsTasksAt(user, sv.wk.OwnerPlace(l.Owner))}
+		Owns:  sv.wk.Settings().Users != nil && !l.Private() && sv.wk.OwnsTasksAt(user, sv.wk.OwnerPlace(l.Owner)),
+		Reads: !sv.wk.CanWriteList(user, l)}
 }
 
 // noListHTML: what stands in the place of an embed whose list=<ref> no
