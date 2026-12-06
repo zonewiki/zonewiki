@@ -399,3 +399,22 @@ func TestASpacesGuideIsItsOwners(t *testing.T) {
 		t.Error("the wiki's guide is said as a space's, or the main space's guide as the wiki's")
 	}
 }
+
+// The main space never ends: an ended = yes written into its file by hand
+// leaves it a space like any other, managed by its owners and on the
+// host, never listed under Ended with nothing that brings it back.
+func TestTheMainSpaceEndsNotByHand(t *testing.T) {
+	t.Parallel()
+	wk := spacesWiki(t)
+	writeSpace(t, wk, mainSpaceFile, "members = everyone:writes, admins:owns\nended = yes\n")
+	dana := AsUser("dana")
+	if !wk.ManagesSpace(dana, mainSpaceFile) {
+		t.Error("an admin doesn't manage the main space once its file says ended")
+	}
+	if err := wk.SpaceMembersOnHost(mainSpaceFile, []SpaceEntry{{"frank", SpaceOwns}}, nil); err != nil {
+		t.Errorf("the host can't change the main space's list: %v", err)
+	}
+	if got := wk.EndedSpaces(dana); len(got) != 0 {
+		t.Errorf("the main space is listed under Ended: %v", got)
+	}
+}

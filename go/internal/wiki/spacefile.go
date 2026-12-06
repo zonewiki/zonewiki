@@ -203,6 +203,7 @@ func parseSpace(name, text string) Space {
 		}
 	}
 	sp.Entries, sp.Unread = parseMembers(f.Top["members"].Value)
+	sp.Ended = sp.Ended && name != mainSpaceFile // the main space never ends, whatever its file says
 	return sp
 }
 
