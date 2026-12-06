@@ -133,6 +133,25 @@ func TestHeadIsMovedWithoutACommit(t *testing.T) {
 	}
 }
 
+// A private/ that can't be read isn't one with no folder to move: the
+// plan stops, rather than noting format 2 with the folders left behind.
+// Skipped for root, who reads it anyway.
+func TestMoveToSpacesStopsWherePrivateCantBeRead(t *testing.T) {
+	t.Parallel()
+	if os.Geteuid() == 0 {
+		t.Skip("root reads a folder without rights")
+	}
+	wk := oldLayoutWiki(t)
+	dir := filepath.Join(wk.Cfg.Data, FormerUsersFolder())
+	if err := os.Chmod(dir, 0o311); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(dir, 0o755) })
+	if _, err := wk.planSpacesMove(wk.Settings(), 1); err == nil || !strings.Contains(err.Error(), FormerUsersFolder()+"/") {
+		t.Errorf("the plan: %v", err)
+	}
+}
+
 // Users that come while Zonewiki runs, where the plan can't be made (a
 // file where _tasks/files/ is), still mark the move due: the next start
 // stops with what to mend rather than taking format 2 for done, and the

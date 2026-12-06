@@ -410,8 +410,13 @@ func (wk *Wiki) planSpacesMove(s *Settings, format int) (*spacesMove, error) {
 	}
 	m = &spacesMove{Pages: map[string]string{}, Before: map[string]string{}, Upgrade: format < spacesFormat}
 	found := m.topVariants(wk)
-	found = append(found, m.scanFormer(wk, FormerUsersFolder(), true)...)
-	found = append(found, m.scanFormer(wk, FormerGroupsFolder(), false)...)
+	for _, dir := range []string{FormerUsersFolder(), FormerGroupsFolder()} {
+		more, err := m.scanFormer(wk, dir, dir == FormerUsersFolder())
+		if err != nil {
+			return nil, err
+		}
+		found = append(found, more...)
+	}
 	if len(found) == 0 {
 		return m, nil
 	}
@@ -653,12 +658,21 @@ func tasksBothStop(f folderMove) string {
 // group's name spaces/ keeps, stops the move; found is all of these. A
 // file, a link (never followed, nor dir itself when it is one), and a
 // folder no user or group can be named as stay where they are; an empty
-// folder is nothing to move.
-func (m *spacesMove) scanFormer(wk *Wiki, dir string, users bool) (found []string) {
-	if st, err := os.Lstat(filepath.Join(wk.Cfg.Data, dir)); err != nil || !st.IsDir() {
-		return nil // none, or a file or a link topVariants leaves
+// folder is nothing to move. The error: dir is there and can't be read,
+// which would leave its folders behind, no one's, with format 2 noted.
+func (m *spacesMove) scanFormer(wk *Wiki, dir string, users bool) (found []string, err error) {
+	st, err := os.Lstat(filepath.Join(wk.Cfg.Data, dir))
+	if errors.Is(err, fs.ErrNotExist) || err == nil && !st.IsDir() {
+		return nil, nil // none, or a file or a link topVariants leaves
 	}
-	entries, _ := os.ReadDir(filepath.Join(wk.Cfg.Data, dir))
+	var entries []os.DirEntry
+	if err == nil {
+		entries, err = os.ReadDir(filepath.Join(wk.Cfg.Data, dir))
+	}
+	if err != nil {
+		return nil, fmt.Errorf("the users' and groups' folders can't move from private/ and groups/ into spaces/: %s/ can't be read (%v); "+
+			"give Zonewiki the right to read it and start again; nothing is moved", dir, err)
+	}
 	for _, e := range entries {
 		name, low := e.Name(), strings.ToLower(e.Name())
 		where := FormerFolder(dir, name)
@@ -682,7 +696,7 @@ func (m *spacesMove) scanFormer(wk *Wiki, dir string, users bool) (found []strin
 		}
 		found = append(found, where+"/")
 	}
-	return found
+	return found, nil
 }
 
 // logStays: the log names, loudly, what stays in private/ and groups/ of a
