@@ -34,7 +34,7 @@ USERS = {"alice": ("alice-pw", "alice-token"), "bob": ("bob-pw", "")}
 # What a visitor reaches, as go/internal/web/server.go lists it (test_the_lists_are_the_servers).
 VISITOR = {
     "GET /{$}", "GET /page/{slug...}", "GET /api/page-preview/{slug...}",
-    "GET /pages", "GET /api/pages-list", "GET /api/pages",
+    "GET /pages", "GET /api/pages-list", "GET /api/pages", "GET /folder/{path...}",
     "GET /search", "GET /api/search",
     "GET /history/{slug...}", "GET /revision/{rest...}", "GET /diff/{rest...}",
     "GET /_assets/{path...}", "GET /api/version",
@@ -190,7 +190,7 @@ def test_nothing_changes_for_a_visitor_of_a_wiki_to_read(client, wiki, view):
 READS = [
     "/page/index", "/page/garden", "/page/2026-01-01_10-00-00_old-note", "/page/spaces/~/alice/diary", "/page/nosuchpage",
     "/api/page-preview/garden", "/api/page-preview/spaces/~/alice/diary",
-    "/pages", "/api/pages", "/api/pages-list",
+    "/pages", "/api/pages", "/api/pages-list", "/folder/", "/folder/spaces/~/alice", "/folder/spaces",
     f"/search?q={TASKWORD}", f"/search?q={SECRET}", "/search?q=garden", "/search?q=shop",
     f"/api/search?q={TASKWORD}", f"/api/search?q={SECRET}", "/api/search?q=garden", "/api/search?q=buy",
     "/history/garden", "/history/spaces/~/alice/diary", "/revision/garden/{sha}", "/diff/garden/{sha}",
@@ -211,7 +211,7 @@ def test_a_visitor_reads_no_task_and_no_private_page(client, wiki, mode, path):
         if echoed:
             assert "Buy " + TASKWORD not in body and "Diary" not in body and "Mine" not in body
     assert TASK_ID not in body and MINE_ID not in body and "Buy" not in body
-    if layout.own("alice") in path or "_tasks" in path:
+    if layout.own("alice") in path or "_tasks" in path or path == "/folder/spaces":
         assert resp.status_code in (400, 404), path
 
 

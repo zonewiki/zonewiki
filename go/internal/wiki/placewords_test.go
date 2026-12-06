@@ -97,7 +97,7 @@ func TestWhatAPlaceAnswers(t *testing.T) {
 	own := placeAnswers{personal: true, author: "alice", listsOwner: "alice", from: "private", home: "spaces/~/alice/index",
 		uploads: "spaces/~/alice/_assets", who: "only alice", opens: "private: only alice can open it", name: textsearch.PlacePrivate,
 		icon: "🔒", mark: [2]string{"🔒", "Private: only you see this page"}, private: true, label: "🔒 Private/notes",
-		crumb: Crumb{"🔒 Private", "/private"}, homeText: privateHomeText, uploadRel: "spaces/~/alice/_assets/a b.png",
+		crumb: Crumb{Label: "🔒 Private"}, homeText: privateHomeText, uploadRel: "spaces/~/alice/_assets/a b.png",
 		uploadURL: "/spaces/~alice/_assets/a%20b.png", uploadDir: "spaces/~/alice/_assets", linkClass: privateLink[0], linkTitle: privateLink[1]}
 	check("with users", "alice's own", wk.PlaceOf("spaces/~/alice/x"), alice, "spaces/~/alice/notes", own)
 	check("with users", "alice's tasks", wk.OwnerPlace("alice"), alice, "spaces/~/alice/notes", own)
@@ -112,7 +112,7 @@ func TestWhatAPlaceAnswers(t *testing.T) {
 	dev := placeAnswers{forMembers: true, listsOwner: "@dev", from: "group:dev", home: "spaces/dev/index", uploads: "spaces/dev/_assets", indexName: "dev",
 		who: "@dev (alice, dana)", opens: "the group's: only who is in @dev can open it", name: "dev", icon: "👥",
 		mark: [2]string{"👥", "dev: alice and dana see this page"}, group: "dev", label: "👥 dev/specs",
-		crumb: Crumb{"👥 dev", "/groups/dev"}, homeText: GroupHomeText("dev"), uploadRel: "spaces/dev/_assets/a b.png",
+		crumb: Crumb{Label: "👥 dev"}, homeText: GroupHomeText("dev"), uploadRel: "spaces/dev/_assets/a b.png",
 		uploadURL: "/spaces/dev/_assets/a%20b.png", uploadDir: "spaces/dev/_assets",
 		linkClass: "wikilink wikilink-group", linkTitle: ` title="Links to a page of @dev: others see plain text"`}
 	check("with users", "dev's, alice's group", wk.PlaceOf("spaces/dev/x"), alice, "spaces/dev/specs", dev)

@@ -549,16 +549,16 @@ func folderLabel(p Place, dir string) string {
 type Crumb struct{ Label, Href string }
 
 // PlaceCrumb: the first crumb of a page kept at p, in its folder, for user
-// (buildBreadcrumb): the place itself, leading to its home, where it is
-// theirs: "🔒 Private" in their own, "👥 Dev team" in a space they are
-// in, by its title (SpaceTitle). ok
-// false anywhere else: the page's folders are crumbs as in the wiki.
+// (buildBreadcrumb): the place itself, "🔒 Private" in their own, "👥 Dev team"
+// in a space they are in, by its title (SpaceTitle), its Href the web's to
+// set (the place's folder view). ok false anywhere else: the page's folders
+// are crumbs as in the wiki.
 func (wk *Wiki) PlaceCrumb(p Place, user Asker) (Crumb, bool) {
 	switch {
 	case p.Own(wk, user):
-		return Crumb{"🔒 Private", "/private"}, true
+		return Crumb{Label: "🔒 Private"}, true
 	case p.Kind == OfSpace && p.Sees(wk, user):
-		return Crumb{"👥 " + wk.SpaceTitle(p), GroupHomeURL(p.Name)}, true
+		return Crumb{Label: "👥 " + wk.SpaceTitle(p)}, true
 	}
 	return Crumb{}, false
 }

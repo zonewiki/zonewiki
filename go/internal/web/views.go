@@ -71,7 +71,7 @@ var partials = template.Must(template.New("").Funcs(funcs).ParseFS(templateFS,
 
 var views = func() map[string]*template.Template {
 	views := map[string]*template.Template{}
-	for _, name := range []string{"login.html", "view.html", "edit.html", "new.html", "notes.html",
+	for _, name := range []string{"login.html", "view.html", "edit.html", "new.html", "folder.html", "notes.html",
 		"hidden.html", "deleted_page.html", "tasks_page.html", "updates.html", "search.html", "history/changes.html", "history/deleted.html",
 		"history/diff.html", "history/diff_uncommitted.html", "history/history.html",
 		"history/revision.html", "history/uncommitted.html", "users.html", "admin_wiki.html", "groups.html", "spaces.html", "welcome.html", "signup.html", "assistant.html",
@@ -349,30 +349,17 @@ func (sv *Server) breadcrumb(rq *wiki.Req, crumbs []wiki.Crumb, key string, hasK
 		RightHTML: right, ModuleLinks: sv.moduleLinks(rq), AppName: wiki.AppName})
 }
 
-// buildBreadcrumb: a page's breadcrumb: its folders, the page, and extra
-// crumbs after it. The page is a link when more follows or with a query
-// (added to it, e.g. "?tag=task").
+// buildBreadcrumb: a page's breadcrumb: its folders (folderCrumbs, each
+// leading to its folder view), the page, and extra crumbs after it. The
+// page is a link when more follows or with a query (added to it, e.g.
+// "?tag=task").
 //
 // A page in a private or a group's folder names its place, not its path:
 // "🔒 Private › Diary" and "👥 dev › Roadmap", the first crumb leading to
-// the place's home, so such a folder is never taken for one of the wiki's.
+// the place's folder view, so such a folder is never taken for one of the
+// wiki's.
 func (sv *Server) buildBreadcrumb(rq *wiki.Req, slug, title string, right template.HTML, query string, extra ...wiki.Crumb) template.HTML {
-	parts := strings.Split(slug, "/")
-	var crumbs []wiki.Crumb
-	first := 0
-	if rq != nil && len(parts) > 2 {
-		if p := sv.wk.PlaceOf(slug); p.Folder() != "" {
-			if c, ok := sv.wk.PlaceCrumb(p, rq.Who()); ok {
-				crumbs, first = append(crumbs, c), strings.Count(p.Folder(), "/")+1 // the place's folder's names
-			}
-		}
-	}
-	for i, part := range parts[:len(parts)-1] {
-		if i < first {
-			continue
-		}
-		crumbs = append(crumbs, wiki.Crumb{Label: mdtext.TitleWords(strings.ReplaceAll(part, "-", " ")), Href: mdtext.PathURL("page", strings.Join(parts[:i+1], "/"))})
-	}
+	crumbs := sv.folderCrumbs(rq, path.Dir(slug))
 	href := ""
 	if len(extra) > 0 || query != "" {
 		href = mdtext.PathURL("page", slug) + query

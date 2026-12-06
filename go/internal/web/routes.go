@@ -45,7 +45,10 @@ func (sv *Server) pageRoutes(mux *http.ServeMux) {
 		if g, ok := strings.CutPrefix(who, "group:"); who != "private" && !(ok && slices.Contains(groups, g)) {
 			who = ""
 		}
-		sv.page(w, sv.newReq(r), http.StatusOK, "new.html", "New Page", shell{}, &newPageView{Main: main, Groups: groups, For: who})
+		// in: the folder the folder view's New page here makes it in.
+		rq := sv.newReq(r)
+		sv.page(w, rq, http.StatusOK, "new.html", "New Page", shell{}, &newPageView{Main: main, Groups: groups, For: who,
+			In: sv.newPageFolder(rq, r.URL.Query().Get("in"))})
 	})
 	mux.HandleFunc("POST /new", sv.writesPages(sv.createPage))
 	mux.HandleFunc("POST /link-new", sv.writesPages(sv.linkNew))
@@ -58,6 +61,7 @@ func (sv *Server) pageRoutes(mux *http.ServeMux) {
 		http.Redirect(w, r, "/", http.StatusFound)
 	})
 	mux.HandleFunc("GET /api/pages-list", sv.apiPagesList)
+	mux.HandleFunc("GET /folder/{path...}", sv.folderPage)
 	mux.HandleFunc("GET /tasks", sv.tasksPage)
 	mux.HandleFunc("POST /tasks/rename", sv.writesPages(sv.renameTagRoute))
 	mux.HandleFunc("POST /tasks/new-list", sv.writesPages(sv.newListRoute))
@@ -846,12 +850,14 @@ type newPageView struct {
 	Main   bool // the user writes in the main space
 	Groups []string
 	For    string // what For starts at: "", "private", "group:<name>"
+	In     string // the folder it is made in (newPageFolder), which then decides its space; "" none
 }
 
 // createPage: /new, the form for a new page's name (pages are made from
 // links to them; this is its form without JavaScript); private=1 (or
 // for=private) puts the page in the user's private folder, for=group:<name>
-// in the folder of a group they are in.
+// in the folder of a group they are in, in=<folder> in that folder (the
+// folder view's New page here).
 func (sv *Server) createPage(w http.ResponseWriter, r *http.Request) {
 	raw := r.PostFormValue("slug")
 	if err := wiki.TitleRefused(raw); err != nil { // the new page's title: one line
@@ -860,7 +866,10 @@ func (sv *Server) createPage(w http.ResponseWriter, r *http.Request) {
 	}
 	slug := mdtext.ToSlug(raw)
 	who := r.PostFormValue("for")
-	if own := sv.wk.PrivateFolder(userOf(r)); own != "" && slug != "" && (r.PostFormValue("private") == "1" || who == "private") &&
+	// in: the folder named by New page here; the write asks who may write there.
+	if in := r.PostFormValue("in"); in != "" && slug != "" {
+		slug, who = mdtext.ToSlug(in+"/"+raw), ""
+	} else if own := sv.wk.PrivateFolder(userOf(r)); own != "" && slug != "" && (r.PostFormValue("private") == "1" || who == "private") &&
 		!strings.HasPrefix(slug, own+"/") {
 		slug = own + "/" + slug
 	}

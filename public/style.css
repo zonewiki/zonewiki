@@ -3148,3 +3148,9 @@ a.external-image::before { content: "🖼 "; }
   background: color-mix(in srgb, var(--link) 12%, transparent); color: var(--link); font-weight: 500;
 }
 .mention-me { background: var(--link); color: var(--bg); }
+
+/* The folder view (templates/folder.html): a page's title over its summary line. */
+.folder-sort { font-size: .85rem; color: var(--muted); }
+.folder-page { display: flex; flex-direction: column; min-width: 0; }
+.folder-summary { font-size: .85rem; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.new-page-in { color: var(--muted); }

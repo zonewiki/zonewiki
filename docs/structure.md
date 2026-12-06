@@ -81,6 +81,7 @@ What each file and folder of the repository is for.
 │   │   ├── importsweb.go   # Import pages in the browser (/import): the form, the zip uploaded, its report, Import and Cancel
 │   │   ├── gettingstartedweb.go # Getting started in the browser: the panel on an empty home page (shown, never written), POST /example-pages
 │   │   ├── views.go        # The page shell, breadcrumb, modules, menus, the settings pages' tabs (settingsTabs), side columns; templates/ (embedded)
+│   │   ├── foldersweb.go   # The folder view /folder/<path>, the breadcrumb's folder crumbs, New page here's folder
 │   │   ├── pagesweb.go     # A page refused in the browser: 404, 403 for a viewer's change to a shared page, sharing mode's Hidden page (refusePage, refuseWrite)
 │   │   ├── render.go       # A page's render: wikilinks, [[tasks:]], [[task:…]], frontmatter, sources; Server.markdown, the one way into the renderer (internal/render): upload links encoded, the image policy and the log handed in
 │   │   ├── history.go      # History, revisions, diffs, restore, deleted pages, uncommitted changes
@@ -134,6 +135,7 @@ What each file and folder of the repository is for.
 │   │   ├── guides.go       # What a guide is: the wiki's (GuideSlug), a folder's (GuideFiles), the files they pull in (ImportRE, ImportDepth), the pages the wiki's guide pulls in, its place (wikiGuidePulls); access.go decides by it who changes one, mcpguides.go reads them for the assistants
 │   │   ├── placewords.go   # The access code (the kind guard leaves it out, with place.go and membership.go; the other guards hold it as any file): how a place is said and shown, which tells its kinds apart as place.go and membership.go do: who sees it in words (PlaceWho, PageSeenBy, WhoOpens), its name in search (PlaceName), its sign and mark (placeIcon, placeMark, GroupTitle, LinkMark), how the templates and the browser are told it (MarkedAs; NewFrom, a link to a new page's ?from=), its folder's label and crumb (folderLabel, PlaceCrumb), its home's first text (homeText)
 │   │   ├── moveuploads.go  # What a page moving to another space takes along of the uploads it shows: every form of an upload's link, the copies planned, staged and put in place, refused where they can't go
+│   │   ├── folders.go      # A folder's listing as its asker finds it (ListFolder): subfolders with counts, pages with summary lines
 │   │   ├── private.go      # The private home spaces/~/<user>/index and a group's home spaces/<group>/index: their templates, their protection; Share… (where a page can go)
 │   │   ├── pageops.go      # Page writes the routes and the MCP tools share (delete, rename, restore, create, save, undo, a markdown import: ImportOp, importOptions): checks, text not yet in git kept
 │   │   ├── imports.go      # Import pages: a zip of notes unpacked to wait in .zone/imports/<id>/ for its uploader's Import (ImportOp) or Cancel, converted to a plan; the waiting folders swept after an hour and cleared at a start

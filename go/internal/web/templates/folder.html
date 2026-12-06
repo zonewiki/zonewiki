@@ -1,0 +1,27 @@
+{{- /* A folder (foldersweb.go folderPage): its subfolders with how many
+    pages each holds, then its pages, the index first, by name or by last
+    edit; New page here where the asker writes. */ -}}
+{{define "body"}}
+{{.BreadcrumbHTML}}
+<div class="sheet folder-view">
+<header class="page-header"><h1>{{.Shell.Title}}</h1>
+  <div class="page-header-actions">
+  {{- /* A folder's actions, beside New page here. */}}
+  {{- with .NewHref}}<a class="btn" href="{{.}}">New page here</a>{{end}}
+  </div>
+</header>
+<article class="page-content">
+<p class="folder-sort">Sort by {{if .ByEdit}}<a href="{{url "folder" .Folder}}">name</a> · <strong>last edit</strong>{{else}}<strong>name</strong> · <a href="{{url "folder" .Folder}}?sort=edited">last edit</a>{{end}}</p>
+{{- with .Folders}}
+<ul class="notes-list folder-folders">
+{{- range .}}<li><a href="{{.Href}}" class="folder-name">📁 {{.Name}}</a><span class="note-date">{{.Count}}</span></li>{{end}}
+</ul>
+{{- end}}
+{{- with .Pages}}
+<ul class="notes-list folder-pages">
+{{- range .}}<li><span class="folder-page"><a href="{{url "page" .Slug}}">{{.Title}}</a>{{with .Summary}}<span class="folder-summary">{{.}}</span>{{end}}</span><span class="note-date">{{.Edited}}</span></li>{{end}}
+</ul>
+{{- end}}
+</article>
+</div>
+{{end}}

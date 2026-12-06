@@ -2,7 +2,7 @@
 
 Part of Zonewiki's spec (see `AGENTS.md` for the index).
 
-How you get around Zonewiki: the search modal and its page list, Deleted Pages, the modules and the top of every page (the module switcher, the top actions, the phones' tab bar, the Tasks counts, the status badges), watching pages, sharing mode, notes, keyboard shortcuts and presentation mode.
+How you get around Zonewiki: the search modal and its page list, the folder view, Deleted Pages, the modules and the top of every page (the module switcher, the top actions, the phones' tab bar, the Tasks counts, the status badges), watching pages, sharing mode, notes, keyboard shortcuts and presentation mode.
 
 ## Page List
 
@@ -108,6 +108,27 @@ scrolled to the result's `#anchor` section,
 its `hl` words marked (`markTerms`, shared with the opened page's highlights).
 A task, the tasks or a built-in page shows its result card.
 It updates 80ms after the highlight settles.
+
+## The folder view
+
+**`/folder/<path>`** shows a folder: its subfolders first, each with how many pages it holds (its whole subtree), then its pages with their title, summary line and the day of their last edit.
+It is how a space's pages are found without a search or a link: its table of contents.
+
+- **The breadcrumb leads to it**: every folder crumb of a page (and of the view itself) opens that folder's view, and a private or a space's crumb (**🔒 Private**, **👥 dev**) its place's top.
+- **A space's top is its folder**: `/folder/spaces/<name>` for a made space, `/folder/spaces/~/<user>` for your personal space, and `/folder/` for the main space, which leaves `spaces/` out (with users `/folder/spaces` is no folder).
+- **Sort**: by name (the page's title, A–Z) or, with `?sort=edited`, by last edit, newest first; a link above the list switches, and a subfolder's link keeps the order. The subfolders stay A–Z.
+- **The index first**: a folder's `index` page heads its list whichever the order, and the view lists it; it doesn't open it in place of the folder.
+- **The summary line**: the page's frontmatter `tldr`, or else the first line of its text below the title that is no heading, fence, table or embed, without its markdown, at most 200 characters.
+- **New page here**, where the asker writes in the folder's space (`MayMakePageIn`), opens `/new?in=<folder>`: the new-page form with the folder named, which then decides the space (no For menu); `POST /new` with `in` makes `<folder>/<name>`, asked as every new page is.
+  At the main space's top it opens `/new` as it is.
+  The place beside it is kept for a folder's actions.
+
+Who sees what is the page list's rule, read from the same list the search modal reads (`ListFolder` over `PageFiles`, no store of its own):
+each page through `HiddenPage` (a page of a space the asker isn't in, the wiki's guide to who isn't in the main space, and in sharing mode a page not for sharing), and only the pages of the space whose folder holds the folder.
+A subfolder is shown only for a page the asker finds in it, and its count counts only those, so no folder's name comes from a hidden page's path.
+A folder the asker finds nothing in, a hidden one or one that isn't, answers 404, byte for byte alike.
+A visitor of a public wiki reaches it (visitorRoutes) and finds the main space's pages alone.
+`ListFolder` gives the whole subtree's pages on request (`FolderAsk.Deep`); the view shows one level.
 
 ## Deleted Pages
 
@@ -283,10 +304,10 @@ The dialog says which list the task goes to (Where a new task goes in `docs/spec
 
 ### New pages
 
-A new page comes from a link to it (a missing wikilink opens its editor, `docs/spec/rendering.md`), so every page is linked from somewhere; or from a note and its **Move to wiki**, which asks what links to it.
-There is no New page button anywhere and no shortcut (browsers keep Ctrl+N for a new window), a place's home included:
+A new page comes from a link to it (a missing wikilink opens its editor, `docs/spec/rendering.md`); from a note and its **Move to wiki**, which asks what links to it; or from a folder view's **New page here** (The folder view), which the folder view lists unlinked.
+There is no other New page button and no shortcut (browsers keep Ctrl+N for a new window), a place's home included:
 a private or a group's page starts from a link on a page of that place, whose editor offers to make it there (**Make it private**, **Make it a page of @group**; Private pages in `docs/spec/users.md`), or from `[[` completion's offer of a page there.
-`/new`, the form for a page's name, is left for a browser without JavaScript; nothing links to it.
+`/new`, the form for a page's name, is left for a browser without JavaScript, and is what New page here opens.
 
 ### Action bar
 

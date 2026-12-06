@@ -178,6 +178,13 @@ func (wk *Wiki) CanWrite(user Asker, slug string) bool {
 	return p.Sees(wk, user) && p.Writes(wk, user) && !wk.guideRefused(user, slug)
 }
 
+// MayMakePageIn: user may make a page straight in folder ("" the wiki's
+// top), as the folder view's New page here offers it: the folder's place
+// sees and writes for them, as CanWrite asks of a page there.
+func (wk *Wiki) MayMakePageIn(user Asker, folder string) bool {
+	return wk.CanWrite(user, path.Join(folder, "x"))
+}
+
 // ChangesNothing: user reads and changes nothing, whatever it is: a viewer
 // (the user's role), or an asker that was let only read (an assistant's
 // read-only connection). The one place that says so: Place.Writes and

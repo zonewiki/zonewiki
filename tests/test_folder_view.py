@@ -1,0 +1,104 @@
+"""The folder view (docs/spec/navigation.md, The folder view): GET
+/folder/<path> lists a folder's subfolders, each with how many pages it
+holds, then its pages, the index first, by name or by last edit, and New
+page here. Who sees what in it is probed in tests/test_places.py (an
+outsider's answer, as for a folder that isn't); here what a reader sees."""
+
+import os
+import re
+import time
+
+from tests import test_group_pages as G
+from tests.conftest import HOST, write_page
+
+
+def rows(body, kind):
+    """The rows of the view's list of kind ("folders", "pages"), as text."""
+    found = re.search(rf'<ul class="notes-list folder-{kind}">(.*?)</ul>', body, re.S)
+    return [re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", li)).strip()
+            for li in re.findall(r"<li>(.*?)</li>", found.group(1), re.S)] if found else []
+
+
+def recipes(wiki):
+    write_page(wiki, "recipes/index", "# Recipes\n\nWhat we cook.\n")
+    write_page(wiki, "recipes/bread", "# Bread\n\nFlour, water and salt.\n")
+    write_page(wiki, "recipes/apple-pie", "---\ntldr: Grandma's.\n---\n# Apple Pie\n\nLong.\n")
+    write_page(wiki, "recipes/cakes/sponge", "# Sponge\n")
+    write_page(wiki, "recipes/cakes/tarts/lime", "# Lime\n")
+    write_page(wiki, "recipes/drafts/secret", "---\ntags: noshare\n---\n# Secret\n")
+    write_page(wiki, "recipes/cakes/hush", "---\ntags: noshare\n---\n# Hush\n")
+    old = time.time() - 3600
+    os.utime(wiki / "recipes/bread.md", (old, old))
+
+
+def test_a_folder_lists_its_folders_and_pages(client, wiki_dir):
+    recipes(wiki_dir)
+    body = client.get("/folder/recipes", headers=HOST).get_data(as_text=True)
+    assert rows(body, "folders")[0].startswith("📁 cakes 3 pages") and rows(body, "folders")[1].startswith("📁 drafts 1 page")
+    pages = rows(body, "pages")
+    assert [p.split(" ")[0] for p in pages] == ["Recipes", "Apple", "Bread"]        # its index first, then by name
+    assert "Grandma&#39;s." in pages[1] and "Flour, water and salt." in pages[2] and "What we cook." in pages[0]
+    assert 'href="/page/recipes/index"' in body and 'href="/folder/recipes/cakes"' in body
+    assert "New page here" in body and 'href="/new?in=recipes"' in body
+    assert '<a href="/folder/recipes?sort=edited">last edit</a>' in body
+    # By last edit, newest first, the index first all the same; the folders keep the order.
+    edited = client.get("/folder/recipes?sort=edited", headers=HOST).get_data(as_text=True)
+    assert [p.split(" ")[0] for p in rows(edited, "pages")] == ["Recipes", "Apple", "Bread"]
+    os.utime(wiki_dir / "recipes/apple-pie.md", (time.time() - 7200, time.time() - 7200))
+    edited = client.get("/folder/recipes?sort=edited", headers=HOST).get_data(as_text=True)
+    assert [p.split(" ")[0] for p in rows(edited, "pages")] == ["Recipes", "Bread", "Apple"]
+    assert 'href="/folder/recipes/cakes?sort=edited"' in edited and '<a href="/folder/recipes">name</a>' in edited
+    # The top: its folders and pages; a folder that isn't, 404.
+    top = client.get("/folder/", headers=HOST).get_data(as_text=True)
+    assert rows(top, "folders")[0].startswith("📁 recipes 7 pages") and 'href="/new"' in top
+    assert client.get("/folder/nothing", headers=HOST).status_code == 404
+
+
+def test_sharing_mode_counts_and_names_only_what_it_shows(client, wiki_dir):
+    recipes(wiki_dir)
+    client.set_cookie("zone-sharing", "1")
+    body = client.get("/folder/recipes", headers=HOST).get_data(as_text=True)
+    assert rows(body, "folders") == ["📁 cakes 2 pages"] and "drafts" not in body
+    hidden, none = client.get("/folder/recipes/drafts", headers=HOST), client.get("/folder/nothing", headers=HOST)
+    assert hidden.status_code == none.status_code == 404 and hidden.data == none.data
+
+
+def test_the_breadcrumb_leads_to_the_folders(client, wiki_dir):
+    recipes(wiki_dir)
+    body = client.get("/page/recipes/cakes/tarts/lime", headers=HOST).get_data(as_text=True)
+    assert '<a href="/folder/recipes">Recipes</a>' in body and '<a href="/folder/recipes/cakes/tarts">Tarts</a>' in body
+    view = client.get("/folder/recipes/cakes/tarts", headers=HOST).get_data(as_text=True)
+    assert '<a href="/folder/recipes/cakes">Cakes</a>' in view and "<h1>Tarts</h1>" in view
+
+
+def test_new_page_here_makes_it_in_the_folder(client, wiki_dir):
+    recipes(wiki_dir)
+    form = client.get("/new?in=recipes/cakes", headers=HOST).get_data(as_text=True)
+    assert 'name="in" value="recipes/cakes"' in form
+    resp = client.post("/new", data={"slug": "Carrot Cake", "in": "recipes/cakes"}, headers=HOST)
+    assert resp.status_code == 302 and resp.headers["Location"] == "/edit/recipes/cakes/carrot-cake"
+    assert (wiki_dir / "recipes/cakes/carrot-cake.md").read_text().startswith("# Carrot Cake")
+    # A folder the form can't name (none there) is left out of it.
+    assert 'name="in"' not in client.get("/new?in=nothing", headers=HOST).get_data(as_text=True)
+
+
+def test_a_spaces_top_is_its_first_folder(client, git_wiki_dir, monkeypatch):
+    """A made space's top, spaces/dev, and a personal one's, each named by
+    its place; the main space's top leaves spaces/ out. A viewer is offered
+    no New page here."""
+    wiki = G.make_wiki(git_wiki_dir, monkeypatch)
+    (wiki / "spaces/~/alice/notes").mkdir(parents=True)
+    (wiki / "spaces/~/alice/notes/own.md").write_text("# Own\n")
+    G.sign_in(client, "alice")
+    dev = client.get("/folder/spaces/dev", headers=HOST).get_data(as_text=True)
+    assert "<h1>👥 dev</h1>" in dev and f"Diary {G.SECRET}" in dev and 'href="/new?in=spaces/dev"' in dev
+    own = client.get("/folder/spaces/~/alice", headers=HOST).get_data(as_text=True)
+    assert "<h1>🔒 Private</h1>" in own and rows(own, "folders") == ["📁 notes 1 page"]
+    notes = client.get("/page/spaces/~/alice/notes/own", headers=HOST).get_data(as_text=True)
+    assert '<a href="/folder/spaces/~/alice">🔒 Private</a>' in notes and '<a href="/folder/spaces/~/alice/notes">Notes</a>' in notes
+    top = client.get("/folder/", headers=HOST).get_data(as_text=True)
+    assert "spaces" not in "".join(rows(top, "folders")) and "Plans" in "".join(rows(top, "pages"))
+    assert client.get("/folder/spaces", headers=HOST).status_code == 404
+    G.sign_in(client, "vera")
+    viewer = client.get("/folder/spaces/dev", headers=HOST).get_data(as_text=True)
+    assert f"Diary {G.SECRET}" in viewer and "New page here" not in viewer

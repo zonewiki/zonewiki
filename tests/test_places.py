@@ -66,6 +66,9 @@ READS = [
     ("GET /api/pages", "GET", "/api/pages", {}),
     ("GET /api/pages-list", "GET", "/api/pages-list", {}),
     ("GET /pages", "GET", "/pages", {}),
+    ("GET /folder/{path...}", "GET", "/folder/spaces/~/alice", {}),
+    ("GET /folder/{path...}", "GET", "/folder/", {}),
+    ("GET /folder/{path...}", "GET", "/folder/spaces", {}),
     ("GET /notes", "GET", "/notes", {}),
     ("GET /page/_deleted", "GET", "/page/_deleted", {}),
     ("GET /changes", "GET", "/changes", {}),
@@ -76,6 +79,7 @@ READS = [
     ("GET /uncommitted", "GET", "/uncommitted", {}),
     ("GET /api/uncommitted", "GET", "/api/uncommitted", {}),
     ("GET /new", "GET", "/new", {}),
+    ("GET /new", "GET", "/new", {"query_string": {"in": "spaces/~/alice"}}),
     ("GET /import", "GET", "/import", {}),
     ("GET /import", "GET", "/import", {"query_string": {"for": "private"}}),
     ("GET /_assets/{path...}", "GET", "/_assets/spaces/~/alice/photo.png", {}),
@@ -133,6 +137,7 @@ WRITES = [
     ("POST /edit/{slug...}", "POST", f"/edit/{DIARY}", {"data": {"content": "# Bob was here\n"}}),
     ("POST /api/save/{slug...}", "POST", f"/api/save/{DIARY}", {"data": {"content": "# Bob was here\n"}}),
     ("POST /new", "POST", "/new", {"data": {"slug": "spaces/~/alice/bobs"}}),
+    ("POST /new", "POST", "/new", {"data": {"slug": "bobs", "in": "spaces/~/alice"}}),     # the folder view's New page here
     ("POST /link-new", "POST", "/link-new", {"data": {"slug": "garden", "on": DIARY}}),     # a link on her page pointed elsewhere
     ("POST /relink", "POST", "/relink", {"data": {"slug": "garden", "on": DIARY, "target": "x/garden"}}),   # likewise
     ("POST /rename/{slug...}", "POST", f"/rename/{DIARY}", {"data": {"new_name": "stolen"}}),
@@ -927,6 +932,17 @@ def test_an_outsiders_assistant_changes_nothing_of_the_place(client, wiki, place
     assert place.secret not in text
     for stat, author in commits_since(wiki, log):
         assert not place.changed_by_them(stat, author), stat
+
+
+@pytest.mark.parametrize(("place", "who"), [pytest.param(p, who, id=f"{p.name}-{who}") for p in PLACES if p.reads
+                                             for who in p.outsiders])
+def test_an_outsiders_folder_view_is_one_that_isnt(client, wiki, place, who):
+    """The place's folder, and a folder in it, answer an outsider byte for
+    byte as a folder nothing is in."""
+    sign_in(client, place, who)
+    none = _answer(client, client.get("/folder/nosuchfolder", headers=HOST))
+    for folder in (place.folder, place.diary.rsplit("/", 1)[0], f"{place.folder}/sub"):
+        assert _answer(client, client.get(f"/folder/{folder}", headers=HOST)) == none, folder
 
 
 # ── Who reads a place alone: an ended space's members, a space's readers ─────

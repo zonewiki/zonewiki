@@ -121,10 +121,11 @@ Most pages start as a link.
 3. Click it. The editor opens for the new page with its title filled in.
 4. Write, then click **Done**. The page now exists, and the link turns normal.
 
-This way every page is linked from somewhere and easy to find again.
+This way a page is linked from somewhere and easy to find again.
 
-Two other ways in:
+Other ways in:
 
+- From a folder: **New page here** in the folder's list (click the folder in a page's breadcrumb) makes the page in that folder, and the list shows it even before anything links to it (see [A folder's pages](navigation.md#a-folders-pages)).
 - From a note: **Move to wiki…** in the note's ⋯ menu turns it into a page (see [Notes](notes.md)).
 - From a zip of notes, an Obsidian vault for one: **Import pages** in the search list (see [Importing notes](importing.md)).
 

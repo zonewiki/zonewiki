@@ -1,6 +1,6 @@
 # Getting around
 
-How to move around Zonewiki: the modules, the buttons at the top of each page, the tab bar on a phone, and the keyboard shortcuts.
+How to move around Zonewiki: the modules, a folder's list of pages, the buttons at the top of each page, the tab bar on a phone, and the keyboard shortcuts.
 It also covers showing your screen to others (Sharing mode), presenting a page as slides, printing, dark mode and installing Zonewiki on a phone's home screen.
 
 ## The module switcher
@@ -28,6 +28,21 @@ When the window is narrow, the oldest pages drop out of the trail first.
 When other pages link to the one you're on, a `← 3` chip at the end of the row says how many.
 Point at it (tap it on a phone) to see which pages they are.
 On a wide screen they're listed in the right-hand column instead, under **Backlinks**.
+
+## A folder's pages
+
+Above each page, the breadcrumb names the folders it is in, such as **Recipes › Cakes › Sponge**.
+Click a folder there to see what it holds: its folders first, each with how many pages are in it, then its pages with their title, the line that says what each is about, and the day it was last changed.
+A folder's `index` page comes first.
+
+- **Sort by name · last edit** above the list switches the order.
+- **New page here** opens the form for a new page's name, made in that folder.
+  It is there only where you can write.
+- In a space, the first crumb (**👥 dev**, or **🔒 Private** for your own pages) shows the space's top folder.
+  The main space's top is at `/folder/`.
+
+You see only the folders that hold a page you can see, and only those pages are counted.
+The full rules are in [the spec](../spec/navigation.md#the-folder-view).
 
 ## Top actions
 

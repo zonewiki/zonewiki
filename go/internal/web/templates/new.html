@@ -5,7 +5,11 @@
   <label for="page-name">Page name</label>
   <input type="text" id="page-name" name="slug"
          placeholder="e.g. My New Page" autofocus required>
-  {{- if and .Shell.User (or .Groups (and (not .Main) (not .Shell.Viewer)))}}
+  {{- if .In}}
+  {{- /* From a folder's New page here: the folder decides where it is kept. */}}
+  <input type="hidden" name="in" value="{{.In}}">
+  <p class="new-page-in">In {{.In}}/</p>
+  {{- else if and .Shell.User (or .Groups (and (not .Main) (not .Shell.Viewer)))}}
   {{- /* In a group: who the page is for is where it is kept, among the spaces the user writes in. */}}
   <label for="page-for">For</label>
   <select id="page-for" name="for">

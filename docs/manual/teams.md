@@ -88,6 +88,7 @@ Hover over a page's 🔒 or 👥 mark to see who sees it (in a space some only r
 
 **Private** in the module switcher (or `g p`) opens your private home, a page only you see.
 Link your private pages from it: a link to a page that doesn't exist yet opens the editor for it, in your private folder.
+**🔒 Private** at the start of a private page's breadcrumb lists all your private pages, folder by folder ([A folder's pages](navigation.md#a-folders-pages)).
 
 Other ways to make a private page:
 
@@ -113,6 +114,7 @@ If you're in a space, it has a pill in the module switcher (`g g`), called by it
 
 Make a page for the space from a link on one of its pages: there `[[` offers "New page for @dev", and a red link's editor offers **Make it a page of @dev**.
 A space's pages show 👥 and the space's title (**👥 Dev team**) beside their own, and files you upload to them stay with the space.
+The space's title at the start of their breadcrumb lists the space's pages, folder by folder, with **New page here** for whoever writes in it ([A folder's pages](navigation.md#a-folders-pages)).
 
 ### Private tasks and lists
 

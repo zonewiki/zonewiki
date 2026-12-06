@@ -475,7 +475,7 @@ func (sv *Server) NewHandler() http.Handler {
 // never comes this far.
 var visitorRoutes = map[string]bool{
 	"GET /{$}": true, "GET /page/{slug...}": true, "GET /api/page-preview/{slug...}": true,
-	"GET /pages": true, "GET /api/pages-list": true, "GET /api/pages": true,
+	"GET /pages": true, "GET /api/pages-list": true, "GET /api/pages": true, "GET /folder/{path...}": true,
 	"GET /search": true, "GET /api/search": true,
 	"GET /history/{slug...}": true, "GET /revision/{rest...}": true, "GET /diff/{rest...}": true,
 	"GET /_assets/{path...}": true, "GET /api/version": true,
