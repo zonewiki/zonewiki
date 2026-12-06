@@ -91,9 +91,9 @@ document.addEventListener('keydown', e => {
     resetPrefix();
     const dest = { h: '/page/index', n: '/notes', a: '/tasks', t: tasksLinkHref() };
     if (document.querySelector('.module-link[data-module="private"]')) dest.p = '/private';
-    // gg=your group's home (the list of them, with several): for who is in a group.
-    const groups = document.querySelector('.module-link[data-module="groups"]');
-    if (groups) dest.g = groups.getAttribute('href');
+    // gg=your space's home (the list of them, with several): for who is in a made space.
+    const spaces = document.querySelector('.module-link[data-module="spaces"]');
+    if (spaces) dest.g = spaces.getAttribute('href');
     // gc=Changes: where the menu has it (git keeps the history).
     if (document.querySelector('.menu-changes')) dest.c = '/changes';
     // gu=Updates: where the top bar has its bell.

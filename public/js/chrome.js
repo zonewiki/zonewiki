@@ -341,18 +341,30 @@ if (tasksLinks.length) {
   window.addEventListener('pageshow', e => { if (e.persisted) refreshDueBadge(); });
 }
 
-// ── The user menu, and the groups' ───────────────────────────────────────────
+// ── The user menu, and the spaces' ───────────────────────────────────────────
 // A menu rendered hidden, opened as a popover under the button that was
 // pressed. ↑/↓ move, Esc closes and returns focus. The button at the top
 // right opens one in every wiki (.module-menu: Settings, Help;
-// with users who is signed in, Sign out); for who is in several groups the switcher's Groups pill opens
-// another (.groups-menu: each group's home), where a click on the link
-// itself would go to the list of them (/groups, which is what a phone's tab
-// and a browser without JavaScript get).
+// with users who is signed in, Sign out); for who is in several spaces the switcher's Spaces pill opens
+// another (.spaces-menu: each space's home), where a click on the link
+// itself would go to the list of them (/spaces, which is what a phone's tab
+// and a browser without JavaScript get). A menu with a find field (many
+// spaces) opens on it, empty: typing hides the items without what is typed
+// (the last, All your spaces, stays), ↓ goes to the first left, Enter
+// opens it.
 function popoverMenu(menu, backdrop, buttons) {
   if (!menu || !backdrop || !buttons.length) return;
   let opener = null;
-  const items = () => [...menu.querySelectorAll('[role="menuitem"]')];
+  const find = menu.querySelector('input[type="search"]');
+  const all = [...menu.querySelectorAll('[role="menuitem"]')];
+  const items = () => all.filter(a => !a.hidden);
+  find?.addEventListener('input', () => {
+    const q = find.value.trim().toLowerCase();
+    all.slice(0, -1).forEach(a => { a.hidden = !a.textContent.toLowerCase().includes(q); });
+  });
+  find?.addEventListener('keydown', e => {
+    if (e.key === 'Enter' && find.value.trim() !== '' && items().length > 1) { e.preventDefault(); items()[0].click(); }
+  });
 
   function close(refocus) {
     if (menu.hidden) return;
@@ -364,6 +376,10 @@ function popoverMenu(menu, backdrop, buttons) {
   }
   function open(btn) {
     opener = btn;
+    if (find) {
+      find.value = '';
+      find.dispatchEvent(new Event('input'));
+    }
     menu.hidden = backdrop.hidden = false;
     btn.setAttribute('aria-expanded', 'true');
     // Under the button, flipped up if it doesn't fit below (the tab bar's).
@@ -372,7 +388,7 @@ function popoverMenu(menu, backdrop, buttons) {
     menu.style.top = `${Math.max(4, top)}px`;
     menu.style.left = `${Math.max(4, Math.min(r.left, window.innerWidth - m.width - 4))}px`;
     document.addEventListener('keydown', onKey, true);
-    items()[0]?.focus({ preventScroll: true });
+    (find || items()[0])?.focus({ preventScroll: true });
   }
   function onKey(e) {
     if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(true); }
@@ -400,15 +416,15 @@ function popoverMenu(menu, backdrop, buttons) {
     });
   });
   backdrop.addEventListener('click', () => close(false));
-  menu.addEventListener('click', () => close(false));
+  menu.addEventListener('click', e => { if (e.target !== find) close(false); });
 }
-popoverMenu(document.querySelector('.module-menu:not(.groups-menu)'),
-  document.querySelector('.module-menu-backdrop:not(.groups-menu-backdrop)'), document.querySelectorAll('.module-menu-btn'));
+popoverMenu(document.querySelector('.module-menu:not(.spaces-menu)'),
+  document.querySelector('.module-menu-backdrop:not(.spaces-menu-backdrop)'), document.querySelectorAll('.module-menu-btn'));
 (function () {
-  const pill = document.querySelector('.module-switch .module-link[data-module="groups"]');
-  const menu = document.querySelector('.groups-menu');
+  const pill = document.querySelector('.module-switch .module-link[data-module="spaces"]');
+  const menu = document.querySelector('.spaces-menu');
   if (!pill || !menu) return;
   pill.setAttribute('aria-haspopup', 'menu');
   pill.setAttribute('aria-expanded', 'false');
-  popoverMenu(menu, document.querySelector('.groups-menu-backdrop'), [pill]);
+  popoverMenu(menu, document.querySelector('.spaces-menu-backdrop'), [pill]);
 }());

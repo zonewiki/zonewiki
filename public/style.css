@@ -1323,8 +1323,8 @@ main > .sheet > h2 { font-family: var(--serif); font-size: 1.45rem; font-weight:
   }
   /* The lock before Private and Notes: only you see these. */
   .module-lock { display: inline-flex; align-items: center; margin-right: -.15rem; color: var(--muted); }
-  /* A group's name is as long as its admin made it: the pill keeps its place in the row. */
-  .module-switch .module-link[data-module="groups"] .module-label {
+  /* A space's title is as long as its owner made it: the pill keeps its place in the row. */
+  .module-switch .module-link[data-module="spaces"] .module-label {
     max-width: 9rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
     /* The label's box is trimmed to its capitals (below): room for what is cut off above and below them. */
     padding-block: .35em; margin-block: -.35em;
@@ -1365,7 +1365,10 @@ main > .sheet > h2 { font-family: var(--serif); font-size: 1.45rem; font-weight:
 .module-menu-backdrop { position: fixed; inset: 0; z-index: 999; }
 .module-menu-backdrop[hidden], .module-menu[hidden] { display: none !important; }
 .module-menu .menu-icon { }
-.groups-menu .groups-menu-all { margin-top: .2rem; padding-top: .5rem; border-top: 1px solid var(--border); border-radius: 0 0 4px 4px; color: var(--muted); }
+/* Many spaces: the menu scrolls under its find field. */
+.spaces-menu { max-height: calc(100vh - 5rem); overflow-y: auto; }
+.spaces-menu .spaces-menu-filter { position: sticky; top: 0; margin: .1rem .1rem .3rem; padding: .3rem .5rem; font: inherit; font-size: .875rem; }
+.spaces-menu .spaces-menu-all { margin-top: .2rem; padding-top: .5rem; border-top: 1px solid var(--border); border-radius: 0 0 4px 4px; color: var(--muted); }
 /* Who is signed in, over a rule; the groups below with a line between
    them (.task-menu-sep), Sign out last. */
 .module-menu .menu-who { padding: .35rem .8rem .45rem; font-size: .8rem; color: var(--muted); border-bottom: 1px solid var(--border); margin-bottom: .2rem; }

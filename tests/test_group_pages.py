@@ -809,34 +809,93 @@ def test_the_place_is_named_not_the_path(client, wiki):
     assert listed[DIARY] == (False, "dev", "dev") and listed[layout.own("alice", "notes/own")] == (True, "", "") and listed["plans"] == (False, "", "")
     results = client.get("/search", query_string={"q": QUERY}, headers=HOST).get_data(as_text=True)
     assert "👥 dev" in results and "🔒 Private/notes" in results and layout.space("dev ·") not in results
-    # The switcher: Groups, between Wiki and Private; on a group's page it is where you are.
+    # The switcher: Spaces, between Wiki and Private; on a space's page it is where you are.
     nav = lambda html: re.findall(r'data-module="(\w+)"[^>]*?(aria-current="page")?[ >]', html.split('class="breadcrumb-home', 1)[1].split("</nav>", 1)[0])  # noqa: E731
     body = client.get(f"/page/{DIARY}", headers=HOST).get_data(as_text=True)
-    assert [m for m, _ in nav(body)] == ["wiki", "groups", "private", "tasks", "notes"]
-    assert 'href="/groups/dev" class="module-link" data-module="groups" title="dev: alice, carol and vera see its pages" aria-current="page"' in body
-    assert 'data-module="groups"' in plans and 'data-module="groups" title="dev: alice, carol and vera see its pages" aria-current' not in plans
-    # One group: the pill is called by it, and there is no menu.
+    assert [m for m, _ in nav(body)] == ["wiki", "spaces", "private", "tasks", "notes"]
+    assert 'href="/groups/dev" class="module-link" data-module="spaces" title="dev: alice, carol and vera see its pages" aria-current="page"' in body
+    assert 'data-module="spaces"' in plans and 'data-module="spaces" title="dev: alice, carol and vera see its pages" aria-current' not in plans
+    # One space: the pill is called by it, and there is no menu.
     switch = plans.split('class="breadcrumb-home', 1)[1].split("</nav>", 1)[0]
-    assert '<span class="module-label">dev</span>' in switch and "groups-menu" not in switch
-    assert '<span class="action-label">Groups</span>' in plans              # the phone's tab keeps the word
-    # In several groups, Groups goes to the list of them.
+    assert '<span class="module-label">dev</span>' in switch and "spaces-menu" not in switch
+    assert '<span class="action-label">Spaces</span>' in plans              # the phone's tab keeps the word
+    # In several spaces, Spaces goes to the list of them.
     _set_config(wiki, lambda t: t.replace("groups = dev\n", "groups = dev, ops\n", 1) + "\n[group product]\nincludes = dev\n")
-    assert _until(lambda: 'href="/spaces" class="module-link" data-module="groups" title="Your spaces: dev, ops, product"' in client.get(
+    assert _until(lambda: 'href="/spaces" class="module-link" data-module="spaces" title="Your spaces"' in client.get(
         "/page/plans", headers=HOST).get_data(as_text=True))
     body = client.get("/groups", headers=HOST).get_data(as_text=True)
     switch = body.split('class="breadcrumb-home', 1)[1].split("</nav>", 1)[0]
-    assert '<span class="module-label">Groups</span>' in switch              # several: the pill says Groups, and has them as a menu
+    assert '<span class="module-label">Spaces</span>' in switch              # several: the pill says Spaces, and has them as a menu
     assert re.findall(r'<a href="(/(?:groups|spaces)[^"]*)" role="menuitem"', switch) == ["/groups/dev", "/groups/ops", "/groups/product", "/spaces"]
     assert re.findall(r'data-group="([\w-]+)"', body) == ["dev", "ops", "product"] and '"><span class="group-name">' not in body   # no link: a group is people
     who = lambda g: " ".join(re.sub(r"<[^>]+>", "", body.split('data-group="%s"' % g, 1)[1].split('<span class="group-who">', 1)[1].split('<span class="group-pages">', 1)[0]).split())
     assert who("dev") == "alice, carol, vera" and who("product") == "everyone in dev (alice, carol, vera)"   # by which way
     assert "in dev" in body.split('data-group="dev"', 1)[1].split("</li>", 1)[0]   # the space that names it, which she is in
-    assert 'data-module="groups" title="Your spaces: dev, ops, product" aria-current="page"' in body
-    # Who is in no group has no Groups, and a page of a group's name tells them nothing.
+    assert 'data-module="spaces" title="Your spaces"' in body and 'aria-current="page"' not in body.split("</nav>", 1)[0]   # Groups is people: no module's
+    assert 'data-module="spaces" title="Your spaces" aria-current="page"' in client.get("/spaces", headers=HOST).get_data(as_text=True)
+    # Who is in no space has no Spaces, and a page of a space's name tells them nothing.
     sign_in(client, "bob")
     body = client.get("/page/plans", headers=HOST).get_data(as_text=True)
-    assert 'data-module="groups"' not in body and "👥" not in body
+    assert 'data-module="spaces"' not in body and "👥" not in body
     assert "👥" not in client.get("/search", query_string={"q": QUERY}, headers=HOST).get_data(as_text=True)
+
+
+def _switcher(client):
+    """The switcher's Spaces pill on a page, as (its label, its menu's
+    links as (href, text)), or None without the pill; and whether the
+    menu has its find field."""
+    body = html.unescape(client.get("/page/plans", headers=HOST).get_data(as_text=True))
+    switch = body.split('class="breadcrumb-home', 1)[1].split("</nav>", 1)[0]
+    pill = re.search(r'data-module="spaces"[^>]*>.*?<span class="module-label">([^<]*)</span>', switch, re.S)
+    menu = switch.split('class="spaces-menu ', 1)[1] if 'class="spaces-menu ' in switch else ""
+    links = re.findall(r'<a href="([^"]*)" role="menuitem"[^>]*>([^<]*)</a>', menu)
+    return (pill.group(1), links) if pill else None, "spaces-menu-filter" in menu
+
+
+def _spaces(wiki, **files):
+    """Writes each space's file, and waits out the look at them (at most
+    once a second)."""
+    for name, text in files.items():
+        path = wiki / ".zone/spaces" / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text)
+        path.chmod(0o600)
+    time.sleep(1.1)
+
+
+def test_the_spaces_menu_lists_the_spaces_of_whoever_asks(client, wiki):
+    """The pill's menu lists exactly the spaces the asker is in (SpacesFor):
+    those they only read too, by title with the name where they differ, and
+    no ended space, none they were taken out of, none of others' for an
+    admin outside them (theirs are on Spaces alone)."""
+    _spaces(wiki, garden="title = The garden\nmembers = alice:reads, bob:owns\n",
+            old="members = alice:writes, dana:owns\nended = yes\n",
+            hiring="members = carol:owns\n", ops="members = dana:owns\n")
+    sign_in(client, "alice")
+    pill, has_filter = _switcher(client)
+    assert pill == ("Spaces", [("/groups/dev", "👥 dev"), ("/groups/garden", "👥 The garden (garden)"), ("/spaces", "All your spaces")])
+    assert not has_filter                                     # ten or fewer: no find field
+    _spaces(wiki, garden="title = The garden\nmembers = bob:owns\n")        # taken out
+    sign_in(client, "alice")
+    assert _switcher(client)[0] == ("dev", [])                # one space: the pill is called by it, no menu
+    sign_in(client, "dana")                                   # an admin, in ops alone
+    assert _switcher(client)[0] == ("ops", [])
+    sign_in(client, "bob")
+    assert _switcher(client)[0] == ("The garden", [])
+    _spaces(wiki, garden="title = The garden\nmembers = bob:owns\nended = yes\n")
+    sign_in(client, "bob")
+    assert _switcher(client)[0] is None                      # an ended space is none of the menu's
+
+
+def test_more_than_ten_spaces_have_a_find_field(client, wiki):
+    _spaces(wiki, **{f"s{i:02d}": "members = alice:writes\n" for i in range(9)})
+    sign_in(client, "alice")
+    (_, links), has_filter = _switcher(client)
+    assert len(links) == 11 and not has_filter                # ten spaces and All your spaces
+    _spaces(wiki, s09="members = alice:writes\n")
+    sign_in(client, "alice")
+    (_, links), has_filter = _switcher(client)
+    assert len(links) == 12 and has_filter
 
 
 def test_filing_a_note_names_your_places_first(client, wiki):

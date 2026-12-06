@@ -233,7 +233,7 @@ def test_a_login_is_set_from_the_menu_on_localhost(page, wiki, monkeypatch):
     btn = page.locator(".top-actions .top-user")
     expect(btn).to_have_attribute("title", "alice")
     btn.click()
-    menu = page.locator(".module-menu:not(.groups-menu)")
+    menu = page.locator(".module-menu:not(.spaces-menu)")
     expect(menu).to_be_visible()
     expect(menu.locator(".menu-who")).to_have_text("Signed in as alice")
     expect(menu.get_by_role("menuitem", name="Set a login")).to_have_count(0)

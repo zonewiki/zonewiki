@@ -888,16 +888,16 @@ def test_the_user_button_opens_the_account_menu_on_a_phone(new_page, wiki, monke
     phone.request.post("/login", form={"username": "bob", "password": "bob-pw"})
     phone.goto("/page/index")
     phone.locator(".top-user").tap()
-    expect(phone.locator('.module-menu:not(.groups-menu) [role="menuitem"]:visible')).to_have_text(["Changes", "Watched pages", "Settings", "Help", "Sign out"])   # no admin: no Admin
+    expect(phone.locator('.module-menu:not(.spaces-menu) [role="menuitem"]:visible')).to_have_text(["Changes", "Watched pages", "Settings", "Help", "Sign out"])   # no admin: no Admin
     phone.request.post("/logout")
     phone.request.post("/login", form={"username": "alice", "password": "pw"})   # an admin
     phone.goto("/page/index")
-    expect(phone.locator('.action-buttons [data-module="groups"]')).to_have_count(0)   # in no group: no tab
+    expect(phone.locator('.action-buttons [data-module="spaces"]')).to_have_count(0)   # in no group: no tab
     expect(phone.get_by_role("link", name="Admin")).to_be_hidden()                    # nothing of it in the page's top
     btn = phone.locator(".top-user")
     btn.tap()
     expect(btn).to_have_attribute("aria-expanded", "true")
-    menu = phone.locator(".module-menu:not(.groups-menu)")
+    menu = phone.locator(".module-menu:not(.spaces-menu)")
     expect(menu).to_be_visible()
     expect(menu.locator(".menu-who")).to_have_text("Signed in as alice")
     expect(menu.locator('[role="menuitem"]:visible')).to_have_text(["Changes", "Watched pages", "Settings", "Admin", "Help", "Sign out"])

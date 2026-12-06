@@ -170,18 +170,18 @@ def test_a_new_shared_page_from_a_groups_page_says_so(alice, wiki):
 
 # ── The way in ───────────────────────────────────────────────────────────────
 
-def test_groups_in_the_switcher_leads_to_the_groups_home(alice, wiki):
-    """One group: its pill is called by the group and goes to its home, made
+def test_one_space_in_the_switcher_leads_to_its_home(alice, wiki):
+    """One space: its pill is called by the space and goes to its home, made
     on the first visit; g g does too; the mark beside a page's title names
     the group and leads back."""
     alice.goto("/page/index")
     switch = alice.locator(".module-switch .module-link")
     expect(switch).to_have_text(["Wiki", "dev", "Private", "Tasks", "Notes"])
-    expect(alice.locator(".groups-menu")).to_have_count(0)
+    expect(alice.locator(".spaces-menu")).to_have_count(0)
     switch.nth(1).click()
     alice.wait_for_url("**/page/spaces/dev/index")
     expect(alice.locator("h1")).to_contain_text("dev")
-    expect(alice.locator('.module-switch .module-link[data-module="groups"]')).to_have_attribute("aria-current", "page")
+    expect(alice.locator('.module-switch .module-link[data-module="spaces"]')).to_have_attribute("aria-current", "page")
     expect(alice.locator('.module-switch .module-link[data-module="wiki"]')).not_to_have_attribute("aria-current", "page")
     wiki.write(layout.space("dev", "roadmap"), "# Roadmap\n\nQ1.\n")
     alice.goto("/page/spaces/dev/roadmap")
@@ -195,7 +195,7 @@ def test_groups_in_the_switcher_leads_to_the_groups_home(alice, wiki):
     alice.wait_for_url("**/page/spaces/dev/index")
 
 
-def test_no_groups_for_who_is_in_none(page, wiki, monkeypatch):
+def test_no_spaces_pill_for_who_is_in_none(page, wiki, monkeypatch):
     monkeypatch.setattr(settings, "USERS", {"alice": ("pw", "t1"), "bob": ("pw", "t2")})
     monkeypatch.setattr(settings, "USER_SETTINGS", {"alice": {"groups": "dev"}})
     page.request.post("/login", form={"username": "bob", "password": "pw"})
@@ -206,16 +206,16 @@ def test_no_groups_for_who_is_in_none(page, wiki, monkeypatch):
     assert page.url.endswith("/page/index")
 
 
-def test_several_groups_are_listed(page, wiki, monkeypatch):
+def test_several_spaces_are_listed(page, wiki, monkeypatch):
     monkeypatch.setattr(settings, "USERS", {"alice": ("pw", "t1"), "bob": ("pw", "t2")})
     monkeypatch.setattr(settings, "USER_SETTINGS", {"alice": {"groups": "dev, ops"}, "bob": {"groups": "design"}})
     monkeypatch.setattr(settings, "GROUPS", {"product": "dev, design"})
     page.request.post("/login", form={"username": "alice", "password": "pw"})
     page.goto("/page/index")
-    # Several groups: the pill says Groups and opens them as a menu.
-    pill = page.locator('.module-switch .module-link[data-module="groups"]')
-    menu = page.locator(".groups-menu")
-    expect(pill).to_have_text("Groups")
+    # Several spaces: the pill says Spaces and opens them as a menu.
+    pill = page.locator('.module-switch .module-link[data-module="spaces"]')
+    menu = page.locator(".spaces-menu")
+    expect(pill).to_have_text("Spaces")
     expect(menu).to_be_hidden()
     pill.click()
     expect(menu).to_be_visible()
@@ -233,9 +233,9 @@ def test_several_groups_are_listed(page, wiki, monkeypatch):
     pill.click()
     menu.get_by_role("menuitem", name="👥 ops").click()
     page.wait_for_url("**/page/spaces/ops/index")
-    expect(page.locator(".module-switch .module-link[data-module='groups']")).to_have_attribute("aria-current", "page")
+    expect(page.locator(".module-switch .module-link[data-module='spaces']")).to_have_attribute("aria-current", "page")
     # The list of them is the menu's last entry (and where g g, a phone's tab and a browser without JavaScript go).
-    page.locator('.module-switch .module-link[data-module="groups"]').click()
+    page.locator('.module-switch .module-link[data-module="spaces"]').click()
     menu.get_by_role("menuitem", name="All your spaces").click()
     page.wait_for_url("**/spaces")
     expect(page.locator(".spaces-list .group-name")).to_have_text(["👥 Wiki (main)", "👥 dev", "👥 ops", "👥 product"])
@@ -245,16 +245,57 @@ def test_several_groups_are_listed(page, wiki, monkeypatch):
     expect(page.locator("h1 .group-mark")).to_have_text("👥 product")
 
 
-def test_the_phones_bar_has_groups(alice, wiki):
+def test_many_spaces_are_found_by_typing(page, wiki, monkeypatch):
+    """With more than ten spaces the menu has a find field, focused when it
+    opens: typing narrows the spaces by name and title (All your spaces
+    stays), ↓ and ↑ move through what is left, Enter opens the first, Esc
+    closes; a click in the field leaves the menu open."""
+    (wiki.root / ".zone/spaces").mkdir(parents=True, exist_ok=True)
+    for i in range(11):
+        title = "title = The garden\n" if i == 4 else ""
+        (wiki.root / layout.member_list(f"s{i:02d}")).write_text(f"{title}members = alice:writes\n")
+    monkeypatch.setattr(settings, "USERS", {"alice": ("pw", "t1")})       # the server starts again, with them
+    page.request.post("/login", form={"username": "alice", "password": "pw"})
+    page.goto("/page/index")
+    pill = page.locator('.module-switch .module-link[data-module="spaces"]')
+    menu = page.locator(".spaces-menu")
+    find = menu.get_by_role("searchbox", name="Find a space")
+    pill.click()
+    expect(find).to_be_focused()
+    find.click()
+    expect(menu).to_be_visible()
+    expect(menu.get_by_role("menuitem")).to_have_count(12)
+    find.fill("gar")                                                    # by title
+    expect(menu.get_by_role("menuitem")).to_have_text(["👥 The garden (s04)", "All your spaces"])
+    find.fill("S1")                                                     # by name, whatever the case
+    expect(menu.get_by_role("menuitem")).to_have_text(["👥 s10", "All your spaces"])
+    find.fill("s0")
+    expect(menu.get_by_role("menuitem")).to_have_count(11)
+    page.keyboard.press("ArrowDown")
+    expect(menu.get_by_role("menuitem", name="👥 s00")).to_be_focused()
+    page.keyboard.press("ArrowUp")
+    expect(menu.get_by_role("menuitem", name="All your spaces")).to_be_focused()
+    page.keyboard.press("Escape")
+    expect(menu).to_be_hidden()
+    expect(pill).to_be_focused()
+    pill.click()
+    expect(find).to_have_value("")                                      # a new start each time
+    expect(menu.get_by_role("menuitem")).to_have_count(12)
+    find.fill("garden")
+    page.keyboard.press("Enter")
+    page.wait_for_url("**/page/spaces/s04/index")
+
+
+def test_the_phones_bar_has_spaces(alice, wiki):
     alice.set_viewport_size({"width": 390, "height": 800})
     alice.goto("/page/index")
     bar = alice.locator(".action-buttons .action-module")
     expect(bar).to_have_count(5)
-    expect(bar.nth(1)).to_have_text("Groups")          # the tab's word stays short, whatever the group is called
+    expect(bar.nth(1)).to_have_text("Spaces")          # the tab's word stays short, whatever the space is called
     box = box_of(alice.locator(".action-buttons"))
     last = box_of(alice.locator(".action-buttons .action-search"))
     assert last["x"] + last["width"] <= box["x"] + box["width"] + 1 and box["width"] <= 391     # nothing pushed off the screen
-    alice.locator('.action-buttons .action-module[data-module="groups"]').click()
+    alice.locator('.action-buttons .action-module[data-module="spaces"]').click()
     alice.wait_for_url("**/page/spaces/dev/index")
 
 

@@ -109,7 +109,7 @@ Files you upload to a private page are private too.
 A folder `spaces/<name>/` is a space: only the people its member list takes in see and change it ([Spaces](#spaces), below).
 A wiki that had groups before spaces came has a space for each group's folder, named like it, whose list names the group: whoever is in the group sees its pages.
 A new group gets no folder: a group is only people ([Groups](#groups), below).
-If you're in a space, it has a pill in the module switcher (`g g`), called by its title, which opens its home page; with several, it says **Groups** and opens a menu of them.
+If you're in a space, it has a pill in the module switcher (`g g`), called by its title, which opens its home page; with several, it says **Spaces** and opens a menu of them (with a field to find one when there are more than ten).
 
 Make a page for the space from a link on one of its pages: there `[[` offers "New page for @dev", and a red link's editor offers **Make it a page of @dev**.
 A space's pages show 👥 and the space's title (**👥 Dev team**) beside their own, and files you upload to them stay with the space.

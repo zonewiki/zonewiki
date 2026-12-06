@@ -21,7 +21,7 @@ In a wiki with several users there are two more:
 | Module | What it is |
 |--------|------------|
 | **Private** | Your own pages, which only you see. |
-| **Groups** | The pages of a space you're in, which only its members see. You see it only when you're in a space. |
+| **Spaces** | The pages of a space you're in, which only its members see; with one space it carries that space's title. You see it only when you're in a space. |
 
 With users, your notes are private too: only you see them until you move one into the wiki.
 [Teams](teams.md) explains who sees what.

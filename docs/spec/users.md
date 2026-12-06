@@ -1487,7 +1487,7 @@ There is nothing to set up for the folder itself: it is the space's whether or n
 
 ### A group's home
 
-The way in (`go/internal/web/privateweb.go`) is a pill in the switcher, for whoever is in a made space (Modules in `docs/spec/navigation.md`; **g g**): called by the space's title for who is in one, **Groups** with a menu of their titles for who is in several, and **All your spaces** leading to Spaces.
+The way in (`go/internal/web/privateweb.go`) is a pill in the switcher, for whoever is in a made space (Modules in `docs/spec/navigation.md`; **g g**): called by the space's title for who is in one, **Spaces** with a menu of their titles for who is in several (The Spaces pill in `docs/spec/navigation.md`), and **All your spaces** leading to Spaces.
 `/groups/<name>` opens the home of the made space of that name, `spaces/<name>/index` (`GroupPlace`: a space's name only, so `/groups/~alice` is a 404 and writes nothing; a group with no space of its name gets a 404 as anything outside the asker's spaces does), and makes it on the first visit of someone in the space who may write, from a small template (`# ` and the space's title, a line in italics that asks what the space is for, a team or a project, a line that its pages are seen by its members, a `## Links` heading; committed in their name, `Create spaces/dev/index`; `SpaceHomeText`).
 The upgrade to `spaces/` rewrites a home that is still the template, as Zonewiki wrote it before it asked (`isGroupHomeText`), and leaves one its people changed.
 It is an ordinary page of the group; like the wiki's home and a private one it can't be renamed or deleted (`isGroupHome`, `IsProtected`).

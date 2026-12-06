@@ -418,7 +418,7 @@ def test_a_space_offered_by_title_shows_its_name_too(client, wiki):
         assert f'<a href="/groups/{name}" role="menuitem">👥 The garden ({name})</a>' in text, name   # the switcher
         assert f'<option value="{name}">👥 The garden ({name})</option>' in text, name                # search's Where
         assert f'<strong>The garden ({name})</strong>' in text, name                                   # Share…
-    assert "Your spaces: The garden (garden), The garden (garden-x)" in text
+    assert 'data-module="spaces" title="Your spaces"' in text                  # the menu names them, the tooltip not again
     text = page(client, "/new")
     assert say.members_see("The garden (garden)") in text and say.members_see("The garden (garden-x)") in text
     text = page(client, "/tasks")

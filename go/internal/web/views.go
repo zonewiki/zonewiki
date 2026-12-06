@@ -127,7 +127,7 @@ func diffLines(diff string) []diffLine {
 // With users the switcher has two groups by kind, the pages (Wiki, Private)
 // and your tools (Tasks, Notes); Private and Notes carry a lock, as only you
 // see them. Without users one group.
-var modules = [][3]string{{"wiki", "Wiki", "/"}, {"groups", "Groups", "/spaces"}, {"private", "Private", "/private"}, {"tasks", "Tasks", "/tasks"}, {"notes", "Notes", "/notes"}}
+var modules = [][3]string{{"wiki", "Wiki", "/"}, {"spaces", "Spaces", "/spaces"}, {"private", "Private", "/private"}, {"tasks", "Tasks", "/tasks"}, {"notes", "Notes", "/notes"}}
 
 // taskCountsTitle: the Tasks links' tooltip, "Tasks: 5 for today · 1
 // overdue · 1 due today" (js/chrome.js taskCountsTitle builds the same).
@@ -212,16 +212,23 @@ type moduleLink struct {
 	Group            int
 	Own              bool
 	Menu             bool
-	Tip              string // the Groups link's tooltip: the group, or the groups
-	// The Groups link, in the switcher: Name, the title of the one space
-	// the user is in, which the pill is called by; Groups, the several
-	// they are in, which the pill opens as a menu, by their names, and
-	// Labels what each is called there, title and name (SpaceLabel; the
-	// tab bar says Groups and goes to /spaces).
+	Tip              string // the Spaces link's tooltip: the one space and who sees it, or "Your spaces"
+	// The Spaces link, in the switcher: Name, the title of the one space
+	// the user is in, which the pill is called by; Spaces, the several
+	// they are in (SpacesFor), which the pill opens as a menu, by their
+	// names, and Labels what each is called there, title and name
+	// (SpaceLabel); Find, more than menuFindFrom of them: the menu has a
+	// field that narrows them (js/chrome.js). The tab bar says Spaces and
+	// goes to /spaces.
 	Name   string
-	Groups []string
+	Spaces []string
 	Labels map[string]string
+	Find   bool
 }
+
+// menuFindFrom: the most spaces the switcher's menu lists without a field
+// to find one by typing, as More on the Tasks page does with lists.
+const menuFindFrom = 10
 
 // spaceLabels: what each of the spaces named is called where it is
 // offered among others, its title and its name (SpaceLabel), by its name.
@@ -239,12 +246,12 @@ func (sv *Server) moduleLinks(rq *wiki.Req) []moduleLink {
 	users := sv.wk.PrivateFolder(rq.Who()) != ""
 	viewer := sv.wk.Settings().IsViewer(sv.wk, rq.Who().Name)
 	var out []moduleLink
-	groups := sv.wk.SpacesFor(rq.Who()) // the groups the user is in: Groups, for who is in one
+	spaces := sv.wk.SpacesFor(rq.Who()) // the made spaces the user is in: Spaces, for who is in one
 	for _, m := range modules {
 		if m[0] == "private" && !users || viewer && (m[0] == "private" || m[0] == "notes") {
 			continue // a viewer makes nothing: no private pages, no notes
 		}
-		if m[0] == "groups" && len(groups) == 0 {
+		if m[0] == "spaces" && len(spaces) == 0 {
 			continue
 		}
 		if rq.Who().Name == wiki.Visitor && m[0] != "wiki" {
@@ -260,22 +267,17 @@ func (sv *Server) moduleLinks(rq *wiki.Req) []moduleLink {
 		}
 		own := users && (m[0] == "private" || m[0] == "notes")
 		link := moduleLink{Key: m[0], Label: m[1], Href: href, Current: current == m[0], Group: group, Own: own}
-		if m[0] == "groups" {
-			// One group: its home, under its name. Several: the list of them.
-			// One space: its home, under its title. Several: the list of them.
-			labels := sv.spaceLabels(groups)
-			var shown []string
-			for _, g := range groups {
-				shown = append(shown, labels[g])
-			}
-			link.Tip, link.Groups, link.Labels = "Your spaces: "+strings.Join(shown, ", "), groups, labels
-			if len(groups) == 1 {
-				link.Href = wiki.GroupHomeURL(groups[0])
-				p, ok := sv.wk.PlaceAt(wiki.SpaceFolder(groups[0]))
+		if m[0] == "spaces" {
+			// One space: its home, under its title. Several: a menu of them.
+			if len(spaces) == 1 {
+				link.Href = wiki.GroupHomeURL(spaces[0])
+				p, ok := sv.wk.PlaceAt(wiki.SpaceFolder(spaces[0]))
 				if ok {
-					link.Tip = labels[groups[0]] + ": " + sv.wk.WhoSees(p) + " its pages"
+					link.Tip = sv.wk.SpaceLabel(p) + ": " + sv.wk.WhoSees(p) + " its pages"
 				}
-				link.Name, link.Groups = sv.wk.SpaceTitle(p), nil
+				link.Name = sv.wk.SpaceTitle(p)
+			} else {
+				link.Tip, link.Spaces, link.Labels, link.Find = "Your spaces", spaces, sv.spaceLabels(spaces), len(spaces) > menuFindFrom
 			}
 		}
 		if m[0] == "tasks" {
@@ -306,9 +308,9 @@ func (sv *Server) currentModule(rq *wiki.Req) string {
 		return "tasks"
 	case "/notes":
 		return "notes"
-	case "/groups", "/spaces":
-		return "groups"
-	case "/search", "/login", "/assistant", "/password", "/notifications", "/oauth/authorize", "/updates":
+	case "/spaces":
+		return "spaces"
+	case "/groups", "/search", "/login", "/assistant", "/password", "/notifications", "/oauth/authorize", "/updates":
 		return ""
 	}
 	if p == "/admin" || strings.HasPrefix(p, "/admin/") { // in no module
@@ -325,7 +327,7 @@ func (sv *Server) currentModule(rq *wiki.Req) string {
 		return "private"
 	}
 	if m != nil && sv.wk.PlaceOf(m[1]).ForMembers() && sv.wk.CanSee(rq.Who(), m[1]) {
-		return "groups"
+		return "spaces"
 	}
 	return "wiki"
 }

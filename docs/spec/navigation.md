@@ -135,7 +135,7 @@ They are, in this order (`modules` in `go/internal/web/views.go`):
 | Module | Home | Who has it |
 |--------|------|------------|
 | **Wiki** | pages, home `/` | everyone |
-| **Groups** | a made space's home `/groups/<name>`, or `/spaces` | whoever is in a made space (Group pages in `docs/spec/users.md`) |
+| **Spaces** | a made space's home `/groups/<name>`, or `/spaces` | whoever is in a made space (Group pages in `docs/spec/users.md`) |
 | **Private** | your private home `/private` (`docs/spec/users.md`) | with users |
 | **Tasks** | My tasks (`/tasks?mine=1`), else `/tasks` | everyone |
 | **Notes** | quick notes, `/notes` | everyone |
@@ -150,16 +150,18 @@ each a pill of its own: the pages,
 **Wiki · Private**,
 and your tools,
 **Tasks · Notes** (`group` in `moduleLinks`; on the phone's tab bar a divider between them).
-**Groups** stands between Wiki and Private for whoever is in a group: Wiki · Groups · Private.
+**Spaces** stands between Wiki and Private for whoever is in a made space: Wiki · Spaces · Private.
 Private and Notes each carry a lock (`.module-lock` in the link, tooltip "Private: only you see it", "Notes: only you see it"; `own` in `moduleLinks`).
 Tasks is in neither a shared nor a private group: it shows the shared tasks and your own private ones, and its home may be in your folder.
 
-### The Groups pill
+### The Spaces pill
 
 **With one made space the pill is called by its title** ("Recipes", a small people icon before it; a long title is cut with an ellipsis at 9rem) and goes to that space's home (`/groups/<name>`, tooltip "Recipes: anna, bo and carol see its pages").
-**With several it says Groups and opens them as a menu** (`.groups-menu`, `popoverMenu` in `js/chrome.js`, the user menu's code: under the pill, ↑/↓ move, Esc closes and returns the focus; each space's home by its title with its name where they differ ("The garden (garden)": `SpaceLabel`; a title is anyone's to give, so two of one title are told apart), then **All your spaces**, which goes to Spaces, `/spaces`, as the pill does without JavaScript and the phone's tab does).
+**With several it says Spaces and opens them as a menu** (`.spaces-menu`, `popoverMenu` in `js/chrome.js`, the user menu's code: under the pill, ↑/↓ move, Esc closes and returns the focus; each space's home by its title with its name where they differ ("The garden (garden)": `SpaceLabel`; a title is anyone's to give, so two of one title are told apart), then **All your spaces**, which goes to Spaces, `/spaces`, as the pill does without JavaScript and the phone's tab does; tooltip "Your spaces").
+The menu lists exactly the spaces you are in (`SpacesFor`), in the order of their names: those you only read too, never an ended space (Ended on Spaces lists it), nor one of others' for an admin outside it (Spaces shows those).
+**With more than ten it opens on a find field** (`menuFindFrom`, as More on the Tasks page does with lists; "Find a space…"): typing keeps the spaces whose title or name has what is typed, in any case (**All your spaces** stays), ↓ goes to the first left, **Enter** opens it, Esc closes; the field is empty at each opening, and a long menu scrolls under it.
 The link itself goes to `/spaces`, the list of your spaces with their member lists (`spacesRoute`, `spaces.html`): what Ctrl+click, **g g**, the phone's tab and a browser without JavaScript get.
-A page in a group's folder makes it the current module; the phone's tab bar has the tab too, always under the word Groups.
+A page in a space's folder, and Spaces, make it the current module (Groups, which is people, is no module's); the phone's tab bar has the tab too, always under the word Spaces.
 
 ### The Tasks link
 
@@ -220,7 +222,7 @@ The menu is one template (`module_menu` in `templates/partials/modules.html`) an
 | **Usage** | how much the wiki is used, as counts a day (`/usage`, Usage in `docs/spec/users.md`) | admins; without users, whoever is signed in |
 
 Settings opens the first, Connect an assistant: the one a new user looks for.
-The breadcrumb of Connect an assistant, Change password and Usage says Settings; Groups and Spaces keep their own (Spaces is also the Groups pill's page: The Groups pill).
+The breadcrumb of Connect an assistant, Change password and Usage says Settings; Groups and Spaces keep their own (Spaces is also the Spaces pill's page: The Spaces pill).
 Help and Sign out are not settings and stay in the menu, as Admin does: it is about the wiki's people, not about you.
 
 How it works: each tab is a page of its own at the address it always had, so a link to one, the back button and a browser without JavaScript need nothing new, and there is no `/settings` route.
@@ -685,7 +687,7 @@ Bare-key shortcuts are suppressed when focus is inside an `input`, `textarea`, `
 | **g** then **c** | anywhere | Navigate: Changes (with git; the user menu's **Changes**) |
 | **g** then **u** | anywhere | Navigate: Updates (with users; the top bar's bell) |
 | **g** then **p** | anywhere | Navigate: your private home (with users) |
-| **g** then **g** | anywhere | Navigate: your group's home, or the list of your groups (in a group) |
+| **g** then **g** | anywhere | Navigate: your space's home, or the list of your spaces (in a made space) |
 | **c** then **n** | anywhere | Create: note |
 | **c** then **t** | anywhere | Create: task in your Inbox, starting today |
 | **F2** | editor | Toggle preview pane |

@@ -45,7 +45,7 @@ def test_make_a_space_from_settings(bob, wiki):
     make_garden(bob)
     expect(bob.locator("h1").first).to_contain_text("The garden")
     expect(bob.locator(".page-content em").first).to_have_text("What is this space for? A team, a project: say it here in a line or two.")
-    expect(bob.locator('.module-switch .module-link[data-module="groups"] .module-label')).to_have_text("The garden")
+    expect(bob.locator('.module-switch .module-link[data-module="spaces"] .module-label')).to_have_text("The garden")
     bob.goto("/spaces")
     expect(row(bob, "garden").locator(".group-who")).to_contain_text("alice:writes, bob:owns")
     expect(row(bob, "garden").locator(".group-who")).to_contain_text("you own it")
