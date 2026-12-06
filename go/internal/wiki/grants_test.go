@@ -1,9 +1,11 @@
 package wiki
 
 import (
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -43,11 +45,19 @@ func TestAUserRemovedWhileDownLosesTheirConnectionsAtStart(t *testing.T) {
 // A start without the settings file of a wiki that had users is refused
 // (MissingUsers: restore it from a backup); it ends no connection before,
 // else every assistant had to connect again once the file was back; nor
-// an admin's welcome link.
+// an admin's welcome link. So with a history git can't read (a commit's
+// object lost): that is no history without users, the start is refused
+// with git's error.
 func TestAStartWithoutTheSettingsFileOfAWikiWithUsersEndsNoConnection(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
 	}
+	for _, broken := range []bool{false, true} {
+		t.Run(fmt.Sprint("history broken ", broken), func(t *testing.T) { startWithoutTheSettingsFile(t, broken) })
+	}
+}
+
+func startWithoutTheSettingsFile(t *testing.T, broken bool) {
 	wk, path := configWiki(t, "[user alice]\npassword = "+HashPassword("alice-pw")+"\nrole = admin\n")
 	if _, err := wk.MakeLink(wk.Settings(), "invite", "carol", RoleEditor, "alice"); err != nil {
 		t.Fatal(err)
@@ -64,6 +74,12 @@ func TestAStartWithoutTheSettingsFileOfAWikiWithUsersEndsNoConnection(t *testing
 	if _, _, err := wk.NewGrant("alice", "C", HashToken("c"), "client.example", Less{}, func(string) bool { return true }); err != nil {
 		t.Fatal(err)
 	}
+	if broken {
+		head := strings.TrimSpace(wk.RunGit("rev-parse", "HEAD").Stdout)
+		if err := os.Remove(filepath.Join(wk.Cfg.Data, ".git", "objects", head[:2], head[2:])); err != nil {
+			t.Fatal(err)
+		}
+	}
 	if err := os.Remove(path); err != nil {
 		t.Fatal(err)
 	}
@@ -72,8 +88,8 @@ func TestAStartWithoutTheSettingsFileOfAWikiWithUsersEndsNoConnection(t *testing
 		t.Fatal(err)
 	}
 	wk.StartFromSettings(s)
-	if wk.MissingUsers() == nil {
-		t.Fatal("the start isn't refused")
+	if err := wk.MissingUsers(); err == nil || broken != strings.Contains(err.Error(), "bad object") {
+		t.Fatalf("the start isn't refused (with git's error if it failed): %v", err)
 	}
 	if grants, _ := wk.ReadGrants(); len(grants) != 1 {
 		t.Errorf("connections left: %+v", grants)

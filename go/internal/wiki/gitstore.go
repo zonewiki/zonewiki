@@ -518,22 +518,33 @@ func ExcludeState(wiki string) { excludeFromGit(wiki, "/"+StateDirName+"/*") }
 // usersInHistory: a user who made a commit in the wiki's history (Zonewiki
 // commits as "name <name@zone>" for a user: GitCommit), "" if none did.
 // A wiki with such commits but no settings file lost its users (a clone
-// of its git remote, which holds no settings file): MissingUsers.
-func (wk *Wiki) usersInHistory() string {
+// of its git remote, which holds no settings file): MissingUsers. A
+// history git can't read is an error, not one without users: else a lost
+// object opened the wiki. A branch with no commit yet has none.
+func (wk *Wiki) usersInHistory() (string, error) {
 	if !wk.Cfg.GitEnabled || !IsDir(filepath.Join(wk.Cfg.Data, ".git")) {
-		return ""
+		return "", nil
 	}
-	return strings.TrimSpace(wk.RunGit("log", "-1", "--author=@zone>", "--format=%an").Stdout)
+	r := wk.RunGit("log", "-1", "--author=@zone>", "--format=%an")
+	if r.Code != 0 && wk.RunGit("rev-parse", "-q", "--verify", "HEAD").Code != 1 {
+		return "", fmt.Errorf("git can't read the wiki's history, to see whether it had users (its settings file "+
+			"%s isn't there): %s", ConfigName(), strings.TrimSpace(r.Stderr))
+	}
+	return strings.TrimSpace(r.Stdout), nil
 }
 
 // MissingUsers: why Zonewiki won't start, if its wiki had users but its
-// settings file is gone: else it would run without a login. An empty file
-// says no login on purpose.
+// settings file is gone, or its history can't say: else it would run
+// without a login. An empty file says no login on purpose.
 func (wk *Wiki) MissingUsers() error {
 	if Exists(wk.ConfigPath()) {
 		return nil
 	}
-	if user := wk.usersInHistory(); user != "" {
+	user, err := wk.usersInHistory()
+	if err != nil {
+		return err
+	}
+	if user != "" {
 		return fmt.Errorf("this wiki had users (%s made changes in its history), but its settings file %s, "+
 			"which holds them, isn't there: Zonewiki doesn't keep it in git, so a clone of the git remote has none. "+
 			"Restore %s from a backup, or add the users again (zonewiki user add NAME). "+

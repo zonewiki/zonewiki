@@ -592,6 +592,12 @@ func TestMissingUsers(t *testing.T) {
 	wk := wikitest.New(t, nil)
 	_ = os.Remove(wk.ConfigPath()) // testWiki's
 	wk.Cfg.GitEnabled = true
+	if r := wk.RunGit("init", "-q"); r.Code != 0 {
+		t.Fatal(r.Stderr)
+	}
+	if err := wk.MissingUsers(); err != nil {
+		t.Errorf("no commit yet: %v", err)
+	}
 	wk.GitSetup()
 	wikitest.WritePage(t, wk, "p.md")
 	wk.GitCommit("", "By Zonewiki", filepath.Join(wk.Cfg.Data, "p.md"))
