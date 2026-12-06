@@ -583,6 +583,10 @@ func (sv *Server) oauthToken(w http.ResponseWriter, r *http.Request) {
 func (sv *Server) grantTokensFor(r *http.Request) (wiki.GrantTokens, error) {
 	s := sv.wk.Settings()
 	none := wiki.GrantTokens{}
+	// The user may sign in under the set the route answers from and under
+	// the newest, asked as the connection is written: one removed while the
+	// form was on the way gets none.
+	may := func(user string) bool { return validGrantUser(s, user) && validGrantUser(sv.wk.LatestSettings(), user) }
 	clientID := r.PostFormValue("client_id")
 	if _, known := sv.clientOf(clientID); !known {
 		return none, &tokenRefusal{"invalid_client", "No client this wiki knows: register again."}
@@ -607,15 +611,17 @@ func (sv *Server) grantTokensFor(r *http.Request) (wiki.GrantTokens, error) {
 		case !validGrantUser(s, c.User):
 			return none, &tokenRefusal{"invalid_grant", "Whoever allowed this can't sign in any more."}
 		}
-		tokens, id, err := sv.wk.NewGrant(c.User, c.Client, c.ClientHash, c.RedirectHost, c.Less)
+		tokens, id, err := sv.wk.NewGrant(c.User, c.Client, c.ClientHash, c.RedirectHost, c.Less, may)
+		if errors.Is(err, wiki.ErrNoGrant) {
+			return none, &tokenRefusal{"invalid_grant", "Whoever allowed this can't sign in any more."}
+		}
 		if err == nil && !sv.spendCode(code, id) {
 			sv.endCopied(id)
 			return none, &tokenRefusal{"invalid_grant", "The code is wrong, used or older than a minute."}
 		}
 		return tokens, err
 	case "refresh_token":
-		tokens, _, err := sv.wk.RefreshGrant(r.PostFormValue("refresh_token"), wiki.HashToken(clientID),
-			func(user string) bool { return validGrantUser(s, user) })
+		tokens, _, err := sv.wk.RefreshGrant(r.PostFormValue("refresh_token"), wiki.HashToken(clientID), may)
 		if errors.Is(err, wiki.ErrNoGrant) {
 			return none, &tokenRefusal{"invalid_grant", "The refresh token is wrong, used, expired or revoked: connect again."}
 		}

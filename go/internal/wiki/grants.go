@@ -286,13 +286,20 @@ func (g *Grant) renew(wk *Wiki) GrantTokens {
 
 // NewGrant: a connection of user's for the client (its name, the hash of
 // its id, the host its answer goes to; l: what it is given less than user
-// has), its first tokens, and its id.
-func (wk *Wiki) NewGrant(user, client, clientHash, redirect string, l Less) (GrantTokens, string, error) {
+// has), its first tokens, and its id. may: the user may still have one,
+// asked under the connections' lock (else ErrNoGrant), so a removal that
+// ends the user's connections after it (RevokeGrantsOf) ends this one too.
+func (wk *Wiki) NewGrant(user, client, clientHash, redirect string, l Less, may func(user string) bool) (GrantTokens, string, error) {
 	g := Grant{ID: NewToken()[:16], User: user, Client: client, ClientHash: clientHash, Redirect: redirect, Less: l,
 		Made: wk.Now().UTC().Truncate(time.Second)}
 	t := g.renew(wk)
 	g.PrevRefresh = ""
-	return t, g.ID, wk.changeGrants(func(grants []Grant) ([]Grant, error) { return append(grants, g), nil })
+	return t, g.ID, wk.changeGrants(func(grants []Grant) ([]Grant, error) {
+		if !may(user) {
+			return nil, ErrNoGrant
+		}
+		return append(grants, g), nil
+	})
 }
 
 // RefreshGrant: the connection's next pair of tokens for the refresh token

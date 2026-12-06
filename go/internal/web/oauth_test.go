@@ -3,12 +3,15 @@ package web
 import (
 	"crypto/sha256"
 	"encoding/base64"
+	"encoding/json"
+	"net/http/httptest"
 	"net/url"
 	"reflect"
 	"strings"
 	"testing"
 	"time"
 	"zonewiki/internal/asker"
+	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
 )
@@ -214,5 +217,47 @@ func TestAConnectionsReach(t *testing.T) {
 		if got := c.to.Beyond(c.had); got != c.gives {
 			t.Errorf("%s: beyond %v, want %v", c.name, got, c.gives)
 		}
+	}
+}
+
+// A code exchanged as its user is removed: the connection made under the
+// old set doesn't work under the new; nor once the name is a new user's.
+func TestACodeExchangedAsItsUserGoesMakesNoConnection(t *testing.T) {
+	wk := raceWiki(t)
+	sv := web(wk)
+	cb := "https://client.example/cb"
+	clientID := oauthClient{Name: "C", Redirects: []string{cb}}.id(sv)
+	verifier := strings.Repeat("a", 43)
+	sum := sha256.Sum256([]byte(verifier))
+	code := sv.newCode(wiki.AuthCode{User: "alice", Client: "C", ClientHash: wiki.HashToken(clientID), RedirectURI: cb,
+		RedirectHost: "client.example", Challenge: base64.RawURLEncoding.EncodeToString(sum[:])})
+	form := url.Values{"grant_type": {"authorization_code"}, "code": {code}, "client_id": {clientID},
+		"redirect_uri": {cb}, "code_verifier": {verifier}}.Encode()
+	req := httptest.NewRequest("POST", "/oauth/token", nil)
+	req.Body = &swapBody{r: strings.NewReader(form), swap: func() {
+		// What the admin page's removal does: the user out, their connections ended.
+		change(t, wk, func(f *settingsfile.File) { f.RemoveUser("alice") })()
+		wk.RevokeGrantsOf("alice")
+	}}
+	req.ContentLength = int64(len(form))
+	req.Host = "localhost:5000"
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	w := httptest.NewRecorder()
+	sv.NewHandler().ServeHTTP(w, req)
+	var tokens struct {
+		Access string `json:"access_token"`
+	}
+	_ = json.Unmarshal(w.Body.Bytes(), &tokens)
+	if tokens.Access == "" {
+		t.Logf("no tokens: %d %s", w.Code, w.Body.String())
+		return
+	}
+	if _, _, ok := sv.connectionUser(wk.Settings(), tokens.Access); ok {
+		t.Error("a connection made for a removed user works")
+	}
+	// A new user named alice, by an admin: not the one who allowed it.
+	change(t, wk, func(f *settingsfile.File) { f.Set("alice", "password", wiki.HashPassword("other-pw")) })()
+	if _, _, ok := sv.connectionUser(wk.Settings(), tokens.Access); ok {
+		t.Error("a connection made for a removed user works for the new user of that name")
 	}
 }

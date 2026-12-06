@@ -664,7 +664,7 @@ func TestAGroupsEndAndRenameReachTheConnectionsGivenIt(t *testing.T) {
 	alice := wiki.AsUser("alice")
 	only := func(g ...string) wiki.Less { return wiki.Less{Groups: &g} }
 	for client, l := range map[string]wiki.Less{"dev": only("dev"), "both": only("dev", "ops"), "ops": only("ops"), "all": {NoPrivate: true}} {
-		if _, _, err := wk.NewGrant("alice", client, wiki.HashToken(client), "example.org", l); err != nil {
+		if _, _, err := wk.NewGrant("alice", client, wiki.HashToken(client), "example.org", l, func(string) bool { return true }); err != nil {
 			t.Fatal(err)
 		}
 	}
