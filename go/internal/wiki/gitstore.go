@@ -166,9 +166,16 @@ func (wk *Wiki) wikiFolderError() error {
 		return err
 	}
 	git := filepath.Join(data, ".git")
-	if r := wk.RunGit("-c", "safe.directory="+data, "--git-dir="+git, "rev-parse", "--git-dir"); r.Code != 0 {
+	r := wk.RunGit("-c", "safe.directory="+data, "--git-dir="+git, "rev-parse", "--git-dir", "--is-bare-repository")
+	if r.Code != 0 {
 		return fmt.Errorf("the wiki's %s is there but git takes it for no repository (%s): restore the repository, "+
 			"or remove it to start a new history", git, strings.TrimSpace(r.Stderr))
+	}
+	// A bare repository (git clone --mirror into .git) has no working tree
+	// for the wiki's files: every add and commit would fail.
+	if strings.HasSuffix(strings.TrimSpace(r.Stdout), "\ntrue") {
+		return fmt.Errorf("the wiki's %s is a bare repository (core.bare is true), which has no working tree for the wiki's files: "+
+			"clone it without --mirror or --bare, or set core.bare to false in it, then start Zonewiki again", git)
 	}
 	return nil
 }

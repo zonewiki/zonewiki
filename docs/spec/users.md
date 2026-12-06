@@ -276,6 +276,7 @@ Only a data folder without `.git` has no history; a `.git` file pointing at the 
 A `.git` symlink to nothing (its repository's volume unmounted) stops every start, with or without the settings file, and no new repository is made in its place.
 A `.git` git doesn't take for a repository (an empty folder: its volume unmounted; one with only `HEAD`, half written) stops every start too, with or without the settings file, before anything is written (`wikiFolderError`): else git's calls would find a repository above the data folder and write in it.
 Zonewiki says to restore the repository or remove the `.git` to start a new history.
+A bare repository as `.git` (`git clone --mirror` into it) stops the start there too: it has no working tree for the wiki's files, and Zonewiki says to clone it without `--mirror` or `--bare`, or set `core.bare` to false.
 The history read is the `.git`'s own too, so such a `.git` isn't read as the history of a repository above.
 Every branch counts, not only the one checked out.
 Where the branches show no user, so do the commits no branch or other ref reaches, among all the repository's objects (`userInObjects`): a user's commit there refuses the start as above, so refs lost (a botched copy) or only partly (a tag or a stash left) can't open the wiki.

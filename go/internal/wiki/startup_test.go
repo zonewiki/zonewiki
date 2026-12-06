@@ -126,3 +126,40 @@ func TestAGitThatIsARepositoryPassesTheFolderCheck(t *testing.T) {
 	wk.Cfg.GitEnabled = false
 	check("no git installed", wk)
 }
+
+// A bare repository as the wiki's .git (git clone --mirror into it) has no
+// working tree for the wiki's files, so every add and commit failed: the
+// folder's check stops the start. A worktree of a bare repository, which
+// has one, passes.
+func TestABareRepositoryAsGitStopsTheStart(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("no git")
+	}
+	wk := testWiki(t, nil)
+	wk.Cfg.GitEnabled = true
+	src := wk.Cfg.Data
+	if r := wk.RunGit("init", "-q"); r.Code != 0 {
+		t.Fatal(r.Stderr)
+	}
+	wk.SetCommitter()
+	if r := wk.RunGit("commit", "-q", "--allow-empty", "-m", "First"); r.Code != 0 {
+		t.Fatal(r.Stderr)
+	}
+	mirror := t.TempDir()
+	if r := wk.RunGit("clone", "-q", "--mirror", src, filepath.Join(mirror, ".git")); r.Code != 0 {
+		t.Fatal(r.Stderr)
+	}
+	linked := filepath.Join(t.TempDir(), "linked")
+	wk.Cfg.Data = filepath.Join(mirror, ".git")
+	if r := wk.RunGit("worktree", "add", "-q", "-b", "side", linked); r.Code != 0 {
+		t.Fatal(r.Stderr)
+	}
+	wk.Cfg.Data = mirror
+	if err := wk.wikiFolderError(); err == nil || !strings.Contains(err.Error(), "bare") {
+		t.Errorf("a bare repository as .git: %v", err)
+	}
+	wk.Cfg.Data = linked
+	if err := wk.wikiFolderError(); err != nil {
+		t.Errorf("a worktree of a bare repository: %v", err)
+	}
+}

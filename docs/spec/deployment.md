@@ -844,6 +844,7 @@ The check runs at start before Zonewiki writes anything in the folder, after the
   A folder inside another repository's working tree is made one only where that repository ignores it (`git check-ignore`; a home folder kept in git for its dotfiles, which ignores the rest): otherwise Zonewiki doesn't start, leaves the folder as it was (it checks before it writes anything there), and says to use a folder outside it or to add the folder to that repository's `.gitignore` (`outerRepo`), since a repository of the wiki's own would hide its files from the outer one, whose `git add` records a pointer, not the pages.
   A folder that is a repository already is the wiki's, wherever it lies.
   A `.git` git doesn't take for a repository (an empty folder, an unmounted volume's mount point) stops the start, before anything is written: restore it, or remove it to start a new history (A wiki that lost its users, in `docs/spec/users.md`).
+  So does a bare repository as `.git` (`git clone --mirror` into it), which has no working tree for the wiki's files: clone it without `--mirror` or `--bare`, or set `core.bare` to false in it.
   Its log says which it did at each start: "made … a git repository" (its files as they are, in one commit), "found a git repository in …" (the history goes on), or, without git on `PATH`, that the wiki keeps no history
 - `$ZONE_DATA/.zone-format` — the format the wiki's files are in, a number, in git (The data format, below)
 - `$ZONE_DATA/.zone/` — Zonewiki's own state, out of git (What is in .zone/, below)
