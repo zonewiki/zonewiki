@@ -195,6 +195,19 @@ func rememberTasksPlace(w http.ResponseWriter, r *http.Request, place string) {
 		HttpOnly: true, Secure: isHTTPS(r), SameSite: http.SameSiteLaxMode})
 }
 
+// forgetRemembered: clears what this browser remembers of its user's
+// views (tasksPlaceCookie, recentSpacesCookie), as a session ends or
+// begins: they name spaces, which the next person on the browser may not
+// be in. Only a cookie the request has is cleared.
+func forgetRemembered(w http.ResponseWriter, r *http.Request) {
+	for _, name := range []string{tasksPlaceCookie, recentSpacesCookie} {
+		if _, err := r.Cookie(name); err == nil {
+			http.SetCookie(w, &http.Cookie{Name: name, Value: "", Path: "/", MaxAge: -1,
+				HttpOnly: true, Secure: isHTTPS(r), SameSite: http.SameSiteLaxMode})
+		}
+	}
+}
+
 // recentSpacesCookie: the made spaces this browser opened last (a page or
 // folder of theirs, or their home), by name, the latest first, at most
 // recentSpacesMost, joined by dots: the Spaces menu lists them first. A

@@ -931,9 +931,9 @@ def test_the_spaces_menu_lists_the_spaces_opened_last_first(client, wiki):
     assert client.get("/folder/spaces/hiring", headers=HOST).status_code == 200           # a folder of hiring
     assert client.get_cookie(RECENT).value == "hiring.dev"
     # At most eight names: the oldest goes.
-    client.set_cookie(RECENT, ".".join(f"s{i}" for i in range(8)))
     _spaces(wiki, **{f"s{i}": "members = alice:writes\n" for i in range(8)})
-    sign_in(client, "alice")
+    sign_in(client, "alice")                                                           # signing in clears it
+    client.set_cookie(RECENT, ".".join(f"s{i}" for i in range(8)))
     client.get(f"/page/{DIARY}", headers=HOST)
     assert client.get_cookie(RECENT).value == "dev." + ".".join(f"s{i}" for i in range(7))
 
@@ -961,6 +961,24 @@ def test_the_spaces_menu_takes_from_the_cookie_only_the_askers_spaces(client, wi
     with_hers = _menu(client)
     client.delete_cookie(RECENT)
     assert with_hers == _menu(client)
+
+
+def test_signing_out_or_in_clears_what_this_browser_remembers(client, wiki):
+    """The spaces opened last and the Tasks page's view name spaces the
+    next person on the browser may not be in: signing out clears both
+    cookies, and so does signing in (a session that ran out was not signed
+    out)."""
+    _spaces(wiki, hiring="members = alice:writes\n")
+    sign_in(client, "alice")
+    client.get("/groups/hiring", headers=HOST, follow_redirects=True)
+    client.set_cookie("zone-tasks-place", "list:dev/todo")
+    assert client.get_cookie(RECENT).value == "hiring"
+    client.post("/logout", headers=HOST)
+    assert client.get_cookie(RECENT) is None and client.get_cookie("zone-tasks-place") is None
+    client.set_cookie(RECENT, "hiring")
+    client.set_cookie("zone-tasks-place", "list:dev/todo")
+    assert client.post("/login", data={"username": "bob", "password": USERS["bob"][0]}, headers=HOST).status_code == 302
+    assert client.get_cookie(RECENT) is None and client.get_cookie("zone-tasks-place") is None
 
 
 def test_filing_a_note_names_your_places_first(client, wiki):

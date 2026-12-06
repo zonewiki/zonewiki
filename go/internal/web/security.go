@@ -281,6 +281,7 @@ func (sv *Server) setSessionHash(w http.ResponseWriter, r *http.Request, user, h
 		stamp = sv.stampOf(hash)
 	}
 	sv.writeSession(w, r, session{User: user, Pw: stamp, ID: wiki.NewToken()[:16]})
+	forgetRemembered(w, r) // whoever had the browser before may not be this user
 	sv.wk.CountUsage(func(d *wiki.UsageDay) { d.Logins++ })
 }
 
@@ -349,6 +350,7 @@ func viaOf(r *http.Request) string {
 func clearSession(w http.ResponseWriter, r *http.Request) {
 	http.SetCookie(w, &http.Cookie{Name: sessionCookie, Value: "", Path: "/", MaxAge: -1,
 		HttpOnly: true, Secure: isHTTPS(r), SameSite: http.SameSiteLaxMode})
+	forgetRemembered(w, r)
 }
 
 // clientKey is who is guessing, for the throttle: the client's address.
