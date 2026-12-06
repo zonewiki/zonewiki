@@ -769,11 +769,10 @@ A tool call carries a file only as text the model writes out, and the token rout
 - **That file, to that place**: the name and the place are the ones the call gave (`filename`, `page`), and the form's `page`, `task`, `filename`, `unique` and `overwrite` count for nothing; a taken name gets a number when the file arrives.
 - **That route alone**: it fetches no file and is no token for `/mcp` or any other route.
 - **As who asked**: the upload runs as the asker the call came from, so through a connection given less it reaches no more than the connection does, and its commit names that connection.
-  What they may do is asked twice: when the ticket is made (a viewer or a read-only connection has no `upload_file`; a place that isn't theirs is refused as ever; one they see and don't write in, a space they read alone or one ended, gets no ticket, with the words the upload would have refused it with) and again when it is used, as the browser's upload asks (`apiUpload`), so a user made a viewer or taken out of the group since uploads nothing, and one removed or disabled since has no ticket (401).
+  What they may do is asked twice: when the ticket is made (a viewer or a read-only connection has no `upload_file`; a place that isn't theirs is refused as ever; one they see and don't write in, a space they read alone or one ended, gets no ticket, with the words the upload would have refused it with) and again when it is used, as the browser's upload asks (`apiUpload`), so a user made a viewer or taken out of the group since uploads nothing, and one removed or disabled since has no ticket (401); nor has one whose connection or token no longer gives what the ticket was handed out to (`TicketStillGiven`): a connection made to only read, given fewer places or ended, a token taken back.
 - **Counted like a token**: a wrong, used or expired one is a wrong bearer token (`MCPThrottle`).
 
 Tickets are kept in memory by their hash, as authorization codes are, so a restart drops the few that are open, and a user's assistants hold at most 20 at once (`TicketsPerUser`: one more ends the oldest).
-A ticket outlives the end of the connection that asked for it by at most its five minutes.
 
 #### Over HTTP with the token
 

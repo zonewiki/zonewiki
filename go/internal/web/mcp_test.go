@@ -22,6 +22,7 @@ import (
 // TicketsPerUser at once.
 func TestUploadTickets(t *testing.T) {
 	wk := wikitest.New(t, nil)
+	wk.Settings().MCPToken = wiki.HashToken("the wiki's token") // what hands the tickets out
 	at := wikitest.Clock(t, wk, time.Date(2026, 11, 28, 12, 0, 0, 0, time.UTC))
 	with := func(method, path, bearer string) *http.Request {
 		r := httptest.NewRequest(method, path, nil)

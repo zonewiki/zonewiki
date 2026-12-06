@@ -5,6 +5,7 @@ connection, and everything Zonewiki refuses on the way."""
 
 import base64
 import hashlib
+import io
 import json
 import re
 from urllib.parse import parse_qs, urlencode, urlsplit
@@ -824,6 +825,24 @@ class TestChange:
         assert resp.status_code == 303 and reach(wiki_dir, gid) == (False, False, None)
         text, refused = mcp_error(bob, tokens["access_token"], "write_page", slug="x", content="# X\n")
         assert not refused and (wiki_dir / "x.md").exists(), text
+
+    @pytest.mark.parametrize("how", ["read", "revoke"])
+    def test_an_upload_ticket_handed_out_before_holds_what_came_after(self, bob, wiki_dir, how):
+        """A ticket upload_file gave is spent as the connection is now:
+        made to only read, or disconnected, it uploads nothing."""
+        _, tokens = connect(bob, "bob-pw")
+        gid = grants(wiki_dir)[0]["id"]
+        text = mcp(bob, tokens["access_token"], "upload_file", filename="late.txt")[1]
+        ticket = re.search(r"Bearer (upload-[0-9a-f]{64})", text)[1]
+        if how == "read":
+            assert change(bob, gid, may="read", see=["private", "space:main"]).status_code == 303
+        else:
+            assert bob.post(f"/assistant/connections/{gid}/revoke", headers=HOST).status_code in (302, 303)
+        bob.post("/logout", headers=HOST)
+        resp = bob.post("/api/upload", data={"file": (io.BytesIO(b"late"), "late.txt")},
+                        content_type="multipart/form-data", headers={**HOST, "Authorization": f"Bearer {ticket}"})
+        assert resp.status_code in (401, 403), resp.data
+        assert not (wiki_dir / layout.uploads(layout.MAIN, "late.txt")).exists()
 
     def test_a_mixed_change_counts_as_giving_more(self, bob, wiki_dir):
         client_id = register(bob)

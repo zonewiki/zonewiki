@@ -16,8 +16,9 @@ import (
 
 // takeUploadTicket: the ticket the request brings as its bearer token,
 // once: it is spent by being shown, whatever becomes of the upload. None
-// for any other route, for one that ran out, and for one whose user is no
-// more (removed or disabled since).
+// for any other route, for one that ran out, for one whose user is no
+// more (removed or disabled since), and for one whose connection or token
+// no longer gives what it was handed out to (TicketStillGiven).
 func (sv *Server) takeUploadTicket(r *http.Request) (wiki.UploadTicket, bool) {
 	given := bearerOf(r)
 	if r.Method != http.MethodPost || r.URL.Path != "/api/upload" || !strings.HasPrefix(given, wiki.TicketPrefix) {
@@ -28,7 +29,7 @@ func (sv *Server) takeUploadTicket(r *http.Request) (wiki.UploadTicket, bool) {
 	hash := wiki.HashToken(given)
 	t, found := sv.wk.UploadTickets.ByHash[hash]
 	delete(sv.wk.UploadTickets.ByHash, hash)
-	if !found || !sv.wk.Now().Before(t.Expires) || !validGrantUser(sv.wk.Settings(), t.User.Name) {
+	if !found || !sv.wk.Now().Before(t.Expires) || !validGrantUser(sv.wk.Settings(), t.User.Name) || !sv.wk.TicketStillGiven(t) {
 		return wiki.UploadTicket{}, false
 	}
 	return t, true

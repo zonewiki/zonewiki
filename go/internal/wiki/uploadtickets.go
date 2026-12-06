@@ -4,7 +4,11 @@
 
 package wiki
 
-import "time"
+import (
+	"reflect"
+	"slices"
+	"time"
+)
 
 // UploadTicket: the right to send one file over HTTP, which upload_file
 // hands an assistant that has the file on disk and a shell: a tool call
@@ -60,4 +64,25 @@ func (wk *Wiki) NewUploadTicket(t UploadTicket) string {
 	}
 	wk.UploadTickets.ByHash[HashToken(ticket)] = t
 	return ticket
+}
+
+// TicketStillGiven: what handed t out gives its asker still: their token
+// that has every limit open for an asker that has them all, else a
+// connection of their user's given just that (Less.Asker). A ticket
+// spends nothing its connection no longer has: one made to only read,
+// given fewer places or revoked, or a token taken back, since it was
+// handed out. A list of connections that can't be read gives none.
+func (wk *Wiki) TicketStillGiven(t UploadTicket) bool {
+	s, a := wk.Settings(), t.User
+	if a.Name == "" && s.Users == nil && s.MCPToken != "" || s.Users[a.Name] != nil && s.Users[a.Name].MCPToken != "" {
+		if reflect.DeepEqual(a, Less{}.Asker(a.Name)) {
+			return true
+		}
+	}
+	grants, err := wk.ReadGrants()
+	if err != nil {
+		Logf("%v", err)
+		return false
+	}
+	return slices.ContainsFunc(grants, func(g Grant) bool { return reflect.DeepEqual(a, g.Asker(g.User)) })
 }
