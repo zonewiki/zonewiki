@@ -1512,3 +1512,21 @@ def test_a_task_given_to_who_only_reads_where_it_goes_is_said_to_count_as_no_one
     resp = client.put(f"/api/tasks/{mine}", json={"list": "dev/dev-todo"}, headers=HOST)
     assert resp.status_code == 409 and "no one's" not in resp.get_json()["error"], resp.get_data(as_text=True)
     assert put_yes(client, hers, {"list": "ops/ops-todo"}).status_code == 200
+
+
+def test_a_move_that_gives_the_task_to_another_names_whom_it_will_be_given_to(client, wiki):
+    """A move that names the task's assignee in the same write (the task
+    dialog's save, an undo) is asked of whom the task will be given to:
+    carol's task given to alice on its way to ops says nothing of carol;
+    alice's task given back to carol, who had it once, on its way to ops,
+    where she only reads, says it will count as no one's."""
+    for space in ("dev", "ops"):
+        assert client.post("/tasks/new-list", data={"name": f"{space}-todo", "for": f"group:{space}"}, headers=HOST).status_code == 302
+    hers = client.post("/api/tasks", json={"title": "Sow", "list": "dev/dev-todo", "assignee": "carol"}, headers=HOST).get_json()["id"]
+    back = client.post("/api/tasks", json={"title": "Reap", "list": "dev/dev-todo", "assignee": "carol"}, headers=HOST).get_json()["id"]
+    assert client.put(f"/api/tasks/{back}", json={"assignee": "alice"}, headers=HOST).status_code == 200
+    with_readers(wiki)
+    resp = client.put(f"/api/tasks/{hers}", json={"list": "ops/ops-todo", "assignee": "alice"}, headers=HOST)
+    assert resp.status_code == 409 and "no one's" not in resp.get_json()["error"], resp.get_data(as_text=True)
+    resp = client.put(f"/api/tasks/{back}", json={"list": "ops/ops-todo", "assignee": "carol"}, headers=HOST)
+    assert resp.status_code == 409 and resp.get_json()["error"].endswith(say.reads_only_no_ones("ops", "carol")), resp.get_data(as_text=True)

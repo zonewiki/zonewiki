@@ -421,7 +421,11 @@ func (wk *Wiki) applyList(user Asker, t *Task, data JSONObj, fresh bool) error {
 		return errSharedStays
 	}
 	if !fresh {
-		if err := wk.taskMoveAsked(t, data, ListInfo{Ref: ListRef(owner, name), Name: name, Owner: owner}); err != nil {
+		given, err := writtenAssignee(user, t, data)
+		if err != nil {
+			return err
+		}
+		if err := wk.taskMoveAsked(t, data, ListInfo{Ref: ListRef(owner, name), Name: name, Owner: owner}, given); err != nil {
 			return err
 		}
 	}
@@ -469,19 +473,9 @@ func (wk *Wiki) applyAssignee(user Asker, t *Task, data JSONObj) error {
 	if !data.Has("assignee") {
 		return nil
 	}
-	name := ""
-	if !data.Null("assignee") {
-		s, err := AsStr(data["assignee"], "assignee")
-		if err != nil {
-			return err
-		}
-		name = taskmodel.CleanAssignee(s)
-	}
-	switch {
-	case name == "none":
-		name = ""
-	case name == "me" && user.Name != "":
-		name = user.Name
+	name, err := writtenAssignee(user, t, data)
+	if err != nil {
+		return err
 	}
 	if name == t.Assignee {
 		return nil
@@ -510,6 +504,31 @@ func (wk *Wiki) applyAssignee(user Asker, t *Task, data JSONObj) error {
 	wk.LogEvent(t, user.Name, "assigned", t.Assignee, name)
 	t.Assignee = name
 	return nil
+}
+
+// writtenAssignee: whom the write data gives the task t to, as user names
+// them ("me", "none", null), t's assignee where it names no one: what
+// applyAssignee checks, and whom a move to another space asks of
+// (taskMoveAsked), as applyList runs first.
+func writtenAssignee(user Asker, t *Task, data JSONObj) (string, error) {
+	switch {
+	case !data.Has("assignee"):
+		return t.Assignee, nil
+	case data.Null("assignee"):
+		return "", nil
+	}
+	s, err := AsStr(data["assignee"], "assignee")
+	if err != nil {
+		return "", err
+	}
+	switch name := taskmodel.CleanAssignee(s); {
+	case name == "none":
+		return "", nil
+	case name == "me" && user.Name != "":
+		return user.Name, nil
+	default:
+		return name, nil
+	}
 }
 
 // applyFollow: a write's follow: true, who writes follows the task from now

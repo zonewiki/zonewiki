@@ -76,9 +76,10 @@ func confirmedMove(ask *AskError, confirm, to string) error {
 // own, so what the space it leaves keeps of the task is never changed by
 // the write that takes it out), and asked first (AskError) until data's
 // confirm is the yes to the question of that move (confirmedMove, to the
-// list's address).
-func (wk *Wiki) taskMoveAsked(t *Task, data JSONObj, to ListInfo) error {
-	ask := wk.spaceMoveQuestion(msgQuoted.With(t.Title), "task "+t.ID+" "+ListRef(t.Owner, t.List)+" "+to.Ref, to.Ref, t.Owner, to.Owner, []string{t.Assignee})
+// list's address), which names given, whom the write gives it to, where
+// they only read there (spaceMoveQuestion).
+func (wk *Wiki) taskMoveAsked(t *Task, data JSONObj, to ListInfo, given string) error {
+	ask := wk.spaceMoveQuestion(msgQuoted.With(t.Title), "task "+t.ID+" "+ListRef(t.Owner, t.List)+" "+to.Ref, to.Ref, t.Owner, to.Owner, []string{given})
 	if ask == nil {
 		return nil
 	}
