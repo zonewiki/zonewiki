@@ -1838,14 +1838,25 @@ type UncommittedFile struct {
 // GitUncommittedFiles: -z, so paths come unquoted (a name with a space or
 // an umlaut). Only under the given paths (relative to the wiki), if any.
 func (wk *Wiki) GitUncommittedFiles(under ...string) []UncommittedFile {
+	files, _ := wk.gitUncommitted(under...)
+	return files
+}
+
+// gitUncommitted: GitUncommittedFiles, and an error where git couldn't
+// say which they are.
+func (wk *Wiki) gitUncommitted(under ...string) ([]UncommittedFile, error) {
 	if !wk.Cfg.GitEnabled {
-		return nil
+		return nil, nil
 	}
 	args := []string{"status", "--porcelain", "-z", "--untracked-files=all"}
 	if len(under) > 0 {
 		args = append(append(args, "--"), under...)
 	}
-	return wk.uncommittedOf(wk.RunGit(args...).Stdout)
+	r := wk.RunGit(args...)
+	if r.Code != 0 {
+		return nil, fmt.Errorf("git couldn't say which files aren't committed (exit %d): %s", r.Code, strings.TrimSpace(r.Stderr))
+	}
+	return wk.uncommittedOf(r.Stdout), nil
 }
 
 // uncommittedOf: the files of what git status --porcelain -z said, as

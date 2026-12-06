@@ -1910,10 +1910,16 @@ func errOr(err, other error) error {
 
 // keepPendingPages: keepPending for a write to many pages: those with
 // uncommitted changes are committed first, one commit per author, as
-// "Save <what>". Returns how many were; a commit that fails stops the write.
+// "Save <what>". Returns how many were; a commit that fails stops the
+// write, and so does a git that can't say which are pending: the write's
+// own commit would take their text as its author's.
 func (wk *Wiki) keepPendingPages(paths []string, what string) (int, error) {
+	files, err := wk.gitUncommitted()
+	if err != nil {
+		return 0, writeFailed("nothing was changed: which pages have text not in git yet couldn't be read", err)
+	}
 	pending := map[string]bool{}
-	for _, f := range wk.GitUncommittedFiles() {
+	for _, f := range files {
 		pending[filepath.Join(wk.Cfg.Data, f.Filepath)] = true
 	}
 	// One commit per author, in the order they first come.

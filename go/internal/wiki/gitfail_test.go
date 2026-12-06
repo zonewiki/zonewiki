@@ -33,3 +33,19 @@ func TestAHistoryGitCantGiveIsLogged(t *testing.T) {
 		t.Errorf("logged: %q", said)
 	}
 }
+
+// A write to many pages that can't learn which of them hold text not in
+// git yet is refused: its commit would take their text as its author's.
+func TestPendingPagesGitCantNameRefuseTheWrite(t *testing.T) {
+	wk := testWiki(t, nil)
+	wk.Cfg.GitEnabled = true
+	if err := wk.GitSetup(); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(wk.Cfg.Data, "p.md")
+	writeTestPage(t, wk, "p.md")
+	failingGit(t, "status")
+	if _, err := wk.keepPendingPages([]string{path}, "p"); err == nil {
+		t.Error("kept nothing, said nothing")
+	}
+}
