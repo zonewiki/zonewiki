@@ -187,7 +187,7 @@ func (sv *Server) moveFolderRoute(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	if spaceTop(folder) {
+	if wiki.SpaceTop(folder) {
 		badRequestPage(w)
 		return
 	}
@@ -210,18 +210,4 @@ func (sv *Server) moveFolderRoute(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	http.Redirect(w, r, folderURL(to), http.StatusFound)
-}
-
-// spaceTop: folder is a space's own folder, which the view doesn't offer
-// (its home page among its pages), or one above it: the wiki's top,
-// spaces, spaces/<name>, spaces/~ and spaces/~/<name>, in any case. By its
-// names alone, not by PlaceOf, which takes spaces/~/<name> for no one's
-// where no user has that name: so a POST is answered alike whether the
-// space or user is there or not.
-func spaceTop(folder string) bool {
-	parts := strings.Split(strings.ToLower(folder), "/")
-	if parts[0] != wiki.SpacesDir {
-		return folder == ""
-	}
-	return len(parts) <= 2 || len(parts) == 3 && parts[1] == "~"
 }
