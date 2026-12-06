@@ -622,12 +622,20 @@ func (wk *Wiki) usersInHistory() (string, error) {
 // can't hide a user's commit so; a repository without users whose commits
 // no ref reaches (undo's leftovers, a detached HEAD whose branch was
 // deleted) starts. No commit at all (a first start whose "Initial import"
-// failed) needs no search. A failure of either git call is an error.
+// failed) needs no search. A failure of either git call is an error, and
+// so is anything the listing says on stderr: it passes over what it can't
+// read (a pack whose index is empty or corrupt, a damaged object) with a
+// word there and success. Only a partial clone's warning of its promisor
+// remote, which every listing of one gives, is no error.
 func (wk *Wiki) userInObjects(git []string) (string, error) {
 	if err := wk.lostPackIndex(git); err != nil {
 		return "", err
 	}
-	r := wk.RunGit(append(git, "cat-file", "--batch-all-objects", "--unordered", "--batch-check=%(objecttype) %(objectname)")...)
+	r := wk.RunGitEnv(GitTimeout, "", []string{"LC_ALL=C"}, // git's own words, not a translation
+		append(git, "cat-file", "--batch-all-objects", "--unordered", "--batch-check=%(objecttype) %(objectname)")...)
+	if strings.TrimSpace(strings.ReplaceAll(r.Stderr, promisorWarning, "")) != "" {
+		r.Code = max(r.Code, 1)
+	}
 	var ids strings.Builder
 	for line := range strings.Lines(r.Stdout) {
 		if id, ok := strings.CutPrefix(line, "commit "); ok {
@@ -646,6 +654,10 @@ func (wk *Wiki) userInObjects(git []string) (string, error) {
 	}
 	return strings.TrimSpace(r.Stdout), nil
 }
+
+// promisorWarning: what git cat-file --batch-all-objects says on stderr in
+// a partial clone (git clone --filter), in git's own words (LC_ALL=C).
+const promisorWarning = "warning: This repository uses promisor remotes. Some objects may not be loaded.\n"
 
 // lostPackIndex: an error when a pack of the repository has lost its index
 // (a .pack without its .idx), whose objects git passes over, so a user's

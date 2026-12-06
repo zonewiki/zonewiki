@@ -1,6 +1,7 @@
 package wiki_test
 
 import (
+	"bytes"
 	"fmt"
 	"os"
 	"os/exec"
@@ -911,6 +912,55 @@ func TestMissingUsersWithAPackIndexLost(t *testing.T) {
 	}
 	if err := wk.MissingUsers(); err == nil {
 		t.Error("a pack without its index, the refs lost: no users")
+	}
+}
+
+// A pack whose index is there but empty or corrupt, the refs lost, no
+// settings file: git lists none of its objects, says why on stderr and
+// exits 0, so the start is refused. A partial clone without users, whose
+// listing warns of its promisor remote on stderr, starts.
+func TestMissingUsersWithABadPackIndex(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("no git")
+	}
+	for name, idx := range map[string][]byte{"empty": nil, "corrupt": bytes.Repeat([]byte{0xff, 0, 0x7f, 1}, 300)} {
+		wk := wikitest.New(t, nil)
+		_ = os.Remove(wk.ConfigPath()) // testWiki's
+		wk.Cfg.GitEnabled = true
+		if err := wk.GitSetup(); err != nil {
+			t.Fatal(err)
+		}
+		wikitest.WritePage(t, wk, "q.md")
+		wk.GitCommit("maria", "By maria", filepath.Join(wk.Cfg.Data, "q.md"))
+		if r := wk.RunGit("repack", "-adq"); r.Code != 0 {
+			t.Fatal(r.Stderr)
+		}
+		loseRefs(t, wk)
+		found, _ := filepath.Glob(filepath.Join(wk.Cfg.Data, ".git", "objects", "pack", "*.idx"))
+		if len(found) != 1 {
+			t.Fatalf("packs: %v", found)
+		}
+		if err := os.WriteFile(found[0], idx, 0o666); err != nil {
+			t.Fatal(err)
+		}
+		if err := wk.MissingUsers(); err == nil {
+			t.Errorf("a pack index %s, the refs lost: no users", name)
+		}
+	}
+	src := wikitest.New(t, nil)
+	src.Cfg.GitEnabled = true
+	if err := src.GitSetup(); err != nil {
+		t.Fatal(err)
+	}
+	wk := wikitest.New(t, nil)
+	_ = os.Remove(wk.ConfigPath()) // testWiki's
+	wk.Cfg.GitEnabled = true
+	_ = os.RemoveAll(wk.Cfg.Data)
+	if r := src.RunGit("-c", "uploadpack.allowFilter=true", "clone", "-q", "--filter=blob:none", "file://"+src.Cfg.Data, wk.Cfg.Data); r.Code != 0 {
+		t.Fatal(r.Stderr)
+	}
+	if err := wk.MissingUsers(); err != nil {
+		t.Errorf("a partial clone without users: %v", err)
 	}
 }
 
