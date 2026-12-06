@@ -94,7 +94,7 @@ func TestNoFunctionGetsLonger(t *testing.T) {
 			}
 			lines := s.fset.Position(fn.End()).Line - s.fset.Position(fn.Pos()).Line + 1
 			if lines > maxFuncLines {
-				found[name+" "+declared(fn)[0].name] = lines
+				keepFound(t, found, name+" "+declared(fn)[0].name, lines)
 			}
 		}
 	}
@@ -134,7 +134,7 @@ func TestNoFunctionGetsMoreComplex(t *testing.T) {
 				continue
 			}
 			if n := complexity(fn.Body); n > maxComplexity {
-				found[name+" "+declared(fn)[0].name] = n
+				keepFound(t, found, name+" "+declared(fn)[0].name, n)
 			}
 		}
 	}
@@ -159,6 +159,19 @@ func TestNoFunctionGetsMoreComplex(t *testing.T) {
 				where, maxComplexity)
 		}
 	}
+}
+
+// keepFound: a function over a limit, by its file and name, in found.
+// Two of a file with one name (init twice, a method of Wiki and a function,
+// both named as the function) would be one entry, which one of them could
+// grow behind: that fails.
+func keepFound(t *testing.T, found map[string]int, where string, n int) {
+	t.Helper()
+	if _, twice := found[where]; twice {
+		t.Errorf("%s: two functions of the file have this name and are both over the limit, which the list can't tell apart: "+
+			"rename one, or merge them.", where)
+	}
+	found[where] = n
 }
 
 // complexity: a function body's cyclomatic complexity, 1 and one for each
