@@ -544,7 +544,8 @@ func ExcludeState(wiki string) { excludeFromGit(wiki, "/"+StateDirName+"/*") }
 // history git can't read is an error, not one without users: else a lost
 // object opened the wiki. Every branch is read (--all): a repository with
 // no commit yet has none and git says so with success, so any failure,
-// one of a git that can't start too, is an error. The read names its
+// one of a git that can't start too, is an error; so is one with commits
+// but no branch, which can't say either (lostBranches). The reads name the
 // repository (--git-dir), which git then reads whoever owns it: a data
 // folder another user owns (root in a container on the host user's
 // folder) started before, without a history, and is answered as any
@@ -573,12 +574,44 @@ func (wk *Wiki) usersInHistory() (string, error) {
 	}
 	// --git-dir: a .git git doesn't take for a repository (an empty mount
 	// point) is an error, not a reason to read the history of one above.
-	r := wk.RunGit("-c", "safe.directory="+data, "--git-dir="+filepath.Join(data, ".git"), "log", "-1", "--all", "--author=@zone>", "--format=%an")
+	git := []string{"-c", "safe.directory=" + data, "--git-dir=" + filepath.Join(data, ".git")}
+	r := wk.RunGit(append(git, "log", "-1", "--all", "--author=@zone>", "--format=%an")...)
 	if r.Code != 0 {
 		return "", fmt.Errorf("git can't read the wiki's history, to see whether it had users (its settings file "+
 			"%s isn't there): %s", ConfigName(), strings.TrimSpace(r.Stderr))
 	}
-	return strings.TrimSpace(r.Stdout), nil
+	if user := strings.TrimSpace(r.Stdout); user != "" {
+		return user, nil
+	}
+	return "", wk.lostBranches(git)
+}
+
+// lostBranches: an error when the repository has no branch or other ref
+// left but its objects hold a commit (refs and packed-refs lost: a botched
+// copy, a corrupted repository), whose history then can't say there were
+// no users; nil for a repository with no commit yet, or only added files.
+// The objects are only read where no ref is there, never on a wiki with a
+// history. A failure of either git call is an error too.
+func (wk *Wiki) lostBranches(git []string) error {
+	refs := wk.RunGit(append(git, "for-each-ref", "--count=1", "--format=%(refname)")...)
+	if refs.Code == 0 && strings.TrimSpace(refs.Stdout) != "" {
+		return nil
+	}
+	objects := refs
+	if refs.Code == 0 {
+		objects = wk.RunGit(append(git, "cat-file", "--batch-all-objects", "--unordered", "--batch-check=%(objecttype)")...)
+	}
+	if objects.Code != 0 {
+		return fmt.Errorf("git can't read the wiki's history, to see whether it had users (its settings file "+
+			"%s isn't there): %s", ConfigName(), strings.TrimSpace(objects.Stderr))
+	}
+	if !slices.Contains(strings.Split(objects.Stdout, "\n"), "commit") {
+		return nil
+	}
+	return fmt.Errorf("the wiki's git repository has commits but no branch, and its settings file %s isn't there, "+
+		"so its history can't say whether it had users. Restore the repository or %s from a backup. "+
+		"To run this wiki without a login on purpose, create an empty %s.",
+		ConfigName(), ConfigName(), ConfigName())
 }
 
 // MissingUsers: why Zonewiki won't start, if its wiki had users but its

@@ -742,6 +742,62 @@ func TestMissingUsersWithABrokenGit(t *testing.T) {
 	}
 }
 
+// A .git whose branches are lost (refs and packed-refs gone: a botched
+// copy) while its objects, packed here, still hold a user's commit, no
+// settings file: the history can't say there were no users, so the start
+// is refused. A repository with no commit yet still starts, and so does one
+// with only an added file (a blob, no commit): a first start whose
+// "Initial import" failed.
+func TestMissingUsersWithItsBranchesLost(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("no git")
+	}
+	wk := wikitest.New(t, nil)
+	_ = os.Remove(wk.ConfigPath()) // testWiki's
+	wk.Cfg.GitEnabled = true
+	if r := wk.RunGit("init", "-q"); r.Code != 0 {
+		t.Fatal(r.Stderr)
+	}
+	if err := wk.MissingUsers(); err != nil {
+		t.Errorf("no commit yet: %v", err)
+	}
+	wikitest.WritePage(t, wk, "q.md")
+	if r := wk.RunGit("add", "q.md"); r.Code != 0 {
+		t.Fatal(r.Stderr)
+	}
+	if err := wk.MissingUsers(); err != nil {
+		t.Errorf("an added file, no commit: %v", err)
+	}
+	wk.SetCommitter()
+	wk.GitCommit("maria", "By maria", filepath.Join(wk.Cfg.Data, "q.md"))
+	if err := wk.MissingUsers(); err == nil || !strings.Contains(err.Error(), "maria made changes") {
+		t.Fatalf("maria's commit: %v", err)
+	}
+	if r := wk.RunGit("repack", "-adq"); r.Code != 0 {
+		t.Fatal(r.Stderr)
+	}
+	if r := wk.RunGit("pack-refs", "--all"); r.Code != 0 {
+		t.Fatal(r.Stderr)
+	}
+	git := filepath.Join(wk.Cfg.Data, ".git")
+	if err := os.Remove(filepath.Join(git, "packed-refs")); err != nil {
+		t.Fatal(err)
+	}
+	_ = filepath.WalkDir(filepath.Join(git, "refs"), func(path string, d os.DirEntry, err error) error {
+		if err == nil && !d.IsDir() {
+			err = os.Remove(path)
+		}
+		return err
+	})
+	if r := wk.RunGit("for-each-ref"); r.Code != 0 || r.Stdout != "" {
+		t.Fatalf("refs left: %d %q %s", r.Code, r.Stdout, r.Stderr)
+	}
+	err := wk.MissingUsers()
+	if err == nil || !strings.Contains(err.Error(), "create an empty") {
+		t.Errorf("branches lost, a user's commit kept: %v", err)
+	}
+}
+
 // A data folder git calls of "dubious ownership" (a container running as
 // root on a bind mount the host user owns), with no settings file: its
 // first start goes ahead, without a history, as it did; with users in its
