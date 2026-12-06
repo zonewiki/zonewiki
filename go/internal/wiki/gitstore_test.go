@@ -642,6 +642,50 @@ func TestMissingUsersWhenGitCantSay(t *testing.T) {
 	}
 }
 
+// A data folder git calls of "dubious ownership" (a container running as
+// root on a bind mount the host user owns), with no settings file: its
+// first start goes ahead, without a history, as it did; with users in its
+// history it is refused as one whose settings file was lost, not with
+// git's ownership message. The history is read as the data folder's
+// (safe.directory for that one read, usersInHistory).
+func TestMissingUsersInAFolderOfAnotherOwner(t *testing.T) {
+	real, err := exec.LookPath("git")
+	if err != nil {
+		t.Skip("no git")
+	}
+	bin := t.TempDir()
+	script := "#!/bin/sh\nGIT_TEST_ASSUME_DIFFERENT_OWNER=1 exec " + real + " \"$@\"\n"
+	if err := os.WriteFile(filepath.Join(bin, "git"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	path := os.Getenv("PATH")
+	for _, users := range []bool{false, true} {
+		wk := wikitest.New(t, nil)
+		_ = os.Remove(wk.ConfigPath()) // testWiki's
+		wk.Cfg.GitEnabled = true
+		if users {
+			wk.GitSetup()
+			wikitest.WritePage(t, wk, "q.md")
+			wk.GitCommit("maria", "By maria", filepath.Join(wk.Cfg.Data, "q.md"))
+		}
+		t.Setenv("PATH", bin)
+		if err := wk.GitSetup(); err != nil {
+			t.Fatal(err)
+		}
+		if r := wk.RunGit("status"); !strings.Contains(r.Stderr, "dubious ownership") {
+			t.Fatalf("git doesn't take the folder for another user's: %d %s", r.Code, r.Stderr)
+		}
+		err := wk.MissingUsers()
+		if !users && err != nil {
+			t.Errorf("a fresh folder's start is refused: %v", err)
+		}
+		if users && (err == nil || !strings.Contains(err.Error(), "maria made changes")) {
+			t.Errorf("users in history: %v", err)
+		}
+		t.Setenv("PATH", path)
+	}
+}
+
 // A wiki's repository is told not to look for differences between uploads
 // when it packs (NoDeltaForUploads): its own attributes, in no commit,
 // written once and beside what is there.

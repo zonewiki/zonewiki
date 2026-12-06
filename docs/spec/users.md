@@ -270,7 +270,7 @@ and says to restore the file from a backup,
 add the users again,
 or create an empty `.zone/config` to run without a login on purpose.
 A new wiki has no such commits and starts as before.
-A history git can't read (an object lost, a git that can't start) refuses the start too, with git's error: it can't say there were no users. Every branch counts, not only the one checked out.
+A history git can't read (an object lost, a git that can't start) refuses the start too, with git's error: it can't say there were no users. Every branch counts, not only the one checked out. For this one read git is told the data folder is safe (`safe.directory`): a folder another user owns (root in a container on the host user's folder) starts as before, or is refused for its lost settings file.
 
 ### Commands
 
