@@ -88,9 +88,15 @@ How this wiki is kept. Follow it when you write here, and ask me when it doesn't
 - Page tags: `#project`, `#howto`, `#reference`, `#idea`.
 - Task tags: `#work`, `#home`, `#errand`, `#waiting`.
 
+## Links
+
+- Link a new page from the page on its topic, or from its folder's `index`, when one fits.
+- When none fits, make the page anyway and don't ask: its folder's list shows it.
+- Link a private page only from pages its readers see; a note needs no link.
+
 ## Page layout
 
-- Start with a one-line summary of what the page is for.
+- Start with a one-line summary of what the page is for (a folder's list shows it under the title).
 - Short sections with `##` headings; lists over long paragraphs.
 - Link related pages with `[[wikilinks]]`; put sources in the frontmatter's `sources`.
 
