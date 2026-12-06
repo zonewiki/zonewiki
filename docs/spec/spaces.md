@@ -180,9 +180,15 @@ The wiki's guide is not part of it (Guides in a space, below).
 
 ### The mark and the space switcher
 
-A page shows beside its title who sees it: 🔒 in your personal space, **👥 title** in a made space and in a main space that `everyone` isn't in, and nothing where `everyone` is in the main space.
-The mark's tooltip, and on a phone a line under the title, give the member list as it is written ("Recipes: @family and bob see this page"; "Handbook: everyone reads, @hr writes"), more than eight entries by their number.
-The breadcrumb starts with the space's title, not the path.
+A page shows beside its title who sees it: 🔒 in your personal space, **👥 title** in a made space, and in the main space **👥 Wiki** (its title) while `everyone` isn't in it, none while it is.
+A made space is named by its title, its name where it has none.
+Where its title is also the main space's, or that of another space you are in, the mark gives the title with the name ("The garden (garden)"), as a title is anyone's to give.
+The 👥 leads to the space's home.
+The mark's tooltip, and on a phone a line under the title, say who sees the page: the people its list takes in ("Recipes: anna, bo and carol see this page"; more than eight by their number, "14 people see"), or, where an entry of the list only reads, the entries as written, by role ("Handbook: everyone reads, @hr writes").
+A member list that can't be read takes in no one, and the mark says so ("nobody sees this page").
+The breadcrumb starts with **👥 title** in a space you are in and **🔒 Private** in yours, each leading to its home; in the main space it starts with the folders, as without spaces.
+The search modal's page list carries a made space's title with each of its pages (`space` in `/api/pages-list`), which the 👥's tooltip there names.
+How it works: `PageMark`, `placeMark` and `PlaceCrumb` in `go/internal/wiki/placewords.go`.
 The space switcher lists your spaces by title, the main and the personal one first, and searches them by name and title once there are more than fit; archived spaces are on **Spaces** only.
 A page you read alone has no Edit, Rename…, Delete… or Commit, and once, below its title, a line says why: "You can read Recipes but not change it: you read it alone. Ask one of its owners."; not to a viewer or a visitor, whose account changes nothing anywhere.
 The screens offer a reader only what they may do, and the server refuses the rest anyway: a task they read alone opens with nothing to change, follow or comment on, and **New list…**, Import, Share… and Make shared… offer only the spaces you write in, while the space switcher and search's Where list the spaces you only read too.
