@@ -227,7 +227,7 @@ A task is as private as its list: moving a private task to a shared list asks fi
 **Who sees it…** moves a shared list to everyone or to one of your spaces, its tasks with it.
 Moving a task or a list to another space asks first, saying who will see it and who no longer will (those who only read there count as seeing it), and whose tasks will count as no one's because they only read there: for a task **Yes, move it** moves it; a list's dialog comes back with the question, and **Save** again moves it.
 Anyone who writes in both spaces moves a task, a list's owners and its space's owners the list.
-The space a task or a list left can't take it back: the move shows in Changes, and the task goes on where it went.
+A task or a list that moves is gone from the space it left, which can't take it back: the move shows in Changes, and the task goes on where it went.
 The full rules are in [Private lists](../spec/tasks.md#private-lists), [Moving a task or a list to another space](../spec/tasks.md#moving-a-task-or-a-list-to-another-space) and [Teams](teams.md).
 
 A list is named with its space by a slash, in a link, on a page and in the filter: `recipes/todo` is the list `todo` of the space recipes, `private/todo` your own, `main/todo` the main space's.

@@ -60,7 +60,7 @@ var readerRefused = []partCase{
 // A write that would change a task file of a space its writer only reads
 // in is refused while it is planned, before any file is written: the
 // wiki's folder is byte for byte as it was, no file was even begun (no
-// task file, no Moved out written and put back), nothing is committed. Over an edit, a comment, an assignment, a reorder,
+// task file), nothing is committed. Over an edit, a comment, an assignment, a reorder,
 // a reopen, moves into and out of the space, each with the tasks read for
 // the write alone and with every task read.
 func TestAWriteInASpaceOnlyReadIsRefusedWhole(t *testing.T) {

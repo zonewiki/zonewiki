@@ -436,8 +436,7 @@ func TestTwoSpacesHaveAListOfOneName(t *testing.T) {
 // names no list now; bob lets go of following it, alice follows it there.
 // bob's Changes say nothing of the re-pointing. Its own task's text names
 // it by its address in dev, in the move's commit; another task of the main
-// space keeps its text, and the main space's Moved out keeps the task as
-// it was before the move.
+// space keeps its text.
 func TestAMovedListIsFollowedOnlyWhereAllReadersSeeIt(t *testing.T) {
 	t.Parallel()
 	wk := importOpWiki(t)
