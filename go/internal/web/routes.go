@@ -256,8 +256,8 @@ func (sv *Server) pageViewOf(rq *wiki.Req, u *url.URL, slug, path, content strin
 		start = sv.gettingStarted(rq, slug, content)
 		menu = sv.pageMenu(rq, slug, title, q)
 		changed, commit := sv.lastChanged(slug, path, title)
-		if rq.User.Name == wiki.Visitor {
-			commit = nil // a visitor commits nothing
+		if !sv.mayCommit(rq.User, wiki.UncommittedFile{Filepath: slug + ".md"}) {
+			commit = nil // who may not write the page commits nothing of it (a visitor, a viewer, who reads its space alone)
 		}
 		meta, _ := mdtext.ParseFrontmatter(content)
 		metaRow = macro("meta_row", metaRowView{TagsHTML: htmlOf(renderTagsPillsHTML(meta.Tags)), Tldr: meta.Tldr,
@@ -266,9 +266,18 @@ func (sv *Server) pageViewOf(rq *wiki.Req, u *url.URL, slug, path, content strin
 			EditSlug: slug, SectionKeys: render.SectionKeys(content, headings), SectionTasks: tasks, TOC: &toc, Links: &links}))
 	}
 	private, group := wiki.MarkedAs(sv.wk.PlaceOf(slug))
+	var deleteDialog template.HTML
+	if menu != nil && menu.Renamable {
+		deleteDialog = sv.buildDeleteDialog(slug, title) // Delete…'s, and Ctrl+Delete's
+	}
+	readOnly, readsAlone := sv.wk.ReadOnly(rq.User, slug), ""
+	if readOnly {
+		readsAlone = sv.wk.ReadOnlyWhy(rq.User, slug).String()
+	}
 	return &pageView{Title: title, Slug: slug,
-		FromUncommitted: fromUncommitted, Private: private, Group: group, GroupTitle: sv.wk.GroupTitle(slug), ReadOnly: sv.wk.ReadOnly(rq.User, slug), TaskKeys: strings.Join(render.TaskLineKeys(content, wiki.Logf), ","),
-		BreadcrumbHTML: bc, DeleteDialogHTML: sv.buildDeleteDialog(slug, title), RailTocHTML: railToc(toc),
+		FromUncommitted: fromUncommitted, Private: private, Group: group, GroupTitle: sv.wk.GroupTitle(slug), ReadOnly: readOnly, ReadsAlone: readsAlone,
+		Commits: sv.mayCommit(rq.User, wiki.UncommittedFile{Filepath: slug + ".md"}), TaskKeys: strings.Join(render.TaskLineKeys(content, wiki.Logf), ","),
+		BreadcrumbHTML: bc, DeleteDialogHTML: deleteDialog, RailTocHTML: railToc(toc),
 		MetaRowHTML: metaRow, ArticleHTML: article, LinkSections: sections, Outlinks: sv.outlinks(rq, slug, path), Files: sv.pageFiles(rq, links), Menu: menu, Start: start}
 }
 
@@ -315,7 +324,9 @@ type pageView struct {
 	FromUncommitted                                                         bool   // opened from the uncommitted list: Commit instead of Edit
 	Private                                                                 bool   // in a private folder (the lock)
 	Group, GroupTitle                                                       string // in a group's folder: the group, and what its mark says (who sees the page)
-	ReadOnly                                                                bool   // a viewer's view of a shared page: no Edit, ✎ or ticks
+	ReadOnly                                                                bool   // a page the user sees but may not change (ReadOnly): no Edit, ✎ or ticks
+	ReadsAlone                                                              string // and why (ReadOnlyWhy: they read its space alone, it is an ended space's, a guide that is its owners'), said once below the title but to a viewer or a visitor, whose account changes nothing anywhere
+	Commits                                                                 bool   // the page is the user's to commit (mayCommit): Commit from the uncommitted list
 	TaskKeys                                                                string // a key per checkbox (render.TaskLineKeys), comma-separated
 	BreadcrumbHTML, DeleteDialogHTML, RailTocHTML, MetaRowHTML, ArticleHTML template.HTML
 	LinkSections                                                            []linkSection       // Backlinks, Linked tasks, Related (linkSections)

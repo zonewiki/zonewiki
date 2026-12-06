@@ -11,7 +11,7 @@
   <h1>{{.Title}}{{if .Private}} <span class="lock" title="Private: only you see this page" aria-label="Private">🔒</span>{{end}}{{if .Group}} <a class="lock group-mark" href="/groups/{{.Group}}" title="{{.GroupTitle}}" aria-label="A page of the group {{.Group}}">👥 <span class="group-mark-name">{{.Group}}</span></a>{{end}}</h1>
   <div class="page-header-actions">
   {{- if .FromUncommitted}}
-    {{template "commit_form" (dict "filepath" (print .Slug ".md") "title" .Title "on_success" "/uncommitted")}}
+    {{- if .Commits}}{{template "commit_form" (dict "filepath" (print .Slug ".md") "title" .Title "on_success" "/uncommitted")}}{{end}}
     <a href="/uncommitted" class="btn">← Uncommitted</a>
   {{- else}}
     {{- if not .ReadOnly}}
@@ -24,6 +24,7 @@
 {{- /* Who sees the page, in words: the mark's tooltip, for a screen that has no hover (CSS). */}}
 {{- if .Private}}<p class="page-seen">🔒 Only you see this page.</p>{{end}}
 {{- with .GroupTitle}}<p class="page-seen">👥 {{.}}.</p>{{end}}
+{{- if not (or .Shell.Viewer .Shell.Visitor)}}{{with .ReadsAlone}}<p class="page-seen page-reads">{{.}}</p>{{end}}{{end}}
 {{.MetaRowHTML}}
 {{- /* A key per checkbox line: a tick from this view finds its item even
     after the page changed (apiToggleCheckbox). */}}

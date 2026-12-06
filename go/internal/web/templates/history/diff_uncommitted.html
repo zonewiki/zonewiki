@@ -5,7 +5,7 @@
 <header class="page-header">
   <h1>Uncommitted Changes — {{.PageTitle}}</h1>
   <div class="page-header-actions">
-    {{template "commit_form" (dict "filepath" .Filepath "title" .PageTitle "on_success" "/uncommitted")}}
+    {{- if .Commits}}{{template "commit_form" (dict "filepath" .Filepath "title" .PageTitle "on_success" "/uncommitted")}}{{end}}
     <a href="/uncommitted" class="btn">← Uncommitted</a>
   </div>
 </header>

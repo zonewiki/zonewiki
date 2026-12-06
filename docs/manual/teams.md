@@ -145,6 +145,7 @@ A name that a space has or ever had, or that pages were kept under, is taken.
 If you own a space, **Manage…** beside it changes its **Members** and its **Title**.
 Each entry is a user, a group (`@dev`), `everyone` or `admins`, and reads (`:reads`), writes (the default) or owns (`:owns`); owners say who is in the space.
 Who reads a space sees all of it and changes nothing there; they can still follow and pin its lists, watch its pages, be mentioned or told of them, and leave it.
+Its pages say so below their title, and offer them no Edit, Rename…, Delete…, Commit or Restore; the ⋯ menu keeps History, Watch and Tell….
 Someone named twice, say by name to read and through a group that writes, writes.
 Taking someone out, or letting someone in, asks first and names who loses or gains the space; click **Yes, do it** to make the change.
 A space always keeps an owner: name another before you take out the last one.

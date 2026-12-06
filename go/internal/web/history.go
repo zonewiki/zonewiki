@@ -7,6 +7,7 @@ import (
 	"html/template"
 	"net/http"
 	"path/filepath"
+	"slices"
 	"strings"
 	"zonewiki/internal/asker"
 	"zonewiki/internal/jsonobj"
@@ -113,6 +114,7 @@ type diffPageView struct {
 type uncommittedListView struct {
 	view
 	Files          []wiki.UncommittedFile
+	CommitAll      bool // one of Files is the user's to commit (mayCommit): Commit All
 	BreadcrumbHTML template.HTML
 }
 
@@ -120,6 +122,7 @@ type uncommittedListView struct {
 type uncommittedDiffView struct {
 	view
 	PageTitle, Filepath string
+	Commits             bool // the file is the user's to commit (mayCommit): Commit
 	DiffLines           []diffLine
 	BreadcrumbHTML      template.HTML
 }
@@ -367,7 +370,8 @@ func (sv *Server) uncommittedView(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	files := sv.visibleUncommitted(rq, sv.wk.UncommittedEntries())
-	sv.page(w, rq, http.StatusOK, "history/uncommitted.html", "Uncommitted Changes", shell{}, &uncommittedListView{Files: files,
+	commitAll := slices.ContainsFunc(files, func(f wiki.UncommittedFile) bool { return sv.mayCommit(rq.User, f) })
+	sv.page(w, rq, http.StatusOK, "history/uncommitted.html", "Uncommitted Changes", shell{}, &uncommittedListView{Files: files, CommitAll: commitAll,
 		BreadcrumbHTML: sv.buildBreadcrumb(rq, "uncommitted", "Uncommitted Changes", "", "")})
 }
 
@@ -401,7 +405,7 @@ func (sv *Server) diffUncommitted(w http.ResponseWriter, r *http.Request) {
 	content, _ := wiki.ReadText(path)
 	title := mdtext.PageTitle(content, slug)
 	sv.page(w, rq, http.StatusOK, "history/diff_uncommitted.html", "Diff — "+title, shell{}, &uncommittedDiffView{PageTitle: title,
-		Filepath: rel, DiffLines: diffLines(text),
+		Filepath: rel, Commits: sv.mayCommit(rq.User, wiki.UncommittedFile{Filepath: rel}), DiffLines: diffLines(text),
 		BreadcrumbHTML: sv.buildBreadcrumb(rq, "uncommitted", "Uncommitted Changes", "", "",
 			wiki.Crumb{Label: title, Href: "/uncommitted"}, wiki.Crumb{Label: "Diff", Href: ""})})
 }
