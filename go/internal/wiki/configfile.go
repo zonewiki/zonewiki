@@ -1004,9 +1004,14 @@ func (wk *Wiki) takeSettings() (s *Settings, f *settingsfile.File, err error) {
 	}
 	if old := wk.LatestSettings(); err == nil && old.AuthOn() && !s.AuthOn() {
 		// The users (or the password) gone: everyone could get in, and
-		// spaces/ would be an ordinary folder. Only on purpose, a restart.
+		// spaces/ would be an ordinary folder. Only on purpose, a restart,
+		// which a wiki with users in its history takes only with no-login =
+		// yes (MissingUsers). The wiki had a login a moment ago, so that is
+		// known without git: whatever the file says, no-login = yes too
+		// (an emptied file, a truncation, is never taken).
 		err = fmt.Errorf("%s sets no users and no password now, which leaves the wiki without a login "+
-			"(and %s/ open to everyone): Zonewiki takes that only at its next start", ConfigName(), SpacesFolder())
+			"(and %s/ open to everyone): Zonewiki takes that only at its next start, "+
+			"and where its history has users' changes only with no-login = yes", ConfigName(), SpacesFolder())
 	}
 	if err != nil {
 		wk.settingsFailed(err)

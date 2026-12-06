@@ -269,9 +269,27 @@ Zonewiki refuses to start,
 naming one of them,
 and says to restore the file from a backup,
 add the users again,
-or create an empty `.zone/config` to run without a login on purpose.
-A new wiki has no such commits and starts as before.
-A history git can't read (an object lost, a git that can't start) refuses the start too, with git's error: it can't say there were no users. Every branch counts, not only the one checked out. For this one read git is told the data folder is safe (`safe.directory`): a folder another user owns (root in a container on the host user's folder) starts as before, or is refused for its lost settings file.
+or set `no-login = yes` (`zonewiki config set no-login yes`) to run without a login on purpose.
+It doesn't matter whether the file is missing (a clone of its git remote), empty (a failed write, a truncation, a bad restore), of comments only, or holds only other keys: only `no-login = yes` says no login on purpose.
+Settings with a login (users or a password) ask no git.
+A new wiki has no such commits and starts as before, with or without a settings file.
+A history git can't read (an object lost, a git that can't start) refuses the start too, with git's error: it can't say there were no users.
+So does a `.git` that can't be looked at, and a `.git` with no git on the PATH to read it, which says to install git, restore the file, or set `no-login = yes`.
+Only a data folder without `.git` has no history; a `.git` file pointing at the repository (a worktree, `git clone --separate-git-dir`) is read as git reads it.
+A `.git` symlink to nothing (its repository's volume unmounted) stops every start, with or without the settings file, and no new repository is made in its place.
+A `.git` git doesn't take for a repository (an empty folder: its volume unmounted; one with only `HEAD`, half written) stops every start too, with or without the settings file, before anything is written (`wikiFolderError`): else git's calls would find a repository above the data folder and write in it.
+Zonewiki says to restore the repository or remove the `.git` to start a new history.
+A bare repository as `.git` (`git clone --mirror` into it) stops the start there too: it has no working tree for the wiki's files, and Zonewiki says to clone it without `--mirror` or `--bare`.
+The history read is the `.git`'s own too, so such a `.git` isn't read as the history of a repository above.
+Every branch counts, not only the one checked out.
+What the repository's own files and config say doesn't hide a user's commit from these reads: no mailmap (a `.mailmap`, `mailmap.file`, `mailmap.blob`), no replace refs (`git replace`), and no conversion before the author is matched, whatever `i18n.logOutputEncoding` or `i18n.commitEncoding` says or a commit's own header names (`git commit` writes `i18n.commitEncoding` there without converting the bytes, so one made under UTF-16 is still a user's: the message then says "someone").
+Where the branches show no user, so do the commits no branch or other ref reaches, among all the repository's objects (`userInObjects`): a user's commit there refuses the start as above, so refs lost (a botched copy) or only partly (a tag or a stash left) can't open the wiki.
+A pack in the repository's own packs folder that lost its index (a `.pack` without its `.idx`), whose objects git passes over, refuses the start too, saying to restore the repository or the file from a backup, or set `no-login = yes`; what else lies in the packs' folder (an interrupted `gc`'s `tmp_pack_*`, a stray file) doesn't.
+A wiki without users and without a login in its settings is refused so too while a `.pack` stands without its `.idx` (a crash, or the moment of a repack), and starts with `no-login = yes`.
+So does anything git says on stderr as it lists the objects (an `.idx` empty or corrupt, a damaged object), which it passes over with success; only a partial clone's warning of its promisor remote doesn't.
+A repository without users whose commits no ref reaches (undo's leftovers, a detached `HEAD` whose branch was deleted) starts, and so does one with no commit yet, or only files added.
+This search runs at every start of a wiki whose settings set no login and no `no-login = yes`, and whose branches show no user; on a repository of 100,000 commits it takes about half a second.
+These reads name their repository (`--git-dir`), which git reads whoever owns it (`safe.directory` is passed too): a folder another user owns (root in a container on the host user's folder) starts as before, or is refused for its lost settings file.
 
 ### Commands
 
@@ -393,7 +411,9 @@ and `GET /api/health` answers 503 with it (without a session: only that there is
 so `zonewiki health` (the container's healthcheck) fails until the file is fixed.
 A broken edit never locks everyone out or opens the wiki.
 A file removed while Zonewiki runs counts the same (taking the users away would open the wiki): Zonewiki keeps its settings until the file is back, or a restart.
-So does a file that takes the login away, no users and no password where there were (by hand, `user remove --open` or `config unset password`): only a restart takes that, on purpose.
+So does a file that takes the login away, no users and no password where there were (by hand, an emptied or truncated file, `user remove --open` or `config unset password`): only a restart takes that, on purpose, and where the history has users' commits only with `no-login = yes` (A wiki that lost its users, above).
+The reload asks no git for it: the running wiki had a login a moment ago, so it keeps it whatever the file says, `no-login = yes` too, and the log says so.
+A wiki already without a login (`no-login = yes`, or no users in its history) takes a change that keeps it without one, `no-login` taken out too: it was open already, and its next start answers for it.
 So does one that brings a wiki its first users while `private/` or `groups/` hold folders that then move into `spaces/`: the file keeps them, and only a restart takes them, moving the folders (A wiki without users in `docs/spec/deployment.md`); `zonewiki user add` and the first-run page say so.
 
 #### How the file is written
