@@ -346,8 +346,9 @@ func (wk *Wiki) gitCommitQuiet(user, message string, paths ...string) error {
 }
 
 // commitPaths: GitCommit, and the commit it made (gitCommitSha); tells:
-// who the commit's pages name anew is told (tellMentions).
-func (wk *Wiki) commitPaths(user, message string, tells bool, paths ...string) (string, error) {
+// who the commit's pages name anew is told (tellMentions). A commit that
+// fails leaves what it was to commit user's drafts (keepDrafts).
+func (wk *Wiki) commitPaths(user, message string, tells bool, paths ...string) (sha string, err error) {
 	if !wk.Cfg.GitEnabled {
 		// No history: a write still counts as one (usage.go), by its paths.
 		var rels []string
@@ -359,6 +360,7 @@ func (wk *Wiki) commitPaths(user, message string, tells bool, paths ...string) (
 		wk.usageCommit(message, rels)
 		return "", nil
 	}
+	defer wk.keepDrafts(user, paths, &err)
 	wk.CommitMu.Lock()
 	defer wk.CommitMu.Unlock()
 	rels, candidates, err := wk.commitCandidates(message, paths)

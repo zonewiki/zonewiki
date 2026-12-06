@@ -32,6 +32,21 @@ func (wk *Wiki) NoteDraft(path, user string) {
 	}
 }
 
+// keepDrafts: a commit by user of paths failed (*err): the files stay as
+// written, uncommitted, so the ones whose writer Zonewiki doesn't know yet
+// are user's drafts, and a later commit (commitOthersDraft, keepPending)
+// names user, not whoever writes there next.
+func (wk *Wiki) keepDrafts(user string, paths []string, err *error) {
+	if *err == nil || user == "" {
+		return
+	}
+	for _, path := range paths {
+		if wk.DraftAuthor(path) == "" {
+			wk.NoteDraft(path, user)
+		}
+	}
+}
+
 // DraftAuthor: who wrote path's uncommitted text ("": unknown, or Zonewiki).
 func (wk *Wiki) DraftAuthor(path string) string {
 	rel, _ := wk.WikiRel(path)
