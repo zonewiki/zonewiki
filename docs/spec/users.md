@@ -279,6 +279,7 @@ Zonewiki says to restore the repository or remove the `.git` to start a new hist
 A bare repository as `.git` (`git clone --mirror` into it) stops the start there too: it has no working tree for the wiki's files, and Zonewiki says to clone it without `--mirror` or `--bare`, or set `core.bare` to false.
 The history read is the `.git`'s own too, so such a `.git` isn't read as the history of a repository above.
 Every branch counts, not only the one checked out.
+What the repository's own files and config say doesn't hide a user's commit from these reads: no mailmap (a `.mailmap`, `mailmap.file`, `mailmap.blob`), no replace refs (`git replace`), and UTF-8 out whatever `i18n.logOutputEncoding` or `i18n.commitEncoding` says.
 Where the branches show no user, so do the commits no branch or other ref reaches, among all the repository's objects (`userInObjects`): a user's commit there refuses the start as above, so refs lost (a botched copy) or only partly (a tag or a stash left) can't open the wiki.
 A pack that lost its index (a `.pack` without its `.idx`), whose objects git passes over, refuses the start too, saying to restore the repository or the file from a backup, or create an empty one; what else lies in the packs' folder (an interrupted `gc`'s `tmp_pack_*`, a stray file) doesn't.
 A repository without users whose commits no ref reaches (undo's leftovers, a detached `HEAD` whose branch was deleted) starts, and so does one with no commit yet, or only files added.

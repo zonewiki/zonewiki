@@ -598,7 +598,12 @@ func (wk *Wiki) usersInHistory() (string, error) {
 	}
 	// --git-dir: a .git git doesn't take for a repository (an empty mount
 	// point) is an error, not a reason to read the history of one above.
-	git := []string{"-c", "safe.directory=" + data, "--git-dir=" + filepath.Join(data, ".git")}
+	// What the repository says can't hide a user's commit: no mailmap (a
+	// .mailmap, mailmap.file or mailmap.blob, applied before --author
+	// matches), no replace refs (a copy without users in a commit's place),
+	// and UTF-8 out (an encoding --author's ASCII doesn't match).
+	git := []string{"-c", "safe.directory=" + data, "-c", "log.mailmap=false", "-c", "i18n.logOutputEncoding=UTF-8",
+		"--no-replace-objects", "--git-dir=" + filepath.Join(data, ".git")}
 	r := wk.RunGit(append(git, "log", "-1", "--all", "--author=@zone>", "--format=%an")...)
 	if r.Code != 0 {
 		return "", fmt.Errorf("git can't read the wiki's history, to see whether it had users (its settings file "+

@@ -914,6 +914,70 @@ func TestMissingUsersWithAPackIndexLost(t *testing.T) {
 	}
 }
 
+// What the repository's own files and config say can't hide a user's
+// commit from the history reads, every branch intact, no settings file: a
+// .mailmap in the data folder (a clone brings a tracked one along) or one
+// named in the config (mailmap.file, mailmap.blob), which git applies
+// before --author matches; a replace ref swapping the commit for a copy
+// without users; an output encoding (i18n.logOutputEncoding, or
+// i18n.commitEncoding, its default) that --author's ASCII doesn't match.
+func TestMissingUsersWhatTheRepositorySaysCantHide(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("no git")
+	}
+	cases := map[string]func(wk *wiki.Wiki, maria string) []string{
+		".mailmap": func(wk *wiki.Wiki, _ string) []string {
+			return writeMailmap(t, filepath.Join(wk.Cfg.Data, ".mailmap"), nil)
+		},
+		"mailmap.file": func(wk *wiki.Wiki, _ string) []string {
+			mm := filepath.Join(t.TempDir(), "mailmap")
+			return writeMailmap(t, mm, []string{"config", "mailmap.file", mm})
+		},
+		"mailmap.blob": func(wk *wiki.Wiki, _ string) []string {
+			r := wk.RunGitIn(wiki.GitTimeout, "Maria <maria@example.org> <maria@zone>\n", "hash-object", "-w", "--stdin")
+			return []string{"config", "mailmap.blob", strings.TrimSpace(r.Stdout)}
+		},
+		"a replace ref": func(wk *wiki.Wiki, maria string) []string {
+			r := wk.RunGit("commit-tree", "-m", "Copy", maria+"^{tree}")
+			return []string{"replace", maria, strings.TrimSpace(r.Stdout)}
+		},
+		"i18n.logOutputEncoding": func(*wiki.Wiki, string) []string {
+			return []string{"config", "i18n.logOutputEncoding", "UTF-16"}
+		},
+		"i18n.commitEncoding": func(*wiki.Wiki, string) []string {
+			return []string{"config", "i18n.commitEncoding", "UTF-16"}
+		},
+	}
+	for name, hide := range cases {
+		wk := wikitest.New(t, nil)
+		_ = os.Remove(wk.ConfigPath()) // testWiki's
+		wk.Cfg.GitEnabled = true
+		if err := wk.GitSetup(); err != nil {
+			t.Fatal(err)
+		}
+		wikitest.WritePage(t, wk, "q.md")
+		wk.GitCommit("maria", "By maria", filepath.Join(wk.Cfg.Data, "q.md"))
+		if args := hide(wk, strings.TrimSpace(wk.RunGit("rev-parse", "HEAD").Stdout)); args != nil {
+			if r := wk.RunGit(args...); r.Code != 0 {
+				t.Fatal(name, r.Stderr)
+			}
+		}
+		if err := wk.MissingUsers(); err == nil || !strings.Contains(err.Error(), "maria made changes") {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
+
+// writeMailmap writes a mailmap giving maria@zone's commits another name
+// and address at path, and returns then.
+func writeMailmap(t *testing.T, path string, then []string) []string {
+	t.Helper()
+	if err := os.WriteFile(path, []byte("Maria <maria@example.org> <maria@zone>\n"), 0o666); err != nil {
+		t.Fatal(err)
+	}
+	return then
+}
+
 // A data folder git calls of "dubious ownership" (a container running as
 // root on a bind mount the host user owns), with no settings file: its
 // first start goes ahead, without a history, as it did; with users in its
