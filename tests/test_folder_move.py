@@ -143,3 +143,15 @@ def test_sharing_mode_moves_nothing_and_tells_nothing(client, wiki):
     body = client.get(f"/folder/notes?move_to={layout.space('dev', 'notes')}", headers=HOST).get_data(as_text=True)
     assert "notes/a" not in body and "folder-move-dialog" not in body and "Move folder…" not in body
 
+
+def test_a_top_folder_is_refused_alike_whatever_is_there(client, wiki):
+    """bob, in ops alone: a space's own folder, and the folders above it,
+    are refused by their names alone, the same bytes whether the space or
+    its user is there, his or not."""
+    sign_in(client, "bob")
+    answers = {folder: move(client, folder, "", "elsewhere")
+               for folder in ("", "spaces", "spaces/~", layout.space("dev"), layout.space("ops"), layout.space("nothere"),
+                              layout.own("alice"), layout.own("bob"), layout.own("nobody"), "Spaces/~/Alice")}
+    assert {(r.status_code, r.get_data()) for r in answers.values()} == {(400, answers[""].get_data())}, [(f, r.status_code) for f, r in answers.items() if r.status_code != 400]
+    assert (wiki / layout.space("dev", "roadmap.md")).exists()
+
