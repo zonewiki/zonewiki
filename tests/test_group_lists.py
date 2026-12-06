@@ -352,6 +352,16 @@ def test_who_reads_its_space_is_told_so_of_its_list(client, readers):
         assert "you read it alone" in said, (tool, said)
 
 
+def test_an_assistant_is_told_a_task_given_to_who_reads_its_space_counts_as_no_ones(client, readers):
+    """carol, given a task of the space, reads it alone now: to alice's
+    assistant the task counts as no one's because carol only reads there,
+    not because she no longer sees its list (she does)."""
+    (readers / layout.member_list("hiring")).write_text("members = alice, bob:reads, carol:reads\n")
+    out = lambda: mcp(client, "alice", "search_tasks", list=REF, query="Call")
+    assert until(lambda: "counts as no one's" in out()), out()
+    assert "assigned to: carol (who only reads its space now: it counts as no one's)" in out(), out()
+
+
 def test_who_reads_its_space_leaves_its_filing_to_who_writes(client, readers):
     """The space's closed task from a month that ended, its file edited by
     hand: bob's own writes and the main space's go through and leave the

@@ -52,6 +52,8 @@ func (tl *Tools) mcpTaskText(t *wiki.Task, base string, user asker.Asker, lists 
 			who += " (the user)"
 		} else if !s.Assignable(t.Assignee) {
 			who += " (who can no longer be given tasks: it counts as no one's)"
+		} else if tl.wk.AssigneeGone(t) && slices.Contains(tl.wk.PlaceSeers(tl.wk.OwnerPlace(t.Owner)), t.Assignee) {
+			who += " (who only reads its space now: it counts as no one's)"
 		} else if tl.wk.AssigneeGone(t) {
 			who += " (who doesn't see its list anymore: it counts as no one's)"
 		}
