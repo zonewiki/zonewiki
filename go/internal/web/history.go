@@ -83,8 +83,9 @@ type revisionPageView struct {
 	view
 	Slug, Sha, RestoreSha, PageTitle, When string // RestoreSha: Sha's parent for a deletion
 	PageExists, Current                    bool
-	Past                                   bool // only its past is the user's (SeesPast): no Restore
-	Gone                                   bool // Sha took the page away, its log doesn't reach it: Restore is Deleted Pages' (DeletedVersion)
+	Past                                   bool   // only its past is the user's (SeesPast): no Restore
+	NoRestore                              string // why Restore isn't theirs (NoRestoreWhy): no Restore
+	Gone                                   bool   // Sha took the page away, its log doesn't reach it: Restore is Deleted Pages' (DeletedVersion)
 	Entries                                []wiki.GitEntry
 	I                                      int  // Sha's place in Entries, 0 if HasI is false
 	HasI                                   bool // Sha is in the page's log
@@ -259,7 +260,7 @@ func (sv *Server) revisionView(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	sv.page(w, rq, http.StatusOK, "history/revision.html", when+" — "+title, shell{}, &revisionPageView{Slug: slug, Sha: sha,
-		RestoreSha: restoreSha, Gone: gone, PageTitle: title, PageExists: pageExists, Past: past, Entries: entries,
+		RestoreSha: restoreSha, Gone: gone, PageTitle: title, PageExists: pageExists, Past: past, NoRestore: sv.wk.NoRestoreWhy(rq.User, slug), Entries: entries,
 		I: max(i, 0), HasI: i >= 0, Current: current, When: when, Back: back,
 		ArticleHTML: htmlOf(sv.renderMd(rq, mdtext.StripH1(content), RenderOpts{})), BreadcrumbHTML: bc})
 }

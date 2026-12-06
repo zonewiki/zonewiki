@@ -816,6 +816,23 @@ def test_who_reads_a_space_commits_none_of_its_files(client, git_wiki_dir, monke
     assert client.post("/api/commit-all", headers=HOST).get_json()["files"] == ["spaces/dev/_tasks/notes.txt"]
 
 
+def test_who_reads_a_space_is_offered_no_restore_of_its_deleted_pages(client, git_wiki_dir, monkeypatch):
+    """A page of the space deleted by carol, who writes there: Deleted
+    Pages and the page's last version offer her Restore; rita, who reads
+    the space alone, is told why not instead, and offered none."""
+    READER_PLACE.wiki(git_wiki_dir, monkeypatch)
+    sign_in(client, READER_PLACE, "carol")
+    assert client.post(f"/delete/{G.DIARY}", headers=HOST).status_code == 302
+    deleted = client.get("/page/_deleted", headers=HOST).data.decode()
+    assert f'action="/restore-deleted/{G.DIARY}/' in deleted
+    sign_in(client, READER_PLACE, "rita")
+    deleted = client.get("/page/_deleted", headers=HOST).data.decode()
+    assert G.DIARY in deleted and "/restore-deleted/" not in deleted
+    assert "you read it alone" in deleted
+    revision = re.search(rf'href="(/revision/{G.DIARY}/[0-9a-f]+)"', deleted)[1]
+    assert "Restore this version" not in client.get(revision, headers=HOST).data.decode()
+
+
 def test_the_probes_are_aimed_at_the_group():
     """A group's probes are made from the tables above: they still aim at something."""
     reads, writes, mcp_reads, mcp_writes = GROUPS_PLACE.reads, GROUPS_PLACE.writes, GROUPS_PLACE.mcp_reads, GROUPS_PLACE.mcp_writes

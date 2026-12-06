@@ -16,7 +16,7 @@
   {{- end}}</p>
   <div class="version-actions">
   {{- if .HasI}}<a href="{{url "diff" .Slug}}/{{.Sha}}" class="version-link">What this save changed</a>{{end -}}
-  {{- if not (or .Past (and .Current (eq .I 0) .HasI))}}<form method="post" action="{{if .Gone}}{{url "restore-deleted" .Slug}}/{{.Sha}}{{else}}{{url "restore" .Slug}}/{{.RestoreSha}}{{end}}" class="version-restore" data-confirm="Make this version the page again? The page as it is now stays in its history."><button type="submit" class="btn">Restore this version</button></form>{{end -}}
+  {{- if not (or .Past .NoRestore (and .Current (eq .I 0) .HasI))}}<form method="post" action="{{if .Gone}}{{url "restore-deleted" .Slug}}/{{.Sha}}{{else}}{{url "restore" .Slug}}/{{.RestoreSha}}{{end}}" class="version-restore" data-confirm="Make this version the page again? The page as it is now stays in its history."><button type="submit" class="btn">Restore this version</button></form>{{end -}}
   </div>
   {{- if .HasI}}{{template "version_nav" (dict "slug" .Slug "entries" .Entries "i" .I "current" .Current "kind" "revision")}}{{end}}
 </div>
