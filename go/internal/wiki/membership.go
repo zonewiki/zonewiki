@@ -1010,7 +1010,7 @@ func (wk *Wiki) WritersSaid(user Asker) map[string]WritersOf {
 				readers = append(readers, name)
 			}
 		}
-		w := WritersOf{Names: slices.Clone(people.writers)}
+		w := WritersOf{Names: append([]string{}, people.writers...)} // [], never null
 		if len(readers) < len(people.writers) {
 			w = WritersOf{Names: readers, Readers: true}
 		}
