@@ -79,6 +79,7 @@ func setupExempt(r *http.Request) bool {
 type setupView struct {
 	view
 	Username, Error string
+	Restart         string // the first user is saved, and taken at Zonewiki's next start (UsersAwaitStart): this, not the form
 	ConfigName      string
 	Asked           bool // Zonewiki waits for a login (needsSetup); false: set on purpose, from the menu
 	HasToken        bool // the wiki has an MCP token, which a first user ends
@@ -98,7 +99,9 @@ func (sv *Server) setupRoute(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	v := &setupView{ConfigName: wiki.ConfigName(), Asked: sv.needsSetup(s), HasToken: s.MCPToken != "" || s.MCPReadToken != ""}
-	if r.Method == http.MethodPost {
+	if sv.wk.UsersAwaitStart() {
+		v.Restart = "Saved: " + sv.wk.SettingsError()
+	} else if r.Method == http.MethodPost {
 		name := strings.ToLower(strings.TrimSpace(r.PostFormValue("username")))
 		password := r.PostFormValue("password")
 		v.Username = name
@@ -141,8 +144,11 @@ func (sv *Server) setupRoute(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			var refused *wiki.SettingsRefused
-			if errors.As(err, &refused) {
-				v.Error = refused.Error() // taken back, or kept for the next start (AtStart): the form says why
+			if errors.As(err, &refused) && refused.AtStart() {
+				v.Restart = "Saved: " + sv.wk.SettingsError() // kept for the next start
+				break
+			} else if errors.As(err, &refused) {
+				v.Error = refused.Error() // taken back: the form says why
 				break
 			}
 			if err != nil {

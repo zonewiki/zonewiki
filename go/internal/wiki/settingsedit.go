@@ -319,6 +319,12 @@ func (e *SettingsRefused) Error() string {
 	return "not changed: " + e.err.Error()
 }
 
+// UsersAwaitStart: the settings file's last change brought the first
+// users, who wait for Zonewiki's next start (errUsersAtStart).
+func (wk *Wiki) UsersAwaitStart() bool {
+	return strings.Contains(wk.SettingsError(), errUsersAtStart.Error())
+}
+
 // AtStart: the change brought the wiki its first users, who are kept in
 // the settings file and taken at Zonewiki's next start (errUsersAtStart).
 func (e *SettingsRefused) AtStart() bool { return errors.Is(e.err, errUsersAtStart) }

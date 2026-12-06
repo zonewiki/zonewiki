@@ -103,7 +103,10 @@ class TestSettingTheLogin:
         the wiki stays as it was, the form in front of everything."""
         write_page(fresh, "private/bob/diary", "# Diary\n")
         resp = client.post("/setup", data={**FORM, "username": "alice"}, headers=HOST)
-        assert "restart Zonewiki" in resp.get_data(as_text=True)
+        body = resp.get_data(as_text=True)
+        assert resp.status_code == 200 and "restart Zonewiki" in body and 'name="password"' not in body
+        body = client.get("/setup", headers=HOST).get_data(as_text=True)   # a refresh: the notice, not the form
+        assert "restart Zonewiki" in body and 'name="password"' not in body
         assert "[user alice]" in config(fresh) and "role = admin" in config(fresh)
         health = client.get("/api/health", headers=HOST)
         assert health.status_code == 503 and "restart Zonewiki" in health.get_json()["error"]
