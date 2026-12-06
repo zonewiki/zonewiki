@@ -10,9 +10,9 @@
 // has), and what a connection was given less is applied in it and nowhere
 // else. Everything that asks who sees a place, whose it is, which places
 // are an asker's and who a place's people are is built on it: Sees, Own,
-// Theirs, hasPrivate, LacksPrivate, SpacePlaces, SpacesFor, taskSpaces,
-// PlaceSeers, losers, ListMembers. Within is the other question, about
-// every reader a place has or comes to have.
+// Theirs, hasPrivate, LacksPrivate, SpacePlaces, SpacesFor, SpacesWritten,
+// taskSpaces, PlaceSeers, losers, ListMembers. Within is the other
+// question, about every reader a place has or comes to have.
 //
 // Who is in a group is the settings' fact about people (MemberOf, GroupsOf,
 // groupIn, GroupMembers), which knows no connection: among the access code
@@ -646,6 +646,20 @@ func (wk *Wiki) SpacesFor(user Asker) []string {
 		out = append(out, p.Name)
 	}
 	return out
+}
+
+// SpacesWritten: where user writes, for what offers places to put or move
+// something in (a form's For, a list's Who sees it…): whether the main
+// space, and the made spaces of SpacesFor they write in (Place.Writes),
+// by their names; never one they read alone, whose writes are refused.
+func (wk *Wiki) SpacesWritten(user Asker) (main bool, made []string) {
+	for _, p := range wk.SpacePlaces(user) {
+		if p.Writes(wk, user) {
+			made = append(made, p.Name)
+		}
+	}
+	m := Everyone()
+	return m.Sees(wk, user) && m.Writes(wk, user), made
 }
 
 // taskSpaces: the made spaces whose lists and tasks user reads and writes

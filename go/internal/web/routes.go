@@ -37,16 +37,15 @@ func (sv *Server) pageRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /edit/{slug...}", sv.writesPages(sv.savePage))
 	mux.HandleFunc("POST /api/save/{slug...}", sv.writesPages(sv.apiSave))
 	mux.HandleFunc("GET /new", func(w http.ResponseWriter, r *http.Request) {
-		// The groups whose folder the page can go into: those the user
-		// writes in (a viewer makes no page).
-		user := userOf(r)
-		groups := slices.DeleteFunc(sv.wk.SpacesFor(user), func(g string) bool { return !sv.wk.PlaceOf(wiki.GroupHomeSlug(g)).Writes(sv.wk, user) })
+		// The spaces the page can go into: those the user writes in (a
+		// viewer makes no page).
+		main, groups := sv.wk.SpacesWritten(userOf(r))
 		// for: where the page starts (for=private, for=group:<name>).
 		who := r.URL.Query().Get("for")
 		if g, ok := strings.CutPrefix(who, "group:"); who != "private" && !(ok && slices.Contains(groups, g)) {
 			who = ""
 		}
-		sv.page(w, sv.newReq(r), http.StatusOK, "new.html", "New Page", shell{}, &newPageView{Groups: groups, For: who})
+		sv.page(w, sv.newReq(r), http.StatusOK, "new.html", "New Page", shell{}, &newPageView{Main: main, Groups: groups, For: who})
 	})
 	mux.HandleFunc("POST /new", sv.writesPages(sv.createPage))
 	mux.HandleFunc("POST /link-new", sv.writesPages(sv.linkNew))
@@ -844,6 +843,7 @@ func (sv *Server) keepLeftDraft(r *http.Request, s *wiki.EditorSave) {
 // new page can be made in.
 type newPageView struct {
 	view
+	Main   bool // the user writes in the main space
 	Groups []string
 	For    string // what For starts at: "", "private", "group:<name>"
 }
@@ -1232,8 +1232,7 @@ func (sv *Server) tasksPageViewOf(rq *wiki.Req, q url.Values, c tasksCase) *task
 	v := &tasksPageView{Heading: c.heading, Missing: c.missing,
 		Menu: !rq.Sharing && (c.missing == "" || sv.wk.MayWriteTasks(rq.Who()) == nil), Write: sv.wk.MayWriteTasks(rq.Who()) == nil, Users: sv.wk.PrivateFolder(rq.User) != "",
 		Mine: c.mine, MineAssigns: c.mine && sv.wk.MineAssigns(rq.Who()), Inbox: c.inbox, InboxPrivate: c.inbox && !sv.wk.InboxOwner(rq.Who()).Shared(),
-		Groups: sv.wk.SpacesFor(rq.Who()), NewListName: q.Get("newlist_name"),
-		Places: places, More: more, TasksHTML: htmlOf(tasksHTML), LinkSections: c.sections,
+		NewListName: q.Get("newlist_name"), Places: places, More: more, TasksHTML: htmlOf(tasksHTML), LinkSections: c.sections,
 		BreadcrumbHTML: sv.breadcrumb(rq, c.crumbs, c.key, true, c.title, c.chip)}
 	// New list…'s For: the spaces the user may make a list in, starting with
 	// the view's (a list's space; else the main space). Back from a refusal,
@@ -1241,6 +1240,7 @@ func (sv *Server) tasksPageViewOf(rq *wiki.Req, q url.Values, c tasksCase) *task
 	// again here, of a place its select offers (and then has chosen); a link
 	// may open it on a space (?newlist_for=@dev).
 	v.NewListPlaces = sv.newListPlaces(rq.Who())
+	v.Main, v.Groups = sv.wk.SpacesWritten(rq.Who())
 	view := ""
 	if c.list != nil {
 		view = listFor(*c.list)
@@ -1339,10 +1339,10 @@ func (sv *Server) listMenuOf(rq *wiki.Req, q url.Values, v *tasksPageView, list 
 		general, v.DeleteToGeneral = sv.wk.GeneralFor(list.Owner)
 		v.DeleteGeneral = general.Ref
 	}
-	// Where its tasks can go when it is deleted: the other lists, a
-	// private list's own kind first, then those of its own place.
+	// Where its tasks can go when it is deleted: the other lists the user
+	// writes, a private list's own kind first, then those of its own place.
 	for _, ref := range wiki.SortedKeys(rq.TaskLists(sv.wk)) {
-		if o := rq.TaskLists(sv.wk)[ref]; o.Ref != list.Ref && (list.Private() || !o.Private()) &&
+		if o := rq.TaskLists(sv.wk)[ref]; o.Ref != list.Ref && (list.Private() || !o.Private()) && sv.wk.CanWriteList(rq.Who(), o) &&
 			!(v.DeleteToGeneral && o.Owner == list.Owner && o.Name == wiki.GeneralListName) {
 			v.MoveTo = append(v.MoveTo, o)
 		}
@@ -1797,12 +1797,14 @@ type tasksPageView struct {
 	Menu, Write, Users              bool
 	Manage                          bool // the list is the user's to rename, delete and set (CanManageList)
 	// Who sees it… (a shared or group's list's, for its owners): why the
-	// dialog came back; Members: a group's list's members by name; Groups:
-	// the groups the user is in, the places a For offers besides everyone.
+	// dialog came back; Members: a group's list's members by name; Main
+	// and Groups: whether the main space and which made spaces a For
+	// offers, those the user writes in (SpacesWritten).
 	ForError                  string
 	ForValue                  string // what its For starts with: the list's place, or the one the dialog came back with
 	ForConfirm                string // the yes to its question the form sends (wiki.ConfirmValue): Save again goes on
 	Members, Groups           []string
+	Main                      bool
 	Mine, MineAssigns         bool
 	NewListName, NewListError string
 	NewListFor                string      // what New list…'s For starts with ("group:dev"): the view's space, or what the dialog came back with

@@ -468,13 +468,10 @@ func TestMembershipIsAskedInOnePlace(t *testing.T) {
 		"internal/wiki/users.go Settings.MemberOf":     1, // the same
 	}
 	names := map[string]int{
-		"internal/web/importsweb.go Server.showImport":  1, // Import pages' form: the groups it offers
-		"internal/web/oauth.go Server.reachableSpaces":  1, // the spaces a connection can be given: a grant keeps their names
-		"internal/web/routes.go Server.pageRoutes":      1, // New page's form: the groups it offers
-		"internal/web/routes.go Server.tasksPageViewOf": 1, // New list…'s form: the groups it offers
-		"internal/wiki/tell.go Tellables":               1, // Tell…'s menu names the groups
-		"internal/web/views.go Server.moduleLinks":      1, // the Groups module's link and its tip
-		"internal/web/views.go Server.page":             1, // every page's layout: search's Where menu
+		"internal/web/oauth.go Server.reachableSpaces": 1, // the spaces a connection can be given: a grant keeps their names
+		"internal/wiki/tell.go Tellables":              1, // Tell…'s menu names the groups
+		"internal/web/views.go Server.moduleLinks":     1, // the Groups module's link and its tip
+		"internal/web/views.go Server.page":            1, // every page's layout: search's Where menu
 	}
 	s := readSource(t)
 	found := s.outside(membershipFile, func(n ast.Node) bool {

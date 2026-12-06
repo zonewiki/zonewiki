@@ -38,10 +38,13 @@
 <form class="new-page-form import-form" method="post" action="/import" enctype="multipart/form-data">
   <label for="import-folder">Folder</label>
   <input type="text" id="import-folder" name="folder" value="{{.Folder}}" placeholder="Named after the zip, e.g. my-vault">
-  {{- if and .Shell.User .Groups}}
+  {{- if and .Shell.User (or .Groups (not .Main))}}
+  {{- /* Among the spaces the user writes in. */}}
   <label for="import-for">For</label>
   <select id="import-for" name="for">
+    {{- if .Main}}
     <option value="">{{.Shell.MainLabel}}: its members see them</option>
+    {{- end}}
     {{- range .Groups}}
     <option value="group:{{.}}"{{if eq $.For (print "group:" .)}} selected{{end}}>{{index $.Shell.SpaceLabels .}}: its members see them (in spaces/{{.}}/)</option>
     {{- end}}

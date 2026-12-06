@@ -181,7 +181,8 @@ func (wk *Wiki) GroupOffered(user Asker, who string) (group, folder string, ok b
 // (?from=group:<name>) that would be shared: the slug in that folder a link
 // could name instead (the editor's note says so), and the group it would be
 // for ("" for the user's own). "" when there is nothing to offer (not from
-// such a page, no users, the page isn't a shared one, or that page exists).
+// such a page, no users, the page isn't a shared one, that page exists, or
+// the user doesn't write there: a space they read alone).
 func (wk *Wiki) SharedNewOffer(user Asker, slug, from string) (target, group string) {
 	folder := ""
 	if g, at, ok := wk.GroupOffered(user, from); ok {
@@ -193,7 +194,7 @@ func (wk *Wiki) SharedNewOffer(user Asker, slug, from string) (target, group str
 		return "", ""
 	}
 	target = folder + "/" + slug
-	if p := wk.SafePath(target); p == "" || Exists(p) {
+	if p := wk.SafePath(target); p == "" || Exists(p) || !wk.CanWrite(user, target) {
 		return "", ""
 	}
 	return target, group

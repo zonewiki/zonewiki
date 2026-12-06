@@ -29,7 +29,7 @@ A file name starting with `_` (`_notes`, `a/_notes`) is still a page.
 | POST   | `/api/save/<slug>`    | Write page content to disk silently (no git commit, no redirect); used by auto-save; its answers below |
 | POST   | `/api/toggle-checkbox/<slug>` | Toggle the Nth checkbox in a page (`idx` param, with its line's `key`); see Ticking a checkbox, below |
 | POST   | `/api/preview`        | Render posted markdown to HTML (for live editor preview); `?page=` the page being edited (your own private page: its links to new shared pages are marked) |
-| GET    | `/new`                | A form for a new page's name and, with users, whom it is for (`for=group:<name>` or `for=private`: where For starts); no page links to it: a page is made from a link to it, and this is the way without JavaScript |
+| GET    | `/new`                | A form for a new page's name and, with users, whom it is for, of the spaces you write in (`SpacesWritten`: the main space and a space you only read aren't offered; `for=group:<name>` or `for=private`: where For starts); no page links to it: a page is made from a link to it, and this is the way without JavaScript |
 | POST   | `/new`                | Create `<slug>.md` (its title the name typed: one with a line break is a 400, `TitleRefused`) and redirect to it; `private=1` or `for=private` (with users): in your private folder; `for=group:<name>`: in the folder of a group you are in |
 | POST   | `/link-new`           | A new page a link on a private page or a group's asks for, made in that folder instead of shared (`LinkNewOp`); see below |
 | POST   | `/example-pages`      | Add example pages, from the Getting started panel: the tour's pages and the home page's line to them in one commit, then the tour (Getting started, below) |
@@ -136,7 +136,7 @@ Version history is in `docs/spec/rendering.md`.
 
 | Method | Path                  | Description                                     |
 |--------|-----------------------|-------------------------------------------------|
-| GET    | `/import`             | The form: a zip, the folder its pages go into, and whom they are for (`for=private`, `for=group:<name>` or `private=1`: where For starts, as for `/new`) |
+| GET    | `/import`             | The form: a zip, the folder its pages go into, and whom they are for, of the spaces you write in, as for `/new` (`for=private`, `for=group:<name>` or `private=1`: where For starts, as for `/new`) |
 | POST   | `/import`             | The upload (multipart: `file`, `folder`, `for` or `private`): unpacked to wait, and answered with the report and Import and Cancel; a refusal answers the form again with why |
 | POST   | `/import/apply`       | Import (`id`): the waiting import written, in one commit; 303 to the folder's index page |
 | POST   | `/import/cancel`      | Cancel (`id`): the waiting import removed; 303 to `/import` |

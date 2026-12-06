@@ -32,7 +32,8 @@ func (sv *Server) importRoutes(mux *http.ServeMux) {
 // importView: /import (import.html): the form, or an upload's report.
 type importView struct {
 	view
-	Groups         []string // the groups the user is in, whose folders the pages can go into
+	Main           bool     // the user writes in the main space
+	Groups         []string // the spaces the user writes in, whose folders the pages can go into
 	For            string   // what For says: "", "private", "group:<name>"
 	Folder         string   // the folder typed
 	Error          string
@@ -59,7 +60,7 @@ type importSection struct {
 // showImport renders /import: v's form or report, its error with status.
 func (sv *Server) showImport(w http.ResponseWriter, rq *wiki.Req, status int, v *importView) {
 	if v.Report == nil {
-		v.Groups = sv.wk.SpacesFor(rq.User)
+		v.Main, v.Groups = sv.wk.SpacesWritten(rq.User)
 	}
 	v.MaxUpload = wiki.FormatSize(sv.wk.Settings().UploadLimit())
 	v.BreadcrumbHTML = sv.breadcrumb(rq, []wiki.Crumb{{Label: "Import pages", Href: ""}}, "/import", false, "Import pages", "")

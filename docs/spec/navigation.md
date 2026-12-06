@@ -617,10 +617,10 @@ No filter when there are no notes.
 
 #### The dialog
 
-The dialog asks for a **folder** (a `<datalist>` of the existing ones, `pageFolders()`),
+The dialog asks for a **folder** (a `<datalist>` of the existing ones where you may put a page, `FolderChoices`: none of a space you only read),
 the **name** (pre-filled with the note's title, not its timestamped slug; a `/` in it is a hyphen) and whether to **keep the date** (`YYYY-MM-DD_` in front of the name, as in `conversations/2026-07-08_…`),
 and previews the slug (`promotedSlug` in `js/pagemenu.js` mirrors `mdtext.PromotedSlug()`, its `toSlug` mirrors `mdtext.ToSlug`).
-The page fields of both dialogs (this and Append to page) suggest from one `<datalist id="wiki-pages">` (`WikiPages` from `pageMenu`: every page but notes) and take a slug, `/page/<slug>` or a name (`PageFromInput`).
+The page fields of both dialogs (this and Append to page) suggest from one `<datalist id="wiki-pages">` (`WikiPages` from `pageMenu`: every page but notes that you may change, none of a space you only read) and take a slug, `/page/<slug>` or a name (`PageFromInput`).
 An empty name, a taken one or one that would still be a quicknote name goes back to the note with the name alone (`?promote_to=…&promote_link=…`) and the dialog open, the refusal said again by the server from that name (`promoteAsk`): no words of a request are shown in it.
 
 #### Link from

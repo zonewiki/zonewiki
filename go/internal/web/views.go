@@ -870,7 +870,7 @@ type pageMenuView struct {
 	AppendError             string // a refused Append to page, said again from AppendPage and AppendHeading (appendAsk)
 	AppendPage              string // the page typed the dialog came back with
 	AppendHeading           string
-	WikiPages               []wiki.PageRef // the pages a note can be linked from or appended to
+	WikiPages               []wiki.PageRef // the pages a note can be linked from or appended to: those the user writes
 }
 
 // toldOf: who Tell… told, as the page says it back (js/pagemenu.js): the
@@ -921,7 +921,7 @@ func (sv *Server) pageMenu(rq *wiki.Req, slug, title string, q url.Values) *page
 	if m.Quicknote {
 		var pages []wiki.PageRef
 		for _, p := range rq.PageFiles(sv.wk) {
-			if !sv.wk.IsQuicknote(p.Slug) && !sv.wk.HiddenPage(rq, p.Slug) {
+			if !sv.wk.IsQuicknote(p.Slug) && !sv.wk.HiddenPage(rq, p.Slug) && sv.wk.CanWrite(rq.Who(), p.Slug) {
 				t, _ := sv.wk.PageMeta(p.Path, p.Slug)
 				pages = append(pages, wiki.PageRef{Slug: p.Slug, Title: t})
 			}

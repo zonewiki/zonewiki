@@ -1258,7 +1258,8 @@ func (wk *Wiki) listsKept(text, slug, newSlug string) string {
 // user's private folder and their groups' the place's name ("👥 dev").
 type FolderChoice struct{ Path, Label string }
 
-// FolderChoices: pageFolders, with the user's own places first and named:
+// FolderChoices: pageFolders where the user may put a page (CanWrite: not
+// a space they read alone), with the user's own places first and named:
 // their private folder and the folders of their groups, then what is in
 // them, then the wiki's folders, each A–Z. What is typed and saved is the
 // path all the same.
@@ -1267,6 +1268,7 @@ func (wk *Wiki) FolderChoices(rq *Req) []FolderChoice {
 	for _, f := range wk.pageFolders(rq) {
 		p := wk.PlaceOf(f + "/x")
 		switch {
+		case !wk.CanWrite(rq.Who(), f+"/x"):
 		case f == p.Folder() && (p.Own(wk, rq.Who()) || p.ForMembers()):
 			own = append(own, FolderChoice{f, folderLabel(p, f)})
 		case p.Shared():

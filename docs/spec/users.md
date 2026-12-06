@@ -1679,9 +1679,9 @@ A move between two places is by whoever writes in both, asked first (`checkReade
 Not within the group, and not into a group that includes it.
 To the others the link is its words.
 
-**A new page from a group's page** (`NewFrom`, `SharedNewOffer`): a link there to a page that doesn't exist and would be shared is marked 🌐 ("Creates a shared page") and carries `?from=group:<name>`; the editor it opens says **🌐 This new page is shared …**, with **Make it a page of @dev** (the link is pointed at `spaces/dev/<name>` and the editor opens for that page) and **Keep shared**, as from a private page.
+**A new page from a group's page** (`NewFrom`, `SharedNewOffer`): a link there to a page that doesn't exist and would be shared is marked 🌐 ("Creates a shared page") and carries `?from=group:<name>`; the editor it opens says **🌐 This new page is shared …**, with **Make it a page of @dev** (the link is pointed at `spaces/dev/<name>` and the editor opens for that page) and **Keep shared**, as from a private page; to who reads the space alone the editor offers neither, as its page couldn't be made there.
 **`[[` completion** on a group's page offers a new page in the group's folder first ("New page for @dev: …"), and of the pages there are those every reader of the page sees: the shared ones and that group's, not your private ones nor another group's; on a shared page nothing of a group's (`js/completion.js`).
-**`/new`** (the form without JavaScript) asks someone in a group whom the page is **For**: everyone, one of their groups, only them (`for=group:<name>`, `for=private`; `createPage`); someone in no group has the Private box, as before.
+**`/new`** (the form without JavaScript) asks someone in a group whom the page is **For**: everyone, one of their groups, only them (`for=group:<name>`, `for=private`; `createPage`), each where they write (`SpacesWritten`: not a space, nor the main space, they only read); someone in no group has the Private box, as before.
 
 ### A group's uploads
 
