@@ -125,19 +125,18 @@ func servePacked(w http.ResponseWriter, r *http.Request, files fs.FS, name strin
 	if err != nil || st.IsDir() {
 		return false
 	}
-	packed, err := readCapped(f)
-	if err != nil {
+	content, err := readCapped(f)
+	if err == nil && !acceptsGzip(r) {
+		content, err = gunzip(content)
+	} else if err == nil {
+		w.Header().Set("Content-Encoding", "gzip")
+	}
+	if err != nil { // not kept a day: the next request may find it mended
+		w.Header().Del("Cache-Control")
 		http.Error(w, "unreadable", http.StatusInternalServerError)
 		return true
 	}
 	w.Header().Set("Content-Type", mime.TypeByExtension(filepath.Ext(name)))
-	content := packed
-	if acceptsGzip(r) {
-		w.Header().Set("Content-Encoding", "gzip")
-	} else if content, err = gunzip(packed); err != nil {
-		http.Error(w, "unreadable", http.StatusInternalServerError)
-		return true
-	}
 	http.ServeContent(w, r, name, wiki.ModTime(st), bytes.NewReader(content))
 	return true
 }

@@ -285,8 +285,9 @@ func TestServesAPackedVendorBundle(t *testing.T) {
 	if head.StatusCode != 200 || head.ContentLength != int64(len(plain)) {
 		t.Errorf("HEAD: %d, %d bytes", head.StatusCode, head.ContentLength)
 	}
-	if resp, body := fetch(t, srv, "/public/vendor/lib/bad.js"); resp.StatusCode == 200 {
-		t.Errorf("broken: 200, %d bytes", len(body))
+	// Nor kept a day: the next request may find it mended.
+	if resp, body := fetch(t, srv, "/public/vendor/lib/bad.js"); resp.StatusCode == 200 || resp.Header.Get("Cache-Control") != "" {
+		t.Errorf("broken: %d, %d bytes, Cache-Control %q", resp.StatusCode, len(body), resp.Header.Get("Cache-Control"))
 	}
 	for _, p := range []string{path + ".gz", "/public/vendor/lib/nope.js", "/public/vendor/lib/x.css"} {
 		if resp, _ := fetch(t, srv, p, "Accept-Encoding", "gzip"); resp.StatusCode != http.StatusNotFound {
