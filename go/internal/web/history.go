@@ -163,13 +163,8 @@ func (sv *Server) historyView(w http.ResponseWriter, r *http.Request) {
 		text, _ := wiki.ReadText(path)
 		title = mdtext.PageTitle(text, slug)
 	}
-	entries, err := sv.wk.PageLog(rq.User, path)
-	if err != nil {
-		serverError(w, r, err)
-		return
-	}
-	if len(entries) == 0 && !pageExists {
-		http.NotFound(w, r)
+	entries, ok := sv.historyOf(w, r, rq.User, path, pageExists)
+	if !ok {
 		return
 	}
 	current := pageExists && sv.wk.IsCurrent(path, entries)
@@ -190,18 +185,35 @@ func (sv *Server) historyView(w http.ResponseWriter, r *http.Request) {
 		BreadcrumbHTML: bc})
 }
 
+// historyOf: the page's versions as user sees them (PageLog); answered
+// (500 where git couldn't give them, 404 for none of a page not there).
+func (sv *Server) historyOf(w http.ResponseWriter, r *http.Request, user wiki.Asker, path string, pageExists bool) ([]wiki.GitEntry, bool) {
+	entries, err := sv.wk.PageLog(user, path)
+	switch {
+	case err != nil:
+		serverError(w, r, err)
+	case len(entries) == 0 && !pageExists:
+		http.NotFound(w, r)
+	default:
+		return entries, true
+	}
+	return nil, false
+}
+
 // versionArg: the page and the version a /revision/ or /diff/ URL names,
-// and the page's file; answered (404, 400, the hidden page) when there are none.
+// the page's file and its versions as the asker sees them (PageLog: only
+// a version of them is read); answered (404, 400, the hidden page, 500
+// where git couldn't give them) when there are none.
 // past: only its past is the user's (refusePast), so the page is read as
 // one that isn't there.
-func (sv *Server) versionArg(w http.ResponseWriter, r *http.Request, rq *wiki.Req) (slug, sha, path string, past, ok bool) {
+func (sv *Server) versionArg(w http.ResponseWriter, r *http.Request, rq *wiki.Req) (slug, sha, path string, entries []wiki.GitEntry, past, ok bool) {
 	slug, sha, ok = slugAndSha(r.PathValue("rest"))
 	if !ok {
 		http.NotFound(w, r)
-		return "", "", "", false, false
+		return "", "", "", nil, false, false
 	}
 	if refuseName(w, slug) {
-		return "", "", "", false, false
+		return "", "", "", nil, false, false
 	}
 	past, refused := sv.refusePast(w, r, rq, slug)
 	switch {
@@ -211,24 +223,23 @@ func (sv *Server) versionArg(w http.ResponseWriter, r *http.Request, rq *wiki.Re
 	default:
 		if path = sv.wk.SafePath(slug); !wiki.ShaRE.MatchString(sha) || path == "" {
 			badRequestPage(w)
-			return "", "", "", false, false
+			return "", "", "", nil, false, false
 		}
-		return slug, sha, path, past, true
+		entries, err := sv.wk.PageLog(rq.User, path)
+		if err == nil {
+			return slug, sha, path, entries, past, true
+		}
+		serverError(w, r, err)
 	}
-	return "", "", "", false, false
+	return "", "", "", nil, false, false
 }
 
 func (sv *Server) revisionView(w http.ResponseWriter, r *http.Request) {
 	rq := sv.newReq(r)
-	slug, sha, path, past, ok := sv.versionArg(w, r, rq)
-	if !ok {
-		return
-	}
 	// Only a version of the page's log is read (VersionText): one from
 	// before it came into its space answers as one it never had.
-	entries, err := sv.wk.PageLog(rq.User, path)
-	if err != nil {
-		serverError(w, r, err)
+	slug, sha, path, entries, past, ok := sv.versionArg(w, r, rq)
+	if !ok {
 		return
 	}
 	i := wiki.VersionIndex(entries, sha)
@@ -277,13 +288,8 @@ func (sv *Server) revisionView(w http.ResponseWriter, r *http.Request) {
 
 func (sv *Server) diffView(w http.ResponseWriter, r *http.Request) {
 	rq := sv.newReq(r)
-	slug, sha, path, past, ok := sv.versionArg(w, r, rq)
+	slug, sha, path, entries, past, ok := sv.versionArg(w, r, rq)
 	if !ok {
-		return
-	}
-	entries, err := sv.wk.PageLog(rq.User, path)
-	if err != nil {
-		serverError(w, r, err)
 		return
 	}
 	i := wiki.VersionIndex(entries, sha)

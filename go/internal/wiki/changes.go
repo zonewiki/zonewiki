@@ -271,16 +271,7 @@ func (wk *Wiki) changesSeen(past *pastSeer, of ChangesOf, limit int) ([]LogEntry
 		}
 		return !wk.IsNoshare(slug)
 	}
-	see := shown
-	keep := func(e LogEntry) bool {
-		// Who made it through what and its source, as commitSaid tells
-		// them: none of a commit they don't see all of.
-		if (of.Assistant || of.Via != "" || of.Outside) && !seesWhole(past, e.Sha, e.all()) {
-			e.CommitMark = CommitMark{}
-		}
-		return of.takes(e.Author, e.CommitMark) &&
-			!(of.Sharing && (e.Hidden > 0 || slices.ContainsFunc(e.Outside, func(c FileChange) bool { return !shown(e.Sha, c.Path) })))
-	}
+	see, keep := shown, changesKept(past, of, shown)
 	var paths []string
 	if of.Under != "" {
 		paths = []string{of.Under + "/"}
@@ -345,6 +336,20 @@ func (wk *Wiki) changesSeen(past *pastSeer, of ChangesOf, limit int) ([]LogEntry
 		}
 	}
 	return entries, nil
+}
+
+// changesKept: whether changesSeen lists a commit (GitLogAll's keep) to
+// the reader of past, of the files it sees (shown): as of filters it.
+func changesKept(past *pastSeer, of ChangesOf, shown func(sha, path string) bool) func(LogEntry) bool {
+	return func(e LogEntry) bool {
+		// Who made it through what and its source, as commitSaid tells
+		// them: none of a commit they don't see all of.
+		if (of.Assistant || of.Via != "" || of.Outside) && !seesWhole(past, e.Sha, e.all()) {
+			e.CommitMark = CommitMark{}
+		}
+		return of.takes(e.Author, e.CommitMark) &&
+			!(of.Sharing && (e.Hidden > 0 || slices.ContainsFunc(e.Outside, func(c FileChange) bool { return !shown(e.Sha, c.Path) })))
+	}
 }
 
 // ownStateCommit: e is Zonewiki's commit that took its own files in .zone/

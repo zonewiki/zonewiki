@@ -1338,15 +1338,7 @@ func (wk *Wiki) GitLogAll(since string, paths []string, limit int, see func(sha,
 	asked := PathsOf(paths)
 	var entries []LogEntry
 	for skip := 0; len(entries) < limit; skip, batch = skip+batch, 2*batch {
-		args := []string{"log", "-z", "-n", strconv.Itoa(batch), "--skip", strconv.Itoa(skip), "--name-status", "--no-renames",
-			"--date=format-local:%Y-%m-%d %H:%M", "--format=\x1e%H\x1f%ad\x1f%ar\x1f%an\x1f%ct\x1f" + markFormat + "\x1f" + tasksFormat + "\x1f%s"}
-		if since != "" {
-			args = append(args, "--since="+since+" 00:00")
-		}
-		if len(paths) > 0 {
-			args = append(append(args, "--full-diff", "--"), paths...)
-		}
-		r := wk.RunGit(args...)
+		r := wk.RunGit(logAllArgs(since, paths, batch, skip)...)
 		if err := wk.logError(r, "wiki's log"); err != nil {
 			return nil, err
 		}
@@ -1385,6 +1377,20 @@ func (wk *Wiki) GitLogAll(since string, paths []string, limit int, see func(sha,
 		}
 	}
 	return entries[:min(limit, len(entries))], nil
+}
+
+// logAllArgs: GitLogAll's git log of batch commits after skip, since
+// that day ("": all) of paths (none: all).
+func logAllArgs(since string, paths []string, batch, skip int) []string {
+	args := []string{"log", "-z", "-n", strconv.Itoa(batch), "--skip", strconv.Itoa(skip), "--name-status", "--no-renames",
+		"--date=format-local:%Y-%m-%d %H:%M", "--format=\x1e%H\x1f%ad\x1f%ar\x1f%an\x1f%ct\x1f" + markFormat + "\x1f" + tasksFormat + "\x1f%s"}
+	if since != "" {
+		args = append(args, "--since="+since+" 00:00")
+	}
+	if len(paths) > 0 {
+		args = append(append(args, "--full-diff", "--"), paths...)
+	}
+	return args
 }
 
 // pathSet: the paths of a log (GitLogAll) to hold a commit's files against,

@@ -26,6 +26,15 @@ const (
 
 var dayRE = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}$`)
 
+// changesLimit: how many changes the list's n asks for, within what it
+// shows at most; changesShown where it asks for none.
+func changesLimit(n string) int {
+	if n, err := strconv.Atoi(n); err == nil {
+		return min(max(n, 1), changesMost)
+	}
+	return changesShown
+}
+
 // changesView: the page /changes. Its filters are the query: user, under,
 // since, assistant=1, via, outside=1, watched=1; n how many to show.
 func (sv *Server) changesView(w http.ResponseWriter, r *http.Request) {
@@ -46,10 +55,7 @@ func (sv *Server) changesView(w http.ResponseWriter, r *http.Request) {
 	if !slices.Contains(users, of.By) {
 		of.By = "" // no user's name: all of them (and a wiki without users has none)
 	}
-	limit := changesShown
-	if n, err := strconv.Atoi(q.Get("n")); err == nil {
-		limit = min(max(n, 1), changesMost)
-	}
+	limit := changesLimit(q.Get("n"))
 	entries, err := sv.wk.WikiChanges(rq.User, of, limit)
 	if err != nil {
 		serverError(w, r, err)

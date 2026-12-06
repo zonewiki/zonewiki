@@ -385,12 +385,9 @@ func (tl *Tools) history(args jsonobj.Obj, base string, user asker.Asker) (strin
 		}
 	}
 	path := tl.wk.SafePath(slug)
-	entries, err := tl.wk.PageLog(user, path)
+	entries, err := tl.pageLog(user, path, raw)
 	if err != nil {
-		return "", historyErr(err)
-	}
-	if len(entries) == 0 {
-		return "", ToolErr("No history for " + strconv.Quote(raw) + ". Use list_pages to find its slug.")
+		return "", err
 	}
 	if version != "" {
 		return tl.pageChange(slug, path, entries, version)
@@ -466,16 +463,25 @@ func (tl *Tools) pageChange(slug, path string, entries []wiki.GitEntry, version 
 	return slug + ", version " + mdtext.RunePrefix(e.Sha, 7) + " of " + e.Time + ": " + e.Msg + "\n\n" + diff, nil
 }
 
-// recentChanges: the wiki's latest commits of, as user sees them
-// (WikiChanges, Changes' filters), after the files with changes not
-// committed yet.
-func (tl *Tools) recentChanges(of wiki.ChangesOf, limit int, user asker.Asker) (string, error) {
-	since, under := of.Since, of.Under
-	entries, err := tl.wk.WikiChanges(user, of, limit)
-	if err != nil {
-		return "", historyErr(err)
+// pageLog: the versions of the page at path as user sees them (PageLog),
+// at least one; a tool error where git couldn't give them or there are
+// none (raw: the page as the model named it).
+func (tl *Tools) pageLog(user asker.Asker, path, raw string) ([]wiki.GitEntry, error) {
+	entries, err := tl.wk.PageLog(user, path)
+	switch {
+	case err != nil:
+		return nil, historyErr(err)
+	case len(entries) == 0:
+		return nil, ToolErr("No history for " + strconv.Quote(raw) + ". Use list_pages to find its slug.")
 	}
-	var out, pending []string
+	return entries, nil
+}
+
+// pendingSaid: recentChanges' line of the files under (a folder, "": all)
+// with changes not committed yet, those user sees; none where there are
+// none.
+func (tl *Tools) pendingSaid(user asker.Asker, under string) []string {
+	var pending []string
 	for _, f := range tl.wk.GitUncommittedFiles() {
 		if !tl.wk.CanSeePath(user, f.Filepath) {
 			continue
@@ -488,9 +494,22 @@ func (tl *Tools) recentChanges(of wiki.ChangesOf, limit int, user asker.Asker) (
 			}
 		}
 	}
-	if len(pending) > 0 {
-		out = append(out, "Not committed yet (edited in the browser or on disk): "+strings.Join(pending, ", "))
+	if len(pending) == 0 {
+		return nil
 	}
+	return []string{"Not committed yet (edited in the browser or on disk): " + strings.Join(pending, ", ")}
+}
+
+// recentChanges: the wiki's latest commits of, as user sees them
+// (WikiChanges, Changes' filters), after the files with changes not
+// committed yet.
+func (tl *Tools) recentChanges(of wiki.ChangesOf, limit int, user asker.Asker) (string, error) {
+	since, under := of.Since, of.Under
+	entries, err := tl.wk.WikiChanges(user, of, limit)
+	if err != nil {
+		return "", historyErr(err)
+	}
+	out := tl.pendingSaid(user, under)
 	// The pages that mention the user and that they haven't opened since
 	// (mentions.go): what their Updates says, for an assistant asked what
 	// is new. Its reading the page is no look of theirs.

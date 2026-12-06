@@ -500,7 +500,6 @@ var complexFuncs = map[string]int{
 	"internal/web/changesweb.go Server.changesView":                 29,
 	"internal/web/help.go Server.ManualMain":                        19,
 	"internal/web/help.go docLinks":                                 16,
-	"internal/web/history.go Server.historyView":                    16,
 	"internal/web/importsweb.go Server.importUpload":                18,
 	"internal/web/importsweb.go Server.readImportForm":              16,
 	"internal/web/linksweb.go Server.welcomeRoute":                  19,
