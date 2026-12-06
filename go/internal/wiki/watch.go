@@ -9,6 +9,7 @@ package wiki
 
 import (
 	"encoding/json"
+	"errors"
 	"maps"
 	"net/url"
 	"os"
@@ -105,8 +106,9 @@ func (wk *Wiki) watchPath(user string) string {
 }
 
 // loadWatches reads every user's file, once for a wiki's folder
-// (watchStore locked). A file that can't be read is no watches, and is
-// never written over (watchStore.unread).
+// (watchStore locked). A file that can't be read is no watches until it
+// can (changeWatches reads it again), and is never written over
+// (watchStore.unread).
 func (wk *Wiki) loadWatches() {
 	dir := wk.watchDir()
 	if wk.watchStore.by != nil && wk.watchStore.dir == dir {
@@ -120,17 +122,32 @@ func (wk *Wiki) loadWatches() {
 		if e.IsDir() || !isJSON {
 			continue
 		}
-		raw, err := os.ReadFile(filepath.Join(dir, e.Name()))
-		w := &Watched{}
-		if err == nil {
-			err = json.Unmarshal(raw, w)
-		}
-		if err != nil {
-			wk.watchStore.unread[user] = true
+		if w, err := readWatched(filepath.Join(dir, e.Name())); err != nil {
+			wk.watchUnread(user, err)
 		} else if !w.Empty() {
 			wk.watchStore.by[user] = w
 		}
 	}
+}
+
+// readWatched: the watch file at path; an error for one that isn't there
+// (os.ErrNotExist) or can't be read.
+func readWatched(path string) (*Watched, error) {
+	raw, err := os.ReadFile(path)
+	w := &Watched{}
+	if err == nil {
+		err = json.Unmarshal(raw, w)
+	}
+	return w, err
+}
+
+// watchUnread: user's file was there and couldn't be read (err), which no
+// write goes over; logged once while it stays so (watchStore locked).
+func (wk *Wiki) watchUnread(user string, err error) {
+	if !wk.watchStore.unread[user] {
+		Logf("watching: what %s watches can't be read, and isn't written over until it can: %v", user, err)
+	}
+	wk.watchStore.unread[user] = true
 }
 
 // Empty: the file holds nothing: no watch, no mail turned on, no mention.
@@ -183,7 +200,7 @@ func (wk *Wiki) watchers() []string {
 // their file (none for one who watches nothing any more, has no mail
 // turned on and no mention unread). change says
 // whether it changed anything. A file that was there and couldn't be read
-// is left as it is, and nothing is changed.
+// is left as it is, and nothing is changed (logged once, watchUnread).
 func (wk *Wiki) changeWatches(user string, change func(w *Watched) bool) {
 	path := wk.watchPath(user)
 	if path == "" {
@@ -192,13 +209,18 @@ func (wk *Wiki) changeWatches(user string, change func(w *Watched) bool) {
 	wk.watchStore.Lock()
 	defer wk.watchStore.Unlock()
 	wk.loadWatches()
-	if wk.watchStore.unread[user] {
-		Logf("watching: what %s watches can't be read, so it is not written over", user)
-		return
-	}
 	w := wk.watchStore.by[user]
-	if w == nil {
-		w = &Watched{Watch: map[string]int64{}}
+	if w == nil || wk.watchStore.unread[user] {
+		// None loaded: read the file now, so that one repaired since, or
+		// kept from the load by a passing error, is taken, not written over.
+		got, err := readWatched(path)
+		if err != nil && !errors.Is(err, os.ErrNotExist) {
+			wk.watchUnread(user, err)
+			return
+		}
+		delete(wk.watchStore.unread, user)
+		w = got
+		wk.watchStore.follows = nil
 	}
 	if w.Watch == nil { // a file with a mail turned on or a mention alone
 		w.Watch = map[string]int64{}

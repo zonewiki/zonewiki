@@ -112,3 +112,46 @@ func TestNoWriteGoesOverAWatchFileThatCantBeRead(t *testing.T) {
 		t.Errorf("written over: %q", b)
 	}
 }
+
+// A watch file that couldn't be read when the files were loaded, repaired
+// on disk since (or one a passing error kept from being read), is read
+// again at the next write, without a restart: the write goes through and
+// what the file holds is kept.
+func TestAWatchFileRepairedIsReadAgain(t *testing.T) {
+	t.Parallel()
+	wk, _ := askWiki(t)
+	path := filepath.Join(wk.watchDir(), "alice.json")
+	if err := os.MkdirAll(wk.watchDir(), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte("{not json"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	wk.SetMails(wk.Settings(), "alice", []string{"mentioned"})
+	if err := os.WriteFile(path, []byte(`{"watch": {"notes": 1}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	wk.SetMails(wk.Settings(), "alice", []string{"mentioned"})
+	if w := wk.WatchesOf("alice"); w.Watch["notes"] != 1 || len(w.Mail) != 1 {
+		t.Errorf("after the repair: %+v", w)
+	}
+}
+
+// A watch file the load didn't see (the folder couldn't be listed then, or
+// it came later) is read before a write, not written over.
+func TestAWatchFileNotLoadedIsNotWrittenOver(t *testing.T) {
+	t.Parallel()
+	wk, _ := askWiki(t)
+	wk.WatchesOf("alice") // the files are loaded, alice's isn't there yet
+	path := filepath.Join(wk.watchDir(), "alice.json")
+	if err := os.MkdirAll(wk.watchDir(), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(`{"watch": {"notes": 1}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	wk.SetMails(wk.Settings(), "alice", []string{"mentioned"})
+	if w := wk.WatchesOf("alice"); w.Watch["notes"] != 1 || len(w.Mail) != 1 {
+		t.Errorf("written over: %+v", w)
+	}
+}
