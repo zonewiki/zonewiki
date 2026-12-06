@@ -96,3 +96,15 @@ func TestAFolderListsWhatItsAskerFinds(t *testing.T) {
 		}
 	}
 }
+
+// FoundFolder: the deepest of a folder and those it is in that holds a
+// page, however deep below it the page is; none in the wiki's top.
+func TestFoundFolderIsTheDeepestThatHoldsAPage(t *testing.T) {
+	wk := wikitest.New(t, map[string]string{"index": "# Home\n", "recipes/deep/more/soup": "# Soup\n"})
+	for dir, want := range map[string]string{"recipes/deep/new": "recipes/deep", "recipes/deep": "recipes/deep",
+		"recipes/other/x": "recipes", "nowhere/x": ""} {
+		if got, _ := wk.FoundFolder(&wiki.Req{}, dir); got != want {
+			t.Errorf("FoundFolder(%q) = %q, want %q", dir, got, want)
+		}
+	}
+}

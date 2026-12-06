@@ -117,3 +117,10 @@ func BenchmarkPageList(b *testing.B) {
 		})
 	}
 }
+
+// BenchmarkNewPageEditor: the editor of a page not made yet, in a folder
+// that holds pages, its crumbs asking which of its folders hold one.
+func BenchmarkNewPageEditor(b *testing.B) {
+	_, h := benchWiki(b, 30000, 500, 2000)
+	benchGet(b, h, "/edit/f007/sub/new-page")
+}

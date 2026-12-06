@@ -1069,7 +1069,7 @@ const strayMarksShown = 20
 // what it skips handed back.
 func (wk *Wiki) StrayMarks() []string {
 	var found []string
-	wk.walkPages(func(PageFile) {}, func(rel string) { found = append(found, rel) })
+	wk.walkPages("", func(PageFile) bool { return true }, func(rel string) { found = append(found, rel) })
 	slices.Sort(found)
 	return found
 }

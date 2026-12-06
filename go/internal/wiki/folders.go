@@ -6,6 +6,7 @@ package wiki
 
 import (
 	"os"
+	"path"
 	"sort"
 	"strings"
 	"time"
@@ -79,16 +80,20 @@ func (wk *Wiki) ListFolder(rq *Req, folder string, ask FolderAsk) (FolderList, b
 
 // FoundFolder: the deepest of the folder dir and the folders it is in
 // where rq finds a page, as ListFolder finds it (of that folder's space,
-// HiddenPage not); ok false for none.
+// HiddenPage not); ok false for none. It walks those folders alone, not
+// the wiki's page list (a new page's editor asks it).
 func (wk *Wiki) FoundFolder(rq *Req, dir string) (found string, ok bool) {
-	for _, p := range rq.PageFiles(wk) {
-		f := strings.TrimSuffix(commonFolder([]string{dir + "/x", p.Slug}), "/")
-		if f == "" || ok && len(f) <= len(found) || wk.PlaceOf(p.Slug).Folder() != wk.PlaceOf(f+"/x").Folder() || wk.HiddenPage(rq, p.Slug) {
-			continue
+	for f := dir; f != "." && f != ""; f = path.Dir(f) {
+		space := wk.PlaceOf(f + "/x").Folder()
+		wk.walkPages(f, func(p PageFile) bool {
+			ok = wk.PlaceOf(p.Slug).Folder() == space && !wk.HiddenPage(rq, p.Slug)
+			return !ok
+		}, nil)
+		if ok {
+			return f, true
 		}
-		found, ok = f, true
 	}
-	return found, ok
+	return "", false
 }
 
 // folderPage: p as a folder lists it; ok false for a page gone meanwhile.

@@ -43,6 +43,31 @@ func TestPageViewWalksOnce(t *testing.T) {
 	}
 }
 
+// The editor of a page not made yet walks none of the wiki's folders but
+// its own (its crumbs ask FoundFolder of the folders it is in), however
+// big the wiki: in a folder that holds pages, and in one that doesn't.
+func TestNewPageEditorWalksNone(t *testing.T) {
+	wk := wikitest.New(t, map[string]string{"index": "# Home\n", "recipes/soup": "# Soup\n", "other/a": "# A\n"})
+	srv := httptest.NewServer(web(wk).NewHandler())
+	defer srv.Close()
+	for _, path := range []string{"/edit/recipes/new-page", "/edit/recipes/deep/new-page", "/edit/nowhere/new-page"} {
+		before := wk.PageWalks.Load()
+		req, _ := http.NewRequest("GET", srv.URL+path, nil)
+		req.Host = "localhost:5000" // the Host check's
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		if resp.StatusCode != http.StatusOK {
+			t.Fatalf("%s: status %d", path, resp.StatusCode)
+		}
+		if n := wk.PageWalks.Load() - before; n != 0 {
+			t.Errorf("%s: %d walks of the wiki", path, n)
+		}
+	}
+}
+
 // The Spaces page walks the wiki's folders once and reads the spaces log
 // once, however many spaces it lists: to an admin who sees every one as to
 // a member of them all.

@@ -463,7 +463,7 @@ func (sv *Server) breadcrumb(rq *wiki.Req, crumbs []wiki.Crumb, key string, hasK
 // would answer 404: for a page they find, none (it is in each); for one
 // they read but don't find (HiddenPage: the wiki's guide's pulls, outside
 // the main space), one not made yet or deleted, those below the deepest
-// they find something in (FoundFolder: one pass over the page list).
+// they find something in (FoundFolder: a walk of those folders alone).
 func (sv *Server) buildBreadcrumb(rq *wiki.Req, slug, title string, right template.HTML, query string, extra ...wiki.Crumb) template.HTML {
 	dir := path.Dir(slug)
 	crumbs := sv.folderCrumbs(rq, dir)
