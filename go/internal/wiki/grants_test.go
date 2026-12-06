@@ -41,12 +41,16 @@ func TestAUserRemovedWhileDownLosesTheirConnectionsAtStart(t *testing.T) {
 
 // A start without the settings file of a wiki that had users is refused
 // (MissingUsers: restore it from a backup); it ends no connection before,
-// else every assistant had to connect again once the file was back.
+// else every assistant had to connect again once the file was back; nor
+// an admin's welcome link.
 func TestAStartWithoutTheSettingsFileOfAWikiWithUsersEndsNoConnection(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
 	}
-	wk, path := configWiki(t, "[user alice]\npassword = "+HashPassword("alice-pw")+"\n")
+	wk, path := configWiki(t, "[user alice]\npassword = "+HashPassword("alice-pw")+"\nrole = admin\n")
+	if _, err := wk.MakeLink(wk.Settings(), "invite", "carol", RoleEditor, "alice"); err != nil {
+		t.Fatal(err)
+	}
 	wk.Cfg.GitEnabled = true
 	if err := wk.GitSetup(); err != nil {
 		t.Fatal(err)
@@ -72,5 +76,8 @@ func TestAStartWithoutTheSettingsFileOfAWikiWithUsersEndsNoConnection(t *testing
 	}
 	if grants, _ := wk.ReadGrants(); len(grants) != 1 {
 		t.Errorf("connections left: %+v", grants)
+	}
+	if links, _ := wk.ReadLinks(); len(links) != 1 {
+		t.Errorf("links left: %+v", links)
 	}
 }
