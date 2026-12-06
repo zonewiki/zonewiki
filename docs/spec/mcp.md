@@ -557,7 +557,7 @@ To whoever doesn't write in both it is refused as a move to a place that isn't t
 - Refused, before anything moves: a target page that exists (all named), a folder into itself (`tickets` → `tickets/old`), a target in a `_`/`.` folder.
 - Each page is judged by where it lands, as one page's move is (who sees and writes there, a move to fewer readers, a connection's limits), never the target folder's own name as a page's: `spaces` takes `x/dev/a` to `spaces/dev/a`, the group dev's, for its members.
 - A page that would land where the asker may not write refuses the whole move: in `spaces/` itself, in a folder there that is no one's or not theirs, or with users in `private/` or `groups/` at the top (so `private` and `groups` as targets too).
-- Other files in the folder (images) stay where they are; subfolders left empty are removed.
+- Other files in the folder (images, any file but a page) stay where they are, also with Move folder… on the folder view; subfolders left empty are removed. A page moved to another space takes copies of the uploads it shows along, as one page's move does (Private uploads in `docs/spec/users.md`).
 - The result lists the moves (the first 20), and counts the files whose links changed as for one page.
 
 #### `rename_task_tag`
