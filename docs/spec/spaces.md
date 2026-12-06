@@ -511,10 +511,13 @@ A wiki with no format noted and something in `spaces/` is left as it is: its fol
 
 ## The folder view of a space
 
-Each space's pages as a tree, from its home and the space switcher: folders with a count, pages with title and summary line, sorted by name or last edit, filtered by tag or by "not linked from anywhere".
-**New page** in a folder makes it there.
-The main space's tree leaves out `spaces/`.
-Its layout and routes are in `docs/spec/navigation.md`.
+Each folder of a space is a page of its own, `/folder/<path>`, reached from the breadcrumb: a space's crumb opens its top, each folder's crumb that folder.
+It lists the subfolders first, each with how many pages the asker finds in it, then the pages with their title and summary line, sorted by name or by last edit, the folder's `index` first either way.
+**New page here** makes a page in that folder, for whoever writes in its space.
+The main space's top, `/folder/`, leaves out `spaces/`.
+Filtering by tag or by "not linked from anywhere" stays in the search modal.
+A folder the asker finds nothing in answers as one that doesn't exist.
+Its layout and routes are in The folder view in `docs/spec/navigation.md`.
 
 ## Tests of spaces
 
