@@ -1,0 +1,150 @@
+package wiki
+
+import (
+	"os"
+	"testing"
+
+	"zonewiki/internal/taskmodel"
+)
+
+// heldWiki: alice owns the space recipes and bob writes there, dana is an
+// admin; the settings file's path, to change it.
+func heldWiki(t *testing.T) (*Wiki, string) {
+	t.Helper()
+	wk, path := configWiki(t, userSection("alice", "")+userSection("bob", "")+userSection("dana", "role = admin\n"))
+	writeSpace(t, wk, "recipes", "members = alice:owns, bob:writes\n")
+	return wk, path
+}
+
+// userSection: the settings file's section of the user name, with more.
+func userSection(name, more string) string {
+	return "[user " + name + "]\npassword = " + HashPassword(name+"-pw") + "\n" + more
+}
+
+// whileHeld: change is made while a request is held open (BeginRequest),
+// so it waits for that request; check is asked then, before it ends.
+func whileHeld(t *testing.T, wk *Wiki, change, check func()) {
+	t.Helper()
+	before := wk.Settings()
+	wk.BeginRequest()
+	defer wk.EndRequest()
+	change()
+	if wk.Settings() != before || wk.LatestSettings() == before {
+		t.Fatal("the change isn't waiting for the request held open")
+	}
+	check()
+}
+
+// writeSettings: the settings file is text, read as a running Zonewiki
+// reads it.
+func writeSettings(t *testing.T, wk *Wiki, path, text string) {
+	t.Helper()
+	if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := wk.reloadSettings(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A change that takes a write from someone holds for their writes at once,
+// while a request running holds the settings in effect back: lowered to
+// read in a space, removed from it, the space ended or its file broken,
+// their role lowered to viewer, their account removed, users given up for
+// a password. A page, a task, a task's files, an upload and the guide are
+// each refused; what they read follows at the swap, as before.
+func TestAWriteIsRefusedAtOnceByAChangeWaiting(t *testing.T) {
+	t.Parallel()
+	bob := AsUser("bob")
+	page := SpaceFolder("recipes") + "/soup"
+	recipes := spacePlace("recipes")
+	for name, change := range map[string]func(*testing.T, *Wiki, string){
+		"lowered to read": func(t *testing.T, wk *Wiki, _ string) {
+			writeSpace(t, wk, "recipes", "members = alice:owns, bob:reads\n")
+		},
+		"removed": func(t *testing.T, wk *Wiki, _ string) { writeSpace(t, wk, "recipes", "members = alice:owns\n") },
+		"ended": func(t *testing.T, wk *Wiki, _ string) {
+			writeSpace(t, wk, "recipes", "members = alice:owns, bob:writes\nended = yes\n")
+		},
+		"broken": func(t *testing.T, wk *Wiki, _ string) {
+			writeSpace(t, wk, "recipes", "members = alice:owns, bob:writes\n[x\n")
+		},
+		"a viewer": func(t *testing.T, wk *Wiki, path string) {
+			writeSettings(t, wk, path, userSection("alice", "")+userSection("bob", "role = viewer\n"))
+		},
+		"deleted": func(t *testing.T, wk *Wiki, path string) { writeSettings(t, wk, path, userSection("alice", "")) },
+		"a password": func(t *testing.T, wk *Wiki, path string) {
+			writeSettings(t, wk, path, "password = "+HashPassword("pw")+"\n")
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			wk, path := heldWiki(t)
+			if !wk.CanWrite(bob, page) || wk.MayWriteTasksAt(bob, recipes) != nil {
+				t.Fatal("bob doesn't write in recipes before the change")
+			}
+			whileHeld(t, wk, func() { change(t, wk, path) }, func() {
+				if wk.CanWrite(bob, page) {
+					t.Error("bob writes a page of recipes")
+				}
+				if wk.MayWriteTasksAt(bob, recipes) == nil || wk.mayWriteTaskFiles(bob, taskmodel.SpaceOwner("recipes")) == nil {
+					t.Error("bob writes the tasks of recipes")
+				}
+				if wk.MayUpload(bob, recipes) == nil {
+					t.Error("bob uploads to recipes")
+				}
+				if name != "a password" && !wk.CanSee(bob, page) {
+					t.Error("what bob reads changed before the swap")
+				}
+			})
+		})
+	}
+}
+
+// Who was a viewer and is raised writes from the swap on, not in the
+// request running before it; an admin demoted writes the wiki's guide and
+// passes the admin's gates no more at once, and a viewer or a read-only
+// connection is capped at once too (capRefused).
+func TestARaiseWaitsAndADemotionHoldsAtOnce(t *testing.T) {
+	t.Parallel()
+	wk, path := configWiki(t, userSection("alice", "")+userSection("bob", "role = viewer\n")+userSection("dana", "role = admin\n"))
+	bob, dana := AsUser("bob"), AsUser("dana")
+	if wk.CanWrite(bob, "soup") || !wk.CanWrite(dana, GuideSlug) || !wk.AdminWrites(dana) {
+		t.Fatal("before the change: bob writes, or dana doesn't")
+	}
+	whileHeld(t, wk, func() {
+		writeSettings(t, wk, path, userSection("alice", "role = viewer\n")+userSection("bob", "")+userSection("dana", ""))
+	}, func() {
+		if wk.CanWrite(bob, "soup") {
+			t.Error("bob writes before the swap")
+		}
+		if wk.CanWrite(dana, GuideSlug) || wk.AdminWrites(dana) {
+			t.Error("dana writes the guide or passes the admin's gates")
+		}
+		if wk.MayWriteTasks(AsUser("alice")) == nil {
+			t.Error("alice, a viewer now, writes tasks")
+		}
+	})
+	if !wk.CanWrite(bob, "soup") {
+		t.Error("bob doesn't write after the swap")
+	}
+}
+
+// A write is asked once where no change waits, twice while one does.
+func TestAWriteIsAskedOnceWhereNoChangeWaits(t *testing.T) {
+	t.Parallel()
+	wk, path := heldWiki(t)
+	asks := 0
+	count := func(Asker) bool { asks++; return true }
+	wk.underBoth(AsUser("bob"), count)
+	if asks != 1 {
+		t.Errorf("asked %d times with no change waiting", asks)
+	}
+	whileHeld(t, wk, func() { writeSettings(t, wk, path, userSection("bob", "")) }, func() {
+		asks = 0
+		wk.underBoth(AsUser("bob"), count)
+		if asks != 2 {
+			t.Errorf("asked %d times with a change waiting", asks)
+		}
+	})
+}

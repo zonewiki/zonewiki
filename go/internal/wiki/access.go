@@ -93,7 +93,54 @@ func (wk *Wiki) keepsUnsaved(user Asker) bool {
 // managing one they aren't in, leaving one) asks the account's cap and the
 // place apart instead.
 func (p Place) Writes(wk *Wiki, user Asker) bool {
-	return !wk.ChangesNothing(user) && p.member(wk, user).writes()
+	return wk.underBoth(user, func(u Asker) bool { return !wk.ChangesNothing(u) && p.member(wk, u).writes() })
+}
+
+// underBoth: the write question asks holds for user under the settings in
+// effect and, while a change of them waits for the requests running
+// (betweenRequests), under that change too (LatestSettings): someone whose
+// role was lowered, who left a space or whose account went writes nothing
+// from the change on, while what they read follows at the swap; a role
+// raised writes from the swap, not in the request running before it. Both,
+// so it fails closed: a switch from users to a password, under which
+// spaces/ is an ordinary folder, writes nothing for the request still
+// signed in under the users. Asked once where no change waits, the usual
+// case; asked as it is for an asker already under a set (settingsOf).
+func (wk *Wiki) underBoth(user Asker, asks func(Asker) bool) bool {
+	now := wk.Settings()
+	if user.Under != nil || now == nil { // no settings yet: a text function's test
+		return asks(user)
+	}
+	user.Under = now
+	if !asks(user) {
+		return false
+	}
+	latest := wk.LatestSettings()
+	if latest == now {
+		return true
+	}
+	if latest == nil {
+		return false
+	}
+	user.Under = latest
+	return asks(user)
+}
+
+// settingsOf: the settings user is asked under: those it was put under
+// (underBoth), else those in effect. What the questions a write asks read
+// the settings through, so that asked again under a change they read it.
+func (wk *Wiki) settingsOf(user Asker) *Settings {
+	if s, ok := user.Under.(*Settings); ok {
+		return s
+	}
+	return wk.Settings()
+}
+
+// AdminWrites: user changes what only an admin changes (the web's admin
+// routes, an import keeping the file's names), an admin under the settings
+// in effect and a change waiting (underBoth).
+func (wk *Wiki) AdminWrites(user Asker) bool {
+	return wk.underBoth(user, func(u Asker) bool { return wk.settingsOf(u).IsAdmin(u.Name) })
 }
 
 // uploadedBy: a waiting upload (a markdown import's, go/internal/wiki/imports.go) by the
@@ -126,7 +173,7 @@ func (wk *Wiki) CanWrite(user Asker, slug string) bool {
 // read-only connection). The one place that says so: Place.Writes and
 // MayWriteTasks ask it, so every write does.
 func (wk *Wiki) ChangesNothing(user Asker) bool {
-	return user.ReadOnly || wk.Settings().IsViewer(wk, user.Name)
+	return !wk.underBoth(user, func(u Asker) bool { return !u.ReadOnly && !wk.settingsOf(u).IsViewer(wk, u.Name) })
 }
 
 // mayRestore: user may bring back p, an ended space (RestoreSpaceOp):
@@ -136,7 +183,9 @@ func (wk *Wiki) ChangesNothing(user Asker) bool {
 // no page, so this, not Writes, which says no to who is in a closed place,
 // is what it asks with the place.
 func (wk *Wiki) mayRestore(user Asker, p Place) bool {
-	return !wk.ChangesNothing(user) && p.closed(wk) && (wk.Settings().IsAdmin(user.Name) || p.RestoredBy(wk, user))
+	return p.closed(wk) && wk.underBoth(user, func(u Asker) bool {
+		return !wk.ChangesNothing(u) && (wk.settingsOf(u).IsAdmin(u.Name) || p.RestoredBy(wk, u))
+	})
 }
 
 // WriteRefused: why user may not write at p (Writes), the one answer
@@ -175,10 +224,9 @@ func (wk *Wiki) WriteRefused(user Asker, p Place) said {
 // open. Without users there are no owners, and the wiki's one user writes
 // its guides.
 func (wk *Wiki) guideRefused(user Asker, slug string) bool {
-	if wk.Settings().Users == nil || !wk.guidePage(slug) {
-		return false
-	}
-	return !wk.PlaceOf(slug).writesGuide(wk, user)
+	return !wk.underBoth(user, func(u Asker) bool {
+		return wk.settingsOf(u).Users == nil || !wk.guidePage(slug) || wk.PlaceOf(slug).writesGuide(wk, u)
+	})
 }
 
 // guidePage: slug is a guide: the wiki's (wiki-guide), a folder's
@@ -461,7 +509,7 @@ func (wk *Wiki) MayWriteTasks(user Asker) error {
 // private place, which says so in its own words (LacksPrivate). Every
 // other write asks Writes.
 func (wk *Wiki) capRefused(user Asker, p Place) error {
-	if user.Name == Visitor || wk.ChangesNothing(user) || p.closedTo(wk, user) {
+	if !wk.underBoth(user, func(u Asker) bool { return u.Name != Visitor && !wk.ChangesNothing(u) && !p.closedTo(wk, u) }) {
 		return RefuseSaid(RefusedReadOnly, wk.WriteRefused(user, p))
 	}
 	return nil

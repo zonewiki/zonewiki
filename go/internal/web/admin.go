@@ -42,11 +42,12 @@ func (sv *Server) adminRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /welcome/{token}", sv.welcomeRoute)
 }
 
-// adminOnly: the route answers admins only; anyone else gets a 404, as for
-// a page that isn't there.
+// adminOnly: the route answers admins only, under the settings in effect
+// and a change waiting too (AdminWrites: one demoted is refused at once);
+// anyone else gets a 404, as for a page that isn't there.
 func (sv *Server) adminOnly(h http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if !sv.wk.Settings().IsAdmin(userOf(r).Name) {
+		if !sv.wk.AdminWrites(userOf(r)) {
 			http.NotFound(w, r)
 			return
 		}

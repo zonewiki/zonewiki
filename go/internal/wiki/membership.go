@@ -59,7 +59,7 @@ func (wk *Wiki) seesTaskFiles(user Asker, id string) bool {
 	if user.Name == Visitor || !taskFolderRE.MatchString(id) {
 		return false
 	}
-	s := wk.Settings()
+	s := wk.settingsOf(user)
 	if s.Users == nil {
 		return true
 	}
@@ -420,7 +420,8 @@ func peopleMoved(c *peopleChange, was, now Space) (cameIn, left []string) {
 // connection's token does: anywhere a connection comes, that would give a
 // narrowed asker its user's groups back.
 func (p Place) member(wk *Wiki, user Asker) membership {
-	list, ok := p.members(wk)
+	s := wk.settingsOf(user)
+	list, ok := p.membersIn(s)
 	limit := p.limitName()
 	given := limit == "" || user.HasSpace(limit)
 	switch {
@@ -431,7 +432,7 @@ func (p Place) member(wk *Wiki, user Asker) membership {
 		return notIn
 	case p.Kind == OfUser && !user.HasPrivate(), !given && p.Kind != ofGuide:
 		return notIn
-	case p.Kind == ofGuide && wk.Settings().Users[user.Name] == nil:
+	case p.Kind == ofGuide && s.Users[user.Name] == nil:
 		// Who is no user (a visitor, Zonewiki itself) reads the wiki's
 		// guide where they read the main space, and no more.
 		if Everyone().member(wk, user).in() {
@@ -439,7 +440,7 @@ func (p Place) member(wk *Wiki, user Asker) membership {
 		}
 		return notIn
 	}
-	return list.membershipIn(wk.Settings(), user.Name, !given && p.Kind == ofGuide)
+	return list.membershipIn(s, user.Name, !given && p.Kind == ofGuide)
 }
 
 // listedAs: the place whose list says how user is in p: for a task's
@@ -536,7 +537,8 @@ func (p Place) closed(wk *Wiki) bool {
 // closedTo: user is in p, an ended space, where they read alone: what a
 // write there is refused with says so (WriteRefused), and Writes says no.
 func (p Place) closedTo(wk *Wiki, user Asker) bool {
-	return p.closed(wk) && p.member(wk, user).in()
+	list, ok := p.membersIn(wk.settingsOf(user))
+	return ok && list.closed && p.member(wk, user).in()
 }
 
 // RestoredBy: user may bring back p, an ended space, as its owners may:

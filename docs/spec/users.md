@@ -370,13 +370,13 @@ A user's MCP token is optional: without one they have no MCP access.
 
 ### Reloading
 
-Zonewiki looks at the file at most once a second and takes a change without a restart; a change takes effect between requests, so a request sees one set of settings from start to end (How reloading works, below).
+Zonewiki looks at the file at most once a second and takes a change without a restart; a change takes effect between requests, so a request sees one set of settings from start to end, but for its writes, which a change takes away at once (How reloading works, below).
 
 #### What a reload changes
 
 A new user signs in at once;
 a removed or disabled user is signed out with their next request (the session must name a current user, not disabled);
-a new role applies from the user's next request;
+a new role applies from the user's next request, a lowered one to their writes at once (How reloading works, below);
 a changed MCP token takes effect at once, the old one refused.
 A changed password ends the sessions signed in with the old one (`passwordStamp`, Sessions and passwords below), the user's own included.
 Users ↔ no users signs everyone out, as `signedIn` checks.
@@ -419,6 +419,7 @@ else when the last one ends (`EndRequest` takes it under the lock `BeginRequest`
 until then requests go on with the settings before, so nothing waits for the change, and a newer change replaces one still waiting.
 So a request sees one set of settings from its session check to its answer: else one whose session was checked against the users before the change could be judged by the ones after (a switch from users to a password makes `spaces/` an ordinary folder, for a user who no longer has a login).
 A request still running after 10 s (`DrainWait`: a slow download) doesn't hold the change up longer; the log says so.
+A write doesn't wait for the change: it is asked under both sets, the one in effect and the one waiting, and must hold under both (`underBoth`, A write follows a change at once in `docs/spec/security.md`), so a lowered role or a member taken off a list writes nothing from the change on, while what they read and a role raised wait for the swap.
 
 ## Roles
 

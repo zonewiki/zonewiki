@@ -310,7 +310,7 @@ func (wk *Wiki) ManagesSpace(user Asker, name string) bool {
 	if !ok || !there || sp.Ended {
 		return false
 	}
-	return wk.Settings().IsAdmin(user.Name) || p.OwnedBy(wk, user)
+	return wk.underBoth(user, func(u Asker) bool { return wk.settingsOf(u).IsAdmin(u.Name) || p.OwnedBy(wk, u) })
 }
 
 // spaceToManage: the space name as its file says and its place, for user,

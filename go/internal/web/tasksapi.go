@@ -810,7 +810,7 @@ func (sv *Server) planImport(user asker.Asker, snaps []json.RawMessage, add []st
 		// An admin's import keeps the file's names and series (a wiki
 		// moved, a backup put back); anyone else's only their own.
 		known := sv.wk.KnownTask(t)
-		if !sv.wk.Settings().IsAdmin(user.Name) {
+		if !sv.wk.AdminWrites(user) {
 			sv.wk.CheckArrived(user.Name, t)
 		}
 		toGeneral := sv.placeImported(user, t, snap, to)

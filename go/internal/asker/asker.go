@@ -31,6 +31,11 @@ type Asker struct {
 	// they join later.
 	OnlySpaces bool
 	Spaces     []string
+	// Under: the settings it is asked under where they aren't those in
+	// effect, opaque here (nil: those in effect): a write is asked again
+	// under a change that waits for the requests running (go/internal/wiki:
+	// settingsOf, underBoth).
+	Under any
 }
 
 // HasPrivate: its user's private place is there for it.

@@ -186,6 +186,31 @@ func TestAWriteIsDecidedInOneQuestion(t *testing.T) {
 		"Ask Place.Writes(wk, user), or CanWrite / CanWriteList / MayWriteTasksAt, which ask it.")
 }
 
+// A write is asked under the settings in effect and under a change that
+// waits for the requests running (underBoth): each question a write asks
+// of the settings asks through it, and a function that reads the settings
+// its asker is put under (settingsOf) reads no other set beside them
+// (Wiki.Settings), which a question asked again under the change would
+// read the old way halfway.
+func TestAWriteIsAskedUnderTheNewestSettingsToo(t *testing.T) {
+	s := readSource(t)
+	both := s.outside(nil, func(n ast.Node) bool { return s.of(n, "Wiki", "underBoth") })
+	for _, q := range []string{"Place.Writes", "ChangesNothing", "capRefused", "guideRefused", "mayRestore", "AdminWrites"} {
+		if both["internal/wiki/access.go "+q] == nil {
+			t.Errorf("%s doesn't ask underBoth: a write judged by the settings in effect alone, which a change waits behind", q)
+		}
+	}
+	if both["internal/wiki/spaceops.go ManagesSpace"] == nil {
+		t.Error("ManagesSpace doesn't ask underBoth")
+	}
+	now := s.outside(nil, func(n ast.Node) bool { return s.of(n, "Wiki", "Settings") })
+	for where := range s.outside(nil, func(n ast.Node) bool { return s.of(n, "Wiki", "settingsOf") }) {
+		if now[where] != nil {
+			t.Errorf("%s reads the settings through settingsOf and Settings both (%s): read them through settingsOf alone", where, strings.Join(now[where], ", "))
+		}
+	}
+}
+
 // The files a guard doesn't count, each for its own rule. accessFile:
 // access.go, where who may see and change what is decided, and so whether a
 // user may write at all. placeFile: place.go, where each place keeps what
