@@ -331,7 +331,7 @@ func naiveSpaceShown(wk *Wiki, user Asker, name string, pages map[string]int) (S
 	}
 	v.Main = name == mainSpaceFile
 	if i := slices.IndexFunc(sp.Entries, func(e SpaceEntry) bool { return e.Who == user.Name }); i >= 0 && v.In && !sp.Ended {
-		v.Leaves = keepsOwner(slices.Delete(slices.Clone(sp.Entries), i, i+1))
+		v.Leaves = sp.Entries[i].Role != SpaceOwns || keepsOwner(slices.Delete(slices.Clone(sp.Entries), i, i+1))
 	}
 	v.NoOwner = !sp.Ended && sp.Broken == ""
 	l := listOf(Space{Name: sp.Name, Entries: sp.Entries})

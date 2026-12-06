@@ -533,9 +533,9 @@ func (wk *Wiki) editSpaceMembers(by, name string, change func(was Space) ([]Spac
 
 // LeaveSpaceOp takes user's own entry out of the space name's list, for
 // themselves: whoever the list names by their name, unless theirs is the
-// last entry that owns. Who is in it only through a group, everyone or
-// admins leaves by leaving that. To anyone not in it there is no such
-// space.
+// last entry that owns (in a list that has none any more, anyone's goes).
+// Who is in it only through a group, everyone or admins leaves by leaving
+// that. To anyone not in it there is no such space.
 func (wk *Wiki) LeaveSpaceOp(user Asker, name string) error {
 	p, ok := managedPlace(name)
 	_, there := wk.spaceOf(name)
@@ -551,7 +551,7 @@ func (wk *Wiki) LeaveSpaceOp(user Asker, name string) error {
 			return nil, Refuse(msgSpaceLeaveNotNamed, was.Title)
 		}
 		rest := slices.Delete(slices.Clone(was.Entries), i, i+1)
-		if !keepsOwner(rest) {
+		if was.Entries[i].Role == SpaceOwns && !keepsOwner(rest) {
 			return nil, Refuse(msgSpaceLeaveLast, was.Title)
 		}
 		return rest, nil

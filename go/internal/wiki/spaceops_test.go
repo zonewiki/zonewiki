@@ -971,3 +971,30 @@ func TestAnEndedSpacesTaskFilesAreWrittenByNoOne(t *testing.T) {
 		t.Errorf("bob is told %q, want %q", got, want)
 	}
 }
+
+// A space whose owning entries are gone (its one owner taken out of the
+// wiki) is still left by whoever its list names, a reader too: no one of
+// them is its last owner, and Spaces offers them Leave….
+func TestAMemberLeavesASpaceWithoutAnOwner(t *testing.T) {
+	t.Parallel()
+	wk := opsWiki(t)
+	writeSpace(t, wk, "garden", "members = bob:writes, frank:reads\n")
+	for _, who := range []string{"frank", "bob"} {
+		var shown []SpaceShown
+		for _, sp := range wk.SpacesOf(AsUser(who)) {
+			if sp.Name == "garden" {
+				shown = append(shown, sp)
+			}
+		}
+		if len(shown) != 1 || !shown[0].Leaves {
+			t.Errorf("%s isn't offered Leave…: %+v", who, shown)
+		}
+		if err := wk.LeaveSpaceOp(AsUser(who), "garden"); err != nil {
+			t.Errorf("%s doesn't leave: %v", who, err)
+		}
+		wk.takeSpacesNow()
+	}
+	if sp, _ := wk.Space("garden"); len(sp.Entries) != 0 {
+		t.Errorf("%+v", sp.Entries)
+	}
+}

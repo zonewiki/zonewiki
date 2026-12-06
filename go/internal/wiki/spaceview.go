@@ -118,7 +118,7 @@ func (wk *Wiki) spaceShown(user Asker, name string, pages map[string]int, named 
 	v.Main = name == mainSpaceFile
 	if i := slices.IndexFunc(sp.Entries, func(e SpaceEntry) bool { return e.Who == user.Name }); i >= 0 && v.In && !sp.Ended {
 		rest := slices.Delete(slices.Clone(sp.Entries), i, i+1)
-		v.Leaves = keepsOwner(rest)
+		v.Leaves = sp.Entries[i].Role != SpaceOwns || keepsOwner(rest)
 	}
 	// Its owners as its list takes them in (placePeople): the list as read
 	// where it can be read and the space isn't ended, the only case asked.
