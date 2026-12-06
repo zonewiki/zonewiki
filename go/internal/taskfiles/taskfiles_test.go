@@ -883,6 +883,22 @@ func TestArchiveOldClosed(t *testing.T) {
 	}
 }
 
+// The month's end is filed by Zonewiki itself, not for an asker: a space
+// nobody writes in (everyone:reads, its owners away) has its closed tasks
+// of a month that ended archived at start all the same, which no reader's
+// write does for it (mayWritePlanned leaves its files as they are).
+func TestArchiveOldClosedAsksNobody(t *testing.T) {
+	f := newStore(t, "alice")
+	f.MayWrite = func(asker.Asker, ...Owner) error { return errors.New("reads alone") }
+	if err := Write(f.ClosedPath(""), []*Task{task("s-old", "", "2025-02-03T10:00:00")}); err != nil {
+		t.Fatal(err)
+	}
+	f.ArchiveOldClosed(rewrittenWords, archivedWords)
+	if got := f.ids(t, "_tasks/closed-2025-02.json"); !reflect.DeepEqual(got, []string{"s-old"}) {
+		t.Errorf("the archive holds %v", got)
+	}
+}
+
 // A file is parsed once and handed out as copies: what a reader does to its
 // tasks shows in no later read, and a file that changed (written by Zonewiki,
 // or by hand) is read again.
