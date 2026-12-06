@@ -92,7 +92,7 @@ A main space without `everyone` shows a visitor nothing but the sign-in page.
 
 ### Making a space
 
-On **Spaces** (`/spaces`: a tab of the user menu's **Settings** beside **Groups**; **All your spaces** in the space switcher) whoever may write makes a space: a name, a title if it should read otherwise, and who else is in it, each with a role.
+On **Spaces** (`/spaces`: a tab of the user menu's **Settings** beside **Groups**; **All your spaces** in the space switcher) whoever may write makes a space: a name, a title if it should read otherwise, and who else is in it, each with its role chosen as under Manage….
 They own it.
 **Make the space** goes to its home, `spaces/<name>/index`, which asks what the space is for.
 The name is the space's address for good (A space's name, below); what people call it is its title, which its owners change.
@@ -106,19 +106,23 @@ From your personal space it is how a folder gets a second reader.
 
 ### Managing a space
 
-An owner sees **Manage…** beside the space on **Spaces**: its members with their roles, its title, **Archive**, **Remove**.
-**A change that shows the space to anyone new, or takes it from anyone, is asked first**: adding an entry says who will see the space, its pages, lists and history; taking one out, or lowering a role, whom it takes what from (for a group, `everyone` or `admins`, the people, more than eight by their number).
-**Yes, do it** makes the change, which holds at their next request; the yes is to that list alone, so another owner's change meanwhile asks again (Making and managing a space in `docs/spec/users.md`).
-Someone named in the list leaves by **Leave…**, unless theirs is the last entry that owns; who is in a space only through a group, `everyone` or `admins` leaves by leaving that.
+**Spaces** lists each space you are in with your role in it: you own it, write in it or read in it (a viewer reads, whatever the list says).
+An owner sees **Manage…** beside the space: its members, a row per entry with its role chosen from reads, writes and owns (`everyone` is never offered owns), × to take it out and a box to add one with its role; its title, **Archive**, **Remove**.
+Without JavaScript the list is text, each role typed after a colon (`bob:reads, @family`), `:writes` where none is typed; either way the server reads what is sent.
+**A change that shows the space to anyone new, or takes it from anyone, is asked first**: adding an entry says who will see the space, its pages, lists and history; taking one out whom it takes what from (for a group, `everyone` or `admins`, the people, more than eight by their number).
+**A role lowered to reads, or raised from it, is asked too**, after who gains and loses the space, of the people it comes to: "bob will read Recipes but no longer change it", "carol will change Recipes, not only read it".
+Who only reads counts among who gains and loses the space; a viewer, who changes nothing anyway, is never said to be lowered or raised; a role changed between writes and owns asks nothing.
+**Yes, do it** makes the change; the yes is to that list alone, so another owner's change meanwhile asks again (Making and managing a space in `docs/spec/users.md`).
+Someone named in the list leaves by **Leave…**, a reader too, unless theirs is the last entry that owns; a viewer doesn't leave; who is in a space only through a group, `everyone` or `admins` leaves by leaving that.
 
 | Action | Who may | Where |
 |--------|---------|-------|
 | Make a space | whoever may write | Spaces, Make this a space… |
 | See a space, its pages, lists and member list | its members | everywhere |
-| Change its pages, uploads, tasks, lists | members who write or own | everywhere |
+| Change its pages, uploads, tasks, lists | members who write or own, not who reads | everywhere |
 | Change its member list or title; archive or end it | its owners; an admin | Manage… on Spaces |
 | Write its guide; manage its lists | its owners | the guide's page; a list's ⋯ menu |
-| Leave it | who is named in its list, but its last owner | Leave… on Spaces |
+| Leave it | who is named in its list, a reader too, but its last owner and a viewer | Leave… on Spaces |
 | See that it exists | its members; admins; every user, where it is listed | Spaces |
 
 ### A listed space
