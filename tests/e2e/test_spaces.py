@@ -126,6 +126,19 @@ def test_a_role_typed_is_sent_as_typed(bob, wiki):
     assert "boss" not in (wiki.root / layout.member_list("garden")).read_text()
 
 
+def test_a_word_is_split_where_the_server_splits_it(bob, wiki):
+    """Typed words part at commas, spaces, tabs and line breaks alone, as
+    the server parts them: a no-break space inside a word keeps it one,
+    sent as typed for the server to refuse, never two names it would take."""
+    make_garden(bob)
+    bob.goto("/spaces")
+    r = row(bob, "garden")
+    r.locator(".space-manage summary").click()
+    r.get_by_label("Members").fill("carol\u00a0dave")
+    r.get_by_label("Members").press("Enter")
+    expect(r.locator('input[name="members"]')).to_have_value("alice:writes, bob:owns, carol\u00a0dave:writes")
+
+
 def test_a_name_written_twice_by_hand_shows_its_highest_role(bob, wiki):
     """A list written by hand that names alice twice takes her in with the
     higher role, as the server reads it: her row shows owns, and a save of

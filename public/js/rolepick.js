@@ -13,13 +13,14 @@ const ROLES = ['reads', 'writes', 'owns'];
 for (const field of document.querySelectorAll('input[data-roles]')) setup(field);
 
 // entries: the list a field's text writes, each once with its role (none
-// written: writes), name and role read as the server reads them (in any
-// case, the role all after the first colon; a name written twice, as a
+// written: writes), words parted and read as the server parts and reads
+// them (at commas, spaces, tabs and line breaks alone; in any case, the
+// role all after the first colon; a name written twice, as a
 // list written by hand may, with the higher role); a word with a role
 // Zonewiki doesn't know keeps it, for the server to refuse.
 function entries(text) {
   const out = [];
-  for (const word of text.split(/[\s,]+/).filter(Boolean)) {
+  for (const word of text.split(/[ \t\n\r,]+/).filter(Boolean)) {
     const at = word.indexOf(':');
     const name = (at < 0 ? word : word.slice(0, at)).toLowerCase();
     const role = at < 0 ? 'writes' : word.slice(at + 1).toLowerCase();
