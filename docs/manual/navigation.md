@@ -38,7 +38,7 @@ A folder's `index` page comes first.
 - **Sort by name · last edit** above the list switches the order.
 - **New page here** opens the form for a new page's name, made in that folder.
   It is there only where you can write.
-- **Move folder…** moves the folder's pages, and the folders in it, to a folder in a space you write in: choose the space and the folder's name there.
+- **Move folder…** moves the folder's pages, and the folders in it, to a folder in a space you write in: choose the space and the folder's name there. Not in sharing mode.
   A move to other people says first who will see the pages and who no longer will, and asks **Yes, move it** ([Moving a page to more or fewer readers](teams.md#moving-a-page-to-more-or-fewer-readers)).
 - In a space, the first crumb (**👥 dev**, or **🔒 Private** for your own pages) shows the space's top folder.
   The main space's top is at `/folder/`.

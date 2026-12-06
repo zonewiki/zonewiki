@@ -80,7 +80,11 @@ func (sv *Server) folderPage(w http.ResponseWriter, r *http.Request) {
 		if folder != "" {
 			v.NewHref += "?in=" + quote(folder)
 		}
-		v.Move = sv.folderMoveAsk(rq.Who(), folder, r.URL.Query().Get("move_to"))
+		// Not in sharing mode: the question, the assistant's words, names
+		// the folder's first page A–Z, a noshare one the view hides too.
+		if !rq.Sharing {
+			v.Move = sv.folderMoveAsk(rq.Who(), folder, r.URL.Query().Get("move_to"))
+		}
 	}
 	crumbs := sv.folderCrumbs(rq, folder)
 	if len(crumbs) == 0 {

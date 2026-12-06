@@ -114,3 +114,15 @@ def test_a_viewer_moves_nothing(client, wiki):
     sign_in(client, "vera")
     resp = move(client, "notes", "", "papers")
     assert resp.status_code == 403 and (wiki / "notes/a.md").exists()
+
+
+def test_sharing_mode_offers_no_move_whose_question_could_name_a_noshare_page(client, wiki):
+    """The question names a folder's first page A-Z, the assistant's words:
+    in sharing mode, a screen shown to others, it would name a noshare page
+    the view hides, so Move folder... isn't there."""
+    commit(wiki, {"notes/a.md": "---\ntags: noshare\n---\n# A\n"})
+    client.set_cookie("zone-sharing", "1")
+    resp = move(client, "notes", layout.space("dev"), "notes")
+    body = client.get(resp.headers["Location"], headers=HOST).get_data(as_text=True)
+    assert "notes/a" not in body and "Move folder…" not in body
+    assert (wiki / "notes/a.md").exists()
