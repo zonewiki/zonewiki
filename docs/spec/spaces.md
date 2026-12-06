@@ -47,8 +47,8 @@ A member list is made of **entries**; a space's **members** are the people its e
 
 | Role | May |
 |------|-----|
-| reads | see everything in the space: pages, uploads, lists and tasks, history, its member list |
-| writes | also change it: pages, uploads, tasks, lists; move a page in or out (Moving a page to another space) |
+| reads | see everything in the space: pages, uploads, lists and tasks, history, Changes, Deleted Pages, Moved out, its member list, search, an assistant's reads |
+| writes | also change it: pages, uploads, tasks, comments, assignments, the manual order, lists; commit, undo and restore; move a page or a task in or out (Moving a page to another space) |
 | owns | also say who is in it and as what, change its title, archive it, end it, write its guide, manage its lists |
 
 Any entry can have any role, but `everyone`, which never owns.
@@ -57,6 +57,11 @@ So a handbook is a space with `everyone:reads, @hr:owns`,
 and a space owned by `@leads` is managed by whoever is in that group as people come and go.
 The highest role wins, so nobody in a group that writes can be made to only read: who should read less is taken out of that group, or the group's entry is lowered.
 A user who is disabled, or waits for approval, is in no space, whatever names them.
+
+**Who reads a space changes nothing in it through any door**: no page, upload, task, comment, assignment, order, list, follower of a task (kept in the space's task file), move in or out, commit, undo or restore, and not its member list.
+What is theirs alone they still do, as it writes only their own files: follow and pin a list, watch a page, be mentioned and told of one, and leave the space (Managing a space).
+A task is not given to them (Tasks and the people of a space).
+An entry of `:reads` written by hand before Zonewiki kept the role takes its people in now; an older Zonewiki reads it as taking in no one.
 
 A space's members see its member list: as it is written, and as the people it comes to.
 
