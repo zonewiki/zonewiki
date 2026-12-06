@@ -289,7 +289,8 @@ func (c *userCommand) setPassword(wk *wiki.Wiki) int {
 	}
 	// The first user: the main space's first list, so that they are in it
 	// (without users the file is asked nothing).
-	if add && len(c.f.Users) == 0 {
+	firstUser := add && len(c.f.Users) == 0
+	if firstUser {
 		if err := wk.WriteMainSpace(""); err != nil {
 			return c.fail("%v", err)
 		}
@@ -322,6 +323,13 @@ func (c *userCommand) setPassword(wk *wiki.Wiki) int {
 	if slices.Contains(replaced, "mcp-read-token") {
 		fmt.Fprintf(c.stdout, "The wiki's read-only MCP token no longer works: each user has their own "+
 			"(zonewiki user token %s --read).\n", c.name)
+	}
+	// Folders in private/ or groups/ to move: a running Zonewiki refuses
+	// the users until its next start, which moves them.
+	if firstUser {
+		if err := wk.FirstUsersWait(wiki.SettingsOf(c.f.Read)); err != nil {
+			fmt.Fprintf(c.stdout, "%v (until then a running Zonewiki keeps its settings from before).\n", err)
+		}
 	}
 	return 0
 }

@@ -37,6 +37,32 @@ func TestTheFirstUserAddedWritesTheMainSpacesList(t *testing.T) {
 	}
 }
 
+// zonewiki user add of the first user where private/ or groups/ hold
+// folders to move writes the user into the settings file all the same, for
+// the next start, which moves them, and says that a running Zonewiki takes
+// the user only then; with nothing to move it says nothing of a restart.
+func TestTheFirstUserAddedWithFoldersToMoveSaysRestart(t *testing.T) {
+	for _, folder := range []bool{true, false} {
+		wk := wiki.NewWiki()
+		dir := t.TempDir()
+		if folder {
+			if err := os.MkdirAll(filepath.Join(dir, "private", "alice"), 0o777); err != nil ||
+				os.WriteFile(filepath.Join(dir, "private", "alice", "diary.md"), []byte("# D\n"), 0o666) != nil {
+				t.Fatal("the folder")
+			}
+		}
+		getenv := func(k string) string { return map[string]string{"ZONE_DATA": dir}[k] }
+		var out, errs bytes.Buffer
+		if code := userMain(wk, []string{"add", "alice"}, getenv, strings.NewReader("password\npassword\n"), &out, &errs); code != 0 {
+			t.Fatalf("add alice: %d %q", code, errs.String())
+		}
+		b, _ := os.ReadFile(filepath.Join(dir, wiki.ConfigName()))
+		if said := out.String(); !strings.Contains(string(b), "[user alice]") || strings.Contains(said, "restart") != folder {
+			t.Errorf("folder %v: the file %q, said %q", folder, b, said)
+		}
+	}
+}
+
 // A host command on a settings file with an error, which no running
 // Zonewiki has read, doesn't know which users and groups there were: a
 // change that mends the file would make dave a user without taking out

@@ -223,42 +223,6 @@ func TestMoveToSpacesConnectionsLimitedByGroup(t *testing.T) {
 	}
 }
 
-// When the first users come while Zonewiki runs and the move is due, the
-// spaces' files of the groups' folders it moves and the main space's are
-// written then; the next start keeps them as they are by then, also when
-// an owner changed a list meanwhile. With what would stop the move, no
-// group's file is written, the main space's is.
-func TestMoveToSpacesUsersCameWritesTheSpacesFiles(t *testing.T) {
-	t.Parallel()
-	wk := oldLayoutWiki(t)
-	coming := &Settings{Users: wk.Settings().Users, Owners: wk.Settings().Owners}
-	wk.Settings().Users = nil
-	wk.usersCame(&Settings{}, coming, nil)
-	if got := spaceFileText(wk, "ops"); got != "members = @ops:writes, bob:owns\n" {
-		t.Errorf("ops's file as the users came: %q", got)
-	}
-	wk.Settings().Users = coming.Users
-	wk.takeSpacesNow()
-	if err := wk.SetSpaceMembers("bob", "ops", []SpaceEntry{{"@ops", SpaceWrites}, {"bob", SpaceOwns}, {"alice", SpaceWrites}}); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := startMove(t, wk); err != nil {
-		t.Fatal(err)
-	}
-	if got := spaceFileText(wk, "ops"); got != "members = @ops:writes, bob:owns, alice:writes\n" {
-		t.Errorf("ops's file after the start: %q", got)
-	}
-
-	stopped := layoutWiki(t, "1", "groups/dev/x.md", "# X\n", "spaces/vienna/office.md", "# O\n")
-	_ = os.RemoveAll(stopped.StatePath(spaceFilesDir))
-	users := stopped.Settings().Users
-	stopped.Settings().Users = nil
-	stopped.usersCame(&Settings{}, &Settings{Users: users}, nil)
-	if spaceFileText(stopped, "dev") != "" || spaceFileText(stopped, mainSpaceFile) == "" {
-		t.Errorf("with a stop: dev's file %q, the main space's %q", spaceFileText(stopped, "dev"), spaceFileText(stopped, mainSpaceFile))
-	}
-}
-
 // A wiki in format 2 whose spaces/ holds folders with no space's file (a
 // development build's, or one put together by hand) isn't mended: no list
 // is guessed from a group's name, the folder stays no one's, and the
@@ -293,150 +257,37 @@ func oldLayoutSettings(t *testing.T, wk *Wiki, groups string) {
 	wk.ReloadSettings()
 }
 
-// usersComeWhileRunning: the first users come with a change of the
-// settings while Zonewiki runs (usersCame), and are then in effect.
-func usersComeWhileRunning(wk *Wiki) {
-	coming := &Settings{Users: wk.Settings().Users, Owners: wk.Settings().Owners}
-	wk.Settings().Users = nil
-	wk.usersCame(&Settings{}, coming, nil)
-	wk.Settings().Users = coming.Users
-	wk.takeSpacesNow()
-}
-
 // A space's file there already for the folder of a group no setting names
 // (one a start wrote before it stopped, the group taken out of the settings
-// since) stops the start, the move marked due too: kept, it would take in
+// since) stops the start: kept, it would take in
 // the group's owners then, and whoever a group of that name added later
 // would; the dry run says the same, and nothing is changed.
 func TestMoveToSpacesFileOfAGroupNoSettingNames(t *testing.T) {
 	t.Parallel()
 	want := ".zone/spaces/ops is there already, and no setting names the group ops whose folder moves to spaces/ops: remove it, or add the group"
-	for _, due := range []bool{false, true} {
+	{
 		wk := oldLayoutWiki(t)
-		if due {
-			usersComeWhileRunning(wk)
-		} else if m, err := wk.planSpacesMove(wk.Settings(), 1); err != nil || m.stopped() != nil || wk.writeSpaceFiles(m) != nil {
+		if m, err := wk.planSpacesMove(wk.Settings(), 1); err != nil || m.stopped() != nil || wk.writeSpaceFiles(m) != nil {
 			t.Fatalf("a start's beginning: %v %v", err, m.stopped())
 		}
 		if spaceFileText(wk, "ops") == "" {
-			t.Fatalf("due %v: no file for ops", due)
+			t.Fatalf("no file for ops")
 		}
 		oldLayoutSettings(t, wk, "[group qa]\nowners = alice\n")
 		before := wikiFiles(t, wk)
 		lines, err := wk.SpacesMoveDryRun()
 		if err == nil || !strings.Contains(err.Error(), want) {
-			t.Errorf("due %v: the dry run's stop: %v", due, err)
+			t.Errorf("the dry run's stop: %v", err)
 		}
 		if said := strings.Join(lines, "\n"); !strings.Contains(said, "groups/ops/ to spaces/ops/ (no such group, and .zone/spaces/ops is there: "+
 			"the start stops until it is removed or the group added)") {
-			t.Errorf("due %v: the dry run says:\n%s", due, said)
+			t.Errorf("the dry run says:\n%s", said)
 		}
 		if _, err := startMove(t, wk); err == nil || !strings.Contains(err.Error(), want) {
-			t.Errorf("due %v: the start: %v", due, err)
+			t.Errorf("the start: %v", err)
 		}
 		sameFiles(t, before, wikiFiles(t, wk))
 	}
-}
-
-// A move marked due keeps the spaces' files the users' coming wrote
-// (usersCame), also as Zonewiki changed them since; any other that says
-// other than the move writes stops the start as in a wiki of format 1: one
-// there before the users came, and one changed by hand since they came.
-// A start that goes on with a journal from before the move wrote the
-// spaces' files judges them the same.
-func TestMoveToSpacesDueKeepsOnlyWhatTheUsersComingWrote(t *testing.T) {
-	t.Parallel()
-	write := func(t *testing.T, wk *Wiki, name, text string) {
-		t.Helper()
-		_ = os.MkdirAll(wk.StatePath(spaceFilesDir), 0o700)
-		if err := os.WriteFile(wk.StatePath(spaceFilesDir, name), []byte(text), 0o600); err != nil {
-			t.Fatal(err)
-		}
-	}
-	wider := "members = @dev:writes, everyone:writes\n"
-	t.Run("there before the users came", func(t *testing.T) {
-		wk := oldLayoutWiki(t)
-		write(t, wk, "dev", wider)
-		usersComeWhileRunning(wk)
-		if _, err := startMove(t, wk); err == nil || !strings.Contains(err.Error(), ".zone/spaces/dev is there already and says other") {
-			t.Errorf("the start: %v", err)
-		}
-		if Exists(filepath.Join(wk.Cfg.Data, "spaces/dev/roadmap.md")) {
-			t.Error("dev's pages moved under the file")
-		}
-	})
-	t.Run("changed by hand since", func(t *testing.T) {
-		wk := oldLayoutWiki(t)
-		usersComeWhileRunning(wk)
-		if err := wk.SetSpaceMembers("bob", "ops", []SpaceEntry{{"@ops", SpaceWrites}, {"bob", SpaceOwns}, {"alice", SpaceWrites}}); err != nil {
-			t.Fatal(err)
-		}
-		write(t, wk, "dev", wider)
-		if _, err := startMove(t, wk); err == nil || !strings.Contains(err.Error(), ".zone/spaces/dev is there already and says other") ||
-			strings.Contains(err.Error(), "spaces/ops") {
-			t.Errorf("the start: %v", err)
-		}
-		write(t, wk, "dev", "members = @dev:writes\n")
-		if _, err := startMove(t, wk); err != nil {
-			t.Fatal(err)
-		}
-		if got := spaceFileText(wk, "ops"); got != "members = @ops:writes, bob:owns, alice:writes\n" {
-			t.Errorf("ops's file: %q", got)
-		}
-	})
-	t.Run("changed by hand, then by Zonewiki", func(t *testing.T) {
-		wk := oldLayoutWiki(t)
-		usersComeWhileRunning(wk)
-		write(t, wk, "ops", "members = @ops:writes, bob:owns, everyone:writes\n")
-		wk.takeSpacesNow()
-		if err := wk.SetSpaceTitle("bob", "ops", "Operations"); err != nil {
-			t.Fatal(err)
-		}
-		if _, err := startMove(t, wk); err == nil || !strings.Contains(err.Error(), ".zone/spaces/ops is there already and says other") {
-			t.Errorf("the start: %v; ops's file %q", err, spaceFileText(wk, "ops"))
-		}
-	})
-	t.Run("put there as the users came", func(t *testing.T) {
-		wk := oldLayoutWiki(t)
-		coming := &Settings{Users: wk.Settings().Users, Owners: wk.Settings().Owners}
-		wk.Settings().Users = nil
-		if err := wk.noteSpacesFormat(1); err != nil {
-			t.Fatal(err)
-		}
-		m := wk.markIfDue(coming, 1)
-		if m == nil {
-			t.Fatal("no move marked due")
-		}
-		write(t, wk, "ops", "members = @ops:writes, bob:owns, everyone:writes\n") // between the plan and its writes
-		wk.groupSpacesWhenUsersCame(m)
-		wk.Settings().Users = coming.Users
-		wk.takeSpacesNow()
-		mark, _ := wk.readSpacesDue()
-		if mark.Written["dev"] == "" || mark.Written["ops"] != "" || mark.Written["qa"] != "" {
-			t.Errorf("noted as the users' coming wrote them: %v", mark.Written)
-		}
-		if _, err := startMove(t, wk); err == nil || !strings.Contains(err.Error(), ".zone/spaces/ops is there already and says other") {
-			t.Errorf("the start: %v; ops's file %q", err, spaceFileText(wk, "ops"))
-		}
-	})
-	t.Run("a journal from before", func(t *testing.T) {
-		wk := oldLayoutWiki(t)
-		m, err := wk.planSpacesMove(wk.Settings(), 1)
-		if err != nil || m.stopped() != nil || m.newTexts(wk) != nil || wk.saveUncommitted(m) != nil {
-			t.Fatalf("the move's beginning: %v %v", err, m.stopped())
-		}
-		m.Spaces = nil
-		if err := wk.writeSpacesJournal(m); err != nil {
-			t.Fatal(err)
-		}
-		write(t, wk, "dev", wider)
-		if _, err := startMove(t, wk); err == nil || !strings.Contains(err.Error(), ".zone/spaces/dev is there already and says other") {
-			t.Errorf("the start: %v", err)
-		}
-		if Exists(filepath.Join(wk.Cfg.Data, "spaces/dev/roadmap.md")) {
-			t.Error("dev's pages moved under the file")
-		}
-	})
 }
 
 // A group's owner who is no user (taken out since; the settings keep the

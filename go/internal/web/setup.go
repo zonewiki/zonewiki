@@ -142,7 +142,7 @@ func (sv *Server) setupRoute(w http.ResponseWriter, r *http.Request) {
 			}
 			var refused *wiki.SettingsRefused
 			if errors.As(err, &refused) {
-				v.Error = refused.Error() // taken back: the form says why
+				v.Error = refused.Error() // taken back, or kept for the next start (AtStart): the form says why
 				break
 			}
 			if err != nil {

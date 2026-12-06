@@ -96,6 +96,20 @@ class TestSettingTheLogin:
         assert client.post("/login", data={"username": "alice", "password": "correct horse"},
                            headers=HOST).status_code == 302
 
+    def test_with_a_name_where_folders_move_the_admin_waits_for_the_restart(self, client, fresh):
+        """private/ holding a folder that moves into spaces/ with users: the
+        admin is written into the settings file for the next start, which
+        moves it; the answer and /api/health say to restart, and until then
+        the wiki stays as it was, the form in front of everything."""
+        write_page(fresh, "private/bob/diary", "# Diary\n")
+        resp = client.post("/setup", data={**FORM, "username": "alice"}, headers=HOST)
+        assert "restart Zonewiki" in resp.get_data(as_text=True)
+        assert "[user alice]" in config(fresh) and "role = admin" in config(fresh)
+        health = client.get("/api/health", headers=HOST)
+        assert health.status_code == 503 and "restart Zonewiki" in health.get_json()["error"]
+        resp = client.get("/page/plans", headers=HOST)
+        assert resp.status_code == 302 and resp.headers["Location"] == "/setup"
+
     @pytest.mark.parametrize("form,why", [
         ({**FORM, "password": "short", "again": "short"}, "at least 8 characters"),
         ({**FORM, "again": "correct horses"}, "The passwords differ"),

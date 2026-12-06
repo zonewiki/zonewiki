@@ -67,58 +67,6 @@ func (wk *Wiki) spacesSteps(m *spacesMove) []func() error {
 	}
 }
 
-// collisions: the paths (below the folders) that f's old folder and its
-// place in spaces/ both hold (an empty folder holds nothing; the place's
-// home, while it is the text Zonewiki made, gives way to the old one:
-// homeAsMade). With plan (before anything moved), _tasks/ first when both
-// hold task files, which Zonewiki doesn't merge; a start that goes on
-// with a move asks each file alone, as the plan checked _tasks/ before a
-// file of it moved.
-func (wk *Wiki) collisions(f folderMove, plan bool) []string {
-	from, to := filepath.Join(wk.Cfg.Data, f.From), filepath.Join(wk.Cfg.Data, f.To)
-	if _, err := os.Lstat(to); err != nil {
-		return nil
-	}
-	var both []string
-	tasksBoth := plan && !emptyFolder(filepath.Join(from, taskfiles.DirName)) && IsDir(filepath.Join(from, taskfiles.DirName)) &&
-		!emptyFolder(filepath.Join(to, taskfiles.DirName)) && IsDir(filepath.Join(to, taskfiles.DirName))
-	if tasksBoth {
-		both = append(both, taskfiles.DirName+"/")
-	}
-	_ = filepath.WalkDir(from, func(p string, d fs.DirEntry, err error) error {
-		rel, _ := filepath.Rel(from, p)
-		switch {
-		case err != nil || d.IsDir() && rel == taskfiles.DirName && tasksBoth:
-			return filepath.SkipDir
-		case d.IsDir(), rel == "index.md" && wk.homeAsMade(f):
-			return nil
-		}
-		if st, err := os.Lstat(filepath.Join(to, rel)); err == nil && !(st.IsDir() && emptyFolder(filepath.Join(to, rel))) {
-			both = append(both, filepath.ToSlash(rel))
-		}
-		return nil
-	})
-	return both
-}
-
-// homeAsMade: f's place in spaces/ has a home (index.md) that still says
-// what Zonewiki made it with (a user who opened /private, a member who
-// opened the group's home, after the users came), and its old folder has
-// one too: the old one is the place's home, and the made one gives way.
-func (wk *Wiki) homeAsMade(f folderMove) bool {
-	if !Exists(filepath.Join(wk.Cfg.Data, f.From, "index.md")) {
-		return false
-	}
-	text, err := ReadText(filepath.Join(wk.Cfg.Data, f.To, "index.md"))
-	if err != nil {
-		return false
-	}
-	if f.User != "" {
-		return text == privateHomeText
-	}
-	return isGroupHomeText(text, strings.TrimPrefix(f.From, FormerGroupsFolder()+"/"))
-}
-
 // moved: where the path p (relative to the wiki, slash-separated; a
 // folder's watch key ends in "/") is after the move: under the new folder
 // for a path in a folder that moves, false for any other.
@@ -208,8 +156,8 @@ func (m *spacesMove) newTexts(wk *Wiki) error {
 	// The task lists named by their addresses (upgrade_listnames.go), on the texts
 	// with their links re-pointed, each page read in its space after the
 	// move; and the pins and the tasks' texts. Only by the upgrade from an
-	// earlier format: a wiki in format 2 (a move due, its first users came
-	// later) has addresses for names, which the rule before never reads.
+	// earlier format: a journal an earlier development build wrote in
+	// format 2 has addresses for names, which the rule before never reads.
 	if !m.Upgrade {
 		return nil
 	}
@@ -414,8 +362,8 @@ func (wk *Wiki) uncommittedSaves(m *spacesMove, status []UncommittedFile) []unco
 }
 
 // renameFormerFolders moves each folder of m that isn't moved yet to its
-// place in spaces/, whole, or file by file into a place's folder that is
-// there (collisions: a path in both stops it), with the task files in it
+// place in spaces/, whole (where only empty folders are there, they give
+// way; anything else there stops it), with the task files in it
 // (held, as a task write is), noting it as moved by this start (movedNow,
 // for the log), and removes private/ and groups/ once they are empty.
 func (wk *Wiki) renameFormerFolders(m *spacesMove) error {
@@ -429,10 +377,11 @@ func (wk *Wiki) renameFormerFolders(m *spacesMove) error {
 			continue // moved by the start that stopped
 		}
 		err := os.MkdirAll(filepath.Dir(to), 0o777)
-		if _, there := os.Lstat(to); err == nil && there != nil {
+		if err == nil && emptyFolder(to) {
+			err = os.RemoveAll(to) // folders alone, no file: nothing of anyone's
+		}
+		if err == nil {
 			err = os.Rename(from, to)
-		} else if err == nil {
-			err = wk.mergeFolder(f)
 		}
 		if err != nil {
 			return fmt.Errorf("%s/ can't be moved to %s/ (%v). %s says 2 and the folders before it are moved; mend what stops it and start "+
@@ -479,41 +428,6 @@ func (wk *Wiki) taskFilesToSpaces(m *spacesMove) error {
 func (wk *Wiki) taskFilesMove(id, folder string) (from, to string) {
 	return filepath.Join(wk.Cfg.Data, filepath.FromSlash(TaskFilesFolder(taskmodel.SharedOwner, id))),
 		filepath.Join(wk.Cfg.Data, filepath.FromSlash(path.Join(folder, TaskFilesDir, id)))
-}
-
-// mergeFolder moves the files of f's old folder into its place in spaces/,
-// which is there, each where no file is (else an error naming it; a home
-// as Zonewiki made it gives way to the old one, homeAsMade), and removes
-// the old folder's emptied folders.
-func (wk *Wiki) mergeFolder(f folderMove) error {
-	if both := wk.collisions(f, false); len(both) > 0 {
-		return fmt.Errorf("both hold %s", namesOr(both, 5))
-	}
-	from, to := filepath.Join(wk.Cfg.Data, f.From), filepath.Join(wk.Cfg.Data, f.To)
-	if wk.homeAsMade(f) {
-		if err := os.Remove(filepath.Join(to, "index.md")); err != nil {
-			return err
-		}
-	}
-	var dirs []string
-	err := filepath.WalkDir(from, func(p string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		if d.IsDir() {
-			dirs = append(dirs, p)
-			return nil
-		}
-		rel, _ := filepath.Rel(from, p)
-		if err := os.MkdirAll(filepath.Dir(filepath.Join(to, rel)), 0o777); err != nil {
-			return err
-		}
-		return os.Rename(p, filepath.Join(to, rel))
-	})
-	for i := len(dirs) - 1; i >= 0; i-- {
-		_ = os.Remove(dirs[i])
-	}
-	return err
 }
 
 // writeSpacesPages writes each page's new text (newTexts) where it is now:
@@ -708,7 +622,7 @@ func (wk *Wiki) headCommit() struct{ sha, subject string } {
 }
 
 // finishSpacesMove: once both of the move's commits are there
-// (spacesCommitted), the journal and the mark of a move due go, and the
+// (spacesCommitted), the journal goes, and the
 // log says what this start moved and what stayed (logSpacesMoved).
 func (wk *Wiki) finishSpacesMove(m *spacesMove) error {
 	if wk.Cfg.GitEnabled {
@@ -722,7 +636,6 @@ func (wk *Wiki) finishSpacesMove(m *spacesMove) error {
 	logListNamesLook(m.Look)
 	_ = os.Remove(wk.spacesJournal() + ".before") // first: a kill between leaves the journal, which is read again, not a stray .before
 	_ = os.Remove(wk.spacesJournal())
-	_ = os.Remove(wk.spacesDue())
 	m.logSpacesMoved()
 	wk.forgetUsage()
 	return nil

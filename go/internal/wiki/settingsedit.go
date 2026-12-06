@@ -291,8 +291,10 @@ func (wk *Wiki) changeSettings(user string, renamed map[string]string, edit func
 	wk.reloadMu.Unlock()
 	if err := wk.reloadSettings(); err != nil {
 		// Refused (the first users, where .zone-format can't be written):
-		// the change is taken back, and its form says why.
-		if now, _ := os.ReadFile(wk.ConfigPath()); string(now) == f.Text() {
+		// the change is taken back, and its form says why. First users who
+		// wait for the next start (errUsersAtStart) stay in the file, for
+		// that start to take.
+		if now, _ := os.ReadFile(wk.ConfigPath()); string(now) == f.Text() && !errors.Is(err, errUsersAtStart) {
 			if existed {
 				_ = settingsfile.Write(wk.ConfigPath(), f.Read)
 			} else {
@@ -305,8 +307,18 @@ func (wk *Wiki) changeSettings(user string, renamed map[string]string, edit func
 }
 
 // SettingsRefused: a change of the settings file that was written and
-// then not taken (reloadSettings refused it), so it was taken back; a
-// form that made it shows Error to who made it.
+// then not taken (reloadSettings refused it), so it was taken back, or
+// is kept for the next start (AtStart); a form that made it shows Error
+// to who made it.
 type SettingsRefused struct{ err error }
 
-func (e *SettingsRefused) Error() string { return "not changed: " + e.err.Error() }
+func (e *SettingsRefused) Error() string {
+	if e.AtStart() {
+		return "saved: " + e.err.Error()
+	}
+	return "not changed: " + e.err.Error()
+}
+
+// AtStart: the change brought the wiki its first users, who are kept in
+// the settings file and taken at Zonewiki's next start (errUsersAtStart).
+func (e *SettingsRefused) AtStart() bool { return errors.Is(e.err, errUsersAtStart) }

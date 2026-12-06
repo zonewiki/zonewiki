@@ -1,6 +1,7 @@
 package wiki
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -153,17 +154,25 @@ func TestMoveToSpacesStopsWherePrivateCantBeRead(t *testing.T) {
 }
 
 // Users that come while Zonewiki runs, where the plan can't be made (a
-// file where _tasks/files/ is), still mark the move due: the next start
-// stops with what to mend rather than taking format 2 for done, and the
-// one after the mend moves the folders.
-func TestUsersCameMarkTheMoveWhereThePlanFails(t *testing.T) {
+// file where _tasks/files/ is), are refused too, the format left at 1: the
+// next start stops with what to mend rather than taking format 2 for done,
+// and the one after the mend moves the folders.
+func TestUsersCameRefusedWhereThePlanFails(t *testing.T) {
 	t.Parallel()
 	wk := oldLayoutWiki(t)
 	dir := filepath.Join(wk.Cfg.Data, filepath.FromSlash(TaskFilesDir))
 	if err := os.RemoveAll(dir); err != nil || os.WriteFile(dir, []byte("x"), 0o666) != nil {
 		t.Fatal("the file in the folder's place")
 	}
-	usersComeWhileRunning(wk)
+	users := wk.Settings().Users
+	wk.Settings().Users = nil
+	if _, err := wk.usersCame(&Settings{}, &Settings{Users: users}, nil); !errors.Is(err, errUsersAtStart) || !strings.Contains(err.Error(), TaskFilesDir) {
+		t.Fatalf("the reload: %v", err)
+	}
+	wk.Settings().Users = users
+	if fileText(t, wk.formatPath()) != "1\n" {
+		t.Errorf("the format: %q", fileText(t, wk.formatPath()))
+	}
 	if _, err := startMove(t, wk); err == nil || !strings.Contains(err.Error(), TaskFilesDir) {
 		t.Fatalf("the start with _tasks/files/ unreadable: %v", err)
 	}

@@ -391,9 +391,8 @@ and `GET /api/health` answers 503 with it (without a session: only that there is
 so `zonewiki health` (the container's healthcheck) fails until the file is fixed.
 A broken edit never locks everyone out or opens the wiki.
 A file removed while Zonewiki runs counts the same (taking the users away would open the wiki): Zonewiki keeps its settings until the file is back, or a restart.
-So does a file that takes the login away, no users and no password where there were (by hand, an emptied or truncated file, `user remove --open` or `config unset password`): only a restart takes that, on purpose, and where the history has users' commits only with `no-login = yes` (A wiki that lost its users, above).
-The reload asks no git for it: the running wiki had a login a moment ago, so it keeps it whatever the file says, `no-login = yes` too, and the log says so.
-A wiki already without a login (`no-login = yes`, or no users in its history) takes a change that keeps it without one, `no-login` taken out too: it was open already, and its next start answers for it.
+So does a file that takes the login away, no users and no password where there were (by hand, `user remove --open` or `config unset password`): only a restart takes that, on purpose.
+So does one that brings a wiki its first users while `private/` or `groups/` hold folders that then move into `spaces/`: the file keeps them, and only a restart takes them, moving the folders (A wiki without users in `docs/spec/deployment.md`); `zonewiki user add` and the first-run page say so.
 
 #### How the file is written
 

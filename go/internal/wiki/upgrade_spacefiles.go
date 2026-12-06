@@ -72,12 +72,10 @@ func (m *spacesMove) movedGroups(s *Settings) []string {
 // planSpaceFiles: m.Spaces, the member list each moved group's space's
 // file gets (groupSpaceEntries, with the settings s, which name the
 // group: movedGroups), where it has no file. A file there already that
-// says just that is kept (filesKept), and so is one the users' coming
-// wrote (written: its name → a hash of its text as Zonewiki last wrote
-// it; usersCame), each its owners' word since; any other stops the move
-// with what to mend. So does a file there for the folder of a group s
+// says just that is kept (filesKept); any other stops the move with what
+// to mend. So does a file there for the folder of a group s
 // doesn't name, which the move would leave taking in whoever it names.
-func (m *spacesMove) planSpaceFiles(wk *Wiki, s *Settings, written map[string]string) {
+func (m *spacesMove) planSpaceFiles(wk *Wiki, s *Settings) {
 	m.Spaces = map[string][]string{}
 	moved := m.movedGroups(s)
 	for _, f := range m.Folders {
@@ -97,22 +95,12 @@ func (m *spacesMove) planSpaceFiles(wk *Wiki, s *Settings, written map[string]st
 			m.Spaces[g] = entryWords(entries)
 			continue
 		}
-		switch {
-		case sameFirstList(readSpace(file, g), entries), written[g] != "" && written[g] == fileHash(file):
+		if sameFirstList(readSpace(file, g), entries) {
 			m.filesKept = append(m.filesKept, g)
-		default:
+		} else {
 			m.stops = append(m.stops, spaceFileOther(g, entries))
 		}
 	}
-}
-
-// fileHash: textHash of the file's bytes, "" for one that can't be read.
-func fileHash(file string) string {
-	b, err := os.ReadFile(file)
-	if err != nil {
-		return ""
-	}
-	return textHash(string(b))
 }
 
 // entryWords: the entries as a file writes them, each with its role.
@@ -154,18 +142,16 @@ func spaceFileOther(g string, entries []SpaceEntry) string {
 // each with its line in .zone/spaces.log by Zonewiki, and taken up. A
 // journal from before the move wrote them (no Spaces) has them planned
 // now, and judged as a start's plan judges them (planSpaceFiles): one
-// there that says other than the move writes, and that the users' coming
-// didn't write, stops it.
+// there that says other than the move writes stops it.
 func (wk *Wiki) writeSpaceFiles(m *spacesMove) error {
 	if m.Spaces == nil {
-		mark, _ := wk.readSpacesDue()
-		m.planSpaceFiles(wk, wk.Settings(), mark.Written)
+		m.planSpaceFiles(wk, wk.Settings())
 		if err := m.stopped(); err != nil {
 			return err
 		}
 	}
 	defer wk.takeSpacesNow()
-	if _, err := wk.writeGroupFirstLists(m.Spaces, m.Upgrade); err != nil {
+	if err := wk.writeGroupFirstLists(m.Spaces, m.Upgrade); err != nil {
 		return err
 	}
 	if err := wk.writeMainSpace("", m.Upgrade); err != nil {
@@ -177,27 +163,22 @@ func (wk *Wiki) writeSpaceFiles(m *spacesMove) error {
 
 // writeGroupFirstLists: each space of spaces (its name → the entries as
 // written) given its first list where it has no file (writeFirstList), A–Z,
-// up to the first that can't be: the names of the files it wrote.
-func (wk *Wiki) writeGroupFirstLists(spaces map[string][]string, mendEmpty bool) ([]string, error) {
-	var wrote []string
+// up to the first that can't be.
+func (wk *Wiki) writeGroupFirstLists(spaces map[string][]string, mendEmpty bool) error {
 	for _, g := range SortedKeys(spaces) {
 		var entries []SpaceEntry
 		for _, w := range spaces[g] {
 			e, ok := ParseSpaceEntry(w)
 			if !ok {
-				return wrote, fmt.Errorf("%s says the space %s gets %q, which is no entry: remove the file and start again", wk.spacesJournal(), g, w)
+				return fmt.Errorf("%s says the space %s gets %q, which is no entry: remove the file and start again", wk.spacesJournal(), g, w)
 			}
 			entries = append(entries, e)
 		}
-		written, err := wk.writeFirstList(g, entries, mendEmpty)
-		if written {
-			wrote = append(wrote, g)
-		}
-		if err != nil {
-			return wrote, err
+		if err := wk.writeFirstList(g, entries, mendEmpty); err != nil {
+			return err
 		}
 	}
-	return wrote, nil
+	return nil
 }
 
 // writeFirstList: the space name's first member list, entries, written
@@ -205,36 +186,35 @@ func (wk *Wiki) writeGroupFirstLists(spaces map[string][]string, mendEmpty bool)
 // has no file, or an empty one where mendEmpty (the upgrade's own write
 // cut off: spaceFileCutOff, writeMainSpace); one there that says just
 // that (sameFirstList: a step done before) is left as it is, and any other
-// is an error saying what to mend. Whether it wrote the file. Not taken
-// up: the caller's to do.
-func (wk *Wiki) writeFirstList(name string, entries []SpaceEntry, mendEmpty bool) (bool, error) {
+// is an error saying what to mend. Not taken up: the caller's to do.
+func (wk *Wiki) writeFirstList(name string, entries []SpaceEntry, mendEmpty bool) error {
 	words, err := memberWords(entries)
 	if err != nil {
-		return false, err
+		return err
 	}
 	file, unlock, err := wk.lockSpaceFile(name)
 	if err != nil {
-		return false, fmt.Errorf("%s can't be written (%v): mend it and start again", spaceFileName(name), err)
+		return fmt.Errorf("%s can't be written (%v): mend it and start again", spaceFileName(name), err)
 	}
 	defer unlock()
 	if _, err := os.Lstat(file); err == nil && mendEmpty && wk.spaceFileCutOff(name) {
 		Logf("%s is empty, as a write of it cut off leaves it: written again with its first list", spaceFileName(name))
 	} else if err == nil {
 		if sameFirstList(readSpace(file, name), entries) {
-			return false, nil
+			return nil
 		}
-		return false, errors.New(spaceFileOther(name, entries))
+		return errors.New(spaceFileOther(name, entries))
 	} else if !errors.Is(err, os.ErrNotExist) {
-		return false, err
+		return err
 	}
 	f := settingsfile.Empty()
 	f.Set("", "members", strings.Join(words, ", "))
 	if err := atomicfile.WriteOwnerOnly(file, f.Text()); err != nil {
-		return false, fmt.Errorf("%s can't be written (%v): mend it and start again", spaceFileName(name), err)
+		return fmt.Errorf("%s can't be written (%v): mend it and start again", spaceFileName(name), err)
 	}
 	line := spaceLogLine{At: wk.Now().UTC().Format("2006-01-02T15:04:05Z"), Space: name}
 	line.diff(Space{}, entries)
-	return true, wk.appendSpaceLog(line)
+	return wk.appendSpaceLog(line)
 }
 
 // spaceFileLines: the dry run's lines of the spaces' files the start

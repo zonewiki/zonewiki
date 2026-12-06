@@ -273,36 +273,6 @@ func lookAfterMove(t *testing.T, _ *Wiki) []string {
 	return m.Look
 }
 
-// A move in a wiki in format 2 (made so, its host having private/ moved
-// with spaces-move-due) names nothing: its names are addresses, so alice's
-// pin of the main space's gifts and dev's page's shop (dev's, which dev
-// hasn't made yet) stay as they are.
-func TestMoveToSpacesInFormat2NamesNothing(t *testing.T) {
-	t.Parallel()
-	wk := layoutWiki(t, "2")
-	if err := wk.writeMainSpaceAtStart("", true); err != nil {
-		t.Fatal(err)
-	}
-	writeWikiFiles(t, wk, "Lists",
-		"_tasks/lists.json", `{"lists": [{"name": "shop"}, {"name": "gifts"}]}`,
-		"spaces/dev/_tasks/lists.json", `{"lists": [{"name": "devlist"}]}`,
-		"spaces/~/alice/_tasks/lists.json", `{"lists": [{"name": "gifts"}], "pinned": ["gifts", "private/gifts"]}`,
-		"spaces/dev/lists.md", "# Dev's\n\n[[tasks: list=shop]]\n")
-	writeWikiFiles(t, wk, "", "private/alice/diary.md", "# Diary\n")
-	if err := os.WriteFile(wk.spacesDue(), nil, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := startMove(t, wk); err != nil || !Exists(filepath.Join(wk.Cfg.Data, "spaces/~/alice/diary.md")) {
-		t.Fatalf("the move: %v", err)
-	}
-	if got := wk.TaskFiles.ReadLists(taskmodel.UserOwner("alice")).Pinned; !slices.Equal(got, []string{"gifts", "private/gifts"}) {
-		t.Errorf("alice's pins: %q, not [gifts private/gifts]", got)
-	}
-	if got := fileText(t, filepath.Join(wk.Cfg.Data, "spaces/dev/lists.md")); got != "# Dev's\n\n[[tasks: list=shop]]\n" {
-		t.Errorf("dev's page: %q", got)
-	}
-}
-
 // A link to /tasks?list=gifts in the notes of alice's private task, which
 // opened her own gifts, opens them after the move too (private/gifts); the
 // dry run counts the task.
@@ -368,33 +338,6 @@ func TestMoveToSpacesNamesNoSpaceOutsideIt(t *testing.T) {
 	}
 	if look := lookAfterMove(t, wk); !slices.Contains(look, "lists.md") || !slices.Contains(look, "spaces/~/alice/lists.md") {
 		t.Errorf("not named for a look: %q", look)
-	}
-}
-
-// The move after a wiki of an earlier format without users had its first
-// users come (usersCame: format 2 at once, the move due) names nothing:
-// without users there were no private or group lists, so its names meant
-// the main space's lists, as they do now.
-func TestMoveToSpacesAfterUsersCameNamesNothing(t *testing.T) {
-	t.Parallel()
-	wk := listsLayoutWiki(t)
-	users := wk.Settings().Users
-	wk.Settings().Users = nil
-	wk.usersCame(&Settings{}, &Settings{Users: users}, nil)
-	wk.Settings().Users = users
-	if !Exists(wk.spacesDue()) || fileText(t, wk.formatPath()) != "2\n" {
-		t.Fatal("setup: the move isn't due in format 2")
-	}
-	if lines, err := wk.SpacesMoveDryRun(); err != nil || strings.Contains(strings.Join(lines, "\n"), "It names") {
-		t.Errorf("the dry run: %v\n%s", err, strings.Join(lines, "\n"))
-	}
-	if _, err := startMove(t, wk); err != nil {
-		t.Fatal(err)
-	}
-	for rel, want := range map[string]string{"lists.md": formerListFiles[5], "spaces/~/alice/lists.md": formerListFiles[9]} {
-		if got := fileText(t, filepath.Join(wk.Cfg.Data, filepath.FromSlash(rel))); got != want {
-			t.Errorf("%s:\n%s\nnot as it was:\n%s", rel, got, want)
-		}
 	}
 }
 

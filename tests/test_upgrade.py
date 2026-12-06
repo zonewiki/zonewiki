@@ -272,9 +272,10 @@ def until(check):
 
 def test_users_that_come_while_it_runs_get_the_spaces(git_wiki_dir, monkeypatch, tmp_path_factory):
     """A wiki without users, private/alice/ and groups/dev/, groups/ops/ in
-    it, gets its first users while Zonewiki runs: format 2 at once, the main
-    space's file and the groups' spaces' files then; the next start moves
-    the folders and keeps the files as they are."""
+    it, gets its first users while Zonewiki runs (the settings file changed
+    by hand): refused, nothing written, the wiki as it was, /api/health and
+    the log saying to restart; the restart takes the users, moves the
+    folders and writes the spaces' files."""
     monkeypatch.setattr(goserver, "write_group_spaces", lambda config: None)
     monkeypatch.setattr(goserver, "write_main_space", lambda config: None)
     w = git_wiki_dir
@@ -285,6 +286,7 @@ def test_users_that_come_while_it_runs_get_the_spaces(git_wiki_dir, monkeypatch,
     git(w, "add", "-A")
     git(w, "commit", "-q", "-m", "Before the users")
     log = tmp_path_factory.mktemp("go") / "without.log"
+    spaces = w / ".zone" / "spaces"
     with GoClient(log) as c:
         c.live.ensure()
         with monkeypatch.context() as m:   # the settings file changed by hand, the server running on
@@ -293,20 +295,22 @@ def test_users_that_come_while_it_runs_get_the_spaces(git_wiki_dir, monkeypatch,
             m.setattr(settings, "CONFIG_FILE", GROUPS)
             text = goserver.config_text()
         (w / ".zone" / "config").write_text(text)
-        spaces = w / ".zone" / "spaces"
-        assert until(lambda: c.get("/page/index", headers=HOST) and (spaces / "main").exists())
-        assert (w / ".zone-format").read_text() == "2\n" and (w / ".zone" / "spaces-move-due").exists(), log.read_text()
-        assert (spaces / "main").read_text() == "members = everyone:writes, admins:owns\n"
-        assert (spaces / "dev").read_text() == "members = @dev:writes\n"
-        assert (spaces / "ops").read_text() == "members = @ops:writes, bob:owns\n"
-        assert not (spaces / "qa").exists() and (w / "groups" / "dev").exists()
+        assert until(lambda: c.get("/api/health", headers=HOST).status_code == 503), log.read_text()
+        assert "restart Zonewiki" in c.get("/api/health", headers=HOST).get_json()["error"]
+        assert "restart Zonewiki" in log.read_text()
+        assert not (w / ".zone-format").exists() or (w / ".zone-format").read_text() != "2\n"
+        assert not (spaces / "main").exists() and not (spaces / "dev").exists() and (w / "groups" / "dev").exists()
+        assert c.get("/page/private/alice/plan", headers=HOST).status_code == 200   # as before: no login yet
     monkeypatch.setattr(settings, "USERS", dict(USERS))
     monkeypatch.setattr(settings, "USER_SETTINGS", {"alice": {"groups": "dev"}})
     monkeypatch.setattr(settings, "CONFIG_FILE", GROUPS)
     with GoClient(tmp_path_factory.mktemp("go") / "with.log") as c:
         c.live.ensure()
-        assert not (w / "groups").exists() and not (w / ".zone" / "spaces-move-due").exists()
+        assert not (w / "groups").exists() and (w / ".zone-format").read_text() == "2\n"
+        assert (spaces / "main").read_text() == "members = everyone:writes, admins:owns\n"
+        assert (spaces / "dev").read_text() == "members = @dev:writes\n"
         assert (spaces / "ops").read_text() == "members = @ops:writes, bob:owns\n"
+        assert not (spaces / "qa").exists()
         sign_in(c, "alice")
         assert c.get("/page/spaces/dev/roadmap", headers=HOST).status_code == 200
         assert c.get("/page/spaces/~/alice/plan", headers=HOST).status_code == 200

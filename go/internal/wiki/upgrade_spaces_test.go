@@ -6,6 +6,7 @@ package wiki
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"io/fs"
 	"os"
 	"os/exec"
@@ -357,9 +358,6 @@ func TestMoveToSpacesStops(t *testing.T) {
 	}{
 		{"a spaces of its own", "spaces/x.md", "spaces/x.md is the wiki's own"},
 		{"a shared folder in spaces of a group's name", "spaces/vienna/office.md", "spaces/vienna is the wiki's own"},
-		{"due: a page in both places", "spaces/~/alice/plan.md", "private/alice/ and spaces/~/alice/ both hold plan.md"},
-		{"due: task files in both places", "spaces/dev/_tasks/tasks.json", "groups/dev/_tasks/ and spaces/dev/_tasks/ both hold tasks"},
-		{"due: a page in spaces of its own", "spaces/notes.md", "spaces/notes.md is the wiki's own"},
 		{"a page named spaces", "spaces.md", "the page spaces.md would be seen by no one"},
 		{"a page named private", "Private.md", "the page Private.md would be seen by no one"},
 		{"private in another case", "Private/carol/x.md", "Private is private in another case: rename it to private"},
@@ -370,11 +368,6 @@ func TestMoveToSpacesStops(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			wk := oldLayoutWiki(t)
-			if strings.HasPrefix(c.name, "due: ") {
-				if err := os.WriteFile(wk.spacesDue(), nil, 0o600); err != nil {
-					t.Fatal(err)
-				}
-			}
 			if c.make != "" {
 				writeTestPage(t, wk, c.make)
 			} else {
@@ -607,43 +600,68 @@ func TestMoveToSpacesKeepsAnEditBetweenStarts(t *testing.T) {
 	}
 }
 
-// The first users come with a change of the settings while private/ holds
-// folders; alice writes a private page in spaces/~/alice/ before the next
-// start, which moves her old folder into it, file by file. A path in both
-// stops it, naming the path.
-func TestMoveToSpacesAfterUsersCame(t *testing.T) {
+// The first users come with a change of the settings while private/ or
+// groups/ hold folders to move, or what would stop the move lies in
+// spaces/: the change is refused (errUsersAtStart), nothing is written,
+// the format stays 1; the next start, with the users, moves the folders
+// (or stops, naming what lies in spaces/). With nothing in private/ and
+// groups/ the users come at once, with format 2 and the main space's file.
+func TestUsersCameRefusedWhereFoldersMove(t *testing.T) {
 	t.Parallel()
-	for _, collide := range []bool{false, true} {
-		wk := oldLayoutWiki(t)
+	for _, files := range [][]string{nil, {"spaces/vienna/office.md", "# O\n"}} {
+		wk := layoutWiki(t, "1", append([]string{"private/alice/diary.md", "# D\n"}, files...)...)
 		users := wk.Settings().Users
 		wk.Settings().Users = nil
-		wk.usersCame(&Settings{}, &Settings{Users: users}, nil)
+		before := wikiFiles(t, wk)
+		if got, err := wk.usersCame(&Settings{}, &Settings{Users: users}, nil); got != nil || !errors.Is(err, errUsersAtStart) {
+			t.Fatalf("%v: the reload: %v", files, err)
+		}
+		sameFiles(t, before, wikiFiles(t, wk))
 		wk.Settings().Users = users
-		if !Exists(wk.spacesDue()) || fileText(t, wk.formatPath()) != "2\n" || gitOut(wk, "show", "HEAD:.zone-format") != "2" {
-			t.Fatal("the move isn't marked as due, or the format isn't 2 at once")
-		}
-		writeTestPage(t, wk, "spaces/~/alice/new-here.md")
-		if collide {
-			writeTestPage(t, wk, "spaces/~/alice/plan.md")
-		}
 		_, err := startMove(t, wk)
-		if collide {
-			if err == nil || !strings.Contains(err.Error(), "private/alice/ and spaces/~/alice/ both hold plan.md") {
-				t.Errorf("a path in both: %v", err)
-			}
-			continue
+		switch {
+		case files == nil && (err != nil || !Exists(filepath.Join(wk.Cfg.Data, "spaces", "~", "alice", "diary.md"))):
+			t.Errorf("the start: %v", err)
+		case files != nil && (err == nil || !strings.Contains(err.Error(), "spaces/vienna is the wiki's own")):
+			t.Errorf("what lies in spaces/: %v", err)
 		}
-		if err != nil {
-			t.Fatalf("the start: %v", err)
-		}
-		for _, rel := range []string{"spaces/~/alice/new-here.md", "spaces/~/alice/plan.md", "spaces/~/alice/_tasks/tasks.json"} {
-			if !Exists(filepath.Join(wk.Cfg.Data, rel)) {
-				t.Errorf("%s isn't there", rel)
-			}
-		}
-		if Exists(filepath.Join(wk.Cfg.Data, "private", "alice")) || Exists(wk.spacesDue()) {
-			t.Error("the old folder or the mark is still there")
-		}
+	}
+	wk := layoutWiki(t, "1", "private/notes.txt", "x\n")
+	_ = os.MkdirAll(filepath.Join(wk.Cfg.Data, "groups", "dev", "empty"), 0o777)
+	users := wk.Settings().Users
+	_ = os.Remove(wk.StatePath(spaceFilesDir, mainSpaceFile))
+	if got, err := wk.usersCame(&Settings{}, &Settings{Users: users}, nil); err != nil || got == nil {
+		t.Fatalf("with nothing to move: %v", err)
+	}
+	if fileText(t, wk.formatPath()) != "2\n" || spaceFileText(wk, mainSpaceFile) == "" {
+		t.Errorf("with nothing to move: format %q, the main space's file %q", fileText(t, wk.formatPath()), spaceFileText(wk, mainSpaceFile))
+	}
+}
+
+// A first user made through the running server (the setup page) where
+// folders are to move is kept in the settings file, for the restart to
+// find, and the refusal is told: to the change (SettingsRefused, AtStart),
+// and to the log and /api/health (SettingsError); the settings in effect
+// stay those without users.
+func TestUsersCameThroughTheServerWaitForTheStart(t *testing.T) {
+	t.Parallel()
+	wk, path := configWiki(t, "")
+	writeTestPage(t, wk, "private/alice/diary.md")
+	_ = os.WriteFile(wk.formatPath(), []byte("1\n"), 0o666)
+	err := wk.ChangeSettings("alice", func(f *settingsfile.File) error {
+		f.Set("alice", "password", HashPassword("alice-pw"))
+		f.Set("alice", "role", RoleAdmin)
+		return nil
+	})
+	var refused *SettingsRefused
+	if !errors.As(err, &refused) || !refused.AtStart() || wk.Settings().Users != nil {
+		t.Fatalf("the change: %v, users in effect %v", err, wk.Settings().Users != nil)
+	}
+	if !strings.Contains(fileText(t, path), "[user alice]") || !strings.Contains(wk.SettingsError(), "restart Zonewiki") {
+		t.Errorf("the file %q, the error %q", fileText(t, path), wk.SettingsError())
+	}
+	if fileText(t, wk.formatPath()) != "1\n" {
+		t.Errorf("the format: %q", fileText(t, wk.formatPath()))
 	}
 }
 
@@ -733,33 +751,10 @@ func TestMoveToSpacesFormats(t *testing.T) {
 		t.Errorf("without users: %d, %v", format, err)
 	}
 	sameFiles(t, before, wikiFiles(t, wk))
-	wk.usersCame(wk.Settings(), coming, nil)
-	after := wikiFiles(t, wk)
-	if after[".zone/spaces-move-due"] == "" || fileText(t, wk.formatPath()) != "2\n" {
-		t.Error("the move isn't marked as due, or the format isn't 2")
+	if _, err := wk.usersCame(wk.Settings(), coming, nil); !errors.Is(err, errUsersAtStart) {
+		t.Errorf("users that come with folders to move: %v", err)
 	}
-	for _, k := range []string{".zone/spaces-move-due", ".zone-format", "HEAD", ".git/index", ".git/HEAD"} {
-		delete(after, k)
-		delete(before, k)
-	}
-	// The spaces' files of the groups' folders that move, and the main
-	// space's, written as the users come; none for qa, which has no folder,
-	// nor for old, of no group.
-	for name, want := range map[string]string{"main": "everyone:writes, admins:owns", "dev": "@dev:writes", "ops": "@ops:writes, bob:owns"} {
-		if got := fileText(t, wk.StatePath(spaceFilesDir, name)); got != "members = "+want+"\n" {
-			t.Errorf("%s's file as the users came: %q", name, got)
-		}
-	}
-	if Exists(wk.StatePath(spaceFilesDir, "qa")) || Exists(wk.StatePath(spaceFilesDir, "old")) {
-		t.Error("qa, with no folder, or old, of no group, got a space")
-	}
-	for k := range after {
-		if strings.HasPrefix(k, ".zone/spaces/") || k == ".zone/spaces.log" {
-			delete(after, k)
-			delete(before, k)
-		}
-	}
-	sameFiles(t, before, after) // the next start moves them
+	sameFiles(t, before, wikiFiles(t, wk)) // the next start moves them
 
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
@@ -890,56 +885,17 @@ func TestMoveToSpacesTakesAWikiFromBeforeTheFormatFile(t *testing.T) {
 	}
 }
 
-// usersCameWiki: oldLayoutWiki whose users came with a change of the
-// settings (the move marked as due), and alice then wrote
-// spaces/~/alice/new-here.md, committed in her name, as a save does.
-func usersCameWiki(t *testing.T) *Wiki {
-	t.Helper()
-	wk := oldLayoutWiki(t)
-	users := wk.Settings().Users
-	wk.Settings().Users = nil
-	wk.usersCame(&Settings{}, &Settings{Users: users}, nil)
-	wk.Settings().Users = users
-	writeTestPage(t, wk, "spaces/~/alice/new-here.md")
-	if err := wk.GitCommit("alice", "Create spaces/~/alice/new-here", filepath.Join(wk.Cfg.Data, "spaces/~/alice/new-here.md")); err != nil {
-		t.Fatal(err)
-	}
-	return wk
-}
-
-// With users in effect nothing is written under spaces/ while .zone-format
-// says an earlier format: the first users that come while Zonewiki runs
-// bring format 2 at once, on disk and in the history, whatever is to move.
-func TestMoveToSpacesUsersCameWritesTheFormat(t *testing.T) {
-	t.Parallel()
-	for _, files := range [][]string{nil, {"spaces/vienna/office.md", "# O\n"}} {
-		wk := layoutWiki(t, "1", append([]string{"private/alice/diary.md", "# D\n"}, files...)...)
-		users := wk.Settings().Users
-		wk.Settings().Users = nil
-		wk.usersCame(&Settings{}, &Settings{Users: users}, nil)
-		if fileText(t, wk.formatPath()) != "2\n" || gitOut(wk, "show", "HEAD:.zone-format") != "2" {
-			t.Errorf("%v: format %q", files, fileText(t, wk.formatPath()))
-		}
-		wk.Settings().Users = users
-		if _, err := startMove(t, wk); len(files) > 0 && (err == nil || !strings.Contains(err.Error(), "spaces/vienna is the wiki's own")) {
-			t.Errorf("what lay in spaces/ when the users came: %v", err)
-		}
-	}
-}
-
-// A start killed inside a step goes on: inside the merge (after some files
-// of a folder moved into a place's folder there, its _tasks/ among them),
-// half-way through the pages, inside the tasks' rewrite, inside .zone/'s
+// A start killed inside a step goes on: half-way through the pages, inside the tasks' rewrite, inside .zone/'s
 // step; each to the same tree and history as a start that wasn't killed.
 func TestMoveToSpacesResumesInsideASteps(t *testing.T) {
 	t.Parallel()
-	whole := usersCameWiki(t)
+	whole := oldLayoutWiki(t)
 	if _, err := startMove(t, whole); err != nil {
 		t.Fatal(err)
 	}
-	for _, at := range []string{"merge", "pages", "tasks", "state"} {
+	for _, at := range []string{"pages", "tasks", "state"} {
 		t.Run(at, func(t *testing.T) {
-			wk := usersCameWiki(t)
+			wk := oldLayoutWiki(t)
 			m := beginMove(t, wk)
 			steps := wk.spacesSteps(m)
 			run := func(n int) {
@@ -950,15 +906,6 @@ func TestMoveToSpacesResumesInsideASteps(t *testing.T) {
 				}
 			}
 			switch at {
-			case "merge":
-				run(2)
-				for _, rel := range []string{"2026-01-02_10-00-00_x.md", "_assets/photo.png", "_tasks/tasks.json"} {
-					to := filepath.Join(wk.Cfg.Data, "spaces/~/alice", rel)
-					_ = os.MkdirAll(filepath.Dir(to), 0o777)
-					if err := os.Rename(filepath.Join(wk.Cfg.Data, "private/alice", rel), to); err != nil {
-						t.Fatal(err)
-					}
-				}
 			case "pages":
 				run(5)
 				for i, rel := range SortedKeys(m.Pages) {
@@ -985,18 +932,19 @@ func TestMoveToSpacesResumesInsideASteps(t *testing.T) {
 	}
 }
 
-// A merge that a file stops (one that came where a file goes, after the
+// A move that a file stops (one that came where a folder goes, after the
 // plan) says so, and goes on once it is gone; a kill after the commit and
 // a hand edit then leave the edit as ordinary uncommitted work, not a
 // second commit of the move.
 func TestMoveToSpacesMendedAndAfterTheCommit(t *testing.T) {
 	t.Parallel()
-	wk := usersCameWiki(t)
+	wk := oldLayoutWiki(t)
 	m := beginMove(t, wk)
 	_ = wk.spacesSteps(m)[0]()
 	blocker := filepath.Join(wk.Cfg.Data, "spaces/~/alice/plan.md")
-	_ = os.MkdirAll(filepath.Join(blocker, "x"), 0o777)
-	if _, err := startMove(t, wk); err == nil || !strings.Contains(err.Error(), "plan.md") {
+	_ = os.MkdirAll(filepath.Dir(blocker), 0o777)
+	_ = os.WriteFile(blocker, []byte("# In the way\n"), 0o666)
+	if _, err := startMove(t, wk); err == nil || !strings.Contains(err.Error(), "spaces/~/alice/") {
 		t.Errorf("with a file in the way: %v", err)
 	}
 	_ = os.RemoveAll(blocker)
@@ -1021,34 +969,6 @@ func TestMoveToSpacesMendedAndAfterTheCommit(t *testing.T) {
 	}
 	if !strings.Contains(gitOut(wk, "status", "--porcelain"), "index.md") {
 		t.Error("the hand edit is committed")
-	}
-}
-
-// What alice has uncommitted in her place's folder that is there already
-// is committed first in her name; her home there as Zonewiki made it
-// gives way to her old one; a home she changed is a path in both.
-func TestMoveToSpacesMergesHersAsHers(t *testing.T) {
-	t.Parallel()
-	wk := usersCameWiki(t)
-	p := filepath.Join(wk.Cfg.Data, "spaces/~/alice/new-here.md")
-	_ = os.WriteFile(p, []byte("# P\n\nalice's unsaved private words\n"), 0o666)
-	home := filepath.Join(wk.Cfg.Data, "spaces/~/alice/index.md")
-	_ = os.WriteFile(home, []byte(privateHomeText), 0o666)
-	_ = wk.GitCommit("alice", "Create spaces/~/alice/index", home)
-	if _, err := startMove(t, wk); err != nil {
-		t.Fatal(err)
-	}
-	if who := gitOut(wk, "log", "-1", "--format=%an", "--", "spaces/~/alice/new-here.md"); who != "alice" {
-		t.Errorf("her text is committed by %q", who)
-	}
-	if got := fileText(t, home); got == privateHomeText || !strings.Contains(got, "[[spaces/~/alice/plan]]") {
-		t.Errorf("her home: %q", got)
-	}
-
-	wk = usersCameWiki(t)
-	_ = os.WriteFile(filepath.Join(wk.Cfg.Data, "spaces/~/alice/index.md"), []byte("# Mine now\n"), 0o666)
-	if _, err := startMove(t, wk); err == nil || !strings.Contains(err.Error(), "both hold index.md") {
-		t.Errorf("a home she changed: %v", err)
 	}
 }
 
@@ -1077,19 +997,23 @@ func TestMoveToSpacesNoshareByName(t *testing.T) {
 
 // A wiki without .zone-format whose spaces/ holds something and whose
 // private/ has folders is taken for one in the layout of spaces/, and says
-// so loudly; the mark (a file the host makes) has them moved.
+// so loudly; written back to format 1 by the host, with what lay in spaces/
+// moved out, it has them moved.
 func TestMoveToSpacesNoFormatFileStaysUnlessAsked(t *testing.T) {
 	t.Parallel()
 	wk := layoutWiki(t, "", "private/alice/diary.md", "# D\n", "spaces/dev/office.md", "# O\n")
 	lines, err := wk.SpacesMoveDryRun()
-	if err != nil || !strings.Contains(strings.Join(lines, "\n"), "NOT MOVED") || !strings.Contains(strings.Join(lines, "\n"), "spaces-move-due") {
+	if err != nil || !strings.Contains(strings.Join(lines, "\n"), "NOT MOVED") || !strings.Contains(strings.Join(lines, "\n"), "write 1 into .zone-format") {
 		t.Errorf("the dry run: %v %q", err, lines)
 	}
 	if format, err := startMove(t, wk); err != nil || format != 2 || !Exists(filepath.Join(wk.Cfg.Data, "private/alice/diary.md")) {
 		t.Fatalf("the start: %d %v", format, err)
 	}
-	if err := os.WriteFile(wk.spacesDue(), nil, 0o600); err != nil {
+	if err := os.WriteFile(wk.formatPath(), []byte("1\n"), 0o666); err != nil {
 		t.Fatal(err)
+	}
+	if r := wk.RunGit("mv", "spaces", "offices"); r.Code != 0 || wk.RunGit("commit", "-q", "-m", "Move spaces/ to offices/").Code != 0 {
+		t.Fatalf("spaces/ out: %s", r.Stderr)
 	}
 	if _, err := startMove(t, wk); err != nil || !Exists(filepath.Join(wk.Cfg.Data, "spaces/~/alice/diary.md")) {
 		t.Errorf("asked to: %v", err)
@@ -1140,24 +1064,27 @@ func TestMoveToSpacesHookRefuses(t *testing.T) {
 	}
 }
 
-// A move due in a wiki whose last commit is an earlier move's, by its
-// subject (the host put a group's folder back into groups/ right after
-// the upgrade, never committed, and asked for the move): that commit is
-// no commit of this move, which commits the folder and its links.
+// A move in a wiki whose last commit is an earlier move's, by its subject
+// (the host put a group's folder back into groups/ right after the
+// upgrade, never committed, and asked for the move: format 1 written, what
+// lay in spaces/ moved out): that commit is no commit of this move, which
+// commits the folder and its links.
 func TestMoveToSpacesCountsNoCommitFromBefore(t *testing.T) {
 	t.Parallel()
 	wk := oldLayoutWiki(t)
 	if _, err := startMove(t, wk); err != nil {
 		t.Fatal(err)
 	}
-	writeWikiFiles(t, wk, "", "groups/dev/again.md", "# Again\n\n[[groups/dev/roadmap]]\n")
-	if err := os.WriteFile(wk.spacesDue(), nil, 0o600); err != nil {
-		t.Fatal(err)
+	if err := os.Rename(filepath.Join(wk.Cfg.Data, "spaces"), filepath.Join(t.TempDir(), "spaces")); err != nil ||
+		os.WriteFile(wk.formatPath(), []byte("1\n"), 0o666) != nil {
+		t.Fatal("format 1, spaces/ out of the wiki")
 	}
+	_ = os.MkdirAll(filepath.Join(wk.Cfg.Data, "spaces", "dev"), 0o777)
+	writeWikiFiles(t, wk, "", "groups/dev/roadmap.md", "# Roadmap\n", "groups/dev/again.md", "# Again\n\n[[groups/dev/roadmap]]\n")
 	if _, err := startMove(t, wk); err != nil {
 		t.Fatal(err)
 	}
-	if got := gitOut(wk, "status", "--porcelain", "--untracked-files=all"); got != "" {
+	if got := gitOut(wk, "status", "--porcelain", "--untracked-files=all", "--", "groups", "spaces/dev"); got != "" {
 		t.Errorf("left uncommitted: %s", got)
 	}
 	if got := fileText(t, filepath.Join(wk.Cfg.Data, "spaces/dev/again.md")); !strings.Contains(got, "[[spaces/dev/roadmap]]") {
@@ -1189,13 +1116,13 @@ func TestMoveToSpacesUnbornHead(t *testing.T) {
 	}
 }
 
-// The dry run with the mark, and with a journal, changes nothing.
+// The dry run before the move, and with a journal, changes nothing.
 func TestMoveToSpacesDryRunStates(t *testing.T) {
 	t.Parallel()
-	wk := usersCameWiki(t)
+	wk := oldLayoutWiki(t)
 	before := wikiFiles(t, wk)
-	if lines, err := wk.SpacesMoveDryRun(); err != nil || !strings.Contains(strings.Join(lines, "\n"), "into what is there already in spaces/~/alice/") {
-		t.Errorf("with the mark: %v %q", err, lines)
+	if lines, err := wk.SpacesMoveDryRun(); err != nil || !strings.Contains(strings.Join(lines, "\n"), "spaces/~/alice/") {
+		t.Errorf("before the move: %v %q", err, lines)
 	}
 	sameFiles(t, before, wikiFiles(t, wk))
 	m := beginMove(t, wk)
@@ -1277,7 +1204,7 @@ func TestMoveToSpacesNoshareInEffectAfterUsersCame(t *testing.T) {
 	t.Parallel()
 	hash := HashPassword("pw")
 	wk, path := configWiki(t, "password = "+hash+"\nnoshare = private/\n")
-	p := filepath.Join(wk.Cfg.Data, "private/alice/diary.md")
+	p := filepath.Join(wk.Cfg.Data, "notes/diary.md")
 	_ = os.MkdirAll(filepath.Dir(p), 0o777)
 	_ = os.WriteFile(p, []byte("# D\n"), 0o666)
 	_ = os.WriteFile(wk.formatPath(), []byte("1\n"), 0o666)
@@ -1337,38 +1264,6 @@ func TestMoveToSpacesResumesWithoutGit(t *testing.T) {
 	t.Logf("index.md: %q", idx)
 	if Exists(filepath.Join(wk.Cfg.Data, "private/bob")) || strings.Contains(string(idx), "[[private/alice/plan]]") {
 		t.Errorf("without git a resumed move is dropped half-done")
-	}
-}
-
-// spacesCommitted true before the commit: untracked group folder merged into a committed place.
-func TestMoveToSpacesNotCommittedBeforeItsCommit(t *testing.T) {
-	t.Parallel()
-	wk := layoutWiki(t, "1", "index.md", "# H\n\n[[groups/dev/roadmap]]\n", "groups/dev/roadmap.md", "# R\n")
-	wk.RunGit("rm", "-r", "-q", "--cached", "groups/dev")
-	wk.RunGit("commit", "-q", "-m", "untrack dev")
-	t.Logf("tracked dev: %q", gitOut(wk, "ls-files", "groups/dev"))
-	users := wk.Settings().Users
-	wk.Settings().Users = nil
-	wk.usersCame(&Settings{}, &Settings{Users: users}, nil)
-	wk.Settings().Users = users
-	writeTestPage(t, wk, "spaces/dev/new.md")
-	if err := wk.GitCommit("alice", "Create spaces/dev/new", filepath.Join(wk.Cfg.Data, "spaces/dev/new.md")); err != nil {
-		t.Fatal(err)
-	}
-	m, err := wk.planSpacesMove(wk.Settings(), 2)
-	if err != nil || m.stopped() != nil || wk.writeSpaceFiles(m) != nil || m.newTexts(wk) != nil || wk.saveUncommitted(m) != nil ||
-		wk.writeSpacesJournal(m) != nil {
-		t.Fatalf("begin: %v %v", err, m.stopped())
-	}
-	t.Logf("folders %v pages %v", m.Folders, len(m.Pages))
-	steps := wk.spacesSteps(m)
-	_ = steps[0]()
-	_ = steps[1]() // killed after the folders moved
-	format, err := startMove(t, wk)
-	idx, _ := os.ReadFile(filepath.Join(wk.Cfg.Data, "index.md"))
-	t.Logf("format %d err %v journal %v index %q status %q", format, err, Exists(wk.spacesJournal()), idx, gitOut(wk, "status", "--porcelain"))
-	if !strings.Contains(string(idx), "[[spaces/dev/roadmap") {
-		t.Errorf("journal dropped with links un-pointed and the tree dirty")
 	}
 }
 
@@ -1472,7 +1367,7 @@ func fix4Users(t *testing.T, noshare string) (*Wiki, string, string) {
 	t.Helper()
 	hash := HashPassword("pw")
 	wk, path := configWiki(t, "password = "+hash+"\nnoshare = "+noshare+"\n")
-	writeTestPage(t, wk, "private/alice/diary.md")
+	writeTestPage(t, wk, "notes/diary.md")
 	_ = os.WriteFile(wk.formatPath(), []byte("1\n"), 0o666)
 	return wk, path, "noshare = " + noshare + "\n[user alice]\npassword = " + hash + "\n"
 }
@@ -1515,13 +1410,11 @@ func formatUnwritable(t *testing.T, wk *Wiki) {
 }
 
 // A reload refused because the format can't be written tells the change
-// that brought the users (the form shows it), takes the file back, and
-// writes no mark of a move due, as the mark is written only once the
-// format is on disk.
+// that brought the users (the form shows it), and takes the file back.
 func TestMoveToSpacesRefusedChangeIsTold(t *testing.T) {
 	t.Parallel()
 	wk, path := configWiki(t, "noshare = private/\n")
-	writeTestPage(t, wk, "private/alice/diary.md")
+	writeTestPage(t, wk, "notes/diary.md")
 	_ = os.WriteFile(wk.formatPath(), []byte("1\n"), 0o666)
 	before := fileText(t, path)
 	formatUnwritable(t, wk)
@@ -1533,8 +1426,8 @@ func TestMoveToSpacesRefusedChangeIsTold(t *testing.T) {
 	if err == nil || wk.Settings().Users != nil {
 		t.Errorf("the change: %v, users in effect %v", err, wk.Settings().Users != nil)
 	}
-	if fileText(t, path) != before || Exists(wk.spacesDue()) {
-		t.Errorf("the file isn't taken back (%v) or the mark is there (%v)", fileText(t, path) != before, Exists(wk.spacesDue()))
+	if fileText(t, path) != before {
+		t.Error("the file isn't taken back")
 	}
 }
 
@@ -1712,82 +1605,6 @@ func TestMoveToSpacesEmptyJournalAfterTheFoldersMoved(t *testing.T) {
 	}
 }
 
-// At a due move (the users came, format 2 noted then) no start is the
-// upgrade: a main space's file emptied by hand stays empty, no one's, and
-// an emptied group's first list stops the move with what to do.
-func TestMoveToSpacesDueLeavesAnEmptiedFile(t *testing.T) {
-	t.Parallel()
-	for _, file := range []string{mainSpaceFile, "dev"} {
-		wk := oldLayoutWiki(t)
-		users := wk.Settings().Users
-		wk.Settings().Users = nil
-		wk.usersCame(&Settings{}, &Settings{Users: users}, nil)
-		wk.Settings().Users = users
-		if !Exists(wk.spacesDue()) || fileText(t, wk.formatPath()) != "2\n" {
-			t.Fatal("no due move at format 2")
-		}
-		path := wk.StatePath(spaceFilesDir, file)
-		if err := os.WriteFile(path, nil, 0o600); err != nil {
-			t.Fatal(err)
-		}
-		_, err := startMove(t, wk)
-		if text := fileText(t, path); text != "" {
-			t.Errorf("%s written: %q", file, text)
-		}
-		if stops := file != mainSpaceFile; (err != nil) != stops || stops && !strings.Contains(err.Error(), spaceFileName(file)) {
-			t.Errorf("%s: the start: %v", file, err)
-		}
-	}
-}
-
-// A due move (format 2 noted when the users came) whose first write of the
-// journal was cut off, before anything moved: git and the disk show
-// nothing moved, so the journal is none and the move is made.
-func TestMoveToSpacesDueEmptyJournalStartsOver(t *testing.T) {
-	t.Parallel()
-	wk := oldLayoutWiki(t)
-	users := wk.Settings().Users
-	wk.Settings().Users = nil
-	wk.usersCame(&Settings{}, &Settings{Users: users}, nil)
-	wk.Settings().Users = users
-	if !Exists(wk.spacesDue()) || fileText(t, wk.formatPath()) != "2\n" {
-		t.Fatal("no due move at format 2")
-	}
-	if err := os.WriteFile(wk.spacesJournal(), nil, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := startMove(t, wk); err != nil || Exists(filepath.Join(wk.Cfg.Data, "private/alice")) {
-		t.Errorf("the start: %v; private/alice/ there %v", err, Exists(filepath.Join(wk.Cfg.Data, "private/alice")))
-	}
-}
-
-// A due move whose folders moved, its journal then found empty: git shows
-// the folders gone from private/ and groups/, so the start stops with what
-// to mend, and the journal stays.
-func TestMoveToSpacesDueEmptyJournalAfterTheFoldersMoved(t *testing.T) {
-	t.Parallel()
-	wk := oldLayoutWiki(t)
-	users := wk.Settings().Users
-	wk.Settings().Users = nil
-	wk.usersCame(&Settings{}, &Settings{Users: users}, nil)
-	wk.Settings().Users = users
-	m := beginMove(t, wk)
-	for _, step := range wk.spacesSteps(m)[:3] { // the format, the spaces' files, the folders
-		if err := step(); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if !Exists(wk.spacesDue()) {
-		t.Fatal("no due move")
-	}
-	if err := os.WriteFile(wk.spacesJournal(), nil, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := startMove(t, wk); err == nil || !strings.Contains(err.Error(), "can't be read") || !Exists(wk.spacesJournal()) {
-		t.Errorf("the start: %v; journal there %v", err, Exists(wk.spacesJournal()))
-	}
-}
-
 // A page in a user's private folder with a name git quotes (not ASCII),
 // not committed: an edit of the users', which leaves an empty journal cut
 // off, as its ASCII twin does.
@@ -1925,7 +1742,7 @@ func TestMoveToSpacesCommitsTheTreeOfOneCommit(t *testing.T) {
 	for name, c := range map[string]struct {
 		wiki func(*testing.T) *Wiki
 		tree string
-	}{"old layout": {oldLayoutWiki, "56d79317a3089b444095f6b4e9595cb37c77e574"}, "users came": {usersCameWiki, "42c1abe1921fffed24ab0b5d8e48b43bb86a5948"},
+	}{"old layout": {oldLayoutWiki, "56d79317a3089b444095f6b4e9595cb37c77e574"},
 		"lists": {listsLayoutWiki, "f0e218b2989f00f72173921dd6792a4060b142e0"}} {
 		wk := c.wiki(t)
 		if _, err := startMove(t, wk); err != nil {
