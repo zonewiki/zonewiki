@@ -190,7 +190,8 @@ func TestAWriteIsDecidedInOneQuestion(t *testing.T) {
 // in to read alone (listOf, membershipIn), not because a write asks: its
 // file's archived is read where the file is read and written (spacefile.go,
 // spacetransfer.go, upgrade_spacefiles.go), where its list is made (listOf) and by the Spaces
-// page and menu, and the list's archived in membership.go alone. A write
+// page and menu, and the list's archived in membership.go alone, asked
+// through archivedTo and MenuSpaces only by a refusal's words and the menu. A write
 // that asked it would be a second rule beside Place.Writes, missed by the
 // next door.
 func TestAnArchivedSpaceIsLoweredInOnePlace(t *testing.T) {
@@ -203,9 +204,14 @@ func TestAnArchivedSpaceIsLoweredInOnePlace(t *testing.T) {
 		"internal/wiki/membership.go Place.archivedTo":        1, // a refusal's words
 		"internal/wiki/membership.go MenuSpaces":              1, // out of the Spaces menu
 		"internal/wiki/membership.go memberList.membershipIn": 2, // the roles lowered
+		"internal/wiki/access.go WriteRefused":                1, // archivedTo: the refusal says it is archived
+		"internal/web/views.go Server.moduleLinks":            1, // MenuSpaces: the Spaces menu
 	}
 	s := readSource(t)
-	found := s.outside(nil, func(n ast.Node) bool { return s.of(n, "Space", "Archived") || s.of(n, "memberList", "archived") })
+	found := s.outside(nil, func(n ast.Node) bool {
+		return s.of(n, "Space", "Archived") || s.of(n, "memberList", "archived") ||
+			s.of(n, "Place", "archivedTo") || s.of(n, "Wiki", "MenuSpaces") // the flag read under another name
+	})
 	holdTo(t, nil, found, today, "whether a space is archived read",
 		"Ask Place.Writes(wk, user), CanWrite or MayWriteTasksAt: an archived space's list already lets no one write.")
 }
