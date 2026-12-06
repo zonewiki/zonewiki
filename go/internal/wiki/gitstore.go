@@ -699,7 +699,12 @@ func gitError(what string, r GitResult) error {
 // A wiki with such commits whose settings set no login lost its users (a
 // clone of its git remote, which holds no settings file): MissingUsers. A
 // history git can't read is an error, not one without users: else a lost
-// object opened the wiki. A branch with no commit yet has none.
+// object opened the wiki. Every branch is read (--all): a repository with
+// no commit yet has none and git says so with success, so any failure,
+// one of a git that can't start too, is an error. The data folder is safe
+// to git for this one read (safe.directory): one another user owns (root
+// in a container on the host user's folder) started before, without a
+// history, and is answered as any other.
 func (wk *Wiki) usersInHistory() (string, error) {
 	if there, err := hasGitDir(wk.Cfg.Data); err != nil {
 		return "", fmt.Errorf("can't tell whether the wiki's history had users (its settings file %s sets no login): %v",
@@ -707,8 +712,12 @@ func (wk *Wiki) usersInHistory() (string, error) {
 	} else if !there {
 		return "", nil
 	}
-	r := wk.RunGit("log", "-1", "--author=@zone>", "--format=%an")
-	if r.Code != 0 && wk.RunGit("rev-parse", "-q", "--verify", "HEAD").Code != 1 {
+	data, err := filepath.Abs(wk.Cfg.Data)
+	if err != nil {
+		return "", err
+	}
+	r := wk.RunGit("-c", "safe.directory="+data, "log", "-1", "--all", "--author=@zone>", "--format=%an")
+	if r.Code != 0 {
 		return "", fmt.Errorf("git can't read the wiki's history, to see whether it had users (its settings file "+
 			"%s sets no login): %s", ConfigName(), strings.TrimSpace(r.Stderr))
 	}

@@ -20,6 +20,7 @@ import (
 func TestLinkAddresses(t *testing.T) {
 	wk := wikitest.New(t, nil)
 	wikitest.WithUsers(t, wk, "alice")
+	wk.Settings().Users["alice"].Role = wiki.RoleAdmin // who makes links
 	shown := regexp.MustCompile(`<code class="users-link">([^<]*)</code>`)
 	for i, c := range []struct {
 		base, proto, want string
@@ -152,5 +153,37 @@ func TestASignupAfterSignupWentOffMakesNoUser(t *testing.T) {
 	web(wk).NewHandler().ServeHTTP(httptest.NewRecorder(), req)
 	if wk.LatestSettings().Users["eve"] != nil {
 		t.Error("a sign-up after sign-up went off made its user")
+	}
+}
+
+// A sign-up link sent twice at once (two tabs, two names): the first
+// makes its user and spends the link, the second makes none, as it is
+// asked again at its write whether the link is still there.
+func TestASignupLinkSpentMeanwhileMakesNoSecondUser(t *testing.T) {
+	wk := raceWiki(t)
+	change(t, wk, func(f *settingsfile.File) { f.Set("", "base-url", "https://wiki.example.org") })()
+	wk.Cfg.Signup, wk.Cfg.Mail = true, wiki.MailConfig{Spool: true}
+	if err := wk.MailSignup(wk.Settings(), "eve@example.org"); err != nil {
+		t.Fatal(err)
+	}
+	outbox := filepath.Join(wk.Cfg.Data, ".zone", "outbox")
+	files, _ := os.ReadDir(outbox)
+	if len(files) != 1 {
+		t.Fatalf("%d mails", len(files))
+	}
+	b, _ := os.ReadFile(filepath.Join(outbox, files[0].Name()))
+	token := regexp.MustCompile(`/welcome/([0-9a-f]{64})`).FindStringSubmatch(string(b))
+	if token == nil {
+		t.Fatalf("no link in %s", b)
+	}
+	link := wk.FindLink(token[1])
+	if link == nil {
+		t.Fatal("no link stored")
+	}
+	if _, _, err := wk.UseSignup(link, "eve", "eve-pw-12"); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := wk.UseSignup(link, "mallory", "mallory-pw-12"); err == nil || wk.LatestSettings().Users["mallory"] != nil {
+		t.Errorf("a spent sign-up link made a second user (%v)", err)
 	}
 }
