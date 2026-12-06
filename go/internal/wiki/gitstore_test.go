@@ -956,3 +956,34 @@ func TestZonewikisOwnCommitsShowNoName(t *testing.T) {
 		}
 	}
 }
+
+// A start removes the index.lock a git that was stopped while it wrote the
+// index left, if it is older than a minute, so commits go through again; a
+// younger one (a person running git by hand) is left where it is.
+func TestGitSetupRemovesAStaleIndexLock(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("no git")
+	}
+	for _, tc := range []struct {
+		age  time.Duration
+		left bool
+	}{{2 * time.Minute, false}, {0, true}} {
+		wk := wikitest.New(t, nil)
+		wk.Cfg.GitEnabled = true
+		wk.GitSetup()
+		lock := filepath.Join(wk.Cfg.Data, ".git", "index.lock")
+		if err := os.WriteFile(lock, nil, 0o666); err != nil {
+			t.Fatal(err)
+		}
+		at := time.Now().Add(-tc.age)
+		if err := os.Chtimes(lock, at, at); err != nil {
+			t.Fatal(err)
+		}
+		wk.GitSetup() // the next start
+		wikitest.WritePage(t, wk, "p.md")
+		err := wk.GitCommit("", "Add p.md", filepath.Join(wk.Cfg.Data, "p.md"))
+		if _, statErr := os.Stat(lock); (statErr == nil) != tc.left || (err == nil) == tc.left {
+			t.Errorf("lock %v old: left %v, commit %v", tc.age, statErr == nil, err)
+		}
+	}
+}

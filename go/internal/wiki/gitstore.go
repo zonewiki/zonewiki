@@ -109,12 +109,34 @@ func (wk *Wiki) GitSetup() error {
 		}
 	} else {
 		Logf("found a git repository in %s: the wiki's history goes on from it", wk.Cfg.Data)
+		wk.removeStaleIndexLock()
 		if strings.TrimSpace(wk.RunGit("config", "user.name").Stdout) == "" {
 			wk.SetCommitter()
 		}
 	}
 	wk.setGitRemote()
 	return nil
+}
+
+// removeStaleIndexLock removes the .git/index.lock a git stopped while it
+// wrote the index left (Zonewiki, its container or machine ended), which
+// fails every commit after it ("index.lock: File exists"), if it is older
+// than a minute; a younger one may be a person's git, and is left. GitSetup
+// asks it before the start's first git write.
+func (wk *Wiki) removeStaleIndexLock() {
+	lock := filepath.Join(wk.Cfg.Data, ".git", "index.lock")
+	info, err := os.Stat(lock)
+	if err != nil {
+		return
+	}
+	age := time.Since(info.ModTime()).Round(time.Second)
+	if age <= time.Minute {
+		Logf("left %s, %v old: a git may be running in the wiki's folder; if none is, remove it, or commits fail", lock, age)
+	} else if err := os.Remove(lock); err != nil {
+		Logf("could not remove %s, %v old, which a stopped git left (%v): commits fail until it is removed", lock, age, err)
+	} else {
+		Logf("removed %s, %v old, which a stopped git left", lock, age)
+	}
 }
 
 // wikiFolderError: why Zonewiki doesn't use the wiki's folder (outerRepo),
