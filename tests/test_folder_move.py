@@ -126,3 +126,14 @@ def test_sharing_mode_offers_no_move_whose_question_could_name_a_noshare_page(cl
     body = client.get(resp.headers["Location"], headers=HOST).get_data(as_text=True)
     assert "notes/a" not in body and "Move folder…" not in body
     assert (wiki / "notes/a.md").exists()
+
+
+def test_a_spaces_own_folder_isnt_moved_by_hand(client, wiki):
+    """The view offers no Move folder… for a space's own folder (its home
+    page among its pages); a form sent by hand moves none of it either,
+    asked or with a yes."""
+    for folder in (layout.space("dev"), layout.own("alice")):
+        commit(wiki, {f"{folder}/x.md": "# X\n"})
+        resp = move(client, folder, "", "elsewhere")
+        assert resp.status_code == 400, (folder, resp.headers.get("Location"))
+        assert (wiki / f"{folder}/x.md").exists()

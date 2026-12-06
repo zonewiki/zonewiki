@@ -174,9 +174,16 @@ func (sv *Server) folderMoveAsk(user wiki.Asker, folder, to string) *folderMove 
 // goes back to the folder view with the folder asked of alone, where the
 // dialog says it again (folderMoveAsk), so no words of a request are shown
 // as the wiki's; confirmed: the yes to the question it put, its digest
-// with it, so a question changed since asks again.
+// with it, so a question changed since asks again. A space's own folder,
+// which the view doesn't offer, is a bad request.
 func (sv *Server) moveFolderRoute(w http.ResponseWriter, r *http.Request) {
 	folder := r.PathValue("path")
+	// Not a space's own folder, which the view doesn't offer (its home page
+	// among its pages): answered alike whether the space is there or not.
+	if folder == sv.wk.PlaceOf(folder+"/x").Folder() {
+		badRequestPage(w)
+		return
+	}
 	to := path.Join(r.PostFormValue("space"), mdtext.ToSlug(strings.Trim(r.PostFormValue("path"), " /")))
 	_, _, _, err := sv.wk.MoveFolderOp(userOf(r), folder, to, "", wiki.ConfirmedDigest(r.PostFormValue("confirmed"), to))
 	back := folderURL(folder) + "?move_to=" + quote(to)
