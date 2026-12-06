@@ -2,8 +2,10 @@ package main
 
 import (
 	"bytes"
+	"io"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -145,6 +147,74 @@ func TestUserCommands(t *testing.T) {
 		if code, _, _ := run("", args...); code != 2 {
 			t.Errorf("%v: %d", args, code)
 		}
+	}
+}
+
+// no-login = yes is consent given while there was no login: no write of
+// the file leaves it beside a user or a password (a first user added to a
+// wiki open on purpose, user remove --open then user add, a password
+// set), and config set no-login yes on a wiki with a login is refused, so
+// a file that later loses its users doesn't start open.
+func TestNoLoginNeverStaysBesideALogin(t *testing.T) {
+	wk := wikitest.New(t, nil)
+	dir := wk.Cfg.Data
+	env := map[string]string{"ZONE_DATA": dir}
+	getenv := func(k string) string { return env[k] }
+	cmd := func(main func(*wiki.Wiki, []string, func(string) string, io.Reader, io.Writer, io.Writer) int, input string, args ...string) (int, string) {
+		t.Helper()
+		var out, errs bytes.Buffer
+		code := main(wk, args, getenv, strings.NewReader(input), &out, &errs)
+		return code, errs.String()
+	}
+	noLogin := func() bool {
+		t.Helper()
+		f, err := wiki.ReadConfigFile(filepath.Join(dir, ".zone", "config"))
+		if err != nil || f == nil {
+			t.Fatal(err)
+		}
+		_, set := f.Top["no-login"]
+		return set
+	}
+	if code, errs := cmd(configMain, "", "set", "no-login", "yes"); code != 0 || !noLogin() {
+		t.Fatalf("no-login on a wiki without a login: %q", errs)
+	}
+	if code, errs := cmd(userMain, "password\npassword\n", "add", "maria"); code != 0 || noLogin() {
+		t.Errorf("user add on a file with no-login = yes: %d %q, no-login kept %v", code, errs, noLogin())
+	}
+	if code, errs := cmd(configMain, "", "set", "no-login", "yes"); code != 1 || noLogin() ||
+		!strings.Contains(errs, "user remove") {
+		t.Errorf("no-login set beside a user: %d %q", code, errs)
+	}
+	if code, errs := cmd(userMain, "", "remove", "maria", "--open"); code != 0 || !noLogin() {
+		t.Fatalf("remove --open: %q", errs)
+	}
+	if code, errs := cmd(userMain, "password\npassword\n", "add", "maria"); code != 0 || noLogin() {
+		t.Errorf("user add after remove --open: %d %q", code, errs)
+	}
+	// End to end: maria's commit in the history, her section then cut out
+	// by hand: the start is refused, not open.
+	if _, err := exec.LookPath("git"); err == nil {
+		wk.Cfg.GitEnabled = true
+		wk.GitSetup()
+		wikitest.WritePage(t, wk, "vacation.md")
+		wk.GitCommit("maria", "By maria", filepath.Join(dir, "vacation.md"))
+		f, _ := wiki.ReadConfigFile(wk.ConfigPath())
+		f.RemoveUser("maria")
+		wikitest.Rewrite(t, wk.ConfigPath(), f.Text())
+		f, _ = wiki.ReadConfigFile(wk.ConfigPath())
+		s, err := wiki.LoadSettings(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		wk.StartSettings(s)
+		if err := wk.MissingUsers(); err == nil || !strings.Contains(err.Error(), "maria made changes") {
+			t.Errorf("the users' sections cut out by hand: %v", err)
+		}
+	}
+	cmd(userMain, "password\npassword\n", "add", "maria")
+	cmd(userMain, "password\npassword\n", "remove", "maria", "--open")
+	if code, errs := cmd(configMain, "password\npassword\n", "passwd"); code != 0 || noLogin() {
+		t.Errorf("config passwd on a file with no-login = yes: %d %q", code, errs)
 	}
 }
 

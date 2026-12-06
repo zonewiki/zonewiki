@@ -226,6 +226,24 @@ def test_an_emptied_settings_file_doesnt_open_its_users_pages(client, git_wiki_d
     assert "this wiki had users" in log and "zonewiki config set no-login yes" in log
 
 
+def test_no_login_beside_users_is_said_at_start_and_goes_at_a_write(client, git_wiki_dir, monkeypatch):
+    """A file from before that says no-login = yes beside its users: the
+    start logs the line to remove (it changes nothing while they are there,
+    but would open the wiki if they were lost), and the next write of the
+    file, a password changed in the browser, drops it."""
+    monkeypatch.setattr(settings, "USERS", dict(USERS))
+    monkeypatch.setattr(settings, "CONFIG_FILE", "no-login = yes\n")
+    assert client.get("/page/index", headers=HOST).status_code == 302   # a login all the same
+    assert "Remove the line no-login = yes from .zone/config" in client.live.log.read_text()
+    login(client, "alice", "alice-pw")
+    client.get("/password", headers=HOST)
+    new = "a-vacation-pw"
+    resp = client.post("/password", data={"current": "alice-pw", "password": new, "again": new}, headers=HOST)
+    assert resp.status_code == 303, resp.data
+    text = (git_wiki_dir / ".zone" / "config").read_text()
+    assert "no-login" not in text and "[user alice]" in text
+
+
 def test_a_new_wikis_first_commit_has_no_secret_key(client, wiki_dir, monkeypatch):
     monkeypatch.setattr(settings, "GIT_ENABLED", True)
     monkeypatch.setattr(settings, "CONFIG_FILE", "locale = de-AT\n")

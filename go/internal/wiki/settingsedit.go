@@ -36,6 +36,9 @@ func (wk *Wiki) SaveConfig(f *settingsfile.File) error {
 	if err == nil {
 		err = KeepsAdmin(SettingsOf(f.Read), s)
 	}
+	if err == nil {
+		err = noLoginBesideLogin(f, s)
+	}
 	if err != nil {
 		return fmt.Errorf("not changed: %w", err)
 	}
@@ -57,6 +60,24 @@ func (wk *Wiki) SaveConfig(f *settingsfile.File) error {
 		return fmt.Errorf("not changed: %s changed while this command ran. Run it again.", ConfigName())
 	}
 	return settingsfile.Write(wk.ConfigPath(), f.Text())
+}
+
+// noLoginBesideLogin: f, whose settings are s, without no-login beside a
+// login. no-login = yes is consent given while the wiki had no
+// login, which a file that later lost its users would start open on
+// (MissingUsers), so no write leaves it beside a user or a password. Set
+// now on a wiki with a login, it is refused; there already (a first user
+// or a password added, or a file from before), it goes.
+func noLoginBesideLogin(f *settingsfile.File, s *Settings) error {
+	if !s.AuthOn() || !s.NoLogin {
+		return nil
+	}
+	if was := SettingsOf(f.Read); was.AuthOn() && !was.NoLogin {
+		return errors.New("no-login = yes means no login, and the wiki has users or a password. " +
+			"Remove them first (zonewiki user remove NAME --open, or zonewiki config unset password).")
+	}
+	f.Unset("", "no-login")
+	return nil
 }
 
 // SettingsOf: the settings text makes; empty ones if it has an error (a

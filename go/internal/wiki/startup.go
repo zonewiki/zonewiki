@@ -41,6 +41,10 @@ func (wk *Wiki) OpenFolder(initWiki bool) *Settings {
 // MissingUsers); it returns the format the wiki was in.
 func (wk *Wiki) StartFromSettings(s *Settings) int {
 	wk.StartSettings(s)
+	if s.AuthOn() && s.NoLogin { // a file from before no write kept them together (SaveConfig)
+		Logf("%s says no-login = yes beside its users or password: it changes nothing now, but would open the wiki "+
+			"if they were lost. Remove the line no-login = yes from %s.", ConfigName(), ConfigName())
+	}
 	format, err := wk.checkWikiFormat() // a wiki a newer Zonewiki wrote isn't touched (wikiformat.go)
 	if err != nil {
 		Fatal(err)

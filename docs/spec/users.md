@@ -92,7 +92,7 @@ Edit it by hand or with the commands (Commands, below); a running Zonewiki takes
 | `notice` | A line across the top of every page, for everyone (The notice, below) | text, one line, at most 200 characters | none |
 | `imprint` | Where the wiki's imprint is: a link under the page, for whoever isn't signed in (The imprint and privacy links, below) | an address (`https://example.org/imprint`) or a path in the wiki (`/page/imprint`) | none |
 | `privacy` | Where its privacy policy is, beside it | as `imprint` | none |
-| `no-login` | The wiki has no login on purpose, though other devices reach it, so Zonewiki shows no first-run page (First run, `docs/spec/security.md`) | `yes`/`no` (as `query-log`) | no |
+| `no-login` | The wiki has no login on purpose, though other devices reach it, so Zonewiki shows no first-run page (First run, `docs/spec/security.md`); a wiki whose history has users starts without a login only with it (A wiki that lost its users, below). Never beside a login: a write that adds a user or a password drops it, and setting it on a wiki with one is refused (`noLoginBesideLogin`) | `yes`/`no` (as `query-log`) | no |
 | `mcp-oauth` | `no`: assistants connect with a static token only, not by signing in through the browser (Connecting with OAuth, `docs/spec/mcp.md`) | `yes`/`no` (as `query-log`) | yes, with a login |
 | `oauth-log` | A line in Zonewiki's log for each request of an assistant's connect, naming no secret, to see why a client doesn't connect (The OAuth log, `docs/spec/mcp.md`) | `yes`/`no` (as `query-log`) | no |
 | `storage-max` | How much the wiki may hold: past it, nothing new is made (Storage limit, below) | a size (`5GB`) | no limit |
@@ -351,6 +351,8 @@ a value that doesn't check (or isn't one line),
 `config set password`/`mcp-token` (those have their commands; `config unset` takes them out: no login, `/mcp` off).
 A change of `password` or `no-login` that leaves no login and no `no-login = yes` isn't refused, since only the history can say whether the next start takes it: the command says that a wiki whose history has users' commits starts only with a login or `no-login = yes` (A wiki that lost its users, above).
 `user add` of a name with an open invite is refused too (Invite and reset links, below).
+`config set no-login yes` on a wiki with users or a password is refused (remove them first, or `user remove NAME --open`), and every write of the file (the commands, the admin page, sign-up, invites, `/setup`, a password changed) drops a `no-login` left beside a login: said before the login, it would open the wiki if the users' sections were later lost.
+A start whose file still has both (written before this) logs the line to remove, and changes nothing.
 
 #### Between a password and users
 

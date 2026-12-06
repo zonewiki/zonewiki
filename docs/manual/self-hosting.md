@@ -271,6 +271,7 @@ From the terminal it's the same:
 Adding users, roles, groups and invites is in [Teams](teams.md).
 To keep a wiki on the network open on purpose, without a login: `./run.sh config set no-login yes`.
 Such a wiki gets a login only from the terminal: in the browser, anyone on the network could set one and lock the others out.
+Adding a user or a password there takes `no-login` out again.
 
 ## Reaching it from other devices
 

@@ -254,7 +254,7 @@ Without a name the wiki gets its password (as `zonewiki config passwd`); with on
 The same form sets a login where none is asked for: a wiki on localhost alone, which needs none.
 **Set a login** in the menu at the top right opens it (The user menu in `docs/spec/navigation.md`), said as what it is ("This wiki has no login …") with **Not now** leading back, and the wiki goes on answering meanwhile.
 It is the first run's rule: whoever can open the wiki reads and changes everything already, so they may give it a login, and an owner who meets one they didn't set removes it on the host.
-Everything of the form holds as above (only where there is no login, the Origin check, the log line); a `no-login = yes` left in the settings file is removed with it.
+Everything of the form holds as above (only where there is no login, the Origin check, the log line); a `no-login = yes` left in the settings file is removed with it, as by every write that leaves a login (`SaveConfig`).
 With a name, the wiki's MCP token gives way, and the form says so when the wiki has one.
 
 **Not in a wiki open to the network on purpose** (`no-login = yes` and reachable from other devices): anyone on the network would set a login and lock everyone else out, which is more than they could do before.

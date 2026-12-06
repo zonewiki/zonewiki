@@ -116,7 +116,6 @@ func (sv *Server) setupRoute(w http.ResponseWriter, r *http.Request) {
 				if _, ok := f.Top["password"]; ok || len(f.Users) > 0 {
 					return errHasLogin
 				}
-				f.Unset("", "no-login") // it has one now
 				if name == "" {
 					f.Set("", "password", hash)
 					return nil
