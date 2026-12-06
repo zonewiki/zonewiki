@@ -699,20 +699,7 @@ func gitError(what string, r GitResult) error {
 // A wiki with such commits whose settings set no login lost its users (a
 // clone of its git remote, which holds no settings file): MissingUsers. A
 // history git can't read is an error, not one without users: else a lost
-// object opened the wiki. Every branch is read (--all): a repository with
-// no commit yet has none and git says so with success, so any failure,
-// one of a git that can't start too, is an error. Where the branches show
-// no user, commits no ref reaches are searched too (userInObjects). The
-// reads name the
-// repository (--git-dir), which git then reads whoever owns it: a data
-// folder another user owns (root in a container on the host user's
-// folder) started before, without a history, and is answered as any
-// other; safe.directory is kept for a git that asks the owner there too.
-// Only a .git that isn't there is
-// no history: a .git file (a worktree, --separate-git-dir) is read as git
-// reads it, and a .git that can't be looked at or names nothing
-// (hasGitDir), or a history with no git on the PATH to read it, is an
-// error too.
+// object opened the wiki. A branch with no commit yet has none.
 func (wk *Wiki) usersInHistory() (string, error) {
 	if there, err := hasGitDir(wk.Cfg.Data); err != nil {
 		return "", fmt.Errorf("can't tell whether the wiki's history had users (its settings file %s sets no login): %v",
@@ -720,29 +707,8 @@ func (wk *Wiki) usersInHistory() (string, error) {
 	} else if !there {
 		return "", nil
 	}
-	if !wk.Cfg.GitEnabled {
-		return "", fmt.Errorf("this wiki has a git history but its settings file %s sets no login, and git isn't installed (not on PATH) "+
-			"to see whether the history had users. Install git, or restore %s from a backup. "+
-			"To run this wiki without a login on purpose: zonewiki config set no-login yes (no-login = yes in %s).",
-			ConfigName(), ConfigName(), ConfigName())
-	}
-	data, err := filepath.Abs(wk.Cfg.Data)
-	if err != nil {
-		return "", err
-	}
-	// --git-dir: a .git git doesn't take for a repository (an empty mount
-	// point) is an error, not a reason to read the history of one above.
-	// What the repository says can't hide a user's commit: no mailmap (a
-	// .mailmap, mailmap.file or mailmap.blob, applied before --author
-	// matches), no replace refs (a copy without users in a commit's place),
-	// and no conversion (git's --encoding=none) before --author matches its
-	// ASCII: not into the output encoding the config names, nor from the
-	// one a commit's header names (git commit writes i18n.commitEncoding
-	// there, the bytes unconverted), each of which could be UTF-16.
-	git := []string{"-c", "safe.directory=" + data, "-c", "log.mailmap=false", "-c", "i18n.logOutputEncoding=",
-		"--no-replace-objects", "--git-dir=" + filepath.Join(data, ".git")}
-	r := wk.RunGit(append(git, "log", "-1", "--all", "--author=@zone>", "--format=%an")...)
-	if r.Code != 0 {
+	r := wk.RunGit("log", "-1", "--author=@zone>", "--format=%an")
+	if r.Code != 0 && wk.RunGit("rev-parse", "-q", "--verify", "HEAD").Code != 1 {
 		return "", fmt.Errorf("git can't read the wiki's history, to see whether it had users (its settings file "+
 			"%s sets no login): %s", ConfigName(), strings.TrimSpace(r.Stderr))
 	}

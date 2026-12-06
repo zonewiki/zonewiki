@@ -327,12 +327,24 @@ func TestAUserRemovedWhileDownLosesTheirConnectionsAtStart(t *testing.T) {
 
 // A start without the settings file of a wiki that had users is refused
 // (MissingUsers: restore it from a backup); it ends no connection before,
-// else every assistant had to connect again once the file was back.
+// else every assistant had to connect again once the file was back; nor
+// an admin's welcome link. So with a history git can't read (a commit's
+// object lost): that is no history without users, the start is refused
+// with git's error.
 func TestAStartWithoutTheSettingsFileOfAWikiWithUsersEndsNoConnection(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
 	}
-	wk, path := configWiki(t, "[user alice]\npassword = "+HashPassword("alice-pw")+"\n")
+	for _, broken := range []bool{false, true} {
+		t.Run(fmt.Sprint("history broken ", broken), func(t *testing.T) { startWithoutTheSettingsFile(t, broken) })
+	}
+}
+
+func startWithoutTheSettingsFile(t *testing.T, broken bool) {
+	wk, path := configWiki(t, "[user alice]\npassword = "+HashPassword("alice-pw")+"\nrole = admin\n")
+	if _, err := wk.MakeLink(wk.Settings(), "invite", "carol", RoleEditor, "alice"); err != nil {
+		t.Fatal(err)
+	}
 	wk.Cfg.GitEnabled = true
 	if err := wk.GitSetup(); err != nil {
 		t.Fatal(err)
@@ -345,6 +357,12 @@ func TestAStartWithoutTheSettingsFileOfAWikiWithUsersEndsNoConnection(t *testing
 	if _, _, err := wk.NewGrant("alice", "C", HashToken("c"), "client.example", Less{}, func(string) bool { return true }); err != nil {
 		t.Fatal(err)
 	}
+	if broken {
+		head := strings.TrimSpace(wk.RunGit("rev-parse", "HEAD").Stdout)
+		if err := os.Remove(filepath.Join(wk.Cfg.Data, ".git", "objects", head[:2], head[2:])); err != nil {
+			t.Fatal(err)
+		}
+	}
 	if err := os.Remove(path); err != nil {
 		t.Fatal(err)
 	}
@@ -353,11 +371,29 @@ func TestAStartWithoutTheSettingsFileOfAWikiWithUsersEndsNoConnection(t *testing
 		t.Fatal(err)
 	}
 	wk.StartFromSettings(s)
-	if wk.MissingUsers() == nil {
-		t.Fatal("the start isn't refused")
+	if err := wk.MissingUsers(); err == nil || broken != strings.Contains(err.Error(), "bad object") {
+		t.Fatalf("the start isn't refused (with git's error if it failed): %v", err)
 	}
 	if grants, _ := wk.ReadGrants(); len(grants) != 1 {
 		t.Errorf("connections left: %+v", grants)
+	}
+	if links, _ := wk.ReadLinks(); len(links) != 1 {
+		t.Errorf("links left: %+v", links)
+	}
+}
+
+// A grants file that can't be read (half-written by hand) is left as it is
+// by the start's end of the connections of who is no user: nothing
+// removed, nothing written over.
+func TestAStartLeavesAnUnreadableGrantsFileAsItIs(t *testing.T) {
+	wk, _ := configWiki(t, "[user bob]\npassword = "+HashPassword("bob-pw")+"\n")
+	half := `[{"id": "C", "user": "alice", "client": "C"`
+	if err := os.WriteFile(wk.grantsPath(), []byte(half), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	wk.StartFromSettings(wk.Settings())
+	if b, _ := os.ReadFile(wk.grantsPath()); string(b) != half {
+		t.Errorf("grants file now %q", b)
 	}
 }
 
