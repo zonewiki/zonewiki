@@ -869,6 +869,51 @@ func TestMissingUsersWithCommitsNoBranchReaches(t *testing.T) {
 	}
 }
 
+// A pack whose index is lost is an object git can't read, which may hold a
+// user's commit (git passes over a .pack without its .idx, so the search
+// among all objects finds nothing): with no settings file, the start is
+// refused. What an interrupted gc leaves in objects/pack (tmp_pack_*) and
+// a stray file there don't refuse the start of a wiki without users.
+func TestMissingUsersWithAPackIndexLost(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("no git")
+	}
+	wk := wikitest.New(t, nil)
+	_ = os.Remove(wk.ConfigPath()) // testWiki's
+	wk.Cfg.GitEnabled = true
+	if err := wk.GitSetup(); err != nil {
+		t.Fatal(err)
+	}
+	if r := wk.RunGit("repack", "-adq"); r.Code != 0 {
+		t.Fatal(r.Stderr)
+	}
+	pack := filepath.Join(wk.Cfg.Data, ".git", "objects", "pack")
+	for _, litter := range []string{"tmp_pack_abc123", "notes.txt"} {
+		if err := os.WriteFile(filepath.Join(pack, litter), nil, 0o666); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := wk.MissingUsers(); err != nil {
+		t.Errorf("litter in objects/pack: %v", err)
+	}
+	wikitest.WritePage(t, wk, "q.md")
+	wk.GitCommit("maria", "By maria", filepath.Join(wk.Cfg.Data, "q.md"))
+	if r := wk.RunGit("repack", "-adq"); r.Code != 0 {
+		t.Fatal(r.Stderr)
+	}
+	loseRefs(t, wk)
+	idx, _ := filepath.Glob(filepath.Join(pack, "*.idx"))
+	if len(idx) != 1 {
+		t.Fatalf("packs: %v", idx)
+	}
+	if err := os.Remove(idx[0]); err != nil {
+		t.Fatal(err)
+	}
+	if err := wk.MissingUsers(); err == nil {
+		t.Error("a pack without its index, the refs lost: no users")
+	}
+}
+
 // A data folder git calls of "dubious ownership" (a container running as
 // root on a bind mount the host user owns), with no settings file: its
 // first start goes ahead, without a history, as it did; with users in its

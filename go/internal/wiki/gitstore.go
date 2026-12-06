@@ -612,6 +612,9 @@ func (wk *Wiki) usersInHistory() (string, error) {
 // deleted) starts. No commit at all (a first start whose "Initial import"
 // failed) needs no search. A failure of either git call is an error.
 func (wk *Wiki) userInObjects(git []string) (string, error) {
+	if err := wk.lostPackIndex(git); err != nil {
+		return "", err
+	}
 	r := wk.RunGit(append(git, "cat-file", "--batch-all-objects", "--unordered", "--batch-check=%(objecttype) %(objectname)")...)
 	var ids strings.Builder
 	for line := range strings.Lines(r.Stdout) {
@@ -630,6 +633,36 @@ func (wk *Wiki) userInObjects(git []string) (string, error) {
 		return "", nil
 	}
 	return strings.TrimSpace(r.Stdout), nil
+}
+
+// lostPackIndex: an error when a pack of the repository has lost its index
+// (a .pack without its .idx), whose objects git passes over, so a user's
+// commit there would go unseen; or when the packs' folder can't be read.
+// What else lies there (an interrupted gc's tmp_pack_*, a stray file),
+// which git calls garbage too, is no error.
+func (wk *Wiki) lostPackIndex(git []string) error {
+	r := wk.RunGit(append(git, "rev-parse", "--git-path", "objects/pack")...)
+	dir := strings.TrimSpace(r.Stdout)
+	if r.Code != 0 || dir == "" {
+		return fmt.Errorf("git can't find the wiki's objects, to see whether its history had users (its settings file "+
+			"%s isn't there): %s", ConfigName(), strings.TrimSpace(r.Stderr))
+	}
+	if !filepath.IsAbs(dir) {
+		dir = filepath.Join(wk.Cfg.Data, dir)
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil && !os.IsNotExist(err) {
+		return fmt.Errorf("can't tell whether the wiki's history had users (its settings file %s isn't there): %v", ConfigName(), err)
+	}
+	for _, e := range entries {
+		if base, ok := strings.CutSuffix(e.Name(), ".pack"); ok && !Exists(filepath.Join(dir, base+".idx")) {
+			return fmt.Errorf("the wiki's git repository has a pack without its index (%s), which git can't read, "+
+				"and its settings file %s isn't there, so its history can't say whether it had users. "+
+				"Restore the repository or %s from a backup. To run this wiki without a login on purpose, create an empty %s.",
+				filepath.Join(dir, e.Name()), ConfigName(), ConfigName(), ConfigName())
+		}
+	}
+	return nil
 }
 
 // MissingUsers: why Zonewiki won't start, if its wiki had users but its

@@ -279,6 +279,7 @@ Zonewiki says to restore the repository or remove the `.git` to start a new hist
 The history read is the `.git`'s own too, so such a `.git` isn't read as the history of a repository above.
 Every branch counts, not only the one checked out.
 Where the branches show no user, so do the commits no branch or other ref reaches, among all the repository's objects (`userInObjects`): a user's commit there refuses the start as above, so refs lost (a botched copy) or only partly (a tag or a stash left) can't open the wiki.
+A pack that lost its index (a `.pack` without its `.idx`), whose objects git passes over, refuses the start too, saying to restore the repository or the file from a backup, or create an empty one; what else lies in the packs' folder (an interrupted `gc`'s `tmp_pack_*`, a stray file) doesn't.
 A repository without users whose commits no ref reaches (undo's leftovers, a detached `HEAD` whose branch was deleted) starts, and so does one with no commit yet, or only files added.
 This search runs at every start of a wiki with no settings file and no users; on a repository of 100,000 commits it takes about half a second.
 These reads name their repository (`--git-dir`), which git reads whoever owns it (`safe.directory` is passed too): a folder another user owns (root in a container on the host user's folder) starts as before, or is refused for its lost settings file.
