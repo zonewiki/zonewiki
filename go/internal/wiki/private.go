@@ -81,17 +81,6 @@ func (wk *Wiki) isGroupHome(slug string) bool {
 	return p.ForMembers() && strings.EqualFold(path.Clean(slug), p.home())
 }
 
-// PagesIn: the pages in folder the request may see.
-func (wk *Wiki) PagesIn(rq *Req, folder string) []PageFile {
-	var out []PageFile
-	for _, p := range rq.PageFiles(wk) {
-		if strings.HasPrefix(p.Slug, folder+"/") && !wk.HiddenPage(rq, p.Slug) {
-			out = append(out, p)
-		}
-	}
-	return out
-}
-
 // ShareTarget: a space a page can go to by Share…, as the page menu's
 // dialog offers it: the name it would have there, the space's title, and
 // the move's question (moveQuestion), which the dialog shows beside it, so

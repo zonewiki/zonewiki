@@ -1,0 +1,98 @@
+package wiki_test
+
+import (
+	"os"
+	"path/filepath"
+	"reflect"
+	"testing"
+	"time"
+	"zonewiki/internal/wiki"
+	"zonewiki/internal/wiki/wikitest"
+)
+
+// slugsOf: the slugs of a folder's pages, in their order.
+func slugsOf(l wiki.FolderList) []string {
+	var out []string
+	for _, p := range l.Pages {
+		out = append(out, p.Slug)
+	}
+	return out
+}
+
+func TestAFolderListsWhatItsAskerFinds(t *testing.T) {
+	t.Parallel()
+	wk := wikitest.New(t, map[string]string{
+		"recipes/index":            "# Recipes\n\nWhat we cook.\n",
+		"recipes/bread":            "# Bread\n\n- Flour, water and salt.\n",
+		"recipes/apple-pie":        "---\ntldr: Grandma's.\n---\n# Apple Pie\n\nLong text.\n",
+		"recipes/cakes/sponge":     "# Sponge\n",
+		"recipes/cakes/tarts/lime": "# Lime\n",
+		"recipes/hidden/x":         "---\ntags: noshare\n---\n# X\n",
+		"spaces/~/alice/diary":     "# Diary\n",
+		"spaces/~/bob/plans/x":     "# X\n",
+		"spaces/dev/roadmap":       "# Roadmap\n",
+	})
+	wikitest.WithUsers(t, wk, "alice", "bob")
+	alice := &wiki.Req{User: wiki.AsUser("alice")}
+
+	l, ok := wk.ListFolder(alice, "recipes", wiki.FolderAsk{})
+	if !ok || !reflect.DeepEqual(slugsOf(l), []string{"recipes/index", "recipes/apple-pie", "recipes/bread"}) {
+		t.Fatalf("pages: %v %v", ok, slugsOf(l))
+	}
+	if l.Pages[1].Title != "Apple Pie" || l.Pages[1].Summary != "Grandma's." || l.Pages[2].Summary != "Flour, water and salt." ||
+		l.Pages[0].Summary != "What we cook." {
+		t.Errorf("titles and summaries: %+v", l.Pages)
+	}
+	want := []wiki.Subfolder{{Name: "cakes", Path: "recipes/cakes", Pages: 2}, {Name: "hidden", Path: "recipes/hidden", Pages: 1}}
+	if !reflect.DeepEqual(l.Folders, want) {
+		t.Errorf("folders: %+v", l.Folders)
+	}
+
+	// The whole subtree on request.
+	deep, _ := wk.ListFolder(alice, "recipes/cakes", wiki.FolderAsk{Deep: true})
+	if !reflect.DeepEqual(slugsOf(deep), []string{"recipes/cakes/tarts/lime", "recipes/cakes/sponge"}) {
+		t.Errorf("subtree: %v", slugsOf(deep))
+	}
+
+	// By last edit, the index first all the same.
+	old := time.Now().Add(-time.Hour)
+	if err := os.Chtimes(filepath.Join(wk.Cfg.Data, "recipes/bread.md"), old, old); err != nil {
+		t.Fatal(err)
+	}
+	byEdit, _ := wk.ListFolder(alice, "recipes", wiki.FolderAsk{ByEdit: true})
+	if !reflect.DeepEqual(slugsOf(byEdit), []string{"recipes/index", "recipes/apple-pie", "recipes/bread"}) {
+		t.Errorf("by edit: %v", slugsOf(byEdit))
+	}
+	if err := os.Chtimes(filepath.Join(wk.Cfg.Data, "recipes/apple-pie.md"), old.Add(-time.Hour), old.Add(-time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	byEdit, _ = wk.ListFolder(alice, "recipes", wiki.FolderAsk{ByEdit: true})
+	if !reflect.DeepEqual(slugsOf(byEdit), []string{"recipes/index", "recipes/bread", "recipes/apple-pie"}) {
+		t.Errorf("by edit: %v", slugsOf(byEdit))
+	}
+
+	// Sharing mode leaves out what isn't for sharing, and a folder that
+	// holds nothing else is none.
+	sharing := &wiki.Req{User: wiki.AsUser("alice"), Sharing: true}
+	if l, _ := wk.ListFolder(sharing, "recipes", wiki.FolderAsk{}); len(l.Folders) != 1 || l.Folders[0].Name != "cakes" {
+		t.Errorf("sharing: %+v", l.Folders)
+	}
+	if _, ok := wk.ListFolder(sharing, "recipes/hidden", wiki.FolderAsk{}); ok {
+		t.Error("a folder of a page not for sharing")
+	}
+
+	// The main space's top leaves out spaces/; a personal space's top is
+	// its owner's alone, and spaces/ itself is no space's folder.
+	top, ok := wk.ListFolder(alice, "", wiki.FolderAsk{})
+	if !ok || len(top.Folders) != 1 || top.Folders[0].Path != "recipes" || top.Folders[0].Pages != 6 {
+		t.Errorf("top: %+v", top.Folders)
+	}
+	if own, ok := wk.ListFolder(alice, "spaces/~/alice", wiki.FolderAsk{}); !ok || !reflect.DeepEqual(slugsOf(own), []string{"spaces/~/alice/diary"}) {
+		t.Errorf("her own: %v", slugsOf(own))
+	}
+	for _, folder := range []string{"spaces/~/bob", "spaces/~/bob/plans", "spaces/dev", "spaces", "spaces/~", "nothing", "recipes/", "Recipes", "recipes/../recipes"} {
+		if l, ok := wk.ListFolder(alice, folder, wiki.FolderAsk{}); ok || len(l.Pages)+len(l.Folders) > 0 {
+			t.Errorf("%s: %+v", folder, l)
+		}
+	}
+}

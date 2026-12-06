@@ -788,6 +788,7 @@ type pageMetaEntry struct {
 	// taskRefs: the page refers to tasks ([[task:…]]): search reads it with
 	// their titles in place (VisitorSkips).
 	taskRefs bool
+	summary  string // what a folder shows under its title (pageSummary)
 }
 
 // pageTasksEmbeds: the params of each [[tasks: …]] on a page, outside code.
@@ -841,7 +842,7 @@ func (wk *Wiki) pageMetaEntryOf(p, slug string) pageMetaEntry {
 	content := Newlines(strings.ToValidUTF8(string(b), "�"))
 	// A clone: the title is a piece of content, and would keep the whole file in memory.
 	entry := pageMetaEntry{st.ModTime(), strings.Clone(mdtext.PageTitle(content, slug)), PageLinkTargets(content, slug), pageTasksEmbeds(content),
-		TaskRefRE.MatchString(content)}
+		TaskRefRE.MatchString(content), strings.Clone(pageSummary(content))}
 	wk.metaMu.Lock()
 	wk.metaCache[slug] = entry
 	wk.metaMu.Unlock()
