@@ -75,12 +75,12 @@ type listRenamePlan struct {
 // the pages the rename will change as far as user sees them: its refusal
 // stops the rename (an assistant's guides, checkGuides).
 func (wk *Wiki) RenameListOp(user Asker, ref, newName, suffix string, check ...func(pages []string) error) (*listRename, error) {
+	wk.TaskFiles.Lock() // who manages it asked under the lock its writes take
+	defer wk.TaskFiles.Unlock()
 	l, name, err := wk.ListRenameAsked(user, ref, newName)
 	if err != nil {
 		return nil, err
 	}
-	wk.TaskFiles.Lock()
-	defer wk.TaskFiles.Unlock()
 	plan, err := wk.PlanListRename(user, l, name)
 	if err != nil {
 		return nil, err
@@ -93,12 +93,12 @@ func (wk *Wiki) RenameListOp(user Asker, ref, newName, suffix string, check ...f
 // refused, nil when it would go on; nothing is written. Rename…'s dialog
 // says its refusal again from it, of the name alone.
 func (wk *Wiki) CheckListRename(user Asker, ref, newName string) error {
+	wk.TaskFiles.Lock()
+	defer wk.TaskFiles.Unlock()
 	l, name, err := wk.ListRenameAsked(user, ref, newName)
 	if err != nil {
 		return err
 	}
-	wk.TaskFiles.Lock()
-	defer wk.TaskFiles.Unlock()
 	_, err = wk.PlanListRename(user, l, name)
 	return err
 }
@@ -106,6 +106,7 @@ func (wk *Wiki) CheckListRename(user Asker, ref, newName string) error {
 // ListRenameAsked: the list user names ref, one they may manage, and
 // newName made a list's name, as what user asks to rename: refused when
 // it is the list's name already, or one of another list of its space.
+// Asked under the task files' lock, which the caller holds.
 func (wk *Wiki) ListRenameAsked(user Asker, ref, newName string) (ListInfo, string, error) {
 	lists := wk.TaskLists(user)
 	l, err := wk.listForManage(user, ref, lists)

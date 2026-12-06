@@ -779,6 +779,15 @@ func tagChange(t *Task, old, name string) (changed bool) {
 // is refused as one that doesn't exist, and what user is told counts only
 // what they see.
 func (wk *Wiki) CheckTagRename(user Asker, tag, newName string, merge bool) (*tagPlan, error) {
+	wk.TaskFiles.Lock()
+	defer wk.TaskFiles.Unlock()
+	return wk.checkTagRenameLocked(user, tag, newName, merge)
+}
+
+// checkTagRenameLocked: CheckTagRename, under the task files' lock, which
+// the caller holds (and RenameTagOp holds on to while it writes, so where
+// user writes is asked as it is when the files are written).
+func (wk *Wiki) checkTagRenameLocked(user Asker, tag, newName string, merge bool) (*tagPlan, error) {
 	olds, names := taskmodel.CleanTags([]string{tag}), taskmodel.CleanTags([]string{newName})
 	if len(olds) == 0 {
 		return nil, Refuse(msgTagRenameWhich)
@@ -799,16 +808,13 @@ func (wk *Wiki) CheckTagRename(user Asker, tag, newName string, merge bool) (*ta
 		tasks []*Task
 	}
 	var files []fileTasks
-	wk.TaskFiles.Lock()
 	for _, f := range wk.TaskFiles.Files(wk.TaskFiles.EveryOwner()) {
 		tasks, err := taskfiles.ReadStrict(f.Path)
 		if err != nil {
-			wk.TaskFiles.Unlock()
 			return nil, err
 		}
 		files = append(files, fileTasks{f.Owner, tasks})
 	}
-	wk.TaskFiles.Unlock()
 	seen, shared, taken := false, false, false
 	for _, f := range files {
 		for _, t := range f.tasks {
@@ -895,12 +901,12 @@ func (wk *Wiki) RenameTagOp(user Asker, tag, newName string, merge bool, suffix 
 	if err := wk.MayWriteTasks(user); err != nil { // a tag's rename writes tasks: whoever may write them
 		return nil, err
 	}
-	plan, err := wk.CheckTagRename(user, tag, newName, merge)
+	wk.TaskFiles.Lock()
+	defer wk.TaskFiles.Unlock()
+	plan, err := wk.checkTagRenameLocked(user, tag, newName, merge)
 	if err != nil {
 		return nil, err
 	}
-	wk.TaskFiles.Lock()
-	defer wk.TaskFiles.Unlock()
 	done := &tagRename{Name: plan.name, Merged: plan.merges, Pages: plan.VisibleSlugs(wk, user)}
 	type taskWrite struct {
 		path  string

@@ -998,3 +998,48 @@ func TestAMemberLeavesASpaceWithoutAnOwner(t *testing.T) {
 		t.Errorf("%+v", sp.Entries)
 	}
 }
+
+// whileTasksHeld: op run while the task files' lock is held, and the
+// garden's list changed to members meanwhile, as a member list changes,
+// taking no lock a write holds; then the lock let go: op's error. op asks
+// who writes under that lock, so it answers by the list changed.
+func whileTasksHeld(t *testing.T, wk *Wiki, members string, op func() error) error {
+	t.Helper()
+	wk.TaskFiles.Lock()
+	done := make(chan error, 1)
+	go func() { done <- op() }()
+	time.Sleep(100 * time.Millisecond) // op is past what it asks before the lock
+	writeSpace(t, wk, "garden", members)
+	wk.TaskFiles.Unlock()
+	return <-done
+}
+
+func TestARenameAsksWhoWritesUnderTheTaskFilesLock(t *testing.T) {
+	t.Parallel()
+	wk := opsWiki(t)
+	if _, err := wk.CreateListOp(AsUser("alice"), "beds", false, false, "garden", ""); err != nil {
+		t.Fatal(err)
+	}
+	data := jsonobj.Obj{}
+	data.Set("title", "Sow #seed")
+	data.Set("tags", []string{"seed"})
+	data.Set("list", "garden/beds")
+	if _, err := wk.CreateTask(AsUser("bob"), data, "Create task"); err != nil {
+		t.Fatal(err)
+	}
+	if err := whileTasksHeld(t, wk, "members = bob:owns, alice:reads\n", func() error {
+		_, err := wk.RenameListOp(AsUser("alice"), "garden/beds", "rows", "")
+		return err
+	}); err == nil {
+		t.Error("alice renamed garden's list after she was made to only read")
+	}
+	if err := whileTasksHeld(t, wk, "members = alice:owns, bob:reads\n", func() error {
+		_, err := wk.RenameTagOp(AsUser("bob"), "seed", "sprout", false, "")
+		return err
+	}); err == nil {
+		t.Error("bob renamed a tag of garden's after he was made to only read")
+	}
+	if lists := wk.TaskLists(AsUser("alice")); lists["garden/beds"].Name != "beds" {
+		t.Errorf("garden's lists: %v", lists)
+	}
+}
