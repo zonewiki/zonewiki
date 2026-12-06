@@ -3,6 +3,7 @@ package wiki
 import (
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -75,6 +76,46 @@ func TestMoveToSpacesStopsWhereGitStatusFails(t *testing.T) {
 	}
 	if lines, err := wk.SpacesMoveDryRun(); err == nil {
 		t.Errorf("the dry run with git status failing: %q", lines)
+	}
+}
+
+// A start that stops where git can't read the last commit, after the
+// move's first commit or its second, goes on once the repository is
+// mended, to what a start that never stopped makes; the dry run between
+// says why it stops.
+func TestMoveToSpacesGoesOnOnceGitIsMended(t *testing.T) {
+	t.Parallel()
+	whole := oldLayoutWiki(t)
+	if _, err := startMove(t, whole); err != nil {
+		t.Fatal(err)
+	}
+	for _, k := range []int{5, 9} { // after the folders' commit, after the links'
+		t.Run(strconv.Itoa(k)+" steps", func(t *testing.T) {
+			wk := oldLayoutWiki(t)
+			m := beginMove(t, wk)
+			for _, step := range wk.spacesSteps(m)[:k] {
+				if err := step(); err != nil {
+					t.Fatal(err)
+				}
+			}
+			sha := gitOut(wk, "rev-parse", "HEAD^{tree}")
+			obj := filepath.Join(wk.Cfg.Data, ".git", "objects", sha[:2], sha[2:])
+			good, err := os.ReadFile(obj)
+			if err != nil {
+				t.Fatal(err)
+			}
+			corruptObject(t, wk, "HEAD^{tree}")
+			if _, err := startMove(t, wk); err == nil || !strings.Contains(err.Error(), "git fsck") || !Exists(wk.spacesJournal()) {
+				t.Fatalf("the start with the last commit unreadable: %v; journal %v", err, Exists(wk.spacesJournal()))
+			}
+			if err := os.WriteFile(obj, good, 0o444); err != nil {
+				t.Fatal(err)
+			}
+			if format, err := startMove(t, wk); err != nil || format != spacesFormat {
+				t.Fatalf("the start after the mend: %d, %v", format, err)
+			}
+			sameAsWhole(t, wk, whole)
+		})
 	}
 }
 
