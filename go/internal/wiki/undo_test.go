@@ -104,7 +104,7 @@ func TestUndoIsOfferedWhereTheAskGoesThrough(t *testing.T) {
 		"a mixed-place commit":        {"alice"},
 	}
 	unseen := map[string][]string{ // the rows answered as a change that isn't there
-		"a task change": {"bob"}, "a mixed-place commit": {"bob"}, "the upgrade's move (from an old folder)": {"alice", "bob"},
+		"a task change": {"bob"}, "a mixed-place commit": {"bob"}, "the upgrade's move (from an old folder)": {"bob"}, // alice, in dev, sees all of it in Changes: refused in words
 		"the .zone/ untracking": {"alice", "bob"},
 	}
 	for name, user := range askers {

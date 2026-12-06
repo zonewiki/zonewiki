@@ -2038,6 +2038,34 @@ func TestMoveToSpacesSavesOutsideChangesOnce(t *testing.T) {
 	}
 }
 
+// An undo of a commit the move made first of what was changed outside
+// Zonewiki in a folder it moved is refused in words to whoever sees all of
+// that commit in Changes (alice: her own folder's, and dev's, which she is
+// in): undone, its files would be written where no one sees them. To one
+// who sees only part of it (bob, not in dev) it is a change that isn't
+// there, as before.
+func TestMoveToSpacesSavedChangesUndoSaysWhy(t *testing.T) {
+	t.Parallel()
+	wk := handEdited(t)
+	if _, err := startMove(t, wk); err != nil {
+		t.Fatal(err)
+	}
+	missing := func(u, sha string) string {
+		return strings.ReplaceAll(wk.CheckUndo(AsUser(u), []string{strings.Repeat("ab", 20)}).Error(), strings.Repeat("ab", 20), sha)
+	}
+	for _, ref := range []string{"HEAD~2", "HEAD~3"} {
+		sha := gitOut(wk, "rev-parse", ref)
+		rf, refused := RefusalOf(wk.CheckUndo(AsUser("alice"), []string{sha}))
+		if !refused || rf.Kind == RefusedNotFound || rf.Text() != msgUndoMovedAtUpgrade.With(sha[:7]).String() {
+			t.Errorf("alice's undo of %s: %v", ref, rf)
+		}
+	}
+	saved := gitOut(wk, "rev-parse", "HEAD~2")
+	if err := wk.CheckUndo(AsUser("bob"), []string{saved}); err == nil || err.Error() != missing("bob", saved) {
+		t.Errorf("bob's undo of the hand edits' commit: %v, not as %s", err, missing("bob", saved))
+	}
+}
+
 // The commit of what was changed outside Zonewiki is undone as any such
 // change is where its files stay where they were and nothing changed them
 // since (the main space's task file, its tasks' links not re-pointed); one

@@ -1482,8 +1482,11 @@ func (a *undoAsk) take(wk *Wiki, user Asker, v string, recent map[string]bool) e
 // A commit with a file user doesn't see (as an undo writes it, on
 // disk: CanSeePath; a task's file that went with its task, carriedWith,
 // goes back with it), or with none (an empty commit, a merge), is no
-// change to them: answered as one that isn't there. Then it may be no
-// upgrade's re-pointing of links, among the latest commits (an older one
+// change to them: answered as one that isn't there; but one whose every
+// such file they see in its past (CanSeeInHistoryAt: in private/ or
+// groups/, which the upgrade moved into spaces/) is refused in words, as
+// Changes shows them all of it. Then it may be no upgrade's re-pointing
+// of links, among the latest commits (an older one
 // no list finds, and what changed since it isn't known cheaply: a page's
 // History restores any version), of
 // pages user may write, uploads they may put back (mayUndoUpload) and
@@ -1497,13 +1500,19 @@ func (wk *Wiki) undoRefusal(user Asker, v, sha, subject string, changes []FileCh
 	if len(changes) == 0 {
 		return none
 	}
+	moved := false // a file user sees in this commit's past alone
 	for _, c := range changes {
 		if !wk.CanSeePath(user, c.Path) && !wk.carriedWith(user, c.Path, changes) {
-			return none
+			if !wk.CanSeeInHistoryAt(user, c.Path, sha) {
+				return none
+			}
+			moved = true
 		}
 	}
 	short := mdtext.RunePrefix(sha, 7)
 	switch {
+	case moved:
+		return Refuse(msgUndoMovedAtUpgrade, short)
 	case repointedAtUpgrade(subject):
 		return Refuse(msgUndoUpgrade, short)
 	case !recent:
