@@ -29,29 +29,9 @@ func WriteOwnerOnly(path, text string) error {
 // WriteFrom: Write of what r reads, the file's mode mode (0: as it was, or
 // a new file's). A read that fails leaves the file as it was.
 func WriteFrom(path string, r io.Reader, mode os.FileMode) error {
-	if err := os.MkdirAll(filepath.Dir(path), 0o777); err != nil { // _tasks/ in a new wiki
+	path, mode, err := resolveTarget(path, mode)
+	if err != nil {
 		return err
-	}
-	// A link (a page linked into the wiki) is written through, as
-	// os.WriteFile would: the file it points at changes, the link stays.
-	// A link whose file isn't there (or can't be reached) is an error: a
-	// file written in its place would end the link.
-	if real, err := filepath.EvalSymlinks(path); err == nil {
-		path = real
-	} else if st, lerr := os.Lstat(path); lerr == nil && st.Mode()&os.ModeSymlink != 0 {
-		return err
-	}
-	if mode == 0 {
-		// An old file keeps its mode; a new one gets the temp file's,
-		// made as os.WriteFile makes a file (0666 less the umask, so a
-		// group-shared wiki stays group-writable). The target itself is
-		// never made before its text is whole: a crash before the rename
-		// leaves no file, not an empty one.
-		if st, err := os.Stat(path); err == nil {
-			mode = st.Mode().Perm()
-		} else if !errors.Is(err, os.ErrNotExist) {
-			return err
-		}
 	}
 	perm := os.FileMode(0o666)
 	if mode != 0 {
@@ -83,6 +63,36 @@ func WriteFrom(path string, r io.Reader, mode os.FileMode) error {
 	}
 	syncDir(filepath.Dir(path))
 	return nil
+}
+
+// resolveTarget: the file WriteFrom writes for path (through a link) and its
+// mode (mode, or for 0 the file's own, 0 for a new file), its folder made.
+func resolveTarget(path string, mode os.FileMode) (string, os.FileMode, error) {
+	if err := os.MkdirAll(filepath.Dir(path), 0o777); err != nil { // _tasks/ in a new wiki
+		return "", 0, err
+	}
+	// A link (a page linked into the wiki) is written through, as
+	// os.WriteFile would: the file it points at changes, the link stays.
+	// A link whose file isn't there (or can't be reached) is an error: a
+	// file written in its place would end the link.
+	if real, err := filepath.EvalSymlinks(path); err == nil {
+		path = real
+	} else if st, lerr := os.Lstat(path); lerr == nil && st.Mode()&os.ModeSymlink != 0 {
+		return "", 0, err
+	}
+	if mode == 0 {
+		// An old file keeps its mode; a new one gets the temp file's,
+		// made as os.WriteFile makes a file (0666 less the umask, so a
+		// group-shared wiki stays group-writable). The target itself is
+		// never made before its text is whole: a crash before the rename
+		// leaves no file, not an empty one.
+		if st, err := os.Stat(path); err == nil {
+			mode = st.Mode().Perm()
+		} else if !errors.Is(err, os.ErrNotExist) {
+			return "", 0, err
+		}
+	}
+	return path, mode, nil
 }
 
 // syncDir: the folder's entries on disk, so the rename outlives a crash of

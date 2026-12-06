@@ -449,7 +449,6 @@ var complexFuncs = map[string]int{
 	"commands.go userCommand.setPassword":                           25,
 	"commands.go userMain":                                          27,
 	"eval.go evalMain":                                              18,
-	"internal/atomicfile/atomicfile.go write":                       17,
 	"internal/encoder/encoder.go Model.load":                        21,
 	"internal/encoder/safetensors.go openTensors":                   19,
 	"internal/mcp/mcp.go Tools.HandleMCP":                           20,
