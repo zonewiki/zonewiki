@@ -155,3 +155,10 @@ def test_a_top_folder_is_refused_alike_whatever_is_there(client, wiki):
     assert {(r.status_code, r.get_data()) for r in answers.values()} == {(400, answers[""].get_data())}, [(f, r.status_code) for f, r in answers.items() if r.status_code != 400]
     assert (wiki / layout.space("dev", "roadmap.md")).exists()
 
+
+def test_an_empty_folder_name_is_refused_in_the_operations_words(client, wiki):
+    """No folder given in the main space: the dialog opens again with the
+    move's refusal, not as if nothing had been sent."""
+    resp = move(client, "notes", "", " / ")
+    assert query(resp, "move_to") == "" and dialog(client, resp)[1]
+    assert (wiki / "notes/a.md").exists()

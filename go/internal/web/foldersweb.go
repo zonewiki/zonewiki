@@ -83,7 +83,7 @@ func (sv *Server) folderPage(w http.ResponseWriter, r *http.Request) {
 		// Not in sharing mode: the question, the assistant's words, names
 		// the folder's first page A–Z, a noshare one the view hides too.
 		if !rq.Sharing {
-			v.Move = sv.folderMoveAsk(rq.Who(), folder, r.URL.Query().Get("move_to"))
+			v.Move = sv.folderMoveAsk(rq.Who(), folder, r.URL.Query()["move_to"])
 		}
 	}
 	crumbs := sv.folderCrumbs(rq, folder)
@@ -139,19 +139,22 @@ func (sv *Server) newPageFolder(rq *wiki.Req, in string) string {
 // folderMoveAsk: the folder view's Move folder… for folder, nil where it
 // is no folder of a space but the space's own (the wiki's top, a space's
 // folder) or the asker writes in no space. to: the folder a move went back
-// with (moveFolderRoute); its refusal or question is put again from it
-// (CheckFolderMove, as renameAsk does a page's), the dialog open with the
-// space it lies in chosen. Without to, the folder's own space and path.
-func (sv *Server) folderMoveAsk(user wiki.Asker, folder, to string) *folderMove {
+// with (moveFolderRoute), its values in the query; its refusal or question
+// is put again from it (CheckFolderMove, as renameAsk does a page's), the
+// dialog open with the space it lies in chosen; an empty one too (no folder
+// given: the operation's refusal). Without to, the folder's own space and
+// path.
+func (sv *Server) folderMoveAsk(user wiki.Asker, folder string, tos []string) *folderMove {
 	own := sv.wk.PlaceOf(folder + "/x").Folder()
 	targets := sv.wk.FolderTargets(user)
 	if folder == own || len(targets) == 0 {
 		return nil
 	}
 	m := &folderMove{Targets: targets, Space: own, Path: strings.TrimPrefix(folder, own+"/")}
-	if to == "" || to == folder {
+	if len(tos) == 0 || tos[0] == folder {
 		return m
 	}
+	to := tos[0]
 	m.Space, m.Path = "", to
 	for _, t := range targets { // the longest folder it lies in: a space's, else the main one
 		if rest, in := strings.CutPrefix(to, t.Folder+"/"); in && t.Folder != "" {
