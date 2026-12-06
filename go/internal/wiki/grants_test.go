@@ -81,3 +81,18 @@ func TestAStartWithoutTheSettingsFileOfAWikiWithUsersEndsNoConnection(t *testing
 		t.Errorf("links left: %+v", links)
 	}
 }
+
+// A grants file that can't be read (half-written by hand) is left as it is
+// by the start's end of the connections of who is no user: nothing
+// removed, nothing written over.
+func TestAStartLeavesAnUnreadableGrantsFileAsItIs(t *testing.T) {
+	wk, _ := configWiki(t, "[user bob]\npassword = "+HashPassword("bob-pw")+"\n")
+	half := `[{"id": "C", "user": "alice", "client": "C"`
+	if err := os.WriteFile(wk.grantsPath(), []byte(half), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	wk.StartFromSettings(wk.Settings())
+	if b, _ := os.ReadFile(wk.grantsPath()); string(b) != half {
+		t.Errorf("grants file now %q", b)
+	}
+}
