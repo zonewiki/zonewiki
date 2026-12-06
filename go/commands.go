@@ -313,23 +313,30 @@ func (c *userCommand) setPassword(wk *wiki.Wiki) int {
 	if token != "" {
 		fmt.Fprintf(c.stdout, "%s's MCP token (shown only now): %s\n", c.name, token)
 	}
+	// Folders in private/ or groups/ to move: a running Zonewiki refuses
+	// the users until its next start, which moves them, and keeps the
+	// wiki's own password and tokens until then.
+	var wait error
+	if firstUser {
+		wait = wk.FirstUsersWait(wiki.SettingsOf(c.f.Read))
+	}
+	the := "The"
+	if wait != nil {
+		the = "After the restart the"
+	}
 	if slices.Contains(replaced, "password") {
-		fmt.Fprintln(c.stdout, "The wiki's password no longer works: everyone signs in as a user now.")
+		fmt.Fprintf(c.stdout, "%s wiki's password no longer works: everyone signs in as a user.\n", the)
 	}
 	if slices.Contains(replaced, "mcp-token") {
-		fmt.Fprintf(c.stdout, "The wiki's MCP token no longer works: each user has their own "+
-			"(zonewiki user token %s).\n", c.name)
+		fmt.Fprintf(c.stdout, "%s wiki's MCP token no longer works: each user has their own "+
+			"(zonewiki user token %s).\n", the, c.name)
 	}
 	if slices.Contains(replaced, "mcp-read-token") {
-		fmt.Fprintf(c.stdout, "The wiki's read-only MCP token no longer works: each user has their own "+
-			"(zonewiki user token %s --read).\n", c.name)
+		fmt.Fprintf(c.stdout, "%s wiki's read-only MCP token no longer works: each user has their own "+
+			"(zonewiki user token %s --read).\n", the, c.name)
 	}
-	// Folders in private/ or groups/ to move: a running Zonewiki refuses
-	// the users until its next start, which moves them.
-	if firstUser {
-		if err := wk.FirstUsersWait(wiki.SettingsOf(c.f.Read)); err != nil {
-			fmt.Fprintf(c.stdout, "%v.\n", err)
-		}
+	if wait != nil {
+		fmt.Fprintf(c.stdout, "%v.\n", wait)
 	}
 	return 0
 }

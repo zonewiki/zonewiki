@@ -64,6 +64,29 @@ func TestTheFirstUserAddedWithFoldersToMoveSaysRestart(t *testing.T) {
 	}
 }
 
+// The first user added where private/ or groups/ hold folders to move:
+// a running Zonewiki keeps the wiki's own MCP token until its next start,
+// so the command doesn't say it no longer works, only that it ends then.
+func TestTheFirstUserWaitingDoesNotEndTheWikisTokenYet(t *testing.T) {
+	wk := wiki.NewWiki()
+	dir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(dir, "private", "alice"), 0o777); err != nil ||
+		os.WriteFile(filepath.Join(dir, "private", "alice", "diary.md"), []byte("# D\n"), 0o666) != nil ||
+		os.MkdirAll(filepath.Join(dir, wiki.StateDirName), 0o700) != nil ||
+		os.WriteFile(filepath.Join(dir, wiki.ConfigName()), []byte("mcp-token = "+wiki.HashToken("tok")+"\n"), 0o600) != nil {
+		t.Fatal("the folder and the token")
+	}
+	getenv := func(k string) string { return map[string]string{"ZONE_DATA": dir}[k] }
+	var out, errs bytes.Buffer
+	if code := userMain(wk, []string{"add", "alice"}, getenv, strings.NewReader("password\npassword\n"), &out, &errs); code != 0 {
+		t.Fatalf("add alice: %d %q", code, errs.String())
+	}
+	if said := out.String(); strings.Contains(said, "The wiki's MCP token no longer works") ||
+		!strings.Contains(said, "After the restart the wiki's MCP token no longer works") {
+		t.Errorf("said %q", said)
+	}
+}
+
 // A host command on a settings file with an error, which no running
 // Zonewiki has read, doesn't know which users and groups there were: a
 // change that mends the file would make dave a user without taking out
