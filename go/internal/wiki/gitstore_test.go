@@ -608,12 +608,78 @@ func TestMissingUsers(t *testing.T) {
 	wikitest.WritePage(t, wk, "q.md")
 	wk.GitCommit("maria", "By maria", filepath.Join(wk.Cfg.Data, "q.md"))
 	err := wk.MissingUsers()
-	if err == nil || !strings.Contains(err.Error(), "maria made changes") || !strings.Contains(err.Error(), "create an empty") {
+	if err == nil || !strings.Contains(err.Error(), "maria made changes") || !strings.Contains(err.Error(), "zonewiki config set no-login yes") {
 		t.Fatalf("users in history: %v", err)
 	}
-	wikitest.WritePage(t, wk, ".zone/config") // any file, an empty one too: on purpose
+	wk.Settings().NoLogin = true // no login on purpose
 	if err := wk.MissingUsers(); err != nil {
-		t.Errorf("with a file: %v", err)
+		t.Errorf("with no-login = yes: %v", err)
+	}
+}
+
+// The settings a start reads, not whether their file is there, say whether
+// the history is asked: a file emptied (a failed write, a truncation), of
+// comments only, of other keys only, or whose users were all removed is
+// no login on purpose as little as a missing one, and is refused where the
+// history has users; no-login = yes starts. A user or a password starts
+// without git asked (none on the PATH); a history without users starts in
+// every state.
+func TestMissingUsersAsksTheSettingsNotTheFile(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("no git")
+	}
+	removed := wikitest.MustParse(t, "locale = de\n[user maria]\npassword = "+wiki.HashPassword("pw")+"\n")
+	removed.RemoveUser("maria")
+	noLogin := map[string]string{
+		"missing": "", "empty": "", "comments only": "# a vacation's notes\n\n# nothing set\n",
+		"other keys only": "locale = de\nhosts = wiki.example\n", "its users all removed": removed.Text(),
+	}
+	starts := func(wk *wiki.Wiki, name, text string) error {
+		t.Helper()
+		_ = os.Remove(wk.ConfigPath())
+		if name != "missing" {
+			if err := os.WriteFile(wk.ConfigPath(), []byte(text), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		f, err := wiki.ReadConfigFile(wk.ConfigPath())
+		if err != nil {
+			t.Fatal(err)
+		}
+		s, err := wiki.LoadSettings(f)
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		wk.StartSettings(s)
+		return wk.MissingUsers()
+	}
+	wk := wikitest.New(t, nil)
+	wk.Cfg.GitEnabled = true
+	wk.GitSetup()
+	wikitest.WritePage(t, wk, "p.md")
+	wk.GitCommit("", "By Zonewiki", filepath.Join(wk.Cfg.Data, "p.md"))
+	for name, text := range noLogin {
+		if err := starts(wk, name, text); err != nil {
+			t.Errorf("no users in the history, %s: %v", name, err)
+		}
+	}
+	wikitest.WritePage(t, wk, "q.md")
+	wk.GitCommit("maria", "By maria", filepath.Join(wk.Cfg.Data, "q.md"))
+	for name, text := range noLogin {
+		err := starts(wk, name, text)
+		if err == nil || !strings.Contains(err.Error(), "maria made changes") || !strings.Contains(err.Error(), "no-login yes") ||
+			strings.Contains(err.Error(), "create an empty") {
+			t.Errorf("users in the history, %s: %v", name, err)
+		}
+		if err := starts(wk, name, text+"no-login = yes\n"); name != "missing" && err != nil {
+			t.Errorf("users in the history, %s, no-login = yes: %v", name, err)
+		}
+	}
+	t.Setenv("PATH", t.TempDir()) // git asked would fail
+	for _, text := range []string{"[user maria]\npassword = " + wiki.HashPassword("pw") + "\n", "password = " + wiki.HashPassword("pw") + "\n"} {
+		if err := starts(wk, "a login", text); err != nil {
+			t.Errorf("a login, %q: %v", text, err)
+		}
 	}
 }
 
@@ -680,7 +746,7 @@ func TestMissingUsersWithoutAGitFolder(t *testing.T) {
 	}
 	wk.Cfg.GitEnabled = false // git not on the PATH
 	err := wk.MissingUsers()
-	if err == nil || !strings.Contains(err.Error(), "Install git") || !strings.Contains(err.Error(), "create an empty") {
+	if err == nil || !strings.Contains(err.Error(), "Install git") || !strings.Contains(err.Error(), "no-login yes") {
 		t.Errorf("a history and no git: %v", err)
 	}
 	wk.Cfg.GitEnabled = true
@@ -779,7 +845,7 @@ func TestMissingUsersWithItsBranchesLost(t *testing.T) {
 	}
 	loseRefs(t, wk)
 	err := wk.MissingUsers()
-	if err == nil || !strings.Contains(err.Error(), "maria made changes") || !strings.Contains(err.Error(), "create an empty") {
+	if err == nil || !strings.Contains(err.Error(), "maria made changes") || !strings.Contains(err.Error(), "zonewiki config set no-login yes") {
 		t.Errorf("branches lost, a user's commit kept: %v", err)
 	}
 }

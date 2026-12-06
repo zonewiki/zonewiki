@@ -924,7 +924,7 @@ Zonewiki writes each file whole (a reader never sees half of one), but a copy ta
 - **What git holds**: the pages, the uploads (`_assets/` and the private and groups' ones), the tasks and their lists (`_tasks/`, `private/<user>/_tasks/`), each with its history.
   With `git-remote` set (A git remote, above), `git -C "$ZONE_DATA" push origin` copies that elsewhere (Zonewiki doesn't push by itself); a change made on disk and not committed yet is in no commit.
 - **What git doesn't hold, and a clone of the remote lacks**: `.zone/`, above all
-  `config` (the users, their roles, groups, mail addresses and password hashes, the MCP tokens' hashes and every setting: without it a clone of a wiki with users won't start, `MissingUsers`),
+  `config` (the users, their roles, groups, mail addresses and password hashes, the MCP tokens' hashes and every setting: without it, or emptied, a wiki with users won't start, `MissingUsers`),
   `secret_key` (without it everyone signs in again),
   `grants` (without it every assistant connected through OAuth connects again),
   `links` (without it the open invite and reset links stop working)

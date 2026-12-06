@@ -183,8 +183,8 @@ def test_the_file_is_kept_out_of_git_and_never_shown(client, git_wiki_dir, monke
 
 def test_a_clone_without_its_users_doesnt_start_open(client, git_wiki_dir, monkeypatch):
     """A wiki whose history has users' commits but no settings file (a clone
-    of its git remote) won't start without a login; an empty file says so on
-    purpose."""
+    of its git remote) won't start without a login, nor with a file of
+    comments only; no-login = yes says no login on purpose."""
     monkeypatch.setattr(settings, "USERS", dict(USERS))
     login(client, "alice", "alice-pw")
     client.post("/api/notes", data={"title": "Alices"}, headers=HOST)   # a commit by alice
@@ -193,14 +193,37 @@ def test_a_clone_without_its_users_doesnt_start_open(client, git_wiki_dir, monke
     with pytest.raises(RuntimeError, match="didn't start"):
         client.get("/page/index", headers=HOST)
     log = client.live.log.read_text()
-    assert "this wiki had users (alice made changes" in log and "create an empty .zone/config" in log
-    client.live.stop()
-    (git_wiki_dir / ".zone" / "config").write_text("")
+    assert "this wiki had users (alice made changes" in log and "zonewiki config set no-login yes" in log
+    assert "create an empty" not in log
     monkeypatch.setattr(settings, "CONFIG_FILE", "# no login, on purpose\n")
-    # It starts; reached from other devices (as the tests do) it asks for a login first.
-    assert client.get("/page/index", headers=HOST).headers["Location"] == "/setup"
-    monkeypatch.setattr(settings, "CONFIG_FILE", "no-login = yes\n")
+    with pytest.raises(RuntimeError, match="didn't start"):
+        client.get("/page/index", headers=HOST)
+    monkeypatch.setattr(settings, "NO_LOGIN", True)   # no-login = yes
     assert client.get("/page/index", headers=HOST).status_code == 200
+
+
+def test_an_emptied_settings_file_doesnt_open_its_users_pages(client, git_wiki_dir, monkeypatch):
+    """A wiki with two users, each with a private page, whose settings file
+    is emptied while it is down (a failed write, a truncation, a bad
+    restore): its next start is refused, not open to everyone with every
+    private page and its words in search."""
+    users = {"alice": ("alice-pw", ""), "bob": ("bob-pw", "")}
+    monkeypatch.setattr(settings, "USERS", users)
+    for name in users:
+        login(client, name, f"{name}-pw")
+        resp = client.post("/api/notes", data={"title": "Vacation", "content": f"zanzibar{name}"}, headers=HOST)
+        assert resp.get_json()["slug"].startswith(f"private/{name}/"), resp.data   # committed as theirs
+        client.post("/logout", headers=HOST)
+    assert "alice" in git(git_wiki_dir, "log", "--format=%an") and "bob" in git(git_wiki_dir, "log", "--format=%an")
+    client.live.stop()
+    (git_wiki_dir / ".zone" / "config").write_text("")   # 0 bytes, kept by the harness (it wrote other text)
+    monkeypatch.setattr(settings, "USERS", {})
+    monkeypatch.setattr(settings, "NO_LOGIN", False)
+    with pytest.raises(RuntimeError, match="didn't start"):
+        client.get("/search", query_string={"q": "zanzibaralice"}, headers=HOST)
+    assert (git_wiki_dir / ".zone" / "config").read_text() == ""
+    log = client.live.log.read_text()
+    assert "this wiki had users" in log and "zonewiki config set no-login yes" in log
 
 
 def test_a_new_wikis_first_commit_has_no_secret_key(client, wiki_dir, monkeypatch):

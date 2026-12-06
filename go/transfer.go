@@ -717,6 +717,11 @@ func (r *importRun) report(wk *wiki.Wiki) {
 	default:
 		said += ". The archive held no settings file, so no users."
 	}
+	if len(r.users) == 0 {
+		// What its start refuses (MissingUsers), said before it is tried.
+		said += " Where its history has users' changes, Zonewiki starts on it only with a login, " +
+			"or with no login on purpose: zonewiki config set no-login yes."
+	}
 	fmt.Fprintln(r.stdout, said)
 	if len(r.left) > 0 {
 		fmt.Fprintf(r.stdout, "Not taken from its settings file, as this host has its own: %s (zonewiki config set KEY VALUE).\n",

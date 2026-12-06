@@ -263,15 +263,17 @@ Back up `.zone/config` too where the git remote is the only copy, or add the use
 
 #### A wiki that lost its users
 
-A wiki that lost its users doesn't start open (`MissingUsers`): when there is no settings file but the history has commits by users (a clone of its git remote),
+A wiki that lost its users doesn't start open (`MissingUsers`): when the settings it reads set no login (no users and no password) but the history has commits by users,
 Zonewiki refuses to start,
 naming one of them,
 and says to restore the file from a backup,
 add the users again,
-or create an empty `.zone/config` to run without a login on purpose.
-A new wiki has no such commits and starts as before.
+or set `no-login = yes` (`zonewiki config set no-login yes`) to run without a login on purpose.
+It doesn't matter whether the file is missing (a clone of its git remote), empty (a failed write, a truncation, a bad restore), of comments only, or holds only other keys: only `no-login = yes` says no login on purpose.
+Settings with a login (users or a password) ask no git.
+A new wiki has no such commits and starts as before, with or without a settings file.
 A history git can't read (an object lost, a git that can't start) refuses the start too, with git's error: it can't say there were no users.
-So does a `.git` that can't be looked at, and a `.git` with no git on the PATH to read it, which says to install git, restore the file, or create an empty one.
+So does a `.git` that can't be looked at, and a `.git` with no git on the PATH to read it, which says to install git, restore the file, or set `no-login = yes`.
 Only a data folder without `.git` has no history; a `.git` file pointing at the repository (a worktree, `git clone --separate-git-dir`) is read as git reads it.
 A `.git` symlink to nothing (its repository's volume unmounted) stops every start, with or without the settings file, and no new repository is made in its place.
 A `.git` git doesn't take for a repository (an empty folder: its volume unmounted; one with only `HEAD`, half written) stops every start too, with or without the settings file, before anything is written (`wikiFolderError`): else git's calls would find a repository above the data folder and write in it.
@@ -281,11 +283,11 @@ The history read is the `.git`'s own too, so such a `.git` isn't read as the his
 Every branch counts, not only the one checked out.
 What the repository's own files and config say doesn't hide a user's commit from these reads: no mailmap (a `.mailmap`, `mailmap.file`, `mailmap.blob`), no replace refs (`git replace`), and no conversion before the author is matched, whatever `i18n.logOutputEncoding` or `i18n.commitEncoding` says or a commit's own header names (`git commit` writes `i18n.commitEncoding` there without converting the bytes, so one made under UTF-16 is still a user's: the message then says "someone").
 Where the branches show no user, so do the commits no branch or other ref reaches, among all the repository's objects (`userInObjects`): a user's commit there refuses the start as above, so refs lost (a botched copy) or only partly (a tag or a stash left) can't open the wiki.
-A pack in the repository's own packs folder that lost its index (a `.pack` without its `.idx`), whose objects git passes over, refuses the start too, saying to restore the repository or the file from a backup, or create an empty one; what else lies in the packs' folder (an interrupted `gc`'s `tmp_pack_*`, a stray file) doesn't.
-A wiki without users and without the settings file is refused so too while a `.pack` stands without its `.idx` (a crash, or the moment of a repack), and starts with an empty settings file.
+A pack in the repository's own packs folder that lost its index (a `.pack` without its `.idx`), whose objects git passes over, refuses the start too, saying to restore the repository or the file from a backup, or set `no-login = yes`; what else lies in the packs' folder (an interrupted `gc`'s `tmp_pack_*`, a stray file) doesn't.
+A wiki without users and without a login in its settings is refused so too while a `.pack` stands without its `.idx` (a crash, or the moment of a repack), and starts with `no-login = yes`.
 So does anything git says on stderr as it lists the objects (an `.idx` empty or corrupt, a damaged object), which it passes over with success; only a partial clone's warning of its promisor remote doesn't.
 A repository without users whose commits no ref reaches (undo's leftovers, a detached `HEAD` whose branch was deleted) starts, and so does one with no commit yet, or only files added.
-This search runs at every start of a wiki with no settings file and no users; on a repository of 100,000 commits it takes about half a second.
+This search runs at every start of a wiki whose settings set no login and no `no-login = yes`, and whose branches show no user; on a repository of 100,000 commits it takes about half a second.
 These reads name their repository (`--git-dir`), which git reads whoever owns it (`safe.directory` is passed too): a folder another user owns (root in a container on the host user's folder) starts as before, or is refused for its lost settings file.
 
 ### Commands

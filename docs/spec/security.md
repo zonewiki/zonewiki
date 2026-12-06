@@ -215,7 +215,7 @@ So whoever fears an account was taken over also ends its assistants:
 - Revoke the token and End each connection on Connect an assistant (`/assistant`),
 - or have an admin send a reset link, whose new password ends the OAuth connections too (`RevokeGrantsOf`; the static token stays even then, to be revoked there).
 
-Disabling or removing a user stops both: a removed user's connections are ended, however they were removed (the admin page, `zonewiki user remove`, the settings file edited by hand, also while Zonewiki was down: at the next start, unless the settings file is lost and the start refused), a disabled user's token and connections are refused.
+Disabling or removing a user stops both: a removed user's connections are ended, however they were removed (the admin page, `zonewiki user remove`, the settings file edited by hand, also while Zonewiki was down: at the next start, unless the users are lost, the file missing or emptied, and the start refused), a disabled user's token and connections are refused.
 
 ### First run
 
@@ -274,7 +274,7 @@ The tests' own server has `no-login = yes` (`settings.NO_LOGIN`).
 The settings file `.zone/config` holds password hashes and MCP tokens, the tokens only as SHA-256 hashes (`TokenMatches`).
 
 - **Out of git**, with the rest of `.zone/` and the session key above all, also before a new wiki's first commit (Kept out of git in `docs/spec/users.md`).
-  Zonewiki won't start on a clone whose history has users but no settings file.
+  Zonewiki won't start where the history has users but the settings set no login (the file missing, as in a clone, or emptied), unless `no-login = yes` says so on purpose (A wiki that lost its users in `docs/spec/users.md`).
 - **Never shown**: `CanSeePath` is false for `.zone/`, and `SafePath` refuses it to every page route.
   `.zone/` also holds the editor's texts left in conflict (`.zone/drafts/<user>/`), shown only to their user in their editor: no history view, uncommitted list or MCP tool shows them.
 - **Owner-only**: `zonewiki user`, `zonewiki config` and the Users tab write it 0600, and Zonewiki logs a warning when others may read it.
