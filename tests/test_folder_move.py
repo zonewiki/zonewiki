@@ -116,18 +116,6 @@ def test_a_viewer_moves_nothing(client, wiki):
     assert resp.status_code == 403 and (wiki / "notes/a.md").exists()
 
 
-def test_sharing_mode_offers_no_move_whose_question_could_name_a_noshare_page(client, wiki):
-    """The question names a folder's first page A-Z, the assistant's words:
-    in sharing mode, a screen shown to others, it would name a noshare page
-    the view hides, so Move folder... isn't there."""
-    commit(wiki, {"notes/a.md": "---\ntags: noshare\n---\n# A\n"})
-    client.set_cookie("zone-sharing", "1")
-    resp = move(client, "notes", layout.space("dev"), "notes")
-    body = client.get(resp.headers["Location"], headers=HOST).get_data(as_text=True)
-    assert "notes/a" not in body and "Move folder…" not in body
-    assert (wiki / "notes/a.md").exists()
-
-
 def test_a_spaces_own_folder_isnt_moved_by_hand(client, wiki):
     """The view offers no Move folder… for a space's own folder (its home
     page among its pages); a form sent by hand moves none of it either,
@@ -137,3 +125,21 @@ def test_a_spaces_own_folder_isnt_moved_by_hand(client, wiki):
         resp = move(client, folder, "", "elsewhere")
         assert resp.status_code == 400, (folder, resp.headers.get("Location"))
         assert (wiki / f"{folder}/x.md").exists()
+
+
+def test_sharing_mode_moves_nothing_and_tells_nothing(client, wiki):
+    """The question names a folder's first page A-Z, the assistant's words:
+    in sharing mode, a screen shown to others, it could name a noshare page
+    the view hides. So Move folder... isn't there, the route is refused as
+    Tell's is, before the move is tried (a form sent by hand moves no
+    noshare page along, asked or not), and a link back with move_to puts no
+    question."""
+    commit(wiki, {"notes/a.md": "---\ntags: noshare\n---\n# A\n"})
+    client.set_cookie("zone-sharing", "1")
+    for space, path in (("", "papers"), (layout.space("dev"), "notes")):
+        resp = move(client, "notes", space, path)
+        assert resp.status_code == 404, (space, resp.headers.get("Location"))
+    assert (wiki / "notes/a.md").exists() and not (wiki / "papers").exists()
+    body = client.get(f"/folder/notes?move_to={layout.space('dev', 'notes')}", headers=HOST).get_data(as_text=True)
+    assert "notes/a" not in body and "folder-move-dialog" not in body and "Move folder…" not in body
+

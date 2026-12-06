@@ -175,9 +175,15 @@ func (sv *Server) folderMoveAsk(user wiki.Asker, folder, to string) *folderMove 
 // dialog says it again (folderMoveAsk), so no words of a request are shown
 // as the wiki's; confirmed: the yes to the question it put, its digest
 // with it, so a question changed since asks again. A space's own folder,
-// which the view doesn't offer, is a bad request.
+// which the view doesn't offer, is a bad request. Nothing in sharing mode.
 func (sv *Server) moveFolderRoute(w http.ResponseWriter, r *http.Request) {
 	folder := r.PathValue("path")
+	// Sharing mode: refused before anything is asked, as Tell is, since the
+	// question names the folder's first page, a noshare one too.
+	if sharingOn(r) {
+		http.NotFound(w, r)
+		return
+	}
 	// Not a space's own folder, which the view doesn't offer (its home page
 	// among its pages): answered alike whether the space is there or not.
 	if folder == sv.wk.PlaceOf(folder+"/x").Folder() {
