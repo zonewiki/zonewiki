@@ -993,7 +993,7 @@ While an invite is open its name is taken: `user add` of it is refused.
 A link is valid 7 days (an invite) or 24 hours (a reset), **once**.
 A new link for the same name replaces the old one; **Revoke** on the Users tab (open links: for whom, what, by whom, until when) deletes it.
 Expired links go at the next change.
-**A link is as good as its maker**: one an admin made on the Users tab ends when they are an admin no longer (demoted, disabled or removed, on the Users tab, by a command or in the settings file by hand), for good, so making them admin again doesn't bring it back (`MadeByAdmin`, `endFormerAdminsLinks`, at start and with every change of the settings); otherwise an invite as an admin outlived the admin who made it.
+**A link is as good as its maker**: one an admin made on the Users tab ends when they are an admin no longer (demoted, disabled or removed, on the Users tab, by a command or in the settings file by hand), for good, so making them admin again doesn't bring it back (`MadeByAdmin`, `endFormerAdminsLinks`, at start and with every change of the settings); otherwise an invite as an admin outlived the admin who made it. A link whose maker is demoted while they make it isn't made (asked again of the newest settings as it is written).
 A link made on the host (`zonewiki user invite`, `reset`) has no maker and stays.
 The Users tab makes 10 links per admin in an hour at most (`LinksPerHour`, in memory; 429 "You made 10 links in the last hour: try again later."), so a stolen session can't fill the list; the commands aren't capped.
 

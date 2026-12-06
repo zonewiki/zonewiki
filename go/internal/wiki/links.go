@@ -115,6 +115,12 @@ func (wk *Wiki) MakeLink(s *Settings, kind, name, role, by string) (string, erro
 		lifetime, role = resetLifetime, ""
 	}
 	err := wk.changeLinks(func(links []WelcomeLink) ([]WelcomeLink, error) {
+		// Asked again under the links' lock, of the newest set: an admin
+		// demoted since s was read makes none, else it outlived the end of
+		// the former admins' links (endFormerAdminsLinks).
+		if by != "" && !wk.LatestSettings().IsAdmin(by) {
+			return nil, errors.New("you are no admin any more.")
+		}
 		links = slices.DeleteFunc(links, func(l WelcomeLink) bool { return l.User == name })
 		return append(links, WelcomeLink{Hash: HashToken(token), User: name, Kind: kind, Role: role, By: by,
 			Expires: wk.Now().Add(lifetime).UTC().Truncate(time.Second)}), nil
@@ -145,7 +151,12 @@ func MadeByAdmin(s *Settings, l WelcomeLink) bool { return l.By == "" || s.IsAdm
 // every change of the settings (applySettings), whoever made it.
 func (wk *Wiki) endFormerAdminsLinks(s *Settings) {
 	stale := func(l WelcomeLink) bool { return !MadeByAdmin(s, l) }
-	if links, err := wk.ReadLinks(); err != nil || !slices.ContainsFunc(links, stale) {
+	// Looked at under the links' lock: one being written (MakeLink, its
+	// maker an admin still in the set before) is seen here.
+	wk.linksMu.Lock()
+	links, err := wk.ReadLinks()
+	wk.linksMu.Unlock()
+	if err != nil || !slices.ContainsFunc(links, stale) {
 		return
 	}
 	if err := wk.changeLinks(func(links []WelcomeLink) ([]WelcomeLink, error) {

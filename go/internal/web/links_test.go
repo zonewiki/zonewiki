@@ -20,6 +20,7 @@ import (
 func TestLinkAddresses(t *testing.T) {
 	wk := wikitest.New(t, nil)
 	wikitest.WithUsers(t, wk, "alice")
+	wk.Settings().Users["alice"].Role = wiki.RoleAdmin // who makes links
 	shown := regexp.MustCompile(`<code class="users-link">([^<]*)</code>`)
 	for i, c := range []struct {
 		base, proto, want string

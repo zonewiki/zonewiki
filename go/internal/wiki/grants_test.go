@@ -147,3 +147,23 @@ func TestAConnectionWrittenWhileTheGoneUsersAreEndedIsEndedToo(t *testing.T) {
 		t.Errorf("connections left: %+v", grants)
 	}
 }
+
+// A link made by an admin whose request was judged under the set before,
+// and written after their demotion took effect (a request that ran past
+// DrainWait), isn't made: else it outlived the end of the former admins'
+// links (endFormerAdminsLinks), and came back if they were made admin
+// again.
+func TestALinkWrittenAfterItsMakersDemotionTookEffectIsNotMade(t *testing.T) {
+	wk, _ := configWiki(t, "[user alice]\npassword = "+HashPassword("alice-pw")+"\nrole = admin\n"+
+		"[user bob]\npassword = "+HashPassword("bob-pw")+"\nrole = admin\n")
+	before := wk.Settings()
+	after := *before
+	after.Users = map[string]*User{"bob": before.Users["bob"]}
+	wk.betweenRequests(&after)
+	if _, err := wk.MakeLink(before, "invite", "carol", RoleEditor, "alice"); err == nil {
+		t.Error("a link of who is no admin any more was made")
+	}
+	if links, _ := wk.ReadLinks(); len(links) != 0 {
+		t.Errorf("links: %+v", links)
+	}
+}
