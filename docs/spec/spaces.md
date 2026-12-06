@@ -196,7 +196,7 @@ One rule holds for all of them.
 | Who may | whoever writes in the space the page leaves and in the one it enters |
 | Asked first | always, with who will see the page and who no longer will |
 | Seen afterwards | by the space it left, as a delete is |
-| Brought back | by anyone who writes in the space it left (who only reads there sees the line in Changes and no Restore), who restores the page as it was there; a folder's move, or Make this a space…, whole from its one line in Changes: what that one commit took out of the space, at the names it had (A move brought back whole in `docs/spec/rendering.md`) |
+| Brought back | by anyone who writes in the space it left (who only reads there sees the move in Changes and Deleted Pages and restores nothing), who restores the page from Deleted Pages as it was there; a folder's move, or Make this a space…, is one line in Changes that offers nothing to bring it back: its pages come back one by one from Deleted Pages |
 
 There is no further rule for a move "to fewer people": whoever writes a page can delete it, and whoever reads it can copy it, so a rule could only keep a page from going quietly, and that is kept by showing the move.
 
@@ -513,7 +513,7 @@ Its layout and routes are in `docs/spec/navigation.md`.
 | Roles | a member who reads tries every write, through every route and tool (`test_every_write_route_is_probed`), also one who reads the main space through `everyone:reads`, and one who reads by one entry and writes through a group is not refused; a viewer who owns tries every change to the space |
 | Entries | `everyone` in a made space, as reads and as writes; `admins`; a group that owns; a disabled user named in a list |
 | The main space | narrowed and off, with its uploads; its file missing; the wiki's guide read through all of it; a visitor against each, and against `everyone:reads` on a wiki public to edit |
-| Moves | the question's people; a moved page in the Deleted Pages of the space it left and restored there; a folder's move brought back whole; the history on each side of a move; links on pages of each space after it; an upload of a third space named on a moved page; a move to and away from a guide's name; a task moved out and restored |
+| Moves | the question's people; a moved page in the Deleted Pages of the space it left and restored there; a folder's move, with no Restore of it whole; the history on each side of a move; links on pages of each space after it; an upload of a third space named on a moved page; a move to and away from a guide's name; a task moved out and restored |
 | Names | a listed space as someone outside it; the same name as user, group and space; the names that can't be used; an ended space's name; a removed user's and an ended group's entries |
 | Connections | a space's end against their limits; the instructions of one given only some |
 | History | the earlier folders' history after the upgrade, as a member and as someone outside |
