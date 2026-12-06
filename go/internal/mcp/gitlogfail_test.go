@@ -1,0 +1,44 @@
+package mcp
+
+import (
+	"encoding/json"
+	"errors"
+	"path/filepath"
+	"strings"
+	"testing"
+	"zonewiki/internal/jsonobj"
+	"zonewiki/internal/wiki"
+	"zonewiki/internal/wiki/wikitest"
+)
+
+// A page's history git can't give is a tool error that says so, in words
+// without git's: not "No history", not "not a version".
+func TestAHistoryGitCantGiveIsSaid(t *testing.T) {
+	wk := wikitest.New(t, nil)
+	wk.Cfg.GitEnabled = true
+	if err := wk.GitSetup(); err != nil {
+		t.Fatal(err)
+	}
+	wikitest.WritePage(t, wk, "p.md")
+	wk.GitCommit("", "Add p", filepath.Join(wk.Cfg.Data, "p.md"))
+	sha := wikitest.HeadSHA(t, wk)
+	tl := toolsFor(wk)
+	arg := func(kv ...string) jsonobj.Obj {
+		o := jsonobj.Obj{}
+		for i := 0; i+1 < len(kv); i += 2 {
+			o[kv[i]], _ = json.Marshal(kv[i+1])
+		}
+		return o
+	}
+	wikitest.FailingGit(t, "")
+	for name, call := range map[string]func() (string, error){
+		"history":      func() (string, error) { return tl.history(arg("slug", "p"), "", wiki.AsUser("")) },
+		"restore_page": func() (string, error) { return tl.restorePage(arg("slug", "p", "version", sha), "", wiki.AsUser("")) },
+	} {
+		got, err := call()
+		var te *toolError
+		if !errors.As(err, &te) || !strings.Contains(err.Error(), "can't be read right now") || strings.Contains(err.Error(), "purpose") {
+			t.Errorf("%s: %q, %v", name, got, err)
+		}
+	}
+}

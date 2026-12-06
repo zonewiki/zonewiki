@@ -316,6 +316,13 @@ func fileLabel(fp string) string {
 
 func noGit() error { return ToolErr("There is no history: git isn't installed where Zonewiki runs.") }
 
+// historyErr: a history git couldn't give (err, for Zonewiki's log), as the
+// tools say it, without git's words.
+func historyErr(err error) error {
+	wiki.Logf("history: %v", err)
+	return ToolErr("The history can't be read right now (Zonewiki's log says why); try again later.")
+}
+
 func (tl *Tools) history(args jsonobj.Obj, base string, user asker.Asker) (string, error) {
 	if !tl.wk.Cfg.GitEnabled {
 		return "", noGit()
@@ -378,7 +385,10 @@ func (tl *Tools) history(args jsonobj.Obj, base string, user asker.Asker) (strin
 		}
 	}
 	path := tl.wk.SafePath(slug)
-	entries, _ := tl.wk.PageLog(user, path)
+	entries, err := tl.wk.PageLog(user, path)
+	if err != nil {
+		return "", historyErr(err)
+	}
 	if len(entries) == 0 {
 		return "", ToolErr("No history for " + strconv.Quote(raw) + ". Use list_pages to find its slug.")
 	}

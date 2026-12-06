@@ -670,7 +670,10 @@ func (tl *Tools) restorePage(args jsonobj.Obj, base string, user asker.Asker) (s
 	if err != nil {
 		return "", err
 	}
-	entries, _ := tl.wk.PageLog(user, tl.wk.SafePath(slug))
+	entries, err := tl.wk.PageLog(user, tl.wk.SafePath(slug))
+	if err != nil {
+		return "", historyErr(err)
+	}
 	i := versionOf(entries, version)
 	if i < 0 {
 		return "", ToolErr(strconv.Quote(version) + " is not a version of " + slug + "; history(slug) lists them.")
