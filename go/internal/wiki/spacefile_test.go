@@ -177,7 +177,7 @@ func TestWhoWritesInASpaceIsAskedOfItsList(t *testing.T) {
 
 // A task of a space is given to who writes there: one who reads it alone
 // is refused, and a task given to them counts as no one's; a list's view
-// says who of its members read alone (ListReaders), as they still see it.
+// says who writes in its space (WritersSaid), as its readers still see it.
 func TestATaskIsGivenToWhoWritesInItsSpace(t *testing.T) {
 	wk := spacesWiki(t)
 	writeSpace(t, wk, "x", "members = frank:owns\n")
