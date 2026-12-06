@@ -155,7 +155,9 @@ func TestABareRepositoryAsGitStopsTheStart(t *testing.T) {
 		t.Fatal(r.Stderr)
 	}
 	wk.Cfg.Data = mirror
-	if err := wk.wikiFolderError(); err == nil || !strings.Contains(err.Error(), "bare") {
+	// Its advice is a clone without --mirror, not core.bare set to false,
+	// which leaves the folder empty and the next commit deleting the pages.
+	if err := wk.wikiFolderError(); err == nil || !strings.Contains(err.Error(), "without --mirror") || strings.Contains(err.Error(), "core.bare to false") {
 		t.Errorf("a bare repository as .git: %v", err)
 	}
 	wk.Cfg.Data = linked

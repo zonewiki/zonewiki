@@ -175,7 +175,7 @@ func (wk *Wiki) wikiFolderError() error {
 	// for the wiki's files: every add and commit would fail.
 	if strings.HasSuffix(strings.TrimSpace(r.Stdout), "\ntrue") {
 		return fmt.Errorf("the wiki's %s is a bare repository (core.bare is true), which has no working tree for the wiki's files: "+
-			"clone it without --mirror or --bare, or set core.bare to false in it, then start Zonewiki again", git)
+			"clone it without --mirror or --bare, then start Zonewiki again", git)
 	}
 	return nil
 }
