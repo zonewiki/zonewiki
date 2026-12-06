@@ -796,7 +796,7 @@ def test_the_place_is_named_not_the_path(client, wiki):
     sign_in(client, "alice")
     body = client.get(f"/page/{DIARY}", headers=HOST).get_data(as_text=True)
     assert (f'<a class="lock group-mark" href="/groups/dev" title="{say.page_mark("dev", "alice", "carol", "vera")}" '
-            'aria-label="A page of the group dev">👥 <span class="group-mark-name">dev</span></a>') in body and f'title="{say.PRIVATE_PAGE}"' not in body
+            'aria-label="A page of the space dev">👥 <span class="group-mark-name">dev</span></a>') in body and f'title="{say.PRIVATE_PAGE}"' not in body
     assert crumbs(body).startswith(f"› 👥 dev › Diary {SECRET}")                 # then the backlinks' chip
     assert '<a href="/groups/dev">👥 dev</a>' in body
     assert crumbs(client.get(f"/page/{GROUP}/deck", headers=HOST).get_data(as_text=True)).startswith("› 👥 dev › Tasks")
@@ -805,8 +805,8 @@ def test_the_place_is_named_not_the_path(client, wiki):
     assert "group-mark" not in body and f'title="{say.PRIVATE_PAGE}"' in body
     plans = client.get("/page/plans", headers=HOST).get_data(as_text=True)
     assert crumbs(plans).startswith("› Plans") and "group-mark" not in plans
-    listed = {p["slug"]: (p.get("private"), p.get("group")) for p in client.get("/api/pages-list", headers=HOST).get_json()}
-    assert listed[DIARY] == (False, "dev") and listed[layout.own("alice", "notes/own")] == (True, "") and listed["plans"] == (False, "")
+    listed = {p["slug"]: (p.get("private"), p.get("group"), p.get("space")) for p in client.get("/api/pages-list", headers=HOST).get_json()}
+    assert listed[DIARY] == (False, "dev", "dev") and listed[layout.own("alice", "notes/own")] == (True, "", "") and listed["plans"] == (False, "", "")
     results = client.get("/search", query_string={"q": QUERY}, headers=HOST).get_data(as_text=True)
     assert "👥 dev" in results and "🔒 Private/notes" in results and layout.space("dev ·") not in results
     # The switcher: Groups, between Wiki and Private; on a group's page it is where you are.

@@ -387,6 +387,19 @@ def test_no_outsider_learns_a_spaces_name(client, wiki):
     assert "garden" not in body(resp).lower().replace('value="garden"', "") or resp.status_code in (403, 404)
 
 
+def test_its_pages_name_it_by_its_title(client, wiki):
+    """The 👥 beside a page's title, the first crumb and the page list's
+    tooltip name the space by its title, its address by its name."""
+    garden(client, wiki)
+    text = page(client, "/page/spaces/garden/index")
+    assert ('<a class="lock group-mark" href="/groups/garden" title="The garden: alice and bob see this page" '
+            'aria-label="A page of the space The garden">👥 <span class="group-mark-name">The garden</span></a>') in text
+    assert '<p class="page-seen">👥 The garden: alice and bob see this page.</p>' in text
+    assert '<a href="/groups/garden">👥 The garden</a>' in text
+    listed = {p["slug"]: p for p in client.get("/api/pages-list", headers=HOST).get_json()}
+    assert (listed["spaces/garden/index"]["group"], listed["spaces/garden/index"]["space"]) == ("garden", "The garden")
+
+
 def test_a_space_offered_by_title_shows_its_name_too(client, wiki):
     """Titles are no one's: carol makes a space with the garden's title and
     puts alice in it. Wherever a space is offered by its title (the space

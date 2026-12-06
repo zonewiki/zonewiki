@@ -418,3 +418,42 @@ func TestTheMainSpaceEndsNotByHand(t *testing.T) {
 		t.Errorf("the main space is listed under Ended: %v", got)
 	}
 }
+
+// The 👥 beside a page's title names its space by its title, and leads to
+// its home: a made space's (its name where it has no title), the main
+// space's while its everyone isn't in it; none while everyone is. A list
+// that can't be read is said as taking in no one, never everyone.
+func TestTheMarkNamesTheSpaceByItsTitle(t *testing.T) {
+	t.Parallel()
+	wk := narrowedMain(t)
+	writeSpace(t, wk, "dev", "title = Dev team\nmembers = alice, dana\n")
+	writeSpace(t, wk, "ops", "members = bob\n")
+	stderrOf(t, func() { writeSpace(t, wk, "lost", "members alice\n") })
+	for slug, want := range map[string]Mark{
+		"plans":          {"Wiki", "/", "Wiki: alice and dana see this page"},
+		"spaces/dev/x":   {"Dev team", "/groups/dev", "Dev team: alice and dana see this page"},
+		"spaces/ops/x":   {"ops", "/groups/ops", "ops: bob sees this page"},
+		"spaces/lost/x":  {"lost", "/groups/lost", "lost: nobody sees this page"},
+		"spaces/~/bob/x": {},
+		"wiki-guide":     {},
+	} {
+		if got := wk.PageMark(slug); got != want {
+			t.Errorf("%s: %+v, want %+v", slug, got, want)
+		}
+	}
+	if c, _ := wk.PlaceCrumb(wk.PlaceOf("spaces/dev/x"), AsUser("alice")); c.Label != "👥 Dev team" {
+		t.Errorf("the crumb: %+v", c)
+	}
+	writeSpace(t, wk, mainSpaceFile, "title = Home\nmembers = everyone:reads, alice:owns\n")
+	if got := wk.PageMark("plans"); got != (Mark{}) {
+		t.Errorf("a main space everyone is in: %+v", got)
+	}
+	writeSpace(t, wk, mainSpaceFile, "title = Home\nmembers = dana:reads, alice:owns\n")
+	if got, want := wk.PageMark("plans"), (Mark{"Home", "/", "Home: dana reads, alice writes"}); got != want {
+		t.Errorf("a titled main space: %+v, want %+v", got, want)
+	}
+	stderrOf(t, func() { writeSpace(t, wk, mainSpaceFile, "members alice\n") })
+	if got := wk.PageMark("plans"); got.Title != "Wiki: nobody sees this page" {
+		t.Errorf("a main space whose file can't be read: %+v", got)
+	}
+}

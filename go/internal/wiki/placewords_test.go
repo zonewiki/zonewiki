@@ -10,7 +10,7 @@ import (
 // placeAnswers: what a place answers, each question of place in place.go,
 // membership.go and access.go
 // that code outside the access code asks, every function of placewords.go
-// that takes a place (PageSeenBy and GroupTitle, which take a slug, are
+// that takes a place (PageSeenBy and PageMark, which take a slug, are
 // TestWhoSeesAPageInWords'), and the uploads' paths, for one asker where
 // the answer is theirs (PlaceCrumb).
 type placeAnswers struct {
@@ -111,7 +111,7 @@ func TestWhatAPlaceAnswers(t *testing.T) {
 		"spaces/~/alice/notes", func() placeAnswers { a := own; a.crumb = Crumb{}; return a }())
 	dev := placeAnswers{forMembers: true, listsOwner: "@dev", from: "group:dev", home: "spaces/dev/index", uploads: "spaces/dev/_assets", indexName: "dev",
 		who: "@dev (alice, dana)", opens: "the group's: only who is in @dev can open it", name: "dev", icon: "👥",
-		mark: [2]string{"👥", "@dev: alice and dana see this page"}, group: "dev", label: "👥 dev/specs",
+		mark: [2]string{"👥", "dev: alice and dana see this page"}, group: "dev", label: "👥 dev/specs",
 		crumb: Crumb{"👥 dev", "/groups/dev"}, homeText: GroupHomeText("dev"), uploadRel: "spaces/dev/_assets/a b.png",
 		uploadURL: "/spaces/dev/_assets/a%20b.png", uploadDir: "spaces/dev/_assets",
 		linkClass: "wikilink wikilink-group", linkTitle: ` title="Links to a page of @dev: others see plain text"`}
@@ -121,7 +121,7 @@ func TestWhatAPlaceAnswers(t *testing.T) {
 		"spaces/dev/specs", func() placeAnswers { a := dev; a.crumb = Crumb{}; return a }())
 	ops := placeAnswers{forMembers: true, listsOwner: "@ops", from: "group:ops", home: "spaces/ops/index", uploads: "spaces/ops/_assets", indexName: "ops",
 		who: "@ops (bob)", opens: "the group's: only who is in @ops can open it", name: "ops", icon: "👥",
-		mark: [2]string{"👥", "@ops: bob sees this page"}, group: "ops", label: "👥 ops", homeText: GroupHomeText("ops"),
+		mark: [2]string{"👥", "ops: bob sees this page"}, group: "ops", label: "👥 ops", homeText: GroupHomeText("ops"),
 		uploadRel: "spaces/ops/_assets/a b.png", uploadURL: "/spaces/ops/_assets/a%20b.png", uploadDir: "spaces/ops/_assets",
 		linkClass: "wikilink wikilink-group", linkTitle: ` title="Links to a page of @ops: others see plain text"`}
 	check("with users", "ops's, a group alice isn't in", wk.PlaceOf("spaces/ops/x"), alice, "spaces/ops", ops)

@@ -73,8 +73,8 @@ Not its tags, not its links, not its name.
 | Where | Who sees and changes it | Mark |
 |-------|-------------------------|------|
 | `spaces/~/<you>/` | only you | 🔒 |
-| `spaces/<name>/` | whoever the space's member list takes in | 👥 name |
-| anywhere else | whoever is in the main space: at first everyone ([The main space](#the-main-space)) | none |
+| `spaces/<name>/` | whoever the space's member list takes in | 👥 and its title |
+| anywhere else | whoever is in the main space: at first everyone ([The main space](#the-main-space)) | none while everyone is in it, else 👥 and its title |
 
 To anyone who may not see a page, it isn't there: it's left out of search, lists, backlinks and history, and opening its address says there is no such page.
 A link to it shows as plain words.
@@ -112,7 +112,7 @@ A new group gets no folder: a group is only people ([Groups](#groups), below).
 If you're in a space, it has a pill in the module switcher (`g g`), called by its title, which opens its home page; with several, it says **Groups** and opens a menu of them.
 
 Make a page for the space from a link on one of its pages: there `[[` offers "New page for @dev", and a red link's editor offers **Make it a page of @dev**.
-A space's pages show **👥 dev** beside their title, and files you upload to them stay with the space.
+A space's pages show 👥 and the space's title (**👥 Dev team**) beside their own, and files you upload to them stay with the space.
 
 ### Private tasks and lists
 

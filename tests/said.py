@@ -208,9 +208,9 @@ ONLY_YOU = "only you see it"                     # the lists' and tasks' marks a
 MAIN_SEES = "the main space sees it"             # taskmodal.js
 
 
-def page_mark(group, *people):
-    """What the 👥 beside a group's page says (placeMark, WhoSees): "@dev: alice and carol see this page"."""
-    return f"@{group}: {sees(*people)} this page"
+def page_mark(title, *people):
+    """What the 👥 beside a space's page says, by the space's title (placeMark, WhoSees): "dev: alice and carol see this page"."""
+    return f"{title}: {sees(*people)} this page"
 
 
 SEEN_BY = "seen by"                              # PageSeenBy

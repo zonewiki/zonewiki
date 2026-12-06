@@ -264,7 +264,7 @@ func (sv *Server) pageViewOf(rq *wiki.Req, u *url.URL, slug, path, content strin
 		article = htmlOf(sv.renderMd(rq, mdtext.StripH1(content), RenderOpts{Page: slug, HideTags: true, HideTldr: true,
 			EditSlug: slug, SectionKeys: render.SectionKeys(content, headings), SectionTasks: tasks, TOC: &toc, Links: &links}))
 	}
-	private, group := wiki.MarkedAs(sv.wk.PlaceOf(slug))
+	private, _ := wiki.MarkedAs(sv.wk.PlaceOf(slug))
 	var deleteDialog template.HTML
 	if menu != nil && menu.Renamable {
 		deleteDialog = sv.buildDeleteDialog(slug, title) // Delete…'s, and Ctrl+Delete's
@@ -274,7 +274,7 @@ func (sv *Server) pageViewOf(rq *wiki.Req, u *url.URL, slug, path, content strin
 		readsAlone = sv.wk.ReadOnlyWhy(rq.User, slug).String()
 	}
 	return &pageView{Title: title, Slug: slug,
-		FromUncommitted: fromUncommitted, Private: private, Group: group, GroupTitle: sv.wk.GroupTitle(slug), ReadOnly: readOnly, ReadsAlone: readsAlone,
+		FromUncommitted: fromUncommitted, Private: private, Mark: sv.wk.PageMark(slug), ReadOnly: readOnly, ReadsAlone: readsAlone,
 		Commits: sv.mayCommit(rq.User, wiki.UncommittedFile{Filepath: slug + ".md"}), TaskKeys: strings.Join(render.TaskLineKeys(content, wiki.Logf), ","),
 		BreadcrumbHTML: bc, DeleteDialogHTML: deleteDialog, RailTocHTML: railToc(toc),
 		MetaRowHTML: metaRow, ArticleHTML: article, LinkSections: sections, Outlinks: sv.outlinks(rq, slug, path), Files: sv.pageFiles(rq, links), Menu: menu, Start: start}
@@ -320,13 +320,13 @@ func (sv *Server) pageLinkedTasks(rq *wiki.Req, slug, content string, headings [
 type pageView struct {
 	view
 	Title, Slug                                                             string
-	FromUncommitted                                                         bool   // opened from the uncommitted list: Commit instead of Edit
-	Private                                                                 bool   // in a private folder (the lock)
-	Group, GroupTitle                                                       string // in a group's folder: the group, and what its mark says (who sees the page)
-	ReadOnly                                                                bool   // a page the user sees but may not change (ReadOnly): no Edit, ✎ or ticks
-	ReadsAlone                                                              string // and why (ReadOnlyWhy: they read its space alone, it is an ended space's, a guide that is its owners'), said once below the title but to a viewer or a visitor, whose account changes nothing anywhere
-	Commits                                                                 bool   // the page is the user's to commit (mayCommit): Commit from the uncommitted list
-	TaskKeys                                                                string // a key per checkbox (render.TaskLineKeys), comma-separated
+	FromUncommitted                                                         bool      // opened from the uncommitted list: Commit instead of Edit
+	Private                                                                 bool      // in a private folder (the lock)
+	Mark                                                                    wiki.Mark // in a space not everyone is in: the 👥, its space's title and what it says (PageMark)
+	ReadOnly                                                                bool      // a page the user sees but may not change (ReadOnly): no Edit, ✎ or ticks
+	ReadsAlone                                                              string    // and why (ReadOnlyWhy: they read its space alone, it is an ended space's, a guide that is its owners'), said once below the title but to a viewer or a visitor, whose account changes nothing anywhere
+	Commits                                                                 bool      // the page is the user's to commit (mayCommit): Commit from the uncommitted list
+	TaskKeys                                                                string    // a key per checkbox (render.TaskLineKeys), comma-separated
 	BreadcrumbHTML, DeleteDialogHTML, RailTocHTML, MetaRowHTML, ArticleHTML template.HTML
 	LinkSections                                                            []linkSection       // Backlinks, Linked tasks, Related (linkSections)
 	Outlinks                                                                []pageLink          // the right column's Links to
@@ -1090,8 +1090,12 @@ func (sv *Server) apiPagesList(w http.ResponseWriter, r *http.Request) {
 		}
 		// Not hidden above: a private page is the user's own, a group's page one of the user's groups'.
 		private, group := wiki.MarkedAs(sv.wk.PlaceOf(p.Slug))
+		space := ""
+		if group != "" {
+			space = sv.wk.SpaceTitle(sv.wk.PlaceOf(p.Slug)) // the 👥's tooltip names it by its title
+		}
 		pages = append(pages, M{"slug": p.Slug, "title": title, "links": counts[p.Slug], "private": private,
-			"group": group,
+			"group": group, "space": space,
 			"note":  sv.wk.IsQuicknote(p.Slug), // the search modal's Notes filter
 			"mtime": st.ModTime().Unix(), "created": sv.wk.FmtDate(wiki.ChangeTime(st)), "edited": sv.wk.FmtDate(st.ModTime())})
 	}

@@ -444,30 +444,47 @@ func placeIcon(p Place) string {
 
 // placeMark: the mark a page in a place that isn't everyone's carries beside
 // its name, and what it says: 🔒 for the user's own private page, 👥 and
-// the group for a group's ("@dev: anna, bo and carol see this page"; a large
-// group is said by its number), its list by role where an entry of it
-// reads ("@handbook: everyone reads, @hr writes": whoReadsWrites).
+// the space's title (SpaceTitle) for a made space's and for the main
+// space's while its everyone isn't in it ("dev: anna, bo and carol see this
+// page", "Wiki: alice and dana see this page"; a large space is said by its
+// number), its list by role where an entry of it reads ("Handbook:
+// everyone reads, @hr writes": whoReadsWrites). A list that can't be read
+// takes in no one, and is said so ("nobody sees this page").
 func (wk *Wiki) placeMark(p Place) (icon, title string) {
 	switch p.Kind {
 	case OfUser:
 		return "🔒", "Private: only you see this page"
-	case OfSpace:
-		if who, ok := wk.whoReadsWrites(p); ok {
-			return "👥", "@" + p.Name + ": " + who
+	case OfEveryone:
+		if wk.everyoneIn(p) {
+			return "", ""
 		}
-		return "👥", "@" + p.Name + ": " + wk.WhoSees(p) + " this page"
+	case OfSpace:
+	default:
+		return "", ""
 	}
-	return "", ""
+	if who, ok := wk.whoReadsWrites(p); ok {
+		return "👥", wk.SpaceTitle(p) + ": " + who
+	}
+	return "👥", wk.SpaceTitle(p) + ": " + wk.WhoSees(p) + " this page"
 }
 
-// GroupTitle: what the 👥 beside the title of a group's page says ("" for
-// any other page).
-func (wk *Wiki) GroupTitle(slug string) string {
-	if p := wk.PlaceOf(slug); p.Kind == OfSpace {
-		_, title := wk.placeMark(p)
-		return title
+// Mark is the 👥 beside the title of a page (PageMark): the space's title,
+// its home and what the mark says; Label "" for no mark.
+type Mark struct{ Label, Href, Title string }
+
+// PageMark: the 👥 beside the title of the page slug, of a made space or of
+// the main space while its everyone isn't in it (placeMark); none for any
+// other page. Asked only for a page its asker reads, which is in the space.
+func (wk *Wiki) PageMark(slug string) Mark {
+	p := wk.PlaceOf(slug)
+	icon, title := wk.placeMark(p)
+	switch {
+	case icon != "👥":
+		return Mark{}
+	case p.Kind == OfSpace:
+		return Mark{wk.SpaceTitle(p), GroupHomeURL(p.Name), title}
 	}
-	return ""
+	return Mark{wk.SpaceTitle(p), "/", title}
 }
 
 // MarkedAs: a place as the templates and the browser's code are told it,
@@ -524,14 +541,15 @@ type Crumb struct{ Label, Href string }
 
 // PlaceCrumb: the first crumb of a page kept at p, in its folder, for user
 // (buildBreadcrumb): the place itself, leading to its home, where it is
-// theirs: "🔒 Private" in their own, "👥 dev" in a group's they see. ok
+// theirs: "🔒 Private" in their own, "👥 Dev team" in a space they are
+// in, by its title (SpaceTitle). ok
 // false anywhere else: the page's folders are crumbs as in the wiki.
 func (wk *Wiki) PlaceCrumb(p Place, user Asker) (Crumb, bool) {
 	switch {
 	case p.Own(wk, user):
 		return Crumb{"🔒 Private", "/private"}, true
 	case p.Kind == OfSpace && p.Sees(wk, user):
-		return Crumb{"👥 " + p.Name, GroupHomeURL(p.Name)}, true
+		return Crumb{"👥 " + wk.SpaceTitle(p), GroupHomeURL(p.Name)}, true
 	}
 	return Crumb{}, false
 }
