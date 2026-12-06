@@ -446,16 +446,26 @@ func (tl *Tools) GroupsNote(user asker.Asker) string {
 
 // rolesNote: what the user may do in each space reached here (rolesSaid),
 // as the instructions say it: pages are filed and lists made only where
-// they write.
+// they write. Where they write in every one, the folders already named
+// aren't named again: only those they own, if any.
 func rolesNote(roles []reached) string {
-	said := " Here the user " + rolesSaid(roles, false, true)
-	switch {
-	case !slices.ContainsFunc(roles, func(r reached) bool { return r.writes }):
-		return said + ": nothing can be written, no page filed and no task list made."
-	case !allWrite(roles):
-		return said + ": file pages and make task lists only where they write."
+	if allWrite(roles) {
+		var owned []string
+		for _, r := range roles {
+			if r.owns {
+				owned = append(owned, r.name)
+			}
+		}
+		if len(owned) == 0 {
+			return ""
+		}
+		return " They own " + strings.Join(owned, ", ") + "."
 	}
-	return said + "."
+	said := " Here the user " + rolesSaid(roles, false, true)
+	if !slices.ContainsFunc(roles, func(r reached) bool { return r.writes }) {
+		return said + ": nothing can be written, no page filed and no task list made."
+	}
+	return said + ": file pages and make task lists only where they write."
 }
 
 // instructionsFor: base (the server's instructions, with what holds for

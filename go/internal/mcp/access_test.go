@@ -259,6 +259,24 @@ func TestTheInstructionsNameTheSpacesReached(t *testing.T) {
 	}
 }
 
+// One who writes in every space they reach is told each folder once, as
+// before the instructions said what one does where: in 50 spaces too.
+func TestAWriterEverywhereIsToldTheirFoldersOnce(t *testing.T) {
+	wk := wikitest.New(t, nil)
+	var groups []string
+	for i := 1; i <= 50; i++ {
+		groups = append(groups, fmt.Sprintf("s%02d", i))
+	}
+	wikitest.WithGroups(t, wk, nil, "alice:"+strings.Join(groups, ","))
+	note := toolsFor(wk).GroupsNote(wiki.AsUser("alice"))
+	if want := "\n\nWhere a page is kept is who sees it: spaces/~/alice/ only this user, spaces/" + strings.Join(groups, "/, spaces/") +
+		"/ the people in that space, anywhere else everyone who uses the wiki. File what is meant for a space in its folder, " +
+		"and don't copy from a narrower place into a wider one unless the user says so; " +
+		"a page moves to another space only once the user said yes to who will see it and who no longer will."; note != want {
+		t.Errorf("%d characters: %q\nwant %d: %q", len(note), note, len(want), want)
+	}
+}
+
 // The instructions say what the user may do in each space reached, as
 // this connection may: write (owns too), or read alone; pages are filed
 // and lists made only where they write. A refusal that names the spaces
@@ -288,7 +306,7 @@ func TestTheInstructionsSayWhatTheUserDoesInEachSpace(t *testing.T) {
 		who  asker.Asker
 		want string
 	}{
-		{"an owner", wiki.AsUser("alice"), " Here the user writes in spaces/~/alice/, spaces/book/ (which they own), spaces/dev/, the main space (which they own)."},
+		{"an owner who writes everywhere", wiki.AsUser("alice"), "who will see it and who no longer will. They own spaces/book/, the main space."},
 		{"a writer", wiki.AsUser("bob"), " Here the user writes in spaces/~/bob/, spaces/book/, and only reads the main space" + files},
 		{"a reader who writes through a group", wiki.AsUser("carol"), " Here the user writes in spaces/~/carol/, spaces/book/, spaces/dev/, and only reads the main space" + files},
 		{"a reader", wiki.AsUser("dan"), " Here the user writes in spaces/~/dan/, and only reads spaces/book/, the main space" + files},
@@ -299,6 +317,9 @@ func TestTheInstructionsSayWhatTheUserDoesInEachSpace(t *testing.T) {
 		if note := tl.GroupsNote(c.who); !strings.HasSuffix(note, c.want) {
 			t.Errorf("%s: %q, want it to end %q", c.name, note, c.want)
 		}
+	}
+	if note := tl.GroupsNote(wiki.AsUser("alice")); strings.Count(note, "spaces/book/") != 2 || strings.Contains(note, "writes in") {
+		t.Errorf("alice, who writes everywhere, is told her folders twice: %q", note)
 	}
 	if got := tl.GroupsNote(wiki.AsUser("erin")); got != outsider || strings.Contains(got, "book") {
 		t.Errorf("erin is told of a space she isn't in: %q, before it %q", got, outsider)
