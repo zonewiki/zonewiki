@@ -22,6 +22,11 @@ func isLocalPath(u string) bool {
 		!strings.ContainsFunc(u, func(c rune) bool { return c < 0x20 || c == 0x7f || c == '\\' || unicode.IsSpace(c) })
 }
 
+// login: the form, and a session for whoever passes it. All of it is
+// answered from one set of settings, taken as it begins: a login isn't
+// counted as running (checks), so a change can take effect under it, and
+// its session stays one of the set it was checked against (the user, the
+// password's stamp), which the next request finds out of date if it is.
 func (sv *Server) login(w http.ResponseWriter, r *http.Request) {
 	s := sv.wk.Settings()
 	if !s.AuthOn() {
@@ -33,9 +38,9 @@ func (sv *Server) login(w http.ResponseWriter, r *http.Request) {
 		// Refused unchecked while the client must wait, even the right
 		// password: guessing doesn't go on in the meantime.
 		var named *wiki.User // the user the form names, whose password it has
-		ok, wait := sv.wk.LoginThrottle.Try(sv.wk, sv.clientKey(r), sv.loginAccount(r), func() bool {
+		ok, wait := sv.wk.LoginThrottle.Try(sv.wk, sv.clientKey(r), loginAccount(s, r), func() bool {
 			var right bool
-			named, right = sv.checkLogin(r)
+			named, right = checkLogin(s, r)
 			if !right {
 				named = nil
 			}
@@ -45,11 +50,11 @@ func (sv *Server) login(w http.ResponseWriter, r *http.Request) {
 		case wait > 0:
 			errorText, status = waitMessage(wait), http.StatusTooManyRequests
 		case ok:
-			user := ""
+			user, hash := "", s.PasswordHash
 			if named != nil {
-				user = named.Name
+				user, hash = named.Name, named.PasswordHash
 			}
-			sv.setSession(w, r, user)
+			sv.setSessionHash(w, r, user, hash)
 			next := r.URL.Query().Get("next")
 			if !r.URL.Query().Has("next") || !isLocalPath(next) {
 				next = "/"
@@ -89,19 +94,18 @@ type loginView struct {
 // checkLogin: the user the login form names (nil without users, or for
 // a name that is none) and whether its password is right, theirs or the
 // wiki's (without users): one check whoever is named, disabled or not.
-func (sv *Server) checkLogin(r *http.Request) (named *wiki.User, right bool) {
-	s := sv.wk.Settings()
+func checkLogin(s *wiki.Settings, r *http.Request) (named *wiki.User, right bool) {
 	if s.Users == nil {
 		return nil, wiki.CheckPassword(r.PostFormValue("password"), s.PasswordHash)
 	}
-	return sv.wk.Authenticate(r.PostFormValue("username"), r.PostFormValue("password"))
+	return s.Authenticate(r.PostFormValue("username"), r.PostFormValue("password"))
 }
 
 // loginAccount: whose password the login form tries, for the throttle: the
 // user it names (with users), as a name is compared; "?" for what is no
 // user's name, so made-up ones count together; "" for the wiki's password.
-func (sv *Server) loginAccount(r *http.Request) string {
-	if sv.wk.Settings().Users == nil {
+func loginAccount(s *wiki.Settings, r *http.Request) string {
+	if s.Users == nil {
 		return ""
 	}
 	name := strings.ToLower(strings.TrimSpace(r.PostFormValue("username")))

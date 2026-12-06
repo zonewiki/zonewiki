@@ -57,8 +57,8 @@ func oauthOpen(path string) bool {
 const oauthScope = "mcp"
 
 // oauthOff answers 404 where OAuth is off; true if it did.
-func (sv *Server) oauthOff(w http.ResponseWriter, r *http.Request) bool {
-	if oauthOn(sv.wk.Settings()) {
+func (sv *Server) oauthOff(s *wiki.Settings, w http.ResponseWriter, r *http.Request) bool {
+	if oauthOn(s) {
 		return false
 	}
 	http.NotFound(w, r)
@@ -77,10 +77,10 @@ func resourceMetaURL(s *wiki.Settings, r *http.Request) string {
 
 // oauthResourceMeta: the protected resource metadata (RFC 9728).
 func (sv *Server) oauthResourceMeta(w http.ResponseWriter, r *http.Request) {
-	if sv.oauthOff(w, r) {
+	s := sv.wk.Settings()
+	if sv.oauthOff(s, w, r) {
 		return
 	}
-	s := sv.wk.Settings()
 	writeJSON(w, http.StatusOK, map[string]any{
 		"resource":                 mcpResource(s, r),
 		"authorization_servers":    []string{oauthIssuer(s, r)},
@@ -92,10 +92,10 @@ func (sv *Server) oauthResourceMeta(w http.ResponseWriter, r *http.Request) {
 
 // oauthServerMeta: the authorization server metadata (RFC 8414).
 func (sv *Server) oauthServerMeta(w http.ResponseWriter, r *http.Request) {
-	if sv.oauthOff(w, r) {
+	s := sv.wk.Settings()
+	if sv.oauthOff(s, w, r) {
 		return
 	}
-	s := sv.wk.Settings()
 	at := func(path string) string { return siteURL(s.BaseURL, r, path) }
 	writeJSON(w, http.StatusOK, map[string]any{
 		"issuer":                                         oauthIssuer(s, r),
@@ -193,7 +193,7 @@ func (c oauthClient) allows(uri string) bool {
 // oauthRegister: POST /oauth/register (RFC 7591), for public clients:
 // the name and redirect URIs come back with a client id that holds them.
 func (sv *Server) oauthRegister(w http.ResponseWriter, r *http.Request) {
-	if sv.oauthOff(w, r) {
+	if sv.oauthOff(sv.wk.Settings(), w, r) {
 		return
 	}
 	var req struct {
@@ -371,10 +371,10 @@ func (sv *Server) chooseReach(s *wiki.Settings, user asker.Asker, had wiki.Less,
 // know gets a page, never a redirect: the answer goes only where a
 // registration said.
 func (sv *Server) oauthAuthorize(w http.ResponseWriter, r *http.Request) {
-	if sv.oauthOff(w, r) {
+	s := sv.wk.Settings()
+	if sv.oauthOff(s, w, r) {
 		return
 	}
-	s := sv.wk.Settings()
 	get := r.URL.Query().Get
 	if r.Method == http.MethodPost {
 		get = r.PostFormValue
@@ -595,13 +595,14 @@ func (e *tokenRefusal) Error() string { return e.description }
 // or a refresh token for its next. What fails counts against the client
 // as a wrong MCP token does.
 func (sv *Server) oauthToken(w http.ResponseWriter, r *http.Request) {
-	if sv.oauthOff(w, r) {
+	s := sv.wk.Settings() // the one set it answers from: it isn't counted as running (checks)
+	if sv.oauthOff(s, w, r) {
 		return
 	}
 	var tokens wiki.GrantTokens
 	var err error
 	_, wait := sv.wk.MCPThrottle.Try(sv.wk, sv.clientKey(r), "", func() bool { // a code or refresh token names no account
-		tokens, err = sv.grantTokensFor(r)
+		tokens, err = sv.grantTokensFor(s, r)
 		return err == nil
 	})
 	if wait > 0 {
@@ -626,8 +627,7 @@ func (sv *Server) oauthToken(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-func (sv *Server) grantTokensFor(r *http.Request) (wiki.GrantTokens, error) {
-	s := sv.wk.Settings()
+func (sv *Server) grantTokensFor(s *wiki.Settings, r *http.Request) (wiki.GrantTokens, error) {
 	none := wiki.GrantTokens{}
 	// The user may sign in under the set the route answers from and under
 	// the newest, asked as the connection is written: one removed while the
@@ -683,7 +683,7 @@ func (sv *Server) grantTokensFor(r *http.Request) (wiki.GrantTokens, error) {
 // call without a token is told so. A client id sent along must be the
 // token's client: another client's ends nothing.
 func (sv *Server) oauthRevoke(w http.ResponseWriter, r *http.Request) {
-	if sv.oauthOff(w, r) {
+	if sv.oauthOff(sv.wk.Settings(), w, r) {
 		return
 	}
 	token := r.PostFormValue("token")

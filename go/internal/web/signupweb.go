@@ -31,7 +31,7 @@ func (sv *Server) signupRoute(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	if _, ok, _ := sv.signedIn(r); ok {
+	if _, ok, _ := sv.signedIn(s, r); ok {
 		http.Redirect(w, r, "/", http.StatusFound)
 		return
 	}

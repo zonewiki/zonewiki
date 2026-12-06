@@ -601,7 +601,7 @@ func (sv *Server) isSignedIn(r *http.Request) bool {
 	if r == nil {
 		return false
 	}
-	_, ok, _ := sv.signedIn(r)
+	_, ok, _ := sv.signedIn(sv.wk.Settings(), r)
 	return ok
 }
 

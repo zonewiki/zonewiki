@@ -833,7 +833,8 @@ func (wk *Wiki) reloadSettings() error {
 // one whose session was checked against the users before a change could
 // be judged by the ones after (a switch from users to a password makes
 // spaces/ an ordinary folder, for a user who no longer has a login). So
-// the checks count the requests running (BeginRequest, EndRequest), and a
+// the checks count the requests running (BeginRequest, EndRequest; not
+// those needing no login, which take one set themselves), and a
 // change takes effect only when none is (betweenRequests): at once if none
 // is, else when the last one ends, at most DrainWait later. Until then the
 // requests go on with the settings before, nothing waits for the change.

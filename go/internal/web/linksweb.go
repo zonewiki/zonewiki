@@ -107,9 +107,10 @@ func (sv *Server) welcomeRoute(w http.ResponseWriter, r *http.Request) {
 		sv.page(w, rq, status, "welcome.html", "Link", shell{noActions: true}, &welcomeView{Dead: true, Error: msg})
 	}
 	var link *wiki.WelcomeLink
+	s := sv.wk.Settings() // the one set it asks: it isn't counted as running (checks)
 	ok, wait := sv.wk.WelcomeThrottle.Try(sv.wk, key, "", func() bool {
 		link = sv.wk.FindLink(r.PathValue("token"))
-		return link != nil && sv.wk.Settings().Users != nil && (link.Kind != "signup" || sv.wk.SignupOn(sv.wk.Settings()))
+		return link != nil && s.Users != nil && (link.Kind != "signup" || sv.wk.SignupOn(s))
 	})
 	if wait > 0 {
 		dead(http.StatusTooManyRequests, waitMessage(wait))

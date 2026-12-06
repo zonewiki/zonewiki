@@ -420,6 +420,8 @@ until then requests go on with the settings before, so nothing waits for the cha
 So a request sees one set of settings from its session check to its answer: else one whose session was checked against the users before the change could be judged by the ones after (a switch from users to a password makes `spaces/` an ordinary folder, for a user who no longer has a login).
 A request still running after 10 s (`DrainWait`: a slow download) doesn't hold the change up longer; the log says so.
 A write doesn't wait for the change: it is asked under both sets, the one in effect and the one waiting, and must hold under both (`underBoth`, A write follows a change at once in `docs/spec/security.md`), so a lowered role or a member taken off a list writes nothing from the change on, while what they read and a role raised wait for the swap.
+What needs no login (`authExempt` but `/mcp`, which acts as its token's user: the login and logout, `/setup`, `/signup`, a welcome link, OAuth's token, register and revoke calls and its metadata, `/api/health`, `/public/`) isn't counted, so anyone on the network can't hold every change back with a login whose body never ends.
+Such a route takes the settings once as it begins and answers from that one set (`login`, `signedIn`, `oauthToken`, `setupRoute`, `welcomeRoute`), so a change taking effect under it can't mix two in one answer: a login checks the user and password and stamps its session from the same set, and a session the next request finds out of date (its user gone or disabled, its password changed, users switched for a password) is none, as ever; what such a route writes (setup, a welcome link's password, a sign-up) is judged against the file itself as it is written.
 
 ## Roles
 

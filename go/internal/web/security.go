@@ -206,8 +206,7 @@ type session struct {
 // passwordStamp: what a session of user ("": the wiki's password) holds of
 // the password: a MAC of its hash, which has a salt of its own, so even
 // the same password set again makes a new one.
-func (sv *Server) passwordStamp(user string) string {
-	s := sv.wk.Settings()
+func (sv *Server) passwordStamp(s *wiki.Settings, user string) string {
 	hash := s.PasswordHash
 	if u := s.Users[user]; u != nil {
 		hash = u.PasswordHash
@@ -247,15 +246,16 @@ func (sv *Server) readSession(r *http.Request) (s session, ok bool) {
 // taken out of the settings or disabled is signed out at once; without, it must name no one, so
 // switching between a password and users signs everyone out; a changed
 // password signs out the sessions of the old one; and a session signed
-// out is over, whoever holds a copy of its cookie.
-func (sv *Server) signedIn(r *http.Request) (user string, ok, renew bool) {
+// out is over, whoever holds a copy of its cookie. All of it is judged
+// under set, the one set of settings its caller goes on with.
+func (sv *Server) signedIn(set *wiki.Settings, r *http.Request) (user string, ok, renew bool) {
 	s, ok := sv.readSession(r)
 	if !ok {
 		return "", false, false
 	}
-	users := sv.wk.Settings().Users
+	users := set.Users
 	if users != nil && (users[s.User] == nil || users[s.User].Disabled) || users == nil && s.User != "" ||
-		!hmac.Equal([]byte(s.Pw), []byte(sv.passwordStamp(s.User))) || sv.isSignedOut(s.ID) {
+		!hmac.Equal([]byte(s.Pw), []byte(sv.passwordStamp(set, s.User))) || sv.isSignedOut(s.ID) {
 		return "", false, false
 	}
 	age := sv.wk.Now().Sub(time.Unix(s.Issued, 0))
@@ -270,11 +270,13 @@ func (sv *Server) setSession(w http.ResponseWriter, r *http.Request, user string
 	sv.setSessionHash(w, r, user, "")
 }
 
-// setSessionHash: setSession with the password's hash given (a password
-// set by a welcome link, whose settings take effect only once the request
-// has ended); "": the user's hash as the settings have it.
+// setSessionHash: setSession with the password's hash given: the one a
+// welcome link or the first login set (a change that may take effect only
+// once the request has ended), or the one a login was checked against, so
+// a password changed meanwhile doesn't sign in with the one before; "": the
+// user's hash as the settings have it.
 func (sv *Server) setSessionHash(w http.ResponseWriter, r *http.Request, user, hash string) {
-	stamp := sv.passwordStamp(user)
+	stamp := sv.passwordStamp(sv.wk.Settings(), user)
 	if hash != "" {
 		stamp = sv.stampOf(hash)
 	}

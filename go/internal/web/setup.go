@@ -26,8 +26,7 @@ import (
 // address beyond loopback, as --addr 0.0.0.0:5080: Config.Published), it has
 // no login, and that isn't on purpose (no-login = yes). On localhost alone
 // Zonewiki needs no login, as ever.
-func (sv *Server) needsSetup() bool {
-	s := sv.wk.Settings()
+func (sv *Server) needsSetup(s *wiki.Settings) bool {
 	return !s.AuthOn() && !s.NoLogin && sv.reachable(s)
 }
 
@@ -41,8 +40,7 @@ func (sv *Server) reachable(s *wiki.Settings) bool {
 // reads and changes everything anyway and now may give it a login. Not a
 // wiki open to the network on purpose (no-login = yes): there anyone on
 // the network would lock everyone else out; its login is set on the host.
-func (sv *Server) maySetLogin() bool {
-	s := sv.wk.Settings()
+func (sv *Server) maySetLogin(s *wiki.Settings) bool {
 	return !s.AuthOn() && (!sv.reachable(s) || !s.NoLogin)
 }
 
@@ -50,10 +48,11 @@ func (sv *Server) maySetLogin() bool {
 // login: the form, or where it doesn't answer the manual's section on
 // setting one on the host; "" with a login.
 func (sv *Server) setLoginHref() string {
+	s := sv.wk.Settings()
 	switch {
-	case sv.wk.Settings().AuthOn():
+	case s.AuthOn():
 		return ""
-	case sv.maySetLogin():
+	case sv.maySetLogin(s):
 		return "/setup"
 	}
 	return "/help/self-hosting#setting-a-login"
@@ -90,13 +89,15 @@ type setupView struct {
 // while Zonewiki has none (the settings file is checked again as it is
 // written: of two people sending the form at once, one sets the login,
 // the other is told to sign in), and only where it may be set in the
-// browser (maySetLogin).
+// browser (maySetLogin). Asked of one set of settings, as it begins: the
+// route isn't counted as running (checks).
 func (sv *Server) setupRoute(w http.ResponseWriter, r *http.Request) {
-	if !sv.maySetLogin() {
+	s := sv.wk.Settings()
+	if !sv.maySetLogin(s) {
 		http.Redirect(w, r, "/", http.StatusFound)
 		return
 	}
-	v := &setupView{ConfigName: wiki.ConfigName(), Asked: sv.needsSetup(), HasToken: sv.wk.Settings().MCPToken != "" || sv.wk.Settings().MCPReadToken != ""}
+	v := &setupView{ConfigName: wiki.ConfigName(), Asked: sv.needsSetup(s), HasToken: s.MCPToken != "" || s.MCPReadToken != ""}
 	if r.Method == http.MethodPost {
 		name := strings.ToLower(strings.TrimSpace(r.PostFormValue("username")))
 		password := r.PostFormValue("password")

@@ -463,9 +463,10 @@ var DummyHash = fmt.Sprintf("%s:%d:%s:%s", hashScheme, HashIterations,
 
 // Authenticate: the user name names (nil if none) and whether password is
 // theirs, in one check: a disabled user is returned too (the login says
-// they are disabled, only to whoever knows their password).
-func (wk *Wiki) Authenticate(name, password string) (named *User, right bool) {
-	u := wk.Settings().Users[strings.ToLower(strings.TrimSpace(name))]
+// they are disabled, only to whoever knows their password). Asked of s,
+// the one set the login answers from.
+func (s *Settings) Authenticate(name, password string) (named *User, right bool) {
+	u := s.Users[strings.ToLower(strings.TrimSpace(name))]
 	if u == nil {
 		CheckPassword(password, DummyHash)
 		return nil, false

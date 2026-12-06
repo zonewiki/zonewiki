@@ -60,7 +60,7 @@ func New(wk *wiki.Wiki) *Server {
 // groups' folders that no one sees, pages and folders with a "~" where no
 // page's name may hold one (StrayMarks: the start's one walk of the wiki).
 func (sv *Server) LogStartWarnings(s *wiki.Settings) {
-	if sv.needsSetup() {
+	if sv.needsSetup(sv.wk.Settings()) {
 		wiki.Logf("other devices can reach this wiki and it has no login: Zonewiki asks for a password in the browser " +
 			"before it shows anything (/setup). To run it without a login on purpose: zonewiki config set no-login yes")
 	}
@@ -114,7 +114,7 @@ func (sv *Server) ListenOn(addr string) net.Listener {
 		// A TCP socket Zonewiki was handed (--addr fd:3) that other devices
 		// reach: a login first, as with --addr beyond loopback (needsSetup).
 		sv.wk.Cfg.Published = true
-		if sv.needsSetup() {
+		if sv.needsSetup(sv.wk.Settings()) {
 			wiki.Logf("the socket Zonewiki was handed (%s) is open to other devices and the wiki has no login: Zonewiki asks for "+
 				"a password in the browser before it shows anything (/setup)", ln.Addr())
 		}
@@ -579,7 +579,8 @@ func (sv *Server) viewerGate(mux *http.ServeMux) http.Handler {
 // the log.
 func (sv *Server) apiHealth(w http.ResponseWriter, r *http.Request) {
 	if msg := sv.wk.SettingsError(); msg != "" {
-		if _, ok, _ := sv.signedIn(r); sv.wk.Settings().AuthOn() && !ok {
+		s := sv.wk.Settings()
+		if _, ok, _ := sv.signedIn(s, r); s.AuthOn() && !ok {
 			msg = wiki.ConfigName() + " has an error, or a change Zonewiki doesn't take while it runs: see Zonewiki's log " +
 				"(./run.sh logs), or run zonewiki config check"
 		}
@@ -595,8 +596,14 @@ func (sv *Server) checks(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w = &policyWriter{ResponseWriter: w, sv: sv}
 		sv.wk.ReloadSettings()
-		sv.wk.BeginRequest()
-		defer sv.wk.EndRequest()
+		if !authExempt(r) || r.URL.Path == "/mcp" {
+			// What needs no login isn't counted: a change doesn't wait
+			// for it (an anonymous login whose body never ends held
+			// every change back DrainWait), and it reads one set itself
+			// (login, signedIn). /mcp acts as its token's user.
+			sv.wk.BeginRequest()
+			defer sv.wk.EndRequest()
+		}
 		if !sv.hostAllowed(r.Host) {
 			sv.hostRefused(w, r.Host)
 			return
@@ -633,7 +640,7 @@ func (sv *Server) checks(next http.Handler) http.Handler {
 			return
 		}
 		r.Body = http.MaxBytesReader(w, r.Body, limit)
-		if sv.needsSetup() && !setupExempt(r) {
+		if sv.needsSetup(sv.wk.Settings()) && !setupExempt(r) {
 			// Reachable from other devices, and no login yet: nothing is
 			// shown or changed before one is set (setup.go).
 			if r.Method == "GET" && !strings.HasPrefix(r.URL.Path, "/api/") {
@@ -651,7 +658,7 @@ func (sv *Server) checks(next http.Handler) http.Handler {
 				return
 			}
 		} else if sv.wk.Settings().AuthOn() && !authExempt(r) {
-			user, ok, renew := sv.signedIn(r)
+			user, ok, renew := sv.signedIn(sv.wk.Settings(), r)
 			switch {
 			case ok:
 				if renew {

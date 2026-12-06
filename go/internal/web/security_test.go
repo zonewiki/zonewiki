@@ -148,17 +148,17 @@ func TestSigningOut(t *testing.T) {
 	}
 	web(wk).logout(httptest.NewRecorder(), withCookie(renewed))
 	for _, c := range []string{first, renewed} {
-		if _, ok, _ := web(wk).signedIn(withCookie(c)); ok {
+		if _, ok, _ := web(wk).signedIn(wk.Settings(), withCookie(c)); ok {
 			t.Fatal("a signed-out session passes")
 		}
 	}
-	if _, ok, _ := web(wk).signedIn(withCookie(other)); !ok {
+	if _, ok, _ := web(wk).signedIn(wk.Settings(), withCookie(other)); !ok {
 		t.Fatal("another session was signed out with it")
 	}
 
 	// Read again from the file (a restart).
 	wk.SignedOut.Until = nil
-	if _, ok, _ := web(wk).signedIn(withCookie(first)); ok {
+	if _, ok, _ := web(wk).signedIn(wk.Settings(), withCookie(first)); ok {
 		t.Fatal("forgotten with a restart")
 	}
 
@@ -170,9 +170,9 @@ func TestSigningOut(t *testing.T) {
 	}
 
 	// A session without an id is none: it couldn't be signed out.
-	raw, _ := json.Marshal(session{Auth: true, Issued: wk.Now().Unix(), Pw: web(wk).passwordStamp("")})
+	raw, _ := json.Marshal(session{Auth: true, Issued: wk.Now().Unix(), Pw: web(wk).passwordStamp(wk.Settings(), "")})
 	payload := base64.RawURLEncoding.EncodeToString(raw)
-	if _, ok, _ := web(wk).signedIn(withCookie(payload + "." + web(wk).sign(payload))); ok {
+	if _, ok, _ := web(wk).signedIn(wk.Settings(), withCookie(payload+"."+web(wk).sign(payload))); ok {
 		t.Fatal("a session without an id passes")
 	}
 }
@@ -184,23 +184,23 @@ func TestSession(t *testing.T) {
 	w := httptest.NewRecorder()
 	web(wk).setSession(w, httptest.NewRequest("GET", "/", nil), "")
 	cookie := w.Result().Cookies()[0]
-	if user, ok, renew := web(wk).signedIn(withCookie(cookie.Value)); !ok || renew || user != "" {
+	if user, ok, renew := web(wk).signedIn(wk.Settings(), withCookie(cookie.Value)); !ok || renew || user != "" {
 		t.Fatal("a fresh session isn't valid")
 	}
-	if _, ok, _ := web(wk).signedIn(withCookie(cookie.Value + "x")); ok {
+	if _, ok, _ := web(wk).signedIn(wk.Settings(), withCookie(cookie.Value+"x")); ok {
 		t.Fatal("a forged signature passes")
 	}
 	wk.SessionKey = []byte(strings.Repeat("o", 64))
-	if _, ok, _ := web(wk).signedIn(withCookie(cookie.Value)); ok {
+	if _, ok, _ := web(wk).signedIn(wk.Settings(), withCookie(cookie.Value)); ok {
 		t.Fatal("another key's session passes")
 	}
 	wk.SessionKey = []byte(strings.Repeat("k", 64))
 	*at = at.Add(2 * 24 * time.Hour)
-	if _, ok, renew := web(wk).signedIn(withCookie(cookie.Value)); !ok || !renew {
+	if _, ok, renew := web(wk).signedIn(wk.Settings(), withCookie(cookie.Value)); !ok || !renew {
 		t.Fatal("an older session isn't renewed")
 	}
 	*at = at.Add(30 * 24 * time.Hour)
-	if _, ok, _ := web(wk).signedIn(withCookie(cookie.Value)); ok {
+	if _, ok, _ := web(wk).signedIn(wk.Settings(), withCookie(cookie.Value)); ok {
 		t.Fatal("an expired session passes")
 	}
 }
@@ -223,14 +223,14 @@ func TestUserSession(t *testing.T) {
 		return w.Result().Cookies()[0].Value
 	}
 	alice, anyone := session("alice"), session("")
-	if _, ok, _ := web(wk).signedIn(withCookie(alice)); ok {
+	if _, ok, _ := web(wk).signedIn(wk.Settings(), withCookie(alice)); ok {
 		t.Error("a user's session passes without users")
 	}
 	wk.Settings().Users = map[string]*wiki.User{"alice": {Name: "alice"}, "bob": {Name: "bob"}}
-	if user, ok, _ := web(wk).signedIn(withCookie(alice)); !ok || user != "alice" {
+	if user, ok, _ := web(wk).signedIn(wk.Settings(), withCookie(alice)); !ok || user != "alice" {
 		t.Errorf("alice's session: %q %v", user, ok)
 	}
-	if _, ok, _ := web(wk).signedIn(withCookie(anyone)); ok {
+	if _, ok, _ := web(wk).signedIn(wk.Settings(), withCookie(anyone)); ok {
 		t.Error("a password session passes with users")
 	}
 	// A new password ends the sessions of the old one, the same password
@@ -239,26 +239,26 @@ func TestUserSession(t *testing.T) {
 	wk.Settings().Users["alice"].PasswordHash = wiki.HashPassword("pw")
 	alice = session("alice")
 	wk.Settings().Users["alice"] = &wiki.User{Name: "alice", PasswordHash: wiki.HashPassword("pw")}
-	if _, ok, _ := web(wk).signedIn(withCookie(alice)); ok {
+	if _, ok, _ := web(wk).signedIn(wk.Settings(), withCookie(alice)); ok {
 		t.Error("a session of the old password passes")
 	}
-	if _, ok, _ := web(wk).signedIn(withCookie(bob)); !ok {
+	if _, ok, _ := web(wk).signedIn(wk.Settings(), withCookie(bob)); !ok {
 		t.Error("another user's session ended")
 	}
 	alice = session("alice")
 	delete(wk.Settings().Users, "alice")
-	if _, ok, _ := web(wk).signedIn(withCookie(alice)); ok {
+	if _, ok, _ := web(wk).signedIn(wk.Settings(), withCookie(alice)); ok {
 		t.Error("a removed user's session passes")
 	}
 	wk.Settings().Users["alice"] = &wiki.User{Name: "alice"}
-	if _, ok, _ := web(wk).signedIn(withCookie(alice)); ok {
+	if _, ok, _ := web(wk).signedIn(wk.Settings(), withCookie(alice)); ok {
 		t.Error("a user removed and added again has their old sessions")
 	}
 	// The wiki's password likewise.
 	wk.Settings().Users, wk.Settings().PasswordHash = nil, wiki.HashPassword("pw")
 	anyone = session("")
 	wk.Settings().PasswordHash = wiki.HashPassword("new")
-	if _, ok, _ := web(wk).signedIn(withCookie(anyone)); ok {
+	if _, ok, _ := web(wk).signedIn(wk.Settings(), withCookie(anyone)); ok {
 		t.Error("a session of the wiki's old password passes")
 	}
 }
