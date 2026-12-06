@@ -303,14 +303,19 @@ func (wk *Wiki) SpaceHomeText(name string) string {
 // ManagesSpace: user changes the space name's member list and title and
 // ends it: one of its owners (OwnedBy), or an admin, who manages every
 // space without being in it. An ended space is managed by no one: its
-// list stays as it stood until it is restored (RestoreSpaceOp).
+// list stays as it stood until it is restored (RestoreSpaceOp), and one
+// a change waiting ends is managed by no one from then on (underBoth).
 func (wk *Wiki) ManagesSpace(user Asker, name string) bool {
 	p, ok := managedPlace(name)
 	sp, there := wk.spaceOf(name)
 	if !ok || !there || sp.Ended {
 		return false
 	}
-	return wk.underBoth(user, func(u Asker) bool { return wk.settingsOf(u).IsAdmin(u.Name) || p.OwnedBy(wk, u) })
+	return wk.underBoth(user, func(u Asker) bool {
+		s := wk.settingsOf(u)
+		list, _ := p.membersIn(s)
+		return !list.closed && (s.IsAdmin(u.Name) || p.OwnedBy(wk, u))
+	})
 }
 
 // spaceToManage: the space name as its file says and its place, for user,

@@ -197,3 +197,21 @@ func TestADeletionIsAskedUnderTheUsersGivenAtOnce(t *testing.T) {
 		}
 	})
 }
+
+// A space ended while a request holds the change back is managed by no
+// one from then on: an admin who isn't in it renames it no more.
+func TestAnEndedSpaceIsManagedByNoOneAtOnce(t *testing.T) {
+	t.Parallel()
+	wk, _ := heldWiki(t)
+	dana := AsUser("dana")
+	whileHeld(t, wk, func() {
+		writeSpace(t, wk, "recipes", "members = alice:owns, bob:writes\nended = yes\n")
+	}, func() {
+		if wk.ManagesSpace(dana, "recipes") {
+			t.Error("dana manages recipes, ended under the change waiting")
+		}
+		if err := wk.SpaceTitleOp(dana, "recipes", "Renamed"); err == nil {
+			t.Error("dana renamed recipes, ended under the change waiting")
+		}
+	})
+}
