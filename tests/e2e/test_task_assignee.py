@@ -929,11 +929,7 @@ def test_a_spaces_owners_delete_its_tasks_and_comments(alice, wiki, new_page):
     """In the space garden bob owns and alice, the admin, only writes: bob
     has Delete for good… on a closed task alice made and × on her comment;
     alice has neither on his."""
-    path = wiki.root / layout.member_list("garden")
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text("members = bob:owns, alice:writes\n")
-    path.chmod(0o600)
-    time.sleep(1.1)           # a look at the spaces' files is at most once a second
+    members(wiki, "garden", "members = bob:owns, alice:writes\n")
     assert alice.request.post("/tasks/new-list", form={"name": "seeds", "for": "group:garden"}).ok
     bob = new_page()
     bob.request.post("/login", form={"username": "bob", "password": "pw"})
