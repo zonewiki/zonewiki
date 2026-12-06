@@ -12,9 +12,9 @@ import (
 	"zonewiki/internal/wiki"
 )
 
-// Two ratchets on the code's structure. Neither says how Zonewiki behaves:
-// they keep two things that make the code hard to change and to test from
-// growing while they are taken apart, a step at a time.
+// Three ratchets on the code's structure. None says how Zonewiki behaves:
+// they keep what makes the code hard to change and to test from growing
+// while it is taken apart, a step at a time.
 //
 // What the process keeps: a variable at the top of a file that changes
 // while Zonewiki runs (a setting read at start, a cache, a lock, a count) is
@@ -29,13 +29,20 @@ import (
 // Long functions: a function over maxFuncLines lines is listed with its
 // length, and may get shorter, never longer; no new one joins the list.
 //
-// Both lists are today's exceptions and only get shorter: an entry whose
+// Complex functions: the same for a function whose cyclomatic complexity
+// (complexity says how it is counted) is over maxComplexity.
+//
+// The lists are today's exceptions and only get shorter: an entry whose
 // variable is gone, or isn't state any more, or whose function fits now,
 // fails until it is taken out.
 
 // maxFuncLines: what a function may have, from its func to its closing
 // brace, without being listed in TestNoFunctionGetsLonger.
 const maxFuncLines = 100
+
+// maxComplexity: the cyclomatic complexity a function may have without
+// being listed in TestNoFunctionGetsMoreComplex.
+const maxComplexity = 15
 
 // TestTheProcessKeepsNoNewState: the variables at the top of a file, in the
 // package and in go/internal/, that are state (stateVars says which), are
@@ -112,6 +119,73 @@ func TestNoFunctionGetsLonger(t *testing.T) {
 				where, maxFuncLines)
 		}
 	}
+}
+
+// TestNoFunctionGetsMoreComplex: the functions whose complexity is over
+// maxComplexity, in the package and in go/internal/, are the ones
+// complexFuncs lists, none more complex than it says.
+func TestNoFunctionGetsMoreComplex(t *testing.T) {
+	s, _ := readTypedSource(t)
+	found := map[string]int{}
+	for name, f := range s.files {
+		for _, d := range f.Decls {
+			fn, ok := d.(*ast.FuncDecl)
+			if !ok || fn.Body == nil {
+				continue
+			}
+			if n := complexity(fn.Body); n > maxComplexity {
+				found[name+" "+declared(fn)[0].name] = n
+			}
+		}
+	}
+	if os.Getenv("ZONE_GUARD_LIST") != "" {
+		t.Log("\n" + listed(found, func(where string) string { return fmt.Sprintf("%q: %d,", where, found[where]) }))
+	}
+	for _, where := range wiki.SortedKeys(found) {
+		n, limit := found[where], complexFuncs[where]
+		switch {
+		case limit == 0:
+			t.Errorf("%s: complexity %d, over the %d a function may have, and not among today's complex ones.\n"+
+				"Split it: decisions moved into functions with a name or into a table, early returns rather than nested branches, "+
+				"a function for each case of a big switch.", where, n, maxComplexity)
+		case n > limit:
+			t.Errorf("%s: complexity %d, where the list of today's complex functions has %d: it may get simpler, not more complex.\n"+
+				"Put the new decision in a function of its own, or take one of this one's out with it.", where, n, limit)
+		}
+	}
+	for _, where := range wiki.SortedKeys(complexFuncs) {
+		if found[where] == 0 {
+			t.Errorf("%s: listed in complexFuncs, and it is gone or within complexity %d now. The list only gets shorter: take the entry out.",
+				where, maxComplexity)
+		}
+	}
+}
+
+// complexity: a function body's cyclomatic complexity, 1 and one for each
+// if, for, range, case clause and select clause but the default, && and ||.
+// A function literal inside counts toward the function it is in.
+func complexity(body *ast.BlockStmt) int {
+	n := 1
+	ast.Inspect(body, func(node ast.Node) bool {
+		switch x := node.(type) {
+		case *ast.IfStmt, *ast.ForStmt, *ast.RangeStmt:
+			n++
+		case *ast.CaseClause:
+			if x.List != nil {
+				n++
+			}
+		case *ast.CommClause:
+			if x.Comm != nil {
+				n++
+			}
+		case *ast.BinaryExpr:
+			if x.Op == token.LAND || x.Op == token.LOR {
+				n++
+			}
+		}
+		return true
+	})
+	return n
 }
 
 // stateVars: the variables at the top of the source's files that are state
@@ -297,8 +371,8 @@ func holdsState(t types.Type, seen map[types.Type]bool) bool {
 }
 
 // listed: a found list as the lines of its Go literal (ZONE_GUARD_LIST=1
-// go test -run 'TestTheProcessKeepsNoNewState|TestNoFunctionGetsLonger' -v
-// prints both), to compare with what is listed here, not to paste over it
+// go test -run 'TestTheProcessKeepsNoNewState|TestNoFunctionGetsLonger|TestNoFunctionGetsMoreComplex' -v
+// prints them), to compare with what is listed here, not to paste over it
 // after a change that added to it.
 func listed[V any](found map[string]V, line func(where string) string) string {
 	var b strings.Builder
@@ -350,3 +424,155 @@ var processState = []string{
 // longFuncs: today's functions over maxFuncLines lines, each with the
 // lines it may have at most.
 var longFuncs = map[string]int{}
+
+// complexFuncs: today's functions over maxComplexity, each with the
+// complexity it may have at most.
+var complexFuncs = map[string]int{
+	"commands.go configMain":                                        32,
+	"commands.go groupMain":                                         40,
+	"commands.go userCommand.parse":                                 36,
+	"commands.go userCommand.remove":                                18,
+	"commands.go userCommand.setPassword":                           19,
+	"commands.go userMain":                                          27,
+	"eval.go evalMain":                                              18,
+	"internal/encoder/encoder.go Model.load":                        21,
+	"internal/encoder/safetensors.go openTensors":                   19,
+	"internal/mcp/mcp.go Tools.HandleMCP":                           20,
+	"internal/mcp/mcpfiles.go Tools.uploadFileTool":                 24,
+	"internal/mcp/mcpguides.go Tools.guidedFolders":                 16,
+	"internal/mcp/mcpguides.go Tools.readGuides":                    17,
+	"internal/mcp/mcpreplace.go Tools.replaceArgs":                  20,
+	"internal/mcp/mcpreplace.go parseTemplate":                      31,
+	"internal/mcp/mcptasks.go Tools.createTaskTool":                 22,
+	"internal/mcp/mcptasks.go Tools.matchingTasks":                  18,
+	"internal/mcp/mcptasks.go Tools.mcpTaskText":                    29,
+	"internal/mcp/mcptasks.go Tools.tagHints":                       20,
+	"internal/mcp/mcptasks.go Tools.taskFields":                     32,
+	"internal/mcp/mcptasks.go Tools.taskSearchAsked":                22,
+	"internal/mcp/mcptools.go Tools.history":                        23,
+	"internal/mcp/mcptools.go Tools.listPages":                      22,
+	"internal/mcp/mcptools.go Tools.recentChanges":                  25,
+	"internal/mcp/mcptools.go Tools.zoneHelp":                       20,
+	"internal/mcp/mcpwrite.go Tools.editPageTool":                   16,
+	"internal/mcp/mcpwrite.go Tools.fileNote":                       20,
+	"internal/mcp/mcpwrite.go Tools.writePage":                      19,
+	"internal/mdimport/convert.go converter.resolve":                20,
+	"internal/mdimport/convert.go converter.wikilink":               21,
+	"internal/mdtext/mdtext.go InlineMath":                          17,
+	"internal/mdtext/mdtext.go NoteAsSection":                       17,
+	"internal/mdtext/mdtext.go ParseFrontmatter":                    19,
+	"internal/render/markdown.go tocLabel":                          25,
+	"internal/render/markdown.go zoneTransformer.Transform":         30,
+	"internal/semantic/embed.go Index.loadCache":                    19,
+	"internal/settingsfile/settingsfile.go Parse":                   18,
+	"internal/taskfiles/lists.go ParseRegistry":                     21,
+	"internal/taskfiles/taskfiles.go Store.ClosedPage":              17,
+	"internal/taskfiles/taskfiles.go Store.ReadTasksForWriteLocked": 17,
+	"internal/taskfiles/taskfiles.go Store.writeClosed":             29,
+	"internal/taskfiles/taskfiles.go Store.writeOpenOf":             17,
+	"internal/taskmodel/task.go Task.Same":                          32,
+	"internal/textsearch/indexfile.go MergeIndex":                   20,
+	"internal/textsearch/indexfile.go fileStore.check":              23,
+	"internal/textsearch/search.go Index.HaveAll":                   16,
+	"internal/textsearch/search.go Index.SearchWhere":               19,
+	"internal/textsearch/search.go Index.expand":                    18,
+	"internal/textsearch/search.go ParseQuery":                      16,
+	"internal/textsearch/search.go Query.AcceptsWith":               17,
+	"internal/textsearch/search.go matchSpans":                      23,
+	"internal/textsearch/search.go stem":                            17,
+	"internal/tokenizer/tokenizer.go Load":                          21,
+	"internal/tokenizer/tokenizer.go Tokenizer.bpe":                 18,
+	"internal/web/admin.go Server.usersPage":                        17,
+	"internal/web/changesweb.go Server.changesView":                 21,
+	"internal/web/help.go Server.ManualMain":                        19,
+	"internal/web/help.go docLinks":                                 16,
+	"internal/web/importsweb.go Server.importUpload":                18,
+	"internal/web/importsweb.go Server.readImportForm":              16,
+	"internal/web/linksweb.go Server.welcomeRoute":                  19,
+	"internal/web/mcpweb.go Server.mcpEndpoint":                     19,
+	"internal/web/oauth.go Server.chooseReach":                      16,
+	"internal/web/oauth.go Server.grantTokensFor":                   16,
+	"internal/web/oauth.go Server.oauthAuthorize":                   16,
+	"internal/web/password.go Server.passwordRoute":                 16,
+	"internal/web/render.go Server.taskRefHTML":                     17,
+	"internal/web/retrievalweb.go Server.doSearch":                  27,
+	"internal/web/routes.go Server.apiToggleCheckbox":               17,
+	"internal/web/routes.go Server.editViewOf":                      16,
+	"internal/web/routes.go Server.listMenuOf":                      28,
+	"internal/web/server.go Server.checks":                          22,
+	"internal/web/setup.go Server.setupRoute":                       16,
+	"internal/web/tasksapi.go Server.apiBatchComplete":              27,
+	"internal/web/tasksapi.go Server.apiBatchUpdate":                22,
+	"internal/web/tasksapi.go Server.apiRestore":                    18,
+	"internal/web/tasksembed.go Server.buildTasksEmbed":             32,
+	"internal/web/tasksembed.go Server.embedSettingsFor":            17,
+	"internal/web/tasksembed.go Server.taskMore":                    18,
+	"internal/web/uploadsweb.go Server.apiUpload":                   21,
+	"internal/web/usageweb.go Server.usagePage":                     19,
+	"internal/web/views.go Server.currentModule":                    17,
+	"internal/web/views.go Server.moduleLinks":                      21,
+	"internal/web/views.go Server.page":                             16,
+	"internal/web/views.go Server.pageMenu":                         18,
+	"internal/wiki/access.go HideNames":                             19,
+	"internal/wiki/access.go guideImports":                          19,
+	"internal/wiki/changes.go UndoOffers":                           16,
+	"internal/wiki/changes.go WikiChanges":                          18,
+	"internal/wiki/changes.go undoable":                             20,
+	"internal/wiki/changes.go undoneTogether":                       17,
+	"internal/wiki/config.go LoadWiki":                              16,
+	"internal/wiki/configfile.go fileGroups":                        16,
+	"internal/wiki/configfile.go fileUsers":                         29,
+	"internal/wiki/configfile.go takeSettings":                      16,
+	"internal/wiki/configfile.go userChanges":                       23,
+	"internal/wiki/digest.go digest.mail":                           26,
+	"internal/wiki/digest.go digestFor":                             17,
+	"internal/wiki/digest.go sendDigests":                           16,
+	"internal/wiki/gitstore.go GitLogAll":                           20,
+	"internal/wiki/gitstore.go GrepPages":                           28,
+	"internal/wiki/gitstore.go VersionLabel":                        19,
+	"internal/wiki/gitstore.go moveFolder":                          16,
+	"internal/wiki/groups.go RenameGroupOp":                         18,
+	"internal/wiki/imports.go UnpackImport":                         19,
+	"internal/wiki/listfollow.go FollowListOp":                      17,
+	"internal/wiki/mail.go LoadMail":                                24,
+	"internal/wiki/mail.go SendMail":                                16,
+	"internal/wiki/merge.go CommitOthersDrafts":                     19,
+	"internal/wiki/notify.go TellAssigned":                          16,
+	"internal/wiki/pageops.go CheckTagRename":                       37,
+	"internal/wiki/pageops.go ImportOp":                             23,
+	"internal/wiki/pageops.go RenameTagOp":                          18,
+	"internal/wiki/pageops.go undoAsk.take":                         20,
+	"internal/wiki/placefolders.go movePlaceFolder":                 29,
+	"internal/wiki/private.go ShareTargets":                         16,
+	"internal/wiki/private.go shareUploads":                         21,
+	"internal/wiki/quicknotes.go AppendQuicknote":                   20,
+	"internal/wiki/retrieval.go Retrieve":                           29,
+	"internal/wiki/searchdocs.go TaskSearchDocs":                    20,
+	"internal/wiki/searchdocs.go seedChunkDocs":                     17,
+	"internal/wiki/searchrank.go BestSections":                      19,
+	"internal/wiki/taskby.go othersCommentsKept":                    16,
+	"internal/wiki/tasklists.go ApplyListRename":                    20,
+	"internal/wiki/tasklists.go CreateListOp":                       24,
+	"internal/wiki/tasklists.go PlanListDelete":                     42,
+	"internal/wiki/tasklists.go SetListPlaceOp":                     17,
+	"internal/wiki/tasklogic.go SanitizeSnapshot":                   17,
+	"internal/wiki/tasklogic.go newsReader.ofHistory":               36,
+	"internal/wiki/tasks.go CreateTask":                             20,
+	"internal/wiki/tasks.go MoveStatus":                             18,
+	"internal/wiki/tasks.go applyAssignee":                          17,
+	"internal/wiki/tasks.go applyList":                              31,
+	"internal/wiki/tasks.go applyRecurrence":                        22,
+	"internal/wiki/tasks.go manualOrder.makeRoom":                   24,
+	"internal/wiki/tasks.go manualOrder.placeBetween":               16,
+	"internal/wiki/tasks.go mayUndoTask":                            20,
+	"internal/wiki/tasks.go movesTo":                                21,
+	"internal/wiki/tasks.go taskUndoLocked":                         20,
+	"internal/wiki/taskseen.go historyWithSeen":                     17,
+	"internal/wiki/tasksyntax.go CheckEmbedSettings":                22,
+	"internal/wiki/tasksyntax.go ParseTaskFilter":                   28,
+	"internal/wiki/tasksyntax.go taskFilter.Matches":                30,
+	"internal/wiki/watch.go WatchesMoved":                           17,
+	"internal/wikiarchive/unpack.go Unpack":                         19,
+	"internal/wikiarchive/wikiarchive.go Read":                      17,
+	"transferstate.go importedWatch":                                26,
+}
