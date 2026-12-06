@@ -727,12 +727,17 @@ func (tl *Tools) createTaskTool(args jsonobj.Obj, base string, user asker.Asker)
 		lists := tl.wk.TaskLists(user)
 		if name := taskmodel.CleanAssignee(s); name != "" && name != "none" && name != "me" && name != user.Name && (!data.Has("list") || data.Null("list") || wiki.CleanList(ref) == "" || wiki.IsInbox(ref, lists)) {
 			var shared []string
+			read := false // a shared list the user only reads
 			for _, r := range wiki.SortedKeys(lists) {
-				if !lists[r].Private() {
+				if l := lists[r]; !l.Private() && tl.wk.CanWriteList(user, l) {
 					shared = append(shared, r)
+				} else if !l.Private() {
+					read = true
 				}
 			}
-			if len(shared) == 0 {
+			if len(shared) == 0 && read {
+				return "", ToolErr("A task assigned to someone else has to be in a shared list, and of those there is none the user writes in")
+			} else if len(shared) == 0 {
 				return "", ToolErr("A task assigned to someone else has to be in a shared list, and this wiki has none: make one with create_task_list, then pass it as list")
 			}
 			return "", ToolErr("A task assigned to someone else has to be in a shared list (without one it is in the user's Inbox, which only they see). Pass list: " + strings.Join(shared, ", "))

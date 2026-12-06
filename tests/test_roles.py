@@ -420,6 +420,18 @@ def test_the_task_app_knows_the_lists_she_only_reads(request, client, member):
     assert "reads" not in lists["private/carols-own"]
 
 
+@pytest.mark.parametrize("member", ["reads", "reads-and-writes"], indirect=True)
+def test_her_assistant_is_pointed_only_to_lists_she_writes_in(request, client, member):
+    """A task for alice without a list: carol's assistant is told to pass a
+    shared list, team only where she writes in it, and where she writes in
+    no shared list it is told so, not that the wiki has none."""
+    out = mcp(client, "create_task", title="For alice", assignee="alice")
+    if request.node.callspec.params["member"] == "reads":
+        assert "team" not in out and "has none" not in out and "none the user writes in" in out, out
+    else:
+        assert "Pass list: team" in out, out
+
+
 @pytest.mark.parametrize("member", ["reads-and-writes"], indirect=True)
 def test_who_also_writes_through_a_group_writes(client, member):
     assert client.post("/api/save/plans", data={"content": "# Carol\n"}, headers=HOST).status_code == 200
