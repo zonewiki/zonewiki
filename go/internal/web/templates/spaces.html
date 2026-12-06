@@ -2,7 +2,8 @@
     written and the people it comes to, their role, Manage… for who
     manages it (its list, its title, Remove) and for who is in it (the
     changes to its list, .zone/spaces.log), and Leave… for who its list
-    names; the form that makes a space; and for an admin every other space
+    names, and Listed for who owns it; the listed spaces the user isn't
+    in, by name, title and owners alone; the form that makes a space; and for an admin every other space
     there is, those without an owner, the folders in spaces/ that are no
     space and the entries that name no one; under Ended the ended spaces
     the user is in (an admin's every one), with their Changes and Deleted
@@ -21,6 +22,7 @@
       <span class="user-you space-people"> · {{if $s.Counted}}{{len $s.People}} people{{else}}{{range $i, $p := $s.People}}{{if $i}}, {{end}}{{$p}}{{else}}nobody{{end}}{{end}}</span>
       {{- end}}
       {{- if $s.In}} <span class="user-you space-role">· you {{if $s.Owns}}own it{{else if $s.Writes}}write in it{{else}}read in it{{end}}</span>{{end}}
+      {{- if and $s.Listed $.Listing}} <span class="user-you space-listed">· listed</span>{{end}}
       {{- if $.Admin}} <span class="user-you space-pages">· {{$s.Pages}} pages</span>{{end}}
       {{- if $s.NoOwner}} <span class="users-error space-no-owner">· without an owner</span>{{end}}
       {{- with $s.NoOne}} <span class="users-error space-no-one">· naming no one: {{range $i, $w := .}}{{if $i}}, {{end}}{{$w}}{{end}}</span>{{end}}
@@ -49,6 +51,13 @@
         <button type="submit" class="btn">Save</button>
         <p class="users-help">What the space is called on the screen.{{if not $s.Main}} Its name, {{$s.Name}}, is its address for good.{{end}}</p>
       </form>
+      {{- if and $s.Lists $.Listing}}
+      <form method="post" action="/spaces/{{$s.Name}}/listed" class="group-form space-listed">
+        <label><input type="checkbox" name="listed" value="yes"{{if $s.Listed}} checked{{end}}> Listed</label>
+        <button type="submit" class="btn">Save</button>
+        <p class="users-help">Listed, every user sees its name, its title and its owners on Spaces, and nothing in it.</p>
+      </form>
+      {{- end}}
       {{- if not $s.Main}}
       <form method="post" action="/spaces/{{$s.Name}}/end" class="group-form space-end">
         <p class="users-help"><strong>Remove the space.</strong> Its name stays taken. What becomes of its pages:</p>
@@ -76,6 +85,7 @@
             {{- if and .Added .Removed}};{{end}}{{with .Removed}} took out {{range $i, $e := .}}{{if $i}}, {{end}}{{$e}}{{end}}{{end}}
             {{- if and (or .Added .Removed) .Changed}};{{end}}{{with .Changed}} changed {{range $i, $e := .}}{{if $i}}, {{end}}{{$e}}{{end}}{{end}}
             {{- if and (or .Added .Removed .Changed) .Title}};{{end}}{{with .Title}} called it {{.}}{{end}}
+            {{- if and (or .Added .Removed .Changed .Title) .Listed}};{{end}}{{if eq .Listed "on"}} listed it{{else if eq .Listed "off"}} stopped listing it{{end}}
             {{- if or .CameIn .Left}} changed a group it names or who is an admin:{{with .CameIn}} {{range $i, $e := .}}{{if $i}}, {{end}}{{$e}}{{end}} came in{{end}}
             {{- if and .CameIn .Left}};{{end}}{{with .Left}} {{range $i, $e := .}}{{if $i}}, {{end}}{{$e}}{{end}} left{{end}}{{end}}</li>
           {{- end}}
@@ -122,10 +132,23 @@
 <p>The spaces you are in. Whoever is in a space sees everything in it: its pages, uploads, lists and history.</p>
 {{- if .Spaces}}
 <ul class="groups-list spaces-list">
-  {{- range .Spaces}}{{template "space" (dict "S" . "Admin" $.Admin)}}{{end}}
+  {{- range .Spaces}}{{template "space" (dict "S" . "Admin" $.Admin "Listing" $.Listing)}}{{end}}
 </ul>
 {{- else}}
 <p class="groups-none">You are in no space.</p>
+{{- end}}
+{{- with .Listed}}
+<h2 id="listed-spaces">Listed spaces</h2>
+<p class="users-help">Spaces you aren't in, whose owners show them to every user: what is in them stays closed.</p>
+<ul class="groups-list spaces-list spaces-listed">
+  {{- range .}}
+  <li data-space="{{.Name}}">
+    <span class="group-name">👥 {{.Title}}{{if ne .Title .Name}} <span class="user-you">({{.Name}})</span>{{end}}</span>
+    <span class="group-who">owned by {{range $i, $o := .Owners}}{{if $i}}, {{end}}{{$o}}{{else}}no one{{end}}</span>
+    {{- /* Ask to join, which tells its owners, goes here. */}}
+  </li>
+  {{- end}}
+</ul>
 {{- end}}
 {{- if .MayMake}}
 <h2 id="new">Make a space</h2>
@@ -142,7 +165,7 @@
 <h2 id="others">Other spaces</h2>
 <p class="users-help">As an admin you manage these too: their member lists and titles, and removing them. You don't see their pages unless you are in them.</p>
 <ul class="groups-list spaces-list">
-  {{- range .Others}}{{template "space" (dict "S" . "Admin" $.Admin)}}{{end}}
+  {{- range .Others}}{{template "space" (dict "S" . "Admin" $.Admin "Listing" $.Listing)}}{{end}}
 </ul>
 {{- end}}
 {{- with .NoSpace}}

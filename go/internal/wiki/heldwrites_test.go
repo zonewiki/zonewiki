@@ -173,6 +173,31 @@ func TestAnOwnerLoweredOwnsNothingAtOnce(t *testing.T) {
 		if wk.ManagesSpace(alice, "recipes") {
 			t.Error("alice, lowered to writes, still manages recipes")
 		}
+		if err := wk.SpaceListedOp(alice, "recipes", true); err == nil || wk.OwnsSpace(alice, "recipes") {
+			t.Errorf("alice, lowered to writes, still lists recipes: %v", err)
+		}
+	})
+}
+
+// Listing turned off while a request holds the change back holds at once:
+// no space is listed, and its owner marks it listed no more.
+func TestListingTurnedOffHoldsAtOnce(t *testing.T) {
+	t.Parallel()
+	wk, path := heldWiki(t)
+	alice := AsUser("alice")
+	writeSpace(t, wk, "recipes", "members = alice:owns, bob:writes\nlisted = yes\n")
+	if !wk.ListingOn() || !wk.OwnsSpace(alice, "recipes") {
+		t.Fatal("listing is off, or alice doesn't own recipes, before the change")
+	}
+	whileHeld(t, wk, func() {
+		writeSettings(t, wk, path, "listed-spaces = no\n"+userSection("alice", "")+userSection("bob", "")+userSection("dana", "role = admin\n"))
+	}, func() {
+		if wk.ListingOn() {
+			t.Error("listing is on under the change waiting")
+		}
+		if err := wk.SpaceListedOp(alice, "recipes", false); err == nil {
+			t.Error("alice unlisted recipes with listing off under the change waiting")
+		}
 	})
 }
 

@@ -1,6 +1,7 @@
 {{- /* /admin/wiki: the admin page's Wiki tab (admin.go; The wiki's
     timezone in docs/spec/users.md): what an admin sets of the wiki itself
-    in the browser. A plain form; js/admin.js offers the browser's own
+    in the browser: its timezone, and whether owners may list a space
+    (listed-spaces). A plain form; js/admin.js offers the browser's own
     timezone to fill in. */ -}}
 {{define "body"}}
 {{.BreadcrumbHTML}}
@@ -30,5 +31,11 @@
   </div>
 </form>
 <p class="users-help">A name as <code>Europe/Vienna</code> or <code>America/New_York</code>, which follows summer time by itself, or <code>UTC</code>. Empty, the wiki keeps the server's time.</p>
+<h2>Listed spaces</h2>
+<form method="post" action="/admin/wiki/listed-spaces" class="password-form listed-spaces-form">
+  <label><input type="checkbox" name="listed" value="yes"{{if .ListedSpaces}} checked{{end}}> Owners may list a space</label>
+  <div class="email-actions"><button type="submit" class="btn btn-primary">Save</button></div>
+</form>
+<p class="users-help">A listed space shows every user its name, its title and its owners on Spaces, and nothing in it. Off, no space is shown to anyone who isn't in it, one already listed too.</p>
 </div>
 {{end}}

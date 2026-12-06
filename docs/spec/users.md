@@ -98,6 +98,7 @@ Edit it by hand or with the commands (Commands, below); a running Zonewiki takes
 | `signup-domains` | Sign-up takes only addresses at these domains (Sign-up, below) | domains, comma-separated (`example.org, example.net`), a leading `@` allowed | any address |
 | `signup-role` | The role an account made by sign-up gets | `viewer` or `editor` (never `admin`), any case | `viewer` |
 | `signup-approval` | An account made by sign-up can't sign in until an admin approves it | `yes`/`no` (as `query-log`) | no |
+| `listed-spaces` | `no`: no space is shown to anyone who isn't in it, one its owners marked listed too, and Manage… offers no Listed (A listed space, below; the Admin page's Wiki tab) | `yes`/`no` (as `query-log`); a value that is neither is the file's error, and leaves it off | yes |
 
 ### The notice
 
@@ -1530,7 +1531,8 @@ members = @family:writes, bob:writes, anna:owns
 | `members` | who is in it and as what | entries, commas between them; none: no one |
 | `title` | what it is called | a line; its name when unset |
 | `ended` | the space is ended: kept, closed, read by its members as its list stands, its name taken for good (A space ended, below) | `yes`/`no` |
-| `archived`, `listed` | kept, not acted on yet | `yes`/`no` |
+| `listed` | its name, title and owners are shown to every user (A listed space, below); never the main space's | `yes`/`no`; none: no |
+| `archived` | kept, not acted on yet | `yes`/`no` |
 
 | Entry | Takes in |
 |-------|----------|
@@ -1592,6 +1594,7 @@ A user called `everyone` or `admins` from before those names were kept is never 
 | **Make the space** | whoever may write: no viewer, visitor, connection that only reads, or wiki without users | a name, a title (its name when empty) and the other entries, each with its role chosen as under Manage…; its maker's entry owns. Writes the file only, then goes to `/groups/<name>?made`, whose first visit makes the home |
 | **Manage…**: Members | its owners; an admin, who manages every space without being in it | the list, a row per entry with its role chosen (reads, writes, owns; `everyone` is never offered owns), × to take it out, and a box to add one with its role (`js/rolepick.js`, which writes the field the form sends as before, `bob:reads, @family:writes`, so the server judges it; without JavaScript the field is text, the roles typed after a colon, `:writes` the default); each entry a user or group there is, `everyone` or `admins`; one entry always owns |
 | **Manage…**: Title | the same | what the screen calls it; the name stays |
+| **Manage…**: Listed | its owners alone, not an admin outside it; not of the main space; while `listed-spaces` isn't `no` | marks it listed, or not (`POST /spaces/<name>/listed`, `SpaceListedOp`; A listed space, below) |
 | **Manage…**: Remove | the same, not of the main space | asks what becomes of its pages, then ends it (A space ended, below) |
 | **Manage…**: Changes to its member list | whoever is in it, and who manages it (a member who doesn't own has Manage… for this alone) | the latest 20 lines of `.zone/spaces.log` of that space, newest first: when, by whom ("Zonewiki" for Zonewiki or the host), the entries added, taken out and changed, the title it was given (`SpacesChanges`, the log read once for all the spaces the page lists); and who came into it and left it by a change of the settings elsewhere, to a group it names (also by way of a group of groups) or to who is an admin where it names `admins`, with who made it (`logPeopleMoved`, from `saveConfig`); so an admin who lets themselves in, and out again, directly or through a group, is seen to. Nobody else reads them, an ended space's nobody |
 | **Leave…** | whoever the list names by their name, but its last owning entry | takes their entry out; who is in it through a group, `everyone` or `admins` leaves that |
@@ -1601,6 +1604,15 @@ Every one of these is a write, asked with the space's place: a viewer who owns, 
 **A change of the list that takes the space from anyone, or shows it to anyone new, is asked first** (`AskError`): "bob will no longer see Recipes: its pages, lists and history", or who will see it, people by name and more than eight by their number; the yes is a digest of the list in the space's file, the new one and the people the question is of (`SpaceMembersYes`), checked under the file's lock the write is made under, so a yes to one list is none to another, nor to the same one once another owner changed the list or a group it names changed meanwhile. **A role lowered to reads, or raised from it, is asked too**, said after who gains and loses the space, by the people it comes to (through a group, `everyone` or `admins` as well): "bob will read Recipes but no longer change it", "carol will change Recipes, not only read it" (`membersAsk`, `roleChanges`); who only reads counts among who gains and loses the space, and a viewer, who changes nothing anyway, is never said to be lowered or raised. A role changed between writes and owns asks nothing. The command line (`zonewiki space members`) asks nothing: it is the host's.
 A space keeps an owner: a list without an entry that owns is refused, and so is a leave by the last owning entry.
 To anyone who isn't in a space and isn't an admin it isn't there: every refusal about it is a 404, as for one that doesn't exist, and a message after a change names a space only to who is in it or manages it (Leave… and Remove come back to Spaces naming none).
+#### A listed space
+
+A space is hidden from whoever isn't in it, its name too, unless its owners mark it **Listed** under Manage… (`listed = yes` in its file; a line of `.zone/spaces.log`, which Changes shows as "listed it", "stopped listing it").
+Then every signed-in user who isn't in it, but an admin, who sees it under Other spaces as every space, finds it on Spaces under **Listed spaces**: its title, its name where the two differ, and its owners, the users its owning entries take in (`ListedSpaces`), and nothing else: no member, no count, no page, no date, no link into it.
+Everywhere else it stays as hidden as any space they aren't in: the space switcher, search and its Where, the page list, folders, the task app, Share… and moves, the mark, refusals, every MCP tool, Changes and History; and in sharing mode no space is listed.
+Who owns it is asked as a write is (`OwnsSpace`): under the settings in effect and a change waiting too, so an owner lowered lists nothing from the change on; a member who doesn't own, one who reads and an admin outside it are refused (403), anyone else as for a space that isn't (404); the main space is never listed (400), whatever its file says.
+An ended space and one whose file can't be read are listed to no one.
+An admin turns listing off for the wiki on the Admin page's Wiki tab (`listed-spaces = no`, `POST /admin/wiki/listed-spaces`): no space is shown to who isn't in it, one already marked listed too, Manage… offers no Listed and its write is refused (400); it holds at once, under the settings in effect and a change waiting (`ListingOn`).
+
 An admin also sees **Other spaces**: every space there is but the ended ones, with its member list, how many pages it holds, whether it is without an owner (no entry that owns takes in anyone who may change things), the entries that name no one or can't be read; and the folders in `spaces/` that are no space (`FoldersNoSpace`), with how the host gives one a file (`zonewiki space add NAME --existing-folder`, below; no route does). No link leads them into the pages of a space they aren't in.
 
 #### A space's name

@@ -3,14 +3,15 @@
 // Settings beside Groups. A user sees the spaces they are in, each with
 // its member list as written and the people it comes to and their role,
 // makes a space, manages one they own (its list, its title, Remove) and
-// leaves one their name is in, and finds the ended spaces they were in
+// leaves one their name is in, marks one they own listed, and finds the ended spaces they were in
 // under Ended, with their history, and brings back one they own; an admin besides sees and manages every
 // space there is, and is told of those without an owner, the folders in
 // spaces/ that are no space and the entries that name no one, and is led
 // into the pages of none. Each form is a route that asks an operation of
 // spaceops.go and says what it did, why it refused, or what it asks first.
 // A space's name is shown to no one who isn't in it but an admin: not in
-// a choice, a message or a redirect.
+// a choice, a message or a redirect; a listed one's name, title and owners
+// alone, under Listed spaces.
 
 package web
 
@@ -28,6 +29,7 @@ func (sv *Server) spacesRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /spaces", sv.newSpaceRoute)
 	mux.HandleFunc("POST /spaces/{space}/members", sv.spaceMembersRoute)
 	mux.HandleFunc("POST /spaces/{space}/title", sv.spaceTitleRoute)
+	mux.HandleFunc("POST /spaces/{space}/listed", sv.spaceListedRoute)
 	mux.HandleFunc("POST /spaces/{space}/leave", sv.spaceLeaveRoute)
 	mux.HandleFunc("POST /spaces/{space}/end", sv.writesPages(sv.spaceEndRoute))
 	mux.HandleFunc("POST /spaces/{space}/restore", sv.spaceRestoreRoute)
@@ -37,9 +39,11 @@ func (sv *Server) spacesRoutes(mux *http.ServeMux) {
 type spacesView struct {
 	view
 	BreadcrumbHTML template.HTML
-	Spaces         []spaceRow // the spaces the user is in
-	Others         []spaceRow // an admin's: every other space there is, but the ended ones
-	Ended          []spaceRow // the ended spaces the user is in, an admin's every one: Ended
+	Spaces         []spaceRow         // the spaces the user is in
+	Others         []spaceRow         // an admin's: every other space there is, but the ended ones
+	Ended          []spaceRow         // the ended spaces the user is in, an admin's every one: Ended
+	Listed         []wiki.ListedSpace // the listed spaces the user isn't in (ListedSpaces)
+	Listing        bool               // the wiki lists spaces: Manage… offers Listed (ListingOn)
 	Admin          bool
 	MayMake        bool     // the form that makes a space
 	NoSpace        []string // an admin's: folders in spaces/ that are no space
@@ -104,6 +108,11 @@ func (sv *Server) spacesDone(r *http.Request) string {
 		return "Saved who is in " + sp.Title + ". It holds at their next request."
 	case "title":
 		return "The space is called " + sp.Title + " now."
+	case "listed":
+		if sp.Listed {
+			return "Listed " + sp.Title + ": every user sees its name, title and owners on Spaces."
+		}
+		return sp.Title + " isn't listed now: only who is in it sees it."
 	case "restored":
 		return "Restored the space " + sp.Title + ". Its pages are in its Deleted Pages, to restore from there."
 	}
@@ -115,7 +124,7 @@ func (sv *Server) showSpaces(w http.ResponseWriter, r *http.Request, status int,
 	user, rq := userOf(r), sv.newReq(r)
 	admin := sv.wk.Settings().IsAdmin(user.Name)
 	v := &spacesView{BreadcrumbHTML: sv.breadcrumb(rq, []wiki.Crumb{{Label: "Spaces", Href: ""}}, "/spaces", true, "Spaces", ""),
-		MayMake: sv.wk.MayMakeSpace(user), Admin: admin, Done: done, Error: refused, Ask: ask,
+		MayMake: sv.wk.MayMakeSpace(user), Admin: admin, Listed: sv.wk.ListedSpaces(rq), Listing: sv.wk.ListingOn(), Done: done, Error: refused, Ask: ask,
 		NewName: r.PostFormValue("name"), NewTitle: r.PostFormValue("title"), NewMembers: r.PostFormValue("members")}
 	if r.URL.Path != "/spaces" || r.Method != http.MethodPost {
 		v.NewName, v.NewTitle, v.NewMembers = "", "", ""
@@ -266,6 +275,20 @@ func (sv *Server) spaceTitleRoute(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	http.Redirect(w, r, "/spaces?done=title&space="+url.QueryEscape(name), http.StatusSeeOther)
+}
+
+// spaceListedRoute: POST /spaces/{space}/listed: the space listed, or
+// not (listed=yes, no; SpaceListedOp).
+func (sv *Server) spaceListedRoute(w http.ResponseWriter, r *http.Request) {
+	if sv.noGroupsHere(w, r) {
+		return
+	}
+	name := r.PathValue("space")
+	if err := sv.wk.SpaceListedOp(userOf(r), name, r.PostFormValue("listed") == "yes"); err != nil {
+		sv.spaceAnswer(w, r, err, nil)
+		return
+	}
+	http.Redirect(w, r, "/spaces?done=listed&space="+url.QueryEscape(name), http.StatusSeeOther)
 }
 
 // spaceLeaveRoute: POST /spaces/{space}/leave: whoever asks takes their

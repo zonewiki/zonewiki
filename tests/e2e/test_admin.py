@@ -218,7 +218,7 @@ def test_the_wiki_tab_takes_this_browsers_timezone(new_page, wiki, monkeypatch):
     mine.click()
     expect(field).to_have_value("Pacific/Auckland")
     expect(mine).to_be_hidden()
-    page.get_by_role("button", name="Save").click()
+    page.locator(".timezone-form").get_by_role("button", name="Save").click()
     expect(page.get_by_role("status")).to_have_text("The wiki's timezone is Pacific/Auckland now.")
     expect(page.locator(".wiki-time")).to_contain_text("(Pacific/Auckland)")
     expect(page.locator("[data-browser-zone]")).to_be_hidden()

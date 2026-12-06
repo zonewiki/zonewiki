@@ -155,6 +155,14 @@ A space always keeps an owner: name another before you take out the last one.
 Admins manage every space, also those they aren't in, without seeing their pages.
 Under **Manage…** everyone in the space, owner or not, also sees the latest changes to its member list: when, who made them, and who was added, taken out or given another role, so an admin who adds themselves is seen to.
 
+### Listing a space
+
+A space is hidden from everyone who isn't in it, its name too.
+So that a space for a topic can be found before a second one is made, its owners can tick **Listed** under **Manage…** and click **Save**: every user then sees its title, its name and its owners on **Settings › Spaces**, under **Listed spaces**, and nothing in it.
+Its pages, lists and history stay closed, and it shows up nowhere else.
+To be let in, ask one of its owners.
+An admin can turn listing off for the whole wiki (below).
+
 ### Leaving a space
 
 If the member list names you, **Leave…** takes you out, unless you are its last owner.
@@ -315,6 +323,11 @@ It decides when the wiki's day begins for everyone: what counts as due today in 
 
 Type a name such as `Europe/Vienna` or pick one from the list, or click **Use this browser's** to take the one you are in, then **Save**.
 The page shows what time it is in the wiki, so you see at once whether it is right.
+
+### Listed spaces
+
+The **Wiki** tab also has **Owners may list a space**, on unless you turn it off.
+Off, no space is shown to anyone who isn't in it, even one its owners listed, and **Manage…** no longer offers **Listed**; on again, the spaces listed before are listed again.
 Save the field empty to go back to the server's time.
 The full rules are in [The wiki's timezone](../spec/users.md#the-wikis-timezone).
 

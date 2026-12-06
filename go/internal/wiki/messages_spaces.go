@@ -25,14 +25,17 @@ const (
 // Making a space and its member list (spaceops.go: MakeSpaceOp,
 // CheckSpaceEntries, SpaceMembersOp).
 const (
-	msgSpaceNameTaken  message = "The name %s is taken: a space has it or had it, or pages were kept under it. Choose another."
-	msgSpaceNoOne      message = "%s names no user or group of this wiki."
-	msgSpaceNoEntries  message = "\"%s\" isn't an entry: a user's name, @group, everyone or admins, with :reads, :writes or :owns (everyone never owns)."
-	msgSpaceOwnersOnly message = "Only the owners of %s, and an admin, change who is in it, its title, or remove it."
-	msgSpaceKeepsOwner message = "A space keeps an owner: name another entry that owns it before you take the last one out or lower it."
-	msgSpaceTakesFrom  message = "%s will no longer see %s: its pages, lists and history."
-	msgSpaceShowsTo    message = "%s will see %s, its pages, lists and history, also what was written before."
-	msgSpaceTakesShows message = "%s will no longer see %s, and %s will see it, its history too."
+	msgSpaceNameTaken    message = "The name %s is taken: a space has it or had it, or pages were kept under it. Choose another."
+	msgSpaceNoOne        message = "%s names no user or group of this wiki."
+	msgSpaceNoEntries    message = "\"%s\" isn't an entry: a user's name, @group, everyone or admins, with :reads, :writes or :owns (everyone never owns)."
+	msgSpaceListedOwners message = "Only the owners of %s mark it listed."
+	msgSpaceListedMain   message = "The main space isn't listed: who is in it is what its member list says."
+	msgSpaceListingOff   message = "An admin has turned listed spaces off: no space is shown to anyone who isn't in it."
+	msgSpaceOwnersOnly   message = "Only the owners of %s, and an admin, change who is in it, its title, or remove it."
+	msgSpaceKeepsOwner   message = "A space keeps an owner: name another entry that owns it before you take the last one out or lower it."
+	msgSpaceTakesFrom    message = "%s will no longer see %s: its pages, lists and history."
+	msgSpaceShowsTo      message = "%s will see %s, its pages, lists and history, also what was written before."
+	msgSpaceTakesShows   message = "%s will no longer see %s, and %s will see it, its history too."
 
 	// The main space's, which say how many pages go dark for who loses it
 	// (pagesSaid), and how many more the wiki's guide pulls in, which every

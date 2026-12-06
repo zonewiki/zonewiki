@@ -149,9 +149,10 @@ What a user sees, the report and the waiting folder are in Importing pages in `d
 | Method | Path                  | Description                                     |
 |--------|-----------------------|-------------------------------------------------|
 | GET    | `/private`            | With users: your private home `spaces/~/<you>/index` (made on the first visit); 404 without users |
-| GET    | `/spaces`             | Your spaces, the main one first; the form that makes one, Manage… and Leave…; for an admin every space, the folders in `spaces/` that are no space (Making and managing a space in `docs/spec/users.md`); 404 without users |
+| GET    | `/spaces`             | Your spaces, the main one first; the listed spaces you aren't in, by name, title and owners; the form that makes one, Manage… and Leave…; for an admin every space, the folders in `spaces/` that are no space (Making and managing a space in `docs/spec/users.md`); 404 without users |
 | POST   | `/spaces`             | Make a space (name, title, members); a taken name is throttled |
 | POST   | `/spaces/{space}/members`, `/title`, `/leave`, `/end`, `/restore` | Its member list (asked first where it takes it from or shows it to anyone), its title, leaving it, ending it (asked first), bringing an ended one back (asked first) |
+| POST   | `/spaces/{space}/listed` | Marks it listed (`listed=yes`) or not, by its owners alone, while `listed-spaces` isn't `no` (A listed space in `docs/spec/users.md`) |
 | GET    | `/groups`             | Your groups: those you are in and those you own, with who is in each; the form that makes one, and Manage… for those you own; more for an admin (below); 404 without users |
 | POST   | `/groups`             | Makes a group (`name`, `people`): you are in it and own it; refused for a name that is taken, 403 for a viewer |
 | POST   | `/groups/includes`    | What a group includes (`group`, `includes`: groups there are; a new `group` makes a group of groups); admins only, 404 for anyone else |
@@ -184,8 +185,9 @@ To anyone else such a link says nothing, not even that there is such a group (`g
 | GET    | `/usage`              | Usage: how much the wiki is used, as counts a day, for admins (without users, whoever is let in); 404 for anyone else (Usage in `docs/spec/users.md`) |
 | GET    | `/admin`, `/admin/users` | The admin page, for admins (Managing users in `docs/spec/users.md`): `/admin` opens its first tab, Users; 404 for everyone else |
 | POST   | `/admin/users/<name>/role`, `/groups`, `/disable`, `/enable`, `/remove`, `/reset`, `/revoke`; `/admin/users/invite` | The Users tab's changes, admins only (404 for anyone else) |
-| GET    | `/admin/wiki` | The admin page's Wiki tab: the wiki's timezone, and what time it is there (The wiki's timezone in `docs/spec/users.md`); 404 for everyone but admins |
+| GET    | `/admin/wiki` | The admin page's Wiki tab: the wiki's timezone, and what time it is there (The wiki's timezone in `docs/spec/users.md`), and whether owners may list a space (A listed space there); 404 for everyone but admins |
 | POST   | `/admin/wiki/timezone` | Sets it (`timezone`: a name as `Europe/Vienna`; empty: the server's again); a name that is no timezone is a 400 and the page again |
+| POST   | `/admin/wiki/listed-spaces` | Whether owners may list a space (`listed=yes`: on, the default, which unsets `listed-spaces`; without it `listed-spaces = no`) |
 | POST   | `/admin/users/<name>/email` | An admin sets a user's mail address (`email`; empty: none), not confirmed until its owner did (Mail addresses in `docs/spec/users.md`) |
 
 `/setup`'s form has `username` (empty for a password without users), `password` and `again`; a form that won't do is 400.

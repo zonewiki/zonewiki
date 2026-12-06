@@ -2,8 +2,8 @@
 // and managing a space): the operations the Spaces page (/spaces, spacesweb.go) and the
 // command zonewiki space ask, each with the place it changes. Whoever may
 // write makes a space and owns it; its owners, and an admin who isn't in
-// it, change its member list and title and end it; whoever its list names
-// leaves it. Every one of these is a write, so a viewer who owns, or a
+// it, change its member list and title and end it; its owners alone mark
+// it listed (SpaceListedOp); whoever its list names leaves it. Every one of these is a write, so a viewer who owns, or a
 // connection that only reads, changes nothing. A space keeps an owner: no
 // change leaves its list without an entry that owns. A change that takes
 // the space from anyone, or shows it to anyone new, is asked first
@@ -505,6 +505,61 @@ func (wk *Wiki) SpaceTitleOp(user Asker, name, title string) error {
 		return err
 	}
 	return wk.SetSpaceTitle(user.Name, name, title)
+}
+
+// OwnsSpace: user is one of the owners of the made space name (OwnedBy),
+// under the settings in effect and a change waiting too (underBoth), and
+// it isn't ended: who marks it listed. An admin outside it doesn't.
+func (wk *Wiki) OwnsSpace(user Asker, name string) bool {
+	p, ok := managedPlace(name)
+	sp, there := wk.spaceOf(name)
+	if !ok || !there || sp.Ended || name == mainSpaceFile {
+		return false
+	}
+	return wk.underBoth(user, func(u Asker) bool {
+		list, _ := p.membersIn(wk.settingsOf(u))
+		return !list.closed && p.OwnedBy(wk, u)
+	})
+}
+
+// ListingOn: the wiki shows listed spaces to who isn't in them
+// (listed-spaces), under the settings in effect and the newest: an
+// admin's off holds at once.
+func (wk *Wiki) ListingOn() bool {
+	now, latest := wk.Settings(), wk.LatestSettings()
+	return now != nil && latest != nil && now.ListedSpaces && latest.ListedSpaces
+}
+
+// SpaceListedOp marks the space name listed, or not, for user, one of its
+// owners (OwnsSpace), while the wiki lists spaces (ListingOn). To anyone
+// else it is refused as managing it is (spaceToManage), and to an admin
+// outside it as for owners only.
+func (wk *Wiki) SpaceListedOp(user Asker, name string, listed bool) error {
+	sp, _, err := wk.spaceToManage(user, name)
+	switch {
+	case err != nil:
+		return err
+	case name == mainSpaceFile:
+		return Refuse(msgSpaceListedMain)
+	case !wk.OwnsSpace(user, name):
+		return RefuseAs(RefusedReadOnly, msgSpaceListedOwners, sp.Title)
+	case !wk.ListingOn():
+		return Refuse(msgSpaceListingOff)
+	}
+	var refused error
+	err = wk.changeSpaceFile(user.Name, name, func(f *settingsfile.File, was Space, line *spaceLogLine) {
+		if _, there := f.Top["members"]; was.Ended || !there { // ended, or gone, meanwhile
+			refused = ErrNotFound
+			return
+		}
+		if listed {
+			f.Set("", "listed", "yes")
+		} else {
+			f.Unset("", "listed")
+		}
+		line.Listed = &listed
+	})
+	return errOr(refused, err)
 }
 
 // editSpaceMembers changes the member list of the space name as change

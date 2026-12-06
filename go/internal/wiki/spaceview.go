@@ -6,7 +6,8 @@
 // spaces/ that are no space, and the entries that name no one or can't be
 // read; and under Manage… the changes to a space's member list, to who is
 // in it or manages it. No space is shown to anyone who isn't in it but an
-// admin, its name neither.
+// admin, its name neither, but a listed one's name, title and owners
+// (ListedSpaces).
 
 package wiki
 
@@ -30,6 +31,7 @@ type SpaceShown struct {
 	Writes  bool     // they change what is in it (Place.Writes): not who reads it alone, nor a viewer
 	In      bool     // the one it is shown to is in it
 	Manages bool     // they change its list and title and end it (ManagesSpace)
+	Lists   bool     // they mark it listed, or not (OwnsSpace)
 	Leaves  bool     // the list names them, and theirs isn't its last owning entry
 	Pages   int      // how many pages its folder holds
 	NoOwner bool     // no entry that owns takes in anyone who may change things
@@ -99,6 +101,34 @@ func (wk *Wiki) adminsSpaces(rq *Req, ended bool) []SpaceShown {
 	return out
 }
 
+// ListedSpace: a listed space as the Spaces page shows it to someone who
+// isn't in it: its name, its title and its owners, nothing else.
+type ListedSpace struct {
+	Name, Title string
+	Owners      []string // the users its owning entries take in, A–Z
+}
+
+// ListedSpaces: the spaces marked listed that rq's user, a user of the
+// wiki and no admin (who sees every space under Other spaces), isn't in,
+// A–Z by name, while the wiki lists spaces (ListingOn); none in sharing
+// mode. Not an ended space, nor one whose file can't be read.
+func (wk *Wiki) ListedSpaces(rq *Req) []ListedSpace {
+	s, user := wk.Settings(), rq.User
+	if rq.Sharing || !wk.ListingOn() || s.Users[user.Name] == nil || s.IsAdmin(user.Name) {
+		return nil
+	}
+	var out []ListedSpace
+	for _, name := range wk.SpaceNames() {
+		sp, ok := wk.Space(name)
+		p, placed := managedPlace(name)
+		if !ok || !placed || !sp.Listed || sp.Ended || sp.Broken != "" || p.Sees(wk, user) {
+			continue
+		}
+		out = append(out, ListedSpace{Name: name, Title: sp.Title, Owners: slices.Clone(wk.placePeople(s, p).owners)})
+	}
+	return out
+}
+
 // spaceShown: the space name (main: the main space), as shown to user,
 // with pages its count of pages (spacePages) and named the names an entry
 // may name (entryNames), both worked out once for all the rows.
@@ -111,7 +141,7 @@ func (wk *Wiki) spaceShown(user Asker, name string, pages map[string]int, named 
 	s := wk.Settings()
 	people := wk.placePeople(s, p)
 	v := SpaceShown{Space: sp, People: slices.Clone(people.in), Owns: p.OwnedBy(wk, user), In: p.Sees(wk, user), Writes: p.Writes(wk, user),
-		Manages: wk.ManagesSpace(user, name), Pages: pages[name], Restores: sp.Ended && wk.RestoresSpace(user, name)}
+		Manages: wk.ManagesSpace(user, name), Lists: wk.OwnsSpace(user, name), Pages: pages[name], Restores: sp.Ended && wk.RestoresSpace(user, name)}
 	for _, e := range sp.Entries {
 		if e.Who != everyoneEntry && e.Who != adminsEntry && !named[e.Who] {
 			v.NoOne = append(v.NoOne, e.Who)
@@ -204,6 +234,7 @@ type SpaceChange struct {
 	By                      string
 	Added, Removed, Changed []string
 	Title                   string
+	Listed                  string // "on" where it was marked listed, "off" where no longer; "" neither
 	CameIn, Left            []string
 }
 
@@ -258,6 +289,9 @@ func (wk *Wiki) SpacesChanges(user Asker, names ...string) map[string][]SpaceCha
 		c.At, _ = time.Parse(time.RFC3339, l.At)
 		if l.Title != nil {
 			c.Title = cmp.Or(*l.Title, l.Space) // none: its name
+		}
+		if l.Listed != nil {
+			c.Listed = map[bool]string{true: "on", false: "off"}[*l.Listed]
 		}
 		if len(got) == spaceChangesShown {
 			got = got[1:]

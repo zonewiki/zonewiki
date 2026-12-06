@@ -337,6 +337,7 @@ EXEMPT = {
     "GET /private",                 # redirects to the caller's own private home (test_users.py)
     # The admin page: admins only, names and roles, no page (test_admin.py)
     "GET /admin/wiki", "POST /admin/wiki/timezone",   # the wiki's timezone, an admin's (test_timezone.py)
+    "POST /admin/wiki/listed-spaces",   # whether owners may list a space, an admin's (test_spaces_listed.py)
     "GET /admin", "GET /admin/users", "POST /admin/users/{name}/role", "POST /admin/users/{name}/groups", "POST /admin/users/{name}/disable", "POST /admin/users/{name}/enable",
     "POST /admin/users/{name}/remove", "POST /admin/users/invite", "POST /admin/users/{name}/reset", "POST /admin/users/{name}/revoke",
     "GET /welcome/{token}", "POST /welcome/{token}",   # a link's own page: sets one password (test_admin.py)
@@ -351,6 +352,7 @@ EXEMPT = {
     # restored, asked as the same (test_spaces_ended.py, its twins there as who wasn't in it)
     "POST /spaces", "POST /spaces/{space}/members", "POST /spaces/{space}/title", "POST /spaces/{space}/leave",
     "POST /spaces/{space}/end", "POST /spaces/{space}/restore",
+    "POST /spaces/{space}/listed",   # a space listed by its owners alone; refused as for no space to who isn't in it (test_spaces_listed.py)
     "GET /assistant", "POST /assistant/token", "POST /assistant/revoke",   # the caller's own MCP token, no page (test_assistant.py)
     "GET /password", "POST /password",   # the caller's own password, no page (test_password.py)
     # the caller's own mail address, no page; an admin's: a user's address (test_email.py)
@@ -585,6 +587,37 @@ class SpacePlace(GroupsPlace):
         return wiki
 
 
+class ListedSpacePlace(SpacePlace):
+    """The same space, listed, with a title of its own: bob and erin see
+    its name, title and owners in Listed spaces on /spaces, dana, an admin,
+    under Other spaces, as for any space; no other answer to them names its
+    title, and its pages, uploads and history are as closed as an unlisted
+    space's (test_spaces_listed.py asks the section itself)."""
+
+    name = "listed"
+    title = "Quokka Den"
+
+    def wiki(self, git_wiki_dir, monkeypatch):
+        wiki = super().wiki(git_wiki_dir, monkeypatch)
+        (wiki / ".zone/spaces/dev").write_text(f"title = {self.title}\nmembers = alice:owns, @crew\nlisted = yes\n")
+        return wiki
+
+    def check_read(self, resp, body, path, kwargs):
+        super().check_read(resp, body, path, kwargs)
+        if path == "/spaces":
+            shown = [part.split("</ul>", 1)[0] for part in body.split('id="')[1:] if part.startswith(("listed-spaces", "others"))]
+            assert any(self.title in part for part in shown), "the listed space, not listed"
+            for part in shown:
+                body = body.replace(part, "")
+        assert self.title not in body and self.title not in unquote(body), "the listed space's title"
+
+    def check_refused(self, resp, method, path):
+        assert self.title not in resp.data.decode(errors="replace"), "the listed space's title"
+
+    def check_answer(self, text):
+        assert self.title not in text, "the listed space's title"
+
+
 class EndedSpacePlace(SpacePlace):
     """The same space ended: its file says ended = yes, its member list as
     it stood (alice owns it, the group crew, carol's, writes in it). Its
@@ -722,10 +755,11 @@ class ConnectionPlace(MainPlace):
 
 USERS_PLACE, GROUPS_PLACE, SPACE_PLACE, ENDED_PLACE = UsersPlace(), GroupsPlace(), SpacePlace(), EndedSpacePlace()
 READER_PLACE = ReaderSpacePlace()
+LISTED_PLACE = ListedSpacePlace()
 MAIN_NARROWED, MAIN_OFF = MainPlace("main-narrowed", M.NARROWED), MainPlace("main-off", M.OFF)
 MAIN_ONLY_CREW = ConnectionPlace("main-conn-crew", M.ONLY_CREW, "alice-crew")
 MAIN_NO_SPACE = ConnectionPlace("main-conn-none", M.NO_SPACE, "alice-none")
-PLACES = [USERS_PLACE, GROUPS_PLACE, SPACE_PLACE, ENDED_PLACE, READER_PLACE, MAIN_NARROWED, MAIN_OFF, MAIN_ONLY_CREW, MAIN_NO_SPACE]
+PLACES = [USERS_PLACE, GROUPS_PLACE, SPACE_PLACE, LISTED_PLACE, ENDED_PLACE, READER_PLACE, MAIN_NARROWED, MAIN_OFF, MAIN_ONLY_CREW, MAIN_NO_SPACE]
 
 
 def test_the_space_is_its_lists_people(client, git_wiki_dir, monkeypatch):

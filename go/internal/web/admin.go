@@ -38,6 +38,7 @@ func (sv *Server) adminRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /admin/users/{name}/revoke", sv.adminOnly(sv.revokeRoute))
 	mux.HandleFunc("GET /admin/wiki", sv.adminOnly(sv.adminWikiPage))
 	mux.HandleFunc("POST /admin/wiki/timezone", sv.adminOnly(sv.timezoneRoute))
+	mux.HandleFunc("POST /admin/wiki/listed-spaces", sv.adminOnly(sv.listedSpacesRoute))
 	mux.HandleFunc("GET /welcome/{token}", sv.welcomeRoute)
 	mux.HandleFunc("POST /welcome/{token}", sv.welcomeRoute)
 }
@@ -330,6 +331,7 @@ type adminWikiView struct {
 	Timezone, Typed, Now, ServerZone string
 	Zones                            []string
 	BreadcrumbHTML                   template.HTML
+	ListedSpaces                     bool // listed-spaces: a space its owners mark listed is shown to every user
 }
 
 // commonZones: what the timezone field offers to pick from; it takes any
@@ -347,6 +349,12 @@ var commonZones = []string{"UTC", "Europe/London", "Europe/Lisbon", "Europe/Dubl
 // adminWikiPage: GET /admin/wiki.
 func (sv *Server) adminWikiPage(w http.ResponseWriter, r *http.Request) {
 	done := ""
+	if r.URL.Query().Get("done") == "listed-spaces" {
+		done = "Spaces their owners mark listed are shown to who isn't in them no longer."
+		if sv.wk.LatestSettings().ListedSpaces {
+			done = "Spaces their owners mark listed are shown to every user now."
+		}
+	}
 	if r.URL.Query().Get("done") == "timezone" {
 		if tz := sv.wk.LatestSettings().Timezone; tz != "" {
 			done = "The wiki's timezone is " + tz + " now."
@@ -364,6 +372,7 @@ func (sv *Server) showAdminWiki(w http.ResponseWriter, r *http.Request, status i
 		loc = s.Zone
 	}
 	v := &adminWikiView{Tabs: adminTabs, Tab: "wiki", Done: done, Error: refused, Timezone: s.Timezone, Typed: typed, Zones: commonZones,
+		ListedSpaces:   s.ListedSpaces,
 		Now:            time.Now().In(loc).Format("Monday 2 January 2006, 15:04"),
 		ServerZone:     time.Now().In(wiki.ServerZone()).Format("UTC-07:00"),
 		BreadcrumbHTML: sv.breadcrumb(sv.newReq(r), []wiki.Crumb{{Label: "Admin", Href: "/admin"}, {Label: "Wiki", Href: ""}}, "", false, "", "")}
@@ -397,4 +406,24 @@ func (sv *Server) timezoneRoute(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	http.Redirect(w, r, "/admin/wiki?done=timezone", http.StatusSeeOther)
+}
+
+// listedSpacesRoute: POST /admin/wiki/listed-spaces: whether a space its
+// owners mark listed is shown to every user (listed-spaces; on, the
+// default, unsets it).
+func (sv *Server) listedSpacesRoute(w http.ResponseWriter, r *http.Request) {
+	on := r.PostFormValue("listed") == "yes"
+	err := sv.wk.ChangeSettings(userOf(r).Name, func(f *settingsfile.File) error {
+		if on {
+			f.Unset("", "listed-spaces")
+		} else {
+			f.Set("", "listed-spaces", "no")
+		}
+		return nil
+	})
+	if err != nil {
+		sv.showAdminWiki(w, r, http.StatusConflict, "", err.Error(), "")
+		return
+	}
+	http.Redirect(w, r, "/admin/wiki?done=listed-spaces", http.StatusSeeOther)
 }
