@@ -161,10 +161,8 @@ func TestAWriteIsDecidedInOneQuestion(t *testing.T) {
 		"internal/wiki/membership.go memberList.roleOf":       1, // the role, for who asks
 		"internal/wiki/membership.go Place.member":            1, // who is no user reads the wiki's guide
 		"internal/wiki/membership.go Place.RestoredBy":        1, // an ended space's owner
-		"internal/wiki/membership.go listPeople":              1, // whom a list would take in
 		"internal/wiki/membership.go peopleMoved":             2, // whom a change of a list takes in and leaves
-		"internal/wiki/membership.go roleChanges":             3, // whom a change of a list lowers to read and raises to write
-		"internal/wiki/membership.go settingsPeople.place":    2, // who writes, as people: whom a place's tasks are given to (writesIn)
+		"internal/wiki/membership.go settingsPeople.listed":   2, // who writes, as people: whom a place's tasks are given to (writesIn), whom a change of a list lowers or raises
 	}
 	s := readSource(t)
 	obj := s.lookup("membership")

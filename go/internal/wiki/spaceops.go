@@ -368,15 +368,14 @@ func (wk *Wiki) guidePulledPages() int {
 // spaceNamedMost: what a yes to it is a yes to (spaceMembersChoice).
 func (wk *Wiki) membersAsk(sp Space, entries []SpaceEntry) (*said, string) {
 	was, after := wk.listPeople(sp.Name, sp.Entries), wk.listPeople(sp.Name, entries)
-	now := SortedKeys(was)
 	var lose, gain []string
-	for _, name := range now {
-		if !after[name].in() {
+	for _, name := range was.in {
+		if !slices.Contains(after.in, name) {
 			lose = append(lose, name)
 		}
 	}
-	for _, name := range SortedKeys(after) {
-		if !slices.Contains(now, name) {
+	for _, name := range after.in {
+		if !slices.Contains(was.in, name) {
 			gain = append(gain, name)
 		}
 	}
@@ -833,7 +832,7 @@ func (wk *Wiki) RestoreSpaceYes(name string) string {
 // and the yes to it: a digest of the question and of the list, so a yes
 // holds no longer once the list or its people are other.
 func (wk *Wiki) restoreAsk(sp Space) (said, string) {
-	ask := msgSpaceRestoreAsk.With(sp.Title, peopleSaid(SortedKeys(wk.listPeople(sp.Name, sp.Entries))))
+	ask := msgSpaceRestoreAsk.With(sp.Title, peopleSaid(wk.listPeople(sp.Name, sp.Entries).in))
 	return ask, QuestionDigest(ask.String() + "\n" + SpaceEntriesText(sp.Entries))
 }
 

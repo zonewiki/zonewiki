@@ -546,35 +546,30 @@ func (p Place) closedTo(wk *Wiki, user Asker) bool {
 // restores none (the caller asks ChangesNothing).
 func (p Place) RestoredBy(wk *Wiki, user Asker) bool { return p.member(wk, user) == asEndedOwner }
 
-// listPeople: the users the space name's list of these entries would
-// take in (the main space's everyone as the main space's), each as member would answer them asked as themselves (roleOf), and
-// as what: for what a change to a list does before it is written (whom it
-// takes the space from, whom it shows it to) and whom an owning entry
-// takes in.
-func (wk *Wiki) listPeople(name string, entries []SpaceEntry) map[string]membership {
-	l := listOf(Space{Name: name, Entries: entries})
-	out := map[string]membership{}
-	usersWhere(wk.Settings(), func(user Asker) bool {
-		m := membershipAs(l.roleOf(wk, user))
-		if m.in() {
-			out[user.Name] = m
-		}
-		return m.in()
-	})
-	return out
+// listPeople: the people the space name's list of these entries would
+// take in (the main space's everyone as the main space's), asked as
+// themselves, those of them it lets write and its owners (as placePeople
+// gives a place's): for what a change to a list does before it is
+// written (whom it takes the space from, whom it shows it to, whom it
+// lowers to read or raises to write: roleChanges) and whom restoring an
+// ended space shows it to.
+func (wk *Wiki) listPeople(name string, entries []SpaceEntry) peopleOf {
+	return wk.Settings().people().listed(listOf(Space{Name: name, Entries: entries}))
 }
 
 // roleChanges: of the people in a space both before (was) and after a
 // change, who wrote in it and will only read it (lowered), and who only
 // read it and will write in it (raised), A–Z; a viewer, who changes
 // nothing whatever the list says, is neither.
-func (wk *Wiki) roleChanges(was, after map[string]membership) (lowered, raised []string) {
+func (wk *Wiki) roleChanges(was, after peopleOf) (lowered, raised []string) {
 	s := wk.Settings()
-	for _, name := range SortedKeys(was) {
-		m := after[name]
+	for _, name := range was.in {
+		_, stays := slices.BinarySearch(after.in, name)
+		_, wrote := slices.BinarySearch(was.writers, name)
+		_, writes := slices.BinarySearch(after.writers, name)
 		switch {
-		case !m.in() || m.writes() == was[name].writes() || s.IsViewer(wk, name):
-		case m.writes():
+		case !stays || wrote == writes || s.IsViewer(wk, name):
+		case writes:
 			raised = append(raised, name)
 		default:
 			lowered = append(lowered, name)
@@ -854,15 +849,7 @@ func (f *settingsPeople) place(p Place, list memberList) peopleOf {
 	if ok {
 		return got
 	}
-	got.in = f.where(func(name string) bool { return list.userIn(f.of, name) })
-	for _, name := range got.in {
-		if membershipAs(list.roleIn(f.of, name)).writes() {
-			got.writers = append(got.writers, name)
-		}
-		if list.membershipIn(f.of, name, false).owns() {
-			got.owners = append(got.owners, name)
-		}
-	}
+	got = f.listed(list)
 	if !f.kept(p) {
 		return got
 	}
@@ -872,6 +859,23 @@ func (f *settingsPeople) place(p Place, list memberList) peopleOf {
 		return kept
 	}
 	f.places[p] = got
+	return got
+}
+
+// listed: the people a member list takes in (the users who can sign in,
+// asked as themselves: userIn), those of them its roles let write and
+// those it takes in as owners, A–Z, worked out on every call: a place's
+// (place, which keeps them) or a list not written yet (listPeople).
+func (f *settingsPeople) listed(list memberList) (got peopleOf) {
+	got.in = f.where(func(name string) bool { return list.userIn(f.of, name) })
+	for _, name := range got.in {
+		if membershipAs(list.roleIn(f.of, name)).writes() {
+			got.writers = append(got.writers, name)
+		}
+		if list.membershipIn(f.of, name, false).owns() {
+			got.owners = append(got.owners, name)
+		}
+	}
 	return got
 }
 
