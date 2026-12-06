@@ -790,6 +790,11 @@ class TestNewsCases:
         assert run_core(f"TasksCore.newsFor({json.dumps(task)}, 'anna', '', {people % repr('anna')})") is None
         # Back among who writes there (carl alone reads), it is hers as before.
         assert run_core(f"TasksCore.newsFor({json.dumps(task)}, 'anna', '', {people % repr('carl')})")["kind"] == "given"
+        # is:updated finds it as Updates shows it: not while it is no one's.
+        people = "{me: 'anna', listSince: () => '', users: new Set(['anna', 'bob']), writers: {main: {readers: true, names: [%s]}}}"
+        updated = "TasksCore.matchesFilter(%s, TasksCore.parseFilter('is:updated', %s))"
+        assert run_core(updated % (json.dumps(task), people % repr("anna"))) is False
+        assert run_core(updated % (json.dumps(task), people % repr("carl"))) is True
 
     def test_all_of_a_tasks_news_in_words(self):
         """newsAll and newsText: everything since the user last looked, the

@@ -444,7 +444,7 @@ function importanceWord(w) {
 
 function matchesFilter(t, f) {
   if (f.importance && (t.importance || '') !== f.importance) return false;
-  if (f.updated && !newsFor(t, f.people?.me, f.people?.listSince?.(t))) return false;
+  if (f.updated && !newsFor(t, f.people?.me, f.people?.listSince?.(t), f.people)) return false;
   if (f.following && !(f.people?.me && ((t.followers || []).includes(f.people.me) || f.people.listSince?.(t)))) return false;
   if (f.text && !(t.title || '').toLowerCase().includes(f.text) &&
       !(t.description || '').toLowerCase().includes(f.text)) return false;
