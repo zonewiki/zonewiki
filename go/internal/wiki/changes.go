@@ -714,7 +714,7 @@ func (wk *Wiki) UndoOffers(user Asker, listed []LogEntry, ct ChangedTasks) map[s
 	latest := wk.LatestCommits(undoWindow)
 	runs := map[string][]LogEntry{} // who and through what → their run of work being read
 	finish := func(key string) {
-		if run := runs[key]; len(run) > 1 && wk.undoneTogether(run, latest) {
+		if run := runs[key]; len(run) > 1 && wk.undoneTogether(run, latest) && wk.putsTasksBack(user, run, ct) {
 			o := offers[run[0].Sha]
 			for _, e := range run {
 				o.Session = append(o.Session, e.Sha)
@@ -733,7 +733,7 @@ func (wk *Wiki) UndoOffers(user Asker, listed []LogEntry, ct ChangedTasks) map[s
 		if !wk.undoable(user, listed[i], latest, ct) {
 			continue
 		}
-		if wk.undoneTogether([]LogEntry{e}, latest) {
+		if wk.undoneTogether([]LogEntry{e}, latest) && wk.putsTasksBack(user, []LogEntry{e}, ct) {
 			offers[e.Sha] = UndoOffer{Undo: e.Sha}
 		}
 		if !e.ByAssistant() {
@@ -762,6 +762,48 @@ func (wk *Wiki) undoable(user Asker, e LogEntry, latest recentCommits, ct Change
 	}
 	for _, id := range e.Tasks {
 		if ct.seen[id] == nil && !ct.gone[id] {
+			return false
+		}
+	}
+	return true
+}
+
+// putsTasksBack: user may put back each task the commits of run changed,
+// as their undo asks it (taskUndoPlan, mayUndoTask, with each task as
+// the last of them left it), so that Changes offers no undo that is
+// refused whatever happened since. Asked only where their task files lie
+// in more than one place (a move between spaces): reading the history
+// for every commit listed would cost the list a git show per task file,
+// and within one place the general refusals (undoable) are what the
+// list asks. A history that can't be read offers nothing.
+func (wk *Wiki) putsTasksBack(user Asker, run []LogEntry, ct ChangedTasks) bool {
+	files := map[string][]FileChange{}
+	var shas []string
+	places := map[Place]bool{}
+	for _, e := range run {
+		for _, c := range e.all() {
+			if owner, isTasks := wk.TaskFiles.FileOwner(c.Path); isTasks {
+				places[wk.OwnerPlace(owner)] = true
+				files[e.Sha] = append(files[e.Sha], c)
+			}
+		}
+		if files[e.Sha] != nil {
+			shas = append(shas, e.Sha)
+		}
+	}
+	if len(places) < 2 {
+		return true
+	}
+	plan, err := wk.taskUndoPlan(shas, files)
+	if err != nil {
+		return false
+	}
+	lists := ct.lists
+	if lists == nil {
+		lists = wk.TaskLists(user)
+	}
+	for _, u := range plan {
+		if wk.mayUndoTask(user, u, u.left, lists) != nil {
 			return false
 		}
 	}

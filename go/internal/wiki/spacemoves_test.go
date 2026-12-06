@@ -307,6 +307,13 @@ func TestAnUndoMovesNoTaskBetweenSpaces(t *testing.T) {
 	if err := moveTask(wk, "alice", task.ID, "dev/devboard", yes); err != nil {
 		t.Fatal(err)
 	}
+	offered := func(sha string) bool {
+		entries := wk.WikiChanges(AsUser("alice"), ChangesOf{}, 50)
+		return wk.UndoOffers(AsUser("alice"), entries, wk.TasksOfChanges(AsUser("alice"), entries, false))[sha].Undo != ""
+	}
+	if offered(headSHA(t, wk)) {
+		t.Error("Changes offers to undo the move, which is refused")
+	}
 	if _, err := wk.UndoChangesOp(AsUser("alice"), []string{headSHA(t, wk)}, "", nil); err == nil || !strings.Contains(err.Error(), "another space") {
 		t.Errorf("the move undone: %v", err)
 	}
@@ -323,6 +330,9 @@ func TestAnUndoMovesNoTaskBetweenSpaces(t *testing.T) {
 	edit := headSHA(t, wk)
 	if err := moveTask(wk, "alice", task.ID, "board", confirmOf(t, moveTask(wk, "alice", task.ID, "board", ""), "board")); err != nil {
 		t.Fatal(err)
+	}
+	if offered(headSHA(t, wk)) {
+		t.Error("Changes offers to undo the move back, which is refused")
 	}
 	for _, shas := range [][]string{{headSHA(t, wk)}, {edit, headSHA(t, wk)}} {
 		if _, err := wk.UndoChangesOp(AsUser("alice"), shas, "", nil); err == nil || !strings.Contains(err.Error(), "another space") {
