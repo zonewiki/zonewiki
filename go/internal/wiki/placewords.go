@@ -429,6 +429,15 @@ func PlaceName(p Place) string {
 	return ""
 }
 
+// SpaceKey: the name of the made space p, by which a browser remembers
+// it opened it last (the order of the Spaces menu); "" for any other place.
+func SpaceKey(p Place) string {
+	if p.Kind == OfSpace {
+		return p.Name
+	}
+	return ""
+}
+
 // placeIcon: the sign of a place that isn't everyone's, as a page, a task
 // or a search result carries it: 🔒 a user's own, 👥 a group's; "" for any
 // other.

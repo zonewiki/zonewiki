@@ -928,6 +928,8 @@ def test_the_spaces_menu_lists_the_spaces_opened_last_first(client, wiki):
     assert client.get_cookie(RECENT).value == "dev.hiring"
     client.get("/page/plans", headers=HOST)                                              # a shared page: no change
     assert client.get_cookie(RECENT).value == "dev.hiring"
+    assert client.get("/folder/spaces/hiring", headers=HOST).status_code == 200           # a folder of hiring
+    assert client.get_cookie(RECENT).value == "hiring.dev"
     # At most eight names: the oldest goes.
     client.set_cookie(RECENT, ".".join(f"s{i}" for i in range(8)))
     _spaces(wiki, **{f"s{i}": "members = alice:writes\n" for i in range(8)})

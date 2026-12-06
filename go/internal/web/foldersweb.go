@@ -48,6 +48,7 @@ func (sv *Server) folderPage(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
+	sv.rememberSpace(w, r, rq.Who(), sv.wk.PlaceOf(folder+"/x")) // the place of what is in it, as PlaceAt asks
 	v := &folderView{Folder: folder, ByEdit: byEdit}
 	for _, p := range list.Pages {
 		v.Pages = append(v.Pages, folderPageRow{p.Slug, p.Title, p.Summary, sv.wk.FmtDate(p.Edited)})

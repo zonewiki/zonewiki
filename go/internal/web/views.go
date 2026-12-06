@@ -247,9 +247,14 @@ func byRecent(spaces, recent []string) []string {
 	return out
 }
 
-// rememberSpace: the user opened a page of the made space; it goes first
-// in the cookie, which keeps only the spaces they see.
-func (sv *Server) rememberSpace(w http.ResponseWriter, r *http.Request, user wiki.Asker, space string) {
+// rememberSpace: the user opened a page or a folder of the place at; if
+// that is a made space, it goes first in the cookie, which keeps only the
+// spaces they see, for the menus of the pages after this one.
+func (sv *Server) rememberSpace(w http.ResponseWriter, r *http.Request, user wiki.Asker, at wiki.Place) {
+	space := wiki.SpaceKey(at)
+	if space == "" {
+		return
+	}
 	old := ""
 	if c, err := r.Cookie(recentSpacesCookie); err == nil {
 		old = c.Value
