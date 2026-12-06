@@ -1070,8 +1070,16 @@ func (wk *Wiki) settingsFailed(err error) {
 }
 
 // applySettings: what changes with the settings beyond reading them: the
-// git remote, the noshare cache.
+// git remote, the noshare cache, the links of who is no admin, and the
+// connections of who is no user any more, however they went (the admin
+// page ends them too, at once): else one came alive again for a user later
+// made under that name.
 func (wk *Wiki) applySettings(old, s *Settings) {
+	for name := range old.Users {
+		if s.Users[name] == nil {
+			wk.RevokeGrantsOf(name)
+		}
+	}
 	if s.GitRemote != old.GitRemote {
 		wk.setGitRemote()
 	}

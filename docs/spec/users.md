@@ -408,6 +408,8 @@ else when the last one ends (`EndRequest` takes it under the lock `BeginRequest`
 until then requests go on with the settings before, so nothing waits for the change, and a newer change replaces one still waiting.
 So a request sees one set of settings from its session check to its answer: else one whose session was checked against the users before the change could be judged by the ones after (a switch from users to a password makes `private/` an ordinary folder, for a user who no longer has a login).
 A request still running after 10 s (`DrainWait`: a slow download) doesn't hold the change up longer; the log says so.
+A request answers from the set it began with, but what a welcome link, a sign-up or an OAuth token call writes is judged again as it is written: a welcome link against the settings file and the links (still there, its maker still an admin: `linkOpens`), a sign-up besides that sign-up is still on and with the role and approval the file has now, and an OAuth connection against the newest settings under the connections' lock (`NewGrant`, `RefreshGrant`), so a removal that ends the user's connections after it ends this one too; a form held open as long as its sender likes changes nothing that was taken back meanwhile.
+A user who is no longer in the settings, however they went (the admin page, the file edited by hand), loses their connections as the change takes effect (`applySettings`), so none comes alive again for a user later made under that name.
 
 ## Roles
 
