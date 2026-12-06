@@ -175,7 +175,7 @@ func TestAnOldLimitDropsAGroupNameNoSpaceHas(t *testing.T) {
 					t.Errorf("%s: not let in after the write", client)
 				}
 			}
-			if _, _, err := wk.NewGrant("alice", "New", HashToken("c"), "example.org", Less{}); err != nil {
+			if _, _, err := wk.NewGrant("alice", "New", HashToken("c"), "example.org", Less{}, func(string) bool { return true }); err != nil {
 				t.Errorf("no new connection can be allowed: %v", err)
 			}
 			if _, err := wk.ReadGrants(); err != nil {

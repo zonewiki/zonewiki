@@ -85,7 +85,7 @@ func TestUploadTicketsWayIn(t *testing.T) {
 	wk := wikitest.New(t, nil)
 	s := wk.Settings()
 	s.Users = map[string]*wiki.User{"alice": {Name: "alice", MCPToken: wiki.HashToken("hers")}, "bob": {Name: "bob"}}
-	_, bobs, err := wk.NewGrant("bob", "Claude", "", "claude.ai", wiki.Less{})
+	_, bobs, err := wk.NewGrant("bob", "Claude", "", "claude.ai", wiki.Less{}, func(string) bool { return true })
 	if err != nil {
 		t.Fatal(err)
 	}
