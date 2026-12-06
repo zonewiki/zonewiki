@@ -525,10 +525,22 @@ func ExcludeState(wiki string) { excludeFromGit(wiki, "/"+StateDirName+"/*") }
 // one of a git that can't start too, is an error. The data folder is safe
 // to git for this one read (safe.directory): one another user owns (root
 // in a container on the host user's folder) started before, without a
-// history, and is answered as any other.
+// history, and is answered as any other. Only a .git that isn't there is
+// no history: a .git file (a worktree, --separate-git-dir) is read as git
+// reads it, and a .git that can't be looked at, or a history with no git
+// on the PATH to read it, is an error too.
 func (wk *Wiki) usersInHistory() (string, error) {
-	if !wk.Cfg.GitEnabled || !IsDir(filepath.Join(wk.Cfg.Data, ".git")) {
+	if _, err := os.Lstat(filepath.Join(wk.Cfg.Data, ".git")); os.IsNotExist(err) {
 		return "", nil
+	} else if err != nil {
+		return "", fmt.Errorf("can't tell whether the wiki's history had users (its settings file %s isn't there): %v",
+			ConfigName(), err)
+	}
+	if !wk.Cfg.GitEnabled {
+		return "", fmt.Errorf("this wiki has a git history but no settings file %s, and git isn't installed (not on PATH) "+
+			"to see whether the history had users. Install git, or restore %s from a backup. "+
+			"To run this wiki without a login on purpose, create an empty %s.",
+			ConfigName(), ConfigName(), ConfigName())
 	}
 	data, err := filepath.Abs(wk.Cfg.Data)
 	if err != nil {

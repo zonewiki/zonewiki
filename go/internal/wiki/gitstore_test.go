@@ -642,6 +642,57 @@ func TestMissingUsersWhenGitCantSay(t *testing.T) {
 	}
 }
 
+// A wiki without its settings file whose .git isn't a folder git can be
+// asked about isn't taken for one without users: a .git file pointing at
+// the repository (a worktree, --separate-git-dir) is read as git reads it,
+// a .git that can't be looked at refuses the start, and so does a history
+// with no git on the PATH to read it. No .git at all is no history: the
+// start goes ahead.
+func TestMissingUsersWithoutAGitFolder(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("no git")
+	}
+	wk := wikitest.New(t, nil)
+	_ = os.Remove(wk.ConfigPath()) // testWiki's
+	wk.Cfg.GitEnabled = false
+	if err := wk.MissingUsers(); err != nil {
+		t.Errorf("no .git, no git: %v", err)
+	}
+	wk.Cfg.GitEnabled = true
+	if err := wk.MissingUsers(); err != nil {
+		t.Errorf("no .git: %v", err)
+	}
+	repo := filepath.Join(t.TempDir(), "repo.git")
+	if r := wk.RunGit("init", "-q", "--separate-git-dir="+repo); r.Code != 0 {
+		t.Fatal(r.Stderr)
+	}
+	if err := wk.GitSetup(); err != nil {
+		t.Fatal(err)
+	}
+	wikitest.WritePage(t, wk, "q.md")
+	wk.GitCommit("maria", "By maria", filepath.Join(wk.Cfg.Data, "q.md"))
+	if wiki.IsDir(filepath.Join(wk.Cfg.Data, ".git")) {
+		t.Fatal(".git is a folder, not a file pointing at the repository")
+	}
+	if err := wk.MissingUsers(); err == nil || !strings.Contains(err.Error(), "maria made changes") {
+		t.Errorf("a .git file: %v", err)
+	}
+	wk.Cfg.GitEnabled = false // git not on the PATH
+	err := wk.MissingUsers()
+	if err == nil || !strings.Contains(err.Error(), "Install git") || !strings.Contains(err.Error(), "create an empty") {
+		t.Errorf("a history and no git: %v", err)
+	}
+	wk.Cfg.GitEnabled = true
+	loop := filepath.Join(t.TempDir(), "loop")
+	if err := os.Symlink(loop, loop); err != nil {
+		t.Fatal(err)
+	}
+	wk.Cfg.Data = loop // .git can't be looked at (a symlink loop: not root-only, as a folder without permission is)
+	if err := wk.MissingUsers(); err == nil {
+		t.Error("a .git that can't be looked at says no users")
+	}
+}
+
 // A data folder git calls of "dubious ownership" (a container running as
 // root on a bind mount the host user owns), with no settings file: its
 // first start goes ahead, without a history, as it did; with users in its
