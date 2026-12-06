@@ -208,11 +208,16 @@ func (wk *Wiki) mayRestore(user Asker, p Place) bool {
 // which then says the account's or the connection's. A task's files, to
 // who sees the task, say what the task's place says (listedAs). Said
 // under the settings that refuse it (underBoth): a change waiting, where
-// it alone does.
+// it alone does and still takes them in at p; one that takes them off it
+// says what the settings in effect do (they read it alone until the swap),
+// not that the space has ended.
 func (wk *Wiki) WriteRefused(user Asker, p Place) said {
 	wk.underBoth(user, func(u Asker) bool {
-		user = u
-		return u.Name != Visitor && !wk.ChangesNothing(u) && !p.closedTo(wk, u) && (p == Place{} || p.Writes(wk, u))
+		writes := u.Name != Visitor && !wk.ChangesNothing(u) && !p.closedTo(wk, u) && (p == Place{} || p.Writes(wk, u))
+		if !writes && (p == Place{} || p.member(wk, u).in()) {
+			user = u
+		}
+		return writes
 	})
 	p = p.listedAs(wk, user)
 	switch {

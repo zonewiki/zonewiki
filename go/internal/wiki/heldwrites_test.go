@@ -218,7 +218,9 @@ func TestAnEndedSpaceIsManagedByNoOneAtOnce(t *testing.T) {
 
 // A write refused by a change waiting alone is told why in that change's
 // words: bob, lowered to viewer, that he changes nothing; recipes, ended,
-// that it has ended.
+// that it has ended; taken off it (and it ended too), that he reads it
+// alone, as he does until the swap, not that his connection only reads,
+// nor that a space he is leaving has ended.
 func TestAWriteRefusedByAChangeWaitingSaysItsReason(t *testing.T) {
 	t.Parallel()
 	bob, recipes := AsUser("bob"), spacePlace("recipes")
@@ -232,6 +234,12 @@ func TestAWriteRefusedByAChangeWaitingSaysItsReason(t *testing.T) {
 		"ended": {func(t *testing.T, wk *Wiki, _ string) {
 			writeSpace(t, wk, "recipes", "members = alice:owns, bob:writes\nended = yes\n")
 		}, msgSpaceEndedClosed.With("recipes")},
+		"removed": {func(t *testing.T, wk *Wiki, _ string) {
+			writeSpace(t, wk, "recipes", "members = alice:owns\n")
+		}, msgSpaceReadsOnly.With("recipes")},
+		"removed and ended": {func(t *testing.T, wk *Wiki, _ string) {
+			writeSpace(t, wk, "recipes", "members = alice:owns\nended = yes\n")
+		}, msgSpaceReadsOnly.With("recipes")},
 	} {
 		wk, path := heldWiki(t)
 		whileHeld(t, wk, func() { c.change(t, wk, path) }, func() {
