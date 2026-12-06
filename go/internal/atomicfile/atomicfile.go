@@ -4,6 +4,7 @@ package atomicfile
 import (
 	"errors"
 	"fmt"
+	"io"
 	"math/rand/v2"
 	"os"
 	"path/filepath"
@@ -14,16 +15,19 @@ import (
 // the whole old file or the whole new one, never a half-written one, and a
 // crash in the middle leaves the old one. The file keeps its permissions
 // (a new one: 0666 less the umask), a link stays a link.
-func Write(path, text string) error { return write(path, text, 0) }
+func Write(path, text string) error { return WriteFrom(path, strings.NewReader(text), 0) }
 
 // WriteOwnerOnly: Write for a file only its owner reads, whatever mode it
 // had (0600): Zonewiki's own state that holds users' words (what they searched,
 // what they saw, their tasks' records), which other accounts on the host
 // have no business reading, as they have none reading the settings file.
-func WriteOwnerOnly(path, text string) error { return write(path, text, 0o600) }
+func WriteOwnerOnly(path, text string) error {
+	return WriteFrom(path, strings.NewReader(text), 0o600)
+}
 
-// write: Write, the file's mode mode (0: as it was, or a new file's).
-func write(path, text string, mode os.FileMode) error {
+// WriteFrom: Write of what r reads, the file's mode mode (0: as it was, or
+// a new file's). A read that fails leaves the file as it was.
+func WriteFrom(path string, r io.Reader, mode os.FileMode) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o777); err != nil { // _tasks/ in a new wiki
 		return err
 	}
@@ -56,7 +60,7 @@ func write(path, text string, mode os.FileMode) error {
 	if err != nil {
 		return err
 	}
-	_, err = tmp.WriteString(text)
+	_, err = io.Copy(tmp, r)
 	if err == nil {
 		err = tmp.Sync()
 	}
@@ -99,11 +103,18 @@ var beforeRename = func(string) error { return nil }
 // number (createTemp).
 const tempMark = ".tmp-"
 
-// createTemp: a new file beside path, named after it, made with perm less
-// the umask.
+// TempGlob matches the names of temp files (createTemp): a dot, the
+// target's name, tempMark, a number. A dot file, so a folder's names that
+// skip dot files (an upload's: wiki.UploadNamed) never take one up, and git
+// leaves them out (wiki.ExcludeState).
+const TempGlob = ".*" + tempMark + "[0-9]*"
+
+// createTemp: a new file beside path, named after it (TempGlob), made with
+// perm less the umask.
 func createTemp(path string, perm os.FileMode) (*os.File, error) {
+	dir, base := filepath.Split(path)
 	for range 100 {
-		name := fmt.Sprintf("%s%s%d", path, tempMark, rand.Uint32())
+		name := fmt.Sprintf("%s.%s%s%d", dir, base, tempMark, rand.Uint32())
 		f, err := os.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, perm)
 		if !errors.Is(err, os.ErrExist) {
 			return f, err
@@ -118,11 +129,21 @@ func createTemp(path string, perm os.FileMode) (*os.File, error) {
 // as a temp file is never removed by the write that made it then.
 func DropTemps(path string) []string {
 	dir, name := filepath.Split(path)
-	entries, _ := os.ReadDir(filepath.Clean(dir))
+	return dropTemps(filepath.Clean(dir), func(target string) bool { return target == name })
+}
+
+// DropTempsIn: DropTemps for every file in dir (an uploads folder).
+func DropTempsIn(dir string) []string {
+	return dropTemps(dir, func(string) bool { return true })
+}
+
+// dropTemps removes the temp files in dir whose target's name of says yes.
+func dropTemps(dir string, of func(target string) bool) []string {
+	entries, _ := os.ReadDir(dir)
 	var dropped []string
 	for _, e := range entries {
-		n, ok := strings.CutPrefix(e.Name(), name+tempMark)
-		if !ok || n == "" || strings.Trim(n, "0123456789") != "" || !e.Type().IsRegular() {
+		target, ok := tempTarget(e.Name())
+		if !ok || !of(target) || !e.Type().IsRegular() {
 			continue
 		}
 		if err := os.Remove(filepath.Join(dir, e.Name())); err == nil {
@@ -130,4 +151,15 @@ func DropTemps(path string) []string {
 		}
 	}
 	return dropped
+}
+
+// tempTarget: the name of the file a temp file's name is written for
+// (createTemp), and whether name is a temp file's.
+func tempTarget(name string) (string, bool) {
+	i := strings.LastIndex(name, tempMark)
+	n := name[i+len(tempMark):]
+	if i < 2 || name[0] != '.' || n == "" || strings.Trim(n, "0123456789") != "" {
+		return "", false
+	}
+	return name[1:i], true
 }

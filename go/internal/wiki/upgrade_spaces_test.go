@@ -503,7 +503,7 @@ func TestMoveToSpacesResumesAtEveryPoint(t *testing.T) {
 						t.Fatal(err)
 					}
 				case "format cut off": // atomicfile's temporary file, written and not renamed
-					if err := os.WriteFile(wk.formatPath()+".tmp-12345", []byte("2\n"), 0o644); err != nil {
+					if err := os.WriteFile(filepath.Join(filepath.Dir(wk.formatPath()), "."+filepath.Base(wk.formatPath())+".tmp-12345"), []byte("2\n"), 0o644); err != nil {
 						t.Fatal(err)
 					}
 				case "not noted":

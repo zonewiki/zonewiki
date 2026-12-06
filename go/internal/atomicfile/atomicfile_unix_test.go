@@ -167,14 +167,14 @@ func TestDanglingChainStaysLinks(t *testing.T) {
 func TestDropTempsTakesOnlyThatFilesTemps(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, ".zone-format")
-	names := []string{".zone-format", ".zone-format.tmp-12", ".zone-format.tmp-7", ".zone-format.tmp-x", ".zone-format.tmp-", "a.md.tmp-3", ".zone-formats.tmp-4"}
+	names := []string{".zone-format", "..zone-format.tmp-12", "..zone-format.tmp-7", "..zone-format.tmp-x", "..zone-format.tmp-", ".a.md.tmp-3", "..zone-formats.tmp-4", ".zone-format.tmp-5"}
 	for _, n := range names {
 		if err := os.WriteFile(filepath.Join(dir, n), []byte("2\n"), 0o644); err != nil {
 			t.Fatal(err)
 		}
 	}
 	got := DropTemps(path)
-	if len(got) != 2 || got[0] != path+".tmp-12" || got[1] != path+".tmp-7" {
+	if len(got) != 2 || got[0] != filepath.Join(dir, "..zone-format.tmp-12") || got[1] != filepath.Join(dir, "..zone-format.tmp-7") {
 		t.Errorf("dropped %q", got)
 	}
 	for i, n := range names {

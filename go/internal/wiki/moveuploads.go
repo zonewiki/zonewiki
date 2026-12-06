@@ -18,6 +18,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/mdtext"
 )
 
@@ -477,7 +478,8 @@ func copyUpload(src, dest string) error {
 // DropStagedCopies: at start, the copies a move wrote and didn't put in
 // place (stagingPrefix: cut off by a kill or a crash, a move that never
 // was made) are taken away from every uploads' folder, each said in the
-// log. They were never served nor committed.
+// log, as are the temp files of uploads' writes a kill cut off
+// (atomicfile.DropTempsIn). They were never served nor committed.
 func (wk *Wiki) DropStagedCopies() {
 	for _, glob := range UploadFolderGlobs() {
 		dirs, _ := filepath.Glob(filepath.Join(wk.Cfg.Data, filepath.FromSlash(glob)))
@@ -487,6 +489,9 @@ func (wk *Wiki) DropStagedCopies() {
 				if err := os.Remove(f); err == nil {
 					Logf("took away %s, a moved page's copy its move left unplaced", f)
 				}
+			}
+			for _, f := range atomicfile.DropTempsIn(dir) {
+				Logf("took away %s, an upload's write cut off", f)
 			}
 		}
 	}

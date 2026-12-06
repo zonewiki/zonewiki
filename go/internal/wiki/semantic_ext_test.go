@@ -86,7 +86,7 @@ func TestExcludeFromGit(t *testing.T) {
 	_ = os.WriteFile(filepath.Join(info, "exclude"), []byte("# *~"), 0o666)
 	wiki.ExcludeState(dir)
 	wiki.ExcludeState(dir)
-	if b, _ := os.ReadFile(filepath.Join(info, "exclude")); string(b) != "# *~\n/.zone/*\n" {
+	if b, _ := os.ReadFile(filepath.Join(info, "exclude")); string(b) != "# *~\n/.zone/*\n.*.tmp-[0-9]*\n" {
 		t.Errorf("exclude %q", b)
 	}
 }

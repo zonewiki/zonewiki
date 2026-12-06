@@ -19,6 +19,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/gitrepo"
 	"zonewiki/internal/mdtext"
 )
@@ -619,8 +620,12 @@ func (wk *Wiki) JoinPacks(repo gitrepo.Repo) gitrepo.Result {
 // ExcludeState keeps Zonewiki's folder .zone/ out of git, all of it: the
 // session key, the caches, the query log, and the settings file, which
 // holds the users and their password hashes (docs/spec/users.md: account
-// data stays out of git).
-func ExcludeState(wiki string) { excludeFromGit(wiki, "/"+StateDirName+"/*") }
+// data stays out of git); and every folder's temp files of writes under way
+// or cut off (atomicfile.TempGlob), which are no one's change.
+func ExcludeState(wiki string) {
+	excludeFromGit(wiki, "/"+StateDirName+"/*")
+	excludeFromGit(wiki, atomicfile.TempGlob)
+}
 
 // untrackMessage: the subject of Zonewiki's commit that stops git keeping
 // .zone/ (untrackState); Changes tells it in these words (ownStateCommit).

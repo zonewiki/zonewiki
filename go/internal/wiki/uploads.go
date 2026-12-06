@@ -571,18 +571,9 @@ func (wk *Wiki) StoreUpload(user Asker, owner Place, filename string, src io.Rea
 	if err := wk.CheckRoom(size); err != nil {
 		return err
 	}
-	err := os.MkdirAll(filepath.Dir(dest), 0o777)
-	var out *os.File
-	if err == nil {
-		out, err = os.Create(dest)
-	}
-	if err == nil {
-		_, err = io.Copy(out, src)
-		if cerr := out.Close(); err == nil {
-			err = cerr
-		}
-	}
-	if err != nil {
+	// Whole or not at all: a write cut off (a full disk) leaves the file
+	// that was there, or none.
+	if err := atomicfile.WriteFrom(dest, src, 0); err != nil {
 		return err
 	}
 	name := filename

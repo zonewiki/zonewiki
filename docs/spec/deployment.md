@@ -855,7 +855,7 @@ Uploaded image URLs use `/_assets/<filename>` (served by `serveUpload` from `cfg
 
 ### What is in .zone/
 
-Zonewiki's own state, none of it in git (`.git/info/exclude` has `/.zone/*`, `ExcludeState`, and a start untracks what git tracked there before: Kept out of git in `docs/spec/users.md`; each file's name is `StatePath(…)` in the code):
+Zonewiki's own state, none of it in git (`.git/info/exclude` has `/.zone/*`, and `.*.tmp-[0-9]*` for every write's temp file, `atomicfile.TempGlob`, `ExcludeState`, and a start untracks what git tracked there before: Kept out of git in `docs/spec/users.md`; each file's name is `StatePath(…)` in the code):
 
 - `config` — the settings file: the wiki's settings and users, password and token hashes (`docs/spec/users.md`)
 - `secret_key` — the key that signs the session cookies (0600; `SecretKey`)
@@ -1064,7 +1064,7 @@ A commit counts as made only while the last commit says format 2 and holds nothi
 Where git can't read the last commit (a broken object), that can't be told either way: the start stops with git's error and what to mend, the journal kept; it never counts the move as made, nor as taken back.
 A journal whose commit was taken back since (the host reverted it) is dropped, and the wiki is judged by its format again, as after a revert without a journal: it is moved again, or stops for what its `spaces/` holds.
 With users, a start never goes on while the disk says a format before 2.
-A write of `.zone-format` that a kill cut off before its rename (the move's first step, right after the journal, or any other) leaves its temp file beside it (`.zone-format.tmp-<n>`): the next start takes it away first, and says so in the log (`dropFormatTemps`, `atomicfile.DropTemps`), so nothing commits it.
+A write of `.zone-format` that a kill cut off before its rename (the move's first step, right after the journal, or any other) leaves its temp file beside it (`..zone-format.tmp-<n>`): the next start takes it away first, and says so in the log (`dropFormatTemps`, `atomicfile.DropTemps`), so nothing commits it.
 Without git there is no commit to count: a start that finds the journal does every step again (each is safe to repeat), then removes it.
 If a commit fails (a stale `.git/index.lock`, a full disk), the folders stay moved, `.zone-format` says 2, and Zonewiki doesn't start and says so; the next start commits.
 Where git refuses for good (a hook), the message says to commit it by hand, as one commit, naming the folders (for the second: the pages and task files `git status` shows as changed): the next start finds that commit and goes on, to the second commit, which a hook refuses the same way.
