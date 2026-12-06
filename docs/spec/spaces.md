@@ -331,6 +331,8 @@ It still steers an assistant that reaches everything its user does, so a space's
 
 An assistant sees and changes what its user does, by the same rules and the same operations.
 Every answer about a page that isn't everyone's says who sees it ("seen by: the space Recipes (@family, bob)"), by the space's member list.
+Where any space it reaches is only read, its instructions say what its user does in each, as the connection may: "Here the user writes in spaces/~/alice/, spaces/recipes/ (which they own), and only reads spaces/handbook/, the main space: file pages and make task lists only where they write"; who writes in every space they reach is told only which they own.
+So a space only read is never offered as a place to file a page or make a list.
 
 ### A connection given less
 
@@ -349,6 +351,7 @@ The instructions name the spaces the connection reaches, and no other.
 A page or list of a space the connection doesn't reach is "No page …", as for one that doesn't exist, and so is one of a space that doesn't exist; `in:` with such a space's name finds nothing, either way.
 A write aimed at one is refused with the spaces that are its own, which says nothing of what is there.
 A connection given no space at all still reads the wiki's guide.
+**A limit holds for what the connection already holds**: an upload ticket (`upload_file`) is spent as the connection or token that asked for it is then, so it uploads nothing once that connection only reads or is given fewer places, and ends with it, when it is disconnected or the token is taken back or replaced; another connection of the same user counts for nothing.
 
 ### Tools that name a space
 
