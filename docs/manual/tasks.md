@@ -292,6 +292,7 @@ Zonewiki then asks which shared list the task goes to: in the dialog the **List*
 Choose one, and the task is shared there and theirs.
 Everyone who sees that list sees the task from then on, and it can't be made private again; **Cancel** leaves it yours.
 A task whose assignee has left (or lost access to the list, or only reads its space now) shows the name struck through and counts as no one's.
+Nor is its news theirs: until they write in its space again, they hear of it only when someone mentions them, and the same goes for a task they follow there.
 The full rules are in [Assigning tasks](../spec/users.md#assigning-tasks).
 
 ### News about your tasks

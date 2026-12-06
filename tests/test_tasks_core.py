@@ -781,6 +781,16 @@ class TestNewsCases:
         given = run_core(f"{json.dumps(self.CASES)}.map(c => !!TasksCore.givenToMe(c.task, 'anna'))")
         assert given == [c["want"] == "given" for c in self.CASES]
 
+    def test_who_has_a_task_that_counts_as_no_ones_is_told_nothing_as_its_assignee(self):
+        """anna only reads the main space now: the task given to her counts
+        as no one's (assigneeGone), and its news isn't hers as its assignee."""
+        task = next(c["task"] for c in self.CASES if c["want"] == "given")
+        people = "{users: new Set(['anna', 'bob']), writers: {main: {readers: true, names: [%s]}}}"
+        assert run_core(f"TasksCore.assigneeGone({json.dumps(task)}, {people % repr('anna')})") is True
+        assert run_core(f"TasksCore.newsFor({json.dumps(task)}, 'anna', '', {people % repr('anna')})") is None
+        # Back among who writes there (carl alone reads), it is hers as before.
+        assert run_core(f"TasksCore.newsFor({json.dumps(task)}, 'anna', '', {people % repr('carl')})")["kind"] == "given"
+
     def test_all_of_a_tasks_news_in_words(self):
         """newsAll and newsText: everything since the user last looked, the
         oldest first, as its card in Updates says it; the cases with a text."""

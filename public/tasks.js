@@ -443,8 +443,8 @@ st.news = new Map();
 // card in Updates says.
 function newsOf(t) {
   const since = people.listSince(t);
-  const all = TasksCore.newsAll(t, people.me, since);
-  if (all.length) return { ...TasksCore.newsFor(t, people.me, since), all };
+  const all = TasksCore.newsAll(t, people.me, since, people);
+  if (all.length) return { ...TasksCore.newsFor(t, people.me, since, people), all };
   return (initUpdates && st.news.get(t.id)) || null;
 }
 // My tasks has a manual order of its own, the user's (mineOrder in

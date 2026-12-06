@@ -135,7 +135,7 @@ async function fetchTasks() {
       // came with (st.news); and those shown before that have none anymore
       // (read since: the server no longer answers them), as they are held, so
       // a card stays until the page is left.
-      fetched = all.filter(t => TasksCore.newsFor(t, people.me, people.listSince(t)));
+      fetched = all.filter(t => TasksCore.newsFor(t, people.me, people.listSince(t), people));
       for (const t of fetched) st.news.set(t.id, app.newsOf(t));
       const have = new Set(fetched.map(t => t.id));
       fetched.push(...st.tasks.filter(t => st.news.has(t.id) && !have.has(t.id)));
@@ -296,9 +296,9 @@ async function createTask(data) {
 const seenSent = new Set();
 function markSeen(id) {
   const task = st.tasks.find(t => t.id === id);
-  if (!task || !TasksCore.newsFor(task, people.me, people.listSince(task))) return null;
+  if (!task || !TasksCore.newsFor(task, people.me, people.listSince(task), people)) return null;
   // Once for one piece of news: a second look at the same news says nothing.
-  const news = TasksCore.newsFor(task, people.me, people.listSince(task)), key = [id, news.kind, news.by, news.at].join('|');
+  const news = TasksCore.newsFor(task, people.me, people.listSince(task), people), key = [id, news.kind, news.by, news.at].join('|');
   if (seenSent.has(key)) return null;
   seenSent.add(key);
   return updateTask(id, { seen: true });   // the task as it is now, for who shows its history
@@ -308,7 +308,7 @@ function markSeen(id) {
 // it, in the place of the one held, so its card stays, read. Answers the
 // ids of the tasks read. markUnseen takes such looks back (Mark unread on
 // a card, Undo after Mark all read): the tasks have their news again.
-const updatesNow = () => st.tasks.filter(t => TasksCore.newsFor(t, people.me, people.listSince(t)));
+const updatesNow = () => st.tasks.filter(t => TasksCore.newsFor(t, people.me, people.listSince(t), people));
 const markAllSeen = () => setSeen(updatesNow().map(t => t.id), true);
 function markUnseen(ids) {
   for (const key of [...seenSent]) if (ids.includes(key.split('|')[0])) seenSent.delete(key);

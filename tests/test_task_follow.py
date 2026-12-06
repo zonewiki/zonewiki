@@ -407,3 +407,18 @@ def test_who_only_reads_its_space_is_told_nothing_as_its_follower(alice, wiki_di
     (to, text), = mails(smtp, 1)
     assert to == "bob@example.org" and "alice commented" in text
 
+
+def test_who_only_reads_its_space_is_told_nothing_as_its_assignee(alice, wiki_dir, smtp):
+    """A task given to bob while he wrote in the main space counts as no
+    one's once he only reads there (not in his My tasks): nor is he told of
+    it as the one who has it, by Updates or a comment's mail."""
+    probe = new(alice, title="Probe")
+    reads_main(alice, wiki_dir, "writes", probe)
+    mail_on(alice, "bob", "comments")
+    task = new(alice, title="Check the invoice", assignee="bob")
+    reads_main(alice, wiki_dir, "reads", probe)
+    comment(alice, task, "Any news?")
+    mails(smtp, 0)
+    login(alice, "bob")
+    assert task["id"] not in mine(alice)
+    assert count(alice) == 0 and task["id"] not in updates(alice)

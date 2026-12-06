@@ -564,7 +564,7 @@ func (wk *Wiki) applyFollow(user Asker, t *Task, data JSONObj) error {
 // are shown. One who no longer does (a list narrowed, a group left, a
 // space they only read now, where they couldn't let the task go, which
 // writes it) stays in the file and is told nothing until they do again,
-// as an assignee who doesn't see it (AssigneeGone).
+// as an assignee for whom the task counts as no one's (AssigneeGone).
 func (wk *Wiki) followersTold(t *Task) []string {
 	var out []string
 	s := wk.Settings()
@@ -576,14 +576,18 @@ func (wk *Wiki) followersTold(t *Task) []string {
 	return out
 }
 
-// toldOf: the task as its news and mail read who follows it (NewsFor,
-// tellComment): only the followers who are told (followersTold).
+// toldOf: the task as its news and mail read who has it and who follows
+// it (NewsFor, tellComment): an assignee for whom it counts as no one's
+// is no one, and only the followers who are told (followersTold).
 func (wk *Wiki) toldOf(t *Task) *Task {
 	if t.Private() || wk.Settings().Users == nil {
 		return t
 	}
 	told := *t
 	told.Followers = wk.followersTold(t)
+	if wk.AssigneeGone(t) {
+		told.Assignee = ""
+	}
 	return &told
 }
 

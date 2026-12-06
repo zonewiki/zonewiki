@@ -322,11 +322,13 @@ function inMine(t, out, who) {
 // later one. A look says which comment was the last one then (its `to`: a
 // comment's id, '-' for none), and every comment after that one is news,
 // whatever the minute; a look whose comment is gone goes by the minute.
+// people (the page's, as assigneeGone reads them): an assignee for whom
+// the task counts as no one's is told nothing as the one who has it.
 // A change of the task's dates or description: comes with giving it, and
 // doesn't take the place of 'given' (lesserNews in go/internal/wiki/tasklogic.go).
 const LESSER = new Set(['due', 'described', 'start']);
-function newsFor(t, me, since = '') {
-  const all = newsAll(t, me, since);
+function newsFor(t, me, since = '', people = null) {
+  const all = newsAll(t, me, since, people);
   if (!all.length) return null;
   // The latest, except that a due date or description changed after the
   // task was given leaves it given: its card still says "new" (headline in
@@ -345,12 +347,12 @@ function newsFor(t, me, since = '') {
 // they unfollowed the task; listSince in go/internal/wiki/listfollow.go): they are told
 // what who follows the task is told, and that someone else added it
 // ('added'), of what came from then on.
-function newsAll(t, me, since = '') {
+function newsAll(t, me, since = '', people = null) {
   if (!me || !t || t.private) return [];
   const minute = at => String(at || '').slice(0, 16);
   const history = t.history || [], comments = t.comments || [];
   const open = !t.closed_at;
-  const has = (t.assignee || '').toLowerCase() === me;
+  const has = (t.assignee || '').toLowerCase() === me && !assigneeGone(t, people);
   const made = (t.created_by || '') === me || (t.followers || []).includes(me);
   const told = at => has || made || (!!since && at >= since);
   let mine = -1, myAct = '', sawIt = false, sawComment = '', lastAssigned = -1;

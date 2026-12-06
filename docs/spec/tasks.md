@@ -1678,6 +1678,7 @@ Its tasks are given only to the members who write in its space, not to one who r
 
 Who no longer writes in the list's space no longer has its tasks (`assigneeGone` in `go/internal/wiki/tasksyntax.go`, `TasksCore.assigneeGone` with `people.members` and `people.writers`): someone who left the group, a list moved to a group they aren't in, a member who reads the space alone now. An ended space's tasks stay whose they were: who writes there goes by the roles its list gives, ended or not.
 The task keeps the name and **counts as no one's**, in nobody's My tasks (nor its due count, nor the morning mail's due items: `MineFilter`, `TasksCore.inMine`), as the task of someone who can no longer be given tasks does: the name struck through on the card ("Assigned to bob, who doesn't see this list anymore: it counts as no one's") and in the dialog, under Unassigned By person, in the list's "N unassigned", found by `@none` and still by `@bob`, said so to an assistant; so it comes up where the team looks for what nobody has, and is handed on.
+Nor is it news to them as the one who has it: no "gave it to you" in their Updates or its count, no comment's mail as its assignee (`toldOf` in `go/internal/wiki/tasks.go`, what `NewsFor` and the comment's mail read; `TasksCore.newsFor` with the page's people); a mention still reaches them.
 Nobody is unassigned by it: back in the group, their tasks are theirs as before.
 (A name kept on a task its bearer can't see, and shown as theirs, would be a task that looks taken care of and isn't.)
 
