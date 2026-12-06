@@ -353,6 +353,7 @@ A page or list of a space the connection doesn't reach is "No page …", as for 
 A write aimed at one is refused with the spaces that are its own, which says nothing of what is there.
 A connection given no space at all still reads the wiki's guide.
 **A limit holds for what the connection already holds**: an upload ticket (`upload_file`) is spent as the connection or token that asked for it is then, so it uploads nothing once that connection only reads or is given fewer places, and ends with it, when it is disconnected or the token is taken back or replaced; another connection of the same user counts for nothing.
+**A user gone from the settings loses their connections**, however they went (the admin page, `zonewiki user remove`, the file edited by hand, a rename, which is the old name gone, a switch to a wiki password, which ends every user's), as the change takes effect, or at the next start where it was made while Zonewiki was down, so none reaches a space for a user later made under that name; a disabled user keeps theirs, refused while they are (How reloading works in `docs/spec/users.md`).
 
 ### Tools that name a space
 
@@ -422,6 +423,7 @@ They are part of a backup of `.zone/` and of `zonewiki export`; `zonewiki import
 
 Removing a user, or ending a group, takes its entries out of every space's list in the same operation, the last entry that owns too, which leaves that space without an owner.
 Making a user or a group takes out first any entry that already names it, left by a change made by hand or a file from a backup: a new user or group is in no space by its name alone.
+A user a welcome link or a sign-up makes is judged again as it is written, against the settings then (the link still there and its maker still an admin; sign-up still on, with the role and approval the file has now), so a change meanwhile takes in no one it wouldn't.
 A group's rename carries its name in every list.
 An entry that names no user and no group counts for no one, and one that can't be read (an unknown role, `everyone:owns`) is left out alone; both are listed on **Spaces** for an admin, and neither stops a start or opens anything.
 A file that can't be read leaves its space as no one's and says so in the log and to an admin.
