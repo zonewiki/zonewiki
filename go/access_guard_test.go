@@ -195,7 +195,7 @@ func TestAWriteIsDecidedInOneQuestion(t *testing.T) {
 func TestAWriteIsAskedUnderTheNewestSettingsToo(t *testing.T) {
 	s := readSource(t)
 	both := s.outside(nil, func(n ast.Node) bool { return s.of(n, "Wiki", "underBoth") })
-	for _, q := range []string{"Place.Writes", "ChangesNothing", "capRefused", "guideRefused", "mayRestore", "AdminWrites"} {
+	for _, q := range []string{"Place.Writes", "ChangesNothing", "capRefused", "guideRefused", "mayRestore", "AdminWrites", "OwnsTasksAt"} {
 		if both["internal/wiki/access.go "+q] == nil {
 			t.Errorf("%s doesn't ask underBoth: a write judged by the settings in effect alone, which a change waits behind", q)
 		}

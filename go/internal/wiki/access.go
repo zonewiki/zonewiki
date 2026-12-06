@@ -463,12 +463,12 @@ func (wk *Wiki) CanManageList(user Asker, l ListInfo) bool {
 // kept there (CanManageList), deletes any of its tasks for good
 // (mayDeleteTask) and removes anyone's comment on them (MayChangeComment);
 // a user in their own place. Without users whoever writes there. Asked
-// beside who sees the place, as Place.Writes is.
+// beside who sees the place, as Place.Writes is, and under a change
+// waiting too (underBoth): an owner lowered manages nothing from then on.
 func (wk *Wiki) OwnsTasksAt(user Asker, p Place) bool {
-	if wk.MayWriteTasksAt(user, p) != nil {
-		return false
-	}
-	return wk.Settings().Users == nil || p.OwnedBy(wk, user)
+	return wk.underBoth(user, func(u Asker) bool {
+		return wk.MayWriteTasksAt(u, p) == nil && (wk.settingsOf(u).Users == nil || p.OwnedBy(wk, u))
+	})
 }
 
 // NewListSpaces: the made spaces user may make a list in, by their names,

@@ -154,3 +154,24 @@ func TestAWriteIsAskedOnceWhereNoChangeWaits(t *testing.T) {
 		}
 	})
 }
+
+// An owner lowered to writes while a request holds the change back owns
+// nothing from then on: no list of the space to manage, no task to delete
+// for good, no comment of another's to remove (OwnsTasksAt), and the space
+// not to manage either.
+func TestAnOwnerLoweredOwnsNothingAtOnce(t *testing.T) {
+	t.Parallel()
+	wk, _ := heldWiki(t)
+	alice, recipes := AsUser("alice"), spacePlace("recipes")
+	if !wk.OwnsTasksAt(alice, recipes) {
+		t.Fatal("alice doesn't own recipes' tasks before the change")
+	}
+	whileHeld(t, wk, func() { writeSpace(t, wk, "recipes", "members = alice:writes, bob:owns\n") }, func() {
+		if wk.OwnsTasksAt(alice, recipes) {
+			t.Error("alice, lowered to writes, still owns the tasks and lists of recipes")
+		}
+		if wk.ManagesSpace(alice, "recipes") {
+			t.Error("alice, lowered to writes, still manages recipes")
+		}
+	})
+}
