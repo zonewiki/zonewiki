@@ -13,6 +13,7 @@ import time
 from tests import layout
 from tests import settings
 from tests.conftest import HOST
+from tests.test_config import until
 from tests.test_task_notify import alice, login, mail_on, mails, new, smtp  # noqa: F401  (fixtures)
 
 
@@ -364,3 +365,45 @@ def test_an_assistant_follows_a_list_for_its_user(alice, wiki_dir, smtp):
     text, err = call(slug="#nosuch")
     assert err and "No list" in text
     assert task["id"]
+
+
+def reads_main(client, wiki_dir, role, probe):
+    """bob's role in the main space now role, taken up (his change of the
+    task probe goes through, or once he only reads is refused); alice
+    signed in afterwards."""
+    (wiki_dir / layout.member_list("main")).write_text(f"members = alice:owns, bob:{role}, dan\n")
+    login(client, "bob")
+    assert until(lambda: (put(client, probe, title=f"Probe {time.monotonic()}").status_code == 200) == (role != "reads"))
+    login(client, "alice")
+
+
+def test_who_only_reads_its_space_is_told_nothing_as_its_follower(alice, wiki_dir, smtp):
+    """bob follows the task while he writes in the main space; once he only
+    reads there his follow doesn't count (he could not let go of it, which
+    writes the task): no comment's mail, no Updates, not shown as following
+    it, while his name stays in its file; a mention still reaches him, and
+    once he writes there again he is told as before."""
+    probe, task = new(alice, title="Probe"), new(alice, title="Offer for Acme")
+    reads_main(alice, wiki_dir, "writes", probe)
+    mail_on(alice, "bob", "comments,mentioned")
+    login(alice, "bob")
+    assert put(alice, task, follow=True).status_code == 200
+    reads_main(alice, wiki_dir, "reads", probe)
+    comment(alice, task, "Any news?")
+    mails(smtp, 0)
+    shown = next(t for t in alice.get("/api/tasks?list=team", headers=HOST).get_json() if t["id"] == task["id"])
+    assert "bob" not in shown.get("followers", [])
+    assert "bob" in json.dumps(json.loads((wiki_dir / layout.tasks_file(list="team")).read_text()))
+    login(alice, "bob")
+    assert count(alice) == 0 and task["id"] not in updates(alice)
+    assert alice.get("/api/tasks/closed", query_string={"limit": "10", "q": "is:following"}, headers=HOST).get_json()["total"] == 0
+    login(alice, "alice")
+    comment(alice, task, "@bob have a look")
+    (to, text), = mails(smtp, 1)
+    assert to == "bob@example.org" and "mentioned you" in text
+    smtp.mails.clear()
+    reads_main(alice, wiki_dir, "writes", probe)
+    comment(alice, task, "Still there?")
+    (to, text), = mails(smtp, 1)
+    assert to == "bob@example.org" and "alice commented" in text
+

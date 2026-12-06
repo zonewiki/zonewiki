@@ -662,7 +662,7 @@ func (f taskFilter) Matches(wk *Wiki, t *Task, user Asker) bool {
 	if f.updated && wk.NewsFor(t, user).Kind == "" {
 		return false
 	}
-	if f.following && !slices.Contains(t.Followers, user.Name) && wk.ListSince(t, user.Name) == "" {
+	if f.following && !slices.Contains(wk.followersTold(t), user.Name) && wk.ListSince(t, user.Name) == "" {
 		return false
 	}
 	if f.text != "" && !strings.Contains(strings.ToLower(t.Title), f.text) && !strings.Contains(strings.ToLower(t.Description), f.text) {

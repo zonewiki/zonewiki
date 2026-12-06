@@ -1362,7 +1362,7 @@ Who follows is kept in the task (`"followers": ["dan", "alice"]`, in the order t
 | Following is a look | What was said before is no news to who starts to follow, so their look is noted with it (`MarkSeen`) |
 | Nothing in the history | That someone follows is news to no one |
 | Nothing follows by itself | Not who commented, not a former assignee; a mention reaches whoever is named anyway |
-| Only who sees a task is told | A follower who is none of its list's members anymore (a list narrowed, a group left) stays in the file, is not among the names the API answers (`followersSeen`), and has no news, count or mail of it; among them again, they follow as before |
+| Only who writes in its space is told | A follower who is none of its list's members anymore (a list narrowed, a group left), or who only reads its space now (where they couldn't let the task go: that writes its file), stays in the file, is not among the names the API answers nor found by `is:following` (`followersTold`), and has no news, count or mail of it; writing there again, they follow as before. Following a list stays a reader's own (their watch file), and a mention reaches them |
 
 ### Following a list
 

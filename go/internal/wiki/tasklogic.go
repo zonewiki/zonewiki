@@ -231,7 +231,7 @@ func (wk *Wiki) NewsFor(t *Task, user Asker) News {
 	}
 	// With who looked at it (taskseen.go): a look is the user's, not the
 	// task's; and so is following its list (listfollow.go).
-	return NewsIn(t, wk.historyWithSeen(t), user, wk.ListSince(t, user.Name))
+	return NewsIn(wk.toldOf(t), wk.historyWithSeen(t), user, wk.ListSince(t, user.Name))
 }
 
 // NewsIn: NewsFor over a history that has the looks in it, as the API
@@ -274,7 +274,7 @@ func (wk *Wiki) NewsAll(t *Task, user Asker) []News {
 	if user.Name == "" || t.Private() {
 		return nil
 	}
-	return NewsAllIn(t, wk.historyWithSeen(t), user, wk.ListSince(t, user.Name))
+	return NewsAllIn(wk.toldOf(t), wk.historyWithSeen(t), user, wk.ListSince(t, user.Name))
 }
 
 // NewsText: what all says, in words: "bob commented twice, anna closed it"

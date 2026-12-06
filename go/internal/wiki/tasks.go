@@ -559,18 +559,32 @@ func (wk *Wiki) applyFollow(user Asker, t *Task, data JSONObj) error {
 	return nil
 }
 
-// followersSeen: of the task's followers those who see it (CanSeeTask):
-// who is told of its news, and whose names are shown. One who no longer
-// sees its list (a list narrowed, a group left) stays in the file and is
-// told nothing, as an assignee who doesn't (AssigneeGone).
-func (wk *Wiki) followersSeen(t *Task) []string {
+// followersTold: of the task's followers those who write in its space and
+// see it (writesIn, CanSeeTask): who is told of its news, and whose names
+// are shown. One who no longer does (a list narrowed, a group left, a
+// space they only read now, where they couldn't let the task go, which
+// writes it) stays in the file and is told nothing until they do again,
+// as an assignee who doesn't see it (AssigneeGone).
+func (wk *Wiki) followersTold(t *Task) []string {
 	var out []string
+	s := wk.Settings()
 	for _, name := range t.Followers {
-		if wk.CanSeeTask(AsUser(name), t) && wk.Settings().Users[name] != nil {
+		if s.Users[name] != nil && wk.writesIn(s, wk.OwnerPlace(t.Owner), name) && wk.CanSeeTask(AsUser(name), t) {
 			out = append(out, name)
 		}
 	}
 	return out
+}
+
+// toldOf: the task as its news and mail read who follows it (NewsFor,
+// tellComment): only the followers who are told (followersTold).
+func (wk *Wiki) toldOf(t *Task) *Task {
+	if t.Private() || wk.Settings().Users == nil {
+		return t
+	}
+	told := *t
+	told.Followers = wk.followersTold(t)
+	return &told
 }
 
 // AssignedOpen: how many open shared tasks each name is assigned, read
