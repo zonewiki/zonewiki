@@ -981,6 +981,22 @@ def test_signing_out_or_in_clears_what_this_browser_remembers(client, wiki):
     assert client.get_cookie(RECENT) is None and client.get_cookie("zone-tasks-place") is None
 
 
+def test_a_dead_session_clears_what_this_browser_remembers(client, wiki):
+    """A session ended without this browser signing out (signed out
+    elsewhere, run out, its user removed): the next request with its
+    cookie clears both remembered views, not only the next sign-in."""
+    _spaces(wiki, hiring="members = alice:writes\n")
+    sign_in(client, "alice")
+    client.get("/groups/hiring", headers=HOST, follow_redirects=True)
+    dead = client.get_cookie("session").value
+    client.post("/logout", headers=HOST)                                                 # ends the session itself
+    client.set_cookie("session", dead)
+    client.set_cookie(RECENT, "hiring")
+    client.set_cookie("zone-tasks-place", "list:dev/todo")
+    assert client.get("/page/index", headers=HOST).status_code == 302
+    assert client.get_cookie(RECENT) is None and client.get_cookie("zone-tasks-place") is None
+
+
 def test_filing_a_note_names_your_places_first(client, wiki):
     (wiki / "projects").mkdir()
     (wiki / "projects/x.md").write_text("# X\n")

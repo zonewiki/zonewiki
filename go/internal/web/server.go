@@ -659,6 +659,13 @@ func (sv *Server) checks(next http.Handler) http.Handler {
 			}
 		} else if sv.wk.Settings().AuthOn() && !authExempt(r) {
 			user, ok, renew := sv.signedIn(sv.wk.Settings(), r)
+			if _, err := r.Cookie(sessionCookie); err == nil && !ok {
+				// A session ended without this browser signing out (elsewhere,
+				// run out, its user removed): the next person on it may not be
+				// that user. The dead cookie stays: clearing it could race with
+				// a sign-in's new one.
+				forgetRemembered(w, r)
+			}
 			switch {
 			case ok:
 				if renew {
