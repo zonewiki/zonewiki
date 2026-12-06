@@ -776,6 +776,17 @@ func TestMissingUsersWithItsBranchesLost(t *testing.T) {
 	if r := wk.RunGit("repack", "-adq"); r.Code != 0 {
 		t.Fatal(r.Stderr)
 	}
+	loseRefs(t, wk)
+	err := wk.MissingUsers()
+	if err == nil || !strings.Contains(err.Error(), "maria made changes") || !strings.Contains(err.Error(), "create an empty") {
+		t.Errorf("branches lost, a user's commit kept: %v", err)
+	}
+}
+
+// loseRefs deletes every ref of the wiki's repository, loose and packed
+// (a botched copy), and leaves HEAD and the objects.
+func loseRefs(t *testing.T, wk *wiki.Wiki) {
+	t.Helper()
 	if r := wk.RunGit("pack-refs", "--all"); r.Code != 0 {
 		t.Fatal(r.Stderr)
 	}
@@ -792,9 +803,69 @@ func TestMissingUsersWithItsBranchesLost(t *testing.T) {
 	if r := wk.RunGit("for-each-ref"); r.Code != 0 || r.Stdout != "" {
 		t.Fatalf("refs left: %d %q %s", r.Code, r.Stdout, r.Stderr)
 	}
-	err := wk.MissingUsers()
-	if err == nil || !strings.Contains(err.Error(), "create an empty") {
-		t.Errorf("branches lost, a user's commit kept: %v", err)
+}
+
+// A user's commit no branch reaches, no settings file, is found among the
+// repository's objects and refuses the start: the branches lost but a tag,
+// another ref or a stash left on a commit without users; and a commit
+// reachable from a detached HEAD alone. A repository without users whose
+// commits no branch reaches (undo's leftovers, a detached HEAD whose
+// branch was deleted) starts.
+func TestMissingUsersWithCommitsNoBranchReaches(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("no git")
+	}
+	setup := func(t *testing.T, user bool) (*wiki.Wiki, string) {
+		wk := wikitest.New(t, nil)
+		_ = os.Remove(wk.ConfigPath()) // testWiki's
+		wk.Cfg.GitEnabled = true
+		if err := wk.GitSetup(); err != nil {
+			t.Fatal(err)
+		}
+		wikitest.WritePage(t, wk, "q.md")
+		author := ""
+		if user {
+			author = "maria"
+		}
+		wk.GitCommit(author, "q", filepath.Join(wk.Cfg.Data, "q.md"))
+		head := strings.TrimSpace(wk.RunGit("rev-parse", "HEAD").Stdout)
+		r := wk.RunGit("commit-tree", "-m", "Other", strings.TrimSpace(wk.RunGit("rev-parse", "HEAD^{tree}").Stdout))
+		if r.Code != 0 || head == "" {
+			t.Fatal(r.Stderr)
+		}
+		return wk, strings.TrimSpace(r.Stdout) // a commit without users, which no ref has yet
+	}
+	for _, ref := range []string{"refs/tags/t", "refs/backup/x", "refs/stash"} {
+		wk, other := setup(t, true)
+		loseRefs(t, wk)
+		if r := wk.RunGit("update-ref", ref, other); r.Code != 0 {
+			t.Fatal(r.Stderr)
+		}
+		if err := wk.MissingUsers(); err == nil || !strings.Contains(err.Error(), "maria made changes") {
+			t.Errorf("only %s left: %v", ref, err)
+		}
+	}
+	wk, _ := setup(t, true)
+	if r := wk.RunGit("checkout", "-q", "--detach"); r.Code != 0 {
+		t.Fatal(r.Stderr)
+	}
+	loseRefs(t, wk)
+	if err := wk.MissingUsers(); err == nil || !strings.Contains(err.Error(), "maria made changes") {
+		t.Errorf("a detached HEAD alone reaches maria's commit: %v", err)
+	}
+	wk, _ = setup(t, false)
+	if r := wk.RunGit("reset", "-q", "--hard", "HEAD~1"); r.Code != 0 {
+		t.Fatal(r.Stderr)
+	}
+	if err := wk.MissingUsers(); err != nil {
+		t.Errorf("no users, a commit no branch reaches: %v", err)
+	}
+	if r := wk.RunGit("checkout", "-q", "--detach"); r.Code != 0 {
+		t.Fatal(r.Stderr)
+	}
+	loseRefs(t, wk)
+	if err := wk.MissingUsers(); err != nil {
+		t.Errorf("no users, a detached HEAD and no branch: %v", err)
 	}
 }
 

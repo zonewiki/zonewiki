@@ -278,8 +278,9 @@ A `.git` git doesn't take for a repository (an empty folder: its volume unmounte
 Zonewiki says to restore the repository or remove the `.git` to start a new history.
 The history read is the `.git`'s own too, so such a `.git` isn't read as the history of a repository above.
 Every branch counts, not only the one checked out.
-A repository with no branch or other ref left whose objects still hold a commit (its refs lost: a botched copy) refuses the start too: its history can't say there were no users, and Zonewiki says to restore the repository or the file from a backup, or create an empty one.
-Its objects are read only where no ref is there; one with no commit yet, or only files added, starts as before.
+Where the branches show no user, so do the commits no branch or other ref reaches, among all the repository's objects (`userInObjects`): a user's commit there refuses the start as above, so refs lost (a botched copy) or only partly (a tag or a stash left) can't open the wiki.
+A repository without users whose commits no ref reaches (undo's leftovers, a detached `HEAD` whose branch was deleted) starts, and so does one with no commit yet, or only files added.
+This search runs at every start of a wiki with no settings file and no users; on a repository of 100,000 commits it takes about half a second.
 These reads name their repository (`--git-dir`), which git reads whoever owns it (`safe.directory` is passed too): a folder another user owns (root in a container on the host user's folder) starts as before, or is refused for its lost settings file.
 
 ### Commands
