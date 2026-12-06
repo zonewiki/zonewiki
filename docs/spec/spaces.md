@@ -47,7 +47,7 @@ A member list is made of **entries**; a space's **members** are the people its e
 
 | Role | May |
 |------|-----|
-| reads | see everything in the space: pages, uploads, lists and tasks, history, Changes, Deleted Pages, Moved out, its member list, search, an assistant's reads |
+| reads | see everything in the space: pages, uploads, lists and tasks, history, Changes, Deleted Pages, its member list, search, an assistant's reads |
 | writes | also change it: pages, uploads, tasks, comments, assignments, the manual order, lists; commit, undo and restore; move a page or a task in or out (Moving a page to another space) |
 | owns | also say who is in it and as what, change its title, archive it, end it, write its guide, manage its lists |
 
@@ -298,8 +298,7 @@ What a list's write changes in users' own registries (a new list's pin, pins re-
 | Part | Rule |
 |------|------|
 | Assigning | a task is given to whoever writes in its list's space, not to who reads it alone ("bob only reads the space hiring: …"); the task of someone who no longer writes there (taken out, or only reading now) keeps the name and counts as no one's: it is in nobody's My tasks, due count or morning mail, and its assignee is told nothing of it |
-| Moving a task | to a list of another space as a page moves: by whoever writes in both, asked first with who loses it; who only reads the space it goes to counts among who sees it there, and where what moves is given to such a reader the question says so ("In yard, carol can only read: tasks given to them will count as no one's."); the list it left keeps it under **Moved out**, where anyone who writes there restores it as it was, comments included, and who only reads sees the entries and restores none |
-| Moved out | the entry is the task as stored before the move; it leaves only by a restore or **Remove** (the space's owners, and who made a task that moved alone), never by a move back, and a task that leaves alike to an entry there adds none; at most 1,000 entries a space: a full one refuses moves out until an owner removes some, all they may at once with **Remove all I may**; a restore makes a new task with a fresh id and names the files that didn't come back; a list restored whole keeps its owners (Moved out in `docs/spec/tasks.md`) |
+| Moving a task | to a list of another space as a page moves: by whoever writes in both, asked first with who loses it; who only reads the space it goes to counts among who sees it there, and where what moves is given to such a reader the question says so ("In yard, carol can only read: tasks given to them will count as no one's."); it is then gone from the space it left, a list moved whole too: nothing of it stays there but its history, the move shown in its Changes; an Undo of the move is refused and not offered, and a move back is a move, asked again (What the space a task left keeps in `docs/spec/tasks.md`) |
 | A task's files | kept in its space (`_tasks/files/<id>/` there), and copied with a task that moves |
 | The list `general` | each space's own, made when it is first needed: for a task whose list is deleted, a restored or an imported task |
 | Discuss… | the List field offers the page's space's lists first |
@@ -513,7 +512,7 @@ Its layout and routes are in `docs/spec/navigation.md`.
 | Roles | a member who reads tries every write, through every route and tool (`test_every_write_route_is_probed`), also one who reads the main space through `everyone:reads`, and one who reads by one entry and writes through a group is not refused; a viewer who owns tries every change to the space |
 | Entries | `everyone` in a made space, as reads and as writes; `admins`; a group that owns; a disabled user named in a list |
 | The main space | narrowed and off, with its uploads; its file missing; the wiki's guide read through all of it; a visitor against each, and against `everyone:reads` on a wiki public to edit |
-| Moves | the question's people; a moved page in the Deleted Pages of the space it left and restored there; a folder's move, with no Restore of it whole; the history on each side of a move; links on pages of each space after it; an upload of a third space named on a moved page; a move to and away from a guide's name; a task moved out and restored |
+| Moves | the question's people; a moved page in the Deleted Pages of the space it left and restored there; a folder's move, with no Restore of it whole; the history on each side of a move; links on pages of each space after it; an upload of a third space named on a moved page; a move to and away from a guide's name; a task moved to another space, gone from the one it left, and the undo of its move refused |
 | Names | a listed space as someone outside it; the same name as user, group and space; the names that can't be used; an ended space's name; a removed user's and an ended group's entries |
 | Connections | a space's end against their limits; the instructions of one given only some |
 | History | the earlier folders' history after the upgrade, as a member and as someone outside |
