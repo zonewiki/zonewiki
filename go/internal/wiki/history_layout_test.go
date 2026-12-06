@@ -134,7 +134,7 @@ func TestTheHistoryBeforeSpacesIsReadAsBefore(t *testing.T) {
 					want++ // the move, under its new name
 				}
 			}
-			if got := len(wk.PageLog(a.a, at(now))); got != want {
+			if got := len(wikitest.Must(wk.PageLog(a.a, at(now)))); got != want {
 				t.Errorf("%s: %d versions of %s, want %d", a.name, got, now, want)
 			}
 		}
@@ -170,7 +170,7 @@ func TestTheHistoryBeforeSpacesIsReadAsBefore(t *testing.T) {
 	// A removed user (ghost) added again reads their folder's past again, as
 	// before.
 	wk.Settings().Users["ghost"] = &wiki.User{Name: "ghost"}
-	if !wk.CanSeeInHistory(wiki.AsUser("ghost"), "private/ghost/g.md") || len(wk.PageLog(wiki.AsUser("ghost"), at("private/ghost/g.md"))) != 1 {
+	if !wk.CanSeeInHistory(wiki.AsUser("ghost"), "private/ghost/g.md") || len(wikitest.Must(wk.PageLog(wiki.AsUser("ghost"), at("private/ghost/g.md")))) != 1 {
 		t.Error("ghost, added again, doesn't read their folder's past")
 	}
 }
@@ -186,7 +186,7 @@ func TestThePastBeforeSpacesIsReadNotWritten(t *testing.T) {
 	wk := wikitest.OldLayout(t)
 	alice := wiki.AsUser("alice")
 	at := func(rel string) string { return filepath.Join(wk.Cfg.Data, filepath.FromSlash(rel)) }
-	diary := wk.PageLog(alice, at("spaces/~/alice/diary.md"))
+	diary := wikitest.Must(wk.PageLog(alice, at("spaces/~/alice/diary.md")))
 	if len(diary) != 3 || diary[2].Path != "private/alice/diary.md" {
 		t.Fatalf("diary's versions: %+v", diary)
 	}
@@ -203,10 +203,10 @@ func TestThePastBeforeSpacesIsReadNotWritten(t *testing.T) {
 	if text := wikitest.FileText(t, at("spaces/~/alice/diary.md")); text != "# Diary\n\nfirst\n" {
 		t.Errorf("restored: %q", text)
 	}
-	if wk.PageLog(wiki.AsUser("bob"), at("spaces/~/alice/diary.md")) != nil {
+	if wikitest.Must(wk.PageLog(wiki.AsUser("bob"), at("spaces/~/alice/diary.md"))) != nil {
 		t.Error("bob reads alice's versions")
 	}
-	old := wk.PageLog(alice, at("private/alice/old.md"))
+	old := wikitest.Must(wk.PageLog(alice, at("private/alice/old.md")))
 	if len(old) != 2 {
 		t.Fatalf("the page deleted before the move: %+v", old)
 	}
@@ -424,7 +424,7 @@ func TestOthersWritesLeaveTheOldFoldersAlone(t *testing.T) {
 				t.Fatal(err)
 			}
 			setup := wikitest.HeadSHA(t, wk)
-			before := len(wk.PageLog(wiki.AsUser("alice"), at("Private/Alice/caps.md")))
+			before := len(wikitest.Must(wk.PageLog(wiki.AsUser("alice"), at("Private/Alice/caps.md"))))
 			ghost := wikitest.FileText(t, at("spaces/~/ghost/g.md"))
 			sha := c.do(t, wk)
 			for rel, text := range left {
@@ -438,7 +438,7 @@ func TestOthersWritesLeaveTheOldFoldersAlone(t *testing.T) {
 			if len(left) > 0 {
 				t.Errorf("committed: %v", left)
 			}
-			if n := len(wk.PageLog(wiki.AsUser("alice"), at("Private/Alice/caps.md"))); n != before {
+			if n := len(wikitest.Must(wk.PageLog(wiki.AsUser("alice"), at("Private/Alice/caps.md")))); n != before {
 				t.Errorf("alice's old page gained %d versions", n-before)
 			}
 			for _, e := range wk.WikiChanges(wiki.AsUser("alice"), wiki.ChangesOf{}, 5) {

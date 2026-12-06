@@ -163,7 +163,11 @@ func (sv *Server) historyView(w http.ResponseWriter, r *http.Request) {
 		text, _ := wiki.ReadText(path)
 		title = mdtext.PageTitle(text, slug)
 	}
-	entries := sv.wk.PageLog(rq.User, path)
+	entries, err := sv.wk.PageLog(rq.User, path)
+	if err != nil {
+		serverError(w, r, err)
+		return
+	}
 	if len(entries) == 0 && !pageExists {
 		http.NotFound(w, r)
 		return
@@ -222,7 +226,11 @@ func (sv *Server) revisionView(w http.ResponseWriter, r *http.Request) {
 	}
 	// Only a version of the page's log is read (VersionText): one from
 	// before it came into its space answers as one it never had.
-	entries := sv.wk.PageLog(rq.User, path)
+	entries, err := sv.wk.PageLog(rq.User, path)
+	if err != nil {
+		serverError(w, r, err)
+		return
+	}
 	i := wiki.VersionIndex(entries, sha)
 	content, deleted, found := sv.wk.VersionText(path, entries, sha)
 	gone := false
@@ -273,7 +281,11 @@ func (sv *Server) diffView(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	entries := sv.wk.PageLog(rq.User, path)
+	entries, err := sv.wk.PageLog(rq.User, path)
+	if err != nil {
+		serverError(w, r, err)
+		return
+	}
 	i := wiki.VersionIndex(entries, sha)
 	if i < 0 { // no version of the page's log (as revisionView)
 		http.NotFound(w, r)

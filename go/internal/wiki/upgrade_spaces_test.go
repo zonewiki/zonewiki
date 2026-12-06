@@ -1716,7 +1716,7 @@ func TestMoveToSpacesKeepsEachFilesHistory(t *testing.T) {
 	}
 	for page, want := range map[string][]string{"spaces/~/alice/links.md": versions[:3], "spaces/~/alice/short.md": versions[3:]} {
 		var shas []string
-		for _, e := range wk.PageLog(AsUser("alice"), filepath.Join(data, page)) {
+		for _, e := range must(wk.PageLog(AsUser("alice"), filepath.Join(data, page))) {
 			shas = append(shas, e.Sha)
 		}
 		for _, sha := range want {
@@ -1964,7 +1964,7 @@ func TestMoveToSpacesSavesOutsideChangesFirst(t *testing.T) {
 		}
 	}
 	var shas []string
-	for _, e := range wk.PageLog(AsUser("alice"), filepath.Join(wk.Cfg.Data, "spaces/dev/index.md")) {
+	for _, e := range must(wk.PageLog(AsUser("alice"), filepath.Join(wk.Cfg.Data, "spaces/dev/index.md"))) {
 		shas = append(shas, e.Sha)
 	}
 	if !slices.Contains(shas, root) || !slices.Contains(shas, saved) {

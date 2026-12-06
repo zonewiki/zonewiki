@@ -31,6 +31,7 @@ var wikiHelperTwins = map[string]string{
 	"fileText":      "FileText",
 	"headSHA":       "HeadSHA",
 	"importOpWiki":  "ImportOpWiki",
+	"must":          "Must",
 	"mustList":      "MustList",
 	"mustParse":     "MustParse",
 	"newTestTask":   "NewTask",

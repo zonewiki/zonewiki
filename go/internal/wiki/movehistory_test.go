@@ -56,7 +56,7 @@ func movePageTo(t *testing.T, wk *Wiki, user Asker, slug, newSlug string) {
 
 // logOf: the page rel's versions as user reads them.
 func logOf(wk *Wiki, user Asker, rel string) []GitEntry {
-	return wk.PageLog(user, filepath.Join(wk.Cfg.Data, filepath.FromSlash(rel)))
+	return must(wk.PageLog(user, filepath.Join(wk.Cfg.Data, filepath.FromSlash(rel))))
 }
 
 // hasSha: whether one of entries is the commit sha.

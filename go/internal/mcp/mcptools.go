@@ -378,7 +378,7 @@ func (tl *Tools) history(args jsonobj.Obj, base string, user asker.Asker) (strin
 		}
 	}
 	path := tl.wk.SafePath(slug)
-	entries := tl.wk.PageLog(user, path)
+	entries, _ := tl.wk.PageLog(user, path)
 	if len(entries) == 0 {
 		return "", ToolErr("No history for " + strconv.Quote(raw) + ". Use list_pages to find its slug.")
 	}

@@ -46,8 +46,7 @@ func (wk *Wiki) logFinds(r GitResult) bool {
 		return false
 	}
 	if r.Code != 0 {
-		any := wk.RunGit("rev-list", "-n1", "--all")
-		return any.Code != 0 || strings.TrimSpace(any.Stdout) != ""
+		return wk.logError(r, "log") != nil
 	}
 	return strings.TrimSpace(r.Stdout) != ""
 }

@@ -538,7 +538,7 @@ func TestGitLogsNameFilesAsTheyAre(t *testing.T) {
 		t.Fatal(err)
 	}
 	wk.GitCommit("", "Rename", old, renamed)
-	entries := wk.GitLog(renamed, 0)
+	entries := wikitest.Must(wk.GitLog(renamed, 0))
 	if len(entries) != 2 || entries[0].Path != "notes/Größe.md" || entries[1].Path != odd[0] {
 		t.Errorf("GitLog: %+v", entries)
 	}
@@ -1322,7 +1322,7 @@ func TestGitLogFollowsRenamesAsGitDoes(t *testing.T) {
 	}
 	ours := func(rel string, max int) []string {
 		var out []string
-		for _, e := range wk.GitLog(g.at(wk, rel), max) {
+		for _, e := range wikitest.Must(wk.GitLog(g.at(wk, rel), max)) {
 			out = append(out, fmt.Sprintf("%s %s +%d -%d", e.Sha[:8], e.Path, e.Added, e.Deleted))
 		}
 		return out

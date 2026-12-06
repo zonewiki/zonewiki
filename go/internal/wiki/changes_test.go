@@ -90,11 +90,11 @@ func TestAnAssistantsCommitIsToldByItsTrailer(t *testing.T) {
 		t.Errorf("the tasks named: %q, %q", entries[0].Tasks, entries[1].Tasks)
 	}
 	// A page's own log reads it the same way, and so does CommitOf.
-	versions := wk.GitLog(filepath.Join(wk.Cfg.Data, "notes (MCP).md"), 0)
+	versions := must(wk.GitLog(filepath.Join(wk.Cfg.Data, "notes (MCP).md"), 0))
 	if len(versions) != 1 || versions[0].ByAssistant() || VersionLabel(versions[0], versions) != "Update notes (MCP)" {
 		t.Errorf("the page named so: %+v", versions)
 	}
-	versions = wk.GitLog(filepath.Join(wk.Cfg.Data, "p.md"), 0)
+	versions = must(wk.GitLog(filepath.Join(wk.Cfg.Data, "p.md"), 0))
 	if len(versions) != 2 || !versions[1].ByAssistant() || VersionLabel(versions[1], versions) != "Edited" {
 		t.Errorf("the token's edit: %+v", versions)
 	}
@@ -627,7 +627,7 @@ func TestThePastIsToldAlikeAskedOncePerPlace(t *testing.T) {
 			}
 		}
 		for _, page := range pages {
-			if got, want := noRel(wk.PageLog(a, filepath.Join(wk.Cfg.Data, page))), noRel(wk.pageLogSeen(each, filepath.Join(wk.Cfg.Data, page))); !reflect.DeepEqual(got, want) {
+			if got, want := noRel(must(wk.PageLog(a, filepath.Join(wk.Cfg.Data, page)))), noRel(must(wk.pageLogSeen(each, filepath.Join(wk.Cfg.Data, page)))); !reflect.DeepEqual(got, want) {
 				t.Errorf("%s, History of %s:\n%+v\nwant\n%+v", name, page, got, want)
 			}
 		}

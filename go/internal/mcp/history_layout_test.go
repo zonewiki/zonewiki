@@ -23,8 +23,8 @@ func TestAnAssistantReadsThePastBeforeSpacesAsBefore(t *testing.T) {
 	tl := toolsFor(wk)
 	alice, bob, noPrivate := wiki.AsUser("alice"), wiki.AsUser("bob"), asker.Asker{Name: "alice", NoPrivate: true}
 	at := func(rel string) string { return filepath.Join(wk.Cfg.Data, filepath.FromSlash(rel)) }
-	diary := wk.PageLog(alice, at("spaces/~/alice/diary.md"))
-	old := wk.PageLog(alice, at("private/alice/old.md"))
+	diary := wikitest.Must(wk.PageLog(alice, at("spaces/~/alice/diary.md")))
+	old := wikitest.Must(wk.PageLog(alice, at("private/alice/old.md")))
 	if len(diary) != 3 || len(old) != 2 {
 		t.Fatalf("versions: %d, %d", len(diary), len(old))
 	}

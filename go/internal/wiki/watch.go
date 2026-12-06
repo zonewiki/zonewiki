@@ -522,7 +522,8 @@ func (w Watched) changesSince(wk *Wiki, user Asker, slug string) (n int, by, bas
 	since, _ := w.Covers(slug)
 	seen := w.Seen[slug]
 	var names []string
-	for _, e := range wk.GitLog(path, watchedLogMost) {
+	log, _ := wk.GitLog(path, watchedLogMost)
+	for _, e := range log {
 		if !wk.CanSeeInHistoryAt(user, e.Path, e.Sha) {
 			break
 		}

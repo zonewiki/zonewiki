@@ -1153,13 +1153,15 @@ const followMost = 100
 // doesn't cross spaces, so in the one it entered it starts with the move
 // (marked movedFrom), and what it was before is the old name's, read
 // there. A page moved away and back reads its stretches in this place.
-func (wk *Wiki) GitLog(path string, max int) []GitEntry {
+// A log git couldn't give is an error (logError), not a file without
+// commits: that is a repository with none yet.
+func (wk *Wiki) GitLog(path string, max int) ([]GitEntry, error) {
 	if !wk.Cfg.GitEnabled {
-		return nil
+		return nil, nil
 	}
 	rel, ok := wk.WikiRel(path)
 	if !ok {
-		return nil
+		return nil, nil
 	}
 	var entries []GitEntry
 	from, name := "HEAD", rel
@@ -1170,31 +1172,62 @@ func (wk *Wiki) GitLog(path string, max int) []GitEntry {
 		}
 		args = append(args, "-z", "--raw", "--numstat", "--date=format-local:%Y-%m-%d %H:%M",
 			"--format=\x1e%H\x1f%as\x1f%ar\x1f%ad\x1f%an\x1f"+markFormat+"\x1f%s", from, "--", name)
-		got := wk.parseFileLog(wk.RunGit(args...).Stdout, name)
-		cut, old := -1, ""
-		for i := range got {
-			if !got[i].created {
-				continue
-			}
-			if added, deleted, src, ok := wk.renamedTo(got[i].Sha, name); ok {
-				if !wk.OnePast(src, name) {
-					got[i].movedFrom = src
-					continue
-				}
-				got[i].Added, got[i].Deleted = added, deleted
-				cut, old = i, src
-				break
-			}
+		r := wk.RunGit(args...)
+		if err := wk.logError(r, "log of "+name); err != nil {
+			return nil, err
+		}
+		got := wk.parseFileLog(r.Stdout, name)
+		cut, old, err := wk.renameCut(got, name)
+		if err != nil {
+			return nil, err
 		}
 		if cut < 0 {
-			return append(entries, got...)
+			return append(entries, got...), nil
 		}
 		entries = append(entries, got[:cut+1]...)
 		if (max > 0 && len(entries) >= max) || hops == followMost {
-			return entries
+			return entries, nil
 		}
 		from, name = got[cut].Sha+"^", old
 	}
+}
+
+// renameCut: of got, GitLog's commits of the file name, the newest that
+// renamed another file of this place to it (cut, -1: none) and that file
+// (old), marking those that moved it in from another place (movedFrom);
+// an error where git couldn't say whether a commit renamed one.
+func (wk *Wiki) renameCut(got []GitEntry, name string) (cut int, old string, err error) {
+	for i := range got {
+		if !got[i].created {
+			continue
+		}
+		added, deleted, src, err := wk.renamedTo(got[i].Sha, name)
+		switch {
+		case err != nil:
+			return -1, "", err
+		case src == "":
+		case !wk.OnePast(src, name):
+			got[i].movedFrom = src
+		default:
+			got[i].Added, got[i].Deleted = added, deleted
+			return i, src, nil
+		}
+	}
+	return -1, "", nil
+}
+
+// logError: git's answer r to a log of the wiki's history (what: which,
+// for Zonewiki's log) as an error: nil where git gave it, and where it
+// failed for there being no history to give, a repository without a commit
+// yet (rev-list finds none) or without a repository at all.
+func (wk *Wiki) logError(r GitResult, what string) error {
+	if r.Code == 0 || !Exists(filepath.Join(wk.Cfg.Data, ".git")) {
+		return nil
+	}
+	if any := wk.RunGit("rev-list", "-n1", "--all"); any.Code == 0 && strings.TrimSpace(any.Stdout) == "" {
+		return nil
+	}
+	return fmt.Errorf("git couldn't give the %s (exit %d): %s", what, r.Code, strings.TrimSpace(r.Stderr))
 }
 
 // parseFileLog: GitLog's records of the file rel (git log -z --raw
@@ -1233,13 +1266,13 @@ func (wk *Wiki) parseFileLog(out, rel string) []GitEntry {
 	return entries
 }
 
-// renamedTo: whether commit sha made rel by renaming another file (git's
-// rename detection, as --follow uses it, on that one commit), which, and the
-// lines the rename added and deleted.
-func (wk *Wiki) renamedTo(sha, rel string) (added, deleted int, old string, ok bool) {
+// renamedTo: which file commit sha renamed to make rel (git's rename
+// detection, as --follow uses it, on that one commit; "": none), and the
+// lines the rename added and deleted; an error where git couldn't say.
+func (wk *Wiki) renamedTo(sha, rel string) (added, deleted int, old string, err error) {
 	r := wk.RunGit("diff-tree", "-M", "-r", "--numstat", "-z", sha)
 	if r.Code != 0 {
-		return 0, 0, "", false
+		return 0, 0, "", fmt.Errorf("git couldn't tell what commit %s renamed (exit %d): %s", sha, r.Code, strings.TrimSpace(r.Stderr))
 	}
 	// -z: "added\tdeleted\tpath\0", a rename "added\tdeleted\t\0old\0new\0".
 	fields := strings.Split(r.Stdout, "\x00")
@@ -1253,10 +1286,10 @@ func (wk *Wiki) renamedTo(sha, rel string) (added, deleted int, old string, ok b
 		if dst == rel {
 			added, _ = strconv.Atoi(cols[0])
 			deleted, _ = strconv.Atoi(cols[1])
-			return added, deleted, src, true
+			return added, deleted, src, nil
 		}
 	}
-	return 0, 0, "", false
+	return 0, 0, "", nil
 }
 
 // LogEntry is a commit of the wiki: sha, time (YYYY-MM-DD HH:MM), how long

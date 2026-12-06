@@ -392,7 +392,7 @@ func (wk *Wiki) OtherAuthor(path, user string) string {
 		}
 		return a
 	}
-	if log := wk.GitLog(path, 1); len(log) > 0 && log[0].Author != user {
+	if log, _ := wk.GitLog(path, 1); len(log) > 0 && log[0].Author != user {
 		return log[0].Author
 	}
 	return ""

@@ -625,16 +625,20 @@ func commonFolder(slugs []string) string {
 // where they don't see all of its commit: a move's entry "Moved in from
 // another space", or out of this space at the old name); those from when
 // it was in private/ or groups/, before spaces/, to who is in the place
-// it became.
-func (wk *Wiki) PageLog(user Asker, path string) []GitEntry {
+// it became. An error where git couldn't give the log (GitLog).
+func (wk *Wiki) PageLog(user Asker, path string) ([]GitEntry, error) {
 	return wk.pageLogSeen(wk.pastSeer(user), path)
 }
 
 // pageLogSeen: PageLog, of the reader of past.
-func (wk *Wiki) pageLogSeen(past *pastSeer, path string) []GitEntry {
+func (wk *Wiki) pageLogSeen(past *pastSeer, path string) ([]GitEntry, error) {
 	user := past.user
+	log, err := wk.GitLog(path, 0)
+	if err != nil {
+		return nil, err
+	}
 	var out []GitEntry
-	for _, e := range wk.GitLog(path, 0) {
+	for _, e := range log {
 		if past.at(e.Path, e.Sha) {
 			out = append(out, e)
 		}
@@ -662,7 +666,7 @@ func (wk *Wiki) pageLogSeen(past *pastSeer, path string) []GitEntry {
 			e.Author = "" // a public wiki's visitor learns no user's name
 		}
 	}
-	return out
+	return out, nil
 }
 
 // UserNames: the wiki's users by name, sorted; none without users.

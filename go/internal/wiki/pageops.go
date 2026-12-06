@@ -212,7 +212,11 @@ func (wk *Wiki) RestorePageOp(user Asker, slug, sha, suffix string) (old *string
 		return nil, false, wk.notWritable(user, slug, msgNoPage.With(slug))
 	}
 	short := mdtext.RunePrefix(sha, 7)
-	content, deleted, ok := wk.VersionText(path, wk.PageLog(user, path), sha)
+	log, err := wk.PageLog(user, path)
+	if err != nil {
+		return nil, false, err
+	}
+	content, deleted, ok := wk.VersionText(path, log, sha)
 	if !ok || deleted {
 		return nil, false, RefuseAs(RefusedNotFound, msgPageVersionHasNoText, short, slug)
 	}

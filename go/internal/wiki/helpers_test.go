@@ -257,3 +257,11 @@ func fileText(t *testing.T, path string) string {
 	}
 	return string(b)
 }
+
+// must: v, where err is nil; a panic, failing the test, otherwise.
+func must[T any](v T, err error) T {
+	if err != nil {
+		panic(err)
+	}
+	return v
+}

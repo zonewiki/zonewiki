@@ -47,9 +47,9 @@ func TestTheBrowserReadsThePastBeforeSpacesAsBefore(t *testing.T) {
 	}
 	alice := wiki.AsUser("alice")
 	at := func(rel string) string { return filepath.Join(wk.Cfg.Data, filepath.FromSlash(rel)) }
-	diary := wk.PageLog(alice, at("spaces/~/alice/diary.md"))
-	old := wk.PageLog(alice, at("private/alice/old.md"))
-	plan := wk.PageLog(alice, at("spaces/dev/plan.md"))
+	diary := wikitest.Must(wk.PageLog(alice, at("spaces/~/alice/diary.md")))
+	old := wikitest.Must(wk.PageLog(alice, at("private/alice/old.md")))
+	plan := wikitest.Must(wk.PageLog(alice, at("spaces/dev/plan.md")))
 	if len(diary) != 3 || len(old) != 2 || len(plan) != 3 {
 		t.Fatalf("versions: %d %d %d", len(diary), len(old), len(plan))
 	}
