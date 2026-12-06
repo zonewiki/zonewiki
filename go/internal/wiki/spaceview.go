@@ -130,26 +130,33 @@ func (wk *Wiki) ListedSpaces(rq *Req) []ListedSpace {
 }
 
 // listedOwners: the owners of the listed space sp as shown to who isn't
-// in it: the users its owning entries name who can sign in, A–Z, then
-// "admins" and "a group" for such entries, never whom they take in: who
-// is in a group, or an admin, no other user sees (Groups).
+// in it: the users its owning entries name who can sign in, each once,
+// A–Z, then "admins" and "a group" once each where such an entry owns,
+// never whom they take in: who is in a group, or an admin, no other user
+// sees (Groups); nor how many such entries there are.
 func listedOwners(s *Settings, sp Space) []string {
-	var users, others []string
+	var users []string
+	admins, group := false, false
 	for _, e := range sp.Entries {
 		switch {
 		case e.Role != SpaceOwns:
 		case e.Who == adminsEntry:
-			others = append(others, "admins")
+			admins = true
 		case strings.HasPrefix(e.Who, "@"):
-			if !slices.Contains(others, "a group") {
-				others = append(others, "a group")
-			}
+			group = true
 		case !accountGone(s, e.Who):
 			users = append(users, e.Who)
 		}
 	}
 	slices.Sort(users)
-	return append(users, others...)
+	users = slices.Compact(users)
+	if admins {
+		users = append(users, "admins")
+	}
+	if group {
+		users = append(users, "a group")
+	}
+	return users
 }
 
 // spaceShown: the space name (main: the main space), as shown to user,
