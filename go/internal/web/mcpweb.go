@@ -7,6 +7,7 @@
 package web
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
@@ -48,6 +49,8 @@ func laterVersion(r *http.Request, body []byte) (*mcp.RPCResponse, bool) {
 // the server keeps nothing beside its wiki.
 func (sv *Server) tools() *mcp.Tools { return mcp.For(sv.wk) }
 
+type handedKey struct{}
+
 // mcpAuthorized: the request carries the wiki's MCP token as a bearer
 // token, or with users one user's token (configfile.go): the tools act
 // as that user. The tools write (pages, tasks), so /mcp is off until a
@@ -56,21 +59,22 @@ func (sv *Server) tools() *mcp.Tools { return mcp.For(sv.wk) }
 // what the connection it is of was given less (an MCP token is of none:
 // the user with all they may; their token that only reads, mcp-read-token:
 // the user, read-only as a connection told to only read is). via: that
-// connection's name, for what it writes (CommitTrailers). The one place a
-// token becomes an asker.
-func (sv *Server) mcpAuthorized(r *http.Request) (user asker.Asker, via string, ok bool) {
+// connection's name, for what it writes (CommitTrailers). by: the token
+// or connection itself, for an upload ticket the call hands out
+// (ticketAsker). The one place a token becomes an asker.
+func (sv *Server) mcpAuthorized(r *http.Request) (user asker.Asker, via string, by wiki.Handed, ok bool) {
 	auth := r.Header.Get("Authorization")
 	if !strings.HasPrefix(auth, "Bearer ") {
-		return asker.Asker{}, "", false
+		return asker.Asker{}, "", wiki.Handed{}, false
 	}
 	given := strings.TrimSpace(auth[len("Bearer "):])
 	s := sv.wk.Settings()
 	if s.Users == nil {
 		if wiki.TokenMatches(given, s.MCPToken) {
-			return asker.Asker{}, "", true
+			return asker.Asker{}, "", wiki.Handed{Token: s.MCPToken}, true
 		}
 		if wiki.TokenMatches(given, s.MCPReadToken) {
-			return wiki.Less{ReadOnly: true}.Asker(""), "", true
+			return wiki.Less{ReadOnly: true}.Asker(""), "", wiki.Handed{}, true
 		}
 		return sv.connectionUser(s, given)
 	}
@@ -79,10 +83,10 @@ func (sv *Server) mcpAuthorized(r *http.Request) (user asker.Asker, via string, 
 			continue
 		}
 		if wiki.TokenMatches(given, u.MCPToken) {
-			return wiki.AsUser(u.Name), "", true
+			return wiki.AsUser(u.Name), "", wiki.Handed{Token: u.MCPToken}, true
 		}
 		if wiki.TokenMatches(given, u.MCPReadToken) {
-			return wiki.Less{ReadOnly: true}.Asker(u.Name), "", true
+			return wiki.Less{ReadOnly: true}.Asker(u.Name), "", wiki.Handed{}, true
 		}
 	}
 	return sv.connectionUser(s, given)
@@ -92,14 +96,14 @@ func (sv *Server) mcpAuthorized(r *http.Request) (user asker.Asker, via string, 
 // whose user may still have one: that user, with what the connection was
 // given less, and the name its client gave (ClientName: never "", which
 // is an MCP token's).
-func (sv *Server) connectionUser(s *wiki.Settings, given string) (user asker.Asker, via string, ok bool) {
+func (sv *Server) connectionUser(s *wiki.Settings, given string) (user asker.Asker, via string, by wiki.Handed, ok bool) {
 	if !oauthOn(s) {
-		return asker.Asker{}, "", false
+		return asker.Asker{}, "", wiki.Handed{}, false
 	}
 	if g := sv.wk.GrantOf(given); g != nil && validGrantUser(s, g.User) {
-		return g.Asker(g.User), wiki.ClientName(g.Client), true
+		return g.Asker(g.User), wiki.ClientName(g.Client), wiki.Handed{Grant: g.ID}, true
 	}
-	return asker.Asker{}, "", false
+	return asker.Asker{}, "", wiki.Handed{}, false
 }
 
 // mcpOn: some token is set, so /mcp answers.
@@ -149,9 +153,9 @@ func (sv *Server) mcpEndpoint(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "Unauthorized: wrong or missing bearer token"})
 		return
 	}
-	user, via := asker.Asker{}, ""
+	user, via, by := asker.Asker{}, "", wiki.Handed{}
 	ok, wait := sv.wk.MCPThrottle.Try(sv.wk, sv.clientKey(r), "", func() (ok bool) { // a token names no account
-		user, via, ok = sv.mcpAuthorized(r)
+		user, via, by, ok = sv.mcpAuthorized(r)
 		return ok
 	})
 	if wait > 0 {
@@ -165,6 +169,7 @@ func (sv *Server) mcpEndpoint(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	r = withAsker(r, user, via)
+	r = r.WithContext(context.WithValue(r.Context(), handedKey{}, by))
 	if r.Method != http.MethodPost {
 		w.Header().Set("Allow", "POST")
 		w.WriteHeader(http.StatusMethodNotAllowed)
@@ -247,11 +252,13 @@ func (sv *Server) callMCPTool(r *http.Request, name string, args jsonobj.Obj) ([
 	}
 	var out []mcp.ToolContent
 	var err error
+	tl := sv.tools()
+	tl.By, _ = r.Context().Value(handedKey{}).(wiki.Handed)
 	if tool.Content != nil {
-		out, err = tool.Content(sv.tools(), args, base, userOf(r))
+		out, err = tool.Content(tl, args, base, userOf(r))
 	} else {
 		var text string
-		text, err = tool.Run(sv.tools(), args, base, userOf(r))
+		text, err = tool.Run(tl, args, base, userOf(r))
 		out = mcp.TextContent(text)
 	}
 	// What an operation refused (a bad date, a page that isn't there, a

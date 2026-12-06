@@ -86,7 +86,7 @@ func (tl *Tools) uploadFileTool(args jsonobj.Obj, base string, user asker.Asker)
 			return "", err
 		}
 		via, _ := jsonobj.As[string](args[ViaArg])
-		ticket := tl.wk.NewUploadTicket(wiki.UploadTicket{User: user, Via: via, Name: name, Page: page, Task: task})
+		ticket := tl.wk.NewUploadTicket(wiki.UploadTicket{User: user, Handed: tl.By, Via: via, Name: name, Page: page, Task: task})
 		return "Nothing uploaded yet. Send the file from a shell within " + wiki.Itoa(int(wiki.TicketLifetime.Minutes())) + " minutes, PATH being where it is on disk:\n" +
 			"curl -H 'Authorization: Bearer " + ticket + "' -F file=@PATH " + base + "/api/upload\n" +
 			"This works once, for this file alone (at most " + wiki.FormatSize(tl.wk.Settings().UploadLimit()) + "): it is saved as " + name +

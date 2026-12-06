@@ -17,8 +17,8 @@ import (
 // takeUploadTicket: the ticket the request brings as its bearer token,
 // once: it is spent by being shown, whatever becomes of the upload. None
 // for any other route, for one that ran out, for one whose user is no
-// more (removed or disabled since), and for one whose connection or token
-// no longer gives what it was handed out to (TicketStillGiven).
+// more (removed or disabled since), or whose connection or token is
+// (ticketAsker). Its User is then the asker that way in gives now.
 func (sv *Server) takeUploadTicket(r *http.Request) (wiki.UploadTicket, bool) {
 	given := bearerOf(r)
 	if r.Method != http.MethodPost || r.URL.Path != "/api/upload" || !strings.HasPrefix(given, wiki.TicketPrefix) {
@@ -29,10 +29,47 @@ func (sv *Server) takeUploadTicket(r *http.Request) (wiki.UploadTicket, bool) {
 	hash := wiki.HashToken(given)
 	t, found := sv.wk.UploadTickets.ByHash[hash]
 	delete(sv.wk.UploadTickets.ByHash, hash)
-	if !found || !sv.wk.Now().Before(t.Expires) || !validGrantUser(sv.wk.Settings(), t.User.Name) || !sv.wk.TicketStillGiven(t) {
+	if !found || !sv.wk.Now().Before(t.Expires) || !validGrantUser(sv.wk.Settings(), t.User.Name) {
+		return wiki.UploadTicket{}, false
+	}
+	var ok bool
+	if t.User, ok = sv.ticketAsker(t); !ok {
 		return wiki.UploadTicket{}, false
 	}
 	return t, true
+}
+
+// ticketAsker: who the way in t was handed out under lets in now, as
+// mcpAuthorized would: its connection as changed since, while it is
+// there and OAuth on (a list of connections that can't be read gives
+// none), or its user's MCP token while it is still the same one. The
+// upload then asks what that asker may (apiUpload), as any call does.
+func (sv *Server) ticketAsker(t wiki.UploadTicket) (asker.Asker, bool) {
+	s, name := sv.wk.Settings(), t.User.Name
+	if t.Grant == "" {
+		kept := s.MCPToken
+		if s.Users != nil {
+			kept = ""
+			if u := s.Users[name]; u != nil {
+				kept = u.MCPToken
+			}
+		}
+		return wiki.AsUser(name), t.Token != "" && t.Token == kept
+	}
+	if !oauthOn(s) {
+		return asker.Asker{}, false
+	}
+	grants, err := sv.wk.ReadGrants()
+	if err != nil {
+		wiki.Logf("%v", err)
+		return asker.Asker{}, false
+	}
+	for _, g := range grants {
+		if g.ID == t.Grant && g.User == name {
+			return g.Asker(g.User), true
+		}
+	}
+	return asker.Asker{}, false
 }
 
 func bearerOf(r *http.Request) string {
@@ -85,7 +122,7 @@ func (sv *Server) tokenRequest(w http.ResponseWriter, r *http.Request) (*http.Re
 			user, via = ticket.User, ticket.Via
 			return true
 		}
-		user, via, ok = sv.mcpAuthorized(r)
+		user, via, _, ok = sv.mcpAuthorized(r)
 		return ok
 	})
 	if wait > 0 {

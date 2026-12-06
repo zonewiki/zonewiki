@@ -57,6 +57,7 @@ const mcpInstructions = "Zonewiki is the user's personal wiki: their pages in ma
 // it calls a tool (toolsFor in this package's tests, For in the others').
 type Tools struct {
 	wk *wiki.Wiki
+	By wiki.Handed // the token or connection the call came through, for an upload ticket (none: the ticket is never spent)
 }
 
 // For: the assistants' tools of the wiki wk, where they are used: the

@@ -22,14 +22,15 @@ import (
 // TicketsPerUser at once.
 func TestUploadTickets(t *testing.T) {
 	wk := wikitest.New(t, nil)
-	wk.Settings().MCPToken = wiki.HashToken("the wiki's token") // what hands the tickets out
+	wk.Settings().MCPToken = wiki.HashToken("the wiki's token")
+	by := wiki.Handed{Token: wk.Settings().MCPToken} // what hands the tickets out
 	at := wikitest.Clock(t, wk, time.Date(2026, 11, 28, 12, 0, 0, 0, time.UTC))
 	with := func(method, path, bearer string) *http.Request {
 		r := httptest.NewRequest(method, path, nil)
 		r.Header.Set("Authorization", "Bearer "+bearer)
 		return r
 	}
-	ticket := wk.NewUploadTicket(wiki.UploadTicket{Name: "a.png", Page: "plans"})
+	ticket := wk.NewUploadTicket(wiki.UploadTicket{Handed: by, Name: "a.png", Page: "plans"})
 	if !strings.HasPrefix(ticket, wiki.TicketPrefix) {
 		t.Fatalf("ticket %q", ticket)
 	}
@@ -45,7 +46,7 @@ func TestUploadTickets(t *testing.T) {
 	if _, ok := web(wk).takeUploadTicket(with("POST", "/api/upload", ticket)); ok {
 		t.Error("a ticket works twice")
 	}
-	late := wk.NewUploadTicket(wiki.UploadTicket{Name: "b.png"})
+	late := wk.NewUploadTicket(wiki.UploadTicket{Handed: by, Name: "b.png"})
 	*at = at.Add(wiki.TicketLifetime)
 	if _, ok := web(wk).takeUploadTicket(with("POST", "/api/upload", late)); ok {
 		t.Error("a ticket works after its five minutes")
@@ -55,11 +56,11 @@ func TestUploadTickets(t *testing.T) {
 	}
 	// One more than a user may hold ends their oldest, nobody else's; those
 	// that ran out are forgotten.
-	theirs := wk.NewUploadTicket(wiki.UploadTicket{User: wiki.AsUser("bob"), Name: "bobs.png"})
+	theirs := wk.NewUploadTicket(wiki.UploadTicket{Handed: by, User: wiki.AsUser("bob"), Name: "bobs.png"})
 	var mine []string
 	for range wiki.TicketsPerUser + 1 {
 		*at = at.Add(time.Second)
-		mine = append(mine, wk.NewUploadTicket(wiki.UploadTicket{Name: "c.png"}))
+		mine = append(mine, wk.NewUploadTicket(wiki.UploadTicket{Handed: by, Name: "c.png"}))
 	}
 	if len(wk.UploadTickets.ByHash) != wiki.TicketsPerUser+1 {
 		t.Errorf("%d tickets held", len(wk.UploadTickets.ByHash))

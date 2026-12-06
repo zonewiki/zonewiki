@@ -9,6 +9,7 @@ import html
 import json
 import re
 import subprocess
+import time
 from io import BytesIO
 from pathlib import Path
 
@@ -438,6 +439,25 @@ def test_who_also_writes_through_a_group_writes(client, member):
     assert "Carol was here" in client.put(f"/api/tasks/{IDS['task']}", json={"title": "Carol was here"}, headers=HOST).get_data(as_text=True)
     mcp(client, "append_to_page", slug="plans", content="Carol again")
     assert (member / "plans.md").read_text() == "# Carol\n\nCarol again\n"
+
+
+@pytest.mark.parametrize("member", ["reads-and-writes"], indirect=True)
+def test_an_upload_ticket_asks_her_role_again_when_spent(client, member):
+    """A ticket upload_file handed carol while she wrote through crew is
+    spent as she is in the space then: made to only read since, it uploads
+    nothing."""
+    text = mcp(client, "upload_file", filename="late.txt", page="plans")
+    ticket = re.search(r"Bearer (upload-[0-9a-f]{64})", text)[1]
+    (member / layout.member_list("main")).write_text(AS_MEMBER["reads"][0])
+    end = time.monotonic() + 5   # the list is taken up at most once a second
+    while client.post("/api/save/plans", data={"content": "# Probe\n"}, headers=HOST).status_code == 200:
+        assert time.monotonic() < end
+        time.sleep(0.2)
+    client.post("/logout", headers=HOST)
+    resp = client.post("/api/upload", data={"file": (BytesIO(b"late"), "late.txt")}, content_type="multipart/form-data",
+                       headers={**HOST, "Authorization": f"Bearer {ticket}"})
+    assert resp.status_code == 403, resp.data
+    assert not (member / layout.uploads(layout.MAIN, "late.txt")).exists()
 
 
 def test_every_write_route_is_probed():

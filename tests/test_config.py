@@ -281,3 +281,28 @@ def test_an_upload_ticket_has_no_more_than_its_user_has_now(client, config, wiki
     assert until(lambda: mcp(client, "alice-token").status_code == 401)
     assert send(third).status_code == 401
     assert sorted(p.name for p in (wiki_dir / layout.uploads(layout.own("alice"))).iterdir()) == ["plan.txt"]
+
+
+def test_an_upload_ticket_is_of_the_token_that_asked(client, config, wiki_dir):
+    """A ticket handed out under a token is spent only while that token is
+    still the user's: a settings reload that leaves it keeps the ticket, a
+    new token in its place ends it."""
+    from io import BytesIO
+
+    def ticket():
+        resp = client.post("/mcp", headers={**HOST, "Authorization": "Bearer alice-token"}, json={
+            "jsonrpc": "2.0", "id": 1, "method": "tools/call",
+            "params": {"name": "upload_file", "arguments": {"filename": "plan.txt", "page": layout.own("alice", "diary")}}})
+        return resp.get_json()["result"]["content"][0]["text"].split("Bearer ")[1].split("'")[0]
+
+    def send(ticket):
+        return client.post("/api/upload", data={"file": (BytesIO(b"hers"), "x.txt")}, content_type="multipart/form-data",
+                           headers={**HOST, "Authorization": f"Bearer {ticket}"})
+
+    first, second = ticket(), ticket()
+    write(config, user("alice", "alice-pw", "alice-token") + user("bob", "bob-pw") + "role = viewer\n")
+    assert until(lambda: mcp(client, "alice-token").status_code == 200)
+    assert send(first).status_code == 200
+    write(config, user("alice", "alice-pw", "alice-token-2") + user("bob", "bob-pw"))
+    assert until(lambda: mcp(client, "alice-token").status_code == 401)
+    assert send(second).status_code == 401
