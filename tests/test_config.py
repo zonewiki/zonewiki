@@ -214,7 +214,7 @@ def test_an_emptied_settings_file_doesnt_open_its_users_pages(client, git_wiki_d
     for name in users:
         login(client, name, f"{name}-pw")
         resp = client.post("/api/notes", data={"title": "Vacation", "content": f"zanzibar{name}"}, headers=HOST)
-        assert resp.get_json()["slug"].startswith(f"private/{name}/"), resp.data   # committed as theirs
+        assert resp.get_json()["slug"].startswith(f"spaces/~/{name}/"), resp.data   # committed as theirs
         client.post("/logout", headers=HOST)
     assert "alice" in git(git_wiki_dir, "log", "--format=%an") and "bob" in git(git_wiki_dir, "log", "--format=%an")
     client.live.stop()
