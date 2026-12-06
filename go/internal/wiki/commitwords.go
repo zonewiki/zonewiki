@@ -114,16 +114,15 @@ func (w commitWord) read(subject string) []string {
 var (
 	pageUpdated = commitWords("Update %s", aName).labelled(says("Edited"))
 	// pageSaved: text not in git yet committed first by whoever wrote it.
-	pageSaved       = commitWords("Save %s", aName).labelled(says("Edited"))
-	filesSaved      = commitWords("Save %s files in %s", aCount, aName)
-	pageCreated     = commitWords("Create %s", aName).labelled(says("Created"))
-	pageDeleted     = commitWords("Delete %s", aName).labelled(says("Deleted"))
-	initialImport   = commitWords("Initial import").labelled(says("Imported"))
-	pageSetAside    = commitWords("Set aside an edit of %s", aName)
-	pageReloaded    = commitWords("Reload %s", aName)
-	pagesImported   = commitWords("Import %s from %s", aText, aText)
-	folderMoved     = commitWords("Move %s/ to %s/", aName, aName)
-	moveBroughtBack = commitWords("Restore %s from before %s", aPhrase, aSha)
+	pageSaved     = commitWords("Save %s", aName).labelled(says("Edited"))
+	filesSaved    = commitWords("Save %s files in %s", aCount, aName)
+	pageCreated   = commitWords("Create %s", aName).labelled(says("Created"))
+	pageDeleted   = commitWords("Delete %s", aName).labelled(says("Deleted"))
+	initialImport = commitWords("Initial import").labelled(says("Imported"))
+	pageSetAside  = commitWords("Set aside an edit of %s", aName)
+	pageReloaded  = commitWords("Reload %s", aName)
+	pagesImported = commitWords("Import %s from %s", aText, aText)
+	folderMoved   = commitWords("Move %s/ to %s/", aName, aName)
 	// pageRenamed: to a reader who sees one end alone, a page moved in
 	// (pageMovedIn) or out (pageMovedOut) of their sight.
 	pageRenamed = commitWords("Rename %s to %s", aName, aName).labelled(moved(
@@ -167,7 +166,7 @@ var (
 // whose words it is.
 var commitWordings = []commitWord{
 	pageUpdated, pageSaved, filesSaved, pageCreated, pageDeleted, initialImport,
-	pageSetAside, pageReloaded, pagesImported, folderMoved, moveBroughtBack,
+	pageSetAside, pageReloaded, pagesImported, folderMoved,
 	pageRenamed, notePromoted, noteAppended, pageRestored, changeUndone, changesUndone,
 	pageMovedOut, pageMovedIn, pagesMoved, someDeleted, someCreated, someUpdated,
 	tasksChanged, noneSeen,

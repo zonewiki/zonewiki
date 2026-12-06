@@ -135,7 +135,6 @@ WRITES = [
     ("POST /restore/{rest...}", "POST", "/restore/plans/HEAD", {}),
     ("POST /restore-deleted/{rest...}", "POST", "/restore-deleted/plans/HEAD", {}),
     ("POST /changes/undo", "POST", "/changes/undo?sha=abcdef1", {}),
-    ("POST /changes/restore", "POST", "/changes/restore?sha=abcdef1", {}),
     ("POST /promote/{slug...}", "POST", "/promote/{note}", {"data": {"folder": "", "name": "carols"}}),
     ("POST /promote/{slug...}", "POST", "/promote/{note}", {"data": {"folder": "folder", "name": "carols"}}),
     ("POST /append/{slug...}", "POST", "/append/{note}", {"data": {"page": "plans", "heading": "Carol's"}}),

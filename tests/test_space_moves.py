@@ -1249,7 +1249,7 @@ def test_a_narrowed_main_space_is_moved_into_and_out_of_by_its_people_alone(clie
         say.loses("vera", say.quoted(layout.space("dev", "roadmap")), "dev", space=say.MAIN, seen=say.sees("alice", "carol")))
 
 
-# ── A move brought back whole ──────────────────────────────────────────────
+# ── A folder's move in Changes ─────────────────────────────────────────────
 
 def folder_moved(client, wiki, folder=layout.space("dev", "f"), to=layout.space("ops", "f")):
     """dev's folder f (p, q) moved whole to ops by alice; the move's sha."""
@@ -1264,211 +1264,35 @@ def folder_moved(client, wiki, folder=layout.space("dev", "f"), to=layout.space(
     return git(wiki, "log", "-1", "--format=%H")
 
 
-def move_backs(body):
-    """The Restore forms of the rows of Changes: each its sha and from."""
-    return re.findall(r'<form method="post" action="/changes/restore"><input type="hidden" name="sha" value="([^"]*)">'
-                      r'<input type="hidden" name="from" value="([^"]*)">', body)
-
-
-def test_a_folders_move_comes_back_whole_from_its_line_in_changes(client, wiki):
-    """carol, in dev alone, reads the move of f to ops in Zonewiki's words
-    with a Restore, which brings p and q back in dev as they were, in one
-    commit, while the pages that moved stay in ops; then it is offered no
-    more, and a second one is refused, said on Changes."""
+def test_a_folders_move_is_one_line_in_changes_and_its_pages_come_back_one_by_one(client, wiki):
+    """Of the move of f from dev to ops: carol, in dev alone, and vera, a
+    viewer there, read it in Zonewiki's words, naming nothing of ops; bob,
+    in ops alone, reads it moved in; erin, in neither, not at all. No row
+    offers to bring it back whole: carol brings p back from Deleted Pages,
+    while the pages that moved stay in ops."""
     sha = folder_moved(client, wiki)
-    body = review_changes(client, "carol")
-    assert move_backs(body) == [(sha, "spaces/dev/f/")], move_backs(body)
-    row = next(li for li in body.split("<li ") if sha in li)
-    assert say.moved_out_page("spaces/dev/f/") in html.unescape(row) and layout.space("ops") not in row, row
-    resp = client.post("/changes/restore", data={"sha": sha, "from": "spaces/dev/f/", "back": "/changes?under=spaces/dev"}, headers=HOST)
-    assert resp.status_code == 303 and resp.headers["Location"] == "/changes?under=spaces%2Fdev", resp.headers
-    assert (wiki / layout.space("dev", "f/p.md")).read_text() == "# P\n\nThe p.\n" and (wiki / layout.space("dev", "f/q.md")).read_text() == "# Q\n\nThe q.\n"
-    assert (wiki / layout.space("ops", "f/p.md")).exists() and (wiki / layout.space("ops", "f/q.md")).exists()
-    assert git(wiki, "log", "-1", "--format=%an|%s") == f"carol|Restore spaces/dev/f/ from before {sha[:7]}"
-    assert git(wiki, "rev-parse", "HEAD^") == sha
-    assert move_backs(review_changes(client, "carol")) == []
-    resp = client.post("/changes/restore", data={"sha": sha, "from": "spaces/dev/f/", "back": "/changes"}, headers=HOST)
-    assert resp.status_code == 303 and "restore_refused=" in resp.headers["Location"], resp.headers
-    said = client.get(resp.headers["Location"], headers=HOST).get_data(as_text=True)
-    assert "Not restored. The pages of this move are back already, as they were." in said, said
-
-
-def test_a_moves_restore_is_offered_and_done_by_who_writes_where_it_left_alone(client, wiki):
-    """Of the move of f from dev to ops: alice, in both, has the Restore
-    beside the move as written; vera, a viewer in dev, sees the line and
-    no Restore; bob, in ops alone, reads it moved in, and erin, in
-    neither, not at all, without a Restore. The door answers each of
-    them as it answers them for a commit that isn't there (a 404; vera,
-    who writes nowhere, the viewer's 403 of every write), and writes
-    nothing."""
-    sha = folder_moved(client, wiki)
-    body = review_changes(client, "alice")
-    assert move_backs(body) == [(sha, "spaces/dev/f/")], move_backs(body)
-    seen = {who: review_changes(client, who) for who in ("vera", "bob", "erin")}
-    assert say.moved_out_page("spaces/dev/f/") in html.unescape(seen["vera"])
-    assert IN in seen["bob"] and sha[:7] not in seen["erin"]
-    for who in ("vera", "bob", "erin"):
-        assert "/changes/restore" not in seen[who], who
-        sign_in(client, who)
-        answers = [client.post("/changes/restore", data={"sha": s, "from": f, "back": "/changes"}, headers=HOST)
-                   for s, f in ((sha, "spaces/dev/f/"), (sha, ""), ("0" * 40, "spaces/dev/f/"))]
-        assert [r.status_code for r in answers] == [403 if who == "vera" else 404] * 3, (who, [r.status_code for r in answers])
-        assert len({r.get_data() for r in answers}) == 1, who
-    assert not (wiki / layout.space("dev", "f/p.md")).exists()
-
-
-def test_a_moves_restore_names_a_page_made_meanwhile_and_brings_nothing_back(client, wiki):
-    """A new q in dev at the old name: carol's Restore brings nothing back
-    and Changes says which page stops it; with q gone and p brought back
-    from Deleted Pages, the Restore brings q back and leaves p."""
-    sha = folder_moved(client, wiki)
+    seen = {who: review_changes(client, who) for who in ("carol", "vera", "bob", "erin")}
+    for who in ("carol", "vera"):
+        assert say.moved_out_page("spaces/dev/f/") in changes_what(seen[who]), who
+        assert layout.space("ops") not in seen[who], who
+    assert IN in changes_what(seen["bob"]) and sha[:7] not in seen["erin"]
+    assert not any("/changes/restore" in body for body in seen.values())
     sign_in(client, "carol")
-    assert client.post("/api/save/spaces/dev/f/q", data={"content": "# Q\n\nA new q.\n"}, headers=HOST).status_code == 200
-    assert move_backs(client.get("/changes", headers=HOST).get_data(as_text=True)) == [(sha, "spaces/dev/f/")]
-    resp = client.post("/changes/restore", data={"sha": sha, "from": "spaces/dev/f/", "back": "/changes"}, headers=HOST)
-    said = html.unescape(client.get(resp.headers["Location"], headers=HOST).get_data(as_text=True))
-    assert "Not restored. Nothing was restored: pages are at these names again: spaces/dev/f/q" in said, said
-    assert not (wiki / layout.space("dev", "f/p.md")).exists()
-    assert client.post("/delete/spaces/dev/f/q", headers=HOST).status_code == 302
     pages = deleted_pages(client)
     assert client.post(pages[layout.space("dev", "f/p")], headers=HOST).status_code == 302
-    resp = client.post("/changes/restore", data={"sha": sha, "from": "spaces/dev/f/", "back": "/changes"}, headers=HOST)
-    assert resp.status_code == 303 and "restore_refused" not in resp.headers["Location"]
-    assert (wiki / layout.space("dev", "f/q.md")).read_text() == "# Q\n\nThe q.\n"
-    assert git(wiki, "show", "--name-only", "--format=", "HEAD").split() == [layout.space("dev", "f/q.md")]
+    assert (wiki / layout.space("dev", "f/p.md")).read_text() == "# P\n\nThe p.\n" and not (wiki / layout.space("dev", "f/q.md")).exists()
+    assert (wiki / layout.space("ops", "f/p.md")).exists() and (wiki / layout.space("ops", "f/q.md")).exists()
 
 
-def test_restore_page_brings_a_folders_move_back_for_who_writes_where_it_left(client, wiki):
-    """restore_page with the folder and the move's version: bob's
-    assistant (in ops alone) and a connection of carol's not given dev are
-    told what a version that isn't there tells them, and nothing is
-    written; carol's own brings p and q back in dev, in one commit with
-    her summary."""
+def test_restore_page_takes_no_folder(client, wiki):
+    """restore_page of the folder f, with the version of its move out of
+    dev, is a tool error that says how its pages come back, and writes
+    nothing: a folder is not taken for a page."""
     sha = folder_moved(client, wiki)
-    narrow = connect(client, "carol", "carol-pw", see=["space:main"])
-    for who, access in (("bob", USERS["bob"][1]), ("carol given main", narrow)):
-        said = [errors(client, access, "restore_page", slug="spaces/dev/f/", version=v) for v in (sha[:12], "0" * 12)]
-        assert said[0][0].replace(sha[:12], "0" * 12) == said[1][0] and said[0][1] and "No move 000000000000" in said[1][0], (who, said)
-    assert not (wiki / layout.space("dev", "f/p.md")).exists()
-    out, failed = errors(client, USERS["carol"][1], "restore_page", slug="spaces/dev/f/", version=sha[:7], summary="bring f back")
-    assert not failed and out.startswith("Restored 2 pages as they were before the move."), out
-    assert layout.space("ops") not in out, out
-    assert (wiki / layout.space("dev", "f/p.md")).read_text() == "# P\n\nThe p.\n" and (wiki / layout.space("ops", "f/p.md")).exists()
-    assert git(wiki, "log", "-1", "--format=%an|%s") == f"carol|Restore spaces/dev/f/ from before {sha[:7]}: bring f back (MCP)"
-
-
-def commit_by_hand(w, msg, moves=(), writes=()):
-    """writes committed, then moves made with git mv (and what writes gave
-    the new names) committed as msg, as someone may in git; its sha."""
-    for path, text in writes:
-        (w / path).parent.mkdir(parents=True, exist_ok=True)
-        (w / path).write_text(text)
-    git(w, "add", "-A")
-    git(w, "commit", "-qm", "setup " + msg, "--allow-empty")
-    for old, new in moves:
-        (w / new).parent.mkdir(parents=True, exist_ok=True)
-        git(w, "mv", old, new)
-    git(w, "commit", "-qm", msg)
-    return git(w, "log", "-1", "--format=%H")
-
-
-def restore_move(client, sha, frm):
-    r = client.post("/changes/restore", data={"sha": sha, "from": frm, "back": "/changes"}, headers=HOST)
-    return r.status_code, r.get_data()
-
-
-def test_a_short_page_whose_link_the_move_rebased_comes_back_with_the_rest(client, wiki):
-    """alice moves dev's f (a short p with a relative link to plans, a
-    longer q) to ops/sub/f: the move re-bases p's link, so git sees p
-    deleted and added, not renamed; carol's Restore brings both back, and
-    is offered until both are."""
-    (wiki / layout.space("dev", "f")).mkdir(parents=True)
-    (wiki / layout.space("dev", "f/p.md")).write_text("# P\n\nSee [plans](../../../plans).\n")
-    (wiki / layout.space("dev", "f/q.md")).write_text("# Q\n\nThe q, a page with some more words in it so it is longer than "
-                                             "one line of text here.\nSee [plans](../../../plans).\n")
-    git(wiki, "add", "-A")
-    git(wiki, "commit", "-qm", "f")
-    out = mcp(client, "alice", "rename_page", slug="spaces/dev/f/", new_slug=layout.space("ops", "sub/f"))
-    out = mcp(client, "alice", "rename_page", slug="spaces/dev/f/", new_slug=layout.space("ops", "sub/f"), confirm=confirm_of(out))
-    sha = git(wiki, "log", "-1", "--format=%H")
-    assert "D\tspaces/dev/f/p.md" in git(wiki, "diff-tree", "-M", "-r", "--name-status", sha + "^", sha), out
-    sign_in(client, "carol")
-    assert client.post("/delete/spaces/dev/roadmap", headers=HOST).status_code == 302   # Undo, not Restore, beside a delete
-    assert move_backs(client.get("/changes", headers=HOST).get_data(as_text=True)) == [(sha, "spaces/dev/f/")]
-    out, failed = errors(client, USERS["carol"][1], "restore_page", slug="spaces/dev/f/", version=sha[:12])
-    assert not failed and out.startswith("Restored 2 pages"), out
-    assert (wiki / layout.space("dev", "f/p.md")).read_text() == "# P\n\nSee [plans](../../../plans).\n"
-
-
-def test_a_hand_made_commit_across_spaces_brings_back_only_what_left_where_the_asker_writes(client, wiki):
-    """One hand-made commit: dev's g/a to ops (its text changed on the way),
-    ops' h/b to dev, ops' k to the main space, ops' run to alice's space.
-    carol (dev alone) gets a back in dev as it was, and nothing else,
-    through every from; the ops texts reach no place."""
-    sha = commit_by_hand(wiki, "mixed", writes=[(layout.space("dev", "g/a.md"), "# A\n\nDev text a.\n"),
-                                                (layout.space("ops", "h/b.md"), "# B\n\nOps secret b.\n"),
-                                                (layout.space("ops", "k.md"), "# K\n\nOps secret k.\n")],
-                         moves=[(layout.space("dev", "g/a.md"), layout.space("ops", "g/a.md")), (layout.space("ops", "h/b.md"), layout.space("dev", "h/b.md")),
-                                (layout.space("ops", "k.md"), "k.md"), (layout.space("ops", "run.md"), layout.own("alice", "run.md"))])
-    (wiki / layout.space("ops", "g/a.md")).write_text("# A in ops\n\nAll new words, nothing like the old.\n")
-    git(wiki, "commit", "-q", "--amend", "-am", "mixed")
-    sha = git(wiki, "log", "-1", "--format=%H")
-    sign_in(client, "carol")
-    nothing = restore_move(client, "0" * 40, "")
-    for frm in ("spaces/ops/", layout.space("ops", "h"), "../spaces/ops", "/spaces/ops/", "spaces/~/alice/", "spaces/dev/h/",
-                "spaces//ops/", "SPACES/OPS/", "k", "spaces/dev/f/../../ops/"):
-        assert restore_move(client, sha, frm)[0] == nothing[0] == 404, frm
-    assert restore_move(client, sha, "spaces/dev/g//")[0] == 303
-    assert (wiki / layout.space("dev", "g/a.md")).read_text() == "# A\n\nDev text a.\n"
-    assert git(wiki, "show", "--name-only", "--format=", "HEAD").split() == [layout.space("dev", "g/a.md")]
-    assert "secret" not in git(wiki, "show", "HEAD")
-    out, failed = errors(client, USERS["carol"][1], "restore_page", slug="/", version=sha[:12])
-    assert failed and "back already" in out, out
-
-
-def test_commits_that_took_nothing_out_of_the_askers_space_answer_as_none(client, wiki):
-    """A move between ops and alice's space, a rename inside dev, a sha of
-    a tree: carol is told as for a commit that isn't there. A delete in
-    dev took road2 out of its folder: its Restore brings it back."""
-    other = commit_by_hand(wiki, "others", moves=[(layout.space("ops", "run.md"), layout.own("alice", "run.md"))])
-    inside = commit_by_hand(wiki, "inside", moves=[(layout.space("dev", "roadmap.md"), layout.space("dev", "road2.md"))])
-    git(wiki, "rm", "-q", layout.space("dev", "road2.md"))
-    git(wiki, "commit", "-qm", "del")
-    deleted = git(wiki, "log", "-1", "--format=%H")
-    tree = git(wiki, "rev-parse", "HEAD^{tree}")
-    sign_in(client, "carol")
-    nothing = restore_move(client, "0" * 40, "")
-    for sha in (other, inside, tree, other[:7]):
-        assert restore_move(client, sha, "") == nothing, sha
-    for sha in (other, inside):
-        a = errors(client, USERS["carol"][1], "restore_page", slug="spaces/", version=sha[:12])
-        b = errors(client, USERS["carol"][1], "restore_page", slug="spaces/", version="0" * 12)
-        assert a[1] and a[0].replace(sha[:12], "0" * 12) == b[0], (sha, a, b)
-    assert not (wiki / layout.space("ops", "run.md")).exists()
-    sign_in(client, "bob")
-    assert restore_move(client, deleted, "spaces/dev/") == nothing
-    sign_in(client, "carol")
-    assert restore_move(client, deleted, "spaces/dev/")[0] == 303
-    assert (wiki / layout.space("dev", "road2.md")).read_text() == "# Roadmap\n"
-
-
-def test_a_folder_moved_with_its_guide_comes_back_whole_for_who_writes_the_guide(client, wiki):
-    """A hand-made move of dev's g, its guide AGENTS.md and a page, to ops:
-    alice, who writes in dev but not its guide, brings back nothing and is
-    told on Changes which guide stops it, as for a page at an old name
-    (not a bare 403); carol, made an owner of dev, brings back both."""
-    sha = commit_by_hand(wiki, "guide", writes=[(layout.space("dev", "g/AGENTS.md"), "# Rules\n\nBe kind.\n"),
-                                                (layout.space("dev", "g/a.md"), "# A\n")],
-                         moves=[(layout.space("dev", "g/AGENTS.md"), layout.space("ops", "g/AGENTS.md")), (layout.space("dev", "g/a.md"), layout.space("ops", "g/a.md"))])
-    resp = client.post("/changes/restore", data={"sha": sha, "from": "spaces/dev/g/", "back": "/changes"}, headers=HOST)
-    assert resp.status_code == 303 and "restore_refused=" in resp.headers["Location"], (resp.status_code, resp.headers)
-    said = html.unescape(client.get(resp.headers["Location"], headers=HOST).get_data(as_text=True))
-    assert "Not restored. Nothing was restored: spaces/dev/g/AGENTS is among the pages." in said and "it is a guide" in said, said
-    assert not (wiki / layout.space("dev", "g/a.md")).exists()
-    (wiki / layout.member_list("dev")).write_text("members = @dev, carol:owns\n")
-    sign_in(client, "carol")
-    assert until(lambda: restore_move(client, sha, "spaces/dev/g/")[0] == 303 and (wiki / layout.space("dev", "g/a.md")).exists())
-    assert (wiki / layout.space("dev", "g/AGENTS.md")).read_text() == "# Rules\n\nBe kind.\n" and (wiki / layout.space("dev", "g/a.md")).exists()
+    out, failed = errors(client, USERS["carol"][1], "restore_page", slug="spaces/dev/f/", version=sha[:7])
+    assert failed and "is a folder" in out and "page by page" in out, out
+    assert not (wiki / layout.space("dev", "f/p.md")).exists() and not (wiki / layout.space("dev", "f.md")).exists()
+    assert git(wiki, "log", "-1", "--format=%H") == sha
 
 
 # ── Who reads a space alone ─────────────────────────────────────────────────

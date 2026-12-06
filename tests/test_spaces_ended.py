@@ -388,7 +388,6 @@ DOORS = {
     "restore deleted": lambda c, w, who: c.post(f"/restore-deleted/{OLD}/{commit_of(w, 'gone')}", headers=HOST),
     "undo an edit": lambda c, w, who: c.post(f"/changes/undo?sha={commit_of(w, 'two')}", headers=HOST),
     "undo a delete": lambda c, w, who: c.post(f"/changes/undo?sha={commit_of(w, 'gone')}", headers=HOST),
-    "restore from changes": lambda c, w, who: c.post(f"/changes/restore?sha={commit_of(w, 'gone')}", headers=HOST),
     "upload": lambda c, w, who: c.post("/api/upload", data={"file": (BytesIO(b"x"), "p.png"), "page": BEDS}, headers=HOST),
     "commit a file": lambda c, w, who: c.post("/api/commit-file", json={"filepath": f"{LOOSE}.md"}, headers=HOST),
     "commit all": lambda c, w, who: c.post("/api/commit-all", headers=HOST),

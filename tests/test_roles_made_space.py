@@ -100,7 +100,6 @@ WRITES = [
     ("POST", f"/restore-deleted/{R}/old/{{deleted}}", {}),
     ("POST", "/changes/undo?sha={edit}", {}),
     ("POST", "/changes/undo?sha={deleted}", {}),
-    ("POST", "/changes/restore?sha={deleted}", {}),
     ("POST", "/promote/{note}", {"data": {"folder": R, "name": "carols"}}),
     ("POST", "/append/{note}", {"data": {"page": f"{R}/rules", "heading": "Carol's"}}),
     ("POST", f"/api/toggle-checkbox/{R}/rules", {"data": {"idx": "0"}}),

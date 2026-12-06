@@ -1,7 +1,6 @@
 // The Changes page (/changes, docs/spec/rendering.md, Changes): the wiki's
 // commits by day as changes.go reads them for their reader, its filters
-// and the addresses they make, Undo (POST /changes/undo), and Restore of
-// a move out of a space (POST /changes/restore).
+// and the addresses they make, and Undo (POST /changes/undo).
 
 package web
 
@@ -65,7 +64,7 @@ func (sv *Server) changesView(w http.ResponseWriter, r *http.Request) {
 		fresh = sv.wk.FreshFor(rq.User, sv.wk.WatchNews(rq))
 	}
 	v := &changesPageView{Of: of, Users: users, Vias: sv.changesVias(rq.User, of, entries),
-		Days:           sv.changeDays(entries, sv.wk.Now(), sv.wk.UndoOffers(rq.User, entries, ct), sv.wk.MoveBackOffers(rq.User, entries), ct, fresh),
+		Days:           sv.changeDays(entries, sv.wk.Now(), sv.wk.UndoOffers(rq.User, entries, ct), ct, fresh),
 		Back:           changesURL(of, shown),
 		Filtered:       of.Since != "" || of.Under != "" || of.By != "" || of.Via != "" || of.Assistant || of.Outside || of.Watched,
 		Watches:        watches,
@@ -92,12 +91,6 @@ func (sv *Server) changesView(w http.ResponseWriter, r *http.Request) {
 		if shas := q["undo_refused"]; len(shas) > 0 {
 			if rf, refused := wiki.RefusalOf(sv.wk.CheckUndo(rq.User, shas)); refused && rf.Kind != wiki.RefusedNotFound && rf.Kind != wiki.RefusedReadOnly {
 				v.UndoError = rf.Text()
-			}
-		}
-		// Back from a move's Restore that was refused: why, asked again.
-		if sha := q.Get("restore_refused"); sha != "" {
-			if rf, refused := wiki.RefusalOf(sv.wk.CheckMoveBack(rq.User, sha, q.Get("restore_from"))); refused && rf.Kind != wiki.RefusedNotFound {
-				v.MoveBackError = rf.Text()
 			}
 		}
 	}
@@ -185,7 +178,6 @@ type changesPageView struct {
 	Back           string             // this list's address, where an undo comes back to
 	Undone         string             // what an undo just did, in words
 	UndoError      string             // or why it didn't
-	MoveBackError  string             // why a move's Restore didn't bring it back
 	Watches        bool               // the reader can watch pages: the Watched filter is offered
 	Watching       []wiki.WatchedItem // what they watch, listed with the watched changes
 	News           int                // how many watched pages have news for them (Mark all read)
@@ -211,7 +203,6 @@ type changeRow struct {
 	Source                  string // where its text is from, when the assistant said
 	Items                   []wiki.ChangeItem
 	wiki.UndoOffer
-	MoveBack, MoveBackFrom string // a move out of a space its reader writes in, and what its Restore names (MoveBackOffers)
 }
 
 // undoChangesRoute: POST /changes/undo: the changes named by sha (one, or
@@ -258,43 +249,10 @@ func changesBack(r *http.Request) url.Values {
 	return back
 }
 
-// moveBackRoute: POST /changes/restore: the pages the move sha took out
-// of their place under from (the row's Restore, MoveBackOffers) back at
-// their old names (RestoreMoveOp); back to the list it came from, at
-// whose top the restore is, or which says why not again from the move
-// alone (restore_refused, restore_from). A move the asker can't bring
-// back is answered as one that isn't there.
-func (sv *Server) moveBackRoute(w http.ResponseWriter, r *http.Request) {
-	if err := r.ParseForm(); err != nil {
-		badRequestPage(w)
-		return
-	}
-	back := changesBack(r)
-	sha, from := strings.TrimSpace(r.Form.Get("sha")), r.Form.Get("from")
-	_, err := sv.wk.RestoreMoveOp(userOf(r), sha, from, "", nil)
-	if rf, refused := wiki.RefusalOf(err); refused {
-		if rf.Kind == wiki.RefusedNotFound || rf.Kind == wiki.RefusedReadOnly {
-			pageFailed(w, r, err)
-			return
-		}
-		back.Set("restore_refused", mdtext.RunePrefix(sha, 40))
-		back.Set("restore_from", from)
-	} else if err != nil {
-		serverError(w, r, err)
-		return
-	}
-	to := "/changes"
-	if len(back) > 0 {
-		to += "?" + back.Encode()
-	}
-	http.Redirect(w, r, to, http.StatusSeeOther)
-}
-
 // changeDays: commits, newest first, as the rows of their days, each with
-// what it offers to undo, the moves it offers to bring back (backs: by
-// sha, what the Restore names), and the tasks it changed as ct has them; fresh
+// what it offers to undo and the tasks it changed as ct has them; fresh
 // says whether a commit is news to its reader (nil: none is).
-func (sv *Server) changeDays(entries []wiki.LogEntry, now time.Time, offers map[string]wiki.UndoOffer, backs map[string]string, ct wiki.ChangedTasks, fresh func(wiki.LogEntry) bool) []changeDay {
+func (sv *Server) changeDays(entries []wiki.LogEntry, now time.Time, offers map[string]wiki.UndoOffer, ct wiki.ChangedTasks, fresh func(wiki.LogEntry) bool) []changeDay {
 	today, yesterday := now.Format("2006-01-02"), now.AddDate(0, 0, -1).Format("2006-01-02")
 	var days []changeDay
 	last := ""
@@ -313,10 +271,6 @@ func (sv *Server) changeDays(entries []wiki.LogEntry, now time.Time, offers map[
 		row := changeRow{Time: clock, Rel: e.Rel, Author: e.Author, Assistant: e.ByAssistant(), Via: e.Via(), Source: e.Source,
 			UndoOffer: offers[e.Sha], What: wiki.CommitWhat(e.Msg, e.CommitMark), Items: sv.wk.ChangeItems(e, ct),
 			New: fresh != nil && fresh(e)}
-		// A change Undo takes back whole (a delete) needs no Restore beside it.
-		if from, ok := backs[e.Sha]; ok && row.Undo == "" {
-			row.MoveBack, row.MoveBackFrom = e.Sha, from
-		}
 		days[len(days)-1].Rows = append(days[len(days)-1].Rows, row)
 	}
 	return days

@@ -101,7 +101,6 @@ A refusal comes back with `rename_name` too, the refusal said again from the nam
 | POST   | `/restore-deleted/<slug>/<sha>` | Deleted Pages' Restore and a deleted page's prompt: `<sha>` the commit that deleted the page or moved it away, the page's last version before it restored |
 | GET    | `/changes`            | Changes: the wiki's commits, newest first, each as its reader may see it; `?user=`, `?assistant=1`, `?under=`, `?since=`, `?watched=1`, `?n=` (git only; see Version history) |
 | POST   | `/changes/undo`       | Undo changes: `sha` (one, or several: an assistant's run of work), `back` (the list's address); see below |
-| POST   | `/changes/restore`    | A move's Restore: `sha` (the move), `from` (the folder or page it names), `back`; see below |
 | POST   | `/watch`              | Watch a page (`page`) or a folder (`folder`), or with `on=0` no longer; back to `back`, else the page (with users; Watching pages in `docs/spec/navigation.md`) |
 | POST   | `/watch/read`         | Mark all read: every watched page's news is read; back to `back`, else the watched changes |
 | GET    | `/page/_deleted`      | Auto-generated list of pages deleted from git history, with one-click restore (git only) |
@@ -113,7 +112,6 @@ A refusal comes back with `rename_name` too, the refusal said again from the nam
 
 Version history is in `docs/spec/rendering.md`.
 `POST /changes/undo` makes the pages the changes touched as they were before them, in one commit, and goes back to the list with the commits alone, the undo's (`?undone=<sha>`) or the changes not undone (`?undo_refused=<sha>`…), and the list says what was done or why not again from them (`UndoneSaid`, `CheckUndo`), of commits the reader sees all of, what was done only while the undo is the newest change the list shows and the reader's own (it points to that row's Undo); no words of the address are shown.
-`POST /changes/restore` brings back at their old names the pages the move took out of a place its asker writes in (`RestoreMoveOp`; A move brought back whole in `docs/spec/rendering.md`) and goes back to the list, whose top row is the restore; a refused one comes back with the move alone (`?restore_refused=<sha>&restore_from=<from>`), and the list says why again from it (`CheckMoveBack`); a move the asker can't bring back is a 404, as one that isn't there.
 
 ### Uploads
 

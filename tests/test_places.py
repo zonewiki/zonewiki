@@ -160,8 +160,6 @@ WRITES = [
     ("POST /restore-deleted/{rest...}", "POST", "/restore-deleted/spaces/~/alice/old/{gone}", {}),   # Deleted Pages' Restore
     ("POST /changes/undo", "POST", "/changes/undo?sha={old}", {}),          # the commit that deleted her page
     ("POST /changes/undo", "POST", "/changes/undo?sha={sha}", {}),          # one that changed her pages and a shared one
-    ("POST /changes/restore", "POST", "/changes/restore?sha={old}", {}),    # a move's Restore, of a commit that took her page away
-    ("POST /changes/restore", "POST", "/changes/restore?sha={sha}&from=spaces/~/alice/", {}),
     ("POST /promote/{slug...}", "POST", f"/promote/{NOTE}", {"data": {"folder": "", "name": "stolen"}}),
     ("POST /promote/{slug...}", "POST", "/promote/{bobs}", {"data": {"folder": "spaces/~/alice", "name": "x"}}),
     ("POST /promote/{slug...}", "POST", "/promote/{bobs}", {"data": {"folder": "", "name": "x", "link_from": DIARY}}),
