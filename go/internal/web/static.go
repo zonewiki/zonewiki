@@ -125,7 +125,7 @@ func servePacked(w http.ResponseWriter, r *http.Request, files fs.FS, name strin
 	if err != nil || st.IsDir() {
 		return false
 	}
-	packed, err := io.ReadAll(f)
+	packed, err := readCapped(f)
 	if err != nil {
 		http.Error(w, "unreadable", http.StatusInternalServerError)
 		return true
@@ -142,13 +142,28 @@ func servePacked(w http.ResponseWriter, r *http.Request, files fs.FS, name strin
 	return true
 }
 
-// gunzip: packed unpacked; an error for one cut short or damaged.
+// maxBundle: the most servePacked reads or unpacks of one bundle (Mermaid:
+// 5.5 MB unpacked), so a damaged or crafted name.gz in a folder can't fill
+// the memory.
+const maxBundle = 32 << 20
+
+// readCapped: all of r, an error past maxBundle.
+func readCapped(r io.Reader) ([]byte, error) {
+	data, err := io.ReadAll(io.LimitReader(r, maxBundle+1))
+	if err == nil && len(data) > maxBundle {
+		err = errors.New("over 32 MB")
+	}
+	return data, err
+}
+
+// gunzip: packed unpacked; an error for one cut short, damaged or
+// unpacking past maxBundle.
 func gunzip(packed []byte) ([]byte, error) {
 	zr, err := gzip.NewReader(bytes.NewReader(packed))
 	if err != nil {
 		return nil, err
 	}
-	return io.ReadAll(zr)
+	return readCapped(zr)
 }
 
 // validName: name (slash-separated) is a path inside a folder: false for

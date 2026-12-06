@@ -294,3 +294,31 @@ func TestServesAPackedVendorBundle(t *testing.T) {
 		}
 	}
 }
+
+// A packed bundle (in a checkout's public/, which anyone could have put
+// there) is read and unpacked only up to 32 MB: a bigger one, or one that
+// unpacks bigger, is no 200 rather than all of it in memory.
+func TestAPackedBundleHasACap(t *testing.T) {
+	wk := wikitest.New(t, nil)
+	srv := httptest.NewServer(web(wk).NewHandler())
+	defer srv.Close()
+	dir := t.TempDir()
+	os.MkdirAll(filepath.Join(dir, "vendor", "lib"), 0o777)
+	big := make([]byte, 33<<20)
+	var bomb bytes.Buffer
+	zw, _ := gzip.NewWriterLevel(&bomb, gzip.BestCompression)
+	zw.Write(big)
+	zw.Close()
+	os.WriteFile(filepath.Join(dir, "vendor", "lib", "bomb.js.gz"), bomb.Bytes(), 0o666)
+	os.WriteFile(filepath.Join(dir, "vendor", "lib", "big.js.gz"), big, 0o666)
+	oldPublic := wiki.PublicDir
+	wiki.PublicDir = dir
+	t.Cleanup(func() { wiki.PublicDir = oldPublic })
+
+	if resp, body := fetch(t, srv, "/public/vendor/lib/bomb.js"); resp.StatusCode == 200 {
+		t.Errorf("unpacks to 33 MB: 200, %d bytes", len(body))
+	}
+	if resp, body := fetch(t, srv, "/public/vendor/lib/big.js", "Accept-Encoding", "gzip"); resp.StatusCode == 200 {
+		t.Errorf("33 MB packed: 200, %d bytes", len(body))
+	}
+}
