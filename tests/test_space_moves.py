@@ -1293,6 +1293,28 @@ def test_restore_page_takes_no_folder(client, wiki):
     assert failed and "is a folder" in out and "page by page" in out, out
     assert not (wiki / layout.space("dev", "f/p.md")).exists() and not (wiki / layout.space("dev", "f.md")).exists()
     assert git(wiki, "log", "-1", "--format=%H") == sha
+    # bob, in ops alone: dev's folder is told as a folder nowhere is.
+    said = [errors(client, USERS["bob"][1], "restore_page", slug=s + "/", version=sha[:7]) for s in ("spaces/dev/f", "spaces/none/f")]
+    assert said[0][1] and said[0][0].replace("spaces/dev/f", "spaces/none/f") == said[1][0], said
+
+
+def test_a_restore_of_a_whole_move_from_before_reads_as_written(client, wiki):
+    """A commit Restore of a whole move made in a wiki's history before it
+    was taken away (its words no longer Zonewiki's): carol, in dev, reads
+    it as written in Changes and in p's history; bob, in ops alone, and
+    erin, in neither, don't see it."""
+    sha = folder_moved(client, wiki)
+    (wiki / layout.space("dev", "f")).mkdir()
+    for name in ("p", "q"):
+        (wiki / layout.space("dev", f"f/{name}.md")).write_text(git(wiki, "show", f"{sha}^:{layout.space('dev', f'f/{name}.md')}") + "\n")
+    git(wiki, "add", "-A")
+    subject = f"Restore spaces/dev/f/ from before {sha[:7]}"
+    git(wiki, "commit", "-qm", subject)
+    assert subject in changes_what(review_changes(client, "carol"))
+    resp = client.get("/history/spaces/dev/f/p", headers=HOST)
+    assert resp.status_code == 200 and subject in html.unescape(resp.get_data(as_text=True))
+    for who in ("bob", "erin"):
+        assert "from before" not in review_changes(client, who), who
 
 
 # ── Who reads a space alone ─────────────────────────────────────────────────
