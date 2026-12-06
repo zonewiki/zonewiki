@@ -152,6 +152,10 @@ function taskHTML(task, draggable = !!app.ORDERED[st.activeView], extraClass = '
   const assignee = task.assignee || '';
   const formerAssignee = TasksCore.assigneeGone(task, people);
   const leftList = formerAssignee && !!people.users?.has(assignee);   // none of the list's members now
+  // Out of the list's members they don't see it; else they no longer write
+  // in its space, reading it or not in it at all, which the browser can't
+  // tell apart (people.writers).
+  const unseen = leftList && people.members?.[task.list || '']?.includes(assignee.toLowerCase()) === false;
   // What the task has for you that you haven't seen (TasksCore.newsFor): a
   // task someone gave you is marked new, any other news says what it is.
   // In Updates a task read since keeps its mark, quiet (app.newsOf), and one
@@ -187,7 +191,7 @@ function taskHTML(task, draggable = !!app.ORDERED[st.activeView], extraClass = '
   // In My tasks every shared task is yours: its card doesn't say so.
   const assigneeDisplay = !assignee || sectionSays || (app.initMine && assignee === people.me) ? newDisplay
     : `${newDisplay}<span class="task-assignee${assignee === people.me ? ' task-assignee-me' : ''}${formerAssignee ? ' task-assignee-former' : ''}" title="${
-        esc(leftList ? `Assigned to ${assignee}, who doesn’t see this list anymore: it counts as no one’s`
+        esc(leftList ? `Assigned to ${assignee}, who doesn’t ${unseen ? 'see' : 'write in'} this list anymore: it counts as no one’s`
           : formerAssignee ? `Was assigned to ${assignee}, who can no longer be given tasks`
           : assignee === people.me ? 'Assigned to you' : `Assigned to ${assignee}`)}">@${esc(assignee)}</span>`;
   const tagsRight = tags || assigneeDisplay ? `<span class="task-tags-right">${tags}${assigneeDisplay}</span>` : '';

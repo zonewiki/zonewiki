@@ -1451,6 +1451,20 @@ def test_a_task_leaving_a_groups_list_says_who_will_see_it(page, wiki, monkeypat
     wait_until(page, lambda: task(page, "Other")["list"] == "team")
 
 
+def test_who_only_reads_a_list_now_no_longer_has_its_tasks(alice, wiki):
+    """bob made to only read the space garden: his task there keeps the
+    name, struck through, and the card says he no longer writes there,
+    which is true whether he reads it or not."""
+    members(wiki, "garden", "members = alice:owns, bob:writes\n")
+    assert alice.request.post("/tasks/new-list", form={"name": "seeds", "for": "group:garden"}).ok
+    new(alice, "Sow", list="garden/seeds", assignee="bob")
+    members(wiki, "garden", "members = alice:owns, bob:reads\n")
+    alice.goto("/tasks?list=garden/seeds&view=open&group=none")
+    name = card(alice, "Sow").locator(".task-assignee")
+    expect(name).to_have_class(re.compile(r"\btask-assignee-former\b"))
+    expect(name).to_have_attribute("title", "Assigned to bob, who doesn’t write in this list anymore: it counts as no one’s")
+
+
 def test_who_no_longer_sees_a_list_no_longer_has_its_tasks(page, wiki, monkeypatch):
     """A list moved to a group: the task of someone not in it keeps the name,
     struck through, and counts as no one's (the filter's @none, By person's

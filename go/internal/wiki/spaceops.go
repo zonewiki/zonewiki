@@ -163,9 +163,9 @@ func (wk *Wiki) watchesName(name string) bool {
 }
 
 // CheckSpaceEntries: why the entries can't be a space's member list, nil
-// when they can: an entry with the role reads (which Zonewiki doesn't keep
-// yet) or none at all, one named twice, or one that names no user and no
-// group of the wiki in the settings s (everyone and admins name no one and
+// when they can: an entry that doesn't read back as itself (ParseSpaceEntry:
+// a role it doesn't know, a name no entry can have), one named twice, or
+// one that names no user and no group of the wiki in the settings s (everyone and admins name no one and
 // are always there). Whether it keeps an owner is keepsOwner's.
 func CheckSpaceEntries(s *Settings, entries []SpaceEntry) error {
 	if _, err := memberWords(entries); err != nil {

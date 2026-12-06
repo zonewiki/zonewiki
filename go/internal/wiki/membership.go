@@ -735,8 +735,9 @@ func (wk *Wiki) writesIn(s *Settings, p Place, name string) bool {
 }
 
 // usersWhere: the users of the settings s who can sign in (not disabled)
-// of whom in says yes, each asked as themselves, A–Z: the people a list
-// would take in (listPeople), who sees a task's files (placePeople).
+// of whom in says yes, each asked as themselves, A–Z: of a place without a
+// member list, who is in it and who writes there (placePeople: a task's
+// files).
 func usersWhere(s *Settings, in func(user Asker) bool) []string {
 	return s.people().where(func(name string) bool { return in(AsUser(name)) })
 }
