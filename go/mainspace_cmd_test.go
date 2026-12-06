@@ -57,7 +57,8 @@ func TestTheFirstUserAddedWithFoldersToMoveSaysRestart(t *testing.T) {
 			t.Fatalf("add alice: %d %q", code, errs.String())
 		}
 		b, _ := os.ReadFile(filepath.Join(dir, wiki.ConfigName()))
-		if said := out.String(); !strings.Contains(string(b), "[user alice]") || strings.Contains(said, "restart") != folder {
+		if said := out.String(); !strings.Contains(string(b), "[user alice]") || strings.Contains(said, "restart") != folder ||
+			folder && !strings.Contains(said, "without a login where it had none") {
 			t.Errorf("folder %v: the file %q, said %q", folder, b, said)
 		}
 	}

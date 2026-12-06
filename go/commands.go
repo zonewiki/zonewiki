@@ -328,7 +328,7 @@ func (c *userCommand) setPassword(wk *wiki.Wiki) int {
 	// the users until its next start, which moves them.
 	if firstUser {
 		if err := wk.FirstUsersWait(wiki.SettingsOf(c.f.Read)); err != nil {
-			fmt.Fprintf(c.stdout, "%v (until then a running Zonewiki keeps its settings from before).\n", err)
+			fmt.Fprintf(c.stdout, "%v.\n", err)
 		}
 	}
 	return 0

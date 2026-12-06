@@ -754,7 +754,9 @@ func (wk *Wiki) usersCame(old, s *Settings, f *settingsfile.File) (*Settings, er
 // errUsersAtStart: the first users came while Zonewiki ran, where the move
 // into spaces/ would take folders (or would stop, or can't be planned):
 // they are taken at the next start, which moves them (usersCame).
-var errUsersAtStart = errors.New("Zonewiki takes the first users only at its next start, which moves private/ and groups/ into spaces/: restart Zonewiki")
+var errUsersAtStart = errors.New("Zonewiki takes the first users only at its next start, which moves private/ and groups/ into spaces/; " +
+	"until then it runs on its settings from before, without a login where it had none (open to whoever reaches it, the wiki's own " +
+	"MCP token still working where it had one): restart Zonewiki now")
 
 // firstUsersPlan: the wiki's format as the first users of the settings s
 // come while Zonewiki runs, and in a format before spacesFormat the plan
