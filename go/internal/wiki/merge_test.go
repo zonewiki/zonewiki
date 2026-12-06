@@ -56,8 +56,8 @@ func TestMergeText(t *testing.T) {
 	}
 }
 
+// Not parallel: it lowers the limits every wiki's kept texts are cut to.
 func TestBases(t *testing.T) {
-	t.Parallel()
 	wk := NewWiki()
 	oldCount, oldBytes := baseCount, baseBytes
 	t.Cleanup(func() { baseCount, baseBytes = oldCount, oldBytes })
