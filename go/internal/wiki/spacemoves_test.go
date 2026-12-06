@@ -362,9 +362,10 @@ func TestAMoveBetweenSpacesIsSaidWhateverElseTheWriteDoes(t *testing.T) {
 }
 
 // A _tasks/movedout.json left in a space by moves of before is read by no
-// write: a task's move out of the space, a list's move and a list deleted
-// into another space go through, asked first, whether the file lists a
-// thousand entries or can't be read at all, and it is left as it was.
+// write: a list's rename, a task's move out of the space, a list's move
+// and a list deleted into another space go through (asked first), whether
+// the file lists a thousand entries or can't be read at all, and it is
+// left as it was.
 func TestAMovedOutFileLeftFromBeforeStopsNoMove(t *testing.T) {
 	t.Parallel()
 	entry := `{"id":"e","kind":"task","list":"board","left":"board","by":"bob","at":"2026-01-01T00:00:00","tasks":[{"id":"x","title":"Sow"}]}`
@@ -376,7 +377,10 @@ func TestAMovedOutFileLeftFromBeforeStopsNoMove(t *testing.T) {
 			if err := os.WriteFile(path, []byte(left), 0o644); err != nil {
 				t.Fatal(err)
 			}
-			task := newTestTask(t, wk, "alice", "Sow", false, "list", "board")
+			if _, err := wk.RenameListOp(AsUser("alice"), "board", "rows", ""); err != nil {
+				t.Errorf("the rename: %v", err)
+			}
+			task := newTestTask(t, wk, "alice", "Sow", false, "list", "rows")
 			if err := moveTask(wk, "alice", task.ID, "garden/beds", confirmOf(t, moveTask(wk, "alice", task.ID, "garden/beds", ""), "garden/beds")); err != nil {
 				t.Errorf("the task's move: %v", err)
 			}
@@ -385,9 +389,9 @@ func TestAMovedOutFileLeftFromBeforeStopsNoMove(t *testing.T) {
 			if _, err = wk.DeleteListOp(AsUser("alice"), "later", "garden/beds", false, askDigest(t, err), ""); err != nil {
 				t.Errorf("the delete into garden: %v", err)
 			}
-			newTestTask(t, wk, "alice", "Weed", false, "list", "board")
-			_, err = wk.SetListPlaceOp(AsUser("alice"), "board", "yard", "", "")
-			if _, err = wk.SetListPlaceOp(AsUser("alice"), "board", "yard", askDigest(t, err), ""); err != nil {
+			newTestTask(t, wk, "alice", "Weed", false, "list", "rows")
+			_, err = wk.SetListPlaceOp(AsUser("alice"), "rows", "yard", "", "")
+			if _, err = wk.SetListPlaceOp(AsUser("alice"), "rows", "yard", askDigest(t, err), ""); err != nil {
 				t.Errorf("the list's move: %v", err)
 			}
 			if raw, _ := os.ReadFile(path); string(raw) != left {

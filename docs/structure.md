@@ -163,7 +163,6 @@ What each file and folder of the repository is for.
 │   │   ├── quicknotes.go   # Notes: create, Move to wiki, Append to page (the routes and MCP share it)
 │   │   ├── merge.go        # Several editors on one page: drafts' authors, the bases, the three-way merge, texts left in conflict
 │   │   ├── tasks.go        # Task writes (create, change, comment, tag, move in the manual order, delete; the tasks an undo from Changes puts back), as functions the routes and the MCP tools share
-│   │   ├── movedout.go     # Moved out: what a space keeps of a task or list that moved to another space
 │   │   ├── tasklists.go    # Task lists: the lists a user sees (TaskLists, refs), their pins, My tasks (the home view's rule, MineFilter, and its settings), and the list operations (make, rename, delete, share, pin, settings)
 │   │   ├── listrename.go   # A list's rename, and the plan its move to another space shares: worked out under the task files' lock before anything is written (the registries, task files and pages that name it), then written and committed, the pins following
 │   │   ├── tasksetup.go    # What a start does over the task files (filed by month and list, Zonewiki's format, a shared task in no list into #general), and the mark that lets later starts skip it

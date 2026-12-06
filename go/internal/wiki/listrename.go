@@ -52,7 +52,6 @@ type listRenamePlan struct {
 	pins   []Owner          // whose registries name it: its place's, and theirs who see it (their pins)
 	regs   map[Owner]*taskfiles.Registry
 	check  []func(pages []string) error // a door's own, asked before anything is written (writeListRefs)
-	moved  *movedOut                    // its space's Moved out, what it kept of the list listed under the new name (nil: nothing to write)
 	Tasks  []listRenameTasks
 	Pages  []listRenamePage
 	Done   *listRename
@@ -152,9 +151,6 @@ func (wk *Wiki) PlanListRename(user Asker, l ListInfo, name string) (*listRename
 		return nil, RefuseAs(RefusedExists, msgListExists, name)
 	}
 	entry.Name = name
-	if plan.moved, err = wk.movedOutRenamed(l.Owner, l.Name, name); err != nil { // its Moved out follows it
-		return nil, err
-	}
 	if err := plan.scanTasks(wk); err != nil {
 		return nil, err
 	}
@@ -275,9 +271,9 @@ func (p *listRenamePlan) renameText(t *Task, o, home Owner) bool {
 
 // ownTextMoved: of tasks (read for the move's write), the moving list's
 // own with their text read where they go, as every reader of them reads
-// it then. Re-pointed in the write that moves them, not before: the space
-// they leave keeps them as they were there (Moved out), and nothing is
-// written into its files that names the list's new place.
+// it then. Re-pointed in the write that moves them, not before: the
+// history of the space they leave holds them as they were there, and
+// nothing is written into its files that names the list's new place.
 func (p *listRenamePlan) ownTextMoved(tasks []*Task) {
 	for _, t := range tasks {
 		if t.Owner == p.l.Owner && t.List == p.l.Name {
@@ -327,12 +323,6 @@ func (wk *Wiki) ApplyListRename(user Asker, plan *listRenamePlan, suffix string)
 	if failed == nil {
 		// The list's tasks say its new name: into the folder of that name.
 		written = append(written, wk.TaskFiles.FileByListLocked([]Owner{l.Owner})...)
-	}
-	if failed == nil && plan.moved != nil {
-		path := wk.movedOutPath(l.Owner)
-		if failed = plan.moved.write(wk, path); failed == nil {
-			written = append(written, path)
-		}
 	}
 	changed := plan.pinsFollow()
 	for _, o := range plan.pins {
