@@ -18,7 +18,7 @@ import pytest
 from tests import layout
 from tests import said as say
 from tests import settings
-from tests.conftest import HOST, confirm_of, move_yes
+from tests.conftest import HOST, confirm_of, move_yes, put_yes
 from tests.test_narrowed import connect, errors
 
 USERS = {name: (f"{name}-pw", f"{name}-token") for name in ("alice", "bob", "carol", "dana", "erin", "vera")}
@@ -1469,3 +1469,46 @@ def test_a_folder_moved_with_its_guide_comes_back_whole_for_who_writes_the_guide
     sign_in(client, "carol")
     assert until(lambda: restore_move(client, sha, "spaces/dev/g/")[0] == 303 and (wiki / layout.space("dev", "g/a.md")).exists())
     assert (wiki / layout.space("dev", "g/AGENTS.md")).read_text() == "# Rules\n\nBe kind.\n" and (wiki / layout.space("dev", "g/a.md")).exists()
+
+
+# ── Who reads a space alone ─────────────────────────────────────────────────
+
+def with_readers(wiki):
+    """dev with erin to read it and ops with carol to read it, besides the
+    groups that write there; taken up once alice's move asks of them."""
+    (wiki / layout.member_list("dev")).write_text("members = @dev:writes, erin:reads\n")
+    (wiki / layout.member_list("ops")).write_text("members = @ops:writes, carol:reads\n")
+    time.sleep(1.1)           # a look at the spaces' files is at most once a second
+
+
+def test_who_reads_a_space_is_counted_among_who_gains_and_loses_a_move(client, wiki):
+    """A move names who reads alone among who gains it and who loses it, as
+    anyone else: erin, who reads dev, loses roadmap when it goes to ops,
+    and gains run when it comes to dev; carol, who writes in dev and reads
+    ops, keeps sight of both and is named in neither."""
+    with_readers(wiki)
+    said = asked(client, rename(client, layout.space("dev", "roadmap"), layout.space("ops", "roadmap")))
+    assert said.startswith(say.loses("erin and vera", say.quoted(layout.space("dev", "roadmap")), "dev", gains="bob")), said
+    said = asked(client, rename(client, layout.space("ops", "run"), layout.space("dev", "run")))
+    assert said.startswith(say.loses("bob", say.quoted(layout.space("ops", "run")), "ops", gains="erin and vera")), said
+
+
+def test_a_task_given_to_who_only_reads_where_it_goes_is_said_to_count_as_no_ones(client, wiki):
+    """carol's task of a list of dev goes to ops, where she only reads: the
+    question says it will count as no one's there, for the task and for
+    the list that takes it along, and a yes moves it; given to alice, who
+    writes in both, it says nothing of the kind."""
+    for space in ("dev", "ops"):
+        assert client.post("/tasks/new-list", data={"name": f"{space}-todo", "for": f"group:{space}"}, headers=HOST).status_code == 302
+    hers = client.post("/api/tasks", json={"title": "Sow", "list": "dev/dev-todo", "assignee": "carol"}, headers=HOST).get_json()["id"]
+    mine = client.post("/api/tasks", json={"title": "Reap", "list": "ops/ops-todo", "assignee": "alice"}, headers=HOST).get_json()["id"]
+    with_readers(wiki)
+    no_ones = say.reads_only_no_ones("ops", "carol")
+    resp = client.put(f"/api/tasks/{hers}", json={"list": "ops/ops-todo"}, headers=HOST)
+    assert resp.status_code == 409 and resp.get_json()["error"].endswith(no_ones), resp.get_data(as_text=True)
+    assert resp.get_json()["error"].startswith(say.loses("erin and vera", say.quoted("Sow"), "dev", gains="bob"))
+    out = mcp(client, "alice", "rename_task_list", list="dev/dev-todo", new_name="ops/dev-todo")
+    assert no_ones in out and say.the_list("dev-todo") in out, out
+    resp = client.put(f"/api/tasks/{mine}", json={"list": "dev/dev-todo"}, headers=HOST)
+    assert resp.status_code == 409 and "no one's" not in resp.get_json()["error"], resp.get_data(as_text=True)
+    assert put_yes(client, hers, {"list": "ops/ops-todo"}).status_code == 200

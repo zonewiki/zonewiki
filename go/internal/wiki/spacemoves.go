@@ -27,18 +27,29 @@ import (
 // which the yes is to as well, so a yes to one move is none to another;
 // the facts add who loses and who gains it, by name, and both member
 // lists with their roles, as a page's move's do (moveFacts). name: the
-// list's address it goes to, which its yes names (AskError.Yes).
-func (wk *Wiki) spaceMoveQuestion(what said, subject, name string, from, to Owner) *AskError {
-	if wk.Settings().Users == nil {
+// list's address it goes to, which its yes names (AskError.Yes). given:
+// whom what moves is given to (a task's assignee, a list's tasks'); those
+// of them who only read where it goes are named, as their tasks count as
+// no one's there (readersAmong; who isn't there at all loses it, and is
+// named so).
+func (wk *Wiki) spaceMoveQuestion(what said, subject, name string, from, to Owner, given []string) *AskError {
+	s := wk.Settings()
+	if s.Users == nil {
 		return nil
 	}
 	f, t := wk.OwnerPlace(from), wk.OwnerPlace(to)
 	if f == t {
 		return nil
 	}
+	ask := wk.crossingSaid(f, t, what, false)
+	readers := wk.readersAmong(s, t, given)
+	if len(readers) > 0 {
+		title, _, _ := wk.spaceWords(t)
+		ask = msgMoveAskThen.With(ask, msgSpaceMoveReadsOnly.With(title, people(readers)))
+	}
 	return &AskError{
-		said:  wk.crossingSaid(f, t, what, false),
-		facts: subject + "\n" + wk.crossingFacts(f, t) + wk.memberFacts(f, t),
+		said:  ask,
+		facts: fmt.Sprintf("%s\n%s%sreads only %q\n", subject, wk.crossingFacts(f, t), wk.memberFacts(f, t), readers),
 		name:  name,
 	}
 }
@@ -67,7 +78,7 @@ func confirmedMove(ask *AskError, confirm, to string) error {
 // confirm is the yes to the question of that move (confirmedMove, to the
 // list's address).
 func (wk *Wiki) taskMoveAsked(t *Task, data JSONObj, to ListInfo) error {
-	ask := wk.spaceMoveQuestion(msgQuoted.With(t.Title), "task "+t.ID+" "+ListRef(t.Owner, t.List)+" "+to.Ref, to.Ref, t.Owner, to.Owner)
+	ask := wk.spaceMoveQuestion(msgQuoted.With(t.Title), "task "+t.ID+" "+ListRef(t.Owner, t.List)+" "+to.Ref, to.Ref, t.Owner, to.Owner, []string{t.Assignee})
 	if ask == nil {
 		return nil
 	}
@@ -110,27 +121,47 @@ func (wk *Wiki) leavesAsked(ask *AskError, from Owner, yes string) error {
 // list by its name, its yes to the list, its address there and the tasks
 // it takes along.
 func (wk *Wiki) listMoveQuestion(l ListInfo, tasks []*Task, to Owner) *AskError {
-	return wk.spaceMoveQuestion(msgListQuoted.With(l.Name), "list "+l.Ref+" "+ListRef(to, l.Name)+" "+taskIDsOf(tasks, l), ListRef(to, l.Name), l.Owner, to)
+	return wk.spaceMoveQuestion(msgListQuoted.With(l.Name), "list "+l.Ref+" "+ListRef(to, l.Name)+" "+taskIDsOf(tasks, l), ListRef(to, l.Name), l.Owner, to, assigneesOf(tasks, l))
 }
 
 // listTasksQuestion: what moving the tasks of the list l (of those tasks)
 // into the list target of another place asks first, as Delete… moves
 // them (spaceMoveQuestion; nil within one place).
 func (wk *Wiki) listTasksQuestion(l, target ListInfo, tasks []*Task) *AskError {
-	return wk.spaceMoveQuestion(msgListTasksQuoted.With(l.Name), "tasks of "+l.Ref+" to "+target.Ref+" "+taskIDsOf(tasks, l), target.Ref, l.Owner, target.Owner)
+	return wk.spaceMoveQuestion(msgListTasksQuoted.With(l.Name), "tasks of "+l.Ref+" to "+target.Ref+" "+taskIDsOf(tasks, l), target.Ref, l.Owner, target.Owner, assigneesOf(tasks, l))
 }
 
 // taskIDsOf: the ids of the tasks (of tasks) in the list l, A–Z, by
 // commas: what a list's move takes along, for its question's facts.
 func taskIDsOf(tasks []*Task, l ListInfo) string {
 	var ids []string
-	for _, t := range tasks {
-		if t.List == l.Name && t.Owner == l.Owner {
-			ids = append(ids, t.ID)
-		}
+	for _, t := range tasksIn(tasks, l) {
+		ids = append(ids, t.ID)
 	}
 	slices.Sort(ids)
 	return strings.Join(ids, ",")
+}
+
+// assigneesOf: whom the tasks (of tasks) in the list l are given to: who
+// a list's move takes tasks from where they only read there after
+// (spaceMoveQuestion).
+func assigneesOf(tasks []*Task, l ListInfo) []string {
+	var names []string
+	for _, t := range tasksIn(tasks, l) {
+		names = append(names, t.Assignee)
+	}
+	return names
+}
+
+// tasksIn: those of tasks in the list l.
+func tasksIn(tasks []*Task, l ListInfo) []*Task {
+	var in []*Task
+	for _, t := range tasks {
+		if t.List == l.Name && t.Owner == l.Owner {
+			in = append(in, t)
+		}
+	}
+	return in
 }
 
 // checkReaders: the moves (old → new slug) as far as they take pages to

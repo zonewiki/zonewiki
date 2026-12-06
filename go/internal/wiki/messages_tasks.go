@@ -39,12 +39,15 @@ const (
 // as a page's move is (msgMoveAskGain and msgMoveAskSame are the page's):
 // who no longer sees it and the space it leaves, who sees it for the first
 // time, the space it goes to by its title, and who sees it there; what
-// moves: a list, a list's tasks (Delete… into a list of another space).
+// moves: a list, a list's tasks (Delete… into a list of another space);
+// whom what moves is given to who only reads where it goes, so it counts
+// as no one's there (AssigneeGone).
 const (
-	msgSpaceMoveLose   message = "%s will no longer see %s, moved out of %s: in %s, %s it."
-	msgSpaceMoveBoth   message = "%s will no longer see %s, moved out of %s, and %s will: in %s, %s it."
-	msgListQuoted      message = "the list “%s”"
-	msgListTasksQuoted message = "every task of “%s”"
+	msgSpaceMoveLose      message = "%s will no longer see %s, moved out of %s: in %s, %s it."
+	msgSpaceMoveBoth      message = "%s will no longer see %s, moved out of %s, and %s will: in %s, %s it."
+	msgSpaceMoveReadsOnly message = "In %s, %s can only read: tasks given to them will count as no one's."
+	msgListQuoted         message = "the list “%s”"
+	msgListTasksQuoted    message = "every task of “%s”"
 )
 
 // What the space a task or a list left keeps of it (movedout.go): the

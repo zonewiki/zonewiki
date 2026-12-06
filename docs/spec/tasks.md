@@ -1681,7 +1681,7 @@ My tasks' settings name no list, so nothing there changes.
 
 A place's `general` doesn't move ("#general stays in its place: move its tasks to another list instead"), not even to a place that has none: it is where that place's tasks go when they lose their list. Nor does a list move to a place that has a list of its name ("There is a list #plans in the main space already. To make the two one, delete this one and move its tasks there."); the dialog's check refuses both as the move does.
 A move to another space asks first, always (Moving a task or a list to another space): the dialog comes back with the question, "the list “hiring” will be seen by everyone and admins (the main space). Now @hiring sees it. New to it: bob and dana." (`for_to`, the place alone, from which the page puts the question again; a hidden `confirm`, the place and the question's digest, `wiki.ConfirmValue`); Save again moves it, unless the question changed since (a member list, a task added to the list), which asks again.
-Tasks given to someone who doesn't see the list there keep their names and count as no one's (Assigning in a group's list).
+Tasks given to someone who doesn't see the list there keep their names and count as no one's (Assigning in a group's list), as do those given to someone who only reads there, whom the question names (Moving a task or a list to another space).
 
 #### Assigning in a group's list
 
@@ -1706,6 +1706,7 @@ Nobody is unassigned by it: back in the group, their tasks are theirs as before.
 | out of your personal space | "“Sow” will be seen by everyone and admins (the main space). Now alice sees it. New to it: bob, carol and vera." |
 
 A list is named "the list “beds”", the tasks Delete… moves "every task of “mine”".
+Who only reads the space it goes to counts among who sees it there, so is neither who loses it nor who gains it on that account; but a task is given only to who writes in its space, so where what moves is given to someone who only reads there, the question says so after its sentence (`readersAmong`): "In yard, carol can only read: tasks given to them will count as no one's." Who isn't in that space at all is named among who loses it.
 Within one space it asks nothing, and without users there is one space.
 There is no further rule for a move to fewer people: who made the task, an admin or a space's owner moves it as anyone who writes in both spaces does.
 Into a personal space nothing moves (a shared task stays shared); a space the mover isn't in, an ended one and one that doesn't exist answer alike ("No list #…" for a task, "You aren't in a space called …" for a list), with a yes or without.

@@ -128,6 +128,13 @@ def same(what=None, space=None, seen=None, now=None):
                  "the same people see it there", _part(f": {seen} it", seen), _part(f", as {now} it now.", now))
 
 
+def reads_only_no_ones(space, who):
+    """What a task's or a list's move says of who it is given to and who
+    only reads where it goes (msgSpaceMoveReadsOnly): "In ops, carol can
+    only read: tasks given to them will count as no one's."."""
+    return f"In {space}, {who} can only read: tasks given to them will count as no one's."
+
+
 EARLIER_VERSIONS = "earlier versions"
 
 

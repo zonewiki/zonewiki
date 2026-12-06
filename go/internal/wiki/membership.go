@@ -926,6 +926,24 @@ func (wk *Wiki) seersAmong(s *Settings, p Place, names []string) []string {
 	return out
 }
 
+// readersAmong: those of names (any order, "" for none) who are among
+// the people of the place p and don't write there (placePeople: who
+// reads alone), A–Z, each once: whose tasks a move to p takes from them,
+// as its tasks are given only to who writes there (writesIn).
+func (wk *Wiki) readersAmong(s *Settings, p Place, names []string) []string {
+	people := wk.placePeople(s, p)
+	var out []string
+	for _, name := range names {
+		_, in := slices.BinarySearch(people.in, name)
+		_, writes := slices.BinarySearch(people.writers, name)
+		if in && !writes && !slices.Contains(out, name) {
+			out = append(out, name)
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
 // Within: everyone who sees what is kept at p sees what is kept at q too:
 // q is the same place or a wider one. What a link's mark asks (does every
 // reader of this page see its target), and a move (does it take the page
