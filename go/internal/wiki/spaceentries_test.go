@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 	"zonewiki/internal/settingsfile"
 )
 
@@ -274,7 +275,13 @@ func TestALoneCRHidesNoEntry(t *testing.T) {
 // made again is refused while the file is so, and has its entry taken out
 // once it is mended.
 func TestANameIsNotMadeWhileAFileNamingItCantBeChanged(t *testing.T) {
-	wk, _ := configWiki(t, entriesUser("owner", "role = admin\n")+entriesUser("member", "")+entriesUser("maker", ""))
+	wk, _ := configWiki(t, "base-url = https://wiki.example.org\n"+entriesUser("owner", "role = admin\n")+entriesUser("member", "")+entriesUser("maker", ""))
+	wk.Cfg.Signup, wk.Cfg.Mail = true, MailConfig{Spool: true}
+	// A sign-up link as MailSignup keeps it: one is asked as it is used.
+	link := WelcomeLink{Hash: HashToken("signup-token"), Kind: "signup", Email: "m@example.org", Expires: wk.Now().Add(time.Hour).UTC()}
+	if err := wk.changeLinks(func(l []WelcomeLink) ([]WelcomeLink, error) { return append(l, link), nil }); err != nil {
+		t.Fatal(err)
+	}
 	writePages(t, wk, "spaces/s/x")
 	const stuck = "members = owner:owns, member:writes, @ops:owns\nmember writes here\n"
 	writeSpace(t, wk, "s", stuck)
@@ -304,7 +311,7 @@ func TestANameIsNotMadeWhileAFileNamingItCantBeChanged(t *testing.T) {
 	}
 	// By signing up, and a group by someone who isn't an admin: refused,
 	// no space named.
-	if _, _, err := wk.UseSignup(&WelcomeLink{Email: "m@example.org"}, "member", "member-pw"); err == nil || strings.Contains(err.Error(), spaceFileName("s")) {
+	if _, _, err := wk.UseSignup(&link, "member", "member-pw"); err == nil || strings.Contains(err.Error(), spaceFileName("s")) {
 		t.Errorf("member's sign-up: %v", err)
 	}
 	if _, err := wk.MakeGroupOp(AsUser("maker"), "ops", ""); err == nil || strings.Contains(err.Error(), spaceFileName("s")) {
@@ -316,7 +323,7 @@ func TestANameIsNotMadeWhileAFileNamingItCantBeChanged(t *testing.T) {
 	}
 	// Mended, the sign-up goes through and the entry is taken out first.
 	writeSpace(t, wk, "s", "members = owner:owns, member:writes, @ops:owns\n")
-	if _, _, err := wk.UseSignup(&WelcomeLink{Email: "m@example.org"}, "member", "member-pw"); err != nil {
+	if _, _, err := wk.UseSignup(&link, "member", "member-pw"); err != nil {
 		t.Fatal(err)
 	}
 	wk.ReloadSettings()
