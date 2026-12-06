@@ -184,6 +184,31 @@ func TestWhoChangesNothingMovesNothing(t *testing.T) {
 	}
 }
 
+// A folder moved into or out of a space its mover reads alone is refused
+// as that space refuses them (ReadOnlyWhy), not as a space they aren't in;
+// to one who isn't in it the refusal stays what a space that isn't there
+// answers.
+func TestAFolderMoveTellsWhoReadsThatTheyReadAlone(t *testing.T) {
+	t.Parallel()
+	wk := moveWiki(t)
+	writeSpace(t, wk, "read", "members = alice:owns, bob:reads\n")
+	writeTestPage(t, wk, "f/a.md")
+	writeTestPage(t, wk, "spaces/read/f/a.md")
+	bob := AsUser("bob")
+	want := wk.ReadOnlyWhy(bob, "spaces/read/f/a").String()
+	for _, m := range [][2]string{{"f", "spaces/read/f"}, {"spaces/read/f", "g"}} {
+		if _, err := wk.CheckFolderMove(bob, m[0], m[1], folderYes(wk, bob, m[0], m[1])); err == nil || err.Error() != want {
+			t.Errorf("bob, who reads read: %s → %s: %v, not %q", m[0], m[1], err, want)
+		}
+	}
+	erin := AsUser("erin")
+	_, err := wk.CheckFolderMove(erin, "f", "spaces/read/f", folderYes(wk, erin, "f", "spaces/read/f"))
+	_, gone := wk.CheckFolderMove(erin, "f", "spaces/gone/f", folderYes(wk, erin, "f", "spaces/gone/f"))
+	if err == nil || gone == nil || err.Error() != gone.Error() {
+		t.Errorf("erin, outside read: %v, not %v", err, gone)
+	}
+}
+
 // The question names the space the page goes to by its title and its
 // member list as written, and of the people who loses the page and who
 // gains it, or that the same people see it there; more than eight people

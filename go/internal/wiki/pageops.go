@@ -640,8 +640,10 @@ func (wk *Wiki) RenamePageOp(user Asker, slug, newSlug, suffix, yes string) (cha
 
 // CheckFolderMove: why user can't move folder to newFolder, if not; else
 // the files of the pages in it. Each page is asked where it is and where it
-// lands (CanWrite of both); a move to another space is asked once for them
-// all (checkReaders, yes as for CheckRename).
+// lands (CanWrite of both; one of a place they see but don't write, a space
+// they read alone, refused as that place says: ReadOnlyWhy); a move to
+// another space is asked once for them all (checkReaders, yes as for
+// CheckRename).
 func (wk *Wiki) CheckFolderMove(user Asker, folder, newFolder, yes string) ([]string, error) {
 	switch {
 	case newFolder == folder:
@@ -666,8 +668,14 @@ func (wk *Wiki) CheckFolderMove(user Asker, folder, newFolder, yes string) ([]st
 			continue
 		}
 		n := newFolder + p.Slug[len(folder):]
-		if !wk.CanWrite(user, p.Slug) || !wk.CanWrite(user, n) {
-			return nil, Refuse(msgFolderMoveNotYours, folder)
+		for _, s := range []string{p.Slug, n} {
+			// One they see and may not change says why (a space they read
+			// alone); anywhere else the refusal names no place.
+			if wk.ReadOnly(user, s) && wk.SafePath(s) != "" {
+				return nil, RefuseSaid(RefusedReadOnly, wk.ReadOnlyWhy(user, s))
+			} else if !wk.CanWrite(user, s) {
+				return nil, Refuse(msgFolderMoveNotYours, folder)
+			}
 		}
 		np := wk.SafePath(n)
 		if np == "" {
