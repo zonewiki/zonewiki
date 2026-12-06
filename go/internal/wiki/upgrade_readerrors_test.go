@@ -2,6 +2,8 @@ package wiki
 
 import (
 	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -40,5 +42,19 @@ func TestMoveToSpacesKeepsTheJournalAtAGitError(t *testing.T) {
 	corruptObject(t, wk, "HEAD^{tree}")
 	if _, err := wk.dropTakenBack(1); err == nil || !Exists(wk.spacesJournal()) {
 		t.Errorf("with the last commit's files unreadable: %v; journal %v", err, Exists(wk.spacesJournal()))
+	}
+}
+
+// A _tasks/files/ that can't be read (here a file where the folder is) is
+// no folder without tasks' files: the plan stops, and nothing moves.
+func TestMoveToSpacesStopsWhereTheTasksFilesCantBeRead(t *testing.T) {
+	t.Parallel()
+	wk := oldLayoutWiki(t)
+	dir := filepath.Join(wk.Cfg.Data, filepath.FromSlash(TaskFilesDir))
+	if err := os.RemoveAll(dir); err != nil || os.WriteFile(dir, []byte("x"), 0o666) != nil {
+		t.Fatal("the file in the folder's place")
+	}
+	if _, err := wk.planSpacesMove(wk.Settings(), 1); err == nil || !strings.Contains(err.Error(), TaskFilesDir) {
+		t.Errorf("the plan: %v", err)
 	}
 }

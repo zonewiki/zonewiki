@@ -440,8 +440,7 @@ func (wk *Wiki) planSpacesMove(s *Settings, format int) (*spacesMove, error) {
 	m.groupStops(s)
 	m.collisionStops(wk)
 	m.planSpaceFiles(wk, s, mark.Written)
-	m.planTaskFiles(wk)
-	return m, nil
+	return m, m.planTaskFiles(wk)
 }
 
 // planTaskFiles: the tasks of the folders that move whose files lie in
@@ -450,11 +449,17 @@ func (wk *Wiki) planSpacesMove(s *Settings, format int) (*spacesMove, error) {
 // and how many folders there are no task's at all, neither one of those
 // nor one of the main space's (filesLeft: a task deleted for good, a new
 // task's that was never saved), which stay where they are, no one's.
-func (m *spacesMove) planTaskFiles(wk *Wiki) {
+// The error: _tasks/files/ is there but can't be read, which stops the
+// start before anything moves (its tasks' files would stay behind).
+func (m *spacesMove) planTaskFiles(wk *Wiki) error {
 	dir := filepath.Join(wk.Cfg.Data, filepath.FromSlash(TaskFilesDir))
-	entries, _ := os.ReadDir(dir)
+	entries, err := os.ReadDir(dir)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("the users' and groups' folders can't move from private/ and groups/ into spaces/: %s can't be read (%v); "+
+			"nothing is moved", TaskFilesDir, err)
+	}
 	if len(entries) == 0 {
-		return
+		return nil
 	}
 	goes := map[string]string{}
 	for _, f := range m.Folders {
@@ -473,6 +478,7 @@ func (m *spacesMove) planTaskFiles(wk *Wiki) {
 			m.filesLeft++
 		}
 	}
+	return nil
 }
 
 // taskIDsIn: the ids of the tasks in the task files of the folder dir (an
