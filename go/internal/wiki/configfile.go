@@ -1075,11 +1075,7 @@ func (wk *Wiki) settingsFailed(err error) {
 // page ends them too, at once): else one came alive again for a user later
 // made under that name.
 func (wk *Wiki) applySettings(old, s *Settings) {
-	for name := range old.Users {
-		if s.Users[name] == nil {
-			wk.RevokeGrantsOf(name)
-		}
-	}
+	wk.endGoneUsersGrants(s)
 	if s.GitRemote != old.GitRemote {
 		wk.setGitRemote()
 	}

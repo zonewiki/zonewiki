@@ -35,8 +35,9 @@ func (wk *Wiki) OpenFolder(initWiki bool) *Settings {
 }
 
 // StartFromSettings: the settings file taken, the wiki's format checked
-// (a newer one stops the start) and the links of admins demoted while
-// Zonewiki was down ended; it returns the format the wiki was in.
+// (a newer one stops the start), and the links of admins demoted and the
+// connections of users removed while Zonewiki was down ended; it returns
+// the format the wiki was in.
 func (wk *Wiki) StartFromSettings(s *Settings) int {
 	wk.StartSettings(s)
 	format, err := wk.checkWikiFormat() // a wiki a newer Zonewiki wrote isn't touched (wikiformat.go)
@@ -44,6 +45,7 @@ func (wk *Wiki) StartFromSettings(s *Settings) int {
 		Fatal(err)
 	}
 	wk.endFormerAdminsLinks(s) // demoted or removed while Zonewiki was down
+	wk.endGoneUsersGrants(s)   // removed while Zonewiki was down
 	return format
 }
 

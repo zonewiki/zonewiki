@@ -427,6 +427,20 @@ func (wk *Wiki) RevokeGrantsOf(user string) int {
 	return n
 }
 
+// endGoneUsersGrants ends the connections of who is no user in s, at start
+// and with every change of the settings (applySettings), however they went:
+// else one came alive again for a user later made under that name. A
+// connection made without users (user "") stays: refused while there are.
+func (wk *Wiki) endGoneUsersGrants(s *Settings) {
+	gone := func(g Grant) bool { return g.User != "" && s.Users[g.User] == nil }
+	if grants, err := wk.ReadGrants(); err != nil || !slices.ContainsFunc(grants, gone) {
+		return
+	}
+	if _, err := wk.RevokeGrants(gone); err != nil {
+		Logf("ending the connections of who is no user any more: %v", err)
+	}
+}
+
 // UserGrant: the connection id of user's, if there is one.
 func (wk *Wiki) UserGrant(user, id string) (Grant, bool) {
 	grants, err := wk.ReadGrants()
