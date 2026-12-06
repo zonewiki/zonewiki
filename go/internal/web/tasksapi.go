@@ -756,8 +756,11 @@ func (sv *Server) importTargetOf(user asker.Asker, ref string) (importTarget, er
 	to.inbox = wiki.IsInbox(ref, to.lists)
 	if ref := wiki.CleanList(ref); ref != "" && !to.inbox {
 		l, ok := wiki.ResolveList(ref, to.lists)
-		if !ok || !sv.wk.CanWriteList(user, l) {
+		if !ok || !sv.wk.CanSeeList(user, l) {
 			return importTarget{}, wiki.Refuse(wiki.MsgNoList, ref)
+		}
+		if err := sv.wk.MayWriteTasksAt(user, sv.wk.OwnerPlace(l.Owner)); err != nil {
+			return importTarget{}, err
 		}
 		to.list = &l
 	}

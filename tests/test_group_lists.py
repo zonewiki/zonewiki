@@ -332,6 +332,26 @@ def test_who_reads_its_space_sees_it_follows_and_pins_it(client, readers):
     assert client.put(f"/api/tasks/{IDS['open']}", json={"title": "Taken", "assignee": "carol"}, headers=HOST).status_code == 200
 
 
+def test_who_reads_its_space_is_told_so_of_its_list(client, readers):
+    """A task put into the list bob reads, by every door, and the list's
+    import, settings and rename: each refused as one who reads it alone,
+    neither as a viewer (bob is an editor) nor as a list there is none of
+    (he sees it)."""
+    own = client.post("/api/tasks", json={"title": "Bob's own"}, headers=HOST).get_json()
+    for method, path, kwargs in (("POST", "/api/tasks", {"json": {"title": "Smuggled", "list": REF}}),
+                                 ("PUT", f"/api/tasks/{own['id']}", {"json": {"list": REF}}),
+                                 ("PUT", f"/api/tasks/{IDS['shared']}", {"json": {"list": REF}}),
+                                 ("POST", "/api/tasks/batch-update", {"json": {"tasks": [{"id": own["id"], "list": REF}]}}),
+                                 ("POST", "/api/tasks/import", {"json": {"file": {"tasks": [{"title": "Imported"}]}, "list": REF}}),
+                                 ("POST", "/api/tasks/settings", {"json": {"list": REF, "set": {"limit": "3"}}})):
+        said = client.open(path, method=method, headers=HOST, **kwargs).get_data(as_text=True)
+        assert "you read it alone" in said, (path, said)
+    for tool, args in (("create_task", {"title": "Smuggled", "list": REF}), ("update_task", {"id": own["id"], "list": REF}),
+                       ("rename_task_list", {"list": REF, "new_name": "taken"})):
+        said = mcp(client, "bob", tool, summary="x", **args)
+        assert "you read it alone" in said, (tool, said)
+
+
 def test_its_history_is_its_members(client, wiki):
     # The commits of its tasks and of the list itself show to its members only.
     sign_in(client, "bob")

@@ -397,11 +397,11 @@ func (wk *Wiki) applyList(user Asker, t *Task, data JSONObj, fresh bool) error {
 	name, owner := "", wk.InboxOwner(user)
 	if ref != "" && !IsInbox(ref, lists) {
 		l, ok := ResolveList(ref, lists)
-		if !ok {
+		if !ok || !wk.CanSeeList(user, l) {
 			return Refuse(MsgNoList, ref)
 		}
-		if !wk.CanWriteList(user, l) {
-			return errReadOnly
+		if err := wk.MayWriteTasksAt(user, wk.OwnerPlace(l.Owner)); err != nil {
+			return err // said as who it refuses: a viewer, one who reads its space alone
 		}
 		name, owner = l.Name, l.Owner
 	}
@@ -1878,8 +1878,8 @@ func (wk *Wiki) mayUndoTask(user Asker, u *taskUndo, cur *Task, lists map[string
 		if !ok {
 			return RefuseAs(RefusedConflict, msgUndoTaskListGone, u.title(), to.List)
 		}
-		if !wk.CanWriteList(user, l) {
-			return errReadOnly
+		if err := wk.MayWriteTasksAt(user, wk.OwnerPlace(l.Owner)); err != nil {
+			return err
 		}
 	} else if wk.Settings().Users != nil && !wk.OwnerPlace(to.Owner).Own(wk, user) {
 		return Refuse(msgUndoTaskNoList, u.title())
@@ -1887,8 +1887,10 @@ func (wk *Wiki) mayUndoTask(user Asker, u *taskUndo, cur *Task, lists map[string
 	if cur == nil {
 		return nil
 	}
-	if l, ok := lists[TaskListRef(cur, lists)]; ok && cur.List != "" && !wk.CanWriteList(user, l) {
-		return errReadOnly
+	if l, ok := lists[TaskListRef(cur, lists)]; ok && cur.List != "" {
+		if err := wk.MayWriteTasksAt(user, wk.OwnerPlace(l.Owner)); err != nil {
+			return err
+		}
 	}
 	switch fromPrivate, toPrivate := cur.Owner.Personal(), to.Owner.Personal(); {
 	case toPrivate && !fromPrivate:

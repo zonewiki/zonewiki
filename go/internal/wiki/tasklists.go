@@ -659,10 +659,10 @@ func (wk *Wiki) listForWrite(user Asker, ref string, lists map[string]ListInfo) 
 		return ListInfo{}, err
 	}
 	l, ok := ResolveList(ref, lists)
-	if !ok || !wk.CanWriteList(user, l) {
+	if !ok || !wk.CanSeeList(user, l) {
 		return ListInfo{}, RefuseAs(RefusedNotFound, MsgNoList, CleanList(ref))
 	}
-	return l, nil
+	return l, wk.MayWriteTasksAt(user, wk.OwnerPlace(l.Owner))
 }
 
 // listForManage: the list ref names for user, which they may rename,
