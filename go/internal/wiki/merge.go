@@ -192,7 +192,7 @@ func (wk *Wiki) CommitOthersDrafts(user Asker, in func(rel string) bool) error {
 	return nil
 }
 
-// CommitDrafts commits every draft in its author's name ("Save <slug>"),
+// CommitDrafts commits every draft in its author's name (CommitMessage: "Save <slug>"),
 // before Zonewiki exits idle: who wrote an uncommitted text is only in memory,
 // and the next Zonewiki would commit it in the name of whoever writes next. A
 // commit that fails is said and stops nothing: the text is in its file.
@@ -213,7 +213,7 @@ func (wk *Wiki) CommitDrafts() {
 		if !wk.IsUncommitted(path) {
 			continue
 		}
-		if err := wk.GitCommit(authors[rel], pageSaved.Say(strings.TrimSuffix(rel, ".md")), path); err != nil {
+		if err := wk.GitCommit(authors[rel], CommitMessage(rel), path); err != nil {
 			Logf("%s's draft of %s couldn't be committed before the exit: %v", authors[rel], rel, err)
 		}
 	}

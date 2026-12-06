@@ -593,6 +593,35 @@ func TestCommitDrafts(t *testing.T) {
 	}
 }
 
+// A file that isn't a page, left uncommitted by a write whose commit git
+// failed, is committed before the exit in its writer's name with the
+// words a file's commit has ("Update uploads/x.png"), not a page's "Save".
+func TestCommitDraftsOfAFile(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("no git")
+	}
+	wk, _ := wikitest.ConfigWiki(t, "[user alice]\npassword = "+wiki.HashPassword("alice-pw")+"\n")
+	wk.Cfg.GitEnabled = true
+	wk.GitSetup()
+	path := filepath.Join(wk.Cfg.Data, "uploads", "x.png")
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte("png"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	realPath := os.Getenv("PATH")
+	wikitest.FailingGit(t, "commit")
+	if err := wk.GitCommit("alice", "Upload x.png", path); err == nil {
+		t.Fatal("the commit didn't fail")
+	}
+	t.Setenv("PATH", realPath)
+	wk.CommitDrafts()
+	if got := strings.TrimSpace(wk.RunGit("log", "-1", "--format=%an: %s", "--", "uploads/x.png").Stdout); got != "alice: Update uploads/x.png" {
+		t.Errorf("alice's upload: %q", got)
+	}
+}
+
 // A wiki whose history has users' commits but no settings file lost its
 // users (a clone of its remote): Zonewiki won't start on it, open.
 func TestMissingUsers(t *testing.T) {
