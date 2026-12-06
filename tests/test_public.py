@@ -564,3 +564,17 @@ def test_mcp_wants_its_token_as_ever(client, wiki, mode):
 def test_the_login_page_comes_back_to_the_page(client, wiki, view):
     resp = client.post("/login?next=%2Fpage%2Fgarden", data={"username": "bob", "password": "bob-pw"}, headers=HOST)
     assert resp.status_code == 302 and resp.headers["Location"] == "/page/garden"
+
+
+def test_a_session_the_browser_dropped_leaves_no_space_names_on_a_public_wiki(client, wiki, mode):
+    """The session cookie runs out in the browser after 30 days, the spaces
+    opened last (zone-recent-spaces, a year) name made spaces the next
+    person on the browser, a visitor, may not be in: their first request
+    clears it there too, as on a wiki without visitors, and a visitor's
+    pages set nothing of it."""
+    client.set_cookie("zone-recent-spaces", "hiring")
+    client.set_cookie("zone-tasks-place", "list:hiring/todo")
+    assert client.get("/page/garden", headers=HOST).status_code == 200
+    assert client.get_cookie("zone-recent-spaces") is None and client.get_cookie("zone-tasks-place") is None
+    client.get("/page/garden", headers=HOST)
+    assert client.get_cookie("zone-recent-spaces") is None
