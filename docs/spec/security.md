@@ -280,6 +280,9 @@ The settings file `.zone/config` holds password hashes and MCP tokens, the token
 - **Owner-only**: `zonewiki user`, `zonewiki config` and the Users tab write it 0600, and Zonewiki logs a warning when others may read it.
 - **A broken edit changes nothing**: a reload with an error keeps the settings from before, so it neither locks everyone out nor opens the wiki; so does removing the file while Zonewiki runs (Reloading in `docs/spec/users.md`).
   `GET /api/health` (no login, for the healthcheck) then answers 503.
+- **A change holds within 10 seconds, not at once**: a role lowered, a member taken off a space's list or a user disabled takes effect between requests (How reloading works in `docs/spec/users.md`): for the next request while none is running, else when the last one ends, and after 10 s (`DrainWait`) whatever is still running.
+  So one request kept open, also one without a login (a `POST /login` whose body never ends), holds a change back for those 10 s each time, a change made through Zonewiki itself too, and who was just lowered writes that long; what they write is in git and can be undone.
+  Known and left so for now: that each request keeps the settings it began with, so that a change holds for every new request at once, is planned before spaces are released.
   It gives the error, which never repeats a password or token, only with a session or in a wiki without a login, since it may name users; otherwise it points to the log.
 - **A change made while a form was on the way lets no one in**: what a welcome link, a sign-up or an OAuth token call writes is judged again as it is written (a welcome link still there and its maker still an admin, sign-up still on, an OAuth connection's user still in the newest settings), so a link revoked, an admin lowered, sign-up turned off or a user removed while its form was held open makes no user and no connection (How reloading works in `docs/spec/users.md`).
 
