@@ -299,3 +299,21 @@ func TestATaskFileUploadIsRefusedAtOnceToAMemberRemoved(t *testing.T) {
 		}
 	})
 }
+
+// An admin who owns a space and is lowered while a request holds the
+// change back still manages it, as an admin, but lists it no more: who
+// lists is asked under the change waiting too (OwnsSpace).
+func TestAnAdminOwnerLoweredListsNothingAtOnce(t *testing.T) {
+	t.Parallel()
+	wk, _ := heldWiki(t)
+	dana := AsUser("dana")
+	writeSpace(t, wk, "recipes", "members = dana:owns, bob:writes\n")
+	if !wk.OwnsSpace(dana, "recipes") {
+		t.Fatal("dana doesn't own recipes before the change")
+	}
+	whileHeld(t, wk, func() { writeSpace(t, wk, "recipes", "members = dana:writes, bob:owns\n") }, func() {
+		if err := wk.SpaceListedOp(dana, "recipes", true); err == nil {
+			t.Error("dana, lowered to writes, listed recipes under the change waiting")
+		}
+	})
+}
