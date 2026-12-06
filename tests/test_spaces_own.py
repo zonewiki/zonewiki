@@ -277,6 +277,8 @@ def test_an_owner_makes_a_member_one_who_reads_and_they_may_leave(client, wiki):
     assert "bob:reads" in space_file(wiki, "garden")
     sign_in(client, "bob")
     assert until(lambda: client.get("/page/spaces/garden/index", headers=HOST).status_code == 200)
+    shown = page(client)
+    assert "alice:owns, bob:reads" in re.sub(r"<[^>]+>", "", shown) and "you read in it" in shown
     before = (wiki / layout.space("garden", "index.md")).read_text()
     assert client.post("/api/save/spaces/garden/index", data={"content": "# Bob\n"}, headers=HOST).status_code == 403
     assert (wiki / layout.space("garden", "index.md")).read_text() == before

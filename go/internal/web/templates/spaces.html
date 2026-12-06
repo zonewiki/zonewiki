@@ -19,7 +19,7 @@
       {{- range $i, $e := $s.Entries}}{{if $i}}, {{end}}<span class="space-entry">{{$e}}</span>{{else}}no entry{{end}}
       <span class="user-you space-people"> · {{if $s.Counted}}{{len $s.People}} people{{else}}{{range $i, $p := $s.People}}{{if $i}}, {{end}}{{$p}}{{else}}nobody{{end}}{{end}}</span>
       {{- end}}
-      {{- if $s.In}} <span class="user-you space-role">· you {{if $s.Owns}}own it{{else}}write in it{{end}}</span>{{end}}
+      {{- if $s.In}} <span class="user-you space-role">· you {{if $s.Owns}}own it{{else if $s.Writes}}write in it{{else}}read in it{{end}}</span>{{end}}
       {{- if $.Admin}} <span class="user-you space-pages">· {{$s.Pages}} pages</span>{{end}}
       {{- if $s.NoOwner}} <span class="users-error space-no-owner">· without an owner</span>{{end}}
       {{- with $s.NoOne}} <span class="users-error space-no-one">· naming no one: {{range $i, $w := .}}{{if $i}}, {{end}}{{$w}}{{end}}</span>{{end}}

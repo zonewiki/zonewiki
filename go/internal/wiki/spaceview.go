@@ -27,6 +27,7 @@ type SpaceShown struct {
 	Space
 	People  []string // the users its list takes in, A–Z
 	Owns    bool     // the one it is shown to owns it
+	Writes  bool     // they change what is in it (Place.Writes): not who reads it alone, nor a viewer
 	In      bool     // the one it is shown to is in it
 	Manages bool     // they change its list and title and end it (ManagesSpace)
 	Leaves  bool     // the list names them, and theirs isn't its last owning entry
@@ -107,7 +108,7 @@ func (wk *Wiki) spaceShown(user Asker, name string, pages map[string]int, named 
 	}
 	s := wk.Settings()
 	people := wk.placePeople(s, p)
-	v := SpaceShown{Space: sp, People: slices.Clone(people.in), Owns: p.OwnedBy(wk, user), In: p.Sees(wk, user),
+	v := SpaceShown{Space: sp, People: slices.Clone(people.in), Owns: p.OwnedBy(wk, user), In: p.Sees(wk, user), Writes: p.Writes(wk, user),
 		Manages: wk.ManagesSpace(user, name), Pages: pages[name], Restores: sp.Ended && wk.RestoresSpace(user, name)}
 	for _, e := range sp.Entries {
 		if e.Who != everyoneEntry && e.Who != adminsEntry && !named[e.Who] {
