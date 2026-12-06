@@ -395,7 +395,7 @@ def test_its_pages_name_it_by_its_title(client, wiki):
     assert ('<a class="lock group-mark" href="/groups/garden" title="The garden: alice and bob see this page" '
             'aria-label="A page of the space The garden">👥 <span class="group-mark-name">The garden</span></a>') in text
     assert '<p class="page-seen">👥 The garden: alice and bob see this page.</p>' in text
-    assert '<a href="/groups/garden">👥 The garden</a>' in text
+    assert '<a href="/folder/spaces/garden">👥 The garden</a>' in text   # the first crumb, to the space's folder view
     listed = {p["slug"]: p for p in client.get("/api/pages-list", headers=HOST).get_json()}
     assert (listed["spaces/garden/index"]["group"], listed["spaces/garden/index"]["space"]) == ("garden", "The garden")
 
