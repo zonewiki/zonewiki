@@ -313,6 +313,25 @@ func TestAnUndoMovesNoTaskBetweenSpaces(t *testing.T) {
 	if got := openByID(wk, "alice")[task.ID]; got.List != "devboard" {
 		t.Errorf("after the undo: %+v", got)
 	}
+	// Edited in dev and moved back: an undo of the move back, alone or
+	// with the edit, would take the task out of the main space again.
+	data := JSONObj{}
+	data.Set("title", "Sow in dev")
+	if _, err := wk.UpdateTask(AsUser("alice"), task.ID, data, ""); err != nil {
+		t.Fatal(err)
+	}
+	edit := headSHA(t, wk)
+	if err := moveTask(wk, "alice", task.ID, "board", confirmOf(t, moveTask(wk, "alice", task.ID, "board", ""), "board")); err != nil {
+		t.Fatal(err)
+	}
+	for _, shas := range [][]string{{headSHA(t, wk)}, {edit, headSHA(t, wk)}} {
+		if _, err := wk.UndoChangesOp(AsUser("alice"), shas, "", nil); err == nil || !strings.Contains(err.Error(), "another space") {
+			t.Errorf("%d undone: %v", len(shas), err)
+		}
+		if got := openByID(wk, "alice")[task.ID]; got.List != "board" || got.Title != "Sow in dev" {
+			t.Errorf("after the undo of %d: %+v", len(shas), got)
+		}
+	}
 }
 
 // A write that moves a task to another space says so in its commit's words
