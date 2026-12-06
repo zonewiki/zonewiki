@@ -959,7 +959,8 @@ func TestZonewikisOwnCommitsShowNoName(t *testing.T) {
 
 // A start removes the index.lock a git that was stopped while it wrote the
 // index left, if it is older than a minute, so commits go through again; a
-// younger one (a person running git by hand) is left where it is.
+// younger one (a person running git by hand) is left where it is, and so is
+// one from the future (a clock set back since).
 func TestGitSetupRemovesAStaleIndexLock(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
@@ -967,7 +968,7 @@ func TestGitSetupRemovesAStaleIndexLock(t *testing.T) {
 	for _, tc := range []struct {
 		age  time.Duration
 		left bool
-	}{{2 * time.Minute, false}, {0, true}} {
+	}{{2 * time.Minute, false}, {0, true}, {-2 * time.Minute, true}} {
 		wk := wikitest.New(t, nil)
 		wk.Cfg.GitEnabled = true
 		wk.GitSetup()
