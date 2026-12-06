@@ -306,7 +306,7 @@ func logUnread(sp Space) {
 	}
 	if len(sp.Unread) > 0 {
 		Logf("%s: %s can't be read (no user's or group's name, a role Zonewiki doesn't know, everyone:owns, "+
-			"or reads, which Zonewiki doesn't keep yet): each takes in no one", spaceFileName(sp.Name), strings.Join(sp.Unread, ", "))
+			"a space inside it): each takes in no one", spaceFileName(sp.Name), strings.Join(sp.Unread, ", "))
 	}
 }
 
