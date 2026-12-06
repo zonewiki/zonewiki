@@ -616,6 +616,32 @@ func TestMissingUsers(t *testing.T) {
 	}
 }
 
+// A wiki without its settings file whose history git can't read isn't
+// taken for one without users: not when git can't start (gone from PATH
+// since Zonewiki looked: its exit is 1, as a branch's without a commit
+// was), nor when HEAD is a branch with no commit beside one with users'.
+func TestMissingUsersWhenGitCantSay(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("no git")
+	}
+	wk := wikitest.New(t, nil)
+	_ = os.Remove(wk.ConfigPath()) // testWiki's
+	wk.Cfg.GitEnabled = true
+	wk.GitSetup()
+	wikitest.WritePage(t, wk, "q.md")
+	wk.GitCommit("maria", "By maria", filepath.Join(wk.Cfg.Data, "q.md"))
+	if r := wk.RunGit("checkout", "-q", "--orphan", "fresh"); r.Code != 0 {
+		t.Fatal(r.Stderr)
+	}
+	if err := wk.MissingUsers(); err == nil || !strings.Contains(err.Error(), "maria made changes") {
+		t.Errorf("users on another branch: %v", err)
+	}
+	t.Setenv("PATH", t.TempDir())
+	if err := wk.MissingUsers(); err == nil {
+		t.Error("a git that can't start says no users")
+	}
+}
+
 // A wiki's repository is told not to look for differences between uploads
 // when it packs (NoDeltaForUploads): its own attributes, in no commit,
 // written once and beside what is there.

@@ -520,13 +520,15 @@ func ExcludeState(wiki string) { excludeFromGit(wiki, "/"+StateDirName+"/*") }
 // A wiki with such commits but no settings file lost its users (a clone
 // of its git remote, which holds no settings file): MissingUsers. A
 // history git can't read is an error, not one without users: else a lost
-// object opened the wiki. A branch with no commit yet has none.
+// object opened the wiki. Every branch is read (--all): a repository with
+// no commit yet has none and git says so with success, so any failure,
+// one of a git that can't start too, is an error.
 func (wk *Wiki) usersInHistory() (string, error) {
 	if !wk.Cfg.GitEnabled || !IsDir(filepath.Join(wk.Cfg.Data, ".git")) {
 		return "", nil
 	}
-	r := wk.RunGit("log", "-1", "--author=@zone>", "--format=%an")
-	if r.Code != 0 && wk.RunGit("rev-parse", "-q", "--verify", "HEAD").Code != 1 {
+	r := wk.RunGit("log", "-1", "--all", "--author=@zone>", "--format=%an")
+	if r.Code != 0 {
 		return "", fmt.Errorf("git can't read the wiki's history, to see whether it had users (its settings file "+
 			"%s isn't there): %s", ConfigName(), strings.TrimSpace(r.Stderr))
 	}
