@@ -392,7 +392,11 @@ func (wk *Wiki) OtherAuthor(path, user string) string {
 		}
 		return a
 	}
-	if log, _ := wk.GitLog(path, 1); len(log) > 0 && log[0].Author != user {
+	log, err := wk.GitLog(path, 1)
+	if err != nil {
+		Logf("who changed %s last: %v", path, err) // not known: no name
+	}
+	if len(log) > 0 && log[0].Author != user {
 		return log[0].Author
 	}
 	return ""

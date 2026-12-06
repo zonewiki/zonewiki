@@ -513,7 +513,8 @@ func (wk *Wiki) shownTitle(slug string) (title, folder string) {
 // changes others made, who ("bob", "bob and carol", "bob, carol and 2
 // others"), and base, the commit before all of them (what the user saw:
 // the diff from there is what changed since), "" when the history doesn't
-// reach it or the page is as new as the news.
+// reach it or the page is as new as the news. A history git couldn't give
+// tells none of it: the page's row says its last change, as it is known.
 func (w Watched) changesSince(wk *Wiki, user Asker, slug string) (n int, by, base string) {
 	path := wk.SafePath(slug)
 	if path == "" {
@@ -522,7 +523,10 @@ func (w Watched) changesSince(wk *Wiki, user Asker, slug string) (n int, by, bas
 	since, _ := w.Covers(slug)
 	seen := w.Seen[slug]
 	var names []string
-	log, _ := wk.GitLog(path, watchedLogMost)
+	log, err := wk.GitLog(path, watchedLogMost)
+	if err != nil {
+		Logf("what changed on %s since its watcher looked: %v", slug, err)
+	}
 	for _, e := range log {
 		if !wk.CanSeeInHistoryAt(user, e.Path, e.Sha) {
 			break
