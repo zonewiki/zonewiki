@@ -102,6 +102,28 @@ def test_each_entry_has_its_role_chosen(bob, wiki):
     assert "everyone:reads" in (wiki.root / layout.member_list("garden")).read_text()
 
 
+def test_a_role_typed_is_sent_as_typed(bob, wiki):
+    """A role typed after a colon goes to the server as the server reads
+    it: in capitals it is the role (carol:OWNS owns), and one Zonewiki
+    doesn't know, or everyone:owns, is kept for the server to refuse, not
+    turned into writes."""
+    make_garden(bob)
+    bob.goto("/spaces")
+    r = row(bob, "garden")
+    r.locator(".space-manage summary").click()
+    field = r.locator('input[name="members"]')
+    r.get_by_label("Members").fill("carol:OWNS")
+    r.get_by_label("Members").press("Enter")
+    expect(r.get_by_label("The role of carol")).to_have_value("owns")
+    for typed in ("alice:boss", "everyone:owns"):
+        r.get_by_label("Members").fill(typed)
+        r.get_by_label("Members").press("Enter")
+    expect(field).to_have_value("alice:boss, bob:owns, carol:owns, everyone:owns")
+    r.get_by_role("button", name="Save").first.click()
+    expect(bob.locator(".users-error").first).to_contain_text("isn't an entry")
+    assert "boss" not in (wiki.root / layout.member_list("garden")).read_text()
+
+
 def test_leave_a_space(bob, wiki, page):
     """alice, named in the list, leaves by Leave…; the page then names no
     space."""

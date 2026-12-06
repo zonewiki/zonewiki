@@ -13,13 +13,15 @@ const ROLES = ['reads', 'writes', 'owns'];
 for (const field of document.querySelectorAll('input[data-roles]')) setup(field);
 
 // entries: the list a field's text writes, each once with its role (none
-// written: writes); a word with a role Zonewiki doesn't know keeps it, for
-// the server to refuse.
+// written: writes), name and role read as the server reads them (in any
+// case, the role all after the first colon); a word with a role Zonewiki
+// doesn't know keeps it, for the server to refuse.
 function entries(text) {
   const out = [];
   for (const word of text.split(/[\s,]+/).filter(Boolean)) {
-    const [who, role = 'writes'] = word.split(':');
-    const name = who.toLowerCase();
+    const at = word.indexOf(':');
+    const name = (at < 0 ? word : word.slice(0, at)).toLowerCase();
+    const role = at < 0 ? 'writes' : word.slice(at + 1).toLowerCase();
     const was = out.find(e => e.who === name);
     if (was) was.role = role;
     else out.push({ who: name, role });
@@ -27,12 +29,18 @@ function entries(text) {
   return out;
 }
 
-// roleSelect: a choice of the roles an entry for who may have, role chosen.
+// roleSelect: a choice of the roles an entry for who may have, role chosen;
+// a role they may not have, or one Zonewiki doesn't know, offered too as
+// it is written, so the list keeps it for the server to refuse.
 function roleSelect(who, role, label) {
   const select = document.createElement('select');
   select.className = 'roles-role';
   select.setAttribute('aria-label', label);
   fill(select, who, role);
+  if (select.value !== role) {
+    select.append(new Option(role, role));
+    select.value = role;
+  }
   return select;
 }
 
@@ -91,7 +99,6 @@ function setup(field) {
       name.className = 'roles-name';
       name.textContent = entry.who;
       const select = roleSelect(entry.who, entry.role, 'The role of ' + entry.who);
-      if (select.value !== entry.role) entry.role = select.value;
       select.addEventListener('change', () => { entry.role = select.value; write(); });
       const x = document.createElement('button');
       x.type = 'button';
