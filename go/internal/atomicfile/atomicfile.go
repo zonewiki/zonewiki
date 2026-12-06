@@ -157,8 +157,10 @@ func dropTemps(dir string, of func(target string) bool) []string {
 // (createTemp), and whether name is a temp file's.
 func tempTarget(name string) (string, bool) {
 	i := strings.LastIndex(name, tempMark)
-	n := name[i+len(tempMark):]
-	if i < 2 || name[0] != '.' || n == "" || strings.Trim(n, "0123456789") != "" {
+	if i < 2 || name[0] != '.' {
+		return "", false
+	}
+	if n := name[i+len(tempMark):]; n == "" || strings.Trim(n, "0123456789") != "" {
 		return "", false
 	}
 	return name[1:i], true

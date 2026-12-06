@@ -183,3 +183,18 @@ func TestDropTempsTakesOnlyThatFilesTemps(t *testing.T) {
 		}
 	}
 }
+
+// A folder's short names (a folder "go", a file "a") are no temp file's
+// and stop nothing: the sweep at start reads the whole data folder.
+func TestDropTempsInShortNames(t *testing.T) {
+	dir := t.TempDir()
+	for _, n := range []string{"a", "go", "abc", ".x", ".tmp-1", "..tmp-1", ".a.tmp-1"} {
+		if err := os.WriteFile(filepath.Join(dir, n), nil, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got := DropTempsIn(dir)
+	if len(got) != 1 || got[0] != filepath.Join(dir, ".a.tmp-1") {
+		t.Errorf("dropped %q", got)
+	}
+}
