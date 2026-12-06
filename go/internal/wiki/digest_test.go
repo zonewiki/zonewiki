@@ -453,7 +453,7 @@ func TestTheMorningsMailHasThePagesYouWereToldOf(t *testing.T) {
 	if err := wk.GitCommit("bob", "Save roadmap", writePageSaying(t, wk, "roadmap.md", "Q1 and Q2.")); err != nil {
 		t.Fatal(err)
 	}
-	if told, err := wk.TellPage(AsUser("bob"), "roadmap", []string{"alice"}, nil, "Look at  Q1\nfirst"); err != nil || len(told) != 1 {
+	if told, _, err := wk.TellPage(AsUser("bob"), "roadmap", []string{"alice"}, nil, "Look at  Q1\nfirst"); err != nil || len(told) != 1 {
 		t.Fatalf("told %v: %v", told, err)
 	}
 	d := wk.digestFor("alice", morning.Add(-24*time.Hour), morning.Add(time.Minute))

@@ -28,8 +28,8 @@ func (sv *Server) tellRoute(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	q := url.Values{}
-	told, err := sv.wk.TellPage(rq.Who(), slug, formNames(r.PostForm["user"]), formNames(r.PostForm["group"]), r.PostFormValue("note"))
-	if err != nil {
+	told, _, err := sv.wk.TellPage(rq.Who(), slug, formNames(r.PostForm["user"]), formNames(r.PostForm["group"]), r.PostFormValue("note"))
+	if err != nil || len(told) == 0 { // none told: their watch files can't be read
 		q.Set("tell_error", tellErrorCode(err))
 	} else {
 		q.Set("told", strings.Join(told, ","))

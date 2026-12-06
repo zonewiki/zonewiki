@@ -3,6 +3,7 @@ package wiki
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -55,5 +56,26 @@ func TestAWatchFilesUnknownKeyIsKept(t *testing.T) {
 	b, _ := os.ReadFile(path)
 	if w := wk.WatchesOf("alice"); w.Watch["notes"] != 1 || len(w.Mail) != 1 || !strings.Contains(string(b), `"later": {`) {
 		t.Errorf("after a write: %+v\n%s", w, b)
+	}
+}
+
+// Tell names who it couldn't tell, a user whose watch file can't be read,
+// and doesn't count them told.
+func TestTellNamesWhoItCouldntTell(t *testing.T) {
+	t.Parallel()
+	wk, _, _ := digestWiki(t)
+	if err := wk.GitCommit("bob", "Save roadmap", writePageSaying(t, wk, "roadmap.md", "Q1 and Q2.")); err != nil {
+		t.Fatal(err)
+	}
+	path := brokenWatchFile(t, wk, "alice")
+	wk.watchStore.Lock()
+	wk.watchStore.by = nil // read again, as at a start
+	wk.watchStore.Unlock()
+	told, untold, err := wk.TellPage(AsUser("bob"), "roadmap", []string{"alice"}, nil, "")
+	if err != nil || len(told) != 0 || !slices.Equal(untold, []string{"alice"}) {
+		t.Errorf("told %v, not %v: %v", told, untold, err)
+	}
+	if b, _ := os.ReadFile(path); string(b) != "{not json" {
+		t.Errorf("written over: %q", b)
 	}
 }

@@ -39,10 +39,17 @@ func (tl *Tools) tellTool(args jsonobj.Obj, base string, user asker.Asker) (stri
 	if slug == "" {
 		return "", ToolErr("No page " + strconv.Quote(raw) + ". Use list_pages to find its slug.")
 	}
-	told, err := tl.wk.TellPage(user, slug, names, groups, note)
+	told, untold, err := tl.wk.TellPage(user, slug, names, groups, note)
 	if err != nil {
 		return "", ToolErr(err.Error())
 	}
-	return "Told " + strings.Join(told, ", ") + " that the user wants them to see " + base + mdtext.PathURL("page", slug) +
-		": on their Updates, and by mail for who turned that on. Nothing was written into the page.", nil
+	cant := ""
+	if len(untold) > 0 {
+		cant = "Couldn't tell " + strings.Join(untold, ", ") + ": their watch file can't be read."
+	}
+	if len(told) == 0 {
+		return "", ToolErr(cant)
+	}
+	return strings.TrimSpace("Told " + strings.Join(told, ", ") + " that the user wants them to see " + base + mdtext.PathURL("page", slug) +
+		": on their Updates, and by mail for who turned that on. Nothing was written into the page. " + cant), nil
 }

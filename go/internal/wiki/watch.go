@@ -262,11 +262,12 @@ func (wk *Wiki) watchers() []string {
 // their file (none for one who watches nothing any more, has no mail
 // turned on and no mention unread). change says
 // whether it changed anything. A file that was there and couldn't be read
-// is left as it is, and nothing is changed (logged once, watchUnread).
-func (wk *Wiki) changeWatches(user string, change func(w *Watched) bool) {
+// is left as it is, and nothing is changed (logged once, watchUnread):
+// ok false.
+func (wk *Wiki) changeWatches(user string, change func(w *Watched) bool) (ok bool) {
 	path := wk.watchPath(user)
 	if path == "" {
-		return
+		return false
 	}
 	wk.watchStore.Lock()
 	defer wk.watchStore.Unlock()
@@ -275,9 +276,8 @@ func (wk *Wiki) changeWatches(user string, change func(w *Watched) bool) {
 	if _, unread := wk.watchStore.unread[user]; w == nil || unread {
 		// None loaded: read the file now, so that one repaired since, or
 		// kept from the load by a passing error, is taken, not written over.
-		var ok bool
 		if w, ok = wk.rereadWatched(user, path); !ok {
-			return
+			return false
 		}
 	}
 	if w.Watch == nil { // a file with a mail turned on or a mention alone
@@ -287,7 +287,7 @@ func (wk *Wiki) changeWatches(user string, change func(w *Watched) bool) {
 		w.Seen = map[string]SeenAt{}
 	}
 	if !change(w) {
-		return
+		return true
 	}
 	// What was marked read long ago, or is all put back, is kept no longer.
 	if r := w.Read; r != nil && (len(r.Mentions)+len(r.Seen) == 0 || wk.Now().Unix()-r.At > int64(readBackKept/time.Second)) {
@@ -316,6 +316,7 @@ func (wk *Wiki) changeWatches(user string, change func(w *Watched) bool) {
 	if err != nil {
 		Logf("watching: what %s watches could not be written: %v", user, err)
 	}
+	return true
 }
 
 // FolderKey: a folder as a watch names it.

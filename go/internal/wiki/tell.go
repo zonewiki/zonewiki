@@ -75,12 +75,13 @@ func (e *TellRefusedError) Error() string {
 // TellPage: by tells the users names and the members of the groups groups
 // about the page slug, with note: each who reads it (tellables) is told
 // once, on Updates and by mail for who turned that on. told: who was told,
-// A–Z. A name or group by can't tell about this page refuses all of it,
+// A–Z; untold: who couldn't be, their watch file unreadable (no mail
+// either). A name or group by can't tell about this page refuses all of it,
 // saying which.
-func (wk *Wiki) TellPage(by Asker, slug string, names, groups []string, note string) (told []string, err error) {
+func (wk *Wiki) TellPage(by Asker, slug string, names, groups []string, note string) (told, untold []string, err error) {
 	canNames, canGroups := wk.Tellables(by, slug)
 	if len(canNames) == 0 {
-		return nil, ErrTellNobodyElse
+		return nil, nil, ErrTellNobodyElse
 	}
 	var unknown []string
 	add := func(name string) {
@@ -108,27 +109,28 @@ func (wk *Wiki) TellPage(by Asker, slug string, names, groups []string, note str
 		}
 	}
 	if len(unknown) > 0 {
-		return nil, &TellRefusedError{unknown}
+		return nil, nil, &TellRefusedError{unknown}
 	}
 	if len(told) == 0 {
-		return nil, ErrTellNoneNamed
+		return nil, nil, ErrTellNoneNamed
 	}
 	slices.Sort(told)
 	note = TellNote(note)
 	s := wk.Settings()
 	for _, name := range told {
-		wk.changeWatches(name, func(w *Watched) bool {
+		if !wk.changeWatches(name, func(w *Watched) bool {
 			if w.Mentions == nil {
 				w.Mentions = map[string]PageMention{}
 			}
 			w.Mentions[slug] = PageMention{At: wk.Now().Unix(), By: by.Name, Told: true, Note: note}
 			return true
-		})
-		if wk.mails(s, name, "mentioned") {
+		}) {
+			untold = append(untold, name)
+		} else if wk.mails(s, name, "mentioned") {
 			wk.tellMail(s, name, by.Name, slug, note)
 		}
 	}
-	return told, nil
+	return slices.DeleteFunc(told, func(n string) bool { return slices.Contains(untold, n) }), untold, nil
 }
 
 // tellMail: the mail that by wants name to see the page slug, sent in the
