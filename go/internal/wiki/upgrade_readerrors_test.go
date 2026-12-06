@@ -77,3 +77,17 @@ func TestMoveToSpacesStopsWhereGitStatusFails(t *testing.T) {
 		t.Errorf("the dry run with git status failing: %q", lines)
 	}
 }
+
+// A repository without a commit yet (made by hand, the wiki's files not
+// added) holds no move: that is no error.
+func TestHeadIsMovedWithoutACommit(t *testing.T) {
+	t.Parallel()
+	wk := oldLayoutWiki(t)
+	if r := wk.RunGit("update-ref", "-d", "HEAD"); r.Code != 0 {
+		t.Fatal(r.Stderr)
+	}
+	m := &spacesMove{Folders: []folderMove{{From: "private/alice", To: "spaces/~/alice"}}}
+	if moved, err := wk.headIsMoved(m); err != nil || moved {
+		t.Errorf("with no commit: %v %v", moved, err)
+	}
+}

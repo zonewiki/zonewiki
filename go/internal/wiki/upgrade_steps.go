@@ -829,8 +829,12 @@ func (wk *Wiki) spacesPagesWritten(m *spacesMove) bool {
 
 // headIsMoved: the last commit says format 2 and holds nothing of the
 // folders m moves: no revert took the move back. The error: git can't
-// read the last commit, which says neither.
+// read the last commit, which says neither; a repository without a
+// commit yet holds no move.
 func (wk *Wiki) headIsMoved(m *spacesMove) (bool, error) {
+	if wk.RunGit("rev-parse", "-q", "--verify", "HEAD").Code != 0 {
+		return false, nil
+	}
 	paths := []string{FormatFileName}
 	for _, f := range m.Folders {
 		paths = append(paths, f.From)
