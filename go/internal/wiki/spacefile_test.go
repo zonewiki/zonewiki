@@ -547,3 +547,25 @@ func writePages(t *testing.T, wk *Wiki, slugs ...string) {
 		writeTestPage(t, wk, s+".md")
 	}
 }
+
+// A space's file says listed = yes or no, absent no; any other value
+// makes it a file that can't be read, so never listed; the main space is
+// never listed, whatever its file says.
+func TestTheListedKeyIsRead(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		name, text   string
+		listed, read bool
+	}{
+		{"recipes", "members = bob:owns\nlisted = yes\n", true, true},
+		{"recipes", "members = bob:owns\nlisted = no\n", false, true},
+		{"recipes", "members = bob:owns\n", false, true},
+		{"recipes", "members = bob:owns\nlisted = often\n", false, false},
+		{mainSpaceFile, "members = everyone\nlisted = yes\n", false, true},
+	} {
+		sp := parseSpace(c.name, c.text)
+		if sp.Listed != c.listed || (sp.Broken == "") != c.read {
+			t.Errorf("%s %q: listed %v, broken %q", c.name, c.text, sp.Listed, sp.Broken)
+		}
+	}
+}

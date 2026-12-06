@@ -81,7 +81,7 @@ func LoadZone(name string) (*time.Location, error) {
 var ConfigKeys = []string{"password", "mcp-token", "mcp-read-token", "hosts", "base-url", "git-remote", "noshare", "locale",
 	"date-format", "timezone", "query-log", "semantic-min-score", "trusted-proxies", "upload-max", "storage-max",
 	"external-content", "notice", "imprint", "privacy", "no-login", "mcp-oauth", "oauth-log", "signup-domains", "signup-role",
-	"signup-approval"}
+	"signup-approval", "listed-spaces"}
 
 // HostKeys: the settings that say where a wiki runs, not what it is: its
 // names, its proxies, its room, its remote, who answers for it, what its
@@ -196,6 +196,7 @@ type Settings struct {
 	SignupApproval   bool                // an account made by sign-up waits for an admin (pending)
 	NoOAuth          bool                // mcp-oauth = no: assistants connect with a static token only (oauth.go)
 	OAuthLog         bool                // oauth-log = yes: a line in the log for each request of an MCP client's connect (oauthlog.go)
+	ListedSpaces     bool                // listed-spaces isn't no: a space its owners mark listed is shown to every user (ListedSpaces)
 	// spaces: the spaces' files and their lookups (spacefile.go), carried
 	// with the settings so a request sees one of each from its checks to
 	// its answer; nil: none read, every made space no one's.
@@ -288,6 +289,7 @@ var SettingParsers = []settingParser{
 	{"signup-role", parseSignupRole},
 	{"signup-domains", parseSignupDomains},
 	{"mcp-oauth", parseMCPOAuth},
+	{"listed-spaces", parseListedSpaces},
 	{"oauth-log", yesNo(func(s *Settings) *bool { return &s.OAuthLog })},
 	{"git-remote", func(s *Settings, v setting) error { s.GitRemote = v.text; return nil }},
 	{"hosts", parseHosts},
@@ -385,6 +387,17 @@ func parseMCPOAuth(s *Settings, v setting) error {
 	if !s.NoOAuth && !Truthy(v.text) && v.text != "" {
 		return fmt.Errorf("%s%s isn't yes or no.", v.where, v.text)
 	}
+	return nil
+}
+
+// parseListedSpaces: on unless set to no; a value that is neither leaves
+// it off, as the error it is.
+func parseListedSpaces(s *Settings, v setting) error {
+	off := slices.Contains([]string{"0", "false", "no"}, strings.ToLower(v.text))
+	if !off && !Truthy(v.text) && v.text != "" {
+		return fmt.Errorf("%s%s isn't yes or no.", v.where, v.text)
+	}
+	s.ListedSpaces = !off
 	return nil
 }
 
@@ -1054,6 +1067,7 @@ func SettingsChange(old, s *Settings) string {
 		{"signup-domains", !slices.Equal(old.SignupDomains, s.SignupDomains)},
 		{"signup-role", old.SignupRole != s.SignupRole}, {"signup-approval", old.SignupApproval != s.SignupApproval},
 		{"mcp-oauth", old.NoOAuth != s.NoOAuth}, {"oauth-log", old.OAuthLog != s.OAuthLog},
+		{"listed-spaces", old.ListedSpaces != s.ListedSpaces},
 	} {
 		if c.changed {
 			changes = append(changes, c.key)

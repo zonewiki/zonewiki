@@ -134,7 +134,8 @@ type Space struct {
 	// alone, and takes in no one.
 	Unread []string
 	// Archived, Listed, Ended: what the file's archived, listed and ended
-	// say. Archived and Listed are read and kept, not yet acted on; an
+	// say. Archived is read and kept, not yet acted on; a listed space's
+	// name, title and owners are shown to every user (ListedSpaces); an
 	// ended space is closed, its list read by its members alone (listOf),
 	// its file keeping its name taken.
 	Archived, Listed, Ended bool
@@ -203,7 +204,8 @@ func parseSpace(name, text string) Space {
 		}
 	}
 	sp.Entries, sp.Unread = parseMembers(f.Top["members"].Value)
-	sp.Ended = sp.Ended && name != mainSpaceFile // the main space never ends, whatever its file says
+	// The main space never ends and is never listed, whatever its file says.
+	sp.Ended, sp.Listed = sp.Ended && name != mainSpaceFile, sp.Listed && name != mainSpaceFile
 	return sp
 }
 
@@ -578,6 +580,7 @@ type spaceLogLine struct {
 	Removed  []string `json:"removed,omitempty"`
 	Changed  []string `json:"changed,omitempty"`
 	Title    *string  `json:"title,omitempty"`
+	Listed   *bool    `json:"listed,omitempty"`
 	Ended    bool     `json:"ended,omitempty"`
 	Restored bool     `json:"restored,omitempty"`
 	CameIn   []string `json:"came_in,omitempty"`
