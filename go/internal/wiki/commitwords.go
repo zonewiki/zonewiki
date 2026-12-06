@@ -182,7 +182,7 @@ const aList slot = `[^\s]+`
 const listMark = "#"
 
 // The wordings of a list's commits (tasklists.go, listrename.go,
-// movedout.go, tasksetup.go). Those that tell a reader the list came to a
+// tasksetup.go). Those that tell a reader the list came to a
 // place they see are listMovedTo, listShared and listSharedWith
 // (saysListCameTo).
 var (
@@ -198,11 +198,6 @@ var (
 	listPinnedFirst     = commitWords("Pin list #%s first", aList)
 	listUnpinned        = commitWords("Unpin list #%s", aList)
 	pinsReordered       = commitWords("Reorder the pinned lists")
-	movedTaskRestored   = commitWords("Restore a task moved out of #%s", aList)
-	movedListRestored   = commitWords("Restore the list #%s moved out of its space", aList)
-	movedOutRemoved     = commitWords("Remove from Moved out of #%s", aList)
-	movedEntryRemoved   = commitWords("Remove an entry from Moved out of the space of #%s", aList)
-	movedEntriesRemoved = commitWords("Remove %s entries from Moved out of the space of #%s", aCount, aList)
 	generalPinsNamed    = commitWords("Name the pins of a space's #%s with its space", aList)
 	generalFilled       = commitWords("Put the shared tasks without a list in #%s", aList)
 )
@@ -280,8 +275,7 @@ var (
 var saidWordings = []commitWord{
 	listCreated, listDeleted, listShared, listSharedWith, listMovedTo, listRenamed,
 	listSettingsChanged, mySettingsChanged, listPinned, listPinnedFirst, listUnpinned,
-	pinsReordered, movedTaskRestored, movedListRestored, movedOutRemoved, movedEntryRemoved,
-	movedEntriesRemoved, generalPinsNamed, generalFilled,
+	pinsReordered, generalPinsNamed, generalFilled,
 	taskUpdated, taskSkipped, taskReopened, taskClosedWontDo, taskUncompleted, taskCompleted,
 	taskMoved, tasksMoved, taskMovedAnd, tasksMovedAnd, tasksArchived, taskFilesRewritten,
 	TaskCreated, TaskCommented, TaskDeleted, TasksDeleted, TasksTagged, TaskCommentEdited,

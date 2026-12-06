@@ -299,18 +299,6 @@ def space_list_mark(title):
     return f"(the space {title}'s: only its members see it)"
 
 
-# ── What a space keeps of what moved out of it ─────────────────────────
-
-def moved_to(who, what, ref):
-    """An entry of Moved out, for who sees where it went (msgMovedTo): "dave moved “x” to #shed/box"."""
-    return f"{who} moved {what} to #{ref}"
-
-
-def moved_out_of(who, what):
-    """An entry of Moved out, for who doesn't (msgMovedOutOf)."""
-    return f"{who} moved {what} out of this space"
-
-
 # ── Zonewiki's commit words ────────────────────────────────────────────
 
 CHANGE_TASKS = "Change tasks"                     # a commit's tasks' files (partSaid)

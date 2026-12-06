@@ -494,7 +494,7 @@ That is a convention, not a guard: nothing fails when a write has no such test.
 
 Page writes run one at a time (`PagesMu`), from the reads they decide on to their commit.
 The doors take it, not the operations: a route that writes pages is registered as `writesPages(handler)`, an MCP tool that does says `ToolWritesPages` in `ToolTable`, and code under it never takes it again.
-An upload's store (`saveUpload`, `upload_file`), a list made by an assistant (`create_task_list`), a restore or import of tasks (`/api/tasks/restore`, `/api/tasks/import`) and a restore from Moved out (its route, `update_task` with status restore) take it too, as the routes that make a list do: the end of a space holds it, so none of them lands in a space as it ends.
+An upload's store (`saveUpload`, `upload_file`), a list made by an assistant (`create_task_list`) and a restore or import of tasks (`/api/tasks/restore`, `/api/tasks/import`) take it too, as the routes that make a list do: the end of a space holds it, so none of them lands in a space as it ends.
 The lock order is `PagesMu`, then the task files' lock (`TaskFiles.Lock`), then `CommitMu`.
 Task reads don't take the task files' lock: they wait only while a write replaces its files (`TaskFiles.Hold` … `Release`, Storage in `docs/spec/tasks.md`), so code that writes a task file itself calls `TaskFiles.Hold()` first (or writes it with `TaskFiles.WriteHeld`), and a section under `TaskFiles.Lock` calls only the store's `…Locked` readers.
 

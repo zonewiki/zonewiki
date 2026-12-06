@@ -229,9 +229,6 @@ type taskSearch struct {
 }
 
 func (tl *Tools) searchTasks(args jsonobj.Obj, base string, user asker.Asker) (string, error) {
-	if st, _ := jsonobj.As[string](args["status"]); st == "moved_out" {
-		return tl.movedOutTool(args, user)
-	}
 	s, err := tl.taskSearchAsked(args, user)
 	if err != nil {
 		return "", err
@@ -281,7 +278,7 @@ func (tl *Tools) taskSearchAsked(args jsonobj.Obj, user asker.Asker) (*taskSearc
 		s.status = "all"
 	}
 	if s.status != "open" && s.status != "closed" && s.status != "all" {
-		return nil, ToolErr("status must be open, closed, all, updated or moved_out")
+		return nil, ToolErr("status must be open, closed, all or updated")
 	}
 	limit, err := mcpInt(args, "limit", 50, 200)
 	if err != nil {
@@ -904,9 +901,6 @@ func (tl *Tools) updateTaskTool(args jsonobj.Obj, base string, user asker.Asker)
 		}
 		return tl.tasksBatchTool(args, user)
 	}
-	if st, _ := jsonobj.As[string](args["status"]); st == "restore" {
-		return tl.restoreMovedTool(args, user)
-	}
 	u, err := tl.taskUpdateAsked(args, user)
 	if err != nil {
 		return "", err
@@ -958,7 +952,7 @@ func (tl *Tools) taskUpdateAsked(args jsonobj.Obj, user asker.Asker) (*taskUpdat
 	if args.Has("status") {
 		f, ok := taskStatusFields[u.status]
 		if !ok {
-			return nil, ToolErr("status must be open, done, wont_do, skip or restore (a task can't be deleted: wont_do closes it undone)")
+			return nil, ToolErr("status must be open, done, wont_do, skip (a task can't be deleted: wont_do closes it undone)")
 		}
 		u.data.Set(f.field, f.value)
 	}

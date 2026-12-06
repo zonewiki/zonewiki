@@ -1507,7 +1507,7 @@ func (wk *Wiki) undoRefusal(user Asker, v, sha, subject string, changes []FileCh
 	case repointedAtUpgrade(subject):
 		return Refuse(msgUndoUpgrade, short)
 	case slices.ContainsFunc(changes, func(c FileChange) bool { return isMovedOutFile(c.Path) }):
-		return Refuse(msgUndoMovedOut, short) // what a space keeps of what left it is put back by a move or a restore
+		return Refuse(msgUndoMovedOut, short) // what a space keeps of what left it is put back by a move
 	case !recent:
 		return Refuse(msgUndoTooOld, short, undoWindow)
 	}

@@ -484,7 +484,7 @@ func TestAMovedListIsFollowedOnlyWhereAllReadersSeeIt(t *testing.T) {
 	if got := openByID(wk, "alice"); got[own.ID].Description != "[go](/tasks?list=dev/board) [[tasks: list=board]]" || got[other.ID].Description != text {
 		t.Errorf("the tasks' text: %q, %q", got[own.ID].Description, got[other.ID].Description)
 	}
-	if kept := onlyEntry(t, wk, "bob", "board").Tasks; len(kept) != 1 || kept[0].Description != text {
+	if kept := onlyKept(t, wk, taskmodel.SharedOwner, "board").tasks; len(kept) != 1 || kept[0].Description != text {
 		t.Errorf("the main space's Moved out keeps the task as %+v", kept)
 	}
 	if got := refsOf(wk.PinnedLists(alice, wk.TaskLists(alice))); !slices.Contains(got, "dev/board") {

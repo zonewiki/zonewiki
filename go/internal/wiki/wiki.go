@@ -85,7 +85,7 @@ type Wiki struct {
 	// checks before its operation count too: the routes that write pages
 	// through writesPages, the MCP tools that do in callMCPTool
 	// (ToolWritesPages in ToolTable), an upload's store (saveUpload), a
-	// task restore or import (tasksRoutes) and a restore from Moved out, so none lands in a space while
+	// task restore or import (tasksRoutes), so none lands in a space while
 	// it is ended (EndSpaceOp). Go's mutex isn't reentrant: code
 	// under it never takes it again. Lock order: PagesMu, then TaskFiles'
 	// lock (a rename's links in tasks), then CommitMu.
@@ -475,7 +475,7 @@ type Wiki struct {
 	// movedOutCounts: of each space's Moved out file, by its path, how many
 	// entries it lists under each list (movedOutLists, movedout.go); its
 	// own lock. movedOutParses: the Moved out files read (readMovedOut),
-	// for a test to see that a view read none.
+	// for a test to see that a move's check read none.
 	movedOutCounts struct {
 		sync.Mutex
 		files map[string]movedOutCount

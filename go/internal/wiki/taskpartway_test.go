@@ -196,11 +196,6 @@ var partDoors = []partDoor{
 		_, err = wk.DeleteListOp(AsUser("alice"), "board", "garden/beds", false, askDigest(t, err), "")
 		return err
 	}},
-	{"a restore from Moved out", func(t *testing.T, wk *Wiki, ids map[string]string) error {
-		e := onlyEntry(t, wk, "alice", "garden/beds")
-		_, _, err := wk.RestoreMovedOut(AsUser("alice"), "garden/beds", e.ID, "")
-		return err
-	}},
 	{"an ordinary edit", func(t *testing.T, wk *Wiki, ids map[string]string) error {
 		data := JSONObj{}
 		data.Set("title", "Sow again")
@@ -225,11 +220,6 @@ var errPartStopped = errors.New("stopped")
 func (door partDoor) run(t *testing.T, k int) partWikiRun {
 	t.Helper()
 	wk, ids := partWiki(t)
-	if door.name == "a restore from Moved out" {
-		if err := moveAsked(t, wk, ids["Dig"], "board"); err != nil {
-			t.Fatal(err)
-		}
-	}
 	r := partWikiRun{ids: ids}
 	stop := func(string) error {
 		r.writes++
@@ -263,10 +253,10 @@ func (door partDoor) run(t *testing.T, k int) partWikiRun {
 // file, with its comment, in a space it was in or went to; its files only
 // in a space whose files hold it; the space it left (or is on its way out
 // of) keeps it under Moved out; a write that changed no task file changed
-// no Moved out; and no entry leaves Moved out (a restore's goes once its
-// tasks are written). Moves between spaces of every kind, open and closed
-// (this month's, an earlier month's), a close, a reopen, a list moved
-// whole or deleted into another space, a restore, an ordinary edit.
+// no Moved out; and no entry leaves Moved out. Moves between spaces of
+// every kind, open and closed (this month's, an earlier month's), a close,
+// a reopen, a list moved whole or deleted into another space, an ordinary
+// edit.
 func TestAWriteThroughADoorStoppedAtAnyFileLosesNoTask(t *testing.T) {
 	t.Parallel()
 	for _, door := range partDoors {

@@ -61,11 +61,10 @@
       "open",
       "closed",
       "all",
-      "updated",
-      "moved_out"
+      "updated"
      ],
      "default": "open",
-     "description": "closed: done or won't do; updated: with news the user hasn't seen; moved_out: what list lost to other spaces."
+     "description": "closed: done or won't do; updated: with news the user hasn't seen."
     },
     "query": {
      "type": "string",
@@ -1192,8 +1191,7 @@
       "open",
       "done",
       "wont_do",
-      "skip",
-      "restore"
+      "skip"
      ]
     },
     "summary": {

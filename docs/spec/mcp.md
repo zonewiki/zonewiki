@@ -323,7 +323,7 @@ Tasks filtered by these, separate lists included:
 |----------|---------|
 | `tag` | Comma = all must match, case-insensitive. |
 | `list` | The tasks in that list (a list is no tag); `inbox`, or `none`: the Inbox, the tasks in no list, with users the user's own. |
-| `status` | `open`, `closed` = done or won't do, `all`, or `updated`: the tasks with news for the user that they haven't seen, open or closed, as their Tasks links count them; `moved_out`: the Moved out of `list` (Moved out in `docs/spec/tasks.md`), each entry's line and id. |
+| `status` | `open`, `closed` = done or won't do, `all`, or `updated`: the tasks with news for the user that they haven't seen, open or closed, as their Tasks links count them. |
 | `assignee` | With users, a user's tasks, read as an embed's `assignee=` (`AssigneeParamMatches`): `me` (the assistant's user: "my tasks"), a user name, `none`, `a\|b`, `-a`; without users it is a tool error. |
 
 A task with news says in its line of facts what is new, all of it since the user last looked, the oldest first, with the time of the latest, as its card in Updates does: "update: bob commented twice, anna closed it (2026-03-12 09:30)" (`NewsAll`, `NewsText`; Updates in `docs/spec/tasks.md`); an assistant reading a task doesn't see it for the user: no tool logs `seen`.
@@ -680,7 +680,6 @@ It takes `create_task`'s fields, and:
 - `wont_do`.
 - `skip`: won't do this occurrence, the series goes on.
 - `open`: reopen; the spawned occurrence goes again unless it was changed since.
-- `restore`: with `id` an entry's of Moved out (`search_tasks` with `status: "moved_out"`) and `list` its list, the entry restored as tasks of their own (`RestoreMovedOut`, `mcpmovedout.go`), the answer naming the files that didn't come back where any didn't; nothing else rides along.
 
 There is no `deleted`: a task made by mistake is closed with `wont_do`, as in the app, and the error for any other status says so.
 

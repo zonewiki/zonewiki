@@ -93,8 +93,6 @@ READS = [
     ("GET /api/tasks/closed", "GET", "/api/tasks/closed", {"query_string": {"year": "2001"}}),
     ("GET /api/tasks/closed-count", "GET", "/api/tasks/closed-count", {}),
     ("GET /api/tasks/closed-years", "GET", "/api/tasks/closed-years", {}),
-    ("GET /api/tasks/moved-out", "GET", "/api/tasks/moved-out", {"query_string": {"list": "secretlist"}}),
-    ("GET /api/tasks/moved-out", "GET", "/api/tasks/moved-out", {"query_string": {"list": "inbox"}}),
     ("GET /tasks", "GET", "/tasks", {"query_string": {"list": "secretlist"}}),
     ("GET /tasks", "GET", "/tasks", {"query_string": {"mine": "1"}}),
     ("GET /tasks", "GET", "/tasks", {"query_string": {"list": "inbox"}}),          # his Inbox, not hers
@@ -217,8 +215,6 @@ WRITES = [
     ("PUT /api/tasks/{id}", "PUT", f"/api/tasks/{TASK_ID}", {"json": {"position": "top"}}),
     ("POST /api/tasks", "POST", "/api/tasks", {"json": {"title": "Bob's", "list": "team", "position": {"after": TASK_ID}}}),
     ("POST /api/tasks/restore", "POST", "/api/tasks/restore", {"json": {"tasks": [{"id": TASK_ID, "title": "Bob's"}]}}),
-    ("POST /api/tasks/moved-out/restore", "POST", "/api/tasks/moved-out/restore", {"json": {"list": "secretlist", "id": TASK_ID}}),
-    ("POST /api/tasks/moved-out/remove", "POST", "/api/tasks/moved-out/remove", {"json": {"list": "secretlist", "id": TASK_ID}}),
     ("POST /api/tasks/import", "POST", "/api/tasks/import", {"json": {"file": {"tasks": [{"id": TASK_ID, "title": "Bob's"}]}}}),
 ]
 
@@ -255,7 +251,6 @@ MCP_READS = [
     ("search_tasks", {"tag": "secretlist", "status": "all"}),
     ("search_tasks", {"list": "inbox", "status": "all"}),        # his Inbox, not hers
     ("search_tasks", {"list": "none"}),
-    ("search_tasks", {"list": "secretlist", "status": "moved_out"}),
     ("search_tasks", {"assignee": "none", "status": "all"}),
     ("replace_in_pages", {"find": QUERY, "replace": "x"}),       # a dry run
     ("read_file", {"url": "/spaces/~alice/_assets/photo.png"}),
@@ -301,7 +296,6 @@ MCP_WRITES = [
     ("create_task_list", {"name": "secretlist", "space": "private"}),   # his own list of that name
     ("rename_task_list", {"list": "secretlist", "new_name": "bobs"}),          # her private list, by its name: no list for bob
     ("update_task", {"id": TASK_ID, "list": "", "confirm": "inbox#0"}),
-    ("update_task", {"id": TASK_ID, "list": "secretlist", "status": "restore"}),
     ("update_task", {"id": TASK_ID, "list": "team", "confirm": "team#0"}),
     ("update_task", {"id": INBOX_ID, "list": "team", "confirm": "team#0"}),
     ("update_task", {"id": INBOX_ID[:8], "title": "Bob was here"}),
@@ -1116,16 +1110,11 @@ ADDRESSED = [
     ("POST", "/tasks/list-for", {"data": {"list": "{ref}", "for": ""}}),
     ("POST", "/tasks/pin-list", {"data": {"list": "{ref}", "pin": "1"}}),
     ("POST", "/tasks/follow-list", {"data": {"list": "{ref}", "follow": "1"}}),
-    ("GET", "/api/tasks/moved-out", {"query_string": {"list": "{ref}"}}),
-    ("POST", "/api/tasks/moved-out/restore", {"json": {"list": "{ref}", "id": "00000000-0000-4000-8000-000000000000"}}),
-    ("POST", "/api/tasks/moved-out/remove", {"json": {"list": "{ref}", "id": "00000000-0000-4000-8000-000000000000"}}),
 ]
 ADDRESSED_TOOLS = [
     ("search_tasks", {"list": "{ref}", "status": "all"}),
     ("create_task", {"title": "Bob's", "list": "{ref}"}),
     ("rename_task_list", {"list": "{ref}", "new_name": "stolen", "summary": "x"}),
-    ("search_tasks", {"list": "{ref}", "status": "moved_out"}),
-    ("update_task", {"id": "00000000-0000-4000-8000-000000000000", "list": "{ref}", "status": "restore"}),
 ]
 NOT_THERE = [("dev/nolist", ("nolist", "sprint")), ("nospace/sprint", ("nospace", "dev"))]
 

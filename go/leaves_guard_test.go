@@ -28,7 +28,6 @@ func TestATaskSetToAnotherSpaceIsSaidToLeave(t *testing.T) {
 		"readMovedOut":    "what Moved out keeps, read",
 		"PlaceSnapshot":   "a task restored or imported, placed where no file has it (its id is no task's)",
 		"placeImported":   "an imported task, placed where no file has it (its id is no task's)",
-		"RestoreMovedOut": "a task restored from Moved out, under a new id: a task made",
 		"spawnRecurring":  "a series' next occurrence, made in the list of the one before",
 		"taskRecord":      "a copy of a task for the search index, not written",
 		"SaveArchiveDocs": "a copy of a task for the search index's file, not a task file",
