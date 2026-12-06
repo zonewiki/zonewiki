@@ -4,4 +4,4 @@
 // with a replace directive (go/go.mod).
 module zonefiles
 
-go 1.27.3
+go 1.27.4

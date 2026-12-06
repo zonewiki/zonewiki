@@ -16,7 +16,7 @@ licenses next to them (zonewiki licenses prints this file and all of these):
 
 
 ==============================================================================
-Go 1.27.3 (its runtime and standard library are compiled into the zonewiki binary)
+Go 1.27.4 (its runtime and standard library are compiled into the zonewiki binary)
 License: BSD-3-Clause
 https://go.dev/
 ==============================================================================
