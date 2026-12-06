@@ -444,7 +444,8 @@ The answer says as what (reads, writes, owns: the highest of the entries that ta
 What a connection was given less is applied there and nowhere else, to the place, before its list is read.
 The account's cap (`ChangesNothing`) is applied where a write is asked, beside the role, and a change to a space's member list is a write.
 Every write asks with the place or the list it changes, never of the user alone;
-the reason a write is refused comes from the place ("you read here"), the account ("a viewer changes nothing") or the connection.
+the reason a write is refused is said by one function, `WriteRefused`: the place's (an ended space, the wiki's guide, "you read it alone"), the account's (a visitor, a viewer) or the connection's (it only reads).
+Who writes at a place is who its member list takes in to write, as a member or an owner, not to read alone (`Place.Writes`, `MayWriteTasksAt`), capped by the account and the connection.
 A refusal reads the same for a space that isn't there, one the asker isn't in, and a page that isn't there.
 
 ### Member lists at the size of a company
@@ -465,7 +466,7 @@ The spaces an asker is in are worked out once per request and shared by the spac
 ### Tasks' files and owners in a space
 
 What the code calls a task's or a list's owner (`taskmodel.Owner`, the place it is kept in, not who owns a space) names its space: the main one, a user's personal one, or a made one by its name; `OwnerPlace` gives its place and `OwnerFolder` its folder.
-The task store reads for an asker the files of the spaces they are in (`Store.Owners`), and refuses a write to any other; the manual order's numbers are a space's own.
+The task store reads for an asker the files of the spaces they are in (`Store.Owners`), and refuses a write to any other; once a write has planned its files, and before it writes any, it asks of each space whose files it changes whether the asker writes there (`mayWriteTaskFiles`), so a write that would change a space read alone is refused whole, whatever door wrote; the manual order's numbers are a space's own.
 A followed list is kept in the user's watch file by the key `ListFollowKey` makes: the owner's text (`@<space>` for a made space, the user's name for a personal space, none for the main space), `#` and the list's name (`@sales#leads`, `alice#gifts`, `#team`).
 The main space's file of the tasks in no list is made, where it is missing, only by a write that holds main-space tasks: a write of another space's tasks alone holds no file of the main space, so its commit tells the main space's readers nothing (`writeOpenLocked` in `go/internal/taskfiles`).
 **A task write that fails leaves a task twice, never nowhere**: a write writes the files that gain a task before those that lose it, so a stop in between leaves it in two files (one task to every reader of one space), never in none (The task files in `docs/spec/tasks.md`).
@@ -509,7 +510,7 @@ Its layout and routes are in `docs/spec/navigation.md`.
 
 | Beside it | Tried |
 |-----------|-------|
-| Roles | a member who reads tries every write; a viewer who owns tries every change to the space |
+| Roles | a member who reads tries every write, through every route and tool (`test_every_write_route_is_probed`), also one who reads the main space through `everyone:reads`, and one who reads by one entry and writes through a group is not refused; a viewer who owns tries every change to the space |
 | Entries | `everyone` in a made space, as reads and as writes; `admins`; a group that owns; a disabled user named in a list |
 | The main space | narrowed and off, with its uploads; its file missing; the wiki's guide read through all of it; a visitor against each, and against `everyone:reads` on a wiki public to edit |
 | Moves | the question's people; a moved page in the Deleted Pages of the space it left and restored there; a folder's move brought back whole; the history on each side of a move; links on pages of each space after it; an upload of a third space named on a moved page; a move to and away from a guide's name; a task moved out and restored |
