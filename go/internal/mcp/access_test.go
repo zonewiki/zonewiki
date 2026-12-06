@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -326,5 +327,20 @@ func TestTheInstructionsSayWhatTheUserDoesInEachSpace(t *testing.T) {
 	if got, want := tl.GroupsNote(wiki.Less{NoPrivate: true}.Asker("erin")),
 		"\n\nHere the user only reads the main space: nothing can be written, no page filed and no task list made."; got != want {
 		t.Errorf("erin without her own folder: %q, want %q", got, want)
+	}
+	// Spaces dan and erin aren't in, one named like dan's, one of a group
+	// they aren't in, change nothing of what they are told.
+	told := func() []string {
+		var out []string
+		for _, who := range []asker.Asker{wiki.AsUser("dan"), wiki.Less{ReadOnly: true}.Asker("dan"), wiki.AsUser("erin"), wiki.Less{Spaces: &book}.Asker("dan")} {
+			out = append(out, tl.GroupsNote(who), tl.NotYours("spaces/booked/x", who), tl.NotYours("plans", who), tl.spacesReached(who))
+		}
+		return out
+	}
+	before := told()
+	members("booked", "alice:owns, bob:reads")
+	members("bo", "@dev:writes, bob:owns")
+	if after := told(); !slices.Equal(before, after) {
+		t.Errorf("told of spaces they aren't in:\n%q\nbefore them\n%q", after, before)
 	}
 }
