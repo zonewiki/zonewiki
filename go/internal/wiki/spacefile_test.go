@@ -112,6 +112,10 @@ func TestAMadeSpaceTakesInWhomItsEntriesName(t *testing.T) {
 		{"admins:owns", "dana!"},
 		{"carol, erin:owns, @dev", "alice"}, // named or not, disabled and waiting are in no made space
 		{"stranger, @nosuch", ""},           // naming no user and no group: no one
+		{"frank:reads", "frank"},
+		{"admins:reads", "dana"},
+		{"everyone:reads, bob:owns", "alice bob! dana frank vera"},
+		{"@product:reads, bob:owns", "alice bob!"}, // the highest role wins, reads too
 		{"", ""},
 		{"_visitor, visitor", ""},
 	} {
@@ -120,14 +124,17 @@ func TestAMadeSpaceTakesInWhomItsEntriesName(t *testing.T) {
 			t.Errorf("members = %s: %q, want %q", c.members, got, c.want)
 		}
 	}
-	// Each layer holds alone: an entry of the role reads that reached a list
-	// would take in no one, and a made space's everyone no one who isn't a
-	// user of the wiki.
-	if membershipAs(SpaceReads) != notIn {
-		t.Error("reads is a way of being in a space")
+	// Each layer holds alone: an entry of the role reads takes in a reader,
+	// one who writes through another entry writes, and a made space's
+	// everyone takes in no one who isn't a user of the wiki.
+	if membershipAs(SpaceReads) != asReader {
+		t.Error("reads is no way of being in a space")
 	}
-	if r := listOf(Space{Entries: []SpaceEntry{{"frank", SpaceReads}, {"@dev", SpaceReads}, {"everyone", SpaceReads}}}).roleOf(wk, AsUser("frank")); r != 0 {
-		t.Errorf("reads in a list: %v", r)
+	l := listOf(Space{Entries: []SpaceEntry{{"frank", SpaceReads}, {"bob", SpaceReads}, {"@product", SpaceWrites}, {"everyone", SpaceReads}}})
+	for who, want := range map[string]SpaceRole{"frank": SpaceReads, "bob": SpaceWrites, "vera": SpaceReads} {
+		if r := l.roleOf(wk, AsUser(who)); r != want {
+			t.Errorf("%s's role in the list: %v, want %v", who, r, want)
+		}
 	}
 	for _, who := range []Asker{AsUser(Visitor), {}, AsUser("stranger")} {
 		if (memberEntry{everyUser, "", SpaceWrites}).takesIn(wk.Settings(), who.Name) {
@@ -143,15 +150,10 @@ func TestAMadeSpaceTakesInWhomItsEntriesName(t *testing.T) {
 // Who writes in a space is asked of its list, as who is in it: one it
 // takes in to read alone writes nothing there, one it takes in to write or
 // to own writes, and the account's role caps what the list says (a viewer
-// who owns writes nothing). The list is put together by hand, below the
-// file's reading, which keeps no entry of the role reads yet.
+// who owns writes nothing).
 func TestWhoWritesInASpaceIsAskedOfItsList(t *testing.T) {
 	wk := spacesWiki(t)
-	writeSpace(t, wk, "x", "members = frank:owns\n")
-	k := wk.Settings().spaces.space("x")
-	k.list = memberList{made: true, reads: true, users: map[string]SpaceRole{
-		"alice": SpaceReads, "bob": SpaceWrites, "frank": SpaceOwns, "vera": SpaceOwns,
-	}}
+	writeSpace(t, wk, "x", "members = frank:owns, alice:reads, bob:writes, vera:owns\n")
 	p := spacePlace("x")
 	for who, want := range map[string]bool{"alice": false, "bob": true, "frank": true, "vera": false, "dana": false} {
 		if got := p.Writes(wk, AsUser(who)); got != want {
@@ -180,12 +182,8 @@ func TestWhoWritesInASpaceIsAskedOfItsList(t *testing.T) {
 // says who writes in its space (WritersSaid), as its readers still see it.
 func TestATaskIsGivenToWhoWritesInItsSpace(t *testing.T) {
 	wk := spacesWiki(t)
-	writeSpace(t, wk, "x", "members = frank:owns\n")
-	wk.Settings().spaces.space("x").list = memberList{made: true, reads: true, users: map[string]SpaceRole{
-		"alice": SpaceReads, "bob": SpaceWrites, "frank": SpaceOwns,
-	}}
-	wk.Settings().spaces.mainKept().list = memberList{main: true, reads: true, words: []memberEntry{{everyUser, "", SpaceReads}},
-		users: map[string]SpaceRole{"alice": SpaceWrites, "frank": SpaceWrites}}
+	writeSpace(t, wk, "x", "members = frank:owns, alice:reads, bob:writes\n")
+	writeSpace(t, wk, mainSpaceFile, "members = everyone:reads, alice:writes, frank:writes\n")
 	owner, label := taskmodel.SpaceOwner("x"), wk.SpaceLabel(spacePlace("x"))
 	for who, gone := range map[string]bool{"alice": true, "bob": false, "frank": false, "dana": true} {
 		if got := wk.AssigneeGone(&Task{Owner: owner, List: "todo", Assignee: who}); got != gone {
@@ -220,8 +218,7 @@ func TestATaskIsGivenToWhoWritesInItsSpace(t *testing.T) {
 
 // Who the closed default leaves out: a folder in spaces/ with no file is
 // no one's, a file that can't be read leaves its whole space no one's, an
-// entry that can't be read and one with the role reads (not kept yet) are
-// left out alone, the others counting; each is said in the log, and
+// entry that can't be read is left out alone, the others counting; each is said in the log, and
 // nothing stops.
 func TestWhatCantBeReadIsNoOnes(t *testing.T) {
 	wk := spacesWiki(t)
@@ -251,16 +248,16 @@ func TestWhatCantBeReadIsNoOnes(t *testing.T) {
 		}
 	}
 	log := stderrOf(t, func() {
-		writeSpace(t, wk, "some", "members = frank, bob:maybe, everyone:owns, @everyone, @admins, alice : owns, vera:reads, admins:reads, @ops:reads\n")
+		writeSpace(t, wk, "some", "members = frank, bob:maybe, everyone:owns, @everyone, @admins, alice : owns, vera:reads\n")
 	})
-	if got := inSpace(t, wk, "some"); got != "frank" {
+	if got := inSpace(t, wk, "some"); got != "frank vera" {
 		t.Errorf("the entries that can be read: %q", got)
 	}
 	sp, _ := wk.Space("some")
-	if want := []string{"bob:maybe", "everyone:owns", "@everyone", "@admins", "alice : owns", "vera:reads", "admins:reads", "@ops:reads"}; !slices.Equal(sp.Unread, want) {
+	if want := []string{"bob:maybe", "everyone:owns", "@everyone", "@admins", "alice : owns"}; !slices.Equal(sp.Unread, want) {
 		t.Errorf("unread %q, want %q", sp.Unread, want)
 	}
-	if !strings.Contains(log, "bob:maybe, everyone:owns") || !strings.Contains(log, "vera:reads") || !strings.Contains(log, "takes in no one") {
+	if !strings.Contains(log, "bob:maybe, everyone:owns") || strings.Contains(log, "vera:reads") || !strings.Contains(log, "takes in no one") {
 		t.Errorf("the log says %q", log)
 	}
 }
@@ -322,9 +319,8 @@ func TestASpacesFileIsWrittenWhole(t *testing.T) {
 	}
 }
 
-// What a list is never written with: reads (not kept yet, so never
-// promised), an entry that is none or names one twice, a name no space
-// can have; and a file that can't be read is left for a hand to fix.
+// What a list is never written with: an entry that is none or names one
+// twice, a name no space can have; and a file that can't be read is left for a hand to fix.
 func TestASpacesListIsRefused(t *testing.T) {
 	t.Parallel()
 	wk := spacesWiki(t)
@@ -334,8 +330,6 @@ func TestASpacesListIsRefused(t *testing.T) {
 		entries []SpaceEntry
 		want    string
 	}{
-		{"x", []SpaceEntry{{"bob", SpaceReads}}, "can't be given reads"},
-		{"x", []SpaceEntry{{"everyone", SpaceReads}}, "can't be given reads"},
 		{"x", []SpaceEntry{{"everyone", SpaceOwns}}, "isn't an entry"},
 		{"x", []SpaceEntry{{"Bob", SpaceWrites}}, "isn't an entry"},
 		{"x", []SpaceEntry{{"bob", 0}}, "isn't an entry"},

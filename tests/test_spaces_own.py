@@ -243,8 +243,8 @@ def test_taking_someone_out_is_asked_first(client, wiki):
         assert resp.status_code == 200 and say.no_longer_sees_space("bob", "The garden") in body(resp), wrong
     resp = client.post("/spaces/garden/members", data={"members": "alice:owns", "confirmed": yes}, headers=HOST)
     assert resp.status_code == 303 and "members = alice:owns\n" in space_file(wiki, "garden")
-    for members, said in (("alice", "keeps an owner"), ("alice:owns, bob:reads", "can't be given reads"),
-                          ("alice:owns, ghost", "names no user or group"), ("everyone:owns, alice:owns", "isn't an entry")):
+    for members, said in (("alice", "keeps an owner"), ("alice:owns, ghost", "names no user or group"),
+                          ("everyone:owns, alice:owns", "isn't an entry")):
         resp = client.post("/spaces/garden/members", data={"members": members, "confirmed": members}, headers=HOST)
         assert resp.status_code == 400 and said in body(resp), members
     assert ":reads" not in page(client)
@@ -263,6 +263,23 @@ def test_who_is_named_leaves_but_the_last_owner(client, wiki):
     assert resp.status_code == 303 and resp.headers["Location"] == "/spaces?done=left"
     assert "bob" not in space_file(wiki, "garden")
     assert until(lambda: "garden" not in page(client).lower())
+
+
+def test_an_owner_makes_a_member_one_who_reads_and_they_may_leave(client, wiki):
+    """The list's field takes reads (the command line too: go/spacecommand_test.go):
+    bob, lowered to read, still sees the garden, so nothing is asked; he
+    reads its home and changes nothing of it, and may leave it."""
+    garden(client, wiki)
+    resp = client.post("/spaces/garden/members", data={"members": "alice:owns, bob:reads"}, headers=HOST)
+    assert resp.status_code == 303, body(resp)[:500]
+    assert "bob:reads" in space_file(wiki, "garden")
+    sign_in(client, "bob")
+    assert until(lambda: client.get("/page/spaces/garden/index", headers=HOST).status_code == 200)
+    before = (wiki / layout.space("garden", "index.md")).read_text()
+    assert client.post("/api/save/spaces/garden/index", data={"content": "# Bob\n"}, headers=HOST).status_code == 403
+    assert (wiki / layout.space("garden", "index.md")).read_text() == before
+    resp = client.post("/spaces/garden/leave", headers=HOST)
+    assert resp.status_code == 303 and "bob" not in space_file(wiki, "garden")
 
 
 def test_a_space_removed_deletes_its_pages_and_keeps_its_name(client, wiki):

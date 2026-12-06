@@ -628,6 +628,25 @@ class EndedSpacePlace(SpacePlace):
         return self.folder in stat and author in self.outsiders + self.closed
 
 
+class ReaderSpacePlace(EndedSpacePlace):
+    """The same space with its task, not ended, and two more entries:
+    rita, an editor, reads it (rita:reads), and carol reads it by her own
+    entry and writes in it through the group crew. rita changes nothing of
+    it through any door (closed); carol, the highest role winning, writes
+    (writes_too). Who is outside it is asked by the made space's probes."""
+
+    name = "reader"
+    users = {**SpacePlace.users, "rita": ("rita-pw", "rita-token")}
+    outsiders = ()
+    closed = ("rita",)
+    writes_too = ("carol",)
+
+    def wiki(self, git_wiki_dir, monkeypatch):
+        wiki = super().wiki(git_wiki_dir, monkeypatch)
+        (wiki / ".zone/spaces/dev").write_text("members = alice:owns, @crew, rita:reads, carol:reads\n")
+        return wiki
+
+
 class MainPlace(UsersPlace):
     """The main space, narrowed (everyone taken out, alice named, carol its
     owner) or off (carol alone), holding the secret word as alice's private
@@ -703,10 +722,11 @@ class ConnectionPlace(MainPlace):
 
 
 USERS_PLACE, GROUPS_PLACE, SPACE_PLACE, ENDED_PLACE = UsersPlace(), GroupsPlace(), SpacePlace(), EndedSpacePlace()
+READER_PLACE = ReaderSpacePlace()
 MAIN_NARROWED, MAIN_OFF = MainPlace("main-narrowed", M.NARROWED), MainPlace("main-off", M.OFF)
 MAIN_ONLY_CREW = ConnectionPlace("main-conn-crew", M.ONLY_CREW, "alice-crew")
 MAIN_NO_SPACE = ConnectionPlace("main-conn-none", M.NO_SPACE, "alice-none")
-PLACES = [USERS_PLACE, GROUPS_PLACE, SPACE_PLACE, ENDED_PLACE, MAIN_NARROWED, MAIN_OFF, MAIN_ONLY_CREW, MAIN_NO_SPACE]
+PLACES = [USERS_PLACE, GROUPS_PLACE, SPACE_PLACE, ENDED_PLACE, READER_PLACE, MAIN_NARROWED, MAIN_OFF, MAIN_ONLY_CREW, MAIN_NO_SPACE]
 
 
 def test_the_space_is_its_lists_people(client, git_wiki_dir, monkeypatch):
@@ -739,6 +759,40 @@ def test_the_ended_space_is_its_members_to_read(client, git_wiki_dir, monkeypatc
         assert (client.get(f"/page/{G.DIARY}", headers=HOST).status_code == 200) == sees, who
         file = client.get(f"/_tasks/files/{ENDED_PLACE.task}/_assets/photo.png", headers=HOST)
         assert (file.status_code == 200 and file.data == b"the task's") == sees, who
+
+
+def test_the_space_is_its_readers_to_read(client, git_wiki_dir, monkeypatch):
+    """The readers' probes ask something: rita, who reads the space, and
+    carol, who reads it and writes through crew, see what a member sees (its
+    pages, its upload, its task's file, its history and Changes, search,
+    its list's tasks, its member list, the assistant's reads); a write is
+    refused to rita as one who reads it alone, and carol's goes through."""
+    wiki = READER_PLACE.wiki(git_wiki_dir, monkeypatch)
+    for who in ("rita", "carol"):
+        sign_in(client, READER_PLACE, who)
+        assert G.SECRET in client.get(f"/page/{G.DIARY}", headers=HOST).data.decode(), who
+        assert client.get("/spaces/dev/_assets/photo.png", headers=HOST).status_code == 200, who
+        assert client.get(f"/_tasks/files/{READER_PLACE.task}/_assets/photo.png", headers=HOST).data == b"the task's"
+        assert client.get(f"/history/{G.DIARY}", headers=HOST).status_code == 200, who
+        assert G.DIARY in client.get("/changes", headers=HOST).data.decode(), who
+        assert G.DIARY in client.get("/api/search", query_string={"q": G.SECRET}, headers=HOST).data.decode(), who
+        assert any(t["id"] == READER_PLACE.task for t in client.get("/api/tasks?list=dev/beds", headers=HOST).get_json()), who
+        assert "rita:reads" in client.get("/spaces", headers=HOST).data.decode(), who
+        assert G.SECRET in ask(client, READER_PLACE, who, "read_page", slug=G.DIARY), who
+    sign_in(client, READER_PLACE, "rita")
+    resp = client.post(f"/api/save/{G.DIARY}", data={"content": "# Rita\n"}, headers=HOST)
+    assert resp.status_code == 403 and "you read it alone" in resp.data.decode()
+    file = (wiki / ".zone/spaces/dev").read_text()
+    for path, data in (("/spaces/dev/members", {"members": "rita:owns", "confirmed": "rita:owns"}), ("/spaces/dev/title", {"title": "Rita's"}),
+                       ("/spaces/dev/end", {"pages": "delete"})):
+        assert client.post(path, data=data, headers=HOST).status_code in (403, 404), path
+    assert (wiki / ".zone/spaces/dev").read_text() == file
+    assert "you read it alone" in ask(client, READER_PLACE, "rita", "append_to_page", slug=G.DIARY, content="Rita")
+    sign_in(client, READER_PLACE, "carol")
+    assert client.post(f"/api/save/{G.DIARY}", data={"content": "# Carol\n"}, headers=HOST).status_code == 200
+    guide = re.search(r'guides set to \["([^"]+)"\]', ask(client, READER_PLACE, "carol", "append_to_page", slug=G.DIARY, content="x"))[1]
+    said = ask(client, READER_PLACE, "carol", "append_to_page", slug=G.DIARY, content="Carol again", guides=[guide])
+    assert (wiki / f"{G.DIARY}.md").read_text() == "# Carol\n\nCarol again\n", said
 
 
 def test_the_probes_are_aimed_at_the_group():
@@ -839,23 +893,24 @@ def test_an_outsiders_assistant_changes_nothing_of_the_place(client, wiki, place
         assert not place.changed_by_them(stat, author), stat
 
 
-# ── An ended space, as its members ───────────────────────────────────────────
+# ── Who reads a place alone: an ended space's members, a space's readers ─────
 
-def closed_to(table, *names):
+def closed_to(table, *names, who_is="closed"):
     """Runs a test for every probe in a table (writes, mcp_writes) of every
-    place that is closed to its own members (an ended space), as each of
-    them: "ended-alice-POST /edit/spaces/dev/diary 3"."""
+    place, as each of those who_is names: who read it alone (closed: an
+    ended space's members, a space's readers), or who write in it through
+    another entry besides (writes_too): "ended-alice-POST /edit/spaces/dev/diary 3"."""
     cases = []
     for place in PLACES:
         for i, probe in enumerate(getattr(place, table)):
             what = probe[-len(names):]
-            for who in getattr(place, "closed", ()):
+            for who in getattr(place, who_is, ()):
                 cases.append(pytest.param(place, who, *what, id=f"{place.name}-{who}-{' '.join(map(str, what[:-1]))} {i}"))
     return pytest.mark.parametrize(("place", "who") + names, cases)
 
 
 @closed_to("writes", "method", "path", "kwargs")
-def test_a_member_changes_nothing_of_an_ended_space(client, wiki, place, who, method, path, kwargs):
+def test_who_reads_it_alone_changes_nothing_of_the_place(client, wiki, place, who, method, path, kwargs):
     sign_in(client, place, who)
     if "{bobs}" in path:   # their own note, aiming at the place's pages from there
         path = path.replace("{bobs}", client.post("/api/notes", data={"title": "Mine"}, headers=HOST).get_json()["slug"])
@@ -868,7 +923,7 @@ def test_a_member_changes_nothing_of_an_ended_space(client, wiki, place, who, me
 
 
 @closed_to("mcp_writes", "tool", "args")
-def test_a_members_assistant_changes_nothing_of_an_ended_space(client, wiki, place, who, tool, args):
+def test_the_assistant_of_who_reads_it_alone_changes_nothing_of_the_place(client, wiki, place, who, tool, args):
     if "{bobs}" in args.values():
         mine = ask(client, place, who, "write_page", note=True, slug="Mine", content="Mine\n")
         args = {k: re.search(r"note (\S+)", mine)[1] if v == "{bobs}" else v for k, v in args.items()}
@@ -878,6 +933,28 @@ def test_a_members_assistant_changes_nothing_of_an_ended_space(client, wiki, pla
     assert place.kept(wiki) == before, text
     for stat, author in commits_since(wiki, log):
         assert not place.changed_by_them(stat, author), stat
+
+
+@closed_to("writes", "method", "path", "kwargs", who_is="writes_too")
+def test_who_also_writes_through_a_group_is_never_held_to_reading(client, wiki, place, who, method, path, kwargs):
+    """The same writes by who reads the place and writes there through a
+    group: the highest role wins, so no answer refuses them as one who
+    reads it alone (what refuses them does so for its own reasons)."""
+    sign_in(client, place, who)
+    if "{bobs}" in path:
+        path = path.replace("{bobs}", client.post("/api/notes", data={"title": "Mine"}, headers=HOST).get_json()["slug"])
+    kwargs = {k: v() if callable(v) else v for k, v in kwargs.items()}
+    resp = client.open(place.fill(path, wiki), method=method, headers=HOST, **kwargs)
+    assert "you read it alone" not in resp.data.decode(errors="replace")
+
+
+@closed_to("mcp_writes", "tool", "args", who_is="writes_too")
+def test_the_assistant_of_who_also_writes_through_a_group_is_never_held_to_reading(client, wiki, place, who, tool, args):
+    if "{bobs}" in args.values():
+        mine = ask(client, place, who, "write_page", note=True, slug="Mine", content="Mine\n")
+        args = {k: re.search(r"note (\S+)", mine)[1] if v == "{bobs}" else v for k, v in args.items()}
+    args = {k: place.fill(v, wiki) if isinstance(v, str) else v for k, v in args.items()}
+    assert "you read it alone" not in ask(client, place, who, tool, **args)
 
 
 # ── A name that is there and one that isn't ──────────────────────────────────
@@ -1157,11 +1234,9 @@ SPACE_FOR = [
 ]
 
 
-@pytest.mark.parametrize("who", SPACE_PLACE.outsiders + ("frank",))
+@pytest.mark.parametrize("who", SPACE_PLACE.outsiders)
 @pytest.mark.parametrize("method,path,kwargs", [pytest.param(*p, id=f"{p[0]} {p[1]}") for p in SPACE_FOR])
-def test_new_lists_for_names_no_space_one_isnt_in(client, space_list, monkeypatch, who, method, path, kwargs):
-    monkeypatch.setattr(settings, "USERS", {**SPACE_PLACE.users, "frank": ("frank-pw", "frank-token")})
-    (space_list / ".zone/spaces/dev").write_text("members = alice:owns, @crew, frank:reads\n")
+def test_new_lists_for_names_no_space_one_isnt_in(client, space_list, who, method, path, kwargs):
     client.post("/logout", headers=HOST)
     assert client.post("/login", data={"username": who, "password": f"{who}-pw"}, headers=HOST).status_code == 302
     before = SPACE_PLACE.kept(space_list)

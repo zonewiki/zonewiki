@@ -16,7 +16,7 @@ func TestImportedSpaceFile(t *testing.T) {
 	s.JoinGroups()
 	for _, c := range []struct{ name, in, out, left, why string }{
 		{"dev", "title = Dev team\nmembers = @dev:writes, alice:owns, carol:owns, @ops, bob:reads\nlisted = yes\n",
-			"title = Dev team\nmembers = @dev:writes, alice:owns\nlisted = yes\n", "carol:owns @ops:writes bob:reads", ""},
+			"title = Dev team\nmembers = @dev:writes, alice:owns, bob:reads\nlisted = yes\n", "carol:owns @ops:writes", ""},
 		{"main", "members = everyone:writes, admins:owns\n", "members = everyone:writes, admins:owns\n", "", ""},
 		{"old", "members = @old\nended = yes\n", "members = \nended = yes\n", "@old:writes", ""},
 		{"dev", "members = @dev\nshared = yes\n", "", "", "isn't a setting"},

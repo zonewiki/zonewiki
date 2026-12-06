@@ -814,11 +814,11 @@ const spaceUsage = `Usage: zonewiki space COMMAND
   list [--member USER]           every space with its member list; --member: the spaces a user is in
   add NAME +ENTRY…               make a space with its entries (+anna:owns +@family), one of them owning;
                                  --existing-folder: on its folder in spaces/, which has no space's file
-  members NAME [+ENTRY] [-WHO]   change its member list: +bob:writes adds or changes an entry, -anna
+  members NAME [+ENTRY] [-WHO]   change its member list: +bob:reads adds or changes an entry, -anna
                                  takes one out (main: the main space)
   title NAME TEXT                change its title (empty: its name)
-An entry is a user, @group, everyone or admins, with :writes (the default) or :owns; everyone
-never owns, and a space keeps an entry that owns.`
+An entry is a user, @group, everyone or admins, with :reads, :writes (the default) or :owns;
+everyone never owns, and a space keeps an entry that owns.`
 
 // spaceMain: zonewiki space list, add, members and title (A space's member
 // list in docs/spec/users.md): the spaces' files, written by the host with the
@@ -900,7 +900,7 @@ func spaceChanges(args []string) (add []wiki.SpaceEntry, remove []string, err er
 		case strings.HasPrefix(arg, "+"):
 			e, ok := wiki.ParseSpaceEntry(arg[1:])
 			if !ok {
-				return nil, nil, fmt.Errorf("%q isn't +ENTRY: a user, @group, everyone or admins, with :writes or :owns", arg)
+				return nil, nil, fmt.Errorf("%q isn't +ENTRY: a user, @group, everyone or admins, with :reads, :writes or :owns", arg)
 			}
 			add = append(add, e)
 		case strings.HasPrefix(arg, "-") && len(arg) > 1:

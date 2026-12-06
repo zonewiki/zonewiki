@@ -261,9 +261,8 @@ func rewrittenLine(l string, change map[string]string, log *spaceLogLine) (strin
 // rewrittenMembers: a members value with change made (rewriteEntries), and
 // what it does in line; ok false when no entry names a key of change. An
 // entry is carried only as ParseSpaceEntry reads it, a space inside it
-// making it one that isn't read (parseMembers): @old:reads too, which takes
-// in no one today and is carried as @new:reads, the same group under its
-// new name. One that isn't read but names a key by a looser reading
+// making it one that isn't read (parseMembers): @old:reads is carried as
+// @new:reads, the same group under its new name. One that isn't read but names a key by a looser reading
 // (looseWho: "@old : owns", "@ OLD:writes", "@old:boss") is taken out,
 // never carried, since carried it could become one that is read. Every
 // other entry, and the commas and spaces between, are left as written, so

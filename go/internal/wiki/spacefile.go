@@ -55,10 +55,6 @@ const spacesLogName = "spaces.log"
 type SpaceRole int
 
 // The roles, lowest first, so the highest of several is their max.
-// SpaceReads is read and written in a file, but Zonewiki doesn't keep it
-// yet (what reads changes nothing would have to be asked at every write):
-// a list is never written with one, and one found in a file takes in no
-// one.
 const (
 	SpaceReads SpaceRole = iota + 1
 	SpaceWrites
@@ -220,8 +216,7 @@ func defaultTitle(name string) string {
 }
 
 // parseMembers: the entries a members value writes, commas between them
-// (ParseSpaceEntry), and those that can't be read or have the role reads,
-// as written. A space inside an entry ("bob : reads") makes it one that
+// (ParseSpaceEntry), and those that can't be read, as written. A space inside an entry ("bob : reads") makes it one that
 // can't be read: it is never read as two.
 func parseMembers(value string) (entries []SpaceEntry, unread []string) {
 	for _, w := range strings.Split(value, ",") {
@@ -229,7 +224,7 @@ func parseMembers(value string) (entries []SpaceEntry, unread []string) {
 			continue
 		}
 		e, ok := ParseSpaceEntry(w)
-		if !ok || e.Role == SpaceReads || strings.ContainsFunc(w, func(r rune) bool { return r <= ' ' }) {
+		if !ok || strings.ContainsFunc(w, func(r rune) bool { return r <= ' ' }) {
 			unread = append(unread, w)
 			continue
 		}
@@ -446,9 +441,8 @@ func (wk *Wiki) SpaceNames() []string { return wk.Settings().spaces.names() }
 // main space's), written into its file (made when it isn't there: the space is made) with a line in
 // .zone/spaces.log by by ("" for Zonewiki or the host), and taken up
 // between requests, the next one at the latest. Refused: a name that is no
-// space's, an entry that is none or names one twice, the role reads (not
-// kept yet, so never promised), and a file that is there and can't be
-// read, which is left as it is. Who may change a space is the caller's to
+// space's, an entry that is none or names one twice, and a file that is
+// there and can't be read, which is left as it is. Who may change a space is the caller's to
 // ask; this writes what it is given.
 func (wk *Wiki) SetSpaceMembers(by, name string, entries []SpaceEntry) error {
 	if !spaceName(name) && name != mainSpaceFile {
@@ -465,8 +459,7 @@ func (wk *Wiki) SetSpaceMembers(by, name string, entries []SpaceEntry) error {
 }
 
 // memberWords: the entries as a members value writes them, each with its
-// role ("@dev:writes"); refused: an entry that is none or names one twice,
-// and the role reads (not kept yet, so never promised).
+// role ("@dev:writes"); refused: an entry that is none or names one twice.
 func memberWords(entries []SpaceEntry) ([]string, error) {
 	var words []string
 	seen := map[string]bool{}
@@ -475,8 +468,6 @@ func memberWords(entries []SpaceEntry) ([]string, error) {
 		switch {
 		case !ok || read != e:
 			return nil, Refuse(msgSpaceEntryBad, e.String())
-		case e.Role == SpaceReads:
-			return nil, Refuse(msgSpaceReadsNotKept, e.Who)
 		case seen[e.Who]:
 			return nil, Refuse(msgSpaceEntryTwice, e.Who)
 		}

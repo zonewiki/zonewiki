@@ -22,6 +22,7 @@ from tests import layout
 from tests import said as say
 from tests import settings
 from tests.conftest import HOST, batch_yes, form_yes, put_yes
+from tests.test_config import until
 
 USERS = {name: (f"{name}-pw", f"{name}-token") for name in ("alice", "bob", "carol", "dana")}
 SECRET = "zebrafinch"          # a word only the list's tasks have
@@ -208,6 +209,7 @@ WRITES = [
     ("POST", "/api/tasks/reorder", {"json": {"moves": [{"id": "{open}", "after": "", "before": ""}]}}),
     ("POST", "/api/tasks", {"json": {"title": "Smuggled", "list": REF}}),
     ("PUT", "/api/tasks/{shared}", {"json": {"list": REF}}),
+    ("PUT", "/api/tasks/{open}", {"json": {"list": "team"}}),
     ("PUT", "/api/tasks/{shared}", {"json": {"position": {"after": "{open}"}}}),
     ("POST", "/api/tasks", {"json": {"title": "Smuggled", "list": "team", "position": {"before": "{open}"}}}),
     ("POST", "/api/tasks/batch-update", {"json": {"tasks": [{"id": "{shared}", "list": REF}]}}),
@@ -245,20 +247,89 @@ def test_anyone_else_changes_nothing_of_it(client, wiki, who, method, path, kwar
     assert shared["list"] == "team"
 
 
+# The tools an assistant asks of it: what reads it, then what writes it.
+TOOLS = [
+    ("search_tasks", {"query": SECRET}), ("search_tasks", {"list": REF}), ("search_wiki", {"query": SECRET}),
+    ("list_tags", {}), ("read_page", {"slug": "plans"}),
+    ("update_task", {"id": "{open}", "title": "Taken", "summary": "x"}),
+    ("update_task", {"id": "{shared}", "list": REF, "summary": "x"}),
+    ("create_task", {"title": "Smuggled", "list": REF, "summary": "x"}),
+    ("update_task", {"id": "{shared}", "after": "{open}", "summary": "x"}),
+    ("create_task", {"title": "Smuggled", "list": "team", "before": "{open}", "summary": "x"}),
+    ("rename_task_list", {"list": REF, "new_name": "taken", "summary": "x"}),
+    ("update_task", {"id": "{open}", "comment": "hello", "summary": "x"}),
+    ("update_task", {"id": "{open}", "assignee": "bob", "summary": "x"}),
+    ("update_task", {"id": "{open}", "follow": True, "summary": "x"}),
+    ("update_task", {"id": "{open}", "position": "top", "summary": "x"}),
+    ("upload_file", {"filename": "taken.txt", "text": "Taken", "page": "{open}"}),
+]
+
+
+def filled(value):
+    """A probe with the fixture's task ids for {open}, {done} and {shared}."""
+    return json.loads(json.dumps(value).replace("{open}", IDS["open"]).replace("{done}", IDS["done"]).replace("{shared}", IDS["shared"]))
+
+
 def test_anyone_elses_assistant_sees_and_changes_nothing_of_it(client, wiki):
-    for tool, args in [("search_tasks", {"query": SECRET}), ("search_tasks", {"list": REF}), ("search_wiki", {"query": SECRET}),
-                       ("list_tags", {}), ("read_page", {"slug": "plans"}),
-                       ("update_task", {"id": IDS["open"], "title": "Taken", "summary": "x"}),
-                       ("update_task", {"id": IDS["shared"], "list": REF, "summary": "x"}),
-                       ("create_task", {"title": "Smuggled", "list": REF, "summary": "x"}),
-                       ("update_task", {"id": IDS["shared"], "after": IDS["open"], "summary": "x"}),
-                       ("create_task", {"title": "Smuggled", "list": "team", "before": IDS["open"], "summary": "x"}),
-                       ("rename_task_list", {"list": REF, "new_name": "taken", "summary": "x"})]:
+    for tool, args in filled(TOOLS):
         before = _its_files(wiki)
         out = mcp(client, "bob", tool, **args)
         assert not any(m in out for m in MARKS), tool
         assert not re.search(rf"#{LIST}\b|list[:=]{LIST}\b", out) or LIST in json.dumps(args) or tool == "read_page", tool
         assert _its_files(wiki) == before, tool
+
+
+# ── Who reads its space alone ────────────────────────────────────────────────
+
+@pytest.fixture()
+def readers(client, wiki):
+    """The same wiki, the space hiring's file naming bob, an editor, to read
+    it, and carol to read it by her own entry besides the group's, which
+    writes (the highest role wins); taken up once bob sees the list."""
+    (wiki / layout.member_list("hiring")).write_text("members = @hiring:writes, bob:reads, carol:reads\n")
+    sign_in(client, "bob")
+    assert until(lambda: any(t["id"] == IDS["open"] for t in client.get(f"/api/tasks?list={REF}", headers=HOST).get_json()))
+    return wiki
+
+
+@pytest.mark.parametrize("method,path,kwargs", [pytest.param(*w, id=f"{w[0]} {w[1]} {i}") for i, w in enumerate(WRITES)
+                                                if "pin-list" not in w[1]])   # a pin is a reader's own (below)
+def test_who_reads_its_space_changes_nothing_of_it(client, readers, method, path, kwargs):
+    """Every write anyone else is refused, by bob who reads the space: he
+    comments on nothing, is given nothing, reorders, follows a task, moves
+    in or out, renames or deletes nothing of it."""
+    before, head = _its_files(readers), git(readers, "rev-parse", "HEAD")
+    resp = client.open(filled(path), method=method, headers=HOST, **filled(kwargs))
+    assert resp.status_code < 500
+    assert _its_files(readers) == before, resp.get_data(as_text=True)[:300]
+    assert f"lists/{LIST}/" not in git(readers, "diff", "--name-only", head.strip(), "HEAD")
+    sign_in(client, "alice")
+    shared = next(t for t in client.get("/api/tasks", headers=HOST).get_json() if t["id"] == IDS["shared"])
+    assert shared["list"] == "team"
+
+
+@pytest.mark.parametrize("tool,args", [pytest.param(t, a, id=f"{t} {i}") for i, (t, a) in enumerate(TOOLS)])
+def test_the_assistant_of_who_reads_its_space_changes_nothing_of_it(client, readers, tool, args):
+    before = _its_files(readers)
+    out = mcp(client, "bob", tool, **filled(args))
+    assert _its_files(readers) == before, out
+
+
+def test_who_reads_its_space_sees_it_follows_and_pins_it(client, readers):
+    """bob sees its tasks as a member does, is told why a change is
+    refused, and follows and pins the list (his own files); carol, who
+    writes through the group, still changes its tasks and is given them."""
+    titles = [t["title"] for t in client.get("/api/tasks", headers=HOST).get_json()]
+    assert f"Offer for the {SECRET}" in titles and SECRET in mcp(client, "bob", "search_tasks", query=SECRET)
+    resp = client.put(f"/api/tasks/{IDS['open']}", json={"title": "Taken"}, headers=HOST)
+    assert resp.status_code == 403 and "you read it alone" in resp.get_data(as_text=True)
+    before = _its_files(readers)
+    assert client.post("/tasks/follow-list", data={"list": REF, "follow": "1"}, headers=HOST).status_code < 400
+    assert client.post("/tasks/pin-list", data={"list": REF, "pin": "1"}, headers=HOST).status_code == 302
+    assert _its_files(readers) == before
+    assert f"@hiring#{LIST}" in json.loads((readers / ".zone/watch/bob.json").read_text())["lists"]
+    sign_in(client, "carol")
+    assert client.put(f"/api/tasks/{IDS['open']}", json={"title": "Taken", "assignee": "carol"}, headers=HOST).status_code == 200
 
 
 def test_its_history_is_its_members(client, wiki):

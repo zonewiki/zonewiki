@@ -49,6 +49,9 @@ func TestSpaceCommand(t *testing.T) {
 	if code, _, errs := run("members", "garden", "-alice"); code != 1 || !strings.Contains(errs, "keeps an owner") {
 		t.Errorf("the last owner taken out: %d %q", code, errs)
 	}
+	if code, out, errs := run("members", "garden", "+bob:reads"); code != 0 || out != "garden: alice:owns, bob:reads (alice, bob).\n" || !strings.Contains(file("garden"), "bob:reads") {
+		t.Errorf("a member who reads: %d %q %q", code, out, errs)
+	}
 	if code, out, errs := run("members", "garden", "+carol:owns", "-alice", "+bob:owns"); code != 0 || out != "garden: carol:owns, bob:owns (bob, carol).\n" {
 		t.Errorf("members: %d %q %q", code, out, errs)
 	}

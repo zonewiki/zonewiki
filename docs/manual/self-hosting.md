@@ -443,7 +443,7 @@ Where something is in the way (a folder in `spaces/` already, a name in capitals
 | `./run.sh group list` | The groups and who is in each |
 | `./run.sh space list` | The spaces, the main one first, and their member lists |
 | `./run.sh space add NAME +anna:owns +@dev` | Make a space |
-| `./run.sh space members NAME +bob -anna` | Change a space's member list (`main`: the main space) |
+| `./run.sh space members NAME +bob:reads -anna` | Change a space's member list (`main`: the main space) |
 | `./run.sh export > FILE` | The whole wiki in one file, to move it ([Moving to another Zonewiki](your-data.md#moving-to-another-zonewiki)) |
 | `./run.sh import < FILE` | The wiki from such a file, into an empty wiki folder |
 

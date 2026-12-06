@@ -684,16 +684,17 @@ class TestSpacesMove:
         r = zonewiki("import", rebuilt(archive, change), data=dest)
         assert r.returncode == 0, r.stderr
         said = r.stdout.decode()
-        assert "Left out: of the space dev's list, carol:owns, @ops:writes, bob:reads" in said
+        assert "Left out: of the space dev's list, carol:owns, @ops:writes, x" in said
         assert "Left out: the space broken's file, which can't be read" in said
         assert "Left out: 3 lines of spaces.log" in said
         assert "\x1b" not in said and "\x07" not in said and "\\x1b" in said, said  # a name from the archive can't drive the terminal
-        assert (dest / ".zone" / "spaces" / "dev").read_text() == "members = @dev:writes\n"
+        assert (dest / ".zone" / "spaces" / "dev").read_text() == "members = @dev:writes, bob:reads\n"
         assert sorted(p.name for p in (dest / ".zone" / "spaces").iterdir()) == ["dev", "main"]
         assert not (dest / ".zone" / "spaces.log").exists()
         with served(dest, monkeypatch, tmp_path_factory) as c:
-            assert login(c, "bob").status_code == 302
-            assert c.get("/page/spaces/dev/plan", headers=HOST).status_code == 404
+            assert login(c, "bob").status_code == 302      # who reads it, as the file says, and no more
+            assert b"The dev plan" in c.get("/page/spaces/dev/plan", headers=HOST).data
+            assert c.post("/api/save/spaces/dev/plan", data={"content": "# Bob\n"}, headers=HOST).status_code == 403
 
     def test_without_the_files_the_spaces_are_no_ones(self, spaced, out, monkeypatch, tmp_path_factory):
         archive = rebuilt(export(spaced, out), lambda wiki: shutil.rmtree(wiki / ".zone" / "spaces"))

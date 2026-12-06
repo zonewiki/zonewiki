@@ -1535,22 +1535,24 @@ members = @family:writes, bob:writes, anna:owns
 | `everyone` | every user of the wiki, those who join later too; never a visitor of a public wiki |
 | `admins` | whoever has the admin role |
 
-Each entry has a role, `:writes` (also when none is said) or `:owns`; who is taken in by several entries has the highest of their roles.
+Each entry has a role, `:reads`, `:writes` (also when none is said) or `:owns`; who is taken in by several entries has the highest of their roles, so who reads by one entry and writes through a group writes.
+Who reads a space sees everything in it a member sees (its pages, uploads, lists and tasks, history, Changes, Deleted Pages, Moved out, its member list, search, an assistant's reads) and changes nothing in it through any door: no page, upload, task, comment, assignment, order, follower of a task (kept in the space's task file), list, move in or out, undo or restore, and not its member list.
+What is theirs alone they still do: follow and pin a list, watch a page, be mentioned and told of one, and leave the space (a viewer may not leave).
 An owner sees and writes what a member does, and says who is in the space and what it is called, and ends it (Making and managing a space, below).
-`:reads` is read but not kept: Zonewiki doesn't limit a member's writes yet, so a list is never written with it, and an entry with it found in a file takes in no one.
+An entry of `:reads` written by hand before Zonewiki kept the role takes its people in now; an older Zonewiki reads it as taking in no one.
 `everyone:owns` is no entry.
 A user who is disabled or waits for approval is in no made space, whatever names them; the account's role still caps what a member does (a viewer changes nothing).
 A space's name is lowercase letters, digits and hyphens, at most 40, and not `private`, `main`, `everyone` or `admins` (`spaceName`).
 
 **What can't be read is no one's, and opens nothing**: a folder in `spaces/` without a file is no one's;
 a file that can't be read (a key Zonewiki doesn't know, a key twice, a section, a yes or no that is neither) leaves its whole space no one's;
-an entry that can't be read (no user's or group's name, an unknown role, `everyone:owns`, `:reads`) is left out alone, and the others count;
+an entry that can't be read (no user's or group's name, an unknown role, `everyone:owns`) is left out alone, and the others count;
 an entry that names no user and no group counts for no one.
 Each is said in Zonewiki's log when the file is read, and none stops a start.
 
 **A change is taken up between requests**: Zonewiki looks at the spaces' files when it looks at the settings file (at most once a second), reads again only a file that changed, and puts the change in effect once no request runs, as a change of the settings (Reloading, above), without reading the settings file again; a settings file with an error meanwhile holds no space's change back.
 The settings in effect carry the files' lookups (each space's entries, and which spaces name a user, a group, `everyone` or `admins`), so a request reads no file and walks no space: who is in a space is a lookup by the asker's name and their groups.
-A write of a space's list or title (`SetSpaceMembers`, `SetSpaceTitle`: Spaces and `zonewiki space` make them) writes that file alone, under its own lock, keeping the keys it doesn't change, and adds a line to `.zone/spaces.log` (when, by whom, the space, the entries added, taken out and changed, the title); a list with `:reads`, an entry that is none or is given twice, and a file there that can't be read are refused.
+A write of a space's list or title (`SetSpaceMembers`, `SetSpaceTitle`: Spaces and `zonewiki space` make them) writes that file alone, under its own lock, keeping the keys it doesn't change, and adds a line to `.zone/spaces.log` (when, by whom, the space, the entries added, taken out and changed, the title); an entry that is none or is given twice, and a file there that can't be read, are refused.
 
 #### Entries that name no one
 
@@ -1564,7 +1566,7 @@ A list names users and groups by their names, so what becomes of a name is carri
 | a user or group made (Groups, the Users tab, an invite, sign-up, the commands), a user approved | any entry already naming it (left by a change by hand, or a file from a backup) taken out first: the file isn't written if that can't be done |
 
 So a new user or group is in no space by its name alone, and an entry left naming no one (where a step after the write stopped) counts for no one until the next user or group of that name has it taken out.
-An entry is carried only as it is read (`ParseSpaceEntry`, no space inside it): `@old:reads`, read and taking in no one, is carried as `@new:reads`;
+An entry is carried only as it is read (`ParseSpaceEntry`, no space inside it): `@old:reads` is carried as `@new:reads`;
 an entry that can't be read but names the name by a looser reading (`@old : owns`, `@ OLD:writes`, `@old:boss`) is taken out, by a rename too, never carried, so no change makes an entry readable that wasn't;
 the other entries of a list are left as written.
 No space's file is skipped: one that can't be read as a space (a key Zonewiki doesn't know, a yes or no that is neither, a section) has its lines edited all the same (every `key = value` line but `title`, `archived`, `listed` and `ended`), the rest of it byte for byte, and is no one's while it can't be read.
@@ -1583,7 +1585,7 @@ A user called `everyone` or `admins` from before those names were kept is never 
 | Action | Who may | What it does |
 |--------|---------|--------------|
 | **Make the space** | whoever may write: no viewer, visitor, connection that only reads, or wiki without users | a name, a title (its name when empty) and the other entries; its maker's entry owns. Writes the file only, then goes to `/groups/<name>?made`, whose first visit makes the home |
-| **Manage…**: Members | its owners; an admin, who manages every space without being in it | the list as written; each entry a user or group there is, `everyone` or `admins`, `:writes` (the default) or `:owns`, never `:reads`; one entry always owns |
+| **Manage…**: Members | its owners; an admin, who manages every space without being in it | the list as written; each entry a user or group there is, `everyone` or `admins`, `:reads`, `:writes` (the default) or `:owns`, typed as written; one entry always owns |
 | **Manage…**: Title | the same | what the screen calls it; the name stays |
 | **Manage…**: Remove | the same, not of the main space | asks what becomes of its pages, then ends it (A space ended, below) |
 | **Manage…**: Changes to its member list | whoever is in it, and who manages it (a member who doesn't own has Manage… for this alone) | the latest 20 lines of `.zone/spaces.log` of that space, newest first: when, by whom ("Zonewiki" for Zonewiki or the host), the entries added, taken out and changed, the title it was given (`SpaceChanges`); and who came into it and left it by a change of the settings elsewhere, to a group it names (also by way of a group of groups) or to who is an admin where it names `admins`, with who made it (`logPeopleMoved`, from `saveConfig`); so an admin who lets themselves in, and out again, directly or through a group, is seen to. Nobody else reads them, an ended space's nobody |
@@ -1629,7 +1631,7 @@ There is no command for it on the host.
 |---------------------|------|
 | `zonewiki space list` | every space, the main one first, with its member list and its people; `--member bob`: the spaces whose list takes bob in |
 | `zonewiki space add NAME +anna:owns +@family` | makes a space with those entries, one of them owning; the name as on Spaces. With `--existing-folder` it makes it on `spaces/NAME/`, a folder there without a space's file (listed on an admin's Spaces), whose pages and history become the members' (`FolderFreeToTake`: refused where anything else takes the name, a space's file, an ended one's too, `groups/NAME/` or its history, a connection's limit or a watch); without it such a folder takes the name, and the refusal names the flag |
-| `zonewiki space members NAME +bob:writes -anna` | adds or changes entries, takes some out (`main`: the main space); the list keeps an owner |
+| `zonewiki space members NAME +bob:reads -anna` | adds or changes entries, takes some out (`main`: the main space); the list keeps an owner |
 | `zonewiki space title NAME TEXT` | changes its title |
 
 They ask nothing first: the host decides. None archives a space.

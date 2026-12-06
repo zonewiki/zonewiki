@@ -156,7 +156,7 @@ func TestAWriteIsDecidedInOneQuestion(t *testing.T) {
 		"internal/wiki/membership.go Place.writesGuide":       1, // the wiki's guide is written by its list's admins (guideRefused asks it beside Writes)
 		"internal/wiki/membership.go membership.writes":       2, // the question itself
 		"internal/wiki/membership.go membership.owns":         1, // who owns, asked beside Writes
-		"internal/wiki/membership.go membershipAs":            2, // a role's way of being in a place
+		"internal/wiki/membership.go membershipAs":            3, // a role's way of being in a place, one for each of the three roles
 		"internal/wiki/membership.go memberList.membershipIn": 3, // the list's answer: the role, read once, as the way it gives
 		"internal/wiki/membership.go memberList.roleOf":       1, // the role, for who asks
 		"internal/wiki/membership.go Place.member":            1, // who is no user reads the wiki's guide

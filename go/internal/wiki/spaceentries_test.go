@@ -30,7 +30,7 @@ func TestMakingAGroupTakesOutTheEntriesNamingIt(t *testing.T) {
 	t.Parallel()
 	wk, _ := configWiki(t, entriesUser("owner", "role = admin\n")+entriesUser("maker", ""))
 	writePages(t, wk, "spaces/board/minutes")
-	writeSpace(t, wk, "board", "members = owner:owns, @ops:owns, maker:reads\n")
+	writeSpace(t, wk, "board", "members = owner:owns, @ops:owns, nobody:reads\n")
 	writeSpace(t, wk, "other", "members = @Ops : reads, owner:owns\n")
 	writeSpace(t, wk, mainSpaceFile, "members = everyone:writes, admins:owns, @ops:owns\n")
 	maker := AsUser("maker")
@@ -47,7 +47,7 @@ func TestMakingAGroupTakesOutTheEntriesNamingIt(t *testing.T) {
 	if wk.CanSee(maker, "spaces/board/minutes") {
 		t.Errorf("maker made the group ops and is in board: %v", wk.SpacesFor(maker))
 	}
-	for name, want := range map[string]string{"board": "owner:owns, maker:reads", "other": "owner:owns", mainSpaceFile: "everyone:writes, admins:owns"} {
+	for name, want := range map[string]string{"board": "owner:owns, nobody:reads", "other": "owner:owns", mainSpaceFile: "everyone:writes, admins:owns"} {
 		if got := membersOf(t, wk, name); got != want {
 			t.Errorf("%s: %q, want %q", name, got, want)
 		}
@@ -332,7 +332,7 @@ func TestANameIsNotMadeWhileAFileNamingItCantBeChanged(t *testing.T) {
 // but names the group by a looser reading (a space inside it, capitals
 // and spaces, no role Zonewiki knows) is taken out, never carried into
 // one that can, and the other entries are left byte for byte. @old:reads,
-// read and taking in no one, is carried as @new:reads.
+// read, is carried as @new:reads.
 func TestARenameCarriesOnlyWhatIsRead(t *testing.T) {
 	t.Parallel()
 	wk, _ := configWiki(t, entriesUser("owner", "groups = old\n")+entriesUser("member", "groups = old\n")+entriesUser("other", "")+

@@ -522,11 +522,11 @@ def test_an_outsiders_list_rename_writes_only_their_places(client, wiki, monkeyp
 # ── A public wiki's visitor ──────────────────────────────────────────────────
 
 @pytest.mark.parametrize("public", ["view", "edit"])
-@pytest.mark.parametrize("members", [NARROWED, OFF, "", "members = everyone:reads, admins:owns\n"])
+@pytest.mark.parametrize("members", [NARROWED, OFF, ""])
 def test_a_visitor_reaches_only_the_sign_in_page(client, git_wiki_dir, monkeypatch, public, members):
     """Without everyone in the main space a visitor reaches nothing of a
     public wiki, to read or to edit, the wiki's guide neither: only the
-    sign-in page. everyone:reads takes in no one yet (reads isn't kept)."""
+    sign-in page."""
     monkeypatch.setattr(settings, "ENV", {"ZONE_PUBLIC": public})
     wiki = make_wiki(git_wiki_dir, monkeypatch)
     with_main(client, wiki, members)
@@ -541,14 +541,27 @@ def test_a_visitor_reaches_only_the_sign_in_page(client, git_wiki_dir, monkeypat
 
 
 @pytest.mark.parametrize("public", ["view", "edit"])
-def test_a_visitor_reads_a_main_space_everyone_is_in(client, git_wiki_dir, monkeypatch, public):
+@pytest.mark.parametrize("role", ["writes", "reads"])
+def test_a_visitor_reads_a_main_space_everyone_is_in(client, git_wiki_dir, monkeypatch, public, role):
     """With everyone in it a visitor reads the main space, and the wiki's
-    guide, as before; to edit only where the wiki is public to edit."""
+    guide, as before; to edit only where the wiki is public to edit and
+    everyone writes there: a visitor never has more than everyone's role.
+    Under everyone:reads the editor's routes send them to sign in on a wiki
+    public to read, and refuse them on one public to edit (CanWrite), as a
+    page they read and don't write."""
     monkeypatch.setattr(settings, "ENV", {"ZONE_PUBLIC": public})
-    make_wiki(git_wiki_dir, monkeypatch, "members = everyone:writes, admins:owns\n")
+    wiki = make_wiki(git_wiki_dir, monkeypatch, f"members = everyone:{role}, admins:owns\n")
     assert SECRET in client.get("/page/plans", headers=HOST).data.decode()
     assert GUIDE_WORD in client.get("/page/wiki-guide", headers=HOST).data.decode()
-    assert (client.post("/api/save/plans", data={"content": "# Visitor\n"}, headers=HOST).status_code == 200) == (public == "edit")
+    edits = public == "edit" and role == "writes"
+    before = main_files(wiki)
+    assert (client.post("/api/save/plans", data={"content": "# Visitor\n"}, headers=HOST).status_code == 200) == edits
+    if not edits:
+        for method, path, data in (("GET", "/edit/plans", None), ("POST", "/edit/plans", {"content": "# V\n"}),
+                                   ("POST", "/new", {"slug": "visitors"}), ("POST", "/api/toggle-checkbox/plans", {"idx": "0"})):
+            resp = client.open(path, method=method, data=data, headers=HOST)
+            assert resp.status_code == 403 if public == "edit" else "/login" in resp.headers["Location"], path
+        assert main_files(wiki) == before
 
 
 # ── Who writes its first list ────────────────────────────────────────────────

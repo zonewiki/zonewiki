@@ -23,7 +23,7 @@ func TestAPrivateTaskWithANameOnItStaysInItsUsersMyTasks(t *testing.T) {
 func TestASpaceWhereNoOneWritesIsSaidWithNoNames(t *testing.T) {
 	wk := spacesWiki(t)
 	writeSpace(t, wk, "x", "members = alice:owns\n")
-	wk.Settings().spaces.space("x").list = memberList{made: true, reads: true, users: map[string]SpaceRole{
+	wk.Settings().spaces.space("x").list = memberList{made: true, users: map[string]SpaceRole{
 		"alice": SpaceReads, "erin": SpaceOwns,
 	}}
 	raw, _ := json.Marshal(wk.WritersSaid(AsUser("alice"))["x"])
@@ -38,7 +38,7 @@ func TestASpaceWhereNoOneWritesIsSaidWithNoNames(t *testing.T) {
 func TestWhoWritesIsSaidOfAnEndedSpaceToo(t *testing.T) {
 	wk := spacesWiki(t)
 	writeSpace(t, wk, "x", "members = frank:owns, bob:writes\nended = yes\n")
-	wk.Settings().spaces.space("x").list = memberList{made: true, reads: true, closed: true, users: map[string]SpaceRole{
+	wk.Settings().spaces.space("x").list = memberList{made: true, closed: true, users: map[string]SpaceRole{
 		"alice": SpaceReads, "bob": SpaceWrites, "frank": SpaceOwns,
 	}}
 	if !wk.AssigneeGone(&Task{Owner: taskmodel.SpaceOwner("x"), List: "todo", Assignee: "alice"}) {

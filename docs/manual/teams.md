@@ -143,7 +143,9 @@ A name that a space has or ever had, or that pages were kept under, is taken.
 ### Managing a space
 
 If you own a space, **Manage…** beside it changes its **Members** and its **Title**.
-Each entry is a user, a group (`@dev`), `everyone` or `admins`, and writes (the default) or owns (`:owns`); owners say who is in the space.
+Each entry is a user, a group (`@dev`), `everyone` or `admins`, and reads (`:reads`), writes (the default) or owns (`:owns`); owners say who is in the space.
+Who reads a space sees all of it and changes nothing there; they can still follow and pin its lists, watch its pages, be mentioned or told of them, and leave it.
+Someone named twice, say by name to read and through a group that writes, writes.
 Taking someone out, or letting someone in, asks first and names who loses or gains the space; click **Yes, do it** to make the change.
 A space always keeps an owner: name another before you take out the last one.
 Admins manage every space, also those they aren't in, without seeing their pages.
@@ -421,7 +423,7 @@ Use `./run.sh user …` in the repository, or `zonewiki user …` without the co
 | `./run.sh group includes product +dev +design` | makes a group of groups |
 | `./run.sh group owners q3-plan +anna` | gives a group an owner |
 | `./run.sh space add garden +anna:owns +@family` | makes a space |
-| `./run.sh space members garden +ben -anna` | changes a space's member list (`main`: the main space) |
+| `./run.sh space members garden +ben:reads -anna` | changes a space's member list (`main`: the main space) |
 | `./run.sh space list` | lists the spaces and their member lists |
 | `./run.sh user disable ben` | disables them (`user enable` undoes it) |
 | `./run.sh user shared demo` | marks an account several people sign in to (`--remove` undoes it) |

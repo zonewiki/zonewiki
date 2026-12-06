@@ -345,7 +345,8 @@ The main space's list is its file's, `.zone/spaces/main` (The main space's membe
 The wiki's guide's is fixed: every user reads, admins write; a user's that user, who owns it; a made space's is its file's, `.zone/spaces/<name>` (A space's member list in `docs/spec/users.md`), and with no file, or one that can't be read, it is empty; no one's is empty, so no one is in it.
 An entry of a list is everyone, a user, a group or the admins, each with a role, and the asker is in the place when an entry takes them in: the main space's everyone any asker (a visitor, and Zonewiki itself, which has no name), a made space's every user who has an account (never a visitor), a user the asker of that name, a group who is in it (`MemberOf`, by way of the groups it is made of too, and not disabled), the admins whoever has the admin role; in the main space and a made space no one whose account is disabled or waits for approval, whatever names them.
 The wiki's guide takes in a visitor and Zonewiki itself where the main space does, to read alone (`asReader`).
-An entry that can't be read, or has the role reads, which isn't kept yet, takes in no one; an entry that names no user and no group counts for no one.
+An entry of the role reads takes its people in to read alone (`asReader`): they see what a member sees and write nothing there, unless another entry takes them in to write, as the highest role wins.
+An entry that can't be read takes in no one; an entry that names no user and no group counts for no one.
 
 #### Entries that name no one
 
@@ -468,12 +469,12 @@ A wiki with users can be shown to people who haven't signed in, **visitors** (`Z
 |---------------|----------|
 | unset, `off` | None: everyone signs in |
 | `view` | Read the main space's pages, while its list has `everyone` |
-| `edit` | Read, edit and make the main space's pages, while its list has `everyone` |
+| `edit` | Read, edit and make the main space's pages, while its list has `everyone` writing there (`everyone:writes`); under `everyone:reads` read only |
 | anything else | Zonewiki stops at start |
 
 A wiki without users has no visitors, whatever the setting.
 A main space whose list doesn't have `everyone` (narrowed, off, its file missing or unreadable) shows a visitor nothing but the sign-in page: every route sends them there (`visitorGate`), the wiki's guide too.
-A visitor never has more than `everyone`'s role there; `everyone:reads` takes in no one yet, as `:reads` isn't kept.
+A visitor never has more than `everyone`'s role there: under `everyone:reads` a visitor reads the main space, and on a wiki public to edit the editor's routes reach them (`visitorEdits`) and refuse each change as to anyone who reads a page and doesn't write it (`CanWrite`: 403, sign in to change it).
 Signed in, nothing changes: a user sees and does what their role allows.
 
 ### Where it is set

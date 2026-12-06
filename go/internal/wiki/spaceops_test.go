@@ -419,13 +419,16 @@ func TestASpaceKeepsAnOwnerAndItsEntriesNameSomeone(t *testing.T) {
 	if err := wk.SpaceMembersOp(alice, "garden", entries(t, wk, "bob"), "bob:writes"); err == nil {
 		t.Error("the last owner taken out")
 	}
-	for _, bad := range []string{"ghost", "@nogroup", "everyone:owns", "bob:reads", "bob, bob:owns", "Ali ce"} {
+	for _, bad := range []string{"ghost", "@nogroup", "everyone:owns", "bob, bob:owns", "Ali ce"} {
 		if _, err := ParseSpaceEntries(wk.Settings(), bad); err == nil {
 			t.Errorf("%q is a list", bad)
 		}
 	}
 	if _, err := ParseSpaceEntries(wk.Settings(), "everyone, admins:owns, @product"); err != nil {
 		t.Errorf("everyone and admins are in a made space: %v", err)
+	}
+	if _, err := ParseSpaceEntries(wk.Settings(), "everyone:reads, bob:reads, @product:reads, admins:reads, alice:owns"); err != nil {
+		t.Errorf("an entry of each kind reads: %v", err)
 	}
 }
 

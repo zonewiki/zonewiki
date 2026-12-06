@@ -14,7 +14,7 @@ import (
 func TestAReadersTaskThatCountsAsNoOnesIsNotInTheirMyTasks(t *testing.T) {
 	wk := spacesWiki(t)
 	writeSpace(t, wk, "x", "members = frank:owns\n")
-	wk.Settings().spaces.space("x").list = memberList{made: true, reads: true, users: map[string]SpaceRole{
+	wk.Settings().spaces.space("x").list = memberList{made: true, users: map[string]SpaceRole{
 		"bob": SpaceReads, "frank": SpaceOwns,
 	}}
 	task := &Task{Owner: taskmodel.SpaceOwner("x"), List: "todo", Assignee: "bob"}

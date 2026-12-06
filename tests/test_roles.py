@@ -46,9 +46,35 @@ def wiki(client, git_wiki_dir, monkeypatch):
     tasks in the shared list team (open with a comment, completed), a note,
     a private task of carol's in a list of hers and one in her Inbox, from
     when she was an editor; signed in as carol, a viewer."""
+    return make_wiki(client, git_wiki_dir, monkeypatch, {"carol": {"role": "viewer"}})
+
+
+# How carol, an editor, is in the main space when she isn't a viewer: she
+# reads it through everyone:reads, or reads it so and writes through the
+# group crew, which she is in (the highest role wins).
+AS_MEMBER = {
+    "reads": ("members = everyone:reads, admins:owns\n", {}),
+    "reads-and-writes": ("members = everyone:reads, admins:owns, @crew:writes\n", {"carol": {"groups": "crew"}}),
+}
+
+
+@pytest.fixture()
+def member(request, client, git_wiki_dir, monkeypatch):
+    """The same wiki, carol an editor in the main space as AS_MEMBER says
+    (request.param); signed in as carol."""
+    members, user = AS_MEMBER[request.param]
+    return make_wiki(client, git_wiki_dir, monkeypatch, user, members)
+
+
+def make_wiki(client, git_wiki_dir, monkeypatch, carol, main=None):
+    """The wiki fixture's wiki, with carol's settings carol in the end, and
+    the main space's file main from the start where it is given."""
     monkeypatch.setattr(settings, "USERS", dict(USERS))
     monkeypatch.setattr(settings, "USER_SETTINGS", {"alice": {"role": "admin"}})
     wiki = git_wiki_dir
+    if main:
+        (wiki / layout.member_list("main")).parent.mkdir(parents=True, exist_ok=True)
+        (wiki / layout.member_list("main")).write_text(main)
     (wiki / "plans.md").write_text("# Plans\n\n- [ ] one\n\nshared words\n")
     (wiki / "folder").mkdir()
     (wiki / "folder" / "a.md").write_text("# A\n")
@@ -69,7 +95,7 @@ def wiki(client, git_wiki_dir, monkeypatch):
     mine = client.post("/api/tasks", json={"title": "Mine", "list": "private/carols-own"}, headers=HOST).get_json()
     inbox = client.post("/api/tasks", json={"title": "Captured"}, headers=HOST).get_json()
     assert inbox["private"] is True and "list" not in inbox
-    monkeypatch.setattr(settings, "USER_SETTINGS", {"alice": {"role": "admin"}, "carol": {"role": "viewer"}})
+    monkeypatch.setattr(settings, "USER_SETTINGS", {"alice": {"role": "admin"}, **carol})
     login(client, "carol")
     (wiki / "plans.md").write_text("# Plans\n\n- [ ] one\n\nshared words, uncommitted\n")
     IDS.clear()
@@ -151,6 +177,7 @@ WRITES = [
     ("POST /api/tasks/reorder", "POST", "/api/tasks/reorder", {"json": {"mine": True, "moves": [{"id": "{task}", "after": "", "before": ""}]}}),
     ("POST /api/tasks/reorder", "POST", "/api/tasks/reorder", {"json": {"moves": [{"id": "{task}", "after": "", "before": ""}]}}),
     ("PUT /api/tasks/{id}", "PUT", "/api/tasks/{task}", {"json": {"position": "top"}}),
+    ("PUT /api/tasks/{id}", "PUT", "/api/tasks/{task}", {"json": {"follow": True}}),     # its followers are in the list's file
     ("POST /api/tasks/import", "POST", "/api/tasks/import", {"json": {"file": {"tasks": [{"title": "Imported"}]}}}),
     ("POST /import", "POST", "/import", {"data": lambda: {"file": (BytesIO(notes_zip()), "vault.zip")}}),
     ("POST /import", "POST", "/import", {"data": lambda: {"file": (BytesIO(notes_zip()), "vault.zip"), "for": "private"}}),
@@ -261,6 +288,7 @@ MCP_WRITES = [
     ("update_task", {"ids": ["{task}"], "add_tags": ["c"]}),
     ("update_task", {"id": "{task}", "position": "top"}),
     ("update_task", {"ids": ["{task}"], "position": "bottom"}),
+    ("update_task", {"id": "{task}", "follow": True}),
     ("create_task", {"title": "Carol's", "list": "team", "position": "top"}),
     ("write_page", {"slug": layout.own("carol", "x"), "content": "# X\n"}),
     ("write_page", {"note": True, "slug": "Mine", "content": "Mine\n"}),
@@ -284,6 +312,107 @@ def test_a_viewers_assistant_changes_nothing_shared(client, wiki, tool, args):
     before = shared_state(wiki)
     text = mcp(client, tool, **fill(args, wiki))
     assert READ_ONLY in text and shared_state(wiki) == before, text
+
+
+# ── One who reads the main space, and one who writes there through a group ──
+
+READS_ALONE = "you read it alone"     # what a refusal says to who reads a space alone
+
+
+def not_hers(state):
+    """The wiki's files but carol's own folder: what she reads alone."""
+    return {path: data for path, data in state.items() if not path.startswith(layout.own("carol", ""))}
+
+
+def shared_commits(wiki, head):
+    """The files outside carol's own folder that commits since head touched."""
+    changed = git(wiki, "diff", "--name-only", head, "HEAD").split()
+    return [path for path in changed if not path.startswith(layout.own("carol", ""))]
+
+
+@pytest.mark.parametrize("member", ["reads"], indirect=True)
+@pytest.mark.parametrize("route,method,path,kwargs",
+                         [pytest.param(*w, id=f"{w[1]} {w[2]} {i}") for i, w in enumerate(WRITES)])
+def test_who_reads_the_main_space_changes_nothing_of_it(client, member, route, method, path, kwargs):
+    """Every write a viewer is refused, by carol who reads the main space
+    through everyone:reads: nothing outside her own folder changes, and
+    nothing there is committed (what is hers alone she still writes)."""
+    wiki = member
+    kwargs = {k: (v() if callable(v) else fill(v, wiki)) for k, v in kwargs.items()}
+    before, head = not_hers(shared_state(wiki)), git(wiki, "rev-parse", "HEAD").strip()
+    resp = client.open(fill(path, wiki), method=method, headers=HOST, **kwargs)
+    assert resp.status_code < 500, resp.data.decode()[:300]
+    assert not_hers(shared_state(wiki)) == before, resp.data.decode()[:300]
+    assert shared_commits(wiki, head) == []
+
+
+@pytest.mark.parametrize("member", ["reads"], indirect=True)
+@pytest.mark.parametrize("tool,args", [pytest.param(t, a, id=f"{t} {i}") for i, (t, a) in enumerate(MCP_WRITES)])
+def test_the_assistant_of_who_reads_the_main_space_changes_nothing_of_it(client, member, tool, args):
+    wiki = member
+    before, head = not_hers(shared_state(wiki)), git(wiki, "rev-parse", "HEAD").strip()
+    text = mcp(client, tool, **fill(args, wiki))
+    assert not_hers(shared_state(wiki)) == before, text
+    assert shared_commits(wiki, head) == [], text
+
+
+@pytest.mark.parametrize("member", ["reads-and-writes"], indirect=True)
+@pytest.mark.parametrize("route,method,path,kwargs",
+                         [pytest.param(*w, id=f"{w[1]} {w[2]} {i}") for i, w in enumerate(WRITES)])
+def test_who_also_writes_through_a_group_is_never_held_to_reading(client, member, route, method, path, kwargs):
+    """The same writes by carol who reads the main space and writes there
+    through crew: the highest role wins, so no answer refuses her as one
+    who reads it alone (what refuses her does so for its own reasons)."""
+    wiki = member
+    kwargs = {k: (v() if callable(v) else fill(v, wiki)) for k, v in kwargs.items()}
+    resp = client.open(fill(path, wiki), method=method, headers=HOST, **kwargs)
+    assert READS_ALONE not in resp.data.decode(), resp.data.decode()[:300]
+
+
+@pytest.mark.parametrize("member", ["reads-and-writes"], indirect=True)
+@pytest.mark.parametrize("tool,args", [pytest.param(t, a, id=f"{t} {i}") for i, (t, a) in enumerate(MCP_WRITES)])
+def test_the_assistant_of_who_also_writes_through_a_group_is_never_held_to_reading(client, member, tool, args):
+    text = mcp(client, tool, **fill(args, member))
+    assert READS_ALONE not in text, text
+
+
+@pytest.mark.parametrize("member", ["reads"], indirect=True)
+def test_who_reads_the_main_space_reads_it_and_is_told_why_not(client, member):
+    """carol, who reads the main space, sees its pages and tasks; a write
+    there is refused as one who reads it alone, to her and her assistant."""
+    assert "shared words" in client.get("/page/plans", headers=HOST).data.decode()
+    assert any(t["id"] == IDS["task"] for t in client.get("/api/tasks", headers=HOST).get_json())
+    resp = client.post("/api/save/plans", data={"content": "# C\n"}, headers=HOST)
+    assert resp.status_code == 403 and READS_ALONE in resp.data.decode()
+    assert READS_ALONE in mcp(client, "update_task", id=IDS["task"], title="C")
+
+
+@pytest.mark.parametrize("member", ["reads"], indirect=True)
+def test_who_reads_the_main_space_follows_pins_watches_and_is_told(client, member):
+    """What is a reader's own: following a list, pinning it, watching a
+    page (their files in .zone/watch/ and their settings), and being told of
+    a page or mentioned on one, with pins in her own folder; none of it
+    changes the space's files."""
+    wiki = member
+    before, head = not_hers(shared_state(wiki)), git(wiki, "rev-parse", "HEAD").strip()
+    assert client.post("/tasks/follow-list", data={"list": "team", "follow": "1"}, headers=HOST).status_code < 400
+    assert client.post("/tasks/pin-list", data={"list": "team", "pin": "1"}, headers=HOST).status_code == 302
+    assert client.post("/watch", data={"page": "plans", "on": "1", "back": ""}, headers=HOST).status_code < 400
+    kept = json.loads((wiki / ".zone/watch/carol.json").read_text())
+    assert "team" in json.dumps(kept.get("lists")) and "plans" in json.dumps(kept.get("watch")), kept
+    assert not_hers(shared_state(wiki)) == before and shared_commits(wiki, head) == []
+    login(client, "alice")
+    assert client.post("/tell/plans", data={"user": "carol"}, headers=HOST).headers["Location"] == "/page/plans?told=carol"
+    client.post("/edit/handbook", data={"content": "# Handbook\n\n@carol, see this.\n"}, headers=HOST)
+    assert set(json.loads((wiki / ".zone/watch/carol.json").read_text())["mentions"]) == {"plans", "handbook"}
+
+
+@pytest.mark.parametrize("member", ["reads-and-writes"], indirect=True)
+def test_who_also_writes_through_a_group_writes(client, member):
+    assert client.post("/api/save/plans", data={"content": "# Carol\n"}, headers=HOST).status_code == 200
+    assert "Carol was here" in client.put(f"/api/tasks/{IDS['task']}", json={"title": "Carol was here"}, headers=HOST).get_data(as_text=True)
+    mcp(client, "append_to_page", slug="plans", content="Carol again")
+    assert (member / "plans.md").read_text() == "# Carol\n\nCarol again\n"
 
 
 def test_every_write_route_is_probed():
