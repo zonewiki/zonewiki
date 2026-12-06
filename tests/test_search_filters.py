@@ -9,6 +9,7 @@ in a shared page, a top-level note, alice's private page and private note,
 the group's page, a shared task, alice's private task and a task of the
 group's list."""
 
+import random
 import re
 
 import pytest
@@ -117,6 +118,26 @@ def test_a_filter_only_narrows_what_one_sees(client, wiki):
         assert layout.space("dev") not in mcp(client, "bob", "search_wiki", query=q)
         text = mcp(client, "bob", "search_tasks", query=q, status="all")
         assert TASKS["group"] not in text and TASKS["private"] not in text
+
+
+def test_an_index_that_cant_be_read_is_made_again(client, wiki):
+    """The search index's files under .zone/index/, overwritten with garbage
+    while the server is down, are made again from the pages: each asker
+    finds after the start what they found before, no less and no more."""
+    before = {}
+    for who in ("alice", "bob", "carol"):
+        sign_in(client, who)
+        before[who] = found(search(client, WORD))
+    assert before["alice"] == ALL_OF_ALICE and PAGES["private"] not in before["bob"]
+    client.live.stop()
+    garbled = [f for f in (wiki / ".zone/index").rglob("*") if f.is_file() and f.stat().st_size]
+    assert any(f.suffix == ".idx" for f in garbled), garbled
+    for i, f in enumerate(garbled):
+        f.write_bytes(random.Random(i).randbytes(f.stat().st_size))
+    for who in ("alice", "bob", "carol"):
+        sign_in(client, who)
+        assert found(search(client, WORD)) == before[who], who
+    assert "/page/birds" in client.get("/search", query_string={"q": WORD}, headers=HOST).get_data(as_text=True)
 
 
 def test_filters_alone_list_newest_first(client, wiki):
