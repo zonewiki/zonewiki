@@ -25,7 +25,8 @@ import (
 //     the package said where it is made, a parameter of a function that
 //     is itself a taker of it (a function that passes its parameter on to
 //     a taker and isn't listed fails), or a field that holds a message
-//     (subjectFields), each of whose keyed values in the code is said.
+//     (subjectFields), each of whose keyed values and assignments in the
+//     code is said.
 //
 // What it can't see: what a slot holds (pageUpdated.Say("Upload x") is
 // said); a suffix that is text of its own made elsewhere and kept in a
@@ -340,6 +341,13 @@ func unsaidSubjects(files map[string]*ast.File, entries map[string]bool) []strin
 				case *ast.KeyValueExpr:
 					if k, ok := n.Key.(*ast.Ident); ok && slices.Contains(subjectFields, k.Name) && !c.said(n.Value) {
 						bad = append(bad, where+"a message field not said with the table's words")
+					}
+				case *ast.AssignStmt:
+					for i, l := range n.Lhs {
+						if s, ok := l.(*ast.SelectorExpr); ok && slices.Contains(subjectFields, s.Sel.Name) &&
+							(n.Tok != token.ASSIGN || !c.said(valueAt(n.Lhs, n.Rhs, i))) {
+							bad = append(bad, where+"a message field set to what is not said with the table's words")
+						}
 					}
 				}
 				return true
