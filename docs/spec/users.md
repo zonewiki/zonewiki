@@ -273,6 +273,8 @@ A new wiki has no such commits and starts as before.
 A history git can't read (an object lost, a git that can't start) refuses the start too, with git's error: it can't say there were no users.
 So does a `.git` that can't be looked at, and a `.git` with no git on the PATH to read it, which says to install git, restore the file, or create an empty one.
 Only a data folder without `.git` has no history; a `.git` file pointing at the repository (a worktree, `git clone --separate-git-dir`) is read as git reads it.
+A `.git` symlink to nothing (its repository's volume unmounted) stops every start, with or without the settings file, and no new repository is made in its place.
+The history read is the `.git`'s own: one git doesn't take for a repository (an empty folder) refuses the start, not read as the history of a repository above.
 Every branch counts, not only the one checked out. For this one read git is told the data folder is safe (`safe.directory`): a folder another user owns (root in a container on the host user's folder) starts as before, or is refused for its lost settings file.
 
 ### Commands

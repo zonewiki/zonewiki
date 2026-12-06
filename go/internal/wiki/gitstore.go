@@ -73,14 +73,18 @@ func (wk *Wiki) WikiRel(path string) (string, bool) {
 // gives an existing one a committer, and points origin at the git-remote setting.
 // It says in the log which it did: made the repository, found one, or
 // found no git to keep a history with. The error: the folder is inside
-// another repository that doesn't ignore it (outerRepo), so Zonewiki doesn't
-// start.
+// another repository that doesn't ignore it (outerRepo), or its .git is
+// there but can't be read (hasGitDir), so Zonewiki doesn't start.
 func (wk *Wiki) GitSetup() error {
 	if !wk.Cfg.GitEnabled {
 		Logf("git isn't installed (not on PATH): the wiki keeps no history, so no versions or undo")
 		return nil
 	}
-	if _, err := os.Stat(filepath.Join(wk.Cfg.Data, ".git")); err != nil {
+	there, err := hasGitDir(wk.Cfg.Data)
+	if err != nil {
+		return err
+	}
+	if !there {
 		if err := wk.wikiFolderError(); err != nil {
 			return err
 		}
@@ -147,10 +151,28 @@ func (wk *Wiki) wikiFolderError() error {
 	if !wk.Cfg.GitEnabled {
 		return nil
 	}
-	if _, err := os.Stat(filepath.Join(wk.Cfg.Data, ".git")); err == nil {
-		return nil // the wiki's repository already, wherever it lies
+	if there, err := hasGitDir(wk.Cfg.Data); there || err != nil {
+		return err // the wiki's repository already, wherever it lies, or one git would pass over
 	}
 	return wk.outerRepo()
+}
+
+// hasGitDir: whether the wiki's folder has a .git (a folder, or a file or
+// symlink naming the repository), false only where none is there. One
+// that can't be looked at, or a symlink to nothing (an unmounted volume),
+// is an error: git takes it for none and reads the folders above, and
+// GitSetup would make a repository in its place, with a history without
+// the users the lost one had (MissingUsers).
+func hasGitDir(data string) (bool, error) {
+	git := filepath.Join(data, ".git")
+	if _, err := os.Lstat(git); os.IsNotExist(err) {
+		return false, nil
+	}
+	if _, err := os.Stat(git); err != nil {
+		return false, fmt.Errorf("the wiki's %s is there but can't be read (%v): restore the repository it names, "+
+			"or remove it to start a new history", git, err)
+	}
+	return true, nil
 }
 
 // outerRepo: an error when the wiki's folder, not a repository yet, lies
@@ -527,14 +549,15 @@ func ExcludeState(wiki string) { excludeFromGit(wiki, "/"+StateDirName+"/*") }
 // in a container on the host user's folder) started before, without a
 // history, and is answered as any other. Only a .git that isn't there is
 // no history: a .git file (a worktree, --separate-git-dir) is read as git
-// reads it, and a .git that can't be looked at, or a history with no git
-// on the PATH to read it, is an error too.
+// reads it, and a .git that can't be looked at or names nothing
+// (hasGitDir), or a history with no git on the PATH to read it, is an
+// error too.
 func (wk *Wiki) usersInHistory() (string, error) {
-	if _, err := os.Lstat(filepath.Join(wk.Cfg.Data, ".git")); os.IsNotExist(err) {
-		return "", nil
-	} else if err != nil {
+	if there, err := hasGitDir(wk.Cfg.Data); err != nil {
 		return "", fmt.Errorf("can't tell whether the wiki's history had users (its settings file %s isn't there): %v",
 			ConfigName(), err)
+	} else if !there {
+		return "", nil
 	}
 	if !wk.Cfg.GitEnabled {
 		return "", fmt.Errorf("this wiki has a git history but no settings file %s, and git isn't installed (not on PATH) "+
@@ -546,7 +569,9 @@ func (wk *Wiki) usersInHistory() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	r := wk.RunGit("-c", "safe.directory="+data, "log", "-1", "--all", "--author=@zone>", "--format=%an")
+	// --git-dir: a .git git doesn't take for a repository (an empty mount
+	// point) is an error, not a reason to read the history of one above.
+	r := wk.RunGit("-c", "safe.directory="+data, "--git-dir="+filepath.Join(data, ".git"), "log", "-1", "--all", "--author=@zone>", "--format=%an")
 	if r.Code != 0 {
 		return "", fmt.Errorf("git can't read the wiki's history, to see whether it had users (its settings file "+
 			"%s isn't there): %s", ConfigName(), strings.TrimSpace(r.Stderr))

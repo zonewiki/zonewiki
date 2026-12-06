@@ -693,6 +693,55 @@ func TestMissingUsersWithoutAGitFolder(t *testing.T) {
 	}
 }
 
+// A .git symlink to a repository that is gone (an unmounted volume, a
+// deleted folder), no settings file: the start (GitSetup, then
+// MissingUsers, as MakeReady asks them) is refused, and no new repository
+// is made at the symlink's target, whose fresh history would have no users.
+// Nor is an empty .git folder taken for no users.
+func TestMissingUsersWithABrokenGit(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("no git")
+	}
+	wk := wikitest.New(t, nil)
+	_ = os.Remove(wk.ConfigPath()) // testWiki's
+	wk.Cfg.GitEnabled = true
+	gone := filepath.Join(t.TempDir(), "wiki.git")
+	if err := os.Symlink(gone, filepath.Join(wk.Cfg.Data, ".git")); err != nil {
+		t.Fatal(err)
+	}
+	if err := wk.MissingUsers(); err == nil {
+		t.Error("before GitSetup: a dangling .git says no users")
+	}
+	if err := wk.GitSetup(); err == nil {
+		t.Error("GitSetup goes ahead with a dangling .git")
+	}
+	if wiki.Exists(gone) {
+		t.Error("GitSetup made a repository at the symlink's target")
+	}
+	if err := wk.MissingUsers(); err == nil {
+		t.Error("after GitSetup: no users, the wiki starts without a login")
+	}
+	// A .git folder git doesn't take for a repository (an empty mount
+	// point) in another repository's folder: the history read isn't that
+	// one's, which has no users' commits.
+	outer := t.TempDir()
+	wk.Cfg.Data = outer
+	if r := wk.RunGit("init", "-q"); r.Code != 0 {
+		t.Fatal(r.Stderr)
+	}
+	wk.SetCommitter()
+	if r := wk.RunGit("commit", "-q", "--allow-empty", "-m", "Outer"); r.Code != 0 {
+		t.Fatal(r.Stderr)
+	}
+	wk.Cfg.Data = filepath.Join(outer, "wiki")
+	if err := os.MkdirAll(filepath.Join(wk.Cfg.Data, ".git"), 0o777); err != nil {
+		t.Fatal(err)
+	}
+	if err := wk.MissingUsers(); err == nil {
+		t.Error("an empty .git in another repository's folder: that one's history says no users")
+	}
+}
+
 // A data folder git calls of "dubious ownership" (a container running as
 // root on a bind mount the host user owns), with no settings file: its
 // first start goes ahead, without a history, as it did; with users in its
