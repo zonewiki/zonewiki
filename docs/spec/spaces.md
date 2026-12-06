@@ -494,8 +494,9 @@ The spaces' files are written first and the commit that moves the folders last; 
 `zonewiki upgrade --dry-run` on the host says beforehand what the start would move and what would stop it, and changes nothing.
 Addresses of the earlier layout answer as a page that isn't there.
 Without users nothing moves.
-A wiki that gets its first user while Zonewiki runs is marked (`.zone/spaces-move-due`) and moved into `spaces/` as it is at the next start; what lay in `spaces/` when the users came, which the mark names, stops it with what to rename.
-A wiki with no format noted and something in `spaces/` is left as it is: its folders in `private/` and `groups/` stay no one's, the log says so (`NOT MOVED`), and the mark, made by hand, has them moved (Which wiki is moved in `docs/spec/deployment.md`).
+A change of the settings that brings a wiki without users its first users while `private/` or `groups/` hold folders (or what would stop the move, or what it would take that can't be read) is refused while Zonewiki runs: the users stay in the settings file, the wiki stays as it was, without a login, and the log, `/api/health`, `zonewiki user add` and the first-run page say to restart; the next start takes the users and moves the folders, or stops saying what to mend. No mark is kept (A wiki without users in `docs/spec/deployment.md`).
+A wiki with no format noted and something in `spaces/` is left as it is: its folders in `private/` and `groups/` stay no one's, and the log says so (`NOT MOVED`) with how to have them moved: stop Zonewiki, set `spaces/` aside out of the wiki's folder (not into another folder of it, where its pages would be the main space's) and commit that, write `1` into `.zone-format`, start again, then put the pages set aside back into their spaces by hand (Which wiki is moved in `docs/spec/deployment.md`).
+**A git or read error stops the upgrade; it is never read as done or as nothing there**: a `git status` that fails, a last commit git can't read, or `private/`, `groups/` or `_tasks/files/` that can't be read stop the start with git's error or the path and what to mend, before anything moves or with what it began kept, and a start once it is mended goes on (The move into spaces/ in `docs/spec/deployment.md`).
 
 ## The folder view of a space
 
