@@ -117,3 +117,13 @@ def test_a_page_read_but_not_found_leads_to_no_folder(client, git_wiki_dir, monk
     assert ">Style<" in body and client.get("/folder/style", headers=HOST).status_code == 404
     assert 'href="/folder/style"' not in body
 
+
+def test_new_page_here_whatever_the_guide_pulls_in(client, git_wiki_dir, monkeypatch):
+    """A folder where the wiki's guide pulls in a page x: an editor is
+    offered New page here all the same, a page there being theirs to make."""
+    wiki = G.make_wiki(git_wiki_dir, monkeypatch)
+    (wiki / "wiki-guide.md").write_text("# Guide\n\n@recipes/x.md\n")
+    write_page(wiki, "recipes/bread", "# Bread\n")
+    G.sign_in(client, "bob")
+    assert 'href="/new?in=recipes"' in client.get("/folder/recipes", headers=HOST).get_data(as_text=True)
+    assert client.post("/new", data={"slug": "Rye", "in": "recipes"}, headers=HOST).status_code == 302

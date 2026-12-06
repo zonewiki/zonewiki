@@ -180,9 +180,13 @@ func (wk *Wiki) CanWrite(user Asker, slug string) bool {
 
 // MayMakePageIn: user may make a page straight in folder ("" the wiki's
 // top), as the folder view's New page here offers it: the folder's place
-// sees and writes for them, as CanWrite asks of a page there.
+// sees and writes for them, as CanWrite asks of a page there. The place
+// by the folder alone (placeApart): a guide a page there might be, which
+// the wiki's guide pulls in or a folder's guide names, is asked of that
+// page's own name at its write.
 func (wk *Wiki) MayMakePageIn(user Asker, folder string) bool {
-	return wk.CanWrite(user, path.Join(folder, "x"))
+	p := wk.placeApart(path.Join(folder, "x"))
+	return p.Sees(wk, user) && p.Writes(wk, user)
 }
 
 // ChangesNothing: user reads and changes nothing, whatever it is: a viewer
