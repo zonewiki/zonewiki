@@ -955,8 +955,10 @@ The format on disk decides, with what lies in `private/` and `groups/` that the 
 | No `.zone-format`, nothing in `spaces/` | Moves the folders: a wiki an earlier Zonewiki served before it wrote the file (users and `private/` came on 2026-10-27, the file on 2026-11-20) |
 | No `.zone-format`, something in `spaces/` | Can't be told apart from a wiki put together in the layout of `spaces/` with folders left in `private/`: takes it for that, notes format 2, leaves the folders where they are, no one's, and its log says so in a line that starts with `NOT MOVED`, names each folder, says whose what lies in `spaces/` is from now on (who sees each entry, or no one), and says how to have them moved |
 
-**To have such folders moved after all**: stop Zonewiki, write `1` into `.zone-format`, move what lies in `spaces/` out of it (`git mv`, and commit it: in format 1 it is the wiki's own and stops the start) and start it again.
-The start then moves them as in the row of format 1, and the dry run says beforehand what it does.
+**To have such folders moved after all**: stop Zonewiki, move `spaces/` out of the wiki's folder (`mv spaces ../spaces-aside`, then `git add -A spaces` and commit it), write `1` into `.zone-format` and start it again.
+Out of the wiki's folder, not into another folder of it: there its spaces' pages would be the main space's, read by every user.
+The start then moves `private/` and `groups/` as in the row of format 1, and the dry run says beforehand what it does; then put each page set aside back into its space's folder in `spaces/` by hand.
+The log's `NOT MOVED` line and the dry run say this (`notMovedHow`).
 
 In every case what lies in `spaces/` is judged as the layout says (a user's, a group's, no one's), the start's warnings naming what no one sees.
 Whatever the format, with users or without, they also name each page and folder with a `~` in its name where no page's name may hold one, which Zonewiki doesn't list, open or search (The users' folders are in `spaces/~/` in `docs/spec/users.md`; `StrayMarks`).

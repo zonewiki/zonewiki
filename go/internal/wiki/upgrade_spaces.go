@@ -620,10 +620,22 @@ func (m *spacesMove) scanFormer(wk *Wiki, dir string, users bool) (found []strin
 func (m *spacesMove) logStays() {
 	if len(m.stays) > 0 {
 		Logf("NOT MOVED: %s stay where they are, seen by no one, as this wiki has no %s, its spaces/ holds pages already and Zonewiki "+
-			"takes it for one kept in spaces/, where from now on %s. If they are an earlier Zonewiki's users' and groups' pages, stop "+
-			"Zonewiki, write 1 into %s, move what lies in spaces/ out of it (git mv, and commit it) and start it again: it moves them into spaces/ then "+
-			"(zonewiki upgrade --dry-run says what that does)", strings.Join(m.stays, ", "), FormatFileName, strings.Join(m.becomes, ", "), FormatFileName)
+			"takes it for one kept in spaces/, where from now on %s. %s", strings.Join(m.stays, ", "), FormatFileName, strings.Join(m.becomes, ", "),
+			notMovedHow())
 	}
+}
+
+// notMovedHow: what the log and the dry run tell the host to do to have
+// the folders of a wiki taken for one in the layout of spaces/ moved
+// after all: spaces/ set aside out of the wiki's folder (anywhere inside
+// it, its spaces' pages would be the main space's, every user's), format 1,
+// a start, then each page set aside put back into its space by hand.
+func notMovedHow() string {
+	return "If they are an earlier Zonewiki's users' and groups' pages: stop Zonewiki, move spaces/ out of the wiki's folder " +
+		"(mv spaces ../spaces-aside, then git add -A spaces and commit it; not into another folder of the wiki, where its spaces' " +
+		"pages would be the main space's, read by every user), write 1 into " + FormatFileName + " and start it again: " +
+		"it moves private/ and groups/ into spaces/ (zonewiki upgrade --dry-run says what). Then put each page set aside back into its " +
+		"space's folder in spaces/ by hand."
 }
 
 // readSpacesJournal: the move a start began and whose commit isn't there
@@ -984,8 +996,7 @@ func (m *spacesMove) leftLines() []string {
 	if len(m.stays) > 0 {
 		lines = append(lines, "NOT MOVED: it leaves where they are, seen by no one, as the wiki has no "+FormatFileName+", its spaces/ holds pages "+
 			"already and it takes it for one kept in spaces/, where from now on "+strings.Join(m.becomes, ", ")+": "+strings.Join(m.stays, ", ")+
-			". If they are an earlier Zonewiki's users' and groups' pages, write 1 into "+FormatFileName+" and move what lies in spaces/ "+
-			"out of it (git mv, and commit it) before the start, and it moves them.")
+			". "+notMovedHow())
 	}
 	return lines
 }

@@ -997,26 +997,36 @@ func TestMoveToSpacesNoshareByName(t *testing.T) {
 
 // A wiki without .zone-format whose spaces/ holds something and whose
 // private/ has folders is taken for one in the layout of spaces/, and says
-// so loudly; written back to format 1 by the host, with what lay in spaces/
-// moved out, it has them moved.
+// so loudly, with how to have them moved: spaces/ out of the wiki's folder
+// (inside it, its spaces' pages would be the main space's, read by every
+// user), format 1 written. Followed so, the start moves them, and no page
+// of a space is anyone else's meanwhile.
 func TestMoveToSpacesNoFormatFileStaysUnlessAsked(t *testing.T) {
 	t.Parallel()
 	wk := layoutWiki(t, "", "private/alice/diary.md", "# D\n", "spaces/dev/office.md", "# O\n")
 	lines, err := wk.SpacesMoveDryRun()
-	if err != nil || !strings.Contains(strings.Join(lines, "\n"), "NOT MOVED") || !strings.Contains(strings.Join(lines, "\n"), "write 1 into .zone-format") {
+	said := strings.Join(lines, "\n")
+	if err != nil || !strings.Contains(said, "NOT MOVED") || !strings.Contains(said, "out of the wiki's folder") || !strings.Contains(said, "write 1 into .zone-format") {
 		t.Errorf("the dry run: %v %q", err, lines)
 	}
 	if format, err := startMove(t, wk); err != nil || format != 2 || !Exists(filepath.Join(wk.Cfg.Data, "private/alice/diary.md")) {
 		t.Fatalf("the start: %d %v", format, err)
 	}
-	if err := os.WriteFile(wk.formatPath(), []byte("1\n"), 0o666); err != nil {
-		t.Fatal(err)
+	if !strings.Contains(notMovedHow(), "out of the wiki's folder") { // the log's line says it too (logStays)
+		t.Errorf("the words: %q", notMovedHow())
 	}
-	if r := wk.RunGit("mv", "spaces", "offices"); r.Code != 0 || wk.RunGit("commit", "-q", "-m", "Move spaces/ to offices/").Code != 0 {
-		t.Fatalf("spaces/ out: %s", r.Stderr)
+	aside := filepath.Join(t.TempDir(), "spaces-aside")
+	if err := os.Rename(filepath.Join(wk.Cfg.Data, "spaces"), aside); err != nil || os.WriteFile(wk.formatPath(), []byte("1\n"), 0o666) != nil {
+		t.Fatal("spaces/ out of the wiki's folder, format 1")
+	}
+	if r := wk.RunGit("add", "-A", "spaces"); r.Code != 0 || wk.RunGit("commit", "-q", "-m", "Set spaces/ aside").Code != 0 {
+		t.Fatalf("its removal committed: %s", r.Stderr)
 	}
 	if _, err := startMove(t, wk); err != nil || !Exists(filepath.Join(wk.Cfg.Data, "spaces/~/alice/diary.md")) {
 		t.Errorf("asked to: %v", err)
+	}
+	if wk.CanSee(AsUser("bob"), "spaces/dev/office") || Exists(filepath.Join(wk.Cfg.Data, "spaces/dev/office.md")) {
+		t.Error("dev's page is read by bob")
 	}
 }
 
