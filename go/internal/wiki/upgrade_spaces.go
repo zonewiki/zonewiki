@@ -227,7 +227,7 @@ func (wk *Wiki) journalCutOff() bool {
 	// to a NUL; a rename's second entry is never read, as a rename stops it.
 	// Without git's optional locks: the dry run asks it too, and changes
 	// nothing, not even git's index.
-	r := wk.RunGit(append([]string{"--no-optional-locks", "status", "--porcelain", "-z", "--untracked-files=all", "--"}, TopNamesKept()...)...)
+	r := wk.RunGit(append([]string{"status", "--porcelain", "-z", "--untracked-files=all", "--"}, TopNamesKept()...)...)
 	if r.Code != 0 {
 		return false
 	}
@@ -979,7 +979,7 @@ func (wk *Wiki) spacesMoveDryRun() (lines []string, folders []folderMove, stop e
 func (wk *Wiki) folderLines(m *spacesMove) []string {
 	var saves []uncommittedSave
 	if !m.resumed && wk.Cfg.GitEnabled {
-		saves = wk.uncommittedSaves(m, wk.uncommittedOf(wk.RunGit("--no-optional-locks", "status", "--porcelain", "-z", "--untracked-files=all").Stdout))
+		saves = wk.uncommittedSaves(m, wk.uncommittedOf(wk.RunGit("status", "--porcelain", "-z", "--untracked-files=all").Stdout))
 	}
 	lines := []string{"The start moves:"}
 	for _, f := range m.Folders {

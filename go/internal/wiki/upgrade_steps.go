@@ -767,7 +767,7 @@ func (wk *Wiki) spacesCommitted(m *spacesMove, i int) bool {
 			rels = append(rels, rel)
 		}
 	}
-	if r := wk.runGitShares(rels, "--no-optional-locks", "status", "--porcelain", "-z", "--untracked-files=all"); r.Code != 0 || r.Stdout != "" {
+	if r := wk.runGitShares(rels, "status", "--porcelain", "-z", "--untracked-files=all"); r.Code != 0 || r.Stdout != "" {
 		return false
 	}
 	return i == movedCommit || wk.spacesPagesWritten(m)
