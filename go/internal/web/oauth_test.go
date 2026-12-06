@@ -284,3 +284,28 @@ func TestAUserRemovedByHandLosesTheirConnections(t *testing.T) {
 		t.Errorf("connections left: %+v", grants)
 	}
 }
+
+// A code exchanged as its user is disabled makes no connection: one made
+// under the set the request began with came alive again once they were
+// enabled.
+func TestACodeExchangedAsItsUserIsDisabledMakesNoConnection(t *testing.T) {
+	wk := raceWiki(t)
+	sv := web(wk)
+	cb := "https://client.example/cb"
+	clientID := oauthClient{Name: "C", Redirects: []string{cb}}.id(sv)
+	verifier := strings.Repeat("a", 43)
+	sum := sha256.Sum256([]byte(verifier))
+	code := sv.newCode(wiki.AuthCode{User: "alice", Client: "C", ClientHash: wiki.HashToken(clientID), RedirectURI: cb,
+		RedirectHost: "client.example", Challenge: base64.RawURLEncoding.EncodeToString(sum[:])})
+	form := url.Values{"grant_type": {"authorization_code"}, "code": {code}, "client_id": {clientID},
+		"redirect_uri": {cb}, "code_verifier": {verifier}}.Encode()
+	req := httptest.NewRequest("POST", "/oauth/token", nil)
+	req.Body = &swapBody{r: strings.NewReader(form), swap: change(t, wk, func(f *settingsfile.File) { f.Set("alice", "disabled", "yes") })}
+	req.ContentLength = int64(len(form))
+	req.Host = "localhost:5000"
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	sv.NewHandler().ServeHTTP(httptest.NewRecorder(), req)
+	if grants, _ := wk.ReadGrants(); len(grants) != 0 {
+		t.Errorf("connections made: %+v", grants)
+	}
+}
