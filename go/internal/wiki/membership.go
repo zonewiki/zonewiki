@@ -564,6 +564,25 @@ func (wk *Wiki) listPeople(name string, entries []SpaceEntry) map[string]members
 	return out
 }
 
+// roleChanges: of the people in a space both before (was) and after a
+// change, who wrote in it and will only read it (lowered), and who only
+// read it and will write in it (raised), A–Z; a viewer, who changes
+// nothing whatever the list says, is neither.
+func (wk *Wiki) roleChanges(was, after map[string]membership) (lowered, raised []string) {
+	s := wk.Settings()
+	for _, name := range SortedKeys(was) {
+		m := after[name]
+		switch {
+		case !m.in() || m.writes() == was[name].writes() || s.IsViewer(wk, name):
+		case m.writes():
+			raised = append(raised, name)
+		default:
+			lowered = append(lowered, name)
+		}
+	}
+	return lowered, raised
+}
+
 // readByNoOne: no one reads what is kept at p: its list takes in no one
 // (members): no one's (spaces/~/name of a removed user, a folder that is no
 // space's), a made space without a file. A move's links aren't written

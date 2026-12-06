@@ -164,6 +164,21 @@ def and_will_see_it(who):
     return f"{who} will see it"
 
 
+def no_longer_writes_space(who, space):
+    """Who still reads a space but no longer changes it (msgSpaceNoLongerWrites):
+    "bob will read The garden but no longer change it."."""
+    return f"{who} will read {space} but no longer change it."
+
+
+def now_writes_space(who, space):
+    """Who only read a space and will change it (msgSpaceNowWrites):
+    "bob will change The garden, not only read it."."""
+    return f"{who} will change {space}, not only read it."
+
+
+SAVE_TO_CHANGE = "Save again to make the change."  # msgSpaceAskChange
+
+
 # ── An ended space ─────────────────────────────────────────────────────
 
 def space_ended(title):

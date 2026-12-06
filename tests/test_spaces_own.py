@@ -267,11 +267,13 @@ def test_who_is_named_leaves_but_the_last_owner(client, wiki):
 
 def test_an_owner_makes_a_member_one_who_reads_and_they_may_leave(client, wiki):
     """The list's field takes reads (the command line too: go/spacecommand_test.go):
-    bob, lowered to read, still sees the garden, so nothing is asked; he
-    reads its home and changes nothing of it, and may leave it."""
+    lowering bob to read is asked first, though he still sees the garden;
+    he then reads its home and changes nothing of it, and may leave it."""
     garden(client, wiki)
     resp = client.post("/spaces/garden/members", data={"members": "alice:owns, bob:reads"}, headers=HOST)
-    assert resp.status_code == 303, body(resp)[:500]
+    assert resp.status_code == 200 and say.no_longer_writes_space("bob", "The garden") in body(resp)
+    assert "will no longer see" not in body(resp) and "bob:writes" in space_file(wiki, "garden")
+    assert set_members(client, "garden", "alice:owns, bob:reads").status_code == 303
     assert "bob:reads" in space_file(wiki, "garden")
     sign_in(client, "bob")
     assert until(lambda: client.get("/page/spaces/garden/index", headers=HOST).status_code == 200)
@@ -280,6 +282,39 @@ def test_an_owner_makes_a_member_one_who_reads_and_they_may_leave(client, wiki):
     assert (wiki / layout.space("garden", "index.md")).read_text() == before
     resp = client.post("/spaces/garden/leave", headers=HOST)
     assert resp.status_code == 303 and "bob" not in space_file(wiki, "garden")
+
+
+def asks(client, members):
+    """What setting the garden's list to members asks, unanswered: the question alone."""
+    resp = client.post("/spaces/garden/members", data={"members": members}, headers=HOST)
+    assert resp.status_code == 200, (members, resp.status_code)
+    return re.search(r'class="users-error space-ask"[^>]*>\s*<p>(.*?)</p>', body(resp), re.S).group(1)
+
+
+def test_the_question_says_who_no_longer_writes_and_who_now_does(client, wiki):
+    """A role lowered to reads, or raised from it, is asked first and said
+    by the people it comes to, through a group and everyone too; who only
+    reads counts among who sees the space and who loses it; a viewer, who
+    changes nothing anyway, is neither lowered nor raised."""
+    garden(client, wiki)
+    assert set_members(client, "garden", "alice:owns, bob, @dev").status_code == 303
+    text = asks(client, "alice:owns, bob, @dev:reads")                      # carol, through dev
+    assert say.no_longer_writes_space("carol", "The garden") in text and "bob will" not in text
+    assert set_members(client, "garden", "alice:owns, bob:reads, @dev:reads").status_code == 303
+    text = asks(client, "alice:owns, bob, @dev:reads")
+    assert say.now_writes_space("bob", "The garden") + " " + say.SAVE_TO_CHANGE in text and "carol" not in text
+    text = asks(client, "alice:owns, bob:reads")                             # carol, a reader, loses it
+    assert say.no_longer_sees_space("carol", "The garden") in text and "bob will" not in text
+    text = asks(client, "alice:owns, bob:reads, @dev:reads, dana:reads")     # dana, a reader, gains it
+    assert say.will_see_space("dana", "The garden") in text
+    text = asks(client, "alice:owns, bob, everyone:reads")                   # gains as a reader, raised, both said
+    assert say.will_see_space("dana, vera", "The garden") in text and say.now_writes_space("bob", "The garden") in text
+    assert set_members(client, "garden", "alice:owns, everyone:reads").status_code == 303
+    text = asks(client, "alice:owns, everyone")
+    assert say.now_writes_space("bob, carol, dana", "The garden") in text and "will see" not in text
+    assert set_members(client, "garden", "alice:owns, everyone").status_code == 303
+    text = asks(client, "alice:owns, everyone:reads")
+    assert say.no_longer_writes_space("bob, carol, dana", "The garden") in text and "vera" not in text
 
 
 def test_a_space_removed_deletes_its_pages_and_keeps_its_name(client, wiki):

@@ -356,15 +356,19 @@ func (wk *Wiki) guidePulledPages() int {
 }
 
 // membersAsk: what changing the space sp's list (as sp has it) to the
-// entries would do to who sees it, as a question: whom it takes the space
-// from and whom it shows it to, and for the main space how many pages go
-// dark for who loses it and how many more the wiki's guide pulls in, which
-// stay read by every user (guidePulledPages); nil when it does neither (a role changed between
-// writes and owns, an entry that takes in nobody new). facts: who loses
-// and who gains it, by name, which the question says by their number
-// past spaceNamedMost: what a yes to it is a yes to (spaceMembersChoice).
+// entries would do to who sees it and who changes it, as a question:
+// whom it takes the space from and whom it shows it to (readers among
+// them), for the main space how many pages go dark for who loses it and
+// how many more the wiki's guide pulls in, which stay read by every user
+// (guidePulledPages); then who still reads it but no longer changes it,
+// and who changes it now who only read it (roleChanges). nil when it does
+// none of these (a role changed between writes and owns, an entry that
+// takes in nobody new). facts: who loses and gains it, who is lowered and
+// raised, by name, which the question says by their number past
+// spaceNamedMost: what a yes to it is a yes to (spaceMembersChoice).
 func (wk *Wiki) membersAsk(sp Space, entries []SpaceEntry) (*said, string) {
-	now, after := SortedKeys(wk.listPeople(sp.Name, sp.Entries)), wk.listPeople(sp.Name, entries)
+	was, after := wk.listPeople(sp.Name, sp.Entries), wk.listPeople(sp.Name, entries)
+	now := SortedKeys(was)
 	var lose, gain []string
 	for _, name := range now {
 		if !after[name].in() {
@@ -376,7 +380,36 @@ func (wk *Wiki) membersAsk(sp Space, entries []SpaceEntry) (*said, string) {
 			gain = append(gain, name)
 		}
 	}
+	lowered, raised := wk.roleChanges(was, after)
+	var parts sentences
+	if sight, ok := wk.sightSaid(sp, lose, gain); ok {
+		parts = append(parts, sight)
+	}
+	if len(lowered) > 0 {
+		parts = append(parts, msgSpaceNoLongerWrites.With(peopleSaid(lowered), sp.Title))
+	}
+	if len(raised) > 0 {
+		parts = append(parts, msgSpaceNowWrites.With(peopleSaid(raised), sp.Title))
+	}
 	var ask said
+	switch {
+	case len(parts) == 0:
+		return nil, ""
+	case len(parts) == 1 && len(lose) > 0 && len(gain) == 0:
+		ask = msgSpaceAskTakeOut.With(parts)
+	case len(parts) == 1 && len(gain) > 0 && len(lose) == 0:
+		ask = msgSpaceAskLetIn.With(parts)
+	default:
+		ask = msgSpaceAskChange.With(parts)
+	}
+	return &ask, "lose " + strings.Join(lose, ",") + "\ngain " + strings.Join(gain, ",") +
+		"\nlowered " + strings.Join(lowered, ",") + "\nraised " + strings.Join(raised, ",")
+}
+
+// sightSaid: whom a change of the space sp's list takes it from (lose) and
+// whom it shows it to (gain), as the question's first sentence; ok false
+// when neither.
+func (wk *Wiki) sightSaid(sp Space, lose, gain []string) (sight said, ok bool) {
 	main := sp.Name == mainSpaceFile
 	pulled := 0 // the main space's pages the wiki's guide pulls in, which stay read
 	if main && len(lose) > 0 {
@@ -384,23 +417,32 @@ func (wk *Wiki) membersAsk(sp Space, entries []SpaceEntry) (*said, string) {
 	}
 	switch {
 	case len(lose) > 0 && main && len(gain) > 0 && pulled > 0:
-		ask = msgMainTakesShowsGuide.With(peopleSaid(lose), sp.Title, wk.spacePages()[mainSpaceFile], peopleSaid(gain), pulled)
+		return msgMainTakesShowsGuide.With(peopleSaid(lose), sp.Title, wk.spacePages()[mainSpaceFile], peopleSaid(gain), pulled), true
 	case len(lose) > 0 && main && len(gain) > 0:
-		ask = msgMainTakesShows.With(peopleSaid(lose), sp.Title, wk.spacePages()[mainSpaceFile], peopleSaid(gain))
+		return msgMainTakesShows.With(peopleSaid(lose), sp.Title, wk.spacePages()[mainSpaceFile], peopleSaid(gain)), true
 	case len(lose) > 0 && main && pulled > 0:
-		ask = msgMainTakesFromGuide.With(peopleSaid(lose), sp.Title, wk.spacePages()[mainSpaceFile], pulled)
+		return msgMainTakesFromGuide.With(peopleSaid(lose), sp.Title, wk.spacePages()[mainSpaceFile], pulled), true
 	case len(lose) > 0 && main:
-		ask = msgMainTakesFrom.With(peopleSaid(lose), sp.Title, wk.spacePages()[mainSpaceFile])
+		return msgMainTakesFrom.With(peopleSaid(lose), sp.Title, wk.spacePages()[mainSpaceFile]), true
 	case len(lose) > 0 && len(gain) > 0:
-		ask = msgSpaceTakesShows.With(peopleSaid(lose), sp.Title, peopleSaid(gain))
+		return msgSpaceTakesShows.With(peopleSaid(lose), sp.Title, peopleSaid(gain)), true
 	case len(lose) > 0:
-		ask = msgSpaceTakesFrom.With(peopleSaid(lose), sp.Title)
+		return msgSpaceTakesFrom.With(peopleSaid(lose), sp.Title), true
 	case len(gain) > 0:
-		ask = msgSpaceShowsTo.With(peopleSaid(gain), sp.Title)
-	default:
-		return nil, ""
+		return msgSpaceShowsTo.With(peopleSaid(gain), sp.Title), true
 	}
-	return &ask, "lose " + strings.Join(lose, ",") + "\ngain " + strings.Join(gain, ",")
+	return sight, false
+}
+
+// sentences: a question's sentences, said one after another.
+type sentences []said
+
+func (ss sentences) String() string {
+	words := make([]string, len(ss))
+	for i, s := range ss {
+		words[i] = s.String()
+	}
+	return strings.Join(words, " ")
 }
 
 // SpaceMembersOp sets the member list of the space name to entries, for

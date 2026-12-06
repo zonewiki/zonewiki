@@ -148,7 +148,7 @@ Who reads a space sees all of it and changes nothing there; they can still follo
 Its pages say so below their title, and offer them no Edit, Rename…, Delete…, Commit or Restore; the ⋯ menu keeps History, Watch and Tell….
 Its tasks are there for them to read: no **New** in its lists, no box to tick, and a task's menu and dialog only open it and copy its link.
 Someone named twice, say by name to read and through a group that writes, writes.
-Taking someone out, or letting someone in, asks first and names who loses or gains the space; click **Yes, do it** to make the change.
+Taking someone out, letting someone in, or changing who only reads, asks first: it names who loses or gains the space, who will read it but no longer change it, and who will change it now; click **Yes, do it** to make the change.
 A space always keeps an owner: name another before you take out the last one.
 Admins manage every space, also those they aren't in, without seeing their pages.
 Under **Manage…** everyone in the space, owner or not, also sees the latest changes to its member list: when, who made them, and who was added, taken out or given another role, so an admin who adds themselves is seen to.

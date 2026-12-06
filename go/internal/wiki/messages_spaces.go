@@ -30,16 +30,26 @@ const (
 	msgSpaceNoEntries  message = "\"%s\" isn't an entry: a user's name, @group, everyone or admins, with :reads, :writes or :owns (everyone never owns)."
 	msgSpaceOwnersOnly message = "Only the owners of %s, and an admin, change who is in it, its title, or remove it."
 	msgSpaceKeepsOwner message = "A space keeps an owner: name another entry that owns it before you take the last one out or lower it."
-	msgSpaceTakesFrom  message = "%s will no longer see %s: its pages, lists and history. Save again to take them out."
-	msgSpaceShowsTo    message = "%s will see %s, its pages, lists and history, also what was written before. Save again to let them in."
-	msgSpaceTakesShows message = "%s will no longer see %s, and %s will see it, its history too. Save again to make the change."
+	msgSpaceTakesFrom  message = "%s will no longer see %s: its pages, lists and history."
+	msgSpaceShowsTo    message = "%s will see %s, its pages, lists and history, also what was written before."
+	msgSpaceTakesShows message = "%s will no longer see %s, and %s will see it, its history too."
 
 	// The main space's, which say how many pages go dark for who loses it,
 	// and how many more the wiki's guide pulls in, which every user reads.
-	msgMainTakesFrom       message = "%s will no longer see %s: its %d pages, lists and history. Save again to take them out."
-	msgMainTakesShows      message = "%s will no longer see %s and its %d pages, and %s will see it, its history too. Save again to make the change."
-	msgMainTakesFromGuide  message = "%s will no longer see %s: its %d pages, lists and history. The wiki's guide pulls in %d more of its pages, which every user still reads. Save again to take them out."
-	msgMainTakesShowsGuide message = "%s will no longer see %s and its %d pages, and %s will see it, its history too. The wiki's guide pulls in %d more of its pages, which every user still reads. Save again to make the change."
+	msgMainTakesFrom       message = "%s will no longer see %s: its %d pages, lists and history."
+	msgMainTakesShows      message = "%s will no longer see %s and its %d pages, and %s will see it, its history too."
+	msgMainTakesFromGuide  message = "%s will no longer see %s: its %d pages, lists and history. The wiki's guide pulls in %d more of its pages, which every user still reads."
+	msgMainTakesShowsGuide message = "%s will no longer see %s and its %d pages, and %s will see it, its history too. The wiki's guide pulls in %d more of its pages, which every user still reads."
+
+	// Who reads it but no longer changes it, and who changes it now who
+	// only read it: said after who sees it and who no longer does.
+	msgSpaceNoLongerWrites message = "%s will read %s but no longer change it."
+	msgSpaceNowWrites      message = "%s will change %s, not only read it."
+
+	// What the question ends with: what saving again does.
+	msgSpaceAskTakeOut message = "%s Save again to take them out."
+	msgSpaceAskLetIn   message = "%s Save again to let them in."
+	msgSpaceAskChange  message = "%s Save again to make the change."
 
 	// zonewiki space add --existing-folder (MakeSpaceOnHost).
 	msgSpaceNoFolderToTake message = "There is no folder %s to make the space on."
