@@ -98,11 +98,16 @@ They own it.
 The name is the space's address for good (A space's name, below); what people call it is its title, which its owners change.
 Not for a viewer, a visitor, or a wiki without users.
 
-### Making a folder a space
+### Moving a folder to another space
 
-**Make this a space…** in a folder's menu (the folder view; a page's ⋯ menu for its folder) asks for a name and the members and moves the folder to `spaces/<name>/`, links following, in one commit.
-It is a move to another space and asked as one (Moving a page to another space, below): the dialog says who sees the pages now and who will.
-From your personal space it is how a folder gets a second reader.
+**Move folder…** in the folder view moves a folder's pages to another space, or to another path in its own, which renames it.
+A folder becomes a space this way: make the space on **Spaces**, then move the folder into it; from your personal space it is how a folder gets a second reader.
+It is offered for a folder in a space where you write, when you write in some space; a dialog chooses the space (those you write in, as Share… offers them) and the folder's path there.
+It is a move to another space and asked as one (Moving a page to another space, below): the question says who will and who no longer will see the pages, and **Yes, move it** is the yes to that question alone, so one changed since asks again.
+Each page is asked where it is and where it lands, as the assistant's folder move asks it, and links follow as for a page.
+**A space's own folder is never moved by it**: the wiki's top, `spaces/<name>` and `spaces/~/<user>` are known by the path's shape alone, its names folded as the wiki folds names, so the answer is the same whether such a space or user exists or not.
+Not offered, and refused, in sharing mode; a folder you find nothing in is refused as one that doesn't exist.
+Its dialog and route are in The folder view in `docs/spec/navigation.md`.
 
 ### Managing a space
 
@@ -119,7 +124,8 @@ Someone named in the list leaves by **Leave…**, a reader too, unless theirs is
 
 | Action | Who may | Where |
 |--------|---------|-------|
-| Make a space | whoever may write | Spaces, Make this a space… |
+| Make a space | whoever may write | Spaces |
+| Move a folder to another space | who writes where it is and where it lands | Move folder… in the folder view |
 | See a space, its pages, lists and member list | its members | everywhere |
 | Change its pages, uploads, tasks, lists | members who write or own, not who reads | everywhere |
 | Change its member list or title; archive or end it | its owners; an admin | Manage… on Spaces |
@@ -130,16 +136,37 @@ Someone named in the list leaves by **Leave…**, a reader too, unless theirs is
 ### A listed space
 
 A space is hidden from whoever isn't in it, its name too, unless its owners mark it **Listed** under Manage….
-A listed space shows every user its name, its title and its owners on **Spaces**, with **Ask to join**, which tells its owners who asks; what is in it stays closed.
+Every signed-in user who isn't in it then finds it on **Spaces** under **Listed spaces**: its title, its name where the two differ, and its owners; what is in it stays closed, and it stays hidden everywhere else.
 So a space for a topic can be found before a second one is made.
+Its owners are named as written: the users its owning entries name who can sign in, each once, then "admins" and "a group" once each where such an entry owns; never whom a group or `admins` takes in.
+An admin sees no Listed spaces: every space is under Other spaces for them, a listed one with "· listed".
+Not listed to anyone: the main space, an ended space, one whose file can't be read, an archived one while it is archived, and any space in sharing mode.
+Listing it and stopping are lines under Changes ("listed it", "stopped listing it").
+An admin turns listing off for the whole wiki (`listed-spaces = no`, on the Admin page's Wiki tab; on by default): then no space is listed and Manage… offers no Listed.
+The rules, the refusals and the routes are in A listed space in `docs/spec/users.md`.
+
+**Ask to join**, in each row of Listed spaces, tells the space's owners who asks; the row then says **Asked**.
+It is a message, not a request that waits: an owner who wants the person adds them under Manage….
+Whoever the space is listed to may ask, a viewer too; an admin, who sees no Listed spaces, can't; every refusal answers 404, in the words of a space that isn't there.
+Who is told: every user its owning entries take in, the people of an owning group and the admins where `admins` owns too, as a row on their **Updates** ("**carol** asks to join") and, for who turned on mail for mentions, by mail.
+A person asks a space once until a day has passed or its member list changes, and at most 10 spaces a day; a second ask meanwhile tells no one and is answered as the first.
+The asker learns no more than that: the answer is the same whether one owner was told, several or none, or a mail failed.
+On a later visit the row says **Asked** while an owner's file holds their ask of the day under the member list the space has now, so a row that offers Ask to join again within the day says that no owner holds it.
+An owner whose watch file can't be read is told nothing, and the file is never written over.
+The details are under A listed space in `docs/spec/users.md`.
 
 ### A space archived
 
-**Archive** under Manage… is for a space that has done its work and should be kept:
-nobody changes its pages, uploads, lists or tasks any more, and nothing moves in or out,
-its pages and lists stay readable and searchable for its members,
-and it leaves the **Spaces** pill for **Archived** on **Spaces**.
-Its owners still change its member list and title, and bring it back (**Unarchive**).
+**Archive** under Manage…, by its owners or an admin, is for a space that has done its work and should be kept:
+everyone its list takes in reads it alone, its owners too, so nobody changes its pages, uploads, lists, tasks or guide, and nothing moves in or out;
+its pages stay readable, searchable and linked to for its members, and a page of it says under its title that it is archived.
+Its owners still change its member list and title, end it (**Remove** asks what becomes of its pages, as for any space), and bring it back with **Unarchive**, which gives every role back as it was.
+It leaves the **Spaces** pill for **Archived** on **Spaces**.
+When a page elsewhere moves, links to it on the archived space's pages still follow.
+Its tasks stay whose they were: whom they can be given to goes by the roles its list gives, archived or not.
+A listed space isn't shown under Listed spaces while it is archived; its owners still switch Listed, which holds once it is unarchived.
+An archived space that ends comes back archived when restored, and the restore's question says so.
+The details are under A space archived in `docs/spec/users.md`.
 
 ### A space ended
 
@@ -187,17 +214,20 @@ Where its title is also the main space's, or that of another space you are in, t
 The 👥 leads to the space's home.
 The mark's tooltip, and on a phone a line under the title, say who sees the page: the people its list takes in ("Recipes: anna, bo and carol see this page"; more than eight by their number, "14 people see"), or, where an entry of the list only reads, the entries as written, by role ("Handbook: everyone reads, @hr writes").
 A member list that can't be read takes in no one, and the mark says so ("nobody sees this page").
-The breadcrumb starts with **👥 title** in a space you are in and **🔒 Private** in yours, each leading to its home; in the main space it starts with the folders, as without spaces.
+The breadcrumb starts with **👥 title** in a space you are in and **🔒 Private** in yours, each leading to its top's folder view (The folder view of a space, below); in the main space it starts with the folders, as without spaces.
 The search modal's page list carries a made space's title with each of its pages (`space` in `/api/pages-list`), which the 👥's tooltip there names.
 How it works: `PageMark`, `placeMark` and `PlaceCrumb` in `go/internal/wiki/placewords.go`.
 The main space and your personal one are pills of their own in the module switcher, **Wiki** and **Private**; the made spaces you are in are the **Spaces** pill between them.
 With one space the pill is named by its title and goes to its home; with several it opens a menu of them by title, with a find field once there are more than ten; archived spaces are on **Spaces** only (The Spaces pill in `docs/spec/navigation.md`).
+**The spaces this browser opened last come first** in that menu, the latest at the top, then the others by name.
+Opening a page, the home or a folder of a made space remembers it in the cookie `zone-recent-spaces`, the last eight spaces' names, kept a year; it only orders spaces you are in, and a name of any other changes nothing and is never said back.
+It and `zone-tasks-place` name spaces, which the next person on the browser may not be in, so both are cleared at sign-out, at sign-in, on a request whose session has ended elsewhere, and on a wiki without visitors on any request with no session.
 A page you read alone has no Edit, Rename…, Delete… or Commit, and once, below its title, a line says why: "You can read Recipes but not change it: you read it alone. Ask one of its owners."; not to a viewer or a visitor, whose account changes nothing anywhere.
 The screens offer a reader only what they may do, and the server refuses the rest anyway: a task they read alone opens with nothing to change, follow or comment on, and **New list…**, Import, Share… and Make shared… offer only the spaces you write in, while the **Spaces** pill and search's Where list the spaces you only read too.
 
 ## Moving a page to another space
 
-A page changes readers only by moving to another space: a rename, Share…, Move to wiki, a folder move, Make this a space…, an assistant's `rename_page`.
+A page changes readers only by moving to another space: a rename, Share…, Move to wiki, Move folder…, an assistant's `rename_page`.
 One rule holds for all of them.
 
 | Rule | |
@@ -205,7 +235,7 @@ One rule holds for all of them.
 | Who may | whoever writes in the space the page leaves and in the one it enters |
 | Asked first | always, with who will see the page and who no longer will |
 | Seen afterwards | by the space it left, as a delete is |
-| Brought back | by anyone who writes in the space it left (who only reads there sees the move in Changes and Deleted Pages and restores nothing), who restores the page from Deleted Pages as it was there; a folder's move, or Make this a space…, is one line in Changes that offers nothing to bring it back: its pages come back one by one from Deleted Pages |
+| Brought back | by anyone who writes in the space it left (who only reads there sees the move in Changes and Deleted Pages and restores nothing), who restores the page from Deleted Pages as it was there; a folder's move is one line in Changes that offers nothing to bring it back: its pages come back one by one from Deleted Pages |
 
 There is no further rule for a move "to fewer people": whoever writes a page can delete it, and whoever reads it can copy it, so a rule could only keep a page from going quietly, and that is kept by showing the move.
 
@@ -407,8 +437,8 @@ members = @family:writes, bob:reads, anna:owns
 |-----|------|--------|---------|
 | `members` | Who is in it and as what | users, `@groups`, `everyone` and `admins`, each with `:reads`, `:writes` or `:owns` (`:writes` when left out; `everyone` never `:owns`) | none: no one's |
 | `title` | What it is called on the screen | a line | its name; the main space's: Wiki |
-| `archived` | Nobody writes in it; it is out of the **Spaces** pill (A space archived) | `yes`/`no` | no |
-| `listed` | Its name, title and owners are shown to every user (A listed space) | `yes`/`no` | no |
+| `archived` | Its members read it alone, its owners still manage it; it is out of the **Spaces** pill (A space archived); never the main space's | `yes`/`no` | no |
+| `listed` | Its name, title and owners are shown on Spaces to every user who isn't in it, while `listed-spaces` isn't `no` (A listed space); never the main space's | `yes`/`no` | no |
 | `ended` | It is ended: closed to every change, read by its members (A space ended) | `yes`/`no` | no |
 
 A personal space has no file: it is there with its user.
@@ -425,7 +455,6 @@ They are part of a backup of `.zone/` and of `zonewiki export`; `zonewiki import
 | `zonewiki space add NAME +anna:owns +@family` | makes a space with those entries, at least one, one of them owning; with `--existing-folder`, on a folder in `spaces/` that has no space's file |
 | `zonewiki space members NAME +bob:reads -anna` | changes its member list |
 | `zonewiki space title NAME TEXT` | changes its title |
-| `zonewiki space archive NAME`, `unarchive` | archives it, brings it back |
 
 ### Entries that name no one
 
