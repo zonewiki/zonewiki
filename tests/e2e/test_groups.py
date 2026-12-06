@@ -92,6 +92,32 @@ def test_rename_to_another_space_asks_first(alice, wiki):
     alice.wait_for_url("**/page/spaces/dev/roadmap")
 
 
+def test_move_folder_asks_first_into_another_space(alice, wiki):
+    """Move folder… on the folder view: a space and the folder's path in it;
+    the dialog comes back with the question, and the second click is the yes."""
+    wiki.write("recipes/bread", "# Bread\n")
+    wiki.write("recipes/soup", "# Soup\n\nWith [[recipes/bread]].\n")
+    wiki.git("add", "-A")
+    wiki.git("commit", "-qm", "seed")
+    alice.goto("/folder/recipes")
+    alice.get_by_role("button", name="Move folder…").click()
+    dialog = alice.locator("#folder-move-dialog")
+    expect(dialog).to_be_visible()
+    dialog.locator("#folder-move-space").select_option(layout.space("dev"))
+    dialog.locator("#folder-move-path").fill("cooking")
+    dialog.get_by_role("button", name="Move").click()
+    alice.wait_for_url("**/folder/recipes")    # the question's name leaves the address
+    expect(dialog).to_be_visible()
+    expect(dialog.locator(".rename-ask")).to_contain_text("bob")
+    expect(dialog.locator("#folder-move-space")).to_have_value(layout.space("dev"))
+    expect(dialog.locator("#folder-move-path")).to_have_value("cooking")
+    assert (wiki.root / "recipes/bread.md").exists()
+    dialog.get_by_role("button", name="Yes, move it").click()
+    alice.wait_for_url("**/folder/spaces/dev/cooking")
+    expect(alice.locator(".folder-pages li a")).to_have_text(["Bread", "Soup"])
+    assert "[[spaces/dev/cooking/bread]]" in (wiki.root / layout.space("dev", "cooking/soup.md")).read_text()
+
+
 def test_move_to_wiki_asks_first_out_of_her_space(alice, wiki):
     """Move to wiki into a group's folder comes back filled in, with the
     question, and the second click is the yes."""

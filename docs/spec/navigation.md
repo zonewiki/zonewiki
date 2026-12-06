@@ -121,7 +121,12 @@ It is how a space's pages are found without a search or a link: its table of con
 - **The summary line**: the page's frontmatter `tldr`, or else the first line of its text below the title that is no heading, fence, table or embed, without its markdown, at most 200 characters.
 - **New page here**, where the asker writes in the folder's space (`MayMakePageIn`), opens `/new?in=<folder>`: the new-page form with the folder named, which then decides the space (no For menu); `POST /new` with `in` makes `<folder>/<name>`, asked as every new page is.
   At the main space's top it opens `/new` as it is.
-  The place beside it is kept for a folder's actions.
+- **Move folder…**, beside it, for a folder in a space (not a space's top) where the asker writes (`MayMakePageIn`) and writes in some space: a dialog with the spaces they write in (`FolderTargets`: the main space, the made spaces they are in, their personal space, as Share… offers them), the folder's own chosen, and the folder's path in the one chosen, its own path to begin with.
+  `POST /move-folder/<folder>` moves its pages there by the assistant's folder move (`rename_page` on a folder, `MoveFolderOp`), nothing of its own:
+  each page asked where it is and where it lands, a move to other people asked first with who will and who no longer will see them (Who may move a page to another space in `docs/spec/users.md`), links following only where every reader sees where they went, the history cut at the move, files going along.
+  A question or a refusal goes back to the view with the folder asked of alone (`?move_to=`), where the dialog opens and says it again from it (as a page's Rename… does); its **Yes, move it** carries the yes to that question (the folder and the question's digest), so a question changed since (a page put in the folder, a member list changed) asks again.
+  The same path in the folder's own space renames the folder.
+  A page of the folder the asker sees but doesn't find in it (in sharing mode one not for sharing, a page the wiki's guide pulls in) moves with it, as it does for the assistant, and the question may name it as it names it to the assistant.
 
 Who sees what is the page list's rule, read from the same list the search modal reads (`ListFolder` over `PageFiles`, no store of its own):
 each page through `HiddenPage` (a page of a space the asker isn't in, the wiki's guide to who isn't in the main space, and in sharing mode a page not for sharing), and only the pages of the space whose folder holds the folder.

@@ -114,7 +114,7 @@ If you're in a space, it has a pill in the module switcher (`g g`), called by it
 
 Make a page for the space from a link on one of its pages: there `[[` offers "New page for @dev", and a red link's editor offers **Make it a page of @dev**.
 A space's pages show 👥 and the space's title (**👥 Dev team**) beside their own, and files you upload to them stay with the space.
-The space's title at the start of their breadcrumb lists the space's pages, folder by folder, with **New page here** for whoever writes in it ([A folder's pages](navigation.md#a-folders-pages)).
+The space's title at the start of their breadcrumb lists the space's pages, folder by folder, with **New page here** for whoever writes in it ([A folder's pages](navigation.md#a-folders-pages)), and for a folder in it **Move folder…**, which moves the folder's pages to a folder in another space you write in, asked as a page's move is ([Moving a page to more or fewer readers](#moving-a-page-to-more-or-fewer-readers)).
 
 ### Private tasks and lists
 
@@ -264,7 +264,7 @@ Choose one and click **Share**.
 The page moves, and so do the files it shows; links to it follow on every page and task whose readers all see where it went: in the space it goes to, on its members' private pages and tasks and on yours.
 
 A plain rename into another place works too: Zonewiki says who will see the page and who no longer will, and asks **Yes, move it**.
-So does **Move to wiki** for a note that leaves your private folder.
+So does **Move to wiki** for a note that leaves your private folder, and **Move folder…** on a folder's page list, which moves all the folder's pages at once: choose the space and the folder's name there.
 
 Links to it anywhere else, also in the space it left, keep the old name and lead nowhere: nobody there learns where it went, and nothing is written in a space you may not be in ([Links](../spec/editor.md#links)).
 Those left out keep the versions up to the move in the history, and find the page in **Deleted Pages**, from where whoever writes in the space it left can bring back its last version there as a separate page ([Deleted pages](history.md#deleted-pages)).

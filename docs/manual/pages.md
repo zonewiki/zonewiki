@@ -183,6 +183,9 @@ A move is a rename with a folder in the name.
 Rename `garden-shed` to `projects/garden-shed` and the page is in the folder `projects`, which is made if needed.
 Links to it follow, and the page's own relative links are adjusted so they still lead to the same places.
 
+A whole folder moves from its page list (click a folder in the breadcrumb): **Move folder…** takes the space to move it to and the folder's name there.
+Keep the space and change the name to rename the folder; a move to another space asks first, as a page's does ([Moving a page to more or fewer readers](teams.md#moving-a-page-to-more-or-fewer-readers)).
+
 ## Sharing a page with more people
 
 Where a page is kept says who sees it.

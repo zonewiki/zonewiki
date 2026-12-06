@@ -131,6 +131,8 @@ WRITES = [
     ("POST /relink", "POST", "/relink", {"data": {"slug": "garden", "on": "plans", "target": "x/garden"}}),
     ("POST /rename/{slug...}", "POST", "/rename/plans", {"data": {"new_name": "renamed"}}),
     ("POST /rename/{slug...}", "POST", "/rename/plans", {"data": {"new_name": layout.own("carol", "plans")}}),
+    ("POST /move-folder/{path...}", "POST", "/move-folder/folder", {"data": {"space": "", "path": "carols"}}),
+    ("POST /move-folder/{path...}", "POST", "/move-folder/folder", {"data": {"space": layout.own("carol"), "path": "folder"}}),
     ("POST /delete/{slug...}", "POST", "/delete/plans", {}),
     ("POST /restore/{rest...}", "POST", "/restore/plans/HEAD", {}),
     ("POST /restore-deleted/{rest...}", "POST", "/restore-deleted/plans/HEAD", {}),

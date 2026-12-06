@@ -678,6 +678,33 @@ func (wk *Wiki) SpacesWritten(user Asker) (main bool, made []string) {
 	return m.Sees(wk, user) && m.Writes(wk, user), made
 }
 
+// FolderTarget: a space the folder view's Move folder… offers: its folder
+// ("" the main space's) and its title, as Share… says it.
+type FolderTarget struct{ Folder, Title string }
+
+// FolderTargets: the spaces Move folder… offers user (docs/spec/navigation.md,
+// The folder view): those they write in, as Share… offers them (the main
+// space, the made spaces they are in, their personal space), the folder's
+// own among them. Offering asks nothing more: the move (MoveFolderOp)
+// judges each page where it is and where it lands.
+func (wk *Wiki) FolderTargets(user Asker) []FolderTarget {
+	var places []Place
+	if main, _ := wk.SpacesWritten(user); main {
+		places = append(places, Everyone())
+	}
+	places = append(places, wk.SpacePlaces(user)...)
+	if wk.hasPrivate(user) {
+		places = append(places, Place{OfUser, user.Name})
+	}
+	var out []FolderTarget
+	for _, p := range places {
+		if wk.MayMakePageIn(user, p.Folder()) {
+			out = append(out, FolderTarget{p.Folder(), wk.offeredTitle(p)})
+		}
+	}
+	return out
+}
+
 // taskSpaces: the made spaces whose lists and tasks user reads and writes
 // (the task store's Groups): those whose places are theirs (SpacesFor);
 // for Zonewiki itself (taskfiles.Everyone) every space there is a file of

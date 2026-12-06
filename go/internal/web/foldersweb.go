@@ -5,6 +5,7 @@
 package web
 
 import (
+	"errors"
 	"html/template"
 	"net/http"
 	"path"
@@ -25,8 +26,19 @@ type folderView struct {
 	Folders        []folderRow
 	Pages          []folderPageRow
 	ByEdit         bool
-	Sort           string // the query the links to subfolders keep: "" or "?sort=edited"
-	NewHref        string // New page here, where the asker writes; "" elsewhere
+	Sort           string      // the query the links to subfolders keep: "" or "?sort=edited"
+	NewHref        string      // New page here, where the asker writes; "" elsewhere
+	Move           *folderMove // Move folder…, where the asker writes; nil elsewhere
+}
+
+// folderMove: the Move folder… dialog (folderMoveAsk): the spaces it
+// offers, the one chosen and the folder's path in it, and, put again of
+// the folder a move went back with (?move_to=), its refusal or its
+// question and the yes to it.
+type folderMove struct {
+	Targets             []wiki.FolderTarget
+	Space, Path         string
+	Error, Ask, Confirm string
 }
 
 // folderRow: a subfolder as the view shows it, with its count in words.
@@ -68,6 +80,7 @@ func (sv *Server) folderPage(w http.ResponseWriter, r *http.Request) {
 		if folder != "" {
 			v.NewHref += "?in=" + quote(folder)
 		}
+		v.Move = sv.folderMoveAsk(rq.Who(), folder, r.URL.Query().Get("move_to"))
 	}
 	crumbs := sv.folderCrumbs(rq, folder)
 	if len(crumbs) == 0 {
@@ -117,4 +130,66 @@ func (sv *Server) newPageFolder(rq *wiki.Req, in string) string {
 		return ""
 	}
 	return in
+}
+
+// folderMoveAsk: the folder view's Move folder… for folder, nil where it
+// is no folder of a space but the space's own (the wiki's top, a space's
+// folder) or the asker writes in no space. to: the folder a move went back
+// with (moveFolderRoute); its refusal or question is put again from it
+// (CheckFolderMove, as renameAsk does a page's), the dialog open with the
+// space it lies in chosen. Without to, the folder's own space and path.
+func (sv *Server) folderMoveAsk(user wiki.Asker, folder, to string) *folderMove {
+	own := sv.wk.PlaceOf(folder + "/x").Folder()
+	targets := sv.wk.FolderTargets(user)
+	if folder == own || len(targets) == 0 {
+		return nil
+	}
+	m := &folderMove{Targets: targets, Space: own, Path: strings.TrimPrefix(folder, own+"/")}
+	if to == "" || to == folder {
+		return m
+	}
+	m.Space, m.Path = "", to
+	for _, t := range targets { // the longest folder it lies in: a space's, else the main one
+		if rest, in := strings.CutPrefix(to, t.Folder+"/"); in && t.Folder != "" {
+			m.Space, m.Path = t.Folder, rest
+		}
+	}
+	_, err := sv.wk.CheckFolderMove(user, folder, to, "")
+	if a := (*wiki.AskError)(nil); errors.As(err, &a) {
+		m.Ask, m.Confirm = a.Text(), a.Confirm(to)
+	} else if pe, ok := wiki.RefusalOf(err); ok {
+		m.Error = pe.Text()
+	}
+	return m
+}
+
+// moveFolderRoute: POST /move-folder/<path>, Move folder…: the folder's
+// pages to the path given in the space chosen, by the assistant's folder
+// move (MoveFolderOp), which judges each page where it is and where it
+// lands and asks first of a move to other people. A question or a refusal
+// goes back to the folder view with the folder asked of alone, where the
+// dialog says it again (folderMoveAsk), so no words of a request are shown
+// as the wiki's; confirmed: the yes to the question it put, its digest
+// with it, so a question changed since asks again.
+func (sv *Server) moveFolderRoute(w http.ResponseWriter, r *http.Request) {
+	folder := r.PathValue("path")
+	to := path.Join(r.PostFormValue("space"), mdtext.ToSlug(strings.Trim(r.PostFormValue("path"), " /")))
+	_, _, _, err := sv.wk.MoveFolderOp(userOf(r), folder, to, "", wiki.ConfirmedDigest(r.PostFormValue("confirmed"), to))
+	back := folderURL(folder) + "?move_to=" + quote(to)
+	if errors.As(err, new(*wiki.AskError)) {
+		http.Redirect(w, r, back, http.StatusFound)
+		return
+	}
+	if _, err = wiki.Partly(err); err != nil {
+		switch pe, ok := wiki.RefusalOf(err); {
+		case !ok || pe.Kind == wiki.RefusedNotFound || pe.Kind == wiki.RefusedReadOnly:
+			pageFailed(w, r, err)
+		case pe.Kind == wiki.RefusedUnchanged:
+			http.Redirect(w, r, folderURL(folder), http.StatusFound)
+		default:
+			http.Redirect(w, r, back, http.StatusFound)
+		}
+		return
+	}
+	http.Redirect(w, r, folderURL(to), http.StatusFound)
 }

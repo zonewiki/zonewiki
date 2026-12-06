@@ -24,7 +24,8 @@ bulk-tag-cancel bulk-tag-input bulk-tag-ok commit-all-btn conflict-merge
 conflict-overwrite conflict-reload connection-change-dialog
 connection-change-label delete-btn delete-form dmermaid editor-form
 editor-more editor-more-btn editor-preview editor-textarea
-fmt-attach-input format-bar getting-started-title group-people hljs imermaid img-lightbox
+fmt-attach-input folder-move-dialog folder-move-path
+folder-move-space folder-move-submit format-bar getting-started-title group-people hljs imermaid img-lightbox
 import-file import-folder import-for katex left-draft
 left-draft-conflict left-draft-content list-delete-btn
 list-delete-cancel list-delete-close list-delete-dialog

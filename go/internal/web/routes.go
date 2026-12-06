@@ -62,6 +62,7 @@ func (sv *Server) pageRoutes(mux *http.ServeMux) {
 	})
 	mux.HandleFunc("GET /api/pages-list", sv.apiPagesList)
 	mux.HandleFunc("GET /folder/{path...}", sv.folderPage)
+	mux.HandleFunc("POST /move-folder/{path...}", sv.writesPages(sv.moveFolderRoute))
 	mux.HandleFunc("GET /tasks", sv.tasksPage)
 	mux.HandleFunc("POST /tasks/rename", sv.writesPages(sv.renameTagRoute))
 	mux.HandleFunc("POST /tasks/new-list", sv.writesPages(sv.newListRoute))

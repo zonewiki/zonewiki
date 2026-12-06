@@ -25,6 +25,7 @@ A file name starting with `_` (`_notes`, `a/_notes`) is still a page.
 | GET    | `/page/<slug>`        | Render a wiki page (markdown → HTML); what it shows: The page view, below |
 | GET    | `/pages`              | Redirects to `/` (browsing lives in the search modal) |
 | GET    | `/folder/<path>`      | The folder view: a folder's subfolders with their counts and its pages, as the asker finds them; `/folder/` the main space's top; 404 for a folder they find nothing in (The folder view in `docs/spec/navigation.md`) |
+| POST   | `/move-folder/<path>` | Move folder… of the folder view: the folder's pages to `<space>/<path>` (fields `space`, a space's folder, `""` the main space's, `path` and `confirmed`), by the assistant's folder move (`MoveFolderOp`); redirects to the new folder's view, or back with `?move_to=<folder>`, the refusal or the question said again from it; 404 for a folder of no page the asker sees, as for one that isn't |
 | GET    | `/edit/<slug>`        | Show the in-browser editor for a page           |
 | POST   | `/edit/<slug>`        | Save edited content to `<slug>.md`               |
 | POST   | `/api/save/<slug>`    | Write page content to disk silently (no git commit, no redirect); used by auto-save; its answers below |

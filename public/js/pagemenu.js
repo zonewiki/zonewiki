@@ -258,7 +258,8 @@ function promotedSlug(folder, name, date) {
 }());
 
 // /tasks: the dialogs of its ⋯ menu (New list…, a list's Rename…, Delete…,
-// Make shared…, a tag's Rename tag…; tasks_page.html), each a form the
+// Make shared…, a tag's Rename tag…; tasks_page.html) and the folder
+// view's Move folder… (folder.html), each a form the
 // server answers. A menu item names its dialog (data-dialog); a refusal
 // comes back with the error in the dialog (data-open), whose params
 // (data-params) then leave the URL.
@@ -272,6 +273,10 @@ function openDialog(dialog) {
 for (const dialog of document.querySelectorAll('dialog[data-params]')) {
   dialog.querySelector('[data-close]')?.addEventListener('click', () => dialog.close());
   closeOnBackdropClick(dialog);
+  // A button outside a menu that names it (the folder view's Move folder…).
+  for (const opener of document.querySelectorAll(`button[data-dialog="${dialog.id}"]:not([role="menuitem"])`)) {
+    opener.addEventListener('click', () => openDialog(dialog));
+  }
   // A name in use offers to merge (a tag's rename), until the name is edited.
   const merge = dialog.querySelector('input[name="merge"]');
   if (merge) {

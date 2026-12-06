@@ -8,8 +8,21 @@
   <div class="page-header-actions">
   {{- /* A folder's actions, beside New page here. */}}
   {{- with .NewHref}}<a class="btn" href="{{.}}">New page here</a>{{end}}
+  {{- if .Move}}<button type="button" class="btn" data-dialog="folder-move-dialog">Move folder…</button>{{end}}
   </div>
 </header>
+{{- with .Move}}
+{{- /* Move folder…: its pages to a path in a space the asker writes in
+    (POST /move-folder/<path>), links to them following, as the assistant's
+    folder move does it. A move to other people asks first, saying who will
+    and who no longer will see them; the form sent again carries the yes to
+    that question (its folder and digest), as a page's Rename… does. */}}
+<dialog id="folder-move-dialog" class="modal promote-modal" data-params="move_to"{{if or .Error .Ask}} data-open{{end}}><p class="modal-label">Move folder</p><p class="modal-desc">Its pages and the folders in it move to the space you choose, and whoever is in it sees and changes them from then on. Links to them follow, and so do the files they show.</p><form method="post" action="{{url "move-folder" $.Folder}}">
+{{- if .Ask}}<input type="hidden" name="confirmed" value="{{.Confirm}}">{{end}}
+<label class="promote-field">Space<select name="space" id="folder-move-space">{{range .Targets}}<option value="{{.Folder}}"{{if eq .Folder $.Move.Space}} selected{{end}}>{{.Title}}</option>{{end}}</select></label>
+<label class="promote-field">Folder<input type="text" name="path" id="folder-move-path" value="{{.Path}}" autocomplete="off" spellcheck="false"></label>
+{{- template "error" (dict "message" .Error)}}{{with .Ask}}<p class="modal-desc rename-ask" role="alert">{{.}}</p>{{end}}<div class="modal-actions"><button type="submit" class="btn btn-primary" id="folder-move-submit">{{if .Ask}}Yes, move it{{else}}Move{{end}}</button><button type="button" class="btn" data-close>Cancel</button></div></form></dialog>
+{{- end}}
 <article class="page-content">
 <p class="folder-sort">Sort by {{if .ByEdit}}<a href="{{url "folder" .Folder}}">name</a> · <strong>last edit</strong>{{else}}<strong>name</strong> · <a href="{{url "folder" .Folder}}?sort=edited">last edit</a>{{end}}</p>
 {{- with .Folders}}

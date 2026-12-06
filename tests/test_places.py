@@ -158,6 +158,9 @@ WRITES = [
     ("POST /api/tasks/settings", "POST", "/api/tasks/settings", {"json": {"list": "secretlist", "set": {"limit": "3"}}}),
     ("POST /tasks/rename", "POST", "/tasks/rename", {"data": {"tag": f"{QUERY}-{SECRET}", "new_name": "stolen"}}),
     ("POST /rename/{slug...}", "POST", "/rename/plans", {"data": {"new_name": "spaces/~/alice/plans"}}),
+    # Move folder… of the folder view: her folder out to the main space, and into his.
+    ("POST /move-folder/{path...}", "POST", "/move-folder/spaces/~/alice", {"data": {"space": "", "path": "stolen"}}),
+    ("POST /move-folder/{path...}", "POST", "/move-folder/spaces/~/alice", {"data": {"space": "spaces/~/bob", "path": "x"}}),
     ("POST /delete/{slug...}", "POST", f"/delete/{DIARY}", {}),
     ("POST /restore/{rest...}", "POST", "/restore/spaces/~/alice/old/{old}", {}),
     ("POST /restore-deleted/{rest...}", "POST", "/restore-deleted/spaces/~/alice/old/{gone}", {}),   # Deleted Pages' Restore
