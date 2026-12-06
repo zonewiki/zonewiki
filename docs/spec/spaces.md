@@ -183,7 +183,8 @@ A page shows beside its title who sees it: 🔒 in your personal space, **👥 t
 The mark's tooltip, and on a phone a line under the title, give the member list as it is written ("Recipes: @family and bob see this page"; "Handbook: everyone reads, @hr writes"), more than eight entries by their number.
 The breadcrumb starts with the space's title, not the path.
 The space switcher lists your spaces by title, the main and the personal one first, and searches them by name and title once there are more than fit; archived spaces are on **Spaces** only.
-A page you may not change says why where Edit would be ("You read in Recipes: its owners, anna and @leads, say who writes"; "A viewer changes nothing").
+A page you read alone has no Edit, Rename…, Delete… or Commit, and once, below its title, a line says why: "You can read Recipes but not change it: you read it alone. Ask one of its owners."; not to a viewer or a visitor, whose account changes nothing anywhere.
+The screens offer a reader only what they may do, and the server refuses the rest anyway: a task they read alone opens with nothing to change, follow or comment on, and **New list…**, Import, Share… and Make shared… offer only the spaces you write in, while the space switcher and search's Where list the spaces you only read too.
 
 ## Moving a page to another space
 
