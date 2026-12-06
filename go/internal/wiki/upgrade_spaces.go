@@ -878,29 +878,31 @@ func (wk *Wiki) noteDueSpaceFile(name, was string) {
 
 // markIfDue: usersCame's look at what a start would do, in a wiki of
 // format with the settings s coming: the mark of a move due, and what the
-// log says of it; the plan when the move is due, else nil.
+// log says of it; the plan when the move is due, else nil. A plan that
+// can't be made (a journal, private/ or _tasks/files/ that can't be read)
+// marks it due too, so the next start stops with the error rather than
+// taking format 2 for a move done.
 func (wk *Wiki) markIfDue(s *Settings, format int) *spacesMove {
 	m, err := wk.planSpacesMove(s, format)
+	if err == nil && !m.resumed && len(m.Folders) == 0 && len(m.stops) == 0 {
+		m.logStays()
+		return nil
+	}
+	b, _ := json.Marshal(spacesDueMark{Own: wk.spacesEntries()})
+	if err := atomicfile.WriteOwnerOnly(wk.spacesDue(), string(b)); err != nil {
+		Logf("%s can't be written: %v", wk.spacesDue(), err)
+	}
 	switch {
 	case err != nil:
-		Logf("this wiki has users now, and a move of private/ and groups/ into spaces/ that a start began can't go on: %v", err)
+		Logf("this wiki has users now, and Zonewiki won't start again until what is named is mended: %v", err)
 		return nil
-	case m.resumed || len(m.Folders) > 0 || len(m.stops) > 0:
-		entries := wk.spacesEntries()
-		b, _ := json.Marshal(spacesDueMark{Own: entries})
-		if err := atomicfile.WriteOwnerOnly(wk.spacesDue(), string(b)); err != nil {
-			Logf("%s can't be written: %v", wk.spacesDue(), err)
-		}
-		if m.stopped() != nil {
-			Logf("this wiki has users now, and Zonewiki won't start again until what is named is renamed: %v", m.stopped())
-		} else {
-			Logf("this wiki has users now: what is in private/ and groups/ is seen by no one until Zonewiki's next start moves " +
-				"it into spaces/ (zonewiki upgrade --dry-run says what it moves)")
-		}
-		return m
+	case m.stopped() != nil:
+		Logf("this wiki has users now, and Zonewiki won't start again until what is named is renamed: %v", m.stopped())
+	default:
+		Logf("this wiki has users now: what is in private/ and groups/ is seen by no one until Zonewiki's next start moves " +
+			"it into spaces/ (zonewiki upgrade --dry-run says what it moves)")
 	}
-	m.logStays()
-	return nil
+	return m
 }
 
 // halfMovedWithoutUsers: why a start with a journal and no users won't go

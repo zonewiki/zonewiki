@@ -132,3 +132,26 @@ func TestHeadIsMovedWithoutACommit(t *testing.T) {
 		t.Errorf("with no commit: %v %v", moved, err)
 	}
 }
+
+// Users that come while Zonewiki runs, where the plan can't be made (a
+// file where _tasks/files/ is), still mark the move due: the next start
+// stops with what to mend rather than taking format 2 for done, and the
+// one after the mend moves the folders.
+func TestUsersCameMarkTheMoveWhereThePlanFails(t *testing.T) {
+	t.Parallel()
+	wk := oldLayoutWiki(t)
+	dir := filepath.Join(wk.Cfg.Data, filepath.FromSlash(TaskFilesDir))
+	if err := os.RemoveAll(dir); err != nil || os.WriteFile(dir, []byte("x"), 0o666) != nil {
+		t.Fatal("the file in the folder's place")
+	}
+	usersComeWhileRunning(wk)
+	if _, err := startMove(t, wk); err == nil || !strings.Contains(err.Error(), TaskFilesDir) {
+		t.Fatalf("the start with _tasks/files/ unreadable: %v", err)
+	}
+	if err := os.Remove(dir); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := startMove(t, wk); err != nil || Exists(filepath.Join(wk.Cfg.Data, "private", "alice")) {
+		t.Fatalf("the start after the mend: %v; private/alice there %v", err, Exists(filepath.Join(wk.Cfg.Data, "private", "alice")))
+	}
+}
