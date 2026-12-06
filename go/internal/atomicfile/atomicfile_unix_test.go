@@ -161,8 +161,9 @@ func TestDanglingChainStaysLinks(t *testing.T) {
 	}
 }
 
-// DropTemps takes away the temp files of a file's cut-off writes, and
-// nothing else: not the file, not another file's temp, not a name that
+// DropTemps takes away the temp files of a file's cut-off writes, those
+// of an earlier version too (named without the leading dot), and nothing
+// else: not the file, not another file's temp, not a name that
 // only looks like one.
 func TestDropTempsTakesOnlyThatFilesTemps(t *testing.T) {
 	dir := t.TempDir()
@@ -174,11 +175,11 @@ func TestDropTempsTakesOnlyThatFilesTemps(t *testing.T) {
 		}
 	}
 	got := DropTemps(path)
-	if len(got) != 2 || got[0] != filepath.Join(dir, "..zone-format.tmp-12") || got[1] != filepath.Join(dir, "..zone-format.tmp-7") {
+	if len(got) != 3 || got[0] != filepath.Join(dir, "..zone-format.tmp-12") || got[1] != filepath.Join(dir, "..zone-format.tmp-7") || got[2] != filepath.Join(dir, ".zone-format.tmp-5") {
 		t.Errorf("dropped %q", got)
 	}
 	for i, n := range names {
-		if _, err := os.Stat(filepath.Join(dir, n)); (err == nil) != (i != 1 && i != 2) {
+		if _, err := os.Stat(filepath.Join(dir, n)); (err == nil) != (i != 1 && i != 2 && i != 7) {
 			t.Errorf("%s there: %v", n, err == nil)
 		}
 	}

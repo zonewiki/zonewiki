@@ -129,7 +129,12 @@ func createTemp(path string, perm os.FileMode) (*os.File, error) {
 // as a temp file is never removed by the write that made it then.
 func DropTemps(path string) []string {
 	dir, name := filepath.Split(path)
-	return dropTemps(filepath.Clean(dir), func(target string) bool { return target == name })
+	return dropTemps(filepath.Clean(dir), func(target string) bool {
+		// An earlier version named a dot file's temp without the added dot (target
+		// "zone-format" for ".zone-format"): a kill before an upgrade
+		// left it, and nothing else takes it away.
+		return target == name || "."+target == name
+	})
 }
 
 // DropTempsIn: DropTemps for every file in dir (an uploads folder).
