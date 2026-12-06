@@ -130,8 +130,8 @@ type Space struct {
 	Title   string       // what it is called on the screen: the file's title, else its name
 	Entries []SpaceEntry // the entries that take people in, as the file has them
 	// Unread: the entries that can't be read, as written (ParseSpaceEntry
-	// says none of them, or one with reads, which isn't kept yet): each is
-	// left out alone, and takes in no one.
+	// says none of them, or one has a space inside it): each is left out
+	// alone, and takes in no one.
 	Unread []string
 	// Archived, Listed, Ended: what the file's archived, listed and ended
 	// say. Archived and Listed are read and kept, not yet acted on; an

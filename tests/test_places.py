@@ -30,6 +30,7 @@ import pytest
 from tests import said as say
 from tests import layout, settings, test_group_pages, test_main_space, test_privacy
 from tests.conftest import HOST, notes_zip
+from tests.test_config import until
 from tests.test_privacy import (COMMENT_ID, DIARY, DONE_ID, HER_TASKS, INBOX_ID, NOTE, OLD_ID, QUERY, SECRET, SNEAK,
                                 TASK_ID, git)
 
@@ -1243,10 +1244,9 @@ def test_a_space_she_is_in_but_the_connection_wasnt_given_is_none_to_it(client, 
 
 
 # New list…'s For, aimed at the made space dev ("{space}"), for a list of
-# the name its list has (sprint): to who isn't in it, and to frank, whom
-# its list names to read alone (a role that takes in no one yet), it
-# answers as for a space there is none of (group:nospace), and offers it
-# nowhere.
+# the name its list has (sprint): to who isn't in it it answers as for a
+# space there is none of (group:nospace), and offers it nowhere; to who
+# reads it alone it offers it nowhere either, and makes nothing.
 SPACE_FOR = [
     ("POST", "/api/tasks/lists", {"json": {"name": "sprint", "for": "{space}"}}),
     ("POST", "/tasks/new-list", {"data": {"name": "sprint", "for": "{space}"}}),
@@ -1270,4 +1270,25 @@ def test_new_lists_for_names_no_space_one_isnt_in(client, space_list, who, metho
         html = client.get(page, headers=HOST).get_data(as_text=True)
         assert 'value="group:dev"' not in html and "group:dev" not in html, page
     assert SPACE_PLACE.kept(space_list) == before
+
+
+@pytest.mark.parametrize("method,path,kwargs", [pytest.param(*p, id=f"{p[0]} {p[1]}") for p in SPACE_FOR])
+def test_new_lists_for_offers_no_space_one_reads_alone(client, space_list, monkeypatch, method, path, kwargs):
+    """frank, whom dev's list names to read, sees it and makes no list in
+    it: New list…'s For offers it nowhere, and asked for it anyway it is
+    refused with nothing made."""
+    monkeypatch.setattr(settings, "USERS", {**SPACE_PLACE.users, "frank": ("frank-pw", "frank-token")})
+    (space_list / ".zone/spaces/dev").write_text("members = alice:owns, @crew, frank:reads\n")
+    client.post("/logout", headers=HOST)
+    assert client.post("/login", data={"username": "frank", "password": "frank-pw"}, headers=HOST).status_code == 302
+    assert until(lambda: client.get(f"/page/{G.DIARY}", headers=HOST).status_code == 200)
+    before = SPACE_PLACE.kept(space_list)
+    spaced = {k: json.loads(json.dumps(v).replace("{space}", "group:dev")) for k, v in kwargs.items()}
+    resp = client.open(path, method=method, headers=HOST, **spaced)
+    assert resp.status_code < 500
+    for page in ("/tasks", "/api/tasks/headless"):
+        html = client.get(page, headers=HOST).get_data(as_text=True)
+        assert 'value="group:dev"' not in html, page
+    assert SPACE_PLACE.kept(space_list) == before
+    assert "Ship the sprint" in client.get("/api/tasks?list=dev/sprint", headers=HOST).data.decode()   # he reads it
 
