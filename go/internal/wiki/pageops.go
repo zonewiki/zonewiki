@@ -1915,8 +1915,9 @@ func errOr(err, other error) error {
 // own commit would take their text as its author's.
 func (wk *Wiki) keepPendingPages(paths []string, what string) (int, error) {
 	files, err := wk.gitUncommitted()
-	if err != nil {
-		return 0, writeFailed("nothing was changed: which pages have text not in git yet couldn't be read", err)
+	if err != nil { // git's words may name any file of the wiki: the log's alone
+		Logf("which pages have text not in git yet: %v", err)
+		return 0, writeFailed("nothing was changed: which pages have text not in git yet couldn't be read", errors.New("see Zonewiki's log"))
 	}
 	pending := map[string]bool{}
 	for _, f := range files {

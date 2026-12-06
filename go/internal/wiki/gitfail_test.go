@@ -45,7 +45,14 @@ func TestPendingPagesGitCantNameRefuseTheWrite(t *testing.T) {
 	path := filepath.Join(wk.Cfg.Data, "p.md")
 	writeTestPage(t, wk, "p.md")
 	failingGit(t, "status")
-	if _, err := wk.keepPendingPages([]string{path}, "p"); err == nil {
-		t.Error("kept nothing, said nothing")
+	var err error
+	said := stderrOf(t, func() { _, err = wk.keepPendingPages([]string{path}, "p") })
+	if err == nil {
+		t.Fatal("kept nothing, said nothing")
+	}
+	// git status reads the whole wiki: what it says may name a file of a
+	// space the writer isn't in (an assistant reads the error whole).
+	if strings.Contains(err.Error(), "purpose") || !strings.Contains(said, "purpose") {
+		t.Errorf("told %q, logged %q", err, said)
 	}
 }
