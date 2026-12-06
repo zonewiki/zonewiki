@@ -166,6 +166,26 @@ func TestReloadSettings(t *testing.T) {
 	}
 }
 
+// The settings file emptied under a running wiki with users (a failed
+// write, a truncation) keeps its login, and so does one that says
+// no-login = yes: the running wiki had a login a moment ago, so no git is
+// asked, and the log says what the next start takes.
+func TestAReloadThatDropsTheLoginKeepsIt(t *testing.T) {
+	wk, path := wikitest.ConfigWiki(t, "[user maria]\npassword = "+wiki.HashPassword("pw")+"\n")
+	before := wk.Settings()
+	for _, text := range []string{"", "# nothing\n", "no-login = yes\n"} {
+		wikitest.Rewrite(t, path, text)
+		if err := os.Chtimes(path, time.Now(), time.Now().Add(time.Duration(len(text))*time.Second)); err != nil {
+			t.Fatal(err)
+		}
+		wk.ReloadSettings()
+		if wk.Settings() != before || wk.Settings().Users["maria"] == nil ||
+			!strings.Contains(wk.SettingsError(), "without a login") || !strings.Contains(wk.SettingsError(), "no-login = yes") {
+			t.Errorf("%q: %q", text, wk.SettingsError())
+		}
+	}
+}
+
 // A reload's commit waits for the other commits (CommitMu), and the other
 // requests don't wait for it: reloadMu is free while it runs.
 func TestReloadDoesNotCommit(t *testing.T) {

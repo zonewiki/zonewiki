@@ -24,7 +24,8 @@ func TestTheUsersFolderInTheCommandsWords(t *testing.T) {
 	wikitest.Rewrite(t, wk.ConfigPath(), "locale = fr\n")
 	wk.ReloadSettings()
 	if got := wk.SettingsError(); got != ".zone/config sets no users and no password now, which leaves the wiki without a login "+
-		"(and private/ open to everyone): Zonewiki takes that only at its next start (Zonewiki keeps its settings from before)" {
+		"(and private/ open to everyone): Zonewiki takes that only at its next start, "+
+		"and where its history has users' changes only with no-login = yes (Zonewiki keeps its settings from before)" {
 		t.Errorf("the reload: %q", got)
 	}
 
