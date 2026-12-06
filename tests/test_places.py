@@ -1153,6 +1153,27 @@ def test_an_address_in_a_space_one_isnt_in_is_no_list_to_an_assistant(client, sp
     assert SPACE_PLACE.kept(space_list) == before
 
 
+@pytest.mark.parametrize("who", SPACE_PLACE.outsiders)
+def test_a_move_of_ones_own_task_into_a_space_one_isnt_in_is_to_no_list(client, space_list, who):
+    """An outsider's own task put into dev/sprint, by the API's update,
+    its batch update and update_task: each answers as for a list there is
+    none of, never that they read it alone or view it."""
+    sign_in(client, SPACE_PLACE, who)
+    own = client.post("/api/tasks", json={"title": "Mine"}, headers=HOST).get_json()["id"]
+    before = SPACE_PLACE.kept(space_list)
+    for method, path, kwargs in (("PUT", f"/api/tasks/{own}", {"json": {"list": "{ref}"}}),
+                                 ("POST", "/api/tasks/batch-update", {"json": {"tasks": [{"id": own, "list": "{ref}"}]}})):
+        answer = _answer(client, client.open(path, method=method, headers=HOST, **addressed(kwargs, "dev/sprint")))
+        for ref, (said, means) in NOT_THERE:
+            other = _answer(client, client.open(path, method=method, headers=HOST, **addressed(kwargs, ref)))
+            assert answer == tuple(x.replace(said, means) if isinstance(x, str) else x for x in other), (path, ref)
+    text = ask(client, SPACE_PLACE, who, "update_task", id=own, list="dev/sprint", summary="x")
+    for ref, (said, means) in NOT_THERE:
+        assert text == ask(client, SPACE_PLACE, who, "update_task", id=own, list=ref, summary="x").replace(said, means), ref
+    assert "read it alone" not in text and "Ship the sprint" not in text
+    assert SPACE_PLACE.kept(space_list) == before
+
+
 # ── create_task_list's space ─────────────────────────────────────────────────
 
 @pytest.mark.parametrize("who", SPACE_PLACE.outsiders)
