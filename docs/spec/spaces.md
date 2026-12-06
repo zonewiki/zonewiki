@@ -297,15 +297,16 @@ What a list's write changes in users' own registries (a new list's pin, pins re-
 
 | Part | Rule |
 |------|------|
-| Assigning | a task is given to whoever writes in its list's space; the task of someone who no longer does keeps the name and counts as no one's |
-| Moving a task | to a list of another space as a page moves: by whoever writes in both, asked first with who loses it; the list it left keeps it under **Moved out**, where anyone who writes there restores it as it was, comments included |
+| Assigning | a task is given to whoever writes in its list's space, not to who reads it alone ("bob only reads the space hiring: …"); the task of someone who no longer writes there (taken out, or only reading now) keeps the name and counts as no one's: it is in nobody's My tasks, due count or morning mail, and its assignee is told nothing of it |
+| Moving a task | to a list of another space as a page moves: by whoever writes in both, asked first with who loses it; who only reads the space it goes to counts among who sees it there, and where what moves is given to such a reader the question says so ("In yard, carol can only read: tasks given to them will count as no one's."); the list it left keeps it under **Moved out**, where anyone who writes there restores it as it was, comments included, and who only reads sees the entries and restores none |
 | Moved out | the entry is the task as stored before the move; it leaves only by a restore or **Remove** (the space's owners, and who made a task that moved alone), never by a move back, and a task that leaves alike to an entry there adds none; at most 1,000 entries a space: a full one refuses moves out until an owner removes some, all they may at once with **Remove all I may**; a restore makes a new task with a fresh id and names the files that didn't come back; a list restored whole keeps its owners (Moved out in `docs/spec/tasks.md`) |
 | A task's files | kept in its space (`_tasks/files/<id>/` there), and copied with a task that moves |
 | The list `general` | each space's own, made when it is first needed: for a task whose list is deleted, a restored or an imported task |
 | Discuss… | the List field offers the page's space's lists first |
 | The manual order | each space's own, for the tasks of its lists: a drag writes that space's files and no other's. My tasks keeps your own order; a view over several spaces shows them space by space, each in its order |
 | Pins | name a list by its address |
-| Followed lists | kept by their key, the list's owner and name (Tasks' files and owners in a space, below) |
+| Followed lists | kept by their key, the list's owner and name (Tasks' files and owners in a space, below), in the follower's own watch file: a reader follows a list as a writer does |
+| Following a task | kept in the space's task file, so only who writes in its space follows or lets go of one; a follower who now only reads there (or whose account became a viewer) stays in the file and is told nothing of it, nor named among its followers, until they write there again |
 | Deleting a task for good | who made it, and its space's owners |
 | Removing anyone's comment | its space's owners |
 
