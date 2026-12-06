@@ -988,13 +988,14 @@ type WritersOf struct {
 }
 
 // WritersSaid: for each space user is in (the main space by "main", a made
-// one by its name) where some of its people read alone, who writes there
+// one by its name, an ended one too: its tasks stay whose its roles say)
+// where some of its people read alone, who writes there
 // (WritersOf): who its tasks can be given to (writesIn), for the browser's
 // menus and its rule of whose a task is (TasksCore.assigneeGone). A space
 // where all who see it write is left out.
 func (wk *Wiki) WritersSaid(user Asker) map[string]WritersOf {
 	s := wk.Settings()
-	places := wk.SpacePlaces(user)
+	places := append(wk.SpacePlaces(user), wk.EndedPlaces(user)...)
 	if Everyone().Sees(wk, user) {
 		places = append(places, Everyone())
 	}

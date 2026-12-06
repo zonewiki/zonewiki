@@ -31,3 +31,20 @@ func TestASpaceWhereNoOneWritesIsSaidWithNoNames(t *testing.T) {
 		t.Errorf("who writes in x is said as %s", raw)
 	}
 }
+
+// Who writes in a space comes for every space whose tasks the user sees,
+// an ended one's too: there AssigneeGone still asks its roles, and the
+// browser takes a space it isn't told of as one where all write.
+func TestWhoWritesIsSaidOfAnEndedSpaceToo(t *testing.T) {
+	wk := spacesWiki(t)
+	writeSpace(t, wk, "x", "members = frank:owns, bob:writes\nended = yes\n")
+	wk.Settings().spaces.space("x").list = memberList{made: true, reads: true, closed: true, users: map[string]SpaceRole{
+		"alice": SpaceReads, "bob": SpaceWrites, "frank": SpaceOwns,
+	}}
+	if !wk.AssigneeGone(&Task{Owner: taskmodel.SpaceOwner("x"), List: "todo", Assignee: "alice"}) {
+		t.Fatal("alice's task of the ended x is hers, though she reads x alone")
+	}
+	if _, ok := wk.WritersSaid(AsUser("bob"))["x"]; !ok {
+		t.Error("bob isn't told who writes in the ended x: his browser counts alice's task as hers")
+	}
+}
