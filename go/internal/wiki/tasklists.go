@@ -349,7 +349,7 @@ func (wk *Wiki) MineAssigns(user Asker) bool {
 // private list) unless its list is left out (ListInfo.LeftOut), and a
 // shared task assigned to them, wherever it is, while it is theirs: one
 // that counts as no one's (AssigneeGone: they only read its space now) is
-// in nobody's. An unassigned shared task is its list's, not anyone's. Where no task can be assigned (without
+// in nobody's; a private task has no assignee, whatever name is on it. An unassigned shared task is its list's, not anyone's. Where no task can be assigned (without
 // users; a viewer: MineAssigns) every list is the user's own: every task
 // but those of a list left out. The browser has the same rule
 // (TasksCore.inMine; go/testdata/mine_cases.json runs through both).
@@ -357,7 +357,7 @@ func (wk *Wiki) MineFilter(user Asker, lists map[string]ListInfo) func(*Task) bo
 	assigns := wk.MineAssigns(user)
 	return func(t *Task) bool {
 		ref := TaskListRef(t, lists)
-		return InMine(t, ref != "" && lists[ref].LeftOut(), user, assigns) && !(assigns && wk.AssigneeGone(t))
+		return InMine(t, ref != "" && lists[ref].LeftOut(), user, assigns) && !(assigns && !t.Private() && wk.AssigneeGone(t))
 	}
 }
 
