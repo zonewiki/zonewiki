@@ -77,6 +77,52 @@ func TestUploadTickets(t *testing.T) {
 	}
 }
 
+// A ticket is spent only through the way in it records, as that way in
+// is now: none recorded is none; a connection is its own user's only; a
+// user's token is theirs alone, and not a wiki's of the same hash once
+// the wiki has no users (nor the other way round).
+func TestUploadTicketsWayIn(t *testing.T) {
+	wk := wikitest.New(t, nil)
+	s := wk.Settings()
+	s.Users = map[string]*wiki.User{"alice": {Name: "alice", MCPToken: wiki.HashToken("hers")}, "bob": {Name: "bob"}}
+	_, bobs, err := wk.NewGrant("bob", "Claude", "", "claude.ai", wiki.Less{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	spend := func(u wiki.UploadTicket) bool {
+		r := httptest.NewRequest("POST", "/api/upload", nil)
+		r.Header.Set("Authorization", "Bearer "+wk.NewUploadTicket(u))
+		_, ok := web(wk).takeUploadTicket(r)
+		return ok
+	}
+	alice := wiki.AsUser("alice")
+	if spend(wiki.UploadTicket{User: alice}) {
+		t.Error("a ticket that records no way in spends")
+	}
+	if spend(wiki.UploadTicket{User: alice, Handed: wiki.Handed{Grant: bobs}}) {
+		t.Error("a ticket of alice's spends through bob's connection")
+	}
+	if !spend(wiki.UploadTicket{User: wiki.AsUser("bob"), Handed: wiki.Handed{Grant: bobs}}) {
+		t.Error("bob's connection's ticket doesn't spend")
+	}
+	if spend(wiki.UploadTicket{User: wiki.AsUser("bob"), Handed: wiki.Handed{Token: s.Users["alice"].MCPToken}}) {
+		t.Error("a ticket of bob's spends through alice's token")
+	}
+	hers := wiki.UploadTicket{User: alice, Handed: wiki.Handed{Token: s.Users["alice"].MCPToken}}
+	if !spend(hers) {
+		t.Error("alice's token's ticket doesn't spend")
+	}
+	s.Users, s.MCPToken = nil, s.Users["alice"].MCPToken
+	if spend(hers) {
+		t.Error("alice's ticket spends once the wiki has no users, its token the wiki's")
+	}
+	wikis := wiki.UploadTicket{Handed: wiki.Handed{Token: s.MCPToken}}
+	s.Users = map[string]*wiki.User{"alice": {Name: "alice", MCPToken: s.MCPToken}}
+	if spend(wikis) {
+		t.Error("the wiki's ticket spends once it has users")
+	}
+}
+
 // A list made by an assistant in a space that is being ended waits for the
 // end (PagesMu, as the route that makes a list does) and is refused after
 // it: no list goes into an ended space.

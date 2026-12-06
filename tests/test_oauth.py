@@ -826,19 +826,27 @@ class TestChange:
         text, refused = mcp_error(bob, tokens["access_token"], "write_page", slug="x", content="# X\n")
         assert not refused and (wiki_dir / "x.md").exists(), text
 
-    @pytest.mark.parametrize("how", ["read", "revoke", "garbled", "gone"])
-    def test_an_upload_ticket_handed_out_before_holds_what_came_after(self, bob, wiki_dir, how):
+    @pytest.mark.parametrize("how", ["read", "narrowed", "revoke", "expired", "oauth-off", "garbled", "gone"])
+    def test_an_upload_ticket_handed_out_before_holds_what_came_after(self, bob, wiki_dir, monkeypatch, how):
         """A ticket upload_file gave is spent as the connection is now:
-        made to only read, or disconnected, it uploads nothing; nor while
-        the connections can't be read (half written, or the file gone)."""
+        made to only read, kept out of the place since, disconnected, run
+        out or with OAuth turned off, it uploads nothing; nor while the
+        connections can't be read (half written, or the file gone)."""
         _, tokens = connect(bob, "bob-pw")
         gid = grants(wiki_dir)[0]["id"]
         text = mcp(bob, tokens["access_token"], "upload_file", filename="late.txt")[1]
         ticket = re.search(r"Bearer (upload-[0-9a-f]{64})", text)[1]
         if how == "read":
             assert change(bob, gid, may="read", see=["private", "space:main"]).status_code == 303
+        elif how == "narrowed":
+            assert change(bob, gid, see=["private"]).status_code == 303
         elif how == "revoke":
             assert bob.post(f"/assistant/connections/{gid}/revoke", headers=HOST).status_code in (302, 303)
+        elif how == "expired":
+            edit_grants(wiki_dir, refresh_expires="2020-01-01T00:00:00Z")
+        elif how == "oauth-off":
+            monkeypatch.setattr(settings, "CONFIG_FILE", "mcp-oauth = no\n")
+            assert mcp(bob, "alice-token")[0] == 200
         elif how == "garbled":
             path = wiki_dir / ".zone" / "grants"
             path.write_text(path.read_text()[:40])
@@ -847,7 +855,7 @@ class TestChange:
         bob.post("/logout", headers=HOST)
         resp = bob.post("/api/upload", data={"file": (io.BytesIO(b"late"), "late.txt")},
                         content_type="multipart/form-data", headers={**HOST, "Authorization": f"Bearer {ticket}"})
-        assert resp.status_code in (401, 403), resp.data
+        assert resp.status_code in (401, 403, 404), resp.data   # 404: the main space, out of its reach now
         assert not (wiki_dir / layout.uploads(layout.MAIN, "late.txt")).exists()
 
     def upload(self, client, ticket, name="late.txt"):
@@ -874,6 +882,19 @@ class TestChange:
         bob.post("/logout", headers=HOST)
         assert self.upload(bob, ticket).status_code in (401, 403)
         assert not (wiki_dir / layout.uploads(layout.MAIN, "late.txt")).exists()
+
+    def test_an_upload_ticket_outlasts_its_connections_refresh(self, bob, wiki_dir):
+        """The connection's access token renewed between the ticket and
+        its use is the same connection: the ticket spends."""
+        client_id, tokens = connect(bob, "bob-pw")
+        text = mcp(bob, tokens["access_token"], "upload_file", filename="late.txt")[1]
+        ticket = re.search(r"Bearer (upload-[0-9a-f]{64})", text)[1]
+        fresh = token(bob, grant_type="refresh_token", refresh_token=tokens["refresh_token"], client_id=client_id)
+        assert fresh.status_code == 200 and mcp(bob, tokens["access_token"])[0] == 401
+        bob.post("/logout", headers=HOST)
+        resp = self.upload(bob, ticket)
+        assert resp.status_code == 200, resp.data
+        assert (wiki_dir / layout.uploads(layout.MAIN, "late.txt")).exists()
 
     def test_an_upload_ticket_outlasts_a_change_to_another_connection(self, bob, wiki_dir):
         _, tokens = connect(bob, "bob-pw")
