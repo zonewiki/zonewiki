@@ -3,6 +3,7 @@ package wiki
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -38,5 +39,21 @@ func TestAWatchFileRepairedIsShownWithoutAWrite(t *testing.T) {
 	*clock = clock.Add(2 * time.Minute)
 	if w := wk.WatchesOf("alice"); w.Watch["notes"] != 1 {
 		t.Errorf("after the repair and a minute: %+v", w)
+	}
+}
+
+// A key this version doesn't know (written by a newer one) neither refuses
+// the file nor is dropped by the next write.
+func TestAWatchFilesUnknownKeyIsKept(t *testing.T) {
+	t.Parallel()
+	wk, _ := askWiki(t)
+	path := brokenWatchFile(t, wk, "alice")
+	if err := os.WriteFile(path, []byte(`{"watch": {"notes": 1}, "later": {"a": [1, 2]}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	wk.SetMails(wk.Settings(), "alice", []string{"mentioned"})
+	b, _ := os.ReadFile(path)
+	if w := wk.WatchesOf("alice"); w.Watch["notes"] != 1 || len(w.Mail) != 1 || !strings.Contains(string(b), `"later": {`) {
+		t.Errorf("after a write: %+v\n%s", w, b)
 	}
 }

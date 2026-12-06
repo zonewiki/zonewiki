@@ -14,6 +14,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"sort"
 	"strconv"
@@ -52,6 +53,45 @@ type Watched struct {
 	// Asks: who asked to join a space the user owns (spaceask.go), by
 	// askKey: the message and what stops a second ask, kept for a day.
 	Asks map[string]SpaceAsk `json:"asks,omitempty"`
+	// Extra: keys this version doesn't know (a newer one wrote them), as
+	// the file had them, written back as they were.
+	Extra map[string]json.RawMessage `json:"-"`
+}
+
+// watchedKeys: Watched without its JSON methods, for them.
+type watchedKeys Watched
+
+// UnmarshalJSON reads a watch file, its keys Extra doesn't hold too.
+func (w *Watched) UnmarshalJSON(b []byte) error {
+	if err := json.Unmarshal(b, (*watchedKeys)(w)); err != nil {
+		return err
+	}
+	var all map[string]json.RawMessage
+	if err := json.Unmarshal(b, &all); err != nil {
+		return err
+	}
+	t := reflect.TypeFor[watchedKeys]()
+	for i := range t.NumField() {
+		name, _, _ := strings.Cut(t.Field(i).Tag.Get("json"), ",")
+		delete(all, name)
+	}
+	if len(all) > 0 {
+		w.Extra = all
+	}
+	return nil
+}
+
+// MarshalJSON writes a watch file, Extra's keys among its own.
+func (w Watched) MarshalJSON() ([]byte, error) {
+	b, err := json.Marshal(watchedKeys(w))
+	if err != nil || len(w.Extra) == 0 {
+		return b, err
+	}
+	all := maps.Clone(w.Extra)
+	if err := json.Unmarshal(b, &all); err != nil {
+		return nil, err
+	}
+	return json.Marshal(all)
 }
 
 // readBack: what Mark read on Updates took, so that it can be put back:
@@ -170,12 +210,13 @@ func (wk *Wiki) rereadWatched(user, path string) (w *Watched, ok bool) {
 // Empty: the file holds nothing: no watch, no mail turned on, no mention.
 func (w Watched) Empty() bool {
 	return len(w.Watch) == 0 && len(w.Mail) == 0 && len(w.Mentions) == 0 && w.Read == nil && len(w.Lists) == 0 && len(w.Unfollowed) == 0 &&
-		len(w.Asks) == 0
+		len(w.Asks) == 0 && len(w.Extra) == 0
 }
 
 func (w Watched) clone() Watched {
 	out := Watched{Watch: make(map[string]int64, len(w.Watch)), Seen: make(map[string]SeenAt, len(w.Seen)), Mail: slices.Clone(w.Mail),
-		Mentions: maps.Clone(w.Mentions), Asks: maps.Clone(w.Asks), Lists: maps.Clone(w.Lists), Unfollowed: slices.Clone(w.Unfollowed)}
+		Mentions: maps.Clone(w.Mentions), Asks: maps.Clone(w.Asks), Lists: maps.Clone(w.Lists), Unfollowed: slices.Clone(w.Unfollowed),
+		Extra: maps.Clone(w.Extra)}
 	for k, v := range w.Watch {
 		out.Watch[k] = v
 	}
