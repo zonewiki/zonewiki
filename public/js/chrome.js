@@ -395,7 +395,8 @@ function popoverMenu(menu, backdrop, buttons) {
     else if (e.key === 'Tab') close(false);
     else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault(); e.stopPropagation();
-      const list = items(), i = list.indexOf(document.activeElement);
+      // The find field is in the round: ↑ from it goes to the last item, and back to it to type again.
+      const list = find ? [find, ...items()] : items(), i = list.indexOf(document.activeElement);
       list[(i + (e.key === 'ArrowDown' ? 1 : -1) + list.length) % list.length]?.focus();
     }
   }

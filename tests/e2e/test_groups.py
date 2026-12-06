@@ -271,10 +271,14 @@ def test_many_spaces_are_found_by_typing(page, wiki, monkeypatch):
     expect(menu.get_by_role("menuitem")).to_have_text(["👥 s10", "All your spaces"])
     find.fill("s0")
     expect(menu.get_by_role("menuitem")).to_have_count(11)
+    page.keyboard.press("ArrowUp")                                      # from the field up: the last, All your spaces
+    expect(menu.get_by_role("menuitem", name="All your spaces")).to_be_focused()
+    page.keyboard.press("ArrowDown")                                    # and round to the field
+    expect(find).to_be_focused()
     page.keyboard.press("ArrowDown")
     expect(menu.get_by_role("menuitem", name="👥 s00")).to_be_focused()
-    page.keyboard.press("ArrowUp")
-    expect(menu.get_by_role("menuitem", name="All your spaces")).to_be_focused()
+    page.keyboard.press("ArrowUp")                                      # back to the field, to type again
+    expect(find).to_be_focused()
     page.keyboard.press("Escape")
     expect(menu).to_be_hidden()
     expect(pill).to_be_focused()
