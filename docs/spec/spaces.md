@@ -207,8 +207,8 @@ The question names the two spaces by their member lists and, of the people, who 
 "bob will no longer see “plans”, moved out of Dev: in Ops, @ops sees it. Links to it on pages they see lead to no page. Its earlier versions stay with Dev."
 Where the same people are in both, it says so.
 Who only reads the space it enters counts among who will see it there.
-A folder's move asks once for all its pages ("2 pages (notes/a …)"): one sentence for each space its pages leave and the one they enter, each with its own pages and people.
-Afterwards Changes counts what moved, pages and other files apart: "Move 3 pages and 2 files".
+A folder's move asks once for all its pages ("2 pages (notes/a …)"), and counts pages only: one sentence for each space its pages leave and the one they enter, each with its own pages and people.
+It moves pages alone, so afterwards Changes counts pages ("Move 3 pages", "1 page" for one) and never "and 2 files" for it (What a commit says to whom in `docs/spec/rendering.md`).
 An assistant is told the same in the refusal of its first try and passes its `confirm` with the second: the new name, `#` and a digest of the question (`spaces/dev/plans#3fa1c2d4e5f6`), so a yes to one name is none to another, nor to a question that changed meanwhile (a member list, a page put into the folder).
 
 ### What the space it left keeps
@@ -241,6 +241,7 @@ What others left unsaved on a page whose links follow is committed first, in the
 ### What a move takes along
 
 A page that moves takes copies of the uploads it shows along, of those kept in the space it leaves only: the files stay there for the other pages that show them, and a file of any other space is not copied.
+A folder's move moves its pages alone: the uploads they show are copied so, and any other file in the folder stays where it was.
 A folder that holds a guide, or a page the mover may not move, doesn't move in part: the move is refused, naming what stops it.
 
 ### Share… between spaces
