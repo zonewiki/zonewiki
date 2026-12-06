@@ -143,18 +143,34 @@ func (wk *Wiki) removeStaleIndexLock() {
 	}
 }
 
-// wikiFolderError: why Zonewiki doesn't use the wiki's folder (outerRepo),
-// nil if it does. The start asks it first, before anything is written
-// there, so a folder refused is left as it was; GitSetup asks it again
-// before it makes the repository.
+// wikiFolderError: why Zonewiki doesn't use the wiki's folder (outerRepo,
+// or a .git that is no repository), nil if it does. The start asks it
+// first, before anything is written there, so a folder refused is left as
+// it was; GitSetup asks it again before it makes the repository.
 func (wk *Wiki) wikiFolderError() error {
 	if !wk.Cfg.GitEnabled {
 		return nil
 	}
-	if there, err := hasGitDir(wk.Cfg.Data); there || err != nil {
-		return err // the wiki's repository already, wherever it lies, or one git would pass over
+	if there, err := hasGitDir(wk.Cfg.Data); err != nil {
+		return err // one git would pass over
+	} else if !there {
+		return wk.outerRepo()
 	}
-	return wk.outerRepo()
+	// The wiki's repository already, wherever it lies, if git takes it for
+	// one: an empty .git (an unmounted mount point) or a half-written one
+	// it doesn't, and GitSetup's git calls, which don't name the
+	// repository, would find one above the folder and write in it. Named
+	// (--git-dir), git reads it whoever owns it, as usersInHistory does.
+	data, err := filepath.Abs(wk.Cfg.Data)
+	if err != nil {
+		return err
+	}
+	git := filepath.Join(data, ".git")
+	if r := wk.RunGit("-c", "safe.directory="+data, "--git-dir="+git, "rev-parse", "--git-dir"); r.Code != 0 {
+		return fmt.Errorf("the wiki's %s is there but git takes it for no repository (%s): restore the repository, "+
+			"or remove it to start a new history", git, strings.TrimSpace(r.Stderr))
+	}
+	return nil
 }
 
 // hasGitDir: whether the wiki's folder has a .git (a folder, or a file or

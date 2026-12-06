@@ -274,7 +274,9 @@ A history git can't read (an object lost, a git that can't start) refuses the st
 So does a `.git` that can't be looked at, and a `.git` with no git on the PATH to read it, which says to install git, restore the file, or create an empty one.
 Only a data folder without `.git` has no history; a `.git` file pointing at the repository (a worktree, `git clone --separate-git-dir`) is read as git reads it.
 A `.git` symlink to nothing (its repository's volume unmounted) stops every start, with or without the settings file, and no new repository is made in its place.
-The history read is the `.git`'s own: one git doesn't take for a repository (an empty folder) refuses the start, not read as the history of a repository above.
+A `.git` git doesn't take for a repository (an empty folder: its volume unmounted; one with only `HEAD`, half written) stops every start too, with or without the settings file, before anything is written (`wikiFolderError`): else git's calls would find a repository above the data folder and write in it.
+Zonewiki says to restore the repository or remove the `.git` to start a new history.
+The history read is the `.git`'s own too, so such a `.git` isn't read as the history of a repository above.
 Every branch counts, not only the one checked out.
 A repository with no branch or other ref left whose objects still hold a commit (its refs lost: a botched copy) refuses the start too: its history can't say there were no users, and Zonewiki says to restore the repository or the file from a backup, or create an empty one.
 Its objects are read only where no ref is there; one with no commit yet, or only files added, starts as before.
