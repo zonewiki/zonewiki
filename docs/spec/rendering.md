@@ -483,6 +483,8 @@ Every save of a page is a git commit, so each page has a history of versions, an
 - SHA values are validated with `ShaRE` (`^[0-9a-f]{7,40}$`) before use.
 - Git's own maintenance runs in the foreground and Zonewiki packs the repository itself, in the background: Packing the repository in `docs/spec/deployment.md`.
 - Git calls time out after `GitTimeout` (60s, `RunGit`): a hung git counts as failed (exit code 124).
+- A history git can't give (`logError`: a failed `git log`, not a repository without a commit yet nor a wiki without one) is an error, never an empty history: a page's history, a version, a diff and Changes answer 500, the MCP tools `history` and `restore_page` a tool error, git's words in Zonewiki's log alone; Updates and a merge's name of the other author leave out what they would have read from it.
+  A write that keeps text not yet in git first (`keepPending`, `keepPendingPages`, another user's draft) is refused, nothing changed, where `git status` can't say which files hold such text: its commit would take that text as the writer's.
 
 ### How a page write is made
 
