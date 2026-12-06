@@ -819,6 +819,16 @@ func TestTakingEveryoneOutOfTheMainSpaceSaysHowManyPages(t *testing.T) {
 	if !errors.As(err, &ask) || !strings.Contains(ask.Text(), "its 3 pages") {
 		t.Fatalf("%v", err)
 	}
+	// One page is said singular, taking out alone and beside letting in.
+	one := opsWiki(t)
+	writeSpace(t, one, mainSpaceFile, "members = everyone:writes, admins:owns\n")
+	writeTestPage(t, one, "index.md")
+	for _, list := range []string{"admins:owns", "admins:owns, frank, alice"} {
+		err = one.SpaceMembersOp(AsUser("dana"), mainSpaceFile, entries(t, one, list), "")
+		if !errors.As(err, &ask) || !strings.Contains(ask.Text(), "its 1 page,") {
+			t.Fatalf("%s: %v", list, err)
+		}
+	}
 	// A made space's question stays as it was.
 	err = wk.SpaceMembersOp(AsUser("alice"), "garden", entries(t, wk, "alice:owns"), "")
 	if !errors.As(err, &ask) || strings.ContainsAny(ask.Text(), "0123456789") {

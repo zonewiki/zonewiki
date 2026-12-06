@@ -463,9 +463,9 @@ func (tl *Tools) renameFolder(folder string, args jsonobj.Obj, base string, user
 	if err != nil {
 		return "", err
 	}
-	head := fmt.Sprintf("Moved folder %s/ to %s/: %d pages.", folder, newFolder, len(moves))
+	head := fmt.Sprintf("Moved folder %s/ to %s/: %s.", folder, newFolder, wiki.Counted(len(moves), "page", "pages"))
 	if len(changed) > 0 {
-		head += fmt.Sprintf(" Links to them were updated in %d files.", len(changed))
+		head += " Links to them were updated in " + wiki.Counted(len(changed), "file", "files") + "."
 	}
 	out := []string{head}
 	for _, m := range moves[:min(len(moves), movesShown)] {
@@ -605,7 +605,7 @@ func (tl *Tools) renamePageTool(args jsonobj.Obj, base string, user asker.Asker)
 	}
 	refs := ""
 	if len(changed) > 0 {
-		refs = fmt.Sprintf(" Links to it were updated in %d files.", len(changed))
+		refs = " Links to it were updated in " + wiki.Counted(len(changed), "file", "files") + "."
 	}
 	return "Renamed page " + slug + " to " + newS + "." + refs + "\n" + tl.pageInfo(newS, base) + wiki.PendingNote(slug, kept) + left, nil
 }

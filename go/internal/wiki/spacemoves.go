@@ -345,7 +345,8 @@ func (wk *Wiki) crossingSaid(from, to Place, what said, page bool) said {
 }
 
 // pagesSaid: how many pages, "1 page" for one ("12 pages"), the value of
-// a text's %s: what an end of a space asks of its pages (endAsk).
+// a text's %s: what an end of a space asks of its pages (endAsk), and
+// what narrowing the main space says goes dark (sightSaid).
 func pagesSaid(n int) said {
 	if n == 1 {
 		return msgOnePage.With()

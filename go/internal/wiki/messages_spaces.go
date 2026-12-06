@@ -34,12 +34,13 @@ const (
 	msgSpaceShowsTo    message = "%s will see %s, its pages, lists and history, also what was written before."
 	msgSpaceTakesShows message = "%s will no longer see %s, and %s will see it, its history too."
 
-	// The main space's, which say how many pages go dark for who loses it,
-	// and how many more the wiki's guide pulls in, which every user reads.
-	msgMainTakesFrom       message = "%s will no longer see %s: its %d pages, lists and history."
-	msgMainTakesShows      message = "%s will no longer see %s and its %d pages, and %s will see it, its history too."
-	msgMainTakesFromGuide  message = "%s will no longer see %s: its %d pages, lists and history. The wiki's guide pulls in %d more of its pages, which every user still reads."
-	msgMainTakesShowsGuide message = "%s will no longer see %s and its %d pages, and %s will see it, its history too. The wiki's guide pulls in %d more of its pages, which every user still reads."
+	// The main space's, which say how many pages go dark for who loses it
+	// (pagesSaid), and how many more the wiki's guide pulls in, which every
+	// user reads.
+	msgMainTakesFrom       message = "%s will no longer see %s: its %s, lists and history."
+	msgMainTakesShows      message = "%s will no longer see %s and its %s, and %s will see it, its history too."
+	msgMainTakesFromGuide  message = "%s will no longer see %s: its %s, lists and history. The wiki's guide pulls in %d more of its pages, which every user still reads."
+	msgMainTakesShowsGuide message = "%s will no longer see %s and its %s, and %s will see it, its history too. The wiki's guide pulls in %d more of its pages, which every user still reads."
 
 	// Who reads it but no longer changes it, and who changes it now who
 	// only read it: said after who sees it and who no longer does.

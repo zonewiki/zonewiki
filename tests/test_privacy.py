@@ -1059,12 +1059,12 @@ def test_his_writes_count_none_of_her_files(client, wiki):
     assert "Renamed page plans to plans-2." in text and "updated in" not in text
     assert "[[plans-2]]" in (wiki / f"{DIARY}.md").read_text()    # hers follow all the same
     (wiki / "notes.md").write_text("# Notes\n\n[[plans-2]]\n")
-    assert "Links to it were updated in 1 files." in mcp(client, "rename_page", slug="plans-2", new_slug="plans")
+    assert "Links to it were updated in 1 file." in mcp(client, "rename_page", slug="plans-2", new_slug="plans")
     (wiki / "projects").mkdir()
     (wiki / "projects/roadmap.md").write_text("# Roadmap\n")
     (wiki / f"{DIARY}.md").write_text((wiki / f"{DIARY}.md").read_text() + "\n[[projects/roadmap]]\n")
     text = mcp(client, "rename_page", slug="projects/", new_slug="work")
-    assert "Moved folder projects/ to work/: 1 pages." in text and "updated in" not in text
+    assert "Moved folder projects/ to work/: 1 page." in text and "updated in" not in text
     assert "[[work/roadmap]]" in (wiki / f"{DIARY}.md").read_text()
     # His replace over his private pages and a shared one, not in git yet:
     # neither commit says a count.
