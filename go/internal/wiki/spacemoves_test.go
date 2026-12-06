@@ -2,7 +2,9 @@ package wiki
 
 import (
 	"errors"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 	"zonewiki/internal/taskmodel"
@@ -356,5 +358,41 @@ func TestAMoveBetweenSpacesIsSaidWhateverElseTheWriteDoes(t *testing.T) {
 	}
 	if got := subject(); got != "Update task" || moved(openByID(wk, "alice")[other.ID]) != 0 {
 		t.Errorf("within one space: %q", got)
+	}
+}
+
+// A _tasks/movedout.json left in a space by moves of before is read by no
+// write: a task's move out of the space, a list's move and a list deleted
+// into another space go through, asked first, whether the file lists a
+// thousand entries or can't be read at all, and it is left as it was.
+func TestAMovedOutFileLeftFromBeforeStopsNoMove(t *testing.T) {
+	t.Parallel()
+	entry := `{"id":"e","kind":"task","list":"board","left":"board","by":"bob","at":"2026-01-01T00:00:00","tasks":[{"id":"x","title":"Sow"}]}`
+	full := `{"entries":[` + strings.Repeat(entry+",", 999) + entry + `]}`
+	for name, left := range map[string]string{"full": full, "unreadable": "{not json"} {
+		t.Run(name, func(t *testing.T) {
+			wk := taskMoveWiki(t)
+			path := filepath.Join(wk.TaskFiles.Dir(taskmodel.SharedOwner), "movedout.json")
+			if err := os.WriteFile(path, []byte(left), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			task := newTestTask(t, wk, "alice", "Sow", false, "list", "board")
+			if err := moveTask(wk, "alice", task.ID, "garden/beds", confirmOf(t, moveTask(wk, "alice", task.ID, "garden/beds", ""), "garden/beds")); err != nil {
+				t.Errorf("the task's move: %v", err)
+			}
+			newTestTask(t, wk, "alice", "Reap", false, "list", "later")
+			_, err := wk.DeleteListOp(AsUser("alice"), "later", "garden/beds", false, "", "")
+			if _, err = wk.DeleteListOp(AsUser("alice"), "later", "garden/beds", false, askDigest(t, err), ""); err != nil {
+				t.Errorf("the delete into garden: %v", err)
+			}
+			newTestTask(t, wk, "alice", "Weed", false, "list", "board")
+			_, err = wk.SetListPlaceOp(AsUser("alice"), "board", "yard", "", "")
+			if _, err = wk.SetListPlaceOp(AsUser("alice"), "board", "yard", askDigest(t, err), ""); err != nil {
+				t.Errorf("the list's move: %v", err)
+			}
+			if raw, _ := os.ReadFile(path); string(raw) != left {
+				t.Errorf("the file was written: %.80s", raw)
+			}
+		})
 	}
 }

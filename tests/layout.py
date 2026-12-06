@@ -57,11 +57,6 @@ def closed_file(folder=MAIN, month=None, list=None):
                  f"closed-{month}.json" if month is not None else "closed.json")
 
 
-def moved_out_file(folder=MAIN):
-    """What a place keeps of the tasks that moved out of it."""
-    return tasks(folder, "movedout.json")
-
-
 def task_files(folder, task_id):
     """The folder of a task's own files, kept by its place."""
     return tasks(folder, "files", task_id)

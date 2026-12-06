@@ -38,21 +38,21 @@ var readerRefused = []partCase{
 		return append(a, x), slices.DeleteFunc(c, func(t *Task) bool { return t == x })
 	}},
 	{name: "a move into the space", ids: []string{"o1"}, reads: []Owner{garden}, change: func(f *fixture, a, c []*Task) ([]*Task, []*Task) {
-		moveTo(f, a, c, "o1", garden, "beds", nil)
+		moveTo(a, c, "o1", garden, "beds")
 		return a, c
 	}},
 	{name: "a move out of the space", ids: []string{"g1"}, reads: []Owner{garden}, change: func(f *fixture, a, c []*Task) ([]*Task, []*Task) {
-		moveTo(f, a, c, "g1", "", "board", nil)
+		moveTo(a, c, "g1", "", "board")
 		return a, c
 	}},
 	{name: "a move out of the space, the open ones written", ids: []string{"g1"}, reads: []Owner{garden}, openOnly: true,
 		change: func(f *fixture, a, c []*Task) ([]*Task, []*Task) {
-			moveTo(f, a, c, "g1", yard, "plots", nil)
+			moveTo(a, c, "g1", yard, "plots")
 			return a, c
 		}},
 	{name: "an edit beside a move into the space", ids: []string{"o1", "o2"}, reads: []Owner{yard}, change: func(f *fixture, a, c []*Task) ([]*Task, []*Task) {
 		retitle(a, c, "o2")
-		moveTo(f, a, c, "o1", yard, "plots", nil)
+		moveTo(a, c, "o1", yard, "plots")
 		return a, c
 	}},
 }
@@ -85,7 +85,7 @@ func TestAWriteBesideASpaceOnlyReadGoesThrough(t *testing.T) {
 			return a, c
 		}},
 		{name: "a move between two others", ids: []string{"p1"}, reads: []Owner{garden}, change: func(f *fixture, a, c []*Task) ([]*Task, []*Task) {
-			moveTo(f, a, c, "p1", yard, "plots", nil)
+			moveTo(a, c, "p1", yard, "plots")
 			return a, c
 		}},
 		{name: "an edit once garden's closed task waits for its month's archive", ids: []string{"o1"}, reads: []Owner{garden}, now: july,

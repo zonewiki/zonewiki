@@ -3,6 +3,7 @@ package wiki
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
@@ -142,4 +143,174 @@ func TestATaskInItsOpenAndClosedFileIsOneTask(t *testing.T) {
 			t.Errorf("closed newer %v: after a write open %d, closed %d", closedNewer, len(a), len(c))
 		}
 	}
+}
+
+// A move whose task files can't be written, failing before any is (here
+// the main space's, written first, where something is in the way), leaves
+// the task where it was.
+func TestAMoveThatFailsLeavesTheTask(t *testing.T) {
+	t.Parallel()
+	wk := taskMoveWiki(t)
+	task := newTestTask(t, wk, "alice", "Sow", false, "list", "garden/beds")
+	later := filepath.Dir(wk.TaskFiles.PathIn(taskmodel.SharedOwner, "later", "tasks.json"))
+	if err := os.MkdirAll(filepath.Dir(later), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(later, []byte("in the way"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	asked := moveTask(wk, "alice", task.ID, "later", "")
+	if err := moveTask(wk, "alice", task.ID, "later", confirmOf(t, asked, "later")); err == nil {
+		t.Fatal("the move went through")
+	}
+	if got := openByID(wk, "alice")[task.ID]; got == nil || got.List != "beds" {
+		t.Errorf("the task left garden/beds: %+v", got)
+	}
+}
+
+// blockList: something in the way of the list's folder of owner, so the
+// write of its file fails.
+func blockList(t *testing.T, wk *Wiki, owner Owner, list string) {
+	t.Helper()
+	dir := filepath.Dir(wk.TaskFiles.PathIn(owner, list, "tasks.json"))
+	if err := os.RemoveAll(dir); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Dir(dir), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(dir, []byte("in the way"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A move whose file in the space it enters fails loses no task, the main
+// space's files written first or not: the files of the spaces that gain a
+// task are written before those of the spaces that lose one, so the task
+// is still in the space it left. An open task, a closed one, a list moved
+// whole.
+func TestAMoveWhoseTargetFailsLosesNoTask(t *testing.T) {
+	t.Parallel()
+	garden := taskmodel.SpaceOwner("garden")
+	for _, c := range []struct {
+		name   string
+		closed bool
+		move   func(t *testing.T, wk *Wiki, id string) error
+	}{
+		{"an open task", false, func(t *testing.T, wk *Wiki, id string) error {
+			return moveTask(wk, "alice", id, "garden/beds", confirmOf(t, moveTask(wk, "alice", id, "garden/beds", ""), "garden/beds"))
+		}},
+		{"a closed task", true, func(t *testing.T, wk *Wiki, id string) error {
+			return moveTask(wk, "alice", id, "garden/beds", confirmOf(t, moveTask(wk, "alice", id, "garden/beds", ""), "garden/beds"))
+		}},
+		{"a list moved whole", false, func(t *testing.T, wk *Wiki, id string) error {
+			_, err := wk.SetListPlaceOp(AsUser("alice"), "board", "garden", "", "")
+			_, err = wk.SetListPlaceOp(AsUser("alice"), "board", "garden", askDigest(t, err), "")
+			return err
+		}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			wk := taskMoveWiki(t)
+			wk.Cfg.GitEnabled = true
+			wk.GitSetup()
+			task := newTestTask(t, wk, "alice", "Sow", false, "list", "board")
+			if c.closed {
+				data := JSONObj{}
+				data.Set("completed", true)
+				if _, err := wk.UpdateTask(AsUser("alice"), task.ID, data, ""); err != nil {
+					t.Fatal(err)
+				}
+			}
+			to := "beds"
+			if c.name == "a list moved whole" {
+				to = "board"
+			}
+			blockList(t, wk, garden, to)
+			if err := c.move(t, wk, task.ID); err == nil {
+				t.Fatal("the move went through")
+			}
+			wk.TaskFiles.Lock()
+			ids := wk.TaskFiles.IDsLocked()
+			wk.TaskFiles.Unlock()
+			if !ids[strings.ToLower(task.ID)] {
+				t.Error("the task is in no space's files")
+			}
+		})
+	}
+}
+
+// inNoFile: the task id is in no space's task files.
+func inNoFile(wk *Wiki, id string) bool {
+	wk.TaskFiles.Lock()
+	defer wk.TaskFiles.Unlock()
+	return !wk.TaskFiles.IDsLocked()[strings.ToLower(id)]
+}
+
+// A write that fails part way loses no task, whatever file of whichever
+// space fails: a task closed in an earlier month (kept in its month's
+// file) whose move's target fails; two tasks that swap spaces in one
+// write, where every space both gains and loses one.
+func TestAWriteThatFailsPartWayLosesNoTask(t *testing.T) {
+	t.Parallel()
+	garden := taskmodel.SpaceOwner("garden")
+	t.Run("an archived task", func(t *testing.T) {
+		wk := taskMoveWiki(t)
+		task := newTestTask(t, wk, "alice", "Sow", false, "list", "board")
+		data := JSONObj{}
+		data.Set("completed", true)
+		if _, err := wk.UpdateTask(AsUser("alice"), task.ID, data, ""); err != nil {
+			t.Fatal(err)
+		}
+		closed := wk.TaskFiles.PathIn(taskmodel.SharedOwner, "board", "closed.json")
+		tasks, err := taskfiles.ReadStrict(closed)
+		if err != nil || len(tasks) != 1 {
+			t.Fatalf("closed: %v %v", tasks, err)
+		}
+		tasks[0].ClosedAt = "2020-01-05T10:00:00"
+		if err := taskfiles.Write(wk.TaskFiles.PathIn(taskmodel.SharedOwner, "board", "closed-2020-01.json"), tasks); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Remove(closed); err != nil {
+			t.Fatal(err)
+		}
+		blockList(t, wk, garden, "beds")
+		if err := moveTask(wk, "alice", task.ID, "garden/beds", confirmOf(t, moveTask(wk, "alice", task.ID, "garden/beds", ""), "garden/beds")); err == nil {
+			t.Fatal("the move went through")
+		}
+		if inNoFile(wk, task.ID) {
+			t.Error("the task is in no space's files")
+		}
+	})
+	t.Run("two tasks swap spaces", func(t *testing.T) {
+		wk := taskMoveWiki(t)
+		if _, err := wk.CreateListOp(AsUser("alice"), "rows", false, false, "garden", ""); err != nil {
+			t.Fatal(err)
+		}
+		a := newTestTask(t, wk, "alice", "Sow", false, "list", "board")
+		b := newTestTask(t, wk, "alice", "Reap", false, "list", "garden/beds")
+		blockList(t, wk, garden, "rows")
+		wk.TaskFiles.Lock()
+		active, closed, err := wk.TaskFiles.ReadForWriteLocked(AsUser("alice"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, x := range active {
+			switch x.ID {
+			case a.ID:
+				x.Owner, x.List = garden, "rows"
+			case b.ID:
+				x.Owner, x.List = taskmodel.SharedOwner, "board"
+			}
+		}
+		err = wk.TaskFiles.WriteBothLocked(AsUser("alice"), active, closed, "Swap")
+		wk.TaskFiles.Unlock()
+		if err == nil {
+			t.Fatal("the write went through")
+		}
+		for _, x := range []*Task{a, b} {
+			if inNoFile(wk, x.ID) {
+				t.Errorf("%s is in no space's files", x.Title)
+			}
+		}
+	})
 }

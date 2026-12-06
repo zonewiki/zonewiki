@@ -73,8 +73,8 @@ func confirmedMove(ask *AskError, confirm, to string) error {
 // taskMoveAsked: the task t going to the list to (of its write data), as
 // far as that takes it to another space: nil within one; else refused
 // where the same write changes its comments (a move is a write of its
-// own, so what the space it leaves keeps of the task is never changed by
-// the write that takes it out), and asked first (AskError) until data's
+// own, so the space's history holds the task as it was there, unchanged
+// by the write that takes it out), and asked first (AskError) until data's
 // confirm is the yes to the question of that move (confirmedMove, to the
 // list's address), which names given, whom the write gives it to, where
 // they only read there (spaceMoveQuestion).
@@ -82,9 +82,6 @@ func (wk *Wiki) taskMoveAsked(t *Task, data JSONObj, to ListInfo, given string) 
 	ask := wk.spaceMoveQuestion(msgQuoted.With(t.Title), "task "+t.ID+" "+ListRef(t.Owner, t.List)+" "+to.Ref, to.Ref, t.Owner, to.Owner, []string{given})
 	if ask == nil {
 		return nil
-	}
-	if err := wk.mayKeepMovedOut(t.Owner); err != nil {
-		return err
 	}
 	if data.Has("comments") {
 		return Refuse(msgTaskMoveAlone)
@@ -100,16 +97,11 @@ func (wk *Wiki) taskMoveAsked(t *Task, data JSONObj, to ListInfo, given string) 
 	return confirmedMove(ask, confirm, to.Ref)
 }
 
-// leavesAsked: a move out of the space from that asks ask first (nil:
-// none, within one space), refused where that space can't keep what
-// leaves it (mayKeepMovedOut), before the question; else ask until yes is
-// its digest. nil: the move may go on.
-func (wk *Wiki) leavesAsked(ask *AskError, from Owner, yes string) error {
+// leavesAsked: a move out of a space that asks ask first (nil: none,
+// within one space): ask until yes is its digest. nil: the move may go on.
+func (wk *Wiki) leavesAsked(ask *AskError, yes string) error {
 	if ask == nil {
 		return nil
-	}
-	if err := wk.mayKeepMovedOut(from); err != nil {
-		return err
 	}
 	if yes != ask.Digest() {
 		return ask

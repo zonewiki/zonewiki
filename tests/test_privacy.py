@@ -817,7 +817,7 @@ def test_a_task_moves_between_her_files_and_the_shared_ones(alice, wiki):
     # One commit, both files, in her name (and, the main space's first
     # tasks, its empty file of the tasks in no list).
     assert git(wiki, "show", "--name-only", "--format=%an", "HEAD").split() == [
-        "alice", "_tasks/lists/team/tasks.json", "_tasks/tasks.json", layout.moved_out_file(layout.own("alice")), layout.tasks_file(layout.own("alice"))]
+        "alice", "_tasks/lists/team/tasks.json", "_tasks/tasks.json", layout.tasks_file(layout.own("alice"))]
     sign_in(alice, "bob")
     assert task["id"] in [t["id"] for t in alice.get("/api/tasks", headers=HOST).get_json()]
 

@@ -38,7 +38,6 @@ func (wk *Wiki) newTaskStore() *taskfiles.Store {
 		Groups:      wk.taskSpaces,
 		Commit:      wk.commitTasks,
 		Carry:       wk.carryTaskFiles,
-		Leave:       wk.keepLeft,
 		Now:         func() time.Time { return wk.Now() },
 	}
 }

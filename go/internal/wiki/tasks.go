@@ -429,9 +429,6 @@ func (wk *Wiki) applyList(user Asker, t *Task, data JSONObj, fresh bool) error {
 			return err
 		}
 	}
-	if !fresh && owner != t.Owner && wk.Settings().Users != nil {
-		wk.TaskFiles.Leaves(t.ID, t.Owner, t.List, nil) // kept under Moved out of the list it leaves (movedout.go)
-	}
 	if !fresh && !toPrivate && fromPrivate {
 		t.Owner = owner
 		wk.sharedBy(t, user.Name, !data.Has("assignee"))

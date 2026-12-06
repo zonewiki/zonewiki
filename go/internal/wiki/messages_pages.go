@@ -116,7 +116,6 @@ const (
 const (
 	msgUndoNoChange      message = "No change %q; history lists them."
 	msgUndoOtherFiles    message = "Change %s changed %s too, which Undo doesn't put back: only changes of pages, uploads and tasks are undone."
-	msgUndoMovedOut      message = "Change %s took a task to another space, which Undo doesn't put back: move it back (asked first)."
 	msgUndoWhatFiles     message = "files"
 	msgUndoWhatTaskFiles message = "a list or a task's files"
 	msgUndoMovedPage     message = "Change %s moved a page: rename it back instead."

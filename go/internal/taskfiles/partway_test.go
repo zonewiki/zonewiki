@@ -1,7 +1,6 @@
 package taskfiles
 
 import (
-	"encoding/hex"
 	"errors"
 	"os"
 	"path/filepath"
@@ -42,8 +41,7 @@ func partSeed() (open, closed []*Task) {
 
 // partCase: a write over partSeed's tasks. ids: the tasks it reads for
 // (ReadTasksForWriteLocked; the case runs with every task read too);
-// change: what it does to them, under the lock, Leaves said as the doors
-// say it; openOnly: written as WriteOpenLocked writes; start: not a write
+// change: what it does to them, under the lock; openOnly: written as WriteOpenLocked writes; start: not a write
 // but a start's filing (ArchiveOldClosed), which fails no one; reads: the
 // spaces alice only reads in, whose files MayWrite refuses her.
 type partCase struct {
@@ -66,24 +64,18 @@ func pick(active, closed []*Task, id string) *Task {
 	panic("no task " + id)
 }
 
-// moveTo: the task id goes to owner's list, said to the store (Leaves)
-// when it leaves its space, as a door says it; whole: the list it moves
-// with.
-func moveTo(f *fixture, active, closed []*Task, id string, owner Owner, list string, whole *List) {
+// moveTo: the task id goes to owner's list.
+func moveTo(active, closed []*Task, id string, owner Owner, list string) {
 	x := pick(active, closed, id)
-	if x.Owner != owner {
-		f.Leaves(x.ID, x.Owner, x.List, whole)
-	}
 	x.Owner, x.List = owner, list
 }
 
 // moveList: every task of the main space's board to owner's list, the list
 // with them.
-func moveList(f *fixture, active, closed []*Task, owner Owner, list string) {
-	whole := &List{Name: "board"}
+func moveList(active, closed []*Task, owner Owner, list string) {
 	for _, x := range slices.Concat(active, closed) {
 		if x.List == "board" && x.Owner.Shared() {
-			moveTo(f, active, closed, x.ID, owner, list, whole)
+			moveTo(active, closed, x.ID, owner, list)
 		}
 	}
 }
@@ -96,19 +88,19 @@ var july = time.Date(2026, 7, 2, 12, 0, 0, 0, time.UTC)
 
 var partCases = []partCase{
 	{name: "main to a made space", ids: []string{"o1"}, change: func(f *fixture, a, c []*Task) ([]*Task, []*Task) {
-		moveTo(f, a, c, "o1", garden, "beds", nil)
+		moveTo(a, c, "o1", garden, "beds")
 		return a, c
 	}},
 	{name: "a made space to main", ids: []string{"g1"}, change: func(f *fixture, a, c []*Task) ([]*Task, []*Task) {
-		moveTo(f, a, c, "g1", "", "board", nil)
+		moveTo(a, c, "g1", "", "board")
 		return a, c
 	}},
 	{name: "space to space", ids: []string{"g1"}, change: func(f *fixture, a, c []*Task) ([]*Task, []*Task) {
-		moveTo(f, a, c, "g1", yard, "plots", nil)
+		moveTo(a, c, "g1", yard, "plots")
 		return a, c
 	}},
 	{name: "personal to a made space", ids: []string{"p1"}, change: func(f *fixture, a, c []*Task) ([]*Task, []*Task) {
-		moveTo(f, a, c, "p1", garden, "beds", nil)
+		moveTo(a, c, "p1", garden, "beds")
 		return a, c
 	}},
 	{name: "closed", ids: []string{"o1"}, change: func(f *fixture, a, c []*Task) ([]*Task, []*Task) {
@@ -122,11 +114,11 @@ var partCases = []partCase{
 		return append(a, x), slices.DeleteFunc(c, func(t *Task) bool { return t == x })
 	}},
 	{name: "closed this month, moved to a space", ids: []string{"c1"}, change: func(f *fixture, a, c []*Task) ([]*Task, []*Task) {
-		moveTo(f, a, c, "c1", garden, "beds", nil)
+		moveTo(a, c, "c1", garden, "beds")
 		return a, c
 	}},
 	{name: "closed in an earlier month, moved to a space", ids: []string{"a1"}, change: func(f *fixture, a, c []*Task) ([]*Task, []*Task) {
-		moveTo(f, a, c, "a1", garden, "beds", nil)
+		moveTo(a, c, "a1", garden, "beds")
 		return a, c
 	}},
 	{name: "a month archived by a write", ids: []string{"o1"}, now: july, change: func(f *fixture, a, c []*Task) ([]*Task, []*Task) {
@@ -135,25 +127,25 @@ var partCases = []partCase{
 	}},
 	{name: "a month archived at start", now: july, start: true},
 	{name: "a list moved whole", ids: []string{"o1", "o2", "c1", "a1"}, change: func(f *fixture, a, c []*Task) ([]*Task, []*Task) {
-		moveList(f, a, c, garden, "board")
+		moveList(a, c, garden, "board")
 		return a, c
 	}},
 	{name: "a list deleted into another space", ids: []string{"o1", "o2", "c1", "a1"}, change: func(f *fixture, a, c []*Task) ([]*Task, []*Task) {
-		moveList(f, a, c, garden, "beds")
+		moveList(a, c, garden, "beds")
 		return a, c
 	}},
 	{name: "two tasks swap spaces", ids: []string{"o1", "g1"}, change: func(f *fixture, a, c []*Task) ([]*Task, []*Task) {
-		moveTo(f, a, c, "o1", garden, "beds", nil)
-		moveTo(f, a, c, "g1", "", "board", nil)
+		moveTo(a, c, "o1", garden, "beds")
+		moveTo(a, c, "g1", "", "board")
 		return a, c
 	}},
 	{name: "one edited, another moved", ids: []string{"o1", "o2"}, change: func(f *fixture, a, c []*Task) ([]*Task, []*Task) {
 		retitle(a, c, "o2")
-		moveTo(f, a, c, "o1", yard, "plots", nil)
+		moveTo(a, c, "o1", yard, "plots")
 		return a, c
 	}},
 	{name: "an open task moved, the open ones written", ids: []string{"o1"}, openOnly: true, change: func(f *fixture, a, c []*Task) ([]*Task, []*Task) {
-		moveTo(f, a, c, "o1", garden, "beds", nil)
+		moveTo(a, c, "o1", garden, "beds")
 		return a, c
 	}},
 	{name: "an ordinary edit", ids: []string{"o1"}, change: func(f *fixture, a, c []*Task) ([]*Task, []*Task) {
@@ -170,12 +162,11 @@ type held struct {
 
 // onDisk: what the wiki's folder holds: every file's bytes; the copies of
 // each task in the task files; whose _tasks/files/<id>/ holds a file of
-// each; what each space's Moved out keeps (the fake Leave's).
+// each.
 type onDisk struct {
 	bytes map[string]string
 	tasks map[string][]held
 	files map[string][]Owner
-	moved map[Owner][]*Task
 }
 
 func (d onDisk) in(id string, owner Owner) bool {
@@ -191,18 +182,13 @@ func (d onDisk) only(t *testing.T, id string) held {
 	return d.tasks[id][0]
 }
 
-// movedPath: where the fake Leave keeps owner's Moved out.
-func (f *fixture) movedPath(owner Owner) string {
-	return filepath.Join(f.root, "moved", hex.EncodeToString([]byte(owner))+".json")
-}
-
 func (f *fixture) filesOf(owner Owner, id string) string {
 	return filepath.Join(f.Dir(owner), "files", id)
 }
 
 func (f *fixture) look(t *testing.T) onDisk {
 	t.Helper()
-	d := onDisk{bytes: map[string]string{}, tasks: map[string][]held{}, files: map[string][]Owner{}, moved: map[Owner][]*Task{}}
+	d := onDisk{bytes: map[string]string{}, tasks: map[string][]held{}, files: map[string][]Owner{}}
 	_ = filepath.WalkDir(f.root, func(p string, e os.DirEntry, err error) error {
 		if err != nil || e.IsDir() {
 			return nil
@@ -213,14 +199,7 @@ func (f *fixture) look(t *testing.T) onDisk {
 		}
 		rel := f.relOf(p)
 		d.bytes[rel] = string(raw)
-		if hexed, ok := strings.CutPrefix(rel, "moved/"); ok {
-			o, _ := hex.DecodeString(strings.TrimSuffix(hexed, ".json"))
-			tasks, ok := taskmodel.Parse(raw)
-			if !ok {
-				t.Fatalf("%s: unreadable", rel)
-			}
-			d.moved[Owner(o)] = tasks
-		} else if owner, ok := f.FileOwner(rel); ok {
+		if owner, ok := f.FileOwner(rel); ok {
 			tasks, ok := taskmodel.Parse(raw)
 			if !ok {
 				t.Fatalf("%s: unreadable", rel)
@@ -240,7 +219,7 @@ func (f *fixture) look(t *testing.T) onDisk {
 	return d
 }
 
-// partRun: what a case did, its k-th task file (or Moved out) stopped (0:
+// partRun: what a case did, its k-th task file stopped (0:
 // none): the wiki's folder before and after, how many such files it came
 // to, its error, its commit's paths (nil: no commit) and the paths Carry
 // gave.
@@ -274,51 +253,6 @@ func (c partCase) run(t *testing.T, all bool, k int) partRun {
 		return nil
 	}
 	f.stops = stop
-	f.Leave = func(_ asker.Asker, left []Left) ([]string, func(), error) {
-		var order []Owner
-		add := map[Owner][]*Task{}
-		for _, l := range left {
-			if add[l.From] == nil {
-				order = append(order, l.From)
-			}
-			add[l.From] = append(add[l.From], l.Was)
-		}
-		var paths []string
-		was := map[string][]byte{}
-		back := func() {
-			for _, p := range paths {
-				if raw, ok := was[p]; ok {
-					_ = os.WriteFile(p, raw, 0o644)
-				} else {
-					_ = os.Remove(p)
-				}
-			}
-		}
-		for _, o := range order {
-			p := f.movedPath(o)
-			var kept []*Task
-			if raw, err := os.ReadFile(p); err == nil {
-				was[p] = raw
-				kept, _ = taskmodel.Parse(raw)
-			}
-			if err := stop(p); err != nil {
-				back()
-				return nil, nil, err
-			}
-			text, err := taskmodel.Encode(append(kept, add[o]...))
-			if err != nil {
-				t.Fatal(err)
-			}
-			if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
-				t.Fatal(err)
-			}
-			if err := os.WriteFile(p, []byte(text), 0o644); err != nil {
-				t.Fatal(err)
-			}
-			paths = append(paths, p)
-		}
-		return paths, back, nil
-	}
 	f.Carry = func(moved []Moved) []string {
 		for _, m := range moved {
 			src, dest := f.filesOf(m.From, m.ID), f.filesOf(m.To, m.ID)
@@ -394,13 +328,11 @@ func (c partCase) write(f *fixture, all bool) error {
 	return f.WriteBothLocked(alice, active, closed, "Write")
 }
 
-// A write that stops at any of its files (each task file it writes, each
-// space's Moved out, the k-th for every k) leaves every task in at least
+// A write that stops at any of its files (each task file it writes, the
+// k-th for every k) leaves every task in at least
 // one file, as it was or as the write has it, with its comments; never in
 // a space it neither was in nor was going to; its files (_tasks/files/<id>/)
-// only in a space whose files hold it; the space it left (or was on its
-// way out of) keeping it under Moved out as it was before the write, and
-// nothing kept where no task file changed; and it commits every file it
+// only in a space whose files hold it; and it commits every file it
 // changed and nothing else. Over moves between spaces of every kind, open
 // and closed (this month's, an earlier month's), a close, a reopen, a
 // month archived, a list moved whole or deleted into another space, two
@@ -480,14 +412,6 @@ func checkStopped(t *testing.T, k int, c partCase, r, done partRun) {
 		if len(r.after.files[id]) == 0 {
 			t.Errorf("%s: the files of %s are gone", at, id)
 		}
-		if before.owner != after.owner && (!r.after.in(id, before.owner) || r.after.in(id, after.owner)) &&
-			!slices.ContainsFunc(r.after.moved[before.owner], before.task.Same) {
-			t.Errorf("%s: %s left %q (or is on its way), whose Moved out doesn't keep it as it was", at, id, before.owner)
-		}
-	}
-	changed := changedFiles(r)
-	if len(changed) > 0 && !slices.ContainsFunc(changed, func(p string) bool { return !strings.HasPrefix(p, "moved/") }) {
-		t.Errorf("%s: no task file changed, yet Moved out did: %q", at, changed)
 	}
 	checkCommitted(t, at, r)
 }

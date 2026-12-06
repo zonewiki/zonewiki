@@ -344,3 +344,44 @@ def test_all_tasks_settings_are_the_main_spaces_owners(client, wiki):
     login(client, "alice")
     assert "data-settings-raw" in client.get("/tasks", headers=HOST).get_data(as_text=True)
     assert client.post("/api/tasks/settings", json={"all": True, "was": "", "set": {"limit": "7"}}, headers=HOST).status_code == 200
+
+
+# ── A move to another space ─────────────────────────────────────────────────
+
+
+def shed(client):
+    """dave makes a space shed where everyone writes, with a list box."""
+    sign_in(client, "dave")
+    resp = client.post("/spaces", data={"name": "shed", "title": "", "members": "everyone"}, headers=HOST)
+    assert resp.status_code == 303, resp.get_data(as_text=True)[:500]
+    client.post("/tasks/new-list", data={"name": "box", "for": "group:shed"}, headers=HOST)
+
+
+def test_a_move_to_another_space_changes_no_comment_in_the_same_write(client, garden):
+    """dave's move of carol's task to shed together with its comments taken
+    off is refused, the task as it was; the move alone goes through."""
+    shed(client)
+    t = garden["task"]
+    together = put_yes(client, t, {"list": "shed/box", "comments": []})
+    assert together.status_code in (400, 403), together.get_data(as_text=True)[:300]
+    assert "Soak them first" in space_tasks(garden["wiki"])
+    assert put_yes(client, t, {"list": "shed/box"}).status_code == 200
+
+
+def test_a_batch_whose_target_fails_loses_no_task(client, garden):
+    """A batch moving carol's task and one of dave's to shed, where the
+    file shed's list is kept in can't be written: both stay in garden."""
+    shed(client)
+    mine = client.post("/api/tasks", json={"title": "Dave's own", "list": "garden/seeds"}, headers=HOST).get_json()["id"]
+    box = garden["wiki"] / layout.list_dir(layout.space("shed"), "box")
+    box.parent.mkdir(parents=True, exist_ok=True)
+    box.write_text("in the way")
+    entries = [{"id": garden["task"], "list": "shed/box"}, {"id": mine, "list": "shed/box"}]
+    resp = client.post("/api/tasks/batch-update", json={"tasks": entries}, headers=HOST)
+    while resp.status_code == 409 and "confirm" in resp.get_json():  # each task asked in turn
+        asked = resp.get_json()
+        entries = [{**e, "confirm": asked["confirm"]} if e["id"] == asked["id"] else e for e in entries]
+        resp = client.post("/api/tasks/batch-update", json={"tasks": entries}, headers=HOST)
+    assert resp.status_code >= 400, resp.get_data(as_text=True)
+    text = space_tasks(garden["wiki"])
+    assert "Sow the beans" in text and "Dave's own" in text

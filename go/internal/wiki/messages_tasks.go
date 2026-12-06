@@ -50,9 +50,6 @@ const (
 	msgListTasksQuoted    message = "every task of “%s”"
 )
 
-// What the space a task or a list left keeps of it (movedout.go): full.
-const msgMovedOutFull message = "Nothing more can move out of this space: its Moved out keeps %d entries, the most it keeps"
-
 // Giving a task to someone (applyAssignee).
 const (
 	msgTaskNoUsersToAssign    message = "This wiki has no users to assign a task to"

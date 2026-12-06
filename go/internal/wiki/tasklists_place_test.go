@@ -476,16 +476,13 @@ func TestAMovedListIsFollowedOnlyWhereAllReadersSeeIt(t *testing.T) {
 		}
 	}
 	want := "Re-point links and pins to a moved list\n\nspaces/~/alice/_tasks/lists.json\nspaces/~/alice/mine.md\n" +
-		"Move list #board to the space dev\n\n_tasks/lists.json\n_tasks/movedout.json\nspaces/dev/_tasks/lists.json\n" +
+		"Move list #board to the space dev\n\n_tasks/lists.json\nspaces/dev/_tasks/lists.json\n" +
 		"spaces/dev/_tasks/lists/board/tasks.json\nspaces/dev/plans.md\n"
 	if r := wk.RunGit("log", "-2", "--name-only", "--format=%s"); r.Stdout != want {
 		t.Errorf("the commits:\n%s", r.Stdout)
 	}
 	if got := openByID(wk, "alice"); got[own.ID].Description != "[go](/tasks?list=dev/board) [[tasks: list=board]]" || got[other.ID].Description != text {
 		t.Errorf("the tasks' text: %q, %q", got[own.ID].Description, got[other.ID].Description)
-	}
-	if kept := onlyKept(t, wk, taskmodel.SharedOwner, "board").tasks; len(kept) != 1 || kept[0].Description != text {
-		t.Errorf("the main space's Moved out keeps the task as %+v", kept)
 	}
 	if got := refsOf(wk.PinnedLists(alice, wk.TaskLists(alice))); !slices.Contains(got, "dev/board") {
 		t.Errorf("alice's pins: %v", got)

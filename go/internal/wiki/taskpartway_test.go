@@ -86,14 +86,10 @@ type heldBy struct {
 // taskDisk: what the wiki's folder holds of tasks: the copies of each
 // task in the task files, by id (each run's wiki has its own ids:
 // partWikiRun's ids say which is which); whose _tasks/files/<id>/ is there, by
-// id; the ids each space's Moved out keeps, and its entries' ids; every
-// task file's and Moved out's bytes.
+// id.
 type taskDisk struct {
-	tasks   map[string][]heldBy
-	files   map[string][]Owner
-	kept    map[Owner][]string
-	entries map[Owner][]string
-	bytes   map[string]string
+	tasks map[string][]heldBy
+	files map[string][]Owner
 }
 
 func (d taskDisk) in(id string, owner Owner) bool {
@@ -102,7 +98,7 @@ func (d taskDisk) in(id string, owner Owner) bool {
 
 func lookAtTasks(t *testing.T, wk *Wiki) taskDisk {
 	t.Helper()
-	d := taskDisk{tasks: map[string][]heldBy{}, files: map[string][]Owner{}, kept: map[Owner][]string{}, entries: map[Owner][]string{}, bytes: map[string]string{}}
+	d := taskDisk{tasks: map[string][]heldBy{}, files: map[string][]Owner{}}
 	_ = filepath.WalkDir(wk.Cfg.Data, func(p string, e os.DirEntry, err error) error {
 		if err != nil || e.IsDir() {
 			return nil
@@ -110,22 +106,19 @@ func lookAtTasks(t *testing.T, wk *Wiki) taskDisk {
 		rel, _ := filepath.Rel(wk.Cfg.Data, p)
 		rel = filepath.ToSlash(rel)
 		owner, ok := wk.TaskFiles.FileOwner(rel)
-		if !ok && !isMovedOutFile(rel) {
+		if !ok {
 			return nil
 		}
 		raw, err := os.ReadFile(p)
 		if err != nil {
 			t.Fatal(err)
 		}
-		d.bytes[rel] = string(raw)
-		if ok {
-			tasks, ok := taskmodel.Parse(raw)
-			if !ok {
-				t.Fatalf("%s: unreadable", rel)
-			}
-			for _, x := range tasks {
-				d.tasks[x.ID] = append(d.tasks[x.ID], heldBy{owner, x})
-			}
+		tasks, ok := taskmodel.Parse(raw)
+		if !ok {
+			t.Fatalf("%s: unreadable", rel)
+		}
+		for _, x := range tasks {
+			d.tasks[x.ID] = append(d.tasks[x.ID], heldBy{owner, x})
 		}
 		return nil
 	})
@@ -133,16 +126,6 @@ func lookAtTasks(t *testing.T, wk *Wiki) taskDisk {
 		entries, _ := os.ReadDir(filepath.Join(wk.Cfg.Data, filepath.FromSlash(OwnerFolder(o)), TaskFilesDir))
 		for _, e := range entries {
 			d.files[e.Name()] = append(d.files[e.Name()], o)
-		}
-		m, err := wk.readMovedOut(wk.movedOutPath(o), o)
-		if err != nil {
-			t.Fatalf("the Moved out of %q: %v", o, err)
-		}
-		for _, e := range m.Entries {
-			d.entries[o] = append(d.entries[o], e.ID)
-			for _, x := range e.tasks {
-				d.kept[o] = append(d.kept[o], x.ID)
-			}
 		}
 	}
 	return d
@@ -204,8 +187,7 @@ var partDoors = []partDoor{
 	}},
 }
 
-// partWikiRun: what a door did, its k-th task file (or Moved out) stopped
-// (0: none): its
+// partWikiRun: what a door did, its k-th task file stopped (0: none): its
 // wiki's ids of partTitles' tasks, the task files before and after, how
 // many it came to, its error.
 type partWikiRun struct {
@@ -228,32 +210,20 @@ func (door partDoor) run(t *testing.T, k int) partWikiRun {
 		}
 		return nil
 	}
-	// Moved out stops too, before it is written: as a kill there, after
-	// the task files if it came after them.
-	keep := wk.TaskFiles.Leave
-	wk.TaskFiles.Leave = func(user Asker, left []taskfiles.Left) ([]string, func(), error) {
-		if err := stop(""); err != nil {
-			return nil, nil, err
-		}
-		return keep(user, left)
-	}
 	wk.TaskFiles.StopEach(stop)
 	r.before = lookAtTasks(t, wk)
 	r.err = door.write(t, wk, ids)
 	wk.TaskFiles.StopEach(nil)
-	wk.TaskFiles.Leave = keep
 	r.after = lookAtTasks(t, wk)
 	return r
 }
 
-// A write through the wiki's doors that stops at any of its task files or
-// before its Moved out (the k-th, for every k) loses no task, as the store's own table asks
-// (TestAWriteStoppedAtAnyFileLosesNoTask), here with the wiki's own Moved
-// out, its carry of a task's files and its doors: every task stays in a
-// file, with its comment, in a space it was in or went to; its files only
-// in a space whose files hold it; the space it left (or is on its way out
-// of) keeps it under Moved out; a write that changed no task file changed
-// no Moved out; and no entry leaves Moved out. Moves between spaces of
+// A write through the wiki's doors that stops at any of its task files
+// (the k-th, for every k) loses no task, as the store's own table asks
+// (TestAWriteStoppedAtAnyFileLosesNoTask), here with the wiki's carry of
+// a task's files and its doors: every task stays in a file, with its
+// comment, in a space it was in or went to; and its files only in a space
+// whose files hold it. Moves between spaces of
 // every kind, open and closed (this month's, an earlier month's), a close,
 // a reopen, a list moved whole or deleted into another space, an ordinary
 // edit.
@@ -270,7 +240,7 @@ func TestAWriteThroughADoorStoppedAtAnyFileLosesNoTask(t *testing.T) {
 				t.Fatal("the write wrote no task file")
 			}
 			checkDoorStopped(t, "written whole", done, done)
-			t.Logf("%d task files and Moved out", done.writes)
+			t.Logf("%d task files", done.writes)
 			for k := 1; k <= done.writes; k++ {
 				r := door.run(t, k)
 				if !errors.Is(r.err, errPartStopped) {
@@ -314,45 +284,5 @@ func checkDoorStopped(t *testing.T, at string, r, done partWikiRun) {
 		if len(r.after.files[id]) == 0 {
 			t.Errorf("%s: the files of %q are gone", at, before.task.Title)
 		}
-		left := len(afterOwners) > 0 && !slices.Contains(afterOwners, before.owner)
-		if left && (!r.after.in(id, before.owner) || slices.ContainsFunc(afterOwners, func(o Owner) bool { return r.after.in(id, o) })) &&
-			!slices.Contains(r.after.kept[before.owner], id) {
-			t.Errorf("%s: %q left %q (or is on its way), whose Moved out doesn't keep it", at, before.task.Title, before.owner)
-		}
 	}
-	taskFileChanged, movedOutChanged := false, false
-	for p := range mergedKeys(r.before.bytes, r.after.bytes) {
-		if r.before.bytes[p] == r.after.bytes[p] {
-			continue
-		}
-		if isMovedOutFile(p) {
-			movedOutChanged = true
-		} else {
-			taskFileChanged = true
-		}
-	}
-	if movedOutChanged && !taskFileChanged {
-		t.Errorf("%s: no task file changed, yet Moved out did", at)
-	}
-	if at != "written whole" {
-		for o, entries := range r.before.entries {
-			for _, e := range entries {
-				if !slices.Contains(r.after.entries[o], e) {
-					t.Errorf("%s: the entry %s left the Moved out of %q", at, e, o)
-				}
-			}
-		}
-	}
-}
-
-// mergedKeys: the keys of a and b.
-func mergedKeys(a, b map[string]string) map[string]bool {
-	out := map[string]bool{}
-	for k := range a {
-		out[k] = true
-	}
-	for k := range b {
-		out[k] = true
-	}
-	return out
 }

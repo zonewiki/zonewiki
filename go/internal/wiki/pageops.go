@@ -1483,9 +1483,9 @@ func (a *undoAsk) take(wk *Wiki, user Asker, v string, recent map[string]bool) e
 // disk: CanSeePath; a task's file that went with its task, carriedWith,
 // goes back with it), or with none (an empty commit, a merge), is no
 // change to them: answered as one that isn't there. Then it may be no
-// upgrade's re-pointing of links, no record of what left a space, among
-// the latest commits (an older one no list finds, and what changed since
-// it isn't known cheaply: a page's History restores any version), of
+// upgrade's re-pointing of links, among the latest commits (an older one
+// no list finds, and what changed since it isn't known cheaply: a page's
+// History restores any version), of
 // pages user may write, uploads they may put back (mayUndoUpload) and
 // task files of places they write tasks in (MayWriteTasksAt), and moving
 // no page. Whether undoing would lose anything (a file changed since or
@@ -1506,8 +1506,6 @@ func (wk *Wiki) undoRefusal(user Asker, v, sha, subject string, changes []FileCh
 	switch {
 	case repointedAtUpgrade(subject):
 		return Refuse(msgUndoUpgrade, short)
-	case slices.ContainsFunc(changes, func(c FileChange) bool { return isMovedOutFile(c.Path) }):
-		return Refuse(msgUndoMovedOut, short) // what a space keeps of what left it is put back by a move
 	case !recent:
 		return Refuse(msgUndoTooOld, short, undoWindow)
 	}

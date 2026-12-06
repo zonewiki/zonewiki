@@ -69,11 +69,11 @@ var moreRefused = []partCase{
 		return a, c
 	}},
 	{name: "a closed one moved out", ids: []string{"gc"}, reads: []Owner{garden}, change: func(f *fixture, a, c []*Task) ([]*Task, []*Task) {
-		moveTo(f, a, c, "gc", "", "board", nil)
+		moveTo(a, c, "gc", "", "board")
 		return a, c
 	}},
 	{name: "a closed one moved in", ids: []string{"c1"}, reads: []Owner{garden}, change: func(f *fixture, a, c []*Task) ([]*Task, []*Task) {
-		moveTo(f, a, c, "c1", garden, "beds", nil)
+		moveTo(a, c, "c1", garden, "beds")
 		return a, c
 	}},
 }

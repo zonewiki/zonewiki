@@ -102,14 +102,6 @@ type Store struct {
 	Carry func(moved []Moved) []string
 	// Now: the clock (which year closed tasks belong to the archives).
 	Now func() time.Time
-	// Leave: what is kept of the tasks the write in progress takes to
-	// another space (Leaves noted them), written before the first task
-	// file of the write, so that no kill leaves a task gone from its space
-	// with nothing kept there. The paths it wrote, for the write's commit,
-	// and how to put them back as they were (for a write that then fails
-	// before any task file is written); an error refuses the write before
-	// anything of it is written. nil: nothing is kept.
-	Leave func(user asker.Asker, left []Left) ([]string, func(), error)
 
 	// mu: one write at a time, from its read to its commit (Lock).
 	mu sync.Mutex
@@ -129,33 +121,9 @@ type Store struct {
 	// touched: the tasks the write in progress changed (note, Touched).
 	// Lives as long as the lock is held, or until the write's commit.
 	touched touchedTasks
-	// leaving: the tasks the write in progress takes to another space
-	// (Leaves), for Leave. Lives as long as the lock is held.
-	leaving []leaving
 	// stops: nil, or what a test of this package makes of a write's task
 	// file at path before it is written (writeFile): an error fails it.
 	stops func(path string) error
-}
-
-// Left: a task the write in progress takes to another space: as the file
-// that holds it has it (Was, a copy, its Owner From), the list it leaves,
-// and where it goes (To, ToList, as the write files it). Whole: the list
-// it moves with, as its registry had it, when the list moves (or is
-// deleted into another space) with all its tasks; nil for a task alone.
-type Left struct {
-	Was      *Task
-	From, To Owner
-	List     string
-	ToList   string
-	Whole    *List
-}
-
-// leaving: a task Leaves noted, by its id.
-type leaving struct {
-	id    string
-	from  Owner
-	list  string
-	whole *List
 }
 
 // touchedTasks: of each task a write's files held or hold, by id, what the
@@ -187,67 +155,8 @@ type Moved struct {
 func (s *Store) Lock() { s.mu.Lock(); s.locked = true }
 func (s *Store) Unlock() {
 	s.Release()
-	s.scope, s.locked, s.touched, s.leaving = nil, false, touchedTasks{}, nil
+	s.scope, s.locked, s.touched = nil, false, touchedTasks{}
 	s.mu.Unlock()
-}
-
-// Leaves: the write in progress (under Lock) takes the task id of from's
-// list to another space; whole: the list's entry where the list goes with
-// it (or is deleted into another space). Leave is told before the write's
-// first file, of each that the write then files under another owner.
-func (s *Store) Leaves(id string, from Owner, list string, whole *List) {
-	s.leaving = append(s.leaving, leaving{id, from, list, whole})
-}
-
-// leave: Leave, by user, of the tasks Leaves noted that the write of active and
-// closed files under another owner than from, each as the file that holds
-// it has it now (heldNow); the paths it wrote and how to put them back
-// (Leave). Readers wait from here (Hold), as for the write's files.
-func (s *Store) leave(user asker.Asker, active, closed []*Task) ([]string, func(), error) {
-	if len(s.leaving) == 0 || s.Leave == nil {
-		return nil, nil, nil
-	}
-	now := map[string]*Task{}
-	for _, t := range slices.Concat(active, closed) {
-		now[t.ID] = t
-	}
-	var left []Left
-	for _, l := range s.leaving {
-		t := now[l.id]
-		if t == nil || t.Owner == l.from {
-			continue
-		}
-		if was := s.heldNow(l.from, l.list, l.id); was != nil {
-			left = append(left, Left{Was: was, From: l.from, To: t.Owner, List: l.list, ToList: t.List, Whole: l.whole})
-		}
-	}
-	s.leaving = nil
-	if len(left) == 0 {
-		return nil, nil, nil
-	}
-	s.Hold()
-	return s.Leave(user, left)
-}
-
-// heldNow: the task id as owner's files hold it now (a copy, its Owner
-// owner), looked for in the list's folder first, then in every other of
-// owner's; nil where none holds it.
-func (s *Store) heldNow(owner Owner, list, id string) *Task {
-	first := s.dirOf(owner, list)
-	dirs := append([]string{first}, slices.DeleteFunc(s.dirs(Everyone, owner), func(d string) bool { return d == first })...)
-	for _, d := range dirs {
-		for _, p := range append([]string{openIn(d), closedIn(d)}, archivesIn(d)...) {
-			kept, _, _ := peekFile(p)
-			for _, t := range kept {
-				if t.ID == id {
-					c := t.Clone()
-					c.Owner = owner
-					return c
-				}
-			}
-		}
-	}
-	return nil
 }
 
 // note: the write in progress wrote tasks into the file at path, or
@@ -1569,9 +1478,7 @@ func emptiesLast(files []planned) []planned {
 // whole, before anything of it is written, where user doesn't write in a
 // space whose files it changes (mayWritePlanned). The rule of every
 // task write: **one that fails part way leaves a task in two files at
-// worst, never in none** (writePlanned); the space a task leaves keeps it
-// under Moved out as its file had it, written before the first task file
-// (leave) and put back when none gets written; a task's files go only
+// worst, never in none** (writePlanned); a task's files go only
 // where a file of the task was written (note, moved, CommitFiles); and
 // only files whose tasks change are written, closed ones only of those
 // the write read (scope), so an ordinary edit reads and writes its own
@@ -1584,16 +1491,7 @@ func (s *Store) writeLocked(user asker.Asker, active, closed []*Task, withClosed
 	if err != nil {
 		return nil, err
 	}
-	kept, back, err := s.leave(user, active, closed)
-	if err != nil {
-		return nil, err
-	}
-	changed, err := s.writePlanned(files, slices.Concat(active, closed), false)
-	if err != nil && len(changed) == 0 && back != nil {
-		back()
-		return nil, err
-	}
-	return append(kept, changed...), err
+	return s.writePlanned(files, slices.Concat(active, closed), false)
 }
 
 // writePlanned writes files as planned, those whose tasks change (reformat:
@@ -1837,32 +1735,10 @@ func (s *Store) WriteBothLocked(user asker.Asker, active, closed []*Task, messag
 
 // WriteBothCommitted: WriteBothLocked, and the commit it made (CommitFiles).
 func (s *Store) WriteBothCommitted(user asker.Asker, active, closed []*Task, message string, also ...string) (sha string, err error) {
-	return s.writeBoth(user, active, closed, message, nil, also)
-}
-
-// WriteBothThen: WriteBothLocked, and then, once every task file is
-// written and before the commit, what then writes (the paths it wrote go
-// into the commit): a file that may say a task's write is done only once
-// it is (a restore's entry taken out of what was kept), so a kill between
-// them leaves the task written and the file as it was, never the other
-// way round. An error of then is the write's; what was written is
-// committed all the same.
-func (s *Store) WriteBothThen(user asker.Asker, active, closed []*Task, message string, then func() ([]string, error), also ...string) error {
-	_, err := s.writeBoth(user, active, closed, message, then, also)
-	return err
-}
-
-// writeBoth: WriteBothCommitted, with WriteBothThen's then (nil: none).
-func (s *Store) writeBoth(user asker.Asker, active, closed []*Task, message string, then func() ([]string, error), also []string) (sha string, err error) {
 	if err := s.mayWrite(user); err != nil {
 		return "", err
 	}
 	changed, err := s.writeLocked(user, active, closed, true)
-	if err == nil && then != nil {
-		var more []string
-		more, err = then()
-		changed = append(changed, more...)
-	}
 	sha, cerr := s.CommitFiles(user, message, append(changed, also...))
 	return sha, writeOrCommitErr(err, cerr)
 }

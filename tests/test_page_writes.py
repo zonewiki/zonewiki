@@ -1231,7 +1231,7 @@ def all_tasks(wiki):
     """Every task in the wiki's task files, by id, with where it is kept."""
     out = {}
     for path in sorted(wiki.rglob("_tasks/**/*.json")):
-        if path.name in ("lists.json", "movedout.json"):   # no task files
+        if path.name == "lists.json":   # no task file
             continue
         for t in json.loads(path.read_text() or "[]"):
             out[t["id"]] = {**t, "file": str(path.relative_to(wiki))}
@@ -1414,6 +1414,5 @@ class TestUndoAnothersTasks:
         t = new_task(client, title="Mine first")
         assert put_yes(client, t["id"], {"list": "team"}).status_code == 200
         assert all_tasks(wiki)[t["id"]]["file"] == "_tasks/lists/team/tasks.json"
-        # The move is refused first as one out of a space (her own keeps the task under Moved out).
-        assert "which Undo doesn't put back" in undo(client, "browser", head(wiki))
+        assert "Undo doesn't make it private again" in undo(client, "browser", head(wiki))
         assert all_tasks(wiki)[t["id"]]["file"] == "_tasks/lists/team/tasks.json"
