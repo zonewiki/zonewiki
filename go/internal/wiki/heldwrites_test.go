@@ -215,3 +215,29 @@ func TestAnEndedSpaceIsManagedByNoOneAtOnce(t *testing.T) {
 		}
 	})
 }
+
+// A write refused by a change waiting alone is told why in that change's
+// words: bob, lowered to viewer, that he changes nothing; recipes, ended,
+// that it has ended.
+func TestAWriteRefusedByAChangeWaitingSaysItsReason(t *testing.T) {
+	t.Parallel()
+	bob, recipes := AsUser("bob"), spacePlace("recipes")
+	for name, c := range map[string]struct {
+		change func(*testing.T, *Wiki, string)
+		want   said
+	}{
+		"a viewer": {func(t *testing.T, wk *Wiki, path string) {
+			writeSettings(t, wk, path, userSection("alice", "")+userSection("bob", "role = viewer\n")+userSection("dana", "role = admin\n"))
+		}, MsgReadOnly.With()},
+		"ended": {func(t *testing.T, wk *Wiki, _ string) {
+			writeSpace(t, wk, "recipes", "members = alice:owns, bob:writes\nended = yes\n")
+		}, msgSpaceEndedClosed.With("recipes")},
+	} {
+		wk, path := heldWiki(t)
+		whileHeld(t, wk, func() { c.change(t, wk, path) }, func() {
+			if got := wk.WriteRefused(bob, recipes); got.String() != c.want.String() {
+				t.Errorf("%s: bob is told %q", name, got.String())
+			}
+		})
+	}
+}
