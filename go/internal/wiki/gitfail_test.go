@@ -74,3 +74,26 @@ func TestPendingPageGitCantNameRefusesTheWrite(t *testing.T) {
 		t.Errorf("told %v, logged %q", err, said)
 	}
 }
+
+// And a write that continues a page another user left a draft of, or
+// that commits the drafts of the pages it writes first: their text would
+// go into its commit as its author's.
+func TestOthersDraftGitCantNameRefusesTheWrite(t *testing.T) {
+	wk := testWiki(t, nil)
+	wk.Cfg.GitEnabled = true
+	if err := wk.GitSetup(); err != nil {
+		t.Fatal(err)
+	}
+	withUsers(t, wk, "alice", "bob")
+	path := filepath.Join(wk.Cfg.Data, "p.md")
+	writeTestPage(t, wk, "p.md")
+	wk.NoteDraft(path, "bob")
+	failingGit(t, "status")
+	if err := wk.commitOthersDraft(AsUser("alice"), "p", path); err == nil {
+		t.Error("a draft git couldn't say is pending: written on")
+	}
+	wk.NoteDraft(path, "alice")
+	if err := wk.CommitOthersDrafts(AsUser("bob"), nil); err == nil {
+		t.Error("drafts git couldn't say are pending: written on")
+	}
+}

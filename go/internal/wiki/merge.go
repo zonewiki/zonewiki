@@ -59,13 +59,19 @@ func (wk *Wiki) commitOthersDraft(user Asker, slug, path string) error {
 	if wk.Settings().Users == nil {
 		return nil
 	}
-	if author := wk.DraftAuthor(path); author != "" && author != user.Name && wk.IsUncommitted(path) {
-		if err := wk.GitCommit(author, pageSaved.Say(slug), path); err != nil {
-			if rel, _ := wk.WikiRel(path); !wk.CanSeePath(user, rel) {
-				return wk.unseenNotCommitted(err)
-			}
-			return writeFailed(fmt.Sprintf("nothing was changed: %s's draft of %s couldn't be committed first", author, slug), err)
+	author := wk.DraftAuthor(path)
+	rel, ok := wk.WikiRel(path)
+	if author == "" || author == user.Name || !ok {
+		return nil
+	}
+	if files, err := wk.gitUncommitted(rel); err != nil || len(files) == 0 {
+		return pendingUnknown(err)
+	}
+	if err := wk.GitCommit(author, pageSaved.Say(slug), path); err != nil {
+		if !wk.CanSeePath(user, rel) {
+			return wk.unseenNotCommitted(err)
 		}
+		return writeFailed(fmt.Sprintf("nothing was changed: %s's draft of %s couldn't be committed first", author, slug), err)
 	}
 	return nil
 }
@@ -78,6 +84,21 @@ func (wk *Wiki) commitOthersDraft(user Asker, slug, path string) error {
 func (wk *Wiki) unseenNotCommitted(err error) error {
 	Logf("committing another's uncommitted text first: %v", err)
 	return writeFailed("nothing was changed: what another user left uncommitted on a page whose links it would re-point couldn't be committed first", errors.New("see Zonewiki's log"))
+}
+
+// othersDrafts: the files (from the wiki's folder, sorted) of the drafts
+// Zonewiki knows of other users than user, those the function in takes.
+func (wk *Wiki) othersDrafts(user Asker, in func(rel string) bool) []string {
+	wk.draftsMu.Lock()
+	defer wk.draftsMu.Unlock()
+	var rels []string
+	for rel, author := range wk.drafts {
+		if author != user.Name && in(rel) {
+			rels = append(rels, rel)
+		}
+	}
+	slices.Sort(rels)
+	return rels
 }
 
 // CommitOthersDrafts: commitOthersDraft for every page in (a file's path
@@ -94,16 +115,7 @@ func (wk *Wiki) CommitOthersDrafts(user Asker, in func(rel string) bool) error {
 	if in == nil {
 		in = func(string) bool { return true }
 	}
-	wk.draftsMu.Lock()
-	var rels []string
-	for rel, author := range wk.drafts {
-		if author != user.Name && in(rel) {
-			rels = append(rels, rel)
-		}
-	}
-	wk.draftsMu.Unlock()
-	slices.Sort(rels)
-	for _, rel := range rels {
+	for _, rel := range wk.othersDrafts(user, in) {
 		if err := wk.commitOthersDraft(user, strings.TrimSuffix(rel, ".md"), filepath.Join(wk.Cfg.Data, filepath.FromSlash(rel))); err != nil {
 			return err
 		}
@@ -115,7 +127,11 @@ func (wk *Wiki) CommitOthersDrafts(user Asker, in func(rel string) bool) error {
 	// the group would commit there is committed first, as Zonewiki's (one commit
 	// per group), so no one's commit carries text they don't see.
 	byOwner, byGroup := map[string][]string{}, map[string][]string{}
-	for _, f := range wk.GitUncommittedFiles(SpacesFolder()) {
+	files, err := wk.gitUncommitted(SpacesFolder())
+	if err != nil {
+		return pendingUnknown(err)
+	}
+	for _, f := range files {
 		if !in(f.Filepath) {
 			continue
 		}
