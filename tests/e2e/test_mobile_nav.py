@@ -879,7 +879,7 @@ def test_three_lines_open_the_menu_on_a_phone_without_users(new_page, wiki):
 
 def test_the_user_button_opens_the_account_menu_on_a_phone(new_page, wiki, monkeypatch):
     """On a phone the account menu is behind the round user button, as on
-    desktop: who is signed in, Settings (its Groups tab also for who is in
+    desktop: who is signed in, Settings (its Spaces tab also for who is in
     none: that is where one is made), Admin for an admin, Help and Sign
     out."""
     monkeypatch.setattr(settings, "USERS", {"alice": ("pw", ""), "bob": ("bob-pw", "")})
@@ -892,7 +892,7 @@ def test_the_user_button_opens_the_account_menu_on_a_phone(new_page, wiki, monke
     phone.request.post("/logout")
     phone.request.post("/login", form={"username": "alice", "password": "pw"})   # an admin
     phone.goto("/page/index")
-    expect(phone.locator('.action-buttons [data-module="spaces"]')).to_have_count(0)   # in no group: no tab
+    expect(phone.locator('.action-buttons [data-module="spaces"]')).to_have_count(0)   # in no space: no tab
     expect(phone.get_by_role("link", name="Admin")).to_be_hidden()                    # nothing of it in the page's top
     btn = phone.locator(".top-user")
     btn.tap()
