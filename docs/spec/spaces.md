@@ -92,7 +92,7 @@ A main space without `everyone` shows a visitor nothing but the sign-in page.
 
 ### Making a space
 
-On **Spaces** (`/spaces`: a tab of the user menu's **Settings** beside **Groups**; **All your spaces** in the space switcher) whoever may write makes a space: a name, a title if it should read otherwise, and who else is in it, each with its role chosen as under Manage….
+On **Spaces** (`/spaces`: a tab of the user menu's **Settings** beside **Groups**; **All your spaces** in the **Spaces** pill's menu) whoever may write makes a space: a name, a title if it should read otherwise, and who else is in it, each with its role chosen as under Manage….
 They own it.
 **Make the space** goes to its home, `spaces/<name>/index`, which asks what the space is for.
 The name is the space's address for good (A space's name, below); what people call it is its title, which its owners change.
@@ -138,7 +138,7 @@ So a space for a topic can be found before a second one is made.
 **Archive** under Manage… is for a space that has done its work and should be kept:
 nobody changes its pages, uploads, lists or tasks any more, and nothing moves in or out,
 its pages and lists stay readable and searchable for its members,
-and it leaves the space switcher for **Archived** on **Spaces**.
+and it leaves the **Spaces** pill for **Archived** on **Spaces**.
 Its owners still change its member list and title, and bring it back (**Unarchive**).
 
 ### A space ended
@@ -175,10 +175,11 @@ A removed user's personal space is no one's; an admin deletes it from **Users**,
 It is a space like the others, with a member list and a title, but that its folder is the wiki's top and it can't be ended.
 Its list is `everyone:writes, admins:owns` when the wiki is made, and is its owners' to change from then on.
 Changing `everyone` to fewer people asks first and says how many pages and how many people it takes them from; lowering it to `everyone:reads` asks too, as any role lowered (Managing a space).
-**With no entry but its owners' it is theirs alone; with none that reads or writes it is off for everyone else:** the space switcher then starts at your personal space or the space you used last, and search and the folder view leave it out.
+**With no entry but its owners' it is theirs alone; with none that reads or writes it is off for everyone else:** whoever isn't in it still has the **Wiki** pill, but `/`, where it leads, sends them to their personal space's home, `/private`; a viewer, who has none, finds the wiki's home page missing.
+Nothing else changes for them: search and the folder view leave the main space out.
 The wiki's guide is not part of it (Guides in a space, below).
 
-### The mark and the space switcher
+### The mark and the Spaces pill
 
 A page shows beside its title who sees it: 🔒 in your personal space, **👥 title** in a made space, and in the main space **👥 Wiki** (its title) while `everyone` isn't in it, none while it is.
 A made space is named by its title, its name where it has none.
@@ -189,9 +190,10 @@ A member list that can't be read takes in no one, and the mark says so ("nobody 
 The breadcrumb starts with **👥 title** in a space you are in and **🔒 Private** in yours, each leading to its home; in the main space it starts with the folders, as without spaces.
 The search modal's page list carries a made space's title with each of its pages (`space` in `/api/pages-list`), which the 👥's tooltip there names.
 How it works: `PageMark`, `placeMark` and `PlaceCrumb` in `go/internal/wiki/placewords.go`.
-The space switcher lists your spaces by title, the main and the personal one first, and searches them by name and title once there are more than fit; archived spaces are on **Spaces** only.
+The main space and your personal one are pills of their own in the module switcher, **Wiki** and **Private**; the made spaces you are in are the **Spaces** pill between them.
+With one space the pill is named by its title and goes to its home; with several it opens a menu of them by title, with a find field once there are more than ten; archived spaces are on **Spaces** only (The Spaces pill in `docs/spec/navigation.md`).
 A page you read alone has no Edit, Rename…, Delete… or Commit, and once, below its title, a line says why: "You can read Recipes but not change it: you read it alone. Ask one of its owners."; not to a viewer or a visitor, whose account changes nothing anywhere.
-The screens offer a reader only what they may do, and the server refuses the rest anyway: a task they read alone opens with nothing to change, follow or comment on, and **New list…**, Import, Share… and Make shared… offer only the spaces you write in, while the space switcher and search's Where list the spaces you only read too.
+The screens offer a reader only what they may do, and the server refuses the rest anyway: a task they read alone opens with nothing to change, follow or comment on, and **New list…**, Import, Share… and Make shared… offer only the spaces you write in, while the **Spaces** pill and search's Where list the spaces you only read too.
 
 ## Moving a page to another space
 
@@ -405,7 +407,7 @@ members = @family:writes, bob:reads, anna:owns
 |-----|------|--------|---------|
 | `members` | Who is in it and as what | users, `@groups`, `everyone` and `admins`, each with `:reads`, `:writes` or `:owns` (`:writes` when left out; `everyone` never `:owns`) | none: no one's |
 | `title` | What it is called on the screen | a line | its name; the main space's: Wiki |
-| `archived` | Nobody writes in it; it is out of the space switcher (A space archived) | `yes`/`no` | no |
+| `archived` | Nobody writes in it; it is out of the **Spaces** pill (A space archived) | `yes`/`no` | no |
 | `listed` | Its name, title and owners are shown to every user (A listed space) | `yes`/`no` | no |
 | `ended` | It is ended: closed to every change, read by its members (A space ended) | `yes`/`no` | no |
 
@@ -462,7 +464,7 @@ A refusal reads the same for a space that isn't there, one the asker isn't in, a
 The lists are read into lookups when they change, not per request: each user's groups with the groups those are part of, each group's people, each space's people with their roles, and each user's spaces.
 A request asks them; nothing walks the users, the groups or the spaces to answer who sees a page.
 `everyone` and `admins` stay words in them: no list is spread out to its people.
-The spaces an asker is in are worked out once per request and shared by the space switcher, search's view and the task store.
+The spaces an asker is in are worked out once per request and shared by the **Spaces** pill, search's view and the task store.
 
 | Part | What it costs follows |
 |------|------------------------|
