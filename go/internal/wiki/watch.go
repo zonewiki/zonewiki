@@ -115,7 +115,7 @@ func (wk *Wiki) loadWatches() {
 		return
 	}
 	wk.watchStore.dir, wk.watchStore.by, wk.watchStore.follows = dir, map[string]*Watched{}, nil
-	wk.watchStore.unread = map[string]bool{}
+	wk.watchStore.unread = map[string]time.Time{}
 	entries, _ := os.ReadDir(dir)
 	for _, e := range entries {
 		user, isJSON := strings.CutSuffix(e.Name(), ".json")
@@ -144,10 +144,27 @@ func readWatched(path string) (*Watched, error) {
 // watchUnread: user's file was there and couldn't be read (err), which no
 // write goes over; logged once while it stays so (watchStore locked).
 func (wk *Wiki) watchUnread(user string, err error) {
-	if !wk.watchStore.unread[user] {
+	if _, was := wk.watchStore.unread[user]; !was {
 		Logf("watching: what %s watches can't be read, and isn't written over until it can: %v", user, err)
 	}
-	wk.watchStore.unread[user] = true
+	wk.watchStore.unread[user] = wk.Now()
+}
+
+// rereadWatched: user's file at path read again, one that wasn't loaded
+// or didn't read (watchStore locked): taken if it reads, none if it isn't
+// there; ok false while it can't be read.
+func (wk *Wiki) rereadWatched(user, path string) (w *Watched, ok bool) {
+	w, err := readWatched(path)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		wk.watchUnread(user, err)
+		return nil, false
+	}
+	delete(wk.watchStore.unread, user)
+	if !w.Empty() {
+		wk.watchStore.by[user] = w
+	}
+	wk.watchStore.follows = nil
+	return w, true
 }
 
 // Empty: the file holds nothing: no watch, no mail turned on, no mention.
@@ -172,11 +189,15 @@ func (w Watched) clone() Watched {
 }
 
 // WatchesOf: what user watches (a copy); nothing for one who watches
-// nothing.
+// nothing, or whose file can't be read (read again here at most once a
+// minute, so one repaired is shown without a write).
 func (wk *Wiki) WatchesOf(user string) Watched {
 	wk.watchStore.Lock()
 	defer wk.watchStore.Unlock()
 	wk.loadWatches()
+	if at, unread := wk.watchStore.unread[user]; unread && wk.Now().Sub(at) >= time.Minute {
+		wk.rereadWatched(user, wk.watchPath(user))
+	}
 	if w := wk.watchStore.by[user]; w != nil {
 		return w.clone()
 	}
@@ -210,17 +231,13 @@ func (wk *Wiki) changeWatches(user string, change func(w *Watched) bool) {
 	defer wk.watchStore.Unlock()
 	wk.loadWatches()
 	w := wk.watchStore.by[user]
-	if w == nil || wk.watchStore.unread[user] {
+	if _, unread := wk.watchStore.unread[user]; w == nil || unread {
 		// None loaded: read the file now, so that one repaired since, or
 		// kept from the load by a passing error, is taken, not written over.
-		got, err := readWatched(path)
-		if err != nil && !errors.Is(err, os.ErrNotExist) {
-			wk.watchUnread(user, err)
+		var ok bool
+		if w, ok = wk.rereadWatched(user, path); !ok {
 			return
 		}
-		delete(wk.watchStore.unread, user)
-		w = got
-		wk.watchStore.follows = nil
 	}
 	if w.Watch == nil { // a file with a mail turned on or a mention alone
 		w.Watch = map[string]int64{}
