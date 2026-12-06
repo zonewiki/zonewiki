@@ -1428,7 +1428,7 @@ a wikilink to one renders as its words without a link.
 
 **History and commits**: a page's history, its versions and diffs leave out versions from when the page was another user's private page, before a rename (`PageLog`, `CanSeeInHistory` on the version's path).
 The uncommitted list shows, and Commit all commits, only files you may see (`visibleUncommitted`): another user's draft stays uncommitted until they commit it.
-A commit puts a page's text in the history under a name, so it is a write: a page you may not write (a guide, for an editor) is not yours to commit (`mayCommit`): Commit answers 403 with why, and Commit all leaves it.
+A commit puts a page's text in the history under a name, so it is a write: a page you may not write (a guide, for an editor), or any other file of a space you read alone (an upload, a task's file), is not yours to commit (`mayCommit`): Commit answers 403 with why, and Commit all leaves it.
 
 ### History from before spaces/
 

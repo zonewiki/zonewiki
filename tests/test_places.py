@@ -795,6 +795,26 @@ def test_the_space_is_its_readers_to_read(client, git_wiki_dir, monkeypatch):
     assert (wiki / f"{G.DIARY}.md").read_text() == "# Carol\n\nCarol again\n", said
 
 
+def test_who_reads_a_space_commits_none_of_its_files(client, git_wiki_dir, monkeypatch):
+    """An upload and a task file put into the space by hand, uncommitted:
+    rita, who reads it, sees them among the uncommitted files and commits
+    neither, alone or with Commit all; carol, who writes there through a
+    group, commits them."""
+    wiki = READER_PLACE.wiki(git_wiki_dir, monkeypatch)
+    for rel in ("spaces/dev/_assets/drawn.png", "spaces/dev/_tasks/notes.txt"):
+        (wiki / rel).parent.mkdir(parents=True, exist_ok=True)
+        (wiki / rel).write_bytes(b"put by hand")
+    sign_in(client, READER_PLACE, "rita")
+    head = git(wiki, "rev-parse", "HEAD")
+    resp = client.post("/api/commit-file", json={"filepath": "spaces/dev/_assets/drawn.png"}, headers=HOST)
+    assert resp.status_code == 403, resp.data.decode()
+    assert client.post("/api/commit-all", headers=HOST).get_json()["files"] == []
+    assert git(wiki, "rev-parse", "HEAD") == head
+    sign_in(client, READER_PLACE, "carol")
+    assert client.post("/api/commit-file", json={"filepath": "spaces/dev/_assets/drawn.png"}, headers=HOST).status_code == 200
+    assert client.post("/api/commit-all", headers=HOST).get_json()["files"] == ["spaces/dev/_tasks/notes.txt"]
+
+
 def test_the_probes_are_aimed_at_the_group():
     """A group's probes are made from the tables above: they still aim at something."""
     reads, writes, mcp_reads, mcp_writes = GROUPS_PLACE.reads, GROUPS_PLACE.writes, GROUPS_PLACE.mcp_reads, GROUPS_PLACE.mcp_writes

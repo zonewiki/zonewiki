@@ -432,11 +432,14 @@ func (sv *Server) visibleUncommitted(rq *wiki.Req, files []wiki.UncommittedFile)
 
 // mayCommit: user may commit the uncommitted file f: a page they may write
 // (a commit puts its text in the history under a name, so it is a write:
-// not a guide's by an editor, CanWrite), any other file they see (uploads,
-// task files: CanSeePath, which visibleUncommitted asked).
+// not a guide's by an editor, CanWrite), any other file (uploads, task
+// files) one of a place they write (Writes): who sees it there
+// (visibleUncommitted) may read it alone.
 func (sv *Server) mayCommit(user asker.Asker, f wiki.UncommittedFile) bool {
-	slug, page := strings.CutSuffix(f.Filepath, ".md")
-	return !page || sv.wk.SafePath(slug) == "" || sv.wk.CanWrite(user, slug)
+	if slug, page := strings.CutSuffix(f.Filepath, ".md"); page && sv.wk.SafePath(slug) != "" {
+		return sv.wk.CanWrite(user, slug)
+	}
+	return sv.wk.PlaceOf(f.Filepath).Writes(sv.wk, user)
 }
 
 // apiCommitAll commits every uncommitted file the user may see and, a page,
