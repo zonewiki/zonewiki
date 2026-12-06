@@ -736,27 +736,3 @@ func (wk *Wiki) movedOutRenamed(owner Owner, old, name string) (*movedOut, error
 	}
 	return m, nil
 }
-
-// MovedOutShown: the address (where there is no page) of the list ref,
-// read on page ("": none, a plain name is the main space's), where its
-// Moved out has an entry: what the Tasks page and an embed show a Moved
-// out section for; "" where it has none, or user doesn't see the space
-// (MovedOut's rule), and without users, where nothing moves.
-func (wk *Wiki) MovedOutShown(user Asker, ref, page string) string {
-	if wk.Settings().Users == nil || ref == "" {
-		return ""
-	}
-	if page != "" && !IsInbox(ref, wk.TaskLists(user)) {
-		ref = ListRefIn(ref, wk.listsHome(page))
-	}
-	owner, name, err := wk.movedOutAt(user, ref)
-	if err != nil {
-		return ""
-	}
-	// What the file lists, kept while it is that file: a view of a list
-	// costs a look at it, not a parse (movedOutLists).
-	if lists, err := wk.movedOutLists(owner); err != nil || lists[name] == 0 {
-		return ""
-	}
-	return ref
-}

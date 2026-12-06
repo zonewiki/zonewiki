@@ -25,47 +25,43 @@ func fillMovedOut(t *testing.T, wk *Wiki, owner Owner, list string, n int) {
 	}
 }
 
-// A view of a list asks whether its space's Moved out lists anything of it
-// at the cost of a look at the file, not a parse: what it lists is kept
-// once read, and set by every write of it, so a view right after a remove
-// is right without a parse; a hand edit is seen by the file's size and
-// time.
-func TestAViewOfAListParsesMovedOutOnce(t *testing.T) {
+// A move's check of whether the space it leaves has room in its Moved out
+// (mayKeepMovedOut) costs a look at the file, not a parse: what it lists
+// is kept once read, and set by every write of it, so a check right after
+// a move is right without a parse; a hand edit is seen by the file's size
+// and time.
+func TestAMovesCheckParsesMovedOutOnce(t *testing.T) {
 	t.Parallel()
 	wk := taskMoveWiki(t)
 	a := newTestTask(t, wk, "alice", "Sow", false, "list", "board")
 	moveWithYes(t, wk, "alice", a.ID, "garden/beds")
 	fillMovedOut(t, wk, taskmodel.SharedOwner, "board", 200)
-	b := newTestTask(t, wk, "alice", "Reap", false, "list", "later")
-	moveWithYes(t, wk, "alice", b.ID, "garden/beds")
-	alice := AsUser("alice")
-	if wk.MovedOutShown(alice, "board", "") != "board" || wk.MovedOutShown(alice, "later", "") != "later" {
-		t.Fatal("not shown")
+	if err := wk.mayKeepMovedOut(taskmodel.SharedOwner); err != nil {
+		t.Fatal(err)
 	}
 	before := wk.movedOutParses.Load()
 	for range 3 {
-		if wk.MovedOutShown(alice, "board", "") != "board" || wk.MovedOutShown(alice, "later", "") != "later" || wk.MovedOutShown(alice, "devboard", "") != "" {
-			t.Fatal("shown otherwise the second time")
+		if err := wk.mayKeepMovedOut(taskmodel.SharedOwner); err != nil {
+			t.Fatal(err)
 		}
 	}
 	if n := wk.movedOutParses.Load() - before; n != 0 {
-		t.Errorf("a view parsed Moved out %d times again", n)
+		t.Errorf("a check parsed Moved out %d times again", n)
 	}
-	if err := wk.RemoveMovedOut(alice, "later", onlyEntry(t, wk, "alice", "later").ID, ""); err != nil {
-		t.Fatal(err)
-	}
+	b := newTestTask(t, wk, "alice", "Reap", false, "list", "later")
+	moveWithYes(t, wk, "alice", b.ID, "garden/beds")
 	before = wk.movedOutParses.Load()
-	if wk.MovedOutShown(alice, "later", "") != "" || wk.MovedOutShown(alice, "board", "") != "board" {
-		t.Error("after the remove")
+	if err := wk.mayKeepMovedOut(taskmodel.SharedOwner); err != nil {
+		t.Fatal(err)
 	}
 	if n := wk.movedOutParses.Load() - before; n != 0 {
-		t.Errorf("a view after the remove parsed Moved out %d times", n)
+		t.Errorf("a check after a move parsed Moved out %d times", n)
 	}
-	// By hand: the file emptied of its entries.
-	if err := os.WriteFile(wk.movedOutPath(taskmodel.SharedOwner), []byte(`{"entries": []}`), 0o644); err != nil {
+	// By hand: the file made unreadable.
+	if err := os.WriteFile(wk.movedOutPath(taskmodel.SharedOwner), []byte(`{not json`), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if wk.MovedOutShown(alice, "board", "") != "" {
+	if err := wk.mayKeepMovedOut(taskmodel.SharedOwner); err == nil {
 		t.Error("a hand edit isn't seen")
 	}
 }

@@ -167,8 +167,6 @@ def test_where_it_went_is_named_only_to_who_sees_that_space(client, garden):
     entry, = moved_out(client, "garden/seeds")
     assert entry["line"] == say.moved_out_of("carol", say.quoted("Sow the beans")) and "to" not in entry
     assert "attic" not in str(entry) and "trunk" not in str(entry)
-    page = client.get("/tasks", query_string={"list": "garden/seeds"}, headers=HOST).get_data(as_text=True)
-    assert 'data-moved-out="garden/seeds"' in page and "attic" not in page
 
 
 def test_an_assistant_lists_and_restores_it(client, garden):

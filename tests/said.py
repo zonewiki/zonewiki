@@ -311,16 +311,6 @@ def moved_out_of(who, what):
     return f"{who} moved {what} out of this space"
 
 
-def moved_out_count(count):
-    """Moved out's heading under a list (movedout.js)."""
-    return f"Moved out ({count})"
-
-
-def remove_all_moved_out(count):
-    """The start of what Remove all asks (movedout.js)."""
-    return f"Remove the {count} entries of this space's Moved out you may remove, under every list"
-
-
 # ── Zonewiki's commit words ────────────────────────────────────────────
 
 CHANGE_TASKS = "Change tasks"                     # a commit's tasks' files (partSaid)

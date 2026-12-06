@@ -23,7 +23,6 @@ import './js/rolepick.js';    // a space's member list: each entry with its role
 import './js/copyline.js';    // lines to copy: their Copy buttons
 import './js/assistant.js';   // Connect an assistant: a connection's Change… in a dialog, the password only to give more
 import './tasks.js';           // tasks apps on the page
-import './js/movedout.js';    // a list's Moved out: what left it for another space, restored from there
 
 // Every module above has wired up what it found on the page: from here on
 // a click or a key does what the code says, not what the plain HTML would

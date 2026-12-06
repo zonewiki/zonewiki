@@ -54,7 +54,6 @@ type tasksEmbedView struct {
 	Menu          bool             // the ⋯ menu: Export tasks for whoever sees them, the rest as Writes and Settings say
 	Writes        bool             // the user may write tasks here (data-writes): the menu's Import tasks…, Updates' Mark all read
 	Data          template.HTML    // the page's data block of tasks (tasksInitial), as the first list's first child; "" none
-	MovedOut      string           // the list shown (or the Inbox), by its address, where its Moved out has entries the user sees (js/movedout.js); "" none
 }
 
 // embedSettingsAt: where a task app's settings are written, for its
@@ -156,7 +155,6 @@ func (sv *Server) buildTasksEmbed(rq *wiki.Req, params wiki.TasksParams, instanc
 		Unfollowed:    strings.Join(sv.wk.WatchesOf(user.Name).Unfollowed, ","),
 		InboxPrivate:  !sv.wk.InboxOwner(user).Shared(),
 		Data:          template.HTML(data),
-		MovedOut:      sv.embedMovedOut(rq, headless, list, shown, wiki.IsInbox(scope, lists)),
 		// The ⋯ menu where there are settings, or where the tasks are shown
 		// for themselves: on /tasks, or an embed on its page's own view, not
 		// in a preview or an old version (page "": params of a page's text).
@@ -355,27 +353,12 @@ func (sv *Server) noListHTML(rq *wiki.Req, ref, page string, instance int) strin
 		if name, private, space, ok := sv.wk.NewListAt(rq.Who(), ref, page); ok {
 			data["Create"], data["Name"], data["Private"], data["Group"] = true, name, private, space
 		}
-		data["MovedOut"] = sv.wk.MovedOutShown(rq.Who(), ref, page)
 	}
 	var b bytes.Buffer
 	if err := partials.ExecuteTemplate(&b, "tasks_no_list", data); err != nil {
 		wiki.Logf("task list embed: %v", err)
 	}
 	return b.String()
-}
-
-// embedMovedOut: the address of the list a task app shows (list, where
-// shown; the Inbox, where inbox) when its Moved out has entries the user
-// sees (MovedOutShown), for its section; "" for none, a hidden app's and
-// in sharing mode.
-func (sv *Server) embedMovedOut(rq *wiki.Req, headless bool, list wiki.ListInfo, shown, inbox bool) string {
-	switch {
-	case headless || rq == nil || rq.Sharing || !shown && !inbox:
-		return ""
-	case shown:
-		return sv.wk.MovedOutShown(rq.Who(), list.Ref, "")
-	}
-	return sv.wk.MovedOutShown(rq.Who(), wiki.InboxRef, "")
 }
 
 // seesShared: user sees the shared lists and their registry, kept in the

@@ -371,29 +371,3 @@ def test_the_edit_dialogs_undo_of_a_move_asks_too(bob, wiki):
             break
         bob.wait_for_timeout(100)
     assert where() == "todo"
-
-
-def test_moved_out_shows_and_restores_a_task_as_text(bob, wiki):
-    """A task moved to another space is kept under Moved out of the list it
-    left: its title (with < " and &) and the space's line are text; Restore
-    brings it back as a task of its own beside the one that moved."""
-    assert bob.request.post("/spaces/recipes/title", form={"title": MARKUP}).ok
-    new_list(bob, "todo", "")
-    new_list(bob, "todo", "group:recipes")
-    title = 'Stew <img id="x" src=x onerror="document.title=1">&amp;'
-    tid = new_task(bob, title, "todo")["id"]
-    asked = bob.request.put(f"/api/tasks/{tid}", data={"list": "recipes/todo"})
-    assert asked.status == 409
-    assert bob.request.put(f"/api/tasks/{tid}", data={"list": "recipes/todo", "confirm": asked.json()["confirm"]}).ok
-    bob.goto("/tasks?list=todo&view=open")
-    section = bob.locator(".tasks-moved-out")
-    expect(section.locator("summary")).to_have_text(say.moved_out_count(1))
-    section.locator("summary").click()
-    expect(section.locator(".tasks-moved-out-line")).to_have_text(say.moved_to("bob", say.quoted(title), "recipes/todo"))
-    assert bob.locator("#x").count() == 0
-    section.get_by_role("button", name="Restore").click()
-    expect(card(bob, title)).to_be_visible()
-    expect(section).to_be_hidden()
-    assert bob.locator("#x").count() == 0
-    lists = sorted(t["list"] for t in bob.request.get("/api/tasks").json() if t["title"] == title)
-    assert lists == ["recipes/todo", "todo"]

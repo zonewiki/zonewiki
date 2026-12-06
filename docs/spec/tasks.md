@@ -1726,7 +1726,6 @@ Before that, the move dialog's row says "more people will see it" or "fewer peop
 
 **The list a task left keeps it under Moved out**, as the space a page left keeps it in Deleted Pages: the task as it was stored before the write that moved it (title, notes, fields, tags, comments, history, and the names of its files, whose bytes the space's history holds), for that space's members, whatever happens to the task where it went (changed, commented, deleted for good there, the space ended).
 What rode along in the moving write (a new title from the edit dialog's Save, Delete…'s "close as won't do") went with the task and isn't in the entry.
-Under a list (and the Inbox) with such entries a folded **Moved out (N)** section lists them beside Closed, and the line "There is no list …" of a list that isn't there any more lists those of its name (`js/movedout.js`, every word as text).
 Each says who moved what, in Zonewiki's words: "bob moved “Sow” to #garden/beds" to who sees the space it went to, "bob moved “Sow” out of this space" to anyone else; nothing of that space, its name neither, reaches who doesn't see it.
 
 **Restore** is for anyone who writes in the space: the task comes back into the list as **a task of its own**, the one that moved staying where it went, and the two go on apart.
