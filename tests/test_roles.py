@@ -664,3 +664,22 @@ class TestGuidesAreAnAdmins:
     def test_without_users_the_guides_are_the_wikis(self, client, git_wiki_dir):
         (git_wiki_dir / "wiki-guide.md").write_text("# Guide\n")
         assert client.post("/api/save/wiki-guide", data={"content": "# Guide\n\nnew\n"}, headers=HOST).status_code == 200
+
+
+@pytest.mark.parametrize("member", ["reads"], indirect=True)
+def test_who_reads_the_main_space_marks_a_task_seen_in_her_own_file(client, member):
+    """carol follows team, which she reads alone; alice adds a task to it,
+    news for carol. Opening it (markSeen: PUT seen) is hers to do: her look
+    is kept in her own file (.zone/seen/carol.json), the news is gone, and
+    no file of the space changes nor is anything committed."""
+    wiki = member
+    assert client.post("/tasks/follow-list", data={"list": "team", "follow": "1"}, headers=HOST).status_code < 400
+    login(client, "alice")
+    added = client.post("/api/tasks", json={"title": "Added", "list": "team"}, headers=HOST).get_json()
+    login(client, "carol")
+    before, head = not_hers(shared_state(wiki)), git(wiki, "rev-parse", "HEAD").strip()
+    resp = client.put(f"/api/tasks/{added['id']}", json={"seen": True}, headers=HOST)
+    assert resp.status_code == 200, resp.data
+    assert added["id"] in json.loads((wiki / ".zone/seen/carol.json").read_text())
+    assert any(e["event"] == "seen" and e["by"] == "carol" for e in resp.get_json()["history"])
+    assert not_hers(shared_state(wiki)) == before and shared_commits(wiki, head) == []
