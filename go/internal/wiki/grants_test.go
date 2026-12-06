@@ -1,6 +1,9 @@
 package wiki
 
 import (
+	"os"
+	"os/exec"
+	"path/filepath"
 	"testing"
 
 	"zonewiki/internal/settingsfile"
@@ -32,6 +35,42 @@ func TestAUserRemovedWhileDownLosesTheirConnectionsAtStart(t *testing.T) {
 	wk.StartFromSettings(s)
 	grants, _ := wk.ReadGrants()
 	if len(grants) != 1 || grants[0].User != "bob" {
+		t.Errorf("connections left: %+v", grants)
+	}
+}
+
+// A start without the settings file of a wiki that had users is refused
+// (MissingUsers: restore it from a backup); it ends no connection before,
+// else every assistant had to connect again once the file was back.
+func TestAStartWithoutTheSettingsFileOfAWikiWithUsersEndsNoConnection(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("no git")
+	}
+	wk, path := configWiki(t, "[user alice]\npassword = "+HashPassword("alice-pw")+"\n")
+	wk.Cfg.GitEnabled = true
+	if err := wk.GitSetup(); err != nil {
+		t.Fatal(err)
+	}
+	page := filepath.Join(wk.Cfg.Data, "p.md")
+	if err := os.WriteFile(page, []byte("p\n"), 0o666); err != nil {
+		t.Fatal(err)
+	}
+	wk.GitCommit("alice", "By alice", page)
+	if _, _, err := wk.NewGrant("alice", "C", HashToken("c"), "client.example", Less{}, func(string) bool { return true }); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	s, err := LoadSettings(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wk.StartFromSettings(s)
+	if wk.MissingUsers() == nil {
+		t.Fatal("the start isn't refused")
+	}
+	if grants, _ := wk.ReadGrants(); len(grants) != 1 {
 		t.Errorf("connections left: %+v", grants)
 	}
 }
