@@ -494,7 +494,7 @@ func TestRestoreAsksOfWhomItsEndedRowShows(t *testing.T) {
 		wk.takeSpacesNow()
 		sp, _ := wk.Space("yard")
 		ask, _ := wk.restoreAsk(sp)
-		rows := wk.EndedSpaces(AsUser("alice"))
+		rows := wk.EndedSpaces(&Req{User: AsUser("alice")})
 		i := slices.IndexFunc(rows, func(r SpaceShown) bool { return r.Name == "yard" })
 		if i < 0 {
 			t.Fatalf("%s: no row under Ended", list)
@@ -1001,7 +1001,7 @@ func TestAMemberLeavesASpaceWithoutAnOwner(t *testing.T) {
 	writeSpace(t, wk, "garden", "members = bob:writes, frank:reads\n")
 	for _, who := range []string{"frank", "bob"} {
 		var shown []SpaceShown
-		for _, sp := range wk.SpacesOf(AsUser(who)) {
+		for _, sp := range wk.SpacesOf(&Req{User: AsUser(who)}) {
 			if sp.Name == "garden" {
 				shown = append(shown, sp)
 			}

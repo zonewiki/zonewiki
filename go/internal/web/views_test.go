@@ -43,6 +43,45 @@ func TestPageViewWalksOnce(t *testing.T) {
 	}
 }
 
+// The Spaces page walks the wiki's folders once and reads the spaces log
+// once, however many spaces it lists: to an admin who sees every one as to
+// a member of them all.
+func TestSpacesPageReadsOnce(t *testing.T) {
+	user := func(n, role string) string {
+		return "[user " + n + "]\npassword = " + wiki.HashPassword("p") + "\n" + role
+	}
+	wk, _ := wikitest.ConfigWiki(t, user("alice", "role = admin\n")+user("bob", ""))
+	wk.SessionKey = []byte(strings.Repeat("k", 64))
+	for _, name := range []string{"garden", "shed", "barn", "attic", "cellar"} {
+		e := []wiki.SpaceEntry{{Who: "alice", Role: wiki.SpaceOwns}, {Who: "bob", Role: wiki.SpaceWrites}}
+		if _, err := wk.MakeSpaceOnHost(name, e, false); err != nil {
+			t.Fatal(err)
+		}
+		wikitest.WritePage(t, wk, "spaces/"+name+"/notes.md")
+	}
+	srv := httptest.NewServer(web(wk).NewHandler())
+	defer srv.Close()
+	for _, who := range []string{"alice", "bob"} {
+		w := httptest.NewRecorder()
+		web(wk).setSession(w, httptest.NewRequest("GET", "/", nil), who)
+		req, _ := http.NewRequest("GET", srv.URL+"/spaces", nil)
+		req.Host = "localhost:5000" // the Host check's
+		req.AddCookie(w.Result().Cookies()[0])
+		walks, reads := wk.PageWalks.Load(), wk.SpacesLogReads.Load()
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		if resp.StatusCode != http.StatusOK {
+			t.Fatalf("%s: status %d", who, resp.StatusCode)
+		}
+		if n, m := wk.PageWalks.Load()-walks, wk.SpacesLogReads.Load()-reads; n != 1 || m != 1 {
+			t.Errorf("%s: %d walks and %d reads of the log for the Spaces page", who, n, m)
+		}
+	}
+}
+
 // A search walks the wiki's folders once, though both its indexes (pages,
 // sections) and its results' task lists list the pages: the browser's and
 // search_wiki's alike.

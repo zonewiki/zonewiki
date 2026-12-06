@@ -120,8 +120,22 @@ func (sv *Server) showSpaces(w http.ResponseWriter, r *http.Request, status int,
 	if r.URL.Path != "/spaces" || r.Method != http.MethodPost {
 		v.NewName, v.NewTitle, v.NewMembers = "", "", ""
 	}
-	mine := sv.wk.SpacesOf(user)
-	v.Spaces = sv.spaceRows(user, mine)
+	mine, ended := sv.wk.SpacesOf(rq), sv.wk.EndedSpaces(rq)
+	var others []wiki.SpaceShown
+	if admin {
+		for _, sp := range sv.wk.EverySpace(rq) {
+			if !slices.ContainsFunc(mine, func(m wiki.SpaceShown) bool { return m.Name == sp.Name }) {
+				others = append(others, sp)
+			}
+		}
+		v.NoSpace = sv.wk.FoldersNoSpace()
+	}
+	var names []string
+	for _, sp := range slices.Concat(mine, others, ended) {
+		names = append(names, sp.Name)
+	}
+	changes := sv.wk.SpacesChanges(user, names...)
+	v.Spaces = spaceRows(mine, changes)
 	// Where an ended space's pages may go: the made spaces the user writes
 	// in, then the main space where they write in it; never the space
 	// itself.
@@ -137,26 +151,18 @@ func (sv *Server) showSpaces(w http.ResponseWriter, r *http.Request, status int,
 	for i := range v.Spaces {
 		v.Spaces[i].EndTargets = slices.DeleteFunc(slices.Clone(targets), func(t target) bool { return t.Name == v.Spaces[i].Name })
 	}
-	if admin {
-		var others []wiki.SpaceShown
-		for _, sp := range sv.wk.EverySpace(user) {
-			if !slices.ContainsFunc(mine, func(m wiki.SpaceShown) bool { return m.Name == sp.Name }) {
-				others = append(others, sp)
-			}
-		}
-		v.Others, v.NoSpace = sv.spaceRows(user, others), sv.wk.FoldersNoSpace()
-	}
-	v.Ended = sv.spaceRows(user, sv.wk.EndedSpaces(user))
+	v.Others, v.Ended = spaceRows(others, changes), spaceRows(ended, changes)
 	sv.page(w, rq, status, "spaces.html", "Spaces", shell{settings: "spaces"}, v)
 }
 
-// spaceRows: the spaces as /spaces lists them to user.
-func (sv *Server) spaceRows(user wiki.Asker, spaces []wiki.SpaceShown) []spaceRow {
+// spaceRows: the spaces as /spaces lists them, each with its changes from
+// changes (SpacesChanges, asked for the user they are shown to).
+func spaceRows(spaces []wiki.SpaceShown, changes map[string][]wiki.SpaceChange) []spaceRow {
 	var out []spaceRow
 	for _, sp := range spaces {
-		changes := sv.wk.SpaceChanges(user, sp.Name)
+		got := changes[sp.Name]
 		out = append(out, spaceRow{SpaceShown: sp, Folder: wiki.SpaceFolder(sp.Name), MembersText: wiki.SpaceEntriesText(sp.Entries),
-			Counted: len(sp.People) > namedMost, Changes: changes, SeesChanges: changes != nil})
+			Counted: len(sp.People) > namedMost, Changes: got, SeesChanges: got != nil})
 	}
 	return out
 }

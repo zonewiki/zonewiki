@@ -39,12 +39,12 @@ type SpaceShown struct {
 	Restores bool
 }
 
-// SpacesOf: the spaces user is in, as the Spaces page shows them: the
-// main space first, where they are in it, then the made ones
+// SpacesOf: the spaces rq's user is in, as the Spaces page shows them:
+// the main space first, where they are in it, then the made ones
 // (SpacePlaces), A–Z by name.
-func (wk *Wiki) SpacesOf(user Asker) []SpaceShown {
+func (wk *Wiki) SpacesOf(rq *Req) []SpaceShown {
 	var out []SpaceShown
-	pages, named := wk.spacePages(), entryNames(wk.Settings())
+	user, pages, named := rq.User, wk.spacePages(rq), entryNames(wk.Settings())
 	if Everyone().Sees(wk, user) {
 		if sp, ok := wk.spaceShown(user, mainSpaceFile, pages, named); ok {
 			out = append(out, sp)
@@ -59,19 +59,20 @@ func (wk *Wiki) SpacesOf(user Asker) []SpaceShown {
 }
 
 // EverySpace: every space there is a file of, the main one first, but the
-// ended ones (EndedSpaces), as the Spaces page shows them to user, an
+// ended ones (EndedSpaces), as the Spaces page shows them to rq's user, an
 // admin; nil for anyone else.
-func (wk *Wiki) EverySpace(user Asker) []SpaceShown { return wk.adminsSpaces(user, false) }
+func (wk *Wiki) EverySpace(rq *Req) []SpaceShown { return wk.adminsSpaces(rq, false) }
 
 // EndedSpaces: the ended spaces, as Ended on the Spaces page shows them to
-// user: those they are in (EndedPlaces), to an admin every one, A–Z by
-// name.
-func (wk *Wiki) EndedSpaces(user Asker) []SpaceShown {
+// rq's user: those they are in (EndedPlaces), to an admin every one, A–Z
+// by name.
+func (wk *Wiki) EndedSpaces(rq *Req) []SpaceShown {
+	user := rq.User
 	if wk.Settings().IsAdmin(user.Name) {
-		return wk.adminsSpaces(user, true)
+		return wk.adminsSpaces(rq, true)
 	}
 	var out []SpaceShown
-	pages, named := wk.spacePages(), entryNames(wk.Settings())
+	pages, named := wk.spacePages(rq), entryNames(wk.Settings())
 	for _, p := range wk.EndedPlaces(user) {
 		if sp, ok := wk.spaceShown(user, path.Base(p.Folder()), pages, named); ok {
 			out = append(out, sp)
@@ -81,14 +82,15 @@ func (wk *Wiki) EndedSpaces(user Asker) []SpaceShown {
 }
 
 // adminsSpaces: every space there is a file of that is ended, or every
-// other one (the main one first), as the Spaces page shows them to user,
-// an admin; nil for anyone else.
-func (wk *Wiki) adminsSpaces(user Asker, ended bool) []SpaceShown {
+// other one (the main one first), as the Spaces page shows them to rq's
+// user, an admin; nil for anyone else.
+func (wk *Wiki) adminsSpaces(rq *Req, ended bool) []SpaceShown {
+	user := rq.User
 	if !wk.Settings().IsAdmin(user.Name) {
 		return nil
 	}
 	var out []SpaceShown
-	pages, named := wk.spacePages(), entryNames(wk.Settings())
+	pages, named := wk.spacePages(rq), entryNames(wk.Settings())
 	for _, name := range append([]string{mainSpaceFile}, wk.SpaceNames()...) {
 		if sp, ok := wk.spaceShown(user, name, pages, named); ok && sp.Ended == ended {
 			out = append(out, sp)
@@ -128,10 +130,11 @@ func (wk *Wiki) spaceShown(user Asker, name string, pages map[string]int, named 
 }
 
 // spacePages: how many pages each space holds, by its name: a made
-// space's folder, the main space (main) the pages outside spaces/.
-func (wk *Wiki) spacePages() map[string]int {
+// space's folder, the main space (main) the pages outside spaces/; from
+// rq's list of the pages (PageFiles), walked once for the request.
+func (wk *Wiki) spacePages(rq *Req) map[string]int {
 	out := map[string]int{}
-	for _, p := range wk.SortedPages() {
+	for _, p := range rq.PageFiles(wk) {
 		switch {
 		case InSpaceFolder(p.Slug) && !InUserFolder(p.Slug):
 			_, rest, _ := strings.Cut(p.Slug, "/")
@@ -209,40 +212,60 @@ type SpaceChange struct {
 const spaceChangesShown = 20
 
 // SpaceChanges: the latest changes to the space name's member list and
-// title (spaceChangesShown), newest first, for user, who is in it or
-// manages it (ManagesSpace): so an admin who lets themselves in, and out
-// again, is seen to by its members. nil for anyone else, and for an ended
-// space, which is no one's. A log that can't be read lists none: the
-// list itself is what holds.
+// title, as SpacesChanges lists them.
 func (wk *Wiki) SpaceChanges(user Asker, name string) []SpaceChange {
-	p, ok := managedPlace(name)
-	sp, there := wk.spaceOf(name)
-	if !ok || !there || sp.Ended || !p.Sees(wk, user) && !wk.ManagesSpace(user, name) {
-		return nil
+	return wk.SpacesChanges(user, name)[name]
+}
+
+// SpacesChanges: by name, for each of the spaces names, the latest changes
+// to its member list and title (spaceChangesShown), newest first, the log
+// read once for all of them; for user, who is in it or manages it
+// (ManagesSpace): so an admin who lets themselves in, and out again, is
+// seen to by its members. No key (nil) for a space anyone else asks of,
+// nor for an ended space, which is no one's, and a line of such a space is
+// passed over. A log that can't be read lists none: the list itself is
+// what holds.
+func (wk *Wiki) SpacesChanges(user Asker, names ...string) map[string][]SpaceChange {
+	out := map[string][]SpaceChange{}
+	for _, name := range names {
+		p, ok := managedPlace(name)
+		sp, there := wk.spaceOf(name)
+		if ok && there && !sp.Ended && (p.Sees(wk, user) || wk.ManagesSpace(user, name)) {
+			out[name] = []SpaceChange{}
+		}
 	}
+	if len(out) == 0 {
+		return out
+	}
+	wk.SpacesLogReads.Add(1)
 	f, err := os.Open(wk.StatePath(spacesLogName))
 	if err != nil {
-		return []SpaceChange{}
+		return out
 	}
 	defer f.Close()
-	out := []SpaceChange{}
 	sc := bufio.NewScanner(f)
 	sc.Buffer(nil, 1<<20)
 	for sc.Scan() {
 		var l spaceLogLine
-		if json.Unmarshal(sc.Bytes(), &l) != nil || l.Space != name || l.Ended || l.Restored {
+		if json.Unmarshal(sc.Bytes(), &l) != nil || l.Ended || l.Restored {
+			continue
+		}
+		got, shown := out[l.Space]
+		if !shown {
 			continue
 		}
 		c := SpaceChange{By: l.By, Added: l.Added, Removed: l.Removed, Changed: l.Changed, CameIn: l.CameIn, Left: l.Left}
 		c.At, _ = time.Parse(time.RFC3339, l.At)
 		if l.Title != nil {
-			c.Title = cmp.Or(*l.Title, name) // none: its name
+			c.Title = cmp.Or(*l.Title, l.Space) // none: its name
 		}
-		if len(out) == spaceChangesShown {
-			out = out[1:]
+		if len(got) == spaceChangesShown {
+			got = got[1:]
 		}
-		out = append(out, c)
+		out[l.Space] = append(got, c)
 	}
-	slices.Reverse(out)
+	for _, got := range out {
+		slices.Reverse(got)
+	}
 	return out
 }

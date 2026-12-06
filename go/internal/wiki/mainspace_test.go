@@ -414,7 +414,7 @@ func TestTheMainSpaceEndsNotByHand(t *testing.T) {
 	if err := wk.SpaceMembersOnHost(mainSpaceFile, []SpaceEntry{{"frank", SpaceOwns}}, nil); err != nil {
 		t.Errorf("the host can't change the main space's list: %v", err)
 	}
-	if got := wk.EndedSpaces(dana); len(got) != 0 {
+	if got := wk.EndedSpaces(&Req{User: dana}); len(got) != 0 {
 		t.Errorf("the main space is listed under Ended: %v", got)
 	}
 }

@@ -189,6 +189,9 @@ type Wiki struct {
 	}
 	// PageWalks counts IterPages' walks of the wiki (a test's measure).
 	PageWalks atomic.Int64
+	// SpacesLogReads counts SpacesChanges' reads of the spaces log (a
+	// test's measure).
+	SpacesLogReads atomic.Int64
 	// noshareCache: the noshare tags of each page, by its file's mtime,
 	// under noshareMu.
 	noshareMu    sync.Mutex

@@ -224,7 +224,7 @@ func peopleAnswers(wk *Wiki, naive bool) string {
 			}
 			fmt.Fprintf(&b, "%s tells of %s %q %q\n", n, slug, names, groups)
 		}
-		rows, every, ended := wk.SpacesOf(AsUser(n)), wk.EverySpace(AsUser(n)), wk.EndedSpaces(AsUser(n))
+		rows, every, ended := wk.SpacesOf(&Req{User: AsUser(n)}), wk.EverySpace(&Req{User: AsUser(n)}), wk.EndedSpaces(&Req{User: AsUser(n)})
 		if naive {
 			rows, every, ended = naiveSpacesOf(wk, AsUser(n)), naiveEverySpace(wk, AsUser(n), false), naiveEndedSpaces(wk, AsUser(n))
 		}
@@ -264,7 +264,7 @@ func naiveTellables(wk *Wiki, user Asker, slug string) (names []string, groups [
 // anew (naiveSpaceShown).
 func naiveSpacesOf(wk *Wiki, user Asker) []SpaceShown {
 	var out []SpaceShown
-	pages := wk.spacePages()
+	pages := wk.spacePages(nil)
 	if Everyone().Sees(wk, user) {
 		if sp, ok := naiveSpaceShown(wk, user, mainSpaceFile, pages); ok {
 			out = append(out, sp)
@@ -283,7 +283,7 @@ func naiveEverySpace(wk *Wiki, user Asker, ended bool) []SpaceShown {
 		return nil
 	}
 	var out []SpaceShown
-	pages := wk.spacePages()
+	pages := wk.spacePages(nil)
 	for _, name := range append([]string{mainSpaceFile}, wk.SpaceNames()...) {
 		if sp, ok := naiveSpaceShown(wk, user, name, pages); ok && sp.Ended == ended {
 			out = append(out, sp)
@@ -297,7 +297,7 @@ func naiveEndedSpaces(wk *Wiki, user Asker) []SpaceShown {
 		return naiveEverySpace(wk, user, true)
 	}
 	var out []SpaceShown
-	pages := wk.spacePages()
+	pages := wk.spacePages(nil)
 	for _, name := range wk.SpaceNames() {
 		if sp, ok := naiveSpaceShown(wk, user, name, pages); ok && sp.Ended && sp.In {
 			out = append(out, sp)
@@ -660,7 +660,7 @@ func TestKeptPeopleAreHandedOutAsCopies(t *testing.T) {
 	if len(seers) < 2 || len(dev) < 2 {
 		t.Fatalf("s0's people %q, dev's %q: too few to change", seers, dev)
 	}
-	for _, got := range [][]string{wk.PlaceSeers(p), s.GroupMembers("dev"), wk.SpacesOf(AsUser("zed"))[0].People} {
+	for _, got := range [][]string{wk.PlaceSeers(p), s.GroupMembers("dev"), wk.SpacesOf(&Req{User: AsUser("zed")})[0].People} {
 		slices.Reverse(got)
 		got[0] = "intruder"
 	}
