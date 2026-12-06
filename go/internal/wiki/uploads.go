@@ -535,14 +535,24 @@ func UploadExt(mimeType string) string {
 	return ".bin"
 }
 
+// MayUpload: nil if user may store an upload at owner, a place the caller
+// found theirs (UploadPlace, TaskUploadPlace); else why not (WriteRefused).
+// Asked by StoreUpload, and by upload_file before it hands out a ticket.
+func (wk *Wiki) MayUpload(user Asker, owner Place) error {
+	if !owner.Writes(wk, user) {
+		return RefuseSaid(RefusedReadOnly, wk.WriteRefused(user, owner))
+	}
+	return nil
+}
+
 // StoreUpload writes an upload to a place's uploads (uploadDir) and commits
 // it as user, the commit's message ending with via (" (MCP)" for a tool's).
 // The caller found the place user's (UploadPlace, TaskUploadPlace); one
-// they don't write in (an ended space) refuses here, for every door. A
-// wiki with no room for it refuses (CheckRoom).
+// they don't write in (an ended space) refuses here, for every door
+// (MayUpload). A wiki with no room for it refuses (CheckRoom).
 func (wk *Wiki) StoreUpload(user Asker, owner Place, filename string, src io.ReadSeeker, via string) error {
-	if !owner.Writes(wk, user) {
-		return RefuseSaid(RefusedReadOnly, wk.WriteRefused(user, owner))
+	if err := wk.MayUpload(user, owner); err != nil {
+		return err
 	}
 	dest, ok := wk.UploadPath(owner, filename)
 	if !ok {

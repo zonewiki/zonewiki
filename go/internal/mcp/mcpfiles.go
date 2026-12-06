@@ -80,7 +80,11 @@ func (tl *Tools) uploadFileTool(args jsonobj.Obj, base string, user asker.Asker)
 	}
 	if !args.Has("text") && !args.Has("content_base64") {
 		// No content: the file is on the assistant's disk, which sends it
-		// itself, with a ticket for this one upload.
+		// itself, with a ticket for this one upload: none for a place user
+		// doesn't write in, which the upload would refuse.
+		if err := tl.wk.MayUpload(user, owner); err != nil {
+			return "", err
+		}
 		via, _ := jsonobj.As[string](args[ViaArg])
 		ticket := tl.wk.NewUploadTicket(wiki.UploadTicket{User: user, Via: via, Name: name, Page: page, Task: task})
 		return "Nothing uploaded yet. Send the file from a shell within " + wiki.Itoa(int(wiki.TicketLifetime.Minutes())) + " minutes, PATH being where it is on disk:\n" +

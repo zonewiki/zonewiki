@@ -317,6 +317,7 @@ MCP_WRITES = [
     ("create_task", {"title": "Bob's", "list": "team", "after": TASK_ID}),
     ("create_task", {"title": "Bob's", "list": "team", "before": INBOX_ID[:8]}),
     ("upload_file", {"filename": "bobs.txt", "text": "Bob was here", "page": DIARY}),          # not into her folder
+    ("upload_file", {"filename": "bobs.txt", "page": DIARY}),                                 # nor a link to upload there
     ("upload_file", {"filename": "../spaces/~/alice/_assets/photo.png", "text": "Bob was here"}),
 ]
 
@@ -767,7 +768,8 @@ def test_the_space_is_its_readers_to_read(client, git_wiki_dir, monkeypatch):
     carol, who reads it and writes through crew, see what a member sees (its
     pages, its upload, its task's file, its history and Changes, search,
     its list's tasks, its member list, the assistant's reads); a write is
-    refused to rita as one who reads it alone, and carol's goes through."""
+    refused to rita as one who reads it alone (a link to upload to, too),
+    and carol's goes through."""
     wiki = READER_PLACE.wiki(git_wiki_dir, monkeypatch)
     for who in ("rita", "carol"):
         sign_in(client, READER_PLACE, who)
@@ -789,11 +791,15 @@ def test_the_space_is_its_readers_to_read(client, git_wiki_dir, monkeypatch):
         assert client.post(path, data=data, headers=HOST).status_code in (403, 404), path
     assert (wiki / ".zone/spaces/dev").read_text() == file
     assert "you read it alone" in ask(client, READER_PLACE, "rita", "append_to_page", slug=G.DIARY, content="Rita")
+    for page in (G.DIARY, READER_PLACE.task):   # no link to upload to: refused as the upload would be
+        said = ask(client, READER_PLACE, "rita", "upload_file", filename="rita.txt", page=page)
+        assert "you read it alone" in said and "/api/upload" not in said, said
     sign_in(client, READER_PLACE, "carol")
     assert client.post(f"/api/save/{G.DIARY}", data={"content": "# Carol\n"}, headers=HOST).status_code == 200
     guide = re.search(r'guides set to \["([^"]+)"\]', ask(client, READER_PLACE, "carol", "append_to_page", slug=G.DIARY, content="x"))[1]
     said = ask(client, READER_PLACE, "carol", "append_to_page", slug=G.DIARY, content="Carol again", guides=[guide])
     assert (wiki / f"{G.DIARY}.md").read_text() == "# Carol\n\nCarol again\n", said
+    assert "/api/upload" in ask(client, READER_PLACE, "carol", "upload_file", filename="carol.txt", page=G.DIARY)
 
 
 def test_who_reads_a_space_commits_none_of_its_files(client, git_wiki_dir, monkeypatch):
