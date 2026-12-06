@@ -437,7 +437,7 @@ func TestTheMarkNamesTheSpaceByItsTitle(t *testing.T) {
 		"spaces/~/bob/x": {},
 		"wiki-guide":     {},
 	} {
-		if got := wk.PageMark(slug); got != want {
+		if got := wk.PageMark(slug, AsUser("alice")); got != want {
 			t.Errorf("%s: %+v, want %+v", slug, got, want)
 		}
 	}
@@ -445,15 +445,39 @@ func TestTheMarkNamesTheSpaceByItsTitle(t *testing.T) {
 		t.Errorf("the crumb: %+v", c)
 	}
 	writeSpace(t, wk, mainSpaceFile, "title = Home\nmembers = everyone:reads, alice:owns\n")
-	if got := wk.PageMark("plans"); got != (Mark{}) {
+	if got := wk.PageMark("plans", AsUser("alice")); got != (Mark{}) {
 		t.Errorf("a main space everyone is in: %+v", got)
 	}
 	writeSpace(t, wk, mainSpaceFile, "title = Home\nmembers = dana:reads, alice:owns\n")
-	if got, want := wk.PageMark("plans"), (Mark{"Home", "/", "Home: dana reads, alice writes"}); got != want {
+	if got, want := wk.PageMark("plans", AsUser("alice")), (Mark{"Home", "/", "Home: dana reads, alice writes"}); got != want {
 		t.Errorf("a titled main space: %+v, want %+v", got, want)
 	}
 	stderrOf(t, func() { writeSpace(t, wk, mainSpaceFile, "members alice\n") })
-	if got := wk.PageMark("plans"); got.Title != "Wiki: nobody sees this page" {
+	if got := wk.PageMark("plans", AsUser("alice")); got.Title != "Wiki: nobody sees this page" {
 		t.Errorf("a main space whose file can't be read: %+v", got)
+	}
+}
+
+// A title is anyone's to give: where the title of a page's made space is
+// also another space's the asker is in, or the main space's, its mark says
+// the name too (SpaceLabel), so one made to look like another is told
+// apart; elsewhere the title alone.
+func TestTheMarkTellsSpacesOfOneTitleApart(t *testing.T) {
+	t.Parallel()
+	wk := spacesWiki(t)
+	writeSpace(t, wk, "dev", "title = Team\nmembers = alice\n")
+	writeSpace(t, wk, "ops", "title = team\nmembers = alice, bob\n")
+	writeSpace(t, wk, "fake", "title = Wiki\nmembers = bob\n")
+	writeSpace(t, wk, "solo", "title = Solo\nmembers = bob\n")
+	for _, c := range []struct{ user, slug, want string }{
+		{"alice", "spaces/dev/x", "Team (dev)"},
+		{"alice", "spaces/ops/x", "team (ops)"},
+		{"bob", "spaces/ops/x", "team"}, // bob isn't in dev
+		{"bob", "spaces/fake/x", "Wiki (fake)"},
+		{"bob", "spaces/solo/x", "Solo"},
+	} {
+		if got := wk.PageMark(c.slug, AsUser(c.user)).Label; got != c.want {
+			t.Errorf("%s on %s: %q, want %q", c.user, c.slug, got, c.want)
+		}
 	}
 }

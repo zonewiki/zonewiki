@@ -474,15 +474,24 @@ type Mark struct{ Label, Href, Title string }
 
 // PageMark: the 👥 beside the title of the page slug, of a made space or of
 // the main space while its everyone isn't in it (placeMark); none for any
-// other page. Asked only for a page its asker reads, which is in the space.
-func (wk *Wiki) PageMark(slug string) Mark {
+// other page. Asked only for a page its asker user reads, which is in the
+// space. A made space whose title is also the main space's or another
+// space's user is in is said with its name (SpaceLabel), as a title is
+// anyone's to give.
+func (wk *Wiki) PageMark(slug string, user Asker) Mark {
 	p := wk.PlaceOf(slug)
 	icon, title := wk.placeMark(p)
 	switch {
 	case icon != "👥":
 		return Mark{}
 	case p.Kind == OfSpace:
-		return Mark{wk.SpaceTitle(p), GroupHomeURL(p.Name), title}
+		label := wk.SpaceTitle(p)
+		if strings.EqualFold(label, wk.mainTitle()) || slices.ContainsFunc(wk.SpacePlaces(user), func(q Place) bool {
+			return q.Name != p.Name && strings.EqualFold(label, wk.SpaceTitle(q))
+		}) {
+			label = wk.SpaceLabel(p)
+		}
+		return Mark{label, GroupHomeURL(p.Name), title}
 	}
 	return Mark{wk.SpaceTitle(p), "/", title}
 }
