@@ -200,8 +200,10 @@ func TestAWriteIsAskedUnderTheNewestSettingsToo(t *testing.T) {
 			t.Errorf("%s doesn't ask underBoth: a write judged by the settings in effect alone, which a change waits behind", q)
 		}
 	}
-	if both["internal/wiki/spaceops.go ManagesSpace"] == nil {
-		t.Error("ManagesSpace doesn't ask underBoth")
+	for _, q := range []string{"spaceops.go ManagesSpace", "taskby.go MayChangeComment", "tasks.go mayDeleteTask"} {
+		if both["internal/wiki/"+q] == nil {
+			t.Errorf("%s doesn't ask underBoth", q)
+		}
 	}
 	now := s.outside(nil, func(n ast.Node) bool { return s.of(n, "Wiki", "Settings") })
 	for where := range s.outside(nil, func(n ast.Node) bool { return s.of(n, "Wiki", "settingsOf") }) {

@@ -1105,10 +1105,11 @@ func (wk *Wiki) NoteBrought(user string, ids []string) {
 // space's owners any of its tasks (OwnsTasksAt; an admin only as one of
 // them); and what they imported, while Zonewiki runs (the import's undo). A
 // task someone else made is closed (Won't do), not deleted: others have
-// seen it.
+// seen it. Asked under a change waiting too (underBoth).
 func (wk *Wiki) mayDeleteTask(user Asker, t *Task) bool {
-	s := wk.Settings()
-	if s.Users == nil || t.Owner.Personal() || t.CreatedBy == user.Name || t.CreatedBy == "" || wk.OwnsTasksAt(user, wk.OwnerPlace(t.Owner)) {
+	if wk.underBoth(user, func(u Asker) bool {
+		return wk.settingsOf(u).Users == nil || t.Owner.Personal() || t.CreatedBy == u.Name || t.CreatedBy == "" || wk.OwnsTasksAt(u, wk.OwnerPlace(t.Owner))
+	}) {
 		return true
 	}
 	wk.brought.Lock()

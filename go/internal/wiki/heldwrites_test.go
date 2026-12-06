@@ -175,3 +175,25 @@ func TestAnOwnerLoweredOwnsNothingAtOnce(t *testing.T) {
 		}
 	})
 }
+
+// A wiki given users while a request holds the change back: what anyone
+// deleted without users (another's task for good, another's comment) is
+// asked under the users from then on, where alice owns nothing.
+func TestADeletionIsAskedUnderTheUsersGivenAtOnce(t *testing.T) {
+	t.Parallel()
+	wk, path := configWiki(t, "")
+	alice := AsUser("alice")
+	task := &Task{Owner: taskmodel.SharedOwner, CreatedBy: "bob"}
+	comment := Comment{By: "bob"}
+	if !wk.mayDeleteTask(alice, task) || !wk.MayChangeComment(alice, task, comment, true) {
+		t.Fatal("without users alice doesn't delete bob's task and comment")
+	}
+	whileHeld(t, wk, func() { writeSettings(t, wk, path, userSection("alice", "")+userSection("bob", "")) }, func() {
+		if wk.mayDeleteTask(alice, task) {
+			t.Error("alice deletes bob's task for good under the users given")
+		}
+		if wk.MayChangeComment(alice, task, comment, true) {
+			t.Error("alice deletes bob's comment under the users given")
+		}
+	})
+}
