@@ -105,7 +105,7 @@ func (wk *Wiki) adminsSpaces(rq *Req, ended bool) []SpaceShown {
 // isn't in it: its name, its title and its owners, nothing else.
 type ListedSpace struct {
 	Name, Title string
-	Owners      []string // the users its owning entries take in, A–Z
+	Owners      []string // its owners as listedOwners says them
 }
 
 // ListedSpaces: the spaces marked listed that rq's user, a user of the
@@ -124,9 +124,32 @@ func (wk *Wiki) ListedSpaces(rq *Req) []ListedSpace {
 		if !ok || !placed || !sp.Listed || sp.Ended || sp.Broken != "" || p.Sees(wk, user) {
 			continue
 		}
-		out = append(out, ListedSpace{Name: name, Title: sp.Title, Owners: slices.Clone(wk.placePeople(s, p).owners)})
+		out = append(out, ListedSpace{Name: name, Title: sp.Title, Owners: listedOwners(s, sp)})
 	}
 	return out
+}
+
+// listedOwners: the owners of the listed space sp as shown to who isn't
+// in it: the users its owning entries name who can sign in, A–Z, then
+// "admins" and "a group" for such entries, never whom they take in: who
+// is in a group, or an admin, no other user sees (Groups).
+func listedOwners(s *Settings, sp Space) []string {
+	var users, others []string
+	for _, e := range sp.Entries {
+		switch {
+		case e.Role != SpaceOwns:
+		case e.Who == adminsEntry:
+			others = append(others, "admins")
+		case strings.HasPrefix(e.Who, "@"):
+			if !slices.Contains(others, "a group") {
+				others = append(others, "a group")
+			}
+		case !accountGone(s, e.Who):
+			users = append(users, e.Who)
+		}
+	}
+	slices.Sort(users)
+	return append(users, others...)
 }
 
 // spaceShown: the space name (main: the main space), as shown to user,

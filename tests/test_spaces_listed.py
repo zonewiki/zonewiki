@@ -123,3 +123,15 @@ def test_nothing_is_listed_in_sharing_mode(client, wiki):
     assert until(lambda: "Garden beds" in listed_section(page(client)))
     client.set_cookie("zone-sharing", "1")
     assert "garden" not in page(client).lower()
+
+
+def test_owners_through_a_group_or_admins_are_not_named(client, wiki):
+    """A group's people and who is an admin are seen by no other user
+    (Groups): a listed space owned through @dev or admins names neither."""
+    write_space(wiki, "garden", "title = Garden beds\nmembers = alice:owns, @dev:owns, admins:owns\nlisted = yes\n")
+    sign_in(client, "bob")
+    assert until(lambda: "Garden beds" in listed_section(page(client)))
+    row = listed_section(page(client)).split('data-space="garden"', 1)[1].split("</li>", 1)[0]
+    assert "alice" in row
+    for hidden in ("carol", "dana", "dev"):
+        assert hidden not in row.replace("(garden)", ""), hidden
