@@ -2,6 +2,7 @@
 Settings › Spaces makes a space, manages its members and title, leaves it
 and removes it."""
 
+import re
 import time
 
 import pytest
@@ -300,3 +301,29 @@ def test_an_owner_lists_a_space_and_another_user_finds_it(bob, wiki):
     expect(listed.locator(".group-who")).to_have_text("owned by bob")
     expect(listed.locator("a")).to_have_count(0)
     expect(bob.locator(".spaces-list li[data-space='garden']")).to_have_count(1)
+
+
+def test_ask_to_join_tells_the_owner(bob, wiki):
+    """Ask to join in a row of Listed spaces says Asked in its place, and
+    the owner finds who asks on Updates, read with Mark read."""
+    make_garden(bob)
+    assert bob.request.post("/spaces/garden/listed", form={"listed": "yes"}).ok
+    bob.request.post("/logout")
+    bob.request.post("/login", form={"username": "carol", "password": "pw"})
+    bob.goto("/spaces")
+    listed = bob.locator('.spaces-listed li[data-space="garden"]')
+    listed.get_by_role("button", name="Ask to join").click()
+    expect(listed.locator(".space-asked")).to_have_text("· Asked")
+    expect(listed.get_by_role("button", name="Ask to join")).to_have_count(0)
+    bob.reload()
+    expect(listed.locator(".space-asked")).to_have_text("· Asked")
+    bob.request.post("/logout")
+    bob.request.post("/login", form={"username": "bob", "password": "pw"})
+    bob.goto("/updates")
+    ask = bob.locator(".updates-ask")
+    expect(ask.locator(".updates-row-what")).to_have_text("carol asks to join")
+    expect(ask.locator(".updates-row-page")).to_have_text("The garden")
+    expect(bob.locator(".updates-asks .updates-count")).to_have_text("1")
+    ask.get_by_role("button", name="Mark read").click()
+    expect(ask).to_have_class(re.compile("updates-read"))
+    expect(bob.locator(".updates-asks .updates-count")).to_be_hidden()
