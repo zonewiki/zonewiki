@@ -601,15 +601,18 @@ func (wk *Wiki) usersInHistory() (string, error) {
 	// What the repository says can't hide a user's commit: no mailmap (a
 	// .mailmap, mailmap.file or mailmap.blob, applied before --author
 	// matches), no replace refs (a copy without users in a commit's place),
-	// and UTF-8 out (an encoding --author's ASCII doesn't match).
-	git := []string{"-c", "safe.directory=" + data, "-c", "log.mailmap=false", "-c", "i18n.logOutputEncoding=UTF-8",
+	// and no conversion (git's --encoding=none) before --author matches its
+	// ASCII: not into the output encoding the config names, nor from the
+	// one a commit's header names (git commit writes i18n.commitEncoding
+	// there, the bytes unconverted), each of which could be UTF-16.
+	git := []string{"-c", "safe.directory=" + data, "-c", "log.mailmap=false", "-c", "i18n.logOutputEncoding=",
 		"--no-replace-objects", "--git-dir=" + filepath.Join(data, ".git")}
 	r := wk.RunGit(append(git, "log", "-1", "--all", "--author=@zone>", "--format=%an")...)
 	if r.Code != 0 {
 		return "", fmt.Errorf("git can't read the wiki's history, to see whether it had users (its settings file "+
 			"%s isn't there): %s", ConfigName(), strings.TrimSpace(r.Stderr))
 	}
-	if user := strings.TrimSpace(r.Stdout); user != "" {
+	if user := author(r.Stdout); user != "" {
 		return user, nil
 	}
 	return wk.userInObjects(git)
@@ -652,7 +655,17 @@ func (wk *Wiki) userInObjects(git []string) (string, error) {
 	if ids.Len() == 0 {
 		return "", nil
 	}
-	return strings.TrimSpace(r.Stdout), nil
+	return author(r.Stdout), nil
+}
+
+// author: the user log's search printed, "" if it printed nothing. A line
+// without a name (a commit's header names an encoding the name's bytes
+// aren't in, and git's formatting converts from it) is a user too.
+func author(out string) string {
+	if name := strings.TrimSpace(out); name != "" || out == "" {
+		return name
+	}
+	return "someone"
 }
 
 // promisorWarning: what git cat-file --batch-all-objects says on stderr in

@@ -1028,6 +1028,35 @@ func writeMailmap(t *testing.T, path string, then []string) []string {
 	return then
 }
 
+// A user's commit made while i18n.commitEncoding named an encoding ASCII
+// isn't part of (UTF-16, EBCDIC): git commit writes the bytes as given and
+// the encoding in the commit's header, which log converted from before
+// --author matched, so neither the branches' search nor the objects' found
+// the user. No settings file: the start is refused, branches intact or lost.
+func TestMissingUsersWhatACommitsEncodingCantHide(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("no git")
+	}
+	for _, enc := range []string{"UTF-16", "IBM037"} {
+		wk := wikitest.New(t, nil)
+		_ = os.Remove(wk.ConfigPath()) // testWiki's
+		wk.Cfg.GitEnabled = true
+		if err := wk.GitSetup(); err != nil {
+			t.Fatal(err)
+		}
+		wk.RunGit("config", "i18n.commitEncoding", enc)
+		wikitest.WritePage(t, wk, "q.md")
+		wk.GitCommit("maria", "By maria", filepath.Join(wk.Cfg.Data, "q.md"))
+		if err := wk.MissingUsers(); err == nil || !strings.Contains(err.Error(), "had users") {
+			t.Errorf("%s, branches intact: %v", enc, err)
+		}
+		loseRefs(t, wk)
+		if err := wk.MissingUsers(); err == nil || !strings.Contains(err.Error(), "had users") {
+			t.Errorf("%s, refs lost: %v", enc, err)
+		}
+	}
+}
+
 // A data folder git calls of "dubious ownership" (a container running as
 // root on a bind mount the host user owns), with no settings file: its
 // first start goes ahead, without a history, as it did; with users in its
