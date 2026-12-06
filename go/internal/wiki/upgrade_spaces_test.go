@@ -1789,7 +1789,7 @@ func TestMoveToSpacesLinksAreNoUndos(t *testing.T) {
 	if err := wk.CheckUndo(alice, []string{head}); err == nil || !strings.Contains(err.Error(), "re-pointed the links to the folders the upgrade moved") {
 		t.Errorf("an undo of the links' commit: %v", err)
 	}
-	entries := wk.WikiChanges(alice, ChangesOf{}, 10)
+	entries := must(wk.WikiChanges(alice, ChangesOf{}, 10))
 	if _, offered := wk.UndoOffers(alice, entries, wk.TasksOfChanges(alice, entries, false))[head]; offered || len(entries) == 0 || entries[0].Sha != head {
 		t.Errorf("Changes offers to undo the links' commit (%d entries)", len(entries))
 	}
@@ -1972,7 +1972,7 @@ func TestMoveToSpacesSavesOutsideChangesFirst(t *testing.T) {
 	}
 	for _, u := range []string{"alice", "bob"} {
 		var files []string
-		for _, e := range wk.WikiChanges(AsUser(u), ChangesOf{}, 20) {
+		for _, e := range must(wk.WikiChanges(AsUser(u), ChangesOf{}, 20)) {
 			if e.Sha == saved {
 				files = e.Files
 			}

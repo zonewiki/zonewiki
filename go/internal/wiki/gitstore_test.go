@@ -348,13 +348,13 @@ func TestGitLogAllFillsTheLimit(t *testing.T) {
 	}
 	see := func(_, path string) bool { return !strings.HasPrefix(path, "hidden/") }
 	var got []string
-	for _, e := range wk.GitLogAll("", nil, 3, see, nil) {
+	for _, e := range wikitest.Must(wk.GitLogAll("", nil, 3, see, nil)) {
 		got = append(got, e.Files...)
 	}
 	if !reflect.DeepEqual(got, want[:3]) {
 		t.Errorf("%v, want %v", got, want[:3])
 	}
-	if n := len(wk.GitLogAll("", nil, 10, see, nil)); n != 5 { // and the initial import (index.md)
+	if n := len(wikitest.Must(wk.GitLogAll("", nil, 10, see, nil))); n != 5 { // and the initial import (index.md)
 		t.Errorf("all of them: %d", n)
 	}
 }
@@ -384,7 +384,7 @@ func TestGitLogAllOfPathsKnowsTheOtherFiles(t *testing.T) {
 				want = append(want, name)
 			}
 		}
-		entries := wk.GitLogAll("", paths, 10, nil, nil)
+		entries := wikitest.Must(wk.GitLogAll("", paths, 10, nil, nil))
 		if len(want) == 0 {
 			if len(entries) != 0 {
 				t.Errorf("%q: %+v", paths, entries)
@@ -396,7 +396,7 @@ func TestGitLogAllOfPathsKnowsTheOtherFiles(t *testing.T) {
 			t.Errorf("%q: %+v, want the files %q", paths, entries, want)
 		}
 	}
-	if e := wk.GitLogAll("", nil, 1, nil, nil)[0]; len(e.Files) != len(all) || e.Outside != nil {
+	if e := wikitest.Must(wk.GitLogAll("", nil, 1, nil, nil))[0]; len(e.Files) != len(all) || e.Outside != nil {
 		t.Errorf("no paths: %+v", e)
 	}
 }
@@ -437,7 +437,7 @@ func TestGitLogAllTakesAFolderOnlyWithItsSlash(t *testing.T) {
 		t.Fatalf("the commit doesn't put the folder where the file was: %q", r.Stdout)
 	}
 	for _, paths := range [][]string{{"solo/"}, {"solo"}, {"solo", "solo/"}, {"solo/", "solo"}, {"solo/", "other.md"}, {"solo/sub/"}, {"solo/sub"}, {"other.md/"}} {
-		entries := wk.GitLogAll("", paths, 10, nil, nil)
+		entries := wikitest.Must(wk.GitLogAll("", paths, 10, nil, nil))
 		commits := strings.Fields(wk.RunGit(append([]string{"log", "--format=%H", "--"}, paths...)...).Stdout)
 		if len(entries) != len(commits) {
 			t.Errorf("%q: %d commits, git lists %d", paths, len(entries), len(commits))
@@ -456,7 +456,7 @@ func TestGitLogAllTakesAFolderOnlyWithItsSlash(t *testing.T) {
 			}
 		}
 	}
-	if e := wk.GitLogAll("", []string{"other.md"}, 1, nil, nil); len(e) != 1 || !slices.Equal(e[0].Outside, []wiki.FileChange{{Path: "solo", Kind: 'A'}, {Path: "spaces/dev/c to d.md", Kind: 'A'}, {Path: "spaces/~/alice/a, b.md", Kind: 'A'}}) {
+	if e := wikitest.Must(wk.GitLogAll("", []string{"other.md"}, 1, nil, nil)); len(e) != 1 || !slices.Equal(e[0].Outside, []wiki.FileChange{{Path: "solo", Kind: 'A'}, {Path: "spaces/dev/c to d.md", Kind: 'A'}, {Path: "spaces/~/alice/a, b.md", Kind: 'A'}}) {
 		t.Errorf("the files outside other.md: %+v", e)
 	}
 }
@@ -522,7 +522,7 @@ func TestGitLogsNameFilesAsTheyAre(t *testing.T) {
 		wk.GitCommit("", "Add "+name, filepath.Join(wk.Cfg.Data, name))
 	}
 	var files []string
-	for _, e := range wk.GitLogAll("", nil, 10, nil, nil) {
+	for _, e := range wikitest.Must(wk.GitLogAll("", nil, 10, nil, nil)) {
 		files = append(files, e.Files...)
 	}
 	for _, name := range odd {

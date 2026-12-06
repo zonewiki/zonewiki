@@ -308,7 +308,7 @@ func TestAnUndoMovesNoTaskBetweenSpaces(t *testing.T) {
 		t.Fatal(err)
 	}
 	offered := func(sha string) bool {
-		entries := wk.WikiChanges(AsUser("alice"), ChangesOf{}, 50)
+		entries := must(wk.WikiChanges(AsUser("alice"), ChangesOf{}, 50))
 		return wk.UndoOffers(AsUser("alice"), entries, wk.TasksOfChanges(AsUser("alice"), entries, false))[sha].Undo != ""
 	}
 	if offered(headSHA(t, wk)) {

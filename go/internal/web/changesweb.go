@@ -50,7 +50,11 @@ func (sv *Server) changesView(w http.ResponseWriter, r *http.Request) {
 	if n, err := strconv.Atoi(q.Get("n")); err == nil {
 		limit = min(max(n, 1), changesMost)
 	}
-	entries := sv.wk.WikiChanges(rq.User, of, limit)
+	entries, err := sv.wk.WikiChanges(rq.User, of, limit)
+	if err != nil {
+		serverError(w, r, err)
+		return
+	}
 	shown := 0 // in the list's address only when asked for
 	if limit != changesShown {
 		shown = limit

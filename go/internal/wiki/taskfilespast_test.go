@@ -75,7 +75,7 @@ func shaOf(wk *Wiki, rel string) string {
 // listed: the files WikiChanges lists of user's latest changes, by commit.
 func listed(wk *Wiki, user string) map[string][]string {
 	out := map[string][]string{}
-	for _, e := range wk.WikiChanges(AsUser(user), ChangesOf{}, 50) {
+	for _, e := range must(wk.WikiChanges(AsUser(user), ChangesOf{}, 50)) {
 		out[e.Sha] = e.Files
 	}
 	return out

@@ -1325,10 +1325,11 @@ type LogEntry struct {
 // commit with the files see took); git is asked for more until limit are found, twice
 // as many each time (each call walks the history from the start again, so
 // a fixed batch would cost quadratic time on a long history where see
-// and keep take few commits).
-func (wk *Wiki) GitLogAll(since string, paths []string, limit int, see func(sha, path string) bool, keep func(LogEntry) bool) []LogEntry {
+// and keep take few commits). A log git couldn't give is an error
+// (logError).
+func (wk *Wiki) GitLogAll(since string, paths []string, limit int, see func(sha, path string) bool, keep func(LogEntry) bool) ([]LogEntry, error) {
 	if !wk.Cfg.GitEnabled {
-		return nil
+		return nil, nil
 	}
 	batch := limit
 	if see != nil || keep != nil {
@@ -1345,7 +1346,11 @@ func (wk *Wiki) GitLogAll(since string, paths []string, limit int, see func(sha,
 		if len(paths) > 0 {
 			args = append(append(args, "--full-diff", "--"), paths...)
 		}
-		records := LogRecords(wk.RunGit(args...).Stdout)
+		r := wk.RunGit(args...)
+		if err := wk.logError(r, "wiki's log"); err != nil {
+			return nil, err
+		}
+		records := LogRecords(r.Stdout)
 		for _, record := range records {
 			parts := strings.SplitN(record.Head, "\x1f", 10)
 			if len(parts) != 10 {
@@ -1379,7 +1384,7 @@ func (wk *Wiki) GitLogAll(since string, paths []string, limit int, see func(sha,
 			break
 		}
 	}
-	return entries[:min(limit, len(entries))]
+	return entries[:min(limit, len(entries))], nil
 }
 
 // pathSet: the paths of a log (GitLogAll) to hold a commit's files against,

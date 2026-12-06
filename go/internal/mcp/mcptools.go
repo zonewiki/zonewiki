@@ -373,7 +373,7 @@ func (tl *Tools) history(args jsonobj.Obj, base string, user asker.Asker) (strin
 		} else {
 			of.Via = via
 		}
-		return tl.recentChanges(of, limit, user), nil
+		return tl.recentChanges(of, limit, user)
 	}
 	slug, err := tl.pageOrSeenSlug(raw, user) // a deleted page has a history too
 	past := false
@@ -469,9 +469,12 @@ func (tl *Tools) pageChange(slug, path string, entries []wiki.GitEntry, version 
 // recentChanges: the wiki's latest commits of, as user sees them
 // (WikiChanges, Changes' filters), after the files with changes not
 // committed yet.
-func (tl *Tools) recentChanges(of wiki.ChangesOf, limit int, user asker.Asker) string {
+func (tl *Tools) recentChanges(of wiki.ChangesOf, limit int, user asker.Asker) (string, error) {
 	since, under := of.Since, of.Under
-	entries := tl.wk.WikiChanges(user, of, limit)
+	entries, err := tl.wk.WikiChanges(user, of, limit)
+	if err != nil {
+		return "", historyErr(err)
+	}
 	var out, pending []string
 	for _, f := range tl.wk.GitUncommittedFiles() {
 		if !tl.wk.CanSeePath(user, f.Filepath) {
@@ -517,14 +520,14 @@ func (tl *Tools) recentChanges(of wiki.ChangesOf, limit int, user asker.Asker) s
 		// watch of a place it doesn't see is none to it, so the answer
 		// doesn't tell a connection given less that there is one.
 		if len(tl.wk.WatchedItems(user)) == 0 {
-			return strings.Join(append(out, "The user watches nothing: watch_page watches a page or a folder for them."), "\n\n")
+			return strings.Join(append(out, "The user watches nothing: watch_page watches a page or a folder for them."), "\n\n"), nil
 		}
 	}
 	if since != "" {
 		when = " since " + since
 	}
 	if len(entries) == 0 {
-		return strings.Join(append(out, "No changes"+where+when+"."), "\n\n")
+		return strings.Join(append(out, "No changes"+where+when+"."), "\n\n"), nil
 	}
 	var rows []string
 	anyNews := false
@@ -558,7 +561,7 @@ func (tl *Tools) recentChanges(of wiki.ChangesOf, limit int, user asker.Asker) s
 	}
 	out = append(out, fmt.Sprintf("Changes%s%s, newest first (%d%s); when | version | what (\"through …\" after it: written by "+
 		"an assistant) | pages and tasks%s:\n", where, when, len(rows), theLimit, newSays)+strings.Join(rows, "\n"))
-	return strings.Join(out, "\n\n")
+	return strings.Join(out, "\n\n"), nil
 }
 
 func (tl *Tools) listTags(args jsonobj.Obj, base string, user asker.Asker) (string, error) {

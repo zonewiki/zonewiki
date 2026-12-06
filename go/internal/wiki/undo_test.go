@@ -108,7 +108,7 @@ func TestUndoIsOfferedWhereTheAskGoesThrough(t *testing.T) {
 		"the .zone/ untracking": {"alice", "bob"},
 	}
 	for name, user := range askers {
-		entries := wk.WikiChanges(user, ChangesOf{}, undoWindow+50)
+		entries := must(wk.WikiChanges(user, ChangesOf{}, undoWindow+50))
 		offers := wk.UndoOffers(user, entries, wk.TasksOfChanges(user, entries, false))
 		for row, sha := range rows {
 			offered, err := offers[sha].Undo != "", wk.CheckUndo(user, []string{sha})

@@ -28,6 +28,7 @@ var wikiHelperTwins = map[string]string{
 	"clock":         "Clock",
 	"configWiki":    "ConfigWiki",
 	"askDigest":     "AskDigest",
+	"failingGit":    "FailingGit",
 	"fileText":      "FileText",
 	"headSHA":       "HeadSHA",
 	"importOpWiki":  "ImportOpWiki",

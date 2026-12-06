@@ -22,7 +22,7 @@ func TestAHistoryGitCantGiveAnswers500(t *testing.T) {
 	sha := wikitest.HeadSHA(t, wk)
 	h := web(wk).NewHandler()
 	wikitest.FailingGit(t, "")
-	for _, path := range []string{"/history/p", "/revision/p/" + sha, "/diff/p/" + sha} {
+	for _, path := range []string{"/history/p", "/revision/p/" + sha, "/diff/p/" + sha, "/changes"} {
 		w := httptest.NewRecorder()
 		req := httptest.NewRequest("GET", path, nil)
 		req.Host = "localhost:5000"

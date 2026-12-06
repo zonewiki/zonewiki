@@ -200,7 +200,7 @@ func TestUntrackStateLooksAlikeOutsideZoneIsLeftOut(t *testing.T) {
 	gitIn(t, wk, "rm", "-q", "--cached", ".zonefoo/x.md")
 	gitIn(t, wk, "commit", "-q", "-m", untrackMessage)
 	sha := gitIn(t, wk, "rev-parse", "HEAD")
-	for _, e := range wk.WikiChanges(AsUser(""), ChangesOf{}, 10) {
+	for _, e := range must(wk.WikiChanges(AsUser(""), ChangesOf{}, 10)) {
 		if e.Sha == sha {
 			t.Errorf("listed: %+v", e)
 		}
@@ -221,7 +221,7 @@ func TestUntrackStateInChanges(t *testing.T) {
 		wk.untrackState()
 		sha := gitIn(t, wk, "rev-parse", "HEAD")
 		for _, user := range []Asker{AsUser("alice"), AsUser("")} {
-			entries := wk.WikiChanges(user, ChangesOf{}, 10)
+			entries := must(wk.WikiChanges(user, ChangesOf{}, 10))
 			if len(entries) == 0 || entries[0].Sha != sha {
 				t.Fatalf("users %v, %v: not listed: %+v", users, user, entries)
 			}
@@ -243,7 +243,7 @@ func TestUntrackStateInChanges(t *testing.T) {
 				t.Errorf("users %v, %v: refused as %v, a missing change as %v", users, user, err, none)
 			}
 		}
-		for _, e := range wk.WikiChanges(AsUser("alice"), ChangesOf{By: "alice"}, 10) {
+		for _, e := range must(wk.WikiChanges(AsUser("alice"), ChangesOf{By: "alice"}, 10)) {
 			if e.Sha == sha {
 				t.Errorf("listed as alice's")
 			}

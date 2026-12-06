@@ -265,3 +265,21 @@ func must[T any](v T, err error) T {
 	}
 	return v
 }
+
+// failingGit: from here to the test's end git exits 1, saying nothing on
+// its standard output, when one of its arguments is sub, and is itself
+// otherwise ("": it always fails). It changes PATH: no t.Parallel().
+func failingGit(t *testing.T, sub string) {
+	t.Helper()
+	real, err := exec.LookPath("git")
+	if err != nil {
+		t.Skip("no git")
+	}
+	bin := t.TempDir()
+	script := "#!/bin/sh\nfor a in \"$@\"; do [ -z '" + sub + "' ] || [ \"$a\" = '" + sub + "' ] && { echo 'fatal: failing on purpose' >&2; exit 1; }; done\n" +
+		"[ -z '" + sub + "' ] && exit 1\nexec " + real + " \"$@\"\n"
+	if err := os.WriteFile(filepath.Join(bin, "git"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+}

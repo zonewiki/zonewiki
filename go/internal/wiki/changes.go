@@ -246,13 +246,14 @@ func (of ChangesOf) takes(author string, m CommitMark) bool {
 // watched page may name a private one it moved there. In sharing mode a
 // commit shows only when all it changed shows: its message names what it
 // changed, so that too is asked of all the commit's files, also of those
-// a filter's paths leave out.
-func (wk *Wiki) WikiChanges(user Asker, of ChangesOf, limit int) []LogEntry {
+// a filter's paths leave out. An error where git couldn't give the log
+// (GitLogAll).
+func (wk *Wiki) WikiChanges(user Asker, of ChangesOf, limit int) ([]LogEntry, error) {
 	return wk.changesSeen(wk.pastSeer(user), of, limit)
 }
 
 // changesSeen: WikiChanges, of the reader of past.
-func (wk *Wiki) changesSeen(past *pastSeer, of ChangesOf, limit int) []LogEntry {
+func (wk *Wiki) changesSeen(past *pastSeer, of ChangesOf, limit int) ([]LogEntry, error) {
 	user := past.user
 	shown := func(sha, path string) bool {
 		if !past.at(path, sha) {
@@ -289,7 +290,7 @@ func (wk *Wiki) changesSeen(past *pastSeer, of ChangesOf, limit int) []LogEntry 
 		// watched folder only its pages are listed (not its tasks' files).
 		w := wk.WatchesOf(user.Name)
 		if paths = w.pathspecs(of.Under); len(paths) == 0 || !wk.MayWatch(user) {
-			return nil
+			return nil, nil
 		}
 		see = func(sha, path string) bool {
 			slug, isPage := strings.CutSuffix(path, ".md")
@@ -299,7 +300,10 @@ func (wk *Wiki) changesSeen(past *pastSeer, of ChangesOf, limit int) []LogEntry 
 			return shown(sha, path)
 		}
 	}
-	entries := wk.GitLogAll(of.Since, paths, limit, see, keep)
+	entries, err := wk.GitLogAll(of.Since, paths, limit, see, keep)
+	if err != nil {
+		return nil, err
+	}
 	splits := make([]commitSplit, len(entries))
 	var asks []string
 	for i, e := range entries {
@@ -340,7 +344,7 @@ func (wk *Wiki) changesSeen(past *pastSeer, of ChangesOf, limit int) []LogEntry 
 			e.Msg = wk.commitSaid(user, e.Sha, e.Msg, &e.CommitMark, splits[i], hidden, rn)
 		}
 	}
-	return entries
+	return entries, nil
 }
 
 // ownStateCommit: e is Zonewiki's commit that took its own files in .zone/

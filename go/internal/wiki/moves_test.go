@@ -1233,7 +1233,7 @@ func TestChangesTellNothingOfHiddenLinks(t *testing.T) {
 	}
 	msgs := func(user string, sharing bool) string {
 		var out []string
-		for _, e := range wk.WikiChanges(AsUser(user), ChangesOf{Sharing: sharing}, 10) {
+		for _, e := range must(wk.WikiChanges(AsUser(user), ChangesOf{Sharing: sharing}, 10)) {
 			out = append(out, e.Msg+" "+strings.Join(e.Files, ","))
 		}
 		return strings.Join(out, " | ")
@@ -1405,7 +1405,7 @@ func TestAMoversCommitHoldsOnlyTheLinksWhereThePageWent(t *testing.T) {
 		t.Errorf("x's links, a commit per place:\n%s", got)
 	}
 	var got []string
-	for _, e := range wk.WikiChanges(carol, ChangesOf{Sharing: true}, 20) {
+	for _, e := range must(wk.WikiChanges(carol, ChangesOf{Sharing: true}, 20)) {
 		got = append(got, e.Msg)
 	}
 	if j := strings.Join(got, " | "); !strings.Contains(j, "Rename y to y2") || !strings.Contains(j, "Rename x to x2") || strings.Count(j, "Re-point") != 2 {

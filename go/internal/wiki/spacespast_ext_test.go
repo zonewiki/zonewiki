@@ -26,7 +26,7 @@ func write(t *testing.T, wk *wiki.Wiki, rel, text string) string {
 // them.
 func sharingChanges(wk *wiki.Wiki) string {
 	var msgs []string
-	for _, e := range wk.WikiChanges(wiki.AsUser("alice"), wiki.ChangesOf{Sharing: true}, 100) {
+	for _, e := range wikitest.Must(wk.WikiChanges(wiki.AsUser("alice"), wiki.ChangesOf{Sharing: true}, 100)) {
 		msgs = append(msgs, e.Msg)
 	}
 	return strings.Join(msgs, "|")

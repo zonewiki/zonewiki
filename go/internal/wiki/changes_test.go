@@ -76,7 +76,7 @@ func TestAnAssistantsCommitIsToldByItsTrailer(t *testing.T) {
 		{"Update p", "MCP token", "", "", true},
 		{"Update notes (MCP)", "", "", "", false},
 	}
-	entries := wk.GitLogAll("", nil, 4, nil, nil)
+	entries := must(wk.GitLogAll("", nil, 4, nil, nil))
 	if len(entries) != 4 {
 		t.Fatalf("%d commits", len(entries))
 	}
@@ -178,7 +178,7 @@ func TestWhatIsUndoneTogether(t *testing.T) {
 // changesSay: the messages of user's Changes, one per line.
 func changesSay(wk *Wiki, user string) string {
 	var out []string
-	for _, e := range wk.WikiChanges(AsUser(user), ChangesOf{}, 100) {
+	for _, e := range must(wk.WikiChanges(AsUser(user), ChangesOf{}, 100)) {
 		out = append(out, e.Msg)
 	}
 	return strings.Join(out, "\n")
@@ -622,7 +622,7 @@ func TestThePastIsToldAlikeAskedOncePerPlace(t *testing.T) {
 			}
 		}
 		for _, of := range []ChangesOf{{}, {Under: "spaces/dev"}, {Under: "spaces/ops"}, {Sharing: true}} {
-			if got, want := noRel(wk.WikiChanges(a, of, 100)), noRel(wk.changesSeen(each, of, 100)); !reflect.DeepEqual(got, want) {
+			if got, want := noRel(must(wk.WikiChanges(a, of, 100))), noRel(must(wk.changesSeen(each, of, 100))); !reflect.DeepEqual(got, want) {
 				t.Errorf("%s, Changes of %+v:\n%+v\nwant\n%+v", name, of, got, want)
 			}
 		}
@@ -631,7 +631,7 @@ func TestThePastIsToldAlikeAskedOncePerPlace(t *testing.T) {
 				t.Errorf("%s, History of %s:\n%+v\nwant\n%+v", name, page, got, want)
 			}
 		}
-		if listed := len(wk.WikiChanges(a, ChangesOf{}, 100)); seen == 0 || listed == 0 {
+		if listed := len(must(wk.WikiChanges(a, ChangesOf{}, 100))); seen == 0 || listed == 0 {
 			t.Errorf("%s sees %d files, %d commits listed", name, seen, listed)
 		}
 	}

@@ -11,8 +11,8 @@ import (
 	"zonewiki/internal/wiki/wikitest"
 )
 
-// A page's history git can't give is a tool error that says so, in words
-// without git's: not "No history", not "not a version".
+// A history git can't give is a tool error that says so, in words
+// without git's: not "No history", "not a version" or "No changes".
 func TestAHistoryGitCantGiveIsSaid(t *testing.T) {
 	wk := wikitest.New(t, nil)
 	wk.Cfg.GitEnabled = true
@@ -33,6 +33,7 @@ func TestAHistoryGitCantGiveIsSaid(t *testing.T) {
 	wikitest.FailingGit(t, "")
 	for name, call := range map[string]func() (string, error){
 		"history":      func() (string, error) { return tl.history(arg("slug", "p"), "", wiki.AsUser("")) },
+		"changes":      func() (string, error) { return tl.history(arg(), "", wiki.AsUser("")) },
 		"restore_page": func() (string, error) { return tl.restorePage(arg("slug", "p", "version", sha), "", wiki.AsUser("")) },
 	} {
 		got, err := call()

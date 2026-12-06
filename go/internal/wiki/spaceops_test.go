@@ -798,7 +798,7 @@ func TestAnEndsMoveNamesNoSpaceToWhoWasntInIt(t *testing.T) {
 	if _, err := endIt(t, wk, AsUser("alice"), "garden", SpacePagesMove, mainSpaceFile, "old-stuff"); err != nil {
 		t.Fatal(err)
 	}
-	seen := wk.WikiChanges(AsUser("frank"), ChangesOf{}, 50)
+	seen := must(wk.WikiChanges(AsUser("frank"), ChangesOf{}, 50))
 	if len(seen) == 0 {
 		t.Fatal("frank sees no change: the move into the main space should show")
 	}

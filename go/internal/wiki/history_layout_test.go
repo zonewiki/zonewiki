@@ -154,7 +154,7 @@ func TestTheHistoryBeforeSpacesIsReadAsBefore(t *testing.T) {
 			t.Errorf("%s: deleted pages %q, want %q", a.name, got, want)
 		}
 		var msgs []string
-		for _, e := range wk.WikiChanges(a.a, wiki.ChangesOf{}, 100) {
+		for _, e := range wikitest.Must(wk.WikiChanges(a.a, wiki.ChangesOf{}, 100)) {
 			if e.Msg != "Initial import" {
 				msgs = append(msgs, e.Msg)
 			}
@@ -441,7 +441,7 @@ func TestOthersWritesLeaveTheOldFoldersAlone(t *testing.T) {
 			if n := len(wikitest.Must(wk.PageLog(wiki.AsUser("alice"), at("Private/Alice/caps.md")))); n != before {
 				t.Errorf("alice's old page gained %d versions", n-before)
 			}
-			for _, e := range wk.WikiChanges(wiki.AsUser("alice"), wiki.ChangesOf{}, 5) {
+			for _, e := range wikitest.Must(wk.WikiChanges(wiki.AsUser("alice"), wiki.ChangesOf{}, 5)) {
 				if e.Sha == setup {
 					break
 				}
@@ -510,7 +510,7 @@ func TestChangesReadNoTagOfAFileLyingInTheOldFolders(t *testing.T) {
 		t.Fatal(err)
 	}
 	found := false
-	for _, e := range wk.WikiChanges(wiki.AsUser("alice"), wiki.ChangesOf{Sharing: true}, 100) {
+	for _, e := range wikitest.Must(wk.WikiChanges(wiki.AsUser("alice"), wiki.ChangesOf{Sharing: true}, 100)) {
 		found = found || e.Msg == "Create Private/Alice/caps"
 	}
 	if !found {

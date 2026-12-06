@@ -37,7 +37,7 @@ func TestASpacesListDeletedKeepsItsTasksInItsSpace(t *testing.T) {
 	if l, ok := wk.TaskLists(AsUser("alice"))["dev/general"]; !ok || l.Owner != dev {
 		t.Errorf("alice's general: %+v", l)
 	}
-	for _, e := range wk.WikiChanges(AsUser("bob"), ChangesOf{}, 100) {
+	for _, e := range must(wk.WikiChanges(AsUser("bob"), ChangesOf{}, 100)) {
 		if strings.Contains(e.Msg, "devplans") || strings.Contains(e.Msg, "quokkazeph") {
 			t.Errorf("bob's Changes say %q", e.Msg)
 		}
@@ -64,7 +64,7 @@ func TestASpacesListDeletedIntoTheMainSpaceKeepsItsNameInTheSpace(t *testing.T) 
 		t.Fatalf("the task in board: %+v", got)
 	}
 	seen := false
-	for _, e := range wk.WikiChanges(AsUser("bob"), ChangesOf{}, 100) {
+	for _, e := range must(wk.WikiChanges(AsUser("bob"), ChangesOf{}, 100)) {
 		if strings.Contains(e.Msg, "devplans") {
 			t.Errorf("bob's Changes say %q", e.Msg)
 		}
@@ -74,7 +74,7 @@ func TestASpacesListDeletedIntoTheMainSpaceKeepsItsNameInTheSpace(t *testing.T) 
 		t.Error("bob's Changes have no word of the list")
 	}
 	found := false
-	for _, e := range wk.WikiChanges(AsUser("alice"), ChangesOf{}, 100) {
+	for _, e := range must(wk.WikiChanges(AsUser("alice"), ChangesOf{}, 100)) {
 		found = found || strings.Contains(e.Msg, "Delete list #devplans")
 	}
 	if !found {
