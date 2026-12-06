@@ -576,6 +576,12 @@ func (wk *Wiki) followersTold(t *Task) []string {
 	return out
 }
 
+// FollowedBy: the user of that name follows the task and is told of it
+// (followersTold): what says to them that they follow it.
+func (wk *Wiki) FollowedBy(t *Task, name string) bool {
+	return slices.Contains(wk.followersTold(t), name)
+}
+
 // toldOf: the task as its news and mail read who has it and who follows
 // it (NewsFor, tellComment): an assignee for whom it counts as no one's
 // is no one, and only the followers who are told (followersTold).

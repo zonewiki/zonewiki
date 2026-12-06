@@ -377,12 +377,20 @@ def reads_main(client, wiki_dir, role, probe):
     login(client, "alice")
 
 
+def bobs_tasks(client):
+    """What bob's assistant reads of the list team (search_tasks)."""
+    said = client.post("/mcp", headers={**HOST, "Authorization": "Bearer bob-token"}, json={
+        "jsonrpc": "2.0", "id": 1, "method": "tools/call",
+        "params": {"name": "search_tasks", "arguments": {"list": "team"}}}).get_json()["result"]["content"]
+    return "".join(c["text"] for c in said)
+
+
 def test_who_only_reads_its_space_is_told_nothing_as_its_follower(alice, wiki_dir, smtp):
     """bob follows the task while he writes in the main space; once he only
     reads there his follow doesn't count (he could not let go of it, which
     writes the task): no comment's mail, no Updates, not shown as following
     it, while his name stays in its file; a mention still reaches him, and
-    once he writes there again he is told as before."""
+    once he writes there again he is told as before, his assistant too."""
     probe, task = new(alice, title="Probe"), new(alice, title="Offer for Acme")
     reads_main(alice, wiki_dir, "writes", probe)
     mail_on(alice, "bob", "comments,mentioned")
@@ -397,6 +405,7 @@ def test_who_only_reads_its_space_is_told_nothing_as_its_follower(alice, wiki_di
     login(alice, "bob")
     assert count(alice) == 0 and task["id"] not in updates(alice)
     assert alice.get("/api/tasks/closed", query_string={"limit": "10", "q": "is:following"}, headers=HOST).get_json()["total"] == 0
+    assert "the user follows it" not in bobs_tasks(alice)
     login(alice, "alice")
     comment(alice, task, "@bob have a look")
     (to, text), = mails(smtp, 1)
@@ -406,6 +415,7 @@ def test_who_only_reads_its_space_is_told_nothing_as_its_follower(alice, wiki_di
     comment(alice, task, "Still there?")
     (to, text), = mails(smtp, 1)
     assert to == "bob@example.org" and "alice commented" in text
+    assert "the user follows it" in bobs_tasks(alice)
 
 
 def test_who_only_reads_its_space_is_told_nothing_as_its_assignee(alice, wiki_dir, smtp):

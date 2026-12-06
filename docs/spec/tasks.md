@@ -1361,7 +1361,7 @@ It is not yours to do for that: it is in no My tasks, and with news it is in Upd
 At a team's size most of what matters to you is neither assigned to you nor made by you: a task your work waits for, one of your team's.
 The dialog names the followers above History ("👁 Followed by you, bob"; `renderFollow` in `js/taskmodal.js`), and the button there is saved at once as a comment is (`setFollow` in `js/taskdata.js`).
 A series' next occurrence keeps them.
-`is:following` in the filter lists what you follow; an assistant's `search_tasks` says "the user follows it".
+`is:following` in the filter lists what you follow; an assistant's `search_tasks` says "the user follows it", only while the follow counts (`FollowedBy`: who only reads the task's space is told nothing).
 
 Who follows is kept in the task (`"followers": ["dan", "alice"]`, in the order they came; no key without one), so the rule runs from the task alone, in the server and the browser, the mail asks the task whom to tell, and git keeps it; a follow is a write of the task's file and a commit, by who follows.
 

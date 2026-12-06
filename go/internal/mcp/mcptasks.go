@@ -64,7 +64,7 @@ func (tl *Tools) mcpTaskText(t *wiki.Task, base string, user asker.Asker, lists 
 	if all := tl.wk.NewsAll(t, user); len(all) > 0 {
 		facts = append(facts, "update: "+wiki.NewsText(all, "the user", ", ")+" ("+strings.Replace(all[len(all)-1].At, "T", " ", 1)+")")
 	}
-	if tl.wk.Settings().Users != nil && slices.Contains(t.Followers, user.Name) {
+	if tl.wk.FollowedBy(t, user.Name) {
 		facts = append(facts, "the user follows it")
 	} else if tl.wk.ListSince(t, user.Name) != "" {
 		facts = append(facts, "the user follows it with its list")
