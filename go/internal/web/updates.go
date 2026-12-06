@@ -30,6 +30,8 @@ type updatesView struct {
 	BreadcrumbHTML template.HTML
 	// Mentions: the pages that mention the user, the latest first.
 	Mentions []wiki.ShownMention
+	// Asks: who asked to join a space the user owns, the latest first.
+	Asks []wiki.ShownAsk
 	// Watches: they can watch pages (MayWatch, with git); Watched: the
 	// watched pages with news, the latest change first, and WatchedMore:
 	// how many more there are.
@@ -55,14 +57,14 @@ func (sv *Server) updatesCount(rq *wiki.Req) int {
 	if !rq.HasUpdates(sv.wk) {
 		return 0
 	}
-	return sv.taskCountsOnce(rq).New + len(sv.wk.MentionsFor(rq.Who())) + rq.WatchCount(sv.wk)
+	return sv.taskCountsOnce(rq).New + len(sv.wk.MentionsFor(rq.Who())) + len(sv.wk.AsksFor(rq.Who())) + rq.WatchCount(sv.wk)
 }
 
 // updatesReadRoute: POST /updates/read: the mentions on the pages named
-// (mention, once a page) and the news of the watched pages named (watched)
-// are read, without the pages opened: Mark read on a row. With none named,
-// every mention and every watched page's news: Mark all read (the tasks'
-// news the task app reads itself). The user's own, and nothing of the
+// (mention, once a page), the news of the watched pages named (watched)
+// and the asks to join named (ask) are read, without the pages opened:
+// Mark read on a row. With none named, every mention, ask and watched
+// page's news: Mark all read (the tasks' news the task app reads itself). The user's own, and nothing of the
 // wiki: no commit. What was read is kept for a day, for /updates/unread.
 func (sv *Server) updatesReadRoute(w http.ResponseWriter, r *http.Request) {
 	rq := sv.newReq(r)
@@ -70,10 +72,13 @@ func (sv *Server) updatesReadRoute(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	mentions, watched := r.PostForm["mention"], r.PostForm["watched"]
-	all := len(mentions)+len(watched) == 0
+	mentions, watched, asks := r.PostForm["mention"], r.PostForm["watched"], r.PostForm["ask"]
+	all := len(mentions)+len(watched)+len(asks) == 0
 	if all || len(mentions) > 0 {
 		sv.wk.MarkMentionsRead(rq.Who().Name, mentions...)
+	}
+	if all || len(asks) > 0 {
+		sv.wk.MarkAsksRead(rq.Who().Name, true, asks...)
 	}
 	if all || len(watched) > 0 {
 		sv.wk.ReadWatched(rq, watched...)
@@ -81,9 +86,9 @@ func (sv *Server) updatesReadRoute(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// updatesUnreadRoute: POST /updates/unread: the mentions (mention) and the
-// watched pages' news (watched) that the user marked read on Updates are
-// unread again: Mark unread on a row, and Undo after Mark all read. Only
+// updatesUnreadRoute: POST /updates/unread: the mentions (mention), the
+// watched pages' news (watched) and the asks to join (ask, while they are
+// kept) that the user marked read on Updates are unread again: Mark unread on a row, and Undo after Mark all read. Only
 // what /updates/read took, within a day; anything else is left as it is.
 func (sv *Server) updatesUnreadRoute(w http.ResponseWriter, r *http.Request) {
 	rq := sv.newReq(r)
@@ -92,6 +97,9 @@ func (sv *Server) updatesUnreadRoute(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	sv.wk.UnreadMentions(rq.Who().Name, r.PostForm["mention"]...)
+	if asks := r.PostForm["ask"]; len(asks) > 0 {
+		sv.wk.MarkAsksRead(rq.Who().Name, false, asks...)
+	}
 	sv.wk.UnreadWatched(rq, r.PostForm["watched"]...)
 	w.WriteHeader(http.StatusNoContent)
 }
@@ -109,10 +117,11 @@ func (sv *Server) updatesPage(w http.ResponseWriter, r *http.Request) {
 	}
 	v := &updatesView{
 		Mentions: sv.wk.MentionsShown(rq.Who()),
+		Asks:     sv.wk.AsksFor(rq.Who()),
 		Watches:  sv.wk.MayWatch(rq.Who()) && sv.wk.Cfg.GitEnabled,
 	}
 	v.Watched, v.WatchedMore = sv.wk.WatchedShown(rq)
-	v.Unread = len(v.Mentions)+len(v.Watched) > 0
+	v.Unread = len(v.Mentions)+len(v.Asks)+len(v.Watched) > 0
 	if r.URL.Query().Get("rows") != "" {
 		var b bytes.Buffer
 		if err := views["updates.html"].ExecuteTemplate(&b, "updates_rows", v); err != nil {

@@ -546,10 +546,11 @@ var viewerWrites = map[string]bool{
 	"POST /password": true,                                                                  // their own password
 	"POST /email":    true, "POST /email/resend": true, "POST /email/confirm/{token}": true, // their own mail address
 	"POST /watch": true, "POST /watch/read": true, // what they watch and have seen of it: theirs, nothing of the wiki
-	"POST /notifications":  true, // which mail they want: kept with their watches
-	"POST /updates/read":   true, // the mentions of them read: kept with their watches
-	"POST /updates/unread": true, // and unread again
-	"POST /tell/{slug...}": true, // telling others of a page they read: kept in those users' watch files, nothing of the wiki
+	"POST /notifications":      true, // which mail they want: kept with their watches
+	"POST /updates/read":       true, // the mentions of them read: kept with their watches
+	"POST /updates/unread":     true, // and unread again
+	"POST /tell/{slug...}":     true, // telling others of a page they read: kept in those users' watch files, nothing of the wiki
+	"POST /spaces/{space}/ask": true, // telling a listed space's owners who asks to join: kept in their watch files, nothing of the wiki
 	// a connection of their own, whose writing tools are refused; the other three carry no session
 	"POST /oauth/authorize": true, "POST /oauth/token": true, "POST /oauth/register": true, "POST /oauth/revoke": true,
 	"POST /assistant/connections/{id}/revoke": true, "POST /assistant/connections/{id}/change": true,

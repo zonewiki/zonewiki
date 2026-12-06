@@ -1,6 +1,6 @@
 // Updates (templates/updates.html): what the page keeps true while it is
-// open. Its own rows (the mentions on pages, the watched pages that
-// changed): Mark read on a row, which Mark unread takes back; the tasks'
+// open. Its own rows (the asks to join a space of yours, the mentions on
+// pages, the watched pages that changed): Mark read on a row, which Mark unread takes back; the tasks'
 // cards the task app reads itself (js/taskrender.js) and says how many it
 // shows ('zone:updates-tasks'). Mark all read, beside the heading, reads
 // all three and becomes Undo, which puts back what it read. A section
@@ -25,7 +25,9 @@ if (page && button && rowsEl) {
   // What the task app shows: its cards, how many are unread, and whether
   // the user may read them here (who can't write tasks can't).
   const tasks = { shown: taskNews, unread: taskNews, writes: !!page.querySelector('.tasks-app[data-writes="1"]') };
-  // What the last Mark all read read, for Undo: { mention, watched, tasks }.
+  // The kinds of the page's own rows, each a field of /updates/read.
+  const KINDS = ['ask', 'mention', 'watched'];
+  // What the last Mark all read read, for Undo: { ask, mention, watched, tasks }.
   let undo = null;
   let busy = false;
 
@@ -67,12 +69,11 @@ if (page && button && rowsEl) {
     button.title = unread ? 'Mark every update as read' : 'Mark as unread again what Mark all read just read';
   }
 
-  // POST /updates/read or /updates/unread for the rows named.
-  async function send(path, mention, watched) {
-    if (!mention.length && !watched.length) return true;
+  // POST /updates/read or /updates/unread for the rows named, by kind.
+  async function send(path, named) {
     const body = new URLSearchParams();
-    mention.forEach(slug => body.append('mention', slug));
-    watched.forEach(slug => body.append('watched', slug));
+    KINDS.forEach(kind => (named[kind] || []).forEach(slug => body.append(kind, slug)));
+    if (![...body.keys()].length) return true;
     try {
       return (await fetch(path, { method: 'POST', body })).ok;
     } catch (e) {
@@ -93,9 +94,7 @@ if (page && button && rowsEl) {
     const row = btn?.closest('.updates-row');
     if (!row || busy) return;
     const read = !row.classList.contains('updates-read');
-    const named = [row.dataset.slug];
-    const ok = await send(read ? '/updates/read' : '/updates/unread',
-      row.dataset.kind === 'mention' ? named : [], row.dataset.kind === 'watched' ? named : []);
+    const ok = await send(read ? '/updates/read' : '/updates/unread', { [row.dataset.kind]: [row.dataset.slug] });
     if (!ok) return;
     setRead(row, read);
     undo = null;
@@ -110,17 +109,18 @@ if (page && button && rowsEl) {
       if (undo) {
         const was = undo;
         undo = null;
-        if (await send('/updates/unread', was.mention, was.watched)) {
+        if (await send('/updates/unread', was)) {
           rows().filter(row => was[row.dataset.kind]?.includes(row.dataset.slug)).forEach(row => setRead(row, false));
         }
         if (was.tasks.length) await askTasks('zone:updates-unread', { tasks: was.tasks });
       } else {
-        const mention = rows(true, 'mention'), watched = rows(true, 'watched');
-        const read = { mention: slugs(mention), watched: slugs(watched), tasks: [] };
-        if (await send('/updates/read', read.mention, read.watched)) [...mention, ...watched].forEach(row => setRead(row, true));
-        else read.mention = read.watched = [];
+        const unread = rows(true).filter(row => KINDS.includes(row.dataset.kind));
+        const read = { tasks: [] };
+        KINDS.forEach(kind => { read[kind] = slugs(unread.filter(row => row.dataset.kind === kind)); });
+        if (await send('/updates/read', read)) unread.forEach(row => setRead(row, true));
+        else KINDS.forEach(kind => { read[kind] = []; });
         read.tasks = await askTasks('zone:updates-read');
-        if (read.mention.length + read.watched.length + read.tasks.length) undo = read;
+        if (KINDS.some(kind => read[kind].length) || read.tasks.length) undo = read;
       }
     } finally {
       busy = false;

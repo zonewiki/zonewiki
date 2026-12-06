@@ -48,6 +48,9 @@ type Watched struct {
 	// that they no longer follow, by id.
 	Lists      map[string]string `json:"lists,omitempty"`
 	Unfollowed []string          `json:"unfollowed,omitempty"`
+	// Asks: who asked to join a space the user owns (spaceask.go), by
+	// askKey: the message and what stops a second ask, kept for a day.
+	Asks map[string]SpaceAsk `json:"asks,omitempty"`
 }
 
 // readBack: what Mark read on Updates took, so that it can be put back:
@@ -109,6 +112,7 @@ func (wk *Wiki) loadWatches() {
 		return
 	}
 	wk.watchStore.dir, wk.watchStore.by, wk.watchStore.follows = dir, map[string]*Watched{}, nil
+	wk.watchStore.unread = map[string]bool{}
 	entries, _ := os.ReadDir(dir)
 	for _, e := range entries {
 		user, isJSON := strings.CutSuffix(e.Name(), ".json")
@@ -116,11 +120,13 @@ func (wk *Wiki) loadWatches() {
 			continue
 		}
 		raw, err := os.ReadFile(filepath.Join(dir, e.Name()))
-		if err != nil {
-			continue
-		}
 		w := &Watched{}
-		if json.Unmarshal(raw, w) == nil && !w.Empty() {
+		if err == nil {
+			err = json.Unmarshal(raw, w)
+		}
+		if err != nil {
+			wk.watchStore.unread[user] = true
+		} else if !w.Empty() {
 			wk.watchStore.by[user] = w
 		}
 	}
@@ -128,12 +134,13 @@ func (wk *Wiki) loadWatches() {
 
 // Empty: the file holds nothing: no watch, no mail turned on, no mention.
 func (w Watched) Empty() bool {
-	return len(w.Watch) == 0 && len(w.Mail) == 0 && len(w.Mentions) == 0 && w.Read == nil && len(w.Lists) == 0 && len(w.Unfollowed) == 0
+	return len(w.Watch) == 0 && len(w.Mail) == 0 && len(w.Mentions) == 0 && w.Read == nil && len(w.Lists) == 0 && len(w.Unfollowed) == 0 &&
+		len(w.Asks) == 0
 }
 
 func (w Watched) clone() Watched {
 	out := Watched{Watch: make(map[string]int64, len(w.Watch)), Seen: make(map[string]SeenAt, len(w.Seen)), Mail: slices.Clone(w.Mail),
-		Mentions: maps.Clone(w.Mentions), Lists: maps.Clone(w.Lists), Unfollowed: slices.Clone(w.Unfollowed)}
+		Mentions: maps.Clone(w.Mentions), Asks: maps.Clone(w.Asks), Lists: maps.Clone(w.Lists), Unfollowed: slices.Clone(w.Unfollowed)}
 	for k, v := range w.Watch {
 		out.Watch[k] = v
 	}
@@ -200,6 +207,7 @@ func (wk *Wiki) changeWatches(user string, change func(w *Watched) bool) {
 	if r := w.Read; r != nil && (len(r.Mentions)+len(r.Seen) == 0 || wk.Now().Unix()-r.At > int64(readBackKept/time.Second)) {
 		w.Read = nil
 	}
+	maps.DeleteFunc(w.Asks, func(_ string, a SpaceAsk) bool { return !a.fresh(wk) })
 	for slug := range w.Seen { // a look at what is no longer watched says nothing
 		if _, ok := w.Covers(slug); !ok {
 			delete(w.Seen, slug)
@@ -221,6 +229,8 @@ func (wk *Wiki) changeWatches(user string, change func(w *Watched) bool) {
 	}
 	if err != nil {
 		Logf("watching: what %s watches could not be written: %v", user, err)
+	} else {
+		delete(wk.watchStore.unread, user)
 	}
 }
 

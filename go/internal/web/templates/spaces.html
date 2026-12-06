@@ -4,7 +4,8 @@
     for who is in it (the changes to its list, .zone/spaces.log), and
     Leave… for who its list names, and Listed for who owns it; under
     Archived the archived spaces the user is in; the listed spaces the
-    user isn't in, by name, title and owners alone; the form that makes a space; and for an admin every other space
+    user isn't in, by name, title and owners alone, each with Ask to join
+    (Asked once they did); the form that makes a space; and for an admin every other space
     there is, those without an owner, the folders in spaces/ that are no
     space and the entries that name no one; under Ended the ended spaces
     the user is in (an admin's every one), with their Changes and Deleted
@@ -151,7 +152,10 @@
   <li data-space="{{.Name}}">
     <span class="group-name">👥 {{.Title}}{{if ne .Title .Name}} <span class="user-you">({{.Name}})</span>{{end}}</span>
     <span class="group-who">owned by {{range $i, $o := .Owners}}{{if $i}}, {{end}}{{$o}}{{else}}no one{{end}}</span>
-    {{- /* Ask to join, which tells its owners, goes here. */}}
+    {{- if .Asked}} <span class="user-you space-asked">· Asked</span>
+    {{- else}}
+    <form method="post" action="/spaces/{{.Name}}/ask" class="space-ask-form"><button type="submit" class="btn" title="Tell its owners you would like to join">Ask to join</button></form>
+    {{- end}}
   </li>
   {{- end}}
 </ul>

@@ -36,6 +36,7 @@ func TestAskersAreMadeInFewPlaces(t *testing.T) {
 		"digestFor",            // who the morning's mail goes to: what is new for them, of what they see
 		"followersTold",        // a follower: do they see the task
 		"logMentions",          // who is mentioned: do they see the task's list
+		"ownsListed",           // who asked to join, by an owner's watch file: is the space listed to them still, before their ask is shown
 		"tasksEveryReaderSees", // a private place's user, without groups, or no one: the tasks a page's text names, for the search index; the asker isn't handed out
 		"TellAssigned",         // the assignee: do they see the task, before a mail
 		"tellComment",          // who has or gave the task: do they see it, before a mail

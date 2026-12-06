@@ -160,7 +160,9 @@ Under **Manage…** everyone in the space, owner or not, also sees the latest ch
 A space is hidden from everyone who isn't in it, its name too.
 So that a space for a topic can be found before a second one is made, its owners can tick **Listed** under **Manage…** and click **Save**: every user then sees its title, its name and its owners on **Settings › Spaces** (an owning group is said as "a group", without its people), under **Listed spaces**, and nothing in it.
 Its pages, lists and history stay closed, and it shows up nowhere else.
-To be let in, ask one of its owners.
+To be let in, click **Ask to join** in its row: its owners are told who asks, on their **Updates** and by mail if they turned on mail for mentions, and the row says **Asked**.
+An owner who wants you in adds you under **Manage…**.
+You can ask once a day, and again once its members change.
 An admin can turn listing off for the whole wiki (below).
 
 ### Leaving a space

@@ -31,6 +31,7 @@ func (sv *Server) spacesRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /spaces/{space}/title", sv.spaceTitleRoute)
 	mux.HandleFunc("POST /spaces/{space}/listed", sv.spaceListedRoute)
 	mux.HandleFunc("POST /spaces/{space}/archive", sv.spaceArchiveRoute)
+	mux.HandleFunc("POST /spaces/{space}/ask", sv.spaceAskRoute)
 	mux.HandleFunc("POST /spaces/{space}/leave", sv.spaceLeaveRoute)
 	mux.HandleFunc("POST /spaces/{space}/end", sv.writesPages(sv.spaceEndRoute))
 	mux.HandleFunc("POST /spaces/{space}/restore", sv.spaceRestoreRoute)
@@ -130,7 +131,7 @@ func (sv *Server) showSpaces(w http.ResponseWriter, r *http.Request, status int,
 	user, rq := userOf(r), sv.newReq(r)
 	admin := sv.wk.Settings().IsAdmin(user.Name)
 	v := &spacesView{BreadcrumbHTML: sv.breadcrumb(rq, []wiki.Crumb{{Label: "Spaces", Href: ""}}, "/spaces", true, "Spaces", ""),
-		MayMake: sv.wk.MayMakeSpace(user), Admin: admin, Listed: sv.wk.ListedSpaces(rq), Listing: sv.wk.ListingOn(), Done: done, Error: refused, Ask: ask,
+		MayMake: sv.wk.MayMakeSpace(user), Admin: admin, Listed: sv.wk.ListedSpaces(rq, r.URL.Query().Get("asked")), Listing: sv.wk.ListingOn(), Done: done, Error: refused, Ask: ask,
 		NewName: r.PostFormValue("name"), NewTitle: r.PostFormValue("title"), NewMembers: r.PostFormValue("members")}
 	if r.URL.Path != "/spaces" || r.Method != http.MethodPost {
 		v.NewName, v.NewTitle, v.NewMembers = "", "", ""
@@ -312,6 +313,23 @@ func (sv *Server) spaceArchiveRoute(w http.ResponseWriter, r *http.Request) {
 	}
 	done := map[bool]string{true: "archived", false: "unarchived"}[archived]
 	http.Redirect(w, r, "/spaces?done="+done+"&space="+url.QueryEscape(name), http.StatusSeeOther)
+}
+
+// spaceAskRoute: POST /spaces/{space}/ask: Ask to join a listed space
+// (AskToJoin), and back to Spaces, whose row says Asked whatever came of
+// it. Whoever may not ask of it, a visitor, sharing mode: not found, as for
+// a space that isn't there.
+func (sv *Server) spaceAskRoute(w http.ResponseWriter, r *http.Request) {
+	rq := sv.newReq(r)
+	name := r.PathValue("space")
+	if sv.noGroupsHere(w, r) {
+		return
+	}
+	if rq.Sharing || sv.wk.AskToJoin(rq.Who(), name) != nil {
+		http.NotFound(w, r)
+		return
+	}
+	http.Redirect(w, r, "/spaces?asked="+url.QueryEscape(name)+"#listed-spaces", http.StatusSeeOther)
 }
 
 // spaceLeaveRoute: POST /spaces/{space}/leave: whoever asks takes their

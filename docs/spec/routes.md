@@ -154,6 +154,7 @@ What a user sees, the report and the waiting folder are in Importing pages in `d
 | POST   | `/spaces`             | Make a space (name, title, members); a taken name is throttled |
 | POST   | `/spaces/{space}/members`, `/title`, `/leave`, `/end`, `/restore` | Its member list (asked first where it takes it from or shows it to anyone), its title, leaving it, ending it (asked first), bringing an ended one back (asked first) |
 | POST   | `/spaces/{space}/listed` | Marks it listed (`listed=yes`) or not, by its owners alone, while `listed-spaces` isn't `no` (A listed space in `docs/spec/users.md`) |
+| POST   | `/spaces/{space}/ask` | Ask to join: tells the owners of a space listed to the asker who asks, then back to Spaces (`?asked=`); else not found, as for no such space (A listed space in `docs/spec/users.md`) |
 | GET    | `/groups`             | Your groups: those you are in and those you own, with who is in each; the form that makes one, and Manage… for those you own; more for an admin (below); 404 without users |
 | POST   | `/groups`             | Makes a group (`name`, `people`): you are in it and own it; refused for a name that is taken, 403 for a viewer |
 | POST   | `/groups/includes`    | What a group includes (`group`, `includes`: groups there are; a new `group` makes a group of groups); admins only, 404 for anyone else |

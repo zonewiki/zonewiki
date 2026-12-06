@@ -245,6 +245,7 @@ EXEMPT = {
     "POST /updates/read", "POST /updates/unread",       # the mentions of them read, and unread again, beside their watches: nothing of the wiki (test_page_mentions.py)
     "POST /watch", "POST /watch/read",                  # what they watch and have seen of it: theirs, nothing of the wiki (test_watch.py)
     "POST /tell/{slug...}",                             # telling others who read a page: their watch files, nothing of the wiki (test_tell.py)
+    "POST /spaces/{space}/ask",                         # telling a listed space's owners who asks: their watch files, nothing of the wiki (test_spaces_ask.py)
     # OAuth (test_oauth.py): a connection of their own, read-only as their token; a client's calls carry no session;
     # what one of theirs may see, never to read and change (TestChange)
     "POST /oauth/authorize", "POST /oauth/token", "POST /oauth/register", "POST /assistant/connections/{id}/revoke",

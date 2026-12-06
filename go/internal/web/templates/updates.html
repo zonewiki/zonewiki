@@ -1,6 +1,7 @@
 {{- /* /updates: Updates (updates.go; Updates in docs/spec/navigation.md):
     what is new for whoever is signed in, a section a kind, and only the
-    kinds that have something. Mentions on pages: a row a page that names
+    kinds that have something. Asks to join: a row for who asked to join a
+    space the user owns, within a day (spaceask.go). Mentions on pages: a row a page that names
     the user since they last opened it (mentions.go), with what the text
     says there. Pages you watch: a row a watched page others changed since
     they last looked (watch.go), with who and how often, and what all of it
@@ -30,11 +31,21 @@
 </div>
 {{end}}
 
-{{- /* The page's own rows: the mentions and the watched pages, a section
-    each, hidden while it has no row. A row: the page (the whole row leads
+{{- /* The page's own rows: the asks to join a space the user owns, the
+    mentions and the watched pages, a section each, hidden while it has no
+    row. A row: the page (the whole row leads
     there), its folder, what happened, when, Mark read, and under it what
     was written. */ -}}
 {{define "updates_rows"}}
+<section class="updates-section updates-asks" data-kind="ask" aria-labelledby="updates-asks-h"{{if not .Asks}} hidden{{end}}>
+<h2 id="updates-asks-h">Asks to join <span class="updates-count"{{if not .Asks}} hidden{{end}}>{{len .Asks}}</span></h2>
+<ul class="updates-list">
+{{- range .Asks}}
+<li class="updates-row updates-ask" data-kind="ask" data-slug="{{.Key}}"><a class="updates-row-page" href="/spaces">{{.Title}}</a> <span class="updates-row-what"><strong>{{.Asker}}</strong> asks to join</span> <time class="updates-row-when" datetime="{{.At.Format "2006-01-02T15:04:05Z07:00"}}" title="{{.At.Format "Jan 2, 2006 15:04"}}">{{.Ago}}</time> <span class="updates-row-actions"><button type="button" class="updates-row-read" title="Mark as read, without opening the page">Mark read</button></span>
+<p class="updates-row-said">Add them under Manage… on Spaces.</p></li>
+{{- end}}
+</ul>
+</section>
 <section class="updates-section updates-mentions" data-kind="mention" aria-labelledby="updates-mentions-h"{{if not .Mentions}} hidden{{end}}>
 <h2 id="updates-mentions-h">Mentions on pages <span class="updates-count"{{if not .Mentions}} hidden{{end}}>{{len .Mentions}}</span></h2>
 <ul class="updates-list">
