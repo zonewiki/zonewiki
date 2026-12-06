@@ -243,6 +243,11 @@ def test_several_spaces_are_listed(page, wiki, monkeypatch):
     page.locator(".spaces-list li").last.locator("a").first.click()
     page.wait_for_url("**/page/spaces/product/index")
     expect(page.locator("h1 .group-mark")).to_have_text("👥 product")
+    # The spaces opened last come first, the latest at the top.
+    page.goto("/page/index")
+    page.locator('.module-switch .module-link[data-module="spaces"]').click()
+    expect(menu.get_by_role("menuitem")).to_have_text(["👥 product", "👥 ops", "👥 dev", "All your spaces"])
+    expect(menu.get_by_role("menuitem").first).to_be_focused()
 
 
 def test_many_spaces_are_found_by_typing(page, wiki, monkeypatch):

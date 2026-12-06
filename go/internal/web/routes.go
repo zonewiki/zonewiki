@@ -193,6 +193,9 @@ func (sv *Server) viewPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	v := sv.pageViewOf(rq, r.URL, slug, path, content)
+	if v.Space != "" {
+		sv.rememberSpace(w, r, rq.Who(), v.Space) // the menus of the pages after this one list it first
+	}
 	sv.page(w, rq, http.StatusOK, "view.html", v.Title, shell{wide: true}, v)
 }
 
@@ -268,7 +271,7 @@ func (sv *Server) pageViewOf(rq *wiki.Req, u *url.URL, slug, path, content strin
 		article = htmlOf(sv.renderMd(rq, mdtext.StripH1(content), RenderOpts{Page: slug, HideTags: true, HideTldr: true,
 			EditSlug: slug, SectionKeys: render.SectionKeys(content, headings), SectionTasks: tasks, TOC: &toc, Links: &links}))
 	}
-	private, _ := wiki.MarkedAs(sv.wk.PlaceOf(slug))
+	private, space := wiki.MarkedAs(sv.wk.PlaceOf(slug))
 	var deleteDialog template.HTML
 	if menu != nil && menu.Renamable {
 		deleteDialog = sv.buildDeleteDialog(slug, title) // Delete…'s, and Ctrl+Delete's
@@ -277,7 +280,7 @@ func (sv *Server) pageViewOf(rq *wiki.Req, u *url.URL, slug, path, content strin
 	if readOnly {
 		readsAlone = sv.wk.ReadOnlyWhy(rq.User, slug).String()
 	}
-	return &pageView{Title: title, Slug: slug,
+	return &pageView{Title: title, Slug: slug, Space: space,
 		FromUncommitted: fromUncommitted, Private: private, Mark: sv.wk.PageMark(slug, rq.Who()), ReadOnly: readOnly, ReadsAlone: readsAlone,
 		Commits: sv.mayCommit(rq.User, wiki.UncommittedFile{Filepath: slug + ".md"}), TaskKeys: strings.Join(render.TaskLineKeys(content, wiki.Logf), ","),
 		BreadcrumbHTML: bc, DeleteDialogHTML: deleteDialog, RailTocHTML: railToc(toc),
@@ -326,6 +329,7 @@ type pageView struct {
 	Title, Slug                                                             string
 	FromUncommitted                                                         bool      // opened from the uncommitted list: Commit instead of Edit
 	Private                                                                 bool      // in a private folder (the lock)
+	Space                                                                   string    // the made space it is in, which the view remembers (rememberSpace); "" for none
 	Mark                                                                    wiki.Mark // in a space not everyone is in: the 👥, its space's title and what it says (PageMark)
 	ReadOnly                                                                bool      // a page the user sees but may not change (ReadOnly): no Edit, ✎ or ticks
 	ReadsAlone                                                              string    // and why (ReadOnlyWhy: they read its space alone, it is an ended space's, a guide that is its owners'), said once below the title but to a viewer or a visitor, whose account changes nothing anywhere

@@ -15,7 +15,7 @@ the pages, **Wiki · Private**, and your tools, **Tasks · Notes**.
 If you're in a space, its pill stands between Wiki and Private:
 
 - in one space, the pill carries the space's title and goes to its home page;
-- in several, it says **Spaces** and opens a menu of your spaces' homes, by their titles (and names, where a title differs from its space's name), with **All your spaces** at the end;
+- in several, it says **Spaces** and opens a menu of your spaces' homes, by their titles (and names, where a title differs from its space's name), with **All your spaces** at the end; the spaces you opened last in this browser come first, the latest at the top, and the others follow by name;
 - in more than ten, the menu opens on **Find a space…**: type part of a space's title or name, then **Enter** opens the first one left, or ↓ and ↑ pick one.
 
 [Teams](teams.md) explains private pages and spaces.

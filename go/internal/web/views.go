@@ -195,6 +195,85 @@ func rememberTasksPlace(w http.ResponseWriter, r *http.Request, place string) {
 		HttpOnly: true, Secure: isHTTPS(r), SameSite: http.SameSiteLaxMode})
 }
 
+// recentSpacesCookie: the made spaces this browser opened last (a page or
+// folder of theirs, or their home), by name, the latest first, at most
+// recentSpacesMost, joined by dots: the Spaces menu lists them first. A
+// long-lived cookie, as the space one works in is the same from one
+// session to the next. It is the browser's word: it orders only the spaces
+// the asker is in (SpacesFor), a name of none of theirs counts for nothing
+// and is never said back, and a cookie with a name no space can have, or
+// too many, counts for nothing whole.
+const recentSpacesCookie = "zone-recent-spaces"
+
+const recentSpacesMost = 8
+
+// recentSpaces: the names value (the cookie's) holds, nil for a broken one.
+func recentSpaces(value string) []string {
+	if value == "" || len(value) > recentSpacesMost*41 {
+		return nil
+	}
+	names := strings.Split(value, ".")
+	if len(names) > recentSpacesMost {
+		return nil
+	}
+	for _, name := range names {
+		if n, err := wiki.SpaceNameOf(name); err != nil || n != name {
+			return nil
+		}
+	}
+	return names
+}
+
+// recentOf: the names in recent that are among spaces, once each, in
+// recent's order.
+func recentOf(recent, spaces []string) []string {
+	var out []string
+	for _, name := range recent {
+		if slices.Contains(spaces, name) && !slices.Contains(out, name) {
+			out = append(out, name)
+		}
+	}
+	return out
+}
+
+// byRecent: spaces, those in recent first in its order, the rest in theirs.
+func byRecent(spaces, recent []string) []string {
+	out := recentOf(recent, spaces)
+	for _, name := range spaces {
+		if !slices.Contains(out, name) {
+			out = append(out, name)
+		}
+	}
+	return out
+}
+
+// rememberSpace: the user opened a page of the made space; it goes first
+// in the cookie, which keeps only the spaces they see.
+func (sv *Server) rememberSpace(w http.ResponseWriter, r *http.Request, user wiki.Asker, space string) {
+	old := ""
+	if c, err := r.Cookie(recentSpacesCookie); err == nil {
+		old = c.Value
+	}
+	var names []string
+	for _, name := range append([]string{space}, recentSpaces(old)...) {
+		if len(names) == recentSpacesMost || slices.Contains(names, name) {
+			continue
+		}
+		if p, ok := sv.wk.PlaceAt(wiki.SpaceFolder(name)); ok && p.Sees(sv.wk, user) {
+			names = append(names, name)
+		}
+	}
+	if len(names) == 0 {
+		return
+	}
+	value := strings.Join(names, ".")
+	if value == old {
+		return
+	}
+	http.SetCookie(w, &http.Cookie{Name: recentSpacesCookie, Value: value, Path: "/", MaxAge: 365 * 24 * 3600,
+		HttpOnly: true, Secure: isHTTPS(r), SameSite: http.SameSiteLaxMode})
+}
+
 // moduleLinks: the module links (where each goes, whether it is the current
 // view's, the Tasks's counts, the group it is shown in, whether only you see
 // it). With users Private follows Wiki, Tasks and Notes are a group of their
@@ -277,6 +356,11 @@ func (sv *Server) moduleLinks(rq *wiki.Req) []moduleLink {
 				}
 				link.Name = sv.wk.SpaceTitle(p)
 			} else {
+				if rq.Asked != nil {
+					if value, ok := rq.Asked.Cookie(recentSpacesCookie); ok {
+						spaces = byRecent(spaces, recentSpaces(value)) // the ones opened last first
+					}
+				}
 				link.Tip, link.Spaces, link.Labels, link.Find = "Your spaces", spaces, sv.spaceLabels(spaces), len(spaces) > menuFindFrom
 			}
 		}

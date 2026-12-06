@@ -898,6 +898,69 @@ def test_more_than_ten_spaces_have_a_find_field(client, wiki):
     assert len(links) == 12 and has_filter
 
 
+RECENT = "zone-recent-spaces"
+
+
+def _menu(client):
+    """The switcher's Spaces menu as the page's HTML says it (the order the
+    server gives, which the menu keeps without JavaScript too)."""
+    body = client.get("/page/plans", headers=HOST).get_data(as_text=True)
+    switch = body.split('class="breadcrumb-home', 1)[1].split("</nav>", 1)[0]
+    return switch.split('class="spaces-menu ', 1)[1] if 'class="spaces-menu ' in switch else ""
+
+
+def test_the_spaces_menu_lists_the_spaces_opened_last_first(client, wiki):
+    """A space's page or home opened in this browser puts it first in the
+    menu (a long-lived cookie of at most eight names); the spaces never
+    opened follow in their order, and All your spaces stays last."""
+    _spaces(wiki, garden="members = alice:writes\n", hiring="members = alice:writes\n")
+    sign_in(client, "alice")
+    hrefs = lambda: [h for h, _ in _switcher(client)[0][1]]  # noqa: E731
+    assert hrefs() == ["/groups/dev", "/groups/garden", "/groups/hiring", "/spaces"]
+    resp = client.get("/groups/hiring", headers=HOST, follow_redirects=True)            # its home
+    assert resp.status_code == 200
+    cookie = next(c for c in resp.headers.getlist("Set-Cookie") if c.startswith(RECENT + "="))
+    assert cookie.startswith(RECENT + "=hiring;") and "HttpOnly" in cookie and "SameSite=Lax" in cookie
+    assert "Max-Age=" in cookie and "Secure" not in cookie                              # long-lived, plain HTTP here
+    assert hrefs() == ["/groups/hiring", "/groups/dev", "/groups/garden", "/spaces"]
+    client.get(f"/page/{DIARY}", headers=HOST)                                           # a page of dev
+    assert hrefs() == ["/groups/dev", "/groups/hiring", "/groups/garden", "/spaces"]
+    assert client.get_cookie(RECENT).value == "dev.hiring"
+    client.get("/page/plans", headers=HOST)                                              # a shared page: no change
+    assert client.get_cookie(RECENT).value == "dev.hiring"
+    # At most eight names: the oldest goes.
+    client.set_cookie(RECENT, ".".join(f"s{i}" for i in range(8)))
+    _spaces(wiki, **{f"s{i}": "members = alice:writes\n" for i in range(8)})
+    sign_in(client, "alice")
+    client.get(f"/page/{DIARY}", headers=HOST)
+    assert client.get_cookie(RECENT).value == "dev." + ".".join(f"s{i}" for i in range(7))
+
+
+def test_the_spaces_menu_takes_from_the_cookie_only_the_askers_spaces(client, wiki):
+    """The cookie is the browser's word: a name in it of a space the asker
+    isn't in, of none, or a cookie broken or too long changes nothing in
+    the menu, and no name of it but the asker's spaces is said back."""
+    _spaces(wiki, garden="members = alice:writes\n", ops="members = dana:owns, bob:writes\n",
+            yard="members = bob:writes\n")
+    sign_in(client, "alice")
+    plain = _menu(client)
+    assert plain.index("/groups/dev") < plain.index("/groups/garden")
+    for value in ("ops", "nope", "ops.nope", "garden.Dev", "garden..dev", "garden.main", "garden." + "x" * 41,
+                  ".".join(["garden"] + [f"n{i}" for i in range(8)]), "garden." + "a." * 300):
+        client.set_cookie(RECENT, value)
+        assert _menu(client) == plain, value
+    client.set_cookie(RECENT, "ops.nope.garden")
+    assert _menu(client) != plain                          # garden is hers: it goes first
+    resp = client.get(f"/page/{DIARY}", headers=HOST)
+    assert "ops" not in client.get_cookie(RECENT).value.split(".") and "nope" not in resp.headers.get("Set-Cookie", "")
+    assert client.get_cookie(RECENT).value == "dev.garden"
+    # Another user on the same browser: her spaces order nothing of his.
+    sign_in(client, "bob")
+    with_hers = _menu(client)
+    client.delete_cookie(RECENT)
+    assert with_hers == _menu(client)
+
+
 def test_filing_a_note_names_your_places_first(client, wiki):
     (wiki / "projects").mkdir()
     (wiki / "projects/x.md").write_text("# X\n")
