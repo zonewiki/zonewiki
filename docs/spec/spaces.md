@@ -196,7 +196,7 @@ One rule holds for all of them.
 | Who may | whoever writes in the space the page leaves and in the one it enters |
 | Asked first | always, with who will see the page and who no longer will |
 | Seen afterwards | by the space it left, as a delete is |
-| Brought back | by anyone who writes in the space it left, who restores the page as it was there; a folder's move, or Make this a space…, whole from its one line in Changes: what that one commit took out of the space, at the names it had (A move brought back whole in `docs/spec/rendering.md`) |
+| Brought back | by anyone who writes in the space it left (who only reads there sees the line in Changes and no Restore), who restores the page as it was there; a folder's move, or Make this a space…, whole from its one line in Changes: what that one commit took out of the space, at the names it had (A move brought back whole in `docs/spec/rendering.md`) |
 
 There is no further rule for a move "to fewer people": whoever writes a page can delete it, and whoever reads it can copy it, so a rule could only keep a page from going quietly, and that is kept by showing the move.
 
@@ -206,6 +206,9 @@ The question names the two spaces by their member lists and, of the people, who 
 "“spaces/recipes/pasta” will be seen by everyone (the main space). Now @family and bob see it."
 "bob will no longer see “plans”, moved out of Dev: in Ops, @ops sees it. Links to it on pages they see lead to no page. Its earlier versions stay with Dev."
 Where the same people are in both, it says so.
+Who only reads the space it enters counts among who will see it there.
+A folder's move asks once for all its pages ("2 pages (notes/a …)"): one sentence for each space its pages leave and the one they enter, each with its own pages and people.
+Afterwards Changes counts what moved, pages and other files apart: "Move 3 pages and 2 files".
 An assistant is told the same in the refusal of its first try and passes its `confirm` with the second: the new name, `#` and a digest of the question (`spaces/dev/plans#3fa1c2d4e5f6`), so a yes to one name is none to another, nor to a question that changed meanwhile (a member list, a page put into the folder).
 
 ### What the space it left keeps
