@@ -162,3 +162,15 @@ def test_an_empty_folder_name_is_refused_in_the_operations_words(client, wiki):
     resp = move(client, "notes", "", " / ")
     assert query(resp, "move_to") == "" and dialog(client, resp)[1]
     assert (wiki / "notes/a.md").exists()
+
+
+def test_a_top_folder_spelt_as_the_wiki_folds_it_is_refused_too(client, wiki):
+    """spaceſ/dev is dev's folder to the wiki (PlaceOf folds the top folder's
+    name as EqualFold does, ſ as s): refused as spaces/dev is, and the view
+    offers no Move folder… there; a folder in it still moves."""
+    commit(wiki, {"spaceſ/dev/x.md": "# X\n", "spaceſ/dev/sub/y.md": "# Y\n"})
+    resp = move(client, "spaceſ/dev", "", "elsewhere")
+    assert resp.status_code == 400, resp.headers.get("Location")
+    assert (wiki / "spaceſ/dev/x.md").exists()
+    assert "Move folder…" not in client.get("/folder/spaceſ/dev", headers=HOST).get_data(as_text=True)
+    assert move(client, "spaceſ/dev/sub", layout.space("dev"), "sub2").status_code == 302

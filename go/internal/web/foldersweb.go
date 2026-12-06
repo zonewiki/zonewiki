@@ -147,7 +147,7 @@ func (sv *Server) newPageFolder(rq *wiki.Req, in string) string {
 func (sv *Server) folderMoveAsk(user wiki.Asker, folder string, tos []string) *folderMove {
 	own := sv.wk.PlaceOf(folder + "/x").Folder()
 	targets := sv.wk.FolderTargets(user)
-	if folder == own || len(targets) == 0 {
+	if wiki.SpaceTop(folder) || len(targets) == 0 {
 		return nil
 	}
 	m := &folderMove{Targets: targets, Space: own, Path: strings.TrimPrefix(folder, own+"/")}

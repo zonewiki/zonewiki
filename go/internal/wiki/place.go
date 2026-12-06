@@ -167,13 +167,14 @@ func InUserFolder(p string) bool {
 }
 
 // SpaceTop: folder is a space's own folder or one above it: the wiki's
-// top, spaces, spaces/<name>, spaces/~ and spaces/~/<name>, in any case.
+// top, spaces, spaces/<name>, spaces/~ and spaces/~/<name>, spelt as
+// PlaceOf reads them (the top folder as EqualFold folds it: spaceſ too).
 // By its names alone, not by PlaceOf, which takes spaces/~/<name> for no
 // one's where no user has that name: so what a door answers of it (Move
 // folder…'s refusal) is alike whether the space or user is there or not.
 func SpaceTop(folder string) bool {
-	parts := strings.Split(strings.ToLower(folder), "/")
-	if parts[0] != SpacesDir {
+	parts := strings.Split(folder, "/")
+	if !strings.EqualFold(parts[0], SpacesDir) {
 		return folder == ""
 	}
 	return len(parts) <= 2 || len(parts) == 3 && parts[1] == userMark
