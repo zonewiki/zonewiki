@@ -127,3 +127,14 @@ def test_new_page_here_whatever_the_guide_pulls_in(client, git_wiki_dir, monkeyp
     G.sign_in(client, "bob")
     assert 'href="/new?in=recipes"' in client.get("/folder/recipes", headers=HOST).get_data(as_text=True)
     assert client.post("/new", data={"slug": "Rye", "in": "recipes"}, headers=HOST).status_code == 302
+
+
+def test_a_page_not_made_yet_leads_to_no_empty_folder(client, wiki_dir):
+    """The editor of a page not made yet, in a folder that holds nothing:
+    that folder's crumb is a word, not a link to a view that answers 404;
+    the folder above, which holds pages, still leads to its view."""
+    recipes(wiki_dir)
+    body = client.get("/edit/recipes/soups/tomato", headers=HOST).get_data(as_text=True)
+    assert client.get("/folder/recipes/soups", headers=HOST).status_code == 404
+    assert ">Soups<" in body and 'href="/folder/recipes/soups"' not in body
+    assert '<a href="/folder/recipes">Recipes</a>' in body
