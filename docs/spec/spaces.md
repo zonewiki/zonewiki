@@ -113,6 +113,7 @@ Without JavaScript the list is text, each role typed after a colon (`bob:reads, 
 **A role lowered to reads, or raised from it, is asked too**, after who gains and loses the space, of the people it comes to: "bob will read Recipes but no longer change it", "carol will change Recipes, not only read it".
 Who only reads counts among who gains and loses the space; a viewer, who changes nothing anyway, is never said to be lowered or raised; a role changed between writes and owns asks nothing.
 **Yes, do it** makes the change; the yes is to that list alone, so another owner's change meanwhile asks again (Making and managing a space in `docs/spec/users.md`).
+**A write is refused as soon as the role is lowered; what is read follows within 10 seconds.**
 Someone named in the list leaves by **Leave…**, a reader too, unless theirs is the last entry that owns; a viewer doesn't leave; who is in a space only through a group, `everyone` or `admins` leaves by leaving that.
 
 | Action | Who may | Where |
