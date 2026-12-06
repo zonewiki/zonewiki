@@ -189,12 +189,35 @@ const LinksPerHour = 10
 // in the last hour.
 func (wk *Wiki) MayMakeLink(admin string) bool { return wk.linksMade.Take(wk, admin) }
 
+// linkOpens: the settings file f makes, if link still opens under them:
+// it is still in the links (not revoked or used meanwhile) and its maker
+// an admin in f (MadeByAdmin); else why not. Asked as the link's change
+// is written, so a change since the route found the link (its form may
+// take as long as its sender likes) lets no one in.
+func (wk *Wiki) linkOpens(f *settingsfile.File, link *WelcomeLink) (*Settings, error) {
+	links, err := wk.ReadLinks()
+	if err != nil {
+		return nil, err
+	}
+	s, err := LoadSettings(f)
+	if err != nil {
+		return nil, err
+	}
+	if !slices.ContainsFunc(links, func(l WelcomeLink) bool { return l.Hash == link.Hash }) || !MadeByAdmin(s, *link) {
+		return nil, errors.New("this link doesn't work any more. Ask whoever sent it.")
+	}
+	return s, nil
+}
+
 // UseLink: the link's change (the user added, or their new password) in
 // the settings file (logged as the user's: they chose it), and
 // the link gone; the password's hash, for the session.
 func (wk *Wiki) UseLink(link *WelcomeLink, password string) (string, error) {
 	hash := HashPassword(password)
 	err := wk.ChangeSettings(link.User, func(f *settingsfile.File) error {
+		if _, err := wk.linkOpens(f, link); err != nil {
+			return err
+		}
 		exists := f.User(link.User) != nil
 		switch {
 		case link.Kind == "invite" && exists:

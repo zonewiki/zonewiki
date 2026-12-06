@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
 )
@@ -64,5 +65,92 @@ func TestLinkAddresses(t *testing.T) {
 		if !regexp.MustCompile(regexp.QuoteMeta(c.want) + `[0-9a-f]{64}\n\n`).MatchString(mail.Body) {
 			t.Errorf("base %q: mail %q, want %s<token>", c.base, mail.Body, c.want)
 		}
+	}
+}
+
+// An invite made by an admin who is lowered while the link is used: the
+// link is ended (endFormerAdminsLinks), and the invite makes no user:
+// it is judged at its write (UseLink).
+func TestAnInviteOfALoweredAdminMakesNoUser(t *testing.T) {
+	wk := raceWiki(t)
+	sv := web(wk)
+	token, err := wk.MakeLink(wk.Settings(), "invite", "eve", wiki.RoleAdmin, "bob")
+	if err != nil {
+		t.Skipf("no link: %v", err)
+	}
+	form := url.Values{"password": {"eve-pw-12"}, "again": {"eve-pw-12"}}.Encode()
+	req := httptest.NewRequest("POST", "/welcome/"+token, nil)
+	req.Body = &swapBody{r: strings.NewReader(form), swap: func() {
+		change(t, wk, func(f *settingsfile.File) {
+			f.Set("alice", "role", wiki.RoleAdmin)
+			f.Unset("bob", "role")
+		})()
+	}}
+	req.ContentLength = int64(len(form))
+	req.Host = "localhost:5000"
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	w := httptest.NewRecorder()
+	sv.NewHandler().ServeHTTP(w, req)
+	if wk.LatestSettings().IsAdmin("bob") {
+		t.Fatal("bob wasn't lowered")
+	}
+	if u := wk.LatestSettings().Users["eve"]; u != nil {
+		t.Errorf("an invite of a lowered admin made %s (admin %v)", u.Name, wk.LatestSettings().IsAdmin("eve"))
+	}
+}
+
+// An invite revoked while its form is on the way (a body held open as
+// long as one likes) makes no user: it is judged at its write (UseLink).
+func TestARevokedInviteMakesNoUser(t *testing.T) {
+	wk := raceWiki(t)
+	sv := web(wk)
+	token, err := wk.MakeLink(wk.Settings(), "invite", "eve", wiki.RoleAdmin, "bob")
+	if err != nil {
+		t.Fatal(err)
+	}
+	form := url.Values{"password": {"eve-pw-12"}, "again": {"eve-pw-12"}}.Encode()
+	req := httptest.NewRequest("POST", "/welcome/"+token, nil)
+	req.Body = &swapBody{r: strings.NewReader(form), swap: func() {
+		if found, err := wk.RevokeLink("eve"); !found || err != nil {
+			t.Errorf("revoke: %v %v", found, err)
+		}
+	}}
+	req.ContentLength = int64(len(form))
+	req.Host = "localhost:5000"
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	sv.NewHandler().ServeHTTP(httptest.NewRecorder(), req)
+	if wk.LatestSettings().Users["eve"] != nil {
+		t.Error("a revoked invite made its user")
+	}
+}
+
+// A sign-up whose form comes after sign-up was turned off makes no user:
+// it is judged at its write (UseSignup).
+func TestASignupAfterSignupWentOffMakesNoUser(t *testing.T) {
+	wk := raceWiki(t)
+	change(t, wk, func(f *settingsfile.File) { f.Set("", "base-url", "https://wiki.example.org") })()
+	wk.Cfg.Signup, wk.Cfg.Mail = true, wiki.MailConfig{Spool: true}
+	if err := wk.MailSignup(wk.Settings(), "eve@example.org"); err != nil {
+		t.Fatal(err)
+	}
+	outbox := filepath.Join(wk.Cfg.Data, ".zone", "outbox")
+	files, _ := os.ReadDir(outbox)
+	if len(files) != 1 {
+		t.Fatalf("%d mails", len(files))
+	}
+	b, _ := os.ReadFile(filepath.Join(outbox, files[0].Name()))
+	token := regexp.MustCompile(`/welcome/([0-9a-f]{64})`).FindStringSubmatch(string(b))
+	if token == nil {
+		t.Fatalf("no link in %s", b)
+	}
+	form := url.Values{"username": {"eve"}, "password": {"eve-pw-12"}, "again": {"eve-pw-12"}}.Encode()
+	req := httptest.NewRequest("POST", "/welcome/"+token[1], nil)
+	req.Body = &swapBody{r: strings.NewReader(form), swap: change(t, wk, func(f *settingsfile.File) { f.Unset("", "base-url") })}
+	req.ContentLength = int64(len(form))
+	req.Host = "localhost:5000"
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	web(wk).NewHandler().ServeHTTP(httptest.NewRecorder(), req)
+	if wk.LatestSettings().Users["eve"] != nil {
+		t.Error("a sign-up after sign-up went off made its user")
 	}
 }

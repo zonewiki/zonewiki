@@ -308,9 +308,16 @@ func (wk *Wiki) UseSignup(link *WelcomeLink, name, password string) (hash string
 	case s.Users[name] != nil, LinkFor(links, name) != nil, wk.userNameHasHistory(name):
 		return "", false, Refuse(msgSignupNameTaken, name)
 	}
-	hash, pending = HashPassword(password), s.SignupApproval
+	hash = HashPassword(password)
 	err = wk.ChangeSettings(name, func(f *settingsfile.File) error {
+		// As the file is now: sign-up may have gone off since the form
+		// was shown, its role or approval changed.
+		now, err := wk.linkOpens(f, link)
 		switch {
+		case err != nil:
+			return err
+		case !wk.SignupOn(now):
+			return errors.New("this wiki takes no sign-ups any more.")
 		case len(f.Users) == 0:
 			return errors.New("this wiki has no users any more, so it takes no sign-ups.")
 		case f.User(name) != nil:
@@ -322,9 +329,10 @@ func (wk *Wiki) UseSignup(link *WelcomeLink, name, password string) (hash string
 			}
 		}
 		f.Set(name, "password", hash)
-		if s.SignupRole != RoleEditor {
-			f.Set(name, "role", s.SignupRole)
+		if now.SignupRole != RoleEditor {
+			f.Set(name, "role", now.SignupRole)
 		}
+		pending = now.SignupApproval
 		f.Set(name, "email", link.Email)
 		if pending {
 			f.Set(name, "pending", "yes")
