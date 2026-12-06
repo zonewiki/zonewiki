@@ -2,6 +2,8 @@
 Settings › Spaces makes a space, manages its members and title, leaves it
 and removes it."""
 
+import time
+
 import pytest
 from playwright.sync_api import expect
 
@@ -122,6 +124,25 @@ def test_a_role_typed_is_sent_as_typed(bob, wiki):
     r.get_by_role("button", name="Save").first.click()
     expect(bob.locator(".users-error").first).to_contain_text("isn't an entry")
     assert "boss" not in (wiki.root / layout.member_list("garden")).read_text()
+
+
+def test_a_name_written_twice_by_hand_shows_its_highest_role(bob, wiki):
+    """A list written by hand that names alice twice takes her in with the
+    higher role, as the server reads it: her row shows owns, and a save of
+    another change keeps her owning."""
+    make_garden(bob)
+    path = wiki.root / layout.member_list("garden")
+    path.write_text(path.read_text().replace("alice:writes", "alice:owns, alice:writes"))
+    time.sleep(1.1)       # a look at the spaces' files is at most once a second
+    bob.goto("/spaces")
+    r = row(bob, "garden")
+    r.locator(".space-manage summary").click()
+    expect(r.get_by_label("The role of alice")).to_have_value("owns")
+    r.get_by_label("Members").fill("carol")
+    r.get_by_role("button", name="Add").click()
+    r.get_by_role("button", name="Save").first.click()
+    bob.locator(".space-ask").get_by_role("button", name="Yes, do it").click()
+    expect(row(bob, "garden").locator(".group-who")).to_contain_text("alice:owns, bob:owns, carol:writes")
 
 
 def test_leave_a_space(bob, wiki, page):

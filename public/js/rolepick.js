@@ -14,8 +14,9 @@ for (const field of document.querySelectorAll('input[data-roles]')) setup(field)
 
 // entries: the list a field's text writes, each once with its role (none
 // written: writes), name and role read as the server reads them (in any
-// case, the role all after the first colon); a word with a role Zonewiki
-// doesn't know keeps it, for the server to refuse.
+// case, the role all after the first colon; a name written twice, as a
+// list written by hand may, with the higher role); a word with a role
+// Zonewiki doesn't know keeps it, for the server to refuse.
 function entries(text) {
   const out = [];
   for (const word of text.split(/[\s,]+/).filter(Boolean)) {
@@ -23,10 +24,16 @@ function entries(text) {
     const name = (at < 0 ? word : word.slice(0, at)).toLowerCase();
     const role = at < 0 ? 'writes' : word.slice(at + 1).toLowerCase();
     const was = out.find(e => e.who === name);
-    if (was) was.role = role;
-    else out.push({ who: name, role });
+    if (!was) out.push({ who: name, role });
+    else if (rank(role) > rank(was.role)) was.role = role;
   }
   return out;
+}
+
+// rank: how high a role is, one Zonewiki doesn't know above all, so it
+// is kept for the server to refuse.
+function rank(role) {
+  return ROLES.includes(role) ? ROLES.indexOf(role) : ROLES.length;
 }
 
 // roleSelect: a choice of the roles an entry for who may have, role chosen;
