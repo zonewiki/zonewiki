@@ -256,8 +256,11 @@ func (wk *Wiki) spacesJournaled() bool { return Exists(wk.spacesJournal()) && !w
 func (wk *Wiki) dropTakenBack(format int) (int, error) {
 	m, err := wk.readSpacesJournal()
 	if err != nil || m == nil || !wk.Cfg.GitEnabled || m.Commit == "" ||
-		wk.RunGit("merge-base", "--is-ancestor", m.Commit, "HEAD").Code != 0 || wk.headIsMoved(m) {
+		wk.RunGit("merge-base", "--is-ancestor", m.Commit, "HEAD").Code != 0 {
 		return format, nil
+	}
+	if moved, err := wk.headIsMoved(m); moved || err != nil {
+		return format, err
 	}
 	Logf("the move into spaces/ was committed (%s) and taken back since: %s is dropped, and the wiki judged by its format again", m.Commit, wk.spacesJournal())
 	_ = os.Remove(wk.spacesJournal())
@@ -297,8 +300,12 @@ func (wk *Wiki) moveToSpaces(format int) (int, error) {
 	}
 	wk.PagesMu.Lock()
 	defer wk.PagesMu.Unlock()
-	if m.resumed && wk.Cfg.GitEnabled && wk.spacesLinked(m) {
-		return spacesFormat, wk.finishSpacesMove(m) // killed after its commits: what changed since is no part of them
+	if m.resumed && wk.Cfg.GitEnabled {
+		if linked, err := wk.spacesLinked(m); err != nil {
+			return format, err
+		} else if linked {
+			return spacesFormat, wk.finishSpacesMove(m) // killed after its commits: what changed since is no part of them
+		}
 	}
 	if !m.resumed {
 		// The spaces' files first, a space's before its folder, and in

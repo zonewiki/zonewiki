@@ -170,14 +170,24 @@ func TestASpacesNameIsTakenForGood(t *testing.T) {
 // bytes replaced), so that a git log fails while HEAD still names it.
 func corruptHead(t *testing.T, wk *Wiki) {
 	t.Helper()
-	head := strings.TrimSpace(wk.RunGit("rev-parse", "HEAD").Stdout)
-	obj := filepath.Join(wk.Cfg.Data, ".git", "objects", head[:2], head[2:])
+	corruptObject(t, wk, "HEAD")
+	if r := wk.RunGit("log", "-1"); r.Code == 0 {
+		t.Fatal("git still reads the log")
+	}
+}
+
+// corruptObject: the object rev names (a commit, a tree: "HEAD^{tree}",
+// "HEAD:private/alice") made unreadable, its bytes replaced.
+func corruptObject(t *testing.T, wk *Wiki, rev string) {
+	t.Helper()
+	sha := strings.TrimSpace(wk.RunGit("rev-parse", rev).Stdout)
+	if len(sha) < 3 {
+		t.Fatalf("no object %s", rev)
+	}
+	obj := filepath.Join(wk.Cfg.Data, ".git", "objects", sha[:2], sha[2:])
 	_ = os.Chmod(obj, 0o644)
 	if err := os.WriteFile(obj, []byte("junk"), 0o644); err != nil {
 		t.Fatal(err)
-	}
-	if r := wk.RunGit("log", "-1"); r.Code == 0 {
-		t.Fatal("git still reads the log")
 	}
 }
 

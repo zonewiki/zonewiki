@@ -615,8 +615,11 @@ func (wk *Wiki) spacesCommits(m *spacesMove) [2]spacesCommit {
 // isn't made; one that fails stops the start, the format on disk saying 2
 // and the journal kept, and the next start commits.
 func (wk *Wiki) commitSpacesMove(m *spacesMove, i int) error {
-	if !wk.Cfg.GitEnabled || wk.spacesCommitted(m, i) {
-		return nil // no history, or made by the start that stopped
+	if !wk.Cfg.GitEnabled {
+		return nil // no history
+	}
+	if made, err := wk.spacesCommitted(m, i); made || err != nil {
+		return err // made by the start that stopped
 	}
 	c := wk.spacesCommits(m)[i]
 	if i == movedCommit {
@@ -688,9 +691,13 @@ func (wk *Wiki) headCommit() struct{ sha, subject string } {
 // (spacesCommitted), the journal and the mark of a move due go, and the
 // log says what this start moved and what stayed (logSpacesMoved).
 func (wk *Wiki) finishSpacesMove(m *spacesMove) error {
-	if wk.Cfg.GitEnabled && !wk.spacesCommitted(m, linksCommit) {
-		return fmt.Errorf("the users' and groups' folders are moved from private/ and groups/ into spaces/, but the move's commits aren't there: "+
-			"git status says what isn't committed; start Zonewiki again to commit it (%s says what it moves)", wk.spacesJournal())
+	if wk.Cfg.GitEnabled {
+		if made, err := wk.spacesCommitted(m, linksCommit); err != nil {
+			return err
+		} else if !made {
+			return fmt.Errorf("the users' and groups' folders are moved from private/ and groups/ into spaces/, but the move's commits aren't there: "+
+				"git status says what isn't committed; start Zonewiki again to commit it (%s says what it moves)", wk.spacesJournal())
+		}
 	}
 	logListNamesLook(m.Look)
 	_ = os.Remove(wk.spacesJournal() + ".before") // first: a kill between leaves the journal, which is read again, not a stray .before
@@ -748,18 +755,20 @@ func (m *spacesMove) logSpacesMoved() {
 // or is kept (a commit with nothing left to commit: made by hand, or none
 // needed). What changed after the move's commits is ordinary work, no
 // part of them.
-func (wk *Wiki) spacesCommitted(m *spacesMove, i int) bool {
-	if !wk.headIsMoved(m) {
-		return false
+func (wk *Wiki) spacesCommitted(m *spacesMove, i int) (bool, error) {
+	if moved, err := wk.headIsMoved(m); !moved || err != nil {
+		return false, err
 	}
 	cs, head := wk.spacesCommits(m), wk.headCommit()
 	for _, c := range cs[i:] {
 		if *c.noted != "" && wk.RunGit("merge-base", "--is-ancestor", *c.noted, "HEAD").Code == 0 || m.madeBySubject(head, c.message) {
-			return true
+			return true, nil
 		}
 	}
-	if i > movedCommit && !wk.spacesCommitted(m, i-1) {
-		return false
+	if i > movedCommit {
+		if before, err := wk.spacesCommitted(m, i-1); !before || err != nil {
+			return false, err
+		}
 	}
 	var rels []string
 	for _, p := range cs[i].paths {
@@ -768,9 +777,9 @@ func (wk *Wiki) spacesCommitted(m *spacesMove, i int) bool {
 		}
 	}
 	if r := wk.runGitShares(rels, "status", "--porcelain", "-z", "--untracked-files=all"); r.Code != 0 || r.Stdout != "" {
-		return false
+		return false, nil
 	}
-	return i == movedCommit || wk.spacesPagesWritten(m)
+	return i == movedCommit || wk.spacesPagesWritten(m), nil
 }
 
 // spacesLinked: the links' commit is in the history and not taken back:
@@ -778,9 +787,12 @@ func (wk *Wiki) spacesCommitted(m *spacesMove, i int) bool {
 // that finds it only finishes the move (what changed since is no part of it); without
 // it the steps are done again, which a commit with nothing to commit (no
 // link re-pointed) or one made by hand leaves as they are.
-func (wk *Wiki) spacesLinked(m *spacesMove) bool {
-	return wk.headIsMoved(m) && (m.Linked != "" && wk.RunGit("merge-base", "--is-ancestor", m.Linked, "HEAD").Code == 0 ||
-		m.madeBySubject(wk.headCommit(), spacesLinksMessage))
+func (wk *Wiki) spacesLinked(m *spacesMove) (bool, error) {
+	if moved, err := wk.headIsMoved(m); !moved || err != nil {
+		return false, err
+	}
+	return m.Linked != "" && wk.RunGit("merge-base", "--is-ancestor", m.Linked, "HEAD").Code == 0 ||
+		m.madeBySubject(wk.headCommit(), spacesLinksMessage), nil
 }
 
 // spacesPagesWritten: each page with a new text holds it, or is kept.
@@ -796,16 +808,26 @@ func (wk *Wiki) spacesPagesWritten(m *spacesMove) bool {
 }
 
 // headIsMoved: the last commit says format 2 and holds nothing of the
-// folders m moves: no revert took the move back.
-func (wk *Wiki) headIsMoved(m *spacesMove) bool {
-	if strings.TrimSpace(wk.RunGit("show", "HEAD:"+FormatFileName).Stdout) != strconv.Itoa(spacesFormat) {
-		return false
-	}
-	var froms []string
+// folders m moves: no revert took the move back. The error: git can't
+// read the last commit, which says neither.
+func (wk *Wiki) headIsMoved(m *spacesMove) (bool, error) {
+	paths := []string{FormatFileName}
 	for _, f := range m.Folders {
-		froms = append(froms, f.From)
+		paths = append(paths, f.From)
 	}
-	return strings.TrimSpace(wk.runGitShares(froms, "ls-tree", "-r", "--name-only", "HEAD").Stdout) == ""
+	r := wk.runGitShares(paths, "ls-tree", "-r", "--name-only", "HEAD")
+	if r.Code == 0 && strings.TrimSpace(r.Stdout) != FormatFileName {
+		return false, nil // no format in it, or an old folder
+	}
+	if r.Code == 0 {
+		r = wk.RunGit("show", "HEAD:"+FormatFileName)
+	}
+	if r.Code != 0 {
+		return false, fmt.Errorf("whether the move into spaces/ is in the last commit can't be told: git can't read it (%s). "+
+			"Mend the repository (git fsck says what is broken) and start Zonewiki again: it goes on with the move (%s says what it moves)",
+			strings.TrimSpace(r.Stderr), wk.spacesJournal())
+	}
+	return strings.TrimSpace(r.Stdout) == strconv.Itoa(spacesFormat), nil
 }
 
 // spacesFoldersNamed: the move's folders, old and new, as a commit by hand
