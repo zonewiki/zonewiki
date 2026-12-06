@@ -36,9 +36,8 @@ func (wk *Wiki) OpenFolder(initWiki bool) *Settings {
 
 // StartFromSettings: the settings file taken, the wiki's format checked
 // (a newer one stops the start), and the links of admins demoted and the
-// connections of users removed while Zonewiki was down ended (neither with
-// the users of a wiki that had them lost, their file gone or emptied:
-// MissingUsers); it returns the format the wiki was in.
+// connections of users removed while Zonewiki was down ended; it returns
+// the format the wiki was in.
 func (wk *Wiki) StartFromSettings(s *Settings) int {
 	wk.StartSettings(s)
 	if s.AuthOn() && s.NoLogin { // a file from before no write kept them together (SaveConfig)
@@ -49,12 +48,8 @@ func (wk *Wiki) StartFromSettings(s *Settings) int {
 	if err != nil {
 		Fatal(err)
 	}
-	// Lost users stop the start (MakeReady): their file restored, they are
-	// its users' still.
-	if wk.MissingUsers() == nil {
-		wk.endFormerAdminsLinks(s) // demoted or removed while Zonewiki was down
-		wk.endGoneUsersGrants(s)   // removed while Zonewiki was down
-	}
+	wk.endFormerAdminsLinks(s) // demoted or removed while Zonewiki was down
+	wk.endGoneUsersGrants(s)   // removed while Zonewiki was down
 	return format
 }
 
