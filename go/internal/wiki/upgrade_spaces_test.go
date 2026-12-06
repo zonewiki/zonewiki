@@ -7,6 +7,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"os/exec"
@@ -1897,6 +1898,28 @@ func handEdited(t *testing.T) *Wiki {
 // changed outside Zonewiki elsewhere than in a user's own folder, n files.
 func handSaved(n int) string {
 	return "Save " + strconv.Itoa(n) + " files before moving the folders into spaces/"
+}
+
+// The log of a start says each commit it made first of what was changed
+// outside Zonewiki, by how many files alone, naming no page, folder or
+// user. Not parallel: it reads the process's standard error.
+func TestMoveToSpacesLogsTheSavesOfOutsideChanges(t *testing.T) {
+	wk := handEdited(t)
+	var err error
+	said := stderrOf(t, func() { _, err = startMove(t, wk) })
+	if err != nil {
+		t.Fatal(err)
+	}
+	var saves []string
+	for _, l := range strings.Split(said, "\n") {
+		if strings.HasPrefix(l, "Zonewiki: saved ") {
+			saves = append(saves, l)
+		}
+	}
+	const line = "Zonewiki: saved %d files changed outside Zonewiki in a commit of their own before the move"
+	if want := []string{fmt.Sprintf(line, 2), fmt.Sprintf(line, 4)}; !slices.Equal(saves, want) {
+		t.Errorf("the log's saves: %q, want %q", saves, want)
+	}
 }
 
 // What was changed outside Zonewiki and isn't committed, in a file the

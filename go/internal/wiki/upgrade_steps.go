@@ -271,7 +271,8 @@ func (wk *Wiki) uncommittedNow() ([]UncommittedFile, error) {
 // a removed user's) in one commit as Zonewiki's, as the Uncommitted list
 // commits what nobody is known to have written ("Save <slug>"). What the
 // move doesn't take stays uncommitted, as at any start. One git status
-// for it all; one that fails stops the start (uncommittedNow).
+// for it all; one that fails stops the start (uncommittedNow). The log
+// says each commit by how many files it holds alone.
 func (wk *Wiki) saveUncommitted(m *spacesMove) error {
 	if !wk.Cfg.GitEnabled {
 		return nil
@@ -294,6 +295,7 @@ func (wk *Wiki) saveUncommitted(m *spacesMove) error {
 			return fmt.Errorf("the users' and groups' folders can't move from private/ and groups/ into spaces/: what %s has uncommitted in %s/ can't be committed first (%v); "+
 				"nothing is moved (what was committed before it stays committed)", s.user, s.dir, err)
 		}
+		Logf("saved %d files changed outside Zonewiki in a commit of their own before the move", len(paths))
 	}
 	return nil
 }
