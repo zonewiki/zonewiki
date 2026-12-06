@@ -111,7 +111,9 @@ type ListedSpace struct {
 // ListedSpaces: the spaces marked listed that rq's user, a user of the
 // wiki and no admin (who sees every space under Other spaces), isn't in,
 // A–Z by name, while the wiki lists spaces (ListingOn); none in sharing
-// mode. Not an ended space, nor one whose file can't be read.
+// mode. Not an ended space, nor one whose file can't be read; nor an
+// archived one, nothing in it to join while it is, whatever its listed
+// says (it is listed again once unarchived).
 func (wk *Wiki) ListedSpaces(rq *Req) []ListedSpace {
 	s, user := wk.Settings(), rq.User
 	if rq.Sharing || !wk.ListingOn() || s.Users[user.Name] == nil || s.IsAdmin(user.Name) {
@@ -121,7 +123,7 @@ func (wk *Wiki) ListedSpaces(rq *Req) []ListedSpace {
 	for _, name := range wk.SpaceNames() {
 		sp, ok := wk.Space(name)
 		p, placed := managedPlace(name)
-		if !ok || !placed || !sp.Listed || sp.Ended || sp.Broken != "" || p.Sees(wk, user) {
+		if !ok || !placed || !sp.Listed || sp.Ended || sp.Archived || sp.Broken != "" || p.Sees(wk, user) {
 			continue
 		}
 		out = append(out, ListedSpace{Name: name, Title: sp.Title, Owners: listedOwners(s, sp)})

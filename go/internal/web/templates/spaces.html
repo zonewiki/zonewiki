@@ -160,7 +160,7 @@
 <h2 id="archived-spaces">Archived</h2>
 <p class="users-help">Kept for reading: their members read and search them, and nothing in them changes. Their owners unarchive them under Manage….</p>
 <ul class="groups-list spaces-list spaces-archived">
-  {{- range .}}{{template "space" (dict "S" . "Admin" $.Admin)}}{{end}}
+  {{- range .}}{{template "space" (dict "S" . "Admin" $.Admin "Listing" $.Listing)}}{{end}}
 </ul>
 {{- end}}
 {{- if .MayMake}}

@@ -135,3 +135,43 @@ def test_owners_through_a_group_or_admins_are_not_named(client, wiki):
     assert "alice" in row
     for hidden in ("carol", "dana", "dev"):
         assert hidden not in row.replace("(garden)", ""), hidden
+
+
+def archive(client, space, yes):
+    return client.post(f"/spaces/{space}/archive", data={"archived": "yes" if yes else "no"}, headers=HOST)
+
+
+def test_an_archived_space_is_not_listed_and_comes_back_listed_when_unarchived(client, wiki):
+    """Archived, a listed space keeps its listed in its file and is shown
+    to nobody outside it, as one never listed; unarchived, it is listed
+    again as before."""
+    write_space(wiki, "garden", GARDEN + "listed = yes\n")
+    write_space(wiki, "porch", "title = The porch\nmembers = alice:owns\nlisted = yes\n")
+    sign_in(client, "carol")
+    assert until(lambda: "Garden beds" in listed_section(page(client)))
+    sign_in(client, "alice")
+    assert archive(client, "garden", True).status_code == 303
+    assert "listed = yes" in space_file(wiki, "garden") and "archived = yes" in space_file(wiki, "garden")
+    sign_in(client, "carol")
+    assert until(lambda: "garden" not in page(client).lower())
+    assert "The porch" in listed_section(page(client))
+    assert body(mark(client, "garden", True)) == body(mark(client, "nothere", True))
+    sign_in(client, "alice")
+    assert archive(client, "garden", False).status_code == 303
+    assert "listed = yes" in space_file(wiki, "garden") and "archived" not in space_file(wiki, "garden")
+    sign_in(client, "carol")
+    assert until(lambda: "Garden beds" in listed_section(page(client)))
+
+
+def test_an_owner_switches_listed_while_archived_and_it_holds_once_unarchived(client, wiki):
+    write_space(wiki, "garden", GARDEN + "archived = yes\n")
+    sign_in(client, "alice")
+    assert 'action="/spaces/garden/listed"' in page(client)
+    assert mark(client, "garden", True).status_code == 303
+    assert "listed = yes" in space_file(wiki, "garden") and "archived = yes" in space_file(wiki, "garden")
+    sign_in(client, "carol")
+    assert "garden" not in page(client).lower()
+    sign_in(client, "alice")
+    assert archive(client, "garden", False).status_code == 303
+    sign_in(client, "carol")
+    assert until(lambda: "Garden beds" in listed_section(page(client)))

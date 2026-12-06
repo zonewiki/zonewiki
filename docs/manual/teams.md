@@ -173,6 +173,7 @@ If you are in a space only through a group, `everyone` or `admins`, leave that i
 **Archive** under **Manage…** keeps a space that has done its work for reading: nobody changes anything in it, its owners neither, and nothing moves in or out.
 Its members still read and search its pages; it leaves the **Spaces** menu for **Archived** on **Spaces**, and a page of it says under its title that it is archived.
 Its owners still change its members and title, and **Unarchive** it under **Manage…**, which gives everyone their role back as it was.
+A listed space that is archived isn't shown under **Listed spaces** until it is unarchived.
 
 ### Removing a space
 

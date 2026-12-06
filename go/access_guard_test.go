@@ -207,6 +207,7 @@ func TestAnArchivedSpaceIsLoweredInOnePlace(t *testing.T) {
 		"internal/wiki/access.go WriteRefused":                1, // archivedTo: the refusal says it is archived
 		"internal/web/views.go Server.moduleLinks":            1, // MenuSpaces: the Spaces menu
 		"internal/wiki/spaceops.go restoreAsk":                1, // Restore's question: it comes back archived
+		"internal/wiki/spaceview.go ListedSpaces":             1, // a read: not shown under Listed spaces while archived
 	}
 	s := readSource(t)
 	found := s.outside(nil, func(n ast.Node) bool {
