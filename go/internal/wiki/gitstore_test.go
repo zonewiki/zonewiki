@@ -746,8 +746,9 @@ func TestMissingUsersWithABrokenGit(t *testing.T) {
 // root on a bind mount the host user owns), with no settings file: its
 // first start goes ahead, without a history, as it did; with users in its
 // history it is refused as one whose settings file was lost, not with
-// git's ownership message. The history is read as the data folder's
-// (safe.directory for that one read, usersInHistory).
+// git's ownership message. The history read names its repository
+// (--git-dir, which alone makes git read it; safe.directory beside it:
+// usersInHistory), so this holds the answer, not which of the two gave it.
 func TestMissingUsersInAFolderOfAnotherOwner(t *testing.T) {
 	real, err := exec.LookPath("git")
 	if err != nil {

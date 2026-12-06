@@ -544,10 +544,12 @@ func ExcludeState(wiki string) { excludeFromGit(wiki, "/"+StateDirName+"/*") }
 // history git can't read is an error, not one without users: else a lost
 // object opened the wiki. Every branch is read (--all): a repository with
 // no commit yet has none and git says so with success, so any failure,
-// one of a git that can't start too, is an error. The data folder is safe
-// to git for this one read (safe.directory): one another user owns (root
-// in a container on the host user's folder) started before, without a
-// history, and is answered as any other. Only a .git that isn't there is
+// one of a git that can't start too, is an error. The read names its
+// repository (--git-dir), which git then reads whoever owns it: a data
+// folder another user owns (root in a container on the host user's
+// folder) started before, without a history, and is answered as any
+// other; safe.directory is kept for a git that asks the owner there too.
+// Only a .git that isn't there is
 // no history: a .git file (a worktree, --separate-git-dir) is read as git
 // reads it, and a .git that can't be looked at or names nothing
 // (hasGitDir), or a history with no git on the PATH to read it, is an
