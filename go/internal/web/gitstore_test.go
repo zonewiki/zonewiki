@@ -1,12 +1,14 @@
 package web
 
 import (
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 	"zonewiki/internal/wiki/wikitest"
 )
 
@@ -81,5 +83,38 @@ func TestLastChangedAsksGitOnce(t *testing.T) {
 		if _, _, asked := view(); asked != 1 {
 			t.Errorf("without a reflog: asked %d", asked)
 		}
+	}
+}
+
+// Showing a page's uncommitted change leaves git's index as it is, though
+// the file's time on disk no longer matches it: written back, the index is
+// locked meanwhile, and a commit beside it failed ("index.lock: File exists").
+func TestDiffUncommittedTakesNoLock(t *testing.T) {
+	wk := wikitest.New(t, nil)
+	wk.Cfg.GitEnabled = true
+	if err := wk.GitSetup(); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(wk.Cfg.Data, "p.md")
+	wikitest.WritePage(t, wk, "p.md")
+	if err := wk.GitCommit("", "Add p", path); err != nil {
+		t.Fatal(err)
+	}
+	old := time.Now().Add(-time.Hour)
+	if err := os.Chtimes(path, old, old); err != nil {
+		t.Fatal(err)
+	}
+	index := filepath.Join(wk.Cfg.Data, ".git", "index")
+	before, err := os.ReadFile(index)
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(web(wk).NewHandler())
+	defer srv.Close()
+	if resp, body := fetch(t, srv, "/diff-uncommitted/p"); resp.StatusCode != 200 || !strings.Contains(string(body), "(no changes)") {
+		t.Fatalf("%d: %.300s", resp.StatusCode, body)
+	}
+	if after, _ := os.ReadFile(index); string(after) != string(before) {
+		t.Error("the diff wrote git's index back")
 	}
 }

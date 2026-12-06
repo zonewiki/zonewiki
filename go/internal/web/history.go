@@ -327,7 +327,9 @@ func (sv *Server) diffUncommitted(w http.ResponseWriter, r *http.Request) {
 	if strings.HasPrefix(sv.wk.RunGit("status", "--porcelain", "--", rel).Stdout, "??") {
 		diff = sv.wk.RunGit("diff", "--no-index", "--", "/dev/null", rel)
 	} else {
-		diff = sv.wk.RunGit("diff", "--", rel)
+		// diff-files, not diff: git diff writes back the index it has
+		// refreshed, GIT_OPTIONAL_LOCKS or not, and a commit beside it fails.
+		diff = sv.wk.RunGit("diff-files", "-p", "--", rel)
 	}
 	text := diff.Stdout
 	if text == "" {

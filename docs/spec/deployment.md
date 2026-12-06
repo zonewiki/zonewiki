@@ -1091,6 +1091,7 @@ since it runs inside the commit, and the request that made it, when its turn com
 A git that only reads takes no lock (`GIT_OPTIONAL_LOCKS=0`, git's `--no-optional-locks`, in the same environment):
 `git status` (what is uncommitted, asked by every page) wrote back the index it had refreshed, holding the index's lock meanwhile,
 and a commit beside it failed (`index.lock: File exists`), so a write (a task ticked off) answered 500.
+`git diff` writes its refreshed index back all the same, so a page's uncommitted change is shown with `git diff-files -p`, which doesn't (`diffUncommitted` in `go/internal/web/history.go`).
 
 ### When Zonewiki packs
 
