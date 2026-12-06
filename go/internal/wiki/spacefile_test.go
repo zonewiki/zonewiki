@@ -43,6 +43,8 @@ func writeSpace(t *testing.T, wk *Wiki, name, text string) {
 }
 
 // stderrOf: what f writes on standard error, Zonewiki's log among it.
+// It swaps os.Stderr, the process's: never from a test that runs in parallel,
+// or the log of another test races with the swap.
 func stderrOf(t *testing.T, f func()) string {
 	t.Helper()
 	r, w, err := os.Pipe()

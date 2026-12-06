@@ -424,7 +424,7 @@ func TestTheMainSpaceEndsNotByHand(t *testing.T) {
 // space's while its everyone isn't in it; none while everyone is. A list
 // that can't be read is said as taking in no one, never everyone.
 func TestTheMarkNamesTheSpaceByItsTitle(t *testing.T) {
-	t.Parallel()
+	// Not parallel: stderrOf swaps the process's standard error.
 	wk := narrowedMain(t)
 	writeSpace(t, wk, "dev", "title = Dev team\nmembers = alice, dana\n")
 	writeSpace(t, wk, "ops", "members = bob\n")
