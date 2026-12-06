@@ -56,3 +56,21 @@ func TestPendingPagesGitCantNameRefuseTheWrite(t *testing.T) {
 		t.Errorf("told %q, logged %q", err, said)
 	}
 }
+
+// So is a write to one page: its commit would take what the page holds
+// not in git yet as its author's.
+func TestPendingPageGitCantNameRefusesTheWrite(t *testing.T) {
+	wk := testWiki(t, nil)
+	wk.Cfg.GitEnabled = true
+	if err := wk.GitSetup(); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(wk.Cfg.Data, "p.md")
+	writeTestPage(t, wk, "p.md")
+	failingGit(t, "status")
+	var err error
+	said := stderrOf(t, func() { _, err = wk.keepPending(path, "p") })
+	if err == nil || strings.Contains(err.Error(), "purpose") || !strings.Contains(said, "purpose") {
+		t.Errorf("told %v, logged %q", err, said)
+	}
+}

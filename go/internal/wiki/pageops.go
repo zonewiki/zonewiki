@@ -1854,13 +1854,28 @@ func (u uncommitted) has(wk *Wiki, rel, path string) bool {
 // only another user's draft: commitOthersDraft.) A commit that fails
 // stops the write: the text would be lost.
 func (wk *Wiki) keepPending(path, slug string) (bool, error) {
-	if path == "" || !Exists(path) || !wk.IsUncommitted(path) {
+	rel, ok := wk.WikiRel(path)
+	if path == "" || !ok || !Exists(path) {
 		return false, nil
+	}
+	if files, err := wk.gitUncommitted(rel); err != nil || len(files) == 0 {
+		return false, pendingUnknown(err)
 	}
 	if err := wk.GitCommit(wk.CommitAuthorOf(path, ""), pageSaved.Say(slug), path); err != nil {
 		return false, writeFailed(fmt.Sprintf("nothing was changed: %s has text not in git yet, which couldn't be committed first", slug), err)
 	}
 	return true, nil
+}
+
+// pendingUnknown: the refusal of a write where git couldn't say which
+// pages hold text not in git yet (err; nil: none), its words in the log
+// alone: git status reads the whole wiki, so they may name any file of it.
+func pendingUnknown(err error) error {
+	if err == nil {
+		return nil
+	}
+	Logf("which pages have text not in git yet: %v", err)
+	return writeFailed("nothing was changed: which pages have text not in git yet couldn't be read", errors.New("see Zonewiki's log"))
 }
 
 // WriteError: a write that failed part way: its own commit failed, or one
@@ -1915,9 +1930,8 @@ func errOr(err, other error) error {
 // own commit would take their text as its author's.
 func (wk *Wiki) keepPendingPages(paths []string, what string) (int, error) {
 	files, err := wk.gitUncommitted()
-	if err != nil { // git's words may name any file of the wiki: the log's alone
-		Logf("which pages have text not in git yet: %v", err)
-		return 0, writeFailed("nothing was changed: which pages have text not in git yet couldn't be read", errors.New("see Zonewiki's log"))
+	if err != nil {
+		return 0, pendingUnknown(err)
 	}
 	pending := map[string]bool{}
 	for _, f := range files {
