@@ -200,6 +200,17 @@ def test_packing_nothing_stops_the_build(tmp_path):
     assert subprocess.run(pack, capture_output=True).returncode != 0
 
 
+def test_packing_takes_a_name_as_it_is(tmp_path):
+    # Not read as a pattern: [a].min.js would pack a.min.js instead.
+    lib = tmp_path / "vendor" / "lib"
+    lib.mkdir(parents=True)
+    (lib / "a.min.js").write_text("small")
+    (lib / "[a].min.js").write_bytes(bytes(200 << 10))
+    pack = ["sh", str(REPO / "scripts" / "pack-vendor.sh"), str(tmp_path)]
+    assert subprocess.run(pack, capture_output=True, text=True, check=True).stdout == "vendor/lib/[a].min.js\n"
+    assert sorted(p.name for p in lib.iterdir()) == ["[a].min.js.gz", "a.min.js"]
+
+
 def test_the_binary_is_zonewiki():
     final = CONTAINERFILE[CONTAINERFILE.rindex("\nFROM "):]
     assert "COPY --from=build /zonewiki ./zonewiki" in final

@@ -8,7 +8,7 @@
 # checkout: the bundles are committed raw, so they stay readable.
 #
 #   scripts/pack-vendor.sh DIR
-set -eu
+set -euf  # f: a name with [ or * is packed as it is, not matched as a pattern
 [ $# -eq 1 ] && [ -d "$1/vendor" ] || { echo "usage: $0 DIR (a copy of public/)" >&2; exit 2; }
 cd "$1"
 names=$(find vendor -type f \( -name '*.js' -o -name '*.css' \) -size +100k)
