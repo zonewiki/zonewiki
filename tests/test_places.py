@@ -1481,7 +1481,8 @@ def test_a_private_space_is_its_users_and_its_top_doesnt_move(client, git_wiki_d
     taken there (400, as a made space's top), while on trips/ in it it is."""
     wiki = PRIVATE_SPACE_PLACE.wiki(git_wiki_dir, monkeypatch)
     sign_in(client, PRIVATE_SPACE_PLACE, "alice")
-    assert SECRET in client.get(f"/page/{JOURNAL}/diary", headers=HOST).data.decode()
+    page = client.get(f"/page/{JOURNAL}/diary", headers=HOST).data.decode()
+    assert SECRET in page and re.search(r'href="/private"[^>]*aria-current', page), "its page is in Private"
     assert f'href="/folder/{JOURNAL}"' in client.get("/folder/spaces/~/alice", headers=HOST).data.decode()
     assert "Move folder…" not in client.get(f"/folder/{JOURNAL}", headers=HOST).data.decode()
     assert "Move folder…" in client.get(f"/folder/{JOURNAL}/trips", headers=HOST).data.decode()

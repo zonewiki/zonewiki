@@ -734,12 +734,21 @@ func (wk *Wiki) MenuSpaces(user Asker) []string {
 // kept), the others after it: what the Private module holds, for what
 // offers or shows them (Move folder…, Share…, the switcher). None where
 // Private isn't there for user (no users, a visitor, a connection not
-// given it: hasPrivate). The personal space alone so far.
+// given it: hasPrivate). The others are those the space book has a file
+// of (PrivateSpaces, A–Z by title), each its folder's place as PlaceOf
+// finds it (PlaceAt), so a book that can't be read leaves the personal
+// space alone.
 func (wk *Wiki) PrivatePlaces(user Asker) []Place {
 	if !wk.hasPrivate(user) {
 		return nil
 	}
-	return []Place{{Kind: OfUser, Name: user.Name}}
+	out := []Place{{Kind: OfUser, Name: user.Name}}
+	for _, sp := range wk.PrivateSpaces(user) {
+		if p, ok := wk.PlaceAt(UserFolder(user.Name) + "/" + sp.Name); ok {
+			out = append(out, p)
+		}
+	}
+	return out
 }
 
 // SpacesWritten: where user writes, for what offers places to put or move

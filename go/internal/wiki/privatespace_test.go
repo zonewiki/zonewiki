@@ -276,3 +276,33 @@ func TestAPrivateSpacesPagesStayInTheirUsersSight(t *testing.T) {
 		t.Error("its home")
 	}
 }
+
+// The Private module holds the personal space and then each private space
+// found by its file, A–Z by title (PrivatePlaces), each the place its pages
+// are found in, so the switcher counts their pages as Private; with the
+// book unreadable the personal space alone, and to whom Private isn't
+// there nothing, as before.
+func TestPrivatePlacesHoldThePrivateSpaces(t *testing.T) {
+	wk := spacesWiki(t)
+	writeSpace(t, wk, "~alice/papers", "title = A papers\n")
+	writeSpace(t, wk, "~alice/journal", "title = B journal\n")
+	got := wk.PrivatePlaces(AsUser("alice"))
+	want := []Place{{Kind: OfUser, Name: "alice"}, wk.PlaceOf("spaces/~/alice/papers/x"), wk.PlaceOf("spaces/~/alice/journal/x")}
+	if !slices.Equal(got, want) || want[1].Space != "papers" {
+		t.Errorf("%+v, want %+v", got, want)
+	}
+	if got := wk.PrivatePlaces(Asker{Name: "alice", NoPrivate: true}); got != nil {
+		t.Errorf("a connection not given Private: %+v", got)
+	}
+	dir := wk.StatePath(spaceFilesDir)
+	if err := os.RemoveAll(dir); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(dir, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	stderrOf(t, wk.takeSpacesNow)
+	if got := wk.PrivatePlaces(AsUser("alice")); !slices.Equal(got, []Place{{Kind: OfUser, Name: "alice"}}) {
+		t.Errorf("the book unreadable: %+v", got)
+	}
+}
