@@ -1055,21 +1055,35 @@ func (wk *Wiki) hideCommitNames(user Asker, sha, msg string, hidden []string) st
 	if wk.listChangeHidden(user, sha, msg, hidden) {
 		return msgListChangedHidden.With().String()
 	}
-	if strings.Contains(msg, "#") {
-		// A name of lists in several places (each place's general) is
-		// hidden only from who sees none of them: the commit may be about
-		// the reader's.
-		for name, owners := range wk.spaceListNames() {
-			if namesList(msg, name) && !slices.ContainsFunc(owners, func(o Owner) bool { return wk.seesTasksAt(user, wk.OwnerPlace(o)) }) {
-				return msgListChangedHidden.With().String()
-			}
-		}
+	if strings.Contains(msg, "#") && wk.namesListUnseen(user, msg) {
+		return msgListChangedHidden.With().String()
 	}
 	main := Everyone()
 	inMain := main.Sees(wk, user)
 	if !namesKeptDir(msg) && inMain {
 		return msg
 	}
+	msg = replaceNames(msg, wk.hiddenNames(user, hidden, inMain))
+	return wk.hidePrivateNames(user, sha, msg)
+}
+
+// namesListUnseen: msg names a list of a space user sees none of.
+func (wk *Wiki) namesListUnseen(user Asker, msg string) bool {
+	// A name of lists in several places (each place's general) is
+	// hidden only from who sees none of them: the commit may be about
+	// the reader's.
+	for name, owners := range wk.spaceListNames() {
+		if namesList(msg, name) && !slices.ContainsFunc(owners, func(o Owner) bool { return wk.seesTasksAt(user, wk.OwnerPlace(o)) }) {
+			return true
+		}
+	}
+	return false
+}
+
+// hiddenNames: the names of the files hidden from user, and the folders
+// that name them, each with what stands for it (inMain: user is in the
+// main space).
+func (wk *Wiki) hiddenNames(user Asker, hidden []string, inMain bool) map[string]string {
 	names := map[string]string{} // a name to hide, and what stands for it
 	for _, f := range hidden {
 		if p := wk.HistoryPlaceOf(f); p.Shared() && !taskFile(f) {
@@ -1100,12 +1114,23 @@ func (wk *Wiki) hideCommitNames(user Asker, sha, msg string, hidden []string) st
 			}
 		}
 	}
+	return names
+}
+
+// replaceNames: msg with each of names replaced by what stands for it.
+func replaceNames(msg string, names map[string]string) string {
 	// Longest first, so that a name that starts another doesn't take part of it.
 	for _, name := range slices.SortedFunc(maps.Keys(names), func(a, b string) int {
 		return cmp.Or(len(b)-len(a), strings.Compare(a, b))
 	}) {
 		msg = ReplaceName(msg, name, names[name])
 	}
+	return msg
+}
+
+// hidePrivateNames: msg with each name in a user's or group's folder that
+// user doesn't see in the commit sha replaced, with the words it goes on in.
+func (wk *Wiki) hidePrivateNames(user Asker, sha, msg string) string {
 	var out strings.Builder
 	last := 0
 	for _, m := range privateNameRE.FindAllStringSubmatchIndex(msg, -1) {
@@ -1117,18 +1142,25 @@ func (wk *Wiki) hideCommitNames(user Asker, sha, msg string, hidden []string) st
 		if wk.CanSeeInHistoryAt(user, strings.TrimSuffix(name, ".md"), sha) {
 			out.WriteString(name)
 		} else {
-			for nameGoesOn(msg[end:]) {
-				next := strings.IndexByte(msg[end+1:], ' ')
-				if next < 0 {
-					next = len(msg) - end - 1
-				}
-				end += 1 + next
-			}
+			end = hiddenNameEnd(msg, end)
 			out.WriteString(hiddenAs(name))
 		}
 		last = end
 	}
 	return out.String() + msg[last:]
+}
+
+// hiddenNameEnd: where a hidden name ending at end in msg ends with the
+// words it goes on in.
+func hiddenNameEnd(msg string, end int) int {
+	for nameGoesOn(msg[end:]) {
+		next := strings.IndexByte(msg[end+1:], ' ')
+		if next < 0 {
+			next = len(msg) - end - 1
+		}
+		end += 1 + next
+	}
+	return end
 }
 
 // nextSlash: the place of the next "/" in s after the one at i, -1 for
