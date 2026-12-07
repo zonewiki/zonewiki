@@ -589,7 +589,6 @@ var complexFuncs = map[string]int{
 	"internal/wiki/tasksyntax.go ParseTaskFilter":                   30,
 	"internal/wiki/tasksyntax.go taskFilter.Matches":                31,
 	"internal/wiki/tell.go TellPage":                                16,
-	"internal/wiki/upgrade_spaces.go moveToSpaces":                  24,
 	"internal/wiki/upgrade_spaces.go spacesMove.scanFormer":         17,
 	"internal/wiki/upgrade_spaces.go spacesMoveDryRun":              18,
 	"internal/wiki/upgrade_steps.go uncommittedSaves":               16,

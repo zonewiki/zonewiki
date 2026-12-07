@@ -237,14 +237,8 @@ func (wk *Wiki) dropTakenBack(format int) (int, error) {
 
 // moveToSpaces: MoveToSpaces' work.
 func (wk *Wiki) moveToSpaces(format int) (int, error) {
-	journaled := wk.spacesJournaled()
-	switch {
-	case journaled && wk.Settings().Users == nil:
-		return format, wk.halfMovedWithoutUsers()
-	case !journaled && wk.Settings().Users == nil:
-		return format, nil
-	case !journaled && format >= spacesFormat:
-		return format, nil
+	if skip, err := wk.spacesMoveSkipped(format); skip {
+		return format, err
 	}
 	m, err := wk.planSpacesMove(wk.Settings(), format)
 	if err != nil {
@@ -254,14 +248,7 @@ func (wk *Wiki) moveToSpaces(format int) (int, error) {
 		return format, err
 	}
 	if !m.resumed && len(m.Folders) == 0 {
-		m.logStays()
-		if err := wk.mainSpaceAtUpgrade(format); err != nil {
-			return format, err
-		}
-		if err := wk.noteSpacesFormat(format); err != nil {
-			return format, err
-		}
-		return spacesFormat, wk.noshareToSpaces()
+		return wk.nothingToMove(m, format)
 	}
 	wk.PagesMu.Lock()
 	defer wk.PagesMu.Unlock()
@@ -273,23 +260,8 @@ func (wk *Wiki) moveToSpaces(format int) (int, error) {
 		}
 	}
 	if !m.resumed {
-		// The spaces' files first, a space's before its folder, and in
-		// effect for the pages' new texts: a wikilink to a page of the
-		// group's space keeps its words where its reader isn't in it.
-		if err := wk.writeSpaceFiles(m); err != nil {
+		if err := wk.beginSpacesMove(m); err != nil {
 			return format, err
-		}
-		if err := m.newTexts(wk); err != nil {
-			return format, fmt.Errorf("the users' and groups' folders can't move from private/ and groups/ into spaces/: a page or a list's file can't be read (%v); "+
-				"nothing is moved", err)
-		}
-		if err := wk.saveUncommitted(m); err != nil {
-			return format, err
-		}
-		m.Base = wk.headCommit().sha
-		if err := wk.writeSpacesJournal(m); err != nil {
-			return format, fmt.Errorf("the users' and groups' folders can't move from private/ and groups/ into spaces/: %s can't be written (%v); "+
-				"nothing is moved", wk.spacesJournal(), err)
 		}
 	}
 	for _, step := range wk.spacesSteps(m) {
@@ -298,6 +270,60 @@ func (wk *Wiki) moveToSpaces(format int) (int, error) {
 		}
 	}
 	return spacesFormat, nil
+}
+
+// spacesMoveSkipped: moveToSpaces has nothing to do, a wiki without users
+// or in spacesFormat with no journal, or can't (half moved, its users gone:
+// the error).
+func (wk *Wiki) spacesMoveSkipped(format int) (bool, error) {
+	journaled := wk.spacesJournaled()
+	switch {
+	case journaled && wk.Settings().Users == nil:
+		return true, wk.halfMovedWithoutUsers()
+	case !journaled && wk.Settings().Users == nil:
+		return true, nil
+	case !journaled && format >= spacesFormat:
+		return true, nil
+	}
+	return false, nil
+}
+
+// nothingToMove: moveToSpaces of a wiki with no folder to move (m): the
+// main space's file, the format noted and #noshare made spaces.
+func (wk *Wiki) nothingToMove(m *spacesMove, format int) (int, error) {
+	m.logStays()
+	if err := wk.mainSpaceAtUpgrade(format); err != nil {
+		return format, err
+	}
+	if err := wk.noteSpacesFormat(format); err != nil {
+		return format, err
+	}
+	return spacesFormat, wk.noshareToSpaces()
+}
+
+// beginSpacesMove: what a move (m) not resumed writes before its steps: the
+// spaces' files, the pages' new texts, the uncommitted saved and the
+// journal.
+func (wk *Wiki) beginSpacesMove(m *spacesMove) error {
+	// The spaces' files first, a space's before its folder, and in
+	// effect for the pages' new texts: a wikilink to a page of the
+	// group's space keeps its words where its reader isn't in it.
+	if err := wk.writeSpaceFiles(m); err != nil {
+		return err
+	}
+	if err := m.newTexts(wk); err != nil {
+		return fmt.Errorf("the users' and groups' folders can't move from private/ and groups/ into spaces/: a page or a list's file can't be read (%v); "+
+			"nothing is moved", err)
+	}
+	if err := wk.saveUncommitted(m); err != nil {
+		return err
+	}
+	m.Base = wk.headCommit().sha
+	if err := wk.writeSpacesJournal(m); err != nil {
+		return fmt.Errorf("the users' and groups' folders can't move from private/ and groups/ into spaces/: %s can't be written (%v); "+
+			"nothing is moved", wk.spacesJournal(), err)
+	}
+	return nil
 }
 
 // mainSpaceAtUpgrade: a wiki with users in a format before spacesFormat
