@@ -443,7 +443,6 @@ var longFuncs = map[string]int{}
 var complexFuncs = map[string]int{
 	"commands.go configMain":                                        32,
 	"commands.go groupMain":                                         40,
-	"commands.go spaceMain":                                         32,
 	"commands.go userCommand.parse":                                 36,
 	"commands.go userCommand.remove":                                18,
 	"commands.go userCommand.setPassword":                           25,

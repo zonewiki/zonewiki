@@ -847,9 +847,7 @@ func spaceMain(wk *wiki.Wiki, args []string, getenv func(string) string, stdout,
 		fmt.Fprintln(stdout, spaceUsage)
 		return 0
 	}
-	ok := len(args) > 0 && (args[0] == "list" && (len(args) == 1 || len(args) == 3 && strings.TrimLeft(args[1], "-") == "member") ||
-		args[0] == "add" && len(args) >= 3 || args[0] == "members" && len(args) >= 3 || args[0] == "title" && len(args) >= 2)
-	if !ok {
+	if !spaceArgsOK(args) {
 		fmt.Fprintln(stderr, spaceUsage)
 		return 2
 	}
@@ -866,45 +864,66 @@ func spaceMain(wk *wiki.Wiki, args []string, getenv func(string) string, stdout,
 		}
 		return spaceList(wk, member, stdout)
 	}
-	name := args[1]
+	name, err := spaceChange(wk, args)
+	if err != nil {
+		return fail("%v", err)
+	}
+	sp, _ := wk.SpaceOnHost(name)
+	fmt.Fprintf(stdout, "%s.\n", spaceLine(wk, sp))
+	return 0
+}
+
+// spaceArgsOK: args are a command of zonewiki space with what it needs.
+func spaceArgsOK(args []string) bool {
+	return len(args) > 0 && (args[0] == "list" && (len(args) == 1 || len(args) == 3 && strings.TrimLeft(args[1], "-") == "member") ||
+		args[0] == "add" && len(args) >= 3 || args[0] == "members" && len(args) >= 3 || args[0] == "title" && len(args) >= 2)
+}
+
+// spaceChange: zonewiki space add, members or title, done: the space's
+// name, or why it failed.
+func spaceChange(wk *wiki.Wiki, args []string) (name string, why error) {
+	name = args[1]
 	switch args[0] {
 	case "add":
-		rest := slices.DeleteFunc(slices.Clone(args[2:]), func(a string) bool { return a == "--existing-folder" })
-		existing := len(rest) < len(args[2:])
-		add, remove, err := spaceChanges(rest)
-		if err == nil && len(remove) > 0 {
-			err = fmt.Errorf("%q: a new space's entries are each +ENTRY", "-"+remove[0])
-		}
-		made := ""
-		if err == nil {
-			made, err = wk.MakeSpaceOnHost(name, add, existing)
-		}
-		if ref, ok := wiki.RefusalOf(err); ok && ref.Kind == wiki.RefusedExists && !existing {
-			if n, nerr := wiki.SpaceNameOf(name); nerr == nil && wk.FolderFreeToTake(n) {
-				return fail("%s/ has no space's file: to make the space on it, its pages and history then its members', "+
-					"give it one with zonewiki space add %s --existing-folder +ENTRY…", wiki.SpaceFolder(n), n)
-			}
-		}
-		if err != nil {
-			return fail("%v", err)
-		}
-		name = made
+		return spaceAdd(wk, name, args[2:])
 	case "members":
 		add, remove, err := spaceChanges(args[2:])
 		if err == nil {
 			err = wk.SpaceMembersOnHost(name, add, remove)
 		}
 		if err != nil {
-			return fail("%s", spaceWhy(err, name))
+			return name, fmt.Errorf("%s", spaceWhy(err, name))
 		}
 	case "title":
 		if err := wk.SpaceTitleOnHost(name, strings.Join(args[2:], " ")); err != nil {
-			return fail("%s", spaceWhy(err, name))
+			return name, fmt.Errorf("%s", spaceWhy(err, name))
 		}
 	}
-	sp, _ := wk.SpaceOnHost(name)
-	fmt.Fprintf(stdout, "%s.\n", spaceLine(wk, sp))
-	return 0
+	return name, nil
+}
+
+// spaceAdd: zonewiki space add name with its arguments args: the name of
+// the space made, or why it wasn't.
+func spaceAdd(wk *wiki.Wiki, name string, args []string) (made string, why error) {
+	rest := slices.DeleteFunc(slices.Clone(args), func(a string) bool { return a == "--existing-folder" })
+	existing := len(rest) < len(args)
+	add, remove, err := spaceChanges(rest)
+	if err == nil && len(remove) > 0 {
+		err = fmt.Errorf("%q: a new space's entries are each +ENTRY", "-"+remove[0])
+	}
+	if err == nil {
+		made, err = wk.MakeSpaceOnHost(name, add, existing)
+	}
+	if ref, ok := wiki.RefusalOf(err); ok && ref.Kind == wiki.RefusedExists && !existing {
+		if n, nerr := wiki.SpaceNameOf(name); nerr == nil && wk.FolderFreeToTake(n) {
+			return "", fmt.Errorf("%s/ has no space's file: to make the space on it, its pages and history then its members', "+
+				"give it one with zonewiki space add %s --existing-folder +ENTRY…", wiki.SpaceFolder(n), n)
+		}
+	}
+	if err != nil {
+		return "", err
+	}
+	return made, nil
 }
 
 // spaceChanges: the +ENTRY and -WHO arguments of space add and members:
