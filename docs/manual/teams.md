@@ -138,7 +138,7 @@ A **space** is a folder `spaces/<name>/` with a member list: whoever is in it se
 ### Making a space
 
 Under **Make a space**, give it a name (lowercase letters, digits and hyphens), a title if it should read otherwise, and who else is in it: type a user, a group (`@family`), `everyone` or `admins`, choose whether they read, write or own, and click **Add**.
-As you type, the names that fit are offered, a group's after `@` (your own groups; an admin sees every group): press Tab or Enter, or click one, and it joins the list at once; a comma or a space after a name typed out does the same, and a name that is no user or group is marked before you make the space.
+As you type, the names that fit are offered, a group's after `@` (your own groups; an admin sees every group): press Tab or Enter, or click one, and it joins the list at once; a comma or a space after a name typed out does the same, and on an admin's page a name that is no user or group is marked before you make the space.
 Click **Make the space**: you own it, and Zonewiki opens its home page, which asks what the space is for.
 The name is its address for good; the title is what it is called, and can change.
 A name that a space has or ever had, or that pages were kept under, is taken.

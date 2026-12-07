@@ -341,9 +341,8 @@ def bob_in_family(page, wiki, monkeypatch):
 def test_make_a_space_completes_names_and_groups(bob_in_family, wiki):
     """The box to add an entry completes a user's name and, after @, a group
     of bob's (never dev, which he isn't in): Enter or Tab takes the
-    suggestion as a row with its role; a name that is none is marked in the
-    server's words before the form is sent; the form sends the list as
-    before."""
+    suggestion as a row with its role; a name typed out is a row, unmarked,
+    for the server to judge; the form sends the list as before."""
     page = bob_in_family
     page.goto("/spaces")
     page.get_by_label("The space's name").fill("garden")
@@ -363,7 +362,8 @@ def test_make_a_space_completes_names_and_groups(bob_in_family, wiki):
     expect(page.locator(".tag-ac-item")).to_have_count(0)
     box.fill("")
     box.press_sequentially("ghost,")
-    expect(new.locator('.roles-row[data-who="ghost"] .roles-wrong')).to_have_text(say.space_no_one("ghost"))
+    expect(new.locator('.roles-row[data-who="ghost"]')).to_be_visible()
+    expect(new.locator(".roles-wrong")).to_have_count(0)    # bob's page doesn't know every name
     new.get_by_label("Take out ghost").click()
     expect(new.locator('input[name="members"]')).to_have_value("alice:writes, @family:writes")
     page.get_by_role("button", name="Make the space").click()
@@ -400,3 +400,38 @@ def test_manage_completes_by_click_and_backspace_takes_the_last_off(bob_in_famil
     box.press("Backspace")
     expect(r.locator('.roles-row[data-who="carol"]')).to_have_count(0)
     expect(r.locator('input[name="members"]')).to_have_value("alice:writes, bob:owns")
+
+
+def test_a_member_typing_a_viewer_sees_no_mark(page, wiki, monkeypatch):
+    """A viewer isn't offered to a member, who may still type them: no mark
+    says they are no one, and the space is made with them in it."""
+    monkeypatch.setattr(settings, "USERS", {"bob": ("pw", "t2"), "vera": ("pw", "t4")})
+    monkeypatch.setattr(settings, "USER_SETTINGS", {"vera": {"role": "viewer"}})
+    page.request.post("/login", form={"username": "bob", "password": "pw"})
+    page.goto("/spaces")
+    page.get_by_label("The space's name").fill("garden")
+    page.get_by_label("Who else is in it").press_sequentially("vera,")
+    new = page.locator(".spaces-new")
+    expect(new.get_by_label("The role of vera")).to_be_visible()
+    expect(new.locator(".roles-wrong")).to_have_count(0)
+    page.get_by_role("button", name="Make the space").click()
+    page.wait_for_url("**/page/spaces/garden/index")
+    assert "vera:writes" in (wiki.root / layout.member_list("garden")).read_text()
+
+
+def test_an_admin_sees_a_name_that_is_none_marked(page, wiki, monkeypatch):
+    """An admin's page knows every name an entry may have: a viewer is
+    offered and unmarked, a name that is none is marked in the server's
+    words before the form is sent."""
+    monkeypatch.setattr(settings, "USERS", {"dana": ("pw", "t1"), "vera": ("pw", "t4")})
+    monkeypatch.setattr(settings, "USER_SETTINGS", {"dana": {"role": "admin"}, "vera": {"role": "viewer"}})
+    page.request.post("/login", form={"username": "dana", "password": "pw"})
+    page.goto("/spaces")
+    box = page.get_by_label("Who else is in it")
+    box.press_sequentially("ve")
+    expect(page.locator(".tag-ac-item").first).to_have_text("vera")
+    box.press("Enter")
+    box.press_sequentially("ghost,")
+    new = page.locator(".spaces-new")
+    expect(new.locator('.roles-row[data-who="ghost"] .roles-wrong')).to_have_text(say.space_no_one("ghost"))
+    expect(new.locator('.roles-row[data-who="vera"] .roles-wrong')).to_have_count(0)

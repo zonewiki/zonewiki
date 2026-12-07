@@ -124,7 +124,7 @@
 {{- end}}
 {{define "body"}}
 {{.BreadcrumbHTML}}
-<div class="sheet settings groups-page spaces-page"{{with .Names}}{{if or .Users .Groups}} data-member-users="{{range $i, $u := .Users}}{{if $i}} {{end}}{{$u}}{{end}}" data-member-groups="{{range $i, $g := .Groups}}{{if $i}} {{end}}{{$g}}{{end}}"{{if .AllGroups}} data-member-all-groups{{end}}{{end}}{{end}}>
+<div class="sheet settings groups-page spaces-page"{{with .Names}}{{if or .Users .Groups}} data-member-users="{{range $i, $u := .Users}}{{if $i}} {{end}}{{$u}}{{end}}" data-member-groups="{{range $i, $g := .Groups}}{{if $i}} {{end}}{{$g}}{{end}}"{{if .All}} data-member-all{{end}}{{end}}{{end}}>
 {{- template "settings_tabs" .Shell}}
 <h1>Spaces</h1>
 {{- with .Done}}<p class="users-done" role="status">{{.}}</p>{{end}}

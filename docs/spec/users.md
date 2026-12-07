@@ -1622,17 +1622,17 @@ A user called `everyone` or `admins` from before those names were kept is never 
 | **Ended**: Restore the space… | an ended space's owners as its list stands; an admin | asks who will see it again, then brings it back (A space ended, below) |
 
 **The box to add an entry completes** as the task app's tags do (`attachTagAc` in `js/taskutil.js`, its keys and look): a user's name, `everyone` and `admins` as you type, a group after `@`; ↑ and ↓ choose, Tab, Enter or a click takes the suggestion as an entry with the role beside the box, Escape closes the list, and Backspace in the empty box takes the last entry off.
-A name ended by a comma or a space, or Enter, is an entry at once too; one that names no user and no group the page knows is marked in the server's words ("ghost names no user or group of this wiki.") before the form is sent, and the server still judges it; a name typed by hand that the page doesn't offer is taken as before.
+A name ended by a comma or a space, or Enter, is an entry at once too; on an admin's page, which knows every name an entry may have, one that names no user and no group is marked in the server's words ("ghost names no user or group of this wiki.") before the form is sent, and the server still judges it; a name typed by hand that the page doesn't offer is taken as before.
 **Which names the page carries** (`MemberChoices`, as attributes of the Spaces sheet, no route of their own):
 
 | Names | To whom |
 |-------|---------|
-| users | the users a task can be assigned to, as the task app's `@` offers them (`AssignableUsers`, `GET /api/tasks/assignable`): every user who can sign in and isn't a viewer; a viewer, a disabled or a waiting user is typed by hand, and is not marked |
-| groups | the groups the asker is in (`GroupsOf`); an admin every group there is (`KnownGroups`), and only then is a group not among them marked; a group the asker isn't in is typed by hand as `@name`, never offered |
+| users | the users a task can be assigned to, as the task app's `@` offers them (`AssignableUsers`, `GET /api/tasks/assignable`): every user who can sign in and isn't a viewer; an admin every user an entry may name (`entryUsers`: viewers, disabled and waiting users too, as the admin page shows them) |
+| groups | the groups the asker is in (`GroupsOf`); an admin every group there is (`KnownGroups`); a group the asker isn't in is typed by hand as `@name`, never offered |
 | `everyone`, `admins` | always offered: the server always takes them |
 | none of these | in sharing mode, to who may not make a space (`MayMakeSpace`: a viewer, a visitor, a connection that only reads), on a wiki without users, and where the settings can't be had |
 
-The entries of the list the page came with are never marked, so one naming a viewer or a group the asker isn't in shows as it is written.
+Anyone else's page marks nothing: a viewer, a disabled or a waiting user or a group the asker isn't in, typed by hand, is a row like any other, and the server judges the list when it is sent. The entries the list came with are never marked.
 
 Every one of these is a write, asked with the space's place: a viewer who owns, or a connection that only reads, changes nothing.
 **A change of the list that takes the space from anyone, or shows it to anyone new, is asked first** (`AskError`): "bob will no longer see Recipes: its pages, lists and history", or who will see it, people by name and more than eight by their number; the yes is a digest of the list in the space's file, the new one and the people the question is of (`SpaceMembersYes`), checked under the file's lock the write is made under, so a yes to one list is none to another, nor to the same one once another owner changed the list or a group it names changed meanwhile. **A role lowered to reads, or raised from it, is asked too**, said after who gains and loses the space, by the people it comes to (through a group, `everyone` or `admins` as well): "bob will read Recipes but no longer change it", "carol will change Recipes, not only read it" (`membersAsk`, `roleChanges`); who only reads counts among who gains and loses the space, and a viewer, who changes nothing anyway, is never said to be lowered or raised. A role changed between writes and owns asks nothing. The command line (`zonewiki space members`) asks nothing: it is the host's.

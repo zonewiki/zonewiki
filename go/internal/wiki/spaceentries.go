@@ -47,13 +47,24 @@ const mainSpaceFile = "main"
 // admins, never them, so nothing done to such a user touches it.
 func entryNames(s *Settings) map[string]bool {
 	out := map[string]bool{}
-	for name := range s.Users {
-		if name != everyoneEntry && name != adminsEntry {
-			out[name] = true
-		}
+	for _, name := range entryUsers(s) {
+		out[name] = true
 	}
 	for _, g := range KnownGroups(s) {
 		out["@"+g] = true
+	}
+	return out
+}
+
+// entryUsers: the users an entry may name, A–Z: every user of the settings
+// s (viewers, disabled and waiting ones too), but one called everyone or
+// admins, whose word is the word's.
+func entryUsers(s *Settings) []string {
+	var out []string
+	for _, name := range SortedKeys(s.Users) {
+		if name != everyoneEntry && name != adminsEntry {
+			out = append(out, name)
+		}
 	}
 	return out
 }

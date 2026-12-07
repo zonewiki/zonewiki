@@ -11,7 +11,7 @@
 // users the page names (data-member-users on Spaces' sheet), everyone and
 // admins, and after @ one of its groups (data-member-groups); a suggestion
 // taken, or a name ended by a comma or a space, is an entry at once, and
-// one the page knows names no one is marked in the server's words.
+// one an admin's page knows names no one is marked in the server's words.
 
 import TasksCore from '../tasks-core.js';
 import { attachTagAc } from './taskutil.js';
@@ -104,8 +104,8 @@ function makeBox(field) {
 
 // known: what the page says of the names an entry may name (Spaces'
 // sheet, data-member-*): the users and groups to offer, and whether who
-// names no one can be told (a user the page doesn't name; a group where
-// it names every group); nothing where the page names none.
+// names no one can be told: only where the page names every user and
+// group an entry may name (an admin's); nothing where it names none.
 function known(field) {
   const at = field.closest('[data-member-users]');
   const words = name => (at?.dataset[name] || '').split(' ').filter(Boolean);
@@ -113,8 +113,8 @@ function known(field) {
   const special = ['everyone', 'admins'];
   return {
     users: [...users, ...special], groups,
-    none: who => !!at && !special.includes(who) &&
-      (who.startsWith('@') ? at.dataset.memberAllGroups !== undefined && !groups.includes(who.slice(1)) : !users.includes(who)),
+    none: who => at?.dataset.memberAll !== undefined && !special.includes(who) &&
+      (who.startsWith('@') ? !groups.includes(who.slice(1)) : !users.includes(who)),
   };
 }
 
