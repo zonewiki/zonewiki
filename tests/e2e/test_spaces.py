@@ -8,6 +8,7 @@ import time
 import pytest
 from playwright.sync_api import expect
 
+from conftest import box_of
 from tests import layout
 from tests import said as say
 from tests import settings
@@ -386,7 +387,7 @@ def test_manage_completes_by_click_and_backspace_takes_the_last_off(bob_in_famil
     box.press_sequentially("c")
     item = page.locator(".tag-ac-item", has_text="carol")
     expect(item).to_be_visible()
-    shown, under = page.locator(".tag-ac-dropdown").bounding_box(), box.bounding_box()
+    shown, under = box_of(page.locator(".tag-ac-dropdown")), box_of(box)
     assert abs(shown["x"] - under["x"]) < 1 and abs(shown["width"] - under["width"]) < 1
     assert shown["y"] >= under["y"] + under["height"] - 1
     item.click()
