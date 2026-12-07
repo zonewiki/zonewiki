@@ -24,9 +24,9 @@ import (
 // outside the folder. The vendored libraries (public/vendor/) change only
 // with an update of Zonewiki, so the browser keeps them a day without asking;
 // their scripts and styles go gzipped to a browser that takes it (Mermaid:
-// 5.5 MB, 1.5 MB gzipped). A build may keep a bundle only gzipped (name.gz,
-// served by servePacked), which keeps the binary small; that copy isn't
-// served by its own name.
+// 5.5 MB, 1.5 MB gzipped). A release binary holds the big bundles only
+// gzipped (name.gz, packed by scripts/pack-vendor.sh; servePacked), which
+// keeps it small; that copy isn't served by its own name.
 func servePublic(w http.ResponseWriter, r *http.Request) {
 	name := r.PathValue("path")
 	files := wiki.PublicFiles()
