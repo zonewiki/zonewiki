@@ -1179,3 +1179,108 @@ func TestRestoringAnArchivedSpaceSaysItComesBackArchived(t *testing.T) {
 		t.Errorf("asks %q", ask)
 	}
 }
+
+// A tag on a task of an ended space is no tag in use to its members
+// (seesTasksAt): a member's rename of their own #foo to #zebra, which only
+// a closed task carries, isn't told that #zebra is in use, as someone
+// outside the space isn't, and leaves the closed task as it was.
+func TestATagOfAClosedTaskIsNoneInUse(t *testing.T) {
+	t.Parallel()
+	wk := opsWiki(t)
+	ref, err := wk.CreateListOp(AsUser("alice"), "beds", false, false, "garden", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	closed := jsonobj.Obj{}
+	closed.Set("title", "Water")
+	closed.Set("tags", []string{"zebra"})
+	closed.Set("list", ref)
+	own := jsonobj.Obj{}
+	own.Set("title", "Sow")
+	own.Set("tags", []string{"foo"})
+	for _, data := range []jsonobj.Obj{closed, own} {
+		if _, err := wk.CreateTask(AsUser("alice"), data, "Create task"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	writeSpace(t, wk, "garden", "title = The garden\nmembers = alice:owns, bob:writes\nended = true\n")
+	file := filepath.Join(wk.TaskFiles.Dir(taskmodel.SpaceOwner("garden")), "lists", "beds", "tasks.json")
+	before, _ := os.ReadFile(file)
+	if _, err := wk.RenameTagOp(AsUser("alice"), "foo", "zebra", false, ""); err != nil {
+		t.Errorf("alice's rename: %v", err)
+	}
+	if after, _ := os.ReadFile(file); len(before) == 0 || string(after) != string(before) {
+		t.Errorf("the closed task changed:\n%s", after)
+	}
+}
+
+// A page's rename re-points the links in an ended space's closed tasks
+// too, so a task Restore brings back still leads to the page; the renamer
+// is told nothing of it (the files the rename names to them, their own
+// commit), since nobody sees those tasks while the space is ended.
+func TestARenameRepointsClosedTasksUnseen(t *testing.T) {
+	t.Parallel()
+	wk := gitOpsWiki(t)
+	alice := AsUser("alice")
+	putTestFile(t, wk, "notes.md", "# Notes\n")
+	mustDo(t, wk.GitCommit("alice", "Save", filepath.Join(wk.Cfg.Data, "notes.md")))
+	ref, err := wk.CreateListOp(alice, "beds", false, false, "garden", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	data := jsonobj.Obj{}
+	data.Set("title", "Rake [[notes]]")
+	data.Set("list", ref)
+	task, err := wk.CreateTask(alice, data, "Create task")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := endIt(t, wk, alice, "garden", SpacePagesDelete, "", ""); err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(wk.TaskFiles.Dir(taskmodel.SpaceOwner("garden")), "lists", "beds", "tasks.json")
+	changed, _, err := wk.RenamePageOp(alice, "notes", "notes2", "", yesTo(wk, alice, "notes", "notes2"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if slices.Contains(changed, file) {
+		t.Errorf("the renamer is told of the closed task file: %v", changed)
+	}
+	if text, _ := os.ReadFile(file); !strings.Contains(string(text), "[[notes2]]") {
+		t.Errorf("the closed task's link isn't re-pointed:\n%s", text)
+	}
+	if mine := gitOut(wk, "log", "-1", "--author=alice", "--format=%s", "--name-only"); strings.Contains(mine, "_tasks") {
+		t.Errorf("the renamer's commit holds the closed task file:\n%s", mine)
+	}
+	if err := wk.RestoreSpaceOp(alice, "garden", wk.RestoreSpaceYes(alice, "garden")); err != nil {
+		t.Fatal(err)
+	}
+	wk.takeSpacesNow()
+	if got := wk.FindTasks(alice, task.ID); len(got) != 1 || got[0].Title != "Rake [[notes2]]" {
+		t.Errorf("restored: %+v", got)
+	}
+}
+
+// An ended space's task files are closed in its past under the old
+// layout's folder too (groups/<name>/_tasks/, the same space's to the
+// history: HistoryPlaceOf), as under spaces/<name>/_tasks/: its members
+// read them while it is open, not once it is ended.
+func TestAnEndedSpacesOldTaskFilesAreClosedInItsPast(t *testing.T) {
+	t.Parallel()
+	wk := gitOpsWiki(t)
+	const id = "d9a38915-4ade-4ed2-a753-cba3d8032aff"
+	files := []string{"groups/garden/_tasks/tasks.json", "groups/garden/_tasks/files/" + id + "/a.txt",
+		"spaces/garden/_tasks/tasks.json", "spaces/garden/_tasks/files/" + id + "/a.txt"}
+	for _, ended := range []bool{false, true} {
+		text := "title = The garden\nmembers = alice:owns, bob:writes\n"
+		if ended {
+			text += "ended = true\n"
+		}
+		writeSpace(t, wk, "garden", text)
+		for _, rel := range files {
+			if got := wk.CanSeeInHistory(AsUser("bob"), rel); got == ended {
+				t.Errorf("ended %v: bob sees %s in the history: %v", ended, rel, got)
+			}
+		}
+	}
+}

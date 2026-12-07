@@ -185,3 +185,42 @@ func TestAStartFilesNothingOfAClosedSpace(t *testing.T) {
 		}
 	}
 }
+
+// An end never follows a link: a space's folder, or its task folder, that
+// is a link (made on the host; Zonewiki writes none) refuses it with
+// nothing changed, as a folder that can't be read does (the delete used
+// to empty the folder linked to, whose files are in no history); a linked
+// folder among its pages is removed as a link, what it leads to kept.
+func TestAnEndNeverFollowsALink(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		name, link, want string
+	}{
+		{"linked space folder", "spaces/garden", "spaces/garden/ can't be read"},
+		{"linked task folder", "spaces/garden/_tasks", "spaces/garden/_tasks/ can't be read"},
+		{"linked folder among its pages", "spaces/garden/sub", ""},
+	} {
+		wk := opsWiki(t)
+		outside := t.TempDir()
+		mustDo(t, os.WriteFile(filepath.Join(outside, "kept.md"), []byte("# Kept\n"), 0o644))
+		at := filepath.Join(wk.Cfg.Data, c.link)
+		if c.link == "spaces/garden" {
+			mustDo(t, os.Rename(filepath.Join(at, "beds.md"), filepath.Join(outside, "beds.md")))
+			mustDo(t, os.Remove(at))
+		}
+		mustDo(t, os.Symlink(outside, at))
+		_, err := endIt(t, wk, AsUser("alice"), "garden", SpacePagesDelete, "", "")
+		switch {
+		case c.want == "" && err != nil:
+			t.Errorf("%s: %v", c.name, err)
+		case c.want != "" && (err == nil || !strings.Contains(err.Error(), c.want)):
+			t.Errorf("%s: %v", c.name, err)
+		}
+		if !Exists(filepath.Join(outside, "kept.md")) {
+			t.Errorf("%s: the file linked to is gone", c.name)
+		}
+		if sp, _ := wk.Space("garden"); c.want != "" && sp.Ended {
+			t.Errorf("%s: ended", c.name)
+		}
+	}
+}

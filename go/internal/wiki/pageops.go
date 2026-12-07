@@ -933,8 +933,9 @@ func (wk *Wiki) readTagFiles() ([]tagFileTasks, error) {
 func (wk *Wiki) tagSeenInTasks(user Asker, files []tagFileTasks, old, name string) (seen, shared, taken bool) {
 	for _, f := range files {
 		for _, t := range f.tasks {
-			// By the file's owner (a task read from its file doesn't say whose it is).
-			tags, visible := TaskTagsLower(t), wk.OwnerPlace(f.owner).Sees(wk, user)
+			// By the file's owner (a task read from its file doesn't say whose
+			// it is); an ended space's tasks are seen by no one (seesTasksAt).
+			tags, visible := TaskTagsLower(t), wk.seesTasksAt(user, wk.OwnerPlace(f.owner))
 			seen = seen || visible && tags[old]
 			shared = shared || visible && !f.owner.Personal() && tags[old]
 			taken = taken || visible && tags[strings.ToLower(name)]

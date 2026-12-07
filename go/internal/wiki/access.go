@@ -728,11 +728,16 @@ func (wk *Wiki) seesPathIn(user Asker, rel string, p Place, past bool, at string
 }
 
 // inPlaceTasks: rel is in the task folder of the place p (_tasks/ of its
-// folder), in any case: what seesTasksAt decides there.
+// folder), in any case: what seesTasksAt decides there. In the history,
+// the old layout's folder (groups/<name>/) is the same place's
+// (HistoryPlaceOf), so its _tasks/ is read where it went (FormerPathNow).
 func (wk *Wiki) inPlaceTasks(rel string, p Place) bool {
 	owner, ok := p.tasksOwner()
 	if !ok {
 		return false
+	}
+	if now, former := FormerPathNow(rel); former && wk.HistoryPlaceOf(rel) == p {
+		rel = now
 	}
 	dir, ok := wk.WikiRel(wk.TaskFiles.Dir(owner))
 	return ok && len(rel) > len(dir) && strings.EqualFold(rel[:len(dir)+1], dir+"/")
