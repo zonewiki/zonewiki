@@ -41,7 +41,10 @@ func (wk *Wiki) isPrivateHome(slug string) bool {
 
 // PrivateSpaceHome: the home of user's private space name
 // ("spaces/~/alice/journal/index"), their personal space's for ""
-// (PrivateHomeSlug); "" where they have no such space, or no users.
+// (PrivateHomeSlug); "" where they have no such space, or no users. In
+// its folder as its pages spell it, in any case as PlaceOf folds it
+// (spaces/~/alice/Journal/index), and its index in any case where it
+// holds one, so a first visit makes no second folder beside it.
 func (wk *Wiki) PrivateSpaceHome(user Asker, name string) string {
 	switch {
 	case name == "":
@@ -49,7 +52,19 @@ func (wk *Wiki) PrivateSpaceHome(user Asker, name string) string {
 	case wk.PrivateSpaceTitle(user, name) == "":
 		return ""
 	}
-	return wk.PrivateFolder(user) + "/" + name + "/index"
+	home := wk.PrivateFolder(user) + "/" + name + "/index"
+	folder, found := len(home)-len("index"), home
+	for _, p := range wk.SortedPages() {
+		switch {
+		case p.Slug == home:
+			return home
+		case strings.EqualFold(p.Slug, home):
+			found = p.Slug
+		case found == home && len(p.Slug) > folder && strings.EqualFold(p.Slug[:folder], home[:folder]):
+			found = p.Slug[:folder] + "index"
+		}
+	}
+	return found
 }
 
 // EnsurePrivateHome makes the home of user's private space name (their

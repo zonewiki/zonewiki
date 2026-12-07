@@ -146,3 +146,30 @@ func TestAPrivateSpaceRemovedLeavesItsPagesAFolderOfPrivate(t *testing.T) {
 		t.Errorf("a removed one titled: %v", err)
 	}
 }
+
+// A folder of Private spelled in another case becomes the space too, and
+// its home is made in it, or is the index it holds in any case: never a
+// second folder of the name beside it.
+func TestAPrivateSpaceMakesItsHomeInItsFolderAsSpelled(t *testing.T) {
+	wk := spacesWiki(t)
+	alice := AsUser("alice")
+	for _, rel := range []string{"spaces/~/alice/Journal/day.md", "spaces/~/alice/Notes/Index.md"} {
+		if err := os.MkdirAll(filepath.Dir(filepath.Join(wk.Cfg.Data, rel)), 0o777); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(wk.Cfg.Data, rel), []byte("# Day\n"), 0o666); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for name, want := range map[string]string{"journal": "spaces/~/alice/Journal/index", "notes": "spaces/~/alice/Notes/Index"} {
+		if _, err := wk.MakePrivateSpaceOp(alice, name, ""); err != nil {
+			t.Fatal(err)
+		}
+		if slug, err := wk.EnsurePrivateHome(alice, name); err != nil || slug != want || !Exists(filepath.Join(wk.Cfg.Data, want+".md")) {
+			t.Errorf("%s's home: %q, %v", name, slug, err)
+		}
+		if Exists(filepath.Join(wk.Cfg.Data, "spaces/~/alice", name)) {
+			t.Errorf("a second folder %s", name)
+		}
+	}
+}
