@@ -452,3 +452,37 @@ func unreadable(t *testing.T, path string) {
 		t.Skip("the process reads what it may not (root): drop DAC_OVERRIDE and DAC_READ_SEARCH")
 	}
 }
+
+// A private space's tasks are its user's own as her personal ones are:
+// in her My tasks, "me" to her (an embed's assignee=me) and to no one
+// else, and a rename of a tag of hers reaches them.
+func TestAPrivateSpacesTasksAreItsUsersOwn(t *testing.T) {
+	t.Parallel()
+	wk := spacesWiki(t)
+	writeSpace(t, wk, "~alice/journal", "title = Journal\n")
+	journalList(t, wk, "todo")
+	alice := AsUser("alice")
+	var task *Task
+	for _, x := range wk.TaskFiles.All(alice) {
+		if x.ID == "j-todo" {
+			task = x
+		}
+	}
+	if task == nil || !wk.MineFilter(alice, wk.TaskLists(alice))(task) {
+		t.Fatalf("not in alice's My tasks: %+v", task)
+	}
+	if !wk.AssigneeParamMatches(task, "me", alice) {
+		t.Error("a journal task isn't \"me\" to alice")
+	}
+	if wk.AssigneeParamMatches(task, "me", AsUser("bob")) || wk.AssigneeParamMatches(task, "none", alice) {
+		t.Error("a journal task is someone else's or no one's")
+	}
+	if !slices.Contains(wk.tagOwners(alice, false), journalOwner) {
+		t.Errorf("a rename of alice's tag misses her journal: %v", wk.tagOwners(alice, false))
+	}
+	for _, who := range []Asker{AsUser("bob"), {Name: "alice", NoPrivate: true}} {
+		if slices.Contains(wk.tagOwners(who, false), journalOwner) || slices.Contains(wk.tagOwners(who, true), journalOwner) {
+			t.Errorf("%+v renames tags in alice's journal", who)
+		}
+	}
+}

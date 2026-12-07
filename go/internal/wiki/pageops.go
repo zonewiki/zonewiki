@@ -971,9 +971,11 @@ func (wk *Wiki) tagSeenInPages(user Asker, pages []PageFile, old string) (texts 
 func (wk *Wiki) tagOwners(user Asker, shared bool) []Owner {
 	owners := []Owner{taskmodel.SharedOwner}
 	if wk.PrivateFolder(user) != "" {
-		owners = nil // a tag of their own alone: their own tasks, if those are there for them
+		// A tag of their own alone: their own tasks, personal and their
+		// private spaces', if those are there for them (the store's owners).
+		owners = nil
 		if wk.hasPrivate(user) {
-			owners = []Owner{taskmodel.UserOwner(user.Name)}
+			owners = slices.DeleteFunc(wk.TaskFiles.Owners(user), func(o Owner) bool { return !o.Private() })
 		}
 	}
 	if shared {

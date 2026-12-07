@@ -414,13 +414,14 @@ func (wk *Wiki) AssigneeGone(t *Task) bool {
 // assigneeIs: t's assignee is what word names, for user: a user's name,
 // "me" (user) or "none": no one, or someone who can no longer be given
 // tasks (TasksCore.assigneeIs). A private task has no assignee and is its
-// user's own: it is "me" to them, and not "none".
+// user's own, in their personal space or a private space of theirs (its
+// place is theirs: Place.Own): it is "me" to them, and not "none".
 func (wk *Wiki) assigneeIs(t *Task, word string, user Asker) bool {
 	switch word {
 	case "none":
 		return !t.Private() && (t.Assignee == "" || wk.AssigneeGone(t))
 	case "me":
-		return user.Name != "" && (t.Assignee == user.Name || t.Owner == taskmodel.UserOwner(user.Name))
+		return user.Name != "" && (t.Assignee == user.Name || t.Private() && wk.OwnerPlace(t.Owner).Own(wk, user))
 	}
 	return t.Assignee == word
 }
