@@ -125,3 +125,23 @@ def test_a_viewer_and_sharing_mode_make_none(client, wiki):
     assert "Only me" not in page and TITLE not in page
     assert make(client, "papers").status_code == 404 and not (wiki / ".zone/spaces/~alice/papers").exists()
     assert client.post("/spaces/private/journal/title", data={"title": "x"}, headers=HOST).status_code == 404
+
+
+def test_only_me_keeps_what_a_folders_embeds_show(client, wiki):
+    """Only me of a folder whose page embeds alice's personal list todo by
+    its plain name writes it private/todo first, in a commit of hers, so
+    the page shows her tasks of that list before and after; a name of no
+    list stays."""
+    from tests.conftest import make_list
+    from tests.test_spaces_own import git
+    (wiki / "spaces/~/alice/journal").mkdir(parents=True)
+    (wiki / "spaces/~/alice/journal/day.md").write_text("# Day\n\n[[tasks: list=todo]]\n\n[[tasks: list=nolist]]\n")
+    sign_in(client, "alice")
+    assert make_list(client, "todo", private=True, headers=HOST).status_code in (302, 303)
+    assert client.post("/api/tasks", json={"title": "Buy stamps", "list": "private/todo"}, headers=HOST).status_code == 201
+    assert until(lambda: "Buy stamps" in body(client.get("/page/spaces/~/alice/journal/day", headers=HOST))), "before"
+    assert make(client, "journal", TITLE).status_code == 303
+    text = (wiki / "spaces/~/alice/journal/day.md").read_text()
+    assert text == "# Day\n\n[[tasks: list=private/todo]]\n\n[[tasks: list=nolist]]\n"
+    assert git(wiki, "log", "-1", "--format=%an %s") == "alice Re-point embeds to your own lists before making the space journal"
+    assert until(lambda: "Buy stamps" in body(client.get("/page/spaces/~/alice/journal/day", headers=HOST))), "after"

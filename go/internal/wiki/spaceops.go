@@ -38,6 +38,7 @@ import (
 	"slices"
 	"strings"
 	"zonewiki/internal/settingsfile"
+	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
 )
 
@@ -1203,9 +1204,11 @@ func (wk *Wiki) ownPrivateSpace(user Asker, name string) bool {
 // index (its home's), and checked against user's own private spaces
 // alone, never a made space's or another user's, so nothing said tells
 // of another's. A folder of Private of the name becomes the space as it
-// is, nothing moved or committed, and its home is made at the first visit
-// (EnsurePrivateHome). No line in .zone/spaces.log: the file is its
-// user's. Returns the name.
+// is, nothing moved, and its home is made at the first visit
+// (EnsurePrivateHome); only its pages' plain list names that named
+// user's personal lists are first written as addresses (keepPlainLists).
+// No line in .zone/spaces.log: the file is its user's. Returns the name.
+// The caller holds PagesMu.
 func (wk *Wiki) MakePrivateSpaceOp(user Asker, nameText, title string) (string, error) {
 	if !wk.MayMakePrivateSpace(user) {
 		return "", RefuseSaid(RefusedReadOnly, wk.WriteRefused(user, Place{}))
@@ -1217,6 +1220,15 @@ func (wk *Wiki) MakePrivateSpaceOp(user Asker, nameText, title string) (string, 
 	if err != nil {
 		return "", err
 	}
+	switch b, err := os.ReadFile(wk.StatePath(spaceFilesDir, privateSpaceFile(user.Name, name))); {
+	case err == nil && strings.TrimSpace(string(b)) != "":
+		return "", RefuseAs(RefusedExists, msgPrivateSpaceHave, name)
+	case err != nil && !errors.Is(err, fs.ErrNotExist):
+		return "", err
+	}
+	if err := wk.keepPlainLists(user, name); err != nil {
+		return "", err
+	}
 	have := false
 	err = wk.setPrivateTitle(user.Name, name, title, func(f *settingsfile.File) bool {
 		have = strings.TrimSpace(f.Text()) != ""
@@ -1226,6 +1238,78 @@ func (wk *Wiki) MakePrivateSpaceOp(user Asker, nameText, title string) (string, 
 		return "", RefuseAs(RefusedExists, msgPrivateSpaceHave, name)
 	}
 	return name, err
+}
+
+// keepPlainLists: before user's folder of Private name becomes their
+// private space name, where a plain list name means the space's own list,
+// each embed's plain name on its pages that names one of user's personal
+// lists, and none of the folder's own _tasks/ (the space's lists, kept
+// from before a Remove, which the name meant then), is written as
+// private/<list>, which names the same list in both (rewriteListRefs, as
+// a page's move keeps its lists: listsKept). An address, a name of no
+// list, a link and code stay. One commit by user; none where nothing
+// changes. Under the task files' lock, so the registries stay as read; a
+// page or registry that can't be read refuses, naming it, with nothing
+// written. A write that fails stops it, what was written committed: those
+// pages mean what they meant, and the space isn't made.
+func (wk *Wiki) keepPlainLists(user Asker, name string) error {
+	mine, space := taskmodel.UserOwner(user.Name), taskmodel.PrivateSpaceOwner(user.Name, name)
+	folder := UserFolder(user.Name) + "/" + name
+	wk.TaskFiles.Lock()
+	defer wk.TaskFiles.Unlock()
+	var regs [2]*taskfiles.Registry
+	for i, o := range []Owner{mine, space} {
+		rel := path.Join(filepath.ToSlash(wk.TaskFiles.Folder(o)), taskfiles.DirName)
+		reg, err := strictRegistry(wk.TaskFiles.ListsPath(o), rel)
+		if err != nil {
+			return wk.privateListsUnread(folder, err)
+		}
+		regs[i] = reg
+	}
+	keep := func(ref string, _ Owner, link bool) string {
+		a := ParseListAddress(ref)
+		if link || a.Space != "" || regs[0].Find(a.Name) == nil || regs[1].Find(a.Name) != nil {
+			return ref
+		}
+		return ListRefOn(mine, a.Name, space)
+	}
+	var files []fileWrite
+	var paths []string
+	for _, page := range wk.pagesToRewrite() {
+		if !strings.HasPrefix(strings.ToLower(page.Slug), strings.ToLower(folder)+"/") || wk.listsHome(page.Slug) != mine {
+			continue
+		}
+		text, err := ReadText(page.Path)
+		if err != nil {
+			return wk.privateListsUnread(folder, unreadableTasks(page.Slug+".md"))
+		}
+		if n := rewriteListRefs(text, mine, keep); n != text {
+			files, paths = append(files, fileWrite{path: page.Path, text: &n}), append(paths, page.Path)
+		}
+	}
+	if len(files) == 0 {
+		return nil
+	}
+	first := func() error {
+		_, err := wk.keepPendingPages(paths, "pages before making the private space "+name)
+		return err
+	}
+	written, failed, err := wk.writeFiles(user, fileWrites{files: files, first: first})
+	if err == nil && len(written) > 0 {
+		err = NotCommitted(wk.GitCommit(user.Name, privateListsPointed.Say(name), written...))
+	}
+	return errors.Join(err, failed)
+}
+
+// privateListsUnread: Only me of folder refused, nothing written, for the
+// file err names (unreadableTasks), which can't be read.
+func (wk *Wiki) privateListsUnread(folder string, err error) error {
+	var unread unreadableTasks
+	if !errors.As(err, &unread) {
+		return err
+	}
+	Logf("only me of %s: %v", folder, err)
+	return RefuseAs(RefusedConflict, msgSpaceTasksUnreadable, folder, string(unread))
 }
 
 // setPrivateTitle: the title (its name where empty) written into the file

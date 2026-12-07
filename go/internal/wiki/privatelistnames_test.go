@@ -1,0 +1,177 @@
+package wiki
+
+import (
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"testing"
+
+	"zonewiki/internal/taskmodel"
+)
+
+// embedListRE: the list= of a page's first embed, as the test reads it back.
+var embedListRE = regexp.MustCompile(`\[\[tasks: list=([^\]\s]+)`)
+
+// shownList: the list the embed list=<ref> on page shows alice, "" for none.
+func shownList(wk *Wiki, ref, page string) string {
+	l, ok := wk.ListOnPage(ref, page, wk.TaskLists(AsUser("alice")))
+	if !ok {
+		return ""
+	}
+	return l.Owner.String() + ":" + l.Name
+}
+
+// listNamesWiki: a wiki with git, alice and bob, the pages committed.
+func listNamesWiki(t *testing.T, pages map[string]string) *Wiki {
+	t.Helper()
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("no git")
+	}
+	wk := testWiki(t, pages)
+	withUsers(t, wk, "alice", "bob")
+	wk.Cfg.GitEnabled = true
+	if err := wk.GitSetup(); err != nil {
+		t.Fatal(err)
+	}
+	if r := wk.RunGit("status", "--porcelain", "--", "spaces"); r.Code != 0 || r.Stdout != "" {
+		t.Fatalf("the pages aren't committed: %q %s", r.Stdout, r.Stderr)
+	}
+	return wk
+}
+
+// Only me of an existing folder keeps what its pages show: a plain name
+// that named one of alice's personal lists becomes private/<list> (any
+// case of it), in one commit by alice, before the folder is a space, and
+// the embed shows the same list before and after; a name that named no
+// list, a name already addressed, a page outside the folder, code and a
+// link stay. A second Only me after Remove rewrites nothing more.
+func TestOnlyMeKeepsWhatAFoldersPlainListNamesShow(t *testing.T) {
+	t.Parallel()
+	wk := listNamesWiki(t, map[string]string{
+		"spaces/~/alice/journal/day":     "# Day\n\n[[tasks: list=todo]]\n\n[[tasks: list=Todo]]\n\n[[tasks: list=x]]\n\n[[tasks: list=main/todo]]\n\n`[[tasks: list=todo]]`\n\n[todo](/tasks?list=todo)\n",
+		"spaces/~/alice/journal/sub/two": "# Two\n\n[[tasks: list=todo]]\n",
+		"spaces/~/alice/note":            "# Note\n\n[[tasks: list=todo]]\n",
+	})
+	alice, day, two := AsUser("alice"), "spaces/~/alice/journal/day", "spaces/~/alice/journal/sub/two"
+	mustList(t, wk, "alice", "todo", true)
+	writeTasks(t, wk, taskmodel.UserOwner("alice"), &Task{ID: "t-todo", Title: "mine", List: "todo", Owner: taskmodel.UserOwner("alice")})
+	before := shownList(wk, "todo", day)
+	if before != "alice:todo" {
+		t.Fatalf("before: the embed shows %q", before)
+	}
+	if _, err := wk.MakePrivateSpaceOp(alice, "journal", ""); err != nil {
+		t.Fatal(err)
+	}
+	text, _ := ReadText(wk.SafePath(day))
+	want := "# Day\n\n[[tasks: list=private/todo]]\n\n[[tasks: list=private/todo]]\n\n[[tasks: list=x]]\n\n[[tasks: list=main/todo]]\n\n`[[tasks: list=todo]]`\n\n[todo](/tasks?list=todo)\n"
+	if text != want {
+		t.Errorf("day:\n%s", text)
+	}
+	for _, page := range []string{day, two} {
+		text, _ := ReadText(wk.SafePath(page))
+		ref := embedListRE.FindStringSubmatch(text)
+		if ref == nil || ref[1] != "private/todo" || shownList(wk, ref[1], page) != before {
+			t.Errorf("%s shows %v, %q", page, ref, shownList(wk, ref[1], page))
+		}
+	}
+	if text, _ := ReadText(wk.SafePath("spaces/~/alice/note")); !strings.Contains(text, "list=todo]]") {
+		t.Errorf("a page outside the folder was rewritten: %s", text)
+	}
+	subject, files := headCommit(t, wk)
+	if subject != "Re-point embeds to your own lists before making the space journal" || len(files) != 2 {
+		t.Errorf("the commit: %q %v", subject, files)
+	}
+	if r := wk.RunGit("log", "-1", "--format=%an"); strings.TrimSpace(r.Stdout) != "alice" {
+		t.Errorf("committed by %q", r.Stdout)
+	}
+	if err := wk.RemovePrivateSpaceOp(alice, "journal", wk.PrivateSpaceRemoveYes(alice, "journal")); err != nil {
+		t.Fatal(err)
+	}
+	head := wk.RunGit("rev-parse", "HEAD").Stdout
+	if _, err := wk.MakePrivateSpaceOp(alice, "journal", ""); err != nil {
+		t.Fatal(err)
+	}
+	if again := wk.RunGit("rev-parse", "HEAD").Stdout; again != head {
+		t.Error("Only me again wrote a commit")
+	}
+}
+
+// After a Remove the folder's own _tasks/ keeps the space's lists: Only me
+// of it again leaves a plain name of one of them plain (it meant the
+// space's list before the Remove), even where alice has a personal list
+// of the name. A folder with no pages, and one whose pages name no list,
+// write no commit.
+func TestOnlyMeLeavesTheFoldersOwnListsAndWritesNothingWithoutPages(t *testing.T) {
+	t.Parallel()
+	wk := listNamesWiki(t, map[string]string{
+		"spaces/~/alice/journal/day": "# Day\n\n[[tasks: list=todo]]\n",
+		"spaces/~/alice/plain/day":   "# Day\n\n[[tasks: list=x]]\n",
+	})
+	alice := AsUser("alice")
+	mustList(t, wk, "alice", "todo", true)
+	writeSpace(t, wk, "~alice/journal", "title = Journal\n")
+	journalList(t, wk, "todo")
+	if err := wk.RemovePrivateSpaceOp(alice, "journal", wk.PrivateSpaceRemoveYes(alice, "journal")); err != nil {
+		t.Fatal(err)
+	}
+	head := wk.RunGit("rev-parse", "HEAD").Stdout
+	for _, name := range []string{"journal", "fresh", "plain"} {
+		if _, err := wk.MakePrivateSpaceOp(alice, name, ""); err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+	}
+	if text, _ := ReadText(wk.SafePath("spaces/~/alice/journal/day")); !strings.Contains(text, "[[tasks: list=todo]]") {
+		t.Errorf("the space's own todo was rewritten: %s", text)
+	}
+	if got := shownList(wk, "todo", "spaces/~/alice/journal/day"); got != journalOwner.String()+":todo" {
+		t.Errorf("the embed shows %q", got)
+	}
+	if again := wk.RunGit("rev-parse", "HEAD").Stdout; again != head {
+		t.Error("a commit where nothing changed")
+	}
+}
+
+// A page or a registry Only me can't read refuses it, naming the file,
+// with nothing written: no page, no space's file.
+func TestOnlyMeRefusesWhatItCantRead(t *testing.T) {
+	t.Parallel()
+	wk := listNamesWiki(t, map[string]string{
+		"spaces/~/alice/journal/day":  "# Day\n\n[[tasks: list=todo]]\n",
+		"spaces/~/alice/journal/shut": "# Shut\n\n[[tasks: list=todo]]\n",
+		"spaces/~/alice/notes/day":    "# Day\n\n[[tasks: list=todo]]\n",
+	})
+	alice := AsUser("alice")
+	mustList(t, wk, "alice", "todo", true)
+	nothingMade := func(name, page, says string, err error) {
+		t.Helper()
+		if _, refused := RefusalOf(err); !refused || !strings.Contains(err.Error(), says) {
+			t.Errorf("%s: %v", name, err)
+		}
+		if text, _ := ReadText(wk.SafePath(page)); !strings.Contains(text, "[[tasks: list=todo]]") {
+			t.Errorf("%s: %s was rewritten", name, page)
+		}
+		if Exists(wk.StatePath(spaceFilesDir, "~alice", name)) {
+			t.Errorf("%s: its file was written", name)
+		}
+	}
+	shut := filepath.Join(wk.Cfg.Data, "spaces/~/alice/journal/shut.md")
+	if err := os.Chmod(shut, 0); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.ReadFile(shut); err == nil {
+		t.Log("the page is readable here (root): only the registry is tried")
+	} else {
+		_, err := wk.MakePrivateSpaceOp(alice, "journal", "")
+		nothingMade("journal", "spaces/~/alice/journal/day", "spaces/~/alice/journal/shut.md can't be read", err)
+	}
+	if err := os.Chmod(shut, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(wk.Cfg.Data, "spaces/~/alice/_tasks/lists.json"), []byte("[[["), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	_, err := wk.MakePrivateSpaceOp(alice, "notes", "")
+	nothingMade("notes", "spaces/~/alice/notes/day", "spaces/~/alice/_tasks/lists.json can't be read", err)
+}

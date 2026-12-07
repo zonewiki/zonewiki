@@ -157,6 +157,7 @@ Give it a name and a title if it should read otherwise, and click **Make the spa
 The name is checked against your own private spaces alone ("You have a private space journal"); `private`, `main`, `everyone`, `admins` and `index` are no space's name.
 Another user's private space, or a space with others of the same name, is no matter: nobody else's names are yours to see.
 If your Private already has a folder of that name, it becomes the space: its pages stay where they are, now in the space.
+Its pages keep showing the lists they showed: `[[tasks: list=todo]]` naming your own list `todo` becomes `[[tasks: list=private/todo]]` first, since in the space a plain name means the space's own list ([the rules](../spec/spaces.md#making-a-private-space)).
 
 A private space has task lists of its own, named `private/<name>/<list>` and seen by you alone.
 On one of its pages `[[tasks: list=todo]]` is the space's own list `todo`; where there is none yet, **Create the list #todo** under it makes it there (your assistant can too).

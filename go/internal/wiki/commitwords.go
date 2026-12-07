@@ -256,6 +256,7 @@ var (
 	linksRepointed      = commitWords("Re-point links to %s", aPhrase)
 	renamedListPointed  = commitWords("Re-point links and pins to a renamed list")
 	movedListPointed    = commitWords("Re-point links and pins to a moved list")
+	privateListsPointed = commitWords("Re-point embeds to your own lists before making the space %s", aName)
 	newListPinned       = commitWords("Pin a new list")
 	deletedListUnpinned = commitWords("Unpin a deleted list")
 	PagesReplaced       = commitWords("Replace %s", aText)
@@ -282,7 +283,7 @@ var saidWordings = []commitWord{
 	TaskCommentDeleted, TasksRestored, TasksImported, TasksReopened, TasksClosedWontDo,
 	TasksCompleted, TasksUpdated, TasksReordered, MyTasksReordered, AllSettingsChanged,
 	spacePagesDeleted, spaceLeftRemoved, spacePagesMovedIn, fileUploaded, tagRenamed, tagMerged,
-	linksRepointed, renamedListPointed, movedListPointed, newListPinned, deletedListUnpinned,
+	linksRepointed, renamedListPointed, movedListPointed, privateListsPointed, newListPinned, deletedListUnpinned,
 	PagesReplaced, examplesAdded, formatNoted, taskFilesMended, ownFilesUntracked,
 	foldersMoved, foldersRepointed, savedBeforeMove,
 }

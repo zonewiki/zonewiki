@@ -265,7 +265,7 @@ func (sv *Server) newSpaceRoute(w http.ResponseWriter, r *http.Request) {
 	}
 	user := userOf(r)
 	if r.PostFormValue("for") == "me" {
-		sv.newPrivateSpace(w, r)
+		sv.writesPages(sv.newPrivateSpace)(w, r)
 		return
 	}
 	var name string
@@ -299,6 +299,7 @@ func (sv *Server) newSpaceRoute(w http.ResponseWriter, r *http.Request) {
 // not read; then its home, which the first visit makes. Its name is
 // checked against the asker's own private spaces alone, so no try tells
 // anything of anyone else's and none is counted. Not in sharing mode.
+// Holds PagesMu (writesPages): it may rewrite the folder's pages.
 func (sv *Server) newPrivateSpace(w http.ResponseWriter, r *http.Request) {
 	if sv.newReq(r).Sharing {
 		http.NotFound(w, r)
