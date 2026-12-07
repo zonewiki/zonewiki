@@ -49,6 +49,12 @@ const (
 	msgSpaceShowsTo      message = "%s will see %s, its pages, lists and history, also what was written before."
 	msgSpaceTakesShows   message = "%s will no longer see %s, and %s will see it, its history too."
 
+	// Share…'s private space said where its title is the made space's (in
+	// msgShareListsLeft, msgShareTasksUnreadable), and its task folder that
+	// can't be read once the pages moved.
+	msgSharePrivateSame     message = "the private space of that name"
+	msgShareTasksUnreadable message = "The pages are in %s, but %s can't be read, so what %s still holds isn't known. Fix it or bring it back from its history, then make each list left shared with %s (a list's ⋯ menu) and remove %s on Spaces."
+
 	// The main space's, which say how many pages go dark for who loses it
 	// (pagesSaid), and how many more the wiki's guide pulls in, which every
 	// user reads.
