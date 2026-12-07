@@ -1535,7 +1535,8 @@ def test_a_private_spaces_task_exports_with_its_address_and_imports_only_into_th
     hers = (wiki / JOURNAL / "_tasks/lists/todo/tasks.json").read_bytes()
     sign_in(client, PRIVATE_SPACE_PLACE, "bob")
     assert imported(an_id(3), "private/journal/todo") == ("", True)
-    client.post("/spaces", data={"for": "me", "name": "journal"}, headers=HOST)
+    assert not (wiki / ".zone/spaces/~bob").exists() and not (wiki / "spaces/~/bob/journal").exists()
+    assert client.post("/spaces", data={"for": "me", "name": "journal"}, headers=HOST).status_code in (200, 303)
     assert client.post("/api/tasks/lists", json={"name": "todo", "for": "private:journal"}, headers=HOST).status_code == 201
     assert imported(an_id(4), "private/journal/todo") == ("private/journal/todo", True)
     assert an_id(4) in (wiki / "spaces/~/bob/journal/_tasks/lists/todo/tasks.json").read_text()
