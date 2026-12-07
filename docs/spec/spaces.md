@@ -327,6 +327,7 @@ Not for the main space or an archived one, not in sharing mode; to anyone not in
 It asks first ("Journal will be a folder of Private again; its pages stay").
 Its task lists close with it, and the question names them and counts their open tasks ("Its task lists #errands, #reading (3 open tasks) close with it: no one sees them while it is removed, and they stay in its folder. Make the space journal again under Make a space with Only me to bring them back as they were.").
 While it is removed they are no one's: not in My tasks, the task app, search, an embed, the task API or your assistant's tools, and nothing is written into them (no list made there, no undo of a change to them); their files stay as they were, with their history.
+A task written in the instant Remove takes its file away, before the settings change, still goes in, and closes and comes back with the others, as at End.
 Its pages are deleted as pages are; making the space again with the same name adopts the folder again, and its lists come back with the same tasks, ids and history.
 
 How it is done: the door holds `PagesMu`, as every door that makes a list does (New list…, the task API, the embed's button, `create_task_list`), so no list is made while it runs.

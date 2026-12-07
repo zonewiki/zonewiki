@@ -532,9 +532,11 @@ func (wk *Wiki) NewListSpaces(user Asker) []string {
 // is asked beside who sees the place (CanWriteList asks both), by every
 // door that writes tasks there or offers to; its refusal is MayWriteTasks'.
 // No one writes the tasks of a private space without its file (spaceGoneIn),
-// under the settings in effect nor under a change waiting (underBoth): a
-// list made or an undo just after Remove would else go in uncounted. Its
-// refusal then is goneSaid's.
+// under the settings in effect nor under a change waiting (underBoth), so
+// nothing goes in once Remove's settings are swapped in; a task written in
+// the instant before, after its file went (takeSpacesNow not yet run),
+// still goes in, closes with the space and comes back with Only me, as at
+// End. Its refusal then is goneSaid's.
 func (wk *Wiki) MayWriteTasksAt(user Asker, p Place) error {
 	if user.Name == Visitor || !p.Writes(wk, user) {
 		return RefuseSaid(RefusedReadOnly, wk.WriteRefused(user, p))
