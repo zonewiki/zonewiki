@@ -195,6 +195,12 @@ The server orders the menu, so the order is the same without JavaScript.
 With several the link itself goes to `/spaces`, the list of your spaces with their member lists (`spacesRoute`, `spaces.html`): what Ctrl+click, **g g**, the phone's tab and a browser without JavaScript get; with one they all go to that space's home, as the pill does.
 A page in a space's folder, and Spaces, make it the current module (Groups, which is people, is no module's); the phone's tab bar has the tab too, always under the word Spaces.
 
+### The Private pill
+
+**Private goes to `/private`, and opens a menu once you have a private space besides the personal one** (`privateLink` beside `spacesLink` in `go/internal/web/views.go`; Private spaces in `docs/spec/spaces.md`): the Spaces pill's menu, markup, script and styles (`.spaces-menu` with `data-module="private"`), **🔒 Private** (the personal space's home) first, then the private spaces A–Z by title, each 🔒 and its label (`MarkLabel`: its title, with its name where it is also another space's title or Private), leading to its home (`HomeURL`), with the find field over ten; no list at the end and no order by last opened (no second cookie).
+The phone's Private tab opens the same menu, as the pill does; without JavaScript both go to `/private`.
+**In sharing mode it opens no menu**, so no private space's title is in the markup; a page of one still shows its own mark.
+
 ### The Tasks link
 
 The Tasks link goes to **My tasks** (`/tasks?mine=1`; Lists → My tasks in `docs/spec/tasks.md`): one task app of what is yours: the tasks in your own lists (your Inbox, your private lists) and the shared tasks assigned to you; without users every task but those of a list left out.
@@ -587,7 +593,7 @@ Hidden around the page (`html.sharing` in `style.css`):
 - a section's linked-task chips,
 - the status counts (tasks counts on the Tasks links, uncommitted badge).
 
-No space is named around the page either (`shellSpaces`, `spacesLink`, `shareOffer` in `go/internal/web/views.go`): the Spaces pill says Spaces and opens no menu (The Spaces pill), search's Where offers no space, the body has no `data-space-order` (a view of tasks over several spaces then orders the made spaces by name), and the ⋯ menu has no **Share…** (its dialog lists the spaces you write in; **Make shared…**, which names the main space alone, stays).
+No space is named around the page either (`shellSpaces`, `spacesLink`, `shareOffer` in `go/internal/web/views.go`): the Spaces pill says Spaces and opens no menu (The Spaces pill), the Private pill opens none either (The Private pill), search's Where offers no space, the body has no `data-space-order` (a view of tasks over several spaces then orders the made spaces by name), and the ⋯ menu has no **Share…** (its dialog lists the spaces you write in; **Make shared…**, which names the main space alone, stays).
 The page on screen still names its own space: the mark beside its title, its breadcrumb.
 What you open on purpose still names your spaces, and its data is in the page before you open it: `/spaces`, `/tasks`, the For field of a new page, an import and a new task list, a note's Append to page and Move to wiki, and what you search for.
 

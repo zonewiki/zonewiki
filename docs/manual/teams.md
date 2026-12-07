@@ -73,12 +73,14 @@ Not its tags, not its links, not its name.
 | Where | Who sees and changes it | Mark |
 |-------|-------------------------|------|
 | `spaces/~/<you>/` | only you | 🔒 |
+| `spaces/~/<you>/<name>/`, a private space of yours | only you | 🔒 and its title |
 | `spaces/<name>/` | whoever the space's member list takes in | 👥 and its title |
 | anywhere else | whoever is in the main space: at first everyone ([The main space](#the-main-space)) | none while everyone is in it, else 👥 and its title |
 
 To anyone who may not see a page, it isn't there: it's left out of search, lists, backlinks and history, and opening its address says there is no such page.
 A link to it shows as plain words.
-Hover over a page's 🔒 or 👥 mark to see who sees it (in a space some only read, who reads and who writes); on a phone a line under the title says it.
+Hover over a page's 🔒 or 👥 mark to see who sees it (in a space some only read, who reads and who writes; in a space that so far takes in only you, "only you so far"); on a phone a line under the title says it.
+🔒 always means only you: a space of yours that others could be added to keeps 👥 while you are its only member.
 
 > [!WARNING]
 > Private means hidden inside Zonewiki, from other users and their assistants.

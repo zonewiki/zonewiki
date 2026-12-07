@@ -12,6 +12,7 @@ The green Z in front of **Wiki** takes you to the home page.
 In a wiki with users, the switcher has two pills:
 the pages, **Wiki · Private**, and your tools, **Tasks · Notes**.
 **Private** and **Notes** carry a small lock: only you see what's in them.
+Once you have a private space besides your private pages, **Private** (on a phone its tab too) opens a menu: **🔒 Private**, your private home, first, then your private spaces by their titles, with **Find a space…** when there are more than ten; in sharing mode it goes to your private home without the menu.
 If you're in a space, its pill stands between Wiki and Private:
 
 - in one space, the pill carries the space's title and goes to its home page;
@@ -40,7 +41,7 @@ A folder's `index` page comes first.
   It is there only where you can write.
 - **Move folder…** moves the folder's pages, and the folders in it, to a folder in a space you write in: choose the space and the folder's name there. Not in sharing mode.
   A move to other people says first who will see the pages and who no longer will, and asks **Yes, move it** ([Moving a page to more or fewer readers](teams.md#moving-a-page-to-more-or-fewer-readers)).
-- In a space, the first crumb (**👥 dev**, or **🔒 Private** for your own pages) shows the space's top folder.
+- In a space, the first crumb (**👥 dev**; **🔒 Private** for your own pages, **🔒 Journal** in a private space of yours) shows the space's top folder.
   The main space's top is at `/folder/`.
 
 You see only the folders that hold a page you can see, and only those pages are counted.

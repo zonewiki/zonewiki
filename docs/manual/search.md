@@ -54,7 +54,7 @@ Under the search box:
 | Filter | Shows |
 |--------|-------|
 | **All** · **Pages** · **Tasks** · **Notes** | Everything, or only pages, tasks or notes |
-| **Where**: **Anywhere**, **The main space** (or its title), **🔒 Private**, **👥** a space | Only what is in the main space, only your private things, or only a space's (in a wiki with users) |
+| **Where**: **Anywhere**, **The main space** (or its title), **🔒 Private**, **🔒** a private space, **👥** a space | Only what is in the main space, only your private things, only one private space's, or only a space's (in a wiki with users; not in sharing mode) |
 
 A filter writes itself into the search box: click **Tasks** and `is:task` is added to your words, pick **👥 dev** and `in:dev`.
 You can type these yourself too, and the filters follow what you type.
@@ -84,7 +84,7 @@ Add these to narrow a search down:
 | `-edited:` | Not edited then | `-edited:2026` |
 | `is:` | Only pages, tasks or notes: `is:page`, `is:task`, `is:note` | `roof is:task` |
 | `is:open` `is:done` | Only open tasks, or done ones (won't do counts as done) | `invoice is:open` |
-| `in:` | Only what is the main space's, private or a space's: `in:main`, `in:private`, `in:dev` | `budget in:dev` |
+| `in:` | Only what is the main space's, private (all your private spaces), one private space's or a space's: `in:main`, `in:private`, `in:private/journal`, `in:dev` | `budget in:dev` |
 | `-is:` `-in:` | Leave out that kind, status or place | `garden -is:done` |
 
 You can combine them: `budget #work after:2026-09 -draft in:dev`.

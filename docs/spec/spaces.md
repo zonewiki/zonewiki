@@ -216,7 +216,7 @@ The wiki's guide is not part of it (Guides in a space, below).
 
 ### The mark and the Spaces pill
 
-A page shows beside its title who sees it: **🔒 Private** in your personal space, **🔒 title** in another private space, **👥 title** in a made space, and in the main space **👥 Wiki** (its title) while `everyone` isn't in it, none while it is.
+A page shows beside its title who sees it: **🔒** in your personal space ("Private: only you see this page"), **🔒 title** in another private space, leading to its home, **👥 title** in a made space, and in the main space **👥 Wiki** (its title) while `everyone` isn't in it, none while it is.
 **🔒 means a private space, and only that**: a made space whose list so far takes in only you keeps 👥, its tooltip saying so ("Recipes: only you so far").
 A made space and a private one are named by their title, their name where they have none.
 Where its title is also the main space's, or that of another space you are in, the mark gives the title with the name ("The garden (garden)"), as a title is anyone's to give.
