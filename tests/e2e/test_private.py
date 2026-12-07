@@ -381,7 +381,8 @@ def test_a_list_is_made_in_a_private_space_by_new_list(page, wiki, monkeypatch):
     "🔒 Journal: only you"; the list made there is pinned as
     "Journal / todo" with the lock, a second of its name is refused there
     (not checked against her own lists), and on its view the List field
-    names it so and New list… in it starts on the journal."""
+    names it so and New list… in it and in Move to list… starts on the
+    journal."""
     with_private_spaces(wiki)
     monkeypatch.setattr(settings, "USERS", {"alice": ("pw", "t1")})
     page.request.post("/login", form={"username": "alice", "password": "pw"})
@@ -411,6 +412,13 @@ def test_a_list_is_made_in_a_private_space_by_new_list(page, wiki, monkeypatch):
     expect(modal.locator("#task-edit-list option:checked")).to_have_text("Journal / todo")
     modal.locator("#task-edit-list").select_option(label="New list…")
     expect(page.locator("#task-new-list-for")).to_have_value("private:journal")
+    # Move to list… of a task of the journal's list: New list… starts there too.
+    assert page.request.post("/api/tasks", data={"title": "Entry", "list": "private/journal/todo"}).status == 201
+    page.goto("/tasks?list=private/journal/todo&view=open")
+    page.locator(".task-item").filter(has=page.get_by_text("Entry", exact=True)).locator(".task-title").click(button="right")
+    page.get_by_role("menuitem", name="Move to list…").click()
+    page.locator(".bulk-list-modal").get_by_role("button", name="New list…").click()
+    expect(page.locator("#bulk-list-for")).to_have_value("private:journal")
 
 
 # ── Make shared ──────────────────────────────────────────────────────────────

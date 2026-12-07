@@ -262,16 +262,30 @@ function assigneeGone(t, people) {
   return !people.users.has(a) || !!members && !members.includes(a) || !writesIn(t.list || '', a, people);
 }
 
-// The list address ref taken apart (ParseListAddress in
-// go/internal/wiki/taskaddress.go): { space, name }, space '' for a plain
-// name. A list's name holds no slash, so the first one parts them, but for
-// private/<space>/<name>, one of the user's private spaces' lists: strictly
-// three parts, never a cut at the last slash (dev/x/todo is the space dev's
-// "x/todo", which no list is called).
+// A name a private space can have (privateSpaceName in
+// go/internal/wiki/spacefile.go): a space's name (GroupNameRE, none of the
+// words that name a place), and not index.
+const privateSpaceName = n => /^[a-z0-9][a-z0-9-]{0,39}$/.test(n) &&
+  !['private', 'main', 'everyone', 'admins', 'shared', 'index'].includes(n);
+
+// The list address ref taken apart as the server reads it
+// (ParseListAddress in go/internal/wiki/taskaddress.go; both run through
+// go/testdata/address_cases.json): { space, name }, space '' for a plain
+// name, both cleaned as a list's name is (listWord). private/<space>/<name>
+// is one of the user's private spaces' lists where it is strictly three
+// parts, the middle one a name a private space can have (privateSpaceName)
+// and the first two as typed but for ASCII case; every other address is
+// cut at its first slash, never at its last (dev/x/todo is the space dev's
+// "x/todo", private/my journal/b the personal "my-journal/b": names no
+// list has).
 function listParts(ref) {
-  const r = String(ref ?? '');
+  const r = listWord(ref ?? '');
   const parts = r.split('/');
-  if (parts.length === 3 && parts[0] === 'private' && parts[1] && parts[2]) return { space: `private/${parts[1]}`, name: parts[2] };
+  const head = `private/${parts[1]}/`;
+  const typed = String(ref ?? '').trim().replace(/^#+/, '').trim().slice(0, head.length).replace(/[A-Z]/g, c => c.toLowerCase());
+  if (parts.length === 3 && parts[0] === 'private' && privateSpaceName(parts[1]) && parts[2] && typed === head) {
+    return { space: `private/${parts[1]}`, name: parts[2] };
+  }
   const at = r.indexOf('/');
   return at < 0 ? { space: '', name: r } : { space: r.slice(0, at), name: r.slice(at + 1) };
 }

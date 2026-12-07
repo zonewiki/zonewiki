@@ -1,0 +1,182 @@
+[
+ {
+  "in": "todo",
+  "space": "",
+  "name": "todo",
+  "out": "todo"
+ },
+ {
+  "in": "recipes/todo",
+  "space": "recipes",
+  "name": "todo",
+  "out": "recipes/todo"
+ },
+ {
+  "in": "private/todo",
+  "space": "private",
+  "name": "todo",
+  "out": "private/todo"
+ },
+ {
+  "in": "main/todo",
+  "space": "main",
+  "name": "todo",
+  "out": "main/todo"
+ },
+ {
+  "in": " #Recipes/Todo ",
+  "space": "recipes",
+  "name": "todo",
+  "out": "recipes/todo"
+ },
+ {
+  "in": "private/journal/todo",
+  "space": "private/journal",
+  "name": "todo",
+  "out": "private/journal/todo"
+ },
+ {
+  "in": "Private/Journal/Todo",
+  "space": "private/journal",
+  "name": "todo",
+  "out": "private/journal/todo"
+ },
+ {
+  "in": "private/journal/a/b",
+  "space": "private",
+  "name": "journal/a/b",
+  "out": "private/journal/a/b"
+ },
+ {
+  "in": "private/../bob/todo",
+  "space": "private",
+  "name": "../bob/todo",
+  "out": "private/../bob/todo"
+ },
+ {
+  "in": "private/index/todo",
+  "space": "private",
+  "name": "index/todo",
+  "out": "private/index/todo"
+ },
+ {
+  "in": "private/_tasks/todo",
+  "space": "private",
+  "name": "_tasks/todo",
+  "out": "private/_tasks/todo"
+ },
+ {
+  "in": "dev/x/todo",
+  "space": "dev",
+  "name": "x/todo",
+  "out": "dev/x/todo"
+ },
+ {
+  "in": "private/my journal/todo",
+  "space": "private",
+  "name": "my-journal/todo",
+  "out": "private/my-journal/todo"
+ },
+ {
+  "in": "private/-journal-/todo",
+  "space": "private",
+  "name": "-journal-/todo",
+  "out": "private/-journal-/todo"
+ },
+ {
+  "in": "private/Kitchen/todo",
+  "space": "private",
+  "name": "kitchen/todo",
+  "out": "private/kitchen/todo"
+ },
+ {
+  "in": "#Private/Journal/My Todo",
+  "space": "private/journal",
+  "name": "my-todo",
+  "out": "private/journal/my-todo"
+ },
+ {
+  "in": "",
+  "space": "",
+  "name": "",
+  "out": ""
+ },
+ {
+  "in": "private/x",
+  "space": "private",
+  "name": "x",
+  "out": "private/x"
+ },
+ {
+  "in": "private/a/b",
+  "space": "private/a",
+  "name": "b",
+  "out": "private/a/b"
+ },
+ {
+  "in": "private/a/b/c",
+  "space": "private",
+  "name": "a/b/c",
+  "out": "private/a/b/c"
+ },
+ {
+  "in": "Private/A/b",
+  "space": "private/a",
+  "name": "b",
+  "out": "private/a/b"
+ },
+ {
+  "in": "private//b",
+  "space": "private",
+  "name": "/b",
+  "out": "private//b"
+ },
+ {
+  "in": "private/a/",
+  "space": "private",
+  "name": "a/",
+  "out": "private/a/"
+ },
+ {
+  "in": "private/index/b",
+  "space": "private",
+  "name": "index/b",
+  "out": "private/index/b"
+ },
+ {
+  "in": "private/my journal/b",
+  "space": "private",
+  "name": "my-journal/b",
+  "out": "private/my-journal/b"
+ },
+ {
+  "in": "private",
+  "space": "",
+  "name": "private",
+  "out": "private"
+ },
+ {
+  "in": "/x",
+  "space": "",
+  "name": "x",
+  "out": "x"
+ },
+ {
+  "in": "private/a.b/c",
+  "space": "private",
+  "name": "a.b/c",
+  "out": "private/a.b/c"
+ },
+ {
+  "in": "main/x",
+  "space": "main",
+  "name": "x",
+  "out": "main/x"
+ },
+ {
+  "in": "private/jour.nal-ü/to.do+1",
+  "space": "private",
+  "name": "jour.nal-ü/to.do+1",
+  "out": "private/jour.nal-ü/to.do+1"
+ }
+]

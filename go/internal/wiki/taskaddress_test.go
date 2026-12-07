@@ -1,39 +1,32 @@
 package wiki
 
 import (
+	"encoding/json"
+	"os"
 	"testing"
 	"zonewiki/internal/taskmodel"
 )
 
 // A list's address taken apart and put together: a plain name, a made
-// space's, the personal space's and the main space's, as a list's name is
-// matched (CleanList).
+// space's, the personal space's, a private space's and the main space's,
+// as a list's name is matched (CleanList); one not a private space's is
+// cut at its first slash, whose name no list has. The cases the browser's
+// listParts runs through too (go/testdata/address_cases.json,
+// tests/test_tasks_core.py).
 func TestListAddressParses(t *testing.T) {
 	t.Parallel()
-	for _, c := range []struct{ in, space, name, out string }{
-		{"todo", "", "todo", "todo"},
-		{"recipes/todo", "recipes", "todo", "recipes/todo"},
-		{"private/todo", "private", "todo", "private/todo"},
-		{"main/todo", "main", "todo", "main/todo"},
-		{" #Recipes/Todo ", "recipes", "todo", "recipes/todo"},
-		{"private/journal/todo", "private/journal", "todo", "private/journal/todo"},
-		{"Private/Journal/Todo", "private/journal", "todo", "private/journal/todo"},
-		// Not a private space's: a first-slash cut, whose name no list has.
-		{"private/journal/a/b", "private", "journal/a/b", "private/journal/a/b"},
-		{"private/../bob/todo", "private", "../bob/todo", "private/../bob/todo"},
-		{"private/index/todo", "private", "index/todo", "private/index/todo"},
-		{"private/_tasks/todo", "private", "_tasks/todo", "private/_tasks/todo"},
-		{"dev/x/todo", "dev", "x/todo", "dev/x/todo"},
-		// Cleaning makes no space's name of one changed in more than case.
-		{"private/my journal/todo", "private", "my-journal/todo", "private/my-journal/todo"},
-		{"private/-journal-/todo", "private", "-journal-/todo", "private/-journal-/todo"},
-		{"private/\u212Aitchen/todo", "private", "kitchen/todo", "private/kitchen/todo"},
-		{"#Private/Journal/My Todo", "private/journal", "my-todo", "private/journal/my-todo"},
-		{"", "", "", ""},
-	} {
-		a := ParseListAddress(c.in)
-		if a.Space != c.space || a.Name != c.name || a.String() != c.out {
-			t.Errorf("%q: %+v %q, want %q %q %q", c.in, a, a.String(), c.space, c.name, c.out)
+	raw, err := os.ReadFile("../../testdata/address_cases.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var cases []struct{ In, Space, Name, Out string }
+	if err := json.Unmarshal(raw, &cases); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range cases {
+		a := ParseListAddress(c.In)
+		if a.Space != c.Space || a.Name != c.Name || a.String() != c.Out {
+			t.Errorf("%q: %+v %q, want %q %q %q", c.In, a, a.String(), c.Space, c.Name, c.Out)
 		}
 	}
 }

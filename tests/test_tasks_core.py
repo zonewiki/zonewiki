@@ -1012,18 +1012,11 @@ class TestPrivateSpaceAddresses:
     address at the first, never at the last."""
 
     def test_the_parts_of_an_address(self):
-        cases = {
-            "private/journal/todo": {"space": "private/journal", "name": "todo"},
-            "private/jour.nal-ü/to.do+1": {"space": "private/jour.nal-ü", "name": "to.do+1"},
-            "private/todo": {"space": "private", "name": "todo"},
-            "todo": {"space": "", "name": "todo"},
-            "dev/x/todo": {"space": "dev", "name": "x/todo"},          # no last-slash cut
-            "private/a/b/c": {"space": "private", "name": "a/b/c"},     # four parts: no private space's
-            "private//todo": {"space": "private", "name": "/todo"},
-            "private/journal/": {"space": "private", "name": "journal/"},
-        }
-        got = run_core(f"{json.dumps(list(cases))}.map(r => TasksCore.listParts(r))")
-        assert dict(zip(cases, got)) == cases
+        """The cases ParseListAddress runs through (TestListAddressParses,
+        go/testdata/address_cases.json), each read as the server reads it."""
+        cases = json.loads((CORE.parent.parent / "go" / "testdata" / "address_cases.json").read_text(encoding="utf-8"))
+        got = run_core(f"{json.dumps([c['in'] for c in cases])}.map(r => TasksCore.listParts(r))")
+        assert {c["in"]: {"space": c["space"], "name": c["name"]} for c in cases} == dict(zip((c["in"] for c in cases), got))
 
     def test_a_plain_name_on_a_private_spaces_page(self):
         got = run_core("[['todo', 'private/journal'], ['/todo', 'private/journal'], ['main/todo', 'private/journal'],"
