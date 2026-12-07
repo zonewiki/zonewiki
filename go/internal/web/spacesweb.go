@@ -334,8 +334,8 @@ func (sv *Server) privateTitleRoute(w http.ResponseWriter, r *http.Request) {
 // privateRemoveRoute: POST /spaces/private/{space}/remove: the asker's
 // private space of that name taken away, its pages left a folder of
 // Private (RemovePrivateSpaceOp), asked first; confirmed is the yes to
-// that question, the digest of the question shown (one read of what
-// closes with it). 404 as privateTitleRoute.
+// that question, its digest (one read of what closes with it, of this
+// space). 404 as privateTitleRoute.
 func (sv *Server) privateRemoveRoute(w http.ResponseWriter, r *http.Request) {
 	if sv.noGroupsHere(w, r) {
 		return
@@ -344,11 +344,13 @@ func (sv *Server) privateRemoveRoute(w http.ResponseWriter, r *http.Request) {
 	if !sv.newReq(r).Sharing {
 		err = sv.wk.RemovePrivateSpaceOp(userOf(r), name, r.PostFormValue("confirmed"))
 	}
+	if ask := (*wiki.AskError)(nil); errors.As(err, &ask) {
+		sv.showSpaces(w, r, http.StatusOK, "", "", &spaceAsk{Text: ask.Text(), Action: "/spaces/private/" + url.PathEscape(name) + "/remove",
+			Fields: map[string]string{"confirmed": ask.Digest()}})
+		return
+	}
 	if err != nil {
-		sv.spaceAnswer(w, r, err, func(ask string) *spaceAsk {
-			return &spaceAsk{Text: ask, Action: "/spaces/private/" + url.PathEscape(name) + "/remove",
-				Fields: map[string]string{"confirmed": wiki.QuestionDigest(ask)}}
-		})
+		sv.spaceAnswer(w, r, err, nil)
 		return
 	}
 	http.Redirect(w, r, "/spaces?done=private-removed", http.StatusSeeOther)

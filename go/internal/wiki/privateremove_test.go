@@ -54,14 +54,14 @@ func filesUnder(t *testing.T, dir string) map[string]string {
 }
 
 // removeYes: the yes to the question Remove of user's private space name
-// asks now, as its door shows it: the digest of the question's text; ""
-// where it is refused, not asked.
+// asks now, as its door shows it: the question's digest; "" where it is
+// refused, not asked.
 func removeYes(wk *Wiki, user Asker, name string) string {
 	var ask *AskError
 	if !errors.As(wk.RemovePrivateSpaceOp(user, name, ""), &ask) {
 		return ""
 	}
-	return QuestionDigest(ask.Text())
+	return ask.Digest()
 }
 
 // removeAsked: alice's Remove of journal answered yes to its question.
@@ -85,7 +85,7 @@ func TestRemovingAPrivateSpaceClosesItsLists(t *testing.T) {
 		!strings.Contains(ask.Error(), "#errands, #reading (3 open tasks) close with it") || !strings.Contains(ask.Error(), "Make the space journal again") {
 		t.Fatalf("the question: %v", err)
 	}
-	stale := QuestionDigest(ask.Text()) // the yes to the question shown, as its door pairs them
+	stale := ask.Digest() // the yes to the question shown, as its door pairs them
 	writeTasks(t, wk, journalOwner, &Task{ID: "j1", Title: "milk", List: "errands", Owner: journalOwner})
 	if err := wk.RemovePrivateSpaceOp(alice, "journal", stale); !errors.As(err, &ask) || !strings.Contains(ask.Error(), "(1 open task)") {
 		t.Fatalf("a yes to another state: %v", err)
@@ -290,5 +290,23 @@ func TestEndOverAStrayListEntryNamesItOnlyToTheSpace(t *testing.T) {
 	wk.Settings().Users["alice"].Role = RoleAdmin // in dev, to manage it
 	if _, err := wk.EndSpaceOp(AsUser("alice"), "dev", "", "", "", "", false); err == nil || !strings.Contains(err.Error(), folder+"lists/secretplans can't be read") {
 		t.Errorf("a member: %v", err)
+	}
+}
+
+// Remove's yes is to its space: two private spaces of one title and no
+// lists ask the same question, and the yes to one removes not the other.
+func TestRemovesYesIsToItsOwnSpace(t *testing.T) {
+	t.Parallel()
+	wk := spacesWiki(t)
+	writeSpace(t, wk, "~alice/journal", "title = Journal\n")
+	writeSpace(t, wk, "~alice/diary", "title = Journal\n")
+	alice := AsUser("alice")
+	yes := removeYes(wk, alice, "journal")
+	var ask *AskError
+	if err := wk.RemovePrivateSpaceOp(alice, "diary", yes); !errors.As(err, &ask) {
+		t.Fatalf("the journal's yes for the diary: %v", err)
+	}
+	if err := wk.RemovePrivateSpaceOp(alice, "journal", yes); err != nil {
+		t.Fatal(err)
 	}
 }

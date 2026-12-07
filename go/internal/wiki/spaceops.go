@@ -1739,7 +1739,8 @@ func (wk *Wiki) shareHome(user Asker, slug, was, title string) {
 // of their Private, theirs alone as before, and its task lists close with
 // it (seesTasksAt: no one's while it has no file), their files left in its
 // folder for Only me of the name to bring back. Asked first (AskError),
-// with confirmed the yes to that question (its QuestionDigest), which
+// with confirmed the yes to that question (its Digest, of the space's
+// name too, so a yes to another space of the same title is none), which
 // names the lists and counts their open tasks, read strictly under the
 // task files' lock and the file removed under it: the door holds PagesMu,
 // as every one that makes a list does, so none is made in between, and
@@ -1761,8 +1762,8 @@ func (wk *Wiki) RemovePrivateSpaceOp(user Asker, name, confirmed string) error {
 	if err != nil {
 		return err
 	}
-	if confirmed != QuestionDigest(ask.String()) {
-		return &AskError{said: ask}
+	if asked := (&AskError{said: ask, facts: name}); confirmed != asked.Digest() {
+		return asked
 	}
 	removed = true
 	return wk.removePrivateSpaceFile(privateSpaceFile(user.Name, name))
