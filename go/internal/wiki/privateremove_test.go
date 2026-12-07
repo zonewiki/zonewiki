@@ -245,3 +245,27 @@ func TestTheStartWritesNothingIntoARemovedPrivateSpace(t *testing.T) {
 		t.Error("the start left alice's own hand-edited file: the test proves nothing")
 	}
 }
+
+// Who puts a task or a list into a private space of theirs they removed,
+// or never had, is told they have no private space of that name, in the
+// same words for both (MayWriteTasksAt's); a connection not given the
+// private pages is told so, as before.
+func TestPuttingIntoARemovedPrivateSpaceSaysItIsGone(t *testing.T) {
+	t.Parallel()
+	wk := spacesWiki(t)
+	journalWithLists(t, wk)
+	if err := removeAsked(t, wk); err != nil {
+		t.Fatal(err)
+	}
+	wk.takeSpacesNow()
+	alice := AsUser("alice")
+	gone := wk.MayPutAt(alice, journalOwner)
+	never := wk.MayPutAt(alice, taskmodel.PrivateSpaceOwner("alice", "nospace"))
+	want := wk.MayWriteTasksAt(alice, wk.OwnerPlace(journalOwner))
+	if gone == nil || want == nil || gone.Error() != want.Error() || never == nil || gone.Error() != strings.ReplaceAll(never.Error(), "nospace", "journal") {
+		t.Errorf("putting into the removed journal: %v (one never made: %v; a write there: %v)", gone, never, want)
+	}
+	if err := wk.MayPutAt(Asker{Name: "alice", NoPrivate: true}, journalOwner); err == nil || err.Error() != string(msgNoPrivate) {
+		t.Errorf("a connection not given the private pages: %v", err)
+	}
+}
