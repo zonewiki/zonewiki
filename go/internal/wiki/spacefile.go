@@ -710,24 +710,38 @@ func (wk *Wiki) SetSpaceTitle(by, name, title string) error {
 }
 
 // changeSpaceFile: editSpaceFile, and the change taken up (takeSpacesNow).
-func (wk *Wiki) changeSpaceFile(by, name string, edit func(f *settingsfile.File, was Space, line *spaceLogLine)) error {
+func (wk *Wiki) changeSpaceFile(by, name string, edit spaceEdit) error {
 	defer wk.takeSpacesNow()
 	return wk.editSpaceFile(by, name, edit)
 }
+
+// spaceEdit: a change of a space's file as read (was), with its line in
+// the log (editSpaceFile).
+type spaceEdit = func(f *settingsfile.File, was Space, line *spaceLogLine)
 
 // editSpaceFile: edit made to the space name's file under its lock, onto
 // the file as it is (a missing one empty), the keys edit leaves kept as
 // they were; then the file written whole and its line in the log, unless
 // edit left its text as it was. Not taken up: the caller's to do, or the
 // next look's.
-func (wk *Wiki) editSpaceFile(by, name string, edit func(f *settingsfile.File, was Space, line *spaceLogLine)) error {
+func (wk *Wiki) editSpaceFile(by, name string, edit spaceEdit) error {
+	return wk.editHeldSpaceFile("", by, name, edit)
+}
+
+// editHeldSpaceFile: editSpaceFile, of the file at the path held whose
+// lock the caller holds (lockSpaceFile); "": its lock taken.
+func (wk *Wiki) editHeldSpaceFile(held, by, name string, edit spaceEdit) error {
 	line := spaceLogLine{By: by, Space: name}
 	read := func(path string) Space { return readSpace(path, name) }
 	log := func() error { // under the lock, as the write: the lines in the order of the writes
 		line.At = wk.Now().UTC().Format("2006-01-02T15:04:05Z")
 		return wk.appendSpaceLog(line)
 	}
-	return wk.writeSpaceFile(name, read, func(f *settingsfile.File, was Space) { edit(f, was, &line) }, log)
+	write := func(f *settingsfile.File, was Space) { edit(f, was, &line) }
+	if held != "" {
+		return writeHeldSpaceFile(held, name, read, write, log)
+	}
+	return wk.writeSpaceFile(name, read, write, log)
 }
 
 // writeSpaceFile: edit made to the file of a space (file: a made space's
@@ -744,6 +758,12 @@ func (wk *Wiki) writeSpaceFile(file string, read func(path string) Space, edit f
 		return err
 	}
 	defer unlock()
+	return writeHeldSpaceFile(path, file, read, edit, after)
+}
+
+// writeHeldSpaceFile: writeSpaceFile of the file at path, whose lock the
+// caller holds.
+func writeHeldSpaceFile(path, file string, read func(path string) Space, edit func(f *settingsfile.File, was Space), after func() error) error {
 	f, was := settingsfile.Empty(), Space{Name: filepath.Base(file), Title: defaultTitle(filepath.Base(file))}
 	b, err := os.ReadFile(path)
 	if err != nil && !errors.Is(err, os.ErrNotExist) {

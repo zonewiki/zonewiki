@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -226,5 +227,83 @@ func TestANewPageFromAPrivateSpaceIsOfferedInIt(t *testing.T) {
 	}
 	if target, _ := wk.SharedNewOffer(AsUser("bob"), "ideas", "private:journal"); target != "" {
 		t.Errorf("bob, who has no journal: %q", target)
+	}
+}
+
+// Where alice's folder in Private can't be looked at (here a file where
+// it would be: not a folder, an error other than nothing there), Make
+// private is refused as for something in the way, in words that name
+// neither a path on the host nor the system's error.
+func TestMakePrivateRefusesWhereHerFolderCantBeLookedAt(t *testing.T) {
+	wk := makePrivateWiki(t)
+	dir := filepath.Join(wk.Cfg.Data, "spaces/~/alice")
+	if err := os.RemoveAll(dir); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(dir, []byte("x"), 0o666); err != nil {
+		t.Fatal(err)
+	}
+	err := wk.MakePrivateOp(AsUser("alice"), "shed", "")
+	if err == nil || errors.As(err, new(*AskError)) || wk.OffersMakePrivate(AsUser("alice"), "shed") {
+		t.Fatalf("offered: %v", err)
+	}
+	if text := err.Error(); strings.Contains(text, wk.Cfg.Data) || strings.Contains(text, "not a directory") {
+		t.Errorf("said: %s", text)
+	}
+	if !Exists(filepath.Join(wk.Cfg.Data, "spaces/shed/beds.md")) {
+		t.Error("a page moved")
+	}
+}
+
+// A member added while the space is made private, 200 times over: either
+// the member is added first and nothing moves, or the pages move and the
+// space ends with alice alone in its list; never bob in a space whose
+// pages are in her Private, nor her pages there while it lives on.
+func TestMakePrivateAndAMemberAddedTogetherEndConsistent(t *testing.T) {
+	for i := range 200 {
+		wk := makePrivateWiki(t)
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			for i%2 == 1 && !Exists(filepath.Join(wk.Cfg.Data, "spaces/~/alice/shed")) && !Exists(filepath.Join(wk.Cfg.Data, ".zone/spaces/~alice/shed")) {
+				runtime.Gosched() // half the runs: added the moment the pages have moved
+			}
+			_ = wk.SpaceMembersOnHost("shed", []SpaceEntry{{Who: "bob", Role: SpaceWrites}}, nil)
+		}()
+		_ = makePrivateNow(t, wk, AsUser("alice"), "shed")
+		<-done
+		sp := readSpace(wk.StatePath(spaceFilesDir, "shed"), "shed")
+		moved := Exists(filepath.Join(wk.Cfg.Data, "spaces/~/alice/shed/beds.md"))
+		if moved && (!sp.Ended || !soleOwner(Space{Entries: sp.Entries}, "alice")) || !moved && sp.Ended {
+			t.Fatalf("run %d: moved %v, ended %v, list %v", i, moved, sp.Ended, sp.Entries)
+		}
+	}
+}
+
+// Stopped between the move and the end (the pages in alice's Private, the
+// space there and empty), Make private again is refused in words that
+// name the two steps that finish it, which do: remove the space, then
+// Only me of its name.
+func TestMakePrivateStoppedAfterTheMoveSaysHowToFinish(t *testing.T) {
+	wk := makePrivateWiki(t)
+	alice := AsUser("alice")
+	wk.PagesMu.Lock()
+	defer wk.PagesMu.Unlock()
+	mk, err := wk.planMakePrivate(alice, "shed")
+	if err == nil {
+		_, _, _, err = wk.MoveFolderOp(alice, mk.from, mk.to, "", wk.privateMoveYes(mk))
+	}
+	if _, linksOnly := err.(*linksLeft); err != nil && !linksOnly {
+		t.Fatal(err)
+	}
+	err = wk.MakePrivateOp(alice, "shed", "")
+	if err == nil || !strings.Contains(err.Error(), "remove the space on Spaces, then make the space shed under Make a space with Only me") {
+		t.Fatalf("said: %v", err)
+	}
+	if _, err := wk.EndSpaceOp(alice, "shed", "", "", "", wk.EndSpaceYes(alice, "shed", "", "", "")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := wk.MakePrivateSpaceOp(alice, "shed", "The shed"); err != nil || wk.PlaceOf("spaces/~/alice/shed/beds").Space != "shed" {
+		t.Errorf("Only me after: %v", err)
 	}
 }

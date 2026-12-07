@@ -108,6 +108,7 @@ const (
 	msgMakePrivateFolderThere message = "There is a folder %s in your Private already: rename or move it first."
 	msgMakePrivateTasks       message = "%s has tasks of its own, and making it private takes no tasks along: move or delete them first (a list's ⋯ menu)."
 	msgMakePrivateAsk         message = "Make %s private? Its %s move to %s, where you alone see them, as now. The space is removed: its history stays with you, and its name stays taken."
-	msgMakePrivateNotEnded    message = "Its pages are in %s, a folder of Private, but the space isn't removed: remove it on Spaces"
+	msgMakePrivateStopped     message = "There is a folder %s in your Private already. If it holds this space's pages from a Make private that stopped, remove the space on Spaces, then make the space %s under Make a space with Only me; otherwise rename or move the folder first."
+	msgMakePrivateNotEnded    message = "Its pages are in %s, a folder of Private, but the space isn't removed: remove it on Spaces, then make the space %s under Make a space with Only me"
 	msgMakePrivateNoFile      message = "Its pages are in %s and the space is removed, but the private space isn't made: make it with Only me and the name %s"
 )

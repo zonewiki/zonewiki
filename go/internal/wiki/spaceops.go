@@ -698,7 +698,15 @@ func (wk *Wiki) EndSpaceOp(user Asker, name, pages, to, folderText, confirmed st
 	if confirmed != wk.endChoice(end, to) {
 		return "", &AskError{said: wk.endAsk(end)}
 	}
-	var uncommitted error
+	return wk.endSpace(user, end, func(edit spaceEdit) error { return wk.changeSpaceFile(user.Name, name, edit) })
+}
+
+// endSpace makes the end of the space end.name said yes to (EndSpaceOp):
+// its pages deleted or moved, its name out of every connection's limit,
+// then ended written to its file by markEnded (from edit).
+func (wk *Wiki) endSpace(user Asker, end spaceEnd, markEnded func(edit spaceEdit) error) (string, error) {
+	name := end.name
+	var err, uncommitted error
 	switch end.pages {
 	case SpacePagesDelete:
 		uncommitted, err = wk.deletePlaceFolder(user, end.from, end.paths, spacePagesDeleted.Say(name))
@@ -714,7 +722,7 @@ func (wk *Wiki) EndSpaceOp(user Asker, name, pages, to, folderText, confirmed st
 	if err := wk.regroupGrants([]string{name}, ""); err != nil {
 		return end.folder, writeFailed("The space isn't ended: the connections given only some spaces can't be changed", err)
 	}
-	if err := wk.changeSpaceFile(user.Name, name, func(f *settingsfile.File, _ Space, line *spaceLogLine) {
+	if err := markEnded(func(f *settingsfile.File, _ Space, line *spaceLogLine) {
 		f.Set("", "ended", "yes")
 		line.Ended = true
 	}); err != nil {
@@ -1374,13 +1382,6 @@ func (wk *Wiki) MakePrivateOp(user Asker, name, confirmed string) error {
 	if err := wk.moveIntoPrivate(user, mk); err != nil {
 		return err
 	}
-	pages := ""
-	if _, holds := wk.folderHolds(mk.from); holds {
-		pages = SpacePagesDelete
-	}
-	if _, err := wk.EndSpaceOp(user, name, pages, "", "", wk.EndSpaceYes(user, name, pages, "", "")); err != nil && !WrittenAnyway(err) {
-		return writeFailed(msgMakePrivateNotEnded.With(mk.to).String(), err)
-	}
 	err = wk.setPrivateTitle(user.Name, name, mk.space.Title, func(f *settingsfile.File) bool { return strings.TrimSpace(f.Text()) == "" })
 	if err != nil {
 		return writeFailed(msgMakePrivateNoFile.With(mk.to, name).String(), err)
@@ -1457,10 +1458,23 @@ func (wk *Wiki) makePrivateRefused(user Asker, sp Space, p Place) error {
 	if _, err := os.Lstat(wk.StatePath(spaceFilesDir, privateSpaceFile(user.Name, sp.Name))); !errors.Is(err, os.ErrNotExist) {
 		return RefuseAs(RefusedExists, msgPrivateSpaceHave, sp.Name)
 	}
-	if to := PrivateSpaceFolder(user.Name, sp.Name); !missing(filepath.Join(wk.Cfg.Data, filepath.FromSlash(to))) {
-		return RefuseAs(RefusedExists, msgMakePrivateFolderThere, to)
+	return wk.folderInTheWay(user, sp, p)
+}
+
+// folderInTheWay: the refusal of making the space sp (at p) private where
+// a folder of its name is in user's Private (one that can't be looked at
+// too), nil where none is. Where the space holds no page, the folder may
+// be its pages from a stop between the move and the end, which nothing
+// tells from a folder of hers of that name: the words name both.
+func (wk *Wiki) folderInTheWay(user Asker, sp Space, p Place) error {
+	to := PrivateSpaceFolder(user.Name, sp.Name)
+	if missing(filepath.Join(wk.Cfg.Data, filepath.FromSlash(to))) {
+		return nil
 	}
-	return nil
+	if paths, _ := wk.folderHolds(p.Folder()); len(paths) == 0 {
+		return RefuseAs(RefusedExists, msgMakePrivateStopped, to, sp.Name)
+	}
+	return RefuseAs(RefusedExists, msgMakePrivateFolderThere, to)
 }
 
 // missing: there is nothing at path, as far as it can be told: a path that
@@ -1494,25 +1508,37 @@ func (wk *Wiki) privateMoveYes(mk makePrivate) string {
 }
 
 // moveIntoPrivate moves mk's pages into their owner's Private
-// (MoveFolderOp) under the lock of the space's file, which every change
-// of its list takes, once its list as stored there is still user alone,
-// owning: refused otherwise, nothing moved. Moved but not all committed
-// goes on (it shows in Uncommitted).
+// (MoveFolderOp) and ends the space as one with nothing in it (endSpace),
+// under the lock of the space's file, which every change of its list
+// takes, held from the check that its list as stored is still user alone,
+// owning, to its ended: refused otherwise, nothing moved; nobody added in
+// between. Moved but not all committed goes on (it shows in Uncommitted).
 func (wk *Wiki) moveIntoPrivate(user Asker, mk makePrivate) error {
 	path, unlock, err := wk.lockSpaceFile(mk.space.Name)
 	if err != nil {
 		return err
 	}
+	defer wk.takeSpacesNow() // once the lock is let go
 	defer unlock()
 	if !soleOwner(readSpace(path, mk.space.Name), user.Name) {
 		return RefuseAs(RefusedConflict, msgMakePrivateNotAlone, mk.space.Title)
 	}
-	if len(mk.paths) == 0 {
-		return nil
+	if len(mk.paths) > 0 {
+		_, _, _, err = wk.MoveFolderOp(user, mk.from, mk.to, "", wk.privateMoveYes(mk))
+		if _, linksOnly := err.(*linksLeft); err != nil && !linksOnly && !WrittenAnyway(err) {
+			return err
+		}
 	}
-	_, _, _, err = wk.MoveFolderOp(user, mk.from, mk.to, "", wk.privateMoveYes(mk))
-	if _, linksOnly := err.(*linksLeft); err != nil && !linksOnly && !WrittenAnyway(err) {
-		return err
+	pages := ""
+	if _, holds := wk.folderHolds(mk.from); holds {
+		pages = SpacePagesDelete
+	}
+	end, err := wk.planSpaceEnd(user, mk.space.Name, pages, "", "")
+	if err == nil {
+		_, err = wk.endSpace(user, end, func(edit spaceEdit) error { return wk.editHeldSpaceFile(path, user.Name, mk.space.Name, edit) })
+	}
+	if err != nil && !WrittenAnyway(err) {
+		return writeFailed(msgMakePrivateNotEnded.With(mk.to, mk.space.Name).String(), err)
 	}
 	return nil
 }
