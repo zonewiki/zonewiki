@@ -27,6 +27,7 @@ const (
 const (
 	msgSpaceNameTaken    message = "The name %s is taken: a space has it or had it, or pages were kept under it. Choose another."
 	msgSpaceNoOne        message = "%s names no user or group of this wiki."
+	msgShareGuide        message = "Nothing was shared: %s is a guide, which every member's assistant would follow there: move or delete it first"
 	msgSpaceNoEntries    message = "\"%s\" isn't an entry: a user's name, @group, everyone or admins, with :reads, :writes or :owns (everyone never owns)."
 	msgSpaceListedOwners message = "Only the owners of %s mark it listed."
 	msgSpaceListedMain   message = "The main space isn't listed: who is in it is what its member list says."

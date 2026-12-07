@@ -1207,14 +1207,19 @@ func (wk *Wiki) folderMoves(folder, to string) map[string]string {
 // is written, since the move then can't ask the book (SharePrivateOp):
 // each page user's to write where it is, and user not a connection that
 // sees less than its user (reachesLess), which no new space's name was
-// given to (grantsName); each landing where a page can
-// and no guide where it wasn't one (folderMoveRefused); the guides' pulls
+// given to (grantsName); no guide (AGENTS.md, CLAUDE.md), which would
+// steer every member's assistant there, so moved or deleted first; each
+// landing where a page can and no guide where it wasn't one
+// (folderMoveRefused); the guides' pulls
 // and the uploads as Move folder… asks them. Where they land is the made
 // space user will own, empty: no page there is taken (SpaceNameTaken).
 func (wk *Wiki) shareRefused(user Asker, folder, to string, moves map[string]string) error {
-	for o := range moves {
+	for _, o := range SortedKeys(moves) {
 		if !wk.CanWrite(user, o) || wk.reachesLess(user) {
 			return Refuse(msgFolderMoveNotYours, folder)
+		}
+		if GuideFiles[strings.ToLower(path.Base(o))+".md"] {
+			return Refuse(msgShareGuide, o)
 		}
 	}
 	if err := wk.folderMoveRefused(user, folder, to); err != nil {

@@ -2,8 +2,10 @@ package wiki
 
 import (
 	"errors"
+	"maps"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -97,15 +99,15 @@ func TestSharePrivateRefusesWhatMakeASpaceRefusesAndAnotherUsersSpace(t *testing
 
 // What the move can't make is refused before the question, and nothing
 // is written: a connection of alice's given Private alone, which writes in
-// no made space, and a guide in the folder, which would be the made
-// space's guide.
+// no made space, and a guide in the folder, which would steer every
+// member's assistant: moved or deleted first.
 func TestSharePrivateRefusesWhatCantMoveBeforeAsking(t *testing.T) {
 	wk := sharedJournal(t)
 	writePages(t, wk, "spaces/~/alice/journal/AGENTS")
 	for _, c := range []struct {
 		who  Asker
 		want string
-	}{{AsUser("alice").WithSpaces([]string{"private"}), "aren't yours to move"}, {AsUser("alice"), "AGENTS"}} {
+	}{{AsUser("alice").WithSpaces([]string{"private"}), "aren't yours to move"}, {AsUser("alice"), "spaces/~/alice/journal/AGENTS is a guide"}, {AsUser("alice"), "move or delete it first"}} {
 		_, err := wk.SharePrivateOp(c.who, "journal", "jj", "", nil, "x")
 		if ask := (*AskError)(nil); err == nil || errors.As(err, &ask) || !strings.Contains(err.Error(), c.want) {
 			t.Errorf("%v: %v", c.who, err)
@@ -216,5 +218,213 @@ func TestSharePrivateMovesThePagesInTheRequestThatWritesTheFile(t *testing.T) {
 	home, _ := os.ReadFile(filepath.Join(wk.Cfg.Data, "spaces/journal/index.md"))
 	if strings.Contains(string(home), "by you alone") || !strings.HasPrefix(string(home), "# Journal\n") {
 		t.Errorf("the home: %s", home)
+	}
+}
+
+// linkedJournal: alice's private space journal (day, other) linked to and
+// from her personal page, a page of the main space and one of the made
+// space team (alice, bob), and from a task of hers; journal not made
+// private yet.
+func linkedJournal(t *testing.T) *Wiki {
+	t.Helper()
+	wk := spacesWiki(t)
+	writeSpace(t, wk, "team", "members = alice:owns, bob\n")
+	for p, text := range map[string]string{
+		"spaces/~/alice/journal/day.md":   "# Day\n\n[[spaces/~/alice/plans]] [p](../plans.md) [o](other.md) [[notes]]\n",
+		"spaces/~/alice/journal/other.md": "# Other\n\n[[spaces/~/alice/journal/day]] [d](day.md) [a](/page/spaces/~/alice/journal/day)\n",
+		"spaces/~/alice/plans.md":         "# Plans\n\n[[spaces/~/alice/journal/day]] [d](journal/day.md)\n",
+		"spaces/team/notes.md":            "# Team\n\n[[spaces/~/alice/journal/day]] [d](../~/alice/journal/day.md)\n",
+		"notes.md":                        "# Notes\n\n[[spaces/~/alice/journal/day]]\n",
+	} {
+		full := filepath.Join(wk.Cfg.Data, p)
+		if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(full, []byte(text), 0o666); err != nil {
+			t.Fatal(err)
+		}
+	}
+	data := JSONObj{}
+	data.Set("title", "read [[spaces/~/alice/journal/day]]")
+	if _, err := wk.CreateTask(AsUser("alice"), data, "Create task"); err != nil {
+		t.Fatal(err)
+	}
+	return wk
+}
+
+// dataTexts: every file of the wiki's folder but .zone's and git's, by path.
+func dataTexts(t *testing.T, wk *Wiki) map[string]string {
+	t.Helper()
+	out := map[string]string{}
+	err := filepath.WalkDir(wk.Cfg.Data, func(p string, d os.DirEntry, err error) error {
+		if err != nil || d.IsDir() && (d.Name() == ".git" || d.Name() == StateDirName) {
+			if err == nil {
+				return filepath.SkipDir
+			}
+			return err
+		}
+		if !d.IsDir() {
+			b, _ := os.ReadFile(p)
+			rel, _ := filepath.Rel(wk.Cfg.Data, p)
+			out[rel] = string(b)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+// Share… re-points the links as Move folder… of the same folder into a
+// made space of the same name and list does (links out of the moved pages,
+// relative links among them), but where the move asks the new space,
+// which its request doesn't see yet (one request, so no one sees a
+// half-moved space): links among the moved pages by path and those on the
+// pages of a space shared with others (team) keep the old address, and
+// alice's own (her personal page, her task) follow keeping the old path as
+// their words. Pinned here, said in the spec and the manual.
+func TestSharePrivateRepointsLinksAsMoveFolderDoes(t *testing.T) {
+	alice, entries := AsUser("alice"), []SpaceEntry{{"bob", SpaceWrites}}
+	moved := linkedJournal(t)
+	if _, err := moved.MakeSpaceOp(alice, "journal", "Journal", entries); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(filepath.Join(moved.Cfg.Data, "spaces/journal/index.md")); err != nil && !os.IsNotExist(err) {
+		t.Fatal(err)
+	}
+	_, _, _, err := moved.MoveFolderOp(alice, "spaces/~/alice/journal", "spaces/journal", "", "")
+	if ask := (*AskError)(nil); errors.As(err, &ask) {
+		_, _, _, err = moved.MoveFolderOp(alice, "spaces/~/alice/journal", "spaces/journal", "", ask.Digest())
+	}
+	if err != nil {
+		t.Fatalf("Move folder…: %v", err)
+	}
+	shared := linkedJournal(t)
+	if _, err := shared.MakePrivateSpaceOp(alice, "journal", "Journal"); err != nil {
+		t.Fatal(err)
+	}
+	_, err = shared.SharePrivateOp(alice, "journal", "journal", "", entries, "")
+	if ask := (*AskError)(nil); errors.As(err, &ask) {
+		shared.BeginRequest() // as the route runs it: the made space waits for the request's end
+		_, err = shared.SharePrivateOp(alice, "journal", "journal", "", entries, ask.Digest())
+		shared.EndRequest()
+	}
+	if err != nil {
+		t.Fatalf("Share…: %v", err)
+	}
+	want, got := dataTexts(t, moved), dataTexts(t, shared)
+	lost := map[string]string{
+		"spaces/journal/other.md":          "[[spaces/~/alice/journal/day]] [d](day.md) [a](/page/spaces/~/alice/journal/day)",
+		"spaces/team/notes.md":             "[[spaces/~/alice/journal/day]] [d](../~/alice/journal/day.md)",
+		"spaces/~/alice/plans.md":          "[[spaces/journal/day|spaces/~/alice/journal/day]] [d](../../journal/day.md)",
+		"spaces/~/alice/_tasks/tasks.json": "read [[spaces/journal/day|spaces/~/alice/journal/day]]",
+	}
+	for p, w := range want {
+		if l, ok := lost[p]; ok {
+			if !strings.Contains(got[p], l) {
+				t.Errorf("%s: %q", p, got[p])
+			}
+			continue
+		}
+		if strings.HasPrefix(p, "spaces/~/alice/journal/index") || strings.HasPrefix(p, "spaces/journal/index") {
+			continue
+		}
+		if ids := regexp.MustCompile(`"id": "[^"]*"`); ids.ReplaceAllString(got[p], "") != ids.ReplaceAllString(w, "") {
+			t.Errorf("%s:\nMove folder… %q\nShare…       %q", p, w, got[p])
+		}
+	}
+}
+
+// Between the question and the yes the group design gains frank: the yes
+// is to bob alone, so Share… asks again, naming frank, and writes nothing.
+func TestSharePrivateAsksAgainWhenTheListTakesInSomeoneNew(t *testing.T) {
+	wk := sharedJournal(t)
+	alice, entries := AsUser("alice"), []SpaceEntry{{"@design", SpaceReads}}
+	ask := (*AskError)(nil)
+	if _, err := wk.SharePrivateOp(alice, "journal", "journal", "", entries, ""); !errors.As(err, &ask) {
+		t.Fatalf("not asked: %v", err)
+	}
+	s := *wk.Settings()
+	s.Users = maps.Clone(s.Users)
+	s.Users["frank"] = &User{Name: "frank", Groups: []string{"design"}}
+	s.JoinGroups()
+	s.memo = &peopleMemo{}
+	wk.Current.Store(&s)
+	again := (*AskError)(nil)
+	if _, err := wk.SharePrivateOp(alice, "journal", "journal", "", entries, ask.Digest()); !errors.As(err, &again) || !strings.Contains(again.Text(), "frank") {
+		t.Fatalf("not asked again: %v", err)
+	}
+	if wk.SpaceNameTaken("journal") || wk.PrivateSpaceTitle(alice, "journal") != "Journal" {
+		t.Error("shared on the old yes")
+	}
+}
+
+// A home alice changed stays as she wrote it.
+func TestSharePrivateLeavesAHomeAliceChanged(t *testing.T) {
+	wk := sharedJournal(t)
+	home := privateSpaceHomeText("Journal") + "mine\n"
+	if err := os.WriteFile(filepath.Join(wk.Cfg.Data, "spaces/~/alice/journal/index.md"), []byte(home), 0o666); err != nil {
+		t.Fatal(err)
+	}
+	alice := AsUser("alice")
+	ask := (*AskError)(nil)
+	if _, err := wk.SharePrivateOp(alice, "journal", "journal", "", nil, ""); !errors.As(err, &ask) {
+		t.Fatalf("not asked: %v", err)
+	}
+	if _, err := wk.SharePrivateOp(alice, "journal", "journal", "", nil, ask.Digest()); err != nil {
+		t.Fatal(err)
+	}
+	if got := fileText(t, filepath.Join(wk.Cfg.Data, "spaces/journal/index.md")); got != home {
+		t.Errorf("the home: %q", got)
+	}
+}
+
+// While Share… runs, as the route runs it (one request), bob, named in
+// its list, reads as every request reads, again and again: he sees no
+// space journal, or one with all its pages in and the private space gone.
+func TestSharePrivateIsSeenWholeOrNotAtAll(t *testing.T) {
+	wk := sharedJournal(t)
+	writePages(t, wk, "spaces/~/alice/journal/a", "spaces/~/alice/journal/b", "spaces/~/alice/journal/c")
+	alice, bob, entries := AsUser("alice"), AsUser("bob"), []SpaceEntry{{"bob", SpaceWrites}}
+	ask := (*AskError)(nil)
+	if _, err := wk.SharePrivateOp(alice, "journal", "journal", "", entries, ""); !errors.As(err, &ask) {
+		t.Fatalf("not asked: %v", err)
+	}
+	done, seen := make(chan struct{}), make(chan string, 1)
+	go func() {
+		defer close(seen)
+		for {
+			wk.BeginRequest()
+			wk.ReloadSettings()
+			sp, ok := wk.Space("journal")
+			if ok && wk.PlaceOf("spaces/journal/x").Sees(wk, bob) {
+				for _, p := range []string{"day", "a", "b", "c"} {
+					if !wk.CanSee(bob, "spaces/journal/"+p) || Exists(filepath.Join(wk.Cfg.Data, "spaces/~/alice/journal", p+".md")) {
+						seen <- "half moved: " + p
+					}
+				}
+				if wk.PrivateSpaceTitle(alice, "journal") != "" {
+					seen <- "the private space still there"
+				}
+				_ = sp
+			}
+			wk.EndRequest()
+			select {
+			case <-done:
+				return
+			default:
+			}
+		}
+	}()
+	wk.BeginRequest()
+	_, err := wk.SharePrivateOp(alice, "journal", "journal", "", entries, ask.Digest())
+	wk.EndRequest()
+	close(done)
+	if msg, ok := <-seen; ok {
+		t.Error(msg)
+	}
+	if err != nil || !wk.CanSee(bob, "spaces/journal/a") {
+		t.Fatalf("not shared: %v", err)
 	}
 }
