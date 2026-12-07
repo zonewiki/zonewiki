@@ -59,7 +59,7 @@ func TestAMovingPagesFilesGoAlongOnceEachUnderNamesFreeThere(t *testing.T) {
 	}
 	want := "![a](/spaces/dev/_assets/a.png) ![again](/spaces/dev/_assets/a.png) ![b](/spaces/dev/_assets/b-2.png) " +
 		"![b2](/spaces/dev/_assets/b-2-2.png) `/_assets/a.png`\n"
-	if out := takenText(plan, "x", wk.PlaceOf("x"), wk.PlaceOf("spaces/dev/x"), text); out != want {
+	if out := takenText(plan, "x", wk.PlaceOf("spaces/dev/x"), text); out != want {
 		t.Errorf("the text: %q, want %q", out, want)
 	}
 	if got, w := copiesSaid(plan), []string{"spaces/dev/_assets/a.png:true", "spaces/dev/_assets/b-2.png:false",
@@ -85,7 +85,7 @@ func TestAnotherSitesAssetsStayAsWritten(t *testing.T) {
 	} {
 		putFile(t, wk, "x.md", []byte(text))
 		plan, err := wk.planUploads(map[string]string{"x": "spaces/dev/x"})
-		if out := takenText(plan, "x", wk.PlaceOf("x"), wk.PlaceOf("spaces/dev/x"), text); err != nil || out != text || len(plan.copies) != 0 {
+		if out := takenText(plan, "x", wk.PlaceOf("spaces/dev/x"), text); err != nil || out != text || len(plan.copies) != 0 {
 			t.Errorf("%q became %q, copies %q (%v)", text, out, copiesSaid(plan), err)
 		}
 	}
@@ -200,7 +200,7 @@ func TestEveryFormOfAnUploadsLinkIsPointedAtItsCopy(t *testing.T) {
 	} {
 		putFile(t, wk, "x.md", []byte(text))
 		plan, err := wk.planUploads(map[string]string{"x": "spaces/dev/x"})
-		if out := takenText(plan, "x", wk.PlaceOf("x"), wk.PlaceOf("spaces/dev/x"), text); err != nil || out != want {
+		if out := takenText(plan, "x", wk.PlaceOf("spaces/dev/x"), text); err != nil || out != want {
 			t.Errorf("%q became %q, want %q (copies %q, %v)", text, out, want, copiesSaid(plan), err)
 		}
 	}

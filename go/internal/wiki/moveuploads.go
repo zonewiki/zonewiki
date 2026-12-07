@@ -337,11 +337,11 @@ func (wk *Wiki) uploadCopyOf(slug string, from, to Place, file, src string, clai
 	}
 }
 
-// takenText: text, the page oldSlug's as it moves from the place from to
+// takenText: text, the page oldSlug's as it moves into the place
 // to, with its links to the files it takes along (plan) pointing at their
 // copies, the wiki's address before one and what follows its name kept;
 // the rest as it was, code too.
-func takenText(plan uploadPlan, oldSlug string, _, to Place, text string) string {
+func takenText(plan uploadPlan, oldSlug string, to Place, text string) string {
 	names := plan.names[oldSlug]
 	if len(names) == 0 {
 		return text

@@ -273,7 +273,7 @@ New page, New page here and a link to a missing page on one of its pages make th
 Its uploads are kept in its folder (`spaces/~/<you>/<name>/_assets/`, served at `/spaces/~<you>/<name>/_assets/<file>` to you alone).
 **Its task lists are the personal space's**: `[[tasks: list=todo]]` on its pages names `private/todo`, and New list… offers no private space as **For**; the Inbox, private tasks and notes stay in the personal space.
 A private space keeps no lists of its own, so sharing it carries pages and not lists: a list goes to the new space by its own ⋯ menu.
-Its guide is a folder's guide in your personal space (`spaces/~/<you>/<name>/AGENTS.md`), yours, for your assistant.
+Its guide is a folder's guide in your personal space (`spaces/~/<you>/<name>/AGENTS.md`), yours, for your assistant. Its pages are given the personal space's guide too, as a folder's pages are given the guides of the folders above (`folderGuides` in `go/internal/mcp/mcpguides.go`), and neither is given to anyone else or to a connection that doesn't see the guide's page.
 A guide belongs to its space as a made space's does: it pulls in only pages of its own private space (Guides in a space), so a guide of the personal space pulls in none of a private space's pages, nor a private space's guide any of another's or the personal space's (`samePlace` in `go/internal/wiki/access.go`).
 Its title is changed under **Manage…** on **Spaces**, beside **Share…** and **Remove**; there is no member list to manage, no Archive and no Listed.
 Its history is your personal space's: Changes and a page's history show it to you as they show the rest of your folder.

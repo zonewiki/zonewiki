@@ -1228,7 +1228,7 @@ func (wk *Wiki) movedText(user Asker, p PageFile, moves, paths map[string]string
 	}
 	f := fileWrite{path: path, mayFail: true}
 	if moving {
-		if t := takenText(plan, p.Slug, wk.PlaceOf(p.Slug), wk.PlaceOf(newSlug), wk.listsKept(text, p.Slug, newSlug)); t != text {
+		if t := takenText(plan, p.Slug, wk.PlaceOf(newSlug), wk.listsKept(text, p.Slug, newSlug)); t != text {
 			text, f.mayFail = t, false
 		}
 	}
