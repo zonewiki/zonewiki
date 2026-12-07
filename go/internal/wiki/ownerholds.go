@@ -35,14 +35,14 @@ func (u unreadableTasks) Error() string { return string(u) + " can't be read" }
 // What can't be read is unreadableTasks naming it (a task file by its
 // folder, _tasks/), never "nothing" (ReadLists would say none, and a
 // removal would then take what it holds along). The owner's folder and
-// its task folder that are there but are no folder (a link: Zonewiki
-// writes none) are unreadableTasks too, so no removal follows a link out
+// its task folder and that folder's lists/ that are there but are no
+// folder (a link: Zonewiki writes none) are unreadableTasks too, so no removal follows a link out
 // of the wiki (removePlaceFolder).
 func (wk *Wiki) ownerHolds(owner Owner) (ownerHeld, error) {
 	store := wk.TaskFiles
 	folder := filepath.ToSlash(store.Folder(owner))
 	rel := path.Join(folder, taskfiles.DirName)
-	for _, f := range []string{folder, rel} {
+	for _, f := range []string{folder, rel, path.Join(rel, taskfiles.ListsDirName)} {
 		info, err := os.Lstat(filepath.Join(store.Root(), filepath.FromSlash(f)))
 		if folder != "" && err == nil && !info.IsDir() {
 			return ownerHeld{}, unreadableTasks(f + "/")

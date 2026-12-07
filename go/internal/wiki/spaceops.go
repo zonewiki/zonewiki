@@ -1386,7 +1386,7 @@ func (wk *Wiki) SharePrivateOp(user Asker, space, nameText, title string, entrie
 	if err := wk.shareRefused(user, folder, to, moves); err != nil {
 		return "", err
 	}
-	held, err := wk.shareTasks(user, space)
+	held, err := wk.shareTasks(user, space, sp.Name)
 	if err != nil {
 		return "", err
 	}
@@ -1405,10 +1405,8 @@ func (wk *Wiki) SharePrivateOp(user Asker, space, nameText, title string, entrie
 	}
 	wk.shareHome(user, moves[home], was, sp.Title)
 	defer wk.takeSpacesNow() // after shareEnd's task lock (R5: reloadMu without it)
-	if err := wk.shareLists(user, space, sp.Name, held.lists); err != nil {
-		return "", err
-	}
-	return sp.Name, wk.shareEnd(user, space, sp)
+	stop := wk.shareLists(user, space, sp.Name, held)
+	return sp.Name, wk.shareEnd(user, space, sp, stop)
 }
 
 // shareTasks: what the task folder of user's private space space holds,
@@ -1418,7 +1416,7 @@ func (wk *Wiki) SharePrivateOp(user Asker, space, nameText, title string, entrie
 // anything is written: a task file that can't be read (naming it), tasks
 // in no list its registry names or a list folder it doesn't name, which
 // no list would carry, and a list named general (all made by hand).
-func (wk *Wiki) shareTasks(user Asker, space string) (sharedTasks, error) {
+func (wk *Wiki) shareTasks(user Asker, space, name string) (sharedTasks, error) {
 	owner, title := taskmodel.PrivateSpaceOwner(user.Name, space), wk.PrivateSpaceTitle(user, space)
 	wk.TaskFiles.Lock()
 	defer wk.TaskFiles.Unlock()
@@ -1429,10 +1427,11 @@ func (wk *Wiki) shareTasks(user Asker, space string) (sharedTasks, error) {
 	}
 	reg, rerr := wk.TaskFiles.ReadListsStrict(owner)
 	open, closed, terr := wk.TaskFiles.OwnerTasksStrict(owner)
-	if err = errors.Join(err, rerr, terr); err != nil {
+	_, _, werr := wk.TaskFiles.ReadForWriteLocked(user) // what each list's move reads (moveListTo)
+	if err = errors.Join(err, rerr, terr, werr); err != nil {
 		return sharedTasks{}, err
 	}
-	var st sharedTasks
+	st := sharedTasks{byList: map[string][]string{}}
 	for _, l := range held.lists {
 		switch {
 		case reg.Find(l) == nil:
@@ -1447,7 +1446,11 @@ func (wk *Wiki) shareTasks(user Asker, space string) (sharedTasks, error) {
 		if t.List == "" || reg.Find(t.List) == nil {
 			stray++
 		}
+		if err := wk.mayCarryTaskFiles(t, taskmodel.SpaceOwner(name), t.List); err != nil {
+			return sharedTasks{}, err
+		}
 		st.ids = append(st.ids, t.ID)
+		st.byList[t.List] = append(st.byList[t.List], t.ID)
 	}
 	if stray > 0 {
 		return sharedTasks{}, RefuseAs(RefusedConflict, msgSpaceHasTasks, title, Counted(stray, "task", "tasks"))
@@ -1457,10 +1460,11 @@ func (wk *Wiki) shareTasks(user Asker, space string) (sharedTasks, error) {
 	return st, nil
 }
 
-// sharedTasks: the task lists Share… carries and their tasks' ids
-// (shareTasks).
+// sharedTasks: the task lists Share… carries and their tasks' ids, all
+// and by list (shareTasks).
 type sharedTasks struct {
 	lists, ids []string
+	byList     map[string][]string
 }
 
 // shareLists: each of the lists of user's private space space moved into
@@ -1471,26 +1475,49 @@ type sharedTasks struct {
 // it is among their owners. The first that stops stops the rest: each
 // list is wholly on one side, the private space's file kept (shareEnd
 // isn't reached).
-func (wk *Wiki) shareLists(user Asker, space, name string, lists []string) error {
+func (wk *Wiki) shareLists(user Asker, space, name string, held sharedTasks) error {
 	user.Under = wk.LatestSettings()
 	from, to := taskmodel.PrivateSpaceOwner(user.Name, space), taskmodel.SpaceOwner(name)
-	for _, n := range lists {
-		if err := wk.shareList(user, from, to, n); err != nil {
+	if shareListsStarting != nil {
+		shareListsStarting()
+	}
+	for _, n := range held.lists {
+		if err := wk.shareList(user, from, to, n, held.byList[n]); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
+// shareListsStarting: nil, but for a test's stop between the pages' move
+// and the lists' (shareLists).
+var shareListsStarting func()
+
 // shareList: shareLists of the one list n of from, under the task lock;
 // one no longer there (read leniently: an unreadable registry drops it)
-// refuses, as moveListTo refuses one its strict read doesn't find.
-func (wk *Wiki) shareList(user Asker, from, to Owner, n string) error {
+// refuses, as moveListTo refuses one its strict read doesn't find, and so
+// does one whose tasks aren't asked, those whose ids the yes stood for
+// (a task added or gone since: the lock is let go between lists).
+func (wk *Wiki) shareList(user Asker, from, to Owner, n string, asked []string) error {
 	wk.TaskFiles.Lock()
 	defer wk.TaskFiles.Unlock()
 	l, ok := wk.TaskLists(user)[ListRef(from, n)]
 	if !ok {
 		return RefuseAs(RefusedConflict, msgListsChanged)
+	}
+	open, closed, err := wk.TaskFiles.OwnerTasksStrict(from)
+	if err != nil {
+		return err
+	}
+	var ids []string
+	for _, t := range slices.Concat(open, closed) {
+		if t.List == n {
+			ids = append(ids, t.ID)
+		}
+	}
+	slices.Sort(ids)
+	if !slices.Equal(ids, asked) {
+		return RefuseAs(RefusedConflict, msgShareListChanged, n)
 	}
 	g, _ := to.Group()
 	// Its message is Make shared…'s, which the history tells the space's members (saysListCameTo).
@@ -1501,8 +1528,11 @@ func (wk *Wiki) shareList(user Asker, from, to Owner, n string) error {
 // inside the task lock, R5) once its task folder holds nothing, read
 // strictly under the task lock (ownerHolds); a list or task left, or one
 // that can't be read, keeps the file, said with what to do (sp: the made
-// space the pages went to).
-func (wk *Wiki) shareEnd(user Asker, space string, sp Space) error {
+// space the pages went to), and with why the lists' moves stopped (stop)
+// where that is a refusal, whose words are of user's own request; any
+// other stop is in the log. Nothing left after a stop (a commit that
+// failed after the last list's move): the file goes, and stop is said.
+func (wk *Wiki) shareEnd(user Asker, space string, sp Space, stop error) error {
 	wk.TaskFiles.Lock()
 	defer wk.TaskFiles.Unlock()
 	title := wk.PrivateSpaceTitle(user, space)
@@ -1513,12 +1543,20 @@ func (wk *Wiki) shareEnd(user Asker, space string, sp Space) error {
 		return RefuseAs(RefusedConflict, msgSpaceTasksUnreadable, title, string(unread))
 	case err != nil:
 		return err
-	case len(held.lists) > 0:
-		return RefuseAs(RefusedConflict, msgShareListsLeft, sp.Title, title, listsSaid(held, true), sp.Title, title)
-	case held.tasks > 0:
-		return RefuseAs(RefusedConflict, msgShareListsLeft, sp.Title, title, Counted(held.tasks, "task", "tasks"), sp.Title, title)
+	case held.any():
+		what := Counted(held.tasks, "task", "tasks")
+		if len(held.lists) > 0 {
+			what = listsSaid(held, true).String()
+		}
+		left := msgShareListsLeft.With(sp.Title, title, what, sp.Title, title)
+		if re, ok := RefusalOf(stop); ok {
+			left = msgShareStoppedWhy.With(left, re.Text())
+		} else if stop != nil {
+			Logf("Share… of %s stopped after its pages moved: %v", title, stop)
+		}
+		return RefuseSaid(RefusedConflict, left)
 	}
-	return wk.removePrivateSpaceFile(privateSpaceFile(user.Name, space))
+	return errors.Join(stop, wk.removePrivateSpaceFile(privateSpaceFile(user.Name, space)))
 }
 
 // shareSpace: the made space Share… of user's private space space would

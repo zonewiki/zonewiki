@@ -31,9 +31,13 @@ const (
 	// Share…'s task lists (shareTasks, shareAsk, shareEnd): a list folder
 	// its registry doesn't name (made by hand); the question (%s) with the
 	// lists that go along; what is left once the pages moved.
-	msgShareListFolder   message = "Nothing was shared: %s has a list folder %s that no list of it names. Move or delete the folder first."
-	msgShareListsGo      message = "%s The task lists %s of %s go along: %s, each with its comments and history."
-	msgShareListsLeft    message = "The pages are in %s, but %s still holds %s, yours alone as before: make each list shared with %s (a list's ⋯ menu), then remove %s on Spaces."
+	msgShareListFolder message = "Nothing was shared: %s has a list folder %s that no list of it names. Move or delete the folder first."
+	msgShareListsGo    message = "%s The task lists %s of %s go along: %s, each with its comments and history."
+	msgShareListsLeft  message = "The pages are in %s, but %s still holds %s, yours alone as before: make each list shared with %s (a list's ⋯ menu), then remove %s on Spaces."
+	// A list's move that stopped (%s: what is left) with why (%s), and a
+	// list whose tasks changed since the yes.
+	msgShareStoppedWhy   message = "%s Why it stopped: %s"
+	msgShareListChanged  message = "#%s has changed since you said yes"
 	msgSpaceNoEntries    message = "\"%s\" isn't an entry: a user's name, @group, everyone or admins, with :reads, :writes or :owns (everyone never owns)."
 	msgSpaceListedOwners message = "Only the owners of %s mark it listed."
 	msgSpaceListedMain   message = "The main space isn't listed: who is in it is what its member list says."
