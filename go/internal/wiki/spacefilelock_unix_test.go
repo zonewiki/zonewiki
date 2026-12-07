@@ -1,0 +1,64 @@
+//go:build unix
+
+package wiki
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"syscall"
+	"testing"
+	"time"
+
+	"zonewiki/internal/settingsfile"
+)
+
+// A made space's line in .zone/spaces.log is written while its file is
+// still locked, so two changes of one space log in the order they wrote:
+// spaces.log is a full pipe here, whose writer waits for it to be read,
+// and the lock is tried once the file is written.
+func TestAMadeSpacesLogLineIsWrittenUnderItsFilesLock(t *testing.T) {
+	wk := spacesWiki(t)
+	log := wk.StatePath(spacesLogName)
+	_ = os.Remove(log)
+	if err := syscall.Mkfifo(log, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	pipe, err := syscall.Open(log, syscall.O_RDWR|syscall.O_NONBLOCK, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer syscall.Close(pipe)
+	for { // filled, whatever a pipe holds here
+		if _, err := syscall.Write(pipe, make([]byte, 512)); err != nil {
+			break
+		}
+	}
+	done := make(chan error)
+	go func() {
+		done <- wk.editSpaceFile("alice", "dev", func(f *settingsfile.File, _ Space, _ *spaceLogLine) { f.Set("", "title", "Dev two") })
+	}()
+	for b, _ := os.ReadFile(wk.StatePath(spaceFilesDir, "dev")); !strings.Contains(string(b), "Dev two"); b, _ = os.ReadFile(wk.StatePath(spaceFilesDir, "dev")) {
+		time.Sleep(time.Millisecond)
+	}
+	time.Sleep(50 * time.Millisecond)
+	lock, err := os.OpenFile(filepath.Join(wk.StatePath(spaceFilesDir), ".dev.lock"), os.O_RDWR, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer lock.Close()
+	if err := syscall.Flock(int(lock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err == nil {
+		t.Error("the file's lock was let go before its log line")
+	}
+	for {
+		_, _ = syscall.Read(pipe, make([]byte, 1<<16))
+		select {
+		case err := <-done:
+			if err != nil {
+				t.Fatal(err)
+			}
+			return
+		case <-time.After(time.Millisecond):
+		}
+	}
+}

@@ -701,46 +701,51 @@ func (wk *Wiki) changeSpaceFile(by, name string, edit func(f *settingsfile.File,
 // edit left its text as it was. Not taken up: the caller's to do, or the
 // next look's.
 func (wk *Wiki) editSpaceFile(by, name string, edit func(f *settingsfile.File, was Space, line *spaceLogLine)) error {
-	line := spaceLogLine{At: wk.Now().UTC().Format("2006-01-02T15:04:05Z"), By: by, Space: name}
+	line := spaceLogLine{By: by, Space: name}
 	read := func(path string) Space { return readSpace(path, name) }
-	written, err := wk.writeSpaceFile(name, read, func(f *settingsfile.File, was Space) { edit(f, was, &line) })
-	if err != nil || !written {
-		return err
+	log := func() error { // under the lock, as the write: the lines in the order of the writes
+		line.At = wk.Now().UTC().Format("2006-01-02T15:04:05Z")
+		return wk.appendSpaceLog(line)
 	}
-	return wk.appendSpaceLog(line)
+	return wk.writeSpaceFile(name, read, func(f *settingsfile.File, was Space) { edit(f, was, &line) }, log)
 }
 
 // writeSpaceFile: edit made to the file of a space (file: a made space's
 // name, or ~<user>/<name> for a private space's) under its lock, onto the
 // file as it is (a missing or empty one empty, its Space then its name
 // alone), as read reads it; then the file written whole, unless edit left
-// its text as it was (written false). Refused: a file there that can't be
-// read, which is left as it is. The one writer of the spaces' files.
-func (wk *Wiki) writeSpaceFile(file string, read func(path string) Space, edit func(f *settingsfile.File, was Space)) (written bool, err error) {
+// its text as it was; and then after (nil: nothing), still under the
+// lock, so a made space's log lines follow its writes in order. Refused: a
+// file there that can't be read, which is left as it is. The one writer of
+// the spaces' files.
+func (wk *Wiki) writeSpaceFile(file string, read func(path string) Space, edit func(f *settingsfile.File, was Space), after func() error) error {
 	path, unlock, err := wk.lockSpaceFile(file)
 	if err != nil {
-		return false, err
+		return err
 	}
 	defer unlock()
 	f, was := settingsfile.Empty(), Space{Name: filepath.Base(file), Title: defaultTitle(filepath.Base(file))}
 	b, err := os.ReadFile(path)
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
-		return false, err
+		return err
 	}
 	if strings.TrimSpace(string(b)) != "" { // an empty one: as a missing one, written whole
 		if f, err = settingsfile.Parse(spaceFileName(file), string(b), spaceKeys); err != nil {
-			return false, Refuse(msgSpaceFileBroken, spaceFileName(file), err)
+			return Refuse(msgSpaceFileBroken, spaceFileName(file), err)
 		}
 		if was = read(path); was.Broken != "" {
-			return false, Refuse(msgSpaceFileBroken, spaceFileName(file), was.Broken)
+			return Refuse(msgSpaceFileBroken, spaceFileName(file), was.Broken)
 		}
 	}
 	before := f.Text()
 	edit(f, was)
 	if f.Text() == before {
-		return false, nil
+		return nil
 	}
-	return true, atomicfile.WriteOwnerOnly(path, f.Text())
+	if err := atomicfile.WriteOwnerOnly(path, f.Text()); err != nil || after == nil {
+		return err
+	}
+	return after()
 }
 
 // lockSpaceFile: the path of the space's file (a made space's name, or

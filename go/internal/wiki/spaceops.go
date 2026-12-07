@@ -1088,12 +1088,11 @@ func (wk *Wiki) setPrivateTitle(user, name, title string, write func(f *settings
 	}
 	defer wk.takeSpacesNow()
 	read := func(path string) Space { return readPrivateSpace(path, user, name) }
-	_, err := wk.writeSpaceFile(privateSpaceFile(user, name), read, func(f *settingsfile.File, _ Space) {
+	return wk.writeSpaceFile(privateSpaceFile(user, name), read, func(f *settingsfile.File, _ Space) {
 		if write(f) {
 			f.Set("", "title", title)
 		}
-	})
-	return err
+	}, nil)
 }
 
 // PrivateSpaceTitleOp gives user's private space name the title (its name
