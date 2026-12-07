@@ -161,7 +161,7 @@ const (
 	// private space made but the made space not removed.
 	msgMakePrivateListsGo         message = "%s Its task lists %s go along: %s, each with its comments and history. No one is assigned to them or follows them there."
 	msgMakePrivateListFolder      message = "Nothing was made private: %s has a list folder %s that no list of it names. Move or delete the folder first."
-	msgMakePrivateListsKept       message = "Nothing was made private: your Private still has the task lists of a private space %s you removed, kept in its folder. Make the space %s again under Make a space with Only me to bring them back; once they are renamed, moved or deleted, remove it again."
+	msgMakePrivateListsKept       message = "Nothing was made private: your Private still has the task lists of a private space %s you removed, kept in its folder. Make the space %s again under Make a space with Only me to bring them back, delete its lists with their tasks moved to another list, move its Inbox's tasks to one too, and remove it again."
 	msgMakePrivateListsLeft       message = "Its pages are in %s, but %s still holds %s, yours alone as before, so it isn't removed."
 	msgMakePrivateTasksUnreadable message = "Its pages are in %s, but %s can't be read, so what %s still holds isn't known, and it isn't removed. Fix it or bring it back from its history."
 	msgMakePrivateEmptyNotEnded   message = "Its pages and task lists are in your private space %s, but the space %s isn't removed: remove it on Spaces, where nothing is left in it."
