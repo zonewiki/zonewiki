@@ -296,3 +296,110 @@ func TestPinsOfASpacesGeneralAreRenamedAllOrNone(t *testing.T) {
 		t.Error("the mark is written")
 	}
 }
+
+// repinGeneralSetUp: dev and the main space with a general each, alice's
+// pin of general (the main space's), and no mark: what a start then reads.
+func repinGeneralSetUp(t *testing.T) (*Wiki, Owner) {
+	t.Helper()
+	wk := importOpWiki(t)
+	makeGeneral(t, wk, taskmodel.SpaceOwner("dev"))
+	makeGeneral(t, wk, taskmodel.SharedOwner)
+	mustList(t, wk, "alice", "mine", true)
+	own := taskmodel.UserOwner("alice")
+	reg := wk.TaskFiles.ReadLists(own)
+	reg.Pinned, reg.PinsSet = []string{"general"}, true
+	if _, err := wk.TaskFiles.WriteListsOf(own, reg); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(wk.spaceGeneralPinsPath()); err != nil && !os.IsNotExist(err) {
+		t.Fatal(err)
+	}
+	return wk, own
+}
+
+// The main space's registry unreadable or broken at a start: it isn't read
+// as a main space without general, so alice's pin of its general stays and
+// no mark is written; the start after it is mended does the check.
+func TestAPinOfGeneralStaysWhileTheMainRegistryCantBeRead(t *testing.T) {
+	t.Parallel()
+	for _, broken := range []string{"unreadable", "not json"} {
+		t.Run(broken, func(t *testing.T) {
+			t.Parallel()
+			wk, own := repinGeneralSetUp(t)
+			path := wk.TaskFiles.ListsPath(taskmodel.SharedOwner)
+			good, err := os.ReadFile(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if broken == "unreadable" {
+				unreadable(t, path)
+			} else if err := os.WriteFile(path, []byte("{not json"), 0o666); err != nil {
+				t.Fatal(err)
+			}
+			wk.SetUpTasks()
+			if got := wk.TaskFiles.ReadLists(own).Pinned; !slices.Equal(got, []string{"general"}) {
+				t.Errorf("alice's pins: %v", got)
+			}
+			if Exists(wk.spaceGeneralPinsPath()) {
+				t.Error("the mark is written")
+			}
+			if err := os.Chmod(path, 0o666); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(path, good, 0o666); err != nil {
+				t.Fatal(err)
+			}
+			wk.SetUpTasks()
+			if got := wk.TaskFiles.ReadLists(own).Pinned; !slices.Equal(got, []string{"general"}) {
+				t.Errorf("alice's pins once mended: %v", got)
+			}
+			if !Exists(wk.spaceGeneralPinsPath()) {
+				t.Error("no mark once mended")
+			}
+		})
+	}
+}
+
+// A space's registry that can't be read, with no main general: it isn't
+// read as a space without general (whose members' pins would stay general
+// for good), so nothing is renamed and no mark written; once mended, the
+// next start renames alice's pin to dev's.
+func TestASpacesBrokenRegistryLeavesThePinsForTheNextStart(t *testing.T) {
+	t.Parallel()
+	wk := importOpWiki(t)
+	dev := taskmodel.SpaceOwner("dev")
+	makeGeneral(t, wk, dev)
+	mustList(t, wk, "alice", "mine", true)
+	own := taskmodel.UserOwner("alice")
+	reg := wk.TaskFiles.ReadLists(own)
+	reg.Pinned, reg.PinsSet = []string{"general"}, true
+	if _, err := wk.TaskFiles.WriteListsOf(own, reg); err != nil {
+		t.Fatal(err)
+	}
+	path := wk.TaskFiles.ListsPath(dev)
+	good, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte("{not json"), 0o666); err != nil {
+		t.Fatal(err)
+	}
+	if err := wk.repinSpaceGenerals(); err == nil {
+		t.Error("no error for dev's registry")
+	}
+	if got := wk.TaskFiles.ReadLists(own).Pinned; !slices.Equal(got, []string{"general"}) {
+		t.Errorf("alice's pins: %v", got)
+	}
+	if Exists(wk.spaceGeneralPinsPath()) {
+		t.Error("the mark is written")
+	}
+	if err := os.WriteFile(path, good, 0o666); err != nil {
+		t.Fatal(err)
+	}
+	if err := wk.repinSpaceGenerals(); err != nil {
+		t.Fatal(err)
+	}
+	if got := wk.TaskFiles.ReadLists(own).Pinned; !slices.Equal(got, []string{"dev/general"}) {
+		t.Errorf("alice's pins once mended: %v", got)
+	}
+}

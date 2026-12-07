@@ -76,16 +76,17 @@ func (wk *Wiki) repinSpaceGenerals() error {
 	wk.TaskFiles.Lock()
 	defer wk.TaskFiles.Unlock()
 	spaceOf := map[string]Owner{} // a user's first space with a general
-	if wk.TaskFiles.ReadLists(taskmodel.SharedOwner).Find(GeneralListName) != nil {
+	mainHas, spaces, err := wk.spaceGeneralsStrict()
+	if err != nil {
+		return err
+	}
+	if mainHas {
 		// A list's name was one across the spaces: with the main space's
 		// general there, a pin of general names it.
 		return os.WriteFile(wk.spaceGeneralPinsPath(), nil, 0o666)
 	}
 	set := wk.Settings()
-	for _, o := range spaceListOwners(wk.madeSpacesOnDisk()) {
-		if o.Shared() || wk.TaskFiles.ReadLists(o).Find(GeneralListName) == nil {
-			continue
-		}
+	for _, o := range spaces {
 		list, ok := wk.OwnerPlace(o).membersIn(set)
 		for _, name := range SortedKeys(set.Users) {
 			// Asked as if signed in (signedIn): a disabled member's pin
@@ -129,6 +130,28 @@ func (wk *Wiki) repinSpaceGenerals() error {
 		return err
 	}
 	return os.WriteFile(wk.spaceGeneralPinsPath(), nil, 0o666)
+}
+
+// spaceGeneralsStrict: whether the main space has a general, and the made
+// spaces that have one (A–Z; none asked when the main space has one), for
+// repinSpaceGenerals; the registries read
+// strictly: one that can't be read is an error, not a place without
+// general (which would rename, or keep, pins for good), so that the
+// repair leaves all as they were for the next start.
+func (wk *Wiki) spaceGeneralsStrict() (mainHas bool, spaces []Owner, err error) {
+	for _, o := range spaceListOwners(wk.madeSpacesOnDisk()) { // the main space first
+		reg, readErr := wk.TaskFiles.ReadListsStrict(o)
+		switch {
+		case readErr != nil:
+			return false, nil, errors.New(wk.TaskFiles.ListsPath(o) + ": " + readErr.Error())
+		case reg.Find(GeneralListName) == nil:
+		case o.Shared():
+			return true, nil, nil // the spaces' are no matter then
+		default:
+			spaces = append(spaces, o)
+		}
+	}
+	return false, spaces, nil
 }
 
 // FileInGeneral: with users a shared task is always in a list. One in none
