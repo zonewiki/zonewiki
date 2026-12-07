@@ -1241,6 +1241,7 @@ Nothing is committed by an import: the history is the archive's, to the commit.
 `exportMain` in `go/transfer.go`.
 It clones the repository as a git client fetches it (`git clone --no-local`), not by copying its files, which Zonewiki packs and prunes while it runs (Packing the repository, below): so an export is whole whatever the server does meanwhile, and takes none of its locks.
 The clone has `core.symlinks=false`, so a link in the history is a file that names its target; its `origin`, which would name the folder the wiki was in, is removed.
+What git still keeps in `.zone/` (a `git add -f`, a wiki not started since its import) is taken out of the clone's files: the archive's `.zone/` is what the export writes.
 The settings file is copied in as it is; Zonewiki writes it whole, by a rename, so the copy is never half a file.
 The archive is written by Zonewiki itself (`internal/wikiarchive`), files and folders only, to a temporary file renamed into place.
 The clone is made in a folder beside the output (for stdout in the wiki's `.zone/`, which the container can write and git ignores; `--work` names another) and removed afterwards, also when the command is stopped.

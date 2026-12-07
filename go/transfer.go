@@ -238,7 +238,10 @@ func (r *exportRun) cloneWiki(wk *wiki.Wiki) error {
 		return fmt.Errorf("the copy of the repository couldn't be finished: %s", strings.TrimSpace(res.Stderr))
 	}
 	wiki.ExcludeState(r.clone)
-	return nil
+	// What git still keeps in .zone/ (a git add -f, a wiki not started since
+	// its import) is checked out, but isn't the wiki's: the archive's .zone/
+	// is what addSettings writes.
+	return os.RemoveAll(filepath.Join(r.clone, wiki.StateDirName))
 }
 
 // addSettings: the settings file into the clone, if the wiki has one, and

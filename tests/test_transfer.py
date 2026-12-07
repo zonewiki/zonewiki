@@ -189,6 +189,25 @@ class TestExport:
         assert not (dest / "link.md").is_symlink() and (dest / "link.md").read_text() == "/etc/hostname"
 
 
+    def test_what_git_keeps_in_zone_is_not_in_the_archive_as_the_wikis(self, source, out):
+        """What git still keeps in .zone/ (a git add -f, a wiki not started
+        since: its import) is checked out by the export's clone, but is not
+        the wiki's: a space's file there, a user's file, a settings file the
+        wiki doesn't have, would be the next import's as if they were."""
+        state = source / ".zone"
+        (state / "watch").mkdir(exist_ok=True)
+        kept = {"spaces/gone": "members = everyone:owns\n", "watch/bob.json": "{}\n"}
+        for name, text in kept.items():
+            (state / name).write_text(text)
+        git(source, "add", "-f", *(".zone/" + name for name in kept))
+        git(source, "commit", "-qm", "Kept")
+        for name in kept:
+            (state / name).unlink()
+        held = names(export(source, out))
+        for name in kept:
+            assert "wiki/.zone/" + name not in held, name
+        assert "wiki/.zone/spaces/main" in held
+
 class TestImport:
     def test_the_wiki_moves_with_its_history_and_its_users(self, source, out, monkeypatch, tmp_path_factory):
         archive = export(source, out)
