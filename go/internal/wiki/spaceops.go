@@ -2008,24 +2008,28 @@ func (wk *Wiki) moveIntoPrivate(user Asker, mk makePrivate) error {
 
 // makePrivateTasks: what the task folder of the space sp holds, for Make
 // private to carry into user's private space of its name, as
-// carriedTasksLocked reads it, under the task lock; a list of a name the
-// private space's folder keeps already (a removed private space's lists
-// stay) refuses it too, as does that folder's registry that can't be read.
+// carriedTasksLocked reads it, under the task lock. That private space's
+// folder, whose file isn't there (makePrivateRefused), must hold nothing
+// (ownerHolds): a removed private space's lists and tasks stay there,
+// which a list's move would fail on or merge with after the pages moved;
+// what can't be read there refuses it too, naming it.
 func (wk *Wiki) makePrivateTasks(user Asker, sp Space) (carriedTasks, error) {
 	to := taskmodel.PrivateSpaceOwner(user.Name, sp.Name)
 	wk.TaskFiles.Lock()
 	defer wk.TaskFiles.Unlock()
-	kept, err := strictRegistry(wk.TaskFiles.ListsPath(to), path.Join(PrivateSpaceFolder(user.Name, sp.Name), taskfiles.DirName))
+	held, err := wk.ownerHolds(to)
 	var unread unreadableTasks
-	if errors.As(err, &unread) {
+	switch {
+	case errors.As(err, &unread):
 		return carriedTasks{}, RefuseAs(RefusedConflict, msgSpaceTasksUnreadable, sp.Title, string(unread))
+	case err != nil:
+		return carriedTasks{}, err
+	case held.any():
+		return carriedTasks{}, RefuseAs(RefusedExists, msgMakePrivateListsKept, sp.Name, sp.Name)
 	}
 	refuse := func(l string, named bool) error {
-		switch {
-		case !named:
+		if !named {
 			return RefuseAs(RefusedConflict, msgMakePrivateListFolder, sp.Title, l)
-		case kept.Find(l) != nil:
-			return RefuseAs(RefusedExists, msgMakePrivateListKept, sp.Title, l, sp.Name)
 		}
 		return nil
 	}

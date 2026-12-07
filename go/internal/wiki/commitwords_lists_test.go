@@ -132,6 +132,7 @@ func TestEveryListSlotFollowsTheMark(t *testing.T) {
 // not a suffix after them, another list, another place or another verb.
 func TestSaysListCameToReadsTheSubjectsAsBefore(t *testing.T) {
 	dev, shared, alice := taskmodel.SpaceOwner("dev"), taskmodel.SharedOwner, taskmodel.UserOwner("alice")
+	shed := taskmodel.PrivateSpaceOwner("alice", "shed")
 	for _, c := range []struct {
 		msg   string
 		owner Owner
@@ -140,6 +141,10 @@ func TestSaysListCameToReadsTheSubjectsAsBefore(t *testing.T) {
 		{"Move list #board to the space dev", dev, true},
 		{"Move list #board to the main space", shared, true},
 		{"Move list #board to the main space", alice, true},
+		{"Move list #board to the private space shed", shed, true}, // Make private
+		{"Move list #board to the main space", shed, false},
+		{"Move list #board to the private space shed", alice, false},
+		{"Move list #board to the private space garden", shed, false},
 		{"Share list #board with the group dev", dev, true},
 		{"Share list #board", shared, true},
 		{"Share list #board", alice, false},
@@ -154,6 +159,10 @@ func TestSaysListCameToReadsTheSubjectsAsBefore(t *testing.T) {
 		if got := saysListCameTo(c.msg, "board", c.owner); got != c.want {
 			t.Errorf("saysListCameTo(%q, board, %q) = %v, want %v", c.msg, c.owner, got, c.want)
 		}
+	}
+	// Make private's list moves (carryList) say the private space by its name.
+	if got := listMovedTo.Say("board", placeWords(shed).String()); got != "Move list #board to the private space shed" {
+		t.Errorf("a move into a private space says %q", got)
 	}
 	for msg, want := range map[string]bool{
 		"Create list #board":                 true,

@@ -77,13 +77,15 @@ const (
 )
 
 // Giving a shared list to another place (SetListPlaceOp); the place in
-// words (placeWords): a made space's, the main space's (msgSpaceMain).
+// words (placeWords): a made space's, a private space's (Make private's
+// list moves), the main space's (msgSpaceMain).
 const (
-	msgListPlacePrivate   message = "#%s is private, yours alone: Make shared… gives it to the main space or to another space"
-	msgListPlaceUnchanged message = "#%s is %s's already"
-	msgListPlaceGeneral   message = "#general stays in its place: move its tasks to another list instead"
-	msgListPlaceTaken     message = "There is a list #%s in %s already. To make the two one, delete this one and move its tasks there."
-	msgListPlaceGroup     message = "the space %s"
+	msgListPlacePrivate      message = "#%s is private, yours alone: Make shared… gives it to the main space or to another space"
+	msgListPlaceUnchanged    message = "#%s is %s's already"
+	msgListPlaceGeneral      message = "#general stays in its place: move its tasks to another list instead"
+	msgListPlaceTaken        message = "There is a list #%s in %s already. To make the two one, delete this one and move its tasks there."
+	msgListPlaceGroup        message = "the space %s"
+	msgListPlacePrivateSpace message = "the private space %s"
 )
 
 // Following a list (FollowListOp).

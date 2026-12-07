@@ -48,6 +48,18 @@ func shedWithLists(t *testing.T) *Wiki {
 	return wk
 }
 
+// makePrivateLeftover: a file name in dir (made with its parents), as a
+// removed private space may have left in its task folder.
+func makePrivateLeftover(t *testing.T, dir, name string) {
+	t.Helper()
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, name), []byte("left\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // shedTasks: the tasks of owner by id, open and closed.
 func shedTasks(t *testing.T, wk *Wiki, owner Owner) map[string]*Task {
 	t.Helper()
@@ -167,17 +179,47 @@ func TestMakePrivateRefusesWhatWouldStopAListsMove(t *testing.T) {
 				t.Fatal(err)
 			}
 		},
+		// What a private space of the name she removed left in its folder,
+		// which a list's move would fail on or merge with after the pages moved.
+		"her removed space's tasks.json unreadable": func(t *testing.T, wk *Wiki) {
+			p := wk.TaskFiles.OpenPath(shedPrivate) // written past the store, which would take its parse for it
+			makePrivateLeftover(t, filepath.Dir(p), filepath.Base(p))
+			unreadable(t, p)
+		},
+		"her removed space's file lists/todo": func(t *testing.T, wk *Wiki) {
+			makePrivateLeftover(t, filepath.Join(wk.TaskFiles.Dir(shedPrivate), "lists"), "todo")
+		},
+		"her removed space's folder lists/todo": func(t *testing.T, wk *Wiki) {
+			makePrivateLeftover(t, filepath.Join(wk.TaskFiles.Dir(shedPrivate), "lists", "todo"), "note.md")
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			wk := shedWithLists(t)
 			alice := AsUser("alice")
 			yes := wk.MakePrivateYes(alice, "shed")
 			spoil(t, wk)
+			registries := func() string { // "" for one that can't be read
+				made, _ := os.ReadFile(wk.TaskFiles.ListsPath(shedOwner))
+				kept, _ := os.ReadFile(wk.TaskFiles.ListsPath(shedPrivate))
+				return string(made) + "\n" + string(kept)
+			}
+			head, before := headOf(t, wk), registries()
 			wk.PagesMu.Lock()
 			err := wk.MakePrivateOp(alice, "shed", yes)
 			wk.PagesMu.Unlock()
 			if err == nil || errors.As(err, new(*AskError)) || wk.MakePrivateYes(alice, "shed") != "" {
 				t.Fatalf("made private: %v", err)
+			}
+			if headOf(t, wk) != head || registries() != before {
+				t.Error("a commit was made or a registry changed")
+			}
+			if want := "Only me"; strings.HasPrefix(name, "her removed") || name == "a kept list of the name" {
+				if strings.Contains(name, "unreadable") || strings.Contains(name, "file lists/todo") {
+					want = "spaces/~/alice/shed/_tasks/"
+				}
+				if !strings.Contains(err.Error(), want) {
+					t.Errorf("the refusal doesn't say %q: %v", want, err)
+				}
 			}
 			if strings.Contains(name, "unreadable") && !strings.Contains(err.Error(), "/_tasks") {
 				t.Errorf("the refusal names no file: %v", err)

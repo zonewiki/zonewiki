@@ -1634,11 +1634,15 @@ func (wk *Wiki) PinOrderOp(user Asker, refs []string) error {
 	return wk.CommitLists(user, pinsReordered.Say(), path)
 }
 
-// placeWords: a list's place as a commit or a message says it: "everyone",
-// "the group dev".
+// placeWords: a list's place as a commit or a message says it: "the main
+// space", "the space dev", "the private space shed" (by its name, as the
+// commits that make one say it).
 func placeWords(owner Owner) said {
 	if g, ok := owner.Group(); ok {
 		return msgListPlaceGroup.With(g)
+	}
+	if s, ok := owner.Space(); ok {
+		return msgListPlacePrivateSpace.With(s)
 	}
 	return msgSpaceMain.With()
 }

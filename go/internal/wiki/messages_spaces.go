@@ -155,13 +155,13 @@ const (
 	msgMakePrivateNoFile      message = "Its pages are in %s and the space is removed, but the private space isn't made: make it with Only me and the name %s"
 	// Its task lists (makePrivateTasks, endMadePrivate): the question (%s)
 	// with the lists that go along; a list folder its registry doesn't
-	// name (Share…'s words beside: msgShareListFolder); a list of the name
-	// a removed private space keeps; what is left once the pages moved
+	// name (Share…'s words beside: msgShareListFolder); what a removed
+	// private space of the name keeps in its folder; what is left once the pages moved
 	// (with msgStoppedWhy); a task folder that can't be read then; the
 	// private space made but the made space not removed.
 	msgMakePrivateListsGo         message = "%s Its task lists %s go along: %s, each with its comments and history. No one is assigned to them or follows them there."
 	msgMakePrivateListFolder      message = "Nothing was made private: %s has a list folder %s that no list of it names. Move or delete the folder first."
-	msgMakePrivateListKept        message = "Nothing was made private: %s has a task list #%s, and so had the private space %s you removed, whose lists are kept in its folder. Rename the space's list first (a list's ⋯ menu)."
+	msgMakePrivateListsKept       message = "Nothing was made private: your Private still has the task lists of a private space %s you removed, kept in its folder. Make the space %s again under Make a space with Only me to bring them back; once they are renamed, moved or deleted, remove it again."
 	msgMakePrivateListsLeft       message = "Its pages are in %s, but %s still holds %s, yours alone as before, so it isn't removed."
 	msgMakePrivateTasksUnreadable message = "Its pages are in %s, but %s can't be read, so what %s still holds isn't known, and it isn't removed. Fix it or bring it back from its history."
 	msgMakePrivateEmptyNotEnded   message = "Its pages and task lists are in your private space %s, but the space %s isn't removed: remove it on Spaces, where nothing is left in it."
