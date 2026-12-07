@@ -142,7 +142,7 @@ def test_who_is_outside_the_main_space_gets_no_crumb_of_it(client, git_wiki_dir,
     (wiki / layout.member_list("cakes")).write_text("members = bob:owns\n")
     write_page(wiki, layout.space("cakes", "sponge"), "# Sponge\n")
     M.sign_in(client, "bob")
-    for url in (f"/page/{layout.space('cakes', 'sponge')}", "/edit/not-made-yet", "/page/_deleted"):
+    for url in (f"/page/{layout.space('cakes', 'sponge')}", "/edit/not-made-yet", "/page/_deleted", "/page/wiki-guide"):
         body = client.get(url, headers=HOST).get_data(as_text=True)
         row = G.crumbs(body) if '<div class="breadcrumb"' in body else ""   # not made yet: no editor, no row
         assert "main space" not in row.lower() and "Handbook" not in row, (url, row)
