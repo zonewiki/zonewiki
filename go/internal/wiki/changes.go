@@ -255,7 +255,42 @@ func (wk *Wiki) WikiChanges(user Asker, of ChangesOf, limit int) ([]LogEntry, er
 // changesSeen: WikiChanges, of the reader of past.
 func (wk *Wiki) changesSeen(past *pastSeer, of ChangesOf, limit int) ([]LogEntry, error) {
 	user := past.user
-	shown := func(sha, path string) bool {
+	shown := wk.changesShown(past, of)
+	see, keep := shown, changesKept(past, of, shown)
+	var paths []string
+	if of.Under != "" {
+		paths = []string{of.Under + "/"}
+	}
+	if of.Watched {
+		// Git is asked for the watched pages and folders alone, and of a
+		// watched folder only its pages are listed (not its tasks' files).
+		w := wk.WatchesOf(user.Name)
+		if paths = w.pathspecs(of.Under); len(paths) == 0 || !wk.MayWatch(user) {
+			return nil, nil
+		}
+		see = watchedSee(w, shown)
+	}
+	entries, err := wk.GitLogAll(of.Since, paths, limit, see, keep)
+	if err != nil {
+		return nil, err
+	}
+	splits, asks := changesSplits(past, entries, of.Watched)
+	rn := wk.renamesOf(asks)
+	for i := range entries {
+		e := &entries[i]
+		hidden := changeHiddenPaths(past, e)
+		if !ownStateCommit(*e) {
+			e.Msg = wk.commitSaid(user, e.Sha, e.Msg, &e.CommitMark, splits[i], hidden, rn)
+		}
+	}
+	return entries, nil
+}
+
+// changesShown: whether changesSeen shows the reader of past the file at
+// path in the commit sha, as of filters it (in sharing mode no page of a
+// page that isn't shared).
+func (wk *Wiki) changesShown(past *pastSeer, of ChangesOf) func(sha, path string) bool {
+	return func(sha, path string) bool {
 		if !past.at(path, sha) {
 			return false
 		}
@@ -271,30 +306,22 @@ func (wk *Wiki) changesSeen(past *pastSeer, of ChangesOf, limit int) ([]LogEntry
 		}
 		return !wk.IsNoshare(slug)
 	}
-	see, keep := shown, changesKept(past, of, shown)
-	var paths []string
-	if of.Under != "" {
-		paths = []string{of.Under + "/"}
-	}
-	if of.Watched {
-		// Git is asked for the watched pages and folders alone, and of a
-		// watched folder only its pages are listed (not its tasks' files).
-		w := wk.WatchesOf(user.Name)
-		if paths = w.pathspecs(of.Under); len(paths) == 0 || !wk.MayWatch(user) {
-			return nil, nil
+}
+
+// watchedSee: of the files shown, the watched pages (w) alone.
+func watchedSee(w Watched, shown func(sha, path string) bool) func(sha, path string) bool {
+	return func(sha, path string) bool {
+		slug, isPage := strings.CutSuffix(path, ".md")
+		if _, ok := w.Covers(slug); !isPage || !ok {
+			return false
 		}
-		see = func(sha, path string) bool {
-			slug, isPage := strings.CutSuffix(path, ".md")
-			if _, ok := w.Covers(slug); !isPage || !ok {
-				return false
-			}
-			return shown(sha, path)
-		}
+		return shown(sha, path)
 	}
-	entries, err := wk.GitLogAll(of.Since, paths, limit, see, keep)
-	if err != nil {
-		return nil, err
-	}
+}
+
+// changesSplits: each listed commit's files split by what the reader of
+// past sees, and the commits whose renames are asked (asksRenames).
+func changesSplits(past *pastSeer, entries []LogEntry, watched bool) ([]commitSplit, []string) {
 	splits := make([]commitSplit, len(entries))
 	var asks []string
 	for i, e := range entries {
@@ -305,7 +332,7 @@ func (wk *Wiki) changesSeen(past *pastSeer, of ChangesOf, limit int) ([]LogEntry
 		for _, f := range e.Files {
 			known[f] = true
 		}
-		if !of.Watched {
+		if !watched {
 			for _, c := range e.hidden {
 				known[c.Path] = false
 			}
@@ -314,28 +341,27 @@ func (wk *Wiki) changesSeen(past *pastSeer, of ChangesOf, limit int) ([]LogEntry
 			asks = append(asks, e.Sha)
 		}
 	}
-	rn := wk.renamesOf(asks)
-	for i := range entries {
-		e := &entries[i]
-		var hidden []string
-		for _, c := range e.hidden {
-			hidden = append(hidden, c.Path)
-		}
-		// Only in a message that names a user's or a group's folder, a
-		// task's file or a list does HideNames look at the files: of any
-		// other the files outside aren't asked about.
-		if mayNameHidden(e.Msg) {
-			for _, c := range e.Outside {
-				if !past.at(c.Path, e.Sha) {
-					hidden = append(hidden, c.Path)
-				}
+	return splits, asks
+}
+
+// changeHiddenPaths: the paths of the commit e its reader doesn't see, of
+// those outside the filter's too where its message may name them.
+func changeHiddenPaths(past *pastSeer, e *LogEntry) []string {
+	var hidden []string
+	for _, c := range e.hidden {
+		hidden = append(hidden, c.Path)
+	}
+	// Only in a message that names a user's or a group's folder, a
+	// task's file or a list does HideNames look at the files: of any
+	// other the files outside aren't asked about.
+	if mayNameHidden(e.Msg) {
+		for _, c := range e.Outside {
+			if !past.at(c.Path, e.Sha) {
+				hidden = append(hidden, c.Path)
 			}
 		}
-		if !ownStateCommit(*e) {
-			e.Msg = wk.commitSaid(user, e.Sha, e.Msg, &e.CommitMark, splits[i], hidden, rn)
-		}
 	}
-	return entries, nil
+	return hidden
 }
 
 // changesKept: whether changesSeen lists a commit (GitLogAll's keep) to

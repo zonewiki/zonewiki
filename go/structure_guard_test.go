@@ -533,7 +533,6 @@ var complexFuncs = map[string]int{
 	"internal/wiki/access.go hideCommitNames":                       23,
 	"internal/wiki/access.go listChangeHidden":                      21,
 	"internal/wiki/changes.go UndoOffers":                           18,
-	"internal/wiki/changes.go changesSeen":                          29,
 	"internal/wiki/changes.go undoneTogether":                       20,
 	"internal/wiki/config.go LoadWiki":                              16,
 	"internal/wiki/configfile.go fileGroups":                        16,
