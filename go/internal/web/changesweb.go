@@ -44,17 +44,7 @@ func (sv *Server) changesView(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	q := r.URL.Query()
-	of := wiki.ChangesOf{Under: wiki.CleanFolder(q.Get("under")), By: strings.TrimSpace(q.Get("user")),
-		Via: wiki.OnOneLine(q.Get("via"), wiki.ClientNameMost), Assistant: q.Get("assistant") != "", Outside: q.Get("outside") != "",
-		Sharing: rq.Sharing}
-	if since := strings.TrimSpace(q.Get("since")); dayRE.MatchString(since) {
-		of.Since = since
-	}
-	of.Watched = q.Get("watched") != "" && sv.wk.MayWatch(rq.User)
-	users := sv.wk.UserNames()
-	if !slices.Contains(users, of.By) {
-		of.By = "" // no user's name: all of them (and a wiki without users has none)
-	}
+	of, users := sv.changesOfQuery(rq, q)
 	limit := changesLimit(q.Get("n"))
 	entries, err := sv.wk.WikiChanges(rq.User, of, limit)
 	if err != nil {
@@ -76,38 +66,70 @@ func (sv *Server) changesView(w http.ResponseWriter, r *http.Request) {
 	v := &changesPageView{Of: of, Users: users, Vias: sv.changesVias(rq.User, of, entries),
 		Days:           sv.changeDays(entries, sv.wk.Now(), sv.wk.UndoOffers(rq.User, entries, ct), ct, fresh),
 		Back:           changesURL(of, shown),
-		Filtered:       of.Since != "" || of.Under != "" || of.By != "" || of.Via != "" || of.Assistant || of.Outside || of.Watched,
+		Filtered:       changesFiltered(of),
 		Watches:        watches,
 		BreadcrumbHTML: sv.breadcrumb(rq, []wiki.Crumb{{Label: "Changes", Href: ""}}, "", false, "", "")}
 	if watches {
-		v.News = rq.WatchCount(sv.wk)
-		if of.Watched {
-			v.Watching = sv.wk.WatchedItems(rq.User)
-		}
-		if of.Under != "" && sv.wk.SafePath(of.Under+"/page") != "" {
-			_, v.FolderWatched = sv.wk.WatchesOf(rq.User.Name).Watch[wiki.FolderKey(of.Under)]
-			v.WatchFolder = of.Under
-		}
+		sv.changesWatchView(rq, of, v)
 	}
-	// Back from Undo: what it did, or why not, said again from the
-	// commits the address names (undoChangesRoute), never from its words.
-	// What it did only while the undo is the reader's own and the newest
-	// change shown: the sentence sends them to the top row's Undo, which
-	// of an older undo, or someone else's, takes back another change.
 	if !rq.Sharing {
-		if sha := q.Get("undone"); sha != "" && len(entries) > 0 && sv.undoneOnTop(rq, entries[0], sha) {
-			v.Undone = sv.wk.UndoneSaid(rq.User, sha)
-		}
-		if shas := q["undo_refused"]; len(shas) > 0 {
-			if rf, refused := wiki.RefusalOf(sv.wk.CheckUndo(rq.User, shas)); refused && rf.Kind != wiki.RefusedNotFound && rf.Kind != wiki.RefusedReadOnly {
-				v.UndoError = rf.Text()
-			}
-		}
+		sv.undoBack(rq, q, entries, v)
 	}
 	if len(entries) == limit && limit < changesMost {
 		v.More = changesURL(of, min(2*limit, changesMost))
 	}
 	sv.page(w, rq, http.StatusOK, "history/changes.html", "Changes", shell{}, v)
+}
+
+// changesOfQuery: the filters of /changes its query q asks for, and the
+// wiki's users' names.
+func (sv *Server) changesOfQuery(rq *wiki.Req, q url.Values) (wiki.ChangesOf, []string) {
+	of := wiki.ChangesOf{Under: wiki.CleanFolder(q.Get("under")), By: strings.TrimSpace(q.Get("user")),
+		Via: wiki.OnOneLine(q.Get("via"), wiki.ClientNameMost), Assistant: q.Get("assistant") != "", Outside: q.Get("outside") != "",
+		Sharing: rq.Sharing}
+	if since := strings.TrimSpace(q.Get("since")); dayRE.MatchString(since) {
+		of.Since = since
+	}
+	of.Watched = q.Get("watched") != "" && sv.wk.MayWatch(rq.User)
+	users := sv.wk.UserNames()
+	if !slices.Contains(users, of.By) {
+		of.By = "" // no user's name: all of them (and a wiki without users has none)
+	}
+	return of, users
+}
+
+// changesFiltered: of filters the changes by anything.
+func changesFiltered(of wiki.ChangesOf) bool {
+	return of.Since != "" || of.Under != "" || of.By != "" || of.Via != "" || of.Assistant || of.Outside || of.Watched
+}
+
+// changesWatchView: what Changes shows of the reader's watches: the news,
+// what they watch, and Watch of the folder shown.
+func (sv *Server) changesWatchView(rq *wiki.Req, of wiki.ChangesOf, v *changesPageView) {
+	v.News = rq.WatchCount(sv.wk)
+	if of.Watched {
+		v.Watching = sv.wk.WatchedItems(rq.User)
+	}
+	if of.Under != "" && sv.wk.SafePath(of.Under+"/page") != "" {
+		_, v.FolderWatched = sv.wk.WatchesOf(rq.User.Name).Watch[wiki.FolderKey(of.Under)]
+		v.WatchFolder = of.Under
+	}
+}
+
+// undoBack: Changes back from Undo: what it did, or why not, said again
+// from the commits the address names (undoChangesRoute), never from its
+// words. What it did only while the undo is the reader's own and the
+// newest change shown: the sentence sends them to the top row's Undo,
+// which of an older undo, or someone else's, takes back another change.
+func (sv *Server) undoBack(rq *wiki.Req, q url.Values, entries []wiki.LogEntry, v *changesPageView) {
+	if sha := q.Get("undone"); sha != "" && len(entries) > 0 && sv.undoneOnTop(rq, entries[0], sha) {
+		v.Undone = sv.wk.UndoneSaid(rq.User, sha)
+	}
+	if shas := q["undo_refused"]; len(shas) > 0 {
+		if rf, refused := wiki.RefusalOf(sv.wk.CheckUndo(rq.User, shas)); refused && rf.Kind != wiki.RefusedNotFound && rf.Kind != wiki.RefusedReadOnly {
+			v.UndoError = rf.Text()
+		}
+	}
 }
 
 // undoneOnTop: the commit sha names is top, the newest change Changes

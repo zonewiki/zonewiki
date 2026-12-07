@@ -495,7 +495,6 @@ var complexFuncs = map[string]int{
 	"internal/textsearch/search.go stem":                            17,
 	"internal/tokenizer/tokenizer.go Load":                          21,
 	"internal/tokenizer/tokenizer.go Tokenizer.bpe":                 18,
-	"internal/web/changesweb.go Server.changesView":                 29,
 	"internal/web/help.go Server.ManualMain":                        19,
 	"internal/web/help.go docLinks":                                 16,
 	"internal/web/importsweb.go Server.importUpload":                18,
