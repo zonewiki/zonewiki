@@ -7,6 +7,7 @@ package web
 import (
 	"bytes"
 	"compress/gzip"
+	"errors"
 	"io"
 	"io/fs"
 	"mime"
@@ -23,15 +24,21 @@ import (
 // outside the folder. The vendored libraries (public/vendor/) change only
 // with an update of Zonewiki, so the browser keeps them a day without asking;
 // their scripts and styles go gzipped to a browser that takes it (Mermaid:
-// 5.5 MB, 1.5 MB gzipped).
+// 5.5 MB, 1.5 MB gzipped). A build may keep a bundle only gzipped (name.gz,
+// served by servePacked), which keeps the binary small; that copy isn't
+// served by its own name.
 func servePublic(w http.ResponseWriter, r *http.Request) {
 	name := r.PathValue("path")
 	files := wiki.PublicFiles()
 	if strings.HasPrefix(name, "vendor/") {
 		w.Header().Set("Cache-Control", "public, max-age=86400")
-		if ext := filepath.Ext(name); ext == ".js" || ext == ".css" {
+		switch filepath.Ext(name) {
+		case ".gz":
+			http.NotFound(w, r)
+			return
+		case ".js", ".css":
 			w.Header().Set("Vary", "Accept-Encoding")
-			if acceptsGzip(r) && serveGzipped(w, r, files, name) {
+			if servePacked(w, r, files, name) || acceptsGzip(r) && serveGzipped(w, r, files, name) {
 				return
 			}
 		}
@@ -96,6 +103,52 @@ func serveGzipped(w http.ResponseWriter, r *http.Request, files fs.FS, name stri
 	w.Header().Set("Content-Encoding", "gzip")
 	http.ServeContent(w, r, name, e.mtime, bytes.NewReader(e.data))
 	return true
+}
+
+// servePacked serves name from its gzipped copy name.gz when files hold
+// only that: as stored to a browser that takes gzip, else unpacked (a copy
+// that doesn't unpack: 500); false when there is no such copy (or name
+// itself is there), for the caller to serve name.
+func servePacked(w http.ResponseWriter, r *http.Request, files fs.FS, name string) bool {
+	if !validName(name) {
+		return false
+	}
+	if _, err := fs.Stat(files, name); !errors.Is(err, fs.ErrNotExist) {
+		return false
+	}
+	f, err := files.Open(name + ".gz")
+	if err != nil {
+		return false
+	}
+	defer f.Close()
+	st, err := f.Stat()
+	if err != nil || st.IsDir() {
+		return false
+	}
+	packed, err := io.ReadAll(f)
+	if err != nil {
+		http.Error(w, "unreadable", http.StatusInternalServerError)
+		return true
+	}
+	w.Header().Set("Content-Type", mime.TypeByExtension(filepath.Ext(name)))
+	content := packed
+	if acceptsGzip(r) {
+		w.Header().Set("Content-Encoding", "gzip")
+	} else if content, err = gunzip(packed); err != nil {
+		http.Error(w, "unreadable", http.StatusInternalServerError)
+		return true
+	}
+	http.ServeContent(w, r, name, wiki.ModTime(st), bytes.NewReader(content))
+	return true
+}
+
+// gunzip: packed unpacked; an error for one cut short or damaged.
+func gunzip(packed []byte) ([]byte, error) {
+	zr, err := gzip.NewReader(bytes.NewReader(packed))
+	if err != nil {
+		return nil, err
+	}
+	return io.ReadAll(zr)
 }
 
 // validName: name (slash-separated) is a path inside a folder: false for

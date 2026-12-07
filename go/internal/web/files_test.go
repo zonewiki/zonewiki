@@ -235,3 +235,62 @@ func TestTheBuiltInDocs(t *testing.T) {
 		t.Errorf("zone_help's topics: %v", topics)
 	}
 }
+
+// A vendored bundle kept only packed (name.gz, to keep the binary small)
+// goes as stored to a browser that takes gzip, and unpacked to one that
+// doesn't, with HEAD and ranges as for any file; a broken one is no 200,
+// and the packed copy isn't served by its own name.
+func TestServesAPackedVendorBundle(t *testing.T) {
+	wk := wikitest.New(t, nil)
+	srv := httptest.NewServer(web(wk).NewHandler())
+	defer srv.Close()
+	dir := t.TempDir()
+	os.MkdirAll(filepath.Join(dir, "vendor", "lib"), 0o777)
+	plain := []byte(strings.Repeat("console.log('packed');\n", 100))
+	var packed bytes.Buffer
+	zw, _ := gzip.NewWriterLevel(&packed, gzip.BestCompression)
+	zw.Write(plain)
+	zw.Close()
+	os.WriteFile(filepath.Join(dir, "vendor", "lib", "x.js.gz"), packed.Bytes(), 0o666)
+	os.WriteFile(filepath.Join(dir, "vendor", "lib", "bad.js.gz"), packed.Bytes()[:packed.Len()/2], 0o666)
+	oldPublic := wiki.PublicDir
+	wiki.PublicDir = dir
+	t.Cleanup(func() { wiki.PublicDir = oldPublic })
+
+	const path = "/public/vendor/lib/x.js"
+	resp, body := fetch(t, srv, path, "Accept-Encoding", "gzip")
+	if resp.StatusCode != 200 || !bytes.Equal(body, packed.Bytes()) || resp.Header.Get("Content-Encoding") != "gzip" ||
+		resp.Header.Get("Content-Type") != "text/javascript; charset=utf-8" || resp.Header.Get("Vary") != "Accept-Encoding" ||
+		resp.Header.Get("Cache-Control") != "public, max-age=86400" {
+		t.Errorf("gzip: %d, %d bytes, %v", resp.StatusCode, len(body), resp.Header)
+	}
+	resp, body = fetch(t, srv, path)
+	if resp.StatusCode != 200 || !bytes.Equal(body, plain) || resp.Header.Get("Content-Encoding") != "" ||
+		resp.Header.Get("Content-Type") != "text/javascript; charset=utf-8" || resp.Header.Get("Vary") != "Accept-Encoding" {
+		t.Errorf("plain: %d, %d bytes, %v", resp.StatusCode, len(body), resp.Header)
+	}
+	if resp, body := fetch(t, srv, path, "Range", "bytes=0-6"); resp.StatusCode != http.StatusPartialContent || string(body) != "console" {
+		t.Errorf("range: %d %q", resp.StatusCode, body)
+	}
+	if resp, _ := fetch(t, srv, path, "If-Modified-Since", resp.Header.Get("Last-Modified")); resp.StatusCode != http.StatusNotModified {
+		t.Errorf("again: %d, not 304", resp.StatusCode)
+	}
+	req, _ := http.NewRequest("HEAD", srv.URL+path, nil)
+	req.Host = "localhost:5000"
+	head, err := (&http.Client{Transport: &http.Transport{DisableCompression: true}}).Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	head.Body.Close()
+	if head.StatusCode != 200 || head.ContentLength != int64(len(plain)) {
+		t.Errorf("HEAD: %d, %d bytes", head.StatusCode, head.ContentLength)
+	}
+	if resp, body := fetch(t, srv, "/public/vendor/lib/bad.js"); resp.StatusCode == 200 {
+		t.Errorf("broken: 200, %d bytes", len(body))
+	}
+	for _, p := range []string{path + ".gz", "/public/vendor/lib/nope.js", "/public/vendor/lib/x.css"} {
+		if resp, _ := fetch(t, srv, p, "Accept-Encoding", "gzip"); resp.StatusCode != http.StatusNotFound {
+			t.Errorf("%s: %d, not 404", p, resp.StatusCode)
+		}
+	}
+}
