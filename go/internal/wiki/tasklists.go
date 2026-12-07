@@ -1134,7 +1134,9 @@ func rewriteListRefs(text string, home Owner, rename func(ref string, home Owner
 // moveListTasks puts the tasks of the list from (of those tasks holds)
 // into to (nil: no list, which for a private list's tasks is their user's
 // Inbox: they stay private); a task that leaves a private list for a shared
-// one is shared, and its history says so and gives it to user (sharedBy).
+// one is shared, and its history says so and gives it to user (sharedBy);
+// one that leaves a shared list for a private one (Make private) is no
+// one's to do or follow any more.
 // The open ones that change their space go on top of its order there, in
 // their order (PutOnTop), the closed ones leave their old space's order
 // (LeftItsSpace). Returns how many moved.
@@ -1155,8 +1157,11 @@ func (wk *Wiki) moveListTasks(user Asker, tasks []*Task, from ListInfo, to *List
 			t.List, owner = to.Name, to.Owner
 		}
 		if t.Owner != owner {
-			if t.Owner.Personal() && !owner.Personal() {
+			switch {
+			case t.Owner.Personal() && !owner.Personal():
 				wk.sharedBy(t, user.Name, true)
+			case !t.Owner.Personal() && owner.Personal(): // a made space's made private
+				t.Assignee, t.Followers = "", nil
 			}
 			t.Owner = owner
 			if t.IsOpen() {

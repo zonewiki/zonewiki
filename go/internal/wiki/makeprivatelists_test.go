@@ -1,0 +1,244 @@
+package wiki
+
+import (
+	"errors"
+	"maps"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	"zonewiki/internal/taskfiles"
+	"zonewiki/internal/taskmodel"
+)
+
+var shedOwner, shedPrivate = taskmodel.SpaceOwner("shed"), taskmodel.PrivateSpaceOwner("alice", "shed")
+
+// shedWithLists: makePrivateWiki with alice's personal list todo and the
+// space shed's lists todo, later and general, its plan page showing todo
+// by its plain name; s1 in todo assigned to bob, followed by bob and
+// carol, s2 in later, s3 in general, s4 closed in todo.
+func shedWithLists(t *testing.T) *Wiki {
+	t.Helper()
+	wk := makePrivateWiki(t)
+	if err := os.WriteFile(filepath.Join(wk.Cfg.Data, "spaces/shed/plan.md"), []byte("# Plan\n\n[[tasks: list=todo]]\n"), 0o666); err != nil {
+		t.Fatal(err)
+	}
+	alice := AsUser("alice")
+	mustList(t, wk, "alice", "todo", true)
+	for _, l := range []string{"todo", "later"} {
+		if _, err := wk.CreateListOp(alice, l, false, false, "shed", ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+	wk.TaskFiles.Lock()
+	_, err := wk.EnsureGeneralLocked(shedOwner)
+	wk.TaskFiles.Unlock()
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeTasks(t, wk, shedOwner,
+		&Task{ID: "s1", Title: "dig", List: "todo", Owner: shedOwner, Assignee: "bob", Followers: []string{"bob", "carol"}},
+		&Task{ID: "s2", Title: "paint", List: "later", Owner: shedOwner},
+		&Task{ID: "s3", Title: "sweep", List: "general", Owner: shedOwner})
+	if err := os.WriteFile(wk.TaskFiles.Dir(shedOwner)+"/closed.json", []byte(`[{"id":"s4","title":"plant","list":"todo","assignee":"bob","done":true,"closed_at":"2026-12-01T10:00:00"}]`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return wk
+}
+
+// shedTasks: the tasks of owner by id, open and closed.
+func shedTasks(t *testing.T, wk *Wiki, owner Owner) map[string]*Task {
+	t.Helper()
+	open, closed, err := wk.TaskFiles.OwnerTasksStrict(owner)
+	if err != nil {
+		t.Fatal(err)
+	}
+	byID := map[string]*Task{}
+	for _, task := range slices.Concat(open, closed) {
+		byID[task.ID] = task
+	}
+	return byID
+}
+
+// Make private of a space with lists asks naming them, counting their
+// tasks and saying who is assigned and follows is taken off; then the
+// lists are the private space's (general a plain list of it), their tasks
+// with no assignee or followers and no shared line, the made space ended
+// with nothing left in its task folder, bob seeing none of them, and the
+// plan page's plain todo showing the moved list, not alice's own.
+func TestMakePrivateCarriesTheListsWithoutAssigneesOrFollowers(t *testing.T) {
+	wk := shedWithLists(t)
+	alice, bob := AsUser("alice"), AsUser("bob")
+	var ask *AskError
+	if err := wk.MakePrivateOp(alice, "shed", ""); !errors.As(err, &ask) ||
+		!strings.Contains(ask.Text(), "#general, #later and #todo") || !strings.Contains(ask.Text(), "4 tasks") || !strings.Contains(ask.Text(), "assigned") {
+		t.Fatalf("the question: %v", err)
+	}
+	if err := makePrivateNow(t, wk, alice, "shed"); err != nil {
+		t.Fatal(err)
+	}
+	if got := wk.TaskFiles.Dir(shedPrivate); got != filepath.Join(wk.Cfg.Data, "spaces/~/alice/shed/_tasks") {
+		t.Fatalf("the private space's task folder: %s", got)
+	}
+	tasks := shedTasks(t, wk, shedPrivate)
+	if len(tasks) != 4 {
+		t.Fatalf("moved: %v", tasks)
+	}
+	for id, task := range tasks {
+		if task.Assignee != "" || len(task.Followers) > 0 {
+			t.Errorf("%s keeps %q %v", id, task.Assignee, task.Followers)
+		}
+		for _, h := range task.History {
+			if h.Event == "shared" || h.Event == "assigned" {
+				t.Errorf("%s: %+v", id, h)
+			}
+		}
+	}
+	lists := wk.TaskLists(alice)
+	for _, n := range []string{"todo", "later", "general"} {
+		if l, ok := lists["private/shed/"+n]; !ok || l.Owner != shedPrivate {
+			t.Errorf("%s isn't the private space's: %+v", n, l)
+		}
+	}
+	if held, err := wk.ownerHolds(shedOwner); err != nil || held.any() {
+		t.Errorf("left in the made space: %+v %v", held, err)
+	}
+	if sp, _ := wk.Space("shed"); !sp.Ended || !sp.EndedPrivate {
+		t.Errorf("the made space: %+v", sp)
+	}
+	for _, task := range wk.TaskFiles.All(bob) {
+		if strings.HasPrefix(task.ID, "s") {
+			t.Errorf("bob sees %s", task.ID)
+		}
+	}
+	if wk.CanSeeTask(bob, tasks["s1"]) {
+		t.Error("bob sees s1")
+	}
+	for ref, l := range wk.TaskLists(bob) {
+		if l.Owner == shedOwner || l.Owner == shedPrivate {
+			t.Errorf("bob has the list %s", ref)
+		}
+	}
+	plan := "spaces/~/alice/shed/plan"
+	if l, ok := wk.ListOnPage("todo", plan, lists); !ok || l.Owner != shedPrivate {
+		t.Errorf("the plan's todo shows %+v %v", l, ok)
+	}
+	if text, _ := ReadText(wk.SafePath(plan)); !strings.Contains(text, "[[tasks: list=todo]]") {
+		t.Errorf("the plan: %s", text)
+	}
+}
+
+// What would stop a list's move refuses before anything moves: a task
+// file or registry that can't be read (named), the space's or one of
+// alice's own that the move reads, a list folder its registry
+// doesn't name, a task in no list, and a list of the same name kept in the
+// private space's folder from a Remove.
+func TestMakePrivateRefusesWhatWouldStopAListsMove(t *testing.T) {
+	for name, spoil := range map[string]func(t *testing.T, wk *Wiki){
+		"lists.json unreadable": func(t *testing.T, wk *Wiki) { unreadable(t, wk.TaskFiles.ListsPath(shedOwner)) },
+		"tasks.json unreadable": func(t *testing.T, wk *Wiki) {
+			// Written past the store, so its parse of the file as it was isn't taken for it.
+			p := wk.TaskFiles.OpenPath(shedOwner)
+			if err := os.WriteFile(p, []byte(fileText(t, p)+"\n"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			unreadable(t, p)
+		},
+		"her own tasks unreadable": func(t *testing.T, wk *Wiki) {
+			p := wk.TaskFiles.OpenPath(taskmodel.UserOwner("alice"))
+			if err := os.WriteFile(p, []byte(`[{"id":"a1","title":"mine","list":"todo"}]`), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			unreadable(t, p)
+		},
+		"a list folder": func(t *testing.T, wk *Wiki) {
+			if err := os.MkdirAll(filepath.Join(wk.TaskFiles.Dir(shedOwner), "lists", "stray"), 0o700); err != nil {
+				t.Fatal(err)
+			}
+		},
+		"a task in no list": func(t *testing.T, wk *Wiki) {
+			writeTasks(t, wk, shedOwner, &Task{ID: "s1", Title: "dig", List: "todo", Owner: shedOwner}, &Task{ID: "s9", Title: "lost", Owner: shedOwner})
+		},
+		"a kept list of the name": func(t *testing.T, wk *Wiki) {
+			reg := &taskfiles.Registry{Lists: []*taskfiles.List{{Name: "later", Owner: shedPrivate}}}
+			if _, err := wk.TaskFiles.WriteListsOf(shedPrivate, reg); err != nil {
+				t.Fatal(err)
+			}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			wk := shedWithLists(t)
+			alice := AsUser("alice")
+			yes := wk.MakePrivateYes(alice, "shed")
+			spoil(t, wk)
+			wk.PagesMu.Lock()
+			err := wk.MakePrivateOp(alice, "shed", yes)
+			wk.PagesMu.Unlock()
+			if err == nil || errors.As(err, new(*AskError)) || wk.MakePrivateYes(alice, "shed") != "" {
+				t.Fatalf("made private: %v", err)
+			}
+			if strings.Contains(name, "unreadable") && !strings.Contains(err.Error(), "/_tasks") {
+				t.Errorf("the refusal names no file: %v", err)
+			}
+			if sp, _ := wk.Space("shed"); sp.Ended || !Exists(filepath.Join(wk.Cfg.Data, "spaces/shed/plan.md")) || wk.ownPrivateSpace(alice, "shed") {
+				t.Error("something moved, ended or was made")
+			}
+		})
+	}
+}
+
+// A list's move refused partway (a task added to the second list after
+// the yes) leaves the space unended with its task folder and the lists
+// not moved, the moved ones in the private space, and says which are left.
+func TestMakePrivateStoppedPartwayKeepsTheSpaceAndItsLists(t *testing.T) {
+	wk := shedWithLists(t)
+	alice := AsUser("alice")
+	yes := wk.MakePrivateYes(alice, "shed")
+	moving := 0
+	privateListMoving = func(n string) {
+		if moving++; moving == 2 {
+			open, _, _ := wk.TaskFiles.OwnerTasksStrict(shedOwner)
+			writeTasks(t, wk, shedOwner, append(open, &Task{ID: "s5", Title: "late", List: n, Owner: shedOwner})...)
+		}
+	}
+	t.Cleanup(func() { privateListMoving = nil })
+	wk.PagesMu.Lock()
+	err := wk.MakePrivateOp(alice, "shed", yes)
+	wk.PagesMu.Unlock()
+	if err == nil || !strings.Contains(err.Error(), "#later and #todo") || !strings.Contains(err.Error(), "has changed since you said yes") {
+		t.Fatalf("made private: %v", err)
+	}
+	if sp, _ := wk.Space("shed"); sp.Ended {
+		t.Error("the space ended with lists in it")
+	}
+	if held, err := wk.ownerHolds(shedOwner); err != nil || !slices.Equal(slices.Sorted(slices.Values(held.lists)), []string{"later", "todo"}) {
+		t.Errorf("left in the made space: %+v %v", held, err)
+	}
+	if _, ok := wk.TaskLists(alice)["private/shed/general"]; !ok || !wk.ownPrivateSpace(alice, "shed") {
+		t.Error("general isn't in the private space")
+	}
+}
+
+// A private space's file that can't be written (a folder where its lock
+// goes) moves no list: the space isn't ended, its task files as they
+// were, and the words name the lists left.
+func TestMakePrivateWithoutItsFileMovesNoList(t *testing.T) {
+	wk := shedWithLists(t)
+	alice := AsUser("alice")
+	yes := wk.MakePrivateYes(alice, "shed")
+	before := filesUnder(t, wk.TaskFiles.Dir(shedOwner))
+	if err := os.MkdirAll(wk.StatePath(spaceFilesDir, "~alice", ".shed.lock"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	wk.PagesMu.Lock()
+	err := wk.MakePrivateOp(alice, "shed", yes)
+	wk.PagesMu.Unlock()
+	if err == nil || !strings.Contains(err.Error(), "#general, #later and #todo") {
+		t.Fatalf("made private: %v", err)
+	}
+	if sp, _ := wk.Space("shed"); sp.Ended || !maps.Equal(before, filesUnder(t, wk.TaskFiles.Dir(shedOwner))) {
+		t.Error("ended, or its task files changed")
+	}
+}

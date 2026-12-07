@@ -1665,6 +1665,7 @@ With users a list is private (yours alone), a group's, or everyone's: whoever se
 A new task may start in any list.
 
 **A shared task never goes into a private list nor into an Inbox** ("A shared task stays shared": others have seen it), by any route or tool.
+The one way a space's tasks become yours alone is Make private of a space you alone are in, which carries its lists into your private space of that name, the tasks no one's to do or follow there (Making a space private in `docs/spec/spaces.md`).
 **A private task leaves for a shared list** as any task leaves its space: asked first, who will see it (Moving a task or a list to another space); its History then says `shared`.
 Out of a private list into your Inbox, or the other way, it stays private, and nothing is asked.
 A private list can be made shared with **Make shared…** (Making a list shared), its tasks with it; a shared one never private.

@@ -139,8 +139,7 @@ func TestMakePrivateIsRefusedForAMemberAddedInBetween(t *testing.T) {
 	}
 }
 
-// What is in the way refuses it before anything moves: task lists of the
-// space's own (this version moves none), a private space of the name,
+// What is in the way refuses it before anything moves: a private space of the name,
 // a folder of Private holding a page where its folder would land, or a
 // link or a file there. A folder holding only uploads doesn't.
 func TestMakePrivateIsRefusedByWhatIsInTheWay(t *testing.T) {
@@ -149,11 +148,6 @@ func TestMakePrivateIsRefusedByWhatIsInTheWay(t *testing.T) {
 		name, want string
 		put        func(t *testing.T, wk *Wiki)
 	}{
-		{"lists", "task lists", func(t *testing.T, wk *Wiki) {
-			if _, err := wk.CreateListOp(alice, "todo", false, false, "shed", ""); err != nil {
-				t.Fatal(err)
-			}
-		}},
 		{"private space", "You have a private space shed", func(t *testing.T, wk *Wiki) {
 			if _, err := wk.MakePrivateSpaceOp(alice, "shed", ""); err != nil {
 				t.Fatal(err)

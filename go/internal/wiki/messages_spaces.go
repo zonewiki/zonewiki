@@ -111,8 +111,6 @@ const (
 // Ending a space or making it private: what its task folder holds, read
 // strictly (ownerHolds).
 const (
-	msgSpaceHasLists        message = "%s has task lists: %s. Move or delete them first (a list's ⋯ menu)."
-	msgSpaceHasListsSeen    message = "%s has %d task lists. Its owners move or delete them first."
 	msgSpaceHasTasks        message = "%s has %s in no list. Move or delete them first."
 	msgSpaceTasksUnreadable message = "Nothing was done to %s: %s can't be read, so what it holds isn't known. Fix it or bring it back from its history first."
 )
@@ -150,9 +148,22 @@ const (
 	msgMakePrivateMain        message = "The main space can't be made private."
 	msgMakePrivateNotAlone    message = "%s can be made private only while you alone are in it, named in its member list as its owner: not through a group, everyone or admins."
 	msgMakePrivateFolderThere message = "There is a folder %s in your Private already: rename or move it first."
-	msgMakePrivateTasks       message = "%s has tasks of its own, and making it private takes no tasks along: move or delete them first (a list's ⋯ menu)."
 	msgMakePrivateAsk         message = "Make %s private? Its %s move to %s, where you alone see them, as now. The space is removed for good, never to be restored: its history stays with you alone, and its name stays taken."
 	msgMakePrivateStopped     message = "There is a folder %s in your Private already. If it holds this space's pages from a Make private that stopped, remove the space on Spaces, then make the space %s under Make a space with Only me; otherwise rename or move the folder first."
 	msgMakePrivateNotEnded    message = "Its pages are in %s, a folder of Private, but the space isn't removed: remove it on Spaces, then make the space %s under Make a space with Only me"
 	msgMakePrivateNoFile      message = "Its pages are in %s and the space is removed, but the private space isn't made: make it with Only me and the name %s"
+	// Its task lists (makePrivateTasks, endMadePrivate): the question (%s)
+	// with the lists that go along; a list folder its registry doesn't
+	// name; a list of the name a removed private space keeps; a list whose
+	// tasks changed since the yes; what is left once the pages moved, with
+	// why it stopped; a task folder that can't be read then; the private
+	// space made but the made space not removed.
+	msgMakePrivateListsGo         message = "%s Its task lists %s go along: %s, each with its comments and history. No one is assigned to them or follows them there."
+	msgMakePrivateListFolder      message = "Nothing was made private: %s has a list folder %s that no list of it names. Move or delete the folder first."
+	msgMakePrivateListKept        message = "Nothing was made private: %s has a task list #%s, and so had the private space %s you removed, whose lists are kept in its folder. Rename the space's list first (a list's ⋯ menu)."
+	msgMakePrivateListChanged     message = "#%s has changed since you said yes"
+	msgMakePrivateListsLeft       message = "Its pages are in %s, but %s still holds %s, yours alone as before, so it isn't removed."
+	msgMakePrivateStoppedWhy      message = "%s Why it stopped: %s"
+	msgMakePrivateTasksUnreadable message = "Its pages are in %s, but %s can't be read, so what %s still holds isn't known, and it isn't removed. Fix it or bring it back from its history."
+	msgMakePrivateEmptyNotEnded   message = "Its pages and task lists are in your private space %s, but the space %s isn't removed: remove it on Spaces, where nothing is left in it."
 )

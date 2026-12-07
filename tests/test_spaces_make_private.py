@@ -2,9 +2,9 @@
 private): offered under Manage… while the space's member list is one
 entry, the asker by name, owning; asked first, it moves the space's pages
 into the asker's Private as the private space of the same name, links
-following, and ends the made space, its name still taken. Anyone else not
-in it finds no such space; a second entry or task lists of the space's own
-refuse it, and sharing mode offers none. And a new page from a link on a
+following, and its task lists, and ends the made space, its name still
+taken. Anyone else not in it finds no such space; a second entry or tasks
+in no list refuse it, and sharing mode offers none. And a new page from a link on a
 page of a private space is offered in that space's folder.
 
 The wiki of test_spaces_own.py: alice, bob and carol are editors, dana an
@@ -69,6 +69,24 @@ def test_make_private_moves_the_pages_into_private_with_links_working(client, wi
     assert TITLE not in body(client.get("/spaces", headers=HOST))
 
 
+def test_make_private_asks_naming_the_lists_and_carries_them(client, wiki):
+    shed(wiki, lists=True)
+    (wiki / "spaces/shed/_tasks/tasks.json").write_text(
+        '[{"id": "s1", "title": "Dig the bed", "list": "todo", "assignee": "bob", "followers": ["bob", "carol"]}]')
+    sign_in(client, "alice")
+    text = body(make_private(client))
+    assert "Its task lists #todo go along: 1 task, each with its comments and history." in text
+    assert "No one is assigned to them or follows them there." in text
+    yes = re.search(r'name="confirmed" value="([0-9a-f]+)"', text)[1]
+    assert make_private(client, confirmed=yes).status_code == 303
+    moved = "".join(f.read_text() for f in (wiki / "spaces/~/alice/shed/_tasks").rglob("*.json"))
+    assert "Dig the bed" in moved and "bob" not in moved and "carol" not in moved
+    assert "ended = private" in (wiki / ".zone/spaces/shed").read_text()
+    assert until(lambda: "Dig the bed" in body(client.get("/api/tasks", headers=HOST)))
+    sign_in(client, "bob")
+    assert "Dig the bed" not in body(client.get("/api/tasks", headers=HOST))
+
+
 def test_anyone_else_finds_no_such_space(client, wiki):
     shed(wiki)
     for who in ("bob", "dana"):
@@ -79,7 +97,7 @@ def test_anyone_else_finds_no_such_space(client, wiki):
     assert (wiki / "spaces/shed/beds.md").exists() and "ended" not in (wiki / ".zone/spaces/shed").read_text()
 
 
-def test_a_second_entry_or_lists_refuse_it_and_sharing_mode_offers_none(client, wiki):
+def test_a_second_entry_or_tasks_in_no_list_refuse_it_and_sharing_mode_offers_none(client, wiki):
     shed(wiki, members="alice:owns, bob:reads")
     sign_in(client, "alice")
     assert 'make-private' not in body(client.get("/spaces", headers=HOST))
@@ -87,11 +105,11 @@ def test_a_second_entry_or_lists_refuse_it_and_sharing_mode_offers_none(client, 
     assert refused.status_code == 409 and "only while you alone are in it" in body(refused)
     (wiki / ".zone/spaces/shed").write_text(f"title = {TITLE}\nmembers = alice:owns\n")
     (wiki / "spaces/shed/_tasks").mkdir()
-    (wiki / "spaces/shed/_tasks/lists.json").write_text('{\n  "lists": [\n    {"name": "todo"}\n  ]\n}\n')
-    assert until(lambda: "task lists" in body(make_private(client)))
+    (wiki / "spaces/shed/_tasks/tasks.json").write_text('[{"id": "s9", "title": "lost"}]')
+    assert until(lambda: "1 task in no list" in body(make_private(client)))
     assert 'make-private' not in body(client.get("/spaces", headers=HOST))
     client.set_cookie("zone-sharing", "1")
-    (wiki / "spaces/shed/_tasks/lists.json").unlink()
+    (wiki / "spaces/shed/_tasks/tasks.json").unlink()
     (wiki / "spaces/shed/_tasks").rmdir()
     assert 'make-private' not in body(client.get("/spaces", headers=HOST))
     assert make_private(client).status_code == 404

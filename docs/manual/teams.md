@@ -231,13 +231,15 @@ It is listed nowhere else, and its name stays taken.
 
 While you are the only one in a space, named in its member list as its owner, **Manage…** offers **Make private…**: the space becomes a private space of yours with the same name and title.
 Not with a group, `everyone` or `admins` in its list, even one that takes in only you.
-Zonewiki asks first, then moves its pages into your Private (`spaces/<name>` → `spaces/~/<you>/<name>`), links following, and removes the space as one with nothing in it is removed: its name stays taken, and its history stays with you under **Ended**.
+Zonewiki asks first, then moves its pages into your Private (`spaces/<name>` → `spaces/~/<you>/<name>`), links following, and its task lists with their tasks, comments and history, and removes the space as one with nothing in it is removed: its name stays taken, and its history stays with you under **Ended**.
+The question names the lists and counts their tasks: in your private space nobody is assigned to them or follows them any more, and the people who were in the space no longer see them.
 If someone was added to the space meanwhile, nothing moves.
 A space made private is never restored, not even by an admin, so nobody added to it later reads its pages' past.
 Under **Ended** it is marked **closed for good by its owner: it can't be restored**, and offers no **Restore the space…**.
-A space that has task lists isn't made private until they are moved or deleted; a private space of that name, or a folder of that name in your Private that holds pages, is in the way too, and Zonewiki says so.
+Tasks in no list, or a task file that can't be read, stop it before anything moves; a private space of that name, or a folder of that name in your Private that holds pages, is in the way too, and Zonewiki says so.
 A folder there that holds no pages, only uploads or other files (what **Share…** leaves behind), is no obstacle: it becomes the private space's folder again.
-If making it private stops after the pages have moved, Zonewiki says so: remove the space on **Spaces**, then make the space again under **Make a space** with **Only me** and its name, and the folder becomes the private space.
+If making it private stops after the pages have moved, Zonewiki says so, and names the lists still in the space, which stays yours alone and isn't removed while it holds any ([the full rules](../spec/spaces.md#making-a-space-private)).
+For a space without lists: remove the space on **Spaces**, then make the space again under **Make a space** with **Only me** and its name, and the folder becomes the private space.
 
 ### Restoring a space
 
