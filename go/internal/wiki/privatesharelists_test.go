@@ -12,11 +12,11 @@ import (
 	"zonewiki/internal/taskmodel"
 )
 
-// journalWithLists: sharedJournal with two lists of the journal's own,
+// journalToShare: sharedJournal with two lists of the journal's own,
 // todo (j1 open, commented, with a file; j0 closed in an archive of
 // January 2025) and reading (j3), its page day showing todo by its plain
 // name and alice's personal page plans by its address.
-func journalWithLists(t *testing.T) *Wiki {
+func journalToShare(t *testing.T) *Wiki {
 	t.Helper()
 	wk := sharedJournal(t)
 	dir := wk.TaskFiles.Dir(journalOwner)
@@ -105,7 +105,7 @@ func spaceTask(t *testing.T, wk *Wiki, owner Owner, id string) *Task {
 // its plain name (the made space's list now) and alice's address on her
 // own page follows to the made space's list.
 func TestSharePrivateCarriesItsListsWithTheirTasks(t *testing.T) {
-	wk := journalWithLists(t)
+	wk := journalToShare(t)
 	alice, bob := AsUser("alice"), AsUser("bob")
 	ask := askShare(t, wk)
 	if got := ask.Text(); !strings.Contains(got, "The task lists #reading, #todo of Journal go along: 3 tasks, each with its comments and history.") {
@@ -152,7 +152,7 @@ func TestSharePrivateCarriesItsListsWithTheirTasks(t *testing.T) {
 // A yes to the question asked before a task came into one of the lists
 // asks again, and nothing is written.
 func TestSharePrivateAsksAgainWhenItsListsChanged(t *testing.T) {
-	wk := journalWithLists(t)
+	wk := journalToShare(t)
 	ask := askShare(t, wk)
 	dir := wk.TaskFiles.Dir(journalOwner)
 	j3 := &Task{ID: "j3", Title: "a book", List: "reading", CreatedAt: "2026-01-01T10:00:00"}
@@ -207,7 +207,7 @@ func TestSharePrivateRefusesTaskFilesItCantCarry(t *testing.T) {
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
-			wk := journalWithLists(t)
+			wk := journalToShare(t)
 			want := spoil(t, wk)
 			_, err := wk.SharePrivateOp(AsUser("alice"), "journal", "journal", "", []SpaceEntry{{"bob", SpaceWrites}}, "")
 			if err == nil || errors.As(err, new(*AskError)) || !strings.Contains(err.Error(), want) {
@@ -235,7 +235,7 @@ func stopBeforeLists(t *testing.T, stop func()) {
 // shared…. Make shared… of each list with the made space then carries it
 // (listShareAsked takes a private space's list).
 func TestSharePrivateStoppedAfterThePagesLeavesTheListsHers(t *testing.T) {
-	wk := journalWithLists(t)
+	wk := journalToShare(t)
 	alice, bob := AsUser("alice"), AsUser("bob")
 	ask := askShare(t, wk)
 	own := wk.TaskFiles.OpenPath(taskmodel.UserOwner("alice"))
@@ -328,7 +328,7 @@ func TestSharePrivateShowsTheListsPastAsMakeSharedDoes(t *testing.T) {
 // sees the journal's lists in the made space with all their tasks once he
 // sees the space, and none of them before.
 func TestSharePrivateListsAreSeenWholeOrNotAtAll(t *testing.T) {
-	wk := journalWithLists(t)
+	wk := journalToShare(t)
 	bob := AsUser("bob")
 	ask := askShare(t, wk)
 	done, seen := make(chan struct{}), make(chan string, 1)
@@ -370,7 +370,7 @@ func TestSharePrivateListsAreSeenWholeOrNotAtAll(t *testing.T) {
 // move: that list stays hers with it, named as left, the task unseen by
 // bob, the file kept.
 func TestSharePrivateKeepsAListWhoseTasksChangedAfterTheYes(t *testing.T) {
-	wk := journalWithLists(t)
+	wk := journalToShare(t)
 	ask := askShare(t, wk)
 	stopBeforeLists(t, func() {
 		j3 := &Task{ID: "j3", Title: "a book", List: "reading", CreatedAt: "2026-01-01T10:00:00"}
@@ -394,7 +394,7 @@ func TestSharePrivateKeepsAListWhoseTasksChangedAfterTheYes(t *testing.T) {
 // A list whose tasks aren't stored in id order (reading: open j9, then
 // j3) is shared whole, as todo is (open j1, closed j0).
 func TestSharePrivateCarriesAListWhoseTasksArentInIdOrder(t *testing.T) {
-	wk := journalWithLists(t)
+	wk := journalToShare(t)
 	j9 := &Task{ID: "j9", Title: "another book", List: "reading", CreatedAt: "2026-01-01T10:00:00"}
 	j3 := &Task{ID: "j3", Title: "a book", List: "reading", CreatedAt: "2026-01-01T10:00:00"}
 	if err := taskfiles.Write(filepath.Join(wk.TaskFiles.Dir(journalOwner), "lists/reading/tasks.json"), []*Task{j9, j3}); err != nil {
@@ -412,7 +412,7 @@ func TestSharePrivateCarriesAListWhoseTasksArentInIdOrder(t *testing.T) {
 // registry spoilt) keeps the file, said as it is: the pages are in the
 // made space, not "nothing was done".
 func TestSharePrivateSaysThePagesMovedWhenItsTasksCantBeReadAfter(t *testing.T) {
-	wk := journalWithLists(t)
+	wk := journalToShare(t)
 	ask := askShare(t, wk)
 	stopBeforeLists(t, func() { writeFiles(t, wk, map[string]string{"spaces/~/alice/journal/_tasks/lists.json": "{"}) })
 	err := shareYes(wk, ask.Digest())
