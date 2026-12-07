@@ -219,6 +219,7 @@ The search modal's page list carries a made space's title with each of its pages
 How it works: `PageMark`, `placeMark` and `PlaceCrumb` in `go/internal/wiki/placewords.go`.
 The main space and your personal one are pills of their own in the module switcher, **Wiki** and **Private**; the made spaces you are in are the **Spaces** pill between them.
 With one space the pill is named by its title and goes to its home; with several it opens a menu of them by title, with a find field once there are more than ten; archived spaces are on **Spaces** only (The Spaces pill in `docs/spec/navigation.md`).
+In sharing mode no space is named around the page: the pill says Spaces and goes to `/spaces` without a menu, search's Where offers no space and the ⋯ menu has no **Share…**; the page still names its own space, and what you open on purpose (`/spaces`, Tasks, the For field of a new page, an import or a task list) still names yours (Sharing mode in `navigation.md`).
 **The spaces this browser opened last come first** in that menu, the latest at the top, then the others by name.
 Opening a page, the home or a folder of a made space remembers it in the cookie `zone-recent-spaces`, the last eight spaces' names, kept a year; it only orders spaces you are in, and a name of any other changes nothing and is never said back.
 It and `zone-tasks-place` name spaces, which the next person on the browser may not be in, so both are cleared at sign-out, at sign-in, on a request whose session has ended elsewhere, and on a wiki without visitors on any request with no session.
@@ -436,7 +437,7 @@ members = @family:writes, bob:reads, anna:owns
 | Key | Does | Values | Default |
 |-----|------|--------|---------|
 | `members` | Who is in it and as what | users, `@groups`, `everyone` and `admins`, each with `:reads`, `:writes` or `:owns` (`:writes` when left out; `everyone` never `:owns`) | none: no one's |
-| `title` | What it is called on the screen | a line | its name; the main space's: Wiki |
+| `title` | What it is called on the screen | a line, with no control or direction character | its name; the main space's: Wiki |
 | `archived` | Its members read it alone, its owners still manage it; it is out of the **Spaces** pill (A space archived); never the main space's | `yes`/`no` | no |
 | `listed` | Its name, title and owners are shown on Spaces to every user who isn't in it, while `listed-spaces` isn't `no` (A listed space); never the main space's | `yes`/`no` | no |
 | `ended` | It is ended: closed to every change, read by its members (A space ended) | `yes`/`no` | no |
