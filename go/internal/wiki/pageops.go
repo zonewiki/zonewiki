@@ -90,26 +90,12 @@ type fileWrites struct {
 // a write that is whole, taking back all it did (err). Zonewiki's own writes (the
 // upgrade, a home made on a visit) don't come through here.
 func (wk *Wiki) writeFiles(user Asker, w fileWrites) (written []string, failed, err error) {
-	over := map[string]*string{}
-	for _, m := range w.moves {
-		text, err := ReadText(m[0])
-		if err != nil {
-			return nil, nil, err
-		}
-		over[m[0]], over[m[1]] = nil, &text
+	over, err := writesOver(w)
+	if err != nil {
+		return nil, nil, err
 	}
-	for _, f := range w.files {
-		over[f.path] = f.text
-	}
-	if !w.asked {
-		if err := wk.guidePullsRefused(user, over); err != nil {
-			return nil, nil, err
-		}
-	}
-	if w.first != nil {
-		if err := w.first(); err != nil {
-			return nil, nil, err
-		}
+	if err := wk.beforeWrites(user, w, over); err != nil {
+		return nil, nil, err
 	}
 	defer func() { wk.forgetGuideReadings(slices.Collect(maps.Keys(over))) }() // once written, the moves' both ends too
 	var made []string                                                          // the folders the moves made, to go again when they are taken back
@@ -119,9 +105,7 @@ func (wk *Wiki) writeFiles(user Asker, w fileWrites) (written []string, failed, 
 				Logf("moving %s back after a failed move: %v", w.moves[j][1], back)
 			}
 		}
-		for _, d := range made {
-			_ = os.Remove(d) // only when nothing else is in it
-		}
+		removeFolders(made)
 	}
 	for i, m := range w.moves {
 		dirs, err := makeFolders(filepath.Dir(m[1])) // those on the way too, the deepest first
@@ -139,13 +123,10 @@ func (wk *Wiki) writeFiles(user Asker, w fileWrites) (written []string, failed, 
 	for _, f := range w.files {
 		var err error
 		if f.text == nil {
-			if err = os.Remove(f.path); errors.Is(err, os.ErrNotExist) {
-				err = nil
-			}
+			err = removeFile(f.path)
 		} else {
-			if was, rerr := os.ReadFile(f.path); w.whole && rerr == nil {
-				raw := string(was) // as it is, its line ends too (not ReadText)
-				before = append(before, fileWrite{path: f.path, text: &raw})
+			if was := heldBefore(f.path, w.whole); was != nil {
+				before = append(before, *was)
 			}
 			err = WriteText(f.path, *f.text)
 		}
@@ -165,6 +146,68 @@ func (wk *Wiki) writeFiles(user Asker, w fileWrites) (written []string, failed, 
 		}
 	}
 	return written, errors.Join(errs...), nil
+}
+
+// writesOver: the texts the files of w will hold once written, nil for one
+// taken away (a move's source too); an error where a moved file can't be
+// read.
+func writesOver(w fileWrites) (map[string]*string, error) {
+	over := map[string]*string{}
+	for _, m := range w.moves {
+		text, err := ReadText(m[0])
+		if err != nil {
+			return nil, err
+		}
+		over[m[0]], over[m[1]] = nil, &text
+	}
+	for _, f := range w.files {
+		over[f.path] = f.text
+	}
+	return over, nil
+}
+
+// beforeWrites: what writeFiles does before its first write: the guide's
+// pulls asked of every file it writes (over), unless w asked them, then
+// w.first.
+func (wk *Wiki) beforeWrites(user Asker, w fileWrites, over map[string]*string) error {
+	if !w.asked {
+		if err := wk.guidePullsRefused(user, over); err != nil {
+			return err
+		}
+	}
+	if w.first != nil {
+		if err := w.first(); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// removeFolders: each of folders taken away, only when nothing else is in
+// it.
+func removeFolders(folders []string) {
+	for _, d := range folders {
+		_ = os.Remove(d) // only when nothing else is in it
+	}
+}
+
+// removeFile: the file at path taken away; one not there is no error.
+func removeFile(path string) error {
+	err := os.Remove(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	return err
+}
+
+// heldBefore: for a whole write, what the file at path holds before it is
+// written, as it is, its line ends too (not ReadText); nil for none.
+func heldBefore(path string, whole bool) *fileWrite {
+	if was, rerr := os.ReadFile(path); whole && rerr == nil {
+		raw := string(was)
+		return &fileWrite{path: path, text: &raw}
+	}
+	return nil
 }
 
 // writeFile: writeFiles of one file, path, to hold text (nil: taken away),
