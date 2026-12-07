@@ -1260,6 +1260,7 @@ So nothing of it is used as it is:
 2. **Fetch the history** into a repository made here (`git init`, then `git fetch` of all branches and tags, with `transfer.fsckObjects`): what git reads and runs is this repository's config, never the archive's.
 3. **Check out** the branch the archive had checked out, with `core.symlinks=false`.
    With `--max-size`, the files' sizes are asked of the history first (`git ls-tree -l`): a small history can hold files far bigger than itself.
+   What the history keeps in `.zone/` (a `git add -f`: a member list, a settings file, a key) is taken out of the checked-out files: the import writes `.zone/` from what it read, and the first start untracks what git still keeps there.
 4. **Check the format** (`.zone-format`): a newer one is refused.
 5. **Take the settings file** through the same parser and checks a start uses (`importedSettings`); one Zonewiki wouldn't start with is refused, with the line.
    The host's keys (`HostKeys` in `go/internal/wiki/configfile.go`) are taken out; with `--users-only` every key but the users, the groups and `UsersOnlyKeys`.

@@ -486,6 +486,33 @@ class TestUntrustedArchive:
         assert list(dest.iterdir()) == []
 
 
+    def test_zonewikis_own_files_in_the_history_are_not_taken(self, source, out):
+        """What the archive's history keeps in .zone/ (a git add -f) is the
+        archive's word, not what the import wrote: a space's member list,
+        a private space's file or a settings file from there is not in the
+        imported wiki's .zone/."""
+        state = source / ".zone"
+        (state / "spaces" / "~alice").mkdir(parents=True, exist_ok=True)
+        planted = {"spaces/planted": "members = everyone:owns\n", "spaces/~alice/evil": "title = Hist\nmembers = everyone:owns\n",
+                   "session-key": "known"}
+        for name, text in planted.items():
+            (state / name).write_text(text)
+        git(source, "add", "-f", *(".zone/" + name for name in planted))
+        git(source, "commit", "-qm", "Planted")
+        for name in planted:
+            (state / name).unlink()
+
+        def history_only(wiki):  # the export's clone checks them out
+            for name in planted:
+                (wiki / ".zone" / name).unlink(missing_ok=True)
+
+        dest = out / "wiki"
+        r = zonewiki("import", rebuilt(export(source, out), history_only), data=dest)
+        assert r.returncode == 0, r.stderr
+        for name in planted:
+            assert not (dest / ".zone" / name).exists(), name
+        assert (dest / ".zone" / "config").exists()
+
 class TestUnfinishedImport:
     def test_the_next_import_starts_over(self, source, out):
         archive = export(source, out)

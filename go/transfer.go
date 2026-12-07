@@ -670,7 +670,11 @@ func (r *importRun) fetchHistory() error {
 	if r.work == "" {
 		_ = os.RemoveAll(r.unpacked) // its room, before the wiki's own files take theirs
 	}
-	return nil
+	// What the history keeps in .zone/ (a git add -f) is the archive's word,
+	// never read as it is: a member list or a settings file from there would
+	// be no one's check. The import writes .zone/ (writeState); the start
+	// untracks what git still keeps there (untrackState).
+	return os.RemoveAll(filepath.Join(r.wiki, wiki.StateDirName))
 }
 
 // writeState: the wiki's format checked, and what Zonewiki keeps beside
