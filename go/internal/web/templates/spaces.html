@@ -180,10 +180,12 @@
         <p class="users-help">Links on its pages to the rest of your Private lead to no page for the others; your task lists stay in Private.</p>
       </form>
       {{- end}}
+      <div class="group-remove">
       <form method="post" action="/spaces/private/{{.Name}}/remove" class="group-form space-end">
         <p class="users-help"><strong>Remove the space.</strong> Its pages stay where they are, a folder of Private.</p>
         <button type="submit" class="btn btn-danger">Remove…</button>
       </form>
+      </div>
     </details>
   </li>
   {{- end}}
