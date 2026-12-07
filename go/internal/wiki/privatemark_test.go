@@ -2,6 +2,7 @@ package wiki
 
 import (
 	"slices"
+	"strings"
 	"testing"
 
 	"zonewiki/internal/textsearch"
@@ -132,5 +133,24 @@ func TestInPrivateNamesThePrivateSpaces(t *testing.T) {
 		if got := [2]bool{q.AcceptsWhere(textsearch.KindPage, journal, ""), q.AcceptsWhere(textsearch.KindPage, personal, "")}; got != [2]bool{c.journal, c.other} {
 			t.Errorf("%s: %v, want %v", c.query, got, [2]bool{c.journal, c.other})
 		}
+	}
+}
+
+// No title makes two spaces show one label: a title that is another
+// space's title and name ("X (b)") is said with its own name too.
+func TestNoTitleMakesTwoSpacesShowOneLabel(t *testing.T) {
+	t.Parallel()
+	wk := spacesWiki(t)
+	writeSpace(t, wk, "~alice/a", "title = X (b)\n")
+	writeSpace(t, wk, "~alice/b", "title = X\n")
+	writeSpace(t, wk, "~alice/c", "title = x\n")
+	writeSpace(t, wk, "dev", "title = X (c)\nmembers = alice\n")
+	labels := map[string]string{}
+	for _, slug := range []string{"spaces/~/alice/a/x", "spaces/~/alice/b/x", "spaces/~/alice/c/x", "spaces/dev/x"} {
+		label := strings.ToLower(wk.PageMark(slug, AsUser("alice")).Label)
+		if other, ok := labels[label]; ok {
+			t.Errorf("%s and %s both show %q", other, slug, label)
+		}
+		labels[label] = slug
 	}
 }

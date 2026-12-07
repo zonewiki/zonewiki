@@ -276,7 +276,8 @@ func (wk *Wiki) privateTitle(p Place) string {
 // also the main space's or another space's user is in (a made or a private
 // one, the personal space's Private among them) its name too ("The garden
 // (garden)", "Private (work)"), as a title is anyone's to give and a space
-// made to look like another is seen for what it is.
+// made to look like another is seen for what it is; and where it is
+// another's title and name (namedLabel), so no two show one label.
 func (wk *Wiki) MarkLabel(p Place, user Asker) string {
 	label := wk.SpaceTitle(p)
 	if p.Kind != OfSpace && (p.Kind != OfUser || p.Space == "") {
@@ -284,14 +285,21 @@ func (wk *Wiki) MarkLabel(p Place, user Asker) string {
 	}
 	others := append(wk.SpacePlaces(user), wk.PrivatePlaces(user)...)
 	if !strings.EqualFold(label, wk.mainTitle()) && !slices.ContainsFunc(others, func(q Place) bool {
-		return q != p && strings.EqualFold(label, wk.SpaceTitle(q))
+		return q != p && (strings.EqualFold(label, wk.SpaceTitle(q)) || strings.EqualFold(label, wk.namedLabel(q)))
 	}) {
 		return label
 	}
-	if p.Kind == OfSpace {
-		return wk.SpaceLabel(p)
+	return wk.namedLabel(p)
+}
+
+// namedLabel: the space p's title with its name, as MarkLabel says it where
+// the title alone is another's, or another's title and name ("X (b)"): a
+// made space's SpaceLabel, a private space's "title (name)".
+func (wk *Wiki) namedLabel(p Place) string {
+	if p.Kind == OfUser && p.Space != "" {
+		return wk.SpaceTitle(p) + " (" + p.Space + ")"
 	}
-	return label + " (" + p.Space + ")"
+	return wk.SpaceLabel(p)
 }
 
 // HomeURL: where the home of the space p is opened: the main space's /,
