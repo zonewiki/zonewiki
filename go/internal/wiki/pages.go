@@ -410,31 +410,44 @@ func (wk *Wiki) walkPages(under string, page func(PageFile) bool, marked func(re
 		rel, _ := filepath.Rel(root, p)
 		rel = filepath.ToSlash(rel)
 		if d.IsDir() {
-			switch {
-			case under != "" && !strings.HasPrefix(rel+"/", under+"/") && !strings.HasPrefix(under, rel+"/"):
-				return filepath.SkipDir
-			case strings.HasPrefix(d.Name(), "_") || strings.HasPrefix(d.Name(), ".") || !pagePart(d.Name()):
-				return filepath.SkipDir
-			case !UserMarkPlaced(rel):
-				if marked != nil && holdsPage(p) {
-					marked(rel + "/")
-				}
-				return filepath.SkipDir
-			}
-			return nil
+			return walkPagesFolder(p, rel, d.Name(), under, marked)
 		}
-		slug, ok := strings.CutSuffix(rel, ".md")
-		switch {
-		case !ok || !pagePart(strings.TrimSuffix(d.Name(), ".md")) || under != "" && !strings.HasPrefix(slug, under+"/"):
-		case UserMarkPlaced(slug):
-			if !page(PageFile{p, slug}) {
-				return filepath.SkipAll
-			}
-		case marked != nil:
-			marked(rel)
-		}
-		return nil
+		return walkPagesFile(p, rel, d.Name(), under, page, marked)
 	})
+}
+
+// walkPagesFolder: whether walkPages goes into the folder at p (rel, its
+// path in the wiki; name, its own): filepath.SkipDir where it doesn't.
+func walkPagesFolder(p, rel, name, under string, marked func(rel string)) error {
+	switch {
+	case under != "" && !strings.HasPrefix(rel+"/", under+"/") && !strings.HasPrefix(under, rel+"/"):
+		return filepath.SkipDir
+	case strings.HasPrefix(name, "_") || strings.HasPrefix(name, ".") || !pagePart(name):
+		return filepath.SkipDir
+	case !UserMarkPlaced(rel):
+		if marked != nil && holdsPage(p) {
+			marked(rel + "/")
+		}
+		return filepath.SkipDir
+	}
+	return nil
+}
+
+// walkPagesFile: the file at p (rel, its path in the wiki; name, its own)
+// handed to page or marked as walkPages does; filepath.SkipAll where page
+// ends the walk.
+func walkPagesFile(p, rel, name, under string, page func(PageFile) bool, marked func(rel string)) error {
+	slug, ok := strings.CutSuffix(rel, ".md")
+	switch {
+	case !ok || !pagePart(strings.TrimSuffix(name, ".md")) || under != "" && !strings.HasPrefix(slug, under+"/"):
+	case UserMarkPlaced(slug):
+		if !page(PageFile{p, slug}) {
+			return filepath.SkipAll
+		}
+	case marked != nil:
+		marked(rel)
+	}
+	return nil
 }
 
 // holdsPage: the folder dir holds a page's file, in it or deeper, as
