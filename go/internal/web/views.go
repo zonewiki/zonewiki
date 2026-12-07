@@ -498,7 +498,8 @@ func (sv *Server) breadcrumb(rq *wiki.Req, crumbs []wiki.Crumb, key string, hasK
 // would answer 404: for a page they find, none (it is in each); for one
 // they read but don't find (HiddenPage: the wiki's guide's pulls, outside
 // the main space), one not made yet or deleted, those below the deepest
-// they find something in (FoundFolder: a walk of those folders alone).
+// they find something in (FoundFolder: a walk of those folders alone),
+// and the top where its view would list nothing (FoundFolder of "").
 func (sv *Server) buildBreadcrumb(rq *wiki.Req, slug, title string, right template.HTML, query string, extra ...wiki.Crumb) template.HTML {
 	dir := path.Dir(slug)
 	crumbs := sv.folderCrumbs(rq, dir)
@@ -506,6 +507,10 @@ func (sv *Server) buildBreadcrumb(rq *wiki.Req, slug, title string, right templa
 		found := map[string]bool{}
 		f, ok := sv.wk.FoundFolder(rq, dir)
 		found[folderURL("")] = ok // a folder of the main space found: the top lists it
+		if !ok && crumbs[0].Href == folderURL("") {
+			// or any page of it, as its view would list
+			_, found[folderURL("")] = sv.wk.FoundFolder(rq, "")
+		}
 		for ; ok && f != "."; f = path.Dir(f) {
 			found[folderURL(f)] = true
 		}
@@ -521,6 +526,15 @@ func (sv *Server) buildBreadcrumb(rq *wiki.Req, slug, title string, right templa
 	}
 	crumbs = append(crumbs, wiki.Crumb{Label: title, Href: href})
 	return sv.breadcrumb(rq, append(crumbs, extra...), slug, true, title, right)
+}
+
+// builtInBreadcrumb: the breadcrumb of a view in no space (Deleted Pages,
+// Uncommitted Changes): its name first, a link to href when more follows.
+func (sv *Server) builtInBreadcrumb(rq *wiki.Req, key, title, href string, right template.HTML, extra ...wiki.Crumb) template.HTML {
+	if len(extra) == 0 {
+		href = ""
+	}
+	return sv.breadcrumb(rq, append([]wiki.Crumb{{Label: title, Href: href}}, extra...), key, true, title, right)
 }
 
 // pageShell: what every page's layout shows (templates/layout.html and the

@@ -208,7 +208,7 @@ class TestBreadcrumb:
     def test_nested_slug_shows_ancestor(self, client, wiki_dir):
         write_page(wiki_dir, "journal/my-entry", "# My Entry\n")
         page = client.get("/page/journal/my-entry", headers=HOST).get_data(as_text=True)
-        assert 'href="/folder/journal">Journal</a>' in page
+        assert 'href="/folder/journal" class="crumb-folder">Journal</a>' in page
 
     def test_extra_crumb_with_url(self, client, wiki_dir):
         write_page(wiki_dir, "my-page", "# My Page\n")

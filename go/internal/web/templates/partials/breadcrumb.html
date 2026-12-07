@@ -5,7 +5,7 @@
 {{define "breadcrumb" -}}
 <div class="breadcrumb"{{if .HasKey}} data-slug="{{.Key}}" data-title="{{.Title}}"{{end}}>
 {{- template "module_switch" (dict "links" .ModuleLinks "app_name" .AppName) -}}
-{{- range .Crumbs}}<span class="breadcrumb-sep">›</span>{{if .Href}}<a href="{{.Href}}">{{.Label}}</a>{{else}}<span>{{.Label}}</span>{{end}}{{end -}}
+{{- range .Crumbs}}<span class="breadcrumb-sep">›</span>{{if .Href}}<a href="{{.Href}}"{{if .Folder}} class="crumb-folder"{{end}}>{{.Label}}</a>{{else}}<span{{if .Folder}} class="crumb-folder"{{end}}>{{.Label}}</span>{{end}}{{end -}}
 {{- if .RightHTML}}<span class="breadcrumb-right">{{.RightHTML}}</span>{{end -}}
 </div>
 {{- end}}

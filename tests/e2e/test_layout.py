@@ -345,6 +345,16 @@ def test_a_deep_path_fits_on_phone(new_page, wiki):
     assert all(sw <= cw or cw >= 72 for name, cw, sw in shown if name in middle), shown
     assert horizontal_overflow(pg) <= 0
 
+    # A view after the page (its history) leaves the page and its nearest
+    # folder in the row too; the "…" is left out for a screen reader.
+    pg.goto("/history/garden/raised-beds/vegetables/tomatoes/varieties")
+    expect(pg.locator(".breadcrumb > .crumb-more")).to_be_visible()
+    expect(pg.locator(".breadcrumb > .crumb-more")).to_have_attribute("aria-hidden", "true")
+    still(pg)
+    names = pg.locator(".breadcrumb > :not(.breadcrumb-home, .breadcrumb-sep, .breadcrumb-right)").evaluate_all(
+        "els => els.filter(e => e.offsetParent).map(e => e.textContent)")
+    assert names[:2] == ["The main space", "…"] and names[-3:] == ["Tomatoes", "Heirloom tomato varieties", "History"], names
+
     pg.goto("/tasks?view=today")
     water = pg.locator(".task-item").filter(has=pg.get_by_text("Water plants", exact=True)).locator(".task-content")
     water.tap()     # selects

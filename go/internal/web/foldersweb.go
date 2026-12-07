@@ -121,7 +121,7 @@ func (sv *Server) folderCrumbs(rq *wiki.Req, dir string) []wiki.Crumb {
 	parts := strings.Split(dir, "/")
 	for i := first; i < len(parts); i++ {
 		crumbs = append(crumbs, wiki.Crumb{Label: mdtext.TitleWords(strings.ReplaceAll(parts[i], "-", " ")),
-			Href: folderURL(strings.Join(parts[:i+1], "/"))})
+			Href: folderURL(strings.Join(parts[:i+1], "/")), Folder: true})
 	}
 	return crumbs
 }

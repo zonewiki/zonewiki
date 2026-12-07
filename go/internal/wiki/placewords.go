@@ -653,8 +653,13 @@ func (wk *Wiki) folderLabel(p Place, dir string) string {
 	return dir
 }
 
-// Crumb is a breadcrumb's step: a label and, unless it is where you are, a link.
-type Crumb struct{ Label, Href string }
+// Crumb is a breadcrumb's step: a label and, unless it is where you are, a
+// link; Folder for one of the folders a view is in, which a narrow row
+// may leave out (js/chrome.js).
+type Crumb struct {
+	Label, Href string
+	Folder      bool
+}
 
 // PlaceCrumb: the first crumb of a page kept at p, in its folder, for user
 // (buildBreadcrumb): the place itself, by its sign (placeIcon) and label

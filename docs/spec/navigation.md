@@ -297,7 +297,11 @@ On desktop it is set apart from the crumbs as a control: bordered white pills (`
 On phones and in the editor only the logo shows (the way home).
 
 The breadcrumb shows where the view is, as the server draws it, and no script adds to it: the place or the main space, the folders, the page.
-Where the row has no room for every name (a deep folder; a window narrower than the side columns' 1320px leaves two or three names next to the switcher and the top actions, a phone fewer), the folders in the middle leave it, the outermost first, and a plain "…" stands in their place, until each name left shows whole or at least 72px of it (A narrow breadcrumb in `js/chrome.js`, `.crumb-off`, `.crumb-more`); the first crumb, the nearest folder and the page stay, and a wider window shows the folders again.
+Where the row has no room for every name (a deep folder; a window narrower than the side columns' 1320px leaves two or three names next to the switcher and the top actions, a phone fewer), the folders in the middle leave it, the outermost first, and a plain "…" stands in their place, until each name left shows whole or at least 72px of it (A narrow breadcrumb in `js/chrome.js`, `.crumb-off`, `.crumb-more`); the first crumb, the nearest folder, the page and what follows it (History, a version) stay, and a wider window shows the folders again.
+The folders are the crumbs the server marks `.crumb-folder` (`Crumb.Folder`, a link or a plain word alike).
+A folder left out is out for a screen reader and the keyboard too (`display: none`, so Tab never lands on a link that isn't seen), and the "…" is `aria-hidden`.
+Deleted Pages and Uncommitted Changes are in no space: their breadcrumb starts with their own name (`builtInBreadcrumb`).
+The main space's crumb is a link wherever its view would list something for the asker, also on a page not made yet (`buildBreadcrumb` asks `FoundFolder` for the top, a walk up to the first page found), and a plain word where that view would answer 404.
 
 The navigation trail, the last six views visited in the tab (each view with a `data-slug` on its breadcrumb), is recorded by `js/chrome.js` and shown in the search modal, not in the breadcrumb (Recently visited, above); Delete goes back to the page before it.
 The trail is its user's: it is kept in `sessionStorage` with who visited (the body's `data-user`), and who signs in next in the same tab starts a trail of their own, never seeing the pages (nor their titles) of the one before, which may be in a space they aren't in.

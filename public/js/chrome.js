@@ -40,11 +40,14 @@ function writeTrail(pages) {
   const MIN_CRUMB = 72;
   for (const bc of document.querySelectorAll('.breadcrumb')) {
     const crumbs = [...bc.querySelectorAll(':scope > .breadcrumb-sep + :not(.breadcrumb-right)')];
-    const middle = crumbs.slice(1, -2);
+    // The folders the view is in (.crumb-folder: a folder view's own is the
+    // last crumb), but the nearest; never the page or what follows it.
+    const middle = crumbs.filter(el => el.classList.contains('crumb-folder') && el !== crumbs.at(-1)).slice(0, -1);
     if (!middle.length) continue;
     const more = document.createElement('span');
     more.className = 'crumb-more';
     more.textContent = '…';
+    more.setAttribute('aria-hidden', 'true');   // says nothing a reader could use
     const sep = middle[0].previousElementSibling.cloneNode(true);
     middle[0].before(more, sep);
     const cramped = () => crumbs.some(el => el.offsetParent && el.scrollWidth > el.clientWidth && el.clientWidth < MIN_CRUMB);

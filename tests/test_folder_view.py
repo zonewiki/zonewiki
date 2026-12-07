@@ -9,7 +9,9 @@ import re
 import time
 
 from tests import settings
+from tests import layout
 from tests import test_group_pages as G
+from tests import test_main_space as M
 from tests.conftest import HOST, write_page
 
 
@@ -67,9 +69,9 @@ def test_sharing_mode_counts_and_names_only_what_it_shows(client, wiki_dir):
 def test_the_breadcrumb_leads_to_the_folders(client, wiki_dir):
     recipes(wiki_dir)
     body = client.get("/page/recipes/cakes/tarts/lime", headers=HOST).get_data(as_text=True)
-    assert '<a href="/folder/recipes">Recipes</a>' in body and '<a href="/folder/recipes/cakes/tarts">Tarts</a>' in body
+    assert '<a href="/folder/recipes" class="crumb-folder">Recipes</a>' in body and '<a href="/folder/recipes/cakes/tarts" class="crumb-folder">Tarts</a>' in body
     view = client.get("/folder/recipes/cakes/tarts", headers=HOST).get_data(as_text=True)
-    assert '<a href="/folder/recipes/cakes">Cakes</a>' in view and "<h1>Tarts</h1>" in view
+    assert '<a href="/folder/recipes/cakes" class="crumb-folder">Cakes</a>' in view and "<h1>Tarts</h1>" in view
 
 
 def test_a_page_of_the_main_space_leads_to_its_top(client, git_wiki_dir, monkeypatch):
@@ -92,6 +94,61 @@ def test_a_page_of_the_main_space_leads_to_its_top(client, git_wiki_dir, monkeyp
     G.sign_in(client, "alice")
     diary = client.get(f"/page/{G.DIARY}", headers=HOST).get_data(as_text=True)
     assert G.crumbs(diary).startswith("› 👥 dev › Diary") and 'href="/folder/"' not in diary
+
+
+def test_the_top_leads_to_the_main_space_for_a_page_not_made_yet(client, git_wiki_dir, monkeypatch):
+    """A page not made yet, at the top or in a folder no page is in, still
+    names the main space as a link for who is in it: the top's view lists
+    its folders and pages. The folders it would be in are plain words."""
+    G.make_wiki(git_wiki_dir, monkeypatch)
+    G.sign_in(client, "alice")
+    for url in ("/edit/not-made-yet", "/edit/nowhere/not-made-yet"):
+        body = client.get(url, headers=HOST).get_data(as_text=True)
+        assert '<a href="/folder/">The main space</a>' in body, url
+    assert 'href="/folder/nowhere"' not in client.get("/edit/nowhere/not-made-yet", headers=HOST).get_data(as_text=True)
+
+
+def test_the_top_is_a_plain_word_where_its_view_answers_404(client, wiki_dir):
+    """In sharing mode with every page of the top not for sharing, the
+    top's view answers 404, and a page not made yet names it as a plain word."""
+    for f in wiki_dir.rglob("*.md"):
+        f.unlink()
+    write_page(wiki_dir, "index", "---\ntags: [noshare]\n---\n# Home\n")
+    assert '<a href="/folder/">' in client.get("/edit/not-made-yet", headers=HOST).get_data(as_text=True)
+    client.set_cookie("zone-sharing", "1")
+    assert client.get("/folder/", headers=HOST).status_code == 404
+    body = client.get("/edit/not-made-yet", headers=HOST).get_data(as_text=True)
+    assert '<a href="/folder/">' not in body and "<span>The main space</span>" in body
+
+
+def test_built_in_views_name_no_space(client, git_wiki_dir, monkeypatch):
+    """Deleted Pages and Uncommitted Changes belong to no space: their
+    breadcrumb starts with their own name, not the main space's."""
+    G.make_wiki(git_wiki_dir, monkeypatch)
+    G.sign_in(client, "alice")
+    for url, first in (("/page/_deleted", "Deleted Pages"), ("/uncommitted", "Uncommitted Changes"),
+                       ("/page/plans?from=uncommitted", "Uncommitted Changes")):
+        row = G.crumbs(client.get(url, headers=HOST).get_data(as_text=True))
+        assert row.startswith(f"› {first}"), (url, row)
+    body = client.get("/page/plans?from=uncommitted", headers=HOST).get_data(as_text=True)
+    assert '<a href="/uncommitted">Uncommitted Changes</a>' in body
+
+
+def test_who_is_outside_the_main_space_gets_no_crumb_of_it(client, git_wiki_dir, monkeypatch):
+    """Who is in a space but not in the main space (titled) sees no crumb
+    of the main space, nor its title, on their space's pages, on a page not
+    made yet or on a built-in view."""
+    wiki = M.make_wiki(git_wiki_dir, monkeypatch, "title = Handbook\n" + M.NARROWED)
+    (wiki / layout.member_list("cakes")).write_text("members = bob:owns\n")
+    write_page(wiki, layout.space("cakes", "sponge"), "# Sponge\n")
+    M.sign_in(client, "bob")
+    for url in (f"/page/{layout.space('cakes', 'sponge')}", "/edit/not-made-yet", "/page/_deleted"):
+        body = client.get(url, headers=HOST).get_data(as_text=True)
+        row = G.crumbs(body) if '<div class="breadcrumb"' in body else ""   # not made yet: no editor, no row
+        assert "main space" not in row.lower() and "Handbook" not in row, (url, row)
+        assert row or url == "/edit/not-made-yet", url
+    body = client.get(f"/page/{layout.space('cakes', 'sponge')}", headers=HOST).get_data(as_text=True)
+    assert 'href="/folder/"' not in body.split('<div class="breadcrumb"', 1)[1].split("</div>", 1)[0]
 
 
 def test_new_page_here_makes_it_in_the_folder(client, wiki_dir):
@@ -118,7 +175,7 @@ def test_a_spaces_top_is_its_first_folder(client, git_wiki_dir, monkeypatch):
     own = client.get("/folder/spaces/~/alice", headers=HOST).get_data(as_text=True)
     assert "<h1>🔒 Private</h1>" in own and rows(own, "folders") == ["📁 notes 1 page"]
     notes = client.get("/page/spaces/~/alice/notes/own", headers=HOST).get_data(as_text=True)
-    assert '<a href="/folder/spaces/~/alice">🔒 Private</a>' in notes and '<a href="/folder/spaces/~/alice/notes">Notes</a>' in notes
+    assert '<a href="/folder/spaces/~/alice">🔒 Private</a>' in notes and '<a href="/folder/spaces/~/alice/notes" class="crumb-folder">Notes</a>' in notes
     top = client.get("/folder/", headers=HOST).get_data(as_text=True)
     assert "spaces" not in "".join(rows(top, "folders")) and "Plans" in "".join(rows(top, "pages"))
     assert client.get("/folder/spaces", headers=HOST).status_code == 404
@@ -160,4 +217,4 @@ def test_a_page_not_made_yet_leads_to_no_empty_folder(client, wiki_dir):
     body = client.get("/edit/recipes/soups/tomato", headers=HOST).get_data(as_text=True)
     assert client.get("/folder/recipes/soups", headers=HOST).status_code == 404
     assert ">Soups<" in body and 'href="/folder/recipes/soups"' not in body
-    assert '<a href="/folder/recipes">Recipes</a>' in body
+    assert '<a href="/folder/recipes" class="crumb-folder">Recipes</a>' in body

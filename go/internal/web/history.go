@@ -50,7 +50,7 @@ func (sv *Server) deletedPagesView(w http.ResponseWriter, r *http.Request) {
 	}
 	pages := sv.wk.DeletedPagesFor(rq)
 	sv.page(w, rq, http.StatusOK, "history/deleted.html", "Deleted Pages", shell{}, &deletedListView{Pages: pages,
-		BreadcrumbHTML: sv.buildBreadcrumb(rq, "_deleted", "Deleted Pages", "", "")})
+		BreadcrumbHTML: sv.builtInBreadcrumb(rq, "_deleted", "Deleted Pages", "/page/_deleted", "")})
 }
 
 // deletedListView: the pages deleted in git history (history/deleted.html).
@@ -176,7 +176,7 @@ func (sv *Server) historyView(w http.ResponseWriter, r *http.Request) {
 		}
 		rows = append(rows, historyRow{E: e, Label: wiki.VersionLabel(e, entries), Current: current && i == 0, Href: href})
 	}
-	bc := sv.buildBreadcrumb(rq, "_deleted", "Deleted Pages", "", "", wiki.Crumb{Label: title, Href: ""})
+	bc := sv.builtInBreadcrumb(rq, "_deleted", "Deleted Pages", "/page/_deleted", "", wiki.Crumb{Label: title, Href: ""})
 	if pageExists {
 		bc = sv.buildBreadcrumb(rq, slug, title, "", "", wiki.Crumb{Label: "History", Href: ""})
 	}
@@ -268,7 +268,7 @@ func (sv *Server) revisionView(w http.ResponseWriter, r *http.Request) {
 	if i >= 0 {
 		when = entries[i].Time
 	}
-	bc := sv.buildBreadcrumb(rq, "_deleted", "Deleted Pages", "", "", wiki.Crumb{Label: title, Href: ""})
+	bc := sv.builtInBreadcrumb(rq, "_deleted", "Deleted Pages", "/page/_deleted", "", wiki.Crumb{Label: title, Href: ""})
 	if pageExists {
 		bc = sv.buildBreadcrumb(rq, slug, title, "", "", wiki.Crumb{Label: "History", Href: mdtext.PathURL("history", slug)}, wiki.Crumb{Label: when, Href: ""})
 	}
@@ -323,7 +323,7 @@ func (sv *Server) diffView(w http.ResponseWriter, r *http.Request) {
 	if i >= 0 {
 		when, what = entries[i].Time, wiki.VersionLabel(entries[i], entries)
 	}
-	bc := sv.buildBreadcrumb(rq, "_deleted", "Deleted Pages", "", "", wiki.Crumb{Label: title, Href: mdtext.PathURL("history", slug)}, wiki.Crumb{Label: "Changes", Href: ""})
+	bc := sv.builtInBreadcrumb(rq, "_deleted", "Deleted Pages", "/page/_deleted", "", wiki.Crumb{Label: title, Href: mdtext.PathURL("history", slug)}, wiki.Crumb{Label: "Changes", Href: ""})
 	if pageExists {
 		bc = sv.buildBreadcrumb(rq, slug, title, "", "", wiki.Crumb{Label: "History", Href: mdtext.PathURL("history", slug)}, wiki.Crumb{Label: "Changes", Href: ""})
 	}
@@ -389,7 +389,7 @@ func (sv *Server) uncommittedView(w http.ResponseWriter, r *http.Request) {
 	files := sv.visibleUncommitted(rq, sv.wk.UncommittedEntries())
 	commitAll := slices.ContainsFunc(files, func(f wiki.UncommittedFile) bool { return sv.mayCommit(rq.User, f) })
 	sv.page(w, rq, http.StatusOK, "history/uncommitted.html", "Uncommitted Changes", shell{}, &uncommittedListView{Files: files, CommitAll: commitAll,
-		BreadcrumbHTML: sv.buildBreadcrumb(rq, "uncommitted", "Uncommitted Changes", "", "")})
+		BreadcrumbHTML: sv.builtInBreadcrumb(rq, "uncommitted", "Uncommitted Changes", "/uncommitted", "")})
 }
 
 func (sv *Server) diffUncommitted(w http.ResponseWriter, r *http.Request) {
@@ -423,7 +423,7 @@ func (sv *Server) diffUncommitted(w http.ResponseWriter, r *http.Request) {
 	title := mdtext.PageTitle(content, slug)
 	sv.page(w, rq, http.StatusOK, "history/diff_uncommitted.html", "Diff — "+title, shell{}, &uncommittedDiffView{PageTitle: title,
 		Filepath: rel, Commits: sv.mayCommit(rq.User, wiki.UncommittedFile{Filepath: rel}), DiffLines: diffLines(text),
-		BreadcrumbHTML: sv.buildBreadcrumb(rq, "uncommitted", "Uncommitted Changes", "", "",
+		BreadcrumbHTML: sv.builtInBreadcrumb(rq, "uncommitted", "Uncommitted Changes", "/uncommitted", "",
 			wiki.Crumb{Label: title, Href: "/uncommitted"}, wiki.Crumb{Label: "Diff", Href: ""})})
 }
 
