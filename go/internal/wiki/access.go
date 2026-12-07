@@ -790,6 +790,23 @@ func (wk *Wiki) listChangeHidden(user Asker, sha, msg string, hidden []string) b
 	if !strings.Contains(msg, "#") {
 		return false
 	}
+	unseen := wk.unseenTaskOwners(user, hidden)
+	if len(unseen) == 0 {
+		return false
+	}
+	if sha == "" {
+		return true
+	}
+	named := wk.listsNamedAt(sha, msg, unseen) // the lists msg names that were kept where user doesn't see
+	if len(named) == 0 {
+		return false
+	}
+	return !wk.listCameToSeen(user, sha, msg, named)
+}
+
+// unseenTaskOwners: the owners of the places of the files hidden whose
+// tasks user doesn't see.
+func (wk *Wiki) unseenTaskOwners(user Asker, hidden []string) []Owner {
 	var unseen []Owner
 	for _, f := range hidden {
 		p := wk.HistoryPlaceOf(f)
@@ -797,13 +814,13 @@ func (wk *Wiki) listChangeHidden(user Asker, sha, msg string, hidden []string) b
 			unseen = append(unseen, owner)
 		}
 	}
-	if len(unseen) == 0 {
-		return false
-	}
-	if sha == "" {
-		return true
-	}
-	var named []string // the lists msg names that were kept where user doesn't see
+	return unseen
+}
+
+// listsNamedAt: the lists msg names that were in the registry of one of
+// the owners unseen when the commit sha was made or just before.
+func (wk *Wiki) listsNamedAt(sha, msg string, unseen []Owner) []string {
+	var named []string
 	for _, owner := range unseen {
 		for _, at := range []string{sha, sha + "^"} {
 			for _, l := range wk.registryAt(at, owner) {
@@ -813,26 +830,27 @@ func (wk *Wiki) listChangeHidden(user Asker, sha, msg string, hidden []string) b
 			}
 		}
 	}
-	if len(named) == 0 {
-		return false
-	}
-	// Shown only as Zonewiki says a list came to a place user sees, by its
-	// registry the commit wrote: any other message (a revert quoting a
-	// move into a space, an assistant's summary) may say more than the
-	// list's name.
+	return named
+}
+
+// listCameToSeen: msg is how Zonewiki says one of the lists named came to
+// a place user sees, by its registry the commit sha wrote: any other
+// message (a revert quoting a move into a space, an assistant's summary)
+// may say more than the list's name.
+func (wk *Wiki) listCameToSeen(user Asker, sha, msg string, named []string) bool {
 	for _, c := range wk.commitChanges(sha) {
 		p := wk.HistoryPlaceOf(c.Path)
 		if owner, ok := p.tasksOwner(); ok && wk.seesTasksAt(user, p) {
 			if rel, _ := wk.WikiRel(wk.TaskFiles.ListsPath(owner)); rel == c.Path {
 				for _, l := range named {
 					if saysListCameTo(msg, l, owner) && slices.Contains(wk.registryAt(sha, owner), l) {
-						return false
+						return true
 					}
 				}
 			}
 		}
 	}
-	return true
+	return false
 }
 
 // saysListCameTo: msg is, whole, the message Zonewiki writes for the list

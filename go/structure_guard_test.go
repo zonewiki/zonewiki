@@ -525,7 +525,6 @@ var complexFuncs = map[string]int{
 	"internal/web/views.go Server.currentModule":                    17,
 	"internal/web/views.go Server.moduleLinks":                      24,
 	"internal/web/views.go Server.page":                             16,
-	"internal/wiki/access.go listChangeHidden":                      21,
 	"internal/wiki/changes.go UndoOffers":                           18,
 	"internal/wiki/changes.go undoneTogether":                       20,
 	"internal/wiki/config.go LoadWiki":                              16,
