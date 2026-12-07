@@ -398,9 +398,11 @@ if (textarea && previewPane) {
   }
 
   // Done that wasn't saved: a banner where the conflict banner goes, with
-  // the refusal's words when the answer is one (pageFailed's plain text).
+  // the refusal's words when the answer is one (pageFailed's plain text,
+  // not a proxy's HTML page).
   async function showSaveFailed(res) {
-    const said = [403, 409, 413, 507].includes(res.status) ? (await res.text().catch(() => '')).trim() : '';
+    const plain = (res.headers.get('Content-Type') || '').startsWith('text/plain');
+    const said = plain && [403, 409, 413, 507].includes(res.status) ? (await res.text().catch(() => '')).trim() : '';
     document.getElementById('save-failed')?.remove();
     const banner = document.createElement('div');
     banner.id = 'save-failed';
@@ -430,9 +432,10 @@ if (textarea && previewPane) {
           if (res.redirected && res.url.includes('conflict=1')) {
             formSubmitting = false;
             conflictInfo().then(info => info ? showConflictBanner(true, info) : editorForm.requestSubmit());
-          } else if (!res.ok) {
+          } else if (!res.ok && !res.redirected) {
             // Not written or not committed (a git that fails keeps the text
-            // as the user's draft): said here, the text left as it is.
+            // as the user's draft): said here, the text left as it is. A
+            // redirect is only answered once saved, whatever the page after it.
             formSubmitting = false;
             showSaveFailed(res);
           } else {

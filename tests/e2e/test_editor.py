@@ -495,3 +495,28 @@ def test_done_that_git_fails_says_so(page, wiki, url):
     page.get_by_role("button", name="Done").click()
     page.wait_for_url("**/page/broken")
     assert wiki.read("broken") == "# Broken\n\n## Part\n\nold line\n\nnew line"
+
+
+def _answer_done(page, **answer):
+    # Done's POST answered as given (a proxy's page, say); the rest as it is.
+    page.route("**/edit/plain", lambda r: r.fulfill(**answer) if r.request.method == "POST" else r.continue_())
+
+
+def test_done_answered_by_an_html_page_says_not_saved_in_its_own_words(page, wiki):
+    # A proxy's 413 page is HTML: its markup isn't put into the banner.
+    wiki.write("plain", "# Plain\n")
+    _answer_done(page, status=413, content_type="text/html",
+                 body="<html><body><h1>413 Request Entity Too Large</h1></body></html>")
+    page.goto("/edit/plain")
+    page.get_by_role("button", name="Done").click()
+    expect(page.locator("#save-failed")).to_have_text(
+        "⚠ Not saved: Zonewiki couldn’t write the page (its log says why). Your text is still here.")
+
+
+def test_done_redirected_to_a_page_that_fails_was_saved(page, wiki):
+    # Saved, then the page shown after it fails: that isn't "Not saved".
+    wiki.write("plain", "# Plain\n")
+    _answer_done(page, status=302, headers={"Location": "/no-such-route"})
+    page.goto("/edit/plain")
+    page.get_by_role("button", name="Done").click()
+    page.wait_for_url("**/no-such-route")
