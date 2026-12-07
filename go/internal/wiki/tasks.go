@@ -425,7 +425,7 @@ func (wk *Wiki) applyList(user Asker, t *Task, data JSONObj, fresh bool) error {
 		if err != nil {
 			return err
 		}
-		if err := wk.taskMoveAsked(t, data, ListInfo{Ref: ListRef(owner, name), Name: name, Owner: owner}, given); err != nil {
+		if err := wk.taskMoveAsked(user, t, data, ListInfo{Ref: ListRef(owner, name), Name: name, Owner: owner}, given); err != nil {
 			return err
 		}
 	}

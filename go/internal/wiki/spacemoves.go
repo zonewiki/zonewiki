@@ -77,8 +77,13 @@ func confirmedMove(ask *AskError, confirm, to string) error {
 // by the write that takes it out), and asked first (AskError) until data's
 // confirm is the yes to the question of that move (confirmedMove, to the
 // list's address), which names given, whom the write gives it to, where
-// they only read there (spaceMoveQuestion).
-func (wk *Wiki) taskMoveAsked(t *Task, data JSONObj, to ListInfo, given string) error {
+// they only read there (spaceMoveQuestion). Refused first, before any
+// question, where user doesn't write where the task is (MayWriteTasksAt:
+// its space archived, read alone), which the write would be after the yes.
+func (wk *Wiki) taskMoveAsked(user Asker, t *Task, data JSONObj, to ListInfo, given string) error {
+	if err := wk.MayWriteTasksAt(user, wk.OwnerPlace(t.Owner)); err != nil {
+		return err
+	}
 	ask := wk.spaceMoveQuestion(msgQuoted.With(t.Title), "task "+t.ID+" "+ListRef(t.Owner, t.List)+" "+to.Ref, to.Ref, t.Owner, to.Owner, []string{given})
 	if ask == nil {
 		return nil

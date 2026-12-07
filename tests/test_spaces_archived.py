@@ -16,6 +16,7 @@ import re
 from tests import layout
 from tests.conftest import HOST
 from tests.test_spaces_own import USERS, body, garden, git, page, set_members, sign_in, space_file, until, wiki  # noqa: F401
+from tests.test_spaces_ended import tool
 
 BEDS = layout.space("garden", "beds")
 
@@ -169,3 +170,24 @@ def test_an_archived_lists_view_says_why_it_is_read_alone(client, wiki):
         assert '<p class="page-seen page-reads">The garden is archived' in page(client, f"/tasks?list={plot}")
         assert "page-reads" not in page(client, f"/tasks?list={chores}")
 
+
+def test_a_move_out_of_or_into_an_archived_space_is_refused_before_its_question(client, wiki):
+    """A task or a list moved out of the archived garden or into it, by
+    the task app, Who sees it… or update_task, is refused at once saying
+    it is archived, never asked about first (409). carol, outside the
+    garden, is answered of its task as of one there is none of."""
+    plot, water, chores, sweep = archived_lists(client, wiki)
+    for who in ("alice", "bob"):
+        sign_in(client, who)
+        resps = [client.put(f"/api/tasks/{water}", json={"list": chores}, headers=HOST),
+                 client.put(f"/api/tasks/{sweep}", json={"list": plot}, headers=HOST)]
+        if who == "alice":
+            resps += [client.post("/tasks/list-for", data={"list": plot, "for": ""}, headers=HOST),
+                      client.post("/tasks/list-for", data={"list": chores, "for": "group:garden"}, headers=HOST)]
+        assert [r.status_code for r in resps] == [403] * len(resps), [(r.status_code, body(r)[:120]) for r in resps]
+        assert all("The garden is archived" in body(r) for r in resps)
+        said = tool(client, who, "update_task", id=water, list=chores)
+        assert "The garden is archived" in said and "?" not in said, said
+    sign_in(client, "carol")
+    resp, none = (client.put(f"/api/tasks/{t}", json={"list": chores}, headers=HOST) for t in (water, "0" * 32))
+    assert resp.status_code == none.status_code == 404 and body(resp) == body(none)
