@@ -152,6 +152,12 @@ def not_moved(asked=""):
     return f"{NOT_MOVED}: {asked}"
 
 
+def space_no_one(who):
+    """An entry of a member list that names no one (msgSpaceNoOne), as the
+    server refuses it and the member list's field marks it before."""
+    return f"{who} names no user or group of this wiki."
+
+
 # ── Changing who is in a space, asked first ────────────────────────────
 
 def no_longer_sees_space(who, space=None):

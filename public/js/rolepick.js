@@ -7,6 +7,14 @@
 // hidden and holds the list as the server takes it ("@family:writes,
 // bob:owns"), so the form sends what it sent before and the server judges
 // it; without JavaScript it is text, the roles typed after a colon.
+// The box completes as the task app's tags do (attachTagAc): a name of the
+// users the page names (data-member-users on Spaces' sheet), everyone and
+// admins, and after @ one of its groups (data-member-groups); a suggestion
+// taken, or a name ended by a comma or a space, is an entry at once, and
+// one the page knows names no one is marked in the server's words.
+
+import TasksCore from '../tasks-core.js';
+import { attachTagAc } from './taskutil.js';
 
 const ROLES = ['reads', 'writes', 'owns'];
 
@@ -94,8 +102,26 @@ function makeBox(field) {
   return { rows, input, role, button };
 }
 
+// known: what the page says of the names an entry may name (Spaces'
+// sheet, data-member-*): the users and groups to offer, and whether who
+// names no one can be told (a user the page doesn't name; a group where
+// it names every group); nothing where the page names none.
+function known(field) {
+  const at = field.closest('[data-member-users]');
+  const words = name => (at?.dataset[name] || '').split(' ').filter(Boolean);
+  const users = words('memberUsers'), groups = words('memberGroups');
+  const special = ['everyone', 'admins'];
+  return {
+    users: [...users, ...special], groups,
+    none: who => !!at && !special.includes(who) &&
+      (who.startsWith('@') ? at.dataset.memberAllGroups !== undefined && !groups.includes(who.slice(1)) : !users.includes(who)),
+  };
+}
+
 function setup(field) {
   let list = entries(field.value);
+  const was = new Set(list.map(e => e.who));   // the list the server took: never marked
+  const names = known(field);
   const { rows, input, role, button } = makeBox(field);
 
   // The field holds the list; who listens to it hears of each change.
@@ -128,6 +154,12 @@ function setup(field) {
         input.focus();
       });
       row.append(name, select, x);
+      if (!was.has(entry.who) && names.none(entry.who)) {
+        const wrong = document.createElement('span');
+        wrong.className = 'pick-wrong roles-wrong';
+        wrong.textContent = `${entry.who} names no user or group of this wiki.`;
+        row.append(wrong);
+      }
       return row;
     }));
   }
@@ -151,11 +183,29 @@ function setup(field) {
     return true;
   }
 
-  input.addEventListener('input', () => fill(role, input.value.trim().toLowerCase(), role.value));
+  // A comma or a space ends a name: what is before it joins the list
+  // (on input, not keydown: a phone's keyboard often says no key).
+  input.addEventListener('input', () => {
+    const end = input.value.search(/[ \t\n\r,][^ \t\n\r,]*$/);
+    if (end > 0 && input.value.slice(0, end).trim()) {
+      const rest = input.value.slice(end + 1);
+      input.value = input.value.slice(0, end);
+      take();
+      input.value = rest;
+    }
+    fill(role, input.value.trim().toLowerCase(), role.value);
+  });
+  complete(input, names, who => { input.value = who; take(); });
   input.addEventListener('keydown', e => {
     if (e.key === 'Enter' && input.value.trim()) {
       e.preventDefault();
       take();
+    } else if (e.key === 'Backspace' && !e.defaultPrevented && list.length &&
+        input.selectionStart === 0 && input.selectionEnd === 0) {
+      e.preventDefault();
+      list.pop();
+      draw();
+      write();
     }
   });
   button.addEventListener('click', () => { take(); input.focus(); });
@@ -163,4 +213,30 @@ function setup(field) {
   field.form?.addEventListener('submit', () => take(), true);
   draw();
   write();
+}
+
+// complete: the box offers the names of the page, as a task's tags are
+// offered (attachTagAc: ↑/↓, Tab or Enter, Escape, a click): a user's
+// name, everyone and admins as typed, a group after @, best first; take
+// gets the one taken, as written in a list. Nothing while a role is typed,
+// nor for a name typed out that is the only one to offer.
+function complete(input, names, take) {
+  for (const [prefix, offered] of [['', names.users], ['@', names.groups]]) {
+    if (!offered.length) continue;
+    attachTagAc(input, {
+      prefix,
+      word: () => {
+        const typed = input.value.trim().toLowerCase();
+        if (typed.includes(':') || typed.startsWith('@') !== (prefix === '@') || typed === '') return null;
+        return { partial: typed.slice(prefix.length) };
+      },
+      // A name typed out in full offers nothing more: Enter takes it, and
+      // no list covers the button beside the box.
+      suggest: w => {
+        const found = TasksCore.rankTags(w.partial, Object.fromEntries(offered.map(n => [n, 1])), 8);
+        return found.length === 1 && found[0] === w.partial ? [] : found;
+      },
+      accept: name => take(prefix + name),
+    });
+  }
 }

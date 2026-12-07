@@ -327,3 +327,76 @@ def test_ask_to_join_tells_the_owner(bob, wiki):
     ask.get_by_role("button", name="Mark read").click()
     expect(ask).to_have_class(re.compile("updates-read"))
     expect(bob.locator(".updates-asks .updates-count")).to_be_hidden()
+
+
+@pytest.fixture()
+def bob_in_family(page, wiki, monkeypatch):
+    """The browser, signed in as bob, who is in family; carol is in dev."""
+    monkeypatch.setattr(settings, "USERS", {"alice": ("pw", "t1"), "bob": ("pw", "t2"), "carol": ("pw", "t3")})
+    monkeypatch.setattr(settings, "USER_SETTINGS", {"bob": {"groups": "family"}, "carol": {"groups": "dev"}})
+    page.request.post("/login", form={"username": "bob", "password": "pw"})
+    return page
+
+
+def test_make_a_space_completes_names_and_groups(bob_in_family, wiki):
+    """The box to add an entry completes a user's name and, after @, a group
+    of bob's (never dev, which he isn't in): Enter or Tab takes the
+    suggestion as a row with its role; a name that is none is marked in the
+    server's words before the form is sent; the form sends the list as
+    before."""
+    page = bob_in_family
+    page.goto("/spaces")
+    page.get_by_label("The space's name").fill("garden")
+    box = page.get_by_label("Who else is in it")
+    box.press_sequentially("al")
+    expect(page.locator(".tag-ac-item").first).to_have_text("alice")
+    box.press("Enter")
+    new = page.locator(".spaces-new")
+    expect(new.get_by_label("The role of alice")).to_have_value("writes")
+    expect(box).to_have_value("")
+    box.press_sequentially("@")
+    expect(page.locator(".tag-ac-item")).to_have_text(["@family"])
+    box.press_sequentially("fa")
+    box.press("Tab")
+    expect(new.get_by_label("The role of @family")).to_have_value("writes")
+    box.press_sequentially("@de")
+    expect(page.locator(".tag-ac-item")).to_have_count(0)
+    box.fill("")
+    box.press_sequentially("ghost,")
+    expect(new.locator('.roles-row[data-who="ghost"] .roles-wrong')).to_have_text(say.space_no_one("ghost"))
+    new.get_by_label("Take out ghost").click()
+    expect(new.locator('input[name="members"]')).to_have_value("alice:writes, @family:writes")
+    page.get_by_role("button", name="Make the space").click()
+    page.wait_for_url("**/page/spaces/garden/index")
+    text = (wiki.root / layout.member_list("garden")).read_text()
+    assert "alice:writes" in text and "@family:writes" in text
+
+
+def test_manage_completes_by_click_and_backspace_takes_the_last_off(bob_in_family, wiki):
+    """Under Manage… a click takes a suggestion, Escape closes the list,
+    Backspace in the empty box takes the last entry off; on a phone the
+    list hangs under the box, as wide as it."""
+    page = bob_in_family
+    page.set_viewport_size({"width": 390, "height": 800})
+    make_garden(page)
+    page.goto("/spaces")
+    r = row(page, "garden")
+    r.locator(".space-manage summary").click()
+    box = r.get_by_label("Members")
+    box.press_sequentially("c")
+    item = page.locator(".tag-ac-item", has_text="carol")
+    expect(item).to_be_visible()
+    shown, under = page.locator(".tag-ac-dropdown").bounding_box(), box.bounding_box()
+    assert abs(shown["x"] - under["x"]) < 1 and abs(shown["width"] - under["width"]) < 1
+    assert shown["y"] >= under["y"] + under["height"] - 1
+    item.click()
+    expect(r.get_by_label("The role of carol")).to_have_value("writes")
+    box.press_sequentially("a")
+    expect(page.locator(".tag-ac-dropdown")).to_be_visible()
+    box.press("Escape")
+    expect(page.locator(".tag-ac-dropdown")).to_have_count(0)
+    expect(box).to_have_value("a")
+    box.fill("")
+    box.press("Backspace")
+    expect(r.locator('.roles-row[data-who="carol"]')).to_have_count(0)
+    expect(r.locator('input[name="members"]')).to_have_value("alice:writes, bob:owns")
