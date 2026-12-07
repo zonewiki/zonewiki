@@ -373,8 +373,9 @@ function listHTML(orderedTasks) {
   return html;
 }
 
-// What the cards of a fresh list answer to, and the selection carried over.
-function wireListHandlers() {
+// What the cards of a fresh list answer to, and the selection carried over;
+// `was`: where the selected card was before (selectedBox).
+function wireListHandlers(was) {
   app.listEl.querySelectorAll('.task-menu-btn').forEach(btn => {
     btn.addEventListener('click', e => {
       e.stopPropagation();
@@ -491,9 +492,13 @@ function wireListHandlers() {
     if (!visSet.has(st.selectedId)) st.selectedId = st.selectedIds.size ? [...st.selectedIds][0] : null;
     if (!visSet.has(st.anchorId))   st.anchorId = st.selectedId;
     app.updateSelectionClasses();
-    if (st.selectedId) {
-      const el = app.listEl.querySelector(`.task-item[data-id="${CSS.escape(st.selectedId)}"]`);
-      if (el) el.scrollIntoView({ block: 'nearest' });
+    // The selected card stays in sight when the drawing moved it (a key sent
+    // it to another day or place). One scrolled away from, or still where it
+    // was, is left there: ticking another card on a phone, with one tapped
+    // earlier still selected, jumped the list to that one.
+    const now = selectedBox();
+    if (now && now.id === was?.id && was.bottom > 0 && was.top < innerHeight && now.top !== was.top) {
+      now.el.scrollIntoView({ block: 'nearest' });
     }
   }
 
@@ -551,10 +556,19 @@ function render() {
     renderEmpty();
     return;
   }
+  const was = selectedBox();
   app.listEl.innerHTML = st.activeView === 'plan' ? planHTML(filtered) : listHTML(orderedTasks);
   highlightIn(app.listEl);
   renderFigures(app.listEl);
-  wireListHandlers();
+  wireListHandlers(was);
+}
+
+// Where the selected card is on screen, and which it is; null when none is drawn.
+function selectedBox() {
+  const el = st.selectedId && app.listEl.querySelector(`.task-item[data-id="${CSS.escape(st.selectedId)}"]`);
+  if (!el) return null;
+  const { top, bottom } = el.getBoundingClientRect();
+  return { el, id: st.selectedId, top, bottom };
 }
 
 // On Updates (templates/updates.html) the page keeps its heading's button,

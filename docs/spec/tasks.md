@@ -1140,6 +1140,8 @@ one below closes the same way, for one behaviour) for the double-click window (`
 so a double-click's second click still lands on the card the first one selected.
 Each press of it selects that card again, which doesn't restart the wait.
 A pressed card is also not scrolled into view when it expands (`pressedCard`; it is in view already, and scrolling would move it from under the pointer).
+When the list is drawn again (a tick, a write, news from elsewhere), the selected card is scrolled into view only if the drawing moved it while it was on screen (a key sent it to another day or place; `selectedBox` in `js/taskrender.js`):
+one scrolled away from stays where it is, so a tick elsewhere doesn't jump the list to it.
 
 #### Nothing moves under a drag
 

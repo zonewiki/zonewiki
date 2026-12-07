@@ -884,3 +884,27 @@ def test_click_outside_only_closes_the_date_picker(page, wiki):
     # The next click acts normally again.
     other.locator(".task-title").click()
     expect(other).to_have_class(re.compile(r"\btask-selected\b"))
+
+
+def test_ticking_a_task_far_down_the_list_keeps_the_list_still(new_page, wiki):
+    # On a phone, scrolled down a long list, a tick moves nothing on screen:
+    # the ticked card and its neighbours stay where the thumb left them.
+    pg = new_page(**TOUCH_PHONE)
+    for i in range(40):
+        pg.request.post("/api/tasks", data={"title": f"Chore {i:02d}"})
+    pg.goto("/tasks?view=open&group=none")
+    # A card tapped earlier, now off screen, stays selected: the list drawn
+    # again after the tick used to scroll to it.
+    card(pg, "Chore 01").locator(".task-title").tap()
+    expect(card(pg, "Chore 01")).to_contain_class("task-selected")
+    target = card(pg, "Chore 20")
+    target.scroll_into_view_if_needed()
+    pg.evaluate("window.scrollBy(0, 200)")
+    still(pg)
+    below = card(pg, "Chore 21")
+    before = (box_of(target)["y"], box_of(below)["y"], pg.evaluate("scrollY"))
+    target.locator("input[type=checkbox]").tap()
+    expect(target).to_contain_class("task-completing")
+    wait_until(pg, lambda: tasks_by_title(pg).get("Chore 20") is None)
+    still(pg)
+    assert (box_of(target)["y"], box_of(below)["y"], pg.evaluate("scrollY")) == before
