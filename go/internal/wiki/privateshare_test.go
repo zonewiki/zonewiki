@@ -329,7 +329,9 @@ func TestSharePrivateRepointsLinksAsMoveFolderDoes(t *testing.T) {
 		if strings.HasPrefix(p, "spaces/~/alice/journal/index") || strings.HasPrefix(p, "spaces/journal/index") {
 			continue
 		}
-		if ids := regexp.MustCompile(`"id": "[^"]*"`); ids.ReplaceAllString(got[p], "") != ids.ReplaceAllString(w, "") {
+		// The two wikis are made one after the other: a task's id and its
+		// times (to the second, and the minute in its history) may differ.
+		if ids := regexp.MustCompile(`"(?:id|created_at|at)": "[^"]*"`); ids.ReplaceAllString(got[p], "") != ids.ReplaceAllString(w, "") {
 			t.Errorf("%s:\nMove folder… %q\nShare…       %q", p, w, got[p])
 		}
 	}
