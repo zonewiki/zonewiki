@@ -729,6 +729,11 @@ func (wk *Wiki) readJournalFile(path string) (*spacesMove, error) {
 // never finds half of it: atomicfile), keeping the one before it beside it
 // (.before), which a start takes when the journal can't be read.
 func (wk *Wiki) writeSpacesJournal(m *spacesMove) error {
+	// What the journal records as done (a commit, a page kept) is on disk
+	// before it: a start that reads it doesn't do it again.
+	if err := atomicfile.SyncAll(); err != nil {
+		return err
+	}
 	b, err := json.Marshal(m)
 	if err != nil {
 		return err

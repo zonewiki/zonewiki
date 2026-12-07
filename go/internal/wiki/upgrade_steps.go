@@ -453,7 +453,8 @@ func (wk *Wiki) writeSpacesPages(m *spacesMove) error {
 			changed = append(changed, rel)
 			continue
 		}
-		if err := WriteText(path, m.Pages[rel]); err != nil {
+		// Synced: one a crash left empty would read as changed by hand.
+		if err := atomicfile.WriteDurable(path, m.Pages[rel], 0); err != nil {
 			return fmt.Errorf("the links on %s can't be re-pointed (%v). The folders are moved; mend what stops it and start "+
 				"Zonewiki again, and it goes on from there (%s says what it moves)", rel, err, wk.spacesJournal())
 		}
@@ -558,6 +559,11 @@ func (wk *Wiki) commitSpacesMove(m *spacesMove, i int) error {
 	if made, err := wk.spacesCommitted(m, i); made || err != nil {
 		return err // made by the start that stopped
 	}
+	// A start that finds the commit doesn't do the steps before it again:
+	// what they wrote without a sync is on disk first.
+	if err := atomicfile.SyncAll(); err != nil {
+		return err
+	}
 	c := wk.spacesCommits(m)[i]
 	if i == movedCommit {
 		// An old folder's files staged as gone, a task's files' too (a git add killed before its
@@ -637,10 +643,13 @@ func (wk *Wiki) finishSpacesMove(m *spacesMove) error {
 		}
 	}
 	logListNamesLook(m.Look)
-	// The steps wrote pages, task files, pins and state without a sync:
-	// all on disk before the journal goes, so that a crash of the host
-	// leaves the journal (read again, the steps run again) or all of them.
-	atomicfile.SyncAll()
+	// The steps wrote task files, pins and state without a sync: all on
+	// disk before the journal goes (without git no commit synced them), so
+	// that a crash of the host leaves the journal (the steps run again) or
+	// all of them.
+	if err := atomicfile.SyncAll(); err != nil {
+		return err
+	}
 	_ = os.Remove(wk.spacesJournal() + ".before") // first: a kill between leaves the journal, which is read again, not a stray .before
 	_ = os.Remove(wk.spacesJournal())
 	m.logSpacesMoved()

@@ -1,6 +1,7 @@
 package wiki
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
@@ -145,5 +146,80 @@ func TestAnEmptyWatchFileIsWrittenOver(t *testing.T) {
 		if written := strings.Contains(string(b), "roadmap"); watched != (text == "") || written != (text == "") {
 			t.Errorf("%q: watched %v, the file %q", text, watched, b)
 		}
+	}
+}
+
+// The move's pages are written durably: a page a crash of the host left
+// empty would be taken for one changed by hand when the steps run again,
+// and stop the start (writeSpacesPages). (Review 1 of 6b5f3e14.)
+func TestTheMovesPagesAreWrittenDurably(t *testing.T) {
+	wk := oldLayoutWiki(t)
+	synced := selectiveSyncs(t, nil)
+	m := beginMove(t, wk)
+	for i, step := range wk.spacesSteps(m)[:6] { // through writeSpacesPages
+		if err := step(); err != nil {
+			t.Fatalf("step %d: %v", i, err)
+		}
+	}
+	n := 0
+	for _, rel := range SortedKeys(m.Pages) {
+		if p := wk.SafePath(strings.TrimSuffix(rel, ".md")); p != "" && Exists(p) {
+			n++
+			if !durablyWritten(synced(), p) {
+				t.Errorf("%s not written durably", rel)
+			}
+		}
+	}
+	if n == 0 {
+		t.Fatal("no page with a new text")
+	}
+}
+
+// The move syncs every file before its links' commit, which a start that
+// finds the journal reads as done (spacesLinked: it only finishes): alice's
+// watch file, re-keyed without a sync and not in git, is on disk with its
+// new keys while the commit isn't made yet. (Review 1 of 6b5f3e14.)
+func TestTheMoveSyncsBeforeItsLinksCommit(t *testing.T) {
+	wk := oldLayoutWiki(t)
+	watch := wk.watchPath("alice")
+	var m *spacesMove
+	before := false
+	selectiveSyncs(t, func(path string) {
+		if path != "" || m == nil {
+			return
+		}
+		b, _ := os.ReadFile(watch)
+		linked, _ := wk.spacesCommitted(m, linksCommit)
+		before = before || !linked && !strings.Contains(string(b), "private/alice/plan") && strings.Contains(string(b), "spaces/~/alice/plan")
+	})
+	m = beginMove(t, wk)
+	steps := wk.spacesSteps(m)
+	for i, step := range steps[:len(steps)-1] { // all but finishSpacesMove
+		if err := step(); err != nil {
+			t.Fatalf("step %d: %v", i, err)
+		}
+	}
+	if linked, err := wk.spacesCommitted(m, linksCommit); !linked || err != nil {
+		t.Fatalf("no links' commit: %v", err)
+	}
+	if !before {
+		t.Error("nothing synced the re-keyed watch file before the links' commit")
+	}
+}
+
+// A sync of the disk that fails stops the move before its mark: no
+// journal is written, so nothing reads the move as begun.
+func TestAFailedSyncStopsTheMoveBeforeItsMark(t *testing.T) {
+	wk := oldLayoutWiki(t)
+	was := atomicfile.SyncFile
+	atomicfile.SyncFile = func(f *os.File) error {
+		if f == nil {
+			return errors.New("no sync")
+		}
+		return nil
+	}
+	t.Cleanup(func() { atomicfile.SyncFile = was })
+	if _, err := startMove(t, wk); err == nil || Exists(wk.spacesJournal()) {
+		t.Errorf("the move: %v, its journal there %v", err, Exists(wk.spacesJournal()))
 	}
 }

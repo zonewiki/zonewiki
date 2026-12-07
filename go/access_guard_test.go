@@ -984,7 +984,6 @@ func TestAPageIsWrittenInOnePlace(t *testing.T) {
 		"internal/wiki/spool.go SpoolMail":                   1, // a mail into the spool: no page
 		"internal/wiki/upgrade_steps.go draftsToSpaces":      1, // the upgrade into spaces/ (Zonewiki itself): the drafts' folder
 		"internal/wiki/upgrade_steps.go renameFormerFolders": 1, // the upgrade into spaces/: the former folders
-		"internal/wiki/upgrade_steps.go writeSpacesPages":    1, // the upgrade into spaces/: the pages it re-points
 		"transfer.go importRun.moveIntoPlace":                1, // zonewiki import on the host: a whole wiki put in place
 		"transfer.go writeArchiveFile":                       1, // zonewiki export on the host: the archive, outside the wiki
 	}

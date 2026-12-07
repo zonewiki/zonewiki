@@ -62,14 +62,14 @@ func writeFrom(path string, r io.Reader, mode os.FileMode, sync bool) error {
 		return err
 	}
 	_, err = io.Copy(tmp, r)
+	if err == nil && mode != 0 {
+		err = tmp.Chmod(mode) // before the sync: the mode on disk with the text
+	}
 	if err == nil && sync {
 		err = SyncFile(tmp)
 	}
 	if cerr := tmp.Close(); err == nil {
 		err = cerr
-	}
-	if err == nil && mode != 0 {
-		err = os.Chmod(tmp.Name(), mode)
 	}
 	if err == nil {
 		err = beforeRename(tmp.Name())
@@ -139,11 +139,12 @@ var SyncFile = func(f *os.File) error {
 	return f.Sync()
 }
 
-// SyncAll: every file written so far, by any write, on disk: for where
-// a record of what is under way is taken away (an upgrade's journal) after
-// many default writes (Write) that it guards, so that a crash of the host
-// never leaves the record gone and what it guards old, cut or empty.
-func SyncAll() { _ = SyncFile(nil) }
+// SyncAll: every file written so far, by any write, on disk: for where a
+// record of progress is written or taken away (an upgrade's journal, its
+// commits) after default writes (Write) that it says are done, so that a
+// crash of the host never leaves the record and what it records old, cut
+// or empty.
+func SyncAll() error { return SyncFile(nil) }
 
 // beforeRename: a test's failure between the temp file written and its
 // rename onto the target.

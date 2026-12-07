@@ -204,7 +204,8 @@ func TestTempsInShortNames(t *testing.T) {
 
 // The default writes sync neither the file nor its folder; WriteDurable
 // syncs the temp file before its rename (the target still the old one) and
-// the folder after it (the target the new one), and keeps the mode asked.
+// the folder after it (the target the new one), the temp file's mode
+// already the one asked.
 func TestOnlyTheDurableWriteSyncs(t *testing.T) {
 	dir := t.TempDir()
 	p := filepath.Join(dir, "main")
@@ -212,6 +213,9 @@ func TestOnlyTheDurableWriteSyncs(t *testing.T) {
 	was := SyncFile
 	SyncFile = func(f *os.File) error {
 		b, _ := os.ReadFile(p)
+		if st, _ := f.Stat(); !st.IsDir() && st.Mode().Perm() != 0o640 {
+			t.Errorf("the temp file synced with mode %o, before its chmod", st.Mode().Perm())
+		}
 		synced = append(synced, filepath.Base(f.Name())+" "+string(b))
 		return was(f)
 	}
@@ -225,13 +229,13 @@ func TestOnlyTheDurableWriteSyncs(t *testing.T) {
 			t.Errorf("%s: %v, synced %q", name, err, synced)
 		}
 	}
-	if err := WriteDurable(p, "new", 0o600); err != nil {
+	if err := WriteDurable(p, "new", 0o640); err != nil {
 		t.Fatal(err)
 	}
 	if len(synced) != 2 || !strings.HasPrefix(synced[0], ".main"+tempMark) || !strings.HasSuffix(synced[0], " old") || synced[1] != filepath.Base(dir)+" new" {
 		t.Errorf("WriteDurable synced %q, want its temp file before the rename, then the folder", synced)
 	}
-	if st, _ := os.Stat(p); st.Mode().Perm() != 0o600 {
+	if st, _ := os.Stat(p); st.Mode().Perm() != 0o640 {
 		t.Errorf("its mode: %o", st.Mode().Perm())
 	}
 }
