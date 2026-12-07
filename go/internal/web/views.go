@@ -1065,11 +1065,7 @@ func (sv *Server) pageMenu(rq *wiki.Req, slug, title string, q url.Values) *page
 	if m.Renamable {
 		m.RenameName, m.RenameAsk, m.RenameConfirm, m.RenameError = sv.renameAsk(rq.Who(), slug, q.Get("rename_name"))
 	}
-	if m.Watches = sv.wk.MayWatch(rq.Who()) && sv.wk.Cfg.GitEnabled && !sv.wk.IsQuicknote(slug); m.Watches {
-		w := sv.wk.WatchesOf(rq.Who().Name)
-		_, m.Watching = w.Watch[slug]
-		m.WatchedBy = w.FolderOf(slug)
-	}
+	sv.menuWatches(rq, slug, m)
 	at := sv.wk.PlaceOf(slug)
 	_, group, _ := wiki.MarkedAs(at)
 	m.Discuss, m.Group = sv.mayDiscuss(rq, slug), group
@@ -1085,48 +1081,71 @@ func (sv *Server) pageMenu(rq *wiki.Req, slug, title string, q url.Values) *page
 	}
 	m.SharedTarget, m.ShareTargets = sv.shareOffer(rq, slug, at)
 	if m.Quicknote {
-		var pages []wiki.PageRef
-		for _, p := range rq.PageFiles(sv.wk) {
-			if !sv.wk.IsQuicknote(p.Slug) && !sv.wk.HiddenPage(rq, p.Slug) && sv.wk.CanWrite(rq.Who(), p.Slug) {
-				t, _ := sv.wk.PageMeta(p.Path, p.Slug)
-				pages = append(pages, wiki.PageRef{Slug: p.Slug, Title: t})
-			}
-		}
-		sort.Slice(pages, func(i, j int) bool {
-			if pages[i].Slug != pages[j].Slug {
-				return pages[i].Slug < pages[j].Slug
-			}
-			return pages[i].Title < pages[j].Title
-		})
-		m.Date = wiki.NoteDate(slug)
-		m.Folders = sv.wk.FolderChoices(rq)
-		// Append to page back from a refusal, with the page and the heading
-		// typed alone: the refusal is said again from them.
-		if q.Has("append_page") {
-			m.AppendPage, m.AppendError = q.Get("append_page"), sv.appendAsk(rq.Who(), slug, q.Get("append_page"), q.Get("append_heading"))
-		}
-		// The refusal and the question are put again here, of the name the
-		// redirect carries (a name as promotePage sends it, else none): no
-		// words of the request are shown.
-		if to := q.Get("promote_to"); q.Has("promote_to") && to == mdtext.ToSlug(to) {
-			m.PromoteError, m.PromoteAsk, m.PromoteConfirm = sv.promoteAsk(rq.Who(), slug, to, q.Get("promote_link"))
-		}
-		if m.PromoteError != "" || m.PromoteAsk != "" {
-			m.PromoteTo, m.PromoteLink = q.Get("promote_to"), q.Get("promote_link")
-			if m.PromoteTo != "" {
-				m.PromoteFolder, m.PromoteName = path.Dir(m.PromoteTo), path.Base(m.PromoteTo)
-			}
-			if m.PromoteFolder == "." {
-				m.PromoteFolder = ""
-			}
-		}
-		m.AppendHeading = wiki.AppendHeading(slug, title)
-		if m.AppendError != "" {
-			m.AppendHeading = q.Get("append_heading")
-		}
-		m.WikiPages = pages
+		sv.quicknoteMenu(rq, slug, title, q, m)
 	}
 	return m
+}
+
+// menuWatches: Watch or Unwatch of the page menu m, where its reader can
+// watch pages.
+func (sv *Server) menuWatches(rq *wiki.Req, slug string, m *pageMenuView) {
+	if m.Watches = sv.wk.MayWatch(rq.Who()) && sv.wk.Cfg.GitEnabled && !sv.wk.IsQuicknote(slug); m.Watches {
+		w := sv.wk.WatchesOf(rq.Who().Name)
+		_, m.Watching = w.Watch[slug]
+		m.WatchedBy = w.FolderOf(slug)
+	}
+}
+
+// quicknoteMenu: what the page menu m of a note offers: Move to wiki… and
+// Append to page…, back from a refusal or a question as q says.
+func (sv *Server) quicknoteMenu(rq *wiki.Req, slug, title string, q url.Values, m *pageMenuView) {
+	pages := sv.notePages(rq)
+	m.Date = wiki.NoteDate(slug)
+	m.Folders = sv.wk.FolderChoices(rq)
+	// Append to page back from a refusal, with the page and the heading
+	// typed alone: the refusal is said again from them.
+	if q.Has("append_page") {
+		m.AppendPage, m.AppendError = q.Get("append_page"), sv.appendAsk(rq.Who(), slug, q.Get("append_page"), q.Get("append_heading"))
+	}
+	// The refusal and the question are put again here, of the name the
+	// redirect carries (a name as promotePage sends it, else none): no
+	// words of the request are shown.
+	if to := q.Get("promote_to"); q.Has("promote_to") && to == mdtext.ToSlug(to) {
+		m.PromoteError, m.PromoteAsk, m.PromoteConfirm = sv.promoteAsk(rq.Who(), slug, to, q.Get("promote_link"))
+	}
+	if m.PromoteError != "" || m.PromoteAsk != "" {
+		m.PromoteTo, m.PromoteLink = q.Get("promote_to"), q.Get("promote_link")
+		if m.PromoteTo != "" {
+			m.PromoteFolder, m.PromoteName = path.Dir(m.PromoteTo), path.Base(m.PromoteTo)
+		}
+		if m.PromoteFolder == "." {
+			m.PromoteFolder = ""
+		}
+	}
+	m.AppendHeading = wiki.AppendHeading(slug, title)
+	if m.AppendError != "" {
+		m.AppendHeading = q.Get("append_heading")
+	}
+	m.WikiPages = pages
+}
+
+// notePages: the pages a note can be linked from or appended to, those
+// the reader writes, by slug.
+func (sv *Server) notePages(rq *wiki.Req) []wiki.PageRef {
+	var pages []wiki.PageRef
+	for _, p := range rq.PageFiles(sv.wk) {
+		if !sv.wk.IsQuicknote(p.Slug) && !sv.wk.HiddenPage(rq, p.Slug) && sv.wk.CanWrite(rq.Who(), p.Slug) {
+			t, _ := sv.wk.PageMeta(p.Path, p.Slug)
+			pages = append(pages, wiki.PageRef{Slug: p.Slug, Title: t})
+		}
+	}
+	sort.Slice(pages, func(i, j int) bool {
+		if pages[i].Slug != pages[j].Slug {
+			return pages[i].Slug < pages[j].Slug
+		}
+		return pages[i].Title < pages[j].Title
+	})
+	return pages
 }
 
 // renameAsk: the rename dialog's (the page view's, the editor's bar) name,
