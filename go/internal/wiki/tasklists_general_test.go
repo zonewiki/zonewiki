@@ -403,3 +403,131 @@ func TestASpacesBrokenRegistryLeavesThePinsForTheNextStart(t *testing.T) {
 		t.Errorf("alice's pins once mended: %v", got)
 	}
 }
+
+// A start whose renaming of pins fails makes no main general for a
+// shared task in no list either: that general would make the next start
+// leave alice's pin of dev's general naming it. The start after the
+// mend renames the pin, then files the task in the main general.
+func TestAStartWhosePinsArentRenamedMakesNoMainGeneral(t *testing.T) {
+	t.Parallel()
+	wk := importOpWiki(t)
+	dev := taskmodel.SpaceOwner("dev")
+	makeGeneral(t, wk, dev)
+	mustList(t, wk, "alice", "board", false)
+	newTestTask(t, wk, "alice", "Loose", false, "list", "board")
+	for _, f := range wk.TaskFiles.Files([]Owner{taskmodel.SharedOwner}) {
+		tasks, err := taskfiles.ReadStrict(f.Path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, x := range tasks {
+			x.List = ""
+		}
+		if err := taskfiles.Write(f.Path, tasks); err != nil {
+			t.Fatal(err)
+		}
+	}
+	own := taskmodel.UserOwner("alice")
+	reg := wk.TaskFiles.ReadLists(own)
+	reg.Pinned, reg.PinsSet = []string{"general"}, true
+	if _, err := wk.TaskFiles.WriteListsOf(own, reg); err != nil {
+		t.Fatal(err)
+	}
+	path := wk.TaskFiles.ListsPath(dev)
+	good, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte("{not json"), 0o666); err != nil {
+		t.Fatal(err)
+	}
+	_ = os.Remove(wk.TasksCheckedPath())
+	_ = os.Remove(wk.spaceGeneralPinsPath())
+	wk.SetUpTasks()
+	if wk.TaskFiles.ReadLists(taskmodel.SharedOwner).Find(GeneralListName) != nil {
+		t.Error("the main general is made")
+	}
+	if err := os.WriteFile(path, good, 0o666); err != nil {
+		t.Fatal(err)
+	}
+	wk.SetUpTasks()
+	if got := wk.TaskFiles.ReadLists(own).Pinned; !slices.Equal(got, []string{"dev/general"}) {
+		t.Errorf("alice's pins once mended: %v", got)
+	}
+	if wk.TaskFiles.ReadLists(taskmodel.SharedOwner).Find(GeneralListName) == nil {
+		t.Error("no main general once mended")
+	}
+}
+
+// repinPinGeneralOfAlice: dev with a general, alice's pin of general and
+// no main general: a start renames it to dev's when it can read all.
+func repinPinGeneralOfAlice(t *testing.T) (*Wiki, Owner) {
+	t.Helper()
+	wk := importOpWiki(t)
+	makeGeneral(t, wk, taskmodel.SpaceOwner("dev"))
+	mustList(t, wk, "alice", "mine", true)
+	own := taskmodel.UserOwner("alice")
+	reg := wk.TaskFiles.ReadLists(own)
+	reg.Pinned, reg.PinsSet = []string{"general"}, true
+	if _, err := wk.TaskFiles.WriteListsOf(own, reg); err != nil {
+		t.Fatal(err)
+	}
+	return wk, own
+}
+
+// repinFailsThenMends: the renaming fails, leaving alice's pin and no
+// mark (looked at once mended); then it renames the pin to dev's.
+func repinFailsThenMends(t *testing.T, wk *Wiki, own Owner, mend func()) {
+	t.Helper()
+	if err := wk.repinSpaceGenerals(); err == nil {
+		t.Error("no error")
+	}
+	mend() // first: alice's registry is in spaces/ too
+	if got := wk.TaskFiles.ReadLists(own).Pinned; !slices.Equal(got, []string{"general"}) {
+		t.Errorf("alice's pins: %v", got)
+	}
+	if Exists(wk.spaceGeneralPinsPath()) {
+		t.Error("the mark is written")
+	}
+	if err := wk.repinSpaceGenerals(); err != nil {
+		t.Fatal(err)
+	}
+	if got := wk.TaskFiles.ReadLists(own).Pinned; !slices.Equal(got, []string{"dev/general"}) {
+		t.Errorf("alice's pins once mended: %v", got)
+	}
+}
+
+// dev's own file broken: its members can't be told, which is no space
+// without members (alice's pin would stay general for good).
+func TestASpacesBrokenFileLeavesThePinsForTheNextStart(t *testing.T) {
+	t.Parallel()
+	wk, own := repinPinGeneralOfAlice(t)
+	path := wk.StatePath(spaceFilesDir, "dev")
+	good, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte("not a setting\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	wk.ReloadSettings()
+	repinFailsThenMends(t, wk, own, func() {
+		if err := os.WriteFile(path, good, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		wk.ReloadSettings()
+	})
+}
+
+// spaces/ unreadable: no proof of no spaces.
+func TestAnUnreadableSpacesFolderLeavesThePinsForTheNextStart(t *testing.T) {
+	t.Parallel()
+	wk, own := repinPinGeneralOfAlice(t)
+	dir := filepath.Join(wk.Cfg.Data, SpacesDir)
+	unreadable(t, dir)
+	repinFailsThenMends(t, wk, own, func() {
+		if err := os.Chmod(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	})
+}

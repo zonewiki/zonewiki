@@ -153,7 +153,7 @@ func (wk *Wiki) spaceListNames() map[string][]Owner {
 	if wk.Settings().Users == nil {
 		return nil
 	}
-	spaces := wk.madeSpacesOnDisk()
+	spaces, _ := wk.madeSpacesOnDisk() // one that can't be listed: none, as before
 	if b := wk.spaceLists.Load(); b != nil && slices.Equal(b.spaces, spaces) && b.look == wk.spaceListsLook(spaces) {
 		return b.names
 	}

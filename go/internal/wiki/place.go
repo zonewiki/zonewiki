@@ -40,6 +40,7 @@
 package wiki
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path"
@@ -1031,16 +1032,20 @@ func folderUser(rel string) (string, bool) {
 
 // madeSpacesOnDisk: the names of the folders in spaces/ that are made
 // spaces' (spaceName: not the users' folder, ~), A–Z, whatever the spaces'
-// files say: a folder with no file is a space, no one's.
-func (wk *Wiki) madeSpacesOnDisk() []string {
-	entries, _ := os.ReadDir(filepath.Join(wk.Cfg.Data, SpacesDir))
+// files say: a folder with no file is a space, no one's. No spaces/ is
+// none; one that can't be listed is the error too, with what was read.
+func (wk *Wiki) madeSpacesOnDisk() ([]string, error) {
+	entries, err := os.ReadDir(filepath.Join(wk.Cfg.Data, SpacesDir))
+	if errors.Is(err, os.ErrNotExist) {
+		err = nil
+	}
 	var names []string
 	for _, e := range entries {
 		if e.IsDir() && spaceName(e.Name()) {
 			names = append(names, e.Name())
 		}
 	}
-	return names
+	return names, err
 }
 
 // spacesFolderStat: spaces/ as it is on disk (nil when it isn't there),

@@ -32,13 +32,16 @@ func (wk *Wiki) SetUpTasks() {
 	// The pins first: whether the main space has a general is asked of the
 	// lists as they were, before FileInGeneral may make one, which an old
 	// pin of general never named.
+	// A start whose renaming fails makes no main general either: the
+	// next start would read it as one a pin of general always named.
+	ok := true
 	if wk.Settings().Users != nil && !Exists(wk.spaceGeneralPinsPath()) {
 		if err := wk.repinSpaceGenerals(); err != nil {
+			ok = false
 			Logf("The pins of a space's #%s couldn't be named with its space (the next start tries again): %v", GeneralListName, err)
 		}
 	}
-	ok := true
-	if !checked {
+	if !checked && ok {
 		if err := wk.FileInGeneral(); err != nil {
 			ok = false
 			Logf("The shared tasks without a list couldn't be given the list #%s (the next start tries again): %v", GeneralListName, err)
@@ -76,7 +79,8 @@ func (wk *Wiki) repinSpaceGenerals() error {
 	wk.TaskFiles.Lock()
 	defer wk.TaskFiles.Unlock()
 	spaceOf := map[string]Owner{} // a user's first space with a general
-	mainHas, spaces, err := wk.spaceGeneralsStrict()
+	set := wk.Settings()
+	mainHas, spaces, err := wk.spaceGeneralsStrict(set)
 	if err != nil {
 		return err
 	}
@@ -85,7 +89,6 @@ func (wk *Wiki) repinSpaceGenerals() error {
 		// general there, a pin of general names it.
 		return os.WriteFile(wk.spaceGeneralPinsPath(), nil, 0o666)
 	}
-	set := wk.Settings()
 	for _, o := range spaces {
 		list, ok := wk.OwnerPlace(o).membersIn(set)
 		for _, name := range SortedKeys(set.Users) {
@@ -138,15 +141,21 @@ func (wk *Wiki) repinSpaceGenerals() error {
 // strictly: one that can't be read is an error, not a place without
 // general (which would rename, or keep, pins for good), so that the
 // repair leaves all as they were for the next start.
-func (wk *Wiki) spaceGeneralsStrict() (mainHas bool, spaces []Owner, err error) {
-	for _, o := range spaceListOwners(wk.madeSpacesOnDisk()) { // the main space first
+func (wk *Wiki) spaceGeneralsStrict(set *Settings) (mainHas bool, spaces []Owner, err error) {
+	names, err := wk.madeSpacesOnDisk()
+	if err != nil {
+		return false, nil, err
+	}
+	for _, o := range spaceListOwners(names) { // the main space first
 		reg, readErr := wk.TaskFiles.ReadListsStrict(o)
-		switch {
+		switch k := set.spaces.space(wk.OwnerPlace(o).Name); {
 		case readErr != nil:
 			return false, nil, errors.New(wk.TaskFiles.ListsPath(o) + ": " + readErr.Error())
 		case reg.Find(GeneralListName) == nil:
 		case o.Shared():
 			return true, nil, nil // the spaces' are no matter then
+		case k != nil && k.Broken != "":
+			return false, nil, errors.New(spaceFileName(k.Name) + ": " + k.Broken)
 		default:
 			spaces = append(spaces, o)
 		}
