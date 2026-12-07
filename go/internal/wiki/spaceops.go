@@ -811,7 +811,7 @@ func (wk *Wiki) planSpaceEnd(user Asker, name, pages, to, folderText string) (sp
 	if name == mainSpaceFile {
 		return spaceEnd{}, Refuse(msgSpaceMainEnds)
 	}
-	held, err := wk.spaceTasks(sp)
+	held, err := wk.spaceTasks(sp, p.Sees(wk, user))
 	if err != nil {
 		return spaceEnd{}, err
 	}
@@ -834,14 +834,19 @@ func (wk *Wiki) planSpaceEnd(user Asker, name, pages, to, folderText string) (sp
 
 // spaceTasks: what the task folder of the space sp holds (ownerHolds),
 // read strictly under the task lock: a task file that can't be read
-// refuses, naming the file, as do tasks in no list, which no list would
-// bring back.
-func (wk *Wiki) spaceTasks(sp Space) (ownerHeld, error) {
+// refuses, naming the file to who names the space's lists (sees: in it),
+// to anyone else (an admin outside it) only its task folder, as do tasks
+// in no list, which no list would bring back.
+func (wk *Wiki) spaceTasks(sp Space, sees bool) (ownerHeld, error) {
+	owner := taskmodel.SpaceOwner(sp.Name)
 	wk.TaskFiles.Lock()
-	held, err := wk.ownerHolds(taskmodel.SpaceOwner(sp.Name))
+	held, err := wk.ownerHolds(owner)
 	wk.TaskFiles.Unlock()
 	var unread unreadableTasks
+	folder := path.Join(filepath.ToSlash(wk.TaskFiles.Folder(owner)), taskfiles.DirName) + "/"
 	switch {
+	case errors.As(err, &unread) && !sees && strings.HasPrefix(string(unread), folder):
+		return held, RefuseAs(RefusedConflict, msgSpaceTasksUnreadable, sp.Title, folder)
 	case errors.As(err, &unread):
 		return held, RefuseAs(RefusedConflict, msgSpaceTasksUnreadable, sp.Title, string(unread))
 	case err != nil:
@@ -1050,11 +1055,12 @@ func (wk *Wiki) restoreAsk(user Asker, sp Space) (said, string, error) {
 	if sp.Archived {
 		ask = msgSpaceRestoreArchivedAsk.With(sp.Title, peopleSaid(wk.listPeople(sp.Name, sp.Entries).in))
 	}
-	held, err := wk.spaceTasks(sp)
+	p, _ := managedPlace(sp.Name)
+	held, err := wk.spaceTasks(sp, p.Sees(wk, user))
 	if err != nil {
 		return ask, "", err
 	}
-	if p, _ := managedPlace(sp.Name); len(held.lists) > 0 {
+	if len(held.lists) > 0 {
 		ask = msgSpaceRestoreLists.With(ask, listsSaid(held, p.Sees(wk, user)))
 	}
 	return ask, QuestionDigest(ask.String() + "\n" + SpaceEntriesText(sp.Entries)), nil

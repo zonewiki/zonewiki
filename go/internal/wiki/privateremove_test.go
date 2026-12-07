@@ -269,3 +269,26 @@ func TestPuttingIntoARemovedPrivateSpaceSaysItIsGone(t *testing.T) {
 		t.Errorf("a connection not given the private pages: %v", err)
 	}
 }
+
+// End's refusal over a stray entry in a space's lists/ names the entry
+// to an admin who is in the space, and to one who isn't only the space's task
+// folder: they get no name of its lists.
+func TestEndOverAStrayListEntryNamesItOnlyToTheSpace(t *testing.T) {
+	t.Parallel()
+	wk := spacesWiki(t)
+	dir := filepath.Join(wk.TaskFiles.Dir(taskmodel.SpaceOwner("dev")), "lists")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "secretplans"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	folder := strings.TrimPrefix(filepath.Dir(dir), wk.Cfg.Data+"/") + "/"
+	if _, err := wk.EndSpaceOp(AsUser("dana"), "dev", "", "", "", "", false); err == nil || strings.Contains(err.Error(), "secretplans") || !strings.Contains(err.Error(), folder+" can't be read") {
+		t.Errorf("an admin outside the space: %v", err)
+	}
+	wk.Settings().Users["alice"].Role = RoleAdmin // in dev, to manage it
+	if _, err := wk.EndSpaceOp(AsUser("alice"), "dev", "", "", "", "", false); err == nil || !strings.Contains(err.Error(), folder+"lists/secretplans can't be read") {
+		t.Errorf("a member: %v", err)
+	}
+}
