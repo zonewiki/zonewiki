@@ -691,6 +691,31 @@ func (wk *Wiki) SpacesFor(user Asker) []string {
 	return out
 }
 
+// MemberNames: the names a member list's field completes (MemberChoices).
+type MemberNames struct {
+	Users     []string // the users a task can be assigned to (AssignableUsers)
+	Groups    []string // the asker's groups, an admin's every group
+	AllGroups bool     // Groups is every group there is (an admin's), so one not among them is none
+}
+
+// MemberChoices: what Spaces offers rq's asker to complete in a member list
+// (docs/spec/users.md, Making and managing a space): every user the task
+// app's @ offers them (AssignableUsers), and the groups they are in, an
+// admin every group; a group they aren't in is typed by hand and never
+// offered. Nothing in sharing mode, to who may not make a space
+// (MayMakeSpace: a viewer, a visitor, a wiki without users), or where the
+// settings can't be had.
+func (wk *Wiki) MemberChoices(rq *Req) MemberNames {
+	s := wk.Settings()
+	if rq.Sharing || s == nil || s.Users == nil || !wk.MayMakeSpace(rq.User) {
+		return MemberNames{}
+	}
+	if s.IsAdmin(rq.User.Name) {
+		return MemberNames{s.AssignableUsers(), KnownGroups(s), true}
+	}
+	return MemberNames{s.AssignableUsers(), s.GroupsOf(rq.User.Name), false}
+}
+
 // MenuSpaces: SpacesFor but the archived spaces, which are under Archived
 // on Spaces alone: what the Spaces menu offers. Their pages are still
 // searched, listed and linked to for their members.

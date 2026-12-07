@@ -48,8 +48,9 @@ type spacesView struct {
 	Listed         []wiki.ListedSpace // the listed spaces the user isn't in (ListedSpaces)
 	Listing        bool               // the wiki lists spaces: Manage… offers Listed (ListingOn)
 	Admin          bool
-	MayMake        bool     // the form that makes a space
-	NoSpace        []string // an admin's: folders in spaces/ that are no space
+	MayMake        bool             // the form that makes a space
+	Names          wiki.MemberNames // what a member list's field completes (js/rolepick.js)
+	NoSpace        []string         // an admin's: folders in spaces/ that are no space
 	Done, Error    string
 	Ask            *spaceAsk // a question to answer before the change is made
 	// What the form that makes a space held when it was refused.
@@ -131,7 +132,7 @@ func (sv *Server) showSpaces(w http.ResponseWriter, r *http.Request, status int,
 	user, rq := userOf(r), sv.newReq(r)
 	admin := sv.wk.Settings().IsAdmin(user.Name)
 	v := &spacesView{BreadcrumbHTML: sv.breadcrumb(rq, []wiki.Crumb{{Label: "Spaces", Href: ""}}, "/spaces", true, "Spaces", ""),
-		MayMake: sv.wk.MayMakeSpace(user), Admin: admin, Listed: sv.wk.ListedSpaces(rq, r.URL.Query().Get("asked")), Listing: sv.wk.ListingOn(), Done: done, Error: refused, Ask: ask,
+		MayMake: sv.wk.MayMakeSpace(user), Names: sv.wk.MemberChoices(rq), Admin: admin, Listed: sv.wk.ListedSpaces(rq, r.URL.Query().Get("asked")), Listing: sv.wk.ListingOn(), Done: done, Error: refused, Ask: ask,
 		NewName: r.PostFormValue("name"), NewTitle: r.PostFormValue("title"), NewMembers: r.PostFormValue("members")}
 	if r.URL.Path != "/spaces" || r.Method != http.MethodPost {
 		v.NewName, v.NewTitle, v.NewMembers = "", "", ""

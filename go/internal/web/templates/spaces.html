@@ -10,7 +10,7 @@
     space and the entries that name no one; under Ended the ended spaces
     the user is in (an admin's every one), with their Changes and Deleted
     Pages for who is in one (spacesweb.go; a member list's field is a row per
-    entry with its role chosen, js/rolepick.js; docs/spec/users.md, Making and
+    entry with its role chosen, completing the names of .Names, js/rolepick.js; docs/spec/users.md, Making and
     managing a space, A space ended). A space's name links to its pages
     only for who is in it. */ -}}
 {{define "space"}}
@@ -124,7 +124,7 @@
 {{- end}}
 {{define "body"}}
 {{.BreadcrumbHTML}}
-<div class="sheet settings groups-page spaces-page">
+<div class="sheet settings groups-page spaces-page"{{with .Names}}{{if or .Users .Groups}} data-member-users="{{range $i, $u := .Users}}{{if $i}} {{end}}{{$u}}{{end}}" data-member-groups="{{range $i, $g := .Groups}}{{if $i}} {{end}}{{$g}}{{end}}"{{if .AllGroups}} data-member-all-groups{{end}}{{end}}{{end}}>
 {{- template "settings_tabs" .Shell}}
 <h1>Spaces</h1>
 {{- with .Done}}<p class="users-done" role="status">{{.}}</p>{{end}}
