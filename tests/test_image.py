@@ -1,9 +1,11 @@
 """The Containerfiles: pins that must agree with each other and with the
 code, and the layering that keeps a code change from refetching the model."""
 
+import gzip
 import hashlib
 import json
 import re
+import shutil
 import subprocess
 
 import pytest
@@ -160,6 +162,32 @@ def test_mermaids_notices_are_for_the_vendored_bundle():
     assert "License: EPL-2.0 OR GPL-3.0-or-later" in notices
     assert "https://github.com/kieler/elkjs" in notices
     assert "GNU GENERAL PUBLIC LICENSE" in (folder / "COPYING.GPL-3.0").read_text(encoding="utf-8")
+
+
+def test_the_release_build_packs_the_big_bundles(tmp_path):
+    # The bundles are committed raw; the release builds (the Containerfile, run.sh
+    # binaries) pack a copy of public/ with scripts/pack-vendor.sh, which keeps the
+    # binary small: no file over 2 MB is left (Mermaid: 5.5 MB, 1.6 MB gzipped),
+    # and each name.gz is its bundle, served at the name without .gz.
+    public = shutil.copytree(REPO / "public", tmp_path / "public")
+    out = subprocess.run(["sh", str(REPO / "scripts" / "pack-vendor.sh"), str(public)],
+                         capture_output=True, text=True, check=True).stdout.split()
+    packed = sorted(p.relative_to(public).as_posix()[:-3] for p in public.rglob("*.gz"))
+    assert sorted(out) == packed and "vendor/mermaid/mermaid.min.js" in packed
+    for name in packed:
+        assert not (public / name).exists()
+        assert gzip.decompress((public / f"{name}.gz").read_bytes()) == (REPO / "public" / name).read_bytes()
+    assert [p for p in public.rglob("*") if p.stat().st_size > 2 << 20] == []
+    # Both release builds use it, on a copy: the image's, and run.sh's through
+    # go build -overlay, so the checkout stays as committed.
+    build = stage("build")
+    assert build.index("COPY public/ /src/public/") < build.index("RUN sh /src/scripts/pack-vendor.sh /src/public") \
+        < build.index("RUN go build")
+    binaries = (REPO / "run.sh").read_text(encoding="utf-8")
+    binaries = binaries[binaries.index("\n  binaries)\n"):]
+    binaries = binaries[:binaries.index("\n    ;;\n")]
+    assert 'sh scripts/pack-vendor.sh "$tmp/public" > "$tmp/packed"' in binaries
+    assert '-overlay "$tmp/overlay.json"' in binaries
 
 
 def test_the_binary_is_zonewiki():

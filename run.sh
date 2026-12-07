@@ -409,17 +409,31 @@ case "${1:-up}" in
     # image, with its pinned Go (the image's). CI's release job attaches them
     # to a v* tag's GitHub release. The build string is git's, as for any go
     # build (safe.directory: the repo is the host user's, not the container's).
+    # The big vendored bundles go in gzipped, as the image's do: packed in a
+    # copy of public/ in the container's /tmp (scripts/pack-vendor.sh) and
+    # swapped in by go build -overlay, which go:embed follows, so the
+    # checkout stays as committed even if the build fails.
     image=$(build_image zonewiki-tools -f Containerfile.tools)
     say "Building the release binaries in the tools image, into dist/…"
     in_image "$image" -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0='*' -- sh -c \
       'set -e
+       tmp=$(mktemp -d)
+       cp -R public "$tmp/"
+       sh scripts/pack-vendor.sh "$tmp/public" > "$tmp/packed"
+       test -s "$tmp/packed"
+       sep= overlay=
+       while read -r p; do
+         overlay="$overlay$sep\"$PWD/public/$p\":\"\",\"$PWD/public/$p.gz\":\"$tmp/public/$p.gz\""
+         sep=,
+       done < "$tmp/packed"
+       echo "{\"Replace\":{$overlay}}" > "$tmp/overlay.json"
        rm -rf dist
        mkdir dist
        for target in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64; do
          os=${target%/*} arch=${target#*/}
          name=zonewiki-$(echo "$os" | sed s/darwin/macos/)-$arch
          echo "==> dist/$name" >&2
-         (cd go && CGO_ENABLED=0 GOOS=$os GOARCH=$arch go build -trimpath -ldflags="-s -w" -o "../dist/$name" .)
+         (cd go && CGO_ENABLED=0 GOOS=$os GOARCH=$arch go build -trimpath -ldflags="-s -w" -overlay "$tmp/overlay.json" -o "../dist/$name" .)
        done
        cp LICENSE THIRD_PARTY_LICENSES dist/
        cd dist

@@ -55,6 +55,10 @@ RUN go mod download
 # What zonefiles.go builds into the binary (its go:embed line).
 COPY zonefiles.go README.md LICENSE THIRD_PARTY_LICENSES /src/
 COPY public/ /src/public/
+# The big vendored bundles gzipped (name.gz), as the server serves them: a
+# binary 4 MB smaller. The checkout keeps them raw.
+COPY scripts/pack-vendor.sh /src/scripts/
+RUN sh /src/scripts/pack-vendor.sh /src/public
 COPY docs/manual/ /src/docs/manual/
 COPY docs/spec/ /src/docs/spec/
 COPY docs/screenshots/*.png /src/docs/screenshots/

@@ -19,12 +19,13 @@ What each file and folder of the repository is for.
 ├── docs/licenses/mermaid_notices.py  # Writes public/vendor/mermaid/THIRD_PARTY_LICENSES from the bundle's source map
 ├── docs/screenshots/       # The README's and the manual's screenshots + make_screenshots.py (./run.sh screenshots)
 ├── docs/logo/              # Zonewiki's logo: the mark (public/favicon.svg's) with "Zonewiki" outlined in Source Serif 4, light and dark, the mark alone, GitHub's social preview (1280x640); make_logo.py writes the SVGs, with --png the PNGs (mark.png, social-preview.png, the home-screen icons)
-├── Containerfile           # The image: a Go build stage (Zonewiki's own files built in), the model (opt-in), an Ubuntu 26.04 LTS runtime with the binary and the licenses
+├── Containerfile           # The image: a Go build stage (Zonewiki's own files built in, the big vendored bundles packed by scripts/pack-vendor.sh), the model (opt-in), an Ubuntu 26.04 LTS runtime with the binary and the licenses
 ├── compose.yaml            # Runs the prebuilt ghcr.io image, no checkout or build; run.sh drives it beside it alone (see docs/spec/deployment.md)
 ├── compose.build.yaml      # Builds the image from the checkout and runs it (run.sh drives it in a checkout)
 ├── compose.podman.yaml     # Rootless podman only: userns keep-id (run.sh adds it to either)
 ├── Containerfile.tools     # Tools image: Go (and gcc, for its race detector), Playwright + Chromium, the tests' Python packages, Node for tasks-core tests, ESLint for the browser's code (from tests/eslint/package-lock.json), gitleaks, git, pngquant, gopls and ast-grep (./run.sh ask)
 ├── run.sh                  # Helper script: up/down/logs/update, user/config (via compose; beside compose.yaml alone the prebuilt image, in a checkout a build), build, test/e2e/bench/retrieval/binaries/leaks (CI runs these too), ask (gopls, ast-grep in one reused tools container); bash 3.2-compatible (macOS)
+├── scripts/pack-vendor.sh  # Gzips the vendored bundles over 100 KB in a copy of public/ for the release builds (the Containerfile, run.sh binaries); the checkout keeps them raw
 ├── .githooks/pre-commit    # Refuses a commit with a secret in it (gitleaks); on with git config core.hooksPath .githooks
 ├── .githooks/pre-push      # Runs the clone's own .git/hooks/<same name>, if any (core.hooksPath would skip it); post-commit and post-rewrite are copies
 ├── .gitleaks.toml          # gitleaks: the default rules; the generic key rule skips public/vendor/ (minified names)
