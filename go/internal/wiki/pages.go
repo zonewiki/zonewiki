@@ -1135,7 +1135,7 @@ func (wk *Wiki) moveWithLinks(user Asker, pairs [][2]string, moves, paths map[st
 			return text
 		}
 		for _, o := range SortedKeys(moves) {
-			text = wk.rewriteLinksSeenBy(text, o, moves[o], "", "", readers)
+			text = wk.rewriteLinksSeenBy(wk.settingsOf(user), text, o, moves[o], "", "", readers)
 		}
 		return text
 	}
@@ -1224,7 +1224,7 @@ func (wk *Wiki) movedText(user Asker, p PageFile, moves, paths map[string]string
 	}
 	text := content
 	if rebase {
-		text = wk.RebaseLinks(content, p.Slug, newSlug, moves)
+		text = wk.rebaseLinks(wk.settingsOf(user), content, p.Slug, newSlug, moves)
 	}
 	f := fileWrite{path: path, mayFail: true}
 	if moving {

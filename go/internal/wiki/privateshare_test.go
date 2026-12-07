@@ -120,8 +120,8 @@ func TestSharePrivateRefusesWhatCantMoveBeforeAsking(t *testing.T) {
 
 // A move that writes nothing after the made space's file (git can't say
 // what is uncommitted): the file is taken away again, with a line in
-// .zone/spaces.log as its making had, and the private space and its pages
-// stay as they were.
+// .zone/spaces.log as its making had, and the private space, its pages
+// and the links to them stay as they were.
 func TestSharePrivateWhoseMoveFailsLeavesNoMadeSpace(t *testing.T) {
 	wk := sharedJournal(t)
 	wk.Cfg.GitEnabled = true
@@ -147,6 +147,9 @@ func TestSharePrivateWhoseMoveFailsLeavesNoMadeSpace(t *testing.T) {
 	}
 	if wk.PrivateSpaceTitle(alice, "journal") != "Journal" || !Exists(filepath.Join(wk.Cfg.Data, "spaces/~/alice/journal/day.md")) {
 		t.Error("the private space changed")
+	}
+	if plans := fileText(t, filepath.Join(wk.Cfg.Data, "spaces/~/alice/plans.md")); !strings.Contains(plans, "[[spaces/~/alice/journal/day]]") {
+		t.Errorf("a link re-pointed by a move that failed: %s", plans)
 	}
 }
 
@@ -229,12 +232,14 @@ func linkedJournal(t *testing.T) *Wiki {
 	t.Helper()
 	wk := spacesWiki(t)
 	writeSpace(t, wk, "team", "members = alice:owns, bob\n")
+	writeSpace(t, wk, "ro", "members = bob:owns, alice:reads\n")
 	for p, text := range map[string]string{
 		"spaces/~/alice/journal/day.md":   "# Day\n\n[[spaces/~/alice/plans]] [p](../plans.md) [o](other.md) [[notes]]\n",
 		"spaces/~/alice/journal/other.md": "# Other\n\n[[spaces/~/alice/journal/day]] [d](day.md) [a](/page/spaces/~/alice/journal/day)\n",
 		"spaces/~/alice/plans.md":         "# Plans\n\n[[spaces/~/alice/journal/day]] [d](journal/day.md)\n",
 		"spaces/team/notes.md":            "# Team\n\n[[spaces/~/alice/journal/day]] [d](../~/alice/journal/day.md)\n",
 		"notes.md":                        "# Notes\n\n[[spaces/~/alice/journal/day]]\n",
+		"spaces/ro/AGENTS.md":             "# Guide\n\n[[spaces/~/alice/journal/day]]\n",
 	} {
 		full := filepath.Join(wk.Cfg.Data, p)
 		if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
@@ -277,13 +282,13 @@ func dataTexts(t *testing.T, wk *Wiki) map[string]string {
 }
 
 // Share… re-points the links as Move folder… of the same folder into a
-// made space of the same name and list does (links out of the moved pages,
-// relative links among them), but where the move asks the new space,
-// which its request doesn't see yet (one request, so no one sees a
-// half-moved space): links among the moved pages by path and those on the
-// pages of a space shared with others (team) keep the old address, and
-// alice's own (her personal page, her task) follow keeping the old path as
-// their words. Pinned here, said in the spec and the manual.
+// made space of the same name and list does, though its request doesn't
+// see the made space yet (one request, so no one sees a half-moved
+// space): the move asks the space under the settings alice is put under,
+// those with the made space in. Links among the moved pages by path, on
+// the pages of a space shared with others (team), on her personal page
+// and in her task follow alike; a guide she doesn't write (ro's) keeps
+// its link, as the move's rule says.
 func TestSharePrivateRepointsLinksAsMoveFolderDoes(t *testing.T) {
 	alice, entries := AsUser("alice"), []SpaceEntry{{"bob", SpaceWrites}}
 	moved := linkedJournal(t)
@@ -314,19 +319,10 @@ func TestSharePrivateRepointsLinksAsMoveFolderDoes(t *testing.T) {
 		t.Fatalf("Share…: %v", err)
 	}
 	want, got := dataTexts(t, moved), dataTexts(t, shared)
-	lost := map[string]string{
-		"spaces/journal/other.md":          "[[spaces/~/alice/journal/day]] [d](day.md) [a](/page/spaces/~/alice/journal/day)",
-		"spaces/team/notes.md":             "[[spaces/~/alice/journal/day]] [d](../~/alice/journal/day.md)",
-		"spaces/~/alice/plans.md":          "[[spaces/journal/day|spaces/~/alice/journal/day]] [d](../../journal/day.md)",
-		"spaces/~/alice/_tasks/tasks.json": "read [[spaces/journal/day|spaces/~/alice/journal/day]]",
+	if !strings.Contains(got["spaces/team/notes.md"], "[[spaces/journal/day]]") || !strings.Contains(got["spaces/ro/AGENTS.md"], "[[spaces/~/alice/journal/day]]") {
+		t.Errorf("team's link or ro's guide: %q, %q", got["spaces/team/notes.md"], got["spaces/ro/AGENTS.md"])
 	}
 	for p, w := range want {
-		if l, ok := lost[p]; ok {
-			if !strings.Contains(got[p], l) {
-				t.Errorf("%s: %q", p, got[p])
-			}
-			continue
-		}
 		if strings.HasPrefix(p, "spaces/~/alice/journal/index") || strings.HasPrefix(p, "spaces/journal/index") {
 			continue
 		}

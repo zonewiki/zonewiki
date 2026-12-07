@@ -612,8 +612,8 @@ func (wk *Wiki) roleChanges(was, after peopleOf) (lowered, raised []string) {
 // space's), a made space without a file. A move's links aren't written
 // there (linksInto), though such a place is within a main space with
 // everyone in it (Within).
-func (p Place) readByNoOne(wk *Wiki) bool {
-	list, ok := p.members(wk)
+func (p Place) readByNoOne(s *Settings) bool {
+	list, ok := p.membersIn(s)
 	return ok && !list.main && len(list.entries) == 0
 }
 
@@ -1084,20 +1084,24 @@ func (wk *Wiki) readersAmong(s *Settings, p Place, names []string) []string {
 // out of no one's is to more people only when it is to a list with
 // everyone. But the main space and a made space are each within
 // themselves, whatever their lists.
-func (p Place) Within(wk *Wiki, q Place) bool {
-	outer, _ := q.members(wk)
+func (p Place) Within(wk *Wiki, q Place) bool { return p.withinIn(wk.Settings(), q) }
+
+// withinIn: Within under the settings s, which a move asks of its mover's
+// (settingsOf: Share…'s, with the made space it moves into).
+func (p Place) withinIn(s *Settings, q Place) bool {
+	outer, _ := q.membersIn(s)
 	if slices.ContainsFunc(outer.entries, func(o memberEntry) bool { return o.who == anyone }) {
 		return true
 	}
 	if p == q && (p.Kind == OfSpace || p.Kind == OfEveryone) {
 		return true // a move inside a space's folder takes the page from no one, whatever its list says
 	}
-	inner, ok := p.members(wk)
+	inner, ok := p.membersIn(s)
 	if !ok || len(inner.entries) == 0 {
 		return false
 	}
 	for _, e := range inner.entries {
-		if !slices.ContainsFunc(outer.entries, func(o memberEntry) bool { return o.covers(wk, e) }) {
+		if !slices.ContainsFunc(outer.entries, func(o memberEntry) bool { return o.covers(s, e) }) {
 			return false
 		}
 	}
@@ -1112,22 +1116,22 @@ func (p Place) Within(wk *Wiki, q Place) bool {
 // and a user while that user is in it (MemberOf); a user only themselves;
 // an entry of no kind (the zero value) nothing, and only everyone covers
 // it.
-func (e memberEntry) covers(wk *Wiki, inner memberEntry) bool {
+func (e memberEntry) covers(s *Settings, inner memberEntry) bool {
 	switch e.who {
 	case anyone:
 		return true
 	case everyUser:
 		return slices.Contains([]entryKind{aUser, aGroup, everyUser, theAdmins}, inner.who)
 	case theAdmins:
-		return inner.who == theAdmins || inner.who == aUser && wk.Settings().IsAdmin(inner.name)
+		return inner.who == theAdmins || inner.who == aUser && s.IsAdmin(inner.name)
 	case aUser:
 		return inner.who == aUser && inner.name == e.name
 	case aGroup:
 		switch inner.who {
 		case aGroup:
-			return inner.name == e.name || wk.Settings().groupIn(inner.name, e.name)
+			return inner.name == e.name || s.groupIn(inner.name, e.name)
 		case aUser:
-			return wk.Settings().MemberOf(inner.name, e.name)
+			return s.MemberOf(inner.name, e.name)
 		}
 	}
 	return false

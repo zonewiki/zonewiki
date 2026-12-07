@@ -488,7 +488,7 @@ func (wk *Wiki) tasksToSpaces(m *spacesMove) {
 		for _, f := range m.Folders {
 			if strings.Contains(low, f.From+"/") {
 				for _, o := range byFolder[f.From] {
-					text = wk.rewriteLinksSeenBy(text, o, moves[o], "", "", readers)
+					text = wk.rewriteLinksSeenBy(wk.Settings(), text, o, moves[o], "", "", readers)
 				}
 			}
 		}

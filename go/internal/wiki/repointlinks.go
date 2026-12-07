@@ -131,12 +131,13 @@ func relPath(target, start string) string {
 // keeps its words where not every reader of source sees newSlug
 // (keepWords).
 func (wk *Wiki) RewritePageLinks(text, oldSlug, newSlug, source, section string) string {
-	return wk.rewriteLinksSeenBy(text, oldSlug, newSlug, source, section, wk.PlaceOf(source))
+	return wk.rewriteLinksSeenBy(wk.Settings(), text, oldSlug, newSlug, source, section, wk.PlaceOf(source))
 }
 
 // rewriteLinksSeenBy: RewritePageLinks for a text that those who see
-// readers' place read, which needn't be source's: a task's (TaskReaders).
-func (wk *Wiki) rewriteLinksSeenBy(text, oldSlug, newSlug, source, section string, readers Place) string {
+// readers' place read, which needn't be source's: a task's (TaskReaders);
+// who sees which place asked under s (a move's: its mover's, settingsOf).
+func (wk *Wiki) rewriteLinksSeenBy(s *Settings, text, oldSlug, newSlug, source, section string, readers Place) string {
 	text, stash := mdtext.MaskCode(text)
 	text = mdtext.WikilinkRE.ReplaceAllStringFunc(text, func(m string) string {
 		l := parseWikilink(m)
@@ -147,7 +148,7 @@ func (wk *Wiki) rewriteLinksSeenBy(text, oldSlug, newSlug, source, section strin
 		if !l.hasSection && section != "" {
 			l.section, l.hasSection = section, true
 		}
-		return wk.keepWords(l, m, readers).String()
+		return wk.keepWords(s, l, m, readers).String()
 	})
 	sourceDir := posixDir(source)
 	anchor := ""
@@ -217,7 +218,7 @@ func (wk *Wiki) taskReferences(into func(Place) bool, oldSlug, newSlug, section 
 		if !into(readers) {
 			return text
 		}
-		return wk.rewriteLinksSeenBy(text, oldSlug, newSlug, "", section, readers)
+		return wk.rewriteLinksSeenBy(wk.Settings(), text, oldSlug, newSlug, "", section, readers)
 	}
 }
 
@@ -252,14 +253,14 @@ func (wk *Wiki) linksInto(mover Asker, moves map[string]string) func(Place) bool
 // moved pages are, where a renamed or moved list is): whether the text of
 // a place names it there, written by mover's move or rename.
 func (wk *Wiki) followsInto(mover Asker, to []Place) func(Place) bool {
-	narrowed := wk.reachesLess(mover)
+	narrowed, s := wk.reachesLess(mover), wk.settingsOf(mover)
 	seen := map[Place]bool{}
 	return func(q Place) bool {
 		in, ok := seen[q]
 		if !ok {
 			in = mover.Name != "" && q.Own(wk, mover) ||
-				(!narrowed || q.Sees(wk, mover)) && !q.readByNoOne(wk) &&
-					!slices.ContainsFunc(to, func(p Place) bool { return !q.Within(wk, p) })
+				(!narrowed || q.Sees(wk, mover)) && !q.readByNoOne(s) &&
+					!slices.ContainsFunc(to, func(p Place) bool { return !q.withinIn(s, p) })
 			seen[q] = in
 		}
 		return in
@@ -271,9 +272,9 @@ func (wk *Wiki) followsInto(mover Asker, to []Place) func(Place) bool {
 // the link is written) sees its new page: to them a link to a page they
 // don't see is plain text (wikilinker), which would otherwise be its new
 // path, a page's name in a place they don't see (a page moved into a
-// group's folder, or renamed there).
-func (wk *Wiki) keepWords(l wikilink, m string, readers Place) wikilink {
-	if l.hasLabel || readers.Within(wk, wk.PlaceOf(l.page)) {
+// group's folder, or renamed there). Asked under s (rewriteLinksSeenBy).
+func (wk *Wiki) keepWords(s *Settings, l wikilink, m string, readers Place) wikilink {
+	if l.hasLabel || readers.withinIn(s, wk.PlaceOf(l.page)) {
 		return l
 	}
 	_, _, words := mdtext.SplitWikilink(m[2 : len(m)-2])
@@ -518,6 +519,12 @@ func Partly(err error) (note string, _ error) {
 // it had and leads to no page there, so its text names no space its
 // readers may not see; wikilinks name pages, so only their targets change.
 func (wk *Wiki) RebaseLinks(text, source, newSource string, moves map[string]string) string {
+	return wk.rebaseLinks(wk.Settings(), text, source, newSource, moves)
+}
+
+// rebaseLinks: RebaseLinks, who sees which place asked under s (a move's:
+// its mover's, settingsOf).
+func (wk *Wiki) rebaseLinks(s *Settings, text, source, newSource string, moves map[string]string) string {
 	text, stash := mdtext.MaskCode(text)
 	text = mdtext.WikilinkRE.ReplaceAllStringFunc(text, func(m string) string {
 		l := parseWikilink(m)
@@ -530,7 +537,7 @@ func (wk *Wiki) RebaseLinks(text, source, newSource string, moves map[string]str
 			return m
 		}
 		l.page = moves[old]
-		return wk.keepWords(l, m, wk.PlaceOf(newSource)).String()
+		return wk.keepWords(s, l, m, wk.PlaceOf(newSource)).String()
 	})
 	sourceDir := posixDir(newSource)
 	text = replaceMdLinks(text, func(m mdLinkMatch) string {
@@ -552,7 +559,7 @@ func (wk *Wiki) RebaseLinks(text, source, newSource string, moves map[string]str
 			return text[m.start:m.end]
 		}
 		if readers, to := wk.PlaceOf(newSource), wk.PlaceOf(newTarget); wk.HistoryPlaceOf(source+".md") != wk.HistoryPlaceOf(newSource+".md") &&
-			!to.Shared() && !to.WikiGuide() && !readers.Within(wk, to) {
+			!to.Shared() && !to.WikiGuide() && !readers.withinIn(s, to) {
 			// Moved to another place (not the upgrade's move to spaces/,
 			// which keeps a page in its place), re-based it would name a
 			// space not all its new readers see (../ops/sib): it keeps its

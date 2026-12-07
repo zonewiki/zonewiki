@@ -1130,7 +1130,8 @@ func (wk *Wiki) PrivateSpaceTitleOp(user Asker, name, title string) error {
 // moved as Move folder… moves one (shareMove: links following, uploads
 // shown copied); the private space's file taken away. The made space is
 // taken up only once the request ends (betweenRequests), so no one sees
-// it before its pages are in, and the move asks nothing of its book. A
+// it before its pages are in; the move asks it under the settings with
+// it in (shareMove). A
 // move that wrote nothing takes the made space's file away again
 // (unmakeSpace); a stop after it leaves a private space without pages,
 // which Remove takes away. Returns the made space's name.
@@ -1204,7 +1205,7 @@ func (wk *Wiki) folderMoves(folder, to string) map[string]string {
 
 // shareRefused: why Share… can't move the pages (moves: folder's, each to
 // its name under to) into the made space it makes, asked before its file
-// is written, since the move then can't ask the book (SharePrivateOp):
+// is written, so a refusal leaves no made space (SharePrivateOp):
 // each page user's to write where it is, and user not a connection that
 // sees less than its user (reachesLess), which no new space's name was
 // given to (grantsName); no guide (AGENTS.md, CLAUDE.md), which would
@@ -1270,11 +1271,15 @@ func (wk *Wiki) shareAsk(user Asker, from Place, sp Space, moves map[string]stri
 
 // shareMove: the pages of Share… (moves: folder's under to) moved as Move
 // folder… moves them (moveFolderPages), its checks asked before
-// (shareRefused): links following, uploads shown copied.
+// (shareRefused): links following, uploads shown copied. user is asked
+// under the settings with the made space in (LatestSettings, put in
+// effect only once the request ends), so its links follow as they would
+// into that space made before.
 func (wk *Wiki) shareMove(user Asker, folder, to string, moves map[string]string) error {
 	if len(moves) == 0 {
 		return nil
 	}
+	user.Under = wk.LatestSettings()
 	paths, _ := wk.folderHolds(folder)
 	_, _, _, err := wk.moveFolderPages(user, folder, to, "", paths)
 	_, err = Partly(err)

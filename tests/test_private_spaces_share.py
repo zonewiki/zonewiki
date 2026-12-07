@@ -52,9 +52,9 @@ def test_share_asks_who_will_see_and_bob_sees_the_pages_only_after_the_yes(clien
     done = share(client, fields)
     assert done.status_code == 303 and done.headers["Location"] == "/groups/journal"
     assert not (wiki / ".zone/spaces/~alice/journal").exists(), "the private space's file is left"
-    # Her link follows, with the words it showed: the made space isn't in
-    # effect yet in the request that moves the pages (Sharing a private space).
-    assert "[[spaces/journal/day|spaces/~/alice/journal/day]]" in (wiki / "spaces/~/alice/plans.md").read_text(), "her link follows"
+    # Her link follows as Move folder… makes it follow, though the made
+    # space isn't in effect yet in the request that moves the pages.
+    assert "[[spaces/journal/day]]" in (wiki / "spaces/~/alice/plans.md").read_text(), "her link follows"
     day = (wiki / "spaces/journal/day.md").read_text()
     assert "[[spaces/~/alice/secret]]" in day, "a link to her personal page stays as written"
     shown = re.search(r"!\[p\]\(([^)]+)\)", day).group(1)
