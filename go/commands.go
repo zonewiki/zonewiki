@@ -269,24 +269,8 @@ func (c *userCommand) setPassword(wk *wiki.Wiki) int {
 		return 1
 	}
 	c.f.Set(c.name, "password", wiki.HashPassword(password))
-	// The first user is an admin, unless told otherwise.
-	role := c.role
-	firstAdmin := add && len(c.f.Users) == 0 && !c.roleFlag
-	if firstAdmin {
-		role = wiki.RoleAdmin
-	}
-	if add && role != "" && role != wiki.RoleEditor {
-		c.f.Set(c.name, "role", role)
-	}
-	// The first user: the wiki's own password and tokens give way (with
-	// users each has their own).
-	var replaced []string
-	for _, key := range wiki.WikisOwnKeys {
-		if _, ok := c.f.Top[key]; ok && add {
-			c.f.Unset("", key)
-			replaced = append(replaced, key)
-		}
-	}
+	firstAdmin := c.setAddedRole(add)
+	replaced := c.ownKeysGiveWay(add)
 	// The first user: the main space's first list, so that they are in it
 	// (without users the file is asked nothing).
 	firstUser := add && len(c.f.Users) == 0
@@ -303,13 +287,7 @@ func (c *userCommand) setPassword(wk *wiki.Wiki) int {
 	if !c.save(wk) {
 		return 1
 	}
-	if firstAdmin {
-		fmt.Fprintf(c.stdout, "Added %s to %s, as an admin: the first user manages the others.\n", c.name, wiki.ConfigName())
-	} else if add {
-		fmt.Fprintf(c.stdout, "Added %s to %s.\n", c.name, wiki.ConfigName())
-	} else {
-		fmt.Fprintf(c.stdout, "Changed %s's password.\n", c.name)
-	}
+	c.sayPasswordSet(add, firstAdmin)
 	if token != "" {
 		fmt.Fprintf(c.stdout, "%s's MCP token (shown only now): %s\n", c.name, token)
 	}
@@ -320,6 +298,51 @@ func (c *userCommand) setPassword(wk *wiki.Wiki) int {
 	if firstUser {
 		wait = wk.FirstUsersWait(wiki.SettingsOf(c.f.Read))
 	}
+	c.sayGivenWay(replaced, wait)
+	return 0
+}
+
+// setAddedRole: the role of a user added (add), the first one an admin
+// unless told otherwise (firstAdmin).
+func (c *userCommand) setAddedRole(add bool) (firstAdmin bool) {
+	role := c.role
+	firstAdmin = add && len(c.f.Users) == 0 && !c.roleFlag
+	if firstAdmin {
+		role = wiki.RoleAdmin
+	}
+	if add && role != "" && role != wiki.RoleEditor {
+		c.f.Set(c.name, "role", role)
+	}
+	return firstAdmin
+}
+
+// ownKeysGiveWay: the first user added (add): the wiki's own password and
+// tokens give way (with users each has their own); those taken out.
+func (c *userCommand) ownKeysGiveWay(add bool) []string {
+	var replaced []string
+	for _, key := range wiki.WikisOwnKeys {
+		if _, ok := c.f.Top[key]; ok && add {
+			c.f.Unset("", key)
+			replaced = append(replaced, key)
+		}
+	}
+	return replaced
+}
+
+// sayPasswordSet: what add or passwd says it did.
+func (c *userCommand) sayPasswordSet(add, firstAdmin bool) {
+	if firstAdmin {
+		fmt.Fprintf(c.stdout, "Added %s to %s, as an admin: the first user manages the others.\n", c.name, wiki.ConfigName())
+	} else if add {
+		fmt.Fprintf(c.stdout, "Added %s to %s.\n", c.name, wiki.ConfigName())
+	} else {
+		fmt.Fprintf(c.stdout, "Changed %s's password.\n", c.name)
+	}
+}
+
+// sayGivenWay: which of the wiki's own password and tokens no longer work
+// (replaced), after the restart where the first users wait for it (wait).
+func (c *userCommand) sayGivenWay(replaced []string, wait error) {
 	the := "The"
 	if wait != nil {
 		the = "After the restart the"
@@ -338,7 +361,6 @@ func (c *userCommand) setPassword(wk *wiki.Wiki) int {
 	if wait != nil {
 		fmt.Fprintf(c.stdout, "%v.\n", wait)
 	}
-	return 0
 }
 
 func (c *userCommand) newToken(wk *wiki.Wiki) int {
