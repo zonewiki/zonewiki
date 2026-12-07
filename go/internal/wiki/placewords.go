@@ -243,6 +243,12 @@ func (wk *Wiki) MainLabel(user Asker) string {
 	return "The main space"
 }
 
+// goneSaid: why no one writes the tasks of p, a private space without its
+// file (spaceGoneIn), in the words making a list there says of a private
+// space its user hasn't (newListOwner): only its user is ever told, and
+// the words don't tell a removed space from one never made.
+func (p Place) goneSaid() said { return msgListNoPrivateSpace.With(p.Space) }
+
 // SpaceTitle: what the space p is called on the screen: the main space's
 // title (Wiki by default), a made space's (its name by default), a
 // private space's (privateTitle: the personal space "Private"); "" for

@@ -125,7 +125,7 @@ func TestAPrivateSpaceRemovedLeavesItsPagesAFolderOfPrivate(t *testing.T) {
 	if err := wk.PrivateSpaceTitleOp(bob, "papers", "Bob's"); err != ErrNotFound {
 		t.Errorf("bob titles alice's papers: %v", err)
 	}
-	if err := wk.RemovePrivateSpaceOp(bob, "papers", wk.PrivateSpaceRemoveYes(alice, "papers")); err != ErrNotFound {
+	if err := wk.RemovePrivateSpaceOp(bob, "papers", removeYes(wk, alice, "papers")); err != ErrNotFound {
 		t.Errorf("bob removes alice's papers: %v", err)
 	}
 	if err := wk.PrivateSpaceTitleOp(alice, "papers", "Papers"); err != nil || wk.PrivateSpaceTitle(alice, "papers") != "Papers" {
@@ -138,7 +138,7 @@ func TestAPrivateSpaceRemovedLeavesItsPagesAFolderOfPrivate(t *testing.T) {
 	if wk.PlaceOf("spaces/~/alice/papers/draft").Space != "papers" {
 		t.Error("removed before the yes")
 	}
-	if err := wk.RemovePrivateSpaceOp(alice, "papers", wk.PrivateSpaceRemoveYes(alice, "papers")); err != nil {
+	if err := wk.RemovePrivateSpaceOp(alice, "papers", removeYes(wk, alice, "papers")); err != nil {
 		t.Fatal(err)
 	}
 	if got := wk.PlaceOf("spaces/~/alice/papers/draft"); got != (Place{Kind: OfUser, Name: "alice"}) || !Exists(page) {
@@ -233,11 +233,11 @@ func TestAPrivateSpaceMadeAndRemovedKeepsItsUsersTasksWatchesAndGuide(t *testing
 		t.Fatal(err)
 	}
 	check("made")
-	if err := wk.RemovePrivateSpaceOp(alice, "journal", wk.PrivateSpaceRemoveYes(alice, "journal")); err != nil {
+	if err := wk.RemovePrivateSpaceOp(alice, "journal", removeYes(wk, alice, "journal")); err != nil {
 		t.Fatal(err)
 	}
 	check("removed")
-	if err := wk.RemovePrivateSpaceOp(alice, "journal", wk.PrivateSpaceRemoveYes(alice, "journal")); err != ErrNotFound {
+	if err := wk.RemovePrivateSpaceOp(alice, "journal", removeYes(wk, alice, "journal")); err != ErrNotFound {
 		t.Errorf("removed twice: %v", err)
 	}
 	if _, err := wk.MakePrivateSpaceOp(alice, "journal", ""); err != nil {
