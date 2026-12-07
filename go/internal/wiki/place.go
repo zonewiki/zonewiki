@@ -221,6 +221,12 @@ func UserMarkPlaced(p string) bool {
 type Place struct {
 	Kind PlaceKind // whose it is: no one's, everyone's, a user's, a group's or a task's
 	Name string    // the user (OfUser), the group (OfSpace) or the task (ofTask, its id) whose it is, else ""
+	// Space: of a user's place, the private space's name, its folder
+	// spaces/~/<user>/<space>; "" for the personal space, spaces/~/<user>,
+	// and for every other kind. Who is in it is the personal space's
+	// question alone (membersIn reads Kind and Name), so a private space is
+	// seen by its user alone, as everything of their folder is.
+	Space string
 }
 
 // PlaceKind: whose a place is: no one's, everyone's, a user's, a group's, or
@@ -333,7 +339,7 @@ func (wk *Wiki) foldersOnDisk() []string {
 var taskFolderRE = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$`)
 
 // PlaceOfTask: the place of the files of the task id.
-func PlaceOfTask(id string) Place { return Place{ofTask, id} }
+func PlaceOfTask(id string) Place { return Place{Kind: ofTask, Name: id} }
 
 // PlaceOf: the place of the page slug, or of the file rel (slash-separated,
 // relative to the wiki): spaces/~/<user>/… is that user's, spaces/<name>/…
@@ -385,7 +391,7 @@ func (wk *Wiki) placeOf(rel string, pulls bool) Place {
 	case !inside:
 		return Place{Kind: OfNoOne}
 	case name == userMark && in && user != "" && s.Users[user] != nil:
-		return Place{OfUser, user}
+		return Place{Kind: OfUser, Name: user}
 	case !strings.HasPrefix(name, userMark):
 		return spacePlace(name)
 	}
@@ -441,7 +447,7 @@ func spaceName(name string) bool {
 // one; no one's for a name no space can have (spaceName).
 func spacePlace(name string) Place {
 	if spaceName(name) {
-		return Place{OfSpace, name}
+		return Place{Kind: OfSpace, Name: name}
 	}
 	return Place{Kind: OfNoOne}
 }
@@ -499,9 +505,9 @@ func (wk *Wiki) HistoryPlaceOf(rel string) Place {
 	case asciiLower(dir) == SpacesDir && !inside:
 		return Place{Kind: OfNoOne}
 	case asciiLower(dir) == closedPrivate && inside && s.Users[name] != nil:
-		return Place{OfUser, name}
+		return Place{Kind: OfUser, Name: name}
 	case asciiLower(dir) == SpacesDir && name == userMark && in && UserNameRE.MatchString(user) && s.Users[user] != nil:
-		return Place{OfUser, user}
+		return Place{Kind: OfUser, Name: user}
 	case asciiLower(dir) == closedGroups && inside && GroupNameRE.MatchString(name),
 		asciiLower(dir) == SpacesDir && GroupNameRE.MatchString(name):
 		return spacePlace(name)
@@ -713,18 +719,28 @@ func (p Place) Group() string {
 	return ""
 }
 
-// Folder: the place's folder ("spaces/~/alice", "spaces/dev"), "" for the
-// shared pages (the wiki itself) and for no one's.
+// Folder: the place's folder ("spaces/~/alice", a private space's
+// "spaces/~/alice/journal", "spaces/dev"), "" for the shared pages (the
+// wiki itself) and for no one's.
 func (p Place) Folder() string {
 	switch p.Kind {
 	case OfUser:
-		return UserFolder(p.Name)
+		return UserFolder(p.Name) + p.inSpace()
 	case OfSpace:
 		return SpaceFolder(p.Name)
 	case ofTask:
 		return TaskFilesDir + "/" + p.Name
 	}
 	return ""
+}
+
+// inSpace: what a private space adds to its user's folder, "/<space>";
+// "" for any other place.
+func (p Place) inSpace() string {
+	if p.Kind != OfUser || p.Space == "" {
+		return ""
+	}
+	return "/" + p.Space
 }
 
 // UserFolder: the folder the user name's private pages are kept in
@@ -746,9 +762,11 @@ func SpaceFolder(name string) string { return SpacesDir + "/" + name }
 // AddressedFolder: the folder of the space named name where an address
 // names a personal space as "~" and its user, beside the made spaces by
 // their names: the route of a space's uploads (/spaces/{space}/_assets/…),
-// a link to one (OwnUploadRE). "~alice" is UserFolder("alice"), any other
-// name SpaceFolder's, the name unchecked (PlaceAt judges what it is: "~",
-// "~a/b", "~Alice" are no place's folder).
+// a link to one (OwnUploadRE). "~alice" is UserFolder("alice") and
+// "~alice/journal" the folder of her private space journal in it, any
+// other name SpaceFolder's, the name unchecked (PlaceAt judges what it is:
+// "~", "~Alice", "~alice/x" where she has no private space x are no
+// place's folder).
 func AddressedFolder(name string) string {
 	if user, mine := strings.CutPrefix(name, userMark); mine {
 		return UserFolder(user)
@@ -758,17 +776,19 @@ func AddressedFolder(name string) string {
 
 // addressFolder: the place's folder as an address names it (AddressedFolder
 // the other way): a user's by the personal space's name, "spaces/~alice",
-// any other its Folder.
+// a private space's by that and its own, "spaces/~alice/journal"; any
+// other its Folder.
 func (p Place) addressFolder() string {
 	if p.Kind == OfUser {
-		return SpaceFolder(userMark + p.Name)
+		return SpaceFolder(userMark+p.Name) + p.inSpace()
 	}
 	return p.Folder()
 }
 
 // FolderAddress: the path rel (slash-separated) as an address names it: in
 // a user's folder by the personal space's name ("spaces/~/alice/_assets/x"
-// is "spaces/~alice/_assets/x"), any other as it is. For a link to an
+// is "spaces/~alice/_assets/x", and one of her private space journal's
+// "spaces/~alice/journal/_assets/x"), any other as it is. For a link to an
 // upload made from where it is kept (the move into spaces/ re-pointing one).
 func FolderAddress(rel string) string {
 	if !InUserFolder(rel) {
@@ -790,7 +810,7 @@ func (wk *Wiki) OwnerPlace(owner Owner) Place {
 		return spacePlace(g)
 	}
 	u, _ := owner.User()
-	return Place{OfUser, u}
+	return Place{Kind: OfUser, Name: u}
 }
 
 // OwnerFolder: the folder the task store keeps owner's files in, relative

@@ -79,7 +79,7 @@ func TestAMainSpaceWithoutAFileIsNoOnes(t *testing.T) {
 				t.Errorf("%s: %s sees the main space", name, who)
 			}
 		}
-		if Everyone().Within(wk, spacePlace("dev")) || (Place{OfUser, "alice"}).Within(wk, Everyone()) {
+		if Everyone().Within(wk, spacePlace("dev")) || (Place{Kind: OfUser, Name: "alice"}).Within(wk, Everyone()) {
 			t.Errorf("%s: within an empty list", name)
 		}
 	}
@@ -105,7 +105,7 @@ func TestWithinTheMainSpaceGoesByItsList(t *testing.T) {
 		p, q Place
 		want bool
 	}{
-		{Place{OfUser, "alice"}, Everyone(), true}, {Place{OfUser, "dana"}, Everyone(), true}, {Place{OfUser, "frank"}, Everyone(), false},
+		{Place{Kind: OfUser, Name: "alice"}, Everyone(), true}, {Place{Kind: OfUser, Name: "dana"}, Everyone(), true}, {Place{Kind: OfUser, Name: "frank"}, Everyone(), false},
 		{spacePlace("devs"), Everyone(), true}, {spacePlace("all"), Everyone(), false},
 		{Everyone(), spacePlace("all"), true}, {Everyone(), spacePlace("devs"), false},
 		{Everyone(), Everyone(), true}, {Place{Kind: OfNoOne}, Everyone(), false},

@@ -1,6 +1,7 @@
 package wiki
 
 import (
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -29,14 +30,14 @@ var memberPlaces = []struct {
 	p    Place
 }{
 	{"everyone", Everyone()},
-	{"alice", Place{OfUser, "alice"}},
-	{"bob", Place{OfUser, "bob"}},
-	{"carol", Place{OfUser, "carol"}},
-	{"dev", Place{OfSpace, "dev"}},
-	{"product", Place{OfSpace, "product"}},
-	{"design", Place{OfSpace, "design"}},
-	{"ops", Place{OfSpace, "ops"}},
-	{"old", Place{OfSpace, "old"}},
+	{"alice", Place{Kind: OfUser, Name: "alice"}},
+	{"bob", Place{Kind: OfUser, Name: "bob"}},
+	{"carol", Place{Kind: OfUser, Name: "carol"}},
+	{"dev", Place{Kind: OfSpace, Name: "dev"}},
+	{"product", Place{Kind: OfSpace, Name: "product"}},
+	{"design", Place{Kind: OfSpace, Name: "design"}},
+	{"ops", Place{Kind: OfSpace, Name: "ops"}},
+	{"old", Place{Kind: OfSpace, Name: "old"}},
 	{"noone", Place{Kind: OfNoOne}},
 	{"unnamed", Place{}},
 }
@@ -151,6 +152,29 @@ func TestWhoIsInAPlace(t *testing.T) {
 	})
 }
 
+// A private space is seen as its user's personal space is: its member list
+// is the same fixed one, and every asker is in it exactly as in the
+// personal space, a connection without Private in neither, with users and
+// without.
+func TestAPrivateSpaceTakesInWhomThePersonalSpaceDoes(t *testing.T) {
+	t.Parallel()
+	for when, wk := range map[string]*Wiki{"with users": membersWiki(t), "without users": testWiki(t, nil)} {
+		for _, user := range []string{"alice", "bob", "carol", "zed"} {
+			personal, journal := Place{Kind: OfUser, Name: user}, Place{Kind: OfUser, Name: user, Space: "journal"}
+			pl, pok := personal.membersIn(wk.Settings())
+			jl, jok := journal.membersIn(wk.Settings())
+			if !reflect.DeepEqual(pl, jl) || pok != jok {
+				t.Errorf("%s, %s's journal lists %+v, %v; the personal space %+v, %v", when, user, jl, jok, pl, pok)
+			}
+			for name, asker := range memberAskers() {
+				if got, want := journal.member(wk, asker), personal.member(wk, asker); got != want {
+					t.Errorf("%s, %s in %s's journal: %v, in the personal space %v", when, name, user, got, want)
+				}
+			}
+		}
+	}
+}
+
 // A connection's limit names spaces, the main space among them as main: a
 // connection given only a made space is in it and in no other, the main
 // space neither, as a user outside the main space is; given the main space
@@ -263,7 +287,7 @@ func TestTheQuestionsOfAPlaceAgreeWithMember(t *testing.T) {
 				t.Errorf("users %v, %s: SpacePlaces %v, in %v", users, name, got, folders)
 			}
 			// Their own private place: there is one, and they are in it.
-			own := wk.PrivateFolder(user) != "" && Place{OfUser, user.Name}.member(wk, user).in()
+			own := wk.PrivateFolder(user) != "" && Place{Kind: OfUser, Name: user.Name}.member(wk, user).in()
 			if wk.hasPrivate(user) != own || wk.LacksPrivate(user) != (wk.PrivateFolder(user) != "" && !own) {
 				t.Errorf("users %v, %s: hasPrivate %v, LacksPrivate %v, in their own %v", users, name, wk.hasPrivate(user), wk.LacksPrivate(user), own)
 			}
@@ -342,7 +366,7 @@ func TestTheQuestionsOfAPlaceAgreeWithMember(t *testing.T) {
 			}
 		}
 	}
-	if got := strings.Join(wk.losers(Place{OfSpace, "product"}, Place{OfSpace, "dev"}), " "); got != "bob" {
+	if got := strings.Join(wk.losers(Place{Kind: OfSpace, Name: "product"}, Place{Kind: OfSpace, Name: "dev"}), " "); got != "bob" {
 		t.Errorf("who loses a page moved from product to dev: %q, want bob", got)
 	}
 }
@@ -355,7 +379,7 @@ func TestWithinGoesByHowGroupsAreMade(t *testing.T) {
 	// ops and old have the same people as far as alice's connection with no
 	// group goes (none), and dev's people are all in product: only the last
 	// is within.
-	dev, product, ops, old, alices := Place{OfSpace, "dev"}, Place{OfSpace, "product"}, Place{OfSpace, "ops"}, Place{OfSpace, "old"}, Place{OfUser, "alice"}
+	dev, product, ops, old, alices := Place{Kind: OfSpace, Name: "dev"}, Place{Kind: OfSpace, Name: "product"}, Place{Kind: OfSpace, Name: "ops"}, Place{Kind: OfSpace, Name: "old"}, Place{Kind: OfUser, Name: "alice"}
 	if !dev.Within(wk, product) || product.Within(wk, dev) || ops.Within(wk, old) || old.Within(wk, ops) {
 		t.Error("between groups, within goes by what includes what")
 	}
@@ -371,7 +395,7 @@ func TestWithinGoesByHowGroupsAreMade(t *testing.T) {
 	}
 	// A user's place is within a group's while the user is in the group,
 	// whatever a connection of theirs was given.
-	if !alices.Within(wk, dev) || !alices.Within(wk, product) || alices.Within(wk, Place{OfSpace, "design"}) || alices.Within(wk, Place{OfUser, "bob"}) {
+	if !alices.Within(wk, dev) || !alices.Within(wk, product) || alices.Within(wk, Place{Kind: OfSpace, Name: "design"}) || alices.Within(wk, Place{Kind: OfUser, Name: "bob"}) {
 		t.Error("a user's place within the groups they are in")
 	}
 	if !alices.Within(wk, Everyone()) || !dev.Within(wk, Everyone()) || Everyone().Within(wk, dev) || (Place{}).Within(wk, dev) {

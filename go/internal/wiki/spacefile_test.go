@@ -480,7 +480,7 @@ func TestWithinBetweenMemberLists(t *testing.T) {
 		{sp("danaonly"), sp("staff"), true}, {sp("aliceonly"), sp("staff"), false}, {sp("staff"), sp("danaonly"), false},
 		{sp("aliceonly"), sp("pair"), true}, {sp("pair"), sp("aliceonly"), false},
 		{sp("aliceonly"), sp("devs"), true}, {sp("mixed"), sp("all"), true}, {sp("mixed"), sp("devs"), false},
-		{Place{OfUser, "alice"}, sp("devs"), true}, {Place{OfUser, "dana"}, sp("staff"), true}, {Place{OfUser, "bob"}, sp("devs"), false},
+		{Place{Kind: OfUser, Name: "alice"}, sp("devs"), true}, {Place{Kind: OfUser, Name: "dana"}, sp("staff"), true}, {Place{Kind: OfUser, Name: "bob"}, sp("devs"), false},
 		{sp("nofile"), sp("all"), false}, {sp("all"), sp("nofile"), false}, {sp("nofile"), sp("nofile"), true}, {sp("nofile"), Everyone(), true},
 	} {
 		if got := c.p.Within(wk, c.q); got != c.want {

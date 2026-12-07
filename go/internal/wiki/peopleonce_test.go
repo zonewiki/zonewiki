@@ -152,9 +152,9 @@ func peopleWiki(t *testing.T, seed uint64) *Wiki {
 // without, no one's, unnamed.
 func peoplePlaces(wk *Wiki) []Place {
 	s := wk.Settings()
-	places := []Place{Everyone(), {Kind: ofGuide}, {OfUser, "nobody"}, spacePlace("nosuch"), {Kind: OfNoOne}, {}}
+	places := []Place{Everyone(), {Kind: ofGuide}, {Kind: OfUser, Name: "nobody"}, spacePlace("nosuch"), {Kind: OfNoOne}, {}}
 	for _, n := range SortedKeys(s.Users) {
-		places = append(places, Place{OfUser, n})
+		places = append(places, Place{Kind: OfUser, Name: n})
 	}
 	for _, n := range s.spaces.names() {
 		places = append(places, spacePlace(n))
@@ -449,7 +449,7 @@ func TestWhoIsInWhatAnswersAChangeAtOnce(t *testing.T) {
 		{"a user removed", nil, func(t *testing.T, wk *Wiki) {
 			changeUser(t, wk, func(f *settingsfile.File) { f.RemoveUser("zed") })
 		}, func(wk *Wiki) bool {
-			return !sees(wk, spacePlace("s0"), "zed") && !sees(wk, Place{OfUser, "zed"}, "zed")
+			return !sees(wk, spacePlace("s0"), "zed") && !sees(wk, Place{Kind: OfUser, Name: "zed"}, "zed")
 		}},
 		{"a role changed", nil, func(t *testing.T, wk *Wiki) {
 			changeUser(t, wk, func(f *settingsfile.File) { f.Set("zed", "role", "admin") })
@@ -523,7 +523,9 @@ func TestWhoIsInWhatAnswersAChangeAtOnce(t *testing.T) {
 			changeUser(t, wk, func(f *settingsfile.File) { f.Set("zed", "pending", "yes") })
 		}, func(t *testing.T, wk *Wiki) {
 			changeUser(t, wk, func(f *settingsfile.File) { f.Unset("zed", "pending") })
-		}, func(wk *Wiki) bool { return sees(wk, spacePlace("s0"), "zed") && sees(wk, Place{OfUser, "zed"}, "zed") }},
+		}, func(wk *Wiki) bool {
+			return sees(wk, spacePlace("s0"), "zed") && sees(wk, Place{Kind: OfUser, Name: "zed"}, "zed")
+		}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -631,7 +633,7 @@ func TestSettingsPeopleAreTheirOwn(t *testing.T) {
 	// What is asked about places the settings don't know isn't kept.
 	for i := range 50 {
 		_ = wk.PlaceSeers(spacePlace(fmt.Sprintf("nosuch%d", i)))
-		_ = wk.PlaceSeers(Place{OfUser, fmt.Sprintf("nobody%d", i)})
+		_ = wk.PlaceSeers(Place{Kind: OfUser, Name: fmt.Sprintf("nobody%d", i)})
 	}
 	f := s.people()
 	f.mu.Lock()

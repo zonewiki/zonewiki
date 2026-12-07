@@ -71,7 +71,7 @@ func (wk *Wiki) seesTaskFiles(user Asker, id string) bool {
 		// file system that ignores case the task's: no way in either way).
 		return t.ID == id && wk.CanSeeTask(user, t)
 	}
-	return Place{OfUser, wk.unsavedBy(id)}.Own(wk, user)
+	return Place{Kind: OfUser, Name: wk.unsavedBy(id)}.Own(wk, user)
 }
 
 // tasksEveryReaderSees: the tasks refs name (ResolveTaskRefs: an id or its
@@ -759,7 +759,7 @@ func (wk *Wiki) FolderTargets(user Asker) []FolderTarget {
 	}
 	places = append(places, wk.SpacePlaces(user)...)
 	if wk.hasPrivate(user) {
-		places = append(places, Place{OfUser, user.Name})
+		places = append(places, Place{Kind: OfUser, Name: user.Name})
 	}
 	var out []FolderTarget
 	for _, p := range places {
@@ -1180,14 +1180,14 @@ func (wk *Wiki) PrivateFolder(user Asker) string {
 // a wiki without users, where nothing is private and PrivateFolder is "":
 // here the Inbox, the notes and the private lists are, and aren't its.
 func (wk *Wiki) LacksPrivate(user Asker) bool {
-	return wk.PrivateFolder(user) != "" && !Place{OfUser, user.Name}.Own(wk, user)
+	return wk.PrivateFolder(user) != "" && !Place{Kind: OfUser, Name: user.Name}.Own(wk, user)
 }
 
 // hasPrivate: user has a private place (PrivateFolder) and it is there for
 // them (Place.Own): whose private pages, notes, lists and tasks are read
 // and made (the task store's Private, a user's own registry of lists).
 func (wk *Wiki) hasPrivate(user Asker) bool {
-	return wk.PrivateFolder(user) != "" && Place{OfUser, user.Name}.Own(wk, user)
+	return wk.PrivateFolder(user) != "" && Place{Kind: OfUser, Name: user.Name}.Own(wk, user)
 }
 
 // StraySpaces: what lies in spaces/ outside the users' folders that no one

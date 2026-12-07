@@ -157,6 +157,36 @@ func TestWhatAPlaceAnswers(t *testing.T) {
 	}
 }
 
+// A private space's place keeps its pages, home and uploads in its own
+// folder in its user's, and an address names it by the personal space's
+// name and its own (~alice/journal), both ways; its lists and its user are
+// the personal space's. PlaceAt knows no private space's folder that PlaceOf
+// doesn't find (none without the space's file).
+func TestAPrivateSpacesPlaceIsItsFolder(t *testing.T) {
+	t.Parallel()
+	wk := testWiki(t, nil)
+	withGroups(t, wk, nil, "alice", "bob")
+	journal := Place{Kind: OfUser, Name: "alice", Space: "journal"}
+	uploads, _ := journal.uploads()
+	got := []string{journal.Folder(), journal.home(), uploads, journal.addressFolder(), uploadRel(journal, "a b.png"),
+		UploadURL(journal, "a b.png"), wk.uploadDir(journal), journal.User(), journal.author(), string(journal.listsOwner())}
+	want := []string{"spaces/~/alice/journal", "spaces/~/alice/journal/index", "spaces/~/alice/journal/_assets", "spaces/~alice/journal",
+		"spaces/~/alice/journal/_assets/a b.png", "/spaces/~alice/journal/_assets/a%20b.png",
+		filepath.Join(wk.Cfg.Data, "spaces/~/alice/journal/_assets"), "alice", "alice", "alice"}
+	if !slices.Equal(got, want) {
+		t.Errorf("alice's journal:\n got %q\nwant %q", got, want)
+	}
+	if f := AddressedFolder("~alice/journal"); f != journal.Folder() {
+		t.Errorf("AddressedFolder(~alice/journal) = %q, want its folder", f)
+	}
+	if a := FolderAddress(journal.Folder() + "/_assets/x.png"); a != journal.addressFolder()+"/_assets/x.png" {
+		t.Errorf("FolderAddress of an upload of the journal = %q", a)
+	}
+	if p, ok := wk.PlaceAt(journal.Folder()); ok || p != (Place{}) || wk.PlaceOf(journal.Folder()+"/x") != (Place{Kind: OfUser, Name: "alice"}) {
+		t.Errorf("PlaceAt(%q) = %+v, %v: a folder PlaceOf finds as the personal space's is no place's folder", journal.Folder(), p, ok)
+	}
+}
+
 // What every reader of a place sees of the tasks a page there names
 // (Place.tasksEveryReaderSees, for the search index): a private page's
 // user's own alone, never by way of a space, the main space neither (a
