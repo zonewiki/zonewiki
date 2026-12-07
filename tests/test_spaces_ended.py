@@ -297,7 +297,8 @@ def test_to_who_wasnt_in_it_it_is_no_space(client, wiki):
 
 def test_no_list_or_task_goes_into_it(client, wiki):
     """alice, its owner, makes no list there, moves or shares none there,
-    and puts no task there, in the browser or through her assistant."""
+    and puts no task there, in the browser (told it has ended) or through
+    her assistant (which reaches no closed space's lists)."""
     ended(client, wiki)
     lists = wiki / layout.lists_file(layout.space("garden"))
     resp = client.post("/tasks/new-list", data={"name": "seeds", "for": "group:garden"}, headers=HOST)
@@ -308,8 +309,54 @@ def test_no_list_or_task_goes_into_it(client, wiki):
     client.post("/tasks/share-list", data={"list": "private/pots", "for": "group:garden"}, headers=HOST)
     resp = client.post("/api/tasks", json={"title": "Weed", "list": "garden/general"}, headers=HOST)
     assert resp.status_code >= 400
-    assert say.space_ended("The garden") in ask(client, "alice", "create_task_list", name="weeds", space="garden")
+    # Its lists closed, the space is none her assistant reaches for lists.
+    assert "The garden" not in ask(client, "alice", "create_task_list", name="weeds", space="garden")
     assert not lists.exists() and not (wiki / layout.tasks(layout.space("garden"))).exists()
+
+
+def test_its_lists_close_with_it_and_come_back_with_restore(client, wiki):
+    """A space with a list ends (no longer refused): the question names the
+    list and its open tasks; the task folder stays as it was; then no one,
+    alice its owner and bob its assignee neither, sees the task in the
+    task app, its pin, an embed on a main-space page, search or MCP;
+    Restore names the list coming back and brings the task back by its
+    id."""
+    garden(client, wiki)
+    resp = client.post("/api/tasks/lists", json={"name": "chores", "for": "group:garden"}, headers=HOST)
+    assert resp.status_code in (200, 201), body(resp)[:300]
+    resp = client.post("/api/tasks", json={"title": "Rake the zebrawombat #leafy", "list": "garden/chores", "assignee": "bob"}, headers=HOST)
+    assert resp.status_code == 201, body(resp)[:300]
+    tid = resp.get_json()["id"]
+    assert client.post("/edit/plans", data={"content": "# Plans\n\n[[tasks: tag=leafy]]\n"}, headers=HOST).status_code in (302, 303)
+    folder = layout.space("garden", "_tasks")
+    files = {p: p.read_bytes() for p in (wiki / folder).rglob("*") if p.is_file()}
+
+    def sees(who):
+        sign_in(client, who)
+        return [tid in body(client.get("/api/tasks", headers=HOST)),
+                "zebrawombat" in body(client.get("/api/search?q=zebrawombat", headers=HOST)),
+                "zebrawombat" in body(client.get("/plans", headers=HOST)),
+                "zebrawombat" in ask(client, who, "search_tasks", query="zebrawombat"),
+                client.get(f"/api/tasks/{tid}", headers=HOST).status_code == 200,
+                "chores" in body(client.get("/tasks", headers=HOST))]
+
+    assert until(lambda: all(sees("bob")[:2]))
+    assert any(sees("alice"))
+    resp = client.post("/spaces/garden/end", data={"pages": "delete"}, headers=HOST)
+    assert resp.status_code == 200 and say.end_lists_close("#chores", "1 open task") in html.unescape(body(resp))
+    end(client)
+    assert until(lambda: "ended = yes" in space_file(wiki, "garden"))
+    assert {p: p.read_bytes() for p in (wiki / folder).rglob("*") if p.is_file()} == files
+    assert git(wiki, "status", "--porcelain", "--", folder) == ""
+    for who in ("alice", "bob"):
+        found = sees(who)
+        assert not any(found), (who, found)
+    sign_in(client, "alice")
+    asked, resp = restore(client)
+    assert say.restore_lists_back("#chores", "1 open task") in html.unescape(body(asked))
+    assert resp.status_code == 303
+    sign_in(client, "bob")
+    assert until(lambda: tid in body(client.get("/api/tasks", headers=HOST)))
 
 
 # ── Every door, open and ended ───────────────────────────────────────────────

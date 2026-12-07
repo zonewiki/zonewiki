@@ -906,14 +906,16 @@ def test_the_connections_are_alices_and_reach_what_they_were_given(client, git_w
 
 def test_the_ended_space_is_its_members_to_read(client, git_wiki_dir, monkeypatch):
     """The ended space's probes ask something: its members read its pages
-    (as alice reads its diary) and its task's file, and who was outside it
-    doesn't."""
+    (as alice reads its diary), and who was outside it doesn't; its lists
+    closed with it, so no one, its members neither, reads its list's task
+    or the task's file (the past of its task files: Go's
+    TestASpacesListsCloseWithItsEndAndComeBackWithRestore)."""
     ENDED_PLACE.wiki(git_wiki_dir, monkeypatch)
     for who, sees in (("alice", True), ("carol", True), ("bob", False), ("dana", False)):
         sign_in(client, ENDED_PLACE, who)
         assert (client.get(f"/page/{G.DIARY}", headers=HOST).status_code == 200) == sees, who
-        file = client.get(f"/_tasks/files/{ENDED_PLACE.task}/_assets/photo.png", headers=HOST)
-        assert (file.status_code == 200 and file.data == b"the task's") == sees, who
+        assert client.get(f"/_tasks/files/{ENDED_PLACE.task}/_assets/photo.png", headers=HOST).status_code == 404, who
+        assert ENDED_PLACE.task not in client.get("/api/tasks?list=dev/beds", headers=HOST).data.decode(), who
 
 
 def test_the_space_is_its_readers_to_read(client, git_wiki_dir, monkeypatch):

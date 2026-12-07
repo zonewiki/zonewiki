@@ -806,10 +806,11 @@ func (wk *Wiki) cleanGroup(user Asker, text string) (string, error) {
 // there), nil if they may: they see the tasks kept there and write there
 // (MayWriteTasksAt). Asked before any name or id is looked at, so who
 // isn't in the place is told the same whatever they name, and learns
-// nothing of the lists and tasks it has.
+// nothing of the lists and tasks it has. Who is in an ended space, whose
+// lists nobody sees, is told it has ended (MayWriteTasksAt refuses).
 func (wk *Wiki) MayPutAt(user Asker, owner Owner) error {
 	p := wk.OwnerPlace(owner)
-	if wk.seesTasksAt(user, p) {
+	if wk.seesTasksAt(user, p) || p.closedTo(wk, user) {
 		return wk.MayWriteTasksAt(user, p)
 	}
 	if g, ok := owner.Group(); ok {

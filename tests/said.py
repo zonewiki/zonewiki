@@ -218,6 +218,20 @@ def restore_asks(title, who):
             "to restore from there, and connections given only some spaces don't get it back.")
 
 
+def end_lists_close(lists, open_tasks):
+    """What End's question adds for a space with task lists
+    (msgSpaceEndListsClose, msgTaskListsNamed): lists as "#a, #b",
+    open_tasks as "1 open task"."""
+    return (f"Its task lists {lists} ({open_tasks}) close with it: no one sees them while it is removed, "
+            "and Restore brings them back as they were.")
+
+
+def restore_lists_back(lists, open_tasks):
+    """What Restore's question adds for a space with task lists
+    (msgSpaceRestoreLists, msgTaskListsNamed)."""
+    return f"Its task lists {lists} ({open_tasks}) come back as they were."
+
+
 # ── Who sees what is kept in a place ───────────────────────────────────
 
 EVERYONE = "everyone who uses the wiki"           # ListSeenBy, PageSeenBy, WhoOpens
