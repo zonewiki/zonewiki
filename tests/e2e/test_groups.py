@@ -433,6 +433,8 @@ def test_a_name_field_takes_only_users_and_groups_there_are(page, wiki, monkeypa
     row = page.locator('.groups-list li[data-group="dev"]')
     row.locator("summary").click()
     everyone = row.get_by_role("combobox", name="Everyone in")
+    for typing in (everyone, row.get_by_role("combobox", name="People")):   # no box inside the pills' box
+        assert typing.evaluate("e => getComputedStyle(e).borderTopStyle") == "none"
     everyone.focus()
     expect(row.locator(".pick-option")).to_have_text(["👥 apollo", "👥 design"])
     everyone.fill("des")
