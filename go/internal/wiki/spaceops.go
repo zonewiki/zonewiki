@@ -673,6 +673,9 @@ type spaceEnd struct {
 	folder     string
 	space      Space
 	place      Place
+	// alone: the asker is the one person in it, and Make private is
+	// offered to them (endAlone): what the question adds says so.
+	alone, makePrivate bool
 }
 
 // EndSpaceOp ends the space name for user, who manages it (not the main
@@ -789,6 +792,7 @@ func (wk *Wiki) planSpaceEnd(user Asker, name, pages, to, folderText string) (sp
 		return spaceEnd{}, err
 	}
 	end := spaceEnd{name: name, from: p.Folder(), space: sp, place: p}
+	end.alone, end.makePrivate = wk.endAlone(user, name, p)
 	end.paths, end.holds = wk.folderHolds(end.from)
 	switch {
 	case !end.holds:
@@ -866,15 +870,37 @@ func (wk *Wiki) endTarget(user Asker, end *spaceEnd, to, folderText string) erro
 }
 
 // endAsk: what an end asks first: what becomes of the pages, and who
-// loses them.
+// loses them; to one alone in the space, that its pages' past stays
+// (endAlone).
 func (wk *Wiki) endAsk(end spaceEnd) said {
+	var ask said
 	switch end.pages {
 	case SpacePagesDelete:
-		return msgSpaceEndDeleteAsk.With(end.space.Title, pagesSaid(len(end.paths)), peopleSaid(wk.PlaceSeers(end.place)))
+		ask = msgSpaceEndDeleteAsk.With(end.space.Title, pagesSaid(len(end.paths)), peopleSaid(wk.PlaceSeers(end.place)))
 	case SpacePagesMove:
-		return msgSpaceEndMoveAsk.With(end.space.Title, pagesSaid(len(end.paths)), end.folder, end.toTitle, wk.WhoSees(end.to))
+		ask = msgSpaceEndMoveAsk.With(end.space.Title, pagesSaid(len(end.paths)), end.folder, end.toTitle, wk.WhoSees(end.to))
+	default:
+		return msgSpaceEndEmptyAsk.With(end.space.Title)
 	}
-	return msgSpaceEndEmptyAsk.With(end.space.Title)
+	switch {
+	case end.makePrivate:
+		return msgSpaceEndAloneMakePrivate.With(ask)
+	case end.alone:
+		return msgSpaceEndAlone.With(ask)
+	}
+	return ask
+}
+
+// endAlone: what End's question adds where user is the one person in the
+// space name (at p): the space is kept, and an admin may restore it with
+// members added, who would read its pages' past; Make private, named where
+// it is offered (OffersMakePrivate), takes them along for good: whether
+// user is alone in it, and whether Make private is offered to them.
+func (wk *Wiki) endAlone(user Asker, name string, p Place) (alone, makePrivate bool) {
+	if seers := wk.PlaceSeers(p); len(seers) != 1 || seers[0] != user.Name {
+		return false, false
+	}
+	return true, wk.OffersMakePrivate(user, name)
 }
 
 // RestoresSpace: user brings back the ended space name: an owner of it as

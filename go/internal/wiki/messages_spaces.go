@@ -79,6 +79,10 @@ const (
 	msgSpaceEndDeleteAsk message = "Remove %s and delete its %s? Who loses them: %s. The space is kept, closed: its members still read its history and Deleted Pages, nothing in it changes, and its name stays taken."
 	msgSpaceEndMoveAsk   message = "Remove %s and move its %s to %s/ in %s, where %s them and the folder's name? Its name stays taken."
 	msgSpaceEndNoFolder  message = "Say the folder its pages go into. Who is in the space they go to sees its name."
+	// The question (%s) as one alone in the space is asked it (endAsk): the
+	// space is kept, so its pages' past is too.
+	msgSpaceEndAlone            message = "%s You alone are in it, but an admin can restore it later and add members, who then read its pages' past."
+	msgSpaceEndAloneMakePrivate message = "%s You alone are in it, but an admin can restore it later and add members, who then read its pages' past: to take its pages along for good, choose Make private instead."
 )
 
 // What a change in an ended space is refused with (WriteRefused), and

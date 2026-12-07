@@ -211,7 +211,8 @@ func (wk *Wiki) mayRestore(user Asker, p Place) bool {
 
 // WriteRefused: why user may not write at p (Writes), the one answer
 // every refusal of a write gives, of one of three: the place's (an ended
-// space is restored first, its owners or an admin restore it on Spaces;
+// space is restored first, its owners or an admin restore it on Spaces,
+// but one Make private ended is closed for good, madePrivate;
 // an archived one is unarchived first, which its owners do on Spaces;
 // the wiki's guide is its admins' to write; elsewhere they read there
 // alone), the account's (a visitor signs in first, a viewer changes
@@ -224,15 +225,11 @@ func (wk *Wiki) mayRestore(user Asker, p Place) bool {
 // says what the settings in effect do (they read it alone until the swap),
 // not that the space has ended.
 func (wk *Wiki) WriteRefused(user Asker, p Place) said {
-	wk.underBoth(user, func(u Asker) bool {
-		writes := u.Name != Visitor && !wk.ChangesNothing(u) && !p.closedTo(wk, u) && (p == Place{} || p.Writes(wk, u))
-		if !writes && (p == Place{} || p.member(wk, u).in()) {
-			user = u
-		}
-		return writes
-	})
+	user = wk.refusedAs(user, p)
 	p = p.listedAs(wk, user)
 	switch {
+	case p.closedTo(wk, user) && wk.madePrivate(p):
+		return msgSpaceEndedPrivate.With(wk.SpaceTitle(p))
 	case p.closedTo(wk, user):
 		return msgSpaceEndedClosed.With(wk.SpaceTitle(p))
 	case p.archivedTo(wk, user):
@@ -247,6 +244,20 @@ func (wk *Wiki) WriteRefused(user Asker, p Place) said {
 		return msgGuide.With()
 	}
 	return msgSpaceReadsOnly.With(wk.SpaceTitle(p))
+}
+
+// refusedAs: user as WriteRefused says why they may not write at p, under
+// the settings that refuse it (underBoth): those of a change waiting,
+// where it alone does and still takes them in at p, else those in effect.
+func (wk *Wiki) refusedAs(user Asker, p Place) Asker {
+	wk.underBoth(user, func(u Asker) bool {
+		writes := u.Name != Visitor && !wk.ChangesNothing(u) && !p.closedTo(wk, u) && (p == Place{} || p.Writes(wk, u))
+		if !writes && (p == Place{} || p.member(wk, u).in()) {
+			user = u
+		}
+		return writes
+	})
+	return user
 }
 
 // guideRefused: slug is a guide (guidePage) that with users user doesn't

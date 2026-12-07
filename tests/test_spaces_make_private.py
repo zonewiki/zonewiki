@@ -15,6 +15,7 @@ import re
 from tests.conftest import HOST
 from tests.test_spaces_own import body, sign_in, until, wiki  # noqa: F401  (wiki: the fixture)
 from tests.test_spaces_own import git
+from tests import said as say
 
 TITLE = "Toadflax Shed"   # the space's title: in no answer to anyone else
 
@@ -158,3 +159,33 @@ def test_a_space_made_private_is_never_restored_and_its_past_stays_hers(client, 
     resp = client.post("/spaces/shed/members", data={"members": "alice:owns, bob:writes"}, headers=HOST)
     assert resp.status_code in (403, 404, 409), body(resp)[:300]
     bob_finds_nothing()
+
+
+def test_a_write_to_a_space_made_private_offers_no_restore(client, wiki):
+    """A write in the shed alice made private is refused saying it was made
+    private and can't be restored, never "Restore the space first"."""
+    shed(wiki)
+    sign_in(client, "alice")
+    yes = re.search(r'name="confirmed" value="([0-9a-f]+)"', body(make_private(client)))[1]
+    assert make_private(client, confirmed=yes).status_code == 303
+    assert until(lambda: "ended = private" in (wiki / ".zone/spaces/shed").read_text())
+    resp = client.post("/edit/spaces/shed/beds", data={"content": "# Beds\n\nAgain.\n"}, headers=HOST)
+    text = body(resp)
+    assert resp.status_code == 403 and say.space_made_private(TITLE) in text, text[:300]
+    assert "Restore the space first" not in text
+
+
+def test_remove_asked_by_one_alone_says_a_restore_shows_the_past(client, wiki):
+    """Remove of the shed, alice alone in it, asks saying that an admin's
+    later restore with members added shows them its pages' past, and names
+    Make private, offered to her; with bob in it too, it says neither."""
+    shed(wiki)
+    sign_in(client, "alice")
+    text = body(client.post("/spaces/shed/end", data={"pages": "delete"}, headers=HOST))
+    assert f"Remove {TITLE} and delete its 2 pages?" in text and say.END_ALONE_MAKE_PRIVATE in text, text[:600]
+    (wiki / ".zone/spaces/shed").write_text(f"title = {TITLE}\nmembers = alice:owns, bob:writes\n")
+
+    def asked_without():
+        text = body(client.post("/spaces/shed/end", data={"pages": "delete"}, headers=HOST))
+        return f"Remove {TITLE} and delete its 2 pages?" in text and "alice, bob" in text and "pages' past" not in text
+    assert until(asked_without)

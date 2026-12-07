@@ -393,6 +393,60 @@ func TestASpaceMadePrivateIsNeverRestoredNorChanged(t *testing.T) {
 	}
 }
 
+// A write to a space Make private ended is refused with words that don't
+// offer a restore, which can never be done (WriteRefused); a space ended
+// the ordinary way keeps "Restore the space first".
+func TestAWriteToASpaceMadePrivateOffersNoRestore(t *testing.T) {
+	wk := makePrivateWiki(t)
+	if err := makePrivateNow(t, wk, AsUser("alice"), "shed"); err != nil {
+		t.Fatal(err)
+	}
+	sp, _ := wk.spaceOf("shed")
+	got := wk.WriteRefused(AsUser("alice"), spacePlace("shed")).String()
+	if want := msgSpaceEndedPrivate.With(sp.Title).String(); got != want {
+		t.Errorf("alice is told %q, want %q", got, want)
+	}
+}
+
+// End's question to one alone in a made space says that an admin's later
+// restore, with members added, shows them its pages' past, and names Make
+// private only where it is offered: not with a folder shed in her Private
+// already. Where someone else is in it too, it says neither.
+func TestEndAloneSaysARestoreShowsThePast(t *testing.T) {
+	alice := AsUser("alice")
+	for _, c := range []struct {
+		name string
+		put  func(t *testing.T, wk *Wiki)
+		want string
+	}{
+		{"offered", func(*testing.T, *Wiki) {}, strings.TrimPrefix(string(msgSpaceEndAloneMakePrivate), "%s ")},
+		{"not offered", func(t *testing.T, wk *Wiki) { writeTestPage(t, wk, "spaces/~/alice/shed/x.md") }, strings.TrimPrefix(string(msgSpaceEndAlone), "%s ")},
+		{"not alone", func(t *testing.T, wk *Wiki) {
+			writeSpace(t, wk, "shed", "title = The shed\nmembers = alice:owns, bob:writes\n")
+		}, ""},
+	} {
+		wk := makePrivateWiki(t)
+		c.put(t, wk)
+		for _, pages := range []string{SpacePagesDelete, SpacePagesMove} {
+			var ask *AskError
+			_, err := wk.EndSpaceOp(alice, "shed", pages, mainSpaceFile, "old-shed", "")
+			if !errors.As(err, &ask) {
+				t.Fatalf("%s %s: %v", c.name, pages, err)
+			}
+			text := ask.Text()
+			if c.want != "" && !strings.HasSuffix(text, " "+c.want) {
+				t.Errorf("%s %s: %q, want it ending %q", c.name, pages, text, c.want)
+			}
+			if c.want == "" && (strings.Contains(text, "restore") || strings.Contains(text, "Make private")) {
+				t.Errorf("%s %s: %q", c.name, pages, text)
+			}
+			if c.name == "not offered" && strings.Contains(text, "Make private") {
+				t.Errorf("%s %s names Make private: %q", c.name, pages, text)
+			}
+		}
+	}
+}
+
 // Restore checks ended = private under the file's lock too: a file that
 // says so once the space was read as restorable refuses it.
 func TestRestoreRefusesASpaceMadePrivateMeanwhile(t *testing.T) {

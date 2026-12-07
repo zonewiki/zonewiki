@@ -568,6 +568,14 @@ func (p Place) closedTo(wk *Wiki, user Asker) bool {
 	return ok && list.closed && p.member(wk, user).in()
 }
 
+// madePrivate: p is a made space Make private ended (Space.EndedPrivate),
+// which is never restored: a refused write there offers no restore
+// (WriteRefused).
+func (wk *Wiki) madePrivate(p Place) bool {
+	sp, there := wk.Space(p.Name)
+	return p.Kind == OfSpace && there && sp.EndedPrivate
+}
+
 // RestoredBy: user may bring back p, an ended space, as its owners may:
 // one its list as it stands takes in as an owner (asEndedOwner), whoever
 // an owning group takes in now, a connection only where it reaches the

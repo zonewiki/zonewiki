@@ -199,6 +199,18 @@ def space_ended(title):
     return f"{title} has ended: nothing in it changes. Restore the space first (its owners or an admin, under Ended on Spaces)."
 
 
+def space_made_private(title):
+    """What a change in a space Make private ended is refused with
+    (msgSpaceEndedPrivate): no restore offered, as none can be done."""
+    return f"{title} has ended: its owner made it private, so it can't be restored and nothing in it changes."
+
+END_ALONE = ("You alone are in it, but an admin can restore it later and add members, "
+             "who then read its pages' past.")  # msgSpaceEndAlone
+END_ALONE_MAKE_PRIVATE = ("You alone are in it, but an admin can restore it later and add members, "
+                          "who then read its pages' past: to take its pages along for good, "
+                          "choose Make private instead.")  # msgSpaceEndAloneMakePrivate
+
+
 def restore_asks(title, who):
     """What Restore the space asks first (msgSpaceRestoreAsk, peopleSaid)."""
     return (f"Restore {title}? {who} will see it again and write in it as before. Its pages stay in its Deleted Pages, "
