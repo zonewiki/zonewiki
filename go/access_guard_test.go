@@ -130,13 +130,14 @@ func TestAWriteIsAskedWithWhatItWrites(t *testing.T) {
 // refusal on their own today, each saying why.
 func TestAWriteSaysWhyItIsRefusedInOneFunction(t *testing.T) {
 	today := map[string]int{
-		"internal/wiki/access.go errReadOnly":      1, // a list's tasks not written (CanWriteList): a viewer's words, also for a connection that only reads
-		"internal/wiki/spaceops.go spaceToManage":  1, // an ended space, also to an admin who isn't in it, whom WriteRefused doesn't count among its members
-		"internal/web/server.go Server.viewerGate": 1, // a viewer's write, before the route runs and knows where it writes
+		"internal/wiki/access.go errReadOnly":          1, // a list's tasks not written (CanWriteList): a viewer's words, also for a connection that only reads
+		"internal/wiki/spaceops.go madePrivateRefused": 1, // a restore or a change of a space closed for good, which is no write to a place
+		"internal/wiki/spaceops.go spaceToManage":      1, // an ended space, also to an admin who isn't in it, whom WriteRefused doesn't count among its members
+		"internal/web/server.go Server.viewerGate":     1, // a viewer's write, before the route runs and knows where it writes
 	}
 	s := readSource(t)
 	found := s.outside([]string{"internal/wiki/messages.go", "internal/wiki/messages_spaces.go"}, func(n ast.Node) bool {
-		return s.named(n, "MsgVisitor", "MsgReadOnly", "MsgReadOnlyConnection", "msgSpaceEndedClosed", "msgSpaceReadsOnly", "msgGuide")
+		return s.named(n, "MsgVisitor", "MsgReadOnly", "MsgReadOnlyConnection", "msgSpaceEndedClosed", "msgSpaceEndedPrivate", "msgSpaceReadsOnly", "msgGuide")
 	})
 	delete(found, "internal/wiki/access.go WriteRefused")
 	holdTo(t, []string{"Wiki.WriteRefused"}, found, today, "a write's refusal worded on the spot",
