@@ -678,8 +678,9 @@ func saysWhatItIsFor(f *ast.File) bool {
 			break
 		}
 		for _, c := range g.List {
-			text := strings.TrimSpace(strings.TrimPrefix(strings.TrimPrefix(c.Text, "//"), "/*"))
-			if text != "" && !strings.HasPrefix(c.Text, "//go:") && !strings.HasPrefix(text, "+build") {
+			text := strings.TrimSpace(strings.TrimSuffix(strings.TrimPrefix(strings.TrimPrefix(c.Text, "//"), "/*"), "*/"))
+			if text != "" && !strings.HasPrefix(c.Text, "//go:") && !strings.HasPrefix(text, "+build") &&
+				!strings.HasPrefix(text, "Code generated") && !strings.HasPrefix(text, "SPDX-") {
 				return true
 			}
 		}

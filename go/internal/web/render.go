@@ -2,6 +2,7 @@
 // (wikilinks, [[tasks:]], [[task:…]]) around the renderer
 // (go/internal/render), and the HTML after
 // it (task chips, task list embeds, the frontmatter block, sources).
+// Server.markdown is the one way into the renderer.
 
 package web
 
