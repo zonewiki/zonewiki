@@ -145,7 +145,7 @@ func TestMakePrivateAgainRefusesAListOnBothSides(t *testing.T) {
 	made, private := filesUnder(t, wk.TaskFiles.Dir(shedOwner)), filesUnder(t, wk.TaskFiles.Dir(shedPrivate))
 	err := wk.MakePrivateOp(alice, "shed", "")
 	var ask *AskError
-	if err == nil || errors.As(err, &ask) || !strings.Contains(err.Error(), "#todo") {
+	if err == nil || errors.As(err, &ask) || !strings.Contains(err.Error(), "has a list #todo, and so has the space.") {
 		t.Fatalf("made private again: %v", err)
 	}
 	if !maps.Equal(made, filesUnder(t, wk.TaskFiles.Dir(shedOwner))) || !maps.Equal(private, filesUnder(t, wk.TaskFiles.Dir(shedPrivate))) {
@@ -153,6 +153,27 @@ func TestMakePrivateAgainRefusesAListOnBothSides(t *testing.T) {
 	}
 	if sp, _ := wk.Space("shed"); sp.Ended {
 		t.Error("ended")
+	}
+}
+
+// A list folder in the private space that no list of it names, of the
+// name of a list still to go, refuses Make private again naming it as a
+// folder, not as a list to rename.
+func TestMakePrivateAgainNamesAListFolderThereAsAFolder(t *testing.T) {
+	wk := shedWithLists(t)
+	if err := makePrivateResumeStopAt(t, wk, 1); err == nil {
+		t.Fatal("didn't stop")
+	}
+	dir := filepath.Join(wk.TaskFiles.Dir(shedPrivate), "lists", "later")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "tasks.json"), []byte("[]\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	err := wk.MakePrivateOp(AsUser("alice"), "shed", "")
+	if err == nil || !strings.Contains(err.Error(), "a list folder later that no list of it names") {
+		t.Fatalf("made private again: %v", err)
 	}
 }
 

@@ -2103,12 +2103,19 @@ func (wk *Wiki) makePrivateTasks(user Asker, sp Space, there bool) (carriedTasks
 	case !there && held.any():
 		return carriedTasks{}, RefuseAs(RefusedExists, msgMakePrivateListsKept, sp.Name, sp.Name)
 	}
+	reg, err := wk.TaskFiles.ReadListsStrict(to) // read by ownerHolds already: names a folder from a list
+	if err != nil {
+		return carriedTasks{}, err
+	}
 	refuse := func(l string, named bool) error {
+		title := wk.PrivateSpaceTitle(user, sp.Name)
 		switch {
 		case !named:
 			return RefuseAs(RefusedConflict, msgMakePrivateListFolder, sp.Title, l)
+		case slices.Contains(held.lists, l) && reg.Find(l) == nil:
+			return RefuseAs(RefusedConflict, msgMakePrivateListFolderThere, title, l)
 		case slices.Contains(held.lists, l):
-			return RefuseAs(RefusedExists, msgMakePrivateListOnBoth, wk.PrivateSpaceTitle(user, sp.Name), listMark+l, sp.Title)
+			return RefuseAs(RefusedExists, msgMakePrivateListOnBoth, title, listMark+l)
 		}
 		return nil
 	}
