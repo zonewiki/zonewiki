@@ -145,7 +145,7 @@ type Space struct {
 	Archived, Listed, Ended bool
 	// EndedPrivate: the file's ended says private: Make private ended it
 	// (MakePrivateOp), and it is never restored nor changed, its list
-	// staying its owner alone (endedPrivateOf).
+	// staying its owner alone, its name taken for everyone, for good.
 	EndedPrivate bool
 	// Broken: why the file can't be read, "" when it can: a space whose
 	// file can't be read is no one's, whatever the file says.

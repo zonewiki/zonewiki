@@ -352,7 +352,7 @@ func TestMakePrivateStoppedAfterTheMoveSaysHowToFinish(t *testing.T) {
 // A space Make private ended says so in its file (ended = private) and is
 // never restored nor changed, by its owner, an admin or the host, a yes to
 // the question of an old reading of it too, refused with why; its list
-// stays alice alone, and endedPrivateOf names her.
+// stays alice alone.
 func TestASpaceMadePrivateIsNeverRestoredNorChanged(t *testing.T) {
 	wk := makePrivateWiki(t)
 	if err := makePrivateNow(t, wk, AsUser("alice"), "shed"); err != nil {
@@ -362,9 +362,6 @@ func TestASpaceMadePrivateIsNeverRestoredNorChanged(t *testing.T) {
 	before, _ := os.ReadFile(path)
 	if !strings.Contains(string(before), "ended = private") {
 		t.Fatalf("its file: %q", before)
-	}
-	if who, ok := wk.endedPrivateOf("shed"); who != "alice" || !ok {
-		t.Errorf("endedPrivateOf: %q %v", who, ok)
 	}
 	for _, who := range []string{"alice", "dana"} {
 		u := AsUser(who)
@@ -419,15 +416,9 @@ func TestEndedPrivateIsReadStrictly(t *testing.T) {
 	if sp, _ := wk.spaceOf("shed"); sp.Broken == "" || wk.RestoresSpace(AsUser("dana"), "shed") || wk.RestoreSpaceOp(AsUser("dana"), "shed", wk.RestoreSpaceYes("shed")) == nil {
 		t.Errorf("a word that is no state is read loosely: %+v", sp)
 	}
-	if _, ok := wk.endedPrivateOf("shed"); ok {
-		t.Error("endedPrivateOf a file that can't be read")
-	}
 	writeSpace(t, wk, "shed", "members = alice:owns\nended = yes\n")
 	if err := wk.RestoreSpaceOp(AsUser("dana"), "shed", wk.RestoreSpaceYes("shed")); err != nil {
 		t.Errorf("an old ended file isn't restored: %v", err)
-	}
-	if _, ok := wk.endedPrivateOf("shed"); ok {
-		t.Error("endedPrivateOf a space restored")
 	}
 	if sp := parseSpace(mainSpaceFile, "members = alice:owns\nended = private\n"); sp.Ended || sp.EndedPrivate {
 		t.Errorf("the main space ended: %+v", sp)

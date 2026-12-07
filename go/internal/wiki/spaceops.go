@@ -897,17 +897,6 @@ func madePrivateRefused(sp Space) error {
 	return RefuseAs(RefusedReadOnly, msgSpaceEndedPrivate, sp.Title)
 }
 
-// endedPrivateOf: the user whose Make private ended the space name, its
-// list that user alone, owning; ok false for any other space. The one way
-// a name Make private keeps taken may come free: to that user alone.
-func (wk *Wiki) endedPrivateOf(name string) (user string, ok bool) {
-	sp, there := wk.spaceOf(name)
-	if !there || !sp.EndedPrivate || len(sp.Unread) > 0 || len(sp.Entries) != 1 || sp.Entries[0].Role != SpaceOwns {
-		return "", false
-	}
-	return sp.Entries[0].Who, true
-}
-
 // RestoreSpaceOp brings back the ended space name for user, who restores
 // it (RestoresSpace): ended goes from its file, which takes it up at once,
 // and its members, as its list stood, see it listed and write in it again.
