@@ -1220,20 +1220,20 @@ func (wk *Wiki) MakePrivateSpaceOp(user Asker, nameText, title string) (string, 
 	if err != nil {
 		return "", err
 	}
-	switch b, err := os.ReadFile(wk.StatePath(spaceFilesDir, privateSpaceFile(user.Name, name))); {
-	case err == nil && strings.TrimSpace(string(b)) != "":
-		return "", RefuseAs(RefusedExists, msgPrivateSpaceHave, name)
-	case err != nil && !errors.Is(err, fs.ErrNotExist):
-		return "", err
-	}
-	if err := wk.keepPlainLists(user, name); err != nil {
-		return "", err
-	}
 	have := false
-	err = wk.setPrivateTitle(user.Name, name, title, func(f *settingsfile.File) bool {
+	write := func(f *settingsfile.File) bool {
 		have = strings.TrimSpace(f.Text()) != ""
 		return !have
-	})
+	}
+	// First what writing the file would refuse, writing nothing (the
+	// title, a file in the way), then the pages, then the file.
+	err = wk.setPrivateTitle(user.Name, name, title, func(f *settingsfile.File) bool { write(f); return false })
+	if err == nil && !have {
+		err = wk.keepPlainLists(user, name)
+	}
+	if err == nil && !have {
+		err = wk.setPrivateTitle(user.Name, name, title, write)
+	}
 	if have {
 		return "", RefuseAs(RefusedExists, msgPrivateSpaceHave, name)
 	}

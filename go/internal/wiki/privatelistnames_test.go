@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/taskmodel"
 )
 
@@ -174,4 +175,49 @@ func TestOnlyMeRefusesWhatItCantRead(t *testing.T) {
 	}
 	_, err := wk.MakePrivateSpaceOp(alice, "notes", "")
 	nothingMade("notes", "spaces/~/alice/notes/day", "spaces/~/alice/_tasks/lists.json can't be read", err)
+}
+
+// Only me refuses whatever the space's file would refuse before it
+// rewrites a page: a title no space may have, and a file in the way that
+// can't be read as one (a folder, a file with a section),
+// each with the words writing the file gives, the pages unchanged and no
+// commit.
+func TestOnlyMeRefusesWhatTheFileWouldBeforeAnyPage(t *testing.T) {
+	t.Parallel()
+	wk := listNamesWiki(t, map[string]string{"spaces/~/alice/journal/day": "# Day\n\n[[tasks: list=todo]]\n"})
+	alice, day := AsUser("alice"), "spaces/~/alice/journal/day"
+	mustList(t, wk, "alice", "todo", true)
+	head := wk.RunGit("rev-parse", "HEAD").Stdout
+	unchanged := func(when string, err error) {
+		t.Helper()
+		if err == nil {
+			t.Errorf("%s: made", when)
+		}
+		if text, _ := ReadText(wk.SafePath(day)); !strings.Contains(text, "[[tasks: list=todo]]") {
+			t.Errorf("%s: the page was rewritten", when)
+		}
+		if wk.RunGit("rev-parse", "HEAD").Stdout != head {
+			t.Errorf("%s: a commit", when)
+		}
+	}
+	_, err := wk.MakePrivateSpaceOp(alice, "journal", "two\nlines")
+	unchanged("a bad title", err)
+	file := wk.StatePath(spaceFilesDir, "~alice", "journal")
+	if err := os.MkdirAll(filepath.Dir(file), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for when, make := range map[string]func() error{
+		"a folder":   func() error { os.Remove(file); return os.Mkdir(file, 0o700) },
+		"a bad file": func() error { os.Remove(file); return os.WriteFile(file, []byte("[section]\nx = y\n"), 0o600) },
+	} {
+		if err := make(); err != nil {
+			t.Fatal(err)
+		}
+		want := wk.setPrivateTitle("alice", "journal", "", func(f *settingsfile.File) bool { return false })
+		_, err := wk.MakePrivateSpaceOp(alice, "journal", "")
+		unchanged(when, err)
+		if err == nil || want == nil || err.Error() != want.Error() {
+			t.Errorf("%s: %v, not as writing the file says: %v", when, err, want)
+		}
+	}
 }
