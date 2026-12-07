@@ -26,9 +26,25 @@ func WriteOwnerOnly(path, text string) error {
 	return WriteFrom(path, strings.NewReader(text), 0o600)
 }
 
+// WriteCacheOwnerOnly: WriteOwnerOnly for a cache, without syncing the file
+// or its folder to disk. Only for a file its reader checks and makes again
+// when it is damaged, empty or gone (the search's saved docs of a task
+// archive): a crash of the host may leave the old file, an empty or a cut
+// one, but never one read as whole; and a sync costs about 10 ms on a slow
+// disk, two of them per file, for hundreds of files at a first search. Never
+// for users' words that are kept nowhere else.
+func WriteCacheOwnerOnly(path, text string) error {
+	return writeFrom(path, strings.NewReader(text), 0o600, false)
+}
+
 // WriteFrom: Write of what r reads, the file's mode mode (0: as it was, or
 // a new file's). A read that fails leaves the file as it was.
 func WriteFrom(path string, r io.Reader, mode os.FileMode) error {
+	return writeFrom(path, r, mode, true)
+}
+
+// writeFrom: WriteFrom, the file and its folder synced to disk when sync.
+func writeFrom(path string, r io.Reader, mode os.FileMode, sync bool) error {
 	path, mode, err := resolveTarget(path, mode)
 	if err != nil {
 		return err
@@ -42,8 +58,8 @@ func WriteFrom(path string, r io.Reader, mode os.FileMode) error {
 		return err
 	}
 	_, err = io.Copy(tmp, r)
-	if err == nil {
-		err = tmp.Sync()
+	if err == nil && sync {
+		err = syncFile(tmp)
 	}
 	if cerr := tmp.Close(); err == nil {
 		err = cerr
@@ -61,7 +77,9 @@ func WriteFrom(path string, r io.Reader, mode os.FileMode) error {
 		os.Remove(tmp.Name())
 		return err
 	}
-	syncDir(filepath.Dir(path))
+	if sync {
+		syncDir(filepath.Dir(path))
+	}
 	return nil
 }
 
@@ -101,10 +119,13 @@ func resolveTarget(path string, mode os.FileMode) (string, os.FileMode, error) {
 // listed, a filesystem that can't sync a folder) fails nothing.
 func syncDir(dir string) {
 	if d, err := os.Open(dir); err == nil {
-		_ = d.Sync()
+		_ = syncFile(d)
 		_ = d.Close()
 	}
 }
+
+// syncFile: a file's or folder's bytes to disk; a test counts them.
+var syncFile = (*os.File).Sync
 
 // beforeRename: a test's failure between the temp file written and its
 // rename onto the target.

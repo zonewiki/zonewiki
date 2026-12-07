@@ -199,3 +199,26 @@ func TestTempsInShortNames(t *testing.T) {
 		t.Errorf("found %q", got)
 	}
 }
+
+// WriteCacheOwnerOnly syncs neither the file nor its folder, where
+// WriteOwnerOnly syncs both; its file is its owner's alone all the same.
+func TestCacheWriteDoesntSync(t *testing.T) {
+	synced := 0
+	was := syncFile
+	syncFile = func(f *os.File) error { synced++; return was(f) }
+	defer func() { syncFile = was }()
+	p := filepath.Join(t.TempDir(), "cache.gob")
+	if err := WriteOwnerOnly(p, "old"); err != nil || synced != 2 {
+		t.Fatalf("WriteOwnerOnly: %v, %d syncs", err, synced)
+	}
+	synced = 0
+	if err := WriteCacheOwnerOnly(p, "new"); err != nil || synced != 0 {
+		t.Errorf("WriteCacheOwnerOnly: %v, %d syncs", err, synced)
+	}
+	if b, _ := os.ReadFile(p); string(b) != "new" {
+		t.Errorf("the file says %q", b)
+	}
+	if st, _ := os.Stat(p); st.Mode().Perm() != 0o600 {
+		t.Errorf("its mode: %o", st.Mode().Perm())
+	}
+}

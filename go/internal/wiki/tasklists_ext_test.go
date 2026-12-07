@@ -635,6 +635,56 @@ func TestAStartReadsTheArchivesWhenItMust(t *testing.T) {
 	}
 }
 
+// The saved docs of a task archive are a cache, written without a sync
+// (atomicfile.WriteCacheOwnerOnly): one a crash left empty or cut short is
+// not trusted at a start, the archive is read again and the file made
+// whole, so that the next start reads it instead.
+func TestACutArchiveCacheIsMadeAgain(t *testing.T) {
+	wk := wikitest.New(t, nil)
+	wikitest.WithUsers(t, wk, "alice")
+	wikitest.MustList(t, wk, "alice", "shop", false)
+	old := wikitest.NewTask(t, wk, "alice", "Old errand", false, "list", "shop", "description", "Zephyrscale audit")
+	closeIt := wiki.JSONObj{}
+	closeIt.Set("completed", true)
+	if _, err := wk.UpdateTask(wiki.AsUser("alice"), old.ID, closeIt, ""); err != nil {
+		t.Fatal(err)
+	}
+	closed := wk.TaskFiles.PathIn("", "shop", "closed.json")
+	tasks := taskfiles.ReadLenient(closed)
+	tasks[0].ClosedAt = "2001-05-01T10:00:00"
+	if err := taskfiles.Write(closed, tasks); err != nil {
+		t.Fatal(err)
+	}
+	wk.TaskFiles.ArchiveOldClosed(wk.TaskFiles.EveryOwner(), "Write the task files in Zonewiki's format", "Archive closed tasks")
+	archive := wk.TaskFiles.PathIn("", "shop", "closed-2001-05.json")
+	start := func() (found, parsed bool) {
+		wk.TaskDocs.Mu.Lock()
+		wk.TaskDocs.Done, wk.TaskDocs.Docs, wk.TaskDocs.Files = false, nil, nil
+		wk.TaskDocs.Mu.Unlock()
+		taskfiles.ForgetParsed()
+		for _, d := range wk.TaskSearchDocs() {
+			found = found || d.TaskID() == old.ID && d.Task.Title == "Old errand"
+		}
+		return found, taskfiles.KeepsParsed(archive)
+	}
+	start()
+	whole, err := os.ReadFile(wk.ArchiveDocsPath(archive))
+	if err != nil || len(whole) < 2 {
+		t.Fatalf("no saved docs of the archive: %v", err)
+	}
+	for name, cut := range map[string][]byte{"empty": nil, "cut short": whole[:len(whole)/2]} {
+		if err := os.WriteFile(wk.ArchiveDocsPath(archive), cut, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if found, parsed := start(); !found || !parsed {
+			t.Errorf("%s: a start found the archived task %v, read the archive %v", name, found, parsed)
+		}
+		if found, parsed := start(); !found || parsed {
+			t.Errorf("%s, the start after: found %v, read the archive %v", name, found, parsed)
+		}
+	}
+}
+
 // The search keeps a task's record, not the task: what is long (its
 // description, comments, history) is read from its file for a hit. Docs
 // are made file by file: a change makes one file's anew and leaves the
