@@ -154,7 +154,7 @@ CI runs the same `run.sh` commands in the image `Containerfile.tools` builds, so
 
 `go/go.mod` has `goldmark` and `golang.org/x/text`, nothing else; add a dependency only when it clearly pays for itself.
 Everything is pinned to an exact version (never a tag alone) and shipped code keeps its license notices (`tests/test_image.py` checks both); the browser's libraries are vendored as downloaded (no CDN, no npm), and pages load nothing from other hosts (`tests/e2e/conftest.py`).
-The minified vendored scripts and styles (`*.min.js`, `*.min.css`) are committed only gzipped, as `name.gz` (`gzip -9n`): to update one, put the new file in place and run `gzip -9n` on it.
+The vendored files are committed raw; the release builds gzip the big ones in a copy (`scripts/pack-vendor.sh`), never the checkout.
 Before adding or updating a dependency, a vendored library, the model or a pin, read Pins and vendored libraries in `docs/spec/security.md`.
 A path, redirect or HTML check renamed or moved takes its row in `.github/codeql/extensions/zone-go/models.yml` along (Code scanning in `docs/spec/security.md`).
 
