@@ -1924,10 +1924,9 @@ kbd {
 /* Make a space's choice of who it is for: Only me hides the members
    field and the rows its JS puts beside it (docs/spec/spaces.md, Making a
    space); without :has the field stays and the server ignores it. */
-.spaces-for { border: 0; padding: 0; margin: 0 0 .4rem; display: flex; flex-wrap: wrap; gap: .25rem 1rem; align-items: baseline; }
+.spaces-for { border: 0; padding: 0; margin: 0 0 .4rem; display: flex; flex-wrap: wrap; gap: .25rem 1rem; align-items: baseline; flex-basis: 100%; }
 .spaces-for legend { float: left; padding: 0; margin-right: .5rem; }
 .users-invite .spaces-for input { min-width: 0; flex: none; padding: 0; margin: 0 .25rem 0 0; }   /* radios, not the text fields' width */
-.spaces-for { flex-basis: 100%; }
 .spaces-new-members { display: contents; }   /* lays out as the field and its rows alone */
 .spaces-new:has(input[name=for][value=me]:checked) .spaces-new-members { display: none; }
 .user-fact { font-size: .7rem; padding: 0 .3rem; border: 1px solid var(--border); border-radius: 4px; color: var(--muted); font-weight: normal; }
