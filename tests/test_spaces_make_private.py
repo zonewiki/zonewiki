@@ -53,7 +53,7 @@ def test_make_private_moves_the_pages_into_private_with_links_working(client, wi
     assert done.status_code == 303 and done.headers["Location"] == "/spaces?done=private-made&private=shed"
     assert until(lambda: f"Made the private space {TITLE}." in body(client.get(done.headers["Location"], headers=HOST)))
     assert (wiki / ".zone/spaces/~alice/shed").read_text() == f"title = {TITLE}\n"
-    assert "ended = yes" in (wiki / ".zone/spaces/shed").read_text()
+    assert "ended = private" in (wiki / ".zone/spaces/shed").read_text()
     page = body(client.get("/page/spaces/~/alice/shed/plan", headers=HOST))
     assert 'href="/page/spaces/~/alice/shed/beds"' in page and "wikilink-missing" not in page
     notes = body(client.get("/page/spaces/~/alice/notes", headers=HOST))
@@ -107,3 +107,54 @@ def test_a_new_page_from_a_private_space_is_offered_in_it(client, wiki):
     assert 'action="/link-new"' in edit and "Make it private" in edit
     done = client.post("/link-new", data={"slug": "garden", "on": "spaces/~/alice/journal/day"}, headers=HOST)
     assert done.status_code == 303 and done.headers["Location"] == "/edit/spaces/~/alice/journal/garden"
+
+
+def test_a_space_made_private_is_never_restored_and_its_past_stays_hers(client, wiki):
+    """alice makes the shed private after a second version of beds and an
+    upload; its file says ended = private. Neither dana, an admin, nor alice
+    restores it, nor does dana add bob to its list: each is refused with
+    why, the Spaces page shows it ended without Restore, and after each try
+    bob finds nothing of its pages' past by any door: Deleted Pages,
+    History, Changes, search, and his assistant's restore_page,
+    undo_changes and history."""
+    from tests.test_spaces_ended import ask, ended_row
+    shed(wiki)
+    (wiki / "spaces/shed/_assets").mkdir()
+    (wiki / "spaces/shed/_assets/seedling.png").write_bytes(b"\x89PNG\r\n\x1a\nseedling")
+    git(wiki, "add", "-A")
+    git(wiki, "commit", "-q", "-m", "A seedling")
+    sign_in(client, "alice")
+    resp = client.post("/edit/spaces/shed/beds", data={"content": "# Beds\n\nRaised, cedar-lined.\n\n![](_assets/seedling.png)\n"}, headers=HOST)
+    assert resp.status_code in (302, 303), body(resp)[:300]
+    edit = git(wiki, "log", "-1", "--format=%H")
+    yes = re.search(r'name="confirmed" value="([0-9a-f]+)"', body(make_private(client)))[1]
+    assert make_private(client, confirmed=yes).status_code == 303
+    assert until(lambda: "ended = private" in (wiki / ".zone/spaces/shed").read_text())
+    before = (wiki / ".zone/spaces/shed").read_text()
+
+    def bob_finds_nothing():
+        sign_in(client, "bob")
+        texts = [body(client.get(path, headers=HOST)) for path in (
+            "/page/_deleted", "/changes?under=spaces/shed", "/changes", "/history/spaces/shed/beds",
+            f"/revision/spaces/shed/beds/{edit}", "/search?q=Raised", "/spaces")]
+        texts += [ask(client, "bob", "history"),
+                  ask(client, "bob", "undo_changes", versions=edit), ask(client, "bob", "search_wiki", query="Raised")]
+        for i, text in enumerate(texts):
+            assert "cedar" not in text and "spaces/shed/beds" not in text and "seedling" not in text and TITLE not in text, i
+        for tool, args in (("restore_page", {"version": edit[:7]}), ("history", {})):
+            mine, none = (ask(client, "bob", tool, slug=f"spaces/{n}/beds", **args) for n in ("shed", "nothere"))
+            assert mine.replace("shed", "nothere") == none, tool
+        assert (wiki / ".zone/spaces/shed").read_text() == before
+
+    bob_finds_nothing()
+    for who in ("dana", "alice"):
+        sign_in(client, who)
+        row = ended_row(body(client.get("/spaces", headers=HOST)), "shed")
+        assert row and 'action="/spaces/shed/restore"' not in row, who
+        resp = client.post("/spaces/shed/restore", headers=HOST)
+        assert resp.status_code in (403, 409) and "made it private" in body(resp) and 'name="confirmed"' not in body(resp), who
+        bob_finds_nothing()
+    sign_in(client, "dana")
+    resp = client.post("/spaces/shed/members", data={"members": "alice:owns, bob:writes"}, headers=HOST)
+    assert resp.status_code in (403, 404, 409), body(resp)[:300]
+    bob_finds_nothing()

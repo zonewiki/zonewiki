@@ -307,3 +307,92 @@ func TestMakePrivateStoppedAfterTheMoveSaysHowToFinish(t *testing.T) {
 		t.Errorf("Only me after: %v", err)
 	}
 }
+
+// A space Make private ended says so in its file (ended = private) and is
+// never restored nor changed, by its owner, an admin or the host, a yes to
+// the question of an old reading of it too, refused with why; its list
+// stays alice alone, and endedPrivateOf names her.
+func TestASpaceMadePrivateIsNeverRestoredNorChanged(t *testing.T) {
+	wk := makePrivateWiki(t)
+	if err := makePrivateNow(t, wk, AsUser("alice"), "shed"); err != nil {
+		t.Fatal(err)
+	}
+	path := wk.StatePath(spaceFilesDir, "shed")
+	before, _ := os.ReadFile(path)
+	if !strings.Contains(string(before), "ended = private") {
+		t.Fatalf("its file: %q", before)
+	}
+	if who, ok := wk.endedPrivateOf("shed"); who != "alice" || !ok {
+		t.Errorf("endedPrivateOf: %q %v", who, ok)
+	}
+	for _, who := range []string{"alice", "dana"} {
+		u := AsUser(who)
+		if wk.RestoresSpace(u, "shed") {
+			t.Errorf("%s restores it", who)
+		}
+		for _, yes := range []string{"", wk.RestoreSpaceYes("shed")} {
+			if err := wk.RestoreSpaceOp(u, "shed", yes); err == nil || !strings.Contains(err.Error(), "made it private") {
+				t.Errorf("%s restores it: %v", who, err)
+			}
+		}
+		changes := map[string]error{
+			"members": wk.SpaceMembersOp(u, "shed", []SpaceEntry{{Who: "alice", Role: SpaceOwns}, {Who: "bob", Role: SpaceWrites}}, ""),
+			"title":   wk.SpaceTitleOp(u, "shed", "Yard"),
+			"listed":  wk.SpaceListedOp(u, "shed", true),
+			"archive": wk.SpaceArchiveOp(u, "shed", true),
+		}
+		for what, err := range changes {
+			if err == nil || !strings.Contains(err.Error(), "made it private") {
+				t.Errorf("%s changes its %s: %v", who, what, err)
+			}
+		}
+	}
+	if err := errors.Join(wk.SpaceMembersOnHost("shed", []SpaceEntry{{Who: "bob", Role: SpaceWrites}}, nil), wk.SpaceTitleOnHost("shed", "Yard")); err == nil {
+		t.Error("the host changes it")
+	}
+	if after, _ := os.ReadFile(path); string(after) != string(before) {
+		t.Errorf("its file changed: %q", after)
+	}
+}
+
+// Restore checks ended = private under the file's lock too: a file that
+// says so once the space was read as restorable refuses it.
+func TestRestoreRefusesASpaceMadePrivateMeanwhile(t *testing.T) {
+	wk := makePrivateWiki(t)
+	writeSpace(t, wk, "shed", "members = alice:owns\nended = yes\n")
+	yes := wk.RestoreSpaceYes("shed")
+	if err := os.WriteFile(wk.StatePath(spaceFilesDir, "shed"), []byte("members = alice:owns\nended = private\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := wk.RestoreSpaceOp(AsUser("dana"), "shed", yes); err == nil || !strings.Contains(err.Error(), "made it private") {
+		t.Errorf("restored: %v", err)
+	}
+}
+
+// An old ended file (ended = yes) is restored as before; one whose ended
+// names no state can't be read, and is restored by no one; the main
+// space never ends; an import keeps ended = private.
+func TestEndedPrivateIsReadStrictly(t *testing.T) {
+	wk := makePrivateWiki(t)
+	writeSpace(t, wk, "shed", "members = alice:owns\nended = privat\n")
+	if sp, _ := wk.spaceOf("shed"); sp.Broken == "" || wk.RestoresSpace(AsUser("dana"), "shed") || wk.RestoreSpaceOp(AsUser("dana"), "shed", wk.RestoreSpaceYes("shed")) == nil {
+		t.Errorf("a word that is no state is read loosely: %+v", sp)
+	}
+	if _, ok := wk.endedPrivateOf("shed"); ok {
+		t.Error("endedPrivateOf a file that can't be read")
+	}
+	writeSpace(t, wk, "shed", "members = alice:owns\nended = yes\n")
+	if err := wk.RestoreSpaceOp(AsUser("dana"), "shed", wk.RestoreSpaceYes("shed")); err != nil {
+		t.Errorf("an old ended file isn't restored: %v", err)
+	}
+	if _, ok := wk.endedPrivateOf("shed"); ok {
+		t.Error("endedPrivateOf a space restored")
+	}
+	if sp := parseSpace(mainSpaceFile, "members = alice:owns\nended = private\n"); sp.Ended || sp.EndedPrivate {
+		t.Errorf("the main space ended: %+v", sp)
+	}
+	out, _, why := ImportedSpaceFile("shed", "members = alice:owns\nended = private\n", wk.Settings())
+	if why != "" || !strings.Contains(out, "ended = private") || strings.Contains(out, "ended = yes") {
+		t.Errorf("imported: %q %s", out, why)
+	}
+}

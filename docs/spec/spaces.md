@@ -183,7 +183,7 @@ A space that has task lists isn't removed until they are moved or deleted (a lis
 A space with nothing in it is removed after a plain question.
 Its name leaves every connection's limit, pin and followed list, and stays taken (A space's name, below).
 **An ended space is kept, closed**: its member list stays as it was, its members still read its history and its Deleted Pages, and nobody changes anything in it.
-An owner of it, or an admin, brings it back (**Restore the space** under **Ended** on **Spaces**), with the pages its Deleted Pages hold to restore.
+An owner of it, or an admin, brings it back (**Restore the space** under **Ended** on **Spaces**), with the pages its Deleted Pages hold to restore; never one ended by Make private (Making a space private).
 
 ### What an admin does
 
@@ -300,6 +300,7 @@ Offered to its user alone, under Only you, only to who may make a made space; re
 It keeps the space's name and title: asked as a move, it moves the folder into yours (`spaces/journal` → `spaces/~/<you>/journal`) by the folder move, links following.
 The list is asked again as stored, under its file's lock, held until the space is ended: an owner who added someone since the question refuses it, and nothing moves; nobody is added while the pages move.
 The made space is then ended, as one with nothing in it is (A space ended): its name stays taken, its history is kept and read by you; what no page took along (a file no page shows) goes with it, kept in git.
+Its file says `ended = private` (any other word there but yes or no makes the file one that can't be read), and such a space is never restored nor changed, by anyone, an admin or an import too, its list staying you alone, so its pages' past stays yours (`endedPrivateOf` in `go/internal/wiki/spaceops.go` names you, for Share… to free the name).
 The private space's file is written last, with the space's title; a stop before it leaves the pages a folder of Private, which **Only me** makes the space of (`MakePrivateOp` in `go/internal/wiki/spaceops.go`); a stop before the end leaves the space too, empty, and Make private again names the two steps: remove the space, then **Only me** of its name (nothing tells that folder from one of yours of that name).
 A space that has task lists, or tasks of its own, isn't made private until they are moved or deleted, as for Remove (this version moves no list into Private); a private space of that name, or a folder of that name in your Private, refuses it with what is in the way.
 Not for the main space or an archived one, not in sharing mode; to anyone not in the space, an admin too, it answers as a space that isn't there.

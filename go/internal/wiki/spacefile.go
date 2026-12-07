@@ -143,6 +143,10 @@ type Space struct {
 	// ended space is closed, its list read by its members alone (listOf),
 	// its file keeping its name taken.
 	Archived, Listed, Ended bool
+	// EndedPrivate: the file's ended says private: Make private ended it
+	// (MakePrivateOp), and it is never restored nor changed, its list
+	// staying its owner alone (endedPrivateOf).
+	EndedPrivate bool
 	// Broken: why the file can't be read, "" when it can: a space whose
 	// file can't be read is no one's, whatever the file says.
 	Broken string
@@ -202,6 +206,10 @@ func parseSpace(name, text string) Space {
 		at  *bool
 	}{{"archived", &sp.Archived}, {"listed", &sp.Listed}, {"ended", &sp.Ended}} {
 		v := f.Top[k.key]
+		if k.key == "ended" && strings.EqualFold(v.Value, endedPrivate) {
+			sp.Ended, sp.EndedPrivate = true, true
+			continue
+		}
 		if *k.at = Truthy(v.Value); !*k.at && !slices.Contains([]string{"", "0", "false", "no"}, strings.ToLower(v.Value)) {
 			return Space{Name: name, Title: defaultTitle(name), Broken: settingsfile.LineError(spaceFileName(name), v.Line,
 				"%s = %s isn't yes or no.", k.key, v.Value).Error()}
@@ -210,8 +218,14 @@ func parseSpace(name, text string) Space {
 	sp.Entries, sp.Unread = parseMembers(f.Top["members"].Value)
 	// The main space never ends and is never listed, whatever its file says.
 	sp.Ended, sp.Listed = sp.Ended && name != mainSpaceFile, sp.Listed && name != mainSpaceFile
+	sp.EndedPrivate = sp.EndedPrivate && sp.Ended
 	return sp
 }
+
+// endedPrivate: what a space's file's ended says of a space Make private
+// ended (Space.EndedPrivate); any other word but yes or no makes the file
+// one that can't be read, which is restored by no one either.
+const endedPrivate = "private"
 
 // defaultTitle: what the space name is called where its file sets no
 // title: its name, the main space Wiki.

@@ -70,6 +70,9 @@ func ImportedSpaceFile(name, text string, s *Settings) (out string, left []strin
 			f.Set("", k.key, "yes")
 		}
 	}
+	if sp.EndedPrivate {
+		f.Set("", "ended", endedPrivate) // never restored here either
+	}
 	return f.Text(), left, ""
 }
 

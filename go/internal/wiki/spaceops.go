@@ -335,7 +335,7 @@ func (wk *Wiki) spaceToManage(user Asker, name string) (Space, Place, error) {
 		switch s := wk.Settings(); {
 		case !there || s.Users[user.Name] == nil:
 		case sp.Ended && (p.Sees(wk, user) || s.IsAdmin(user.Name)):
-			return Space{}, Place{}, RefuseAs(RefusedReadOnly, msgSpaceEndedClosed, sp.Title)
+			return Space{}, Place{}, errOr(madePrivateRefused(sp), RefuseAs(RefusedReadOnly, msgSpaceEndedClosed, sp.Title))
 		case p.Sees(wk, user):
 			return Space{}, Place{}, RefuseAs(RefusedReadOnly, msgSpaceOwnersOnly, sp.Title)
 		}
@@ -879,11 +879,32 @@ func (wk *Wiki) endAsk(end spaceEnd) said {
 // RestoresSpace: user brings back the ended space name: an owner of it as
 // its list stands (RestoredBy: a group's people as they are now), or an
 // admin, who manages every space without being in it; never who changes
-// nothing (a viewer who owns it, a connection that only reads).
+// nothing (a viewer who owns it, a connection that only reads), and no one
+// a space Make private ended (EndedPrivate).
 func (wk *Wiki) RestoresSpace(user Asker, name string) bool {
 	p, ok := managedPlace(name)
 	sp, there := wk.spaceOf(name)
-	return ok && there && sp.Ended && wk.mayRestore(user, p)
+	return ok && there && sp.Ended && !sp.EndedPrivate && wk.mayRestore(user, p)
+}
+
+// madePrivateRefused: the refusal of restoring or changing the space sp
+// where Make private ended it (EndedPrivate), nil where it didn't.
+func madePrivateRefused(sp Space) error {
+	if !sp.EndedPrivate {
+		return nil
+	}
+	return RefuseAs(RefusedReadOnly, msgSpaceEndedPrivate, sp.Title)
+}
+
+// endedPrivateOf: the user whose Make private ended the space name, its
+// list that user alone, owning; ok false for any other space. The one way
+// a name Make private keeps taken may come free: to that user alone.
+func (wk *Wiki) endedPrivateOf(name string) (user string, ok bool) {
+	sp, there := wk.spaceOf(name)
+	if !there || !sp.EndedPrivate || len(sp.Unread) > 0 || len(sp.Entries) != 1 || sp.Entries[0].Role != SpaceOwns {
+		return "", false
+	}
+	return sp.Entries[0].Who, true
 }
 
 // RestoreSpaceOp brings back the ended space name for user, who restores
@@ -900,6 +921,8 @@ func (wk *Wiki) RestoreSpaceOp(user Asker, name, confirmed string) error {
 		p, _ := managedPlace(name)
 		sp, there := wk.spaceOf(name)
 		switch {
+		case there && sp.EndedPrivate && wk.Settings().Users[user.Name] != nil && (p.Sees(wk, user) || wk.Settings().IsAdmin(user.Name)):
+			return madePrivateRefused(sp)
 		case !there || !sp.Ended || wk.Settings().Users[user.Name] == nil || !p.Sees(wk, user):
 			return ErrNotFound
 		case p.RestoredBy(wk, user): // an owner who changes nothing
@@ -911,6 +934,8 @@ func (wk *Wiki) RestoreSpaceOp(user Asker, name, confirmed string) error {
 	err := wk.changeSpaceFile(user.Name, name, func(f *settingsfile.File, was Space, line *spaceLogLine) {
 		ask, yes := wk.restoreAsk(was)
 		switch {
+		case was.EndedPrivate:
+			refused = madePrivateRefused(was)
 		case !was.Ended: // restored meanwhile: nothing to do
 		case confirmed != yes:
 			refused = &AskError{said: ask}
@@ -1365,8 +1390,9 @@ func (wk *Wiki) OffersMakePrivate(user Asker, name string) bool {
 // as stored, which must still be that one entry (an owner who added
 // someone meanwhile refuses it, nothing moved), its pages move to
 // spaces/~/<user>/<name> by the folder move (MoveFolderOp); then the space
-// ends as one with nothing in it does (EndSpaceOp: what no page took
-// along is deleted with it, kept in git; its name stays taken); then the
+// ends as one with nothing in it does (endSpace: what no page took
+// along is deleted with it, kept in git; its name stays taken), its file
+// saying ended = private, so it is never restored (EndedPrivate); then the
 // private space's file is written with its title. A stop after any step
 // leaves the pages where user alone sees them, as before: in the space,
 // or a folder of their Private that Only me makes the space of. The
@@ -1535,7 +1561,12 @@ func (wk *Wiki) moveIntoPrivate(user Asker, mk makePrivate) error {
 	}
 	end, err := wk.planSpaceEnd(user, mk.space.Name, pages, "", "")
 	if err == nil {
-		_, err = wk.endSpace(user, end, func(edit spaceEdit) error { return wk.editHeldSpaceFile(path, user.Name, mk.space.Name, edit) })
+		_, err = wk.endSpace(user, end, func(edit spaceEdit) error {
+			return wk.editHeldSpaceFile(path, user.Name, mk.space.Name, func(f *settingsfile.File, was Space, line *spaceLogLine) {
+				edit(f, was, line)
+				f.Set("", "ended", endedPrivate) // never restored: its past stays user's (EndedPrivate)
+			})
+		})
 	}
 	if err != nil && !WrittenAnyway(err) {
 		return writeFailed(msgMakePrivateNotEnded.With(mk.to, mk.space.Name).String(), err)
