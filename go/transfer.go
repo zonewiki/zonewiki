@@ -673,8 +673,14 @@ func (r *importRun) fetchHistory() error {
 	// What the history keeps in .zone/ (a git add -f) is the archive's word,
 	// never read as it is: a member list or a settings file from there would
 	// be no one's check. The import writes .zone/ (writeState); the start
-	// untracks what git still keeps there (untrackState).
-	return os.RemoveAll(filepath.Join(r.wiki, wiki.StateDirName))
+	// untracks what git still keeps there (untrackState). A .zone-import
+	// would take the stage's name in ZONE_DATA (moveIntoPlace).
+	for _, name := range []string{wiki.StateDirName, wiki.ImportDirName} {
+		if err := os.RemoveAll(filepath.Join(r.wiki, name)); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // writeState: the wiki's format checked, and what Zonewiki keeps beside

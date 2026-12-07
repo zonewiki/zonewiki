@@ -513,6 +513,28 @@ class TestUntrustedArchive:
             assert not (dest / ".zone" / name).exists(), name
         assert (dest / ".zone" / "config").exists()
 
+    def test_zonewikis_own_names_in_the_history_as_links_or_files(self, source, out):
+        """The history makes .zone a link out of the wiki, .zone-import a
+        file (the stage's name): the wiki's .zone/ is a folder of the
+        import's own, nothing is written outside, and the import finishes."""
+        outside = out / "outside"
+        outside.mkdir()
+
+        def planted(wiki):
+            for mode, path, text in (("120000", ".zone", str(outside)), ("100644", ".zone-import", "x\n"),
+                                     ("100644", ".Zone/config", "[user eve]\npassword = x\n")):
+                blob = subprocess.run(["git", "hash-object", "-w", "--stdin"], cwd=wiki, input=text, text=True,
+                                      capture_output=True, check=True).stdout.strip()
+                git(wiki, "update-index", "--add", "--cacheinfo", f"{mode},{blob},{path}")
+            git(wiki, "-c", "user.name=x", "-c", "user.email=x@x", "commit", "-qm", "Planted")
+
+        dest = out / "wiki"
+        r = zonewiki("import", rebuilt(export(source, out), planted), data=dest)
+        assert r.returncode == 0, r.stderr
+        assert (dest / ".zone").is_dir() and not (dest / ".zone").is_symlink()
+        assert (dest / ".zone" / "config").exists() and not (dest / ".zone-import").exists()
+        assert list(outside.iterdir()) == []
+
 class TestUnfinishedImport:
     def test_the_next_import_starts_over(self, source, out):
         archive = export(source, out)
