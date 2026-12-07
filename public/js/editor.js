@@ -397,6 +397,20 @@ if (textarea && previewPane) {
     });
   }
 
+  // Done that wasn't saved: a banner where the conflict banner goes, with
+  // the refusal's words when the answer is one (pageFailed's plain text).
+  async function showSaveFailed(res) {
+    const said = [403, 409, 413, 507].includes(res.status) ? (await res.text().catch(() => '')).trim() : '';
+    document.getElementById('save-failed')?.remove();
+    const banner = document.createElement('div');
+    banner.id = 'save-failed';
+    banner.className = 'conflict-banner';
+    banner.setAttribute('role', 'alert');
+    banner.textContent = '⚠ Not saved: ' + (said || 'Zonewiki couldn’t write the page (its log says why).')
+      + ' Your text is still here.';
+    editorForm.parentElement.insertBefore(banner, editorForm);
+  }
+
   // Flag form submission so pagehide beacon doesn't race with the POST
   editorForm?.addEventListener('submit', (e) => {
     if (unresolved() && !confirm('The text still has conflict markers (<<<<<<<, =======, >>>>>>>). Save anyway?')) {
@@ -416,6 +430,11 @@ if (textarea && previewPane) {
           if (res.redirected && res.url.includes('conflict=1')) {
             formSubmitting = false;
             conflictInfo().then(info => info ? showConflictBanner(true, info) : editorForm.requestSubmit());
+          } else if (!res.ok) {
+            // Not written or not committed (a git that fails keeps the text
+            // as the user's draft): said here, the text left as it is.
+            formSubmitting = false;
+            showSaveFailed(res);
           } else {
             window.location.href = res.url;
           }

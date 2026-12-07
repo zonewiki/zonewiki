@@ -22,6 +22,7 @@ You don't need to save by hand.
 - **Auto-save**: two seconds after you stop typing, Zonewiki writes your text to the page's file.
   A dot ● in the toolbar shows while there are changes not yet written.
 - **Done** (or Ctrl+S) saves, records the page as a new version in its history and takes you back to the page.
+  If it can't (the wiki is full, or the version can't be recorded), a banner above your text says **Not saved** and why; the text stays in the editor, and Done tries again.
 - Leaving the editor any other way, by a link or the browser's Back button, saves what you typed too.
 
 Auto-save keeps your text safe, but only **Done** makes a version in the page's history.

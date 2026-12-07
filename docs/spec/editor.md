@@ -31,6 +31,8 @@ An unsaved-changes indicator (`●` dot in the toolbar) appears while there are 
 Of the saves it is the one that commits the page (auto-save doesn't; a conflict's Reload theirs and Keep mine commit too, see A clash below);
 renaming, an uploaded file and tasks made from lines are commits of their own.
 Ctrl+S does the same as Done.
+When the save is refused or its commit fails (a git that fails keeps the text as its writer's draft), the editor stays open with the text as it is, and a banner above it says "⚠ Not saved:" with the refusal's words, or "Zonewiki couldn't write the page (its log says why).", then "Your text is still here."; Done tries again. A section's Done says the same.
+A new note whose write or commit fails says "Not saved: Zonewiki couldn't write the note (its log says why)." in an alert, as a full wiki says "The wiki is full".
 
 ### Auto-save on navigate away
 
