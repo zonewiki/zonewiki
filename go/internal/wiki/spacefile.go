@@ -893,7 +893,7 @@ func (wk *Wiki) takeSpaces() {
 }
 
 // spacesChange: the spaces whose files changed between two books, for the
-// log ("dev, recipes"); "" for none.
+// log ("dev, recipes"), "a private space's file" where only those did.
 func spacesChange(old, now *spaceBook) string {
 	var names []string
 	switch {
@@ -911,6 +911,9 @@ func spacesChange(old, now *spaceBook) string {
 		if now.space(n) == nil {
 			names = append(names, n+" (gone)")
 		}
+	}
+	if len(names) == 0 { // the books differ, so a private space's file did: named to no one, its user's alone
+		names = append(names, "a private space's file")
 	}
 	return strings.Join(names, ", ")
 }

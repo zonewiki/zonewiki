@@ -788,13 +788,78 @@ class ConnectionPlace(MainPlace):
         return author == "alice" and any(not p.startswith("spaces/") for p in paths)
 
 
+JOURNAL = "spaces/~/alice/journal"
+
+
+def in_journal(value):
+    """A probe's path or argument, with alice's private folder replaced by
+    her private space journal's in it, by path, upload address and
+    percent-encoded, also where reached through bob's folder."""
+    if isinstance(value, str):
+        return (value.replace("spaces/~/alice", JOURNAL).replace("/../alice/", "/../alice/journal/")
+                .replace("~alice/", "~alice/journal/").replace("%7Ealice/", "%7Ealice/journal/")
+                .replace("spaces%2F~%2Falice", "spaces%2F~%2Falice%2Fjournal").replace(f"{JOURNAL}/journal", JOURNAL))
+    if isinstance(value, dict):
+        return {k: in_journal(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return type(value)(in_journal(v) for v in value)
+    if callable(value):
+        return lambda: in_journal(value())
+    return value
+
+
+def _in_journal_routes(probes):
+    """The routes' probes that aim at alice's pages or files, aimed at the
+    private space (her tasks and lists are her personal space's)."""
+    return [(route, method, in_journal(path), in_journal(kwargs)) for route, method, path, kwargs in probes
+            if in_journal(f"{path} {kwargs}") != f"{path} {kwargs}" and ("tasks" not in route or "page" in f"{path} {kwargs}")]
+
+
+def _in_journal_tools(probes):
+    return [(tool, in_journal(args)) for tool, args in probes if "task" not in tool and in_journal(args) != args]
+
+
+class PrivateSpacePlace(UsersPlace):
+    """alice's private space journal, spaces/~/alice/journal/, whose file
+    .zone/spaces/~alice/journal is there (docs/spec/spaces.md, Private
+    spaces): her pages, a deleted one, a draft, uploads and a subfolder
+    trips/ in it, beside her personal space's as UsersPlace has them. bob is
+    outside it as he is outside her folder: every probe of her folder,
+    asked with the space there, and those of her pages and files aimed at
+    the space (path, upload address, Move folder… on its top and on
+    trips/, in:private)."""
+
+    name, folder, diary = "private-space", JOURNAL, f"{JOURNAL}/diary"
+    reads = READS + _in_journal_routes(READS)
+    writes = WRITES + _in_journal_routes(WRITES)
+    mcp_reads = MCP_READS + _in_journal_tools(MCP_READS)
+    mcp_writes = MCP_WRITES + _in_journal_tools(MCP_WRITES)
+
+    def wiki(self, git_wiki_dir, monkeypatch):
+        w = with_trips(P.make_wiki(git_wiki_dir, monkeypatch), "spaces/~/alice")
+        home = w / "spaces/~/alice"
+        for f in [f for f in home.rglob("*") if f.is_file() and f.relative_to(home).parts[0] not in ("_tasks", "draft.md")]:
+            (w / JOURNAL / f.relative_to(home)).parent.mkdir(parents=True, exist_ok=True)
+            (w / JOURNAL / f.relative_to(home)).write_bytes(f.read_bytes())
+        (w / JOURNAL / "old.md").write_text(f"# Old {SECRET}\n\n{QUERY} {SECRET}\n")
+        (w / ".zone/spaces/~alice").mkdir(parents=True, exist_ok=True)
+        (w / ".zone/spaces/~alice/journal").write_text("title = Journal\n")
+        git(w, "add", "-A", "--", JOURNAL)
+        git(w, "commit", "-q", "-m", "Her journal")
+        git(w, "rm", "-q", f"{JOURNAL}/old.md")
+        git(w, "commit", "-q", "-m", f"Delete {JOURNAL}/old")
+        (w / JOURNAL / "draft.md").write_text(f"# Draft {SECRET}\n\n{QUERY} {SECRET}\n")
+        return w
+
+
+PRIVATE_SPACE_PLACE = PrivateSpacePlace()
 USERS_PLACE, GROUPS_PLACE, SPACE_PLACE, ENDED_PLACE = UsersPlace(), GroupsPlace(), SpacePlace(), EndedSpacePlace()
 READER_PLACE, ARCHIVED_PLACE = ReaderSpacePlace(), ArchivedSpacePlace()
 LISTED_PLACE = ListedSpacePlace()
 MAIN_NARROWED, MAIN_OFF = MainPlace("main-narrowed", M.NARROWED), MainPlace("main-off", M.OFF)
 MAIN_ONLY_CREW = ConnectionPlace("main-conn-crew", M.ONLY_CREW, "alice-crew")
 MAIN_NO_SPACE = ConnectionPlace("main-conn-none", M.NO_SPACE, "alice-none")
-PLACES = [USERS_PLACE, GROUPS_PLACE, SPACE_PLACE, LISTED_PLACE, ENDED_PLACE, READER_PLACE, ARCHIVED_PLACE, MAIN_NARROWED, MAIN_OFF, MAIN_ONLY_CREW, MAIN_NO_SPACE]
+PLACES = [USERS_PLACE, PRIVATE_SPACE_PLACE, GROUPS_PLACE, SPACE_PLACE, LISTED_PLACE, ENDED_PLACE, READER_PLACE, ARCHIVED_PLACE, MAIN_NARROWED, MAIN_OFF, MAIN_ONLY_CREW, MAIN_NO_SPACE]
 
 
 def test_the_space_is_its_lists_people(client, git_wiki_dir, monkeypatch):
@@ -1408,3 +1473,17 @@ def test_new_lists_for_offers_no_space_one_reads_alone(client, space_list, monke
     assert SPACE_PLACE.kept(space_list) == before
     assert "Ship the sprint" in client.get("/api/tasks?list=dev/sprint", headers=HOST).data.decode()   # he reads it
 
+
+
+def test_a_private_space_is_its_users_and_its_top_doesnt_move(client, git_wiki_dir, monkeypatch):
+    """alice finds her private space: its pages, its folder among her
+    personal folder's, and Move folder… neither offered on its top nor
+    taken there (400, as a made space's top), while on trips/ in it it is."""
+    wiki = PRIVATE_SPACE_PLACE.wiki(git_wiki_dir, monkeypatch)
+    sign_in(client, PRIVATE_SPACE_PLACE, "alice")
+    assert SECRET in client.get(f"/page/{JOURNAL}/diary", headers=HOST).data.decode()
+    assert f'href="/folder/{JOURNAL}"' in client.get("/folder/spaces/~/alice", headers=HOST).data.decode()
+    assert "Move folder…" not in client.get(f"/folder/{JOURNAL}", headers=HOST).data.decode()
+    assert "Move folder…" in client.get(f"/folder/{JOURNAL}/trips", headers=HOST).data.decode()
+    resp = client.post(f"/move-folder/{JOURNAL}", data={"space": "", "path": "out"}, headers=HOST)
+    assert resp.status_code == 400 and (wiki / JOURNAL / "diary.md").exists()

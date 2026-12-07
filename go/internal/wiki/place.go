@@ -758,6 +758,15 @@ func (p Place) Folder() string {
 	return ""
 }
 
+// lists: what is kept at q is listed in a folder of p's, the place of
+// what is put in that folder (ListFolder): p's own, and a private space's
+// in its user's personal folder, whose folder is one of theirs. So the main
+// space's top leaves spaces/ out and a made space's folder another's, while
+// a user's personal folder still shows their private spaces' folders.
+func (p Place) lists(q Place) bool {
+	return p.Folder() == q.Folder() || p.Kind == OfUser && p.Space == "" && q.Kind == OfUser && q.Name == p.Name
+}
+
 // spaceSuffix: what a private space adds to its user's folder, "/<space>";
 // "" for any other place.
 func (p Place) spaceSuffix() string {

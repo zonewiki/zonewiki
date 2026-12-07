@@ -261,7 +261,7 @@ A connection given Private reaches every private space of its user, one not give
 ### Making a private space
 
 **Only me** on **Make a space** (Making a space, above) asks for a name and a title if it should read otherwise; **Make the space** goes to its home, `spaces/~/<you>/<name>/index`, which says that only you see its pages.
-The name is a space's name (A space's name, below), checked against your own private spaces alone: one of them refuses it ("You have a private space journal"), and so do `private`, `main`, `everyone` and `admins`; a made space's name, or another user's private space's, is no matter.
+The name is a space's name (A space's name, below), checked against your own private spaces alone: one of them refuses it ("You have a private space journal"), and so do `private`, `main`, `everyone`, `admins` and `index` (its home's name); a made space's name, or another user's private space's, is no matter.
 **A folder of Private with that name becomes the space**: its pages stay where they are, now in the space, and nothing moves or is committed.
 The file is all that is written, as for a made space: the home is made at the first visit (`MakePrivateSpaceOp`, beside `MakeSpaceOp` in `go/internal/wiki/spaceops.go`).
 Not for a viewer, who has no personal space offered, a visitor, or a wiki without users.
@@ -550,7 +550,8 @@ They are part of a backup of `.zone/` and of `zonewiki export`; `zonewiki import
 title = Journal
 ```
 
-It holds `title` alone, a line with no control or direction character, the name where it has none; any other key in it is read as nothing: no member list, no `archived`, `listed` or `ended`.
+It holds `title` alone, a line with no control or direction character, the name where it has none; any other key a space's file has is read as nothing: no member list, no `archived`, `listed` or `ended`.
+One that can't be read as a space's file (a key no space's file has, a section, an empty file, a name no private space may have, a folder or link in its place) is said in the log and makes no space: its folder stays a folder of Private, as without it, and so do all of a user's when `.zone/spaces/` or their `~<user>/` can't be read.
 A private space is made by writing it and removed by taking it away; Share… takes it away after its folder has moved.
 It is never a line of `.zone/spaces.log`, which is an admin's file on the host, and `zonewiki space list` doesn't show it.
 It goes with `.zone/` into a backup and `zonewiki export`, and with the user's folder when an admin deletes their personal space.
@@ -645,7 +646,7 @@ A wiki with no format noted and something in `spaces/` is left as it is: its fol
 Each folder of a space is a page of its own, `/folder/<path>`, reached from the breadcrumb: a space's crumb opens its top, each folder's crumb that folder.
 It lists the subfolders first, each with how many pages the asker finds in it, then the pages with their title and summary line, sorted by name or by last edit, the folder's `index` first either way.
 **New page here** makes a page in that folder, for whoever writes in its space.
-The main space's top, `/folder/`, leaves out `spaces/`.
+The main space's top, `/folder/`, leaves out `spaces/`; your personal folder lists your private spaces' folders among its subfolders.
 Filtering by tag or by "not linked from anywhere" stays in the search modal.
 A folder the asker finds nothing in answers as one that doesn't exist.
 Its layout and routes are in The folder view in `docs/spec/navigation.md`.

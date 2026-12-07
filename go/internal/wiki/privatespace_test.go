@@ -163,7 +163,10 @@ func TestAPrivateSpacesFileIsTakenUp(t *testing.T) {
 	if before == after {
 		t.Error("the key didn't change")
 	}
-	writeSpace(t, wk, "~alice/journal", "title = My journal\n")
+	log := stderrOf(t, func() { writeSpace(t, wk, "~alice/journal", "title = My journal\n") })
+	if !strings.Contains(log, "spaces/: a private space's file") || strings.Contains(log, "journal") {
+		t.Errorf("the log says %q", log)
+	}
 	if got := wk.PrivateSpaces(AsUser("alice")); len(got) != 1 || got[0].Title != "My journal" {
 		t.Errorf("%+v", got)
 	}
@@ -246,5 +249,30 @@ func TestThePeopleOfNoPrivateSpaceAreNotKept(t *testing.T) {
 	f := wk.Settings().people()
 	if !f.kept(Place{Kind: OfUser, Name: "alice", Space: "journal"}) || f.kept(Place{Kind: OfUser, Name: "alice", Space: "nofile"}) {
 		t.Error("kept wrongly")
+	}
+}
+
+// A user never loses sight of their own pages because a private space's
+// file is there: the personal folder's view lists the space's folder among
+// its subfolders, the space's own view its pages, its home is kept as a
+// made space's is (no Delete, no Rename), and to anyone else none of it is
+// there.
+func TestAPrivateSpacesPagesStayInTheirUsersSight(t *testing.T) {
+	wk := spacesWiki(t)
+	writePages(t, wk, "spaces/~/alice/note", "spaces/~/alice/journal/index", "spaces/~/alice/journal/day")
+	writeSpace(t, wk, "~alice/journal", "title = Journal\n")
+	alice, bob := &Req{User: AsUser("alice")}, &Req{User: AsUser("bob")}
+	l, ok := wk.ListFolder(alice, "spaces/~/alice", FolderAsk{})
+	if !ok || len(l.Folders) != 1 || l.Folders[0].Name != "journal" || l.Folders[0].Pages != 2 || len(l.Pages) != 1 {
+		t.Errorf("the personal folder: %+v", l)
+	}
+	if l, ok := wk.ListFolder(alice, "spaces/~/alice/journal", FolderAsk{}); !ok || len(l.Pages) != 2 {
+		t.Errorf("the space's folder: %+v", l)
+	}
+	if l, ok := wk.ListFolder(bob, "spaces/~/alice/journal", FolderAsk{}); ok {
+		t.Errorf("bob: %+v", l)
+	}
+	if !wk.IsProtected("spaces/~/alice/journal/index") || wk.IsProtected("spaces/~/alice/journal/day") {
+		t.Error("its home")
 	}
 }

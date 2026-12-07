@@ -52,11 +52,11 @@ func (wk *Wiki) ListFolder(rq *Req, folder string, ask FolderAsk) (FolderList, b
 	if folder == "" {
 		prefix = ""
 	}
-	space := wk.PlaceOf(prefix + "x").Folder()
+	space := wk.PlaceOf(prefix + "x")
 	counts := map[string]int{}
 	for _, p := range rq.PageFiles(wk) {
 		rest, in := strings.CutPrefix(p.Slug, prefix)
-		if !in || wk.PlaceOf(p.Slug).Folder() != space || wk.HiddenPage(rq, p.Slug) {
+		if !in || !space.lists(wk.PlaceOf(p.Slug)) || wk.HiddenPage(rq, p.Slug) {
 			continue
 		}
 		sub, _, deeper := strings.Cut(rest, "/")
@@ -84,9 +84,9 @@ func (wk *Wiki) ListFolder(rq *Req, folder string, ask FolderAsk) (FolderList, b
 // the wiki's page list (a new page's editor asks it).
 func (wk *Wiki) FoundFolder(rq *Req, dir string) (found string, ok bool) {
 	for f := dir; f != "." && f != ""; f = path.Dir(f) {
-		space := wk.PlaceOf(f + "/x").Folder()
+		space := wk.PlaceOf(f + "/x")
 		wk.walkPages(f, func(p PageFile) bool {
-			ok = wk.PlaceOf(p.Slug).Folder() == space && !wk.HiddenPage(rq, p.Slug)
+			ok = space.lists(wk.PlaceOf(p.Slug)) && !wk.HiddenPage(rq, p.Slug)
 			return !ok
 		}, nil)
 		if ok {
