@@ -782,19 +782,27 @@ func Write(path string, tasks []*Task) error {
 	if err != nil {
 		return err
 	}
-	return writeTasks(path, tasks, text)
+	return writeTasks(path, tasks, text, false)
 }
 
 // writeTasks writes a task file, atomically: tasks as text (their
 // taskmodel.Encode). Every write of one passes here: the change is counted,
 // and the file is known as parsed from then on (copies of tasks), so the
-// next read doesn't parse what was just written.
-func writeTasks(path string, tasks []*Task, text string) error {
+// next read doesn't parse what was just written. It is written durably
+// (atomicfile.WriteDurable) where durable (a write between owners:
+// writePlanned) or where it is new: a new file that a crash of the host
+// left empty is refused by every write after (peekFile), a rewrite left
+// so is on most disks flushed with its rename, and is cheap to lose.
+func writeTasks(path string, tasks []*Task, text string, durable bool) error {
 	parsed.Lock()
 	defer parsed.Unlock()
 	delete(parsed.files, path)
 	changed(path)
-	if err := atomicfile.Write(path, text); err != nil {
+	write := atomicfile.Write
+	if _, err := os.Stat(path); durable || errors.Is(err, os.ErrNotExist) {
+		write = func(path, text string) error { return atomicfile.WriteDurable(path, text, 0) }
+	}
+	if err := write(path, text); err != nil {
 		return err
 	}
 	if info, err := os.Stat(path); err == nil {
@@ -812,13 +820,13 @@ func writeTasks(path string, tasks []*Task, text string) error {
 
 // writeFile: writeTasks, for a write of the store's (writeLocked), which a
 // test may stop at any of its files (stops).
-func (s *Store) writeFile(path string, tasks []*Task, text string) error {
+func (s *Store) writeFile(path string, tasks []*Task, text string, durable bool) error {
 	if s.stops != nil {
 		if err := s.stops(path); err != nil {
 			return err
 		}
 	}
-	return writeTasks(path, tasks, text)
+	return writeTasks(path, tasks, text, durable)
 }
 
 // StopEach: stop is asked before each task file of a write (stops): what
@@ -1540,13 +1548,14 @@ func emptiesLast(files []planned) []planned {
 // file alone.
 func (s *Store) writeLocked(user asker.Asker, active, closed []*Task, withClosed bool) ([]string, error) {
 	files, err := s.plan(user, active, closed, withClosed)
+	var owners []Owner
 	if err == nil {
-		files, err = s.mayWritePlanned(user, files)
+		files, owners, err = s.mayWritePlanned(user, files)
 	}
 	if err != nil {
 		return nil, err
 	}
-	return s.writePlanned(files, slices.Concat(active, closed), false)
+	return s.writePlanned(files, slices.Concat(active, closed), false, len(owners) > 1)
 }
 
 // writePlanned writes files as planned, those whose tasks change (reformat:
@@ -1557,8 +1566,12 @@ func (s *Store) writeLocked(user asker.Asker, active, closed []*Task, withClosed
 // before it leaves its old one, between two spaces, a list's open file
 // and its closed one, two months, even where two files swap tasks. A file
 // that can't be read refuses the write when it comes to it: what it holds
-// is not known.
-func (s *Store) writePlanned(files []planned, tasks []*Task, reformat bool) (changed []string, err error) {
+// is not known. Durable where the write changes the files of more than
+// one owner (a task made private, moved to another list or space): every
+// file is then synced to disk in that order, a removed one's folder too,
+// so that a crash of the host never keeps the task in the file of those
+// who are no longer to see it once its new file is lost.
+func (s *Store) writePlanned(files []planned, tasks []*Task, reformat, durable bool) (changed []string, err error) {
 	s.Hold()
 	goes := map[string]bool{}
 	for _, t := range tasks {
@@ -1593,7 +1606,7 @@ func (s *Store) writePlanned(files []planned, tasks []*Task, reformat bool) (cha
 			}
 			write = append(slices.Clip(f.tasks), kept...)
 		}
-		if changed, err = s.writePlannedFile(changed, f, old, write, reformat); err != nil {
+		if changed, err = s.writePlannedFile(changed, f, old, write, reformat, durable); err != nil {
 			return changed, err
 		}
 	}
@@ -1602,7 +1615,7 @@ func (s *Store) writePlanned(files []planned, tasks []*Task, reformat bool) (cha
 			continue
 		}
 		old, _, _ := peekFile(f.path)
-		if changed, err = s.writePlannedFile(changed, f, old, f.tasks, reformat); err != nil {
+		if changed, err = s.writePlannedFile(changed, f, old, f.tasks, reformat, durable); err != nil {
 			return changed, err
 		}
 	}
@@ -1616,8 +1629,9 @@ func (s *Store) writePlanned(files []planned, tasks []*Task, reformat bool) (cha
 // change of their own tasks, where they also read another's) is not. The
 // files of such a space that the write would only refile or reformat
 // (refiledOnly: a closed task of a month that ended, a file edited by
-// hand) are left as they are, out of the files returned to be written.
-func (s *Store) mayWritePlanned(user asker.Asker, files []planned) ([]planned, error) {
+// hand) are left as they are, out of the files returned to be written;
+// the owners whose files are, those asked.
+func (s *Store) mayWritePlanned(user asker.Asker, files []planned) ([]planned, []Owner, error) {
 	var owners []Owner
 	for _, f := range files {
 		if slices.Contains(owners, f.owner) || holds(f.path, f.tasks) {
@@ -1625,7 +1639,7 @@ func (s *Store) mayWritePlanned(user asker.Asker, files []planned) ([]planned, e
 		}
 		raw, rerr := os.ReadFile(f.path)
 		if _, write, err := due(f, raw, rerr, f.tasks, false); err != nil {
-			return nil, err
+			return nil, nil, err
 		} else if write {
 			owners = append(owners, f.owner)
 		}
@@ -1638,7 +1652,7 @@ func (s *Store) mayWritePlanned(user asker.Asker, files []planned) ([]planned, e
 			asked = append(asked, o)
 		}
 	}
-	return files, s.mayWrite(user, asked...)
+	return files, asked, s.mayWrite(user, asked...)
 }
 
 // refiledOnly: owner's files (planned) are to hold the tasks they hold
@@ -1695,8 +1709,10 @@ func due(f planned, raw []byte, rerr error, tasks []*Task, reformat bool) (text 
 
 // writePlannedFile writes the file f with tasks, where it held old
 // (peekFile's), unless it holds them already, or removes it where it is
-// to hold none (planned); changed with its path when it did.
-func (s *Store) writePlannedFile(changed []string, f planned, old, tasks []*Task, reformat bool) ([]string, error) {
+// to hold none (planned); changed with its path when it did. Durable: the
+// file written durably (writeTasks), or its folder synced after its
+// removal, as well as it can be, as atomicfile syncs one after a rename.
+func (s *Store) writePlannedFile(changed []string, f planned, old, tasks []*Task, reformat, durable bool) ([]string, error) {
 	raw, rerr := os.ReadFile(f.path)
 	text, write, err := due(f, raw, rerr, tasks, reformat)
 	if err != nil {
@@ -1707,6 +1723,12 @@ func (s *Store) writePlannedFile(changed []string, f planned, old, tasks []*Task
 			forget(f.path)
 			s.note(f.path, old, nil)
 			changed = appendNew(changed, f.path)
+			if durable {
+				if dir, err := os.Open(filepath.Dir(f.path)); err == nil {
+					_ = atomicfile.SyncFile(dir)
+					_ = dir.Close()
+				}
+			}
 		}
 		_ = os.Remove(filepath.Dir(f.path)) // a list's folder, when nothing else is in it
 		return changed, nil
@@ -1714,7 +1736,7 @@ func (s *Store) writePlannedFile(changed []string, f planned, old, tasks []*Task
 	if !write {
 		return changed, nil
 	}
-	if err := s.writeFile(f.path, tasks, text); err != nil {
+	if err := s.writeFile(f.path, tasks, text, durable); err != nil {
 		return changed, err
 	}
 	s.note(f.path, old, f.tasks)
@@ -1859,7 +1881,7 @@ func (s *Store) fileOwner(owner Owner, active, closed []*Task, reformat bool) []
 	if err != nil {
 		return nil
 	}
-	changed, _ := s.writePlanned(append(s.planOpen(Everyone, owner, active, false), more...), slices.Concat(active, closed), reformat)
+	changed, _ := s.writePlanned(append(s.planOpen(Everyone, owner, active, false), more...), slices.Concat(active, closed), reformat, false)
 	return changed
 }
 

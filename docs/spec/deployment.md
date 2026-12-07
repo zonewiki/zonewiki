@@ -936,6 +936,8 @@ Those whose old or cut copy would change who sees what, or break a recovery, are
 | `task-files-mixed.json` | made again, it closes the main space's tasks' files' past for good |
 | `unsaved-files.json` | lost, a new task's uploads stay stranded |
 | `_tasks/lists.json` | an old copy gives a list back an owner taken off, or its `noshare` |
+| a task file Zonewiki makes new | an empty one is refused by every write after, until it is mended by hand (a rewrite of one that is there isn't synced) |
+| the task files of a write that changes more than one owner's (a task made private, moved to another space) | an old copy keeps the task where those who are no longer to see it read it; each file synced in turn, the new one first, and a file the write removes has its folder synced after |
 
 The move into spaces/ writes its pages durably (one a crash left empty would read as changed by hand), its task files, pins and state without a sync, and syncs the whole disk before each mark a start reads as a step done: each of its commits, each write of its journal and the journal's removal (`atomicfile.SyncAll`, The move into spaces/ below).
 A user's watch file that is empty (0 bytes, a write a host's crash cut off) is taken for none and written over by the next change, where one with anything else it can't read is kept as it is (Watching pages in `docs/spec/navigation.md`).

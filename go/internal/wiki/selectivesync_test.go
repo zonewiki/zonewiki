@@ -85,11 +85,13 @@ func TestTheFilesOfWhoSeesWhatAreWrittenDurably(t *testing.T) {
 	}
 }
 
-// A page and a task of one owner are written without a sync.
+// A page and a task of one owner are written without a sync, where the
+// task's file is there (a new one is written durably).
 func TestAPageAndATaskAreWrittenWithoutASync(t *testing.T) {
 	wk := testWiki(t, nil)
 	withUsers(t, wk, "alice")
 	teamList(t, wk, "alice")
+	newTestTask(t, wk, "alice", "First", false)
 	synced := selectiveSyncs(t, nil)
 	if err := wk.CreatePageOp(AsUser("alice"), "plan", "# Plan\n", ""); err != nil {
 		t.Fatal(err)
