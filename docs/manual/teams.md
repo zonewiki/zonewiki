@@ -225,6 +225,7 @@ Not with a group, `everyone` or `admins` in its list, even one that takes in onl
 Zonewiki asks first, then moves its pages into your Private (`spaces/<name>` → `spaces/~/<you>/<name>`), links following, and removes the space as one with nothing in it is removed: its name stays taken, and its history stays with you under **Ended**.
 If someone was added to the space meanwhile, nothing moves.
 A space made private is never restored, not even by an admin, so nobody added to it later reads its pages' past.
+Under **Ended** it is marked **closed for good by its owner: it can't be restored**, and offers no **Restore the space…**.
 A space that has task lists isn't made private until they are moved or deleted; a private space of that name, or a folder of that name in your Private that holds pages, is in the way too, and Zonewiki says so.
 A folder there that holds only uploads (what **Share…** leaves behind) is no obstacle: it becomes the private space's folder again.
 If making it private stops after the pages have moved, Zonewiki says so: remove the space on **Spaces**, then make the space again under **Make a space** with **Only me** and its name, and the folder becomes the private space.

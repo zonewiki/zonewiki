@@ -150,8 +150,11 @@ def test_a_space_made_private_is_never_restored_and_its_past_stays_hers(client, 
     bob_finds_nothing()
     for who in ("dana", "alice"):
         sign_in(client, who)
-        row = ended_row(body(client.get("/spaces", headers=HOST)), "shed")
+        page = body(client.get("/spaces", headers=HOST))
+        row = ended_row(page, "shed")
         assert row and 'action="/spaces/shed/restore"' not in row, who
+        assert "closed for good by its owner: it can't be restored" in row and "private" not in row.lower(), (who, row)
+        assert "restores it, but not one closed for good;" in page, who
         resp = client.post("/spaces/shed/restore", headers=HOST)
         assert resp.status_code in (403, 409) and "made it private" in body(resp) and 'name="confirmed"' not in body(resp), who
         bob_finds_nothing()

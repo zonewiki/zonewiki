@@ -125,6 +125,7 @@
     <span class="group-who">
       {{- range $i, $e := $s.Entries}}{{if $i}}, {{end}}<span class="space-entry">{{$e}}</span>{{else}}no entry{{end}}
       <span class="user-you space-people"> · {{if $s.Counted}}{{len $s.People}} people{{else}}{{range $i, $p := $s.People}}{{if $i}}, {{end}}{{$p}}{{else}}nobody{{end}}{{end}}</span>
+      {{- if $s.EndedPrivate}} <span class="user-you space-for-good">· closed for good by its owner: it can't be restored</span>{{end}}
       {{- if $s.In}} <span class="user-you space-history">· <a href="/changes?under={{$s.Folder}}">Changes</a>, <a href="/page/_deleted">Deleted Pages</a></span>{{end}}
     </span>
     {{- if $s.Restores}}
@@ -249,7 +250,7 @@
 {{- end}}
 {{- with .Ended}}
 <h2 id="ended-spaces">Ended</h2>
-<p class="users-help">Kept, closed: their members read their history and Deleted Pages, and nothing in them changes. An owner of one, or an admin, restores it; its pages then come back from its Deleted Pages.</p>
+<p class="users-help">Kept, closed: their members read their history and Deleted Pages, and nothing in them changes. An owner of one, or an admin, restores it, but not one closed for good; its pages then come back from its Deleted Pages.</p>
 <ul class="groups-list spaces-list spaces-ended">
   {{- range .}}{{template "ended" (dict "S" .)}}{{end}}
 </ul>
