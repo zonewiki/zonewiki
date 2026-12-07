@@ -25,9 +25,15 @@ const (
 // Making a space and its member list (spaceops.go: MakeSpaceOp,
 // CheckSpaceEntries, SpaceMembersOp).
 const (
-	msgSpaceNameTaken    message = "The name %s is taken: a space has it or had it, or pages were kept under it. Choose another."
-	msgSpaceNoOne        message = "%s names no user or group of this wiki."
-	msgShareGuide        message = "Nothing was shared: %s is a guide, which every member's assistant would follow there: move or delete it first"
+	msgSpaceNameTaken message = "The name %s is taken: a space has it or had it, or pages were kept under it. Choose another."
+	msgSpaceNoOne     message = "%s names no user or group of this wiki."
+	msgShareGuide     message = "Nothing was shared: %s is a guide, which every member's assistant would follow there: move or delete it first"
+	// Share…'s task lists (shareTasks, shareAsk, shareEnd): a list folder
+	// its registry doesn't name (made by hand); the question (%s) with the
+	// lists that go along; what is left once the pages moved.
+	msgShareListFolder   message = "Nothing was shared: %s has a list folder %s that no list of it names. Move or delete the folder first."
+	msgShareListsGo      message = "%s The task lists %s of %s go along: %s, each with its comments and history."
+	msgShareListsLeft    message = "The pages are in %s, but %s still holds %s, yours alone as before: make each list shared with %s (a list's ⋯ menu), then remove %s on Spaces."
 	msgSpaceNoEntries    message = "\"%s\" isn't an entry: a user's name, @group, everyone or admins, with :reads, :writes or :owns (everyone never owns)."
 	msgSpaceListedOwners message = "Only the owners of %s mark it listed."
 	msgSpaceListedMain   message = "The main space isn't listed: who is in it is what its member list says."

@@ -1,0 +1,339 @@
+package wiki
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	"zonewiki/internal/taskfiles"
+	"zonewiki/internal/taskmodel"
+)
+
+// journalWithLists: sharedJournal with two lists of the journal's own,
+// todo (j1 open, commented, with a file; j2 closed in an archive of
+// January 2025) and reading (j3), its page day showing todo by its plain
+// name and alice's personal page plans by its address.
+func journalWithLists(t *testing.T) *Wiki {
+	t.Helper()
+	wk := sharedJournal(t)
+	dir := wk.TaskFiles.Dir(journalOwner)
+	reg := &taskfiles.Registry{Lists: []*taskfiles.List{{Name: "todo", Owner: journalOwner}, {Name: "reading", Owner: journalOwner}}}
+	wk.TaskFiles.Lock()
+	_, err := wk.TaskFiles.WriteListsLocked(AsUser("alice"), journalOwner, reg)
+	wk.TaskFiles.Unlock()
+	if err != nil {
+		t.Fatal(err)
+	}
+	j1 := &Task{ID: "j1", Title: "write", List: "todo", CreatedAt: "2026-01-01T10:00:00",
+		Comments: []Comment{{ID: "c1", At: "2026-01-02T10:00:00", By: "alice", Text: "a note"}}}
+	j2 := &Task{ID: "j2", Title: "read old", List: "todo", CreatedAt: "2025-01-01T10:00:00", ClosedAt: "2025-01-10T10:00:00"}
+	j3 := &Task{ID: "j3", Title: "a book", List: "reading", CreatedAt: "2026-01-01T10:00:00"}
+	for file, tasks := range map[string][]*Task{
+		"lists/todo/tasks.json": {j1}, "lists/todo/closed-2025-01.json": {j2}, "lists/reading/tasks.json": {j3},
+	} {
+		if err := os.MkdirAll(filepath.Dir(filepath.Join(dir, file)), 0o777); err != nil {
+			t.Fatal(err)
+		}
+		if err := taskfiles.Write(filepath.Join(dir, file), tasks); err != nil {
+			t.Fatal(err)
+		}
+	}
+	writeFiles(t, wk, map[string]string{
+		"spaces/~/alice/journal/_tasks/files/j1/_assets/a.txt": "attached",
+		"spaces/~/alice/journal/day.md":                        "# Day\n\n[[tasks: list=todo]]\n",
+		"spaces/~/alice/plans.md":                              "# Plans\n\n[[spaces/~/alice/journal/day]]\n\n[[tasks: list=private/journal/todo]]\n",
+	})
+	return wk
+}
+
+// writeFiles: each file at its path in the wiki, with its text.
+func writeFiles(t *testing.T, wk *Wiki, files map[string]string) {
+	t.Helper()
+	for rel, text := range files {
+		p := filepath.Join(wk.Cfg.Data, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(p), 0o777); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(text), 0o666); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// askShare: Share… of alice's journal into the made space journal, bob
+// writing, asked first: its question.
+func askShare(t *testing.T, wk *Wiki) *AskError {
+	t.Helper()
+	ask := (*AskError)(nil)
+	if _, err := wk.SharePrivateOp(AsUser("alice"), "journal", "journal", "", []SpaceEntry{{"bob", SpaceWrites}}, ""); !errors.As(err, &ask) {
+		t.Fatalf("not asked: %v", err)
+	}
+	return ask
+}
+
+// shareYes: Share… of askShare's with the yes, as the route runs it.
+func shareYes(wk *Wiki, yes string) error {
+	wk.PagesMu.Lock()
+	defer wk.PagesMu.Unlock()
+	_, err := wk.SharePrivateOp(AsUser("alice"), "journal", "journal", "", []SpaceEntry{{"bob", SpaceWrites}}, yes)
+	return err
+}
+
+// spaceTask: the task id of owner, read strictly, or nil.
+func spaceTask(t *testing.T, wk *Wiki, owner Owner, id string) *Task {
+	t.Helper()
+	open, closed, err := wk.TaskFiles.OwnerTasksStrict(owner)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, x := range slices.Concat(open, closed) {
+		if x.ID == id {
+			return x
+		}
+	}
+	return nil
+}
+
+// Share… of a journal with two lists asks for them by name, with their
+// tasks counted, and bob sees none of them before the yes; with it, both
+// lists, their open and archived tasks and a task's file are in the made
+// space's folder, each task shared by alice with its comments kept, bob
+// sees them, the private space's file is gone, the journal's page keeps
+// its plain name (the made space's list now) and alice's address on her
+// own page follows to the made space's list.
+func TestSharePrivateCarriesItsListsWithTheirTasks(t *testing.T) {
+	wk := journalWithLists(t)
+	alice, bob := AsUser("alice"), AsUser("bob")
+	ask := askShare(t, wk)
+	if got := ask.Text(); !strings.Contains(got, "The task lists #reading, #todo of Journal go along: 3 tasks, each with its comments and history.") {
+		t.Errorf("the question: %s", got)
+	}
+	if _, ok := wk.TaskLists(bob)["journal/todo"]; ok || wk.CanSeeTask(bob, spaceTask(t, wk, journalOwner, "j1")) {
+		t.Fatal("bob sees the list before the yes")
+	}
+	if err := shareYes(wk, ask.Digest()); err != nil {
+		t.Fatalf("shared: %v", err)
+	}
+	space := taskmodel.SpaceOwner("journal")
+	for _, f := range []string{"lists.json", "lists/todo/tasks.json", "lists/todo/closed-2025-01.json", "lists/reading/tasks.json", "files/j1/_assets/a.txt"} {
+		if !Exists(filepath.Join(wk.Cfg.Data, "spaces/journal/_tasks", f)) {
+			t.Errorf("not in the made space: %s", f)
+		}
+	}
+	if Exists(filepath.Join(wk.Cfg.Data, "spaces/~/alice/journal/_tasks/files/j1")) {
+		t.Error("the task's file is left behind")
+	}
+	j1 := spaceTask(t, wk, space, "j1")
+	if j1 == nil || len(j1.Comments) != 1 || !slices.ContainsFunc(j1.History, func(h HistoryEntry) bool { return h.Event == "shared" && h.By == "alice" }) {
+		t.Fatalf("j1 in the made space: %+v", j1)
+	}
+	if j2 := spaceTask(t, wk, space, "j2"); j2 == nil || j2.List != "todo" {
+		t.Errorf("the archived task: %+v", j2)
+	}
+	for _, ref := range []string{"journal/todo", "journal/reading"} {
+		if _, ok := wk.TaskLists(bob)[ref]; !ok {
+			t.Errorf("bob doesn't see %s", ref)
+		}
+	}
+	if !wk.CanSeeTask(bob, j1) || wk.PrivateSpaceTitle(alice, "journal") != "" {
+		t.Error("bob doesn't see j1, or the private space is left")
+	}
+	if text := fileText(t, filepath.Join(wk.Cfg.Data, "spaces/journal/day.md")); !strings.Contains(text, "[[tasks: list=todo]]") {
+		t.Errorf("the moved page: %s", text)
+	}
+	if text := fileText(t, filepath.Join(wk.Cfg.Data, "spaces/~/alice/plans.md")); !strings.Contains(text, "[[tasks: list=journal/todo]]") {
+		t.Errorf("alice's own page: %s", text)
+	}
+}
+
+// A yes to the question asked before a task came into one of the lists
+// asks again, and nothing is written.
+func TestSharePrivateAsksAgainWhenItsListsChanged(t *testing.T) {
+	wk := journalWithLists(t)
+	ask := askShare(t, wk)
+	dir := wk.TaskFiles.Dir(journalOwner)
+	j3 := &Task{ID: "j3", Title: "a book", List: "reading", CreatedAt: "2026-01-01T10:00:00"}
+	j4 := &Task{ID: "j4", Title: "another", List: "reading", CreatedAt: "2026-01-01T10:00:00"}
+	if err := taskfiles.Write(filepath.Join(dir, "lists/reading/tasks.json"), []*Task{j3, j4}); err != nil {
+		t.Fatal(err)
+	}
+	again := (*AskError)(nil)
+	if err := shareYes(wk, ask.Digest()); !errors.As(err, &again) || !strings.Contains(again.Text(), "4 tasks") {
+		t.Fatalf("not asked again: %v", err)
+	}
+	if wk.SpaceNameTaken("journal") || wk.PrivateSpaceTitle(AsUser("alice"), "journal") == "" {
+		t.Error("written on a stale yes")
+	}
+}
+
+// What the journal's task folder holds that can't be read, or that no
+// list would carry, refuses Share… before anything is written: an
+// unreadable registry (named), a task in no list, a list folder its
+// registry doesn't name.
+func TestSharePrivateRefusesTaskFilesItCantCarry(t *testing.T) {
+	dir := func(wk *Wiki) string { return wk.TaskFiles.Dir(journalOwner) }
+	for name, spoil := range map[string]func(t *testing.T, wk *Wiki) string{
+		"unreadable registry": func(t *testing.T, wk *Wiki) string {
+			unreadable(t, filepath.Join(dir(wk), "lists.json"))
+			return "lists.json can't be read"
+		},
+		"a task in no list": func(t *testing.T, wk *Wiki) string {
+			writeTasks(t, wk, journalOwner, &Task{ID: "j9", Title: "loose", CreatedAt: "2026-01-01T10:00:00"})
+			return "1 task in no list"
+		},
+		"a list folder without its entry": func(t *testing.T, wk *Wiki) string {
+			if err := os.MkdirAll(filepath.Join(dir(wk), "lists/stray"), 0o777); err != nil {
+				t.Fatal(err)
+			}
+			return "a list folder stray"
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			wk := journalWithLists(t)
+			want := spoil(t, wk)
+			_, err := wk.SharePrivateOp(AsUser("alice"), "journal", "journal", "", []SpaceEntry{{"bob", SpaceWrites}}, "")
+			if err == nil || errors.As(err, new(*AskError)) || !strings.Contains(err.Error(), want) {
+				t.Fatalf("not refused with %q: %v", want, err)
+			}
+			if wk.SpaceNameTaken("journal") || !Exists(filepath.Join(wk.Cfg.Data, "spaces/~/alice/journal/day.md")) {
+				t.Error("something written")
+			}
+		})
+	}
+}
+
+// A stop once the pages are in the made space (here alice's own task file
+// can't be read, which every list's move reads): the journal keeps its
+// lists, which alice alone reaches and bob doesn't, and its file; the
+// error says what is left. Make shared… of each list with the made space
+// then carries it (listShareAsked takes a private space's list).
+func TestSharePrivateStoppedAfterThePagesLeavesTheListsHers(t *testing.T) {
+	wk := journalWithLists(t)
+	alice, bob := AsUser("alice"), AsUser("bob")
+	ask := askShare(t, wk)
+	own := wk.TaskFiles.OpenPath(taskmodel.UserOwner("alice"))
+	writeFiles(t, wk, map[string]string{"spaces/~/alice/_tasks/tasks.json": "{"})
+	if err := shareYes(wk, ask.Digest()); err == nil {
+		t.Fatal("not stopped")
+	}
+	if !wk.CanSee(bob, "spaces/journal/day") {
+		t.Fatal("the pages didn't move")
+	}
+	if wk.PrivateSpaceTitle(alice, "journal") == "" {
+		t.Error("the private space's file went with its lists left")
+	}
+	for _, n := range []string{"todo", "reading"} {
+		if _, ok := wk.TaskLists(alice)["private/journal/"+n]; !ok {
+			t.Errorf("alice lost %s", n)
+		}
+		if _, ok := wk.TaskLists(bob)["journal/"+n]; ok {
+			t.Errorf("bob sees %s", n)
+		}
+	}
+	if j1 := spaceTask(t, wk, journalOwner, "j1"); j1 == nil || wk.CanSeeTask(bob, j1) {
+		t.Errorf("j1: %+v", j1)
+	}
+	if err := os.Remove(own); err != nil {
+		t.Fatal(err)
+	}
+	wk.PagesMu.Lock()
+	defer wk.PagesMu.Unlock()
+	err := wk.CheckShareList(alice, "private/journal/todo", "journal")
+	again := (*AskError)(nil)
+	if !errors.As(err, &again) {
+		t.Fatalf("Make shared… of the journal's list: %v", err)
+	}
+	if _, err := wk.ShareListOp(alice, "private/journal/todo", "journal", again.Digest(), ""); err != nil {
+		t.Fatalf("Make shared…: %v", err)
+	}
+	if _, ok := wk.TaskLists(bob)["journal/todo"]; !ok {
+		t.Error("bob doesn't see the list made shared")
+	}
+}
+
+// The journal's past stays alice's: after Share…, bob's Changes say the
+// list's move as they say a personal list's Make shared… with the space
+// (Change tasks: the commit wrote alice's files too), and nothing of the
+// commits made while the list was hers (its old name, its task made
+// there).
+func TestSharePrivateShowsTheListsPastAsMakeSharedDoes(t *testing.T) {
+	t.Parallel()
+	wk := importOpWiki(t)
+	alice := AsUser("alice")
+	if _, err := wk.MakePrivateSpaceOp(alice, "journal", "Journal"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := wk.CreateListOp(alice, "hideout", true, false, "journal", ""); err != nil {
+		t.Fatal(err)
+	}
+	newTestTask(t, wk, "alice", "Hidden plan", false, "list", "private/journal/hideout")
+	wk.PagesMu.Lock()
+	_, err := wk.RenameListOp(alice, "private/journal/hideout", "todo", "")
+	wk.PagesMu.Unlock()
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeFiles(t, wk, map[string]string{"spaces/~/alice/journal/day.md": "# Day\n"})
+	if err := wk.GitCommit("alice", "Add day", filepath.Join(wk.Cfg.Data, "spaces/~/alice/journal/day.md")); err != nil {
+		t.Fatal(err)
+	}
+	if err := shareYes(wk, askShare(t, wk).Digest()); err != nil {
+		t.Fatal(err)
+	}
+	mustList(t, wk, "alice", "errands", true)
+	wk.PagesMu.Lock()
+	err = wk.CheckShareList(alice, "private/errands", "journal")
+	if _, err = wk.ShareListOp(alice, "private/errands", "journal", askDigest(t, err), ""); err != nil {
+		t.Fatal(err)
+	}
+	wk.PagesMu.Unlock()
+	said := changesSay(wk, "bob")
+	if strings.Count(said, "Change tasks") != 2 || strings.Contains(said, "hideout") || strings.Contains(said, "Hidden") {
+		t.Errorf("bob's Changes:\n%s", said)
+	}
+}
+
+// While Share… runs, as the route runs it, bob reads again and again: he
+// sees the journal's lists in the made space with all their tasks once he
+// sees the space, and none of them before.
+func TestSharePrivateListsAreSeenWholeOrNotAtAll(t *testing.T) {
+	wk := journalWithLists(t)
+	bob := AsUser("bob")
+	ask := askShare(t, wk)
+	done, seen := make(chan struct{}), make(chan string, 1)
+	go func() {
+		defer close(seen)
+		for {
+			wk.BeginRequest()
+			wk.ReloadSettings()
+			lists := wk.TaskLists(bob)
+			_, todo := lists["journal/todo"]
+			_, reading := lists["journal/reading"]
+			if in := wk.PlaceOf("spaces/journal/x").Sees(wk, bob); todo != in || reading != in {
+				select {
+				case seen <- "bob sees the space " + map[bool]string{true: "without", false: "not, but"}[in] + " its lists":
+				default:
+				}
+			}
+			wk.EndRequest()
+			select {
+			case <-done:
+				return
+			default:
+			}
+		}
+	}()
+	wk.BeginRequest()
+	err := shareYes(wk, ask.Digest())
+	wk.EndRequest()
+	close(done)
+	if msg, ok := <-seen; ok {
+		t.Error(msg)
+	}
+	if _, ok := wk.TaskLists(bob)["journal/todo"]; err != nil || !ok {
+		t.Fatalf("not shared: %v", err)
+	}
+}

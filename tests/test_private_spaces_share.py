@@ -100,3 +100,34 @@ def test_make_private_after_share_takes_back_the_folder_the_uploads_kept(client,
     assert (wiki / "spaces/~/alice/journal/_assets/p.png").read_bytes() == PNG
     assert (wiki / ".zone/spaces/~alice/journal").exists()
     assert "ended = private" in (wiki / ".zone/spaces/journal").read_text()
+
+
+def test_share_carries_the_journals_lists_and_bob_sees_them_only_after_the_yes(client, wiki):
+    """Share… of a journal with two lists of its own names them in its
+    question, their tasks counted; bob reaches none of them before the
+    yes; with it, both lists are the made space's, in its folder, each
+    task with its comment and shared by alice, and bob reaches them."""
+    journal(client, wiki)
+    for name in ("todo", "reading"):
+        made = client.post("/api/tasks/lists", json={"name": name, "for": "private:journal"}, headers=HOST)
+        assert made.status_code == 201, made.data
+    tid = client.post("/api/tasks", json={"title": "Write", "list": "private/journal/todo"}, headers=HOST).get_json()["id"]
+    assert client.post(f"/api/tasks/{tid}/comments", json={"text": "a note"}, headers=HOST).status_code == 201
+    asked = share(client, {"name": "journal", "title": "", "members": "bob:writes"})
+    text = body(asked)
+    assert "The task lists #reading, #todo of " + TITLE + " go along: 1 task, each with its comments and history." in text, text
+    sign_in(client, "bob")
+    assert tid not in client.get("/api/tasks", headers=HOST).data.decode()
+    sign_in(client, "alice")
+    fields = dict(re.findall(r'<input type="hidden" name="([a-z]+)" value="([^"]*)">', text))
+    assert share(client, fields).status_code == 303
+    assert (wiki / "spaces/journal/_tasks/lists/todo/tasks.json").exists()
+    assert not (wiki / ".zone/spaces/~alice/journal").exists(), "the private space's file is left"
+    sign_in(client, "bob")
+    todo = lambda: client.get("/api/tasks", query_string={"list": "journal/todo"}, headers=HOST)
+    assert until(lambda: todo().status_code == 200 and tid in todo().data.decode())
+    task = next(t for t in todo().get_json() if t["id"] == tid)
+    assert [c["text"] for c in task["comments"]] == ["a note"], task
+    assert any(e["event"] == "shared" and e["by"] == "alice" for e in task["history"]), task
+    listed = client.get("/api/tasks", query_string={"list": "journal/reading"}, headers=HOST)
+    assert listed.status_code == 200, listed.data

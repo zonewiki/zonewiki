@@ -172,9 +172,10 @@ A viewer has no private spaces, and in sharing mode Spaces names none.
 #### Sharing a private space
 
 When a private space is ready for others, **Share…** under its **Manage…** makes a space with others of it.
-Give the new space's name (the private space's to begin with), its title and who else is in it, as on **Make a space**, and click **Share…**: Zonewiki first says who will see its pages; nothing changes until you click **Yes, do it**.
+Give the new space's name (the private space's to begin with), its title and who else is in it, as on **Make a space**, and click **Share…**: Zonewiki first says who will see its pages, and which of its task lists go along, with how many tasks; nothing changes until you click **Yes, do it**.
 Then the space is made, with you owning it, and the pages move into its folder, `spaces/<name>/`, as **Move folder…** moves a folder: links to them follow, and the images and files they show are copied along.
-Links on its pages to the rest of your Private stay as they are and lead to no page for the others; your task lists stay in Private.
+Its task lists go into the new space too, each task with its comments and history, as **Make shared…** moves a list; your own task lists stay in Private.
+Links on its pages to the rest of your Private stay as they are and lead to no page for the others.
 A guide in the folder (`AGENTS.md`, `CLAUDE.md`) would steer every member's assistant, so Share… asks you to move or delete it first.
 A name that is taken is refused as on Make a space. Share… is offered only if you may make spaces.
 
