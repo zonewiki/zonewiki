@@ -50,12 +50,14 @@ type copyKey struct {
 }
 
 // takesUploads: a page moving from one place to another takes the uploads
-// it shows along: two different places, both keeping uploads (no one's
-// keeps none: its files stay, seen by no more people than before).
+// it shows along: two places of different people (not two private spaces
+// of one user, whose files their user alone sees wherever they stay: Place.samePeople),
+// both keeping uploads (no one's keeps none: its files stay, seen by no
+// more people than before).
 func takesUploads(from, to Place) bool {
 	_, fromKeeps := from.uploads()
 	_, toKeeps := to.uploads()
-	return from != to && fromKeeps && toKeeps
+	return !from.samePeople(to) && fromKeeps && toKeeps
 }
 
 // uploadsRefused: why the pages moved (a slug and its new one) can't take
@@ -80,8 +82,8 @@ func (wk *Wiki) ownHost() string {
 
 // planUploads: what the pages moved (a slug and its new one) take along of
 // the uploads they show, outside code (uploadRefs): each file kept in the
-// space a page leaves (a user's, a made space's, the main space's _assets/)
-// is copied into the uploads of the space it enters, once for the whole
+// space a page leaves (a user's, a made space's, the main space's _assets/;
+// from a private space, any of its user's: uploadLinks) is copied into the uploads of the space it enters, once for the whole
 // move, a name taken there by a different file getting a number (-2, -3
 // …). Nothing for a move within one space or from or into no one's
 // (takesUploads); a link to a file of any other space, or to a name no
@@ -102,15 +104,15 @@ func (wk *Wiki) planUploads(moved map[string]string) (uploadPlan, error) {
 		if err != nil {
 			continue
 		}
-		for _, file := range uploadLinks(text, from, plan.host) {
-			src, ok := wk.UploadPath(from, file)
+		for _, u := range wk.uploadLinks(text, from, plan.host) {
+			src, ok := wk.UploadPath(u.place, u.file)
 			if st, e := os.Lstat(src); !ok || e != nil || !st.Mode().IsRegular() {
 				continue // no upload of the space's: a name no file has
 			}
 			key := copyKey{src, to}
 			name, done := chosen[key]
 			if !done {
-				c, err := wk.uploadCopyOf(slug, from, to, file, src, claimed)
+				c, err := wk.uploadCopyOf(slug, u.place, to, u.file, src, claimed)
 				if err != nil {
 					return uploadPlan{}, err
 				}
@@ -120,21 +122,33 @@ func (wk *Wiki) planUploads(moved map[string]string) (uploadPlan, error) {
 			if plan.names[slug] == nil {
 				plan.names[slug] = map[string]string{}
 			}
-			plan.names[slug][file] = name
+			plan.names[slug][u.folder+"/"+u.file] = name
 		}
 	}
 	return plan, nil
 }
 
-// uploadLinks: the files of the place from's uploads that text links to
-// (uploadRefs; host: the wiki's own), outside code, each once, in the
-// order they come.
-func uploadLinks(text string, from Place, host string) []string {
+// shownUpload: a file of a place's uploads a page links to (uploadLinks):
+// the place's folder as the link's address names it, the place, the file.
+type shownUpload struct {
+	folder string
+	place  Place
+	file   string
+}
+
+// uploadLinks: the files that text links to (uploadRefs; host: the wiki's
+// own), outside code, each once, in the order they come, of the uploads of
+// the place from or of a place with the same people (Place.samePeople: a
+// private space's page shows its user's personal uploads, as an adopted
+// folder's pages do, and those of their other private spaces).
+func (wk *Wiki) uploadLinks(text string, from Place, host string) []shownUpload {
 	masked, _ := mdtext.MaskCode(text)
-	var files []string
+	var files []shownUpload
 	for _, r := range uploadRefs(masked, host) {
-		if r.folder == from.addressFolder() && !slices.Contains(files, r.file) {
-			files = append(files, r.file)
+		p, _ := wk.addressedPlace(r.folder)
+		u := shownUpload{r.folder, p, r.file}
+		if p.samePeople(from) && !slices.Contains(files, u) {
+			files = append(files, u)
 		}
 	}
 	return files
@@ -327,7 +341,7 @@ func (wk *Wiki) uploadCopyOf(slug string, from, to Place, file, src string, clai
 // to, with its links to the files it takes along (plan) pointing at their
 // copies, the wiki's address before one and what follows its name kept;
 // the rest as it was, code too.
-func takenText(plan uploadPlan, oldSlug string, from, to Place, text string) string {
+func takenText(plan uploadPlan, oldSlug string, _, to Place, text string) string {
 	names := plan.names[oldSlug]
 	if len(names) == 0 {
 		return text
@@ -336,8 +350,8 @@ func takenText(plan uploadPlan, oldSlug string, from, to Place, text string) str
 	var b strings.Builder
 	at := 0
 	for _, r := range uploadRefs(masked, plan.host) {
-		name, ok := names[r.file]
-		if r.folder != from.addressFolder() || !ok {
+		name, ok := names[r.folder+"/"+r.file]
+		if !ok {
 			continue
 		}
 		b.WriteString(masked[at:r.start])

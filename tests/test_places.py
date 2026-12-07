@@ -29,7 +29,7 @@ import pytest
 
 from tests import said as say
 from tests import layout, settings, test_group_pages, test_main_space, test_privacy
-from tests.conftest import HOST, notes_zip
+from tests.conftest import HOST, move_yes, notes_zip
 from tests.test_config import until
 from tests.test_privacy import (COMMENT_ID, DIARY, DONE_ID, HER_TASKS, INBOX_ID, NOTE, OLD_ID, QUERY, SECRET, SNEAK,
                                 TASK_ID, git)
@@ -1577,3 +1577,57 @@ def test_a_private_spaces_upload_is_its_users_alone(client, git_wiki_dir, monkey
         assert answer(url) == none, url
         assert ask(client, PRIVATE_SPACE_PLACE, "bob", "read_file", url=url) == ask(
             client, PRIVATE_SPACE_PLACE, "bob", "read_file", url="/spaces/~alice/nothere/_assets/photo.png").replace("nothere", "journal")
+
+
+def test_a_page_made_in_a_private_space_lands_in_it(client, git_wiki_dir, monkeypatch):
+    """New page here in the private space's folder makes the page there."""
+    wiki = PRIVATE_SPACE_PLACE.wiki(git_wiki_dir, monkeypatch)
+    sign_in(client, PRIVATE_SPACE_PLACE, "alice")
+    assert "New page here" in client.get(f"/folder/{JOURNAL}", headers=HOST).data.decode()
+    resp = client.post("/new", data={"slug": "Garden beds", "in": JOURNAL}, headers=HOST)
+    assert resp.headers["Location"] == f"/edit/{JOURNAL}/garden-beds" and (wiki / JOURNAL / "garden-beds.md").exists()
+
+
+def test_a_page_moved_between_her_private_spaces_asks_nothing_and_its_links_still_work(client, git_wiki_dir, monkeypatch):
+    """A page moved from alice's private space to her personal space, or
+    back, asks nothing and copies nothing (nobody gains or loses it, nor
+    the files it shows, which stay where they are), and its links, to pages
+    and uploads, lead where they led."""
+    wiki = PRIVATE_SPACE_PLACE.wiki(git_wiki_dir, monkeypatch)
+    (wiki / JOURNAL / "trip.md").write_text("# Trip\n\n![p](/spaces/~alice/journal/_assets/photo.png) [[plans]] [[spaces/~/alice/journal/diary]]\n")
+    git(wiki, "add", "-A")
+    git(wiki, "commit", "-qm", "Her trip")
+    sign_in(client, PRIVATE_SPACE_PLACE, "alice")
+    (wiki / JOURNAL / "_assets/photo.png").write_bytes(b"journal's")
+    kept = "/spaces/~alice/journal/_assets/photo.png"
+    for old, new in ((f"{JOURNAL}/trip", "spaces/~/alice/trip"), ("spaces/~/alice/trip", f"{JOURNAL}/trip-again")):
+        resp = client.post(f"/rename/{old}", data={"new_name": new}, headers=HOST)
+        assert resp.headers["Location"] == f"/page/{new}", "asked a question"
+        body = client.get(f"/page/{new}", headers=HOST).data.decode()
+        assert 'href="/page/plans"' in body and f'href="/page/{JOURNAL}/diary"' in body
+        src = re.search(r'<img[^>]* src="([^"]+)"', body)[1]
+        assert src == kept and client.get(src, headers=HOST).data == b"journal's", src
+    assert (wiki / "spaces/~/alice/_assets/photo.png").read_bytes() == SECRET.encode()   # her own photo.png, not replaced nor beside a copy
+    assert not list((wiki / "spaces/~/alice/_assets").glob("photo-*"))
+
+
+def test_a_page_leaving_a_private_space_takes_the_uploads_of_her_private_spaces_it_shows(client, git_wiki_dir, monkeypatch):
+    """A page of her private space that shows uploads of her personal space
+    and of the private space (as an adopted folder's pages do), moved into
+    the made space dev, takes copies of both along, so dev's members see
+    every image; the files stay for her pages that still show them."""
+    wiki = PRIVATE_SPACE_PLACE.wiki(git_wiki_dir, monkeypatch)
+    (wiki / ".zone/spaces/dev").write_text("members = alice:owns, bob:writes\n")
+    (wiki / JOURNAL / "_assets/map.png").write_bytes(b"journal's map")
+    (wiki / JOURNAL / "trip.md").write_text("# Trip\n\n![p](/spaces/~alice/_assets/photo.png) ![m](/spaces/~alice/journal/_assets/map.png)\n")
+    git(wiki, "add", "-A")
+    git(wiki, "commit", "-qm", "Her trip")
+    sign_in(client, PRIVATE_SPACE_PLACE, "alice")
+    new = "spaces/dev/trip"
+    resp = client.post(f"/rename/{JOURNAL}/trip", data={"new_name": new, "confirmed": move_yes(client, f"{JOURNAL}/trip", new)}, headers=HOST)
+    assert resp.headers["Location"] == f"/page/{new}"
+    assert (wiki / "spaces/dev/trip.md").read_text() == "# Trip\n\n![p](/spaces/dev/_assets/photo.png) ![m](/spaces/dev/_assets/map.png)\n"
+    sign_in(client, PRIVATE_SPACE_PLACE, "bob")
+    assert client.get("/spaces/dev/_assets/photo.png", headers=HOST).data == SECRET.encode()
+    assert client.get("/spaces/dev/_assets/map.png", headers=HOST).data == b"journal's map"
+    assert (wiki / "spaces/~/alice/_assets/photo.png").exists() and (wiki / JOURNAL / "_assets/map.png").exists()

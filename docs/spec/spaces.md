@@ -274,6 +274,7 @@ Its uploads are kept in its folder (`spaces/~/<you>/<name>/_assets/`, served at 
 **Its task lists are the personal space's**: `[[tasks: list=todo]]` on its pages names `private/todo`, and New list… offers no private space as **For**; the Inbox, private tasks and notes stay in the personal space.
 A private space keeps no lists of its own, so sharing it carries pages and not lists: a list goes to the new space by its own ⋯ menu.
 Its guide is a folder's guide in your personal space (`spaces/~/<you>/<name>/AGENTS.md`), yours, for your assistant.
+A guide belongs to its space as a made space's does: it pulls in only pages of its own private space (Guides in a space), so a guide of the personal space pulls in none of a private space's pages, nor a private space's guide any of another's or the personal space's (`samePlace` in `go/internal/wiki/access.go`).
 Its title is changed under **Manage…** on **Spaces**, beside **Share…** and **Remove**; there is no member list to manage, no Archive and no Listed.
 Its history is your personal space's: Changes and a page's history show it to you as they show the rest of your folder.
 
@@ -364,12 +365,13 @@ What others left unsaved on a page whose links follow is committed first, in the
 
 A page that moves takes copies of the uploads it shows along, of those kept in the space it leaves only: the files stay there for the other pages that show them, and a file of any other space is not copied.
 A folder's move moves its pages alone: the uploads they show are copied so, and any other file in the folder stays where it was.
+Your private spaces count as one for it: a page moved between two of them copies nothing, as nobody else sees the files either way, and its links show what they showed; a page that leaves them takes along the uploads it shows of any of them, so a page of an adopted folder showing a file of the personal space takes it into the made space it moves to (`takesUploads`, `uploadLinks` in `go/internal/wiki/moveuploads.go`).
 A folder that holds a guide, or a page the mover may not move, doesn't move in part: the move is refused, naming what stops it.
 
 ### Share… between spaces
 
 **Share…** on a page offers the spaces you write in, your private spaces among them, each with who sees the page then; it is the same move.
-A page moved between two of your private spaces asks nothing: nobody gains or loses it.
+A page moved between two of your private spaces asks nothing: nobody gains or loses it (`Place.samePeople` in `go/internal/wiki/place.go`); Share… offers such a space with no question under it.
 
 ## What follows a space
 

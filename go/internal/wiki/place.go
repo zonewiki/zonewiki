@@ -767,6 +767,14 @@ func (p Place) lists(q Place) bool {
 	return p.Folder() == q.Folder() || p.Kind == OfUser && p.Space == "" && q.Kind == OfUser && q.Name == p.Name
 }
 
+// samePeople: what moves from p to q stays with the same people by the
+// places alone: one place, or two private spaces of one user (their
+// personal space among them), which their user alone sees. Such a move
+// asks nothing, as one inside a space doesn't (moveQuestion).
+func (p Place) samePeople(q Place) bool {
+	return p == q || p.Kind == OfUser && q.Kind == OfUser && p.Name == q.Name
+}
+
 // spaceSuffix: what a private space adds to its user's folder, "/<space>";
 // "" for any other place.
 func (p Place) spaceSuffix() string {
@@ -805,6 +813,21 @@ func AddressedFolder(name string) string {
 		return UserFolder(user)
 	}
 	return SpaceFolder(name)
+}
+
+// addressedPlace: the place whose folder an address names as folder
+// (addressFolder the other way: "spaces/~alice", "spaces/~alice/journal",
+// "spaces/dev", "" for the main space's); ok false, the place no one's,
+// for a folder that is no place's.
+func (wk *Wiki) addressedPlace(folder string) (Place, bool) {
+	if folder == "" {
+		return Everyone(), true
+	}
+	name, ok := strings.CutPrefix(folder, SpacesDir+"/")
+	if !ok {
+		return Place{}, false
+	}
+	return wk.PlaceAt(AddressedFolder(name))
 }
 
 // addressFolder: the place's folder as an address names it (AddressedFolder

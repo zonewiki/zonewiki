@@ -2,6 +2,7 @@ package wiki
 
 import (
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -335,5 +336,41 @@ func TestAPrivateSpacesUploadIsKnownByItsAddress(t *testing.T) {
 	}
 	if got := EncodeUploadLinks("![a](/spaces/~alice/journal/_assets/a b.png)"); got != "![a](/spaces/~alice/journal/_assets/a%20b.png)" {
 		t.Errorf("EncodeUploadLinks %q", got)
+	}
+}
+
+// A page moved between a user's personal space and a private space of
+// theirs asks nothing, as a move inside one space: nobody gains or loses
+// it (docs/spec/spaces.md, Share… between spaces). Into another user's
+// folder it still asks.
+func TestAMoveBetweenOnesPrivateSpacesAsksNothing(t *testing.T) {
+	wk := spacesWiki(t)
+	writeSpace(t, wk, "~alice/journal", "title = Journal\n")
+	writeSpace(t, wk, "~alice/papers", "title = Papers\n")
+	for from, to := range map[string]string{"spaces/~/alice/x": "spaces/~/alice/journal/x", "spaces/~/alice/journal/x": "spaces/~/alice/papers/x"} {
+		if ask := wk.moveQuestion(map[string]string{from: to}); ask != nil {
+			t.Errorf("%s → %s asks %q", from, to, ask.said)
+		}
+	}
+	if wk.moveQuestion(map[string]string{"spaces/~/alice/journal/x": "spaces/~/bob/x"}) == nil {
+		t.Error("into bob's folder asks nothing")
+	}
+}
+
+// A guide pulls in only pages of its own place (docs/spec/spaces.md,
+// Guides in a space), and a private space is a place of its own: a guide
+// of the personal space pulls in no page of a private space of its user's,
+// nor the other way, as a space's guide pulls in none of another space's.
+func TestAGuidePullsInOnlyItsOwnPrivateSpacesPages(t *testing.T) {
+	wk := spacesWiki(t)
+	writeSpace(t, wk, "~alice/journal", "title = Journal\n")
+	root := ResolvePath(wk.Cfg.Data)
+	at := func(rel string) string { return filepath.Join(root, filepath.FromSlash(rel)) }
+	if wk.samePlace(root, at("spaces/~/alice/AGENTS.md"), at("spaces/~/alice/journal/x.md")) ||
+		wk.samePlace(root, at("spaces/~/alice/journal/AGENTS.md"), at("spaces/~/alice/x.md")) {
+		t.Error("a guide pulls in a page of another of her private spaces")
+	}
+	if !wk.samePlace(root, at("spaces/~/alice/journal/AGENTS.md"), at("spaces/~/alice/journal/a/x.md")) {
+		t.Error("a private space's guide doesn't pull in its own pages")
 	}
 }

@@ -217,7 +217,7 @@ func ConfirmedDigest(confirm, to string) string {
 }
 
 // moveQuestion: what a move to another space asks before it is made (nil
-// for moves that all stay in their space): who will no longer see the
+// for moves that all stay with the same people, Place.samePeople): who will no longer see the
 // pages and who will see them for the first time, by name (losers both
 // ways), and the space they go to by its title and its member list as
 // written (spaceWords), or that the same people see it there. A folder's
@@ -230,7 +230,7 @@ func (wk *Wiki) moveQuestion(moves map[string]string) *AskError {
 	var all []*crossing
 	for _, o := range SortedKeys(moves) {
 		from, to := wk.PlaceOf(o), wk.PlaceOf(moves[o])
-		if from == to {
+		if from.samePeople(to) {
 			continue
 		}
 		i := slices.IndexFunc(all, func(c *crossing) bool { return c.from == from && c.to == to })

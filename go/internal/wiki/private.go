@@ -98,7 +98,8 @@ type ShareTarget struct {
 // (docs/spec/users.md, Who may move a page to another space): the spaces
 // they write in but the page's own (the made spaces they are in, their
 // private ones, the main space where they write there), each time the
-// same path below the space's folder, each with its question. A move to
+// same path below the space's folder, each with its question (none
+// between two of their private spaces, Place.samePeople). A move to
 // another space is one rule whichever way it goes, so the page may be
 // shared or taken back alike; none where there is no page to move: no
 // users, a page user may not write, a home, or a note, which Move to wiki
@@ -129,10 +130,20 @@ func (wk *Wiki) ShareTargets(user Asker, slug string) []ShareTarget {
 			(t == rest) != to.Shared() {
 			continue
 		}
-		ask := wk.moveQuestion(map[string]string{slug: t})
-		out = append(out, ShareTarget{t, wk.offeredTitle(to), ask.Text(), ask.Confirm(t)})
+		out = append(out, wk.shareTarget(slug, t, to))
 	}
 	return out
+}
+
+// shareTarget: Share… of slug to t in the place to, with the move's
+// question and its yes; between two private spaces of one user it asks
+// nothing (Place.samePeople), and the yes is the name alone.
+func (wk *Wiki) shareTarget(slug, t string, to Place) ShareTarget {
+	target := ShareTarget{t, wk.offeredTitle(to), "", t}
+	if ask := wk.moveQuestion(map[string]string{slug: t}); ask != nil {
+		target.Ask, target.Confirm = ask.Text(), ask.Confirm(t)
+	}
+	return target
 }
 
 // prefixed: rest in each of the folders.
