@@ -52,6 +52,41 @@ func TestAPrivateSpacesTasksAreKeptInItsFolder(t *testing.T) {
 	}
 }
 
+// An owner whose user or space part is no valid name gets no folder in
+// any place (OwnerFolder: only the one no one sees) and no place anyone
+// sees, so it round-trips with FolderOwner for valid names alone and never
+// falls back to alice's own folder.
+func TestABadlySpelledPrivateSpaceOwnerHasNoFolder(t *testing.T) {
+	t.Parallel()
+	wk := spacesWiki(t)
+	writeSpace(t, wk, "~alice/journal", "title = Journal\n")
+	for _, o := range []Owner{
+		"alice/../x", "alice/..", "alice/_tasks", "alice/.zone", "alice/Journal", "alice/a/b", "../alice/j",
+		"alice/index", "alice/", "alice/journal/", "alice//journal", "Alice/journal", "_visitor/journal",
+	} {
+		if got := OwnerFolder(o); got != noOnesFolder {
+			t.Errorf("OwnerFolder(%q): %q", o, got)
+		}
+		if p := wk.OwnerPlace(o); p.Kind != OfNoOne {
+			t.Errorf("OwnerPlace(%q): %+v", o, p)
+		}
+		if wk.CanSeeTask(AsUser("alice"), &Task{Owner: o}) || slices.Contains(wk.TaskFiles.Owners(AsUser("alice")), o) {
+			t.Errorf("alice has the tasks of %q", o)
+		}
+	}
+	if p := wk.PlaceOf(noOnesFolder + "/_tasks/tasks.json"); p.Kind != OfNoOne {
+		t.Errorf("the no one's folder is seen: %+v", p)
+	}
+	if got, ok := FolderOwner(noOnesFolder); ok {
+		t.Errorf("FolderOwner of the no one's folder: %q", got)
+	}
+	for _, o := range []Owner{journalOwner, taskmodel.UserOwner("alice"), taskmodel.SpaceOwner("dev")} {
+		if back, ok := FolderOwner(OwnerFolder(o)); back != o || !ok {
+			t.Errorf("%q doesn't round-trip: %q %v", o, back, ok)
+		}
+	}
+}
+
 // FolderOwner reads back exactly spaces/~/<user>/<space>, as spelled: no
 // other case, no deeper folder, no space named index, nothing around "..".
 func TestFolderOwnerReadsAPrivateSpaceBack(t *testing.T) {

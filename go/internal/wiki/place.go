@@ -877,8 +877,9 @@ func FolderAddress(rel string) string {
 // files them (Store.Dir): the shared owner's everyone's, a user's
 // (Owner.User) their private place, a private space's (Owner.Space, asked
 // first) that space's, by the names alone (seesTasksAt denies one without
-// its file), a group's (Owner.Group) the group's: where a task is kept is
-// who sees it, as for a page (PlaceOf). Without users nothing is anyone's.
+// its file; one OwnerFolder can't file no one's), a group's (Owner.Group)
+// the group's: where a task is kept is who sees it, as for a page
+// (PlaceOf). Without users nothing is anyone's.
 func (wk *Wiki) OwnerPlace(owner Owner) Place {
 	if wk.Settings().Users == nil || owner.Shared() {
 		return Everyone()
@@ -886,29 +887,44 @@ func (wk *Wiki) OwnerPlace(owner Owner) Place {
 	if g, ok := owner.Group(); ok {
 		return spacePlace(g)
 	}
+	if OwnerFolder(owner) == noOnesFolder {
+		return Place{}
+	}
 	u, _ := owner.User()
 	space, _ := owner.Space()
 	return Place{Kind: OfUser, Name: u, Space: space}
 }
 
+// noOnesFolder: the folder OwnerFolder gives an owner it can't file, one
+// whose name FolderOwner wouldn't read back: spaces/~ itself, no one's
+// place, read as no one's tasks, so a mistake there is kept from everyone.
+const noOnesFolder = usersDir
+
 // OwnerFolder: the folder the task store keeps owner's files in, relative
 // to the wiki (Store.Folder; its _tasks/ is Store.Dir): "" for the shared
 // ones (the wiki itself), a user's private folder for theirs, a private
 // space's folder for its (asked before the user's), a group's for a
-// group's. For any owner, with users or without, its name checked or not:
-// who sees what is kept there is OwnerPlace's question.
+// group's. For any owner, with users or without; one with a "/" (a private
+// space's, or so spelled) only where FolderOwner reads its folder back as
+// it (names that could be a user's and a space's), any other the no one's
+// folder (noOnesFolder: "alice/../x" is never spaces/~/x, nor "alice/"
+// alice's own). Who sees what is kept there is OwnerPlace's question.
 func OwnerFolder(owner Owner) string {
 	if g, ok := owner.Group(); ok {
 		return SpaceFolder(g)
 	}
-	if space, ok := owner.Space(); ok {
-		u, _ := owner.User()
-		return PrivateSpaceFolder(u, space)
+	u, ok := owner.User()
+	if !ok {
+		return ""
 	}
-	if u, ok := owner.User(); ok {
+	space, spaced := owner.Space()
+	if !spaced && !strings.Contains(u, "/") {
 		return UserFolder(u)
 	}
-	return ""
+	if back, ok := FolderOwner(PrivateSpaceFolder(u, space)); !spaced || !ok || back != owner {
+		return noOnesFolder
+	}
+	return PrivateSpaceFolder(u, space)
 }
 
 // FolderOwner: whose task files a folder (relative to the wiki:

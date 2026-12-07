@@ -69,6 +69,8 @@ func TestTheTaskStoreKeepsEachOwnerWhereItDid(t *testing.T) {
 		base := wk.Cfg.Data
 		if g, ok := strings.CutPrefix(owner, "@"); ok && g != "" {
 			base = filepath.Join(base, "spaces", g)
+		} else if strings.Contains(owner, "/") {
+			base = filepath.Join(base, "spaces", "~") // the other change: a "/" in no private space's spelling is no one's (OwnerFolder)
 		} else if owner != "" {
 			base = filepath.Join(base, "spaces", "~", owner)
 		}
