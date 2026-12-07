@@ -105,59 +105,7 @@ func (sv *Server) setupRoute(w http.ResponseWriter, r *http.Request) {
 		name := strings.ToLower(strings.TrimSpace(r.PostFormValue("username")))
 		password := r.PostFormValue("password")
 		v.Username = name
-		switch {
-		case name != "" && !wiki.UserNameRE.MatchString(name):
-			v.Error = "A user name has lowercase letters, digits and hyphens (alice, mary-ann)."
-		case wiki.NewUserNameRefused(name):
-			v.Error = wiki.ReservedNameMsg(name).String()
-		case utf8.RuneCountInString(password) < wiki.PasswordMin:
-			v.Error = "Choose a password of at least 8 characters."
-		case password != r.PostFormValue("again"):
-			v.Error = "The passwords differ."
-		default:
-			hash := wiki.HashPassword(password)
-			// The first user is in the main space from the moment they are
-			// one: its first list is written before the settings name them
-			// (without users the file is asked nothing).
-			if name != "" {
-				if err := sv.wk.WriteMainSpace(""); err != nil {
-					serverError(w, r, err)
-					return
-				}
-			}
-			err := sv.wk.ChangeSettings(name, func(f *settingsfile.File) error {
-				if _, ok := f.Top["password"]; ok || len(f.Users) > 0 {
-					return errHasLogin
-				}
-				if name == "" {
-					f.Set("", "password", hash)
-					return nil
-				}
-				f.Set(name, "password", hash)
-				f.Set(name, "role", wiki.RoleAdmin) // the first user manages the others
-				f.Unset("", "mcp-token")            // with users each has their own
-				f.Unset("", "mcp-read-token")
-				return nil
-			})
-			if errors.Is(err, errHasLogin) {
-				http.Redirect(w, r, "/login", http.StatusSeeOther)
-				return
-			}
-			var refused *wiki.SettingsRefused
-			if errors.As(err, &refused) && refused.AtStart() {
-				v.Restart = "Saved: " + sv.wk.SettingsError() // kept for the next start
-				break
-			} else if errors.As(err, &refused) {
-				v.Error = refused.Error() // taken back: the form says why
-				break
-			}
-			if err != nil {
-				serverError(w, r, err)
-				return
-			}
-			wiki.Logf("the wiki's login was set in the browser (/setup), from %s", sv.clientKey(r))
-			sv.setSessionHash(w, r, name, hash)
-			http.Redirect(w, r, "/", http.StatusSeeOther)
+		if v.Error = setupFormError(r, name, password); v.Error == "" && sv.setLogin(w, r, v, name, password) {
 			return
 		}
 	}
@@ -170,6 +118,79 @@ func (sv *Server) setupRoute(w http.ResponseWriter, r *http.Request) {
 		title = "Set a login"
 	}
 	sv.page(w, sv.newReq(r), status, "setup.html", title, shell{noActions: true}, v)
+}
+
+// setupFormError: what is wrong with the name and password the setup form
+// sent, "" for nothing.
+func setupFormError(r *http.Request, name, password string) string {
+	switch {
+	case name != "" && !wiki.UserNameRE.MatchString(name):
+		return "A user name has lowercase letters, digits and hyphens (alice, mary-ann)."
+	case wiki.NewUserNameRefused(name):
+		return wiki.ReservedNameMsg(name).String()
+	case utf8.RuneCountInString(password) < wiki.PasswordMin:
+		return "Choose a password of at least 8 characters."
+	case password != r.PostFormValue("again"):
+		return "The passwords differ."
+	}
+	return ""
+}
+
+// setLogin: the login of the setup form set, a password for the wiki or
+// with a name the first user; done: the answer is sent, else v says why it
+// wasn't set.
+func (sv *Server) setLogin(w http.ResponseWriter, r *http.Request, v *setupView, name, password string) (done bool) {
+	hash := wiki.HashPassword(password)
+	// The first user is in the main space from the moment they are
+	// one: its first list is written before the settings name them
+	// (without users the file is asked nothing).
+	if name != "" {
+		if err := sv.wk.WriteMainSpace(""); err != nil {
+			serverError(w, r, err)
+			return true
+		}
+	}
+	err := sv.wk.ChangeSettings(name, firstLogin(name, hash))
+	if errors.Is(err, errHasLogin) {
+		http.Redirect(w, r, "/login", http.StatusSeeOther)
+		return true
+	}
+	var refused *wiki.SettingsRefused
+	if errors.As(err, &refused) && refused.AtStart() {
+		v.Restart = "Saved: " + sv.wk.SettingsError() // kept for the next start
+		return false
+	} else if errors.As(err, &refused) {
+		v.Error = refused.Error() // taken back: the form says why
+		return false
+	}
+	if err != nil {
+		serverError(w, r, err)
+		return true
+	}
+	wiki.Logf("the wiki's login was set in the browser (/setup), from %s", sv.clientKey(r))
+	sv.setSessionHash(w, r, name, hash)
+	http.Redirect(w, r, "/", http.StatusSeeOther)
+	return true
+}
+
+// firstLogin: the change of the settings that sets the first login, a
+// password of the wiki (name "") or the first user, an admin, with the
+// password's hash; errHasLogin where a login is set already.
+func firstLogin(name, hash string) func(f *settingsfile.File) error {
+	return func(f *settingsfile.File) error {
+		if _, ok := f.Top["password"]; ok || len(f.Users) > 0 {
+			return errHasLogin
+		}
+		if name == "" {
+			f.Set("", "password", hash)
+			return nil
+		}
+		f.Set(name, "password", hash)
+		f.Set(name, "role", wiki.RoleAdmin) // the first user manages the others
+		f.Unset("", "mcp-token")            // with users each has their own
+		f.Unset("", "mcp-read-token")
+		return nil
+	}
 }
 
 // errHasLogin: the settings file has a login already (setupRoute).
