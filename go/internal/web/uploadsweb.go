@@ -36,12 +36,18 @@ func (sv *Server) serveUpload(w http.ResponseWriter, r *http.Request) {
 }
 
 // serveSpaceUpload: an upload kept in a user's folder (spaces/~/<user>/,
-// addressed by the personal space's name, /spaces/~<user>/_assets/…), to
-// that user only, or in a group's (spaces/<group>/), to its members only:
-// 404 for anyone else, as for a file that isn't there, and for a folder
-// that is no one's (of no user, of no group's name).
+// addressed by the personal space's name, /spaces/~<user>/_assets/…, and
+// a private space's in it by its name too, /spaces/~<user>/<name>/_assets/…),
+// to that user only, or in a group's (spaces/<group>/), to its members
+// only: 404 for anyone else, as for a file that isn't there, and for a
+// folder that is no one's (of no user, of no group's name) or no space's
+// (a private space its user doesn't have, a made space's subfolder).
 func (sv *Server) serveSpaceUpload(w http.ResponseWriter, r *http.Request) {
-	p, ok := sv.wk.PlaceAt(wiki.AddressedFolder(r.PathValue("space")))
+	space := r.PathValue("space")
+	if sub := r.PathValue("sub"); sub != "" {
+		space += "/" + sub
+	}
+	p, ok := sv.wk.PlaceAt(wiki.AddressedFolder(space))
 	if !ok || !p.Sees(sv.wk, userOf(r)) {
 		http.NotFound(w, r)
 		return

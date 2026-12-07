@@ -981,33 +981,41 @@ func namesKeptDir(msg string) bool { return keptDirRE.MatchString(msg) }
 // case (namesKeptDir).
 var keptDirRE = regexp.MustCompile(`(?i)(?:` + keptDirs + `|` + TaskFilesDir + `)/`)
 
+// spaceAddress: a space's folder as an address names it (addressFolder),
+// as a pattern: spaces/ and a made space's name, a personal space's
+// ("~alice") or a private space's ("~alice/journal").
+const spaceAddress = SpacesDir + `/(?:~[a-z0-9-]+(?:/[a-z0-9-]+)?|[a-z0-9-]+)`
+
 // The other ways a user's or a group's folder is spelled in a text, as
 // patterns, each beside what reads it.
 var (
 	// PrivateUploadRE: a link's target that is an upload kept in a user's or
-	// a group's folder (UploadFile), as the route GET
-	// /spaces/{space}/_assets/{file} serves it: the folder of folders
-	// (spaces), the folder's name in it ("~alice", "dev"), the file.
-	PrivateUploadRE = regexp.MustCompile(`^/(` + SpacesDir + `)/([^/\\]+)/_assets/([^/\\]+)$`)
+	// a group's folder (UploadFile), as the routes GET
+	// /spaces/{space}/_assets/{file} and, for a private space's,
+	// /spaces/{space}/{sub}/_assets/{file} serve it: the folder of folders
+	// (spaces), the folder's name in it ("~alice", "~alice/journal", "dev"),
+	// the file.
+	PrivateUploadRE = regexp.MustCompile(`^/(` + SpacesDir + `)/(~[^/\\]+/[^/\\]+|[^/\\]+)/_assets/([^/\\]+)$`)
 	// OwnUploadRE: an address of an upload kept in a space (UploadURL), in
 	// a page's text, with a site's address before it or not: group 1 the
 	// space's folder as an address names it ("spaces/~alice", kept in
-	// spaces/~/alice, AddressedFolder; "spaces/dev"; "" for the main
+	// spaces/~/alice, AddressedFolder; "spaces/~alice/journal";
+	// "spaces/dev"; "" for the main
 	// space's _assets/), group 2 the file and what follows it. Whether it is
 	// a link of the wiki's own is asked of what comes before it and of the
 	// site (uploadRefs, which finds the other forms too).
 	// uploadPathRE: the start of an upload's path in a space, from the
 	// wiki's top: group 1 the space's folder, "" for the main space's
 	// (parseUploadRef).
-	uploadPathRE = regexp.MustCompile(`^/(?:(` + SpacesDir + `/~?[a-z0-9-]+)/)?_assets/`)
-	OwnUploadRE  = regexp.MustCompile(`(?:https?://[^\s()<>"'/]+)?/(?:(` + SpacesDir + `/~?[a-z0-9-]+)/)?_assets/([^\s()"'<>/]+)`)
+	uploadPathRE = regexp.MustCompile(`^/(?:(` + spaceAddress + `)/)?_assets/`)
+	OwnUploadRE  = regexp.MustCompile(`(?:https?://[^\s()<>"'/]+)?/(?:(` + spaceAddress + `)/)?_assets/([^\s()"'<>/]+)`)
 	// SpacedUploadRE: a link to an upload written with the file's name as it
 	// is, spaces and all: `[Deck](/_assets/My Deck.pdf)`, which markdown
 	// reads as text, not a link (EncodeUploadLinks). The editor wrote such
 	// links for every attached file with a space in its name, until
 	// uploadURL encoded them. Group 2 is the target, up to the file's
 	// extension before the closing bracket.
-	SpacedUploadRE = regexp.MustCompile(`(\]\()(/(?:` + SpacesDir + `/~?[a-z0-9-]+/)?_assets/[^\n<>"]*?\.[A-Za-z0-9]{1,8})(\))`)
+	SpacedUploadRE = regexp.MustCompile(`(\]\()(/(?:` + spaceAddress + `/)?_assets/[^\n<>"]*?\.[A-Za-z0-9]{1,8})(\))`)
 	// QuicknoteRE: a note's slug, at the wiki's top level or at the top of
 	// a user's private folder (IsQuicknote checks the user); the first group
 	// is its timestamp.
@@ -1018,10 +1026,12 @@ var (
 // UploadFolderGlobs: where the uploads are kept, as globs of folders in the
 // wiki (what git is told to store whole, NoDeltaForUploads): the shared
 // ones, every user's and every group's in their folders, every task's in
-// its space's folder.
+// its space's folder, and every private space's in its user's folder (a
+// folder of a personal space that is none keeps no uploads there, and is
+// told no more than to store them whole).
 func UploadFolderGlobs() []string {
 	return []string{"_assets", SpacesDir + "/*/_assets", TaskFilesDir + "/*/_assets", SpacesDir + "/*/" + TaskFilesDir + "/*/_assets",
-		usersDir + "/*/_assets", usersDir + "/*/" + TaskFilesDir + "/*/_assets"}
+		usersDir + "/*/_assets", usersDir + "/*/" + TaskFilesDir + "/*/_assets", usersDir + "/*/*/_assets"}
 }
 
 // taskFile: rel is a task's file (_tasks/files/<id>/… of any space's

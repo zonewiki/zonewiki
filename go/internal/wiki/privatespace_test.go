@@ -306,3 +306,34 @@ func TestPrivatePlacesHoldThePrivateSpaces(t *testing.T) {
 		t.Errorf("the book unreadable: %+v", got)
 	}
 }
+
+// An upload of a private space is addressed by its user's name and its
+// own (UploadURL), and every reader of a link to one knows it by that
+// address: a page's links (uploadRefs, a space with a name or none), an
+// assistant's read_file and the route (PrivateUploadRE), a link written
+// with spaces (SpacedUploadRE). A made space has no folder in its name.
+func TestAPrivateSpacesUploadIsKnownByItsAddress(t *testing.T) {
+	wk := spacesWiki(t)
+	writeSpace(t, wk, "~alice/journal", "title = Journal\n")
+	p, ok := wk.UploadPlace(AsUser("alice"), "spaces/~/alice/journal/x")
+	if want := (Place{Kind: OfUser, Name: "alice", Space: "journal"}); !ok || p != want {
+		t.Fatalf("UploadPlace %+v %v", p, ok)
+	}
+	url := UploadURL(p, "a b.png")
+	if url != "/spaces/~alice/journal/_assets/a%20b.png" {
+		t.Fatalf("UploadURL %q", url)
+	}
+	refs := uploadRefs("![a]("+url+") ![b](/spaces/~alice/_assets/b.png) ![c](/spaces/dev/x/_assets/c.png)", "")
+	if len(refs) != 2 || refs[0].folder != "spaces/~alice/journal" || refs[0].file != "a b.png" || refs[1].folder != "spaces/~alice" {
+		t.Errorf("uploadRefs %+v", refs)
+	}
+	if m := PrivateUploadRE.FindStringSubmatch("/spaces/~alice/journal/_assets/a.png"); m == nil || m[2] != "~alice/journal" || m[3] != "a.png" {
+		t.Errorf("PrivateUploadRE %q", m)
+	}
+	if PrivateUploadRE.MatchString("/spaces/dev/x/_assets/a.png") {
+		t.Error("a made space's subfolder is no upload's address")
+	}
+	if got := EncodeUploadLinks("![a](/spaces/~alice/journal/_assets/a b.png)"); got != "![a](/spaces/~alice/journal/_assets/a%20b.png)" {
+		t.Errorf("EncodeUploadLinks %q", got)
+	}
+}

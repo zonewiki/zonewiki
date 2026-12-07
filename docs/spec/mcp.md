@@ -774,7 +774,7 @@ Tickets are kept in memory by their hash, as authorization codes are, so a resta
 
 #### Over HTTP with the token
 
-For an assistant that holds its MCP token: `POST /api/upload` (multipart, the field `file`, optionally `page`; the answer is `{"url": …}`) and `GET /_assets/<file>`, `/spaces/~<user>/_assets/<file>`, `/spaces/<group>/_assets/<file>` or `/_tasks/files/<id>/_assets/<file>` take the MCP token (or a connection's access token) as `Authorization: Bearer …` in place of a session (`tokenForFiles`, `tokenRequest` in the request checks).
+For an assistant that holds its MCP token: `POST /api/upload` (multipart, the field `file`, optionally `page`; the answer is `{"url": …}`) and `GET /_assets/<file>`, `/spaces/~<user>/_assets/<file>`, a private space's `/spaces/~<user>/<name>/_assets/<file>`, `/spaces/<group>/_assets/<file>` or `/_tasks/files/<id>/_assets/<file>` take the MCP token (or a connection's access token) as `Authorization: Bearer …` in place of a session (`tokenForFiles`, `tokenRequest` in the request checks).
 The token is checked as `/mcp` checks it: a wrong one is 401 and counts against the client (`MCPThrottle`); the request then runs as the token's user, so a viewer's upload is refused (403) and a private upload is its owner's.
 Its commit is an assistant's, as `upload_file`'s is (`saveUpload`: "Upload <name> (MCP)" and the `Assistant` trailer).
 An upload sent this way takes a free name like the tool's, whatever `overwrite` says (`byToken`).

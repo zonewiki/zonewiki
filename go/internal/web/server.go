@@ -446,6 +446,7 @@ func (sv *Server) NewHandler() http.Handler {
 	mux.HandleFunc("GET /public/{path...}", servePublic)
 	mux.HandleFunc("GET /_assets/{path...}", sv.serveUpload)
 	mux.HandleFunc("GET /spaces/{space}/_assets/{file}", sv.serveSpaceUpload)
+	mux.HandleFunc("GET /spaces/{space}/{sub}/_assets/{file}", sv.serveSpaceUpload)
 	mux.HandleFunc("GET /_tasks/files/{task}/_assets/{file}", sv.serveTaskUpload)
 	mux.HandleFunc("/mcp", sv.mcpEndpoint)
 	sv.pageRoutes(mux)

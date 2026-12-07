@@ -87,6 +87,7 @@ READS = [
     ("GET /spaces/{space}/_assets/{file}", "GET", "/spaces/%7Ealice/_assets/photo.png", {}),   # her folder's "~" percent-encoded
     ("GET /spaces/{space}/_assets/{file}", "GET", "/spaces/alice/_assets/photo.png", {}),   # the group alice's: no group's folder (test_group_pages.py)
     ("GET /spaces/{space}/_assets/{file}", "GET", "/private/alice/_assets/photo.png", {}),  # the route before spaces/: gone
+    ("GET /spaces/{space}/{sub}/_assets/{file}", "GET", "/spaces/~alice/trips/_assets/photo.png", {}),   # a folder of hers that is no private space
     ("GET /_tasks/files/{task}/_assets/{file}", "GET", f"/_tasks/files/{TASK_ID}/_assets/photo.png", {}),
     ("GET /groups", "GET", "/groups", {}),                       # the groups bob is in: none
     ("GET /spaces", "GET", "/spaces", {}),                       # the spaces bob is in: no one else's, nor its name
@@ -811,7 +812,8 @@ def in_journal(value):
 def _in_journal_routes(probes):
     """The routes' probes that aim at alice's pages or files, aimed at the
     private space (her tasks and lists are her personal space's)."""
-    return [(route, method, in_journal(path), in_journal(kwargs)) for route, method, path, kwargs in probes
+    return [(route.replace("{space}/_assets", "{space}/{sub}/_assets"), method, in_journal(path), in_journal(kwargs))
+            for route, method, path, kwargs in probes
             if in_journal(f"{path} {kwargs}") != f"{path} {kwargs}" and ("tasks" not in route or "page" in f"{path} {kwargs}")]
 
 
@@ -1544,3 +1546,34 @@ def test_a_private_space_is_named_to_its_user_alone(client, git_wiki_dir, monkey
     monkeypatch.setattr(settings, "ENV", {"ZONE_PUBLIC": "view"})
     for view in ("/", "/page/plans", "/search"):
         assert "Quill" not in client.get(view, headers=HOST).data.decode(), view
+
+
+def test_a_private_spaces_upload_is_its_users_alone(client, git_wiki_dir, monkeypatch):
+    """An upload made for a page of alice's private space is kept in it and
+    served at its address to her alone (docs/spec/spaces.md, Using a
+    private space); to bob, and to her assistant's reader bob, it answers
+    exactly as an address of a private space she doesn't have: the same
+    status, body and headers."""
+    wiki = PRIVATE_SPACE_PLACE.wiki(git_wiki_dir, monkeypatch)
+    sign_in(client, PRIVATE_SPACE_PLACE, "alice")
+    resp = client.post("/api/upload", data={"file": (BytesIO(b"\x89PNG"), "pic.png"), "page": f"{JOURNAL}/diary"},
+                       content_type="multipart/form-data", headers=HOST)
+    assert resp.get_json()["url"] == "/spaces/~alice/journal/_assets/pic.png"
+    assert (wiki / JOURNAL / "_assets/pic.png").read_bytes() == b"\x89PNG"
+    for url in ("/spaces/~alice/journal/_assets/photo.png", "/spaces/%7Ealice/journal/_assets/photo.png"):
+        assert client.get(url, headers=HOST).data == SECRET.encode(), url
+        assert "photo.png (image/png, 11 bytes)" in ask(client, PRIVATE_SPACE_PLACE, "alice", "read_file", url=url), url
+    assert client.get("/spaces/~alice/journal/_assets/pic.png", headers=HOST).data == b"\x89PNG"
+    assert client.get("/spaces/~alice/trips/_assets/photo.png", headers=HOST).status_code == 404   # a folder of hers, no space
+
+    def answer(url):
+        resp = client.get(url, headers=HOST)
+        return resp.status_code, resp.data, sorted((k, v) for k, v in resp.headers.items() if k != "Date")
+
+    sign_in(client, PRIVATE_SPACE_PLACE, "bob")
+    none = answer("/spaces/~alice/nothere/_assets/photo.png")
+    assert none[0] == 404
+    for url in ("/spaces/~alice/journal/_assets/photo.png", "/spaces/%7Ealice/journal/_assets/photo.png"):
+        assert answer(url) == none, url
+        assert ask(client, PRIVATE_SPACE_PLACE, "bob", "read_file", url=url) == ask(
+            client, PRIVATE_SPACE_PLACE, "bob", "read_file", url="/spaces/~alice/nothere/_assets/photo.png").replace("nothere", "journal")

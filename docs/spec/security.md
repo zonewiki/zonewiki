@@ -297,6 +297,7 @@ Uploads are served only from an `_assets/` folder, by name, and the client code 
 |------|-----------|
 | `/_assets/<filename>` | Everyone who may read the wiki |
 | `/spaces/~<user>/_assets/<filename>` (`~` as written or `%7E`) | That user |
+| `/spaces/~<user>/<name>/_assets/<filename>` (a private space's) | That user |
 | `/spaces/<group>/_assets/<filename>` | The group's members |
 | `/_tasks/files/<task id>/_assets/<filename>` | Whoever sees the task (the file kept in its space's folder) |
 

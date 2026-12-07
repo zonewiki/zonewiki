@@ -21,9 +21,9 @@ func TestTheKeptFoldersPatterns(t *testing.T) {
 		re   *regexp.Regexp
 		want string
 	}{
-		{"PrivateUploadRE", wiki.PrivateUploadRE, `^/(spaces)/([^/\\]+)/_assets/([^/\\]+)$`},
-		{"OwnUploadRE", wiki.OwnUploadRE, `(?:https?://[^\s()<>"'/]+)?/(?:(spaces/~?[a-z0-9-]+)/)?_assets/([^\s()"'<>/]+)`},
-		{"SpacedUploadRE", wiki.SpacedUploadRE, `(\]\()(/(?:spaces/~?[a-z0-9-]+/)?_assets/[^\n<>"]*?\.[A-Za-z0-9]{1,8})(\))`},
+		{"PrivateUploadRE", wiki.PrivateUploadRE, `^/(spaces)/(~[^/\\]+/[^/\\]+|[^/\\]+)/_assets/([^/\\]+)$`},
+		{"OwnUploadRE", wiki.OwnUploadRE, `(?:https?://[^\s()<>"'/]+)?/(?:(spaces/(?:~[a-z0-9-]+(?:/[a-z0-9-]+)?|[a-z0-9-]+))/)?_assets/([^\s()"'<>/]+)`},
+		{"SpacedUploadRE", wiki.SpacedUploadRE, `(\]\()(/(?:spaces/(?:~[a-z0-9-]+(?:/[a-z0-9-]+)?|[a-z0-9-]+)/)?_assets/[^\n<>"]*?\.[A-Za-z0-9]{1,8})(\))`},
 		{"QuicknoteRE", wiki.QuicknoteRE, `^(?:spaces/~/[a-z0-9-]+/)?(\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2})_(.+)$`},
 	} {
 		if got := c.re.String(); got != c.want {
@@ -31,7 +31,7 @@ func TestTheKeptFoldersPatterns(t *testing.T) {
 		}
 	}
 	if got := wiki.UploadFolderGlobs(); !slices.Equal(got, []string{"_assets", "spaces/*/_assets", "_tasks/files/*/_assets", "spaces/*/_tasks/files/*/_assets",
-		"spaces/~/*/_assets", "spaces/~/*/_tasks/files/*/_assets"}) {
+		"spaces/~/*/_assets", "spaces/~/*/_tasks/files/*/_assets", "spaces/~/*/*/_assets"}) {
 		t.Errorf("the uploads' folders: %q", got)
 	}
 }
