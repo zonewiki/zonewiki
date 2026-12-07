@@ -1428,6 +1428,12 @@ MAKE_IN_PRIVATE_SPACE = [
 ]
 
 
+def own_lists(wiki, user):
+    """The text of user's personal registry ("" where there is none)."""
+    path = wiki / "spaces/~" / user / "_tasks/lists.json"
+    return path.read_text() if path.exists() else ""
+
+
 def journal_lists(wiki):
     """The names of the lists kept in alice's journal's registry."""
     path = wiki / JOURNAL / "_tasks/lists.json"
@@ -1469,7 +1475,8 @@ def test_another_makes_no_list_in_a_private_space(client, journal_list, who, met
     assert answer == tuple(x.replace("nospace", "journal") if isinstance(x, str) else x for x in other)
     # New list… goes back to its dialog, which offers no private space of theirs.
     assert path != "/api/tasks/lists" or json.loads(answer[2]) == {"error": say.no_private_space("journal")}, answer
-    assert JOURNAL_LIST_TASK not in str(answer)
+    assert path != "/tasks/new-list" or answer[1] == "/tasks?newlist_name=stolen&newlist_for=private%3Ajournal", answer
+    assert JOURNAL_LIST_TASK not in str(answer) and "stolen" not in own_lists(journal_list, who)
     assert PRIVATE_SPACE_PLACE.kept(journal_list) == before and journal_lists(journal_list) == ["todo"]
 
 
@@ -1481,6 +1488,7 @@ def test_anothers_assistant_makes_no_list_in_a_private_space(client, journal_lis
     assert text == ask(client, place, who, "create_task_list", name="stolen", space="private/nospace", summary="x").replace("nospace", "journal")
     assert text.startswith('"private/journal" is no space reached here'), text
     assert "private/journal," not in text and not text.endswith("private/journal")
+    assert "stolen" not in own_lists(journal_list, {"bob": "bob", "alice-np": "alice"}[who])
     assert PRIVATE_SPACE_PLACE.kept(journal_list) == before and journal_lists(journal_list) == ["todo"]
 
 

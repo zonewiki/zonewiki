@@ -404,6 +404,12 @@ func plainNameUnderABrokenFile(t *testing.T, how string) {
 		if _, _, _, ok := wk.NewListAt(alice, "errands", day); ok {
 			t.Errorf("%s: a plain name makes a list", how)
 		}
+		if _, err := wk.CreateListOp(alice, "errands", true, false, "journal", ""); err == nil {
+			t.Errorf("%s: a list is made in the space", how)
+		}
+		if _, err := os.Stat(filepath.Join(wk.Cfg.Data, "spaces/~/alice/journal/_tasks")); err == nil {
+			t.Errorf("%s: written into the space's folder", how)
+		}
 		if l, ok := wk.ListOnPage("todo", "spaces/~/alice/note", wk.TaskLists(alice)); !ok || l.Owner != taskmodel.UserOwner("alice") {
 			t.Errorf("%s: her own page's plain name: %+v %v", how, l, ok)
 		}
@@ -490,6 +496,11 @@ func TestAListIsMadeInAPrivateSpaceByItsUserAlone(t *testing.T) {
 		if regTaken(wk.TaskFiles.ReadLists(journalOwner), "stolen") || len(wk.TaskFiles.ReadLists(taskmodel.UserOwner("alice")).Lists) != len(before.Lists) {
 			t.Errorf("%s: written for %q", why, space)
 		}
+		for _, folder := range []string{"spaces/~/alice/" + space + "/_tasks", "spaces/~/" + who.Name + "/" + space + "/_tasks"} {
+			if _, err := os.Stat(filepath.Join(wk.Cfg.Data, folder)); err == nil && space != "journal" {
+				t.Errorf("%s: %s made", why, folder)
+			}
+		}
 	}
 	for _, who := range []Asker{AsUser("bob"), AsUser("dana"), AsUser(Visitor), {Name: "alice", NoPrivate: true}} {
 		refused(who, "journal", who.Name)
@@ -504,6 +515,13 @@ func TestAListIsMadeInAPrivateSpaceByItsUserAlone(t *testing.T) {
 	}
 	wk.takeSpacesNow()
 	refused(alice, "journal", "removed")
+	// A removed space that never had a list gets no _tasks/ folder.
+	writeSpace(t, wk, "~alice/diary", "title = Diary\n")
+	if err := os.Remove(wk.StatePath(spaceFilesDir, "~alice/diary")); err != nil {
+		t.Fatal(err)
+	}
+	wk.takeSpacesNow()
+	refused(alice, "diary", "removed diary")
 }
 
 // A private space's tasks are its user's own as her personal ones are:

@@ -356,7 +356,7 @@ def test_create_task_list_takes_space_not_private_or_group(client, wiki, args):
     """A list's space is create_task_list's space: private and group are
     no longer taken, and the refusal says to use space."""
     out = mcp(client, "create_task_list", name="shopping", summary="x", **args)
-    assert out == "create_task_list takes space (main, private or a space's name), not private or group", out
+    assert out == "create_task_list takes space (main, private, private/<name> or a space's name), not private or group", out
     assert "shopping" not in mcp(client, "list_tags")
 
 
