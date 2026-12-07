@@ -729,6 +729,19 @@ func (wk *Wiki) MenuSpaces(user Asker) []string {
 	return out
 }
 
+// PrivatePlaces: the private spaces' places of user, the personal space
+// first (it is the one every user has, where notes and private tasks are
+// kept), the others after it: what the Private module holds, for what
+// offers or shows them (Move folder…, Share…, the switcher). None where
+// Private isn't there for user (no users, a visitor, a connection not
+// given it: hasPrivate). The personal space alone so far.
+func (wk *Wiki) PrivatePlaces(user Asker) []Place {
+	if !wk.hasPrivate(user) {
+		return nil
+	}
+	return []Place{{Kind: OfUser, Name: user.Name}}
+}
+
 // SpacesWritten: where user writes, for what offers places to put or move
 // something in (a form's For, a list's Who sees it…): whether the main
 // space, and the made spaces of SpacesFor they write in (Place.Writes),
@@ -749,7 +762,7 @@ type FolderTarget struct{ Folder, Title string }
 
 // FolderTargets: the spaces Move folder… offers user (docs/spec/navigation.md,
 // The folder view): those they write in, as Share… offers them (the main
-// space, the made spaces they are in, their personal space), the folder's
+// space, the made spaces they are in, their private ones), the folder's
 // own among them. Offering asks nothing more: the move (MoveFolderOp)
 // judges each page where it is and where it lands.
 func (wk *Wiki) FolderTargets(user Asker) []FolderTarget {
@@ -758,9 +771,7 @@ func (wk *Wiki) FolderTargets(user Asker) []FolderTarget {
 		places = append(places, Everyone())
 	}
 	places = append(places, wk.SpacePlaces(user)...)
-	if wk.hasPrivate(user) {
-		places = append(places, Place{Kind: OfUser, Name: user.Name})
-	}
+	places = append(places, wk.PrivatePlaces(user)...)
 	var out []FolderTarget
 	for _, p := range places {
 		if wk.MayMakePageIn(user, p.Folder()) {

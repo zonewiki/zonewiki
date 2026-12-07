@@ -97,7 +97,7 @@ type ShareTarget struct {
 // ShareTargets: where the page menu's Share… would move slug for user
 // (docs/spec/users.md, Who may move a page to another space): the spaces
 // they write in but the page's own (the made spaces they are in, their
-// personal space, the main space where they write there), each time the
+// private ones, the main space where they write there), each time the
 // same path below the space's folder, each with its question. A move to
 // another space is one rule whichever way it goes, so the page may be
 // shared or taken back alike; none where there is no page to move: no
@@ -117,11 +117,8 @@ func (wk *Wiki) ShareTargets(user Asker, slug string) []ShareTarget {
 		}
 	}
 	var folders []string
-	for _, p := range wk.SpacePlaces(user) {
+	for _, p := range append(wk.SpacePlaces(user), wk.PrivatePlaces(user)...) {
 		folders = append(folders, p.Folder())
-	}
-	if own := wk.PrivateFolder(user); own != "" {
-		folders = append(folders, own)
 	}
 	var out []ShareTarget
 	for _, t := range append(prefixed(folders, rest), rest) {

@@ -233,7 +233,8 @@ func (wk *Wiki) MainLabel(user Asker) string {
 
 // SpaceTitle: what the space p is called on the screen: the main space's
 // title (Wiki by default), a made space's (its name by default), a
-// personal space "Private"; "" for any other place.
+// private space's (privateTitle: the personal space "Private"); "" for
+// any other place.
 func (wk *Wiki) SpaceTitle(p Place) string {
 	switch p.Kind {
 	case OfEveryone:
@@ -244,9 +245,20 @@ func (wk *Wiki) SpaceTitle(p Place) string {
 		}
 		return p.Name
 	case OfUser:
-		return "Private"
+		return privateTitle(p)
 	}
 	return ""
+}
+
+// privateTitle: what the private space p, a user's place, is called: the
+// personal space (Space "") "Private", another by its name. The one title
+// of a user's place, for SpaceTitle and the words that carry no Wiki
+// (folderLabel), so a private space is called as the personal one is.
+func privateTitle(p Place) string {
+	if p.Space == "" {
+		return "Private"
+	}
+	return p.Space
 }
 
 // SpaceOrder: the names of the made spaces user is in (SpacePlaces), in
@@ -462,7 +474,7 @@ func placeIcon(p Place) string {
 func (wk *Wiki) placeMark(p Place) (icon, title string) {
 	switch p.Kind {
 	case OfUser:
-		return "🔒", "Private: only you see this page"
+		return "🔒", privateTitle(p) + ": only you see this page"
 	case OfEveryone:
 		if wk.everyoneIn(p) {
 			return "", ""
@@ -547,7 +559,7 @@ func LinkMark(p Place) (class, title string) {
 func folderLabel(p Place, dir string) string {
 	switch p.Kind {
 	case OfUser:
-		return "🔒 Private" + strings.TrimPrefix(dir, p.Folder())
+		return "🔒 " + privateTitle(p) + strings.TrimPrefix(dir, p.Folder())
 	case OfSpace:
 		return "👥 " + p.Name + strings.TrimPrefix(dir, p.Folder())
 	}
@@ -558,16 +570,14 @@ func folderLabel(p Place, dir string) string {
 type Crumb struct{ Label, Href string }
 
 // PlaceCrumb: the first crumb of a page kept at p, in its folder, for user
-// (buildBreadcrumb): the place itself, "🔒 Private" in their own, "👥 Dev team"
-// in a space they are in, by its title (SpaceTitle), its Href the web's to
-// set (the place's folder view). ok false anywhere else: the page's folders
+// (buildBreadcrumb): the place itself, by its sign (placeIcon) and title
+// (SpaceTitle), where they see it: "🔒 Private" in their own, "👥 Dev team"
+// in a space they are in, its Href the web's to set (the place's folder
+// view). ok false anywhere else: the page's folders
 // are crumbs as in the wiki.
 func (wk *Wiki) PlaceCrumb(p Place, user Asker) (Crumb, bool) {
-	switch {
-	case p.Own(wk, user):
-		return Crumb{Label: "🔒 Private"}, true
-	case p.Kind == OfSpace && p.Sees(wk, user):
-		return Crumb{Label: "👥 " + wk.SpaceTitle(p)}, true
+	if icon := placeIcon(p); icon != "" && p.Sees(wk, user) {
+		return Crumb{Label: icon + " " + wk.SpaceTitle(p)}, true
 	}
 	return Crumb{}, false
 }

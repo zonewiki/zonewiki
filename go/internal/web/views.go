@@ -365,7 +365,7 @@ func (sv *Server) spacesLink(rq *wiki.Req, link *moduleLink, spaces []string) {
 
 func (sv *Server) moduleLinks(rq *wiki.Req) []moduleLink {
 	current := sv.currentModule(rq)
-	users := sv.wk.PrivateFolder(rq.Who()) != ""
+	users := len(sv.wk.PrivatePlaces(rq.Who())) > 0 // a user with Private: the pages and their tools apart
 	viewer := sv.wk.Settings().IsViewer(sv.wk, rq.Who().Name)
 	var out []moduleLink
 	spaces := sv.wk.MenuSpaces(rq.Who()) // the made spaces the user is in, but the archived ones: Spaces, for who is in one
@@ -408,7 +408,7 @@ func (sv *Server) moduleLinks(rq *wiki.Req) []moduleLink {
 var moduleViewRE = regexp.MustCompile(`^/(?:page|history)/(.+)$`)
 
 // currentModule: the module the request's view belongs to: "tasks",
-// "notes", "private" (a page in your own private folder), "wiki", or ""
+// "notes", "private" (a page in one of your private spaces), "wiki", or ""
 // for views of none (search results, login).
 func (sv *Server) currentModule(rq *wiki.Req) string {
 	if rq == nil || rq.Asked == nil {
@@ -435,7 +435,7 @@ func (sv *Server) currentModule(rq *wiki.Req) string {
 	if m != nil && sv.wk.IsQuicknote(m[1]) {
 		return "notes"
 	}
-	if m != nil && sv.wk.OwnPrivate(rq.Who(), m[1]) {
+	if m != nil && slices.Contains(sv.wk.PrivatePlaces(rq.Who()), sv.wk.PlaceOf(m[1])) {
 		return "private"
 	}
 	if m != nil && sv.wk.PlaceOf(m[1]).ForMembers() && sv.wk.CanSee(rq.Who(), m[1]) {
