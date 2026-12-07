@@ -27,12 +27,14 @@ func WriteOwnerOnly(path, text string) error {
 }
 
 // WriteCacheOwnerOnly: WriteOwnerOnly for a cache, without syncing the file
-// or its folder to disk. Only for a file its reader checks and makes again
-// when it is damaged, empty or gone (the search's saved docs of a task
-// archive): a crash of the host may leave the old file, an empty or a cut
-// one, but never one read as whole; and a sync costs about 10 ms on a slow
-// disk, two of them per file, for hundreds of files at a first search. Never
-// for users' words that are kept nowhere else.
+// or its folder to disk. A running host's readers still see the old file
+// or the new one whole, but a crash of the host may leave the old file, an
+// empty one, a cut one, or one of its full length with zeros where its
+// text was: so only for a file its reader verifies by its content (a
+// checksum) and makes again when it doesn't match (the search's saved docs
+// of a task archive). A sync costs about 10 ms on a slow disk, two of them
+// per file, for hundreds of files at a first search. Never for users'
+// words that are kept nowhere else.
 func WriteCacheOwnerOnly(path, text string) error {
 	return writeFrom(path, strings.NewReader(text), 0o600, false)
 }

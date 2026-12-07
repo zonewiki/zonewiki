@@ -2,6 +2,7 @@ package wiki_test
 
 import (
 	"encoding/json"
+	"fmt"
 	"maps"
 	"os"
 	"os/exec"
@@ -636,51 +637,76 @@ func TestAStartReadsTheArchivesWhenItMust(t *testing.T) {
 }
 
 // The saved docs of a task archive are a cache, written without a sync
-// (atomicfile.WriteCacheOwnerOnly): one a crash left empty or cut short is
-// not trusted at a start, the archive is read again and the file made
-// whole, so that the next start reads it instead.
+// (atomicfile.WriteCacheOwnerOnly): one a crash left empty, cut short or
+// with zeros where its text was (a file of its full length whose blocks
+// never reached the disk) is not trusted at a start: the archive is read
+// again and the file made whole, so that the next start reads it instead.
 func TestACutArchiveCacheIsMadeAgain(t *testing.T) {
 	wk := wikitest.New(t, nil)
 	wikitest.WithUsers(t, wk, "alice")
 	wikitest.MustList(t, wk, "alice", "shop", false)
-	old := wikitest.NewTask(t, wk, "alice", "Old errand", false, "list", "shop", "description", "Zephyrscale audit")
 	closeIt := wiki.JSONObj{}
 	closeIt.Set("completed", true)
-	if _, err := wk.UpdateTask(wiki.AsUser("alice"), old.ID, closeIt, ""); err != nil {
-		t.Fatal(err)
+	var ids []string
+	for _, title := range []string{"Old errand", "Last errand"} {
+		tk := wikitest.NewTask(t, wk, "alice", title, false, "list", "shop", "description", "Zephyrscale audit")
+		if _, err := wk.UpdateTask(wiki.AsUser("alice"), tk.ID, closeIt, ""); err != nil {
+			t.Fatal(err)
+		}
+		ids = append(ids, tk.ID)
 	}
 	closed := wk.TaskFiles.PathIn("", "shop", "closed.json")
 	tasks := taskfiles.ReadLenient(closed)
-	tasks[0].ClosedAt = "2001-05-01T10:00:00"
+	for i := range tasks {
+		tasks[i].ClosedAt = "2001-05-01T10:00:00"
+	}
 	if err := taskfiles.Write(closed, tasks); err != nil {
 		t.Fatal(err)
 	}
 	wk.TaskFiles.ArchiveOldClosed(wk.TaskFiles.EveryOwner(), "Write the task files in Zonewiki's format", "Archive closed tasks")
 	archive := wk.TaskFiles.PathIn("", "shop", "closed-2001-05.json")
-	start := func() (found, parsed bool) {
+	want := map[string]string{}
+	start := func() (same, parsed bool) {
 		wk.TaskDocs.Mu.Lock()
 		wk.TaskDocs.Done, wk.TaskDocs.Docs, wk.TaskDocs.Files = false, nil, nil
 		wk.TaskDocs.Mu.Unlock()
 		taskfiles.ForgetParsed()
+		got := map[string]string{}
 		for _, d := range wk.TaskSearchDocs() {
-			found = found || d.TaskID() == old.ID && d.Task.Title == "Old errand"
+			if slices.Contains(ids, d.TaskID()) {
+				got[d.TaskID()] = fmt.Sprintf("%s|%x|%s|%s", d.Task.Title, d.Key, d.Task.List, d.Task.ClosedAt)
+			}
 		}
-		return found, taskfiles.KeepsParsed(archive)
+		if len(want) == 0 {
+			maps.Copy(want, got)
+		}
+		return len(got) == len(ids) && maps.Equal(got, want), taskfiles.KeepsParsed(archive)
 	}
 	start()
 	whole, err := os.ReadFile(wk.ArchiveDocsPath(archive))
-	if err != nil || len(whole) < 2 {
+	if err != nil || len(whole) < 64 {
 		t.Fatalf("no saved docs of the archive: %v", err)
 	}
-	for name, cut := range map[string][]byte{"empty": nil, "cut short": whole[:len(whole)/2]} {
+	zeros := func(from, to int) []byte {
+		b := slices.Clone(whole)
+		clear(b[from:to])
+		return b
+	}
+	n := len(whole)
+	damaged := map[string][]byte{"empty": nil, "cut short": whole[:n/2]}
+	for _, at := range []int{n / 3, n / 2, 2 * n / 3, n - 40, n - 16, n - 4} {
+		damaged[fmt.Sprintf("zeros at %d of %d", at, n)] = zeros(at, at+4)
+	}
+	damaged["zeros from the middle on"] = zeros(n/2, n)
+	for name, cut := range damaged {
 		if err := os.WriteFile(wk.ArchiveDocsPath(archive), cut, 0o600); err != nil {
 			t.Fatal(err)
 		}
-		if found, parsed := start(); !found || !parsed {
-			t.Errorf("%s: a start found the archived task %v, read the archive %v", name, found, parsed)
+		if same, parsed := start(); !same || !parsed {
+			t.Errorf("%s: a start found the archived tasks as they are %v, read the archive %v", name, same, parsed)
 		}
-		if found, parsed := start(); !found || parsed {
-			t.Errorf("%s, the start after: found %v, read the archive %v", name, found, parsed)
+		if same, parsed := start(); !same || parsed {
+			t.Errorf("%s, the start after: as they are %v, read the archive %v", name, same, parsed)
 		}
 	}
 }

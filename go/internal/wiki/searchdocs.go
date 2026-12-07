@@ -18,6 +18,7 @@ import (
 	"encoding/gob"
 	"encoding/hex"
 	"fmt"
+	"hash/crc32"
 	"maps"
 	"math"
 	"os"
@@ -787,10 +788,14 @@ func newTaskDoc(rec *Task, info *taskDocInfo, key textsearch.DocKey) *SearchDoc 
 // with these a start, and a change elsewhere, don't read them. Whose the
 // tasks are is never taken from here: it is the folder the archive is in.
 // Written by encoding/gob: small, and read without the work a file of
-// JSON as large as the archives would be.
+// JSON as large as the archives would be. Docs is the gob of the
+// []savedTaskDoc, Sum its CRC-32: the file is written without a sync, and
+// a crash can leave it of its full length with zeros where its text was,
+// which gob may read without an error.
 type savedTaskDocs struct {
 	Version, Path, Stamp string
-	Docs                 []savedTaskDoc
+	Sum                  uint32
+	Docs                 []byte
 }
 
 type savedTaskDoc struct {
@@ -801,7 +806,7 @@ type savedTaskDoc struct {
 
 // savedTaskDocsVersion: what the saved docs were made by: the keys' version
 // and this file's format.
-const savedTaskDocsVersion = indexKeyVersion + "/2"
+const savedTaskDocsVersion = indexKeyVersion + "/3"
 
 // ArchiveDocsPath: the file the docs of the task archive at path are saved
 // in, .zone/index/tasks/<hash of its path>.gob; "" for a path outside the
@@ -828,13 +833,15 @@ func (wk *Wiki) archiveDocs(path string, owner Owner, stamp string) ([]*SearchDo
 	}
 	defer f.Close()
 	var saved savedTaskDocs
+	var list []savedTaskDoc
 	rel, _ := wk.WikiRel(path)
-	if gob.NewDecoder(bufio.NewReader(f)).Decode(&saved) != nil || saved.Version != savedTaskDocsVersion || saved.Path != rel || saved.Stamp != stamp {
+	if gob.NewDecoder(bufio.NewReader(f)).Decode(&saved) != nil || saved.Version != savedTaskDocsVersion || saved.Path != rel || saved.Stamp != stamp ||
+		crc32.ChecksumIEEE(saved.Docs) != saved.Sum || gob.NewDecoder(bytes.NewReader(saved.Docs)).Decode(&list) != nil {
 		return nil, false
 	}
-	docs := make([]*SearchDoc, len(saved.Docs))
-	for i := range saved.Docs {
-		d := &saved.Docs[i]
+	docs := make([]*SearchDoc, len(list))
+	for i := range list {
+		d := &list[i]
 		if d.Task.ID == "" {
 			return nil, false
 		}
@@ -851,14 +858,18 @@ func (wk *Wiki) SaveArchiveDocs(path, stamp string, docs []*SearchDoc) {
 	if file == "" || !wk.WriteIndexFiles {
 		return
 	}
-	saved := savedTaskDocs{Version: savedTaskDocsVersion, Stamp: stamp, Docs: make([]savedTaskDoc, len(docs))}
-	saved.Path, _ = wk.WikiRel(path)
+	list := make([]savedTaskDoc, len(docs))
 	for i, d := range docs {
 		rec := *d.Task
 		rec.Owner = taskmodel.SharedOwner // not kept: the folder says whose
-		saved.Docs[i] = savedTaskDoc{Task: rec, Key: d.Key, Edited: d.Tk.edited, Sem: d.Tk.sem}
+		list[i] = savedTaskDoc{Task: rec, Key: d.Key, Edited: d.Tk.edited, Sem: d.Tk.sem}
 	}
-	var b bytes.Buffer
+	var enc, b bytes.Buffer
+	if gob.NewEncoder(&enc).Encode(list) != nil {
+		return
+	}
+	saved := savedTaskDocs{Version: savedTaskDocsVersion, Stamp: stamp, Sum: crc32.ChecksumIEEE(enc.Bytes()), Docs: enc.Bytes()}
+	saved.Path, _ = wk.WikiRel(path)
 	if gob.NewEncoder(&b).Encode(saved) != nil {
 		return
 	}
