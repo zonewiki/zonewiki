@@ -87,7 +87,7 @@ func (sv *Server) folderPage(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	crumbs := sv.folderCrumbs(rq, folder)
-	if len(crumbs) == 0 {
+	if len(crumbs) == 0 { // the top, for one outside the main space who finds a page there
 		crumbs = []wiki.Crumb{{Label: sv.wk.MainLabel(rq.User)}}
 	}
 	crumbs[len(crumbs)-1].Href = ""
@@ -96,26 +96,29 @@ func (sv *Server) folderPage(w http.ResponseWriter, r *http.Request) {
 	sv.page(w, rq, http.StatusOK, "folder.html", title, shell{}, v)
 }
 
-// folderCrumbs: the crumbs of the folder dir ("" the wiki's top: none)
+// folderCrumbs: the crumbs of the folder dir ("" or "." the wiki's top)
 // and of the folders it is in, each leading to its folder view. In a
 // private or a space's folder the place's crumb (PlaceCrumb) comes first,
 // for the names of the place's folder, so such a folder is never taken
-// for one of the wiki's.
+// for one of the wiki's; in the main space, for who is in it, its top
+// (MainLabel, as the top's own view is named), so a page at the top has
+// a way to a folder view too.
 func (sv *Server) folderCrumbs(rq *wiki.Req, dir string) []wiki.Crumb {
-	if dir == "" || dir == "." {
-		return nil
+	if dir == "." {
+		dir = ""
 	}
-	parts := strings.Split(dir, "/")
 	var crumbs []wiki.Crumb
 	first := 0
-	if rq != nil {
-		if p := sv.wk.PlaceOf(dir + "/x"); p.Folder() != "" {
-			if c, ok := sv.wk.PlaceCrumb(p, rq.Who()); ok {
-				c.Href = folderURL(p.Folder())
-				crumbs, first = append(crumbs, c), strings.Count(p.Folder(), "/")+1 // the place's folder's names
-			}
-		}
+	if p := sv.wk.PlaceOf(path.Join(dir, "x")); p.Shared() && p.Sees(sv.wk, rq.Who()) {
+		crumbs = append(crumbs, wiki.Crumb{Label: sv.wk.MainLabel(rq.User), Href: folderURL("")})
+	} else if c, ok := sv.wk.PlaceCrumb(p, rq.Who()); ok && p.Folder() != "" {
+		c.Href = folderURL(p.Folder())
+		crumbs, first = append(crumbs, c), strings.Count(p.Folder(), "/")+1 // the place's folder's names
 	}
+	if dir == "" {
+		return crumbs
+	}
+	parts := strings.Split(dir, "/")
 	for i := first; i < len(parts); i++ {
 		crumbs = append(crumbs, wiki.Crumb{Label: mdtext.TitleWords(strings.ReplaceAll(parts[i], "-", " ")),
 			Href: folderURL(strings.Join(parts[:i+1], "/"))})

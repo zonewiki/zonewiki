@@ -8,6 +8,7 @@ import os
 import re
 import time
 
+from tests import settings
 from tests import test_group_pages as G
 from tests.conftest import HOST, write_page
 
@@ -69,6 +70,28 @@ def test_the_breadcrumb_leads_to_the_folders(client, wiki_dir):
     assert '<a href="/folder/recipes">Recipes</a>' in body and '<a href="/folder/recipes/cakes/tarts">Tarts</a>' in body
     view = client.get("/folder/recipes/cakes/tarts", headers=HOST).get_data(as_text=True)
     assert '<a href="/folder/recipes/cakes">Cakes</a>' in view and "<h1>Tarts</h1>" in view
+
+
+def test_a_page_of_the_main_space_leads_to_its_top(client, git_wiki_dir, monkeypatch):
+    """A page of the main space names the main space first, a link to the
+    top's folder view, as the view names itself: for a member, a viewer and
+    a visitor of a public wiki, at the top and in a folder; a space's page
+    names its space instead."""
+    wiki = G.make_wiki(git_wiki_dir, monkeypatch)
+    write_page(wiki, "recipes/bread", "# Bread\n")
+    top = '<a href="/folder/">The main space</a>'
+    for who in ("alice", "vera", None):
+        if who:
+            G.sign_in(client, who)
+        else:
+            client.post("/logout", headers=HOST)
+            monkeypatch.setattr(settings, "ENV", {"ZONE_PUBLIC": "view"})
+        assert G.crumbs(client.get("/page/plans", headers=HOST).get_data(as_text=True)).startswith("› The main space › Plans"), who
+        assert top in client.get("/page/recipes/bread", headers=HOST).get_data(as_text=True), who
+        assert "<h1>The main space</h1>" in client.get("/folder/", headers=HOST).get_data(as_text=True), who
+    G.sign_in(client, "alice")
+    diary = client.get(f"/page/{G.DIARY}", headers=HOST).get_data(as_text=True)
+    assert G.crumbs(diary).startswith("› 👥 dev › Diary") and 'href="/folder/"' not in diary
 
 
 def test_new_page_here_makes_it_in_the_folder(client, wiki_dir):

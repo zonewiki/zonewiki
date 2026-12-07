@@ -493,7 +493,8 @@ func (sv *Server) breadcrumb(rq *wiki.Req, crumbs []wiki.Crumb, key string, hasK
 // A page in a private or a group's folder names its place, not its path:
 // "🔒 Private › Diary" and "👥 dev › Roadmap", the first crumb leading to
 // the place's folder view, so such a folder is never taken for one of the
-// wiki's. A folder its asker finds nothing in is a plain word, as its view
+// wiki's; a page of the main space names its top first (folderCrumbs), for
+// who is in it. A folder its asker finds nothing in is a plain word, as its view
 // would answer 404: for a page they find, none (it is in each); for one
 // they read but don't find (HiddenPage: the wiki's guide's pulls, outside
 // the main space), one not made yet or deleted, those below the deepest
@@ -503,7 +504,9 @@ func (sv *Server) buildBreadcrumb(rq *wiki.Req, slug, title string, right templa
 	crumbs := sv.folderCrumbs(rq, dir)
 	if len(crumbs) > 0 && (!wiki.Exists(sv.wk.SafePath(slug)) || sv.wk.HiddenPage(rq, slug)) {
 		found := map[string]bool{}
-		for f, ok := sv.wk.FoundFolder(rq, dir); ok && f != "."; f = path.Dir(f) {
+		f, ok := sv.wk.FoundFolder(rq, dir)
+		found[folderURL("")] = ok // a folder of the main space found: the top lists it
+		for ; ok && f != "."; f = path.Dir(f) {
 			found[folderURL(f)] = true
 		}
 		for i := range crumbs {

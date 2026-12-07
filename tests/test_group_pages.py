@@ -790,7 +790,8 @@ def crumbs(html):
 def test_the_place_is_named_not_the_path(client, wiki):
     """The mark beside the title, the breadcrumb, the page list, a search
     result and the switcher say whose a page is: a group's (👥 and the
-    group), yours alone (🔒), or the wiki's (nothing)."""
+    group), yours alone (🔒), or the wiki's (no mark; the breadcrumb names
+    the main space)."""
     (wiki / layout.own("alice", "notes")).mkdir(parents=True)
     (wiki / layout.own("alice", "notes/own.md")).write_text(f"# Own\n\n{QUERY}\n")
     sign_in(client, "alice")
@@ -804,7 +805,7 @@ def test_the_place_is_named_not_the_path(client, wiki):
     assert crumbs(body).startswith("› 🔒 Private › Notes › Own") and '<a href="/folder/spaces/~/alice">🔒 Private</a>' in body
     assert "group-mark" not in body and f'title="{say.PRIVATE_PAGE}"' in body
     plans = client.get("/page/plans", headers=HOST).get_data(as_text=True)
-    assert crumbs(plans).startswith("› Plans") and "group-mark" not in plans
+    assert crumbs(plans).startswith("› The main space › Plans") and "group-mark" not in plans
     listed = {p["slug"]: (p.get("private"), p.get("group"), p.get("space")) for p in client.get("/api/pages-list", headers=HOST).get_json()}
     assert listed[DIARY] == (False, "dev", "dev") and listed[layout.own("alice", "notes/own")] == (True, "", "") and listed["plans"] == (False, "", "")
     results = client.get("/search", query_string={"q": QUERY}, headers=HOST).get_data(as_text=True)
