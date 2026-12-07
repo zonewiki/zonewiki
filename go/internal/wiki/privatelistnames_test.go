@@ -87,7 +87,7 @@ func TestOnlyMeKeepsWhatAFoldersPlainListNamesShow(t *testing.T) {
 	if r := wk.RunGit("log", "-1", "--format=%an"); strings.TrimSpace(r.Stdout) != "alice" {
 		t.Errorf("committed by %q", r.Stdout)
 	}
-	if err := wk.RemovePrivateSpaceOp(alice, "journal", wk.PrivateSpaceRemoveYes(alice, "journal")); err != nil {
+	if err := wk.RemovePrivateSpaceOp(alice, "journal", removeYes(wk, alice, "journal")); err != nil {
 		t.Fatal(err)
 	}
 	head := wk.RunGit("rev-parse", "HEAD").Stdout
@@ -114,7 +114,7 @@ func TestOnlyMeLeavesTheFoldersOwnListsAndWritesNothingWithoutPages(t *testing.T
 	mustList(t, wk, "alice", "todo", true)
 	writeSpace(t, wk, "~alice/journal", "title = Journal\n")
 	journalList(t, wk, "todo")
-	if err := wk.RemovePrivateSpaceOp(alice, "journal", wk.PrivateSpaceRemoveYes(alice, "journal")); err != nil {
+	if err := wk.RemovePrivateSpaceOp(alice, "journal", removeYes(wk, alice, "journal")); err != nil {
 		t.Fatal(err)
 	}
 	head := wk.RunGit("rev-parse", "HEAD").Stdout
