@@ -122,9 +122,9 @@ export TZ="${TZ:-UTC}"
 # -- COMMAND…, the options going to the engine. The repo is bind-mounted, or
 # with ZONE_COPY_REPO=1 (CI) copied in: there the engine is the host's while
 # the checkout lives in the job container, so a mount would name a host path.
-# Copied, nothing the command writes comes back; --rm has the engine remove
-# the container and its anonymous volumes (the bench's -v /bench) when it
-# ends, the trap one that never started.
+# Copied, nothing the command writes comes back; the trap removes the
+# container with its anonymous volumes (the bench's -v /bench) on every exit.
+# No --rm there: podman's removes the container but leaves its volumes.
 # A cancelled CI job kills this script, not the container: the runner knows
 # only its job container, and the tests went on beside the next run, which
 # then took three times as long and failed where a test waits for the
@@ -150,7 +150,7 @@ in_image() {
       fi
       opts+=(--label "zonewiki-ci-run=$repo$GITHUB_RUN_ID")
     fi
-    c=$($ENGINE create --rm "${opts[@]}" -w /repo "$image" "$@")
+    c=$($ENGINE create "${opts[@]}" -w /repo "$image" "$@")
     trap "$ENGINE rm -f -v $c >/dev/null" EXIT
     $ENGINE cp ./. "$c:/repo"
     $ENGINE start -a "$c"

@@ -185,15 +185,17 @@ def test_hook_scans_a_commit_in_a_worktree(worktree, commit_args):
     assert r.returncode != 0 and "commit refused" in r.stderr
 
 
-def test_copy_mode_creates_a_self_removing_container(sandbox):
+def test_copy_mode_removes_its_container_and_volumes(sandbox):
     repo, env, log = sandbox
     env["ZONE_COPY_REPO"] = "1"
     r = subprocess.run(["./run.sh", "leaks"], cwd=repo, env=env,
                        capture_output=True, text=True)
     assert r.returncode == 0, r.stderr
     (create,) = _engine_calls(log, "create")
-    assert create.startswith("create --rm ")
+    # No --rm: podman's would leave the anonymous volumes; the trap removes both.
+    assert create.startswith("create ") and "--rm" not in create
     assert _engine_calls(log, "start") == ["start -a fake-container"]
+    assert _engine_calls(log, "rm") == ["rm -f -v fake-container"]
 
 
 def test_a_ci_run_removes_what_a_cancelled_run_left(sandbox):

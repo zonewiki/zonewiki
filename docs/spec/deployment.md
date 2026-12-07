@@ -472,7 +472,7 @@ Without the variable the image job is skipped, so forks just test.
 `run.sh` builds each image quietly (the build's output, which podman's `-q` doesn't hide for `RUN` steps, goes to a log shown only when the build fails;
 a first build, with no image of that tag yet, prints one line saying so)
 and runs it by ID, so parallel jobs on one engine can't swap a shared tag.
-With `ZONE_COPY_REPO=1` (set by CI) it copies the repo into the container (`create --rm`, `cp`, `start -a`; a cancelled run's container goes on and is removed by the next run: One run at a time, above) instead of bind-mounting it,
+With `ZONE_COPY_REPO=1` (set by CI) it copies the repo into the container (`create`, `cp`, `start -a`, then `rm -f -v` with its anonymous volumes; a cancelled run's container goes on and is removed by the next run: One run at a time, above) instead of bind-mounting it,
 since the checkout lives in the job container while the engine is the host's;
 nothing the command writes comes back.
 
