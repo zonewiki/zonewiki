@@ -376,6 +376,43 @@ def test_the_phones_private_tab_opens_the_menu(new_page, wiki, monkeypatch):
     phone.wait_for_url(re.compile(r"/(page|edit)/spaces/~/alice/journal/index$"))     # its home, to make where it isn't yet
 
 
+def test_a_list_is_made_in_a_private_space_by_new_list(page, wiki, monkeypatch):
+    """New list… on the Tasks page offers alice's private spaces as
+    "🔒 Journal: only you"; the list made there is pinned as
+    "Journal / todo" with the lock, a second of its name is refused there
+    (not checked against her own lists), and on its view the List field
+    names it so and New list… in it starts on the journal."""
+    with_private_spaces(wiki)
+    monkeypatch.setattr(settings, "USERS", {"alice": ("pw", "t1")})
+    page.request.post("/login", form={"username": "alice", "password": "pw"})
+    page.goto("/tasks")
+    page.locator(".page-header .page-menu-btn").click()
+    page.locator("#list-new-btn").click()
+    space = page.locator("#list-new-for")
+    expect(space.locator("option[value='private:journal']")).to_have_text("🔒 Journal: only you")
+    expect(space.locator("option[value='private:papers']")).to_have_text("🔒 Papers: only you")
+    space.select_option("private:journal")
+    page.locator("#list-new-input").fill("todo")
+    page.locator("#list-new-submit").click()
+    page.wait_for_url("**/tasks?list=private/journal/todo")
+    pill = page.locator('.tasks-place[data-place="list:private/journal/todo"]')
+    expect(pill.locator(".tasks-place-label")).to_have_text("Journal / todo")
+    expect(pill.locator(".tasks-place-lock")).to_have_count(1)
+    page.locator(".page-header .page-menu-btn").click()
+    page.locator("#list-new-btn").click()
+    expect(space).to_have_value("private:journal")          # the view's space
+    page.locator("#list-new-input").fill("Todo")
+    page.locator("#list-new-submit").click()
+    expect(page.locator("#list-new-dialog")).to_contain_text("There is a list #todo already")
+    expect(space).to_have_value("private:journal")
+    page.goto("/tasks?list=private/journal/todo&view=open")
+    page.locator("#task-add-btn").click()
+    modal = page.locator("#task-edit-modal")
+    expect(modal.locator("#task-edit-list option:checked")).to_have_text("Journal / todo")
+    modal.locator("#task-edit-list").select_option(label="New list…")
+    expect(page.locator("#task-new-list-for")).to_have_value("private:journal")
+
+
 # ── Make shared ──────────────────────────────────────────────────────────────
 
 def test_make_shared_from_the_page_menu(alice, wiki):

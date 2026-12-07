@@ -418,7 +418,8 @@ const LIMIT = parseInt(appEl?.dataset.initLimit, 10) || null;
 // its view has a list: with users (data-inbox-private) its maker's own. The
 // lists come as refs, their addresses with their spaces (listAddress in
 // tasks-core.js: the main space's by name, private/<name> the user's own,
-// <space>/<name> a space's), as a task's `list` names its list; data-lists
+// private/<space>/<name> a private space's of theirs, <space>/<name> a
+// space's), as a task's `list` names its list; data-lists
 // has those the user sees, with which are private (theirs alone, and so
 // are the tasks in them). A plain name in an embed's filter is the list of
 // its page's space (data-list-home).
@@ -555,8 +556,9 @@ function assignableIn(ref) {
   const all = listMembers(ref) || people.users || new Set();
   return new Set([...all].filter(name => TasksCore.writesIn(ref, name, people)));
 }
-// A list's name: its address without its space (a name holds no slash).
-function listName(ref) { return String(ref).replace(/^[^/]*\//, ''); }
+// A list's name: its address without its space (TasksCore.listParts: a
+// private space's list private/<space>/<name> too).
+function listName(ref) { return TasksCore.listParts(ref).name; }
 // A list as a person reads it (its chip, the List field, the dialogs, the
 // notices): its name, and for every list but the main space's its space's
 // title before it ("Recipes / todo", one's own "Private / todo"), so two

@@ -5,7 +5,7 @@
 // comes in app (its state in app.st).
 import TasksCore from '../tasks-core.js';
 import { putTask } from './util.js';
-import { askedWrite, attachTagAc, esc, formatDate, listForField, noSpacesInTags, noticeFromResponse, people, showNotice, startsAfterDeadline, tagWordOf, todayStr } from './taskutil.js';
+import { askedWrite, attachTagAc, esc, formatDate, listForField, noSpacesInTags, noticeFromResponse, people, privateFor, showNotice, startsAfterDeadline, tagWordOf, todayStr } from './taskutil.js';
 
 const { tagCounts, selectionTags, bulkTagChange, rankTags } = TasksCore;
 // Past this many people the Assign… dialog has a field to find one.
@@ -242,7 +242,7 @@ function openBulkListModal(ids, { giveTo = '', also = [] } = {}) {
   // it is for); a private task that goes to a list others see is shared,
   // which the line under it says.
   const syncNote = () => {
-    const sharing = anyPrivate && forField?.value() !== 'private';
+    const sharing = anyPrivate && !privateFor(forField?.value());
     note.hidden = !sharing;
     const n = chosen.filter(t => t.private).length;
     note.textContent = !sharing ? '' : n === count

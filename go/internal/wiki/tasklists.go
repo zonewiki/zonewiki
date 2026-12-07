@@ -956,6 +956,20 @@ func NewListPlace(owner Owner) (private bool, group string) {
 	return owner.Personal(), group
 }
 
+// NewListPrivateSpaces: user's private spaces besides the personal one
+// where they may make a list (New list…'s For), each its name and its
+// label (MarkLabel), asked as CreateListOp asks (newListOwner: their own,
+// their connection given Private, its file there and read; MayPutAt).
+func (wk *Wiki) NewListPrivateSpaces(user Asker) []Choice {
+	var out []Choice
+	for _, sp := range wk.PrivateSpaces(user) {
+		if owner, err := wk.newListOwner(user, true, sp.Name); err == nil && wk.MayPutAt(user, owner) == nil {
+			out = append(out, Choice{sp.Name, wk.MarkLabel(wk.OwnerPlace(owner), user)})
+		}
+	}
+	return out
+}
+
 // CreateListOp makes a list called name, shared or (private) user's own,
 // or (private and group) one of their private spaces' (newListOwner);
 // returns its address (ListRef). A name of a list they see is refused. pin:

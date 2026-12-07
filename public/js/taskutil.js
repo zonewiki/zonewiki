@@ -396,19 +396,22 @@ export function dragChip(item) {
   return chip;
 }
 
+// A For of New list… that keeps the list the user's alone: their own
+// ("private") or one of their private spaces ("private:<space>").
+export const privateFor = v => v === 'private' || String(v ?? '').startsWith('private:');
 // New list…'s For (with users): the spaces the user may make a list in,
 // the task app's data-list-places ([{for, label}]: newListPlaces in
 // go/internal/web/routes.go, each asked of its place), as a select that
 // starts on `preset` (Discuss…: the page's space; a private task's: the
 // user's own), else on the space of
-// the view (data-list-for), else the main space; "private" is off for a
-// shared task, which stays shared. null where there is nothing to choose
+// the view (data-list-for), else the main space; their own and their
+// private spaces (privateFor) are off for a shared task, which stays shared. null where there is nothing to choose
 // (no users: a list is the main space's).
 export function listForField(appEl, id, { preset = null, shared = false } = {}) {
   let places = [];
   try { places = JSON.parse(appEl?.dataset.listPlaces || '[]'); } catch (_) {}
   if (!places.length) return null;
-  const takes = v => places.some(p => p.for === v && !(shared && v === 'private'));
+  const takes = v => places.some(p => p.for === v && !(shared && privateFor(v)));
   const label = document.createElement('label');
   label.className = 'list-for-field';
   label.htmlFor = id;
@@ -418,7 +421,7 @@ export function listForField(appEl, id, { preset = null, shared = false } = {}) 
   sel.title = 'Who sees the list and its tasks: the space it is kept in, as for a page';
   for (const p of places) {
     const o = new Option(p.label, p.for);
-    if (p.for === 'private' && shared) { o.disabled = true; o.title = 'A shared task stays shared'; }
+    if (privateFor(p.for) && shared) { o.disabled = true; o.title = 'A shared task stays shared'; }
     sel.append(o);
   }
   sel.value = [preset, appEl.dataset.listFor, ''].find(v => v != null && takes(v))

@@ -262,11 +262,24 @@ function assigneeGone(t, people) {
   return !people.users.has(a) || !!members && !members.includes(a) || !writesIn(t.list || '', a, people);
 }
 
+// The list address ref taken apart (ParseListAddress in
+// go/internal/wiki/taskaddress.go): { space, name }, space '' for a plain
+// name. A list's name holds no slash, so the first one parts them, but for
+// private/<space>/<name>, one of the user's private spaces' lists: strictly
+// three parts, never a cut at the last slash (dev/x/todo is the space dev's
+// "x/todo", which no list is called).
+function listParts(ref) {
+  const r = String(ref ?? '');
+  const parts = r.split('/');
+  if (parts.length === 3 && parts[0] === 'private' && parts[1] && parts[2]) return { space: `private/${parts[1]}`, name: parts[2] };
+  const at = r.indexOf('/');
+  return at < 0 ? { space: '', name: r } : { space: r.slice(0, at), name: r.slice(at + 1) };
+}
+
 // The user name writes in the space of the list ref (people.writers, which
 // names only the spaces where some read alone): who its tasks are given to.
 function writesIn(ref, name, people) {
-  const at = String(ref).indexOf('/');
-  const w = people?.writers?.[at > 0 ? ref.slice(0, at) : 'main'];
+  const w = people?.writers?.[listParts(ref).space || 'main'];
   return !w || !!w.readers !== w.names.includes(name);
 }
 
@@ -867,7 +880,7 @@ function dropQuickWord(input, today, people, field, value) {
 const TasksCore = {
   dateToStr, addDays, isOverdue, isFocus, isCarried, byOpenOrder, spaceOf, openOrder, byDeadline, byCreated, SORTS, placeInOrder, tagMatchScore, tagCounts, selectionTags, bulkTagChange,
   rankTags, sanitizeTagInput,
-  parseFilter, matchesFilter, filterActive, listAddress, listWordAt, filterAddresses, assigneeIs, assigneeGone, writesIn, inMine, newsFor, newsAll, newsText, givenToMe, orderMoves, tasksInView, tagParamToQuery, importanceWord,
+  parseFilter, matchesFilter, filterActive, listAddress, listParts, listWordAt, filterAddresses, assigneeIs, assigneeGone, writesIn, inMine, newsFor, newsAll, newsText, givenToMe, orderMoves, tasksInView, tagParamToQuery, importanceWord,
   bucketKey, fullDayLabel, boardBuckets, personBuckets, listBuckets, parseQuickAdd, dropQuickWord, parseDateWord,
   dateSettings, localeDate, shortDate, longDayLabel, weekStart, weekdayNames, monthTitle,
 };

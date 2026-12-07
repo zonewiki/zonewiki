@@ -2,6 +2,7 @@ package web
 
 import (
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"slices"
 	"strings"
@@ -242,5 +243,49 @@ func TestANewListsForNamesAPrivateSpace(t *testing.T) {
 	}
 	if !strings.Contains(b.String(), `<input type="hidden" name="for" value="private:journal">`) || strings.Contains(b.String(), `name="private"`) {
 		t.Errorf("the button posts: %s", b.String())
+	}
+}
+
+// A private space's list on the Tasks page: its pin reads "Journal / todo"
+// with the lock (TaskPlace's Private), New list… offers the space to its
+// user alone ("🔒 Journal: only you", private:journal), and comes back
+// from a refusal there with the refusal of that space's lists: the name
+// taken in the journal, never a check against the personal space's.
+func TestAPrivateSpacesListOnTheTasksPage(t *testing.T) {
+	wk := wikitest.New(t, nil)
+	wikitest.WithUsers(t, wk, "alice", "bob")
+	alice := wiki.AsUser("alice")
+	if _, err := wk.MakePrivateSpaceOp(alice, "journal", "Journal"); err != nil {
+		t.Fatal(err)
+	}
+	ref, err := wk.CreateListOp(alice, "todo", true, true, "journal", "")
+	if err != nil || ref != "private/journal/todo" {
+		t.Fatalf("made %q: %v", ref, err)
+	}
+	sv := web(wk)
+	rq := sv.newReq(withUser(httptest.NewRequest("GET", "/tasks", nil), "alice"))
+	i := slices.IndexFunc(sv.taskPlaces(rq), func(p TaskPlace) bool { return p.Key == "list:"+ref })
+	if i < 0 {
+		t.Fatalf("no pin of %s in %+v", ref, sv.taskPlaces(rq))
+	}
+	if p := sv.taskPlaces(rq)[i]; p.Label != "Journal / todo" || !p.Private || !p.Pinned || p.Group != "" {
+		t.Errorf("its pin: %+v", p)
+	}
+	want := listPlace{"private:journal", "🔒 Journal: only you"}
+	if places := sv.newListPlaces(alice); !slices.Contains(places, want) {
+		t.Errorf("alice's For: %+v", places)
+	}
+	for _, who := range []asker.Asker{wiki.AsUser("bob"), {Name: "alice", NoPrivate: true}} {
+		if places := sv.newListPlaces(who); slices.ContainsFunc(places, func(p listPlace) bool { return strings.HasPrefix(p.For, privateFor) }) {
+			t.Errorf("%+v is offered %+v", who, places)
+		}
+	}
+	if l := wk.TaskLists(alice)[ref]; listFor(l) != "private:journal" || homeFor("private/journal") != "private:journal" {
+		t.Errorf("the For of its list and of its pages: %q %q", listFor(l), homeFor("private/journal"))
+	}
+	v := &tasksPageView{Users: true, NewListName: "Todo", NewListPlaces: sv.newListPlaces(alice)}
+	sv.newListDialog(rq, url.Values{"newlist_for": {"private:journal"}, "newlist_name": {"Todo"}}, v, nil)
+	if v.NewListFor != "private:journal" || v.NewListError != "There is a list #todo already" {
+		t.Errorf("back from a refusal: For %q, %q", v.NewListFor, v.NewListError)
 	}
 }

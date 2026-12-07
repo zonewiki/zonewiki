@@ -1004,3 +1004,38 @@ class TestFocusCases:
         got = run_core(f"{json.dumps(self.CASES)}.map(c => [TasksCore.isFocus(c.task, c.today), TasksCore.isOverdue(c.task, c.today)])")
         wrong = [(c["name"], g) for c, g in zip(self.CASES, got) if g != [c["focus"], c["overdue"]]]
         assert not wrong and len(got) >= 10
+
+
+class TestPrivateSpaceAddresses:
+    """A private space's list private/<space>/<name> (ParseListAddress): its
+    space is cut at the second slash, strictly three parts; every other
+    address at the first, never at the last."""
+
+    def test_the_parts_of_an_address(self):
+        cases = {
+            "private/journal/todo": {"space": "private/journal", "name": "todo"},
+            "private/jour.nal-ü/to.do+1": {"space": "private/jour.nal-ü", "name": "to.do+1"},
+            "private/todo": {"space": "private", "name": "todo"},
+            "todo": {"space": "", "name": "todo"},
+            "dev/x/todo": {"space": "dev", "name": "x/todo"},          # no last-slash cut
+            "private/a/b/c": {"space": "private", "name": "a/b/c"},     # four parts: no private space's
+            "private//todo": {"space": "private", "name": "/todo"},
+            "private/journal/": {"space": "private", "name": "journal/"},
+        }
+        got = run_core(f"{json.dumps(list(cases))}.map(r => TasksCore.listParts(r))")
+        assert dict(zip(cases, got)) == cases
+
+    def test_a_plain_name_on_a_private_spaces_page(self):
+        got = run_core("[['todo', 'private/journal'], ['/todo', 'private/journal'], ['main/todo', 'private/journal'],"
+                       " ['Private/Journal/To.Do', ''], ['private/todo', 'private/journal']]"
+                       ".map(([r, h]) => TasksCore.listAddress(r, h))")
+        assert got == ["private/journal/todo", "private/journal/todo", "todo", "private/journal/to.do", "private/todo"]
+        task = "{title: 'x', list: 'private/journal/todo'}"
+        assert run_core(f"[TasksCore.matchesFilter({task}, TasksCore.parseFilter('list:todo', null, 'private/journal')),"
+                        f" TasksCore.matchesFilter({task}, TasksCore.parseFilter('list:todo')),"
+                        f" TasksCore.matchesFilter({task}, TasksCore.parseFilter('list:private/journal/todo'))]") == [True, False, True]
+
+    def test_who_writes_is_asked_of_the_private_space(self):
+        people = "{writers: {'private/journal': {names: ['alice']}, private: {names: ['bob']}}}"
+        assert run_core(f"['alice', 'bob'].map(n => TasksCore.writesIn('private/journal/todo', n, {people}))") == [True, False]
+        assert run_core(f"['alice', 'bob'].map(n => TasksCore.writesIn('private/todo', n, {people}))") == [False, True]

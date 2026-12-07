@@ -1288,7 +1288,9 @@ func (sv *Server) taskSwitcher(rq *wiki.Req, place string) (*TasksMore, []TaskPl
 // else the main space).
 // Back from a refusal, with the name and the place alone, what they are
 // refused for is said again here, of a place its select offers (and then
-// has chosen); a link may open it on a space (?newlist_for=@dev).
+// has chosen), read as CreateListOp takes it (newListPlace: private:<space>
+// one of the user's private spaces, never the main space); a link may open
+// it on a space (?newlist_for=@dev).
 func (sv *Server) newListDialog(rq *wiki.Req, q url.Values, v *tasksPageView, list *wiki.ListInfo) {
 	view := ""
 	if list != nil {
@@ -1303,7 +1305,7 @@ func (sv *Server) newListDialog(rq *wiki.Req, q url.Values, v *tasksPageView, li
 		} else {
 			v.NewListFor = place
 			if q.Has("newlist_name") {
-				private, group := placeField(place)
+				private, group, _ := newListPlace(place)
 				v.NewListError, _ = listAsk(sv.wk.CheckNewList(rq.Who(), v.NewListName, private, group), "")
 			}
 		}
@@ -1515,6 +1517,18 @@ func (sv *Server) newListPlaces(user asker.Asker) []listPlace {
 	if sv.wk.PrivateFolder(user) != "" && !sv.wk.LacksPrivate(user) && sv.wk.MayPutAt(user, sv.wk.InboxOwner(user)) == nil {
 		out = append(out, listPlace{"private", "Only you"})
 	}
+	return append(out, sv.privateListPlaces(user)...)
+}
+
+// privateListPlaces: user's private spaces besides the personal one where
+// they may make a list (NewListPrivateSpaces), as New list…'s For names
+// them (private:<space>) and says them, as the Private menu does
+// ("🔒 Journal: only you").
+func (sv *Server) privateListPlaces(user asker.Asker) []listPlace {
+	var out []listPlace
+	for _, sp := range sv.wk.NewListPrivateSpaces(user) {
+		out = append(out, listPlace{privateFor + sp.Value, "🔒 " + sp.Label + ": only you"})
+	}
 	return out
 }
 
@@ -1539,8 +1553,12 @@ func newListOffers(places []listPlace, place string) bool {
 	return slices.ContainsFunc(places, func(p listPlace) bool { return p.For == place })
 }
 
-// listFor: the For of the space the list l is in.
+// listFor: the For of the space the list l is in (private:<space> for a
+// private space's).
 func listFor(l wiki.ListInfo) string {
+	if private, space := wiki.NewListPlace(l.Owner); private && space != "" {
+		return privateFor + space
+	}
 	if l.Private() {
 		return "private"
 	}
@@ -1551,14 +1569,17 @@ func listFor(l wiki.ListInfo) string {
 }
 
 // homeFor: the For of the space home names as an address does (ListSpace:
-// main, private, a space's name; "" where there is no page: the main
-// space).
+// main, private, private/<space> one of the user's private spaces, a
+// space's name; "" where there is no page: the main space).
 func homeFor(home string) string {
 	switch home {
 	case "", "main":
 		return ""
 	case "private":
 		return "private"
+	}
+	if word, space, ok := strings.Cut(home, "/"); ok && word == "private" {
+		return privateFor + space
 	}
 	return "group:" + home
 }

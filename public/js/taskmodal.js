@@ -576,8 +576,9 @@ app.listSelect?.addEventListener('change', e => {
 // task app of the page learns of it (zone:list-made), and the field names
 // it.
 // New list…'s For of the space home, as an address names it (main,
-// private, a space's name).
-const homeFor = home => !home || home === 'main' ? '' : home === 'private' ? 'private' : `group:${home}`;
+// private, private/<space> a private space of the user's, a space's name).
+const homeFor = home => !home || home === 'main' ? '' : home === 'private' ? 'private'
+  : home.startsWith('private/') ? `private:${home.slice('private/'.length)}` : `group:${home}`;
 function openNewList() {
   const sel = app.listSelect;
   const shared = !!listTask && !listTask.private;
@@ -597,9 +598,12 @@ function openNewList() {
   document.body.appendChild(dlg);
   const nameInput = dlg.querySelector('#task-new-list-name');
   const error = dlg.querySelector('.rename-error');
-  // A private task's starts on the user's own: nothing is shared by not
-  // looking (but one for someone else, which needs a shared list).
-  const preset = aboutPage ? homeFor(aboutPage.home) : app.editPrivate() && !assignedNow() ? 'private' : null;
+  // A private task's starts on the user's own, the private space of its
+  // list where it is in one's: nothing is shared by not looking (but one
+  // for someone else, which needs a shared list).
+  const ownSpace = app.listChoices.find(l => l.ref === sel.value)?.space || '';
+  const own = ownSpace.startsWith('private/') ? homeFor(ownSpace) : 'private';
+  const preset = aboutPage ? homeFor(aboutPage.home) : app.editPrivate() && !assignedNow() ? own : null;
   const forField = listForField(app.appEl, 'task-new-list-for', { shared, preset });
   if (forField) error.before(forField.el);
   const close = () => { if (dlg.open) dlg.close(); };
