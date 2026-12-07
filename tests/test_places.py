@@ -1415,6 +1415,75 @@ def test_a_private_spaces_list_is_no_list_to_anothers_assistant(client, journal_
     assert PRIVATE_SPACE_PLACE.kept(journal_list) == before
 
 
+# ── A list made in a private space ───────────────────────────────────────────
+
+# New list…'s For private:<space>, the task API's for and create_task_list's
+# space private/<space> make a list in a private space of the asker's; to
+# anyone else (bob, carol an admin, alice's connection not given Private)
+# alice's journal is a private space of their own there is none of, as
+# nospace is.
+MAKE_IN_PRIVATE_SPACE = [
+    ("POST", "/tasks/new-list", {"data": {"name": "stolen", "for": "private:{ref}"}}),
+    ("POST", "/api/tasks/lists", {"json": {"name": "stolen", "for": "private:{ref}"}}),
+]
+
+
+def journal_lists(wiki):
+    """The names of the lists kept in alice's journal's registry."""
+    path = wiki / JOURNAL / "_tasks/lists.json"
+    return [l["name"] for l in json.loads(path.read_text())["lists"]] if path.exists() else []
+
+
+def test_a_list_is_made_in_a_private_space_by_each_door(client, journal_list):
+    """alice makes a list in her journal by New list…, the task API and
+    create_task_list, each kept in its folder and none among her own; a
+    private space she hasn't is refused as such, making nothing; a shared
+    task doesn't go into a list of the journal."""
+    assert client.post("/tasks/new-list", data={"name": "one", "for": "private:journal"}, headers=HOST).headers["Location"] == "/tasks?list=private/journal/one"
+    made = client.post("/api/tasks/lists", json={"name": "two", "for": "private:Journal"}, headers=HOST)
+    assert made.status_code == 201 and made.get_json()["ref"] == "private/journal/two", made.data
+    text = ask(client, PRIVATE_SPACE_PLACE, "alice", "create_task_list", name="three", space="private/journal", summary="x")
+    assert text.startswith("Created the list private/journal/three, seen with its tasks by only alice"), text
+    assert journal_lists(journal_list) == ["todo", "one", "two", "three"]
+    own = journal_list / "spaces/~/alice/_tasks/lists.json"
+    before = own.read_bytes() if own.exists() else b""
+    refused = client.post("/api/tasks/lists", json={"name": "four", "for": "private:nospace"}, headers=HOST)
+    assert refused.status_code == 400 and refused.get_json()["error"] == say.no_private_space("nospace")
+    text = ask(client, PRIVATE_SPACE_PLACE, "alice", "create_task_list", name="four", space="private/nospace", summary="x")
+    assert text.startswith('"private/nospace" is no space reached here; the spaces reached are main, private, private/journal'), text
+    assert (own.read_bytes() if own.exists() else b"") == before and "four" not in journal_lists(journal_list)
+    shared = client.post("/api/tasks", json={"title": "Shared", "list": "team"}, headers=HOST).get_json()["id"]
+    moved = client.put(f"/api/tasks/{shared}", json={"list": "private/journal/one"}, headers=HOST)
+    assert moved.status_code == 400 and moved.get_json()["error"] == say.SHARED_TASK_STAYS, moved.data
+
+
+@pytest.mark.parametrize("who", ["bob", "carol"])
+@pytest.mark.parametrize("method,path,kwargs", MAKE_IN_PRIVATE_SPACE, ids=[p[1] for p in MAKE_IN_PRIVATE_SPACE])
+def test_another_makes_no_list_in_a_private_space(client, journal_list, who, method, path, kwargs):
+    client.post("/logout", headers=HOST)
+    password = {"bob": "bob-pw", "carol": "carol-pw"}[who]
+    assert client.post("/login", data={"username": who, "password": password}, headers=HOST).status_code == 302
+    before = PRIVATE_SPACE_PLACE.kept(journal_list)
+    answer = _answer(client, client.open(path, method=method, headers=HOST, **addressed(kwargs, "journal")))
+    other = _answer(client, client.open(path, method=method, headers=HOST, **addressed(kwargs, "nospace")))
+    assert answer == tuple(x.replace("nospace", "journal") if isinstance(x, str) else x for x in other)
+    # New list… goes back to its dialog, which offers no private space of theirs.
+    assert path != "/api/tasks/lists" or json.loads(answer[2]) == {"error": say.no_private_space("journal")}, answer
+    assert JOURNAL_LIST_TASK not in str(answer)
+    assert PRIVATE_SPACE_PLACE.kept(journal_list) == before and journal_lists(journal_list) == ["todo"]
+
+
+@pytest.mark.parametrize("who", ["bob", "alice-np"])
+def test_anothers_assistant_makes_no_list_in_a_private_space(client, journal_list, who):
+    place = type("P", (), {"users": {**PRIVATE_SPACE_PLACE.users, "alice-np": (None, "alice-noprivate")}})
+    before = PRIVATE_SPACE_PLACE.kept(journal_list)
+    text = ask(client, place, who, "create_task_list", name="stolen", space="private/journal", summary="x")
+    assert text == ask(client, place, who, "create_task_list", name="stolen", space="private/nospace", summary="x").replace("nospace", "journal")
+    assert text.startswith('"private/journal" is no space reached here'), text
+    assert "private/journal," not in text and not text.endswith("private/journal")
+    assert PRIVATE_SPACE_PLACE.kept(journal_list) == before and journal_lists(journal_list) == ["todo"]
+
+
 # ── create_task_list's space ─────────────────────────────────────────────────
 
 @pytest.mark.parametrize("who", SPACE_PLACE.outsiders)

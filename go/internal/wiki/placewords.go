@@ -471,7 +471,8 @@ func (wk *Wiki) WhoOpens(owner Place) string {
 }
 
 // ListSpacesReached: the spaces whose lists user sees (ListSpaceOwner), by
-// the words of a list's address (PlaceName): main, private, then the made
+// the words of a list's address (PlaceName): main, private, their private
+// spaces (private/<name>, as the store has them: Owners), then the made
 // spaces they are in as SpacePlaces gives them. What a write aimed at
 // another space is told are its own, which names no space but these.
 func (wk *Wiki) ListSpacesReached(user Asker) []string {
@@ -481,6 +482,11 @@ func (wk *Wiki) ListSpacesReached(user Asker) []string {
 	}
 	if wk.hasPrivate(user) {
 		out = append(out, addressPrivate)
+		for _, o := range wk.TaskFiles.Owners(user) {
+			if _, ok := o.Space(); ok && wk.seesTasksAt(user, wk.OwnerPlace(o)) {
+				out = append(out, PlaceName(wk.OwnerPlace(o)))
+			}
+		}
 	}
 	for _, p := range wk.SpacePlaces(user) {
 		if wk.seesTasksAt(user, p) {

@@ -318,6 +318,16 @@ def space_list_mark(title):
     return f"(the space {title}'s: only its members see it)"
 
 
+def no_private_space(name):
+    """A list asked for in a private space the asker hasn't, theirs or
+    another's (msgListNoPrivateSpace)."""
+    return f"You have no private space called {name}"
+
+
+SHARED_TASK_STAYS = ("A shared task stays shared: others have seen it. "
+                     "Make a new task in your private list and copy the text")  # msgListSharedTaskStays
+
+
 # ── Zonewiki's commit words ────────────────────────────────────────────
 
 CHANGE_TASKS = "Change tasks"                     # a commit's tasks' files (partSaid)

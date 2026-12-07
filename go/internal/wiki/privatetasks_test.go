@@ -317,8 +317,8 @@ func TestAPlainListNameInAPrivateSpaceIsTheSpaces(t *testing.T) {
 	if refs := wk.ListRefsOn(day, lists); !slices.Contains(refs, "todo") || !slices.Contains(refs, "private/todo") {
 		t.Errorf("the editor offers %v", refs)
 	}
-	if _, _, _, ok := wk.NewListAt(alice, "errands", day); ok {
-		t.Error("a plain name makes a list on a private space's page, where none is made yet")
+	if name, private, space, ok := wk.NewListAt(alice, "errands", day); !ok || name != "errands" || !private || space != "journal" {
+		t.Errorf("a plain name on a private space's page makes %q %v %q %v, not the space's list", name, private, space, ok)
 	}
 	wk.PagesMu.Lock()
 	defer wk.PagesMu.Unlock()
@@ -451,6 +451,59 @@ func unreadable(t *testing.T, path string) {
 	} else if _, err := os.ReadDir(path); err == nil {
 		t.Skip("the process reads what it may not (root): drop DAC_OVERRIDE and DAC_READ_SEARCH")
 	}
+}
+
+// alice makes a list in her private space journal (CreateListOp's private
+// with the space's name): kept in its folder, addressed
+// private/journal/<name>, never among her personal lists. Bob, an admin,
+// a visitor and her connection without Private make none there, nor
+// does alice in a space she hasn't, one of another spelling, or one whose
+// file is gone or can't be read: each refused before anything is
+// written, and never made among her personal lists instead.
+func TestAListIsMadeInAPrivateSpaceByItsUserAlone(t *testing.T) {
+	t.Parallel()
+	wk := spacesWiki(t)
+	writeSpace(t, wk, "~alice/journal", "title = Journal\n")
+	alice := AsUser("alice")
+	ref, err := wk.CreateListOp(alice, "errands", true, false, "journal", "")
+	if err != nil || ref != "private/journal/errands" {
+		t.Fatalf("CreateListOp: %q %v", ref, err)
+	}
+	if l, ok := wk.TaskLists(alice)[ref]; !ok || l.Owner != journalOwner {
+		t.Errorf("the new list: %+v %v", l, ok)
+	}
+	if _, err := os.Stat(filepath.Join(wk.Cfg.Data, "spaces/~/alice/journal/_tasks/lists.json")); err != nil {
+		t.Errorf("not kept in the journal's folder: %v", err)
+	}
+	if regTaken(wk.TaskFiles.ReadLists(taskmodel.UserOwner("alice")), "errands") {
+		t.Error("made among alice's personal lists too")
+	}
+	refused := func(who Asker, space, why string) {
+		t.Helper()
+		before := wk.TaskFiles.ReadLists(taskmodel.UserOwner("alice"))
+		if err := wk.CheckNewList(who, "stolen", true, space); err == nil {
+			t.Errorf("%s: CheckNewList(%q) passes", why, space)
+		}
+		if _, err := wk.CreateListOp(who, "stolen", true, false, space, ""); err == nil {
+			t.Errorf("%s: CreateListOp(%q) made a list", why, space)
+		}
+		if regTaken(wk.TaskFiles.ReadLists(journalOwner), "stolen") || len(wk.TaskFiles.ReadLists(taskmodel.UserOwner("alice")).Lists) != len(before.Lists) {
+			t.Errorf("%s: written for %q", why, space)
+		}
+	}
+	for _, who := range []Asker{AsUser("bob"), AsUser("dana"), AsUser(Visitor), {Name: "alice", NoPrivate: true}} {
+		refused(who, "journal", who.Name)
+	}
+	for _, space := range []string{"nospace", "../alice", "journal/x", "_tasks", "@dev", "dev"} {
+		refused(alice, space, "alice")
+	}
+	writeSpace(t, wk, "~alice/journal", "[[[\n")
+	refused(alice, "journal", "unreadable")
+	if err := os.Remove(wk.StatePath(spaceFilesDir, "~alice/journal")); err != nil {
+		t.Fatal(err)
+	}
+	wk.takeSpacesNow()
+	refused(alice, "journal", "removed")
 }
 
 // A private space's tasks are its user's own as her personal ones are:

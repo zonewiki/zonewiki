@@ -158,6 +158,10 @@ The name is checked against your own private spaces alone ("You have a private s
 Another user's private space, or a space with others of the same name, is no matter: nobody else's names are yours to see.
 If your Private already has a folder of that name, it becomes the space: its pages stay where they are, now in the space.
 
+A private space has task lists of its own, named `private/<name>/<list>` and seen by you alone.
+On one of its pages `[[tasks: list=todo]]` is the space's own list `todo`; where there is none yet, **Create the list #todo** under it makes it there (your assistant can too).
+Its tasks are yours as your private tasks are: nobody is assigned or follows them, and they are in **My tasks**.
+
 **Spaces** lists your private spaces under **Only you**, each with **Manage…**: change its title there, or **Remove** it.
 Remove asks first ("Journal will be a folder of Private again; its pages stay"), then takes the space away and nothing else: its pages stay, a folder of your Private, still yours alone.
 Making the space again with the same name takes the folder back.

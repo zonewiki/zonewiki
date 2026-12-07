@@ -214,3 +214,33 @@ func TestTasksPageCaseOfAList(t *testing.T) {
 		t.Errorf("a list that isn't there: %+v", c)
 	}
 }
+
+// New list…'s For private:<space> names a private space as CreateListOp
+// takes it (private, its name), kept as it is through a refusal's way
+// back to the dialog; "private:" alone names none. The button under an
+// embed of a private space's list that isn't there posts that For.
+func TestANewListsForNamesAPrivateSpace(t *testing.T) {
+	for v, want := range map[string]struct {
+		private bool
+		group   string
+		known   bool
+	}{
+		"private:journal": {true, "journal", true}, " private:Journal ": {true, "Journal", true},
+		"private:": {false, wiki.NoSpace("private:"), false}, "private": {true, "", true},
+	} {
+		if private, group, known := newListPlace(v); private != want.private || group != want.group || known != want.known {
+			t.Errorf("newListPlace(%q): %v %q %v", v, private, group, known)
+		}
+	}
+	if got := forValue("private:Journal"); got != "private:journal" {
+		t.Errorf("forValue: %q", got)
+	}
+	var b strings.Builder
+	data := map[string]any{"Create": true, "Ref": "private/journal/todo", "Name": "todo", "Private": true, "Group": "journal"}
+	if err := partials.ExecuteTemplate(&b, "tasks_no_list", data); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(b.String(), `<input type="hidden" name="for" value="private:journal">`) || strings.Contains(b.String(), `name="private"`) {
+		t.Errorf("the button posts: %s", b.String())
+	}
+}

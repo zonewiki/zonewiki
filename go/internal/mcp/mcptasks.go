@@ -1307,7 +1307,8 @@ func (tl *Tools) moveTaskList(args jsonobj.Obj, ref string, to wiki.ListAddress,
 }
 
 // createTaskListTool: a new task list in the space space names (main,
-// private: the user's own, a made space's name; without, the main space
+// private: the user's own, private/<name> one of their private spaces, a
+// made space's name; without, the main space
 // where the user writes lists there through this connection).
 func (tl *Tools) createTaskListTool(args jsonobj.Obj, base string, user asker.Asker) (string, error) {
 	name, err := strArg(args, "name", true)
@@ -1315,7 +1316,7 @@ func (tl *Tools) createTaskListTool(args jsonobj.Obj, base string, user asker.As
 		return "", err
 	}
 	if args.Has("private") || args.Has("group") {
-		return "", ToolErr("create_task_list takes space (main, private or a space's name), not private or group")
+		return "", ToolErr("create_task_list takes space (main, private, private/<name> or a space's name), not private or group")
 	}
 	owner, err := tl.newListSpace(args, user)
 	if err != nil {
@@ -1325,8 +1326,7 @@ func (tl *Tools) createTaskListTool(args jsonobj.Obj, base string, user asker.As
 	if err != nil {
 		return "", err
 	}
-	private := owner.Personal()
-	group, _ := owner.Group()
+	private, group := wiki.NewListPlace(owner)
 	ref, err := tl.wk.CreateListOp(user, name, private, true, group, suffix)
 	if err != nil {
 		return "", err

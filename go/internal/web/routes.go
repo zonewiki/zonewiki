@@ -1752,11 +1752,13 @@ func placeField(v string) (private bool, group string) {
 	return false, ""
 }
 
-// newListPlace: New list…'s For (placeField's words, and "main" for the
-// main space as an address names it) as CreateListOp takes it, and whether
-// it is one: any other, a group: or @ of no space's name among them, names
-// no space (wiki.NoSpace), and is refused as a space one isn't in is, never
-// made a list of the main space.
+// newListPlace: New list…'s For (placeField's words, "main" for the
+// main space as an address names it, and "private:<space>" for a private
+// space of the asker's) as CreateListOp takes it, and whether it is one:
+// any other, a group: or @ of no space's name among them, names no space
+// (wiki.NoSpace), and is refused as a space one isn't in is, never made a
+// list of the main space. Whether a private space is the asker's is
+// CreateListOp's to say (a name of none is refused, never their own list).
 func newListPlace(v string) (private bool, group string, known bool) {
 	t := strings.TrimSpace(v)
 	switch {
@@ -1764,6 +1766,8 @@ func newListPlace(v string) (private bool, group string, known bool) {
 		return false, "", true
 	case t == "private":
 		return true, "", true
+	case strings.HasPrefix(t, privateFor) && strings.TrimSpace(t[len(privateFor):]) != "":
+		return true, strings.TrimSpace(t[len(privateFor):]), true
 	case strings.HasPrefix(t, "group:"), strings.HasPrefix(t, "@"):
 		// A space's name, never none or everyone (the main space's is
 		// "" or main alone).
@@ -1774,10 +1778,16 @@ func newListPlace(v string) (private bool, group string, known bool) {
 	return false, wiki.NoSpace(t), false
 }
 
+// privateFor starts New list…'s For of a private space ("private:journal").
+const privateFor = "private:"
+
 // forValue: a For as the dialog's select names it ("group:dev"), from a
 // link's (?newlist_for=@dev: New list on a group's entry of Groups, or
 // group:Dev).
 func forValue(v string) string {
+	if t := strings.TrimSpace(v); strings.HasPrefix(t, privateFor) {
+		return strings.ToLower(t)
+	}
 	if private, g := placeField(v); private {
 		return "private"
 	} else if g = strings.ToLower(strings.TrimSpace(g)); g != "" {

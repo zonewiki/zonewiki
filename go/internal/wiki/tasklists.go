@@ -852,29 +852,44 @@ func (wk *Wiki) newListAsked(user Asker, name string, private bool, group string
 	if list, err = checkListName(name); err != nil {
 		return "", owner, err
 	}
-	g, err := wk.cleanGroup(user, group)
-	if err != nil {
+	if owner, err = wk.newListOwner(user, private, group); err != nil {
 		return "", owner, err
-	}
-	owner = taskmodel.SharedOwner
-	if g != "" {
-		owner = taskmodel.SpaceOwner(g)
-	}
-	if private {
-		switch {
-		case wk.PrivateFolder(user) == "":
-			return "", owner, Refuse(msgListPrivateNoUsers)
-		case g != "":
-			return "", owner, Refuse(msgListPrivateGroup)
-		case wk.LacksPrivate(user):
-			return "", owner, Refuse(msgNoPrivate)
-		}
-		owner = taskmodel.UserOwner(user.Name)
 	}
 	if err := wk.MayPutAt(user, owner); err != nil {
 		return "", owner, err
 	}
 	return list, owner, nil
+}
+
+// newListOwner: whose a new list is by CreateListOp's private and group:
+// the main space's, a made space's (cleanGroup), user's own, or with
+// private and group, user's private space of that name, which their
+// connection was given and whose file is there (ListSpaceOwner): any
+// other name, theirs or not, is refused alike, so what says so tells
+// nothing of another's spaces, and the list is never made among their own
+// instead.
+func (wk *Wiki) newListOwner(user Asker, private bool, group string) (Owner, error) {
+	if !private {
+		g, err := wk.cleanGroup(user, group)
+		if err != nil || g == "" {
+			return taskmodel.SharedOwner, err
+		}
+		return taskmodel.SpaceOwner(g), nil
+	}
+	space := strings.ToLower(strings.TrimSpace(group))
+	switch {
+	case wk.PrivateFolder(user) == "":
+		return taskmodel.SharedOwner, Refuse(msgListPrivateNoUsers)
+	case wk.LacksPrivate(user):
+		return taskmodel.SharedOwner, Refuse(msgNoPrivate)
+	case space == "":
+		return taskmodel.UserOwner(user.Name), nil
+	}
+	owner, ok := wk.ListSpaceOwner(user, addressPrivate+"/"+space)
+	if _, kept := owner.Space(); !ok || !kept {
+		return taskmodel.SharedOwner, Refuse(msgListNoPrivateSpace, strings.TrimSpace(group))
+	}
+	return owner, nil
 }
 
 // newListRegistry: the registry of owner the new list called list goes
@@ -910,7 +925,7 @@ func (wk *Wiki) CheckNewList(user Asker, name string, private bool, group string
 // NewListAt: the list the address ref names where no list has it, read on
 // page ("": where there is no page, the main space's for a plain name), as
 // CreateListOp takes it: its name, and private or the made space whose it
-// is; false where user may not make it (CheckNewList: they aren't in that
+// is (NewListPlace: private and the name for one of user's private spaces); false where user may not make it (CheckNewList: they aren't in that
 // space, don't write there, the name is refused or taken), which answers a
 // space they aren't in as one there isn't.
 func (wk *Wiki) NewListAt(user Asker, ref, page string) (name string, private bool, space string, ok bool) {
@@ -920,15 +935,28 @@ func (wk *Wiki) NewListAt(user Asker, ref, page string) (name string, private bo
 	}
 	own := wk.InboxOwner(user)
 	owner, name, named := addressedList(ref, home, own)
-	if !named || owner.Personal() && owner != own {
+	whose, _ := owner.User()
+	mine, _ := own.User()
+	if !named || owner.Personal() && (!own.Personal() || whose != mine) {
 		return "", false, "", false
 	}
-	private = owner.Personal()
-	space, _ = owner.Group()
+	private, space = NewListPlace(owner)
 	return name, private, space, wk.CheckNewList(user, name, private, space) == nil
 }
 
-// CreateListOp makes a list called name, shared or (private) user's own;
+// NewListPlace: owner as CreateListOp's private and group take it: a
+// user's own (private alone), a private space's (private, its name), a
+// made space's (its name), the main space's (neither).
+func NewListPlace(owner Owner) (private bool, group string) {
+	if space, ok := owner.Space(); ok {
+		return true, space
+	}
+	group, _ = owner.Group()
+	return owner.Personal(), group
+}
+
+// CreateListOp makes a list called name, shared or (private) user's own,
+// or (private and group) one of their private spaces' (newListOwner);
 // returns its address (ListRef). A name of a list they see is refused. pin:
 // the new list is pinned for user, last (it would else be out of sight
 // under More): in the same commit where the pin is in the list's own

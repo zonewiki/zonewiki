@@ -251,7 +251,7 @@ A change users see updates its manual page in the same commit, as it updates the
 | POST   | `/updates/unread`     | The mentions (`mention`) and watched pages (`watched`) named are news again, as they were (Mark unread and Undo on Updates): only what `/updates/read` read, within a day; anything else is left as it is. 204, or 404 for who has no Updates |
 | GET    | `/tasks`              | The built-in tasks page (`tasksPage()`): every open task, or a list, the Inbox or My tasks; see The tasks page, below |
 | POST   | `/tasks/rename`       | Rename a task tag (fields `tag`, `new_name`, `merge`; the Rename tag… dialog of `/tasks?tag=<tag>`, Renaming a tag in `docs/spec/tasks.md`); see below |
-| POST   | `/tasks/new-list`     | Make a task list, pinned for who makes it (fields `name`, `for`: empty for everyone, `group:<g>` for a group of theirs, `private`; `pin`: `0` leaves it unpinned); see below |
+| POST   | `/tasks/new-list`     | Make a task list, pinned for who makes it (fields `name`, `for`: empty for everyone, `group:<g>` for a group of theirs, `private`, `private:<space>` for a private space of theirs; `pin`: `0` leaves it unpinned); see below |
 | POST   | `/tasks/rename-list`  | Rename a list (fields `list`, `new_name`; its Rename… dialog): its tasks, the pins and the pages' embeds and links follow; see below |
 | POST   | `/tasks/delete-list`  | Delete a list (fields `list`, `to`, `close`, `confirm`; its Delete… dialog); see below |
 | POST   | `/tasks/share-list`   | Make a private list shared, its tasks with it (fields `list`, `for`: empty for everyone, `group:<g>` for a group of theirs, `confirm`: the yes to its question; its Make shared… dialog); a refusal or the question back to the dialog (`&share_for=…`) |
@@ -390,7 +390,7 @@ The `Zone-Tasks` header is a word that changes with every write of tasks or list
 `POST /api/tasks/settings`: `{page, index, was, set}` rewrites the params of a page's `[[tasks: …]]`, `{list, set}` a list's own settings, `{all: true, was, set}` the settings of All tasks; `{ok}` or `{error}` (400, 403, 404, 409: Settings in `docs/spec/tasks.md`).
 
 `POST /api/tasks/lists` is New list… in the dialog that moves tasks to a list (A new list for the tasks in `docs/spec/tasks.md`).
-`for` is New list…'s For (`""` or `main` the main space, `group:<space>`, `private`); any other word is refused as a space one isn't in is, and `private: true` (for `"private"`) beside a `for` naming another space is refused.
+`for` is New list…'s For (`""` or `main` the main space, `group:<space>`, `private`, `private:<space>` one of the asker's private spaces); any other word is refused as a space one isn't in is, and `private: true` (for `"private"`) beside a `for` naming another space is refused.
 It answers 201 `{ref, name, private, space, space_title, pinned}` (pinned beside the user's other pins, never as their first), a refusal `{error}`.
 
 ### Closed tasks

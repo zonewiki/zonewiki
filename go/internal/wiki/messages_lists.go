@@ -43,7 +43,7 @@ const (
 // Making a list (CreateListOp).
 const (
 	msgListPrivateNoUsers message = "A private list needs users: this wiki has none"
-	msgListPrivateGroup   message = "A private list is yours alone: a space's list is its members'"
+	msgListNoPrivateSpace message = "You have no private space called %s"
 	msgListExists         message = "There is a list #%s already"
 )
 

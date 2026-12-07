@@ -888,7 +888,7 @@
     },
     "space": {
      "type": "string",
-     "description": "With users: the space it is in, whose members see it and its tasks: main (the default where the user writes there), private (their own) or a space's name, e.g. \"recipes\"."
+     "description": "With users: the space it is in, whose members see it and its tasks: main (the default where the user writes there), private (their own), private/<name> (one of their private spaces, e.g. \"private/journal\") or a space's name, e.g. \"recipes\"."
     },
     "summary": {
      "type": "string"
