@@ -1231,11 +1231,10 @@ func (s *Store) ReadTasksForWriteLocked(user asker.Asker, ids map[string]bool) (
 	if active, err = s.ReadOpenStrict(user); err != nil {
 		return nil, nil, err
 	}
-	closed = []*Task{}
-	found := map[string]bool{} // an id counts once, wherever else it is too
+	l := &closedLook{s: s, ids: ids, closed: []*Task{}, found: map[string]bool{}} // an id counts once, wherever else it is too
 	for _, t := range active {
 		if ids[t.ID] {
-			found[t.ID] = true
+			l.found[t.ID] = true
 		}
 	}
 	// Closed ones: this month's files first, each that holds one of the
@@ -1244,57 +1243,84 @@ func (s *Store) ReadTasksForWriteLocked(user asker.Asker, ids map[string]bool) (
 	// write leaves it in one file); then the archives, the newest first
 	// (what is changed is mostly what was closed lately), until each task
 	// is found.
-	type file struct {
-		path  string
-		owner Owner
-	}
-	var current []file
-	for _, o := range s.Owners(user) {
-		for _, d := range s.dirs(user, o) {
-			current = append(current, file{closedIn(d), o})
-		}
-	}
-	look := func(files []file, archive bool) error {
-		for _, f := range files {
-			if archive && len(found) >= len(ids) {
-				break
-			}
-			kept, _, ok := peekFile(f.path)
-			if !ok || !slices.ContainsFunc(kept, func(t *Task) bool { return ids[t.ID] && (!archive || !found[t.ID]) }) {
-				continue
-			}
-			tasks, err := ReadStrict(f.path)
-			if err != nil {
-				return err
-			}
-			for _, t := range tasks {
-				t.Owner = f.owner
-				if ids[t.ID] {
-					found[t.ID] = true
-				}
-			}
-			closed = append(closed, tasks...)
-			s.scope[f.path] = true
-		}
-		return nil
-	}
-	if err := look(current, false); err != nil {
+	current := s.currentClosed(user)
+	if err := l.look(current, false); err != nil {
 		return nil, nil, err
 	}
-	if len(found) < len(ids) {
-		var archives []file
-		for _, f := range current {
-			for _, p := range archivesIn(filepath.Dir(f.path)) {
-				archives = append(archives, file{p, f.owner})
-			}
-		}
-		sort.SliceStable(archives, func(i, j int) bool { return filepath.Base(archives[i].path) > filepath.Base(archives[j].path) })
-		if err := look(archives, true); err != nil {
+	if len(l.found) < len(ids) {
+		if err := l.look(archivesOf(current), true); err != nil {
 			return nil, nil, err
 		}
 	}
-	active, closed = oneOfTwo(active, closed)
+	active, closed = oneOfTwo(active, l.closed)
 	return active, closed, nil
+}
+
+// closedFile: a file of closed tasks and whose they are.
+type closedFile struct {
+	path  string
+	owner Owner
+}
+
+// currentClosed: this month's files of closed tasks of every owner user
+// sees.
+func (s *Store) currentClosed(user asker.Asker) []closedFile {
+	var current []closedFile
+	for _, o := range s.Owners(user) {
+		for _, d := range s.dirs(user, o) {
+			current = append(current, closedFile{closedIn(d), o})
+		}
+	}
+	return current
+}
+
+// archivesOf: the archives beside the files current, the newest first.
+func archivesOf(current []closedFile) []closedFile {
+	var archives []closedFile
+	for _, f := range current {
+		for _, p := range archivesIn(filepath.Dir(f.path)) {
+			archives = append(archives, closedFile{p, f.owner})
+		}
+	}
+	sort.SliceStable(archives, func(i, j int) bool { return filepath.Base(archives[i].path) > filepath.Base(archives[j].path) })
+	return archives
+}
+
+// closedLook: ReadTasksForWriteLocked's look for the tasks ids among the
+// closed ones: those found so far, and the closed tasks read.
+type closedLook struct {
+	s      *Store
+	ids    map[string]bool
+	found  map[string]bool
+	closed []*Task
+}
+
+// look: the files that hold one of the tasks read whole into l.closed and
+// the store's scope; of archives, only until each task is found, and only
+// those that hold one not found yet.
+func (l *closedLook) look(files []closedFile, archive bool) error {
+	for _, f := range files {
+		if archive && len(l.found) >= len(l.ids) {
+			break
+		}
+		kept, _, ok := peekFile(f.path)
+		if !ok || !slices.ContainsFunc(kept, func(t *Task) bool { return l.ids[t.ID] && (!archive || !l.found[t.ID]) }) {
+			continue
+		}
+		tasks, err := ReadStrict(f.path)
+		if err != nil {
+			return err
+		}
+		for _, t := range tasks {
+			t.Owner = f.owner
+			if l.ids[t.ID] {
+				l.found[t.ID] = true
+			}
+		}
+		l.closed = append(l.closed, tasks...)
+		l.s.scope[f.path] = true
+	}
+	return nil
 }
 
 // unfiled: a closed task user sees is not in its month's file: a
