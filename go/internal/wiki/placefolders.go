@@ -12,6 +12,7 @@
 package wiki
 
 import (
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -203,6 +204,11 @@ func (wk *Wiki) removePlaceFolder(user Asker, folder, message string) error {
 	dir := filepath.Join(wk.Cfg.Data, folder)
 	if !IsDir(dir) {
 		return nil
+	}
+	// A link to a folder is never read through: what it leads to isn't the
+	// place's (ownerHolds refuses it first; this holds beside the removal).
+	if st, err := os.Lstat(dir); err != nil || !st.IsDir() {
+		return fmt.Errorf("%s is not a folder", folder)
 	}
 	entries, err := os.ReadDir(dir)
 	if err != nil {

@@ -224,3 +224,19 @@ func TestAnEndNeverFollowsALink(t *testing.T) {
 		}
 	}
 }
+
+// The removal itself refuses a place's folder that is a link, whoever
+// calls it: nothing of the folder linked to is deleted.
+func TestRemovePlaceFolderNeverReadsThroughALink(t *testing.T) {
+	t.Parallel()
+	wk := opsWiki(t)
+	outside := t.TempDir()
+	mustDo(t, os.WriteFile(filepath.Join(outside, "kept.md"), []byte("# Kept\n"), 0o644))
+	mustDo(t, os.Symlink(outside, filepath.Join(wk.Cfg.Data, "spaces/linked")))
+	if err := wk.removePlaceFolder(AsUser("alice"), "spaces/linked", "Remove"); err == nil {
+		t.Error("a linked folder was removed")
+	}
+	if !Exists(filepath.Join(outside, "kept.md")) {
+		t.Error("the file linked to is gone")
+	}
+}
