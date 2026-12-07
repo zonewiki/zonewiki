@@ -1,3 +1,6 @@
+// The task lists' registries (lists.json beside the task files): the lists,
+// the pins, My tasks' settings and order.
+
 package taskfiles
 
 import (

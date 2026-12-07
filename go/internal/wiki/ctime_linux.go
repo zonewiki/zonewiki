@@ -1,3 +1,5 @@
+// A file's change time on Linux (st_ctime), the page list's "created".
+
 package wiki
 
 import (

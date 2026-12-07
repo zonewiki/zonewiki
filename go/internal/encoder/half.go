@@ -1,3 +1,6 @@
+// float16: the weights' type, as the model's file has them, widened to
+// float32 where they are used.
+
 package encoder
 
 import "math"

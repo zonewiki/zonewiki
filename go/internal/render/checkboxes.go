@@ -1,3 +1,6 @@
+// Checkboxes as the parser finds them, so a tick goes to the box the page
+// shows (TaskLineKeys, ToggleNthCheckbox).
+
 package render
 
 // A text's checkboxes as the markdown parser finds them, as sections.go

@@ -1,3 +1,6 @@
+// Where the weights are held without memory maps of Zonewiki's own (not
+// Linux or macOS): in Go's heap.
+
 //go:build !(linux || darwin)
 
 package encoder

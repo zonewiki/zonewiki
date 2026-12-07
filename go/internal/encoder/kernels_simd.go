@@ -1,3 +1,5 @@
+// The arithmetic kernels in vectors (GOEXPERIMENT=simd).
+
 //go:build goexperiment.simd
 
 package encoder

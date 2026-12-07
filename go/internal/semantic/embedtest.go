@@ -1,3 +1,5 @@
+// The tests' fake embedder (--semantic-test, ForTest).
+
 package semantic
 
 // The tests' embedder (--semantic-test): tests/semantic.py's fake, which

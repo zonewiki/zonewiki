@@ -1,3 +1,6 @@
+// Zonewiki's own element ids, which no heading of a page takes (HeadingID
+// puts "user-content-" in front).
+
 package render
 
 import (

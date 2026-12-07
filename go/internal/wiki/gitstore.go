@@ -1,5 +1,6 @@
-// Version history in git: setting the wiki's repository
-// up, commits.
+// Version history in git: setting the wiki's repository up, .zone/ kept
+// out of git (ExcludeState, untrackState), commits, moves, grep over pages,
+// a page's log, diffs.
 
 package wiki
 

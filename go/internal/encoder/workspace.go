@@ -1,3 +1,5 @@
+// A forward pass's working memory, kept from one batch to the next.
+
 package encoder
 
 import "sync"

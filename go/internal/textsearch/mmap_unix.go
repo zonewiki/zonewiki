@@ -1,3 +1,5 @@
+// The index file mapped read-only (unix).
+
 //go:build unix
 
 package textsearch

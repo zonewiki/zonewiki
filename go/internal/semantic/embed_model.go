@@ -1,3 +1,6 @@
+// The model's embedder: its tokenizer and internal/encoder, the vectors
+// pooled, and its files' download (the package's one use of net/http).
+
 package semantic
 
 // The model, run by Zonewiki itself (internal/encoder: the model's network

@@ -1,3 +1,6 @@
+// Convert: a folder of notes planned as pages and files, by the rules of
+// Importing pages in docs/spec/editor.md (links, wikilinks, embeds, folders).
+
 package mdimport
 
 import (

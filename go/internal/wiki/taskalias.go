@@ -1,3 +1,5 @@
+// The task's types, package taskmodel's, under the wiki's names.
+
 package wiki
 
 import (

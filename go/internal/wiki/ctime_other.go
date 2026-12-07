@@ -1,3 +1,5 @@
+// A file's change time elsewhere than Linux: its modification time.
+
 //go:build !linux
 
 package wiki

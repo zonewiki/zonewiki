@@ -1,3 +1,6 @@
+// Headings and sections as the parser finds them, for the ✎s, the editor,
+// the MCP tools and search (PageHeadings, PageSections, FindSection).
+
 package render
 
 // A page's sections, as the section editor cuts them and the ✎ buttons count

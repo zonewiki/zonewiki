@@ -1,3 +1,6 @@
+// Owner: whose tasks and lists are, the one place that knows how an owner is
+// written (go/owner_guard_test.go counts an owner treated as text elsewhere).
+
 package taskmodel
 
 import "strings"

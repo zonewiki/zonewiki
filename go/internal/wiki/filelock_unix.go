@@ -1,3 +1,6 @@
+// The settings file's lock (flock), so the settings commands run one at a
+// time.
+
 //go:build unix
 
 package wiki

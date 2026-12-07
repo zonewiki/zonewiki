@@ -1,3 +1,6 @@
+// What an owner's task folder holds (ownerHolds): its lists, its tasks, the
+// open ones.
+
 package wiki
 
 import (

@@ -1,3 +1,6 @@
+// Where the weights are held on Linux and macOS: anonymous memory maps the
+// garbage collector neither scans nor counts.
+
 //go:build linux || darwin
 
 package encoder

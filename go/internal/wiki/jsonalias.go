@@ -1,3 +1,5 @@
+// JSONObj, the wiki's name for package jsonobj's Obj.
+
 package wiki
 
 import "zonewiki/internal/jsonobj"

@@ -1,3 +1,5 @@
+// Math: $…$ and $$…$$ kept as TeX for KaTeX in the browser.
+
 package render
 
 // Math in pages: $…$ inline, $$…$$ for display, on goldmark. The TeX is

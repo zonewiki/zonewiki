@@ -1,5 +1,6 @@
-// What a start does over every task file, and when it can be left out
-// (Storage in docs/spec/tasks.md).
+// What a start does over every task file (filed by month and list, in
+// Zonewiki's format, a shared task in no list put into #general), and the
+// mark that lets later starts leave it out (Storage in docs/spec/tasks.md).
 
 package wiki
 

@@ -1,3 +1,6 @@
+// Python difflib's SequenceMatcher ratio and get_close_matches, for the
+// fuzzy matching of search words.
+
 package textsearch
 
 import (

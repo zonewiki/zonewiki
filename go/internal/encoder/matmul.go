@@ -1,3 +1,5 @@
+// The matrix products, cut into panels and run in parallel.
+
 package encoder
 
 import (

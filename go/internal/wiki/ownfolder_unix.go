@@ -1,3 +1,6 @@
+// Whether a folder (of public/ or the docs found from the binary) is the
+// user's own: theirs or root's, and nobody else may write to it.
+
 //go:build unix
 
 package wiki

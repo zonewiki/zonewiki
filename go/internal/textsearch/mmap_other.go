@@ -1,3 +1,5 @@
+// The index file read into memory where there is no mmap (not unix).
+
 //go:build !unix
 
 package textsearch

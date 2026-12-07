@@ -1,5 +1,13 @@
 // One wiki, as a running Zonewiki has it: the type Wiki, which holds what
-// the process keeps of a wiki beside its files.
+// the process keeps of a wiki beside its files (the config from the
+// environment, the settings in effect and their reloading, the page writes'
+// locks, the page and search caches, the semantic index, the task store,
+// sessions, throttles, connections, the morning mail's state, the usage
+// counts, the watches), and NewWiki. A function that reaches any of it is a
+// method of *Wiki in the file of its area, or of the web's *Server
+// (server.go, as sv.wk) or the tools' *Tools (mcp.go, as tl.wk), or in
+// package main a function that takes wk first; main makes the wiki the
+// process serves, a test makes its own, and no variable holds one.
 
 package wiki
 

@@ -1,3 +1,5 @@
+// The settings file's lock where there is no flock (not unix): none.
+
 //go:build !unix
 
 package wiki

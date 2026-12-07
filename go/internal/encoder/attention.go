@@ -1,3 +1,6 @@
+// The encoder layer's parts: attention with its ALiBi bias, and the gated
+// GELU feed-forward (geglu).
+
 package encoder
 
 import "math"

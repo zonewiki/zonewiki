@@ -1,3 +1,5 @@
+// A source of an archive's entries: a gzipped tar or a zip.
+
 package wikiarchive
 
 import (

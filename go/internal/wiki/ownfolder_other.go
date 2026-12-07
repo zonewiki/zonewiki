@@ -1,3 +1,6 @@
+// Whether a folder is the user's own, where file owners and modes say
+// nothing (not unix): always.
+
 //go:build !unix
 
 package wiki

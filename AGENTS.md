@@ -84,7 +84,7 @@ The full table is Tech stack in `docs/structure.md`.
 
 ## Project Structure
 
-The repository's layout, a line for each file and folder and what it is for, is in `docs/structure.md`.
+The repository's map, what each folder and package is for and where to look for which kind of thing, is in `docs/structure.md`; what a single Go file is for is its header comment.
 Read it before looking for where something lives; when the project structure changes, update it in the same change.
 
 ---

@@ -1,3 +1,5 @@
+// syncAll (behind WriteDurable and SyncAll) on unix: every file's written bytes to disk with sync(2).
+
 //go:build unix
 
 package atomicfile

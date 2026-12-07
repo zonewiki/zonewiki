@@ -1,3 +1,6 @@
+// The arithmetic kernels in plain loops, for a build without
+// GOEXPERIMENT=simd.
+
 //go:build !goexperiment.simd
 
 package encoder

@@ -1,3 +1,5 @@
+// An archive unpacked with every check, told by its caller what to keep.
+
 package wikiarchive
 
 import (

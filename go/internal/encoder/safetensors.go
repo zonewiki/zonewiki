@@ -1,3 +1,6 @@
+// The model's safetensors file read where it is: its header, and its
+// float16 tensors.
+
 package encoder
 
 // A safetensors file, read where it is: 8 bytes with the header's length

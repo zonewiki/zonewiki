@@ -3,9 +3,12 @@ package main
 import (
 	"fmt"
 	"go/ast"
+	"go/parser"
 	"go/token"
 	"go/types"
+	"io/fs"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -585,4 +588,101 @@ var complexFuncs = map[string]int{
 	"internal/wikiarchive/unpack.go Unpack":                 19,
 	"internal/wikiarchive/wikiarchive.go Read":              22,
 	"transferstate.go importedWatch":                        26,
+}
+
+// The read-first docs: AGENTS.md and docs/structure.md are read by everyone
+// who starts work on the code, and by an assistant on every task, which
+// rereads them on every call. So they stay short: structure.md is a map
+// (what each package and folder is for, where to look for which kind of
+// thing), and what a single file is for is said in that file's own header
+// comment, which TestEveryGoFileSaysWhatItIsFor keeps there.
+
+// maxReadFirstBytes and maxStructureBytes: what AGENTS.md and
+// docs/structure.md may have together, and structure.md alone.
+const (
+	maxReadFirstBytes = 46000
+	maxStructureBytes = 16000
+)
+
+// TestReadFirstDocsStaySmall: AGENTS.md and docs/structure.md together
+// within maxReadFirstBytes, structure.md alone within maxStructureBytes.
+func TestReadFirstDocsStaySmall(t *testing.T) {
+	size := func(name string) int {
+		b, err := os.ReadFile(filepath.Join("..", name))
+		if err != nil {
+			t.Fatalf("reading %s: %v", name, err)
+		}
+		return len(b)
+	}
+	agents, structure := size("AGENTS.md"), size("docs/structure.md")
+	const what = "Move the detail out: what one file is for goes in its header comment, how a feature behaves in its docs/spec/ file; " +
+		"docs/structure.md says per package or folder what lives there and where to look."
+	if structure > maxStructureBytes {
+		t.Errorf("docs/structure.md has %d bytes, over the %d it may have. %s", structure, maxStructureBytes, what)
+	}
+	if agents+structure > maxReadFirstBytes {
+		t.Errorf("AGENTS.md (%d bytes) and docs/structure.md (%d) have %d together, over the %d they may have. %s",
+			agents, structure, agents+structure, maxReadFirstBytes, what)
+	}
+}
+
+// headerExempt: the .go files under go/ that need no header comment
+// (generated or vendored ones), by their path from go/. None today.
+var headerExempt = map[string]bool{}
+
+// TestEveryGoFileSaysWhatItIsFor: every .go file under go/ but the tests,
+// testdata/ and headerExempt has a comment before or at its package clause
+// that says what the file is for (build constraints and other //go: lines
+// don't count).
+func TestEveryGoFileSaysWhatItIsFor(t *testing.T) {
+	fset := token.NewFileSet()
+	seen := 0
+	err := filepath.WalkDir(".", func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() {
+			if d.Name() == "testdata" {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if !strings.HasSuffix(p, ".go") || strings.HasSuffix(p, "_test.go") || headerExempt[filepath.ToSlash(p)] {
+			return nil
+		}
+		f, err := parser.ParseFile(fset, p, nil, parser.PackageClauseOnly|parser.ParseComments)
+		if err != nil {
+			return err
+		}
+		seen++
+		if !saysWhatItIsFor(f) {
+			t.Errorf("%s: no comment before its package clause saying what the file is for.\n"+
+				"Add one or two lines at its top (what lives here, and where to look for the rest); "+
+				"docs/structure.md only maps the packages.", p)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("walking go/: %v", err)
+	}
+	if seen < 100 {
+		t.Fatalf("only %d Go files found under go/: the walk looked in the wrong place", seen)
+	}
+}
+
+// saysWhatItIsFor: a file has text in a comment that ends at or before its
+// package clause, other than //go: directives and // +build lines.
+func saysWhatItIsFor(f *ast.File) bool {
+	for _, g := range f.Comments {
+		if g.Pos() > f.Package {
+			break
+		}
+		for _, c := range g.List {
+			text := strings.TrimSpace(strings.TrimPrefix(strings.TrimPrefix(c.Text, "//"), "/*"))
+			if text != "" && !strings.HasPrefix(c.Text, "//go:") && !strings.HasPrefix(text, "+build") {
+				return true
+			}
+		}
+	}
+	return false
 }
