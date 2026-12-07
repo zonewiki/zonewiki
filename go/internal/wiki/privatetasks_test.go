@@ -365,7 +365,7 @@ func TestAPlainListNameInAPrivateSpaceIsTheSpaces(t *testing.T) {
 // there makes the folder hers again (TestAPlainListNameInAPrivateSpaceIsTheSpaces).
 func TestAPlainListNameInAPrivateSpaceWithAnUnreadableFileIsNoList(t *testing.T) {
 	t.Parallel()
-	for _, how := range []string{"unparsable", "file unreadable", "folder unreadable"} {
+	for _, how := range []string{"unparsable", "file unreadable", "folder unreadable", "empty folder made unreadable", "spaces' folder unreadable"} {
 		t.Run(how, func(t *testing.T) { plainNameUnderABrokenFile(t, how) })
 	}
 }
@@ -384,6 +384,14 @@ func plainNameUnderABrokenFile(t *testing.T, how string) {
 			unreadable(t, file)
 		case "folder unreadable":
 			unreadable(t, filepath.Dir(file))
+		case "empty folder made unreadable": // as read before, empty: the same count
+			if err := os.Remove(file); err != nil {
+				t.Fatal(err)
+			}
+			wk.takeSpacesNow()
+			unreadable(t, filepath.Dir(file))
+		case "spaces' folder unreadable":
+			unreadable(t, wk.StatePath(spaceFilesDir))
 		}
 		wk.takeSpacesNow()
 		alice, day := AsUser("alice"), "spaces/~/alice/journal/day"
@@ -399,6 +407,34 @@ func plainNameUnderABrokenFile(t *testing.T, how string) {
 		if l, ok := wk.ListOnPage("todo", "spaces/~/alice/note", wk.TaskLists(alice)); !ok || l.Owner != taskmodel.UserOwner("alice") {
 			t.Errorf("%s: her own page's plain name: %+v %v", how, l, ok)
 		}
+	}
+}
+
+// A user's folder of space files that couldn't be listed and can again,
+// empty now, is read anew: her space folders are hers again, a plain name
+// there her own list, though the count of files is the same (none).
+func TestAPrivateSpacesFolderReadableAgainGivesBackPlainNames(t *testing.T) {
+	t.Parallel()
+	wk := testWiki(t, map[string]string{"spaces/~/alice/journal/day": "# Day\n\n[[tasks: list=todo]]\n"})
+	withUsers(t, wk, "alice", "bob")
+	mustList(t, wk, "alice", "todo", true)
+	writeSpace(t, wk, "~alice/journal", "title = Journal\n")
+	file := wk.StatePath(spaceFilesDir, "~alice/journal")
+	if err := os.Remove(file); err != nil {
+		t.Fatal(err)
+	}
+	unreadable(t, filepath.Dir(file))
+	wk.takeSpacesNow()
+	alice, day := AsUser("alice"), "spaces/~/alice/journal/day"
+	if l, ok := wk.ListOnPage("todo", day, wk.TaskLists(alice)); ok {
+		t.Fatalf("unreadable: the plain name is %+v", l)
+	}
+	if err := os.Chmod(filepath.Dir(file), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	wk.takeSpacesNow()
+	if l, ok := wk.ListOnPage("todo", day, wk.TaskLists(alice)); !ok || l.Owner != taskmodel.UserOwner("alice") {
+		t.Errorf("readable again: the plain name is %+v %v", l, ok)
 	}
 }
 

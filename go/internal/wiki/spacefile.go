@@ -28,6 +28,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -270,7 +271,16 @@ type spaceBook struct {
 	// name (.zone/spaces/~<user>/<name>, privateSpace), one that can't be
 	// read among them, kept to see it change.
 	private map[string]map[string]*keptSpace
-	stamp   string // key's answer, made with the book (stampOf)
+	unread  unlisted // whose private spaces' files can't be listed (privateUnread)
+	stamp   string   // key's answer, made with the book (stampOf)
+}
+
+// unlisted: whose private spaces' files can't be listed, so that their
+// folders name no list (privateUnread): every user's while the spaces'
+// folder itself can't be (all), else the users whose ~<user> can't be.
+type unlisted struct {
+	all   bool
+	users map[string]bool
 }
 
 // keptSpace: a space's file as read, the file as it was then (to see it
@@ -294,7 +304,7 @@ func loadSpaceBook(dir string, old *spaceBook) *spaceBook {
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		Logf("%s/%s can't be read (%v): every made space is no one's until it can", StateDirName, spaceFilesDir, err)
 	}
-	b := &spaceBook{kept: map[string]*keptSpace{}}
+	b := &spaceBook{kept: map[string]*keptSpace{}, unread: unlisted{all: err != nil && !errors.Is(err, os.ErrNotExist)}}
 	same := old != nil
 	for _, e := range entries {
 		name := e.Name()
@@ -335,9 +345,10 @@ func loadSpaceBook(dir string, old *spaceBook) *spaceBook {
 // same, false where any is new, changed or gone. A file that can't be
 // read is said in the log and kept, so it is said once, and makes no
 // private space (privateSpace); a folder that can't be read makes none
-// of its files one. Its title is all a file says (readPrivateSpace).
+// of its files one, and is kept unread (b.unread), as same compares. Its title is all a file says (readPrivateSpace).
 func (b *spaceBook) loadPrivate(dir string, entries []os.DirEntry, old *spaceBook, same bool) bool {
 	b.private = map[string]map[string]*keptSpace{}
+	b.unread.users = map[string]bool{}
 	for _, e := range entries {
 		user, mine := strings.CutPrefix(e.Name(), userMark)
 		if !mine || !e.IsDir() || !UserNameRE.MatchString(user) {
@@ -346,13 +357,14 @@ func (b *spaceBook) loadPrivate(dir string, entries []os.DirEntry, old *spaceBoo
 		files, err := os.ReadDir(filepath.Join(dir, e.Name()))
 		if err != nil {
 			Logf("%s/%s/%s can't be read (%v): those private spaces are folders of Private until it can", StateDirName, spaceFilesDir, e.Name(), err)
-			b.private[user] = nil // listed, unread (privateUnread)
+			b.unread.users[user] = true
 			continue
 		}
 		kept := map[string]*keptSpace{}
 		for _, f := range files {
 			name := f.Name()
 			st, err := f.Info()
+			// An entry that isn't a regular file (a link) counts as no space.
 			if !privateSpaceName(name) || err != nil || !st.Mode().IsRegular() {
 				continue
 			}
@@ -365,7 +377,8 @@ func (b *spaceBook) loadPrivate(dir string, entries []os.DirEntry, old *spaceBoo
 		}
 		b.private[user] = kept
 	}
-	return same && b.privateCount() == old.privateCount()
+	return same && b.privateCount() == old.privateCount() &&
+		b.unread.all == old.unread.all && maps.Equal(b.unread.users, old.unread.users)
 }
 
 // fileChanged: the file st says isn't the one was said as it was read:
@@ -609,6 +622,7 @@ func (b *spaceBook) stampOf() string {
 			fmt.Fprintf(h, "%s%s/%s %d %d %d %q %q\x00", userMark, user, name, k.stat.ModTime().UnixNano(), k.stat.Size(), k.stat.Mode(), k.Title, k.Broken)
 		}
 	}
+	fmt.Fprintf(h, "unread %t %q\x00", b.unread.all, SortedKeys(b.unread.users))
 	return hex.EncodeToString(h.Sum(nil))
 }
 

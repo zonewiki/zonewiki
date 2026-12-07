@@ -424,15 +424,15 @@ func (b *spaceBook) privateIn(user, below string) string {
 
 // privateUnread: the private space of user that below (as privateIn has
 // it) may be, where the space book can't say: its file is there and can't
-// be read, or user's files can't be listed; false where it is a space or
-// its file isn't there (the personal space's folder).
+// be read, or user's files, or the spaces' folder, can't be listed
+// (unlisted); false where it is a space or its file isn't there (the
+// personal space's folder).
 func (b *spaceBook) privateUnread(user, below string) (string, bool) {
 	space, _, deeper := strings.Cut(below, "/")
 	if b == nil || !deeper {
 		return "", false
 	}
-	kept, listed := b.private[user]
-	if k := kept[space]; listed && kept == nil || k != nil && k.Broken != "" {
+	if k := b.private[user][space]; b.unread.all || b.unread.users[user] || k != nil && k.Broken != "" {
 		return space, true
 	}
 	return "", false
