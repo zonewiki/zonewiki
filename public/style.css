@@ -1812,7 +1812,7 @@ kbd {
 /* Not active: said beside the name ("Active" isn't, as most are). */
 .user-status { display: inline-block; padding: 0 .45rem; border: 1px solid var(--border); border-radius: 999px; font-size: .75rem; font-weight: 500; color: var(--muted); white-space: nowrap; vertical-align: .08em; }
 .user-status-waiting { border-color: transparent; background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent); }
-.users-table select, .users-invite select { font-size: .85rem; padding: .25rem .3rem; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--fg); }
+.users-table select, .users-invite select, .group-form select { font-size: .85rem; padding: .25rem .3rem; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--fg); }
 .user-you, .users-help { color: var(--muted); font-weight: normal; }
 .groups-list { list-style: none; padding: 0; margin: 1rem 0 0; }
 /* A group, a line: its name, who is in it, its pages, then what to do with
@@ -1835,7 +1835,7 @@ kbd {
 .group-manage > summary::-webkit-details-marker { display: none; }
 .group-form { display: flex; flex-wrap: wrap; gap: .5rem .75rem; align-items: center; margin: .6rem 0 0; }
 .group-form label { display: flex; align-items: center; gap: .4rem; font-size: .85rem; color: var(--muted); flex: 1 1 14rem; }
-.group-form input { flex: 1; min-width: 8rem; font: inherit; font-size: .9rem; padding: .3rem .5rem; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); color: var(--fg); }
+.group-form input:not([type=checkbox], [type=radio]) { flex: 1; min-width: 8rem; font: inherit; font-size: .9rem; padding: .3rem .5rem; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); color: var(--fg); }
 .group-form .users-help { flex-basis: 100%; margin: 0; }
 .groups-list .group-pages { text-align: right; white-space: nowrap; }
 .groups-new + .users-help { margin-top: .6rem; }
@@ -1857,14 +1857,21 @@ kbd {
 /* Remove, at the foot of Manage…: set apart, its two answers a line each. */
 .group-remove { margin-top: .9rem; padding-top: .2rem; border-top: 1px dashed var(--border); }
 .group-remove .group-form { display: block; }
-.space-changes { margin: .6rem 0 0; }
+/* A space's Manage…: a setting a block, its label above its field, its
+   Save on the field's line and what it does under them; Remove apart at
+   the foot (.group-remove), then the changes to its member list. */
+.space-manage > form { margin-top: 1rem; align-items: last baseline; }
+.space-manage .group-form > label:not(.share-choice) { flex-direction: column; align-items: stretch; gap: .2rem; font-size: .8rem; }
+.space-manage .group-form > label:not(.share-choice) > input { flex: none; }
+.group-form .share-choice > span { flex: 1; min-width: 0; }
+.group-form .share-choice select { margin: .15rem 0; }
+.space-changes { margin: 1rem 0 0; padding-top: .4rem; border-top: 1px solid var(--border); }
 .space-changes ul { margin: .3rem 0 0; padding: 0; list-style: none; font-size: .85rem; }
-.space-changes li { margin: .15rem 0; }
+.space-changes li { margin: .15rem 0; list-style: none; }
 .space-changes time { color: var(--muted); }
 .group-remove .group-form .users-help { margin: .4rem 0; }
 .group-form label.share-choice { display: flex; flex: none; align-items: baseline; margin: .45rem 0; font-size: .9rem; color: var(--fg); }
-.group-form .share-choice input[type="radio"] { flex: none; min-width: 0; padding: 0; }
-.group-form .share-choice input[type="text"] { flex: none; width: 9rem; min-width: 0; margin: 0 .15rem; }
+.group-form .share-choice input[type="text"] { flex: none; width: 9rem; min-width: 0; margin: .15rem; }
 .group-remove .btn { margin-top: .35rem; }
 .share-form { display: flex; flex-direction: column; gap: .5rem; }
 .share-choice { display: flex; gap: .5rem; align-items: baseline; cursor: pointer; }

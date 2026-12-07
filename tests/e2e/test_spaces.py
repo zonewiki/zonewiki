@@ -304,6 +304,27 @@ def test_an_owner_lists_a_space_and_another_user_finds_it(bob, wiki):
     expect(bob.locator(".spaces-list li[data-space='garden']")).to_have_count(1)
 
 
+@pytest.mark.parametrize("width", [900, 390])
+def test_managed_choices_sit_beside_their_words(bob, wiki, width):
+    """Under Manage… Listed's box and Remove's two answers are a box's
+    width at the start of their line, their words after them, not fields
+    stretched across it; the Title's label is above its field, and nothing is wider
+    than the screen of a phone."""
+    make_garden(bob)
+    bob.set_viewport_size({"width": width, "height": 900})
+    bob.goto("/spaces")
+    r = row(bob, "garden")
+    r.locator(".space-manage summary").click()
+    for label in ("Listed", "Delete them", "Move them to"):
+        choice = r.locator("label", has_text=label).first
+        box, words = box_of(choice.locator("input").first), box_of(choice)
+        assert box["width"] < 30, label
+        assert box["x"] - words["x"] < 5, label                       # the box opens its line, its words after it
+    title, field = box_of(r.locator("label", has_text="Title")), box_of(r.get_by_label("Title"))
+    assert field["y"] - title["y"] > 10 and abs(field["x"] - title["x"]) < 2  # its words above it, not beside
+    assert bob.evaluate("document.documentElement.scrollWidth") <= width
+
+
 def test_ask_to_join_tells_the_owner(bob, wiki):
     """Ask to join in a row of Listed spaces says Asked in its place, and
     the owner finds who asks on Updates, read with Mark read."""

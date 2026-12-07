@@ -59,7 +59,7 @@
       </form>
       {{- if and $s.Lists $.Listing}}
       <form method="post" action="/spaces/{{$s.Name}}/listed" class="group-form space-listed-form">
-        <label><input type="checkbox" name="listed" value="yes"{{if $s.Listed}} checked{{end}}> Listed</label>
+        <label class="share-choice"><input type="checkbox" name="listed" value="yes"{{if $s.Listed}} checked{{end}}> Listed</label>
         <button type="submit" class="btn">Save</button>
         <p class="users-help">Listed, every user sees its name, its title and its owners on Spaces, and nothing in it.</p>
       </form>
@@ -70,13 +70,14 @@
         <button type="submit" class="btn">{{if $s.Archived}}Unarchive{{else}}Archive{{end}}</button>
         <p class="users-help">{{if $s.Archived}}Its members write in it again, each as their role says.{{else}}For a space that has done its work: nobody changes anything in it, nothing moves in or out, and its members still read and search it, under Archived. Its owners still change its members and title, and unarchive it.{{end}}</p>
       </form>
+      <div class="group-remove">
       <form method="post" action="/spaces/{{$s.Name}}/end" class="group-form space-end">
         <p class="users-help"><strong>Remove the space.</strong> Its name stays taken. What becomes of its pages:</p>
-        <label><input type="radio" name="pages" value="delete" checked> Delete them</label>
+        <label class="share-choice"><input type="radio" name="pages" value="delete" checked> <span>Delete them</span></label>
         {{- if and $s.In $s.EndTargets}}
-        <label><input type="radio" name="pages" value="move"> Move them to
+        <label class="share-choice"><input type="radio" name="pages" value="move"> <span>Move them to
           <select name="to">{{range $s.EndTargets}}<option value="{{.Name}}">{{.Label}}</option>{{end}}</select>
-          into the folder <input type="text" name="folder" autocomplete="off" autocapitalize="none" spellcheck="false" aria-label="The folder they go into"></label>
+          into the folder <input type="text" name="folder" autocomplete="off" autocapitalize="none" spellcheck="false" aria-label="The folder they go into"></span></label>
         <p class="users-help">Who is in the space they go to sees the folder's name.</p>
         {{- end}}
         <button type="submit" class="btn btn-danger">Remove…</button>
@@ -87,6 +88,7 @@
         <button type="submit" class="btn">Make private…</button>
       </form>
       {{- end}}
+      </div>
       {{- end}}
       {{- else}}
       <p class="users-help">Its owners and an admin change who is in it and its title.</p>
