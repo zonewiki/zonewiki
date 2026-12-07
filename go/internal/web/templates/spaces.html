@@ -2,7 +2,8 @@
     written and the people it comes to, their role, Manage… for who
     manages it (its list, its title, Archive or Unarchive, Remove) and
     for who is in it (the changes to its list, .zone/spaces.log), and
-    under Only you the user's private spaces, each with Manage… (its
+    under Only you the user's private spaces, each with Manage… (Share…
+    where the user may make a space; its
     title, Remove; never in sharing mode), and
     Leave… for who its list names, and Listed for who owns it; under
     Archived the archived spaces the user is in; the listed spaces the
@@ -160,6 +161,16 @@
         <button type="submit" class="btn">Save</button>
         <p class="users-help">What the space is called on the screen. Its name, {{.Name}}, is its folder in your Private.</p>
       </form>
+      {{- if $.MayMake}}
+      <form method="post" action="/spaces/private/{{.Name}}/share" class="group-form space-share">
+        <p class="users-help"><strong>Share…</strong> Make it a space with others: its pages move into the new space's folder, links to them following, and you are asked who will see them first.</p>
+        <input type="text" name="name" value="{{.Name}}" required pattern="[a-z0-9][a-z0-9-]*" maxlength="40" title="Lowercase letters, digits and hyphens" autocapitalize="none" autocorrect="off" spellcheck="false" aria-label="Its name as a space">
+        <input type="text" name="title" value="{{.Title}}" maxlength="200" autocomplete="off" aria-label="Its title as a space">
+        <span class="spaces-new-members"><input type="text" name="members" data-roles placeholder="with: @family, anna:owns" autocomplete="off" autocapitalize="none" spellcheck="false" aria-label="Who else will be in it"></span>
+        <button type="submit" class="btn">Share…</button>
+        <p class="users-help">Links on its pages to the rest of your Private lead to no page for the others; your task lists stay in Private.</p>
+      </form>
+      {{- end}}
       <form method="post" action="/spaces/private/{{.Name}}/remove" class="group-form space-end">
         <p class="users-help"><strong>Remove the space.</strong> Its pages stay where they are, a folder of Private.</p>
         <button type="submit" class="btn btn-danger">Remove…</button>

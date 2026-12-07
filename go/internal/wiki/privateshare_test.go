@@ -74,10 +74,10 @@ func TestSharePrivateRefusesWhatMakeASpaceRefusesAndAnotherUsersSpace(t *testing
 		t.Errorf("everyone: %v", err)
 	}
 	for _, c := range []struct {
-		who            Asker
-		space, name    string
-		entries        []SpaceEntry
-		want           string
+		who         Asker
+		space, name string
+		entries     []SpaceEntry
+		want        string
 	}{
 		{alice, "journal", "jj", []SpaceEntry{{"nobody", SpaceWrites}}, "nobody"},
 		{alice, "journal", "dev", nil, "taken"},

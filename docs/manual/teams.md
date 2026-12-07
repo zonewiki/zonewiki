@@ -163,6 +163,14 @@ Remove asks first ("Journal will be a folder of Private again; its pages stay"),
 Making the space again with the same name takes the folder back.
 A viewer has no private spaces, and in sharing mode Spaces names none.
 
+#### Sharing a private space
+
+When a private space is ready for others, **Share…** under its **Manage…** makes a space with others of it.
+Give the new space's name (the private space's to begin with), its title and who else is in it, as on **Make a space**, and click **Share…**: Zonewiki first says who will see its pages; nothing changes until you click **Yes, do it**.
+Then the space is made, with you owning it, and the pages move into its folder, `spaces/<name>/`, as **Move folder…** moves a folder: links to them follow, and the images and files they show are copied along.
+Links on its pages to the rest of your Private stay as they are and lead to no page for the others; your task lists stay in Private.
+A name that is taken is refused as on Make a space. Share… is offered only if you may make spaces.
+
 ### Managing a space
 
 If you own a space, **Manage…** beside it changes its **Members** and its **Title**.

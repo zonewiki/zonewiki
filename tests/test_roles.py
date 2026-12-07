@@ -233,6 +233,7 @@ WRITES = [
     ("POST /spaces", "POST", "/spaces", {"data": {"for": "me", "name": "carols"}}),
     ("POST /spaces/private/{space}/title", "POST", "/spaces/private/carols/title", {"data": {"title": "Carol's"}}),
     ("POST /spaces/private/{space}/remove", "POST", "/spaces/private/carols/remove", {"data": {"confirmed": "x"}}),
+    ("POST /spaces/private/{space}/share", "POST", "/spaces/private/carols/share", {"data": {"name": "carols2"}}),
 ]
 
 # Writes that change nothing shared, or are someone else's to check.

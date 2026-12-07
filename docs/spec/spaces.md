@@ -109,7 +109,7 @@ A folder becomes a space this way: make the space on **Spaces**, then move the f
 It is offered for a folder in a space where you write, when you write in some space; a dialog chooses the space (those you write in, as Share… offers them) and the folder's path there.
 It is a move to another space and asked as one (Moving a page to another space, below): the question says who will and who no longer will see the pages, and **Yes, move it** is the yes to that question alone, so one changed since asks again.
 Each page is asked where it is and where it lands, as the assistant's folder move asks it, and links follow as for a page.
-**A space's own folder is never moved by it**: the wiki's top, `spaces/<name>` and `spaces/~/<user>` are known by the path's shape alone, its names folded as the wiki folds names, so the answer is the same whether such a space or user exists or not.
+**A space's own folder is never moved by it, nor by an assistant's `rename_page`** (one check, `CheckFolderMove`, "is a space's own folder"): the wiki's top, `spaces/<name>` and `spaces/~/<user>` are known by the path's shape alone, its names folded as the wiki folds names, so the answer is the same whether such a space or user exists or not.
 A private space's folder, `spaces/~/<you>/<name>`, is known by its file, and asked only once the folder is found to the asker: yours is refused with "Share… or Remove on Spaces moves a private space", anyone else's is a folder you find nothing in.
 Not offered, and refused, in sharing mode; a folder you find nothing in is refused as one that doesn't exist.
 Its dialog and route are in The folder view in `docs/spec/navigation.md`.
@@ -280,11 +280,16 @@ Its history is your personal space's: Changes and a page's history show it to yo
 
 ### Sharing a private space
 
-**Share…** under Manage… moves a private space out into a made space: it asks for the new space's name (the private space's name to begin with), a title (its title) and who else is in it, each with a role, as **With others** on Make a space does, then asks the move's question with who will see its pages (Moving a page to another space, below).
-**Yes, move it** makes the space, its file first, moves the folder (`spaces/~/<you>/journal` → `spaces/journal`) as Move folder… moves one, links following where every reader sees the new place and the uploads its pages show copied, and takes the private space's file away last.
-A stop in between leaves a made space without pages, or a private space without pages that Remove takes away; never a page in two spaces.
-The name is asked against the made spaces' names: a taken one says "taken", as on Make a space.
-What can't go is said before anything moves: a folder holding a guide (`AGENTS.md`, `CLAUDE.md`) is refused naming it, as Move folder… refuses one; any other file of the folder that is no page, nor an upload a page shows, stays in your personal folder.
+**Share…** under Manage… moves a private space out into a made space: it asks for the new space's name (the private space's name to begin with), a title (its title) and who else is in it, each with a role, as **With others** on Make a space does, the box completing names alike, then asks the move's question with who will see its pages (Moving a page to another space, below), worked out from the list as typed, before anything is written; a name in it that is no user or group refuses rather than shares.
+**Yes, do it** makes the space, its file first, you owning it, moves the folder (`spaces/~/<you>/journal` → `spaces/journal`) as Move folder… moves one, links following where every reader sees the new place and the uploads its pages show copied, and takes the private space's file away last (`SharePrivateOp` in `go/internal/wiki/spaceops.go`).
+**The order is the safe one by access**: until the move the made space is empty, so its members see nothing of the pages the owner didn't say yes to, and the private file goes only once the pages are out.
+Who would see the pages is asked again once the file is written; one that differs from the yes (a group changed meanwhile) moves nothing.
+A stop in between leaves a made space without pages, or a private space without pages that Remove takes away; never a page in two spaces. **Share… again** with the same name and members goes on with the made space it left (empty, never ended, its list that one), rather than saying "taken".
+The name is asked against the made spaces' names: a taken one says "taken", as on Make a space, and counts as a wrong try as there.
+A move refused after the yes (a page where one would land, an upload that can't be copied) leaves nothing: the made space's file this Share… wrote is taken away again.
+Any other file of the folder that is no page, nor an upload a page shows, stays in your personal folder; a guide in it (`AGENTS.md`, `CLAUDE.md`) is a page and moves along, as Move folder… moves one, a guide of the made space's folder then.
+Links on its pages to the rest of your Private stay as written and lead to no page for the others, as the dialog says; no personal page is copied, and your task lists stay in Private (A private space keeps no lists of its own).
+Offered to its user alone, under Only you, only to who may make a made space; refused without it, and another user's is a space that isn't there (404), as in sharing mode.
 
 ### Making a space private
 

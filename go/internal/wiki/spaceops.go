@@ -1113,6 +1113,11 @@ func (wk *Wiki) PrivateSpaceTitleOp(user Asker, name, title string) error {
 	return err
 }
 
+// ErrShareGoOn: Share… wrote the made space's file, which a request
+// running holds back until it ends (betweenRequests): the same Share…
+// asked again, in a request of its own, goes on with it (halfShared).
+var ErrShareGoOn = errors.New("the made space is written; asked again, Share… moves its pages")
+
 // SharePrivateOp moves user's private space space out into the made space
 // nameText (Share…), for its user alone and only if they may make a made
 // space (another user's, or one they may not share, is a space that isn't
@@ -1120,7 +1125,8 @@ func (wk *Wiki) PrivateSpaceTitleOp(user Asker, name, title string) error {
 // MakeSpaceOp asks it (its name not taken, the entries a list, title the
 // private space's where empty) and the move as a move to other people,
 // from the list as typed (shareAsk), yes the digest of that question.
-// Then, in that order: the made space's file, user owning it; the folder
+// Then, in that order: the made space's file, user owning it (taken up
+// between requests: ErrShareGoOn where it isn't in effect yet); the folder
 // moved as Move folder… moves one (checkFolderPages, moveFolderPages:
 // links following, uploads shown copied); the private space's file taken
 // away. Until the move the made space is empty, so a stop leaves nothing
@@ -1139,13 +1145,16 @@ func (wk *Wiki) SharePrivateOp(user Asker, space, nameText, title string, entrie
 	}
 	folder, to := path.Dir(wk.PrivateSpaceHome(user, space)), SpaceFolder(sp.Name)
 	moves := wk.folderMoves(folder, to)
-	ask, gain := wk.shareAsk(user, Place{Kind: OfUser, Name: user.Name, Space: space}, sp, moves)
+	ask, gain := wk.shareAsk(user, wk.PlaceOf(folder+"/x"), sp, moves)
 	if yes != ask.Digest() {
 		return "", ask
 	}
 	if !half {
 		if _, err := wk.MakeSpaceOp(user, sp.Name, sp.Title, sp.Entries); err != nil {
 			return "", err
+		}
+		if _, ok := wk.Space(sp.Name); !ok {
+			return sp.Name, ErrShareGoOn
 		}
 	}
 	if len(moves) > 0 {

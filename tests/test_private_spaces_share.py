@@ -1,0 +1,79 @@
+"""Share… on a private space (docs/spec/spaces.md, Sharing a private
+space): under Manage… on Spaces, for its user alone and only if they may
+make a made space, it asks who will see the pages, then makes the made
+space, moves the folder into it as Move folder… does (links following,
+the uploads its pages show copied) and takes the private space's file
+away. Before the yes nobody new sees anything.
+
+The wiki of test_spaces_own.py: alice, bob and carol are editors, dana an
+admin, vera a viewer."""
+
+import re
+
+from tests.conftest import HOST
+from tests.test_private_spaces_own import TITLE, body, make
+from tests.test_spaces_own import sign_in, until, wiki  # noqa: F401  (wiki: the fixture)
+
+PNG = b"\x89PNG\r\n\x1a\nshared"
+
+
+def journal(client, wiki):
+    """alice's journal: day showing an upload of the space and linking a
+    personal page of hers; her personal plans linking day."""
+    (wiki / "spaces/~/alice/journal/_assets").mkdir(parents=True)
+    (wiki / "spaces/~/alice/journal/_assets/p.png").write_bytes(PNG)
+    (wiki / "spaces/~/alice/journal/day.md").write_text(
+        "# Day\n\n![p](/spaces/~alice/journal/_assets/p.png)\n\n[[spaces/~/alice/secret]]\n")
+    (wiki / "spaces/~/alice/secret.md").write_text("# Secret\n")
+    (wiki / "spaces/~/alice/plans.md").write_text("# Plans\n\n[[spaces/~/alice/journal/day]]\n")
+    sign_in(client, "alice")
+    make(client, "journal", TITLE)
+    assert until(lambda: TITLE in body(client.get("/spaces", headers=HOST)))
+
+
+def share(client, data):
+    return client.post("/spaces/private/journal/share", data=data, headers=HOST)
+
+
+def test_share_asks_who_will_see_and_bob_sees_the_pages_only_after_the_yes(client, wiki):
+    journal(client, wiki)
+    page = body(client.get("/spaces", headers=HOST))
+    assert 'action="/spaces/private/journal/share"' in page and 'class="group-form space-share"' in page
+    asked = share(client, {"name": "journal", "title": "", "members": "bob:writes"})
+    assert asked.status_code == 200
+    text = body(asked)
+    assert "will be seen by bob and alice (" + TITLE + ")" in text and "New to it: bob." in text
+    assert not (wiki / ".zone/spaces/journal").exists() and not (wiki / "spaces/journal").exists()
+    sign_in(client, "bob")
+    assert client.get("/page/spaces/~/alice/journal/day", headers=HOST).status_code == 404
+    sign_in(client, "alice")
+    fields = dict(re.findall(r'<input type="hidden" name="([a-z]+)" value="([^"]*)">', text))
+    assert fields["members"] == "bob:writes" and fields["name"] == "journal"
+    done = share(client, fields)
+    assert done.status_code == 307 and done.headers["Location"] == "/spaces/private/journal/share", "the file written, sent again"
+    assert (wiki / ".zone/spaces/journal").exists() and (wiki / "spaces/~/alice/journal/day.md").exists()
+    done = share(client, fields)
+    assert done.status_code == 303 and done.headers["Location"] == "/groups/journal"
+    assert not (wiki / ".zone/spaces/~alice/journal").exists(), "the private space's file is left"
+    assert "[[spaces/journal/day]]" in (wiki / "spaces/~/alice/plans.md").read_text(), "her link follows"
+    day = (wiki / "spaces/journal/day.md").read_text()
+    assert "[[spaces/~/alice/secret]]" in day, "a link to her personal page stays as written"
+    shown = re.search(r"!\[p\]\(([^)]+)\)", day).group(1)
+    assert shown != "/spaces/~alice/journal/_assets/p.png"
+    sign_in(client, "bob")
+    assert until(lambda: client.get("/page/spaces/journal/day", headers=HOST).status_code == 200)
+    assert client.get(shown, headers=HOST).data == PNG, "the upload copied"
+    assert client.get("/page/spaces/~/alice/secret", headers=HOST).status_code == 404
+
+
+def test_share_is_hers_alone_and_refuses_what_make_a_space_refuses(client, wiki):
+    journal(client, wiki)
+    sign_in(client, "bob")
+    hers = client.post("/spaces/private/journal/share", data={"name": "jj"}, headers=HOST)
+    none = client.post("/spaces/private/notebook/share", data={"name": "jj"}, headers=HOST)
+    assert (hers.status_code, body(hers)) == (none.status_code, body(none)) and hers.status_code == 404
+    sign_in(client, "alice")
+    assert share(client, {"name": "jj", "members": "nobody"}).status_code == 400, "a name no one has"
+    client.post("/spaces", data={"name": "taken", "members": "carol"}, headers=HOST)
+    assert share(client, {"name": "taken"}).status_code == 409
+    assert (wiki / ".zone/spaces/~alice/journal").exists() and (wiki / "spaces/~/alice/journal/day.md").exists()

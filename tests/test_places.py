@@ -232,6 +232,7 @@ WRITES = [
     # A private space's title and Remove: the asker's own alone, by its name; hers is one he hasn't.
     ("POST /spaces/private/{space}/title", "POST", "/spaces/private/journal/title", {"data": {"title": "Bob's"}}),
     ("POST /spaces/private/{space}/remove", "POST", "/spaces/private/journal/remove", {"data": {"confirmed": "x"}}),
+    ("POST /spaces/private/{space}/share", "POST", "/spaces/private/journal/share", {"data": {"name": "stolen", "members": "bob"}}),
 ]
 
 

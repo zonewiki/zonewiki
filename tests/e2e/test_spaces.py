@@ -484,3 +484,30 @@ def test_only_me_without_javascript_ignores_the_members(new_page, wiki, monkeypa
     page.get_by_role("button", name="Make the space").click()
     page.wait_for_url("**/page/spaces/~/bob/papers/index", ready=False)
     assert (wiki.root / ".zone/spaces/~bob/papers").read_text() == "title = papers\n"
+
+
+def test_share_makes_a_space_of_a_private_one_asked_first(bob, wiki):
+    """Share… under a private space's Manage… asks for the new space's
+    name (its own to begin with), title and members, the member box
+    completing names as on Make a space; then says who will see the pages,
+    and Yes moves them into the made space."""
+    bob.request.post("/spaces", form={"for": "me", "name": "journal", "title": "Journal"})
+    wiki.write("spaces/~/bob/journal/day", "# Day\n")
+    bob.goto("/spaces")
+    mine = bob.locator('.spaces-private li[data-private-space="journal"]')
+    mine.get_by_text("Manage…").click()
+    form = mine.locator(".space-share")
+    expect(form.get_by_label("Its name as a space")).to_have_value("journal")
+    expect(form.get_by_label("Its title as a space")).to_have_value("Journal")
+    box = form.get_by_label("Who else will be in it")
+    box.press_sequentially("al")
+    shown, under = box_of(bob.locator(".tag-ac-dropdown")), box_of(box)
+    assert shown["y"] >= under["y"] + under["height"] - 1
+    box.press("Enter")
+    expect(form.get_by_label("The role of alice")).to_have_value("writes")
+    form.get_by_role("button", name="Share…").click()
+    expect(bob.locator(".space-ask")).to_contain_text("will be seen by alice and bob (Journal)")
+    assert not (wiki.root / "spaces/journal").exists()
+    bob.get_by_role("button", name="Yes, do it").click()
+    bob.wait_for_url("**/page/spaces/journal/**")
+    assert (wiki.root / "spaces/journal/day.md").exists() and not (wiki.root / "spaces/~/bob/journal/day.md").exists()

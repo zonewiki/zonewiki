@@ -37,6 +37,7 @@ func (sv *Server) spacesRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /spaces/{space}/restore", sv.spaceRestoreRoute)
 	mux.HandleFunc("POST /spaces/private/{space}/title", sv.privateTitleRoute)
 	mux.HandleFunc("POST /spaces/private/{space}/remove", sv.privateRemoveRoute)
+	mux.HandleFunc("POST /spaces/private/{space}/share", sv.writesPages(sv.privateShareRoute))
 }
 
 // spacesView: /spaces (spaces.html).
@@ -346,6 +347,57 @@ func (sv *Server) privateRemoveRoute(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	http.Redirect(w, r, "/spaces?done=private-removed", http.StatusSeeOther)
+}
+
+// privateShareRoute: POST /spaces/private/{space}/share: Share… of the
+// asker's private space of that name, into the made space the form names
+// with its title and members (SharePrivateOp), asked first with who will
+// see its pages; confirmed is the yes to that question, sent back with
+// the form's values. The made space's file written, the form is sent
+// again (ErrShareGoOn), and that request moves the pages. A taken name
+// counts as a wrong try, as on Make a space (SpaceNameThrottle). 404 as
+// privateTitleRoute.
+func (sv *Server) privateShareRoute(w http.ResponseWriter, r *http.Request) {
+	if sv.noGroupsHere(w, r) {
+		return
+	}
+	user, space, text := userOf(r), r.PathValue("space"), r.PostFormValue("members")
+	if sv.newReq(r).Sharing {
+		http.NotFound(w, r)
+		return
+	}
+	var name string
+	var err error
+	_, wait := sv.wk.SpaceNameThrottle.TryTold(sv.wk, sv.clientKey(r), "spaces "+user.Name, func() wiki.TryOutcome {
+		var entries []wiki.SpaceEntry
+		if entries, err = wiki.ParseSpaceEntries(sv.wk.Settings(), text); err == nil {
+			name, err = sv.wk.SharePrivateOp(user, space, r.PostFormValue("name"), r.PostFormValue("title"), entries, r.PostFormValue("confirmed"))
+		}
+		if ref, refused := wiki.RefusalOf(err); refused && ref.Kind == wiki.RefusedExists {
+			return wiki.TryWrong
+		}
+		return wiki.TryNeither
+	})
+	if wait > 0 {
+		sv.showSpaces(w, r, http.StatusTooManyRequests, "", waitMessage(wait), nil)
+		return
+	}
+	if ask := (*wiki.AskError)(nil); errors.As(err, &ask) {
+		sv.showSpaces(w, r, http.StatusOK, "", "", &spaceAsk{Text: ask.Text(), Action: "/spaces/private/" + url.PathEscape(space) + "/share",
+			Fields: map[string]string{"name": r.PostFormValue("name"), "title": r.PostFormValue("title"), "members": text, "confirmed": ask.Digest()}})
+		return
+	}
+	if errors.Is(err, wiki.ErrShareGoOn) {
+		// The same form again, by the browser (307 keeps the POST and its
+		// body), in a request after this one, which the new space is in.
+		http.Redirect(w, r, r.URL.Path, http.StatusTemporaryRedirect)
+		return
+	}
+	if _, err = wiki.Partly(err); err != nil {
+		sv.spaceAnswer(w, r, err, nil)
+		return
+	}
+	http.Redirect(w, r, wiki.GroupHomeURL(name), http.StatusSeeOther)
 }
 
 // spaceMembersRoute: POST /spaces/{space}/members: the space's member list

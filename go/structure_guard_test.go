@@ -554,7 +554,7 @@ var complexFuncs = map[string]int{
 	"internal/wiki/mail.go SendMail":                                16,
 	"internal/wiki/merge.go CommitOthersDrafts":                     23,
 	"internal/wiki/notify.go TellAssigned":                          16,
-	"internal/wiki/pageops.go CheckFolderMove":                      21,
+	"internal/wiki/pageops.go checkFolderPages":                     21,
 	"internal/wiki/pageops.go ImportOp":                             23,
 	"internal/wiki/pageops.go RenameTagOp":                          18,
 	"internal/wiki/pageops.go applyUndo":                            16,
