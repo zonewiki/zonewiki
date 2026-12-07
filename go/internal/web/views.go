@@ -338,6 +338,31 @@ func (sv *Server) spaceLabels(names []string) map[string]string {
 	return out
 }
 
+// spacesLink: the Spaces link of the switcher, for the made spaces the
+// user is in. One space: its home, under its title. Several: a menu of
+// them. In sharing mode, which names no space around the page, neither:
+// the word Spaces, leading to their list, as several do without the menu.
+func (sv *Server) spacesLink(rq *wiki.Req, link *moduleLink, spaces []string) {
+	switch {
+	case rq.Sharing:
+		link.Tip = "Your spaces"
+	case len(spaces) == 1:
+		link.Href = wiki.GroupHomeURL(spaces[0])
+		p, ok := sv.wk.PlaceAt(wiki.SpaceFolder(spaces[0]))
+		if ok {
+			link.Tip = sv.wk.SpaceLabel(p) + ": " + sv.wk.WhoSees(p) + " its pages"
+		}
+		link.Name = sv.wk.SpaceTitle(p)
+	default:
+		if rq.Asked != nil {
+			if value, ok := rq.Asked.Cookie(recentSpacesCookie); ok {
+				spaces = byRecent(spaces, recentSpaces(value)) // the ones opened last first
+			}
+		}
+		link.Tip, link.Spaces, link.Labels, link.Find = "Your spaces", spaces, sv.spaceLabels(spaces), len(spaces) > menuFindFrom
+	}
+}
+
 func (sv *Server) moduleLinks(rq *wiki.Req) []moduleLink {
 	current := sv.currentModule(rq)
 	users := sv.wk.PrivateFolder(rq.Who()) != ""
@@ -365,22 +390,7 @@ func (sv *Server) moduleLinks(rq *wiki.Req) []moduleLink {
 		own := users && (m[0] == "private" || m[0] == "notes")
 		link := moduleLink{Key: m[0], Label: m[1], Href: href, Current: current == m[0], Group: group, Own: own}
 		if m[0] == "spaces" {
-			// One space: its home, under its title. Several: a menu of them.
-			if len(spaces) == 1 {
-				link.Href = wiki.GroupHomeURL(spaces[0])
-				p, ok := sv.wk.PlaceAt(wiki.SpaceFolder(spaces[0]))
-				if ok {
-					link.Tip = sv.wk.SpaceLabel(p) + ": " + sv.wk.WhoSees(p) + " its pages"
-				}
-				link.Name = sv.wk.SpaceTitle(p)
-			} else {
-				if rq.Asked != nil {
-					if value, ok := rq.Asked.Cookie(recentSpacesCookie); ok {
-						spaces = byRecent(spaces, recentSpaces(value)) // the ones opened last first
-					}
-				}
-				link.Tip, link.Spaces, link.Labels, link.Find = "Your spaces", spaces, sv.spaceLabels(spaces), len(spaces) > menuFindFrom
-			}
+			sv.spacesLink(rq, &link, spaces)
 		}
 		if m[0] == "tasks" {
 			counts := sv.taskCountsOnce(rq)
@@ -554,6 +564,19 @@ func (v *view) setShell(s *pageShell) { v.Shell = s }
 // shows only the shell).
 type viewData interface{ setShell(*pageShell) }
 
+// shellSpaces: what the page shell says of the spaces the user is in
+// (SpacesFor): what each is called, for a view's own forms too (a new page's For),
+// and, but in sharing mode, which names no space around the page, them
+// in search's Where and the order of the tasks' views.
+func (sv *Server) shellSpaces(rq *wiki.Req, sh *pageShell, spaces []string) {
+	sh.SpaceLabels = sv.spaceLabels(spaces)
+	sh.MainLabel = sv.wk.MainLabel(rq.User)
+	if !rq.Sharing {
+		sh.Groups = spaces
+		sh.SpaceOrder = strings.Join(sv.wk.SpaceOrder(rq.User), " ")
+	}
+}
+
 // page renders a view (its template) in the page shell. noActions drops
 // the action buttons, new note and search (the login page has nothing to
 // search or write); the editor has its own toolbar instead. wide: a page
@@ -579,10 +602,7 @@ func (sv *Server) page(w http.ResponseWriter, rq *wiki.Req, status int, name, ti
 		sh.SignIn = "/login?next=" + url.QueryEscape(rq.Asked.Path)
 	}
 	if sh.Users {
-		sh.Groups = sv.wk.SpacesFor(rq.User)
-		sh.SpaceLabels = sv.spaceLabels(sh.Groups)
-		sh.MainLabel = sv.wk.MainLabel(rq.User)
-		sh.SpaceOrder = strings.Join(sv.wk.SpaceOrder(rq.User), " ")
+		sv.shellSpaces(rq, sh, sv.wk.SpacesFor(rq.User))
 	}
 	sh.Settings, sh.SettingsTab = sv.settingsTabs(rq), o.settings
 	sh.Usage = sv.seesUsage(rq)
@@ -992,6 +1012,22 @@ func toldOf(told string, tellable []string) string {
 	return strings.Join(names, ", ")
 }
 
+// shareOffer: where the page menu offers to move the page at slug, in
+// the place at. A private page with nowhere to go but the main space
+// keeps the plain Make shared… (shared); with spaces to go to, or from
+// any other space, Share… (targets), but not in sharing mode, which
+// names no space around the page.
+func (sv *Server) shareOffer(rq *wiki.Req, slug string, at wiki.Place) (shared *wiki.ShareTarget, targets []wiki.ShareTarget) {
+	targets = sv.wk.ShareTargets(rq.Who(), slug)
+	switch {
+	case len(targets) == 1 && at.Personal() && sv.wk.PlaceOf(targets[0].Slug).Shared():
+		return &targets[0], nil
+	case rq.Sharing:
+		return nil, nil
+	}
+	return nil, targets
+}
+
 func (sv *Server) pageMenu(rq *wiki.Req, slug, title string, q url.Values) *pageMenuView {
 	// A visitor moves nothing: no Rename…, Delete… or Move to wiki….
 	visits := rq.Who().Name == wiki.Visitor
@@ -1018,13 +1054,7 @@ func (sv *Server) pageMenu(rq *wiki.Req, slug, title string, q url.Values) *page
 		m.TellNames, m.TellGroups = sv.wk.Tellables(rq.Who(), slug)
 		m.Told = toldOf(q.Get("told"), m.TellNames)
 	}
-	// A private page with nowhere to go but the main space keeps the plain
-	// Make shared…; with spaces to go to, or from any other space, Share….
-	if targets := sv.wk.ShareTargets(rq.Who(), slug); len(targets) == 1 && at.Personal() && sv.wk.PlaceOf(targets[0].Slug).Shared() {
-		m.SharedTarget = &targets[0]
-	} else if len(targets) > 0 {
-		m.ShareTargets = targets
-	}
+	m.SharedTarget, m.ShareTargets = sv.shareOffer(rq, slug, at)
 	if m.Quicknote {
 		var pages []wiki.PageRef
 		for _, p := range rq.PageFiles(sv.wk) {

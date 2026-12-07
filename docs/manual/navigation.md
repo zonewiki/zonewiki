@@ -232,6 +232,7 @@ The page you're on stays as it is, but what would show *other* pages around it i
 - Backlinks, Linked tasks, Related, Links to and Files;
 - the Tasks counts and the uncommitted count;
 - the search dialog's list of recent pages (it lists nothing until you type).
+- the names of your spaces: the Spaces button says only Spaces and opens the list of your spaces, without its menu; search's Where offers no space, and the ⋯ menu has no **Share…**.
 
 Turn it on with `S` (Shift+s).
 While it's on, a thin amber bar runs across the top of the screen and an amber **Sharing** button sits at the top right: click it, or press `S` again, to turn it off.

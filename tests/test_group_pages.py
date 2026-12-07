@@ -963,6 +963,29 @@ def test_the_spaces_menu_takes_from_the_cookie_only_the_askers_spaces(client, wi
     assert with_hers == _menu(client)
 
 
+def test_sharing_mode_names_no_space_around_the_page(client, wiki):
+    """Sharing mode hides what shows other pages around the page: the pill
+    says Spaces and leads to the list of them, with no menu, no tooltip of
+    a space and no space in the search's Where or the tasks' order; the
+    page on screen still names its own space."""
+    _spaces(wiki, orchard="title = Moonlit quince\nmembers = alice:writes\n")
+    sign_in(client, "alice")
+    client.set_cookie(RECENT, "orchard.dev")
+    client.set_cookie("zone-sharing", "1")
+    for slug in ("plans", DIARY):
+        body = html.unescape(client.get(f"/page/{slug}", headers=HOST).get_data(as_text=True))
+        assert "orchard" not in body and "quince" not in body.lower(), slug
+        assert "spaces-menu" not in body and "data-space-order" not in body and '<option value="dev">' not in body
+        assert 'href="/spaces" class="module-link" data-module="spaces" title="Your spaces"' in body
+    assert crumbs(body).startswith(f"› 👥 dev › Diary {SECRET}")             # the page's own space
+    _spaces(wiki, orchard="title = Moonlit quince\nmembers = bob:owns\n")      # one space: not called by it
+    assert _switcher(client)[0] == ("Spaces", [])
+    body = client.get("/page/plans", headers=HOST).get_data(as_text=True)
+    assert "/groups/dev" not in body and 'title="dev:' not in body
+    client.delete_cookie("zone-sharing")
+    assert _switcher(client)[0] == ("dev", [])
+
+
 def test_signing_out_or_in_clears_what_this_browser_remembers(client, wiki):
     """The spaces opened last and the Tasks page's view name spaces the
     next person on the browser may not be in: signing out clears both

@@ -190,6 +190,7 @@ How it works: viewing a page of a made space, its home or one of its folders (`/
 Signing out, signing in, and the first request with a session that ended elsewhere (signed out on another browser, run out, its user removed), or with none left at all, a public wiki's too (the browser drops the session cookie after 30 days, these live longer) clear it and `zone-tasks-place` (`forgetRemembered`): both name spaces, which the next person on the browser may not be in.
 The cookie is the browser's word, not the server's: it only orders spaces `SpacesFor` gives you in that request, so a name in it of a space you left, one ended, one of another user signed in on the same browser, or one that doesn't exist changes nothing in the menu and is never said back (writing it keeps only names of spaces you see); a cookie with a name no space can have (`SpaceNameOf`), or more than eight, is ignored whole.
 The server orders the menu, so the order is the same without JavaScript.
+**In sharing mode the pill names no space**: it says Spaces, with one space too, and goes to `/spaces` without a menu (tooltip "Your spaces"; `spacesLink`), so neither a title nor the order of the spaces opened last is on the screen or in the page.
 **With more than ten it opens on a find field** (`menuFindFrom`, as More on the Tasks page does with lists; "Find a space…"): typing keeps the spaces whose title or name has what is typed, in any case (**All your spaces** stays), ↓ goes to the first left and ↑ to the last (the field is in the arrows' round, to type again), **Enter** opens it, Esc closes; the field is empty at each opening, and a long menu scrolls under it.
 With several the link itself goes to `/spaces`, the list of your spaces with their member lists (`spacesRoute`, `spaces.html`): what Ctrl+click, **g g**, the phone's tab and a browser without JavaScript get; with one they all go to that space's home, as the pill does.
 A page in a space's folder, and Spaces, make it the current module (Groups, which is people, is no module's); the phone's tab bar has the tab too, always under the word Spaces.
@@ -585,6 +586,9 @@ Hidden around the page (`html.sharing` in `style.css`):
 - Backlinks / Linked tasks / Related / Links to / Files (side column and `.page-foot`),
 - a section's linked-task chips,
 - the status counts (tasks counts on the Tasks links, uncommitted badge).
+
+No space is named around the page either, and the page doesn't carry their names (`shellSpaces`, `spacesLink`, `shareOffer` in `go/internal/web/views.go`): the Spaces pill says Spaces and opens no menu (The Spaces pill), search's Where offers no space, the body has no `data-space-order` (a view of tasks over several spaces then orders the made spaces by name), and the ⋯ menu has no **Share…** (its dialog lists the spaces you write in; **Make shared…**, which names the main space alone, stays).
+The page on screen still names its own space: the mark beside its title, its breadcrumb.
 
 The search modal lists nothing until something is typed (no recent pages; nothing for ↑/↓ or the preview to reach), and the editor's `[[` page and task completion waits for two letters.
 
