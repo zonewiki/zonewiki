@@ -129,3 +129,57 @@ func ownLogLine(line spaceLogLine) bool {
 	}
 	return true
 }
+
+// IsPrivateSpaceFile: folder/name is a user's private space's file in
+// .zone/spaces/ as the reader takes it: folder ~ and a user's name as
+// written, name one a private space may have (not index, not a temporary
+// file of a write).
+func IsPrivateSpaceFile(folder, name string) bool {
+	return IsPrivateSpacesFolder(folder) && privateSpaceName(name)
+}
+
+// IsPrivateSpacesFolder: folder, in .zone/spaces/, is one of a user's
+// private spaces' files by its name (privateSpacesUser).
+func IsPrivateSpacesFolder(folder string) bool {
+	_, ok := privateSpacesUser(folder)
+	return ok
+}
+
+// privateSpacesUser: whose folder of private spaces' files folder is in
+// .zone/spaces/ (~ and a user's name as written), as loadPrivate takes it.
+func privateSpacesUser(folder string) (string, bool) {
+	user, ok := strings.CutPrefix(folder, userMark)
+	return user, ok && UserNameRE.MatchString(user)
+}
+
+// ImportedPrivateSpaceFile: what an import writes for the private space
+// file folder/name found in an archive (text), with the imported
+// settings s: its title alone, the name where it has none or one no space
+// may have, so the file never takes a key a made space's file has. A file
+// of a user s doesn't have, of a name no private space has, or that can't
+// be read is written not at all (why says so): the user's folder, which
+// the history brings, stays a folder of Private.
+func ImportedPrivateSpaceFile(folder, name, text string, s *Settings) (out, why string) {
+	user, ok := privateSpacesUser(folder)
+	switch {
+	case !ok:
+		return "", "no user's folder"
+	case !privateSpaceName(name):
+		return "", "no private space's name"
+	case s.Users[user] == nil:
+		return "", user + " is no user here"
+	case strings.TrimSpace(text) == "":
+		return "", msgSpaceFileEmpty
+	}
+	f, err := settingsfile.Parse(name, text, spaceKeys)
+	if err != nil {
+		return "", err.Error()
+	}
+	title := strings.TrimSpace(f.Top["title"].Value)
+	if title == "" || spaceTitleBad(title) {
+		title = name
+	}
+	f = settingsfile.Empty()
+	f.Set("", "title", title)
+	return f.Text(), ""
+}

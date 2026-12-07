@@ -309,3 +309,38 @@ func TestReadTakesTheSpacesFiles(t *testing.T) {
 		t.Error("a space's file over its limit was taken")
 	}
 }
+
+// A user's private space's file (.zone/spaces/~<user>/<name>) is read out
+// of an archive as a space's file is, for its owner alone; a folder whose
+// name is no user's, a name no space's file has, a link or a folder where
+// the file would be, and anything deeper are passed by, and a file over
+// the limit refuses the archive.
+func TestReadTakesThePrivateSpacesFiles(t *testing.T) {
+	dir := t.TempDir()
+	entries := append(repo(),
+		entry{name: "wiki/.zone/spaces/~alice/journal", body: "title = Journal\n"},
+		entry{name: "wiki/.zone/spaces/~bob/journal", body: "title = Bob's\n"},
+		entry{name: "wiki/.zone/spaces/~alice", body: "members = everyone:owns\n"},
+		entry{name: "wiki/.zone/spaces/~Alice/journal", body: "title = X\n"},
+		entry{name: "wiki/.zone/spaces/~/journal", body: "title = X\n"},
+		entry{name: "wiki/.zone/spaces/~bob/.journal.tmp", body: "title = X\n"},
+		entry{name: "wiki/.zone/spaces/~bob/Journal", body: "title = X\n"},
+		entry{name: "wiki/.zone/spaces/~bob/ops", kind: tar.TypeSymlink, link: "/etc/passwd"},
+		entry{name: "wiki/.zone/spaces/~bob/deep/x", body: "title = X\n"},
+		entry{name: "wiki/.zone/~bob/journal", body: "title = X\n"},
+	)
+	if _, err := Read(bytes.NewReader(archive(t, entries...)), dir, 0); err != nil {
+		t.Fatal(err)
+	}
+	got := files(t, dir)
+	if got["wiki/.zone/spaces/~alice/journal"] != "title = Journal\n" || got["wiki/.zone/spaces/~bob/journal"] != "title = Bob's\n" || len(got) != 5 {
+		t.Errorf("read %v", got)
+	}
+	if st, err := os.Stat(filepath.Join(dir, "wiki/.zone/spaces/~alice/journal")); err != nil || st.Mode().Perm() != 0o600 {
+		t.Errorf("alice's journal: %v %v", st, err)
+	}
+	big := append(repo(), entry{name: "wiki/.zone/spaces/~alice/journal", body: strings.Repeat("x", SpaceFileMax+1)})
+	if _, err := Read(bytes.NewReader(archive(t, big...)), t.TempDir(), 0); err == nil {
+		t.Error("a private space's file over its limit was taken")
+	}
+}

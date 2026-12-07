@@ -771,3 +771,79 @@ class TestSpacesMove:
         assert r.returncode == 0, r.stderr
         assert "no space's member list: every made space and the main space are no one's" in r.stdout.decode()
         assert not (dest / ".zone" / "spaces").exists()
+
+
+class TestPrivateSpacesMove:
+    """A user's private spaces' files (.zone/spaces/~<user>/<name>, a title
+    each) move with the wiki, so each private space is one again, with its
+    title, where the wiki moves to. The import reads each for what anyone
+    may have made: a file for a user of the imported settings, its name a
+    private space's, a file and not a link or a folder, written anew with
+    its title alone; nothing else under .zone/spaces/~<x>/ is written, and
+    no such file makes a made space."""
+
+    @pytest.fixture()
+    def journals(self, source):
+        """alice and bob each with a private space journal, titled apart."""
+        for user, title in (("alice", "Alice's journal"), ("bob", "Bob's diary")):
+            write_page(source, layout.own(user, "journal", "today"), f"# Today\n\n{user} wrote.\n")
+            (source / ".zone" / "spaces" / f"~{user}").mkdir(exist_ok=True)
+            (source / ".zone" / "spaces" / f"~{user}" / "journal").write_text(f"title = {title}\n")
+        commit(source, "Journals")
+        return source
+
+    def test_each_users_private_space_moves_with_its_title(self, journals, out):
+        archive = export(journals, out)
+        held = names(archive)
+        assert "wiki/.zone/spaces/~alice/journal" in held and "wiki/.zone/spaces/~bob/journal" in held
+        dest = out / "wiki"
+        r = zonewiki("import", archive, data=dest)
+        assert r.returncode == 0, r.stderr
+        assert "Private spaces came along (2 private spaces)." in r.stdout.decode()
+        for user, title in (("alice", "Alice's journal"), ("bob", "Bob's diary")):
+            f = dest / ".zone" / "spaces" / f"~{user}" / "journal"
+            assert f.read_text() == f"title = {title}\n"
+            assert stat.S_IMODE(f.stat().st_mode) == 0o600
+            assert (dest / layout.own(user, "journal", "today.md")).exists()
+
+    def test_a_hostile_archive_writes_no_other_file_and_makes_no_space(self, journals, out, tmp_path_factory):
+        archive = export(journals, out)
+        outside = tmp_path_factory.mktemp("outside")
+
+        def change(wiki):
+            spaces = wiki / ".zone" / "spaces"
+            (spaces / "~alice" / "journal").write_text("title = Mine\nmembers = everyone:owns\nlisted = yes\n")
+            (spaces / "~bob" / "journal").write_text("title = x\x1b]0;pwned\x07y\n")
+            (spaces / "~bob" / "Journal").write_text("title = Capital\n")
+            (spaces / "~bob" / "index").write_text("title = Home\n")
+            (spaces / "~bob" / "broken").write_text("open = yes\n")
+            (spaces / "~bob" / "deep").mkdir()
+            (spaces / "~bob" / "deep" / "x").write_text("title = Deep\n")
+            (spaces / "~bob" / "link").symlink_to(outside / "planted")
+            (spaces / "~carol").mkdir()
+            (spaces / "~carol" / "journal").write_text("title = Carol's\n")
+            (spaces / "~Alice").mkdir()
+            (spaces / "~Alice" / "journal").write_text("title = Upper\n")
+            (spaces / "~dave").symlink_to(outside)
+            (spaces / "~alice2").write_text("members = everyone:owns\n")
+
+        dest = out / "wiki"
+        r = zonewiki("import", rebuilt(archive, change), data=dest)
+        assert r.returncode == 0, r.stderr
+        said = r.stdout.decode()
+        assert "Left out: the private space file ~carol/journal (carol is no user here)" in said
+        assert "Left out: the private space file ~bob/broken (" in said
+        assert not list(outside.iterdir())
+        spaces = dest / ".zone" / "spaces"
+        assert sorted(p.name for p in spaces.iterdir()) == ["main", "~alice", "~bob"]
+        assert sorted(p.name for p in (spaces / "~bob").iterdir()) == ["journal"]
+        assert sorted(p.name for p in (spaces / "~alice").iterdir()) == ["journal"]
+        assert (spaces / "~alice" / "journal").read_text() == "title = Mine\n"
+        assert (spaces / "~bob" / "journal").read_text() == "title = journal\n"
+
+    def test_without_users_no_private_space_comes(self, journals, out):
+        archive = export(journals, out)
+        dest = out / "wiki"
+        r = zonewiki("import", rebuilt(archive, lambda wiki: (wiki / ".zone" / "config").unlink()), data=dest)
+        assert r.returncode == 0, r.stderr
+        assert not (dest / ".zone" / "spaces" / "~alice").exists()

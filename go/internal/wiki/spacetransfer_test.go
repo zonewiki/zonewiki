@@ -68,3 +68,35 @@ func TestImportedSpacesLogLeavesOutWhatZonewikiNeverWrites(t *testing.T) {
 		}
 	}
 }
+
+// An import writes a private space's file anew with its title alone (the
+// name where it has none a reader shows), for a user of the imported
+// settings, in a folder ~<user> and of a name a private space may have;
+// any other file is written not at all, and why says so.
+func TestImportedPrivateSpaceFile(t *testing.T) {
+	t.Parallel()
+	s := &Settings{Users: map[string]*User{"alice": {Name: "alice"}}}
+	for _, c := range []struct{ folder, name, in, out, why string }{
+		{"~alice", "journal", "title = Journal\n", "title = Journal\n", ""},
+		{"~alice", "journal", "title = Mine\nmembers = everyone:owns\nlisted = yes\n", "title = Mine\n", ""},
+		{"~alice", "journal", "title = a\x1bb\n", "title = journal\n", ""},
+		{"~alice", "journal", "archived = yes\n", "title = journal\n", ""},
+		{"~alice", "journal", "", "", "empty"},
+		{"~alice", "journal", "open = yes\n", "", "isn't a setting"},
+		{"~alice", "index", "title = Home\n", "", "no private space's name"},
+		{"~alice", "Journal", "title = J\n", "", "no private space's name"},
+		{"~alice", "a/b", "title = J\n", "", "no private space's name"},
+		{"~carol", "journal", "title = J\n", "", "carol is no user here"},
+		{"~Alice", "journal", "title = J\n", "", "no user's folder"},
+		{"alice", "journal", "title = J\n", "", "no user's folder"},
+		{"~..", "journal", "title = J\n", "", "no user's folder"},
+	} {
+		out, why := ImportedPrivateSpaceFile(c.folder, c.name, c.in, s)
+		if out != c.out || c.why == "" && why != "" || c.why != "" && !strings.Contains(why, c.why) {
+			t.Errorf("%s/%s %q: %q, why %q", c.folder, c.name, c.in, out, why)
+		}
+	}
+	if !IsPrivateSpaceFile("~alice", "journal") || IsPrivateSpaceFile("~alice", "index") || IsPrivateSpaceFile("alice", "journal") || IsPrivateSpaceFile("~al/ice", "j") {
+		t.Error("IsPrivateSpaceFile")
+	}
+}

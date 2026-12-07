@@ -232,7 +232,9 @@ func importedSeen(raw []byte) string {
 // files came along, and what was left out for its size. A lock or a
 // temporary file of a write is no space's file. Zonewiki writes each file
 // whole, by a rename, and the log a line at a time: one read while it runs
-// is never half of a file, at most without its newest line.
+// is never half of a file, at most without its newest line. The users'
+// private spaces' files come along too (exportPrivateSpaceFiles), not
+// counted among the spaces.
 func exportSpaceFiles(wk *wiki.Wiki, clone string) (n int, left []string, err error) {
 	dir := wk.StatePath(wiki.SpaceFilesFolder)
 	entries, _ := os.ReadDir(dir)
@@ -254,6 +256,11 @@ func exportSpaceFiles(wk *wiki.Wiki, clone string) (n int, left []string, err er
 		}
 		n++
 	}
+	out, err := exportPrivateSpaceFiles(dir, entries, to)
+	if err != nil {
+		return 0, nil, err
+	}
+	left = append(left, out...)
 	raw, err := os.ReadFile(wk.StatePath(wiki.SpacesLogFile))
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
@@ -266,13 +273,50 @@ func exportSpaceFiles(wk *wiki.Wiki, clone string) (n int, left []string, err er
 	return n, left, atomicfile.WriteOwnerOnly(filepath.Join(clone, wiki.StateDirName, wikiarchive.SpacesLog), string(raw))
 }
 
+// exportPrivateSpaceFiles copies each user's private spaces' files
+// (.zone/spaces/~<user>/<name>, among entries of dir) into to, as the
+// reader takes them (IsPrivateSpaceFile: a folder, not a link; a file of
+// a private space's name, not a link); what was left out for its size. A
+// user's folder or a file that can't be read stops the export, as a
+// space's file does: nothing is left out without a word.
+func exportPrivateSpaceFiles(dir string, entries []os.DirEntry, to string) (left []string, err error) {
+	for _, e := range entries {
+		if !e.IsDir() || !wiki.IsPrivateSpacesFolder(e.Name()) {
+			continue
+		}
+		files, err := os.ReadDir(filepath.Join(dir, e.Name()))
+		if err != nil {
+			return nil, err
+		}
+		for _, f := range files {
+			if !wiki.IsPrivateSpaceFile(e.Name(), f.Name()) || !f.Type().IsRegular() {
+				continue
+			}
+			raw, err := os.ReadFile(filepath.Join(dir, e.Name(), f.Name()))
+			switch {
+			case err != nil:
+				return nil, err
+			case len(raw) > wikiarchive.SpaceFileMax:
+				left = append(left, wiki.StateDirName+"/"+wiki.SpaceFilesFolder+"/"+e.Name()+"/"+f.Name())
+			default:
+				err = atomicfile.WriteOwnerOnly(filepath.Join(to, e.Name(), f.Name()), string(raw))
+			}
+			if err != nil {
+				return nil, err
+			}
+		}
+	}
+	return left, nil
+}
+
 // spaceFiles: what an import keeps of the archive's spaces' files, each
 // as ImportedSpaceFile wrote it anew (by the space's name), and of their
 // log (ImportedSpacesLog); and what it left out, in its words.
 type spaceFiles struct {
-	files map[string]string
-	log   string
-	left  []string
+	files   map[string]string
+	private map[string]string // the users' private spaces' files (ImportedPrivateSpaceFile), by ~<user>/<name>
+	log     string
+	left    []string
 }
 
 // readSpaceFiles reads the spaces' files an archive was unpacked with
@@ -283,7 +327,7 @@ type spaceFiles struct {
 // never adds to one, so no space it writes is there before it: a list
 // written is the archive's, never wider.
 func readSpaceFiles(src, config string) spaceFiles {
-	out := spaceFiles{files: map[string]string{}}
+	out := spaceFiles{files: map[string]string{}, private: map[string]string{}}
 	f, err := wiki.ParseConfig(config)
 	if err != nil {
 		return out
@@ -295,6 +339,10 @@ func readSpaceFiles(src, config string) spaceFiles {
 	dir := filepath.Join(src, wiki.StateDirName, wikiarchive.SpacesFolder)
 	entries, _ := os.ReadDir(dir)
 	for _, e := range entries {
+		if e.IsDir() {
+			out.readPrivate(dir, e.Name(), s)
+			continue
+		}
 		raw, err := os.ReadFile(filepath.Join(dir, e.Name()))
 		if !e.Type().IsRegular() || err != nil {
 			continue
@@ -318,12 +366,36 @@ func readSpaceFiles(src, config string) spaceFiles {
 	return out
 }
 
-// write puts the spaces' files and their log into the wiki at dir, each
-// for its owner alone.
+// readPrivate reads the private spaces' files of the folder (an archive's
+// .zone/spaces/<folder>, unpacked, so a folder of plain files), each made
+// anew (ImportedPrivateSpaceFile): only one for a user of the imported
+// settings, of a name a private space has, that can be read, and its
+// title alone; any other is left out and said. A folder that isn't one
+// of a user's private spaces' files was not unpacked.
+func (f *spaceFiles) readPrivate(dir, folder string, s *wiki.Settings) {
+	entries, _ := os.ReadDir(filepath.Join(dir, folder))
+	for _, e := range entries {
+		raw, err := os.ReadFile(filepath.Join(dir, folder, e.Name()))
+		if !e.Type().IsRegular() || err != nil {
+			continue
+		}
+		text, why := wiki.ImportedPrivateSpaceFile(folder, e.Name(), string(raw), s)
+		if why != "" {
+			f.left = append(f.left, fmt.Sprintf("the private space file %s/%s (%s)", folder, e.Name(), why))
+			continue
+		}
+		f.private[folder+"/"+e.Name()] = text
+	}
+}
+
+// write puts the spaces' files, the private spaces' and their log into
+// the wiki at dir, each for its owner alone.
 func (f spaceFiles) write(dir string) error {
-	for name, text := range f.files {
-		if err := atomicfile.WriteOwnerOnly(filepath.Join(dir, wiki.StateDirName, wiki.SpaceFilesFolder, name), text); err != nil {
-			return err
+	for _, files := range []map[string]string{f.files, f.private} {
+		for name, text := range files {
+			if err := atomicfile.WriteOwnerOnly(filepath.Join(dir, wiki.StateDirName, wiki.SpaceFilesFolder, filepath.FromSlash(name)), text); err != nil {
+				return err
+			}
 		}
 	}
 	if f.log == "" {

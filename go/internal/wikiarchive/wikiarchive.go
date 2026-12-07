@@ -3,7 +3,8 @@
 // wiki/, that holds a clone of the wiki's git repository, in
 // .zone/config its settings file, in .zone/watch/ and .zone/seen/ a
 // file a user with what is theirs alone (UserFolders), and in
-// .zone/spaces/ a file a space with its member list, with .zone/spaces.log
+// .zone/spaces/ a file a space with its member list, and a folder ~<user>
+// of each user's private spaces' files, with .zone/spaces.log
 // (SpacesFolder).
 //
 // Reading takes an archive for what anyone may have made: of all it holds,
@@ -62,11 +63,27 @@ const (
 // among them. Whether it is one a space may have is the caller's to check.
 var spaceFileRE = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,39}$`)
 
+// privateSpacesRE: what a user's folder of private space files in
+// SpacesFolder may be called: ~ and a user's name as written.
+var privateSpacesRE = regexp.MustCompile(`^~[a-z0-9]+(-[a-z0-9]+)*$`)
+
 // isSpacesFile: rel (under wiki/) names a space's file
-// (.zone/spaces/<name>) or the file of their changes (.zone/spaces.log).
+// (.zone/spaces/<name>), a user's private space's file
+// (.zone/spaces/~<user>/<name>) or the file of their changes
+// (.zone/spaces.log).
 func isSpacesFile(rel []string) bool {
-	return len(rel) == 3 && rel[0] == ".zone" && rel[1] == SpacesFolder && spaceFileRE.MatchString(rel[2]) ||
-		len(rel) == 2 && rel[0] == ".zone" && rel[1] == SpacesLog
+	if len(rel) < 2 || rel[0] != ".zone" {
+		return false
+	}
+	switch len(rel) {
+	case 2:
+		return rel[1] == SpacesLog
+	case 3:
+		return rel[1] == SpacesFolder && spaceFileRE.MatchString(rel[2])
+	case 4:
+		return rel[1] == SpacesFolder && privateSpacesRE.MatchString(rel[2]) && spaceFileRE.MatchString(rel[3])
+	}
+	return false
 }
 
 // isUserFile: rel (under wiki/) names a user's file: .zone/<one of
@@ -182,7 +199,7 @@ func Read(r io.Reader, dir string, max int64) (Found, error) {
 				return Take{Keep: true, Max: ConfigMax, Private: true}, nil
 			case isUserFile(rel) && kind == File:
 				return Take{Keep: true, Max: UserFileMax, Private: true}, nil
-			case isSpacesFile(rel) && kind == File && len(rel) == 3:
+			case isSpacesFile(rel) && kind == File && len(rel) > 2:
 				return Take{Keep: true, Max: SpaceFileMax, Private: true}, nil
 			case isSpacesFile(rel) && kind == File:
 				return Take{Keep: true, Max: SpacesLogMax, Private: true}, nil

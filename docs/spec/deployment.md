@@ -1151,7 +1151,7 @@ The file is a gzipped tar with one folder, `wiki/`:
 
 - a clone of the wiki's git repository, with its files checked out: every commit, the branch that is checked out, the tags; no remote;
 - `wiki/.zone/config`, the settings file, when the wiki has one: the settings, the users, their roles and groups, and the hashes of passwords and MCP tokens;
-- `wiki/.zone/spaces/`, who is in each made space and in the main space (a file a space; not the locks), and `wiki/.zone/spaces.log`, the changes to them, with the settings file (Who is in each space, below).
+- `wiki/.zone/spaces/`, who is in each made space and in the main space (a file a space; not the locks), each user's private spaces' titles (`~<user>/<name>`), and `wiki/.zone/spaces.log`, the changes to them, with the settings file (Who is in each space, below).
 
 So it holds every user's private pages and the password hashes, and is as confidential as the wiki: the command says so, and writes the file for its owner alone (0600).
 An export doesn't write over a file that is there.
@@ -1186,6 +1186,7 @@ An import doesn't copy such a file: it reads it and writes what it understood (`
 
 An export takes `.zone/spaces/` along, a file a space with its member list and title (the main space's `main`), and `.zone/spaces.log`, the changes to them, with the settings file; a file over 1 MB (the log: over 64 MB) is left out, and the export says so on stderr.
 So after a move every space is its members' as before, the main space too.
+Each user's private spaces' files (`.zone/spaces/~<user>/<name>`, Private spaces in `docs/spec/spaces.md`) come along under the same limit, not counted among the spaces: a private space is one again where the wiki moves to, with its title (its folder and pages are in the history anyway).
 
 An import makes a whole wiki and never adds to one, so no space it writes is there before it.
 It doesn't copy such a file: it reads it as a start would and writes what it understood (`ImportedSpaceFile` in `go/internal/wiki/spacetransfer.go`), so an imported list is never wider than the archive's file says:
@@ -1197,10 +1198,14 @@ It doesn't copy such a file: it reads it as a start would and writes what it und
 | A file that can't be read, or of a name no space has | passes it over, and says so: that space is no one's until an admin says who is in it |
 | Settings without users | passes every space's file over: without users nothing is asked |
 | A line of `spaces.log` that isn't one Zonewiki writes (its time no RFC 3339 one, its `by` neither empty nor a user's name, an entry a member list doesn't read, a name in `came_in` or `left` no user can have, a title no space can have) | leaves it out, and counts it: no forged line says who changed what |
+| A private space's file (`~<user>/<name>`) of a user of the imported settings | writes it anew with its title alone (the name where it has none, or one no space may have); any other key a space's file has, a member list above all, is left out: a private space lets no one in |
+| A private space's file of a user the imported settings don't have | leaves it out, and says so, as an entry naming no one: the user's folder, which the history brings, is no one's, and a user added later under the name has it as a folder of Private |
+| Under `.zone/spaces/`, a folder whose name is not `~` and a user's name, a file in it whose name no private space has (`index`, a capital, a temporary file), a file directly named `~<user>`, anything deeper | not unpacked: no such entry makes a made space or writes anywhere else |
+| A private space's file that can't be read (an empty one, a key no space's file has) | leaves it out, and says so: its folder is a folder of Private |
 | A lock, a link or a folder where a file should be | not unpacked |
 | No space's file, in format 2 with users | the import says that every made space and the main space are no one's until an admin says who is in them; an archive in format 1 gets them at its first start, from the upgrade to `spaces/` |
 
-The import says "Who is in each space came along (3 spaces)."
+The import says "Who is in each space came along (3 spaces)." and "Private spaces came along (2 private spaces)."
 What `zonewiki export`, `import` and `upgrade` say on the terminal names what was read from files (an entry left out, a folder's name), so a control character in it (an escape that clears the screen or sets the window's title, a byte that is no UTF-8, a character that turns the text's direction) is shown escaped as Go writes it (`\x1b`), never as it is (`wiki.Printable`).
 
 ### What stays behind
@@ -1253,7 +1258,7 @@ An archive is untrusted input: the hosted Zonewiki imports what its customers up
 So nothing of it is used as it is:
 
 1. **Unpack** (`wikiarchive.Read`), into `.zone-import/` in `ZONE_DATA`:
-   only the repository's history (`.git/HEAD`, `.git/packed-refs`, `.git/objects/`, `.git/refs/`), `.zone/config`, the users' files (`.zone/watch/*.json`, `.zone/seen/*.json`: What each user keeps, above) and the spaces' files (`.zone/spaces/<name>`, a space's name or `main`, and `.zone/spaces.log`: Who is in each space, below) are written out, as plain files.
+   only the repository's history (`.git/HEAD`, `.git/packed-refs`, `.git/objects/`, `.git/refs/`), `.zone/config`, the users' files (`.zone/watch/*.json`, `.zone/seen/*.json`: What each user keeps, above) and the spaces' files (`.zone/spaces/<name>`, a space's name or `main`, `.zone/spaces/~<user>/<name>`, a user's private space's, and `.zone/spaces.log`: Who is in each space, below) are written out, as plain files.
    The repository's `config`, its `hooks/`, its `info/`, `objects/info/alternates` and the whole work tree are passed by.
    An entry that isn't a file or a folder where one of those should be (a link, a device), a name with `..`, a leading `/`, a backslash or a control character, anything beside `wiki/`, a file twice, a name that is both a file and a folder: the archive is refused.
    These checks aren't tar's: the package reads entries from a source (a gzipped tar here, or a zip) and unpacks them in one place (`wikiarchive.Unpack`), which its caller tells what to keep, how many bytes it may write (counted as they are written, not as a header states) and how many entries the archive may hold, and in which words to refuse.

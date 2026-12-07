@@ -203,7 +203,7 @@ The personal space is your first private space, the one every user has, and the 
 Notes, the task Inbox and your private lists are kept there, and so are a new private page, a private task and a note made anywhere, whatever other private spaces you have: that place is not chosen.
 Its member list can't be changed, by its user neither: what leaves it leaves by a move.
 A viewer changes nothing, so a viewer's personal space is offered nowhere; what is in it from before they were a viewer stays theirs to read.
-A removed user's personal space is no one's, with their private spaces in it; an admin deletes it from **Users**, their private spaces' files with it, and a user added again under the name has it all again.
+A removed user's personal space is no one's, with their private spaces in it, and stays on disk with their private spaces' files: **Users** lists its folder for an admin as seen by no one, to be moved or deleted on the host, and a user added again under the name has it all again.
 
 ### The main space
 
@@ -556,7 +556,8 @@ It holds `title` alone, a line with no control or direction character, the name 
 One that can't be read as a space's file (a key no space's file has, a section, an empty file) is said in the log and makes no space, and so is no file at all a name no private space may have (a temporary file of a write, `index`, a capital) or a folder or link in its place, without a word: its folder stays a folder of Private, as without it, and so do all of a user's when `.zone/spaces/` or their `~<user>/` can't be read (said in the log).
 A private space is made by writing it and removed by taking it away; Share… takes it away after its folder has moved.
 It is never a line of `.zone/spaces.log`, which is an admin's file on the host, and `zonewiki space list` doesn't show it.
-It goes with `.zone/` into a backup and `zonewiki export`, and with the user's folder when an admin deletes their personal space.
+It goes with `.zone/` into a backup and `zonewiki export`; `zonewiki import` writes it anew with its title alone, for a user of the imported settings only (Who is in each space in `docs/spec/deployment.md`).
+It stays when its user is removed, as their folder does (The personal space, above).
 **Private spaces change no stored format**: a wiki from before them has no `.zone/spaces/~<user>/`, nothing of its pages, tasks, indexes or watch files moves, and `.zone-format` stays as it is; an older Zonewiki skips the folder (no space's name starts with `~`) and reads the private spaces as folders of Private.
 
 ### Entries that name no one
