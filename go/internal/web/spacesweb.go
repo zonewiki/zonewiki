@@ -555,7 +555,7 @@ func (sv *Server) spaceRestoreRoute(w http.ResponseWriter, r *http.Request) {
 	if err := sv.wk.RestoreSpaceOp(userOf(r), name, r.PostFormValue("confirmed")); err != nil {
 		sv.spaceAnswer(w, r, err, func(ask string) *spaceAsk {
 			return &spaceAsk{Text: ask, Action: "/spaces/" + url.PathEscape(name) + "/restore",
-				Fields: map[string]string{"confirmed": sv.wk.RestoreSpaceYes(name)}}
+				Fields: map[string]string{"confirmed": sv.wk.RestoreSpaceYes(userOf(r), name)}}
 		})
 		return
 	}

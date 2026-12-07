@@ -25,8 +25,8 @@ import (
 // only what a month's end leaves to file is done (TaskFiles.Unfiled).
 func (wk *Wiki) SetUpTasks() {
 	checked := wk.TasksChecked()
-	if !checked || wk.TaskFiles.Unfiled() {
-		wk.TaskFiles.ArchiveOldClosed(taskFilesRewritten.Say(), tasksArchived.Say())
+	if owners := wk.filedOwners(); !checked || wk.TaskFiles.Unfiled(owners) {
+		wk.TaskFiles.ArchiveOldClosed(owners, taskFilesRewritten.Say(), tasksArchived.Say())
 	}
 	// The pins first: whether the main space has a general is asked of the
 	// lists as they were, before FileInGeneral may make one, which an old
@@ -44,6 +44,14 @@ func (wk *Wiki) SetUpTasks() {
 		}
 	}
 	wk.markTasksChecked(ok)
+}
+
+// filedOwners: the owners whose task files a start files (EveryOwner):
+// not an ended space's, whose lists are closed until it is restored, nor
+// one whose space's file can't be read (tasksClosed).
+func (wk *Wiki) filedOwners() []Owner {
+	s := wk.Settings()
+	return slices.DeleteFunc(wk.TaskFiles.EveryOwner(), func(o Owner) bool { return wk.OwnerPlace(o).tasksClosed(s) })
 }
 
 // spaceGeneralPinsPath: the mark that a start named the pins of a space's

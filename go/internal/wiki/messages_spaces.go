@@ -69,25 +69,34 @@ const (
 
 // Ending a space (EndSpaceOp).
 const (
-	msgSpaceMainEnds     message = "The main space can't be removed."
-	msgSpaceHasLists     message = "%s has task lists: %s. Move or delete them first (a list's ⋯ menu)."
-	msgSpaceHasListsSeen message = "%s has %d task lists. Its owners move or delete them first."
-	msgSpaceEndHow       message = "Say what becomes of its pages: move them to another space you write in, or delete them."
-	msgSpaceEndOutside   message = "An admin who isn't in a space removes it only by deleting its pages: moving them is for who writes in both spaces."
-	msgSpaceEndNoTarget  message = "You don't write in a space called %s: choose one of yours."
-	msgSpaceEndEmptyAsk  message = "Remove %s? It holds nothing. Its name stays taken."
-	msgSpaceEndDeleteAsk message = "Remove %s and delete its %s? Who loses them: %s. The space is kept, closed: its members still read its history and Deleted Pages, nothing in it changes, and its name stays taken."
-	msgSpaceEndMoveAsk   message = "Remove %s and move its %s to %s/ in %s, where %s them and the folder's name? Its name stays taken."
-	msgSpaceEndNoFolder  message = "Say the folder its pages go into. Who is in the space they go to sees its name."
+	msgSpaceMainEnds    message = "The main space can't be removed."
+	msgSpaceEndHow      message = "Say what becomes of its pages: move them to another space you write in, or delete them."
+	msgSpaceEndOutside  message = "An admin who isn't in a space removes it only by deleting its pages: moving them is for who writes in both spaces."
+	msgSpaceEndNoTarget message = "You don't write in a space called %s: choose one of yours."
+	msgSpaceEndEmptyAsk message = "Remove %s? It holds nothing. Its name stays taken."
+	// A space with task lists and no pages (endQuestion).
+	msgSpaceEndNoPagesAsk message = "Remove %s? It holds no pages. Its name stays taken."
+	msgSpaceEndDeleteAsk  message = "Remove %s and delete its %s? Who loses them: %s. The space is kept, closed: its members still read its history and Deleted Pages, nothing in it changes, and its name stays taken."
+	msgSpaceEndMoveAsk    message = "Remove %s and move its %s to %s/ in %s, where %s them and the folder's name? Its name stays taken."
+	msgSpaceEndNoFolder   message = "Say the folder its pages go into. Who is in the space they go to sees its name."
 	// The question (%s) as one alone in the space is asked it (endAsk): the
 	// space is kept, so its pages' past is too.
 	msgSpaceEndAlone            message = "%s You alone are in it, but an admin can restore it later and add members, who then read its pages' past."
 	msgSpaceEndAloneMakePrivate message = "%s You alone are in it, but an admin can restore it later and add members, who then read its pages' past: to take its pages along for good, choose Make private instead."
+	// The question (%s) with the task lists that close with the space
+	// (listsSaid).
+	msgSpaceEndListsClose message = "%s Its %s close with it: no one sees them while it is removed, and Restore brings them back as they were."
+	// A space's task lists, named (to who is in it) or counted (to an admin
+	// who isn't), and their open tasks (listsSaid).
+	msgTaskListsNamed   message = "task lists %s (%s)"
+	msgTaskListsCounted message = "task lists (%s, %s)"
 )
 
 // Ending a space or making it private: what its task folder holds, read
 // strictly (ownerHolds).
 const (
+	msgSpaceHasLists        message = "%s has task lists: %s. Move or delete them first (a list's ⋯ menu)."
+	msgSpaceHasListsSeen    message = "%s has %d task lists. Its owners move or delete them first."
 	msgSpaceHasTasks        message = "%s has %s in no list. Move or delete them first."
 	msgSpaceTasksUnreadable message = "Nothing was done to %s: %s can't be read, so what it holds isn't known. Fix it or bring it back from its history first."
 )
@@ -105,6 +114,8 @@ const (
 	msgSpaceRestoreOwners      message = "Only the owners of %s, and an admin, restore it."
 	msgSpaceRestoreAsk         message = "Restore %s? %s will see it again and write in it as before. Its pages stay in its Deleted Pages, to restore from there, and connections given only some spaces don't get it back."
 	msgSpaceRestoreArchivedAsk message = "Restore %s? %s will see it again, archived as before: nothing in it changes until its owners unarchive it. Its pages stay in its Deleted Pages, to restore from there, and connections given only some spaces don't get it back."
+	// The question (%s) with the task lists that come back (listsSaid).
+	msgSpaceRestoreLists message = "%s Its %s come back as they were."
 )
 
 // A private space made, renamed and removed (spaceops.go:

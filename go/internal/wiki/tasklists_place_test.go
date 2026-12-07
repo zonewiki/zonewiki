@@ -83,7 +83,8 @@ func TestASpacesListDeletedIntoTheMainSpaceKeepsItsNameInTheSpace(t *testing.T) 
 }
 
 // Ending a space whose lists were deleted leaves none of its tasks outside
-// it: they are in its general, which goes only with a list named for them.
+// it: they are in its general, which closes with it, seen by no one, its
+// members neither, until Restore brings it back, the task in it.
 func TestEndingASpaceWhoseListsWentLeavesItsTasksInIt(t *testing.T) {
 	t.Parallel()
 	wk := opsWiki(t)
@@ -99,13 +100,16 @@ func TestEndingASpaceWhoseListsWentLeavesItsTasksInIt(t *testing.T) {
 	if _, err := wk.DeleteListOp(alice, "dev/general", "", false, "", ""); !refusedWith(err, RefusedInvalid) {
 		t.Errorf("the space's general, which alice manages as she did beds, went with its tasks and no list named: %v", err)
 	}
-	if _, err := endIt(t, wk, alice, "dev", SpacePagesDelete, "", ""); err == nil || !strings.Contains(err.Error(), "#"+GeneralListName) {
-		t.Errorf("ended with a list left: %v", err)
+	if _, err := endIt(t, wk, alice, "dev", SpacePagesDelete, "", ""); err != nil {
+		t.Fatalf("not ended: %v", err)
 	}
-	for _, who := range []string{"frank", "bob"} {
+	for _, who := range []string{"frank", "bob", "alice"} {
 		if got := openByID(wk, who)[task.ID]; got != nil {
-			t.Errorf("%s sees the space's task: %+v", who, got)
+			t.Errorf("%s sees the ended space's task: %+v", who, got)
 		}
+	}
+	if err := wk.RestoreSpaceOp(alice, "dev", wk.RestoreSpaceYes(alice, "dev")); err != nil {
+		t.Fatal(err)
 	}
 	got := openByID(wk, "alice")[task.ID]
 	if got == nil || got.Owner != taskmodel.SpaceOwner("dev") {

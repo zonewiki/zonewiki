@@ -378,7 +378,7 @@ func TestAMonthAndAYearEnd(t *testing.T) {
 	// February: January's task is in closed.json until Zonewiki starts.
 	f.now = time.Date(2027, 2, 1, 0, 0, 0, 0, time.UTC)
 	f.commits = nil
-	f.ArchiveOldClosed(rewrittenWords, archivedWords)
+	f.ArchiveOldClosed(f.EveryOwner(), rewrittenWords, archivedWords)
 	if want := []string{"|Archive closed tasks|_tasks/closed-2027-01.json _tasks/closed.json"}; !reflect.DeepEqual(f.commits, want) {
 		t.Errorf("a start in february: %q, want %q", f.commits, want)
 	}
@@ -465,7 +465,7 @@ func TestAnEmptiedArchiveIsRemoved(t *testing.T) {
 	f.put(t, "_tasks/closed-2020-01.json", "[]\n")
 	f.put(t, "spaces/~/alice/_tasks/closed-2019-04.json", "[]")
 	f.commits = nil
-	f.ArchiveOldClosed(rewrittenWords, archivedWords)
+	f.ArchiveOldClosed(f.EveryOwner(), rewrittenWords, archivedWords)
 	if got := f.names(t); slices.Contains(got, "_tasks/closed-2020-01.json") || slices.Contains(got, "spaces/~/alice/_tasks/closed-2019-04.json") {
 		t.Errorf("empty archives after a start: %v", got)
 	}
@@ -764,14 +764,14 @@ func TestTheStartWritesZonesFormat(t *testing.T) {
 		t.Errorf("a plain write: %q", f.commits)
 	}
 	f.commits = nil
-	f.ArchiveOldClosed(rewrittenWords, archivedWords)
+	f.ArchiveOldClosed(f.EveryOwner(), rewrittenWords, archivedWords)
 	if got := f.text(t, "_tasks/closed-2026-03.json"); got == raw || !strings.Contains(got, "\n    \"id\": \"c1\",\n") {
 		t.Errorf("after the start:\n%s", got)
 	}
 	if !reflect.DeepEqual(f.commits, []string{"|Write the task files in Zonewiki's format|_tasks/closed-2026-03.json"}) {
 		t.Errorf("commits: %q", f.commits)
 	}
-	f.ArchiveOldClosed(rewrittenWords, archivedWords)
+	f.ArchiveOldClosed(f.EveryOwner(), rewrittenWords, archivedWords)
 	if len(f.commits) != 1 {
 		t.Errorf("a second start: %q", f.commits)
 	}
@@ -850,7 +850,7 @@ func TestArchiveOldClosed(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	f.ArchiveOldClosed(rewrittenWords, archivedWords)
+	f.ArchiveOldClosed(f.EveryOwner(), rewrittenWords, archivedWords)
 	for rel, want := range map[string][]string{"_tasks/closed.json": {"s-new", "s-undated"}, "_tasks/closed-2025-02.json": {"s-old"}, "_tasks/closed-2026-02.json": {"s-spring"},
 		"spaces/~/alice/_tasks/closed.json": {"a-new", "a-undated"}, "spaces/~/alice/_tasks/closed-2025-02.json": {"a-old"},
 		"spaces/~/alice/_tasks/closed-2026-02.json": {"a-spring"}} {
@@ -863,7 +863,7 @@ func TestArchiveOldClosed(t *testing.T) {
 	if len(f.commits) != 1 || f.commits[0] != want {
 		t.Errorf("commits: %q,\nwant one: %q", f.commits, want)
 	}
-	f.ArchiveOldClosed(rewrittenWords, archivedWords)
+	f.ArchiveOldClosed(f.EveryOwner(), rewrittenWords, archivedWords)
 	if len(f.commits) != 1 {
 		t.Errorf("a second run committed: %q", f.commits)
 	}
@@ -877,7 +877,7 @@ func TestArchiveOldClosed(t *testing.T) {
 	for _, name := range []string{"closed-2025.json", "completed.json", "closed-backup.json", "closed-2025-2.json", "closed-2025-02-01.json", "closed-25.json", "xclosed-2025.json", "closed-2025.json.bak"} {
 		f.put(t, "_tasks/"+name, `[{"id": "stray", "title": "T", "closed_at": "2001-01-01T10:00:00"}]`)
 	}
-	f.ArchiveOldClosed(rewrittenWords, archivedWords)
+	f.ArchiveOldClosed(f.EveryOwner(), rewrittenWords, archivedWords)
 	if len(f.commits) != 1 || len(f.Archives("")) != 2 || slices.Contains(ids(f.All(asker.User(""))), "stray") {
 		t.Errorf("other files taken for archives: %q %v", f.commits, f.Archives(""))
 	}
@@ -893,7 +893,7 @@ func TestArchiveOldClosedAsksNobody(t *testing.T) {
 	if err := Write(f.ClosedPath(""), []*Task{task("s-old", "", "2025-02-03T10:00:00")}); err != nil {
 		t.Fatal(err)
 	}
-	f.ArchiveOldClosed(rewrittenWords, archivedWords)
+	f.ArchiveOldClosed(f.EveryOwner(), rewrittenWords, archivedWords)
 	if got := f.ids(t, "_tasks/closed-2025-02.json"); !reflect.DeepEqual(got, []string{"s-old"}) {
 		t.Errorf("the archive holds %v", got)
 	}
@@ -1024,7 +1024,7 @@ func TestAStartFilesTheTasksByList(t *testing.T) {
 	if got := ids(f.Open(asker.User("alice"))); !reflect.DeepEqual(got, []string{"i1", "s1", "d1"}) {
 		t.Fatalf("read before the start: %v", got)
 	}
-	f.ArchiveOldClosed(rewrittenWords, archivedWords)
+	f.ArchiveOldClosed(f.EveryOwner(), rewrittenWords, archivedWords)
 	if len(f.commits) != 1 || !strings.HasPrefix(f.commits[0], "|Write the task files in Zonewiki's format|") {
 		t.Fatalf("commits %q", f.commits)
 	}
@@ -1037,7 +1037,7 @@ func TestAStartFilesTheTasksByList(t *testing.T) {
 	}
 	f.commits = nil
 	forgetAll()
-	f.ArchiveOldClosed(rewrittenWords, archivedWords)
+	f.ArchiveOldClosed(f.EveryOwner(), rewrittenWords, archivedWords)
 	if len(f.commits) != 0 {
 		t.Errorf("a second start: %q", f.commits)
 	}
@@ -1466,7 +1466,7 @@ func TestACommitNamesTheTasksItChanged(t *testing.T) {
 	// A month's end files d into its archive, changing nothing of it.
 	n := len(f.touched)
 	f.now = time.Date(2026, 7, 2, 12, 0, 0, 0, time.UTC)
-	f.ArchiveOldClosed(rewrittenWords, archivedWords)
+	f.ArchiveOldClosed(f.EveryOwner(), rewrittenWords, archivedWords)
 	if len(f.touched) != n+1 || len(last()) != 0 || !strings.Contains(f.text(t, "_tasks/closed-2026-06.json"), `"d"`) {
 		t.Errorf("archived: %v, commits %q", f.touched[n:], f.commits)
 	}

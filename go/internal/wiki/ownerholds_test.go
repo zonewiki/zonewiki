@@ -99,8 +99,8 @@ func mustDo(t *testing.T, err error) {
 
 // End of a space whose registry can't be read is refused, the file named,
 // and removes nothing (it used to read as "no lists" and delete the folder
-// with every list in it); a list folder no registry names, or a task in no
-// list, refuses it as well.
+// with every list in it); a task in no list, which no list brings back,
+// refuses it as well.
 func TestAnEndIsRefusedOnTaskFilesItCantRead(t *testing.T) {
 	t.Parallel()
 	for _, c := range []struct {
@@ -111,7 +111,6 @@ func TestAnEndIsRefusedOnTaskFilesItCantRead(t *testing.T) {
 			"spaces/garden/_tasks/lists.json":         "{not json",
 			"spaces/garden/_tasks/lists/x/tasks.json": oneTaskJSON,
 		}},
-		{"stray list folder", "#x", map[string]string{"spaces/garden/_tasks/lists/x/tasks.json": oneTaskJSON}},
 		{"task in no list", "1 task", map[string]string{"spaces/garden/_tasks/tasks.json": oneTaskJSON}},
 	} {
 		wk := opsWiki(t)
@@ -155,5 +154,34 @@ func TestAListMovesOnlyBetweenPlacesTheMoverWrites(t *testing.T) {
 	}
 	if headSHA(t, wk) != head {
 		t.Error("committed")
+	}
+}
+
+// A start files no task of an ended space, nor of one whose file can't be
+// read (whether it is ended isn't known): a hand-written task file there,
+// which a start writes again in Zonewiki's format in an open space, is
+// left as it is until Restore.
+func TestAStartFilesNothingOfAClosedSpace(t *testing.T) {
+	t.Parallel()
+	const rel = "spaces/garden/_tasks/lists/x/tasks.json"
+	for _, c := range []struct {
+		name, file string
+		filed      bool
+	}{
+		{"open", "title = The garden\nmembers = alice:owns\n", true},
+		{"ended", "title = The garden\nmembers = alice:owns\nended = yes\n", false},
+		{"unreadable", "members = alice:owns\n[x\n", false},
+	} {
+		wk := opsWiki(t)
+		putTestFile(t, wk, "spaces/garden/_tasks/lists.json", `{"lists":[{"name":"x"}]}`)
+		putTestFile(t, wk, rel, oneTaskJSON)
+		writeSpace(t, wk, "garden", c.file)
+		wk.takeSpacesNow()
+		_ = os.Remove(wk.TasksCheckedPath())
+		wk.SetUpTasks()
+		got, _ := os.ReadFile(filepath.Join(wk.Cfg.Data, rel))
+		if filed := string(got) != oneTaskJSON; filed != c.filed {
+			t.Errorf("%s: filed %v: %s", c.name, filed, got)
+		}
 	}
 }

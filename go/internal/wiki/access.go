@@ -427,10 +427,13 @@ func (wk *Wiki) CanSeeTask(user Asker, t *Task) bool {
 // seesTasksAt: user sees the tasks and lists kept in the place p: who sees
 // the place, and never a visitor, who sees no task; of a private space only
 // while its file is there and read under the settings user is asked under
-// (a removed space's tasks are no one's). What CanSeeTask and CanSeeList
-// ask, and search of a place's tasks all at once.
+// (a removed space's tasks are no one's); nor anyone where they are closed
+// (an ended space's: tasksClosed), its members neither. What CanSeeTask and
+// CanSeeList ask, search of a place's tasks all at once, and the history
+// of its task files.
 func (wk *Wiki) seesTasksAt(user Asker, p Place) bool {
-	return user.Name != Visitor && !p.spaceGoneIn(wk.settingsOf(user)) && p.Sees(wk, user)
+	settings := wk.settingsOf(user)
+	return user.Name != Visitor && !p.spaceGoneIn(settings) && p.Sees(wk, user) && !p.tasksClosed(settings)
 }
 
 // CanSeeList: user may see the list l and the tasks in it: who sees its
@@ -701,6 +704,12 @@ func (wk *Wiki) seesPathIn(user Asker, rel string, p Place, past bool, at string
 	if !cleanPath(rel) || strings.HasPrefix(rel, ".") && strings.Contains(rel, "/") || strings.Contains(rel, "/.") {
 		return false
 	}
+	// What a place keeps of tasks (its _tasks/), now and in the past, who
+	// sees the tasks there: an ended space's members read its pages' past,
+	// not its closed lists'.
+	if wk.inPlaceTasks(rel, p) && !wk.seesTasksAt(user, p) {
+		return false
+	}
 	// A task's files: on disk who sees the task, in the space they are kept
 	// in (seesTaskFilesAt); in the history who is in the space of the
 	// folder by its path (seesTaskFilesPast).
@@ -716,6 +725,17 @@ func (wk *Wiki) seesPathIn(user Asker, rel string, p Place, past bool, at string
 		return p.Finds(wk, user) && (user.Name != Visitor || !inTasksDir(rel))
 	}
 	return finds(p) && (user.Name != Visitor || !inTasksDir(rel))
+}
+
+// inPlaceTasks: rel is in the task folder of the place p (_tasks/ of its
+// folder), in any case: what seesTasksAt decides there.
+func (wk *Wiki) inPlaceTasks(rel string, p Place) bool {
+	owner, ok := p.tasksOwner()
+	if !ok {
+		return false
+	}
+	dir, ok := wk.WikiRel(wk.TaskFiles.Dir(owner))
+	return ok && len(rel) > len(dir) && strings.EqualFold(rel[:len(dir)+1], dir+"/")
 }
 
 // seesTaskFilesAt: user may see the files of the task id kept in the

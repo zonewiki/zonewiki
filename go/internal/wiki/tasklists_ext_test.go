@@ -663,7 +663,7 @@ func TestTheSearchKeepsRecordsOfTasks(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	wk.TaskFiles.ArchiveOldClosed("Write the task files in Zonewiki's format", "Archive closed tasks")
+	wk.TaskFiles.ArchiveOldClosed(wk.TaskFiles.EveryOwner(), "Write the task files in Zonewiki's format", "Archive closed tasks")
 	archive, herArchive := wk.TaskFiles.PathIn("", "shop", "closed-2001-05.json"), wk.TaskFiles.PathIn("alice", "diary", "closed-2001-05.json")
 	if !wiki.Exists(archive) || !wiki.Exists(herArchive) {
 		t.Fatal("no archives to test with")

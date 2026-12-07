@@ -12,10 +12,11 @@ import (
 )
 
 // ownerHeld: what an owner's task folder holds (ownerHolds): its lists by
-// name, and all its tasks, in lists or not, open or closed.
+// name, and all its tasks, in lists or not, open or closed, and of those
+// the open ones.
 type ownerHeld struct {
-	lists []string
-	tasks int
+	lists       []string
+	tasks, open int
 }
 
 // any: whether it holds a list or a task.
@@ -58,7 +59,7 @@ func (wk *Wiki) ownerHolds(owner Owner) (ownerHeld, error) {
 	if err != nil {
 		return ownerHeld{}, unreadableTasks(rel + "/")
 	}
-	held.tasks = len(open) + len(closed)
+	held.tasks, held.open = len(open)+len(closed), len(open)
 	return held, nil
 }
 

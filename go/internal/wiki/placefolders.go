@@ -16,6 +16,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"zonewiki/internal/taskfiles"
 )
 
 // folderHasHistory: git has a commit that touched something in one of the
@@ -106,7 +108,9 @@ func (wk *Wiki) folderMoveRefused(user Asker, from, to string) error {
 }
 
 // folderHolds: the files of the pages in the folder from (and below it),
-// A–Z by slug, and whether it holds anything at all: pages, files.
+// A–Z by slug, and whether it holds anything at all: pages, files; not
+// counting its task folder (_tasks/), which stays with the place
+// (removePlaceFolder).
 func (wk *Wiki) folderHolds(from string) (paths []string, holds bool) {
 	dir := filepath.Join(wk.Cfg.Data, from)
 	for _, p := range wk.SortedPages() {
@@ -114,8 +118,12 @@ func (wk *Wiki) folderHolds(from string) (paths []string, holds bool) {
 			paths = append(paths, p.Path)
 		}
 	}
+	tasks := filepath.Join(dir, taskfiles.DirName)
 	_ = filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
-		if err == nil && !d.IsDir() {
+		switch {
+		case p == tasks:
+			return fs.SkipDir
+		case err == nil && !d.IsDir():
 			holds = true
 		}
 		return nil
@@ -160,7 +168,8 @@ func (wk *Wiki) moveFolderInto(user Asker, from, folder string, paths []string, 
 		}
 		wk.WatchesMoved(user, nil, from, folder, true) // the place moved whole: every watch in it, as its pages
 	}
-	// What no page shows goes with the folder (it stays in git).
+	// What no page shows goes with the folder (it stays in git), but for
+	// its task folder (removePlaceFolder).
 	if err := wk.removePlaceFolder(user, from, left); err != nil {
 		uncommitted = errOr(uncommitted, err)
 	}
@@ -168,7 +177,8 @@ func (wk *Wiki) moveFolderInto(user Asker, from, folder string, paths []string, 
 }
 
 // deletePlaceFolder deletes the pages of a place's folder (paths:
-// folderHolds) and what else is in it (they stay in git), in one commit
+// folderHolds) and what else is in it but its task folder (they stay in
+// git), in one commit
 // with the message given. Returns why nothing was deleted (err), or that
 // it was but isn't committed (uncommitted).
 func (wk *Wiki) deletePlaceFolder(user Asker, folder string, paths []string, message string) (uncommitted, err error) {
@@ -185,15 +195,34 @@ func (wk *Wiki) deletePlaceFolder(user Asker, folder string, paths []string, mes
 }
 
 // removePlaceFolder deletes what is left of a place's folder (pages,
-// files), in one commit with the message given.
+// files), in one commit with the message given; its task folder
+// (_tasks/) stays where it is, untouched: the place's lists close with it
+// and come back with it (an ended space restored), and nothing of them is
+// lost to a removal.
 func (wk *Wiki) removePlaceFolder(user Asker, folder, message string) error {
 	dir := filepath.Join(wk.Cfg.Data, folder)
 	if !IsDir(dir) {
 		return nil
 	}
-	if err := os.RemoveAll(dir); err != nil {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
 		return err
 	}
+	var removed []string
+	for _, e := range entries {
+		if e.Name() == taskfiles.DirName {
+			continue
+		}
+		p := filepath.Join(dir, e.Name())
+		if err := os.RemoveAll(p); err != nil {
+			return err
+		}
+		removed = append(removed, p)
+	}
+	_ = os.Remove(dir) // fails where its task folder is left
 	wk.forgetUsage()
-	return NotCommitted(wk.GitCommit(user.Name, message, dir))
+	if len(removed) == 0 {
+		return nil
+	}
+	return NotCommitted(wk.GitCommit(user.Name, message, removed...))
 }

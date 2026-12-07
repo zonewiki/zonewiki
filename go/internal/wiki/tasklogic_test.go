@@ -257,7 +257,7 @@ func TestEveryUsersFiles(t *testing.T) {
 	if err := taskfiles.Write(own("closed.json"), done); err != nil {
 		t.Fatal(err)
 	}
-	wk.TaskFiles.ArchiveOldClosed("Write the task files in Zonewiki's format", "Archive closed tasks")
+	wk.TaskFiles.ArchiveOldClosed(wk.TaskFiles.EveryOwner(), "Write the task files in Zonewiki's format", "Archive closed tasks")
 	if !strings.Contains(wikitest.FileText(t, own("closed-2001-05.json")), mine.ID) || wiki.Exists(own("closed.json")) {
 		t.Error("not archived in alice's files")
 	}

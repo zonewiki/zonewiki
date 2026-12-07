@@ -1357,10 +1357,10 @@ func (l *closedLook) look(files []closedFile, archive bool) error {
 // month's files, which are parsed anyway.
 func (s *Store) unfiled(user asker.Asker) bool { return s.unfiledOf(user, s.Owners(user)) }
 
-// Unfiled: any owner's closed tasks wait to be filed (unfiled): what a
-// start has to do something about (ArchiveOldClosed), found without
-// reading the archives.
-func (s *Store) Unfiled() bool { return s.unfiledOf(Everyone, s.EveryOwner()) }
+// Unfiled: the closed tasks of any of owners (of EveryOwner) wait to be
+// filed (unfiled): what a start has to do something about
+// (ArchiveOldClosed), found without reading the archives.
+func (s *Store) Unfiled(owners []Owner) bool { return s.unfiledOf(Everyone, owners) }
 
 func (s *Store) unfiledOf(who asker.Asker, owners []Owner) bool {
 	current := s.currentMonth()
@@ -1802,16 +1802,17 @@ func (s *Store) WriteBothCommitted(user asker.Asker, active, closed []*Task, mes
 // archives (at start; every write files by month too), files a task found
 // in another folder than its list's there, and writes files in another
 // format (a hand-edited file) as Zonewiki writes them, so later commits show
-// only what changed; every owner's files, in one commit. An unreadable
+// only what changed; the files of owners (of EveryOwner: the caller leaves
+// out those nobody may write), in one commit. An unreadable
 // file is left alone (its owner's files are): this is never worth failing
 // over. The commit says archived when closed tasks went into an archive,
 // rewritten when files were only written again (the caller's words).
-func (s *Store) ArchiveOldClosed(rewritten, archived string) {
+func (s *Store) ArchiveOldClosed(owners []Owner, rewritten, archived string) {
 	s.Lock()
 	defer s.Unlock()
 	moved := false
 	var changed []string
-	for _, o := range s.EveryOwner() {
+	for _, o := range owners {
 		active, closed, err := s.readOwnerStrict(Everyone, o)
 		if err != nil {
 			continue

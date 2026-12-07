@@ -558,6 +558,18 @@ func (p Place) closedIn(s *Settings) bool {
 	return ok && list.closed
 }
 
+// tasksClosed: under the settings s nobody sees or writes the tasks and
+// lists kept at p, nor does a start file them: p is an ended space (its
+// lists close with it, and Restore brings them back), or a space whose
+// file can't be read, so whether it is ended isn't known.
+func (p Place) tasksClosed(s *Settings) bool {
+	if p.Kind != OfSpace || s == nil {
+		return false
+	}
+	k := s.spaces.space(p.Name)
+	return k != nil && (k.Ended || k.Broken != "")
+}
+
 // archivedTo: user is in p, an archived space, where they read alone:
 // what a write there is refused with says so (WriteRefused).
 func (p Place) archivedTo(wk *Wiki, user Asker) bool {

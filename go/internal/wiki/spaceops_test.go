@@ -2,6 +2,7 @@ package wiki
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -11,7 +12,6 @@ import (
 	"time"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/settingsfile"
-	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
 )
 
@@ -493,7 +493,7 @@ func TestRestoreAsksOfWhomItsEndedRowShows(t *testing.T) {
 		writeSpace(t, wk, "yard", "title = Yard\nended = yes\nmembers = "+list+"\n")
 		wk.takeSpacesNow()
 		sp, _ := wk.Space("yard")
-		ask, _ := wk.restoreAsk(sp)
+		ask, _, _ := wk.restoreAsk(AsUser("alice"), sp)
 		rows := wk.EndedSpaces(&Req{User: AsUser("alice")})
 		i := slices.IndexFunc(rows, func(r SpaceShown) bool { return r.Name == "yard" })
 		if i < 0 {
@@ -629,20 +629,67 @@ func TestAnEndMovesItsPagesToASpaceTheAskerWritesIn(t *testing.T) {
 	}
 }
 
-func TestASpaceWithListsEndsOnceThereAreNone(t *testing.T) {
+// A space's lists close with its end: its question names them (counts
+// them to an admin who isn't in it) and their open tasks; the end deletes
+// its pages and leaves its task folder as it was; then nobody, its
+// members neither, sees, finds in the history or writes its tasks, and
+// Restore brings them back as they were, the same task by its id.
+func TestASpacesListsCloseWithItsEndAndComeBackWithRestore(t *testing.T) {
 	t.Parallel()
 	wk := opsWiki(t)
-	r := wk.TaskFiles.ReadLists(taskmodel.SpaceOwner("garden"))
-	r.Lists = append(r.Lists, &taskfiles.List{Name: "chores"})
-	if _, err := wk.TaskFiles.WriteListsOf(taskmodel.SpaceOwner("garden"), r); err != nil {
+	alice, dana := AsUser("alice"), AsUser("dana")
+	if _, err := wk.CreateListOp(alice, "chores", false, false, "garden", ""); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := endIt(t, wk, AsUser("alice"), "garden", SpacePagesDelete, "", ""); err == nil || !strings.Contains(err.Error(), "#chores") {
-		t.Errorf("alice: %v", err)
+	task := newTestTask(t, wk, "bob", "Rake the zebrawombat leaves", false, "list", "garden/chores")
+	file := "spaces/garden/_tasks/lists/chores/tasks.json"
+	before, _ := os.ReadFile(filepath.Join(wk.Cfg.Data, file))
+	if !wk.CanSeeInHistoryAt(alice, file, "") || !wk.CanSeeTask(alice, task) {
+		t.Fatal("alice doesn't see the open space's list")
 	}
-	if _, err := endIt(t, wk, AsUser("dana"), "garden", SpacePagesDelete, "", ""); err == nil || strings.Contains(err.Error(), "chores") {
-		t.Errorf("an admin outside is told the list's name: %v", err)
+	asked := func(user Asker) string {
+		wk.PagesMu.Lock()
+		defer wk.PagesMu.Unlock()
+		_, err := wk.EndSpaceOp(user, "garden", SpacePagesDelete, "", "", "", false)
+		return fmt.Sprint(err)
 	}
+	if got := asked(alice); !strings.Contains(got, "lists #chores (1 open task) close") {
+		t.Errorf("alice is asked %q", got)
+	}
+	if got := asked(dana); strings.Contains(got, "chores") || !strings.Contains(got, "(1 task list, 1 open task)") {
+		t.Errorf("an admin outside is asked %q", got)
+	}
+	if _, err := endIt(t, wk, alice, "garden", SpacePagesDelete, "", ""); err != nil {
+		t.Fatal(err)
+	}
+	after, err := os.ReadFile(filepath.Join(wk.Cfg.Data, file))
+	if err != nil || string(after) != string(before) || Exists(filepath.Join(wk.Cfg.Data, "spaces/garden/beds.md")) {
+		t.Errorf("the end changed the task folder or kept the page: %v", err)
+	}
+	for _, who := range []string{"alice", "bob", "dana"} {
+		user := AsUser(who)
+		if openByID(wk, who)[task.ID] != nil || wk.CanSeeTask(user, task) || wk.CanSeeInHistoryAt(user, file, "") {
+			t.Errorf("%s sees the closed list's task, or its file's past", who)
+		}
+	}
+	if wk.MayWriteTasksAt(alice, wk.OwnerPlace(task.Owner)) == nil {
+		t.Error("alice writes in the closed list")
+	}
+	if a, _, _ := wk.restoreAsk(alice, mustSpace(t, wk, "garden")); !strings.Contains(a.String(), "lists #chores (1 open task) come back") {
+		t.Errorf("restore asks %q", a)
+	}
+	if err := wk.RestoreSpaceOp(alice, "garden", wk.RestoreSpaceYes(alice, "garden")); err != nil {
+		t.Fatal(err)
+	}
+	if got := openByID(wk, "bob")[task.ID]; got == nil || got.Title != task.Title || !wk.CanSeeInHistoryAt(alice, file, "") {
+		t.Errorf("the task didn't come back: %+v", got)
+	}
+}
+
+// mustSpace: the space name as its file has it now.
+func mustSpace(t *testing.T, wk *Wiki, name string) Space {
+	t.Helper()
+	return readSpace(wk.StatePath(spaceFilesDir, name), name)
 }
 
 func TestAnEndTakesTheNameOutOfEveryConnectionsLimit(t *testing.T) {
@@ -959,9 +1006,9 @@ func TestASpacesMembersSeeTheChangesToItsList(t *testing.T) {
 	}
 }
 
-// A task of an ended space: its members read it and write nothing of it,
-// its files neither (Place.Writes of its files' place, which upload and
-// undo ask), and are told that the space has ended.
+// A task of an ended space: its members neither read it nor write it, its
+// files neither (Place.Writes of its files' place, which upload and undo
+// ask), and a write there is told that the space has ended.
 func TestAnEndedSpacesTaskFilesAreWrittenByNoOne(t *testing.T) {
 	t.Parallel()
 	wk := opsWiki(t)
@@ -980,10 +1027,10 @@ func TestAnEndedSpacesTaskFilesAreWrittenByNoOne(t *testing.T) {
 	if !spacePlace("garden").closed(wk) {
 		t.Fatal("garden isn't ended")
 	}
-	p, ok := wk.TaskUploadPlace(AsUser("bob"), task.ID)
-	if !ok || !p.Sees(wk, AsUser("bob")) {
-		t.Fatalf("bob doesn't read the files of a task of the ended space garden (%v)", ok)
+	if _, ok := wk.TaskUploadPlace(AsUser("bob"), task.ID); ok || wk.CanSeeTask(AsUser("bob"), task) {
+		t.Errorf("bob reads a task of the ended space garden, or its files")
 	}
+	p := wk.OwnerPlace(task.Owner)
 	if p.Writes(wk, AsUser("bob")) {
 		t.Errorf("bob writes the files of a task of the ended space garden")
 	}
@@ -1127,7 +1174,7 @@ func TestRestoringAnArchivedSpaceSaysItComesBackArchived(t *testing.T) {
 	writeSpace(t, wk, "yard", "title = Yard\nended = yes\narchived = yes\nmembers = alice:owns, bob\n")
 	wk.takeSpacesNow()
 	sp, _ := wk.Space("yard")
-	ask, _ := wk.restoreAsk(sp)
+	ask, _, _ := wk.restoreAsk(AsUser("alice"), sp)
 	if want := msgSpaceRestoreArchivedAsk.With("Yard", "alice, bob"); ask.String() != want.String() || strings.Contains(ask.String(), "write in it") {
 		t.Errorf("asks %q", ask)
 	}
