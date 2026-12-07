@@ -262,6 +262,14 @@ wait_up() {
   exit 1
 }
 
+# The unit/API tests in the tools image (test, api), one worker per CPU (-n 0:
+# one process). Extra args go to pytest; without a tests/… path the whole
+# suite runs but the browser and tasks-core tests (e2e).
+API_TESTS='for a in "$@"; do case "$a" in tests*) paths=1;; esac; done
+       [ -n "$paths" ] || set -- tests --ignore=tests/e2e --ignore=tests/test_tasks_core.py "$@"
+       echo "==> pytest $*" >&2
+       python3 -m pytest -q -p no:cacheprovider -n auto "$@"'
+
 case "${1:-up}" in
   build)
     needs_checkout build
@@ -297,9 +305,7 @@ case "${1:-up}" in
     # which needs cgo: the image is without it otherwise; and the model's
     # arithmetic once more as a plain go build has it, without the simd
     # experiment the image sets), then the unit/API
-    # tests against it, in the tools image (Containerfile.tools), one worker per
-    # CPU (-n 0: one process). Extra args go to pytest; without a tests/…
-    # path the whole suite runs but the browser and tasks-core tests (e2e).
+    # tests against it (API_TESTS), in the tools image (Containerfile.tools).
     # In CI on a v* tag (GITHUB_REF, GitHub's and Forgejo's): the tag is the
     # version the binary says (go/internal/wiki/config.go), or nothing is released, since
     # the image, the binaries and the push to GitHub all wait for the checks.
@@ -326,10 +332,17 @@ case "${1:-up}" in
        (cd go && f=$(gofmt -l . ../zonefiles.go) && if [ -n "$f" ]; then echo "Not gofmt-formatted (gofmt -w them):" $f >&2; exit 1; fi &&
          go vet ./... && echo "==> go test -race" >&2 && CGO_ENABLED=1 go test -race -timeout 20m ./... &&
          echo "==> the encoder without the simd experiment" >&2 && GOEXPERIMENT= go vet ./internal/encoder && GOEXPERIMENT= go test ./internal/encoder) || exit 1
-       for a in "$@"; do case "$a" in tests*) paths=1;; esac; done
-       [ -n "$paths" ] || set -- tests --ignore=tests/e2e --ignore=tests/test_tasks_core.py "$@"
-       echo "==> pytest $*" >&2
-       python3 -m pytest -q -p no:cacheprovider -n auto "$@"' -- "${@:2}"
+       '"$API_TESTS" -- "${@:2}"
+    ;;
+  api)
+    needs_checkout api
+    # The unit/API tests alone, as test runs them, without the Go checks:
+    # for narrowed runs while building (-k, a test file). The server they
+    # start is built by the tests themselves (tests/goserver.py). A change
+    # still lands only after ./run.sh test.
+    image=$(build_image zonewiki-tools -f Containerfile.tools)
+    say "Running pytest alone in the tools image; gofmt, go vet and go test were skipped (./run.sh test is the full check)…"
+    in_image "$image" ${ZONE_TEST_RACE:+-e ZONE_TEST_RACE=1} -- sh -c "$API_TESTS" -- "${@:2}"
     ;;
   bench)
     needs_checkout bench
@@ -621,7 +634,7 @@ case "${1:-up}" in
     compose run --rm --no-deps "${tty[@]}" zonewiki /app/zonewiki "$@"
     ;;
   *)
-    echo "Usage: $0 [up|down|logs|update|user|group|space|config|export|import|build|test|e2e|flaky|bench|retrieval|binaries|leaks|ask|ask-stop|screenshots|eval]"
+    echo "Usage: $0 [up|down|logs|update|user|group|space|config|export|import|build|test|api|e2e|flaky|bench|retrieval|binaries|leaks|ask|ask-stop|screenshots|eval]"
     echo "In a checkout, Zonewiki's image is built from it; beside compose.yaml alone, the prebuilt image runs."
     echo "  up     - start Zonewiki (default); in a checkout, build its image first"
     echo "  down   - stop Zonewiki"
@@ -637,6 +650,7 @@ case "${1:-up}" in
     echo "Only in a checkout:"
     echo "  build  - build the container image only"
     echo "  test   - gofmt, go vet, go test -race and the unit/API tests in the tools image (extra args go to pytest)"
+    echo "  api    - the unit/API tests alone, without the Go checks: for narrowed runs while building (-k, a file); a change lands after test"
     echo "  e2e    - run browser and tasks-core tests in the tools image (extra args go to pytest)"
     echo "  flaky [N] - run chosen browser tests N times each (20) on a busy machine, to find one that fails now and then (extra args go to pytest)"
     echo "  bench  - measure the tasks at a team's size against their budgets, then under the race detector"

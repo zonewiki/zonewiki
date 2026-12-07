@@ -95,6 +95,7 @@ Read it before looking for where something lives; when the project structure cha
 ./run.sh            # build the image from the checkout and start Zonewiki (default: "up"), via compose.build.yaml
 ./run.sh build|up|down|logs|update   # beside compose.yaml alone (no checkout), run.sh runs the prebuilt image instead
 ./run.sh test       # gofmt + go vet + go test -race, then the unit/API tests, in the tools image (extra args go to pytest)
+./run.sh api        # the unit/API tests alone, without the Go checks: for narrowed runs while building (-k, a file); a change lands only after ./run.sh test
 ./run.sh e2e        # browser tests + tasks-core.js (Node) tests in the tools image
 ./run.sh flaky [N] [pytest args]  # chosen browser tests N times each (20) on a busy machine: finds a test that fails now and then
 ./run.sh bench      # the tasks at a team's size against their budgets, then under the race detector (CI's bench job)
@@ -131,6 +132,7 @@ Before changing the look, read Styling guidelines in `docs/spec/rendering.md` (f
 ## Tests
 
 **Always run the full test suite before and after making changes to the server (`go/`).**
+`./run.sh api -k <tests>` reruns chosen API tests while building, without the Go suite; the full suite is `./run.sh test`, and a change lands only after it passes.
 
 **A change to search (chunking, tokens, ranking, the model) is held to the retrieval floor** (`tests/retrieval/`, its `README.md`): `./run.sh test` fails when the keyword ranking finds less, or more, than `floors.json` says, `./run.sh retrieval` measures the hybrid ranking too. Raise the floor with a gain, in the same commit; never tune the sample wiki to a question.
 

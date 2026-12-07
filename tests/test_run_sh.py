@@ -311,6 +311,7 @@ def test_each_command_says_what_it_does(sandbox, tmp_path):
                        (["build"], "./run.sh binaries builds binaries into dist/"),
                        (["down"], "Stopping Zonewiki"),
                        (["test"], "gofmt, go vet, go test -race, then pytest"),
+                       (["api"], "./run.sh test is the full check"),
                        (["e2e"], "browser and tasks-core tests"),
                        (["bench"], "tests/bench_tasks.py"),
                        (["retrieval"], "Measuring search on tests/retrieval/"),
@@ -327,7 +328,7 @@ def test_each_command_says_what_it_does(sandbox, tmp_path):
 def test_every_build_names_its_containerfile(sandbox):
     # docker, unlike podman, looks only for a Dockerfile when -f is missing.
     repo, env, log = sandbox
-    for check, file in (("test", "Containerfile.tools"), ("e2e", "Containerfile.tools"),
+    for check, file in (("test", "Containerfile.tools"), ("api", "Containerfile.tools"), ("e2e", "Containerfile.tools"),
                         ("screenshots", "Containerfile.tools")):
         log.unlink(missing_ok=True)
         r = subprocess.run(["./run.sh", check], cwd=repo, env=env,
@@ -360,6 +361,17 @@ def test_test_checks_the_server_then_runs_pytest_against_it(sandbox):
     (run,) = [l for l in log.read_text().split("\nrun ") if "go test" in l]
     assert "gofmt -l ." in run and "go vet ./..." in run and "go test -race -timeout 20m ./..." in run and "--ignore=tests/e2e" in run
     assert run.rstrip().endswith("tests/test_routes.py -k Auth")
+
+
+def test_api_runs_pytest_as_test_does_without_the_go_checks(sandbox):
+    # For narrowed runs while building: the Go suite is left to ./run.sh test.
+    repo, env, log = sandbox
+    r = subprocess.run(["./run.sh", "api", "-k", "Auth"], cwd=repo, env=env, capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr
+    assert "gofmt, go vet and go test were skipped (./run.sh test is the full check)" in r.stderr
+    (run,) = [l for l in log.read_text().split("\nrun ") if "pytest" in l]
+    assert "go test" not in run and "go vet" not in run and "gofmt" not in run
+    assert "-n auto" in run and "--ignore=tests/e2e" in run and run.rstrip().endswith("-k Auth")
 
 
 def test_flaky_repeats_the_chosen_browser_tests_on_a_busy_machine(sandbox):
@@ -600,7 +612,7 @@ def test_in_a_checkout_up_builds_from_it(sandbox, tmp_path):
 
 def test_beside_compose_yaml_the_checkouts_commands_say_they_need_one(beside_compose):
     folder, env, log = beside_compose
-    for cmd in ("build", "test", "e2e", "flaky", "bench", "retrieval", "binaries", "leaks", "ask", "ask-stop",
+    for cmd in ("build", "test", "api", "e2e", "flaky", "bench", "retrieval", "binaries", "leaks", "ask", "ask-stop",
                 "screenshots", "eval"):
         r = subprocess.run(["./run.sh", cmd], cwd=folder, env=env, capture_output=True, text=True)
         assert r.returncode == 1 and "needs a checkout of Zonewiki" in r.stderr, (cmd, r.stderr)

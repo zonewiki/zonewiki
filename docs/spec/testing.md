@@ -481,6 +481,7 @@ The `*_cases.json` files are edited by hand: add the case, then change both side
 | Command | Runs |
 |---------|------|
 | `./run.sh test` | gofmt, go vet, `go test -race -timeout 20m ./...`, then the API tests (pytest), in the tools image with the repo mounted; extra args go to pytest |
+| `./run.sh api` | The API tests alone, as `test` runs them, without the Go checks: for narrowed runs while building (`-k`, a file); a change lands only after `./run.sh test` |
 | `./run.sh e2e` | The browser tests and the Node tests (`tests/test_tasks_core.py`) in the tools image |
 | `./run.sh flaky [N] [pytest args]` | The chosen browser tests N times each (20) on a machine made busy |
 | `./run.sh bench` | `tests/bench_tasks.py` with its budgets, then against a race-built server; then `tests/bench_import.py` with its budgets |
