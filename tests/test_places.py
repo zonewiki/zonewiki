@@ -1631,3 +1631,43 @@ def test_a_page_leaving_a_private_space_takes_the_uploads_of_her_private_spaces_
     assert client.get("/spaces/dev/_assets/photo.png", headers=HOST).data == SECRET.encode()
     assert client.get("/spaces/dev/_assets/map.png", headers=HOST).data == b"journal's map"
     assert (wiki / "spaces/~/alice/_assets/photo.png").exists() and (wiki / JOURNAL / "_assets/map.png").exists()
+
+
+def test_what_dev_sees_of_a_page_she_moved_out_of_her_private_space(client, git_wiki_dir, monkeypatch):
+    """alice's page of her private space, moved into dev: its links to her
+    uploads that are there point at dev's copies, which bob sees; a link to a
+    file that isn't there, or to a folder of hers that is no space, stays as
+    written and copies nothing; her files stay. An old revision's image
+    still names her private address, which answers bob 404 as before; an
+    upload she replaces in the space stays hers."""
+    wiki = PRIVATE_SPACE_PLACE.wiki(git_wiki_dir, monkeypatch)
+    (wiki / ".zone/spaces/dev").write_text("members = alice:owns, bob:writes\n")
+    (wiki / JOURNAL / "_assets/map.png").write_bytes(b"journal's map")
+    (wiki / JOURNAL / "trips/_assets").mkdir(parents=True, exist_ok=True)
+    (wiki / JOURNAL / "trips/_assets/t.png").write_bytes(b"trips")
+    text = ("# Trip\n\n![p](/spaces/~alice/_assets/photo.png) ![m](/spaces/~alice/journal/_assets/map.png) "
+            "![n](/spaces/~alice/journal/_assets/none.png) ![t](/spaces/~alice/journal/trips/_assets/t.png)\n")
+    (wiki / JOURNAL / "trip.md").write_text(text)
+    git(wiki, "add", "-A")
+    git(wiki, "commit", "-qm", "Her trip")
+    sign_in(client, PRIVATE_SPACE_PLACE, "alice")
+    resp = client.post("/api/upload", data={"file": (BytesIO(b"newer"), "map.png"), "page": f"{JOURNAL}/trip", "overwrite": "1"},
+                       content_type="multipart/form-data", headers=HOST)
+    assert resp.get_json()["url"] == "/spaces/~alice/journal/_assets/map.png"
+    new = "spaces/dev/trip"
+    resp = client.post(f"/rename/{JOURNAL}/trip", data={"new_name": new, "confirmed": move_yes(client, f"{JOURNAL}/trip", new)}, headers=HOST)
+    assert resp.headers["Location"] == f"/page/{new}"
+    assert (wiki / "spaces/dev/trip.md").read_text() == text.replace("/spaces/~alice/_assets/photo", "/spaces/dev/_assets/photo").replace(
+        "/spaces/~alice/journal/_assets/map", "/spaces/dev/_assets/map")
+    assert sorted(f.name for f in (wiki / "spaces/dev/_assets").iterdir()) == ["map.png", "photo.png"]
+    assert (wiki / "spaces/~/alice/_assets/photo.png").exists() and (wiki / JOURNAL / "_assets/map.png").read_bytes() == b"newer"
+    sign_in(client, PRIVATE_SPACE_PLACE, "bob")
+    assert client.get("/spaces/dev/_assets/map.png", headers=HOST).data == b"newer"
+    history = client.get(f"/history/{new}", headers=HOST).data.decode()
+    shas = set(re.findall(rf'/(?:diff|revision)/{new}/([0-9a-f]{{7,40}})', history))
+    assert shas, history
+    old = set()
+    for sha in shas:
+        body = client.get(f"/revision/{new}/{sha}", headers=HOST).data.decode()
+        old |= {src for src in re.findall(r'<img[^>]* src="([^"]+)"', body) if "/spaces/dev/" not in src}
+    assert {src: client.get(src, headers=HOST).status_code for src in old} == {src: 404 for src in old}
