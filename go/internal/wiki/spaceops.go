@@ -1235,39 +1235,11 @@ func (wk *Wiki) MakePrivateSpaceOp(user Asker, nameText, title string) (string, 
 // written. A write that fails stops it, what was written committed: those
 // pages mean what they meant, and the space isn't made.
 func (wk *Wiki) keepPlainLists(user Asker, name string) error {
-	mine, space := taskmodel.UserOwner(user.Name), taskmodel.PrivateSpaceOwner(user.Name, name)
-	folder := UserFolder(user.Name) + "/" + name
 	wk.TaskFiles.Lock()
 	defer wk.TaskFiles.Unlock()
-	var regs [2]*taskfiles.Registry
-	for i, o := range []Owner{mine, space} {
-		rel := path.Join(filepath.ToSlash(wk.TaskFiles.Folder(o)), taskfiles.DirName)
-		reg, err := strictRegistry(wk.TaskFiles.ListsPath(o), rel)
-		if err != nil {
-			return wk.privateListsUnread(folder, err)
-		}
-		regs[i] = reg
-	}
-	keep := func(ref string, _ Owner, link bool) string {
-		a := ParseListAddress(ref)
-		if link || a.Space != "" || regs[0].Find(a.Name) == nil || regs[1].Find(a.Name) != nil {
-			return ref
-		}
-		return ListRefOn(mine, a.Name, space)
-	}
-	var files []fileWrite
-	var paths []string
-	for _, page := range wk.pagesToRewrite() {
-		if !strings.HasPrefix(strings.ToLower(page.Slug), strings.ToLower(folder)+"/") || wk.listsHome(page.Slug) != mine {
-			continue
-		}
-		text, err := ReadText(page.Path)
-		if err != nil {
-			return wk.privateListsUnread(folder, unreadableTasks(page.Slug+".md"))
-		}
-		if n := rewriteListRefs(text, mine, keep); n != text {
-			files, paths = append(files, fileWrite{path: page.Path, text: &n}), append(paths, page.Path)
-		}
+	files, paths, err := wk.keepPlainListsFind(user, name, func(string) {})
+	if err != nil {
+		return err
 	}
 	if len(files) == 0 {
 		return nil
@@ -1281,6 +1253,49 @@ func (wk *Wiki) keepPlainLists(user Asker, name string) error {
 		err = NotCommitted(wk.GitCommit(user.Name, privateListsPointed.Say(name), written...))
 	}
 	return errors.Join(err, failed)
+}
+
+// keepPlainListsFind: what keepPlainLists would write, nothing written:
+// the pages of user's folder of Private name with a plain list name of
+// theirs (not of the folder's own _tasks/), each with its text with those
+// written as private/<list>, found told each such name as it is met. A
+// page or registry that can't be read refuses, naming it (never "none").
+// The caller holds the task files' lock.
+func (wk *Wiki) keepPlainListsFind(user Asker, name string, found func(list string)) ([]fileWrite, []string, error) {
+	mine, space := taskmodel.UserOwner(user.Name), taskmodel.PrivateSpaceOwner(user.Name, name)
+	folder := UserFolder(user.Name) + "/" + name
+	var regs [2]*taskfiles.Registry
+	for i, o := range []Owner{mine, space} {
+		rel := path.Join(filepath.ToSlash(wk.TaskFiles.Folder(o)), taskfiles.DirName)
+		reg, err := strictRegistry(wk.TaskFiles.ListsPath(o), rel)
+		if err != nil {
+			return nil, nil, wk.privateListsUnread(folder, err)
+		}
+		regs[i] = reg
+	}
+	keep := func(ref string, _ Owner, link bool) string {
+		a := ParseListAddress(ref)
+		if link || a.Space != "" || regs[0].Find(a.Name) == nil || regs[1].Find(a.Name) != nil {
+			return ref
+		}
+		found(a.Name)
+		return ListRefOn(mine, a.Name, space)
+	}
+	var files []fileWrite
+	var paths []string
+	for _, page := range wk.pagesToRewrite() {
+		if !strings.HasPrefix(strings.ToLower(page.Slug), strings.ToLower(folder)+"/") || wk.listsHome(page.Slug) != mine {
+			continue
+		}
+		text, err := ReadText(page.Path)
+		if err != nil {
+			return nil, nil, wk.privateListsUnread(folder, unreadableTasks(page.Slug+".md"))
+		}
+		if n := rewriteListRefs(text, mine, keep); n != text {
+			files, paths = append(files, fileWrite{path: page.Path, text: &n}), append(paths, page.Path)
+		}
+	}
+	return files, paths, nil
 }
 
 // privateListsUnread: Only me of folder refused, nothing written, for the
@@ -1874,7 +1889,11 @@ func (wk *Wiki) planMakePrivate(user Asker, name string) (makePrivate, error) {
 	if err != nil {
 		return makePrivate{}, err
 	}
-	if mk.tasks, err = wk.makePrivateTasks(user, sp, mk.there); err != nil {
+	mk.tasks, err = wk.makePrivateTasks(user, sp, mk.there)
+	if err == nil {
+		err = wk.makePrivateResumeHers(user, mk)
+	}
+	if err != nil {
 		return makePrivate{}, err
 	}
 	mk.paths, _ = wk.folderHolds(mk.from)
@@ -1983,6 +2002,33 @@ func (wk *Wiki) makePrivateAgain(user Asker, sp Space, p Place) (again, there bo
 		return true, true
 	}
 	return inTo > 0 && missing(wk.StatePath(spaceFilesDir, privateSpaceFile(user.Name, sp.Name))), false
+}
+
+// makePrivateResumeHers: the refusal of Make private again into user's
+// folder of the space's name that has no file (mk.again, not mk.there),
+// nil for any other, where a plain list name on its pages names a personal
+// list of user's and no list carried in (keepPlainListsFind). The folder
+// may be the pages of a Make private that stopped, where such a name meant
+// a list of the made space, or a folder of hers, where it means her own:
+// nothing on disk tells, so it is left to her, nothing written. A page
+// that can't be read refuses, naming it.
+func (wk *Wiki) makePrivateResumeHers(user Asker, mk makePrivate) error {
+	if !mk.again || mk.there {
+		return nil
+	}
+	var hers []string
+	wk.TaskFiles.Lock()
+	_, _, err := wk.keepPlainListsFind(user, mk.space.Name, func(l string) {
+		if !slices.Contains(mk.tasks.lists, l) && !slices.Contains(hers, l) {
+			hers = append(hers, l)
+		}
+	})
+	wk.TaskFiles.Unlock()
+	if err != nil || len(hers) == 0 {
+		return err
+	}
+	slices.Sort(hers)
+	return RefuseAs(RefusedConflict, msgMakePrivateResumeHers, mk.to, hashNames(hers), hers[0], mk.to)
 }
 
 // makePrivateAgainAsk: the question of Make private again (mk.again): the

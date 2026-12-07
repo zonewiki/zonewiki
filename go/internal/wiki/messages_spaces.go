@@ -175,4 +175,7 @@ const (
 	msgMakePrivateAgainEnd        message = "%s The space is removed for good, never to be restored: its history stays with you alone, and its name stays taken."
 	msgMakePrivateListOnBoth      message = "Nothing more was made private: your private space %s has a list %s, and so has the space. Rename one of them, and Make private again finishes it."
 	msgMakePrivateListFolderThere message = "Nothing more was made private: your private space %s has a list folder %s that no list of it names. Move or delete the folder, and Make private again finishes it."
+	// The folder there with no file whose pages name her personal lists by
+	// plain names (makePrivateResumeHers): its pages are maybe hers.
+	msgMakePrivateResumeHers message = "Nothing was made private: pages in %s name your own task lists %s by their plain names, which in a private space name its own lists. Write each as private/ and its name on those pages (private/%s), or first make %s a private space with Only me under Make a space, which keeps them pointing at your lists; then Make private again carries the space's lists into it."
 )

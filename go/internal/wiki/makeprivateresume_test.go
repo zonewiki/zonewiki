@@ -211,3 +211,82 @@ func TestMakePrivateIntoTheOwnersPrivateSpaceOfItsName(t *testing.T) {
 		t.Errorf("the made space: %+v", sp)
 	}
 }
+
+// makePrivateResumeOwnFolder: a made space shed of alice alone with no
+// pages and a list tools, alice's personal lists errands and tools, and a
+// folder shed in her Private with no file and a page holding text.
+func makePrivateResumeOwnFolder(t *testing.T, text string) *Wiki {
+	t.Helper()
+	wk := spacesWiki(t)
+	alice := AsUser("alice")
+	writeSpace(t, wk, "shed", "title = The shed\nmembers = alice:owns\n")
+	if _, err := wk.CreateListOp(alice, "tools", false, false, "shed", ""); err != nil {
+		t.Fatal(err)
+	}
+	mustList(t, wk, "alice", "errands", true)
+	mustList(t, wk, "alice", "tools", true)
+	writeTestPage(t, wk, "spaces/~/alice/shed/mine.md")
+	if err := os.WriteFile(filepath.Join(wk.Cfg.Data, "spaces/~/alice/shed/mine.md"), []byte(text), 0o666); err != nil {
+		t.Fatal(err)
+	}
+	return wk
+}
+
+// A folder of alice's own in her Private, with no file, beside the empty
+// made space of its name, whose page embeds her personal list errands by
+// its plain name: Make private again refuses it before the question,
+// naming errands and the ways out, nothing written, and the embed still
+// shows her list. After the way out, Only me of shed (which a made space
+// shed doesn't refuse), Make private again carries the space's list into
+// the private space there, and the embed still shows her personal list.
+func TestMakePrivateAgainRefusesAFolderWhosePlainNamesAreHers(t *testing.T) {
+	wk := makePrivateResumeOwnFolder(t, "# Mine\n\n[[tasks: list=errands]]\n")
+	alice, page := AsUser("alice"), "spaces/~/alice/shed/mine"
+	before := filesUnder(t, filepath.Join(wk.Cfg.Data, "spaces"))
+	err := wk.MakePrivateOp(alice, "shed", "")
+	var ask *AskError
+	if err == nil || errors.As(err, &ask) || !strings.Contains(err.Error(), "#errands") || !strings.Contains(err.Error(), "private/errands") ||
+		!strings.Contains(err.Error(), "Only me") {
+		t.Fatalf("made private again: %v", err)
+	}
+	if !maps.Equal(before, filesUnder(t, filepath.Join(wk.Cfg.Data, "spaces"))) || !missing(wk.StatePath(spaceFilesDir, privateSpaceFile("alice", "shed"))) {
+		t.Error("something was written")
+	}
+	if got := shownList(wk, "errands", page); got != "alice:errands" {
+		t.Errorf("the embed shows %q", got)
+	}
+	if _, err := wk.MakePrivateSpaceOp(alice, "shed", ""); err != nil {
+		t.Fatalf("Only me: %v", err)
+	}
+	if err := wk.MakePrivateOp(alice, "shed", ""); !errors.As(err, &ask) || !strings.Contains(ask.Text(), "your private space shed is in your Private already") {
+		t.Fatalf("the question after Only me: %v", err)
+	}
+	if err := makePrivateNow(t, wk, alice, "shed"); err != nil {
+		t.Fatal(err)
+	}
+	if reg, err := wk.TaskFiles.ReadListsStrict(shedPrivate); err != nil || reg.Find("tools") == nil {
+		t.Errorf("tools wasn't carried: %v", err)
+	}
+	text, _ := ReadText(wk.SafePath(page))
+	if ref := embedListRE.FindStringSubmatch(text); ref == nil || shownList(wk, ref[1], page) != "alice:errands" {
+		t.Errorf("the embed %v shows %q", ref, shownList(wk, ref[1], page))
+	}
+}
+
+// A folder whose plain names are a list being carried in (tools, though
+// alice has a personal tools too) or no list resumes as before, nothing
+// rewritten: tools then shows the carried list.
+func TestMakePrivateAgainResumesAFolderOfCarriedOrNoLists(t *testing.T) {
+	text := "# Mine\n\n[[tasks: list=tools]]\n\n[[tasks: list=nothing]]\n"
+	wk := makePrivateResumeOwnFolder(t, text)
+	if err := makePrivateNow(t, wk, AsUser("alice"), "shed"); err != nil {
+		t.Fatal(err)
+	}
+	page := "spaces/~/alice/shed/mine"
+	if got, _ := ReadText(wk.SafePath(page)); got != text {
+		t.Errorf("rewritten: %q", got)
+	}
+	if got := shownList(wk, "tools", page); got != shedPrivate.String()+":tools" {
+		t.Errorf("tools shows %q", got)
+	}
+}
