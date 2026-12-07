@@ -1336,7 +1336,8 @@ Signed out it goes to the login; a viewer has no private home (404); without use
 ### The Private module and the user menu
 
 **Private** is a module (Modules in `docs/spec/navigation.md`): in the switcher's first pill, Wiki · Private (the pages; Tasks · Notes, the tools, are the second), with a small lock as Notes has (`.module-lock`, tooltip "Private: only you see it"), and a tab on phones; **g p** goes to Private home.
-Private views (a page in your folder, the home included) make it current, notes make Notes current.
+Private views (a page in your folder, the home included, and a page of any of your private spaces) make it current, notes make Notes current.
+With a private space besides the personal one the pill opens a menu of them, the personal space first (Where private spaces appear in `docs/spec/spaces.md`).
 
 **The user menu** holds who is signed in and **Sign out**, on every screen.
 It opens from the **user button** (`.top-user`, a round initial with the name as its tooltip) at the top right, after Search; on a phone alone at the right end of the breadcrumb's row.
@@ -1345,6 +1346,7 @@ A wiki without users has the same menu without the name, behind three lines (The
 ### The lock
 
 A private page shows 🔒 (`.lock`) beside its title, in the search modal's page list (`private` in `/api/pages-list`) and on its search results (the result's meta starts with 🔒, `ResultMeta`); shared pages and wikis without users show none.
+🔒 marks a private space and nothing else: beside the title it is **🔒 Private** in the personal space and **🔒 title** in another private space, and a made space that so far holds only you keeps 👥 (The mark and the Spaces pill in `docs/spec/spaces.md`).
 **Who sees a page that isn't everyone's is its mark's tooltip** (🔒 "Private: only you see this page", 👥 "Dev team: anna and bo see this page"), and where there is no hover (a phone) a line under the title says it in words (`.page-seen`).
 
 ### Make shared
@@ -1385,7 +1387,7 @@ Move to wiki and Append to page take a note out of your folder (to the folder yo
 Uploads for a private page are private: the editor sends the page's slug with an upload (`page`, `markdownEditor`'s `page` option), and a file for a page in your own folder is kept in `spaces/~/<you>/_assets/` (`uploadDir`; URL `/spaces/~<you>/_assets/<file>`, the personal space's name and the uploads' folder in it);
 a shared page's uploads go to `_assets/` as before.
 A file sent for a page in a place that isn't yours (another user's private folder, a group's you aren't in, the main space when you aren't in it, one your assistant's connection wasn't given) is refused, 404 with which folders are yours (`UploadPlace`), whether or not the page is there: kept anywhere else it would be seen by others than whoever sent it for that page meant.
-`GET /_assets/<file>` serves `_assets/<file>` (a file straight in it, no subfolder), and `GET /spaces/~<user>/_assets/<file>` only to that user (404 for anyone else, and for any other subfolder; `serveSpaceUpload`, the one route of a user's and a group's uploads, takes the `~` as written or as `%7E`).
+`GET /_assets/<file>` serves `_assets/<file>` (a file straight in it, no subfolder), and `GET /spaces/~<user>/_assets/<file>` and a private space's `GET /spaces/~<user>/<name>/_assets/<file>` only to that user (404 for anyone else, and for any other subfolder; `serveSpaceUpload`, the one route of a user's and a group's uploads, takes the `~` as written or as `%7E`).
 
 **A page that moves to another space takes the uploads it shows with it** (`shareUploads`, in the move's commit): each upload of the space it leaves that it links (`/spaces/~<you>/_assets/<file>`, `/spaces/<group>/_assets/<file>`, the main space's `/_assets/<file>`), in every form the wiki serves as a link to an upload (`uploadRefs` in `go/internal/wiki/moveuploads.go`: a markdown link's or image's target, bare or in angle brackets, with a title, with spaces in the name or percent-encoded; a reference's definition; an HTML attribute's value, quoted or not, each address of a `srcset`; an address written out; a `?query` or `#fragment` after the name, kept; the wiki's own address before it, `base-url`, kept),
 outside code,

@@ -11,11 +11,12 @@ The rest of this file is how they are kept.
 1. **Everything is in one space, and whoever is in a space sees everything in it.**
    A page under `spaces/<name>/` is in the space of that name; any other page is in the wiki's **main space**.
    `spaces/~/<you>/` is your **personal space**, named `~<you>`: you alone are in it, for good.
+   A folder of it that you make a space is a **private space** of yours, as closed (Private spaces, below); the personal space is the first of them.
    To anyone who is not in a space its pages, uploads, task lists and history are not there.
    One thing is kept apart from every space: the wiki's guide, a place of its own that every user reads (Guides in a space, below).
 2. **Where something is kept is who sees it.**
    Not its tags, not its links, not its name, and nothing written on the page.
-   Folders inside a space only organise: a space is never inside a space, and no folder has readers of its own.
+   Folders inside a space only organise: a space is never inside a space but a private space inside the personal one, which has the same one reader, and no folder has readers of its own.
    No page has a list of its own, nothing is inherited, and nothing is denied to one person in a space that the others have.
 3. **A space has a member list: people, groups, `everyone` and `admins`, each with a role.**
    Reads, writes or owns.
@@ -30,6 +31,7 @@ The rest of this file is how they are kept.
 |-------|--------|-------------|---------|
 | Main | the wiki's top, all but `spaces/` | `everyone:writes, admins:owns` at first; its owners change it | there from the start; can't be removed |
 | Personal | `spaces/~/<user>/` | its user, who owns; fixed | with the user |
+| Private | `spaces/~/<user>/<name>/` | its user, who owns; fixed | its user (Making a private space) |
 | Made | `spaces/<name>/` | as its owners say | anyone who may write |
 
 A wiki without users has the main space only.
@@ -92,7 +94,9 @@ A main space without `everyone` shows a visitor nothing but the sign-in page.
 
 ### Making a space
 
-On **Spaces** (`/spaces`: a tab of the user menu's **Settings** beside **Groups**; **All your spaces** in the **Spaces** pill's menu) whoever may write makes a space: a name, a title if it should read otherwise, and who else is in it, each with its role chosen as under Manage….
+On **Spaces** (`/spaces`: a tab of the user menu's **Settings** beside **Groups**; **All your spaces** in the **Spaces** pill's menu) whoever may write makes a space.
+**Make a space** asks first who it is for: **Only me** makes a private space (Making a private space, below) and hides the members field; **With others**, chosen to begin with, makes a space with a member list: a name, a title if it should read otherwise, and who else is in it, each with its role chosen as under Manage….
+Without JavaScript both are on the form, and the server reads the members only with **With others**.
 They own it.
 **Make the space** goes to its home, `spaces/<name>/index`, which asks what the space is for.
 The name is the space's address for good (A space's name, below); what people call it is its title, which its owners change.
@@ -106,6 +110,7 @@ It is offered for a folder in a space where you write, when you write in some sp
 It is a move to another space and asked as one (Moving a page to another space, below): the question says who will and who no longer will see the pages, and **Yes, move it** is the yes to that question alone, so one changed since asks again.
 Each page is asked where it is and where it lands, as the assistant's folder move asks it, and links follow as for a page.
 **A space's own folder is never moved by it**: the wiki's top, `spaces/<name>` and `spaces/~/<user>` are known by the path's shape alone, its names folded as the wiki folds names, so the answer is the same whether such a space or user exists or not.
+A private space's folder, `spaces/~/<you>/<name>`, is known by its file, and asked only once the folder is found to the asker: yours is refused with "Share… or Remove on Spaces moves a private space", anyone else's is a folder you find nothing in.
 Not offered, and refused, in sharing mode; a folder you find nothing in is refused as one that doesn't exist.
 Its dialog and route are in The folder view in `docs/spec/navigation.md`.
 
@@ -126,6 +131,8 @@ Someone named in the list leaves by **Leave…**, a reader too, unless theirs is
 | Action | Who may | Where |
 |--------|---------|-------|
 | Make a space | whoever may write | Spaces |
+| Make a private space; change its title, share or remove it | whoever may write, for themselves | Spaces: Only me; Manage… |
+| Make a made space private | its one member, owning | Manage… on Spaces |
 | Move a folder to another space | who writes where it is and where it lands | Move folder… in the folder view |
 | See a space, its pages, lists and member list | its members | everywhere |
 | Change its pages, uploads, tasks, lists | members who write or own, not who reads | everywhere |
@@ -192,11 +199,11 @@ On **Users** an admin sees for each user the spaces they are in, through which e
 
 ### The personal space
 
-`/private` opens `spaces/~/<you>/index`.
-Notes, the task Inbox and your private lists are kept there.
+The personal space is your first private space, the one every user has, and the one that is fixed: `/private` opens `spaces/~/<you>/index`.
+Notes, the task Inbox and your private lists are kept there, and so are a new private page, a private task and a note made anywhere, whatever other private spaces you have: that place is not chosen.
 Its member list can't be changed, by its user neither: what leaves it leaves by a move.
 A viewer changes nothing, so a viewer's personal space is offered nowhere; what is in it from before they were a viewer stays theirs to read.
-A removed user's personal space is no one's; an admin deletes it from **Users**, and a user added again under the name has it again.
+A removed user's personal space is no one's, with their private spaces in it; an admin deletes it from **Users**, their private spaces' files with it, and a user added again under the name has it all again.
 
 ### The main space
 
@@ -209,23 +216,97 @@ The wiki's guide is not part of it (Guides in a space, below).
 
 ### The mark and the Spaces pill
 
-A page shows beside its title who sees it: 🔒 in your personal space, **👥 title** in a made space, and in the main space **👥 Wiki** (its title) while `everyone` isn't in it, none while it is.
-A made space is named by its title, its name where it has none.
+A page shows beside its title who sees it: **🔒 Private** in your personal space, **🔒 title** in another private space, **👥 title** in a made space, and in the main space **👥 Wiki** (its title) while `everyone` isn't in it, none while it is.
+**🔒 means a private space, and only that**: a made space whose list so far takes in only you keeps 👥, its tooltip saying so ("Recipes: only you so far").
+A made space and a private one are named by their title, their name where they have none.
 Where its title is also the main space's, or that of another space you are in, the mark gives the title with the name ("The garden (garden)"), as a title is anyone's to give.
 The 👥 leads to the space's home.
 The mark's tooltip, and on a phone a line under the title, say who sees the page: the people its list takes in ("Recipes: anna, bo and carol see this page"; more than eight by their number, "14 people see"), or, where an entry of the list only reads, the entries as written, by role ("Handbook: everyone reads, @hr writes").
 A member list that can't be read takes in no one, and the mark says so ("nobody sees this page").
-The breadcrumb starts with **👥 title** in a space you are in and **🔒 Private** in yours, each leading to its top's folder view (The folder view of a space, below); in the main space it starts with the folders, as without spaces.
+The breadcrumb starts with **👥 title** in a space you are in, **🔒 Private** in your personal space and **🔒 title** in another private space, each leading to its top's folder view (The folder view of a space, below); in the main space it starts with the folders, as without spaces.
 The search modal's page list carries a made space's title with each of its pages (`space` in `/api/pages-list`), which the 👥's tooltip there names.
 How it works: `PageMark`, `placeMark` and `PlaceCrumb` in `go/internal/wiki/placewords.go`.
-The main space and your personal one are pills of their own in the module switcher, **Wiki** and **Private**; the made spaces you are in are the **Spaces** pill between them.
+The main space and your private spaces are pills of their own in the module switcher, **Wiki** and **Private**; the made spaces you are in are the **Spaces** pill between them.
+**Private** goes to `/private`, and opens a menu once you have a private space besides the personal one (Where private spaces appear, below).
 With one space the pill is named by its title and goes to its home; with several it opens a menu of them by title, with a find field once there are more than ten; archived spaces are on **Spaces** only (The Spaces pill in `docs/spec/navigation.md`).
-In sharing mode no space is named around the page: the pill says Spaces and goes to `/spaces` without a menu, search's Where offers no space and the ⋯ menu has no **Share…**; the page still names its own space, and what you open on purpose (`/spaces`, Tasks, the For field of a new page, an import or a task list) still names yours (Sharing mode in `navigation.md`).
+In sharing mode no space is named around the page: the pill says Spaces and goes to `/spaces` without a menu, **Private** goes to `/private` without one, search's Where offers no space and the ⋯ menu has no **Share…**; the page still names its own space, and what you open on purpose (`/spaces`, Tasks, the For field of a new page, an import or a task list) still names yours (Sharing mode in `navigation.md`).
 **The spaces this browser opened last come first** in that menu, the latest at the top, then the others by name.
 Opening a page, the home or a folder of a made space remembers it in the cookie `zone-recent-spaces`, the last eight spaces' names, kept a year; it only orders spaces you are in, and a name of any other changes nothing and is never said back.
 It and `zone-tasks-place` name spaces, which the next person on the browser may not be in, so both are cleared at sign-out, at sign-in, on a request whose session has ended elsewhere, and on a wiki without visitors on any request with no session.
 A page you read alone has no Edit, Rename…, Delete… or Commit, and once, below its title, a line says why: "You can read Recipes but not change it: you read it alone. Ask one of its owners."; not to a viewer or a visitor, whose account changes nothing anywhere.
 The screens offer a reader only what they may do, and the server refuses the rest anyway: a task they read alone opens with nothing to change, follow or comment on, and **New list…**, Import, Share… and Make shared… offer only the spaces you write in, while the **Spaces** pill and search's Where list the spaces you only read too.
+
+## Private spaces
+
+A private space is a space of one person: what is in it is seen by its user alone, nobody can be added to it, and an admin has no door into it, as into the personal space.
+A user has as many as they like: a journal, a job search, papers kept apart before they are shared.
+**The personal space is the first private space**, the one every user has; the others are folders of it that are spaces.
+
+### What a private space is
+
+| | Personal space | Another private space | Made space |
+|-|----------------|-----------------------|------------|
+| Folder | `spaces/~/<you>/` | `spaces/~/<you>/<name>/` | `spaces/<name>/` |
+| Member list | you, who own; fixed | you, who own; fixed | as its owners say |
+| Mark | 🔒 Private | 🔒 its title | 👥 its title |
+| Named where a space is named | `private` | `private/<name>` | `<name>` |
+| Notes, the Inbox, private lists and tasks | kept here | in the personal space | its own lists |
+| Its file | none | `.zone/spaces/~<you>/<name>`: its title | `.zone/spaces/<name>` |
+
+**The guarantee is the personal space's, not a rule of its own**: a private space's folder is in yours, and every page, upload and folder under `spaces/~/<you>/` is yours alone whether or not it is a space (`Place.member` answers every place of your folder with you as its one owner, in `go/internal/wiki/membership.go`).
+So a private space's file says only that the folder is a space and what it is called: it can let no one in, and a file that is missing or can't be read leaves the folder a folder of Private, still yours alone.
+A connection given Private reaches every private space of its user, one not given it none (A connection given less, below); no limit names one alone.
+**Its name is in nobody else's set of names**: two users each have a `journal`, a made space `journal` can be there too, and nothing said to one user about a name tells of another's private spaces.
+
+### Making a private space
+
+**Only me** on **Make a space** (Making a space, above) asks for a name and a title if it should read otherwise; **Make the space** goes to its home, `spaces/~/<you>/<name>/index`, which says that only you see its pages.
+The name is a space's name (A space's name, below), checked against your own private spaces alone: one of them refuses it ("You have a private space journal"), and so do `private`, `main`, `everyone` and `admins`; a made space's name, or another user's private space's, is no matter.
+**A folder of Private with that name becomes the space**: its pages stay where they are, now in the space, and nothing moves or is committed.
+The file is all that is written, as for a made space: the home is made at the first visit (`MakePrivateSpaceOp`, beside `MakeSpaceOp` in `go/internal/wiki/spaceops.go`).
+Not for a viewer, who has no personal space offered, a visitor, or a wiki without users.
+
+### Using a private space
+
+What holds in your personal space holds in each private one: it is in the **Private** module, a page there has no Discuss… and no Tell…, its pages are found by your searches alone, `in:private` finds them with the personal space's pages and `in:private/<name>` the one space's.
+New page, New page here and a link to a missing page on one of its pages make the page in it.
+Its uploads are kept in its folder (`spaces/~/<you>/<name>/_assets/`, served at `/spaces/~<you>/<name>/_assets/<file>` to you alone).
+**Its task lists are the personal space's**: `[[tasks: list=todo]]` on its pages names `private/todo`, and New list… offers no private space as **For**; the Inbox, private tasks and notes stay in the personal space.
+A private space keeps no lists of its own, so sharing it carries pages and not lists: a list goes to the new space by its own ⋯ menu.
+Its guide is a folder's guide in your personal space (`spaces/~/<you>/<name>/AGENTS.md`), yours, for your assistant.
+Its title is changed under **Manage…** on **Spaces**, beside **Share…** and **Remove**; there is no member list to manage, no Archive and no Listed.
+Its history is your personal space's: Changes and a page's history show it to you as they show the rest of your folder.
+
+### Sharing a private space
+
+**Share…** under Manage… moves a private space out into a made space: it asks for the new space's name (the private space's name to begin with), a title (its title) and who else is in it, each with a role, as **With others** on Make a space does, then asks the move's question with who will see its pages (Moving a page to another space, below).
+**Yes, move it** makes the space, its file first, moves the folder (`spaces/~/<you>/journal` → `spaces/journal`) as Move folder… moves one, links following where every reader sees the new place and the uploads its pages show copied, and takes the private space's file away last.
+A stop in between leaves a made space without pages, or a private space without pages that Remove takes away; never a page in two spaces.
+The name is asked against the made spaces' names: a taken one says "taken", as on Make a space.
+What can't go is said before anything moves: a folder holding a guide (`AGENTS.md`, `CLAUDE.md`) is refused naming it, as Move folder… refuses one; any other file of the folder that is no page, nor an upload a page shows, stays in your personal folder.
+
+### Making a space private
+
+**Make private** under Manage… of a made space is offered while its member list is one entry, you, owning: not with a group, `everyone` or `admins` in it, even one that takes in only you.
+It asks for the private space's name (the space's name to begin with) and moves the folder into yours (`spaces/journal` → `spaces/~/<you>/journal`), asked as a move.
+The made space is then ended, as one with nothing in it is (A space ended): its name stays taken, its history is kept and read by you.
+A space that has task lists isn't made private until they are moved or deleted, as for Remove; a private space of that name, or pages where the folder would land, refuse it with what is in the way.
+
+### A private space removed
+
+**Remove** under Manage… takes the private space's file away and nothing else: its folder and pages stay, a folder of your personal space, still yours alone.
+It asks first ("Journal will be a folder of Private again; its pages stay").
+Its pages are deleted as pages are; making the space again with the same name adopts the folder again.
+
+### Where private spaces appear
+
+**The Private pill opens a menu once you have a private space besides the personal one**, as the Spaces pill does: **Private** (the personal space's home) first, then the private spaces by title, with a find field once there are more than ten; without one it goes to `/private`.
+**Spaces** lists them under **Only you**, each with its title, its name where the two differ, and Manage…; **Listed spaces** never shows one.
+**An admin sees as little of a private space as of a personal space**: none on an admin's Spaces, Users or anywhere else, and no setting forbids them.
+Search's **Where** offers **🔒 Private** (every private space of yours) and **🔒 title** for each one besides the personal space.
+Move folder…, Share… on a page, Import and the For of a new page offer each private space where they offer the personal one, by its title with 🔒.
+In sharing mode the Private pill opens no menu and no private space's title is named around the page; the page still shows its own space's mark.
+An assistant's instructions name the personal folder, which holds them all ("spaces/~/alice/"), and its answers say of a page in any of them what they say of one in the personal space; no tool makes, shares or removes a private space.
 
 ## Moving a page to another space
 
@@ -287,14 +368,15 @@ A folder that holds a guide, or a page the mover may not move, doesn't move in p
 
 ### Share… between spaces
 
-**Share…** on a page offers the spaces you write in, each with who sees the page then; it is the same move.
+**Share…** on a page offers the spaces you write in, your private spaces among them, each with who sees the page then; it is the same move.
+A page moved between two of your private spaces asks nothing: nobody gains or loses it.
 
 ## What follows a space
 
 | Part | Rule |
 |------|------|
 | Uploads | kept in the space (`spaces/<name>/_assets/`, the main space's in `_assets/`) and served to who reads it; a browser asks for one again before it shows it from its cache (`private, no-cache`), so whoever signs in next on it is asked of too (`docs/spec/security.md`) |
-| Search | each space has its own index, its pages apart from its tasks, read only by its members' searches; `in:<space>`, `in:private` and `in:main` filter; search by meaning and Related go by the same spaces |
+| Search | each space has its own index, its pages apart from its tasks, read only by its members' searches; `in:<space>`, `in:private` (every private space of yours), `in:private/<name>` and `in:main` filter; search by meaning and Related go by the same spaces |
 | History, Changes, Deleted Pages | only the files of your spaces; a commit is told as its author wrote it only to who sees every file of it, and to anyone else in Zonewiki's words for the part they see (a commit whose files git doesn't give too), never with its author's message (What a commit says to whom in `docs/spec/rendering.md`) |
 | Watching | a page or folder of a space you are in; a watch of one you are no longer in is kept and says nothing until you are back |
 | Links | wikilinks are paths from the wiki's top, in every space; a link to a page of another space is marked with that space for who sees it, and for the others is what a link to a page that isn't there is, in the page, in `check_links` and in every list of broken links |
@@ -377,13 +459,13 @@ So a space only read is never offered as a place to file a page or make a list.
 
 ### A connection given less
 
-A connection can be given less than its user has: only reading, not the personal space, only some spaces (also none).
+A connection can be given less than its user has: only reading, not Private (the personal space and every private space), only some spaces (also none).
 
 | Given | Reaches |
 |-------|---------|
 | everything | every space its user is in, those joined later too |
 | only some spaces | those, while its user is in them, and no space joined later |
-| not the personal space | all but `spaces/~/<user>/` |
+| not Private | all but `spaces/~/<user>/`, the private spaces in it with it |
 | only reading | what it reaches, changing nothing |
 
 The main space is a space here too: a connection can be given only `recipes`, without the main space.
@@ -401,7 +483,7 @@ A connection given no space at all still reads the wiki's guide.
 |------|----------|
 | `create_task_list` | `space`: a space's name, `private` or `main` |
 | the tools' `list` | a list's address (A list's address) |
-| `search_wiki`, `search_tasks` | `in:<space>`, `in:private`, `in:main` in the query |
+| `search_wiki`, `search_tasks` | `in:<space>`, `in:private` (every private space), `in:private/<name>` (one), `in:main` in the query |
 | `write_page`, `rename_page` | the path says the space |
 
 ## A space's name
@@ -416,8 +498,9 @@ Names are flat: a space's name holds no slash, and a title says where a space be
 |------|----|
 | one a space has or ever had, or a folder in `spaces/` has | taken, for good: its history is read under that path |
 | one whose history git can't read | taken: a log git can't give counts as one that holds the name, but in a repository with no commit yet; a sign-up's name the same (A space's name and History from before spaces/ in `docs/spec/users.md`) |
-| `private`, `main`, `everyone`, `admins` | no space's and no group's name: they stand for your personal space, the main space, every user and the admins wherever a space or an entry is named (`in:private`, `main/todo`, `everyone:reads`) |
+| `private`, `main`, `everyone`, `admins` | no space's, no private space's and no group's name: they stand for your private spaces (your personal space where one space is meant: `private/todo`), the main space, every user and the admins wherever a space or an entry is named (`in:private`, `main/todo`, `everyone:reads`) |
 | a user's name | free: the personal spaces' folders are in `spaces/~/`, and no space's name starts with `~` |
+| a private space's | free for a made space and for every other user's private space: a private space's name is its user's alone, and is never taken for good (its history is its user's) |
 | a group's name | free: `@family` is the people, `spaces/family/` the place |
 
 **Names of spaces you aren't in are not shown**, and nothing lists them but **Spaces** for an admin, unless a space is listed (A listed space, above).
@@ -444,6 +527,7 @@ members = @family:writes, bob:reads, anna:owns
 | `ended` | It is ended: closed to every change, read by its members (A space ended) | `yes`/`no` | no |
 
 A personal space has no file: it is there with its user.
+A private space's file is `.zone/spaces/~<user>/<name>`, beside the made spaces' (A private space's file, below).
 The main space's file is written when the wiki is made, and at the upgrade; **a main space whose file is missing or can't be read is no one's**, like any other, and never falls back to everyone.
 A change to one space writes that file alone, so two owners' changes to two spaces never meet, and Zonewiki takes it up between requests without reading the other settings again.
 A space is made file first, then its folder; a folder's move into it comes last, so a stop in between leaves a space without pages, never pages without their space.
@@ -457,6 +541,20 @@ They are part of a backup of `.zone/` and of `zonewiki export`; `zonewiki import
 | `zonewiki space add NAME +anna:owns +@family` | makes a space with those entries, at least one, one of them owning; with `--existing-folder`, on a folder in `spaces/` that has no space's file |
 | `zonewiki space members NAME +bob:reads -anna` | changes its member list |
 | `zonewiki space title NAME TEXT` | changes its title |
+
+### A private space's file
+
+`.zone/spaces/~<user>/<name>`, outside git, read and written as a made space's file is (the same reader, lock and format):
+
+```ini
+title = Journal
+```
+
+It holds `title` alone, a line with no control or direction character, the name where it has none; any other key in it is read as nothing: no member list, no `archived`, `listed` or `ended`.
+A private space is made by writing it and removed by taking it away; Share… takes it away after its folder has moved.
+It is never a line of `.zone/spaces.log`, which is an admin's file on the host, and `zonewiki space list` doesn't show it.
+It goes with `.zone/` into a backup and `zonewiki export`, and with the user's folder when an admin deletes their personal space.
+**Private spaces change no stored format**: a wiki from before them has no `.zone/spaces/~<user>/`, nothing of its pages, tasks, indexes or watch files moves, and `.zone-format` stays as it is; an older Zonewiki skips the folder (no space's name starts with `~`) and reads the private spaces as folders of Private.
 
 ### Entries that name no one
 
@@ -474,6 +572,8 @@ A place (`Place` in `go/internal/wiki/place.go`) is what a path is kept in: a sp
 `PlaceOf` reads it from the path alone, and nothing in that file takes an asker: what a place is doesn't depend on who asks.
 **What can't say its place is no one's**: the zero value of a place is closed.
 A space's folder is its place whoever is in it, so emptying a member list publishes nothing, and what one reader sees never depends on another's memberships.
+**A private space is found by the same one place**: `spaces/~/<user>/<name>/…` is the private space's place (`Place{OfUser, user, name}`: `Place.Space` is the private space's name, "" for the personal space) when the user has a private space of that name in the settings' space book, read with the spaces' files, so `PlaceOf` still takes no asker and reads no disk per path; anywhere else in the user's folder it is the personal space's place, and the two are seen by the same one person.
+`Place.Folder`, `home` and `uploads` follow from it; `PlaceAt`, `SpaceTop` (once the folder is found), the uploads' address (`AddressedFolder`: `~alice/journal`) and the folder completion of a new page (`public/js/completion.js`) know a private space's folder by it.
 A page's name holds `~` only as the folder of the personal spaces, `spaces/~/<user>/`; a personal space's name, `~<user>`, is an address (an upload's URL, a tool's `space`), never a path, and `spaces/~<user>/` is no page's name.
 The personal spaces have a folder of their own so that a commit rewrites a small tree in git, not one with an entry for every user beside the made spaces' (How big a wiki can be in `docs/spec/deployment.md`).
 With users, `spaces`, `private` and `groups` are no page's or folder's name at the wiki's top; a path under `spaces/` that is no space's is no one's.
@@ -564,3 +664,4 @@ Its layout and routes are in The folder view in `docs/spec/navigation.md`.
 | Connections | a space's end against their limits; the instructions of one given only some |
 | History | the earlier folders' history after the upgrade, as a member and as someone outside |
 | The closed default | a path that names no place; a space's file that can't be read; a folder in `spaces/` without a file |
+| Private spaces | another user's private space through every route and tool, by its path, its upload address and `in:private/<name>`, answered as one that isn't there, the same for a name they do or don't have; its file holding `members`; its file unreadable; a connection without Private; Move folder… on its top; Share… and Make private asked as moves; an admin's Spaces and Users naming none |
