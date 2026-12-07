@@ -35,6 +35,7 @@ func (sv *Server) spacesRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /spaces/{space}/leave", sv.spaceLeaveRoute)
 	mux.HandleFunc("POST /spaces/{space}/end", sv.writesPages(sv.spaceEndRoute))
 	mux.HandleFunc("POST /spaces/{space}/restore", sv.spaceRestoreRoute)
+	mux.HandleFunc("POST /spaces/{space}/make-private", sv.writesPages(sv.spaceMakePrivateRoute))
 	mux.HandleFunc("POST /spaces/private/{space}/title", sv.privateTitleRoute)
 	mux.HandleFunc("POST /spaces/private/{space}/remove", sv.privateRemoveRoute)
 	mux.HandleFunc("POST /spaces/private/{space}/share", sv.writesPages(sv.privateShareRoute))
@@ -76,6 +77,7 @@ type spaceRow struct {
 	Changes     []wiki.SpaceChange // the changes to its list, newest first (Manage…)
 	SeesChanges bool               // who it is shown to is in it or manages it: Manage… lists Changes
 	EndTargets  []target           // where its pages may go when it ends: the other spaces the user writes in
+	MakePrivate bool               // Manage… offers Make private (OffersMakePrivate), never in sharing mode
 }
 
 // spaceAsk: what a change asks before it is made, and the form that says
@@ -194,6 +196,7 @@ func (sv *Server) showSpaces(w http.ResponseWriter, r *http.Request, status int,
 	}
 	for i := range v.Spaces {
 		v.Spaces[i].EndTargets = slices.DeleteFunc(slices.Clone(targets), func(t target) bool { return t.Name == v.Spaces[i].Name })
+		v.Spaces[i].MakePrivate = !rq.Sharing && sv.wk.OffersMakePrivate(user, v.Spaces[i].Name)
 	}
 	v.Others, v.Ended = spaceRows(others, changes), spaceRows(ended, changes)
 	v.Archived = slices.DeleteFunc(slices.Clone(v.Spaces), func(s spaceRow) bool { return !s.Archived })
@@ -513,6 +516,32 @@ func (sv *Server) spaceEndRoute(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	http.Redirect(w, r, "/spaces?done=ended", http.StatusSeeOther)
+}
+
+// spaceMakePrivateRoute: POST /spaces/{space}/make-private: the made
+// space becomes a private space of the asker's (MakePrivateOp), asked
+// first; confirmed is the yes to that question (MakePrivateYes). Not in
+// sharing mode: 404, as for a space that isn't there. Holds PagesMu
+// (writesPages).
+func (sv *Server) spaceMakePrivateRoute(w http.ResponseWriter, r *http.Request) {
+	if sv.noGroupsHere(w, r) {
+		return
+	}
+	name, err := r.PathValue("space"), wiki.ErrNotFound
+	if !sv.newReq(r).Sharing {
+		err = sv.wk.MakePrivateOp(userOf(r), name, r.PostFormValue("confirmed"))
+	}
+	if _, err = wiki.Partly(err); wiki.WrittenAnyway(err) {
+		err = nil // done, but not all of it committed: it shows in Uncommitted
+	}
+	if err != nil {
+		sv.spaceAnswer(w, r, err, func(ask string) *spaceAsk {
+			return &spaceAsk{Text: ask, Action: "/spaces/" + url.PathEscape(name) + "/make-private",
+				Fields: map[string]string{"confirmed": sv.wk.MakePrivateYes(userOf(r), name)}}
+		})
+		return
+	}
+	http.Redirect(w, r, "/spaces?done=private-made&private="+url.QueryEscape(name), http.StatusSeeOther)
 }
 
 // spaceRestoreRoute: POST /spaces/{space}/restore: the ended space comes

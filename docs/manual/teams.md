@@ -217,6 +217,14 @@ A removed space is kept, closed: its members find it under **Ended** on **Spaces
 It is listed nowhere else, and its name stays taken.
 [Spaces in the spec](../spec/users.md#making-and-managing-a-space) has the full rules.
 
+### Making a space private
+
+While you are the only one in a space, named in its member list as its owner, **Manage…** offers **Make private…**: the space becomes a private space of yours with the same name and title.
+Not with a group, `everyone` or `admins` in its list, even one that takes in only you.
+Zonewiki asks first, then moves its pages into your Private (`spaces/<name>` → `spaces/~/<you>/<name>`), links following, and removes the space as one with nothing in it is removed: its name stays taken, and its history stays with you under **Ended**.
+If someone was added to the space meanwhile, nothing moves.
+A space that has task lists isn't made private until they are moved or deleted; a private space of that name, or a folder of that name in your Private, is in the way too, and Zonewiki says so.
+
 ### Restoring a space
 
 An owner of a removed space, or an admin, finds **Restore the space…** on its row under **Ended**.

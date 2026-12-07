@@ -617,10 +617,14 @@ func (wk *Wiki) PrivateWhere(user Asker) []Choice {
 
 // NewFrom: how a link to a new page says where it was (?from=…, read back
 // by NewFromRE in private.go): "private" on one of the user's private
-// pages, "group:<name>" on a group's.
+// pages, "private:<name>" on a page of their private space name,
+// "group:<name>" on a group's.
 func NewFrom(source Place) string {
 	if g := source.Group(); g != "" {
 		return "group:" + g
+	}
+	if source.Kind == OfUser && source.Space != "" {
+		return "private:" + source.Space
 	}
 	return "private"
 }

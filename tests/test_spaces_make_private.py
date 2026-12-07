@@ -1,0 +1,109 @@
+"""Make private on a made space (docs/spec/spaces.md, Making a space
+private): offered under Manage… while the space's member list is one
+entry, the asker by name, owning; asked first, it moves the space's pages
+into the asker's Private as the private space of the same name, links
+following, and ends the made space, its name still taken. Anyone else not
+in it finds no such space; a second entry or task lists of the space's own
+refuse it, and sharing mode offers none. And a new page from a link on a
+page of a private space is offered in that space's folder.
+
+The wiki of test_spaces_own.py: alice, bob and carol are editors, dana an
+admin, vera a viewer."""
+
+import re
+
+from tests.conftest import HOST
+from tests.test_spaces_own import body, sign_in, until, wiki  # noqa: F401  (wiki: the fixture)
+from tests.test_spaces_own import git
+
+TITLE = "Toadflax Shed"   # the space's title: in no answer to anyone else
+
+
+def shed(wiki, members="alice:owns", lists=False):
+    """The made space shed, its file listing members, with the pages beds
+    and plan (which links to beds), and alice's notes linking to beds."""
+    (wiki / ".zone/spaces").mkdir(parents=True, exist_ok=True)
+    (wiki / ".zone/spaces/shed").write_text(f"title = {TITLE}\nmembers = {members}\n")
+    (wiki / "spaces/shed").mkdir(parents=True)
+    (wiki / "spaces/shed/beds.md").write_text("# Beds\n\nRaised.\n")
+    (wiki / "spaces/shed/plan.md").write_text("# Plan\n\n[[spaces/shed/beds]]\n")
+    (wiki / "spaces/~/alice").mkdir(parents=True, exist_ok=True)
+    (wiki / "spaces/~/alice/notes.md").write_text("# Notes\n\n[[spaces/shed/beds]]\n")
+    if lists:
+        (wiki / "spaces/shed/_tasks").mkdir()
+        (wiki / "spaces/shed/_tasks/lists.json").write_text('{\n  "lists": [\n    {"name": "todo"}\n  ]\n}\n')
+    git(wiki, "add", "-A")
+    git(wiki, "commit", "-q", "-m", "The shed")
+
+
+def make_private(client, name="shed", confirmed=""):
+    return client.post(f"/spaces/{name}/make-private", data={"confirmed": confirmed}, headers=HOST)
+
+
+def test_make_private_moves_the_pages_into_private_with_links_working(client, wiki):
+    shed(wiki)
+    sign_in(client, "alice")
+    assert 'action="/spaces/shed/make-private"' in body(client.get("/spaces", headers=HOST))
+    asked = make_private(client)
+    text = body(asked)
+    assert asked.status_code == 200 and f"Make {TITLE} private?" in text and "spaces/~/alice/shed" in text
+    yes = re.search(r'name="confirmed" value="([0-9a-f]+)"', text)[1]
+    assert (wiki / "spaces/shed/beds.md").exists(), "moved before the yes"
+    done = make_private(client, confirmed=yes)
+    assert done.status_code == 303 and done.headers["Location"] == "/spaces?done=private-made&private=shed"
+    assert until(lambda: f"Made the private space {TITLE}." in body(client.get(done.headers["Location"], headers=HOST)))
+    assert (wiki / ".zone/spaces/~alice/shed").read_text() == f"title = {TITLE}\n"
+    assert "ended = yes" in (wiki / ".zone/spaces/shed").read_text()
+    page = body(client.get("/page/spaces/~/alice/shed/plan", headers=HOST))
+    assert 'href="/page/spaces/~/alice/shed/beds"' in page and "wikilink-missing" not in page
+    notes = body(client.get("/page/spaces/~/alice/notes", headers=HOST))
+    assert 'href="/page/spaces/~/alice/shed/beds"' in notes
+    assert "Raised." in body(client.get("/page/spaces/~/alice/shed/beds", headers=HOST))
+    assert TITLE in body(client.get("/private/shed", headers=HOST)) or client.get("/private/shed", headers=HOST).status_code == 302
+    # Its name stays taken: a made space of it is refused.
+    again = client.post("/spaces", data={"for": "others", "name": "shed", "members": ""}, headers=HOST)
+    assert again.status_code == 409 and "taken" in body(again)
+    sign_in(client, "bob")
+    assert client.get("/page/spaces/~/alice/shed/beds", headers=HOST).status_code == 404
+    assert TITLE not in body(client.get("/spaces", headers=HOST))
+
+
+def test_anyone_else_finds_no_such_space(client, wiki):
+    shed(wiki)
+    for who in ("bob", "dana"):
+        sign_in(client, who)
+        assert 'make-private' not in body(client.get("/spaces", headers=HOST)), who
+        theirs, none = make_private(client), make_private(client, "nospace")
+        assert (theirs.status_code, body(theirs).replace("shed", "nospace")) == (none.status_code, body(none)) and none.status_code == 404, who
+    assert (wiki / "spaces/shed/beds.md").exists() and "ended" not in (wiki / ".zone/spaces/shed").read_text()
+
+
+def test_a_second_entry_or_lists_refuse_it_and_sharing_mode_offers_none(client, wiki):
+    shed(wiki, members="alice:owns, bob:reads")
+    sign_in(client, "alice")
+    assert 'make-private' not in body(client.get("/spaces", headers=HOST))
+    refused = make_private(client)
+    assert refused.status_code == 409 and "only while you alone are in it" in body(refused)
+    (wiki / ".zone/spaces/shed").write_text(f"title = {TITLE}\nmembers = alice:owns\n")
+    (wiki / "spaces/shed/_tasks").mkdir()
+    (wiki / "spaces/shed/_tasks/lists.json").write_text('{\n  "lists": [\n    {"name": "todo"}\n  ]\n}\n')
+    assert until(lambda: "task lists" in body(make_private(client)))
+    assert 'make-private' not in body(client.get("/spaces", headers=HOST))
+    client.set_cookie("zone-sharing", "1")
+    (wiki / "spaces/shed/_tasks/lists.json").unlink()
+    (wiki / "spaces/shed/_tasks").rmdir()
+    assert 'make-private' not in body(client.get("/spaces", headers=HOST))
+    assert make_private(client).status_code == 404
+    assert (wiki / "spaces/shed/beds.md").exists() and not (wiki / "spaces/~/alice/shed").exists()
+
+
+def test_a_new_page_from_a_private_space_is_offered_in_it(client, wiki):
+    (wiki / "spaces/~/alice/journal").mkdir(parents=True)
+    (wiki / "spaces/~/alice/journal/day.md").write_text("# Day\n\n[[garden]]\n")
+    sign_in(client, "alice")
+    client.post("/spaces", data={"for": "me", "name": "journal"}, headers=HOST)
+    assert until(lambda: "from=private:journal" in body(client.get("/page/spaces/~/alice/journal/day", headers=HOST)))
+    edit = body(client.get("/edit/garden?from=private:journal&on=spaces/~/alice/journal/day", headers=HOST))
+    assert 'action="/link-new"' in edit and "Make it private" in edit
+    done = client.post("/link-new", data={"slug": "garden", "on": "spaces/~/alice/journal/day"}, headers=HOST)
+    assert done.status_code == 303 and done.headers["Location"] == "/edit/spaces/~/alice/journal/garden"

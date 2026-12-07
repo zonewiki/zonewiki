@@ -469,6 +469,33 @@ def test_only_me_makes_a_private_space_and_remove_keeps_its_pages(bob, wiki):
     assert (wiki.root / "spaces/~/bob/journal/day.md").exists()
 
 
+def test_make_private_moves_a_space_of_one_into_private(bob, wiki):
+    """A space bob alone is in offers Make private… under Manage…, inside
+    the dialog; asked first, it moves its pages into his Private as a
+    private space of its name and title, listed under Only you, and the
+    made space is under Ended."""
+    bob.goto("/spaces")
+    bob.get_by_label("The space's name").fill("shed")
+    bob.get_by_label("Its title").fill("The shed")
+    bob.get_by_role("button", name="Make the space").click()
+    bob.wait_for_url("**/page/spaces/shed/index")
+    wiki.write(layout.space("shed", "beds"), "# Beds\n")
+    bob.goto("/spaces")
+    r = row(bob, "shed")
+    r.locator(".space-manage summary").click()
+    button = r.get_by_role("button", name="Make private…")
+    dialog, at = box_of(r.locator(".space-manage")), box_of(button)
+    assert dialog["x"] <= at["x"] and at["x"] + at["width"] <= dialog["x"] + dialog["width"], "the button outside its dialog"
+    button.click()
+    ask = bob.locator(".space-ask")
+    expect(ask).to_contain_text("Make The shed private? Its 2 pages move to spaces/~/bob/shed")
+    ask.get_by_role("button", name="Yes, do it").click()
+    expect(bob.locator(".users-done")).to_have_text("Made the private space The shed.")
+    expect(bob.locator('.spaces-private li[data-private-space="shed"] .group-name')).to_have_text("🔒 The shed (shed)")
+    expect(bob.locator('.spaces-ended li[data-space="shed"]')).to_have_count(1)
+    assert (wiki.root / "spaces/~/bob/shed/beds.md").exists() and not (wiki.root / layout.space("shed")).exists()
+
+
 def test_only_me_without_javascript_ignores_the_members(new_page, wiki, monkeypatch):
     """Without JavaScript Only me and With others are radio buttons, and the
     stylesheet alone hides the members field; with Only me the server

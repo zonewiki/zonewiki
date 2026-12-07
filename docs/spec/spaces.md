@@ -297,9 +297,12 @@ Offered to its user alone, under Only you, only to who may make a made space; re
 ### Making a space private
 
 **Make private** under Manage… of a made space is offered while its member list is one entry, you, owning: not with a group, `everyone` or `admins` in it, even one that takes in only you.
-It asks for the private space's name (the space's name to begin with) and moves the folder into yours (`spaces/journal` → `spaces/~/<you>/journal`), asked as a move.
-The made space is then ended, as one with nothing in it is (A space ended): its name stays taken, its history is kept and read by you.
-A space that has task lists isn't made private until they are moved or deleted, as for Remove; a private space of that name, or pages where the folder would land, refuse it with what is in the way.
+It keeps the space's name and title: asked as a move, it moves the folder into yours (`spaces/journal` → `spaces/~/<you>/journal`) by the folder move, links following.
+The list is asked again as stored, under its file's lock, when the pages move: an owner who added someone since the question refuses it, and nothing moves.
+The made space is then ended, as one with nothing in it is (A space ended): its name stays taken, its history is kept and read by you; what no page took along (a file no page shows) goes with it, kept in git.
+The private space's file is written last, with the space's title; a stop before it leaves the pages a folder of Private, which **Only me** makes the space of (`MakePrivateOp` in `go/internal/wiki/spaceops.go`).
+A space that has task lists, or tasks of its own, isn't made private until they are moved or deleted, as for Remove (this version moves no list into Private); a private space of that name, or a folder of that name in your Private, refuses it with what is in the way.
+Not for the main space or an archived one, not in sharing mode; to anyone not in the space, an admin too, it answers as a space that isn't there.
 
 ### A private space removed
 

@@ -1,0 +1,224 @@
+package wiki
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+// makePrivateWiki: spacesWiki with the space shed, alice its one entry,
+// owning, holding the page beds, which plan in it and alice's notes in
+// her personal space link to.
+func makePrivateWiki(t *testing.T) *Wiki {
+	t.Helper()
+	wk := spacesWiki(t)
+	writeSpace(t, wk, "shed", "title = The shed\nmembers = alice:owns\n")
+	writeTestPage(t, wk, "spaces/shed/beds.md")
+	for rel, text := range map[string]string{"spaces/shed/plan.md": "# Plan\n\n[[spaces/shed/beds]]\n",
+		"spaces/~/alice/notes.md": "# Notes\n\n[[spaces/shed/beds]]\n"} {
+		if err := os.MkdirAll(filepath.Dir(filepath.Join(wk.Cfg.Data, rel)), 0o777); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(wk.Cfg.Data, rel), []byte(text), 0o666); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return wk
+}
+
+// makePrivate: the space name made private by user, asked and said yes
+// to, under PagesMu as the route holds it.
+func makePrivateNow(t *testing.T, wk *Wiki, user Asker, name string) error {
+	t.Helper()
+	wk.PagesMu.Lock()
+	defer wk.PagesMu.Unlock()
+	var ask *AskError
+	if err := wk.MakePrivateOp(user, name, ""); !errors.As(err, &ask) {
+		return err
+	}
+	return wk.MakePrivateOp(user, name, wk.MakePrivateYes(user, name))
+}
+
+// Make private is offered only while the member list is one entry, the
+// asker by name, owning: not to an admin who isn't in it (as for no
+// space), nor with a
+// second entry, a group (one of alice alone too: carol of dev is
+// disabled), everyone or admins, nor for the main space; refused alike.
+// Who isn't in the space finds none.
+func TestMakePrivateIsOfferedOnlyToTheOneOwningEntry(t *testing.T) {
+	wk := makePrivateWiki(t)
+	alice := AsUser("alice")
+	if !wk.OffersMakePrivate(alice, "shed") || wk.OffersMakePrivate(AsUser("dana"), "shed") {
+		t.Fatal("offered to alice alone")
+	}
+	if err := wk.MakePrivateOp(AsUser("bob"), "shed", ""); !errors.Is(err, ErrNotFound) {
+		t.Errorf("bob, not in it: %v", err)
+	}
+	if err := wk.MakePrivateOp(AsUser("dana"), "shed", ""); !errors.Is(err, ErrNotFound) {
+		t.Errorf("an admin who isn't its entry: %v", err)
+	}
+	for _, members := range []string{"alice:owns, bob:reads", "@dev:owns", "alice:owns, everyone:reads", "alice:owns, admins:reads", "alice:writes, bob:owns"} {
+		writeSpace(t, wk, "shed", "members = "+members+"\n")
+		err := wk.MakePrivateOp(alice, "shed", "")
+		if wk.OffersMakePrivate(alice, "shed") || err == nil || errors.As(err, new(*AskError)) {
+			t.Errorf("%s: offered, or %v", members, err)
+		}
+	}
+	writeSpace(t, wk, "main", "members = alice:owns\n")
+	if err := wk.MakePrivateOp(alice, "main", ""); err == nil || !strings.Contains(err.Error(), "main space") {
+		t.Errorf("the main space: %v", err)
+	}
+	if !Exists(filepath.Join(wk.Cfg.Data, "spaces/shed/beds.md")) {
+		t.Error("a page moved")
+	}
+}
+
+// Made private, the space's pages are in alice's Private, the links to
+// them following on hers and the space's pages; the private space is
+// there with the space's title; the made space has ended, its name still
+// taken, its history read by alice.
+func TestMakePrivateMovesThePagesIntoPrivateAndEndsTheSpace(t *testing.T) {
+	wk := makePrivateWiki(t)
+	alice := AsUser("alice")
+	var ask *AskError
+	if err := wk.MakePrivateOp(alice, "shed", "nope"); !errors.As(err, &ask) || !strings.Contains(ask.Text(), "spaces/~/alice/shed") {
+		t.Fatalf("asked first: %v", err)
+	}
+	if err := makePrivateNow(t, wk, alice, "shed"); err != nil {
+		t.Fatal(err)
+	}
+	for _, slug := range []string{"spaces/~/alice/shed/beds", "spaces/~/alice/shed/plan"} {
+		if !Exists(filepath.Join(wk.Cfg.Data, slug+".md")) {
+			t.Errorf("%s isn't there", slug)
+		}
+	}
+	for _, rel := range []string{"spaces/~/alice/notes.md", "spaces/~/alice/shed/plan.md"} {
+		if b, _ := os.ReadFile(filepath.Join(wk.Cfg.Data, rel)); !strings.Contains(string(b), "[[spaces/~/alice/shed/beds]]") {
+			t.Errorf("%s: %s", rel, b)
+		}
+	}
+	if got := wk.PlaceOf("spaces/~/alice/shed/beds"); got != (Place{Kind: OfUser, Name: "alice", Space: "shed"}) || wk.PrivateSpaceTitle(alice, "shed") != "The shed" {
+		t.Errorf("the private space: %+v %q", got, wk.PrivateSpaceTitle(alice, "shed"))
+	}
+	sp, ok := wk.Space("shed")
+	if !ok || !sp.Ended || !wk.SpaceNameTaken("shed") || !spacePlace("shed").Sees(wk, alice) {
+		t.Errorf("the made space: %+v", sp)
+	}
+	if Exists(filepath.Join(wk.Cfg.Data, "spaces/shed")) {
+		t.Error("the made space's folder is there")
+	}
+}
+
+// The list is asked as stored, under its file's lock, when the pages
+// move: a member added since the question (written to the file, not yet
+// in effect) refuses it, and nothing moves or ends.
+func TestMakePrivateIsRefusedForAMemberAddedInBetween(t *testing.T) {
+	wk := makePrivateWiki(t)
+	alice := AsUser("alice")
+	yes := wk.MakePrivateYes(alice, "shed")
+	if yes == "" {
+		t.Fatal("not offered")
+	}
+	if err := os.WriteFile(wk.StatePath(spaceFilesDir, "shed"), []byte("members = alice:owns, bob:reads\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	wk.PagesMu.Lock()
+	err := wk.MakePrivateOp(alice, "shed", yes)
+	wk.PagesMu.Unlock()
+	if ref, ok := RefusalOf(err); !ok || ref.Kind != RefusedConflict {
+		t.Fatalf("made private: %v", err)
+	}
+	if !Exists(filepath.Join(wk.Cfg.Data, "spaces/shed/beds.md")) || Exists(filepath.Join(wk.Cfg.Data, "spaces/~/alice/shed")) {
+		t.Error("pages moved")
+	}
+	if wk.takeSpacesNow(); !strings.Contains(membersOf(t, wk, "shed"), "bob") {
+		t.Error("the list changed")
+	}
+}
+
+// What is in the way refuses it before anything moves: task lists of the
+// space's own (this version moves none), a private space of the name,
+// a folder of Private where its folder would land.
+func TestMakePrivateIsRefusedByWhatIsInTheWay(t *testing.T) {
+	alice := AsUser("alice")
+	for _, c := range []struct {
+		name, want string
+		put        func(t *testing.T, wk *Wiki)
+	}{
+		{"lists", "task lists", func(t *testing.T, wk *Wiki) {
+			if _, err := wk.CreateListOp(alice, "todo", false, false, "shed", ""); err != nil {
+				t.Fatal(err)
+			}
+		}},
+		{"private space", "You have a private space shed", func(t *testing.T, wk *Wiki) {
+			if _, err := wk.MakePrivateSpaceOp(alice, "shed", ""); err != nil {
+				t.Fatal(err)
+			}
+		}},
+		{"folder", "folder spaces/~/alice/shed", func(t *testing.T, wk *Wiki) { writeTestPage(t, wk, "spaces/~/alice/shed/x.md") }},
+	} {
+		wk := makePrivateWiki(t)
+		c.put(t, wk)
+		if err := wk.MakePrivateOp(alice, "shed", ""); err == nil || !strings.Contains(err.Error(), c.want) || wk.OffersMakePrivate(alice, "shed") {
+			t.Errorf("%s: %v", c.name, err)
+		}
+		if sp, _ := wk.Space("shed"); sp.Ended || !Exists(filepath.Join(wk.Cfg.Data, "spaces/shed/beds.md")) {
+			t.Errorf("%s: something moved or ended", c.name)
+		}
+	}
+}
+
+// A stop before the private space's file is written (it can't be: a
+// folder where its lock goes) leaves the pages a folder of alice's Private and
+// the made space ended, its file never more readers than before; Only me
+// then makes the space of the folder.
+func TestMakePrivateStoppedBeforeItsFileLosesNothing(t *testing.T) {
+	wk := makePrivateWiki(t)
+	alice := AsUser("alice")
+	yes := wk.MakePrivateYes(alice, "shed")
+	lock := wk.StatePath(spaceFilesDir, "~alice", ".shed.lock")
+	if err := os.MkdirAll(lock, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	wk.PagesMu.Lock()
+	err := wk.MakePrivateOp(alice, "shed", yes)
+	wk.PagesMu.Unlock()
+	if err == nil || !strings.Contains(err.Error(), "Only me") {
+		t.Fatalf("made private: %v", err)
+	}
+	if sp, _ := wk.Space("shed"); !sp.Ended || !Exists(filepath.Join(wk.Cfg.Data, "spaces/~/alice/shed/beds.md")) {
+		t.Fatalf("ended %v, or the pages aren't in Private", sp.Ended)
+	}
+	if got := wk.PlaceOf("spaces/~/alice/shed/beds"); got != (Place{Kind: OfUser, Name: "alice"}) {
+		t.Errorf("the folder: %+v", got)
+	}
+	if err := os.Remove(lock); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := wk.MakePrivateSpaceOp(alice, "shed", "The shed"); err != nil || wk.PlaceOf("spaces/~/alice/shed/beds").Space != "shed" {
+		t.Errorf("Only me after: %v", err)
+	}
+}
+
+// A new page from a link on a page of alice's private space is offered in
+// that space's folder, not the personal one; a private space she doesn't
+// have is offered nowhere.
+func TestANewPageFromAPrivateSpaceIsOfferedInIt(t *testing.T) {
+	wk := spacesWiki(t)
+	alice := AsUser("alice")
+	if _, err := wk.MakePrivateSpaceOp(alice, "journal", ""); err != nil {
+		t.Fatal(err)
+	}
+	from := NewFrom(wk.PlaceOf("spaces/~/alice/journal/day"))
+	if target, _ := wk.SharedNewOffer(alice, "ideas", from); from != "private:journal" || target != "spaces/~/alice/journal/ideas" {
+		t.Errorf("%q: %q", from, target)
+	}
+	if target, _ := wk.SharedNewOffer(alice, "ideas", "private"); target != "spaces/~/alice/ideas" {
+		t.Errorf("from the personal space: %q", target)
+	}
+	if target, _ := wk.SharedNewOffer(AsUser("bob"), "ideas", "private:journal"); target != "" {
+		t.Errorf("bob, who has no journal: %q", target)
+	}
+}

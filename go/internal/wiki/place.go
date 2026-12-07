@@ -784,6 +784,12 @@ func (p Place) spaceSuffix() string {
 	return "/" + p.Space
 }
 
+// PrivateSpaceFolder: the folder of the user name's private space space
+// ("spaces/~/alice/journal"), by the names alone, as UserFolder.
+func PrivateSpaceFolder(user, space string) string {
+	return Place{Kind: OfUser, Name: user, Space: space}.Folder()
+}
+
 // UserFolder: the folder the user name's private pages are kept in
 // ("spaces/~/alice"), as SpaceFolder is a made space's ("spaces/dev"), by
 // the name alone: for where such a folder is (a user who was removed, a

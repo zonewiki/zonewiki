@@ -196,8 +196,24 @@ func prefixed(folders []string, rest string) []string {
 	return out
 }
 
+// privateOffered: the folder of user's own a ?from= names (NewFrom):
+// their personal folder for private, their private space name's for
+// private:<name> while they have it; "" for anything else, a private space
+// of the name they don't have too.
+func (wk *Wiki) privateOffered(user Asker, from string) string {
+	name, inSpace := strings.CutPrefix(from, "private:")
+	folder := wk.PrivateFolder(user)
+	switch {
+	case folder == "" || from == "private":
+		return folder
+	case inSpace && NewFromRE.MatchString(from) && wk.Settings().spaces.privateSpace(user.Name, name):
+		return PrivateSpaceFolder(user.Name, name)
+	}
+	return ""
+}
+
 // NewFromRE: a ?from= a link to a new page carries.
-var NewFromRE = regexp.MustCompile(`^(?:private|group:[a-z0-9][a-z0-9-]{0,39})$`)
+var NewFromRE = regexp.MustCompile(`^(?:private(?::[a-z0-9][a-z0-9-]{0,39})?|group:[a-z0-9][a-z0-9-]{0,39})$`)
 
 // GroupOffered: the group a for= or a ?from= names ("group:<name>",
 // NewFromRE), when its place is one user sees (a group they are in): its
@@ -215,7 +231,7 @@ func (wk *Wiki) GroupOffered(user Asker, who string) (group, folder string, ok b
 }
 
 // SharedNewOffer: a new page opened from a link on one of the user's private
-// pages (?from=private) or on a page of a group they are in
+// pages (?from=private, or private:<name> from their private space name) or on a page of a group they are in
 // (?from=group:<name>) that would be shared: the slug in that folder a link
 // could name instead (the editor's note says so), and the group it would be
 // for ("" for the user's own). "" when there is nothing to offer (not from
@@ -225,8 +241,8 @@ func (wk *Wiki) SharedNewOffer(user Asker, slug, from string) (target, group str
 	folder := ""
 	if g, at, ok := wk.GroupOffered(user, from); ok {
 		folder, group = at, g
-	} else if from == "private" {
-		folder = wk.PrivateFolder(user)
+	} else {
+		folder = wk.privateOffered(user, from)
 	}
 	if folder == "" || !wk.PlaceOf(slug).Shared() {
 		return "", ""
