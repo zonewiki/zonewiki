@@ -236,9 +236,9 @@ func (wk *Wiki) ListOnPage(ref, page string, lists map[string]ListInfo) (ListInf
 	return ResolveListIn(ref, wk.listsHome(page), lists)
 }
 
-// listsHome: whose lists a plain name means on page (Place.listsOwner):
-// its space's.
-func (wk *Wiki) listsHome(page string) Owner { return wk.PlaceOf(page).listsOwner() }
+// listsHome: whose lists a plain name means on page (listsOwnerAt): its
+// space's.
+func (wk *Wiki) listsHome(page string) Owner { return wk.listsOwnerAt(page) }
 
 // ListRefsOn: the addresses of lists as page writes them (ListRefOn): a
 // list of the page's space by its name alone, the main space's from another

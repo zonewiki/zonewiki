@@ -422,6 +422,22 @@ func (b *spaceBook) privateIn(user, below string) string {
 	return space
 }
 
+// privateUnread: the private space of user that below (as privateIn has
+// it) may be, where the space book can't say: its file is there and can't
+// be read, or user's files can't be listed; false where it is a space or
+// its file isn't there (the personal space's folder).
+func (b *spaceBook) privateUnread(user, below string) (string, bool) {
+	space, _, deeper := strings.Cut(below, "/")
+	if b == nil || !deeper {
+		return "", false
+	}
+	kept, listed := b.private[user]
+	if k := kept[space]; listed && kept == nil || k != nil && k.Broken != "" {
+		return space, true
+	}
+	return "", false
+}
+
 // spaceGoneIn: p is a private space whose file the settings s don't keep,
 // or keep and can't read (privateSpace): one removed, or never made, whose
 // tasks no one sees (seesTasksAt). The book only denies here, never grants.
@@ -679,6 +695,23 @@ func (p Place) author() string { return p.User() }
 func (p Place) listsOwner() Owner {
 	o, _ := p.tasksOwner()
 	return o
+}
+
+// listsOwnerAt: whose lists a plain list name means on the page at path:
+// its place's (listsOwner), but in a folder of a user's that may be a
+// private space the space book can't read (privateUnread) that space's,
+// whose lists no one reads while it can't (seesTasksAt): no list, never
+// its user's own.
+func (wk *Wiki) listsOwnerAt(path string) Owner {
+	p := wk.PlaceOf(path)
+	if p.Kind != OfUser || p.Space != "" {
+		return p.listsOwner()
+	}
+	below, _ := strings.CutPrefix(strings.ToLower(path), UserFolder(p.Name)+"/")
+	if space, unread := wk.Settings().spaces.privateUnread(p.Name, below); unread {
+		return taskmodel.PrivateSpaceOwner(p.Name, space)
+	}
+	return p.listsOwner()
 }
 
 // tasksOwner: whose tasks and lists are kept at p, as the task store names

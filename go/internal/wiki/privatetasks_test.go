@@ -357,3 +357,62 @@ func TestAPlainListNameInAPrivateSpaceIsTheSpaces(t *testing.T) {
 		t.Errorf("without the space's file its folder's plain name: %+v %v", l, ok)
 	}
 }
+
+// A private space whose file is there and can't be read, or whose user's
+// files can't be listed, is no personal folder: a plain list name on its
+// pages names no list (and offers none to make) until the file can be
+// read, never its user's own list of the name. Only a file that isn't
+// there makes the folder hers again (TestAPlainListNameInAPrivateSpaceIsTheSpaces).
+func TestAPlainListNameInAPrivateSpaceWithAnUnreadableFileIsNoList(t *testing.T) {
+	t.Parallel()
+	for _, how := range []string{"unparsable", "file unreadable", "folder unreadable"} {
+		t.Run(how, func(t *testing.T) { plainNameUnderABrokenFile(t, how) })
+	}
+}
+
+func plainNameUnderABrokenFile(t *testing.T, how string) {
+	{
+		wk := testWiki(t, map[string]string{"spaces/~/alice/journal/day": "# Day\n\n[[tasks: list=todo]]\n"})
+		withUsers(t, wk, "alice", "bob")
+		mustList(t, wk, "alice", "todo", true)
+		writeSpace(t, wk, "~alice/journal", "title = Journal\n")
+		file := wk.StatePath(spaceFilesDir, "~alice/journal")
+		switch how {
+		case "unparsable":
+			writeSpace(t, wk, "~alice/journal", "[[[\n")
+		case "file unreadable":
+			unreadable(t, file)
+		case "folder unreadable":
+			unreadable(t, filepath.Dir(file))
+		}
+		wk.takeSpacesNow()
+		alice, day := AsUser("alice"), "spaces/~/alice/journal/day"
+		if l, ok := wk.ListOnPage("todo", day, wk.TaskLists(alice)); ok {
+			t.Errorf("%s: the plain name is %+v", how, l)
+		}
+		if refs := wk.ListRefsOn(day, wk.TaskLists(alice)); slices.Contains(refs, "todo") {
+			t.Errorf("%s: the editor offers %v", how, refs)
+		}
+		if _, _, _, ok := wk.NewListAt(alice, "errands", day); ok {
+			t.Errorf("%s: a plain name makes a list", how)
+		}
+		if l, ok := wk.ListOnPage("todo", "spaces/~/alice/note", wk.TaskLists(alice)); !ok || l.Owner != taskmodel.UserOwner("alice") {
+			t.Errorf("%s: her own page's plain name: %+v %v", how, l, ok)
+		}
+	}
+}
+
+// unreadable: path made unreadable for the test (back at its end); skips
+// where the process reads it anyway (root keeping DAC_OVERRIDE).
+func unreadable(t *testing.T, path string) {
+	t.Helper()
+	if err := os.Chmod(path, 0); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(path, 0o700) })
+	if _, err := os.ReadFile(path); err == nil {
+		t.Skip("the process reads what it may not (root): drop DAC_OVERRIDE and DAC_READ_SEARCH")
+	} else if _, err := os.ReadDir(path); err == nil {
+		t.Skip("the process reads what it may not (root): drop DAC_OVERRIDE and DAC_READ_SEARCH")
+	}
+}

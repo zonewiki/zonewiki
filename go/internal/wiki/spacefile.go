@@ -346,6 +346,8 @@ func (b *spaceBook) loadPrivate(dir string, entries []os.DirEntry, old *spaceBoo
 		files, err := os.ReadDir(filepath.Join(dir, e.Name()))
 		if err != nil {
 			Logf("%s/%s/%s can't be read (%v): those private spaces are folders of Private until it can", StateDirName, spaceFilesDir, e.Name(), err)
+			b.private[user] = nil // listed, unread (privateUnread)
+			continue
 		}
 		kept := map[string]*keptSpace{}
 		for _, f := range files {
