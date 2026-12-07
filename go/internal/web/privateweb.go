@@ -13,12 +13,21 @@ import (
 	"zonewiki/internal/wiki"
 )
 
-// privateRoute: GET /private opens the signed-in user's private home; 404
-// without users (there is nothing private then). Only a visit that makes
-// the home takes PagesMu, as a page write: the others don't wait for one.
+// privateRoute: GET /private opens the signed-in user's private home, GET
+// /private/{space} the home of their private space of that name; 404
+// without users (there is nothing private then), and for a name they have
+// no private space of, another user's too. Only a visit that makes the
+// home takes PagesMu, as a page write: the others don't wait for one.
+// Just made (?made, after Make the space), a private space's file may not
+// be taken up yet, with another request still running: Spaces then says
+// it was made once it is (spacesDone).
 func (sv *Server) privateRoute(w http.ResponseWriter, r *http.Request) {
-	user := userOf(r)
-	home := sv.wk.PrivateHomeSlug(user)
+	user, space := userOf(r), r.PathValue("space")
+	home := sv.wk.PrivateSpaceHome(user, space)
+	if home == "" && space != "" && r.URL.Query().Has("made") && wiki.GroupNameRE.MatchString(space) {
+		http.Redirect(w, r, "/spaces?done=private-made&private="+url.QueryEscape(space), http.StatusSeeOther)
+		return
+	}
 	if home == "" || !sv.wk.PlaceOf(home).Writes(sv.wk, user) {
 		http.NotFound(w, r) // nothing private without users; and who writes nothing there (a viewer) has no private home
 		return
@@ -28,7 +37,7 @@ func (sv *Server) privateRoute(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	sv.wk.PagesMu.Lock()
-	slug, err := sv.wk.EnsurePrivateHome(user)
+	slug, err := sv.wk.EnsurePrivateHome(user, space)
 	sv.wk.PagesMu.Unlock()
 	if slug == "" && err == nil {
 		http.NotFound(w, r)

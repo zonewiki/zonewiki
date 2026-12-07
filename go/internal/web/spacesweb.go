@@ -35,6 +35,8 @@ func (sv *Server) spacesRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /spaces/{space}/leave", sv.spaceLeaveRoute)
 	mux.HandleFunc("POST /spaces/{space}/end", sv.writesPages(sv.spaceEndRoute))
 	mux.HandleFunc("POST /spaces/{space}/restore", sv.spaceRestoreRoute)
+	mux.HandleFunc("POST /spaces/private/{space}/title", sv.privateTitleRoute)
+	mux.HandleFunc("POST /spaces/private/{space}/remove", sv.privateRemoveRoute)
 }
 
 // spacesView: /spaces (spaces.html).
@@ -49,12 +51,15 @@ type spacesView struct {
 	Listing        bool               // the wiki lists spaces: Manage… offers Listed (ListingOn)
 	Admin          bool
 	MayMake        bool             // the form that makes a space
+	MayMakePrivate bool             // the form's Only me (MayMakePrivateSpace), never in sharing mode
+	Private        []wiki.Space     // the user's private spaces, Only you; none in sharing mode
 	Names          wiki.MemberNames // what a member list's field completes (js/rolepick.js)
 	NoSpace        []string         // an admin's: folders in spaces/ that are no space
 	Done, Error    string
 	Ask            *spaceAsk // a question to answer before the change is made
 	// What the form that makes a space held when it was refused.
 	NewName, NewTitle, NewMembers string
+	NewOnlyMe                     bool // Only me was chosen
 }
 
 // target: a space an ended space's pages can go to: its name, which the
@@ -93,11 +98,11 @@ func (sv *Server) spacesRoute(w http.ResponseWriter, r *http.Request) {
 // anything else, nor name a space to anyone outside it).
 func (sv *Server) spacesDone(r *http.Request) string {
 	q, user := r.URL.Query(), userOf(r)
-	switch q.Get("done") {
-	case "left":
-		return "You left the space. Its owners can put you back."
-	case "ended":
-		return "Removed the space. Its name stays taken."
+	if said, ok := spacesDoneSaid[q.Get("done")]; ok {
+		return said
+	}
+	if title := sv.wk.PrivateSpaceTitle(user, q.Get("private")); title != "" {
+		return privateDone(q.Get("done"), title)
 	}
 	name := q.Get("space")
 	sp, ok := sv.wk.Space(name)
@@ -127,6 +132,26 @@ func (sv *Server) spacesDone(r *http.Request) string {
 	return ""
 }
 
+// spacesDoneSaid: what a change that names no space did (spacesDone).
+var spacesDoneSaid = map[string]string{
+	"left":            "You left the space. Its owners can put you back.",
+	"ended":           "Removed the space. Its name stays taken.",
+	"private-removed": "Removed the private space: its pages are a folder of Private again.",
+}
+
+// privateDone: what done did to the asker's private space titled title
+// (spacesDone asks it only of one of theirs, so another user's name in the
+// link says nothing).
+func privateDone(done, title string) string {
+	switch done {
+	case "private-made":
+		return "Made the private space " + title + "."
+	case "private-title":
+		return "The private space is called " + title + " now."
+	}
+	return ""
+}
+
 // showSpaces renders /spaces, with what was done, refused or asked.
 func (sv *Server) showSpaces(w http.ResponseWriter, r *http.Request, status int, done, refused string, ask *spaceAsk) {
 	user, rq := userOf(r), sv.newReq(r)
@@ -134,6 +159,7 @@ func (sv *Server) showSpaces(w http.ResponseWriter, r *http.Request, status int,
 	v := &spacesView{BreadcrumbHTML: sv.breadcrumb(rq, []wiki.Crumb{{Label: "Spaces", Href: ""}}, "/spaces", true, "Spaces", ""),
 		MayMake: sv.wk.MayMakeSpace(user), Names: sv.wk.MemberChoices(rq), Admin: admin, Listed: sv.wk.ListedSpaces(rq, r.URL.Query().Get("asked")), Listing: sv.wk.ListingOn(), Done: done, Error: refused, Ask: ask,
 		NewName: r.PostFormValue("name"), NewTitle: r.PostFormValue("title"), NewMembers: r.PostFormValue("members")}
+	v.MayMakePrivate, v.Private, v.NewOnlyMe = sv.privateShown(rq, r, v.MayMake)
 	if r.URL.Path != "/spaces" || r.Method != http.MethodPost {
 		v.NewName, v.NewTitle, v.NewMembers = "", "", ""
 	}
@@ -172,6 +198,20 @@ func (sv *Server) showSpaces(w http.ResponseWriter, r *http.Request, status int,
 	v.Archived = slices.DeleteFunc(slices.Clone(v.Spaces), func(s spaceRow) bool { return !s.Archived })
 	v.Spaces = slices.DeleteFunc(v.Spaces, func(s spaceRow) bool { return s.Archived })
 	sv.page(w, rq, status, "spaces.html", "Spaces", shell{settings: "spaces"}, v)
+}
+
+// privateShown: what Spaces shows of the asker's private spaces: whether
+// the form offers Only me (MayMakePrivateSpace), their private spaces for
+// Only you, neither in sharing mode; and whether Only me is chosen: sent
+// with the form that was refused, or the only choice there is (mayMake:
+// no With others).
+func (sv *Server) privateShown(rq *wiki.Req, r *http.Request, mayMake bool) (may bool, private []wiki.Space, onlyMe bool) {
+	if rq.Sharing {
+		return false, nil, false
+	}
+	may = sv.wk.MayMakePrivateSpace(rq.User)
+	sent := r.URL.Path == "/spaces" && r.Method == http.MethodPost && r.PostFormValue("for") == "me"
+	return may, sv.wk.PrivateSpaces(rq.User), may && (sent || !mayMake)
 }
 
 // spaceRows: the spaces as /spaces lists them, each with its changes from
@@ -220,6 +260,10 @@ func (sv *Server) newSpaceRoute(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	user := userOf(r)
+	if r.PostFormValue("for") == "me" {
+		sv.newPrivateSpace(w, r)
+		return
+	}
 	var name string
 	var err error
 	_, wait := sv.wk.SpaceNameThrottle.TryTold(sv.wk, sv.clientKey(r), "spaces "+user.Name, func() wiki.TryOutcome {
@@ -244,6 +288,64 @@ func (sv *Server) newSpaceRoute(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	http.Redirect(w, r, wiki.GroupHomeURL(name)+"?made", http.StatusSeeOther)
+}
+
+// newPrivateSpace: POST /spaces with for=me (Only me): a private space of
+// the asker's, its name and title (MakePrivateSpaceOp), the members field
+// not read; then its home, which the first visit makes. Its name is
+// checked against the asker's own private spaces alone, so no try tells
+// anything of anyone else's and none is counted. Not in sharing mode.
+func (sv *Server) newPrivateSpace(w http.ResponseWriter, r *http.Request) {
+	if sv.newReq(r).Sharing {
+		http.NotFound(w, r)
+		return
+	}
+	name, err := sv.wk.MakePrivateSpaceOp(userOf(r), r.PostFormValue("name"), r.PostFormValue("title"))
+	if err != nil {
+		sv.spaceAnswer(w, r, err, nil)
+		return
+	}
+	http.Redirect(w, r, "/private/"+url.PathEscape(name)+"?made", http.StatusSeeOther)
+}
+
+// privateTitleRoute: POST /spaces/private/{space}/title: the title of the
+// asker's private space of that name (PrivateSpaceTitleOp); 404 for a
+// name they have none of, another user's too, and in sharing mode.
+func (sv *Server) privateTitleRoute(w http.ResponseWriter, r *http.Request) {
+	if sv.noGroupsHere(w, r) {
+		return
+	}
+	name, err := r.PathValue("space"), wiki.ErrNotFound
+	if !sv.newReq(r).Sharing {
+		err = sv.wk.PrivateSpaceTitleOp(userOf(r), name, r.PostFormValue("title"))
+	}
+	if err != nil {
+		sv.spaceAnswer(w, r, err, nil)
+		return
+	}
+	http.Redirect(w, r, "/spaces?done=private-title&private="+url.QueryEscape(name), http.StatusSeeOther)
+}
+
+// privateRemoveRoute: POST /spaces/private/{space}/remove: the asker's
+// private space of that name taken away, its pages left a folder of
+// Private (RemovePrivateSpaceOp), asked first; confirmed is the yes to
+// that question (PrivateSpaceRemoveYes). 404 as privateTitleRoute.
+func (sv *Server) privateRemoveRoute(w http.ResponseWriter, r *http.Request) {
+	if sv.noGroupsHere(w, r) {
+		return
+	}
+	name, err := r.PathValue("space"), wiki.ErrNotFound
+	if !sv.newReq(r).Sharing {
+		err = sv.wk.RemovePrivateSpaceOp(userOf(r), name, r.PostFormValue("confirmed"))
+	}
+	if err != nil {
+		sv.spaceAnswer(w, r, err, func(ask string) *spaceAsk {
+			return &spaceAsk{Text: ask, Action: "/spaces/private/" + url.PathEscape(name) + "/remove",
+				Fields: map[string]string{"confirmed": sv.wk.PrivateSpaceRemoveYes(userOf(r), name)}}
+		})
+		return
+	}
+	http.Redirect(w, r, "/spaces?done=private-removed", http.StatusSeeOther)
 }
 
 // spaceMembersRoute: POST /spaces/{space}/members: the space's member list

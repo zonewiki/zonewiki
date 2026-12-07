@@ -436,3 +436,51 @@ def test_an_admin_sees_a_name_that_is_none_marked(page, wiki, monkeypatch):
     new = page.locator(".spaces-new")
     expect(new.locator('.roles-row[data-who="ghost"] .roles-wrong')).to_have_text(say.space_no_one("ghost"))
     expect(new.locator('.roles-row[data-who="vera"] .roles-wrong')).to_have_count(0)
+
+
+def test_only_me_makes_a_private_space_and_remove_keeps_its_pages(bob, wiki):
+    """Only me hides the members field and makes a private space, whose
+    home is made at the first visit; Spaces lists it under Only you, and
+    Remove under Manage… asks first, then leaves its pages a folder of
+    Private."""
+    bob.goto("/spaces")
+    members = bob.locator(".spaces-new .spaces-new-members")
+    expect(members).to_be_visible()
+    bob.get_by_label("Only me").check()
+    expect(members).to_be_hidden()
+    bob.get_by_label("With others").check()
+    expect(members).to_be_visible()
+    bob.get_by_label("Only me").check()
+    bob.get_by_label("The space's name").fill("journal")
+    bob.get_by_label("Its title").fill("Journal")
+    bob.get_by_role("button", name="Make the space").click()
+    bob.wait_for_url("**/page/spaces/~/bob/journal/index")
+    expect(bob.locator("h1").first).to_contain_text("Journal")
+    wiki.write("spaces/~/bob/journal/day", "# Day\n")
+    bob.goto("/spaces")
+    mine = bob.locator('.spaces-private li[data-private-space="journal"]')
+    expect(mine.locator(".group-name")).to_have_text("🔒 Journal (journal)")
+    mine.get_by_text("Manage…").click()
+    mine.get_by_role("button", name="Remove…").click()
+    expect(bob.locator(".space-ask")).to_contain_text("Journal will be a folder of Private again; its pages stay.")
+    bob.get_by_role("button", name="Yes, do it").click()
+    expect(bob.locator(".users-done")).to_contain_text("Removed the private space")
+    expect(bob.locator(".spaces-private")).to_have_count(0)
+    assert (wiki.root / "spaces/~/bob/journal/day.md").exists()
+
+
+def test_only_me_without_javascript_ignores_the_members(new_page, wiki, monkeypatch):
+    """Without JavaScript Only me and With others are radio buttons, and the
+    stylesheet alone hides the members field; with Only me the server
+    doesn't read what it holds."""
+    monkeypatch.setattr(settings, "USERS", {"alice": ("pw", "t1"), "bob": ("pw", "t2")})
+    page = new_page(java_script_enabled=False)
+    page.request.post("/login", form={"username": "bob", "password": "pw"})
+    page.goto("/spaces", ready=False, settled=False)   # no page code runs to be ready
+    page.locator('.spaces-new input[name="members"]').fill("alice:owns")   # hidden once Only me is chosen, still sent
+    page.get_by_label("Only me").check()
+    expect(page.locator('.spaces-new input[name="members"]')).to_be_hidden()
+    page.get_by_label("The space's name").fill("papers")
+    page.get_by_role("button", name="Make the space").click()
+    page.wait_for_url("**/page/spaces/~/bob/papers/index", ready=False)
+    assert (wiki.root / ".zone/spaces/~bob/papers").read_text() == "title = papers\n"

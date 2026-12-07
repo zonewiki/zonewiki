@@ -139,11 +139,29 @@ A **space** is a folder `spaces/<name>/` with a member list: whoever is in it se
 
 ### Making a space
 
-Under **Make a space**, give it a name (lowercase letters, digits and hyphens), a title if it should read otherwise, and who else is in it: type a user, a group (`@family`), `everyone` or `admins`, choose whether they read, write or own, and click **Add**.
+**Make a space** asks first who it is for: **With others**, chosen to begin with, makes a space with a member list (below); **Only me** makes a private space (Private spaces, below).
+
+With others, give it a name (lowercase letters, digits and hyphens), a title if it should read otherwise, and who else is in it: type a user, a group (`@family`), `everyone` or `admins`, choose whether they read, write or own, and click **Add**.
 As you type, the names that fit are offered, a group's after `@` (your own groups; an admin sees every user and every group): press Tab or Enter, or click one, and it joins the list at once; a comma or a space after a name typed out does the same, and on an admin's page a name that is no user or group is marked before you make the space.
 Click **Make the space**: you own it, and Zonewiki opens its home page, which asks what the space is for.
 The name is its address for good; the title is what it is called, and can change.
 A name that a space has or ever had, or that pages were kept under, is taken.
+
+### Private spaces
+
+A private space is a space of your own beside your private home: a journal, a job search, papers kept apart before they are shared.
+Like the rest of Private, only you see it, nobody can be added to it, and an admin has no way into it.
+
+Under **Make a space**, choose **Only me**: the members field goes away.
+Give it a name and a title if it should read otherwise, and click **Make the space**: Zonewiki opens its home page, `spaces/~/<you>/<name>/index`, which says that only you see its pages.
+The name is checked against your own private spaces alone ("You have a private space journal"); `private`, `main`, `everyone`, `admins` and `index` are no space's name.
+Another user's private space, or a space with others of the same name, is no matter: nobody else's names are yours to see.
+If your Private already has a folder of that name, it becomes the space: its pages stay where they are, now in the space.
+
+**Spaces** lists your private spaces under **Only you**, each with **Manage…**: change its title there, or **Remove** it.
+Remove asks first ("Journal will be a folder of Private again; its pages stay"), then takes the space away and nothing else: its pages stay, a folder of your Private, still yours alone.
+Making the space again with the same name takes the folder back.
+A viewer has no private spaces, and in sharing mode Spaces names none.
 
 ### Managing a space
 

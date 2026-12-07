@@ -38,7 +38,7 @@ list-share-cancel list-share-dialog list-share-for list-share-submit
 list-unpin-btn merge-note mermaid mobile-preview-btn modal
 modal-content-matches modal-filter modal-page-list modal-preview
 modal-sort modal-unlinked modal-where new new-note-cancel new-note-form
-new-note-title notes-filter notes-filter-count of-groups others ended-spaces listed-spaces archived-spaces
+new-note-title notes-filter notes-filter-count of-groups others ended-spaces listed-spaces archived-spaces private-spaces
 page-append-cancel page-append-dialog page-delete-cancel
 page-delete-dialog page-for page-menu page-name page-privacy-cancel page-tell-cancel page-tell-dialog
 page-privacy-dialog page-promote-cancel page-promote-dialog

@@ -262,7 +262,7 @@ A connection given Private reaches every private space of its user, one not give
 
 **Only me** on **Make a space** (Making a space, above) asks for a name and a title if it should read otherwise; **Make the space** goes to its home, `spaces/~/<you>/<name>/index`, which says that only you see its pages.
 The name is a space's name (A space's name, below), checked against your own private spaces alone: one of them refuses it ("You have a private space journal"), and so do `private`, `main`, `everyone`, `admins` and `index` (its home's name); a made space's name, or another user's private space's, is no matter.
-**A folder of Private with that name becomes the space**: its pages stay where they are, now in the space, and nothing moves or is committed.
+**A folder of Private with that name becomes the space**: its pages stay where they are, now in the space, and nothing moves or is committed; a page of that name beside the folder (`spaces/~/<you>/journal`) stays a page of the personal space, and the space's home is `journal/index` in it.
 The file is all that is written, as for a made space: the home is made at the first visit (`MakePrivateSpaceOp`, beside `MakeSpaceOp` in `go/internal/wiki/spaceops.go`).
 Not for a viewer, who has no personal space offered, a visitor, or a wiki without users.
 

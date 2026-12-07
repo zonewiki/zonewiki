@@ -2,6 +2,8 @@
     written and the people it comes to, their role, Manage… for who
     manages it (its list, its title, Archive or Unarchive, Remove) and
     for who is in it (the changes to its list, .zone/spaces.log), and
+    under Only you the user's private spaces, each with Manage… (its
+    title, Remove; never in sharing mode), and
     Leave… for who its list names, and Listed for who owns it; under
     Archived the archived spaces the user is in; the listed spaces the
     user isn't in, by name, title and owners alone, each with Ask to join
@@ -144,6 +146,29 @@
 {{- else}}
 <p class="groups-none">You are in no space.</p>
 {{- end}}
+{{- with .Private}}
+<h2 id="private-spaces">Only you</h2>
+<p class="users-help">Your private spaces: folders of your Private that are spaces, seen by you alone, as all of Private is. Nobody can be added to one.</p>
+<ul class="groups-list spaces-list spaces-private">
+  {{- range .}}
+  <li data-private-space="{{.Name}}">
+    <span class="group-name">🔒 <a href="/private/{{.Name}}">{{.Title}}</a>{{if ne .Title .Name}} <span class="user-you">({{.Name}})</span>{{end}}</span>
+    <details class="group-manage space-manage">
+      <summary class="btn">Manage…</summary>
+      <form method="post" action="/spaces/private/{{.Name}}/title" class="group-form">
+        <label>Title <input type="text" name="title" value="{{.Title}}" maxlength="200" autocomplete="off"></label>
+        <button type="submit" class="btn">Save</button>
+        <p class="users-help">What the space is called on the screen. Its name, {{.Name}}, is its folder in your Private.</p>
+      </form>
+      <form method="post" action="/spaces/private/{{.Name}}/remove" class="group-form space-end">
+        <p class="users-help"><strong>Remove the space.</strong> Its pages stay where they are, a folder of Private.</p>
+        <button type="submit" class="btn btn-danger">Remove…</button>
+      </form>
+    </details>
+  </li>
+  {{- end}}
+</ul>
+{{- end}}
 {{- with .Listed}}
 <h2 id="listed-spaces">Listed spaces</h2>
 <p class="users-help">Spaces you aren't in, whose owners show them to every user: what is in them stays closed.</p>
@@ -167,15 +192,26 @@
   {{- range .}}{{template "space" (dict "S" . "Admin" $.Admin "Listing" $.Listing)}}{{end}}
 </ul>
 {{- end}}
-{{- if .MayMake}}
+{{- if or .MayMake .MayMakePrivate}}
 <h2 id="new">Make a space</h2>
 <form method="post" action="/spaces" class="users-invite groups-new spaces-new">
+  {{- if and .MayMake .MayMakePrivate}}
+  <fieldset class="spaces-for">
+    <legend>Who is it for?</legend>
+    <label><input type="radio" name="for" value="me"{{if .NewOnlyMe}} checked{{end}}> Only me</label>
+    <label><input type="radio" name="for" value="others"{{if not .NewOnlyMe}} checked{{end}}> With others</label>
+  </fieldset>
+  {{- else if .MayMakePrivate}}
+  <input type="hidden" name="for" value="me">
+  {{- end}}
   <input type="text" name="name" value="{{.NewName}}" placeholder="Name" required pattern="[a-z0-9][a-z0-9-]*" maxlength="40" title="Lowercase letters, digits and hyphens" autocapitalize="none" autocorrect="off" spellcheck="false" aria-label="The space's name">
   <input type="text" name="title" value="{{.NewTitle}}" placeholder="Title (optional)" maxlength="200" aria-label="Its title">
-  <input type="text" name="members" value="{{.NewMembers}}" data-roles placeholder="with: @family, anna:owns" autocomplete="off" autocapitalize="none" spellcheck="false" aria-label="Who else is in it">
+  {{- if .MayMake}}
+  <span class="spaces-new-members"><input type="text" name="members" value="{{.NewMembers}}" data-roles placeholder="with: @family, anna:owns" autocomplete="off" autocapitalize="none" spellcheck="false" aria-label="Who else is in it"></span>
+  {{- end}}
   <button type="submit" class="btn btn-primary">Make the space</button>
 </form>
-<p class="users-help">You own it. Its name is its address for good; its title is what it is called. Who else is in it reads, writes or owns, as you choose. <a href="/help/teams">More in the manual</a>.</p>
+<p class="users-help">{{if .MayMake}}With others, you own it, and who else is in it reads, writes or owns, as you choose. {{end}}{{if .MayMakePrivate}}Only me makes a private space: a folder of your Private that is a space, seen by you alone; a folder of Private of that name becomes it. {{end}}Its name is its address for good; its title is what it is called. <a href="/help/teams">More in the manual</a>.</p>
 {{- end}}
 {{- if .Admin}}
 {{- if .Others}}

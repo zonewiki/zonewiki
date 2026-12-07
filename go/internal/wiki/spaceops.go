@@ -1022,3 +1022,121 @@ func (wk *Wiki) SpacePeople(name string) []string {
 	}
 	return wk.PlaceSeers(p)
 }
+
+// MayMakePrivateSpace: user may make private spaces of their own: a user
+// of the wiki who writes in their personal space (not a viewer, not a
+// visitor, nobody in a wiki without users, no connection not given
+// Private). No setting forbids it: MayMakeSpace, which an admin narrows
+// for made spaces, isn't asked.
+func (wk *Wiki) MayMakePrivateSpace(user Asker) bool {
+	home := wk.PrivateHomeSlug(user)
+	return home != "" && wk.PlaceOf(home).Writes(wk, user)
+}
+
+// privateSpaceFile: the file of user's private space name as
+// writeSpaceFile and lockSpaceFile name it, ~<user>/<name>.
+func privateSpaceFile(user, name string) string { return userMark + user + "/" + name }
+
+// ownPrivateSpace: user has the private space name, its file read, and
+// may make private spaces (MayMakePrivateSpace): what changing or removing
+// it asks. By the space book in effect, so another user's is none.
+func (wk *Wiki) ownPrivateSpace(user Asker, name string) bool {
+	return wk.MayMakePrivateSpace(user) && wk.Settings().spaces.privateSpace(user.Name, name)
+}
+
+// MakePrivateSpaceOp makes the private space nameText of user, for user
+// alone (MayMakePrivateSpace): its file, .zone/spaces/~<user>/<name>,
+// with the title (its name where empty). The name is a space's name, not
+// index (its home's), and checked against user's own private spaces
+// alone, never a made space's or another user's, so nothing said tells
+// of another's. A folder of Private of the name becomes the space as it
+// is, nothing moved or committed, and its home is made at the first visit
+// (EnsurePrivateHome). No line in .zone/spaces.log: the file is its
+// user's. Returns the name.
+func (wk *Wiki) MakePrivateSpaceOp(user Asker, nameText, title string) (string, error) {
+	if !wk.MayMakePrivateSpace(user) {
+		return "", RefuseSaid(RefusedReadOnly, wk.WriteRefused(user, Place{}))
+	}
+	name, err := SpaceNameOf(nameText)
+	if err == nil && !privateSpaceName(name) {
+		err = Refuse(msgPrivateSpaceIndex)
+	}
+	if err != nil {
+		return "", err
+	}
+	have := false
+	err = wk.setPrivateTitle(user.Name, name, title, func(f *settingsfile.File) bool {
+		have = strings.TrimSpace(f.Text()) != ""
+		return !have
+	})
+	if have {
+		return "", RefuseAs(RefusedExists, msgPrivateSpaceHave, name)
+	}
+	return name, err
+}
+
+// setPrivateTitle: the title (its name where empty) written into the file
+// of user's private space name where write says so of the file as it is
+// (empty where there is none), and taken up. Refused: a title that is no
+// space's (spaceTitleBad), a file there that can't be read.
+func (wk *Wiki) setPrivateTitle(user, name, title string, write func(f *settingsfile.File) bool) error {
+	if title = strings.TrimSpace(title); title == "" {
+		title = name
+	}
+	if spaceTitleBad(title) {
+		return Refuse(msgSpaceTitleBad)
+	}
+	defer wk.takeSpacesNow()
+	read := func(path string) Space { return readPrivateSpace(path, user, name) }
+	_, err := wk.writeSpaceFile(privateSpaceFile(user, name), read, func(f *settingsfile.File, _ Space) {
+		if write(f) {
+			f.Set("", "title", title)
+		}
+	})
+	return err
+}
+
+// PrivateSpaceTitleOp gives user's private space name the title (its name
+// where empty), for user alone: another user's, or one taken away
+// meanwhile, is a space that isn't there (ErrNotFound).
+func (wk *Wiki) PrivateSpaceTitleOp(user Asker, name, title string) error {
+	if !wk.ownPrivateSpace(user, name) {
+		return ErrNotFound
+	}
+	gone := false
+	err := wk.setPrivateTitle(user.Name, name, title, func(f *settingsfile.File) bool {
+		gone = strings.TrimSpace(f.Text()) == ""
+		return !gone
+	})
+	if gone {
+		return ErrNotFound
+	}
+	return err
+}
+
+// RemovePrivateSpaceOp takes user's private space name away, for user
+// alone: its file and nothing else, so its folder and pages stay, a folder
+// of their Private, theirs alone as before. Asked first (AskError), with
+// confirmed the yes to that question (PrivateSpaceRemoveYes). Another
+// user's is a space that isn't there (ErrNotFound).
+func (wk *Wiki) RemovePrivateSpaceOp(user Asker, name, confirmed string) error {
+	if !wk.ownPrivateSpace(user, name) {
+		return ErrNotFound
+	}
+	if ask := wk.privateRemoveAsk(user, name); confirmed != QuestionDigest(ask.String()) {
+		return &AskError{said: ask}
+	}
+	defer wk.takeSpacesNow()
+	return wk.removePrivateSpaceFile(privateSpaceFile(user.Name, name))
+}
+
+// PrivateSpaceRemoveYes: what a yes to removing user's private space name
+// is (RemovePrivateSpaceOp): the digest of its question.
+func (wk *Wiki) PrivateSpaceRemoveYes(user Asker, name string) string {
+	return QuestionDigest(wk.privateRemoveAsk(user, name).String())
+}
+
+// privateRemoveAsk: what removing user's private space name asks first.
+func (wk *Wiki) privateRemoveAsk(user Asker, name string) said {
+	return msgPrivateSpaceAsk.With(wk.PrivateSpaceTitle(user, name))
+}

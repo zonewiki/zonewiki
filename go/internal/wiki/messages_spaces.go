@@ -91,3 +91,11 @@ const (
 	msgSpaceRestoreAsk         message = "Restore %s? %s will see it again and write in it as before. Its pages stay in its Deleted Pages, to restore from there, and connections given only some spaces don't get it back."
 	msgSpaceRestoreArchivedAsk message = "Restore %s? %s will see it again, archived as before: nothing in it changes until its owners unarchive it. Its pages stay in its Deleted Pages, to restore from there, and connections given only some spaces don't get it back."
 )
+
+// A private space made, renamed and removed (spaceops.go:
+// MakePrivateSpaceOp, RemovePrivateSpaceOp).
+const (
+	msgPrivateSpaceIndex message = "\"index\" can't be a private space's name: it is the name of its home page."
+	msgPrivateSpaceHave  message = "You have a private space %s."
+	msgPrivateSpaceAsk   message = "%s will be a folder of Private again; its pages stay."
+)

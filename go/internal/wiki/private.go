@@ -15,6 +15,15 @@ import (
 // privateHomeText is what a new private home holds.
 const privateHomeText = "# Private\n\nPages in your private folder are hidden from the other users of this wiki.\n\n## Links\n\n"
 
+// privateSpaceHomeText is what the home of a private space titled title
+// holds when Zonewiki makes it: its title, a line that asks what it is
+// for, and that its user alone sees its pages, as a made space's home
+// says who sees its own (SpaceHomeText).
+func privateSpaceHomeText(title string) string {
+	return "# " + title + "\n\n_What is this space for? A journal, a job search: say it here in a line or two._\n\n" +
+		"Pages in this space are seen by you alone, as every page of your Private is.\n\n## Links\n\n"
+}
+
 // PrivateHomeSlug: user's private home ("spaces/~/alice/index"), "" without users.
 func (wk *Wiki) PrivateHomeSlug(user Asker) string {
 	if folder := wk.PrivateFolder(user); folder != "" {
@@ -30,10 +39,24 @@ func (wk *Wiki) isPrivateHome(slug string) bool {
 	return p.Personal() && slug == p.home()
 }
 
-// EnsurePrivateHome makes user's private home when it is missing (committed
-// in their name); returns its slug.
-func (wk *Wiki) EnsurePrivateHome(user Asker) (string, error) {
-	slug := wk.PrivateHomeSlug(user)
+// PrivateSpaceHome: the home of user's private space name
+// ("spaces/~/alice/journal/index"), their personal space's for ""
+// (PrivateHomeSlug); "" where they have no such space, or no users.
+func (wk *Wiki) PrivateSpaceHome(user Asker, name string) string {
+	switch {
+	case name == "":
+		return wk.PrivateHomeSlug(user)
+	case wk.PrivateSpaceTitle(user, name) == "":
+		return ""
+	}
+	return wk.PrivateFolder(user) + "/" + name + "/index"
+}
+
+// EnsurePrivateHome makes the home of user's private space name (their
+// personal space's for "") when it is missing (committed in their name),
+// with privateHomeText or privateSpaceHomeText; returns its slug, "" where they have no such space.
+func (wk *Wiki) EnsurePrivateHome(user Asker, name string) (string, error) {
+	slug := wk.PrivateSpaceHome(user, name)
 	if slug == "" {
 		return "", nil
 	}
@@ -42,6 +65,9 @@ func (wk *Wiki) EnsurePrivateHome(user Asker) (string, error) {
 		return slug, nil
 	}
 	text := privateHomeText
+	if name != "" {
+		text = privateSpaceHomeText(wk.PrivateSpaceTitle(user, name))
+	}
 	if err := wk.writeFile(user, p, &text, nil); err != nil {
 		return "", err
 	}

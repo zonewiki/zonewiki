@@ -441,6 +441,31 @@ func (wk *Wiki) PrivateSpaces(user Asker) []Space {
 	return out
 }
 
+// PrivateSpaceTitle: the title of user's private space name, for user
+// alone (PrivateSpaces); "" where they have none of that name.
+func (wk *Wiki) PrivateSpaceTitle(user Asker, name string) string {
+	for _, sp := range wk.PrivateSpaces(user) {
+		if sp.Name == name {
+			return sp.Title
+		}
+	}
+	return ""
+}
+
+// removePrivateSpaceFile: the private space's file (~<user>/<name>) taken
+// away under its lock; one that is gone already is no error.
+func (wk *Wiki) removePrivateSpaceFile(file string) error {
+	path, unlock, err := wk.lockSpaceFile(file)
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	return nil
+}
+
 // logUnread: what of sp can't be read, in the log.
 func logUnread(sp Space) {
 	if sp.Broken != "" {
@@ -676,47 +701,61 @@ func (wk *Wiki) changeSpaceFile(by, name string, edit func(f *settingsfile.File,
 // edit left its text as it was. Not taken up: the caller's to do, or the
 // next look's.
 func (wk *Wiki) editSpaceFile(by, name string, edit func(f *settingsfile.File, was Space, line *spaceLogLine)) error {
-	path, unlock, err := wk.lockSpaceFile(name)
-	if err != nil {
-		return err
-	}
-	defer unlock()
-	f, was := settingsfile.Empty(), Space{Name: name, Title: defaultTitle(name)}
-	b, err := os.ReadFile(path)
-	if err != nil && !errors.Is(err, os.ErrNotExist) {
-		return err
-	}
-	if strings.TrimSpace(string(b)) != "" { // an empty one: as a missing one, written whole
-		if f, err = settingsfile.Parse(spaceFileName(name), string(b), spaceKeys); err != nil {
-			return Refuse(msgSpaceFileBroken, spaceFileName(name), err)
-		}
-		if was = readSpace(path, name); was.Broken != "" {
-			return Refuse(msgSpaceFileBroken, spaceFileName(name), was.Broken)
-		}
-	}
 	line := spaceLogLine{At: wk.Now().UTC().Format("2006-01-02T15:04:05Z"), By: by, Space: name}
-	before := f.Text()
-	edit(f, was, &line)
-	if f.Text() == before {
-		return nil
-	}
-	if err := atomicfile.WriteOwnerOnly(path, f.Text()); err != nil {
+	read := func(path string) Space { return readSpace(path, name) }
+	written, err := wk.writeSpaceFile(name, read, func(f *settingsfile.File, was Space) { edit(f, was, &line) })
+	if err != nil || !written {
 		return err
 	}
 	return wk.appendSpaceLog(line)
 }
 
-// lockSpaceFile: the space name's file's path, locked against every other
-// write of it (editSpaceFile, rewriteSpaceMembers) until unlock.
-func (wk *Wiki) lockSpaceFile(name string) (path string, unlock func(), err error) {
-	dir := wk.StatePath(spaceFilesDir)
+// writeSpaceFile: edit made to the file of a space (file: a made space's
+// name, or ~<user>/<name> for a private space's) under its lock, onto the
+// file as it is (a missing or empty one empty, its Space then its name
+// alone), as read reads it; then the file written whole, unless edit left
+// its text as it was (written false). Refused: a file there that can't be
+// read, which is left as it is. The one writer of the spaces' files.
+func (wk *Wiki) writeSpaceFile(file string, read func(path string) Space, edit func(f *settingsfile.File, was Space)) (written bool, err error) {
+	path, unlock, err := wk.lockSpaceFile(file)
+	if err != nil {
+		return false, err
+	}
+	defer unlock()
+	f, was := settingsfile.Empty(), Space{Name: filepath.Base(file), Title: defaultTitle(filepath.Base(file))}
+	b, err := os.ReadFile(path)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return false, err
+	}
+	if strings.TrimSpace(string(b)) != "" { // an empty one: as a missing one, written whole
+		if f, err = settingsfile.Parse(spaceFileName(file), string(b), spaceKeys); err != nil {
+			return false, Refuse(msgSpaceFileBroken, spaceFileName(file), err)
+		}
+		if was = read(path); was.Broken != "" {
+			return false, Refuse(msgSpaceFileBroken, spaceFileName(file), was.Broken)
+		}
+	}
+	before := f.Text()
+	edit(f, was)
+	if f.Text() == before {
+		return false, nil
+	}
+	return true, atomicfile.WriteOwnerOnly(path, f.Text())
+}
+
+// lockSpaceFile: the path of the space's file (a made space's name, or
+// ~<user>/<name> for a private space's), locked against every other write
+// of it (writeSpaceFile, rewriteSpaceMembers, removePrivateSpaceFile)
+// until unlock; its folder made where it isn't there.
+func (wk *Wiki) lockSpaceFile(file string) (path string, unlock func(), err error) {
+	dir := wk.StatePath(spaceFilesDir, filepath.Dir(file))
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return "", nil, err
 	}
-	if unlock, err = LockFile(filepath.Join(dir, "."+name+".lock")); err != nil {
+	if unlock, err = LockFile(filepath.Join(dir, "."+filepath.Base(file)+".lock")); err != nil {
 		return "", nil, err
 	}
-	return filepath.Join(dir, name), unlock, nil
+	return filepath.Join(dir, filepath.Base(file)), unlock, nil
 }
 
 // spaceLogLine: a line of .zone/spaces.log, one JSON object: when (UTC),

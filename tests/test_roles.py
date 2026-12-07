@@ -229,6 +229,10 @@ WRITES = [
     ("POST /spaces/{space}/leave", "POST", "/spaces/carols/leave", {}),
     ("POST /spaces/{space}/end", "POST", "/spaces/carols/end", {"data": {"pages": "delete"}}),
     ("POST /spaces/{space}/restore", "POST", "/spaces/carols/restore", {}),
+    # A private space: a viewer makes none (Only me), so has none to title or remove.
+    ("POST /spaces", "POST", "/spaces", {"data": {"for": "me", "name": "carols"}}),
+    ("POST /spaces/private/{space}/title", "POST", "/spaces/private/carols/title", {"data": {"title": "Carol's"}}),
+    ("POST /spaces/private/{space}/remove", "POST", "/spaces/private/carols/remove", {"data": {"confirmed": "x"}}),
 ]
 
 # Writes that change nothing shared, or are someone else's to check.

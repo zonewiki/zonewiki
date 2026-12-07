@@ -1921,6 +1921,15 @@ kbd {
 .saves-when-edited:not(.edited) [type=submit] { visibility: hidden; }
 .user-also { display: block; color: var(--muted); font-size: .8rem; margin-top: .15rem; }
 .groups-new { margin-top: .75rem; }
+/* Make a space's choice of who it is for: Only me hides the members
+   field and the rows its JS puts beside it (docs/spec/spaces.md, Making a
+   space); without :has the field stays and the server ignores it. */
+.spaces-for { border: 0; padding: 0; margin: 0 0 .4rem; display: flex; flex-wrap: wrap; gap: .25rem 1rem; align-items: baseline; }
+.spaces-for legend { float: left; padding: 0; margin-right: .5rem; }
+.users-invite .spaces-for input { min-width: 0; flex: none; padding: 0; margin: 0 .25rem 0 0; }   /* radios, not the text fields' width */
+.spaces-for { flex-basis: 100%; }
+.spaces-new-members { display: contents; }   /* lays out as the field and its rows alone */
+.spaces-new:has(input[name=for][value=me]:checked) .spaces-new-members { display: none; }
 .user-fact { font-size: .7rem; padding: 0 .3rem; border: 1px solid var(--border); border-radius: 4px; color: var(--muted); font-weight: normal; }
 .user-email { display: block; font-size: .8rem; color: var(--muted); font-weight: normal; overflow-wrap: anywhere; }
 /* A user's mail address under their name: a field as quiet as the text it
@@ -2804,6 +2813,9 @@ main > .sheet > h2.changes-day {
   body { font-size: 16px; }
 
   main { padding: 1.5rem 1rem 3rem; }
+  /* What is scrolled to (a field focused, a button found) stops above the
+     bottom tab bar below, not under it. */
+  html { scroll-padding-bottom: 4.5rem; }
 
   /* The action bar becomes a bottom tab bar: Wiki, Notes, Tasks | New
      note, New task | Search, each an icon over its label,

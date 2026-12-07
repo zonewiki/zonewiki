@@ -124,6 +124,7 @@ READS = [
     ("POST /api/render-notes", "POST", "/api/render-notes",
      {"json": {"notes": [f"[[task:{TASK_ID[:8]}]]"], "comments": [f"[[task:{DONE_ID}]]"]}}),
     ("POST /api/preview", "POST", "/api/preview", {"data": f"[[task:{TASK_ID[:8]}]] [[task:{OLD_ID}]]"}),
+    ("GET /private/{space}", "GET", "/private/journal", {}),     # the home of a private space of hers: none of his
 ]
 
 
@@ -228,6 +229,9 @@ WRITES = [
     ("POST /api/tasks", "POST", "/api/tasks", {"json": {"title": "Bob's", "list": "team", "position": {"after": TASK_ID}}}),
     ("POST /api/tasks/restore", "POST", "/api/tasks/restore", {"json": {"tasks": [{"id": TASK_ID, "title": "Bob's"}]}}),
     ("POST /api/tasks/import", "POST", "/api/tasks/import", {"json": {"file": {"tasks": [{"id": TASK_ID, "title": "Bob's"}]}}}),
+    # A private space's title and Remove: the asker's own alone, by its name; hers is one he hasn't.
+    ("POST /spaces/private/{space}/title", "POST", "/spaces/private/journal/title", {"data": {"title": "Bob's"}}),
+    ("POST /spaces/private/{space}/remove", "POST", "/spaces/private/journal/remove", {"data": {"confirmed": "x"}}),
 ]
 
 
@@ -853,6 +857,11 @@ class PrivateSpacePlace(UsersPlace):
         git(w, "commit", "-q", "-m", f"Delete {JOURNAL}/old")
         (w / JOURNAL / "draft.md").write_text(f"# Draft {SECRET}\n\n{QUERY} {SECRET}\n")
         return w
+
+    def kept(self, wiki):
+        """Her files, and her private space's file: no one else changes its
+        title or takes it away."""
+        return {**super().kept(wiki), "her space's file": (wiki / ".zone/spaces/~alice/journal").read_bytes()}
 
 
 PRIVATE_SPACE_PLACE = PrivateSpacePlace()
