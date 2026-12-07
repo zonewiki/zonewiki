@@ -109,7 +109,7 @@
 <p class="modal-desc">“{{.Title}}” moves to the space you choose, and whoever is in it sees and changes it from then on. Links to it follow, and so do the files it shows.</p>
 <form method="post" action="{{url "rename" .Slug}}" class="share-form"><input type="hidden" name="from" value="page">
 {{- range $i, $t := .ShareTargets}}
-<label class="share-choice"><input type="radio" name="share_to" value="{{$t.Confirm}}"{{if eq $i 0}} checked{{end}}> <span><strong>{{$t.Title}}</strong> <code>{{$t.Slug}}</code><br>{{$t.Ask}}</span></label>
+<label class="share-choice"><input type="radio" name="share_to" value="{{$t.Confirm}}"{{if eq $i 0}} checked{{end}}> <span><strong>{{$t.Title}}</strong> <code>{{$t.Slug}}</code>{{with $t.Ask}}<br>{{.}}{{end}}</span></label>
 {{- end}}
 <div class="modal-actions"><button type="submit" class="btn btn-primary">Share</button><button type="button" class="btn" id="page-privacy-cancel">Cancel</button></div></form></dialog>
 {{- end}}

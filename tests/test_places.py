@@ -1671,3 +1671,16 @@ def test_what_dev_sees_of_a_page_she_moved_out_of_her_private_space(client, git_
         body = client.get(f"/revision/{new}/{sha}", headers=HOST).data.decode()
         old |= {src for src in re.findall(r'<img[^>]* src="([^"]+)"', body) if "/spaces/dev/" not in src}
     assert {src: client.get(src, headers=HOST).status_code for src in old} == {src: 404 for src in old}
+
+
+def test_share_offers_her_personal_space_with_no_question_line(client, git_wiki_dir, monkeypatch):
+    """Share… on a page of her private space offers her personal space
+    with nothing under it: no question, and no empty line where one would be."""
+    wiki = PRIVATE_SPACE_PLACE.wiki(git_wiki_dir, monkeypatch)
+    (wiki / ".zone/spaces/dev").write_text("members = alice:owns, bob:writes\n")
+    (wiki / JOURNAL / "idea.md").write_text("# Idea\n")
+    sign_in(client, PRIVATE_SPACE_PLACE, "alice")
+    body = client.get(f"/page/{JOURNAL}/idea", headers=HOST).data.decode()
+    choices = re.findall(r'<label class="share-choice">(.*?)</label>', body)
+    mine = [c for c in choices if re.search(r'value="spaces/~/alice/[^"#]*"', c)]
+    assert mine and all(c.endswith("</code></span>") for c in mine), choices
