@@ -817,34 +817,77 @@ func (wk *Wiki) CheckTagRename(user Asker, tag, newName string, merge bool) (*ta
 // the caller holds (and RenameTagOp holds on to while it writes, so where
 // user writes is asked as it is when the files are written).
 func (wk *Wiki) checkTagRenameLocked(user Asker, tag, newName string, merge bool) (*tagPlan, error) {
+	old, name, err := cleanTagRename(tag, newName)
+	if err != nil {
+		return nil, err
+	}
+	notFound := RefuseAs(RefusedNotFound, msgTagRenameNoTag)
+	files, err := wk.readTagFiles()
+	if err != nil {
+		return nil, err
+	}
+	seen, shared, taken := wk.tagSeenInTasks(user, files, old, name)
+	pages := wk.pagesToRewrite()
+	texts, pageSeen, pageShared, err := wk.tagSeenInPages(user, pages, old)
+	if err != nil {
+		return nil, err
+	}
+	seen, shared = seen || pageSeen, shared || pageShared
+	if !seen {
+		return nil, notFound
+	}
+	plan := &tagPlan{Old: old, name: name, owners: wk.tagOwners(user, shared)}
+	plan.merges = taken && strings.ToLower(name) != old
+	if plan.merges && !merge {
+		return nil, RefuseAs(RefusedExists, msgTagRenameMerges, name, old)
+	}
+	if !wk.tagPlanChanges(user, plan, pages, texts, files, shared) {
+		return nil, RefuseAs(RefusedUnchanged, msgTagRenameUnchanged, name)
+	}
+	return plan, nil
+}
+
+// cleanTagRename: the tag to rename, lower case, and its new name, or why
+// either can't be.
+func cleanTagRename(tag, newName string) (old, name string, err error) {
 	olds, names := taskmodel.CleanTags([]string{tag}), taskmodel.CleanTags([]string{newName})
 	if len(olds) == 0 {
-		return nil, Refuse(msgTagRenameWhich)
+		return "", "", Refuse(msgTagRenameWhich)
 	}
 	if len(names) == 0 {
-		return nil, Refuse(msgTagRenameNewEmpty)
+		return "", "", Refuse(msgTagRenameNewEmpty)
 	}
 	// What would end an embed's value, or a line (mdtext.HasLineBreak: the
 	// clean-up makes a hyphen of some, not of U+001C-U+001E), in every page
 	// the name is written into.
 	if strings.ContainsAny(names[0], "[],|=") || mdtext.HasLineBreak(newName) {
-		return nil, Refuse(msgTagRenameBadName)
+		return "", "", Refuse(msgTagRenameBadName)
 	}
-	old, name := strings.ToLower(olds[0]), names[0]
-	notFound := RefuseAs(RefusedNotFound, msgTagRenameNoTag)
-	type fileTasks struct {
-		owner Owner
-		tasks []*Task
-	}
-	var files []fileTasks
+	return strings.ToLower(olds[0]), names[0], nil
+}
+
+// tagFileTasks: the tasks of one owner's file, as a tag's rename reads them.
+type tagFileTasks struct {
+	owner Owner
+	tasks []*Task
+}
+
+// readTagFiles: every owner's tasks, strictly read, for a tag's rename.
+func (wk *Wiki) readTagFiles() ([]tagFileTasks, error) {
+	var files []tagFileTasks
 	for _, f := range wk.TaskFiles.Files(wk.TaskFiles.EveryOwner()) {
 		tasks, err := taskfiles.ReadStrict(f.Path)
 		if err != nil {
 			return nil, err
 		}
-		files = append(files, fileTasks{f.Owner, tasks})
+		files = append(files, tagFileTasks{f.Owner, tasks})
 	}
-	seen, shared, taken := false, false, false
+	return files, nil
+}
+
+// tagSeenInTasks: whether user sees the tag old on a task (seen), on a task
+// not of a personal owner (shared), and the new name on one (taken).
+func (wk *Wiki) tagSeenInTasks(user Asker, files []tagFileTasks, old, name string) (seen, shared, taken bool) {
 	for _, f := range files {
 		for _, t := range f.tasks {
 			// By the file's owner (a task read from its file doesn't say whose it is).
@@ -854,13 +897,18 @@ func (wk *Wiki) checkTagRenameLocked(user Asker, tag, newName string, merge bool
 			taken = taken || visible && tags[strings.ToLower(name)]
 		}
 	}
-	pages := wk.pagesToRewrite()
-	texts := make([]string, len(pages))
+	return seen, shared, taken
+}
+
+// tagSeenInPages: the pages' texts, and whether user sees an embed of the
+// tag old on one (seen), on one not their own (shared).
+func (wk *Wiki) tagSeenInPages(user Asker, pages []PageFile, old string) (texts []string, seen, shared bool, err error) {
+	texts = make([]string, len(pages))
 	for i, p := range pages {
 		text, err := ReadText(p.Path)
 		if err != nil {
 			Logf("rename of tag #%s: %v", old, err)
-			return nil, Refuse(msgRenamePageUnreadable)
+			return nil, false, false, Refuse(msgRenamePageUnreadable)
 		}
 		texts[i] = text
 		// A group's page shows shared tasks, as a shared page does: only a
@@ -873,23 +921,28 @@ func (wk *Wiki) checkTagRenameLocked(user Asker, tag, newName string, merge bool
 			}
 		}
 	}
-	if !seen {
-		return nil, notFound
-	}
-	plan := &tagPlan{Old: old, name: name, owners: []Owner{taskmodel.SharedOwner}}
+	return texts, seen, shared, nil
+}
+
+// tagOwners: whose tasks a rename of a tag user sees writes.
+func (wk *Wiki) tagOwners(user Asker, shared bool) []Owner {
+	owners := []Owner{taskmodel.SharedOwner}
 	if wk.PrivateFolder(user) != "" {
-		plan.owners = nil // a tag of their own alone: their own tasks, if those are there for them
+		owners = nil // a tag of their own alone: their own tasks, if those are there for them
 		if wk.hasPrivate(user) {
-			plan.owners = []Owner{taskmodel.UserOwner(user.Name)}
+			owners = []Owner{taskmodel.UserOwner(user.Name)}
 		}
 	}
 	if shared {
-		plan.owners = wk.ownersWritten(user)
+		owners = wk.ownersWritten(user)
 	}
-	plan.merges = taken && strings.ToLower(name) != old
-	if plan.merges && !merge {
-		return nil, RefuseAs(RefusedExists, msgTagRenameMerges, name, old)
-	}
+	return owners
+}
+
+// tagPlanChanges: the plan's pages and its owners' tasks with the tag
+// renamed; whether anything changes.
+func (wk *Wiki) tagPlanChanges(user Asker, plan *tagPlan, pages []PageFile, texts []string, files []tagFileTasks, shared bool) bool {
+	old, name := plan.Old, plan.name
 	for i, p := range pages {
 		if (shared || wk.OwnPrivate(user, p.Slug)) && wk.CanWrite(user, p.Slug) {
 			if n := renameTagInText(texts[i], old, name); n != texts[i] {
@@ -905,10 +958,7 @@ func (wk *Wiki) checkTagRenameLocked(user Asker, tag, newName string, merge bool
 			}
 		}
 	}
-	if !changes {
-		return nil, RefuseAs(RefusedUnchanged, msgTagRenameUnchanged, name)
-	}
-	return plan, nil
+	return changes
 }
 
 // tagRename: what a rename did, as far as its user may see: the tasks
