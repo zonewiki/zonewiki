@@ -1192,6 +1192,13 @@ func (s *Store) readOwnerStrict(who asker.Asker, owner Owner) (active, closed []
 	return active, closed, nil
 }
 
+// OwnerTasksStrict: owner's open tasks and every closed one, of every
+// folder of theirs, read strictly (ErrCorrupt when a file is unreadable):
+// for what says whether owner holds any.
+func (s *Store) OwnerTasksStrict(owner Owner) (open, closed []*Task, err error) {
+	return s.readOwnerStrict(Everyone, owner)
+}
+
 // ReadForWriteLocked: the open tasks and every closed task user sees
 // (shared and their own), read for a write.
 func (s *Store) ReadForWriteLocked(user asker.Asker) (active, closed []*Task, err error) {

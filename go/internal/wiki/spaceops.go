@@ -813,19 +813,28 @@ func (wk *Wiki) planSpaceEnd(user Asker, name, pages, to, folderText string) (sp
 }
 
 // spaceListsLeft: why the space sp (at p) can't end yet, nil when it can:
-// it has task lists, named to who is in it and counted to an admin who
-// isn't.
+// it has task lists (a list folder its registry doesn't name among them),
+// named to who is in it and counted to an admin who isn't, or tasks in no
+// list. Read strictly (ownerHolds): a task file that can't be read
+// refuses it, naming the file, since its folder would go with the end.
 func (wk *Wiki) spaceListsLeft(user Asker, sp Space, p Place) error {
-	lists := wk.TaskFiles.ReadLists(taskmodel.SpaceOwner(sp.Name)).Lists
-	if len(lists) == 0 {
+	held, err := wk.ownerHolds(taskmodel.SpaceOwner(sp.Name))
+	var unread unreadableTasks
+	switch {
+	case errors.As(err, &unread):
+		return RefuseAs(RefusedConflict, msgSpaceTasksUnreadable, sp.Title, string(unread))
+	case err != nil:
+		return err
+	case len(held.lists) == 0 && held.tasks > 0:
+		return RefuseAs(RefusedConflict, msgSpaceHasTasks, sp.Title, Counted(held.tasks, "task", "tasks"))
+	case len(held.lists) == 0:
 		return nil
-	}
-	if !p.Sees(wk, user) {
-		return RefuseAs(RefusedConflict, msgSpaceHasListsSeen, sp.Title, len(lists))
+	case !p.Sees(wk, user):
+		return RefuseAs(RefusedConflict, msgSpaceHasListsSeen, sp.Title, len(held.lists))
 	}
 	var names []string
-	for _, l := range lists {
-		names = append(names, "#"+l.Name)
+	for _, l := range held.lists {
+		names = append(names, "#"+l)
 	}
 	return RefuseAs(RefusedConflict, msgSpaceHasLists, sp.Title, nameList(strings.Join(names, ", ")))
 }

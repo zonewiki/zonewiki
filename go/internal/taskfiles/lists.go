@@ -309,13 +309,22 @@ func (s *Store) ReadListsStrict(owner Owner) (*Registry, error) {
 // which holds their pins, is theirs to write wherever they only read);
 // returns the paths of the files that changed, for the commit.
 func (s *Store) WriteListsLocked(user asker.Asker, owner Owner, r *Registry) ([]string, error) {
-	if !slices.Contains(s.Owners(user), owner) {
-		return nil, errors.New("tasks: the lists of " + owner.String() + " in a write by " + user.Name)
-	}
-	if err := s.mayWrite(user, owner); err != nil {
+	if err := s.WritesLists(user, owner); err != nil {
 		return nil, err
 	}
 	return s.WriteListsOf(owner, r)
+}
+
+// WritesLists: why user can't write the registries of owners (each one of
+// Owners(user), and MayWrite), nil when they can: what WriteListsLocked
+// asks, for a write of several to ask before the first.
+func (s *Store) WritesLists(user asker.Asker, owners ...Owner) error {
+	for _, owner := range owners {
+		if !slices.Contains(s.Owners(user), owner) {
+			return errors.New("tasks: the lists of " + owner.String() + " in a write by " + user.Name)
+		}
+	}
+	return s.mayWrite(user, owners...)
 }
 
 // WriteListsOf writes owner's registry, whoever asks: for what Zonewiki does

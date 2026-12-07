@@ -1414,7 +1414,7 @@ func (wk *Wiki) ShareListOp(user Asker, ref, group, yes, suffix string, check ..
 // followed it and sees it there follows it there (listFollowsMoved).
 // check (a door's own) is asked as a rename asks it (RenameListOp).
 func (wk *Wiki) moveListTo(user Asker, l ListInfo, to Owner, message string, made func(*taskfiles.List), check []func(pages []string) error) error {
-	plan, err := wk.newListPlan(user, l, to, l.Name)
+	plan, err := wk.newMovePlan(user, l, to)
 	if err != nil {
 		return err
 	}
@@ -1468,6 +1468,17 @@ func (wk *Wiki) moveListTo(user Asker, l ListInfo, to Owner, message string, mad
 	}
 	wk.listFollowsMoved(l.Owner, l.Name, to, l.Name) // followed there by who sees it there
 	return NotCommitted(wk.commitApart(user, movedListPointed.Say(), theirs))
+}
+
+// newMovePlan: newListPlan for the move of the list l to the place to,
+// refused first where user can't write both registries (WritesLists):
+// found at the second's write, after the first was written, the list
+// would be in neither.
+func (wk *Wiki) newMovePlan(user Asker, l ListInfo, to Owner) (*listRenamePlan, error) {
+	if wk.TaskFiles.WritesLists(user, l.Owner, to) != nil {
+		return nil, RefuseAs(RefusedConflict, msgListsChanged)
+	}
+	return wk.newListPlan(user, l, to, l.Name)
 }
 
 // moveStopped: a list's move to the place to that stopped (err) once

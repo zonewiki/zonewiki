@@ -214,6 +214,7 @@ Links to them on that space's pages follow; links on the pages of other spaces k
 Zonewiki asks once more, saying who loses them.
 If you alone are in the space, it also says that an admin can restore it later and add members, who then read its pages' past; where **Make private…** is offered to you, it names that as the way to take the pages along for good.
 A space that still has task lists can't be removed: move or delete them first.
+If its task files can't be read, Remove names the file and removes nothing until it is fixed.
 A removed space is kept, closed: its members find it under **Ended** on **Spaces**, with its **Changes** and **Deleted Pages**, and nothing in it changes any more, its member list neither.
 It is listed nowhere else, and its name stays taken.
 [Spaces in the spec](../spec/users.md#making-and-managing-a-space) has the full rules.

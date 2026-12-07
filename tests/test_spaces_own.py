@@ -336,6 +336,21 @@ def test_a_space_removed_deletes_its_pages_and_keeps_its_name(client, wiki):
     assert make(client, "garden").status_code == 409
 
 
+def test_a_space_whose_lists_cant_be_read_isnt_removed(client, wiki):
+    """Remove reads the space's lists strictly: a lists.json that can't be
+    read refuses it, naming the file, and nothing is deleted (it used to
+    read as "no lists", and the folder went with every list in it)."""
+    garden(client, wiki)
+    registry, stray = wiki / layout.lists_file(layout.space("garden")), wiki / layout.list_dir(layout.space("garden"), "seeds") / "tasks.json"
+    stray.parent.mkdir(parents=True)
+    stray.write_text('[{"id": "t1", "title": "Sow", "created_at": "2026-01-01T00:00:00Z"}]')
+    registry.write_text("{not json")
+    resp = client.post("/spaces/garden/end", data={"pages": "delete"}, headers=HOST)
+    assert resp.status_code == 409 and layout.lists_file(layout.space("garden")) in body(resp), body(resp)[:500]
+    assert registry.exists() and stray.exists() and (wiki / layout.space("garden", "index.md")).exists()
+    assert "ended = yes" not in space_file(wiki, "garden")
+
+
 def test_a_space_removed_moves_its_pages_where_its_owner_writes(client, wiki):
     garden(client, wiki)
     sign_in(client, "dana")
