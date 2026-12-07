@@ -1,0 +1,192 @@
+package wiki
+
+import (
+	"errors"
+	"fmt"
+	"maps"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+)
+
+// makePrivateResumeState: what a Make private of shed leaves, said so two
+// wikis can be compared: the pages under alice's Private and the made
+// space (task folders aside), the private space's title, alice's lists
+// and where each is, each task's list, assignee and followers, what the
+// made space still holds and whether it ended as one made private.
+func makePrivateResumeState(t *testing.T, wk *Wiki) []string {
+	t.Helper()
+	alice := AsUser("alice")
+	var out []string
+	for _, dir := range []string{"spaces/~/alice", "spaces/shed"} {
+		root := filepath.Join(wk.Cfg.Data, dir)
+		if missing(root) {
+			continue
+		}
+		for p, text := range filesUnder(t, root) {
+			if !strings.Contains(filepath.ToSlash(p), "/_tasks/") {
+				rel, _ := filepath.Rel(wk.Cfg.Data, p)
+				out = append(out, "page "+filepath.ToSlash(rel)+": "+text)
+			}
+		}
+	}
+	out = append(out, fmt.Sprintf("private %v %q", wk.ownPrivateSpace(alice, "shed"), wk.PrivateSpaceTitle(alice, "shed")))
+	for ref, l := range wk.TaskLists(alice) {
+		out = append(out, "list "+ref+" of "+l.Owner.String())
+	}
+	for _, owner := range []Owner{shedOwner, shedPrivate} {
+		for id, task := range shedTasks(t, wk, owner) {
+			out = append(out, fmt.Sprintf("task %s of %s in %s: %q %v", id, owner, task.List, task.Assignee, task.Followers))
+		}
+	}
+	held, err := wk.ownerHolds(shedOwner)
+	sp, _ := wk.Space("shed")
+	out = append(out, fmt.Sprintf("made space holds %+v %v, ended %v private %v", held, err, sp.Ended, sp.EndedPrivate))
+	slices.Sort(out)
+	return out
+}
+
+// makePrivateResumeStopAt: Make private of shed said yes to and stopped
+// at its k-th list (a task added to it under the task lock, so the yes no
+// longer stands for it; taken out again after the stop, so what is left
+// is the stop alone); the stop's error.
+func makePrivateResumeStopAt(t *testing.T, wk *Wiki, k int) error {
+	t.Helper()
+	alice := AsUser("alice")
+	yes := wk.MakePrivateYes(alice, "shed")
+	carrying := 0
+	listCarrying = func(n string) {
+		if carrying++; carrying == k {
+			open, _, _ := wk.TaskFiles.OwnerTasksStrict(shedOwner)
+			writeTasks(t, wk, shedOwner, append(open, &Task{ID: "s5", Title: "late", List: n, Owner: shedOwner})...)
+		}
+	}
+	defer func() { listCarrying = nil }()
+	wk.PagesMu.Lock()
+	err := wk.MakePrivateOp(alice, "shed", yes)
+	wk.PagesMu.Unlock()
+	open, _, _ := wk.TaskFiles.OwnerTasksStrict(shedOwner)
+	writeTasks(t, wk, shedOwner, slices.DeleteFunc(open, func(task *Task) bool { return task.ID == "s5" })...)
+	return err
+}
+
+// A Make private stopped after its pages moved (the private space's file
+// can't be written), after the file (no list moved) or partway through
+// the lists (general moved, later and todo not) says Make private again
+// finishes it, and Make private again asks anew, saying the pages are
+// there already and naming the lists still to go: the first question's
+// yes doesn't answer it. Its yes leaves what one Make private leaves.
+func TestMakePrivateAgainFinishesAStoppedOne(t *testing.T) {
+	whole := shedWithLists(t)
+	if err := makePrivateNow(t, whole, AsUser("alice"), "shed"); err != nil {
+		t.Fatal(err)
+	}
+	want := makePrivateResumeState(t, whole)
+	for _, c := range []struct {
+		name string
+		stop func(t *testing.T, wk *Wiki) error
+		left string
+	}{
+		{"after the pages", func(t *testing.T, wk *Wiki) error {
+			lock := wk.StatePath(spaceFilesDir, "~alice", ".shed.lock")
+			if err := os.MkdirAll(lock, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			defer os.Remove(lock)
+			wk.PagesMu.Lock()
+			defer wk.PagesMu.Unlock()
+			return wk.MakePrivateOp(AsUser("alice"), "shed", wk.MakePrivateYes(AsUser("alice"), "shed"))
+		}, "#general, #later, #todo"},
+		{"after the file", func(t *testing.T, wk *Wiki) error { return makePrivateResumeStopAt(t, wk, 1) }, "#general, #later, #todo"},
+		{"partway through the lists", func(t *testing.T, wk *Wiki) error { return makePrivateResumeStopAt(t, wk, 2) }, "#later, #todo"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			wk := shedWithLists(t)
+			alice := AsUser("alice")
+			first := wk.MakePrivateYes(alice, "shed")
+			if err := c.stop(t, wk); err == nil || !strings.Contains(err.Error(), "Make private again finishes it") {
+				t.Fatalf("the stop: %v", err)
+			}
+			var ask *AskError
+			if err := wk.MakePrivateOp(alice, "shed", ""); !errors.As(err, &ask) ||
+				!strings.Contains(ask.Text(), "already") || !strings.Contains(ask.Text(), "Its task lists "+c.left+" go into it") {
+				t.Fatalf("asked again: %v", err)
+			}
+			wk.PagesMu.Lock()
+			err := wk.MakePrivateOp(alice, "shed", first)
+			wk.PagesMu.Unlock()
+			if !errors.As(err, &ask) {
+				t.Fatalf("the first yes answered it: %v", err)
+			}
+			if err := makePrivateNow(t, wk, alice, "shed"); err != nil {
+				t.Fatal(err)
+			}
+			if got := makePrivateResumeState(t, wk); !slices.Equal(got, want) {
+				t.Errorf("left\n%s\nwhere one Make private leaves\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+			}
+		})
+	}
+}
+
+// A list of the same name in the made space and in the private space it
+// was going to refuses Make private again before anything moves: two
+// lists are never merged.
+func TestMakePrivateAgainRefusesAListOnBothSides(t *testing.T) {
+	wk := shedWithLists(t)
+	alice := AsUser("alice")
+	if err := makePrivateResumeStopAt(t, wk, 1); err == nil {
+		t.Fatal("didn't stop")
+	}
+	if _, err := wk.CreateListOp(alice, "todo", true, false, "shed", ""); err != nil {
+		t.Fatal(err)
+	}
+	made, private := filesUnder(t, wk.TaskFiles.Dir(shedOwner)), filesUnder(t, wk.TaskFiles.Dir(shedPrivate))
+	err := wk.MakePrivateOp(alice, "shed", "")
+	var ask *AskError
+	if err == nil || errors.As(err, &ask) || !strings.Contains(err.Error(), "#todo") {
+		t.Fatalf("made private again: %v", err)
+	}
+	if !maps.Equal(made, filesUnder(t, wk.TaskFiles.Dir(shedOwner))) || !maps.Equal(private, filesUnder(t, wk.TaskFiles.Dir(shedPrivate))) {
+		t.Error("something moved")
+	}
+	if sp, _ := wk.Space("shed"); sp.Ended {
+		t.Error("ended")
+	}
+}
+
+// A made space with no pages whose owner has a private space of its name
+// with pages of its own: Make private says its lists go into that private
+// space, there already, and moves them in, its pages and title as they
+// were; the made space ends.
+func TestMakePrivateIntoTheOwnersPrivateSpaceOfItsName(t *testing.T) {
+	wk := spacesWiki(t)
+	alice := AsUser("alice")
+	writeSpace(t, wk, "shed", "title = The shed\nmembers = alice:owns\n")
+	if _, err := wk.CreateListOp(alice, "tools", false, false, "shed", ""); err != nil {
+		t.Fatal(err)
+	}
+	writeTasks(t, wk, shedOwner, &Task{ID: "t1", Title: "rake", List: "tools", Owner: shedOwner})
+	if _, err := wk.MakePrivateSpaceOp(alice, "shed", "My shed"); err != nil {
+		t.Fatal(err)
+	}
+	writeTestPage(t, wk, "spaces/~/alice/shed/hay.md")
+	var ask *AskError
+	if err := wk.MakePrivateOp(alice, "shed", ""); !errors.As(err, &ask) ||
+		!strings.Contains(ask.Text(), "your private space My shed is in your Private already") || !strings.Contains(ask.Text(), "#tools go into it") {
+		t.Fatalf("the question: %v", err)
+	}
+	if err := makePrivateNow(t, wk, alice, "shed"); err != nil {
+		t.Fatal(err)
+	}
+	if task := shedTasks(t, wk, shedPrivate)["t1"]; task == nil || task.List != "tools" {
+		t.Errorf("t1: %+v", task)
+	}
+	if text, _ := ReadText(wk.SafePath("spaces/~/alice/shed/hay")); text != "# P\n" || wk.PrivateSpaceTitle(alice, "shed") != "My shed" {
+		t.Errorf("the private space changed: %q %q", text, wk.PrivateSpaceTitle(alice, "shed"))
+	}
+	if sp, _ := wk.Space("shed"); !sp.Ended || !sp.EndedPrivate {
+		t.Errorf("the made space: %+v", sp)
+	}
+}

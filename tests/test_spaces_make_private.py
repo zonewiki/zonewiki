@@ -87,6 +87,30 @@ def test_make_private_asks_naming_the_lists_and_carries_them(client, wiki):
     assert "Dig the bed" not in body(client.get("/api/tasks", headers=HOST))
 
 
+def test_make_private_again_finishes_one_that_stopped(client, wiki):
+    """Stopped after the private space's file was written (staged on disk:
+    the pages and the file in alice's Private, the list still the made
+    space's), Make private again asks anew, saying so, and finishes it."""
+    shed(wiki, lists=True)
+    (wiki / "spaces/shed/_tasks/tasks.json").write_text('[{"id": "s1", "title": "Dig the bed", "list": "todo"}]')
+    (wiki / "spaces/~/alice/shed").mkdir(parents=True)
+    for page in ("beds.md", "plan.md"):
+        (wiki / "spaces/shed" / page).rename(wiki / "spaces/~/alice/shed" / page)
+    (wiki / ".zone/spaces/~alice").mkdir(parents=True, exist_ok=True)
+    (wiki / ".zone/spaces/~alice/shed").write_text(f"title = {TITLE}\n")
+    git(wiki, "add", "-A")
+    git(wiki, "commit", "-q", "-m", "Stopped")
+    sign_in(client, "alice")
+    assert until(lambda: f"your private space {TITLE} is in your Private already" in body(make_private(client)))
+    text = body(make_private(client))
+    assert "Its task lists #todo go into it: 1 task" in text
+    yes = re.search(r'name="confirmed" value="([0-9a-f]+)"', text)[1]
+    assert make_private(client, confirmed=yes).status_code == 303
+    assert "Dig the bed" in "".join(f.read_text() for f in (wiki / "spaces/~/alice/shed/_tasks").rglob("*.json"))
+    assert "ended = private" in (wiki / ".zone/spaces/shed").read_text()
+    assert (wiki / "spaces/~/alice/shed/beds.md").read_text() == "# Beds\n\nRaised.\n"
+
+
 def test_anyone_else_finds_no_such_space(client, wiki):
     shed(wiki)
     for who in ("bob", "dana"):

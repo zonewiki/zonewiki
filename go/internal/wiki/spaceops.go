@@ -1802,6 +1802,9 @@ type makePrivate struct {
 	tasks    carriedTasks
 	ask      said
 	yes      string
+	// again: it finishes a Make private that stopped (makePrivateAgain);
+	// there: the private space's file is there, so it isn't written.
+	again, there bool
 }
 
 // OffersMakePrivate: Manage… of the made space name offers user Make
@@ -1827,8 +1830,9 @@ func (wk *Wiki) OffersMakePrivate(user Asker, name string) bool {
 // their tasks no one's to do or follow (movePrivateLists); then, once
 // its task folder holds nothing, the space ends as one with nothing in it
 // does (endMadePrivate). A stop after any step leaves everything where
-// user alone sees it, as before, and never ends a space with lists in it.
-// The caller holds PagesMu.
+// user alone sees it, as before, and never ends a space with lists in it;
+// Make private again then takes the steps not yet taken (makePrivateAgain:
+// what is on disk tells which), asked anew. The caller holds PagesMu.
 func (wk *Wiki) MakePrivateOp(user Asker, name, confirmed string) error {
 	mk, err := wk.planMakePrivate(user, name)
 	if err != nil {
@@ -1854,20 +1858,23 @@ func (wk *Wiki) MakePrivateYes(user Asker, name string) string {
 // it, checked by the settings in effect (MakePrivateOp says what refuses
 // it), with its question and yes: a digest of the question, the pages,
 // the member list and the lists and their tasks' ids, so a yes holds no
-// longer once another page, entry or task is there.
+// longer once another page, entry or task is there. One that finishes a
+// Make private that stopped (makePrivateAgain) asks its own question,
+// saying what is there already, so the first one's yes doesn't answer it.
 func (wk *Wiki) planMakePrivate(user Asker, name string) (makePrivate, error) {
 	sp, p, err := wk.spaceToManage(user, name)
+	mk := makePrivate{space: sp, from: p.Folder(), to: PrivateSpaceFolder(user.Name, name)}
 	switch {
 	case err == nil && !p.Sees(wk, user):
 		err = ErrNotFound // an admin who isn't in it: no space of theirs
 	case err == nil:
-		err = wk.makePrivateRefused(user, sp, p)
+		mk.again, mk.there = wk.makePrivateAgain(user, sp, p)
+		err = wk.makePrivateRefused(user, sp, p, mk.again)
 	}
 	if err != nil {
 		return makePrivate{}, err
 	}
-	mk := makePrivate{space: sp, from: p.Folder(), to: PrivateSpaceFolder(user.Name, name)}
-	if mk.tasks, err = wk.makePrivateTasks(user, sp); err != nil {
+	if mk.tasks, err = wk.makePrivateTasks(user, sp, mk.there); err != nil {
 		return makePrivate{}, err
 	}
 	mk.paths, _ = wk.folderHolds(mk.from)
@@ -1877,7 +1884,9 @@ func (wk *Wiki) planMakePrivate(user Asker, name string) (makePrivate, error) {
 		}
 	}
 	mk.ask = msgMakePrivateAsk.With(sp.Title, pagesSaid(len(mk.paths)), mk.to)
-	if len(mk.tasks.lists) > 0 {
+	if mk.again {
+		mk.ask = wk.makePrivateAgainAsk(user, mk)
+	} else if len(mk.tasks.lists) > 0 {
 		mk.ask = msgMakePrivateListsGo.With(mk.ask, hashNames(mk.tasks.lists), Counted(len(mk.tasks.ids), "task", "tasks"))
 	}
 	mk.yes = QuestionDigest(mk.ask.String() + "\n" + strings.Join(mk.paths, "\n") + "\n" + SpaceEntriesText(sp.Entries) +
@@ -1891,8 +1900,9 @@ func (wk *Wiki) planMakePrivate(user Asker, name string) (makePrivate, error) {
 // name, owning; not without a Private to
 // make it in, nor where a private space of
 // the name, its file (one that can't be read too) or its folder (a link
-// or anything that can't be looked at too) is there.
-func (wk *Wiki) makePrivateRefused(user Asker, sp Space, p Place) error {
+// or anything that can't be looked at too) is there, unless it finishes a
+// Make private that stopped (again: makePrivateAgain).
+func (wk *Wiki) makePrivateRefused(user Asker, sp Space, p Place, again bool) error {
 	switch {
 	case !wk.MayMakePrivateSpace(user):
 		return RefuseSaid(RefusedReadOnly, wk.WriteRefused(user, Place{}))
@@ -1904,6 +1914,8 @@ func (wk *Wiki) makePrivateRefused(user Asker, sp Space, p Place) error {
 		return RefuseAs(RefusedConflict, msgMakePrivateNotAlone, sp.Title)
 	case !privateSpaceName(sp.Name):
 		return Refuse(msgPrivateSpaceIndex)
+	case again:
+		return nil
 	}
 	if _, err := os.Lstat(wk.StatePath(spaceFilesDir, privateSpaceFile(user.Name, sp.Name))); !errors.Is(err, os.ErrNotExist) {
 		return RefuseAs(RefusedExists, msgPrivateSpaceHave, sp.Name)
@@ -1917,9 +1929,8 @@ func (wk *Wiki) makePrivateRefused(user Asker, sp Space, p Place) error {
 // or the folder holds no page: the uploads Share… left there, which
 // become the private space's own again (a page or upload of the same name
 // as one moved is refused or numbered by the move, never written over).
-// Where the space holds no page, the folder may be its pages from a stop
-// between the move and the end, which nothing tells from a folder of hers
-// of that name: the words name both.
+// A folder holding pages where the space holds none is Make private
+// again's (makePrivateAgain), asked before this.
 func (wk *Wiki) folderInTheWay(user Asker, sp Space, p Place) error {
 	to := PrivateSpaceFolder(user.Name, sp.Name)
 	dir := filepath.Join(wk.Cfg.Data, filepath.FromSlash(to))
@@ -1931,10 +1942,62 @@ func (wk *Wiki) folderInTheWay(user Asker, sp Space, p Place) error {
 			return nil
 		}
 	}
-	if paths, _ := wk.folderHolds(p.Folder()); len(paths) == 0 {
-		return RefuseAs(RefusedExists, msgMakePrivateStopped, to, sp.Name)
-	}
 	return RefuseAs(RefusedExists, msgMakePrivateFolderThere, to)
+}
+
+// makePrivateAgain: Make private of the space sp (at p) finishes one that
+// stopped (again: the steps not yet taken, by what is there): sp holds no
+// pages, and user's Private holds the private space of its name, its file
+// there and read (there: its lists, those moved already, are its own), or
+// a folder of its name holding pages and no file at all (the pages moved,
+// the file not yet written). Nothing tells a stop from a private space of
+// hers of the name beside an empty made space: the question says the lists
+// go into the private space there (makePrivateAgainAsk). Never where that
+// folder is a link, a file or a folder that can't be looked at to the end,
+// nor where the file is there but isn't read: refused as before. The
+// pages are counted in one walk, and only for a space user alone owns.
+func (wk *Wiki) makePrivateAgain(user Asker, sp Space, p Place) (again, there bool) {
+	if !soleOwner(sp, user.Name) || !privateSpaceName(sp.Name) {
+		return false, false
+	}
+	from, to := p.Folder(), PrivateSpaceFolder(user.Name, sp.Name)
+	inFrom, inTo := 0, 0
+	for _, pg := range wk.SortedPages() {
+		switch {
+		case strings.HasPrefix(pg.Slug, from+"/"):
+			inFrom++
+		case strings.HasPrefix(pg.Slug, to+"/"):
+			inTo++
+		}
+	}
+	if inFrom > 0 {
+		return false, false
+	}
+	dir := filepath.Join(wk.Cfg.Data, filepath.FromSlash(to))
+	if !missing(dir) {
+		if st, err := os.Lstat(dir); err != nil || !st.IsDir() || !lookedAt(dir) {
+			return false, false
+		}
+	}
+	if wk.ownPrivateSpace(user, sp.Name) {
+		return true, true
+	}
+	return inTo > 0 && missing(wk.StatePath(spaceFilesDir, privateSpaceFile(user.Name, sp.Name))), false
+}
+
+// makePrivateAgainAsk: the question of Make private again (mk.again): the
+// space holds no pages, its folder or the private space of its name is in
+// Private already (the folder becoming the private space where its file
+// isn't there), the lists still to go into it, and the end.
+func (wk *Wiki) makePrivateAgainAsk(user Asker, mk makePrivate) said {
+	ask := msgMakePrivateAgainFolder.With(mk.space.Title, mk.to, mk.space.Title)
+	if mk.there {
+		ask = msgMakePrivateAgainSpace.With(mk.space.Title, wk.PrivateSpaceTitle(user, mk.space.Name))
+	}
+	if len(mk.tasks.lists) > 0 {
+		ask = msgMakePrivateAgainLists.With(ask, hashNames(mk.tasks.lists), Counted(len(mk.tasks.ids), "task", "tasks"))
+	}
+	return msgMakePrivateAgainEnd.With(ask)
 }
 
 // lookedAt: every folder in dir, dir too, can be read, so what it holds
@@ -2003,8 +2066,11 @@ func (wk *Wiki) moveIntoPrivate(user Asker, mk makePrivate) error {
 			return err
 		}
 	}
-	// Its lock inside the space's, then its takeSpacesNow without the task lock (R5).
-	noFile := wk.setPrivateTitle(user.Name, mk.space.Name, mk.space.Title, func(f *settingsfile.File) bool { return strings.TrimSpace(f.Text()) == "" })
+	var noFile error // there already for Make private again (mk.there)
+	if !mk.there {
+		// Its lock inside the space's, then its takeSpacesNow without the task lock (R5).
+		noFile = wk.setPrivateTitle(user.Name, mk.space.Name, mk.space.Title, func(f *settingsfile.File) bool { return strings.TrimSpace(f.Text()) == "" })
+	}
 	stop := noFile
 	if noFile == nil {
 		user.Under = wk.LatestSettings() // its private space among user's owners (R3)
@@ -2016,11 +2082,14 @@ func (wk *Wiki) moveIntoPrivate(user Asker, mk makePrivate) error {
 // makePrivateTasks: what the task folder of the space sp holds, for Make
 // private to carry into user's private space of its name, as
 // carriedTasksLocked reads it, under the task lock. That private space's
-// folder, whose file isn't there (makePrivateRefused), must hold nothing
-// (ownerHolds): a removed private space's lists and tasks stay there,
-// which a list's move would fail on or merge with after the pages moved;
-// what can't be read there refuses it too, naming it.
-func (wk *Wiki) makePrivateTasks(user Asker, sp Space) (carriedTasks, error) {
+// task folder is read strictly too (ownerHolds), what can't be read
+// refusing it, naming it. Where its file isn't there (not there), it must
+// hold nothing: a removed private space's lists and tasks stay there,
+// which a list's move would fail on or merge with after the pages moved.
+// Where it is (there: Make private again), its lists are its own, those
+// moved already too, and a list of a name sp has too refuses it: a list's
+// move never merges two.
+func (wk *Wiki) makePrivateTasks(user Asker, sp Space, there bool) (carriedTasks, error) {
 	to := taskmodel.PrivateSpaceOwner(user.Name, sp.Name)
 	wk.TaskFiles.Lock()
 	defer wk.TaskFiles.Unlock()
@@ -2031,12 +2100,15 @@ func (wk *Wiki) makePrivateTasks(user Asker, sp Space) (carriedTasks, error) {
 		return carriedTasks{}, RefuseAs(RefusedConflict, msgSpaceTasksUnreadable, sp.Title, string(unread))
 	case err != nil:
 		return carriedTasks{}, err
-	case held.any():
+	case !there && held.any():
 		return carriedTasks{}, RefuseAs(RefusedExists, msgMakePrivateListsKept, sp.Name, sp.Name)
 	}
 	refuse := func(l string, named bool) error {
-		if !named {
+		switch {
+		case !named:
 			return RefuseAs(RefusedConflict, msgMakePrivateListFolder, sp.Title, l)
+		case slices.Contains(held.lists, l):
+			return RefuseAs(RefusedExists, msgMakePrivateListOnBoth, wk.PrivateSpaceTitle(user, sp.Name), listMark+l, sp.Title)
 		}
 		return nil
 	}
@@ -2100,7 +2172,7 @@ func (wk *Wiki) endMadePrivate(user Asker, mk makePrivate, path string, stop err
 	}
 	switch {
 	case err != nil && !WrittenAnyway(err) && noFile:
-		return writeFailed(msgMakePrivateNotEnded.With(mk.to, mk.space.Name).String(), err)
+		return writeFailed(msgMakePrivateNotEnded.With(mk.to).String(), err)
 	case err != nil && !WrittenAnyway(err):
 		return writeFailed(msgMakePrivateEmptyNotEnded.With(mk.to, mk.space.Title).String(), err)
 	case noFile:

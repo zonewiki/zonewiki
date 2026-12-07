@@ -150,8 +150,7 @@ const (
 	msgMakePrivateNotAlone    message = "%s can be made private only while you alone are in it, named in its member list as its owner: not through a group, everyone or admins."
 	msgMakePrivateFolderThere message = "There is a folder %s in your Private already: rename or move it first."
 	msgMakePrivateAsk         message = "Make %s private? Its %s move to %s, where you alone see them, as now. The space is removed for good, never to be restored: its history stays with you alone, and its name stays taken."
-	msgMakePrivateStopped     message = "There is a folder %s in your Private already. If it holds this space's pages from a Make private that stopped, remove the space on Spaces, then make the space %s under Make a space with Only me; otherwise rename or move the folder first."
-	msgMakePrivateNotEnded    message = "Its pages are in %s, a folder of Private, but the space isn't removed: remove it on Spaces, then make the space %s under Make a space with Only me"
+	msgMakePrivateNotEnded    message = "Its pages are in %s, a folder of Private, but the space isn't removed: Make private again finishes it."
 	msgMakePrivateNoFile      message = "Its pages are in %s and the space is removed, but the private space isn't made: make it with Only me and the name %s"
 	// Its task lists (makePrivateTasks, endMadePrivate): the question (%s)
 	// with the lists that go along; a list folder its registry doesn't
@@ -162,7 +161,17 @@ const (
 	msgMakePrivateListsGo         message = "%s Its task lists %s go along: %s, each with its comments and history. No one is assigned to them or follows them there."
 	msgMakePrivateListFolder      message = "Nothing was made private: %s has a list folder %s that no list of it names. Move or delete the folder first."
 	msgMakePrivateListsKept       message = "Nothing was made private: your Private still has the task lists of a private space %s you removed, kept in its folder. Make the space %s again under Make a space with Only me to bring them back, delete its lists with their tasks moved to another list, move its Inbox's tasks to one too, and remove it again."
-	msgMakePrivateListsLeft       message = "Its pages are in %s, but %s still holds %s, yours alone as before, so it isn't removed."
-	msgMakePrivateTasksUnreadable message = "Its pages are in %s, but %s can't be read, so what %s still holds isn't known, and it isn't removed. Fix it or bring it back from its history."
-	msgMakePrivateEmptyNotEnded   message = "Its pages and task lists are in your private space %s, but the space %s isn't removed: remove it on Spaces, where nothing is left in it."
+	msgMakePrivateListsLeft       message = "Its pages are in %s, but %s still holds %s, yours alone as before, so it isn't removed: Make private again finishes it."
+	msgMakePrivateTasksUnreadable message = "Its pages are in %s, but %s can't be read, so what %s still holds isn't known, and it isn't removed. Fix it or bring it back from its history, and Make private again finishes it."
+	msgMakePrivateEmptyNotEnded   message = "Its pages and task lists are in your private space %s, but the space %s isn't removed: Make private again finishes it."
+	// Make private again (makePrivateThere): the question where the space
+	// holds no pages and its folder (with no file: it becomes the private
+	// space) or the private space of its name is in Private already, with
+	// the lists that go into it and the end; a list of one name on both
+	// sides.
+	msgMakePrivateAgainFolder message = "Make %s private? It holds no pages, and %s is in your Private already, where you alone see it: it becomes your private space %s."
+	msgMakePrivateAgainSpace  message = "Make %s private? It holds no pages, and your private space %s is in your Private already, where you alone see it."
+	msgMakePrivateAgainLists  message = "%s Its task lists %s go into it: %s, each with its comments and history. No one is assigned to them or follows them there."
+	msgMakePrivateAgainEnd    message = "%s The space is removed for good, never to be restored: its history stays with you alone, and its name stays taken."
+	msgMakePrivateListOnBoth  message = "Nothing more was made private: your private space %s has a list %s, and so has %s. Rename one of them, and Make private again finishes it."
 )

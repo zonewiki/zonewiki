@@ -316,30 +316,30 @@ func TestMakePrivateAndAMemberAddedTogetherEndConsistent(t *testing.T) {
 }
 
 // Stopped between the move and the end (the pages in alice's Private, the
-// space there and empty), Make private again is refused in words that
-// name the two steps that finish it, which do: remove the space, then
-// Only me of its name.
-func TestMakePrivateStoppedAfterTheMoveSaysHowToFinish(t *testing.T) {
+// space there and empty, no private space's file), Make private again
+// asks, saying the pages are there already, and finishes it: the private
+// space made with the space's title, the space ended.
+func TestMakePrivateStoppedAfterTheMoveIsFinishedByMakePrivateAgain(t *testing.T) {
 	wk := makePrivateWiki(t)
 	alice := AsUser("alice")
 	wk.PagesMu.Lock()
-	defer wk.PagesMu.Unlock()
 	mk, err := wk.planMakePrivate(alice, "shed")
 	if err == nil {
 		_, _, _, err = wk.moveFolderPages(alice, mk.from, mk.to, "", mk.paths)
 	}
+	wk.PagesMu.Unlock()
 	if _, linksOnly := err.(*linksLeft); err != nil && !linksOnly {
 		t.Fatal(err)
 	}
-	err = wk.MakePrivateOp(alice, "shed", "")
-	if err == nil || !strings.Contains(err.Error(), "remove the space on Spaces, then make the space shed under Make a space with Only me") {
+	var ask *AskError
+	if err := wk.MakePrivateOp(alice, "shed", ""); !errors.As(err, &ask) || !strings.Contains(ask.Text(), "spaces/~/alice/shed is in your Private already") {
 		t.Fatalf("said: %v", err)
 	}
-	if _, err := wk.EndSpaceOp(alice, "shed", "", "", "", wk.EndSpaceYes(alice, "shed", "", "", ""), false); err != nil {
+	if err := makePrivateNow(t, wk, alice, "shed"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := wk.MakePrivateSpaceOp(alice, "shed", "The shed"); err != nil || wk.PlaceOf("spaces/~/alice/shed/beds").Space != "shed" {
-		t.Errorf("Only me after: %v", err)
+	if sp, _ := wk.Space("shed"); !sp.EndedPrivate || wk.PrivateSpaceTitle(alice, "shed") != "The shed" || wk.PlaceOf("spaces/~/alice/shed/beds").Space != "shed" {
+		t.Errorf("not finished: %+v %q", sp, wk.PrivateSpaceTitle(alice, "shed"))
 	}
 }
 
