@@ -23,6 +23,8 @@ package wiki
 
 import (
 	"bufio"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -254,6 +256,7 @@ type spaceBook struct {
 	// name (.zone/spaces/~<user>/<name>, privateSpace), one that can't be
 	// read among them, kept to see it change.
 	private map[string]map[string]*keptSpace
+	stamp   string // key's answer, made with the book (stampOf)
 }
 
 // keptSpace: a space's file as read, the file as it was then (to see it
@@ -290,7 +293,7 @@ func loadSpaceBook(dir string, old *spaceBook) *spaceBook {
 			was = old.main
 		}
 		k := was
-		if was == nil || !os.SameFile(was.stat, st) || !was.stat.ModTime().Equal(st.ModTime()) || was.stat.Size() != st.Size() {
+		if was == nil || fileChanged(was.stat, st) {
 			same = false
 			sp := readSpace(filepath.Join(dir, name), name)
 			logUnread(sp)
@@ -307,6 +310,7 @@ func loadSpaceBook(dir string, old *spaceBook) *spaceBook {
 		return old
 	}
 	b.index()
+	b.stamp = b.stampOf()
 	return b
 }
 
@@ -337,7 +341,7 @@ func (b *spaceBook) loadPrivate(dir string, entries []os.DirEntry, old *spaceBoo
 				continue
 			}
 			k := old.privateKept(user, name)
-			if k == nil || !os.SameFile(k.stat, st) || !k.stat.ModTime().Equal(st.ModTime()) || k.stat.Size() != st.Size() {
+			if k == nil || fileChanged(k.stat, st) {
 				same = false
 				k = &keptSpace{Space: readPrivateSpace(filepath.Join(dir, e.Name(), name), user, name), stat: st}
 			}
@@ -346,6 +350,13 @@ func (b *spaceBook) loadPrivate(dir string, entries []os.DirEntry, old *spaceBoo
 		b.private[user] = kept
 	}
 	return same && b.privateCount() == old.privateCount()
+}
+
+// fileChanged: the file st says isn't the one was said as it was read:
+// another file, another time, size or mode (chmod makes one that can't
+// be read, and back, without touching its time).
+func fileChanged(was, st os.FileInfo) bool {
+	return !os.SameFile(was, st) || !was.ModTime().Equal(st.ModTime()) || was.Size() != st.Size() || was.Mode() != st.Mode()
 }
 
 // privateSpaceName: name can be a private space's, its folder's in its
@@ -497,25 +508,33 @@ func (b *spaceBook) spacesNaming(name string, groups []string, user, admin bool)
 	return slices.Compact(out)
 }
 
-// key: the spaces' files as b read them (each name, time and size), to
-// tell another book from this one in a cache key; "" for none.
+// key: the spaces' files as b read them, to tell another book from this
+// one in a cache key (b.stamp, made with b: a call costs nothing however
+// many files there are); "" for none.
 func (b *spaceBook) key() string {
 	if b == nil {
 		return ""
 	}
-	var out strings.Builder
+	return b.stamp
+}
+
+// stampOf: a hash of the spaces' files as b read them, each its name,
+// time, size and mode and what was read of it, so that a file's change
+// that makes b another book makes another stamp.
+func (b *spaceBook) stampOf() string {
+	h := sha256.New()
 	for _, k := range append([]*keptSpace{b.main}, b.byName()...) {
-		if k != nil && k.stat != nil {
-			fmt.Fprintf(&out, "%s %d %d,", k.Name, k.stat.ModTime().UnixNano(), k.stat.Size())
+		if k != nil {
+			fmt.Fprintf(h, "%s %d %d %d %+v\x00", k.Name, k.stat.ModTime().UnixNano(), k.stat.Size(), k.stat.Mode(), k.Space)
 		}
 	}
 	for _, user := range SortedKeys(b.private) {
-		for _, name := range SortedKeys(b.private[user]) {
+		for _, name := range SortedKeys(b.private[user]) { // a private space's file is read for its title alone
 			k := b.private[user][name]
-			fmt.Fprintf(&out, "~%s/%s %d %d,", user, name, k.stat.ModTime().UnixNano(), k.stat.Size())
+			fmt.Fprintf(h, "%s%s/%s %d %d %d %q %q\x00", userMark, user, name, k.stat.ModTime().UnixNano(), k.stat.Size(), k.stat.Mode(), k.Title, k.Broken)
 		}
 	}
-	return out.String()
+	return hex.EncodeToString(h.Sum(nil))
 }
 
 // byName: the made spaces' files b keeps, A–Z by the name.

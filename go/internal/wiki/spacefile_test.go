@@ -596,3 +596,69 @@ func TestASpacesTitleTurnsNoText(t *testing.T) {
 		t.Errorf("the file: %q", text)
 	}
 }
+
+// A book's key changes with every kind of change to the spaces' files, a
+// made space's and a private one's, and comes back to an earlier book's
+// only where the files are again as they were; a look with nothing
+// changed keeps it.
+func TestTheSpaceBooksKeyChangesWithEveryFile(t *testing.T) {
+	wk := spacesWiki(t)
+	seen := map[string]string{}
+	step := func(what string, change func()) {
+		t.Helper()
+		change()
+		k := wk.Settings().spaces.key()
+		if was, ok := seen[k]; ok {
+			t.Errorf("after %s the key is that after %s", what, was)
+		}
+		seen[k] = what
+	}
+	path := wk.StatePath(spaceFilesDir, "~alice", "journal")
+	step("the start", func() {})
+	step("a made space's file", func() { writeSpace(t, wk, "recipes", "members = alice\n") })
+	step("its members", func() { writeSpace(t, wk, "recipes", "members = alice, bob\n") })
+	step("its title", func() { writeSpace(t, wk, "recipes", "title = Recipes\nmembers = alice, bob\n") })
+	titled := wk.Settings().spaces.key()
+	step("a private space's file", func() { writeSpace(t, wk, "~alice/journal", "title = Journal\n") })
+	step("the private one's title", func() { writeSpace(t, wk, "~alice/journal", "title = My journal\n") })
+	step("its mode", func() {
+		st, _ := os.Stat(path)
+		if err := os.Chmod(path, 0); err != nil {
+			t.Fatal(err)
+		}
+		_ = os.Chtimes(path, st.ModTime(), st.ModTime())
+		wk.takeSpacesNow()
+	})
+	gone := wk.Settings().spaces.key()
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	wk.takeSpacesNow()
+	if k := wk.Settings().spaces.key(); k == gone || k != titled {
+		t.Errorf("without the private space's file the key is %q, not that before it", k)
+	}
+	before := wk.Settings().spaces.key()
+	wk.takeSpacesNow()
+	if after := wk.Settings().spaces.key(); after != before {
+		t.Errorf("a look with nothing changed changed the key: %q, %q", before, after)
+	}
+}
+
+// A book's key costs as much with a thousand private spaces' files as with
+// none: it is made once, with the book.
+func TestTheSpaceBooksKeyCostsAlikeForAnyNumber(t *testing.T) {
+	dir := t.TempDir()
+	for i := range 200 {
+		p := filepath.Join(dir, fmt.Sprintf("~u%d", i), "journal")
+		if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte("title = Journal\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	b := loadSpaceBook(dir, nil)
+	if n := testing.AllocsPerRun(10, func() { _ = b.key() }); n != 0 {
+		t.Errorf("a key costs %v allocations", n)
+	}
+}
