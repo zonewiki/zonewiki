@@ -847,3 +847,59 @@ class TestPrivateSpacesMove:
         r = zonewiki("import", rebuilt(archive, lambda wiki: (wiki / ".zone" / "config").unlink()), data=dest)
         assert r.returncode == 0, r.stderr
         assert not (dest / ".zone" / "spaces" / "~alice").exists()
+
+    def test_a_private_spaces_lists_move_and_a_removed_ones_stay_closed(self, journals, out, monkeypatch, tmp_path_factory):
+        """alice's journal's list todo, with an open task (comments and
+        history), a closed one and one in a month's archive, is hers again
+        after the import, with the same ids, comments and history; bob
+        doesn't see it. The lists of a space she removed (its folder's
+        _tasks/ with no space file) stay closed: no one sees them, and
+        their files come as they were (docs/spec/users.md, A private space
+        removed)."""
+        from datetime import date
+        today = date.today().isoformat()
+
+        def task(id, title, closed_at=None):
+            return {"id": id, "title": title, "list": "todo", "created_at": "2025-01-01T10:00:00",
+                    "closed_at": closed_at, "history": [{"at": "2025-01-02T09:00", "event": "described", "by": "alice"}],
+                    "comments": [{"id": "c0ffee00-0000-4000-8000-000000000001", "at": "2025-01-02T10:00",
+                                  "by": "alice", "text": f"About {title}"}]}
+
+        ids = {"open": "a1000000-0000-4000-8000-000000000001", "closed": "a1000000-0000-4000-8000-000000000002",
+               "archived": "a1000000-0000-4000-8000-000000000003", "removed": "a1000000-0000-4000-8000-000000000004"}
+        files = {
+            "journal/_tasks/lists/todo/tasks.json": [task(ids["open"], "Open one")],
+            "journal/_tasks/lists/todo/closed.json": [task(ids["closed"], "Closed one", today + "T08:00:00")],
+            "journal/_tasks/lists/todo/closed-2025-01.json": [task(ids["archived"], "Archived one", "2025-01-03T08:00:00")],
+            "old/_tasks/lists/todo/tasks.json": [task(ids["removed"], "Removed one")],
+        }
+        for space in ("journal", "old"):
+            (journals / layout.own("alice", space, "_tasks/lists/todo")).mkdir(parents=True)
+            (journals / layout.own("alice", space, "_tasks/lists.json")).write_text('{\n  "lists": [\n    {"name": "todo"}\n  ]\n}\n')
+        for path, tasks in files.items():
+            (journals / layout.own("alice", path)).write_text(json.dumps(tasks, indent=2) + "\n")
+        commit(journals, "Her journal's and her old space's lists")
+        kept = {p: (journals / layout.own("alice", p)).read_bytes() for p in files}
+
+        dest = out / "wiki"
+        r = zonewiki("import", export(journals, out), data=dest)
+        assert r.returncode == 0, r.stderr
+        assert {p: (dest / layout.own("alice", p)).read_bytes() for p in files} == kept
+        assert git(dest, "log", "--format=%H", "--", layout.own("alice")) == git(journals, "log", "--format=%H", "--", layout.own("alice"))
+        with served(dest, monkeypatch, tmp_path_factory) as c:
+            assert login(c, "alice").status_code == 302
+            got = {t["id"]: t for t in c.get("/api/tasks/export", headers=HOST).get_json()["tasks"]}
+            for kind in ("open", "closed", "archived"):
+                t = got[ids[kind]]
+                assert t["list"] == "private/journal/todo" and t["private"] is True, t
+                assert [m["text"] for m in t["comments"]] == [f"About {t['title']}"]
+                assert "described" in [e["event"] for e in t["history"]]
+            assert ids["removed"] not in got
+            assert ids["removed"] not in c.get("/api/tasks", query_string={"list": "private/old/todo"}, headers=HOST).data.decode()
+            assert login(c, "bob").status_code == 302
+            seen = c.get("/api/tasks/export", headers=HOST).data.decode()
+            assert not any(id in seen for id in ids.values())
+        # The start fills in the hand-written open lists' fields, and writes
+        # nothing into the closed ones.
+        removed = "old/_tasks/lists/todo/tasks.json"
+        assert (dest / layout.own("alice", removed)).read_bytes() == kept[removed]

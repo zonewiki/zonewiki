@@ -1902,7 +1902,8 @@ func (wk *Wiki) taskUndoLocked(user Asker, plan []*taskUndo) (*taskUndoWrite, er
 // (CanWriteList), or into its user's own Inbox; a shared task never into
 // a private place, and never into another space: a move between spaces
 // is asked first (applyList), which an undo can't, so it is made as a
-// move.
+// move. Between one user's own lists (personal and private spaces') it
+// goes back: they see it alone either way.
 func (wk *Wiki) mayUndoTask(user Asker, u *taskUndo, cur *Task, lists map[string]ListInfo) error {
 	if u.to == nil {
 		if !wk.mayDeleteTask(user, cur) {
@@ -1936,8 +1937,21 @@ func (wk *Wiki) mayUndoTask(user Asker, u *taskUndo, cur *Task, lists map[string
 	switch fromPrivate, toPrivate := cur.Owner.Personal(), to.Owner.Personal(); {
 	case toPrivate && !fromPrivate:
 		return Refuse(msgUndoTaskUnshare, u.title())
-	case wk.Settings().Users != nil && wk.OwnerPlace(cur.Owner) != wk.OwnerPlace(to.Owner):
+	case wk.undoCrossesSpaces(cur.Owner, to.Owner):
 		return Refuse(msgUndoTaskOtherSpace, u.title())
 	}
 	return nil
+}
+
+// undoCrossesSpaces: an undo would take a task from the owner from to the
+// owner to in another space, with users. Between one user's own lists
+// (their personal space's and Inbox, their private spaces'), seen by them
+// alone either way, it doesn't.
+func (wk *Wiki) undoCrossesSpaces(from, to Owner) bool {
+	fromUser, _ := from.User()
+	toUser, _ := to.User()
+	if from.Private() && to.Private() && fromUser == toUser {
+		return false
+	}
+	return wk.Settings().Users != nil && wk.OwnerPlace(from) != wk.OwnerPlace(to)
 }

@@ -23,5 +23,11 @@
    "want": ["main", "dev-new", "dev"]},
   {"name": "without spaces every task is the main space's", "spaces": [],
    "tasks": [{"id": "b", "sort_order": 1}, {"id": "a", "sort_order": 0}],
-   "want": ["a", "b"]}
+   "want": ["a", "b"]},
+  {"name": "the asker's own and their private spaces' tasks in one order, the asker's own", "spaces": ["dev"],
+   "tasks": [{"id": "dev", "sort_order": -9, "space": "dev"}, {"id": "journal2", "sort_order": 2, "private": true, "list": "private/journal/todo"},
+             {"id": "own3", "sort_order": 3, "private": true, "list": "private/mine"}, {"id": "main", "sort_order": 5},
+             {"id": "diary-new", "private": true, "list": "private/diary/days", "created_at": "2026-03-01T10:00"},
+             {"id": "journal1", "sort_order": 1, "private": true, "list": "private/journal/todo"}, {"id": "inbox0", "sort_order": 0, "private": true}],
+   "want": ["main", "diary-new", "inbox0", "journal1", "journal2", "own3", "dev"]}
 ]

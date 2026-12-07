@@ -240,6 +240,7 @@ func TestOpenOrderCases(t *testing.T) {
 			CreatedAt string   `json:"created_at"`
 			Private   bool
 			Space     string
+			List      string // private/<space>/<name>: one of anna's private spaces'
 		}
 		Want []string
 	}
@@ -250,7 +251,10 @@ func TestOpenOrderCases(t *testing.T) {
 		var tasks []*wiki.Task
 		for _, x := range c.Tasks {
 			task := &wiki.Task{ID: x.ID, SortOrder: x.SortOrder, CreatedAt: x.CreatedAt, Owner: taskmodel.SharedOwner}
+			parts := strings.Split(x.List, "/")
 			switch {
+			case x.Private && len(parts) == 3:
+				task.Owner = taskmodel.PrivateSpaceOwner("anna", parts[1])
 			case x.Private:
 				task.Owner = taskmodel.UserOwner("anna")
 			case x.Space != "":

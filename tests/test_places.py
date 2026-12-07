@@ -29,7 +29,7 @@ import pytest
 
 from tests import said as say
 from tests import layout, settings, test_group_pages, test_main_space, test_privacy
-from tests.conftest import HOST, move_yes, notes_zip
+from tests.conftest import HOST, move_yes, notes_zip, put_yes
 from tests.test_config import until
 from tests.test_privacy import (COMMENT_ID, DIARY, DONE_ID, HER_TASKS, INBOX_ID, NOTE, OLD_ID, QUERY, SECRET, SNEAK,
                                 TASK_ID, git)
@@ -1500,6 +1500,77 @@ def test_remove_closes_a_private_spaces_lists_and_only_me_brings_them_back(clien
     assert until(lambda: all(seen().values())), seen()
     assert JOURNAL_LIST_TASK in client.get("/api/tasks", query_string={"list": "private/journal/todo"}, headers=HOST).data.decode()
     assert git(wiki, "log", "--format=%H %s", "--", f"{JOURNAL}/_tasks") == log
+
+
+def test_a_private_spaces_task_exports_with_its_address_and_imports_only_into_the_importers_space(client, journal_list):
+    """A task of alice's journal's list exports as private/journal/todo and
+    an import brings it back there; one naming a private space she hasn't,
+    a list her journal hasn't, or her journal once she removed it goes to
+    her Inbox, making no space and writing nothing into the removed one.
+    bob importing her file gets his Inbox, and his own journal's todo once
+    he has one, never hers (docs/spec/tasks.md, Export and import)."""
+    wiki = journal_list
+    exported = client.get("/api/tasks/export", query_string={"list": "private/journal/todo"}, headers=HOST).get_json()
+    assert [(t["id"], t["list"], t["private"]) for t in exported["tasks"]] == [(JOURNAL_LIST_TASK, "private/journal/todo", True)]
+    assert client.delete(f"/api/tasks/{JOURNAL_LIST_TASK}", headers=HOST).status_code == 204
+
+    def imported(id, list):
+        task = {**exported["tasks"][0], "id": id, "list": list}
+        resp = client.post("/api/tasks/import", json={"file": {**exported, "tasks": [task]}}, headers=HOST)
+        assert resp.status_code == 200 and resp.get_json()["added"] == 1, resp.data
+        (got,) = [t for t in client.get("/api/tasks", headers=HOST).get_json() if t["id"] == id]
+        return got.get("list") or "", got["private"]
+
+    def an_id(n):
+        return f"a11ce000-0000-4000-8000-00000000070{n}"
+
+    spaces = sorted(p.name for p in (wiki / ".zone/spaces/~alice").iterdir())
+    assert imported(JOURNAL_LIST_TASK, "private/journal/todo") == ("private/journal/todo", True)
+    assert JOURNAL_LIST_TASK in (wiki / JOURNAL / "_tasks/lists/todo/tasks.json").read_text()
+    assert imported(an_id(1), "private/nospace/todo") == ("", True)
+    assert imported(an_id(2), "private/journal/gone") == ("", True)
+    assert sorted(p.name for p in (wiki / ".zone/spaces/~alice").iterdir()) == spaces
+    assert not (wiki / "spaces/~/alice/nospace").exists() and journal_lists(wiki) == ["todo"]
+
+    hers = (wiki / JOURNAL / "_tasks/lists/todo/tasks.json").read_bytes()
+    sign_in(client, PRIVATE_SPACE_PLACE, "bob")
+    assert imported(an_id(3), "private/journal/todo") == ("", True)
+    client.post("/spaces", data={"for": "me", "name": "journal"}, headers=HOST)
+    assert client.post("/api/tasks/lists", json={"name": "todo", "for": "private:journal"}, headers=HOST).status_code == 201
+    assert imported(an_id(4), "private/journal/todo") == ("private/journal/todo", True)
+    assert an_id(4) in (wiki / "spaces/~/bob/journal/_tasks/lists/todo/tasks.json").read_text()
+    assert (wiki / JOURNAL / "_tasks/lists/todo/tasks.json").read_bytes() == hers
+
+    sign_in(client, PRIVATE_SPACE_PLACE, "alice")
+    asked = client.post("/spaces/private/journal/remove", headers=HOST)
+    yes = re.search(r'name="confirmed" value="([^"]+)"', asked.data.decode()).group(1)
+    assert client.post("/spaces/private/journal/remove", data={"confirmed": yes}, headers=HOST).status_code == 303
+    closed = {f: f.read_bytes() for f in (wiki / JOURNAL / "_tasks").rglob("*") if f.is_file()}
+    assert imported(an_id(5), "private/journal/todo") == ("", True)
+    assert {f: f.read_bytes() for f in (wiki / JOURNAL / "_tasks").rglob("*") if f.is_file()} == closed
+    assert not (wiki / ".zone/spaces/~alice/journal").exists()
+
+
+def test_a_move_between_her_own_list_and_her_journals_is_undone(client, journal_list):
+    """alice moves a task from her own list mine into her journal's todo,
+    and her journal's task into mine: both are hers and seen by her alone,
+    so each move is undone, putting the task back where it was (an undo
+    is refused only for a move between places that see apart)."""
+    wiki = journal_list
+    made = client.post("/api/tasks/lists", json={"name": "mine", "for": "private"}, headers=HOST)
+    assert made.status_code == 201 and made.get_json()["ref"] == "private/mine", made.data
+    mine = client.post("/api/tasks", json={"title": "Her own errand", "list": "private/mine"}, headers=HOST).get_json()["id"]
+    for id, there, back in ((mine, "private/journal/todo", "private/mine"), (JOURNAL_LIST_TASK, "private/mine", "private/journal/todo")):
+        moved = put_yes(client, id, {"list": there})   # asked first, as a move to another space is
+        assert moved.status_code == 200 and moved.get_json()["list"] == there, moved.data
+        sha = git(wiki, "rev-parse", "HEAD")
+        resp = client.post("/changes/undo", data={"sha": sha}, headers=HOST)
+        assert resp.status_code == 303 and "undone=" in resp.headers["Location"], \
+            client.get(resp.headers["Location"], headers=HOST).get_data(as_text=True)
+        (got,) = [t for t in client.get("/api/tasks", headers=HOST).get_json() if t["id"] == id]
+        assert got["list"] == back, got
+    assert JOURNAL_LIST_TASK in (wiki / JOURNAL / "_tasks/lists/todo/tasks.json").read_text()
+    assert mine not in (wiki / JOURNAL / "_tasks/lists/todo/tasks.json").read_text()
 
 
 @pytest.mark.parametrize("who", ["bob", "carol"])
