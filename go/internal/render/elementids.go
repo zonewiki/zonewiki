@@ -46,7 +46,7 @@ page-rename-cancel page-rename-dialog page-rename-input pick-menu
 present-btn promote-copied promote-folder promote-folders
 promote-keep-date promote-link-from promote-name promote-slug rename-bar
 rename-cancel rename-input rename-toggle same-name-banner same-name-new
-save-dot search-modal search-mode section-end-char section-file-hash
+save-dot save-failed search-modal search-mode section-end-char section-file-hash
 section-heading section-idx section-start-char shared-new-banner
 shared-new-keep shared-new-there shortcuts-modal shortcuts-title
 tell-groups tell-people tell-people-field tag-rename-btn tag-rename-cancel tag-rename-dialog tag-rename-input
