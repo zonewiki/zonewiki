@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 )
 
 // sharedJournal: alice's private space journal, Journal, holding day and
@@ -227,10 +228,12 @@ func TestSharePrivateMovesThePagesInTheRequestThatWritesTheFile(t *testing.T) {
 // linkedJournal: alice's private space journal (day, other) linked to and
 // from her personal page, a page of the main space and one of the made
 // space team (alice, bob), and from a task of hers; journal not made
-// private yet.
+// private yet. Its clock stands at one time, so two of them, written
+// moments apart, stamp their task alike.
 func linkedJournal(t *testing.T) *Wiki {
 	t.Helper()
 	wk := spacesWiki(t)
+	clock(t, wk, time.Date(2026, 5, 1, 12, 0, 0, 0, time.Local))
 	writeSpace(t, wk, "team", "members = alice:owns, bob\n")
 	writeSpace(t, wk, "ro", "members = bob:owns, alice:reads\n")
 	for p, text := range map[string]string{
