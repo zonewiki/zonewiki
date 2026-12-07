@@ -95,6 +95,22 @@ def test_title_and_remove_are_hers_alone_and_remove_keeps_the_pages(client, wiki
     assert done.status_code == 303 and not (wiki / ".zone/spaces/~alice/journal").exists()
     assert (wiki / "spaces/~/alice/journal/day.md").exists()
     assert "Wrote it down." in body(client.get("/page/spaces/~/alice/journal/day", headers=HOST))
+    for action, data in (("remove", {"confirmed": yes}), ("title", {"title": "Again"})):
+        gone = client.post(f"/spaces/private/journal/{action}", data=data, headers=HOST)
+        none = client.post(f"/spaces/private/notebook/{action}", data=data, headers=HOST)
+        assert (gone.status_code, body(gone)) == (none.status_code, body(none)) and gone.status_code == 404
+    assert not (wiki / ".zone/spaces/~alice/journal").exists()
+
+
+def test_a_folder_spelled_in_another_case_gets_its_home_and_no_second_folder(client, wiki):
+    (wiki / "spaces/~/alice/Journal").mkdir(parents=True)
+    (wiki / "spaces/~/alice/Journal/day.md").write_text("# Day\n")
+    sign_in(client, "alice")
+    make(client, "journal", TITLE)
+    until(lambda: TITLE in body(client.get("/spaces", headers=HOST)))
+    resp = client.get("/private/journal", headers=HOST)
+    assert resp.status_code == 302 and resp.headers["Location"] == "/page/spaces/~/alice/Journal/index"
+    assert (wiki / "spaces/~/alice/Journal/index.md").exists() and not (wiki / "spaces/~/alice/journal").exists()
 
 
 def test_a_viewer_and_sharing_mode_make_none(client, wiki):
