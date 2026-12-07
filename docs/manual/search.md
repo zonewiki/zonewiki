@@ -13,7 +13,16 @@ On a phone, tap **Search** in the tab bar.
 ## Jump to a page
 
 With nothing typed, the dialog lists your pages, most recently edited first.
-So `Ctrl+P`, `↓`, `Enter` takes you back to the page you were just working on.
+
+### Recently visited
+
+Above your pages, under **Recently visited**, are the pages you opened last in this browser tab, the latest first, without the one you're on (a folder's list or a view of tasks among them).
+The first is highlighted, so `Ctrl+P`, `Enter` takes you back to where you just were.
+Home, **Tasks**, **Notes** and your private home aren't listed there: the [module switcher](navigation.md#the-module-switcher) has them.
+They're yours alone: who signs in next in the same tab doesn't see them.
+Typing anything hides them; they don't show with **Unlinked only** either.
+
+### Sort and filter the list
 
 Above the list:
 

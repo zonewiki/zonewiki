@@ -1,5 +1,6 @@
 import { closeOnBackdropClick, hashTarget, he, localizeDates } from './util.js';
 import { sharingOn } from './actions.js';
+import { readTrail } from './chrome.js';
 import { revealElement } from './fold.js';
 import { renderFigures } from './figures.js';
 import { acceptsWhere, queryWhere, queryWords, withFilter } from './mdtext.js';
@@ -60,10 +61,31 @@ async function loadModalPages() {
 
 function renderModalList(pages) {
   modalPageList.innerHTML = pages.map(p =>
-    `<li class="page-list-item${p.special ? ' page-list-special' : ''}" data-title="${he(p.title.toLowerCase())}" data-slug="${he(p.slug)}" data-links="${p.links}" data-mtime="${p.mtime}">` +
+    `<li class="page-list-item${p.special ? ' page-list-special' : ''}${p.visited ? ' page-list-visited' : ''}" data-title="${he(p.title.toLowerCase())}" data-slug="${he(p.slug)}" data-links="${p.links}" data-mtime="${p.mtime}">` +
     `<a href="${he(p.href || `/page/${p.slug}`)}">${he(p.title)}</a>` +
     `<span class="page-item-right">${p.private ? '<span class="lock" title="Private: only you see this page">🔒</span>' : ''}${p.group ? `<span class="lock" title="${he(p.space)}: its members see this page">👥</span>` : ''}<span class="page-slug"><bdi>${he(p.slug)}</bdi></span></span></li>`
   ).join('');
+}
+
+// visitedPages: the views visited in this tab (the trail js/chrome.js keeps,
+// its user's alone), the latest first, as entries of the list, each with
+// the title and address it had at the visit. Not the view on screen, nor
+// the modules' own pages, which the module switcher has: home, Notes,
+// /tasks and where the Tasks link goes, and your private home.
+function visitedPages() {
+  const here = document.querySelector('.breadcrumb[data-slug]')?.dataset.slug;
+  const tasksHref = document.querySelector('.module-link[data-module="tasks"]')?.getAttribute('href');
+  return readTrail().reverse()
+    .filter(p => p.slug !== here && !['index', '/notes', '/tasks', tasksHref].includes(p.slug)
+      && !/^spaces\/~\/[^/]+\/index$/.test(p.slug) && (p.url || '').split('?')[0] !== tasksHref)
+    .map(p => ({ title: String(p.title || p.slug), slug: String(p.slug), href: p.url || `/page/${p.slug}`, links: '', mtime: '', visited: true }));
+}
+
+function sectionLabel(text) {
+  const li = document.createElement('li');
+  li.className = 'section-label';
+  li.textContent = text;
+  return li;
 }
 
 function modalVisibleItems() {
@@ -356,8 +378,14 @@ function applyModalControls() {
         if (sort === 'links-desc') return b.links - a.links;
         return a.title.toLowerCase().localeCompare(b.title.toLowerCase());
       });
-    // Sharing mode: no list of recent pages before anything is typed.
-    renderModalList(sharingOn() ? [] : [...special, ...sorted.slice(0, 200)]);
+    // The pages visited come first, under every sort, not for "Unlinked
+    // only". Sharing mode lists nothing before anything is typed.
+    const visited = unlinked || sharingOn() ? [] : visitedPages();
+    renderModalList(sharingOn() ? [] : [...visited, ...special, ...sorted.slice(0, 200)]);
+    if (visited.length) {
+      modalPageList.children[visited.length]?.before(sectionLabel('Pages'));
+      modalPageList.prepend(sectionLabel('Recently visited'));
+    }
   }
 
   setModalActive(raw ? 0 : -1);

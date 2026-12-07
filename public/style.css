@@ -1245,6 +1245,9 @@ main > .sheet > h2 { font-family: var(--serif); font-size: 1.45rem; font-weight:
   border-bottom: 1px solid var(--border);
 }
 .page-list-item:last-child { border-bottom: none; }
+/* The search modal's groups with nothing typed: Recently visited, Pages. */
+.page-list .section-label { padding: .8rem 0 .2rem; }
+.page-list .section-label:first-child { padding-top: 0; }
 /* Built-in pages pinned above the pages (search modal, empty query): the
    last of them gets a stronger rule to set them apart. */
 .page-list-special:not(:has(+ .page-list-special)):not(:last-child) {
@@ -1517,6 +1520,7 @@ main > .sheet > h2 { font-family: var(--serif); font-size: 1.45rem; font-weight:
 /* Shared uppercase micro-label style (section labels across the UI) */
 .backlinks h3,
 .content-matches .section-label,
+.page-list .section-label,
 .modal-label,
 .pane-label {
   font-size: .7rem;

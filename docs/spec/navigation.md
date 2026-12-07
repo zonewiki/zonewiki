@@ -18,9 +18,17 @@ Page data is loaded lazily on first open from `GET /api/pages-list` (JSON: slug,
 Each list item shows the page title and slug — dates are not shown in the modal.
 The title keeps its width, up to 70% of the row (wrapping past that); the slug takes what is left and is cut at its start (`…-file-name-end`, `direction: rtl` around a `<bdi>`), so a long file name never squeezes the title to a few letters and the file name's end stays in sight.
 
+### Recently visited
+
+With nothing typed, the list starts with **Recently visited**: the views visited in the tab, the latest first (the navigation trail, Module switcher below), then the pages under **Pages** (`.section-label` rows in `#modal-page-list`, `visitedPages` in `js/search.js`).
+Each entry is the title and address it had at the visit, query included (a folder view, a tasks view: whatever the trail recorded), and nothing is fetched for it; the view on screen is left out, and so are the modules' own pages, which the module switcher has: home, Notes, `/tasks` and where the Tasks link goes, and your private home.
+It shows under every sort, not with **Unlinked only**, and not in sharing mode (Around the page); typing anything hides it, and the title filter takes over.
+A hidden page is never in it: its view has no trail stop.
+The trail is read with `readTrail()`, so it is its user's alone.
+
 ### Moving through results
 
-The first match is highlighted (with no title match, the first content match once it arrives).
+The first entry is highlighted (with no title match, the first content match once it arrives), so with nothing typed **Enter** opens the view visited last.
 **↑/↓** moves the highlight across both page results and content match cards; **Enter** opens the highlighted item.
 
 ### The filter
@@ -291,7 +299,7 @@ On phones and in the editor only the logo shows (the way home).
 The breadcrumb shows where the view is, as the server draws it, and no script adds to it: the place or the main space, the folders, the page.
 Where the row has no room for every name (a deep folder; a window narrower than the side columns' 1320px leaves two or three names next to the switcher and the top actions, a phone fewer), the folders in the middle leave it, the outermost first, and a plain "…" stands in their place, until each name left shows whole or at least 72px of it (A narrow breadcrumb in `js/chrome.js`, `.crumb-off`, `.crumb-more`); the first crumb, the nearest folder and the page stay, and a wider window shows the folders again.
 
-The navigation trail, the last six views visited in the tab (each view with a `data-slug` on its breadcrumb), is recorded by `js/chrome.js` but not shown in the breadcrumb; Delete goes back to the page before it.
+The navigation trail, the last six views visited in the tab (each view with a `data-slug` on its breadcrumb), is recorded by `js/chrome.js` and shown in the search modal, not in the breadcrumb (Recently visited, above); Delete goes back to the page before it.
 The trail is its user's: it is kept in `sessionStorage` with who visited (the body's `data-user`), and who signs in next in the same tab starts a trail of their own, never seeing the pages (nor their titles) of the one before, which may be in a space they aren't in.
 
 ### Top actions
@@ -599,7 +607,7 @@ No space is named around the page either (`shellSpaces`, `spacesLink`, `shareOff
 The page on screen still names its own space: the mark beside its title, its breadcrumb.
 What you open on purpose still names your spaces, and its data is in the page before you open it: `/spaces`, `/tasks`, the For field of a new page, an import and a new task list, a note's Append to page and Move to wiki, and what you search for.
 
-The search modal lists nothing until something is typed (no recent pages; nothing for ↑/↓ or the preview to reach), and the editor's `[[` page and task completion waits for two letters.
+The search modal lists nothing until something is typed (no recent pages, no Recently visited; nothing for ↑/↓ or the preview to reach), and the editor's `[[` page and task completion waits for two letters.
 
 ### Pages not for sharing
 

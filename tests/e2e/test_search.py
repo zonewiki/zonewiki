@@ -205,6 +205,37 @@ def test_empty_query_pins_deleted_pages_and_leaves_out_modules(page, wiki):
     expect(items.locator("a", has_text=re.compile(r"^(Tasks|Notes)$"))).to_have_count(0)
 
 
+def test_empty_query_lists_the_visited_pages_first(new_page, wiki):
+    # With nothing typed the views visited in the tab come first, the latest
+    # first, without the one on screen and the modules' own (the module
+    # switcher has them); each opens the address it was visited at.
+    seed(wiki)
+    page = new_page(viewport={"width": 1400, "height": 900})
+    for url in ("/page/gardening", "/notes", "/page/garage?hl=bikes", "/tasks", "/page/recipes"):
+        page.goto(url)
+    page.keyboard.press("Control+p")
+    labels = page.locator("#modal-page-list .section-label")
+    expect(labels).to_have_text(["Recently visited", "Pages"])
+    visited = page.locator("#modal-page-list .page-list-visited a")
+    expect(visited).to_have_text(["Garage", "Gardening"])
+    expect(visited.first).to_have_attribute("href", "/page/garage?hl=bikes")
+    preview = page.locator("#modal-preview .search-preview-title")
+    expect(preview).to_have_text("Garage")                   # the first is highlighted
+    page.keyboard.press("ArrowDown")
+    expect(preview).to_have_text("Gardening")
+    page.keyboard.press("ArrowUp")
+    expect(preview).to_have_text("Garage")
+    page.keyboard.press("Enter")
+    page.wait_for_url("**/page/garage?hl=bikes")
+    # Typing: the title filter alone.
+    page.keyboard.press("Control+p")
+    expect(labels.first).to_have_text("Recently visited")
+    page.locator("#modal-filter").fill("ga")
+    expect(page.locator("#modal-page-list .page-list-item").first).to_be_visible()
+    expect(labels).to_have_count(0)
+    expect(page.locator("#modal-page-list .page-list-visited")).to_have_count(0)
+
+
 def test_phone_reaches_quicknote_list_in_one_tap(new_page, wiki):
     phone = new_page(**TOUCH_PHONE)
     phone.goto("/page/index")

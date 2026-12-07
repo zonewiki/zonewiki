@@ -224,13 +224,17 @@ def test_sign_out_is_in_the_menu_on_desktop(alice):
 def test_the_trail_is_its_users_alone(alice, wiki):
     """The trail of visited pages is kept for the browser's tab: who signs
     in next in that tab doesn't get the pages the one before visited, not
-    even their titles (a private page's here). The breadcrumb doesn't show
-    the trail: what is kept is asked."""
+    even their titles (a private page's here): neither in what is kept nor
+    in the search dialog's Recently visited."""
     wiki.write(layout.own("alice", "diary"), "# Dear diary\n\nx\n")
     wiki.write("plans", "# Plans\n\nx\n")
+    wiki.write("ideas", "# Ideas\n\nx\n")
     alice.goto("/page/spaces/~/alice/diary")
     alice.goto("/page/plans")
     alice.wait_for_function("(sessionStorage.getItem('zoneHistory') || '').includes('Dear diary')")
+    alice.keyboard.press("Control+p")
+    expect(alice.locator("#modal-page-list .page-list-visited a")).to_have_text(["Dear diary"])
+    alice.keyboard.press("Escape")
     alice.locator(".top-user").click()
     alice.get_by_role("menuitem", name="Sign out").click()
     alice.wait_for_url("**/login**")
@@ -241,6 +245,9 @@ def test_the_trail_is_its_users_alone(alice, wiki):
     alice.goto("/page/plans")
     alice.wait_for_function("JSON.parse(sessionStorage.getItem('zoneHistory') || '{}').who === 'bob'")
     assert "diary" not in alice.evaluate("JSON.stringify(sessionStorage)").lower()
+    alice.goto("/page/ideas")
+    alice.keyboard.press("Control+p")
+    expect(alice.locator("#modal-page-list .page-list-visited a")).to_have_text(["Plans"])
 
 
 def test_without_users_the_menu_is_at_the_top_right(page, wiki):

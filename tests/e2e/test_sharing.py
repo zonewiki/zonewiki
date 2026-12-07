@@ -75,11 +75,13 @@ def test_the_user_menu_has_no_sharing_mode(new_page, wiki, monkeypatch):
 def test_sharing_mode_search_lists_nothing_until_typed(new_page, wiki):
     _wiki(wiki)
     page = new_page(viewport={"width": 1600, "height": 900})
+    page.goto("/page/rollout")
     page.goto("/page/release")
     sharing_on(page)
     page.keyboard.press("Control+p")
     expect(page.locator("#search-modal")).to_be_visible()
-    expect(page.locator("#modal-page-list .page-list-item")).to_have_count(0)
+    expect(page.locator("#modal-page-list .page-list-item")).to_have_count(0)   # nor the pages visited
+    expect(page.locator("#modal-page-list .section-label")).to_have_count(0)
     page.keyboard.press("ArrowDown")
     expect(page.locator("#modal-preview .search-preview-title")).to_have_count(0)
     page.locator("#modal-filter").fill("roll")                  # typed: found as usual
