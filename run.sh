@@ -123,7 +123,8 @@ export TZ="${TZ:-UTC}"
 # with ZONE_COPY_REPO=1 (CI) copied in: there the engine is the host's while
 # the checkout lives in the job container, so a mount would name a host path.
 # Copied, nothing the command writes comes back; --rm has the engine remove
-# the container when it ends, the trap removes one that never started.
+# the container and its anonymous volumes (the bench's -v /bench) when it
+# ends, the trap one that never started.
 # A cancelled CI job kills this script, not the container: the runner knows
 # only its job container, and the tests went on beside the next run, which
 # then took three times as long and failed where a test waits for the
@@ -145,12 +146,12 @@ in_image() {
       if [[ -n "$left" ]]; then
         say "Removing the containers an earlier run left behind (a cancelled run's tests go on)…"
         # shellcheck disable=SC2086
-        $ENGINE rm -f $left >/dev/null || true
+        $ENGINE rm -f -v $left >/dev/null || true
       fi
       opts+=(--label "zonewiki-ci-run=$repo$GITHUB_RUN_ID")
     fi
     c=$($ENGINE create --rm "${opts[@]}" -w /repo "$image" "$@")
-    trap "$ENGINE rm -f $c >/dev/null" EXIT
+    trap "$ENGINE rm -f -v $c >/dev/null" EXIT
     $ENGINE cp ./. "$c:/repo"
     $ENGINE start -a "$c"
   else
@@ -353,9 +354,13 @@ case "${1:-up}" in
     # several times slower). ZONE_BENCH_SLACK=3 allows three times the time
     # budgets (CI's runners are slower and noisier than a desk's machine).
     # Then a big vault imported (tests/bench_import.py: 5,000 notes).
+    # The wikis live in an anonymous volume (TMPDIR, removed with the
+    # container), not in the container's own filesystem, which podman mounts
+    # with fsync=volatile: there an fsync costs nothing, on a volume it is real,
+    # as on CI's runner and a server, so the budgets see what syncs cost.
     image=$(build_image zonewiki-tools -f Containerfile.tools)
     say "Measuring the tasks at a team's size in the tools image (tests/bench_tasks.py)…"
-    in_image "$image" ${ZONE_BENCH_SLACK:+-e ZONE_BENCH_SLACK="$ZONE_BENCH_SLACK"} ${ZONE_BENCH_SIZE:+-e ZONE_BENCH_SIZE="$ZONE_BENCH_SIZE"} -- sh -c \
+    in_image "$image" -v /bench -e TMPDIR=/bench ${ZONE_BENCH_SLACK:+-e ZONE_BENCH_SLACK="$ZONE_BENCH_SLACK"} ${ZONE_BENCH_SIZE:+-e ZONE_BENCH_SIZE="$ZONE_BENCH_SIZE"} -- sh -c \
       'python3 -m pytest -q -p no:cacheprovider -n 0 -s tests/bench_tasks.py "$@" || exit 1
        echo; echo "The same against a server built with the race detector (no budgets):"
        ZONE_TEST_RACE=1 python3 -m pytest -q -p no:cacheprovider -n 0 tests/bench_tasks.py "$@" || exit 1

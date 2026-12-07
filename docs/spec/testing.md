@@ -536,6 +536,7 @@ It is several times slower, so it is no part of a plain run: run it with the ben
 `ZONE_BENCH_SIZE=small|team` picks the wiki's size (team by default).
 It prints the table and fails where a number is over its budget (`BUDGETS`): run it before and after a change to how tasks are read, written or sent.
 The numbers are the server's alone, over HTTP on loopback; no browser draws anything.
+The wikis live in an anonymous volume (`TMPDIR`), not in the container's own filesystem, where podman makes an fsync free (`fsync=volatile`): there it costs what it costs on a disk, as on CI's runner, so a write that syncs more shows on a developer's machine too.
 
 **A budget guards a design, not a millisecond**: a time's budget is about twice what the tools image measures on a developer's machine (the measure is beside it in the file), so a busy machine passes, and a read that waits for a commit again or a write that reads the wiki again does not.
 `ZONE_BENCH_SLACK` multiplies the time budgets, for a slower machine: CI runs with 3.

@@ -656,8 +656,9 @@ def test_a_large_group(team, monkeypatch, client):
     took, resp = ms(member, "wordbig")
     got["a large group: a member's first after a start, nobody before (ms)"] = took
     assert any(r.get("slug", "").startswith("spaces/big/") for r in resp.get_json())
-    files = sum(f.stat().st_size for f in (root / ".zone/index/groups").rglob("*.idx")) / 1e6
-    got["a large group: its index files (MB)"] = files
+    idx = list((root / ".zone/index/spaces").rglob("*.idx"))
+    assert idx, "no index file under .zone/index/spaces: has the folder moved?"
+    got["a large group: its index files (MB)"] = sum(f.stat().st_size for f in idx) / 1e6
 
     print(f"\n\nA large group: {LARGE_GROUP} pages in a group's folder beside {SHARED_PAGES} shared ones\n")
     report(got)

@@ -206,7 +206,7 @@ def test_a_ci_run_removes_what_a_cancelled_run_left(sandbox):
     r = subprocess.run(["./run.sh", "leaks"], cwd=repo, env=env, capture_output=True, text=True)
     assert r.returncode == 0, r.stderr
     assert "an earlier run left behind" in r.stderr
-    assert _engine_calls(log, "rm") == ["rm -f old1 old2 long", "rm -f fake-container"]
+    assert _engine_calls(log, "rm") == ["rm -f -v old1 old2 long", "rm -f -v fake-container"]
     (create,) = _engine_calls(log, "create")
     assert "--label zonewiki-ci-run=me/zone#8 " in create
     # Nothing left: nothing removed, nothing said. Outside CI: no label, no look.
@@ -214,7 +214,7 @@ def test_a_ci_run_removes_what_a_cancelled_run_left(sandbox):
         log.unlink()
         r = subprocess.run(["./run.sh", "leaks"], cwd=repo, env={**env, **change}, capture_output=True, text=True)
         assert r.returncode == 0 and "left behind" not in r.stderr, r.stderr
-        assert _engine_calls(log, "rm") == ["rm -f fake-container"]
+        assert _engine_calls(log, "rm") == ["rm -f -v fake-container"]
         assert ("--label zonewiki-ci-run" in _engine_calls(log, "create")[0]) == labelled
         assert bool(_engine_calls(log, "ps")) == labelled
 
@@ -394,6 +394,7 @@ def test_bench_measures_then_runs_under_the_race_detector(sandbox):
     assert r.returncode == 0, r.stderr
     (run,) = [l for l in log.read_text().split("\nrun ") if "bench_tasks.py" in l]
     assert "-e ZONE_BENCH_SLACK=3" in run and run.count("tests/bench_tasks.py") == 2
+    assert "-v /bench -e TMPDIR=/bench " in run   # the wikis where an fsync is real
     assert "ZONE_TEST_RACE=1 python3 -m pytest" in run and "-n 0 -s tests/bench_tasks.py" in run
 
 
