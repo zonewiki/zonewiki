@@ -1328,6 +1328,19 @@ func (sv *Server) listMenuOf(rq *wiki.Req, q url.Values, v *tasksPageView, list 
 	v.Manage = sv.wk.CanManageList(rq.Who(), *list)
 	v.WritesList, v.ReadsAlone = sv.wk.CanWriteList(rq.Who(), *list), sv.listReadsWhy(rq.Who(), *list)
 	v.Members = sv.wk.ListMembers(*list)
+	sv.listPlaceDialogs(rq, q, v, list)
+	sv.listFollowAndPin(rq, v, list)
+	sv.listOpenCounts(rq, v, list)
+	v.LeftOut = list.LeftOut() && (list.Private() || !sv.wk.MineAssigns(rq.Who()))
+	sv.listDeleteChoices(rq, v, list)
+	if q.Has("delete_to") {
+		sv.listDeleteBack(rq, q, v, list)
+	}
+}
+
+// listPlaceDialogs: Who sees…, Rename… and Share… of a list's menu, back
+// from a refusal or a question as q says.
+func (sv *Server) listPlaceDialogs(rq *wiki.Req, q url.Values, v *tasksPageView, list *wiki.ListInfo) {
 	v.ForValue = "group:" + list.Group()
 	if place, ok := offeredFor(q.Get("for_to"), v.Groups, false); !ok {
 		v.ForError = msgPlaceNotOffered
@@ -1347,6 +1360,11 @@ func (sv *Server) listMenuOf(rq *wiki.Req, q url.Values, v *tasksPageView, list 
 		_, group := placeField(place)
 		v.ShareError, v.ShareConfirm = listAsk(sv.wk.CheckShareList(rq.Who(), list.Ref, group), placeName(group))
 	}
+}
+
+// listFollowAndPin: whether the user follows the list (with users, of a
+// list not private) and where it is pinned.
+func (sv *Server) listFollowAndPin(rq *wiki.Req, v *tasksPageView, list *wiki.ListInfo) {
 	if sv.wk.Settings().Users != nil && !list.Private() && rq.Who().Name != "" && rq.Who().Name != wiki.Visitor {
 		v.Follow = -1
 		if sv.wk.WatchesOf(rq.Who().Name).Lists[wiki.ListFollowKey(list.Owner, list.Name)] != "" {
@@ -1358,8 +1376,11 @@ func (sv *Server) listMenuOf(rq *wiki.Req, q url.Values, v *tasksPageView, list 
 			v.Pin = map[bool]string{true: "first", false: "1"}[i == 0]
 		}
 	}
-	// How many open tasks it has: Delete… offers to close them; and of a
-	// shared list's, with users, how many no one has: its backlog.
+}
+
+// listOpenCounts: how many open tasks the list has: Delete… offers to close
+// them; and of a shared list's, with users, how many no one has: its backlog.
+func (sv *Server) listOpenCounts(rq *wiki.Req, v *tasksPageView, list *wiki.ListInfo) {
 	assigns := sv.wk.Settings().Users != nil && !list.Private()
 	for _, t := range rq.OpenTasks(sv.wk) {
 		if t.List == list.Name && t.Owner == list.Owner {
@@ -1369,7 +1390,10 @@ func (sv *Server) listMenuOf(rq *wiki.Req, q url.Values, v *tasksPageView, list 
 			}
 		}
 	}
-	v.LeftOut = list.LeftOut() && (list.Private() || !sv.wk.MineAssigns(rq.Who()))
+}
+
+// listDeleteChoices: where the list's tasks can go when it is deleted.
+func (sv *Server) listDeleteChoices(rq *wiki.Req, v *tasksPageView, list *wiki.ListInfo) {
 	// Where a deleted list's tasks go when no list is named: a private
 	// list's to the Inbox, a shared one's with users to the #general of its
 	// own place, where that can be (GeneralFor).
@@ -1390,21 +1414,22 @@ func (sv *Server) listMenuOf(rq *wiki.Req, q url.Values, v *tasksPageView, list 
 		return cmp.Or(cmp.Compare(btoi(a.Private() != list.Private()), btoi(b.Private() != list.Private())),
 			cmp.Compare(btoi(a.Owner != list.Owner), btoi(b.Owner != list.Owner)))
 	})
-	// Delete… back with the list its tasks were to go to, as the select
-	// names it (its ref; "": the option of no list, which the select has
-	// as the template says).
-	if q.Has("delete_to") {
-		to, ok := "", list.Private() || !v.Users || v.DeleteToGeneral || len(v.MoveTo) == 0
-		if wiki.CleanList(q.Get("delete_to")) != "" {
-			l, found := wiki.ResolveList(q.Get("delete_to"), rq.TaskLists(sv.wk))
-			to, ok = l.Ref, found && slices.ContainsFunc(v.MoveTo, func(o wiki.ListInfo) bool { return o.Ref == l.Ref })
-		}
-		if !ok {
-			v.DeleteError = msgListNotOffered
-		} else {
-			v.DeleteTo, v.DeleteClose = to, q.Get("delete_close") != ""
-			v.DeleteError, v.DeleteConfirm = listAsk(sv.wk.CheckListDelete(rq.Who(), list.Ref, to, v.DeleteClose), cmp.Or(to, wiki.GeneralListName))
-		}
+}
+
+// listDeleteBack: Delete… back with the list its tasks were to go to, as
+// the select names it (its ref; "": the option of no list, which the
+// select has as the template says).
+func (sv *Server) listDeleteBack(rq *wiki.Req, q url.Values, v *tasksPageView, list *wiki.ListInfo) {
+	to, ok := "", list.Private() || !v.Users || v.DeleteToGeneral || len(v.MoveTo) == 0
+	if wiki.CleanList(q.Get("delete_to")) != "" {
+		l, found := wiki.ResolveList(q.Get("delete_to"), rq.TaskLists(sv.wk))
+		to, ok = l.Ref, found && slices.ContainsFunc(v.MoveTo, func(o wiki.ListInfo) bool { return o.Ref == l.Ref })
+	}
+	if !ok {
+		v.DeleteError = msgListNotOffered
+	} else {
+		v.DeleteTo, v.DeleteClose = to, q.Get("delete_close") != ""
+		v.DeleteError, v.DeleteConfirm = listAsk(sv.wk.CheckListDelete(rq.Who(), list.Ref, to, v.DeleteClose), cmp.Or(to, wiki.GeneralListName))
 	}
 }
 

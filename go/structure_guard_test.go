@@ -511,7 +511,6 @@ var complexFuncs = map[string]int{
 	"internal/web/routes.go Server.apiToggleCheckbox":               17,
 	"internal/web/routes.go Server.createPage":                      16,
 	"internal/web/routes.go Server.editViewOf":                      17,
-	"internal/web/routes.go Server.listMenuOf":                      40,
 	"internal/web/routes.go Server.tasksPageViewOf":                 22,
 	"internal/web/server.go Server.checks":                          25,
 	"internal/web/setup.go Server.setupRoute":                       22,
