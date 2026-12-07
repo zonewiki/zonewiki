@@ -556,8 +556,6 @@ def test_desktop_breadcrumb_switches_modules(page, wiki):
     expect(page.locator(".breadcrumb .module-link[data-module=tasks]")).to_have_attribute("aria-current", "page")
     page.locator(".breadcrumb .module-link[data-module=notes]").click()
     page.wait_for_url("**/notes")
-    # The navigation trail keeps the page, but not the modules' own pages.
-    expect(page.locator(".breadcrumb > a")).to_have_text(["Garden"])
 
 
 def test_desktop_switcher_is_set_apart_from_the_trail(page, wiki):
@@ -635,8 +633,6 @@ def test_my_tasks_is_the_tasks_module(page, wiki):
     expect(modal).to_be_visible()
     expect(modal.locator("select[id^=task-edit-list]")).to_have_value("")
     page.keyboard.press("Escape")
-    page.goto("/page/garden")
-    expect(page.locator(".breadcrumb > a")).to_have_count(0)   # the list is no stop
     page.goto("/page/tasks")
     expect(page.locator("body")).to_have_attribute("data-module", "wiki")
     expect(tasks).not_to_have_attribute("aria-current", "page")
@@ -853,24 +849,15 @@ def test_the_menus_button_is_on_the_breadcrumbs_row_on_a_phone(new_page, wiki, m
     phone.screenshot(path=str(SCREENSHOT_DIR / "phone-user-button.png"))
 
 
-def test_breadcrumb_crumbs_wait_for_the_trail_so_they_dont_jump(page, wiki):
-    # Regression: the trail comes from sessionStorage and js/chrome.js inserts it
-    # after the first paint, so the page's title crumb jumped right on every
-    # page change. Until the script has run, the crumbs after the switcher are
-    # invisible (they keep their room); the script marks the breadcrumb ready.
-    wiki.write("garden", "# Garden\n")
-    wiki.write("beds", "# Beds\n")
-    page.goto("/page/garden")
-    page.goto("/page/beds")
-    title = page.locator(".breadcrumb > span", has_text="Beds")
-    expect(page.locator(".breadcrumb")).to_have_class(re.compile(r"\btrail-ready\b"))
-    expect(title).to_be_visible()
-    expect(page.locator(".breadcrumb .trail-link")).to_have_text(["Garden"])
+def test_breadcrumb_crumbs_show_without_the_script(page, wiki):
+    # The server draws the whole breadcrumb and no script changes it on a
+    # wide row: its crumbs show from the first paint, its script or not.
+    wiki.write("garden/beds", "# Beds\n")
     page.route("**/public/zonewiki.js", lambda route: route.abort())
-    page.goto("/page/beds", ready=False)        # its script never runs
-    expect(page.locator(".breadcrumb")).not_to_have_class(re.compile(r"\btrail-ready\b"))
-    assert title.evaluate("el => getComputedStyle(el).visibility") == "hidden"
-    expect(title).to_be_visible(timeout=3000)   # the fallback shows it after a second
+    page.goto("/page/garden/beds", ready=False)        # its script never runs
+    for name in ("Garden", "Beds"):
+        crumb = page.locator(".breadcrumb > :is(a, span)", has_text=name)
+        assert crumb.evaluate("el => getComputedStyle(el).visibility") == "visible", name
 
 
 def test_three_lines_open_the_menu_on_a_phone_without_users(new_page, wiki):

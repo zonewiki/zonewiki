@@ -230,7 +230,6 @@ html.sharing body::before {
   .top-actions .top-sharing, .top-actions .top-sharing:hover { color: #fbbf24; }
 }
 html.sharing :is(
-  .trail-link, .trail-sep, .breadcrumb-clear,  /* the pages visited before */
   .breadcrumb-right,                             /* backlinks chip */
   .page-foot, .rail-context .backlinks,          /* backlinks, linked tasks, related, links to */
   .section-tasks,                                /* a section's linked tasks */
@@ -1307,7 +1306,7 @@ main > .sheet > h2 { font-family: var(--serif); font-size: 1.45rem; font-weight:
 .breadcrumb a:hover { color: var(--link); }
 /* The breadcrumb's root is the module switcher (modules.html): the logo
    with Wiki, then Tasks and Notes (with users Wiki · Private | Tasks · Notes). It is a control, not part
-   of the trail: a pill group with the current module shaded, and a thin
+   of the path: a pill group with the current module shaded, and a thin
    vertical divider (the first separator) between it and the pages. Phones
    and the editor show the logo only, followed by a plain "›". */
 .breadcrumb-home {
@@ -1344,10 +1343,7 @@ main > .sheet > h2 { font-family: var(--serif); font-size: 1.45rem; font-weight:
   body:not(.editor-page) .module-switch .module-menu-btn[aria-current] {
     background: color-mix(in srgb, var(--fg) 8%, var(--btn-bg)); color: var(--fg); font-weight: 600;
   }
-  body:not(.editor-page) .module-switch + .breadcrumb-sep,
-  /* Sharing mode hides the trail: the separator before the page is then
-     the first one shown, the divider. */
-  html.sharing body:not(.editor-page) .module-switch ~ .trail-sep ~ .breadcrumb-sep:not(.trail-sep) {
+  body:not(.editor-page) .module-switch + .breadcrumb-sep {
     align-self: stretch; width: 1px; margin: .2rem .5rem;
     background: var(--border); opacity: 1; font-size: 0;
   }
@@ -1388,16 +1384,9 @@ main > .sheet > h2 { font-family: var(--serif); font-size: 1.45rem; font-weight:
 .editor-page .module-menu-btn,
 .editor-page .module-label { display: none; }
 .breadcrumb-sep { opacity: .5; }
-/* The trail is added by js/chrome.js after the page is drawn: until then the
-   crumbs after the switcher stay invisible (they keep their room), so they
-   don't jump when it is inserted. Shown after a second should the script fail. */
-.breadcrumb[data-slug]:not(.trail-ready) > :not(.breadcrumb-home, .breadcrumb-right) {
-  visibility: hidden; animation: trail-show 0s 1s forwards;
-}
-@keyframes trail-show { to { visibility: visible; } }
-/* The navigation trail holds up to 6 pages. It stays on one line, and the
-   page titles shrink with an ellipsis instead of pushing the page wider than
-   a phone (which also pushed the full-screen tasks modal's buttons off-screen). */
+/* The breadcrumb stays on one line, and the names shrink with an ellipsis
+   instead of pushing the page wider than a phone (which also pushed the
+   full-screen tasks modal's buttons off-screen). */
 .breadcrumb > a:not(.breadcrumb-home),
 .breadcrumb > span:not(.breadcrumb-sep):not(.breadcrumb-right) {
   min-width: 0;
@@ -1405,22 +1394,10 @@ main > .sheet > h2 { font-family: var(--serif); font-size: 1.45rem; font-weight:
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.breadcrumb-home, .breadcrumb-sep, .breadcrumb-clear, .breadcrumb-right { flex-shrink: 0; }
-/* The oldest pages of the trail, where the row has no room for them all
-   (fitTrail in js/chrome.js). Sharing mode hides the trail its own way. */
-html:not(.sharing) .breadcrumb > .trail-off { display: none; }
-.breadcrumb-clear {
-  margin-left: .25rem;
-  padding: 0 .25rem;
-  background: none;
-  border: none;
-  color: var(--muted);
-  font-size: .8rem;
-  opacity: .4;
-  cursor: pointer;
-  line-height: 1;
-}
-.breadcrumb-clear:hover { opacity: 1; }
+.breadcrumb-home, .breadcrumb-sep, .breadcrumb-right, .crumb-more { flex-shrink: 0; }
+/* The folders in the middle, where the row has no room for every name
+   (A narrow breadcrumb in js/chrome.js): a "…" (.crumb-more) stands in. */
+.breadcrumb > .crumb-off { display: none; }
 
 .breadcrumb-right { margin-left: auto; position: relative; }
 .bl-count {

@@ -323,29 +323,29 @@ def test_tasks_all_tab_header_is_compact(new_page, wiki, ctx, rows):
     assert horizontal_overflow(pg) <= 0
 
 
-def test_long_breadcrumb_trail_fits_on_phone(new_page, wiki):
-    # Regression: the navigation trail (up to 6 visited pages) was one flex
-    # row that neither wrapped nor shrank, so a few long titles made the page
-    # wider than the phone. The full-screen tasks edit modal grew with it and
-    # its Save/Cancel bar ended up off-screen.
+def test_a_deep_path_fits_on_phone(new_page, wiki):
+    # Regression: the breadcrumb was one flex row that neither wrapped nor
+    # shrank, so a few long names made the page wider than the phone. The
+    # full-screen tasks edit modal grew with it and its Save/Cancel bar ended
+    # up off-screen. A deep path's folders in the middle leave the row, the
+    # outermost first, a "…" in their place; the first crumb, the nearest
+    # folder and the page stay.
     pg = new_page(**TOUCH_PHONE)
     pg.request.post("/api/tasks", data={"title": "Water plants", "start_date": _today()})
-    # A full trail (5 pages before the current one) of titles with long words.
-    for i in range(5):
-        wiki.write(f"long-{i}", f"# Infrastructure-Troubleshooting{i} Kubernetes\n")
-        pg.goto(f"/page/long-{i}")
-    pg.goto("/tasks?view=today")
-    # A phone shows at most 4 pages: the last 3 visited and the current one.
-    crumbs = pg.locator(".breadcrumb > a")   # after the module switcher
-    expect(crumbs).to_have_count(4)  # 3 pages, current
-    expect(crumbs.nth(0)).to_contain_text("Troubleshooting2")
+    wiki.write("garden/raised-beds/vegetables/tomatoes/varieties", "# Heirloom tomato varieties\n")
+    pg.goto("/page/garden/raised-beds/vegetables/tomatoes/varieties")
+    expect(pg.locator(".breadcrumb > .crumb-more")).to_be_visible()
+    still(pg)
+    shown = pg.locator(".breadcrumb > :not(.breadcrumb-home, .breadcrumb-sep, .breadcrumb-right)").evaluate_all(
+        "els => els.filter(e => e.offsetParent).map(e => [e.textContent, e.clientWidth, e.scrollWidth])")
+    names = [r[0] for r in shown]
+    middle = ["Garden", "Raised Beds", "Vegetables"]
+    assert names[:2] == ["The main space", "…"] and names[-2:] == ["Tomatoes", "Heirloom tomato varieties"], names
+    assert names[2:-2] == middle[len(middle) - len(names[2:-2]):] and len(names) < 7, names
+    assert all(sw <= cw or cw >= 72 for name, cw, sw in shown if name in middle), shown
     assert horizontal_overflow(pg) <= 0
-    # Long titles are cut off, and no name is cut down to less than 72px of
-    # it: the oldest pages leave the row for that (fitTrail).
-    widths = crumbs.evaluate_all("els => els.filter(e => e.offsetParent).map(e => [e.clientWidth, e.scrollWidth])")
-    assert 1 <= len(widths) < 4 and all(sw <= cw or cw >= 72 for cw, sw in widths), widths
-    expect(crumbs.last).to_be_visible()             # the page itself stays
 
+    pg.goto("/tasks?view=today")
     water = pg.locator(".task-item").filter(has=pg.get_by_text("Water plants", exact=True)).locator(".task-content")
     water.tap()     # selects
     water.tap()     # opens
@@ -376,56 +376,26 @@ def test_editor_toolbar_fits_on_phone_with_long_title(new_page, wiki, slug, titl
     assert box_of(pg.locator(".editor-toolbar"))["height"] < 60
 
 
-def test_desktop_keeps_the_full_breadcrumb_trail(page, wiki):
-    for i in range(5):
-        wiki.write(f"p{i}", f"# Page {i}\n")
-        page.goto(f"/page/p{i}")
-    page.goto("/tasks")
-    expect(page.locator(".breadcrumb > a")).to_have_count(5)  # 5 pages (current is text)
+def test_a_folder_crumb_stays_after_other_pages(page, wiki):
+    # Regression: the trail of visited pages took the breadcrumb's place, so
+    # a page's folders could no longer be reached from it once the tab had
+    # visited another page.
+    wiki.write("seeds", "# Seeds\n")
+    wiki.write("recipes/cakes/sponge", "# Sponge\n")
+    page.goto("/page/seeds")
+    page.goto("/page/recipes/cakes/sponge")
+    page.locator(".breadcrumb").get_by_role("link", name="Cakes", exact=True).click()
+    expect(page).to_have_url(re.compile(r"/folder/recipes/cakes$"))
+    expect(page.locator("h1")).to_have_text("Cakes")
 
 
-def test_trail_drops_its_oldest_pages_where_the_window_is_not_wide(new_page, wiki):
-    # Regression: below the side columns' width (1320px) the row has room
-    # for two or three names next to the switcher and the top actions, and a
-    # full trail was six names cut down to a letter each ("R… › M… › B…").
-    names = ["Garden plan", "Raised bed plan", "Meeting notes October", "Budget 2026",
-             "Tools to buy", "Seeds", "Compost heap"]
-    for n in names:
-        wiki.write(n.lower().replace(" ", "-"), f"# {n}\n\ntext\n")
-    pg = new_page(viewport={"width": 1000, "height": 600})
-    for n in names:
-        pg.goto("/page/" + n.lower().replace(" ", "-"))
-    shown = "els => els.filter(e => e.offsetParent).map(e => [e.textContent, e.clientWidth, e.scrollWidth])"
-    crumbs = pg.locator(".breadcrumb > .trail-link, .breadcrumb > span:not([class])")
-    expect(pg.locator(".breadcrumb.trail-ready")).to_have_count(1)
-    expect(pg.locator(".breadcrumb > .trail-link.trail-off").first).to_be_attached()
-    # The row is read once it has settled. The uncommitted badge comes with a
-    # request of its own (js/git.js), some time after the trail is ready, and
-    # takes its room from the row; the trail fits itself again in the frame
-    # after (its ResizeObserver). Read in between, the names are the ones
-    # from before, squeezed into the room from after: so the badge first,
-    # then the page standing still (still: its requests drawn, and the
-    # frames after), as box_of does for every other measure.
-    expect(pg.locator("#uncommitted-badge")).to_be_visible()
-    still(pg)
-    row = crumbs.evaluate_all(shown)
-    # The page itself and the latest before it, each readable: whole, or at least 72px of it.
-    assert [r[0] for r in row][-1] == "Compost heap" and 2 <= len(row) < 6, row
-    assert [r[0] for r in row] == names[-len(row):], row
-    assert all(sw <= cw or cw >= 72 for _, cw, sw in row), row
-    # The divider after the switcher stays, and one separator between the names.
-    assert pg.locator(".breadcrumb > .breadcrumb-sep:visible").count() == len(row)
-    assert horizontal_overflow(pg) <= 0
-    # A wider window has them all again; narrower, fewer.
-    pg.set_viewport_size({"width": 1600, "height": 600})
-    expect(pg.locator(".breadcrumb > .trail-link.trail-off")).to_have_count(0)
-    assert [r[0] for r in crumbs.evaluate_all(shown)] == names[1:]
-    pg.set_viewport_size({"width": 700, "height": 600})
-    # Fewer than at 1000px (how many depends on the top actions' width).
-    pg.wait_for_function(
-        "n => document.querySelectorAll('.breadcrumb > .trail-link:not(.trail-off)').length < n",
-        arg=len(row) - 1, timeout=3000)
-    expect(pg.locator(".breadcrumb > span:not([class])")).to_have_text("Compost heap")
+def test_a_page_at_the_top_leads_to_the_top_folder(page, wiki):
+    wiki.write("seeds", "# Seeds\n")
+    page.goto("/page/seeds")
+    page.locator(".breadcrumb").get_by_role("link", name="The main space", exact=True).click()
+    expect(page).to_have_url(re.compile(r"/folder/$"))
+    expect(page.locator("h1")).to_have_text("The main space")
+    expect(page.locator(".folder-pages").get_by_role("link", name="Seeds")).to_be_visible()
 
 
 def test_code_block_padding_survives_the_highlight_theme(page, wiki):

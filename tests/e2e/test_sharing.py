@@ -26,8 +26,7 @@ def test_sharing_mode_hides_the_surroundings(new_page, wiki):
     page.request.post("/api/tasks", data={"title": "Ship [[Release#Plan]]"})
     for url in ("/page/q4", "/page/rollout", "/page/release"):
         page.goto(url)
-    hidden = (".trail-link", ".rail-context .backlinks", ".section-tasks")
-    expect(page.locator(".trail-link")).to_have_count(2)
+    hidden = (".rail-context .backlinks", ".section-tasks")
     for sel in hidden:
         expect(page.locator(sel).first).to_be_visible()
     expect(page.locator("html.sharing")).to_have_count(0)
@@ -48,11 +47,11 @@ def test_sharing_mode_hides_the_surroundings(new_page, wiki):
     # Remembered: a reload (and another page) keeps it, from the first paint.
     page.reload()
     expect(page.locator("html.sharing")).to_have_count(1)
-    expect(page.locator(".trail-link").first).to_be_hidden()
+    expect(page.locator(".rail-context .backlinks").first).to_be_hidden()
     # The chip switches it off again, and goes.
     page.locator(".top-sharing").click()
     expect(page.locator("html.sharing")).to_have_count(0)
-    expect(page.locator(".trail-link").first).to_be_visible()
+    expect(page.locator(".rail-context .backlinks").first).to_be_visible()
     expect(page.locator(".top-sharing")).to_have_count(0)
 
 

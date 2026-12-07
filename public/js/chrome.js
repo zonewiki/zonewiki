@@ -1,6 +1,6 @@
 import { whileUsed } from './util.js';
 
-// ── Navigation trail breadcrumb ───────────────────────────────────────────────
+// ── Navigation trail ─────────────────────────────────────────────────────────
 
 // The trail is kept for the browser's tab (sessionStorage), with whom it is
 // of (the body's data-user; '' for no one signed in): who signs in next in
@@ -17,128 +17,63 @@ function writeTrail(pages) {
   try { sessionStorage.setItem(TRAIL_KEY, JSON.stringify({ who: document.body.dataset.user || '', pages })); } catch (_) {}
 }
 
+// Each view with a name for it (the breadcrumb's data-slug) is added to the
+// trail, the last six; visiting one already in it moves it to the end. The
+// breadcrumb itself shows where the view is, not the trail.
 (function () {
   const bc = document.querySelector('.breadcrumb[data-slug]');
-  if (!bc) return;
-  const slug  = bc.dataset.slug;
-  const title = bc.dataset.title;
+  const slug = bc?.dataset.slug;
   if (!slug) return;
-  // The server draws the breadcrumb without the trail (it is in sessionStorage);
-  // style.css keeps the crumbs after the switcher hidden until this is done, so
-  // adding the trail doesn't make them jump.
-  const ready = () => bc.classList.add('trail-ready');
+  const hist = readTrail().filter(p => p.slug !== slug);
+  hist.push({ slug, title: bc.dataset.title, url: window.location.pathname + window.location.search });
+  writeTrail(hist.slice(-6));
+}());
 
-  // MRU list: visiting a page already in the list moves it to the end
-  let hist = readTrail();
-  hist = hist.filter(p => p.slug !== slug);
-  hist.push({ slug, title, url: window.location.pathname + window.location.search });
-  if (hist.length > 6) hist = hist.slice(-6);
-  writeTrail(hist);
+// ── A narrow breadcrumb ──────────────────────────────────────────────────────
+// Where the row has no room for every name whole (a deep folder, a phone),
+// the folders in the middle leave it, the outermost first, and a "…" stands
+// in their place, until every name left shows whole or at least MIN_CRUMB
+// wide. The first crumb (the place, or the main space), the nearest folder
+// and the page stay. Again whenever the row's width changes.
 
-  // All entries before the current page (last) become breadcrumb links. A
-  // phone shows only the last 3 of them, so the trail is at most 4 pages.
-  const maxPrev = window.matchMedia('(max-width: 640px)').matches ? 3 : Infinity;
-  // The modules' own pages are in the module switcher already: home,
-  // Notes, /tasks and where the Tasks link goes (My tasks,
-  // /tasks?mine=1), and your private home (the Private pill).
-  const tasksHref = bc.querySelector('.module-link[data-module="tasks"]')?.getAttribute('href');
-  const intermediates = hist.slice(0, -1)
-    .filter(p => !['index', '/notes', '/tasks', tasksHref].includes(p.slug)
-      && !/^spaces\/~\/[^/]+\/index$/.test(p.slug) && (p.url || '').split('?')[0] !== tasksHref)
-                            .slice(-maxPrev);
-  const homeEl = bc.querySelector('.breadcrumb-home');
-  if (!intermediates.length || !homeEl) return ready();
-  const rightEl = bc.querySelector('.breadcrumb-right');
-
-  const mkSep = () => {
-    const s = document.createElement('span');
-    s.className = 'breadcrumb-sep';
-    s.textContent = '›';
-    return s;
-  };
-
-  bc.innerHTML = '';
-  bc.appendChild(homeEl);
-  // The visited pages are marked: sharing mode hides them.
-  for (const p of intermediates) {
-    const sep = mkSep();
-    sep.classList.add('trail-sep');
-    bc.appendChild(sep);
-    const a = document.createElement('a');
-    a.className = 'trail-link';
-    a.href = p.url || `/page/${p.slug}`;
-    a.textContent = p.title;
-    bc.appendChild(a);
-  }
-  bc.appendChild(mkSep());
-  if (window.location.search) {
-    const cur = document.createElement('a');
-    cur.href = window.location.pathname + window.location.search;
-    cur.textContent = title;
-    bc.appendChild(cur);
-  } else {
-    const cur = document.createElement('span');
-    cur.textContent = title;
-    bc.appendChild(cur);
-  }
-
-  const clr = document.createElement('button');
-  clr.className = 'breadcrumb-clear';
-  clr.title = 'Clear navigation history';
-  clr.textContent = '×';
-  clr.addEventListener('click', () => {
-    sessionStorage.removeItem(TRAIL_KEY);
-    bc.innerHTML = '';
-    bc.appendChild(homeEl);
-    bc.appendChild(mkSep());
-    const s = document.createElement('span');
-    s.textContent = title;
-    bc.appendChild(s);
-    if (rightEl) bc.appendChild(rightEl);
-    clr.remove();
-  });
-  bc.appendChild(clr);
-  if (rightEl) bc.appendChild(rightEl);
-
-  // The row has room for so many names: where the window is not wide (the
-  // top actions take their part of it), six pages would each be cut down to
-  // a letter or two. The oldest pages then leave the row (.trail-off, they
-  // stay in the list) until every name left shows whole or at least
-  // MIN_CRUMB wide; the page itself always stays. Again whenever the row's
-  // width changes.
+(function () {
   const MIN_CRUMB = 72;
-  const links = [...bc.querySelectorAll('.trail-link')];
-  const crumbs = [...links, clr.previousElementSibling];
-  const cramped = () => crumbs.some(el => el.offsetParent && el.scrollWidth > el.clientWidth && el.clientWidth < MIN_CRUMB);
-  // With the separator after it: the first one is the switcher's divider.
-  const setOff = (a, off) => {
-    a.classList.toggle('trail-off', off);
-    a.nextElementSibling.classList.toggle('trail-off', off);
-  };
-  const fitTrail = () => {
-    links.forEach(a => setOff(a, false));
-    for (const a of links) {
-      if (!cramped()) break;
-      setOff(a, true);
-    }
-  };
-  fitTrail();
-  // The room is the row's content box: the window's width, and less of it
-  // once the uncommitted badge shows (the row keeps its place free).
-  let width = null;
-  new ResizeObserver(([entry]) => {
-    const now = entry.contentRect.width;
-    if (clr.isConnected && now !== width) fitTrail();
-    width = now;
-  }).observe(bc);
-  ready();
+  for (const bc of document.querySelectorAll('.breadcrumb')) {
+    const crumbs = [...bc.querySelectorAll(':scope > .breadcrumb-sep + :not(.breadcrumb-right)')];
+    const middle = crumbs.slice(1, -2);
+    if (!middle.length) continue;
+    const more = document.createElement('span');
+    more.className = 'crumb-more';
+    more.textContent = '…';
+    const sep = middle[0].previousElementSibling.cloneNode(true);
+    middle[0].before(more, sep);
+    const cramped = () => crumbs.some(el => el.offsetParent && el.scrollWidth > el.clientWidth && el.clientWidth < MIN_CRUMB);
+    // A folder goes with the separator after it.
+    const setOff = (el, off) => {
+      el.classList.toggle('crumb-off', off);
+      el.nextElementSibling.classList.toggle('crumb-off', off);
+    };
+    const fit = () => {
+      more.hidden = sep.hidden = true;
+      middle.forEach(el => setOff(el, false));
+      for (const el of middle) {
+        if (!cramped()) break;
+        setOff(el, true);
+        more.hidden = sep.hidden = false;
+      }
+    };
+    let width = null;
+    new ResizeObserver(([entry]) => {
+      if (entry.contentRect.width !== width) fit();
+      width = entry.contentRect.width;
+    }).observe(bc);
+  }
 }());
 
 // ── Backlinks chip ───────────────────────────────────────────────────────────
 // The "← N" chip lists the linking pages on hover and jumps to the Backlinks
 // section when clicked. Touch has no hover, so there a tap toggles the list
 // instead of scrolling the page down; a tap anywhere else closes it.
-// Delegated, because the breadcrumb code above rebuilds the breadcrumb.
 
 (function () {
   document.addEventListener('click', e => {

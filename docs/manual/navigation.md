@@ -21,10 +21,7 @@ If you're in a space, its pill stands between Wiki and Private:
 
 [Teams](teams.md) explains private pages and spaces.
 
-### The trail of recent pages
-
-Next to the switcher, Zonewiki shows the pages you visited last, as a trail, so you can step back to one with a click.
-When the window is narrow, the oldest pages drop out of the trail first.
+### Pages that link here
 
 When other pages link to the one you're on, a `← 3` chip at the end of the row says how many.
 Point at it (tap it on a phone) to see which pages they are.
@@ -32,9 +29,10 @@ On a wide screen they're listed in the right-hand column instead, under **Backli
 
 ## A folder's pages
 
-Above each page, the breadcrumb names the folders it is in, such as **Recipes › Cakes › Sponge**.
-Click a folder there to see what it holds: its folders first, each with how many pages are in it, then its pages with their title, the line that says what each is about, and the day it was last changed.
+Above each page, the breadcrumb names the folders it is in, such as **The main space › Recipes › Cakes › Sponge** (your wiki's title in place of **The main space**, where it has one; a private page or a space's starts with **🔒 Private** or the space).
+Click a folder there to see what it holds, or the first crumb for the folders and pages at the top: its folders first, each with how many pages are in it, then its pages with their title, the line that says what each is about, and the day it was last changed.
 A folder's `index` page comes first.
+When the row is too narrow for every name, the folders in the middle make way for a **…**; the nearest folder and the page stay.
 
 - **Sort by name · last edit** above the list switches the order.
 - **New page here** opens the form for a new page's name, made in that folder.
@@ -229,7 +227,6 @@ On a Mac, use `⌘` where it says `Ctrl`.
 Sharing mode is for showing your screen to others, in a call or on a projector.
 The page you're on stays as it is, but what would show *other* pages around it is hidden:
 
-- the trail of recent pages;
 - Backlinks, Linked tasks, Related, Links to and Files;
 - the Tasks counts and the uncommitted count;
 - the search dialog's list of recent pages (it lists nothing until you type).

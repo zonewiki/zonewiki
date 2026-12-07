@@ -201,9 +201,6 @@ def test_pages_and_tools_are_a_pill_each(alice):
     expect(alice.locator(".breadcrumb .module-link[data-module=private]")).to_have_attribute("aria-current", "page")
     expect(alice.locator("h1")).to_contain_text("Private")
     expect(alice.locator("h1 .lock")).to_be_visible()
-    # The home is a module's own page: not a stop in the navigation trail.
-    alice.goto("/page/index")
-    expect(alice.locator(".breadcrumb > a")).to_have_count(0)
 
 
 def test_quicknote_pill_and_g_p_goes_home(alice):
@@ -227,12 +224,13 @@ def test_sign_out_is_in_the_menu_on_desktop(alice):
 def test_the_trail_is_its_users_alone(alice, wiki):
     """The trail of visited pages is kept for the browser's tab: who signs
     in next in that tab doesn't get the pages the one before visited, not
-    even their titles (a private page's here)."""
+    even their titles (a private page's here). The breadcrumb doesn't show
+    the trail: what is kept is asked."""
     wiki.write(layout.own("alice", "diary"), "# Dear diary\n\nx\n")
     wiki.write("plans", "# Plans\n\nx\n")
     alice.goto("/page/spaces/~/alice/diary")
     alice.goto("/page/plans")
-    expect(alice.locator(".breadcrumb .trail-link")).to_have_text(["Dear diary"])
+    alice.wait_for_function("(sessionStorage.getItem('zoneHistory') || '').includes('Dear diary')")
     alice.locator(".top-user").click()
     alice.get_by_role("menuitem", name="Sign out").click()
     alice.wait_for_url("**/login**")
@@ -241,8 +239,7 @@ def test_the_trail_is_its_users_alone(alice, wiki):
     alice.locator("input[name=password]").press("Enter")
     alice.wait_for_url(lambda u: "/login" not in u)
     alice.goto("/page/plans")
-    expect(alice.locator(".breadcrumb.trail-ready")).to_be_attached()
-    expect(alice.locator(".breadcrumb")).not_to_contain_text("diary")
+    alice.wait_for_function("JSON.parse(sessionStorage.getItem('zoneHistory') || '{}').who === 'bob'")
     assert "diary" not in alice.evaluate("JSON.stringify(sessionStorage)").lower()
 
 

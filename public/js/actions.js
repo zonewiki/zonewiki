@@ -178,9 +178,8 @@ document.querySelector('.action-search')?.addEventListener('click', openSearchMo
 
 // ── Sharing mode ─────────────────────────────────────────────────────────────
 // For sharing the screen: everything that shows other pages around the one
-// on screen is hidden (style.css, html.sharing): the trail of visited pages,
-// backlinks, Related, Links to, linked tasks, the empty search modal's
-// recent pages, the editor's page list before anything is typed, the
+// on screen is hidden (style.css, html.sharing): backlinks, Related,
+// Links to, linked tasks, the empty search modal's recent pages, the editor's page list before anything is typed, the
 // status counts. And the server leaves out the pages not for sharing
 // (noshare in the settings file). It is a cookie, so the server knows: it renders
 // <html class="sharing"> from the first paint, and switching reloads the

@@ -14,7 +14,7 @@ def test_a_folder_opens_from_the_breadcrumb_sorts_and_makes_a_page(page, wiki):
     wiki.write("recipes/cakes/sponge", "# Sponge\n")
     old = time.time() - 3600
     os.utime(wiki.root / "recipes/apple-pie.md", (old, old))
-    page.goto("/page/recipes/cakes/sponge")
+    page.goto("/page/recipes/bread")
     page.locator(".breadcrumb a", has_text="Recipes").click()
     expect(page).to_have_url(re.compile(r"/folder/recipes$"))
     titles = page.locator(".folder-pages li a")

@@ -115,6 +115,8 @@ It updates 80ms after the highlight settles.
 It is how a space's pages are found without a search or a link: its table of contents.
 
 - **The breadcrumb leads to it**: every folder crumb of a page (and of the view itself) opens that folder's view, and a private or a space's crumb (**🔒 Private**, **👥 dev**) its place's top.
+  A page or folder of the main space starts with the main space's crumb (its title, or **The main space**, as `/folder/` itself is named: `MainLabel`), which opens `/folder/`, so a page at the top, the home page too, has a way to a folder view; only for who is in the main space.
+  A folder its asker would find nothing in (its view answers 404) is a plain word, not a link (`buildBreadcrumb`).
 - **A space's top is its folder**: `/folder/spaces/<name>` for a made space, `/folder/spaces/~/<user>` for your personal space, and `/folder/` for the main space, which leaves `spaces/` out (with users `/folder/spaces` is no folder).
 - **Sort**: by name (the page's title, A–Z) or, with `?sort=edited`, by last edit, newest first; a link above the list switches, and a subfolder's link keeps the order. The subfolders stay A–Z.
 - **The index first**: a folder's `index` page heads its list whichever the order, and the view lists it; it doesn't open it in place of the folder.
@@ -283,13 +285,14 @@ The server marks the matching `.module-link`s `aria-current="page"` (`moduleLink
 ### Module switcher
 
 The **module switcher** (`switch` in `templates/partials/modules.html`, `.breadcrumb-home.module-switch`) is the root of every breadcrumb: the logo + Wiki, Tasks, and Notes; with users Wiki · Private, then Tasks · Notes (`.module-group`, one pill each).
-On desktop it is set apart from the trail as a control: bordered white pills (`--surface`) with the current module shaded, and the first separator drawn as a thin vertical divider instead of `›` (`.module-switch + .breadcrumb-sep`).
+On desktop it is set apart from the crumbs as a control: bordered white pills (`--surface`) with the current module shaded, and the first separator drawn as a thin vertical divider instead of `›` (`.module-switch + .breadcrumb-sep`).
 On phones and in the editor only the logo shows (the way home).
 
-The navigation trail leaves out the modules' own pages (`index`, `/notes`, `/tasks`, your private home `spaces/~/<you>/index`, and whatever the Tasks link points at).
-Where the row has no room for every page of the trail (a window narrower than the side columns' 1320px leaves it two or three names next to the switcher and the top actions), the oldest pages leave the row until each name left shows whole or at least 72px of it (`fitTrail`, `.trail-off`; the page itself always stays, and the pages stay in the list: a wider window shows them again).
+The breadcrumb shows where the view is, as the server draws it, and no script adds to it: the place or the main space, the folders, the page.
+Where the row has no room for every name (a deep folder; a window narrower than the side columns' 1320px leaves two or three names next to the switcher and the top actions, a phone fewer), the folders in the middle leave it, the outermost first, and a plain "…" stands in their place, until each name left shows whole or at least 72px of it (A narrow breadcrumb in `js/chrome.js`, `.crumb-off`, `.crumb-more`); the first crumb, the nearest folder and the page stay, and a wider window shows the folders again.
+
+The navigation trail, the last six views visited in the tab (each view with a `data-slug` on its breadcrumb), is recorded by `js/chrome.js` but not shown in the breadcrumb; Delete goes back to the page before it.
 The trail is its user's: it is kept in `sessionStorage` with who visited (the body's `data-user`), and who signs in next in the same tab starts a trail of their own, never seeing the pages (nor their titles) of the one before, which may be in a space they aren't in.
-The trail itself is added by `js/chrome.js` from `sessionStorage` after the page is drawn, so until it has run (`.trail-ready` on the breadcrumb) `style.css` keeps the crumbs after the switcher invisible (they keep their room, so nothing jumps), showing them after a second should the script fail.
 
 ### Top actions
 
@@ -587,7 +590,6 @@ The state is a cookie (`zone-sharing=1`, a year;), so the server knows it: `layo
 
 Hidden around the page (`html.sharing` in `style.css`):
 
-- the breadcrumb's trail of visited pages (`js/chrome.js` marks it `.trail-link`/`.trail-sep`; the separator left before the page becomes the divider),
 - the backlinks chip,
 - Backlinks / Linked tasks / Related / Links to / Files (side column and `.page-foot`),
 - a section's linked-task chips,
