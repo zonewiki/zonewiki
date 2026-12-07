@@ -200,9 +200,12 @@ export function linkAutocomplete(ta, { tasks = false, page = null } = {}) {
   }
 
   // The folder of the private or the group's page being edited
-  // ("spaces/~/alice", "spaces/dev"), or ''.
+  // ("spaces/~/alice", "spaces/dev"), or ''. The editor names its page's
+  // (data-folder): a private space's ("spaces/~/alice/journal") is no part
+  // of the path a slug alone tells.
   function privateFolder() {
     if (!users()) return '';
+    if (ta.dataset.folder !== undefined) return ta.dataset.folder;
     const slug = typeof page === 'function' ? page() : page;
     const m = /^spaces\/(?:~\/[^/]+|[^~/][^/]*)(?=\/)/.exec(slug || '');
     return m ? m[0] : '';

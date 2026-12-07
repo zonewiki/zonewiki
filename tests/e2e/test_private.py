@@ -432,6 +432,23 @@ def test_completion_offers_a_new_private_page_on_a_private_page(alice, wiki):
     expect(alice.locator("#editor-textarea")).to_have_value(re.compile(r"See \[\[spaces/~/alice/garden-beds\|Garden beds\]\]"))
 
 
+def test_completion_offers_a_new_page_in_the_private_space_the_page_is_in(page, wiki, monkeypatch):
+    """On a page of a private space of hers (its file, .zone/spaces/~alice/journal),
+    `[[` offers the new page in that space's folder, not in her personal one."""
+    (wiki.root / ".zone/spaces/~alice").mkdir(parents=True, exist_ok=True)
+    (wiki.root / ".zone/spaces/~alice/journal").write_text("title = Journal\n")
+    wiki.write(layout.own("alice", "journal/diary"), "# Diary\n\n")
+    alice = page
+    monkeypatch.setattr(settings, "USERS", {"alice": ("pw", "t1")})       # the server starts again, with the file
+    alice.request.post("/login", form={"username": "alice", "password": "pw"})
+    alice.goto("/edit/spaces/~/alice/journal/diary")
+    alice.keyboard.press("Control+End")
+    alice.keyboard.type("See [[Garden beds")
+    expect(alice.locator(".wikilink-ac-item").first).to_have_text(re.compile(r"New private page: Garden beds"))
+    alice.keyboard.press("Enter")
+    expect(alice.locator("#editor-textarea")).to_have_value(re.compile(r"See \[\[spaces/~/alice/journal/garden-beds\|Garden beds\]\]"))
+
+
 def test_the_offer_comes_first_unless_the_name_is_an_existing_page(alice, wiki):
     wiki.write("garden", "# Garden\n")
     wiki.write("gardening", "# Gardening\n")
