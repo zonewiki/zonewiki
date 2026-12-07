@@ -960,7 +960,7 @@ func spaceList(wk *wiki.Wiki, member string, stdout io.Writer) int {
 func spaceLine(wk *wiki.Wiki, sp wiki.Space) string {
 	line := sp.Name
 	if sp.Title != sp.Name {
-		line += " (" + sp.Title + ")"
+		line += " (" + wiki.Printable(sp.Title) + ")"
 	}
 	switch {
 	case sp.Ended:

@@ -9,7 +9,7 @@ const (
 	msgSpaceName       message = "\"%s\" can't be a space's name: %s, and not private, main, everyone, admins or shared."
 	msgSpaceEntryBad   message = "\"%s\" isn't an entry of a member list: a user's name, @group, everyone or admins, with :reads, :writes or :owns (everyone never owns)."
 	msgSpaceEntryTwice message = "%s is in the list twice: give each one entry, with the role it should have."
-	msgSpaceTitleBad   message = "A space's title is one line of at most 200 characters."
+	msgSpaceTitleBad   message = "A space's title is one line of at most 200 characters, with no hidden character that controls the text or turns its direction."
 	msgSpaceFileBroken message = "%s can't be read (%s): fix it by hand first, so that nothing it says is lost."
 )
 

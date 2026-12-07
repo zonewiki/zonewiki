@@ -21,17 +21,21 @@ func Logf(format string, args ...any) {
 	fmt.Fprint(os.Stderr, "Zonewiki: "+Printable(fmt.Sprintf(format, args...))+"\n")
 }
 
-// Printable: s as a terminal may be shown it: each control character but
-// a line break and a tab (an escape that clears the screen or sets the
-// window's title, C1's single-byte CSI), each character that turns the
-// direction of text, and each byte that is no UTF-8 written as Go escapes
-// it (\x1b, \u202e), the rest as it is. For what the host's commands say
-// of names read from files (a folder's, an archive's entries) and for
-// Zonewiki's log (Logf).
+// turnsText: r changes the text around it rather than standing in it: a
+// control character (an escape that clears the screen or sets the
+// window's title, C1's single-byte CSI) or a character that turns the
+// direction of text (U+202E and the rest of Unicode's Bidi_Control; not
+// the rest of its format characters, a zero-width joiner being part of an
+// emoji).
+func turnsText(r rune) bool { return unicode.IsControl(r) || unicode.Is(unicode.Bidi_Control, r) }
+
+// Printable: s as a terminal may be shown it: each turnsText character
+// but a line break and a tab, and each byte that is no UTF-8 written as Go
+// escapes it (\x1b, \u202e), the rest as it is. For what the host's
+// commands say of names read from files (a folder's, an archive's entries,
+// a space's title) and for Zonewiki's log (Logf).
 func Printable(s string) string {
-	shown := func(r rune) bool {
-		return r == '\n' || r == '\t' || !unicode.IsControl(r) && !unicode.Is(unicode.Bidi_Control, r)
-	}
+	shown := func(r rune) bool { return r == '\n' || r == '\t' || !turnsText(r) }
 	if utf8.ValidString(s) && !strings.ContainsFunc(s, func(r rune) bool { return !shown(r) }) {
 		return s
 	}

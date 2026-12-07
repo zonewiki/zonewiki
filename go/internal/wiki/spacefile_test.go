@@ -569,3 +569,30 @@ func TestTheListedKeyIsRead(t *testing.T) {
 		}
 	}
 }
+
+// A space's title stands beside other text (the Spaces menu, a crumb, a
+// mail): one with a control character (C1's too) or a character that turns
+// the text's direction is refused where it is set; a zero-width joiner,
+// part of an emoji, is kept. One written into its file before still loads.
+func TestASpacesTitleTurnsNoText(t *testing.T) {
+	t.Parallel()
+	for _, r := range []rune{0x1b, 0x7f, 0x80, 0x9b, 0x9f, 0x61c, 0x200e, 0x200f, 0x202a, 0x202e, 0x2066, 0x2069} {
+		if !spaceTitleBad("Team" + string(r) + "x") {
+			t.Errorf("%U: a space's title", r)
+		}
+	}
+	if family := "Family 👩‍👩‍👧"; spaceTitleBad(family) {
+		t.Errorf("%q is refused", family)
+	}
+	wk := spacesWiki(t)
+	writeSpace(t, wk, "recipes", "title = Re‮cipes\nmembers = bob:owns\n")
+	if sp, ok := wk.Space("recipes"); !ok || sp.Title != "Re‮cipes" || sp.Broken != "" {
+		t.Fatalf("read: %+v", sp)
+	}
+	if err := wk.SetSpaceTitle("bob", "recipes", "Kit⁧chen"); err == nil {
+		t.Error("the title is set")
+	}
+	if text := fileText(t, wk.StatePath(spaceFilesDir, "recipes")); !strings.Contains(text, "title = Re‮cipes\n") {
+		t.Errorf("the file: %q", text)
+	}
+}

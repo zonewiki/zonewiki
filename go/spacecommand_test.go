@@ -88,6 +88,17 @@ func TestSpaceCommand(t *testing.T) {
 	if code, _, errs := run("add", "nowhere", "--existing-folder", "+alice:owns"); code != 1 || file("nowhere") != "" {
 		t.Errorf("no folder to take: %d %q", code, errs)
 	}
+	// A title that turns the text's direction is refused; one written into
+	// the file before is listed with it escaped, as a terminal is shown it.
+	if code, _, errs := run("title", "stray", "St\u202eray"); code != 1 || strings.Contains(file("stray"), "title") {
+		t.Errorf("a title that turns the text: %d %q", code, errs)
+	}
+	if err := os.WriteFile(filepath.Join(dir, ".zone", "spaces", "stray"), []byte("title = St\u202eray\x1b[2J\nmembers = alice:owns\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, out, _ := run("list"); !strings.Contains(out, `  stray (St\u202eray\x1b[2J): alice:owns`) {
+		t.Errorf("a title written before, listed: %q", out)
+	}
 	if code, _, _ := run("archive", "garden"); code != 2 {
 		t.Error("archive is no command yet")
 	}
