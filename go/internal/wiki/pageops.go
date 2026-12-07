@@ -662,9 +662,9 @@ func (wk *Wiki) folderTopRefused(user Asker, folder string) error {
 	return Refuse(msgFolderSpaceTop, folder)
 }
 
-// checkFolderPages: CheckFolderMove of any folder, a private space's own
-// too (SharePrivateOp): why not, if not; else the files of the pages. Each page is asked where it is and where it
-// lands (CanWrite of both; one of a place they see but don't write, a space
+// checkFolderPages: CheckFolderMove of a folder that isn't a space's own:
+// why not, if not; else the files of the pages. Each page is asked where
+// it is and where it lands (CanWrite of both; one of a place they see but don't write, a space
 // they read alone, refused as that place says: ReadOnlyWhy); a move to
 // another space is asked once for them all (checkReaders, yes as for
 // CheckRename).

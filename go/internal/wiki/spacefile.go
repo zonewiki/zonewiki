@@ -466,6 +466,26 @@ func (wk *Wiki) removePrivateSpaceFile(file string) error {
 	return nil
 }
 
+// unmakeSpace takes the file of the made space name away again, for a
+// Share… by by whose move wrote nothing (never in effect, nothing in it),
+// with its line in .zone/spaces.log as its making had one: every entry
+// taken out.
+func (wk *Wiki) unmakeSpace(by, name string) error {
+	defer wk.takeSpacesNow()
+	path, unlock, err := wk.lockSpaceFile(name)
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	was := readSpace(path, name)
+	if err := os.Remove(path); err != nil {
+		return err
+	}
+	line := spaceLogLine{By: by, Space: name, At: wk.Now().UTC().Format("2006-01-02T15:04:05Z")}
+	line.diff(was, nil)
+	return wk.appendSpaceLog(line)
+}
+
 // logUnread: what of sp can't be read, in the log.
 func logUnread(sp Space) {
 	if sp.Broken != "" {

@@ -282,12 +282,14 @@ Its history is your personal space's: Changes and a page's history show it to yo
 
 **Share…** under Manage… moves a private space out into a made space: it asks for the new space's name (the private space's name to begin with), a title (its title) and who else is in it, each with a role, as **With others** on Make a space does, the box completing names alike, then asks the move's question with who will see its pages (Moving a page to another space, below), worked out from the list as typed, before anything is written; a name in it that is no user or group refuses rather than shares.
 **Yes, do it** makes the space, its file first, you owning it, moves the folder (`spaces/~/<you>/journal` → `spaces/journal`) as Move folder… moves one, links following where every reader sees the new place and the uploads its pages show copied, and takes the private space's file away last (`SharePrivateOp` in `go/internal/wiki/spaceops.go`).
-**The order is the safe one by access**: until the move the made space is empty, so its members see nothing of the pages the owner didn't say yes to, and the private file goes only once the pages are out.
-Who would see the pages is asked again once the file is written; one that differs from the yes (a group changed meanwhile) moves nothing.
-A stop in between leaves a made space without pages, or a private space without pages that Remove takes away; never a page in two spaces. **Share… again** with the same name and members goes on with the made space it left (empty, never ended, its list that one), rather than saying "taken".
+**It is one request, and the order is the safe one by access**: a space's file is taken up only once the request that wrote it ends, so no one sees the made space before its pages are in, and the private file goes only once the pages are out.
+What can't move is refused before the question, as nothing after the file asks the made space who is in it: a page you may not write there, a connection not given the new space, a guide in the folder (`AGENTS.md`, `CLAUDE.md`), refused naming it, an upload that can't be copied.
+A stop after the move leaves a private space without pages, which Remove takes away; never a page in two spaces.
 The name is asked against the made spaces' names: a taken one says "taken", as on Make a space, and counts as a wrong try as there.
-A move refused after the yes (a page where one would land, an upload that can't be copied) leaves nothing: the made space's file this Share… wrote is taken away again.
-Any other file of the folder that is no page, nor an upload a page shows, stays in your personal folder; a guide in it (`AGENTS.md`, `CLAUDE.md`) is a page and moves along, as Move folder… moves one, a guide of the made space's folder then.
+A move that writes nothing after the file (git can't say what is uncommitted) leaves nothing: the made space's file this Share… wrote is taken away again, with its line in `.zone/spaces.log` as its making had.
+Any other file of the folder that is no page, nor an upload a page shows, stays in your personal folder.
+Its home, where it still holds what Zonewiki wrote for the private space, becomes a made space's home (who sees its pages); one you changed is left as you wrote it.
+Links to the moved pages follow on the pages of your own Private, keeping the words they showed (the new space isn't in effect yet for the move); those on pages of a space you share with others stay as written.
 Links on its pages to the rest of your Private stay as written and lead to no page for the others, as the dialog says; no personal page is copied, and your task lists stay in Private (A private space keeps no lists of its own).
 Offered to its user alone, under Only you, only to who may make a made space; refused without it, and another user's is a space that isn't there (404), as in sharing mode.
 

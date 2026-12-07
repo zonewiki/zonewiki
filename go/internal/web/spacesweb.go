@@ -353,9 +353,7 @@ func (sv *Server) privateRemoveRoute(w http.ResponseWriter, r *http.Request) {
 // asker's private space of that name, into the made space the form names
 // with its title and members (SharePrivateOp), asked first with who will
 // see its pages; confirmed is the yes to that question, sent back with
-// the form's values. The made space's file written, the form is sent
-// again (ErrShareGoOn), and that request moves the pages. A taken name
-// counts as a wrong try, as on Make a space (SpaceNameThrottle). 404 as
+// the form's values. A taken name counts as a wrong try, as on Make a space (SpaceNameThrottle). 404 as
 // privateTitleRoute.
 func (sv *Server) privateShareRoute(w http.ResponseWriter, r *http.Request) {
 	if sv.noGroupsHere(w, r) {
@@ -385,12 +383,6 @@ func (sv *Server) privateShareRoute(w http.ResponseWriter, r *http.Request) {
 	if ask := (*wiki.AskError)(nil); errors.As(err, &ask) {
 		sv.showSpaces(w, r, http.StatusOK, "", "", &spaceAsk{Text: ask.Text(), Action: "/spaces/private/" + url.PathEscape(space) + "/share",
 			Fields: map[string]string{"name": r.PostFormValue("name"), "title": r.PostFormValue("title"), "members": text, "confirmed": ask.Digest()}})
-		return
-	}
-	if errors.Is(err, wiki.ErrShareGoOn) {
-		// The same form again, by the browser (307 keeps the POST and its
-		// body), in a request after this one, which the new space is in.
-		http.Redirect(w, r, r.URL.Path, http.StatusTemporaryRedirect)
 		return
 	}
 	if _, err = wiki.Partly(err); err != nil {

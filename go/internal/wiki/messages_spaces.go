@@ -26,7 +26,6 @@ const (
 // CheckSpaceEntries, SpaceMembersOp).
 const (
 	msgSpaceNameTaken    message = "The name %s is taken: a space has it or had it, or pages were kept under it. Choose another."
-	msgShareChanged      message = "Nothing was moved: who would see the pages changed since you were asked. Share… again to be asked anew."
 	msgSpaceNoOne        message = "%s names no user or group of this wiki."
 	msgSpaceNoEntries    message = "\"%s\" isn't an entry: a user's name, @group, everyone or admins, with :reads, :writes or :owns (everyone never owns)."
 	msgSpaceListedOwners message = "Only the owners of %s mark it listed."
