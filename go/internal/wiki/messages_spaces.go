@@ -124,6 +124,9 @@ const (
 	msgPrivateSpaceIndex message = "\"index\" can't be a private space's name: it is the name of its home page."
 	msgPrivateSpaceHave  message = "You have a private space %s."
 	msgPrivateSpaceAsk   message = "%s will be a folder of Private again; its pages stay."
+	// The question (%s) with what closes with the space (its task lists,
+	// listsSaid, or its tasks in none), and its name to make it again.
+	msgPrivateSpaceListsClose message = "%s Its %s close with it: no one sees them while it is removed, and they stay in its folder. Make the space %s again under Make a space with Only me to bring them back as they were."
 )
 
 // A made space made private (spaceops.go: MakePrivateOp).

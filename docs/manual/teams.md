@@ -165,7 +165,8 @@ Its tasks are yours as your private tasks are: nobody is assigned or follows the
 
 **Spaces** lists your private spaces under **Only you**, each with **Manage…**: change its title there, or **Remove** it.
 Remove asks first ("Journal will be a folder of Private again; its pages stay"), then takes the space away and nothing else: its pages stay, a folder of your Private, still yours alone.
-Making the space again with the same name takes the folder back.
+If the space has task lists, the question names them and how many open tasks they hold: they close with it, so nobody sees them while it is removed, and their files stay in its folder.
+Making the space again with the same name takes the folder back, and its task lists with it, as they were.
 A viewer has no private spaces, and in sharing mode Spaces names none.
 
 #### Sharing a private space

@@ -1,0 +1,231 @@
+package wiki
+
+import (
+	"errors"
+	"io/fs"
+	"maps"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	"zonewiki/internal/taskmodel"
+)
+
+// journalWithLists: alice's private space journal with the lists errands
+// (two open tasks) and reading (one open, one closed), made by
+// CreateListOp; the folder of its task files.
+func journalWithLists(t *testing.T, wk *Wiki) string {
+	t.Helper()
+	writeSpace(t, wk, "~alice/journal", "title = Journal\n")
+	alice := AsUser("alice")
+	for _, l := range []string{"errands", "reading"} {
+		if _, err := wk.CreateListOp(alice, l, true, false, "journal", ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+	writeTasks(t, wk, journalOwner,
+		&Task{ID: "j1", Title: "milk", List: "errands", Owner: journalOwner},
+		&Task{ID: "j2", Title: "bread", List: "errands", Owner: journalOwner},
+		&Task{ID: "j3", Title: "a book", List: "reading", Owner: journalOwner})
+	if err := os.WriteFile(wk.TaskFiles.Dir(journalOwner)+"/closed.json", []byte(`[{"id":"j4","title":"read","list":"reading","done":true,"closed_at":"2026-12-01T10:00:00"}]`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return wk.TaskFiles.Dir(journalOwner)
+}
+
+// filesUnder: every file under dir with its bytes.
+func filesUnder(t *testing.T, dir string) map[string]string {
+	t.Helper()
+	files := map[string]string{}
+	err := filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		raw, err := os.ReadFile(p)
+		files[p] = string(raw)
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return files
+}
+
+// removeAsked: alice's Remove of journal answered yes to its question.
+func removeAsked(t *testing.T, wk *Wiki) error {
+	t.Helper()
+	return wk.RemovePrivateSpaceOp(AsUser("alice"), "journal", wk.PrivateSpaceRemoveYes(AsUser("alice"), "journal"))
+}
+
+// Remove of a private space asks with its lists named and their open
+// tasks counted, a yes to another state asks again, and after the yes its
+// lists and tasks are no one's (not among alice's owners or lists, no
+// task seen, nothing written there), their files as they were; Only me of
+// the name brings them back with the same ids.
+func TestRemovingAPrivateSpaceClosesItsLists(t *testing.T) {
+	t.Parallel()
+	wk := spacesWiki(t)
+	dir := journalWithLists(t, wk)
+	alice := AsUser("alice")
+	var ask *AskError
+	if err := wk.RemovePrivateSpaceOp(alice, "journal", ""); !errors.As(err, &ask) ||
+		!strings.Contains(ask.Error(), "#errands, #reading (3 open tasks) close with it") || !strings.Contains(ask.Error(), "Make the space journal again") {
+		t.Fatalf("the question: %v", err)
+	}
+	stale := wk.PrivateSpaceRemoveYes(alice, "journal")
+	writeTasks(t, wk, journalOwner, &Task{ID: "j1", Title: "milk", List: "errands", Owner: journalOwner})
+	if err := wk.RemovePrivateSpaceOp(alice, "journal", stale); !errors.As(err, &ask) || !strings.Contains(ask.Error(), "(1 open task)") {
+		t.Fatalf("a yes to another state: %v", err)
+	}
+	writeTasks(t, wk, journalOwner,
+		&Task{ID: "j1", Title: "milk", List: "errands", Owner: journalOwner},
+		&Task{ID: "j2", Title: "bread", List: "errands", Owner: journalOwner},
+		&Task{ID: "j3", Title: "a book", List: "reading", Owner: journalOwner})
+	before := filesUnder(t, dir)
+	if err := removeAsked(t, wk); err != nil {
+		t.Fatal(err)
+	}
+	if slices.Contains(wk.TaskFiles.Owners(alice), journalOwner) || wk.CanSeeTask(alice, &Task{Owner: journalOwner}) {
+		t.Error("alice still has the journal's tasks")
+	}
+	for ref := range wk.TaskLists(alice) {
+		if strings.HasPrefix(ref, "private/journal/") {
+			t.Errorf("alice still has the list %s", ref)
+		}
+	}
+	for _, task := range wk.TaskFiles.All(alice) {
+		if strings.HasPrefix(task.ID, "j") {
+			t.Errorf("alice still has the task %s", task.ID)
+		}
+	}
+	if !maps.Equal(before, filesUnder(t, dir)) {
+		t.Error("the journal's task files changed")
+	}
+	if _, err := wk.MakePrivateSpaceOp(alice, "journal", ""); err != nil {
+		t.Fatal(err)
+	}
+	lists := wk.TaskLists(alice)
+	if _, ok := lists["private/journal/errands"]; !ok {
+		t.Errorf("errands isn't back: %v", slices.Collect(maps.Keys(lists)))
+	}
+	var ids []string
+	for _, task := range wk.TaskFiles.All(alice) {
+		if task.Owner == journalOwner {
+			ids = append(ids, task.ID)
+		}
+	}
+	if slices.Sort(ids); !slices.Equal(ids, []string{"j1", "j2", "j3", "j4"}) {
+		t.Errorf("the journal's tasks back: %v", ids)
+	}
+}
+
+// What of the journal's task folder can't be read, or isn't what
+// Zonewiki writes there, refuses Remove naming it, the space left as it
+// was: never read as "no lists".
+func TestRemoveRefusesWhereItsListsCantBeRead(t *testing.T) {
+	t.Parallel()
+	for name, spoil := range map[string]func(t *testing.T, dir string){
+		"lists.json unreadable": func(t *testing.T, dir string) { unreadable(t, filepath.Join(dir, "lists.json")) },
+		"lists/ unreadable":     func(t *testing.T, dir string) { unreadable(t, filepath.Join(dir, "lists")) },
+		"_tasks a link": func(t *testing.T, dir string) {
+			if err := os.Rename(dir, dir+"-real"); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Symlink(dir+"-real", dir); err != nil {
+				t.Fatal(err)
+			}
+		},
+		"a file in lists/": func(t *testing.T, dir string) {
+			if err := os.WriteFile(filepath.Join(dir, "lists", "stray"), nil, 0o600); err != nil {
+				t.Fatal(err)
+			}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			wk := spacesWiki(t)
+			dir := journalWithLists(t, wk)
+			if err := os.MkdirAll(filepath.Join(dir, "lists", "errands"), 0o700); err != nil {
+				t.Fatal(err)
+			}
+			spoil(t, dir)
+			err := wk.RemovePrivateSpaceOp(AsUser("alice"), "journal", "")
+			var ask *AskError
+			if err == nil || errors.As(err, &ask) || !strings.Contains(err.Error(), "spaces/~/alice/journal/_tasks") {
+				t.Errorf("Remove: %v", err)
+			}
+			if wk.PrivateSpaceRemoveYes(AsUser("alice"), "journal") != "" {
+				t.Error("a yes is offered")
+			}
+			if !wk.ownPrivateSpace(AsUser("alice"), "journal") {
+				t.Error("the space was removed")
+			}
+		})
+	}
+}
+
+// Remove's door holds PagesMu, as every door that makes a list does, so a
+// list is made before it (and counted in its question) or after it; and
+// after it none is made in the removed space, even by a request that runs
+// before the change is in effect, nor does an undo write its task file.
+func TestNoListIsMadeInARemovedPrivateSpace(t *testing.T) {
+	t.Parallel()
+	wk := spacesWiki(t)
+	dir := journalWithLists(t, wk)
+	alice := AsUser("alice")
+	tasksFile := strings.TrimPrefix(filepath.Join(dir, "tasks.json"), wk.Cfg.Data+"/")
+	refused := func(when string) {
+		t.Helper()
+		if _, err := wk.CreateListOp(AsUser("alice"), "late", true, false, "journal", ""); err == nil {
+			t.Errorf("%s: a list was made in the removed journal", when)
+		}
+		if regTaken(wk.TaskFiles.ReadLists(journalOwner), "late") {
+			t.Errorf("%s: written into the journal's registry", when)
+		}
+		if _, err := wk.undoFileRefusal(AsUser("alice"), "", "abc1234", FileChange{Path: tasksFile, Kind: 'M'}, nil, nil); err == nil {
+			t.Errorf("%s: an undo writes the removed journal's task file", when)
+		}
+	}
+	if _, err := wk.undoFileRefusal(alice, "", "abc1234", FileChange{Path: tasksFile, Kind: 'M'}, nil, nil); err != nil {
+		t.Fatalf("the journal's task file isn't alice's to undo: %v", err)
+	}
+	whileHeld(t, wk, func() {
+		if err := removeAsked(t, wk); err != nil {
+			t.Fatal(err)
+		}
+	}, func() { refused("before the swap") })
+	wk.takeSpacesNow()
+	refused("after the swap")
+}
+
+// The start's filing writes nothing into a removed private space's task
+// files (never one of EveryOwner's), while it writes alice's own in
+// Zonewiki's format.
+func TestTheStartWritesNothingIntoARemovedPrivateSpace(t *testing.T) {
+	t.Parallel()
+	wk := spacesWiki(t)
+	dir := journalWithLists(t, wk)
+	if err := removeAsked(t, wk); err != nil {
+		t.Fatal(err)
+	}
+	hand := `[{"id":"j1","title":"milk","list":"errands"}]`
+	own := filepath.Join(wk.TaskFiles.Dir(taskmodel.UserOwner("alice")), "tasks.json")
+	for _, f := range []string{filepath.Join(dir, "tasks.json"), own} {
+		if err := os.MkdirAll(filepath.Dir(f), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(f, []byte(hand), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	before := filesUnder(t, dir)
+	_ = os.Remove(wk.TasksCheckedPath())
+	wk.SetUpTasks()
+	if !maps.Equal(before, filesUnder(t, dir)) {
+		t.Error("the start wrote into the removed journal's task files")
+	}
+	if raw, _ := os.ReadFile(own); string(raw) == hand {
+		t.Error("the start left alice's own hand-edited file: the test proves nothing")
+	}
+}

@@ -1465,6 +1465,43 @@ def test_a_list_is_made_in_a_private_space_by_each_door(client, journal_list):
     assert moved.status_code == 400 and moved.get_json()["error"] == say.SHARED_TASK_STAYS, moved.data
 
 
+def test_remove_closes_a_private_spaces_lists_and_only_me_brings_them_back(client, journal_list):
+    """Remove of alice's journal asks with its lists named and their open
+    tasks counted; after the yes they are gone from her task API, search,
+    MCP and an embed on a personal page, their files and history as they
+    were, and none is made there; Only me of the name brings them back with
+    the same ids (docs/spec/users.md, A private space removed)."""
+    wiki = journal_list
+    assert client.post("/api/tasks/lists", json={"name": "two", "for": "private:journal"}, headers=HOST).status_code == 201
+    made = client.post("/api/tasks", json={"title": "Fernhollow errand", "list": "private/journal/two"}, headers=HOST)
+    assert made.status_code == 201, made.data
+    new = made.get_json()["id"]
+    (wiki / "spaces/~/alice/lists.md").write_text("# Lists\n\n[[tasks: list=private/journal/two]]\n")
+
+    def seen():
+        return {"api": new in client.get("/api/tasks", headers=HOST).data.decode(),
+                "search": "Fernhollow" in client.get("/api/search", query_string={"q": "Fernhollow"}, headers=HOST).data.decode(),
+                "mcp": "Fernhollow" in ask(client, PRIVATE_SPACE_PLACE, "alice", "search_tasks", list="private/journal/two"),
+                "embed": "Fernhollow" in client.get("/page/spaces/~/alice/lists", headers=HOST).data.decode()}
+    assert until(lambda: all(seen().values())), seen()
+    tasks = wiki / JOURNAL / "_tasks"
+    files = {f: f.read_bytes() for f in tasks.rglob("*") if f.is_file()}
+    log = git(wiki, "log", "--format=%H %s", "--", f"{JOURNAL}/_tasks")
+    asked = client.post("/spaces/private/journal/remove", headers=HOST)
+    assert "Its task lists #todo, #two (3 open tasks) close with it" in asked.data.decode(), asked.data
+    yes = re.search(r'name="confirmed" value="([^"]+)"', asked.data.decode()).group(1)
+    assert client.post("/spaces/private/journal/remove", data={"confirmed": yes}, headers=HOST).status_code == 303
+    assert until(lambda: not any(seen().values())), seen()
+    late = client.post("/api/tasks/lists", json={"name": "late", "for": "private:journal"}, headers=HOST)
+    assert late.status_code == 400 and late.get_json()["error"] == say.no_private_space("journal")
+    assert {f: f.read_bytes() for f in tasks.rglob("*") if f.is_file()} == files
+    assert git(wiki, "log", "--format=%H %s", "--", f"{JOURNAL}/_tasks") == log
+    client.post("/spaces", data={"for": "me", "name": "journal"}, headers=HOST)
+    assert until(lambda: all(seen().values())), seen()
+    assert JOURNAL_LIST_TASK in client.get("/api/tasks", query_string={"list": "private/journal/todo"}, headers=HOST).data.decode()
+    assert git(wiki, "log", "--format=%H %s", "--", f"{JOURNAL}/_tasks") == log
+
+
 @pytest.mark.parametrize("who", ["bob", "carol"])
 @pytest.mark.parametrize("method,path,kwargs", MAKE_IN_PRIVATE_SPACE, ids=[p[1] for p in MAKE_IN_PRIVATE_SPACE])
 def test_another_makes_no_list_in_a_private_space(client, journal_list, who, method, path, kwargs):

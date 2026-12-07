@@ -37,7 +37,7 @@ func (sv *Server) spacesRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /spaces/{space}/restore", sv.spaceRestoreRoute)
 	mux.HandleFunc("POST /spaces/{space}/make-private", sv.writesPages(sv.spaceMakePrivateRoute))
 	mux.HandleFunc("POST /spaces/private/{space}/title", sv.privateTitleRoute)
-	mux.HandleFunc("POST /spaces/private/{space}/remove", sv.privateRemoveRoute)
+	mux.HandleFunc("POST /spaces/private/{space}/remove", sv.writesPages(sv.privateRemoveRoute))
 	mux.HandleFunc("POST /spaces/private/{space}/share", sv.writesPages(sv.privateShareRoute))
 }
 

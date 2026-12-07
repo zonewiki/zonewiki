@@ -315,7 +315,14 @@ Not for the main space or an archived one, not in sharing mode; to anyone not in
 
 **Remove** under Manage… takes the private space's file away and nothing else: its folder and pages stay, a folder of your personal space, still yours alone.
 It asks first ("Journal will be a folder of Private again; its pages stay").
-Its pages are deleted as pages are; making the space again with the same name adopts the folder again.
+Its task lists close with it, and the question names them and counts their open tasks ("Its task lists #errands, #reading (3 open tasks) close with it: no one sees them while it is removed, and they stay in its folder. Make the space journal again under Make a space with Only me to bring them back as they were.").
+While it is removed they are no one's: not in My tasks, the task app, search, an embed, the task API or your assistant's tools, and nothing is written into them (no list made there, no undo of a change to them); their files stay as they were, with their history.
+Its pages are deleted as pages are; making the space again with the same name adopts the folder again, and its lists come back with the same tasks, ids and history.
+
+How it is done: the door holds `PagesMu`, as every door that makes a list does (New list…, the task API, the embed's button, `create_task_list`), so no list is made while it runs.
+`RemovePrivateSpaceOp` reads what the space's task folder holds strictly (`ownerHolds`) under the task files' lock, and the question's yes is a digest of the question with the lists and the count in it, so a yes given for another state asks again; what can't be read (a registry, `lists/`, a task file, `_tasks` or the space's folder a link) refuses Remove naming it, never "no lists".
+Still under that lock it takes the file away; the change is put in effect after (`takeSpacesNow`), and until the swap a request already running refuses to write the space's tasks too (`MayWriteTasksAt` asks the change waiting: `underBoth`).
+The space's task files' history stays in your Private, seen by you (and an assistant given Private) alone, as it was.
 
 ### Where private spaces appear
 

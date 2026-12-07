@@ -953,7 +953,7 @@ func (wk *Wiki) endQuestion(end spaceEnd) said {
 }
 
 // listsSaid: the task lists held, named (names) or counted, with their
-// open tasks counted, as End's and Restore's questions say them.
+// open tasks counted, as End's, Restore's and a private space's Remove's questions say them.
 func listsSaid(held ownerHeld, names bool) said {
 	open := Counted(held.open, "open task", "open tasks")
 	if !names {
@@ -1534,29 +1534,71 @@ func (wk *Wiki) shareHome(user Asker, slug, was, title string) {
 
 // RemovePrivateSpaceOp takes user's private space name away, for user
 // alone: its file and nothing else, so its folder and pages stay, a folder
-// of their Private, theirs alone as before. Asked first (AskError), with
-// confirmed the yes to that question (PrivateSpaceRemoveYes). Another
-// user's is a space that isn't there (ErrNotFound).
+// of their Private, theirs alone as before, and its task lists close with
+// it (seesTasksAt: no one's while it has no file), their files left in its
+// folder for Only me of the name to bring back. Asked first (AskError),
+// with confirmed the yes to that question (PrivateSpaceRemoveYes), which
+// names the lists and counts their open tasks, read strictly under the
+// task files' lock and the file removed under it: the door holds PagesMu,
+// as every one that makes a list does, so none is made in between, and
+// none after (MayWriteTasksAt asks the book waiting too). Another user's
+// is a space that isn't there (ErrNotFound).
 func (wk *Wiki) RemovePrivateSpaceOp(user Asker, name, confirmed string) error {
 	if !wk.ownPrivateSpace(user, name) {
 		return ErrNotFound
 	}
-	if ask := wk.privateRemoveAsk(user, name); confirmed != QuestionDigest(ask.String()) {
+	removed := false
+	defer func() {
+		if removed {
+			wk.takeSpacesNow() // reloadMu: never under the task files' lock
+		}
+	}()
+	wk.TaskFiles.Lock()
+	defer wk.TaskFiles.Unlock()
+	ask, err := wk.privateRemoveAsk(user, name)
+	if err != nil {
+		return err
+	}
+	if confirmed != QuestionDigest(ask.String()) {
 		return &AskError{said: ask}
 	}
-	defer wk.takeSpacesNow()
+	removed = true
 	return wk.removePrivateSpaceFile(privateSpaceFile(user.Name, name))
 }
 
 // PrivateSpaceRemoveYes: what a yes to removing user's private space name
-// is (RemovePrivateSpaceOp): the digest of its question.
+// is (RemovePrivateSpaceOp): the digest of its question, "" where it would
+// be refused.
 func (wk *Wiki) PrivateSpaceRemoveYes(user Asker, name string) string {
-	return QuestionDigest(wk.privateRemoveAsk(user, name).String())
+	wk.TaskFiles.Lock()
+	defer wk.TaskFiles.Unlock()
+	ask, err := wk.privateRemoveAsk(user, name)
+	if err != nil {
+		return ""
+	}
+	return QuestionDigest(ask.String())
 }
 
-// privateRemoveAsk: what removing user's private space name asks first.
-func (wk *Wiki) privateRemoveAsk(user Asker, name string) said {
-	return msgPrivateSpaceAsk.With(wk.PrivateSpaceTitle(user, name))
+// privateRemoveAsk: what removing user's private space name asks first,
+// with the task lists that close with it and their open tasks, read
+// strictly (ownerHolds) with the task files' lock held: what can't be read
+// refuses, naming it, never "no lists".
+func (wk *Wiki) privateRemoveAsk(user Asker, name string) (said, error) {
+	title := wk.PrivateSpaceTitle(user, name)
+	ask := msgPrivateSpaceAsk.With(title)
+	held, err := wk.ownerHolds(taskmodel.PrivateSpaceOwner(user.Name, name))
+	var unread unreadableTasks
+	switch {
+	case errors.As(err, &unread):
+		return ask, RefuseAs(RefusedConflict, msgSpaceTasksUnreadable, title, string(unread))
+	case err != nil:
+		return ask, err
+	case len(held.lists) > 0:
+		return msgPrivateSpaceListsClose.With(ask, listsSaid(held, true), name), nil
+	case held.tasks > 0: // tasks in no list, written past Zonewiki
+		return msgPrivateSpaceListsClose.With(ask, Counted(held.tasks, "task", "tasks"), name), nil
+	}
+	return ask, nil
 }
 
 // makePrivate: a made space's making private as it was asked for

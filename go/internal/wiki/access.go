@@ -531,8 +531,12 @@ func (wk *Wiki) NewListSpaces(user Asker) []string {
 // task, and otherwise who writes there (Place.Writes). Like Place.Writes it
 // is asked beside who sees the place (CanWriteList asks both), by every
 // door that writes tasks there or offers to; its refusal is MayWriteTasks'.
+// No one writes the tasks of a private space without its file (spaceGoneIn),
+// under the settings in effect nor under a change waiting (underBoth): a
+// list made or an undo just after Remove would else go in uncounted.
 func (wk *Wiki) MayWriteTasksAt(user Asker, p Place) error {
-	if user.Name == Visitor || !p.Writes(wk, user) {
+	kept := func(u Asker) bool { return !p.spaceGoneIn(wk.settingsOf(u)) }
+	if user.Name == Visitor || !p.Writes(wk, user) || !wk.underBoth(user, kept) {
 		return RefuseSaid(RefusedReadOnly, wk.WriteRefused(user, p))
 	}
 	return nil
