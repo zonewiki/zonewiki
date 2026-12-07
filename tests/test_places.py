@@ -1555,11 +1555,16 @@ def test_a_move_between_her_own_list_and_her_journals_is_undone(client, journal_
     """alice moves a task from her own list mine into her journal's todo,
     and her journal's task into mine: both are hers and seen by her alone,
     so each move is undone, putting the task back where it was (an undo
-    is refused only for a move between places that see apart)."""
+    is refused only for a move between places that see apart). The move's
+    question names the journal by its title."""
     wiki = journal_list
     made = client.post("/api/tasks/lists", json={"name": "mine", "for": "private"}, headers=HOST)
     assert made.status_code == 201 and made.get_json()["ref"] == "private/mine", made.data
     mine = client.post("/api/tasks", json={"title": "Her own errand", "list": "private/mine"}, headers=HOST).get_json()["id"]
+    asked = client.put(f"/api/tasks/{mine}", json={"list": "private/journal/todo"}, headers=HOST)
+    # The question names the private space by its title, as its other questions do.
+    assert asked.status_code == 409 and asked.get_json()["error"].startswith(
+        "“Her own errand” moves to Journal, and the same people see it there"), asked.data
     for id, there, back in ((mine, "private/journal/todo", "private/mine"), (JOURNAL_LIST_TASK, "private/mine", "private/journal/todo")):
         moved = put_yes(client, id, {"list": there})   # asked first, as a move to another space is
         assert moved.status_code == 200 and moved.get_json()["list"] == there, moved.data
