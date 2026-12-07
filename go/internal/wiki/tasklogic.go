@@ -36,6 +36,8 @@ func (wk *Wiki) newTaskStore() *taskfiles.Store {
 		Shared:      func(user Asker) bool { return wk.seesTasksAt(user, wk.OwnerPlace(taskmodel.SharedOwner)) },
 		MayWrite:    wk.mayWriteTaskFiles,
 		Groups:      wk.taskSpaces,
+		Spaces:      wk.taskPrivateSpaces,
+		EverySpace:  wk.everyPrivateSpace,
 		Commit:      wk.commitTasks,
 		Carry:       wk.carryTaskFiles,
 		Now:         func() time.Time { return wk.Now() },

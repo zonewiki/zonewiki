@@ -798,6 +798,7 @@ class ConnectionPlace(MainPlace):
 
 
 JOURNAL = "spaces/~/alice/journal"
+JOURNAL_TASK = "a11ce000-0000-4000-8000-0000000000a1"   # a task in her private space's own _tasks/
 
 
 def in_journal(value):
@@ -837,7 +838,8 @@ class PrivateSpacePlace(UsersPlace):
     outside it as he is outside her folder: every probe of her folder,
     asked with the space there, and those of her pages and files aimed at
     the space (path, upload address, Move folder… on its top and on
-    trips/, in:private and in:private/journal)."""
+    trips/, in:private and in:private/journal), and a task in its own
+    _tasks/ (JOURNAL_TASK) which her tasks' probes must not show."""
 
     name, folder, diary = "private-space", JOURNAL, f"{JOURNAL}/diary"
     reads = READS + _in_journal_routes(READS) + [(route, method, path, {"query_string": {"q": f"in:private/journal {QUERY}"}})
@@ -853,6 +855,10 @@ class PrivateSpacePlace(UsersPlace):
             (w / JOURNAL / f.relative_to(home)).parent.mkdir(parents=True, exist_ok=True)
             (w / JOURNAL / f.relative_to(home)).write_bytes(f.read_bytes())
         (w / JOURNAL / "old.md").write_text(f"# Old {SECRET}\n\n{QUERY} {SECRET}\n")
+        # A task of the space's own, put there by hand (no door makes one yet):
+        # her tasks' probes find its words nowhere for bob.
+        (w / JOURNAL / "_tasks").mkdir(parents=True, exist_ok=True)
+        (w / JOURNAL / "_tasks/tasks.json").write_text(json.dumps([{k: v for k, v in P.private_task(JOURNAL_TASK, "Journal").items() if k != "list"}], indent=2) + "\n")
         (w / ".zone/spaces/~alice").mkdir(parents=True, exist_ok=True)
         (w / ".zone/spaces/~alice/journal").write_text("title = Journal\n")
         git(w, "add", "-A", "--", JOURNAL)
@@ -1559,6 +1565,33 @@ def test_a_private_space_is_named_to_its_user_alone(client, git_wiki_dir, monkey
     monkeypatch.setattr(settings, "ENV", {"ZONE_PUBLIC": "view"})
     for view in ("/", "/page/plans", "/search"):
         assert "Quill" not in client.get(view, headers=HOST).data.decode(), view
+
+
+def test_a_private_spaces_own_task_is_its_users_alone(client, git_wiki_dir, monkeypatch):
+    """A task kept in alice's private space's own _tasks/ is hers: her task
+    app has it; bob's, an admin's and her connection's not given Private
+    have it in theirs nor in a search of tasks, and once the space's
+    file is gone it is no one's, hers neither (never read as her personal
+    space's)."""
+    wiki = PRIVATE_SPACE_PLACE.wiki(git_wiki_dir, monkeypatch)
+    monkeypatch.setattr(settings, "USERS", {**test_privacy.USERS, "carol": ("carol-pw", "")})
+    monkeypatch.setattr(settings, "USER_SETTINGS", {"carol": {"role": "admin"}})
+    test_main_space.write_connections(wiki, [("alice-noprivate", "alice", test_main_space.NO_SPACE)])
+    users = {**test_privacy.USERS, "carol": ("carol-pw", "")}
+
+    def tasks_of(who):
+        client.post("/logout", headers=HOST)
+        assert client.post("/login", data={"username": who, "password": users[who][0]}, headers=HOST).status_code == 302
+        return client.get("/api/tasks", query_string={"status": "all"}, headers=HOST).data.decode()
+    assert JOURNAL_TASK in tasks_of("alice")
+    for who in ("bob", "carol"):
+        assert JOURNAL_TASK not in tasks_of(who) and SECRET not in tasks_of(who), who
+    connection = {**PRIVATE_SPACE_PLACE.users, "alice-np": (None, "alice-noprivate")}
+    answer = str(ask(client, type("P", (), {"users": connection}), "alice-np", "search_tasks", query=QUERY, status="all"))
+    assert JOURNAL_TASK not in answer and "Journal" not in answer
+    (wiki / ".zone/spaces/~alice/journal").unlink()
+    assert until(lambda: JOURNAL_TASK not in tasks_of("alice"))
+    assert (wiki / JOURNAL / "_tasks/tasks.json").exists()
 
 
 def test_a_private_spaces_upload_is_its_users_alone(client, git_wiki_dir, monkeypatch):

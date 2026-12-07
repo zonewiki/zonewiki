@@ -422,6 +422,13 @@ func (b *spaceBook) privateIn(user, below string) string {
 	return space
 }
 
+// spaceGoneIn: p is a private space whose file the settings s don't keep,
+// or keep and can't read (privateSpace): one removed, or never made, whose
+// tasks no one sees (seesTasksAt). The book only denies here, never grants.
+func (p Place) spaceGoneIn(s *Settings) bool {
+	return p.Kind == OfUser && p.Space != "" && !s.spaces.privateSpace(p.Name, p.Space)
+}
+
 // wikiGuide: the path clean (cleaned; dir its first name, without .md
 // where it is all of it, found: there is more) outside spaces/ is the
 // wiki's guide: the page wiki-guide or a guide's file (AGENTS.md,
@@ -669,14 +676,21 @@ func (p Place) author() string { return p.User() }
 // space's for a place that keeps no tasks (ListOnPage). So also whose
 // rename of a list rewrites a plain name on that page.
 func (p Place) listsOwner() Owner {
+	// A private space's plain names stay its user's own lists' until P2a
+	// gives them the space's (D3).
+	p.Space = ""
 	o, _ := p.tasksOwner()
 	return o
 }
 
 // tasksOwner: whose tasks and lists are kept at p, as the task store names
-// an owner (OwnerPlace the other way): everyone's, the user's, the space's;
-// false for a place that keeps none.
+// an owner (OwnerPlace the other way): everyone's, the user's, the private
+// space's (asked before the user's), the space's; false for a place that
+// keeps none.
 func (p Place) tasksOwner() (Owner, bool) {
+	if p.Kind == OfUser && p.Space != "" {
+		return taskmodel.PrivateSpaceOwner(p.User(), p.Space), true
+	}
 	switch p.Kind {
 	case OfEveryone:
 		return taskmodel.SharedOwner, true
@@ -861,9 +875,10 @@ func FolderAddress(rel string) string {
 
 // OwnerPlace: the place of the tasks and lists of owner, as the task store
 // files them (Store.Dir): the shared owner's everyone's, a user's
-// (Owner.User) their private place, a group's (Owner.Group) the group's:
-// where a task is kept is who sees it, as for a page (PlaceOf). Without
-// users nothing is anyone's.
+// (Owner.User) their private place, a private space's (Owner.Space, asked
+// first) that space's, by the names alone (seesTasksAt denies one without
+// its file), a group's (Owner.Group) the group's: where a task is kept is
+// who sees it, as for a page (PlaceOf). Without users nothing is anyone's.
 func (wk *Wiki) OwnerPlace(owner Owner) Place {
 	if wk.Settings().Users == nil || owner.Shared() {
 		return Everyone()
@@ -872,17 +887,23 @@ func (wk *Wiki) OwnerPlace(owner Owner) Place {
 		return spacePlace(g)
 	}
 	u, _ := owner.User()
-	return Place{Kind: OfUser, Name: u}
+	space, _ := owner.Space()
+	return Place{Kind: OfUser, Name: u, Space: space}
 }
 
 // OwnerFolder: the folder the task store keeps owner's files in, relative
 // to the wiki (Store.Folder; its _tasks/ is Store.Dir): "" for the shared
-// ones (the wiki itself), a user's private folder for theirs, a group's
-// for a group's. For any owner, with users or without, its name checked
-// or not: who sees what is kept there is OwnerPlace's question.
+// ones (the wiki itself), a user's private folder for theirs, a private
+// space's folder for its (asked before the user's), a group's for a
+// group's. For any owner, with users or without, its name checked or not:
+// who sees what is kept there is OwnerPlace's question.
 func OwnerFolder(owner Owner) string {
 	if g, ok := owner.Group(); ok {
 		return SpaceFolder(g)
+	}
+	if space, ok := owner.Space(); ok {
+		u, _ := owner.User()
+		return PrivateSpaceFolder(u, space)
 	}
 	if u, ok := owner.User(); ok {
 		return UserFolder(u)
@@ -894,21 +915,36 @@ func OwnerFolder(owner Owner) string {
 // "spaces/~/alice", "spaces/dev") holds, as OwnerFolder files them
 // (Store.FolderOwner): a user's folder that user's (of a name that reads
 // as a user's, Owner.Private: one starting with "@" no user's, nor one
-// UserMarkPlaced refuses, "spaces/~/_visitor"), a group's that group's;
-// false for any other folder ("spaces/~alice" too). As spelled, not in any
-// case: the store reads back what it wrote.
+// UserMarkPlaced refuses, "spaces/~/_visitor"), a private space's folder
+// that space's (privateSpaceOwner), a group's that group's; false for any
+// other folder ("spaces/~alice" too). As spelled, not in any case: the
+// store reads back what it wrote.
 func FolderOwner(folder string) (Owner, bool) {
 	dir, name, _ := strings.Cut(folder, "/")
 	user, mine := strings.CutPrefix(name, userMark+"/")
 	switch {
 	case dir != SpacesDir || name == "":
 		return taskmodel.SharedOwner, false
+	case mine && strings.Count(user, "/") == 1:
+		return privateSpaceOwner(folder, user)
 	case mine && user != "" && !strings.Contains(user, "/") && UserMarkPlaced(folder) && taskmodel.UserOwner(user).Private():
 		return taskmodel.UserOwner(user), true
 	case !mine && !strings.HasPrefix(name, userMark) && !strings.Contains(name, "/"):
 		return taskmodel.SpaceOwner(name), true
 	}
 	return taskmodel.SharedOwner, false
+}
+
+// privateSpaceOwner: whose task files the folder spaces/~/<rel> holds, rel
+// "<user>/<space>": that private space's where the user's name could be a
+// user's (UserNameRE, UserMarkPlaced) and the space's a private space's
+// (privateSpaceName), as spelled; false for any other.
+func privateSpaceOwner(folder, rel string) (Owner, bool) {
+	user, space, _ := strings.Cut(rel, "/")
+	if !UserNameRE.MatchString(user) || !UserMarkPlaced(folder) || !privateSpaceName(space) {
+		return taskmodel.SharedOwner, false
+	}
+	return taskmodel.PrivateSpaceOwner(user, space), true
 }
 
 // StrayPrivate: what lies in spaces/~/ outside every user's folder (seen

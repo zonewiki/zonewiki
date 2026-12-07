@@ -699,8 +699,9 @@ func (wk *Wiki) readJournalFile(path string) (*spacesMove, error) {
 	m := &spacesMove{}
 	err = json.Unmarshal(b, m)
 	for _, f := range m.Folders {
-		_, placed := FolderOwner(f.To) // a user's folder or a made space's, as the task store reads one back
-		named := placed && filepath.IsLocal(f.From)
+		o, placed := FolderOwner(f.To) // a user's folder or a made space's, as the task store reads one back
+		_, below := o.Space()          // not a private space's, which the move never made
+		named := placed && !below && filepath.IsLocal(f.From)
 		if err == nil && !named {
 			err = fmt.Errorf("it moves %q to %q", f.From, f.To)
 		}

@@ -19,8 +19,8 @@ import (
 // Whose tasks and lists are is a type, taskmodel.Owner, which alone knows
 // how an owner is written (internal/taskmodel/owner.go: "" the shared one,
 // a user's name, "@<group>" a group's). Everywhere else an owner is made by
-// its constructors (SharedOwner, UserOwner, SpaceOwner, ParseOwner for one
-// read from text) and asked by its methods (Shared, User, Group, Personal,
+// its constructors (SharedOwner, UserOwner, SpaceOwner, PrivateSpaceOwner,
+// ParseOwner for one read from text) and asked by its methods (Shared, User, Group, Personal,
 // Private), so a new kind of owner, or another way to write one, changes
 // that file and no other. Owner is a string underneath (its text is a map's
 // key, a sort's order and JSON as it was), so the compiler lets a string
@@ -40,7 +40,8 @@ import (
 //   - an owner indexed, sliced, ranged over, measured (len), added to (+,
 //     +=) or spread into an append (append(b, o...));
 //   - text put together with + (UserOwner("@" + g)), or a constant that
-//     starts with "@", handed to UserOwner, SpaceOwner or ParseOwner;
+//     starts with "@", handed to UserOwner, SpaceOwner, PrivateSpaceOwner or
+//     ParseOwner;
 //   - the helpers an owner was read by before it was a type (GroupOf,
 //     privateOwner), by their names.
 //
@@ -79,7 +80,7 @@ func TestAnOwnerIsAskedNotSpelled(t *testing.T) {
 		b, isBuiltin := s.info.Uses[id].(*types.Builtin)
 		return ok && isBuiltin && b.Name() == name
 	}
-	isMaker := func(fun ast.Expr) bool { // taskmodel.UserOwner, SpaceOwner, ParseOwner
+	isMaker := func(fun ast.Expr) bool { // taskmodel.UserOwner, SpaceOwner, PrivateSpaceOwner, ParseOwner
 		var id *ast.Ident
 		switch f := ast.Unparen(fun).(type) {
 		case *ast.Ident:
@@ -87,7 +88,7 @@ func TestAnOwnerIsAskedNotSpelled(t *testing.T) {
 		case *ast.SelectorExpr:
 			id = f.Sel
 		}
-		return id != nil && slices.ContainsFunc([]string{"UserOwner", "SpaceOwner", "ParseOwner"}, func(name string) bool {
+		return id != nil && slices.ContainsFunc([]string{"UserOwner", "SpaceOwner", "PrivateSpaceOwner", "ParseOwner"}, func(name string) bool {
 			return s.info.Uses[id] != nil && s.info.Uses[id] == model.Scope().Lookup(name)
 		})
 	}
@@ -112,8 +113,8 @@ func TestAnOwnerIsAskedNotSpelled(t *testing.T) {
 			if builtin(x.Fun, "append") && x.Ellipsis.IsValid() {
 				return isOwner(x.Args[len(x.Args)-1])
 			}
-			if isMaker(x.Fun) && len(x.Args) == 1 {
-				return spelled(x.Args[0])
+			if isMaker(x.Fun) {
+				return slices.ContainsFunc(x.Args, spelled)
 			}
 			if sel, ok := x.Fun.(*ast.SelectorExpr); ok && s.imported(sel, "strings", sel.Sel.Name) {
 				return slices.ContainsFunc(x.Args, func(a ast.Expr) bool { return isOwner(a) || isText(a) })
@@ -147,8 +148,8 @@ func TestAnOwnerIsAskedNotSpelled(t *testing.T) {
 		return false
 	})
 	holdTo(t, ownerFile, found, map[string]int{}, "an owner treated as text (converted to or from a string, compared with one, taken apart or put together)",
-		"Make an owner with taskmodel.SharedOwner, UserOwner(name), SpaceOwner(group), or ParseOwner(text) for one read from text, "+
-			"and ask it: Shared(), User(), Group(), Personal(), Private(); compare two owners with ==. Write one with String() only where text is "+
+		"Make an owner with taskmodel.SharedOwner, UserOwner(name), SpaceOwner(group), PrivateSpaceOwner(user, space), or ParseOwner(text) for one read from text, "+
+			"and ask it: Shared(), User(), Space(), Group(), Personal(), Private(); compare two owners with ==. Write one with String() only where text is "+
 			"wanted (a key, a message). Who sees an owner's tasks is OwnerPlace(owner)'s to say, in go/internal/wiki/place.go. "+
 			"What no method answers yet becomes a method of Owner in internal/taskmodel/owner.go.")
 }

@@ -424,6 +424,20 @@ func (b *spaceBook) privateSpace(user, name string) bool {
 	return k != nil && k.Broken == ""
 }
 
+// privateNames: the names of user's private spaces whose file b keeps and
+// can read (privateSpace), sorted; none for no book.
+func (b *spaceBook) privateNames(user string) []string {
+	var out []string
+	if b != nil {
+		for _, name := range SortedKeys(b.private[user]) {
+			if b.privateSpace(user, name) {
+				out = append(out, name)
+			}
+		}
+	}
+	return out
+}
+
 // privateCount: how many private spaces' files b keeps, those that can't
 // be read too; 0 for no book.
 func (b *spaceBook) privateCount() int {

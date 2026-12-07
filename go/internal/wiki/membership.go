@@ -11,8 +11,8 @@
 // else. Everything that asks who sees a place, whose it is, which places
 // are an asker's and who a place's people are is built on it: Sees, Own,
 // Theirs, hasPrivate, LacksPrivate, SpacePlaces, SpacesFor, SpacesWritten,
-// taskSpaces, PlaceSeers, losers, ListMembers. Within is the other
-// question, about every reader a place has or comes to have.
+// taskSpaces, taskPrivateSpaces, PlaceSeers, losers, ListMembers. Within
+// is the other question, about every reader a place has or comes to have.
 //
 // Who is in a group is the settings' fact about people (MemberOf, GroupsOf,
 // groupIn, GroupMembers), which knows no connection: among the access code
@@ -420,8 +420,9 @@ func peopleMoved(c *peopleChange, was, now Space) (cameIn, left []string) {
 // (listedAs), so an ended space's members read them alone. Everything
 // that asks who sees a place, whose it is, which places are an asker's and
 // who a place's people are is built on this (sees, own, theirs, inSpace,
-// SpacePlaces, SpacesFor, hasPrivate, LacksPrivate, taskSpaces; PlaceSeers,
-// losers, ListMembers), so the rule is said once.
+// SpacePlaces, SpacesFor, hasPrivate, LacksPrivate, taskSpaces,
+// taskPrivateSpaces; PlaceSeers, losers, ListMembers), so the rule is said
+// once.
 //
 // What a connection was given less than its user sees is applied here and
 // nowhere else, to the place before its list is read: not their private
@@ -549,8 +550,11 @@ func (p Place) OwnedBy(wk *Wiki, user Asker) bool { return p.member(wk, user).ow
 // closed: p is an ended space, kept for its members to read and changed
 // by no one (listOf): out of every list of an asker's spaces (SpacePlaces)
 // but Ended on Spaces (EndedPlaces), until it is restored.
-func (p Place) closed(wk *Wiki) bool {
-	list, ok := p.members(wk)
+func (p Place) closed(wk *Wiki) bool { return p.closedIn(wk.Settings()) }
+
+// closedIn: closed under the settings s.
+func (p Place) closedIn(s *Settings) bool {
+	list, ok := p.membersIn(s)
 	return ok && list.closed
 }
 
@@ -677,10 +681,15 @@ func (wk *Wiki) EndedPlaces(user Asker) []Place { return wk.spacePlaces(user, tr
 // spacePlaces: the made spaces' places user is in that are ended (closed)
 // or not, A–Z by the name (SpacePlaces, EndedPlaces).
 func (wk *Wiki) spacePlaces(user Asker, closed bool) []Place {
-	s := wk.Settings()
+	return wk.spacePlacesIn(wk.Settings(), user, closed)
+}
+
+// spacePlacesIn: spacePlaces under the settings s, which the task store
+// asks under the request's own (taskSpaces).
+func (wk *Wiki) spacePlacesIn(s *Settings, user Asker, closed bool) []Place {
 	var out []Place
 	for _, name := range s.spaces.spacesNaming(user.Name, s.GroupsOf(user.Name), s.Users[user.Name] != nil, s.IsAdmin(user.Name)) {
-		if p := spacePlace(name); p.closed(wk) == closed && p.member(wk, user).in() {
+		if p := spacePlace(name); p.closedIn(s) == closed && p.member(wk, user).in() {
 			out = append(out, p)
 		}
 	}
@@ -799,13 +808,14 @@ func (wk *Wiki) FolderTargets(user Asker) []FolderTarget {
 }
 
 // taskSpaces: the made spaces whose lists and tasks user reads and writes
-// (the task store's Groups): those whose places are theirs (SpacesFor);
-// for Zonewiki itself (taskfiles.Everyone) every space there is a file of
-// and every group the settings name, whose folder may hold a list that no
-// one sees (its words are still hidden from everyone: HideNames); none
-// without users.
+// (the task store's Groups): those whose places are theirs (SpacesFor),
+// under the settings user is asked under (settingsOf: a space made earlier
+// in the request is among them); for Zonewiki itself (taskfiles.Everyone)
+// every space there is a file of and every group the settings name, whose
+// folder may hold a list that no one sees (its words are still hidden from
+// everyone: HideNames); none without users.
 func (wk *Wiki) taskSpaces(user Asker) []string {
-	s := wk.Settings()
+	s := wk.settingsOf(user)
 	if s.Users == nil {
 		return nil
 	}
@@ -814,7 +824,29 @@ func (wk *Wiki) taskSpaces(user Asker) []string {
 		slices.Sort(all)
 		return slices.Compact(all)
 	}
-	return wk.SpacesFor(user)
+	var out []string
+	for _, p := range wk.spacePlacesIn(s, user, false) {
+		out = append(out, p.Name)
+	}
+	return out
+}
+
+// taskPrivateSpaces: the private spaces whose lists and tasks user reads
+// and writes (the task store's Spaces): those whose file is there
+// and read under the settings user is asked under (settingsOf), while they
+// have their Private (hasPrivate: none to a connection not given it, a
+// visitor, Zonewiki itself).
+func (wk *Wiki) taskPrivateSpaces(user Asker) []string {
+	if !wk.hasPrivate(user) {
+		return nil
+	}
+	return wk.settingsOf(user).spaces.privateNames(user.Name)
+}
+
+// everyPrivateSpace: the private spaces of the user name whose file is
+// there and read, for Zonewiki itself (the task store's EveryOwner).
+func (wk *Wiki) everyPrivateSpace(name string) []string {
+	return wk.Settings().spaces.privateNames(name)
 }
 
 // Theirs: p is a user's or a group's place that user sees: their own

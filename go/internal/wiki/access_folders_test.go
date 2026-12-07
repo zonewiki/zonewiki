@@ -59,7 +59,8 @@ func TestANoteIsInTheUsersFolderAsSpelled(t *testing.T) {
 
 // The task store keeps each owner's files where it always did, and reads
 // an owner back from a path as it did: Zonewiki tells it where
-// (OwnerFolder, FolderOwner), with or without users, whatever the name.
+// (OwnerFolder, FolderOwner), with or without users, whatever the name;
+// but for a private space's folder, which is now that space's.
 func TestTheTaskStoreKeepsEachOwnerWhereItDid(t *testing.T) {
 	t.Parallel()
 	wk := wikitest.New(t, nil)
@@ -84,6 +85,8 @@ func TestTheTaskStoreKeepsEachOwnerWhereItDid(t *testing.T) {
 			return "", true
 		case len(dir) == 4 && dir[3] == "_tasks" && dir[0] == "spaces" && dir[1] == "~" && dir[2] != "" && dir[2][0] != '@':
 			return dir[2], true
+		case len(dir) == 5 && dir[4] == "_tasks" && strings.Join(dir[:4], "/") == "spaces/~/alice/sub":
+			return "alice/sub", true // the one change: a private space's folder is that space's (FolderOwner)
 		case len(dir) == 3 && dir[2] == "_tasks" && dir[0] == "spaces" && dir[1] != "" && dir[1][0] != '~':
 			return "@" + dir[1], true
 		}
@@ -219,7 +222,7 @@ func TestAGroupsHomeIsLinkedByItsRoute(t *testing.T) {
 // for each folder the store's own TestFileOwner asks about.
 func TestTheTaskStoresFolders(t *testing.T) {
 	t.Parallel()
-	for owner, want := range map[wiki.Owner]string{"": "", "alice": "spaces/~/alice", "@dev": "spaces/dev", "@": "spaces/~/@", "@@dev": "spaces/@dev"} {
+	for owner, want := range map[wiki.Owner]string{"": "", "alice": "spaces/~/alice", "@dev": "spaces/dev", "@": "spaces/~/@", "@@dev": "spaces/@dev", "alice/journal": "spaces/~/alice/journal"} {
 		if got := wiki.OwnerFolder(owner); got != want {
 			t.Errorf("OwnerFolder(%q): %q, want %q", owner, got, want)
 		}
@@ -238,7 +241,8 @@ func TestTheTaskStoresFolders(t *testing.T) {
 		{"spaces/", "", false},
 		{"spaces", "", false},
 		{"Spaces/~/alice", "", false},
-		{"spaces/~/alice/sub", "", false},
+		{"spaces/~/alice/sub", "alice/sub", true}, // her private space sub's, file or not (OwnerPlace asks)
+		{"spaces/~/alice/sub/x", "", false},
 		{"private/alice", "", false},
 		{"groups/dev", "", false},
 	} {

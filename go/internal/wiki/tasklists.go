@@ -97,6 +97,9 @@ func (wk *Wiki) listRegistries(user Asker) (shared, own *taskfiles.Registry, gro
 		return shared, nil, nil
 	}
 	for _, o := range wk.TaskFiles.Owners(user) {
+		if _, space := o.Space(); space {
+			continue // a private space's lists are none yet: P2a lists them
+		}
 		switch {
 		case o.Shared():
 			shared = wk.TaskFiles.ReadLists(o)

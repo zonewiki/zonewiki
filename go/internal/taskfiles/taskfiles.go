@@ -90,6 +90,13 @@ type Store struct {
 	// are in them: the group's place is theirs); for Everyone every group.
 	// nil: no groups. Every read and write of a user's asks, through Owners.
 	Groups func(user asker.Asker) []string
+	// Spaces: the private spaces of user's whose lists and tasks they read
+	// and write (taskmodel.PrivateSpaceOwner); nil: none. Never asked for
+	// Everyone, whose are EverySpace's.
+	Spaces func(user asker.Asker) []string
+	// EverySpace: every private space of the user name's, for EveryOwner;
+	// nil: none.
+	EverySpace func(name string) []string
 	// Commit commits the files a write changed, by user ("": Zonewiki itself);
 	// tasks: the ids of the tasks the write changed (Touched), for the
 	// commit to name. sha: the commit it made, as git named it then ("" for
@@ -581,7 +588,19 @@ func (s *Store) Owners(user asker.Asker) []Owner {
 	if s.Private(user) {
 		out = append(out, taskmodel.UserOwner(user.Name))
 	}
+	if s.Spaces != nil && user.Name != Everyone.Name {
+		out = append(out, spaceOwners(user.Name, s.Spaces(user))...)
+	}
 	return append(out, s.groupOwners(user)...)
+}
+
+// spaceOwners: the owners of the user name's private spaces spaces.
+func spaceOwners(name string, spaces []string) []Owner {
+	var out []Owner
+	for _, sp := range spaces {
+		out = append(out, taskmodel.PrivateSpaceOwner(name, sp))
+	}
+	return out
 }
 
 // groupOwners: the owners of the groups user reads and writes.
@@ -602,6 +621,9 @@ func (s *Store) EveryOwner() []Owner {
 	out := []Owner{taskmodel.SharedOwner}
 	for _, u := range s.Users() {
 		out = append(out, taskmodel.UserOwner(u))
+		if s.EverySpace != nil {
+			out = append(out, spaceOwners(u, s.EverySpace(u))...)
+		}
 	}
 	return append(out, s.groupOwners(Everyone)...)
 }

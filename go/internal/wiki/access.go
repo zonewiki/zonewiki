@@ -425,10 +425,12 @@ func (wk *Wiki) CanSeeTask(user Asker, t *Task) bool {
 }
 
 // seesTasksAt: user sees the tasks and lists kept in the place p: who sees
-// the place, and never a visitor, who sees no task. What CanSeeTask and
-// CanSeeList ask, and search of a place's tasks all at once.
+// the place, and never a visitor, who sees no task; of a private space only
+// while its file is there and read under the settings user is asked under
+// (a removed space's tasks are no one's). What CanSeeTask and CanSeeList
+// ask, and search of a place's tasks all at once.
 func (wk *Wiki) seesTasksAt(user Asker, p Place) bool {
-	return user.Name != Visitor && p.Sees(wk, user)
+	return user.Name != Visitor && !p.spaceGoneIn(wk.settingsOf(user)) && p.Sees(wk, user)
 }
 
 // CanSeeList: user may see the list l and the tasks in it: who sees its
