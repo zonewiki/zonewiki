@@ -159,8 +159,8 @@ func TestWhatAPlaceAnswers(t *testing.T) {
 
 // A private space's place keeps its pages, home and uploads in its own
 // folder in its user's, and an address names it by the personal space's
-// name and its own (~alice/journal), both ways; its lists and its user are
-// the personal space's. PlaceAt knows no private space's folder that PlaceOf
+// name and its own (~alice/journal), both ways; its user is the personal
+// space's, its lists its own. PlaceAt knows no private space's folder that PlaceOf
 // doesn't find (none without the space's file).
 func TestAPrivateSpacesPlaceIsItsFolder(t *testing.T) {
 	t.Parallel()
@@ -172,7 +172,7 @@ func TestAPrivateSpacesPlaceIsItsFolder(t *testing.T) {
 		UploadURL(journal, "a b.png"), wk.uploadDir(journal), journal.User(), journal.author(), string(journal.listsOwner())}
 	want := []string{"spaces/~/alice/journal", "spaces/~/alice/journal/index", "spaces/~/alice/journal/_assets", "spaces/~alice/journal",
 		"spaces/~/alice/journal/_assets/a b.png", "/spaces/~alice/journal/_assets/a%20b.png",
-		filepath.Join(wk.Cfg.Data, "spaces/~/alice/journal/_assets"), "alice", "alice", "alice"}
+		filepath.Join(wk.Cfg.Data, "spaces/~/alice/journal/_assets"), "alice", "alice", "alice/journal"}
 	if !slices.Equal(got, want) {
 		t.Errorf("alice's journal:\n got %q\nwant %q", got, want)
 	}

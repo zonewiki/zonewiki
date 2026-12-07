@@ -272,8 +272,8 @@ Not for a viewer, who has no personal space offered, a visitor, or a wiki withou
 What holds in your personal space holds in each private one: it is in the **Private** module, a page there has no Discuss… and no Tell…, its pages are found by your searches alone, `in:private` finds them with the personal space's pages and `in:private/<name>` the one space's.
 New page, New page here and a link to a missing page on one of its pages make the page in it.
 Its uploads are kept in its folder (`spaces/~/<you>/<name>/_assets/`, served at `/spaces/~<you>/<name>/_assets/<file>` to you alone).
-**Its task lists are the personal space's**: `[[tasks: list=todo]]` on its pages names `private/todo`, and New list… offers no private space as **For**; the Inbox, private tasks and notes stay in the personal space.
-A private space keeps no lists of its own, so sharing it carries pages and not lists: a list goes to the new space by its own ⋯ menu.
+**Its task lists are its own**, kept in its folder (`spaces/~/<you>/<name>/_tasks/`) and named `private/<name>/<list>`, to you alone: `[[tasks: list=todo]]` on its pages names its own `todo`, and your personal space's is `private/todo` there; New list… offers no private space as **For** yet; the Inbox, private tasks and notes stay in the personal space.
+Sharing it carries pages and not lists: a list goes to the new space by its own ⋯ menu.
 Its guide is a folder's guide in your personal space (`spaces/~/<you>/<name>/AGENTS.md`), yours, for your assistant. Its pages are given the personal space's guide too, as a folder's pages are given the guides of the folders above (`folderGuides` in `go/internal/mcp/mcpguides.go`), and neither is given to anyone else or to a connection that doesn't see the guide's page.
 A guide belongs to its space as a made space's does: it pulls in only pages of its own private space (Guides in a space), so a guide of the personal space pulls in none of a private space's pages, nor a private space's guide any of another's or the personal space's (`samePlace` in `go/internal/wiki/access.go`).
 Its title is changed under **Manage…** on **Spaces**, beside **Share…** and **Remove**; there is no member list to manage, no Archive and no Listed.
@@ -419,6 +419,7 @@ A list's name is unique in its space, not across the wiki: no name runs out, and
 | `todo` | the list `todo` of the space the page is in; where there is no page (the Tasks page, the API, a tool, a filter), of the main space |
 | `recipes/todo` | the list `todo` of the space `recipes` |
 | `private/todo` | the list `todo` of your personal space |
+| `private/journal/todo` | the list `todo` of your private space `journal` |
 | `main/todo` | the list `todo` of the main space |
 
 So it reads `[[tasks: list=recipes/todo]]` on a page, `list:recipes/todo` in the filter, `/tasks?list=recipes/todo` in an address, and `recipes/todo` in the API's and the tools' `list`.
@@ -683,4 +684,4 @@ Its layout and routes are in The folder view in `docs/spec/navigation.md`.
 | Connections | a space's end against their limits; the instructions of one given only some |
 | History | the earlier folders' history after the upgrade, as a member and as someone outside |
 | The closed default | a path that names no place; a space's file that can't be read; a folder in `spaces/` without a file |
-| Private spaces | another user's private space through every route and tool, by its path, its upload address and `in:private/<name>`, answered as one that isn't there, the same for a name they do or don't have; its file holding `members`; its file unreadable; a connection without Private; Move folder… on its top; Share… and Make private asked as moves; an admin's Spaces and Users naming none |
+| Private spaces | another user's private space through every route and tool, by its path, its upload address and `in:private/<name>`, answered as one that isn't there, the same for a name they do or don't have; its file holding `members`; its file unreadable; a connection without Private; a list's address `private/<name>/<list>` aimed at another's, answered as one of a space there is none of; Move folder… on its top; Share… and Make private asked as moves; an admin's Spaces and Users naming none |

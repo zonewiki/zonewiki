@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"zonewiki/internal/settingsfile"
+	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
 )
 
@@ -219,43 +220,140 @@ func TestASpaceMadeInARequestIsItsOwnerThere(t *testing.T) {
 
 func ptr[T any](v T) *T { return &v }
 
-// Until a private space has lists of its own (P2a), a plain list name on
-// one of its pages means its user's own list, as before: the list an embed
-// shows, the one a plain name makes, the address the editor offers, a
-// rename of that list rewriting it, and a move of the page from the
-// personal space leaving it as it is.
-func TestAPlainListNameInAPrivateSpaceIsStillTheUsersOwn(t *testing.T) {
+// journalList: alice's private space journal with the list name of its
+// own (written past Zonewiki: no door makes one yet), a task in it.
+func journalList(t *testing.T, wk *Wiki, name string) {
+	t.Helper()
+	wk.TaskFiles.Lock()
+	defer wk.TaskFiles.Unlock()
+	reg := &taskfiles.Registry{Lists: []*taskfiles.List{{Name: name, Owner: journalOwner}}}
+	if _, err := wk.TaskFiles.WriteListsLocked(AsUser("alice"), journalOwner, reg); err != nil {
+		t.Fatal(err)
+	}
+	writeTasks(t, wk, journalOwner, &Task{ID: "j-" + name, Title: "day", List: name, Owner: journalOwner})
+}
+
+// A private space's list is addressed private/<space>/<list> by its user:
+// alice reaches journal's todo by it, among her lists and as the space a
+// word names; to bob, an admin, a visitor and her connection without
+// Private it is no list, as one of a space there is none of, and so it is
+// to alice too once the space's file is gone or can't be read: never her
+// personal list todo instead.
+func TestAPrivateSpacesListIsAddressedByItsUserAlone(t *testing.T) {
+	t.Parallel()
+	wk := spacesWiki(t)
+	writeSpace(t, wk, "~alice/journal", "title = Journal\n")
+	journalList(t, wk, "todo")
+	mustList(t, wk, "alice", "todo", true)
+	alice := AsUser("alice")
+	if l, ok := ResolveList("private/journal/todo", wk.TaskLists(alice)); !ok || l.Owner != journalOwner || l.Ref != "private/journal/todo" {
+		t.Fatalf("alice doesn't reach her journal's list: %+v %v", l, ok)
+	}
+	if o, ok := wk.ListSpaceOwner(alice, "private/journal"); !ok || o != journalOwner {
+		t.Errorf("ListSpaceOwner(private/journal): %q %v", o, ok)
+	}
+	noList := func(who Asker, why string) {
+		t.Helper()
+		lists := wk.TaskLists(who)
+		for _, ref := range []string{"private/journal/todo", "private/Journal/todo", "private/nospace/todo"} {
+			if l, ok := ResolveList(ref, lists); ok {
+				t.Errorf("%s: %q is %+v", why, ref, l)
+			}
+		}
+		for _, word := range []string{"private/journal", "private/nospace", "private/journal/x", "private/../alice"} {
+			if _, ok := wk.ListSpaceOwner(who, word); ok {
+				t.Errorf("%s: ListSpaceOwner(%q) reached", why, word)
+			}
+		}
+	}
+	for _, who := range []Asker{AsUser("bob"), AsUser("dana"), AsUser(Visitor), {Name: "alice", NoPrivate: true}} {
+		noList(who, who.Name)
+	}
+	for name, text := range map[string]*string{"removed": nil, "unreadable": ptr("[[[\n")} {
+		if text == nil {
+			if err := os.Remove(wk.StatePath(spaceFilesDir, "~alice/journal")); err != nil {
+				t.Fatal(err)
+			}
+			wk.takeSpacesNow()
+		} else {
+			writeSpace(t, wk, "~alice/journal", *text)
+		}
+		noList(alice, name)
+		if _, ok := ResolveList("private/todo", wk.TaskLists(alice)); !ok {
+			t.Errorf("%s: alice's own todo is gone", name)
+		}
+	}
+}
+
+// On a page of a private space a plain list name means the space's own
+// list: the list an embed shows and the address it is keyed by, the
+// address the editor offers, a rename of the space's list rewriting it
+// (and one of her personal list of the name not), and a move of a page
+// between the space and her personal space keeping what it shows. Where
+// the space's file is gone the folder is her personal space's again, and
+// so are its plain names.
+func TestAPlainListNameInAPrivateSpaceIsTheSpaces(t *testing.T) {
 	t.Parallel()
 	wk := testWiki(t, map[string]string{
-		"spaces/~/alice/journal/day": "# Day\n\n[[tasks: list=todo]]\n",
-		"spaces/~/alice/note":        "# Note\n\n[[tasks: list=todo]]\n",
+		"spaces/~/alice/journal/day":  "# Day\n\n[[tasks: list=todo]]\n",
+		"spaces/~/alice/journal/away": "# Away\n\n[[tasks: list=todo]]\n",
+		"spaces/~/alice/note":         "# Note\n\n[[tasks: list=todo]]\n",
 	})
 	withUsers(t, wk, "alice", "bob")
 	writeSpace(t, wk, "~alice/journal", "title = Journal\n")
 	mustList(t, wk, "alice", "todo", true)
+	journalList(t, wk, "todo")
 	alice, day := AsUser("alice"), "spaces/~/alice/journal/day"
 	lists := wk.TaskLists(alice)
-	if l, ok := wk.ListOnPage("todo", day, lists); !ok || l.Owner != taskmodel.UserOwner("alice") {
+	if l, ok := wk.ListOnPage("todo", day, lists); !ok || l.Owner != journalOwner {
 		t.Errorf("the embed shows %+v %v", l, ok)
 	}
-	if !slices.Contains(wk.ListRefsOn(day, lists), "todo") {
-		t.Errorf("the editor offers %v", wk.ListRefsOn(day, lists))
+	if got := ListRefIn("todo", wk.listsHome(day)); got != "private/journal/todo" {
+		t.Errorf("the embed's plain name is keyed %q", got)
 	}
-	if _, private, _, ok := wk.NewListAt(alice, "errands", day); !ok || !private {
-		t.Errorf("a plain name makes no list of hers: %v %v", private, ok)
+	if got := wk.ListHomeOf(day); got != "private/journal" {
+		t.Errorf("ListHomeOf: %q", got)
+	}
+	if refs := wk.ListRefsOn(day, lists); !slices.Contains(refs, "todo") || !slices.Contains(refs, "private/todo") {
+		t.Errorf("the editor offers %v", refs)
+	}
+	if _, _, _, ok := wk.NewListAt(alice, "errands", day); ok {
+		t.Error("a plain name makes a list on a private space's page, where none is made yet")
 	}
 	wk.PagesMu.Lock()
 	defer wk.PagesMu.Unlock()
 	if _, err := wk.RenameListOp(alice, "private/todo", "chores", ""); err != nil {
 		t.Fatal(err)
 	}
-	if text, _ := ReadText(wk.SafePath(day)); !strings.Contains(text, "[[tasks: list=chores]]") {
-		t.Errorf("the rename left the journal's page: %s", text)
+	if text, _ := ReadText(wk.SafePath(day)); !strings.Contains(text, "[[tasks: list=todo]]") {
+		t.Errorf("a rename of her own list rewrote the journal's page: %s", text)
+	}
+	if text, _ := ReadText(wk.SafePath("spaces/~/alice/note")); !strings.Contains(text, "[[tasks: list=chores]]") {
+		t.Errorf("a rename of her own list left her own page: %s", text)
+	}
+	if _, err := wk.RenameListOp(alice, "private/journal/todo", "days", ""); err != nil {
+		t.Fatal(err)
+	}
+	if text, _ := ReadText(wk.SafePath(day)); !strings.Contains(text, "[[tasks: list=days]]") {
+		t.Errorf("a rename of the journal's list left its page: %s", text)
 	}
 	if _, _, err := wk.RenamePageOp(alice, "spaces/~/alice/note", "spaces/~/alice/journal/note", "", ""); err != nil {
 		t.Fatal(err)
 	}
-	if text, _ := ReadText(wk.SafePath("spaces/~/alice/journal/note")); !strings.Contains(text, "[[tasks: list=chores]]") {
-		t.Errorf("the move rewrote the page: %s", text)
+	if text, _ := ReadText(wk.SafePath("spaces/~/alice/journal/note")); !strings.Contains(text, "[[tasks: list=private/chores]]") {
+		t.Errorf("a move into the journal: %s", text)
+	}
+	if _, _, err := wk.RenamePageOp(alice, day, "spaces/~/alice/day", "", ""); err != nil {
+		t.Fatal(err)
+	}
+	if text, _ := ReadText(wk.SafePath("spaces/~/alice/day")); !strings.Contains(text, "[[tasks: list=private/journal/days]]") {
+		t.Errorf("a move out of the journal: %s", text)
+	}
+	if err := os.Remove(wk.StatePath(spaceFilesDir, "~alice/journal")); err != nil {
+		t.Fatal(err)
+	}
+	wk.takeSpacesNow()
+	if l, ok := wk.ListOnPage("chores", "spaces/~/alice/journal/away", wk.TaskLists(alice)); !ok || l.Owner != taskmodel.UserOwner("alice") {
+		t.Errorf("without the space's file its folder's plain name: %+v %v", l, ok)
 	}
 }

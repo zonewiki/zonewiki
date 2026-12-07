@@ -90,20 +90,19 @@ func listInfo(l *taskfiles.List, ref string) ListInfo {
 // task files they read (Store.Owners, which the access code tells the
 // store): the shared one (empty for who isn't in the main space), with
 // users their own (nil without, and for a connection that wasn't given
-// it), and those of the groups they are in. A visitor sees no list.
+// it), and those of the groups they are in and of their private spaces
+// (groups). A visitor sees no list.
 func (wk *Wiki) listRegistries(user Asker) (shared, own *taskfiles.Registry, groups []*taskfiles.Registry) {
 	shared = &taskfiles.Registry{}
 	if user.Name == Visitor {
 		return shared, nil, nil
 	}
 	for _, o := range wk.TaskFiles.Owners(user) {
-		if _, space := o.Space(); space {
-			continue // a private space's lists are none yet: P2a lists them
-		}
+		_, space := o.Space()
 		switch {
 		case o.Shared():
 			shared = wk.TaskFiles.ReadLists(o)
-		case o.Personal():
+		case o.Personal() && !space:
 			own = wk.TaskFiles.ReadLists(o)
 		default:
 			groups = append(groups, wk.TaskFiles.ReadLists(o))
@@ -824,13 +823,14 @@ func (wk *Wiki) MayPutAt(user Asker, owner Owner) error {
 
 // ListSpaceOwner: whose lists the word word of a list's address names
 // (ListAddress.Space, "" read as where there is no page: the main space;
-// "main", "private" user's own, a made space's name), and whether user
+// "main", "private" user's own, "private/<space>" one of their private
+// spaces, a made space's name), and whether user
 // sees the tasks kept there (seesTasksAt). False alike for a word that
 // names no space, a space they aren't in and one their connection wasn't
 // given, so what says so tells nothing of which spaces there are; without
 // users the main space is the only one.
 func (wk *Wiki) ListSpaceOwner(user Asker, word string) (Owner, bool) {
-	if strings.Contains(word, "/") {
+	if strings.Contains(word, "/") && ParseListAddress(word+"/x").Space != word {
 		return taskmodel.SharedOwner, false
 	}
 	owner, _, ok := addressedList(word+"/x", taskmodel.SharedOwner, wk.InboxOwner(user))

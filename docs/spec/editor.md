@@ -185,7 +185,7 @@ Add more by extending the `snippets` object in `js/mdedit.js` (the task app's de
 The formatting bar's Task list shows **List settings**, the dialog a list's ⋯ menu shows, instead of leaving the params to be typed
 (Settings in `docs/spec/tasks.md`: one template, `task_settings_dialog`, and one set of fields, `settingsForm` and `changedParams` in `js/tasksettings.js`; the editor's part is `taskListDialog` in `js/tasklist.js`).
 
-- In the editor it has one field more, **List** first: which list the embed shows (the lists there are to choose from, `editView.TaskLists`, each by the address the page reads it by, `ListRefsOn`: a list of the page's space by its name alone, the main space's from another space's page `main/<name>`, another space's `<space>/<name>`, one's own `private/<name>`; cleaned as `CleanList` does; none: all tasks).
+- In the editor it has one field more, **List** first: which list the embed shows (the lists there are to choose from, `editView.TaskLists`, each by the address the page reads it by, `ListRefsOn`: a list of the page's space by its name alone, the main space's from another space's page `main/<name>`, another space's `<space>/<name>`, one's own `private/<name>`, a private space's of one's own `private/<space>/<name>`; cleaned as `CleanList` does; none: all tasks).
   A name no list has is written as typed: the embed then says so on the page, with a button that makes the list.
 - It has no pin (a list is pinned on the Tasks page, by whoever pins it).
 - Only what a page says is offered: which tasks, the tab, the grouping and the filter (Task list embed in `docs/spec/tasks.md`).

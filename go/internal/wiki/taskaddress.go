@@ -1,5 +1,6 @@
 // The addresses of tasks and lists: a list's address, its name with its
-// space (ListAddress: todo, recipes/todo, private/todo, main/todo), and
+// space (ListAddress: todo, recipes/todo, private/todo,
+// private/journal/todo, main/todo), and
 // the links of the Tasks page: a task's (TaskHref; TaskLink for a task as
 // it is now) and a list's (ListHref), which a page's render, the views, the
 // changes and the MCP tools' answers all give. A TaskLink is turned into a
@@ -21,22 +22,44 @@ const (
 	addressMain    = "main"
 )
 
-// ListAddress: a list's address taken apart: Space, the word before the
-// slash ("" for a plain name, which means the list of the space it is read
-// in: the page's, the main space where there is no page; "private" the
-// asker's personal space, "main" the main space, else a made space's
-// name), and the list's Name. A list's name holds no slash
-// (checkListName), so the first one parts them.
+// ListAddress: a list's address taken apart: Space, what comes before the
+// list's name ("" for a plain name, which means the list of the space it is
+// read in: the page's, the main space where there is no page; "private" the
+// asker's personal space, "private/<space>" the asker's private space of
+// that name, "main" the main space, else a made space's name), and the
+// list's Name. A list's name holds no slash (checkListName), so the first
+// one parts them, but for private/<space>/<name>, whose space is a private
+// space's name and whose name holds no slash: strictly three parts.
 type ListAddress struct{ Space, Name string }
 
 // ParseListAddress: the address s writes, as a list's name is matched
 // (CleanList, so "#Recipes/Todo" is recipes/todo).
 func ParseListAddress(s string) ListAddress {
+	if space, name, ok := privateSpaceAddress(s); ok {
+		return ListAddress{Space: addressPrivate + "/" + space, Name: name}
+	}
 	s = CleanList(s)
 	if space, name, ok := strings.Cut(s, "/"); ok {
 		return ListAddress{Space: space, Name: name}
 	}
 	return ListAddress{Name: s}
+}
+
+// privateSpaceAddress: the private space and the list's name of an address
+// s, private/<space>/<name> once cleaned (CleanList); false for any other,
+// one with more parts, a space no private space can be named
+// (privateSpaceName) or one that cleaning changed in more than its ASCII
+// case ("my journal" isn't my-journal, a Kelvin sign no k) too.
+func privateSpaceAddress(s string) (space, name string, ok bool) {
+	rest, private := strings.CutPrefix(CleanList(s), addressPrivate+"/")
+	space, name, cut := strings.Cut(rest, "/")
+	head := addressPrivate + "/" + space + "/"
+	typed := strings.TrimSpace(strings.TrimLeft(strings.TrimSpace(s), "#"))
+	if !private || !cut || !privateSpaceName(space) || name == "" || strings.Contains(name, "/") ||
+		len(typed) < len(head) || !strings.EqualFold(typed[:len(head)], head) {
+		return "", "", false
+	}
+	return space, name, true
 }
 
 // String: the address as it is written: the name, after its space and a
@@ -51,10 +74,14 @@ func (a ListAddress) String() string {
 // addressSpace: the word of an address that names the space of owner, as
 // an asker who reads it names it: "" for the main space (a plain name
 // where there is no page), "private" for a user's own (only its user sees
-// it), a made space's name.
+// it), "private/<space>" for one of their private spaces, a made space's
+// name.
 func addressSpace(owner Owner) string {
 	if g, ok := owner.Group(); ok {
 		return g
+	}
+	if space, ok := owner.Space(); ok {
+		return addressPrivate + "/" + space
 	}
 	if owner.Personal() {
 		return addressPrivate
@@ -121,11 +148,14 @@ func ListRefIn(ref string, home Owner) string {
 }
 
 // addressedList: the owner and name of the list ref names, read in the
-// space home (a plain name's) by one whose personal space is own (private's;
-// an owner that is no user's: none, and false for private); false for no
-// name.
+// space home (a plain name's) by own, an owner of the user whose private/
+// and private/<space>/ it reads (their personal space's, or one of their
+// private spaces'; an owner that is no user's: none, and false for both);
+// false for no name. Whether that private space is there, and theirs to
+// see, is the lists' and the places' to say (TaskLists, seesTasksAt).
 func addressedList(ref string, home, own Owner) (Owner, string, bool) {
 	a := ParseListAddress(ref)
+	user, personal := own.User()
 	switch {
 	case a.Name == "":
 		return home, "", false
@@ -133,10 +163,14 @@ func addressedList(ref string, home, own Owner) (Owner, string, bool) {
 		return home, a.Name, true
 	case a.Space == addressMain:
 		return taskmodel.SharedOwner, a.Name, true
+	case !strings.HasPrefix(a.Space+"/", addressPrivate+"/"):
+		return taskmodel.SpaceOwner(a.Space), a.Name, true
+	case !personal:
+		return own, a.Name, false
 	case a.Space == addressPrivate:
-		return own, a.Name, own.Personal()
+		return taskmodel.UserOwner(user), a.Name, true
 	}
-	return taskmodel.SpaceOwner(a.Space), a.Name, true
+	return taskmodel.PrivateSpaceOwner(user, strings.TrimPrefix(a.Space, addressPrivate+"/")), a.Name, true
 }
 
 // TaskLinkObj is a TaskLink as a task, for TaskListRef.

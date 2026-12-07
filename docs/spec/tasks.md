@@ -1631,11 +1631,14 @@ A list is named with its space by a slash (`ListAddress`, `taskaddress.go`): tha
 | `todo` | the list `todo` of the space it is read in: on a page that space's (an embed's `list=` and a `list:` in its filter, `ListOnPage`); where there is no page (the Tasks page, `/tasks?list=`, the API, a tool, a pin, the Tasks page's filter) the main space's |
 | `recipes/todo` | the list `todo` of the space `recipes` |
 | `private/todo` | the list `todo` of your personal space |
+| `private/journal/todo` | the list `todo` of your private space `journal`: strictly three parts, the middle one a private space's name (`privateSpaceAddress`); anything else after `private/` is cut at its first slash as ever, a name no list has |
 | `main/todo` | the list `todo` of the main space |
 
 A plain name never falls back to a list of another space: what a name means doesn't depend on which other lists there are (`ResolveListIn`).
 A list of a space you aren't in is no list: its address says what a name no list has says.
-Where there is no page a list is written as `ListRef` writes it (`ListInfo.Ref`, the keys of `TaskLists(user)`): the main space's by its name, your own as `private/<name>`, a space's as `<space>/<name>`; a page writes its own space's by its name and the main space's from another space as `main/<name>` (`ListRefOn`).
+`private/<space>/` is always the reader's own private space of that name, so another user's, a space removed or whose file can't be read, and any to a connection not given Private are no list alike: the lists are only those of the owners the store reads for the asker (`listRegistries`, `Store.Owners`), and the space a word names is seen only where `seesTasksAt` says so (`ListSpaceOwner`).
+An address is matched in any ASCII case (`Private/Journal/todo` is `private/journal/todo`), but a space's name that cleaning (`CleanList`) changed in more than that (`private/my journal/todo`) names no private space.
+Where there is no page a list is written as `ListRef` writes it (`ListInfo.Ref`, the keys of `TaskLists(user)`): the main space's by its name, your own as `private/<name>`, a private space's as `private/<space>/<name>`, a space's as `<space>/<name>`; a page writes its own space's by its name and the main space's from another space as `main/<name>` (`ListRefOn`).
 A task's `list` in its file is the list's name, its folder says the space (A task's list); the API's task says the address.
 A wiki from before addresses has the names on its pages and in its pins rewritten into addresses at its upgrade to spaces, each into the one that names to every reader what it named before (The task lists' names in `docs/spec/deployment.md`).
 
@@ -1744,7 +1747,8 @@ It is pinned like any other list: for who made it, and for anyone else once they
 
 Who sees a task is decided by where it is kept (Storage): a group's lists and tasks are the task store's owner `@<group>` (`taskmodel.SpaceOwner`, `Store.Dir`), whose files are in the group's folder, and the store reads and writes a user's groups' files with theirs (`Store.Owners`, through `Groups`: `taskSpaces`, the groups the asker is in, `SpacesFor`), so a reader never sees, and a write never touches, the files of a group its user isn't in (a task of such a group in a write is refused by the store itself, `byOwner`).
 A private space's tasks are the owner `<user>/<space>` (`taskmodel.PrivateSpaceOwner`), whose files are in the space's folder, `spaces/~/<user>/<space>/_tasks/` (`OwnerFolder`, read back by `FolderOwner`), never in its user's personal `_tasks/`; the store reads them with the user's own (`Store.Owners`, through `Spaces`: `taskPrivateSpaces`, the spaces whose file is there and read under the settings the request runs under, for a user who has their Private, so a connection not given it has none), and the place they are kept in is the private space's, seen by its user alone (`OwnerPlace`); a space whose file is gone or can't be read is no one's (`seesTasksAt`), its files left as they are.
-No door makes such a list or task yet, and a plain list name on a page of a private space still means its user's own list (`Place.listsOwner`).
+Its lists are its user's alone, by `private/<space>/<name>` (A list's address), and a plain list name on a page of the space means the space's own list (`Place.listsOwner`), its user's own being `private/<name>` there; where the space's file is gone its folder is the personal space's again, and so are its plain names.
+No door makes such a list or task yet: an embed of a plain name no list has on its pages offers no list to make (`NewListAt`).
 What holds every user's tasks (the search index, a task found by its id) asks `CanSeeTask`, which asks the task's place (`OwnerPlace`); `CanSeePath` hides the group's folder in the history, as it hides its pages.
 A group's rename or end moves nothing: the space keeps its name, folder, lists and tasks (A group renamed in `docs/spec/users.md`); a space that has lists isn't removed until they are moved or deleted (A space ended in `docs/spec/users.md`).
 

@@ -230,8 +230,8 @@ Anyone who writes in both spaces moves a task, a list's owners and its space's o
 A task or a list that moves is gone from the space it left, which can't take it back: the move shows in Changes, and the task goes on where it went.
 The full rules are in [Private lists](../spec/tasks.md#private-lists), [Moving a task or a list to another space](../spec/tasks.md#moving-a-task-or-a-list-to-another-space) and [Teams](teams.md).
 
-A list is named with its space by a slash, in a link, on a page and in the filter: `recipes/todo` is the list `todo` of the space recipes, `private/todo` your own, `main/todo` the main space's.
-A plain `todo` is the list of the space the page is in, and on the Tasks page the main space's ([A list's address](../spec/tasks.md#a-lists-address)).
+A list is named with its space by a slash, in a link, on a page and in the filter: `recipes/todo` is the list `todo` of the space recipes, `private/todo` your own, `private/journal/todo` that of your private space journal, `main/todo` the main space's.
+A plain `todo` is the list of the space the page is in (on a page of your private space journal, journal's), and on the Tasks page the main space's ([A list's address](../spec/tasks.md#a-lists-address)).
 
 ### The Inbox
 

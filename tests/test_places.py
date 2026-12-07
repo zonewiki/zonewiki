@@ -1356,6 +1356,65 @@ def test_a_move_of_ones_own_task_into_a_space_one_isnt_in_is_to_no_list(client, 
     assert SPACE_PLACE.kept(space_list) == before
 
 
+# ── A private space's list addressed by another ──────────────────────────────
+
+# private/journal/todo is alice's private space journal's list todo to her;
+# to anyone else (bob's, an admin's private/ is their own, her connection
+# not given Private has none) it is a list of a space there is none of, as
+# private/journal/nolist and private/nospace/todo are.
+PRIVATE_NOT_THERE = [("private/journal/nolist", ("nolist", "todo")), ("private/nospace/todo", ("nospace", "journal"))]
+JOURNAL_LIST_TASK = "a11ce000-0000-4000-8000-0000000000a2"
+
+
+@pytest.fixture()
+def journal_list(client, git_wiki_dir, monkeypatch):
+    """alice's private space journal (PrivateSpacePlace) with a list todo of
+    its own, a task in it, put there by hand (no door makes one yet); carol
+    an admin, and alice's connection not given Private."""
+    wiki = PRIVATE_SPACE_PLACE.wiki(git_wiki_dir, monkeypatch)
+    (wiki / JOURNAL / "_tasks/lists.json").write_text('{\n  "lists": [\n    {"name": "todo"}\n  ]\n}\n')
+    (wiki / JOURNAL / "_tasks/lists/todo").mkdir(parents=True)
+    task = {**P.private_task(JOURNAL_LIST_TASK, "Journal's todo"), "list": "todo"}
+    (wiki / JOURNAL / "_tasks/lists/todo/tasks.json").write_text(json.dumps([task], indent=2) + "\n")
+    git(wiki, "add", "-A", "--", JOURNAL)
+    git(wiki, "commit", "-q", "-m", "Her journal's list")
+    monkeypatch.setattr(settings, "USERS", {**test_privacy.USERS, "carol": ("carol-pw", "")})
+    monkeypatch.setattr(settings, "USER_SETTINGS", {"carol": {"role": "admin"}})
+    test_main_space.write_connections(wiki, [("alice-noprivate", "alice", test_main_space.NO_SPACE)])
+    sign_in(client, PRIVATE_SPACE_PLACE, "alice")
+    assert JOURNAL_LIST_TASK in client.get("/api/tasks", query_string={"list": "private/journal/todo"}, headers=HOST).data.decode()
+    assert JOURNAL_LIST_TASK in client.get("/api/tasks", query_string={"list": "Private/Journal/todo"}, headers=HOST).data.decode()
+    assert JOURNAL_LIST_TASK not in client.get("/api/tasks", query_string={"list": "private/todo"}, headers=HOST).data.decode()
+    return wiki
+
+
+@pytest.mark.parametrize("who", ["bob", "carol"])
+@pytest.mark.parametrize("method,path,kwargs", [pytest.param(*p, id=f"{p[0]} {p[1]} {i}") for i, p in enumerate(ADDRESSED)])
+def test_a_private_spaces_list_is_no_list_to_another(client, journal_list, who, method, path, kwargs):
+    client.post("/logout", headers=HOST)
+    password = {"bob": "bob-pw", "carol": "carol-pw"}[who]
+    assert client.post("/login", data={"username": who, "password": password}, headers=HOST).status_code == 302
+    before = PRIVATE_SPACE_PLACE.kept(journal_list)
+    answer = _answer(client, client.open(path, method=method, headers=HOST, **addressed(kwargs, "private/journal/todo")))
+    for ref, (said, means) in PRIVATE_NOT_THERE:
+        other = _answer(client, client.open(path, method=method, headers=HOST, **addressed(kwargs, ref)))
+        assert answer == tuple(x.replace(said, means) if isinstance(x, str) else x for x in other), ref
+    assert SECRET not in str(answer) and JOURNAL_LIST_TASK not in str(answer)
+    assert PRIVATE_SPACE_PLACE.kept(journal_list) == before
+
+
+@pytest.mark.parametrize("who", ["bob", "alice-np"])
+@pytest.mark.parametrize("tool,args", ADDRESSED_TOOLS, ids=[t for t, _ in ADDRESSED_TOOLS])
+def test_a_private_spaces_list_is_no_list_to_anothers_assistant(client, journal_list, who, tool, args):
+    place = type("P", (), {"users": {**PRIVATE_SPACE_PLACE.users, "alice-np": (None, "alice-noprivate")}})
+    before = PRIVATE_SPACE_PLACE.kept(journal_list)
+    text = ask(client, place, who, tool, **addressed(args, "private/journal/todo"))
+    for ref, (said, means) in PRIVATE_NOT_THERE:
+        assert text == ask(client, place, who, tool, **addressed(args, ref)).replace(said, means), ref
+    assert SECRET not in text and JOURNAL_LIST_TASK not in text
+    assert PRIVATE_SPACE_PLACE.kept(journal_list) == before
+
+
 # ── create_task_list's space ─────────────────────────────────────────────────
 
 @pytest.mark.parametrize("who", SPACE_PLACE.outsiders)

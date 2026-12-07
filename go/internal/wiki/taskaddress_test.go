@@ -16,6 +16,19 @@ func TestListAddressParses(t *testing.T) {
 		{"private/todo", "private", "todo", "private/todo"},
 		{"main/todo", "main", "todo", "main/todo"},
 		{" #Recipes/Todo ", "recipes", "todo", "recipes/todo"},
+		{"private/journal/todo", "private/journal", "todo", "private/journal/todo"},
+		{"Private/Journal/Todo", "private/journal", "todo", "private/journal/todo"},
+		// Not a private space's: a first-slash cut, whose name no list has.
+		{"private/journal/a/b", "private", "journal/a/b", "private/journal/a/b"},
+		{"private/../bob/todo", "private", "../bob/todo", "private/../bob/todo"},
+		{"private/index/todo", "private", "index/todo", "private/index/todo"},
+		{"private/_tasks/todo", "private", "_tasks/todo", "private/_tasks/todo"},
+		{"dev/x/todo", "dev", "x/todo", "dev/x/todo"},
+		// Cleaning makes no space's name of one changed in more than case.
+		{"private/my journal/todo", "private", "my-journal/todo", "private/my-journal/todo"},
+		{"private/-journal-/todo", "private", "-journal-/todo", "private/-journal-/todo"},
+		{"private/\u212Aitchen/todo", "private", "kitchen/todo", "private/kitchen/todo"},
+		{"#Private/Journal/My Todo", "private/journal", "my-todo", "private/journal/my-todo"},
 		{"", "", "", ""},
 	} {
 		a := ParseListAddress(c.in)
@@ -31,6 +44,7 @@ func TestListAddressParses(t *testing.T) {
 func TestListAddressIsWritten(t *testing.T) {
 	t.Parallel()
 	main, dev, anna := taskmodel.SharedOwner, taskmodel.SpaceOwner("dev"), taskmodel.UserOwner("anna")
+	journal := taskmodel.PrivateSpaceOwner("anna", "journal")
 	for _, c := range []struct {
 		owner, home    Owner
 		ref, refOnPage string
@@ -43,6 +57,11 @@ func TestListAddressIsWritten(t *testing.T) {
 		{anna, anna, "private/todo", "todo"},
 		{main, anna, "todo", "main/todo"},
 		{taskmodel.SpaceOwner("ops"), dev, "ops/todo", "ops/todo"},
+		{journal, main, "private/journal/todo", "private/journal/todo"},
+		{journal, journal, "private/journal/todo", "todo"},
+		{journal, anna, "private/journal/todo", "private/journal/todo"},
+		{anna, journal, "private/todo", "private/todo"},
+		{main, journal, "todo", "main/todo"},
 	} {
 		if got := ListRef(c.owner, "todo"); got != c.ref {
 			t.Errorf("%q: ListRef %q, want %q", c.owner, got, c.ref)
@@ -61,9 +80,10 @@ func TestListAddressIsWritten(t *testing.T) {
 func TestListRefOnAnyPage(t *testing.T) {
 	t.Parallel()
 	main, dev, anna := taskmodel.SharedOwner, taskmodel.SpaceOwner("dev"), taskmodel.UserOwner("anna")
-	for _, owner := range []Owner{main, dev, anna} {
+	journal := taskmodel.PrivateSpaceOwner("anna", "journal")
+	for _, owner := range []Owner{main, dev, anna, journal} {
 		ref := ListRefOnAnyPage(owner, "todo")
-		for _, home := range []Owner{main, dev, anna, taskmodel.SpaceOwner("ops")} {
+		for _, home := range []Owner{main, dev, anna, journal, taskmodel.SpaceOwner("ops")} {
 			if got, name, ok := addressedList(ref, home, anna); !ok || got != owner || name != "todo" {
 				t.Errorf("%q (%q) on a page of %q: %q %q %v", owner, ref, home, got, name, ok)
 			}
@@ -76,6 +96,7 @@ func TestListRefOnAnyPage(t *testing.T) {
 func TestAddressedList(t *testing.T) {
 	t.Parallel()
 	main, dev, anna := taskmodel.SharedOwner, taskmodel.SpaceOwner("dev"), taskmodel.UserOwner("anna")
+	journal := taskmodel.PrivateSpaceOwner("anna", "journal")
 	for _, c := range []struct {
 		ref       string
 		home, own Owner
@@ -89,6 +110,15 @@ func TestAddressedList(t *testing.T) {
 		{"dev/todo", main, anna, dev, "todo", true},
 		{"private/todo", main, anna, anna, "todo", true},
 		{"private/todo", main, main, main, "todo", false}, // no personal space: no list
+		// A private space is the reader's own of that name, read by anyone
+		// of that user's (the owner of a private space's page too).
+		{"private/journal/todo", main, anna, journal, "todo", true},
+		{"private/journal/todo", main, journal, journal, "todo", true},
+		{"private/todo", journal, journal, anna, "todo", true},
+		{"todo", journal, anna, journal, "todo", true},
+		{"private/journal/todo", main, main, main, "todo", false},
+		{"private/journal/todo", dev, dev, main, "todo", false},
+		{"private/journal/a/b", main, anna, anna, "journal/a/b", true}, // a name no list has
 		{"", main, anna, main, "", false},
 	} {
 		owner, name, ok := addressedList(c.ref, c.home, c.own)

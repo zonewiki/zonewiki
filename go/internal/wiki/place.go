@@ -672,13 +672,11 @@ func (p Place) ForMembers() bool { return p.Kind == OfSpace }
 func (p Place) author() string { return p.User() }
 
 // listsOwner: whose lists a list's plain name means on a page kept at p, as
-// the task store names an owner (OwnerPlace): its space's, the main
-// space's for a place that keeps no tasks (ListOnPage). So also whose
-// rename of a list rewrites a plain name on that page.
+// the task store names an owner (OwnerPlace): its space's (a private
+// space's own, not its user's), the main space's for a place that keeps no
+// tasks (ListOnPage). So also whose rename of a list rewrites a plain name
+// on that page.
 func (p Place) listsOwner() Owner {
-	// A private space's plain names stay its user's own lists' until P2a
-	// gives them the space's (D3).
-	p.Space = ""
 	o, _ := p.tasksOwner()
 	return o
 }
