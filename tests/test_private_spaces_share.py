@@ -79,3 +79,24 @@ def test_share_is_hers_alone_and_refuses_what_make_a_space_refuses(client, wiki)
     client.post("/spaces", data={"name": "taken", "members": "carol"}, headers=HOST)
     assert share(client, {"name": "taken"}).status_code == 409
     assert (wiki / ".zone/spaces/~alice/journal").exists() and (wiki / "spaces/~/alice/journal/day.md").exists()
+
+
+def test_make_private_after_share_takes_back_the_folder_the_uploads_kept(client, wiki):
+    """Share… copies the upload and leaves the original in the private
+    space's folder; Make private of the made space then moves the pages back
+    into that folder, the upload as it was, instead of refusing it."""
+    journal(client, wiki)
+    asked = share(client, {"name": "journal", "title": "", "members": ""})
+    fields = dict(re.findall(r'<input type="hidden" name="([a-z]+)" value="([^"]*)">', body(asked)))
+    assert share(client, fields).status_code == 303
+    assert (wiki / "spaces/~/alice/journal/_assets/p.png").read_bytes() == PNG, "the original stays"
+    assert until(lambda: client.get("/page/spaces/journal/day", headers=HOST).status_code == 200)
+    asked = client.post("/spaces/journal/make-private", data={"confirmed": ""}, headers=HOST)
+    yes = re.search(r'name="confirmed" value="([0-9a-f]+)"', body(asked))
+    assert asked.status_code == 200 and yes, body(asked)
+    done = client.post("/spaces/journal/make-private", data={"confirmed": yes[1]}, headers=HOST)
+    assert done.status_code == 303, body(done)
+    assert (wiki / "spaces/~/alice/journal/day.md").exists() and not (wiki / "spaces/journal/day.md").exists()
+    assert (wiki / "spaces/~/alice/journal/_assets/p.png").read_bytes() == PNG
+    assert (wiki / ".zone/spaces/~alice/journal").exists()
+    assert "ended = private" in (wiki / ".zone/spaces/journal").read_text()

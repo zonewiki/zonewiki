@@ -31,6 +31,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path"
 	"path/filepath"
@@ -1488,19 +1489,35 @@ func (wk *Wiki) makePrivateRefused(user Asker, sp Space, p Place) error {
 }
 
 // folderInTheWay: the refusal of making the space sp (at p) private where
-// a folder of its name is in user's Private (one that can't be looked at
-// too), nil where none is. Where the space holds no page, the folder may
-// be its pages from a stop between the move and the end, which nothing
-// tells from a folder of hers of that name: the words name both.
+// a folder of its name holding pages is in user's Private, or a link, a
+// file or a folder that can't be looked at to the end; nil where none is,
+// or the folder holds no page: the uploads Share… left there, which
+// become the private space's own again (a page or upload of the same name
+// as one moved is refused or numbered by the move, never written over).
+// Where the space holds no page, the folder may be its pages from a stop
+// between the move and the end, which nothing tells from a folder of hers
+// of that name: the words name both.
 func (wk *Wiki) folderInTheWay(user Asker, sp Space, p Place) error {
 	to := PrivateSpaceFolder(user.Name, sp.Name)
-	if missing(filepath.Join(wk.Cfg.Data, filepath.FromSlash(to))) {
+	dir := filepath.Join(wk.Cfg.Data, filepath.FromSlash(to))
+	if missing(dir) {
 		return nil
+	}
+	if st, err := os.Lstat(dir); err == nil && st.IsDir() && lookedAt(dir) {
+		if paths, _ := wk.folderHolds(to); len(paths) == 0 {
+			return nil
+		}
 	}
 	if paths, _ := wk.folderHolds(p.Folder()); len(paths) == 0 {
 		return RefuseAs(RefusedExists, msgMakePrivateStopped, to, sp.Name)
 	}
 	return RefuseAs(RefusedExists, msgMakePrivateFolderThere, to)
+}
+
+// lookedAt: every folder in dir, dir too, can be read, so what it holds
+// is known.
+func lookedAt(dir string) bool {
+	return filepath.WalkDir(dir, func(_ string, _ fs.DirEntry, err error) error { return err }) == nil
 }
 
 // missing: there is nothing at path, as far as it can be told: a path that

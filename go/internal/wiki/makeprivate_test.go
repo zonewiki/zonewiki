@@ -141,8 +141,8 @@ func TestMakePrivateIsRefusedForAMemberAddedInBetween(t *testing.T) {
 
 // What is in the way refuses it before anything moves: task lists of the
 // space's own (this version moves none), a private space of the name,
-// a folder of Private where its folder would land, or a link there
-// that leads nowhere.
+// a folder of Private holding a page where its folder would land, or a
+// link or a file there. A folder holding only uploads doesn't.
 func TestMakePrivateIsRefusedByWhatIsInTheWay(t *testing.T) {
 	alice := AsUser("alice")
 	for _, c := range []struct {
@@ -165,6 +165,11 @@ func TestMakePrivateIsRefusedByWhatIsInTheWay(t *testing.T) {
 				t.Fatal(err)
 			}
 		}},
+		{"file", "folder spaces/~/alice/shed", func(t *testing.T, wk *Wiki) {
+			if err := os.WriteFile(filepath.Join(wk.Cfg.Data, "spaces/~/alice/shed"), []byte("x"), 0o666); err != nil {
+				t.Fatal(err)
+			}
+		}},
 	} {
 		wk := makePrivateWiki(t)
 		c.put(t, wk)
@@ -174,6 +179,19 @@ func TestMakePrivateIsRefusedByWhatIsInTheWay(t *testing.T) {
 		if sp, _ := wk.Space("shed"); sp.Ended || !Exists(filepath.Join(wk.Cfg.Data, "spaces/shed/beds.md")) {
 			t.Errorf("%s: something moved or ended", c.name)
 		}
+	}
+	// A folder holding no page, only uploads (what Share… leaves), is
+	// taken as the private space's folder, its upload kept.
+	wk := makePrivateWiki(t)
+	up := filepath.Join(wk.Cfg.Data, "spaces/~/alice/shed/_assets/x.png")
+	if err := os.MkdirAll(filepath.Dir(up), 0o777); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(up, []byte("x"), 0o666); err != nil {
+		t.Fatal(err)
+	}
+	if err := makePrivateNow(t, wk, alice, "shed"); err != nil || fileText(t, up) != "x" {
+		t.Errorf("only _assets: %v", err)
 	}
 }
 
@@ -249,6 +267,29 @@ func TestMakePrivateRefusesWhereHerFolderCantBeLookedAt(t *testing.T) {
 	}
 	if text := err.Error(); strings.Contains(text, wk.Cfg.Data) || strings.Contains(text, "not a directory") {
 		t.Errorf("said: %s", text)
+	}
+	if !Exists(filepath.Join(wk.Cfg.Data, "spaces/shed/beds.md")) {
+		t.Error("a page moved")
+	}
+}
+
+// A folder of hers of the space's name with a folder in it that can't be
+// read is refused, not taken as holding no page.
+func TestMakePrivateRefusesAFolderInTheWayThatCantBeRead(t *testing.T) {
+	wk := makePrivateWiki(t)
+	shut := filepath.Join(wk.Cfg.Data, "spaces/~/alice/shed/_assets")
+	if err := os.MkdirAll(shut, 0o777); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(shut, 0); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(shut, 0o777) })
+	if _, err := os.ReadDir(shut); err == nil {
+		t.Skip("this user reads every folder (root)")
+	}
+	if err := wk.MakePrivateOp(AsUser("alice"), "shed", ""); err == nil || !strings.Contains(err.Error(), "folder spaces/~/alice/shed") {
+		t.Errorf("made private: %v", err)
 	}
 	if !Exists(filepath.Join(wk.Cfg.Data, "spaces/shed/beds.md")) {
 		t.Error("a page moved")
@@ -394,5 +435,57 @@ func TestEndedPrivateIsReadStrictly(t *testing.T) {
 	out, _, why := ImportedSpaceFile("shed", "members = alice:owns\nended = private\n", wk.Settings())
 	if why != "" || !strings.Contains(out, "ended = private") || strings.Contains(out, "ended = yes") {
 		t.Errorf("imported: %q %s", out, why)
+	}
+}
+
+// Share… copies the uploads its pages show and leaves the originals, with
+// any other file, in the private space's folder; Make private of the made
+// space then takes that folder, which holds no page, as the private
+// space's folder again: the pages move back, the leftover b.pdf and
+// a.png stay as they were, and alice's own a.png of another content, the
+// name the copy back would take, is kept, the copy numbered beside it.
+func TestMakePrivateAfterShareWithUploads(t *testing.T) {
+	wk := sharedJournal(t)
+	alice := AsUser("alice")
+	files := map[string]string{
+		"spaces/~/alice/journal/day.md":        "# Day\n\n![a](/spaces/~alice/journal/_assets/a.png)\n",
+		"spaces/~/alice/journal/_assets/a.png": "shown",
+		"spaces/~/alice/journal/_assets/b.pdf": "stray",
+		"spaces/~/alice/_assets/a.png":         "hers",
+	}
+	for rel, text := range files {
+		p := filepath.Join(wk.Cfg.Data, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(p), 0o777); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(text), 0o666); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var ask *AskError
+	if _, err := wk.SharePrivateOp(alice, "journal", "journal", "", nil, ""); !errors.As(err, &ask) {
+		t.Fatalf("not asked: %v", err)
+	}
+	if _, err := wk.SharePrivateOp(alice, "journal", "journal", "", nil, ask.Digest()); err != nil {
+		t.Fatal(err)
+	}
+	if !Exists(filepath.Join(wk.Cfg.Data, "spaces/journal/_assets/a.png")) || !Exists(filepath.Join(wk.Cfg.Data, "spaces/~/alice/journal/_assets/b.pdf")) {
+		t.Fatal("Share… didn't copy a.png or took b.pdf")
+	}
+	if err := makePrivateNow(t, wk, alice, "journal"); err != nil {
+		t.Fatalf("made private: %v", err)
+	}
+	if !Exists(filepath.Join(wk.Cfg.Data, "spaces/~/alice/journal/day.md")) || Exists(filepath.Join(wk.Cfg.Data, "spaces/journal/day.md")) {
+		t.Error("the pages didn't move back")
+	}
+	for rel, text := range files {
+		if strings.Contains(rel, "_assets") {
+			if got := fileText(t, filepath.Join(wk.Cfg.Data, filepath.FromSlash(rel))); got != text {
+				t.Errorf("%s: %q", rel, got)
+			}
+		}
+	}
+	if sp, _ := wk.Space("journal"); !sp.EndedPrivate || wk.PrivateSpaceTitle(alice, "journal") == "" {
+		t.Errorf("not ended, or no private space: %+v", sp)
 	}
 }
