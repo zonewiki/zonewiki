@@ -65,6 +65,8 @@ const (
 const (
 	msgFolderAlreadyCalled    message = "The folder is already called %s"
 	msgFolderIntoItself       message = "%s/ can't move into a folder inside itself"
+	msgFolderSpaceTop         message = "Nothing was moved: %s/ is a space's own folder, or holds spaces, and isn't moved: move the folders in it"
+	msgFolderPrivateTop       message = "Nothing was moved: %s/ is a private space's folder: Share… or Remove on Spaces moves a private space"
 	msgPageHiddenFolderQuoted message = "%q: pages can't go in folders starting with '_' or '.'"
 	msgNoFolder               message = "No folder %q"
 	msgFolderMoveNotYours     message = "Nothing was moved: %s/ holds pages that aren't yours to move, or they would land in a private folder not yours, in the folder of a group you aren't in, or in a folder no one sees (spaces/ itself, private/ or groups/ at the top). Move the pages one by one."

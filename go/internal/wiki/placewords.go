@@ -87,8 +87,15 @@ func (wk *Wiki) spaceWords(p Place) (title, list, sees fmt.Stringer) {
 	default:
 		title = msgPlaceWhoNobody.With()
 	}
-	var entries []string
 	l, _ := p.members(wk)
+	list, sees = listWords(l)
+	return title, list, sees
+}
+
+// listWords: a member list as written, each entry once, and with a verb:
+// spaceWords' list and sees, of a place's list or of one typed (Share…).
+func listWords(l memberList) (list, sees fmt.Stringer) {
+	var entries []string
 	for _, e := range l.entries {
 		if w := e.word(); w != "" && !slices.Contains(entries, w) {
 			entries = append(entries, w)
@@ -98,14 +105,14 @@ func (wk *Wiki) spaceWords(p Place) (title, list, sees fmt.Stringer) {
 	case len(entries) == 0:
 		list = msgPlaceWhoNobody.With()
 	case len(entries) > 8:
-		return title, msgSpaceEntries.With(len(entries)), msgListSee.With(msgSpaceEntries.With(len(entries)))
+		return msgSpaceEntries.With(len(entries)), msgListSee.With(msgSpaceEntries.With(len(entries)))
 	default:
 		list = namesAnd(entries)
 	}
 	if len(entries) > 1 {
-		return title, list, msgListSee.With(list)
+		return list, msgListSee.With(list)
 	}
-	return title, list, msgListSees.With(list)
+	return list, msgListSees.With(list)
 }
 
 // word: the entry as a member list writes it, without its role ("bob",

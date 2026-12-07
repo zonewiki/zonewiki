@@ -643,12 +643,32 @@ func (wk *Wiki) RenamePageOp(user Asker, slug, newSlug, suffix, yes string) (cha
 }
 
 // CheckFolderMove: why user can't move folder to newFolder, if not; else
-// the files of the pages in it. Each page is asked where it is and where it
+// the files of the pages in it. A space's own folder or one above it
+// (SpaceTop) isn't moved: Move folder… doesn't offer it, and rename_page
+// is refused it here (folderTopRefused). Then checkFolderPages.
+func (wk *Wiki) CheckFolderMove(user Asker, folder, newFolder, yes string) ([]string, error) {
+	if wk.SpaceTop(user, folder) {
+		return nil, wk.folderTopRefused(user, folder)
+	}
+	return wk.checkFolderPages(user, folder, newFolder, yes)
+}
+
+// folderTopRefused: why the folder, a space's own or one above it
+// (SpaceTop), isn't moved: user's own private space's says what moves it.
+func (wk *Wiki) folderTopRefused(user Asker, folder string) error {
+	if !spaceTopByName(folder) {
+		return Refuse(msgFolderPrivateTop, folder)
+	}
+	return Refuse(msgFolderSpaceTop, folder)
+}
+
+// checkFolderPages: CheckFolderMove of any folder, a private space's own
+// too (SharePrivateOp): why not, if not; else the files of the pages. Each page is asked where it is and where it
 // lands (CanWrite of both; one of a place they see but don't write, a space
 // they read alone, refused as that place says: ReadOnlyWhy); a move to
 // another space is asked once for them all (checkReaders, yes as for
 // CheckRename).
-func (wk *Wiki) CheckFolderMove(user Asker, folder, newFolder, yes string) ([]string, error) {
+func (wk *Wiki) checkFolderPages(user Asker, folder, newFolder, yes string) ([]string, error) {
 	switch {
 	case newFolder == folder:
 		return nil, RefuseAs(RefusedUnchanged, msgFolderAlreadyCalled, folder)
@@ -726,6 +746,11 @@ func (wk *Wiki) MoveFolderOp(user Asker, folder, newFolder, suffix, yes string) 
 	if err != nil {
 		return nil, nil, 0, err
 	}
+	return wk.moveFolderPages(user, folder, newFolder, suffix, paths)
+}
+
+// moveFolderPages: MoveFolderOp of the pages' files (paths) its check gave.
+func (wk *Wiki) moveFolderPages(user Asker, folder, newFolder, suffix string, paths []string) (moves [][2]string, changed []string, kept int, err error) {
 	keep := func() (err error) {
 		kept, err = wk.keepPendingPages(paths, folder+"/")
 		return err

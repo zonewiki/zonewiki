@@ -1113,6 +1113,173 @@ func (wk *Wiki) PrivateSpaceTitleOp(user Asker, name, title string) error {
 	return err
 }
 
+// SharePrivateOp moves user's private space space out into the made space
+// nameText (Share…), for its user alone and only if they may make a made
+// space (another user's, or one they may not share, is a space that isn't
+// there or refused as Make a space refuses). The made space is asked as
+// MakeSpaceOp asks it (its name not taken, the entries a list, title the
+// private space's where empty) and the move as a move to other people,
+// from the list as typed (shareAsk), yes the digest of that question.
+// Then, in that order: the made space's file, user owning it; the folder
+// moved as Move folder… moves one (checkFolderPages, moveFolderPages:
+// links following, uploads shown copied); the private space's file taken
+// away. Until the move the made space is empty, so a stop leaves nothing
+// seen by anyone new: a made space without pages (which Share… again takes
+// up, halfShared) or, after the move, a private space without pages that
+// Remove takes away. A move refused leaves no made space this made.
+// Returns the made space's name.
+func (wk *Wiki) SharePrivateOp(user Asker, space, nameText, title string, entries []SpaceEntry, yes string) (string, error) {
+	sp, err := wk.shareSpace(user, space, nameText, title, entries)
+	if err != nil {
+		return "", err
+	}
+	half := wk.halfShared(user, sp)
+	if !half && wk.SpaceNameTaken(sp.Name) {
+		return "", RefuseAs(RefusedExists, msgSpaceNameTaken, sp.Name)
+	}
+	folder, to := path.Dir(wk.PrivateSpaceHome(user, space)), SpaceFolder(sp.Name)
+	moves := wk.folderMoves(folder, to)
+	ask, gain := wk.shareAsk(user, Place{Kind: OfUser, Name: user.Name, Space: space}, sp, moves)
+	if yes != ask.Digest() {
+		return "", ask
+	}
+	if !half {
+		if _, err := wk.MakeSpaceOp(user, sp.Name, sp.Title, sp.Entries); err != nil {
+			return "", err
+		}
+	}
+	if len(moves) > 0 {
+		if err := wk.shareMove(user, folder, to, moves, gain, !half); err != nil {
+			return "", err
+		}
+	}
+	defer wk.takeSpacesNow()
+	return sp.Name, wk.removePrivateSpaceFile(privateSpaceFile(user.Name, space))
+}
+
+// shareSpace: the made space Share… of user's private space space would
+// make, as typed, or why not: not user's (ErrNotFound), not theirs to
+// make (MayMakeSpace), a name or title no space can have, entries that
+// can't be a list (an unknown name). Its entries take user in as owner.
+func (wk *Wiki) shareSpace(user Asker, space, nameText, title string, entries []SpaceEntry) (Space, error) {
+	if !wk.ownPrivateSpace(user, space) {
+		return Space{}, ErrNotFound
+	}
+	if !wk.MayMakeSpace(user) {
+		return Space{}, RefuseSaid(RefusedReadOnly, wk.WriteRefused(user, Place{}))
+	}
+	name, err := SpaceNameOf(nameText)
+	if err != nil {
+		return Space{}, err
+	}
+	if title = strings.TrimSpace(title); title == "" {
+		title = wk.PrivateSpaceTitle(user, space)
+	}
+	if spaceTitleBad(title) {
+		return Space{}, Refuse(msgSpaceTitleBad)
+	}
+	entries = withOwner(entries, user.Name)
+	return Space{Name: name, Title: title, Entries: entries}, CheckSpaceEntries(wk.LatestSettings(), entries)
+}
+
+// halfShared: the made space sp.Name is what a Share… of user's that
+// stopped after its file left: its list sp's, not ended, nothing in its
+// folder and no history there. Share… again goes on with it rather than
+// saying "taken"; to anyone else's list it is taken.
+func (wk *Wiki) halfShared(user Asker, sp Space) bool {
+	was, ok := wk.Space(sp.Name)
+	return ok && !was.Ended && slices.Equal(was.Entries, sp.Entries) && slices.Contains(sp.Entries, SpaceEntry{user.Name, SpaceOwns}) &&
+		!wk.folderLies(SpaceFolders(sp.Name)...) && !wk.folderHasHistory(SpaceFolders(sp.Name)...)
+}
+
+// folderMoves: the pages in folder, each to its name under to.
+func (wk *Wiki) folderMoves(folder, to string) map[string]string {
+	moves := map[string]string{}
+	for _, p := range wk.SortedPages() {
+		if rest, in := strings.CutPrefix(p.Slug, folder+"/"); in {
+			moves[p.Slug] = to + "/" + rest
+		}
+	}
+	return moves
+}
+
+// shareAsk: what Share… asks before the made space sp is written: a move's
+// question (crossingQuestion's words) of the pages moved, from user's
+// private space from, its people worked out from sp's list as typed
+// (listPeople), "everyone" too. gain: who sees the pages then besides
+// user, A–Z, which its facts name, so a yes is to them.
+func (wk *Wiki) shareAsk(user Asker, from Place, sp Space, moves map[string]string) (*AskError, []string) {
+	var gain []string
+	for _, n := range wk.listPeople(sp.Name, sp.Entries).in {
+		if n != user.Name {
+			gain = append(gain, n)
+		}
+	}
+	pages := SortedKeys(moves)
+	list, sees := listWords(listOf(sp))
+	left, _, now := wk.spaceWords(from)
+	var what said
+	switch len(pages) {
+	case 0:
+		what = msgQuoted.With(wk.PrivateSpaceTitle(user, from.Space))
+	case 1:
+		what = msgQuoted.With(pages[0])
+	default:
+		what = msgMovePages.With(len(pages), pages[0])
+	}
+	ask := msgMoveAskSame.With(what, nameList(sp.Title), sees, now)
+	if len(gain) > 0 {
+		ask = msgMoveAskGain.With(what, list, nameList(sp.Title), now, people(slices.Clone(gain)))
+	}
+	switch {
+	case len(pages) == 1:
+		ask = msgMoveAskKept.With(ask, left)
+	case len(pages) > 1:
+		ask = msgMoveAskKeptMany.With(ask, left)
+	}
+	return &AskError{said: ask, facts: fmt.Sprintf("share %q %q %q\nentries %q\ngain %q\n", from.Space, sp.Name, sp.Title, sp.Entries, gain)}, gain
+}
+
+// shareMove: the move of Share… (moves: folder's pages under to), under
+// the made space's file now written: who would gain the pages asked again
+// (losers) and the move refused unless they are the gain the yes was to,
+// then checked (checkFolderPages) and made (moveFolderPages) as Move
+// folder… makes one. Refused before anything moves: the made space's
+// file taken away again where this Share… made it (made).
+func (wk *Wiki) shareMove(user Asker, folder, to string, moves map[string]string, gain []string, made bool) error {
+	yes, err := "", error(nil)
+	if wk.gainChanged(moves, gain) {
+		err = Refuse(msgShareChanged)
+	} else if q := wk.moveQuestion(moves); q != nil {
+		yes = q.Digest()
+	}
+	var paths []string
+	if err == nil {
+		paths, err = wk.checkFolderPages(user, folder, to, yes)
+	}
+	if err != nil {
+		if made {
+			_ = wk.removePrivateSpaceFile(path.Base(to)) // a made space's file, by the same lock
+			wk.takeSpacesNow()
+		}
+		return err
+	}
+	_, _, _, err = wk.moveFolderPages(user, folder, to, "", paths)
+	_, err = Partly(err)
+	return err
+}
+
+// gainChanged: who would gain the pages moves takes, of any of them, is not
+// gain (A–Z): the people of the made space changed since the question.
+func (wk *Wiki) gainChanged(moves map[string]string, gain []string) bool {
+	for o, n := range moves {
+		if !slices.Equal(wk.losers(wk.PlaceOf(n), wk.PlaceOf(o)), gain) {
+			return true
+		}
+	}
+	return false
+}
+
 // RemovePrivateSpaceOp takes user's private space name away, for user
 // alone: its file and nothing else, so its folder and pages stay, a folder
 // of their Private, theirs alone as before. Asked first (AskError), with

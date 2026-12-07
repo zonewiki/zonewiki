@@ -372,3 +372,36 @@ func TestTheInstructionsSayWhatTheUserDoesInEachSpace(t *testing.T) {
 		t.Errorf("told of spaces they aren't in:\n%q\nbefore them\n%q", after, before)
 	}
 }
+
+// rename_page refuses a space's own folder as Move folder… does
+// (CheckFolderMove): a made space's, saying it is one, and the asker's
+// private space's, saying what moves it; nothing moves.
+func TestRenamePageRefusesASpacesOwnFolder(t *testing.T) {
+	wk := wikitest.New(t, nil)
+	wikitest.WithGroups(t, wk, nil, "alice:dev", "bob")
+	tl := toolsFor(wk)
+	alice := wiki.AsUser("alice")
+	for _, slug := range []string{"spaces/dev/a", "spaces/~/alice/journal/day"} {
+		if err := wk.CreatePageOp(alice, slug, "# A\n", ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := wk.MakePrivateSpaceOp(alice, "journal", ""); err != nil {
+		t.Fatal(err)
+	}
+	for folder, want := range map[string]string{
+		"spaces/dev/":             "is a space's own folder",
+		"spaces/~/alice/journal/": "Share… or Remove on Spaces moves a private space",
+	} {
+		_, err := tl.renamePageTool(jsonobj.Obj{"slug": json.RawMessage(strconv.Quote(folder)),
+			"new_slug": json.RawMessage(`"spaces/~/alice/moved"`)}, "", alice)
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: %v", folder, err)
+		}
+	}
+	for _, rel := range []string{"spaces/dev/a.md", "spaces/~/alice/journal/day.md"} {
+		if _, err := os.Stat(filepath.Join(wk.Cfg.Data, filepath.FromSlash(rel))); err != nil {
+			t.Errorf("%s moved", rel)
+		}
+	}
+}
