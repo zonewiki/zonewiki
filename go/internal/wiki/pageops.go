@@ -1622,14 +1622,9 @@ func (wk *Wiki) undoRefusal(user Asker, v, sha, subject string, changes []FileCh
 	if len(changes) == 0 {
 		return none
 	}
-	moved := false // a file user sees in this commit's past alone
-	for _, c := range changes {
-		if !wk.CanSeePath(user, c.Path) && !wk.carriedWith(user, c.Path, changes) {
-			if !wk.CanSeeInHistoryAt(user, c.Path, sha) {
-				return none
-			}
-			moved = true
-		}
+	moved, seen := wk.undoSeen(user, sha, changes)
+	if !seen {
+		return none
 	}
 	short := mdtext.RunePrefix(sha, 7)
 	switch {
@@ -1642,39 +1637,64 @@ func (wk *Wiki) undoRefusal(user Asker, v, sha, subject string, changes []FileCh
 	}
 	kinds := ""
 	for _, c := range changes {
-		if owner, isTasks := wk.TaskFiles.FileOwner(c.Path); isTasks {
-			if err := wk.MayWriteTasksAt(user, wk.OwnerPlace(owner)); err != nil {
-				return err
-			}
-			continue
+		page, err := wk.undoFileRefusal(user, v, short, c, changes, none)
+		if err != nil {
+			return err
 		}
-		if wk.carriedWith(user, c.Path, changes) {
-			continue
+		if page {
+			kinds += string(c.Kind)
 		}
-		slug, isPage := strings.CutSuffix(c.Path, ".md")
-		if p, _, isUpload := wk.UploadOf(c.Path); isUpload {
-			if !p.Writes(wk, user) {
-				return RefuseSaid(RefusedReadOnly, wk.WriteRefused(user, p))
-			}
-			if !wk.mayUndoUpload(user, c.Path) {
-				return none
-			}
-			continue // its A and D are no page moved
-		} else if !isPage || wk.SafePath(slug) == "" {
-			what := msgUndoWhatFiles.With()
-			if IsTaskFile(c.Path) {
-				what = msgUndoWhatTaskFiles.With()
-			}
-			return Refuse(msgUndoOtherFiles, short, what)
-		} else if !wk.CanWrite(user, slug) {
-			return wk.notWritable(user, slug, msgUndoNoChange.With(v))
-		}
-		kinds += string(c.Kind)
 	}
 	if strings.Contains(kinds, "A") && strings.Contains(kinds, "D") {
 		return Refuse(msgUndoMovedPage, short)
 	}
 	return nil
+}
+
+// undoSeen: whether user sees every file of the commit sha's changes (as
+// an undo writes it, or carried with its task), and moved: one of them in
+// its past alone. seen false: one they see nowhere, checked no further.
+func (wk *Wiki) undoSeen(user Asker, sha string, changes []FileChange) (moved, seen bool) {
+	for _, c := range changes {
+		if !wk.CanSeePath(user, c.Path) && !wk.carriedWith(user, c.Path, changes) {
+			if !wk.CanSeeInHistoryAt(user, c.Path, sha) {
+				return moved, false
+			}
+			moved = true
+		}
+	}
+	return moved, true
+}
+
+// undoFileRefusal: why user may not undo the change c of a commit (short:
+// its short hash; none: the refusal of a change that isn't there), nil
+// when they may; page: c is a page's, whose kind tells a page moved.
+func (wk *Wiki) undoFileRefusal(user Asker, v, short string, c FileChange, changes []FileChange, none error) (page bool, err error) {
+	if owner, isTasks := wk.TaskFiles.FileOwner(c.Path); isTasks {
+		return false, wk.MayWriteTasksAt(user, wk.OwnerPlace(owner))
+	}
+	if wk.carriedWith(user, c.Path, changes) {
+		return false, nil
+	}
+	slug, isPage := strings.CutSuffix(c.Path, ".md")
+	if p, _, isUpload := wk.UploadOf(c.Path); isUpload {
+		if !p.Writes(wk, user) {
+			return false, RefuseSaid(RefusedReadOnly, wk.WriteRefused(user, p))
+		}
+		if !wk.mayUndoUpload(user, c.Path) {
+			return false, none
+		}
+		return false, nil // its A and D are no page moved
+	} else if !isPage || wk.SafePath(slug) == "" {
+		what := msgUndoWhatFiles.With()
+		if IsTaskFile(c.Path) {
+			what = msgUndoWhatTaskFiles.With()
+		}
+		return false, Refuse(msgUndoOtherFiles, short, what)
+	} else if !wk.CanWrite(user, slug) {
+		return false, wk.notWritable(user, slug, msgUndoNoChange.With(v))
+	}
+	return true, nil
 }
 
 // undoStep: a page or an upload an undo writes: its text or bytes before

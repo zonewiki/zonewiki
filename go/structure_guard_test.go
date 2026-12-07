@@ -551,7 +551,6 @@ var complexFuncs = map[string]int{
 	"internal/wiki/pageops.go ImportOp":                             23,
 	"internal/wiki/pageops.go RenameTagOp":                          18,
 	"internal/wiki/pageops.go applyUndo":                            16,
-	"internal/wiki/pageops.go undoRefusal":                          22,
 	"internal/wiki/pageops.go writePagesOp":                         16,
 	"internal/wiki/pages.go walkPages":                              21,
 	"internal/wiki/place.go HistoryPlaceOf":                         18,
