@@ -144,3 +144,28 @@ def test_an_admin_who_owns_it_and_its_assignee_change_nothing_of_it(client, wiki
         assert [r.status_code for r in resps] == [403] * len(resps), [(r.status_code, body(r)[:80]) for r in resps]
         assert all("The garden is archived" in body(r) for r in resps)
     assert git(wiki, "log", "--format=%H") == log
+
+
+def archived_lists(client, wiki):
+    """The garden with its list plot and a task in it, and the main space's
+    list chores with one, archived: the two lists' refs and tasks."""
+    with_beds(client, wiki)
+    plot = client.post("/api/tasks/lists", json={"name": "plot", "for": "group:garden"}, headers=HOST).get_json()["ref"]
+    water = client.post("/api/tasks", json={"title": "Water", "list": plot}, headers=HOST).get_json()["id"]
+    chores = client.post("/api/tasks/lists", json={"name": "chores", "for": ""}, headers=HOST).get_json()["ref"]
+    sweep = client.post("/api/tasks", json={"title": "Sweep", "list": chores}, headers=HOST).get_json()["id"]
+    assert archived(client, wiki).status_code == 303
+    assert until(lambda: "archived = yes" in space_file(wiki, "garden"))
+    return plot, water, chores, sweep
+
+
+def test_an_archived_lists_view_says_why_it_is_read_alone(client, wiki):
+    """The view of a list of the archived garden says under its heading,
+    to its members, what a page of it says: it is archived. A list of the
+    main space says nothing of the kind."""
+    plot, _, chores, _ = archived_lists(client, wiki)
+    for who in ("alice", "bob"):
+        sign_in(client, who)
+        assert '<p class="page-seen page-reads">The garden is archived' in page(client, f"/tasks?list={plot}")
+        assert "page-reads" not in page(client, f"/tasks?list={chores}")
+

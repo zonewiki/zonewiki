@@ -1293,6 +1293,17 @@ func (sv *Server) tasksPageViewOf(rq *wiki.Req, q url.Values, c tasksCase) *task
 	return v
 }
 
+// listReadsWhy: why user, who sees the list l, writes nothing in it, in
+// the words a page of its place says (MayWriteTasksAt: WriteRefused, as
+// ReadOnlyWhy): its space is archived or ended, they read it alone; ""
+// where they write there.
+func (sv *Server) listReadsWhy(user asker.Asker, l wiki.ListInfo) string {
+	if err := sv.wk.MayWriteTasksAt(user, sv.wk.OwnerPlace(l.Owner)); err != nil {
+		return err.Error()
+	}
+	return ""
+}
+
 // listMenuOf: the part of v that a list's view has: the list, what its ⋯
 // menu offers the user and its dialogs (q: one back from a refusal or a
 // question, with the names it was of alone: what they are refused for or
@@ -1303,7 +1314,7 @@ func (sv *Server) tasksPageViewOf(rq *wiki.Req, q url.Values, c tasksCase) *task
 func (sv *Server) listMenuOf(rq *wiki.Req, q url.Values, v *tasksPageView, list *wiki.ListInfo) {
 	v.List = list
 	v.Manage = sv.wk.CanManageList(rq.Who(), *list)
-	v.WritesList = sv.wk.CanWriteList(rq.Who(), *list)
+	v.WritesList, v.ReadsAlone = sv.wk.CanWriteList(rq.Who(), *list), sv.listReadsWhy(rq.Who(), *list)
 	v.Members = sv.wk.ListMembers(*list)
 	v.ForValue = "group:" + list.Group()
 	if place, ok := offeredFor(q.Get("for_to"), v.Groups, false); !ok {
@@ -1811,8 +1822,9 @@ type tasksPageView struct {
 	ShareFor                        string // the For Make shared… came back with
 	ShareConfirm                    string // and the yes to its question the form sends (wiki.ConfirmValue)
 	Menu, Write, Users              bool
-	Manage                          bool // the list is the user's to rename, delete and set (CanManageList)
-	WritesList                      bool // the user writes its tasks (CanWriteList): its unassigned ones are theirs to take
+	Manage                          bool   // the list is the user's to rename, delete and set (CanManageList)
+	WritesList                      bool   // the user writes its tasks (CanWriteList): its unassigned ones are theirs to take
+	ReadsAlone                      string // and where not, why (listReadsWhy), said below the heading as a page says it
 	// Who sees it… (a shared or group's list's, for its owners): why the
 	// dialog came back; Members: a group's list's members by name; Main
 	// and Groups: whether the main space and which made spaces a For
