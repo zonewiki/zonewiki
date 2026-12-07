@@ -714,31 +714,8 @@ func (tl *Tools) createTaskTool(args jsonobj.Obj, base string, user asker.Asker)
 	if err := tl.listReached(fieldList(data), user); err != nil {
 		return "", err
 	}
-	// As c t in the browser: without a list, into the user's Inbox, which
-	// with users is theirs alone. A task for someone else needs a shared
-	// list (their own is theirs as it is): say which there are rather than
-	// refuse with the write's own words.
-	if data.Has("assignee") && !data.Null("assignee") && !tl.wk.InboxOwner(user).Shared() {
-		s, _ := wiki.AsStr(data["assignee"], "assignee")
-		ref, _ := wiki.AsStr(data["list"], "list")
-		lists := tl.wk.TaskLists(user)
-		if name := taskmodel.CleanAssignee(s); name != "" && name != "none" && name != "me" && name != user.Name && (!data.Has("list") || data.Null("list") || wiki.CleanList(ref) == "" || wiki.IsInbox(ref, lists)) {
-			var shared []string
-			read := false // a shared list the user only reads
-			for _, r := range wiki.SortedKeys(lists) {
-				if l := lists[r]; !l.Private() && tl.wk.CanWriteList(user, l) {
-					shared = append(shared, r)
-				} else if !l.Private() {
-					read = true
-				}
-			}
-			if len(shared) == 0 && read {
-				return "", ToolErr("A task assigned to someone else has to be in a shared list, and of those there is none the user writes in")
-			} else if len(shared) == 0 {
-				return "", ToolErr("A task assigned to someone else has to be in a shared list, and this wiki has none: make one with create_task_list, then pass it as list")
-			}
-			return "", ToolErr("A task assigned to someone else has to be in a shared list (without one it is in the user's Inbox, which only they see). Pass list: " + strings.Join(shared, ", "))
-		}
+	if err := tl.assignedInInbox(data, user); err != nil {
+		return "", err
 	}
 	// A position in the manual order, in the same commit; without, on top,
 	// as a new task goes.
@@ -762,6 +739,42 @@ func (tl *Tools) createTaskTool(args jsonobj.Obj, base string, user asker.Asker)
 		head += " " + tl.positionText(task, user)
 	}
 	return head + "\n\n" + tl.mcpTaskText(task, base, user, tl.wk.TaskLists(user)) + tl.tagHints(task, user), nil
+}
+
+// assignedInInbox: as c t in the browser: without a list, a new task goes
+// into the user's Inbox, which with users is theirs alone. A task for
+// someone else needs a shared list (their own is theirs as it is): say
+// which there are rather than refuse with the write's own words.
+func (tl *Tools) assignedInInbox(data jsonobj.Obj, user asker.Asker) error {
+	if data.Has("assignee") && !data.Null("assignee") && !tl.wk.InboxOwner(user).Shared() {
+		s, _ := wiki.AsStr(data["assignee"], "assignee")
+		ref, _ := wiki.AsStr(data["list"], "list")
+		lists := tl.wk.TaskLists(user)
+		if name := taskmodel.CleanAssignee(s); name != "" && name != "none" && name != "me" && name != user.Name && (!data.Has("list") || data.Null("list") || wiki.CleanList(ref) == "" || wiki.IsInbox(ref, lists)) {
+			return tl.sharedListNeeded(user, lists)
+		}
+	}
+	return nil
+}
+
+// sharedListNeeded: the refusal of a task assigned to someone else in the
+// Inbox, naming the shared lists of lists the user writes in.
+func (tl *Tools) sharedListNeeded(user asker.Asker, lists map[string]wiki.ListInfo) error {
+	var shared []string
+	read := false // a shared list the user only reads
+	for _, r := range wiki.SortedKeys(lists) {
+		if l := lists[r]; !l.Private() && tl.wk.CanWriteList(user, l) {
+			shared = append(shared, r)
+		} else if !l.Private() {
+			read = true
+		}
+	}
+	if len(shared) == 0 && read {
+		return ToolErr("A task assigned to someone else has to be in a shared list, and of those there is none the user writes in")
+	} else if len(shared) == 0 {
+		return ToolErr("A task assigned to someone else has to be in a shared list, and this wiki has none: make one with create_task_list, then pass it as list")
+	}
+	return ToolErr("A task assigned to someone else has to be in a shared list (without one it is in the user's Inbox, which only they see). Pass list: " + strings.Join(shared, ", "))
 }
 
 // positionArg: the position in the manual order that position, after or
