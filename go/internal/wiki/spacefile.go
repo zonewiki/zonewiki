@@ -250,6 +250,10 @@ type spaceBook struct {
 	everyone []string              // the spaces whose list has everyone, A–Z
 	admins   []string              // the spaces whose list has admins, A–Z
 	main     *keptSpace            // the main space's file, nil when there is none: then it is no one's
+	// private: a user's name → their private spaces' files by the space's
+	// name (.zone/spaces/~<user>/<name>, privateSpace), one that can't be
+	// read among them, kept to see it change.
+	private map[string]map[string]*keptSpace
 }
 
 // keptSpace: a space's file as read, the file as it was then (to see it
@@ -266,7 +270,8 @@ type keptSpace struct {
 // is said in the log when it is read; the main space's file (main) is
 // kept apart from the made spaces' (spaceBook.main), and a file whose name
 // is no space's (a temporary file of a write, a name with a capital) is no
-// space's file.
+// space's file. The folder of a user's private spaces' files, ~<user>, is
+// none either: its files are read apart (loadPrivate).
 func loadSpaceBook(dir string, old *spaceBook) *spaceBook {
 	entries, err := os.ReadDir(dir)
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
@@ -297,11 +302,132 @@ func loadSpaceBook(dir string, old *spaceBook) *spaceBook {
 			b.kept[name] = k
 		}
 	}
+	same = b.loadPrivate(dir, entries, old, same)
 	if same && len(b.kept) == len(old.kept) && b.main == old.mainKept() {
 		return old
 	}
 	b.index()
 	return b
+}
+
+// loadPrivate: the users' private spaces' files into b, from the folders
+// ~<user> among dir's entries (a folder, not a link, its name a user's
+// name as written; whether the user is there is PlaceOf's), each file
+// read anew where it is new or changed since old, else taken from old;
+// same, false where any is new, changed or gone. A file that can't be
+// read is said in the log and kept, so it is said once, and makes no
+// private space (privateSpace); a folder that can't be read makes none
+// of its files one. Its title is all a file says (readPrivateSpace).
+func (b *spaceBook) loadPrivate(dir string, entries []os.DirEntry, old *spaceBook, same bool) bool {
+	b.private = map[string]map[string]*keptSpace{}
+	for _, e := range entries {
+		user, mine := strings.CutPrefix(e.Name(), userMark)
+		if !mine || !e.IsDir() || !UserNameRE.MatchString(user) {
+			continue
+		}
+		files, err := os.ReadDir(filepath.Join(dir, e.Name()))
+		if err != nil {
+			Logf("%s/%s/%s can't be read (%v): those private spaces are folders of Private until it can", StateDirName, spaceFilesDir, e.Name(), err)
+		}
+		kept := map[string]*keptSpace{}
+		for _, f := range files {
+			name := f.Name()
+			st, err := f.Info()
+			if !privateSpaceName(name) || err != nil || !st.Mode().IsRegular() {
+				continue
+			}
+			k := old.privateKept(user, name)
+			if k == nil || !os.SameFile(k.stat, st) || !k.stat.ModTime().Equal(st.ModTime()) || k.stat.Size() != st.Size() {
+				same = false
+				k = &keptSpace{Space: readPrivateSpace(filepath.Join(dir, e.Name(), name), user, name), stat: st}
+			}
+			kept[name] = k
+		}
+		b.private[user] = kept
+	}
+	return same && b.privateCount() == old.privateCount()
+}
+
+// privateSpaceName: name can be a private space's, its folder's in its
+// user's: a space's name (spaceName: never empty, no "/", no "." or "_"
+// first, so no Zonewiki folder such as _tasks or _assets, none of the
+// words that name a place), and not index, the name of a space's home.
+func privateSpaceName(name string) bool { return spaceName(name) && name != "index" }
+
+// readPrivateSpace: the private space name of user as its file at path
+// says it: its title alone, the name where it has none or one with a
+// control or direction character; every other key a space's file knows is
+// read as nothing. One that can't be read as a space's file (a key no
+// space's file has, a section, an empty file) is Broken, said in the log.
+func readPrivateSpace(path, user, name string) Space {
+	file := StateDirName + "/" + spaceFilesDir + "/" + userMark + user + "/" + name
+	sp := Space{Name: name, Title: name}
+	b, err := os.ReadFile(path)
+	var f *settingsfile.File
+	switch {
+	case err != nil:
+		sp.Broken = err.Error()
+	case strings.TrimSpace(string(b)) == "":
+		sp.Broken = msgSpaceFileEmpty
+	default:
+		if f, err = settingsfile.Parse(file, string(b), spaceKeys); err != nil {
+			sp.Broken = err.Error()
+		} else if t := strings.TrimSpace(f.Top["title"].Value); t != "" && !spaceTitleBad(t) {
+			sp.Title = t
+		}
+	}
+	if sp.Broken != "" {
+		Logf("%s can't be read (%s): its folder is a folder of Private until it can", file, sp.Broken)
+	}
+	return sp
+}
+
+// privateKept: the file of user's private space name as b keeps it, one
+// that can't be read too; nil when there is none (or no book).
+func (b *spaceBook) privateKept(user, name string) *keptSpace {
+	if b == nil {
+		return nil
+	}
+	return b.private[user][name]
+}
+
+// privateSpace: user has a private space name, its file there and read:
+// what makes spaces/~/<user>/<name>/ a space (PlaceOf). By the names as
+// the file's are written: PlaceOf folds a path's case first.
+func (b *spaceBook) privateSpace(user, name string) bool {
+	k := b.privateKept(user, name)
+	return k != nil && k.Broken == ""
+}
+
+// privateCount: how many private spaces' files b keeps, those that can't
+// be read too; 0 for no book.
+func (b *spaceBook) privateCount() int {
+	n := 0
+	if b != nil {
+		for _, kept := range b.private {
+			n += len(kept)
+		}
+	}
+	return n
+}
+
+// PrivateSpaces: the private spaces of user besides the personal one, each
+// its name and title, A–Z by title (then name): those whose file is there
+// and read, for user alone, while they have their Private (hasPrivate:
+// none to a connection not given it, a visitor, Zonewiki itself).
+func (wk *Wiki) PrivateSpaces(user Asker) []Space {
+	if !wk.hasPrivate(user) {
+		return nil
+	}
+	b := wk.Settings().spaces
+	var out []Space
+	for _, name := range SortedKeys(b.private[user.Name]) {
+		if b.privateSpace(user.Name, name) {
+			out = append(out, Space{Name: name, Title: b.private[user.Name][name].Title})
+		}
+	}
+	slices.SortStableFunc(out, func(a, c Space) int { return strings.Compare(strings.ToLower(a.Title), strings.ToLower(c.Title)) })
+	return out
 }
 
 // logUnread: what of sp can't be read, in the log.
@@ -381,6 +507,12 @@ func (b *spaceBook) key() string {
 	for _, k := range append([]*keptSpace{b.main}, b.byName()...) {
 		if k != nil && k.stat != nil {
 			fmt.Fprintf(&out, "%s %d %d,", k.Name, k.stat.ModTime().UnixNano(), k.stat.Size())
+		}
+	}
+	for _, user := range SortedKeys(b.private) {
+		for _, name := range SortedKeys(b.private[user]) {
+			k := b.private[user][name]
+			fmt.Fprintf(&out, "~%s/%s %d %d,", user, name, k.stat.ModTime().UnixNano(), k.stat.Size())
 		}
 	}
 	return out.String()

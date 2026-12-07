@@ -992,7 +992,7 @@ func (f *settingsPeople) kept(p Place) bool {
 	case OfEveryone, ofGuide:
 		return true
 	case OfUser:
-		return f.of.Users[p.Name] != nil
+		return f.of.Users[p.Name] != nil && (p.Space == "" || f.spaces.privateSpace(p.Name, p.Space))
 	case OfSpace:
 		return f.spaces.space(p.Name) != nil
 	}

@@ -1191,3 +1191,12 @@ func ReplaceName(msg, name, as string) string {
 	}
 	return out.String() + msg
 }
+
+// SpaceTop: folder is a space's own folder or one above it, which Move
+// folder… doesn't move: by its names alone (spaceTopByName), and a private
+// space's folder once user finds it there (privateTop, user's own place):
+// to anyone else that is a folder of a user's, not there for them, so what
+// they are answered is a missing folder's, as for any other of it.
+func (wk *Wiki) SpaceTop(user Asker, folder string) bool {
+	return spaceTopByName(folder) || wk.privateTop(folder) && wk.PlaceOf(folder+"/x").Own(wk, user)
+}

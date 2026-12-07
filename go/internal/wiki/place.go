@@ -166,18 +166,27 @@ func InUserFolder(p string) bool {
 	return ok && user != "" && !strings.HasPrefix(user, "/")
 }
 
-// SpaceTop: folder is a space's own folder or one above it: the wiki's
-// top, spaces, spaces/<name>, spaces/~ and spaces/~/<name>, spelt as
-// PlaceOf reads them (the top folder as EqualFold folds it: spaceſ too).
-// By its names alone, not by PlaceOf, which takes spaces/~/<name> for no
-// one's where no user has that name: so what a door answers of it (Move
-// folder…'s refusal) is alike whether the space or user is there or not.
-func SpaceTop(folder string) bool {
+// spaceTopByName: folder is a space's own folder or one above it by its
+// names alone: the wiki's top, spaces, spaces/<name>, spaces/~ and
+// spaces/~/<name>, spelt as PlaceOf reads them (the top folder as EqualFold
+// folds it: spaceſ too). Not by PlaceOf, which takes spaces/~/<name> for
+// no one's where no user has that name: so what a door answers of it
+// (Move folder…'s refusal, SpaceTop) is alike whether the space or user is
+// there or not.
+func spaceTopByName(folder string) bool {
 	parts := strings.Split(folder, "/")
 	if !strings.EqualFold(parts[0], SpacesDir) {
 		return folder == ""
 	}
 	return len(parts) <= 2 || len(parts) == 3 && parts[1] == userMark
+}
+
+// privateTop: folder is a private space's own folder,
+// spaces/~/<user>/<name> as PlaceOf finds the space (PlaceAt), in any
+// case it folds.
+func (wk *Wiki) privateTop(folder string) bool {
+	p := wk.PlaceOf(folder + "/x")
+	return p.Space != "" && strings.EqualFold(p.Folder(), folder)
 }
 
 // InSpaceFolder: p is in a made space's folder, as InUserFolder says of a
@@ -386,16 +395,31 @@ func (wk *Wiki) placeOf(rel string, pulls bool) Place {
 		return Place{Kind: OfNoOne}
 	}
 	name, after, inside := strings.Cut(strings.ToLower(rest), "/")
-	user, _, in := strings.Cut(after, "/")
+	user, below, in := strings.Cut(after, "/")
 	switch {
 	case !inside:
 		return Place{Kind: OfNoOne}
 	case name == userMark && in && user != "" && s.Users[user] != nil:
-		return Place{Kind: OfUser, Name: user}
+		return Place{Kind: OfUser, Name: user, Space: s.spaces.privateIn(user, below)}
 	case !strings.HasPrefix(name, userMark):
 		return spacePlace(name)
 	}
 	return Place{Kind: OfNoOne}
+}
+
+// privateIn: the private space of user that below (what lies in their
+// folder, its case folded) is in: its first name where a folder is below
+// it and the space book has a file of that name under that very user
+// (privateSpace: one that can't be read is none), the name as the file's
+// is written; "" for the personal space, as without the file. Never from
+// the path alone, so a folder with no file is the personal space's, and a
+// look-alike spelling ("journaſ") another folder's.
+func (b *spaceBook) privateIn(user, below string) string {
+	space, _, deeper := strings.Cut(below, "/")
+	if !deeper || !b.privateSpace(user, space) {
+		return ""
+	}
+	return space
 }
 
 // wikiGuide: the path clean (cleaned; dir its first name, without .md
@@ -725,7 +749,7 @@ func (p Place) Group() string {
 func (p Place) Folder() string {
 	switch p.Kind {
 	case OfUser:
-		return UserFolder(p.Name) + p.inSpace()
+		return UserFolder(p.Name) + p.spaceSuffix()
 	case OfSpace:
 		return SpaceFolder(p.Name)
 	case ofTask:
@@ -734,9 +758,9 @@ func (p Place) Folder() string {
 	return ""
 }
 
-// inSpace: what a private space adds to its user's folder, "/<space>";
+// spaceSuffix: what a private space adds to its user's folder, "/<space>";
 // "" for any other place.
-func (p Place) inSpace() string {
+func (p Place) spaceSuffix() string {
 	if p.Kind != OfUser || p.Space == "" {
 		return ""
 	}
@@ -780,7 +804,7 @@ func AddressedFolder(name string) string {
 // other its Folder.
 func (p Place) addressFolder() string {
 	if p.Kind == OfUser {
-		return SpaceFolder(userMark+p.Name) + p.inSpace()
+		return SpaceFolder(userMark+p.Name) + p.spaceSuffix()
 	}
 	return p.Folder()
 }
