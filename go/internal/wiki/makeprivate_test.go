@@ -369,7 +369,7 @@ func TestASpaceMadePrivateIsNeverRestoredNorChanged(t *testing.T) {
 			t.Errorf("%s restores it", who)
 		}
 		for _, yes := range []string{"", wk.RestoreSpaceYes("shed")} {
-			if err := wk.RestoreSpaceOp(u, "shed", yes); err == nil || !strings.Contains(err.Error(), "made it private") {
+			if err := wk.RestoreSpaceOp(u, "shed", yes); err == nil || !strings.Contains(err.Error(), "closed it for good") || strings.Contains(err.Error(), "private") {
 				t.Errorf("%s restores it: %v", who, err)
 			}
 		}
@@ -380,7 +380,7 @@ func TestASpaceMadePrivateIsNeverRestoredNorChanged(t *testing.T) {
 			"archive": wk.SpaceArchiveOp(u, "shed", true),
 		}
 		for what, err := range changes {
-			if err == nil || !strings.Contains(err.Error(), "made it private") {
+			if err == nil || !strings.Contains(err.Error(), "closed it for good") || strings.Contains(err.Error(), "private") {
 				t.Errorf("%s changes its %s: %v", who, what, err)
 			}
 		}
@@ -456,7 +456,7 @@ func TestRestoreRefusesASpaceMadePrivateMeanwhile(t *testing.T) {
 	if err := os.WriteFile(wk.StatePath(spaceFilesDir, "shed"), []byte("members = alice:owns\nended = private\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := wk.RestoreSpaceOp(AsUser("dana"), "shed", yes); err == nil || !strings.Contains(err.Error(), "made it private") {
+	if err := wk.RestoreSpaceOp(AsUser("dana"), "shed", yes); err == nil || !strings.Contains(err.Error(), "closed it for good") || strings.Contains(err.Error(), "private") {
 		t.Errorf("restored: %v", err)
 	}
 }

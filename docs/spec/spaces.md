@@ -184,7 +184,7 @@ A space with nothing in it is removed after a plain question.
 To one alone in the space, the question of a delete or a move adds that the space is kept, so an admin can restore it and add members, who then read its pages' past ("You alone are in it, but an admin can restore it later and add members, who then read its pages' past."), and where Make private is offered to them, that it takes the pages along for good (": to take its pages along for good, choose Make private instead.": `endAlone` in `go/internal/wiki/spaceops.go`).
 Its name leaves every connection's limit, pin and followed list, and stays taken (A space's name, below).
 **An ended space is kept, closed**: its member list stays as it was, its members still read its history and its Deleted Pages, and nobody changes anything in it.
-An owner of it, or an admin, brings it back (**Restore the space** under **Ended** on **Spaces**), with the pages its Deleted Pages hold to restore; never one ended by Make private (Making a space private), where a change is refused without offering one ("The shed has ended: its owner made it private, so it can't be restored and nothing in it changes.").
+An owner of it, or an admin, brings it back (**Restore the space** under **Ended** on **Spaces**), with the pages its Deleted Pages hold to restore; never one ended by Make private (Making a space private), where a change is refused without offering one ("The shed has ended: its owner closed it for good, so it can't be restored and nothing in it changes.").
 
 ### What an admin does
 

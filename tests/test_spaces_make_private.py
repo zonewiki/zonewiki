@@ -156,7 +156,8 @@ def test_a_space_made_private_is_never_restored_and_its_past_stays_hers(client, 
         assert "closed for good by its owner: it can't be restored" in row and "private" not in row.lower(), (who, row)
         assert "restores it, but not one closed for good;" in page, who
         resp = client.post("/spaces/shed/restore", headers=HOST)
-        assert resp.status_code in (403, 409) and "made it private" in body(resp) and 'name="confirmed"' not in body(resp), who
+        assert resp.status_code in (403, 409) and say.space_made_private(TITLE) in body(resp), (who, body(resp)[:300])
+        assert "private" not in say.space_made_private(TITLE) and 'name="confirmed"' not in body(resp), who
         bob_finds_nothing()
     sign_in(client, "dana")
     resp = client.post("/spaces/shed/members", data={"members": "alice:owns, bob:writes"}, headers=HOST)
@@ -165,8 +166,9 @@ def test_a_space_made_private_is_never_restored_and_its_past_stays_hers(client, 
 
 
 def test_a_write_to_a_space_made_private_offers_no_restore(client, wiki):
-    """A write in the shed alice made private is refused saying it was made
-    private and can't be restored, never "Restore the space first"."""
+    """A write in the shed alice made private is refused saying its owner
+    closed it for good and it can't be restored, never "Restore the space
+    first"."""
     shed(wiki)
     sign_in(client, "alice")
     yes = re.search(r'name="confirmed" value="([0-9a-f]+)"', body(make_private(client)))[1]

@@ -86,13 +86,15 @@ const (
 )
 
 // What a change in an ended space is refused with (WriteRefused), and
-// bringing one back (RestoreSpaceOp); what one who reads a space alone is
-// told when they try to change it (WriteRefused).
+// bringing one back (RestoreSpaceOp), of one Make private ended in words
+// that say nothing of the private space of its name, an admin being told
+// them too; what one who reads a space alone is told when they try to
+// change it (WriteRefused).
 const (
 	msgSpaceReadsOnly          message = "You can read %s but not change it: you read it alone. Ask one of its owners."
 	msgSpaceArchived           message = "%s is archived: nothing in it changes. Its owners unarchive it under Archived on Spaces."
 	msgSpaceEndedClosed        message = "%s has ended: nothing in it changes. Restore the space first (its owners or an admin, under Ended on Spaces)."
-	msgSpaceEndedPrivate       message = "%s has ended: its owner made it private, so it can't be restored and nothing in it changes."
+	msgSpaceEndedPrivate       message = "%s has ended: its owner closed it for good, so it can't be restored and nothing in it changes."
 	msgSpaceRestoreOwners      message = "Only the owners of %s, and an admin, restore it."
 	msgSpaceRestoreAsk         message = "Restore %s? %s will see it again and write in it as before. Its pages stay in its Deleted Pages, to restore from there, and connections given only some spaces don't get it back."
 	msgSpaceRestoreArchivedAsk message = "Restore %s? %s will see it again, archived as before: nothing in it changes until its owners unarchive it. Its pages stay in its Deleted Pages, to restore from there, and connections given only some spaces don't get it back."

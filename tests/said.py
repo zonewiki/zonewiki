@@ -201,8 +201,9 @@ def space_ended(title):
 
 def space_made_private(title):
     """What a change in a space Make private ended is refused with
-    (msgSpaceEndedPrivate): no restore offered, as none can be done."""
-    return f"{title} has ended: its owner made it private, so it can't be restored and nothing in it changes."
+    (msgSpaceEndedPrivate): no restore offered, as none can be done, and no
+    word of a private space of its name."""
+    return f"{title} has ended: its owner closed it for good, so it can't be restored and nothing in it changes."
 
 END_ALONE = ("You alone are in it, but an admin can restore it later and add members, "
              "who then read its pages' past.")  # msgSpaceEndAlone
