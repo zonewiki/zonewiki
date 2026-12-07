@@ -752,6 +752,9 @@ Filter chips are whole filter words (`#a`, `-#b`, `#a|b`); the query is the chip
 In the Tags field (and the bulk tag dialog's) a completion, a comma or a space (typed or pasted: `#a #b, c` gives three tags; `chipsOnSeparators`) makes a chip, with no separator left behind, so several tags go in at once;
 tags are one word each, so a space ends one rather than becoming a `-` (other tag inputs still turn spaces into `-`).
 In the Tags field Enter with no suggestion open makes the typed tag a chip instead of saving (Enter on an empty field saves); Save takes the chips plus a half-typed tag (`editTags()`).
+Leaving the field (Tab, a tap elsewhere) makes the typed tag a chip too (its `change` event).
+On a phone the keyboard's action key is an Enter there (`enterkeyhint="enter"`), as on a desktop:
+Chrome on Android makes it Next in a form, which moves to the next field without a key event, so a typed tag stayed text.
 The dropdown hangs under the whole box.
 
 #### Tag completion

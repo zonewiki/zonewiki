@@ -464,6 +464,23 @@ def test_edit_modal_is_full_screen_on_phone(phone):
     assert box["x"] == 0 and box["y"] == 0 and box["width"] == 390 and abs(box["height"] - 844) < 1
 
 
+def test_a_tag_typed_on_a_phone_keyboard_becomes_a_chip(phone):
+    # A phone keyboard types with input events, no keys, and its action key
+    # in a form was Next (Chrome on Android): it moved on to the next field
+    # without an Enter, and "garden" stayed text instead of a tag. The key is
+    # an Enter now, and leaving the field makes the typed tag a chip.
+    modal = open_editor(phone)
+    tags = modal.locator("#task-edit-tags")
+    expect(tags).to_have_attribute("enterkeyhint", "enter")
+    tags.tap()
+    phone.keyboard.insert_text("garden")
+    modal.locator("#task-edit-title").focus()      # what Next does
+    expect(modal.locator(".tag-chip-label")).to_have_text(["#garden"])
+    expect(tags).to_have_value("")
+    modal.get_by_role("button", name="Save").tap()
+    wait_until(phone, lambda: tasks_by_title(phone)["Weekly review"].get("tags") == ["garden"])
+
+
 def test_edit_modal_inputs_do_not_trigger_ios_zoom(phone):
     # iOS Safari zooms the page when focusing an input with font-size < 16px.
     modal = open_editor(phone)

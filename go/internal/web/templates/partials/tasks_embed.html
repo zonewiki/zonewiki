@@ -93,7 +93,10 @@
     </div>
     <div class="task-field">
       <label for="task-edit-tags{{.Sfx}}">Tags <span class="field-hint">(Tab completes; comma, space or Enter adds)</span></label>
-      <input type="text" id="task-edit-tags{{.Sfx}}" name="tags" autocomplete="off">
+      {{- /* enterkeyhint: a phone keyboard's action key is an Enter here,
+          as on a desktop (Chrome on Android makes it Next in a form, which
+          moves on without a key event). */}}
+      <input type="text" id="task-edit-tags{{.Sfx}}" name="tags" autocomplete="off" enterkeyhint="enter">
     </div>
     {{- /* With users: who does it (docs/spec/users.md, Assigning tasks). Shown
         when the task has one, or once asked for in the line below. */}}

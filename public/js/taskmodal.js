@@ -173,16 +173,21 @@ function chipsOnSeparators(input, chips) {
 const editChips = editTagsInput && app.chipField(editTagsInput, { label: t => '#' + t });
 if (editTagsInput) {
   chipsOnSeparators(editTagsInput, editChips);
+  // The typed tag becomes a chip; false when nothing is typed.
+  const commitTyped = () => {
+    const typed = cleanTag(editTagsInput.value);
+    if (typed) { editChips.add(typed); editTagsInput.value = ''; }
+    return !!typed;
+  };
   // Enter with no suggestion open (the dropdown takes it first when one
   // is): a typed tag becomes a chip rather than saving the task.
   editTagsInput.addEventListener('keydown', e => {
     if (e.key !== 'Enter' || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey || e.isComposing) return;
-    const typed = cleanTag(editTagsInput.value);
-    if (!typed) return;
-    e.preventDefault();
-    editChips.add(typed);
-    editTagsInput.value = '';
+    if (commitTyped()) e.preventDefault();
   });
+  // Leaving the field (Tab, a tap elsewhere, a phone keyboard's Next, which
+  // moves on without any Enter key) makes the typed tag a chip too.
+  editTagsInput.addEventListener('change', commitTyped);
 }
 // Every tag in the field: the chips plus a half-typed one (Save takes it too).
 function editTags() {
