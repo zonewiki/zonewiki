@@ -270,7 +270,7 @@ func (sv *Server) pageViewOf(rq *wiki.Req, u *url.URL, slug, path, content strin
 		article = htmlOf(sv.renderMd(rq, mdtext.StripH1(content), RenderOpts{Page: slug, HideTags: true, HideTldr: true,
 			EditSlug: slug, SectionKeys: render.SectionKeys(content, headings), SectionTasks: tasks, TOC: &toc, Links: &links}))
 	}
-	private, _ := wiki.MarkedAs(sv.wk.PlaceOf(slug))
+	private, _, _ := wiki.MarkedAs(sv.wk.PlaceOf(slug))
 	var deleteDialog template.HTML
 	if menu != nil && menu.Renamable {
 		deleteDialog = sv.buildDeleteDialog(slug, title) // Delete…'s, and Ctrl+Delete's
@@ -1100,13 +1100,13 @@ func (sv *Server) apiPagesList(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		// Not hidden above: a private page is the user's own, a group's page one of the user's groups'.
-		private, group := wiki.MarkedAs(sv.wk.PlaceOf(p.Slug))
+		private, group, in := wiki.MarkedAs(sv.wk.PlaceOf(p.Slug))
 		space := ""
 		if group != "" {
 			space = sv.wk.SpaceTitle(sv.wk.PlaceOf(p.Slug)) // the 👥's tooltip names it by its title
 		}
 		pages = append(pages, M{"slug": p.Slug, "title": title, "links": counts[p.Slug], "private": private,
-			"group": group, "space": space,
+			"group": group, "space": space, "in": in, // the search modal's Where
 			"note":  sv.wk.IsQuicknote(p.Slug), // the search modal's Notes filter
 			"mtime": st.ModTime().Unix(), "created": sv.wk.FmtDate(wiki.ChangeTime(st)), "edited": sv.wk.FmtDate(st.ModTime())})
 	}

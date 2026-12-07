@@ -229,9 +229,10 @@ var (
 	queryPartRE  = regexp.MustCompile(`(-?)(?:"([^"]+)"|(` + nonSpaceClass + `+))`)
 	dateFilterRE = regexp.MustCompile(`^(?i)(edited|after|before):(\p{Nd}{4}(?:-\p{Nd}{2}(?:-\p{Nd}{2})?)?)$`)
 	kindFilterRE = regexp.MustCompile(`^(?i)is:(page|task|note|open|done)$`)
-	// placeFilterRE: in:main, in:private or a space's name (as a group
-	// is named: users.go's GroupNameRE, in any case).
-	placeFilterRE = regexp.MustCompile(`^(?i)in:([a-z0-9][a-z0-9-]{0,39})$`)
+	// placeFilterRE: in:main, in:private, a space's name (as a group
+	// is named: users.go's GroupNameRE, in any case) or private/ and a
+	// private space's name.
+	placeFilterRE = regexp.MustCompile(`^(?i)in:((?:private/)?[a-z0-9][a-z0-9-]{0,39})$`)
 )
 
 // The kinds of docs and the statuses of tasks is: names, and the places
@@ -243,7 +244,7 @@ const (
 	StatusOpen   = "open"    // a task not done
 	StatusDone   = "done"    // a task done, or closed as won't do
 	PlaceMain    = "main"    // the main space's (and the wiki's guide's)
-	PlacePrivate = "private" // one user's own
+	PlacePrivate = "private" // one user's personal space; private/<name> another private space of theirs
 )
 
 type dateFilter struct{ Kind, Value string }
@@ -354,15 +355,26 @@ func (q *Query) Lists() bool {
 }
 
 // AcceptsWhere: a doc of the kind (KindPage, KindTask, KindNote) kept in
-// the place (PlaceMain, PlacePrivate, a space's name; "" for no one's),
-// with the status (StatusOpen, StatusDone; "" for a page), passes the
-// query's is: and in: filters. Several of one are either (is:page is:note:
-// pages and notes); a - one is never. A status is a task's: is:open keeps
-// the open tasks alone, -is:done leaves the done ones out and pages in.
+// the place (PlaceMain, PlacePrivate, private/<name>, a space's name; ""
+// for no one's), with the status (StatusOpen, StatusDone; "" for a page),
+// passes the query's is: and in: filters. Several of one are either
+// (is:page is:note: pages and notes); a - one is never. A status is a
+// task's: is:open keeps the open tasks alone, -is:done leaves the done
+// ones out and pages in. in:private names every private space,
+// in:private/<name> one (inPlace).
 func (q *Query) AcceptsWhere(kind, place, status string) bool {
 	return (len(q.Kinds) == 0 || slices.Contains(q.Kinds, kind)) && !slices.Contains(q.ExcludeKinds, kind) &&
-		(len(q.Places) == 0 || slices.Contains(q.Places, place)) && (place == "" || !slices.Contains(q.ExcludePlaces, place)) &&
+		(len(q.Places) == 0 || inPlace(q.Places, place)) && (place == "" || !inPlace(q.ExcludePlaces, place)) &&
 		(len(q.Statuses) == 0 || slices.Contains(q.Statuses, status)) && (status == "" || !slices.Contains(q.ExcludeStatus, status))
+}
+
+// inPlace: the place is one of places, a private space's (private/<name>)
+// also where they name private, which is every private space.
+func inPlace(places []string, place string) bool {
+	if rest, ok := strings.CutPrefix(place, PlacePrivate+"/"); ok && rest != "" && slices.Contains(places, PlacePrivate) {
+		return true
+	}
+	return slices.Contains(places, place)
 }
 
 // RankingText: the words and phrases, or for only tags the tag words.

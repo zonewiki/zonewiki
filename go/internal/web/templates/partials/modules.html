@@ -29,11 +29,14 @@
 {{- end -}}
 {{- end -}}
 {{- if ge $open 0}}</span>{{end -}}
-{{- range .links}}{{if .Spaces}}
-<div class="spaces-menu-backdrop module-menu-backdrop" hidden></div><div class="spaces-menu module-menu page-menu" role="menu" aria-label="Your spaces" hidden>
+{{- /* The menus of Spaces and Private (views.go spacesLink, privateLink):
+    one menu, opened by its pill and, for Private, by the tab bar's tab
+    (js/chrome.js); Spaces ends with the list of them all. */ -}}
+{{- range .links}}{{if .Items}}
+<div class="spaces-menu-backdrop module-menu-backdrop" data-module="{{.Key}}" hidden></div><div class="spaces-menu module-menu page-menu" data-module="{{.Key}}" role="menu" aria-label="{{.MenuLabel}}" hidden>
 {{- if .Find}}<input type="search" class="spaces-menu-filter" placeholder="Find a space…" aria-label="Find a space" autocomplete="off" spellcheck="false">{{end -}}
-{{- $labels := .Labels}}{{range .Spaces}}<a href="/groups/{{.}}" role="menuitem">👥 {{index $labels .}}</a>{{end -}}
-<a href="/spaces" role="menuitem" class="spaces-menu-all">All your spaces</a>
+{{- range .Items}}<a href="{{.Value}}" role="menuitem">{{.Label}}</a>{{end -}}
+{{- if eq .Key "spaces"}}<a href="/spaces" role="menuitem" class="spaces-menu-all">All your spaces</a>{{end}}
 </div>
 {{- end}}{{end -}}
 </nav>

@@ -36,13 +36,13 @@ type placeAnswers struct {
 func answersOf(wk *Wiki, p Place, user Asker, dir string) placeAnswers {
 	a := placeAnswers{personal: p.Personal(), forMembers: p.ForMembers(), author: p.author(), listsOwner: p.listsOwner(),
 		from: NewFrom(p), home: p.home(), indexName: p.indexName(), who: wk.PlaceWho(p).String(), opens: wk.WhoOpens(p),
-		name: PlaceName(p), icon: placeIcon(p), label: folderLabel(p, dir), homeText: homeText(p),
+		name: PlaceName(p), icon: placeIcon(p), label: wk.folderLabel(p, dir), homeText: homeText(p),
 		uploadRel: uploadRel(p, "a b.png"), uploadURL: UploadURL(p, "a b.png")}
 	if folder, ok := p.uploads(); ok {
 		a.uploads = folder
 	}
 	a.mark[0], a.mark[1] = wk.placeMark(p)
-	a.private, a.group = MarkedAs(p)
+	a.private, a.group, _ = MarkedAs(p)
 	a.linkClass, a.linkTitle = LinkMark(p)
 	if c, ok := wk.PlaceCrumb(p, user); ok {
 		a.crumb = c
@@ -288,7 +288,7 @@ func TestPrivatePlacesAndTheirTitle(t *testing.T) {
 	} {
 		_, mark := wk.placeMark(p)
 		crumb, _ := wk.PlaceCrumb(p, AsUser("alice"))
-		if got := []string{wk.SpaceTitle(p), mark, crumb.Label, folderLabel(p, p.Folder()+"/notes")}; !slices.Equal(got, want) {
+		if got := []string{wk.SpaceTitle(p), mark, crumb.Label, wk.folderLabel(p, p.Folder()+"/notes")}; !slices.Equal(got, want) {
 			t.Errorf("%+v said as %q, want %q", p, got, want)
 		}
 	}

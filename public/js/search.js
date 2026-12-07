@@ -192,11 +192,12 @@ function showModalFilters(w) {
   }
 }
 
-// whereOf: a title-list entry's kind and place, as the server's
-// acceptsWhere has a doc's; a built-in page has neither and is left out by
-// any filter.
+// whereOf: a title-list entry's kind and place (its in, as the server's
+// PlaceName says it: private/<name> for a private space's page), as the
+// server's acceptsWhere has a doc's; a built-in page has neither and is
+// left out by any filter.
 function whereOf(p) {
-  return { kind: p.note ? 'note' : 'page', place: p.private ? 'private' : p.group || 'main' };
+  return { kind: p.note ? 'note' : 'page', place: p.in };
 }
 
 modalFilter?.addEventListener('keydown', e => {

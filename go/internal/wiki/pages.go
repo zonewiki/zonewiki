@@ -1278,7 +1278,7 @@ func (wk *Wiki) FolderChoices(rq *Req) []FolderChoice {
 		switch {
 		case !wk.CanWrite(rq.Who(), f+"/x"):
 		case f == p.Folder() && (p.Own(wk, rq.Who()) || p.ForMembers()):
-			own = append(own, FolderChoice{f, folderLabel(p, f)})
+			own = append(own, FolderChoice{f, wk.folderLabel(p, f)})
 		case p.Shared():
 			wiki = append(wiki, FolderChoice{Path: f})
 		case p.Folder() == "":

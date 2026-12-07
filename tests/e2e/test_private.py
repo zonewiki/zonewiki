@@ -309,6 +309,69 @@ def test_the_phone_has_private_and_quicknote_tabs(new_page, wiki, monkeypatch):
     expect(bar.locator(".module-link[data-module=private]")).to_have_attribute("aria-current", "page")
 
 
+
+def with_private_spaces(wiki):
+    """alice's private spaces journal (with a page) and papers, by their
+    files: written before the server starts with users, which reads them."""
+    wiki.write(layout.own("alice", "journal/diary"), "# Diary\n\nDear diary.\n")
+    (wiki.root / ".zone/spaces/~alice").mkdir(parents=True, exist_ok=True)
+    (wiki.root / ".zone/spaces/~alice/journal").write_text("title = Journal\n")
+    (wiki.root / ".zone/spaces/~alice/papers").write_text("title = Papers\n")
+
+
+def test_the_private_pill_opens_a_menu_of_the_private_spaces(page, wiki, monkeypatch):
+    """With a private space besides the personal one the Private pill opens
+    a menu of them, Private first, then by title; a page of one is marked
+    🔒 and its title, its crumb too, and is in Private. In sharing mode the
+    pill is the link to /private alone."""
+    with_private_spaces(wiki)
+    alice = page
+    monkeypatch.setattr(settings, "USERS", {"alice": ("pw", "t1")})
+    alice.request.post("/login", form={"username": "alice", "password": "pw"})
+    alice.goto("/page/index")
+    pill = alice.locator('.module-switch .module-link[data-module="private"]')
+    menu = alice.locator('.spaces-menu[data-module="private"]')
+    expect(pill).to_have_text("Private")
+    expect(menu).to_be_hidden()
+    pill.click()
+    expect(menu).to_be_visible()
+    expect(pill).to_have_attribute("aria-expanded", "true")
+    expect(menu.get_by_role("menuitem")).to_have_text(["🔒 Private", "🔒 Journal", "🔒 Papers"])
+    expect(menu.get_by_role("menuitem").first).to_be_focused()
+    alice.keyboard.press("Escape")
+    expect(menu).to_be_hidden()
+    pill.click()
+    menu.get_by_role("menuitem", name="🔒 Private").click()
+    alice.wait_for_url("**/page/spaces/~/alice/index")
+    alice.goto(f"/page/{layout.own('alice', 'journal/diary')}")
+    expect(alice.locator("h1 .group-mark")).to_have_text("🔒 Journal")
+    expect(alice.locator("h1 .group-mark")).to_have_attribute("href", f"/page/{layout.own('alice', 'journal/index')}")
+    expect(alice.locator(".breadcrumb").get_by_role("link", name="🔒 Journal")).to_be_visible()
+    expect(pill).to_have_attribute("aria-current", "page")
+    alice.context.add_cookies([{"name": "zone-sharing", "value": "1", "url": alice.url}])
+    alice.reload()
+    expect(alice.locator(".spaces-menu")).to_have_count(0)
+    expect(alice.locator("h1 .group-mark")).to_have_text("🔒 Journal")     # the page still shows its own space
+    pill.click()
+    alice.wait_for_url("**/page/spaces/~/alice/index")
+
+
+def test_the_phones_private_tab_opens_the_menu(new_page, wiki, monkeypatch):
+    with_private_spaces(wiki)
+    monkeypatch.setattr(settings, "USERS", {"alice": ("pw", "t1")})
+    phone = new_page(**TOUCH_PHONE)
+    phone.request.post("/login", form={"username": "alice", "password": "pw"})
+    phone.goto("/page/index")
+    menu = phone.locator('.spaces-menu[data-module="private"]')
+    phone.locator(".action-buttons").get_by_role("link", name="Private").tap()
+    expect(menu).to_be_visible()
+    expect(menu.get_by_role("menuitem")).to_have_text(["🔒 Private", "🔒 Journal", "🔒 Papers"])
+    m = box_of(menu)
+    assert m["y"] >= 0 and m["y"] + m["height"] <= phone.viewport_size["height"] + 1   # a sheet, as the user menu
+    menu.get_by_role("menuitem", name="🔒 Journal").tap()
+    phone.wait_for_url(re.compile(r"/(page|edit)/spaces/~/alice/journal/index$"))     # its home, to make where it isn't yet
+
+
 # ── Make shared ──────────────────────────────────────────────────────────────
 
 def test_make_shared_from_the_page_menu(alice, wiki):

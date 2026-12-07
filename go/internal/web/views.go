@@ -310,17 +310,17 @@ type moduleLink struct {
 	Own              bool
 	Menu             bool
 	Tip              string // the Spaces link's tooltip: the one space and who sees it, or "Your spaces"
-	// The Spaces link, in the switcher: Name, the title of the one space
-	// the user is in, which the pill is called by; Spaces, the several
-	// they are in (SpacesFor), which the pill opens as a menu, by their
-	// names, and Labels what each is called there, title and name
-	// (SpaceLabel); Find, more than menuFindFrom of them: the menu has a
-	// field that narrows them (js/chrome.js). The tab bar says Spaces and
-	// goes to /spaces.
-	Name   string
-	Spaces []string
-	Labels map[string]string
-	Find   bool
+	// Name: the title of the one space the user is in, which the Spaces
+	// pill is called by. Items: what the pill opens as a menu
+	// (js/chrome.js), MenuLabel the menu's name: the several made spaces
+	// the user is in (spacesLink), their private spaces (privateLink);
+	// Find, more than menuFindFrom of them: the menu has a field that
+	// narrows them. The tab bar's Spaces goes to /spaces, its Private opens
+	// the menu as the pill does.
+	Name      string
+	Items     []wiki.Choice
+	MenuLabel string
+	Find      bool
 }
 
 // menuFindFrom: the most spaces the switcher's menu lists without a field
@@ -359,13 +359,34 @@ func (sv *Server) spacesLink(rq *wiki.Req, link *moduleLink, spaces []string) {
 				spaces = byRecent(spaces, recentSpaces(value)) // the ones opened last first
 			}
 		}
-		link.Tip, link.Spaces, link.Labels, link.Find = "Your spaces", spaces, sv.spaceLabels(spaces), len(spaces) > menuFindFrom
+		labels := sv.spaceLabels(spaces)
+		for _, name := range spaces {
+			link.Items = append(link.Items, wiki.Choice{Value: wiki.GroupHomeURL(name), Label: "👥 " + labels[name]})
+		}
+		link.Tip, link.MenuLabel, link.Find = "Your spaces", "Your spaces", len(spaces) > menuFindFrom
 	}
+}
+
+// privateLink: the Private link of the switcher, for the private spaces
+// of the user, the personal one first (PrivatePlaces). With one besides
+// the personal space a menu of them, each leading to its home and called
+// by 🔒 and its label (MarkLabel), as the Spaces pill's; without, or in
+// sharing mode, which names no space around the page, the link to
+// /private alone.
+func (sv *Server) privateLink(rq *wiki.Req, link *moduleLink, places []wiki.Place) {
+	if rq.Sharing || len(places) < 2 {
+		return
+	}
+	for _, p := range places {
+		link.Items = append(link.Items, wiki.Choice{Value: wiki.HomeURL(p), Label: "🔒 " + sv.wk.MarkLabel(p, rq.Who())})
+	}
+	link.MenuLabel, link.Find = "Your private spaces", len(places) > menuFindFrom
 }
 
 func (sv *Server) moduleLinks(rq *wiki.Req) []moduleLink {
 	current := sv.currentModule(rq)
-	users := len(sv.wk.PrivatePlaces(rq.Who())) > 0 // a user with Private: the pages and their tools apart
+	private := sv.wk.PrivatePlaces(rq.Who())
+	users := len(private) > 0 // a user with Private: the pages and their tools apart
 	viewer := sv.wk.Settings().IsViewer(sv.wk, rq.Who().Name)
 	var out []moduleLink
 	spaces := sv.wk.MenuSpaces(rq.Who()) // the made spaces the user is in, but the archived ones: Spaces, for who is in one
@@ -391,6 +412,9 @@ func (sv *Server) moduleLinks(rq *wiki.Req) []moduleLink {
 		link := moduleLink{Key: m[0], Label: m[1], Href: href, Current: current == m[0], Group: group, Own: own}
 		if m[0] == "spaces" {
 			sv.spacesLink(rq, &link, spaces)
+		}
+		if m[0] == "private" {
+			sv.privateLink(rq, &link, private)
 		}
 		if m[0] == "tasks" {
 			counts := sv.taskCountsOnce(rq)
@@ -549,6 +573,10 @@ type pageShell struct {
 	SpaceLabels map[string]string
 	// MainLabel: what those menus call the main space (wiki.MainLabel).
 	MainLabel string
+	// PrivateWhere: the user's private spaces besides the personal one,
+	// for search's Where, each its in: (private/<name>) and its label
+	// (MarkLabel); none in sharing mode.
+	PrivateWhere []wiki.Choice
 	// SpaceOrder: the names of Groups in the order a view of tasks over
 	// several spaces shows them (wiki.SpaceOrder), a space between two.
 	SpaceOrder string
@@ -574,6 +602,7 @@ func (sv *Server) shellSpaces(rq *wiki.Req, sh *pageShell, spaces []string) {
 	if !rq.Sharing {
 		sh.Groups = spaces
 		sh.SpaceOrder = strings.Join(sv.wk.SpaceOrder(rq.User), " ")
+		sh.PrivateWhere = sv.wk.PrivateWhere(rq.Who())
 	}
 }
 
@@ -1042,7 +1071,7 @@ func (sv *Server) pageMenu(rq *wiki.Req, slug, title string, q url.Values) *page
 		m.WatchedBy = w.FolderOf(slug)
 	}
 	at := sv.wk.PlaceOf(slug)
-	_, group := wiki.MarkedAs(at)
+	_, group, _ := wiki.MarkedAs(at)
 	m.Discuss, m.Group = sv.mayDiscuss(rq, slug), group
 	if m.Discuss {
 		m.ListHome = sv.wk.ListHomeOf(slug)

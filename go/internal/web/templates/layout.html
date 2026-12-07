@@ -77,6 +77,9 @@
         <option value="">Anywhere</option>
         <option value="main">{{.Shell.MainLabel}}</option>
         <option value="private">🔒 Private</option>
+        {{- range .Shell.PrivateWhere}}
+        <option value="{{.Value}}">🔒 {{.Label}}</option>
+        {{- end}}
         {{- range .Shell.Groups}}
         <option value="{{.}}">👥 {{index $.Shell.SpaceLabels .}}</option>
         {{- end}}

@@ -348,9 +348,11 @@ if (tasksLinks.length) {
 // with users who is signed in, Sign out); for who is in several spaces the switcher's Spaces pill opens
 // another (.spaces-menu: each space's home), where a click on the link
 // itself would go to the list of them (/spaces, which is what a phone's tab
-// and a browser without JavaScript get). A menu with a find field (many
-// spaces) opens on it, empty: typing hides the items without what is typed
-// (the last, All your spaces, stays), ↓ goes to the first left, Enter
+// and a browser without JavaScript get); for who has a private space
+// besides the personal one the Private pill and tab open the same menu of
+// them, the link going to /private without JavaScript. A menu with a find
+// field (many spaces) opens on it, empty: typing hides the items without
+// what is typed (All your spaces stays), ↓ goes to the first left, Enter
 // opens it.
 function popoverMenu(menu, backdrop, buttons) {
   if (!menu || !backdrop || !buttons.length) return;
@@ -360,7 +362,7 @@ function popoverMenu(menu, backdrop, buttons) {
   const items = () => all.filter(a => !a.hidden);
   find?.addEventListener('input', () => {
     const q = find.value.trim().toLowerCase();
-    all.slice(0, -1).forEach(a => { a.hidden = !a.textContent.toLowerCase().includes(q); });
+    all.filter(a => !a.matches('.spaces-menu-all')).forEach(a => { a.hidden = !a.textContent.toLowerCase().includes(q); });
   });
   find?.addEventListener('keydown', e => {
     if (e.key === 'Enter' && find.value.trim() !== '' && items().length > 1) { e.preventDefault(); items()[0].click(); }
@@ -421,11 +423,13 @@ function popoverMenu(menu, backdrop, buttons) {
 }
 popoverMenu(document.querySelector('.module-menu:not(.spaces-menu)'),
   document.querySelector('.module-menu-backdrop:not(.spaces-menu-backdrop)'), document.querySelectorAll('.module-menu-btn'));
-(function () {
-  const pill = document.querySelector('.module-switch .module-link[data-module="spaces"]');
-  const menu = document.querySelector('.spaces-menu');
-  if (!pill || !menu) return;
-  pill.setAttribute('aria-haspopup', 'menu');
-  pill.setAttribute('aria-expanded', 'false');
-  popoverMenu(menu, document.querySelector('.spaces-menu-backdrop'), [pill]);
-}());
+document.querySelectorAll('.spaces-menu').forEach(menu => {
+  const key = menu.dataset.module;
+  const pills = [...document.querySelectorAll(key === 'private' ? '.module-link[data-module="private"]'
+    : `.module-switch .module-link[data-module="${key}"]`)];
+  pills.forEach(pill => {
+    pill.setAttribute('aria-haspopup', 'menu');
+    pill.setAttribute('aria-expanded', 'false');
+  });
+  popoverMenu(menu, document.querySelector(`.spaces-menu-backdrop[data-module="${key}"]`), pills);
+});

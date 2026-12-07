@@ -27,6 +27,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"zonewiki/internal/mdtext"
 	"zonewiki/internal/textsearch"
 )
 
@@ -211,10 +212,14 @@ func (wk *Wiki) SpaceLabel(p Place) string {
 
 // offeredTitle: what Share… calls the space p beside its question: its
 // title as the questions say it (spaceWords), a made space's with its
-// name (SpaceLabel), so two spaces of one title are told apart.
+// name (SpaceLabel), so two spaces of one title are told apart, a private
+// space besides the personal one by 🔒 and its title.
 func (wk *Wiki) offeredTitle(p Place) string {
-	if p.Kind == OfSpace {
+	switch {
+	case p.Kind == OfSpace:
 		return wk.SpaceLabel(p)
+	case p.Kind == OfUser && p.Space != "":
+		return "🔒 " + wk.privateTitle(p)
 	}
 	title, _, _ := wk.spaceWords(p)
 	return title.String()
@@ -245,20 +250,63 @@ func (wk *Wiki) SpaceTitle(p Place) string {
 		}
 		return p.Name
 	case OfUser:
-		return privateTitle(p)
+		return wk.privateTitle(p)
 	}
 	return ""
 }
 
 // privateTitle: what the private space p, a user's place, is called: the
-// personal space (Space "") "Private", another by its name. The one title
-// of a user's place, for SpaceTitle and the words that carry no Wiki
-// (folderLabel), so a private space is called as the personal one is.
-func privateTitle(p Place) string {
+// personal space (Space "") "Private", another by its file's title (its
+// name where it has none, or no file is read). The one title of a user's
+// place, for SpaceTitle and the words that carry no Wiki (folderLabel),
+// so a private space is called as the personal one is. A title, never a
+// key: what names the space is its name.
+func (wk *Wiki) privateTitle(p Place) string {
 	if p.Space == "" {
 		return "Private"
 	}
+	if k := wk.Settings().spaces.privateKept(p.Name, p.Space); k != nil && k.Broken == "" && k.Title != "" {
+		return k.Title
+	}
 	return p.Space
+}
+
+// MarkLabel: what the space p is called in a page's mark, its crumb and
+// the Private menu, for user: its title (SpaceTitle), and where that is
+// also the main space's or another space's user is in (a made or a private
+// one, the personal space's Private among them) its name too ("The garden
+// (garden)", "Private (work)"), as a title is anyone's to give and a space
+// made to look like another is seen for what it is.
+func (wk *Wiki) MarkLabel(p Place, user Asker) string {
+	label := wk.SpaceTitle(p)
+	if p.Kind != OfSpace && (p.Kind != OfUser || p.Space == "") {
+		return label
+	}
+	others := append(wk.SpacePlaces(user), wk.PrivatePlaces(user)...)
+	if !strings.EqualFold(label, wk.mainTitle()) && !slices.ContainsFunc(others, func(q Place) bool {
+		return q != p && strings.EqualFold(label, wk.SpaceTitle(q))
+	}) {
+		return label
+	}
+	if p.Kind == OfSpace {
+		return wk.SpaceLabel(p)
+	}
+	return label + " (" + p.Space + ")"
+}
+
+// HomeURL: where the home of the space p is opened: the main space's /,
+// the personal space's /private, a made space's /groups/<name>, another
+// private space's home page.
+func HomeURL(p Place) string {
+	switch {
+	case p.Kind == OfSpace:
+		return GroupHomeURL(p.Name)
+	case p.Kind == OfUser && p.Space == "":
+		return "/private"
+	case p.Kind == OfUser:
+		return mdtext.PathURL("page", p.home())
+	}
+	return "/"
 }
 
 // SpaceOrder: the names of the made spaces user is in (SpacePlaces), in
@@ -428,12 +476,17 @@ func (wk *Wiki) ListSpacesReached(user Asker) []string {
 }
 
 // PlaceName: a place as in: names it: main (the main space and the wiki's
-// guide), private (a user's own) or the space's name; "" for no one's.
+// guide), private (a user's personal space), private/<name> (another
+// private space of theirs, which in:private takes in too) or the space's
+// name; "" for no one's.
 func PlaceName(p Place) string {
 	switch p.Kind {
 	case OfEveryone, ofGuide:
 		return textsearch.PlaceMain
 	case OfUser:
+		if p.Space != "" {
+			return textsearch.PlacePrivate + "/" + p.Space
+		}
 		return textsearch.PlacePrivate
 	case OfSpace:
 		return p.Name
@@ -474,7 +527,7 @@ func placeIcon(p Place) string {
 func (wk *Wiki) placeMark(p Place) (icon, title string) {
 	switch p.Kind {
 	case OfUser:
-		return "🔒", privateTitle(p) + ": only you see this page"
+		return "🔒", wk.privateTitle(p) + ": only you see this page"
 	case OfEveryone:
 		if wk.everyoneIn(p) {
 			return "", ""
@@ -489,47 +542,62 @@ func (wk *Wiki) placeMark(p Place) (icon, title string) {
 	return "👥", wk.SpaceTitle(p) + ": " + wk.WhoSees(p) + " this page"
 }
 
-// Mark is the 👥 beside the title of a page (PageMark): the space's title,
-// its home and what the mark says; Label "" for no mark.
+// Mark is the mark beside the title of a page (PageMark): the space's
+// title, its home and what the mark says; Label "" for no mark. The page
+// view draws 🔒 for a page of the user's own (MarkedAs), 👥 for any other.
 type Mark struct{ Label, Href, Title string }
 
-// PageMark: the 👥 beside the title of the page slug, of a made space or of
-// the main space while its everyone isn't in it (placeMark); none for any
-// other page. Asked only for a page its asker user reads, which is in the
-// space. A made space whose title is also the main space's or another
-// space's user is in is said with its name (SpaceLabel), as a title is
-// anyone's to give.
+// PageMark: the mark beside the title of the page slug, of a made space,
+// of the main space while its everyone isn't in it, or of a private space
+// besides the personal one (placeMark), by its label (MarkLabel) and
+// leading to its home; none for any other page (the personal space's lock
+// stands alone). Asked only for a page its asker user reads, which is in
+// the space. A made space whose list so far takes in user alone says so
+// ("Recipes: only you so far"), from who it takes in (PlaceSeers), however
+// the list is written.
 func (wk *Wiki) PageMark(slug string, user Asker) Mark {
 	p := wk.PlaceOf(slug)
 	icon, title := wk.placeMark(p)
-	switch {
-	case icon != "👥":
+	if icon == "" || p.Kind == OfUser && p.Space == "" {
 		return Mark{}
-	case p.Kind == OfSpace:
-		label := wk.SpaceTitle(p)
-		if strings.EqualFold(label, wk.mainTitle()) || slices.ContainsFunc(wk.SpacePlaces(user), func(q Place) bool {
-			return q.Name != p.Name && strings.EqualFold(label, wk.SpaceTitle(q))
-		}) {
-			label = wk.SpaceLabel(p)
-		}
-		return Mark{label, GroupHomeURL(p.Name), title}
 	}
-	return Mark{wk.SpaceTitle(p), "/", title}
+	if p.Kind == OfSpace && slices.Equal(wk.PlaceSeers(p), []string{user.Name}) {
+		title = wk.SpaceTitle(p) + ": only you so far"
+	}
+	return Mark{wk.MarkLabel(p, user), HomeURL(p), title}
 }
 
 // MarkedAs: a place as the templates and the browser's code are told it,
 // which draw its mark themselves (the page view, the page list, the page
 // menu, a link to a new page): private for a user's own (🔒), group the
 // group's name for a group's (👥, and its home's link); neither for
-// everyone's, a task's or no one's.
-func MarkedAs(p Place) (private bool, group string) {
+// everyone's, a task's or no one's. And in, what search's in: names it
+// (PlaceName), by which the page list's Where filters.
+func MarkedAs(p Place) (private bool, group, in string) {
 	switch p.Kind {
 	case OfUser:
-		return true, ""
+		return true, "", PlaceName(p)
 	case OfSpace:
-		return false, p.Name
+		return false, p.Name, PlaceName(p)
 	}
-	return false, ""
+	return false, "", PlaceName(p)
+}
+
+// Choice: an entry of a menu: what it opens or sends (a link's href, an
+// option's value) and what it says.
+type Choice struct{ Value, Label string }
+
+// PrivateWhere: search's Where rows of the private spaces of user besides
+// the personal one (whose row is Private): each its in: (private/<name>,
+// PlaceName) and its label (MarkLabel). None where they have no Private.
+func (wk *Wiki) PrivateWhere(user Asker) []Choice {
+	var out []Choice
+	for _, p := range wk.PrivatePlaces(user) {
+		if p.Space != "" {
+			out = append(out, Choice{PlaceName(p), wk.MarkLabel(p, user)})
+		}
+	}
+	return out
 }
 
 // NewFrom: how a link to a new page says where it was (?from=…, read back
@@ -556,10 +624,10 @@ func LinkMark(p Place) (class, title string) {
 // to whoever's place it is (a search result's line, the folders a note can
 // be filed in): "🔒 Private" and "🔒 Private/notes" in a user's own, "👥
 // dev" and "👥 dev/specs" in a group's; dir as it is anywhere else.
-func folderLabel(p Place, dir string) string {
+func (wk *Wiki) folderLabel(p Place, dir string) string {
 	switch p.Kind {
 	case OfUser:
-		return "🔒 " + privateTitle(p) + strings.TrimPrefix(dir, p.Folder())
+		return "🔒 " + wk.privateTitle(p) + strings.TrimPrefix(dir, p.Folder())
 	case OfSpace:
 		return "👥 " + p.Name + strings.TrimPrefix(dir, p.Folder())
 	}
@@ -570,14 +638,14 @@ func folderLabel(p Place, dir string) string {
 type Crumb struct{ Label, Href string }
 
 // PlaceCrumb: the first crumb of a page kept at p, in its folder, for user
-// (buildBreadcrumb): the place itself, by its sign (placeIcon) and title
-// (SpaceTitle), where they see it: "🔒 Private" in their own, "👥 Dev team"
-// in a space they are in, its Href the web's to set (the place's folder
-// view). ok false anywhere else: the page's folders
-// are crumbs as in the wiki.
+// (buildBreadcrumb): the place itself, by its sign (placeIcon) and label
+// (MarkLabel), where they see it: "🔒 Private" in their personal space,
+// "🔒 Journal" in another private one, "👥 Dev team" in a space they are
+// in, its Href the web's to set (the place's folder view). ok false
+// anywhere else: the page's folders are crumbs as in the wiki.
 func (wk *Wiki) PlaceCrumb(p Place, user Asker) (Crumb, bool) {
 	if icon := placeIcon(p); icon != "" && p.Sees(wk, user) {
-		return Crumb{Label: icon + " " + wk.SpaceTitle(p)}, true
+		return Crumb{Label: icon + " " + wk.MarkLabel(p, user)}, true
 	}
 	return Crumb{}, false
 }

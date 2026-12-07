@@ -159,7 +159,7 @@ func (wk *Wiki) ResultMeta(d *SearchDoc, names map[string]ListInfo, by func(slug
 	// A user's own private page, or one of a group of theirs (no result
 	// shows another's): its sign and whose it is, then the folder inside
 	// that place: "👥 dev", "👥 dev/specs", "🔒 Private/notes".
-	dir = folderLabel(wk.PlaceOf(d.Slug), dir)
+	dir = wk.folderLabel(wk.PlaceOf(d.Slug), dir)
 	if dir != "" {
 		return dir + " · " + edited
 	}

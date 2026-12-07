@@ -83,10 +83,11 @@ export function queryWords(raw) {
 
 // The is: and in: filters (kindFilterRE, placeFilterRE in
 // go/internal/textsearch): is:page, is:task, is:note, and a task's
-// is:open, is:done; in:main, in:private or a space's name.
+// is:open, is:done; in:main, in:private, a space's name or private/ and a
+// private space's name.
 const KIND_FILTER_RE = /^is:(page|task|note|open|done)$/i;
 const STATUSES = ['open', 'done'];
-const PLACE_FILTER_RE = /^in:([a-z0-9][a-z0-9-]{0,39})$/i;
+const PLACE_FILTER_RE = /^in:((?:private\/)?[a-z0-9][a-z0-9-]{0,39})$/i;
 
 // whereFilter: the filter a part of a query is: op 'is' (a kind), 'status'
 // (is:open, is:done) or 'in' (a place), and its value; null for none.
@@ -112,12 +113,13 @@ export function queryWhere(raw) {
 }
 
 // acceptsWhere: a thing of the kind ('page', 'task', 'note') kept in the
-// place ('main', 'private', a space's name), a task of the status
-// ('open', 'done'; '' for a page), passes w (queryWhere), as
-// Query.AcceptsWhere says.
+// place ('main', 'private', 'private/<name>', a space's name), a task of
+// the status ('open', 'done'; '' for a page), passes w (queryWhere), as
+// Query.AcceptsWhere says: in:private takes in every private space.
 export function acceptsWhere(w, kind, place, status = '') {
+  const inPlace = places => places.includes(place) || /^private\/./.test(place ?? '') && places.includes('private');
   return (!w.kinds.length || w.kinds.includes(kind)) && !w.exKinds.includes(kind)
-    && (!w.places.length || w.places.includes(place)) && !(place && w.exPlaces.includes(place))
+    && (!w.places.length || inPlace(w.places)) && !(place && inPlace(w.exPlaces))
     && (!w.statuses.length || w.statuses.includes(status)) && !(status && w.exStatuses.includes(status));
 }
 

@@ -827,12 +827,13 @@ class PrivateSpacePlace(UsersPlace):
     outside it as he is outside her folder: every probe of her folder,
     asked with the space there, and those of her pages and files aimed at
     the space (path, upload address, Move folder… on its top and on
-    trips/, in:private)."""
+    trips/, in:private and in:private/journal)."""
 
     name, folder, diary = "private-space", JOURNAL, f"{JOURNAL}/diary"
-    reads = READS + _in_journal_routes(READS)
+    reads = READS + _in_journal_routes(READS) + [(route, method, path, {"query_string": {"q": f"in:private/journal {QUERY}"}})
+                                                 for route, method, path, kwargs in READS if "in:private" in str(kwargs)]
     writes = WRITES + _in_journal_routes(WRITES)
-    mcp_reads = MCP_READS + _in_journal_tools(MCP_READS)
+    mcp_reads = MCP_READS + _in_journal_tools(MCP_READS) + [("search_wiki", {"query": f"in:private/journal {QUERY}"})]
     mcp_writes = MCP_WRITES + _in_journal_tools(MCP_WRITES)
 
     def wiki(self, git_wiki_dir, monkeypatch):
@@ -1488,3 +1489,58 @@ def test_a_private_space_is_its_users_and_its_top_doesnt_move(client, git_wiki_d
     assert "Move folder…" in client.get(f"/folder/{JOURNAL}/trips", headers=HOST).data.decode()
     resp = client.post(f"/move-folder/{JOURNAL}", data={"space": "", "path": "out"}, headers=HOST)
     assert resp.status_code == 400 and (wiki / JOURNAL / "diary.md").exists()
+
+
+def test_a_private_space_is_named_to_its_user_alone(client, git_wiki_dir, monkeypatch):
+    """A page of alice's private space is marked 🔒 and its title, escaped,
+    which her crumb, her Private pill's menu and search's Where name too,
+    but in sharing mode; in:private/journal finds its pages alone. No view
+    of bob's, an admin's, a viewer's or a visitor's carries its name or
+    title, and in:private/journal finds for bob, and for a connection of
+    hers not given Private, exactly what a name nobody has finds."""
+    wiki = PRIVATE_SPACE_PLACE.wiki(git_wiki_dir, monkeypatch)
+    title, shown = "Quill <b>book</b>", "Quill &lt;b&gt;book&lt;/b&gt;"
+    (wiki / ".zone/spaces/~alice/journal").write_text(f"title = {title}\n")
+    monkeypatch.setattr(settings, "USERS", {**test_privacy.USERS, "carol": ("carol-pw", ""), "vera": ("vera-pw", "")})
+    monkeypatch.setattr(settings, "USER_SETTINGS", {"carol": {"role": "admin"}, "vera": {"role": "viewer"}})
+    test_main_space.write_connections(wiki, [("alice-noprivate", "alice", test_main_space.NO_SPACE)])
+    users = {**test_privacy.USERS, "carol": ("carol-pw", ""), "vera": ("vera-pw", "")}
+
+    def login(who):
+        client.post("/logout", headers=HOST)
+        assert client.post("/login", data={"username": who, "password": users[who][0]}, headers=HOST).status_code == 302
+    login("alice")
+    page = client.get(f"/page/{JOURNAL}/diary", headers=HOST).data.decode()
+    assert f'>🔒 <span class="group-mark-name">{shown}</span></a>' in page, "the mark"
+    assert f'title="{shown}: only you see this page"' in page and title not in page
+    assert f'<a href="/page/{JOURNAL}/index" role="menuitem">🔒 {shown}</a>' in page, "the Private menu"
+    assert '<a href="/private" role="menuitem">🔒 Private</a>' in page
+    assert f'<option value="private/journal">🔒 {shown}</option>' in page, "search's Where"
+    crumbs = client.get(f"/folder/{JOURNAL}/trips", headers=HOST).data.decode()
+    assert f'<a href="/folder/{JOURNAL}">🔒 {shown}</a>' in crumbs, "the crumb"
+    found = lambda q: client.get("/api/search", query_string={"q": q}, headers=HOST).data.decode()  # noqa: E731
+    assert f"{JOURNAL}/diary" in found(f"in:private/journal {QUERY}") and f"{DIARY}\"" not in found(f"in:private/journal {QUERY}")
+    assert f"{JOURNAL}/diary" in found(f"in:private {QUERY}") and f"{DIARY}\"" in found(f"in:private {QUERY}")
+    assert SECRET not in found(f"in:private/nobody {QUERY}")
+    client.set_cookie("zone-sharing", "1")
+    sharing = client.get(f"/page/{JOURNAL}/diary", headers=HOST).data.decode()
+    assert shown in sharing and 'role="menuitem">🔒' not in sharing and "private/journal" not in sharing, "sharing mode"
+    client.set_cookie("zone-sharing", "0")
+
+    def same_as_nobodys(answer):
+        mine, nobodys = answer("in:private/journal"), answer("in:private/nobody")
+        assert mine.replace("private/journal", "private/nobody") == nobodys
+    for who in ("bob", "carol", "vera"):
+        login(who)
+        for view in ("/", "/page/plans", "/spaces", "/search", f"/page/{JOURNAL}/diary"):
+            body = client.get(view, headers=HOST).data.decode()
+            assert "Quill" not in body and "journal" not in body.lower().replace(f"{JOURNAL}/diary", ""), (who, view)
+    login("bob")
+    same_as_nobodys(lambda q: found(f"{q} {QUERY}"))
+    same_as_nobodys(lambda q: ask(client, PRIVATE_SPACE_PLACE, "bob", "search_wiki", query=f"{q} {QUERY}"))
+    connection = {**PRIVATE_SPACE_PLACE.users, "alice-np": (None, "alice-noprivate")}
+    same_as_nobodys(lambda q: ask(client, type("P", (), {"users": connection}), "alice-np", "search_wiki", query=f"{q} {QUERY}"))
+    client.post("/logout", headers=HOST)
+    monkeypatch.setattr(settings, "ENV", {"ZONE_PUBLIC": "view"})
+    for view in ("/", "/page/plans", "/search"):
+        assert "Quill" not in client.get(view, headers=HOST).data.decode(), view
