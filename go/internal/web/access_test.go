@@ -245,7 +245,7 @@ func endsDuring(t *testing.T, wk *wiki.Wiki, write func() int) int {
 		t.Fatal("the write didn't wait for the end")
 	case <-time.After(300 * time.Millisecond):
 	}
-	_, err := wk.EndSpaceOp(alice, "garden", wiki.SpacePagesDelete, "", "", wk.EndSpaceYes(alice, "garden", wiki.SpacePagesDelete, "", ""))
+	_, err := wk.EndSpaceOp(alice, "garden", wiki.SpacePagesDelete, "", "", wk.EndSpaceYes(alice, "garden", wiki.SpacePagesDelete, "", ""), false)
 	wk.PagesMu.Unlock()
 	if err != nil {
 		t.Fatal(err)

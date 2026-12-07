@@ -504,7 +504,7 @@ func (sv *Server) spaceEndRoute(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	name, pages, to, folder := r.PathValue("space"), r.PostFormValue("pages"), r.PostFormValue("to"), r.PostFormValue("folder")
-	_, err := sv.wk.EndSpaceOp(userOf(r), name, pages, to, folder, r.PostFormValue("confirmed"))
+	_, err := sv.wk.EndSpaceOp(userOf(r), name, pages, to, folder, r.PostFormValue("confirmed"), sharingOn(r))
 	if _, err = wiki.Partly(err); wiki.WrittenAnyway(err) {
 		err = nil // done, but not all of it committed: it shows in Uncommitted
 	}

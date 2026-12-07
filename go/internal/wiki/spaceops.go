@@ -673,8 +673,9 @@ type spaceEnd struct {
 	folder     string
 	space      Space
 	place      Place
-	// alone: the asker is the one person in it, and Make private is
-	// offered to them (endAlone): what the question adds says so.
+	// alone: the asker is the one person in it, and makePrivate: Make
+	// private is offered to them (endAlone, not in sharing mode): what the
+	// question adds says so.
 	alone, makePrivate bool
 }
 
@@ -693,12 +694,15 @@ type spaceEnd struct {
 // (endChoice: the pages and the people it named too). Then its name leaves every connection's limit, and
 // its file is kept with ended = yes: the name stays taken, and the space
 // is closed, read by its members as its list stands. Returns the folder its pages are in now ("" when none moved).
+// sharing: the browser is in sharing mode, where the question to one alone
+// in the space names no Make private, which isn't offered there.
 // The caller holds PagesMu.
-func (wk *Wiki) EndSpaceOp(user Asker, name, pages, to, folderText, confirmed string) (string, error) {
+func (wk *Wiki) EndSpaceOp(user Asker, name, pages, to, folderText, confirmed string, sharing bool) (string, error) {
 	end, err := wk.planSpaceEnd(user, name, pages, to, folderText)
 	if err != nil {
 		return "", err
 	}
+	end.makePrivate = end.makePrivate && !sharing // sharing mode offers none
 	if confirmed != wk.endChoice(end, to) {
 		return "", &AskError{said: wk.endAsk(end)}
 	}
@@ -773,7 +777,7 @@ func (wk *Wiki) endChoice(end spaceEnd, to string) string {
 	if end.pages == SpacePagesMove {
 		who = end.to
 	}
-	return QuestionDigest(EndSpaceChoice(end.pages, to, end.folder) + "\n" + wk.endAsk(end).String() +
+	return QuestionDigest(EndSpaceChoice(end.pages, to, end.folder) + "\n" + wk.endQuestion(end).String() +
 		"\n" + strings.Join(end.paths, "\n") + "\n" + strings.Join(wk.PlaceSeers(who), ","))
 }
 
@@ -870,19 +874,13 @@ func (wk *Wiki) endTarget(user Asker, end *spaceEnd, to, folderText string) erro
 }
 
 // endAsk: what an end asks first: what becomes of the pages, and who
-// loses them; to one alone in the space, that its pages' past stays
-// (endAlone).
+// loses them (endQuestion); to one alone in the space, that its pages'
+// past stays (endAlone).
 func (wk *Wiki) endAsk(end spaceEnd) said {
-	var ask said
-	switch end.pages {
-	case SpacePagesDelete:
-		ask = msgSpaceEndDeleteAsk.With(end.space.Title, pagesSaid(len(end.paths)), peopleSaid(wk.PlaceSeers(end.place)))
-	case SpacePagesMove:
-		ask = msgSpaceEndMoveAsk.With(end.space.Title, pagesSaid(len(end.paths)), end.folder, end.toTitle, wk.WhoSees(end.to))
-	default:
-		return msgSpaceEndEmptyAsk.With(end.space.Title)
-	}
+	ask := wk.endQuestion(end)
 	switch {
+	case end.pages == "":
+		return ask
 	case end.makePrivate:
 		return msgSpaceEndAloneMakePrivate.With(ask)
 	case end.alone:
@@ -891,10 +889,24 @@ func (wk *Wiki) endAsk(end spaceEnd) said {
 	return ask
 }
 
+// endQuestion: End's question without what endAsk adds for one alone in
+// the space, which follows from the people it names: what a yes is a yes
+// to (endChoice), in sharing mode too.
+func (wk *Wiki) endQuestion(end spaceEnd) said {
+	switch end.pages {
+	case SpacePagesDelete:
+		return msgSpaceEndDeleteAsk.With(end.space.Title, pagesSaid(len(end.paths)), peopleSaid(wk.PlaceSeers(end.place)))
+	case SpacePagesMove:
+		return msgSpaceEndMoveAsk.With(end.space.Title, pagesSaid(len(end.paths)), end.folder, end.toTitle, wk.WhoSees(end.to))
+	}
+	return msgSpaceEndEmptyAsk.With(end.space.Title)
+}
+
 // endAlone: what End's question adds where user is the one person in the
 // space name (at p): the space is kept, and an admin may restore it with
 // members added, who would read its pages' past; Make private, named where
-// it is offered (OffersMakePrivate), takes them along for good: whether
+// it is offered (OffersMakePrivate; not in sharing mode, EndSpaceOp),
+// takes them along for good: whether
 // user is alone in it, and whether Make private is offered to them.
 func (wk *Wiki) endAlone(user Asker, name string, p Place) (alone, makePrivate bool) {
 	if seers := wk.PlaceSeers(p); len(seers) != 1 || seers[0] != user.Name {

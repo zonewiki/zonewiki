@@ -409,12 +409,12 @@ func TestAYesToAnEndHoldsOnlyForThePeopleItNamed(t *testing.T) {
 	wk.PagesMu.Lock()
 	defer wk.PagesMu.Unlock()
 	var ask *AskError
-	if _, err := wk.EndSpaceOp(alice, "garden", SpacePagesMove, "shed", "beds", ""); !errors.As(err, &ask) || !strings.Contains(ask.Text(), "where alice sees") {
+	if _, err := wk.EndSpaceOp(alice, "garden", SpacePagesMove, "shed", "beds", "", false); !errors.As(err, &ask) || !strings.Contains(ask.Text(), "where alice sees") {
 		t.Fatalf("the question: %v", err)
 	}
 	yes := wk.EndSpaceYes(alice, "garden", SpacePagesMove, "shed", "beds")
 	writeSpace(t, wk, "shed", "members = alice:owns, frank\n")
-	if _, err := wk.EndSpaceOp(alice, "garden", SpacePagesMove, "shed", "beds", yes); !errors.As(err, &ask) || !strings.Contains(ask.Text(), "frank") {
+	if _, err := wk.EndSpaceOp(alice, "garden", SpacePagesMove, "shed", "beds", yes, false); !errors.As(err, &ask) || !strings.Contains(ask.Text(), "frank") {
 		t.Fatalf("moved to frank by a yes that named alice alone: %v", err)
 	}
 }
@@ -475,12 +475,12 @@ func endIt(t *testing.T, wk *Wiki, user Asker, name, pages, to, folder string) (
 	t.Helper()
 	wk.PagesMu.Lock()
 	defer wk.PagesMu.Unlock()
-	_, err := wk.EndSpaceOp(user, name, pages, to, folder, "")
+	_, err := wk.EndSpaceOp(user, name, pages, to, folder, "", false)
 	var ask *AskError
 	if !errors.As(err, &ask) {
 		return "", err
 	}
-	return wk.EndSpaceOp(user, name, pages, to, folder, wk.EndSpaceYes(user, name, pages, to, folder))
+	return wk.EndSpaceOp(user, name, pages, to, folder, wk.EndSpaceYes(user, name, pages, to, folder), false)
 }
 
 // The question Restore the space asks names whom its row under Ended
@@ -542,7 +542,7 @@ func TestAnEmptySpacesEndIsAskedFirst(t *testing.T) {
 	wk := opsWiki(t)
 	writeSpace(t, wk, "shed", "members = alice:owns\n")
 	wk.PagesMu.Lock()
-	_, err := wk.EndSpaceOp(AsUser("alice"), "shed", SpacePagesDelete, "", "", "")
+	_, err := wk.EndSpaceOp(AsUser("alice"), "shed", SpacePagesDelete, "", "", "", false)
 	wk.PagesMu.Unlock()
 	var ask *AskError
 	if sp, _ := wk.Space("shed"); !errors.As(err, &ask) || !strings.Contains(ask.Text(), "It holds nothing") || sp.Ended {
@@ -789,7 +789,7 @@ func TestAnEndsMoveNamesNoSpaceToWhoWasntInIt(t *testing.T) {
 		}
 	}
 	wk.PagesMu.Lock()
-	_, err := wk.EndSpaceOp(AsUser("alice"), "garden", SpacePagesMove, mainSpaceFile, "old-stuff", "")
+	_, err := wk.EndSpaceOp(AsUser("alice"), "garden", SpacePagesMove, mainSpaceFile, "old-stuff", "", false)
 	wk.PagesMu.Unlock()
 	var ask *AskError
 	if !errors.As(err, &ask) || !strings.Contains(ask.Text(), "see them and the folder's name") {

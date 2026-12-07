@@ -155,7 +155,7 @@ func TestAnEndWhoseFilesCantGoIsRefusedBeforeItsQuestion(t *testing.T) {
 	putFile(t, wk, "spaces/shed/_assets", []byte("not a folder"))
 	wk.PagesMu.Lock()
 	defer wk.PagesMu.Unlock()
-	_, err := wk.EndSpaceOp(AsUser("alice"), "garden", SpacePagesMove, "shed", "beds", "")
+	_, err := wk.EndSpaceOp(AsUser("alice"), "garden", SpacePagesMove, "shed", "beds", "", false)
 	var ask *AskError
 	if errors.As(err, &ask) {
 		t.Errorf("asked first, refused only after the yes: %s", ask.Text())

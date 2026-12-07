@@ -341,7 +341,7 @@ func TestMakePrivateStoppedAfterTheMoveSaysHowToFinish(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "remove the space on Spaces, then make the space shed under Make a space with Only me") {
 		t.Fatalf("said: %v", err)
 	}
-	if _, err := wk.EndSpaceOp(alice, "shed", "", "", "", wk.EndSpaceYes(alice, "shed", "", "", "")); err != nil {
+	if _, err := wk.EndSpaceOp(alice, "shed", "", "", "", wk.EndSpaceYes(alice, "shed", "", "", ""), false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := wk.MakePrivateSpaceOp(alice, "shed", "The shed"); err != nil || wk.PlaceOf("spaces/~/alice/shed/beds").Space != "shed" {
@@ -411,25 +411,29 @@ func TestAWriteToASpaceMadePrivateOffersNoRestore(t *testing.T) {
 // End's question to one alone in a made space says that an admin's later
 // restore, with members added, shows them its pages' past, and names Make
 // private only where it is offered: not with a folder shed in her Private
-// already. Where someone else is in it too, it says neither.
+// already, nor in sharing mode, where a yes to it still holds. Where
+// someone else is in it too, it says neither.
 func TestEndAloneSaysARestoreShowsThePast(t *testing.T) {
 	alice := AsUser("alice")
+	none := func(*testing.T, *Wiki) {}
 	for _, c := range []struct {
-		name string
-		put  func(t *testing.T, wk *Wiki)
-		want string
+		name    string
+		put     func(t *testing.T, wk *Wiki)
+		want    string
+		sharing bool
 	}{
-		{"offered", func(*testing.T, *Wiki) {}, strings.TrimPrefix(string(msgSpaceEndAloneMakePrivate), "%s ")},
-		{"not offered", func(t *testing.T, wk *Wiki) { writeTestPage(t, wk, "spaces/~/alice/shed/x.md") }, strings.TrimPrefix(string(msgSpaceEndAlone), "%s ")},
+		{"offered", none, strings.TrimPrefix(string(msgSpaceEndAloneMakePrivate), "%s "), false},
+		{"not offered", func(t *testing.T, wk *Wiki) { writeTestPage(t, wk, "spaces/~/alice/shed/x.md") }, strings.TrimPrefix(string(msgSpaceEndAlone), "%s "), false},
+		{"sharing", none, strings.TrimPrefix(string(msgSpaceEndAlone), "%s "), true},
 		{"not alone", func(t *testing.T, wk *Wiki) {
 			writeSpace(t, wk, "shed", "title = The shed\nmembers = alice:owns, bob:writes\n")
-		}, ""},
+		}, "", false},
 	} {
 		wk := makePrivateWiki(t)
 		c.put(t, wk)
 		for _, pages := range []string{SpacePagesDelete, SpacePagesMove} {
 			var ask *AskError
-			_, err := wk.EndSpaceOp(alice, "shed", pages, mainSpaceFile, "old-shed", "")
+			_, err := wk.EndSpaceOp(alice, "shed", pages, mainSpaceFile, "old-shed", "", c.sharing)
 			if !errors.As(err, &ask) {
 				t.Fatalf("%s %s: %v", c.name, pages, err)
 			}
@@ -442,6 +446,12 @@ func TestEndAloneSaysARestoreShowsThePast(t *testing.T) {
 			}
 			if c.name == "not offered" && strings.Contains(text, "Make private") {
 				t.Errorf("%s %s names Make private: %q", c.name, pages, text)
+			}
+		}
+		if c.sharing {
+			yes := wk.EndSpaceYes(alice, "shed", SpacePagesDelete, "", "")
+			if _, err := wk.EndSpaceOp(alice, "shed", SpacePagesDelete, "", "", yes, true); err != nil {
+				t.Errorf("a yes in sharing mode: %v", err)
 			}
 		}
 	}

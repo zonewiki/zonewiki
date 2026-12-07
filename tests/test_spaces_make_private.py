@@ -183,11 +183,16 @@ def test_a_write_to_a_space_made_private_offers_no_restore(client, wiki):
 def test_remove_asked_by_one_alone_says_a_restore_shows_the_past(client, wiki):
     """Remove of the shed, alice alone in it, asks saying that an admin's
     later restore with members added shows them its pages' past, and names
-    Make private, offered to her; with bob in it too, it says neither."""
+    Make private, offered to her, but not in sharing mode, which offers
+    none; with bob in it too, it says neither."""
     shed(wiki)
     sign_in(client, "alice")
     text = body(client.post("/spaces/shed/end", data={"pages": "delete"}, headers=HOST))
     assert f"Remove {TITLE} and delete its 2 pages?" in text and say.END_ALONE_MAKE_PRIVATE in text, text[:600]
+    client.set_cookie("zone-sharing", "1")  # sharing mode offers no Make private: the question names none
+    text = body(client.post("/spaces/shed/end", data={"pages": "delete"}, headers=HOST))
+    assert say.END_ALONE in text and "Make private" not in text, text[:600]
+    client.delete_cookie("zone-sharing")
     (wiki / ".zone/spaces/shed").write_text(f"title = {TITLE}\nmembers = alice:owns, bob:writes\n")
 
     def asked_without():
