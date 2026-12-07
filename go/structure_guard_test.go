@@ -594,7 +594,6 @@ var complexFuncs = map[string]int{
 	"internal/wiki/upgrade_spaces.go spacesMoveDryRun":              18,
 	"internal/wiki/upgrade_steps.go uncommittedSaves":               16,
 	"internal/wiki/uploads.go moveFilesInto":                        17,
-	"internal/wiki/watch.go WatchesMoved":                           26,
 	"internal/wiki/watch.go changeWatches":                          17,
 	"internal/wikiarchive/unpack.go Unpack":                         19,
 	"internal/wikiarchive/wikiarchive.go Read":                      22,

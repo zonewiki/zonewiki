@@ -766,7 +766,27 @@ func (wk *Wiki) UnreadWatched(rq *Req, slugs ...string) {
 // page made there later, and under the new it would name a space they
 // aren't in).
 func (wk *Wiki) WatchesMoved(mover Asker, moves map[string]string, folder, newFolder string, all bool) {
-	held := map[string]bool{} // the folders' keys with a page that moved in them, and the folder's own
+	to := wk.watchMoveTo(mover, moves, folder, newFolder, all)
+	// A key follows only where its user sees the new name (signed in:
+	// signedIn), else it is dropped: it would name a page of a space they
+	// aren't in.
+	// spaces/ itself is no one's place and tells no one anything (what a
+	// watch of it lists is what its user sees below it): a watch of it
+	// follows for everyone.
+	// One snapshot of the settings for the whole move, with the member
+	// lists read under it, so a reload meanwhile can't mix old lists with
+	// new facts about the users.
+	s := wk.Settings()
+	lists := map[Place]watchPlaceList{} // each place's member list, read once a move
+	for _, user := range wk.watchers() {
+		wk.changeWatches(user, moveWatchKeys(wk.watcherMoveTo(s, user, lists, to)))
+	}
+}
+
+// heldFolders: the folders' keys with a page that moved (moves) in them,
+// and the folder's own.
+func heldFolders(moves map[string]string, folder string) map[string]bool {
+	held := map[string]bool{}
 	if folder != "" {
 		held[folder+"/"] = true
 	}
@@ -777,7 +797,14 @@ func (wk *Wiki) WatchesMoved(mover Asker, moves map[string]string, folder, newFo
 			}
 		}
 	}
-	to := func(key string) (string, bool) {
+	return held
+}
+
+// watchMoveTo: where WatchesMoved moves a watch's key, for every user, and
+// whether it moves at all.
+func (wk *Wiki) watchMoveTo(mover Asker, moves map[string]string, folder, newFolder string, all bool) func(key string) (string, bool) {
+	held := heldFolders(moves, folder)
+	return func(key string) (string, bool) {
 		if n, ok := moves[key]; ok {
 			return n, true
 		}
@@ -790,62 +817,63 @@ func (wk *Wiki) WatchesMoved(mover Asker, moves map[string]string, folder, newFo
 		}
 		return n, true
 	}
-	// A key follows only where its user sees the new name (signed in:
-	// signedIn), else it is dropped: it would name a page of a space they
-	// aren't in.
-	// spaces/ itself is no one's place and tells no one anything (what a
-	// watch of it lists is what its user sees below it): a watch of it
-	// follows for everyone.
-	// One snapshot of the settings for the whole move, with the member
-	// lists read under it, so a reload meanwhile can't mix old lists with
-	// new facts about the users.
-	s := wk.Settings()
-	type placeList struct {
-		list memberList
-		ok   bool
-	}
-	lists := map[Place]placeList{} // each place's member list, read once a move
-	for _, user := range wk.watchers() {
-		back := wk.signedIn(s, user) // asked as if signed in: once a watcher
-		sees := map[Place]bool{}     // and once a place
-		to := func(key string) (string, bool) {
-			n, ok := to(key)
-			if !ok {
-				return "", false
-			}
-			if spacesFolderKey(n) {
-				return n, true
-			}
-			probe := n
-			if strings.HasSuffix(n, "/") {
-				probe = n + "page"
-			}
-			p := wk.PlaceOf(probe)
-			seen, done := sees[p]
-			if !done {
-				l, read := lists[p]
-				if !read {
-					l.list, l.ok = p.membersIn(s)
-					lists[p] = l
-				}
-				seen = back != nil && l.ok && l.list.userIn(back, user)
-				sees[p] = seen
-			}
-			if !seen {
-				return "", true // dropped (moveKeys)
-			}
+}
+
+// watchPlaceList: a place's member list as WatchesMoved read it, and
+// whether it could.
+type watchPlaceList struct {
+	list memberList
+	ok   bool
+}
+
+// watcherMoveTo: to, for the watcher user under the settings s: a key whose
+// new name they wouldn't see signed in moves to "" (dropped). lists: the
+// places' member lists read so far in the move.
+func (wk *Wiki) watcherMoveTo(s *Settings, user string, lists map[Place]watchPlaceList, to func(string) (string, bool)) func(key string) (string, bool) {
+	back := wk.signedIn(s, user) // asked as if signed in: once a watcher
+	sees := map[Place]bool{}     // and once a place
+	return func(key string) (string, bool) {
+		n, ok := to(key)
+		if !ok {
+			return "", false
+		}
+		if spacesFolderKey(n) {
 			return n, true
 		}
-		wk.changeWatches(user, func(w *Watched) bool {
-			changed := false
-			changed = moveKeys(w.Watch, to)
-			changed = moveKeys(w.Mentions, to) || changed
-			if w.Read != nil {
-				changed = moveKeys(w.Read.Mentions, to) || changed
-				changed = moveKeys(w.Read.Seen, to) || changed
+		probe := n
+		if strings.HasSuffix(n, "/") {
+			probe = n + "page"
+		}
+		p := wk.PlaceOf(probe)
+		seen, done := sees[p]
+		if !done {
+			l, read := lists[p]
+			if !read {
+				l.list, l.ok = p.membersIn(s)
+				lists[p] = l
 			}
-			return moveKeys(w.Seen, to) || changed
-		})
+			seen = back != nil && l.ok && l.list.userIn(back, user)
+			sees[p] = seen
+		}
+		if !seen {
+			return "", true // dropped (moveKeys)
+		}
+		return n, true
+	}
+}
+
+// moveWatchKeys: the change of a user's watches that moves every key of
+// theirs by to; whether one changed.
+func moveWatchKeys(to func(string) (string, bool)) func(w *Watched) bool {
+	return func(w *Watched) bool {
+		changed := false
+		changed = moveKeys(w.Watch, to)
+		changed = moveKeys(w.Mentions, to) || changed
+		if w.Read != nil {
+			changed = moveKeys(w.Read.Mentions, to) || changed
+			changed = moveKeys(w.Read.Seen, to) || changed
+		}
+		return moveKeys(w.Seen, to) || changed
 	}
 }
 
