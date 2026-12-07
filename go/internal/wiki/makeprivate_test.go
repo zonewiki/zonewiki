@@ -140,7 +140,8 @@ func TestMakePrivateIsRefusedForAMemberAddedInBetween(t *testing.T) {
 
 // What is in the way refuses it before anything moves: task lists of the
 // space's own (this version moves none), a private space of the name,
-// a folder of Private where its folder would land.
+// a folder of Private where its folder would land, or a link there
+// that leads nowhere.
 func TestMakePrivateIsRefusedByWhatIsInTheWay(t *testing.T) {
 	alice := AsUser("alice")
 	for _, c := range []struct {
@@ -158,6 +159,11 @@ func TestMakePrivateIsRefusedByWhatIsInTheWay(t *testing.T) {
 			}
 		}},
 		{"folder", "folder spaces/~/alice/shed", func(t *testing.T, wk *Wiki) { writeTestPage(t, wk, "spaces/~/alice/shed/x.md") }},
+		{"link", "folder spaces/~/alice/shed", func(t *testing.T, wk *Wiki) {
+			if err := os.Symlink("/nowhere", filepath.Join(wk.Cfg.Data, "spaces/~/alice/shed")); err != nil {
+				t.Fatal(err)
+			}
+		}},
 	} {
 		wk := makePrivateWiki(t)
 		c.put(t, wk)

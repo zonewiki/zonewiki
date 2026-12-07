@@ -1431,7 +1431,8 @@ func (wk *Wiki) planMakePrivate(user Asker, name string) (makePrivate, error) {
 // write in (an archived one), one whose list is other than user alone by
 // name, owning, one with task lists or tasks; not without a Private to
 // make it in, nor where a private space of
-// the name, its file (one that can't be read too) or its folder is there.
+// the name, its file (one that can't be read too) or its folder (a link
+// or anything that can't be looked at too) is there.
 func (wk *Wiki) makePrivateRefused(user Asker, sp Space, p Place) error {
 	switch {
 	case !wk.MayMakePrivateSpace(user):
@@ -1456,7 +1457,7 @@ func (wk *Wiki) makePrivateRefused(user Asker, sp Space, p Place) error {
 	if _, err := os.Lstat(wk.StatePath(spaceFilesDir, privateSpaceFile(user.Name, sp.Name))); !errors.Is(err, os.ErrNotExist) {
 		return RefuseAs(RefusedExists, msgPrivateSpaceHave, sp.Name)
 	}
-	if to := PrivateSpaceFolder(user.Name, sp.Name); Exists(filepath.Join(wk.Cfg.Data, filepath.FromSlash(to))) {
+	if to := PrivateSpaceFolder(user.Name, sp.Name); !missing(filepath.Join(wk.Cfg.Data, filepath.FromSlash(to))) {
 		return RefuseAs(RefusedExists, msgMakePrivateFolderThere, to)
 	}
 	return nil
