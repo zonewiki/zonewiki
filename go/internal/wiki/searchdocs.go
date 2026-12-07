@@ -874,7 +874,7 @@ func (wk *Wiki) SaveArchiveDocs(path, stamp string, docs []*SearchDoc) {
 		return
 	}
 	if err := os.MkdirAll(filepath.Dir(file), 0o777); err == nil {
-		_ = atomicfile.WriteCacheOwnerOnly(file, b.String()) // private tasks' records too; archiveDocs checks it
+		_ = atomicfile.WriteOwnerOnly(file, b.String()) // private tasks' records too; archiveDocs checks it
 	}
 }
 

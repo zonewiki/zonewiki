@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"testing"
 )
@@ -79,7 +80,8 @@ func TestFailureLeavesNoEmptyTarget(t *testing.T) {
 	defer func() { beforeRename = func(string) error { return nil } }()
 	fresh, old := filepath.Join(dir, "main"), filepath.Join(dir, "old")
 	_ = os.WriteFile(old, []byte("was\n"), 0o600)
-	for _, write := range []func(string, string) error{Write, WriteOwnerOnly} {
+	durable := func(p, text string) error { return WriteDurable(p, text, 0o600) }
+	for _, write := range []func(string, string) error{Write, WriteOwnerOnly, durable} {
 		if err := write(fresh, "members = everyone\n"); !errors.Is(err, fail) {
 			t.Errorf("error: %v", err)
 		}
@@ -113,8 +115,8 @@ func TestDanglingLinkStaysALink(t *testing.T) {
 }
 
 // A folder the process may write into but not list (0333): the rename
-// takes place, so the write did, though the folder can't be opened for
-// its sync: no error.
+// takes place, so the durable write did, though the folder can't be opened
+// for its sync: no error.
 func TestSyncErrorAfterTheRenameIsNoFailure(t *testing.T) {
 	if os.Geteuid() == 0 {
 		t.Skip("root opens any folder")
@@ -131,9 +133,9 @@ func TestSyncErrorAfterTheRenameIsNoFailure(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer os.Chmod(dir, 0o755)
-	err := Write(p, "new\n")
+	err := WriteDurable(p, "new\n", 0)
 	if b, _ := os.ReadFile(p); err != nil || string(b) != "new\n" {
-		t.Errorf("Write: %v; the file says %q", err, b)
+		t.Errorf("WriteDurable: %v; the file says %q", err, b)
 	}
 }
 
@@ -200,23 +202,34 @@ func TestTempsInShortNames(t *testing.T) {
 	}
 }
 
-// WriteCacheOwnerOnly syncs neither the file nor its folder, where
-// WriteOwnerOnly syncs both; its file is its owner's alone all the same.
-func TestCacheWriteDoesntSync(t *testing.T) {
-	synced := 0
-	was := syncFile
-	syncFile = func(f *os.File) error { synced++; return was(f) }
-	defer func() { syncFile = was }()
-	p := filepath.Join(t.TempDir(), "cache.gob")
-	if err := WriteOwnerOnly(p, "old"); err != nil || synced != 2 {
-		t.Fatalf("WriteOwnerOnly: %v, %d syncs", err, synced)
+// The default writes sync neither the file nor its folder; WriteDurable
+// syncs the temp file before its rename (the target still the old one) and
+// the folder after it (the target the new one), and keeps the mode asked.
+func TestOnlyTheDurableWriteSyncs(t *testing.T) {
+	dir := t.TempDir()
+	p := filepath.Join(dir, "main")
+	var synced []string
+	was := SyncFile
+	SyncFile = func(f *os.File) error {
+		b, _ := os.ReadFile(p)
+		synced = append(synced, filepath.Base(f.Name())+" "+string(b))
+		return was(f)
 	}
-	synced = 0
-	if err := WriteCacheOwnerOnly(p, "new"); err != nil || synced != 0 {
-		t.Errorf("WriteCacheOwnerOnly: %v, %d syncs", err, synced)
+	defer func() { SyncFile = was }()
+	for name, write := range map[string]func() error{
+		"Write":          func() error { return Write(p, "old") },
+		"WriteOwnerOnly": func() error { return WriteOwnerOnly(p, "old") },
+		"WriteFrom":      func() error { return WriteFrom(p, strings.NewReader("old"), 0o644) },
+	} {
+		if err := write(); err != nil || len(synced) != 0 {
+			t.Errorf("%s: %v, synced %q", name, err, synced)
+		}
 	}
-	if b, _ := os.ReadFile(p); string(b) != "new" {
-		t.Errorf("the file says %q", b)
+	if err := WriteDurable(p, "new", 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if len(synced) != 2 || !strings.HasPrefix(synced[0], ".main"+tempMark) || !strings.HasSuffix(synced[0], " old") || synced[1] != filepath.Base(dir)+" new" {
+		t.Errorf("WriteDurable synced %q, want its temp file before the rename, then the folder", synced)
 	}
 	if st, _ := os.Stat(p); st.Mode().Perm() != 0o600 {
 		t.Errorf("its mode: %o", st.Mode().Perm())

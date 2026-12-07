@@ -14,8 +14,12 @@ import (
 
 // Write writes a temp file and renames it into place: a reader sees
 // the whole old file or the whole new one, never a half-written one, and a
-// crash in the middle leaves the old one. The file keeps its permissions
-// (a new one: 0666 less the umask), a link stays a link.
+// killed process leaves the old one. The file keeps its permissions
+// (a new one: 0666 less the umask), a link stays a link. Neither the file
+// nor its folder is synced to disk: a crash of the host may leave the old
+// file, an empty one, a cut one, or one of its full length with zeros
+// where its text was (WriteDurable for a file where that changes who sees
+// what or breaks a recovery).
 func Write(path, text string) error { return WriteFrom(path, strings.NewReader(text), 0) }
 
 // WriteOwnerOnly: Write for a file only its owner reads, whatever mode it
@@ -26,23 +30,21 @@ func WriteOwnerOnly(path, text string) error {
 	return WriteFrom(path, strings.NewReader(text), 0o600)
 }
 
-// WriteCacheOwnerOnly: WriteOwnerOnly for a cache, without syncing the file
-// or its folder to disk. A running host's readers still see the old file
-// or the new one whole, but a crash of the host may leave the old file, an
-// empty one, a cut one, or one of its full length with zeros where its
-// text was: so only for a file its reader verifies by its content (a
-// checksum) and makes again when it doesn't match (the search's saved docs
-// of a task archive). A sync costs about 10 ms on a slow disk, two of them
-// per file, for hundreds of files at a first search. Never for users'
-// words that are kept nowhere else.
-func WriteCacheOwnerOnly(path, text string) error {
-	return writeFrom(path, strings.NewReader(text), 0o600, false)
+// WriteDurable: Write of text with mode mode (0: as it was, or a new
+// file's; 0o600 as WriteOwnerOnly), the temp file synced to disk before its
+// rename and the folder after it, so that a crash of the host leaves the
+// old file or the new one whole: for a file whose old or cut copy would
+// change who sees what (a space's member list, a list's owners) or break a
+// recovery (an upgrade's journal, the data format). Two syncs, about 10 ms
+// each on a slow disk: not for a file written at every request.
+func WriteDurable(path, text string, mode os.FileMode) error {
+	return writeFrom(path, strings.NewReader(text), mode, true)
 }
 
 // WriteFrom: Write of what r reads, the file's mode mode (0: as it was, or
 // a new file's). A read that fails leaves the file as it was.
 func WriteFrom(path string, r io.Reader, mode os.FileMode) error {
-	return writeFrom(path, r, mode, true)
+	return writeFrom(path, r, mode, false)
 }
 
 // writeFrom: WriteFrom, the file and its folder synced to disk when sync.
@@ -61,7 +63,7 @@ func writeFrom(path string, r io.Reader, mode os.FileMode, sync bool) error {
 	}
 	_, err = io.Copy(tmp, r)
 	if err == nil && sync {
-		err = syncFile(tmp)
+		err = SyncFile(tmp)
 	}
 	if cerr := tmp.Close(); err == nil {
 		err = cerr
@@ -121,13 +123,27 @@ func resolveTarget(path string, mode os.FileMode) (string, os.FileMode, error) {
 // listed, a filesystem that can't sync a folder) fails nothing.
 func syncDir(dir string) {
 	if d, err := os.Open(dir); err == nil {
-		_ = syncFile(d)
+		_ = SyncFile(d)
 		_ = d.Close()
 	}
 }
 
-// syncFile: a file's or folder's bytes to disk; a test counts them.
-var syncFile = (*os.File).Sync
+// SyncFile: a file's or folder's bytes to disk (WriteDurable's two syncs),
+// with nil every file's (SyncAll); a test swaps it to see them, in a test
+// that doesn't run in parallel (t.Parallel), never in Zonewiki's own code.
+var SyncFile = func(f *os.File) error {
+	if f == nil {
+		syncAll()
+		return nil
+	}
+	return f.Sync()
+}
+
+// SyncAll: every file written so far, by any write, on disk: for where
+// a record of what is under way is taken away (an upgrade's journal) after
+// many default writes (Write) that it guards, so that a crash of the host
+// never leaves the record gone and what it guards old, cut or empty.
+func SyncAll() { _ = SyncFile(nil) }
 
 // beforeRename: a test's failure between the temp file written and its
 // rename onto the target.

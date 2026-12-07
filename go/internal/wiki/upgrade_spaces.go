@@ -737,11 +737,11 @@ func (wk *Wiki) writeSpacesJournal(m *spacesMove) error {
 		return err
 	}
 	if was, err := os.ReadFile(wk.spacesJournal()); err == nil && json.Valid(was) {
-		if err := atomicfile.WriteOwnerOnly(wk.spacesJournal()+".before", string(was)); err != nil {
+		if err := atomicfile.WriteDurable(wk.spacesJournal()+".before", string(was), 0o600); err != nil {
 			return err
 		}
 	}
-	return atomicfile.WriteOwnerOnly(wk.spacesJournal(), string(b))
+	return atomicfile.WriteDurable(wk.spacesJournal(), string(b), 0o600)
 }
 
 // usersCame: a change of the settings brings a wiki without users its

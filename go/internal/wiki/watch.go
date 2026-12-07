@@ -171,11 +171,13 @@ func (wk *Wiki) loadWatches() {
 }
 
 // readWatched: the watch file at path; an error for one that isn't there
-// (os.ErrNotExist) or can't be read.
+// (os.ErrNotExist) or can't be read. An empty one (0 bytes) is no watches
+// and no error, so the next change writes it again: a write a crash of the
+// host cut off (atomicfile.Write doesn't sync), with nothing in it to keep.
 func readWatched(path string) (*Watched, error) {
 	raw, err := os.ReadFile(path)
 	w := &Watched{}
-	if err == nil {
+	if err == nil && len(raw) > 0 {
 		err = json.Unmarshal(raw, w)
 	}
 	return w, err

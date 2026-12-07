@@ -189,7 +189,7 @@ func (wk *Wiki) rewriteSpaceMembers(by, name string, change map[string]string) e
 	if err != nil || text == string(b) {
 		return err
 	}
-	if err := atomicfile.WriteOwnerOnly(path, text); err != nil {
+	if err := atomicfile.WriteDurable(path, text, 0o600); err != nil {
 		return err
 	}
 	return wk.appendSpaceLog(line)

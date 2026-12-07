@@ -140,7 +140,7 @@ func (wk *Wiki) writeUnsaved() error {
 	if err != nil {
 		return err
 	}
-	return atomicfile.WriteOwnerOnly(wk.unsavedFiles.path, string(text)+"\n") // users' names and their tasks' ids
+	return atomicfile.WriteDurable(wk.unsavedFiles.path, string(text)+"\n", 0o600) // users' names and their tasks' ids
 }
 
 // ClaimUnsaved: user puts the first file in the folder of the task id,

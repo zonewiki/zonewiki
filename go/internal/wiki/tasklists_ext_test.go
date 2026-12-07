@@ -637,7 +637,7 @@ func TestAStartReadsTheArchivesWhenItMust(t *testing.T) {
 }
 
 // The saved docs of a task archive are a cache, written without a sync
-// (atomicfile.WriteCacheOwnerOnly): one a crash left empty, cut short or
+// (atomicfile.WriteOwnerOnly): one a crash left empty, cut short or
 // with zeros where its text was (a file of its full length whose blocks
 // never reached the disk) is not trusted at a start: the archive is read
 // again and the file made whole, so that the next start reads it instead.

@@ -826,7 +826,7 @@ func writeHeldSpaceFile(path, file string, read func(path string) Space, edit fu
 	if f.Text() == before {
 		return nil
 	}
-	if err := atomicfile.WriteOwnerOnly(path, f.Text()); err != nil || after == nil {
+	if err := atomicfile.WriteDurable(path, f.Text(), 0o600); err != nil || after == nil {
 		return err
 	}
 	return after()

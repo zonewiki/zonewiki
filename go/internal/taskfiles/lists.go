@@ -339,7 +339,7 @@ func (s *Store) WriteListsOf(owner Owner, r *Registry) ([]string, error) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o777); err != nil {
 		return nil, err
 	}
-	if err := atomicfile.Write(path, text); err != nil {
+	if err := atomicfile.WriteDurable(path, text, 0); err != nil {
 		return nil, err
 	}
 	changed(path)

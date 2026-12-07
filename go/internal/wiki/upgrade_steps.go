@@ -25,6 +25,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/taskfiles"
@@ -636,6 +637,10 @@ func (wk *Wiki) finishSpacesMove(m *spacesMove) error {
 		}
 	}
 	logListNamesLook(m.Look)
+	// The steps wrote pages, task files, pins and state without a sync:
+	// all on disk before the journal goes, so that a crash of the host
+	// leaves the journal (read again, the steps run again) or all of them.
+	atomicfile.SyncAll()
 	_ = os.Remove(wk.spacesJournal() + ".before") // first: a kill between leaves the journal, which is read again, not a stray .before
 	_ = os.Remove(wk.spacesJournal())
 	m.logSpacesMoved()

@@ -393,7 +393,7 @@ func (f *spaceFiles) readPrivate(dir, folder string, s *wiki.Settings) {
 func (f spaceFiles) write(dir string) error {
 	for _, files := range []map[string]string{f.files, f.private} {
 		for name, text := range files {
-			if err := atomicfile.WriteOwnerOnly(filepath.Join(dir, wiki.StateDirName, wiki.SpaceFilesFolder, filepath.FromSlash(name)), text); err != nil {
+			if err := atomicfile.WriteDurable(filepath.Join(dir, wiki.StateDirName, wiki.SpaceFilesFolder, filepath.FromSlash(name)), text, 0o600); err != nil {
 				return err
 			}
 		}
@@ -401,5 +401,5 @@ func (f spaceFiles) write(dir string) error {
 	if f.log == "" {
 		return nil
 	}
-	return atomicfile.WriteOwnerOnly(filepath.Join(dir, wiki.StateDirName, wiki.SpacesLogFile), f.log)
+	return atomicfile.WriteDurable(filepath.Join(dir, wiki.StateDirName, wiki.SpacesLogFile), f.log, 0o600)
 }

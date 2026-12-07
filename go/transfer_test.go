@@ -5,7 +5,9 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
+	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/wiki"
 )
 
@@ -118,5 +120,28 @@ func TestAnImportCountsThePagesTheWikiHas(t *testing.T) {
 	}
 	if n := countPages(dir); n != 3 {
 		t.Errorf("%d pages", n)
+	}
+}
+
+// An import writes the spaces' files, the private spaces' and their log
+// durably: each synced before its rename, its folder after.
+func TestAnImportWritesTheSpacesFilesDurably(t *testing.T) {
+	var synced []string
+	was := atomicfile.SyncFile
+	atomicfile.SyncFile = func(f *os.File) error { synced = append(synced, f.Name()); return nil }
+	defer func() { atomicfile.SyncFile = was }()
+	dir := t.TempDir()
+	f := spaceFiles{files: map[string]string{"dev": "members = alice:owns\n"}, private: map[string]string{"~alice/diary": "members = alice:owns\n"},
+		log: "{}\n"}
+	if err := f.write(dir); err != nil {
+		t.Fatal(err)
+	}
+	state := filepath.Join(dir, wiki.StateDirName)
+	for _, p := range []string{filepath.Join(state, wiki.SpaceFilesFolder, "dev"), filepath.Join(state, wiki.SpaceFilesFolder, "~alice", "diary"), filepath.Join(state, wiki.SpacesLogFile)} {
+		d, base := filepath.Split(p)
+		i := slices.IndexFunc(synced, func(s string) bool { return strings.HasPrefix(s, d+"."+base+".tmp-") })
+		if i < 0 || !slices.Contains(synced[i+1:], filepath.Clean(d)) {
+			t.Errorf("%s not written durably: synced %q", p, synced)
+		}
 	}
 }

@@ -921,6 +921,25 @@ The settings file and the rest of `.zone/` aren't covered: they are no wiki data
 What holds users' words or secrets is written readable by Zonewiki's user alone (0600), whatever the umask: `config`, `secret_key`, `spaces-move.json`, `signed-out`, `links`, `grants`, `seen/`, `watch/`, `digest.json`, `usage/users.json`, `unsaved-files.json`, `drafts/`, the index files (the groups' in `index/spaces/` among them, with their pages' words), `index/tasks/` (private tasks' titles among them), `embeddings.json` (every page's slug) and `queries.jsonl` (every user's queries and what they found) (`atomicfile.WriteOwnerOnly`; a file from before is made so at its next write).
 The pages themselves, in the wiki, keep the umask's mode, as a file made in an editor does.
 
+### Which writes are synced
+
+Every file Zonewiki writes is written whole: to a temporary file beside it, with its final mode, renamed into place (`atomicfile`), so a killed Zonewiki leaves the old file or the new one, never half of one or an empty one.
+Most writes stop there, without syncing to disk (pages, task files, uploads, `watch/`, `seen/`, `digest.json`, `usage/`, `wake`, the index files): after a crash of the host, one may be old, empty, cut short or missing, as an editor's file may.
+Those whose old or cut copy would change who sees what, or break a recovery, are synced: the temporary file before its rename, the folder after (`atomicfile.WriteDurable`):
+
+| File | Why |
+|------|-----|
+| `spaces/` (the spaces' files, an import's too) | an old copy brings back a member taken off, a lowered role, an ended space |
+| `spaces.log`, as an import writes it | an empty main space's file is mended from it at a start |
+| `.zone-format` | an old number runs a step again, a new one without its files skips it |
+| `spaces-move.json` and its `.before` | the move into spaces/ is done again from it |
+| `task-files-mixed.json` | made again, it closes the main space's tasks' files' past for good |
+| `unsaved-files.json` | lost, a new task's uploads stay stranded |
+| `_tasks/lists.json` | an old copy gives a list back an owner taken off, or its `noshare` |
+
+The move into spaces/ writes its pages, task files and pins without a sync, and syncs the whole disk once before its journal goes (`atomicfile.SyncAll`, The move into spaces/ below).
+A user's watch file that is empty (0 bytes, a write a host's crash cut off) is taken for none and written over by the next change, where one with anything else it can't read is kept as it is (Watching pages in `docs/spec/navigation.md`).
+
 ### The move into spaces/
 
 Before format 2 a user's private pages were kept in `private/<user>/` and a group's in `groups/<group>/`; now they are in `spaces/~/<user>/` and `spaces/<group>/` (Private pages and Group pages in `docs/spec/users.md`), and with users `private/` and `groups/` are no one's.
@@ -1059,7 +1078,7 @@ A start that finds the journal goes on with its move, whatever `.zone-format` sa
 The commits of what was uncommitted come before the journal and its `base` (the last commit before the move began, which is one of them where they are made): a start killed before them, inside one (after its git add) or after them makes them, or finds nothing left to commit, and goes on as a first start does; one that finds the journal makes none, as what is uncommitted then is the move's.
 Its log names only what it moves itself ("moved private/alice/ to spaces/~/alice/"), and says that it finished the move a start began, with the folders that one had moved, and "nothing moved now" where it moved nothing.
 The plan's check for task files on both sides is made before anything moves; a start that goes on asks each file alone, so a folder half moved stops nothing.
-The journal goes once both commits are in the history, and a start that finds the second there only removes the journal: what changed after it (a page edited by hand) is ordinary uncommitted work; one that finds only the first does the steps after it again, each of which leaves what is done as it is.
+The journal goes once both commits are in the history, after one sync of the whole disk (`atomicfile.SyncAll`: the steps' pages, task files, pins and state were written without one), so a crash of the host leaves the journal or every step's files; a start that finds the second there only removes the journal: what changed after it (a page edited by hand) is ordinary uncommitted work; one that finds only the first does the steps after it again, each of which leaves what is done as it is.
 A commit counts as made only while the last commit says format 2 and holds nothing of the old folders (no revert took it back); then by its hash, or a later one's of the move, which the journal notes right after each; or, for a start killed between a commit and that note, when the last commit is it or a later one of the move by its message, and isn't the last commit from before the move began, which the journal notes (an earlier move's, or a user's own that says the same); or, where there was nothing left to commit (a commit by hand, or no link to re-point), the commits before it made, when `git status` shows nothing of what it commits (the first: the folders, the tasks' files moved, `.zone-format`; the second: the pages, the task files, the pins; what git ignores aside, so a folder of ignored files alone stops nothing) and, for the second, each page holds the journal's text.
 Where git can't read the last commit (a broken object), that can't be told either way: the start stops with git's error and what to mend, the journal kept; it never counts the move as made, nor as taken back.
 A journal whose commit was taken back since (the host reverted it) is dropped, and the wiki is judged by its format again, as after a revert without a journal: it is moved again, or stops for what its `spaces/` holds.

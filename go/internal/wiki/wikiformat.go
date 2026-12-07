@@ -97,7 +97,7 @@ func (wk *Wiki) dropFormatTemps() {
 // for the commit of the step that took the wiki there.
 func (wk *Wiki) writeWikiFormat(n int) (string, error) {
 	path := wk.formatPath()
-	return path, atomicfile.Write(path, strconv.Itoa(n)+"\n")
+	return path, atomicfile.WriteDurable(path, strconv.Itoa(n)+"\n", 0)
 }
 
 // noteWikiFormat: a wiki without .zone-format (from 0: a new one) says this

@@ -186,7 +186,7 @@ func (wk *Wiki) mixedPast() (past taskFilesPast, known bool) {
 	} else if past, err = wk.mixedPastOfGit(); err == nil {
 		kept = taskFilesPastKept{&past.upTo, SortedKeys(past.ids), SortedKeys(past.commits)}
 		b, _ := json.Marshal(kept)
-		if err := atomicfile.WriteOwnerOnly(path, string(b)+"\n"); err != nil {
+		if err := atomicfile.WriteDurable(path, string(b)+"\n", 0o600); err != nil {
 			Logf("%s can't be written (%v): the past of %d tasks' files in %s/ stays closed while Zonewiki runs, and is read again next time",
 				path, err, len(past.ids), TaskFilesDir)
 		}

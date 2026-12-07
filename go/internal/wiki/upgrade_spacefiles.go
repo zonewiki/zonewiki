@@ -209,7 +209,7 @@ func (wk *Wiki) writeFirstList(name string, entries []SpaceEntry, mendEmpty bool
 	}
 	f := settingsfile.Empty()
 	f.Set("", "members", strings.Join(words, ", "))
-	if err := atomicfile.WriteOwnerOnly(file, f.Text()); err != nil {
+	if err := atomicfile.WriteDurable(file, f.Text(), 0o600); err != nil {
 		return fmt.Errorf("%s can't be written (%v): mend it and start again", spaceFileName(name), err)
 	}
 	line := spaceLogLine{At: wk.Now().UTC().Format("2006-01-02T15:04:05Z"), Space: name}
