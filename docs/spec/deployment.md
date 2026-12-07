@@ -935,6 +935,8 @@ Those whose old or cut copy would change who sees what, or break a recovery, are
 | `spaces-move.json` and its `.before` | the move into spaces/ is done again from it |
 | `task-files-mixed.json` | made again, it closes the main space's tasks' files' past for good |
 | `unsaved-files.json` | lost, a new task's uploads stay stranded |
+| `.zone/secret_key` | one a crash left of its full length with zeros would sign the session cookies with a key anyone knows (a key that is short or has a zero byte is never taken: a start makes a new one and writes it over it) |
+| `.zone/config`, `grants`, `links`, `signed-out`, `removed-users`, `confirms` (`settingsfile.Write`) | an old copy brings back a removed user, a taken-back grant or link, a signed-out session |
 | `_tasks/lists.json` | an old copy gives a list back an owner taken off, or its `noshare` |
 | a task file Zonewiki makes new | an empty one is refused by every write after, until it is mended by hand (a rewrite of one that is there isn't synced) |
 | the task files of a write that changes more than one owner's (a task made private, moved to another space) | an old copy keeps the task where those who are no longer to see it read it; each file synced in turn, the new one first, and a file the write removes has its folder synced after |

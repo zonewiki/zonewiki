@@ -12,6 +12,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"zonewiki/internal/atomicfile"
 )
 
 // Keys: what a file may set. Top: the keys outside every section; User:
@@ -319,7 +320,9 @@ func (f *File) Text() string {
 
 // Write writes text as the file at path, owner-only (it holds password
 // hashes and tokens): whole, to a temporary file next to it renamed over
-// it, so no one reads half a file.
+// it, so no one reads half a file, the file synced before the rename and its
+// folder after, so a crash of the host never brings back the old one (a
+// removed user, a signed-out session working again).
 func Write(path, text string) error {
 	dir := filepath.Dir(path)
 	if err := os.MkdirAll(dir, 0o777); err != nil {
@@ -342,5 +345,14 @@ func Write(path, text string) error {
 	if err != nil {
 		return err
 	}
-	return os.Rename(tmp.Name(), path)
+	if err := os.Rename(tmp.Name(), path); err != nil {
+		return err
+	}
+	// As atomicfile's durable write: a folder that can't be opened or
+	// synced fails nothing, the file is written.
+	if d, err := os.Open(dir); err == nil {
+		_ = atomicfile.SyncFile(d)
+		_ = d.Close()
+	}
+	return nil
 }
