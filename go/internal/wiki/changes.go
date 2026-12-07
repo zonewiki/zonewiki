@@ -474,20 +474,44 @@ func seesWhole(past *pastSeer, sha string, changes []FileChange) bool {
 // a rename's reader of one end alone is told pageMovedIn or pageMovedOut),
 // each name on one line.
 func (wk *Wiki) partSaid(sha string, seen []FileChange, rn *renames) string {
-	isPage := func(p string) bool { return strings.HasSuffix(p, ".md") && !IsTaskFile(p) }
-	name := func(p string) string {
-		if isPage(p) {
-			p = strings.TrimSuffix(p, ".md")
-		}
-		return OnOneLine(p, len(p))
-	}
 	seenPaths := make(map[string]bool, len(seen))
 	for _, c := range seen {
 		seenPaths[c.Path] = true
 	}
-	isSeen := func(p string) bool { return seenPaths[p] }
-	var gone, added, changed []string
-	tasks := false
+	gone, added, changed, tasks := sortSeen(seen)
+	var moves map[string]string // old → new, as git finds them
+	if len(gone) > 0 || len(added) > 0 {
+		moves = rn.of(sha)
+	}
+	m := sortMoves(gone, added, moves, seenPaths)
+	phrases := m.said()
+	phrases = append(phrases, someSaid(pageDeleted, someDeleted, m.deleted)...)
+	phrases = append(phrases, someSaid(pageCreated, someCreated, m.created)...)
+	phrases = append(phrases, someSaid(pageUpdated, someUpdated, changed)...)
+	if tasks {
+		phrases = append(phrases, tasksChanged.Say())
+	}
+	if len(phrases) == 0 {
+		return noneSeen.Say()
+	}
+	return strings.Join(phrases, "; ")
+}
+
+// saidIsPage: partSaid tells of the file at p as a page.
+func saidIsPage(p string) bool { return strings.HasSuffix(p, ".md") && !IsTaskFile(p) }
+
+// saidName: how partSaid names the file at p: a page without its ".md", on
+// one line.
+func saidName(p string) string {
+	if saidIsPage(p) {
+		p = strings.TrimSuffix(p, ".md")
+	}
+	return OnOneLine(p, len(p))
+}
+
+// sortSeen: the paths of the changes seen deleted, added and otherwise
+// changed, tasks' files aside (tasks: one of them changed).
+func sortSeen(seen []FileChange) (gone, added, changed []string, tasks bool) {
 	for _, c := range seen {
 		switch {
 		case IsTaskFile(c.Path):
@@ -500,77 +524,87 @@ func (wk *Wiki) partSaid(sha string, seen []FileChange, rn *renames) string {
 			changed = append(changed, c.Path)
 		}
 	}
-	var moves map[string]string // old → new, as git finds them
-	if len(gone) > 0 || len(added) > 0 {
-		moves = rn.of(sha)
-	}
+	return gone, added, changed, tasks
+}
+
+// partMoves: a commit's deleted and added files as partSaid tells them:
+// renamed where its reader sees both ends (each phrase, movedPages of them
+// pages), moved out of their sight or into it, or deleted and created.
+type partMoves struct {
+	renamed, deleted, created, movedOut []string
+	movedPages                          int
+	movedIn                             bool
+}
+
+// sortMoves: the files gone and added paired by git's renames moves (old →
+// new), as the reader who sees the paths seen is told them.
+func sortMoves(gone, added []string, moves map[string]string, seen map[string]bool) partMoves {
 	from := map[string]string{}
 	for o, n := range moves {
 		from[n] = o
 	}
-	var phrases, renamed, deleted, created, movedOut []string
-	movedPages := 0
-	movedIn := false
+	var m partMoves
 	for _, p := range gone {
 		switch n, ok := moves[p]; {
-		case ok && isSeen(n):
-			renamed = append(renamed, pageRenamed.Say(name(p), name(n)))
-			if isPage(p) {
-				movedPages++
+		case ok && seen[n]:
+			m.renamed = append(m.renamed, pageRenamed.Say(saidName(p), saidName(n)))
+			if saidIsPage(p) {
+				m.movedPages++
 			}
-		case isPage(p) && ok: // renamed to a page they don't see
-			movedOut = append(movedOut, name(p))
+		case saidIsPage(p) && ok: // renamed to a page they don't see
+			m.movedOut = append(m.movedOut, saidName(p))
 		default:
-			deleted = append(deleted, p)
+			m.deleted = append(m.deleted, p)
 		}
 	}
 	for _, p := range added {
 		switch o, ok := from[p]; {
-		case ok && isSeen(o):
+		case ok && seen[o]:
 			// told with its old name
-		case isPage(p) && ok: // renamed from a page they don't see
-			movedIn = true
+		case saidIsPage(p) && ok: // renamed from a page they don't see
+			m.movedIn = true
 		default:
-			created = append(created, p)
+			m.created = append(m.created, p)
 		}
 	}
-	some := func(one, many commitWord, paths []string) {
-		switch {
-		case len(paths) == 1:
-			phrases = append(phrases, one.Say(name(paths[0])))
-		case len(paths) > 1:
-			what := "pages"
-			if slices.ContainsFunc(paths, func(p string) bool { return !isPage(p) }) {
-				what = "files"
-			}
-			phrases = append(phrases, many.Say(strconv.Itoa(len(paths)), what))
-		}
+	return m
+}
+
+// said: the phrases of the renames and the moves out and in.
+func (m partMoves) said() []string {
+	var phrases []string
+	switch {
+	case len(m.renamed) == 1:
+		phrases = append(phrases, m.renamed[0])
+	case len(m.renamed) > 1:
+		phrases = append(phrases, pagesMoved.Say(movedSaid(m.movedPages, len(m.renamed)-m.movedPages)))
 	}
 	switch {
-	case len(renamed) == 1:
-		phrases = append(phrases, renamed[0])
-	case len(renamed) > 1:
-		phrases = append(phrases, pagesMoved.Say(movedSaid(movedPages, len(renamed)-movedPages)))
+	case len(m.movedOut) == 1:
+		phrases = append(phrases, pageMovedOut.Say(m.movedOut[0]))
+	case len(m.movedOut) > 1:
+		phrases = append(phrases, pageMovedOut.Say(commonFolder(m.movedOut)))
 	}
-	switch {
-	case len(movedOut) == 1:
-		phrases = append(phrases, pageMovedOut.Say(movedOut[0]))
-	case len(movedOut) > 1:
-		phrases = append(phrases, pageMovedOut.Say(commonFolder(movedOut)))
-	}
-	if movedIn {
+	if m.movedIn {
 		phrases = append(phrases, pageMovedIn.Say())
 	}
-	some(pageDeleted, someDeleted, deleted)
-	some(pageCreated, someCreated, created)
-	some(pageUpdated, someUpdated, changed)
-	if tasks {
-		phrases = append(phrases, tasksChanged.Say())
+	return phrases
+}
+
+// someSaid: the phrase for the files at paths: one by its name, more by
+// their number, "pages" or, with one not a page among them, "files".
+func someSaid(one, many commitWord, paths []string) []string {
+	switch {
+	case len(paths) == 1:
+		return []string{one.Say(saidName(paths[0]))}
+	case len(paths) > 1:
+		what := "pages"
+		if slices.ContainsFunc(paths, func(p string) bool { return !saidIsPage(p) }) {
+			what = "files"
+		}
+		return []string{many.Say(strconv.Itoa(len(paths)), what)}
 	}
-	if len(phrases) == 0 {
-		return noneSeen.Say()
-	}
-	return strings.Join(phrases, "; ")
+	return nil
 }
 
 // renames: the files each of a list's commits renamed, old → new name,
