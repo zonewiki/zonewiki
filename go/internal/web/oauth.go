@@ -329,9 +329,19 @@ func (sv *Server) chooseReach(s *wiki.Settings, user asker.Asker, had wiki.Less,
 	if chosen {
 		f.Private = slices.Contains(form["see"], "private")
 	}
-	var spaces []string
-	gained := false
 	names, titles := sv.reachableSpaces(user)
+	spaces, gained := reachSpaces(&f, names, titles, had, form, chosen)
+	ok = true
+	if chosen {
+		ok = seesOffered(form["see"], names)
+	}
+	return f, givenReach(f, had, spaces, gained), ok
+}
+
+// reachSpaces: the spaces of names (titles: theirs) in f, each as had has
+// it and as the form gives it where chosen; spaces: those given, gained:
+// one of them had wasn't.
+func reachSpaces(f *reach, names, titles []string, had wiki.Less, form url.Values, chosen bool) (spaces []string, gained bool) {
 	for i, name := range names {
 		has := had.Spaces == nil || slices.Contains(*had.Spaces, name)
 		in := has
@@ -344,15 +354,24 @@ func (sv *Server) chooseReach(s *wiki.Settings, user asker.Asker, had wiki.Less,
 			gained = gained || !has
 		}
 	}
-	ok = true
-	if chosen {
-		for _, v := range form["see"] {
-			if name, isSpace := strings.CutPrefix(v, "space:"); isSpace && !slices.Contains(names, name) || !isSpace && v != "private" {
-				ok = false
-			}
+	return spaces, gained
+}
+
+// seesOffered: every choice of see is "private" or a space of names.
+func seesOffered(see, names []string) bool {
+	ok := true
+	for _, v := range see {
+		if name, isSpace := strings.CutPrefix(v, "space:"); isSpace && !slices.Contains(names, name) || !isSpace && v != "private" {
+			ok = false
 		}
 	}
-	given = wiki.Less{ReadOnly: f.ReadOnly}
+	return ok
+}
+
+// givenReach: what the connection is given of f: the spaces given alone
+// where some aren't, or where it had some and gained none.
+func givenReach(f reach, had wiki.Less, spaces []string, gained bool) wiki.Less {
+	given := wiki.Less{ReadOnly: f.ReadOnly}
 	if f.Users {
 		given.NoPrivate = !f.Private
 		if len(spaces) < len(f.Spaces) || had.Spaces != nil && !gained {
@@ -362,7 +381,7 @@ func (sv *Server) chooseReach(s *wiki.Settings, user asker.Asker, had wiki.Less,
 			given.Spaces = &spaces
 		}
 	}
-	return f, given, ok
+	return given
 }
 
 // oauthAuthorize: GET /oauth/authorize asks whoever is signed in (the
