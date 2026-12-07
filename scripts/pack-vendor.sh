@@ -12,6 +12,8 @@ set -eu
 [ $# -eq 1 ] && [ -d "$1/vendor" ] || { echo "usage: $0 DIR (a copy of public/)" >&2; exit 2; }
 cd "$1"
 names=$(find vendor -type f \( -name '*.js' -o -name '*.css' \) -size +100k)
+# Nothing to pack is a broken build, not one to finish with the bundles raw.
+[ -n "$names" ] || { echo "$0: no bundle over 100 KB in $1/vendor" >&2; exit 1; }
 IFS='
 '
 for name in $names; do

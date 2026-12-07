@@ -420,7 +420,6 @@ case "${1:-up}" in
        tmp=$(mktemp -d)
        cp -R public "$tmp/"
        sh scripts/pack-vendor.sh "$tmp/public" > "$tmp/packed"
-       test -s "$tmp/packed"
        sep= overlay=
        while read -r p; do
          overlay="$overlay$sep\"$PWD/public/$p\":\"\",\"$PWD/public/$p.gz\":\"$tmp/public/$p.gz\""

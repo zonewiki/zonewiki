@@ -190,6 +190,16 @@ def test_the_release_build_packs_the_big_bundles(tmp_path):
     assert '-overlay "$tmp/overlay.json"' in binaries
 
 
+def test_packing_nothing_stops_the_build(tmp_path):
+    # The Containerfile's RUN has nothing after the script to notice a pack that
+    # found no bundle and would go on with them raw: the script itself refuses.
+    lib = tmp_path / "vendor" / "lib"
+    lib.mkdir(parents=True)
+    (lib / "a.min.js").write_text("small")
+    pack = ["sh", str(REPO / "scripts" / "pack-vendor.sh"), str(tmp_path)]
+    assert subprocess.run(pack, capture_output=True).returncode != 0
+
+
 def test_the_binary_is_zonewiki():
     final = CONTAINERFILE[CONTAINERFILE.rindex("\nFROM "):]
     assert "COPY --from=build /zonewiki ./zonewiki" in final
