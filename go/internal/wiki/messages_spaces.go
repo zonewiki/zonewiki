@@ -85,10 +85,11 @@ const (
 	msgSpaceEndAloneMakePrivate message = "%s You alone are in it, but an admin can restore it later and add members, who then read its pages' past: to take its pages along for good, choose Make private instead."
 )
 
-// Ending a space: what its task folder holds, read strictly (ownerHolds).
+// Ending a space or making it private: what its task folder holds, read
+// strictly (ownerHolds).
 const (
 	msgSpaceHasTasks        message = "%s has %s in no list. Move or delete them first."
-	msgSpaceTasksUnreadable message = "%s can't be removed now: %s can't be read, so what it holds isn't known. Fix the file or bring it back from its history first."
+	msgSpaceTasksUnreadable message = "Nothing was done to %s: %s can't be read, so what it holds isn't known. Fix it or bring it back from its history first."
 )
 
 // What a change in an ended space is refused with (WriteRefused), and

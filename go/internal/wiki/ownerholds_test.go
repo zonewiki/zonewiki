@@ -46,6 +46,57 @@ func TestOwnerHoldsReadsTheFilesStrictly(t *testing.T) {
 	}
 }
 
+// Whatever in the task folder can't be read, or isn't what Zonewiki
+// writes there, is an error naming it (relative to the data folder), not
+// "nothing": a registry that is a link leading nowhere or of the wrong
+// shape, a link among the list folders, a folder or file it may not read.
+func TestOwnerHoldsNamesWhatItCantRead(t *testing.T) {
+	t.Parallel()
+	const dir = "spaces/garden/_tasks"
+	for _, c := range []struct {
+		name, want string
+		put        func(t *testing.T, root string)
+	}{
+		{"dangling registry", dir + "/lists.json", func(t *testing.T, root string) {
+			mustDo(t, os.Symlink("/nowhere", filepath.Join(root, dir, "lists.json")))
+		}},
+		{"registry's shape", dir + "/lists.json", func(t *testing.T, root string) {
+			mustDo(t, os.WriteFile(filepath.Join(root, dir, "lists.json"), []byte(`{"lists": 5}`), 0o644))
+		}},
+		{"linked list folder", dir + "/lists/x", func(t *testing.T, root string) {
+			mustDo(t, os.MkdirAll(filepath.Join(root, dir, "lists"), 0o755))
+			mustDo(t, os.Symlink(t.TempDir(), filepath.Join(root, dir, "lists/x")))
+		}},
+		{"lists folder", dir + "/lists/", func(t *testing.T, root string) {
+			mustDo(t, os.MkdirAll(filepath.Join(root, dir, "lists/x"), 0o755))
+			mustDo(t, os.Chmod(filepath.Join(root, dir, "lists"), 0))
+		}},
+		{"task folder", dir + "/", func(t *testing.T, root string) {
+			mustDo(t, os.Chmod(filepath.Join(root, dir), 0))
+		}},
+	} {
+		wk := opsWiki(t)
+		mustDo(t, os.MkdirAll(filepath.Join(wk.Cfg.Data, dir), 0o755))
+		c.put(t, wk.Cfg.Data)
+		if _, err := os.ReadDir(filepath.Join(wk.Cfg.Data, c.want)); strings.HasSuffix(c.want, "/") && err == nil {
+			continue // root reading past the mode: run with DAC_OVERRIDE and DAC_READ_SEARCH dropped
+		}
+		_, err := wk.ownerHolds(taskmodel.SpaceOwner("garden"))
+		if err == nil || !strings.HasPrefix(err.Error(), c.want+" ") {
+			t.Errorf("%s: %v", c.name, err)
+		}
+		os.Chmod(filepath.Join(wk.Cfg.Data, dir), 0o755)
+		os.Chmod(filepath.Join(wk.Cfg.Data, dir, "lists"), 0o755)
+	}
+}
+
+func mustDo(t *testing.T, err error) {
+	t.Helper()
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
 // End of a space whose registry can't be read is refused, the file named,
 // and removes nothing (it used to read as "no lists" and delete the folder
 // with every list in it); a list folder no registry names, or a task in no

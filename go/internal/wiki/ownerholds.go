@@ -7,45 +7,47 @@ import (
 	"path"
 	"path/filepath"
 
+	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/taskfiles"
 )
 
 // ownerHeld: what an owner's task folder holds (ownerHolds): its lists by
-// name, its open tasks and all its tasks, in lists or not.
+// name, and all its tasks, in lists or not, open or closed.
 type ownerHeld struct {
-	lists       []string
-	open, tasks int
+	lists []string
+	tasks int
 }
 
 // any: whether it holds a list or a task.
 func (h ownerHeld) any() bool { return len(h.lists) > 0 || h.tasks > 0 }
 
 // unreadableTasks: a file or folder of task files, relative to the data
-// folder, that can't be read, so what it holds isn't known.
+// folder, that can't be read or isn't what Zonewiki writes there, so what
+// it holds isn't known.
 type unreadableTasks string
 
 func (u unreadableTasks) Error() string { return string(u) + " can't be read" }
 
 // ownerHolds: what owner's task folder holds, read strictly, the one
 // answer to "has it lists or tasks": the lists its registry names and
-// every list folder it doesn't (by the folder's name), and its tasks. A
-// registry, folder or task file that can't be read is unreadableTasks,
-// never "nothing" (ReadLists would say none, and a removal would then
-// take what it holds along).
+// every list folder it doesn't (by the folder's name), and its tasks.
+// What can't be read is unreadableTasks naming it (a task file by its
+// folder, _tasks/), never "nothing" (ReadLists would say none, and a
+// removal would then take what it holds along).
 func (wk *Wiki) ownerHolds(owner Owner) (ownerHeld, error) {
 	store := wk.TaskFiles
 	rel := path.Join(filepath.ToSlash(store.Folder(owner)), taskfiles.DirName)
-	reg, err := store.ReadListsStrict(owner)
+	folders, err := listFolders(store.Dir(owner), rel)
 	if err != nil {
-		return ownerHeld{}, unreadableTasks(path.Join(rel, "lists.json"))
+		return ownerHeld{}, err
+	}
+	reg, err := strictRegistry(store.ListsPath(owner), rel)
+	if err != nil {
+		return ownerHeld{}, err
 	}
 	var held ownerHeld
 	for _, l := range reg.Lists {
 		held.lists = append(held.lists, l.Name)
-	}
-	folders, err := listFolders(store.Dir(owner))
-	if err != nil {
-		return ownerHeld{}, unreadableTasks(rel + "/")
 	}
 	for _, name := range folders {
 		if reg.Find(name) == nil {
@@ -56,26 +58,53 @@ func (wk *Wiki) ownerHolds(owner Owner) (ownerHeld, error) {
 	if err != nil {
 		return ownerHeld{}, unreadableTasks(rel + "/")
 	}
-	held.open, held.tasks = len(open), len(open)+len(closed)
+	held.tasks = len(open) + len(closed)
 	return held, nil
 }
 
-// listFolders: the names of the list folders in the task folder dir
-// (none where there is no dir or no lists/ in it); an error where either
-// can't be read.
-func listFolders(dir string) ([]string, error) {
+// strictRegistry: the registry at file (rel: its task folder's path), an
+// empty one only where there is no file: one that is a link, can't be
+// read, or whose lists aren't a list of entries is unreadableTasks
+// (ParseRegistry, lenient for readers, would drop them).
+func strictRegistry(file, rel string) (*taskfiles.Registry, error) {
+	bad := unreadableTasks(rel + "/" + filepath.Base(file))
+	info, err := os.Lstat(file)
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		return &taskfiles.Registry{}, nil
+	case err != nil || !info.Mode().IsRegular():
+		return nil, bad
+	}
+	raw, err := os.ReadFile(file)
+	o, ok := jsonobj.Parse(raw)
+	if _, isList := jsonobj.As[[]jsonobj.Obj](o["lists"]); err != nil || !ok || o.Has("lists") && !isList {
+		return nil, bad
+	}
+	reg, ok := taskfiles.ParseRegistry(raw)
+	if !ok {
+		return nil, bad
+	}
+	return reg, nil
+}
+
+// listFolders: the names of the list folders in the task folder dir (rel:
+// its path relative to the data folder); none where there is no dir or no
+// lists/ in it. unreadableTasks names a folder that can't be read, or
+// anything in lists/ that isn't a folder (a link: Zonewiki writes none).
+func listFolders(dir, rel string) ([]string, error) {
 	if _, err := os.ReadDir(dir); err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return nil, err
+		return nil, unreadableTasks(rel + "/")
 	}
 	entries, err := os.ReadDir(filepath.Join(dir, taskfiles.ListsDirName))
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return nil, err
+		return nil, unreadableTasks(rel + "/" + taskfiles.ListsDirName + "/")
 	}
 	var names []string
 	for _, e := range entries {
-		if e.IsDir() {
-			names = append(names, e.Name())
+		if !e.IsDir() {
+			return nil, unreadableTasks(rel + "/" + taskfiles.ListsDirName + "/" + e.Name())
 		}
+		names = append(names, e.Name())
 	}
 	return names, nil
 }

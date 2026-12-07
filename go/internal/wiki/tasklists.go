@@ -1476,6 +1476,7 @@ func (wk *Wiki) moveListTo(user Asker, l ListInfo, to Owner, message string, mad
 // would be in neither.
 func (wk *Wiki) newMovePlan(user Asker, l ListInfo, to Owner) (*listRenamePlan, error) {
 	if wk.TaskFiles.WritesLists(user, l.Owner, to) != nil {
+		// The door asked who writes where already: what differs now are the places since.
 		return nil, RefuseAs(RefusedConflict, msgListsChanged)
 	}
 	return wk.newListPlan(user, l, to, l.Name)
