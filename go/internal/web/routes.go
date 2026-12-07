@@ -1246,31 +1246,53 @@ func (sv *Server) tasksPageViewOf(rq *wiki.Req, q url.Values, c tasksCase) *task
 	} else {
 		tasksHTML = sv.buildTasksEmbed(rq, c.params, 0, false, "", "", sv.tasksInitial(rq, paramsScope(c.params)))
 	}
-	// The list switcher: the pills, this view's the current one; a view
-	// that has no pill is under More, which then names it.
-	more := sv.taskMore(rq, c.place)
-	var places []TaskPlace
-	if more != nil {
-		places = sv.taskPlaces(rq)
-		for i := range places {
-			places[i].Current = places[i].Key == c.place
-		}
-	}
+	more, places := sv.taskSwitcher(rq, c.place)
 	v := &tasksPageView{Heading: c.heading, Missing: c.missing,
 		Menu: !rq.Sharing && (c.missing == "" || sv.wk.MayWriteTasks(rq.Who()) == nil), Write: sv.wk.MayWriteTasks(rq.Who()) == nil, Users: sv.wk.PrivateFolder(rq.User) != "",
 		Mine: c.mine, MineAssigns: c.mine && sv.wk.MineAssigns(rq.Who()), Inbox: c.inbox, InboxPrivate: c.inbox && !sv.wk.InboxOwner(rq.Who()).Shared(),
 		NewListName: q.Get("newlist_name"), Places: places, More: more, TasksHTML: htmlOf(tasksHTML), LinkSections: c.sections,
 		BreadcrumbHTML: sv.breadcrumb(rq, c.crumbs, c.key, true, c.title, c.chip)}
-	// New list…'s For: the spaces the user may make a list in, starting with
-	// the view's (a list's space; else the main space). Back from a refusal,
-	// with the name and the place alone, what they are refused for is said
-	// again here, of a place its select offers (and then has chosen); a link
-	// may open it on a space (?newlist_for=@dev).
 	v.NewListPlaces = sv.newListPlaces(rq.Who())
 	v.Main, v.Groups = sv.wk.SpacesWritten(rq.Who())
-	view := ""
+	sv.newListDialog(rq, q, v, c.list)
+	if c.mine {
+		v.LeftOutLists = sv.leftOutLinks(rq)
+		if v.MineAssigns {
+			v.Given, v.GivenHref = wiki.GivenToOthers(rq.Who(), rq.OpenTasks(sv.wk)), wiki.GivenHref
+		}
+	}
 	if c.list != nil {
-		view = listFor(*c.list)
+		sv.listMenuOf(rq, q, v, c.list)
+	} else {
+		sv.tagMenuOf(rq, q, v, c.place)
+	}
+	return v
+}
+
+// taskSwitcher: the list switcher: the pills, the view at place the current
+// one; a view that has no pill is under More, which then names it.
+func (sv *Server) taskSwitcher(rq *wiki.Req, place string) (*TasksMore, []TaskPlace) {
+	more := sv.taskMore(rq, place)
+	var places []TaskPlace
+	if more != nil {
+		places = sv.taskPlaces(rq)
+		for i := range places {
+			places[i].Current = places[i].Key == place
+		}
+	}
+	return more, places
+}
+
+// newListDialog: New list…'s For, of the spaces the user may make a list
+// in (v.NewListPlaces), starting with the view's (a list's space, list;
+// else the main space).
+// Back from a refusal, with the name and the place alone, what they are
+// refused for is said again here, of a place its select offers (and then
+// has chosen); a link may open it on a space (?newlist_for=@dev).
+func (sv *Server) newListDialog(rq *wiki.Req, q url.Values, v *tasksPageView, list *wiki.ListInfo) {
+	view := ""
+	if list != nil {
+		view = listFor(*list)
 	}
 	v.NewListFor = newListFor(v.NewListPlaces, view)
 	if q.Has("newlist_for") || q.Has("newlist_name") {
@@ -1286,23 +1308,18 @@ func (sv *Server) tasksPageViewOf(rq *wiki.Req, q url.Values, c tasksCase) *task
 			}
 		}
 	}
-	if c.mine {
-		v.LeftOutLists = sv.leftOutLinks(rq)
-		if v.MineAssigns {
-			v.Given, v.GivenHref = wiki.GivenToOthers(rq.Who(), rq.OpenTasks(sv.wk)), wiki.GivenHref
-		}
-	}
-	if c.list != nil {
-		sv.listMenuOf(rq, q, v, c.list)
-	} else if tags := taskmodel.CleanTags([]string{q.Get("tag")}); c.place == "all" && len(tags) == 1 && !strings.ContainsAny(tags[0], ",|") {
-		// ?tag=<one tag>: its Rename… is in the menu.
+}
+
+// tagMenuOf: of the view of every place (all) filtered by one tag
+// (?tag=<one tag>), the tag's Rename… in the menu.
+func (sv *Server) tagMenuOf(rq *wiki.Req, q url.Values, v *tasksPageView, place string) {
+	if tags := taskmodel.CleanTags([]string{q.Get("tag")}); place == "all" && len(tags) == 1 && !strings.ContainsAny(tags[0], ",|") {
 		v.Tag = tags[0]
 		v.RenameName = wiki.FirstNonEmpty(q.Get("rename_name"), v.Tag)
 		if q.Has("rename_name") {
 			v.RenameError, v.RenameMerge = sv.tagRenameAsk(rq.Who(), v.Tag, q.Get("rename_name"))
 		}
 	}
-	return v
 }
 
 // listReadsWhy: why user, who sees the list l, writes nothing in it, in
