@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"zonewiki/internal/taskmodel"
 )
 
 // A private space is made by its user alone, as its file, and its name is
@@ -170,6 +172,100 @@ func TestAPrivateSpaceMakesItsHomeInItsFolderAsSpelled(t *testing.T) {
 		}
 		if Exists(filepath.Join(wk.Cfg.Data, "spaces/~/alice", name)) {
 			t.Errorf("a second folder %s", name)
+		}
+	}
+}
+
+// Making a private space of a folder, removing it and making it again
+// leaves what its user keeps of it as it was, theirs alone: their task
+// still in their personal list once, its link to a page in the folder
+// still that page, a task list file kept in the folder left there and no
+// page, their watches of the folder and its page, its guide.
+func TestAPrivateSpaceMadeAndRemovedKeepsItsUsersTasksWatchesAndGuide(t *testing.T) {
+	wk := spacesWiki(t)
+	alice, bob := AsUser("alice"), AsUser("bob")
+	for _, rel := range []string{"spaces/~/alice/journal/day.md", "spaces/~/alice/journal/CLAUDE.md", "spaces/~/alice/journal/_tasks/open.md"} {
+		if err := os.MkdirAll(filepath.Dir(filepath.Join(wk.Cfg.Data, rel)), 0o777); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(wk.Cfg.Data, rel), []byte("# Day\n"), 0o666); err != nil {
+			t.Fatal(err)
+		}
+	}
+	task := oldTask("aaaa", "Write [the day](/spaces/~/alice/journal/day)")
+	writeTasks(t, wk, taskmodel.UserOwner("alice"), task)
+	wk.SetWatch(alice, wk.WatchKey(alice, "spaces/~/alice/journal/day", ""), true)
+	wk.SetWatch(alice, wk.WatchKey(alice, "", "spaces/~/alice/journal"), true)
+	check := func(when string) {
+		t.Helper()
+		if got := wk.FindTasks(alice, "aaaa"); len(got) != 1 || got[0].Owner != taskmodel.UserOwner("alice") {
+			t.Errorf("%s: alice's task: %+v", when, got)
+		}
+		if got := wk.FindTasks(bob, "aaaa"); len(got) != 0 {
+			t.Errorf("%s: bob finds it", when)
+		}
+		if got := wk.WatchedItems(alice); len(got) != 2 {
+			t.Errorf("%s: alice watches %+v", when, got)
+		}
+		if got := wk.WatchedItems(bob); len(got) != 0 {
+			t.Errorf("%s: bob watches %+v", when, got)
+		}
+		for _, slug := range []string{"spaces/~/alice/journal/day", "spaces/~/alice/journal/CLAUDE"} {
+			if !wk.CanSee(alice, slug) || wk.CanSee(bob, slug) || wk.SafePath(slug) == "" {
+				t.Errorf("%s: %s", when, slug)
+			}
+		}
+		n := 0
+		for _, p := range wk.IterPages() {
+			if strings.HasPrefix(p.Slug, "spaces/~/alice/journal/") {
+				n++
+			}
+			if strings.Contains(p.Slug, "_tasks") {
+				t.Errorf("%s: a page %s", when, p.Slug)
+			}
+		}
+		if n != 2 || !Exists(filepath.Join(wk.Cfg.Data, "spaces/~/alice/journal/_tasks/open.md")) {
+			t.Errorf("%s: %d pages in the folder", when, n)
+		}
+	}
+	check("before")
+	if _, err := wk.MakePrivateSpaceOp(alice, "journal", ""); err != nil {
+		t.Fatal(err)
+	}
+	check("made")
+	if err := wk.RemovePrivateSpaceOp(alice, "journal", wk.PrivateSpaceRemoveYes(alice, "journal")); err != nil {
+		t.Fatal(err)
+	}
+	check("removed")
+	if err := wk.RemovePrivateSpaceOp(alice, "journal", wk.PrivateSpaceRemoveYes(alice, "journal")); err != ErrNotFound {
+		t.Errorf("removed twice: %v", err)
+	}
+	if _, err := wk.MakePrivateSpaceOp(alice, "journal", ""); err != nil {
+		t.Fatal(err)
+	}
+	check("made again")
+}
+
+// A private space's file that can't be written makes no space and says
+// so: bob's folder in .zone/spaces/ is a file here. Alice's folder there
+// is hers alone to read, as the spaces' files are.
+func TestAPrivateSpaceNotWrittenIsNoSpace(t *testing.T) {
+	wk := spacesWiki(t)
+	if err := os.WriteFile(wk.StatePath(spaceFilesDir, "~bob"), []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := wk.MakePrivateSpaceOp(AsUser("bob"), "journal", ""); err == nil {
+		t.Error("made")
+	}
+	if got := wk.PrivateSpaces(AsUser("bob")); len(got) != 0 {
+		t.Errorf("listed: %+v", got)
+	}
+	if _, err := wk.MakePrivateSpaceOp(AsUser("alice"), "journal", ""); err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range []string{wk.StatePath(spaceFilesDir, "~alice"), wk.StatePath(spaceFilesDir, "~alice", "journal")} {
+		if st, err := os.Stat(p); err != nil || st.Mode().Perm()&0o077 != 0 {
+			t.Errorf("%s: %v, %v", p, st.Mode(), err)
 		}
 	}
 }
