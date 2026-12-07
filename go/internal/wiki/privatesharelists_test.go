@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 
 	"zonewiki/internal/taskfiles"
@@ -220,10 +221,12 @@ func TestSharePrivateRefusesTaskFilesItCantCarry(t *testing.T) {
 	}
 }
 
-// stopBeforeLists: shareListsStarting set to stop for the test.
+// stopBeforeLists: listCarrying set to stop for the test, before the
+// first list's move.
 func stopBeforeLists(t *testing.T, stop func()) {
-	shareListsStarting = stop
-	t.Cleanup(func() { shareListsStarting = nil })
+	once := sync.OnceFunc(stop)
+	listCarrying = func(string) { once() }
+	t.Cleanup(func() { listCarrying = nil })
 }
 
 // A stop once the pages are in the made space (here alice's own task file

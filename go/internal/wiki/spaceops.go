@@ -26,6 +26,7 @@
 package wiki
 
 import (
+	"cmp"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -938,11 +939,7 @@ func listsSaid(held ownerHeld, names bool) said {
 	if !names {
 		return msgTaskListsCounted.With(Counted(len(held.lists), "task list", "task lists"), open)
 	}
-	var refs []string
-	for _, l := range held.lists {
-		refs = append(refs, "#"+l)
-	}
-	return msgTaskListsNamed.With(nameList(strings.Join(refs, ", ")), open)
+	return msgTaskListsNamed.With(hashNames(held.lists), open)
 }
 
 // endAlone: what End's question adds where user is the one person in the
@@ -1389,53 +1386,72 @@ func (wk *Wiki) SharePrivateOp(user Asker, space, nameText, title string, entrie
 }
 
 // shareTasks: what the task folder of user's private space space holds,
-// for Share… to carry (SharePrivateOp): its lists A–Z, the ids of their
-// tasks, open and closed, A–Z, read strictly under the task lock
-// (ownerHolds), never "none" for what can't be read. Refused before
-// anything is written: a task file that can't be read (naming it), tasks
-// in no list its registry names or a list folder it doesn't name, which
-// no list would carry, and a list named general (all made by hand).
-func (wk *Wiki) shareTasks(user Asker, space, name string) (sharedTasks, error) {
-	owner, title := taskmodel.PrivateSpaceOwner(user.Name, space), wk.PrivateSpaceTitle(user, space)
+// for Share… to carry into the made space name (SharePrivateOp), as
+// carriedTasksLocked reads it, under the task lock; a list named general
+// refuses it too (made by hand).
+func (wk *Wiki) shareTasks(user Asker, space, name string) (carriedTasks, error) {
 	wk.TaskFiles.Lock()
 	defer wk.TaskFiles.Unlock()
-	held, err := wk.ownerHolds(owner)
+	title := wk.PrivateSpaceTitle(user, space)
+	refuse := func(l string, named bool) error {
+		switch {
+		case !named:
+			return RefuseAs(RefusedConflict, msgShareListFolder, title, l)
+		case l == GeneralListName:
+			return Refuse(msgListNameGeneral)
+		}
+		return nil
+	}
+	return wk.carriedTasksLocked(user, taskmodel.PrivateSpaceOwner(user.Name, space), taskmodel.SpaceOwner(name), title, refuse)
+}
+
+// carriedTasksLocked: what the task folder of from (said as title) holds,
+// for a space's move to carry into to (Share…, Make private): its lists
+// A–Z, the ids of their tasks, open and closed, A–Z, read strictly
+// (ownerHolds), never "none" for what can't be read; the caller holds the
+// task lock. Refused before anything is written: a task file that can't
+// be read (naming it), one of user's that a list's move reads
+// (listMovesRead, where there are lists), tasks in no list its registry
+// names, a list refuse refuses (in the operation's words), which must
+// refuse a list folder the registry doesn't name (named false: no list
+// would carry it; msgListsChanged where it doesn't), and a task whose
+// files can't go with it.
+func (wk *Wiki) carriedTasksLocked(user Asker, from, to Owner, title string, refuse func(list string, named bool) error) (carriedTasks, error) {
+	held, err := wk.ownerHolds(from)
 	var unread unreadableTasks
 	if errors.As(err, &unread) {
-		return sharedTasks{}, RefuseAs(RefusedConflict, msgSpaceTasksUnreadable, title, string(unread))
+		return carriedTasks{}, RefuseAs(RefusedConflict, msgSpaceTasksUnreadable, title, string(unread))
 	}
-	reg, rerr := wk.TaskFiles.ReadListsStrict(owner)
-	open, closed, terr := wk.TaskFiles.OwnerTasksStrict(owner)
+	reg, rerr := wk.TaskFiles.ReadListsStrict(from)
+	open, closed, terr := wk.TaskFiles.OwnerTasksStrict(from)
 	if err = errors.Join(err, rerr, terr, wk.listMovesRead(user, title, held.lists)); err != nil {
-		return sharedTasks{}, err
+		return carriedTasks{}, err
 	}
-	st := sharedTasks{byList: map[string][]string{}}
+	ct := carriedTasks{byList: map[string][]string{}}
 	for _, l := range held.lists {
-		switch {
-		case reg.Find(l) == nil:
-			return sharedTasks{}, RefuseAs(RefusedConflict, msgShareListFolder, title, l)
-		case l == GeneralListName:
-			return sharedTasks{}, Refuse(msgListNameGeneral)
+		named := reg.Find(l) != nil
+		if err := refuse(l, named); err != nil || !named {
+			return carriedTasks{}, cmp.Or(err, RefuseAs(RefusedConflict, msgListsChanged))
 		}
-		st.lists = append(st.lists, l)
+		ct.lists = append(ct.lists, l)
 	}
 	stray := 0
 	for _, t := range slices.Concat(open, closed) {
 		if t.List == "" || reg.Find(t.List) == nil {
 			stray++
 		}
-		if err := wk.mayCarryTaskFiles(t, taskmodel.SpaceOwner(name), t.List); err != nil {
-			return sharedTasks{}, err
+		if err := wk.mayCarryTaskFiles(t, to, t.List); err != nil {
+			return carriedTasks{}, err
 		}
-		st.ids = append(st.ids, t.ID)
-		st.byList[t.List] = append(st.byList[t.List], t.ID)
+		ct.ids = append(ct.ids, t.ID)
+		ct.byList[t.List] = append(ct.byList[t.List], t.ID)
 	}
 	if stray > 0 {
-		return sharedTasks{}, RefuseAs(RefusedConflict, msgSpaceHasTasks, title, Counted(stray, "task", "tasks"))
+		return carriedTasks{}, RefuseAs(RefusedConflict, msgSpaceHasTasks, title, Counted(stray, "task", "tasks"))
 	}
-	slices.Sort(st.lists)
-	slices.Sort(st.ids)
-	return st, nil
+	slices.Sort(ct.lists)
+	slices.Sort(ct.ids)
+	return ct, nil
 }
 
 // listMovesRead: nil where there are no lists, or where what each list's
@@ -1458,47 +1474,56 @@ func (wk *Wiki) listMovesRead(user Asker, title string, lists []string) error {
 	return err
 }
 
-// sharedTasks: the task lists Share… carries and their tasks' ids, all
-// and by list (shareTasks).
-type sharedTasks struct {
+// carriedTasks: the task lists a space's move carries (Share…, Make
+// private) and their tasks' ids, all and by list (carriedTasksLocked).
+type carriedTasks struct {
 	lists, ids []string
 	byList     map[string][]string
 }
 
 // shareLists: each of the lists of user's private space space moved into
-// the made space name as Make shared… moves one (moveListTo: what names it
-// follows, each task with its comments and history and shared by user,
-// its files along), user its owner, under the task lock taken for each
-// list and user asked under the settings with the made space in (R3), so
-// it is among their owners. The first that stops stops the rest: each
-// list is wholly on one side, the private space's file kept (shareEnd
-// isn't reached).
-func (wk *Wiki) shareLists(user Asker, space, name string, held sharedTasks) error {
+// the made space name as Make shared… moves one (carryLists: each task
+// with its comments and history and shared by user), user its owner, and
+// asked under the settings with the made space in (R3), so it is among
+// their owners. The first that stops stops the rest, the private space's
+// file kept (shareEnd isn't reached).
+func (wk *Wiki) shareLists(user Asker, space, name string, held carriedTasks) error {
 	user.Under = wk.LatestSettings()
-	from, to := taskmodel.PrivateSpaceOwner(user.Name, space), taskmodel.SpaceOwner(name)
-	if shareListsStarting != nil {
-		shareListsStarting()
-	}
+	return wk.carryLists(user, taskmodel.PrivateSpaceOwner(user.Name, space), taskmodel.SpaceOwner(name), held)
+}
+
+// carryLists: each of held's lists of from moved to to (carryList), in
+// order; the first that stops stops the rest: each list is wholly on one
+// side.
+func (wk *Wiki) carryLists(user Asker, from, to Owner, held carriedTasks) error {
 	for _, n := range held.lists {
-		if err := wk.shareList(user, from, to, n, held.byList[n]); err != nil {
+		if err := wk.carryList(user, from, to, n, held.byList[n]); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-// shareListsStarting: nil, but for a test's stop between the pages' move
-// and the lists' (shareLists).
-var shareListsStarting func()
+// listCarrying: nil, but for a test's change before a list's move
+// (carryList), under the task lock.
+var listCarrying func(list string)
 
-// shareList: shareLists of the one list n of from, under the task lock;
-// one no longer there (read leniently: an unreadable registry drops it)
-// refuses, as moveListTo refuses one its strict read doesn't find, and so
-// does one whose tasks aren't asked, those whose ids the yes stood for
-// (a task added or gone since: the lock is let go between lists).
-func (wk *Wiki) shareList(user Asker, from, to Owner, n string, asked []string) error {
+// carryList: the one list n of from moved to to under the task lock, as
+// a list's move goes (moveListTo: what names it follows, its tasks with
+// their comments and history, their files along): into a made space as
+// Make shared… moves one, user its owner, in Make shared…'s commit, which
+// the history tells the space's members (saysListCameTo); into a private
+// space with no owners, as a list's move to another place. One no longer there (read leniently: an
+// unreadable registry drops it) refuses, as moveListTo refuses one its
+// strict read doesn't find, and so does one whose tasks aren't asked,
+// those whose ids the yes stood for (a task added or gone since: the lock
+// is let go between lists).
+func (wk *Wiki) carryList(user Asker, from, to Owner, n string, asked []string) error {
 	wk.TaskFiles.Lock()
 	defer wk.TaskFiles.Unlock()
+	if listCarrying != nil {
+		listCarrying(n)
+	}
 	l, ok := wk.TaskLists(user)[ListRef(from, n)]
 	if !ok {
 		return RefuseAs(RefusedConflict, msgListsChanged)
@@ -1515,11 +1540,12 @@ func (wk *Wiki) shareList(user Asker, from, to Owner, n string, asked []string) 
 	}
 	slices.Sort(ids)
 	if !slices.Equal(ids, slices.Sorted(slices.Values(asked))) { // asked in file order
-		return RefuseAs(RefusedConflict, msgShareListChanged, n)
+		return RefuseAs(RefusedConflict, msgListChangedSinceYes, n)
 	}
-	g, _ := to.Group()
-	// Its message is Make shared…'s, which the history tells the space's members (saysListCameTo).
-	return wk.moveListTo(user, l, to, listSharedWith.Say(n, g), func(e *taskfiles.List) { e.SetOwners([]string{user.Name}) }, nil)
+	if g, made := to.Group(); made {
+		return wk.moveListTo(user, l, to, listSharedWith.Say(n, g), func(e *taskfiles.List) { e.SetOwners([]string{user.Name}) }, nil)
+	}
+	return wk.moveListTo(user, l, to, listMovedTo.Say(n, placeWords(to).String()), func(e *taskfiles.List) { e.SetOwners(nil) }, nil)
 }
 
 // shareEnd: the file of user's private space space taken away (its lock
@@ -1556,7 +1582,7 @@ func (wk *Wiki) shareEnd(user Asker, space string, sp Space, stop error) error {
 		}
 		left := msgShareListsLeft.With(sp.Title, priv, what, sp.Title, title)
 		if re, ok := RefusalOf(stop); ok {
-			left = msgShareStoppedWhy.With(left, re.Text())
+			left = msgStoppedWhy.With(left, re.Text())
 		}
 		return RefuseSaid(RefusedConflict, left)
 	}
@@ -1635,7 +1661,7 @@ func (wk *Wiki) shareRefused(user Asker, folder, to string, moves map[string]str
 // their tasks counted (held, shareTasks). Its facts name who sees the
 // pages then besides user, A–Z, and the lists and their tasks' ids, so a
 // yes is to them.
-func (wk *Wiki) shareAsk(user Asker, from Place, sp Space, moves map[string]string, held sharedTasks) *AskError {
+func (wk *Wiki) shareAsk(user Asker, from Place, sp Space, moves map[string]string, held carriedTasks) *AskError {
 	var gain []string
 	for _, n := range wk.listPeople(sp.Name, sp.Entries).in {
 		if n != user.Name {
@@ -1665,11 +1691,7 @@ func (wk *Wiki) shareAsk(user Asker, from Place, sp Space, moves map[string]stri
 		ask = msgMoveAskKeptMany.With(ask, left)
 	}
 	if len(held.lists) > 0 {
-		var refs []string
-		for _, l := range held.lists {
-			refs = append(refs, "#"+l)
-		}
-		ask = msgShareListsGo.With(ask, nameList(strings.Join(refs, ", ")), wk.PrivateSpaceTitle(user, from.Space), Counted(len(held.ids), "task", "tasks"))
+		ask = msgShareListsGo.With(ask, hashNames(held.lists), wk.PrivateSpaceTitle(user, from.Space), Counted(len(held.ids), "task", "tasks"))
 	}
 	return &AskError{said: ask, facts: fmt.Sprintf("share %q %q %q\nentries %q\ngain %q\nlists %q\ntasks %q\n",
 		from.Space, sp.Name, sp.Title, sp.Entries, gain, held.lists, held.ids)}
@@ -1770,7 +1792,7 @@ type makePrivate struct {
 	space    Space
 	from, to string
 	paths    []string
-	tasks    privateTasks
+	tasks    carriedTasks
 	ask      said
 	yes      string
 }
@@ -1984,137 +2006,39 @@ func (wk *Wiki) moveIntoPrivate(user Asker, mk makePrivate) error {
 	return wk.endMadePrivate(user, mk, path, stop, noFile != nil)
 }
 
-// privateTasks: the task lists Make private carries from the made space
-// and their tasks' ids, all and by list, A–Z (makePrivateTasks).
-type privateTasks struct {
-	lists, ids []string
-	byList     map[string][]string
-}
-
 // makePrivateTasks: what the task folder of the space sp holds, for Make
-// private to carry into user's private space of its name, read strictly
-// under the task lock (ownerHolds), never "none" for what can't be read.
-// Refused before anything moves: a task file that can't be read (naming
-// it), one of user's that a list's move reads (moveListTo), tasks in no
-// list its registry names or a list folder it doesn't name, which no list
-// would carry, a list of a name the private space's folder keeps already
-// (a removed private space's lists stay), and a task whose files can't go
-// with it.
-func (wk *Wiki) makePrivateTasks(user Asker, sp Space) (privateTasks, error) {
-	from, to := taskmodel.SpaceOwner(sp.Name), taskmodel.PrivateSpaceOwner(user.Name, sp.Name)
+// private to carry into user's private space of its name, as
+// carriedTasksLocked reads it, under the task lock; a list of a name the
+// private space's folder keeps already (a removed private space's lists
+// stay) refuses it too, as does that folder's registry that can't be read.
+func (wk *Wiki) makePrivateTasks(user Asker, sp Space) (carriedTasks, error) {
+	to := taskmodel.PrivateSpaceOwner(user.Name, sp.Name)
 	wk.TaskFiles.Lock()
 	defer wk.TaskFiles.Unlock()
-	held, err := wk.ownerHolds(from)
-	if err == nil && !held.any() {
-		return privateTasks{}, nil
+	kept, err := strictRegistry(wk.TaskFiles.ListsPath(to), path.Join(PrivateSpaceFolder(user.Name, sp.Name), taskfiles.DirName))
+	var unread unreadableTasks
+	if errors.As(err, &unread) {
+		return carriedTasks{}, RefuseAs(RefusedConflict, msgSpaceTasksUnreadable, sp.Title, string(unread))
 	}
-	reg, rerr := wk.TaskFiles.ReadListsStrict(from)
-	open, closed, terr := wk.TaskFiles.OwnerTasksStrict(from)
-	kept, kerr := strictRegistry(wk.TaskFiles.ListsPath(to), path.Join(PrivateSpaceFolder(user.Name, sp.Name), taskfiles.DirName))
-	if err = errors.Join(err, kerr, rerr, terr, wk.privateMoveReads(user)); err != nil {
-		var unread unreadableTasks
-		if errors.As(err, &unread) {
-			return privateTasks{}, RefuseAs(RefusedConflict, msgSpaceTasksUnreadable, sp.Title, string(unread))
-		}
-		return privateTasks{}, err
-	}
-	pt := privateTasks{byList: map[string][]string{}}
-	for _, l := range held.lists {
+	refuse := func(l string, named bool) error {
 		switch {
-		case reg.Find(l) == nil:
-			return privateTasks{}, RefuseAs(RefusedConflict, msgMakePrivateListFolder, sp.Title, l)
+		case !named:
+			return RefuseAs(RefusedConflict, msgMakePrivateListFolder, sp.Title, l)
 		case kept.Find(l) != nil:
-			return privateTasks{}, RefuseAs(RefusedExists, msgMakePrivateListKept, sp.Title, l, sp.Name)
+			return RefuseAs(RefusedExists, msgMakePrivateListKept, sp.Title, l, sp.Name)
 		}
-		pt.lists = append(pt.lists, l)
-	}
-	stray := 0
-	for _, t := range slices.Concat(open, closed) {
-		if reg.Find(t.List) == nil {
-			stray++
-		}
-		if err := wk.mayCarryTaskFiles(t, to, t.List); err != nil {
-			return privateTasks{}, err
-		}
-		pt.ids = append(pt.ids, t.ID)
-		pt.byList[t.List] = append(pt.byList[t.List], t.ID)
-	}
-	if stray > 0 {
-		return privateTasks{}, RefuseAs(RefusedConflict, msgSpaceHasTasks, sp.Title, Counted(stray, "task", "tasks"))
-	}
-	slices.Sort(pt.lists)
-	slices.Sort(pt.ids)
-	return pt, nil
-}
-
-// privateMoveReads: nil where every task file of user's that a list's
-// move reads (moveListTo: ReadForWriteLocked) can be read; else
-// unreadableTasks naming the first task folder that can't be, or the
-// read's own error.
-func (wk *Wiki) privateMoveReads(user Asker) error {
-	_, _, err := wk.TaskFiles.ReadForWriteLocked(user)
-	if err == nil {
 		return nil
 	}
-	for _, o := range wk.TaskFiles.Owners(user) {
-		if _, _, oerr := wk.TaskFiles.OwnerTasksStrict(o); oerr != nil {
-			return unreadableTasks(path.Join(filepath.ToSlash(wk.TaskFiles.Folder(o)), taskfiles.DirName) + "/")
-		}
-	}
-	return err
+	return wk.carriedTasksLocked(user, taskmodel.SpaceOwner(sp.Name), to, sp.Title, refuse)
 }
 
 // movePrivateLists: each of mk's lists moved from the made space into
-// user's private space of its name as a list's move goes (moveListTo:
-// what names it follows, its tasks with their comments and history, their
-// files along; no one is assigned or follows them there, moveListTasks),
-// under the task lock taken for each list, user asked under the settings
-// with the private space in (R3). The first that stops stops the rest:
-// each list is wholly on one side.
+// user's private space of its name (carryLists), user asked under the
+// settings with the private space in (R3, set by the caller): no one is
+// assigned to their tasks or follows them there (moveListTasks), and a
+// list of a private space has no owners.
 func (wk *Wiki) movePrivateLists(user Asker, mk makePrivate) error {
-	from, to := taskmodel.SpaceOwner(mk.space.Name), taskmodel.PrivateSpaceOwner(user.Name, mk.space.Name)
-	for _, n := range mk.tasks.lists {
-		if err := wk.movePrivateList(user, from, to, n, mk.tasks.byList[n]); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-// privateListMoving: nil, but for a test's change before a list's move
-// (movePrivateList), under the task lock.
-var privateListMoving func(name string)
-
-// movePrivateList: movePrivateLists of the one list n of from, under the
-// task lock; one no longer there refuses, as moveListTo refuses one its
-// strict read doesn't find, and so does one whose tasks aren't asked,
-// those whose ids the yes stood for (the lock is let go between lists).
-// Its list owners go: a list of a private space has none.
-func (wk *Wiki) movePrivateList(user Asker, from, to Owner, n string, asked []string) error {
-	wk.TaskFiles.Lock()
-	defer wk.TaskFiles.Unlock()
-	if privateListMoving != nil {
-		privateListMoving(n)
-	}
-	l, ok := wk.TaskLists(user)[ListRef(from, n)]
-	if !ok {
-		return RefuseAs(RefusedConflict, msgListsChanged)
-	}
-	open, closed, err := wk.TaskFiles.OwnerTasksStrict(from)
-	if err != nil {
-		return err
-	}
-	var ids []string
-	for _, t := range slices.Concat(open, closed) {
-		if t.List == n {
-			ids = append(ids, t.ID)
-		}
-	}
-	slices.Sort(ids)
-	if !slices.Equal(ids, slices.Sorted(slices.Values(asked))) {
-		return RefuseAs(RefusedConflict, msgMakePrivateListChanged, n)
-	}
-	return wk.moveListTo(user, l, to, listMovedTo.Say(n, placeWords(to).String()), func(e *taskfiles.List) { e.SetOwners(nil) }, nil)
+	return wk.carryLists(user, taskmodel.SpaceOwner(mk.space.Name), taskmodel.PrivateSpaceOwner(user.Name, mk.space.Name), mk.tasks)
 }
 
 // endMadePrivate: mk's made space ended as one with nothing in it (endSpace:
@@ -2146,7 +2070,7 @@ func (wk *Wiki) endMadePrivate(user Asker, mk makePrivate, path string, stop err
 		}
 		left := msgMakePrivateListsLeft.With(mk.to, mk.space.Title, what)
 		if re, ok := RefusalOf(stop); ok {
-			left = msgMakePrivateStoppedWhy.With(left, re.Text())
+			left = msgStoppedWhy.With(left, re.Text())
 		}
 		return RefuseSaid(RefusedConflict, left)
 	}
@@ -2174,12 +2098,12 @@ func (wk *Wiki) endMadePrivate(user Asker, mk makePrivate, path string, stop err
 	return stop // what didn't commit after the last list moved
 }
 
-// hashNames: list names as words say them, each with its mark ("#a, #b
-// and #c").
-func hashNames(names []string) fmt.Stringer {
+// hashNames: list names in a row, each with its mark ("#a, #b"), as
+// questions and stops name the lists a space holds or carries.
+func hashNames(names []string) nameList {
 	var refs []string
 	for _, n := range names {
 		refs = append(refs, listMark+n)
 	}
-	return namesAnd(refs)
+	return nameList(strings.Join(refs, ", "))
 }

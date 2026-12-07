@@ -73,7 +73,7 @@ func TestMakePrivateCarriesTheListsWithoutAssigneesOrFollowers(t *testing.T) {
 	alice, bob := AsUser("alice"), AsUser("bob")
 	var ask *AskError
 	if err := wk.MakePrivateOp(alice, "shed", ""); !errors.As(err, &ask) ||
-		!strings.Contains(ask.Text(), "#general, #later and #todo") || !strings.Contains(ask.Text(), "4 tasks") || !strings.Contains(ask.Text(), "assigned") {
+		!strings.Contains(ask.Text(), "#general, #later, #todo") || !strings.Contains(ask.Text(), "4 tasks") || !strings.Contains(ask.Text(), "assigned") {
 		t.Fatalf("the question: %v", err)
 	}
 	if err := makePrivateNow(t, wk, alice, "shed"); err != nil {
@@ -197,17 +197,17 @@ func TestMakePrivateStoppedPartwayKeepsTheSpaceAndItsLists(t *testing.T) {
 	alice := AsUser("alice")
 	yes := wk.MakePrivateYes(alice, "shed")
 	moving := 0
-	privateListMoving = func(n string) {
+	listCarrying = func(n string) {
 		if moving++; moving == 2 {
 			open, _, _ := wk.TaskFiles.OwnerTasksStrict(shedOwner)
 			writeTasks(t, wk, shedOwner, append(open, &Task{ID: "s5", Title: "late", List: n, Owner: shedOwner})...)
 		}
 	}
-	t.Cleanup(func() { privateListMoving = nil })
+	t.Cleanup(func() { listCarrying = nil })
 	wk.PagesMu.Lock()
 	err := wk.MakePrivateOp(alice, "shed", yes)
 	wk.PagesMu.Unlock()
-	if err == nil || !strings.Contains(err.Error(), "#later and #todo") || !strings.Contains(err.Error(), "has changed since you said yes") {
+	if err == nil || !strings.Contains(err.Error(), "#later, #todo") || !strings.Contains(err.Error(), "has changed since you said yes") {
 		t.Fatalf("made private: %v", err)
 	}
 	if sp, _ := wk.Space("shed"); sp.Ended {
@@ -235,10 +235,60 @@ func TestMakePrivateWithoutItsFileMovesNoList(t *testing.T) {
 	wk.PagesMu.Lock()
 	err := wk.MakePrivateOp(alice, "shed", yes)
 	wk.PagesMu.Unlock()
-	if err == nil || !strings.Contains(err.Error(), "#general, #later and #todo") {
+	if err == nil || !strings.Contains(err.Error(), "#general, #later, #todo") {
 		t.Fatalf("made private: %v", err)
 	}
 	if sp, _ := wk.Space("shed"); sp.Ended || !maps.Equal(before, filesUnder(t, wk.TaskFiles.Dir(shedOwner))) {
 		t.Error("ended, or its task files changed")
+	}
+}
+
+// The yes stands for the tasks whatever order their files keep them in:
+// open s9 before s3, and the closed s1 before both by id.
+func TestMakePrivateTakesTasksStoredOutOfOrder(t *testing.T) {
+	wk := makePrivateWiki(t)
+	alice := AsUser("alice")
+	if _, err := wk.CreateListOp(alice, "todo", false, false, "shed", ""); err != nil {
+		t.Fatal(err)
+	}
+	writeTasks(t, wk, shedOwner,
+		&Task{ID: "s9", Title: "late", List: "todo", Owner: shedOwner},
+		&Task{ID: "s3", Title: "early", List: "todo", Owner: shedOwner})
+	if err := os.WriteFile(wk.TaskFiles.Dir(shedOwner)+"/closed.json", []byte(`[{"id":"s1","title":"done","list":"todo","done":true,"closed_at":"2026-12-01T10:00:00"}]`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := makePrivateNow(t, wk, alice, "shed"); err != nil {
+		t.Fatal(err)
+	}
+	if got := len(shedTasks(t, wk, shedPrivate)); got != 3 {
+		t.Errorf("moved %d tasks", got)
+	}
+}
+
+// A space made private with its general is refused by Share… of the
+// private space until that list is renamed.
+func TestShareRefusesASpaceMadePrivateWithItsGeneral(t *testing.T) {
+	wk := shedWithLists(t)
+	alice := AsUser("alice")
+	if err := makePrivateNow(t, wk, alice, "shed"); err != nil {
+		t.Fatal(err)
+	}
+	share := func() error {
+		wk.PagesMu.Lock()
+		defer wk.PagesMu.Unlock()
+		_, err := wk.SharePrivateOp(alice, "shed", "barn", "", []SpaceEntry{{"bob", SpaceWrites}}, "")
+		return err
+	}
+	if err := share(); err == nil || !strings.Contains(err.Error(), "can't be called general") {
+		t.Fatalf("Share… with general: %v", err)
+	}
+	wk.PagesMu.Lock()
+	_, err := wk.RenameListOp(alice, "private/shed/general", "misc", "")
+	wk.PagesMu.Unlock()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := share(); !errors.As(err, new(*AskError)) {
+		t.Errorf("Share… once renamed: %v", err)
 	}
 }

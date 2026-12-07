@@ -34,20 +34,21 @@ const (
 	msgShareListFolder message = "Nothing was shared: %s has a list folder %s that no list of it names. Move or delete the folder first."
 	msgShareListsGo    message = "%s The task lists %s of %s go along: %s, each with its comments and history."
 	msgShareListsLeft  message = "The pages are in %s, but %s still holds %s, yours alone as before: make each list shared with %s (a list's ⋯ menu), then remove %s on Spaces."
-	// A list's move that stopped (%s: what is left) with why (%s), and a
-	// list whose tasks changed since the yes.
-	msgShareStoppedWhy   message = "%s Why it stopped: %s"
-	msgShareListChanged  message = "#%s has changed since you said yes"
-	msgSpaceNoEntries    message = "\"%s\" isn't an entry: a user's name, @group, everyone or admins, with :reads, :writes or :owns (everyone never owns)."
-	msgSpaceListedOwners message = "Only the owners of %s mark it listed."
-	msgSpaceListedMain   message = "The main space isn't listed: who is in it is what its member list says."
-	msgSpaceListingOff   message = "An admin has turned listed spaces off: no space is shown to anyone who isn't in it."
-	msgSpaceMainStays    message = "%s is the main space, which is never archived: the whole wiki works in it."
-	msgSpaceOwnersOnly   message = "Only the owners of %s, and an admin, change who is in it, its title, archive it or remove it."
-	msgSpaceKeepsOwner   message = "A space keeps an owner: name another entry that owns it before you take the last one out or lower it."
-	msgSpaceTakesFrom    message = "%s will no longer see %s: its pages, lists and history."
-	msgSpaceShowsTo      message = "%s will see %s, its pages, lists and history, also what was written before."
-	msgSpaceTakesShows   message = "%s will no longer see %s, and %s will see it, its history too."
+	// A space's list's move that stopped (%s: what is left) with why (%s),
+	// and a list whose tasks changed since the yes (Share…, Make private:
+	// carryList, shareEnd, endMadePrivate).
+	msgStoppedWhy          message = "%s Why it stopped: %s"
+	msgListChangedSinceYes message = "#%s has changed since you said yes"
+	msgSpaceNoEntries      message = "\"%s\" isn't an entry: a user's name, @group, everyone or admins, with :reads, :writes or :owns (everyone never owns)."
+	msgSpaceListedOwners   message = "Only the owners of %s mark it listed."
+	msgSpaceListedMain     message = "The main space isn't listed: who is in it is what its member list says."
+	msgSpaceListingOff     message = "An admin has turned listed spaces off: no space is shown to anyone who isn't in it."
+	msgSpaceMainStays      message = "%s is the main space, which is never archived: the whole wiki works in it."
+	msgSpaceOwnersOnly     message = "Only the owners of %s, and an admin, change who is in it, its title, archive it or remove it."
+	msgSpaceKeepsOwner     message = "A space keeps an owner: name another entry that owns it before you take the last one out or lower it."
+	msgSpaceTakesFrom      message = "%s will no longer see %s: its pages, lists and history."
+	msgSpaceShowsTo        message = "%s will see %s, its pages, lists and history, also what was written before."
+	msgSpaceTakesShows     message = "%s will no longer see %s, and %s will see it, its history too."
 
 	// Share…'s private space said where its title is the made space's (in
 	// msgShareListsLeft, msgShareTasksUnreadable), and its task folder that
@@ -154,16 +155,14 @@ const (
 	msgMakePrivateNoFile      message = "Its pages are in %s and the space is removed, but the private space isn't made: make it with Only me and the name %s"
 	// Its task lists (makePrivateTasks, endMadePrivate): the question (%s)
 	// with the lists that go along; a list folder its registry doesn't
-	// name; a list of the name a removed private space keeps; a list whose
-	// tasks changed since the yes; what is left once the pages moved, with
-	// why it stopped; a task folder that can't be read then; the private
-	// space made but the made space not removed.
+	// name (Share…'s words beside: msgShareListFolder); a list of the name
+	// a removed private space keeps; what is left once the pages moved
+	// (with msgStoppedWhy); a task folder that can't be read then; the
+	// private space made but the made space not removed.
 	msgMakePrivateListsGo         message = "%s Its task lists %s go along: %s, each with its comments and history. No one is assigned to them or follows them there."
 	msgMakePrivateListFolder      message = "Nothing was made private: %s has a list folder %s that no list of it names. Move or delete the folder first."
 	msgMakePrivateListKept        message = "Nothing was made private: %s has a task list #%s, and so had the private space %s you removed, whose lists are kept in its folder. Rename the space's list first (a list's ⋯ menu)."
-	msgMakePrivateListChanged     message = "#%s has changed since you said yes"
 	msgMakePrivateListsLeft       message = "Its pages are in %s, but %s still holds %s, yours alone as before, so it isn't removed."
-	msgMakePrivateStoppedWhy      message = "%s Why it stopped: %s"
 	msgMakePrivateTasksUnreadable message = "Its pages are in %s, but %s can't be read, so what %s still holds isn't known, and it isn't removed. Fix it or bring it back from its history."
 	msgMakePrivateEmptyNotEnded   message = "Its pages and task lists are in your private space %s, but the space %s isn't removed: remove it on Spaces, where nothing is left in it."
 )
