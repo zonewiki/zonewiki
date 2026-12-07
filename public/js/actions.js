@@ -100,7 +100,8 @@ newNoteForm?.addEventListener('submit', async e => {
   data.append('title', title);
   try {
     const res = await fetch('/api/notes', { method: 'POST', body: data });
-    if (res.status === 507) { alert(await res.text()); return; }   // the wiki is full
+    // The wiki full (507) says why; a write or commit that failed is said too.
+    if (!res.ok) { alert(res.status === 507 ? await res.text() : 'Not saved: Zonewiki couldn\u2019t write the note (its log says why).'); return; }
     const { slug } = await res.json();
     window.location.href = `/edit/${slug}`;
   } catch (_) {}

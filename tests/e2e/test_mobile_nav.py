@@ -116,6 +116,22 @@ def test_no_note_in_a_full_wiki(page, wiki, monkeypatch):
     expect(page).to_have_url(re.compile(r"/page/index$"))
 
 
+def test_a_note_git_fails_says_so(page, wiki):
+    """A commit git refuses (a hook here): an alert says the note wasn't saved."""
+    hook = wiki.root / ".git" / "hooks" / "pre-commit"
+    hook.write_text("#!/bin/sh\nexit 1\n")
+    hook.chmod(0o755)
+    page.goto("/page/index")
+    page.keyboard.press("c")
+    page.keyboard.press("n")
+    page.locator("#new-note-title").fill("Idea")
+    with page.expect_event("dialog") as dialog:
+        page.locator("#new-note-title").press("Enter")
+    assert dialog.value.message == "Not saved: Zonewiki couldn\u2019t write the note (its log says why)."
+    dialog.value.accept()
+    expect(page).to_have_url(re.compile(r"/page/index$"))
+
+
 def test_notes_page_has_a_new_note_button(page, wiki):
     # Also with no notes yet; the note made, the list has it.
     page.goto("/notes")
