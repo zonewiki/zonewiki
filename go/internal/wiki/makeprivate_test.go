@@ -291,7 +291,7 @@ func TestMakePrivateStoppedAfterTheMoveSaysHowToFinish(t *testing.T) {
 	defer wk.PagesMu.Unlock()
 	mk, err := wk.planMakePrivate(alice, "shed")
 	if err == nil {
-		_, _, _, err = wk.MoveFolderOp(alice, mk.from, mk.to, "", wk.privateMoveYes(mk))
+		_, _, _, err = wk.moveFolderPages(alice, mk.from, mk.to, "", mk.paths)
 	}
 	if _, linksOnly := err.(*linksLeft); err != nil && !linksOnly {
 		t.Fatal(err)

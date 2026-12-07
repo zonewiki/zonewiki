@@ -1444,7 +1444,7 @@ func (wk *Wiki) planMakePrivate(user Asker, name string) (makePrivate, error) {
 	mk := makePrivate{space: sp, from: p.Folder(), to: PrivateSpaceFolder(user.Name, name)}
 	mk.paths, _ = wk.folderHolds(mk.from)
 	if len(mk.paths) > 0 {
-		if _, err := wk.CheckFolderMove(user, mk.from, mk.to, wk.privateMoveYes(mk)); err != nil {
+		if _, err := wk.checkFolderPages(user, mk.from, mk.to, wk.privateMoveYes(mk)); err != nil {
 			return makePrivate{}, err
 		}
 	}
@@ -1518,7 +1518,7 @@ func soleOwner(sp Space, name string) bool {
 }
 
 // privateMoveYes: the yes to the folder move's own question
-// (CheckFolderMove) of mk's pages, which the question of making the space
+// (checkFolderPages) of mk's pages, which the question of making the space
 // private stands for: nobody gains or loses them.
 func (wk *Wiki) privateMoveYes(mk makePrivate) string {
 	moved := map[string]string{}
@@ -1534,7 +1534,7 @@ func (wk *Wiki) privateMoveYes(mk makePrivate) string {
 }
 
 // moveIntoPrivate moves mk's pages into their owner's Private
-// (MoveFolderOp) and ends the space as one with nothing in it (endSpace),
+// (moveFolderPages) and ends the space as one with nothing in it (endSpace),
 // under the lock of the space's file, which every change of its list
 // takes, held from the check that its list as stored is still user alone,
 // owning, to its ended: refused otherwise, nothing moved; nobody added in
@@ -1550,7 +1550,12 @@ func (wk *Wiki) moveIntoPrivate(user Asker, mk makePrivate) error {
 		return RefuseAs(RefusedConflict, msgMakePrivateNotAlone, mk.space.Title)
 	}
 	if len(mk.paths) > 0 {
-		_, _, _, err = wk.MoveFolderOp(user, mk.from, mk.to, "", wk.privateMoveYes(mk))
+		// The steps under Move folder…, which itself refuses a space's own folder.
+		paths, err := wk.checkFolderPages(user, mk.from, mk.to, wk.privateMoveYes(mk))
+		if err != nil {
+			return err
+		}
+		_, _, _, err = wk.moveFolderPages(user, mk.from, mk.to, "", paths)
 		if _, linksOnly := err.(*linksLeft); err != nil && !linksOnly && !WrittenAnyway(err) {
 			return err
 		}
