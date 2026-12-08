@@ -91,14 +91,19 @@ func (wk *Wiki) TaskLists(user Asker) map[string]ListInfo {
 // (spaceListsLook): spaces/ is listed, but no registry read again while
 // nothing changed. The folders are listed, not told by spaces/'s time: a
 // folder made within one tick of the file system's clock, or while the
-// names were read, would otherwise be missed for good.
-func (wk *Wiki) spaceListNames() map[string][]Owner {
+// names were read, would otherwise be missed for good. ok false when
+// spaces/ can't be listed: no made space's names are known, and nothing
+// is kept.
+func (wk *Wiki) spaceListNames() (names map[string][]Owner, ok bool) {
 	if wk.Settings().Users == nil {
-		return nil
+		return nil, true
 	}
-	spaces, _ := wk.madeSpacesOnDisk() // one that can't be listed: none, as before
+	spaces, err := wk.madeSpacesOnDisk()
+	if err != nil {
+		return nil, false
+	}
 	if b := wk.spaceLists.Load(); b != nil && slices.Equal(b.Spaces, spaces) && b.Look == wk.spaceListsLook(spaces) {
-		return b.Names
+		return b.Names, true
 	}
 	b := &tasksyntax.SpaceListBook{Spaces: spaces, Look: wk.spaceListsLook(spaces), Names: map[string][]Owner{}}
 	for _, owner := range tasksyntax.SpaceListOwners(spaces) {
@@ -107,7 +112,7 @@ func (wk *Wiki) spaceListNames() map[string][]Owner {
 		}
 	}
 	wk.spaceLists.Store(b)
-	return b.Names
+	return b.Names, true
 }
 
 // spaceListsLook: a word that is another one when the spaces' lists may

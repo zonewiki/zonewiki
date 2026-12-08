@@ -1152,12 +1152,17 @@ func (wk *Wiki) hideCommitNames(user Asker, sha, msg string, hidden []string) st
 	return wk.hidePrivateNames(user, sha, msg)
 }
 
-// namesListUnseen: msg names a list of a space user sees none of.
+// namesListUnseen: msg names a list of a space user sees none of, or
+// may, when the spaces' lists can't be told (spaceListNames).
 func (wk *Wiki) namesListUnseen(user Asker, msg string) bool {
+	lists, ok := wk.spaceListNames()
+	if !ok {
+		return true // spaces/ couldn't be listed: hidden, as when git can't say
+	}
 	// A name of lists in several places (each place's general) is
 	// hidden only from who sees none of them: the commit may be about
 	// the reader's.
-	for name, owners := range wk.spaceListNames() {
+	for name, owners := range lists {
 		if namesList(msg, name) && !slices.ContainsFunc(owners, func(o Owner) bool { return wk.seesTasksAt(user, wk.OwnerPlace(o)) }) {
 			return true
 		}

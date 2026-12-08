@@ -8,6 +8,8 @@ package wiki
 // spaces the task tools reach and the private spaces search offers.
 
 import (
+	"os"
+	"path/filepath"
 	"slices"
 	"testing"
 	"zonewiki/internal/commitwords"
@@ -137,6 +139,53 @@ func TestHistoryNamesAListMovedToWhereTheReaderSees(t *testing.T) {
 	}
 	msg = commitwords.ListMovedTo.Say("beds", tasksyntax.PlaceWords(taskmodel.SpaceOwner("dev")).String())
 	accessCoverSays(t, wk, in, msg, []string{dev}, map[string]string{"bob": hiddenMsg, "alice": msg})
+}
+
+// When spaces/ can't be listed, no made space's list names are known: a
+// message that may name a list ("#") is hidden from every reader, as when
+// the commit's registries can't be read, not read as naming none of a
+// space's lists. The failed listing isn't kept as the answer: once
+// spaces/ reads again, bob reads a message naming no list of dev's, and
+// alice dev's.
+func TestHistoryHidesAListNameWhenSpacesCantBeListed(t *testing.T) {
+	t.Parallel()
+	wk := importOpWiki(t)
+	alice, bob := AsUser("alice"), AsUser("bob")
+	hiddenMsg := msgListChangedHidden.With().String()
+	if _, err := wk.CreateListOp(alice, "secretplan", false, false, "dev", ""); err != nil {
+		t.Fatal(err)
+	}
+	msg, other := "Make list #secretplan", "Make list #nothere"
+	if got := wk.HideNames(bob, msg, nil); got != hiddenMsg {
+		t.Fatalf("spaces/ listed: %q to bob, want it hidden", got)
+	}
+	kept := wk.spaceLists.Load()
+	spaces := filepath.Join(wk.Cfg.Data, place.SpacesDir)
+	unreadable(t, spaces)
+	for _, user := range []Asker{alice, bob} {
+		for _, m := range []string{msg, other} {
+			if got := wk.HideNames(user, m, nil); got != hiddenMsg {
+				t.Errorf("spaces/ unlisted: %q to %s reads %q, want it hidden", m, user.Name, got)
+			}
+		}
+	}
+	if wk.spaceLists.Load() != kept {
+		t.Error("the failed listing was kept as the spaces' lists")
+	}
+	if err := os.Chmod(spaces, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if got := wk.HideNames(bob, msg, nil); got != hiddenMsg {
+		t.Errorf("listed again: %q to bob, want it hidden", got)
+	}
+	for _, c := range []struct {
+		user Asker
+		msg  string
+	}{{bob, other}, {alice, msg}} {
+		if got := wk.HideNames(c.user, c.msg, nil); got != c.msg {
+			t.Errorf("listed again: %q to %s reads %q", c.msg, c.user.Name, got)
+		}
+	}
 }
 
 // A wiki is public only with users to tell its visitors from.
