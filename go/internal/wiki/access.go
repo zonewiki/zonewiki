@@ -871,9 +871,18 @@ func (wk *Wiki) unseenTaskOwners(user Asker, hidden []string) []Owner {
 // the owners unseen when the commit sha was made or just before (ok false
 // when one of those registries couldn't be read).
 func (wk *Wiki) listsNamedAt(sha, msg string, unseen []Owner) ([]string, bool) {
+	// A first commit has no before: its "^" isn't read (git would fail on it).
+	parents := wk.RunGit("log", "-1", "--format=%P", sha)
+	if parents.Code != 0 {
+		return nil, false
+	}
+	ats := []string{sha}
+	if strings.TrimSpace(parents.Stdout) != "" {
+		ats = append(ats, sha+"^")
+	}
 	var named []string
 	for _, owner := range unseen {
-		for _, at := range []string{sha, sha + "^"} {
+		for _, at := range ats {
 			names, ok := wk.registryAt(at, owner)
 			if !ok {
 				return nil, false
@@ -902,7 +911,7 @@ func (wk *Wiki) listCameToSeen(user Asker, sha, msg string, named []string) bool
 						continue
 					}
 					// A registry that couldn't be read says nothing came to user.
-					if names, ok := wk.registryAt(sha, owner); ok && slices.Contains(names, l) {
+					if names, _ := wk.registryAt(sha, owner); slices.Contains(names, l) {
 						return true
 					}
 				}
@@ -932,14 +941,14 @@ func (wk *Wiki) registryAt(at string, owner Owner) ([]string, bool) {
 	path := wk.TaskFiles.ListsPath(owner)
 	raw, ok := wk.GitShow(at, path)
 	if !ok {
-		// Not in that commit (or at is a first commit's "^"): cat-file
-		// --batch-check says "<name> missing". A failing git: false.
+		// Not in that commit: ls-tree lists nothing. A failing git (a
+		// damaged tree too) or a file listed but not shown: false.
 		rel, inWiki := wk.WikiRel(path)
-		if !inWiki || strings.ContainsAny(at+rel, "\n\r") {
+		if !inWiki {
 			return nil, false
 		}
-		r := wk.RunGitIn(GitTimeout, at+":"+rel+"\n", "cat-file", "--batch-check")
-		return nil, r.Code == 0 && strings.TrimSpace(r.Stdout) == at+":"+rel+" missing"
+		r := wk.RunGit("ls-tree", "-z", at, "--", rel)
+		return nil, r.Code == 0 && r.Stdout == ""
 	}
 	reg, ok := taskfiles.ParseRegistry([]byte(raw))
 	if !ok || reg == nil {

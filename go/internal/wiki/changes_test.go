@@ -664,6 +664,113 @@ func TestAPastSeerAsksAnewOnceTheSettingsChange(t *testing.T) {
 // be read from: a failing git is never read as "no lists there". Not
 // parallel: failingGit changes PATH.
 func TestAListNameStaysHiddenWhenGitCantShowItsRegistry(t *testing.T) {
+	wk, sha, files, msg := registryFailopenWiki(t)
+	hidden := msgListChangedHidden.With().String()
+	if got := wk.hideCommitNames(AsUser("bob"), sha, msg, files); got != hidden {
+		t.Errorf("bob, git working: %q, want %q", got, hidden)
+	}
+	if got := wk.hideCommitNames(AsUser("alice"), sha, msg, files); got != msg {
+		t.Errorf("alice (in dev), git working: %q, want %q", got, msg)
+	}
+	failingGit(t, "show")
+	if got := wk.hideCommitNames(AsUser("bob"), sha, msg, files); got != hidden {
+		t.Errorf("bob, git show failing: %q, want %q", got, hidden)
+	}
+	if got := wk.hideCommitNames(AsUser("alice"), sha, msg, files); got != msg {
+		t.Errorf("alice, git show failing: %q, want %q (she sees dev)", got, msg)
+	}
+	failingGit(t, "")
+	if got := wk.hideCommitNames(AsUser("bob"), sha, msg, files); got != hidden {
+		t.Errorf("bob, every git failing: %q, want %q", got, hidden)
+	}
+}
+
+// A registry whose object is gone from the repository (git says "missing"
+// for it as for a file the commit hasn't) hides the list's name too.
+func TestAListNameStaysHiddenWhenItsRegistryIsDamaged(t *testing.T) {
+	wk, sha, files, msg := registryFailopenWiki(t)
+	rel, _ := wk.WikiRel(wk.TaskFiles.ListsPath(taskmodel.SpaceOwner("dev")))
+	blob := strings.TrimSpace(wk.RunGit("rev-parse", sha+"^:"+rel).Stdout)
+	obj := filepath.Join(wk.Cfg.Data, ".git", "objects", blob[:2], blob[2:])
+	if err := os.Remove(obj); err != nil {
+		t.Fatalf("the registry's blob isn't a loose object: %v", err)
+	}
+	if got, hidden := wk.hideCommitNames(AsUser("bob"), sha, msg, files), msgListChangedHidden.With().String(); got != hidden {
+		t.Errorf("bob, registry before damaged: %q, want %q", got, hidden)
+	}
+	if got := wk.hideCommitNames(AsUser("alice"), sha, msg, files); got != msg {
+		t.Errorf("alice (in dev): %q, want %q", got, msg)
+	}
+}
+
+// A registry committed that doesn't parse hides a list's name from who
+// doesn't see its space.
+func TestAListNameStaysHiddenWhenItsRegistryDoesntParse(t *testing.T) {
+	wk := importOpWiki(t)
+	path := wk.TaskFiles.ListsPath(taskmodel.SpaceOwner("dev"))
+	if err := os.MkdirAll(filepath.Dir(path), 0o777); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte("not json"), 0o666); err != nil {
+		t.Fatal(err)
+	}
+	rel, _ := wk.WikiRel(path)
+	msg := "Change list #secretboard"
+	if r := wk.RunGit("add", "--", rel); r.Code != 0 {
+		t.Fatal(r.Stderr)
+	}
+	if r := wk.RunGit("commit", "-qm", msg); r.Code != 0 {
+		t.Fatal(r.Stderr)
+	}
+	sha := headSHA(t, wk)
+	if got, hidden := wk.hideCommitNames(AsUser("bob"), sha, msg, []string{rel}), msgListChangedHidden.With().String(); got != hidden {
+		t.Errorf("bob, registry not JSON: %q, want %q", got, hidden)
+	}
+}
+
+// A first commit has no before to read: a registry it holds still tells
+// which lists it names, and a list not in it isn't hidden.
+func TestAFirstCommitsRegistryIsReadWithoutABefore(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("no git")
+	}
+	wk, _ := configWiki(t, "[user alice]\npassword = "+HashPassword("alice-pw")+"\ngroups = dev\n[user bob]\npassword = "+HashPassword("bob-pw")+"\n")
+	path := wk.TaskFiles.ListsPath(taskmodel.SpaceOwner("dev"))
+	if err := os.MkdirAll(filepath.Dir(path), 0o777); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(`{"lists":[{"name":"secretboard"}]}`), 0o666); err != nil {
+		t.Fatal(err)
+	}
+	wk.Cfg.GitEnabled = true
+	if err := wk.GitSetup(); err != nil {
+		t.Fatal(err)
+	}
+	sha := headSHA(t, wk)
+	if p := strings.TrimSpace(wk.RunGit("log", "-1", "--format=%P", sha).Stdout); p != "" {
+		t.Fatalf("HEAD has parents %q, want a first commit", p)
+	}
+	rel, _ := wk.WikiRel(path)
+	for _, c := range []struct{ msg, want string }{
+		{"Add list #board", "Add list #board"},
+		{"Add list #secretboard", msgListChangedHidden.With().String()},
+	} {
+		for _, user := range []string{"alice", "bob"} {
+			want := c.want
+			if user == "alice" {
+				want = c.msg
+			}
+			if got := wk.hideCommitNames(AsUser(user), sha, c.msg, []string{rel}); got != want {
+				t.Errorf("%s, %q: %q, want %q", user, c.msg, got, want)
+			}
+		}
+	}
+}
+
+// registryFailopenWiki: alice's list secretboard, made in dev with a task,
+// deleted into main's board; the delete's commit, its files and message.
+func registryFailopenWiki(t *testing.T) (*Wiki, string, []string, string) {
+	t.Helper()
 	wk := importOpWiki(t)
 	ref, err := wk.CreateListOp(AsUser("alice"), "secretboard", false, false, "dev", "")
 	if err != nil {
@@ -682,27 +789,5 @@ func TestAListNameStaysHiddenWhenGitCantShowItsRegistry(t *testing.T) {
 	if got := strings.TrimSpace(wk.RunGit("log", "-1", "--format=%s").Stdout); got != msg {
 		t.Fatalf("the last commit says %q, want %q", got, msg)
 	}
-	hidden := msgListChangedHidden.With().String()
-	if got := wk.hideCommitNames(AsUser("bob"), sha, msg, files); got != hidden {
-		t.Errorf("bob, git working: %q, want %q", got, hidden)
-	}
-	if got := wk.hideCommitNames(AsUser("alice"), sha, msg, files); got != msg {
-		t.Errorf("alice (in dev), git working: %q, want %q", got, msg)
-	}
-	// A commit with no registry at all (the first one, and its "^") hides nothing.
-	root := strings.TrimSpace(wk.RunGit("rev-list", "--max-parents=0", "HEAD").Stdout)
-	if names, ok := wk.registryAt(root+"^", taskmodel.SpaceOwner("dev")); !ok || names != nil {
-		t.Errorf("registry before the first commit: %v, %v; want none, true", names, ok)
-	}
-	failingGit(t, "show")
-	if got := wk.hideCommitNames(AsUser("bob"), sha, msg, files); got != hidden {
-		t.Errorf("bob, git show failing: %q, want %q", got, hidden)
-	}
-	if got := wk.hideCommitNames(AsUser("alice"), sha, msg, files); got != msg {
-		t.Errorf("alice, git show failing: %q, want %q (she sees dev)", got, msg)
-	}
-	failingGit(t, "")
-	if got := wk.hideCommitNames(AsUser("bob"), sha, msg, files); got != hidden {
-		t.Errorf("bob, every git failing: %q, want %q", got, hidden)
-	}
+	return wk, sha, files, msg
 }
