@@ -1639,8 +1639,9 @@ func receiver(t ast.Expr) string {
 // a page, and os.Rename, which moves one's file, wherever else they are
 // called; the list says for each why it may. WriteText is package
 // pagefiles' function, found by what it is (any import name, a call or a
-// value handed on), in every package of go/ the source reads, pagefiles'
-// own files too; os.Rename in the held folders. Not seen: a page taken away
+// value handed on), in package main and every package it imports, pagefiles'
+// own files too (not a package nothing imports yet, wikitest, or another
+// main under cmd/); os.Rename in the held folders. Not seen: a page taken away
 // (os.Remove, called on many files that are no pages: a delete can only
 // make the guide pull in less, as its pulls are read nearest first) or
 // written another way (os.WriteFile, package atomicfile).
@@ -1660,8 +1661,8 @@ func TestAPageIsWrittenInOnePlace(t *testing.T) {
 	if _, ok := writeText.(*types.Func); !ok {
 		t.Fatal("package pagefiles has no function WriteText: the guard would pass whatever the source says. Name what writes a page now.")
 	}
-	// WriteText in every package read, as pagefiles is a leaf any of them
-	// may import; os.Rename in the held folders, as before.
+	// WriteText in main and every package it imports, as pagefiles is a
+	// leaf any of them may import; os.Rename in the held folders, as before.
 	typed, _ := readTypedSource(t)
 	found := typed.outside(nil, func(n ast.Node) bool {
 		id, ok := n.(*ast.Ident) // every use, a call or the function as a value, by any import name
