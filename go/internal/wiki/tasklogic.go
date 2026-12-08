@@ -92,13 +92,24 @@ func (wk *Wiki) TasksWord(user Asker, scopes ...string) string {
 	return wk.TaskFiles.Word(user, places)
 }
 
+// generalNameIn: the name of the list general of the place owner among
+// lists: one whose name looks like general (listLike), as
+// EnsureGeneralLocked finds it, else general, which it makes.
+func generalNameIn(owner Owner, lists map[string]ListInfo) string {
+	if l, ok := listLike(GeneralListName, owner, lists); ok {
+		return l.Name
+	}
+	return GeneralListName
+}
+
 // PlaceSnapshot: where a task from a snapshot (an undo's, an export's)
 // goes for user: the list its address names ("list", ListRef; a plain name
 // with "space" is that space's, as a snapshot from before addresses wrote
 // it, and with "private" the user's own), when user sees that list and it
 // is as private as the snapshot says it was. A private task whose list is
 // gone (or that was in none) goes to user's Inbox. A shared one whose list
-// is gone goes, with users, to the list "general" of its place (general: it
+// is gone goes, with users, to the list "general" of its place, or to its
+// list whose name looks the same (listLike; general: it
 // has to be there, EnsureGeneralLocked), since a shared task is always in a
 // list: the space the snapshot names, else the main space; there the caller
 // asks whether user may put it (MayPutAt), and refuses it where not, as for
@@ -133,7 +144,7 @@ func (wk *Wiki) PlaceSnapshot(user Asker, t *Task, snap JSONObj, lists map[strin
 	case private:
 		t.Owner = taskmodel.UserOwner(user.Name)
 	case wk.Settings().Users != nil:
-		t.List, t.Owner, general = GeneralListName, place, true
+		t.List, t.Owner, general = generalNameIn(place, lists), place, true
 	}
 	if t.Private() {
 		t.Assignee = ""

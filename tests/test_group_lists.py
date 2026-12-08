@@ -1427,6 +1427,15 @@ def delete_options(client, name):
     return re.findall(r'<option value="([^"]*)"[^>]*>([^<]*)</option>', select)
 
 
+def test_the_delete_dialog_names_another_spaces_list_by_its_address(client, wiki):
+    """Delete… of a list for everyone offers the group's list by its
+    address, as a name alone names a list of the main space; its own
+    space's lists by their name."""
+    sign_in(client, "alice")
+    assert ("hiring/hiring", "#hiring/hiring") in delete_options(client, "team")
+    assert ("team", "#team") in delete_options(client, REF)
+
+
 def test_a_deleted_lists_tasks_stay_in_its_space(client, wiki):
     """Deleted with no list named, a group's list's tasks go to the group's
     own list general, made there for them, as the dialog offers first:

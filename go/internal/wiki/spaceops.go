@@ -1408,18 +1408,14 @@ func (wk *Wiki) SharePrivateOp(user Asker, space, nameText, title string, entrie
 
 // shareTasks: what the task folder of user's private space space holds,
 // for Share… to carry into the made space name (SharePrivateOp), as
-// carriedTasksLocked reads it, under the task lock; a list named general
-// refuses it too (made by hand).
+// carriedTasksLocked reads it, under the task lock.
 func (wk *Wiki) shareTasks(user Asker, space, name string) (carriedTasks, error) {
 	wk.TaskFiles.Lock()
 	defer wk.TaskFiles.Unlock()
 	title := wk.PrivateSpaceTitle(user, space)
 	refuse := func(l string, named bool) error {
-		switch {
-		case !named:
+		if !named {
 			return RefuseAs(RefusedConflict, msgShareListFolder, title, l)
-		case l == GeneralListName:
-			return Refuse(msgListNameGeneral)
 		}
 		return nil
 	}

@@ -22,7 +22,6 @@ const (
 	msgListNameBadChars message = "A list's name can't contain [ ] , | = / \" \\ or a line break"
 	msgListNameTooLong  message = "A list's name has at most 60 characters"
 	msgListNameInbox    message = "A list can't be called %s: that names the Inbox, the tasks in no list"
-	msgListNameGeneral  message = "A list can't be called general: each space's general is made for the tasks that lose their list"
 )
 
 // A space's list (cleanGroup).
@@ -53,10 +52,9 @@ const MsgListForAndPrivate message = "Give for or private: true, not both: priva
 
 // Renaming a list (ListRenameAsked, PlanListRename, scanPages).
 const (
-	msgListRenameUnchanged  message = "The list is already called #%s"
-	msgListSpaceGeneralKept message = "A space's #general keeps its name: move its tasks to another list and delete it instead"
-	msgListRenameExists     message = "There is a list #%s already. To make the two one, delete #%s and move its tasks there."
-	msgListsChanged         message = "The lists have changed since. Reload and try again."
+	msgListRenameUnchanged message = "The list is already called #%s"
+	msgListRenameExists    message = "There is a list #%s already. To make the two one, delete #%s and move its tasks there."
+	msgListsChanged        message = "The lists have changed since. Reload and try again."
 )
 
 // Deleting a list (ListDeleteAsked, PlanListDelete, listDeleteTarget).
@@ -82,7 +80,6 @@ const (
 const (
 	msgListPlacePrivate      message = "#%s is private, yours alone: Make shared… gives it to the main space or to another space"
 	msgListPlaceUnchanged    message = "#%s is %s's already"
-	msgListPlaceGeneral      message = "#general stays in its place: move its tasks to another list instead"
 	msgListPlaceTaken        message = "There is a list #%s in %s already. To make the two one, delete this one and move its tasks there."
 	msgListPlaceGroup        message = "the space %s"
 	msgListPlacePrivateSpace message = "the private space %s"

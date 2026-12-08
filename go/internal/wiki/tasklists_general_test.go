@@ -1,11 +1,12 @@
 package wiki
 
 import (
+	"encoding/json"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
-	"strings"
 	"testing"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
@@ -133,30 +134,176 @@ func TestOldPinsOfASpacesGeneralFollowIt(t *testing.T) {
 	}
 }
 
-// No one makes a list general, nor renames or shares one to it: each
-// place's is made by Zonewiki, for the tasks that lose their list.
-func TestNoListIsMadeGeneralByHand(t *testing.T) {
+// generalLookalike: a list name that looks like general (listNameKey),
+// a full-width one: names are kept in lower case, so General is general.
+const generalLookalike = "ｇｅｎｅｒａｌ"
+
+// ordinaryGeneralYes: op, given the yes to the question it asks first
+// (a move to another space) when it asks one.
+func ordinaryGeneralYes(t *testing.T, op func(yes string) error) error {
+	t.Helper()
+	err := op("")
+	if ask := (*AskError)(nil); errors.As(err, &ask) {
+		return op(ask.Digest())
+	}
+	return err
+}
+
+// A list is made general, or renamed to it and away, as any list: only a
+// name of its space that looks the same refuses it. A general made or
+// renamed so is its space's owners' to manage (listInfo), not the maker's.
+func TestGeneralIsAListNameAsAnyOther(t *testing.T) {
 	t.Parallel()
-	wk := importOpWiki(t)
-	mustList(t, wk, "alice", "board", false)
+	wk := opsWiki(t)
+	alice, bob := AsUser("alice"), AsUser("bob")
+	if _, err := wk.CreateListOp(bob, GeneralListName, false, false, "garden", ""); err != nil {
+		t.Fatalf("bob's general in garden: %v", err)
+	}
+	if _, err := wk.RenameListOp(bob, "garden/general", "mine", ""); !refusedWith(err, RefusedReadOnly) {
+		t.Errorf("bob renamed the general he made, garden's owners' to manage: %v", err)
+	}
+	if _, err := wk.CreateListOp(alice, generalLookalike, false, false, "garden", ""); !refusedWith(err, RefusedExists) {
+		t.Errorf("a second general in garden: %v", err)
+	}
+	if _, err := wk.RenameListOp(alice, "garden/general", "chores", ""); err != nil {
+		t.Fatalf("garden's general renamed by its owner: %v", err)
+	}
+	if _, err := wk.RenameListOp(alice, "garden/chores", generalLookalike, ""); err != nil {
+		t.Fatalf("renamed to General: %v", err)
+	}
 	mustList(t, wk, "alice", "mine", true)
-	for _, c := range []struct {
-		private bool
-		group   string
-	}{{false, ""}, {true, ""}, {false, "dev"}} {
-		if _, err := wk.CreateListOp(AsUser("alice"), "General", c.private, false, c.group, ""); err == nil {
-			t.Errorf("made general, private %v, in %q", c.private, c.group)
+	if _, err := wk.RenameListOp(alice, "private/mine", GeneralListName, ""); err != nil {
+		t.Errorf("her private list renamed general: %v", err)
+	}
+	if got := wk.TaskFiles.ReadLists(taskmodel.SpaceOwner("garden")).Lists; len(got) != 1 || got[0].Name != generalLookalike {
+		t.Errorf("garden's lists: %+v", got)
+	}
+}
+
+// Renaming a general away writes its owners as none, so that owners an
+// older Zonewiki left in its entry (read as none while it is general)
+// don't come to manage it under its new name.
+func TestRenamingAGeneralAwayDropsTheOwnersItsEntryKept(t *testing.T) {
+	t.Parallel()
+	wk := opsWiki(t)
+	garden := taskmodel.SpaceOwner("garden")
+	wk.TaskFiles.Lock()
+	reg := wk.TaskFiles.ReadLists(garden)
+	l := &taskfiles.List{Name: GeneralListName, Settings: map[string]string{}}
+	l.SetOwners([]string{"bob"})
+	reg.Lists = append(reg.Lists, l)
+	_, err := wk.TaskFiles.WriteListsOf(garden, reg)
+	wk.TaskFiles.Unlock()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := wk.TaskLists(AsUser("bob"))["garden/general"].Owners; len(got) != 0 {
+		t.Fatalf("garden's general read with owners %v", got)
+	}
+	if _, err := wk.RenameListOp(AsUser("alice"), "garden/general", "chores", ""); err != nil {
+		t.Fatal(err)
+	}
+	if got := wk.TaskFiles.ReadLists(garden).Find("chores"); got == nil || len(got.Owners()) != 0 {
+		t.Errorf("chores' entry: %+v", got)
+	}
+	if _, err := wk.RenameListOp(AsUser("bob"), "garden/chores", "jobs", ""); !refusedWith(err, RefusedReadOnly) {
+		t.Errorf("bob, the old entry's owner, renamed it: %v", err)
+	}
+}
+
+// A general moves to another place, and a private one is made shared, as
+// any list: refused only where a list of the place it goes to has a name
+// that looks the same.
+func TestAGeneralMovesAndIsSharedAsAnyList(t *testing.T) {
+	t.Parallel()
+	wk := opsWiki(t)
+	alice := AsUser("alice")
+	makeGeneral(t, wk, taskmodel.SpaceOwner("garden"))
+	checked := wk.CheckListPlace(alice, "garden/general", "")
+	if !errors.As(checked, new(*AskError)) {
+		t.Errorf("the dialog's check of garden's general to the main space: %v", checked)
+	}
+	if err := ordinaryGeneralYes(t, func(yes string) error {
+		_, err := wk.SetListPlaceOp(alice, "garden/general", "", yes, "")
+		return err
+	}); err != nil {
+		t.Fatalf("garden's general to the main space: %v", err)
+	}
+	mustList(t, wk, "alice", "mine", true)
+	if _, err := wk.RenameListOp(alice, "private/mine", generalLookalike, ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := wk.ShareListOp(alice, "private/"+generalLookalike, "", "", ""); !refusedWith(err, RefusedExists) {
+		t.Errorf("her General made shared beside the main space's general: %v", err)
+	}
+	if err := ordinaryGeneralYes(t, func(yes string) error {
+		_, err := wk.ShareListOp(alice, "private/"+generalLookalike, "garden", yes, "")
+		return err
+	}); err != nil {
+		t.Errorf("her General made shared with garden, which has none now: %v", err)
+	}
+	if wk.TaskFiles.ReadLists(taskmodel.SharedOwner).Find(GeneralListName) == nil || wk.TaskFiles.ReadLists(taskmodel.SpaceOwner("garden")).Find(generalLookalike) == nil {
+		t.Error("the lists aren't where they went")
+	}
+}
+
+// Where a shared task that loses its list goes, a list of its place whose
+// name looks like general takes it: none is made beside it. Deleting that
+// list with tasks and no list named is refused, as general's is.
+func TestATaskThatLosesItsListGoesToALookalikeGeneral(t *testing.T) {
+	t.Parallel()
+	wk := opsWiki(t)
+	alice := AsUser("alice")
+	garden := taskmodel.SpaceOwner("garden")
+	for _, l := range []string{generalLookalike, "beds"} {
+		if _, err := wk.CreateListOp(alice, l, false, false, "garden", ""); err != nil {
+			t.Fatal(err)
 		}
 	}
-	for _, ref := range []string{"board", "mine"} {
-		if _, err := wk.RenameListOp(AsUser("alice"), ref, GeneralListName, ""); err == nil {
-			t.Errorf("%s renamed general", ref)
-		}
+	task := newTestTask(t, wk, "alice", "Water the ferns", false, "list", "garden/beds")
+	if _, err := wk.DeleteListOp(alice, "garden/beds", "", false, "", ""); err != nil {
+		t.Fatal(err)
 	}
-	for _, o := range []Owner{taskmodel.SharedOwner, taskmodel.UserOwner("alice"), taskmodel.SpaceOwner("dev")} {
-		if wk.TaskFiles.ReadLists(o).Find(GeneralListName) != nil {
-			t.Errorf("%q has a general", o)
-		}
+	if got := openByID(wk, "alice")[task.ID]; got == nil || got.List != generalLookalike || got.Owner != garden {
+		t.Errorf("the task of the list deleted: %+v", got)
+	}
+	if got := wk.TaskFiles.ReadLists(garden).Lists; len(got) != 1 {
+		t.Errorf("garden's lists: %+v", got)
+	}
+	if _, err := wk.DeleteListOp(alice, "garden/"+generalLookalike, "", false, "", ""); !refusedWith(err, RefusedInvalid) {
+		t.Errorf("General deleted with its task and no list named: %v", err)
+	}
+	// An undo's or an import's task whose list is gone.
+	snap := JSONObj{"list": json.RawMessage(`"gone"`), "space": json.RawMessage(`"garden"`)}
+	restored := &Task{ID: "r1", Title: "Prune"}
+	if general := wk.PlaceSnapshot(alice, restored, snap, wk.TaskLists(alice)); !general || restored.List != generalLookalike || restored.Owner != garden {
+		t.Errorf("restored: list %q owner %q general %v", restored.List, restored.Owner, general)
+	}
+	wk.TaskFiles.Lock()
+	path, err := wk.EnsureGeneralLocked(garden)
+	wk.TaskFiles.Unlock()
+	if err != nil || path != "" {
+		t.Errorf("a general made beside General: %q %v", path, err)
+	}
+}
+
+// A shared task in no list at start goes to the main space's list whose
+// name looks like general, when it has one.
+func TestAStrayTaskGoesToTheMainSpacesLookalikeGeneral(t *testing.T) {
+	t.Parallel()
+	wk := opsWiki(t)
+	if _, err := wk.CreateListOp(AsUser("alice"), generalLookalike, false, false, "", ""); err != nil {
+		t.Fatal(err)
+	}
+	writeTasks(t, wk, taskmodel.SharedOwner, &Task{ID: "x1", Title: "Stray", Owner: taskmodel.SharedOwner})
+	if err := wk.FileInGeneral(); err != nil {
+		t.Fatal(err)
+	}
+	if got := openByID(wk, "alice")["x1"]; got == nil || got.List != generalLookalike {
+		t.Errorf("the stray task: %+v", got)
+	}
+	if got := wk.TaskFiles.ReadLists(taskmodel.SharedOwner).Lists; len(got) != 1 {
+		t.Errorf("the main space's lists: %+v", got)
 	}
 }
 
@@ -247,21 +394,6 @@ func TestAPinOfASpacesGeneralFollowsItThoughTheStartMakesTheMainOne(t *testing.T
 	wk.SetUpTasks()
 	if got := wk.TaskFiles.ReadLists(own).Pinned; !slices.Equal(got, []string{"dev/general"}) {
 		t.Errorf("alice's pin of dev's general after the upgrade start: %v", got)
-	}
-}
-
-// A space's general moved to a place that has its own: the dialog's check
-// refuses it as the move does, and not as lists changed since (which a
-// reload wouldn't mend).
-func TestAGeneralMovesNowhere(t *testing.T) {
-	t.Parallel()
-	wk := importOpWiki(t)
-	makeGeneral(t, wk, taskmodel.SpaceOwner("dev"))
-	makeGeneral(t, wk, taskmodel.SharedOwner)
-	checked := wk.CheckListPlace(AsUser("alice"), "dev/general", "")
-	_, err := wk.SetListPlaceOp(AsUser("alice"), "dev/general", "", "", "")
-	if err == nil || checked == nil || strings.Contains(err.Error(), "changed since") {
-		t.Errorf("check: %v, move: %v", checked, err)
 	}
 }
 

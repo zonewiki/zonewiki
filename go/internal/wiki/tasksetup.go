@@ -165,7 +165,8 @@ func (wk *Wiki) spaceGeneralsStrict(set *Settings) (mainHas bool, spaces []Owner
 
 // FileInGeneral: with users a shared task is always in a list. One in none
 // (a wiki whose users were turned on later, a file edited by hand) goes to
-// the shared list "general", made for it and pinned for the wiki, and is
+// the shared list "general" (or the one whose name looks the same,
+// generalIn), made for it and pinned for the wiki, and is
 // filed in its folder, in one commit by Zonewiki. A task file that can't be
 // read stops it before anything is written.
 func (wk *Wiki) FileInGeneral() error {
@@ -180,7 +181,7 @@ func (wk *Wiki) FileInGeneral() error {
 		changed bool
 	}
 	var files []*taskFile
-	moved := 0
+	var strays []*Task
 	for _, f := range wk.TaskFiles.Files([]Owner{taskmodel.SharedOwner}) {
 		tasks, err := taskfiles.ReadStrict(f.Path)
 		if err != nil {
@@ -189,17 +190,21 @@ func (wk *Wiki) FileInGeneral() error {
 		tf := &taskFile{path: f.Path, tasks: tasks}
 		for _, t := range tasks {
 			if t.List == "" {
-				t.List, tf.changed, moved = GeneralListName, true, moved+1
+				tf.changed, strays = true, append(strays, t)
 			}
 		}
 		files = append(files, tf)
 	}
-	if moved == 0 {
+	if len(strays) == 0 {
 		return nil
 	}
 	shared, err := wk.TaskFiles.ReadListsStrict(taskmodel.SharedOwner)
 	if err != nil {
 		return err
+	}
+	general, made := generalIn(shared)
+	for _, t := range strays {
+		t.List = general
 	}
 	wk.TaskFiles.Hold()
 	var written []string
@@ -211,8 +216,7 @@ func (wk *Wiki) FileInGeneral() error {
 			written = append(written, f.path)
 		}
 	}
-	if shared.Find(GeneralListName) == nil {
-		shared.Lists = append(shared.Lists, &taskfiles.List{Name: GeneralListName, Settings: map[string]string{}})
+	if made {
 		if !slices.Contains(shared.Pinned, GeneralListName) {
 			shared.Pinned, shared.PinsSet = append(shared.Pinned, GeneralListName), true
 		}
@@ -223,8 +227,8 @@ func (wk *Wiki) FileInGeneral() error {
 		written = append(written, path...)
 	}
 	written = append(written, wk.TaskFiles.FileByListLocked([]Owner{taskmodel.SharedOwner})...)
-	Logf("lists: %d shared tasks without a list are in #%s", moved, GeneralListName)
-	return wk.CommitLists(Asker{}, generalFilled.Say(GeneralListName), written)
+	Logf("lists: %d shared tasks without a list are in #%s", len(strays), general)
+	return wk.CommitLists(Asker{}, generalFilled.Say(general), written)
 }
 
 // TasksCheckedPath: the mark that the task files are as a start of this

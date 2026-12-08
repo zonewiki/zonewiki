@@ -343,7 +343,7 @@ def test_delete_sends_a_shared_lists_tasks_to_general(alice, monkeypatch):
     list, so its tasks go to another shared list: #general (made if it
     isn't there) unless one is named. Her private lists and her Inbox are
     not offered. general is the main space's owners' to manage: alice
-    deletes it once she is one (an admin)."""
+    deletes it once she is one (an admin), and renames it as any list."""
     make_list(alice, "board")
     make_list(alice, "own", private=True)
     new(alice, "Agenda", list="team")
@@ -390,6 +390,19 @@ def test_delete_sends_a_shared_lists_tasks_to_general(alice, monkeypatch):
     expect(dialog).to_be_visible()
     expect(dialog.locator(".rename-error")).to_contain_text("With users a shared task is always in a list")
     assert task(alice, "Agenda")["list"] == "general"
+    # general is a name as any other: renamed away, its tasks go along, and a
+    # list made general takes the next tasks that lose theirs.
+    alice.keyboard.press("Escape")
+    alice.locator(".page-header .page-menu-btn").click()
+    alice.locator("#list-rename-btn").click()
+    alice.locator("#list-rename-input").fill("minutes")
+    alice.locator("#list-rename-submit").click()
+    alice.wait_for_url("**/tasks?list=minutes")
+    wait_for(alice, "Agenda", list="minutes")
+    make_list(alice, "general")
+    alice.goto("/tasks?list=minutes")
+    dialog = delete_dialog(alice)
+    expect(dialog.locator("#list-delete-to option")).to_have_text(["#general"])
 
 
 def test_ranking_in_my_tasks_leaves_the_lists_order_alone(alice):

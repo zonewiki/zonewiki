@@ -488,9 +488,9 @@ func (wk *Wiki) pinOwners(l ListInfo) []Owner {
 // to rename or delete. An admin is no owner by being an admin: the main
 // space's first list makes them its owners (admins:owns), and a space whose
 // owning entries take in no one is an admin's to hand on, not everyone's to
-// manage. A general has no owners of its own (listInfo reads none, what
-// an older Zonewiki wrote into its entry too): it is its space's owners'
-// alone. Without users whoever may write may manage, as before.
+// manage. A list called general has no owners of its own (listInfo reads
+// none, whoever made it or renamed it so, and what an older Zonewiki wrote
+// into its entry too): it is its space's owners' alone. Without users whoever may write may manage, as before.
 func (wk *Wiki) CanManageList(user Asker, l ListInfo) bool {
 	if !wk.CanWriteList(user, l) {
 		return false

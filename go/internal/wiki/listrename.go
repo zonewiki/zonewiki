@@ -119,12 +119,6 @@ func (wk *Wiki) ListRenameAsked(user Asker, ref, newName string) (ListInfo, stri
 	if name == l.Name {
 		return ListInfo{}, "", RefuseAs(RefusedUnchanged, msgListRenameUnchanged, name)
 	}
-	if _, space := l.Owner.Group(); space && l.Name == GeneralListName {
-		// A space's general is named with its space (generalRef), every other
-		// list by its name: a rename would rewrite where pages and tasks name
-		// it into a name for another list.
-		return ListInfo{}, "", Refuse(msgListSpaceGeneralKept)
-	}
 	if nameTaken(name, l.Owner, lists, l.Ref) {
 		return ListInfo{}, "", RefuseAs(RefusedExists, msgListRenameExists, name, l.Name)
 	}
@@ -149,6 +143,11 @@ func (wk *Wiki) PlanListRename(user Asker, l ListInfo, name string) (*listRename
 	}
 	if regTaken(reg, name, l.Name) {
 		return nil, RefuseAs(RefusedExists, msgListExists, name)
+	}
+	if entry.Name == GeneralListName {
+		// Its owners were read as none (listInfo): owners an older Zonewiki
+		// left in its entry don't come to manage it under its new name.
+		entry.SetOwners(nil)
 	}
 	entry.Name = name
 	if err := plan.scanTasks(wk); err != nil {

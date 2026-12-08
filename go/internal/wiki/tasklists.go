@@ -34,7 +34,9 @@ const sharedWord = "shared"
 // GeneralListName: the shared list that takes a shared task that loses its
 // list (with users a shared task is always in one): one in no list at start
 // (FileInGeneral), a deleted list's when no other is named, a restored task
-// whose list is gone. Made when first needed.
+// whose list is gone. Made when first needed; otherwise a list as any
+// other, made, renamed, moved and deleted as any, but while it is called
+// so managed by its space's owners alone (listInfo).
 const GeneralListName = "general"
 
 // ListInfo: a list as one user sees it.
@@ -68,9 +70,10 @@ var ListSettingKeys = []string{"view", "group", "limit", "labels", "new", "keep"
 
 // listInfo: a registry's list as the user who names it ref sees it. A
 // general's owners are none, whatever its entry says (an older Zonewiki
-// gave one the owners of a list deleted into it): it holds the tasks of
-// whoever's list goes or comes back, so it is its space's owners' alone,
-// to manage (CanManageList) and in what a refusal names (notOwnerMsg).
+// gave one the owners of a list deleted into it, a member made it): it
+// holds the tasks of whoever's list goes or comes back, so it is its
+// space's owners' alone, to manage (CanManageList) and in what a refusal
+// names (notOwnerMsg). A rename away writes them none (PlanListRename).
 func listInfo(l *taskfiles.List, ref string) ListInfo {
 	owners := l.Owners()
 	if l.Name == GeneralListName {
@@ -648,9 +651,6 @@ func checkListName(name string) (string, error) {
 		return "", Refuse(msgListNameBadChars)
 	case list == InboxRef || list == "none":
 		return "", Refuse(msgListNameInbox, list)
-	case list == GeneralListName:
-		// Each place's is made by Zonewiki alone (EnsureGeneralLocked).
-		return "", Refuse(msgListNameGeneral)
 	}
 	return list, nil
 }
@@ -707,22 +707,39 @@ func listNameKey(name string) string { return strings.ToLower(norm.NFKC.String(n
 // that looks the same (listNameKey), but for the list except names (its own
 // address, for a rename).
 func nameTaken(name string, owner Owner, lists map[string]ListInfo, except ...string) bool {
+	_, ok := listLike(name, owner, lists, except...)
+	return ok
+}
+
+// listLike: the list of the space owner user sees (lists) called name, or
+// by a name that looks the same (listNameKey), but for the list except
+// names; false for none.
+func listLike(name string, owner Owner, lists map[string]ListInfo, except ...string) (ListInfo, bool) {
 	key := listNameKey(name)
 	for ref, l := range lists {
 		if l.Owner == owner && listNameKey(l.Name) == key && !slices.Contains(except, ref) {
-			return true
+			return l, true
 		}
 	}
-	return false
+	return ListInfo{}, false
 }
 
 // regTaken: the registry reg has a list called name, or by a name that
 // looks the same (listNameKey), but except.
 func regTaken(reg *taskfiles.Registry, name string, except ...string) bool {
+	return regLike(reg, name, except...) != nil
+}
+
+// regLike: the list of the registry reg called name, or by a name that
+// looks the same (listNameKey), but except; nil for none.
+func regLike(reg *taskfiles.Registry, name string, except ...string) *taskfiles.List {
 	key := listNameKey(name)
-	return slices.ContainsFunc(reg.Lists, func(l *taskfiles.List) bool {
-		return listNameKey(l.Name) == key && !slices.Contains(except, l.Name)
-	})
+	for _, l := range reg.Lists {
+		if listNameKey(l.Name) == key && !slices.Contains(except, l.Name) {
+			return l
+		}
+	}
+	return nil
 }
 
 // NonEmpty: paths without the empty ones (a file that didn't change).
@@ -1033,9 +1050,17 @@ func (wk *Wiki) CreateListOp(user Asker, name string, private, pin bool, group, 
 // users), and whether there is one there or can be: every place but a
 // user's own has its own, whatever other places have, so a space's task
 // never goes to another place's general. A user's own place has none: their tasks go to their
-// Inbox.
+// Inbox. A list of the place whose name looks like general (regLike) is
+// that list, as its name would be taken for it.
 func (wk *Wiki) GeneralFor(owner Owner) (ListInfo, bool) {
-	return ListInfo{Ref: generalRef(owner), Name: GeneralListName, Owner: owner}, !owner.Personal()
+	if owner.Personal() {
+		return ListInfo{}, false
+	}
+	name := GeneralListName
+	if l := regLike(wk.TaskFiles.ReadLists(owner), GeneralListName); l != nil {
+		name = l.Name
+	}
+	return ListInfo{Ref: ListRef(owner, name), Name: name, Owner: owner}, true
 }
 
 // generalRef: the address of the list "general" of the place owner
@@ -1044,28 +1069,40 @@ func (wk *Wiki) GeneralFor(owner Owner) (ListInfo, bool) {
 func generalRef(owner Owner) string { return ListRef(owner, GeneralListName) }
 
 // EnsureGeneralLocked: the list "general" of the place owner, made when
-// there is none of that name (GeneralFor said it can be), with no owners
-// of its own: its space's owners manage it (CanManageList), not the member
-// whose restore or import made it. Where a task of that place goes that
-// loses its list (with users). Returns the registry's path when it was
-// written, "" when it wasn't.
+// it has none, nor one whose name looks the same (generalIn), where it can
+// be (GeneralFor). Where a task of that place goes that loses its list
+// (with users). Returns the registry's path when it was written, "" when
+// it wasn't.
 func (wk *Wiki) EnsureGeneralLocked(owner Owner) (string, error) {
 	reg, err := wk.TaskFiles.ReadListsStrict(owner)
 	if err != nil {
 		return "", err
 	}
-	if reg.Find(GeneralListName) != nil {
+	if _, made := generalIn(reg); !made {
 		return "", nil
 	}
-	if _, ok := wk.GeneralFor(owner); !ok {
+	if owner.Personal() {
 		return "", RefuseAs(RefusedConflict, msgListsChanged)
 	}
-	reg.Lists = append(reg.Lists, &taskfiles.List{Name: GeneralListName, Settings: map[string]string{}})
 	paths, err := wk.TaskFiles.WriteListsOf(owner, reg)
 	if err != nil || len(paths) == 0 {
 		return "", err
 	}
 	return wk.TaskFiles.ListsPath(owner), nil
+}
+
+// generalIn: the name of the list of the registry reg that takes the
+// tasks of its place that lose their list: one called general or by a
+// name that looks the same (regLike), else general, made in reg (made)
+// with no owners of its own: its space's owners' (CanManageList), not
+// who brought the tasks, since later deletes, restores and imports put
+// others' tasks there.
+func generalIn(reg *taskfiles.Registry) (name string, made bool) {
+	if l := regLike(reg, GeneralListName); l != nil {
+		return l.Name, false
+	}
+	reg.Lists = append(reg.Lists, &taskfiles.List{Name: GeneralListName, Settings: map[string]string{}})
+	return GeneralListName, true
 }
 
 // renameRefs: a registry's pins with the refs rename changes renamed;
@@ -1299,11 +1336,10 @@ func (wk *Wiki) PlanListDelete(user Asker, l ListInfo, target *ListInfo, wontDo 
 	}
 	reg := plan.Regs[l.Owner]
 	reg.Lists = slices.DeleteFunc(reg.Lists, func(x *taskfiles.List) bool { return x.Name == l.Name })
-	if toGeneral && reg.Find(GeneralListName) == nil {
-		// With no owners of its own, as every general: its space's owners'
-		// (CanManageList), not who managed the list, since later deletes,
-		// restores and imports put others' tasks there.
-		reg.Lists = append(reg.Lists, &taskfiles.List{Name: GeneralListName, Settings: map[string]string{}})
+	if toGeneral {
+		// As the registry read for the write has it.
+		target.Name, _ = generalIn(reg)
+		target.Ref = ListRef(l.Owner, target.Name)
 	}
 	if wontDo {
 		stamp := wk.Timestamp()
@@ -1338,7 +1374,8 @@ func (wk *Wiki) listDeleteTarget(l ListInfo, target *ListInfo, tasks []*Task, ye
 	switch {
 	case has && !l.Private() && target != nil && target.Private():
 		return nil, errSharedStays
-	case has && !l.Private() && target == nil && wk.Settings().Users != nil && l.Name == GeneralListName:
+	case has && !l.Private() && target == nil && wk.Settings().Users != nil && listNameKey(l.Name) == listNameKey(GeneralListName):
+		// It would take its own tasks (GeneralFor).
 		return nil, Refuse(msgListDeleteNeedsTarget, l.Name)
 	}
 	if has && !l.Private() && target == nil && wk.Settings().Users != nil {
@@ -1407,8 +1444,6 @@ func (wk *Wiki) listShareAsked(user Asker, ref, group, yes string) (l ListInfo, 
 	switch {
 	case !l.Private():
 		err = RefuseAs(RefusedUnchanged, msgListSharedAlready, l.Name)
-	case l.Name == GeneralListName: // one made before the name was kept
-		err = Refuse(msgListNameGeneral)
 	case regTaken(wk.TaskFiles.ReadLists(to), l.Name):
 		err = RefuseAs(RefusedExists, msgListSharedExists, l.Name)
 	}
@@ -1707,12 +1742,6 @@ func (wk *Wiki) listPlaceAsked(user Asker, ref, group, yes string) (l ListInfo, 
 	}
 	if to == l.Owner {
 		err = RefuseAs(RefusedUnchanged, msgListPlaceUnchanged, l.Name, placeWords(to))
-		return
-	}
-	// A place's general is the one its tasks fall back to: it stays there,
-	// even where it would go to a place that has none.
-	if l.Name == GeneralListName {
-		err = Refuse(msgListPlaceGeneral)
 		return
 	}
 	if regTaken(wk.TaskFiles.ReadLists(to), l.Name) {

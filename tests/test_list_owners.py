@@ -318,6 +318,37 @@ def test_a_generals_own_owners_from_before_manage_nothing(client, garden):
     assert client.post("/api/tasks/settings", json={"list": "garden/general", "set": {"limit": "3"}}, headers=HOST).status_code == 200
 
 
+def test_a_generals_owners_from_before_go_with_its_name(client, garden):
+    """bob, garden's owner, renames a general an older Zonewiki gave owners:
+    the renamed list's entry names none, so dave, whom it named, manages it
+    no more than he managed general."""
+    reg = space_registry(garden["wiki"])
+    reg["lists"].append({"name": "general", "owners": ["dave"]})
+    (garden["wiki"] / layout.lists_file(layout.space("garden"))).write_text(json.dumps(reg))
+    sign_in(client, "bob")
+    resp = client.post("/tasks/rename-list", data={"list": "garden/general", "new_name": "chores"}, headers=HOST)
+    assert resp.status_code == 302 and "chores" in resp.headers["Location"], resp.headers.get("Location")
+    chores = next(l for l in space_registry(garden["wiki"])["lists"] if l["name"] == "chores")
+    assert "owners" not in chores, chores
+    sign_in(client, "dave")
+    resp = client.post("/api/tasks/settings", json={"list": "garden/chores", "set": {"limit": "3"}}, headers=HOST)
+    assert resp.status_code == 403, resp.get_data(as_text=True)
+
+
+def test_a_list_a_member_calls_general_is_its_spaces_owners(client, garden):
+    """dave, who only writes in garden, makes a list general there, a name
+    as any other: like every general it is garden's owners' to manage, not
+    his; bob, its owner, renames it."""
+    sign_in(client, "dave")
+    assert client.post("/tasks/new-list", data={"name": "general", "for": "group:garden"}, headers=HOST).status_code == 302
+    assert any(l["name"] == "general" for l in space_registry(garden["wiki"])["lists"])
+    resp = client.post("/tasks/rename-list", data={"list": "garden/general", "new_name": "daves"}, headers=HOST)
+    assert resp.status_code == 403, resp.headers.get("Location")
+    sign_in(client, "bob")
+    resp = client.post("/tasks/rename-list", data={"list": "garden/general", "new_name": "chores"}, headers=HOST)
+    assert resp.status_code == 302 and "chores" in resp.headers["Location"], resp.headers.get("Location")
+
+
 def test_a_generals_owners_from_before_are_not_named_in_its_refusal(client, garden):
     """Refused, dave and carol read that general is its space's owners',
     not that it is dave's: the owners an older Zonewiki wrote are no one's."""

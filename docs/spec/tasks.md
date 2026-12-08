@@ -1621,7 +1621,8 @@ Under an embed of a list that isn't there, **Create the list #<name>** does the 
 ### List names
 
 A list's name (`CleanList`, `checkListName`) is one word, lowercase, spaces `-`, a leading `#` dropped, at most 60 bytes, none of `[ ] , | = / "`, a backtick or a line break (they mean something in an embed or a ref).
-No list can be called `inbox` or `none`: they name the Inbox (below); nor `general`, by New list…, a rename or Make shared… ("A list can't be called general: each space's general is made for the tasks that lose their list"): Zonewiki makes each place's (The list general, below).
+No list can be called `inbox` or `none`: they name the Inbox (below).
+`general` is a name as any other: New list…, a rename or Make shared… gives it, and the list is then its space's owners' to manage (The list general, below).
 A new name is kept composed (NFC: `café` typed with a combining accent is the `café` of a keyboard that has é).
 **A name is unique in its space, not across the wiki** (`regTaken`), and so is its look: names that are one in their compatibility form, in lower case (NFKC, `listNameKey`: a full-width `ｔｅａｍ` is `team`, `ﬁ` is `fi`), are one name, so New list…, a rename, Make shared… or Who sees… refuses a name that looks like a list's of the space it is or goes to ("There is a list #team already").
 In every other space the name is free: the main space, a made space and your personal space can each have a `todo`, and a refused name never says that a list is in a space you don't see.
@@ -1692,7 +1693,8 @@ Who sees it… and Make shared… offer only the spaces you write in (`SpacesWri
 The move's commit holds what is re-pointed in the space it goes to that the mover writes; the rest, the mover's personal space too, is committed right after as Zonewiki's (`Re-point links and pins to a moved list`), one commit per space; the text is written before the move, so a kill before its commit leaves it on disk uncommitted, naming the list's address there, which then names no list, and one after it leaves Zonewiki's uncommitted, as a page's move leaves its links (Who commits the links in `editor.md`); either way it names only what every reader of its space sees. A write of it that fails stops the move as one stops a rename (`moveStopped`): the list stays where it was, and what was re-pointed is committed as Zonewiki's, naming its address there, which names no list until it is moved again.
 My tasks' settings name no list, so nothing there changes.
 
-A place's `general` doesn't move ("#general stays in its place: move its tasks to another list instead"), not even to a place that has none: it is where that place's tasks go when they lose their list. Nor does a list move to a place that has a list of its name ("There is a list #plans in the main space already. To make the two one, delete this one and move its tasks there."); the dialog's check refuses both as the move does.
+A list doesn't move to a place that has a list of its name, or one that looks the same ("There is a list #plans in the main space already. To make the two one, delete this one and move its tasks there."), a `general` too: two lists are never made one; the dialog's check refuses it as the move does.
+A place's `general` moves as any list; the next task of that place that loses its list makes it a new one (The list general, below).
 A move to another space asks first, always (Moving a task or a list to another space): the dialog comes back with the question, "the list “hiring” will be seen by everyone and admins (the main space). Now @hiring sees it. New to it: bob and dana." (`for_to`, the place alone, from which the page puts the question again; a hidden `confirm`, the place and the question's digest, `wiki.ConfirmValue`); Save again moves it, unless the question changed since (a member list, a task added to the list), which asks again.
 Tasks given to someone who doesn't see the list there keep their names and count as no one's (Assigning in a group's list), as do those given to someone who only reads there, whom the question names (Moving a task or a list to another space).
 
@@ -1777,7 +1779,7 @@ A space's owners are those its member list makes owners (`Place.OwnedBy`: a user
 An admin is no owner of a space by being an admin: a list of a space an admin isn't in is no list to them, and a space whose owning entries take in no one is an admin's to hand on (Making and managing a space in `docs/spec/users.md`), not everyone's to manage.
 **Everyone else who may write tasks changes its tasks and leaves the list as it is** (`CanWriteList`): its ⋯ menu has no Rename…, Delete… or List settings… for them, and the routes and tools answer 403, "#ops is bob's list: its tasks are yours to change, the list itself (its name, its settings, deleting it) is theirs and its space's owners'."
 Among a hundred people a list isn't everyone's to rename or delete.
-A list from before owners has none: it is its space's owners' ("#old is changed by the owners of its space …"), and so is every `general`, however it was made (The list general, below).
+A list from before owners has none: it is its space's owners' ("#old is changed by the owners of its space …"), and so is every list called `general`, however it was made or came by its name (The list general, below).
 A private list is its user's.
 
 | Action | Who may | In the browser | Route | MCP tool |
@@ -1837,8 +1839,8 @@ Text not yet in git is committed first (`keepPendingPages`).
 
 **Delete…** (`#list-delete-dialog`; `POST /tasks/delete-list` with `list`, `to`, `close` and `confirm`; `DeleteListOp`): the list goes, in one commit (`Delete list #shop`; the pins it drops from users' own registries in Zonewiki's `Unpin a deleted list` right after, one per user: `listFilesApart`); **its tasks stay**, open and closed ones, in the list `to` names.
 With none named, a private list's go to your Inbox (they stay private); a shared list's, with users, to the list `general` of the list's own space, the main space's or a space's, made there for them when there is none (a shared task is always in a list, and it never leaves its space unasked: The list general); without users to the Inbox.
-The dialog offers those first: "Your Inbox", "#general" (a space's "#dev/general"), "The Inbox (no list)", then the other lists ("#name (private)", or "(shared)" when deleting a private list), those of the list's own space before the others.
-`general` itself with tasks in it is deleted only with another list named for them ("With users a shared task is always in a list: name the list the tasks of #general go to"); with no other shared list the dialog says "No other shared list".
+The dialog offers those first: "Your Inbox", "#general" (a space's "#dev/general"), "The Inbox (no list)", then the other lists ("#name (private)", or "(shared)" when deleting a private list; one of another space by its address, "#dev/todo"), those of the list's own space before the others.
+`general` itself (or its space's list whose name looks the same) with tasks in it is deleted only with another list named for them, since its tasks would go to itself ("With users a shared task is always in a list: name the list the tasks of #general go to"); its dialog offers no default but the other lists, and with no other shared list it says "No other shared list".
 Into a list of another space by name they go as a move there does, asked first (Moving a task or a list to another space: "every task of “mine” will be seen by …"; `delete_to`, from which the page puts the question again, and a hidden `confirm` naming that list with the question's digest, so a yes counts for it and that question alone); the commit, in the history of who sees that list, names the list that was the space's only to who sees the space's tasks: it wrote the space's files, so anyone else reads it in Zonewiki's words, "Change tasks" (What a commit says to whom in `docs/spec/rendering.md`).
 
 **Close its N open tasks as won't do** (`#list-delete-close`, `close=1`; offered while the list has open tasks, not ticked): for a list that is over, its open tasks are closed undone in the same commit, as Won't do closes one (Closed shows them with "✗ won't do", and they can be reopened from there), so they aren't left open in another list or in none.
@@ -1874,15 +1876,15 @@ With users there is no Inbox for a viewer (they make no task), nor in sharing mo
 
 #### The list general
 
-A shared task that loses its list (with users) goes to the list **`general`** of its own space, made there for it when there is none (`GeneralListName`, `GeneralFor`, `EnsureGeneralLocked`): a list deleted without naming another (the list's space), a restored or imported task whose list is gone (the space its snapshot's `space` names, else the main space), and the tasks that were in no list before the Inbox (the main space's).
+A shared task that loses its list (with users) goes to the list **`general`** of its own space, made there for it when there is none (`GeneralListName`, `GeneralFor`, `EnsureGeneralLocked`), or to its list whose name looks the same (`listNameKey`: a full-width `ｇｅｎｅｒａｌ`), so that none is made beside it: a list deleted without naming another (the list's space), a restored or imported task whose list is gone (the space its snapshot's `space` names, else the main space), and the tasks that were in no list before the Inbox (the main space's).
 So a space's task never lands in the main space's `general`, nor in another space's.
 **Every place has its own `general`**, whatever the others have, as any name is one list's in its space only.
 A space's is named with its space, `dev/general` (`generalRef`, A list's address), the main space's `general`. Who isn't in the space never sees it.
 Before, a space's was named `general` by its members: a start names their pins of it with its space once (`repinSpaceGenerals`, for who was in a space that had one, a disabled user too, and had no private `general`, and only while the main space has no `general`, which a plain `general` named otherwise; the mark `.zone/space-general-pins` says it was done), but pages, embeds (`[[tasks: list=general]]`), links and an assistant's words that say `general` aren't rewritten: they name the main space's from then on.
-A space's `general` keeps its name ("A space's #general keeps its name: move its tasks to another list and delete it instead").
-No list is made `general` by hand, or renamed or shared into it (Lists, above): only Zonewiki makes one, so each place has one at most, and the name says which.
-A `general` has no owners of its own, however it is made (a list deleted into it, a restored or imported task, a start): it holds the tasks of whoever's list goes or comes back, so it is its space's owners' (Who manages a list), who can take its tasks elsewhere and delete it. Owners an older Zonewiki wrote into a space's `general` (who deleted a list into it) are not read (`CanManageList`).
-It is a list like any other.
+Otherwise **`general` is a list like any other**: anyone who may make a list in a space makes one called `general` (New list…, Make shared…, a private space's Share…), whoever manages a list renames it to `general` or away, and a `general` moves, is made private or is deleted as any list; a name that looks like a list's of its space is refused as ever (List names, above).
+A list called `general` has no owners of its own, however it is made or came by its name (a list deleted into it, a restored or imported task, a start, New list…, a rename): it holds the tasks of whoever's list goes or comes back, so it is its space's owners' (Who manages a list), who can take its tasks elsewhere and delete it.
+So **making a list called `general`, or renaming one to it, gives its management to the space's owners**: the member who made or renamed it changes its tasks, and the list itself is theirs no more.
+Owners an older Zonewiki wrote into a `general`'s entry (who deleted a list into it) are not read (`CanManageList`), and a rename away writes the entry with none (`PlanListRename`), so they don't come to manage the list under its new name.
 
 ### My tasks
 

@@ -307,31 +307,37 @@ func TestMakePrivateTakesTasksStoredOutOfOrder(t *testing.T) {
 	}
 }
 
-// A space made private with its general is refused by Share… of the
-// private space until that list is renamed.
-func TestShareRefusesASpaceMadePrivateWithItsGeneral(t *testing.T) {
+// A space made private with its general, then shared again by Share…
+// of the private space: the list general goes along, with its task, as
+// any list does.
+func TestShareCarriesTheGeneralOfASpaceMadePrivate(t *testing.T) {
 	wk := shedWithLists(t)
 	alice := AsUser("alice")
 	if err := makePrivateNow(t, wk, alice, "shed"); err != nil {
 		t.Fatal(err)
 	}
-	share := func() error {
+	if wk.TaskFiles.ReadLists(shedPrivate).Find(GeneralListName) == nil {
+		t.Fatal("Make private left general behind")
+	}
+	share := func(yes string) error {
 		wk.PagesMu.Lock()
 		defer wk.PagesMu.Unlock()
-		_, err := wk.SharePrivateOp(alice, "shed", "barn", "", []SpaceEntry{{"bob", SpaceWrites}}, "")
+		_, err := wk.SharePrivateOp(alice, "shed", "barn", "", []SpaceEntry{{"bob", SpaceWrites}}, yes)
 		return err
 	}
-	if err := share(); err == nil || !strings.Contains(err.Error(), "can't be called general") {
+	err := share("")
+	if !errors.As(err, new(*AskError)) {
 		t.Fatalf("Share… with general: %v", err)
 	}
-	wk.PagesMu.Lock()
-	_, err := wk.RenameListOp(alice, "private/shed/general", "misc", "")
-	wk.PagesMu.Unlock()
-	if err != nil {
+	if err := share(askDigest(t, err)); err != nil {
 		t.Fatal(err)
 	}
-	if err := share(); !errors.As(err, new(*AskError)) {
-		t.Errorf("Share… once renamed: %v", err)
+	barn := taskmodel.SpaceOwner("barn")
+	if wk.TaskFiles.ReadLists(barn).Find(GeneralListName) == nil {
+		t.Error("barn has no general")
+	}
+	if got := openByID(wk, "alice")["s3"]; got == nil || got.Owner != barn || got.List != GeneralListName {
+		t.Errorf("general's task: %+v", got)
 	}
 }
 

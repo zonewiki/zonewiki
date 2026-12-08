@@ -1415,17 +1415,18 @@ func (sv *Server) listOpenCounts(rq *wiki.Req, v *tasksPageView, list *wiki.List
 func (sv *Server) listDeleteChoices(rq *wiki.Req, v *tasksPageView, list *wiki.ListInfo) {
 	// Where a deleted list's tasks go when no list is named: a private
 	// list's to the Inbox, a shared one's with users to the #general of its
-	// own place, where that can be (GeneralFor).
-	if sv.wk.Settings().Users != nil && !list.Private() && list.Name != wiki.GeneralListName {
-		var general wiki.ListInfo
+	// own place, where that can be (GeneralFor): none when it is that list.
+	var general wiki.ListInfo
+	if sv.wk.Settings().Users != nil && !list.Private() {
 		general, v.DeleteToGeneral = sv.wk.GeneralFor(list.Owner)
+		v.DeleteToGeneral = v.DeleteToGeneral && general.Ref != list.Ref
 		v.DeleteGeneral = general.Ref
 	}
 	// Where its tasks can go when it is deleted: the other lists the user
 	// writes, a private list's own kind first, then those of its own place.
 	for _, ref := range wiki.SortedKeys(rq.TaskLists(sv.wk)) {
 		if o := rq.TaskLists(sv.wk)[ref]; o.Ref != list.Ref && (list.Private() || !o.Private()) && sv.wk.CanWriteList(rq.Who(), o) &&
-			!(v.DeleteToGeneral && o.Owner == list.Owner && o.Name == wiki.GeneralListName) {
+			!(v.DeleteToGeneral && o.Ref == general.Ref) {
 			v.MoveTo = append(v.MoveTo, o)
 		}
 	}
@@ -1448,7 +1449,7 @@ func (sv *Server) listDeleteBack(rq *wiki.Req, q url.Values, v *tasksPageView, l
 		v.DeleteError = msgListNotOffered
 	} else {
 		v.DeleteTo, v.DeleteClose = to, q.Get("delete_close") != ""
-		v.DeleteError, v.DeleteConfirm = listAsk(sv.wk.CheckListDelete(rq.Who(), list.Ref, to, v.DeleteClose), cmp.Or(to, wiki.GeneralListName))
+		v.DeleteError, v.DeleteConfirm = listAsk(sv.wk.CheckListDelete(rq.Who(), list.Ref, to, v.DeleteClose), to)
 	}
 }
 
@@ -1738,8 +1739,8 @@ func (sv *Server) deleteListRoute(w http.ResponseWriter, r *http.Request) {
 	// confirm: the yes to the question the dialog put of that list (its
 	// tasks to another space: who will see them, who no longer will), its
 	// digest with it: a yes to another list is none, and one to a question
-	// changed since asks again.
-	yes := wiki.ConfirmedDigest(r.PostFormValue("confirm"), cmp.Or(to, wiki.GeneralListName))
+	// changed since asks again. With no list named nothing is asked.
+	yes := wiki.ConfirmedDigest(r.PostFormValue("confirm"), to)
 	_, err := sv.wk.DeleteListOp(userOf(r), ref, to, wontDo, yes, "")
 	if err != nil {
 		// Back with the list chosen and the boxes alone: the dialog says the
