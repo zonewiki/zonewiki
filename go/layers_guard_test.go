@@ -585,11 +585,9 @@ var storeImports = map[string]string{
 
 // storeTestImports: what of Zonewiki the store's tests (its _test.go
 // files) may import besides storeImports, each with why: leaves still,
-// never the wiki or a layer above it.
-var storeTestImports = map[string]string{
-	"zonewiki/internal/jsonobj":   "a task request as JSON, which the commit subjects' test hands the task logic (commitsubjects_test.go)",
-	"zonewiki/internal/tasklogic": "the task logic's commit subjects, which the commit subjects' test holds to the wordings git's history has (commitsubjects_test.go)",
-}
+// never the wiki or a layer above it. None today: they import what the
+// store does.
+var storeTestImports = map[string]string{}
 
 // TestStoreImportsOnlyLeaves: the files of package store, its tests too,
 // import of Zonewiki only what storeImports names (and the store itself;

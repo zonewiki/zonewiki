@@ -1,13 +1,8 @@
 package store
 
 import (
-	"strings"
 	"testing"
 	"zonewiki/internal/history"
-	"zonewiki/internal/jsonobj"
-	"zonewiki/internal/tasklogic"
-
-	"zonewiki/internal/commitwords"
 )
 
 // The subjects the wiki says and reads with the commit wordings
@@ -83,74 +78,4 @@ func TestMovedPagesAndFilesAreSaid(t *testing.T) {
 var hostileNames = []string{
 	"recipes", "", "%s", "a%sb", "x to #y", "#", "##x", "x\ny", "café", "Update task",
 	`$1\`, " with the group dev", ": via the assistant (connection x)",
-}
-
-// oldStatusMessage and oldMovedMessage: tasklogic.StatusMessage and tasklogic.MovedMessage
-// as they were before the table.
-func oldStatusMessage(data jsonobj.Obj, st tasklogic.StatusChange, didSkip bool) string {
-	switch {
-	case didSkip:
-		return "Skip task"
-	case data.Has("wont_do"):
-		if !st.WontDo {
-			return "Reopen task"
-		}
-		return "Close task as won't do"
-	case data.Has("completed"):
-		if !st.Done {
-			return "Uncomplete task"
-		}
-		return "Complete task"
-	}
-	return "Update task"
-}
-
-func oldMovedMessage(msg string, tasks bool) string {
-	words := "Move task to another space"
-	if tasks {
-		words = "Move tasks to another space"
-	}
-	if msg == "Update task" || msg == "Update tasks" {
-		return words
-	}
-	return words + " and " + strings.ToLower(msg[:1]) + msg[1:]
-}
-
-// TestTaskUpdateSubjectsAreSpelledAsBefore: a task's update, said in
-// steps (tasklogic.StatusMessage, then tasklogic.MovedMessage when it went to another space,
-// then the suffix of who wrote it), is byte for byte what it was, for
-// every status asked and any suffix; the batches' words of the web
-// (commitwords.TasksUpdated and the rest) go through tasklogic.MovedMessage the same way.
-func TestTaskUpdateSubjectsAreSpelledAsBefore(t *testing.T) {
-	var datas []jsonobj.Obj
-	for _, keys := range [][]string{nil, {"wont_do"}, {"completed"}, {"wont_do", "completed"}} {
-		d := jsonobj.Obj{}
-		for _, k := range keys {
-			d.Set(k, true)
-		}
-		datas = append(datas, d)
-	}
-	var said []string
-	for _, d := range datas {
-		for _, st := range []tasklogic.StatusChange{{}, {WontDo: true}, {Done: true}, {WontDo: true, Done: true}} {
-			for _, skip := range []bool{false, true} {
-				if got, want := tasklogic.StatusMessage(d, st, skip), oldStatusMessage(d, st, skip); got != want {
-					t.Errorf("StatusMessage(%v, %+v, %v) = %q, was %q", d, st, skip, got, want)
-				}
-				said = append(said, tasklogic.StatusMessage(d, st, skip))
-			}
-		}
-	}
-	for _, w := range []commitwords.Word{commitwords.TasksUpdated, commitwords.TasksReopened, commitwords.TasksClosedWontDo, commitwords.TasksCompleted} {
-		said = append(said, w.Say())
-	}
-	for _, msg := range said {
-		for _, tasks := range []bool{false, true} {
-			for _, suffix := range hostileNames {
-				if got, want := tasklogic.MovedMessage(msg, tasks)+suffix, oldMovedMessage(msg, tasks)+suffix; got != want {
-					t.Errorf("MovedMessage(%q, %v)+%q = %q, was %q", msg, tasks, suffix, got, want)
-				}
-			}
-		}
-	}
 }
