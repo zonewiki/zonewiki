@@ -1,6 +1,6 @@
 // The ways in to the private home and a group's (docs/spec/users.md,
 // Private pages and Groups): GET /private and GET /groups/<group> open
-// them, making them first if they are missing (private.go).
+// them, making them first if they are missing (pageops.go, private.go).
 
 package web
 

@@ -82,8 +82,8 @@ go/layers_guard_test.go says, and only the web serves HTTP.
     says what each alone may say;
   - spaces and groups: spacefile.go (a space's file written; read in
     internal/people), spaceops.go, spaceview.go, spaceentries.go,
-    spacemoves.go, spacetransfer.go, groups.go, groupops.go,
-    placefolders.go;
+    spacemoves.go, spacetransfer.go, spacefolders.go, groups.go,
+    groupops.go, placefolders.go;
   - pages: pages.go, pageops.go (the writes the routes and tools share),
     repointlinks.go, merge.go, private.go, folders.go, uploads.go,
     moveuploads.go, imports.go, quicknotes.go;

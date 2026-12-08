@@ -1446,7 +1446,7 @@ A private page shows 🔒 (`.lock`) beside its title, in the search modal's page
 
 ### Make shared
 
-**Make shared…** (the ⋯ menu of your own private page, `ShareTargets` in `go/internal/wiki/private.go`, `#page-privacy-dialog`) moves it out of your folder (`spaces/~/alice/notes/x` → `notes/x`).
+**Make shared…** (the ⋯ menu of your own private page, `ShareTargets` in `go/internal/wiki/spacemoves.go`, `#page-privacy-dialog`) moves it out of your folder (`spaces/~/alice/notes/x` → `notes/x`).
 In a group, the entry is **Share…** and offers your groups' folders too (Share… under Group pages, below).
 The dialog says where it goes and that everyone who uses the wiki then sees and changes it,
 and submits the ordinary rename (`POST /rename/<slug>` with `from=page`: links re-point on the pages and in the tasks whose readers all see where it went (Links in `docs/spec/editor.md`), the uploads it shows of the space it leaves are copied to `_assets/` (Private uploads, below), one commit `Rename <old> to <new>`; a refusal comes back in the Rename dialog; a place whose name is taken isn't offered).
@@ -1857,7 +1857,7 @@ A page of the main space shows the same mark while its everyone isn't in it (**�
 
 ### Share…
 
-**Share…** (the ⋯ menu, `ShareTargets` in `go/internal/wiki/private.go`, `#page-privacy-dialog`): on any page you may change it offers the spaces you write in but the page's own (the groups' folders you are in, A–Z, your private folder, the shared wiki where you write there), each by its title with where the page goes (the same path below the folder: `spaces/~/alice/notes/x` → `spaces/dev/notes/x` → `notes/x`) and the move's question (Who may move a page to another space, below).
+**Share…** (the ⋯ menu, `ShareTargets` in `go/internal/wiki/spacemoves.go`, `#page-privacy-dialog`): on any page you may change it offers the spaces you write in but the page's own (the groups' folders you are in, A–Z, your private folder, the shared wiki where you write there), each by its title with where the page goes (the same path below the folder: `spaces/~/alice/notes/x` → `spaces/dev/notes/x` → `notes/x`) and the move's question (Who may move a page to another space, below).
 The choice submits the ordinary rename with `share_to=<that name>`, which is the yes to that name, since the dialog showed its question: links re-point, the files it shows go with it, one commit.
 A private page whose only other space is the shared wiki keeps the plain **Make shared…**, which shows the same question; a viewer, a private home, a note, a page whose every other name is taken and a guide that isn't yours to change are offered nothing, and sharing mode, which names no space around the page, offers no Share… (`shareOffer`).
 **A note** is filed into a group's folder with Move to wiki: its folder field offers the folders of your groups, also one with no page in it yet (`pageFolders`), and the shared wiki's, each where you write (`FolderChoices`), and not `spaces/` itself.

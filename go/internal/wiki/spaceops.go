@@ -21,7 +21,7 @@
 //
 // The file itself, its lookups and the log are spacefile.go's; who an
 // entry takes in membership.go's; what is done to the folder when a space
-// ends placefolders.go's.
+// ends spacefolders.go's and placefolders.go's.
 
 package wiki
 
