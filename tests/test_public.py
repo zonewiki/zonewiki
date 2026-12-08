@@ -49,6 +49,7 @@ EDITS = {
 # browser code, the healthcheck, /mcp and OAuth's calls, which want a token.
 NO_LOGIN = {
     "GET /login", "POST /login", "POST /logout", "GET /setup", "POST /setup", "GET /signup", "POST /signup",
+    "GET /password/forgot", "POST /password/forgot",
     "GET /welcome/{token}", "POST /welcome/{token}", "GET /api/health", "GET /public/{path...}", "/mcp",
     "GET /.well-known/oauth-protected-resource", "GET /.well-known/oauth-protected-resource/mcp",
     "GET /.well-known/oauth-authorization-server", "POST /oauth/register", "POST /oauth/token",

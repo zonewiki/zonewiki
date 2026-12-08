@@ -250,6 +250,16 @@ class TestSignup:
         assert resp.status_code == 200 and "Check your mail" in resp.data.decode()   # the same answer
         to, text = signup.mails[-1]
         assert to == "alice@example.org" and "your user name is alice" in text and "/welcome/" not in text
+        # A forgotten password: the page that mails a reset link (Forgot your password).
+        assert f"get a new one at {BASE}/password/forgot" in text and "ask an admin" not in text
+
+    def test_a_shared_account_is_told_to_ask_an_admin(self, client, signup, monkeypatch):
+        monkeypatch.setattr(settings, "USERS", {**USERS, "demo": ("demo-pw", "")})
+        monkeypatch.setattr(settings, "USER_SETTINGS", {"alice": {"role": "admin", "email": "alice@example.org"},
+                                                        "demo": {"shared": "yes", "email": "demo@example.org"}})
+        ask(client, "demo@example.org")
+        to, text = signup.mails[-1]
+        assert "ask an admin of the wiki for a new one" in text and "/password/forgot" not in text
 
     def test_bad_addresses(self, client, signup):
         for email in ("ann", "ann@localhost", "Ann <ann@example.org>", "ann@example.org\r\nBcc: x@y.org"):

@@ -243,6 +243,7 @@ EXEMPT = {
     "POST /login", "POST /logout", "POST /welcome/{token}",
     "POST /setup",                                      # only while the wiki has no login (test_setup.py)
     "POST /signup",                                     # signed out only: a viewer is sent home (test_signup.py)
+    "POST /password/forgot",                            # signed out only: a viewer is sent home (test_forgot.py)
     "POST /api/preview", "POST /api/render-notes",      # render only
     "POST /assistant/token", "POST /assistant/revoke",  # their own MCP token (test_assistant.py)
     "POST /password",                                   # their own password (test_password.py)
