@@ -178,7 +178,8 @@ func ResetMailable(u *User) bool {
 
 // endFormerAdminsLinks drops the links whose maker is no admin in s, for
 // good: made admin again, they don't bring them back. At start and with
-// every change of the settings (settingsTaken), whoever made it.
+// every change of the settings (settingsTaken), whoever made it. A
+// failure is logged.
 func (wk *Wiki) endFormerAdminsLinks(s *Settings) {
 	stale := func(l WelcomeLink) bool { return !MadeByAdmin(s, l) }
 	// Looked at under the links' lock: one being written (MakeLink, its
@@ -186,7 +187,12 @@ func (wk *Wiki) endFormerAdminsLinks(s *Settings) {
 	wk.linksMu.Lock()
 	links, err := wk.ReadLinks()
 	wk.linksMu.Unlock()
-	if err != nil || !slices.ContainsFunc(links, stale) {
+	if err != nil {
+		// The next change of the settings, or start, tries again.
+		oplog.Logf("ending the links of who is no admin any more: reading the links: %v", err)
+		return
+	}
+	if !slices.ContainsFunc(links, stale) {
 		return
 	}
 	if err := wk.changeLinks(func(links []WelcomeLink) ([]WelcomeLink, error) {

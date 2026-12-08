@@ -453,3 +453,36 @@ func TestALinkWrittenAfterItsMakersDemotionTookEffectIsNotMade(t *testing.T) {
 		t.Errorf("links: %+v", links)
 	}
 }
+
+// A connections file that can't be read is said in the log by the end of
+// the gone users' connections: else a removed user's connections lived on
+// and no one could tell. The next change of the settings, or start, tries
+// again.
+func TestTheEndOfTheGoneUsersConnectionsLogsAnUnreadableFile(t *testing.T) {
+	wk, _ := configWiki(t, "[user alice]\npassword = "+people.HashPassword("alice-pw")+"\n")
+	if err := os.MkdirAll(wk.grantsPath(), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	without, err := people.LoadSettings(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := stderrOf(t, func() { wk.endGoneUsersGrants(without) }); !strings.Contains(got, "ending the connections of who is no user any more: reading the connections:") {
+		t.Errorf("log: %q", got)
+	}
+}
+
+// The same for the links file and the end of the former admins' links.
+func TestTheEndOfTheFormerAdminsLinksLogsAnUnreadableFile(t *testing.T) {
+	wk, _ := configWiki(t, "[user alice]\npassword = "+people.HashPassword("alice-pw")+"\n")
+	if err := os.MkdirAll(wk.linksPath(), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	without, err := people.LoadSettings(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := stderrOf(t, func() { wk.endFormerAdminsLinks(without) }); !strings.Contains(got, "ending the links of who is no admin any more: reading the links:") {
+		t.Errorf("log: %q", got)
+	}
+}
