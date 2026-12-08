@@ -126,7 +126,7 @@ func (wk *Wiki) MailSignup(s *Settings, email string) error {
 	}
 	token := NewToken()
 	err := wk.changeLinks(func(links []WelcomeLink) ([]WelcomeLink, error) {
-		links = slices.DeleteFunc(links, func(l WelcomeLink) bool { return l.Kind == "signup" && strings.EqualFold(l.Email, email) })
+		links = slices.DeleteFunc(links, func(l WelcomeLink) bool { return l.Kind == "signup" && people.SameEmail(l.Email, email) })
 		open := 0
 		for _, l := range links {
 			if l.Kind == "signup" {

@@ -163,6 +163,25 @@ func WarnReadable(path string) {
 	}
 }
 
+// NonASCIIEmailLines: a warning for each user whose email or
+// email-pending in the file isn't ASCII, A–Z by name. Such an address
+// is from before the ASCII rule (ValidEmail): the file keeps it, and
+// SameEmail compares it as every other; a door that writes one takes
+// it no more.
+func NonASCIIEmailLines(s *Settings) []string {
+	var lines []string
+	for _, name := range slices.Sorted(maps.Keys(s.Users)) {
+		u := s.Users[name]
+		for i, addr := range []string{u.Email, u.EmailPending} {
+			if !isASCII(addr) {
+				lines = append(lines, fmt.Sprintf("%s's %s %s isn't ASCII: Zonewiki keeps it, but sets no such address "+
+					"any more. Give them one in ASCII: zonewiki user email %s ADDRESS", name, []string{"email", "email-pending"}[i], addr, name))
+			}
+		}
+	}
+	return lines
+}
+
 // Settings: what the file sets, reloaded when it changes; Settings() is
 // the current one.
 type Settings struct {
@@ -664,12 +683,14 @@ func fileUsers(f *settingsfile.File) (map[string]*User, error) {
 		if Truthy(shared.Value) && role == RoleAdmin {
 			return nil, lineError(shared.Line, "%s is shared and an admin: an account several people sign in to can't be an admin.", u.Name)
 		}
+		// Not ValidEmail: an address in ASCII only is the doors' rule
+		// since; one from before is kept (NonASCIIEmailLines).
 		email := u.Values["email"]
-		if email.Value != "" && !ValidEmail(email.Value) {
+		if email.Value != "" && !addressShape(email.Value) {
 			return nil, lineError(email.Line, "%s's email %s isn't a mail address.", u.Name, email.Value)
 		}
 		waiting := u.Values["email-pending"]
-		if waiting.Value != "" && !ValidEmail(waiting.Value) {
+		if waiting.Value != "" && !addressShape(waiting.Value) {
 			return nil, lineError(waiting.Line, "%s's email-pending %s isn't a mail address.", u.Name, waiting.Value)
 		}
 		groups, bad := ParseGroups(u.Values["groups"].Value)

@@ -275,6 +275,7 @@ func TestUserEmail(t *testing.T) {
 		{[]string{"email", "alice", "not an address"}, "isn't a mail address"},
 		{[]string{"email", "alice", "Alice <alice@example.org>"}, "isn't a mail address"},
 		{[]string{"email", "alice", "alice@localhost"}, "isn't a mail address"},
+		{[]string{"email", "alice", "jörg@example.org"}, "isn't a mail address"},
 		{[]string{"email", "carol", "carol@example.org"}, "there is no user carol"},
 		{[]string{"email", "carol", "--remove"}, "there is no user carol"},
 		{[]string{"email"}, "Usage"},

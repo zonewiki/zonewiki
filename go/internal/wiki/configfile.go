@@ -45,6 +45,7 @@ func (wk *Wiki) StartSettings(s *Settings) {
 	if wk.lastStat != nil {
 		people.WarnReadable(wk.ConfigPath())
 	}
+	logNonASCIIEmails(s)
 }
 
 // SettingsError: why the file's last change wasn't taken ("": it was).
@@ -263,7 +264,16 @@ func (wk *Wiki) takeSettings() (s *Settings, f *settingsfile.File, err error) {
 	}
 	wk.settingsErr.Store(nil)
 	people.WarnReadable(path)
+	logNonASCIIEmails(s)
 	return s, f, nil
+}
+
+// logNonASCIIEmails: each address from before the ASCII rule in the
+// settings s, logged once each time they are taken.
+func logNonASCIIEmails(s *Settings) {
+	for _, line := range people.NonASCIIEmailLines(s) {
+		oplog.Logf("%s", line)
+	}
 }
 
 func (wk *Wiki) settingsFailed(err error) {

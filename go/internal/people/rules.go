@@ -77,9 +77,16 @@ var domainRE = regexp.MustCompile(`^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z][a-z0
 // comments), as a mail header can carry it, in ASCII: an address names
 // an account at the login, and only in ASCII do lowercasing and case
 // folding agree, so no look-alike ("alİce") is another user's address.
-func ValidEmail(s string) bool {
-	if len(s) > 254 || strings.ContainsAny(s, " \t\r\n<>\"(),;:\\[]") ||
-		strings.ContainsFunc(s, func(r rune) bool { return r > unicode.MaxASCII }) {
+func ValidEmail(s string) bool { return isASCII(s) && addressShape(s) }
+
+func isASCII(s string) bool {
+	return !strings.ContainsFunc(s, func(r rune) bool { return r > unicode.MaxASCII })
+}
+
+// addressShape: ValidEmail without the ASCII rule, what the settings file
+// takes from before it (NonASCIIEmailLines warns of those).
+func addressShape(s string) bool {
+	if len(s) > 254 || strings.ContainsAny(s, " \t\r\n<>\"(),;:\\[]") {
 		return false
 	}
 	a, err := mail.ParseAddress(s)

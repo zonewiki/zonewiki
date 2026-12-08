@@ -186,6 +186,38 @@ func TestTheFileGivesAnAddressToOneUser(t *testing.T) {
 	}
 }
 
+// An address a file from before the ASCII rule holds, non-ASCII but an
+// address otherwise, is loaded (the wiki starts, its settings change):
+// SameEmail still compares it with every other; only the doors that
+// write one take ASCII alone. One that is no address is refused still.
+func TestNonASCIIEmailInTheFileIsLoaded(t *testing.T) {
+	t.Parallel()
+	hash := HashPassword("pw")
+	for _, key := range []string{"email", "email-pending"} {
+		f, err := ParseConfig("[user jorg]\npassword = " + hash + "\n" + key + " = Jörg@corp.io\n")
+		if err != nil {
+			t.Fatal(err)
+		}
+		s, err := LoadSettings(f)
+		if err != nil {
+			t.Fatalf("%s: refused: %v", key, err)
+		}
+		if got := s.Users["jorg"].Email + s.Users["jorg"].EmailPending; got != "jörg@corp.io" {
+			t.Errorf("%s: %q", key, got)
+		}
+		if lines := NonASCIIEmailLines(s); len(lines) != 1 || !strings.Contains(lines[0], "jorg") {
+			t.Errorf("%s: warnings %q", key, lines)
+		}
+	}
+	f, err := ParseConfig("[user jorg]\npassword = " + hash + "\nemail = jörg@corp\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := LoadSettings(f); err == nil || !strings.Contains(err.Error(), "isn't a mail address") {
+		t.Errorf("no address loaded: %v", err)
+	}
+}
+
 // An address is ASCII: lowercasing then compares as case folding does,
 // and no look-alike ("alİce", "ſam") names another user's address.
 func TestValidEmailTakesASCIIOnly(t *testing.T) {

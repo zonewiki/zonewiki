@@ -881,6 +881,7 @@ var peopleForAnyone = map[string]string{
 	"ValidEmail":               "an address is one",
 	"SameEmail":                "two addresses are one, as every comparison of them has it",
 	"FileEmailOwner":           "the user of a settings file whose confirmed address one is, for the doors that write one",
+	"NonASCIIEmailLines":       "the start's warnings of addresses from before the ASCII rule, by user name",
 	"MailKinds":                "the kinds of mail",
 	// Passwords and tokens: hashing and comparing, no settings asked.
 	"AskPassword":   "a password asked on the terminal",
