@@ -737,13 +737,17 @@ func TestAConnectionsLimitsDecideInOnePlace(t *testing.T) {
 // (membership.go) and who may see or change what is kept there (access.go)
 // are asked with an asker, in those files. So nothing in place.go names an
 // asker: not the type, not AsUser, not a question of place that takes one
-// (member, sees, own, theirs, writes). Not seen: an asker that comes from a
+// (member, sees, own, theirs, writes), nor package asker's own names for
+// the type and a user's asker (asker.Asker, asker.User), which package
+// people's place.go would write where the wiki's names aren't at hand. Not seen: an asker that comes from a
 // function's result and is handed on without its type being written.
 func TestAPlaceIsWhatItIsWhoeverAsks(t *testing.T) {
 	s := readSource(t)
 	for _, name := range placeFile {
 		ast.Inspect(s.files[name], func(n ast.Node) bool {
-			if n != nil && (s.named(n, "Asker", "AsUser") || s.of(n, "Wiki", "member", "Sees", "Own", "Theirs", "Writes")) {
+			e, _ := n.(ast.Expr)
+			if n != nil && (s.named(n, "Asker", "AsUser") || s.of(n, "Wiki", "member", "Sees", "Own", "Theirs", "Writes") ||
+				e != nil && s.imported(e, "zonewiki/internal/asker", "Asker", "User")) {
 				t.Errorf("%s: %s names who asks. What a place is doesn't depend on that: "+
 					"who is in a place goes in membership.go, who may see or change what is kept there in access.go.", s.fset.Position(n.Pos()), name)
 			}
