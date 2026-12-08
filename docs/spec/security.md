@@ -185,7 +185,7 @@ and the victim would then work in that account without noticing: tasks, uploads 
 Each scheme reads only its own name, never the other (`readSession`): over HTTPS a cookie named `session` is ignored, over http one named `__Host-session`.
 A `session` cookie from before the prefix is ignored over HTTPS, so its user signs in once more;
 it is neither cleared nor signed out, and runs out within its 30 days.
-A wiki also reached over plain http (a LAN port beside the proxy) still takes that old cookie there until it runs out.
+A wiki also reached over plain http (a LAN port beside the proxy) still takes there an old cookie that was set over http, until it runs out; one set over HTTPS is `Secure` and never sent there.
 A very old browser may let a cookie without a name, whose value is `__Host-session=…`, pass as `__Host-session`; the server can't tell the two apart, and current browsers refuse it.
 The protection needs Zonewiki to see the request as HTTPS: a proxy that ends TLS sends `X-Forwarded-Proto: https` (`isHTTPS`), or the cookie is `session` without `Secure`.
 
