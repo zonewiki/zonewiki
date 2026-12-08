@@ -80,6 +80,12 @@ import (
 //     be made (a map, a sync.Cond on a field's lock, the task store) is
 //     made in NewWiki.
 type Wiki struct {
+	// Store: the wiki's store (store.go): its commits, settings, config,
+	// clock, usage and the wait for the requests running. Embedded, so its
+	// fields and methods are the wiki's (wk.Cfg, wk.Settings()); made by
+	// NewWiki, with the wiki's hooks.
+	*Store
+
 	// Semantic is the index ZONE_SEMANTIC_SEARCH turns on, nil when it is
 	// off: then search is by keywords only and pages have no Related
 	// section. Set once, before the wiki answers a request (main; a test,
@@ -101,17 +107,6 @@ type Wiki struct {
 	// under it never takes it again. Lock order: PagesMu, then TaskFiles'
 	// lock (a rename's links in tasks), then CommitMu.
 	PagesMu sync.Mutex
-	// CommitMu: one commit at a time (GitCommit), and no commit while a
-	// pack removes the loose objects it made superfluous (PackNow,
-	// JoinPacks).
-	CommitMu sync.Mutex
-	// Packing: the commits since the last pack, and whether a pack or a
-	// join runs now (Packing, gitstore.go); its own lock.
-	Packing struct {
-		sync.Mutex
-		Commits int
-		Running bool
-	}
 	// deletions: every page's latest deletion in the history and its
 	// renames since (readDeletions), newest first (Sha the deleting or
 	// renaming commit, Title not yet known), as read up to the
@@ -161,15 +156,6 @@ type Wiki struct {
 		triedAt  time.Time // when git last failed to answer
 		versions map[string]bool
 	}
-	// spoolMu: one mail is counted and written at a time, so the mail
-	// folder never holds more than SpoolMax.
-	spoolMu sync.Mutex
-	// drafts: a page's file, as git names it (WikiRel) → the user whose
-	// save last wrote it without a commit (the editor's auto-save, a ticked
-	// checkbox), under draftsMu. In memory, as Zonewiki is one process;
-	// after a restart an uncommitted file's author is unknown.
-	draftsMu sync.Mutex
-	drafts   map[string]string
 	// givenBases, writtenBases: the texts handed out and the texts saves
 	// wrote, by their hash, for a save from an older one to be merged from
 	// (Bases, merge.go); each list has its own lock.
@@ -277,18 +263,6 @@ type Wiki struct {
 	// disabled or pending watcher as if signed in (signedIn: once a
 	// watcher a move, not once a key).
 	signedInCopies atomic.Int64
-	// used: what the wiki holds, in bytes, as storage-max counts it: every
-	// file in the data directory but .git/ and Zonewiki's own folder
-	// (.zone/: the settings, the session key, the search's cache), which
-	// the user doesn't control. Walked only when a write asks (CheckRoom),
-	// and then at most once a minute (a walk takes milliseconds: 20,000
-	// files in 10 ms); a write that adds a file adds it meanwhile (added),
-	// so a burst of uploads can't slip past the limit. Its own lock.
-	used struct {
-		sync.Mutex
-		bytes int64
-		at    time.Time
-	}
 	// imports: the files the shared guides pull in, looked up at most once
 	// a second (a walk of the wiki's folders): CanWrite asks for every page
 	// of a list. Its own lock.
@@ -362,15 +336,6 @@ type Wiki struct {
 	// (StartDigests); nil where no server was made, as in most tests:
 	// then no one is told.
 	DigestsSent func()
-	// SettingsTaken: what a change of the settings put in effect does in
-	// the layers above (settingsTaken), called by tookSettings after
-	// FlightMu's unlock, under reloadMu where the reload puts it in effect
-	// at once (reloadSettings, takeSpacesNow). Set in NewWiki; never nil.
-	SettingsTaken func(old, s *Settings)
-	// Committed: what a commit git made does in the layers above
-	// (committed), called by commitChanged under CommitMu, after the
-	// commit. Set in NewWiki; never nil.
-	Committed func(c Commit)
 	// digestKick: the loop looks again now instead of within the minute: the
 	// settings changed (an address was confirmed, the wiki's timezone set).
 	digestKick chan struct{}
@@ -380,20 +345,6 @@ type Wiki struct {
 		sync.Mutex
 		dir, line string
 		known     bool
-	}
-	// UsageStats: the counts in memory, as the files have them plus what
-	// came since the last write. on: this process serves the wiki (a
-	// command's commits, a test's, count nothing). seen: each user's last
-	// active day ("" is the one person of a wiki without users).
-	UsageStats struct {
-		sync.Mutex
-		on      bool
-		dir     string
-		Days    map[string]*UsageDay
-		Seen    map[string]string
-		dirty   bool
-		flushed time.Time
-		failed  bool // the last write failed, and it was said
 	}
 	// watchStore: every user's watches, read once for a wiki's folder and
 	// written when one changes. Lost with Zonewiki's folder, nobody watches
@@ -410,10 +361,6 @@ type Wiki struct {
 		// (listFollowsLocked) and dropped when by changes.
 		follows *listFollowIndex
 	}
-	// settingsAuthor: who made the settings change being reloaded, so its
-	// line in the log names them (tookSettings); "" for a change by hand or
-	// a command.
-	settingsAuthor atomic.Pointer[string]
 
 	// Tasks: the task store, and what is kept beside the task files of who
 	// saw and brought in which tasks, of the counts shown, and of the task
@@ -488,48 +435,6 @@ type Wiki struct {
 	// commit message names only to who sees a space's tasks (HideNames),
 	// asked for every commit shown. Replaced whole.
 	spaceLists atomic.Pointer[tasksyntax.SpaceListBook]
-
-	// The settings: those in effect, their reloading when the file
-	// changes, and the wait for the requests running before a change takes
-	// effect (configfile.go; the reload is in settingsedit.go).
-
-	// Current: the settings in effect, which Settings() reads; a change
-	// replaces them whole (betweenRequests, EndRequest).
-	Current atomic.Pointer[Settings]
-	// reloadMu locks what the reload (ReloadSettings, which looks at the
-	// file at most every ReloadEvery) keeps of the file: lastLook, its last
-	// look, and lastStat. settingsErr: why the file's last change wasn't
-	// taken (SettingsError).
-	reloadMu    sync.Mutex
-	lastLook    time.Time
-	lastStat    os.FileInfo // the file as last read; nil: there was none
-	settingsErr atomic.Pointer[string]
-	// The wait for the requests running (BeginRequest, EndRequest,
-	// betweenRequests: a change takes effect only when none is): FlightMu
-	// locks InFlight, the requests running, waiting and waits; flightDone,
-	// on FlightMu, is broadcast when the last one ends or a wait's time is
-	// up.
-	FlightMu   sync.Mutex
-	flightDone *sync.Cond
-	InFlight   int
-	waiting    *Settings // a change waiting for the requests running; the newest
-	waits      int       // the waits begun (betweenRequests): which one is current
-	// Draining: the waits running, each until it put its change in effect
-	// (or another did): a test's folder goes only after them (testWiki),
-	// since what a change does besides (tookSettings) reads cfg.
-	Draining sync.WaitGroup
-
-	// Clock: the time a test wants it to be (now, clock.go); nil, as it
-	// is but in a test: the machine's.
-	Clock func() time.Time
-
-	// The configuration (config.go).
-
-	// Cfg: what is fixed for the process, from the environment (Config),
-	// among it Data, the wiki's folder. nil in a new wiki: it is set once,
-	// before the wiki answers anything (main, a command, a test's
-	// testWiki).
-	Cfg *Config
 }
 
 // Asks for a reset link by mail a client makes in an hour, at most,
@@ -541,7 +446,6 @@ const resetsPerClient = 5
 // NewWiki: a wiki that keeps nothing yet.
 func NewWiki() *Wiki {
 	wk := &Wiki{
-		drafts:       map[string]string{},
 		givenBases:   &baseList{texts: map[string]string{}},
 		writtenBases: &baseList{texts: map[string]string{}},
 
@@ -551,6 +455,7 @@ func NewWiki() *Wiki {
 		ChunkIndexCache:  IndexCache{File: "sections.idx"},
 		WriteIndexFiles:  true,
 	}
+	wk.Store = newStore(wk.committed, wk.settingsTaken)
 	wk.UploadTickets.ByHash = map[string]UploadTicket{}
 
 	wk.SignupsByClient, wk.SignupsInAll = newHourlyCap(signupsPerClient), newHourlyCap(signupsPerHour)
@@ -563,9 +468,6 @@ func NewWiki() *Wiki {
 	wk.brought.by = map[string]string{}
 	wk.countsKept.of = map[string]*tasklogic.UserCounts{}
 
-	wk.flightDone = sync.NewCond(&wk.FlightMu)
-	wk.SettingsTaken = wk.settingsTaken
-	wk.Committed = wk.committed
 	return wk
 }
 

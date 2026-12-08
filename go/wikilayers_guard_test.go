@@ -70,6 +70,7 @@ var wikiLayerOf = map[string]string{
 	"secret.go":          "base",
 	"spool.go":           "base",
 	"storage.go":         "base",
+	"store.go":           "base",
 	"throttle.go":        "base",
 	"usage.go":           "base",
 	"versions.go":        "base",
