@@ -16,6 +16,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/refusal"
 )
 
@@ -222,7 +223,7 @@ func TestAMoveStoppedAfterItsCopiesLeavesNoFolder(t *testing.T) {
 	if err == nil {
 		t.Fatal("not stopped")
 	}
-	if Exists(filepath.Join(wk.Cfg.Data, "spaces/dev/_assets")) {
+	if pagefiles.Exists(filepath.Join(wk.Cfg.Data, "spaces/dev/_assets")) {
 		t.Error("the folder made for the copies is left")
 	}
 }
@@ -244,13 +245,13 @@ func TestACopyIsServedOnlyOnceItsMoveIsMade(t *testing.T) {
 		t.Fatal(err)
 	}
 	dev := wk.PlaceOf("spaces/dev/x")
-	if p, _ := wk.UploadPath(dev, "a.png"); Exists(p) {
+	if p, _ := wk.UploadPath(dev, "a.png"); pagefiles.Exists(p) {
 		t.Error("the copy is there before the move is made")
 	}
 	if _, ok := wk.UploadPath(dev, stagingPrefix+"a.png"); ok {
 		t.Error("the staged copy is an upload's name")
 	}
-	if placed := staged.place(); len(placed) != 1 || Exists(filepath.Join(filepath.Dir(placed[0]), stagingPrefix+"a.png")) {
+	if placed := staged.place(); len(placed) != 1 || pagefiles.Exists(filepath.Join(filepath.Dir(placed[0]), stagingPrefix+"a.png")) {
 		t.Errorf("placed %q", placed)
 	}
 	putFile(t, wk, "spaces/dev/_assets/"+stagingPrefix+"b.png", []byte("b"))
@@ -258,7 +259,7 @@ func TestACopyIsServedOnlyOnceItsMoveIsMade(t *testing.T) {
 	wk.DropStagedCopies()
 	for rel, want := range map[string]bool{"spaces/dev/_assets/" + stagingPrefix + "b.png": false,
 		"_assets/" + stagingPrefix + "c.png": false, "spaces/dev/_assets/a.png": true, "_assets/a.png": true} {
-		if Exists(filepath.Join(wk.Cfg.Data, filepath.FromSlash(rel))) != want {
+		if pagefiles.Exists(filepath.Join(wk.Cfg.Data, filepath.FromSlash(rel))) != want {
 			t.Errorf("%s there: %v", rel, !want)
 		}
 	}

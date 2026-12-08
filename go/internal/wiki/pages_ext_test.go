@@ -7,6 +7,7 @@ import (
 	"sort"
 	"testing"
 	"zonewiki/internal/mdtext"
+	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/tasksyntax"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
@@ -105,7 +106,7 @@ func TestMarkdownLinksAreBacklinks(t *testing.T) {
 		"a": "# A\n\n[Golf](golf.md#werkstatt)\n",
 		"b": "# B\n\n[Golf](golf \"the car\")\n",
 	})
-	targets := wiki.PageLinkTargets(pageText(t, wk, "state"), "state")
+	targets := pagefiles.PageLinkTargets(pageText(t, wk, "state"), "state")
 	for _, want := range []string{"ivo-petrenko", "signals", "people/ivo"} {
 		if !targets[want] {
 			t.Errorf("%s not a target of state: %v", want, targets)
@@ -144,12 +145,12 @@ func pageText(t *testing.T, wk *wiki.Wiki, slug string) string {
 func TestRelInside(t *testing.T) {
 	t.Parallel()
 	for p, want := range map[string]string{"/w": ".", "/w/a/b.md": "a/b.md", "/w/..x/c": "..x/c"} {
-		if rel, ok := wiki.RelInside("/w", p); !ok || rel != want {
+		if rel, ok := pagefiles.RelInside("/w", p); !ok || rel != want {
 			t.Errorf("RelInside(/w, %s) = %q, %v", p, rel, ok)
 		}
 	}
 	for _, p := range []string{"/", "/x", "/w/../x", "/wiki"} {
-		if _, ok := wiki.RelInside("/w", p); ok {
+		if _, ok := pagefiles.RelInside("/w", p); ok {
 			t.Errorf("RelInside(/w, %s) inside", p)
 		}
 	}

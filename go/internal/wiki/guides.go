@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 	"zonewiki/internal/mdtext"
+	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
 )
@@ -68,7 +69,7 @@ func (wk *Wiki) keepGuidePulls() {
 // guide's or one a guide pulls in: so the write check and what an
 // assistant is given of the guides change together, at once.
 func (wk *Wiki) forgetGuideReadings(paths []string) {
-	root := ResolvePath(wk.Cfg.Data)
+	root := pagefiles.ResolvePath(wk.Cfg.Data)
 	wk.guidePulls.Lock()
 	wikiReading := wk.guidePulls.reading
 	wk.guidePulls.Unlock()
@@ -106,10 +107,10 @@ func (wk *Wiki) readGuidePulls(over map[string]*string) map[string]bool {
 // pulledSlugs: the pages pulled in, by their paths from the wiki without
 // .md.
 func (r GuideReading) pulledSlugs(wk *Wiki) map[string]bool {
-	root := ResolvePath(wk.Cfg.Data)
+	root := pagefiles.ResolvePath(wk.Cfg.Data)
 	slugs := map[string]bool{}
 	for file := range r.steps {
-		rel, _ := RelInside(root, file)
+		rel, _ := pagefiles.RelInside(root, file)
 		slugs[strings.TrimSuffix(filepath.ToSlash(rel), ".md")] = true
 	}
 	return slugs
@@ -167,12 +168,12 @@ func (wk *Wiki) WikiGuideReading() GuideReading {
 // wikiGuideReading: WikiGuideReading as it would be with the files of
 // over holding the text over gives (readGuidePulls).
 func (wk *Wiki) wikiGuideReading(over map[string]*string) GuideReading {
-	root := ResolvePath(wk.Cfg.Data)
+	root := pagefiles.ResolvePath(wk.Cfg.Data)
 	textOf := func(file string) (string, bool) {
 		if text, ok := over[file]; ok {
 			return deref(text), text != nil
 		}
-		text, err := ReadText(file)
+		text, err := pagefiles.ReadText(file)
 		return text, err == nil
 	}
 	tops := map[string]bool{}
@@ -188,7 +189,7 @@ func (wk *Wiki) wikiGuideReading(over map[string]*string) GuideReading {
 		}
 	}
 	pulls := func(_, target string) bool {
-		rel, inside := RelInside(root, target)
+		rel, inside := pagefiles.RelInside(root, target)
 		return inside && inMainFolder(filepath.ToSlash(rel))
 	}
 	steps := PullsNearestFirst(root, slices.Collect(maps.Keys(tops)), textOf, pulls)
@@ -262,7 +263,7 @@ func PullTarget(root, guide, spec string) (string, bool) {
 	if strings.ContainsAny(spec, "?#[(%") {
 		return "", false
 	}
-	dir, ok := RelInside(root, filepath.Dir(guide))
+	dir, ok := pagefiles.RelInside(root, filepath.Dir(guide))
 	if !ok {
 		return "", false
 	}
@@ -281,7 +282,7 @@ func PullTarget(root, guide, spec string) (string, bool) {
 			depth++
 		}
 	}
-	return ResolvePath(filepath.Join(filepath.Dir(guide), spec)), true
+	return pagefiles.ResolvePath(filepath.Join(filepath.Dir(guide), spec)), true
 }
 
 // GuideAtTop: name is the file of one of the wiki's guide's own at the
@@ -328,7 +329,7 @@ func (wk *Wiki) guidePullsRefused(user Asker, over map[string]*string) error {
 	root, before := wk.wikiRoot(), wk.readGuidePulls(nil)
 	read := false
 	for file := range over {
-		rel, ok := RelInside(root, file)
+		rel, ok := pagefiles.RelInside(root, file)
 		slug := strings.TrimSuffix(filepath.ToSlash(rel), ".md")
 		read = read || ok && (filepath.Dir(file) == root && GuideAtTop(filepath.Base(file)) || before[slug])
 	}
@@ -367,7 +368,7 @@ func (wk *Wiki) movePullsRefused(user Asker, moved map[string]string) error {
 	}
 	for slug, to := range moved {
 		from, dest := wk.SafePath(slug), wk.SafePath(to)
-		if text, err := ReadText(from); from != "" && dest != "" && err == nil {
+		if text, err := pagefiles.ReadText(from); from != "" && dest != "" && err == nil {
 			over[dest] = &text
 		}
 	}

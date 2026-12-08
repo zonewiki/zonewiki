@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
+	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
@@ -527,7 +528,7 @@ func TestAPinOfGeneralStaysWithTheMainSpacesGeneral(t *testing.T) {
 	if got := wk.TaskFiles.ReadLists(own).Pinned; !slices.Equal(got, []string{"general"}) {
 		t.Errorf("alice's pins: %v", got)
 	}
-	if !Exists(wk.spaceGeneralPinsPath()) {
+	if !pagefiles.Exists(wk.spaceGeneralPinsPath()) {
 		t.Error("no mark")
 	}
 }
@@ -622,7 +623,7 @@ func TestPinsOfASpacesGeneralAreRenamedAllOrNone(t *testing.T) {
 	if got := wk.TaskFiles.ReadLists(taskmodel.UserOwner("alice")).Pinned; !slices.Equal(got, []string{"general"}) {
 		t.Errorf("alice's pins: %v", got)
 	}
-	if Exists(wk.spaceGeneralPinsPath()) {
+	if pagefiles.Exists(wk.spaceGeneralPinsPath()) {
 		t.Error("the mark is written")
 	}
 }
@@ -670,7 +671,7 @@ func TestAPinOfGeneralStaysWhileTheMainRegistryCantBeRead(t *testing.T) {
 			if got := wk.TaskFiles.ReadLists(own).Pinned; !slices.Equal(got, []string{"general"}) {
 				t.Errorf("alice's pins: %v", got)
 			}
-			if Exists(wk.spaceGeneralPinsPath()) {
+			if pagefiles.Exists(wk.spaceGeneralPinsPath()) {
 				t.Error("the mark is written")
 			}
 			if err := os.Chmod(path, 0o666); err != nil {
@@ -683,7 +684,7 @@ func TestAPinOfGeneralStaysWhileTheMainRegistryCantBeRead(t *testing.T) {
 			if got := wk.TaskFiles.ReadLists(own).Pinned; !slices.Equal(got, []string{"general"}) {
 				t.Errorf("alice's pins once mended: %v", got)
 			}
-			if !Exists(wk.spaceGeneralPinsPath()) {
+			if !pagefiles.Exists(wk.spaceGeneralPinsPath()) {
 				t.Error("no mark once mended")
 			}
 		})
@@ -720,7 +721,7 @@ func TestASpacesBrokenRegistryLeavesThePinsForTheNextStart(t *testing.T) {
 	if got := wk.TaskFiles.ReadLists(own).Pinned; !slices.Equal(got, []string{"general"}) {
 		t.Errorf("alice's pins: %v", got)
 	}
-	if Exists(wk.spaceGeneralPinsPath()) {
+	if pagefiles.Exists(wk.spaceGeneralPinsPath()) {
 		t.Error("the mark is written")
 	}
 	if err := os.WriteFile(path, good, 0o666); err != nil {
@@ -816,7 +817,7 @@ func repinFailsThenMends(t *testing.T, wk *Wiki, own Owner, mend func()) {
 	if got := wk.TaskFiles.ReadLists(own).Pinned; !slices.Equal(got, []string{"general"}) {
 		t.Errorf("alice's pins: %v", got)
 	}
-	if Exists(wk.spaceGeneralPinsPath()) {
+	if pagefiles.Exists(wk.spaceGeneralPinsPath()) {
 		t.Error("the mark is written")
 	}
 	if err := wk.repinSpaceGenerals(); err != nil {

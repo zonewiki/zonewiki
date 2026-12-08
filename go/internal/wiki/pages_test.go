@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 	"zonewiki/internal/mdtext"
+	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/tasklogic"
 	"zonewiki/internal/taskmodel"
@@ -22,7 +23,7 @@ func TestReferenceWrites(t *testing.T) {
 	t.Parallel()
 	wk := testWiki(t, map[string]string{"old-page": "# Old\n\ncontent\n", "referencer": "# Ref\n\n[[old-page]]\n", "no-link": "# No Link\n\nbody\n"})
 	got, errs := wk.referenceWrites(Asker{}, wk.linksInto(Asker{}, map[string]string{"old-page": "new-page"}), "old-page", "new-page", "", nil)
-	if len(errs) > 0 || len(got) != 1 || got[0].path != filepath.Join(wk.Cfg.Data, "referencer.md") || *got[0].text != "# Ref\n\n[[new-page]]\n" || !got[0].mayFail {
+	if len(errs) > 0 || len(got) != 1 || got[0].Path != filepath.Join(wk.Cfg.Data, "referencer.md") || *got[0].Text != "# Ref\n\n[[new-page]]\n" || !got[0].MayFail {
 		t.Errorf("the pages to write: %+v, %v", got, errs)
 	}
 	if b, _ := os.ReadFile(filepath.Join(wk.Cfg.Data, "referencer.md")); string(b) != "# Ref\n\n[[old-page]]\n" {
@@ -54,7 +55,7 @@ func TestRelinkingReportsWhatFailed(t *testing.T) {
 	}
 	from, to := filepath.Join(wk.Cfg.Data, "old-page.md"), filepath.Join(wk.Cfg.Data, "new-page.md")
 	got, _, linkErr, err := wk.moveWithLinks(AsUser(""), [][2]string{{from, to}}, map[string]string{"old-page": "new-page"}, map[string]string{"new-page": to}, nil)
-	if err != nil || len(got) != 1 || !Exists(to) {
+	if err != nil || len(got) != 1 || !pagefiles.Exists(to) {
 		t.Errorf("the move and the page's link: %q, %v", got, err)
 	}
 	var left *linksLeft
@@ -75,11 +76,11 @@ func TestMoveFolderFailingMovesBack(t *testing.T) {
 		t.Fatal("no error")
 	}
 	for _, slug := range []string{"a/one", "a/two"} {
-		if !Exists(filepath.Join(wk.Cfg.Data, filepath.FromSlash(slug)+".md")) {
+		if !pagefiles.Exists(filepath.Join(wk.Cfg.Data, filepath.FromSlash(slug)+".md")) {
 			t.Errorf("%s isn't back", slug)
 		}
 	}
-	if Exists(filepath.Join(wk.Cfg.Data, "b", "one.md")) {
+	if pagefiles.Exists(filepath.Join(wk.Cfg.Data, "b", "one.md")) {
 		t.Error("b/one.md stayed")
 	}
 }
@@ -230,10 +231,10 @@ func TestPageMetaLeavesSummariesToFolders(t *testing.T) {
 		wk.metaMu.Lock()
 		defer wk.metaMu.Unlock()
 		for _, e := range wk.metaCache {
-			if e.summarized {
+			if e.Summarized {
 				n++
 			}
-			if e.summary != "" {
+			if e.Summary != "" {
 				some++
 			}
 		}
@@ -263,7 +264,7 @@ func TestAFolderKeepsNoSummaryOnAnOlderEntry(t *testing.T) {
 	if err := os.WriteFile(p.Path, []byte("# A\n\nSecond.\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	later := e.mtime.Add(time.Hour)
+	later := e.Mtime.Add(time.Hour)
 	if err := os.Chtimes(p.Path, later, later); err != nil {
 		t.Fatal(err)
 	}
@@ -272,8 +273,8 @@ func TestAFolderKeepsNoSummaryOnAnOlderEntry(t *testing.T) {
 	}
 	wk.metaMu.Lock()
 	defer wk.metaMu.Unlock()
-	if cached := wk.metaCache["a"]; cached.summarized || cached.summary != "" {
-		t.Errorf("the older entry holds %q (summarized %v)", cached.summary, cached.summarized)
+	if cached := wk.metaCache["a"]; cached.Summarized || cached.Summary != "" {
+		t.Errorf("the older entry holds %q (summarized %v)", cached.Summary, cached.Summarized)
 	}
 }
 

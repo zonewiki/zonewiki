@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/mdtext"
+	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/place"
 	"zonewiki/internal/wiki"
 )
@@ -34,7 +35,7 @@ func (sv *Server) privateRoute(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r) // nothing private without users; and who writes nothing there (a viewer) has no private home
 		return
 	}
-	if sv.wk.SafePath(home) != "" && wiki.Exists(sv.wk.SafePath(home)) {
+	if sv.wk.SafePath(home) != "" && pagefiles.Exists(sv.wk.SafePath(home)) {
 		http.Redirect(w, r, mdtext.PathURL("page", home), http.StatusFound)
 		return
 	}
@@ -73,17 +74,17 @@ func (sv *Server) groupRoute(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	file := sv.wk.SafePath(slug)
-	if file == "" || !wiki.Exists(file) {
+	if file == "" || !pagefiles.Exists(file) {
 		if !sv.wk.CanWrite(user, slug) {
 			http.NotFound(w, r) // a viewer makes nothing: no home until someone else made it
 			return
 		}
 		sv.wk.PagesMu.Lock()
 		var err error
-		if !wiki.Exists(file) {
+		if !pagefiles.Exists(file) {
 			if err = os.MkdirAll(filepath.Dir(file), 0o777); err == nil {
-				if err = wiki.WriteText(file, sv.wk.SpaceHomeText(group)); err == nil {
-					err = wiki.NotCommitted(sv.wk.GitCommit(user.Name, commitwords.PageCreatedMessage(slug), file))
+				if err = pagefiles.WriteText(file, sv.wk.SpaceHomeText(group)); err == nil {
+					err = pagefiles.NotCommitted(sv.wk.GitCommit(user.Name, commitwords.PageCreatedMessage(slug), file))
 				}
 			}
 		}

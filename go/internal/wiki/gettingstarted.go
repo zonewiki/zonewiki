@@ -15,6 +15,7 @@ import (
 	"io/fs"
 	"path"
 	"strings"
+	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/refusal"
 
 	"zonewiki/internal/commitwords"
@@ -61,7 +62,7 @@ func (wk *Wiki) ExamplePagesOp(user Asker) error {
 	if err != nil {
 		return err
 	}
-	text, err := CurrentText(home)
+	text, err := pagefiles.CurrentText(home)
 	if err != nil {
 		return err
 	}

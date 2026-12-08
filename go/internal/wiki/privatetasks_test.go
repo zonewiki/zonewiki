@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/tasksyntax"
@@ -304,28 +305,28 @@ func TestAPlainListNameInAPrivateSpaceIsTheSpaces(t *testing.T) {
 	if _, err := wk.RenameListOp(alice, "private/todo", "chores", ""); err != nil {
 		t.Fatal(err)
 	}
-	if text, _ := ReadText(wk.SafePath(day)); !strings.Contains(text, "[[tasks: list=todo]]") {
+	if text, _ := pagefiles.ReadText(wk.SafePath(day)); !strings.Contains(text, "[[tasks: list=todo]]") {
 		t.Errorf("a rename of her own list rewrote the journal's page: %s", text)
 	}
-	if text, _ := ReadText(wk.SafePath("spaces/~/alice/note")); !strings.Contains(text, "[[tasks: list=chores]]") {
+	if text, _ := pagefiles.ReadText(wk.SafePath("spaces/~/alice/note")); !strings.Contains(text, "[[tasks: list=chores]]") {
 		t.Errorf("a rename of her own list left her own page: %s", text)
 	}
 	if _, err := wk.RenameListOp(alice, "private/journal/todo", "days", ""); err != nil {
 		t.Fatal(err)
 	}
-	if text, _ := ReadText(wk.SafePath(day)); !strings.Contains(text, "[[tasks: list=days]]") {
+	if text, _ := pagefiles.ReadText(wk.SafePath(day)); !strings.Contains(text, "[[tasks: list=days]]") {
 		t.Errorf("a rename of the journal's list left its page: %s", text)
 	}
 	if _, _, err := wk.RenamePageOp(alice, "spaces/~/alice/note", "spaces/~/alice/journal/note", "", ""); err != nil {
 		t.Fatal(err)
 	}
-	if text, _ := ReadText(wk.SafePath("spaces/~/alice/journal/note")); !strings.Contains(text, "[[tasks: list=private/chores]]") {
+	if text, _ := pagefiles.ReadText(wk.SafePath("spaces/~/alice/journal/note")); !strings.Contains(text, "[[tasks: list=private/chores]]") {
 		t.Errorf("a move into the journal: %s", text)
 	}
 	if _, _, err := wk.RenamePageOp(alice, day, "spaces/~/alice/day", "", ""); err != nil {
 		t.Fatal(err)
 	}
-	if text, _ := ReadText(wk.SafePath("spaces/~/alice/day")); !strings.Contains(text, "[[tasks: list=private/journal/days]]") {
+	if text, _ := pagefiles.ReadText(wk.SafePath("spaces/~/alice/day")); !strings.Contains(text, "[[tasks: list=private/journal/days]]") {
 		t.Errorf("a move out of the journal: %s", text)
 	}
 	if err := os.Remove(wk.StatePath(people.SpaceFilesDir, "~alice/journal")); err != nil {

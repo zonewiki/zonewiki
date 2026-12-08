@@ -14,6 +14,7 @@ import (
 	"time"
 	"zonefiles"
 	"zonewiki/internal/oplog"
+	"zonewiki/internal/pagefiles"
 )
 
 // BuiltInPublic: the browser code built into the binary.
@@ -59,7 +60,7 @@ func FindPublic() string {
 func PublicNear(dir string) string {
 	for _, p := range []string{filepath.Join(dir, "public"), filepath.Join(dir, "..", "public")} {
 		entry := filepath.Join(p, "zonewiki.js")
-		if !Exists(entry) {
+		if !pagefiles.Exists(entry) {
 			continue
 		}
 		if !ownFolder(p) || !ownFolder(entry) {
@@ -78,13 +79,13 @@ func PublicNear(dir string) string {
 // checkout), else the binary's copy.
 func DocsRoot() fs.FS {
 	if DocsDir != "" {
-		if IsDir(filepath.Join(DocsDir, "docs", "spec")) {
+		if pagefiles.IsDir(filepath.Join(DocsDir, "docs", "spec")) {
 			return os.DirFS(DocsDir)
 		}
 		return nil
 	}
 	if PublicDir != "" {
-		if root := filepath.Dir(PublicDir); IsDir(filepath.Join(root, "docs", "spec")) {
+		if root := filepath.Dir(PublicDir); pagefiles.IsDir(filepath.Join(root, "docs", "spec")) {
 			return os.DirFS(root)
 		}
 	}
@@ -98,7 +99,7 @@ func ReadDoc(name string) (string, error) {
 		return "", fs.ErrNotExist
 	}
 	b, err := fs.ReadFile(root, name)
-	return Newlines(string(b)), err
+	return pagefiles.Newlines(string(b)), err
 }
 
 // fsExists: name is in files.

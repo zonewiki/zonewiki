@@ -11,6 +11,7 @@ import (
 	"strings"
 	"zonewiki/internal/history"
 	"zonewiki/internal/mdtext"
+	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/place"
 )
 
@@ -135,7 +136,7 @@ func (wk *Wiki) readDeletions(revs string) ([]DeletedPage, bool) {
 func deletedPageName(slug string) bool {
 	parts := strings.Split(slug, "/")
 	for i, part := range parts {
-		if !pagePart(part) || i < len(parts)-1 && (strings.HasPrefix(part, "_") || strings.HasPrefix(part, ".")) {
+		if !pagefiles.PagePart(part) || i < len(parts)-1 && (strings.HasPrefix(part, "_") || strings.HasPrefix(part, ".")) {
 			return false
 		}
 	}

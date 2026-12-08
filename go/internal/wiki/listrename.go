@@ -13,6 +13,7 @@ import (
 	"slices"
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/oplog"
+	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
@@ -300,7 +301,7 @@ func (p *listRenamePlan) scanPages(wk *Wiki, user Asker) error {
 		if !p.into(wk.PlaceOf(page.Slug)) || wk.guideRefused(user, page.Slug) {
 			continue
 		}
-		text, err := ReadText(page.Path)
+		text, err := pagefiles.ReadText(page.Path)
 		if err != nil {
 			oplog.Logf("rename of list #%s: %v", p.l.Name, err)
 			return refusal.Refuse(msgRenamePageUnreadable)
@@ -341,9 +342,9 @@ func (wk *Wiki) ApplyListRename(user Asker, plan *listRenamePlan, suffix string)
 		}
 	}
 	if mine, theirs := wk.listFilesApart(user, l.Owner, written); len(mine) > 0 {
-		err := NotCommitted(wk.GitCommit(user.Name, commitwords.ListRenamed.Say(l.Name, name)+suffix, mine...))
+		err := pagefiles.NotCommitted(wk.GitCommit(user.Name, commitwords.ListRenamed.Say(l.Name, name)+suffix, mine...))
 		if err == nil {
-			err = NotCommitted(wk.commitApart(user, commitwords.RenamedListPointed.Say(), theirs))
+			err = pagefiles.NotCommitted(wk.commitApart(user, commitwords.RenamedListPointed.Say(), theirs))
 		}
 		failed = errors.Join(failed, err)
 	}
@@ -367,9 +368,9 @@ func (wk *Wiki) writeListRefs(user Asker, plan *listRenamePlan) (written []strin
 		}
 	}
 	paths := make([]string, len(plan.Pages))
-	files := make([]fileWrite, len(plan.Pages))
+	files := make([]pagefiles.FileWrite, len(plan.Pages))
 	for i, p := range plan.Pages {
-		paths[i], files[i] = p.Path, fileWrite{path: p.Path, text: &p.Text}
+		paths[i], files[i] = p.Path, pagefiles.FileWrite{Path: p.Path, Text: &p.Text}
 	}
 	what := "renaming"
 	if plan.to != plan.l.Owner {

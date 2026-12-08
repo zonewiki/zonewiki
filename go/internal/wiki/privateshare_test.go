@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/people"
 )
 
@@ -55,10 +56,10 @@ func TestSharePrivateAsksWhoWillSeeThenWritesTheFileMovesAndTakesThePrivateFileA
 	if !ok || sp.Title != "Journal" || SpaceEntriesText(sp.Entries) != "bob:writes, alice:owns" {
 		t.Errorf("the made space: %+v", sp)
 	}
-	if !wk.CanSee(bob, "spaces/journal/day") || Exists(filepath.Join(wk.Cfg.Data, "spaces/~/alice/journal/day.md")) {
+	if !wk.CanSee(bob, "spaces/journal/day") || pagefiles.Exists(filepath.Join(wk.Cfg.Data, "spaces/~/alice/journal/day.md")) {
 		t.Error("the folder didn't move")
 	}
-	if wk.PrivateSpaceTitle(alice, "journal") != "" || Exists(wk.StatePath(people.SpaceFilesDir, "~alice", "journal")) {
+	if wk.PrivateSpaceTitle(alice, "journal") != "" || pagefiles.Exists(wk.StatePath(people.SpaceFilesDir, "~alice", "journal")) {
 		t.Error("the private space's file is left")
 	}
 	if b, _ := os.ReadFile(filepath.Join(wk.Cfg.Data, "spaces/~/alice/plans.md")); !strings.Contains(string(b), "[[spaces/journal/day") {
@@ -115,7 +116,7 @@ func TestSharePrivateRefusesWhatCantMoveBeforeAsking(t *testing.T) {
 			t.Errorf("%v: %v", c.who, err)
 		}
 	}
-	if Exists(wk.StatePath(people.SpaceFilesDir, "jj")) || wk.PrivateSpaceTitle(AsUser("alice"), "journal") != "Journal" {
+	if pagefiles.Exists(wk.StatePath(people.SpaceFilesDir, "jj")) || wk.PrivateSpaceTitle(AsUser("alice"), "journal") != "Journal" {
 		t.Error("something written")
 	}
 }
@@ -141,13 +142,13 @@ func TestSharePrivateWhoseMoveFailsLeavesNoMadeSpace(t *testing.T) {
 	if err == nil || errors.As(err, &ask) {
 		t.Fatalf("moved: %v", err)
 	}
-	if _, ok := wk.Space("jj"); ok || Exists(wk.StatePath(people.SpaceFilesDir, "jj")) {
+	if _, ok := wk.Space("jj"); ok || pagefiles.Exists(wk.StatePath(people.SpaceFilesDir, "jj")) {
 		t.Error("the made space is left")
 	}
 	if log := fileText(t, wk.StatePath("spaces.log")); strings.Count(log, `"space":"jj"`) != 2 || !strings.Contains(log, `"removed":["alice"]`) {
 		t.Errorf("spaces.log: %s", log)
 	}
-	if wk.PrivateSpaceTitle(alice, "journal") != "Journal" || !Exists(filepath.Join(wk.Cfg.Data, "spaces/~/alice/journal/day.md")) {
+	if wk.PrivateSpaceTitle(alice, "journal") != "Journal" || !pagefiles.Exists(filepath.Join(wk.Cfg.Data, "spaces/~/alice/journal/day.md")) {
 		t.Error("the private space changed")
 	}
 	if plans := fileText(t, filepath.Join(wk.Cfg.Data, "spaces/~/alice/plans.md")); !strings.Contains(plans, "[[spaces/~/alice/journal/day]]") {
@@ -400,7 +401,7 @@ func TestSharePrivateIsSeenWholeOrNotAtAll(t *testing.T) {
 			sp, ok := wk.Space("journal")
 			if ok && wk.Sees(wk.PlaceOf("spaces/journal/x"), bob) {
 				for _, p := range []string{"day", "a", "b", "c"} {
-					if !wk.CanSee(bob, "spaces/journal/"+p) || Exists(filepath.Join(wk.Cfg.Data, "spaces/~/alice/journal", p+".md")) {
+					if !wk.CanSee(bob, "spaces/journal/"+p) || pagefiles.Exists(filepath.Join(wk.Cfg.Data, "spaces/~/alice/journal", p+".md")) {
 						seen <- "half moved: " + p
 					}
 				}

@@ -16,6 +16,7 @@ import (
 	"slices"
 	"strings"
 	"zonewiki/internal/oplog"
+	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
@@ -674,7 +675,7 @@ func (c *userCommand) remove(wk *wiki.Wiki) int {
 		fmt.Fprintln(c.stdout, "No users now: the wiki's password signs in, and "+place.SpacesFolder()+"/ is an ordinary folder.")
 	}
 	dir := place.UserFolder(c.name)
-	if !wiki.IsDir(filepath.Join(wk.Cfg.Data, dir)) {
+	if !pagefiles.IsDir(filepath.Join(wk.Cfg.Data, dir)) {
 		return 0
 	}
 	if last {

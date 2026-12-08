@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
 )
@@ -54,7 +55,7 @@ func TestUpgradeDryRun(t *testing.T) {
 			t.Errorf("it doesn't say %q:\n%s", want, out.String())
 		}
 	}
-	if !wiki.Exists(filepath.Join(wk.Cfg.Data, "private", "alice", "plan.md")) || wiki.Exists(filepath.Join(wk.Cfg.Data, "spaces")) ||
+	if !pagefiles.Exists(filepath.Join(wk.Cfg.Data, "private", "alice", "plan.md")) || pagefiles.Exists(filepath.Join(wk.Cfg.Data, "spaces")) ||
 		wikitest.HeadSHA(t, wk) != head || wikitest.FileText(t, filepath.Join(wk.Cfg.Data, ".zone-format")) != "1\n" {
 		t.Error("the dry run changed the wiki")
 	}
@@ -82,7 +83,7 @@ func TestAnImportedEarlierWikiMovesAtItsFirstStart(t *testing.T) {
 	if code := importMain(wiki.NewWiki(), []string{archive}, envOf(dst), nil, &out, &errs); code != 0 {
 		t.Fatalf("import: %d %s", code, errs.String())
 	}
-	if !wiki.Exists(filepath.Join(dst, "private", "alice", "plan.md")) {
+	if !pagefiles.Exists(filepath.Join(dst, "private", "alice", "plan.md")) {
 		t.Fatal("the import moved the folders already")
 	}
 	wk := wiki.NewWiki()
@@ -103,8 +104,8 @@ func TestAnImportedEarlierWikiMovesAtItsFirstStart(t *testing.T) {
 	if format, err = wk.MoveToSpaces(format); err != nil || format != wiki.WikiFormat {
 		t.Fatalf("the first start: %d, %v", format, err)
 	}
-	if !wiki.Exists(filepath.Join(dst, "spaces", "~", "alice", "plan.md")) || !wiki.Exists(filepath.Join(dst, "spaces", "dev", "roadmap.md")) ||
-		wiki.Exists(filepath.Join(dst, "private")) {
+	if !pagefiles.Exists(filepath.Join(dst, "spaces", "~", "alice", "plan.md")) || !pagefiles.Exists(filepath.Join(dst, "spaces", "dev", "roadmap.md")) ||
+		pagefiles.Exists(filepath.Join(dst, "private")) {
 		t.Error("the folders aren't in spaces/")
 	}
 	if got := wikitest.FileText(t, filepath.Join(dst, "spaces", "~", "alice", "plan.md")); !strings.Contains(got, "(/spaces/~alice/_assets/p.png)") {

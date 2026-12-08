@@ -4,6 +4,7 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
+	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/place"
 	"zonewiki/internal/textsearch"
 )
@@ -38,7 +39,7 @@ func answersOf(wk *Wiki, p Place, user Asker, dir string) placeAnswers {
 	a := placeAnswers{personal: p.Personal(), forMembers: p.ForMembers(), author: p.Author(), listsOwner: p.ListsOwner(),
 		from: NewFrom(p), home: p.Home(), indexName: p.IndexName(), who: wk.PlaceWho(p).String(), opens: wk.WhoOpens(p),
 		name: PlaceName(p), icon: placeIcon(p), label: wk.folderLabel(p, dir), homeText: homeText(p),
-		uploadRel: uploadRel(p, "a b.png"), uploadURL: UploadURL(p, "a b.png")}
+		uploadRel: pagefiles.UploadRel(p, "a b.png"), uploadURL: pagefiles.UploadURL(p, "a b.png")}
 	if folder, ok := p.Uploads(); ok {
 		a.uploads = folder
 	}
@@ -169,8 +170,8 @@ func TestAPrivateSpacesPlaceIsItsFolder(t *testing.T) {
 	withGroups(t, wk, nil, "alice", "bob")
 	journal := Place{Kind: place.OfUser, Name: "alice", Space: "journal"}
 	uploads, _ := journal.Uploads()
-	got := []string{journal.Folder(), journal.Home(), uploads, journal.AddressFolder(), uploadRel(journal, "a b.png"),
-		UploadURL(journal, "a b.png"), wk.uploadDir(journal), journal.User(), journal.Author(), string(journal.ListsOwner())}
+	got := []string{journal.Folder(), journal.Home(), uploads, journal.AddressFolder(), pagefiles.UploadRel(journal, "a b.png"),
+		pagefiles.UploadURL(journal, "a b.png"), wk.uploadDir(journal), journal.User(), journal.Author(), string(journal.ListsOwner())}
 	want := []string{"spaces/~/alice/journal", "spaces/~/alice/journal/index", "spaces/~/alice/journal/_assets", "spaces/~alice/journal",
 		"spaces/~/alice/journal/_assets/a b.png", "/spaces/~alice/journal/_assets/a%20b.png",
 		filepath.Join(wk.Cfg.Data, "spaces/~/alice/journal/_assets"), "alice", "alice", "alice/journal"}

@@ -22,6 +22,7 @@ import (
 	"zonewiki/internal/history"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/oplog"
+	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/people"
 	"zonewiki/internal/refusal"
 )
@@ -374,7 +375,7 @@ func (wk *Wiki) commitCandidates(message string, paths []string) (rels, candidat
 			return nil, nil, err
 		}
 		rels = append(rels, rel)
-		if Exists(p) {
+		if pagefiles.Exists(p) {
 			candidates = append(candidates, rel)
 		} else {
 			missing = append(missing, rel)
@@ -575,7 +576,7 @@ func (wk *Wiki) JoinPacks(repo gitrepo.Repo) gitrepo.Result {
 // was, said in the log, and the next start tries again. An ordinary start
 // asks git one ls-files.
 func (wk *Wiki) untrackState() {
-	if !wk.Cfg.GitEnabled || !IsDir(filepath.Join(wk.Cfg.Data, ".git")) {
+	if !wk.Cfg.GitEnabled || !pagefiles.IsDir(filepath.Join(wk.Cfg.Data, ".git")) {
 		return
 	}
 	dir := people.StateDirName + "/"
@@ -745,7 +746,7 @@ func (wk *Wiki) lostPackIndex(git []string) error {
 		return fmt.Errorf("can't tell whether the wiki's history had users (its settings file %s sets no login): %v", people.ConfigName(), err)
 	}
 	for _, e := range entries {
-		if base, ok := strings.CutSuffix(e.Name(), ".pack"); ok && !Exists(filepath.Join(dir, base+".idx")) {
+		if base, ok := strings.CutSuffix(e.Name(), ".pack"); ok && !pagefiles.Exists(filepath.Join(dir, base+".idx")) {
 			return fmt.Errorf("the wiki's git repository has a pack without its index (%s), which git can't read, "+
 				"and its settings file %s sets no login, so its history can't say whether it had users. "+
 				"Restore the repository or %s from a backup. "+
@@ -799,7 +800,7 @@ func (wk *Wiki) movePage(user Asker, oldPath, newPath, slug, newSlug, message st
 	wk.WatchesMoved(user, moves, "", "", false)
 	files := append([]string{oldPath, newPath}, taken...)
 	mine, theirs := wk.repointedApart(user, wk.placesOf(newSlug), nil, changed)
-	if err := NotCommitted(wk.GitCommit(user.Name, message, append(files, mine...)...)); err != nil {
+	if err := pagefiles.NotCommitted(wk.GitCommit(user.Name, message, append(files, mine...)...)); err != nil {
 		return changed, err
 	}
 	return changed, moreLinksLeft(linkErr, wk.commitRepointed(user, newSlug, theirs))
@@ -878,7 +879,7 @@ func (wk *Wiki) moveFolder(user Asker, folder, newFolder, message string, first 
 	commit := append([]string{}, touched...)
 	var still []string
 	for _, p := range changed {
-		if Exists(p) {
+		if pagefiles.Exists(p) {
 			still = append(still, p)
 		}
 	}
@@ -892,7 +893,7 @@ func (wk *Wiki) moveFolder(user Asker, folder, newFolder, message string, first 
 			commit = append(commit, p)
 		}
 	}
-	if err := NotCommitted(wk.GitCommit(user.Name, message, commit...)); err != nil {
+	if err := pagefiles.NotCommitted(wk.GitCommit(user.Name, message, commit...)); err != nil {
 		return moves, still, err
 	}
 	return moves, still, moreLinksLeft(linkErr, wk.commitRepointed(user, newFolder+"/", theirs))
@@ -980,7 +981,7 @@ func (wk *Wiki) renameCut(got []GitEntry, name string) (cut int, old string, err
 // failed for there being no history to give, a repository without a commit
 // yet (rev-list finds none) or without a repository at all.
 func (wk *Wiki) logError(r GitResult, what string) error {
-	if r.Code == 0 || !Exists(filepath.Join(wk.Cfg.Data, ".git")) {
+	if r.Code == 0 || !pagefiles.Exists(filepath.Join(wk.Cfg.Data, ".git")) {
 		return nil
 	}
 	if any := wk.RunGit("rev-list", "-n1", "--all"); any.Code == 0 && strings.TrimSpace(any.Stdout) == "" {
@@ -1353,7 +1354,7 @@ func (wk *Wiki) GrepPages(user Asker, pattern string, ignoreCase bool) ([]GrepHi
 			if !slugs[p.Slug] {
 				continue
 			}
-			text, err := ReadText(p.Path)
+			text, err := pagefiles.ReadText(p.Path)
 			if err != nil {
 				continue
 			}
@@ -1561,7 +1562,7 @@ func (wk *Wiki) UncommittedEntries() []UncommittedFile {
 			// whose target may be a page the list's reader doesn't see.
 			if p := wk.SafePath(f.Slug); p == "" {
 				f.Title = mdtext.SlugDisplayName(f.Slug)
-			} else if text, err := ReadText(p); err == nil {
+			} else if text, err := pagefiles.ReadText(p); err == nil {
 				f.Title = mdtext.PageTitle(text, f.Slug)
 			} else {
 				f.Title = mdtext.SlugDisplayName(f.Slug)

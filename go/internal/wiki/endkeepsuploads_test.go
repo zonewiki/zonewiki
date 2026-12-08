@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
 
@@ -34,7 +35,7 @@ func endKeepsUploadsGarden(t *testing.T) *Wiki {
 func endKeepsUploadsCheck(t *testing.T, wk *Wiki, there bool, rels ...string) {
 	t.Helper()
 	for _, rel := range rels {
-		if Exists(filepath.Join(wk.Cfg.Data, rel)) != there {
+		if pagefiles.Exists(filepath.Join(wk.Cfg.Data, rel)) != there {
 			t.Errorf("%s there: %v, want %v", rel, !there, there)
 		}
 	}
@@ -82,7 +83,7 @@ func TestAnEndKeepsItsSpacesUploadsForRestore(t *testing.T) {
 				t.Fatal(err)
 			}
 			wk.takeSpacesNow()
-			if path, ok := wk.UploadPath(garden, "b.pdf"); !ok || !Exists(path) {
+			if path, ok := wk.UploadPath(garden, "b.pdf"); !ok || !pagefiles.Exists(path) {
 				t.Errorf("a restored space's upload isn't served: %q %v", path, ok)
 			}
 			if pages == SpacePagesMove {

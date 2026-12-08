@@ -20,6 +20,7 @@ import (
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/oplog"
+	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/render"
 	"zonewiki/internal/tasklogic"
@@ -100,7 +101,7 @@ func badRequestPage(w http.ResponseWriter) { http.Error(w, "Bad Request", http.S
 // badPageName: 400 for a slug SafePath refuses, with the reason where it
 // is a name a person may have typed (NameRefused).
 func badPageName(w http.ResponseWriter, slug string) {
-	why, _ := wiki.NameRefused(slug)
+	why, _ := pagefiles.NameRefused(slug)
 	http.Error(w, cmp.Or(why.String(), "Bad Request"), http.StatusBadRequest)
 }
 
@@ -109,7 +110,7 @@ func badPageName(w http.ResponseWriter, slug string) {
 // first): it depends on the name alone, so every door says it alike.
 // False: go ahead.
 func refuseName(w http.ResponseWriter, slug string) bool {
-	_, refused := wiki.NameRefused(slug)
+	_, refused := pagefiles.NameRefused(slug)
 	if refused {
 		badPageName(w, slug)
 	}
@@ -163,11 +164,11 @@ type notesView struct {
 func (sv *Server) apiPagePreview(w http.ResponseWriter, r *http.Request) {
 	rq, slug := sv.newReq(r), r.PathValue("slug")
 	path := sv.wk.SafePath(slug)
-	if path == "" || !wiki.Exists(path) || sv.wk.HiddenPage(rq, slug) {
+	if path == "" || !pagefiles.Exists(path) || sv.wk.HiddenPage(rq, slug) {
 		http.NotFound(w, r)
 		return
 	}
-	content, err := wiki.ReadText(path)
+	content, err := pagefiles.ReadText(path)
 	if err != nil {
 		serverError(w, r, err)
 		return
@@ -189,11 +190,11 @@ func (sv *Server) viewPage(w http.ResponseWriter, r *http.Request) {
 	if sv.refusePage(w, r, rq, slug) {
 		return
 	}
-	if !wiki.Exists(path) {
+	if !pagefiles.Exists(path) {
 		sv.pageNotThere(w, r, rq, slug)
 		return
 	}
-	content, err := wiki.ReadText(path)
+	content, err := pagefiles.ReadText(path)
 	if err != nil {
 		serverError(w, r, err)
 		return
@@ -453,7 +454,7 @@ func (sv *Server) readEditAsked(w http.ResponseWriter, r *http.Request, rq *wiki
 	if sv.refusePage(w, r, rq, a.slug) || sv.refuseWrite(w, r, a.slug) {
 		return nil, false // a viewer's editor on a shared page: 403 before anything is typed
 	}
-	if a.isNew = !wiki.Exists(a.path); a.isNew {
+	if a.isNew = !pagefiles.Exists(a.path); a.isNew {
 		a.title = mdtext.SlugDisplayName(a.slug)
 		a.content = "# " + a.title + "\n\n"
 		// Full: refused before anything is typed, not at its first save.
@@ -463,7 +464,7 @@ func (sv *Server) readEditAsked(w http.ResponseWriter, r *http.Request, rq *wiki
 		}
 	} else {
 		var err error
-		if a.content, err = wiki.ReadText(a.path); err != nil {
+		if a.content, err = pagefiles.ReadText(a.path); err != nil {
 			serverError(w, r, err)
 			return nil, false
 		}
@@ -556,14 +557,14 @@ func (sv *Server) newPageOfferOf(rq *wiki.Req, slug string, q url.Values) newPag
 	// The page the link is on, when it is one of that folder they may
 	// change: one click makes the new page there and points the link at it.
 	if on := q.Get("on"); o.private != "" && on == mdtext.ToSlug(on) && wiki.NewFrom(sv.wk.PlaceOf(on)) == q.Get("from") &&
-		!sv.wk.PlaceOf(on).Shared() && sv.wk.CanWrite(rq.User, on) && sv.wk.SafePath(on) != "" && wiki.Exists(sv.wk.SafePath(on)) {
+		!sv.wk.PlaceOf(on).Shared() && sv.wk.CanWrite(rq.User, on) && sv.wk.SafePath(on) != "" && pagefiles.Exists(sv.wk.SafePath(on)) {
 		o.on = on
 	}
 	// A new page from a link on a page they may change: pages of its name
 	// elsewhere, one of which the link may have meant (Did you mean).
 	if linkOn := q.Get("on"); linkOn != "" && linkOn == mdtext.ToSlug(linkOn) && sv.wk.CanWrite(rq.User, linkOn) {
 		if p := sv.wk.SafePath(linkOn); p != "" {
-			if text, err := wiki.ReadText(p); err == nil && wiki.PageLinkTargets(text, linkOn)[slug] {
+			if text, err := pagefiles.ReadText(p); err == nil && pagefiles.PageLinkTargets(text, linkOn)[slug] {
 				o.sameName = sv.wk.SameNamePages(rq, slug, wiki.MaxSameName)
 			}
 		}
@@ -582,7 +583,7 @@ func (sv *Server) editorTasksHTML(rq *wiki.Req, slug string) template.HTML {
 
 // postedContent: the editor's text, the browser's CRLF line ends as LF.
 func postedContent(r *http.Request) string {
-	return wiki.Newlines(r.PostFormValue("content"))
+	return pagefiles.Newlines(r.PostFormValue("content"))
 }
 
 // readEditorSave reads the editor's post, or answers it (bad slug, error).
@@ -599,7 +600,7 @@ func (sv *Server) readEditorSave(w http.ResponseWriter, r *http.Request) (*wiki.
 	start, okS := formInt(r, "start_char")
 	end, okE := formInt(r, "end_char")
 	s.Start, s.End, s.Section = start, end, s.FileHash != "" && okS && okE
-	current, err := wiki.CurrentText(s.Path)
+	current, err := pagefiles.CurrentText(s.Path)
 	if err != nil {
 		serverError(w, r, err)
 		return nil, false
@@ -614,7 +615,7 @@ func (sv *Server) readEditorSave(w http.ResponseWriter, r *http.Request) (*wiki.
 // opens for the page in that folder (LinkNewOp).
 func (sv *Server) linkNew(w http.ResponseWriter, r *http.Request) {
 	target, err := sv.wk.LinkNewOp(userOf(r), r.PostFormValue("on"), r.PostFormValue("slug"))
-	if err != nil && !wiki.WrittenAnyway(err) {
+	if err != nil && !pagefiles.WrittenAnyway(err) {
 		pageFailed(w, r, err)
 		return
 	}
@@ -626,7 +627,7 @@ func (sv *Server) linkNew(w http.ResponseWriter, r *http.Request) {
 // you mean): the link on on points there (RelinkOp), and target is shown.
 func (sv *Server) relink(w http.ResponseWriter, r *http.Request) {
 	target := r.PostFormValue("target")
-	if err := sv.wk.RelinkOp(sv.newReq(r), r.PostFormValue("on"), r.PostFormValue("slug"), target); err != nil && !wiki.WrittenAnyway(err) {
+	if err := sv.wk.RelinkOp(sv.newReq(r), r.PostFormValue("on"), r.PostFormValue("slug"), target); err != nil && !pagefiles.WrittenAnyway(err) {
 		pageFailed(w, r, err)
 		return
 	}
@@ -878,7 +879,7 @@ type newPageView struct {
 // folder view's New page here).
 func (sv *Server) createPage(w http.ResponseWriter, r *http.Request) {
 	raw := r.PostFormValue("slug")
-	if err := wiki.TitleRefused(raw); err != nil { // the new page's title: one line
+	if err := pagefiles.TitleRefused(raw); err != nil { // the new page's title: one line
 		pageFailed(w, r, err)
 		return
 	}
@@ -1010,8 +1011,8 @@ func (sv *Server) promotePage(w http.ResponseWriter, r *http.Request) {
 	// it belongs (js/pagemenu.js copied it on Move); a page linking to the
 	// note already links here now: nothing to paste.
 	if linkPath != "" {
-		text, _ := wiki.ReadText(linkPath)
-		if !wiki.PageLinkTargets(text, linkSlug)[newSlug] {
+		text, _ := pagefiles.ReadText(linkPath)
+		if !pagefiles.PageLinkTargets(text, linkSlug)[newSlug] {
 			copied := ""
 			if r.PostFormValue("copied") == "1" {
 				copied = "&copied=1"
@@ -1034,7 +1035,7 @@ func (sv *Server) linkFrom(user wiki.Asker, slug, raw string) (linkSlug, linkPat
 	if linkSlug != "" && sv.wk.CanWrite(user, linkSlug) {
 		linkPath = sv.wk.SafePath(linkSlug)
 	}
-	if linkPath == "" || !wiki.Exists(linkPath) || linkSlug == slug {
+	if linkPath == "" || !pagefiles.Exists(linkPath) || linkSlug == slug {
 		return linkSlug, "", false
 	}
 	return linkSlug, linkPath, true
@@ -1077,7 +1078,7 @@ func (sv *Server) appendAsk(user wiki.Asker, slug, raw, heading string) string {
 	if target != "" && sv.wk.ReadOnly(user, target) {
 		return sv.wk.ReadOnlyWhy(user, target).String()
 	}
-	if raw != "" && (target == "" || !sv.wk.CanWrite(user, target) || sv.wk.SafePath(target) == "" || !wiki.Exists(sv.wk.SafePath(target))) {
+	if raw != "" && (target == "" || !sv.wk.CanWrite(user, target) || sv.wk.SafePath(target) == "" || !pagefiles.Exists(sv.wk.SafePath(target))) {
 		return "There is no page of that name"
 	}
 	if pe, ok := refusal.RefusalOf(sv.wk.CheckAppend(user, slug, target, heading)); ok {
@@ -1954,8 +1955,8 @@ func (v *tasksPageView) HasPins() bool {
 
 func (sv *Server) apiToggleCheckbox(w http.ResponseWriter, r *http.Request) {
 	path := sv.wk.SafePath(r.PathValue("slug"))
-	if path == "" || !wiki.Exists(path) || sv.refuseWrite(w, r, r.PathValue("slug")) {
-		if path == "" || !wiki.Exists(path) {
+	if path == "" || !pagefiles.Exists(path) || sv.refuseWrite(w, r, r.PathValue("slug")) {
+		if path == "" || !pagefiles.Exists(path) {
 			http.NotFound(w, r)
 		}
 		return
@@ -1965,7 +1966,7 @@ func (sv *Server) apiToggleCheckbox(w http.ResponseWriter, r *http.Request) {
 		badRequestPage(w)
 		return
 	}
-	content, err := wiki.ReadText(path)
+	content, err := pagefiles.ReadText(path)
 	if err != nil {
 		serverError(w, r, err)
 		return

@@ -12,6 +12,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/mdtext"
+	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
@@ -867,7 +868,7 @@ func TestWindowsReadsNoNameAsAnother(t *testing.T) {
 		t.Errorf("IterPages: %q", slugs)
 	}
 	for name, want := range map[string]bool{"shot 10:30.png": true, "console.log": true, "nul": false, "NUL.png": false, "aux.tar.gz": false, "com3.txt": false} {
-		if got := wiki.UploadNamed(name); got != want {
+		if got := pagefiles.UploadNamed(name); got != want {
 			t.Errorf("UploadNamed(%q) = %v", name, got)
 		}
 	}

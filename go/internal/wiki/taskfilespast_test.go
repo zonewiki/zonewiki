@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/taskmodel"
 )
 
@@ -47,7 +48,7 @@ func TestTheMainFoldersPastStaysClosedUntilGitAnswers(t *testing.T) {
 		t.Error("the ids are known without git's answer")
 	}
 	gitOut(wk, "symbolic-ref", "HEAD", branch)
-	if Exists(wk.StatePath(mixedPastFile)) {
+	if pagefiles.Exists(wk.StatePath(mixedPastFile)) {
 		t.Fatalf("%s is kept without git's answer", mixedPastFile)
 	}
 	rel := "_tasks/files/t-alice/_assets/scan.png" // alice's private task's file, from before the upgrade
@@ -166,7 +167,7 @@ func TestAPrivateTasksFileFromBeforeTheUpgradeStaysClosedInTheMainSpace(t *testi
 	if _, err := wk.UpdateTask(AsUser("alice"), "t-alice", move, ""); err != nil {
 		t.Fatal(err)
 	}
-	if !Exists(filepath.Join(wk.Cfg.Data, rel)) {
+	if !pagefiles.Exists(filepath.Join(wk.Cfg.Data, rel)) {
 		t.Fatalf("%s didn't come with its task", rel)
 	}
 	carried := shaOf(wk, rel)
@@ -198,7 +199,7 @@ func TestAMendKeepsTheFileInTheTasksSpace(t *testing.T) {
 		t.Fatal(err)
 	}
 	space := "spaces/dev/_tasks/files/t-dev/_assets/"
-	if !Exists(filepath.Join(wk.Cfg.Data, space, "spec.txt")) {
+	if !pagefiles.Exists(filepath.Join(wk.Cfg.Data, space, "spec.txt")) {
 		t.Fatal("t-dev's files aren't in dev's folder after the upgrade")
 	}
 	commitFiles(t, wk, "a carry cut off, then uploaded again", map[string]string{
@@ -211,7 +212,7 @@ func TestAMendKeepsTheFileInTheTasksSpace(t *testing.T) {
 			t.Errorf("%s in the task's space after the mend: %q, want %q", name, got, want)
 		}
 	}
-	if Exists(filepath.Join(wk.Cfg.Data, space, "spec-2.txt")) || Exists(filepath.Join(wk.Cfg.Data, "_tasks/files/t-dev")) {
+	if pagefiles.Exists(filepath.Join(wk.Cfg.Data, space, "spec-2.txt")) || pagefiles.Exists(filepath.Join(wk.Cfg.Data, "_tasks/files/t-dev")) {
 		t.Error("a file that holds the same bytes went beside, or the leftover is still there")
 	}
 	if got := gitOut(wk, "show", "HEAD:"+space+"report-2.txt"); got != "OLD" || gitOut(wk, "status", "--porcelain") != "" {
@@ -329,7 +330,7 @@ func TestARestoredTaskTakesUpNoFilesFromBeforeTheUpgrade(t *testing.T) {
 	if _, err := startMove(t, wk); err != nil {
 		t.Fatal(err)
 	}
-	if !Exists(filepath.Join(wk.Cfg.Data, "_tasks/files/t-gone/_assets/g.txt")) {
+	if !pagefiles.Exists(filepath.Join(wk.Cfg.Data, "_tasks/files/t-gone/_assets/g.txt")) {
 		t.Fatal("the files of the task deleted before the upgrade aren't left in the main space's folder")
 	}
 	main := taskmodel.SharedOwner

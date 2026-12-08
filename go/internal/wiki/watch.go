@@ -24,6 +24,7 @@ import (
 	"zonewiki/internal/history"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/oplog"
+	"zonewiki/internal/pagefiles"
 )
 
 // Watched: what a user watches and what they have seen of it, their file
@@ -932,12 +933,12 @@ func moveKeys[V any](m map[string]V, to func(string) (string, bool)) bool {
 // for neither.
 func (wk *Wiki) WatchKey(user Asker, page, folder string) string {
 	if page = strings.TrimSuffix(strings.TrimSpace(page), ".md"); page != "" {
-		if path := wk.SafePath(page); path != "" && wk.CanSee(user, page) && Exists(path) {
+		if path := wk.SafePath(page); path != "" && wk.CanSee(user, page) && pagefiles.Exists(path) {
 			return page
 		}
 		return ""
 	}
-	if folder = CleanFolder(folder); wk.watchesFolder(user, folder) {
+	if folder = pagefiles.CleanFolder(folder); wk.watchesFolder(user, folder) {
 		return FolderKey(folder)
 	}
 	return ""

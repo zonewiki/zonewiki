@@ -17,6 +17,7 @@ import (
 	"zonewiki/internal/asker"
 	"zonewiki/internal/history"
 	"zonewiki/internal/mdtext"
+	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/wiki"
 )
@@ -86,7 +87,7 @@ func (sv *Server) changesView(w http.ResponseWriter, r *http.Request) {
 // changesOfQuery: the filters of /changes its query q asks for, and the
 // wiki's users' names.
 func (sv *Server) changesOfQuery(rq *wiki.Req, q url.Values) (wiki.ChangesOf, []string) {
-	of := wiki.ChangesOf{Under: wiki.CleanFolder(q.Get("under")), By: strings.TrimSpace(q.Get("user")),
+	of := wiki.ChangesOf{Under: pagefiles.CleanFolder(q.Get("under")), By: strings.TrimSpace(q.Get("user")),
 		Via: history.OnOneLine(q.Get("via"), history.ClientNameMost), Assistant: q.Get("assistant") != "", Outside: q.Get("outside") != "",
 		Sharing: rq.Sharing}
 	if since := strings.TrimSpace(q.Get("since")); dayRE.MatchString(since) {

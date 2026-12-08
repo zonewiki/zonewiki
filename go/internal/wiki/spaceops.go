@@ -39,6 +39,7 @@ import (
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/history"
 	"zonewiki/internal/oplog"
+	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
@@ -367,7 +368,7 @@ func (wk *Wiki) guidePulledPages() int {
 		if !strings.Contains(slug, "/") && GuideAtTop(slug+".md") {
 			continue
 		}
-		if Exists(filepath.Join(root, filepath.FromSlash(slug)+".md")) {
+		if pagefiles.Exists(filepath.Join(root, filepath.FromSlash(slug)+".md")) {
 			n++
 		}
 	}
@@ -754,7 +755,7 @@ func (wk *Wiki) endSpace(user Asker, end spaceEnd, markEnded func(edit spaceEdit
 	// Its name leaves every connection's limit before the space is ended:
 	// a connection given only this space then reaches no space, never all.
 	if err := wk.regroupGrants([]string{name}, ""); err != nil {
-		return end.folder, writeFailed("The space isn't ended: the connections given only some spaces can't be changed", err)
+		return end.folder, pagefiles.WriteFailed("The space isn't ended: the connections given only some spaces can't be changed", err)
 	}
 	if err := markEnded(func(f *settingsfile.File, _ Space, line *spaceLogLine) {
 		f.Set("", "ended", "yes")
@@ -1106,7 +1107,7 @@ func (wk *Wiki) MakeSpaceOnHost(nameText string, entries []SpaceEntry, folderExi
 		return "", refusal.Refuse(msgSpaceKeepsOwner)
 	}
 	switch {
-	case folderExists && !IsDir(filepath.Join(wk.Cfg.Data, filepath.FromSlash(place.SpaceFolder(name)))):
+	case folderExists && !pagefiles.IsDir(filepath.Join(wk.Cfg.Data, filepath.FromSlash(place.SpaceFolder(name)))):
 		return "", refusal.Refuse(msgSpaceNoFolderToTake, place.SpaceFolder(name))
 	case folderExists && !wk.FolderFreeToTake(name):
 		return "", refusal.RefuseAs(refusal.RefusedExists, msgSpaceNameTaken, name)
@@ -1122,7 +1123,7 @@ func (wk *Wiki) MakeSpaceOnHost(nameText string, entries []SpaceEntry, folderExi
 // spaces/ (groups/<name>, which has a past of its own), and no
 // connection's limit nor watch that names it.
 func (wk *Wiki) FolderFreeToTake(name string) bool {
-	if !IsDir(filepath.Join(wk.Cfg.Data, filepath.FromSlash(place.SpaceFolder(name)))) {
+	if !pagefiles.IsDir(filepath.Join(wk.Cfg.Data, filepath.FromSlash(place.SpaceFolder(name)))) {
 		return false
 	}
 	if _, ok := wk.Space(name); ok {
@@ -1269,7 +1270,7 @@ func (wk *Wiki) keepPlainLists(user Asker, name string) error {
 	}
 	written, failed, err := wk.writeFiles(user, fileWrites{files: files, first: first})
 	if err == nil && len(written) > 0 {
-		err = NotCommitted(wk.GitCommit(user.Name, commitwords.PrivateListsPointed.Say(name), written...))
+		err = pagefiles.NotCommitted(wk.GitCommit(user.Name, commitwords.PrivateListsPointed.Say(name), written...))
 	}
 	return errors.Join(err, failed)
 }
@@ -1280,7 +1281,7 @@ func (wk *Wiki) keepPlainLists(user Asker, name string) error {
 // written as private/<list>, found told each such name as it is met. A
 // page or registry that can't be read refuses, naming it (never "none").
 // The caller holds the task files' lock.
-func (wk *Wiki) keepPlainListsFind(user Asker, name string, found func(list string)) ([]fileWrite, []string, error) {
+func (wk *Wiki) keepPlainListsFind(user Asker, name string, found func(list string)) ([]pagefiles.FileWrite, []string, error) {
 	mine, space := taskmodel.UserOwner(user.Name), taskmodel.PrivateSpaceOwner(user.Name, name)
 	folder := place.UserFolder(user.Name) + "/" + name
 	var regs [2]*taskfiles.Registry
@@ -1300,18 +1301,18 @@ func (wk *Wiki) keepPlainListsFind(user Asker, name string, found func(list stri
 		found(a.Name)
 		return tasksyntax.ListRefOn(mine, a.Name, space)
 	}
-	var files []fileWrite
+	var files []pagefiles.FileWrite
 	var paths []string
 	for _, page := range wk.pagesToRewrite() {
 		if !strings.HasPrefix(strings.ToLower(page.Slug), strings.ToLower(folder)+"/") || wk.listsHome(page.Slug) != mine {
 			continue
 		}
-		text, err := ReadText(page.Path)
+		text, err := pagefiles.ReadText(page.Path)
 		if err != nil {
 			return nil, nil, wk.privateListsUnread(folder, unreadableTasks(page.Slug+".md"))
 		}
 		if n := tasksyntax.RewriteListRefs(text, mine, keep); n != text {
-			files, paths = append(files, fileWrite{path: page.Path, text: &n}), append(paths, page.Path)
+			files, paths = append(files, pagefiles.FileWrite{Path: page.Path, Text: &n}), append(paths, page.Path)
 		}
 	}
 	return files, paths, nil
@@ -1414,7 +1415,7 @@ func (wk *Wiki) SharePrivateOp(user Asker, space, nameText, title string, entrie
 		return "", err
 	}
 	if err := wk.shareMove(user, folder, to, moves); err != nil {
-		if !WrittenAnyway(err) {
+		if !pagefiles.WrittenAnyway(err) {
 			err = errors.Join(err, wk.unmakeSpace(user.Name, sp.Name))
 		}
 		return "", err
@@ -1753,11 +1754,11 @@ func (wk *Wiki) shareMove(user Asker, folder, to string, moves map[string]string
 // titled title, so it doesn't say its user alone sees it; else as it is.
 func (wk *Wiki) shareHome(user Asker, slug, was, title string) {
 	p := wk.SafePath(slug)
-	if text, err := ReadText(p); p == "" || err != nil || text != was {
+	if text, err := pagefiles.ReadText(p); p == "" || err != nil || text != was {
 		return
 	}
 	text := spaceHomeText(title)
-	if err := errors.Join(wk.writeFile(user, p, &text, nil), NotCommitted(wk.GitCommit(user.Name, commitwords.PageUpdated.Say(slug), p))); err != nil {
+	if err := errors.Join(wk.writeFile(user, p, &text, nil), pagefiles.NotCommitted(wk.GitCommit(user.Name, commitwords.PageUpdated.Say(slug), p))); err != nil {
 		oplog.Logf("Share… left the home %s as it was: %v", slug, err)
 	}
 }
@@ -2126,7 +2127,7 @@ func (wk *Wiki) moveIntoPrivate(user Asker, mk makePrivate) error {
 			return err
 		}
 		_, _, _, err = wk.moveFolderPages(user, mk.from, mk.to, "", paths)
-		if _, linksOnly := err.(*linksLeft); err != nil && !linksOnly && !WrittenAnyway(err) {
+		if _, linksOnly := err.(*linksLeft); err != nil && !linksOnly && !pagefiles.WrittenAnyway(err) {
 			return err
 		}
 	}
@@ -2222,12 +2223,12 @@ func (wk *Wiki) endMadePrivate(user Asker, mk makePrivate, path string, stop err
 	switch {
 	case left != nil:
 		return left
-	case err != nil && !WrittenAnyway(err) && noFile:
-		return writeFailed(msgMakePrivateNotEnded.With(mk.to).String(), err)
-	case err != nil && !WrittenAnyway(err):
-		return writeFailed(msgMakePrivateEmptyNotEnded.With(mk.to, mk.space.Title).String(), err)
+	case err != nil && !pagefiles.WrittenAnyway(err) && noFile:
+		return pagefiles.WriteFailed(msgMakePrivateNotEnded.With(mk.to).String(), err)
+	case err != nil && !pagefiles.WrittenAnyway(err):
+		return pagefiles.WriteFailed(msgMakePrivateEmptyNotEnded.With(mk.to, mk.space.Title).String(), err)
 	case noFile:
-		return writeFailed(msgMakePrivateNoFile.With(mk.to, mk.space.Name).String(), stop)
+		return pagefiles.WriteFailed(msgMakePrivateNoFile.With(mk.to, mk.space.Name).String(), stop)
 	}
 	return stop // what didn't commit after the last list moved
 }

@@ -22,6 +22,7 @@ import (
 	"sync"
 	"time"
 	"zonewiki/internal/oplog"
+	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
@@ -186,8 +187,8 @@ func OrList(items []string) string {
 // lists, and their comments to change. An admin may still give it again
 // (user add, an invite).
 func (wk *Wiki) userNameHasHistory(name string) bool {
-	if wk.wasRemoved(name) || Exists(filepath.Join(wk.leftDraftsDir(), name)) || Exists(wk.SeenPath(name)) ||
-		Exists(wk.watchPath(name)) || wk.namedInTasks(name) {
+	if wk.wasRemoved(name) || pagefiles.Exists(filepath.Join(wk.leftDraftsDir(), name)) || pagefiles.Exists(wk.SeenPath(name)) ||
+		pagefiles.Exists(wk.watchPath(name)) || wk.namedInTasks(name) {
 		return true
 	}
 	if wk.folderLies(place.UserFolders(name)...) {

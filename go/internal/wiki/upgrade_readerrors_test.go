@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/place"
 )
 
@@ -43,8 +44,8 @@ func TestMoveToSpacesKeepsTheJournalAtAGitError(t *testing.T) {
 		}
 	}
 	corruptObject(t, wk, "HEAD^{tree}")
-	if _, err := wk.dropTakenBack(1); err == nil || !Exists(wk.spacesJournal()) {
-		t.Errorf("with the last commit's files unreadable: %v; journal %v", err, Exists(wk.spacesJournal()))
+	if _, err := wk.dropTakenBack(1); err == nil || !pagefiles.Exists(wk.spacesJournal()) {
+		t.Errorf("with the last commit's files unreadable: %v; journal %v", err, pagefiles.Exists(wk.spacesJournal()))
 	}
 }
 
@@ -107,8 +108,8 @@ func TestMoveToSpacesGoesOnOnceGitIsMended(t *testing.T) {
 				t.Fatal(err)
 			}
 			corruptObject(t, wk, "HEAD^{tree}")
-			if _, err := startMove(t, wk); err == nil || !strings.Contains(err.Error(), "git fsck") || !Exists(wk.spacesJournal()) {
-				t.Fatalf("the start with the last commit unreadable: %v; journal %v", err, Exists(wk.spacesJournal()))
+			if _, err := startMove(t, wk); err == nil || !strings.Contains(err.Error(), "git fsck") || !pagefiles.Exists(wk.spacesJournal()) {
+				t.Fatalf("the start with the last commit unreadable: %v; journal %v", err, pagefiles.Exists(wk.spacesJournal()))
 			}
 			if err := os.WriteFile(obj, good, 0o444); err != nil {
 				t.Fatal(err)
@@ -180,7 +181,7 @@ func TestUsersCameRefusedWhereThePlanFails(t *testing.T) {
 	if err := os.Remove(dir); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := startMove(t, wk); err != nil || Exists(filepath.Join(wk.Cfg.Data, "private", "alice")) {
-		t.Fatalf("the start after the mend: %v; private/alice there %v", err, Exists(filepath.Join(wk.Cfg.Data, "private", "alice")))
+	if _, err := startMove(t, wk); err != nil || pagefiles.Exists(filepath.Join(wk.Cfg.Data, "private", "alice")) {
+		t.Fatalf("the start after the mend: %v; private/alice there %v", err, pagefiles.Exists(filepath.Join(wk.Cfg.Data, "private", "alice")))
 	}
 }

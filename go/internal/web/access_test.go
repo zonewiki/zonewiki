@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/wiki"
@@ -86,7 +87,7 @@ func TestUploadPathIsTheNamesOwnFile(t *testing.T) {
 	if p, ok := wk.UploadPath(shared, "new.png"); !ok || p != filepath.Join(root, "_assets/new.png") {
 		t.Errorf("a new shared upload: %q %v", p, ok)
 	}
-	if wiki.UploadName(`C:\Users\bob\pic.png`) != "" || wiki.UploadName("pic.") != "" || wiki.UploadName("dir/pic.png") != "pic.png" {
+	if pagefiles.UploadName(`C:\Users\bob\pic.png`) != "" || pagefiles.UploadName("pic.") != "" || pagefiles.UploadName("dir/pic.png") != "pic.png" {
 		t.Error("UploadName")
 	}
 	if validName(`..\..\etc\passwd`) {
@@ -135,8 +136,8 @@ func TestSpaceUploadsAreServedToWhoSeesThePlace(t *testing.T) {
 		body, _ := io.ReadAll(resp.Body)
 		return resp.StatusCode, string(body)
 	}
-	hers := wiki.UploadURL(wk.PlaceOf("spaces/~/alice/x"), "a b.png")
-	devs := wiki.UploadURL(wk.PlaceOf("spaces/dev/x"), "d.png")
+	hers := pagefiles.UploadURL(wk.PlaceOf("spaces/~/alice/x"), "a b.png")
+	devs := pagefiles.UploadURL(wk.PlaceOf("spaces/dev/x"), "d.png")
 	if hers != "/spaces/~alice/_assets/a%20b.png" || devs != "/spaces/dev/_assets/d.png" {
 		t.Fatalf("the links: %s, %s", hers, devs)
 	}
@@ -195,7 +196,7 @@ func TestAGroupsHomeRouteTakesNoUsersFolder(t *testing.T) {
 			t.Errorf("GET %s: %d", path, code)
 		}
 	}
-	if wiki.Exists(filepath.Join(wk.Cfg.Data, "spaces", "~", "alice", "index.md")) {
+	if pagefiles.Exists(filepath.Join(wk.Cfg.Data, "spaces", "~", "alice", "index.md")) {
 		t.Error("a group's home written into alice's folder")
 	}
 	if code := get("/groups/dev"); code != http.StatusFound {

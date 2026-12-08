@@ -11,6 +11,7 @@ import (
 	"syscall"
 	"testing"
 	"zonewiki/internal/history"
+	"zonewiki/internal/pagefiles"
 )
 
 // commandLineBytes: more bytes than a command line holds here: Linux gives
@@ -107,7 +108,7 @@ func TestMoveToSpacesCommitsMoreThanACommandLine(t *testing.T) {
 	if text := fileText(t, paths[0]); !strings.Contains(text, "spaces/~/alice/plan") {
 		t.Errorf("a page's link: %q", text)
 	}
-	if format, err := startMove(t, wk); err != nil || format != spacesFormat || Exists(wk.spacesJournal()) {
+	if format, err := startMove(t, wk); err != nil || format != spacesFormat || pagefiles.Exists(wk.spacesJournal()) {
 		t.Errorf("the next start: %d, %v", format, err)
 	}
 }

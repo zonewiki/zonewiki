@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
@@ -93,7 +94,7 @@ func TestAPrivateSpaceAdoptsItsFolderAndMakesItsHomeAtTheFirstVisit(t *testing.T
 	if got := wk.PlaceOf("spaces/~/alice/journal"); got.Space != "" {
 		t.Errorf("the page beside it: %+v", got)
 	}
-	if !Exists(filepath.Join(wk.Cfg.Data, "spaces/~/alice/journal/day.md")) || !Exists(filepath.Join(wk.Cfg.Data, "spaces/~/alice/journal.md")) {
+	if !pagefiles.Exists(filepath.Join(wk.Cfg.Data, "spaces/~/alice/journal/day.md")) || !pagefiles.Exists(filepath.Join(wk.Cfg.Data, "spaces/~/alice/journal.md")) {
 		t.Error("a page moved")
 	}
 	if got := wk.PrivateSpaceHome(AsUser("bob"), "journal"); got != "" {
@@ -144,8 +145,8 @@ func TestAPrivateSpaceRemovedLeavesItsPagesAFolderOfPrivate(t *testing.T) {
 	if err := wk.RemovePrivateSpaceOp(alice, "papers", removeYes(wk, alice, "papers")); err != nil {
 		t.Fatal(err)
 	}
-	if got := wk.PlaceOf("spaces/~/alice/papers/draft"); got != (Place{Kind: place.OfUser, Name: "alice"}) || !Exists(page) {
-		t.Errorf("after: %+v, its page there: %v", got, Exists(page))
+	if got := wk.PlaceOf("spaces/~/alice/papers/draft"); got != (Place{Kind: place.OfUser, Name: "alice"}) || !pagefiles.Exists(page) {
+		t.Errorf("after: %+v, its page there: %v", got, pagefiles.Exists(page))
 	}
 	if err := wk.PrivateSpaceTitleOp(alice, "papers", "Again"); err != refusal.ErrNotFound {
 		t.Errorf("a removed one titled: %v", err)
@@ -170,10 +171,10 @@ func TestAPrivateSpaceMakesItsHomeInItsFolderAsSpelled(t *testing.T) {
 		if _, err := wk.MakePrivateSpaceOp(alice, name, ""); err != nil {
 			t.Fatal(err)
 		}
-		if slug, err := wk.EnsurePrivateHome(alice, name); err != nil || slug != want || !Exists(filepath.Join(wk.Cfg.Data, want+".md")) {
+		if slug, err := wk.EnsurePrivateHome(alice, name); err != nil || slug != want || !pagefiles.Exists(filepath.Join(wk.Cfg.Data, want+".md")) {
 			t.Errorf("%s's home: %q, %v", name, slug, err)
 		}
-		if Exists(filepath.Join(wk.Cfg.Data, "spaces/~/alice", name)) {
+		if pagefiles.Exists(filepath.Join(wk.Cfg.Data, "spaces/~/alice", name)) {
 			t.Errorf("a second folder %s", name)
 		}
 	}
@@ -227,7 +228,7 @@ func TestAPrivateSpaceMadeAndRemovedKeepsItsUsersTasksWatchesAndGuide(t *testing
 				t.Errorf("%s: a page %s", when, p.Slug)
 			}
 		}
-		if n != 2 || !Exists(filepath.Join(wk.Cfg.Data, "spaces/~/alice/journal/_tasks/open.md")) {
+		if n != 2 || !pagefiles.Exists(filepath.Join(wk.Cfg.Data, "spaces/~/alice/journal/_tasks/open.md")) {
 			t.Errorf("%s: %d pages in the folder", when, n)
 		}
 	}

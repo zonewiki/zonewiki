@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 )
@@ -116,7 +117,7 @@ func TestMoveToSpacesSpaceFileThereAlready(t *testing.T) {
 		if _, err := startMove(t, wk); err == nil || !strings.Contains(err.Error(), ".zone/spaces/dev is there already") {
 			t.Errorf("the start after: %v", err)
 		}
-		if !Exists(filepath.Join(wk.Cfg.Data, "groups/dev")) || !Exists(wk.spacesJournal()) || len(m.Folders) == 0 {
+		if !pagefiles.Exists(filepath.Join(wk.Cfg.Data, "groups/dev")) || !pagefiles.Exists(wk.spacesJournal()) || len(m.Folders) == 0 {
 			t.Error("the folders moved, or the journal went")
 		}
 	})

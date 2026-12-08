@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/refusal"
 
 	"zonewiki/internal/taskmodel"
@@ -123,11 +124,11 @@ func TestAnEndIsRefusedOnTaskFilesItCantRead(t *testing.T) {
 			t.Errorf("%s: %v", c.name, err)
 		}
 		for rel := range c.files {
-			if !Exists(filepath.Join(wk.Cfg.Data, rel)) {
+			if !pagefiles.Exists(filepath.Join(wk.Cfg.Data, rel)) {
 				t.Errorf("%s: %s removed", c.name, rel)
 			}
 		}
-		if sp, _ := wk.Space("garden"); sp.Ended || !Exists(filepath.Join(wk.Cfg.Data, "spaces/garden/beds.md")) {
+		if sp, _ := wk.Space("garden"); sp.Ended || !pagefiles.Exists(filepath.Join(wk.Cfg.Data, "spaces/garden/beds.md")) {
 			t.Errorf("%s: ended, or its page gone", c.name)
 		}
 	}
@@ -218,7 +219,7 @@ func TestAnEndNeverFollowsALink(t *testing.T) {
 		case c.want != "" && (err == nil || !strings.Contains(err.Error(), c.want)):
 			t.Errorf("%s: %v", c.name, err)
 		}
-		if !Exists(filepath.Join(outside, "kept.md")) {
+		if !pagefiles.Exists(filepath.Join(outside, "kept.md")) {
 			t.Errorf("%s: the file linked to is gone", c.name)
 		}
 		if sp, _ := wk.Space("garden"); c.want != "" && sp.Ended {
@@ -238,7 +239,7 @@ func TestRemovePlaceFolderNeverReadsThroughALink(t *testing.T) {
 	if err := wk.removePlaceFolder(AsUser("alice"), "spaces/linked", "Remove", true); err == nil {
 		t.Error("a linked folder was removed")
 	}
-	if !Exists(filepath.Join(outside, "kept.md")) {
+	if !pagefiles.Exists(filepath.Join(outside, "kept.md")) {
 		t.Error("the file linked to is gone")
 	}
 }
@@ -345,7 +346,7 @@ func TestAMadePrivateEndRefusesATaskWrittenSinceItsCount(t *testing.T) {
 	if left == nil || err != nil || !strings.Contains(left.Error(), "still holds 1 task") {
 		t.Errorf("left %v, err %v", left, err)
 	}
-	if mustSpace(t, wk, "garden").Ended || !Exists(filepath.Join(wk.Cfg.Data, "spaces/garden/_tasks/tasks.json")) {
+	if mustSpace(t, wk, "garden").Ended || !pagefiles.Exists(filepath.Join(wk.Cfg.Data, "spaces/garden/_tasks/tasks.json")) {
 		t.Error("ended, or its task gone")
 	}
 }

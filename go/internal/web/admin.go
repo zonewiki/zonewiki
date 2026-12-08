@@ -20,6 +20,7 @@ import (
 	"strings"
 	"time"
 	"zonewiki/internal/oplog"
+	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
@@ -145,7 +146,7 @@ func (sv *Server) usersPage(w http.ResponseWriter, r *http.Request) {
 		}
 	} else if r.URL.Query().Get("done") == "remove" && place.UserNameRE.MatchString(name) {
 		done = "Removed " + name + "."
-		if folder := place.UserFolder(name); wiki.IsDir(filepath.Join(sv.wk.Cfg.Data, folder)) {
+		if folder := place.UserFolder(name); pagefiles.IsDir(filepath.Join(sv.wk.Cfg.Data, folder)) {
 			done += " Their private pages and tasks stay in the wiki, in " + folder + "/, seen by no one."
 		}
 	}
@@ -174,7 +175,7 @@ func (sv *Server) usersData(r *http.Request) *usersView {
 		row := userRow{Name: name, Role: u.Role, Email: u.Email, EmailPending: u.EmailPending, Groups: strings.Join(u.Groups, ", "), Token: u.MCPToken != "" || u.MCPReadToken != "",
 			Also:     strings.Join(slices.DeleteFunc(slices.Clone(u.In), func(g string) bool { return slices.Contains(u.Groups, g) }), ", "),
 			Disabled: u.Disabled, Pending: u.Pending, Shared: u.Shared, NoAddress: s.NeedsEmail(u),
-			Me: name == me.Name, Private: wiki.IsDir(filepath.Join(sv.wk.Cfg.Data, place.UserFolder(name)))}
+			Me: name == me.Name, Private: pagefiles.IsDir(filepath.Join(sv.wk.Cfg.Data, place.UserFolder(name)))}
 		if !s.Assignable(name) {
 			row.Tasks = assigned[name]
 		}

@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
@@ -82,14 +83,14 @@ func TestRenameList(t *testing.T) {
 	if got.List != "market" || !slices.Equal(got.Tags, []string{"shop"}) || got.Title != "Milk, see /tasks?list=market" {
 		t.Errorf("its task: %+v", got)
 	}
-	text, _ := ReadText(wk.SafePath("shopping"))
+	text, _ := pagefiles.ReadText(wk.SafePath("shopping"))
 	if want := "# Shopping\n\n[[tasks: list=market view=open]]\n\nAlso [here](/tasks?list=market&view=open), `[[tasks: list=shop]]`.\n"; text != want {
 		t.Errorf("the page:\n%s", text)
 	}
-	if text, _ := ReadText(wk.SafePath("other")); !strings.Contains(text, "list=shopping tag=shop") {
+	if text, _ := pagefiles.ReadText(wk.SafePath("other")); !strings.Contains(text, "list=shopping tag=shop") {
 		t.Errorf("another list's page: %s", text)
 	}
-	if text, _ := ReadText(wk.SafePath("spaces/~/alice/gifts")); !strings.Contains(text, "[[tasks: list=gifts]] and [[tasks: list=main/market]] and [[tasks: list=shop]]") {
+	if text, _ := pagefiles.ReadText(wk.SafePath("spaces/~/alice/gifts")); !strings.Contains(text, "[[tasks: list=gifts]] and [[tasks: list=main/market]] and [[tasks: list=shop]]") {
 		t.Errorf("her page: %s", text)
 	}
 	for _, u := range []string{"alice", "bob"} {
@@ -104,10 +105,10 @@ func TestRenameList(t *testing.T) {
 	if openByID(wk, "alice")[cake.ID].List != "presents" || openByID(wk, "bob")[bobs.ID].List != "gifts" {
 		t.Error("the private rename's tasks")
 	}
-	if text, _ := ReadText(wk.SafePath("spaces/~/alice/gifts")); !strings.Contains(text, "list=presents") {
+	if text, _ := pagefiles.ReadText(wk.SafePath("spaces/~/alice/gifts")); !strings.Contains(text, "list=presents") {
 		t.Errorf("her page: %s", text)
 	}
-	if text, _ := ReadText(wk.SafePath("spaces/~/bob/gifts")); !strings.Contains(text, "list=gifts") {
+	if text, _ := pagefiles.ReadText(wk.SafePath("spaces/~/bob/gifts")); !strings.Contains(text, "list=gifts") {
 		t.Errorf("bob's page: %s", text)
 	}
 	if got := refsOf(wk.PinnedLists(AsUser("alice"), wk.TaskLists(AsUser("alice")))); !slices.Equal(got, []string{"market", "private/presents"}) {
@@ -661,11 +662,11 @@ func TestGeneralStopsAtAFileItCantRead(t *testing.T) {
 	if err := wk.FileInGeneral(); err == nil || !strings.Contains(err.Error(), broken) {
 		t.Errorf("the error: %v", err)
 	}
-	if fileText(t, wk.TaskFiles.OpenPath("")) != before || Exists(wk.TaskFiles.ListsPath("")) {
+	if fileText(t, wk.TaskFiles.OpenPath("")) != before || pagefiles.Exists(wk.TaskFiles.ListsPath("")) {
 		t.Error("something was written")
 	}
 	wk.SetUpTasks()
-	if Exists(wk.TasksCheckedPath()) {
+	if pagefiles.Exists(wk.TasksCheckedPath()) {
 		t.Error("the start left its mark")
 	}
 }

@@ -30,6 +30,7 @@ import (
 	"slices"
 	"strings"
 	askerpkg "zonewiki/internal/asker"
+	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/taskfiles"
@@ -712,7 +713,7 @@ func (wk *Wiki) seenAtUpgrade(p Place, user string) bool {
 	switch {
 	case p.Kind == place.OfEveryone && !wk.mainSpaceFileThere():
 		return people.ListOf(Space{Name: place.MainSpaceFile, Entries: people.MainFirstList()}).UserIn(s, user)
-	case p.Kind == place.OfSpace && !Exists(wk.StatePath(people.SpaceFilesDir, p.Name)):
+	case p.Kind == place.OfSpace && !pagefiles.Exists(wk.StatePath(people.SpaceFilesDir, p.Name)):
 		return people.ListOf(Space{Name: p.Name, Entries: groupEntries(s, p.Name, func(string, ...any) {})}).UserIn(s, user)
 	}
 	return wk.Sees(p, AsUser(user))

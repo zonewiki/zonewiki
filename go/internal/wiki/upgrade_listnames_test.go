@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/people"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
@@ -249,7 +250,7 @@ func TestMoveJournalOfAnEarlierBuildNamesNothing(t *testing.T) {
 	if _, err := startMove(t, wk); err != nil {
 		t.Fatal(err)
 	}
-	if Exists(wk.spacesJournal()) || gitOut(wk, "log", "-1", "--format=%an|%s") != "Zonewiki|"+spacesLinksMessage {
+	if pagefiles.Exists(wk.spacesJournal()) || gitOut(wk, "log", "-1", "--format=%an|%s") != "Zonewiki|"+spacesLinksMessage {
 		t.Fatalf("the move isn't finished: %s", gitOut(wk, "log", "-1", "--format=%an|%s"))
 	}
 	for rel, want := range map[string]string{"lists.md": formerListFiles[5], "spaces/~/alice/lists.md": formerListFiles[9]} {

@@ -22,6 +22,7 @@ import (
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/oplog"
+	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/semantic"
 	"zonewiki/internal/tasksyntax"
@@ -408,7 +409,7 @@ func (tl *Tools) history(args jsonobj.Obj, base string, user asker.Asker) (strin
 	state := ""
 	if past {
 		state = " (from a folder no one sees now: its versions are read here, and restore_page can't bring it back there)"
-	} else if !wiki.Exists(path) {
+	} else if !pagefiles.Exists(path) {
 		state = " (deleted: restore_page brings back a version)"
 	} else if tl.wk.IsUncommitted(path) {
 		state = " (it has changes not committed yet, newer than the first version listed)"

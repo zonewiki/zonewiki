@@ -21,6 +21,7 @@ import (
 	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/oplog"
+	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/tasksyntax"
@@ -104,7 +105,7 @@ func (wk *Wiki) planUploads(moved map[string]string) (uploadPlan, error) {
 		if !takesUploads(from, to) {
 			continue
 		}
-		text, err := ReadText(wk.SafePath(slug))
+		text, err := pagefiles.ReadText(wk.SafePath(slug))
 		if err != nil {
 			continue
 		}
@@ -299,12 +300,12 @@ func parseUploadRef(target, host string) (uploadRef, bool) {
 func (wk *Wiki) uploadCopyOf(slug string, from, to Place, file, src string, claimed map[string]bool) (uploadCopy, error) {
 	f, err := os.Open(src)
 	if err != nil {
-		return uploadCopy{}, refusal.RefuseAs(refusal.RefusedConflict, msgMoveUploadUnreadable, slug, uploadRel(from, file))
+		return uploadCopy{}, refusal.RefuseAs(refusal.RefusedConflict, msgMoveUploadUnreadable, slug, pagefiles.UploadRel(from, file))
 	}
 	st, err := f.Stat()
 	_ = f.Close()
 	if err != nil {
-		return uploadCopy{}, refusal.RefuseAs(refusal.RefusedConflict, msgMoveUploadUnreadable, slug, uploadRel(from, file))
+		return uploadCopy{}, refusal.RefuseAs(refusal.RefusedConflict, msgMoveUploadUnreadable, slug, pagefiles.UploadRel(from, file))
 	}
 	folder, _ := to.Uploads()
 	if fst, e := os.Lstat(filepath.Join(wk.wikiRoot(), filepath.FromSlash(folder))); e == nil && !fst.IsDir() {
@@ -320,7 +321,7 @@ func (wk *Wiki) uploadCopyOf(slug string, from, to Place, file, src string, clai
 			name = base + "-" + strconv.Itoa(n) + ext
 		}
 		dest, ok := wk.UploadPath(to, name)
-		c := uploadCopy{page: slug, src: src, dest: dest, rel: uploadRel(to, name)}
+		c := uploadCopy{page: slug, src: src, dest: dest, rel: pagefiles.UploadRel(to, name)}
 		if !ok {
 			return uploadCopy{}, refusal.RefuseAs(refusal.RefusedConflict, msgMoveUploadInTheWay, slug, c.rel)
 		}
@@ -333,7 +334,7 @@ func (wk *Wiki) uploadCopyOf(slug string, from, to Place, file, src string, clai
 			return c, nil
 		case err != nil || !have.Mode().IsRegular():
 			return uploadCopy{}, refusal.RefuseAs(refusal.RefusedConflict, msgMoveUploadInTheWay, slug, c.rel)
-		case have.Size() == st.Size() && sameBytes(src, dest):
+		case have.Size() == st.Size() && pagefiles.SameBytes(src, dest):
 			c.there = true
 			return c, nil
 		}
@@ -358,7 +359,7 @@ func takenText(plan uploadPlan, oldSlug string, to Place, text string) string {
 			continue
 		}
 		b.WriteString(masked[at:r.start])
-		b.WriteString(r.site + UploadURL(to, name) + r.keep)
+		b.WriteString(r.site + pagefiles.UploadURL(to, name) + r.keep)
 		at = r.end
 	}
 	b.WriteString(masked[at:])
@@ -439,7 +440,7 @@ func shareUploads(plan uploadPlan) (stagedCopies, error) {
 		if err != nil {
 			s.drop()
 			oplog.Logf("a move of %s takes %s along: %v", c.page, c.rel, err)
-			return stagedCopies{}, writeFailed(msgMoveUploadNotWritten.With(c.page, c.rel).String(), errors.New("see Zonewiki's log"))
+			return stagedCopies{}, pagefiles.WriteFailed(msgMoveUploadNotWritten.With(c.page, c.rel).String(), errors.New("see Zonewiki's log"))
 		}
 		s.files = append(s.files, [2]string{staged, c.dest})
 	}
@@ -453,14 +454,14 @@ func (c uploadCopy) stillAsPlanned() bool {
 	if !c.there {
 		return os.IsNotExist(err)
 	}
-	return err == nil && st.Mode().IsRegular() && sameBytes(c.src, c.dest)
+	return err == nil && st.Mode().IsRegular() && pagefiles.SameBytes(c.src, c.dest)
 }
 
 // makeFolders makes the folder dir and those on the way to it that
 // aren't there: returns those it made, the deepest first.
 func makeFolders(dir string) ([]string, error) {
 	var missing []string
-	for d := dir; !IsDir(d); d = filepath.Dir(d) {
+	for d := dir; !pagefiles.IsDir(d); d = filepath.Dir(d) {
 		if _, err := os.Lstat(d); err == nil || filepath.Dir(d) == d {
 			break // something that is no folder: MkdirAll says so
 		}
@@ -526,7 +527,7 @@ func (wk *Wiki) DropStagedCopies() {
 // untracked: those of paths (in the wiki's folder) git doesn't track, by
 // one ls-files when there are any; a git error leaves none, said in the log.
 func (wk *Wiki) untracked(paths []string) []string {
-	if len(paths) == 0 || !wk.Cfg.GitEnabled || !IsDir(filepath.Join(wk.Cfg.Data, ".git")) {
+	if len(paths) == 0 || !wk.Cfg.GitEnabled || !pagefiles.IsDir(filepath.Join(wk.Cfg.Data, ".git")) {
 		return paths
 	}
 	args := []string{"--literal-pathspecs", "ls-files", "-z", "--"}

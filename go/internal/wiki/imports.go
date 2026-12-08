@@ -19,6 +19,7 @@ import (
 	"regexp"
 	"strings"
 	"time"
+	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
 
@@ -177,7 +178,7 @@ func (wk *Wiki) ImportFor(user Asker, who, private string) string {
 func (wk *Wiki) ImportFolder(user Asker, who, typed, zip string) string {
 	folder := mdtext.ToSlug(typed)
 	if folder == "" {
-		folder = mdtext.ToSlug(strings.TrimSuffix(BaseName(zip), filepath.Ext(zip)))
+		folder = mdtext.ToSlug(strings.TrimSuffix(pagefiles.BaseName(zip), filepath.Ext(zip)))
 	}
 	if folder == "" {
 		folder = "imported-notes"

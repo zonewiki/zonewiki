@@ -17,6 +17,7 @@ import (
 	"path/filepath"
 	"strings"
 	"zonewiki/internal/mdtext"
+	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/refusal"
 
 	"zonewiki/internal/mdimport"
@@ -149,7 +150,7 @@ func (sv *Server) importUpload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	sv.wk.DropImportsOf(user, id) // the new one takes its place
-	err = sv.wk.UnpackImport(&wi, zip, size, strings.TrimSuffix(wiki.BaseName(zipName), filepath.Ext(zipName)))
+	err = sv.wk.UnpackImport(&wi, zip, size, strings.TrimSuffix(pagefiles.BaseName(zipName), filepath.Ext(zipName)))
 	if rmErr := os.Remove(zip); rmErr != nil && !errors.Is(rmErr, os.ErrNotExist) && err == nil {
 		err = rmErr
 	}

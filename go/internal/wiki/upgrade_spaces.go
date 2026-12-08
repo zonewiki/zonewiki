@@ -41,6 +41,7 @@ import (
 	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/oplog"
+	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/settingsfile"
@@ -171,7 +172,7 @@ func (wk *Wiki) dropCutOffJournal() {
 		oplog.Logf("%s is empty, as a write of it cut off leaves it, and nothing had moved: it is removed, and the move starts over", j)
 		_ = os.Remove(j)
 	}
-	if !Exists(j) && Exists(j+".before") {
+	if !pagefiles.Exists(j) && pagefiles.Exists(j+".before") {
 		oplog.Logf("%s.before is left from a move into spaces/ that is finished: it is removed", j)
 		_ = os.Remove(j + ".before")
 	}
@@ -189,7 +190,7 @@ func (wk *Wiki) dropCutOffJournal() {
 func (wk *Wiki) journalCutOff() bool {
 	j := wk.spacesJournal()
 	b, err := os.ReadFile(j)
-	if err != nil || strings.TrimSpace(string(b)) != "" || Exists(j+".before") || !wk.Cfg.GitEnabled {
+	if err != nil || strings.TrimSpace(string(b)) != "" || pagefiles.Exists(j+".before") || !wk.Cfg.GitEnabled {
 		return false
 	}
 	if format, err := wk.readWikiFormat(); err != nil || format >= spacesFormat {
@@ -218,7 +219,9 @@ func (wk *Wiki) journalCutOff() bool {
 }
 
 // spacesJournaled: a journal is there (one cut off is none).
-func (wk *Wiki) spacesJournaled() bool { return Exists(wk.spacesJournal()) && !wk.journalCutOff() }
+func (wk *Wiki) spacesJournaled() bool {
+	return pagefiles.Exists(wk.spacesJournal()) && !wk.journalCutOff()
+}
 
 // dropTakenBack: a journal whose move's commit is in the history but taken
 // back since (the last commit says an older format, or holds the old
@@ -544,7 +547,7 @@ func (wk *Wiki) whoseNow(s *Settings, e string) string {
 	switch made := !mine && place.SpaceName(name); {
 	case mine && s.Users[user] != nil:
 		return "(" + user + "'s)"
-	case made && Exists(wk.StatePath(people.SpaceFilesDir, name)):
+	case made && pagefiles.Exists(wk.StatePath(people.SpaceFilesDir, name)):
 		return "(the space " + name + "'s, whom " + people.SpaceFileName(name) + " takes in)"
 	case made:
 		return "(no space's file: seen by no one until an admin says who is in it)"
@@ -932,7 +935,7 @@ func (wk *Wiki) folderLines(m *spacesMove) ([]string, error) {
 	lines := []string{"The start moves:"}
 	for _, f := range m.Folders {
 		into := "to"
-		if Exists(filepath.Join(wk.Cfg.Data, f.To)) {
+		if pagefiles.Exists(filepath.Join(wk.Cfg.Data, f.To)) {
 			into = "into what is there already in"
 		}
 		lines = append(lines, fmt.Sprintf("  %s/ %s %s/ (%s)", f.From, into, f.To, wk.whoseMoved(m, f)))
@@ -966,7 +969,7 @@ func (wk *Wiki) whoseMoved(m *spacesMove, f folderMove) string {
 		return f.User + "'s"
 	case f.User != "":
 		return "no such user: seen by no one until a user named " + f.User + " is added"
-	case !slices.Contains(KnownGroups(s), g) && Exists(wk.StatePath(people.SpaceFilesDir, g)):
+	case !slices.Contains(KnownGroups(s), g) && pagefiles.Exists(wk.StatePath(people.SpaceFilesDir, g)):
 		return "no such group, and " + people.SpaceFileName(g) + " is there: the start stops until it is removed or the group added"
 	case slices.Contains(m.filesKept, g):
 		return "the space " + g + "'s, whom " + people.SpaceFileName(g) + " takes in, kept as it is"

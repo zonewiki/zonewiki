@@ -19,6 +19,7 @@ import (
 	"path/filepath"
 	"strings"
 	"zonewiki/internal/history"
+	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/refusal"
 
 	"zonewiki/internal/oplog"
@@ -49,7 +50,7 @@ func (wk *Wiki) folderHasHistory(folders ...string) bool {
 // that did, unless the repository has no commit at all. No repository
 // (a folder never started as a wiki): nothing found.
 func (wk *Wiki) logFinds(r GitResult) bool {
-	if !Exists(filepath.Join(wk.Cfg.Data, ".git")) {
+	if !pagefiles.Exists(filepath.Join(wk.Cfg.Data, ".git")) {
 		return false
 	}
 	if r.Code != 0 {
@@ -178,8 +179,8 @@ func (wk *Wiki) uploadsKept(from string) bool {
 func (wk *Wiki) moveFolderInto(user Asker, from, folder string, paths []string, moved, left, doing string) (uncommitted, err error) {
 	switch {
 	case wk.SafePath(folder+"/page") == "":
-		return nil, unsafeRefusal(folder, true)
-	case Exists(filepath.Join(wk.Cfg.Data, filepath.FromSlash(folder))):
+		return nil, pagefiles.UnsafeRefusal(folder, true)
+	case pagefiles.Exists(filepath.Join(wk.Cfg.Data, filepath.FromSlash(folder))):
 		return nil, refusal.RefuseAs(refusal.RefusedExists, msgShareFolderExists, folder)
 	}
 	if err := wk.folderMoveRefused(user, from, folder); err != nil {
@@ -191,7 +192,7 @@ func (wk *Wiki) moveFolderInto(user Asker, from, folder string, paths []string, 
 			return err
 		}
 		if _, _, err := wk.moveFolder(user, from, folder, moved, keep); err != nil {
-			if _, linksOnly := err.(*linksLeft); !linksOnly && !WrittenAnyway(err) {
+			if _, linksOnly := err.(*linksLeft); !linksOnly && !pagefiles.WrittenAnyway(err) {
 				return nil, err // nothing moved
 			}
 			uncommitted = err
@@ -218,7 +219,7 @@ func (wk *Wiki) deletePlaceFolder(user Asker, folder string, paths []string, mes
 		return nil, err
 	}
 	if err := wk.removePlaceFolder(user, folder, message, keepUploads); err != nil {
-		if !WrittenAnyway(err) {
+		if !pagefiles.WrittenAnyway(err) {
 			return nil, err
 		}
 		uncommitted = err
@@ -235,7 +236,7 @@ func (wk *Wiki) deletePlaceFolder(user Asker, folder string, paths []string, mes
 // deletes them.
 func (wk *Wiki) removePlaceFolder(user Asker, folder, message string, keepUploads bool) error {
 	dir := filepath.Join(wk.Cfg.Data, folder)
-	if !IsDir(dir) {
+	if !pagefiles.IsDir(dir) {
 		return nil
 	}
 	// A link to a folder is never read through: what it leads to isn't the
@@ -263,5 +264,5 @@ func (wk *Wiki) removePlaceFolder(user Asker, folder, message string, keepUpload
 	if len(removed) == 0 {
 		return nil
 	}
-	return NotCommitted(wk.GitCommit(user.Name, message, removed...))
+	return pagefiles.NotCommitted(wk.GitCommit(user.Name, message, removed...))
 }

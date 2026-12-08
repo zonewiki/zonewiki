@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/people"
 )
 
@@ -205,7 +206,7 @@ func TestMakePrivateIntoTheOwnersPrivateSpaceOfItsName(t *testing.T) {
 	if task := shedTasks(t, wk, shedPrivate)["t1"]; task == nil || task.List != "tools" {
 		t.Errorf("t1: %+v", task)
 	}
-	if text, _ := ReadText(wk.SafePath("spaces/~/alice/shed/hay")); text != "# P\n" || wk.PrivateSpaceTitle(alice, "shed") != "My shed" {
+	if text, _ := pagefiles.ReadText(wk.SafePath("spaces/~/alice/shed/hay")); text != "# P\n" || wk.PrivateSpaceTitle(alice, "shed") != "My shed" {
 		t.Errorf("the private space changed: %q %q", text, wk.PrivateSpaceTitle(alice, "shed"))
 	}
 	if sp, _ := wk.Space("shed"); !sp.Ended || !sp.EndedPrivate {
@@ -268,7 +269,7 @@ func TestMakePrivateAgainRefusesAFolderWhosePlainNamesAreHers(t *testing.T) {
 	if reg, err := wk.TaskFiles.ReadListsStrict(shedPrivate); err != nil || reg.Find("tools") == nil {
 		t.Errorf("tools wasn't carried: %v", err)
 	}
-	text, _ := ReadText(wk.SafePath(page))
+	text, _ := pagefiles.ReadText(wk.SafePath(page))
 	if ref := embedListRE.FindStringSubmatch(text); ref == nil || shownList(wk, ref[1], page) != "alice:errands" {
 		t.Errorf("the embed %v shows %q", ref, shownList(wk, ref[1], page))
 	}
@@ -284,7 +285,7 @@ func TestMakePrivateAgainResumesAFolderOfCarriedOrNoLists(t *testing.T) {
 		t.Fatal(err)
 	}
 	page := "spaces/~/alice/shed/mine"
-	if got, _ := ReadText(wk.SafePath(page)); got != text {
+	if got, _ := pagefiles.ReadText(wk.SafePath(page)); got != text {
 		t.Errorf("rewritten: %q", got)
 	}
 	if got := shownList(wk, "tools", page); got != shedPrivate.String()+":tools" {

@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/tasksyntax"
@@ -381,7 +382,7 @@ func TestTwoSpacesHaveAListOfOneName(t *testing.T) {
 		"notes":            pages["notes"],
 		"spaces/dev/notes": "# Dev\n\n[[tasks: list=doing]] [[tasks: list=main/todo]] [go](/tasks?list=todo) [dev](/tasks?list=dev/doing)\n",
 	} {
-		if text, _ := ReadText(wk.SafePath(slug)); text != want {
+		if text, _ := pagefiles.ReadText(wk.SafePath(slug)); text != want {
 			t.Errorf("%s after dev's rename:\n%s", slug, text)
 		}
 	}
@@ -402,7 +403,7 @@ func TestTwoSpacesHaveAListOfOneName(t *testing.T) {
 		"notes":            "# Notes\n\n[[tasks: list=doing]] [[tasks: list=dev/todo]] [go](/tasks?list=doing)\n",
 		"spaces/dev/notes": "# Dev\n\n[[tasks: list=doing]] [[tasks: list=main/doing]] [go](/tasks?list=doing) [dev](/tasks?list=dev/doing)\n",
 	} {
-		if text, _ := ReadText(wk.SafePath(slug)); text != want {
+		if text, _ := pagefiles.ReadText(wk.SafePath(slug)); text != want {
 			t.Errorf("%s after the main space's rename:\n%s", slug, text)
 		}
 	}
@@ -564,7 +565,7 @@ func TestAMoveKeepsTextNotYetCommittedFirst(t *testing.T) {
 	mustList(t, wk, "alice", "board", false)
 	writeWikiFiles(t, wk, "Pages", "spaces/dev/plans.md", "# P\n\n[[tasks: list=main/board]]\n")
 	draft := "# P\n\n[[tasks: list=main/board]]\n\nA draft line\n"
-	if err := WriteText(filepath.Join(wk.Cfg.Data, "spaces/dev/plans.md"), draft); err != nil {
+	if err := pagefiles.WriteText(filepath.Join(wk.Cfg.Data, "spaces/dev/plans.md"), draft); err != nil {
 		t.Fatal(err)
 	}
 	_, asked := wk.SetListPlaceOp(alice, "board", "dev", "", "")

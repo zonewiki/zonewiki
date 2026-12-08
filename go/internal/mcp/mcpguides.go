@@ -17,6 +17,7 @@ import (
 	"zonewiki/internal/asker"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/mdtext"
+	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/place"
 	"zonewiki/internal/tasksyntax"
 	"zonewiki/internal/wiki"
@@ -57,9 +58,9 @@ var (
 // counts once it is read anew), or one whose file isn't a page of the
 // wiki or is one user may not see, stays as written.
 func (tl *Tools) guideText(r wiki.GuideReading, path string, user asker.Asker, given map[string]bool) string {
-	root := wiki.ResolvePath(tl.wk.Cfg.Data)
+	root := pagefiles.ResolvePath(tl.wk.Cfg.Data)
 	page := func(target string) bool {
-		rel, ok := wiki.RelInside(root, target)
+		rel, ok := pagefiles.RelInside(root, target)
 		if !ok {
 			return false
 		}
@@ -111,7 +112,7 @@ func (g guide) header() string {
 // page or folder of that space. Those user may read: the wiki's, whoever
 // they are, not the guide of a space they aren't in.
 func (tl *Tools) folderGuides(slug string, user asker.Asker) []guide {
-	root := wiki.ResolvePath(tl.wk.Cfg.Data)
+	root := pagefiles.ResolvePath(tl.wk.Cfg.Data)
 	parts := strings.Split(slug, "/")
 	parts = parts[:len(parts)-1]
 	// Each guide is read as the check reads it: the wiki's from all its
@@ -142,8 +143,8 @@ func (tl *Tools) folderGuides(slug string, user asker.Asker) []guide {
 			}
 		}
 		for _, p := range append(first, files...) {
-			p = wiki.ResolvePath(p)
-			rel, ok := wiki.RelInside(root, p)
+			p = pagefiles.ResolvePath(p)
+			rel, ok := pagefiles.RelInside(root, p)
 			if !ok {
 				continue // a link to a file outside the wiki
 			}
@@ -230,7 +231,7 @@ func guideFolder(g string) string {
 // guidedFolders: the folders with a guide of their own, as (folder, the
 // guide's title), the root ("") first; those user may see.
 func (tl *Tools) guidedFolders(user asker.Asker) [][2]string {
-	root := wiki.ResolvePath(tl.wk.Cfg.Data)
+	root := pagefiles.ResolvePath(tl.wk.Cfg.Data)
 	var folders []string
 	_ = filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
 		if err != nil || !d.IsDir() {

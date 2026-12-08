@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/place"
 )
 
@@ -178,7 +179,7 @@ func TestANotesAppendMakesTheGuidePullNothingNew(t *testing.T) {
 	if pullsDiary(wk) {
 		t.Errorf("a note's append made the wiki's guide pull in the main space's diary: %q", wikiFile(wk, "wiki-guide.md"))
 	}
-	if err == nil || wikiFile(wk, "wiki-guide.md") != guide || wikiFile(wk, "spaces/ops/t.md") != page || !Exists(wk.SafePath(note)) {
+	if err == nil || wikiFile(wk, "wiki-guide.md") != guide || wikiFile(wk, "spaces/ops/t.md") != page || !pagefiles.Exists(wk.SafePath(note)) {
 		t.Errorf("the append isn't refused with nothing written: %v", err)
 	}
 }

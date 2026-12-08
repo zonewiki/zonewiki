@@ -12,6 +12,7 @@ import (
 	"strings"
 	"syscall"
 	"testing"
+	"zonewiki/internal/pagefiles"
 )
 
 // writeLimit: a size no file may grow past while limitWrites holds.
@@ -111,10 +112,10 @@ func TestACopyThatFailsStopsTheMoveWithNothingWritten(t *testing.T) {
 		strings.Contains(err.Error(), wk.Cfg.Data) {
 		t.Errorf("the mover is told %v", err)
 	}
-	if !Exists(filepath.Join(wk.Cfg.Data, "x.md")) || Exists(filepath.Join(wk.Cfg.Data, "spaces/dev/moved.md")) {
+	if !pagefiles.Exists(filepath.Join(wk.Cfg.Data, "x.md")) || pagefiles.Exists(filepath.Join(wk.Cfg.Data, "spaces/dev/moved.md")) {
 		t.Error("the page moved")
 	}
-	if Exists(filepath.Join(wk.Cfg.Data, "spaces/dev/_assets")) {
+	if pagefiles.Exists(filepath.Join(wk.Cfg.Data, "spaces/dev/_assets")) {
 		t.Error("copies, or their folder, left in dev")
 	}
 	if gitOf(t, wk, "rev-parse", "HEAD") != before {
@@ -158,7 +159,7 @@ func TestAFolderMoveWhoseLastCopyFailsLeavesAllAsItWas(t *testing.T) {
 	if gitOf(t, wk, "rev-parse", "HEAD") != head {
 		t.Error("committed")
 	}
-	if !Exists(filepath.Join(wk.Cfg.Data, "spaces/dev/_assets/a.png")) {
+	if !pagefiles.Exists(filepath.Join(wk.Cfg.Data, "spaces/dev/_assets/a.png")) {
 		t.Error("a file that was there is gone")
 	}
 	for rel, s := range texts {
@@ -195,7 +196,7 @@ func TestAMovedPageThatCantBeWrittenTakesTheMoveBack(t *testing.T) {
 	if got, _ := os.ReadFile(filepath.Join(wk.Cfg.Data, "x.md")); string(got) != text {
 		t.Error("the page isn't where it was, as it was")
 	}
-	if Exists(filepath.Join(wk.Cfg.Data, "spaces/dev/moved.md")) || Exists(filepath.Join(wk.Cfg.Data, "spaces/dev/_assets")) {
+	if pagefiles.Exists(filepath.Join(wk.Cfg.Data, "spaces/dev/moved.md")) || pagefiles.Exists(filepath.Join(wk.Cfg.Data, "spaces/dev/_assets")) {
 		t.Error("the page, a copy or its folder left in dev")
 	}
 	if gitOf(t, wk, "rev-parse", "HEAD") != head || strings.TrimSpace(gitOf(t, wk, "status", "--porcelain", "--untracked-files=all")) != "" {
@@ -257,7 +258,7 @@ func TestAMoveTakenBackLeavesNoFolderItMade(t *testing.T) {
 	if err == nil {
 		t.Fatal("moved")
 	}
-	if Exists(filepath.Join(wk.Cfg.Data, "spaces/dev/new")) {
+	if pagefiles.Exists(filepath.Join(wk.Cfg.Data, "spaces/dev/new")) {
 		t.Error("a folder the move made is left")
 	}
 }

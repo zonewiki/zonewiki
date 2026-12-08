@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/people"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/taskfiles"
@@ -597,8 +598,8 @@ func TestAStartReadsTheArchivesWhenItMust(t *testing.T) {
 		t.Fatal("checked before any start")
 	}
 	start() // files the old task under its month, and leaves the mark
-	if !wiki.Exists(archive) || !wk.TasksChecked() {
-		t.Fatalf("after the first start: archive %v, checked %v", wiki.Exists(archive), wk.TasksChecked())
+	if !pagefiles.Exists(archive) || !wk.TasksChecked() {
+		t.Fatalf("after the first start: archive %v, checked %v", pagefiles.Exists(archive), wk.TasksChecked())
 	}
 	if n, read := start(); read {
 		t.Errorf("a start with nothing to do read the archive (%d files parsed)", n)
@@ -765,7 +766,7 @@ func TestTheSearchKeepsRecordsOfTasks(t *testing.T) {
 	}
 	wk.TaskFiles.ArchiveOldClosed(wk.TaskFiles.EveryOwner(), "Write the task files in Zonewiki's format", "Archive closed tasks")
 	archive, herArchive := wk.TaskFiles.PathIn("", "shop", "closed-2001-05.json"), wk.TaskFiles.PathIn("alice", "diary", "closed-2001-05.json")
-	if !wiki.Exists(archive) || !wiki.Exists(herArchive) {
+	if !pagefiles.Exists(archive) || !pagefiles.Exists(herArchive) {
 		t.Fatal("no archives to test with")
 	}
 	byID := func() map[string]*wiki.SearchDoc {

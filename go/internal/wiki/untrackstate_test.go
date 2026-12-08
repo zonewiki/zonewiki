@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 	"zonewiki/internal/history"
+	"zonewiki/internal/pagefiles"
 )
 
 // trackedStateWiki: a wiki with git whose .zone/config and .zone/secret_key
@@ -97,7 +98,7 @@ func TestUntrackStateTakesOutZonewikisOwnFiles(t *testing.T) {
 	if fileState(t, config) != before || fileState(t, wk.StatePath("secret_key")) == "" {
 		t.Errorf("the settings file changed on disk")
 	}
-	if Exists(filepath.Join(wk.Cfg.Data, ".git", "zonewiki-untrack-index")) {
+	if pagefiles.Exists(filepath.Join(wk.Cfg.Data, ".git", "zonewiki-untrack-index")) {
 		t.Errorf("the commit's own index is left")
 	}
 	head = gitIn(t, wk, "rev-parse", "HEAD")
@@ -129,7 +130,7 @@ func TestUntrackStateLeavesOtherWikis(t *testing.T) {
 	nogit := testWiki(t, map[string]string{"index": "# Home\n"})
 	nogit.Cfg.GitEnabled = true
 	nogit.untrackState()
-	if Exists(filepath.Join(nogit.Cfg.Data, ".git")) {
+	if pagefiles.Exists(filepath.Join(nogit.Cfg.Data, ".git")) {
 		t.Errorf("a repository made")
 	}
 
@@ -141,7 +142,7 @@ func TestUntrackStateLeavesOtherWikis(t *testing.T) {
 	if got := gitIn(t, unborn, "ls-files"); got != "" {
 		t.Errorf("still staged: %q", got)
 	}
-	if unborn.RunGit("rev-parse", "-q", "--verify", "HEAD").Code == 0 || !Exists(unborn.ConfigPath()) {
+	if unborn.RunGit("rev-parse", "-q", "--verify", "HEAD").Code == 0 || !pagefiles.Exists(unborn.ConfigPath()) {
 		t.Errorf("a commit made, or the file gone")
 	}
 }
@@ -186,7 +187,7 @@ func TestUntrackStateAfterAKillLeftItsIndex(t *testing.T) {
 	if got := gitIn(t, wk, "ls-files", "--", ".zone/"); got != "" || gitIn(t, wk, "log", "-1", "--format=%s") != history.UntrackMessage {
 		t.Errorf("still tracked after a kill left the index: %q", got)
 	}
-	if Exists(index) || Exists(index+".lock") {
+	if pagefiles.Exists(index) || pagefiles.Exists(index+".lock") {
 		t.Errorf("the index or its lock is left")
 	}
 }

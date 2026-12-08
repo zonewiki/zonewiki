@@ -18,9 +18,8 @@ const (
 
 // Writing pages (writePagesOp).
 const (
-	msgPageHiddenFolder message = "“%s”: pages can't go in folders starting with '_' or '.'"
-	msgPageExists       message = "A page named %q already exists"
-	msgPageNamedTwice   message = "“%s” is named twice"
+	msgPageExists     message = "A page named %q already exists"
+	msgPageNamedTwice message = "“%s” is named twice"
 )
 
 // Linking to a new page in a folder (LinkNewOp).
@@ -63,16 +62,15 @@ const (
 
 // Moving a folder (CheckFolderMove).
 const (
-	msgFolderAlreadyCalled    message = "The folder is already called %s"
-	msgFolderIntoItself       message = "%s/ can't move into a folder inside itself"
-	msgFolderSpaceTop         message = "Nothing was moved: %s/ is a space's own folder, or holds spaces, and isn't moved: move the folders in it"
-	msgFolderPrivateTop       message = "Nothing was moved: %s/ is a private space's folder: Share… or Remove on Spaces moves a private space"
-	msgPageHiddenFolderQuoted message = "%q: pages can't go in folders starting with '_' or '.'"
-	msgNoFolder               message = "No folder %q"
-	msgFolderMoveNotYours     message = "Nothing was moved: %s/ holds pages that aren't yours to move, or they would land in a private folder not yours, in the folder of a group you aren't in, or in a folder no one sees (spaces/ itself, private/ or groups/ at the top). Move the pages one by one."
-	msgFolderMoveCantBePage   message = "Nothing was moved: %s can't be a page (a folder on the way is a link, or a name the files can't have)"
-	msgFolderMovePagesExist   message = "These pages already exist, so nothing was moved: %s"
-	msgFolderNothingMoved     message = "Nothing was moved: %s"
+	msgFolderAlreadyCalled  message = "The folder is already called %s"
+	msgFolderIntoItself     message = "%s/ can't move into a folder inside itself"
+	msgFolderSpaceTop       message = "Nothing was moved: %s/ is a space's own folder, or holds spaces, and isn't moved: move the folders in it"
+	msgFolderPrivateTop     message = "Nothing was moved: %s/ is a private space's folder: Share… or Remove on Spaces moves a private space"
+	msgNoFolder             message = "No folder %q"
+	msgFolderMoveNotYours   message = "Nothing was moved: %s/ holds pages that aren't yours to move, or they would land in a private folder not yours, in the folder of a group you aren't in, or in a folder no one sees (spaces/ itself, private/ or groups/ at the top). Move the pages one by one."
+	msgFolderMoveCantBePage message = "Nothing was moved: %s can't be a page (a folder on the way is a link, or a name the files can't have)"
+	msgFolderMovePagesExist message = "These pages already exist, so nothing was moved: %s"
+	msgFolderNothingMoved   message = "Nothing was moved: %s"
 )
 
 // A moving page's uploads taken along (planUploads, shareUploads).
@@ -80,7 +78,6 @@ const (
 	msgMoveUploadInTheWay   message = "“%s” can't take the files it shows along: %s is in the way there. Nothing was moved"
 	msgMoveUploadUnreadable message = "“%s” can't take the files it shows along: %s can't be read. Nothing was moved"
 	msgMoveUploadNotWritten message = "nothing was moved: “%s” can't take the files it shows along, %s can't be written there"
-	msgMovedPageNotWritten  message = "nothing was moved: “%s” can't be written where it goes, with its links to the files it takes along"
 )
 
 // Renaming a tag (CheckTagRename).
@@ -216,17 +213,6 @@ const (
 	// title.
 	MsgSpaceGuide message = "Only an owner of the space %s can change this page: it is a guide, which the " +
 		"assistant of everyone in the space follows (or a page a guide pulls in). Ask one of its owners."
-)
-
-// A page's name or title a person may have typed (NameRefused, TitleRefused).
-const (
-	msgPageNameDevice message = "A page or folder can't be named %q: Windows reads that as a device's name, so the wiki's files couldn't be copied there. Pick another name."
-	msgPageNameColon  message = "A page or folder can't have a ':' in its name (%q): Windows can't store such a file. Pick another name."
-	// msgPageNameTilde: a "~" outside the users' folder, as their folders
-	// were spelled before it (spaces/~alice/x): of the name alone, the
-	// same whoever asks and whatever lies there; %s is UserFolder's.
-	msgPageNameTilde  message = `A page or folder can't have a "~" in its name (%q): only the folder of the personal spaces is called so, and a personal space's pages are in %s/.`
-	msgPageTitleLines message = "A page's title is one line"
 )
 
 // Who sees what is kept in a place (PlaceWho): everyone, the main space

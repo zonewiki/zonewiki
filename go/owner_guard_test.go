@@ -211,8 +211,9 @@ func checkTypedSource(t *testing.T) (*source, types.Type) {
 	s.web = im.pkgs["zonewiki/internal/web"]
 	s.place = im.pkgs["zonewiki/internal/place"]
 	s.people = im.pkgs["zonewiki/internal/people"]
+	s.pagefiles = im.pkgs["zonewiki/internal/pagefiles"]
 	if s.pkg == nil || model == nil || model.Scope().Lookup("Owner") == nil || s.files[ownerFile[0]] == nil ||
-		im.pkgs["zonewiki/internal/taskfiles"] == nil || s.wiki == nil || s.mcp == nil || s.web == nil || s.place == nil || s.people == nil || s.function("OwnerPlace") == nil ||
+		im.pkgs["zonewiki/internal/taskfiles"] == nil || s.wiki == nil || s.mcp == nil || s.web == nil || s.place == nil || s.people == nil || s.pagefiles == nil || s.function("OwnerPlace") == nil ||
 		s.pkg.Imports() == nil || len(s.info.Types) == 0 {
 		t.Fatal("the packages' names weren't resolved: the guard would pass whatever the source says")
 	}

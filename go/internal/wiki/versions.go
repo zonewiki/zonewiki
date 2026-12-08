@@ -9,6 +9,7 @@ package wiki
 import (
 	"path/filepath"
 	"zonewiki/internal/history"
+	"zonewiki/internal/pagefiles"
 )
 
 // VersionText: the text of the version sha (a prefix) of a page (path,
@@ -49,10 +50,10 @@ func (wk *Wiki) VersionDiff(path string, entries []GitEntry, sha string) (string
 // IsCurrent: the newest commit is what the page holds now (no edits on
 // disk since, not deleted).
 func (wk *Wiki) IsCurrent(path string, entries []GitEntry) bool {
-	if len(entries) == 0 || !Exists(path) {
+	if len(entries) == 0 || !pagefiles.Exists(path) {
 		return false
 	}
 	old, ok := wk.GitShow(entries[0].Sha, wk.VersionPath(path, entries, entries[0].Sha))
-	text, err := ReadText(path)
+	text, err := pagefiles.ReadText(path)
 	return ok && err == nil && old == text
 }

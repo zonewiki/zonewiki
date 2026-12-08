@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/people"
 	"zonewiki/internal/tasksyntax"
 
@@ -139,7 +140,7 @@ func TestMakePrivateCarriesTheListsWithoutAssigneesOrFollowers(t *testing.T) {
 	if l, ok := wk.ListOnPage("todo", plan, lists); !ok || l.Owner != shedPrivate {
 		t.Errorf("the plan's todo shows %+v %v", l, ok)
 	}
-	if text, _ := ReadText(wk.SafePath(plan)); !strings.Contains(text, "[[tasks: list=todo]]") {
+	if text, _ := pagefiles.ReadText(wk.SafePath(plan)); !strings.Contains(text, "[[tasks: list=todo]]") {
 		t.Errorf("the plan: %s", text)
 	}
 }
@@ -226,7 +227,7 @@ func TestMakePrivateRefusesWhatWouldStopAListsMove(t *testing.T) {
 			if strings.Contains(name, "unreadable") && !strings.Contains(err.Error(), "/_tasks") {
 				t.Errorf("the refusal names no file: %v", err)
 			}
-			if sp, _ := wk.Space("shed"); sp.Ended || !Exists(filepath.Join(wk.Cfg.Data, "spaces/shed/plan.md")) || wk.ownPrivateSpace(alice, "shed") {
+			if sp, _ := wk.Space("shed"); sp.Ended || !pagefiles.Exists(filepath.Join(wk.Cfg.Data, "spaces/shed/plan.md")) || wk.ownPrivateSpace(alice, "shed") {
 				t.Error("something moved, ended or was made")
 			}
 		})

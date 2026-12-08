@@ -32,6 +32,7 @@ import (
 	"slices"
 	"strings"
 	"zonewiki/internal/oplog"
+	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/place"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
@@ -379,7 +380,7 @@ func (n *listNamer) namedPages(to func(slug string) string, pages, before map[st
 		slug := to(p.Slug)
 		text, ok := pages[slug+".md"]
 		if !ok {
-			if text, err = ReadText(p.Path); err != nil {
+			if text, err = pagefiles.ReadText(p.Path); err != nil {
 				return nil, nil, err
 			}
 		}
@@ -578,7 +579,7 @@ func (wk *Wiki) tasksToAddresses(texts map[string]namedText) error {
 	wk.TaskFiles.Hold()
 	defer wk.TaskFiles.Release()
 	for _, f := range wk.TaskFiles.Files(wk.TaskFiles.EveryOwner()) {
-		if !Exists(f.Path) {
+		if !pagefiles.Exists(f.Path) {
 			continue
 		}
 		tasks, err := taskfiles.ReadStrict(f.Path)

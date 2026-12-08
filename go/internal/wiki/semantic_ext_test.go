@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/history"
+	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/textsearch"
-	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
 )
 
@@ -79,7 +79,7 @@ func TestExcludeFromGit(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
 	history.ExcludeState(dir)
-	if wiki.Exists(filepath.Join(dir, ".git")) {
+	if pagefiles.Exists(filepath.Join(dir, ".git")) {
 		t.Fatal("made a .git")
 	}
 	info := filepath.Join(dir, ".git", "info")

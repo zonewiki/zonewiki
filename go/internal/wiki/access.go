@@ -37,6 +37,7 @@ import (
 	"unicode/utf8"
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/mdtext"
+	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/taskfiles"
@@ -336,9 +337,9 @@ func (wk *Wiki) readGuideImports() map[string]bool { return wk.spaceGuidesReadin
 // only pages of its own place, so what one space's guides pull in is
 // theirs alone.
 func (wk *Wiki) spaceGuidesReading() GuideReading {
-	root := ResolvePath(wk.Cfg.Data)
+	root := pagefiles.ResolvePath(wk.Cfg.Data)
 	textOf := func(file string) (string, bool) {
-		text, err := ReadText(file)
+		text, err := pagefiles.ReadText(file)
 		return text, err == nil
 	}
 	// A space's guide: a folder's AGENTS.md or CLAUDE.md but those at the
@@ -351,7 +352,7 @@ func (wk *Wiki) spaceGuidesReading() GuideReading {
 		if err != nil {
 			return nil
 		}
-		rel, _ := RelInside(root, p)
+		rel, _ := pagefiles.RelInside(root, p)
 		rel = filepath.ToSlash(rel)
 		if d.IsDir() {
 			name := d.Name()
@@ -385,8 +386,8 @@ func (wk *Wiki) spaceGuidesReading() GuideReading {
 // (root, resolved) and in one place (PlaceOf of their paths from it):
 // what a guide at a may pull in from b.
 func (wk *Wiki) samePlace(root, a, b string) bool {
-	ra, okA := RelInside(root, a)
-	rb, okB := RelInside(root, b)
+	ra, okA := pagefiles.RelInside(root, a)
+	rb, okB := pagefiles.RelInside(root, b)
 	return okA && okB && wk.PlaceOf(filepath.ToSlash(ra)) == wk.PlaceOf(filepath.ToSlash(rb))
 }
 
@@ -780,7 +781,7 @@ func (wk *Wiki) carriedWith(user Asker, rel string, changes []FileChange) bool {
 // files of others too (a rename's links on another user's private page, a
 // tag in a list for some), is counted with it.
 func (wk *Wiki) seesFile(user Asker, path string) bool {
-	rel, ok := RelInside(wk.Cfg.Data, path)
+	rel, ok := pagefiles.RelInside(wk.Cfg.Data, path)
 	return ok && wk.CanSeePath(user, filepath.ToSlash(rel))
 }
 

@@ -17,6 +17,7 @@ import (
 	"zonewiki/internal/history"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/mdtext"
+	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/place"
 	"zonewiki/internal/render"
 	"zonewiki/internal/tasksyntax"
@@ -28,7 +29,7 @@ import (
 
 func underArg(args jsonobj.Obj) (string, error) {
 	s, err := strArg(args, "under", false)
-	return wiki.CleanFolder(s), err
+	return pagefiles.CleanFolder(s), err
 }
 
 // underWhere: " under <folder>/" for an answer's text, "" for the whole wiki.
@@ -64,7 +65,7 @@ func strArg(args jsonobj.Obj, name string, required bool) (string, error) {
 	if !ok && !args.Null(name) {
 		return "", ToolErr(name + " must be a string")
 	}
-	s = wiki.Newlines(s)
+	s = pagefiles.Newlines(s)
 	if required && strings.TrimSpace(s) == "" {
 		return "", ToolErr(name + " must be a non-empty string")
 	}
@@ -158,7 +159,7 @@ func slugInput(raw string) string {
 // which is the file's path relative to the wiki.
 func (tl *Tools) hostFile(slug string) string {
 	if tl.wk.Cfg.HostData == "" {
-		return filepath.Join(wiki.ResolvePath(tl.wk.Cfg.Data), filepath.FromSlash(slug+".md"))
+		return filepath.Join(pagefiles.ResolvePath(tl.wk.Cfg.Data), filepath.FromSlash(slug+".md"))
 	}
 	return tl.wk.Cfg.HostData + "/" + slug + ".md" // the host's path, as it was given
 }
@@ -169,7 +170,7 @@ func (tl *Tools) pageInfo(slug, base string) string {
 
 // readPageText: a page's text, undecodable bytes as U+FFFD.
 func readPageText(path string) (string, error) {
-	text, err := wiki.ReadText(path)
+	text, err := pagefiles.ReadText(path)
 	return strings.ToValidUTF8(text, "�"), err
 }
 
@@ -195,7 +196,7 @@ func (tl *Tools) pageName(raw string) (string, error) {
 		return "", ToolErr(strconv.Quote(raw) + " is not a usable page name")
 	}
 	if tl.wk.SafePath(slug) == "" {
-		if why, ok := wiki.NameRefused(slug); ok {
+		if why, ok := pagefiles.NameRefused(slug); ok {
 			return "", ToolErr(why.String())
 		}
 		return "", ToolErr(strconv.Quote(slug) + ": pages can't go in folders starting with '_' or '.'")

@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
 )
@@ -144,7 +145,7 @@ func TestTheBrowserReadsThePastBeforeSpacesAsBefore(t *testing.T) {
 		web(wk).restoreRevision(w, withUser(r, "alice"))
 		return w.Code
 	}
-	if code := restore("private/alice/old", old[1].Sha); code != http.StatusNotFound || wiki.Exists(at("private/alice/old.md")) {
+	if code := restore("private/alice/old", old[1].Sha); code != http.StatusNotFound || pagefiles.Exists(at("private/alice/old.md")) {
 		t.Errorf("restored where no one sees it: %d", code)
 	}
 	if code := restore("spaces/~/alice/diary", diary[2].Sha); code != http.StatusFound || wikitest.FileText(t, at("spaces/~/alice/diary.md")) != "# Diary\n\nfirst\n" {

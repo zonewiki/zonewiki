@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/people"
 
 	"zonewiki/internal/taskfiles"
@@ -121,11 +122,11 @@ func TestSharePrivateCarriesItsListsWithTheirTasks(t *testing.T) {
 	}
 	space := taskmodel.SpaceOwner("journal")
 	for _, f := range []string{"lists.json", "lists/todo/tasks.json", "lists/todo/closed-2025-01.json", "lists/reading/tasks.json", "files/j1/_assets/a.txt"} {
-		if !Exists(filepath.Join(wk.Cfg.Data, "spaces/journal/_tasks", f)) {
+		if !pagefiles.Exists(filepath.Join(wk.Cfg.Data, "spaces/journal/_tasks", f)) {
 			t.Errorf("not in the made space: %s", f)
 		}
 	}
-	if Exists(filepath.Join(wk.Cfg.Data, "spaces/~/alice/journal/_tasks/files/j1")) {
+	if pagefiles.Exists(filepath.Join(wk.Cfg.Data, "spaces/~/alice/journal/_tasks/files/j1")) {
 		t.Error("the task's file is left behind")
 	}
 	j1 := spaceTask(t, wk, space, "j1")
@@ -215,7 +216,7 @@ func TestSharePrivateRefusesTaskFilesItCantCarry(t *testing.T) {
 			if err == nil || errors.As(err, new(*AskError)) || !strings.Contains(err.Error(), want) {
 				t.Fatalf("not refused with %q: %v", want, err)
 			}
-			if wk.SpaceNameTaken("journal") || !Exists(filepath.Join(wk.Cfg.Data, "spaces/~/alice/journal/day.md")) {
+			if wk.SpaceNameTaken("journal") || !pagefiles.Exists(filepath.Join(wk.Cfg.Data, "spaces/~/alice/journal/day.md")) {
 				t.Error("something written")
 			}
 		})

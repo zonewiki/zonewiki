@@ -13,6 +13,7 @@ import (
 	"zonewiki/internal/history"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/mdtext"
+	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/wiki"
 )
@@ -159,10 +160,10 @@ func (sv *Server) historyView(w http.ResponseWriter, r *http.Request) {
 		badRequestPage(w)
 		return
 	}
-	pageExists := !past && wiki.Exists(path)
+	pageExists := !past && pagefiles.Exists(path)
 	title := mdtext.SlugDisplayName(slug)
 	if pageExists {
-		text, _ := wiki.ReadText(path)
+		text, _ := pagefiles.ReadText(path)
 		title = mdtext.PageTitle(text, slug)
 	}
 	entries, ok := sv.historyOf(w, r, rq.User, path, pageExists)
@@ -247,7 +248,7 @@ func (sv *Server) revisionView(w http.ResponseWriter, r *http.Request) {
 	i := history.VersionIndex(entries, sha)
 	content, deleted, found := sv.wk.VersionText(path, entries, sha)
 	gone := false
-	if !found && (past || !wiki.Exists(path)) {
+	if !found && (past || !pagefiles.Exists(path)) {
 		// Deleted Pages' line of a page gone that the history of its name no
 		// longer reaches (a page renamed to the name since follows its own
 		// past): the page as it was last, which its Restore brings back.
@@ -264,7 +265,7 @@ func (sv *Server) revisionView(w http.ResponseWriter, r *http.Request) {
 		restoreSha = entries[i+1].Sha
 	}
 	title := mdtext.PageTitle(content, slug)
-	pageExists := !past && wiki.Exists(path)
+	pageExists := !past && pagefiles.Exists(path)
 	current := pageExists && sv.wk.IsCurrent(path, entries)
 	when := mdtext.RunePrefix(sha, 7)
 	if i >= 0 {
@@ -316,7 +317,7 @@ func (sv *Server) diffView(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	title := mdtext.SlugDisplayName(slug)
-	pageExists := !past && wiki.Exists(path)
+	pageExists := !past && pagefiles.Exists(path)
 	// What the page's last change did is a look at the page as it is.
 	if !past && sv.wk.LastCommitIs(slug, sha) {
 		sv.wk.LookedAt(rq, slug)
@@ -404,7 +405,7 @@ func (sv *Server) diffUncommitted(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	path := sv.wk.SafePath(slug)
-	if path == "" || !wiki.Exists(path) {
+	if path == "" || !pagefiles.Exists(path) {
 		http.NotFound(w, r)
 		return
 	}
@@ -421,7 +422,7 @@ func (sv *Server) diffUncommitted(w http.ResponseWriter, r *http.Request) {
 	if text == "" {
 		text = "(no changes)"
 	}
-	content, _ := wiki.ReadText(path)
+	content, _ := pagefiles.ReadText(path)
 	title := mdtext.PageTitle(content, slug)
 	sv.page(w, rq, http.StatusOK, "history/diff_uncommitted.html", "Diff — "+title, shell{}, &uncommittedDiffView{PageTitle: title,
 		Filepath: rel, Commits: sv.mayCommit(rq.User, wiki.UncommittedFile{Filepath: rel}), DiffLines: diffLines(text),

@@ -241,6 +241,63 @@ func TestRefusalImportsOnlyLeaves(t *testing.T) {
 	}
 }
 
+// pagefilesImports: the packages of Zonewiki the pages' files
+// (go/internal/pagefiles: a page's file and path, page names, link targets,
+// the walk of pages, upload names and moves, a folder's listing) import,
+// each with why: leaves. It asks no wiki and no one's access; nothing above
+// it.
+var pagefilesImports = map[string]string{
+	"zonewiki/internal/atomicfile": "a file written whole or not at all, which a page is (WriteText)",
+	"zonewiki/internal/mdtext":     "markdown source text: a page's links, code and title, the space class of a link",
+	"zonewiki/internal/oplog":      "Zonewiki's log, where a moved page that couldn't be written is told (MovedPageFailed)",
+	"zonewiki/internal/place":      "what a place is, its folders and uploads, the users' mark, which a page's path and an upload's spell",
+	"zonewiki/internal/refusal":    "an operation's refusal, its kind and its text of the catalog, which a bad page name is refused with",
+	"zonewiki/internal/said":       "the types of the catalog's texts, which a page name's refusal says (messages.go)",
+	"zonewiki/internal/tasksyntax": "the task syntax: the [[tasks: …]] embeds a page holds and the lists they name",
+}
+
+// pagefilesPackage: package pagefiles's files but its tests, held to the
+// disk, so that a file added there is a choice: files, paths and names, no
+// operation.
+var pagefilesPackage = []string{"internal/pagefiles/folders.go", "internal/pagefiles/messages.go", "internal/pagefiles/pages.go",
+	"internal/pagefiles/uploads.go", "internal/pagefiles/writes.go"}
+
+// TestPagefilesImportsOnlyLeaves: the files of package pagefiles, its tests
+// too, import of Zonewiki only what pagefilesImports names (and pagefiles
+// itself), and nothing of net/http: who may reach a file is the wiki's, a
+// request the doors'; its files but the tests are those pagefilesPackage
+// lists.
+func TestPagefilesImportsOnlyLeaves(t *testing.T) {
+	names, _ := filepath.Glob("internal/pagefiles/*.go")
+	if len(names) == 0 {
+		t.Fatal("no files in internal/pagefiles: the guard would pass whatever pagefiles imports")
+	}
+	if onDisk := packageFilesOnDisk("internal/pagefiles"); !slices.Equal(onDisk, pagefilesPackage) {
+		t.Errorf("package pagefiles's files are %q, and pagefilesPackage lists %q: list a new file there only if it is "+
+			"files, paths or names, no operation", onDisk, pagefilesPackage)
+	}
+	fset := token.NewFileSet()
+	for _, name := range names {
+		f, err := parser.ParseFile(fset, name, nil, parser.ImportsOnly)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, im := range f.Imports {
+			path, _ := strconv.Unquote(im.Path.Value)
+			if (path == "zonewiki" || path == "zonefiles" || strings.HasPrefix(path, "zonewiki/")) && pagefilesImports[path] == "" && path != "zonewiki/internal/pagefiles" ||
+				path == "net/http" || strings.HasPrefix(path, "net/http/") {
+				t.Errorf("%s imports %s: package pagefiles imports of Zonewiki only the leaves pagefilesImports names (layers_guard_test.go), "+
+					"and nothing of net/http. Who may reach a file, and what is asked of the wiki, is package wiki's.", name, path)
+			}
+		}
+	}
+	for path := range pagefilesImports {
+		if !strings.HasPrefix(path, "zonewiki/internal/") {
+			t.Errorf("pagefilesImports names %s, which is no package of go/internal/", path)
+		}
+	}
+}
+
 // tasksyntaxImports: the packages of Zonewiki the task syntax
 // (go/internal/tasksyntax: the embeds' parameters and settings, list names,
 // list addresses and references, the space list book) imports, each with
@@ -519,6 +576,7 @@ var wikiImports = map[string]string{
 	"zonewiki/internal/refusal":      "an operation's refusal, its kind and its text of the catalog, which every operation that won't do what was asked returns",
 	"zonewiki/internal/mdtext":       "markdown source text: frontmatter, code, headings and anchors, wikilinks, checkboxes, slugs",
 	"zonewiki/internal/oplog":        "Zonewiki's log, the operator's, and a name as a terminal may be shown it",
+	"zonewiki/internal/pagefiles":    "the pages as files: a page's file and path, page names, link targets, the walk of pages, upload names, a folder's listing",
 	"zonewiki/internal/render":       "a page's text as HTML, its headings, sections and checkboxes as the parser finds them",
 	"zonewiki/internal/said":         "the types of the catalog's texts, a text and a text with its values (messages.go names them)",
 	"zonewiki/internal/semantic":     "the semantic index, which the wiki hands its pages and tasks (semantic.go) and asks by meaning",
@@ -596,6 +654,7 @@ var mcpImports = map[string]string{
 	"zonewiki/internal/jsonobj":     "JSON read a member at a time: a tool's arguments, a JSON-RPC message",
 	"zonewiki/internal/mdtext":      "markdown source text: slugs, titles, headings, tags, wikilinks, code, lines",
 	"zonewiki/internal/oplog":       "Zonewiki's log, where a tool's failure the asker isn't told is written",
+	"zonewiki/internal/pagefiles":   "a page's file read and its path kept inside the wiki, page names, link targets, upload names, which a tool's arguments spell",
 	"zonewiki/internal/place":       "a place's folders and the reserved names, which a tool's arguments and answers spell",
 	"zonewiki/internal/refusal":     "an operation's refusal, which a tool tells apart from a failure and answers with its text",
 	"zonewiki/internal/render":      "a page's headings and their anchors as the parser finds them, for a tool that reads a section",
@@ -667,6 +726,7 @@ var webImports = map[string]string{
 	"zonewiki/internal/mdimport":     "a folder of markdown notes as Import pages plans it, for the form that shows the plan",
 	"zonewiki/internal/mdtext":       "markdown source text: slugs, titles, headings, wikilinks, tags, code",
 	"zonewiki/internal/oplog":        "Zonewiki's log, the operator's: what a request's failure was, which the browser isn't told",
+	"zonewiki/internal/pagefiles":    "a page's file read, page names, link targets, upload names and media types, a write's error, which a handler reads and answers",
 	"zonewiki/internal/people":       "the settings' rules, roles, name rules and hashes, which a handler's forms, sign-in and admin pages use",
 	"zonewiki/internal/place":        "a place's folders, kinds and the reserved names, which a handler's paths and forms spell",
 	"zonewiki/internal/refusal":      "an operation's refusal, which a handler answers with the status its kind says (refusalStatus)",

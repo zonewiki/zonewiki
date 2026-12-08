@@ -10,6 +10,7 @@ import (
 	"path"
 	"regexp"
 	"strings"
+	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/place"
 
 	"zonewiki/internal/commitwords"
@@ -79,7 +80,7 @@ func (wk *Wiki) EnsurePrivateHome(user Asker, name string) (string, error) {
 		return "", nil
 	}
 	p := wk.SafePath(slug)
-	if p == "" || Exists(p) {
+	if p == "" || pagefiles.Exists(p) {
 		return slug, nil
 	}
 	text := privateHomeText
@@ -89,7 +90,7 @@ func (wk *Wiki) EnsurePrivateHome(user Asker, name string) (string, error) {
 	if err := wk.writeFile(user, p, &text, nil); err != nil {
 		return "", err
 	}
-	return slug, NotCommitted(wk.GitCommit(user.Name, commitwords.PageCreated.Say(slug), p))
+	return slug, pagefiles.NotCommitted(wk.GitCommit(user.Name, commitwords.PageCreated.Say(slug), p))
 }
 
 // GroupHomeText is what a new group's home holds: a line that asks what
@@ -170,7 +171,7 @@ func (wk *Wiki) ShareTargets(user Asker, slug string) []ShareTarget {
 		to := wk.PlaceOf(t)
 		// Not onto a page that is there, nor where they may not write (a guide's
 		// name), nor into a space a page's path inside its folder names.
-		if p := wk.SafePath(t); to == from || p == "" || Exists(p) || !wk.CanWrite(user, t) ||
+		if p := wk.SafePath(t); to == from || p == "" || pagefiles.Exists(p) || !wk.CanWrite(user, t) ||
 			(t == rest) != to.Shared() {
 			continue
 		}
@@ -251,7 +252,7 @@ func (wk *Wiki) SharedNewOffer(user Asker, slug, from string) (target, group str
 		return "", ""
 	}
 	target = folder + "/" + slug
-	if p := wk.SafePath(target); p == "" || Exists(p) || !wk.CanWrite(user, target) {
+	if p := wk.SafePath(target); p == "" || pagefiles.Exists(p) || !wk.CanWrite(user, target) {
 		return "", ""
 	}
 	return target, group

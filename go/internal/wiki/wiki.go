@@ -18,6 +18,7 @@ import (
 	"sync/atomic"
 	"time"
 	"zonewiki/internal/history"
+	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/semantic"
 	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/taskfiles"
@@ -139,12 +140,12 @@ type Wiki struct {
 	// its readers' from then on, and a task deleted for good leaves them to
 	// no one (until an undo brings the task back). Kept in Zonewiki's
 	// folder, out of git (.zone/unsaved-files.json); one older than
-	// unsavedKept is forgotten (a dialog closed without a Save), and its
+	// pagefiles.UnsavedKept is forgotten (a dialog closed without a Save), and its
 	// files are no one's. Its own lock.
 	unsavedFiles struct {
 		sync.Mutex
 		path string // the file the records were read from (a test's wiki is another)
-		by   map[string]unsavedFile
+		by   map[string]pagefiles.UnsavedFile
 	}
 	// mixedTaskPast: what the history holds in the main space's
 	// _tasks/files/ from when every task's files were kept there, whatever
@@ -205,7 +206,7 @@ type Wiki struct {
 	// noshareCache: the noshare tags of each page, by its file's mtime,
 	// under noshareMu.
 	noshareMu    sync.Mutex
-	noshareCache map[string]noshareEntry
+	noshareCache map[string]pagefiles.NoshareEntry
 	// metaCache: per page, by its file's mtime: title, link targets, task
 	// list embeds' params, and its summary once a folder lists it. Edits made outside the app show, as the mtime
 	// changes. A page that is gone (deleted, renamed, moved) leaves the
@@ -213,7 +214,7 @@ type Wiki struct {
 	// (prunePageMeta). metaMu locks it and metaPruned, prunePageMeta's last
 	// look.
 	metaMu     sync.Mutex
-	metaCache  map[string]pageMetaEntry
+	metaCache  map[string]pagefiles.PageMetaEntry
 	metaPruned time.Time
 	// DocTexts: the texts of pages and sections read again from their
 	// files, and the docs' texts squashed; its own lock.
@@ -535,8 +536,8 @@ func NewWiki() *Wiki {
 		givenBases:   &baseList{texts: map[string]string{}},
 		writtenBases: &baseList{texts: map[string]string{}},
 
-		noshareCache:     map[string]noshareEntry{},
-		metaCache:        map[string]pageMetaEntry{},
+		noshareCache:     map[string]pagefiles.NoshareEntry{},
+		metaCache:        map[string]pagefiles.PageMetaEntry{},
 		SearchIndexCache: IndexCache{File: "pages.idx"},
 		ChunkIndexCache:  IndexCache{File: "sections.idx"},
 		WriteIndexFiles:  true,

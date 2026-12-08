@@ -8,6 +8,7 @@ import (
 	"testing"
 	"testing/fstest"
 	"zonewiki/internal/mdimport"
+	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/refusal"
 )
 
@@ -228,7 +229,7 @@ func TestImportOpIsRefusedWhole(t *testing.T) {
 			t.Errorf("%s: bob's upload overwritten", c.name)
 		}
 		for _, dir := range []string{"fresh", "spaces/~/bob/notes", "spaces/dev"} {
-			if Exists(filepath.Join(wk.Cfg.Data, filepath.FromSlash(dir))) {
+			if pagefiles.Exists(filepath.Join(wk.Cfg.Data, filepath.FromSlash(dir))) {
 				t.Errorf("%s: %s made", c.name, dir)
 			}
 		}
@@ -240,10 +241,10 @@ func TestImportOpIsRefusedWhole(t *testing.T) {
 	if _, err := wk.ImportOp(AsUser("alice"), "spaces/dev/x", p, vaultFiles, "", ""); err == nil {
 		t.Error("a page in a hidden folder of a group's: imported")
 	}
-	if Exists(filepath.Join(wk.Cfg.Data, "spaces", "dev", "_assets")) {
+	if pagefiles.Exists(filepath.Join(wk.Cfg.Data, "spaces", "dev", "_assets")) {
 		t.Error("the group's uploads folder was left")
 	}
-	if Exists(filepath.Join(wk.Cfg.Data, "spaces", "dev", "x")) {
+	if pagefiles.Exists(filepath.Join(wk.Cfg.Data, "spaces", "dev", "x")) {
 		t.Error("the group's folder was written")
 	}
 }

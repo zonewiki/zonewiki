@@ -22,6 +22,7 @@ import (
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/history"
 	"zonewiki/internal/oplog"
+	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/taskmodel"
@@ -232,7 +233,7 @@ func (wk *Wiki) mixedPastOfGit() (taskFilesPast, error) {
 	if !wk.Cfg.GitEnabled {
 		return past, errNoGit
 	}
-	if !Exists(filepath.Join(wk.Cfg.Data, ".git")) {
+	if !pagefiles.Exists(filepath.Join(wk.Cfg.Data, ".git")) {
 		return past, nil
 	}
 	head := wk.RunGit("rev-parse", "--verify", "-q", "HEAD^{commit}")
@@ -304,7 +305,7 @@ func (wk *Wiki) mayCarryTaskFiles(t *Task, to Owner, name string) error {
 // folder to its uploader's own; each said in the log, all in one commit by
 // Zonewiki. Where the folder they go to has a file of the same name (an
 // upload since, which may be newer), that one stays and the leftover goes
-// beside it under a free name, unless it holds the same bytes (mendInto):
+// beside it under a free name, unless it holds the same bytes (pagefiles.MendInto):
 // no file leaves the disk without going into that commit where it then
 // lies. Only toward the task's own space, or the uploader's: a folder of
 // no task, and one that already is where it belongs, stays.
@@ -333,7 +334,7 @@ func (wk *Wiki) MendTaskFiles() {
 	wk.TaskFiles.Hold() // after the tasks are found (Find reads as a reader does)
 	for _, m := range moves {
 		src, dest := filepath.Join(wk.Cfg.Data, filepath.FromSlash(m.here)), filepath.Join(wk.Cfg.Data, filepath.FromSlash(m.to))
-		if err := mendInto(src, dest); err != nil {
+		if err := pagefiles.MendInto(src, dest); err != nil {
 			oplog.Logf("the files of the task %s lie in %s/, not in its space's folder, and can't go to %s/: %v", m.id, m.here, m.to, err)
 		} else {
 			oplog.Logf("the files of the task %s lay in %s/, not in its space's folder: moved to %s/", m.id, m.here, m.to)
@@ -377,7 +378,7 @@ func (wk *Wiki) TaskFolderElsewhere(id string, owner Owner, known bool) bool {
 	for _, folder := range wk.taskFilesFolders() {
 		here := folder + "/" + id
 		if here == mine {
-			if !known && wk.closedTaskFilesPast(here+"/", "") && Exists(filepath.Join(wk.Cfg.Data, filepath.FromSlash(here))) {
+			if !known && wk.closedTaskFilesPast(here+"/", "") && pagefiles.Exists(filepath.Join(wk.Cfg.Data, filepath.FromSlash(here))) {
 				return true
 			}
 			continue

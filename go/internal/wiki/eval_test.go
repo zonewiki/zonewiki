@@ -3,7 +3,7 @@ package wiki_test
 import (
 	"path/filepath"
 	"testing"
-	"zonewiki/internal/wiki"
+	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/wiki/wikitest"
 )
 
@@ -16,7 +16,7 @@ func TestEvalNeverWritesTheWikisCache(t *testing.T) {
 	dir := t.TempDir()
 	x.CachePath = filepath.Join(dir, "embeddings.json")
 	x.Sync()
-	if wiki.Exists(live) || !wiki.Exists(x.CachePath) {
+	if pagefiles.Exists(live) || !pagefiles.Exists(x.CachePath) {
 		t.Error("the wiki's cache was written")
 	}
 }

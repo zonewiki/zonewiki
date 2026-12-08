@@ -18,6 +18,7 @@ import (
 	"strconv"
 	"strings"
 	"zonewiki/internal/commitwords"
+	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
@@ -436,7 +437,7 @@ func (wk *Wiki) CommitLists(user Asker, message string, paths []string) error {
 	}
 	// The files are written: no reader waits for the commit.
 	wk.TaskFiles.Release()
-	return NotCommitted(wk.GitCommit(user.Name, message, paths...))
+	return pagefiles.NotCommitted(wk.GitCommit(user.Name, message, paths...))
 }
 
 // pinOwner: whose registry holds user's pins: their own with users, else
@@ -707,7 +708,7 @@ func (wk *Wiki) CreateListOp(user Asker, name string, private, pin bool, group, 
 	if err := wk.CommitLists(user, commitwords.ListCreated.Say(list)+suffix, mine); err != nil {
 		return tasksyntax.ListRef(owner, list), err
 	}
-	return tasksyntax.ListRef(owner, list), NotCommitted(wk.commitApart(user, commitwords.NewListPinned.Say(), theirs))
+	return tasksyntax.ListRef(owner, list), pagefiles.NotCommitted(wk.commitApart(user, commitwords.NewListPinned.Say(), theirs))
 }
 
 // GeneralFor: the list "general" of the place owner (the main space's, a
@@ -980,7 +981,7 @@ func (wk *Wiki) applyListDelete(user Asker, plan *tasksyntax.ListDeletePlan, suf
 		return n, err
 	}
 	if err := wk.commitApart(user, commitwords.DeletedListUnpinned.Say(), theirs); err != nil {
-		return n, NotCommitted(err)
+		return n, pagefiles.NotCommitted(err)
 	}
 	wk.listFollowsMoved(l.Owner, l.Name, taskmodel.SharedOwner, "") // nobody follows what is gone
 	return n, nil
@@ -1124,7 +1125,7 @@ func (wk *Wiki) moveListTo(user Asker, l ListInfo, to Owner, message string, mad
 		return err
 	}
 	wk.listFollowsMoved(l.Owner, l.Name, to, l.Name) // followed there by who sees it there
-	return NotCommitted(wk.commitApart(user, commitwords.MovedListPointed.Say(), theirs))
+	return pagefiles.NotCommitted(wk.commitApart(user, commitwords.MovedListPointed.Say(), theirs))
 }
 
 // newMovePlan: newListPlan for the move of the list l to the place to,
@@ -1150,7 +1151,7 @@ func (wk *Wiki) moveStopped(user Asker, to Owner, written []string, err error) e
 	if len(mine) > 0 {
 		theirs = append(theirs, placeFiles{place: wk.OwnerPlace(to), files: mine})
 	}
-	return errors.Join(err, NotCommitted(wk.commitApart(user, commitwords.MovedListPointed.Say(), theirs)))
+	return errors.Join(err, pagefiles.NotCommitted(wk.commitApart(user, commitwords.MovedListPointed.Say(), theirs)))
 }
 
 // PinListOp pins the list user names ref ("1": last), makes it their first

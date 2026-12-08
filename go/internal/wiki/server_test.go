@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/wiki"
 )
 
@@ -26,7 +27,7 @@ func TestTheWikiByDefault(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want, _ := filepath.EvalSymlinks(home); c.Data != filepath.Join(want, "zonewiki") || !wiki.IsDir(c.Data) {
+	if want, _ := filepath.EvalSymlinks(home); c.Data != filepath.Join(want, "zonewiki") || !pagefiles.IsDir(c.Data) {
 		t.Fatalf("the wiki is %s", c.Data)
 	}
 	os.WriteFile(filepath.Join(c.Data, "index.md"), []byte("# Mine\n"), 0o666)
@@ -38,7 +39,7 @@ func TestTheWikiByDefault(t *testing.T) {
 	}
 	// A ZONE_DATA that is set and missing: refused, not made.
 	missing := filepath.Join(home, "wkii")
-	if _, err := wk.LoadWiki(env("ZONE_DATA", missing)); err == nil || !strings.Contains(err.Error(), "no wiki at "+missing) || wiki.Exists(missing) {
+	if _, err := wk.LoadWiki(env("ZONE_DATA", missing)); err == nil || !strings.Contains(err.Error(), "no wiki at "+missing) || pagefiles.Exists(missing) {
 		t.Errorf("a mistyped ZONE_DATA: %v", err)
 	}
 	// No home folder to put it in, or a file where it would go: refused.

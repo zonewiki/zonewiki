@@ -13,6 +13,7 @@ import (
 	"time"
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/mdtext"
+	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
 )
@@ -50,7 +51,7 @@ func (wk *Wiki) CreateQuicknote(user Asker, title string, content *string, suffi
 	if title = strings.TrimSpace(title); title == "" {
 		title = "Untitled"
 	}
-	if err := TitleRefused(title); err != nil { // the note's first line, "# title"
+	if err := pagefiles.TitleRefused(title); err != nil { // the note's first line, "# title"
 		return "", err
 	}
 	name := mdtext.ToSlug(strings.ReplaceAll(title, "/", "-"))
@@ -76,7 +77,7 @@ func (wk *Wiki) CreateQuicknote(user Asker, title string, content *string, suffi
 			}
 			return "", wk.notWritable(user, slug, msgNoteNotMade.With(title))
 		}
-		if !Exists(path) {
+		if !pagefiles.Exists(path) {
 			break
 		}
 		at = at.Add(time.Second)
@@ -92,7 +93,7 @@ func (wk *Wiki) CreateQuicknote(user Asker, title string, content *string, suffi
 		return "", err
 	}
 	wk.added(int64(len(text)))
-	return slug, NotCommitted(wk.GitCommit(user.Name, commitwords.PageCreated.Say(slug)+suffix, path))
+	return slug, pagefiles.NotCommitted(wk.GitCommit(user.Name, commitwords.PageCreated.Say(slug)+suffix, path))
 }
 
 // NotePath: the file of a note user may change.
@@ -171,7 +172,7 @@ func (wk *Wiki) appendAsked(user Asker, slug, oldPath, target, heading string) (
 		targetPath = wk.SafePath(target)
 	}
 	switch {
-	case targetPath == "" || !Exists(targetPath):
+	case targetPath == "" || !pagefiles.Exists(targetPath):
 		if target == "" {
 			return "", "", "", refusal.Refuse(msgNoteTargetMissing)
 		}
@@ -181,7 +182,7 @@ func (wk *Wiki) appendAsked(user Asker, slug, oldPath, target, heading string) (
 	case heading == "":
 		return "", "", "", refusal.Refuse(msgNoteHeadingMissing)
 	}
-	pageText, err := ReadText(targetPath)
+	pageText, err := pagefiles.ReadText(targetPath)
 	if err != nil {
 		return "", "", "", err
 	}
@@ -192,7 +193,7 @@ func (wk *Wiki) appendAsked(user Asker, slug, oldPath, target, heading string) (
 			return "", "", "", refusal.Refuse(msgNoteSectionExists, target, heading)
 		}
 	}
-	note, err := ReadText(oldPath)
+	note, err := pagefiles.ReadText(oldPath)
 	if err != nil {
 		return "", "", "", err
 	}
@@ -254,10 +255,10 @@ func (wk *Wiki) AppendQuicknote(user Asker, slug, target, heading, suffix string
 	// once (writeFiles).
 	into := wk.linksInto(user, map[string]string{slug: target})
 	refs, errs := wk.referenceWrites(user, into, slug, target, heading, map[string]*string{targetPath: &pageText, oldPath: nil})
-	files := []fileWrite{{path: targetPath, text: &pageText}, {path: oldPath}}
+	files := []pagefiles.FileWrite{{Path: targetPath, Text: &pageText}, {Path: oldPath}}
 	for _, f := range refs {
-		if f.path == targetPath {
-			files[0].text = f.text
+		if f.Path == targetPath {
+			files[0].Text = f.Text
 		} else {
 			files = append(files, f)
 		}
@@ -269,7 +270,7 @@ func (wk *Wiki) AppendQuicknote(user Asker, slug, target, heading, suffix string
 	rewrite := wk.taskReferences(into, slug, target, heading)
 	var written []string
 	for _, f := range files {
-		written = append(written, f.path)
+		written = append(written, f.Path)
 	}
 	keep := wk.othersFirst(user, func() (err error) {
 		if keptPage, err = wk.keepPending(targetPath, target); err == nil {
@@ -290,7 +291,7 @@ func (wk *Wiki) AppendQuicknote(user Asker, slug, target, heading, suffix string
 	// write, are re-pointed in Zonewiki's commits right after theirs
 	// (repointedApart, commitRepointed).
 	mine, theirs := wk.repointedApart(user, wk.placesOf(target), []string{targetPath, oldPath}, append(written, tasks...))
-	if err := NotCommitted(wk.GitCommit(user.Name, commitwords.NoteAppended.Say(slug, target)+suffix, mine...)); err != nil {
+	if err := pagefiles.NotCommitted(wk.GitCommit(user.Name, commitwords.NoteAppended.Say(slug, target)+suffix, mine...)); err != nil {
 		return anchor, kept, keptPage, err
 	}
 	return anchor, kept, keptPage, moreLinksLeft(linkErr, wk.commitRepointed(user, target, theirs))

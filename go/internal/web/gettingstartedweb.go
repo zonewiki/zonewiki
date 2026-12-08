@@ -7,6 +7,7 @@ package web
 import (
 	"net/http"
 	"strings"
+	"zonewiki/internal/pagefiles"
 
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/wiki"
@@ -35,7 +36,7 @@ func (sv *Server) gettingStarted(rq *wiki.Req, slug, content string) *gettingSta
 	}
 	s := sv.wk.Settings()
 	return &gettingStartedView{
-		Examples: !wiki.Exists(sv.wk.SafePath(wiki.ExamplesIndex)) && sv.wk.CanWrite(rq.User, wiki.ExamplesIndex),
+		Examples: !pagefiles.Exists(sv.wk.SafePath(wiki.ExamplesIndex)) && sv.wk.CanWrite(rq.User, wiki.ExamplesIndex),
 		Invite:   s.Users != nil && s.IsAdmin(rq.User.Name),
 	}
 }
@@ -43,7 +44,7 @@ func (sv *Server) gettingStarted(rq *wiki.Req, slug, content string) *gettingSta
 // examplePagesRoute: Add example pages, then their index. Example pages
 // there already (a second click, another tab) open as they are.
 func (sv *Server) examplePagesRoute(w http.ResponseWriter, r *http.Request) {
-	if !wiki.Exists(sv.wk.SafePath(wiki.ExamplesIndex)) {
+	if !pagefiles.Exists(sv.wk.SafePath(wiki.ExamplesIndex)) {
 		if err := sv.wk.ExamplePagesOp(userOf(r)); err != nil {
 			pageFailed(w, r, err)
 			return

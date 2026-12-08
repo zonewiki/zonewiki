@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/people"
 	"zonewiki/internal/refusal"
 
@@ -67,19 +68,19 @@ func TestOnlyMeKeepsWhatAFoldersPlainListNamesShow(t *testing.T) {
 	if _, err := wk.MakePrivateSpaceOp(alice, "journal", ""); err != nil {
 		t.Fatal(err)
 	}
-	text, _ := ReadText(wk.SafePath(day))
+	text, _ := pagefiles.ReadText(wk.SafePath(day))
 	want := "# Day\n\n[[tasks: list=private/todo]]\n\n[[tasks: list=private/todo]]\n\n[[tasks: list=x]]\n\n[[tasks: list=main/todo]]\n\n`[[tasks: list=todo]]`\n\n[todo](/tasks?list=todo)\n"
 	if text != want {
 		t.Errorf("day:\n%s", text)
 	}
 	for _, page := range []string{day, two} {
-		text, _ := ReadText(wk.SafePath(page))
+		text, _ := pagefiles.ReadText(wk.SafePath(page))
 		ref := embedListRE.FindStringSubmatch(text)
 		if ref == nil || ref[1] != "private/todo" || shownList(wk, ref[1], page) != before {
 			t.Errorf("%s shows %v, %q", page, ref, shownList(wk, ref[1], page))
 		}
 	}
-	if text, _ := ReadText(wk.SafePath("spaces/~/alice/note")); !strings.Contains(text, "list=todo]]") {
+	if text, _ := pagefiles.ReadText(wk.SafePath("spaces/~/alice/note")); !strings.Contains(text, "list=todo]]") {
 		t.Errorf("a page outside the folder was rewritten: %s", text)
 	}
 	subject, files := headCommit(t, wk)
@@ -125,7 +126,7 @@ func TestOnlyMeLeavesTheFoldersOwnListsAndWritesNothingWithoutPages(t *testing.T
 			t.Fatalf("%s: %v", name, err)
 		}
 	}
-	if text, _ := ReadText(wk.SafePath("spaces/~/alice/journal/day")); !strings.Contains(text, "[[tasks: list=todo]]") {
+	if text, _ := pagefiles.ReadText(wk.SafePath("spaces/~/alice/journal/day")); !strings.Contains(text, "[[tasks: list=todo]]") {
 		t.Errorf("the space's own todo was rewritten: %s", text)
 	}
 	if got := shownList(wk, "todo", "spaces/~/alice/journal/day"); got != journalOwner.String()+":todo" {
@@ -152,10 +153,10 @@ func TestOnlyMeRefusesWhatItCantRead(t *testing.T) {
 		if _, refused := refusal.RefusalOf(err); !refused || !strings.Contains(err.Error(), says) {
 			t.Errorf("%s: %v", name, err)
 		}
-		if text, _ := ReadText(wk.SafePath(page)); !strings.Contains(text, "[[tasks: list=todo]]") {
+		if text, _ := pagefiles.ReadText(wk.SafePath(page)); !strings.Contains(text, "[[tasks: list=todo]]") {
 			t.Errorf("%s: %s was rewritten", name, page)
 		}
-		if Exists(wk.StatePath(people.SpaceFilesDir, "~alice", name)) {
+		if pagefiles.Exists(wk.StatePath(people.SpaceFilesDir, "~alice", name)) {
 			t.Errorf("%s: its file was written", name)
 		}
 	}
@@ -195,7 +196,7 @@ func TestOnlyMeRefusesWhatTheFileWouldBeforeAnyPage(t *testing.T) {
 		if err == nil {
 			t.Errorf("%s: made", when)
 		}
-		if text, _ := ReadText(wk.SafePath(day)); !strings.Contains(text, "[[tasks: list=todo]]") {
+		if text, _ := pagefiles.ReadText(wk.SafePath(day)); !strings.Contains(text, "[[tasks: list=todo]]") {
 			t.Errorf("%s: the page was rewritten", when)
 		}
 		if wk.RunGit("rev-parse", "HEAD").Stdout != head {

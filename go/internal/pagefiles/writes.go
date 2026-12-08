@@ -1,0 +1,82 @@
+// A file an operation writes (FileWrite), a write that failed part way
+// (WriteError) and a file whose links couldn't follow (FileErr); the
+// writes themselves are package wiki's pageops.go and repointlinks.go.
+
+package pagefiles
+
+import (
+	"errors"
+	"path/filepath"
+)
+
+// FileWrite: a file an operation writes (writeFiles): the text it is to
+// hold, nil to take it away; mayFail: a link re-pointed on the way, whose
+// failure doesn't stop the rest.
+type FileWrite struct {
+	Path    string
+	Text    *string
+	MayFail bool
+}
+
+// WriteError: a write that failed part way: its own commit failed, or one
+// that had to come first (keepPending), or a rename's links couldn't all be
+// re-pointed; msg says what that left. A 500 from a route, a tool error the
+// assistant reads from an MCP tool (HandleMCP). written: the change itself
+// is made, on disk, and what failed is only its commit (NotCommitted). As
+// an error it says msg, then what failed.
+type WriteError struct {
+	msg     string
+	err     error
+	written bool
+}
+
+func (e *WriteError) Error() string { return e.msg + ": " + e.err.Error() }
+
+// Unwrap: what failed (git's error, a file's), for errors.Is and errors.As.
+func (e *WriteError) Unwrap() error { return e.err }
+
+// WriteFailed: a *WriteError that says msg, then err, what failed.
+func WriteFailed(msg string, err error) error { return &WriteError{msg: msg, err: err} }
+
+// NotCommitted: a write's own commit failed (GitCommit): the change is on
+// disk, in the Uncommitted list, but not in the history.
+func NotCommitted(err error) error {
+	if err == nil {
+		return nil
+	}
+	return &WriteError{msg: "the change is written but not committed", err: err, written: true}
+}
+
+// WrittenAnyway: err says a change that is made, with something left to
+// do about it (its commit: NotCommitted), not one that wasn't made. What a
+// write of several steps asks before it undoes the steps before: a step
+// that is made is not undone for its commit.
+func WrittenAnyway(err error) bool {
+	var we *WriteError
+	return errors.As(err, &we) && we.written
+}
+
+// RelPath is posixpath.relpath(target, start) for slugs.
+func RelPath(target, start string) string {
+	if start == "" {
+		start = "."
+	}
+	rel, err := filepath.Rel(start, target)
+	if err != nil {
+		return target
+	}
+	return filepath.ToSlash(rel)
+}
+
+// FileErr: what kept the links on one file (Path: absolute), a page or a
+// task file, from being re-pointed or written: its place says whom
+// linkErrors tells. As an error it says Err.
+type FileErr struct {
+	Path string
+	Err  error
+}
+
+func (e *FileErr) Error() string { return e.Err.Error() }
+
+// Unwrap: Err, for errors.Is and errors.As.
+func (e *FileErr) Unwrap() error { return e.Err }

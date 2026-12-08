@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
 )
@@ -105,7 +106,7 @@ func TestWritePagesOpIsRefusedWhole(t *testing.T) {
 		if pe, isRefusal := refusal.RefusalOf(err); !isRefusal || pe.Kind != c.kind {
 			t.Errorf("%s: %v, want a refusal of kind %v", c.name, err, c.kind)
 		}
-		if Exists(filepath.Join(wk.Cfg.Data, "fresh.md")) || !strings.Contains(fileText(t, filepath.Join(wk.Cfg.Data, "a.md")), "typed, not saved") {
+		if pagefiles.Exists(filepath.Join(wk.Cfg.Data, "fresh.md")) || !strings.Contains(fileText(t, filepath.Join(wk.Cfg.Data, "a.md")), "typed, not saved") {
 			t.Errorf("%s: written", c.name)
 		}
 		if now := strings.TrimSpace(wk.RunGit("rev-parse", "HEAD").Stdout); now != head {
@@ -121,7 +122,7 @@ func TestWritePagesOpIsRefusedWhole(t *testing.T) {
 	if pe, isRefusal := refusal.RefusalOf(err); !isRefusal || pe.Kind != refusal.RefusedFull {
 		t.Errorf("no room: %v", err)
 	}
-	if Exists(filepath.Join(wk.Cfg.Data, "fresh.md")) || !strings.Contains(fileText(t, filepath.Join(wk.Cfg.Data, "a.md")), "typed, not saved") {
+	if pagefiles.Exists(filepath.Join(wk.Cfg.Data, "fresh.md")) || !strings.Contains(fileText(t, filepath.Join(wk.Cfg.Data, "a.md")), "typed, not saved") {
 		t.Error("no room: written")
 	}
 	// Replacing a page's text adds nothing new: it is never refused for room.

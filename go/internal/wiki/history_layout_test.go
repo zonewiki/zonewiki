@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/asker"
+	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/place"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
@@ -217,10 +218,10 @@ func TestThePastBeforeSpacesIsReadNotWritten(t *testing.T) {
 	if shown, past := wk.SeesPast(&wiki.Req{User: alice}, "spaces/~/alice/diary"); !shown || past {
 		t.Errorf("alice reads her page as it is: %v, only its past: %v", shown, past)
 	}
-	if _, _, err := wk.RestorePageOp(alice, "private/alice/old", old[1].Sha, ""); err == nil || wiki.Exists(at("private/alice/old.md")) {
+	if _, _, err := wk.RestorePageOp(alice, "private/alice/old", old[1].Sha, ""); err == nil || pagefiles.Exists(at("private/alice/old.md")) {
 		t.Errorf("restored where no one sees it: %v", err)
 	}
-	if _, err := wk.UndoChangesOp(alice, []string{old[0].Sha}, "", nil); err == nil || wiki.Exists(at("private/alice/old.md")) {
+	if _, err := wk.UndoChangesOp(alice, []string{old[0].Sha}, "", nil); err == nil || pagefiles.Exists(at("private/alice/old.md")) {
 		t.Errorf("a deletion from before the move undone: %v", err)
 	}
 	if _, err := wk.UndoChangesOp(alice, []string{diary[1].Sha}, "", nil); err == nil {

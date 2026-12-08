@@ -7,6 +7,7 @@ import (
 	"testing"
 	"zonewiki/internal/asker"
 	"zonewiki/internal/jsonobj"
+	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
 )
@@ -79,10 +80,10 @@ func TestAnAssistantReadsThePastBeforeSpacesAsBefore(t *testing.T) {
 	if got := recent(noPrivate); strings.Contains(got, "private/alice") || !strings.Contains(got, "Create groups/dev/plan") {
 		t.Errorf("the recent changes of alice's connection without her private place: %s", got)
 	}
-	if _, err := tl.restorePage(args("slug", "private/alice/old", "version", old[1].Sha), "", alice); err == nil || wiki.Exists(at("private/alice/old.md")) {
+	if _, err := tl.restorePage(args("slug", "private/alice/old", "version", old[1].Sha), "", alice); err == nil || pagefiles.Exists(at("private/alice/old.md")) {
 		t.Errorf("restore_page in private/: %v", err)
 	}
-	if _, err := tl.undoChangesTool(args("versions", old[0].Sha), "", alice); err == nil || wiki.Exists(at("private/alice/old.md")) {
+	if _, err := tl.undoChangesTool(args("versions", old[0].Sha), "", alice); err == nil || pagefiles.Exists(at("private/alice/old.md")) {
 		t.Errorf("undo_changes of a deletion in private/: %v", err)
 	}
 	if _, err := tl.restorePage(args("slug", "spaces/~/alice/diary", "version", diary[2].Sha), "", alice); err != nil {

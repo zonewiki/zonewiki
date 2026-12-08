@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 )
@@ -322,7 +323,7 @@ func TestAPrivateSpacesUploadIsKnownByItsAddress(t *testing.T) {
 	if want := (Place{Kind: place.OfUser, Name: "alice", Space: "journal"}); !ok || p != want {
 		t.Fatalf("UploadPlace %+v %v", p, ok)
 	}
-	url := UploadURL(p, "a b.png")
+	url := pagefiles.UploadURL(p, "a b.png")
 	if url != "/spaces/~alice/journal/_assets/a%20b.png" {
 		t.Fatalf("UploadURL %q", url)
 	}
@@ -336,7 +337,7 @@ func TestAPrivateSpacesUploadIsKnownByItsAddress(t *testing.T) {
 	if place.PrivateUploadRE.MatchString("/spaces/dev/x/_assets/a.png") {
 		t.Error("a made space's subfolder is no upload's address")
 	}
-	if got := EncodeUploadLinks("![a](/spaces/~alice/journal/_assets/a b.png)"); got != "![a](/spaces/~alice/journal/_assets/a%20b.png)" {
+	if got := pagefiles.EncodeUploadLinks("![a](/spaces/~alice/journal/_assets/a b.png)"); got != "![a](/spaces/~alice/journal/_assets/a%20b.png)" {
 		t.Errorf("EncodeUploadLinks %q", got)
 	}
 }
@@ -366,7 +367,7 @@ func TestAMoveBetweenOnesPrivateSpacesAsksNothing(t *testing.T) {
 func TestAGuidePullsInOnlyItsOwnPrivateSpacesPages(t *testing.T) {
 	wk := spacesWiki(t)
 	writeSpace(t, wk, "~alice/journal", "title = Journal\n")
-	root := ResolvePath(wk.Cfg.Data)
+	root := pagefiles.ResolvePath(wk.Cfg.Data)
 	at := func(rel string) string { return filepath.Join(root, filepath.FromSlash(rel)) }
 	if wk.samePlace(root, at("spaces/~/alice/AGENTS.md"), at("spaces/~/alice/journal/x.md")) ||
 		wk.samePlace(root, at("spaces/~/alice/journal/AGENTS.md"), at("spaces/~/alice/x.md")) {

@@ -48,6 +48,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/place"
 	"zonewiki/internal/taskmodel"
 )
@@ -143,7 +144,7 @@ func (wk *Wiki) taskFolderAnywhere(id string) bool {
 func (wk *Wiki) taskFilesFolders() []string {
 	out := []string{place.TaskFilesDir}
 	for _, folder := range wk.foldersOnDisk() {
-		if Exists(filepath.Join(wk.Cfg.Data, filepath.FromSlash(folder), filepath.FromSlash(place.TaskFilesDir))) {
+		if pagefiles.Exists(filepath.Join(wk.Cfg.Data, filepath.FromSlash(folder), filepath.FromSlash(place.TaskFilesDir))) {
 			out = append(out, folder+"/"+place.TaskFilesDir)
 		}
 	}

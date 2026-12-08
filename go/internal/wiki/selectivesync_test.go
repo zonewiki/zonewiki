@@ -9,6 +9,7 @@ import (
 	"sync"
 	"testing"
 	"zonewiki/internal/atomicfile"
+	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/taskmodel"
@@ -114,7 +115,7 @@ func TestTheMoveIntoSpacesIsOnDiskBeforeItsJournalGoes(t *testing.T) {
 	journal, journalAtSync := wk.spacesJournal(), false
 	synced := selectiveSyncs(t, func(path string) {
 		if path == "" {
-			journalAtSync = Exists(journal)
+			journalAtSync = pagefiles.Exists(journal)
 		}
 	})
 	if _, err := startMove(t, wk); err != nil {
@@ -125,8 +126,8 @@ func TestTheMoveIntoSpacesIsOnDiskBeforeItsJournalGoes(t *testing.T) {
 			t.Errorf("%s not written durably: synced %q", p, synced())
 		}
 	}
-	if !slices.Contains(synced(), "") || !journalAtSync || Exists(journal) {
-		t.Errorf("every file synced %v, the journal there then %v, there after %v", slices.Contains(synced(), ""), journalAtSync, Exists(journal))
+	if !slices.Contains(synced(), "") || !journalAtSync || pagefiles.Exists(journal) {
+		t.Errorf("every file synced %v, the journal there then %v, there after %v", slices.Contains(synced(), ""), journalAtSync, pagefiles.Exists(journal))
 	}
 	if _, known := wk.mixedPast(); !known || !durablyWritten(synced(), wk.StatePath(mixedPastFile)) {
 		t.Errorf("the past of the tasks' files known %v, written durably %v", known, durablyWritten(synced(), wk.StatePath(mixedPastFile)))
@@ -168,7 +169,7 @@ func TestTheMovesPagesAreWrittenDurably(t *testing.T) {
 	}
 	n := 0
 	for _, rel := range tasksyntax.SortedKeys(m.Pages) {
-		if p := wk.SafePath(strings.TrimSuffix(rel, ".md")); p != "" && Exists(p) {
+		if p := wk.SafePath(strings.TrimSuffix(rel, ".md")); p != "" && pagefiles.Exists(p) {
 			n++
 			if !durablyWritten(synced(), p) {
 				t.Errorf("%s not written durably", rel)
@@ -224,7 +225,7 @@ func TestAFailedSyncStopsTheMoveBeforeItsMark(t *testing.T) {
 		return nil
 	}
 	t.Cleanup(func() { atomicfile.SyncFile = was })
-	if _, err := startMove(t, wk); err == nil || Exists(wk.spacesJournal()) {
-		t.Errorf("the move: %v, its journal there %v", err, Exists(wk.spacesJournal()))
+	if _, err := startMove(t, wk); err == nil || pagefiles.Exists(wk.spacesJournal()) {
+		t.Errorf("the move: %v, its journal there %v", err, pagefiles.Exists(wk.spacesJournal()))
 	}
 }

@@ -17,6 +17,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 )
@@ -1271,7 +1272,7 @@ func TestADraftNotCommittedFirstIsNotNamedToWhoDoesntSeeIt(t *testing.T) {
 	if err == nil || strings.Contains(err.Error(), "dev") || strings.Contains(err.Error(), "carol") || !strings.Contains(err.Error(), "nothing was changed") {
 		t.Errorf("bob, not in dev, is told: %v", err)
 	}
-	if !Exists(filepath.Join(wk.Cfg.Data, "x.md")) {
+	if !pagefiles.Exists(filepath.Join(wk.Cfg.Data, "x.md")) {
 		t.Error("the rename was made")
 	}
 }

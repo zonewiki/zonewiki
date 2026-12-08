@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/jsonobj"
+	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/tasklogic"
@@ -261,10 +262,10 @@ func TestEveryUsersFiles(t *testing.T) {
 		t.Fatal(err)
 	}
 	wk.TaskFiles.ArchiveOldClosed(wk.TaskFiles.EveryOwner(), "Write the task files in Zonewiki's format", "Archive closed tasks")
-	if !strings.Contains(wikitest.FileText(t, own("closed-2001-05.json")), mine.ID) || wiki.Exists(own("closed.json")) {
+	if !strings.Contains(wikitest.FileText(t, own("closed-2001-05.json")), mine.ID) || pagefiles.Exists(own("closed.json")) {
 		t.Error("not archived in alice's files")
 	}
-	if wiki.Exists(wk.TaskFiles.ArchivePath("", "2001-05")) || wiki.Exists(wk.TaskFiles.ArchivePath("bob", "2001-05")) {
+	if pagefiles.Exists(wk.TaskFiles.ArchivePath("", "2001-05")) || pagefiles.Exists(wk.TaskFiles.ArchivePath("bob", "2001-05")) {
 		t.Error("archived in someone else's files")
 	}
 	found := false

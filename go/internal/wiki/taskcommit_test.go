@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"zonewiki/internal/pagefiles"
 
 	"zonewiki/internal/commitwords"
 )
@@ -35,7 +36,7 @@ func TestTaskWriteSaysItsCommitWasRefused(t *testing.T) {
 	data.Set("title", "second")
 	data.Set("list", "team")
 	task, err := wk.CreateTask(AsUser("alice"), data, "Create task")
-	if err == nil || !WrittenAnyway(err) {
+	if err == nil || !pagefiles.WrittenAnyway(err) {
 		t.Fatalf("the write: %v", err)
 	}
 	if task == nil || openByID(wk, "alice")[task.ID] == nil {
@@ -53,7 +54,7 @@ func TestTaskUndoSaysItsCommitWasRefused(t *testing.T) {
 	task := newTestTask(t, wk, "alice", "first", false)
 	head := headSHA(t, wk)
 	refuseCommits(t, wk)
-	if _, err := wk.UndoChangesOp(AsUser("alice"), []string{head}, "", nil); err == nil || !WrittenAnyway(err) {
+	if _, err := wk.UndoChangesOp(AsUser("alice"), []string{head}, "", nil); err == nil || !pagefiles.WrittenAnyway(err) {
 		t.Fatalf("the undo: %v", err)
 	}
 	if openByID(wk, "alice")[task.ID] != nil || headSHA(t, wk) != head {
@@ -72,7 +73,7 @@ func catchUpLeftover(t *testing.T, wk *Wiki) (*Task, string) {
 	data.Set("title", "second")
 	data.Set("list", "team")
 	second, err := wk.CreateTask(AsUser("alice"), data, commitwords.TaskCreated.Say())
-	if err == nil || !WrittenAnyway(err) || second == nil {
+	if err == nil || !pagefiles.WrittenAnyway(err) || second == nil {
 		t.Fatalf("the refused write: %v", err)
 	}
 	if err := os.Remove(filepath.Join(wk.Cfg.Data, ".git", "hooks", "pre-commit")); err != nil {
@@ -125,7 +126,7 @@ func TestACatchUpRefusedLetsTheWriterFixTheLeftover(t *testing.T) {
 	data.Set("title", "SECRET")
 	data.Set("list", "team")
 	task, err := wk.CreateTask(AsUser("alice"), data, commitwords.TaskCreated.Say())
-	if err == nil || !WrittenAnyway(err) || task == nil {
+	if err == nil || !pagefiles.WrittenAnyway(err) || task == nil {
 		t.Fatalf("the rejected write: %v", err)
 	}
 	head := headSHA(t, wk)
@@ -155,7 +156,7 @@ func TestACatchUpGitRefusesLeavesTheWriteAsItWas(t *testing.T) {
 	data.Set("title", "third")
 	data.Set("list", "team")
 	third, err := wk.CreateTask(AsUser("bob"), data, commitwords.TaskCreated.Say())
-	if err == nil || !WrittenAnyway(err) || third == nil || openByID(wk, "bob")[third.ID] == nil {
+	if err == nil || !pagefiles.WrittenAnyway(err) || third == nil || openByID(wk, "bob")[third.ID] == nil {
 		t.Fatalf("the write: %v", err)
 	}
 	if headSHA(t, wk) != head || wk.DraftAuthor(file) != "alice" {
@@ -204,7 +205,7 @@ func TestACatchUpOfACompletionOrADeleteNamesItsTask(t *testing.T) {
 		} else {
 			err = complete(wk, "alice", second.ID)
 		}
-		if !WrittenAnyway(err) {
+		if !pagefiles.WrittenAnyway(err) {
 			t.Fatalf("%s: %v", kind, err)
 		}
 		if err := os.Remove(filepath.Join(wk.Cfg.Data, ".git", "hooks", "pre-commit")); err != nil {

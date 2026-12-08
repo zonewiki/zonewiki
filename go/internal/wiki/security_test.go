@@ -8,6 +8,7 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
@@ -219,7 +220,7 @@ func TestLoadConfig(t *testing.T) {
 	if !s.NoshareTags["people"] || !s.NoshareTags["private"] || len(s.NoshareFolder) != 1 || s.NoshareFolder[0] != "personal/" {
 		t.Fatalf("noshare %v %v", s.NoshareTags, s.NoshareFolder)
 	}
-	if wiki.IsDir(filepath.Join(dir, "_assets")) {
+	if pagefiles.IsDir(filepath.Join(dir, "_assets")) {
 		t.Fatal("loading the settings made _assets/: the start makes it, once the folder is checked")
 	}
 	file("")
@@ -234,7 +235,7 @@ func TestLoadConfig(t *testing.T) {
 		}
 	}
 	file("")
-	if _, _, err := wk.LoadConfig(env("ZONE_DATA", filepath.Join(dir, "missing"))); err == nil || wiki.IsDir(filepath.Join(dir, "missing")) {
+	if _, _, err := wk.LoadConfig(env("ZONE_DATA", filepath.Join(dir, "missing"))); err == nil || pagefiles.IsDir(filepath.Join(dir, "missing")) {
 		t.Errorf("a missing ZONE_DATA: %v", err)
 	}
 	file("locale =  de-AT \ndate-format = ISO\nsemantic-min-score = 0.42\n")
@@ -260,16 +261,16 @@ func TestVersionIsSemver(t *testing.T) {
 func TestUploadNames(t *testing.T) {
 	t.Parallel()
 	for in, want := range map[string]string{"a/b.png": "b.png", "..": "..", "x/": "x", ".": "", "": ""} {
-		if got := wiki.BaseName(in); got != want {
+		if got := pagefiles.BaseName(in); got != want {
 			t.Errorf("BaseName(%q) = %q", in, got)
 		}
 	}
 	for in, want := range map[string]string{"a.PNG": ".PNG", ".bashrc": "", "a.": ".", "a.tar.gz": ".gz", "a": ""} {
-		if got := wiki.Suffix(in); got != want {
+		if got := pagefiles.Suffix(in); got != want {
 			t.Errorf("Suffix(%q) = %q", in, got)
 		}
 	}
-	if wiki.UploadExt("image/jpeg") != ".jpg" || wiki.UploadExt("image/png") != ".png" || wiki.UploadExt("x/unknown") != ".bin" {
+	if pagefiles.UploadExt("image/jpeg") != ".jpg" || pagefiles.UploadExt("image/png") != ".png" || pagefiles.UploadExt("x/unknown") != ".bin" {
 		t.Error("UploadExt")
 	}
 }

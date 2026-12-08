@@ -394,11 +394,14 @@ func TestTheKeptFoldersAreBuiltInOnePlace(t *testing.T) {
 
 	// The parts the folders are put together from that only place.go used
 	// before package place had them are the wiki's, place's and people's
-	// (the space book, which reads the private spaces' files) alone.
+	// (the space book, which reads the private spaces' files) alone; and
+	// package pagefiles's NameRefused, the wiki's own check that a page's
+	// name has no "~" outside the users' folder, which builds no folder.
 	for where, at := range s.outside(nil, func(n ast.Node) bool {
 		return s.named(n, "ClosedDir", "ClosedPrivate", "ClosedGroups", "UsersDir", "UserMark", "NoOwnersFolder")
 	}) {
-		if !strings.HasPrefix(where, "internal/wiki/") && !strings.HasPrefix(where, "internal/place/") && !strings.HasPrefix(where, "internal/people/") {
+		if !strings.HasPrefix(where, "internal/wiki/") && !strings.HasPrefix(where, "internal/place/") && !strings.HasPrefix(where, "internal/people/") &&
+			where != "internal/pagefiles/pages.go NameRefused" {
 			t.Errorf("%s names a part of the kept folders (%s): ask the wiki for a folder (UserFolder, SpaceFolder, PlaceOf …), "+
 				"which alone puts one together", where, strings.Join(at, ", "))
 		}
@@ -1142,6 +1145,46 @@ func TestOnlyTheWikiReadsHiddenChanges(t *testing.T) {
 	}
 }
 
+// pagefilesWikiOnly: the functions of package pagefiles that change files
+// past the wiki's door: moving or mending a folder of files into another
+// (MoveInto, MendInto, which uploads and task files take) writes and takes
+// away files without asking who may, and without the commit the wiki makes
+// of it. The wiki asks first (pagefiles itself asks no one), so a use
+// anywhere but in the wiki and in pagefiles (the web, the tools, package
+// main, any other package of go/internal/, tests aside) fails. A page's own
+// write, WriteText, is held where it is called (TestAPageIsWrittenInOnePlace);
+// the rest of pagefiles reads files or works on paths and text, as the
+// doors did through the wiki before.
+var pagefilesWikiOnly = []string{"MoveInto", "MendInto"}
+
+// TestOnlyTheWikiMovesFilesOfPagefiles: the functions pagefilesWikiOnly
+// names are used in go/internal/wiki and go/internal/pagefiles alone, a
+// call or a value alike; each is looked up in package pagefiles, so one
+// renamed or moved fails rather than pass whatever the source says.
+func TestOnlyTheWikiMovesFilesOfPagefiles(t *testing.T) {
+	s, _ := readTypedSource(t)
+	only := map[types.Object]string{}
+	for _, name := range pagefilesWikiOnly {
+		obj, ok := s.pagefiles.Scope().Lookup(name).(*types.Func)
+		if !ok || !obj.Exported() {
+			t.Fatalf("pagefilesWikiOnly names %s, which package pagefiles doesn't have or doesn't export: the guard would pass whatever "+
+				"the source says. Name what it is now.", name)
+		}
+		only[obj] = name
+	}
+	for id, obj := range s.info.Uses {
+		what, ok := only[obj]
+		if !ok {
+			continue
+		}
+		at := s.fset.Position(id.Pos())
+		if dir := path.Dir(filepath.ToSlash(at.Filename)); dir != "internal/wiki" && dir != "internal/pagefiles" {
+			t.Errorf("%s: pagefiles.%s, which only the wiki calls: it moves files without asking who may, and without the wiki's "+
+				"commit. Call the wiki's operation that asks first (ClaimUnsaved, a page's or a task's move …).", at, what)
+		}
+	}
+}
+
 // peopleWikiOnlyInterfaces: an interface declared outside the wiki and
 // package people that declares a method named as one of only's methods
 // fails: a value of package people's type would answer it past the wiki
@@ -1271,7 +1314,11 @@ type source struct {
 	web    *types.Package
 	place  *types.Package
 	people *types.Package
-	known  map[string]bool // the names asked for that are there (there)
+	// pagefiles: package pagefiles, whose WriteText writes a page and whose
+	// pagefilesWikiOnly names only the wiki calls; its files are held
+	// (heldFolders), its names aren't among held()'s.
+	pagefiles *types.Package
+	known     map[string]bool // the names asked for that are there (there)
 }
 
 // held: the packages the guards hold besides package main, whose names
@@ -1289,7 +1336,7 @@ func (s *source) held() []*types.Package {
 func readSource(t *testing.T) *source {
 	t.Helper()
 	typed, _ := readTypedSource(t)
-	s := &source{t: t, known: map[string]bool{}, fset: typed.fset, files: packageFiles(typed), info: typed.info, pkg: typed.pkg, wiki: typed.wiki, mcp: typed.mcp, web: typed.web, place: typed.place, people: typed.people}
+	s := &source{t: t, known: map[string]bool{}, fset: typed.fset, files: packageFiles(typed), info: typed.info, pkg: typed.pkg, wiki: typed.wiki, mcp: typed.mcp, web: typed.web, place: typed.place, people: typed.people, pagefiles: typed.pagefiles}
 	if s.pkg == nil || s.function("PlaceOf") == nil || s.member("Place", "Kind") == nil || s.member("Settings", "MemberOf") == nil {
 		t.Fatal("the package's names weren't resolved: the guards would pass whatever the source says")
 	}
@@ -1544,7 +1591,9 @@ func receiver(t ast.Expr) string {
 // note's append) is asked as the page the operation is for, and a door
 // added later is asked as the others are. Counted: WriteText, which writes
 // a page, and os.Rename, which moves one's file, wherever else they are
-// called; the list says for each why it may. Not seen: a page taken away
+// called; the list says for each why it may. WriteText is package
+// pagefiles' function, found by what it is (any import name, a call or a
+// value handed on), in every held folder, pagefiles' own files too. Not seen: a page taken away
 // (os.Remove, called on many files that are no pages: a delete can only
 // make the guide pull in less, as its pulls are read nearest first) or
 // written another way (os.WriteFile, package atomicfile).
@@ -1560,13 +1609,17 @@ func TestAPageIsWrittenInOnePlace(t *testing.T) {
 		"transfer.go writeArchiveFile":                       1, // zonewiki export on the host: the archive, outside the wiki
 	}
 	s := readSource(t)
+	writeText := s.pagefiles.Scope().Lookup("WriteText")
+	if _, ok := writeText.(*types.Func); !ok {
+		t.Fatal("package pagefiles has no function WriteText: the guard would pass whatever the source says. Name what writes a page now.")
+	}
 	found := s.outside(nil, func(n ast.Node) bool {
+		if id, ok := n.(*ast.Ident); ok { // every use, a call or the function as a value, by any import name
+			return s.info.Uses[id] == writeText
+		}
 		call, ok := n.(*ast.CallExpr)
 		if !ok {
 			return false
-		}
-		if s.calls(call, "WriteText") {
-			return true
 		}
 		sel, ok := ast.Unparen(call.Fun).(*ast.SelectorExpr)
 		if !ok {

@@ -20,6 +20,7 @@ import (
 	"zonewiki/internal/history"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/oplog"
+	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/render"
@@ -92,7 +93,7 @@ func (wk *Wiki) commitOthersDraft(user Asker, slug, path string) error {
 		if !wk.CanSeePath(user, rel) {
 			return wk.unseenNotCommitted(err)
 		}
-		return writeFailed(fmt.Sprintf("nothing was changed: %s's draft of %s couldn't be committed first", author, slug), err)
+		return pagefiles.WriteFailed(fmt.Sprintf("nothing was changed: %s's draft of %s couldn't be committed first", author, slug), err)
 	}
 	return nil
 }
@@ -104,7 +105,7 @@ func (wk *Wiki) commitOthersDraft(user Asker, slug, path string) error {
 // is for the log alone).
 func (wk *Wiki) unseenNotCommitted(err error) error {
 	oplog.Logf("committing another's uncommitted text first: %v", err)
-	return writeFailed("nothing was changed: what another user left uncommitted on a page whose links it would re-point couldn't be committed first", errors.New("see Zonewiki's log"))
+	return pagefiles.WriteFailed("nothing was changed: what another user left uncommitted on a page whose links it would re-point couldn't be committed first", errors.New("see Zonewiki's log"))
 }
 
 // othersDrafts: the files (from the wiki's folder, sorted) of the drafts
@@ -192,7 +193,7 @@ func (wk *Wiki) CommitOthersDrafts(user Asker, in func(rel string) bool) error {
 			if !wk.CanSeePath(user, files[0]) {
 				return wk.unseenNotCommitted(err)
 			}
-			return writeFailed(fmt.Sprintf("nothing was changed: %s's changes in their private folder couldn't be committed first", owner), err)
+			return pagefiles.WriteFailed(fmt.Sprintf("nothing was changed: %s's changes in their private folder couldn't be committed first", owner), err)
 		}
 	}
 	return nil

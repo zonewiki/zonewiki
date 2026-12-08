@@ -17,6 +17,7 @@ import (
 	"zonewiki/internal/history"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/mdtext"
+	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/tasksyntax"
 	"zonewiki/internal/wiki"
 )
@@ -300,7 +301,7 @@ func (spec *replaceSpec) hits(wk *wiki.Wiki, user asker.Asker) ([]replaceHit, in
 		if !wiki.InFolder(p.Slug, spec.under) || !wk.CanWrite(user, p.Slug) {
 			continue
 		}
-		content, err := wiki.ReadText(p.Path)
+		content, err := pagefiles.ReadText(p.Path)
 		if err != nil {
 			return nil, 0, err
 		}
@@ -422,7 +423,7 @@ func (tl *Tools) closeInContent(slug, content string, named map[string]bool, use
 	known := tl.wk.VisibleSlugs(user)
 	delete(known, slug)
 	exclude := maps.Clone(named)
-	for s := range wiki.PageLinkTargets(content, slug) {
+	for s := range pagefiles.PageLinkTargets(content, slug) {
 		exclude[s] = true
 	}
 	close := tl.wk.Semantic.RelatedToText(slug, content, known, exclude, 3)

@@ -32,6 +32,7 @@ import (
 	"unique"
 	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/mdtext"
+	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/render"
 	"zonewiki/internal/semantic"
 	"zonewiki/internal/taskfiles"
@@ -381,7 +382,7 @@ func (c *TextCache) of(wk *Wiki, f *DocFile, sections bool) (fileTexts, bool) {
 		return t, t.texts != nil
 	}
 	wk.PageReads.Add(1)
-	content, err := ReadText(f.Path)
+	content, err := pagefiles.ReadText(f.Path)
 	if err == nil {
 		// Its mtime after the read: if it's the docs', so is what was read.
 		st, err := os.Stat(f.Path)
@@ -500,7 +501,7 @@ type pageCached[T any] struct {
 // pages that are gone are dropped. One bad file must not fail every search:
 // a page deleted meanwhile is skipped, one that isn't UTF-8 is read with
 // stand-ins for the undecodable bytes.
-func PerPage[T any](wk *Wiki, c *PageCache[T], pages []pageStat, build func(slug, path, content string, mtime time.Time) T,
+func PerPage[T any](wk *Wiki, c *PageCache[T], pages []pagefiles.PageStat, build func(slug, path, content string, mtime time.Time) T,
 	key string, fresh func(T, string) bool) []T {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -514,7 +515,7 @@ func PerPage[T any](wk *Wiki, c *PageCache[T], pages []pageStat, build func(slug
 		cached := c.m[p.Slug]
 		if cached == nil || !cached.mtime.Equal(mtime) || fresh != nil && !fresh(cached.value, cached.key) {
 			wk.PageReads.Add(1)
-			content, err := ReadText(p.Path)
+			content, err := pagefiles.ReadText(p.Path)
 			if err != nil {
 				continue
 			}

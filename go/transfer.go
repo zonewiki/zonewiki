@@ -33,6 +33,7 @@ import (
 	"zonewiki/internal/gitrepo"
 	"zonewiki/internal/history"
 	"zonewiki/internal/oplog"
+	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/settingsfile"
@@ -172,7 +173,7 @@ func (r *exportRun) openWiki(wk *wiki.Wiki, getenv func(string) string) error {
 	if !wk.Cfg.GitEnabled {
 		return errors.New("git isn't installed (not on PATH), and an export is a copy of the wiki's git repository.")
 	}
-	if !wiki.IsDir(filepath.Join(wk.Cfg.Data, ".git")) {
+	if !pagefiles.IsDir(filepath.Join(wk.Cfg.Data, ".git")) {
 		return fmt.Errorf("%s keeps no history (it is no git repository), so there is nothing to export but the folder: "+
 			"copy it, with Zonewiki stopped.", wk.Cfg.Data)
 	}

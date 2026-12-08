@@ -7,6 +7,7 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
@@ -82,7 +83,7 @@ func TestMakePrivateIsDoneOnlyForTheOneOwningEntry(t *testing.T) {
 	if err := wk.MakePrivateOp(alice, "main", ""); err == nil || !strings.Contains(err.Error(), "main space") {
 		t.Errorf("the main space: %v", err)
 	}
-	if !Exists(filepath.Join(wk.Cfg.Data, "spaces/shed/beds.md")) {
+	if !pagefiles.Exists(filepath.Join(wk.Cfg.Data, "spaces/shed/beds.md")) {
 		t.Error("a page moved")
 	}
 }
@@ -102,7 +103,7 @@ func TestMakePrivateMovesThePagesIntoPrivateAndEndsTheSpace(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, slug := range []string{"spaces/~/alice/shed/beds", "spaces/~/alice/shed/plan"} {
-		if !Exists(filepath.Join(wk.Cfg.Data, slug+".md")) {
+		if !pagefiles.Exists(filepath.Join(wk.Cfg.Data, slug+".md")) {
 			t.Errorf("%s isn't there", slug)
 		}
 	}
@@ -118,7 +119,7 @@ func TestMakePrivateMovesThePagesIntoPrivateAndEndsTheSpace(t *testing.T) {
 	if !ok || !sp.Ended || !wk.SpaceNameTaken("shed") || !wk.Sees(spacePlace("shed"), alice) {
 		t.Errorf("the made space: %+v", sp)
 	}
-	if Exists(filepath.Join(wk.Cfg.Data, "spaces/shed")) {
+	if pagefiles.Exists(filepath.Join(wk.Cfg.Data, "spaces/shed")) {
 		t.Error("the made space's folder is there")
 	}
 }
@@ -142,7 +143,7 @@ func TestMakePrivateIsRefusedForAMemberAddedInBetween(t *testing.T) {
 	if ref, ok := refusal.RefusalOf(err); !ok || ref.Kind != refusal.RefusedConflict {
 		t.Fatalf("made private: %v", err)
 	}
-	if !Exists(filepath.Join(wk.Cfg.Data, "spaces/shed/beds.md")) || Exists(filepath.Join(wk.Cfg.Data, "spaces/~/alice/shed")) {
+	if !pagefiles.Exists(filepath.Join(wk.Cfg.Data, "spaces/shed/beds.md")) || pagefiles.Exists(filepath.Join(wk.Cfg.Data, "spaces/~/alice/shed")) {
 		t.Error("pages moved")
 	}
 	if wk.takeSpacesNow(); !strings.Contains(membersOf(t, wk, "shed"), "bob") {
@@ -181,7 +182,7 @@ func TestMakePrivateIsRefusedByWhatIsInTheWay(t *testing.T) {
 		if err := wk.MakePrivateOp(alice, "shed", ""); err == nil || !strings.Contains(err.Error(), c.want) || wk.MakePrivateYes(alice, "shed") != "" {
 			t.Errorf("%s: %v", c.name, err)
 		}
-		if sp, _ := wk.Space("shed"); sp.Ended || !Exists(filepath.Join(wk.Cfg.Data, "spaces/shed/beds.md")) {
+		if sp, _ := wk.Space("shed"); sp.Ended || !pagefiles.Exists(filepath.Join(wk.Cfg.Data, "spaces/shed/beds.md")) {
 			t.Errorf("%s: something moved or ended", c.name)
 		}
 	}
@@ -218,7 +219,7 @@ func TestMakePrivateStoppedBeforeItsFileLosesNothing(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "Only me") {
 		t.Fatalf("made private: %v", err)
 	}
-	if sp, _ := wk.Space("shed"); !sp.Ended || !Exists(filepath.Join(wk.Cfg.Data, "spaces/~/alice/shed/beds.md")) {
+	if sp, _ := wk.Space("shed"); !sp.Ended || !pagefiles.Exists(filepath.Join(wk.Cfg.Data, "spaces/~/alice/shed/beds.md")) {
 		t.Fatalf("ended %v, or the pages aren't in Private", sp.Ended)
 	}
 	if got := wk.PlaceOf("spaces/~/alice/shed/beds"); got != (Place{Kind: place.OfUser, Name: "alice"}) {
@@ -273,7 +274,7 @@ func TestMakePrivateRefusesWhereHerFolderCantBeLookedAt(t *testing.T) {
 	if text := err.Error(); strings.Contains(text, wk.Cfg.Data) || strings.Contains(text, "not a directory") {
 		t.Errorf("said: %s", text)
 	}
-	if !Exists(filepath.Join(wk.Cfg.Data, "spaces/shed/beds.md")) {
+	if !pagefiles.Exists(filepath.Join(wk.Cfg.Data, "spaces/shed/beds.md")) {
 		t.Error("a page moved")
 	}
 }
@@ -296,7 +297,7 @@ func TestMakePrivateRefusesAFolderInTheWayThatCantBeRead(t *testing.T) {
 	if err := wk.MakePrivateOp(AsUser("alice"), "shed", ""); err == nil || !strings.Contains(err.Error(), "folder spaces/~/alice/shed") {
 		t.Errorf("made private: %v", err)
 	}
-	if !Exists(filepath.Join(wk.Cfg.Data, "spaces/shed/beds.md")) {
+	if !pagefiles.Exists(filepath.Join(wk.Cfg.Data, "spaces/shed/beds.md")) {
 		t.Error("a page moved")
 	}
 }
@@ -311,7 +312,7 @@ func TestMakePrivateAndAMemberAddedTogetherEndConsistent(t *testing.T) {
 		done := make(chan struct{})
 		go func() {
 			defer close(done)
-			for i%2 == 1 && !Exists(filepath.Join(wk.Cfg.Data, "spaces/~/alice/shed")) && !Exists(filepath.Join(wk.Cfg.Data, ".zone/spaces/~alice/shed")) {
+			for i%2 == 1 && !pagefiles.Exists(filepath.Join(wk.Cfg.Data, "spaces/~/alice/shed")) && !pagefiles.Exists(filepath.Join(wk.Cfg.Data, ".zone/spaces/~alice/shed")) {
 				runtime.Gosched() // half the runs: added the moment the pages have moved
 			}
 			_ = wk.SpaceMembersOnHost("shed", []SpaceEntry{{Who: "bob", Role: people.SpaceWrites}}, nil)
@@ -319,7 +320,7 @@ func TestMakePrivateAndAMemberAddedTogetherEndConsistent(t *testing.T) {
 		_ = makePrivateNow(t, wk, AsUser("alice"), "shed")
 		<-done
 		sp := people.ReadSpace(wk.StatePath(people.SpaceFilesDir, "shed"), "shed")
-		moved := Exists(filepath.Join(wk.Cfg.Data, "spaces/~/alice/shed/beds.md"))
+		moved := pagefiles.Exists(filepath.Join(wk.Cfg.Data, "spaces/~/alice/shed/beds.md"))
 		if moved && (!sp.Ended || !soleOwner(Space{Entries: sp.Entries}, "alice")) || !moved && sp.Ended {
 			t.Fatalf("run %d: moved %v, ended %v, list %v", i, moved, sp.Ended, sp.Entries)
 		}
@@ -532,16 +533,16 @@ func TestMakePrivateAfterShareWithUploads(t *testing.T) {
 	if _, err := wk.SharePrivateOp(alice, "journal", "journal", "", nil, ask.Digest()); err != nil {
 		t.Fatal(err)
 	}
-	if !Exists(filepath.Join(wk.Cfg.Data, "spaces/journal/_assets/a.png")) || !Exists(filepath.Join(wk.Cfg.Data, "spaces/~/alice/journal/_assets/b.pdf")) {
+	if !pagefiles.Exists(filepath.Join(wk.Cfg.Data, "spaces/journal/_assets/a.png")) || !pagefiles.Exists(filepath.Join(wk.Cfg.Data, "spaces/~/alice/journal/_assets/b.pdf")) {
 		t.Fatal("Share… didn't copy a.png or took b.pdf")
 	}
 	if err := makePrivateNow(t, wk, alice, "journal"); err != nil {
 		t.Fatalf("made private: %v", err)
 	}
-	if !Exists(filepath.Join(wk.Cfg.Data, "spaces/~/alice/journal/day.md")) || Exists(filepath.Join(wk.Cfg.Data, "spaces/journal/day.md")) {
+	if !pagefiles.Exists(filepath.Join(wk.Cfg.Data, "spaces/~/alice/journal/day.md")) || pagefiles.Exists(filepath.Join(wk.Cfg.Data, "spaces/journal/day.md")) {
 		t.Error("the pages didn't move back")
 	}
-	if Exists(filepath.Join(wk.Cfg.Data, "spaces/journal/_assets")) {
+	if pagefiles.Exists(filepath.Join(wk.Cfg.Data, "spaces/journal/_assets")) {
 		t.Error("the made space's copies are kept, which nothing restores")
 	}
 	for rel, text := range files {

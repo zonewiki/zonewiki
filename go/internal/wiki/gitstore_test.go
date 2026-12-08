@@ -14,6 +14,7 @@ import (
 	"time"
 	"zonewiki/internal/gitrepo"
 	"zonewiki/internal/history"
+	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/people"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
@@ -779,7 +780,7 @@ func TestMissingUsersWithoutAGitFolder(t *testing.T) {
 	}
 	wikitest.WritePage(t, wk, "q.md")
 	wk.GitCommit("maria", "By maria", filepath.Join(wk.Cfg.Data, "q.md"))
-	if wiki.IsDir(filepath.Join(wk.Cfg.Data, ".git")) {
+	if pagefiles.IsDir(filepath.Join(wk.Cfg.Data, ".git")) {
 		t.Fatal(".git is a folder, not a file pointing at the repository")
 	}
 	if err := wk.MissingUsers(); err == nil || !strings.Contains(err.Error(), "maria made changes") {
@@ -823,7 +824,7 @@ func TestMissingUsersWithABrokenGit(t *testing.T) {
 	if err := wk.GitSetup(); err == nil {
 		t.Error("GitSetup goes ahead with a dangling .git")
 	}
-	if wiki.Exists(gone) {
+	if pagefiles.Exists(gone) {
 		t.Error("GitSetup made a repository at the symlink's target")
 	}
 	if err := wk.MissingUsers(); err == nil {
@@ -1217,7 +1218,7 @@ func TestNoDeltaForUploads(t *testing.T) {
 	wk := wikitest.New(t, map[string]string{"p": "# P\n"})
 	wk.Cfg.GitEnabled = true
 	wk.GitSetup()
-	if !wiki.IsDir(filepath.Join(wk.Cfg.Data, ".git")) {
+	if !pagefiles.IsDir(filepath.Join(wk.Cfg.Data, ".git")) {
 		t.Fatal("no repository")
 	}
 	path := filepath.Join(wk.Cfg.Data, ".git", "info", "attributes")

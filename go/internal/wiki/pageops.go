@@ -25,6 +25,7 @@ import (
 	"zonewiki/internal/mdimport"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/oplog"
+	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/tasklogic"
@@ -39,7 +40,7 @@ func (wk *Wiki) writablePage(user Asker, slug string) (string, error) {
 	if wk.CanWrite(user, slug) {
 		p = wk.SafePath(slug)
 	}
-	if p == "" || !Exists(p) {
+	if p == "" || !pagefiles.Exists(p) {
 		return "", wk.notWritable(user, slug, msgNoPage.With(slug))
 	}
 	return p, nil
@@ -55,19 +56,10 @@ func (wk *Wiki) notWritable(user Asker, slug string, msg said) error {
 	return refusal.RefuseSaid(refusal.RefusedNotFound, msg)
 }
 
-// fileWrite: a file an operation writes (writeFiles): the text it is to
-// hold, nil to take it away; mayFail: a link re-pointed on the way, whose
-// failure doesn't stop the rest.
-type fileWrite struct {
-	path    string
-	text    *string
-	mayFail bool
-}
-
 // fileWrites: all an operation writes of the wiki's files (writeFiles).
 type fileWrites struct {
-	moves [][2]string // files moved as they are (from, to), before anything is written
-	files []fileWrite // then written or taken away, in this order
+	moves [][2]string           // files moved as they are (from, to), before anything is written
+	files []pagefiles.FileWrite // then written or taken away, in this order
 	// first: what is done once the write may be made, before anything is
 	// written: the text the files held uncommitted kept (keepPending), the
 	// other users' drafts committed (CommitOthersDrafts).
@@ -92,7 +84,7 @@ type fileWrites struct {
 // with nothing written (err). Then first, then the moves (one that fails
 // takes those made back, and the rest isn't done: err), then the files.
 // written: the files written or taken away; failed: why one wasn't (a
-// fileErr each), the first that isn't mayFail stopping the rest, or, for
+// pagefiles.FileErr each), the first that isn't mayFail stopping the rest, or, for
 // a write that is whole, taking back all it did (err). Zonewiki's own writes (the
 // upgrade, a home made on a visit) don't come through here.
 func (wk *Wiki) writeFiles(user Asker, w fileWrites) (written []string, failed, err error) {
@@ -125,29 +117,29 @@ func (wk *Wiki) writeFiles(user Asker, w fileWrites) (written []string, failed, 
 		}
 	}
 	var errs []error
-	var before []fileWrite // for a whole write: what the files it wrote held
+	var before []pagefiles.FileWrite // for a whole write: what the files it wrote held
 	for _, f := range w.files {
 		var err error
-		if f.text == nil {
-			err = removeFile(f.path)
+		if f.Text == nil {
+			err = removeFile(f.Path)
 		} else {
-			if was := heldBefore(f.path, w.whole); was != nil {
+			if was := heldBefore(f.Path, w.whole); was != nil {
 				before = append(before, *was)
 			}
-			err = WriteText(f.path, *f.text)
+			err = pagefiles.WriteText(f.Path, *f.Text)
 		}
 		if err == nil {
-			written = append(written, f.path)
+			written = append(written, f.Path)
 			continue
 		}
-		errs = append(errs, &fileErr{f.path, err})
-		if !f.mayFail && w.whole {
-			back := slices.DeleteFunc(before, func(b fileWrite) bool { return !slices.Contains(written, b.path) })
+		errs = append(errs, &pagefiles.FileErr{Path: f.Path, Err: err})
+		if !f.MayFail && w.whole {
+			back := slices.DeleteFunc(before, func(b pagefiles.FileWrite) bool { return !slices.Contains(written, b.Path) })
 			_, _, _ = wk.writeFiles(user, fileWrites{files: back, asked: true})
 			moveBack(len(w.moves))
-			return nil, nil, &fileErr{f.path, err}
+			return nil, nil, &pagefiles.FileErr{Path: f.Path, Err: err}
 		}
-		if !f.mayFail {
+		if !f.MayFail {
 			break
 		}
 	}
@@ -160,14 +152,14 @@ func (wk *Wiki) writeFiles(user Asker, w fileWrites) (written []string, failed, 
 func writesOver(w fileWrites) (map[string]*string, error) {
 	over := map[string]*string{}
 	for _, m := range w.moves {
-		text, err := ReadText(m[0])
+		text, err := pagefiles.ReadText(m[0])
 		if err != nil {
 			return nil, err
 		}
 		over[m[0]], over[m[1]] = nil, &text
 	}
 	for _, f := range w.files {
-		over[f.path] = f.text
+		over[f.Path] = f.Text
 	}
 	return over, nil
 }
@@ -208,10 +200,10 @@ func removeFile(path string) error {
 
 // heldBefore: for a whole write, what the file at path holds before it is
 // written, as it is, its line ends too (not ReadText); nil for none.
-func heldBefore(path string, whole bool) *fileWrite {
+func heldBefore(path string, whole bool) *pagefiles.FileWrite {
 	if was, rerr := os.ReadFile(path); whole && rerr == nil {
 		raw := string(was)
-		return &fileWrite{path: path, text: &raw}
+		return &pagefiles.FileWrite{Path: path, Text: &raw}
 	}
 	return nil
 }
@@ -219,7 +211,7 @@ func heldBefore(path string, whole bool) *fileWrite {
 // writeFile: writeFiles of one file, path, to hold text (nil: taken away),
 // first done before it: an error when it isn't written.
 func (wk *Wiki) writeFile(user Asker, path string, text *string, first func() error) error {
-	_, failed, err := wk.writeFiles(user, fileWrites{files: []fileWrite{{path: path, text: text}}, first: first})
+	_, failed, err := wk.writeFiles(user, fileWrites{files: []pagefiles.FileWrite{{Path: path, Text: text}}, first: first})
 	return errors.Join(err, failed)
 }
 
@@ -241,7 +233,7 @@ func (wk *Wiki) DeletePageOp(user Asker, slug, suffix string) (kept bool, err er
 		return kept, err
 	}
 	wk.forgetUsage()
-	return kept, NotCommitted(wk.GitCommit(user.Name, commitwords.PageDeleted.Say(slug)+suffix, path))
+	return kept, pagefiles.NotCommitted(wk.GitCommit(user.Name, commitwords.PageDeleted.Say(slug)+suffix, path))
 }
 
 // RestorePageOp writes the page's text as of version sha (a commit in its
@@ -290,7 +282,7 @@ func (wk *Wiki) RestoreDeletedOp(user Asker, slug, sha, suffix string) (kept boo
 	if path == "" {
 		return false, wk.notWritable(user, slug, msgNoPage.With(slug))
 	}
-	if Exists(path) {
+	if pagefiles.Exists(path) {
 		return false, refusal.RefuseAs(refusal.RefusedExists, msgPageExists, slug)
 	}
 	version, content, ok := wk.DeletedVersion(user, slug, sha)
@@ -304,7 +296,7 @@ func (wk *Wiki) RestoreDeletedOp(user Asker, slug, sha, suffix string) (kept boo
 // restoreText writes content, the version short of the page slug (its
 // file path), as user's restore: RestorePageOp's write.
 func (wk *Wiki) restoreText(user Asker, path, slug, content, short, suffix string) (old *string, kept bool, err error) {
-	if old, err = CurrentText(path); err != nil {
+	if old, err = pagefiles.CurrentText(path); err != nil {
 		return nil, false, err
 	}
 	if old != nil && *old == content {
@@ -317,7 +309,7 @@ func (wk *Wiki) restoreText(user Asker, path, slug, content, short, suffix strin
 	if err := wk.writeFile(user, path, &content, keep); err != nil {
 		return old, kept, err
 	}
-	return old, kept, NotCommitted(wk.GitCommit(user.Name, commitwords.PageRestored.Say(slug, short)+suffix, path))
+	return old, kept, pagefiles.NotCommitted(wk.GitCommit(user.Name, commitwords.PageRestored.Say(slug, short)+suffix, path))
 }
 
 // CreatePageOp makes the page slug with content; refused when it
@@ -383,10 +375,10 @@ func (wk *Wiki) writePagesOp(user Asker, w pagesWrite) (kept int, err error) {
 			path := wk.SafePath(p.slug)
 			switch {
 			case path == "":
-				return 0, unsafeRefusal(p.slug, false)
+				return 0, pagefiles.UnsafeRefusal(p.slug, false)
 			case !wk.CanWrite(user, p.slug):
 				return 0, wk.notWritable(user, p.slug, msgPageFolderNotYours.With(p.slug, wk.NotYoursFolder(p.slug)))
-			case Exists(path):
+			case pagefiles.Exists(path):
 				return 0, refusal.RefuseAs(refusal.RefusedExists, msgPageExists, p.slug)
 			}
 			paths[i] = path
@@ -407,9 +399,9 @@ func (wk *Wiki) writePagesOp(user Asker, w pagesWrite) (kept int, err error) {
 	if err := wk.CheckRoom(room); err != nil {
 		return 0, err
 	}
-	files := make([]fileWrite, len(w.pages))
+	files := make([]pagefiles.FileWrite, len(w.pages))
 	for i := range w.pages {
-		files[i] = fileWrite{path: paths[i], text: &w.pages[i].text}
+		files[i] = pagefiles.FileWrite{Path: paths[i], Text: &w.pages[i].text}
 	}
 	keep := func() (err error) {
 		if len(there) > 0 {
@@ -430,7 +422,7 @@ func (wk *Wiki) writePagesOp(user Asker, w pagesWrite) (kept int, err error) {
 	if w.quiet {
 		commit = wk.gitCommitQuiet
 	}
-	return kept, NotCommitted(commit(user.Name, w.message, append(paths, w.also...)...))
+	return kept, pagefiles.NotCommitted(commit(user.Name, w.message, append(paths, w.also...)...))
 }
 
 // SetAsideOp: the editor's text mine, which lost to theirs (what the page
@@ -458,7 +450,7 @@ func (wk *Wiki) SetAsideOp(user Asker, slug, mine, theirs string) error {
 		return err
 	}
 	write := func(text *string, first func() error) error {
-		_, failed, err := wk.writeFiles(user, fileWrites{files: []fileWrite{{path: path, text: text}}, first: first, asked: true})
+		_, failed, err := wk.writeFiles(user, fileWrites{files: []pagefiles.FileWrite{{Path: path, Text: text}}, first: first, asked: true})
 		return errors.Join(err, failed)
 	}
 	if err := write(&mine, keep); err != nil {
@@ -519,7 +511,7 @@ func (wk *Wiki) RelinkOp(rq *Req, on, slug, target string) error {
 	if on == "" || slug == "" || !wk.CanSee(rq.User, on) {
 		return refusal.RefuseAs(refusal.RefusedNotFound, msgNoPage, on)
 	}
-	if p := wk.SafePath(slug); p == "" || Exists(p) || !slices.Contains(wk.SameNamePages(rq, slug, MaxSameName), target) {
+	if p := wk.SafePath(slug); p == "" || pagefiles.Exists(p) || !slices.Contains(wk.SameNamePages(rq, slug, MaxSameName), target) {
 		return refusal.Refuse(msgPageNotLookedFor, target, slug)
 	}
 	return wk.pointLinksOp(rq.User, on, slug, target)
@@ -593,7 +585,7 @@ func (wk *Wiki) writeDraft(user Asker, slug, path string, current *string, text 
 		return err
 	}
 	if commit {
-		return NotCommitted(wk.GitCommit(user.Name, commitwords.PageUpdated.Say(slug), path))
+		return pagefiles.NotCommitted(wk.GitCommit(user.Name, commitwords.PageUpdated.Say(slug), path))
 	} else {
 		wk.NoteDraft(path, user.Name)
 	}
@@ -610,7 +602,7 @@ func (wk *Wiki) ChangePageOp(user Asker, slug, action, suffix string, change fun
 	if err != nil {
 		return "", "", false, err
 	}
-	if old, err = ReadText(path); err != nil {
+	if old, err = pagefiles.ReadText(path); err != nil {
 		return "", "", false, err
 	}
 	if text, err = change(old); err != nil {
@@ -623,7 +615,7 @@ func (wk *Wiki) ChangePageOp(user Asker, slug, action, suffix string, change fun
 	if err := wk.writeFile(user, path, &text, keep); err != nil {
 		return old, text, kept, err
 	}
-	return old, text, kept, NotCommitted(wk.GitCommit(user.Name, action+" "+slug+suffix, path))
+	return old, text, kept, pagefiles.NotCommitted(wk.GitCommit(user.Name, action+" "+slug+suffix, path))
 }
 
 // CheckRename: why user can't rename slug to newSlug, if not; else the
@@ -656,12 +648,12 @@ func (wk *Wiki) checkTarget(user Asker, slug, newSlug, yes string) error {
 	newPath := wk.SafePath(newSlug)
 	switch {
 	case newPath == "":
-		return unsafeRefusal(newSlug, false)
+		return pagefiles.UnsafeRefusal(newSlug, false)
 	case wk.ReadOnly(user, newSlug):
 		return refusal.RefuseSaid(refusal.RefusedReadOnly, wk.ReadOnlyWhy(user, newSlug))
 	case !wk.CanWrite(user, newSlug):
 		return refusal.Refuse(msgPageFolderNotYours, newSlug, wk.NotYoursFolder(newSlug))
-	case Exists(newPath):
+	case pagefiles.Exists(newPath):
 		return refusal.RefuseAs(refusal.RefusedExists, msgPageExists, newSlug)
 	}
 	if err := wk.movePullsRefused(user, map[string]string{slug: newSlug}); err != nil {
@@ -724,7 +716,7 @@ func (wk *Wiki) checkFolderPages(user Asker, folder, newFolder, yes string) ([]s
 	case strings.HasPrefix(newFolder, folder+"/"):
 		return nil, refusal.Refuse(msgFolderIntoItself, folder)
 	case wk.SafePath(newFolder+"/page") == "":
-		return nil, unsafeRefusal(newFolder, true)
+		return nil, pagefiles.UnsafeRefusal(newFolder, true)
 	case wk.SafePath(folder+"/page") == "":
 		return nil, refusal.RefuseAs(refusal.RefusedNotFound, msgNoFolder, folder) // a name with a line break, as SafePath
 	}
@@ -754,7 +746,7 @@ func (wk *Wiki) checkFolderPages(user Asker, folder, newFolder, yes string) ([]s
 		if np == "" {
 			return nil, refusal.Refuse(msgFolderMoveCantBePage, n)
 		}
-		if Exists(np) {
+		if pagefiles.Exists(np) {
 			taken = append(taken, n)
 		}
 		paths = append(paths, p.Path)
@@ -955,7 +947,7 @@ func (wk *Wiki) tagSeenInTasks(user Asker, files []tagFileTasks, old, name strin
 func (wk *Wiki) tagSeenInPages(user Asker, pages []PageFile, old string) (texts []string, seen, shared bool, err error) {
 	texts = make([]string, len(pages))
 	for i, p := range pages {
-		text, err := ReadText(p.Path)
+		text, err := pagefiles.ReadText(p.Path)
 		if err != nil {
 			oplog.Logf("rename of tag #%s: %v", old, err)
 			return nil, false, false, refusal.Refuse(msgRenamePageUnreadable)
@@ -965,7 +957,7 @@ func (wk *Wiki) tagSeenInPages(user Asker, pages []PageFile, old string) (texts 
 		// user's own page makes a tag theirs alone.
 		at := wk.PlaceOf(p.Slug)
 		private := !at.Shared() && !at.ForMembers()
-		for _, params := range pageTasksEmbeds(text) {
+		for _, params := range pagefiles.PageTasksEmbeds(text) {
 			if tasksyntax.EmbedUsesTag(params, old) && wk.CanSee(user, p.Slug) {
 				seen, shared = true, shared || !private
 			}
@@ -1066,9 +1058,9 @@ func (wk *Wiki) RenameTagOp(user Asker, tag, newName string, merge bool, suffix 
 	for i, p := range plan.pages {
 		paths[i] = p.Path
 	}
-	files := make([]fileWrite, len(plan.pages))
+	files := make([]pagefiles.FileWrite, len(plan.pages))
 	for i, p := range plan.pages {
-		files[i] = fileWrite{path: p.Path, text: &p.text}
+		files[i] = pagefiles.FileWrite{Path: p.Path, Text: &p.text}
 	}
 	keep := func() error {
 		_, err := wk.keepPendingPages(paths, "pages before renaming #"+plan.Old)
@@ -1091,7 +1083,7 @@ func (wk *Wiki) RenameTagOp(user Asker, tag, newName string, merge bool, suffix 
 		msg = commitwords.TagMerged.Say(plan.Old, plan.name) + suffix
 	}
 	if len(written) > 0 {
-		failed = errors.Join(failed, NotCommitted(wk.GitCommit(user.Name, msg, written...)))
+		failed = errors.Join(failed, pagefiles.NotCommitted(wk.GitCommit(user.Name, msg, written...)))
 	}
 	return done, failed
 }
@@ -1121,7 +1113,7 @@ func (wk *Wiki) checkImportFolder(user Asker, folder string) (ImportInto, error)
 	probe := folder + "/index"
 	file := wk.SafePath(probe)
 	if file == "" {
-		return ImportInto{}, unsafeRefusal(folder, false)
+		return ImportInto{}, pagefiles.UnsafeRefusal(folder, false)
 	}
 	// Said first, of the folder's place, whether or not they see it: who
 	// changes nothing is told so wherever they would import (and a member
@@ -1166,7 +1158,7 @@ func emptyFolder(dir string) bool {
 
 // ImportOptions: what the converter needs to plan an import into folder
 // for user (mdimport.Options), the folder checked first (checkImportFolder):
-// a page's part as SafePath takes it (pagePart), a note's name not a
+// a page's part as SafePath takes it (pagefiles.PagePart), a note's name not a
 // folder's guide's (AGENTS.md, CLAUDE.md: guidePage), a file's name one an
 // upload can have (UploadName) that is free in the place's uploads and not
 // given to another file of this import (freeImportName), and its link the
@@ -1179,7 +1171,7 @@ func (wk *Wiki) ImportOptions(user Asker, folder string) (mdimport.Options, erro
 	given := map[string]bool{}
 	return mdimport.Options{
 		Folder:   folder,
-		PagePart: pagePart,
+		PagePart: pagefiles.PagePart,
 		// A note named AGENTS.md or CLAUDE.md would become a folder's
 		// guide: an admin's, made on purpose, never by an import.
 		NoteRefused: func(part string) string {
@@ -1189,13 +1181,13 @@ func (wk *Wiki) ImportOptions(user Asker, folder string) (mdimport.Options, erro
 			return ""
 		},
 		FileName: func(want string) string {
-			name := wk.freeImportName(to.Up, UploadName(want), given)
+			name := wk.freeImportName(to.Up, pagefiles.UploadName(want), given)
 			if name != "" {
 				given[strings.ToLower(name)] = true
 			}
 			return name
 		},
-		FileURL: func(name string) string { return UploadURL(to.Up, name) },
+		FileURL: func(name string) string { return pagefiles.UploadURL(to.Up, name) },
 	}, nil
 }
 
@@ -1211,7 +1203,7 @@ func (wk *Wiki) freeImportName(up Place, name string, given map[string]bool) str
 	if name == "" {
 		return ""
 	}
-	ext := Suffix(name)
+	ext := pagefiles.Suffix(name)
 	stem := strings.TrimSuffix(name, ext)
 	for n := 1; n <= importNameTries; n++ {
 		try := name
@@ -1301,7 +1293,7 @@ func (wk *Wiki) ImportOp(user Asker, folder string, plan *mdimport.Plan, src fs.
 		return 0, err
 	}
 	dir := wk.uploadDir(to.Up)
-	madeDir := !Exists(dir)
+	madeDir := !pagefiles.Exists(dir)
 	var written []string
 	removeFiles := func() {
 		for _, p := range written {
@@ -1323,14 +1315,14 @@ func (wk *Wiki) ImportOp(user Asker, folder string, plan *mdimport.Plan, src fs.
 	}
 	pages = append(pages, pageWrite{slug: to.home, text: withLine(home, importLine(folder, plan.Index.Slug, from))})
 	if from == "" {
-		from = BaseName(folder)
+		from = pagefiles.BaseName(folder)
 	}
 	message := history.Counted(len(plan.Pages), "page", "pages")
 	if len(files) > 0 {
 		message += " and " + history.Counted(len(files), "file", "files")
 	}
 	kept, err = wk.writePagesOp(user, pagesWrite{pages: pages, message: commitwords.PagesImported.Say(message, from) + suffix, what: to.home, also: written, quiet: true})
-	if err != nil && !WrittenAnyway(err) {
+	if err != nil && !pagefiles.WrittenAnyway(err) {
 		removeFiles()
 	}
 	return kept, err
@@ -1344,17 +1336,17 @@ func (wk *Wiki) importHome(user Asker, to ImportInto) (string, error) {
 	if file == "" || !wk.CanWrite(user, to.home) {
 		return "", wk.notWritable(user, to.home, msgNoPage.With(to.home))
 	}
-	if !Exists(file) {
+	if !pagefiles.Exists(file) {
 		text := homeText(to.Up)
 		if err := wk.writeFile(user, file, &text, nil); err != nil {
 			return "", err
 		}
 		wk.added(int64(len(text)))
-		if err := NotCommitted(wk.GitCommit(user.Name, commitwords.PageCreated.Say(to.home), file)); err != nil {
+		if err := pagefiles.NotCommitted(wk.GitCommit(user.Name, commitwords.PageCreated.Say(to.home), file)); err != nil {
 			return "", err
 		}
 	}
-	text, err := CurrentText(file)
+	text, err := pagefiles.CurrentText(file)
 	if err != nil {
 		return "", err
 	}
@@ -1378,7 +1370,7 @@ func importLine(folder, index, from string) string {
 		return r
 	}, from))
 	if label == "" {
-		label = BaseName(folder)
+		label = pagefiles.BaseName(folder)
 	}
 	return "- [[" + index + "|" + label + "]]"
 }
@@ -1779,7 +1771,7 @@ func (p *undoPlan) file(wk *Wiki, a *undoAsk, rel string, history history.FileHi
 	if isUpload {
 		slug = rel // what the refusals name
 		var ok bool
-		if path, ok = wk.UploadPath(at, BaseName(rel)); !ok {
+		if path, ok = wk.UploadPath(at, pagefiles.BaseName(rel)); !ok {
 			return refusal.Refuse(msgUndoNotAnUpload, rel)
 		}
 	}
@@ -1844,7 +1836,7 @@ func (p *undoPlan) upload(wk *Wiki, rel, path, newest, oldest string, added bool
 // again where the changes made it, else its text from before, unless it
 // already is so.
 func (p *undoPlan) page(wk *Wiki, slug, path, oldest string, made bool) error {
-	current, err := CurrentText(path)
+	current, err := pagefiles.CurrentText(path)
 	if err != nil {
 		return err
 	}
@@ -1923,7 +1915,7 @@ func (wk *Wiki) applyUndo(user Asker, plan *undoPlan, suffix string) (*history.U
 		sha, err = wk.TaskFiles.WriteBothCommitted(user, tw.Active, tw.Closed, message+suffix, paths...)
 	} else {
 		sha, err = wk.gitCommitSha(user.Name, message+suffix, paths...)
-		err = NotCommitted(err)
+		err = pagefiles.NotCommitted(err)
 	}
 	if err == nil && sha != "" {
 		done.Sha, _, _ = wk.CommitOf(sha)
@@ -1935,9 +1927,9 @@ func (wk *Wiki) applyUndo(user Asker, plan *undoPlan, suffix string) (*history.U
 // (writeFiles); the paths it was to write, for the commit.
 func (p *undoPlan) write(wk *Wiki, user Asker) ([]string, error) {
 	paths := make([]string, len(p.steps))
-	files := make([]fileWrite, len(p.steps))
+	files := make([]pagefiles.FileWrite, len(p.steps))
 	for i, s := range p.steps {
-		paths[i], files[i] = s.path, fileWrite{path: s.path, text: s.text}
+		paths[i], files[i] = s.path, pagefiles.FileWrite{Path: s.path, Text: s.text}
 	}
 	if _, failed, err := wk.writeFiles(user, fileWrites{files: files}); err != nil || failed != nil {
 		return nil, errors.Join(err, failed)
@@ -1987,14 +1979,14 @@ func (u uncommitted) has(wk *Wiki, rel, path string) bool {
 // stops the write: the text would be lost.
 func (wk *Wiki) keepPending(path, slug string) (bool, error) {
 	rel, ok := wk.WikiRel(path)
-	if path == "" || !ok || !Exists(path) {
+	if path == "" || !ok || !pagefiles.Exists(path) {
 		return false, nil
 	}
 	if files, err := wk.gitUncommitted(rel); err != nil || len(files) == 0 {
 		return false, pendingUnknown(err)
 	}
 	if err := wk.GitCommit(wk.CommitAuthorOf(path, ""), commitwords.PageSaved.Say(slug), path); err != nil {
-		return false, writeFailed(fmt.Sprintf("nothing was changed: %s has text not in git yet, which couldn't be committed first", slug), err)
+		return false, pagefiles.WriteFailed(fmt.Sprintf("nothing was changed: %s has text not in git yet, which couldn't be committed first", slug), err)
 	}
 	return true, nil
 }
@@ -2007,44 +1999,7 @@ func pendingUnknown(err error) error {
 		return nil
 	}
 	oplog.Logf("which pages have text not in git yet: %v", err)
-	return writeFailed("nothing was changed: which pages have text not in git yet couldn't be read", errors.New("see Zonewiki's log"))
-}
-
-// WriteError: a write that failed part way: its own commit failed, or one
-// that had to come first (keepPending), or a rename's links couldn't all be
-// re-pointed; msg says what that left. A 500 from a route, a tool error the
-// assistant reads from an MCP tool (HandleMCP). written: the change itself
-// is made, on disk, and what failed is only its commit (NotCommitted). As
-// an error it says msg, then what failed.
-type WriteError struct {
-	msg     string
-	err     error
-	written bool
-}
-
-func (e *WriteError) Error() string { return e.msg + ": " + e.err.Error() }
-
-// Unwrap: what failed (git's error, a file's), for errors.Is and errors.As.
-func (e *WriteError) Unwrap() error { return e.err }
-
-func writeFailed(msg string, err error) error { return &WriteError{msg: msg, err: err} }
-
-// NotCommitted: a write's own commit failed (GitCommit): the change is on
-// disk, in the Uncommitted list, but not in the history.
-func NotCommitted(err error) error {
-	if err == nil {
-		return nil
-	}
-	return &WriteError{msg: "the change is written but not committed", err: err, written: true}
-}
-
-// WrittenAnyway: err says a change that is made, with something left to
-// do about it (its commit: NotCommitted), not one that wasn't made. What a
-// write of several steps asks before it undoes the steps before: a step
-// that is made is not undone for its commit.
-func WrittenAnyway(err error) bool {
-	var we *WriteError
-	return errors.As(err, &we) && we.written
+	return pagefiles.WriteFailed("nothing was changed: which pages have text not in git yet couldn't be read", errors.New("see Zonewiki's log"))
 }
 
 // errOr: err, or other when there is none.
@@ -2085,7 +2040,7 @@ func (wk *Wiki) keepPendingPages(paths []string, what string) (int, error) {
 	}
 	for _, a := range authors {
 		if err := wk.GitCommit(a, commitwords.PageSaved.Say(what), byAuthor[a]...); err != nil {
-			return 0, writeFailed("nothing was changed: pages with text not in git yet couldn't be committed first", err)
+			return 0, pagefiles.WriteFailed("nothing was changed: pages with text not in git yet couldn't be committed first", err)
 		}
 	}
 	return n, nil

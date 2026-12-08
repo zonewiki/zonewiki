@@ -16,6 +16,7 @@ import (
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/history"
 	"zonewiki/internal/oplog"
+	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/taskfiles"
@@ -41,7 +42,7 @@ func (wk *Wiki) SetUpTasks() {
 	// A start whose renaming fails makes no main general either: the
 	// next start would read it as one a pin of general always named.
 	ok := true
-	if wk.Settings().Users != nil && !Exists(wk.spaceGeneralPinsPath()) {
+	if wk.Settings().Users != nil && !pagefiles.Exists(wk.spaceGeneralPinsPath()) {
 		if err := wk.repinSpaceGenerals(); err != nil {
 			ok = false
 			oplog.Logf("The pins of a space's #%s couldn't be named with its space (the next start tries again): %v", tasksyntax.GeneralListName, err)
@@ -255,7 +256,7 @@ func (wk *Wiki) tasksCheckedMark(head string) string {
 func (wk *Wiki) taskDirs() []string {
 	var dirs []string
 	for _, o := range wk.TaskFiles.EveryOwner() {
-		if dir := wk.TaskFiles.Dir(o); IsDir(dir) {
+		if dir := wk.TaskFiles.Dir(o); pagefiles.IsDir(dir) {
 			if rel, ok := wk.WikiRel(dir); ok {
 				dirs = append(dirs, rel)
 			}
@@ -277,7 +278,7 @@ func (wk *Wiki) taskDirs() []string {
 // month's end leaves to file is seen without that (TaskFiles.Unfiled).
 func (wk *Wiki) TasksChecked() bool {
 	mark, err := os.ReadFile(wk.TasksCheckedPath())
-	if err != nil || !wk.Cfg.GitEnabled || !IsDir(filepath.Join(wk.Cfg.Data, ".git")) {
+	if err != nil || !wk.Cfg.GitEnabled || !pagefiles.IsDir(filepath.Join(wk.Cfg.Data, ".git")) {
 		return false
 	}
 	head, found := strings.CutPrefix(strings.TrimSpace(string(mark)), strings.TrimSpace(wk.tasksCheckedMark("")))

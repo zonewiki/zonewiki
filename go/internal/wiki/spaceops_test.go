@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 	"zonewiki/internal/jsonobj"
+	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
@@ -527,7 +528,7 @@ func TestASpaceEndedIsClosedAndKeepsItsName(t *testing.T) {
 	// Kept, closed: its members read it (its history, its Deleted Pages),
 	// and nobody changes anything there, its owner neither.
 	p := spacePlace("garden")
-	if Exists(filepath.Join(wk.Cfg.Data, "spaces/garden/beds.md")) || !wk.Sees(p, AsUser("alice")) {
+	if pagefiles.Exists(filepath.Join(wk.Cfg.Data, "spaces/garden/beds.md")) || !wk.Sees(p, AsUser("alice")) {
 		t.Error("its pages are there, or its owner doesn't read it")
 	}
 	if wk.Writes(p, AsUser("alice")) || wk.OwnedBy(p, AsUser("alice")) || !wk.RestoredBy(p, AsUser("alice")) || wk.RestoredBy(p, AsUser("bob")) {
@@ -626,7 +627,7 @@ func TestAnEndMovesItsPagesToASpaceTheAskerWritesIn(t *testing.T) {
 	if err != nil || folder != "old-garden" {
 		t.Fatalf("%q: %v", folder, err)
 	}
-	if !Exists(filepath.Join(wk.Cfg.Data, "old-garden/beds.md")) || Exists(filepath.Join(wk.Cfg.Data, "spaces/garden")) {
+	if !pagefiles.Exists(filepath.Join(wk.Cfg.Data, "old-garden/beds.md")) || pagefiles.Exists(filepath.Join(wk.Cfg.Data, "spaces/garden")) {
 		out, _ := exec.Command("find", wk.Cfg.Data, "-not", "-path", "*/.git*").Output()
 		t.Errorf("the page didn't move:\n%s", out)
 	}
@@ -666,7 +667,7 @@ func TestASpacesListsCloseWithItsEndAndComeBackWithRestore(t *testing.T) {
 		t.Fatal(err)
 	}
 	after, err := os.ReadFile(filepath.Join(wk.Cfg.Data, file))
-	if err != nil || string(after) != string(before) || Exists(filepath.Join(wk.Cfg.Data, "spaces/garden/beds.md")) {
+	if err != nil || string(after) != string(before) || pagefiles.Exists(filepath.Join(wk.Cfg.Data, "spaces/garden/beds.md")) {
 		t.Errorf("the end changed the task folder or kept the page: %v", err)
 	}
 	for _, who := range []string{"alice", "bob", "dana"} {

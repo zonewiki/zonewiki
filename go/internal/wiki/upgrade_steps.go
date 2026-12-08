@@ -30,6 +30,7 @@ import (
 	"zonewiki/internal/history"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/oplog"
+	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/settingsfile"
@@ -152,7 +153,7 @@ func (m *spacesMove) newTexts(wk *Wiki) error {
 		if !moved {
 			to = p.Slug
 		}
-		text, err := ReadText(p.Path)
+		text, err := pagefiles.ReadText(p.Path)
 		if err != nil {
 			return err
 		}
@@ -207,16 +208,16 @@ func (m *spacesMove) imageLinks(text, source, newSource string) string {
 	masked, stash := mdtext.MaskCode(text)
 	out := relativeImageRE.ReplaceAllStringFunc(masked, func(s string) string {
 		g := relativeImageRE.FindStringSubmatch(s)
-		if hasAnyPrefix(g[2], "http://", "https://", "//", "/", "#") || strings.Contains(g[2], ":") {
+		if pagefiles.HasAnyPrefix(g[2], "http://", "https://", "//", "/", "#") || strings.Contains(g[2], ":") {
 			return s
 		}
-		target := resolveRelativeLink(g[2], source)
+		target := pagefiles.ResolveRelativeLink(g[2], source)
 		if to, ok := m.moved(target); ok {
 			target = to
 		} else if source == newSource {
 			return s
 		}
-		return g[1] + relPath(target, posixDir(newSource))
+		return g[1] + pagefiles.RelPath(target, posixDir(newSource))
 	})
 	if out == masked {
 		return text
@@ -407,7 +408,7 @@ func (wk *Wiki) renameFormerFolders(m *spacesMove) error {
 // taskFilesToSpaces moves the files of each task of a folder that moved
 // from the main space's _tasks/files/<id>/ to the same place in the
 // folder its task went to (TaskFiles), held as a task write is: file by
-// file, each copied and then taken away (moveInto), so a start killed on
+// file, each copied and then taken away (pagefiles.MoveInto), so a start killed on
 // the way finds each whole in one of the two and goes on; one moved by the
 // start that stopped is there already (taskFilesNow counts the others,
 // for the log).
@@ -421,7 +422,7 @@ func (wk *Wiki) taskFilesToSpaces(m *spacesMove) error {
 		if _, err := os.Lstat(from); errors.Is(err, fs.ErrNotExist) {
 			continue
 		}
-		if err := moveInto(from, to); err != nil {
+		if err := pagefiles.MoveInto(from, to); err != nil {
 			return fmt.Errorf("the files of the task %s can't be moved from %s/ to %s/ (%v). The folders are moved; mend what stops it and start "+
 				"Zonewiki again, and it goes on from there (%s says what it moves)", id, place.TaskFilesFolder(taskmodel.SharedOwner, id),
 				path.Join(m.TaskFiles[id], place.TaskFilesDir, id), err, wk.spacesJournal())
@@ -448,10 +449,10 @@ func (wk *Wiki) writeSpacesPages(m *spacesMove) error {
 	var changed []string
 	for _, rel := range tasksyntax.SortedKeys(m.Pages) {
 		path := wk.SafePath(strings.TrimSuffix(rel, ".md"))
-		if path == "" || !Exists(path) || slices.Contains(m.Kept, rel) {
+		if path == "" || !pagefiles.Exists(path) || slices.Contains(m.Kept, rel) {
 			continue // no page there now, or kept: nothing to re-point
 		}
-		text, err := ReadText(path)
+		text, err := pagefiles.ReadText(path)
 		switch {
 		case err == nil && text == m.Pages[rel]:
 			continue
@@ -540,12 +541,12 @@ func (wk *Wiki) spacesCommits(m *spacesMove) [2]spacesCommit {
 	}
 	moved = append(moved, wk.formatPath())
 	for _, rel := range tasksyntax.SortedKeys(m.Pages) {
-		if path := wk.SafePath(strings.TrimSuffix(rel, ".md")); path != "" && Exists(path) {
+		if path := wk.SafePath(strings.TrimSuffix(rel, ".md")); path != "" && pagefiles.Exists(path) {
 			links = append(links, path)
 		}
 	}
 	for _, f := range wk.TaskFiles.Files(wk.TaskFiles.EveryOwner()) {
-		if Exists(f.Path) {
+		if pagefiles.Exists(f.Path) {
 			links = append(links, f.Path)
 		}
 	}
@@ -753,8 +754,8 @@ func (wk *Wiki) spacesLinked(m *spacesMove) (bool, error) {
 // spacesPagesWritten: each page with a new text holds it, or is kept.
 func (wk *Wiki) spacesPagesWritten(m *spacesMove) bool {
 	for rel, text := range m.Pages {
-		if path := wk.SafePath(strings.TrimSuffix(rel, ".md")); path != "" && Exists(path) && !slices.Contains(m.Kept, rel) {
-			if now, err := ReadText(path); err != nil || now != text {
+		if path := wk.SafePath(strings.TrimSuffix(rel, ".md")); path != "" && pagefiles.Exists(path) && !slices.Contains(m.Kept, rel) {
+			if now, err := pagefiles.ReadText(path); err != nil || now != text {
 				return false
 			}
 		}
@@ -838,10 +839,10 @@ func (wk *Wiki) draftsToSpaces(m *spacesMove) {
 		base := filepath.Join(wk.leftDraftsDir(), u.Name())
 		for _, f := range m.Folders {
 			from, to := filepath.Join(base, filepath.FromSlash(f.From)), filepath.Join(base, filepath.FromSlash(f.To))
-			if !IsDir(from) {
+			if !pagefiles.IsDir(from) {
 				continue
 			}
-			if Exists(to) {
+			if pagefiles.Exists(to) {
 				oplog.Logf("moving private/ and groups/ into spaces/: the texts %s left in a conflict stay at %s, as %s is there already", u.Name(), from, to)
 				continue
 			}

@@ -19,6 +19,7 @@ import (
 	"zonewiki/internal/history"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/mdtext"
+	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/wiki"
 )
@@ -207,7 +208,7 @@ func (tl *Tools) fileNote(args jsonobj.Obj, base string, user asker.Asker) (stri
 			return "", err
 		}
 		if heading = strings.TrimSpace(heading); heading == "" {
-			text, err := wiki.ReadText(path)
+			text, err := pagefiles.ReadText(path)
 			if err != nil {
 				return "", err
 			}
@@ -415,7 +416,7 @@ func (tl *Tools) appendToPage(args jsonobj.Obj, base string, user asker.Asker) (
 // trailing "/" ("projects/"), or no page by that name but pages below it.
 // "" for a page.
 func (tl *Tools) folderArg(raw string, user asker.Asker) string {
-	folder := wiki.CleanFolder(raw)
+	folder := pagefiles.CleanFolder(raw)
 	if folder == "" || !strings.HasSuffix(strings.TrimSpace(raw), "/") && tl.mcpPageSlug(raw, user) != "" {
 		return ""
 	}
@@ -696,7 +697,7 @@ func (tl *Tools) restorePage(args jsonobj.Obj, base string, user asker.Asker) (s
 	if old != nil {
 		what, before = "Restored", *old
 	}
-	content, _ := wiki.ReadText(tl.wk.SafePath(slug))
+	content, _ := pagefiles.ReadText(tl.wk.SafePath(slug))
 	return what + " " + slug + " as of version " + mdtext.RunePrefix(sha, 7) + " (" + entries[i].Time + ").\n" +
 		tl.pageInfo(slug, base) + wiki.PendingNote(slug, kept) + tl.linkWarning(slug, before, content, user) + tl.guideNote(slug, user), nil
 }

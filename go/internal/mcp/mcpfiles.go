@@ -14,6 +14,7 @@ import (
 	"regexp"
 	"strings"
 	"unicode/utf8"
+	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/place"
 	"zonewiki/internal/tasklogic"
 
@@ -49,7 +50,7 @@ func (tl *Tools) uploadFileTool(args jsonobj.Obj, base string, user asker.Asker)
 	if err != nil {
 		return "", err
 	}
-	if name = wiki.UploadName(name); name == "" {
+	if name = pagefiles.UploadName(name); name == "" {
 		return "", ToolErr("filename must be a file's name, e.g. 'report.pdf'")
 	}
 	text, err := strArg(args, "text", false)
@@ -126,8 +127,8 @@ func (tl *Tools) uploadFileTool(args jsonobj.Obj, base string, user asker.Asker)
 // UploadMarkdown: the markdown that links the upload name of owner: an
 // image shown, any other file linked.
 func UploadMarkdown(owner wiki.Place, name string) string {
-	link := "[" + name + "](" + wiki.UploadURL(owner, name) + ")"
-	if strings.HasPrefix(wiki.MediaType(name), "image/") {
+	link := "[" + name + "](" + pagefiles.UploadURL(owner, name) + ")"
+	if strings.HasPrefix(pagefiles.MediaType(name), "image/") {
 		link = "!" + link
 	}
 	return link
@@ -150,7 +151,7 @@ func (tl *Tools) uploadTaskRef(user asker.Asker, page string) (id string, isTask
 	if !shortTaskRefRE.MatchString(ref) && !taskLinkRE.MatchString(ref) {
 		return "", false, nil
 	}
-	if p := tl.wk.SafePath(strings.Trim(page, "/")); p != "" && wiki.Exists(p) {
+	if p := tl.wk.SafePath(strings.Trim(page, "/")); p != "" && pagefiles.Exists(p) {
 		return "", false, nil // a page by that name: the file is for it
 	}
 	t, err := tl.findTask(ref, user)
@@ -221,7 +222,7 @@ func (tl *Tools) readFileTool(args jsonobj.Obj, base string, user asker.Asker) (
 	if err != nil {
 		return nil, err
 	}
-	kind, size := wiki.MediaType(name), st.Size()
+	kind, size := pagefiles.MediaType(name), st.Size()
 	about := name + " (" + kind + ", " + wiki.FormatSize(size) + ")"
 	if toolImages[kind] {
 		if size > toolImageMax {

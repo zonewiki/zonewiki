@@ -26,6 +26,7 @@ import (
 	"unicode/utf8"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/oplog"
+	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/render"
@@ -508,7 +509,7 @@ func (sv *Server) breadcrumb(rq *wiki.Req, crumbs []wiki.Crumb, key string, hasK
 func (sv *Server) buildBreadcrumb(rq *wiki.Req, slug, title string, right template.HTML, query string, extra ...wiki.Crumb) template.HTML {
 	dir := path.Dir(slug)
 	crumbs := sv.folderCrumbs(rq, dir)
-	if len(crumbs) > 0 && (!wiki.Exists(sv.wk.SafePath(slug)) || sv.wk.HiddenPage(rq, slug)) {
+	if len(crumbs) > 0 && (!pagefiles.Exists(sv.wk.SafePath(slug)) || sv.wk.HiddenPage(rq, slug)) {
 		found := map[string]bool{}
 		f, ok := sv.wk.FoundFolder(rq, dir)
 		found[folderURL("")] = ok // a folder of the main space found: the top lists it
@@ -900,7 +901,7 @@ func (sv *Server) outlinks(rq *wiki.Req, slug, path string) []pageLink {
 		if t == slug || sv.wk.HiddenPage(rq, t) {
 			continue
 		}
-		if p := sv.wk.SafePath(t); p != "" && wiki.Exists(p) {
+		if p := sv.wk.SafePath(t); p != "" && pagefiles.Exists(p) {
 			title, _ := sv.wk.PageMeta(p, t)
 			pages = append(pages, wiki.PageRef{Slug: t, Title: title})
 		}
@@ -994,10 +995,10 @@ func (sv *Server) pasteHint(rq *wiki.Req, slug string, copied bool) *pasteHintVi
 		return nil
 	}
 	p := sv.wk.SafePath(slug)
-	if p == "" || !wiki.Exists(p) || sv.wk.HiddenPage(rq, slug) {
+	if p == "" || !pagefiles.Exists(p) || sv.wk.HiddenPage(rq, slug) {
 		return nil
 	}
-	text, _ := wiki.ReadText(p)
+	text, _ := pagefiles.ReadText(p)
 	return &pasteHintView{Link: mdtext.PageWikilink(slug, mdtext.PageTitle(text, slug)), Copied: copied}
 }
 

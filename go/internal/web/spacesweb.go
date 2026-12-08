@@ -21,6 +21,7 @@ import (
 	"net/http"
 	"net/url"
 	"slices"
+	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/wiki"
@@ -512,7 +513,7 @@ func (sv *Server) spaceEndRoute(w http.ResponseWriter, r *http.Request) {
 	}
 	name, pages, to, folder := r.PathValue("space"), r.PostFormValue("pages"), r.PostFormValue("to"), r.PostFormValue("folder")
 	_, err := sv.wk.EndSpaceOp(userOf(r), name, pages, to, folder, r.PostFormValue("confirmed"), sharingOn(r))
-	if _, err = wiki.Partly(err); wiki.WrittenAnyway(err) {
+	if _, err = wiki.Partly(err); pagefiles.WrittenAnyway(err) {
 		err = nil // done, but not all of it committed: it shows in Uncommitted
 	}
 	if err != nil {
@@ -538,7 +539,7 @@ func (sv *Server) spaceMakePrivateRoute(w http.ResponseWriter, r *http.Request) 
 	if !sv.newReq(r).Sharing {
 		err = sv.wk.MakePrivateOp(userOf(r), name, r.PostFormValue("confirmed"))
 	}
-	if _, err = wiki.Partly(err); wiki.WrittenAnyway(err) {
+	if _, err = wiki.Partly(err); pagefiles.WrittenAnyway(err) {
 		err = nil // done, but not all of it committed: it shows in Uncommitted
 	}
 	if err != nil {

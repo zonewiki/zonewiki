@@ -17,6 +17,7 @@ import (
 	"strings"
 	"time"
 	"zonewiki/internal/oplog"
+	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/people"
 )
 
@@ -303,7 +304,7 @@ func (wk *Wiki) newWikiError() error {
 		shown += fmt.Sprintf(" and %d more", len(names)-3)
 	}
 	history := "the first commit of its history"
-	if IsDir(filepath.Join(wk.Cfg.Data, ".git")) {
+	if pagefiles.IsDir(filepath.Join(wk.Cfg.Data, ".git")) {
 		history = "Zonewiki commits its changes to the git repository there"
 	}
 	return fmt.Errorf("%s holds files (%s) but isn't a wiki yet. Zonewiki would make it one: its files become the wiki's "+

@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"zonewiki/internal/pagefiles"
 )
 
 // cutReader: an upload's body that fails after n bytes (a full disk, a
@@ -87,7 +88,7 @@ func TestAnUploadsTempFileIsNoUpload(t *testing.T) {
 		t.Errorf("offered for commit: %+v", files)
 	}
 	wk.DropStagedCopies()
-	if Exists(filepath.Join(wk.Cfg.Data, temp)) {
+	if pagefiles.Exists(filepath.Join(wk.Cfg.Data, temp)) {
 		t.Error("the temp file is left after a start")
 	}
 }
@@ -101,10 +102,10 @@ func TestAStartLeavesATrackedTempLikeFile(t *testing.T) {
 	gitIn(t, wk, "add", "-f", "_assets/.x.tmp-12")
 	gitIn(t, wk, "commit", "-q", "-m", "Keep it", "--", "_assets/.x.tmp-12")
 	wk.DropStagedCopies()
-	if !Exists(filepath.Join(wk.Cfg.Data, "_assets/.x.tmp-12")) {
+	if !pagefiles.Exists(filepath.Join(wk.Cfg.Data, "_assets/.x.tmp-12")) {
 		t.Error("a start took away a file git tracks")
 	}
-	if Exists(filepath.Join(wk.Cfg.Data, "_assets/.a.png.tmp-5")) {
+	if pagefiles.Exists(filepath.Join(wk.Cfg.Data, "_assets/.a.png.tmp-5")) {
 		t.Error("a start left a temp file git doesn't know")
 	}
 }
@@ -128,11 +129,11 @@ func TestAStartGoesOnPastAnUnreadableUploadsFolder(t *testing.T) {
 		t.Fatal(err)
 	}
 	wk.MakeReady(format)
-	if Exists(filepath.Join(wk.Cfg.Data, "spaces/dev/_assets/.b.png.tmp-6")) {
+	if pagefiles.Exists(filepath.Join(wk.Cfg.Data, "spaces/dev/_assets/.b.png.tmp-6")) {
 		t.Error("the readable uploads folder kept its temp file")
 	}
 	_ = os.Chmod(shut, 0o755)
-	if !Exists(filepath.Join(wk.Cfg.Data, "_assets/.a.png.tmp-5")) {
+	if !pagefiles.Exists(filepath.Join(wk.Cfg.Data, "_assets/.a.png.tmp-5")) {
 		t.Error("the unreadable folder's temp file is gone")
 	}
 }
@@ -144,7 +145,7 @@ func TestAStartLeavesTempLikeFilesGitCantTell(t *testing.T) {
 	putFile(t, wk, "_assets/.a.png.tmp-5", []byte("half"))
 	putFile(t, wk, ".git/index", []byte("broken"))
 	wk.DropStagedCopies()
-	if !Exists(filepath.Join(wk.Cfg.Data, "_assets/.a.png.tmp-5")) {
+	if !pagefiles.Exists(filepath.Join(wk.Cfg.Data, "_assets/.a.png.tmp-5")) {
 		t.Error("a start took away a file git couldn't say it doesn't track")
 	}
 }

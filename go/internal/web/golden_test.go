@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 	"zonewiki/internal/mdtext"
+	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/render"
 	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/tasksyntax"
@@ -127,7 +128,7 @@ func TestGolden(t *testing.T) {
 		check("plain_task_title", text, mdtext.PlainTaskTitle(text), c["plain_task_title"])
 		check("slug_display_name", text, mdtext.SlugDisplayName(text), c["slug_display_name"])
 		targets := []string{}
-		for s := range wiki.PageLinkTargets(text, slug) {
+		for s := range pagefiles.PageLinkTargets(text, slug) {
 			targets = append(targets, s)
 		}
 		sort.Strings(targets)

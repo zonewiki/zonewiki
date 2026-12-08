@@ -19,6 +19,7 @@ import (
 	"time"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/oplog"
+	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/tasklogic"
 	"zonewiki/internal/tasksyntax"
 )
@@ -252,7 +253,7 @@ func (wk *Wiki) MentionsFor(user Asker) []ShownMention {
 	}
 	var out []ShownMention
 	for slug, m := range wk.WatchesOf(user.Name).Mentions {
-		if !wk.CanSee(user, slug) || !Exists(filepath.Join(wk.Cfg.Data, filepath.FromSlash(slug+".md"))) {
+		if !wk.CanSee(user, slug) || !pagefiles.Exists(filepath.Join(wk.Cfg.Data, filepath.FromSlash(slug+".md"))) {
 			continue
 		}
 		href := mentionHref(slug, user.Name)

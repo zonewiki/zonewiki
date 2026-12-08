@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"zonewiki/internal/pagefiles"
 )
 
 // listedBy: the commit Deleted Pages lists the name slug by ("" for none).
@@ -146,7 +147,7 @@ func TestADeletedVersionTheHistoryGivesNoOneStaysUnread(t *testing.T) {
 	if err == nil || errNone == nil || err.Error() != strings.Replace(errNone.Error(), "0000000", gone[:7], 1) {
 		t.Errorf("carol's restore answers %v, a commit that took nothing %v", err, errNone)
 	}
-	if Exists(p) {
+	if pagefiles.Exists(p) {
 		t.Errorf("carol restored %q", fileText(t, p))
 	}
 }

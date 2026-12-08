@@ -15,6 +15,7 @@ import (
 	"zonewiki/internal/history"
 	"zonewiki/internal/mcp"
 	"zonewiki/internal/oplog"
+	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/wiki"
@@ -95,7 +96,7 @@ func (sv *Server) serveUploadFile(w http.ResponseWriter, r *http.Request, p wiki
 		http.NotFound(w, r)
 		return
 	}
-	mimeType := wiki.MediaType(filename)
+	mimeType := pagefiles.MediaType(filename)
 	inline := inlineTypes[mimeType]
 	disposition := ""
 	if inline {
@@ -138,9 +139,9 @@ func (sv *Server) apiUpload(w http.ResponseWriter, r *http.Request) {
 	}
 	defer f.Close()
 	fileType := header.Header.Get("Content-Type")
-	originalName := wiki.BaseName(header.Filename)
+	originalName := pagefiles.BaseName(header.Filename)
 	if originalName == "" {
-		originalName = "upload" + wiki.UploadExt(fileType)
+		originalName = "upload" + pagefiles.UploadExt(fileType)
 	}
 	page, task, requested, unique := r.FormValue("page"), r.FormValue("task"), strings.TrimSpace(r.FormValue("filename")), r.FormValue("unique") == "1"
 	// With an upload ticket, what is uploaded and where is the ticket's:
@@ -168,9 +169,9 @@ func (sv *Server) apiUpload(w http.ResponseWriter, r *http.Request) {
 	}
 	// unique=1: a random file name (clipboard screenshots).
 	if unique {
-		ext := strings.ToLower(wiki.Suffix(originalName))
+		ext := strings.ToLower(pagefiles.Suffix(originalName))
 		if ext == "" {
-			ext = wiki.UploadExt(fileType)
+			ext = pagefiles.UploadExt(fileType)
 		}
 		raw := make([]byte, 16)
 		_, _ = rand.Read(raw)
@@ -178,15 +179,15 @@ func (sv *Server) apiUpload(w http.ResponseWriter, r *http.Request) {
 		if !sv.saveUpload(w, r, f, owner, filename) {
 			return
 		}
-		writeJSON(w, http.StatusOK, map[string]string{"url": wiki.UploadURL(owner, filename)})
+		writeJSON(w, http.StatusOK, map[string]string{"url": pagefiles.UploadURL(owner, filename)})
 		return
 	}
 	// The client may ask for a name (after the conflict dialog).
 	filename := originalName
 	if requested != "" {
-		filename = wiki.BaseName(requested)
+		filename = pagefiles.BaseName(requested)
 	}
-	if filename = wiki.UploadName(filename); filename == "" {
+	if filename = pagefiles.UploadName(filename); filename == "" {
 		http.Error(w, "Bad Request", http.StatusBadRequest) // "..", ".git" and friends: not an asset name
 		return
 	}
@@ -207,7 +208,7 @@ func (sv *Server) apiUpload(w http.ResponseWriter, r *http.Request) {
 	if !sv.saveUpload(w, r, f, owner, filename) {
 		return
 	}
-	answer := map[string]string{"url": wiki.UploadURL(owner, filename)}
+	answer := map[string]string{"url": pagefiles.UploadURL(owner, filename)}
 	if ticketed {
 		// The assistant links it next: the markdown, as upload_file answers.
 		answer["markdown"] = mcp.UploadMarkdown(owner, filename)

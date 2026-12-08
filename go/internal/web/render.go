@@ -17,6 +17,7 @@ import (
 	"unicode"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/oplog"
+	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/render"
 	"zonewiki/internal/tasksyntax"
 	"zonewiki/internal/wiki"
@@ -94,7 +95,7 @@ func (sv *Server) markdown(src string, env *render.Env, inline bool) string {
 	e := *env
 	e.LoadsFrom = func(host string) bool { return sv.wk.Settings().LoadsFrom(host) }
 	e.Logf = oplog.Logf
-	return render.Markdown(wiki.EncodeUploadLinks(src), &e, inline)
+	return render.Markdown(pagefiles.EncodeUploadLinks(src), &e, inline)
 }
 
 // RenderOpts: what a page view adds to a render. EditSlug gives each ## and

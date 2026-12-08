@@ -21,6 +21,7 @@ import (
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/oplog"
+	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/place"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/tasklogic"
@@ -54,7 +55,7 @@ func (wk *Wiki) newTaskStore() *taskfiles.Store {
 // it changed in its trailers (history.TaskTrailers).
 func (wk *Wiki) commitTasks(user, message string, tasks []string, paths ...string) (string, error) {
 	sha, err := wk.gitCommitSha(user, history.WithTrailers(message, history.TaskTrailers(tasks)), paths...)
-	return sha, NotCommitted(err)
+	return sha, pagefiles.NotCommitted(err)
 }
 
 // catchUpTasks: the task store's CatchUp. Of the task files paths, each
@@ -535,7 +536,7 @@ func (wk *Wiki) UncompleteTask(user Asker, t *Task, active []*Task, protect map[
 // and descriptions rewritten (by rewrite, given the files' owner), every
 // owner's tasks, a removed private space's too (closedPrivateOwners). Writes the files that changed, doesn't commit: returns
 // them for the rename's commit, and what kept any from being read or
-// written (a fileErr each), which doesn't stop the others.
+// written (a pagefiles.FileErr each), which doesn't stop the others.
 func (wk *Wiki) RenamePageRefs(rewrite func(owner Owner, text string) string) ([]string, error) {
 	return wk.pageRefs(rewrite, true)
 }
@@ -560,7 +561,7 @@ func (wk *Wiki) pageRefs(rewrite func(owner Owner, text string) string, write bo
 		p := f.Path
 		tasks, err := taskfiles.ReadStrict(p)
 		if err != nil {
-			errs = append(errs, &fileErr{p, err})
+			errs = append(errs, &pagefiles.FileErr{Path: p, Err: err})
 			continue
 		}
 		dirty := false
@@ -578,7 +579,7 @@ func (wk *Wiki) pageRefs(rewrite func(owner Owner, text string) string, write bo
 			changed = append(changed, p)
 		} else if dirty {
 			if err := wk.TaskFiles.WriteHeld(p, tasks); err != nil {
-				errs = append(errs, &fileErr{p, err})
+				errs = append(errs, &pagefiles.FileErr{Path: p, Err: err})
 				continue
 			}
 			changed = append(changed, p)

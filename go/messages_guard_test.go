@@ -59,11 +59,13 @@ const (
 // space book, which the wiki's refusals repeat), package refusal's (the
 // text of its own ErrNotFound) and package tasksyntax's (a list's name,
 // owners and place, an embed's settings; MsgSpaceMain, which the wiki says
-// too) and package tasklogic's (a task request's fields, its position and
+// too), package tasklogic's (a task request's fields, its position and
 // recurrence, an undo of tasks; MsgQuoted and MsgPosition*, which the wiki
-// says too). Each pattern has a file, or the guard
+// says too) and package pagefiles's (a page's name and title, a moved page
+// not written). Each pattern has a file, or the guard
 // fails: a catalog moved away would leave its texts unheld.
-var catalogFiles = []string{"internal/wiki/messages*.go", "internal/people/messages.go", "internal/refusal/messages.go", "internal/tasksyntax/messages.go", "internal/tasklogic/messages.go"}
+var catalogFiles = []string{"internal/wiki/messages*.go", "internal/people/messages.go", "internal/refusal/messages.go", "internal/tasksyntax/messages.go",
+	"internal/tasklogic/messages.go", "internal/pagefiles/messages.go"}
 
 // refusalPath: the package whose Refuse and RefuseAs say a text of the
 // catalog, which every operation refuses with.
@@ -432,9 +434,12 @@ func (s *source) calls(call *ast.CallExpr, names ...string) bool {
 // go/: package main, the wiki, the tools, the web, place, people, the
 // task syntax (tasksyntax: who manages a list, and what is in My tasks, are
 // asked there), the task logic (tasklogic: who is told what of a task,
-// what is given to others, which an asker's name decides) and history
-// (what a commit's reader is told of it).
-var heldFolders = []string{".", "internal/wiki", "internal/mcp", "internal/web", "internal/place", "internal/people", "internal/tasksyntax", "internal/tasklogic", "internal/history"}
+// what is given to others, which an asker's name decides), history (what a
+// commit's reader is told of it) and the pages' files (pagefiles: a page is
+// written there, WriteText, and its path is checked, ResolvePath,
+// RelInside).
+var heldFolders = []string{".", "internal/wiki", "internal/mcp", "internal/web", "internal/place", "internal/people", "internal/tasksyntax",
+	"internal/tasklogic", "internal/history", "internal/pagefiles"}
 
 // packageFiles: the source's files of the folders held (heldFolders), the
 // code the guards hold, each by its path from go/ (main.go,

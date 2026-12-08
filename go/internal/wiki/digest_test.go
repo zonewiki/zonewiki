@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/people"
 	"zonewiki/internal/tasksyntax"
 )
@@ -218,7 +219,7 @@ func TestNoMorningsMailWithoutAMailServer(t *testing.T) {
 	set(t, &wk.Cfg.Mail, MailConfig{})
 	digestTaskBy(t, wk, "alice", map[string]string{"title": "Call the bank", "due_date": tasksyntax.IsoDay(morning)})
 	wk.sendDigests(morning.Add(30 * time.Minute))
-	if Exists(wk.digestPath()) {
+	if pagefiles.Exists(wk.digestPath()) {
 		t.Error("a morning was noted where no mail can go out")
 	}
 }
@@ -372,8 +373,8 @@ func TestAViewersMorningsMail(t *testing.T) {
 	}
 	wk.Settings().Users["vera"].Disabled = false
 	wk.SetMails(wk.Settings(), "vera", nil)
-	if wk.mails(wk.Settings(), "vera", "digest") || Exists(wk.watchPath("vera")) {
-		t.Errorf("off: %v, file %v", wk.mails(wk.Settings(), "vera", "digest"), Exists(wk.watchPath("vera")))
+	if wk.mails(wk.Settings(), "vera", "digest") || pagefiles.Exists(wk.watchPath("vera")) {
+		t.Errorf("off: %v, file %v", wk.mails(wk.Settings(), "vera", "digest"), pagefiles.Exists(wk.watchPath("vera")))
 	}
 }
 

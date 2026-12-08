@@ -11,20 +11,20 @@ package wiki
 
 import (
 	"errors"
-	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/oplog"
+	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/render"
 )
 
 // mdLinkRewriteRE: a markdown link, the prefix, the href up to any #anchor,
 // ?query or title, and the rest inside the parentheses. Not an image's:
 // RE2 has no lookbehind (?<!!): mdLinks checks for the "!".
-var mdLinkRewriteRE = regexp.MustCompile(`^(\[[^\]]*\]\()(` + notSpace + `+)([^)]*\))`)
+var mdLinkRewriteRE = regexp.MustCompile(`^(\[[^\]]*\]\()(` + pagefiles.NotSpace + `+)([^)]*\))`)
 
 // mdLinkMatch is a markdown link found by mdLinks: its byte range and groups.
 type mdLinkMatch struct {
@@ -85,14 +85,14 @@ func MdLinkMisses(content, slug string, slugs map[string]bool) map[string]string
 		switch {
 		case strings.HasPrefix(href, "/page/"):
 			target = href[len("/page/"):]
-		case hasAnyPrefix(href, "http://", "https://", "//", "/", "#") || strings.Contains(href, ":") || strings.HasSuffix(href, "/"):
+		case pagefiles.HasAnyPrefix(href, "http://", "https://", "//", "/", "#") || strings.Contains(href, ":") || strings.HasSuffix(href, "/"):
 			continue
 		case strings.HasSuffix(href, ".md"):
-			target = resolveMdLink(href, slug)
+			target = pagefiles.ResolveMdLink(href, slug)
 		case strings.Contains(href[strings.LastIndex(href, "/")+1:], "."):
 			continue
 		default:
-			target = resolveBareLink(href, slug)
+			target = pagefiles.ResolveBareLink(href, slug)
 		}
 		if target != "" && strings.HasPrefix(strings.Split(target, "/")[0], "_") {
 			continue // Zonewiki's own folders and views
@@ -110,18 +110,6 @@ func posixDir(p string) string {
 		return strings.TrimRight(p[:i], "/")
 	}
 	return ""
-}
-
-// relPath is posixpath.relpath(target, start) for slugs.
-func relPath(target, start string) string {
-	if start == "" {
-		start = "."
-	}
-	rel, err := filepath.Rel(start, target)
-	if err != nil {
-		return target
-	}
-	return filepath.ToSlash(rel)
 }
 
 // RewritePageLinks points every link to oldSlug in text at newSlug. With a
@@ -168,11 +156,11 @@ func (wk *Wiki) rewriteLinksSeenBy(s *Settings, text, oldSlug, newSlug, source, 
 			}
 			return text[m.start:m.end]
 		}
-		target, isMd := linkTarget(m.href, source)
+		target, isMd := pagefiles.LinkTarget(m.href, source)
 		if target != oldSlug || target == "" {
 			return text[m.start:m.end]
 		}
-		return m.prefix + relHref(newSlug, sourceDir, isMd) + rest
+		return m.prefix + pagefiles.RelHref(newSlug, sourceDir, isMd) + rest
 	})
 	return mdtext.UnmaskCode(text, stash)
 }
@@ -185,8 +173,8 @@ func (wk *Wiki) rewriteLinksSeenBy(s *Settings, text, oldSlug, newSlug, source, 
 // says yes to are rewritten (linksInto), and of those no guide user
 // doesn't write (guideRefused): its link stays. The tasks' links follow
 // by taskReferences.
-func (wk *Wiki) referenceWrites(user Asker, into func(Place) bool, oldSlug, newSlug, section string, over map[string]*string) ([]fileWrite, []error) {
-	var files []fileWrite
+func (wk *Wiki) referenceWrites(user Asker, into func(Place) bool, oldSlug, newSlug, section string, over map[string]*string) ([]pagefiles.FileWrite, []error) {
+	var files []pagefiles.FileWrite
 	var errs []error
 	for _, p := range wk.pagesToRewrite() {
 		given, ok := over[p.Path]
@@ -199,13 +187,13 @@ func (wk *Wiki) referenceWrites(user Asker, into func(Place) bool, oldSlug, newS
 		}
 		if !ok {
 			var err error
-			if content, err = ReadText(p.Path); err != nil {
-				errs = append(errs, &fileErr{p.Path, err})
+			if content, err = pagefiles.ReadText(p.Path); err != nil {
+				errs = append(errs, &pagefiles.FileErr{Path: p.Path, Err: err})
 				continue
 			}
 		}
 		if n := wk.RewritePageLinks(content, oldSlug, newSlug, p.Slug, section); n != content {
-			files = append(files, fileWrite{path: p.Path, text: &n, mayFail: true})
+			files = append(files, pagefiles.FileWrite{Path: p.Path, Text: &n, MayFail: true})
 		}
 	}
 	return files, errs
@@ -415,16 +403,16 @@ func moreLinksLeft(linkErr, more error) error {
 // linksLeft: the move itself is done and committed, the links that were
 // re-pointed with it or in Zonewiki's commits, the others still point at
 // the old name. Each failure is logged; user is told only of those on a
-// file of a place they see (fileErr), as of Zonewiki's commits that
+// file of a place they see (pagefiles.FileErr), as of Zonewiki's commits that
 // fail (commitRepointed): of one where they don't, their being told would
 // say that a page or a task there linked.
 func (wk *Wiki) linkErrors(user Asker, errs []error) error {
 	var told []error
 	for _, err := range leafErrors(errs) {
 		oplog.Logf("re-pointing links: %v", err)
-		var f *fileErr
+		var f *pagefiles.FileErr
 		if errors.As(err, &f) {
-			if rel, ok := wk.WikiRel(f.path); ok {
+			if rel, ok := wk.WikiRel(f.Path); ok {
 				if p, _ := wk.placeOfFile(rel); !wk.Sees(p, user) {
 					continue
 				}
@@ -450,19 +438,6 @@ func leafErrors(errs []error) []error {
 	}
 	return out
 }
-
-// fileErr: what kept the links on one file (path: absolute), a page or a
-// task file, from being re-pointed or written: its place says whom
-// linkErrors tells. As an error it says err.
-type fileErr struct {
-	path string
-	err  error
-}
-
-func (e *fileErr) Error() string { return e.err.Error() }
-
-// Unwrap: err, for errors.Is and errors.As.
-func (e *fileErr) Unwrap() error { return e.err }
 
 // linksLeft: a move is done, but not every link to it could be re-pointed
 // (a page or a task file that can't be read or written, in a place its
@@ -549,7 +524,7 @@ func (wk *Wiki) rebaseLinks(s *Settings, text, source, newSource string, moves m
 			}
 			return text[m.start:m.end]
 		}
-		target, isMd := linkTarget(m.href, source)
+		target, isMd := pagefiles.LinkTarget(m.href, source)
 		if target == "" {
 			return text[m.start:m.end]
 		}
@@ -570,7 +545,7 @@ func (wk *Wiki) rebaseLinks(s *Settings, text, source, newSource string, moves m
 			// for who sees it, as a wikilink does.
 			return text[m.start:m.end]
 		}
-		return m.prefix + relHref(newTarget, sourceDir, isMd) + m.rest
+		return m.prefix + pagefiles.RelHref(newTarget, sourceDir, isMd) + m.rest
 	})
 	return mdtext.UnmaskCode(text, stash)
 }

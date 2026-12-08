@@ -8,6 +8,7 @@ package wiki
 import (
 	"math"
 	"os"
+	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/semantic"
 	"zonewiki/internal/tasksyntax"
 )
@@ -16,7 +17,7 @@ import (
 // asked when the index needs it, so a page saved, a task changed or a
 // reload of the settings is seen.
 func (wk *Wiki) SemanticSource() semantic.Source {
-	return semantic.Source{Files: wk.semanticFiles, ReadText: ReadText, Text: wk.SemanticText,
+	return semantic.Source{Files: wk.semanticFiles, ReadText: pagefiles.ReadText, Text: wk.SemanticText,
 		TaskRefs: tasksyntax.TaskRefRE.MatchString, Tasks: wk.semanticTasks, MinScore: wk.semanticMinScore}
 }
 
