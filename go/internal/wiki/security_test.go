@@ -8,7 +8,6 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
-	"zonewiki/internal/people"
 	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
@@ -164,17 +163,6 @@ func TestGuessesInADay(t *testing.T) {
 	t.Logf("guesses in a day: %d for one account, %d over many", one, many)
 	if one != 33 || many != 49 {
 		t.Fatalf("one account %d (want 33), many names %d (want 49): update docs/spec/security.md, Throttling", one, many)
-	}
-}
-
-func TestHostName(t *testing.T) {
-	t.Parallel()
-	for in, want := range map[string]string{
-		"Wiki.Example.org:443": "wiki.example.org", "[::1]:5000": "[::1]", "leaf.home.arpa": "leaf.home.arpa",
-	} {
-		if got := people.HostName(in); got != want {
-			t.Errorf("%s: %s", in, got)
-		}
 	}
 }
 

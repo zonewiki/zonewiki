@@ -115,7 +115,7 @@ It shows from the next request, as every key does (Reloading, below).
 The line is ink on paper turned round (`.wiki-notice`), fixed at the top; what else is fixed there (the badges, the editor) moves down by its height (`--notice-h`), so it covers nothing.
 On a narrow screen a long one is cut short with "…", the whole of it in its title; it isn't printed.
 It is in the layout (`pageShell.Notice`, `layout.html`), so every view has it and none can leave it out.
-Tests: `tests/test_notice.py`, `tests/e2e/test_notice.py`, `TestTheNotice` in `go/internal/wiki/configfile_test.go`.
+Tests: `tests/test_notice.py`, `tests/e2e/test_notice.py`, `TestTheNotice` in `go/internal/people/configfile_test.go`.
 
 ### The imprint and privacy links
 
@@ -137,7 +137,7 @@ Zonewiki writes neither text: the pages are their operator's to write.
 
 They are the host's settings, as `hosts` is: an import leaves them in the archive (`HostKeys`), since the host a wiki moves to answers for it now.
 The links are in the layout (`pageShell.Imprint`, `Privacy`, `layout.html`; `.wiki-legal`), set where nobody is signed in (`page()`), and aren't printed.
-Tests: `tests/test_legal.py`, `tests/e2e/test_legal.py`, `TestTheLegalLinks` in `go/internal/wiki/configfile_test.go`.
+Tests: `tests/test_legal.py`, `tests/e2e/test_legal.py`, `TestTheLegalLinks` in `go/internal/people/configfile_test.go`.
 
 ### A user's keys
 

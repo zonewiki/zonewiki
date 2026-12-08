@@ -1,0 +1,287 @@
+package people
+
+import (
+	"slices"
+	"strings"
+	"testing"
+	"zonewiki/internal/settingsfile"
+)
+
+func TestLoadSettingsFromFile(t *testing.T) {
+	t.Parallel()
+	hash := HashPassword("pw")
+	tok := HashToken("tok")
+	load := func(text string) (*Settings, error) {
+		t.Helper()
+		f, err := ParseConfig(text)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return LoadSettings(f)
+	}
+	s, err := load("locale = de-AT\ndate-format = ISO\nhosts = Wiki.Example.org:443, nas.local\nbase-url = http://x/\n" +
+		"noshare = #People, personal/\nquery-log = yes\ngit-remote = r\nsemantic-min-score = 0.3\n[user alice]\n" +
+		"password = " + hash + "\nmcp-token = " + tok + "\n[user bob]\npassword = " + hash + "\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.Locale != "de-AT" || s.DateFormat != "iso" || !s.Hosts["wiki.example.org"] || !s.Hosts["nas.local"] ||
+		s.BaseURL != "http://x" || !s.NoshareTags["people"] || s.NoshareFolder[0] != "personal/" || !s.QueryLog ||
+		s.GitRemote != "r" || *s.SemanticMinScore != 0.3 || len(s.Users) != 2 || s.Users["alice"].MCPToken != tok ||
+		!s.AuthOn() {
+		t.Errorf("%+v", s)
+	}
+	// Not set: the defaults.
+	if s, err := load(""); err != nil || !s.NoshareTags["noshare"] || s.AuthOn() || s.SemanticMinScore != nil ||
+		s.Users != nil {
+		t.Errorf("defaults: %v %+v", err, s)
+	}
+	// noshare empty: nothing hidden.
+	if s, err := load("noshare =\n"); err != nil || len(s.NoshareTags)+len(s.NoshareFolder) != 0 {
+		t.Errorf("empty noshare: %v %+v", err, s)
+	}
+	// The password is a hash, checked at sign-in (checkLogin).
+	if s, err := load("password = " + hash + "\n"); err != nil || s.PasswordHash != hash || !s.AuthOn() {
+		t.Errorf("password: %v %+v", err, s)
+	}
+	for text, want := range map[string]string{
+		"password = " + hash + "\n[user a]\npassword = " + hash: "line 1: password is the wiki's, but there are users",
+		"mcp-token = " + tok + "\n[user a]\npassword = " + hash: "line 1: mcp-token is the wiki's, but there are users",
+		"mcp-token = tok": ".zone/config line 1: mcp-token = … isn't a token's hash",
+		"[user a]\npassword = " + hash + "\nmcp-token = tok": "line 3: a's mcp-token isn't a token's hash",
+		"mcp-token = sha256:" + strings.Repeat("A", 64):      "isn't a token's hash",
+		"password = pw":                 ".zone/config line 1: password = … isn't a password hash",
+		"locale = de_AT":                ".zone/config line 1: locale = de_AT isn't a locale",
+		"\ndate-format = us":            ".zone/config line 2: date-format = us isn't known",
+		"query-log = sometimes":         ".zone/config line 1: query-log = sometimes isn't yes or no",
+		"semantic-min-score = lots":     "line 1: semantic-min-score = lots isn't a similarity",
+		"no-login = sometimes":          ".zone/config line 1: no-login = sometimes isn't yes or no",
+		"mcp-oauth = off":               ".zone/config line 1: mcp-oauth = off isn't yes or no",
+		"timezone = Mars/Olympus":       ".zone/config line 1: timezone = Mars/Olympus isn't a timezone. Use a name like Europe/Vienna",
+		"external-content = X.org/Path": ".zone/config line 1: external-content = x.org/path isn't a host pages may load from",
+		// Of several wrong keys, the one read first is told, wherever it is in the file.
+		"locale = de_AT\npassword = pw": ".zone/config line 2: password = … isn't a password hash",
+		"[user a]\nmcp-token = " + tok:  "line 1: [user a] has no password",
+		"[user a]\npassword = x":        "line 2: a's password isn't a password hash",
+		"[user a]\npassword = " + hash + "\nmcp-token = " + tok + "\n[user b]\npassword = " + hash + "\nmcp-token = " + tok: "line 6: b's mcp-token is a's too",
+		// The token that only reads: a hash, the wiki's only without users, and no other token's value.
+		"mcp-read-token = " + tok + "\n[user a]\npassword = " + hash: "line 1: mcp-read-token is the wiki's, but there are users",
+		"mcp-read-token = tok":                                                                                                   "line 1: mcp-read-token = … isn't a token's hash",
+		"mcp-token = " + tok + "\nmcp-read-token = " + tok:                                                                       "line 2: mcp-read-token = … is the mcp-token too",
+		"[user a]\npassword = " + hash + "\nmcp-read-token = tok":                                                                "line 3: a's mcp-read-token isn't a token's hash",
+		"[user a]\npassword = " + hash + "\nmcp-token = " + tok + "\nmcp-read-token = " + tok:                                    "line 4: a's mcp-read-token is a token of a's too",
+		"[user a]\npassword = " + hash + "\nmcp-read-token = " + tok + "\n[user b]\npassword = " + hash + "\nmcp-token = " + tok: "line 6: b's mcp-token is a's too",
+	} {
+		if _, err := load(text); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%q: %v, want %q", text, err, want)
+		}
+	}
+	if _, err := load("password = pw"); err == nil || strings.Contains(err.Error(), "= pw") {
+		t.Error("the error shows the password")
+	}
+}
+
+// TestEveryKeyHasAParser: each key outside a section (ConfigKeys) has one
+// parser in SettingParsers, and each parser is of such a key: a key added to
+// the file without its reading, or read twice, fails here.
+func TestEveryKeyHasAParser(t *testing.T) {
+	t.Parallel()
+	parsers := map[string]int{}
+	for _, p := range SettingParsers {
+		parsers[p.Key]++
+		if !KnownKey(p.Key) {
+			t.Errorf("%s has a parser but isn't in ConfigKeys", p.Key)
+		}
+	}
+	for _, key := range ConfigKeys {
+		if parsers[key] != 1 {
+			t.Errorf("%s has %d parsers, want 1", key, parsers[key])
+		}
+	}
+}
+
+// notice: a line every page shows; one line, trimmed, at most NoticeMax
+// characters (not bytes), and a change of it named so.
+func TestTheNotice(t *testing.T) {
+	t.Parallel()
+	s, err := LoadSettings(mustParseConfig(t, "notice =   Put back at every full hour  \n"))
+	if err != nil || s.Notice != "Put back at every full hour" {
+		t.Fatalf("%q, %v", s.Notice, err)
+	}
+	none, _ := LoadSettings(mustParseConfig(t, ""))
+	if none.Notice != "" {
+		t.Errorf("none: %q", none.Notice)
+	}
+	if got := SettingsChange(none, s); got != "Change settings: notice" {
+		t.Errorf("change: %q", got)
+	}
+	long := strings.Repeat("ä", NoticeMax)
+	if s, err := LoadSettings(mustParseConfig(t, "notice = "+long+"\n")); err != nil || s.Notice != long {
+		t.Errorf("%d characters, more bytes: %v", NoticeMax, err)
+	}
+	_, err = LoadSettings(mustParseConfig(t, "\nnotice = "+long+"x\n"))
+	if err == nil || !strings.Contains(err.Error(), "line 2: notice = … is 201 characters: a notice is one line of at most 200") {
+		t.Errorf("too long: %v", err)
+	}
+}
+
+// imprint, privacy: an http(s) address or a path in the wiki, trimmed;
+// anything else is an error that names the line, and a change is named.
+func TestTheLegalLinks(t *testing.T) {
+	t.Parallel()
+	s, err := LoadSettings(mustParseConfig(t, "imprint =  https://example.org/imprint.html \nprivacy = /page/privacy\n"))
+	if err != nil || s.Imprint != "https://example.org/imprint.html" || s.Privacy != "/page/privacy" {
+		t.Fatalf("%q, %q, %v", s.Imprint, s.Privacy, err)
+	}
+	none, _ := LoadSettings(mustParseConfig(t, ""))
+	if none.Imprint != "" || none.Privacy != "" {
+		t.Errorf("none: %q, %q", none.Imprint, none.Privacy)
+	}
+	if got := SettingsChange(none, s); got != "Change settings: imprint, privacy" {
+		t.Errorf("change: %q", got)
+	}
+	for _, bad := range []string{"javascript:alert(1)", "//example.org/imprint", "example.org/imprint",
+		"mailto:a@example.org", "https://", "https://user:pw@example.org/", "https://example.org/a b",
+		"/page/a\\b", "https://example.org/" + strings.Repeat("a", 500)} {
+		for _, key := range []string{"imprint", "privacy"} {
+			_, err := LoadSettings(mustParseConfig(t, "\n"+key+" = "+bad+"\n"))
+			if err == nil || !strings.Contains(err.Error(), "line 2: "+key+" = ") || !strings.Contains(err.Error(), "isn't a link") {
+				t.Errorf("%s = %s: %v", key, bad, err)
+			}
+		}
+	}
+	for _, key := range []string{"imprint", "privacy"} {
+		if !slices.Contains(HostKeys, key) {
+			t.Errorf("%s is the host's: an import leaves it out", key)
+		}
+	}
+}
+
+func TestTokenHashes(t *testing.T) {
+	t.Parallel()
+	kept := HashToken("secret")
+	if !IsTokenHash(kept) || IsTokenHash("secret") || IsTokenHash("sha256:abc") {
+		t.Error("IsTokenHash")
+	}
+	if !TokenMatches("secret", kept) || TokenMatches("Secret", kept) || TokenMatches(kept, kept) ||
+		!TokenMatches("plain", "plain") || TokenMatches("", "") || TokenMatches("x", "") {
+		t.Error("TokenMatches")
+	}
+}
+
+func TestSettingsChange(t *testing.T) {
+	t.Parallel()
+	u := func(name, pw, tok string) *User { return &User{Name: name, PasswordHash: pw, MCPToken: tok} }
+	old := &Settings{Locale: "de", Users: map[string]*User{"alice": u("alice", "a", ""), "bob": u("bob", "b", "t")}}
+	now := &Settings{Locale: "en", Hosts: map[string]bool{"x": true},
+		Users: map[string]*User{"alice": u("alice", "a2", ""), "bob": u("bob", "b", "t2"), "carol": u("carol", "c", "")}}
+	want := "Change settings: alice's password, bob's MCP token, add user carol, hosts, locale"
+	if got := SettingsChange(old, now); got != want {
+		t.Errorf("%q", got)
+	}
+	if got := SettingsChange(now, &Settings{Locale: "en", Hosts: map[string]bool{"x": true}}); got !=
+		"Change settings: remove user alice, remove user bob, remove user carol" {
+		t.Errorf("%q", got)
+	}
+	if got := SettingsChange(old, old); got != "Change settings" {
+		t.Errorf("%q", got)
+	}
+}
+
+// listed-spaces is on unless set to no; a value that is neither is the
+// file's error, and leaves it off.
+func TestListedSpacesSetting(t *testing.T) {
+	t.Parallel()
+	for text, want := range map[string]bool{"": true, "listed-spaces = yes\n": true, "listed-spaces = no\n": false,
+		"listed-spaces = 0\n": false, "listed-spaces =\n": true} {
+		f, err := ParseConfig(text)
+		if err != nil {
+			t.Fatal(err)
+		}
+		s, err := LoadSettings(f)
+		if err != nil || s.ListedSpaces != want {
+			t.Errorf("%q: %v, %v", text, s.ListedSpaces, err)
+		}
+	}
+	f, _ := ParseConfig("listed-spaces = sometimes\n")
+	if _, err := LoadSettings(f); err == nil || !strings.Contains(err.Error(), "listed-spaces = sometimes isn't yes or no") {
+		t.Errorf("sometimes: %v", err)
+	}
+	if (&Settings{}).ListedSpaces {
+		t.Error("settings not read list spaces")
+	}
+}
+
+func TestOAuthLogSetting(t *testing.T) {
+	t.Parallel()
+	for text, want := range map[string]bool{"": false, "oauth-log = yes\n": true, "oauth-log = no\n": false, "oauth-log = 1\n": true} {
+		f, err := ParseConfig(text)
+		if err != nil {
+			t.Fatal(err)
+		}
+		s, err := LoadSettings(f)
+		if err != nil || s.OAuthLog != want {
+			t.Errorf("%q: %v, %v", text, s.OAuthLog, err)
+		}
+	}
+	f, _ := ParseConfig("oauth-log = sometimes\n")
+	if _, err := LoadSettings(f); err == nil || !strings.Contains(err.Error(), "line 1: oauth-log = sometimes isn't yes or no") {
+		t.Errorf("sometimes: %v", err)
+	}
+	on, _ := ParseConfig("oauth-log = yes\n")
+	off, _ := ParseConfig("")
+	a, _ := LoadSettings(off)
+	b, _ := LoadSettings(on)
+	if got := SettingsChange(a, b); got != "Change settings: oauth-log" {
+		t.Errorf("change: %q", got)
+	}
+	if !slices.Contains(HostKeys, "oauth-log") {
+		t.Error("oauth-log is the host's: an import leaves it out")
+	}
+}
+
+func TestSizeSettings(t *testing.T) {
+	t.Parallel()
+	load := func(text string) (*Settings, error) {
+		t.Helper()
+		f, err := ParseConfig(text)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return LoadSettings(f)
+	}
+	s, err := load("upload-max = 25MB\nstorage-max = 5GB\n")
+	if err != nil || s.UploadMax != 25<<20 || s.UploadLimit() != 25<<20 || s.StorageMax != 5<<30 {
+		t.Fatalf("%v %+v", err, s)
+	}
+	// Not set, or empty: 100 MB uploads, no limit on the wiki.
+	for _, text := range []string{"", "upload-max =\nstorage-max =\n"} {
+		if s, err := load(text); err != nil || s.UploadLimit() != 100<<20 || s.StorageMax != 0 {
+			t.Errorf("%q: %v %+v", text, err, s)
+		}
+	}
+	for text, want := range map[string]string{
+		"upload-max = big":    ".zone/config line 1: upload-max = big isn't a size",
+		"\nstorage-max = 5PB": ".zone/config line 2: storage-max = 5PB isn't a size. Use bytes, or KB, MB, GB, TB",
+		"storage-max = 0":     "storage-max = 0 isn't a size",
+	} {
+		if _, err := load(text); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%q: %v, want %q", text, err, want)
+		}
+	}
+	defaults, _ := load("")
+	if got := SettingsChange(defaults, s); got != "Change settings: upload-max, storage-max" {
+		t.Errorf("%q", got)
+	}
+}
+
+// mustParseConfig: the settings file of this text, parsed; the test fails
+// if it isn't one.
+func mustParseConfig(t *testing.T, text string) *settingsfile.File {
+	t.Helper()
+	f, err := ParseConfig(text)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return f
+}

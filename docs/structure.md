@@ -153,7 +153,8 @@ go/layers_guard_test.go says, and only the web serves HTTP.
     users, groups and spaces; reads no file, knows no asker),
     internal/people (the settings, users, groups, the spaces' files and
     member lists, who is in what; knows no wiki; its texts are its
-    messages.go; only the wiki asks who is in what), internal/refusal (an
+    messages.go; only the wiki asks who is in what; its tests need no
+    wiki, and a test of people that needs one is the wiki's), internal/refusal (an
     operation's refusal: its kind and its text of the catalog, Refuse,
     RefuseAs, RefuseSaid, RefusalOf, ErrNotFound; its own text is its
     messages.go; imports internal/said alone).
