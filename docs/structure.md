@@ -163,7 +163,8 @@ go/layers_guard_test.go says, and only the web serves HTTP.
     tasks' syntax in page text: embeds and their settings, references,
     tags; a list's name, address and place in words; asks no wiki; its
     texts are its messages.go), internal/tasklogic (the same for the
-    pure task logic).
+    pure task logic), internal/history (log entries, commit marks; asks
+    no wiki).
 
 ## public/: the browser code
 
