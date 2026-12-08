@@ -111,19 +111,29 @@ func (wk *Wiki) NeedsEmail(s *Settings, u *User) bool {
 
 // WarnRequireEmailIdle logs, where the settings s set require-email, that
 // it does nothing: in a wiki without users, which has no one to ask, or
-// where the deployment sends no mail (NeedsEmail). Once at the start
-// (before nil), and at a reload whose settings before had it off, not
-// again at each write of the server's (they reload).
+// where the deployment sends no mail (NeedsEmail). At the start (before
+// nil), and at a reload only when why it does nothing changed against the
+// settings before, not again at each write of the server's (they reload).
 func (wk *Wiki) WarnRequireEmailIdle(before, s *Settings) {
-	switch {
-	case !s.RequireEmail, before != nil && before.RequireEmail:
-	case s.Users == nil:
-		oplog.Logf("require-email = yes does nothing yet: it asks a wiki's users for a mail address, and this one has none " +
-			"(zonewiki user add NAME)")
-	case wk.Cfg == nil || !wk.Cfg.Mail.On():
-		oplog.Logf("require-email = yes does nothing without mail, for the link that confirms an address: no one is asked for one. " +
-			"Set ZONE_SMTP_HOST and ZONE_MAIL_FROM, or ZONE_MAIL_SPOOL (see .env.example), or take require-email out")
+	if why := wk.requireEmailIdle(s); why != "" && (before == nil || wk.requireEmailIdle(before) != why) {
+		oplog.Logf("%s", why)
 	}
+}
+
+// requireEmailIdle: why require-email does nothing with the settings s, ""
+// where it is off or does something (WarnRequireEmailIdle).
+func (wk *Wiki) requireEmailIdle(s *Settings) string {
+	switch {
+	case !s.RequireEmail:
+		return ""
+	case s.Users == nil:
+		return "require-email = yes does nothing yet: it asks a wiki's users for a mail address, and this one has none " +
+			"(zonewiki user add NAME)"
+	case wk.Cfg == nil || !wk.Cfg.Mail.On():
+		return "require-email = yes does nothing without mail, for the link that confirms an address: no one is asked for one. " +
+			"Set ZONE_SMTP_HOST and ZONE_MAIL_FROM, or ZONE_MAIL_SPOOL (see .env.example), or take require-email out"
+	}
+	return ""
 }
 
 // LoadWiki: the settings fixed for the process (Config), the wiki first.

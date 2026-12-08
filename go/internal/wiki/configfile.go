@@ -183,7 +183,8 @@ func (wk *Wiki) betweenRequests(s *Settings) {
 }
 
 // tookSettings: what a change in effect does besides (the remote, the
-// noshare cache), and its line in the log; for a change of the spaces'
+// noshare cache), and its lines in the log (require-email's where why it
+// does nothing changed: WarnRequireEmailIdle); for a change of the spaces'
 // files alone (the settings file read as before) that line alone.
 func (wk *Wiki) tookSettings(old, s *Settings) {
 	if old != nil && old.Spaces() != s.Spaces() {
@@ -193,6 +194,7 @@ func (wk *Wiki) tookSettings(old, s *Settings) {
 		return // the spaces' files alone
 	}
 	oplog.Logf("reloaded %s", people.ConfigName())
+	wk.WarnRequireEmailIdle(old, s)
 	wk.applySettings(old, s)
 	// Who has an address, and the wiki's timezone, say when the morning's
 	// mail is due: its loop looks again now, and says so in .zone/wake.
@@ -265,7 +267,6 @@ func (wk *Wiki) takeSettings() (s *Settings, f *settingsfile.File, err error) {
 	wk.settingsErr.Store(nil)
 	people.WarnReadable(path)
 	logNonASCIIEmails(s)
-	wk.WarnRequireEmailIdle(wk.LatestSettings(), s)
 	return s, f, nil
 }
 
