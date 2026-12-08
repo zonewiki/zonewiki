@@ -23,7 +23,7 @@ import (
 // wikiLayers: the layers of go/internal/wiki, bottom first.
 //
 //   - base: the wiki itself (Wiki, its settings, clock, storage, git), the
-//     the catalog of refusals, mail, the files Zonewiki keeps.
+//     catalog of refusals, mail, the files Zonewiki keeps.
 //   - access: places, who is in one, who may see and change what, users
 //     and groups.
 //   - tasks: tasks and lists.

@@ -217,7 +217,7 @@ When a guard fails, read its message and do what it asks; its detail is in Guard
   In the browser's code HTML is not put together as text in new places (`innerHTML = …`), and the code passes ESLint.
   Guards: `TestTheProcessKeepsNoNewState`, `TestNoFunctionGetsLonger`, `TestNoFunctionGetsMoreComplex` (`go/structure_guard_test.go`), `tests/test_js_guards.py`.
 - **The Go code is packages whose imports point down** (leaves, `internal/render`, `internal/semantic`, `internal/wiki`, `internal/mcp`, `internal/web`, package main): a new file goes in the package of what it holds; the renderer and the index know no wiki, the tools never import the web, only the web serves HTTP, and package main keeps the flags, the start and the commands.
-  Guards: the six of `go/layers_guard_test.go`; before adding an import between packages, read The packages' layers in `docs/spec/testing.md`.
+  Guards: the nine of `go/layers_guard_test.go`; before adding an import between packages, read The packages' layers in `docs/spec/testing.md`.
 - **Every exported name has a doc comment** in the colon form (`// Name: …`): what it is or gives and why or when, not the signature again; each package's `doc.go` says what it is, what it must not know and where to start reading.
   Guard: `TestExportedNamesSayWhatTheyAre` (`go/docs_guard_test.go`).
 - **What an operation refuses with is a catalog** (`go/internal/wiki/messages.go`, `go/internal/refusal/refusal.go`): a refusal is `refusal.Refuse`, `refusal.RefuseAs` or `refusal.RefuseSaid` with a key, a question asked first `&AskError{…}`, and the text a `message` constant in its area's `go/internal/wiki/messages_*.go`; no sentence is put together in an operation, and one text is one key.
