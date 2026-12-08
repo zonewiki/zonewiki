@@ -258,23 +258,51 @@ func TestRenamingAGeneralAwayDropsTheOwnersItsEntryKept(t *testing.T) {
 	}
 }
 
-// A general moves to another place, and a private one is made shared, as
-// any list: refused only where a list of the place it goes to has a name
-// that looks the same.
-func TestAGeneralMovesAndIsSharedAsAnyList(t *testing.T) {
+// A general moves to another place, and a private one is made shared,
+// only into a place whose owner moves or shares it: alice, who owns
+// garden and orchard and writes in the main space (dana's), moves
+// garden's general to orchard, not to the main space; bob makes his own
+// list general and may not share it with garden, where he writes. Where
+// a list of that place has a name that looks the same, that is said
+// first.
+func TestAGeneralMovesAndIsSharedOnlyByItsPlacesOwners(t *testing.T) {
 	t.Parallel()
 	wk := opsWiki(t)
-	alice := AsUser("alice")
+	alice, bob := AsUser("alice"), AsUser("bob")
+	writeSpace(t, wk, "orchard", "title = The orchard\nmembers = alice:owns, bob:writes\n")
 	makeGeneral(t, wk, taskmodel.SpaceOwner("garden"))
-	checked := wk.CheckListPlace(alice, "garden/general", "")
-	if !errors.As(checked, new(*AskError)) {
-		t.Errorf("the dialog's check of garden's general to the main space: %v", checked)
+	move := func(to string) error {
+		return ordinaryGeneralYes(t, func(yes string) error {
+			_, err := wk.SetListPlaceOp(alice, "garden/general", to, yes, "")
+			return err
+		})
+	}
+	if err := wk.CheckListPlace(alice, "garden/general", ""); !generalNameRefusal(err, GeneralListName, taskmodel.SharedOwner) {
+		t.Errorf("the dialog's check of garden's general to the main space: %v", err)
+	}
+	if err := move(""); !generalNameRefusal(err, GeneralListName, taskmodel.SharedOwner) {
+		t.Errorf("garden's general to the main space, not alice's: %v", err)
+	}
+	makeGeneral(t, wk, taskmodel.SharedOwner)
+	if err := move(""); err == nil || err.Error() != msgListPlaceTaken.With(GeneralListName, placeWords(taskmodel.SharedOwner)).String() {
+		t.Errorf("garden's general to the main space, which has one: %v", err)
+	}
+	if err := move("orchard"); err != nil {
+		t.Fatalf("garden's general to orchard, alice's: %v", err)
+	}
+	mustList(t, wk, "bob", "mine", true)
+	if _, err := wk.RenameListOp(bob, "private/mine", GeneralListName, ""); err != nil {
+		t.Fatalf("bob's own list renamed general: %v", err)
+	}
+	garden := taskmodel.SpaceOwner("garden")
+	if err := wk.CheckShareList(bob, "private/general", "garden"); !generalNameRefusal(err, GeneralListName, garden) {
+		t.Errorf("the dialog's check of bob's general shared with garden: %v", err)
 	}
 	if err := ordinaryGeneralYes(t, func(yes string) error {
-		_, err := wk.SetListPlaceOp(alice, "garden/general", "", yes, "")
+		_, err := wk.ShareListOp(bob, "private/general", "garden", yes, "")
 		return err
-	}); err != nil {
-		t.Fatalf("garden's general to the main space: %v", err)
+	}); !generalNameRefusal(err, GeneralListName, garden) {
+		t.Errorf("bob's general shared with garden: %v", err)
 	}
 	mustList(t, wk, "alice", "mine", true)
 	if _, err := wk.RenameListOp(alice, "private/mine", generalLookalike, ""); err != nil {
@@ -289,8 +317,11 @@ func TestAGeneralMovesAndIsSharedAsAnyList(t *testing.T) {
 	}); err != nil {
 		t.Errorf("her General made shared with garden, which has none now: %v", err)
 	}
-	if wk.TaskFiles.ReadLists(taskmodel.SharedOwner).Find(GeneralListName) == nil || wk.TaskFiles.ReadLists(taskmodel.SpaceOwner("garden")).Find(generalLookalike) == nil {
+	if wk.TaskFiles.ReadLists(taskmodel.SpaceOwner("orchard")).Find(GeneralListName) == nil || wk.TaskFiles.ReadLists(garden).Find(generalLookalike) == nil {
 		t.Error("the lists aren't where they went")
+	}
+	if wk.TaskFiles.ReadLists(taskmodel.UserOwner("bob")).Find(GeneralListName) == nil {
+		t.Error("bob's general isn't his own still")
 	}
 }
 
@@ -385,29 +416,42 @@ func TestALookalikeGeneralIsItsSpacesOwners(t *testing.T) {
 	}
 }
 
-// A member who renames his list to a name that looks like general hands
-// it to the space's owners for good: it isn't his to manage under that
-// name, nor under the next one an owner gives it.
+// A member may not rename his list in a space to general, or to a name
+// that looks like it; the space's owner may, and away again, and the list
+// is no one's own then: bob, who made it, manages it under neither name.
+// A list already called so isn't his to rename at all.
 func TestAListRenamedToGeneralAndAwayStaysItsSpacesOwners(t *testing.T) {
 	t.Parallel()
 	wk := opsWiki(t)
 	alice, bob := AsUser("alice"), AsUser("bob")
+	garden := taskmodel.SpaceOwner("garden")
 	if _, err := wk.CreateListOp(bob, "tools", false, false, "garden", ""); err != nil {
 		t.Fatal(err)
 	}
 	if l := wk.TaskLists(bob)["garden/tools"]; !wk.CanManageList(bob, l) {
 		t.Fatalf("bob's own list isn't his to manage: %+v", l)
 	}
-	for _, c := range []struct {
-		who      Asker
-		from, to string
-	}{{bob, "tools", GeneralListName}, {alice, GeneralListName, "chores"}} {
-		if _, err := wk.RenameListOp(c.who, "garden/"+c.from, c.to, ""); err != nil {
+	for _, name := range []string{GeneralListName, generalLookalike} {
+		if _, err := wk.RenameListOp(bob, "garden/tools", name, ""); !generalNameRefusal(err, name, garden) {
+			t.Errorf("bob renamed his list %s: %v", name, err)
+		}
+		if err := wk.CheckListRename(bob, "garden/tools", name); !generalNameRefusal(err, name, garden) {
+			t.Errorf("Rename…'s check of bob's list to %s: %v", name, err)
+		}
+	}
+	for _, c := range []struct{ from, to string }{{"tools", GeneralListName}, {GeneralListName, "chores"}} {
+		if _, err := wk.RenameListOp(alice, "garden/"+c.from, c.to, ""); err != nil {
 			t.Fatal(err)
 		}
 		l, ok := wk.TaskLists(bob)["garden/"+c.to]
 		if !ok || len(l.Owners) != 0 || wk.CanManageList(bob, l) {
 			t.Errorf("%s: there %v, owners %v, bob's to manage %v", c.to, ok, l.Owners, wk.CanManageList(bob, l))
+		}
+	}
+	makeGeneral(t, wk, garden)
+	for _, name := range []string{generalLookalike, "mine"} {
+		if _, err := wk.RenameListOp(bob, "garden/general", name, ""); !refusedWith(err, RefusedReadOnly) {
+			t.Errorf("bob renamed garden's general to %s: %v", name, err)
 		}
 	}
 }

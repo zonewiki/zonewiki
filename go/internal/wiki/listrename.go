@@ -104,7 +104,8 @@ func (wk *Wiki) CheckListRename(user Asker, ref, newName string) error {
 
 // ListRenameAsked: the list user names ref, one they may manage, and
 // newName made a list's name, as what user asks to rename: refused when
-// it is the list's name already, or one of another list of its space.
+// it is the list's name already, general where user doesn't own its place
+// (generalNameRefused), or one of another list of its space.
 // Asked under the task files' lock, which the caller holds.
 func (wk *Wiki) ListRenameAsked(user Asker, ref, newName string) (ListInfo, string, error) {
 	lists := wk.TaskLists(user)
@@ -118,6 +119,9 @@ func (wk *Wiki) ListRenameAsked(user Asker, ref, newName string) (ListInfo, stri
 	}
 	if name == l.Name {
 		return ListInfo{}, "", RefuseAs(RefusedUnchanged, msgListRenameUnchanged, name)
+	}
+	if err := wk.generalNameRefused(user, name, l.Owner); err != nil {
+		return ListInfo{}, "", err
 	}
 	if nameTaken(name, l.Owner, lists, l.Ref) {
 		return ListInfo{}, "", RefuseAs(RefusedExists, msgListRenameExists, name, l.Name)

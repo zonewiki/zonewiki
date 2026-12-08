@@ -1449,8 +1449,9 @@ func (wk *Wiki) ApplyListDelete(user Asker, plan *listDeletePlan, suffix string)
 // listShareAsked: the private list user names ref, the group (cleanGroup)
 // and the place it is to be shared with, as ShareListOp asks, under the
 // task files' lock, which the caller holds, with the tasks read for the
-// write: refused where it is shared already or a list of the place it
-// goes to has its name, and asked first (AskError, listMoveQuestion) as
+// write: refused where it is shared already, a list of the place it goes
+// to has its name or it is general where user doesn't own that place
+// (generalNameRefused), and asked first (AskError, listMoveQuestion) as
 // any list's move to another space is, where yes isn't the digest of its
 // question.
 func (wk *Wiki) listShareAsked(user Asker, ref, group, yes string) (l ListInfo, g string, to Owner, active, closed []*Task, err error) {
@@ -1472,6 +1473,8 @@ func (wk *Wiki) listShareAsked(user Asker, ref, group, yes string) (l ListInfo, 
 		err = RefuseAs(RefusedUnchanged, msgListSharedAlready, l.Name)
 	case regTaken(wk.TaskFiles.ReadLists(to), l.Name):
 		err = RefuseAs(RefusedExists, msgListSharedExists, l.Name)
+	default:
+		err = wk.generalNameRefused(user, l.Name, to)
 	}
 	if err != nil {
 		return
@@ -1772,6 +1775,9 @@ func (wk *Wiki) listPlaceAsked(user Asker, ref, group, yes string) (l ListInfo, 
 	}
 	if regTaken(wk.TaskFiles.ReadLists(to), l.Name) {
 		err = Refuse(msgListPlaceTaken, l.Name, placeWords(to))
+		return
+	}
+	if err = wk.generalNameRefused(user, l.Name, to); err != nil {
 		return
 	}
 	if active, closed, err = wk.TaskFiles.ReadForWriteLocked(user); err != nil {

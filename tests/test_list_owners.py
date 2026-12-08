@@ -425,6 +425,41 @@ def shed(client):
     client.post("/tasks/new-list", data={"name": "box", "for": "group:shed"}, headers=HOST)
 
 
+def refused_in_place(client, resp):
+    """resp went back to its list's dialog, which says the general refusal."""
+    loc = resp.headers.get("Location", "")
+    assert resp.status_code == 302 and loc.startswith("/tasks?list="), loc
+    assert GENERAL_REFUSED in html.unescape(client.get(loc, headers=HOST).get_data(as_text=True))
+
+
+def test_a_member_renames_no_list_to_general(client, garden):
+    """dave may not rename his list in garden to general: the Rename…
+    dialog says why, his assistant is refused alike; bob, garden's owner,
+    renames it so."""
+    sign_in(client, "dave")
+    assert client.post("/tasks/new-list", data={"name": "mine", "for": "group:garden"}, headers=HOST).status_code == 302
+    before = space_registry(garden["wiki"])
+    refused_in_place(client, client.post("/tasks/rename-list", data={"list": "garden/mine", "new_name": "general"}, headers=HOST))
+    out = tool_as(client, "dave", "rename_task_list", list="garden/mine", new_name="general", summary="x")
+    assert GENERAL_REFUSED in json.dumps(out), out
+    assert space_registry(garden["wiki"]) == before
+    sign_in(client, "bob")
+    resp = client.post("/tasks/rename-list", data={"list": "garden/mine", "new_name": "general"}, headers=HOST)
+    assert resp.headers["Location"] == "/tasks?list=garden/general", resp.headers.get("Location")
+
+
+def test_a_member_moves_or_shares_no_general_into_a_space(client, garden):
+    """dave owns shed and his own lists, and only writes in garden: shed's
+    general doesn't go to garden by Who sees…, nor his own general by Make
+    shared…; each dialog says why, and garden gets no general."""
+    shed(client)
+    assert client.post("/tasks/new-list", data={"name": "general", "for": "group:shed"}, headers=HOST).status_code == 302
+    assert client.post("/tasks/new-list", data={"name": "general", "private": "1"}, headers=HOST).status_code == 302
+    refused_in_place(client, form_yes(client, "/tasks/list-for", {"list": "shed/general", "for": "group:garden"}))
+    refused_in_place(client, form_yes(client, "/tasks/share-list", {"list": "private/general", "for": "group:garden"}))
+    assert all(l["name"] != "general" for l in space_registry(garden["wiki"])["lists"])
+
+
 def test_a_move_to_another_space_changes_no_comment_in_the_same_write(client, garden):
     """dave's move of carol's task to shed together with its comments taken
     off is refused, the task as it was; the move alone goes through."""

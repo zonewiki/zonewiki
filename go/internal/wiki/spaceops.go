@@ -1534,7 +1534,9 @@ var listCarrying func(list string)
 // unreadable registry drops it) refuses, as moveListTo refuses one its
 // strict read doesn't find, and so does one whose tasks aren't asked,
 // those whose ids the yes stood for (a task added or gone since: the lock
-// is let go between lists).
+// is let go between lists). A list called general goes as any other, its
+// name not asked (generalNameRefused): the sharer owns the space Share…
+// makes, and Make private carries into user's own.
 func (wk *Wiki) carryList(user Asker, from, to Owner, n string, asked []string) error {
 	wk.TaskFiles.Lock()
 	defer wk.TaskFiles.Unlock()
