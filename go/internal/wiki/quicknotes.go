@@ -16,6 +16,7 @@ import (
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
+	"zonewiki/internal/store"
 )
 
 // IsQuicknote: slug is a note (QuicknoteRE): at the top level, or (with
@@ -84,7 +85,7 @@ func (wk *Wiki) CreateQuicknote(user Asker, title string, content *string, suffi
 	}
 	text := "# " + title + "\n\n"
 	if content != nil {
-		text = TrimNewlines(*content) + "\n"
+		text = store.TrimNewlines(*content) + "\n"
 	}
 	if err := wk.CheckRoom(int64(len(text))); err != nil {
 		return "", err
@@ -199,7 +200,7 @@ func (wk *Wiki) appendAsked(user Asker, slug, oldPath, target, heading string) (
 	}
 	section, tags := mdtext.NoteAsSection(note, heading)
 	section = wk.listsKept(section, slug, target) // read where the page is, it shows the note's lists
-	pageText = TrimNewlines(mdtext.AddFrontmatterTags(pageText, tags)) + "\n\n" + section
+	pageText = store.TrimNewlines(mdtext.AddFrontmatterTags(pageText, tags)) + "\n\n" + section
 	if err := wk.guidePullRefused(user, targetPath, pageText); err != nil {
 		return "", "", "", err
 	}

@@ -21,6 +21,7 @@ import (
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/settingsfile"
+	"zonewiki/internal/store"
 )
 
 // How long a link works.
@@ -54,7 +55,7 @@ func (wk *Wiki) ReadLinks() ([]WelcomeLink, error) {
 	}
 	var all []WelcomeLink
 	if err := json.Unmarshal(b, &all); err != nil {
-		return nil, fmt.Errorf("%s: %w", filepath.Base(StateDirIn(wk.Cfg.Data))+"/links", err)
+		return nil, fmt.Errorf("%s: %w", filepath.Base(store.StateDirIn(wk.Cfg.Data))+"/links", err)
 	}
 	return slices.DeleteFunc(all, func(l WelcomeLink) bool { return !wk.Now().Before(l.Expires) }), nil
 }
@@ -67,7 +68,7 @@ func (wk *Wiki) changeLinks(change func(links []WelcomeLink) ([]WelcomeLink, err
 	if err := os.MkdirAll(filepath.Dir(wk.linksPath()), 0o777); err != nil {
 		return err
 	}
-	unlock, err := LockFile(wk.linksPath() + ".lock")
+	unlock, err := store.LockFile(wk.linksPath() + ".lock")
 	if err != nil {
 		return err
 	}
@@ -120,7 +121,7 @@ func (wk *Wiki) makeLink(s *Settings, kind, name, role, by, mailedTo string) (st
 	case kind == "reset" && s.Users[name] == nil:
 		return "", fmt.Errorf("there is no user %s.", name)
 	}
-	token := NewToken()
+	token := store.NewToken()
 	lifetime := inviteLifetime
 	if kind == "reset" {
 		lifetime, role = resetLifetime, ""

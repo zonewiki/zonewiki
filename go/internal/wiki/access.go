@@ -40,6 +40,7 @@ import (
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
+	"zonewiki/internal/store"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/tasksyntax"
@@ -146,7 +147,7 @@ func (wk *Wiki) AdminWrites(user Asker) bool {
 // user named by is user's: only its uploader sees it, applies it or
 // cancels it, not an admin, never a visitor.
 func uploadedBy(user Asker, by string) bool {
-	return user.Name != Visitor && user.Name == by
+	return user.Name != store.Visitor && user.Name == by
 }
 
 // CanSee: user may read the page slug: one of a space they are in (the
@@ -223,7 +224,7 @@ func (wk *Wiki) WriteRefused(user Asker, p Place) said {
 		return msgSpaceEndedClosed.With(wk.SpaceTitle(p))
 	case wk.archivedTo(p, user):
 		return msgSpaceArchived.With(wk.SpaceTitle(p))
-	case user.Name == Visitor:
+	case user.Name == store.Visitor:
 		return MsgVisitor.With()
 	case wk.IsViewer(wk.settingsOf(user), user.Name):
 		return MsgReadOnly.With()
@@ -240,7 +241,7 @@ func (wk *Wiki) WriteRefused(user Asker, p Place) said {
 // where it alone does and still takes them in at p, else those in effect.
 func (wk *Wiki) refusedAs(user Asker, p Place) Asker {
 	wk.underBoth(user, func(u Asker) bool {
-		writes := u.Name != Visitor && !wk.ChangesNothing(u) && !wk.closedTo(p, u) && (p == Place{} || wk.Writes(p, u))
+		writes := u.Name != store.Visitor && !wk.ChangesNothing(u) && !wk.closedTo(p, u) && (p == Place{} || wk.Writes(p, u))
 		if !writes && (p == Place{} || wk.member(p, u).In()) {
 			user = u
 		}
@@ -422,7 +423,7 @@ func (wk *Wiki) CanSeeTask(user Asker, t *Task) bool {
 // of its task files.
 func (wk *Wiki) seesTasksAt(user Asker, p Place) bool {
 	settings := wk.settingsOf(user)
-	return user.Name != Visitor && !settings.SpaceGoneIn(p) && wk.Sees(p, user) && !settings.TasksClosed(p)
+	return user.Name != store.Visitor && !settings.SpaceGoneIn(p) && wk.Sees(p, user) && !settings.TasksClosed(p)
 }
 
 // CanSeeList: user may see the list l and the tasks in it: who sees its
@@ -527,7 +528,7 @@ func (wk *Wiki) NewListSpaces(user Asker) []string {
 // still goes in, closes with the space and comes back with Only me, as at
 // End. Its refusal then is goneSaid's.
 func (wk *Wiki) MayWriteTasksAt(user Asker, p Place) error {
-	if user.Name == Visitor || !wk.Writes(p, user) {
+	if user.Name == store.Visitor || !wk.Writes(p, user) {
 		return refusal.RefuseSaid(refusal.RefusedReadOnly, wk.WriteRefused(user, p))
 	}
 	if !wk.underBoth(user, func(u Asker) bool { return !wk.settingsOf(u).SpaceGoneIn(p) }) {
@@ -558,7 +559,7 @@ func (wk *Wiki) MayWriteTasks(user Asker) error {
 // private place, which says so in its own words (LacksPrivate). Every
 // other write asks Writes.
 func (wk *Wiki) capRefused(user Asker, p Place) error {
-	if !wk.underBoth(user, func(u Asker) bool { return u.Name != Visitor && !wk.ChangesNothing(u) && !wk.closedTo(p, u) }) {
+	if !wk.underBoth(user, func(u Asker) bool { return u.Name != store.Visitor && !wk.ChangesNothing(u) && !wk.closedTo(p, u) }) {
 		return refusal.RefuseSaid(refusal.RefusedReadOnly, wk.WriteRefused(user, p))
 	}
 	return nil
@@ -720,9 +721,9 @@ func (wk *Wiki) seesPathIn(user Asker, rel string, p Place, past bool, at string
 	// wiki's guide who is in the main space as well: Finds); and a visitor
 	// sees no task, so no task file's history either.
 	if finds == nil {
-		return wk.Finds(p, user) && (user.Name != Visitor || !inTasksDir(rel))
+		return wk.Finds(p, user) && (user.Name != store.Visitor || !inTasksDir(rel))
 	}
-	return finds(p) && (user.Name != Visitor || !inTasksDir(rel))
+	return finds(p) && (user.Name != store.Visitor || !inTasksDir(rel))
 }
 
 // inPlaceTasks: rel is in the task folder of the place p (_tasks/ of its

@@ -13,6 +13,7 @@ import (
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/refusal"
+	"zonewiki/internal/store"
 )
 
 // grepSpecs: what git grep is told to read for user (GrepPages), as
@@ -79,7 +80,7 @@ func (wk *Wiki) GrepPages(user Asker, pattern string, ignoreCase bool) ([]GrepHi
 	}
 	tries := history.GrepTries()
 	specs := wk.grepSpecs(user)
-	var r GitResult
+	var r store.GitResult
 	for _, perl := range tries {
 		args := []string{"grep", "--no-index", "--no-color", "-I", "-n", "-z", "-E"}
 		if perl {

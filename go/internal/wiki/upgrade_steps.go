@@ -34,6 +34,7 @@ import (
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/settingsfile"
+	"zonewiki/internal/store"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/tasksyntax"
@@ -49,8 +50,8 @@ import (
 func (wk *Wiki) spacesSteps(m *spacesMove) []func() error {
 	return []func() error{
 		func() error {
-			if _, err := wk.WriteWikiFormat(spacesFormat); err != nil {
-				return fmt.Errorf("%s can't be written (%v), so nothing is moved into spaces/; mend it and start again", FormatFileName, err)
+			if _, err := wk.WriteWikiFormat(store.SpacesFormat); err != nil {
+				return fmt.Errorf("%s can't be written (%v), so nothing is moved into spaces/; mend it and start again", store.FormatFileName, err)
 			}
 			return nil
 		},
@@ -339,7 +340,7 @@ func (wk *Wiki) uncommittedSaves(m *spacesMove, status []UncommittedFile) []unco
 	taken := map[string]bool{}
 	for _, c := range wk.spacesCommits(m) {
 		for _, p := range c.paths {
-			if rel, ok := wk.WikiRel(p); ok && rel != FormatFileName {
+			if rel, ok := wk.WikiRel(p); ok && rel != store.FormatFileName {
 				taken[rel] = true
 			}
 		}
@@ -395,7 +396,7 @@ func (wk *Wiki) renameFormerFolders(m *spacesMove) error {
 		}
 		if err != nil {
 			return fmt.Errorf("%s/ can't be moved to %s/ (%v). %s says 2 and the folders before it are moved; mend what stops it and start "+
-				"Zonewiki again, and it goes on from there (%s says what it moves)", f.From, f.To, err, FormatFileName, wk.spacesJournal())
+				"Zonewiki again, and it goes on from there (%s says what it moves)", f.From, f.To, err, store.FormatFileName, wk.spacesJournal())
 		}
 		m.movedNow = append(m.movedNow, f)
 	}
@@ -595,7 +596,7 @@ func (wk *Wiki) commitSpacesMove(m *spacesMove, i int) error {
 		return fmt.Errorf("the users' and groups' folders are moved from private/ and groups/ into spaces/, but the move can't be committed (%v). "+
 			"Make git commit again (a stale .git/index.lock, a full disk) and start Zonewiki: it commits the move then (%s says what it moves). "+
 			"Where git refuses for good (a hook), commit it by hand instead, as one commit: what git status shows in %s and %s; "+
-			"the next start finds it there and goes on", err, wk.spacesJournal(), wk.spacesFoldersNamed(m), FormatFileName)
+			"the next start finds it there and goes on", err, wk.spacesJournal(), wk.spacesFoldersNamed(m), store.FormatFileName)
 	}
 	// The commit made is the move's, by its hash: a start killed after it
 	// finds it there whatever changed since.
@@ -771,23 +772,23 @@ func (wk *Wiki) headIsMoved(m *spacesMove) (bool, error) {
 	if wk.RunGit("rev-parse", "-q", "--verify", "HEAD").Code != 0 {
 		return false, nil
 	}
-	paths := []string{FormatFileName}
+	paths := []string{store.FormatFileName}
 	for _, f := range m.Folders {
 		paths = append(paths, f.From)
 	}
 	r := wk.RunGitShares(paths, "ls-tree", "-r", "--name-only", "HEAD")
-	if r.Code == 0 && strings.TrimSpace(r.Stdout) != FormatFileName {
+	if r.Code == 0 && strings.TrimSpace(r.Stdout) != store.FormatFileName {
 		return false, nil // no format in it, or an old folder
 	}
 	if r.Code == 0 {
-		r = wk.RunGit("show", "HEAD:"+FormatFileName)
+		r = wk.RunGit("show", "HEAD:"+store.FormatFileName)
 	}
 	if r.Code != 0 {
 		return false, fmt.Errorf("whether the move into spaces/ is in the last commit can't be told: git can't read it (%s). "+
 			"Mend the repository (git fsck says what is broken) and start Zonewiki again: it goes on with the move (%s says what it moves)",
 			strings.TrimSpace(r.Stderr), wk.spacesJournal())
 	}
-	return strings.TrimSpace(r.Stdout) == strconv.Itoa(spacesFormat), nil
+	return strings.TrimSpace(r.Stdout) == strconv.Itoa(store.SpacesFormat), nil
 }
 
 // spacesFoldersNamed: the move's folders, old and new, as a commit by hand

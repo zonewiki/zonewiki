@@ -20,6 +20,7 @@ import (
 	"time"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/refusal"
+	"zonewiki/internal/store"
 )
 
 // SpaceAsk: an ask to join a space, at an owner's (Watched.Asks): when,
@@ -167,13 +168,13 @@ func (wk *Wiki) AskToJoin(user Asker, name string) error {
 // one of its owners, sent in the background; a failure is logged.
 func (wk *Wiki) askMail(s *Settings, name, by, title string) {
 	var b strings.Builder
-	b.WriteString(by + " asks to join the space " + oneLine(title) + " on " + AppName + ".\n\n")
+	b.WriteString(by + " asks to join the space " + store.OneLine(title) + " on " + store.AppName + ".\n\n")
 	b.WriteString("To let them in, add them under Manage… on Spaces")
 	if s.BaseURL != "" {
 		b.WriteString(":\n  " + s.BaseURL + "/spaces")
 	}
 	b.WriteString("\n" + mailFooter(s, "when someone mentions you, wants you to see a page or asks to join a space of yours"))
-	to, subject, body := s.Users[name].Email, by+" asks to join "+oneLine(title), b.String()
+	to, subject, body := s.Users[name].Email, by+" asks to join "+store.OneLine(title), b.String()
 	go func() {
 		if err := wk.SendMail(wk.Cfg.Mail, to, subject, body); err != nil {
 			oplog.Logf("mail to %s about an ask to join: %v", name, err)
@@ -199,7 +200,7 @@ func (a ShownAsk) Ago() string { return a.wk.RelativeTime(a.At) }
 // nothing for an owner who was demoted since, whose file keeps the entry
 // until its day is out.
 func (wk *Wiki) AsksFor(user Asker) []ShownAsk {
-	if user.Name == "" || user.Name == Visitor {
+	if user.Name == "" || user.Name == store.Visitor {
 		return nil
 	}
 	var out []ShownAsk

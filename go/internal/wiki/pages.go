@@ -18,6 +18,7 @@ import (
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/place"
+	"zonewiki/internal/store"
 	"zonewiki/internal/tasklogic"
 	"zonewiki/internal/tasksyntax"
 )
@@ -538,7 +539,7 @@ func (rq *Req) KeptCounts(wk *Wiki, key string, count func() TaskCounts) TaskCou
 	user := rq.Who()
 	// The stamp before the count: a write between the two gives counts kept
 	// under a stamp that is no longer the files', which are then counted anew.
-	stamp, day, set := rq.tasksStamp(wk)+Itoa(int(wk.seenVersion(user.Name))), tasksyntax.IsoDay(wk.Today()), wk.Settings()
+	stamp, day, set := rq.tasksStamp(wk)+store.Itoa(int(wk.seenVersion(user.Name))), tasksyntax.IsoDay(wk.Today()), wk.Settings()
 	wk.countsKept.Lock()
 	kept := wk.countsKept.of[user.Name]
 	if kept == nil || kept.Stamp != stamp || kept.Day != day || kept.Set != set {
@@ -584,7 +585,7 @@ func (rq *Req) ListHidden(l ListInfo) bool { return rq != nil && rq.Sharing && l
 // what is private isn't shown.
 func (rq *Req) HasInbox(wk *Wiki) bool {
 	user := rq.Who()
-	if user.Name == Visitor {
+	if user.Name == store.Visitor {
 		return false
 	}
 	if wk.InboxOwner(user).Shared() {

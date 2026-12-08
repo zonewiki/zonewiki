@@ -20,6 +20,7 @@ import (
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/settingsfile"
+	"zonewiki/internal/store"
 )
 
 // PrivateSpaces: the private spaces of user besides the personal one, each
@@ -260,7 +261,7 @@ func (wk *Wiki) lockSpaceFile(file string) (path string, unlock func(), err erro
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return "", nil, err
 	}
-	if unlock, err = LockFile(filepath.Join(dir, "."+filepath.Base(file)+".lock")); err != nil {
+	if unlock, err = store.LockFile(filepath.Join(dir, "."+filepath.Base(file)+".lock")); err != nil {
 		return "", nil, err
 	}
 	return filepath.Join(dir, filepath.Base(file)), unlock, nil

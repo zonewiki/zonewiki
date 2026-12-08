@@ -9,6 +9,7 @@ import (
 	"zonewiki/internal/asker"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/place"
+	"zonewiki/internal/store"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
 )
@@ -27,7 +28,7 @@ var oldLayoutAskers = []struct {
 	a    asker.Asker
 }{
 	{"alice", wiki.AsUser("alice")}, {"bob", wiki.AsUser("bob")}, {"carol", wiki.AsUser("carol")}, {"vera", wiki.AsUser("vera")},
-	{"visitor", wiki.AsUser(wiki.Visitor)},
+	{"visitor", wiki.AsUser(store.Visitor)},
 	{"alice without her private place", asker.Asker{Name: "alice", NoPrivate: true}},
 	{"alice given only artemis", asker.Asker{Name: "alice", OnlySpaces: true, Spaces: []string{"artemis", "main"}}},
 	{"alice given only dev", asker.Asker{Name: "alice", OnlySpaces: true, Spaces: []string{"dev", "main"}}},
@@ -110,7 +111,7 @@ var oldLayoutMovedOut = map[string]string{
 func TestTheHistoryBeforeSpacesIsReadAsBefore(t *testing.T) {
 	t.Parallel()
 	wk := wikitest.OldLayout(t)
-	wk.Cfg.Public = wiki.PublicView
+	wk.Cfg.Public = store.PublicView
 	at := func(rel string) string { return filepath.Join(wk.Cfg.Data, filepath.FromSlash(rel)) }
 	for _, a := range oldLayoutAskers {
 		before := oldLayoutBefore[a.name]
@@ -327,7 +328,7 @@ func TestTheHistorysPlaceIsTheLiveOneButInTheOldFolders(t *testing.T) {
 		if wk.HistoryPlaceOf(rel) != wk.PlaceOf(rel) {
 			t.Errorf("%s: the history's place isn't PlaceOf's", rel)
 		}
-		for _, name := range []string{"alice", "bob", wiki.Visitor} {
+		for _, name := range []string{"alice", "bob", store.Visitor} {
 			if wk.CanSeeInHistory(wiki.AsUser(name), rel) != wk.CanSeePath(wiki.AsUser(name), rel) {
 				t.Errorf("%s, %s: the history's rule isn't CanSeePath's", name, rel)
 			}

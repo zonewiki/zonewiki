@@ -19,6 +19,7 @@ import (
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/people"
+	"zonewiki/internal/store"
 	"zonewiki/internal/tasklogic"
 	"zonewiki/internal/tasksyntax"
 )
@@ -361,7 +362,7 @@ func (wk *Wiki) pageLogSeen(past *pastSeer, path string) ([]GitEntry, error) {
 	for i := range out {
 		e := &out[i]
 		e.Msg = wk.commitSaid(user, e.Sha, e.Msg, &e.CommitMark, splits[i], nil, rn)
-		if user.Name == Visitor && e.Author != people.VisitorAuthor {
+		if user.Name == store.Visitor && e.Author != people.VisitorAuthor {
 			e.Author = "" // a public wiki's visitor learns no user's name
 		}
 	}
@@ -388,7 +389,7 @@ func (wk *Wiki) UserNames() []string {
 // changes offers.
 func (wk *Wiki) UndoOffers(user Asker, listed []LogEntry, ct ChangedTasks) map[string]UndoOffer {
 	offers := map[string]UndoOffer{}
-	if len(listed) == 0 || wk.ChangesNothing(user) || user.Name == Visitor {
+	if len(listed) == 0 || wk.ChangesNothing(user) || user.Name == store.Visitor {
 		return offers
 	}
 	entries := make([]LogEntry, len(listed))

@@ -19,6 +19,7 @@ import (
 	"zonewiki/internal/people"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/settingsfile"
+	"zonewiki/internal/store"
 )
 
 // SaveConfig writes f, if the settings it makes are good, and carries what
@@ -79,7 +80,7 @@ func (wk *Wiki) saveConfig(f *settingsfile.File, by string, renamed map[string]s
 	if err := os.MkdirAll(filepath.Dir(wk.ConfigPath()), 0o777); err != nil {
 		return nil, false, err
 	}
-	unlock, err := LockFile(wk.ConfigPath() + ".lock")
+	unlock, err := store.LockFile(wk.ConfigPath() + ".lock")
 	if err != nil {
 		return nil, false, err
 	}

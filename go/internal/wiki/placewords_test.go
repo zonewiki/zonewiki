@@ -6,6 +6,7 @@ import (
 	"testing"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/place"
+	"zonewiki/internal/store"
 	"zonewiki/internal/textsearch"
 )
 
@@ -136,7 +137,7 @@ func TestWhatAPlaceAnswers(t *testing.T) {
 	}
 	check("with users", "the tasks of what can be no group", wk.OwnerPlace("@Not_A_Group"), alice, "private", noOne)
 	check("with users", "place{}", Place{}, alice, "private", noOne)
-	check("with users", "place{}, to a visitor", Place{}, AsUser(Visitor), "private", noOne)
+	check("with users", "place{}, to a visitor", Place{}, AsUser(store.Visitor), "private", noOne)
 
 	// PlaceAt: a place by its folder exactly as spelled, else no one's.
 	for folder, want := range map[string]Place{"spaces/~/alice": wk.PlaceOf("spaces/~/alice/x"), "spaces/dev": wk.PlaceOf("spaces/dev/x"),
@@ -276,7 +277,7 @@ func TestPrivatePlacesAndTheirTitle(t *testing.T) {
 		want []Place
 	}{
 		{AsUser("alice"), []Place{personal}},
-		{AsUser(Visitor), nil},
+		{AsUser(store.Visitor), nil},
 		{Asker{Name: "alice", NoPrivate: true}, nil},
 	} {
 		if got := wk.PrivatePlaces(c.who); !slices.Equal(got, c.want) {

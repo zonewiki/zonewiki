@@ -23,6 +23,7 @@ import (
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/settingsfile"
+	"zonewiki/internal/store"
 )
 
 // How long a connection's tokens work: an access token an hour, a refresh
@@ -272,7 +273,7 @@ func (wk *Wiki) ReadGrants() ([]Grant, error) {
 		}
 		var all []Grant
 		if err := json.Unmarshal(b, &all); err != nil {
-			return nil, fmt.Errorf("%s: %w", filepath.Base(StateDirIn(wk.Cfg.Data))+"/grants", err)
+			return nil, fmt.Errorf("%s: %w", filepath.Base(store.StateDirIn(wk.Cfg.Data))+"/grants", err)
 		}
 		wk.grantsCache.path, wk.grantsCache.stamp, wk.grantsCache.all = path, stamp, all
 	}
@@ -293,7 +294,7 @@ func (wk *Wiki) changeGrants(change func(grants []Grant) ([]Grant, error)) error
 	if err := os.MkdirAll(filepath.Dir(wk.grantsPath()), 0o777); err != nil {
 		return err
 	}
-	unlock, err := LockFile(wk.grantsPath() + ".lock")
+	unlock, err := store.LockFile(wk.grantsPath() + ".lock")
 	if err != nil {
 		return err
 	}
@@ -335,7 +336,7 @@ type GrantTokens struct{ Access, Refresh string }
 // renew gives g a new pair of tokens; the refresh token before is
 // remembered.
 func (g *Grant) renew(wk *Wiki) GrantTokens {
-	t := GrantTokens{NewToken(), NewToken()}
+	t := GrantTokens{store.NewToken(), store.NewToken()}
 	g.PrevRefresh = g.Refresh
 	g.Access, g.AccessExpires = people.HashToken(t.Access), wk.Now().Add(AccessLifetime).UTC().Truncate(time.Second)
 	g.Refresh, g.RefreshExpires = people.HashToken(t.Refresh), wk.Now().Add(refreshLifetime).UTC().Truncate(time.Second)
@@ -349,7 +350,7 @@ func (g *Grant) renew(wk *Wiki) GrantTokens {
 // asked under the connections' lock (else ErrNoGrant), so a removal that
 // ends the user's connections after it (RevokeGrantsOf) ends this one too.
 func (wk *Wiki) NewGrant(user, client, clientHash, redirect string, l Less, may func(user string) bool) (GrantTokens, string, error) {
-	g := Grant{ID: NewToken()[:16], User: user, Client: client, ClientHash: clientHash, Redirect: redirect, Less: l,
+	g := Grant{ID: store.NewToken()[:16], User: user, Client: client, ClientHash: clientHash, Redirect: redirect, Less: l,
 		Made: wk.Now().UTC().Truncate(time.Second)}
 	t := g.renew(wk)
 	g.PrevRefresh = ""

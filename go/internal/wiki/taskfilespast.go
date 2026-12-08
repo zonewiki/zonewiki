@@ -25,6 +25,7 @@ import (
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
+	"zonewiki/internal/store"
 	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/tasksyntax"
 )
@@ -48,7 +49,7 @@ const mixedPastRetry = time.Minute
 // visitor, who sees no task. In the main space's folder no one reads what
 // was committed there before the upgrade (closedTaskFilesPast).
 func (wk *Wiki) seesTaskFilesPast(user Asker, rel, id string, p Place, at string) bool {
-	if user.Name == Visitor || !place.TaskFolderRE.MatchString(id) || wk.closedTaskFilesPast(rel, at) {
+	if user.Name == store.Visitor || !place.TaskFolderRE.MatchString(id) || wk.closedTaskFilesPast(rel, at) {
 		return false
 	}
 	return wk.Sees(p, user)

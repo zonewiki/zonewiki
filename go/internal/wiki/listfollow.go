@@ -12,6 +12,7 @@ import (
 	"sort"
 	"strings"
 	"zonewiki/internal/refusal"
+	"zonewiki/internal/store"
 	"zonewiki/internal/tasksyntax"
 )
 
@@ -117,7 +118,7 @@ func (wk *Wiki) FollowsList(user Asker, lists map[string]ListInfo) map[string]st
 // else's news. Following again keeps when it began; it clears what of the
 // list's tasks they had unfollowed.
 func (wk *Wiki) FollowListOp(user Asker, ref string, on bool) (ListInfo, error) {
-	if wk.Settings().Users == nil || user.Name == "" || user.Name == Visitor {
+	if wk.Settings().Users == nil || user.Name == "" || user.Name == store.Visitor {
 		return ListInfo{}, refusal.Refuse(msgListFollowNoUsers)
 	}
 	// As a task is followed: by who may change tasks (a viewer is given none).

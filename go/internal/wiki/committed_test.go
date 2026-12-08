@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"zonewiki/internal/store"
 
 	"zonewiki/internal/history"
 	"zonewiki/internal/people"
@@ -54,7 +55,7 @@ func TestAMentionIsToldOnceWhenAPageGainsIt(t *testing.T) {
 	t.Parallel()
 	wk := committedWiki(t)
 	committed := wk.Committed
-	wk.Committed = func(c Commit) {
+	wk.Committed = func(c store.Commit) {
 		if r := wk.RunGit("commit", "--allow-empty", "-q", "-m", "From outside"); r.Code != 0 {
 			t.Errorf("the commit from outside: %s", r.Stderr)
 		}

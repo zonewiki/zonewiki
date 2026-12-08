@@ -9,6 +9,7 @@ import (
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
+	"zonewiki/internal/store"
 	"zonewiki/internal/tasksyntax"
 
 	"zonewiki/internal/settingsfile"
@@ -103,7 +104,7 @@ func TestAPrivateSpacesTasksAreItsUsersAlone(t *testing.T) {
 	if !slices.Contains(wk.TaskFiles.Owners(AsUser("alice")), journalOwner) || !wk.CanSeeTask(AsUser("alice"), task) {
 		t.Fatal("alice hasn't her journal's tasks")
 	}
-	for _, who := range []Asker{AsUser("bob"), AsUser("dana"), AsUser(Visitor), {Name: "alice", NoPrivate: true}} {
+	for _, who := range []Asker{AsUser("bob"), AsUser("dana"), AsUser(store.Visitor), {Name: "alice", NoPrivate: true}} {
 		if slices.Contains(wk.TaskFiles.Owners(who), journalOwner) {
 			t.Errorf("%+v has alice's journal among its owners", who)
 		}
@@ -112,7 +113,7 @@ func TestAPrivateSpacesTasksAreItsUsersAlone(t *testing.T) {
 		}
 	}
 	spellings := []Owner{journalOwner, "alice/Journal", "Alice/journal", "alice/journal/x", "alice/../alice/journal", "alice//journal", "alice/journal/", "alice/journal/_tasks"}
-	for _, who := range []Asker{AsUser("bob"), AsUser("dana"), AsUser(Visitor), {Name: "alice", NoPrivate: true}} {
+	for _, who := range []Asker{AsUser("bob"), AsUser("dana"), AsUser(store.Visitor), {Name: "alice", NoPrivate: true}} {
 		for _, o := range spellings {
 			if wk.CanSeeTask(who, &Task{Owner: o}) {
 				t.Errorf("%+v sees a task of %q", who, o)
@@ -246,7 +247,7 @@ func TestAPrivateSpacesListIsAddressedByItsUserAlone(t *testing.T) {
 			}
 		}
 	}
-	for _, who := range []Asker{AsUser("bob"), AsUser("dana"), AsUser(Visitor), {Name: "alice", NoPrivate: true}} {
+	for _, who := range []Asker{AsUser("bob"), AsUser("dana"), AsUser(store.Visitor), {Name: "alice", NoPrivate: true}} {
 		noList(who, who.Name)
 	}
 	for name, text := range map[string]*string{"removed": nil, "unreadable": ptr("[[[\n")} {
@@ -482,7 +483,7 @@ func TestAListIsMadeInAPrivateSpaceByItsUserAlone(t *testing.T) {
 			}
 		}
 	}
-	for _, who := range []Asker{AsUser("bob"), AsUser("dana"), AsUser(Visitor), {Name: "alice", NoPrivate: true}} {
+	for _, who := range []Asker{AsUser("bob"), AsUser("dana"), AsUser(store.Visitor), {Name: "alice", NoPrivate: true}} {
 		refused(who, "journal", who.Name)
 	}
 	for _, space := range []string{"nospace", "../alice", "journal/x", "_tasks", "@dev", "dev"} {

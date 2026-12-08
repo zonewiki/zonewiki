@@ -14,6 +14,7 @@ import (
 	"zonewiki/internal/history"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
+	"zonewiki/internal/store"
 
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/oplog"
@@ -23,7 +24,7 @@ import (
 // then the wiki's folder checked before Zonewiki writes anything in it, and
 // the uploads' folder made; it returns the settings file.
 func (wk *Wiki) OpenFolder(initWiki bool) *Settings {
-	c, s, err := wk.LoadConfig(Environ)
+	c, s, err := wk.LoadConfig(store.Environ)
 	if err != nil {
 		Fatal(err)
 	}
@@ -85,7 +86,7 @@ func (wk *Wiki) settingsTaken(old, s *Settings) {
 // commitChanged, under CommitMu): the mark of the task files follows it
 // (noteTaskCommit), and with Tells who its pages name anew, and its parent
 // didn't, is told (mentionsBefore, tellMentions).
-func (wk *Wiki) committed(c Commit) {
+func (wk *Wiki) committed(c store.Commit) {
 	if c.Sha != "" {
 		wk.noteTaskCommit(c.Changed, c.Sha)
 	}
@@ -103,7 +104,7 @@ func (wk *Wiki) committed(c Commit) {
 // spaces/ (MoveToSpaces), .zone/ out of git, the home page, what an earlier run left (drafts,
 // imports), the task files, the format note and the packing.
 func (wk *Wiki) MakeReady(format int) {
-	wk.SessionKey = SecretKey(wk.Cfg.Data)
+	wk.SessionKey = store.SecretKey(wk.Cfg.Data)
 	if err := wk.GitSetup(); err != nil {
 		Fatal(err)
 	}
@@ -157,7 +158,7 @@ func (wk *Wiki) StartSemantic(spec string) {
 		if wk.Semantic, err = wk.semanticForTest(spec); err != nil {
 			Fatal(fmt.Errorf("--semantic-test: %w", err))
 		}
-	} else if wk.Semantic = wk.SemanticFromEnv(Environ); wk.Semantic != nil {
+	} else if wk.Semantic = wk.SemanticFromEnv(store.Environ); wk.Semantic != nil {
 		wk.Semantic.Start()
 	}
 }

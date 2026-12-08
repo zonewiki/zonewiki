@@ -25,6 +25,7 @@ import (
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/pagefiles"
+	"zonewiki/internal/store"
 )
 
 // Watched: what a user watches and what they have seen of it, their file
@@ -397,7 +398,7 @@ func (w Watched) pathspecs(under string) []string {
 // wiki's visitor is no one. A viewer watches as anyone: it changes nothing
 // of the wiki.
 func (wk *Wiki) MayWatch(user Asker) bool {
-	return wk.Settings().Users != nil && user.Name != "" && user.Name != Visitor
+	return wk.Settings().Users != nil && user.Name != "" && user.Name != store.Visitor
 }
 
 // ownChange: a commit by this author, through this assistant ("" for

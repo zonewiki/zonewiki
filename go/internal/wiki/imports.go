@@ -22,6 +22,7 @@ import (
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
+	"zonewiki/internal/store"
 
 	"zonewiki/internal/mdimport"
 	"zonewiki/internal/mdtext"
@@ -261,9 +262,9 @@ func (wk *Wiki) UnpackImport(wi *WaitingImport, zip string, size int64, zipName 
 		// between them (each part's notes are all an import resolves).
 		return refusal.RefuseAs(refusal.RefusedTooLarge, msgImportTooManyFiles, tooMany.Max)
 	case errors.Is(err, wikiarchive.ErrTooBig) && full:
-		return refusal.RefuseAs(refusal.RefusedFull, msgImportNoRoom, FormatSize(max))
+		return refusal.RefuseAs(refusal.RefusedFull, msgImportNoRoom, store.FormatSize(max))
 	case errors.Is(err, wikiarchive.ErrTooBig):
-		return refusal.RefuseAs(refusal.RefusedTooLarge, msgImportUnpacksTooMuch, FormatSize(max))
+		return refusal.RefuseAs(refusal.RefusedTooLarge, msgImportUnpacksTooMuch, store.FormatSize(max))
 	case err != nil:
 		// Unpack's words: what is wrong with the archive (a name, a
 		// link, not a zip at all, cut off).

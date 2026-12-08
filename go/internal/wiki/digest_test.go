@@ -9,6 +9,7 @@ import (
 	"time"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/people"
+	"zonewiki/internal/store"
 	"zonewiki/internal/tasksyntax"
 )
 
@@ -216,7 +217,7 @@ func TestTheMorningsMailIsForWhoSeesIt(t *testing.T) {
 func TestNoMorningsMailWithoutAMailServer(t *testing.T) {
 	t.Parallel()
 	wk, _, morning := digestWiki(t)
-	set(t, &wk.Cfg.Mail, MailConfig{})
+	set(t, &wk.Cfg.Mail, store.MailConfig{})
 	digestTaskBy(t, wk, "alice", map[string]string{"title": "Call the bank", "due_date": tasksyntax.IsoDay(morning)})
 	wk.sendDigests(morning.Add(30 * time.Minute))
 	if pagefiles.Exists(wk.digestPath()) {
@@ -282,7 +283,7 @@ func TestWhenToBeStarted(t *testing.T) {
 	if wakeFile(t, wk) == "" {
 		t.Fatal("no file again")
 	}
-	set(t, &wk.Cfg.Mail, MailConfig{})
+	set(t, &wk.Cfg.Mail, store.MailConfig{})
 	wk.WriteWake(morning)
 	if got := wakeFile(t, wk); got != "" {
 		t.Errorf("no mail set up: %q", got)

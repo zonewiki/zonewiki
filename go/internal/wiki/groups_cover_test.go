@@ -7,6 +7,7 @@ import (
 	"testing"
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
+	"zonewiki/internal/store"
 )
 
 // groupCoverWiki: a wiki with groups for the refusals of the group
@@ -203,7 +204,7 @@ func TestMemberChoicesCover(t *testing.T) {
 	}
 	for _, rq := range []*Req{
 		{User: AsUser("viewer")}, {User: AsUser("gone")}, {User: groupCoverReadOnly("member")},
-		{User: AsUser(Visitor)}, {User: AsUser("root"), Sharing: true},
+		{User: AsUser(store.Visitor)}, {User: AsUser("root"), Sharing: true},
 	} {
 		if got := wk.MemberChoices(rq); got.All || got.Users != nil || got.Groups != nil {
 			t.Errorf("%s (read-only %v, sharing %v): %+v", rq.User.Name, rq.User.ReadOnly, rq.Sharing, got)

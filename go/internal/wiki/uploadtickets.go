@@ -4,6 +4,7 @@
 
 package wiki
 
+import "zonewiki/internal/store"
 import "zonewiki/internal/people"
 
 import "time"
@@ -50,7 +51,7 @@ const (
 // alone. It ends after TicketLifetime, and as the oldest of a user's when
 // they would hold more than TicketsPerUser. It takes UploadTickets' lock.
 func (wk *Wiki) NewUploadTicket(t UploadTicket) string {
-	ticket := TicketPrefix + NewToken()
+	ticket := TicketPrefix + store.NewToken()
 	t.Expires = wk.Now().Add(TicketLifetime)
 	wk.UploadTickets.Lock()
 	defer wk.UploadTickets.Unlock()

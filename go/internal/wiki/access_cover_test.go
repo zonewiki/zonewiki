@@ -12,6 +12,7 @@ import (
 	"testing"
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/place"
+	"zonewiki/internal/store"
 	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/tasksyntax"
 )
@@ -142,12 +143,12 @@ func TestHistoryNamesAListMovedToWhereTheReaderSees(t *testing.T) {
 func TestPublicModeNeedsUsers(t *testing.T) {
 	t.Parallel()
 	wk := testWiki(t, nil)
-	wk.Cfg.Public = PublicView
+	wk.Cfg.Public = store.PublicView
 	if got := wk.PublicMode(); got != "" {
 		t.Errorf("without users: %q", got)
 	}
 	withUsers(t, wk, "alice")
-	if got := wk.PublicMode(); got != PublicView {
+	if got := wk.PublicMode(); got != store.PublicView {
 		t.Errorf("with users: %q", got)
 	}
 }
@@ -208,8 +209,8 @@ func TestSeesInHoldingFolder(t *testing.T) {
 	}{
 		{"alice", "spaces", true},
 		{"bob", "spaces/~", true},
-		{Visitor, "spaces", false},
-		{Visitor, "spaces/~", false},
+		{store.Visitor, "spaces", false},
+		{store.Visitor, "spaces/~", false},
 		{"alice", "spaces/dev", true},
 		{"bob", "spaces/dev", false},
 	} {
@@ -223,7 +224,7 @@ func TestSeesInHoldingFolder(t *testing.T) {
 // visitors' uploads are by that name.
 func TestUploadedByVisitorNever(t *testing.T) {
 	t.Parallel()
-	if uploadedBy(AsUser(Visitor), Visitor) {
+	if uploadedBy(AsUser(store.Visitor), store.Visitor) {
 		t.Error("a visitor's upload is a visitor's")
 	}
 	if uploadedBy(AsUser("bob"), "alice") {

@@ -24,6 +24,7 @@ import (
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/render"
+	"zonewiki/internal/store"
 	"zonewiki/internal/tasksyntax"
 )
 
@@ -367,14 +368,14 @@ func (wk *Wiki) MergeSave(s *EditorSave, user Asker) (m MergeOutcome, ok bool) {
 // knows: the draft's author, else the last commit's ("": none, or Zonewiki).
 func (wk *Wiki) OtherAuthor(path, user string) string {
 	// A public wiki's visitor learns no user's name ("theirs" in a merge).
-	if wk.Settings().Users == nil || user == Visitor {
+	if wk.Settings().Users == nil || user == store.Visitor {
 		return ""
 	}
 	if a := wk.DraftAuthor(path); a != "" {
 		if a == user {
 			return ""
 		}
-		if a == Visitor {
+		if a == store.Visitor {
 			return people.VisitorAuthor // a public wiki's visitor, as their commits name them
 		}
 		return a
@@ -419,7 +420,7 @@ func (wk *Wiki) leftDraftPath(user, path string) string {
 // the page offers (DraftLeft). Not a visitor's. A draft that can't be
 // written is lost, and the log says so.
 func (wk *Wiki) LeaveDraft(user, path, content, base string) {
-	if user == Visitor {
+	if user == store.Visitor {
 		// Every visitor of a public wiki is the same one: a draft kept for
 		// "them" would be shown to the next, and anyone could fill Zonewiki's
 		// folder with them (it isn't counted by storage-max).
@@ -439,7 +440,7 @@ func (wk *Wiki) LeaveDraft(user, path, content, base string) {
 // DraftLeft: user's draft of the page at path, if there is one (and not
 // too old: then it goes).
 func (wk *Wiki) DraftLeft(user, path string) (*leftDraft, bool) {
-	if user == Visitor {
+	if user == store.Visitor {
 		return nil, false // none are kept (LeaveDraft)
 	}
 	p := wk.leftDraftPath(user, path)

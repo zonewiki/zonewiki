@@ -13,6 +13,7 @@ import (
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
+	"zonewiki/internal/store"
 	"zonewiki/internal/taskmodel"
 )
 
@@ -71,7 +72,7 @@ func stderrOf(t *testing.T, f func()) string {
 func spaceAskers() map[string]Asker {
 	return map[string]Asker{
 		"alice": AsUser("alice"), "bob": AsUser("bob"), "carol": AsUser("carol"), "dana": AsUser("dana"),
-		"vera": AsUser("vera"), "erin": AsUser("erin"), "frank": AsUser("frank"), "visitor": AsUser(Visitor),
+		"vera": AsUser("vera"), "erin": AsUser("erin"), "frank": AsUser("frank"), "visitor": AsUser(store.Visitor),
 		"zonewiki": {}, "stranger": AsUser("stranger"),
 	}
 }
@@ -411,10 +412,10 @@ func TestTheSpacesOfAnAskerComeFromTheLists(t *testing.T) {
 func TestAVisitorIsInNoMadeSpace(t *testing.T) {
 	t.Parallel()
 	wk := spacesWiki(t)
-	wk.Cfg.Public = PublicEdit
+	wk.Cfg.Public = store.PublicEdit
 	writeSpace(t, wk, "handbook", "members = everyone\n")
 	writePages(t, wk, "spaces/handbook/rules", "plans")
-	visitor := AsUser(Visitor)
+	visitor := AsUser(store.Visitor)
 	if !wk.CanSee(visitor, "plans") || wk.CanSee(visitor, "spaces/handbook/rules") || wk.CanWrite(visitor, "spaces/handbook/rules") {
 		t.Error("a visitor in a made space everyone is in")
 	}

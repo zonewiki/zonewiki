@@ -8,6 +8,7 @@ import (
 	"time"
 	"zonewiki/internal/history"
 	"zonewiki/internal/people"
+	"zonewiki/internal/store"
 )
 
 // lastCommitsWiki: a wiki with users (alice, bob) in git, and LastCommits
@@ -103,7 +104,7 @@ func TestWhoChangedAPage(t *testing.T) {
 	commitPage(t, wk, "s (MCP).md", "alice", "Update s (MCP)") // a person's: no trailer says an assistant's
 	commitPage(t, wk, "z.md", "", "Update z")
 	byHand(t, wk, "notes/h.md", "carol")
-	commitPage(t, wk, "v.md", Visitor, "Update v")
+	commitPage(t, wk, "v.md", store.Visitor, "Update v")
 	later := commitPage(t, wk, "later.md", "alice", "Update later")
 	writeTestPage(t, wk, "new.md")
 	writePageSaying(t, wk, "later.md", "Changed on disk")
@@ -116,7 +117,7 @@ func TestWhoChangedAPage(t *testing.T) {
 		"p": "by alice", "q": "by bob through Claude", "r": "by alice's assistant", "s (MCP)": "by alice", "z": "",
 		"notes/h": "by carol", "v": "by anonymous", "later": "", "new": "",
 	})
-	wantWho(t, "a visitor", whoFor(t, wk, AsUser(Visitor), slugs...), map[string]string{
+	wantWho(t, "a visitor", whoFor(t, wk, AsUser(store.Visitor), slugs...), map[string]string{
 		"p": "", "q": "by an assistant through Claude", "r": "by an assistant", "s (MCP)": "", "z": "",
 		"notes/h": "", "v": "by anonymous", "later": "", "new": "",
 	})
@@ -147,7 +148,7 @@ func TestLastCommitsFollowTheRepository(t *testing.T) {
 		t.Fatal(err)
 	}
 	for i := range 20 {
-		commitPage(t, wk, "other.md", "bob", "Update other "+Itoa(i))
+		commitPage(t, wk, "other.md", "bob", "Update other "+store.Itoa(i))
 	}
 	commitPage(t, wk, "a.md", "alice", "Update a")
 	commitPage(t, wk, "b.md", "alice", "Update b")

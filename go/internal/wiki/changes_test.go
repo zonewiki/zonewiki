@@ -13,6 +13,7 @@ import (
 	"zonewiki/internal/history"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/people"
+	"zonewiki/internal/store"
 	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/tasksyntax"
 )
@@ -507,7 +508,7 @@ func pastWiki(t *testing.T) *Wiki {
 	}
 	wk, _ := configWiki(t, user("alice", "groups = dev, ops\n")+user("bob", "groups = ops\n")+user("carol", "role = admin\n")+
 		user("vera", "role = viewer\ngroups = dev\n")+user("dan", ""))
-	wk.Cfg.Public = PublicView
+	wk.Cfg.Public = store.PublicView
 	wk.Cfg.GitEnabled = true
 	if err := wk.GitSetup(); err != nil {
 		t.Skip("no git")
@@ -615,7 +616,7 @@ func TestThePastIsToldAlikeAskedOncePerPlace(t *testing.T) {
 	slices.Sort(pages)
 	pages = slices.Compact(pages)
 	for name, a := range map[string]Asker{"alice": AsUser("alice"), "bob": AsUser("bob"), "carol": AsUser("carol"), "vera": AsUser("vera"),
-		"dan": AsUser("dan"), "a visitor": AsUser(Visitor), "alice's connection": {Name: "alice", OnlySpaces: true, Spaces: []string{"dev", "ops"}}} {
+		"dan": AsUser("dan"), "a visitor": AsUser(store.Visitor), "alice's connection": {Name: "alice", OnlySpaces: true, Spaces: []string{"dev", "ops"}}} {
 		past, each := wk.pastSeer(a), &pastSeer{wk: wk, user: a}
 		seen := 0
 		for _, sha := range shas {

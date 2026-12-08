@@ -27,6 +27,7 @@ import (
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/settingsfile"
+	"zonewiki/internal/store"
 	"zonewiki/internal/taskmodel"
 )
 
@@ -127,14 +128,14 @@ var ErrTooManySignups = errors.New("too many sign-up links open")
 // account already, a reminder of its user name instead, so the form says
 // the same either way.
 func (wk *Wiki) MailSignup(s *Settings, email string) error {
-	app := AppName
+	app := store.AppName
 	if u := s.UserByEmail(email); u != nil {
 		return wk.SendMail(wk.Cfg.Mail, email, "Your account on "+app, fmt.Sprintf(
 			"Someone, maybe you, asked for an account on %s (%s) with this address.\n\n"+
 				"You have one already: your user name is %s. Sign in at %s/login\n\n%s"+
 				"If it wasn't you, you can ignore this mail.\n", app, s.BaseURL, u.Name, s.BaseURL, wk.forgotHint(s, u)))
 	}
-	token := NewToken()
+	token := store.NewToken()
 	err := wk.changeLinks(func(links []WelcomeLink) ([]WelcomeLink, error) {
 		links = slices.DeleteFunc(links, func(l WelcomeLink) bool { return l.Kind == "signup" && people.SameEmail(l.Email, email) })
 		open := 0
@@ -243,7 +244,7 @@ func (wk *Wiki) NoteRemoved(name string) error {
 	if err := os.MkdirAll(filepath.Dir(wk.removedUsersPath()), 0o777); err != nil {
 		return err
 	}
-	unlock, err := LockFile(wk.removedUsersPath() + ".lock")
+	unlock, err := store.LockFile(wk.removedUsersPath() + ".lock")
 	if err != nil {
 		return err
 	}
@@ -272,7 +273,7 @@ func (wk *Wiki) removedUsers() ([]string, error) {
 		err = json.Unmarshal(b, &names)
 	}
 	if err != nil {
-		return nil, fmt.Errorf("%s/removed-users: %w", filepath.Base(StateDirIn(wk.Cfg.Data)), err)
+		return nil, fmt.Errorf("%s/removed-users: %w", filepath.Base(store.StateDirIn(wk.Cfg.Data)), err)
 	}
 	return names, nil
 }

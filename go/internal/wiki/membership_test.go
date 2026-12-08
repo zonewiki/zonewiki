@@ -7,6 +7,7 @@ import (
 	"testing"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
+	"zonewiki/internal/store"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/tasksyntax"
@@ -55,7 +56,7 @@ func memberAskers() map[string]Asker {
 		"dana, an admin":                      AsUser("dana"),
 		"vera, a viewer":                      AsUser("vera"),
 		"carol, disabled":                     AsUser("carol"),
-		"a visitor":                           AsUser(Visitor),
+		"a visitor":                           AsUser(store.Visitor),
 		"no one":                              {},
 		"no user of the wiki":                 AsUser("stranger"),
 		"alice's, without her private place":  {Name: "alice", NoPrivate: true},
@@ -299,7 +300,7 @@ func TestTheQuestionsOfAPlaceAgreeWithMember(t *testing.T) {
 			// (Zonewiki itself, as the store's every reader, is told every
 			// group there is).
 			want := []Owner{""}
-			if user.Name == Visitor || !wk.member(place.Everyone(), user).In() {
+			if user.Name == store.Visitor || !wk.member(place.Everyone(), user).In() {
 				want = nil
 			}
 			if own {
@@ -316,7 +317,7 @@ func TestTheQuestionsOfAPlaceAgreeWithMember(t *testing.T) {
 			}
 			// A list and a task are seen by who is in their owner's place, but a visitor.
 			for _, owner := range []Owner{"", "alice", "bob", "@dev", "@product", "@old", "@No Group"} {
-				in := user.Name != Visitor && wk.member(wk.OwnerPlace(owner), user).In()
+				in := user.Name != store.Visitor && wk.member(wk.OwnerPlace(owner), user).In()
 				if wk.CanSeeList(user, ListInfo{Name: "l", Owner: owner}) != in || wk.CanSeeTask(user, &Task{ID: "x", Owner: owner}) != in {
 					t.Errorf("users %v, %s: the list and task of %q, in their place %v", users, name, owner, in)
 				}
@@ -429,7 +430,7 @@ func TestWhoSeesATaskIsInItsFilesPlace(t *testing.T) {
 		{"alice", alice, "shared private devs unsaved"},
 		{"bob", AsUser("bob"), "shared"},
 		{"carol, disabled", AsUser("carol"), ""},
-		{"a visitor", AsUser(Visitor), ""},
+		{"a visitor", AsUser(store.Visitor), ""},
 		{"alice's, without her private place", Asker{Name: "alice", NoPrivate: true}, "shared devs"},
 		{"alice's, with no group", alice.WithSpaces([]string{"main"}), "shared private unsaved"},
 	} {

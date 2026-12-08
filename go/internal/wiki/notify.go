@@ -16,6 +16,7 @@ import (
 	"strings"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/oplog"
+	"zonewiki/internal/store"
 	"zonewiki/internal/tasklogic"
 )
 
@@ -62,14 +63,14 @@ func mailFooter(s *Settings, why string) string {
 	if s.BaseURL != "" {
 		where = "open " + s.BaseURL + "/notifications"
 	}
-	return "\n" + AppName + " sends this mail " + why + ". To turn it off, " + where + ".\n"
+	return "\n" + store.AppName + " sends this mail " + why + ". To turn it off, " + where + ".\n"
 }
 
 // taskMail: a mail about one task, sent in the background (a task write
 // doesn't wait for a mail server); a failure is logged.
 func (wk *Wiki) taskMail(s *Settings, name, subject, intro string, t *Task, text, kindLine string) {
 	var b strings.Builder
-	b.WriteString(intro + "\n\n  " + oneLine(t.Title) + "\n")
+	b.WriteString(intro + "\n\n  " + store.OneLine(t.Title) + "\n")
 	if s.BaseURL != "" {
 		b.WriteString("  " + s.BaseURL + "/tasks?task=" + t.ID + "\n")
 	}
@@ -94,7 +95,7 @@ func (wk *Wiki) TellMentioned(by string, t *Task, named []string, text ...string
 	}
 	for _, name := range named {
 		if name != by && wk.mails(s, name, "mentioned") && wk.CanSeeTask(AsUser(name), t) {
-			wk.taskMail(s, name, by+" mentioned you: "+oneLine(t.Title), by+" mentioned you on "+AppName+", in this task:", t,
+			wk.taskMail(s, name, by+" mentioned you: "+store.OneLine(t.Title), by+" mentioned you on "+store.AppName+", in this task:", t,
 				strings.Join(text, ""), "when someone mentions you")
 		}
 	}
@@ -120,7 +121,7 @@ func (wk *Wiki) tellComment(by string, t *Task, text string, named []string) {
 			continue
 		}
 		told = append(told, name)
-		wk.taskMail(s, name, by+" commented: "+oneLine(t.Title), by+" commented on this task on "+AppName+":", t, text,
+		wk.taskMail(s, name, by+" commented: "+store.OneLine(t.Title), by+" commented on this task on "+store.AppName+":", t, text,
 			"when someone comments on a task you have, gave or follow")
 	}
 }
@@ -151,7 +152,7 @@ func (wk *Wiki) TellAssigned(by string, before AssignedBefore, tasks ...*Task) {
 		}
 		to, subject, body := s.Users[name].Email, "", assignedMail(s, by, given[name])
 		if n := len(given[name]); n == 1 {
-			subject = by + " gave you a task: " + oneLine(given[name][0].Title)
+			subject = by + " gave you a task: " + store.OneLine(given[name][0].Title)
 		} else {
 			subject = fmt.Sprintf("%s gave you %d tasks", by, n)
 		}
@@ -168,12 +169,12 @@ func (wk *Wiki) TellAssigned(by string, before AssignedBefore, tasks ...*Task) {
 func assignedMail(s *Settings, by string, tasks []*Task) string {
 	var b strings.Builder
 	if len(tasks) == 1 {
-		fmt.Fprintf(&b, "%s assigned this task to you on %s:\n", by, AppName)
+		fmt.Fprintf(&b, "%s assigned this task to you on %s:\n", by, store.AppName)
 	} else {
-		fmt.Fprintf(&b, "%s assigned these tasks to you on %s:\n", by, AppName)
+		fmt.Fprintf(&b, "%s assigned these tasks to you on %s:\n", by, store.AppName)
 	}
 	for _, t := range tasks {
-		b.WriteString("\n  " + oneLine(t.Title) + "\n")
+		b.WriteString("\n  " + store.OneLine(t.Title) + "\n")
 		if s.BaseURL != "" {
 			b.WriteString("  " + s.BaseURL + "/tasks?task=" + t.ID + "\n")
 		}

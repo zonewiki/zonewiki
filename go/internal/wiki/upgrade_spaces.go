@@ -45,6 +45,7 @@ import (
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/settingsfile"
+	"zonewiki/internal/store"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/tasksyntax"
 )
@@ -149,8 +150,8 @@ func (wk *Wiki) MoveToSpaces(format int) (int, error) {
 	if format, err = wk.moveToSpaces(format); err != nil || wk.Settings().Users == nil {
 		return format, err
 	}
-	if now, err := wk.ReadWikiFormat(); err != nil || now < spacesFormat {
-		return format, fmt.Errorf("%s says format %d on disk (%v) with users, which needs %d: mend it and start again", FormatFileName, now, err, spacesFormat)
+	if now, err := wk.ReadWikiFormat(); err != nil || now < store.SpacesFormat {
+		return format, fmt.Errorf("%s says format %d on disk (%v) with users, which needs %d: mend it and start again", store.FormatFileName, now, err, store.SpacesFormat)
 	}
 	return format, nil
 }
@@ -189,7 +190,7 @@ func (wk *Wiki) journalCutOff() bool {
 	if err != nil || strings.TrimSpace(string(b)) != "" || pagefiles.Exists(j+".before") || !wk.Cfg.GitEnabled {
 		return false
 	}
-	if format, err := wk.ReadWikiFormat(); err != nil || format >= spacesFormat {
+	if format, err := wk.ReadWikiFormat(); err != nil || format >= store.SpacesFormat {
 		return false
 	}
 	// -z: each path as it is, not quoted (a name not in ASCII), one entry
@@ -260,7 +261,7 @@ func (wk *Wiki) moveToSpaces(format int) (int, error) {
 		if linked, err := wk.spacesLinked(m); err != nil {
 			return format, err
 		} else if linked {
-			return spacesFormat, wk.finishSpacesMove(m) // killed after its commits: what changed since is no part of them
+			return store.SpacesFormat, wk.finishSpacesMove(m) // killed after its commits: what changed since is no part of them
 		}
 	}
 	if !m.resumed {
@@ -273,7 +274,7 @@ func (wk *Wiki) moveToSpaces(format int) (int, error) {
 			return format, err
 		}
 	}
-	return spacesFormat, nil
+	return store.SpacesFormat, nil
 }
 
 // spacesMoveSkipped: moveToSpaces has nothing to do, a wiki without users
@@ -286,7 +287,7 @@ func (wk *Wiki) spacesMoveSkipped(format int) (bool, error) {
 		return true, wk.halfMovedWithoutUsers()
 	case !journaled && wk.Settings().Users == nil:
 		return true, nil
-	case !journaled && format >= spacesFormat:
+	case !journaled && format >= store.SpacesFormat:
 		return true, nil
 	}
 	return false, nil
@@ -302,7 +303,7 @@ func (wk *Wiki) nothingToMove(m *spacesMove, format int) (int, error) {
 	if err := wk.noteSpacesFormat(format); err != nil {
 		return format, err
 	}
-	return spacesFormat, wk.noshareToSpaces()
+	return store.SpacesFormat, wk.noshareToSpaces()
 }
 
 // beginSpacesMove: what a move (m) not resumed writes before its steps: the
@@ -335,7 +336,7 @@ func (wk *Wiki) beginSpacesMove(m *spacesMove) error {
 // file, as the move's step writes it (writeSpaceFiles); one that can't be
 // written stops the start, which writes it next time.
 func (wk *Wiki) mainSpaceAtUpgrade(format int) error {
-	if format >= spacesFormat {
+	if format >= store.SpacesFormat {
 		return nil
 	}
 	if err := wk.writeMainSpaceAtStart("", true); err != nil {
@@ -353,13 +354,13 @@ func (wk *Wiki) mainSpaceAtUpgrade(format int) error {
 // Uncommitted list, and the next commit of it (Commit all, a start's)
 // takes it.
 func (wk *Wiki) noteSpacesFormat(format int) error {
-	if format >= spacesFormat {
+	if format >= store.SpacesFormat {
 		return nil
 	}
-	path, err := wk.WriteWikiFormat(spacesFormat)
+	path, err := wk.WriteWikiFormat(store.SpacesFormat)
 	if err != nil {
 		return fmt.Errorf("%s can't be written (%v), and with users the wiki's files must say format %d before anything is written "+
-			"in spaces/: mend that (the file's folder, its owner, the disk) and start again", FormatFileName, err, spacesFormat)
+			"in spaces/: mend that (the file's folder, its owner, the disk) and start again", store.FormatFileName, err, store.SpacesFormat)
 	}
 	_ = wk.GitCommit("", commitwords.FormatNoted.Say(), path)
 	return nil
@@ -398,7 +399,7 @@ func (wk *Wiki) planSpacesMove(s *Settings, format int) (*spacesMove, error) {
 	if err != nil || m != nil {
 		return m, err
 	}
-	m = &spacesMove{Pages: map[string]string{}, Before: map[string]string{}, Upgrade: format < spacesFormat}
+	m = &spacesMove{Pages: map[string]string{}, Before: map[string]string{}, Upgrade: format < store.SpacesFormat}
 	found := m.topVariants(wk)
 	for _, dir := range []string{place.FormerUsersFolder(), place.FormerGroupsFolder()} {
 		more, err := m.scanFormer(wk, dir, dir == place.FormerUsersFolder())
@@ -650,7 +651,7 @@ func (m *spacesMove) scanFormer(wk *Wiki, dir string, users bool) (found []strin
 func (m *spacesMove) logStays() {
 	if len(m.stays) > 0 {
 		oplog.Logf("NOT MOVED: %s stay where they are, seen by no one, as this wiki has no %s, its spaces/ holds pages already and Zonewiki "+
-			"takes it for one kept in spaces/, where from now on %s. %s", strings.Join(m.stays, ", "), FormatFileName, strings.Join(m.becomes, ", "),
+			"takes it for one kept in spaces/, where from now on %s. %s", strings.Join(m.stays, ", "), store.FormatFileName, strings.Join(m.becomes, ", "),
 			notMovedHow())
 	}
 }
@@ -663,7 +664,7 @@ func (m *spacesMove) logStays() {
 func notMovedHow() string {
 	return "If they are an earlier Zonewiki's users' and groups' pages: stop Zonewiki, move spaces/ out of the wiki's folder " +
 		"(mv spaces ../spaces-aside, then git add -A spaces and commit it; not into another folder of the wiki, where its spaces' " +
-		"pages would be the main space's, read by every user), write 1 into " + FormatFileName + " and start it again: " +
+		"pages would be the main space's, read by every user), write 1 into " + store.FormatFileName + " and start it again: " +
 		"it moves private/ and groups/ into spaces/ (zonewiki upgrade --dry-run says what). Then put each page set aside back into its " +
 		"space's folder in spaces/ by hand."
 }
@@ -803,9 +804,9 @@ func (wk *Wiki) firstUsersPlan(s *Settings) (int, *spacesMove, error) {
 	format, err := wk.ReadWikiFormat()
 	if err != nil {
 		return format, nil, fmt.Errorf("%s names users now, and %s can't be read (%v): with users it must say format %d first",
-			people.ConfigName(), FormatFileName, err, spacesFormat)
+			people.ConfigName(), store.FormatFileName, err, store.SpacesFormat)
 	}
-	if format >= spacesFormat {
+	if format >= store.SpacesFormat {
 		return format, nil, nil
 	}
 	m, err := wk.planSpacesMove(s, format)
@@ -877,7 +878,7 @@ func (wk *Wiki) spacesMoveDryRun() (lines []string, folders []folderMove, stop e
 	case !journaled && wk.Settings().Users == nil:
 		return []string{"The wiki has no users: nothing moves. The start after its first user is added moves private/ and groups/ " +
 			"into spaces/ (The move into spaces/ in docs/spec/deployment.md)."}, nil, nil
-	case !journaled && format >= spacesFormat:
+	case !journaled && format >= store.SpacesFormat:
 		return []string{fmt.Sprintf("The wiki's files are in format %d: nothing moves; what lies in private/ and groups/ is seen by no one.", format)}, nil, nil
 	}
 	m, err := wk.planSpacesMove(wk.Settings(), format)
@@ -885,8 +886,8 @@ func (wk *Wiki) spacesMoveDryRun() (lines []string, folders []folderMove, stop e
 		return nil, nil, err
 	}
 	if !m.resumed && len(m.Folders) == 0 && len(m.stops) == 0 {
-		lines = []string{fmt.Sprintf("Nothing to move: the start notes format %d (%s), in a commit of its own if it isn't.", spacesFormat, FormatFileName)}
-		if format < spacesFormat && !wk.mainSpaceFileThere() {
+		lines = []string{fmt.Sprintf("Nothing to move: the start notes format %d (%s), in a commit of its own if it isn't.", store.SpacesFormat, store.FormatFileName)}
+		if format < store.SpacesFormat && !wk.mainSpaceFileThere() {
 			lines = append(lines, fmt.Sprintf("It writes the main space's member list, %s: members = %s.", people.SpaceFileName(place.MainSpaceFile),
 				strings.Join(entryWords(people.MainFirstList()), ", ")))
 		}
@@ -910,7 +911,7 @@ func (wk *Wiki) spacesMoveDryRun() (lines []string, folders []folderMove, stop e
 	lines = append(lines, m.taskFilesLines()...)
 	lines = append(lines, m.leftLines()...)
 	lines = append(lines, fmt.Sprintf("In two commits by Zonewiki: the folders moved as they are, with format %d written into %s, then the links re-pointed.",
-		spacesFormat, FormatFileName))
+		store.SpacesFormat, store.FormatFileName))
 	return lines, m.Folders, m.stopped()
 }
 
@@ -1032,7 +1033,7 @@ func (m *spacesMove) leftLines() []string {
 		lines = append(lines, "It leaves where they are, seen by no one (no user's or group's folder can be named so, or a link): "+strings.Join(m.left, ", "))
 	}
 	if len(m.stays) > 0 {
-		lines = append(lines, "NOT MOVED: it leaves where they are, seen by no one, as the wiki has no "+FormatFileName+", its spaces/ holds pages "+
+		lines = append(lines, "NOT MOVED: it leaves where they are, seen by no one, as the wiki has no "+store.FormatFileName+", its spaces/ holds pages "+
 			"already and it takes it for one kept in spaces/, where from now on "+strings.Join(m.becomes, ", ")+": "+strings.Join(m.stays, ", ")+
 			". "+notMovedHow())
 	}

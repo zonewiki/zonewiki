@@ -18,6 +18,7 @@ import (
 	"zonewiki/internal/history"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/people"
+	"zonewiki/internal/store"
 )
 
 // LastCommitsSoon starts the scan of the history if it hasn't started (in
@@ -75,7 +76,7 @@ func (wk *Wiki) changedBy(who Asker, slug string, mtime time.Time) string {
 		return ""
 	}
 	name := wk.CommitAuthor(c.Author)
-	if who.Name == Visitor && c.Author != people.VisitorAuthor {
+	if who.Name == store.Visitor && c.Author != people.VisitorAuthor {
 		name = ""
 	}
 	if m := (CommitMark{Assistant: c.Assistant}); m.ByAssistant() {
@@ -261,7 +262,7 @@ func (wk *Wiki) headOf(repo gitrepo.Repo) string {
 }
 
 // lastCommitGit: RunGit, counted.
-func (wk *Wiki) lastCommitGit(args ...string) GitResult {
+func (wk *Wiki) lastCommitGit(args ...string) store.GitResult {
 	wk.lastCommitGits.Add(1)
 	return wk.RunGit(args...)
 }

@@ -23,7 +23,7 @@ import (
 // wikiLayers: the layers of go/internal/wiki, bottom first.
 //
 //   - base: the catalog of refusals, the other packages' names under the
-//     wiki's (the *alias.go files, storeforward.go: the store's). The
+//     wiki's (the *alias.go files, storenames.go: the store's). The
 //     store itself (the wiki's settings, clock, storage, git, mail, the
 //     files Zonewiki keeps) is package store (go/internal/store), below
 //     the wiki; it can't import the wiki, so it names no Wiki.
@@ -55,7 +55,7 @@ var wikiLayerOf = map[string]string{
 	"messages_spaces.go": "base",
 	"messages_tasks.go":  "base",
 	"refusalalias.go":    "base",
-	"storeforward.go":    "base",
+	"storenames.go":      "base",
 	"tasksyntaxalias.go": "base",
 	"tasklogicalias.go":  "base",
 	"historyalias.go":    "base",

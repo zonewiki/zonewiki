@@ -23,6 +23,7 @@ import (
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/place"
+	"zonewiki/internal/store"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/tasklogic"
 	"zonewiki/internal/taskmodel"
@@ -38,7 +39,7 @@ func (wk *Wiki) newTaskStore() *taskfiles.Store {
 		FolderOwner: place.FolderOwner,
 		Users:       func() []string { return tasksyntax.SortedKeys(wk.Settings().Users) },
 		Private:     wk.hasPrivate,
-		NoTasks:     func(user Asker) bool { return user.Name == Visitor },
+		NoTasks:     func(user Asker) bool { return user.Name == store.Visitor },
 		Shared:      func(user Asker) bool { return wk.seesTasksAt(user, wk.OwnerPlace(taskmodel.SharedOwner)) },
 		MayWrite:    wk.mayWriteTaskFiles,
 		Groups:      wk.taskSpaces,

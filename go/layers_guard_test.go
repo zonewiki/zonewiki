@@ -839,6 +839,74 @@ func TestWebImportsOnlyThoseBelow(t *testing.T) {
 	}
 }
 
+// TestStoreNamesAreUsedAbove: each name go/internal/wiki/storenames.go
+// declares (the store's names the web, the tools and main read through
+// the wiki, since web and mcp may not import the store) is named wiki.X by
+// a file of the web, the tools or main, their tests too. One no longer used
+// there fails: the wiki's own code names package store, so the list holds
+// only what the layers above need.
+func TestStoreNamesAreUsedAbove(t *testing.T) {
+	fset := token.NewFileSet()
+	f, err := parser.ParseFile(fset, "internal/wiki/storenames.go", nil, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	declared := map[string]bool{}
+	for _, d := range f.Decls {
+		switch d := d.(type) {
+		case *ast.FuncDecl:
+			declared[d.Name.Name] = true
+		case *ast.GenDecl:
+			for _, spec := range d.Specs {
+				switch spec := spec.(type) {
+				case *ast.TypeSpec:
+					declared[spec.Name.Name] = true
+				case *ast.ValueSpec:
+					for _, n := range spec.Names {
+						declared[n.Name] = true
+					}
+				}
+			}
+		}
+	}
+	mains, _ := filepath.Glob("*.go")
+	web, _ := filepath.Glob("internal/web/*.go")
+	mcp, _ := filepath.Glob("internal/mcp/*.go")
+	if len(declared) == 0 || len(mains) == 0 || len(web) == 0 || len(mcp) == 0 {
+		t.Fatal("no names in storenames.go or no files in go/, internal/web or internal/mcp: the guard would pass whatever is declared")
+	}
+	used := map[string]bool{}
+	for _, name := range slices.Concat(mains, web, mcp) {
+		g, err := parser.ParseFile(fset, name, nil, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		local := ""
+		for _, im := range g.Imports {
+			if path, _ := strconv.Unquote(im.Path.Value); path == "zonewiki/internal/wiki" {
+				local = "wiki"
+				if im.Name != nil {
+					local = im.Name.Name
+				}
+			}
+		}
+		ast.Inspect(g, func(n ast.Node) bool {
+			if sel, ok := n.(*ast.SelectorExpr); ok && local != "" {
+				if x, ok := sel.X.(*ast.Ident); ok && x.Name == local {
+					used[sel.Sel.Name] = true
+				}
+			}
+			return true
+		})
+	}
+	for name := range declared {
+		if !used[name] {
+			t.Errorf("internal/wiki/storenames.go declares %s, which no file of the web, the tools or main names as the wiki's: "+
+				"the wiki's own code names package store (store.%s), so take %s out of storenames.go.", name, name, name)
+		}
+	}
+}
+
 // mainHTTPNames: the names of net/http package main may use: the client
 // the health command asks a running Zonewiki with (healthClient), its
 // transport, and the status of an answer. No server, handler, route,

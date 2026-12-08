@@ -14,6 +14,7 @@ import (
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/people"
 	"zonewiki/internal/refusal"
+	"zonewiki/internal/store"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/tasklogic"
 	"zonewiki/internal/taskmodel"
@@ -459,7 +460,7 @@ func TestInbox(t *testing.T) {
 	}
 	wikitest.WithUsers(t, wk, "alice", "bob", "vera")
 	wk.Settings().Users["vera"].Role = people.RoleViewer
-	if wk.InboxOwner(wiki.AsUser("alice")) != "alice" || wk.InboxOwner(wiki.AsUser(wiki.Visitor)) != "" {
+	if wk.InboxOwner(wiki.AsUser("alice")) != "alice" || wk.InboxOwner(wiki.AsUser(store.Visitor)) != "" {
 		t.Error("InboxOwner")
 	}
 	make := func(user string, kv ...any) (*wiki.Task, error) {

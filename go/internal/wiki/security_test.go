@@ -10,6 +10,7 @@ import (
 	"time"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/settingsfile"
+	"zonewiki/internal/store"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
 )
@@ -18,7 +19,7 @@ import (
 // are refused unchecked, however many were on their way.
 func TestTriesAtOnceAreCountedOneByOne(t *testing.T) {
 	wk := wiki.NewWiki()
-	th := wiki.NewThrottle()
+	th := store.NewThrottle()
 	var checked atomic.Int32
 	var wg sync.WaitGroup
 	for range 50 {
@@ -41,15 +42,15 @@ func TestTriesAtOnceAreCountedOneByOne(t *testing.T) {
 	}
 	// Another client isn't held up, and a right try clears its failures.
 	th.Failed(wk, "y", "bob")
-	if ok, wait := th.Try(wk, "y", "bob", func() bool { return true }); !ok || wait != 0 || th.Fails[wiki.PairKey("y", "bob")].Count != 0 {
-		t.Fatalf("y: %v %v %v", ok, wait, th.Fails[wiki.PairKey("y", "bob")])
+	if ok, wait := th.Try(wk, "y", "bob", func() bool { return true }); !ok || wait != 0 || th.Fails[store.PairKey("y", "bob")].Count != 0 {
+		t.Fatalf("y: %v %v %v", ok, wait, th.Fails[store.PairKey("y", "bob")])
 	}
 }
 
 func TestLongestWaitIsAnHour(t *testing.T) {
 	t.Parallel()
 	wk := wiki.NewWiki()
-	th := wiki.NewThrottle()
+	th := store.NewThrottle()
 	for range 30 {
 		th.Failed(wk, "x", "alice")
 	}
@@ -62,11 +63,11 @@ func TestQuietClientsAreForgotten(t *testing.T) {
 	t.Parallel()
 	wk := wiki.NewWiki()
 	at := wikitest.Clock(t, wk, time.Unix(1_000_000, 0))
-	th := wiki.NewThrottle()
+	th := store.NewThrottle()
 	th.Failed(wk, "old", "alice")
 	*at = at.Add(25 * time.Hour)
 	th.Failed(wk, "new", "alice")
-	if _, ok := th.Fails[wiki.PairKey("old", "alice")]; ok {
+	if _, ok := th.Fails[store.PairKey("old", "alice")]; ok {
 		t.Fatal("a client quiet for a day is kept")
 	}
 	if _, ok := th.Totals["old"]; ok {
@@ -81,7 +82,7 @@ func TestARightTryClearsOnlyItsAccount(t *testing.T) {
 	t.Parallel()
 	wk := wiki.NewWiki()
 	wikitest.Clock(t, wk, time.Unix(1_000_000, 0))
-	th := wiki.NewThrottle()
+	th := store.NewThrottle()
 	guesses := 0
 	for range 10 {
 		for range 4 {
@@ -109,9 +110,9 @@ func TestNamesSprayedCountTogether(t *testing.T) {
 	t.Parallel()
 	wk := wiki.NewWiki()
 	at := wikitest.Clock(t, wk, time.Unix(1_000_000, 0))
-	th := wiki.NewThrottle()
+	th := store.NewThrottle()
 	for i := range 20 {
-		if ok, wait := th.Try(wk, "x", "user"+wiki.Itoa(i), func() bool { return false }); ok || wait != 0 {
+		if ok, wait := th.Try(wk, "x", "user"+store.Itoa(i), func() bool { return false }); ok || wait != 0 {
 			t.Fatalf("try %d: %v %v", i, ok, wait)
 		}
 	}
@@ -146,7 +147,7 @@ func TestGuessesInADay(t *testing.T) {
 	wk := wiki.NewWiki()
 	count := func(next func(i int) string) int {
 		at := wikitest.Clock(t, wk, time.Unix(1_000_000, 0))
-		th := wiki.NewThrottle()
+		th := store.NewThrottle()
 		end, n := at.Add(24*time.Hour), 0
 		for at.Before(end) {
 			account := next(n)
@@ -160,7 +161,7 @@ func TestGuessesInADay(t *testing.T) {
 		return n
 	}
 	one := count(func(int) string { return "alice" })
-	many := count(func(i int) string { return "user" + wiki.Itoa(i) })
+	many := count(func(i int) string { return "user" + store.Itoa(i) })
 	t.Logf("guesses in a day: %d for one account, %d over many", one, many)
 	if one != 33 || many != 49 {
 		t.Fatalf("one account %d (want 33), many names %d (want 49): update docs/spec/security.md, Throttling", one, many)
@@ -170,14 +171,14 @@ func TestGuessesInADay(t *testing.T) {
 func TestSecretKeyIsMadeOnceAndKept(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
-	key := wiki.SecretKey(dir)
+	key := store.SecretKey(dir)
 	path := filepath.Join(dir, ".zone", "secret_key")
 	b, _ := os.ReadFile(path)
 	st, _ := os.Stat(path)
 	if len(key) != 64 || string(b) != string(key) || st.Mode().Perm() != 0o600 {
 		t.Fatalf("key %q, file %q, mode %v", key, b, st.Mode())
 	}
-	if string(wiki.SecretKey(dir)) != string(key) {
+	if string(store.SecretKey(dir)) != string(key) {
 		t.Fatal("a restart doesn't keep it")
 	}
 }
@@ -186,7 +187,7 @@ func TestSecretKeyWithoutAWritableWiki(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
 	_ = os.WriteFile(filepath.Join(dir, ".zone"), []byte("not a folder"), 0o666)
-	first, second := wiki.SecretKey(dir), wiki.SecretKey(dir)
+	first, second := store.SecretKey(dir), store.SecretKey(dir)
 	if len(first) != 64 || len(second) != 64 || string(first) == string(second) {
 		t.Fatal("works, not kept")
 	}
@@ -253,8 +254,8 @@ func TestLoadConfig(t *testing.T) {
 
 func TestVersionIsSemver(t *testing.T) {
 	t.Parallel()
-	if !regexp.MustCompile(`^\d+\.\d+\.\d+(-dev)?$`).MatchString(wiki.Version) {
-		t.Errorf("version %q", wiki.Version)
+	if !regexp.MustCompile(`^\d+\.\d+\.\d+(-dev)?$`).MatchString(store.Version) {
+		t.Errorf("version %q", store.Version)
 	}
 }
 

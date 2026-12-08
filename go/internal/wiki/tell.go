@@ -15,6 +15,7 @@ import (
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/place"
+	"zonewiki/internal/store"
 )
 
 // tellNoteMost: how long the line told with a page may be, in characters.
@@ -143,7 +144,7 @@ func (wk *Wiki) tellMail(s *Settings, name, by, slug, note string) {
 		title = mdtext.SlugDisplayName(slug)
 	}
 	var b strings.Builder
-	b.WriteString(by + " wants you to see this page on " + AppName + ":\n\n  " + oneLine(title) + "\n")
+	b.WriteString(by + " wants you to see this page on " + store.AppName + ":\n\n  " + store.OneLine(title) + "\n")
 	if s.BaseURL != "" {
 		b.WriteString("  " + s.BaseURL + mdtext.PathURL("page", slug) + "\n")
 	}
@@ -151,7 +152,7 @@ func (wk *Wiki) tellMail(s *Settings, name, by, slug, note string) {
 		b.WriteString("\n" + by + " wrote: " + note + "\n")
 	}
 	b.WriteString(mailFooter(s, "when someone mentions you or wants you to see a page"))
-	to, subject, body := s.Users[name].Email, by+" wants you to see: "+oneLine(title), b.String()
+	to, subject, body := s.Users[name].Email, by+" wants you to see: "+store.OneLine(title), b.String()
 	go func() {
 		if err := wk.SendMail(wk.Cfg.Mail, to, subject, body); err != nil {
 			oplog.Logf("mail to %s about the page %s: %v", name, slug, err)

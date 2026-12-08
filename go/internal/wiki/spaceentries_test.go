@@ -9,6 +9,7 @@ import (
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/settingsfile"
+	"zonewiki/internal/store"
 )
 
 // saveSettings: the settings file with edit made, saved as a command saves
@@ -278,7 +279,7 @@ func TestALoneCRHidesNoEntry(t *testing.T) {
 // once it is mended.
 func TestANameIsNotMadeWhileAFileNamingItCantBeChanged(t *testing.T) {
 	wk, _ := configWiki(t, "base-url = https://wiki.example.org\n"+entriesUser("owner", "role = admin\n")+entriesUser("member", "")+entriesUser("maker", ""))
-	wk.Cfg.Signup, wk.Cfg.Mail = true, MailConfig{Spool: true}
+	wk.Cfg.Signup, wk.Cfg.Mail = true, store.MailConfig{Spool: true}
 	// A sign-up link as MailSignup keeps it: one is asked as it is used.
 	link := WelcomeLink{Hash: people.HashToken("signup-token"), Kind: "signup", Email: "m@example.org", Expires: wk.Now().Add(time.Hour).UTC()}
 	if err := wk.changeLinks(func(l []WelcomeLink) ([]WelcomeLink, error) { return append(l, link), nil }); err != nil {

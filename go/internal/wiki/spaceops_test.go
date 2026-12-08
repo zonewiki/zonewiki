@@ -16,6 +16,7 @@ import (
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/settingsfile"
+	"zonewiki/internal/store"
 	"zonewiki/internal/taskmodel"
 )
 
@@ -66,7 +67,7 @@ func TestWhoeverMayWriteMakesASpaceAndOwnsIt(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(wk.Cfg.Data, "spaces/kitchen")); err == nil {
 		t.Error("the file is all: the folder comes with the home, at a later visit")
 	}
-	for who, user := range map[string]Asker{"viewer": AsUser("vera"), "visitor": AsUser(Visitor), "read-only connection": readOnly("bob"),
+	for who, user := range map[string]Asker{"viewer": AsUser("vera"), "visitor": AsUser(store.Visitor), "read-only connection": readOnly("bob"),
 		"disabled": AsUser("carol"), "no user": AsUser("stranger")} {
 		if _, err := wk.MakeSpaceOp(user, "porch", "", nil); !refusedWith(err, refusal.RefusedReadOnly) {
 			t.Errorf("%s made a space: %v", who, err)
@@ -267,7 +268,7 @@ func TestOwnersAndAdminsChangeASpacesListAndTitle(t *testing.T) {
 	}{
 		"member who writes":    {AsUser("bob"), refusal.RefusedReadOnly},
 		"outsider":             {AsUser("frank"), refusal.RefusedNotFound},
-		"visitor":              {AsUser(Visitor), refusal.RefusedNotFound},
+		"visitor":              {AsUser(store.Visitor), refusal.RefusedNotFound},
 		"read-only connection": {readOnly("alice"), refusal.RefusedReadOnly},
 	} {
 		err := wk.SpaceTitleOp(c.user, "garden", "Mine")
@@ -752,7 +753,7 @@ func TestManyLosingTheMainSpaceAreCounted(t *testing.T) {
 	t.Parallel()
 	wk := opsWiki(t)
 	for i := range 9 {
-		wk.Settings().Users["u"+Itoa(i)] = &User{Name: "u" + Itoa(i)}
+		wk.Settings().Users["u"+store.Itoa(i)] = &User{Name: "u" + store.Itoa(i)}
 	}
 	writeSpace(t, wk, place.MainSpaceFile, "members = everyone:writes, admins:owns\n")
 	var ask *AskError

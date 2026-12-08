@@ -33,6 +33,7 @@ import (
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
+	"zonewiki/internal/store"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/tasksyntax"
 )
@@ -58,7 +59,7 @@ func AsUser(name string) Asker { return askerpkg.User(name) }
 // none any more (deleted for good: the files stay, for the undo) no one's.
 // Without users everyone's, as everything is.
 func (wk *Wiki) seesTaskFiles(user Asker, id string) bool {
-	if user.Name == Visitor || !place.TaskFolderRE.MatchString(id) {
+	if user.Name == store.Visitor || !place.TaskFolderRE.MatchString(id) {
 		return false
 	}
 	s := wk.settingsOf(user)
@@ -657,7 +658,7 @@ func (wk *Wiki) WritersSaid(user Asker) map[string]WritersOf {
 // their name), "" without users (or for Zonewiki itself, which has no
 // user, and for a visitor).
 func (wk *Wiki) PrivateFolder(user Asker) string {
-	if wk.Settings().Users == nil || user.Name == "" || user.Name == Visitor {
+	if wk.Settings().Users == nil || user.Name == "" || user.Name == store.Visitor {
 		return ""
 	}
 	return place.UserFolder(user.Name)

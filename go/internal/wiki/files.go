@@ -15,6 +15,7 @@ import (
 	"zonefiles"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/pagefiles"
+	"zonewiki/internal/store"
 )
 
 // BuiltInPublic: the browser code built into the binary.
@@ -63,7 +64,7 @@ func PublicNear(dir string) string {
 		if !pagefiles.Exists(entry) {
 			continue
 		}
-		if !ownFolder(p) || !ownFolder(entry) {
+		if !store.OwnFolder(p) || !store.OwnFolder(entry) {
 			oplog.Logf("not using the browser code in %s (it is another user's, or others can write to it): "+
 				"the binary's own copy is served. --public %s uses it all the same.", p, p)
 			continue

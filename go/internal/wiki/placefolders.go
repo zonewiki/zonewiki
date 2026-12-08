@@ -21,6 +21,7 @@ import (
 	"zonewiki/internal/history"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/refusal"
+	"zonewiki/internal/store"
 
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/taskfiles"
@@ -49,7 +50,7 @@ func (wk *Wiki) folderHasHistory(folders ...string) bool {
 // for whether a name has a past: a log git couldn't give counts as one
 // that did, unless the repository has no commit at all. No repository
 // (a folder never started as a wiki): nothing found.
-func (wk *Wiki) logFinds(r GitResult) bool {
+func (wk *Wiki) logFinds(r store.GitResult) bool {
 	if !pagefiles.Exists(filepath.Join(wk.Cfg.Data, ".git")) {
 		return false
 	}

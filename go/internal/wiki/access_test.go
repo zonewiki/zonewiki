@@ -16,6 +16,7 @@ import (
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
+	"zonewiki/internal/store"
 	"zonewiki/internal/textsearch"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
@@ -170,7 +171,7 @@ func TestStrayMarks(t *testing.T) {
 	if got := wk.StrayMarks(); !slices.Equal(got, want) {
 		t.Errorf("with users: %v", got)
 	}
-	if err := os.WriteFile(filepath.Join(wk.Cfg.Data, wiki.FormatFileName), []byte("2\n"), 0o666); err != nil {
+	if err := os.WriteFile(filepath.Join(wk.Cfg.Data, store.FormatFileName), []byte("2\n"), 0o666); err != nil {
 		t.Fatal(err)
 	}
 	if line := wk.StrayMarksLine(want); strings.Contains(line, "earlier Zonewiki") {
@@ -471,7 +472,7 @@ func TestGroupFolders(t *testing.T) {
 		// carol is in no group, dana an admin in another, a visitor and
 		// Zonewiki's own "" in none; eve, disabled, is in no space, the
 		// main space neither.
-		for _, who := range []string{"carol", "dana", "eve", wiki.Visitor, "", "nobody"} {
+		for _, who := range []string{"carol", "dana", "eve", store.Visitor, "", "nobody"} {
 			others := c.others && who != "eve"
 			if wk.CanSee(wiki.AsUser(who), c.slug) != others || wk.CanWrite(wiki.AsUser(who), c.slug) && !others {
 				t.Errorf("%s: %q sees %v", c.slug, who, wk.CanSee(wiki.AsUser(who), c.slug))
@@ -485,7 +486,7 @@ func TestGroupFolders(t *testing.T) {
 		if wk.CanSeePath(wiki.AsUser("alice"), path) != want {
 			t.Errorf("CanSeePath(alice, %s) != %v", path, want)
 		}
-		if wk.CanSeePath(wiki.AsUser("carol"), path) || wk.CanSeePath(wiki.AsUser(wiki.Visitor), path) {
+		if wk.CanSeePath(wiki.AsUser("carol"), path) || wk.CanSeePath(wiki.AsUser(store.Visitor), path) {
 			t.Errorf("%s: seen by someone in no group", path)
 		}
 	}
@@ -946,7 +947,7 @@ func TestAPlaceNobodyNamedIsNoOnes(t *testing.T) {
 	}
 	askers := func() []wiki.Asker {
 		alice := wiki.AsUser("alice")
-		return []wiki.Asker{alice, wiki.AsUser("bob"), wiki.AsUser("dana"), wiki.AsUser("vera"), wiki.AsUser(wiki.Visitor), wiki.AsUser("carol"), {},
+		return []wiki.Asker{alice, wiki.AsUser("bob"), wiki.AsUser("dana"), wiki.AsUser("vera"), wiki.AsUser(store.Visitor), wiki.AsUser("carol"), {},
 			{Name: "alice", NoPrivate: true}, {Name: "alice", ReadOnly: true}, alice.WithSpaces([]string{"main"}), alice.WithSpaces([]string{"main", "dev"})}
 	}
 	// Unnamed, each way there is.
@@ -1187,10 +1188,10 @@ func TestWhoWritesAtAPlace(t *testing.T) {
 	check("with users", users)
 	// A visitor, who is there only in a public wiki: of pages by how it is
 	// public, of tasks never.
-	wk.Cfg.Public = wiki.PublicView
-	check("public to read", append(users, who{"a visitor", wiki.AsUser(wiki.Visitor), false, wiki.MsgVisitor.With().String()}))
-	wk.Cfg.Public = wiki.PublicEdit
-	check("public to edit", append(users, who{"a visitor", wiki.AsUser(wiki.Visitor), true, wiki.MsgVisitor.With().String()}))
+	wk.Cfg.Public = store.PublicView
+	check("public to read", append(users, who{"a visitor", wiki.AsUser(store.Visitor), false, wiki.MsgVisitor.With().String()}))
+	wk.Cfg.Public = store.PublicEdit
+	check("public to edit", append(users, who{"a visitor", wiki.AsUser(store.Visitor), true, wiki.MsgVisitor.With().String()}))
 	wk.Cfg.Public = ""
 
 	// Asked beside who sees the place: CanWrite and CanWriteList are both.
@@ -1228,12 +1229,12 @@ func TestWhoWritesAtAPlace(t *testing.T) {
 		}
 	}
 	// A visitor edits what is everyone's, and no task.
-	wk.Cfg.Public = wiki.PublicEdit
-	if v := wiki.AsUser(wiki.Visitor); !wk.CanWrite(v, "plans") || wk.CanWrite(v, "spaces/dev/roadmap") || wk.CanWriteList(v, wiki.ListInfo{Name: "l"}) {
+	wk.Cfg.Public = store.PublicEdit
+	if v := wiki.AsUser(store.Visitor); !wk.CanWrite(v, "plans") || wk.CanWrite(v, "spaces/dev/roadmap") || wk.CanWriteList(v, wiki.ListInfo{Name: "l"}) {
 		t.Error("a visitor of a wiki public to edit: the shared page, and nothing else")
 	}
-	wk.Cfg.Public = wiki.PublicView
-	if v := wiki.AsUser(wiki.Visitor); wk.CanWrite(v, "plans") || !wk.ReadOnly(v, "plans") || wk.ReadOnlyWhy(v, "plans").String() != wiki.MsgVisitor.With().String() || wk.CanWriteList(v, wiki.ListInfo{Name: "l"}) {
+	wk.Cfg.Public = store.PublicView
+	if v := wiki.AsUser(store.Visitor); wk.CanWrite(v, "plans") || !wk.ReadOnly(v, "plans") || wk.ReadOnlyWhy(v, "plans").String() != wiki.MsgVisitor.With().String() || wk.CanWriteList(v, wiki.ListInfo{Name: "l"}) {
 		t.Error("a visitor of a wiki public to read")
 	}
 }
@@ -1305,7 +1306,7 @@ func TestAPathsFolderIsReadInAnyCaseAsPlaceOfFolds(t *testing.T) {
 			t.Errorf("bob sees %s", rel)
 		}
 	}
-	if wk.CanSeePath(wiki.AsUser(wiki.Visitor), "_TASKS/tasks.json") {
+	if wk.CanSeePath(wiki.AsUser(store.Visitor), "_TASKS/tasks.json") {
 		t.Error("a visitor sees a task file spelled in capitals")
 	}
 }

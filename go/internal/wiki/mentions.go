@@ -20,6 +20,7 @@ import (
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/pagefiles"
+	"zonewiki/internal/store"
 	"zonewiki/internal/tasklogic"
 	"zonewiki/internal/tasksyntax"
 )
@@ -88,7 +89,7 @@ func mentionable(changed []string) map[string]string {
 // users, nobody's write, too many pages).
 func (wk *Wiki) mentionsBefore(by string, changed []string, parent string) (pages map[string]string, before []string, tells bool) {
 	s := wk.Settings()
-	if s.Users == nil || by == "" || by == Visitor {
+	if s.Users == nil || by == "" || by == store.Visitor {
 		return nil, nil, false
 	}
 	pages = mentionable(changed)
@@ -157,12 +158,12 @@ func (wk *Wiki) tellMentions(by, sha string, pages map[string]string, before []s
 func (wk *Wiki) pageMentionMail(s *Settings, name, by, slug string) {
 	title := mdtext.SlugDisplayName(slug)
 	var b strings.Builder
-	b.WriteString(by + " mentioned you on " + AppName + ", on this page:\n\n  " + oneLine(title) + "\n")
+	b.WriteString(by + " mentioned you on " + store.AppName + ", on this page:\n\n  " + store.OneLine(title) + "\n")
 	if s.BaseURL != "" {
 		b.WriteString("  " + s.BaseURL + mentionHref(slug, name) + "\n")
 	}
 	b.WriteString(mailFooter(s, "when someone mentions you"))
-	to, subject, body := s.Users[name].Email, by+" mentioned you: "+oneLine(title), b.String()
+	to, subject, body := s.Users[name].Email, by+" mentioned you: "+store.OneLine(title), b.String()
 	go func() {
 		if err := wk.SendMail(wk.Cfg.Mail, to, subject, body); err != nil {
 			oplog.Logf("mail to %s about a mention on %s: %v", name, slug, err)
@@ -253,7 +254,7 @@ func mentionSaid(text, name string) string {
 // the latest first: of pages that are there and that they see (a page
 // moved or narrowed since tells nothing).
 func (wk *Wiki) MentionsFor(user Asker) []ShownMention {
-	if user.Name == "" || user.Name == Visitor || wk.Current.Load().Users == nil {
+	if user.Name == "" || user.Name == store.Visitor || wk.Current.Load().Users == nil {
 		return nil
 	}
 	var out []ShownMention
@@ -349,7 +350,7 @@ func (wk *Wiki) UnreadMentions(user string, slugs ...string) {
 // and for a visitor: who isn't signed in isn't shown who the users are.
 func (wk *Wiki) MentionChips(rq *Req, slug string) func(name string) (chip, me bool) {
 	s := wk.Settings()
-	if rq == nil || s.Users == nil || rq.Who().Name == "" || rq.Who().Name == Visitor {
+	if rq == nil || s.Users == nil || rq.Who().Name == "" || rq.Who().Name == store.Visitor {
 		return nil
 	}
 	told := wk.MentionableOn(rq.Who(), slug, true)
@@ -365,7 +366,7 @@ func (wk *Wiki) MentionChips(rq *Req, slug string) func(name string) (chip, me b
 // oneself tells nobody).
 func (wk *Wiki) MentionableOn(user Asker, slug string, self bool) []string {
 	s := wk.Settings()
-	if s.Users == nil || user.Name == "" || user.Name == Visitor {
+	if s.Users == nil || user.Name == "" || user.Name == store.Visitor {
 		return nil
 	}
 	var names []string

@@ -30,6 +30,7 @@ import (
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
+	"zonewiki/internal/store"
 	"zonewiki/internal/tasksyntax"
 	"zonewiki/internal/textsearch"
 )
@@ -184,7 +185,7 @@ func (wk *Wiki) WhoSees(p Place) string {
 	case len(who) == 1:
 		return who[0] + " sees"
 	case len(who) > 8:
-		return Itoa(len(who)) + " people see"
+		return store.Itoa(len(who)) + " people see"
 	}
 	return strings.Join(who[:len(who)-1], ", ") + " and " + who[len(who)-1] + " see"
 }
@@ -438,7 +439,7 @@ func (wk *Wiki) entriesSaid(p Place) string {
 		return "no entry"
 	}
 	if len(sp.Entries) > 8 {
-		return Itoa(len(sp.Entries)) + " entries"
+		return store.Itoa(len(sp.Entries)) + " entries"
 	}
 	var who []string
 	for _, e := range sp.Entries {

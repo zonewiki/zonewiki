@@ -10,6 +10,7 @@ import (
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
+	"zonewiki/internal/store"
 
 	"zonewiki/internal/taskmodel"
 )
@@ -59,7 +60,7 @@ func TestAPrivateSpaceIsMadeByItsUserAloneUnderAnyNameButTheirOwn(t *testing.T) 
 	if _, err := wk.MakePrivateSpaceOp(alice, "lines", "a b"); err == nil {
 		t.Error("a title of two lines")
 	}
-	for _, who := range []Asker{AsUser("vera"), AsUser(Visitor), {}, {Name: "alice", NoPrivate: true}} {
+	for _, who := range []Asker{AsUser("vera"), AsUser(store.Visitor), {}, {Name: "alice", NoPrivate: true}} {
 		if _, err := wk.MakePrivateSpaceOp(who, "notes", ""); err == nil || wk.MayMakePrivateSpace(who) {
 			t.Errorf("%+v made one", who)
 		}

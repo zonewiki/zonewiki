@@ -18,6 +18,7 @@ import (
 	"time"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/mdtext"
+	"zonewiki/internal/store"
 	"zonewiki/internal/tasksyntax"
 	"zonewiki/internal/textsearch"
 )
@@ -118,7 +119,7 @@ func (wk *Wiki) VisitorSkips(rq *Req, slug string) bool {
 
 // SeesNoTask: rq is a public wiki's visitor's, who sees no task (nil:
 // Zonewiki itself, which sees all).
-func SeesNoTask(rq *Req) bool { return rq != nil && rq.User.Name == Visitor }
+func SeesNoTask(rq *Req) bool { return rq != nil && rq.User.Name == store.Visitor }
 
 // TaskStatus: "open", "done" or "won't do".
 func TaskStatus(t *Task) string {

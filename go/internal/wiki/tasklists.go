@@ -22,6 +22,7 @@ import (
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
+	"zonewiki/internal/store"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/tasklogic"
 	"zonewiki/internal/taskmodel"
@@ -36,7 +37,7 @@ import (
 // (groups). A visitor sees no list.
 func (wk *Wiki) listRegistries(user Asker) (shared, own *taskfiles.Registry, groups []*taskfiles.Registry) {
 	shared = &taskfiles.Registry{}
-	if user.Name == Visitor {
+	if user.Name == store.Visitor {
 		return shared, nil, nil
 	}
 	for _, o := range wk.TaskFiles.Owners(user) {
@@ -223,7 +224,7 @@ func (wk *Wiki) MineFilter(user Asker, lists map[string]ListInfo) func(*Task) bo
 // hasUpdates: user has an Updates view: with users, anyone who sees tasks
 // (news is what someone else did).
 func (wk *Wiki) hasUpdates(user Asker) bool {
-	return wk.Settings().Users != nil && user.Name != "" && user.Name != Visitor
+	return wk.Settings().Users != nil && user.Name != "" && user.Name != store.Visitor
 }
 
 // ScopeFilter: the tasks a view of scope shows user: My tasks (MineScope),

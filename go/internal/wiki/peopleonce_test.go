@@ -12,6 +12,7 @@ import (
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/settingsfile"
+	"zonewiki/internal/store"
 	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/tasksyntax"
 )
@@ -169,7 +170,7 @@ func peoplePlaces(wk *Wiki) []Place {
 // is no user, and connections of each given less: no personal space, the
 // main space alone.
 func peopleAskers(wk *Wiki) []Asker {
-	out := []Asker{AsUser(Visitor), {}, AsUser("stranger")}
+	out := []Asker{AsUser(store.Visitor), {}, AsUser("stranger")}
 	for _, n := range tasksyntax.SortedKeys(wk.Settings().Users) {
 		out = append(out, AsUser(n), Asker{Name: n, NoPrivate: true}, AsUser(n).WithSpaces([]string{"main"}))
 	}
@@ -239,7 +240,7 @@ func peopleAnswers(wk *Wiki, naive bool) string {
 // naiveTellables: Tellables worked out anew, MentionableOn's people too.
 func naiveTellables(wk *Wiki, user Asker, slug string) (names []string, groups []TellGroup) {
 	s := wk.Settings()
-	if s.Users == nil || user.Name == "" || user.Name == Visitor || !wk.CanSee(user, slug) {
+	if s.Users == nil || user.Name == "" || user.Name == store.Visitor || !wk.CanSee(user, slug) {
 		return nil, nil
 	}
 	names = slices.DeleteFunc(naivePlaceSeers(wk, wk.PlaceOf(slug)), func(name string) bool { return !s.CanBeTold(name) || name == user.Name })

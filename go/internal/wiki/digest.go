@@ -20,6 +20,7 @@ import (
 	"zonewiki/internal/history"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/oplog"
+	"zonewiki/internal/store"
 	"zonewiki/internal/tasklogic"
 	"zonewiki/internal/tasksyntax"
 )
@@ -270,7 +271,7 @@ func (wk *Wiki) digestFor(name string, since, t time.Time) digest {
 			continue
 		}
 		if at := all[len(all)-1].At; at >= sinceMinute {
-			updates = append(updates, update{digestTask{task.ID, oneLine(task.Title), tasklogic.NewsText(all, "you", " · ")}, at})
+			updates = append(updates, update{digestTask{task.ID, store.OneLine(task.Title), tasklogic.NewsText(all, "you", " · ")}, at})
 		} else {
 			d.OlderUpdates++
 		}
@@ -308,9 +309,9 @@ func (wk *Wiki) digestFor(name string, since, t time.Time) digest {
 	slices.SortStableFunc(due, func(a, b *Task) int { return strings.Compare(a.DueDate, b.DueDate) })
 	for _, task := range due {
 		if tasklogic.TaskOverdue(task, day) {
-			d.Overdue = append(d.Overdue, digestTask{task.ID, oneLine(task.Title), "due " + task.DueDate})
+			d.Overdue = append(d.Overdue, digestTask{task.ID, store.OneLine(task.Title), "due " + task.DueDate})
 		} else {
-			d.DueToday = append(d.DueToday, digestTask{task.ID, oneLine(task.Title), ""})
+			d.DueToday = append(d.DueToday, digestTask{task.ID, store.OneLine(task.Title), ""})
 		}
 	}
 	return d
@@ -325,14 +326,14 @@ func (d digest) subject() string {
 		if n == 1 {
 			parts = append(parts, "1 "+one)
 		} else if n > 1 {
-			parts = append(parts, Itoa(n)+" "+many)
+			parts = append(parts, store.Itoa(n)+" "+many)
 		}
 	}
 	count(len(d.Updates), "update", "updates")
 	count(len(d.Mentions), "mention", "mentions")
 	count(len(d.Pages), "watched page changed", "watched pages changed")
 	count(len(d.DueToday), "task due today", "tasks due today")
-	return AppName + ": " + strings.Join(parts, ", ")
+	return store.AppName + ": " + strings.Join(parts, ", ")
 }
 
 // mail: the mail's subject and text. Links only where Zonewiki knows its
@@ -362,7 +363,7 @@ func (d digest) mail(s *Settings) (subject, body string) {
 			link("/tasks?task=" + t.ID)
 		}
 	}
-	fmt.Fprintf(&b, "Good morning, %s. On %s since %s:\n", d.user, AppName, d.since.Format("Jan 2, 15:04"))
+	fmt.Fprintf(&b, "Good morning, %s. On %s since %s:\n", d.user, store.AppName, d.since.Format("Jan 2, 15:04"))
 	tasks("UPDATES ON YOUR TASKS", d.Updates)
 	if d.OlderUpdates > 0 && len(d.Updates) > 0 {
 		fmt.Fprintf(&b, "\n  and %d %s from before, not read yet\n", d.OlderUpdates, history.Plural(d.OlderUpdates, "update"))
@@ -378,12 +379,12 @@ func (d digest) mail(s *Settings) (subject, body string) {
 				break
 			}
 			if m.Told {
-				b.WriteString("\n  " + oneLine(m.Title) + "\n  " + m.By + " wants you to see this\n")
+				b.WriteString("\n  " + store.OneLine(m.Title) + "\n  " + m.By + " wants you to see this\n")
 				if m.Note != "" {
 					b.WriteString("  “" + m.Note + "”\n")
 				}
 			} else {
-				b.WriteString("\n  " + oneLine(m.Title) + "\n  " + m.By + " mentioned you\n")
+				b.WriteString("\n  " + store.OneLine(m.Title) + "\n  " + m.By + " mentioned you\n")
 			}
 			link(m.Href)
 		}

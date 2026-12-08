@@ -12,6 +12,7 @@ import (
 	"strings"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/people"
+	"zonewiki/internal/store"
 )
 
 // ResetByMailOn: a user may ask for a reset link by mail: the deployment
@@ -46,11 +47,11 @@ func (wk *Wiki) MailReset(s *Settings, u *User) error {
 	if err != nil {
 		return err
 	}
-	err = wk.SendMail(wk.Cfg.Mail, u.Email, "A new password on "+AppName, fmt.Sprintf(
+	err = wk.SendMail(wk.Cfg.Mail, u.Email, "A new password on "+store.AppName, fmt.Sprintf(
 		"Someone, maybe you, asked for a new password for the user %s on %s (%s).\n\n"+
 			"To choose one, open this link within 24 hours; it works once:\n\n%s\n\n"+
 			"If it wasn't you, you can ignore this mail: nothing has changed, and your password stays as it is.\n",
-		u.Name, AppName, s.BaseURL, LinkURL(s.BaseURL, token)))
+		u.Name, store.AppName, s.BaseURL, LinkURL(s.BaseURL, token)))
 	if err != nil {
 		if err := wk.changeLinks(func(links []WelcomeLink) ([]WelcomeLink, error) {
 			return slices.DeleteFunc(links, func(l WelcomeLink) bool { return l.Hash == people.HashToken(token) }), nil

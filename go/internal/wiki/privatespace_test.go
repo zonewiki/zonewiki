@@ -9,6 +9,7 @@ import (
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
+	"zonewiki/internal/store"
 )
 
 // A private space is found by its file in the space book, under its very
@@ -70,7 +71,7 @@ func TestAUsersPrivateSpacesAreTheirsAlone(t *testing.T) {
 	if want := []string{"journal=Journal", "papers=Papers", "zz=zz"}; !slices.Equal(got, want) {
 		t.Errorf("%q, want %q", got, want)
 	}
-	for _, who := range []Asker{AsUser("bob"), AsUser(Visitor), {}, {Name: "alice", NoPrivate: true}} {
+	for _, who := range []Asker{AsUser("bob"), AsUser(store.Visitor), {}, {Name: "alice", NoPrivate: true}} {
 		if got := wk.PrivateSpaces(who); len(got) != 0 {
 			t.Errorf("%+v is given %+v", who, got)
 		}

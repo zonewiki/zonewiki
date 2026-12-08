@@ -7,6 +7,7 @@ import (
 	"testing"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
+	"zonewiki/internal/store"
 )
 
 // inMain: who of spaceAskers is in the main space, A–Z, each with "!" when
@@ -88,7 +89,7 @@ func TestAMainSpaceWithoutAFileIsNoOnes(t *testing.T) {
 	bare := testWiki(t, nil)
 	_ = os.Remove(bare.StatePath(people.SpaceFilesDir, place.MainSpaceFile))
 	bare.takeSpacesNow()
-	if !bare.CanWrite(AsUser(""), "plans") || !bare.CanSee(AsUser(Visitor), "plans") {
+	if !bare.CanWrite(AsUser(""), "plans") || !bare.CanSee(AsUser(store.Visitor), "plans") {
 		t.Error("without users the main space isn't everyone's")
 	}
 }
@@ -286,13 +287,13 @@ func TestTheWikisGuideIsAPlaceOfItsOwn(t *testing.T) {
 		t.Error("the wiki's guide with the main space off")
 	}
 	disabled := AsUser("carol")
-	for _, user := range []Asker{AsUser(Visitor), {}, disabled} {
+	for _, user := range []Asker{AsUser(store.Visitor), {}, disabled} {
 		if wk.CanSee(user, "wiki-guide") {
 			t.Errorf("%+v reads the wiki's guide, outside the main space", user)
 		}
 	}
 	writeSpace(t, wk, place.MainSpaceFile, "members = everyone, admins:owns\n")
-	if !wk.CanSee(AsUser(Visitor), "wiki-guide") || wk.CanSee(disabled, "wiki-guide") {
+	if !wk.CanSee(AsUser(store.Visitor), "wiki-guide") || wk.CanSee(disabled, "wiki-guide") {
 		t.Error("a visitor doesn't read the wiki's guide in a main space everyone is in, or a disabled user does")
 	}
 }

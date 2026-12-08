@@ -6,6 +6,7 @@ package wiki
 
 import (
 	"zonewiki/internal/people"
+	"zonewiki/internal/store"
 )
 
 // ManagesGroup: user says who is in group, and what it is called: its
@@ -18,8 +19,8 @@ func (wk *Wiki) ManagesGroup(s *Settings, user, group string) bool {
 // IsViewer: name is a viewer (changes nothing): a user of that role, or a
 // visitor of a wiki that is public to read only (access.go).
 func (wk *Wiki) IsViewer(s *Settings, name string) bool {
-	if name == Visitor {
-		return wk.Cfg.Public != PublicEdit
+	if name == store.Visitor {
+		return wk.Cfg.Public != store.PublicEdit
 	}
 	u := s.Users[name]
 	return u != nil && u.Role == people.RoleViewer

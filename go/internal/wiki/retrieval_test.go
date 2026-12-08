@@ -15,6 +15,7 @@ import (
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/semantic"
+	"zonewiki/internal/store"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/textsearch"
@@ -1267,7 +1268,7 @@ func TestASearchHidesWhatHiddenDocDoes(t *testing.T) {
 		task("h2", "@hiring", "hiring"), task("a1", "alice", ""), task("b1", "bob", "mine"),
 		{Slug: "p1"}, {Slug: "spaces/~/alice/notes"}, {Slug: "spaces/hiring/plan"},
 	}
-	for _, rq := range []*wiki.Req{nil, {User: wiki.AsUser("alice")}, {User: wiki.AsUser("bob")}, {User: wiki.AsUser("carol")}, {User: wiki.AsUser(wiki.Visitor)}} {
+	for _, rq := range []*wiki.Req{nil, {User: wiki.AsUser("alice")}, {User: wiki.AsUser("bob")}, {User: wiki.AsUser("carol")}, {User: wiki.AsUser(store.Visitor)}} {
 		hidden := wk.DocHider(rq)
 		for _, d := range docs {
 			if got, want := hidden(d), wk.HiddenDoc(rq, d); got != want {
@@ -1419,7 +1420,7 @@ func TestTheSharedIndexIsChosenByItsPlace(t *testing.T) {
 
 	// Everyone who asks is in the shared place: each one's index is
 	// of the places that say they see them, the shared one among them.
-	visitorRq := &wiki.Req{User: wiki.AsUser(wiki.Visitor)}
+	visitorRq := &wiki.Req{User: wiki.AsUser(store.Visitor)}
 	askers := map[string]*wiki.Req{
 		"alice":                      {User: wiki.AsUser("alice")},
 		"bob":                        {User: wiki.AsUser("bob")},
@@ -1512,8 +1513,8 @@ func TestEveryAskerReadsTheIndexesOfTheirPlaces(t *testing.T) {
 	pages("no one's", "groups/dev/")
 	// Under the visitor's name: its folder is no user's, and its tasks'
 	// place is one that takes the visitor.
-	pages("no one's", place.UserFolder(wiki.Visitor)+"/")
-	task("the visitor's", taskmodel.UserOwner(wiki.Visitor))
+	pages("no one's", place.UserFolder(store.Visitor)+"/")
+	task("the visitor's", taskmodel.UserOwner(store.Visitor))
 	pages("everyone's", place.TaskFilesDir+"/t1/") // a task's files: no doc is there, and were one, it is as its path says
 
 	// Whose docs each asker reads, all three kinds of them; a visitor's
@@ -1546,7 +1547,7 @@ func TestEveryAskerReadsTheIndexesOfTheirPlaces(t *testing.T) {
 	}
 	label := func(d *wiki.SearchDoc) string { return d.Slug + "/" + d.TaskID() }
 	read := 0
-	for _, public := range []string{"", wiki.PublicView, wiki.PublicEdit} {
+	for _, public := range []string{"", store.PublicView, store.PublicEdit} {
 		wk.Cfg.Public = public
 		var c wiki.IndexCache
 		ask := func(who string, user wiki.Asker) {
@@ -1572,7 +1573,7 @@ func TestEveryAskerReadsTheIndexesOfTheirPlaces(t *testing.T) {
 		for who, a := range askers {
 			ask(who, a.user)
 		}
-		ask("a visitor", wiki.AsUser(wiki.Visitor))
+		ask("a visitor", wiki.AsUser(store.Visitor))
 		if all := c.Get(wk, nil, docs); !slices.Equal(wikitest.DocsOf(all), docs) {
 			t.Errorf("public %q: Zonewiki itself reads %d of the %d docs", public, all.Count(), len(docs))
 		}
@@ -1580,8 +1581,8 @@ func TestEveryAskerReadsTheIndexesOfTheirPlaces(t *testing.T) {
 	// The visitor's own name's tasks are a place's that takes the visitor,
 	// and the cases above have a member's, a user's own and no one's read.
 	visitors := docs[len(docs)-3]
-	if at := wk.PlaceOfDoc(visitors); kinds[visitors].whose != "the visitor's" || !wk.Sees(at.Place, wiki.AsUser(wiki.Visitor)) || at.SeenBy(wk, wiki.AsUser(wiki.Visitor)) || read < 3*(len(askers)+1)*3 {
-		t.Errorf("the test should ask a place that takes a visitor for its tasks (it sees %v, reads %v), and read some docs (%d)", wk.Sees(at.Place, wiki.AsUser(wiki.Visitor)), at.SeenBy(wk, wiki.AsUser(wiki.Visitor)), read)
+	if at := wk.PlaceOfDoc(visitors); kinds[visitors].whose != "the visitor's" || !wk.Sees(at.Place, wiki.AsUser(store.Visitor)) || at.SeenBy(wk, wiki.AsUser(store.Visitor)) || read < 3*(len(askers)+1)*3 {
+		t.Errorf("the test should ask a place that takes a visitor for its tasks (it sees %v, reads %v), and read some docs (%d)", wk.Sees(at.Place, wiki.AsUser(store.Visitor)), at.SeenBy(wk, wiki.AsUser(store.Visitor)), read)
 	}
 }
 

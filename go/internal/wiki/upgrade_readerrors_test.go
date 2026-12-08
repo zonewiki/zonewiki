@@ -9,6 +9,7 @@ import (
 	"testing"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/place"
+	"zonewiki/internal/store"
 )
 
 // A last commit git can't read the old folders of isn't one that holds
@@ -114,7 +115,7 @@ func TestMoveToSpacesGoesOnOnceGitIsMended(t *testing.T) {
 			if err := os.WriteFile(obj, good, 0o444); err != nil {
 				t.Fatal(err)
 			}
-			if format, err := startMove(t, wk); err != nil || format != spacesFormat {
+			if format, err := startMove(t, wk); err != nil || format != store.SpacesFormat {
 				t.Fatalf("the start after the mend: %d, %v", format, err)
 			}
 			sameAsWhole(t, wk, whole)

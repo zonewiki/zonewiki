@@ -23,6 +23,7 @@ import (
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/settingsfile"
+	"zonewiki/internal/store"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/tasksyntax"
 )
@@ -214,7 +215,7 @@ func TestMoveToSpaces(t *testing.T) {
 	wk := oldLayoutWiki(t)
 	before := gitOut(wk, "rev-parse", "HEAD")
 	format, err := startMove(t, wk)
-	if err != nil || format != spacesFormat {
+	if err != nil || format != store.SpacesFormat {
 		t.Fatalf("the move: %d, %v", format, err)
 	}
 	data := wk.Cfg.Data
@@ -351,7 +352,7 @@ func TestMoveToSpaces(t *testing.T) {
 	}
 	// A second start does nothing.
 	head := headSHA(t, wk)
-	if format, err := startMove(t, wk); format != spacesFormat || err != nil || headSHA(t, wk) != head {
+	if format, err := startMove(t, wk); format != store.SpacesFormat || err != nil || headSHA(t, wk) != head {
 		t.Errorf("a second start: %d, %v, %s", format, err, gitOut(wk, "log", "-2", "--format=%s"))
 	}
 }
@@ -531,7 +532,7 @@ func TestMoveToSpacesResumesAtEveryPoint(t *testing.T) {
 					}
 				}
 				formatGuards(t, wk, "killed")
-				if format, err := startMove(t, wk); err != nil || format != spacesFormat {
+				if format, err := startMove(t, wk); err != nil || format != store.SpacesFormat {
 					t.Fatalf("the start after: %d, %v", format, err)
 				}
 				sameAsWhole(t, wk, whole)
@@ -567,7 +568,7 @@ func TestMoveToSpacesResumesAFailedCommit(t *testing.T) {
 		t.Errorf("the dry run then: %q %v", lines, err)
 	}
 	os.Remove(lock)
-	if format, err := startMove(t, wk); err != nil || format != spacesFormat {
+	if format, err := startMove(t, wk); err != nil || format != store.SpacesFormat {
 		t.Fatalf("the start after: %d, %v", format, err)
 	}
 	sameAsWhole(t, wk, whole)
@@ -596,7 +597,7 @@ func TestMoveToSpacesKeepsAnEditBetweenStarts(t *testing.T) {
 	if fileText(t, idx) != edited {
 		t.Fatal("the edit is written over")
 	}
-	if format, err := startMove(t, wk); err != nil || format != spacesFormat || fileText(t, idx) != edited {
+	if format, err := startMove(t, wk); err != nil || format != store.SpacesFormat || fileText(t, idx) != edited {
 		t.Fatalf("the start after: %d, %v", format, err)
 	}
 	if got := gitOut(wk, "status", "--porcelain", "--untracked-files=all"); got != "" {
@@ -782,7 +783,7 @@ func TestMoveToSpacesFormats(t *testing.T) {
 	born.Cfg.GitEnabled = true
 	born.GitSetup()
 	withUsers(t, born, "alice")
-	if format, err := startMove(t, born); format != spacesFormat || err != nil || fileText(t, born.FormatPath()) != "2\n" {
+	if format, err := startMove(t, born); format != store.SpacesFormat || err != nil || fileText(t, born.FormatPath()) != "2\n" {
 		t.Errorf("a new wiki with users: %d, %v", format, err)
 	}
 	if got := gitOut(born, "log", "-1", "--format=%s"); got != "Note the format of the wiki's files" {
@@ -833,11 +834,11 @@ func TestMoveToSpacesLeavesTheNewLayout(t *testing.T) {
 		files        []string
 		want         int
 	}{
-		{"a new wiki whose spaces/ was filled before its first start", "", newPages, spacesFormat},
-		{"a wiki in format 1 with a spaces/ that gets users", "1", newPages, spacesFormat},
-		{"a page named so with nothing to move", "1", append(slices.Clone(newPages), "spaces.md", "# S\n", "private/notes.txt", "x\n"), spacesFormat},
-		{"format 2 with private/ and groups/ beside", "2", append(slices.Clone(newPages), "private/alice/left.md", "# L\n", "groups/dev/left.md", "# L\n"), spacesFormat},
-		{"no format, spaces/ filled, private/ beside", "", append(slices.Clone(newPages), "private/bob/left.md", "# L\n", "groups/ops/left.md", "# L\n"), spacesFormat},
+		{"a new wiki whose spaces/ was filled before its first start", "", newPages, store.SpacesFormat},
+		{"a wiki in format 1 with a spaces/ that gets users", "1", newPages, store.SpacesFormat},
+		{"a page named so with nothing to move", "1", append(slices.Clone(newPages), "spaces.md", "# S\n", "private/notes.txt", "x\n"), store.SpacesFormat},
+		{"format 2 with private/ and groups/ beside", "2", append(slices.Clone(newPages), "private/alice/left.md", "# L\n", "groups/dev/left.md", "# L\n"), store.SpacesFormat},
+		{"no format, spaces/ filled, private/ beside", "", append(slices.Clone(newPages), "private/bob/left.md", "# L\n", "groups/ops/left.md", "# L\n"), store.SpacesFormat},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			wk := layoutWiki(t, c.format, c.files...)
@@ -863,7 +864,7 @@ func TestMoveToSpacesLeavesTheNewLayout(t *testing.T) {
 				t.Error("who sees what isn't the layout's rule")
 			}
 			head := headSHA(t, wk)
-			if format, err := startMove(t, wk); format != spacesFormat || err != nil || headSHA(t, wk) != head {
+			if format, err := startMove(t, wk); format != store.SpacesFormat || err != nil || headSHA(t, wk) != head {
 				t.Errorf("a second start: %d, %v", format, err)
 			}
 		})
@@ -884,7 +885,7 @@ func TestMoveToSpacesLeavesTheNewLayout(t *testing.T) {
 func TestMoveToSpacesTakesAWikiFromBeforeTheFormatFile(t *testing.T) {
 	t.Parallel()
 	wk := layoutWiki(t, "", "private/alice/plan.md", "# Plan\n", "groups/dev/roadmap.md", "# Roadmap\n", "index.md", "[[private/alice/plan]]\n")
-	if format, err := startMove(t, wk); err != nil || format != spacesFormat {
+	if format, err := startMove(t, wk); err != nil || format != store.SpacesFormat {
 		t.Fatalf("the start: %d, %v", format, err)
 	}
 	if !pagefiles.Exists(filepath.Join(wk.Cfg.Data, "spaces", "~", "alice", "plan.md")) || !pagefiles.Exists(filepath.Join(wk.Cfg.Data, "spaces", "dev", "roadmap.md")) {
@@ -1477,7 +1478,7 @@ func TestMoveToSpacesAfterTheCommitWasReverted(t *testing.T) {
 		t.Fatal(r.Stderr)
 	}
 	format, err := startMove(t, wk)
-	if err != nil || format != spacesFormat || fileText(t, wk.FormatPath()) != "2\n" ||
+	if err != nil || format != store.SpacesFormat || fileText(t, wk.FormatPath()) != "2\n" ||
 		pagefiles.Exists(filepath.Join(wk.Cfg.Data, "private/alice")) || pagefiles.Exists(wk.spacesJournal()) {
 		t.Errorf("the start: %d %v; format on disk %q; private/alice %v", format, err, fileText(t, wk.FormatPath()),
 			pagefiles.Exists(filepath.Join(wk.Cfg.Data, "private/alice")))
@@ -1526,7 +1527,7 @@ func TestMoveToSpacesWritesAnEmptyMainAgain(t *testing.T) {
 		var format int
 		var err error
 		said := stderrOf(t, func() { format, err = startMove(t, wk) })
-		if err != nil || format != spacesFormat {
+		if err != nil || format != store.SpacesFormat {
 			t.Fatalf("the start: %d %v", format, err)
 		}
 		if sp := people.ReadSpace(wk.StatePath(people.SpaceFilesDir, place.MainSpaceFile), place.MainSpaceFile); !sameFirstList(sp, people.MainFirstList()) {
@@ -1568,7 +1569,7 @@ func TestMoveToSpacesEmptyJournalStartsOver(t *testing.T) {
 	var format int
 	var err error
 	said := stderrOf(t, func() { format, err = startMove(t, wk) })
-	if err != nil || format != spacesFormat || pagefiles.Exists(wk.spacesJournal()) || pagefiles.Exists(filepath.Join(wk.Cfg.Data, "private/alice")) ||
+	if err != nil || format != store.SpacesFormat || pagefiles.Exists(wk.spacesJournal()) || pagefiles.Exists(filepath.Join(wk.Cfg.Data, "private/alice")) ||
 		!pagefiles.Exists(filepath.Join(wk.Cfg.Data, "spaces/~/alice/plan.md")) {
 		t.Errorf("the start: %d %v", format, err)
 	}
