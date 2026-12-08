@@ -102,6 +102,11 @@ type Store struct {
 	// commit to name. sha: the commit it made, as git named it then ("" for
 	// none).
 	Commit func(user, message string, tasks []string, paths ...string) (sha string, err error)
+	// CatchUp commits on its own what of the files paths an earlier write
+	// left uncommitted (its commit failed), before a write that changes
+	// them writes them; an error refuses that write, nothing written. nil:
+	// none.
+	CatchUp func(paths []string) error
 	// Carry: what goes along with the tasks the write in progress filed
 	// under another owner, or first filed at all (Moved), before its commit:
 	// a task's files, kept in its owner's folder too. The paths it changed,
@@ -1552,10 +1557,35 @@ func (s *Store) writeLocked(user asker.Asker, active, closed []*Task, withClosed
 	if err == nil {
 		files, owners, err = s.mayWritePlanned(user, files)
 	}
+	if err == nil {
+		err = s.catchUp(files)
+	}
 	if err != nil {
 		return nil, err
 	}
 	return s.writePlanned(files, slices.Concat(active, closed), false, len(owners) > 1)
+}
+
+// catchUp: CatchUp of the files (planned, those mayWritePlanned left) that
+// the write changes, before any of them is written. Not when the write
+// in progress holds view already (an operation that wrote a registry or
+// re-pointed links first): readers would wait for git, and a file it
+// rewrote already would be committed in another's name; such a write
+// commits what a file held before with its own change.
+func (s *Store) catchUp(files []planned) error {
+	if s.CatchUp == nil || s.held {
+		return nil
+	}
+	var paths []string
+	for _, f := range files {
+		if !holds(f.path, f.tasks) {
+			paths = append(paths, f.path)
+		}
+	}
+	if len(paths) == 0 {
+		return nil
+	}
+	return s.CatchUp(paths)
 }
 
 // writePlanned writes files as planned, those whose tasks change (reformat:

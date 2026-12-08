@@ -479,6 +479,9 @@ Every save of a page is a git commit, so each page has a history of versions, an
 - A commit that fails (a stale `index.lock`, a refusing hook) is logged and reported (an upload's too, since 2026-11: `StoreUpload` returned nothing of it): the route answers 500 (Commit file and Commit all with `{"error": …}`), an MCP tool with a tool error, "the change is written but not committed";
   the file stays in the Uncommitted list, its draft's author still known.
   A commit that has to come first (text not yet in git, `keepPending`; another user's draft) and fails stops the write, so that text is never lost.
+  A task write's commit that failed leaves its task file uncommitted; the next task write that changes that file commits it first, on its own ("Save tasks not committed before", with a `Task:` trailer for each task it changed, by whoever wrote it), then writes and commits its own change (`catchUpTasks`).
+  This holds only for a change Zonewiki saw fail since its start (its draft, kept in memory), and not inside an operation that has written other files first (a list's move or rename, a page's rename): those commit the leftover with their own change, as before.
+  A catch-up that is refused, or whose file can't be read in HEAD or on disk, refuses the write, nothing changed: so a hook that rejects the leftover's content refuses every later task write to that file until it is committed by hand.
 - Pages are written atomically (a temp file renamed into place, the file's permissions kept), and writes to pages run one at a time (`PagesMu`, from the reads a write decides on to its commit: two writes at once, say an assistant's `append_to_page` and a ticked checkbox, both keep their change).
 - SHA values are validated with `ShaRE` (`^[0-9a-f]{7,40}$`) before use.
 - Git's own maintenance runs in the foreground and Zonewiki packs the repository itself, in the background: Packing the repository in `docs/spec/deployment.md`.

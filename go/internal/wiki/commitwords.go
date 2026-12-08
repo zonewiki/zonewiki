@@ -239,6 +239,10 @@ var (
 	TasksReordered     = commitWords("Reorder tasks")
 	MyTasksReordered   = commitWords("Reorder My tasks")
 	AllSettingsChanged = commitWords("Change the settings of All tasks")
+
+	// TasksUncommittedSaved: a task file's change whose commit failed,
+	// committed on its own before the next write to that file (catchUpTasks).
+	TasksUncommittedSaved = commitWords("Save tasks not committed before")
 )
 
 // The wordings of the rest of Zonewiki's commits, which a page's history
@@ -281,7 +285,7 @@ var saidWordings = []commitWord{
 	taskMoved, tasksMoved, taskMovedAnd, tasksMovedAnd, tasksArchived, taskFilesRewritten,
 	TaskCreated, TaskCommented, TaskDeleted, TasksDeleted, TasksTagged, TaskCommentEdited,
 	TaskCommentDeleted, TasksRestored, TasksImported, TasksReopened, TasksClosedWontDo,
-	TasksCompleted, TasksUpdated, TasksReordered, MyTasksReordered, AllSettingsChanged,
+	TasksCompleted, TasksUpdated, TasksUncommittedSaved, TasksReordered, MyTasksReordered, AllSettingsChanged,
 	spacePagesDeleted, spaceLeftRemoved, spacePagesMovedIn, fileUploaded, tagRenamed, tagMerged,
 	linksRepointed, renamedListPointed, movedListPointed, privateListsPointed, newListPinned, deletedListUnpinned,
 	PagesReplaced, examplesAdded, formatNoted, taskFilesMended, ownFilesUntracked,
