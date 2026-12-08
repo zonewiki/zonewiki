@@ -11,7 +11,7 @@ import (
 
 func writeFormatFile(t *testing.T, wk *Wiki, text string) {
 	t.Helper()
-	if err := os.WriteFile(wk.formatPath(), []byte(text), 0o666); err != nil {
+	if err := os.WriteFile(wk.FormatPath(), []byte(text), 0o666); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -21,23 +21,23 @@ func writeFormatFile(t *testing.T, wk *Wiki, text string) {
 func TestWikiFormatRead(t *testing.T) {
 	t.Parallel()
 	wk := testWiki(t, nil)
-	if n, err := wk.checkWikiFormat(); n != 0 || err != nil {
+	if n, err := wk.CheckWikiFormat(); n != 0 || err != nil {
 		t.Errorf("without the file: %d, %v", n, err)
 	}
 	for text, want := range map[string]int{"1\n": 1, " 1 \r\n": 1, "0\n": 0, strconv.Itoa(WikiFormat): WikiFormat} {
 		writeFormatFile(t, wk, text)
-		if n, err := wk.checkWikiFormat(); n != want || err != nil {
+		if n, err := wk.CheckWikiFormat(); n != want || err != nil {
 			t.Errorf("%q: %d, %v", text, n, err)
 		}
 	}
 	for _, text := range []string{"", "x", "1 2", "1\n2\n", "-1", "+1", "1.0", "format = 1", "9999999999"} {
 		writeFormatFile(t, wk, text)
-		if _, err := wk.checkWikiFormat(); err == nil || !strings.Contains(err.Error(), "can't be read") {
+		if _, err := wk.CheckWikiFormat(); err == nil || !strings.Contains(err.Error(), "can't be read") {
 			t.Errorf("%q: %v", text, err)
 		}
 	}
 	writeFormatFile(t, wk, strconv.Itoa(WikiFormat+1)+"\n")
-	_, err := wk.checkWikiFormat()
+	_, err := wk.CheckWikiFormat()
 	if err == nil || !strings.Contains(err.Error(), fmt.Sprintf("format %d (.zone-format), which a newer Zonewiki wrote", WikiFormat+1)) {
 		t.Errorf("a newer format: %v", err)
 	}
@@ -63,15 +63,15 @@ func TestWikiFormatNoted(t *testing.T) {
 	wk.RunGit("commit", "-q", "-m", "A wiki")
 	start := func() {
 		t.Helper()
-		format, err := wk.checkWikiFormat()
+		format, err := wk.CheckWikiFormat()
 		if err != nil {
 			t.Fatal(err)
 		}
 		wk.SetUpTasks()
-		wk.noteWikiFormat(format)
+		wk.NoteWikiFormat(format)
 	}
 	start()
-	if got := fileText(t, wk.formatPath()); got != strconv.Itoa(firstFormat)+"\n" { // no users: the first format
+	if got := fileText(t, wk.FormatPath()); got != strconv.Itoa(firstFormat)+"\n" { // no users: the first format
 		t.Errorf(".zone-format says %q", got)
 	}
 	if got := strings.TrimSpace(wk.RunGit("log", "--format=%s", "--", FormatFileName).Stdout); got != "Note the format of the wiki's files" {

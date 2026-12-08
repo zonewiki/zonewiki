@@ -37,7 +37,7 @@ func (wk *Wiki) SaveConfig(f *settingsfile.File) error {
 var errSettingsMoved = errors.New("the settings file changed since it was read")
 
 // saveConfig: SaveConfig, and the written file's stat, taken while the
-// file is still locked (what a reload has seen: lastStat); moved: the file
+// file is still locked (what a reload has seen: LastStat); moved: the file
 // on disk isn't the one f was read from, and nothing is written.
 //
 // Under the same lock, what the change does to the names a space's list
@@ -306,10 +306,10 @@ func (wk *Wiki) changeSettings(user string, renamed map[string]string, edit func
 	} else if err != nil {
 		return err
 	}
-	wk.settingsAuthor.Store(&user)
-	wk.reloadMu.Lock()
-	wk.lastLook = time.Time{}
-	wk.reloadMu.Unlock()
+	wk.SettingsAuthor.Store(&user)
+	wk.ReloadMu.Lock()
+	wk.LastLook = time.Time{}
+	wk.ReloadMu.Unlock()
 	if err := wk.reloadSettings(); err != nil {
 		// Refused (the first users, where .zone-format can't be written):
 		// the change is taken back, and its form says why. First users who
@@ -328,25 +328,25 @@ func (wk *Wiki) changeSettings(user string, renamed map[string]string, edit func
 }
 
 // ReloadSettings: if the settings file changed (looked at no more often than
-// ReloadEvery), its settings take effect between requests (betweenRequests).
+// ReloadEvery), its settings take effect between requests (BetweenRequests).
 // A file with an error, or one that is gone, keeps the settings from before,
-// and the log says why (settingsFailed).
+// and the log says why (SettingsFailed).
 func (wk *Wiki) ReloadSettings() { _ = wk.reloadSettings() }
 
 // reloadSettings: ReloadSettings, one look at a time from the file's read
-// to the settings put in effect (reloadMu), so two never cross; the
+// to the settings put in effect (ReloadMu), so two never cross; the
 // spaces' files are looked at with it, and where only they changed they
 // are taken up with the settings as they are (takeSpaces). Returns
 // why the file's settings were refused, nil when they were taken or
-// nothing changed. Only settings takeSettings checked are put in effect:
+// nothing changed. Only settings TakeSettings checked are put in effect:
 // the first users (usersCame: format 2 first, noshare in spaces/ too) add
-// to the file takeSettings read, and where the file changed since, nothing
+// to the file TakeSettings read, and where the file changed since, nothing
 // is taken from this look and the next takes the newest through the checks.
 func (wk *Wiki) reloadSettings() error {
-	wk.reloadMu.Lock()
-	defer wk.reloadMu.Unlock()
-	due := time.Since(wk.lastLook) >= people.ReloadEvery
-	s, f, err := wk.takeSettings()
+	wk.ReloadMu.Lock()
+	defer wk.ReloadMu.Unlock()
+	due := time.Since(wk.LastLook) >= people.ReloadEvery
+	s, f, err := wk.TakeSettings()
 	if s == nil {
 		if due {
 			wk.takeSpaces() // the settings as they are, a file with an error too: the spaces' files alone
@@ -359,13 +359,13 @@ func (wk *Wiki) reloadSettings() error {
 	}
 	switch {
 	case errors.Is(err, errSettingsMoved):
-		wk.lastStat = nil // the next look takes the newest file
+		wk.LastStat = nil // the next look takes the newest file
 		return nil
 	case err != nil:
-		wk.settingsFailed(err)
+		wk.SettingsFailed(err)
 		return err
 	}
-	wk.betweenRequests(s)
+	wk.BetweenRequests(s)
 	return nil
 }
 

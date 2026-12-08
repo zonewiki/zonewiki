@@ -324,7 +324,7 @@ func (wk *Wiki) StoreUpload(user Asker, owner Place, filename string, src io.Rea
 	if !owner.Shared() {
 		name = wk.keptRel(owner, filename)
 	}
-	wk.added(size)
+	wk.Added(size)
 	// Written; a commit that fails is said, as for any write (NotCommitted).
 	return pagefiles.NotCommitted(wk.GitCommit(user.Name, commitwords.FileUploaded.Say(name)+via, dest))
 }

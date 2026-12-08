@@ -95,7 +95,7 @@ fi
 
 # The build Zonewiki's image comes from ("<hash> <commit date>", "+dirty" with
 # uncommitted source changes), shown next to Zonewiki's version; same format as
-# a local go build's (go/internal/wiki/config.go sourceBuild).
+# a local go build's (go/internal/store/config.go sourceBuild).
 # Only a checkout's: the prebuilt image carries CI's.
 ZONE_BUILD=
 [[ -z "$CHECKOUT" ]] ||
@@ -308,15 +308,15 @@ case "${1:-up}" in
     # experiment the image sets), then the unit/API
     # tests against it (API_TESTS), in the tools image (Containerfile.tools).
     # In CI on a v* tag (GITHUB_REF, GitHub's and Forgejo's): the tag is the
-    # version the binary says (go/internal/wiki/config.go), or nothing is released, since
+    # version the binary says (go/internal/store/config.go), or nothing is released, since
     # the image, the binaries and the push to GitHub all wait for the checks.
     # And its message, the release's notes, mentions no one on GitHub
     # (scripts/check-tag-message.sh). actions/checkout may leave the tag
     # lightweight, without its message: it is fetched as it is first.
     case "${GITHUB_REF:-}" in
       refs/tags/v*)
-        if ! grep -qxF "const Version = \"${GITHUB_REF#refs/tags/v}\"" go/internal/wiki/config.go; then
-          echo "The tag ${GITHUB_REF#refs/tags/} isn't the version in go/internal/wiki/config.go ($(grep '^const Version = ' go/internal/wiki/config.go)):" \
+        if ! grep -qxF "const Version = \"${GITHUB_REF#refs/tags/v}\"" go/internal/store/config.go; then
+          echo "The tag ${GITHUB_REF#refs/tags/} isn't the version in go/internal/store/config.go ($(grep '^const Version = ' go/internal/store/config.go)):" \
                "raise the version in a commit, then tag that commit." >&2
           exit 1
         fi

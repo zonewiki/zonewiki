@@ -7,7 +7,7 @@
 // sorts first. Nobody fetching them mustn't fill the wiki: with
 // SpoolMax files waiting, a new mail is dropped, and the log says so.
 
-package wiki
+package store
 
 import (
 	"crypto/rand"
@@ -45,8 +45,8 @@ func spoolName(t time.Time) string {
 	return t.UTC().Format("20060102T150405.000000000Z") + "-" + hex.EncodeToString(id) + ".json"
 }
 
-// oneLine: a title as a mail's subject and one line of its text.
-func oneLine(s string) string {
+// OneLine: a title as a mail's subject and one line of its text.
+func OneLine(s string) string {
 	return mdtext.RunePrefix(strings.Join(strings.Fields(s), " "), 120)
 }
 
@@ -64,7 +64,7 @@ func (st *Store) SpoolMail(to, subject, body string) error {
 	}
 	if len(waiting) >= SpoolMax {
 		return fmt.Errorf("the mail folder %s holds %d mails that nobody fetched: dropped the mail to %s (%s)",
-			filepath.Join(people.StateDirName, spoolDirName), len(waiting), to, oneLine(subject))
+			filepath.Join(people.StateDirName, spoolDirName), len(waiting), to, OneLine(subject))
 	}
 	t := st.Now()
 	b, err := json.Marshal(SpooledMail{To: to, Subject: strings.Join(strings.Fields(subject), " "),

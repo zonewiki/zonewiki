@@ -355,7 +355,7 @@ func (wk *Wiki) writeMainSpaceAtStart(by string, mendEmpty bool) error {
 }
 
 // writeMainSpace: WriteMainSpace, not taken up: for the reload that brings
-// the first users (usersCame, reloadMu held), which reads the spaces'
+// the first users (usersCame, ReloadMu held), which reads the spaces'
 // files with the settings it puts in effect, and the move's step, which
 // takes up its files together.
 //
@@ -384,15 +384,15 @@ func (wk *Wiki) writeMainSpace(by string, mendEmpty bool) error {
 // takeSpacesNow: what changed in the spaces' files taken up between
 // requests now, not at the next look (takeSpaces).
 func (wk *Wiki) takeSpacesNow() {
-	wk.reloadMu.Lock()
-	defer wk.reloadMu.Unlock()
+	wk.ReloadMu.Lock()
+	defer wk.ReloadMu.Unlock()
 	wk.takeSpaces()
 }
 
 // takeSpaces: the spaces' files that changed since the settings in effect
 // (or the change waiting) read them, read again and put in effect between
-// requests (betweenRequests) with the settings as they are: the settings
-// file isn't read for it. Called with reloadMu held.
+// requests (BetweenRequests) with the settings as they are: the settings
+// file isn't read for it. Called with ReloadMu held.
 func (wk *Wiki) takeSpaces() {
 	base := wk.LatestSettings()
 	if base == nil || wk.Cfg == nil {
@@ -402,5 +402,5 @@ func (wk *Wiki) takeSpaces() {
 	if book == base.Spaces() {
 		return
 	}
-	wk.betweenRequests(base.WithSpaceBook(book))
+	wk.BetweenRequests(base.WithSpaceBook(book))
 }

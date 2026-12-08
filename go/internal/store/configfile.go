@@ -1,10 +1,10 @@
 // The settings in effect (docs/spec/users.md, docs/spec/deployment.md):
 // the settings file, .zone/config, read again when it changes and put in
-// effect between requests (betweenRequests), so adding a user or changing a
+// effect between requests (BetweenRequests), so adding a user or changing a
 // password needs no restart. What the file says and how it is parsed is
 // package people's (internal/people/configfile.go).
 
-package wiki
+package store
 
 import (
 	"fmt"
@@ -22,7 +22,7 @@ import (
 func (st *Store) ConfigPath() string { return st.StatePath("config") }
 
 // Settings: the settings in effect. A new set takes effect only between
-// requests (betweenRequests), so a request sees one set from its checks to
+// requests (BetweenRequests), so a request sees one set from its checks to
 // its answer. What it returns is shared by every request: read, never
 // changed.
 func (st *Store) Settings() *Settings { return st.Current.Load() }
@@ -37,11 +37,11 @@ func (st *Store) StartSettings(s *Settings) {
 	}
 	st.Current.Store(s)
 	st.settingsErr.Store(nil)
-	st.reloadMu.Lock()
-	st.lastStat, _ = os.Stat(st.ConfigPath())
-	st.lastLook = time.Now()
-	st.reloadMu.Unlock()
-	if st.lastStat != nil {
+	st.ReloadMu.Lock()
+	st.LastStat, _ = os.Stat(st.ConfigPath())
+	st.LastLook = time.Now()
+	st.ReloadMu.Unlock()
+	if st.LastStat != nil {
 		people.WarnReadable(st.ConfigPath())
 	}
 	logNonASCIIEmails(s)
@@ -85,12 +85,12 @@ func (st *Store) EndRequest() {
 	}
 }
 
-// betweenRequests puts s in effect once no request is running: now if
+// BetweenRequests puts s in effect once no request is running: now if
 // none is, else when the last one ends (EndRequest). A goroutine sees to
 // it that a request that doesn't end holds it up at most DrainWait (it
 // then sees the change, as the log says). A change while one waits
 // replaces it.
-func (st *Store) betweenRequests(s *Settings) {
+func (st *Store) BetweenRequests(s *Settings) {
 	st.FlightMu.Lock()
 	if st.InFlight == 0 && st.waiting == nil {
 		old := st.Current.Swap(s)
@@ -160,7 +160,7 @@ func (st *Store) tookSettings(old, s *Settings) {
 	// rather than keep a gone user's connections or a former admin's links.
 	st.SettingsTaken(old, s)
 	by := ""
-	if a := st.settingsAuthor.Swap(nil); a != nil && *a != "" {
+	if a := st.SettingsAuthor.Swap(nil); a != nil && *a != "" {
 		by = " (by " + *a + ")" // a change on the Users tab (ChangeSettings)
 	}
 	// The file isn't in git (ExcludeState): the log is its history, names
@@ -179,32 +179,32 @@ func (st *Store) LatestSettings() *Settings {
 	return st.Current.Load()
 }
 
-// takeSettings: a changed file's settings, to put in effect, and the file
+// TakeSettings: a changed file's settings, to put in effect, and the file
 // they were read from; nil if the file is as it was or has an error (and
-// the error). Called with reloadMu held.
-func (st *Store) takeSettings() (s *Settings, f *settingsfile.File, err error) {
-	if time.Since(st.lastLook) < people.ReloadEvery {
+// the error). Called with ReloadMu held.
+func (st *Store) TakeSettings() (s *Settings, f *settingsfile.File, err error) {
+	if time.Since(st.LastLook) < people.ReloadEvery {
 		return nil, nil, nil
 	}
-	st.lastLook = time.Now()
+	st.LastLook = time.Now()
 	path := st.ConfigPath()
 	fi, err := os.Stat(path)
 	if err != nil {
 		fi = nil
 	}
-	if fi == nil && st.lastStat == nil || fi != nil && st.lastStat != nil && os.SameFile(fi, st.lastStat) &&
-		fi.ModTime().Equal(st.lastStat.ModTime()) && fi.Size() == st.lastStat.Size() {
+	if fi == nil && st.LastStat == nil || fi != nil && st.LastStat != nil && os.SameFile(fi, st.LastStat) &&
+		fi.ModTime().Equal(st.LastStat.ModTime()) && fi.Size() == st.LastStat.Size() {
 		return nil, nil, nil
 	}
 	if fi == nil {
 		// Gone (or between an editor's delete and write): keep what Zonewiki
 		// has, as taking it away could open the wiki.
-		st.lastStat = nil
+		st.LastStat = nil
 		err := fmt.Errorf("%s was removed: Zonewiki keeps the settings it had until it is back, or a restart", people.ConfigName())
-		st.settingsFailed(err)
+		st.SettingsFailed(err)
 		return nil, nil, err
 	}
-	st.lastStat = fi
+	st.LastStat = fi
 	f, err = people.ReadConfigFile(path)
 	if err == nil {
 		s, err = people.LoadSettings(f)
@@ -221,7 +221,7 @@ func (st *Store) takeSettings() (s *Settings, f *settingsfile.File, err error) {
 			"and where its history has users' changes only with no-login = yes", people.ConfigName(), place.SpacesFolder())
 	}
 	if err != nil {
-		st.settingsFailed(err)
+		st.SettingsFailed(err)
 		return nil, nil, err
 	}
 	st.settingsErr.Store(nil)
@@ -238,7 +238,9 @@ func logNonASCIIEmails(s *Settings) {
 	}
 }
 
-func (st *Store) settingsFailed(err error) {
+// SettingsFailed: the settings file's change err refused, logged and kept
+// for SettingsError; the settings in effect stay.
+func (st *Store) SettingsFailed(err error) {
 	msg := err.Error() + " (Zonewiki keeps its settings from before)"
 	st.settingsErr.Store(&msg)
 	oplog.Logf("%s", msg)

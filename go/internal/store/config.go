@@ -1,10 +1,10 @@
 // Zonewiki's deployment settings: from the environment (.env through run.sh),
 // and the wiki's directories, read once at start, with what a start checks
-// of the wiki's folder before it writes there (unfinishedImport,
-// newWikiError). The wiki's own settings are in its settings file
+// of the wiki's folder before it writes there (UnfinishedImport,
+// NewWikiError). The wiki's own settings are in its settings file
 // (configfile.go).
 
-package wiki
+package store
 
 import (
 	"fmt"
@@ -72,7 +72,7 @@ type Config struct {
 	Data       string     // the wiki (ZONE_DATA)
 	Uploads    string     // Data/_assets
 	GitEnabled bool       // git is on the PATH: the wiki keeps its history; without it no commit, history or undo
-	Init       bool       // ZONE_INIT, --init: the folder becomes a wiki though it holds files already (newWikiError)
+	Init       bool       // ZONE_INIT, --init: the folder becomes a wiki though it holds files already (NewWikiError)
 	Signup     bool       // ZONE_SIGNUP: people may make an account themselves (signup.go)
 	Public     string     // ZONE_PUBLIC: who isn't signed in reads the wiki (PublicView) or edits its pages too (PublicEdit); "": signs in first
 	Mail       MailConfig // ZONE_SMTP_HOST …, ZONE_MAIL_FROM, or ZONE_MAIL_SPOOL: how Zonewiki sends mail (mail.go); neither: it sends none
@@ -174,7 +174,7 @@ func (st *Store) LoadWiki(getenv func(string) string) (*Config, error) {
 	if real, err := filepath.EvalSymlinks(c.Data); err == nil {
 		c.Data = real // pages' paths are resolved too (SafePath)
 	}
-	c.Uploads = filepath.Join(c.Data, "_assets") // made at start, once the folder is checked (wikiFolderError)
+	c.Uploads = filepath.Join(c.Data, "_assets") // made at start, once the folder is checked (WikiFolderError)
 	_, err := exec.LookPath("git")
 	c.GitEnabled = err == nil
 	if c.Mail, err = LoadMail(getenv); err != nil {
@@ -265,17 +265,17 @@ func isSourceCheckout(dir string) bool {
 // ImportDirName: the folder in ZONE_DATA an import puts the wiki together
 // in. It is there from the import's first step to its last, so a folder
 // that holds it holds an import that didn't finish: Zonewiki doesn't start
-// there (unfinishedImport), and the next import starts over.
+// there (UnfinishedImport), and the next import starts over.
 const ImportDirName = ".zone-import"
 
 // ImportedName: the file in .zone/ an import leaves, which says the folder
 // is a wiki though it may have no .zone-format yet (an archive from before
-// that file): newWikiError.
+// that file): NewWikiError.
 const ImportedName = "imported"
 
-// unfinishedImport: why Zonewiki doesn't start in a folder an import didn't
+// UnfinishedImport: why Zonewiki doesn't start in a folder an import didn't
 // finish in: it holds part of a wiki.
-func (st *Store) unfinishedImport() error {
+func (st *Store) UnfinishedImport() error {
 	if _, err := os.Lstat(filepath.Join(st.Cfg.Data, ImportDirName)); err != nil {
 		return nil
 	}
@@ -283,7 +283,7 @@ func (st *Store) unfinishedImport() error {
 		"Run zonewiki import again, which starts over", st.Cfg.Data, ImportDirName)
 }
 
-// newWikiError: why Zonewiki doesn't make the wiki's folder a wiki without
+// NewWikiError: why Zonewiki doesn't make the wiki's folder a wiki without
 // being asked (--init, ZONE_INIT): it isn't one yet (no .zone-format) and
 // holds files, which a start would make the wiki's pages and, with git,
 // commit, all of them. That is what a folder of notes wants once, and
@@ -295,15 +295,15 @@ func (st *Store) unfinishedImport() error {
 // (.zone/, the settings file) or an older start made (_assets/). A wiki
 // from before .zone-format is one too: only a start writes the session key
 // (.zone/secret_key, SecretKey), so a folder with one has been served by
-// Zonewiki, and noteWikiFormat gives it the file. Asked at start before
+// Zonewiki, and NoteWikiFormat gives it the file. Asked at start before
 // Zonewiki writes anything in the folder. Zonewiki's own checkout (git clone
 // in the home folder makes ~/zonewiki, the default wiki) is told apart:
 // --init is never what it wants.
-func (st *Store) newWikiError() error {
+func (st *Store) NewWikiError() error {
 	if st.Cfg.Init {
 		return nil
 	}
-	if _, err := os.Lstat(st.formatPath()); err == nil {
+	if _, err := os.Lstat(st.FormatPath()); err == nil {
 		return nil
 	}
 	if _, err := os.Lstat(filepath.Join(StateDirIn(st.Cfg.Data), "secret_key")); err == nil {

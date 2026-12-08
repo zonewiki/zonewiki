@@ -40,7 +40,7 @@ func TestWritePagesOpWritesAMixedList(t *testing.T) {
 	writePageSaying(t, wk, "a.md", "typed, not saved") // an auto-save never committed
 	commitPage(t, wk, "b.md", "bob", "Update b")
 	freshUsage(t, wk)
-	before := wk.usedBytes(false)
+	before := wk.UsedBytes(false)
 
 	kept, err := wk.writePagesOp(AsUser("alice"), pagesWrite{
 		pages: []pageWrite{
@@ -72,7 +72,7 @@ func TestWritePagesOpWritesAMixedList(t *testing.T) {
 	if r := wk.RunGit("show", "HEAD~1:a.md"); !strings.Contains(r.Stdout, "typed, not saved") {
 		t.Errorf("the kept text: %q", r.Stdout)
 	}
-	if got, want := wk.usedBytes(false), before+int64(len("# New\n")+len("# Mine\n")); got != want {
+	if got, want := wk.UsedBytes(false), before+int64(len("# New\n")+len("# Mine\n")); got != want {
 		t.Errorf("usage %d, want %d", got, want)
 	}
 }
@@ -116,7 +116,7 @@ func TestWritePagesOpIsRefusedWhole(t *testing.T) {
 
 	freshUsage(t, wk)
 	s := *wk.Settings()
-	s.StorageMax = wk.usedBytes(true) + 5
+	s.StorageMax = wk.UsedBytes(true) + 5
 	wk.Current.Store(&s)
 	_, err := wk.writePagesOp(AsUser("alice"), pagesWrite{pages: ok, message: "Write", what: "pages"})
 	if pe, isRefusal := refusal.RefusalOf(err); !isRefusal || pe.Kind != refusal.RefusedFull {

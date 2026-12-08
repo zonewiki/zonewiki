@@ -5,7 +5,7 @@
 // spaceNameThrottle); the handlers that check a try ask it (web's
 // password.go, login.go, oauth.go …).
 
-package wiki
+package store
 
 import (
 	"math"

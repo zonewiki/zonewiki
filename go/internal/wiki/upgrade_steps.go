@@ -49,7 +49,7 @@ import (
 func (wk *Wiki) spacesSteps(m *spacesMove) []func() error {
 	return []func() error{
 		func() error {
-			if _, err := wk.writeWikiFormat(spacesFormat); err != nil {
+			if _, err := wk.WriteWikiFormat(spacesFormat); err != nil {
 				return fmt.Errorf("%s can't be written (%v), so nothing is moved into spaces/; mend it and start again", FormatFileName, err)
 			}
 			return nil
@@ -265,7 +265,7 @@ func (wk *Wiki) uncommittedNow() ([]UncommittedFile, error) {
 			"is uncommitted can't be committed first. Mend the repository (git fsck says what is broken) and start Zonewiki again; nothing is moved",
 			strings.TrimSpace(r.Stderr))
 	}
-	return wk.uncommittedOf(r.Stdout), nil
+	return wk.UncommittedOf(r.Stdout), nil
 }
 
 // saveUncommitted: what is uncommitted in a file the move's commits would
@@ -295,7 +295,7 @@ func (wk *Wiki) saveUncommitted(m *spacesMove) error {
 			paths[i] = filepath.Join(wk.Cfg.Data, filepath.FromSlash(rel))
 		}
 		if s.user == "" {
-			if err := wk.gitCommitQuiet("", s.message(), paths...); err != nil {
+			if err := wk.GitCommitQuiet("", s.message(), paths...); err != nil {
 				return fmt.Errorf("the users' and groups' folders can't move from private/ and groups/ into spaces/: the %d files changed outside Zonewiki "+
 					"that the move would commit can't be committed first (%v); nothing is moved (what was committed before it stays committed)", len(paths), err)
 			}
@@ -539,7 +539,7 @@ func (wk *Wiki) spacesCommits(m *spacesMove) [2]spacesCommit {
 		from, to := wk.taskFilesMove(id, m.TaskFiles[id])
 		moved = append(moved, from, to)
 	}
-	moved = append(moved, wk.formatPath())
+	moved = append(moved, wk.FormatPath())
 	for _, rel := range tasksyntax.SortedKeys(m.Pages) {
 		if path := wk.SafePath(strings.TrimSuffix(rel, ".md")); path != "" && pagefiles.Exists(path) {
 			links = append(links, path)
@@ -583,9 +583,9 @@ func (wk *Wiki) commitSpacesMove(m *spacesMove, i int) error {
 		for _, id := range tasksyntax.SortedKeys(m.TaskFiles) {
 			froms = append(froms, place.TaskFilesFolder(taskmodel.SharedOwner, id))
 		}
-		wk.runGitPaths(froms, "reset", "-q")
+		wk.RunGitPaths(froms, "reset", "-q")
 	}
-	if err := wk.gitCommitQuiet("", c.message, c.paths...); err != nil {
+	if err := wk.GitCommitQuiet("", c.message, c.paths...); err != nil {
 		if i == linksCommit {
 			return fmt.Errorf("the users' and groups' folders are moved from private/ and groups/ into spaces/ and committed, but the links re-pointed "+
 				"to them can't be committed (%v). Make git commit again (a stale .git/index.lock, a full disk) and start Zonewiki: it commits them then "+
@@ -660,7 +660,7 @@ func (wk *Wiki) finishSpacesMove(m *spacesMove) error {
 	_ = os.Remove(wk.spacesJournal() + ".before") // first: a kill between leaves the journal, which is read again, not a stray .before
 	_ = os.Remove(wk.spacesJournal())
 	m.logSpacesMoved()
-	wk.forgetUsage()
+	wk.ForgetUsage()
 	return nil
 }
 
@@ -732,7 +732,7 @@ func (wk *Wiki) spacesCommitted(m *spacesMove, i int) (bool, error) {
 			rels = append(rels, rel)
 		}
 	}
-	if r := wk.runGitShares(rels, "status", "--porcelain", "-z", "--untracked-files=all"); r.Code != 0 || r.Stdout != "" {
+	if r := wk.RunGitShares(rels, "status", "--porcelain", "-z", "--untracked-files=all"); r.Code != 0 || r.Stdout != "" {
 		return false, nil
 	}
 	return i == movedCommit || wk.spacesPagesWritten(m), nil
@@ -775,7 +775,7 @@ func (wk *Wiki) headIsMoved(m *spacesMove) (bool, error) {
 	for _, f := range m.Folders {
 		paths = append(paths, f.From)
 	}
-	r := wk.runGitShares(paths, "ls-tree", "-r", "--name-only", "HEAD")
+	r := wk.RunGitShares(paths, "ls-tree", "-r", "--name-only", "HEAD")
 	if r.Code == 0 && strings.TrimSpace(r.Stdout) != FormatFileName {
 		return false, nil // no format in it, or an old folder
 	}
@@ -927,11 +927,11 @@ func (wk *Wiki) noshareToSpaces() error {
 }
 
 // noshareInFile: noshareAdded of s, the settings a reload is taking, added
-// to f, the file takeSettings read them from, and written, and the
+// to f, the file TakeSettings read them from, and written, and the
 // settings to take instead of s, read back from what was written; s
 // itself when nothing is added. errSettingsMoved when the file changed
 // since it was read: nothing is written, and the next look takes the
-// newest. Called by the reload itself (usersCame, reloadMu held), so it
+// newest. Called by the reload itself (usersCame, ReloadMu held), so it
 // writes the file without reloading it: the reload takes what it returns.
 func (wk *Wiki) noshareInFile(s *Settings, f *settingsfile.File) (*Settings, error) {
 	value, added := noshareAdded(s)
@@ -947,7 +947,7 @@ func (wk *Wiki) noshareInFile(s *Settings, f *settingsfile.File) (*Settings, err
 		return nil, fmt.Errorf("noshare's folders in spaces/ can't be added to %s (%v), and without them sharing mode would show what is "+
 			"in spaces/ that noshare hid in private/ and groups/", people.ConfigName(), err)
 	}
-	wk.lastStat = st                            // what is written is taken here, not by a look at it
+	wk.LastStat = st                            // what is written is taken here, not by a look at it
 	parsed, err := people.ParseConfig(f.Text()) // as written: f's own values are those it was read with
 	if err != nil {
 		return nil, err

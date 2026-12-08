@@ -17,7 +17,7 @@ import (
 func TestHeadIsMovedStopsAtAGitError(t *testing.T) {
 	t.Parallel()
 	wk := oldLayoutWiki(t)
-	format := wk.formatPath()
+	format := wk.FormatPath()
 	if err := os.WriteFile(format, []byte("2\n"), 0o666); err != nil || wk.GitCommit("", "Say format 2", format) != nil {
 		t.Fatal("the format's commit")
 	}
@@ -172,8 +172,8 @@ func TestUsersCameRefusedWhereThePlanFails(t *testing.T) {
 		t.Fatalf("the reload: %v", err)
 	}
 	wk.Settings().Users = users
-	if fileText(t, wk.formatPath()) != "1\n" {
-		t.Errorf("the format: %q", fileText(t, wk.formatPath()))
+	if fileText(t, wk.FormatPath()) != "1\n" {
+		t.Errorf("the format: %q", fileText(t, wk.FormatPath()))
 	}
 	if _, err := startMove(t, wk); err == nil || !strings.Contains(err.Error(), place.TaskFilesDir) {
 		t.Fatalf("the start with _tasks/files/ unreadable: %v", err)

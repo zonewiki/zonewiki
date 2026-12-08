@@ -882,7 +882,7 @@ var ReloadEvery = time.Second
 // spaces/ an ordinary folder, for a user who no longer has a login). So
 // the checks count the requests running (BeginRequest, EndRequest; not
 // those needing no login, which take one set themselves), and a
-// change takes effect only when none is (betweenRequests): at once if none
+// change takes effect only when none is (BetweenRequests): at once if none
 // is, else when the last one ends, at most DrainWait later. Until then the
 // requests go on with the settings before, nothing waits for the change.
 var DrainWait = 10 * time.Second

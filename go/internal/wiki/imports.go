@@ -223,7 +223,7 @@ func (wk *Wiki) UnpackImport(wi *WaitingImport, zip string, size int64, zipName 
 	defer f.Close()
 	max, full := wk.Settings().UploadLimit()*importUnpackRate, false
 	if s := wk.Settings(); s.StorageMax > 0 {
-		if room := s.StorageMax - wk.usedBytes(true); room < max {
+		if room := s.StorageMax - wk.UsedBytes(true); room < max {
 			max, full = room, true
 		}
 	}

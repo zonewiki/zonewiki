@@ -3,17 +3,17 @@
 
 //go:build unix
 
-package wiki
+package store
 
 import (
 	"os"
 	"syscall"
 )
 
-// ownFolder: path (a folder or a file) is whoever runs Zonewiki's or root's,
+// OwnFolder: path (a folder or a file) is whoever runs Zonewiki's or root's,
 // and nobody else may write to it (its group may: a user's own group, with
 // a umask of 002). What it links to is what counts.
-func ownFolder(path string) bool {
+func OwnFolder(path string) bool {
 	st, err := os.Stat(path)
 	if err != nil {
 		return false

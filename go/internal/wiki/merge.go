@@ -42,7 +42,7 @@ func (wk *Wiki) commitOthersDraft(user Asker, slug, path string) error {
 	if author == "" || author == user.Name || !ok {
 		return nil
 	}
-	if files, err := wk.gitUncommitted(rel); err != nil || len(files) == 0 {
+	if files, err := wk.GitUncommitted(rel); err != nil || len(files) == 0 {
 		return pendingUnknown(err)
 	}
 	if err := wk.GitCommit(author, commitwords.PageSaved.Say(slug), path); err != nil {
@@ -103,7 +103,7 @@ func (wk *Wiki) CommitOthersDrafts(user Asker, in func(rel string) bool) error {
 	// the group would commit there is committed first, as Zonewiki's (one commit
 	// per group), so no one's commit carries text they don't see.
 	byOwner, byGroup := map[string][]string{}, map[string][]string{}
-	files, err := wk.gitUncommitted(place.SpacesFolder())
+	files, err := wk.GitUncommitted(place.SpacesFolder())
 	if err != nil {
 		return pendingUnknown(err)
 	}

@@ -6,7 +6,7 @@
 // counts, the watches), and NewWiki, which makes it of every layer's parts.
 // A function that reaches a wiki's state is a method of its layer's type in
 // the file of its area, the receiver named for the layer: of the store's
-// *Store (store.go) as st, which the store's files keep to (they name no
+// *Store (package store) as st, which the store's files keep to (they name no
 // Wiki), of *Wiki as wk above it, or of the web's *Server (server.go, as
 // sv.wk) or the tools' *Tools (mcp.go, as tl.wk), or in package main a
 // function that takes wk first; main makes the wiki the process serves, a
@@ -24,6 +24,7 @@ import (
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/semantic"
 	"zonewiki/internal/settingsfile"
+	"zonewiki/internal/store"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/tasklogic"
 	"zonewiki/internal/tasksyntax"
@@ -84,13 +85,13 @@ import (
 //     wiki still had running has ended.
 //   - A field's zero value is ready to use where that can be; what has to
 //     be made (a map, the task store) is made in NewWiki, and the store's
-//     (the drafts map, a sync.Cond on a lock) in newStore.
+//     (the drafts map, a sync.Cond on a lock) in store.New.
 type Wiki struct {
-	// Store: the wiki's store (store.go): its commits, settings, config,
+	// Store: the wiki's store (package store): its commits, settings, config,
 	// clock, usage and the wait for the requests running. Embedded, so its
 	// fields and methods are the wiki's (wk.Cfg, wk.Settings()); made by
 	// NewWiki, with the wiki's hooks.
-	*Store
+	*store.Store
 
 	// Semantic is the index ZONE_SEMANTIC_SEARCH turns on, nil when it is
 	// off: then search is by keywords only and pages have no Related
@@ -461,7 +462,7 @@ func NewWiki() *Wiki {
 		ChunkIndexCache:  IndexCache{File: "sections.idx"},
 		WriteIndexFiles:  true,
 	}
-	wk.Store = newStore(wk.committed, wk.settingsTaken)
+	wk.Store = store.New(wk.committed, wk.settingsTaken)
 	wk.UploadTickets.ByHash = map[string]UploadTicket{}
 
 	wk.SignupsByClient, wk.SignupsInAll = newHourlyCap(signupsPerClient), newHourlyCap(signupsPerHour)

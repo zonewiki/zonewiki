@@ -2,7 +2,7 @@
 // its first characters, a word for a count, a count with its word, a text
 // without its trailing newlines, a number as text.
 
-package wiki
+package store
 
 import (
 	"strconv"

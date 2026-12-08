@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 	"zonewiki/internal/people"
+	"zonewiki/internal/store"
 )
 
 // fakeSMTP: an SMTP server on localhost that takes mail without TLS
@@ -146,8 +147,8 @@ func TestSendMailServerDown(t *testing.T) {
 	host, port, _ := net.SplitHostPort(addr)
 	m, _ := LoadMail(envMap{"ZONE_SMTP_HOST": host, "ZONE_SMTP_PORT": port, "ZONE_SMTP_TLS": "none",
 		"ZONE_MAIL_FROM": "w@example.org"}.get)
-	defer func(d time.Duration) { mailDialTimeout = d }(mailDialTimeout)
-	mailDialTimeout = 2 * time.Second
+	defer func(d time.Duration) { store.MailDialTimeout = d }(store.MailDialTimeout)
+	store.MailDialTimeout = 2 * time.Second
 	if err := wk.SendMail(m, "a@example.org", "x", "y"); err == nil || !strings.Contains(err.Error(), addr) {
 		t.Fatalf("%v", err)
 	}

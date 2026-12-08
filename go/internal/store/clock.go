@@ -2,7 +2,7 @@
 // every time Zonewiki shows and every day it reckons is in the wiki's
 // timezone, asked here, never as time.Local.
 
-package wiki
+package store
 
 import "time"
 

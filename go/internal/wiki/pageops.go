@@ -232,7 +232,7 @@ func (wk *Wiki) DeletePageOp(user Asker, slug, suffix string) (kept bool, err er
 	if err := wk.writeFile(user, path, nil, keep); err != nil {
 		return kept, err
 	}
-	wk.forgetUsage()
+	wk.ForgetUsage()
 	return kept, pagefiles.NotCommitted(wk.GitCommit(user.Name, commitwords.PageDeleted.Say(slug)+suffix, path))
 }
 
@@ -412,7 +412,7 @@ func (wk *Wiki) writePagesOp(user Asker, w pagesWrite) (kept int, err error) {
 	written, failed, err := wk.writeFiles(user, fileWrites{files: files, first: keep})
 	for i, p := range w.pages {
 		if p.isNew && slices.Contains(written, paths[i]) {
-			wk.added(int64(len(p.text)))
+			wk.Added(int64(len(p.text)))
 		}
 	}
 	if err = errors.Join(err, failed); err != nil {
@@ -420,7 +420,7 @@ func (wk *Wiki) writePagesOp(user Asker, w pagesWrite) (kept int, err error) {
 	}
 	commit := wk.GitCommit
 	if w.quiet {
-		commit = wk.gitCommitQuiet
+		commit = wk.GitCommitQuiet
 	}
 	return kept, pagefiles.NotCommitted(commit(user.Name, w.message, append(paths, w.also...)...))
 }
@@ -579,7 +579,7 @@ func (wk *Wiki) writeDraft(user Asker, slug, path string, current *string, text 
 			return err
 		}
 		if current == nil {
-			wk.added(int64(len(text)))
+			wk.Added(int64(len(text)))
 		}
 	} else if err := others(); err != nil {
 		return err
@@ -1302,7 +1302,7 @@ func (wk *Wiki) ImportOp(user Asker, folder string, plan *mdimport.Plan, src fs.
 		if madeDir {
 			_ = os.Remove(dir) // only when empty: nothing else was put there
 		}
-		wk.forgetUsage()
+		wk.ForgetUsage()
 	}
 	for _, f := range files {
 		n, err := copyNewFile(src, f.src, f.dest)
@@ -1311,7 +1311,7 @@ func (wk *Wiki) ImportOp(user Asker, folder string, plan *mdimport.Plan, src fs.
 			return 0, err
 		}
 		written = append(written, f.dest)
-		wk.added(n)
+		wk.Added(n)
 	}
 	pages = append(pages, pageWrite{slug: to.home, text: withLine(home, importLine(folder, plan.Index.Slug, from))})
 	if from == "" {
@@ -1341,7 +1341,7 @@ func (wk *Wiki) importHome(user Asker, to ImportInto) (string, error) {
 		if err := wk.writeFile(user, file, &text, nil); err != nil {
 			return "", err
 		}
-		wk.added(int64(len(text)))
+		wk.Added(int64(len(text)))
 		if err := pagefiles.NotCommitted(wk.GitCommit(user.Name, commitwords.PageCreated.Say(to.home), file)); err != nil {
 			return "", err
 		}
@@ -1424,7 +1424,7 @@ const UndoMost = 50
 // commit ("Undo <version>: <what it said>", "Undo N changes: …"), which is
 // a change like any other and can be undone too. Its uploads too: one it
 // added is taken away, one it replaced or deleted written back, byte for
-// byte (gitBlob). A change is undone whole or not at all, and only where
+// byte (GitBlob). A change is undone whole or not at all, and only where
 // that loses nothing and is the user's to do:
 //   - it changed only pages, uploads (UploadOf) and tasks' files
 //     (taskfiles.Store.FileOwner; not a list's registry, a task's files),
@@ -1533,7 +1533,7 @@ func (a *undoAsk) shas() []string {
 // counts once.
 func (wk *Wiki) undoAsked(user Asker, versions []string) (*undoAsk, error) {
 	a := &undoAsk{how: map[string]map[string]byte{}, uploads: map[string]Place{}, tasks: map[string][]FileChange{}}
-	recent := wk.latestShas(history.UndoWindow)
+	recent := wk.LatestShas(history.UndoWindow)
 	for _, v := range versions {
 		if err := a.take(wk, user, v, recent); err != nil {
 			return nil, err
@@ -1553,7 +1553,7 @@ func (a *undoAsk) take(wk *Wiki, user Asker, v string, recent map[string]bool) e
 	if slices.ContainsFunc(a.commits, func(c undoCommit) bool { return c.sha == sha }) {
 		return nil
 	}
-	changes := wk.commitChanges(sha)
+	changes := wk.CommitChanges(sha)
 	if err := wk.undoRefusal(user, v, sha, subject, changes, recent[sha]); err != nil {
 		return err
 	}
@@ -1776,7 +1776,7 @@ func (p *undoPlan) file(wk *Wiki, a *undoAsk, rel string, history history.FileHi
 		}
 	}
 	ours := a.how[rel]
-	last := wk.historyOf(history, rel, len(ours))
+	last := wk.HistoryOf(history, rel, len(ours))
 	for _, sha := range last {
 		if _, is := ours[sha]; !is {
 			return refusal.RefuseAs(refusal.RefusedConflict, msgUndoChangedSince, slug)
@@ -1817,7 +1817,7 @@ func (p *undoPlan) upload(wk *Wiki, rel, path, newest, oldest string, added bool
 		p.done.FilesGone = append(p.done.FilesGone, rel)
 		return nil
 	}
-	before, ok := wk.gitBlob(oldest+"^", rel)
+	before, ok := wk.GitBlob(oldest+"^", rel)
 	if !ok {
 		return refusal.RefuseAs(refusal.RefusedConflict, msgUndoFileUnreadable, rel)
 	}
@@ -1896,7 +1896,7 @@ func (wk *Wiki) applyUndo(user Asker, plan *undoPlan, suffix string) (*history.U
 			if s.upload == "" {
 				continue
 			}
-			if last := wk.historyOf(history, s.upload, 1); len(last) != 1 || last[0] != s.newest || dirty.has(wk, s.upload, s.path) {
+			if last := wk.HistoryOf(history, s.upload, 1); len(last) != 1 || last[0] != s.newest || dirty.has(wk, s.upload, s.path) {
 				return nil, refusal.RefuseAs(refusal.RefusedConflict, msgUndoChangedSince, s.upload)
 			}
 		}
@@ -1906,7 +1906,7 @@ func (wk *Wiki) applyUndo(user Asker, plan *undoPlan, suffix string) (*history.U
 		return nil, err
 	}
 	if len(plan.steps) > 0 {
-		wk.forgetUsage()
+		wk.ForgetUsage()
 	}
 	// The undo's commit as git named it when it made it, under CommitMu:
 	// HEAD by now may be another's commit, made right after.
@@ -1914,7 +1914,7 @@ func (wk *Wiki) applyUndo(user Asker, plan *undoPlan, suffix string) (*history.U
 	if tw != nil {
 		sha, err = wk.TaskFiles.WriteBothCommitted(user, tw.Active, tw.Closed, message+suffix, paths...)
 	} else {
-		sha, err = wk.gitCommitSha(user.Name, message+suffix, paths...)
+		sha, err = wk.GitCommitSha(user.Name, message+suffix, paths...)
 		err = pagefiles.NotCommitted(err)
 	}
 	if err == nil && sha != "" {
@@ -1938,7 +1938,7 @@ func (p *undoPlan) write(wk *Wiki, user Asker) ([]string, error) {
 }
 
 // undoBatch: from how many files on an undo asks git about all of them at
-// once (historySince, uncommittedSet) rather than file by file: an import
+// once (HistorySince, UncommittedSet) rather than file by file: an import
 // undone is thousands of files, two git processes each; an old change of
 // a few files would have its log read from it to HEAD for nothing.
 const undoBatch = 20
@@ -1951,14 +1951,14 @@ func (wk *Wiki) undoLookups(shas []string, files int) (history.FileHistory, unco
 	if files <= undoBatch {
 		return nil, nil
 	}
-	history, ok := wk.historySince(wk.oldestCommit(shas))
+	history, ok := wk.HistorySince(wk.OldestCommit(shas))
 	if !ok {
 		history = nil
 	}
-	return history, wk.uncommittedSet()
+	return history, wk.UncommittedSet()
 }
 
-// uncommitted: the files git status calls changed (uncommittedSet); nil
+// uncommitted: the files git status calls changed (UncommittedSet); nil
 // asks git for each (IsUncommitted).
 type uncommitted map[string]bool
 
@@ -1982,7 +1982,7 @@ func (wk *Wiki) keepPending(path, slug string) (bool, error) {
 	if path == "" || !ok || !pagefiles.Exists(path) {
 		return false, nil
 	}
-	if files, err := wk.gitUncommitted(rel); err != nil || len(files) == 0 {
+	if files, err := wk.GitUncommitted(rel); err != nil || len(files) == 0 {
 		return false, pendingUnknown(err)
 	}
 	if err := wk.GitCommit(wk.CommitAuthorOf(path, ""), commitwords.PageSaved.Say(slug), path); err != nil {
@@ -2016,7 +2016,7 @@ func errOr(err, other error) error {
 // write, and so does a git that can't say which are pending: the write's
 // own commit would take their text as its author's.
 func (wk *Wiki) keepPendingPages(paths []string, what string) (int, error) {
-	files, err := wk.gitUncommitted()
+	files, err := wk.GitUncommitted()
 	if err != nil {
 		return 0, pendingUnknown(err)
 	}

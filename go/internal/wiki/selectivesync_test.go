@@ -76,7 +76,7 @@ func TestTheFilesOfWhoSeesWhatAreWrittenDurably(t *testing.T) {
 		}},
 		{dev, func() error { return wk.rewriteSpaceMembers("", "dev", map[string]string{"bob": ""}) }},
 		{wk.TaskFiles.ListsPath(taskmodel.SharedOwner), func() error { mustList(t, wk, "alice", "shop", false); return nil }},
-		{wk.formatPath(), func() error { _, err := wk.writeWikiFormat(WikiFormat); return err }},
+		{wk.FormatPath(), func() error { _, err := wk.WriteWikiFormat(WikiFormat); return err }},
 		{wk.StatePath("unsaved-files.json"), writeUnsaved},
 	} {
 		before := len(synced())

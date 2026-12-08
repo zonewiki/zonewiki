@@ -90,7 +90,7 @@ func TestUndoIsOfferedWhereTheAskGoesThrough(t *testing.T) {
 	}
 	gitIn(t, wk, "add", "-f", ".zone/stray.txt")
 	gitIn(t, wk, "commit", "-q", "-m", "Track a stray file")
-	wk.untrackState()
+	wk.UntrackState()
 	rows["the .zone/ untracking"] = headSHA(t, wk)
 	if mow == nil {
 		t.Fatal("no task")

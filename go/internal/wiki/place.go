@@ -638,7 +638,7 @@ func (wk *Wiki) StrayMarksLine(paths []string) string {
 		shown = append(slices.Clone(paths[:strayMarksShown]), fmt.Sprintf("and %d more", n-strayMarksShown))
 	}
 	todo := `Rename each without the "~"; the links to it then need re-pointing by hand`
-	if format, err := wk.readWikiFormat(); err == nil && format < spacesFormat {
+	if format, err := wk.ReadWikiFormat(); err == nil && format < spacesFormat {
 		todo += ", unless it is renamed in an earlier Zonewiki first, which re-points them"
 	}
 	return fmt.Sprintf(`%s: a "~" in the name, where only a user's folder in %s/ may start with one (%s/), so Zonewiki doesn't `+

@@ -79,7 +79,7 @@ func TestUntrackStateTakesOutZonewikisOwnFiles(t *testing.T) {
 		t.Fatal(err)
 	}
 	before, head := fileState(t, config), gitIn(t, wk, "rev-parse", "HEAD")
-	wk.untrackState()
+	wk.UntrackState()
 	if got := gitIn(t, wk, "ls-files", "--", ".zone/"); got != "" {
 		t.Errorf("still tracked: %q", got)
 	}
@@ -102,7 +102,7 @@ func TestUntrackStateTakesOutZonewikisOwnFiles(t *testing.T) {
 		t.Errorf("the commit's own index is left")
 	}
 	head = gitIn(t, wk, "rev-parse", "HEAD")
-	wk.untrackState()
+	wk.UntrackState()
 	if got := gitIn(t, wk, "rev-parse", "HEAD"); got != head {
 		t.Errorf("a second start committed")
 	}
@@ -122,14 +122,14 @@ func TestUntrackStateLeavesOtherWikis(t *testing.T) {
 		t.Fatal(err)
 	}
 	head := gitIn(t, plain, "rev-parse", "HEAD")
-	plain.untrackState()
+	plain.UntrackState()
 	if got := gitIn(t, plain, "rev-parse", "HEAD"); got != head {
 		t.Errorf("a commit where nothing was tracked")
 	}
 
 	nogit := testWiki(t, map[string]string{"index": "# Home\n"})
 	nogit.Cfg.GitEnabled = true
-	nogit.untrackState()
+	nogit.UntrackState()
 	if pagefiles.Exists(filepath.Join(nogit.Cfg.Data, ".git")) {
 		t.Errorf("a repository made")
 	}
@@ -138,7 +138,7 @@ func TestUntrackStateLeavesOtherWikis(t *testing.T) {
 	unborn.Cfg.GitEnabled = true
 	gitIn(t, unborn, "init", "-q")
 	gitIn(t, unborn, "add", "-f", ".zone/config")
-	unborn.untrackState()
+	unborn.UntrackState()
 	if got := gitIn(t, unborn, "ls-files"); got != "" {
 		t.Errorf("still staged: %q", got)
 	}
@@ -157,7 +157,7 @@ func TestUntrackStateTriesAgainAfterARefusal(t *testing.T) {
 		t.Fatal("no hook")
 	}
 	head, status := gitIn(t, wk, "rev-parse", "HEAD"), gitIn(t, wk, "status", "--porcelain")
-	wk.untrackState()
+	wk.UntrackState()
 	if gitIn(t, wk, "rev-parse", "HEAD") != head || gitIn(t, wk, "status", "--porcelain") != status ||
 		gitIn(t, wk, "ls-files", "--", ".zone/") != ".zone/config\n.zone/secret_key" {
 		t.Fatalf("a refused commit changed something: %s", gitIn(t, wk, "status", "--porcelain"))
@@ -165,7 +165,7 @@ func TestUntrackStateTriesAgainAfterARefusal(t *testing.T) {
 	if err := os.Remove(hook); err != nil {
 		t.Fatal(err)
 	}
-	wk.untrackState()
+	wk.UntrackState()
 	if gitIn(t, wk, "ls-files", "--", ".zone/") != "" || gitIn(t, wk, "log", "-1", "--format=%s") != history.UntrackMessage {
 		t.Errorf("not taken out at the next start")
 	}
@@ -183,7 +183,7 @@ func TestUntrackStateAfterAKillLeftItsIndex(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	wk.untrackState()
+	wk.UntrackState()
 	if got := gitIn(t, wk, "ls-files", "--", ".zone/"); got != "" || gitIn(t, wk, "log", "-1", "--format=%s") != history.UntrackMessage {
 		t.Errorf("still tracked after a kill left the index: %q", got)
 	}
@@ -220,7 +220,7 @@ func TestUntrackStateInChanges(t *testing.T) {
 			withUsers(t, wk, "alice")
 		}
 		gitIn(t, wk, "commit", "-q", "-m", "Save the staged page")
-		wk.untrackState()
+		wk.UntrackState()
 		sha := gitIn(t, wk, "rev-parse", "HEAD")
 		for _, user := range []Asker{AsUser("alice"), AsUser("")} {
 			entries := must(wk.WikiChanges(user, ChangesOf{}, 10))
@@ -261,7 +261,7 @@ func TestUntrackStateAfterTheMoveToSpaces(t *testing.T) {
 	wk := oldLayoutWiki(t)
 	gitIn(t, wk, "add", "-f", ".zone/config")
 	gitIn(t, wk, "commit", "-q", "-m", "Save settings", "--", ".zone/config")
-	format, err := wk.checkWikiFormat()
+	format, err := wk.CheckWikiFormat()
 	if err != nil {
 		t.Fatal(err)
 	}

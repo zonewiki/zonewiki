@@ -2,7 +2,7 @@
 // (how much the wiki may hold), their sizes ("25MB"), and what the wiki
 // holds as storage-max counts it.
 
-package wiki
+package store
 
 import (
 	"fmt"
@@ -32,33 +32,33 @@ func FormatSize(n int64) string {
 	return fmt.Sprintf("%.1f %s", v, unit)
 }
 
-// usageEvery: how old the figure may be; usageRecheck: how soon a figure
+// usageEvery: how old the figure may be; UsageRecheck: how soon a figure
 // that says full may be walked again (fresh), so a client asking over and
 // over in a full wiki doesn't make a walk each time.
-var usageEvery, usageRecheck = time.Minute, 5 * time.Second
+var usageEvery, UsageRecheck = time.Minute, 5 * time.Second
 
-// usedBytes: what the wiki holds, a figure at most usageEvery old (plus
-// what was added since); fresh: at most usageRecheck old.
-func (st *Store) usedBytes(fresh bool) int64 {
+// UsedBytes: what the wiki holds, a figure at most usageEvery old (plus
+// what was added since); fresh: at most UsageRecheck old.
+func (st *Store) UsedBytes(fresh bool) int64 {
 	st.used.Lock()
 	defer st.used.Unlock()
 	age := time.Since(st.used.at)
-	if st.used.at.IsZero() || age > usageEvery || fresh && age > usageRecheck {
+	if st.used.at.IsZero() || age > usageEvery || fresh && age > UsageRecheck {
 		st.used.bytes, st.used.at = st.walkUsage(), time.Now()
 	}
 	return st.used.bytes
 }
 
-// forgetUsage: the wiki holds less (a page deleted): the next check walks
+// ForgetUsage: the wiki holds less (a page deleted): the next check walks
 // it, so the room counts at once.
-func (st *Store) forgetUsage() {
+func (st *Store) ForgetUsage() {
 	st.used.Lock()
 	st.used.at = time.Time{}
 	st.used.Unlock()
 }
 
-// added: a write added n bytes (an upload, a new page).
-func (st *Store) added(n int64) {
+// Added: a write Added n bytes (an upload, a new page).
+func (st *Store) Added(n int64) {
 	st.used.Lock()
 	st.used.bytes += n
 	st.used.Unlock()
@@ -91,17 +91,17 @@ func (st *Store) walkUsage() int64 {
 // past storage-max. Only what makes something new asks: an upload, a new
 // page or note; an edit to a page never does, so typing is never refused.
 // What adds nothing (an upload replacing a bigger file) always fits. A
-// figure that says full is walked again first (at most every usageRecheck),
+// figure that says full is walked again first (at most every UsageRecheck),
 // so a file deleted on disk counts within seconds; one deleted through
-// Zonewiki at once (forgetUsage).
+// Zonewiki at once (ForgetUsage).
 func (st *Store) CheckRoom(n int64) error {
 	max := st.Settings().StorageMax
 	if max == 0 || n <= 0 {
 		return nil
 	}
-	holds := st.usedBytes(false)
+	holds := st.UsedBytes(false)
 	if holds+n > max {
-		holds = st.usedBytes(true)
+		holds = st.UsedBytes(true)
 	}
 	if holds+n <= max {
 		return nil

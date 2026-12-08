@@ -99,7 +99,7 @@ func TestEveryCommitWordingIsInTheTable(t *testing.T) {
 // pattern of their own: no regular expression, and no text that begins as
 // an entry's words do.
 func TestCommitsAreReadOnlyThroughTheTable(t *testing.T) {
-	for _, file := range []string{"../wiki/versions.go", "../wiki/changes.go", "../wiki/access.go"} {
+	for _, file := range []string{"../store/versions.go", "../wiki/changes.go", "../wiki/access.go"} {
 		f, err := parser.ParseFile(token.NewFileSet(), file, nil, 0)
 		if err != nil {
 			t.Fatal(err)

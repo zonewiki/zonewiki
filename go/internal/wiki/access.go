@@ -87,7 +87,7 @@ func (wk *Wiki) Writes(p Place, user Asker) bool {
 
 // underBoth: the write question asks holds for user under the settings in
 // effect and, while a change of them waits for the requests running
-// (betweenRequests), under that change too (LatestSettings): someone whose
+// (BetweenRequests), under that change too (LatestSettings): someone whose
 // role was lowered, who left a space or whose account went writes nothing
 // from the change on, while what they read follows at the swap; a role
 // raised writes from the swap, not in the request running before it; who
@@ -891,7 +891,7 @@ func (wk *Wiki) listsNamedAt(sha, msg string, unseen []Owner) ([]string, bool) {
 // message (a revert quoting a move into a space, an assistant's summary)
 // may say more than the list's name.
 func (wk *Wiki) listCameToSeen(user Asker, sha, msg string, named []string) bool {
-	for _, c := range wk.commitChanges(sha) {
+	for _, c := range wk.CommitChanges(sha) {
 		p := wk.HistoryPlaceOf(c.Path)
 		if owner, ok := p.TasksOwner(); ok && wk.seesTasksAt(user, p) {
 			if rel, _ := wk.WikiRel(wk.TaskFiles.ListsPath(owner)); rel == c.Path {

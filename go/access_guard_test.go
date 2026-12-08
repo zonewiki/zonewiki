@@ -414,12 +414,12 @@ func TestTheKeptFoldersAreBuiltInOnePlace(t *testing.T) {
 	}
 
 	today := map[string]int{
-		"commands.go userCommand.remove":                 3, // its messages: without users spaces/ is an ordinary folder
-		"internal/wiki/configfile.go Store.takeSettings": 1, // the same, why a change waits for a restart
-		"internal/mcp/mcpargs.go Tools.NotYours":         1, // a refusal, naming the folder
-		"internal/wiki/merge.go CommitOthersDrafts":      1, // what lies uncommitted in the folder
-		"internal/wiki/pages.go pageFolders":             1, // spaces/ itself, no folder for a page
-		"internal/web/server.go Server.LogStartWarnings": 2, // the start's warnings
+		"commands.go userCommand.remove":                  3, // its messages: without users spaces/ is an ordinary folder
+		"internal/store/configfile.go Store.TakeSettings": 1, // the same, why a change waits for a restart
+		"internal/mcp/mcpargs.go Tools.NotYours":          1, // a refusal, naming the folder
+		"internal/wiki/merge.go CommitOthersDrafts":       1, // what lies uncommitted in the folder
+		"internal/wiki/pages.go pageFolders":              1, // spaces/ itself, no folder for a page
+		"internal/web/server.go Server.LogStartWarnings":  2, // the start's warnings
 	}
 	found = s.outside(accessFiles, func(n ast.Node) bool { return s.named(n, "SpacesFolder") })
 	holdTo(t, accessFiles, found, today, "SpacesFolder(), the name of the folder of them all",
@@ -629,13 +629,13 @@ func TestSettingsAreNotChangedOnceMade(t *testing.T) {
 		"internal/wiki/watch.go signedIn":                      2, // a copy (WithUsers) with a user who may sign in, in its own users map
 	}
 	copiesToday := map[string]int{
-		"internal/wiki/config.go Store.LoadConfig":        1, // WithSpaceBook: the spaces' files read with the settings, before Zonewiki starts on them
-		"internal/wiki/configfile.go Store.StartSettings": 1, // WithSpaceBook: the spaces' files read again with the settings Zonewiki starts on, before they are in effect
-		"internal/wiki/settingsedit.go reloadSettings":    1, // WithSpaceBook: the spaces' files read with settings just read, before betweenRequests
-		"internal/wiki/spacefile.go takeSpaces":           1, // WithSpaceBook: a copy with the spaces' files read again
-		"internal/wiki/watch.go signedIn":                 1, // WithUsers: a copy with a user who may sign in
-		"internal/people/configfile.go LoadSettings":      1, // Settings{…}: the settings a file makes, with their own memo
-		"internal/wiki/settingsedit.go SettingsOf":        1, // Settings{}: empty settings, where the text has an error
+		"internal/store/config.go Store.LoadConfig":        1, // WithSpaceBook: the spaces' files read with the settings, before Zonewiki starts on them
+		"internal/store/configfile.go Store.StartSettings": 1, // WithSpaceBook: the spaces' files read again with the settings Zonewiki starts on, before they are in effect
+		"internal/wiki/settingsedit.go reloadSettings":     1, // WithSpaceBook: the spaces' files read with settings just read, before BetweenRequests
+		"internal/wiki/spacefile.go takeSpaces":            1, // WithSpaceBook: a copy with the spaces' files read again
+		"internal/wiki/watch.go signedIn":                  1, // WithUsers: a copy with a user who may sign in
+		"internal/people/configfile.go LoadSettings":       1, // Settings{…}: the settings a file makes, with their own memo
+		"internal/wiki/settingsedit.go SettingsOf":         1, // Settings{}: empty settings, where the text has an error
 	}
 	s := readSource(t)
 	settings := s.people.Scope().Lookup("Settings").Type()
@@ -674,7 +674,7 @@ func TestSettingsAreNotChangedOnceMade(t *testing.T) {
 		return false
 	})
 	instead := "Make new settings (LoadSettings, or a copy with its own memo where one is made today: WithSpaceBook, WithUsers) and put them in effect " +
-		"(betweenRequests); never change the users, groups or spaces of settings in effect, which Settings.people would answer from before."
+		"(BetweenRequests); never change the users, groups or spaces of settings in effect, which Settings.people would answer from before."
 	holdTo(t, []string{"no file"}, found, today, "a write to what decides who is in what, on settings that may be in effect", instead)
 	copies := s.outside(nil, func(n ast.Node) bool {
 		switch x := n.(type) {
@@ -927,8 +927,9 @@ var peopleForAnyone = map[string]string{
 }
 
 // TestOnlyTheWikiAsksWhoIsInWhat: the names of peopleWikiOnly are used in
-// go/internal/wiki and go/internal/people alone, and every exported name of
-// package people is on that list or on peopleForAnyone.
+// go/internal/wiki, its store (go/internal/store) and go/internal/people
+// alone, and every exported name of package people is on that list or on
+// peopleForAnyone.
 func TestOnlyTheWikiAsksWhoIsInWhat(t *testing.T) {
 	s, _ := readTypedSource(t)
 	if s.people == nil {
@@ -989,7 +990,7 @@ func TestOnlyTheWikiAsksWhoIsInWhat(t *testing.T) {
 			continue
 		}
 		at := s.fset.Position(id.Pos())
-		if dir := path.Dir(filepath.ToSlash(at.Filename)); dir != "internal/wiki" && dir != "internal/people" {
+		if dir := path.Dir(filepath.ToSlash(at.Filename)); dir != "internal/wiki" && dir != "internal/store" && dir != "internal/people" {
 			t.Errorf("%s: %s, which only the wiki asks: it decides who is in what before the wiki has narrowed the asker "+
 				"(what a connection was given less) or put it under the newest settings. Ask the wiki: Sees, Writes, Own, PlaceSeers, "+
 				"ListMembers, Space, SpaceNames …; what is missing is a method of Wiki that asks here.", at, what)
@@ -1086,8 +1087,8 @@ var historyWikiOnly = map[string]string{
 }
 
 // TestOnlyTheWikiReadsHiddenChanges: the names of historyWikiOnly are used
-// in go/internal/wiki and go/internal/history alone, and no interface
-// outside them declares one of its methods. The tests of package main, the
+// in go/internal/wiki, its store and go/internal/history alone, and no
+// interface outside them declares one of its methods. The tests of package main, the
 // web and the tools, and package wikitest the tests import, which the typed
 // source leaves out, are read for the functions', methods' and types' names
 // (a field's is too common a word).
@@ -1123,7 +1124,7 @@ func TestOnlyTheWikiReadsHiddenChanges(t *testing.T) {
 			continue
 		}
 		at := s.fset.Position(id.Pos())
-		if dir := path.Dir(filepath.ToSlash(at.Filename)); dir != "internal/wiki" && dir != "internal/history" {
+		if dir := path.Dir(filepath.ToSlash(at.Filename)); dir != "internal/wiki" && dir != "internal/store" && dir != "internal/history" {
 			t.Errorf("%s: %s, which only the wiki uses: ask the wiki for what the reader sees", at, what)
 		}
 	}
@@ -1230,8 +1231,8 @@ func TestOnlyTheListedPagefilesWrite(t *testing.T) {
 			"(TestAPageIsWrittenInOnePlace, pagefilesWikiOnly) before it goes on pagefilesWriters.")
 }
 
-// peopleWikiOnlyInterfaces: an interface declared outside the wiki and
-// package people that declares a method named as one of only's methods
+// peopleWikiOnlyInterfaces: an interface declared outside the wiki, its
+// store and package people that declares a method named as one of only's methods
 // fails: a value of package people's type would answer it past the wiki
 // without its type being named. In package people such an interface is
 // held only where its own method is on peopleWikiOnly (Type.Method), so
@@ -1247,7 +1248,7 @@ func peopleWikiOnlyInterfaces(t *testing.T, s *source, only map[types.Object]str
 	}
 	for name, f := range s.files {
 		dir := path.Dir(name)
-		if dir == "internal/wiki" {
+		if dir == "internal/wiki" || dir == "internal/store" {
 			continue
 		}
 		ast.Inspect(f, func(n ast.Node) bool {
@@ -1344,10 +1345,10 @@ func holdTo(t *testing.T, inside []string, found map[string][]string, today map[
 // p.Kind of a place, not the Kind of a refusal; SpacesDir the constant, not
 // a variable someone called so. pkg is package main; wiki is the wiki
 // (go/internal/wiki), whose operations most of what the guards hold are,
-// mcp the assistants' tools (go/internal/mcp) and web the web
+// store its store (go/internal/store), mcp the assistants' tools (go/internal/mcp) and web the web
 // (go/internal/web), place what a place is and where it is kept
 // (go/internal/place); the guards hold them as they hold package main: "the
-// package" below is the five (held).
+// package" below is the six (held).
 type source struct {
 	t      *testing.T
 	fset   *token.FileSet
@@ -1355,6 +1356,7 @@ type source struct {
 	info   *types.Info
 	pkg    *types.Package
 	wiki   *types.Package
+	store  *types.Package
 	mcp    *types.Package
 	web    *types.Package
 	place  *types.Package
@@ -1370,7 +1372,7 @@ type source struct {
 // package main writes with the package's name in front (wiki.PlaceOf,
 // place.Everyone).
 func (s *source) held() []*types.Package {
-	return []*types.Package{s.wiki, s.mcp, s.web, s.place, s.people}
+	return []*types.Package{s.wiki, s.store, s.mcp, s.web, s.place, s.people}
 }
 
 // readSource: the files of package main, the wiki, the tools, the web and
@@ -1381,7 +1383,7 @@ func (s *source) held() []*types.Package {
 func readSource(t *testing.T) *source {
 	t.Helper()
 	typed, _ := readTypedSource(t)
-	s := &source{t: t, known: map[string]bool{}, fset: typed.fset, files: packageFiles(typed), info: typed.info, pkg: typed.pkg, wiki: typed.wiki, mcp: typed.mcp, web: typed.web, place: typed.place, people: typed.people, pagefiles: typed.pagefiles}
+	s := &source{t: t, known: map[string]bool{}, fset: typed.fset, files: packageFiles(typed), info: typed.info, pkg: typed.pkg, wiki: typed.wiki, store: typed.store, mcp: typed.mcp, web: typed.web, place: typed.place, people: typed.people, pagefiles: typed.pagefiles}
 	if s.pkg == nil || s.function("PlaceOf") == nil || s.member("Place", "Kind") == nil || s.member("Settings", "MemberOf") == nil {
 		t.Fatal("the package's names weren't resolved: the guards would pass whatever the source says")
 	}
@@ -1652,7 +1654,7 @@ func TestAPageIsWrittenInOnePlace(t *testing.T) {
 		"internal/wiki/pageops.go writeFiles":                3, // the door itself: a page written, a file moved and moved back
 		"internal/web/privateweb.go Server.groupRoute":       1, // a group's home made on a visit, in its space's folder, which the wiki's guide never pulls from
 		"internal/wiki/retrieval.go LogQuery":                1, // the query log, kept in Zonewiki's own folder: no page
-		"internal/wiki/spool.go Store.SpoolMail":             1, // a mail into the spool: no page
+		"internal/store/spool.go Store.SpoolMail":            1, // a mail into the spool: no page
 		"internal/wiki/upgrade_steps.go draftsToSpaces":      1, // the upgrade into spaces/ (Zonewiki itself): the drafts' folder
 		"internal/wiki/upgrade_steps.go renameFormerFolders": 1, // the upgrade into spaces/: the former folders
 		"transfer.go importRun.moveIntoPlace":                1, // zonewiki import on the host: a whole wiki put in place

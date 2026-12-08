@@ -6,13 +6,14 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/refusal"
+	"zonewiki/internal/store"
 )
 
-// freshUsage: the next usedBytes walks the wiki (the figure is the
+// freshUsage: the next UsedBytes walks the wiki (the figure is the
 // process's, not a test's).
 func freshUsage(t *testing.T, wk *Wiki) {
-	wk.forgetUsage()
-	t.Cleanup(wk.forgetUsage)
+	wk.ForgetUsage()
+	t.Cleanup(wk.ForgetUsage)
 }
 
 func TestUsageCountsWhatTheUserHas(t *testing.T) {
@@ -33,15 +34,15 @@ func TestUsageCountsWhatTheUserHas(t *testing.T) {
 		}
 	}
 	// testWiki's settings file is in .zone/ too.
-	if got, want := wk.usedBytes(false), int64(5+3+100+10+7+2); got != want {
+	if got, want := wk.UsedBytes(false), int64(5+3+100+10+7+2); got != want {
 		t.Errorf("%d bytes, want %d", got, want)
 	}
 	// A figure a minute old at most, plus what was added since.
 	if err := os.WriteFile(filepath.Join(wk.Cfg.Data, "c.md"), make([]byte, 50), 0o666); err != nil {
 		t.Fatal(err)
 	}
-	wk.added(50)
-	if got := wk.usedBytes(false); got != 177 {
+	wk.Added(50)
+	if got := wk.UsedBytes(false); got != 177 {
 		t.Errorf("%d bytes, want 177", got)
 	}
 }
@@ -80,9 +81,9 @@ func TestCheckRoom(t *testing.T) {
 	if err := wk.CheckRoom(101); err == nil {
 		t.Error("walked again at once")
 	}
-	oldRecheck := usageRecheck
-	usageRecheck = 0
-	t.Cleanup(func() { usageRecheck = oldRecheck })
+	oldRecheck := store.UsageRecheck
+	store.UsageRecheck = 0
+	t.Cleanup(func() { store.UsageRecheck = oldRecheck })
 	if err := wk.CheckRoom(101); err != nil {
 		t.Errorf("after the delete: %v", err)
 	}

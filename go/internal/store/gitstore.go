@@ -1,8 +1,8 @@
 // Version history in git: setting the wiki's repository up, .zone/ kept
-// out of git (ExcludeState, untrackState), commits, diffs (a page's log
+// out of git (ExcludeState, UntrackState), commits, diffs (a page's log
 // across renames is changes.go's, grep over pages grep.go's).
 
-package wiki
+package store
 
 import (
 	"bytes"
@@ -28,11 +28,11 @@ import (
 type GitResult = gitrepo.Result
 
 // WikiRepo: the wiki as a git repository.
-func (st *Store) WikiRepo() gitrepo.Repo { return gitrepo.Repo{Dir: st.Cfg.Data, Env: st.zoneEnv()} }
+func (st *Store) WikiRepo() gitrepo.Repo { return gitrepo.Repo{Dir: st.Cfg.Data, Env: st.ZoneEnv()} }
 
-// zoneEnv: with the wiki's timezone set, git writes a commit's time and
+// ZoneEnv: with the wiki's timezone set, git writes a commit's time and
 // reads "local" as that zone's (history's times, --date=format-local).
-func (st *Store) zoneEnv() []string {
+func (st *Store) ZoneEnv() []string {
 	if s := st.Settings(); s != nil && s.Zone != nil {
 		return []string{"TZ=" + s.Timezone}
 	}
@@ -64,14 +64,14 @@ func (st *Store) RunGitEnv(timeout time.Duration, input string, env []string, ar
 // the upgrade's move: 44,728 paths at 500 spaces) doesn't fit on a command
 // line (ARG_MAX: 2 MiB with the usual stack), and git refused to start
 // ("argument list too long"). So such a list goes on git's standard input
-// where the command takes it (runGitPaths), or in shares that fit
-// (runGitShares).
+// where the command takes it (RunGitPaths), or in shares that fit
+// (RunGitShares).
 
-// runGitPaths: RunGit with paths as the pathspec (add, commit, reset, rm,
+// RunGitPaths: RunGit with paths as the pathspec (add, commit, reset, rm,
 // checkout, restore): a short list as arguments after "--", a long one
 // read from git's standard input (history.GitPathsCall). No paths: git isn't run,
 // for none would mean every file.
-func (st *Store) runGitPaths(paths []string, args ...string) GitResult {
+func (st *Store) RunGitPaths(paths []string, args ...string) GitResult {
 	if len(paths) == 0 {
 		return GitResult{}
 	}
@@ -79,12 +79,12 @@ func (st *Store) runGitPaths(paths []string, args ...string) GitResult {
 	return st.RunGitIn(history.GitTimeout, input, argv...)
 }
 
-// runGitShares: RunGit with args, "--" and the paths, as often as it
+// RunGitShares: RunGit with args, "--" and the paths, as often as it
 // takes for the paths to fit (for a command that reads them from nowhere
 // else: status, diff, ls-files, ls-tree, log); the outputs one after the
 // other, and the first failure, which ends it. No paths: git is run with
 // none, as before.
-func (st *Store) runGitShares(paths []string, args ...string) GitResult {
+func (st *Store) RunGitShares(paths []string, args ...string) GitResult {
 	args = append(args[:len(args):len(args)], "--")
 	var out GitResult
 	for {
@@ -123,7 +123,7 @@ func (st *Store) GitSetup() error {
 		return err
 	}
 	if !there {
-		if err := st.wikiFolderError(); err != nil {
+		if err := st.WikiFolderError(); err != nil {
 			return err
 		}
 		if r := st.RunGit("init"); r.Code != 0 {
@@ -181,11 +181,11 @@ func (st *Store) removeStaleIndexLock() {
 	}
 }
 
-// wikiFolderError: why Zonewiki doesn't use the wiki's folder (outerRepo,
+// WikiFolderError: why Zonewiki doesn't use the wiki's folder (outerRepo,
 // or a .git that is no repository), nil if it does. The start asks it
 // first, before anything is written there, so a folder refused is left as
 // it was; GitSetup asks it again before it makes the repository.
-func (st *Store) wikiFolderError() error {
+func (st *Store) WikiFolderError() error {
 	if !st.Cfg.GitEnabled {
 		return nil
 	}
@@ -306,21 +306,21 @@ func (st *Store) GitCommit(user, message string, paths ...string) error {
 	return err
 }
 
-// gitCommitSha: GitCommit, and the commit it made, as git named it when it
+// GitCommitSha: GitCommit, and the commit it made, as git named it when it
 // made it ("" for none): not HEAD as it is by the time it is asked, which
 // another's commit may have moved on.
-func (st *Store) gitCommitSha(user, message string, paths ...string) (string, error) {
+func (st *Store) GitCommitSha(user, message string, paths ...string) (string, error) {
 	return st.commitPaths(user, message, true, paths...)
 }
 
-// gitCommitQuiet: GitCommit for a write that tells nobody of the names its
+// GitCommitQuiet: GitCommit for a write that tells nobody of the names its
 // pages hold (mentions.go): an import brings text written elsewhere.
-func (st *Store) gitCommitQuiet(user, message string, paths ...string) error {
+func (st *Store) GitCommitQuiet(user, message string, paths ...string) error {
 	_, err := st.commitPaths(user, message, false, paths...)
 	return err
 }
 
-// commitPaths: GitCommit, and the commit it made (gitCommitSha); tells:
+// commitPaths: GitCommit, and the commit it made (GitCommitSha); tells:
 // who the commit's pages name anew is told (Committed). A commit that
 // fails leaves what it was to commit user's drafts (keepDrafts).
 func (st *Store) commitPaths(user, message string, tells bool, paths ...string) (sha string, err error) {
@@ -332,7 +332,7 @@ func (st *Store) commitPaths(user, message string, tells bool, paths ...string) 
 				rels = append(rels, rel)
 			}
 		}
-		st.usageCommit(message, rels)
+		st.UsageCommit(message, rels)
 		return "", nil
 	}
 	defer st.keepDrafts(user, paths, &err)
@@ -380,7 +380,7 @@ func (st *Store) commitCandidates(message string, paths []string) (rels, candida
 	}
 	if len(missing) > 0 {
 		// A deletion: only of what git has (a file, or a folder's files).
-		r := st.runGitShares(missing, "--literal-pathspecs", "ls-files", "-z")
+		r := st.RunGitShares(missing, "--literal-pathspecs", "ls-files", "-z")
 		tracked := map[string]bool{} // its files and their folders
 		for _, f := range strings.Split(r.Stdout, "\x00") {
 			for ; f != "" && f != "." && !tracked[f]; f = path.Dir(f) {
@@ -417,11 +417,11 @@ func (st *Store) commitCandidates(message string, paths []string) (rels, candida
 // error, logged, when git add or diff fails. Called with CommitMu held:
 // another's add between this one and its commit would go into that commit.
 func (st *Store) stageCandidates(message string, candidates []string) ([]string, error) {
-	if r := st.runGitPaths(candidates, "--literal-pathspecs", "add", "-A"); r.Code != 0 {
+	if r := st.RunGitPaths(candidates, "--literal-pathspecs", "add", "-A"); r.Code != 0 {
 		return nil, history.CommitFailed(message, "add", r)
 	}
 	// What of them changed: the commit's paths.
-	r := st.runGitShares(candidates, "--literal-pathspecs", "diff", "--cached", "--no-renames", "--name-only", "-z")
+	r := st.RunGitShares(candidates, "--literal-pathspecs", "diff", "--cached", "--no-renames", "--name-only", "-z")
 	if r.Code != 0 {
 		return nil, history.CommitFailed(message, "diff", r)
 	}
@@ -446,7 +446,7 @@ type Commit struct {
 }
 
 // commitChanged commits the staged paths changed, by user, and after the
-// commit forgets the drafts of rels, counts the commit (usageCommit,
+// commit forgets the drafts of rels, counts the commit (UsageCommit,
 // packSoon) and hands it to the hook Committed (with tells, and HEAD
 // before it as its parent); the commit, as git commit says it made it (an
 // abbreviation of its sha). An error, logged, when git commit fails: then
@@ -472,12 +472,12 @@ func (st *Store) commitChanged(user, message string, tells bool, rels, changed [
 	if user != "" {
 		args = append(args, "--author", user+" <"+user+"@zone>")
 	}
-	r := st.runGitPaths(changed, args...)
+	r := st.RunGitPaths(changed, args...)
 	if r.Code != 0 {
 		return "", history.CommitFailed(message, "commit", r)
 	}
 	st.ForgetDrafts(rels...) // committed: no one's draft now
-	st.usageCommit(message, changed)
+	st.UsageCommit(message, changed)
 	st.packSoon()
 	// The commit it made ("[main 3b1b793] Update task").
 	sha := ""
@@ -579,14 +579,14 @@ func (st *Store) JoinPacks(repo gitrepo.Repo) gitrepo.Result {
 	return repo.Prune(context.Background(), history.GitTimeout)
 }
 
-// untrackState: what git tracks in .zone/ despite the exclude (a wiki
+// UntrackState: what git tracks in .zone/ despite the exclude (a wiki
 // begun on an early build, or a git add -f by hand) is untracked, the files
 // left on disk as they are, and taken out of the last commit in a commit
 // of its own by Zonewiki (commitUntrack); the log says how many earlier
 // commits hold them. A commit git refuses (a hook) leaves it all as it
 // was, said in the log, and the next start tries again. An ordinary start
 // asks git one ls-files.
-func (st *Store) untrackState() {
+func (st *Store) UntrackState() {
 	if !st.Cfg.GitEnabled || !pagefiles.IsDir(filepath.Join(st.Cfg.Data, ".git")) {
 		return
 	}
@@ -792,11 +792,11 @@ func (st *Store) MissingUsers() error {
 	return nil
 }
 
-// logError: git's answer r to a log of the wiki's history (what: which,
+// LogError: git's answer r to a log of the wiki's history (what: which,
 // for Zonewiki's log) as an error: nil where git gave it, and where it
 // failed for there being no history to give, a repository without a commit
 // yet (rev-list finds none) or without a repository at all.
-func (st *Store) logError(r GitResult, what string) error {
+func (st *Store) LogError(r GitResult, what string) error {
 	if r.Code == 0 || !pagefiles.Exists(filepath.Join(st.Cfg.Data, ".git")) {
 		return nil
 	}
@@ -806,10 +806,10 @@ func (st *Store) logError(r GitResult, what string) error {
 	return fmt.Errorf("git couldn't give the %s (exit %d): %s", what, r.Code, strings.TrimSpace(r.Stderr))
 }
 
-// renamedTo: which file commit sha renamed to make rel (git's rename
+// RenamedTo: which file commit sha renamed to make rel (git's rename
 // detection, as --follow uses it, on that one commit; "": none), and the
 // lines the rename added and deleted; an error where git couldn't say.
-func (st *Store) renamedTo(sha, rel string) (added, deleted int, old string, err error) {
+func (st *Store) RenamedTo(sha, rel string) (added, deleted int, old string, err error) {
 	r := st.RunGit("diff-tree", "-M", "-r", "--numstat", "-z", sha)
 	if r.Code != 0 {
 		return 0, 0, "", fmt.Errorf("git couldn't tell what commit %s renamed (exit %d): %s", sha, r.Code, strings.TrimSpace(r.Stderr))
@@ -847,7 +847,7 @@ func (st *Store) renamedTo(sha, rel string) (added, deleted int, old string, err
 // as many each time (each call walks the history from the start again, so
 // a fixed batch would cost quadratic time on a long history where see
 // and keep take few commits). A log git couldn't give is an error
-// (logError).
+// (LogError).
 func (st *Store) GitLogAll(since string, paths []string, limit int, see func(sha, path string) bool, keep func(LogEntry) bool) ([]LogEntry, error) {
 	if !st.Cfg.GitEnabled {
 		return nil, nil
@@ -860,7 +860,7 @@ func (st *Store) GitLogAll(since string, paths []string, limit int, see func(sha
 	var entries []LogEntry
 	for skip := 0; len(entries) < limit; skip, batch = skip+batch, 2*batch {
 		r := st.RunGit(history.LogAllArgs(since, paths, batch, skip)...)
-		if err := st.logError(r, "wiki's log"); err != nil {
+		if err := st.LogError(r, "wiki's log"); err != nil {
 			return nil, err
 		}
 		records := history.LogRecords(r.Stdout)
@@ -914,9 +914,9 @@ func (st *Store) CommitOf(version string) (sha, what string, ok bool) {
 	return parts[0], history.CommitWhat(parts[3], history.CommitMarkOf(parts[1], parts[2])), true
 }
 
-// commitChanges: every file the commit changed, with how (a rename is a
+// CommitChanges: every file the commit changed, with how (a rename is a
 // deletion and an addition; a merge changed none).
-func (st *Store) commitChanges(sha string) []FileChange {
+func (st *Store) CommitChanges(sha string) []FileChange {
 	r := st.RunGit("diff-tree", "--root", "--no-commit-id", "-r", "--name-status", "--no-renames", "-z", sha)
 	if r.Code != 0 {
 		return nil
@@ -931,13 +931,13 @@ func (st *Store) commitChanges(sha string) []FileChange {
 	return out
 }
 
-// commitsChanges: the files each of the commits shas changed, by sha, from
+// CommitsChanges: the files each of the commits shas changed, by sha, from
 // one git (diff-tree --stdin; -z: a commit's sha, then each file's letter
 // and name): of a merge those it changed against each of its parents
 // (-m), each file once. A commit git didn't answer for (a failed call, an
 // empty commit) has none: its files aren't known, and whoever asks what
 // it says is told in Zonewiki's words (pastSeer.split).
-func (st *Store) commitsChanges(shas []string) map[string][]FileChange {
+func (st *Store) CommitsChanges(shas []string) map[string][]FileChange {
 	out := map[string][]FileChange{}
 	if len(shas) == 0 {
 		return out
@@ -974,12 +974,12 @@ func (st *Store) lastCommitsOf(rel string, n int) []string {
 	return strings.Fields(st.RunGit("log", "-n", strconv.Itoa(n), "--format=%H", "--", rel).Stdout)
 }
 
-// historySince: for every file, the commits from oldest (it included) to
+// HistorySince: for every file, the commits from oldest (it included) to
 // HEAD that changed it, newest first. A file's lastCommitsOf(rel, n) is
 // its first n here as long as every commit asked about is in the range;
 // ok false when the range holds a merge, which a log limited to a path
 // simplifies and a plain one doesn't: then ask file by file (of).
-func (st *Store) historySince(oldest string) (history.FileHistory, bool) {
+func (st *Store) HistorySince(oldest string) (history.FileHistory, bool) {
 	args := []string{"log", "-z", "--name-only", "--no-renames", "--format=%x1e%H %P", "HEAD"}
 	if parent := st.RunGit("rev-parse", "--verify", "-q", oldest+"^"); parent.Code == 0 {
 		args = append(args, "--not", strings.TrimSpace(parent.Stdout))
@@ -1006,9 +1006,9 @@ func (st *Store) historySince(oldest string) (history.FileHistory, bool) {
 	return h, true
 }
 
-// historyOf: the last n commits that changed rel, as lastCommitsOf gives
+// HistoryOf: the last n commits that changed rel, as lastCommitsOf gives
 // them, from h; a nil history asks git.
-func (st *Store) historyOf(h history.FileHistory, rel string, n int) []string {
+func (st *Store) HistoryOf(h history.FileHistory, rel string, n int) []string {
 	if h == nil {
 		return st.lastCommitsOf(rel, n)
 	}
@@ -1016,8 +1016,8 @@ func (st *Store) historyOf(h history.FileHistory, rel string, n int) []string {
 	return last[:min(n, len(last))]
 }
 
-// oldestCommit: of commits on HEAD's line, the one furthest from HEAD.
-func (st *Store) oldestCommit(shas []string) string {
+// OldestCommit: of commits on HEAD's line, the one furthest from HEAD.
+func (st *Store) OldestCommit(shas []string) string {
 	oldest, far := "", -1
 	for _, sha := range shas {
 		if n, err := strconv.Atoi(strings.TrimSpace(st.RunGit("rev-list", "--count", sha+"..HEAD").Stdout)); err == nil && n > far {
@@ -1027,9 +1027,9 @@ func (st *Store) oldestCommit(shas []string) string {
 	return oldest
 }
 
-// uncommittedSet: the files (relative to the wiki) git status calls
+// UncommittedSet: the files (relative to the wiki) git status calls
 // changed, in one call, as IsUncommitted asks for one file.
-func (st *Store) uncommittedSet() map[string]bool {
+func (st *Store) UncommittedSet() map[string]bool {
 	set := map[string]bool{}
 	for _, f := range st.GitUncommittedFiles() {
 		set[f.Filepath] = true
@@ -1054,9 +1054,9 @@ func (st *Store) LatestCommits(n int) history.RecentCommits {
 	return out
 }
 
-// latestShas: the wiki's n latest commits, as LatestCommits finds them
+// LatestShas: the wiki's n latest commits, as LatestCommits finds them
 // (the same git log), by sha.
-func (st *Store) latestShas(n int) map[string]bool {
+func (st *Store) LatestShas(n int) map[string]bool {
 	out := map[string]bool{}
 	for _, sha := range strings.Fields(st.RunGit("log", "-n", strconv.Itoa(n), "--format=%H").Stdout) {
 		out[sha] = true
@@ -1064,10 +1064,10 @@ func (st *Store) latestShas(n int) map[string]bool {
 	return out
 }
 
-// newestFirst: where each of the wiki's n latest commits stands among
+// NewestFirst: where each of the wiki's n latest commits stands among
 // them, newest first, children before their parents (--topo-order: commits
 // of one second are in their order too).
-func (st *Store) newestFirst(n int) map[string]int {
+func (st *Store) NewestFirst(n int) map[string]int {
 	at := map[string]int{}
 	for i, sha := range strings.Fields(st.RunGit("rev-list", "--topo-order", "-n", strconv.Itoa(n), "HEAD", "--").Stdout) {
 		at[sha] = i
@@ -1099,11 +1099,11 @@ func (st *Store) GitShow(sha, path string) (string, bool) {
 	return r.Stdout, r.Code == 0
 }
 
-// gitBlob: the file rel (relative to the wiki) as a commit has it, byte
+// GitBlob: the file rel (relative to the wiki) as a commit has it, byte
 // for byte (ok false when it hasn't): an upload put back as it was. Not
 // GitShow, which reads text and makes its line ends "\n", which would
 // change a picture's bytes.
-func (st *Store) gitBlob(sha, rel string) ([]byte, bool) {
+func (st *Store) GitBlob(sha, rel string) ([]byte, bool) {
 	var buf bytes.Buffer
 	failed := false
 	r := st.WikiRepo().Stream(context.Background(), gitrepo.Call{Timeout: history.GitTimeout}, func(out io.Reader) bool {
@@ -1141,13 +1141,13 @@ func (st *Store) RelativeTime(t time.Time) string {
 // GitUncommittedFiles: -z, so paths come unquoted (a name with a space or
 // an umlaut). Only under the given paths (relative to the wiki), if any.
 func (st *Store) GitUncommittedFiles(under ...string) []UncommittedFile {
-	files, _ := st.gitUncommitted(under...)
+	files, _ := st.GitUncommitted(under...)
 	return files
 }
 
-// gitUncommitted: GitUncommittedFiles, and an error where git couldn't
+// GitUncommitted: GitUncommittedFiles, and an error where git couldn't
 // say which they are.
-func (st *Store) gitUncommitted(under ...string) ([]UncommittedFile, error) {
+func (st *Store) GitUncommitted(under ...string) ([]UncommittedFile, error) {
 	if !st.Cfg.GitEnabled {
 		return nil, nil
 	}
@@ -1159,12 +1159,12 @@ func (st *Store) gitUncommitted(under ...string) ([]UncommittedFile, error) {
 	if r.Code != 0 {
 		return nil, fmt.Errorf("git couldn't say which files aren't committed (exit %d): %s", r.Code, strings.TrimSpace(r.Stderr))
 	}
-	return st.uncommittedOf(r.Stdout), nil
+	return st.UncommittedOf(r.Stdout), nil
 }
 
-// uncommittedOf: the files of what git status --porcelain -z said, as
+// UncommittedOf: the files of what git status --porcelain -z said, as
 // GitUncommittedFiles gives them.
-func (st *Store) uncommittedOf(said string) []UncommittedFile {
+func (st *Store) UncommittedOf(said string) []UncommittedFile {
 	fields := strings.Split(said, "\x00")
 	var files []UncommittedFile
 	for i := 0; i < len(fields); i++ {

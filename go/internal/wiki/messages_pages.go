@@ -193,11 +193,6 @@ const (
 	msgUploadBadName message = "%q can't be an upload's name there"
 )
 
-// Room in the wiki (CheckRoom).
-const (
-	msgStorageFull message = "The wiki is full: %s of %s used. Delete pages or files to make room."
-)
-
 // Adding the example pages (ExamplePagesOp).
 const (
 	msgPageNoHome message = "No home page"

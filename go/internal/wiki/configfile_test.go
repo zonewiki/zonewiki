@@ -108,7 +108,7 @@ func TestAReloadThatDropsTheLoginKeepsIt(t *testing.T) {
 }
 
 // A reload's commit waits for the other commits (CommitMu), and the other
-// requests don't wait for it: reloadMu is free while it runs.
+// requests don't wait for it: ReloadMu is free while it runs.
 func TestReloadDoesNotCommit(t *testing.T) {
 	wk, path := wikitest.ConfigWiki(t, "locale = de\n")
 	wk.Cfg.GitEnabled = true

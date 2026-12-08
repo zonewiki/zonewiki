@@ -22,8 +22,11 @@ import (
 
 // wikiLayers: the layers of go/internal/wiki, bottom first.
 //
-//   - base: the store (Store: the wiki's settings, clock, storage, git),
-//     the catalog of refusals, mail, the files Zonewiki keeps.
+//   - base: the catalog of refusals, the other packages' names under the
+//     wiki's (the *alias.go files, storeforward.go: the store's). The
+//     store itself (the wiki's settings, clock, storage, git, mail, the
+//     files Zonewiki keeps) is package store (go/internal/store), below
+//     the wiki; it can't import the wiki, so it names no Wiki.
 //   - access: places, who is in one, who may see and change what, users
 //     and groups.
 //   - tasks: tasks and lists.
@@ -42,18 +45,8 @@ var wikiLayers = []string{"base", "access", "tasks", "pages", "search", "news", 
 // listed too, though only those it takes are read.
 var wikiLayerOf = map[string]string{
 	// base
-	"clock.go":           "base",
-	"config.go":          "base",
-	"configfile.go":      "base",
-	"ctime_linux.go":     "base",
-	"ctime_other.go":     "base",
 	"doc.go":             "base",
-	"drafts.go":          "base",
-	"filelock_other.go":  "base",
-	"filelock_unix.go":   "base",
-	"gitstore.go":        "base",
 	"jsonalias.go":       "base",
-	"mail.go":            "base",
 	"messages.go":        "base",
 	"messages_lists.go":  "base",
 	"messages_notes.go":  "base",
@@ -61,22 +54,12 @@ var wikiLayerOf = map[string]string{
 	"messages_people.go": "base",
 	"messages_spaces.go": "base",
 	"messages_tasks.go":  "base",
-	"ownfolder_other.go": "base",
-	"ownfolder_unix.go":  "base",
 	"refusalalias.go":    "base",
+	"storeforward.go":    "base",
 	"tasksyntaxalias.go": "base",
 	"tasklogicalias.go":  "base",
 	"historyalias.go":    "base",
 	"pagefilesalias.go":  "base",
-	"secret.go":          "base",
-	"spool.go":           "base",
-	"storage.go":         "base",
-	"store.go":           "base",
-	"throttle.go":        "base",
-	"usage.go":           "base",
-	"versions.go":        "base",
-	"wikiformat.go":      "base",
-	"words.go":           "base",
 	// access
 	"access.go":       "access",
 	"grants.go":       "access",
@@ -157,12 +140,18 @@ var wikiLayerOf = map[string]string{
 }
 
 // wikiNotBuilt: the files of go/internal/wiki go build leaves out on Linux,
-// where the guards run, so that the guard doesn't read them: each is
-// another system's stand-in for a file beside it (ctime_linux.go,
-// filelock_unix.go, ownfolder_unix.go) and holds no more than it. A file of
-// logic only another system builds would pass unread, so any other file
-// left out fails.
-var wikiNotBuilt = []string{"ctime_other.go", "filelock_other.go", "ownfolder_other.go"}
+// where the guards run, so that the guard doesn't read them: each would be
+// another system's stand-in for a file beside it and hold no more than it.
+// A file of logic only another system builds would pass unread, so any
+// other file left out fails. None today: the stand-ins are the store's
+// (storeNotBuilt).
+var wikiNotBuilt = []string{}
+
+// storeNotBuilt: the same for go/internal/store, whose files the guards
+// read as they read the wiki's: each is another system's stand-in for a
+// file beside it (ctime_linux.go, filelock_unix.go, ownfolder_unix.go) and
+// holds no more than it.
+var storeNotBuilt = []string{"ctime_other.go", "filelock_other.go", "ownfolder_other.go"}
 
 // wikiUpward: today's uses that point up, each "lower -> higher: name": a
 // declaration in a file of the lower layer uses name, declared in a file of
@@ -273,14 +262,14 @@ var wikiUpward = []string{
 // declaration it is a field of: its struct) is declared in its own layer
 // or below, or listed in wikiUpward; no more and no fewer than listed.
 // The type Wiki and its fields count as wikiTypeLayer's, though wiki.go is
-// start's: every layer above the store may name them, the store may not.
+// start's: every layer above base may name them, base may not.
 func TestTheWikisLayersPointDown(t *testing.T) {
 	rank := map[string]int{}
 	for i, layer := range wikiLayers {
 		rank[layer] = i
 	}
-	if rank[wikiTypeLayer] <= rank[wikiLayerOf["store.go"]] {
-		t.Fatalf("wikiTypeLayer %q isn't a layer above the store's: the store could name Wiki unseen.", wikiTypeLayer)
+	if rank[wikiTypeLayer] <= rank["base"] {
+		t.Fatalf("wikiTypeLayer %q isn't a layer above base: a base file could name Wiki unseen.", wikiTypeLayer)
 	}
 	s, _ := readTypedSource(t)
 	wikiLayersCoverTheFiles(t, s, rank)
@@ -331,7 +320,7 @@ func TestTheWikisLayersPointDown(t *testing.T) {
 			t.Errorf("%s: used by %s, a use that points up, and not among today's.\n"+
 				"A layer of go/internal/wiki uses only what is declared in its own or a lower one (wikiLayers). "+
 				"Cut the use rather than list it: move what is used down, or what uses it up, or hand it in from above "+
-				"(a parameter, a hook handed to newStore at start). wikiUpward only gets shorter.",
+				"(a parameter, a hook handed to store.New at start). wikiUpward only gets shorter.",
 				key, strings.Join(found[key], ", "))
 		}
 	}
@@ -345,7 +334,7 @@ func TestTheWikisLayersPointDown(t *testing.T) {
 // wikiLayersCoverTheFiles: wikiLayerOf names every file of go/internal/wiki
 // but its tests, each with a layer of wikiLayers, and no file that is gone;
 // on Linux, the files the source s leaves out (go build's choice) are
-// wikiNotBuilt's.
+// wikiNotBuilt's, and those of go/internal/store storeNotBuilt's.
 func wikiLayersCoverTheFiles(t *testing.T, s *source, rank map[string]int) {
 	t.Helper()
 	names, _ := filepath.Glob("internal/wiki/*.go")
@@ -364,6 +353,20 @@ func wikiLayersCoverTheFiles(t *testing.T, s *source, rank map[string]int) {
 				t.Errorf("internal/wiki/%s: go build takes it here: %v, and wikiNotBuilt says the opposite. "+
 					"A file only another system builds isn't read by the guards: keep in it no more than a stand-in "+
 					"for a file Linux builds, and list it in wikiNotBuilt; a file that is built again comes out of the list.", file, read)
+			}
+		}
+	}
+	storeNames, _ := filepath.Glob("internal/store/*.go")
+	if len(storeNames) == 0 {
+		t.Fatal("no Go files in internal/store: the guard would read nothing there")
+	}
+	for _, name := range storeNames {
+		if file := filepath.Base(name); !strings.HasSuffix(file, "_test.go") {
+			read := s.files["internal/store/"+file] != nil
+			if build.Default.GOOS == "linux" && read == slices.Contains(storeNotBuilt, file) {
+				t.Errorf("internal/store/%s: go build takes it here: %v, and storeNotBuilt says the opposite. "+
+					"A file only another system builds isn't read by the guards: keep in it no more than a stand-in "+
+					"for a file Linux builds, and list it in storeNotBuilt; a file that is built again comes out of the list.", file, read)
 			}
 		}
 	}
@@ -415,11 +418,11 @@ func wikiObjectLayer(s *source, fields map[types.Object]string, obj types.Object
 }
 
 // wikiTypeLayer: the layer the type Wiki and its fields count as (a method
-// of Wiki as its file's): the lowest above the store. A wiki holds the
-// parts of every layer, so each layer above the store reaches its own
-// through it (wk.TaskFiles, wk.watchStore); the store, below them all,
-// holds its own part (Store, store.go) and names neither Wiki nor a field
-// of it: what it does for the layers above, it hands them through its hooks.
+// of Wiki as its file's): the lowest above base. A wiki holds the parts of
+// every layer, so each layer above base reaches its own through it
+// (wk.TaskFiles, wk.watchStore); base names neither Wiki nor a field of
+// it, and the store, below the wiki (package store, which Wiki embeds),
+// can't: what it does for the layers above, it hands them through its hooks.
 const wikiTypeLayer = "access"
 
 // wikiFields: every field declared in a top-level declaration of a file of

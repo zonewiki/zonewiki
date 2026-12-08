@@ -15,7 +15,7 @@ func countingWiki(t *testing.T) *Wiki {
 	t.Helper()
 	wk := testWiki(t, nil)
 	wk.UsageStats.Lock()
-	wk.UsageStats.on = true
+	wk.UsageStats.On = true
 	wk.UsageStats.Unlock()
 	return wk
 }
@@ -23,7 +23,7 @@ func countingWiki(t *testing.T) *Wiki {
 func readCounts(t *testing.T, wk *Wiki) usageCounts {
 	t.Helper()
 	var c usageCounts
-	b, err := os.ReadFile(filepath.Join(wk.usageDir(), "counts.json"))
+	b, err := os.ReadFile(filepath.Join(wk.UsageDir(), "counts.json"))
 	if err == nil {
 		err = json.Unmarshal(b, &c)
 	}
@@ -37,13 +37,13 @@ func TestUsageCountsNothingUnlessServing(t *testing.T) {
 	t.Parallel()
 	wk := countingWiki(t)
 	wk.UsageStats.Lock()
-	wk.UsageStats.on = false
+	wk.UsageStats.On = false
 	wk.UsageStats.Unlock()
 	wk.CountUsage(func(d *UsageDay) { d.Logins++ })
 	wk.UsageActive("")
-	wk.usageCommit("Update index", []string{"index.md"})
+	wk.UsageCommit("Update index", []string{"index.md"})
 	wk.FlushUsage()
-	if _, err := os.Stat(wk.usageDir()); !os.IsNotExist(err) {
+	if _, err := os.Stat(wk.UsageDir()); !os.IsNotExist(err) {
 		t.Fatalf("a command's work was counted: %v", err)
 	}
 }
@@ -51,15 +51,15 @@ func TestUsageCountsNothingUnlessServing(t *testing.T) {
 func TestUsageCommitsByKind(t *testing.T) {
 	t.Parallel()
 	wk := countingWiki(t)
-	wk.usageCommit("Update index", []string{"index.md"})
-	wk.usageCommit("Add a file", []string{"_assets/a.png", "notes/a.md"})
-	wk.usageCommit("Update task", []string{"_tasks/tasks.json"})
-	wk.usageCommit("Update task", []string{"spaces/~/ana/_tasks/tasks.json", "spaces/dev/_tasks/lists/x/tasks.json"})
-	wk.usageCommit("Rename a page", []string{"a.md", "_tasks/tasks.json"}) // a rename re-points tasks: a page's change
-	wk.usageCommit("Update index (MCP)"+history.CommitTrailers("Claude", ""), []string{"index.md"})
-	wk.usageCommit("Update task (MCP)"+history.CommitTrailers("", ""), []string{"_tasks/tasks.json"})
+	wk.UsageCommit("Update index", []string{"index.md"})
+	wk.UsageCommit("Add a file", []string{"_assets/a.png", "notes/a.md"})
+	wk.UsageCommit("Update task", []string{"_tasks/tasks.json"})
+	wk.UsageCommit("Update task", []string{"spaces/~/ana/_tasks/tasks.json", "spaces/dev/_tasks/lists/x/tasks.json"})
+	wk.UsageCommit("Rename a page", []string{"a.md", "_tasks/tasks.json"}) // a rename re-points tasks: a page's change
+	wk.UsageCommit("Update index (MCP)"+history.CommitTrailers("Claude", ""), []string{"index.md"})
+	wk.UsageCommit("Update task (MCP)"+history.CommitTrailers("", ""), []string{"_tasks/tasks.json"})
 	// A message is one line unless an assistant's: a page named like the trailer is no assistant.
-	wk.usageCommit("Update Assistant: notes", []string{"assistant-notes.md"})
+	wk.UsageCommit("Update Assistant: notes", []string{"assistant-notes.md"})
 	wk.FlushUsage()
 	got := *readCounts(t, wk).Days[wk.Now().Format(UsageDateFormat)]
 	if want := (UsageDay{PageEdits: 4, TaskEdits: 2, AssistantEdits: 2}); got != want {
@@ -107,7 +107,7 @@ func TestUsageKeepsEightWeeksAndAUsersLastDay(t *testing.T) {
 		t.Fatalf("two days later both are gone, and the person's last day with them: %+v, %v", c.Days, c.LastActive)
 	}
 	var seen map[string]string
-	b, _ := os.ReadFile(filepath.Join(wk.usageDir(), "users.json"))
+	b, _ := os.ReadFile(filepath.Join(wk.UsageDir(), "users.json"))
 	if err := json.Unmarshal(b, &seen); err != nil || len(seen) != 0 {
 		t.Fatalf("users.json: %s, %v", b, err)
 	}
@@ -131,7 +131,7 @@ func TestUsageIsWrittenAtMostOnceAMinute(t *testing.T) {
 		t.Fatalf("not written after a minute: %d", n)
 	}
 	// users.json holds names: the owner's alone.
-	if fi, err := os.Stat(filepath.Join(wk.usageDir(), "users.json")); err != nil || fi.Mode().Perm() != 0o600 {
+	if fi, err := os.Stat(filepath.Join(wk.UsageDir(), "users.json")); err != nil || fi.Mode().Perm() != 0o600 {
 		t.Fatalf("users.json: %v, %v", fi, err)
 	}
 }

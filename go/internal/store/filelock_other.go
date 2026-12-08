@@ -2,7 +2,7 @@
 
 //go:build !unix
 
-package wiki
+package store
 
 // LockFile: no lock where there is no flock; the settings commands then
 // rely on their check that the file didn't change meanwhile alone.

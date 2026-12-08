@@ -2,7 +2,7 @@
 
 //go:build !linux
 
-package wiki
+package store
 
 import (
 	"os"

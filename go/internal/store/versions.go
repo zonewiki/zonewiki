@@ -4,7 +4,7 @@
 // version's place in the page's log, its text, path and diff, and
 // whether the newest is what the page holds.
 
-package wiki
+package store
 
 import (
 	"path/filepath"

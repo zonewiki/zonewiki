@@ -245,7 +245,7 @@ func (of ChangesOf) Takes(author string, m CommitMark) bool {
 }
 
 // OwnStateCommit: e is Zonewiki's commit that took its own files in .zone/
-// out of git (untrackState), by its subject and its files, all in .zone/,
+// out of git (UntrackState), by its subject and its files, all in .zone/,
 // none of which anyone sees: Changes lists it, to everyone, in those words
 // alone and with no file, no name and no mark (GitLogAll); a commit by
 // hand of that subject is told the same, as it says nothing else. An
@@ -516,7 +516,7 @@ const NoClientName = "An MCP client"
 // (made by the changes), by slug; the uploads likewise, by their paths in
 // the wiki; and the tasks put back as they were, taken away and brought
 // back, each by its title in quotes (tasklogic.TaskUndo.Title). Sha: the undo's
-// commit (gitCommitSha), "" where none was made.
+// commit (GitCommitSha), "" where none was made.
 type Undone struct {
 	Sha                                 string
 	Back, Gone                          []string

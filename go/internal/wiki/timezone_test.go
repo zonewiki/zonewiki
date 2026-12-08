@@ -62,13 +62,13 @@ func TestTheWikisDayIsItsTimezones(t *testing.T) {
 		if got := wk.FmtDate(at); got != day {
 			t.Errorf("%s: a time shown as the day %s, not %s", name, got, day)
 		}
-		if env := wk.zoneEnv(); len(env) != 1 || env[0] != "TZ="+name {
+		if env := wk.ZoneEnv(); len(env) != 1 || env[0] != "TZ="+name {
 			t.Errorf("%s: git's environment %v", name, env)
 		}
 	}
 	s, _ := zoneSettings(t, "")
 	wk.Current.Store(s)
-	if wk.Zone() != time.Local || wk.zoneEnv() != nil {
-		t.Errorf("unset: zone %s, git's environment %v", wk.Zone(), wk.zoneEnv())
+	if wk.Zone() != time.Local || wk.ZoneEnv() != nil {
+		t.Errorf("unset: zone %s, git's environment %v", wk.Zone(), wk.ZoneEnv())
 	}
 }

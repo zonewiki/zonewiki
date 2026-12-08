@@ -976,7 +976,7 @@ func (wk *Wiki) taskUndoPlan(shas []string, files map[string][]FileChange) ([]*t
 		steps := byTask[id]
 		if len(steps) > 1 {
 			if at == nil {
-				at = wk.newestFirst(history.UndoWindow)
+				at = wk.NewestFirst(history.UndoWindow)
 			}
 			for _, s := range steps {
 				if _, ok := at[s.sha]; !ok {

@@ -42,7 +42,7 @@ import (
 // subjectTakers: the functions that take a commit message, by name, and
 // which of their arguments it is (several for a function that takes more).
 var subjectTakers = map[string][]int{
-	"GitCommit": {1}, "gitCommitSha": {1}, "gitCommitQuiet": {1}, "commitPaths": {1},
+	"GitCommit": {1}, "GitCommitSha": {1}, "GitCommitQuiet": {1}, "commitPaths": {1},
 	"CommitFiles": {1}, "CommitLists": {1},
 	"WriteBothLocked": {3}, "WriteBothCommitted": {3},
 	"movePage": {5}, "moveFolder": {3}, "moveListTo": {3},
@@ -74,7 +74,7 @@ var (
 func guardedSources(t *testing.T) map[string]*ast.File {
 	t.Helper()
 	files := map[string]*ast.File{}
-	for _, dir := range []string{".", "../wiki", "../web", "../mcp", "../taskfiles", "../tasklogic", "../history"} {
+	for _, dir := range []string{".", "../wiki", "../store", "../web", "../mcp", "../taskfiles", "../tasklogic", "../history"} {
 		names, err := filepath.Glob(filepath.Join(dir, "*.go"))
 		if err != nil || len(names) == 0 {
 			t.Fatalf("no Go files in %s (%v)", dir, err)
@@ -410,7 +410,7 @@ var listedFolders = map[string]string{
 	"CommitMessage": "../history", "StatusMessage": "../tasklogic", "MovedMessage": "../tasklogic",
 	"PageCreatedMessage": ".", "message": "../wiki", "arrivedOnTop": "../web",
 	"WithTrailers": "../history", "commitMsg": "../mcp",
-	"GitCommit": "../wiki", "gitCommitSha": "../wiki", "gitCommitQuiet": "../wiki", "commitPaths": "../wiki",
+	"GitCommit": "../store", "GitCommitSha": "../store", "GitCommitQuiet": "../store", "commitPaths": "../store",
 	"CommitFiles": "../taskfiles", "CommitLists": "../wiki",
 	"WriteBothLocked": "../taskfiles", "WriteBothCommitted": "../taskfiles", "WriteOpenLocked": "../taskfiles",
 	"movePage": "../wiki", "moveFolder": "../wiki", "moveListTo": "../wiki",

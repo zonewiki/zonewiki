@@ -469,7 +469,7 @@ func TestARenamedListIsFollowedOnlyWhereAllReadersSeeIt(t *testing.T) {
 	}
 }
 
-// commitsChangesOneByOne: what commitsChanges answered before it kept a
+// commitsChangesOneByOne: what CommitsChanges answered before it kept a
 // set per commit, for TestThePastIsToldAlikeAskedOncePerPlace: each file
 // looked for among those listed already.
 func commitsChangesOneByOne(wk *Wiki, shas []string) map[string][]FileChange {
@@ -607,7 +607,7 @@ func TestThePastIsToldAlikeAskedOncePerPlace(t *testing.T) {
 	t.Parallel()
 	wk := pastWiki(t)
 	shas := strings.Fields(wk.RunGit("rev-list", "--all").Stdout)
-	changes := wk.commitsChanges(shas)
+	changes := wk.CommitsChanges(shas)
 	if want := commitsChangesOneByOne(wk, shas); !reflect.DeepEqual(changes, want) {
 		t.Errorf("the commits' files: %v, want %v", changes, want)
 	}

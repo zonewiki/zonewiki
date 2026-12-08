@@ -147,7 +147,7 @@ func beginMove(t *testing.T, wk *Wiki) *spacesMove {
 // startMove: what a start does: the format read, then the move.
 func startMove(t *testing.T, wk *Wiki) (int, error) {
 	t.Helper()
-	format, err := wk.checkWikiFormat()
+	format, err := wk.CheckWikiFormat()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -307,7 +307,7 @@ func TestMoveToSpaces(t *testing.T) {
 			}
 		}
 	}
-	if got := fileText(t, wk.formatPath()); got != "2\n" {
+	if got := fileText(t, wk.FormatPath()); got != "2\n" {
 		t.Errorf(".zone-format says %q", got)
 	}
 	if got := gitOut(wk, "status", "--porcelain", "--untracked-files=all"); got != "" {
@@ -456,8 +456,8 @@ func sameAsWhole(t *testing.T, wk, whole *Wiki) {
 // layout serves it.
 func formatGuards(t *testing.T, wk *Wiki, when string) {
 	t.Helper()
-	if pagefiles.Exists(filepath.Join(wk.Cfg.Data, "spaces")) && fileText(t, wk.formatPath()) != "2\n" {
-		t.Errorf("%s: spaces/ holds what moved and .zone-format says %q", when, fileText(t, wk.formatPath()))
+	if pagefiles.Exists(filepath.Join(wk.Cfg.Data, "spaces")) && fileText(t, wk.FormatPath()) != "2\n" {
+		t.Errorf("%s: spaces/ holds what moved and .zone-format says %q", when, fileText(t, wk.FormatPath()))
 	}
 }
 
@@ -509,7 +509,7 @@ func TestMoveToSpacesResumesAtEveryPoint(t *testing.T) {
 						t.Fatal(err)
 					}
 				case "format cut off": // atomicfile's temporary file, written and not renamed
-					if err := os.WriteFile(filepath.Join(filepath.Dir(wk.formatPath()), "."+filepath.Base(wk.formatPath())+".tmp-12345"), []byte("2\n"), 0o644); err != nil {
+					if err := os.WriteFile(filepath.Join(filepath.Dir(wk.FormatPath()), "."+filepath.Base(wk.FormatPath())+".tmp-12345"), []byte("2\n"), 0o644); err != nil {
 						t.Fatal(err)
 					}
 				case "not noted":
@@ -560,8 +560,8 @@ func TestMoveToSpacesResumesAFailedCommit(t *testing.T) {
 	if _, err := startMove(t, wk); err == nil || !strings.Contains(err.Error(), "the move can't be committed") {
 		t.Fatalf("with git's lock taken: %v", err)
 	}
-	if fileText(t, wk.formatPath()) != "2\n" || !pagefiles.Exists(wk.spacesJournal()) || pagefiles.Exists(filepath.Join(wk.Cfg.Data, "private", "bob")) {
-		t.Errorf("after the failed commit: format %q, journal %v", fileText(t, wk.formatPath()), pagefiles.Exists(wk.spacesJournal()))
+	if fileText(t, wk.FormatPath()) != "2\n" || !pagefiles.Exists(wk.spacesJournal()) || pagefiles.Exists(filepath.Join(wk.Cfg.Data, "private", "bob")) {
+		t.Errorf("after the failed commit: format %q, journal %v", fileText(t, wk.FormatPath()), pagefiles.Exists(wk.spacesJournal()))
 	}
 	if lines, err := wk.SpacesMoveDryRun(); err != nil || !strings.Contains(strings.Join(lines, "\n"), "stopped half-way") {
 		t.Errorf("the dry run then: %q %v", lines, err)
@@ -640,8 +640,8 @@ func TestUsersCameRefusedWhereFoldersMove(t *testing.T) {
 	if got, err := wk.usersCame(&Settings{}, &Settings{Users: users}, nil); err != nil || got == nil {
 		t.Fatalf("with nothing to move: %v", err)
 	}
-	if fileText(t, wk.formatPath()) != "2\n" || spaceFileText(wk, place.MainSpaceFile) == "" {
-		t.Errorf("with nothing to move: format %q, the main space's file %q", fileText(t, wk.formatPath()), spaceFileText(wk, place.MainSpaceFile))
+	if fileText(t, wk.FormatPath()) != "2\n" || spaceFileText(wk, place.MainSpaceFile) == "" {
+		t.Errorf("with nothing to move: format %q, the main space's file %q", fileText(t, wk.FormatPath()), spaceFileText(wk, place.MainSpaceFile))
 	}
 }
 
@@ -654,7 +654,7 @@ func TestUsersCameThroughTheServerWaitForTheStart(t *testing.T) {
 	t.Parallel()
 	wk, path := configWiki(t, "")
 	writeTestPage(t, wk, "private/alice/diary.md")
-	_ = os.WriteFile(wk.formatPath(), []byte("1\n"), 0o666)
+	_ = os.WriteFile(wk.FormatPath(), []byte("1\n"), 0o666)
 	err := wk.ChangeSettings("alice", func(f *settingsfile.File) error {
 		f.Set("alice", "password", people.HashPassword("alice-pw"))
 		f.Set("alice", "role", people.RoleAdmin)
@@ -667,8 +667,8 @@ func TestUsersCameThroughTheServerWaitForTheStart(t *testing.T) {
 	if !strings.Contains(fileText(t, path), "[user alice]") || !strings.Contains(wk.SettingsError(), "restart Zonewiki") {
 		t.Errorf("the file %q, the error %q", fileText(t, path), wk.SettingsError())
 	}
-	if fileText(t, wk.formatPath()) != "1\n" {
-		t.Errorf("the format: %q", fileText(t, wk.formatPath()))
+	if fileText(t, wk.FormatPath()) != "1\n" {
+		t.Errorf("the format: %q", fileText(t, wk.FormatPath()))
 	}
 }
 
@@ -769,12 +769,12 @@ func TestMoveToSpacesFormats(t *testing.T) {
 	fresh := testWiki(t, nil)
 	fresh.Cfg.GitEnabled = true
 	fresh.GitSetup()
-	fresh.noteWikiFormat(0)
-	if got := fileText(t, fresh.formatPath()); got != "1\n" {
+	fresh.NoteWikiFormat(0)
+	if got := fileText(t, fresh.FormatPath()); got != "1\n" {
 		t.Errorf("a new wiki without users: %q", got)
 	}
 	fresh.usersCame(fresh.Settings(), &Settings{Users: map[string]*User{"alice": {Name: "alice"}}}, nil)
-	if got := fileText(t, fresh.formatPath()); got != "2\n" || gitOut(fresh, "status", "--porcelain") != "" {
+	if got := fileText(t, fresh.FormatPath()); got != "2\n" || gitOut(fresh, "status", "--porcelain") != "" {
 		t.Errorf("its first users: %q", got)
 	}
 
@@ -782,7 +782,7 @@ func TestMoveToSpacesFormats(t *testing.T) {
 	born.Cfg.GitEnabled = true
 	born.GitSetup()
 	withUsers(t, born, "alice")
-	if format, err := startMove(t, born); format != spacesFormat || err != nil || fileText(t, born.formatPath()) != "2\n" {
+	if format, err := startMove(t, born); format != spacesFormat || err != nil || fileText(t, born.FormatPath()) != "2\n" {
 		t.Errorf("a new wiki with users: %d, %v", format, err)
 	}
 	if got := gitOut(born, "log", "-1", "--format=%s"); got != "Note the format of the wiki's files" {
@@ -852,7 +852,7 @@ func TestMoveToSpacesLeavesTheNewLayout(t *testing.T) {
 					t.Errorf("%s changed", k)
 				}
 			}
-			if got := fileText(t, wk.formatPath()); got != "2\n" {
+			if got := fileText(t, wk.FormatPath()); got != "2\n" {
 				t.Errorf(".zone-format says %q", got)
 			}
 			if got := gitOut(wk, "status", "--porcelain", "--untracked-files=all"); got != "" {
@@ -873,7 +873,7 @@ func TestMoveToSpacesLeavesTheNewLayout(t *testing.T) {
 	wk := layoutWiki(t, "1", newPages...)
 	users := wk.Settings().Users
 	wk.usersCame(&Settings{}, &Settings{Users: users}, nil)
-	if got := fileText(t, wk.formatPath()); got != "2\n" {
+	if got := fileText(t, wk.FormatPath()); got != "2\n" {
 		t.Errorf("by the settings: %q", got)
 	}
 }
@@ -1023,7 +1023,7 @@ func TestMoveToSpacesNoFormatFileStaysUnlessAsked(t *testing.T) {
 		t.Errorf("the words: %q", notMovedHow())
 	}
 	aside := filepath.Join(t.TempDir(), "spaces-aside")
-	if err := os.Rename(filepath.Join(wk.Cfg.Data, "spaces"), aside); err != nil || os.WriteFile(wk.formatPath(), []byte("1\n"), 0o666) != nil {
+	if err := os.Rename(filepath.Join(wk.Cfg.Data, "spaces"), aside); err != nil || os.WriteFile(wk.FormatPath(), []byte("1\n"), 0o666) != nil {
 		t.Fatal("spaces/ out of the wiki's folder, format 1")
 	}
 	if r := wk.RunGit("add", "-A", "spaces"); r.Code != 0 || wk.RunGit("commit", "-q", "-m", "Set spaces/ aside").Code != 0 {
@@ -1093,7 +1093,7 @@ func TestMoveToSpacesCountsNoCommitFromBefore(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := os.Rename(filepath.Join(wk.Cfg.Data, "spaces"), filepath.Join(t.TempDir(), "spaces")); err != nil ||
-		os.WriteFile(wk.formatPath(), []byte("1\n"), 0o666) != nil {
+		os.WriteFile(wk.FormatPath(), []byte("1\n"), 0o666) != nil {
 		t.Fatal("format 1, spaces/ out of the wiki")
 	}
 	_ = os.MkdirAll(filepath.Join(wk.Cfg.Data, "spaces", "dev"), 0o777)
@@ -1224,7 +1224,7 @@ func TestMoveToSpacesNoshareInEffectAfterUsersCame(t *testing.T) {
 	p := filepath.Join(wk.Cfg.Data, "notes/diary.md")
 	_ = os.MkdirAll(filepath.Dir(p), 0o777)
 	_ = os.WriteFile(p, []byte("# D\n"), 0o666)
-	_ = os.WriteFile(wk.formatPath(), []byte("1\n"), 0o666)
+	_ = os.WriteFile(wk.FormatPath(), []byte("1\n"), 0o666)
 	wk.Cfg.GitEnabled = true
 	if err := wk.GitSetup(); err != nil {
 		t.Fatal(err)
@@ -1235,7 +1235,7 @@ func TestMoveToSpacesNoshareInEffectAfterUsersCame(t *testing.T) {
 	wk.ReloadSettings()
 	b, _ := os.ReadFile(path)
 	t.Logf("file: %q", b)
-	t.Logf("format: %q, in effect users=%v noshare=%v", fileText(t, wk.formatPath()), wk.Settings().Users != nil, wk.Settings().NoshareFolder)
+	t.Logf("format: %q, in effect users=%v noshare=%v", fileText(t, wk.FormatPath()), wk.Settings().Users != nil, wk.Settings().NoshareFolder)
 	if !strings.Contains(strings.Join(wk.Settings().NoshareFolder, ","), "spaces/") {
 		t.Errorf("in effect: noshare lacks spaces/: %v", wk.Settings().NoshareFolder)
 	}
@@ -1307,7 +1307,7 @@ func TestMoveToSpacesNoshareOfTheChangeKept(t *testing.T) {
 	t.Parallel()
 	hash := people.HashPassword("pw")
 	wk, path := configWiki(t, "password = "+hash+"\nnoshare = private/\n")
-	_ = os.WriteFile(wk.formatPath(), []byte("1\n"), 0o666)
+	_ = os.WriteFile(wk.FormatPath(), []byte("1\n"), 0o666)
 	if err := os.WriteFile(path, []byte("noshare = groups/dev/\n[user alice]\npassword = "+hash+"\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -1326,7 +1326,7 @@ func TestMoveToSpacesNeedsTheFormatWritten(t *testing.T) {
 	t.Parallel()
 	hash := people.HashPassword("pw")
 	wk, path := configWiki(t, "password = "+hash+"\n")
-	if err := os.MkdirAll(filepath.Join(wk.formatPath(), "x"), 0o777); err != nil { // a folder where the file goes
+	if err := os.MkdirAll(filepath.Join(wk.FormatPath(), "x"), 0o777); err != nil { // a folder where the file goes
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(path, []byte("[user alice]\npassword = "+hash+"\n"), 0o600); err != nil {
@@ -1385,7 +1385,7 @@ func fix4Users(t *testing.T, noshare string) (*Wiki, string, string) {
 	hash := people.HashPassword("pw")
 	wk, path := configWiki(t, "password = "+hash+"\nnoshare = "+noshare+"\n")
 	writeTestPage(t, wk, "notes/diary.md")
-	_ = os.WriteFile(wk.formatPath(), []byte("1\n"), 0o666)
+	_ = os.WriteFile(wk.FormatPath(), []byte("1\n"), 0o666)
 	return wk, path, "noshare = " + noshare + "\n[user alice]\npassword = " + hash + "\n"
 }
 
@@ -1432,7 +1432,7 @@ func TestMoveToSpacesRefusedChangeIsTold(t *testing.T) {
 	t.Parallel()
 	wk, path := configWiki(t, "noshare = private/\n")
 	writeTestPage(t, wk, "notes/diary.md")
-	_ = os.WriteFile(wk.formatPath(), []byte("1\n"), 0o666)
+	_ = os.WriteFile(wk.FormatPath(), []byte("1\n"), 0o666)
 	before := fileText(t, path)
 	formatUnwritable(t, wk)
 	err := wk.ChangeSettings("", func(f *settingsfile.File) error {
@@ -1477,9 +1477,9 @@ func TestMoveToSpacesAfterTheCommitWasReverted(t *testing.T) {
 		t.Fatal(r.Stderr)
 	}
 	format, err := startMove(t, wk)
-	if err != nil || format != spacesFormat || fileText(t, wk.formatPath()) != "2\n" ||
+	if err != nil || format != spacesFormat || fileText(t, wk.FormatPath()) != "2\n" ||
 		pagefiles.Exists(filepath.Join(wk.Cfg.Data, "private/alice")) || pagefiles.Exists(wk.spacesJournal()) {
-		t.Errorf("the start: %d %v; format on disk %q; private/alice %v", format, err, fileText(t, wk.formatPath()),
+		t.Errorf("the start: %d %v; format on disk %q; private/alice %v", format, err, fileText(t, wk.FormatPath()),
 			pagefiles.Exists(filepath.Join(wk.Cfg.Data, "private/alice")))
 	}
 }
@@ -1601,7 +1601,7 @@ func TestMoveToSpacesEmptyJournalAfterTheFoldersMoved(t *testing.T) {
 	t.Parallel()
 	for _, oldFormat := range []bool{false, true} {
 		wk := oldLayoutWiki(t)
-		was, _ := os.ReadFile(wk.formatPath())
+		was, _ := os.ReadFile(wk.FormatPath())
 		m := beginMove(t, wk)
 		for _, step := range wk.spacesSteps(m)[:3] { // the format, the spaces' files, the folders
 			if err := step(); err != nil {
@@ -1609,7 +1609,7 @@ func TestMoveToSpacesEmptyJournalAfterTheFoldersMoved(t *testing.T) {
 			}
 		}
 		if oldFormat {
-			if err := os.WriteFile(wk.formatPath(), was, 0o644); err != nil {
+			if err := os.WriteFile(wk.FormatPath(), was, 0o644); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -1656,7 +1656,7 @@ func TestFormatGoneLeavesAnEmptiedMain(t *testing.T) {
 	if err := os.WriteFile(main, nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Remove(wk.formatPath()); err != nil {
+	if err := os.Remove(wk.FormatPath()); err != nil {
 		t.Fatal(err)
 	}
 	wk.mainSpaceOfNewWiki(0)

@@ -10,7 +10,7 @@ import (
 
 // A .git git doesn't take for a repository (an empty folder: an unmounted
 // mount point; one with only HEAD, half written) stops the start at the
-// folder's check (wikiFolderError, OpenFolder's first), with or without a
+// folder's check (WikiFolderError, OpenFolder's first), with or without a
 // settings file, before GitSetup's git calls, which would discover the
 // repository above the data folder and write the committer into its config.
 func TestAGitThatIsNoRepositoryStopsTheStart(t *testing.T) {
@@ -44,7 +44,7 @@ func TestAGitThatIsNoRepositoryStopsTheStart(t *testing.T) {
 				}
 			}
 			var err error
-			for _, step := range []func() error{wk.wikiFolderError, wk.GitSetup} { // the start's order
+			for _, step := range []func() error{wk.WikiFolderError, wk.GitSetup} { // the start's order
 				if err = step(); err != nil {
 					break
 				}
@@ -71,7 +71,7 @@ func TestAGitThatIsARepositoryPassesTheFolderCheck(t *testing.T) {
 	}
 	check := func(what string, wk *Wiki) {
 		t.Helper()
-		if err := wk.wikiFolderError(); err != nil {
+		if err := wk.WikiFolderError(); err != nil {
 			t.Errorf("%s: %v", what, err)
 		}
 	}
@@ -157,11 +157,11 @@ func TestABareRepositoryAsGitStopsTheStart(t *testing.T) {
 	wk.Cfg.Data = mirror
 	// Its advice is a clone without --mirror, not core.bare set to false,
 	// which leaves the folder empty and the next commit deleting the pages.
-	if err := wk.wikiFolderError(); err == nil || !strings.Contains(err.Error(), "without --mirror") || strings.Contains(err.Error(), "core.bare to false") {
+	if err := wk.WikiFolderError(); err == nil || !strings.Contains(err.Error(), "without --mirror") || strings.Contains(err.Error(), "core.bare to false") {
 		t.Errorf("a bare repository as .git: %v", err)
 	}
 	wk.Cfg.Data = linked
-	if err := wk.wikiFolderError(); err != nil {
+	if err := wk.WikiFolderError(); err != nil {
 		t.Errorf("a worktree of a bare repository: %v", err)
 	}
 }

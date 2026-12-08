@@ -138,9 +138,9 @@ func textHash(text string) string {
 // while the disk says a format before 2. A journal whose move's commit was
 // taken back (a revert) is dropped first, and the wiki judged afresh; and
 // before that, what a write of the format a kill cut off left beside it
-// (dropFormatTemps).
+// (DropFormatTemps).
 func (wk *Wiki) MoveToSpaces(format int) (int, error) {
-	wk.dropFormatTemps()
+	wk.DropFormatTemps()
 	wk.dropCutOffJournal()
 	format, err := wk.dropTakenBack(format)
 	if err != nil {
@@ -149,7 +149,7 @@ func (wk *Wiki) MoveToSpaces(format int) (int, error) {
 	if format, err = wk.moveToSpaces(format); err != nil || wk.Settings().Users == nil {
 		return format, err
 	}
-	if now, err := wk.readWikiFormat(); err != nil || now < spacesFormat {
+	if now, err := wk.ReadWikiFormat(); err != nil || now < spacesFormat {
 		return format, fmt.Errorf("%s says format %d on disk (%v) with users, which needs %d: mend it and start again", FormatFileName, now, err, spacesFormat)
 	}
 	return format, nil
@@ -189,7 +189,7 @@ func (wk *Wiki) journalCutOff() bool {
 	if err != nil || strings.TrimSpace(string(b)) != "" || pagefiles.Exists(j+".before") || !wk.Cfg.GitEnabled {
 		return false
 	}
-	if format, err := wk.readWikiFormat(); err != nil || format >= spacesFormat {
+	if format, err := wk.ReadWikiFormat(); err != nil || format >= spacesFormat {
 		return false
 	}
 	// -z: each path as it is, not quoted (a name not in ASCII), one entry
@@ -236,7 +236,7 @@ func (wk *Wiki) dropTakenBack(format int) (int, error) {
 	oplog.Logf("the move into spaces/ was committed (%s) and taken back since: %s is dropped, and the wiki judged by its format again", m.Commit, wk.spacesJournal())
 	_ = os.Remove(wk.spacesJournal())
 	_ = os.Remove(wk.spacesJournal() + ".before")
-	return wk.readWikiFormat()
+	return wk.ReadWikiFormat()
 }
 
 // moveToSpaces: MoveToSpaces' work.
@@ -356,7 +356,7 @@ func (wk *Wiki) noteSpacesFormat(format int) error {
 	if format >= spacesFormat {
 		return nil
 	}
-	path, err := wk.writeWikiFormat(spacesFormat)
+	path, err := wk.WriteWikiFormat(spacesFormat)
 	if err != nil {
 		return fmt.Errorf("%s can't be written (%v), and with users the wiki's files must say format %d before anything is written "+
 			"in spaces/: mend that (the file's folder, its owner, the disk) and start again", FormatFileName, err, spacesFormat)
@@ -800,7 +800,7 @@ var errUsersAtStart = errors.New("Zonewiki takes the first users only at its nex
 // they wait for the next start (errUsersAtStart), or why the format can't
 // be read.
 func (wk *Wiki) firstUsersPlan(s *Settings) (int, *spacesMove, error) {
-	format, err := wk.readWikiFormat()
+	format, err := wk.ReadWikiFormat()
 	if err != nil {
 		return format, nil, fmt.Errorf("%s names users now, and %s can't be read (%v): with users it must say format %d first",
 			people.ConfigName(), FormatFileName, err, spacesFormat)
@@ -866,7 +866,7 @@ func (wk *Wiki) SpacesMoveDryRun() (lines []string, stop error) {
 // spacesMoveDryRun: SpacesMoveDryRun's lines of the move, and the folders
 // it moves.
 func (wk *Wiki) spacesMoveDryRun() (lines []string, folders []folderMove, stop error) {
-	format, err := wk.checkWikiFormat()
+	format, err := wk.CheckWikiFormat()
 	if err != nil {
 		return nil, nil, err
 	}

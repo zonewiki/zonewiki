@@ -50,7 +50,7 @@ func TestImportOpIsOneCommitAndUndoesWhole(t *testing.T) {
 		t.Fatal(err) // an auto-save never committed
 	}
 	freshUsage(t, wk)
-	before := wk.usedBytes(false)
+	before := wk.UsedBytes(false)
 
 	kept, err := wk.ImportOp(AsUser("alice"), "my-vault", vaultPlan("my-vault"), vaultFiles, "My Vault", " (test)")
 	if err != nil || kept != 1 {
@@ -73,7 +73,7 @@ func TestImportOpIsOneCommitAndUndoesWhole(t *testing.T) {
 			t.Errorf("%s: %q, want %q", rel, got, text)
 		}
 	}
-	if b, ok := wk.gitBlob("HEAD", "_assets/pic.png"); !ok || string(b) != string(vaultFiles["My Vault/attachments/pic.png"].Data) {
+	if b, ok := wk.GitBlob("HEAD", "_assets/pic.png"); !ok || string(b) != string(vaultFiles["My Vault/attachments/pic.png"].Data) {
 		t.Errorf("the picture in git: %q", b)
 	}
 	var size int64
@@ -81,7 +81,7 @@ func TestImportOpIsOneCommitAndUndoesWhole(t *testing.T) {
 		size += int64(len(p.Text))
 	}
 	size += int64(len(vaultPlan("my-vault").Index.Text) + len(vaultFiles["My Vault/attachments/pic.png"].Data) + len("%PDF-1.4\n"))
-	if got := wk.usedBytes(false); got != before+size {
+	if got := wk.UsedBytes(false); got != before+size {
 		t.Errorf("usage %d, want %d", got, before+size)
 	}
 
@@ -186,7 +186,7 @@ func TestImportOpIsRefusedWhole(t *testing.T) {
 		s.StorageMax = 0
 		if on {
 			freshUsage(t, wk)
-			s.StorageMax = wk.usedBytes(true) + 20
+			s.StorageMax = wk.UsedBytes(true) + 20
 		}
 		wk.Current.Store(&s)
 	}

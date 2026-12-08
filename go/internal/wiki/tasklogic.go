@@ -54,7 +54,7 @@ func (wk *Wiki) newTaskStore() *taskfiles.Store {
 // commitTasks: the task store's commits (GitCommit), each naming the tasks
 // it changed in its trailers (history.TaskTrailers).
 func (wk *Wiki) commitTasks(user, message string, tasks []string, paths ...string) (string, error) {
-	sha, err := wk.gitCommitSha(user, history.WithTrailers(message, history.TaskTrailers(tasks)), paths...)
+	sha, err := wk.GitCommitSha(user, history.WithTrailers(message, history.TaskTrailers(tasks)), paths...)
 	return sha, pagefiles.NotCommitted(err)
 }
 
@@ -89,7 +89,7 @@ func (wk *Wiki) catchUpTasks(paths []string) {
 		}
 		slices.Sort(ids)
 		msg := history.WithTrailers(commitwords.TasksUncommittedSaved.Say(), history.TaskTrailers(slices.Compact(ids)))
-		if _, err := wk.gitCommitSha(author, msg, byAuthor[author]...); err != nil {
+		if _, err := wk.GitCommitSha(author, msg, byAuthor[author]...); err != nil {
 			return
 		}
 	}

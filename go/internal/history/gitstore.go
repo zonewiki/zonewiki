@@ -32,7 +32,7 @@ import (
 const GitTimeout = 60 * time.Second
 
 // PathArgsCount and PathArgsBytes: the most paths, and bytes of them with
-// their ends, that runGitPaths hands git as arguments. Feeding git's
+// their ends, that RunGitPaths hands git as arguments. Feeding git's
 // standard input takes a goroutine, and with readers keeping the CPUs busy
 // git waited on it under the commit's lock (git add 7 -> 16 ms on 2 CPUs).
 // A page's or a task's commit names a handful of paths, a folder's move
@@ -60,7 +60,7 @@ func GitPathsCall(paths []string, args ...string) (argv []string, input string) 
 	return append(args, "--pathspec-from-file=-", "--pathspec-file-nul"), strings.Join(paths, "\x00") + "\x00"
 }
 
-// PathShare: the bytes of paths a share of runGitShares holds at most, a
+// PathShare: the bytes of paths a share of RunGitShares holds at most, a
 // tenth of the smallest ARG_MAX of a usual stack, leaving room for the
 // environment.
 const PathShare = 200 << 10
@@ -123,7 +123,7 @@ func ExcludeState(wiki string) {
 }
 
 // UntrackMessage: the subject of Zonewiki's commit that stops git keeping
-// .zone/ (untrackState); Changes tells it in these words (OwnStateCommit).
+// .zone/ (UntrackState); Changes tells it in these words (OwnStateCommit).
 var UntrackMessage = commitwords.OwnFilesUntracked.Say()
 
 // GitError: the failure of the git call what ("ls-tree"), nil for none.

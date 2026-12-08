@@ -1382,7 +1382,7 @@ func (wk *Wiki) PrivateSpaceTitleOp(user Asker, name, title string) error {
 // or task (shareEnd). What its task folder holds is read strictly before
 // the question (shareTasks), which names the lists and counts their tasks,
 // its yes standing for those lists and tasks. The made space is
-// taken up only once the request ends (betweenRequests), so no one sees
+// taken up only once the request ends (BetweenRequests), so no one sees
 // it before its pages and lists are in; the move asks it under the
 // settings with it in (shareMove, shareLists). A
 // move that wrote nothing takes the made space's file away again
@@ -1421,7 +1421,7 @@ func (wk *Wiki) SharePrivateOp(user Asker, space, nameText, title string, entrie
 		return "", err
 	}
 	wk.shareHome(user, moves[home], was, sp.Title)
-	defer wk.takeSpacesNow() // after shareEnd's task lock (R5: reloadMu without it)
+	defer wk.takeSpacesNow() // after shareEnd's task lock (R5: ReloadMu without it)
 	stop := wk.shareLists(user, space, sp.Name, held)
 	return sp.Name, wk.shareEnd(user, space, sp, stop)
 }
@@ -1782,7 +1782,7 @@ func (wk *Wiki) RemovePrivateSpaceOp(user Asker, name, confirmed string) error {
 	removed := false
 	defer func() {
 		if removed {
-			wk.takeSpacesNow() // reloadMu: never under the task files' lock
+			wk.takeSpacesNow() // ReloadMu: never under the task files' lock
 		}
 	}()
 	wk.TaskFiles.Lock()

@@ -124,7 +124,7 @@ func TestAStartGoesOnPastAnUnreadableUploadsFolder(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = os.Chmod(shut, 0o755) })
-	format, err := wk.checkWikiFormat()
+	format, err := wk.CheckWikiFormat()
 	if err != nil {
 		t.Fatal(err)
 	}

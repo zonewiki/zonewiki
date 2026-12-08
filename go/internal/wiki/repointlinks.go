@@ -373,7 +373,7 @@ func (wk *Wiki) commitRepointed(user Asker, to string, theirs []placeFiles) erro
 func (wk *Wiki) commitApart(user Asker, message string, theirs []placeFiles) error {
 	var told []error
 	for _, t := range theirs {
-		err := wk.gitCommitQuiet("", message, t.files...)
+		err := wk.GitCommitQuiet("", message, t.files...)
 		if err == nil {
 			continue
 		}

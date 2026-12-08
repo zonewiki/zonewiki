@@ -28,13 +28,17 @@ import (
 //     meaning. TestSemanticImportsOnlyLeaves keeps it from importing more
 //     of Zonewiki than semanticImports names, and from net/http but for
 //     the client that downloads its model.
+//   - the wiki's store (go/internal/store): the commits, the settings in
+//     effect and their reloading, the config, the mail spool, the storage
+//     and usage counts. TestStoreImportsOnlyLeaves keeps it from importing
+//     more of Zonewiki than storeImports names (leaves), and from net/http.
 //   - the wiki (go/internal/wiki): the operations: pages, tasks, lists,
 //     notes, places and access, history, undo, the catalog of refusals,
 //     settings, users, mail, the files Zonewiki keeps beside the pages, and
 //     the wiki's own search: its indexes per place, who sees a document,
 //     the ranking. TestWikiImportsOnlyThoseBelow keeps it from importing
 //     more of Zonewiki than wikiImports names (the leaf packages, the
-//     renderer and the semantic index), and from net/http.
+//     store, the renderer and the semantic index), and from net/http.
 //   - the assistants' tools (go/internal/mcp): the MCP protocol, the tools
 //     and their table. TestMCPImportsOnlyThoseBelow keeps them from
 //     importing more of Zonewiki than mcpImports names (the wiki and leaf
@@ -556,6 +560,59 @@ func TestSemanticImportsOnlyLeaves(t *testing.T) {
 	}
 }
 
+// storeImports: the packages of Zonewiki the wiki's store
+// (go/internal/store: the commits, the settings in effect and their
+// reloading, the config, the mail spool, the storage and usage counts)
+// imports, each with why: leaves. Not the wiki (Go refuses that anyway: the
+// wiki imports the store), nor the tools or the web: what a commit or a
+// change of the settings does above, the store hears through the hooks the
+// wiki hands it (store.New).
+var storeImports = map[string]string{
+	"zonewiki/internal/atomicfile":   "a file written so that no reader sees half of it: the usage counts, the format file, the session key",
+	"zonewiki/internal/commitwords":  "the words of Zonewiki's commit subjects, which the store's own commits say",
+	"zonewiki/internal/gitrepo":      "git run in the wiki's repository, under a time limit (gitstore.go)",
+	"zonewiki/internal/history":      "what Zonewiki makes of git's answers: commit marks and trailers, log entries, change facts",
+	"zonewiki/internal/mdtext":       "markdown source text: a line cut to a length without splitting a character (OneLine)",
+	"zonewiki/internal/oplog":        "Zonewiki's log, where what the store couldn't do is written",
+	"zonewiki/internal/pagefiles":    "the pages as files: whether a file or folder is there, a page's text read (a version's)",
+	"zonewiki/internal/people":       "the settings, users and the spaces' files, which the store reads and puts in effect",
+	"zonewiki/internal/place":        "the spaces' folder, which a settings check's message names",
+	"zonewiki/internal/refusal":      "a refusal and its kind, which a write the wiki has no room for gets (CheckRoom)",
+	"zonewiki/internal/said":         "the type of the catalog's texts (messages.go)",
+	"zonewiki/internal/settingsfile": "the settings file's format, read strictly",
+	"zonewiki/internal/tasksyntax":   "whether a changed file is a task file, which the usage counts tell apart (UsageCommit)",
+}
+
+// TestStoreImportsOnlyLeaves: the files of package store, its tests too,
+// import of Zonewiki only what storeImports names (and the store itself),
+// and nothing of net/http: the wiki, the tools and the web are above it.
+func TestStoreImportsOnlyLeaves(t *testing.T) {
+	names, _ := filepath.Glob("internal/store/*.go")
+	if len(names) == 0 {
+		t.Fatal("no files in internal/store: the guard would pass whatever the store imports")
+	}
+	fset := token.NewFileSet()
+	for _, name := range names {
+		f, err := parser.ParseFile(fset, name, nil, parser.ImportsOnly)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, im := range f.Imports {
+			path, _ := strconv.Unquote(im.Path.Value)
+			if (path == "zonewiki" || path == "zonefiles" || strings.HasPrefix(path, "zonewiki/")) && storeImports[path] == "" && path != "zonewiki/internal/store" ||
+				path == "net/http" || strings.HasPrefix(path, "net/http/") {
+				t.Errorf("%s imports %s: the store imports of Zonewiki only the leaves storeImports names (layers_guard_test.go), "+
+					"and nothing of net/http. What a commit or a change of the settings does above it, it hears through its hooks.", name, path)
+			}
+		}
+	}
+	for path := range storeImports {
+		if !strings.HasPrefix(path, "zonewiki/internal/") {
+			t.Errorf("storeImports names %s, which is no package of go/internal/", path)
+		}
+	}
+}
+
 // wikiImports: the packages of Zonewiki the wiki (go/internal/wiki)
 // imports, each with why: leaf packages, which import nothing of Zonewiki
 // or only other leaves, the renderer and the semantic index, which import
@@ -581,6 +638,7 @@ var wikiImports = map[string]string{
 	"zonewiki/internal/said":         "the types of the catalog's texts, a text and a text with its values (messages.go names them)",
 	"zonewiki/internal/semantic":     "the semantic index, which the wiki hands its pages and tasks (semantic.go) and asks by meaning",
 	"zonewiki/internal/settingsfile": "the settings file's format, read strictly and edited a line at a time",
+	"zonewiki/internal/store":        "the wiki's store: its commits, the settings in effect, the config, the mail spool, storage and usage (store.go there), which Wiki embeds",
 	"zonewiki/internal/taskfiles":    "the task store: the task files, lists.json, their locks",
 	"zonewiki/internal/taskmodel":    "a task, its owner and its series, as the store keeps them",
 	"zonewiki/internal/tasksyntax":   "the task syntax: the embeds' parameters and settings, list names, addresses and references, the space list book",

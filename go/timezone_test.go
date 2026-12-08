@@ -7,14 +7,14 @@ import (
 	"testing"
 )
 
-// The wiki's zone is asked in one place (zone, ServerZone in clock.go):
-// code that reads time.Local or calls .Local() shows the process's time
-// where the wiki's is meant.
+// The wiki's zone is asked in one place (zone, ServerZone in
+// internal/store/clock.go): code that reads time.Local or calls .Local()
+// shows the process's time where the wiki's is meant.
 func TestTheZoneIsAskedInOnePlace(t *testing.T) {
 	local := regexp.MustCompile(`\btime\.Local\b|\.Local\(\)`)
 	files := packagePaths(t)
 	for _, name := range files {
-		if strings.HasSuffix(name, "_test.go") || name == "internal/wiki/clock.go" {
+		if strings.HasSuffix(name, "_test.go") || name == "internal/store/clock.go" {
 			continue
 		}
 		src, err := os.ReadFile(name)

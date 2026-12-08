@@ -2,7 +2,7 @@
 // editors): noted at a save, forgotten at its commit, so a later commit
 // names its author. In memory only (the fields drafts, draftsMu).
 
-package wiki
+package store
 
 import "maps"
 

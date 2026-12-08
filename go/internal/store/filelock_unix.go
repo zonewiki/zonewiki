@@ -3,7 +3,7 @@
 
 //go:build unix
 
-package wiki
+package store
 
 import (
 	"os"

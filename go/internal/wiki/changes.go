@@ -349,7 +349,7 @@ func (wk *Wiki) pageLogSeen(past *pastSeer, path string) ([]GitEntry, error) {
 			shas = append(shas, e.Sha)
 		}
 	}
-	changes := wk.commitsChanges(shas)
+	changes := wk.CommitsChanges(shas)
 	splits := make([]history.CommitSplit, len(out))
 	var asks []string
 	for i, e := range out {
@@ -708,7 +708,7 @@ func (wk *Wiki) ChangeItems(e LogEntry, ct ChangedTasks) []ChangeItem {
 // commits), where a log of one path asks the commit-graph's filters which
 // commits touched it (0.1 s; WriteGraph in package gitrepo). So the path's
 // own log is read, and where a commit created the file (--raw's A) git is
-// asked whether that commit renamed another to it (renamedTo); the newest
+// asked whether that commit renamed another to it (RenamedTo); the newest
 // such commit ends what is the file's, and its history goes on under the
 // old name from the commit before. A creation that is no rename (a page
 // deleted and made again) goes on under the same name, as --follow does,
@@ -716,7 +716,7 @@ func (wk *Wiki) ChangeItems(e LogEntry, ct ChangedTasks) []ChangeItem {
 // doesn't cross spaces, so in the one it entered it starts with the move
 // (marked movedFrom), and what it was before is the old name's, read
 // there. A page moved away and back reads its stretches in this place.
-// A log git couldn't give is an error (logError), not a file without
+// A log git couldn't give is an error (LogError), not a file without
 // commits: that is a repository with none yet.
 func (wk *Wiki) GitLog(path string, max int) ([]GitEntry, error) {
 	if !wk.Cfg.GitEnabled {
@@ -736,7 +736,7 @@ func (wk *Wiki) GitLog(path string, max int) ([]GitEntry, error) {
 		args = append(args, "-z", "--raw", "--numstat", "--date=format-local:%Y-%m-%d %H:%M",
 			"--format=\x1e%H\x1f%as\x1f%ar\x1f%ad\x1f%an\x1f"+history.MarkFormat+"\x1f%s", from, "--", name)
 		r := wk.RunGit(args...)
-		if err := wk.logError(r, "log of "+name); err != nil {
+		if err := wk.LogError(r, "log of "+name); err != nil {
 			return nil, err
 		}
 		got := wk.parseFileLog(r.Stdout, name)
@@ -764,7 +764,7 @@ func (wk *Wiki) renameCut(got []GitEntry, name string) (cut int, old string, err
 		if !got[i].Created {
 			continue
 		}
-		added, deleted, src, err := wk.renamedTo(got[i].Sha, name)
+		added, deleted, src, err := wk.RenamedTo(got[i].Sha, name)
 		switch {
 		case err != nil:
 			return -1, "", err

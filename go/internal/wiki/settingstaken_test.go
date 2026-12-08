@@ -48,7 +48,7 @@ func TestSettingsTakenEndsAFormerAdminsLinksAndKicksTheDigests(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	wk.betweenRequests(after)
+	wk.BetweenRequests(after)
 	if after.IsAdmin("alice") {
 		t.Fatal("alice is still admin in the new settings")
 	}

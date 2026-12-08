@@ -6,7 +6,7 @@
 // encrypted unless ZONE_SMTP_TLS=none says otherwise: STARTTLS, which the
 // server must offer (587), or TLS from the start (465).
 
-package wiki
+package store
 
 import (
 	"crypto/rand"
@@ -99,7 +99,7 @@ func LoadMail(getenv func(string) string) (MailConfig, error) {
 
 // How long a mail may take: to connect, and in all.
 var (
-	mailDialTimeout = 20 * time.Second
+	MailDialTimeout = 20 * time.Second
 	mailTimeout     = time.Minute
 )
 
@@ -113,7 +113,7 @@ func (st *Store) SendMail(m MailConfig, to, subject, body string) error {
 		return errors.New("Zonewiki has no mail server (ZONE_SMTP_HOST)")
 	}
 	addr := net.JoinHostPort(m.Host, strconv.Itoa(m.Port))
-	dialer := &net.Dialer{Timeout: mailDialTimeout}
+	dialer := &net.Dialer{Timeout: MailDialTimeout}
 	tlsConfig := &tls.Config{ServerName: m.Host, MinVersion: tls.VersionTLS12}
 	var conn net.Conn
 	var err error

@@ -92,7 +92,7 @@ func (wk *Wiki) CreateQuicknote(user Asker, title string, content *string, suffi
 	if err := wk.writeFile(user, path, &text, nil); err != nil {
 		return "", err
 	}
-	wk.added(int64(len(text)))
+	wk.Added(int64(len(text)))
 	return slug, pagefiles.NotCommitted(wk.GitCommit(user.Name, commitwords.PageCreated.Say(slug)+suffix, path))
 }
 

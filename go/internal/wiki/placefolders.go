@@ -54,7 +54,7 @@ func (wk *Wiki) logFinds(r GitResult) bool {
 		return false
 	}
 	if r.Code != 0 {
-		return wk.logError(r, "log") != nil
+		return wk.LogError(r, "log") != nil
 	}
 	return strings.TrimSpace(r.Stdout) != ""
 }
@@ -260,7 +260,7 @@ func (wk *Wiki) removePlaceFolder(user Asker, folder, message string, keepUpload
 		removed = append(removed, p)
 	}
 	_ = os.Remove(dir) // fails where its task folder or uploads are left
-	wk.forgetUsage()
+	wk.ForgetUsage()
 	if len(removed) == 0 {
 		return nil
 	}

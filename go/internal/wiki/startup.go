@@ -31,7 +31,7 @@ func (wk *Wiki) OpenFolder(initWiki bool) *Settings {
 	wk.Cfg.Init = wk.Cfg.Init || initWiki
 	// Before Zonewiki writes anything in the wiki's folder (.zone/, _assets/):
 	// a folder it won't use is left as it was.
-	for _, check := range []func() error{wk.wikiFolderError, wk.unfinishedImport, wk.newWikiError} {
+	for _, check := range []func() error{wk.WikiFolderError, wk.UnfinishedImport, wk.NewWikiError} {
 		if err := check(); err != nil {
 			Fatal(err)
 		}
@@ -51,7 +51,7 @@ func (wk *Wiki) StartFromSettings(s *Settings) int {
 		oplog.Logf("%s says no-login = yes beside its users or password: it changes nothing now, but would open the wiki "+
 			"if they were lost. Remove the line no-login = yes from %s.", people.ConfigName(), people.ConfigName())
 	}
-	format, err := wk.checkWikiFormat() // a wiki a newer Zonewiki wrote isn't touched (wikiformat.go)
+	format, err := wk.CheckWikiFormat() // a wiki a newer Zonewiki wrote isn't touched (wikiformat.go)
 	if err != nil {
 		Fatal(err)
 	}
@@ -120,7 +120,7 @@ func (wk *Wiki) MakeReady(format int) {
 		Fatal(err)
 	}
 	// After the move, which reads the last commit's subject to resume.
-	wk.untrackState() // what git still tracks in .zone/ (gitstore.go)
+	wk.UntrackState() // what git still tracks in .zone/ (gitstore.go)
 	if wk.Settings().Users != nil {
 		_, _ = wk.mixedPast() // the past of the tasks' files kept apart, before anything is committed there
 	}
@@ -130,7 +130,7 @@ func (wk *Wiki) MakeReady(format int) {
 	wk.cleanLeftDrafts()
 	wk.clearImports() // what waited when Zonewiki stopped (imports.go)
 	wk.SetUpTasks()   // the task files as this Zonewiki keeps them (tasksetup.go)
-	wk.noteWikiFormat(format)
+	wk.NoteWikiFormat(format)
 	wk.PackAtStart() // the repository's loose objects, in the background (gitstore.go)
 }
 
