@@ -332,7 +332,7 @@ func (st *Store) commitPaths(user, message string, tells bool, paths ...string) 
 				rels = append(rels, rel)
 			}
 		}
-		st.UsageCommit(message, rels)
+		st.usageCommit(message, rels)
 		return "", nil
 	}
 	defer st.keepDrafts(user, paths, &err)
@@ -446,7 +446,7 @@ type Commit struct {
 }
 
 // commitChanged commits the staged paths changed, by user, and after the
-// commit forgets the drafts of rels, counts the commit (UsageCommit,
+// commit forgets the drafts of rels, counts the commit (usageCommit,
 // packSoon) and hands it to the hook Committed (with tells, and HEAD
 // before it as its parent); the commit, as git commit says it made it (an
 // abbreviation of its sha). An error, logged, when git commit fails: then
@@ -477,7 +477,7 @@ func (st *Store) commitChanged(user, message string, tells bool, rels, changed [
 		return "", history.CommitFailed(message, "commit", r)
 	}
 	st.ForgetDrafts(rels...) // committed: no one's draft now
-	st.UsageCommit(message, changed)
+	st.usageCommit(message, changed)
 	st.packSoon()
 	// The commit it made ("[main 3b1b793] Update task").
 	sha := ""

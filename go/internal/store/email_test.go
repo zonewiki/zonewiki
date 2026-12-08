@@ -1,4 +1,4 @@
-package wiki
+package store
 
 import (
 	"strings"

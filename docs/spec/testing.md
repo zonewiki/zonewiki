@@ -53,7 +53,7 @@ A server makes the wiki a git repository at start (`GitSetup`), so every module'
 
 - Mail: `FakeSMTP` in `tests/test_signup.py` is an SMTP server in the test (`ZONE_SMTP_TLS=none`); `tests/test_task_notify.py` uses it too.
   Task mail is sent in the background, so `mails(smtp, n)` waits for it.
-  The Go side has `fakeSMTP` in `go/internal/wiki/mail_test.go`.
+  The Go side has `fakeSMTP` in `go/internal/wiki/mail_test.go` and `storeSMTP` in `go/internal/store/mail_test.go`.
 - A failed commit: `tests/test_upgrade.py` puts a `pre-commit` hook in the wiki's repository to stop the move into `spaces/` half way, which the next start finishes (`test_a_start_stopped_half_way_is_finished_by_the_next`).
 - `run.sh` without an engine: `tests/test_run_sh.py` puts a stub `podman` first on `PATH` (it logs its arguments; `run`/`start` exit with `FAKE_EXIT`), in a scratch git repo holding copies of `run.sh` and `.githooks/pre-commit`.
   Its hook tests skip when a local gitleaks is on `PATH` beside bash; one in a folder of its own (the tools image's) is left off the scratch repo's `PATH`, so they run there and in CI.
@@ -321,11 +321,11 @@ A test's wiki and the helpers the tests of every package share are in `go/intern
 | `go/internal/web/semantic_test.go`, `go/internal/wiki/semantic_test.go`, `go/internal/wiki/semantic_ext_test.go` | search.md | What the wiki hands the semantic index (a page's text as embedded, the floor as the settings reload), `ZONE_SEMANTIC_SEARCH`, rank fusion |
 | `go/eval_test.go`, `go/internal/wiki/eval_test.go` | search.md | `zonewiki eval`, its report and `--new`; the retrieval floor (`TestEvalFloors`, `TestEvalCommandHoldsAFloor`, `TestRetrievalHoldsItsFloor`) |
 | `go/internal/web/files_test.go`, `go/files_test.go`, `go/internal/wiki/files_test.go` | deployment.md | The binary's own files: all of `public/` in it, served as the folder serves it (type, `Last-Modified`, gzip, 404s, no way out), a folder winning, the built-in docs for Help and `zone_help`, `public/` found only with `zonewiki.js`, `zonewiki licenses` |
-| `go/internal/web/gitstore_test.go`, `go/internal/wiki/gitstore_test.go` | rendering.md, users.md | Git helpers: commits, log, diffs, hung git, `TestLastChangedAsksGitOnce`, packing's schedule, drafts committed, `TestMissingUsers` |
+| `go/internal/web/gitstore_test.go`, `go/internal/store/gitstore_test.go`, `go/internal/wiki/gitstore_test.go` | rendering.md, users.md | Git helpers: commits, log, diffs, hung git, `TestLastChangedAsksGitOnce`, packing's schedule, drafts committed, `TestMissingUsers` |
 | `go/internal/web/golden_test.go` | rendering.md | The text functions against `golden.json.gz` |
 | `go/internal/wiki/importop_test.go`, `go/internal/wiki/imports_test.go` | editor.md, security.md | A markdown import's write (`ImportOp`: one commit, undone whole, refused whole), its options (the folder, a guide's name refused, files' names); the waiting imports swept after their hour and cleared at a start |
 | `go/internal/wiki/lastchange_test.go` | search.md | Who changed a page last: a user, an assistant, a terminal, a visitor, a file changed since; the scan read only as far as needed, git asked again only when the repository moved, a reset |
-| `go/internal/wiki/mail_test.go`, `go/internal/people/rules_test.go` | users.md, deployment.md | The SMTP client, mail settings, `ValidEmail`, sign-up keys, `pending` |
+| `go/internal/store/mail_test.go`, `go/internal/wiki/mail_test.go`, `go/internal/people/rules_test.go` | users.md, deployment.md | The SMTP client, mail settings, `ValidEmail`, sign-up keys, `pending` |
 | `go/internal/mcp/mcp_test.go`, `go/internal/web/mcp_test.go`, `go/internal/wiki/mcp_test.go` | mcp.md | The protocol (versions, notifications, errors), tool definitions, cut answers, grep's timeouts, replace templates, a section's lines as the parser finds headings |
 | `go/internal/web/mdtext_test.go`, `go/internal/wiki/mdtext_test.go`, `go/internal/web/text_test.go`, `go/internal/wiki/text_test.go` | rendering.md | Wikilinks, code masked, task lines, checkbox numbering, frontmatter and tags, section links |
 | `go/internal/wiki/merge_test.go` | editor.md | `MergeText` and the bases kept |
@@ -336,13 +336,13 @@ A test's wiki and the helpers the tests of every package share are in `go/intern
 | `go/internal/web/security_test.go`, `go/internal/wiki/security_test.go`, `go/internal/people/rules_test.go` | security.md | Throttles, client key, host names, the session key, signing out, the session's user |
 | `go/server_test.go`, `go/internal/web/server_test.go`, `go/internal/web/server_ext_test.go`, `go/internal/wiki/server_test.go` | deployment.md | Healthcheck address, Unix and handed sockets, idle exit |
 | `go/internal/web/stalls_test.go` | security.md | `noStalls`: a stalled body or response fails, a slow one doesn't |
-| `go/internal/wiki/storage_test.go`, `go/internal/wiki/storage_ext_test.go`, `go/internal/people/rules_test.go`, `go/internal/people/configfile_test.go` | security.md, users.md | Sizes, the size settings, what counts toward `storage-max`, `CheckRoom` |
+| `go/internal/store/storage_test.go`, `go/internal/store/storage_ext_test.go`, `go/internal/people/rules_test.go`, `go/internal/people/configfile_test.go` | security.md, users.md | Sizes, the size settings, what counts toward `storage-max`, `CheckRoom` |
 | `go/internal/web/tasklists_test.go`, `go/internal/wiki/tasklists_test.go`, `go/internal/wiki/tasklists_ext_test.go` | tasks.md | Lists as places, the Inbox, a start's #general, My tasks, pins, the case files, the search's task records, archives read at start |
 | `go/internal/web/tasklogic_test.go`, `go/internal/wiki/tasklogic_test.go` | tasks.md, users.md | Per-user task files, `CanSeeTask`, a shared task staying shared, the news' cases |
 | `go/internal/web/tasksettings_test.go`, `go/internal/wiki/tasksettings_test.go` | tasks.md | An embed's parameters set by the settings dialog |
 | `go/internal/web/users_test.go`, `go/internal/wiki/users_test.go`, `go/internal/people/users_test.go` | users.md | The hash format, `Authenticate` |
 | `go/internal/web/views_test.go` | routes.md | A page view and a search walk the wiki once |
-| `go/internal/wiki/wikiformat_test.go` | deployment.md, tasks.md | `.zone-format`: what it may say, a newer format refused, written once into a new wiki, which a start takes nothing over in |
+| `go/internal/store/wikiformat_test.go`, `go/internal/wiki/wikiformat_test.go` | deployment.md, tasks.md | `.zone-format`: what it may say, a newer format refused, written once into a new wiki, which a start takes nothing over in |
 | `go/internal/atomicfile/atomicfile_unix_test.go` | tasks.md, deployment.md | The atomic write: a new file's mode, an old one's kept, a link written through; a file's cut-off writes' temp files taken away (`DropTemps`); the default write syncs nothing, the durable one its temp file before the rename and its folder after |
 | `go/internal/wiki/selectivesync_test.go` | deployment.md | Which writes are synced: a space's file (its members set, an entry taken out, the move's first lists), a list registry, `.zone-format`, `unsaved-files.json`, the move's journal and `task-files-mixed.json` durably, a page and a task of one owner without a sync; the move syncs the disk before its journal goes; an empty watch file is written over, a broken one isn't |
 | `go/internal/gitrepo/gitrepo_test.go` | rendering.md | Git's time limit and context, its output streamed and stopped early, no pack inside a commit, Pack, Prune, Join, Drop, when to join |

@@ -580,12 +580,21 @@ var storeImports = map[string]string{
 	"zonewiki/internal/refusal":      "a refusal and its kind, which a write the wiki has no room for gets (CheckRoom)",
 	"zonewiki/internal/said":         "the type of the catalog's texts (messages.go)",
 	"zonewiki/internal/settingsfile": "the settings file's format, read strictly",
-	"zonewiki/internal/tasksyntax":   "whether a changed file is a task file, which the usage counts tell apart (UsageCommit)",
+	"zonewiki/internal/tasksyntax":   "whether a changed file is a task file, which the usage counts tell apart (usageCommit)",
+}
+
+// storeTestImports: what of Zonewiki the store's tests (its _test.go
+// files) may import besides storeImports, each with why: leaves still,
+// never the wiki or a layer above it.
+var storeTestImports = map[string]string{
+	"zonewiki/internal/jsonobj":   "a task request as JSON, which the commit subjects' test hands the task logic (commitsubjects_test.go)",
+	"zonewiki/internal/tasklogic": "the task logic's commit subjects, which the commit subjects' test holds to the wordings git's history has (commitsubjects_test.go)",
 }
 
 // TestStoreImportsOnlyLeaves: the files of package store, its tests too,
-// import of Zonewiki only what storeImports names (and the store itself),
-// and nothing of net/http: the wiki, the tools and the web are above it.
+// import of Zonewiki only what storeImports names (and the store itself;
+// its tests also what storeTestImports names), and nothing of net/http:
+// the wiki, the tools and the web are above it.
 func TestStoreImportsOnlyLeaves(t *testing.T) {
 	names, _ := filepath.Glob("internal/store/*.go")
 	if len(names) == 0 {
@@ -599,16 +608,24 @@ func TestStoreImportsOnlyLeaves(t *testing.T) {
 		}
 		for _, im := range f.Imports {
 			path, _ := strconv.Unquote(im.Path.Value)
-			if (path == "zonewiki" || path == "zonefiles" || strings.HasPrefix(path, "zonewiki/")) && storeImports[path] == "" && path != "zonewiki/internal/store" ||
+			allowed := storeImports[path] != "" || path == "zonewiki/internal/store" ||
+				strings.HasSuffix(name, "_test.go") && storeTestImports[path] != ""
+			if (path == "zonewiki" || path == "zonefiles" || strings.HasPrefix(path, "zonewiki/")) && !allowed ||
 				path == "net/http" || strings.HasPrefix(path, "net/http/") {
-				t.Errorf("%s imports %s: the store imports of Zonewiki only the leaves storeImports names (layers_guard_test.go), "+
-					"and nothing of net/http. What a commit or a change of the settings does above it, it hears through its hooks.", name, path)
+				t.Errorf("%s imports %s: the store imports of Zonewiki only the leaves storeImports names, its tests also those "+
+					"storeTestImports names (layers_guard_test.go), and nothing of net/http. "+
+					"What a commit or a change of the settings does above it, it hears through its hooks.", name, path)
 			}
 		}
 	}
 	for path := range storeImports {
 		if !strings.HasPrefix(path, "zonewiki/internal/") {
 			t.Errorf("storeImports names %s, which is no package of go/internal/", path)
+		}
+	}
+	for path := range storeTestImports {
+		if !strings.HasPrefix(path, "zonewiki/internal/") || wikiImports[path] == "" || path == "zonewiki/internal/store" {
+			t.Errorf("storeTestImports names %s, which the wiki doesn't import itself: the store's tests import only what is below the wiki", path)
 		}
 	}
 }

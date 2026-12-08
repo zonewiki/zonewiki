@@ -1,4 +1,4 @@
-package wiki
+package store
 
 import (
 	"bytes"
@@ -34,10 +34,10 @@ func TestSecretKeyZeroFilledIsNotTaken(t *testing.T) {
 // it of its full length with zeros.
 func TestSecretKeyIsMadeDurably(t *testing.T) {
 	dir := t.TempDir()
-	synced := selectiveSyncs(t, nil)
+	synced := storeSyncs(t)
 	SecretKey(dir)
 	path := filepath.Join(StateDirIn(dir), "secret_key")
-	if !durablyWritten(synced(), path) {
+	if !storeDurablyWritten(synced(), path) {
 		t.Errorf("the key wasn't synced before its rename and its folder after: %q", synced())
 	}
 	if st, err := os.Stat(path); err != nil || st.Mode().Perm() != 0o600 {

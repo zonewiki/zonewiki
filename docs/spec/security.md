@@ -907,7 +907,7 @@ That text, read as a path, starts with no private folder, so Changes would show 
   Which of a commit's files the paths take is decided as git decides it (`pathSet`: a path with a `/` after it is a folder only, never a file of that name), by looking the file and the folders around it up among the paths, so a long watch list costs a commit of many files no more than a short one.
   Tests: `TestHideNames` in `go/internal/wiki/access_test.go` (the names, the folders, several in one message);
   `test_a_filtered_history_hides_the_same_names`, `test_a_filtered_history_hides_a_name_whatever_it_holds` and `test_a_folders_move_names_no_folder_its_reader_doesnt_see` in `tests/test_group_pages.py` (a page and a folder, a user's and a group's, moved to a watched folder: the tool's `watched` and `under`, Changes with each, a moved page's own history);
-  `TestGitLogAllOfPathsKnowsTheOtherFiles` and `TestGitLogAllTakesAFolderOnlyWithItsSlash` in `go/internal/wiki/gitstore_test.go` (the files listed for some paths, held against git's own).
+  `TestGitLogAllOfPathsKnowsTheOtherFiles` and `TestGitLogAllTakesAFolderOnlyWithItsSlash` in `go/internal/store/gitstore_test.go` (the files listed for some paths, held against git's own).
 
 `tests/test_privacy.py` and `tests/test_group_pages.py` hold such names in the wikis `tests/test_places.py` probes, `tests/test_group_lists.py` in what it probes.
 

@@ -234,7 +234,7 @@ Not the history: a deleted file still in git frees its space, and the history, m
 
 Zonewiki walks the directory only when a write asks for room, and then at most once a minute (`UsedBytes`; a walk reads names and sizes, no contents);
 an upload or a new page adds its size at once (`added`), so uploads in a row can't slip past.
-A figure that says full is walked again first, but at most every 5 seconds (`UsageRecheck`), so a client asking over and over in a full wiki doesn't make a walk each time:
+A figure that says full is walked again first, but at most every 5 seconds (`usageRecheck`), so a client asking over and over in a full wiki doesn't make a walk each time:
 a file deleted on disk counts within seconds, a page or upload deleted through Zonewiki (an undo's too) at once (`ForgetUsage`).
 
 ### Passwords and tokens
@@ -994,14 +994,14 @@ Neither file is in an export (`zonewiki export`), and a wiki that loses them cou
 
 The counts live in memory (`UsageStats`) and are read from the files at the first count after a start.
 Each is taken where the thing happens, once for every door:
-a signed-in request in `checks` (`UsageActive`), a session in `setSessionHash`, a commit in `GitCommit` (`UsageCommit`), an assistant's call in `HandleMCP`, and page views and searches by their route (`usageGate`, `usagePatterns`).
+a signed-in request in `checks` (`UsageActive`), a session in `setSessionHash`, a commit in `GitCommit` (`usageCommit`), an assistant's call in `HandleMCP`, and page views and searches by their route (`usageGate`, `usagePatterns`).
 They count only in the process that serves the wiki (`StartUsage`).
 
 They are written at the end of a request when the last write is a minute ago (`FlushUsageSoon`), and at an idle exit (`ZONE_IDLE_EXIT`), so nothing runs for them while nobody asks;
 a Zonewiki that is killed loses the counts of under a minute's use.
 A file that can't be read counts from nothing, one that can't be written is logged once and the counts stay in memory.
 
-Tests: `tests/test_usage.py` (who sees it, each count through its door, the files, that no name is in `counts.json`), `go/internal/wiki/usage_test.go` (a commit's kind, the 8 weeks, a user's last day, the minute between writes).
+Tests: `tests/test_usage.py` (who sees it, each count through its door, the files, that no name is in `counts.json`), `go/internal/store/usage_test.go` (a commit's kind, the 8 weeks, a user's last day, the minute between writes).
 
 ## Invite and reset links
 

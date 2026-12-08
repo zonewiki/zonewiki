@@ -99,7 +99,7 @@ func LoadMail(getenv func(string) string) (MailConfig, error) {
 
 // How long a mail may take: to connect, and in all.
 var (
-	MailDialTimeout = 20 * time.Second
+	mailDialTimeout = 20 * time.Second
 	mailTimeout     = time.Minute
 )
 
@@ -113,7 +113,7 @@ func (st *Store) SendMail(m MailConfig, to, subject, body string) error {
 		return errors.New("Zonewiki has no mail server (ZONE_SMTP_HOST)")
 	}
 	addr := net.JoinHostPort(m.Host, strconv.Itoa(m.Port))
-	dialer := &net.Dialer{Timeout: MailDialTimeout}
+	dialer := &net.Dialer{Timeout: mailDialTimeout}
 	tlsConfig := &tls.Config{ServerName: m.Host, MinVersion: tls.VersionTLS12}
 	var conn net.Conn
 	var err error

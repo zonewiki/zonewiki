@@ -74,7 +74,7 @@ type Store struct {
 	// active day ("" is the one person of a wiki without users).
 	UsageStats struct {
 		sync.Mutex
-		On      bool
+		on      bool
 		dir     string
 		Days    map[string]*UsageDay
 		Seen    map[string]string

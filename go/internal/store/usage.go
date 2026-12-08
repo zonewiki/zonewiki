@@ -32,10 +32,10 @@ const (
 	// UsageDays: how many days of counts are kept, today included, and for
 	// how long a user's last day.
 	UsageDays = 56
-	// UsageFlushEvery: counts go to their files at the end of a request,
+	// usageFlushEvery: counts go to their files at the end of a request,
 	// when the last write is this long ago, and at an idle exit. A Zonewiki
 	// that is killed loses the counts of under a minute's use.
-	UsageFlushEvery = time.Minute
+	usageFlushEvery = time.Minute
 	// UsageDateFormat: a day as the counts' file keys it.
 	UsageDateFormat = "2006-01-02"
 )
@@ -64,35 +64,35 @@ func (d *UsageDay) Add(o *UsageDay) {
 	d.MCPCalls += o.MCPCalls
 }
 
-// UsageCounts: .zone/usage/counts.json. LastActive says for each day how
+// usageCounts: .zone/usage/counts.json. LastActive says for each day how
 // many users were last active on it (within UsageDays), so that "active in
 // the last N days" can be worked out at any later time, without a name.
-type UsageCounts struct {
+type usageCounts struct {
 	Days       map[string]*UsageDay `json:"days"`
 	LastActive map[string]int       `json:"last_active"`
 	Written    string               `json:"written"` // when, RFC 3339
 }
 
-// UsageDir: the folder of the usage counts, in the state folder.
-func (st *Store) UsageDir() string { return st.StatePath("usage") }
+// usageDir: the folder of the usage counts, in the state folder.
+func (st *Store) usageDir() string { return st.StatePath("usage") }
 
 // StartUsage: the server counts from here on.
 func (st *Store) StartUsage() {
 	st.UsageStats.Lock()
 	defer st.UsageStats.Unlock()
-	st.UsageStats.On = true
+	st.UsageStats.on = true
 }
 
 // LoadUsage reads the files once per data folder; the caller holds the
 // lock. A file that can't be read starts empty: counts are no reason to
 // refuse anyone.
 func (st *Store) LoadUsage() {
-	dir := st.UsageDir()
+	dir := st.usageDir()
 	if st.UsageStats.Days != nil && st.UsageStats.dir == dir {
 		return
 	}
 	st.UsageStats.dir, st.UsageStats.Days, st.UsageStats.Seen = dir, map[string]*UsageDay{}, map[string]string{}
-	var counts UsageCounts
+	var counts usageCounts
 	if readUsageFile(filepath.Join(dir, "counts.json"), &counts) {
 		for day, d := range counts.Days {
 			if d != nil {
@@ -125,7 +125,7 @@ func readUsageFile(path string, into any) bool {
 func (st *Store) CountUsage(count func(d *UsageDay)) {
 	st.UsageStats.Lock()
 	defer st.UsageStats.Unlock()
-	if !st.UsageStats.On {
+	if !st.UsageStats.on {
 		return
 	}
 	st.LoadUsage()
@@ -153,7 +153,7 @@ func (st *Store) UsageActive(user string) {
 	}
 	st.UsageStats.Lock()
 	defer st.UsageStats.Unlock()
-	if !st.UsageStats.On {
+	if !st.UsageStats.on {
 		return
 	}
 	st.LoadUsage()
@@ -166,11 +166,11 @@ func (st *Store) UsageActive(user string) {
 	st.UsageStats.dirty = true
 }
 
-// UsageCommit counts a commit made while serving: an assistant's by its
+// usageCommit counts a commit made while serving: an assistant's by its
 // trailer (CommitTrailers), anyone else's as a change to tasks when all it
 // changed is task files, else to pages. Zonewiki's own commits at start come
 // before StartUsage.
-func (st *Store) UsageCommit(message string, changed []string) {
+func (st *Store) usageCommit(message string, changed []string) {
 	st.CountUsage(func(d *UsageDay) {
 		switch {
 		case strings.Contains(message, "\n"+history.ViaTrailerKey+": "):
@@ -184,11 +184,11 @@ func (st *Store) UsageCommit(message string, changed []string) {
 }
 
 // FlushUsageSoon writes the counts when they changed and the last write is
-// UsageFlushEvery ago: at the end of a request, so nothing runs for it
+// usageFlushEvery ago: at the end of a request, so nothing runs for it
 // while nobody asks.
 func (st *Store) FlushUsageSoon() {
 	st.UsageStats.Lock()
-	due := st.UsageStats.On && st.UsageStats.dirty && st.Now().Sub(st.UsageStats.flushed) >= UsageFlushEvery
+	due := st.UsageStats.on && st.UsageStats.dirty && st.Now().Sub(st.UsageStats.flushed) >= usageFlushEvery
 	st.UsageStats.Unlock()
 	if due {
 		st.FlushUsage()
@@ -201,12 +201,12 @@ func (st *Store) FlushUsageSoon() {
 func (st *Store) FlushUsage() {
 	st.UsageStats.Lock()
 	defer st.UsageStats.Unlock()
-	if !st.UsageStats.On || !st.UsageStats.dirty {
+	if !st.UsageStats.on || !st.UsageStats.dirty {
 		return
 	}
 	st.UsageStats.flushed = st.Now()
 	st.pruneUsage()
-	counts := UsageCounts{Days: st.UsageStats.Days, LastActive: map[string]int{}, Written: st.Now().UTC().Format(time.RFC3339)}
+	counts := usageCounts{Days: st.UsageStats.Days, LastActive: map[string]int{}, Written: st.Now().UTC().Format(time.RFC3339)}
 	for _, day := range st.UsageStats.Seen {
 		counts.LastActive[day]++
 	}

@@ -1,0 +1,43 @@
+package store
+
+import (
+	"fmt"
+	"os"
+	"strconv"
+	"strings"
+	"testing"
+)
+
+func writeFormatFile(t *testing.T, st *Store, text string) {
+	t.Helper()
+	if err := os.WriteFile(st.FormatPath(), []byte(text), 0o666); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// What .zone-format says: a number, or nothing (a new wiki). A
+// file that says anything else, or a format a newer Zonewiki wrote, is refused.
+func TestWikiFormatRead(t *testing.T) {
+	t.Parallel()
+	st := testStore(t, nil)
+	if n, err := st.CheckWikiFormat(); n != 0 || err != nil {
+		t.Errorf("without the file: %d, %v", n, err)
+	}
+	for text, want := range map[string]int{"1\n": 1, " 1 \r\n": 1, "0\n": 0, strconv.Itoa(WikiFormat): WikiFormat} {
+		writeFormatFile(t, st, text)
+		if n, err := st.CheckWikiFormat(); n != want || err != nil {
+			t.Errorf("%q: %d, %v", text, n, err)
+		}
+	}
+	for _, text := range []string{"", "x", "1 2", "1\n2\n", "-1", "+1", "1.0", "format = 1", "9999999999"} {
+		writeFormatFile(t, st, text)
+		if _, err := st.CheckWikiFormat(); err == nil || !strings.Contains(err.Error(), "can't be read") {
+			t.Errorf("%q: %v", text, err)
+		}
+	}
+	writeFormatFile(t, st, strconv.Itoa(WikiFormat+1)+"\n")
+	_, err := st.CheckWikiFormat()
+	if err == nil || !strings.Contains(err.Error(), fmt.Sprintf("format %d (.zone-format), which a newer Zonewiki wrote", WikiFormat+1)) {
+		t.Errorf("a newer format: %v", err)
+	}
+}
