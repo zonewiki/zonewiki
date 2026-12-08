@@ -178,8 +178,8 @@ func keepFound(t *testing.T, found map[string]int, where string, n int) {
 	found[where] = n
 }
 
-// readEveryGoFile: every .go file under go/ but the tests, testdata/ and
-// generated files, by its path from go/, whatever its build constraints say:
+// readEveryGoFile: every .go file under go/ but the tests and testdata/, by
+// its path from go/, whatever its build constraints say:
 // a file go build leaves out on this machine (filelock_other.go, a kernel
 // behind a GOEXPERIMENT) is code someone keeps all the same, so the limits
 // on functions hold there too. Parsed only, not type-checked: two files of a
@@ -204,9 +204,7 @@ func readEveryGoFile(t *testing.T) (*token.FileSet, map[string]*ast.File) {
 		if err != nil {
 			return err
 		}
-		if !ast.IsGenerated(f) {
-			files[filepath.ToSlash(p)] = f
-		}
+		files[filepath.ToSlash(p)] = f
 		return nil
 	})
 	if err != nil {
