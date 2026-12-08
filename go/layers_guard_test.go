@@ -54,6 +54,15 @@ import (
 // comes to lean on one it shouldn't (the tools on the web, the renderer on
 // the wiki).
 //
+// Inside the wiki, which is one package, Go refuses nothing: any file may
+// use what any other declares, and the package has grown into one tangle.
+// Its files are layers too (base, access, tasks, pages, search, news,
+// spaces, start, from the bottom), so that it can be taken apart into
+// packages of their own; TestTheWikisLayersPointDown
+// (wikilayers_guard_test.go) gives every file its layer and keeps a
+// declaration from using what a higher layer declares, but for today's
+// such uses, listed there, a list that only gets shorter.
+//
 // HTTP is the web's: no package below it serves HTTP, and package main
 // neither (TestOnlyTheWebServesHTTP). An operation is handed what it needs
 // of a request (who asks, the form's values) and says what it did or why

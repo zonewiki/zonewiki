@@ -52,7 +52,8 @@ go/layers_guard_test.go says, and only the web serves HTTP.
   --dry-run in main.go; the rest where main.go's table points (zonewiki
   manual: internal/web/help.go). Its tests are go/*_test.go, among them the guards
   (*_guard_test.go) that read the whole source: layers, access, owners,
-  messages, twins, docs, structure.
+  messages, twins, docs, structure, and the layers inside internal/wiki
+  (wikilayers_guard_test.go: each file's, and the uses that point up).
 - **internal/web**: the routes and their handlers, the views and
   templates (templates/, embedded by views.go), login, sessions, OAuth,
   the browser's files (static.go), the HTTP door of /mcp (mcpweb.go), all
