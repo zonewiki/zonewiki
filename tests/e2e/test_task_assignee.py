@@ -735,6 +735,28 @@ def test_by_list_names_a_list_renamed_since_the_page_was_drawn(alice, new_page):
     assert sent and all("list" not in body for body in sent), sent
 
 
+def test_a_drop_from_a_list_renamed_since_the_page_was_drawn_is_undone_into_it(alice, new_page):
+    """A card dragged out of a list the page doesn't know (bob renamed it)
+    onto a known list goes back into its list with Undo, not the Inbox."""
+    bob = new_page()
+    bob.request.post("/login", form={"username": "bob", "password": "pw"})
+    make_list(bob, "errands")
+    new(bob, "Buy stamps", list="errands", assignee="alice")
+    new(alice, "Plan the week", assignee="alice")
+    alice.goto("/tasks?mine=1&view=open&group=none")
+    alice.locator(".tasks-cut [data-group=list]").click()
+    expect(alice.locator(".board-day-label")).to_have_text(["🔒 Inbox", "errands", "team"])
+    resp = bob.request.post("/tasks/rename-list", form={"list": "errands", "new_name": "chores"}, max_redirects=0)
+    assert resp.status == 302, resp.text()
+    alice.evaluate("document.dispatchEvent(new CustomEvent('zone:tasks-changed'))")
+    expect(alice.locator(".board-day-label")).to_have_text(["🔒 Inbox", "team", "chores"])
+    card(alice, "Buy stamps").drag_to(section(alice, "l:team"))
+    wait_until(alice, lambda: task(alice, "Buy stamps")["list"] == "team")
+    expect(alice.get_by_text("1 task moved to list “team”")).to_be_visible()
+    alice.keyboard.press("Control+z")
+    wait_until(alice, lambda: task(alice, "Buy stamps")["list"] == "chores")
+
+
 def test_one_person_has_list_and_plan(page, wiki):
     """Without users, and with no list, the control is what the Plan switch
     was: List and Plan."""

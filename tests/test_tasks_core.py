@@ -979,7 +979,16 @@ class TestGroups:
         got = run_core(f"TasksCore.listBuckets({json.dumps(tasks)}, '{TODAY}', '', {json.dumps(lists)}, t => t.list || '')"
                        ".map(s => [s.key, s.label, s.list, s.droppable, s.tasks.map(t => t.id)])")
         assert got == [["l:", "Inbox", "", True, ["b"]], ["l:shop", "shop", "shop", True, ["a"]],
-                       ["l:new", "new", "new", False, ["d"]], ["l:team/renamed", "renamed", "team/renamed", False, ["c"]]]
+                       ["l:new", "new", "new", False, ["d"]], ["l:team/renamed", "team / renamed", "team/renamed", False, ["c"]]]
+
+    def test_by_list_unknown_lists_of_one_name(self):
+        """Two unknown lists of one name in different spaces read apart, by
+        their space; labelOf names them as the page does (its listLabel)."""
+        tasks = [self.task("a", list="recipes/todo"), self.task("b", list="garden/todo")]
+        got = run_core(f"TasksCore.listBuckets({json.dumps(tasks)}, '{TODAY}', '', [], t => t.list).map(s => s.label)")
+        assert got == ["Inbox", "garden / todo", "recipes / todo"]
+        got = run_core(f"TasksCore.listBuckets({json.dumps(tasks)}, '{TODAY}', '', [], t => t.list, undefined, r => r.toUpperCase()).map(s => s.label)")
+        assert got == ["Inbox", "GARDEN/TODO", "RECIPES/TODO"]
 
 
 class TestFilterCases:

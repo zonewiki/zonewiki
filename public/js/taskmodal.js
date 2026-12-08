@@ -555,7 +555,7 @@ function fillLists(task, ref) {
   // A list the page doesn't know (made or renamed since it got its lists):
   // named as the task names it, so the field neither says Inbox nor moves it.
   const unknown = !!task && !!ref && !app.listSet.has(ref);
-  if (unknown) options.splice(1, 0, new Option(app.listName(ref), ref));
+  if (unknown) options.splice(1, 0, new Option(app.listLabel(ref), ref));
   options.push(new Option('New list…', NEW_LIST));
   sel.replaceChildren(...options);
   sel.value = unknown || app.listSet.has(ref) ? ref : '';

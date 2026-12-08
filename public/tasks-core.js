@@ -768,6 +768,12 @@ function personBuckets(list, today, sort, people, open = byOpenOrder) {
   });
 }
 
+// A list's name with its space before it, as its address has them.
+function spacedName(ref) {
+  const { space, name } = listParts(ref);
+  return space ? `${space} / ${name}` : name;
+}
+
 // The Open tab By list (My tasks, All tasks): a section per list, and a drop
 // on one moves the task there. The Inbox first, always (ref ''), then the
 // lists that have tasks here in the order `lists` gives them ([{ ref,
@@ -775,8 +781,10 @@ function personBuckets(list, today, sort, people, open = byOpenOrder) {
 // list as the user names it, '' for the Inbox.
 // A list not in `lists` (renamed, made or moved here since the page got its
 // lists) is a section of its own after them, A–Z, named as the task names
-// it; it takes no drop, since the page doesn't know who sees it.
-function listBuckets(list, today, sort, lists, listOf, open = byOpenOrder) {
+// it (labelOf(ref): the page's listLabel; here its space, if any, before
+// its name, so two of one name read apart); it takes no drop, since the
+// page doesn't know who sees it.
+function listBuckets(list, today, sort, lists, listOf, open = byOpenOrder, labelOf = spacedName) {
   const by = SORTS[sort];
   const groups = new Map([['', []]]);
   [...list].reverse().forEach(t => {
@@ -786,7 +794,7 @@ function listBuckets(list, today, sort, lists, listOf, open = byOpenOrder) {
   });
   const known = lists.filter(l => l.ref && groups.has(l.ref));
   const unknown = [...groups.keys()].filter(r => r && !lists.some(l => l.ref === r)).sort()
-    .map(r => ({ ref: r, label: listParts(r).name, unknown: true }));
+    .map(r => ({ ref: r, label: labelOf(r), unknown: true }));
   return [{ ref: '', label: 'Inbox' }, ...known, ...unknown].map(l => {
     const tasks = groups.get(l.ref).sort(by || open);
     return { key: 'l:' + l.ref, list: l.ref, label: l.label, date: null, droppable: !l.unknown, ordered: !by, tasks,

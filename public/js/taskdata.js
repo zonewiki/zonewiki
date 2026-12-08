@@ -419,7 +419,7 @@ function editSnapshot(t) {
   const rec = t.recurrence;
   return {
     title: t.title, description: t.description || '', tags: t.tags || [],
-    ...(t.private ? {} : { list: app.taskList(t) || '' }),
+    ...(t.private ? {} : { list: t.list || '' }),
     ...(people.users ? { assignee: t.assignee || null } : {}),
     due_date: t.due_date || null, start_date: t.start_date || null, keep: !!t.keep,
     rec_type: rec?.type || null, rec_interval: rec?.interval || 1, rec_from: rec?.from || 'due',

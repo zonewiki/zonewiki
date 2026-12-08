@@ -184,7 +184,7 @@ function openBulkListModal(ids, { giveTo = '', also = [] } = {}) {
   // stays shared, and so does one given to someone: not their own then.
   // Private tasks all in one private space's lists start on that space.
   const shared = anyShared || !!giveTo;
-  const spaces = new Set(chosen.map(t => TasksCore.listParts(app.taskList(t) || '').space));
+  const spaces = new Set(chosen.map(t => TasksCore.listParts(t.list || '').space));
   const [one] = spaces;
   const own = spaces.size === 1 && one.startsWith('private/') ? `private:${one.slice('private/'.length)}` : 'private';
   const forField = listForField(app.appEl, 'bulk-list-for', { shared, preset: shared ? null : own });
@@ -300,7 +300,8 @@ function openBulkListModal(ids, { giveTo = '', also = [] } = {}) {
 // private or not (the move dialog's rows, a drop on a list's section By
 // list), with one undo. True when they are there now.
 async function moveTasks(chosen, target, targetPrivate, made) {
-  const moving = chosen.filter(t => (app.taskList(t) || '') !== target);
+  // (A task's own list, known to the page or not: Sections by list.)
+  const moving = chosen.filter(t => (t.list || '') !== target);
   if (!moving.length) return true;   // there already
   app.dismissUndo();
   // A task of the user's that is shared is given to them: the server's rule
@@ -313,7 +314,7 @@ async function moveTasks(chosen, target, targetPrivate, made) {
   // Back where they were, but those that were private and are shared now.
   // (A list just made stays: it is a list from now on, empty or not.)
   const back = moving.filter(t => !shares(t));
-  if (back.length) app.showUndo(msg, () => batchUpdate(back.map(t => ({ id: t.id, list: app.taskList(t) || '', history: t.history || [] }))));
+  if (back.length) app.showUndo(msg, () => batchUpdate(back.map(t => ({ id: t.id, list: t.list || '', history: t.history || [] }))));
   else showNotice(msg);
   return true;
 }

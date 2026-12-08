@@ -564,9 +564,14 @@ function listName(ref) { return TasksCore.listParts(ref).name; }
 // title before it ("Recipes / todo", one's own "Private / todo"), so two
 // lists of one name in different spaces read apart. Where a list is typed
 // or linked it is its address (the ref).
+// A list the page doesn't know (made or renamed since it got its lists) is
+// read the same way, with the title of a known list of its space.
 function listLabel(ref) {
   const l = listChoices.find(c => c.ref === ref);
-  return l && l.space && l.space !== 'main' ? `${l.space_title || l.space} / ${listName(ref)}` : listName(ref);
+  if (l) return l.space && l.space !== 'main' ? `${l.space_title || l.space} / ${listName(ref)}` : listName(ref);
+  const { space } = TasksCore.listParts(ref);
+  if (!space || space === 'main') return listName(ref);
+  return `${listChoices.find(c => c.space === space && c.space_title)?.space_title || space} / ${listName(ref)}`;
 }
 // The order the pickers offer lists in: the main space's first, then the
 // others by space and name, as listLabel reads them.
@@ -700,7 +705,7 @@ function cutBuckets(list) {
       .map(l => ({ ref: l.ref, label: listLabel(l.ref) }));
     // A task's own list, known here or not (one made or renamed since the
     // page got its lists is a section of its name, not the Inbox).
-    return TasksCore.listBuckets(list, todayStr(), activeSort(), lists, t => t.list || '', openOrder)
+    return TasksCore.listBuckets(list, todayStr(), activeSort(), lists, t => t.list || '', openOrder, listLabel)
       .map(b => b.list ? b : { ...b, label: (inboxPrivate ? '🔒 ' : '') + 'Inbox' });
   }
   return TasksCore.boardBuckets(list, todayStr(), activeSort(), DATES, openOrder);
