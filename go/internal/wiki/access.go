@@ -1157,7 +1157,7 @@ func (wk *Wiki) hideCommitNames(user Asker, sha, msg string, hidden []string) st
 func (wk *Wiki) namesListUnseen(user Asker, msg string) bool {
 	lists, ok := wk.spaceListNames()
 	if !ok {
-		return true // spaces/ couldn't be listed: hidden, as when git can't say
+		return true // spaces/ or a registry couldn't be read: hidden, as when git can't say
 	}
 	// A name of lists in several places (each place's general) is
 	// hidden only from who sees none of them: the commit may be about

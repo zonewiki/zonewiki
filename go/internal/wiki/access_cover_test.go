@@ -221,11 +221,15 @@ func TestHistoryHidesAListNameWhenASpacesRegistryCantBeRead(t *testing.T) {
 	if got := wk.HideNames(alice, msg, nil); got != msg {
 		t.Errorf("readable again: %q to alice reads %q", msg, got)
 	}
+	kept = wk.spaceLists.Load()
 	if err := os.WriteFile(registry, []byte("{not a registry"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if got := wk.HideNames(bob, msg, nil); got != hiddenMsg {
 		t.Errorf("registry corrupt: %q to bob, want it hidden", got)
+	}
+	if wk.spaceLists.Load() != kept {
+		t.Error("the corrupt reading was kept as the spaces' lists")
 	}
 }
 
