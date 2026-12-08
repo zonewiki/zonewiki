@@ -36,6 +36,9 @@ const (
 	msgListOwnersAnd     said.Message = "%s's and %s"
 )
 
+// A list's place in words (PlaceWords), and an embed's settings
+// (CheckEmbedSettings, ValidSettings). MsgSpaceMain: the main space as a
+// place, which the wiki says too.
 const (
 	MsgSpaceMain                said.Message = "the main space"
 	msgTaskEmbedValueInvalid    said.Message = "Not a value for %s: %q"

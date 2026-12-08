@@ -259,6 +259,8 @@ func MoveIDs(order []string, moves []TaskMove) []string {
 // user's own place (the Inbox): a shared task is always in a shared list.
 var ErrSharedListed = refusal.Refuse(msgListSharedTaskListed)
 
+// ErrSharedStays: a shared task can't be made private: others have seen
+// it.
 var ErrSharedStays = refusal.Refuse(msgListSharedTaskStays)
 
 // CheckListName: a list's name as it is kept (CleanList), or why it can't
@@ -467,12 +469,12 @@ func RewriteListRefs(text string, home taskmodel.Owner, rename func(ref string, 
 }
 
 // ListDeletePlan: what a list's delete will do, worked out under the task
-// files' lock and not yet written (PlanListDelete): the list; the tasks
+// files' lock and not yet written (the wiki's planListDelete): the list; the tasks
 // user writes, the list's moved where they go (and its open ones closed,
 // with wontDo); the registries that name it, the list gone from its
 // owner's and the refs to it from the others'; whose of them change, in
 // the order they are written; and how many tasks moved. Making it writes
-// nothing; ApplyListDelete does it.
+// nothing; the wiki's applyListDelete does it.
 type ListDeletePlan struct {
 	List           ListInfo
 	Active, Closed []*taskmodel.Task

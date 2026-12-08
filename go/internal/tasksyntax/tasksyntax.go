@@ -41,7 +41,8 @@ var (
 	// [[task:…]]: one task, by its id or its first characters, four or more
 	// (Zonewiki writes ShortIDLen of them).
 	TaskRefRE = regexp.MustCompile(`\[\[task:([0-9a-fA-F][0-9a-fA-F-]{3,35})\]\]`)
-	MdLinkRE  = regexp.MustCompile(`\[([^\]]*)\]\(/page/([^)]+)\)`)
+	// [text](/page/slug): a markdown link to a page, its text and slug.
+	MdLinkRE = regexp.MustCompile(`\[([^\]]*)\]\(/page/([^)]+)\)`)
 )
 
 // TasksParams are an embed's key=value pairs, in order. src: where they are
@@ -429,11 +430,14 @@ func NewTaskTags(p TasksParams) []string {
 	return taskmodel.CleanTags(tags)
 }
 
+// The words of a due date: PlusDaysRE +3, +3d, +2w (days or weeks from
+// today); IsoDateRE 2026-12-08.
 var (
 	PlusDaysRE = regexp.MustCompile(`^\+(\d{1,3})([dw]?)$`)
 	IsoDateRE  = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}$`)
 )
 
+// Weekdays: the weekdays' names a due date may be written as, from Monday.
 var Weekdays = []string{"monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"}
 
 // IsoDay: the day of t as YYYY-MM-DD, in t's own location: Today's and

@@ -25,6 +25,7 @@ const (
 	NonSpaceClass = `[^\s\v\pZ\x{85}]`
 )
 
+// WikilinkRE: a [[…]], its inside the first group.
 var WikilinkRE = regexp.MustCompile(`\[\[([^\[\]]+)\]\]`)
 
 // PathURL is a path in Zonewiki from its parts, each percent-encoded: all but
@@ -158,6 +159,8 @@ func SectionAnchor(section string) string { return HeadingID(PlainHeading(sectio
 
 var headingIDRE = regexp.MustCompile(`[^\p{L}\p{N}_\- ]+`)
 
+// HeadingID: the id of a heading's anchor: its letters, digits, _ and -,
+// lowercase, spaces as -.
 func HeadingID(text string) string {
 	return strings.ReplaceAll(strings.ToLower(strings.TrimSpace(headingIDRE.ReplaceAllString(text, ""))), " ", "-")
 }
@@ -252,6 +255,8 @@ func literalSpans(line string) []literalSpan {
 // - [x] task <!--t:2026-06-12T18:35:00 d:2026-06-12T19:00:00-->.
 const isoSecond = `\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}`
 
+// TaskMetaSrcRE: <!--t:made d:done-->, d: optional; TaskDoneOnlyRE:
+// <!--d:done--> alone.
 var (
 	TaskMetaSrcRE  = regexp.MustCompile(`<!--t:(` + isoSecond + `)(?:` + SpaceClass + `+d:(` + isoSecond + `))?-->`)
 	TaskDoneOnlyRE = regexp.MustCompile(`<!--d:(` + isoSecond + `)-->`)
@@ -310,6 +315,7 @@ func LineBody(line string) string {
 
 // ---- fenced code and masking ----
 
+// FencedLine: a line of a text, and whether it is fenced (FencedLines).
 type FencedLine struct {
 	Line    string
 	InFence bool // a fence line (``` / ~~~ / $$) or one between two
@@ -372,6 +378,7 @@ func MaskCode(text string) (string, []string) {
 
 var maskTokenRE = regexp.MustCompile("(\\d+)")
 
+// UnmaskCode: text with the tokens MaskCode put in its stash's texts again.
 func UnmaskCode(text string, stash []string) string {
 	return maskTokenRE.ReplaceAllStringFunc(text, func(m string) string {
 		i, err := strconv.Atoi(maskTokenRE.FindStringSubmatch(m)[1])
@@ -877,6 +884,8 @@ func PromotedSlug(folder, name, date string) string {
 	return strings.Join(parts, "/")
 }
 
+// WikilinkBreakers: the characters that would end a [[…]] early or split it
+// ([ ] |), taken out of a heading or label that goes into one.
 var WikilinkBreakers = regexp.MustCompile(`[\[\]|]`)
 
 // PageWikilink is `[[slug|label]]`, with what would break a wikilink taken
