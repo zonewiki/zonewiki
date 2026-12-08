@@ -1,0 +1,74 @@
+// The names of the spaces' lists, for what a commit message names only to
+// who sees that space's tasks (namesListUnseen, access.go): read from the
+// task store's registries and kept while the spaces' folders and their
+// files look the same.
+
+package wiki
+
+import (
+	"os"
+	"slices"
+	"strconv"
+	"strings"
+	"zonewiki/internal/taskfiles"
+	"zonewiki/internal/tasksyntax"
+)
+
+// spaceListNames: the names of every space's lists, and whose (each
+// space's owner in the task store that has a list of that name, as a name
+// is one list's in its space only): what a commit message names only to
+// who sees that space's tasks (HideNames). The main space's lists
+// (SharedOwner), and every made space's with a folder (madeSpacesOnDisk),
+// whether or not it has a file and whatever the groups are called: a list
+// is the space's, whoever its members are.
+// Kept as read (spaceLists) for as long as the spaces' folders are the
+// same ones and the look at the files it was read from is the same
+// (spaceListsLook): spaces/ is listed, but no registry read again while
+// nothing changed. The folders are listed, not told by spaces/'s time: a
+// folder made within one tick of the file system's clock, or while the
+// names were read, would otherwise be missed for good. ok false when
+// spaces/ can't be listed: no made space's names are known, and nothing
+// is kept.
+func (wk *Wiki) spaceListNames() (names map[string][]Owner, ok bool) {
+	if wk.Settings().Users == nil {
+		return nil, true
+	}
+	spaces, err := wk.madeSpacesOnDisk()
+	if err != nil {
+		return nil, false
+	}
+	if b := wk.spaceLists.Load(); b != nil && slices.Equal(b.Spaces, spaces) && b.Look == wk.spaceListsLook(spaces) {
+		return b.Names, true
+	}
+	b := &tasksyntax.SpaceListBook{Spaces: spaces, Look: wk.spaceListsLook(spaces), Names: map[string][]Owner{}}
+	for _, owner := range tasksyntax.SpaceListOwners(spaces) {
+		for _, l := range wk.TaskFiles.ReadLists(owner).Lists {
+			b.Names[l.Name] = append(b.Names[l.Name], owner)
+		}
+	}
+	wk.spaceLists.Store(b)
+	return b.Names, true
+}
+
+// spaceListsLook: a word that is another one when the spaces' lists may
+// have changed: spaces/ itself, the main space's registry and each of
+// spaces' by its time and size (a change by hand too), and the task
+// store's count of its own writes to them (Word: two within one tick of
+// the file system's clock). A look at each file, not a read.
+func (wk *Wiki) spaceListsLook(spaces []string) string {
+	var b strings.Builder
+	add := func(st os.FileInfo) {
+		if st != nil {
+			b.WriteString(strconv.FormatInt(st.ModTime().UnixNano(), 36) + ":" + strconv.FormatInt(st.Size(), 36))
+		}
+		b.WriteByte(' ')
+	}
+	add(wk.spacesFolderStat())
+	var places []taskfiles.Place
+	for _, owner := range tasksyntax.SpaceListOwners(spaces) {
+		st, _ := os.Stat(wk.TaskFiles.ListsPath(owner))
+		add(st)
+		places = append(places, taskfiles.Place{Owner: owner})
+	}
+	return b.String() + wk.TaskFiles.Word(taskfiles.Everyone, places)
+}

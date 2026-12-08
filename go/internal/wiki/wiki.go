@@ -438,7 +438,7 @@ type Wiki struct {
 	}
 
 	// spaceLists: the made spaces' lists by name, and the look at the
-	// files they were read with (spaceListNames, tasklists.go): what a
+	// files they were read with (spaceListNames, spacelists.go): what a
 	// commit message names only to who sees a space's tasks (HideNames),
 	// asked for every commit shown. Replaced whole.
 	spaceLists atomic.Pointer[tasksyntax.SpaceListBook]
