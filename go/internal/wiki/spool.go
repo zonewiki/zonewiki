@@ -51,10 +51,10 @@ func oneLine(s string) string {
 }
 
 // SpoolMail writes a mail into the mail folder.
-func (wk *Wiki) SpoolMail(to, subject, body string) error {
-	wk.spoolMu.Lock()
-	defer wk.spoolMu.Unlock()
-	dir := wk.StatePath(spoolDirName)
+func (st *Store) SpoolMail(to, subject, body string) error {
+	st.spoolMu.Lock()
+	defer st.spoolMu.Unlock()
+	dir := st.StatePath(spoolDirName)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
 	}
@@ -66,7 +66,7 @@ func (wk *Wiki) SpoolMail(to, subject, body string) error {
 		return fmt.Errorf("the mail folder %s holds %d mails that nobody fetched: dropped the mail to %s (%s)",
 			filepath.Join(people.StateDirName, spoolDirName), len(waiting), to, oneLine(subject))
 	}
-	t := wk.Now()
+	t := st.Now()
 	b, err := json.Marshal(SpooledMail{To: to, Subject: strings.Join(strings.Fields(subject), " "),
 		Body: strings.ReplaceAll(body, "\r", ""), At: t.UTC().Format(time.RFC3339)})
 	if err != nil {
@@ -75,7 +75,7 @@ func (wk *Wiki) SpoolMail(to, subject, body string) error {
 	name := spoolName(t)
 	// Beside the folder, not in it: whoever empties the folder never sees
 	// half a mail, nor a file it doesn't know.
-	tmp := wk.StatePath(spoolDirName + "-" + name + ".tmp")
+	tmp := st.StatePath(spoolDirName + "-" + name + ".tmp")
 	if err := os.WriteFile(tmp, append(b, '\n'), 0o600); err != nil {
 		return err
 	}

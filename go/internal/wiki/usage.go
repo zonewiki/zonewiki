@@ -73,35 +73,35 @@ type usageCounts struct {
 	Written    string               `json:"written"` // when, RFC 3339
 }
 
-func (wk *Wiki) usageDir() string { return wk.StatePath("usage") }
+func (st *Store) usageDir() string { return st.StatePath("usage") }
 
 // StartUsage: the server counts from here on.
-func (wk *Wiki) StartUsage() {
-	wk.UsageStats.Lock()
-	defer wk.UsageStats.Unlock()
-	wk.UsageStats.on = true
+func (st *Store) StartUsage() {
+	st.UsageStats.Lock()
+	defer st.UsageStats.Unlock()
+	st.UsageStats.on = true
 }
 
 // LoadUsage reads the files once per data folder; the caller holds the
 // lock. A file that can't be read starts empty: counts are no reason to
 // refuse anyone.
-func (wk *Wiki) LoadUsage() {
-	dir := wk.usageDir()
-	if wk.UsageStats.Days != nil && wk.UsageStats.dir == dir {
+func (st *Store) LoadUsage() {
+	dir := st.usageDir()
+	if st.UsageStats.Days != nil && st.UsageStats.dir == dir {
 		return
 	}
-	wk.UsageStats.dir, wk.UsageStats.Days, wk.UsageStats.Seen = dir, map[string]*UsageDay{}, map[string]string{}
+	st.UsageStats.dir, st.UsageStats.Days, st.UsageStats.Seen = dir, map[string]*UsageDay{}, map[string]string{}
 	var counts usageCounts
 	if readUsageFile(filepath.Join(dir, "counts.json"), &counts) {
 		for day, d := range counts.Days {
 			if d != nil {
-				wk.UsageStats.Days[day] = d
+				st.UsageStats.Days[day] = d
 			}
 		}
 	}
-	readUsageFile(filepath.Join(dir, "users.json"), &wk.UsageStats.Seen)
-	if wk.UsageStats.Seen == nil {
-		wk.UsageStats.Seen = map[string]string{}
+	readUsageFile(filepath.Join(dir, "users.json"), &st.UsageStats.Seen)
+	if st.UsageStats.Seen == nil {
+		st.UsageStats.Seen = map[string]string{}
 	}
 }
 
@@ -121,24 +121,24 @@ func readUsageFile(path string, into any) bool {
 }
 
 // CountUsage adds to today's counts, where this process serves the wiki.
-func (wk *Wiki) CountUsage(count func(d *UsageDay)) {
-	wk.UsageStats.Lock()
-	defer wk.UsageStats.Unlock()
-	if !wk.UsageStats.on {
+func (st *Store) CountUsage(count func(d *UsageDay)) {
+	st.UsageStats.Lock()
+	defer st.UsageStats.Unlock()
+	if !st.UsageStats.on {
 		return
 	}
-	wk.LoadUsage()
-	count(wk.usageToday())
-	wk.UsageStats.dirty = true
+	st.LoadUsage()
+	count(st.usageToday())
+	st.UsageStats.dirty = true
 }
 
 // usageToday: today's counts; the caller holds the lock.
-func (wk *Wiki) usageToday() *UsageDay {
-	today := wk.Now().Format(UsageDateFormat)
-	d := wk.UsageStats.Days[today]
+func (st *Store) usageToday() *UsageDay {
+	today := st.Now().Format(UsageDateFormat)
+	d := st.UsageStats.Days[today]
 	if d == nil {
 		d = &UsageDay{}
-		wk.UsageStats.Days[today] = d
+		st.UsageStats.Days[today] = d
 	}
 	return d
 }
@@ -146,31 +146,31 @@ func (wk *Wiki) usageToday() *UsageDay {
 // UsageActive: user asked for something today (signed in, or through their
 // assistant): the day's people go up by one the first time, and the day is
 // the user's last. A visitor is nobody.
-func (wk *Wiki) UsageActive(user string) {
+func (st *Store) UsageActive(user string) {
 	if user == Visitor {
 		return
 	}
-	wk.UsageStats.Lock()
-	defer wk.UsageStats.Unlock()
-	if !wk.UsageStats.on {
+	st.UsageStats.Lock()
+	defer st.UsageStats.Unlock()
+	if !st.UsageStats.on {
 		return
 	}
-	wk.LoadUsage()
-	today := wk.Now().Format(UsageDateFormat)
-	if wk.UsageStats.Seen[user] == today {
+	st.LoadUsage()
+	today := st.Now().Format(UsageDateFormat)
+	if st.UsageStats.Seen[user] == today {
 		return
 	}
-	wk.UsageStats.Seen[user] = today
-	wk.usageToday().Users++
-	wk.UsageStats.dirty = true
+	st.UsageStats.Seen[user] = today
+	st.usageToday().Users++
+	st.UsageStats.dirty = true
 }
 
 // usageCommit counts a commit made while serving: an assistant's by its
 // trailer (CommitTrailers), anyone else's as a change to tasks when all it
 // changed is task files, else to pages. Zonewiki's own commits at start come
 // before StartUsage.
-func (wk *Wiki) usageCommit(message string, changed []string) {
-	wk.CountUsage(func(d *UsageDay) {
+func (st *Store) usageCommit(message string, changed []string) {
+	st.CountUsage(func(d *UsageDay) {
 		switch {
 		case strings.Contains(message, "\n"+history.ViaTrailerKey+": "):
 			d.AssistantEdits++
@@ -185,68 +185,68 @@ func (wk *Wiki) usageCommit(message string, changed []string) {
 // FlushUsageSoon writes the counts when they changed and the last write is
 // usageFlushEvery ago: at the end of a request, so nothing runs for it
 // while nobody asks.
-func (wk *Wiki) FlushUsageSoon() {
-	wk.UsageStats.Lock()
-	due := wk.UsageStats.on && wk.UsageStats.dirty && wk.Now().Sub(wk.UsageStats.flushed) >= usageFlushEvery
-	wk.UsageStats.Unlock()
+func (st *Store) FlushUsageSoon() {
+	st.UsageStats.Lock()
+	due := st.UsageStats.on && st.UsageStats.dirty && st.Now().Sub(st.UsageStats.flushed) >= usageFlushEvery
+	st.UsageStats.Unlock()
 	if due {
-		wk.FlushUsage()
+		st.FlushUsage()
 	}
 }
 
 // FlushUsage writes both files, without the days and the users past
 // UsageDays and the users the wiki no longer has. A failure is logged once,
 // and the counts stay in memory for the next try.
-func (wk *Wiki) FlushUsage() {
-	wk.UsageStats.Lock()
-	defer wk.UsageStats.Unlock()
-	if !wk.UsageStats.on || !wk.UsageStats.dirty {
+func (st *Store) FlushUsage() {
+	st.UsageStats.Lock()
+	defer st.UsageStats.Unlock()
+	if !st.UsageStats.on || !st.UsageStats.dirty {
 		return
 	}
-	wk.UsageStats.flushed = wk.Now()
-	wk.pruneUsage()
-	counts := usageCounts{Days: wk.UsageStats.Days, LastActive: map[string]int{}, Written: wk.Now().UTC().Format(time.RFC3339)}
-	for _, day := range wk.UsageStats.Seen {
+	st.UsageStats.flushed = st.Now()
+	st.pruneUsage()
+	counts := usageCounts{Days: st.UsageStats.Days, LastActive: map[string]int{}, Written: st.Now().UTC().Format(time.RFC3339)}
+	for _, day := range st.UsageStats.Seen {
 		counts.LastActive[day]++
 	}
-	err := os.MkdirAll(wk.UsageStats.dir, 0o777)
+	err := os.MkdirAll(st.UsageStats.dir, 0o777)
 	if err == nil {
 		b, _ := json.MarshalIndent(counts, "", "  ")
-		err = atomicfile.Write(filepath.Join(wk.UsageStats.dir, "counts.json"), string(b)+"\n")
+		err = atomicfile.Write(filepath.Join(st.UsageStats.dir, "counts.json"), string(b)+"\n")
 	}
 	if err == nil {
-		b, _ := json.MarshalIndent(wk.UsageStats.Seen, "", "  ")
-		err = atomicfile.WriteOwnerOnly(filepath.Join(wk.UsageStats.dir, "users.json"), string(b)+"\n")
+		b, _ := json.MarshalIndent(st.UsageStats.Seen, "", "  ")
+		err = atomicfile.WriteOwnerOnly(filepath.Join(st.UsageStats.dir, "users.json"), string(b)+"\n")
 	}
 	if err != nil {
-		if !wk.UsageStats.failed {
+		if !st.UsageStats.failed {
 			oplog.Logf("the usage counts could not be written (they stay in memory): %v", err)
 		}
-		wk.UsageStats.failed = true
+		st.UsageStats.failed = true
 		return
 	}
-	wk.UsageStats.dirty, wk.UsageStats.failed = false, false
+	st.UsageStats.dirty, st.UsageStats.failed = false, false
 }
 
 // pruneUsage drops the days before the first of the UsageDays kept, the
 // users last active before it, and those who are no users now; the caller
 // holds the lock.
-func (wk *Wiki) pruneUsage() {
-	first := wk.UsageFirstDay()
-	for day := range wk.UsageStats.Days {
+func (st *Store) pruneUsage() {
+	first := st.UsageFirstDay()
+	for day := range st.UsageStats.Days {
 		if day < first {
-			delete(wk.UsageStats.Days, day)
+			delete(st.UsageStats.Days, day)
 		}
 	}
-	s := wk.Current.Load()
-	for user, day := range wk.UsageStats.Seen {
+	s := st.Current.Load()
+	for user, day := range st.UsageStats.Seen {
 		if day < first || (s.Users == nil) != (user == "") || (s.Users != nil && s.Users[user] == nil) {
-			delete(wk.UsageStats.Seen, user)
+			delete(st.UsageStats.Seen, user)
 		}
 	}
 }
 
 // UsageFirstDay: the oldest day kept.
-func (wk *Wiki) UsageFirstDay() string {
-	return wk.Now().AddDate(0, 0, -(UsageDays - 1)).Format(UsageDateFormat)
+func (st *Store) UsageFirstDay() string {
+	return st.Now().AddDate(0, 0, -(UsageDays - 1)).Format(UsageDateFormat)
 }

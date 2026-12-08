@@ -19,37 +19,37 @@ import (
 
 // ConfigPath: the wiki's settings file, .zone/config in Zonewiki's folder
 // (StatePath), which is never in git.
-func (wk *Wiki) ConfigPath() string { return wk.StatePath("config") }
+func (st *Store) ConfigPath() string { return st.StatePath("config") }
 
 // Settings: the settings in effect. A new set takes effect only between
 // requests (betweenRequests), so a request sees one set from its checks to
 // its answer. What it returns is shared by every request: read, never
 // changed.
-func (wk *Wiki) Settings() *Settings { return wk.Current.Load() }
+func (st *Store) Settings() *Settings { return st.Current.Load() }
 
 // StartSettings: the settings Zonewiki starts with, the spaces' files read
 // with them (those changed since s read them: LoadSpaceBook), and the
 // file's state for reloads. What is put in effect is a copy of s
 // (WithSpaceBook), not s itself: ask wk.Settings() for it after.
-func (wk *Wiki) StartSettings(s *Settings) {
-	if wk.Cfg != nil {
-		s = s.WithSpaceBook(people.LoadSpaceBook(wk.StatePath(people.SpaceFilesDir), s.Spaces()))
+func (st *Store) StartSettings(s *Settings) {
+	if st.Cfg != nil {
+		s = s.WithSpaceBook(people.LoadSpaceBook(st.StatePath(people.SpaceFilesDir), s.Spaces()))
 	}
-	wk.Current.Store(s)
-	wk.settingsErr.Store(nil)
-	wk.reloadMu.Lock()
-	wk.lastStat, _ = os.Stat(wk.ConfigPath())
-	wk.lastLook = time.Now()
-	wk.reloadMu.Unlock()
-	if wk.lastStat != nil {
-		people.WarnReadable(wk.ConfigPath())
+	st.Current.Store(s)
+	st.settingsErr.Store(nil)
+	st.reloadMu.Lock()
+	st.lastStat, _ = os.Stat(st.ConfigPath())
+	st.lastLook = time.Now()
+	st.reloadMu.Unlock()
+	if st.lastStat != nil {
+		people.WarnReadable(st.ConfigPath())
 	}
 	logNonASCIIEmails(s)
 }
 
 // SettingsError: why the file's last change wasn't taken ("": it was).
-func (wk *Wiki) SettingsError() string {
-	if e := wk.settingsErr.Load(); e != nil {
+func (st *Store) SettingsError() string {
+	if e := st.settingsErr.Load(); e != nil {
 		return *e
 	}
 	return ""
@@ -58,30 +58,30 @@ func (wk *Wiki) SettingsError() string {
 // BeginRequest: a request starts, counted under FlightMu until its
 // EndRequest, which every BeginRequest is paired with: a change of the
 // settings waits for it.
-func (wk *Wiki) BeginRequest() {
-	wk.FlightMu.Lock()
-	wk.InFlight++
-	wk.FlightMu.Unlock()
+func (st *Store) BeginRequest() {
+	st.FlightMu.Lock()
+	st.InFlight++
+	st.FlightMu.Unlock()
 }
 
 // EndRequest: the last request to end puts a change waiting in effect
 // itself, under FlightMu, so no request begins in between: one that began
 // before a goroutine got to it would hold the change up again (an admin's
 // next page, right after the one that demoted them, still saw them admin).
-func (wk *Wiki) EndRequest() {
-	wk.FlightMu.Lock()
-	wk.InFlight--
+func (st *Store) EndRequest() {
+	st.FlightMu.Lock()
+	st.InFlight--
 	var old, s *Settings
-	if wk.InFlight == 0 {
-		if wk.waiting != nil {
-			s, wk.waiting = wk.waiting, nil
-			old = wk.Current.Swap(s)
+	if st.InFlight == 0 {
+		if st.waiting != nil {
+			s, st.waiting = st.waiting, nil
+			old = st.Current.Swap(s)
 		}
-		wk.flightDone.Broadcast()
+		st.flightDone.Broadcast()
 	}
-	wk.FlightMu.Unlock()
+	st.FlightMu.Unlock()
 	if s != nil {
-		wk.tookSettings(old, s)
+		st.tookSettings(old, s)
 	}
 }
 
@@ -90,52 +90,52 @@ func (wk *Wiki) EndRequest() {
 // it that a request that doesn't end holds it up at most DrainWait (it
 // then sees the change, as the log says). A change while one waits
 // replaces it.
-func (wk *Wiki) betweenRequests(s *Settings) {
-	wk.FlightMu.Lock()
-	if wk.InFlight == 0 && wk.waiting == nil {
-		old := wk.Current.Swap(s)
-		wk.FlightMu.Unlock()
-		wk.tookSettings(old, s)
+func (st *Store) betweenRequests(s *Settings) {
+	st.FlightMu.Lock()
+	if st.InFlight == 0 && st.waiting == nil {
+		old := st.Current.Swap(s)
+		st.FlightMu.Unlock()
+		st.tookSettings(old, s)
 		return
 	}
-	already := wk.waiting != nil
-	wk.waiting = s
+	already := st.waiting != nil
+	st.waiting = s
 	if !already {
-		wk.waits++
+		st.waits++
 	}
-	wait := wk.waits
-	wk.FlightMu.Unlock()
+	wait := st.waits
+	st.FlightMu.Unlock()
 	if already {
 		return
 	}
-	wk.Draining.Add(1)
+	st.Draining.Add(1)
 	go func() {
-		defer wk.Draining.Done()
+		defer st.Draining.Done()
 		timer := time.AfterFunc(people.DrainWait, func() {
-			wk.FlightMu.Lock()
-			wk.flightDone.Broadcast()
-			wk.FlightMu.Unlock()
+			st.FlightMu.Lock()
+			st.flightDone.Broadcast()
+			st.FlightMu.Unlock()
 		})
 		defer timer.Stop()
 		deadline := time.Now().Add(people.DrainWait)
-		wk.FlightMu.Lock()
+		st.FlightMu.Lock()
 		// Until EndRequest took the change: then this wait is over, also
 		// when a later change already started a wait of its own.
-		for wk.waiting != nil && wk.waits == wait && wk.InFlight > 0 && time.Now().Before(deadline) {
-			wk.flightDone.Wait()
+		for st.waiting != nil && st.waits == wait && st.InFlight > 0 && time.Now().Before(deadline) {
+			st.flightDone.Wait()
 		}
-		if wk.waiting == nil || wk.waits != wait {
-			wk.FlightMu.Unlock()
+		if st.waiting == nil || st.waits != wait {
+			st.FlightMu.Unlock()
 			return
 		}
-		if wk.InFlight > 0 {
+		if st.InFlight > 0 {
 			oplog.Logf("a request still running after %s sees the settings change", people.DrainWait)
 		}
-		s := wk.waiting
-		wk.waiting = nil
-		old := wk.Current.Swap(s)
-		wk.FlightMu.Unlock()
-		wk.tookSettings(old, s)
+		s := st.waiting
+		st.waiting = nil
+		old := st.Current.Swap(s)
+		st.FlightMu.Unlock()
+		st.tookSettings(old, s)
 	}()
 }
 
@@ -144,7 +144,7 @@ func (wk *Wiki) betweenRequests(s *Settings) {
 // (require-email's where why it does nothing changed:
 // WarnRequireEmailIdle); for a change of the spaces' files alone (the
 // settings file read as before) that line alone.
-func (wk *Wiki) tookSettings(old, s *Settings) {
+func (st *Store) tookSettings(old, s *Settings) {
 	if old != nil && old.Spaces() != s.Spaces() {
 		oplog.Logf("took up the spaces' files in %s/%s/: %s", people.StateDirName, people.SpaceFilesDir, people.SpacesChange(old.Spaces(), s.Spaces()))
 	}
@@ -152,15 +152,15 @@ func (wk *Wiki) tookSettings(old, s *Settings) {
 		return // the spaces' files alone
 	}
 	oplog.Logf("reloaded %s", people.ConfigName())
-	wk.WarnRequireEmailIdle(old, s)
+	st.WarnRequireEmailIdle(old, s)
 	if s.GitRemote != old.GitRemote {
-		wk.setGitRemote()
+		st.setGitRemote()
 	}
 	// Not nil-guarded: NewWiki sets it, and a wiki without it panics here
 	// rather than keep a gone user's connections or a former admin's links.
-	wk.SettingsTaken(old, s)
+	st.SettingsTaken(old, s)
 	by := ""
-	if a := wk.settingsAuthor.Swap(nil); a != nil && *a != "" {
+	if a := st.settingsAuthor.Swap(nil); a != nil && *a != "" {
 		by = " (by " + *a + ")" // a change on the Users tab (ChangeSettings)
 	}
 	// The file isn't in git (ExcludeState): the log is its history, names
@@ -170,46 +170,46 @@ func (wk *Wiki) tookSettings(old, s *Settings) {
 
 // LatestSettings: the settings in effect, or the change waiting for the
 // requests running.
-func (wk *Wiki) LatestSettings() *Settings {
-	wk.FlightMu.Lock()
-	defer wk.FlightMu.Unlock()
-	if wk.waiting != nil {
-		return wk.waiting
+func (st *Store) LatestSettings() *Settings {
+	st.FlightMu.Lock()
+	defer st.FlightMu.Unlock()
+	if st.waiting != nil {
+		return st.waiting
 	}
-	return wk.Current.Load()
+	return st.Current.Load()
 }
 
 // takeSettings: a changed file's settings, to put in effect, and the file
 // they were read from; nil if the file is as it was or has an error (and
 // the error). Called with reloadMu held.
-func (wk *Wiki) takeSettings() (s *Settings, f *settingsfile.File, err error) {
-	if time.Since(wk.lastLook) < people.ReloadEvery {
+func (st *Store) takeSettings() (s *Settings, f *settingsfile.File, err error) {
+	if time.Since(st.lastLook) < people.ReloadEvery {
 		return nil, nil, nil
 	}
-	wk.lastLook = time.Now()
-	path := wk.ConfigPath()
-	st, err := os.Stat(path)
+	st.lastLook = time.Now()
+	path := st.ConfigPath()
+	fi, err := os.Stat(path)
 	if err != nil {
-		st = nil
+		fi = nil
 	}
-	if st == nil && wk.lastStat == nil || st != nil && wk.lastStat != nil && os.SameFile(st, wk.lastStat) &&
-		st.ModTime().Equal(wk.lastStat.ModTime()) && st.Size() == wk.lastStat.Size() {
+	if fi == nil && st.lastStat == nil || fi != nil && st.lastStat != nil && os.SameFile(fi, st.lastStat) &&
+		fi.ModTime().Equal(st.lastStat.ModTime()) && fi.Size() == st.lastStat.Size() {
 		return nil, nil, nil
 	}
-	if st == nil {
+	if fi == nil {
 		// Gone (or between an editor's delete and write): keep what Zonewiki
 		// has, as taking it away could open the wiki.
-		wk.lastStat = nil
+		st.lastStat = nil
 		err := fmt.Errorf("%s was removed: Zonewiki keeps the settings it had until it is back, or a restart", people.ConfigName())
-		wk.settingsFailed(err)
+		st.settingsFailed(err)
 		return nil, nil, err
 	}
-	wk.lastStat = st
+	st.lastStat = fi
 	f, err = people.ReadConfigFile(path)
 	if err == nil {
 		s, err = people.LoadSettings(f)
 	}
-	if old := wk.LatestSettings(); err == nil && old.AuthOn() && !s.AuthOn() {
+	if old := st.LatestSettings(); err == nil && old.AuthOn() && !s.AuthOn() {
 		// The users (or the password) gone: everyone could get in, and
 		// spaces/ would be an ordinary folder. Only on purpose, a restart,
 		// which a wiki with users in its history takes only with no-login =
@@ -221,10 +221,10 @@ func (wk *Wiki) takeSettings() (s *Settings, f *settingsfile.File, err error) {
 			"and where its history has users' changes only with no-login = yes", people.ConfigName(), place.SpacesFolder())
 	}
 	if err != nil {
-		wk.settingsFailed(err)
+		st.settingsFailed(err)
 		return nil, nil, err
 	}
-	wk.settingsErr.Store(nil)
+	st.settingsErr.Store(nil)
 	people.WarnReadable(path)
 	logNonASCIIEmails(s)
 	return s, f, nil
@@ -238,8 +238,8 @@ func logNonASCIIEmails(s *Settings) {
 	}
 }
 
-func (wk *Wiki) settingsFailed(err error) {
+func (st *Store) settingsFailed(err error) {
 	msg := err.Error() + " (Zonewiki keeps its settings from before)"
-	wk.settingsErr.Store(&msg)
+	st.settingsErr.Store(&msg)
 	oplog.Logf("%s", msg)
 }

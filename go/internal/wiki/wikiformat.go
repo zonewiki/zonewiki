@@ -43,7 +43,7 @@ const firstFormat = 1
 // wouldn't; a backup or a copy of the folder has it either way.
 const FormatFileName = ".zone-format"
 
-func (wk *Wiki) formatPath() string { return filepath.Join(wk.Cfg.Data, FormatFileName) }
+func (st *Store) formatPath() string { return filepath.Join(st.Cfg.Data, FormatFileName) }
 
 // formatRE: what the file says, a number (and a newline).
 var formatRE = regexp.MustCompile(`^[0-9]{1,9}$`)
@@ -51,7 +51,7 @@ var formatRE = regexp.MustCompile(`^[0-9]{1,9}$`)
 // readWikiFormat: the format the wiki's files are in; 0 for a wiki without
 // .zone-format (a new one), which a start notes as this Zonewiki's
 // (noteWikiFormat). An error for a file that says anything but a number.
-func (wk *Wiki) readWikiFormat() (int, error) { return ReadFormatFile(wk.formatPath()) }
+func (st *Store) readWikiFormat() (int, error) { return ReadFormatFile(st.formatPath()) }
 
 // ReadFormatFile: readWikiFormat of the file at path (an import reads the
 // one of the wiki it is putting together: transfer.go).
@@ -74,8 +74,8 @@ func ReadFormatFile(path string) (int, error) {
 // checkWikiFormat: the wiki's format, or why Zonewiki won't start on it: a
 // file it can't read, or a format a newer Zonewiki wrote, whose files this one
 // would misread and write over.
-func (wk *Wiki) checkWikiFormat() (int, error) {
-	n, err := wk.readWikiFormat()
+func (st *Store) checkWikiFormat() (int, error) {
+	n, err := st.readWikiFormat()
 	if err != nil {
 		return 0, fmt.Errorf("%s can't be read (%v). It says which format the wiki's files are in: take it back "+
 			"from the history (git checkout -- %s) or, if no newer Zonewiki ran on this wiki, remove it, and Zonewiki writes "+
@@ -93,16 +93,16 @@ func (wk *Wiki) checkWikiFormat() (int, error) {
 // temp files of its writes that a kill or a crash cut off (atomicfile)
 // are taken away, each said in the log: never in place, they are no part
 // of the wiki, and nothing commits them.
-func (wk *Wiki) dropFormatTemps() {
-	for _, f := range atomicfile.DropTemps(wk.formatPath()) {
+func (st *Store) dropFormatTemps() {
+	for _, f := range atomicfile.DropTemps(st.formatPath()) {
 		oplog.Logf("took away %s, a write of %s a kill or a crash cut off", f, FormatFileName)
 	}
 }
 
 // writeWikiFormat writes format n into .zone-format and returns its path,
 // for the commit of the step that took the wiki there.
-func (wk *Wiki) writeWikiFormat(n int) (string, error) {
-	path := wk.formatPath()
+func (st *Store) writeWikiFormat(n int) (string, error) {
+	path := st.formatPath()
 	return path, atomicfile.WriteDurable(path, strconv.Itoa(n)+"\n", 0)
 }
 
@@ -111,18 +111,18 @@ func (wk *Wiki) writeWikiFormat(n int) (string, error) {
 // the first format (firstFormat), as a wiki with users has its folders in
 // spaces/ only once a start has moved them there (MoveToSpaces, which
 // notes a new wiki with users itself).
-func (wk *Wiki) noteWikiFormat(from int) {
+func (st *Store) noteWikiFormat(from int) {
 	if from != 0 {
 		return
 	}
 	n := WikiFormat
-	if wk.Settings().Users == nil {
+	if st.Settings().Users == nil {
 		n = firstFormat
 	}
-	path, err := wk.writeWikiFormat(n)
+	path, err := st.writeWikiFormat(n)
 	if err != nil {
 		oplog.Logf("%s couldn't be written (the next start tries again): %v", FormatFileName, err)
 		return
 	}
-	_ = wk.GitCommit("", commitwords.FormatNoted.Say(), path)
+	_ = st.GitCommit("", commitwords.FormatNoted.Say(), path)
 }

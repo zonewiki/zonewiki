@@ -415,7 +415,7 @@ func TestTheKeptFoldersAreBuiltInOnePlace(t *testing.T) {
 
 	today := map[string]int{
 		"commands.go userCommand.remove":                 3, // its messages: without users spaces/ is an ordinary folder
-		"internal/wiki/configfile.go takeSettings":       1, // the same, why a change waits for a restart
+		"internal/wiki/configfile.go Store.takeSettings": 1, // the same, why a change waits for a restart
 		"internal/mcp/mcpargs.go Tools.NotYours":         1, // a refusal, naming the folder
 		"internal/wiki/merge.go CommitOthersDrafts":      1, // what lies uncommitted in the folder
 		"internal/wiki/pages.go pageFolders":             1, // spaces/ itself, no folder for a page
@@ -629,13 +629,13 @@ func TestSettingsAreNotChangedOnceMade(t *testing.T) {
 		"internal/wiki/watch.go signedIn":                      2, // a copy (WithUsers) with a user who may sign in, in its own users map
 	}
 	copiesToday := map[string]int{
-		"internal/wiki/config.go LoadConfig":           1, // WithSpaceBook: the spaces' files read with the settings, before Zonewiki starts on them
-		"internal/wiki/configfile.go StartSettings":    1, // WithSpaceBook: the spaces' files read again with the settings Zonewiki starts on, before they are in effect
-		"internal/wiki/settingsedit.go reloadSettings": 1, // WithSpaceBook: the spaces' files read with settings just read, before betweenRequests
-		"internal/wiki/spacefile.go takeSpaces":        1, // WithSpaceBook: a copy with the spaces' files read again
-		"internal/wiki/watch.go signedIn":              1, // WithUsers: a copy with a user who may sign in
-		"internal/people/configfile.go LoadSettings":   1, // Settings{…}: the settings a file makes, with their own memo
-		"internal/wiki/settingsedit.go SettingsOf":     1, // Settings{}: empty settings, where the text has an error
+		"internal/wiki/config.go Store.LoadConfig":        1, // WithSpaceBook: the spaces' files read with the settings, before Zonewiki starts on them
+		"internal/wiki/configfile.go Store.StartSettings": 1, // WithSpaceBook: the spaces' files read again with the settings Zonewiki starts on, before they are in effect
+		"internal/wiki/settingsedit.go reloadSettings":    1, // WithSpaceBook: the spaces' files read with settings just read, before betweenRequests
+		"internal/wiki/spacefile.go takeSpaces":           1, // WithSpaceBook: a copy with the spaces' files read again
+		"internal/wiki/watch.go signedIn":                 1, // WithUsers: a copy with a user who may sign in
+		"internal/people/configfile.go LoadSettings":      1, // Settings{…}: the settings a file makes, with their own memo
+		"internal/wiki/settingsedit.go SettingsOf":        1, // Settings{}: empty settings, where the text has an error
 	}
 	s := readSource(t)
 	settings := s.people.Scope().Lookup("Settings").Type()
@@ -1649,7 +1649,7 @@ func TestAPageIsWrittenInOnePlace(t *testing.T) {
 		"internal/wiki/pageops.go writeFiles":                3, // the door itself: a page written, a file moved and moved back
 		"internal/web/privateweb.go Server.groupRoute":       1, // a group's home made on a visit, in its space's folder, which the wiki's guide never pulls from
 		"internal/wiki/retrieval.go LogQuery":                1, // the query log, kept in Zonewiki's own folder: no page
-		"internal/wiki/spool.go SpoolMail":                   1, // a mail into the spool: no page
+		"internal/wiki/spool.go Store.SpoolMail":             1, // a mail into the spool: no page
 		"internal/wiki/upgrade_steps.go draftsToSpaces":      1, // the upgrade into spaces/ (Zonewiki itself): the drafts' folder
 		"internal/wiki/upgrade_steps.go renameFormerFolders": 1, // the upgrade into spaces/: the former folders
 		"transfer.go importRun.moveIntoPlace":                1, // zonewiki import on the host: a whole wiki put in place
