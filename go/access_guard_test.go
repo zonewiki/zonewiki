@@ -706,6 +706,9 @@ func holdTo(t *testing.T, inside []string, found map[string][]string, today map[
 	for _, where := range wheres {
 		at, listed := found[where], today[where]
 		switch {
+		case listed == 0 && len(inside) == 0:
+			t.Errorf("%s: %s, in a function that isn't among today's exceptions (%s).\n%s",
+				where, what, strings.Join(at, ", "), instead)
 		case listed == 0:
 			t.Errorf("%s: %s, outside %s, in a function that isn't among today's exceptions (%s).\n%s",
 				where, what, strings.Join(inside, " and "), strings.Join(at, ", "), instead)
@@ -728,6 +731,7 @@ func holdTo(t *testing.T, inside []string, found map[string][]string, today map[
 // (go/internal/web); the guards hold them as they hold package main: "the
 // package" below is the four (held).
 type source struct {
+	t     *testing.T
 	fset  *token.FileSet
 	files map[string]*ast.File
 	info  *types.Info
@@ -735,6 +739,7 @@ type source struct {
 	wiki  *types.Package
 	mcp   *types.Package
 	web   *types.Package
+	known map[string]bool // the names asked for that are there (there); nil in readTypedSource's
 }
 
 // held: the packages the guards hold besides package main, whose names
@@ -749,7 +754,7 @@ func (s *source) held() []*types.Package { return []*types.Package{s.wiki, s.mcp
 func readSource(t *testing.T) *source {
 	t.Helper()
 	typed, _ := readTypedSource(t)
-	s := &source{fset: typed.fset, files: packageFiles(typed), info: typed.info, pkg: typed.pkg, wiki: typed.wiki, mcp: typed.mcp, web: typed.web}
+	s := &source{t: t, known: map[string]bool{}, fset: typed.fset, files: packageFiles(typed), info: typed.info, pkg: typed.pkg, wiki: typed.wiki, mcp: typed.mcp, web: typed.web}
 	if s.pkg == nil || s.function("PlaceOf") == nil || s.member("Place", "Kind") == nil || s.member("Settings", "MemberOf") == nil {
 		t.Fatal("the package's names weren't resolved: the guards would pass whatever the source says")
 	}
@@ -764,6 +769,7 @@ func readSource(t *testing.T) *source {
 // named: n is one of the package's own names (a function, constant or
 // variable declared at its top), used.
 func (s *source) named(n ast.Node, names ...string) bool {
+	s.there("", names)
 	id, ok := n.(*ast.Ident)
 	if !ok || !slices.Contains(names, id.Name) {
 		return false
@@ -830,6 +836,7 @@ func (s *source) function(name string) types.Object {
 // nothing is known of x here (a name left unresolved), x.name counts as
 // well: better a use to look at than one passed over.
 func (s *source) of(n ast.Node, typ string, names ...string) bool {
+	s.there(typ, names)
 	sel, ok := n.(*ast.SelectorExpr)
 	if !ok || !slices.Contains(names, sel.Sel.Name) {
 		return false
@@ -843,6 +850,31 @@ func (s *source) of(n ast.Node, typ string, names ...string) bool {
 		}
 	}
 	return true
+}
+
+// there: every one of names is there, as named or of asks for it: a
+// name of the package's (lookup, function) where typ is "", else typ's
+// field or method. A guard that asks for one that isn't there (renamed,
+// moved to another type or package) would find nothing and pass whatever
+// the source says, so the test fails instead.
+func (s *source) there(typ string, names []string) {
+	for _, name := range names {
+		key := typ + "." + name
+		if s.known[key] {
+			continue
+		}
+		if typ == "" && s.lookup(name) == nil && s.function(name) == nil || typ != "" && s.member(typ, name) == nil {
+			why := fmt.Sprintf("a guard asks for %s, which the packages don't have: it would pass whatever the source says. "+
+				"Name what it is now (its type, its new name) in the guard.", strings.TrimPrefix(key, "."))
+			if s.t == nil { // the source read once for every guard (readTypedSource)
+				panic(why)
+			}
+			s.t.Fatal(why)
+		}
+		if s.known != nil {
+			s.known[key] = true
+		}
+	}
 }
 
 // member: the field or method name of the package's type typ (nil when it

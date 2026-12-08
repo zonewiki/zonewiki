@@ -23,14 +23,14 @@ func TestSearchKeepsNoIndexForEveryoneApart(t *testing.T) {
 	searchFiles := []string{"internal/wiki/retrieval.go", "internal/web/retrievalweb.go", "internal/wiki/searchdocs.go", "internal/wiki/searchindex.go", "internal/wiki/searchrank.go", "internal/wiki/semantic.go"}
 	s := readSource(t)
 	found := s.outside(nil, func(n ast.Node) bool {
-		return s.named(n, "Everyone", "sharedDocs") || s.of(n, "Place", "Shared")
+		return s.named(n, "Everyone") || s.of(n, "Place", "Shared")
 	})
 	for where := range found {
 		if file, _, _ := strings.Cut(where, " "); !slices.Contains(searchFiles, file) {
 			delete(found, where)
 		}
 	}
-	holdTo(t, []string{"IndexCache.PlacePath (searchindex.go)"}, found, today, "the shared place (Everyone(), Place.Shared, sharedDocs) in search's code",
+	holdTo(t, []string{"IndexCache.PlacePath (searchindex.go)"}, found, today, "the shared place (Everyone(), Place.Shared) in search's code",
 		"The shared place's docs are one place's among the others: ask the doc's place (PlaceOfDoc) and who sees the place (Sees), "+
 			"and keep its index as every place's is kept, not in a field, key or file of its own.")
 }
