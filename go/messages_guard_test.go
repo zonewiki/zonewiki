@@ -35,11 +35,14 @@ import (
 // this guard doesn't. A said is made by with alone: one written as a
 // composite literal (said{key, values}) would carry a key past the check.
 //
-// Not seen: refuse, RefuseAs or with called through a function value
-// (f := refuse), and a key or values handed to them through a slice
-// (Refuse(key, values...)), which the guard refuses as well; refuse and
-// RefuseAs themselves hand their key and values on to with that way, and
-// are held to the catalog at their own calls instead.
+// Refuse, RefuseAs and With are only called: taken as a value (f :=
+// refusal.Refuse, handed to a helper) they would say what the value is
+// called with unseen, so the guard refuses that, as it refuses a key or
+// values handed to them through a slice (Refuse(key, values...)); Refuse
+// and RefuseAs themselves hand their key and values on to with that way,
+// and are held to the catalog at their own calls instead. A refusal is
+// made by them and RefuseSaid alone: a *refusalError written anywhere else
+// could carry no text, or one past the catalog.
 
 // catalogNames: the file of the catalog that names the types message and
 // said; catalogTypes: the
@@ -117,6 +120,11 @@ func TestMessagesAreTheCatalogs(t *testing.T) {
 	if with == nil {
 		t.Fatal("message has no method With: the guard would pass whatever the source says")
 	}
+	refuseSaid := refuse.Pkg().Scope().Lookup("RefuseSaid")
+	refusalError, _ := refuse.Pkg().Scope().Lookup("refusalError").(*types.TypeName)
+	if refuseSaid == nil || refusalError == nil {
+		t.Fatal("package refusal's RefuseSaid or refusalError isn't there: the guard would pass a refusal made elsewhere")
+	}
 	keys := map[types.Object]bool{}
 	for _, pattern := range catalogFiles {
 		if !slices.ContainsFunc(slices.Collect(maps.Keys(s.files)), func(name string) bool { ok, _ := path.Match(pattern, name); return ok }) {
@@ -178,7 +186,10 @@ func TestMessagesAreTheCatalogs(t *testing.T) {
 			t.Errorf("%s is listed in wholeTexts, and is no key of the catalog whose text is \"%%s\": take it out of the list.", name)
 		}
 	}
+	called := map[*ast.Ident]bool{} // the names of Refuse, RefuseAs and With where they are called
+	var unread []*ast.FuncDecl      // Refuse and RefuseAs, whose bodies the walk skips
 	for name, f := range s.files {
+		var makers []*ast.FuncDecl // Refuse, RefuseAs and RefuseSaid, which make a *refusalError
 		ast.Inspect(f, func(n ast.Node) bool {
 			switch x := n.(type) {
 			case *ast.FuncDecl:
@@ -187,13 +198,28 @@ func TestMessagesAreTheCatalogs(t *testing.T) {
 				// Package refusal's two, not a function of the same name in
 				// another package.
 				def := s.info.Defs[x.Name]
+				if def != nil && x.Recv == nil && (def == refuse || def == refuseAs || def == refuseSaid) {
+					makers = append(makers, x)
+				}
+				if def != nil && x.Recv == nil && (def == refuse || def == refuseAs) {
+					unread = append(unread, x)
+				}
 				return x.Recv != nil || def == nil || def != refuse && def != refuseAs
 			case *ast.CompositeLit:
-				if typ := s.info.Types[x].Type; typ != nil && types.Identical(typ, sn.Type()) && name != catalogTypes {
+				typ := s.info.Types[x].Type
+				if typ != nil && types.Identical(typ, sn.Type()) && name != catalogTypes {
 					t.Errorf("%s: a said written as a composite literal: make it with with, msgNoPage.With(slug), "+
 						"so that its key and values are held to the catalog.", s.fset.Position(x.Pos()))
 				}
+				if typ != nil && types.Identical(typ, refusalError.Type()) &&
+					!slices.ContainsFunc(makers, func(d *ast.FuncDecl) bool { return d.Pos() <= x.Pos() && x.End() <= d.End() }) {
+					t.Errorf("%s: a refusalError written outside Refuse, RefuseAs and RefuseSaid: a refusal is made by them, "+
+						"so that its text is a key of the catalog with its values.", s.fset.Position(x.Pos()))
+				}
 			case *ast.CallExpr:
+				if id := calleeName(x); id != nil {
+					called[id] = true
+				}
 				if key, values, ok := saysText(s, with, refuse, refuseAs, x); ok {
 					for _, what := range textWith(s, keys, x, key, values) {
 						t.Errorf("%s: %s", s.fset.Position(x.Pos()), what)
@@ -202,6 +228,13 @@ func TestMessagesAreTheCatalogs(t *testing.T) {
 			}
 			return true
 		})
+	}
+	for id, obj := range s.info.Uses {
+		inUnread := slices.ContainsFunc(unread, func(d *ast.FuncDecl) bool { return d.Pos() <= id.Pos() && id.End() <= d.End() })
+		if (obj == refuse || obj == refuseAs || obj == with) && !called[id] && !inUnread && s.files[s.fset.Position(id.Pos()).Filename] != nil {
+			t.Errorf("%s: %s taken as a value: the guard sees what is said only where it is called. Call it with the key "+
+				"and its values, refusal.Refuse(msgNoNote, slug), msgNoNote.With(slug).", s.fset.Position(id.Pos()), id.Name)
+		}
 	}
 }
 
@@ -320,6 +353,18 @@ func textWith(s *source, keys map[types.Object]bool, call *ast.CallExpr, keyExpr
 		}
 	}
 	return wrong
+}
+
+// calleeName: the name call calls, f in f(…), F in x.F(…); nil for a call
+// of anything else (a function literal, an index).
+func calleeName(call *ast.CallExpr) *ast.Ident {
+	switch f := ast.Unparen(call.Fun).(type) {
+	case *ast.Ident:
+		return f
+	case *ast.SelectorExpr:
+		return f.Sel
+	}
+	return nil
 }
 
 // verbs: the verbs of a text in their order (s, q or d; %% is none), and
