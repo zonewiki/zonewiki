@@ -482,7 +482,7 @@ type Wiki struct {
 
 	// The settings: those in effect, their reloading when the file
 	// changes, and the wait for the requests running before a change takes
-	// effect (configfile.go).
+	// effect (configfile.go; the reload is in settingsedit.go).
 
 	// Current: the settings in effect, which Settings() reads; a change
 	// replaces them whole (betweenRequests, EndRequest).
