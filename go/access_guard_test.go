@@ -765,14 +765,15 @@ func TestAPlaceIsWhatItIsWhoeverAsks(t *testing.T) {
 // package's top: a function, constant or variable), are used in the wiki
 // and in package people alone: a use anywhere else in the source read (the
 // web, the tools, package main, any other package of go/internal/, its
-// tests aside) fails, a call, a method value or a method expression alike. Every
+// tests aside) fails, a call, a method value or a method expression alike,
+// and so does an interface declared outside the two that declares a method
+// of the list's name, which would reach it without naming the type. Every
 // exported name of package people, at its top or a method of any of its
 // types, is on peopleWikiOnly or on peopleForAnyone with the reason anyone
 // may use it: a new one on neither fails, until someone has decided which.
 // Every name either lists is looked up in package people: one that isn't
 // there (renamed, moved) fails rather than pass whatever the source says.
-// Not seen: a use through an interface that declares such a method (none
-// does), or through package reflect, and the wiki's own exported
+// Not seen: a use through package reflect, and the wiki's own exported
 // names that hand one of these on (a wrapper the wiki exports is the
 // wiki's to answer for).
 var peopleWikiOnly = map[string][]string{
@@ -968,6 +969,41 @@ func TestOnlyTheWikiAsksWhoIsInWhat(t *testing.T) {
 				"(what a connection was given less) or put it under the newest settings. Ask the wiki: Sees, Writes, Own, PlaceSeers, "+
 				"ListMembers, Space, SpaceNames …; what is missing is a method of Wiki that asks here.", at, what)
 		}
+	}
+	peopleWikiOnlyInterfaces(t, s, only)
+}
+
+// peopleWikiOnlyInterfaces: an interface declared outside the wiki and
+// package people that declares a method named as one of only's methods
+// fails: a value of package people's type would answer it past the wiki
+// without its type being named.
+func peopleWikiOnlyInterfaces(t *testing.T, s *source, only map[types.Object]string) {
+	t.Helper()
+	methods := map[string]string{}
+	for obj, key := range only {
+		if _, isFunc := obj.(*types.Func); isFunc && strings.Contains(key, ".") {
+			methods[obj.Name()] = key
+		}
+	}
+	for name, f := range s.files {
+		if dir := path.Dir(name); dir == "internal/wiki" || dir == "internal/people" {
+			continue
+		}
+		ast.Inspect(f, func(n ast.Node) bool {
+			it, ok := n.(*ast.InterfaceType)
+			if !ok {
+				return true
+			}
+			for _, field := range it.Methods.List {
+				for _, id := range field.Names {
+					if what, ok := methods[id.Name]; ok {
+						t.Errorf("%s: an interface declares %s, named as %s, which only the wiki asks: through the interface it would be asked "+
+							"past the wiki without naming its type. Ask the wiki.", s.fset.Position(id.Pos()), id.Name, what)
+					}
+				}
+			}
+			return true
+		})
 	}
 }
 
