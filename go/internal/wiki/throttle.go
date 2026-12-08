@@ -52,8 +52,8 @@ type clientLock struct {
 // right?): refused unchecked while client must wait for that account (how
 // long: wait), else counted as a failure or, right, clearing the
 // account's count. client's tries run one after another.
-func (t *Throttle) Try(wk *Wiki, client, account string, check func() bool) (ok bool, wait time.Duration) {
-	return t.TryTold(wk, client, account, func() TryOutcome {
+func (t *Throttle) Try(clock interface{ Now() time.Time }, client, account string, check func() bool) (ok bool, wait time.Duration) {
+	return t.TryTold(clock, client, account, func() TryOutcome {
 		if check() {
 			return TryRight
 		}
@@ -73,7 +73,7 @@ const (
 
 // TryTold is Try for a check that may tell neither way (TryNeither): such
 // a try leaves the counts as they were. ok: it was right.
-func (t *Throttle) TryTold(wk *Wiki, client, account string, check func() TryOutcome) (ok bool, wait time.Duration) {
+func (t *Throttle) TryTold(clock interface{ Now() time.Time }, client, account string, check func() TryOutcome) (ok bool, wait time.Duration) {
 	t.mu.Lock()
 	if t.Trying == nil {
 		t.Trying = map[string]*clientLock{}
@@ -94,7 +94,7 @@ func (t *Throttle) TryTold(wk *Wiki, client, account string, check func() TryOut
 		}
 		t.mu.Unlock()
 	}()
-	if wait := t.Wait(wk, client, account); wait > 0 {
+	if wait := t.Wait(clock, client, account); wait > 0 {
 		return false, wait
 	}
 	switch check() {
@@ -102,7 +102,7 @@ func (t *Throttle) TryTold(wk *Wiki, client, account string, check func() TryOut
 		t.Succeeded(client, account)
 		return true, 0
 	case TryWrong:
-		t.Failed(wk, client, account)
+		t.Failed(clock, client, account)
 	}
 	return false, 0
 }
@@ -132,21 +132,21 @@ func PairKey(client, account string) string { return client + "\x00" + account }
 
 // Wait is how long client must wait before it may try account again (0:
 // now): for the account's count, or for the client's total.
-func (t *Throttle) Wait(wk *Wiki, client, account string) time.Duration {
+func (t *Throttle) Wait(clock interface{ Now() time.Time }, client, account string) time.Duration {
 	t.mu.Lock()
 	f, total := t.Fails[PairKey(client, account)], t.Totals[client]
 	t.mu.Unlock()
 	// The total as whole tries: one less for each full leak (19.98 is 20).
-	return max(t.delay(wk, f.Count, t.free, f.last), t.delay(wk, int(math.Ceil(total.n)), t.totalFree, total.last))
+	return max(t.delay(clock, f.Count, t.free, f.last), t.delay(clock, int(math.Ceil(total.n)), t.totalFree, total.last))
 }
 
 // delay: the wait after count failures, the last at last, past free.
-func (t *Throttle) delay(wk *Wiki, count, free int, last time.Time) time.Duration {
+func (t *Throttle) delay(clock interface{ Now() time.Time }, count, free int, last time.Time) time.Duration {
 	if count < free {
 		return 0
 	}
 	d := time.Duration(math.Min(float64(t.first)*math.Pow(2, float64(count-free)), float64(t.longest)))
-	return max(0, last.Add(d).Sub(wk.Now()))
+	return max(0, last.Add(d).Sub(clock.Now()))
 }
 
 // Total: client's total at, dropped by one for each leak since its last
@@ -159,8 +159,8 @@ func (t *Throttle) Total(client string, at time.Time) float64 {
 // Failed counts a wrong try of client's for account, in the account's count
 // and in the client's total, and now and then forgets the clients quiet for
 // a day. It takes mu; Try calls it, after check said no.
-func (t *Throttle) Failed(wk *Wiki, client, account string) {
-	n := wk.Now()
+func (t *Throttle) Failed(clock interface{ Now() time.Time }, client, account string) {
+	n := clock.Now()
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	// Now and then, not at every failure: a guesser with many addresses
@@ -187,8 +187,8 @@ func (t *Throttle) Failed(wk *Wiki, client, account string) {
 // its last one). An account's count is enough to ask: a client's total
 // holds no wrong try whose account's count is gone but those a right try
 // for that account cleared, its owner's slips, which an exit may forget.
-func (t *Throttle) Remembers(wk *Wiki) bool {
-	n := wk.Now()
+func (t *Throttle) Remembers(clock interface{ Now() time.Time }) bool {
+	n := clock.Now()
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	for _, f := range t.Fails {
