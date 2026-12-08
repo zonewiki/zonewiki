@@ -27,8 +27,6 @@ package wiki
 
 import (
 	"cmp"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -378,7 +376,7 @@ func (wk *Wiki) guidePulledPages() int {
 // none of these (a role changed between writes and owns, an entry that
 // takes in nobody new). facts: who loses and gains it, who is lowered and
 // raised, by name, which the question says by their number past
-// spaceNamedMost: what a yes to it is a yes to (spaceMembersChoice).
+// spaceNamedMost: what a yes to it is a yes to (membersAsked).
 func (wk *Wiki) membersAsk(sp Space, entries []SpaceEntry) (*said, string) {
 	was, after := wk.listPeople(sp.Name, sp.Entries), wk.listPeople(sp.Name, entries)
 	var lose, gain []string
@@ -479,31 +477,37 @@ func (wk *Wiki) SpaceMembersOp(user Asker, name string, entries []SpaceEntry, co
 		return Refuse(msgSpaceKeepsOwner)
 	}
 	return wk.editSpaceMembers(user.Name, name, func(was Space) ([]SpaceEntry, error) {
-		if ask, facts := wk.membersAsk(was, entries); ask != nil && confirmed != spaceMembersChoice(was.Entries, entries, facts) {
-			return nil, &AskError{said: *ask, facts: facts}
+		if asked := wk.membersAsked(was, entries); asked != nil && confirmed != asked.Digest() {
+			return nil, asked
 		}
 		return entries, nil
 	})
 }
 
 // SpaceMembersYes: what a yes to setting the space name's member list to
-// entries is (SpaceMembersOp), for the form that says yes: a digest of
-// the list its file has now, the new one and the people the question
-// names (spaceMembersChoice).
+// entries is (SpaceMembersOp), for the form that says yes: the Digest of
+// its question as the list its file has now asks it (membersAsked); ""
+// where it asks nothing.
 func (wk *Wiki) SpaceMembersYes(name string, entries []SpaceEntry) string {
-	was := readSpace(wk.StatePath(spaceFilesDir, name), name)
-	_, facts := wk.membersAsk(was, entries)
-	return spaceMembersChoice(was.Entries, entries, facts)
+	if asked := wk.membersAsked(readSpace(wk.StatePath(spaceFilesDir, name), name), entries); asked != nil {
+		return asked.Digest()
+	}
+	return ""
 }
 
-// spaceMembersChoice: what a yes to changing the member list was to now
-// is a yes to: both lists and the people the question named (facts), as a
-// digest, so a yes to one change is none to another, nor to the same list
-// from another one (a change by another owner in between, which the
-// question didn't say), nor to other people (a group it names changed).
-func spaceMembersChoice(was, now []SpaceEntry, facts string) string {
-	sum := sha256.Sum256([]byte(SpaceEntriesText(was) + "\n" + SpaceEntriesText(now) + "\n" + facts))
-	return hex.EncodeToString(sum[:16])
+// membersAsked: the question of changing the space was's member list to
+// now (membersAsk), nil where it asks nothing, with what its yes is to
+// besides its words: the space's name, both lists and the people the
+// question named, so a yes to one change is none to another, nor to the
+// same change of another space, nor to the same list from another one (a
+// change by another owner in between, which the question didn't say), nor
+// to other people (a group it names changed).
+func (wk *Wiki) membersAsked(was Space, now []SpaceEntry) *AskError {
+	ask, facts := wk.membersAsk(was, now)
+	if ask == nil {
+		return nil
+	}
+	return &AskError{said: *ask, facts: fmt.Sprintf("members of %q\nwas %q\nnow %q\n", was.Name, SpaceEntriesText(was.Entries), SpaceEntriesText(now)) + facts}
 }
 
 // SpaceTitleOp gives the space name the title (its name where empty), for
@@ -788,18 +792,19 @@ func (wk *Wiki) EndSpaceYes(user Asker, name, pages, to, folderText string) stri
 	return wk.endChoice(end, to)
 }
 
-// endChoice: what a yes to the end is a yes to: the choice
-// (EndSpaceChoice), its question, the pages it deletes or moves and the
-// people its question is of (who loses them, or who sees them where they
-// go), as a digest: a yes to it holds no longer once another page is
-// there or another person would read them.
+// endChoice: what a yes to the end is a yes to: its question, and as its
+// facts the space's name, the choice (EndSpaceChoice), the pages it
+// deletes or moves and the people its question is of (who loses them, or
+// who sees them where they go), as its Digest: a yes to it is none to
+// another space of the same title, and holds no longer once another page
+// is there or another person would read them.
 func (wk *Wiki) endChoice(end spaceEnd, to string) string {
 	who := end.place
 	if end.pages == SpacePagesMove {
 		who = end.to
 	}
-	return QuestionDigest(EndSpaceChoice(end.pages, to, end.folder) + "\n" + wk.endQuestion(end).String() +
-		"\n" + strings.Join(end.paths, "\n") + "\n" + strings.Join(wk.PlaceSeers(who), ","))
+	return (&AskError{said: wk.endQuestion(end), facts: fmt.Sprintf("end %q\nchoice %q\npaths %q\nseers %q",
+		end.name, EndSpaceChoice(end.pages, to, end.folder), end.paths, wk.PlaceSeers(who))}).Digest()
 }
 
 // planSpaceEnd: the end of the space name as user asked for it, checked:
@@ -1061,9 +1066,10 @@ func (wk *Wiki) RestoreSpaceYes(user Asker, name string) string {
 // it shows the space to again (its list's people, more than eight by
 // their number) and its lists coming back as they were (spaceTasks: one
 // that can't be read refuses, naming it), named to who is in it, counted
-// to an admin who isn't; and the yes to it: a digest of the question and
-// of the list, so a yes holds no longer once the list, its people or its
-// lists are other. One that was archived comes back archived, and its
+// to an admin who isn't; and the yes to it: the question's Digest with the
+// space's name and the list as its facts, so a yes is none to another
+// space of the same title and holds no longer once the list, its people
+// or its lists are other. One that was archived comes back archived, and its
 // question says so.
 func (wk *Wiki) restoreAsk(user Asker, sp Space) (said, string, error) {
 	ask := msgSpaceRestoreAsk.With(sp.Title, peopleSaid(wk.listPeople(sp.Name, sp.Entries).in))
@@ -1081,7 +1087,7 @@ func (wk *Wiki) restoreAsk(user Asker, sp Space) (said, string, error) {
 	case held.any():
 		ask = msgSpaceRestoreLists.With(ask, listsSaid(held, p.Sees(wk, user)))
 	}
-	return ask, QuestionDigest(ask.String() + "\n" + SpaceEntriesText(sp.Entries)), nil
+	return ask, (&AskError{said: ask, facts: fmt.Sprintf("restore %q\nentries %q", sp.Name, SpaceEntriesText(sp.Entries))}).Digest(), nil
 }
 
 // MakeSpaceOnHost makes the space nameText for zonewiki space add, by the
@@ -1887,9 +1893,10 @@ func (wk *Wiki) MakePrivateYes(user Asker, name string) string {
 
 // planMakePrivate: the making private of the space name as user asks for
 // it, checked by the settings in effect (MakePrivateOp says what refuses
-// it), with its question and yes: a digest of the question, the pages,
-// the member list and the lists and their tasks' ids, so a yes holds no
-// longer once another page, entry or task is there. One that finishes a
+// it), with its question and yes: the question's Digest with the space's
+// name, the pages, the member list and the lists and their tasks' ids as
+// its facts, so a yes is none to another space of the same title and
+// holds no longer once another page, entry or task is there. One that finishes a
 // Make private that stopped (makePrivateAgain) asks its own question,
 // saying what is there already, so the first one's yes doesn't answer it.
 func (wk *Wiki) planMakePrivate(user Asker, name string) (makePrivate, error) {
@@ -1924,8 +1931,8 @@ func (wk *Wiki) planMakePrivate(user Asker, name string) (makePrivate, error) {
 	} else if len(mk.tasks.lists) > 0 {
 		mk.ask = msgMakePrivateListsGo.With(mk.ask, hashNames(mk.tasks.lists), Counted(len(mk.tasks.ids), "task", "tasks"))
 	}
-	mk.yes = QuestionDigest(mk.ask.String() + "\n" + strings.Join(mk.paths, "\n") + "\n" + SpaceEntriesText(sp.Entries) +
-		fmt.Sprintf("\nlists %q\ntasks %q", mk.tasks.lists, mk.tasks.ids))
+	mk.yes = (&AskError{said: mk.ask, facts: fmt.Sprintf("make private %q\npaths %q\nentries %q\nlists %q\ntasks %q",
+		sp.Name, mk.paths, SpaceEntriesText(sp.Entries), mk.tasks.lists, mk.tasks.ids)}).Digest()
 	return mk, nil
 }
 

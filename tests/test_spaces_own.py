@@ -251,6 +251,25 @@ def test_taking_someone_out_is_asked_first(client, wiki):
     assert client.get("/page/spaces/garden/index", headers=HOST).status_code == 404
 
 
+def test_a_yes_to_a_member_change_is_to_its_own_space(client, wiki):
+    """Letting bob into two spaces of one title and one list asks the same
+    question; the shed's yes asks again for the barn, and lets him into the
+    shed."""
+    for name in ("shed", "barn"):
+        write_space(wiki, name, "title = Store\nmembers = alice:owns\n")
+    sign_in(client, "alice")
+    asked = {}
+    for name in ("shed", "barn"):
+        resp = client.post(f"/spaces/{name}/members", data={"members": "alice:owns, bob"}, headers=HOST)
+        assert resp.status_code == 200 and say.will_see_space("bob", "Store") in body(resp), name
+        asked[name] = confirmed_of(body(resp))
+    resp = client.post("/spaces/barn/members", data={"members": "alice:owns, bob", "confirmed": asked["shed"]}, headers=HOST)
+    assert resp.status_code == 200 and say.will_see_space("bob", "Store") in body(resp)
+    assert "bob" not in space_file(wiki, "barn")
+    resp = client.post("/spaces/shed/members", data={"members": "alice:owns, bob", "confirmed": asked["shed"]}, headers=HOST)
+    assert resp.status_code == 303 and "bob" in space_file(wiki, "shed")
+
+
 def test_who_is_named_leaves_but_the_last_owner(client, wiki):
     garden(client, wiki)
     resp = client.post("/spaces/garden/leave", headers=HOST)

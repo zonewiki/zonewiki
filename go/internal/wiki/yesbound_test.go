@@ -1,0 +1,103 @@
+package wiki
+
+import (
+	"errors"
+	"testing"
+)
+
+// yesBoundSpaces: the spaces shed and barn, both titled Store, alice
+// alone owning, no pages; with lists, the list #todo in each.
+func yesBoundSpaces(t *testing.T, lists bool) *Wiki {
+	t.Helper()
+	wk := spacesWiki(t)
+	for _, name := range []string{"shed", "barn"} {
+		writeSpace(t, wk, name, "title = Store\nmembers = alice:owns\n")
+		if !lists {
+			continue
+		}
+		if _, err := wk.CreateListOp(AsUser("alice"), "todo", false, false, name, ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return wk
+}
+
+// An end's yes is to its space: two spaces of one title, people and lists
+// and no pages ask the same question, and the shed's yes asks again for
+// the barn, then ends the shed.
+func TestAnEndsYesIsToItsOwnSpace(t *testing.T) {
+	t.Parallel()
+	for _, lists := range []bool{false, true} {
+		wk := yesBoundSpaces(t, lists)
+		alice := AsUser("alice")
+		wk.PagesMu.Lock()
+		yes := wk.EndSpaceYes(alice, "shed", "", "", "")
+		var ask *AskError
+		if _, err := wk.EndSpaceOp(alice, "barn", "", "", "", yes, false); !errors.As(err, &ask) || mustSpace(t, wk, "barn").Ended {
+			t.Errorf("lists %v: the shed's yes for the barn: %v", lists, err)
+		}
+		if _, err := wk.EndSpaceOp(alice, "shed", "", "", "", yes, false); err != nil || !mustSpace(t, wk, "shed").Ended {
+			t.Errorf("lists %v: the shed's own yes: %v", lists, err)
+		}
+		wk.PagesMu.Unlock()
+	}
+}
+
+// Restore's yes is to its space: of two ended spaces of one title, people
+// and lists, the shed's yes asks again for the barn and restores the shed.
+func TestARestoresYesIsToItsOwnSpace(t *testing.T) {
+	t.Parallel()
+	wk := yesBoundSpaces(t, true)
+	alice := AsUser("alice")
+	for _, name := range []string{"shed", "barn"} {
+		if _, err := endIt(t, wk, alice, name, "", "", ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+	yes := wk.RestoreSpaceYes(alice, "shed")
+	var ask *AskError
+	if err := wk.RestoreSpaceOp(alice, "barn", yes); !errors.As(err, &ask) || !mustSpace(t, wk, "barn").Ended {
+		t.Errorf("the shed's yes for the barn: %v", err)
+	}
+	if err := wk.RestoreSpaceOp(alice, "shed", yes); err != nil || mustSpace(t, wk, "shed").Ended {
+		t.Errorf("the shed's own yes: %v", err)
+	}
+}
+
+// Make private again's yes is to its space: two spaces of one title, no
+// pages, each with alice's private space of its name titled the same,
+// ask the same question, and the shed's yes asks again for the barn.
+func TestAMakePrivateAgainsYesIsToItsOwnSpace(t *testing.T) {
+	t.Parallel()
+	wk := yesBoundSpaces(t, false)
+	writeSpace(t, wk, "~alice/shed", "title = Store\n")
+	writeSpace(t, wk, "~alice/barn", "title = Store\n")
+	alice := AsUser("alice")
+	wk.PagesMu.Lock()
+	defer wk.PagesMu.Unlock()
+	yes := wk.MakePrivateYes(alice, "shed")
+	var ask *AskError
+	if err := wk.MakePrivateOp(alice, "barn", yes); !errors.As(err, &ask) || mustSpace(t, wk, "barn").Ended {
+		t.Errorf("the shed's yes for the barn: %v", err)
+	}
+	if err := wk.MakePrivateOp(alice, "shed", yes); err != nil || !mustSpace(t, wk, "shed").EndedPrivate {
+		t.Errorf("the shed's own yes: %v", err)
+	}
+}
+
+// A member change's yes is to its space: the same change of the same list
+// in two spaces of one title asks the same question, and the shed's yes
+// asks again for the barn.
+func TestAMemberChangesYesIsToItsOwnSpace(t *testing.T) {
+	t.Parallel()
+	wk := yesBoundSpaces(t, true)
+	alice, want := AsUser("alice"), entries(t, wk, "alice:owns, frank")
+	yes := wk.SpaceMembersYes("shed", want)
+	var ask *AskError
+	if err := wk.SpaceMembersOp(alice, "barn", want, yes); !errors.As(err, &ask) || membersOf(t, wk, "barn") != "alice:owns" {
+		t.Errorf("the shed's yes for the barn: %v (%s)", err, membersOf(t, wk, "barn"))
+	}
+	if err := wk.SpaceMembersOp(alice, "shed", want, yes); err != nil || membersOf(t, wk, "shed") != "alice:owns, frank:writes" {
+		t.Errorf("the shed's own yes: %v (%s)", err, membersOf(t, wk, "shed"))
+	}
+}
