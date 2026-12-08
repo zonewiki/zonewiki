@@ -1509,8 +1509,8 @@ func TestFileOwner(t *testing.T) {
 }
 
 // CatchUp is asked before the first file of a write is written, with the
-// files the write changes (not one it leaves as it is); its error refuses
-// the write, nothing written; a write that holds view already doesn't ask it.
+// files the write changes (not one it leaves as it is); a write that holds
+// view already doesn't ask it.
 func TestCatchUpComesBeforeTheWrite(t *testing.T) {
 	f := newStore(t, "alice")
 	f.Lock()
@@ -1520,13 +1520,11 @@ func TestCatchUpComesBeforeTheWrite(t *testing.T) {
 		t.Fatal(err)
 	}
 	var log []string
-	var refuse error
-	f.CatchUp = func(paths []string) error {
+	f.CatchUp = func(paths []string) {
 		for _, p := range paths {
 			r, _ := filepath.Rel(f.root, p)
 			log = append(log, "catch up "+filepath.ToSlash(r))
 		}
-		return refuse
 	}
 	f.StopEach(func(path string) error {
 		r, _ := filepath.Rel(f.root, path)
@@ -1542,11 +1540,6 @@ func TestCatchUpComesBeforeTheWrite(t *testing.T) {
 		}
 		return f.WriteOpenLocked(asker.User("alice"), changed, "Change")
 	}
-	refuse = errors.New("refused")
-	if err := write(false); !errors.Is(err, refuse) || len(log) != 1 || log[0] != "catch up spaces/~/alice/_tasks/tasks.json" {
-		t.Errorf("a refused catch-up: %v, %v", err, log)
-	}
-	refuse, log = nil, nil
 	if err := write(true); err != nil || slices.Contains(log, "catch up spaces/~/alice/_tasks/tasks.json") || len(log) != 1 {
 		t.Errorf("a held write: %v, %v", err, log)
 	}
@@ -1554,5 +1547,32 @@ func TestCatchUpComesBeforeTheWrite(t *testing.T) {
 	log = nil
 	if err := write(false); err != nil || !reflect.DeepEqual(log, []string{"catch up spaces/~/alice/_tasks/tasks.json", "write spaces/~/alice/_tasks/tasks.json"}) {
 		t.Errorf("a write: %v, %v", err, log)
+	}
+}
+
+// CatchUp is asked only of the files the write writes: not of one it plans
+// that is left as it is, though the parsed files are forgotten (holds can't
+// tell).
+func TestCatchUpOnlyOfTheFilesWritten(t *testing.T) {
+	f := newStore(t, "alice")
+	f.Lock()
+	err := f.WriteOpenLocked(asker.User("alice"), []*Task{task("s1", "", ""), task("a1", "alice", "")}, "Write")
+	f.Unlock()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var asked []string
+	f.CatchUp = func(paths []string) {
+		for _, p := range paths {
+			r, _ := filepath.Rel(f.root, p)
+			asked = append(asked, filepath.ToSlash(r))
+		}
+	}
+	forgetAll()
+	f.Lock()
+	err = f.WriteOpenLocked(asker.User("alice"), []*Task{task("s1", "", ""), {ID: "a1", Title: "Changed", Owner: "alice"}}, "Change")
+	f.Unlock()
+	if err != nil || !reflect.DeepEqual(asked, []string{"spaces/~/alice/_tasks/tasks.json"}) {
+		t.Errorf("caught up: %v, %v", err, asked)
 	}
 }

@@ -77,10 +77,10 @@ func catchUpLeftover(t *testing.T, wk *Wiki) (*Task, string) {
 		t.Fatal(err)
 	}
 	files := wk.GitUncommittedFiles()
-	if len(files) != 1 {
-		t.Fatalf("not one file left uncommitted: %v", files)
+	if len(files) != 1 || wk.DraftAuthor(filepath.Join(wk.Cfg.Data, files[0].Filepath)) != "alice" {
+		t.Fatalf("not one file left uncommitted, alice's draft: %v", files)
 	}
-	return second, filepath.Join(wk.Cfg.Data, files[0].Rel)
+	return second, filepath.Join(wk.Cfg.Data, files[0].Filepath)
 }
 
 // catchUpCommit: the commit rev's author, subject and Task trailers, one a line.
@@ -111,24 +111,116 @@ func TestTaskWriteCommitsAnEarlierUncommittedChangeFirst(t *testing.T) {
 	}
 }
 
-// A catch-up git refuses refuses the write that needed it: nothing of it is
-// written, the leftover stays as it was, and the error says so (not a
-// change written anyway).
-func TestAFailedCatchUpRefusesTheWrite(t *testing.T) {
+// A catch-up git refuses is logged and the write goes on as without it:
+// a hook that rejects the leftover's content doesn't keep its writer from
+// fixing it, the fix's commit taking the leftover in, as it always did.
+func TestACatchUpRefusedLetsTheWriterFixTheLeftover(t *testing.T) {
+	t.Parallel()
+	wk := importOpWiki(t)
+	newTestTask(t, wk, "alice", "first", false)
+	gitHook(t, wk, "pre-commit", `git diff --cached | grep -q SECRET && exit 1`)
+	data := JSONObj{}
+	data.Set("title", "SECRET")
+	data.Set("list", "team")
+	task, err := wk.CreateTask(AsUser("alice"), data, TaskCreated.Say())
+	if err == nil || !WrittenAnyway(err) || task == nil {
+		t.Fatalf("the rejected write: %v", err)
+	}
+	head := headSHA(t, wk)
+	fix := JSONObj{}
+	fix.Set("title", "clean")
+	if _, err := wk.UpdateTask(AsUser("alice"), task.ID, fix, ""); err != nil {
+		t.Fatalf("the fix: %v", err)
+	}
+	if got := strings.TrimSpace(wk.RunGit("rev-list", "--count", head+"..HEAD").Stdout); got != "1" {
+		t.Errorf("commits of the fix: %s, want one", got)
+	}
+	if left := wk.GitUncommittedFiles(); len(left) != 0 {
+		t.Errorf("still uncommitted: %v", left)
+	}
+}
+
+// With git refusing every commit the catch-up fails too, and the write
+// answers as it would without one: written, not committed; the leftover's
+// draft still its first writer's.
+func TestACatchUpGitRefusesLeavesTheWriteAsItWas(t *testing.T) {
 	t.Parallel()
 	wk := importOpWiki(t)
 	_, file := catchUpLeftover(t, wk)
-	before, head := fileText(t, file), headSHA(t, wk)
-	gitHook(t, wk, "pre-commit", `[ "$GIT_AUTHOR_NAME" = alice ] && exit 1`)
+	refuseCommits(t, wk)
+	head := headSHA(t, wk)
 	data := JSONObj{}
 	data.Set("title", "third")
 	data.Set("list", "team")
-	_, err := wk.CreateTask(AsUser("bob"), data, TaskCreated.Say())
-	if err == nil || WrittenAnyway(err) || !strings.Contains(err.Error(), "nothing was changed") {
+	third, err := wk.CreateTask(AsUser("bob"), data, TaskCreated.Say())
+	if err == nil || !WrittenAnyway(err) || third == nil || openByID(wk, "bob")[third.ID] == nil {
 		t.Fatalf("the write: %v", err)
 	}
-	if fileText(t, file) != before || headSHA(t, wk) != head {
-		t.Errorf("written or committed after all")
+	if headSHA(t, wk) != head || wk.DraftAuthor(file) != "alice" {
+		t.Errorf("committed, or the draft is %q's", wk.DraftAuthor(file))
+	}
+}
+
+// A draft whose file was committed by hand since: no catch-up commit, the
+// draft forgotten, the write goes on.
+func TestACatchUpOfAStaleDraftCommitsNothing(t *testing.T) {
+	t.Parallel()
+	wk := importOpWiki(t)
+	_, file := catchUpLeftover(t, wk)
+	if r := wk.RunGit("commit", "-qam", "by hand"); r.Code != 0 {
+		t.Fatal(r.Stderr)
+	}
+	head := headSHA(t, wk)
+	newTestTask(t, wk, "bob", "third", false)
+	if got := catchUpCommit(wk, "HEAD~1"); strings.TrimSpace(wk.RunGit("rev-parse", "HEAD~1").Stdout) != head {
+		t.Errorf("a commit before the write's own: %q", got)
+	}
+	if wk.DraftAuthor(file) != "" {
+		t.Errorf("the draft is still %q's", wk.DraftAuthor(file))
+	}
+}
+
+// A leftover that completes or deletes a task: the catch-up names that task,
+// and its undo brings back only that one. The next write is one that writes
+// each file the leftover is in (a completion's: the open and the closed one).
+func TestACatchUpOfACompletionOrADeleteNamesItsTask(t *testing.T) {
+	t.Parallel()
+	complete := func(wk *Wiki, user, id string) error {
+		data := JSONObj{}
+		data.Set("completed", true)
+		_, err := wk.UpdateTask(AsUser(user), id, data, "")
+		return err
+	}
+	for _, kind := range []string{"delete", "complete"} {
+		wk := importOpWiki(t)
+		first := newTestTask(t, wk, "alice", "first", false)
+		second := newTestTask(t, wk, "alice", "second", false)
+		refuseCommits(t, wk)
+		var err error
+		if kind == "delete" {
+			err = wk.DeleteTask(AsUser("alice"), second.ID, TaskDeleted.Say())
+		} else {
+			err = complete(wk, "alice", second.ID)
+		}
+		if !WrittenAnyway(err) {
+			t.Fatalf("%s: %v", kind, err)
+		}
+		if err := os.Remove(filepath.Join(wk.Cfg.Data, ".git", "hooks", "pre-commit")); err != nil {
+			t.Fatal(err)
+		}
+		if err := complete(wk, "bob", first.ID); err != nil {
+			t.Fatalf("%s: bob's write: %v", kind, err)
+		}
+		if got, want := catchUpCommit(wk, "HEAD~1"), "alice\n"+TasksUncommittedSaved.Say()+"\n"+second.ID; got != want {
+			t.Errorf("%s: the catch-up %q, want %q", kind, got, want)
+		}
+		sha := strings.TrimSpace(wk.RunGit("rev-parse", "HEAD~1").Stdout)
+		if _, err := wk.UndoChangesOp(AsUser("alice"), []string{sha}, "", nil); err != nil {
+			t.Fatalf("%s: undo: %v", kind, err)
+		}
+		if open := openByID(wk, "alice"); open[second.ID] == nil || open[first.ID] != nil {
+			t.Errorf("%s: after the undo, second open %v, first open %v", kind, open[second.ID] != nil, open[first.ID] != nil)
+		}
 	}
 }
 

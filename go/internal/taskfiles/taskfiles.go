@@ -104,9 +104,9 @@ type Store struct {
 	Commit func(user, message string, tasks []string, paths ...string) (sha string, err error)
 	// CatchUp commits on its own what of the files paths an earlier write
 	// left uncommitted (its commit failed), before a write that changes
-	// them writes them; an error refuses that write, nothing written. nil:
-	// none.
-	CatchUp func(paths []string) error
+	// them writes them, as well as it can: the write goes on either way.
+	// nil: none.
+	CatchUp func(paths []string)
 	// Carry: what goes along with the tasks the write in progress filed
 	// under another owner, or first filed at all (Moved), before its commit:
 	// a task's files, kept in its owner's folder too. The paths it changed,
@@ -1554,38 +1554,22 @@ func emptiesLast(files []planned) []planned {
 func (s *Store) writeLocked(user asker.Asker, active, closed []*Task, withClosed bool) ([]string, error) {
 	files, err := s.plan(user, active, closed, withClosed)
 	var owners []Owner
+	var writes []string
 	if err == nil {
-		files, owners, err = s.mayWritePlanned(user, files)
-	}
-	if err == nil {
-		err = s.catchUp(files)
+		files, owners, writes, err = s.mayWritePlanned(user, files)
 	}
 	if err != nil {
 		return nil, err
 	}
+	// The leftovers of the files it writes caught up first (CatchUp). Not
+	// when the write in progress holds view already (an operation that
+	// wrote a registry or re-pointed links first): readers would wait for
+	// git, and a file it rewrote already would be committed in another's
+	// name; such a write commits what a file held before with its own change.
+	if s.CatchUp != nil && !s.held {
+		s.CatchUp(writes)
+	}
 	return s.writePlanned(files, slices.Concat(active, closed), false, len(owners) > 1)
-}
-
-// catchUp: CatchUp of the files (planned, those mayWritePlanned left) that
-// the write changes, before any of them is written. Not when the write
-// in progress holds view already (an operation that wrote a registry or
-// re-pointed links first): readers would wait for git, and a file it
-// rewrote already would be committed in another's name; such a write
-// commits what a file held before with its own change.
-func (s *Store) catchUp(files []planned) error {
-	if s.CatchUp == nil || s.held {
-		return nil
-	}
-	var paths []string
-	for _, f := range files {
-		if !holds(f.path, f.tasks) {
-			paths = append(paths, f.path)
-		}
-	}
-	if len(paths) == 0 {
-		return nil
-	}
-	return s.CatchUp(paths)
 }
 
 // writePlanned writes files as planned, those whose tasks change (reformat:
@@ -1660,18 +1644,23 @@ func (s *Store) writePlanned(files []planned, tasks []*Task, reformat, durable b
 // files of such a space that the write would only refile or reformat
 // (refiledOnly: a closed task of a month that ended, a file edited by
 // hand) are left as they are, out of the files returned to be written;
-// the owners whose files are, those asked.
-func (s *Store) mayWritePlanned(user asker.Asker, files []planned) ([]planned, []Owner, error) {
+// the owners whose files are, those asked; writes: the paths of their
+// files the write changes, which it is to write.
+func (s *Store) mayWritePlanned(user asker.Asker, files []planned) ([]planned, []Owner, []string, error) {
 	var owners []Owner
+	var written []planned
 	for _, f := range files {
-		if slices.Contains(owners, f.owner) || holds(f.path, f.tasks) {
+		if holds(f.path, f.tasks) {
 			continue
 		}
 		raw, rerr := os.ReadFile(f.path)
 		if _, write, err := due(f, raw, rerr, f.tasks, false); err != nil {
-			return nil, nil, err
+			return nil, nil, nil, err
 		} else if write {
-			owners = append(owners, f.owner)
+			written = append(written, f)
+			if !slices.Contains(owners, f.owner) {
+				owners = append(owners, f.owner)
+			}
 		}
 	}
 	asked := owners[:0]
@@ -1682,7 +1671,13 @@ func (s *Store) mayWritePlanned(user asker.Asker, files []planned) ([]planned, [
 			asked = append(asked, o)
 		}
 	}
-	return files, asked, s.mayWrite(user, asked...)
+	var writes []string
+	for _, f := range written {
+		if slices.Contains(asked, f.owner) {
+			writes = append(writes, f.path)
+		}
+	}
+	return files, asked, writes, s.mayWrite(user, asked...)
 }
 
 // refiledOnly: owner's files (planned) are to hold the tasks they hold

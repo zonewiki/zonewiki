@@ -59,11 +59,14 @@ func (wk *Wiki) commitTasks(user, message string, tasks []string, paths ...strin
 // that a task write left uncommitted, its commit failed (its draft,
 // DraftAuthor: known only for a failure since Zonewiki's start), is
 // committed on its own in its writer's name, naming the tasks it holds
-// otherwise than HEAD does, as a task write's commit would have. A file
-// whose text in HEAD or on disk can't be read refuses the write, as a
-// commit that fails does: what it holds isn't known, nothing is written.
-func (wk *Wiki) catchUpTasks(paths []string) error {
-	const failed = "nothing was changed: the task file holds a change not in git yet, which couldn't be committed first"
+// otherwise than HEAD does, as a task write's commit would have. Best
+// effort: where a file's tasks can't be read (logged here) or the commit
+// fails (logged by commitFailed, the draft kept as it was), the write goes
+// on as it did before there was a catch-up, its own commit taking the
+// leftover in; not a way around anything, since that is all a write did
+// before, and refusing would leave a file whose leftover a hook rejects
+// written by nobody again, not even to fix it.
+func (wk *Wiki) catchUpTasks(paths []string) {
 	byAuthor := map[string][]string{}
 	for _, path := range paths {
 		if wk.DraftAuthor(path) != "" {
@@ -71,6 +74,29 @@ func (wk *Wiki) catchUpTasks(paths []string) error {
 			byAuthor[author] = append(byAuthor[author], path)
 		}
 	}
+	for _, author := range SortedKeys(byAuthor) {
+		var ids []string
+		for _, path := range byAuthor[author] {
+			changed, err := wk.taskFileChangedIDs(path)
+			if err != nil {
+				Logf("the change of %s not in git yet isn't committed on its own: %v", path, err)
+				return
+			}
+			ids = append(ids, changed...)
+		}
+		slices.Sort(ids)
+		msg := withTrailers(TasksUncommittedSaved.Say(), taskTrailers(slices.Compact(ids)))
+		if _, err := wk.gitCommitSha(author, msg, byAuthor[author]...); err != nil {
+			return
+		}
+	}
+}
+
+// taskFileChangedIDs: the ids of the tasks the task file path holds
+// otherwise than HEAD has it, by the tasks' text (a task added, changed,
+// moved or gone; all of a file new since HEAD). An error where HEAD's
+// text or the file's can't be read or parsed: what changed isn't known.
+func (wk *Wiki) taskFileChangedIDs(path string) ([]string, error) {
 	parse := func(text string, ok bool) (map[string]*Task, bool) {
 		tasks := map[string]*Task{}
 		if !ok || strings.TrimSpace(text) == "" {
@@ -82,39 +108,30 @@ func (wk *Wiki) catchUpTasks(paths []string) error {
 		}
 		return tasks, ok
 	}
-	for _, author := range SortedKeys(byAuthor) {
-		var ids []string
-		for _, path := range byAuthor[author] {
-			rel, _ := wk.WikiRel(path)
-			text, ok := wk.GitShow("HEAD", path)
-			if !ok { // new since HEAD, or git failed: ls-tree tells which
-				r := wk.RunGit("ls-tree", "--name-only", "HEAD", "--", rel)
-				ok = r.Code == 0 && strings.TrimSpace(r.Stdout) == ""
-			}
-			before, okBefore := parse(text, ok)
-			raw, err := os.ReadFile(path)
-			after, okAfter := parse(string(raw), err == nil || errors.Is(err, fs.ErrNotExist))
-			if !okBefore || !okAfter {
-				return writeFailed(failed, fmt.Errorf("%s: its tasks in HEAD or on disk couldn't be read", rel))
-			}
-			for id, t := range after {
-				if b := before[id]; b == nil || !b.Same(t) {
-					ids = append(ids, id)
-				}
-			}
-			for id := range before {
-				if after[id] == nil {
-					ids = append(ids, id)
-				}
-			}
-		}
-		slices.Sort(ids)
-		msg := withTrailers(TasksUncommittedSaved.Say(), taskTrailers(slices.Compact(ids)))
-		if _, err := wk.gitCommitSha(author, msg, byAuthor[author]...); err != nil {
-			return writeFailed(failed, err)
+	rel, _ := wk.WikiRel(path)
+	text, ok := wk.GitShow("HEAD", path)
+	if !ok { // new since HEAD, or git failed: ls-tree tells which
+		r := wk.RunGit("ls-tree", "--name-only", "HEAD", "--", rel)
+		ok = r.Code == 0 && strings.TrimSpace(r.Stdout) == ""
+	}
+	before, okBefore := parse(text, ok)
+	raw, err := os.ReadFile(path)
+	after, okAfter := parse(string(raw), err == nil || errors.Is(err, fs.ErrNotExist))
+	if !okBefore || !okAfter {
+		return nil, fmt.Errorf("%s: its tasks in HEAD or on disk couldn't be read", rel)
+	}
+	var ids []string
+	for id, t := range after {
+		if b := before[id]; b == nil || !b.Same(t) {
+			ids = append(ids, id)
 		}
 	}
-	return nil
+	for id := range before {
+		if after[id] == nil {
+			ids = append(ids, id)
+		}
+	}
+	return ids, nil
 }
 
 // ClosedYearsIn: the years with closed tasks in scope (a list, or ""
