@@ -623,22 +623,30 @@ func (wk *Wiki) followersTold(t *Task) []string {
 	var out []string
 	s := wk.Settings()
 	for _, name := range t.Followers {
-		if s.Users[name] != nil && wk.writesIn(s, wk.OwnerPlace(t.Owner), name) && wk.CanSeeTask(AsUser(name), t) {
+		if wk.followerTold(s, t, name) {
 			out = append(out, name)
 		}
 	}
 	return out
 }
 
+// followerTold: the follower of that name is told of the task under the
+// settings s (followersTold's rule for one name): a user who writes in its
+// space and sees it.
+func (wk *Wiki) followerTold(s *Settings, t *Task, name string) bool {
+	return s.Users[name] != nil && wk.writesIn(s, wk.OwnerPlace(t.Owner), name) && wk.CanSeeTask(AsUser(name), t)
+}
+
 // FollowedBy: the user of that name follows the task and is told of it
 // (followersTold): what says to them that they follow it.
 func (wk *Wiki) FollowedBy(t *Task, name string) bool {
-	return slices.Contains(wk.followersTold(t), name)
+	return slices.Contains(t.Followers, name) && wk.followerTold(wk.Settings(), t, name)
 }
 
-// toldOf: the task as its news and mail read who has it and who follows
-// it (NewsFor, tellComment): an assignee for whom it counts as no one's
-// is no one, and only the followers who are told (followersTold).
+// toldOf: the task as its mail reads who has it and who follows it
+// (tellComment): an assignee for whom it counts as no one's is no one, and
+// only the followers who are told (followersTold). The news asks the same
+// of its reader alone (toldRoles).
 func (wk *Wiki) toldOf(t *Task) *Task {
 	if t.Private() || wk.Settings().Users == nil {
 		return t
@@ -649,6 +657,17 @@ func (wk *Wiki) toldOf(t *Task) *Task {
 		told.Assignee = ""
 	}
 	return &told
+}
+
+// toldRoles: whether the user of that name is told of the shared task t
+// as who has it and as who made it or follows it: toldOf's answer for one
+// name, asked only where the name is on the task, under one load of the
+// settings (NewsAll reads every open task).
+func (wk *Wiki) toldRoles(t *Task, name string) (has, made bool) {
+	s := wk.Settings()
+	has = t.Assignee == name && (s.Users == nil || !wk.assigneeGoneIn(s, t))
+	made = t.CreatedBy == name || (slices.Contains(t.Followers, name) && (s.Users == nil || wk.followerTold(s, t, name)))
+	return has, made
 }
 
 // AssignedOpen: how many open shared tasks each name is assigned, read

@@ -322,12 +322,11 @@ const (
 // browser has the same rule
 // (TasksCore.newsFor; go/testdata/news_cases.json runs through both).
 func (wk *Wiki) NewsFor(t *Task, user Asker) News {
-	if user.Name == "" || t.Private() {
+	all := wk.NewsAll(t, user)
+	if len(all) == 0 {
 		return News{}
 	}
-	// With who looked at it (taskseen.go): a look is the user's, not the
-	// task's; and so is following its list (listfollow.go).
-	return NewsIn(wk.toldOf(t), wk.historyWithSeen(t), user, wk.ListSince(t, user.Name))
+	return headline(all)
 }
 
 // NewsIn: NewsFor over a history that has the looks in it, as the API
@@ -370,7 +369,11 @@ func (wk *Wiki) NewsAll(t *Task, user Asker) []News {
 	if user.Name == "" || t.Private() {
 		return nil
 	}
-	return NewsAllIn(wk.toldOf(t), wk.historyWithSeen(t), user, wk.ListSince(t, user.Name))
+	// Who they are to it as toldOf says, asked of them alone (toldRoles);
+	// with who looked at it (taskseen.go): a look is the user's, not the
+	// task's; and so is following its list (listfollow.go).
+	has, made := wk.toldRoles(t, user.Name)
+	return newsAllAs(t, wk.historyWithSeen(t), user, wk.ListSince(t, user.Name), has, made)
 }
 
 // NewsText: what all says, in words: "bob commented twice, anna closed it"
@@ -416,7 +419,15 @@ func NewsText(all []News, you, sep string) string {
 // unfollowed the task): they are told what who follows the task is told,
 // and that someone else added it, of what came from then on.
 func NewsAllIn(t *Task, history []HistoryEntry, user Asker, since string) []News {
+	return newsAllAs(t, history, user, since, t.Assignee == user.Name, t.CreatedBy == user.Name || slices.Contains(t.Followers, user.Name))
+}
+
+// newsAllAs: NewsAllIn for a user who has the task (has) and made or
+// follows it (made) as they are told of it (toldRoles), whatever names
+// the task holds.
+func newsAllAs(t *Task, history []HistoryEntry, user Asker, since string, has, made bool) []News {
 	r := newsReaderOf(t, history, user, since)
+	r.has, r.made = has, made
 	all := withoutGivenParts(r.ofHistory(history))
 	if r.has || r.made || r.since != "" {
 		all = append(all, r.ofComments()...)
@@ -447,11 +458,11 @@ type newsReader struct {
 	said         string // its minute
 }
 
-// newsReaderOf: who user is to the task t, with its history (the looks in
-// it) and since, and what they last did on it.
+// newsReaderOf: user as a reader of the task t, with its history (the
+// looks in it) and since, and what they last did on it; who they are to
+// it (has, made) newsAllAs sets.
 func newsReaderOf(t *Task, history []HistoryEntry, user Asker, since string) newsReader {
 	r := newsReader{t: t, user: user.Name, since: since, mine: -1, lastAssigned: -1, myComment: -1}
-	r.has, r.made = t.Assignee == user.Name, t.CreatedBy == user.Name || slices.Contains(t.Followers, user.Name)
 	for i, e := range history {
 		if e.By == user.Name {
 			r.mine, r.myAct, r.sawIt, r.sawComment = i, minuteOf(e.At), e.Event == "seen", ""

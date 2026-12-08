@@ -406,8 +406,10 @@ func TagParamMatches(t *Task, raw string) bool {
 // that the list moved to since, or one they only read now). The name
 // stays on the task: back among who writes there, it is theirs as before;
 // until then it counts as no one's.
-func (wk *Wiki) AssigneeGone(t *Task) bool {
-	s := wk.Settings()
+func (wk *Wiki) AssigneeGone(t *Task) bool { return wk.assigneeGoneIn(wk.Settings(), t) }
+
+// assigneeGoneIn: AssigneeGone under the settings s.
+func (wk *Wiki) assigneeGoneIn(s *Settings, t *Task) bool {
 	return t.Assignee != "" && (!s.Assignable(t.Assignee) || !wk.writesIn(s, wk.OwnerPlace(t.Owner), t.Assignee))
 }
 
