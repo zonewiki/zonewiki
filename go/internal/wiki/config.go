@@ -139,7 +139,7 @@ func (wk *Wiki) LoadConfig(getenv func(string) string) (*Config, *Settings, erro
 	if err != nil {
 		return nil, nil, err
 	}
-	return c, s.WithSpaces(loadSpaceBook(filepath.Join(StateDirIn(c.Data), spaceFilesDir), nil)), nil
+	return c, s.WithSpaceBook(loadSpaceBook(filepath.Join(StateDirIn(c.Data), spaceFilesDir), nil)), nil
 }
 
 // LoadWiki: the settings fixed for the process (Config), the wiki first.

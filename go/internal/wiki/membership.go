@@ -984,7 +984,7 @@ func (o peopleOf) Writers() []string { return o.writers }
 func (o peopleOf) Owners() []string { return o.owners }
 
 // peopleMemo: where the settings keep their settingsPeople, made with them
-// (LoadSettings) and anew for a copy that changes them (WithSpaces,
+// (LoadSettings) and anew for a copy that changes them (WithSpaceBook,
 // WithUsers); settings made without one work it out on every call.
 type peopleMemo struct {
 	mu    sync.Mutex

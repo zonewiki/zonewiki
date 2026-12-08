@@ -230,18 +230,18 @@ const defaultUploadMax = 100 << 20
 // were read: shared, read, never changed.
 func (s *Settings) Spaces() *spaceBook { return s.spaces }
 
-// WithSpaces: a copy of the settings that carries the spaces' files book,
+// WithSpaceBook: a copy of the settings that carries the spaces' files book,
 // with a memo of its own (peopleMemo), so nothing worked out for s is
 // taken for it; s itself is left as it is. Everything else is s's own,
 // shared with the copy (its users map among it).
-func (s *Settings) WithSpaces(book *spaceBook) *Settings {
+func (s *Settings) WithSpaceBook(book *spaceBook) *Settings {
 	c := *s
 	c.spaces, c.memo = book, &peopleMemo{}
 	return &c
 }
 
 // WithUsers: a copy of the settings with the users users and a memo of its
-// own, as WithSpaces makes one; s itself is left as it is.
+// own, as WithSpaceBook makes one; s itself is left as it is.
 func (s *Settings) WithUsers(users map[string]*User) *Settings {
 	c := *s
 	c.Users, c.memo = users, &peopleMemo{}
@@ -250,7 +250,7 @@ func (s *Settings) WithUsers(users map[string]*User) *Settings {
 
 // SameFile: s was read from the settings file old was read from
 // (LoadSettings), as a change of the spaces' files alone keeps it
-// (WithSpaces).
+// (WithSpaceBook).
 func (s *Settings) SameFile(old *Settings) bool { return s.from == old.from }
 
 // Settings: the settings in effect. A new set takes effect only between
@@ -816,10 +816,11 @@ var ReloadEvery = time.Second
 
 // StartSettings: the settings Zonewiki starts with, the spaces' files read
 // with them (those changed since s read them: loadSpaceBook), and the
-// file's state for reloads.
+// file's state for reloads. What is put in effect is a copy of s
+// (WithSpaceBook), not s itself: ask wk.Settings() for it after.
 func (wk *Wiki) StartSettings(s *Settings) {
 	if wk.Cfg != nil {
-		s = s.WithSpaces(loadSpaceBook(wk.StatePath(spaceFilesDir), s.Spaces()))
+		s = s.WithSpaceBook(loadSpaceBook(wk.StatePath(spaceFilesDir), s.Spaces()))
 	}
 	wk.Current.Store(s)
 	wk.settingsErr.Store(nil)
@@ -868,7 +869,7 @@ func (wk *Wiki) reloadSettings() error {
 	}
 	s, err = wk.usersCame(wk.LatestSettings(), s, f)
 	if s != nil {
-		s = s.WithSpaces(loadSpaceBook(wk.StatePath(spaceFilesDir), wk.LatestSettings().Spaces()))
+		s = s.WithSpaceBook(loadSpaceBook(wk.StatePath(spaceFilesDir), wk.LatestSettings().Spaces()))
 	}
 	switch {
 	case errors.Is(err, errSettingsMoved):

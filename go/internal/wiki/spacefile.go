@@ -1029,7 +1029,7 @@ func (wk *Wiki) takeSpaces() {
 	if book == base.Spaces() {
 		return
 	}
-	wk.betweenRequests(base.WithSpaces(book))
+	wk.betweenRequests(base.WithSpaceBook(book))
 }
 
 // spacesChange: the spaces whose files changed between two books, for the
