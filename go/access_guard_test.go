@@ -672,7 +672,8 @@ func TestSettingsAreNotChangedOnceMade(t *testing.T) {
 		case *ast.SelectorExpr:
 			return s.of(x, "Settings", "WithSpaceBook", "WithUsers")
 		case *ast.CompositeLit:
-			return types.Identical(s.info.TypeOf(x), settings)
+			// &Settings{…} left out inside a list or map ([]*Settings{{…}}) has the pointer's type
+			return types.Identical(s.info.TypeOf(x), settings) || types.Identical(s.info.TypeOf(x), types.NewPointer(settings))
 		case *ast.InterfaceType:
 			return slices.ContainsFunc(x.Methods.List, func(f *ast.Field) bool {
 				return slices.ContainsFunc(f.Names, func(id *ast.Ident) bool { return id.Name == "WithSpaceBook" || id.Name == "WithUsers" })
