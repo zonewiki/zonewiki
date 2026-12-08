@@ -218,8 +218,6 @@ var wikiUpward = []string{
 	"base -> access: AuthCode",
 	"base -> access: Grant",
 	"base -> news: Watched",
-	"base -> news: Wiki.mentionsBefore",
-	"base -> news: Wiki.tellMentions",
 	"base -> news: digestSent",
 	"base -> pages: DeletedPage",
 	"base -> pages: GuideReading",
@@ -236,10 +234,10 @@ var wikiUpward = []string{
 	"base -> spaces: newHourlyCap",
 	"base -> spaces: signupsPerClient",
 	"base -> spaces: signupsPerHour",
+	"base -> start: Wiki.committed",     // NewWiki sets the hook Committed (3.2-G); gone when wiki.go goes up (H)
 	"base -> start: Wiki.settingsTaken", // NewWiki sets the hook SettingsTaken (3.2-F); gone when wiki.go goes up (H)
 	"base -> tasks: Look",
 	"base -> tasks: Wiki.newTaskStore",
-	"base -> tasks: Wiki.noteTaskCommit",
 	"base -> tasks: listFollowIndex",
 	"base -> tasks: taskFilesPast",
 	"news -> spaces: SpaceAsk",

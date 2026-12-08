@@ -81,11 +81,12 @@ func mentionable(changed []string) map[string]string {
 	return out
 }
 
-// mentionsBefore: who the pages a commit is about to change named before
-// it (their text in HEAD), for what the commit adds: all of them together,
-// so a page that only moved names nobody anew. nil when the commit can
-// tell nobody (no users, nobody's write, too many pages).
-func (wk *Wiki) mentionsBefore(by string, changed []string) (pages map[string]string, before []string, tells bool) {
+// mentionsBefore: who the pages a commit changed named before it (their
+// text in its parent, the commit HEAD was before it; nobody when it had
+// none), for what the commit adds: all of them together, so a page that
+// only moved names nobody anew. nil when the commit can tell nobody (no
+// users, nobody's write, too many pages).
+func (wk *Wiki) mentionsBefore(by string, changed []string, parent string) (pages map[string]string, before []string, tells bool) {
 	s := wk.Settings()
 	if s.Users == nil || by == "" || by == Visitor {
 		return nil, nil, false
@@ -106,7 +107,10 @@ func (wk *Wiki) mentionsBefore(by string, changed []string) (pages map[string]st
 		return nil, nil, false
 	}
 	for rel := range pages {
-		if r := wk.RunGit("--literal-pathspecs", "show", "HEAD:"+rel); r.Code == 0 {
+		if parent == "" {
+			break // the first commit: nothing before
+		}
+		if r := wk.RunGit("--literal-pathspecs", "show", parent+":"+rel); r.Code == 0 {
 			for _, name := range namesIn(r.Stdout, s.CanBeTold) {
 				if !slices.Contains(before, name) {
 					before = append(before, name)

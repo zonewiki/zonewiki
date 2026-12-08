@@ -321,7 +321,7 @@ func (wk *Wiki) gitCommitQuiet(user, message string, paths ...string) error {
 }
 
 // commitPaths: GitCommit, and the commit it made (gitCommitSha); tells:
-// who the commit's pages name anew is told (tellMentions). A commit that
+// who the commit's pages name anew is told (Committed). A commit that
 // fails leaves what it was to commit user's drafts (keepDrafts).
 func (wk *Wiki) commitPaths(user, message string, tells bool, paths ...string) (sha string, err error) {
 	if !wk.Cfg.GitEnabled {
@@ -434,19 +434,36 @@ func (wk *Wiki) stageCandidates(message string, candidates []string) ([]string, 
 	return changed, nil
 }
 
+// Commit: a commit git made, as the hook Committed hears of it: by User
+// (as asked: Visitor for a public wiki's visitor), its Sha as git named
+// it ("" when its answer didn't say), its Changed paths, and Tells: who its
+// pages name anew is told; with Tells, Parent: HEAD before it, "" when
+// there was none (the first commit).
+type Commit struct {
+	User, Sha, Parent string
+	Changed           []string
+	Tells             bool
+}
+
 // commitChanged commits the staged paths changed, by user, and after the
 // commit forgets the drafts of rels, counts the commit (usageCommit,
-// packSoon), notes it for the task files and, with tells, tells who its
-// pages name anew; the commit, as git commit says it made it (an
+// packSoon) and hands it to the hook Committed (with tells, and HEAD
+// before it as its parent); the commit, as git commit says it made it (an
 // abbreviation of its sha). An error, logged, when git commit fails: then
-// nothing after it is done. Called with CommitMu held.
+// nothing after it is done. A tells whose HEAD git can't say tells nobody.
+// Called with CommitMu held: HEAD before the commit is its parent.
 func (wk *Wiki) commitChanged(user, message string, tells bool, rels, changed []string) (string, error) {
-	// Who the pages named before, for who is named anew (mentions.go).
-	var named map[string]string
-	var before []string
+	parent := ""
 	if tells {
-		named, before, tells = wk.mentionsBefore(user, changed)
+		// Exit 1 and no answer: no HEAD yet, nothing before.
+		r := wk.RunGit("rev-parse", "--verify", "-q", "HEAD")
+		parent = strings.TrimSpace(r.Stdout)
+		if r.Code != 0 && (r.Code != 1 || parent != "") {
+			oplog.Logf("commit %q tells nobody: git rev-parse HEAD failed: %s", message, strings.TrimSpace(r.Stderr))
+			tells, parent = false, ""
+		}
 	}
+	asked := user
 	args := []string{"--literal-pathspecs", "commit", "-m", message}
 	if user == Visitor {
 		user = people.VisitorAuthor // a public wiki's visitor has no name
@@ -461,16 +478,12 @@ func (wk *Wiki) commitChanged(user, message string, tells bool, rels, changed []
 	wk.ForgetDrafts(rels...) // committed: no one's draft now
 	wk.usageCommit(message, changed)
 	wk.packSoon()
-	// The commit it made ("[main 3b1b793] Update task"), for the mark of
-	// the task files (tasksetup.go).
+	// The commit it made ("[main 3b1b793] Update task").
 	sha := ""
 	if m := history.CommittedRE.FindStringSubmatch(r.Stdout); m != nil {
 		sha = m[1]
-		wk.noteTaskCommit(changed, sha)
 	}
-	if tells {
-		wk.tellMentions(user, sha, named, before)
-	}
+	wk.Committed(Commit{User: asked, Sha: sha, Parent: parent, Changed: changed, Tells: tells})
 	return sha, nil
 }
 

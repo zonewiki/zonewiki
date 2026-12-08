@@ -367,6 +367,10 @@ type Wiki struct {
 	// FlightMu's unlock, under reloadMu where the reload puts it in effect
 	// at once (reloadSettings, takeSpacesNow). Set in NewWiki; never nil.
 	SettingsTaken func(old, s *Settings)
+	// Committed: what a commit git made does in the layers above
+	// (committed), called by commitChanged under CommitMu, after the
+	// commit. Set in NewWiki; never nil.
+	Committed func(c Commit)
 	// digestKick: the loop looks again now instead of within the minute: the
 	// settings changed (an address was confirmed, the wiki's timezone set).
 	digestKick chan struct{}
@@ -561,6 +565,7 @@ func NewWiki() *Wiki {
 
 	wk.flightDone = sync.NewCond(&wk.FlightMu)
 	wk.SettingsTaken = wk.settingsTaken
+	wk.Committed = wk.committed
 	return wk
 }
 

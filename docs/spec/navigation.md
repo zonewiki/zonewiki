@@ -476,7 +476,7 @@ A name that tells nobody (no such user, one who doesn't see the page) is the tex
 Not built: a mention in a note or a file's name.
 
 How: `go/internal/wiki/mentions.go`.
-Every commit of pages goes through `GitCommit`, which asks before it commits who the changed pages named in `HEAD` (`mentionsBefore`: all of them together, so a page that moves names nobody anew) and afterwards who they name now (`tellMentions`); a name that is new, of a user who sees the page (`CanSee`, asked as that user), is noted in their own file, `.zone/watch/<user>.json` (`mentions`, by the page's slug: when, by whom, the commit), beside what they watch: no commit, nothing in the page.
+Every commit of pages goes through `GitCommit`, which reads `HEAD` before it commits and hands it to the hook `Committed` as the commit's parent; the hook (`committed`) asks who the changed pages named in that parent, nobody when there was none (`mentionsBefore`: all of them together, so a page that moves names nobody anew), and who they name now (`tellMentions`); a name that is new, of a user who sees the page (`CanSee`, asked as that user), is noted in their own file, `.zone/watch/<user>.json` (`mentions`, by the page's slug: when, by whom, the commit), beside what they watch: no commit, nothing in the page.
 Most commits read nothing more for it: only a page whose text has an `@` is compared.
 `gitCommitQuiet` is the commit that tells nobody (an import's, `pagesWrite.quiet`).
 `MentionsFor` is what every door shows: the mentions of pages that are there and that the user sees.

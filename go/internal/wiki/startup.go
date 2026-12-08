@@ -80,6 +80,22 @@ func (wk *Wiki) settingsTaken(old, s *Settings) {
 	wk.kickDigests()
 }
 
+// committed: what a commit git made does beyond git (Committed, from
+// commitChanged, under CommitMu): the mark of the task files follows it
+// (noteTaskCommit), and with Tells who its pages name anew, and its parent
+// didn't, is told (mentionsBefore, tellMentions).
+func (wk *Wiki) committed(c Commit) {
+	if c.Sha != "" {
+		wk.noteTaskCommit(c.Changed, c.Sha)
+	}
+	if !c.Tells {
+		return
+	}
+	if pages, before, tells := wk.mentionsBefore(c.User, c.Changed, c.Parent); tells {
+		wk.tellMentions(c.User, c.Sha, pages, before)
+	}
+}
+
 // MakeReady: the wiki made ready to serve: the session key, git, the
 // users' folders, the excludes, a new wiki's main space's file, the users'
 // and groups' folders moved into
