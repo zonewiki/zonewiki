@@ -205,6 +205,20 @@ func (e memberEntry) Anyone() bool { return e.who == anyone }
 // in, the name and the role, as numbers and a quoted name ("2:\"bob\":1").
 func (e memberEntry) Fact() string { return fmt.Sprintf("%d:%q:%d", e.who, e.name, e.role) }
 
+// word: the entry as a member list writes it, without its role ("bob",
+// "@family", "everyone", "admins"); "" for one that takes in no one.
+func (e memberEntry) word() string {
+	switch e.who {
+	case anyone, everyUser:
+		return place.EveryoneEntry
+	case theAdmins:
+		return place.AdminsEntry
+	case aGroup:
+		return "@" + e.name
+	}
+	return e.name
+}
+
 // fixedList: a member list of these entries alone, worked out from a
 // place, without lookups.
 func fixedList(entries ...memberEntry) memberList {

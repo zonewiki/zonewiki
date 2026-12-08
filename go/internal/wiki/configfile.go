@@ -215,6 +215,17 @@ type Settings struct {
 // AuthOn: the wiki has a login gate, a password or users.
 func (s *Settings) AuthOn() bool { return s.PasswordHash != "" || s.Users != nil }
 
+// UploadLimit: the biggest upload, upload-max or 100 MB.
+func (s *Settings) UploadLimit() int64 {
+	if s.UploadMax > 0 {
+		return s.UploadMax
+	}
+	return defaultUploadMax
+}
+
+// defaultUploadMax: an upload's cap without upload-max.
+const defaultUploadMax = 100 << 20
+
 // Spaces: the spaces' files these settings carry (spaceBook), nil when none
 // were read: shared, read, never changed.
 func (s *Settings) Spaces() *spaceBook { return s.spaces }

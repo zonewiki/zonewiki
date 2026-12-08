@@ -513,3 +513,42 @@ func EchoOff() func() {
 	stty("-echo")
 	return func() { stty("echo") }
 }
+
+// canBeTold: name is a user who can be told something: not disabled, not
+// waiting for approval. A viewer too: they read pages, and can be named on
+// one.
+func (s *Settings) canBeTold(name string) bool {
+	u := s.Users[name]
+	return u != nil && !u.Disabled && !u.Pending
+}
+
+// The kinds of mail a user can turn on (Settings, Notifications): a task
+// given to them, a mention of them (in a task, or on a page: mentions.go),
+// a comment on a task they have, gave or follow, and the morning's mail (digest.go: what is new for them, the
+// watched pages that changed, what is due). Those turned on are in their
+// watch file (Watched.Mail). None is turned on until they do it.
+var MailKinds = []string{"assigned", "mentioned", "comments", "digest"}
+
+// MailChoices: the kinds of mail user can have, in MailKinds' order: all of
+// them for one a task can be given to; a mention's and the morning's for a
+// viewer, whom nothing is given (theirs tell of pages: one that names
+// them, those they watch), but not for an account several people sign in
+// to; none for anyone else (a disabled user, one waiting for approval).
+func (s *Settings) MailChoices(user string) []string {
+	switch u := s.Users[user]; {
+	case u == nil:
+		return nil
+	case s.Assignable(user):
+		return MailKinds
+	case s.MayViewerDigest(user) && !u.Shared:
+		return []string{"mentioned", "digest"}
+	}
+	return nil
+}
+
+// MayViewerDigest: user is a viewer who can have the morning's mail, of
+// the pages they watch: one who isn't disabled or waiting for approval.
+func (s *Settings) MayViewerDigest(user string) bool {
+	u := s.Users[user]
+	return u != nil && u.Role == RoleViewer && !u.Disabled && !u.Pending
+}

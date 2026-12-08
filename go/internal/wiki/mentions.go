@@ -55,14 +55,6 @@ func namesIn(text string, ok func(name string) bool) []string {
 	return out
 }
 
-// canBeTold: name is a user who can be told something: not disabled, not
-// waiting for approval. A viewer too: they read pages, and can be named on
-// one.
-func (s *Settings) canBeTold(name string) bool {
-	u := s.Users[name]
-	return u != nil && !u.Disabled && !u.Pending
-}
-
 // pageTextNow: the text of the wiki's file rel ("/" between) as it is on
 // disk, ok false when it isn't there.
 func (wk *Wiki) pageTextNow(rel string) (string, bool) {

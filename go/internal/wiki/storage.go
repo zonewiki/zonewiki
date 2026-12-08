@@ -16,9 +16,6 @@ import (
 	"time"
 )
 
-// defaultUploadMax: an upload's cap without upload-max.
-const defaultUploadMax = 100 << 20
-
 var sizeRE = regexp.MustCompile(`(?i)^([0-9]+(?:\.[0-9]+)?) *(|b|bytes?|kb|mb|gb|tb)$`)
 
 // ParseSize: a size as the settings file writes it: bytes, or a number with
@@ -58,14 +55,6 @@ func FormatSize(n int64) string {
 		return fmt.Sprintf("%.0f %s", v, unit)
 	}
 	return fmt.Sprintf("%.1f %s", v, unit)
-}
-
-// UploadLimit: the biggest upload, upload-max or 100 MB.
-func (s *Settings) UploadLimit() int64 {
-	if s.UploadMax > 0 {
-		return s.UploadMax
-	}
-	return defaultUploadMax
 }
 
 // usageEvery: how old the figure may be; usageRecheck: how soon a figure

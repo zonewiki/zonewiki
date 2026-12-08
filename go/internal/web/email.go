@@ -1,6 +1,6 @@
 // Settings, Notifications (/notifications, docs/spec/users.md,
 // Notifications): a user's mail address, and what Zonewiki mails them
-// (MailKinds in notify.go: about their tasks, each morning), all of it in
+// (MailKinds in users.go: about their tasks, each morning), all of it in
 // one place, for a viewer as for anyone. The address: a
 // user sets and removes their own in the browser, with their password
 // again, as their password and token are changed (password.go,

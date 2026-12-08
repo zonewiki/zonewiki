@@ -34,7 +34,7 @@ import (
 type Watched struct {
 	Watch map[string]int64  `json:"watch"`
 	Seen  map[string]SeenAt `json:"seen,omitempty"`
-	// Mail: the kinds of mail the user turned on (MailKinds in notify.go),
+	// Mail: the kinds of mail the user turned on (MailKinds in users.go),
 	// on Settings, Notifications. Kept here, with what they watch: theirs
 	// alone, no commit, and a viewer's as anyone's.
 	Mail []string `json:"mail,omitempty"`

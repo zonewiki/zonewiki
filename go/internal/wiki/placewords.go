@@ -119,20 +119,6 @@ func listWords(l memberList) (list, sees fmt.Stringer) {
 	return list, msgListSees.With(list)
 }
 
-// word: the entry as a member list writes it, without its role ("bob",
-// "@family", "everyone", "admins"); "" for one that takes in no one.
-func (e memberEntry) word() string {
-	switch e.who {
-	case anyone, everyUser:
-		return place.EveryoneEntry
-	case theAdmins:
-		return place.AdminsEntry
-	case aGroup:
-		return "@" + e.name
-	}
-	return e.name
-}
-
 // whoReadsWrites: the member list of p, a space, as its mark says it where
 // an entry of it reads: who reads and who writes, each entry once with its
 // highest role, those that own among who writes ("everyone reads, @hr

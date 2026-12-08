@@ -1522,7 +1522,7 @@ They tick it where anyone does, on the **Notifications** tab of their Settings: 
 Their mail holds **Mentions** and **Pages you watch**, never a task (every list counts as a viewer's in My tasks, so what is due would be the whole wiki's), and goes out only on a morning a watched page changed or a page named them.
 It goes to a confirmed address, as every mail, and not to a viewer who is disabled or waiting for approval.
 
-How: the choice is kept as anyone's (How the choices are kept in `docs/spec/users.md`); `MailChoices` gives a viewer the kinds `mentioned` and `digest` (`MayViewerDigest` in `go/internal/wiki/notify.go`).
+How: the choice is kept as anyone's (How the choices are kept in `docs/spec/users.md`); `MailChoices` gives a viewer the kinds `mentioned` and `digest` (`MayViewerDigest` in `go/internal/wiki/users.go`).
 `digestFor` leaves the tasks out for whoever can't be given one.
 
 #### How the morning's mail works

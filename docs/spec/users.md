@@ -1173,7 +1173,7 @@ Not built: choosing per page or per list what is mailed.
 
 #### How the choices are kept
 
-`MailKinds` in `go/internal/wiki/notify.go` names the kinds (`assigned`, `mentioned`, `comments`, `digest`), and `MailChoices` says which of them a user can have: all four for one a task can be given to, `mentioned` and `digest` for a viewer who isn't a shared account, none for anyone else.
+`MailKinds` in `go/internal/wiki/users.go` names the kinds (`assigned`, `mentioned`, `comments`, `digest`), and `MailChoices` says which of them a user can have: all four for one a task can be given to, `mentioned` and `digest` for a viewer who isn't a shared account, none for anyone else.
 The kinds turned on are `"mail": ["assigned", "digest"]` in the user's watch file, `.zone/watch/<user>.json`, beside what they watch (Watching pages in `docs/spec/navigation.md`): theirs alone, out of git, the same for a viewer as for an editor (`SetMails`; a file with no watch and no mail is removed).
 `mails` is the one question every mail asks before it goes out: the deployment sends mail, the user has a confirmed address, the kind is one of theirs to have, and they turned it on.
 So a viewer made an editor keeps the morning's mail and can tick the others, and an editor made a viewer keeps the morning's mail alone, whatever their file still names.
