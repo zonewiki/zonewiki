@@ -356,6 +356,7 @@ EXEMPT = {
     "POST /admin/users/{name}/remove", "POST /admin/users/invite", "POST /admin/users/{name}/reset", "POST /admin/users/{name}/revoke",
     "GET /welcome/{token}", "POST /welcome/{token}",   # a link's own page: sets one password (test_admin.py)
     "GET /signup", "POST /signup",  # asks for an account by mail, signed out (test_signup.py)
+    "GET /password/forgot", "POST /password/forgot",  # asks for a reset link by mail, signed out (test_forgot.py)
     # The caller's groups: making one, and who is in one they own. A rename moves a group's pages: its own
     # tests ask it as someone who doesn't manage the group, and as an admin who isn't in it (test_groups_own.py)
     "POST /groups", "POST /groups/{group}/people", "POST /groups/{group}/rename", "POST /groups/{group}/leave",
