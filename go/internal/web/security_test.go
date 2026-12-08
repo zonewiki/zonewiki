@@ -311,4 +311,32 @@ func TestASignOutAfterAnUnreadableLoadKeepsTheEarlierOnes(t *testing.T) {
 			t.Fatalf("%s is missing from the file: %s", id, b)
 		}
 	}
+
+	// The later end of one both here and in the file is the one kept.
+	later := onDisk["a"].Add(time.Hour)
+	onDisk["a"] = later
+	b, _ = json.Marshal(onDisk)
+	if err := os.WriteFile(path, b, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := web(wk).signOut("d"); err != nil {
+		t.Fatal(err)
+	}
+	b, _ = os.ReadFile(path)
+	onDisk = nil
+	if err := json.Unmarshal(b, &onDisk); err != nil || !onDisk["a"].Equal(later) {
+		t.Fatalf("a ends at %v, not the later %v (%v)", onDisk["a"], later, err)
+	}
+
+	// A file that says null is unreadable too, not an empty list.
+	if err := os.WriteFile(path, []byte("null"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	wk.SignedOut.Until = nil
+	if err := web(wk).signOut("e"); err == nil {
+		t.Fatal("a sign-out over a null file says nothing")
+	}
+	if b, _ := os.ReadFile(path); string(b) != "null" {
+		t.Fatalf("the null file was overwritten: %q", b)
+	}
 }

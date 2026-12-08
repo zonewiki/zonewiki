@@ -30,6 +30,9 @@ func readSignedOut(path string) (map[string]time.Time, error) {
 	if err == nil {
 		err = json.Unmarshal(b, &until)
 	}
+	if err == nil && until == nil {
+		err = errors.New("null is no list")
+	}
 	if err != nil {
 		return nil, err
 	}
