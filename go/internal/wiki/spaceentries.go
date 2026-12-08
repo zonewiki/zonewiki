@@ -70,6 +70,33 @@ func entryUsers(s *Settings) []string {
 	return out
 }
 
+// MemberNames: the names a member list's field completes (MemberChoices).
+type MemberNames struct {
+	Users  []string // the users a task can be assigned to (AssignableUsers), an admin's every user an entry may name
+	Groups []string // the asker's groups, an admin's every group
+	All    bool     // Users and Groups are all an entry may name (an admin's), so a name not among them is none
+}
+
+// MemberChoices: what Spaces offers rq's asker to complete in a member list
+// (docs/spec/users.md, Making and managing a space): every user the task
+// app's @ offers them (AssignableUsers), and the groups they are in; an
+// admin every user and group an entry may name, as the admin page shows
+// them (memberChoicesOf, membership.go). A user or group not offered is
+// typed by hand. Nothing in sharing mode, to who may not make a space
+// (MayMakeSpace: a viewer, a visitor, a wiki without users), or where the
+// settings can't be had.
+func (wk *Wiki) MemberChoices(rq *Req) MemberNames {
+	s := wk.Settings()
+	if rq.Sharing || s == nil || s.Users == nil || !wk.MayMakeSpace(rq.User) {
+		return MemberNames{}
+	}
+	users, groups, all := memberChoicesOf(rq.User, s)
+	if all {
+		users = entryUsers(s)
+	}
+	return MemberNames{users, groups, all}
+}
+
 // namesChange: what a change of the settings from before to after does to
 // the names entries may name: those it makes (come: a user or group that
 // wasn't there, and a user approved, who waited for an admin until now and

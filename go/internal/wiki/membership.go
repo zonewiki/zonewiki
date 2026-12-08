@@ -345,29 +345,16 @@ func (wk *Wiki) SpacesFor(user Asker) []string {
 	return out
 }
 
-// MemberNames: the names a member list's field completes (MemberChoices).
-type MemberNames struct {
-	Users  []string // the users a task can be assigned to (AssignableUsers), an admin's every user an entry may name
-	Groups []string // the asker's groups, an admin's every group
-	All    bool     // Users and Groups are all an entry may name (an admin's), so a name not among them is none
-}
-
-// MemberChoices: what Spaces offers rq's asker to complete in a member list
-// (docs/spec/users.md, Making and managing a space): every user the task
-// app's @ offers them (AssignableUsers), and the groups they are in; an
-// admin every user and group an entry may name, as the admin page shows
-// them. A user or group not offered is typed by hand. Nothing in sharing mode, to who may not make a space
-// (MayMakeSpace: a viewer, a visitor, a wiki without users), or where the
-// settings can't be had.
-func (wk *Wiki) MemberChoices(rq *Req) MemberNames {
-	s := wk.Settings()
-	if rq.Sharing || s == nil || s.Users == nil || !wk.MayMakeSpace(rq.User) {
-		return MemberNames{}
+// memberChoicesOf: the asker's part of MemberChoices (spaceentries.go),
+// asked of the settings s: for an admin no users (MemberChoices offers
+// every user an entry may name), every group, and all; for another user
+// the users a task can be assigned to (AssignableUsers) and the groups
+// they are in. Who may make a space is MemberChoices' to ask first.
+func memberChoicesOf(user Asker, s *Settings) (users, groups []string, all bool) {
+	if s.IsAdmin(user.Name) {
+		return nil, KnownGroups(s), true
 	}
-	if s.IsAdmin(rq.User.Name) {
-		return MemberNames{entryUsers(s), KnownGroups(s), true}
-	}
-	return MemberNames{s.AssignableUsers(), s.GroupsOf(rq.User.Name), false}
+	return s.AssignableUsers(), s.GroupsOf(user.Name), false
 }
 
 // MenuSpaces: SpacesFor but the archived spaces, which are under Archived

@@ -187,8 +187,8 @@ func TestGroupsNamedCover(t *testing.T) {
 }
 
 // MemberChoices: an admin is offered every user and group, another user
-// the users a task can be given and their own groups, and nothing to who
-// may not make a space or in sharing mode.
+// the users a task can be given and their own groups (none to who is in
+// no group), and nothing to who may not make a space or in sharing mode.
 func TestMemberChoicesCover(t *testing.T) {
 	t.Parallel()
 	wk := groupCoverWiki(t)
@@ -201,6 +201,9 @@ func TestMemberChoicesCover(t *testing.T) {
 	if mine.All || !slices.Equal(mine.Users, s.AssignableUsers()) || slices.Contains(mine.Users, "gone") ||
 		!slices.Equal(mine.Groups, []string{"all", "dev", "lone"}) {
 		t.Errorf("member: %+v", mine)
+	}
+	if none := wk.MemberChoices(&Req{User: AsUser("other")}); none.All || !slices.Equal(none.Users, s.AssignableUsers()) || len(none.Groups) != 0 {
+		t.Errorf("in no group: %+v", none)
 	}
 	for _, rq := range []*Req{
 		{User: AsUser("viewer")}, {User: AsUser("gone")}, {User: groupCoverReadOnly("member")},
