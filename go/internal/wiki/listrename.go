@@ -11,6 +11,7 @@ package wiki
 import (
 	"errors"
 	"slices"
+	"zonewiki/internal/commitwords"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
 )
@@ -337,9 +338,9 @@ func (wk *Wiki) ApplyListRename(user Asker, plan *listRenamePlan, suffix string)
 		}
 	}
 	if mine, theirs := wk.listFilesApart(user, l.Owner, written); len(mine) > 0 {
-		err := NotCommitted(wk.GitCommit(user.Name, listRenamed.Say(l.Name, name)+suffix, mine...))
+		err := NotCommitted(wk.GitCommit(user.Name, commitwords.ListRenamed.Say(l.Name, name)+suffix, mine...))
 		if err == nil {
-			err = NotCommitted(wk.commitApart(user, renamedListPointed.Say(), theirs))
+			err = NotCommitted(wk.commitApart(user, commitwords.RenamedListPointed.Say(), theirs))
 		}
 		failed = errors.Join(failed, err)
 	}

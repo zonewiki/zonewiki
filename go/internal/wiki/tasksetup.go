@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"zonewiki/internal/commitwords"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
 )
@@ -27,7 +28,7 @@ import (
 func (wk *Wiki) SetUpTasks() {
 	checked := wk.TasksChecked()
 	if owners := wk.filedOwners(); !checked || wk.TaskFiles.Unfiled(owners) {
-		wk.TaskFiles.ArchiveOldClosed(owners, taskFilesRewritten.Say(), tasksArchived.Say())
+		wk.TaskFiles.ArchiveOldClosed(owners, commitwords.TaskFilesRewritten.Say(), commitwords.TasksArchived.Say())
 	}
 	// The pins first: whether the main space has a general is asked of the
 	// lists as they were, before FileInGeneral may make one, which an old
@@ -126,10 +127,10 @@ func (wk *Wiki) repinSpaceGenerals() error {
 		if err != nil {
 			// What was written is committed, the mark not: the next start
 			// renames the rest (a pin renamed is no pin of general).
-			return errors.Join(err, wk.CommitLists(Asker{}, generalPinsNamed.Say(GeneralListName), written))
+			return errors.Join(err, wk.CommitLists(Asker{}, commitwords.GeneralPinsNamed.Say(GeneralListName), written))
 		}
 	}
-	if err := wk.CommitLists(Asker{}, generalPinsNamed.Say(GeneralListName), written); err != nil {
+	if err := wk.CommitLists(Asker{}, commitwords.GeneralPinsNamed.Say(GeneralListName), written); err != nil {
 		return err
 	}
 	return os.WriteFile(wk.spaceGeneralPinsPath(), nil, 0o666)
@@ -229,7 +230,7 @@ func (wk *Wiki) FileInGeneral() error {
 	}
 	written = append(written, wk.TaskFiles.FileByListLocked([]Owner{taskmodel.SharedOwner})...)
 	Logf("lists: %d shared tasks without a list are in #%s", len(strays), general)
-	return wk.CommitLists(Asker{}, generalFilled.Say(general), written)
+	return wk.CommitLists(Asker{}, commitwords.GeneralFilled.Say(general), written)
 }
 
 // TasksCheckedPath: the mark that the task files are as a start of this

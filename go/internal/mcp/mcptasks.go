@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 	"zonewiki/internal/asker"
+	"zonewiki/internal/commitwords"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/render"
@@ -726,7 +727,7 @@ func (tl *Tools) createTaskTool(args jsonobj.Obj, base string, user asker.Asker)
 	if pos != nil {
 		data.Set("position", pos.Field())
 	}
-	msg, err := commitMsg(wiki.TaskCreated.Say(), args)
+	msg, err := commitMsg(commitwords.TaskCreated.Say(), args)
 	if err != nil {
 		return "", err
 	}
@@ -1001,19 +1002,19 @@ func (tl *Tools) applyTaskUpdate(u *taskUpdate, user asker.Asker) (*wiki.Task, e
 			return nil, moveHint(err)
 		}
 	case pos != nil && !u.mine:
-		moved, err := tl.wk.ReorderTasks(user, []string{task.ID}, *pos, wiki.TasksReordered.Say()+u.suffix)
+		moved, err := tl.wk.ReorderTasks(user, []string{task.ID}, *pos, commitwords.TasksReordered.Say()+u.suffix)
 		if err != nil {
 			return nil, err
 		}
 		task = moved[0]
 	}
 	if u.mine {
-		if err := tl.wk.PositionMine(user, []string{task.ID}, *pos, wiki.MyTasksReordered.Say()+u.suffix); err != nil {
+		if err := tl.wk.PositionMine(user, []string{task.ID}, *pos, commitwords.MyTasksReordered.Say()+u.suffix); err != nil {
 			return nil, err
 		}
 	}
 	if u.comment != nil {
-		if task, err = tl.wk.AddComment(user, task.ID, *u.comment, wiki.TaskCommented.Say()+u.suffix); err != nil {
+		if task, err = tl.wk.AddComment(user, task.ID, *u.comment, commitwords.TaskCommented.Say()+u.suffix); err != nil {
 			return nil, err
 		}
 	}
@@ -1160,7 +1161,7 @@ func (tl *Tools) batchTasks(b *tasksBatch, user asker.Asker) ([]string, map[stri
 // of My tasks or in the lists' manual order, in one commit; what it says.
 func (tl *Tools) moveBatch(args jsonobj.Obj, b *tasksBatch, found []string, user asker.Asker) (string, error) {
 	if b.mine {
-		msg, err := commitMsg(wiki.MyTasksReordered.Say(), args)
+		msg, err := commitMsg(commitwords.MyTasksReordered.Say(), args)
 		if err != nil {
 			return "", err
 		}
@@ -1177,7 +1178,7 @@ func (tl *Tools) moveBatch(args jsonobj.Obj, b *tasksBatch, found []string, user
 		}
 		return strings.Join(lines, "\n"), nil
 	}
-	msg, err := commitMsg(wiki.TasksReordered.Say(), args)
+	msg, err := commitMsg(commitwords.TasksReordered.Say(), args)
 	if err != nil {
 		return "", err
 	}
@@ -1196,7 +1197,7 @@ func (tl *Tools) moveBatch(args jsonobj.Obj, b *tasksBatch, found []string, user
 // what it says: on how many the tags changed (before: their tags before
 // the call), and each one's tags now.
 func (tl *Tools) tagBatch(args jsonobj.Obj, b *tasksBatch, found []string, before map[string][]string, user asker.Asker) (string, error) {
-	msg, err := commitMsg(wiki.TasksTagged.Say(), args)
+	msg, err := commitMsg(commitwords.TasksTagged.Say(), args)
 	if err != nil {
 		return "", err
 	}

@@ -11,6 +11,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+
+	"zonewiki/internal/commitwords"
 )
 
 // OpenFolder: the settings (the environment's and the wiki's settings file),
@@ -135,7 +137,7 @@ func (wk *Wiki) ensureHomePage() {
 	path := filepath.Join(wk.Cfg.Data, "index.md")
 	if _, err := os.Stat(path); errors.Is(err, os.ErrNotExist) {
 		if os.WriteFile(path, []byte("# Home\n\n"), 0o666) == nil {
-			wk.GitCommit("", pageCreated.Say("index"), path)
+			wk.GitCommit("", commitwords.PageCreated.Say("index"), path)
 		}
 	}
 }

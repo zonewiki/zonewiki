@@ -36,6 +36,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"zonewiki/internal/commitwords"
 	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
@@ -735,10 +736,10 @@ func (wk *Wiki) endSpace(user Asker, end spaceEnd, markEnded func(edit spaceEdit
 	var err, uncommitted error
 	switch end.pages {
 	case SpacePagesDelete:
-		uncommitted, err = wk.deletePlaceFolder(user, end.from, end.paths, spacePagesDeleted.Say(name), true)
+		uncommitted, err = wk.deletePlaceFolder(user, end.from, end.paths, commitwords.SpacePagesDeleted.Say(name), true)
 	case SpacePagesMove:
-		uncommitted, err = wk.moveFolderInto(user, end.from, end.folder, end.paths, spacePagesMovedIn.Say(),
-			spaceLeftRemoved.Say(name), "removing the space "+name)
+		uncommitted, err = wk.moveFolderInto(user, end.from, end.folder, end.paths, commitwords.SpacePagesMovedIn.Say(),
+			commitwords.SpaceLeftRemoved.Say(name), "removing the space "+name)
 	}
 	if err != nil {
 		return "", err
@@ -1261,7 +1262,7 @@ func (wk *Wiki) keepPlainLists(user Asker, name string) error {
 	}
 	written, failed, err := wk.writeFiles(user, fileWrites{files: files, first: first})
 	if err == nil && len(written) > 0 {
-		err = NotCommitted(wk.GitCommit(user.Name, privateListsPointed.Say(name), written...))
+		err = NotCommitted(wk.GitCommit(user.Name, commitwords.PrivateListsPointed.Say(name), written...))
 	}
 	return errors.Join(err, failed)
 }
@@ -1569,9 +1570,9 @@ func (wk *Wiki) carryList(user Asker, from, to Owner, n string, asked []string) 
 		return RefuseAs(RefusedConflict, msgListChangedSinceYes, n)
 	}
 	if g, made := to.Group(); made {
-		return wk.moveListTo(user, l, to, listSharedWith.Say(n, g), func(e *taskfiles.List) { e.SetOwners([]string{user.Name}) }, nil)
+		return wk.moveListTo(user, l, to, commitwords.ListSharedWith.Say(n, g), func(e *taskfiles.List) { e.SetOwners([]string{user.Name}) }, nil)
 	}
-	return wk.moveListTo(user, l, to, listMovedTo.Say(n, placeWords(to).String()), func(e *taskfiles.List) { e.SetOwners(nil) }, nil)
+	return wk.moveListTo(user, l, to, commitwords.ListMovedTo.Say(n, placeWords(to).String()), func(e *taskfiles.List) { e.SetOwners(nil) }, nil)
 }
 
 // shareEnd: the file of user's private space space taken away (its lock
@@ -1749,7 +1750,7 @@ func (wk *Wiki) shareHome(user Asker, slug, was, title string) {
 		return
 	}
 	text := spaceHomeText(title)
-	if err := errors.Join(wk.writeFile(user, p, &text, nil), NotCommitted(wk.GitCommit(user.Name, pageUpdated.Say(slug), p))); err != nil {
+	if err := errors.Join(wk.writeFile(user, p, &text, nil), NotCommitted(wk.GitCommit(user.Name, commitwords.PageUpdated.Say(slug), p))); err != nil {
 		Logf("Share… left the home %s as it was: %v", slug, err)
 	}
 }
@@ -2171,7 +2172,7 @@ func (wk *Wiki) makePrivateTasks(user Asker, sp Space, there bool) (carriedTasks
 		case slices.Contains(held.lists, l) && reg.Find(l) == nil:
 			return RefuseAs(RefusedConflict, msgMakePrivateListFolderThere, title, l)
 		case slices.Contains(held.lists, l):
-			return RefuseAs(RefusedExists, msgMakePrivateListOnBoth, title, listMark+l)
+			return RefuseAs(RefusedExists, msgMakePrivateListOnBoth, title, commitwords.ListMark+l)
 		}
 		return nil
 	}
@@ -2242,7 +2243,7 @@ func (wk *Wiki) endEmptyMadePrivate(user Asker, mk makePrivate, path string, sto
 	if end.held.any() {
 		return madePrivateLeft(mk, end.held, stop), nil
 	}
-	swept, err := wk.deletePlaceFolder(user, mk.from, end.paths, spacePagesDeleted.Say(mk.space.Name), false)
+	swept, err := wk.deletePlaceFolder(user, mk.from, end.paths, commitwords.SpacePagesDeleted.Say(mk.space.Name), false)
 	if err != nil {
 		return nil, err
 	}
@@ -2276,7 +2277,7 @@ func madePrivateLeft(mk makePrivate, held ownerHeld, stop error) error {
 func hashNames(names []string) nameList {
 	var refs []string
 	for _, n := range names {
-		refs = append(refs, listMark+n)
+		refs = append(refs, commitwords.ListMark+n)
 	}
 	return nameList(strings.Join(refs, ", "))
 }

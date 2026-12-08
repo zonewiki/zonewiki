@@ -16,6 +16,7 @@ import (
 	"strconv"
 	"strings"
 	"zonewiki/internal/asker"
+	"zonewiki/internal/commitwords"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/taskmodel"
@@ -464,7 +465,7 @@ func (sv *Server) setAllTasksParams(user asker.Asker, was string, set map[string
 	if err != nil {
 		return err
 	}
-	return sv.wk.CommitLists(user, wiki.AllSettingsChanged.Say(), path)
+	return sv.wk.CommitLists(user, commitwords.AllSettingsChanged.Say(), path)
 }
 
 // setEmbedParamsOp changes the params of the index-th [[tasks: …]] of the

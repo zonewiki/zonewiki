@@ -10,6 +10,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"zonewiki/internal/commitwords"
 )
 
 // historyWiki: a wiki with git and users: alice in dev and ops, carol in
@@ -84,7 +86,7 @@ func TestAMovedPagesHistoryStartsAtTheMove(t *testing.T) {
 		}
 	}
 	bobs := logOf(wk, bob, "spaces/ops/p.md")
-	if label := VersionLabel(bobs[0], bobs); label != movedInMessage {
+	if label := VersionLabel(bobs[0], bobs); label != commitwords.MovedInMessage {
 		t.Errorf("bob's label of the move: %q", label)
 	}
 	alices := logOf(wk, alice, "spaces/ops/p.md")
@@ -185,7 +187,7 @@ func TestEveryMoveToAnotherSpaceStartsTheHistory(t *testing.T) {
 		}
 	}
 	q := logOf(wk, carol, "spaces/dev/q.md")
-	if len(q) != 1 || VersionLabel(q[0], q) != movedInMessage {
+	if len(q) != 1 || VersionLabel(q[0], q) != commitwords.MovedInMessage {
 		t.Errorf("carol's history of a page from alice's own space: %+v", q)
 	}
 

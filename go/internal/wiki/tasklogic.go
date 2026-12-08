@@ -20,6 +20,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"zonewiki/internal/commitwords"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/render"
@@ -86,7 +87,7 @@ func (wk *Wiki) catchUpTasks(paths []string) {
 			ids = append(ids, changed...)
 		}
 		slices.Sort(ids)
-		msg := withTrailers(TasksUncommittedSaved.Say(), taskTrailers(slices.Compact(ids)))
+		msg := withTrailers(commitwords.TasksUncommittedSaved.Say(), taskTrailers(slices.Compact(ids)))
 		if _, err := wk.gitCommitSha(author, msg, byAuthor[author]...); err != nil {
 			return
 		}

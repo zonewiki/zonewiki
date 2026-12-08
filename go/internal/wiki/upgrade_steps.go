@@ -26,6 +26,7 @@ import (
 	"strconv"
 	"strings"
 	"zonewiki/internal/atomicfile"
+	"zonewiki/internal/commitwords"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/taskfiles"
@@ -317,9 +318,9 @@ func (s uncommittedSave) message() string {
 	case len(s.files) == 1:
 		return CommitMessage(s.files[0])
 	case s.user != "":
-		return filesSaved.Say(strconv.Itoa(len(s.files)), s.dir)
+		return commitwords.FilesSaved.Say(strconv.Itoa(len(s.files)), s.dir)
 	}
-	return savedBeforeMove.Say(strconv.Itoa(len(s.files)))
+	return commitwords.SavedBeforeMove.Say(strconv.Itoa(len(s.files)))
 }
 
 // uncommittedSaves: of the files git status calls changed (status), those
@@ -605,8 +606,8 @@ func (wk *Wiki) commitSpacesMove(m *spacesMove, i int) error {
 // as they are; spacesLinksMessage: its second's, the links re-pointed
 // (spacesCommits).
 var (
-	spacesMoveMessage  = foldersMoved.Say()
-	spacesLinksMessage = foldersRepointed.Say()
+	spacesMoveMessage  = commitwords.FoldersMoved.Say()
+	spacesLinksMessage = commitwords.FoldersRepointed.Say()
 )
 
 // repointedAtUpgrade: the commit whose subject is subject is the

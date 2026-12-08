@@ -20,6 +20,7 @@ import (
 	"strconv"
 	"strings"
 	"zonewiki/internal/asker"
+	"zonewiki/internal/commitwords"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
@@ -329,7 +330,7 @@ func (sv *Server) apiCreateTask(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	t, err := sv.wk.CreateTask(userOf(r), data, wiki.TaskCreated.Say())
+	t, err := sv.wk.CreateTask(userOf(r), data, commitwords.TaskCreated.Say())
 	if err != nil {
 		return err
 	}
@@ -385,7 +386,7 @@ func (sv *Server) apiAddComment(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	t, err := sv.wk.AddComment(userOf(r), r.PathValue("id"), text, wiki.TaskCommented.Say())
+	t, err := sv.wk.AddComment(userOf(r), r.PathValue("id"), text, commitwords.TaskCommented.Say())
 	if err != nil {
 		return err
 	}
@@ -395,7 +396,7 @@ func (sv *Server) apiAddComment(w http.ResponseWriter, r *http.Request) error {
 
 // apiDeleteTask answers DELETE /api/tasks/{id} (DeleteTask).
 func (sv *Server) apiDeleteTask(w http.ResponseWriter, r *http.Request) error {
-	if err := sv.wk.DeleteTask(userOf(r), r.PathValue("id"), wiki.TaskDeleted.Say()); err != nil {
+	if err := sv.wk.DeleteTask(userOf(r), r.PathValue("id"), commitwords.TaskDeleted.Say()); err != nil {
 		return err
 	}
 	w.WriteHeader(http.StatusNoContent)
@@ -424,7 +425,7 @@ func (sv *Server) apiBatchTag(w http.ResponseWriter, r *http.Request) error {
 			}
 		}
 	}
-	tasks, err := sv.wk.TagTasks(userOf(r), ids, tags[0], tags[1], wiki.TasksTagged.Say())
+	tasks, err := sv.wk.TagTasks(userOf(r), ids, tags[0], tags[1], commitwords.TasksTagged.Say())
 	if err != nil {
 		return err
 	}
@@ -476,7 +477,7 @@ func (sv *Server) apiEditComment(w http.ResponseWriter, r *http.Request) error {
 	}
 	sv.wk.RememberBy(t) // the undo sends the old text back
 	t.Comments[i].Text = text
-	if err := sv.wk.TaskFiles.WriteBothLocked(userOf(r), active, closed, wiki.TaskCommentEdited.Say()); err != nil {
+	if err := sv.wk.TaskFiles.WriteBothLocked(userOf(r), active, closed, commitwords.TaskCommentEdited.Say()); err != nil {
 		return err
 	}
 	writeJSON(w, http.StatusOK, wiki.APITask{Task: t, Wk: sv.wk})
@@ -499,7 +500,7 @@ func (sv *Server) apiDeleteComment(w http.ResponseWriter, r *http.Request) error
 	}
 	sv.wk.RememberBy(t) // the undo sends it back
 	t.Comments = slices.Delete(t.Comments, i, i+1)
-	if err := sv.wk.TaskFiles.WriteBothLocked(userOf(r), active, closed, wiki.TaskCommentDeleted.Say()); err != nil {
+	if err := sv.wk.TaskFiles.WriteBothLocked(userOf(r), active, closed, commitwords.TaskCommentDeleted.Say()); err != nil {
 		return err
 	}
 	writeJSON(w, http.StatusOK, wiki.APITask{Task: t, Wk: sv.wk})
@@ -520,7 +521,7 @@ func (sv *Server) apiBatchDelete(w http.ResponseWriter, r *http.Request) error {
 	}
 	sv.wk.TaskFiles.Lock()
 	defer sv.wk.TaskFiles.Unlock()
-	if err := sv.wk.DeleteTasksLocked(userOf(r), wiki.IDSet(ids), wiki.TasksDeleted.Say()); err != nil {
+	if err := sv.wk.DeleteTasksLocked(userOf(r), wiki.IDSet(ids), commitwords.TasksDeleted.Say()); err != nil {
 		return err
 	}
 	w.WriteHeader(http.StatusNoContent)
@@ -591,7 +592,7 @@ func (sv *Server) apiRestore(w http.ResponseWriter, r *http.Request) error {
 		if err != nil {
 			return err
 		}
-		if err := sv.wk.TaskFiles.WriteBothLocked(user, active, closed, wiki.TasksRestored.Say(), also...); err != nil {
+		if err := sv.wk.TaskFiles.WriteBothLocked(user, active, closed, commitwords.TasksRestored.Say(), also...); err != nil {
 			return err
 		}
 	}
@@ -682,7 +683,7 @@ func (sv *Server) apiImport(w http.ResponseWriter, r *http.Request) error {
 		if err != nil {
 			return err
 		}
-		if err := sv.wk.TaskFiles.WriteBothLocked(user, plan.active, plan.closed, wiki.TasksImported.Say(strconv.Itoa(len(ids))), also...); err != nil {
+		if err := sv.wk.TaskFiles.WriteBothLocked(user, plan.active, plan.closed, commitwords.TasksImported.Say(strconv.Itoa(len(ids))), also...); err != nil {
 			return err
 		}
 	}
@@ -947,11 +948,11 @@ func (sv *Server) apiBatchComplete(w http.ResponseWriter, r *http.Request) error
 		active = append(active, moving...)
 		wiki.PlaceReopened(active, moving)
 	}
-	msg := wiki.TasksReopened.Say()
+	msg := commitwords.TasksReopened.Say()
 	if wontDo {
-		msg = wiki.TasksClosedWontDo.Say()
+		msg = commitwords.TasksClosedWontDo.Say()
 	} else if markCompleted {
-		msg = wiki.TasksCompleted.Say()
+		msg = commitwords.TasksCompleted.Say()
 	}
 	if err := sv.wk.TaskFiles.WriteBothLocked(userOf(r), active, closed, msg); err != nil {
 		return err
@@ -985,7 +986,7 @@ func (sv *Server) apiReorder(w http.ResponseWriter, r *http.Request) error {
 	if mine, err := wiki.BoolField(data, "mine"); err != nil {
 		return err
 	} else if mine {
-		err := sv.wk.ReorderMine(userOf(r), wiki.MyTasksReordered.Say(), func([]string) ([]wiki.TaskMove, error) { return placed, nil })
+		err := sv.wk.ReorderMine(userOf(r), commitwords.MyTasksReordered.Say(), func([]string) ([]wiki.TaskMove, error) { return placed, nil })
 		if err != nil {
 			return err
 		}
@@ -999,7 +1000,7 @@ func (sv *Server) apiReorder(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	wiki.PlaceTasks(active, placed)
-	if err := sv.wk.TaskFiles.WriteOpenLocked(userOf(r), active, wiki.TasksReordered.Say()); err != nil {
+	if err := sv.wk.TaskFiles.WriteOpenLocked(userOf(r), active, commitwords.TasksReordered.Say()); err != nil {
 		return err
 	}
 	w.WriteHeader(http.StatusNoContent)
@@ -1011,10 +1012,10 @@ func (sv *Server) apiReorder(w http.ResponseWriter, r *http.Request) error {
 // message, which says a move first.
 func (sv *Server) arrivedOnTop(active, updated []*wiki.Task, space map[*wiki.Task]wiki.Owner) string {
 	var arrived []*wiki.Task
-	msg := wiki.TasksUpdated.Say()
+	msg := commitwords.TasksUpdated.Say()
 	for _, t := range updated {
 		if sv.wk.OtherSpace(space[t], t.Owner) {
-			msg = wiki.MovedMessage(wiki.TasksUpdated.Say(), true)
+			msg = wiki.MovedMessage(commitwords.TasksUpdated.Say(), true)
 		}
 		switch {
 		case t.IsOpen() && t.Owner != space[t]:

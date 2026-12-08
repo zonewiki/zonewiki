@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"zonewiki/internal/commitwords"
 )
 
 // refuseCommits: the wiki's git refuses every commit from here on, as a
@@ -69,7 +71,7 @@ func catchUpLeftover(t *testing.T, wk *Wiki) (*Task, string) {
 	data := JSONObj{}
 	data.Set("title", "second")
 	data.Set("list", "team")
-	second, err := wk.CreateTask(AsUser("alice"), data, TaskCreated.Say())
+	second, err := wk.CreateTask(AsUser("alice"), data, commitwords.TaskCreated.Say())
 	if err == nil || !WrittenAnyway(err) || second == nil {
 		t.Fatalf("the refused write: %v", err)
 	}
@@ -97,13 +99,13 @@ func TestTaskWriteCommitsAnEarlierUncommittedChangeFirst(t *testing.T) {
 	wk := importOpWiki(t)
 	second, _ := catchUpLeftover(t, wk)
 	third := newTestTask(t, wk, "bob", "third", false)
-	if got, want := catchUpCommit(wk, "HEAD~1"), "alice\n"+TasksUncommittedSaved.Say()+"\n"+second.ID; got != want {
+	if got, want := catchUpCommit(wk, "HEAD~1"), "alice\n"+commitwords.TasksUncommittedSaved.Say()+"\n"+second.ID; got != want {
 		t.Errorf("the catch-up commit: %q, want %q", got, want)
 	}
 	if diff := wk.RunGit("show", "HEAD~1").Stdout; !strings.Contains(diff, "second") || strings.Contains(diff, "third") {
 		t.Errorf("the catch-up commit's change:\n%s", diff)
 	}
-	if got, want := catchUpCommit(wk, "HEAD"), "bob\n"+TaskCreated.Say()+"\n"+third.ID; got != want {
+	if got, want := catchUpCommit(wk, "HEAD"), "bob\n"+commitwords.TaskCreated.Say()+"\n"+third.ID; got != want {
 		t.Errorf("the write's own commit: %q, want %q", got, want)
 	}
 	if left := wk.GitUncommittedFiles(); len(left) != 0 {
@@ -122,7 +124,7 @@ func TestACatchUpRefusedLetsTheWriterFixTheLeftover(t *testing.T) {
 	data := JSONObj{}
 	data.Set("title", "SECRET")
 	data.Set("list", "team")
-	task, err := wk.CreateTask(AsUser("alice"), data, TaskCreated.Say())
+	task, err := wk.CreateTask(AsUser("alice"), data, commitwords.TaskCreated.Say())
 	if err == nil || !WrittenAnyway(err) || task == nil {
 		t.Fatalf("the rejected write: %v", err)
 	}
@@ -152,7 +154,7 @@ func TestACatchUpGitRefusesLeavesTheWriteAsItWas(t *testing.T) {
 	data := JSONObj{}
 	data.Set("title", "third")
 	data.Set("list", "team")
-	third, err := wk.CreateTask(AsUser("bob"), data, TaskCreated.Say())
+	third, err := wk.CreateTask(AsUser("bob"), data, commitwords.TaskCreated.Say())
 	if err == nil || !WrittenAnyway(err) || third == nil || openByID(wk, "bob")[third.ID] == nil {
 		t.Fatalf("the write: %v", err)
 	}
@@ -198,7 +200,7 @@ func TestACatchUpOfACompletionOrADeleteNamesItsTask(t *testing.T) {
 		refuseCommits(t, wk)
 		var err error
 		if kind == "delete" {
-			err = wk.DeleteTask(AsUser("alice"), second.ID, TaskDeleted.Say())
+			err = wk.DeleteTask(AsUser("alice"), second.ID, commitwords.TaskDeleted.Say())
 		} else {
 			err = complete(wk, "alice", second.ID)
 		}
@@ -211,7 +213,7 @@ func TestACatchUpOfACompletionOrADeleteNamesItsTask(t *testing.T) {
 		if err := complete(wk, "bob", first.ID); err != nil {
 			t.Fatalf("%s: bob's write: %v", kind, err)
 		}
-		if got, want := catchUpCommit(wk, "HEAD~1"), "alice\n"+TasksUncommittedSaved.Say()+"\n"+second.ID; got != want {
+		if got, want := catchUpCommit(wk, "HEAD~1"), "alice\n"+commitwords.TasksUncommittedSaved.Say()+"\n"+second.ID; got != want {
 			t.Errorf("%s: the catch-up %q, want %q", kind, got, want)
 		}
 		sha := strings.TrimSpace(wk.RunGit("rev-parse", "HEAD~1").Stdout)
@@ -257,7 +259,7 @@ func TestAHeldTaskWriteDoesNoCatchUp(t *testing.T) {
 		t.Fatal(err)
 	}
 	log := wk.RunGit("log", "--format=%s", head+"..HEAD").Stdout
-	if log == "" || strings.Contains(log, TasksUncommittedSaved.Say()) {
+	if log == "" || strings.Contains(log, commitwords.TasksUncommittedSaved.Say()) {
 		t.Errorf("the move's commits: %q", log)
 	}
 	if left := wk.GitUncommittedFiles(); len(left) != 0 {

@@ -19,6 +19,7 @@ import (
 	"strings"
 	"time"
 	"zonewiki/internal/atomicfile"
+	"zonewiki/internal/commitwords"
 	"zonewiki/internal/taskmodel"
 )
 
@@ -336,7 +337,7 @@ func (wk *Wiki) MendTaskFiles() {
 	}
 	wk.TaskFiles.Release()
 	if len(paths) > 0 {
-		if err := wk.GitCommit("", taskFilesMended.Say(), paths...); err != nil {
+		if err := wk.GitCommit("", commitwords.TaskFilesMended.Say(), paths...); err != nil {
 			Logf("the tasks' files moved to their spaces can't be committed: %v", err)
 		}
 	}

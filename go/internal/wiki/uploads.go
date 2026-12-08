@@ -20,6 +20,7 @@ import (
 	"strings"
 	"time"
 	"zonewiki/internal/atomicfile"
+	"zonewiki/internal/commitwords"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
@@ -587,7 +588,7 @@ func (wk *Wiki) StoreUpload(user Asker, owner Place, filename string, src io.Rea
 	}
 	wk.added(size)
 	// Written; a commit that fails is said, as for any write (NotCommitted).
-	return NotCommitted(wk.GitCommit(user.Name, fileUploaded.Say(name)+via, dest))
+	return NotCommitted(wk.GitCommit(user.Name, commitwords.FileUploaded.Say(name)+via, dest))
 }
 
 // FreeUploadName: filename, or with a number before its extension

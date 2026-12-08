@@ -208,6 +208,7 @@ var wikiImports = map[string]string{
 	"zonefiles":                      "Zonewiki's own files built into the binary: the browser code and the docs Help and zone_help show (files.go)",
 	"zonewiki/internal/asker":        "who asks, as every question of who may see or change something takes it",
 	"zonewiki/internal/atomicfile":   "a file written so that no reader sees half of it: the registries, the settings' companions, the caches",
+	"zonewiki/internal/commitwords":  "the words of Zonewiki's commit subjects, which a write says and a history reads",
 	"zonewiki/internal/gitrepo":      "git run in the wiki's repository, under a time limit (gitstore.go)",
 	"zonewiki/internal/jsonobj":      "JSON read a member at a time: task requests and task files",
 	"zonewiki/internal/mdimport":     "a folder of markdown notes turned into pages and files, for Import pages (imports.go)",
@@ -280,14 +281,15 @@ func TestWikiImportsOnlyThoseBelow(t *testing.T) {
 // main (Go refuses that anyway), nor the web, which imports them: the
 // tools answer a JSON-RPC message, and the web brings it to them over HTTP.
 var mcpImports = map[string]string{
-	"zonewiki/internal/asker":      "who asks: the asker a tool is called for, which every question of the wiki takes",
-	"zonewiki/internal/jsonobj":    "JSON read a member at a time: a tool's arguments, a JSON-RPC message",
-	"zonewiki/internal/mdtext":     "markdown source text: slugs, titles, headings, tags, wikilinks, code, lines",
-	"zonewiki/internal/render":     "a page's headings and their anchors as the parser finds them, for a tool that reads a section",
-	"zonewiki/internal/semantic":   "a semantic hit's score, as search_wiki shows it",
-	"zonewiki/internal/taskmodel":  "an assignee as the task store keeps it",
-	"zonewiki/internal/textsearch": "a search query, its limit, and the titles close to one",
-	"zonewiki/internal/wiki":       "the wiki, whose operations the tools call",
+	"zonewiki/internal/asker":       "who asks: the asker a tool is called for, which every question of the wiki takes",
+	"zonewiki/internal/commitwords": "the words of a commit's subject, which a tool's write says (a task's, a replace)",
+	"zonewiki/internal/jsonobj":     "JSON read a member at a time: a tool's arguments, a JSON-RPC message",
+	"zonewiki/internal/mdtext":      "markdown source text: slugs, titles, headings, tags, wikilinks, code, lines",
+	"zonewiki/internal/render":      "a page's headings and their anchors as the parser finds them, for a tool that reads a section",
+	"zonewiki/internal/semantic":    "a semantic hit's score, as search_wiki shows it",
+	"zonewiki/internal/taskmodel":   "an assignee as the task store keeps it",
+	"zonewiki/internal/textsearch":  "a search query, its limit, and the titles close to one",
+	"zonewiki/internal/wiki":        "the wiki, whose operations the tools call",
 }
 
 // mcpTestImports: what of Zonewiki the tools' tests may import besides
@@ -342,6 +344,7 @@ func TestMCPImportsOnlyThoseBelow(t *testing.T) {
 // server and serves it.
 var webImports = map[string]string{
 	"zonewiki/internal/asker":        "who asks: the asker a request's session or token makes, which every question of the wiki takes",
+	"zonewiki/internal/commitwords":  "the words of a task's commit subjects, which a handler's write says",
 	"zonewiki/internal/jsonobj":      "JSON read a member at a time: a request's body, the task API's requests",
 	"zonewiki/internal/mcp":          "the assistants' tools, whose HTTP door, /mcp, the web is (mcpweb.go)",
 	"zonewiki/internal/mdimport":     "a folder of markdown notes as Import pages plans it, for the form that shows the plan",

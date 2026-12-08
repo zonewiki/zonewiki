@@ -4,43 +4,83 @@ import (
 	"strings"
 	"testing"
 
+	"zonewiki/internal/commitwords"
 	"zonewiki/internal/taskmodel"
 )
+
+// The subjects the wiki says and reads with the commit wordings
+// (go/internal/commitwords): how a page's history names them, what
+// Changes tells, a task's update in steps, a list come to a place.
+
+// TestOldSubjectsReadAsBefore: subjects written by earlier versions of
+// Zonewiki (the Python one's "Initial import", the wordings unchanged
+// since 2026-10-26, the undos since 2026-11-18, the rest as written) read
+// in a page's history as they always did.
+func TestOldSubjectsReadAsBefore(t *testing.T) {
+	entries := []GitEntry{{Sha: "abc1234ffff", Time: "2026-11-01 10:00", Path: "notes/b.md"}}
+	for subject, want := range map[string]string{
+		"Initial import":                                      "Imported",
+		"Save notes/b":                                        "Edited",
+		"Update notes/b":                                      "Edited",
+		"Update how to quit":                                  "Update how to quit",
+		"Create notes/b":                                      "Created",
+		"Delete notes/b":                                      "Deleted",
+		"Rename notes/a to notes/b":                           "Renamed from “notes/a”",
+		"Rename notes/b to notes/c":                           "Renamed to “notes/c”",
+		"Rename notes/x to notes/y":                           "Link updated (“notes/x” renamed)",
+		"Promote 2026-10-01_idea to notes/b":                  "Moved from Notes",
+		"Append 2026-10-01_idea to notes/b":                   "Note appended",
+		"Restore notes/b to abc1234":                          "Restored the version of 2026-11-01 10:00",
+		"Restore notes/b to def5678":                          "Restored an older version",
+		"Undo abc1234: Update notes/b":                        "Undid the change of 2026-11-01 10:00",
+		"Undo 2 changes: abc1234 def5678":                     "Undid 2 changes",
+		"Save 3 files in spaces/dev":                          "Save 3 files in spaces/dev",
+		"Create task":                                         "Created",
+		"Update task":                                         "Edited",
+		"Delete task":                                         "Deleted",
+		"Update tasks":                                        "Edited",
+		"Create list #board":                                  "Create list #board",
+		"Share list #board":                                   "Share list #board",
+		"Move list #board to the space dev":                   "Move list #board to the space dev",
+		"Rename list #board to #plans":                        "Rename list #board to #plans",
+		"Move task to another space and complete task":        "Move task to another space and complete task",
+		"Upload notes/a.png (MCP)":                            "Upload notes/a.png (MCP)",
+		"Rename tag #a to #b":                                 "Rename tag #a to #b",
+		"Merge tag #a into #b":                                "Merge tag #a into #b",
+		"Remove the space dev: its pages":                     "Remove the space dev: its pages",
+		"Move pages in from another space":                    "Move pages in from another space",
+		"Re-point links to notes/b":                           "Re-point links to notes/b",
+		`Replace "x": fix typos`:                              `Replace "x": fix typos`,
+		"Note the format of the wiki's files":                 "Note the format of the wiki's files",
+		"Save 3 files before moving the folders into spaces/": "Save 3 files before moving the folders into spaces/",
+		"Add the example pages":                               "Add the example pages",
+		"Move 32 pages":                                       "Move 32 pages",
+	} {
+		if got := VersionLabel(GitEntry{Msg: subject, Path: "notes/b.md"}, entries); got != want {
+			t.Errorf("%q reads %q, want %q", subject, got, want)
+		}
+	}
+}
+
+// TestMovedPagesAndFilesAreSaid: what a commit says of pages and files
+// moved where its reader sees, pages and files apart, as
+// commitwords.PagesMoved reads it back (TestMovedPagesAndFilesReadBack).
+func TestMovedPagesAndFilesAreSaid(t *testing.T) {
+	for _, c := range []struct {
+		pages, files int
+		said         string
+	}{{20, 12, "20 pages and 12 files"}, {20, 0, "20 pages"}, {0, 12, "12 files"}, {1, 1, "1 page and 1 file"}, {2, 1, "2 pages and 1 file"}} {
+		if got := movedSaid(c.pages, c.files); got != c.said {
+			t.Errorf("movedSaid(%d, %d) = %q, want %q", c.pages, c.files, got, c.said)
+		}
+	}
+}
 
 // hostileNames: names a writer may give a slot that look like the words
 // around it, a slot, a mark, a line break or a regular expression.
 var hostileNames = []string{
 	"recipes", "", "%s", "a%sb", "x to #y", "#", "##x", "x\ny", "café", "Update task",
 	`$1\`, " with the group dev", ": via the assistant (connection x)",
-}
-
-// TestListAndTaskSubjectsAreSpelledAsBefore: each list and task entry,
-// said with any name, is byte for byte the subject its writer built by
-// hand before the table (the expressions below, as they were).
-func TestListAndTaskSubjectsAreSpelledAsBefore(t *testing.T) {
-	for _, a := range hostileNames {
-		for _, b := range hostileNames {
-			for old, said := range map[string]string{
-				"Create list #" + a:                                    listCreated.Say(a),
-				"Delete list #" + a:                                    listDeleted.Say(a),
-				"Share list #" + a:                                     listShared.Say(a),
-				"Share list #" + a + " with the group " + b:            listSharedWith.Say(a, b),
-				"Move list #" + a + " to " + b:                         listMovedTo.Say(a, b),
-				"Rename list #" + a + " to #" + b:                      listRenamed.Say(a, b),
-				"Change the settings of list #" + a:                    listSettingsChanged.Say(a),
-				"Pin list #" + a:                                       listPinned.Say(a),
-				"Pin list #" + a + " first":                            listPinnedFirst.Say(a),
-				"Unpin list #" + a:                                     listUnpinned.Say(a),
-				"Name the pins of a space's #" + a + " with its space": generalPinsNamed.Say(a),
-				"Put the shared tasks without a list in #" + a:         generalFilled.Say(a),
-				"Import " + a + " tasks":                               TasksImported.Say(a),
-			} {
-				if old != said {
-					t.Errorf("said %q, was %q", said, old)
-				}
-			}
-		}
-	}
 }
 
 // oldStatusMessage and oldMovedMessage: StatusMessage and MovedMessage
@@ -78,7 +118,7 @@ func oldMovedMessage(msg string, tasks bool) string {
 // steps (StatusMessage, then MovedMessage when it went to another space,
 // then the suffix of who wrote it), is byte for byte what it was, for
 // every status asked and any suffix; the batches' words of the web
-// (TasksUpdated and the rest) go through MovedMessage the same way.
+// (commitwords.TasksUpdated and the rest) go through MovedMessage the same way.
 func TestTaskUpdateSubjectsAreSpelledAsBefore(t *testing.T) {
 	var datas []JSONObj
 	for _, keys := range [][]string{nil, {"wont_do"}, {"completed"}, {"wont_do", "completed"}} {
@@ -99,7 +139,7 @@ func TestTaskUpdateSubjectsAreSpelledAsBefore(t *testing.T) {
 			}
 		}
 	}
-	for _, w := range []commitWord{TasksUpdated, TasksReopened, TasksClosedWontDo, TasksCompleted} {
+	for _, w := range []commitwords.Word{commitwords.TasksUpdated, commitwords.TasksReopened, commitwords.TasksClosedWontDo, commitwords.TasksCompleted} {
 		said = append(said, w.Say())
 	}
 	for _, msg := range said {
@@ -108,19 +148,6 @@ func TestTaskUpdateSubjectsAreSpelledAsBefore(t *testing.T) {
 				if got, want := MovedMessage(msg, tasks)+suffix, oldMovedMessage(msg, tasks)+suffix; got != want {
 					t.Errorf("MovedMessage(%q, %v)+%q = %q, was %q", msg, tasks, suffix, got, want)
 				}
-			}
-		}
-	}
-}
-
-// TestEveryListSlotFollowsTheMark: a list's name is said right after
-// listMark in every entry, where namesList finds it.
-func TestEveryListSlotFollowsTheMark(t *testing.T) {
-	for _, w := range allWordings {
-		parts := strings.Split(w.words, "%s")
-		for i, s := range w.slots {
-			if s == aList && !strings.HasSuffix(parts[i], listMark) {
-				t.Errorf("%q says a list without %q before it", w.words, listMark)
 			}
 		}
 	}
@@ -161,7 +188,7 @@ func TestSaysListCameToReadsTheSubjectsAsBefore(t *testing.T) {
 		}
 	}
 	// Make private's list moves (carryList) say the private space by its name.
-	if got := listMovedTo.Say("board", placeWords(shed).String()); got != "Move list #board to the private space shed" {
+	if got := commitwords.ListMovedTo.Say("board", placeWords(shed).String()); got != "Move list #board to the private space shed" {
 		t.Errorf("a move into a private space says %q", got)
 	}
 	for msg, want := range map[string]bool{
@@ -175,49 +202,6 @@ func TestSaysListCameToReadsTheSubjectsAsBefore(t *testing.T) {
 	} {
 		if got := namesList(msg, "board"); got != want {
 			t.Errorf("namesList(%q, board) = %v, want %v", msg, got, want)
-		}
-	}
-}
-
-// TestOtherSubjectsAreSpelledAsBefore: the rest of Zonewiki's subjects
-// (a space's end, an upload, a tag's rename, links re-pointed, the
-// assistant's replace, a start's), said with any name and suffix, are
-// byte for byte what their writers built by hand before the table.
-func TestOtherSubjectsAreSpelledAsBefore(t *testing.T) {
-	for _, a := range hostileNames {
-		for _, b := range hostileNames {
-			for old, said := range map[string]string{
-				"Remove the space " + a + ": its pages":                spacePagesDeleted.Say(a),
-				"Remove the space " + a + ": the files no page showed": spaceLeftRemoved.Say(a),
-				"Upload " + a + b:                                             fileUploaded.Say(a) + b,
-				"Rename tag #" + a + " to #" + b:                              tagRenamed.Say(a, b),
-				"Merge tag #" + a + " into #" + b:                             tagMerged.Say(a, b),
-				"Re-point links to " + a:                                      linksRepointed.Say(a),
-				"Replace " + a + b:                                            PagesReplaced.Say(a) + b,
-				"Save " + a + " files in " + b:                                filesSaved.Say(a, b),
-				"Save " + a + " files before moving the folders into spaces/": savedBeforeMove.Say(a),
-			} {
-				if old != said {
-					t.Errorf("said %q, was %q", said, old)
-				}
-			}
-		}
-	}
-	for old, said := range map[string]string{
-		"Move pages in from another space":                              spacePagesMovedIn.Say(),
-		"Re-point links and pins to a renamed list":                     renamedListPointed.Say(),
-		"Re-point links and pins to a moved list":                       movedListPointed.Say(),
-		"Pin a new list":                                                newListPinned.Say(),
-		"Unpin a deleted list":                                          deletedListUnpinned.Say(),
-		"Add the example pages":                                         examplesAdded.Say(),
-		"Note the format of the wiki's files":                           formatNoted.Say(),
-		"Move tasks' files to their tasks' spaces":                      taskFilesMended.Say(),
-		"Stop keeping Zonewiki's own files in git":                      ownFilesUntracked.Say(),
-		"Move the users' and the groups' folders into spaces/":          foldersMoved.Say(),
-		"Re-point links, list names and pins to the folders in spaces/": foldersRepointed.Say(),
-	} {
-		if old != said {
-			t.Errorf("said %q, was %q", said, old)
 		}
 	}
 }

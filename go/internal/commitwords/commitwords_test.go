@@ -1,0 +1,141 @@
+package commitwords
+
+import (
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"slices"
+	"strconv"
+	"strings"
+	"testing"
+)
+
+// sampleSlots: a value of each kind of slot, as a writer fills it.
+var sampleSlots = map[slot]string{
+	aName:     "notes/plan",
+	aPhrase:   "recipes/",
+	aSha:      "abc1234",
+	aCount:    "3",
+	someMoves: "20 pages and 1 file",
+	aKind:     "pages",
+	aText:     "Update notes/plan",
+	aList:     "recipes",
+}
+
+// allWordings: every entry of both tables.
+var allWordings = slices.Concat(commitWordings, saidWordings)
+
+// TestEveryCommitWordingReadsBack: every entry, written with sample
+// slots, is read back by itself with the same slots, and by no other
+// entry of its table, so what writes a subject and what reads it agree.
+func TestEveryCommitWordingReadsBack(t *testing.T) {
+	for _, w := range allWordings {
+		table := commitWordings
+		if !slices.ContainsFunc(commitWordings, func(c Word) bool { return c.words == w.words }) {
+			table = saidWordings
+		}
+		var slots []string
+		for _, s := range w.slots {
+			slots = append(slots, sampleSlots[s])
+		}
+		subject := w.Say(slots...)
+		if got := w.read(subject); !slices.Equal(got, slots) {
+			t.Errorf("%q reads back as %q, want %q", subject, got, slots)
+		}
+		for _, other := range table {
+			if other.words != w.words && other.read(subject) != nil {
+				t.Errorf("%q is read by %q too", subject, other.words)
+			}
+		}
+	}
+}
+
+// TestASubjectSaidWithTheWrongSlotsFails: a writer that gives an entry
+// fewer or more slots than its words have fails at once, as a wrong entry
+// does at load, rather than writing a subject no reader reads back.
+func TestASubjectSaidWithTheWrongSlotsFails(t *testing.T) {
+	for _, slots := range [][]string{{"plans"}, {"plans", "plans2", "extra"}} {
+		func() {
+			defer func() {
+				if recover() == nil {
+					t.Errorf("PageRenamed.Say(%q) didn't fail", slots)
+				}
+			}()
+			PageRenamed.Say(slots...)
+		}()
+	}
+}
+
+// TestEveryCommitWordingIsInTheTable: each entry made in commitwords.go
+// is in commitWordings or saidWordings, once.
+func TestEveryCommitWordingIsInTheTable(t *testing.T) {
+	f, err := parser.ParseFile(token.NewFileSet(), "commitwords.go", nil, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	made := 0
+	ast.Inspect(f, func(n ast.Node) bool {
+		if c, ok := n.(*ast.CallExpr); ok {
+			if id, ok := c.Fun.(*ast.Ident); ok && id.Name == "commitWords" {
+				made++
+			}
+		}
+		return true
+	})
+	seen := map[string]bool{}
+	for _, w := range allWordings {
+		if seen[w.words] {
+			t.Errorf("%q is in the tables twice", w.words)
+		}
+		seen[w.words] = true
+	}
+	if made != len(seen) {
+		t.Errorf("commitwords.go makes %d entries, the tables hold %d", made, len(seen))
+	}
+}
+
+// TestCommitsAreReadOnlyThroughTheTable: the readers of commit subjects
+// (a page's history, Changes, what a reader is told of a list) have no
+// pattern of their own: no regular expression, and no text that begins as
+// an entry's words do.
+func TestCommitsAreReadOnlyThroughTheTable(t *testing.T) {
+	for _, file := range []string{"../wiki/versions.go", "../wiki/changes.go", "../wiki/access.go"} {
+		f, err := parser.ParseFile(token.NewFileSet(), file, nil, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, imp := range f.Imports {
+			if imp.Path.Value == `"regexp"` {
+				t.Errorf("%s reads with regexp: a commit wording goes in commitwords.go", file)
+			}
+		}
+		ast.Inspect(f, func(n ast.Node) bool {
+			lit, ok := n.(*ast.BasicLit)
+			if !ok || lit.Kind != token.STRING {
+				return true
+			}
+			s, _ := strconv.Unquote(lit.Value)
+			for _, w := range allWordings {
+				if start := strings.Split(w.words, "%s")[0]; len(start) > 4 && strings.HasPrefix(s, start) {
+					t.Errorf("%s spells %q, the words of the entry %q: Say or read it", file, s, w.words)
+				}
+			}
+			return true
+		})
+	}
+}
+
+// TestMovedPagesAndFilesReadBack: what a commit says of pages and files
+// moved where its reader sees, pages and files apart (movedSaid in package
+// wiki), reads back as that entry, and so does the count of before, of
+// pages and files together.
+func TestMovedPagesAndFilesReadBack(t *testing.T) {
+	for _, said := range []string{"20 pages and 12 files", "20 pages", "12 files", "1 page and 1 file", "2 pages and 1 file"} {
+		if got := PagesMoved.read("Move " + said); !slices.Equal(got, []string{said}) {
+			t.Errorf("%q reads back as %q", "Move "+said, got)
+		}
+	}
+	if got := PagesMoved.read("Move 32 pages"); !slices.Equal(got, []string{"32 pages"}) {
+		t.Errorf("an older subject reads back as %q", got)
+	}
+}

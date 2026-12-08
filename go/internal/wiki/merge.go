@@ -16,6 +16,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"zonewiki/internal/commitwords"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/render"
 )
@@ -82,7 +83,7 @@ func (wk *Wiki) commitOthersDraft(user Asker, slug, path string) error {
 	if files, err := wk.gitUncommitted(rel); err != nil || len(files) == 0 {
 		return pendingUnknown(err)
 	}
-	if err := wk.GitCommit(author, pageSaved.Say(slug), path); err != nil {
+	if err := wk.GitCommit(author, commitwords.PageSaved.Say(slug), path); err != nil {
 		if !wk.CanSeePath(user, rel) {
 			return wk.unseenNotCommitted(err)
 		}
@@ -162,7 +163,7 @@ func (wk *Wiki) CommitOthersDrafts(user Asker, in func(rel string) bool) error {
 		files := byGroup[folder]
 		msg := CommitMessage(files[0])
 		if len(files) > 1 {
-			msg = filesSaved.Say(strconv.Itoa(len(files)), folder)
+			msg = commitwords.FilesSaved.Say(strconv.Itoa(len(files)), folder)
 		}
 		paths := make([]string, len(files))
 		for i, fp := range files {
@@ -176,7 +177,7 @@ func (wk *Wiki) CommitOthersDrafts(user Asker, in func(rel string) bool) error {
 		files := byOwner[owner]
 		msg := CommitMessage(files[0])
 		if len(files) > 1 {
-			msg = filesSaved.Say(strconv.Itoa(len(files)), UserFolder(owner))
+			msg = commitwords.FilesSaved.Say(strconv.Itoa(len(files)), UserFolder(owner))
 		}
 		paths := make([]string, len(files))
 		for i, fp := range files {

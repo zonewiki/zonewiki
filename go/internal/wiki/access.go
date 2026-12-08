@@ -35,6 +35,7 @@ import (
 	"time"
 	"unicode"
 	"unicode/utf8"
+	"zonewiki/internal/commitwords"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
@@ -925,13 +926,13 @@ func (wk *Wiki) listCameToSeen(user Asker, sha, msg string, named []string) bool
 // name moved to owner's place (SetListPlaceOp) or made shared there
 // (ShareListOp), a message that names nothing but the list and that place.
 func saysListCameTo(msg, name string, owner Owner) bool {
-	if msg == listMovedTo.Say(name, placeWords(owner).String()) {
+	if msg == commitwords.ListMovedTo.Say(name, placeWords(owner).String()) {
 		return true
 	}
 	if g, ok := owner.Group(); ok {
-		return msg == listSharedWith.Say(name, g)
+		return msg == commitwords.ListSharedWith.Say(name, g)
 	}
-	return owner.Shared() && msg == listShared.Say(name)
+	return owner.Shared() && msg == commitwords.ListShared.Say(name)
 }
 
 // registryAt: the names of the lists in owner's registry as the commit at
@@ -965,11 +966,11 @@ func (wk *Wiki) registryAt(at string, owner Owner) ([]string, bool) {
 // a whole word ("#hiring-2" is another list).
 func namesList(msg, name string) bool {
 	for rest := msg; ; {
-		i := strings.Index(rest, listMark+name)
+		i := strings.Index(rest, commitwords.ListMark+name)
 		if i < 0 {
 			return false
 		}
-		rest = rest[i+len(listMark)+len(name):]
+		rest = rest[i+len(commitwords.ListMark)+len(name):]
 		if listNameEnds(rest) {
 			return true
 		}

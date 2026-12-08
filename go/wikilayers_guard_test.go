@@ -42,7 +42,6 @@ var wikiLayers = []string{"base", "access", "tasks", "pages", "search", "news", 
 var wikiLayerOf = map[string]string{
 	// base
 	"clock.go":           "base",
-	"commitwords.go":     "base",
 	"config.go":          "base",
 	"configfile.go":      "base",
 	"ctime_linux.go":     "base",

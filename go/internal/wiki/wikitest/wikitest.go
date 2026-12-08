@@ -17,6 +17,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"zonewiki/internal/commitwords"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/semantic"
 	"zonewiki/internal/settingsfile"
@@ -467,7 +468,7 @@ func NewTask(t *testing.T, wk *wiki.Wiki, user, title string, private bool, more
 	for i := 0; i+1 < len(more); i += 2 {
 		data.Set(more[i], more[i+1])
 	}
-	task, err := wk.CreateTask(wiki.AsUser(user), data, wiki.TaskCreated.Say())
+	task, err := wk.CreateTask(wiki.AsUser(user), data, commitwords.TaskCreated.Say())
 	if err != nil {
 		t.Fatal(err)
 	}

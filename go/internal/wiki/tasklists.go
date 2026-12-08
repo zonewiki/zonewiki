@@ -19,6 +19,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"zonewiki/internal/commitwords"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
@@ -467,7 +468,7 @@ func (wk *Wiki) SetMineParams(user Asker, was string, set map[string]string) err
 	if err != nil {
 		return err
 	}
-	return wk.CommitLists(user, mySettingsChanged.Say(), path)
+	return wk.CommitLists(user, commitwords.MySettingsChanged.Say(), path)
 }
 
 // MineOrder: the manual order of user's My tasks as the view shows it, task
@@ -1070,10 +1071,10 @@ func (wk *Wiki) CreateListOp(user Asker, name string, private, pin bool, group, 
 		paths = append(paths, path...)
 	}
 	mine, theirs := wk.listFilesApart(user, owner, paths)
-	if err := wk.CommitLists(user, listCreated.Say(list)+suffix, mine); err != nil {
+	if err := wk.CommitLists(user, commitwords.ListCreated.Say(list)+suffix, mine); err != nil {
 		return ListRef(owner, list), err
 	}
-	return ListRef(owner, list), NotCommitted(wk.commitApart(user, newListPinned.Say(), theirs))
+	return ListRef(owner, list), NotCommitted(wk.commitApart(user, commitwords.NewListPinned.Say(), theirs))
 }
 
 // GeneralFor: the list "general" of the place owner (the main space's, a
@@ -1441,10 +1442,10 @@ func (wk *Wiki) ApplyListDelete(user Asker, plan *listDeletePlan, suffix string)
 		paths = append(paths, path...)
 	}
 	mine, theirs := wk.listFilesApart(user, l.Owner, paths)
-	if err := wk.TaskFiles.WriteBothLocked(user, plan.Active, plan.closed, listDeleted.Say(l.Name)+suffix, mine...); err != nil {
+	if err := wk.TaskFiles.WriteBothLocked(user, plan.Active, plan.closed, commitwords.ListDeleted.Say(l.Name)+suffix, mine...); err != nil {
 		return n, err
 	}
-	if err := wk.commitApart(user, deletedListUnpinned.Say(), theirs); err != nil {
+	if err := wk.commitApart(user, commitwords.DeletedListUnpinned.Say(), theirs); err != nil {
 		return n, NotCommitted(err)
 	}
 	wk.listFollowsMoved(l.Owner, l.Name, taskmodel.SharedOwner, "") // nobody follows what is gone
@@ -1515,9 +1516,9 @@ func (wk *Wiki) ShareListOp(user Asker, ref, group, yes, suffix string, check ..
 	if err != nil {
 		return "", err
 	}
-	msg := listShared.Say(l.Name)
+	msg := commitwords.ListShared.Say(l.Name)
 	if g != "" {
-		msg = listSharedWith.Say(l.Name, g)
+		msg = commitwords.ListSharedWith.Say(l.Name, g)
 	}
 	// Shared now, and theirs to manage.
 	err = wk.moveListTo(user, l, to, msg+suffix, func(e *taskfiles.List) { e.SetOwners([]string{user.Name}) }, check)
@@ -1589,7 +1590,7 @@ func (wk *Wiki) moveListTo(user Asker, l ListInfo, to Owner, message string, mad
 		return err
 	}
 	wk.listFollowsMoved(l.Owner, l.Name, to, l.Name) // followed there by who sees it there
-	return NotCommitted(wk.commitApart(user, movedListPointed.Say(), theirs))
+	return NotCommitted(wk.commitApart(user, commitwords.MovedListPointed.Say(), theirs))
 }
 
 // newMovePlan: newListPlan for the move of the list l to the place to,
@@ -1615,7 +1616,7 @@ func (wk *Wiki) moveStopped(user Asker, to Owner, written []string, err error) e
 	if len(mine) > 0 {
 		theirs = append(theirs, placeFiles{place: wk.OwnerPlace(to), files: mine})
 	}
-	return errors.Join(err, NotCommitted(wk.commitApart(user, movedListPointed.Say(), theirs)))
+	return errors.Join(err, NotCommitted(wk.commitApart(user, commitwords.MovedListPointed.Say(), theirs)))
 }
 
 // PinListOp pins the list user names ref ("1": last), makes it their first
@@ -1641,18 +1642,18 @@ func (wk *Wiki) PinListOp(user Asker, ref, pin string) error {
 		return err
 	}
 	is := func(r string) bool { x, ok := ResolveList(r, lists); return ok && x.Ref == l.Ref }
-	msg := listPinned.Say(l.Name)
+	msg := commitwords.ListPinned.Say(l.Name)
 	switch pin {
 	case "0":
 		reg.Pinned = slices.DeleteFunc(reg.Pinned, is)
-		msg = listUnpinned.Say(l.Name)
+		msg = commitwords.ListUnpinned.Say(l.Name)
 	case "1":
 		if !slices.ContainsFunc(reg.Pinned, is) {
 			reg.Pinned = append(reg.Pinned, l.Ref)
 		}
 	case "first":
 		reg.Pinned = append([]string{l.Ref}, slices.DeleteFunc(reg.Pinned, is)...)
-		msg = listPinnedFirst.Say(l.Name)
+		msg = commitwords.ListPinnedFirst.Say(l.Name)
 	default:
 		return Refuse(msgListPinInvalid)
 	}
@@ -1702,7 +1703,7 @@ func (wk *Wiki) PinOrderOp(user Asker, refs []string) error {
 	if err != nil {
 		return err
 	}
-	return wk.CommitLists(user, pinsReordered.Say(), path)
+	return wk.CommitLists(user, commitwords.PinsReordered.Say(), path)
 }
 
 // placeWords: a list's place as a commit or a message says it: "the main
@@ -1736,7 +1737,7 @@ func (wk *Wiki) SetListPlaceOp(user Asker, ref, group, yes, suffix string, check
 	if err != nil {
 		return "", err
 	}
-	return ListRef(to, l.Name), wk.moveListTo(user, l, to, listMovedTo.Say(l.Name, placeWords(to).String())+suffix, nil, check)
+	return ListRef(to, l.Name), wk.moveListTo(user, l, to, commitwords.ListMovedTo.Say(l.Name, placeWords(to).String())+suffix, nil, check)
 }
 
 // CheckListPlace: why SetListPlaceOp of the same list and group would be
@@ -1863,5 +1864,5 @@ func (wk *Wiki) SetListSettingsOp(user Asker, ref string, set map[string]string)
 	if err != nil {
 		return err
 	}
-	return wk.CommitLists(user, listSettingsChanged.Say(l.Name), path)
+	return wk.CommitLists(user, commitwords.ListSettingsChanged.Say(l.Name), path)
 }

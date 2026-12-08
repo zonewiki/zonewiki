@@ -15,6 +15,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"zonewiki/internal/commitwords"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/render"
@@ -1020,11 +1021,11 @@ func (wk *Wiki) OtherSpace(from, to Owner) bool {
 // (msg, its words without the move), and no space named, as the commit is
 // read in both.
 func MovedMessage(msg string, tasks bool) string {
-	moved, and := taskMoved, taskMovedAnd
+	moved, and := commitwords.TaskMoved, commitwords.TaskMovedAnd
 	if tasks {
-		moved, and = tasksMoved, tasksMovedAnd
+		moved, and = commitwords.TasksMoved, commitwords.TasksMovedAnd
 	}
-	if msg == taskUpdated.Say() || msg == TasksUpdated.Say() {
+	if msg == commitwords.TaskUpdated.Say() || msg == commitwords.TasksUpdated.Say() {
 		return moved.Say()
 	}
 	return and.Say(strings.ToLower(msg[:1]) + msg[1:])
@@ -1035,19 +1036,19 @@ func MovedMessage(msg string, tasks bool) string {
 func StatusMessage(data JSONObj, st statusChange, didSkip bool) string {
 	switch {
 	case didSkip:
-		return taskSkipped.Say()
+		return commitwords.TaskSkipped.Say()
 	case data.Has("wont_do"):
 		if !st.wontDo {
-			return taskReopened.Say()
+			return commitwords.TaskReopened.Say()
 		}
-		return taskClosedWontDo.Say()
+		return commitwords.TaskClosedWontDo.Say()
 	case data.Has("completed"):
 		if !st.done {
-			return taskUncompleted.Say()
+			return commitwords.TaskUncompleted.Say()
 		}
-		return taskCompleted.Say()
+		return commitwords.TaskCompleted.Say()
 	}
-	return taskUpdated.Say()
+	return commitwords.TaskUpdated.Say()
 }
 
 // textUnchanged: a write that changes a task's title or description may say

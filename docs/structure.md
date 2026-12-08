@@ -87,8 +87,9 @@ go/layers_guard_test.go says, and only the web serves HTTP.
   - tasks and lists: tasks.go (writes), tasklogic.go, tasklists.go,
     listrename.go, listfollow.go, tasksyntax.go, taskaddress.go,
     taskalias.go (taskmodel's types), tasksetup.go;
-  - history: gitstore.go, versions.go, commitwords.go (the words of the
-    commit subjects), changes.go, lastchange.go, deletedpages.go;
+  - history: gitstore.go, versions.go, changes.go, lastchange.go,
+    deletedpages.go (the words of the commit subjects are
+    internal/commitwords);
   - refusals: refusal.go, and the texts in messages.go and
     messages_<area>.go (constants alone; go/messages_guard_test.go);
   - settings and people: configfile.go (the keys of .zone/config),
@@ -137,7 +138,9 @@ go/layers_guard_test.go says, and only the web serves HTTP.
     in, read as untrusted), internal/asker (who is asking),
     internal/atomicfile (a file no reader sees half of), internal/jsonobj
     (JSON objects a member at a time), internal/gitrepo (git run under a
-    time limit, pathspecs literal).
+    time limit, pathspecs literal), internal/commitwords (the words of
+    Zonewiki's commit subjects, said and read back by one table; its
+    guard reads the writers in wiki, web, mcp and taskfiles).
 
 ## public/: the browser code
 

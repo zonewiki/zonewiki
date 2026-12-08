@@ -9,14 +9,16 @@ package wiki
 import (
 	"path/filepath"
 	"strings"
+
+	"zonewiki/internal/commitwords"
 )
 
 // VersionLabel: what a commit did to the page, in words: Zonewiki's own commit
 // messages read alike in a list, so they are named by kind (the labels of
-// commitWordings); others as written.
+// the commit wordings, commitwords.HistoryLabel); others as written.
 func VersionLabel(e GitEntry, entries []GitEntry) string {
 	msg := CommitWhat(e.Msg, e.CommitMark)
-	label, ok := historyLabel(msg, e.Path, func(sha string) (string, bool) {
+	label, ok := commitwords.HistoryLabel(msg, e.Path, func(sha string) (string, bool) {
 		if i := VersionIndex(entries, sha); i >= 0 {
 			return entries[i].Time, true
 		}

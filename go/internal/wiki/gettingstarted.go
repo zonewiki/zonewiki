@@ -15,6 +15,8 @@ import (
 	"io/fs"
 	"path"
 	"strings"
+
+	"zonewiki/internal/commitwords"
 )
 
 //go:embed examples/tour/*.md
@@ -66,6 +68,6 @@ func (wk *Wiki) ExamplePagesOp(user Asker) error {
 		return RefuseAs(RefusedNotFound, msgPageNoHome)
 	}
 	pages = append(pages, pageWrite{slug: "index", text: withLine(*text, examplesLine)})
-	_, err = wk.writePagesOp(user, pagesWrite{pages: pages, message: examplesAdded.Say(), what: "the home page"})
+	_, err = wk.writePagesOp(user, pagesWrite{pages: pages, message: commitwords.ExamplesAdded.Say(), what: "the home page"})
 	return err
 }

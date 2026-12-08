@@ -15,6 +15,7 @@ import (
 	"strings"
 	"time"
 	"unicode"
+	"zonewiki/internal/commitwords"
 	"zonewiki/internal/mdtext"
 )
 
@@ -496,8 +497,9 @@ func seesWhole(past *pastSeer, sha string, changes []FileChange) bool {
 // names their number ("Update 3 pages"), a folder's pages moved out the
 // folder. Nothing they see (a commit whose files aren't known): "Change
 // files you don't see". The words are entries of Zonewiki's own commit
-// wordings (commitWordings: "Update p" reads Edited in a page's history;
-// a rename's reader of one end alone is told pageMovedIn or pageMovedOut),
+// wordings (go/internal/commitwords: "Update p" reads Edited in a page's
+// history; a rename's reader of one end alone is told
+// commitwords.PageMovedIn or commitwords.PageMovedOut),
 // each name on one line.
 func (wk *Wiki) partSaid(sha string, seen []FileChange, rn *renames) string {
 	seenPaths := make(map[string]bool, len(seen))
@@ -511,14 +513,14 @@ func (wk *Wiki) partSaid(sha string, seen []FileChange, rn *renames) string {
 	}
 	m := sortMoves(gone, added, moves, seenPaths)
 	phrases := m.said()
-	phrases = append(phrases, someSaid(pageDeleted, someDeleted, m.deleted)...)
-	phrases = append(phrases, someSaid(pageCreated, someCreated, m.created)...)
-	phrases = append(phrases, someSaid(pageUpdated, someUpdated, changed)...)
+	phrases = append(phrases, someSaid(commitwords.PageDeleted, commitwords.SomeDeleted, m.deleted)...)
+	phrases = append(phrases, someSaid(commitwords.PageCreated, commitwords.SomeCreated, m.created)...)
+	phrases = append(phrases, someSaid(commitwords.PageUpdated, commitwords.SomeUpdated, changed)...)
 	if tasks {
-		phrases = append(phrases, tasksChanged.Say())
+		phrases = append(phrases, commitwords.TasksChanged.Say())
 	}
 	if len(phrases) == 0 {
-		return noneSeen.Say()
+		return commitwords.NoneSeen.Say()
 	}
 	return strings.Join(phrases, "; ")
 }
@@ -573,7 +575,7 @@ func sortMoves(gone, added []string, moves map[string]string, seen map[string]bo
 	for _, p := range gone {
 		switch n, ok := moves[p]; {
 		case ok && seen[n]:
-			m.renamed = append(m.renamed, pageRenamed.Say(saidName(p), saidName(n)))
+			m.renamed = append(m.renamed, commitwords.PageRenamed.Say(saidName(p), saidName(n)))
 			if saidIsPage(p) {
 				m.movedPages++
 			}
@@ -603,23 +605,23 @@ func (m partMoves) said() []string {
 	case len(m.renamed) == 1:
 		phrases = append(phrases, m.renamed[0])
 	case len(m.renamed) > 1:
-		phrases = append(phrases, pagesMoved.Say(movedSaid(m.movedPages, len(m.renamed)-m.movedPages)))
+		phrases = append(phrases, commitwords.PagesMoved.Say(movedSaid(m.movedPages, len(m.renamed)-m.movedPages)))
 	}
 	switch {
 	case len(m.movedOut) == 1:
-		phrases = append(phrases, pageMovedOut.Say(m.movedOut[0]))
+		phrases = append(phrases, commitwords.PageMovedOut.Say(m.movedOut[0]))
 	case len(m.movedOut) > 1:
-		phrases = append(phrases, pageMovedOut.Say(commonFolder(m.movedOut)))
+		phrases = append(phrases, commitwords.PageMovedOut.Say(commonFolder(m.movedOut)))
 	}
 	if m.movedIn {
-		phrases = append(phrases, pageMovedIn.Say())
+		phrases = append(phrases, commitwords.PageMovedIn.Say())
 	}
 	return phrases
 }
 
 // someSaid: the phrase for the files at paths: one by its name, more by
 // their number, "pages" or, with one not a page among them, "files".
-func someSaid(one, many commitWord, paths []string) []string {
+func someSaid(one, many commitwords.Word, paths []string) []string {
 	switch {
 	case len(paths) == 1:
 		return []string{one.Say(saidName(paths[0]))}
@@ -1010,7 +1012,7 @@ func UndoneSays(u *undone) string {
 // alone, so no words of a link are said there.
 func (wk *Wiki) UndoneSaid(user Asker, sha string) string {
 	full, what, ok := wk.CommitOf(strings.ToLower(strings.TrimSpace(sha)))
-	if !ok || !changeUndone.startsLike(what) {
+	if !ok || !commitwords.ChangeUndone.StartsLike(what) {
 		return ""
 	}
 	a, err := wk.undoAsked(user, []string{full})

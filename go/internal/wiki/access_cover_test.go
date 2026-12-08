@@ -10,6 +10,7 @@ package wiki
 import (
 	"slices"
 	"testing"
+	"zonewiki/internal/commitwords"
 	"zonewiki/internal/taskmodel"
 )
 
@@ -117,7 +118,7 @@ func TestHistoryNamesAListMovedToWhereTheReaderSees(t *testing.T) {
 		t.Fatal(err)
 	}
 	out := headSHA(t, wk)
-	msg := listMovedTo.Say("moving", placeWords(Owner("")).String())
+	msg := commitwords.ListMovedTo.Say("moving", placeWords(Owner("")).String())
 	accessCoverSays(t, wk, out, msg, []string{dev}, map[string]string{"bob": msg, "alice": msg})
 	revert := `Revert "` + msg + `"`
 	accessCoverSays(t, wk, out, revert, []string{dev}, map[string]string{"bob": hiddenMsg, "alice": revert})
@@ -131,7 +132,7 @@ func TestHistoryNamesAListMovedToWhereTheReaderSees(t *testing.T) {
 	if _, err := wk.RenameListOp(alice, "dev/beds", "plots", ""); err != nil { // no list is called beds today
 		t.Fatal(err)
 	}
-	msg = listMovedTo.Say("beds", placeWords(taskmodel.SpaceOwner("dev")).String())
+	msg = commitwords.ListMovedTo.Say("beds", placeWords(taskmodel.SpaceOwner("dev")).String())
 	accessCoverSays(t, wk, in, msg, []string{dev}, map[string]string{"bob": hiddenMsg, "alice": msg})
 }
 

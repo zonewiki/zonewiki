@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"zonewiki/internal/commitwords"
 	"zonewiki/internal/mdtext"
 )
 
@@ -89,7 +90,7 @@ func (wk *Wiki) CreateQuicknote(user Asker, title string, content *string, suffi
 		return "", err
 	}
 	wk.added(int64(len(text)))
-	return slug, NotCommitted(wk.GitCommit(user.Name, pageCreated.Say(slug)+suffix, path))
+	return slug, NotCommitted(wk.GitCommit(user.Name, commitwords.PageCreated.Say(slug)+suffix, path))
 }
 
 // NotePath: the file of a note user may change.
@@ -127,7 +128,7 @@ func (wk *Wiki) MoveQuicknote(user Asker, slug, folder, name string, keepDate bo
 		kept, err = wk.keepPending(oldPath, slug)
 		return err
 	}
-	_, err = wk.movePage(user, oldPath, wk.SafePath(newSlug), slug, newSlug, notePromoted.Say(slug, newSlug)+suffix, keep)
+	_, err = wk.movePage(user, oldPath, wk.SafePath(newSlug), slug, newSlug, commitwords.NotePromoted.Say(slug, newSlug)+suffix, keep)
 	if _, ok := err.(*linksLeft); err != nil && !ok {
 		return "", kept, err
 	}
@@ -287,7 +288,7 @@ func (wk *Wiki) AppendQuicknote(user Asker, slug, target, heading, suffix string
 	// write, are re-pointed in Zonewiki's commits right after theirs
 	// (repointedApart, commitRepointed).
 	mine, theirs := wk.repointedApart(user, wk.placesOf(target), []string{targetPath, oldPath}, append(written, tasks...))
-	if err := NotCommitted(wk.GitCommit(user.Name, noteAppended.Say(slug, target)+suffix, mine...)); err != nil {
+	if err := NotCommitted(wk.GitCommit(user.Name, commitwords.NoteAppended.Say(slug, target)+suffix, mine...)); err != nil {
 		return anchor, kept, keptPage, err
 	}
 	return anchor, kept, keptPage, moreLinksLeft(linkErr, wk.commitRepointed(user, target, theirs))

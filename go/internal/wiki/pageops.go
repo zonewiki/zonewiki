@@ -20,6 +20,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"zonewiki/internal/commitwords"
 	"zonewiki/internal/mdimport"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/taskfiles"
@@ -235,7 +236,7 @@ func (wk *Wiki) DeletePageOp(user Asker, slug, suffix string) (kept bool, err er
 		return kept, err
 	}
 	wk.forgetUsage()
-	return kept, NotCommitted(wk.GitCommit(user.Name, pageDeleted.Say(slug)+suffix, path))
+	return kept, NotCommitted(wk.GitCommit(user.Name, commitwords.PageDeleted.Say(slug)+suffix, path))
 }
 
 // RestorePageOp writes the page's text as of version sha (a commit in its
@@ -311,7 +312,7 @@ func (wk *Wiki) restoreText(user Asker, path, slug, content, short, suffix strin
 	if err := wk.writeFile(user, path, &content, keep); err != nil {
 		return old, kept, err
 	}
-	return old, kept, NotCommitted(wk.GitCommit(user.Name, pageRestored.Say(slug, short)+suffix, path))
+	return old, kept, NotCommitted(wk.GitCommit(user.Name, commitwords.PageRestored.Say(slug, short)+suffix, path))
 }
 
 // CreatePageOp makes the page slug with content; refused when it
@@ -320,7 +321,7 @@ func (wk *Wiki) restoreText(user Asker, path, slug, content, short, suffix strin
 func (wk *Wiki) CreatePageOp(user Asker, slug, content, suffix string) error {
 	_, err := wk.writePagesOp(user, pagesWrite{
 		pages:   []pageWrite{{slug: slug, text: content, isNew: true}},
-		message: pageCreated.Say(slug) + suffix,
+		message: commitwords.PageCreated.Say(slug) + suffix,
 	})
 	return err
 }
@@ -458,13 +459,13 @@ func (wk *Wiki) SetAsideOp(user Asker, slug, mine, theirs string) error {
 	if err := write(&mine, keep); err != nil {
 		return err
 	}
-	if err := wk.GitCommit(user.Name, pageSetAside.Say(slug), path); err != nil {
+	if err := wk.GitCommit(user.Name, commitwords.PageSetAside.Say(slug), path); err != nil {
 		return err
 	}
 	if err := write(&theirs, nil); err != nil {
 		return err
 	}
-	if err := wk.GitCommit(user.Name, pageReloaded.Say(slug), path); err != nil {
+	if err := wk.GitCommit(user.Name, commitwords.PageReloaded.Say(slug), path); err != nil {
 		return err
 	}
 	wk.DropDraft(user.Name, path)
@@ -587,7 +588,7 @@ func (wk *Wiki) writeDraft(user Asker, slug, path string, current *string, text 
 		return err
 	}
 	if commit {
-		return NotCommitted(wk.GitCommit(user.Name, pageUpdated.Say(slug), path))
+		return NotCommitted(wk.GitCommit(user.Name, commitwords.PageUpdated.Say(slug), path))
 	} else {
 		wk.NoteDraft(path, user.Name)
 	}
@@ -681,7 +682,7 @@ func (wk *Wiki) RenamePageOp(user Asker, slug, newSlug, suffix, yes string) (cha
 		kept, err = wk.keepPending(path, slug)
 		return err
 	}
-	changed, err = wk.movePage(user, path, newPath, slug, newSlug, pageRenamed.Say(slug, newSlug)+suffix, keep)
+	changed, err = wk.movePage(user, path, newPath, slug, newSlug, commitwords.PageRenamed.Say(slug, newSlug)+suffix, keep)
 	return wk.seenFiles(user, changed), kept, err
 }
 
@@ -798,7 +799,7 @@ func (wk *Wiki) moveFolderPages(user Asker, folder, newFolder, suffix string, pa
 		kept, err = wk.keepPendingPages(paths, folder+"/")
 		return err
 	}
-	moves, changed, err = wk.moveFolder(user, folder, newFolder, folderMoved.Say(folder, newFolder)+suffix, keep)
+	moves, changed, err = wk.moveFolder(user, folder, newFolder, commitwords.FolderMoved.Say(folder, newFolder)+suffix, keep)
 	return moves, wk.seenFiles(user, changed), kept, err
 }
 
@@ -1080,9 +1081,9 @@ func (wk *Wiki) RenameTagOp(user Asker, tag, newName string, merge bool, suffix 
 			written = append(written, w.path)
 		}
 	}
-	msg := tagRenamed.Say(plan.Old, plan.name) + suffix
+	msg := commitwords.TagRenamed.Say(plan.Old, plan.name) + suffix
 	if plan.merges {
-		msg = tagMerged.Say(plan.Old, plan.name) + suffix
+		msg = commitwords.TagMerged.Say(plan.Old, plan.name) + suffix
 	}
 	if len(written) > 0 {
 		failed = errors.Join(failed, NotCommitted(wk.GitCommit(user.Name, msg, written...)))
@@ -1323,7 +1324,7 @@ func (wk *Wiki) ImportOp(user Asker, folder string, plan *mdimport.Plan, src fs.
 	if len(files) > 0 {
 		message += " and " + Counted(len(files), "file", "files")
 	}
-	kept, err = wk.writePagesOp(user, pagesWrite{pages: pages, message: pagesImported.Say(message, from) + suffix, what: to.home, also: written, quiet: true})
+	kept, err = wk.writePagesOp(user, pagesWrite{pages: pages, message: commitwords.PagesImported.Say(message, from) + suffix, what: to.home, also: written, quiet: true})
 	if err != nil && !WrittenAnyway(err) {
 		removeFiles()
 	}
@@ -1344,7 +1345,7 @@ func (wk *Wiki) importHome(user Asker, to ImportInto) (string, error) {
 			return "", err
 		}
 		wk.added(int64(len(text)))
-		if err := NotCommitted(wk.GitCommit(user.Name, pageCreated.Say(to.home), file)); err != nil {
+		if err := NotCommitted(wk.GitCommit(user.Name, commitwords.PageCreated.Say(to.home), file)); err != nil {
 			return "", err
 		}
 	}
@@ -1735,13 +1736,13 @@ func (p *undoPlan) shas() []string {
 // message: the undo's commit message, without what the door adds to it.
 func (p *undoPlan) message() string {
 	if len(p.commits) == 1 {
-		return changeUndone.Say(mdtext.RunePrefix(p.commits[0].sha, 7), p.commits[0].subject)
+		return commitwords.ChangeUndone.Say(mdtext.RunePrefix(p.commits[0].sha, 7), p.commits[0].subject)
 	}
 	shas := p.shas()
 	for i, sha := range shas {
 		shas[i] = mdtext.RunePrefix(sha, 7)
 	}
-	return changesUndone.Say(strconv.Itoa(len(p.commits)), strings.Join(shas, " "))
+	return commitwords.ChangesUndone.Say(strconv.Itoa(len(p.commits)), strings.Join(shas, " "))
 }
 
 // planUndo: what undoing the changes asked for takes: each page and upload
@@ -2002,7 +2003,7 @@ func (wk *Wiki) keepPending(path, slug string) (bool, error) {
 	if files, err := wk.gitUncommitted(rel); err != nil || len(files) == 0 {
 		return false, pendingUnknown(err)
 	}
-	if err := wk.GitCommit(wk.CommitAuthorOf(path, ""), pageSaved.Say(slug), path); err != nil {
+	if err := wk.GitCommit(wk.CommitAuthorOf(path, ""), commitwords.PageSaved.Say(slug), path); err != nil {
 		return false, writeFailed(fmt.Sprintf("nothing was changed: %s has text not in git yet, which couldn't be committed first", slug), err)
 	}
 	return true, nil
@@ -2093,7 +2094,7 @@ func (wk *Wiki) keepPendingPages(paths []string, what string) (int, error) {
 		}
 	}
 	for _, a := range authors {
-		if err := wk.GitCommit(a, pageSaved.Say(what), byAuthor[a]...); err != nil {
+		if err := wk.GitCommit(a, commitwords.PageSaved.Say(what), byAuthor[a]...); err != nil {
 			return 0, writeFailed("nothing was changed: pages with text not in git yet couldn't be committed first", err)
 		}
 	}

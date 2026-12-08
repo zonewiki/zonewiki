@@ -1,10 +1,12 @@
-// The words of Zonewiki's own commit subjects, in one table that both
-// sides use: what writes a commit says it with its entry (Say), and what
-// reads a commit back asks the same entry (read): a page's history names
-// it by kind (VersionLabel), Changes tells a reader who doesn't see all of
-// a commit Zonewiki's words for the part they see (partSaid), an undo is
+// Package commitwords is the words of Zonewiki's own commit subjects, in
+// one table that both sides use: what writes a commit says it with its
+// entry (Say), and what reads a commit back asks the same entry (read,
+// StartsLike, HistoryLabel). In package wiki, a page's history names it by
+// kind (VersionLabel), Changes tells a reader who doesn't see all of a
+// commit Zonewiki's words for the part they see (partSaid), an undo is
 // known by its subject (UndoneSaid), and a list's move or share into a
 // place a reader sees is told them as Zonewiki wrote it (saysListCameTo).
+// Pure functions on strings, nothing of the wiki's types.
 //
 // An entry is its words, a %s for each slot, and what each slot holds
 // (a slot): a page's or file's name, a version, a number, free text. A
@@ -19,8 +21,7 @@
 // read. TestEveryCommitWordingReadsBack writes each with sample slots and
 // reads it back; TestCommitSubjectsAreSaidWithTheTable finds a writer that
 // says a subject of its own words.
-
-package wiki
+package commitwords
 
 import (
 	"regexp"
@@ -55,9 +56,9 @@ const (
 	aText slot = `(?s:.*)`
 )
 
-// commitWord: one wording of a commit subject (the package's comment).
+// Word: one wording of a commit subject (the package's comment).
 // Its regular expression is made of its words and slots (commitWords).
-type commitWord struct {
+type Word struct {
 	words string
 	slots []slot
 	label func(m []string, path string, timeOf func(sha string) (string, bool)) string
@@ -65,7 +66,7 @@ type commitWord struct {
 }
 
 // commitWords: the entry of these words and slots, read back whole.
-func commitWords(words string, slots ...slot) commitWord {
+func commitWords(words string, slots ...slot) Word {
 	parts := strings.Split(words, "%s")
 	if len(parts) != len(slots)+1 {
 		panic("commit wording " + words + ": a slot for each %s")
@@ -74,19 +75,19 @@ func commitWords(words string, slots ...slot) commitWord {
 	for i, s := range slots {
 		expr += "(" + string(s) + ")" + regexp.QuoteMeta(parts[i+1])
 	}
-	return commitWord{words: words, slots: slots, re: regexp.MustCompile(expr + "$")}
+	return Word{words: words, slots: slots, re: regexp.MustCompile(expr + "$")}
 }
 
 // labelled: w, which a page's history names label (its matched slots,
 // the page's path at the commit, and the time of a version of the page).
-func (w commitWord) labelled(label func(m []string, path string, timeOf func(sha string) (string, bool)) string) commitWord {
+func (w Word) labelled(label func(m []string, path string, timeOf func(sha string) (string, bool)) string) Word {
 	w.label = label
 	return w
 }
 
 // Say: the subject of w with these slots, in order: one for each of its
 // slots, or it fails as a wrong entry does (commitWords).
-func (w commitWord) Say(slots ...string) string {
+func (w Word) Say(slots ...string) string {
 	if len(slots) != len(w.slots) {
 		panic("commit wording " + w.words + ": said with " + strconv.Itoa(len(slots)) + " slots")
 	}
@@ -103,7 +104,7 @@ func (w commitWord) Say(slots ...string) string {
 
 // read: the slots of subject, a commit's first line, when it is in w's
 // words; nil when it isn't.
-func (w commitWord) read(subject string) []string {
+func (w Word) read(subject string) []string {
 	if m := w.re.FindStringSubmatch(subject); m != nil {
 		return m[1:]
 	}
@@ -112,112 +113,112 @@ func (w commitWord) read(subject string) []string {
 
 // The wordings of a page's commits, as the page operations write them.
 var (
-	pageUpdated = commitWords("Update %s", aName).labelled(says("Edited"))
-	// pageSaved: text not in git yet committed first by whoever wrote it.
-	pageSaved     = commitWords("Save %s", aName).labelled(says("Edited"))
-	filesSaved    = commitWords("Save %s files in %s", aCount, aName)
-	pageCreated   = commitWords("Create %s", aName).labelled(says("Created"))
-	pageDeleted   = commitWords("Delete %s", aName).labelled(says("Deleted"))
-	initialImport = commitWords("Initial import").labelled(says("Imported"))
-	pageSetAside  = commitWords("Set aside an edit of %s", aName)
-	pageReloaded  = commitWords("Reload %s", aName)
-	pagesImported = commitWords("Import %s from %s", aText, aText)
-	folderMoved   = commitWords("Move %s/ to %s/", aName, aName)
-	// pageRenamed: to a reader who sees one end alone, a page moved in
-	// (pageMovedIn) or out (pageMovedOut) of their sight.
-	pageRenamed = commitWords("Rename %s to %s", aName, aName).labelled(moved(
+	PageUpdated = commitWords("Update %s", aName).labelled(says("Edited"))
+	// PageSaved: text not in git yet committed first by whoever wrote it.
+	PageSaved     = commitWords("Save %s", aName).labelled(says("Edited"))
+	FilesSaved    = commitWords("Save %s files in %s", aCount, aName)
+	PageCreated   = commitWords("Create %s", aName).labelled(says("Created"))
+	PageDeleted   = commitWords("Delete %s", aName).labelled(says("Deleted"))
+	InitialImport = commitWords("Initial import").labelled(says("Imported"))
+	PageSetAside  = commitWords("Set aside an edit of %s", aName)
+	PageReloaded  = commitWords("Reload %s", aName)
+	PagesImported = commitWords("Import %s from %s", aText, aText)
+	FolderMoved   = commitWords("Move %s/ to %s/", aName, aName)
+	// PageRenamed: to a reader who sees one end alone, a page moved in
+	// (PageMovedIn) or out (PageMovedOut) of their sight.
+	PageRenamed = commitWords("Rename %s to %s", aName, aName).labelled(moved(
 		"Renamed from “%s”", "Renamed to “%s”", "Link updated (“%s” renamed)"))
-	notePromoted = commitWords("Promote %s to %s", aName, aName).labelled(moved(
+	NotePromoted = commitWords("Promote %s to %s", aName, aName).labelled(moved(
 		"Moved from Notes", "Moved to the wiki as “%s”", "Link updated (a note moved to the wiki)"))
-	noteAppended = commitWords("Append %s to %s", aName, aName).labelled(moved(
+	NoteAppended = commitWords("Append %s to %s", aName, aName).labelled(moved(
 		"Note appended", "Appended to “%s”", "Link updated (a note appended to a page)"))
-	pageRestored = commitWords("Restore %s to %s", aName, aSha).labelled(func(m []string, _ string, timeOf func(string) (string, bool)) string {
+	PageRestored = commitWords("Restore %s to %s", aName, aSha).labelled(func(m []string, _ string, timeOf func(string) (string, bool)) string {
 		return versionOf(timeOf, m[1], "Restored the version of ", "Restored an older version")
 	})
-	changeUndone = commitWords("Undo %s: %s", aSha, aText).labelled(func(m []string, _ string, timeOf func(string) (string, bool)) string {
+	ChangeUndone = commitWords("Undo %s: %s", aSha, aText).labelled(func(m []string, _ string, timeOf func(string) (string, bool)) string {
 		return versionOf(timeOf, m[0], "Undid the change of ", "Undid a change")
 	})
-	changesUndone = commitWords("Undo %s changes: %s", aCount, aText).labelled(func(m []string, _ string, _ func(string) (string, bool)) string {
+	ChangesUndone = commitWords("Undo %s changes: %s", aCount, aText).labelled(func(m []string, _ string, _ func(string) (string, bool)) string {
 		return "Undid " + m[0] + " changes"
 	})
 )
 
-// movedInMessage: what a commit says of a page it added where its reader
+// MovedInMessage: what a commit says of a page it added where its reader
 // sees, when it deleted one where they don't: it moved in from another
 // space (partSaid).
-const movedInMessage = "Moved in from another space"
+const MovedInMessage = "Moved in from another space"
 
 // The wordings Changes tells a commit in to a reader who doesn't see all
 // of it (partSaid): a page moved out of their sight (a folder's pages,
 // with its "/") or into it, several pages renamed, deleted, created or
 // changed, tasks changed, nothing they see.
 var (
-	pageMovedOut = commitWords("Moved “%s” out of this space", aPhrase)
-	pageMovedIn  = commitWords(movedInMessage)
-	pagesMoved   = commitWords("Move %s", someMoves)
-	someDeleted  = commitWords("Delete %s %s", aCount, aKind)
-	someCreated  = commitWords("Create %s %s", aCount, aKind)
-	someUpdated  = commitWords("Update %s %s", aCount, aKind)
-	tasksChanged = commitWords("Change tasks")
-	noneSeen     = commitWords("Change files you don't see")
+	PageMovedOut = commitWords("Moved “%s” out of this space", aPhrase)
+	PageMovedIn  = commitWords(MovedInMessage)
+	PagesMoved   = commitWords("Move %s", someMoves)
+	SomeDeleted  = commitWords("Delete %s %s", aCount, aKind)
+	SomeCreated  = commitWords("Create %s %s", aCount, aKind)
+	SomeUpdated  = commitWords("Update %s %s", aCount, aKind)
+	TasksChanged = commitWords("Change tasks")
+	NoneSeen     = commitWords("Change files you don't see")
 )
 
 // commitWordings: every entry, in the order a subject is read: the first
 // whose words it is.
-var commitWordings = []commitWord{
-	pageUpdated, pageSaved, filesSaved, pageCreated, pageDeleted, initialImport,
-	pageSetAside, pageReloaded, pagesImported, folderMoved,
-	pageRenamed, notePromoted, noteAppended, pageRestored, changeUndone, changesUndone,
-	pageMovedOut, pageMovedIn, pagesMoved, someDeleted, someCreated, someUpdated,
-	tasksChanged, noneSeen,
+var commitWordings = []Word{
+	PageUpdated, PageSaved, FilesSaved, PageCreated, PageDeleted, InitialImport,
+	PageSetAside, PageReloaded, PagesImported, FolderMoved,
+	PageRenamed, NotePromoted, NoteAppended, PageRestored, ChangeUndone, ChangesUndone,
+	PageMovedOut, PageMovedIn, PagesMoved, SomeDeleted, SomeCreated, SomeUpdated,
+	TasksChanged, NoneSeen,
 }
 
 // aList: a list's name, one word (CleanList), as a commit names it right
-// after listMark; read as aName is, spelled apart so that each is a slot
+// after ListMark; read as aName is, spelled apart so that each is a slot
 // of its own (a list's name has no "/").
 const aList slot = `[^\s]+`
 
-// listMark: what a commit's words put before a list's name ("#recipes"),
+// ListMark: what a commit's words put before a list's name ("#recipes"),
 // where namesList finds it.
-const listMark = "#"
+const ListMark = "#"
 
 // The wordings of a list's commits (tasklists.go, listrename.go,
 // tasksetup.go). Those that tell a reader the list came to a
-// place they see are listMovedTo, listShared and listSharedWith
+// place they see are ListMovedTo, ListShared and ListSharedWith
 // (saysListCameTo).
 var (
-	listCreated         = commitWords("Create list #%s", aList)
-	listDeleted         = commitWords("Delete list #%s", aList)
-	listShared          = commitWords("Share list #%s", aList)
-	listSharedWith      = commitWords("Share list #%s with the group %s", aList, aName)
-	listMovedTo         = commitWords("Move list #%s to %s", aList, aPhrase)
-	listRenamed         = commitWords("Rename list #%s to #%s", aList, aList)
-	listSettingsChanged = commitWords("Change the settings of list #%s", aList)
-	mySettingsChanged   = commitWords("Change the settings of My tasks")
-	listPinned          = commitWords("Pin list #%s", aList)
-	listPinnedFirst     = commitWords("Pin list #%s first", aList)
-	listUnpinned        = commitWords("Unpin list #%s", aList)
-	pinsReordered       = commitWords("Reorder the pinned lists")
-	generalPinsNamed    = commitWords("Name the pins of a space's #%s with its space", aList)
-	generalFilled       = commitWords("Put the shared tasks without a list in #%s", aList)
+	ListCreated         = commitWords("Create list #%s", aList)
+	ListDeleted         = commitWords("Delete list #%s", aList)
+	ListShared          = commitWords("Share list #%s", aList)
+	ListSharedWith      = commitWords("Share list #%s with the group %s", aList, aName)
+	ListMovedTo         = commitWords("Move list #%s to %s", aList, aPhrase)
+	ListRenamed         = commitWords("Rename list #%s to #%s", aList, aList)
+	ListSettingsChanged = commitWords("Change the settings of list #%s", aList)
+	MySettingsChanged   = commitWords("Change the settings of My tasks")
+	ListPinned          = commitWords("Pin list #%s", aList)
+	ListPinnedFirst     = commitWords("Pin list #%s first", aList)
+	ListUnpinned        = commitWords("Unpin list #%s", aList)
+	PinsReordered       = commitWords("Reorder the pinned lists")
+	GeneralPinsNamed    = commitWords("Name the pins of a space's #%s with its space", aList)
+	GeneralFilled       = commitWords("Put the shared tasks without a list in #%s", aList)
 )
 
 // The wordings of a task's commits written in this package: a task's
 // update by what it changed (StatusMessage), a move to another space with
 // it (MovedMessage), the task files rewritten at start (ArchiveOldClosed).
 var (
-	taskUpdated        = commitWords("Update task")
-	taskSkipped        = commitWords("Skip task")
-	taskReopened       = commitWords("Reopen task")
-	taskClosedWontDo   = commitWords("Close task as won't do")
-	taskUncompleted    = commitWords("Uncomplete task")
-	taskCompleted      = commitWords("Complete task")
-	taskMoved          = commitWords("Move task to another space")
-	tasksMoved         = commitWords("Move tasks to another space")
-	taskMovedAnd       = commitWords("Move task to another space and %s", aText)
-	tasksMovedAnd      = commitWords("Move tasks to another space and %s", aText)
-	tasksArchived      = commitWords("Archive closed tasks")
-	taskFilesRewritten = commitWords("Write the task files in Zonewiki's format")
+	TaskUpdated        = commitWords("Update task")
+	TaskSkipped        = commitWords("Skip task")
+	TaskReopened       = commitWords("Reopen task")
+	TaskClosedWontDo   = commitWords("Close task as won't do")
+	TaskUncompleted    = commitWords("Uncomplete task")
+	TaskCompleted      = commitWords("Complete task")
+	TaskMoved          = commitWords("Move task to another space")
+	TasksMoved         = commitWords("Move tasks to another space")
+	TaskMovedAnd       = commitWords("Move task to another space and %s", aText)
+	TasksMovedAnd      = commitWords("Move tasks to another space and %s", aText)
+	TasksArchived      = commitWords("Archive closed tasks")
+	TaskFilesRewritten = commitWords("Write the task files in Zonewiki's format")
 )
 
 // The wordings of a task's commits that the web and the assistant's doors
@@ -251,50 +252,50 @@ var (
 // (commitApart), the assistant's replace, what a start mends or notes, the
 // move into spaces/ and the saves before it (saveUncommitted).
 var (
-	spacePagesDeleted   = commitWords("Remove the space %s: its pages", aName)
-	spaceLeftRemoved    = commitWords("Remove the space %s: the files no page showed", aName)
-	spacePagesMovedIn   = commitWords("Move pages in from another space")
-	fileUploaded        = commitWords("Upload %s", aName)
-	tagRenamed          = commitWords("Rename tag #%s to #%s", aName, aName)
-	tagMerged           = commitWords("Merge tag #%s into #%s", aName, aName)
-	linksRepointed      = commitWords("Re-point links to %s", aPhrase)
-	renamedListPointed  = commitWords("Re-point links and pins to a renamed list")
-	movedListPointed    = commitWords("Re-point links and pins to a moved list")
-	privateListsPointed = commitWords("Re-point embeds to your own lists before making the space %s", aName)
-	newListPinned       = commitWords("Pin a new list")
-	deletedListUnpinned = commitWords("Unpin a deleted list")
+	SpacePagesDeleted   = commitWords("Remove the space %s: its pages", aName)
+	SpaceLeftRemoved    = commitWords("Remove the space %s: the files no page showed", aName)
+	SpacePagesMovedIn   = commitWords("Move pages in from another space")
+	FileUploaded        = commitWords("Upload %s", aName)
+	TagRenamed          = commitWords("Rename tag #%s to #%s", aName, aName)
+	TagMerged           = commitWords("Merge tag #%s into #%s", aName, aName)
+	LinksRepointed      = commitWords("Re-point links to %s", aPhrase)
+	RenamedListPointed  = commitWords("Re-point links and pins to a renamed list")
+	MovedListPointed    = commitWords("Re-point links and pins to a moved list")
+	PrivateListsPointed = commitWords("Re-point embeds to your own lists before making the space %s", aName)
+	NewListPinned       = commitWords("Pin a new list")
+	DeletedListUnpinned = commitWords("Unpin a deleted list")
 	PagesReplaced       = commitWords("Replace %s", aText)
-	examplesAdded       = commitWords("Add the example pages")
-	formatNoted         = commitWords("Note the format of the wiki's files")
-	taskFilesMended     = commitWords("Move tasks' files to their tasks' spaces")
-	ownFilesUntracked   = commitWords("Stop keeping Zonewiki's own files in git")
-	foldersMoved        = commitWords("Move the users' and the groups' folders into spaces/")
-	foldersRepointed    = commitWords("Re-point links, list names and pins to the folders in spaces/")
-	savedBeforeMove     = commitWords("Save %s files before moving the folders into spaces/", aCount)
+	ExamplesAdded       = commitWords("Add the example pages")
+	FormatNoted         = commitWords("Note the format of the wiki's files")
+	TaskFilesMended     = commitWords("Move tasks' files to their tasks' spaces")
+	OwnFilesUntracked   = commitWords("Stop keeping Zonewiki's own files in git")
+	FoldersMoved        = commitWords("Move the users' and the groups' folders into spaces/")
+	FoldersRepointed    = commitWords("Re-point links, list names and pins to the folders in spaces/")
+	SavedBeforeMove     = commitWords("Save %s files before moving the folders into spaces/", aCount)
 )
 
 // saidWordings: the entries of commits no page's history reads by kind
 // (of lists, tasks and the rest), written with Say. They are not in
 // commitWordings, the order a page's subject is read in: "Update task" is
 // a page's edit there, as it always was.
-var saidWordings = []commitWord{
-	listCreated, listDeleted, listShared, listSharedWith, listMovedTo, listRenamed,
-	listSettingsChanged, mySettingsChanged, listPinned, listPinnedFirst, listUnpinned,
-	pinsReordered, generalPinsNamed, generalFilled,
-	taskUpdated, taskSkipped, taskReopened, taskClosedWontDo, taskUncompleted, taskCompleted,
-	taskMoved, tasksMoved, taskMovedAnd, tasksMovedAnd, tasksArchived, taskFilesRewritten,
+var saidWordings = []Word{
+	ListCreated, ListDeleted, ListShared, ListSharedWith, ListMovedTo, ListRenamed,
+	ListSettingsChanged, MySettingsChanged, ListPinned, ListPinnedFirst, ListUnpinned,
+	PinsReordered, GeneralPinsNamed, GeneralFilled,
+	TaskUpdated, TaskSkipped, TaskReopened, TaskClosedWontDo, TaskUncompleted, TaskCompleted,
+	TaskMoved, TasksMoved, TaskMovedAnd, TasksMovedAnd, TasksArchived, TaskFilesRewritten,
 	TaskCreated, TaskCommented, TaskDeleted, TasksDeleted, TasksTagged, TaskCommentEdited,
 	TaskCommentDeleted, TasksRestored, TasksImported, TasksReopened, TasksClosedWontDo,
 	TasksCompleted, TasksUpdated, TasksUncommittedSaved, TasksReordered, MyTasksReordered, AllSettingsChanged,
-	spacePagesDeleted, spaceLeftRemoved, spacePagesMovedIn, fileUploaded, tagRenamed, tagMerged,
-	linksRepointed, renamedListPointed, movedListPointed, privateListsPointed, newListPinned, deletedListUnpinned,
-	PagesReplaced, examplesAdded, formatNoted, taskFilesMended, ownFilesUntracked,
-	foldersMoved, foldersRepointed, savedBeforeMove,
+	SpacePagesDeleted, SpaceLeftRemoved, SpacePagesMovedIn, FileUploaded, TagRenamed, TagMerged,
+	LinksRepointed, RenamedListPointed, MovedListPointed, PrivateListsPointed, NewListPinned, DeletedListUnpinned,
+	PagesReplaced, ExamplesAdded, FormatNoted, TaskFilesMended, OwnFilesUntracked,
+	FoldersMoved, FoldersRepointed, SavedBeforeMove,
 }
 
-// startsLike: subject starts with w's words before its first slot: a
+// StartsLike: subject starts with w's words before its first slot: a
 // commit that may be of w's kind, also one written by hand.
-func (w commitWord) startsLike(subject string) bool {
+func (w Word) StartsLike(subject string) bool {
 	return strings.HasPrefix(subject, strings.Split(w.words, "%s")[0])
 }
 
@@ -329,11 +330,11 @@ func versionOf(timeOf func(sha string) (string, bool), sha, found, none string) 
 	return none
 }
 
-// historyLabel: what a page's history names a commit of subject by kind
+// HistoryLabel: what a page's history names a commit of subject by kind
 // (the label of the first entry of commitWordings whose words it is),
 // given the page's path at the commit and the time of a version of the
 // page by its sha (a prefix); false for a subject no label names.
-func historyLabel(subject, path string, timeOf func(sha string) (string, bool)) (string, bool) {
+func HistoryLabel(subject, path string, timeOf func(sha string) (string, bool)) (string, bool) {
 	for _, w := range commitWordings {
 		if w.label == nil {
 			continue
@@ -346,4 +347,4 @@ func historyLabel(subject, path string, timeOf func(sha string) (string, bool)) 
 }
 
 // PageCreatedMessage: the subject of a commit that made the page slug.
-func PageCreatedMessage(slug string) string { return pageCreated.Say(slug) }
+func PageCreatedMessage(slug string) string { return PageCreated.Say(slug) }

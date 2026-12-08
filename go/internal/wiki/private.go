@@ -10,6 +10,8 @@ import (
 	"path"
 	"regexp"
 	"strings"
+
+	"zonewiki/internal/commitwords"
 )
 
 // privateHomeText is what a new private home holds.
@@ -86,7 +88,7 @@ func (wk *Wiki) EnsurePrivateHome(user Asker, name string) (string, error) {
 	if err := wk.writeFile(user, p, &text, nil); err != nil {
 		return "", err
 	}
-	return slug, NotCommitted(wk.GitCommit(user.Name, pageCreated.Say(slug), p))
+	return slug, NotCommitted(wk.GitCommit(user.Name, commitwords.PageCreated.Say(slug), p))
 }
 
 // GroupHomeText is what a new group's home holds: a line that asks what

@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 	"zonewiki/internal/atomicfile"
+	"zonewiki/internal/commitwords"
 )
 
 // WikiFormat: the format of the wiki's files this Zonewiki reads and writes. A
@@ -118,5 +119,5 @@ func (wk *Wiki) noteWikiFormat(from int) {
 		Logf("%s couldn't be written (the next start tries again): %v", FormatFileName, err)
 		return
 	}
-	_ = wk.GitCommit("", formatNoted.Say(), path)
+	_ = wk.GitCommit("", commitwords.FormatNoted.Say(), path)
 }

@@ -21,6 +21,7 @@ import (
 	"sync"
 	"time"
 	"zonewiki/internal/atomicfile"
+	"zonewiki/internal/commitwords"
 	"zonewiki/internal/gitrepo"
 	"zonewiki/internal/mdtext"
 )
@@ -179,7 +180,7 @@ func (wk *Wiki) GitSetup() error {
 			}
 		}
 		made := true
-		for _, args := range [][]string{{"add", "."}, {"commit", "--allow-empty", "-m", initialImport.Say()}} {
+		for _, args := range [][]string{{"add", "."}, {"commit", "--allow-empty", "-m", commitwords.InitialImport.Say()}} {
 			if r := wk.RunGit(args...); r.Code != 0 {
 				Logf("git %s failed: %s", args[0], strings.TrimSpace(r.Stderr))
 				made = false
@@ -663,7 +664,7 @@ func ExcludeState(wiki string) {
 
 // untrackMessage: the subject of Zonewiki's commit that stops git keeping
 // .zone/ (untrackState); Changes tells it in these words (ownStateCommit).
-var untrackMessage = ownFilesUntracked.Say()
+var untrackMessage = commitwords.OwnFilesUntracked.Say()
 
 // untrackState: what git tracks in .zone/ despite the exclude (a wiki
 // begun on an early build, or a git add -f by hand) is untracked, the files
@@ -1933,9 +1934,9 @@ func (wk *Wiki) uncommittedOf(said string) []UncommittedFile {
 // CommitMessage: the message for committing a file from the uncommitted list.
 func CommitMessage(fp string) string {
 	if strings.HasSuffix(fp, ".md") {
-		return pageSaved.Say(strings.TrimSuffix(fp, ".md"))
+		return commitwords.PageSaved.Say(strings.TrimSuffix(fp, ".md"))
 	}
-	return pageUpdated.Say(fp)
+	return commitwords.PageUpdated.Say(fp)
 }
 
 // gitDiff: what a commit changed in a file; also: its name before the

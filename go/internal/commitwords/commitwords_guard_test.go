@@ -1,9 +1,10 @@
-package wiki
+package commitwords
 
 import (
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -15,9 +16,10 @@ import (
 // table's words (commitwords.go). It reads the code, not what runs: what a
 // writer gives the functions that take a commit message (subjectTakers)
 // must be said, which is
-//   - an entry's Say (pageCreated.Say(slug), wiki.TaskCreated.Say()),
+//   - an entry's Say (commitwords.PageCreated.Say(slug), PageCreated.Say
+//     in this package),
 //   - a said value with what isn't text of its own after it (the suffix of
-//     who wrote it through what: pageDeleted.Say(slug)+suffix),
+//     who wrote it through what: PageDeleted.Say(slug)+suffix),
 //   - a call of a function that says one (subjectSayers, each of whose
 //     returns is checked) or passes one on (subjectPassers: the argument
 //     is checked),
@@ -28,7 +30,7 @@ import (
 //     (subjectFields), each of whose keyed values and assignments in the
 //     code is said.
 //
-// What it can't see: what a slot holds (pageUpdated.Say("Upload x") is
+// What it can't see: what a slot holds (PageUpdated.Say("Upload x") is
 // said); a suffix that is text of its own made elsewhere and kept in a
 // variable; a message carried in a map, a slice, a func value, a field
 // not listed or a struct literal without its fields' names; a commit git
@@ -65,11 +67,12 @@ var (
 	subjectFields  = []string{"message"}
 )
 
-// guardedSources: the files of the packages that write commits, parsed.
+// guardedSources: the files of the packages that write commits, and of
+// this one, parsed.
 func guardedSources(t *testing.T) map[string]*ast.File {
 	t.Helper()
 	files := map[string]*ast.File{}
-	for _, dir := range []string{".", "../web", "../mcp", "../taskfiles"} {
+	for _, dir := range []string{".", "../wiki", "../web", "../mcp", "../taskfiles"} {
 		names, err := filepath.Glob(filepath.Join(dir, "*.go"))
 		if err != nil || len(names) == 0 {
 			t.Fatalf("no Go files in %s (%v)", dir, err)
@@ -138,6 +141,7 @@ func calleeName(c *ast.CallExpr) string {
 // subjectCheck: what the guard knows while it reads one function.
 type subjectCheck struct {
 	entries map[string]bool
+	inTable bool // the function is of this package, which names an entry without commitwords.
 	fn      *ast.FuncDecl
 	seen    map[string]bool // variables being checked (a loop of assignments)
 	words   map[string]bool // variables read as holding an entry, or not
@@ -179,21 +183,22 @@ func valueAt[L any](lhs []L, rhs []ast.Expr, i int) ast.Expr {
 	return nil
 }
 
-// isEntry: x names an entry of the table (pageCreated, wiki.TaskCreated),
-// or holds one: a parameter of type commitWord (made in commitwords.go
-// alone), a variable each of whose values is an entry.
+// isEntry: x names an entry of the table (commitwords.PageCreated, or
+// PageCreated in this package), or holds one: a parameter of type Word
+// (made in commitwords.go alone), a variable each of whose values is an
+// entry.
 func (c *subjectCheck) isEntry(x ast.Expr) bool {
 	switch x := x.(type) {
 	case *ast.Ident:
-		return c.entries[x.Name] || c.wordVariable(x.Name)
+		return c.inTable && c.entries[x.Name] || c.wordVariable(x.Name)
 	case *ast.SelectorExpr:
 		pkg, ok := x.X.(*ast.Ident)
-		return ok && pkg.Name == "wiki" && c.entries[x.Sel.Name]
+		return ok && pkg.Name == "commitwords" && c.entries[x.Sel.Name]
 	}
 	return false
 }
 
-// wordVariable: name is a parameter of type commitWord in the function
+// wordVariable: name is a parameter of type Word in the function
 // (or a closure in it), or a variable each of whose values is an entry.
 func (c *subjectCheck) wordVariable(name string) bool {
 	if known, ok := c.words[name]; ok {
@@ -205,7 +210,7 @@ func (c *subjectCheck) wordVariable(name string) bool {
 		switch n := n.(type) {
 		case *ast.Field:
 			for _, id := range n.Names {
-				if t, isId := n.Type.(*ast.Ident); id.Name == name && isId && t.Name == "commitWord" {
+				if id.Name == name && c.isWordType(n.Type) {
 					typed = true
 				}
 			}
@@ -221,6 +226,19 @@ func (c *subjectCheck) wordVariable(name string) bool {
 	})
 	c.words[name] = typed || ok && values > 0
 	return c.words[name]
+}
+
+// isWordType: t is the type Word (commitwords.Word, or Word in this
+// package).
+func (c *subjectCheck) isWordType(t ast.Expr) bool {
+	switch t := t.(type) {
+	case *ast.Ident:
+		return c.inTable && t.Name == "Word"
+	case *ast.SelectorExpr:
+		pkg, ok := t.X.(*ast.Ident)
+		return ok && pkg.Name == "commitwords" && t.Sel.Name == "Word"
+	}
+	return false
 }
 
 // holdsText: e has a string of its own in it.
@@ -311,13 +329,13 @@ func unsaidSubjects(files map[string]*ast.File, entries map[string]bool) []strin
 			}
 		}
 	}
-	for _, name := range SortedKeys(files) {
+	for _, name := range slices.Sorted(maps.Keys(files)) {
 		for _, d := range files[name].Decls {
 			fn, ok := d.(*ast.FuncDecl)
 			if !ok || fn.Body == nil || slices.Contains(subjectsLeft, fn.Name.Name) {
 				continue
 			}
-			c := &subjectCheck{entries: entries, fn: fn, seen: map[string]bool{}, words: map[string]bool{}, globals: globals}
+			c := &subjectCheck{entries: entries, inTable: files[name].Name.Name == "commitwords", fn: fn, seen: map[string]bool{}, words: map[string]bool{}, globals: globals}
 			where := name + ": " + fn.Name.Name + ": "
 			ast.Inspect(fn.Body, func(n ast.Node) bool {
 				switch n := n.(type) {
