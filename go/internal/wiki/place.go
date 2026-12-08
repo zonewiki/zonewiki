@@ -56,7 +56,7 @@ import (
 // place's that isn't everyone's (spaces/, and the closed private/ and
 // groups/), as a pattern: what hides such a path in a commit message is
 // made from it (privateNameRE).
-var keptDirs = place.SpacesDir + "|" + strings.Join(place.ClosedDirs, "|")
+var keptDirs = strings.Join(place.TopNamesKept(), "|")
 
 // spacesFolderKey: the watch key is spaces/ itself or spaces/~/ (holdsFolders):
 // no one's place, whose watch lists only what its user sees below it.
@@ -205,7 +205,7 @@ func (wk *Wiki) placeOf(rel string, pulls bool) Place {
 		dir = strings.TrimSuffix(dir, ".md") // the page of that name, as git names its file
 	}
 	switch {
-	case slices.ContainsFunc(place.ClosedDirs, func(c string) bool { return strings.EqualFold(dir, c) }):
+	case place.ClosedDir(dir) != "":
 		return Place{Kind: place.OfNoOne}
 	case !strings.EqualFold(dir, place.SpacesDir) && wk.wikiGuide(path.Clean(rel), dir, found, pulls):
 		return Place{Kind: place.OfGuide}
@@ -321,10 +321,8 @@ func (wk *Wiki) keptNowhere(rel string) (folder string, spaces, ok bool) {
 	if !found {
 		dir = strings.TrimSuffix(dir, ".md")
 	}
-	for _, c := range place.ClosedDirs {
-		if strings.EqualFold(dir, c) {
-			return c, false, true
-		}
+	if c := place.ClosedDir(dir); c != "" {
+		return c, false, true
 	}
 	if !found && strings.EqualFold(dir, place.SpacesDir) {
 		return place.SpacesDir, true, true
@@ -389,7 +387,7 @@ func (wk *Wiki) inFormerFolders(rel string) bool {
 		return false
 	}
 	dir, _, found := strings.Cut(path.Clean(rel), "/")
-	return found && slices.ContainsFunc(place.ClosedDirs, func(c string) bool { return strings.EqualFold(dir, c) })
+	return found && place.ClosedDir(dir) != ""
 }
 
 // PlaceAt: the place whose folder (Place.Folder) is folder, exactly as it
@@ -419,7 +417,7 @@ func (wk *Wiki) GroupPlace(group string) (Place, bool) {
 }
 
 // listsOwnerAt: whose lists a plain list name means on the page at path:
-// its place's (listsOwner), but in a folder of a user's that may be a
+// its place's (ListsOwner), but in a folder of a user's that may be a
 // private space the space book can't read (privateUnread) that space's,
 // whose lists no one reads while it can't (seesTasksAt): no list, never
 // its user's own.
@@ -436,7 +434,7 @@ func (wk *Wiki) listsOwnerAt(path string) Owner {
 }
 
 // addressedPlace: the place whose folder an address names as folder
-// (addressFolder the other way: "spaces/~alice", "spaces/~alice/journal",
+// (AddressFolder the other way: "spaces/~alice", "spaces/~alice/journal",
 // "spaces/dev", "" for the main space's); ok false, the place no one's,
 // for a folder that is no place's.
 func (wk *Wiki) addressedPlace(folder string) (Place, bool) {
@@ -542,7 +540,7 @@ func (wk *Wiki) ClosedFolders() []string {
 	entries, _ := os.ReadDir(wk.Cfg.Data)
 	var found []string
 	for _, e := range entries {
-		if slices.ContainsFunc(place.ClosedDirs, func(c string) bool { return strings.EqualFold(e.Name(), c) }) {
+		if place.ClosedDir(e.Name()) != "" {
 			found = append(found, e.Name())
 		}
 	}
@@ -640,7 +638,7 @@ func inTasksDir(rel string) bool {
 // first name as it is.
 func foldTop(p string) string {
 	dir, rest, found := strings.Cut(p, "/")
-	for _, d := range append([]string{place.SpacesDir}, place.ClosedDirs...) {
+	for _, d := range place.TopNamesKept() {
 		if strings.EqualFold(dir, d) {
 			dir = d
 		}

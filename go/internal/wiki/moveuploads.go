@@ -167,7 +167,7 @@ type uploadRef struct {
 	keep               string
 }
 
-// The forms of a link to an upload, beside OwnUploadRE and UploadPathRE
+// The forms of a link to an upload, beside OwnUploadRE and UploadPath
 // (place.go): one in
 // angle brackets, its name with spaces ("[Deck](</_assets/My Deck.pdf>)"),
 // and the value of an HTML srcset, a list of addresses.
@@ -270,12 +270,11 @@ func parseUploadRef(target, host string) (uploadRef, bool) {
 		}
 		r.site, target = target[:i+3+j], rest[j:]
 	}
-	m := place.UploadPathRE.FindStringSubmatch(target)
-	if m == nil {
+	folder, name, ok := place.UploadPath(target)
+	if !ok {
 		return uploadRef{}, false
 	}
-	r.folder = m[1]
-	name := target[len(m[0]):]
+	r.folder = folder
 	if k := strings.IndexAny(name, "?#"); k >= 0 {
 		name, r.keep = name[:k], name[k:]
 	}

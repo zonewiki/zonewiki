@@ -31,14 +31,26 @@ const UserMark = "~"
 // in one space rewrites a small tree, not one with an entry per user.
 const UsersDir = SpacesDir + "/" + UserMark
 
-// ClosedDirs: the folders at the wiki's top where, before spaces/, a user's
+// closedDirs: the folders at the wiki's top where, before spaces/, a user's
 // pages were kept (private/<user>/) and a group's (groups/<group>/): with
 // users no one's, whatever lies in them, so what is left there is shown to
 // no one; what the history holds there is its former place's
-// (HistoryPlaceOf).
-var ClosedDirs = []string{ClosedPrivate, ClosedGroups}
+// (HistoryPlaceOf). Unexported, since it decides who sees a path: other
+// packages ask ClosedDir.
+var closedDirs = []string{ClosedPrivate, ClosedGroups}
 
-// ClosedPrivate, ClosedGroups: the two ClosedDirs by name, the second for
+// ClosedDir: the closed folder (closedDirs) dir names, as EqualFold folds
+// it ("PRIVATE" is private), or "" when dir names none.
+func ClosedDir(dir string) string {
+	for _, c := range closedDirs {
+		if strings.EqualFold(dir, c) {
+			return c
+		}
+	}
+	return ""
+}
+
+// ClosedPrivate, ClosedGroups: the two closedDirs by name, the second for
 // what a hidden path there is called (hiddenAs).
 const (
 	ClosedPrivate = "private"
@@ -49,7 +61,7 @@ const (
 // where, before spaces/, a user's pages were kept (private/<user>/) and a
 // group's (groups/<group>/), by their names: for the start that moves what
 // is there into spaces/ (upgrade_spaces.go) and names what it leaves. No
-// place's folder: with users what lies there is no one's (ClosedDirs).
+// place's folder: with users what lies there is no one's (closedDirs).
 func FormerUsersFolder() string { return ClosedPrivate }
 
 // FormerGroupsFolder: the groups' folder before spaces/, as
@@ -66,7 +78,7 @@ func FormerFolder(dir, name string) string { return dir + "/" + name }
 // that name, or a page (spaces.md), outside every user's and group's
 // folder. The start that moves private/ and groups/ into spaces/ stops for
 // such a page, and for a folder spaces/ the wiki had of its own.
-func TopNamesKept() []string { return append([]string{SpacesDir}, ClosedDirs...) }
+func TopNamesKept() []string { return append([]string{SpacesDir}, closedDirs...) }
 
 // FormerIndexFolder: the folder in .zone/index/ the groups' index files
 // were kept in before spaces/ (groups), which the move into spaces/
@@ -80,7 +92,7 @@ func FormerIndexFolder() string { return ClosedGroups }
 // no path holds), group 2 the folder of folders (private or groups), group
 // 3 the folder's name. The move into spaces/ re-points such links to the
 // folder's new place (upgrade_spaces.go).
-var FormerUploadRE = regexp.MustCompile(`(^|[^\p{L}\p{N}\p{M}_./~%-])/(` + strings.Join(ClosedDirs, "|") + `)/([a-z0-9-]+)/_assets/`)
+var FormerUploadRE = regexp.MustCompile(`(^|[^\p{L}\p{N}\p{M}_./~%-])/(` + strings.Join(closedDirs, "|") + `)/([a-z0-9-]+)/_assets/`)
 
 // SpacesFolder: the folder that holds the users' and the groups' folders
 // (spaces), no place itself: what lies in it outside such a folder is no
@@ -572,11 +584,7 @@ var (
 	// space's _assets/), group 2 the file and what follows it. Whether it is
 	// a link of the wiki's own is asked of what comes before it and of the
 	// site (uploadRefs, which finds the other forms too).
-	// UploadPathRE: the start of an upload's path in a space, from the
-	// wiki's top: group 1 the space's folder, "" for the main space's
-	// (parseUploadRef).
-	UploadPathRE = regexp.MustCompile(`^/(?:(` + spaceAddress + `)/)?_assets/`)
-	OwnUploadRE  = regexp.MustCompile(`(?:https?://[^\s()<>"'/]+)?/(?:(` + spaceAddress + `)/)?_assets/([^\s()"'<>/]+)`)
+	OwnUploadRE = regexp.MustCompile(`(?:https?://[^\s()<>"'/]+)?/(?:(` + spaceAddress + `)/)?_assets/([^\s()"'<>/]+)`)
 	// SpacedUploadRE: a link to an upload written with the file's name as it
 	// is, spaces and all: `[Deck](/_assets/My Deck.pdf)`, which markdown
 	// reads as text, not a link (EncodeUploadLinks). The editor wrote such
@@ -590,6 +598,21 @@ var (
 	QuicknoteRE = regexp.MustCompile(`^(?:` + UsersDir + `/[a-z0-9-]+/)?(\d{4}-\d{2}-\d{2}_` +
 		`\d{2}-\d{2}-\d{2})_(.+)$`)
 )
+
+// uploadPathRE: the start of an upload's path in a space, from the wiki's
+// top: group 1 the space's folder, "" for the main space's (UploadPath).
+var uploadPathRE = regexp.MustCompile(`^/(?:(` + spaceAddress + `)/)?_assets/`)
+
+// UploadPath: target, a path from the wiki's top, taken apart as an
+// upload's in a space: the space's folder as an address names it ("" for
+// the main space's), and what follows its _assets/ (parseUploadRef).
+func UploadPath(target string) (folder, rest string, ok bool) {
+	m := uploadPathRE.FindStringSubmatch(target)
+	if m == nil {
+		return "", "", false
+	}
+	return m[1], target[len(m[0]):], true
+}
 
 // UploadFolderGlobs: where the uploads are kept, as globs of folders in the
 // wiki (what git is told to store whole, NoDeltaForUploads): the shared

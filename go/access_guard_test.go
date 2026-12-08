@@ -257,13 +257,24 @@ func TestAWriteIsAskedUnderTheNewestSettingsToo(t *testing.T) {
 // held by it as any other file. Wherever place.go is left out, so is
 // package place, which holds what place.go held of a place alone.
 var (
-	placePackage   = []string{"internal/place/doc.go", "internal/place/names.go", "internal/place/place.go"}
+	placePackage   = placePackageFiles()
 	accessFile     = []string{"internal/wiki/access.go"}
 	placeFile      = append([]string{"internal/wiki/place.go"}, placePackage...)
 	membershipFile = []string{"internal/wiki/membership.go"}
 	accessFiles    = append([]string{"internal/wiki/place.go", "internal/wiki/membership.go", "internal/wiki/access.go"}, placePackage...)
 	kindFiles      = append([]string{"internal/wiki/place.go", "internal/wiki/membership.go", "internal/wiki/placewords.go"}, placePackage...)
 )
+
+// placePackageFiles: package place's files but its tests, as they are on
+// disk, so that a file added there is held as the others are.
+func placePackageFiles() []string {
+	all, _ := filepath.Glob("internal/place/*.go")
+	files := slices.DeleteFunc(all, func(p string) bool { return strings.HasSuffix(p, "_test.go") })
+	for i, p := range files {
+		files[i] = filepath.ToSlash(p)
+	}
+	return files
+}
 
 // The place a write is asked with is the one it writes: PlaceOf(slug),
 // OwnerPlace(owner), an upload's. One made up on the spot to have something
@@ -309,12 +320,12 @@ func TestAWriteIsAskedWithItsOwnPlace(t *testing.T) {
 // whose a path is (PlaceOf), and every pattern that spells such a path. A
 // path put together elsewhere from SpacesDir, in access.go and membership.go
 // too, is a second copy of the rule. Counted: SpacesDir, keptDirs,
-// ClosedDirs, a field of those names (as the task store once had PrivateDir
+// ClosedDir, a field of those names (as the task store once had PrivateDir
 // and GroupsDir), a string that starts with "spaces/", and the bare word
 // "spaces" where a path is put together from it (handed to path.Join,
 // filepath.Join or fmt.Sprint, Sprintf or Sprintln, or added with +). And
 // so for "private" and "groups", where a user's and a group's pages were
-// kept before spaces/: with users they are no one's (ClosedDirs), and code
+// kept before spaces/: with users they are no one's (ClosedDir), and code
 // that still builds a path there reads or writes where no one sees, or
 // names to everyone what the history holds there, so it is caught as a
 // path into spaces/ is.
@@ -356,11 +367,11 @@ func TestTheKeptFoldersAreBuiltInOnePlace(t *testing.T) {
 			return slices.ContainsFunc(dirs, func(d string) bool { return strings.HasPrefix(v, d+"/") || parts[x] && v == d })
 		case *ast.Ident:
 			// The task store's fields, by their names: they are another package's.
-			return x.Name == "SpacesDir" || x.Name == "PrivateDir" || x.Name == "GroupsDir" || s.named(n, "SpacesDir", "keptDirs", "ClosedDirs")
+			return x.Name == "SpacesDir" || x.Name == "PrivateDir" || x.Name == "GroupsDir" || s.named(n, "SpacesDir", "keptDirs", "ClosedDir")
 		}
 		return false
 	})
-	holdTo(t, placeFile, found, map[string]int{}, "SpacesDir, keptDirs or ClosedDirs (or a path spelled out), from which a kept folder is put together",
+	holdTo(t, placeFile, found, map[string]int{}, "SpacesDir, keptDirs or ClosedDir (or a path spelled out), from which a kept folder is put together",
 		"Ask place.go: PlaceOf(path) for whose a path is, Place.Folder(), PrivateFolder(user), UserFolder(name), "+
 			"SpaceFolder(name) or OwnerFolder(owner) for where a place keeps its pages, InUserFolder or InSpaceFolder for whether a path is in one; "+
 			"a pattern that spells such a path goes in place.go, beside privateNameRE. What is missing is a function in place.go, beside them.")
@@ -368,7 +379,7 @@ func TestTheKeptFoldersAreBuiltInOnePlace(t *testing.T) {
 	// The parts the folders are put together from that only place.go used
 	// before package place had them are the wiki's and place's alone.
 	for where, at := range s.outside(nil, func(n ast.Node) bool {
-		return s.named(n, "ClosedDirs", "ClosedPrivate", "ClosedGroups", "UsersDir", "UserMark", "NoOwnersFolder")
+		return s.named(n, "ClosedDir", "ClosedPrivate", "ClosedGroups", "UsersDir", "UserMark", "NoOwnersFolder")
 	}) {
 		if !strings.HasPrefix(where, "internal/wiki/") && !strings.HasPrefix(where, "internal/place/") {
 			t.Errorf("%s names a part of the kept folders (%s): ask the wiki for a folder (UserFolder, SpaceFolder, PlaceOf …), "+
@@ -773,6 +784,9 @@ func readSource(t *testing.T) *source {
 	s := &source{t: t, known: map[string]bool{}, fset: typed.fset, files: packageFiles(typed), info: typed.info, pkg: typed.pkg, wiki: typed.wiki, mcp: typed.mcp, web: typed.web, place: typed.place}
 	if s.pkg == nil || s.function("PlaceOf") == nil || s.member("Place", "Kind") == nil || s.member("Settings", "MemberOf") == nil {
 		t.Fatal("the package's names weren't resolved: the guards would pass whatever the source says")
+	}
+	if !slices.Contains(placePackage, "internal/place/place.go") {
+		t.Fatalf("package place's files weren't found (%q): the guards would leave it out", placePackage)
 	}
 	for _, name := range slices.Concat(accessFile, placeFile, membershipFile, accessFiles, kindFiles) {
 		if s.files[name] == nil {
