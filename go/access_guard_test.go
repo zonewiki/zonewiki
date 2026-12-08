@@ -739,7 +739,7 @@ type source struct {
 	wiki  *types.Package
 	mcp   *types.Package
 	web   *types.Package
-	known map[string]bool // the names asked for that are there (there); nil in readTypedSource's
+	known map[string]bool // the names asked for that are there (there)
 }
 
 // held: the packages the guards hold besides package main, whose names
@@ -866,14 +866,9 @@ func (s *source) there(typ string, names []string) {
 		if typ == "" && s.lookup(name) == nil && s.function(name) == nil || typ != "" && s.member(typ, name) == nil {
 			why := fmt.Sprintf("a guard asks for %s, which the packages don't have: it would pass whatever the source says. "+
 				"Name what it is now (its type, its new name) in the guard.", strings.TrimPrefix(key, "."))
-			if s.t == nil { // the source read once for every guard (readTypedSource)
-				panic(why)
-			}
 			s.t.Fatal(why)
 		}
-		if s.known != nil {
-			s.known[key] = true
-		}
+		s.known[key] = true
 	}
 }
 

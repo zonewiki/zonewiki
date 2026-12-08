@@ -180,7 +180,9 @@ func readTypedSource(t *testing.T) (*source, types.Type) {
 	if typedSource.s == nil {
 		t.Fatal("the source couldn't be read and type-checked (the first guard to ask says why)")
 	}
-	return typedSource.s, typedSource.owner
+	c := *typedSource.s // the maps stay shared and are only read; t and known are the asking test's
+	c.t, c.known = t, map[string]bool{}
+	return &c, typedSource.owner
 }
 
 // typedSource: what readTypedSource read, for the guards after the first.
