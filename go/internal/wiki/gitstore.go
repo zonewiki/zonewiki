@@ -455,10 +455,11 @@ type Commit struct {
 func (wk *Wiki) commitChanged(user, message string, tells bool, rels, changed []string) (string, error) {
 	parent := ""
 	if tells {
-		// Exit 1 and no answer: no HEAD yet, nothing before.
+		// Exit 1 and not a word: no HEAD yet, nothing before (a git that
+		// didn't start says exit 1 too, with why in stderr).
 		r := wk.RunGit("rev-parse", "--verify", "-q", "HEAD")
 		parent = strings.TrimSpace(r.Stdout)
-		if r.Code != 0 && (r.Code != 1 || parent != "") {
+		if r.Code != 0 && (r.Code != 1 || parent != "" || strings.TrimSpace(r.Stderr) != "") {
 			oplog.Logf("commit %q tells nobody: git rev-parse HEAD failed: %s", message, strings.TrimSpace(r.Stderr))
 			tells, parent = false, ""
 		}
