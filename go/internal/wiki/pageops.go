@@ -2064,3 +2064,25 @@ func PendingPagesNote(n int, what string) string {
 	return fmt.Sprintf("\nNote: %d of the pages had changes that weren't committed yet (the user may be "+
 		"editing them in the browser); they were committed first, as \"Save %s\", and kept.", n, what)
 }
+
+// EnsurePrivateHome makes the home of user's private space name (their
+// personal space's for "") when it is missing (committed in their name),
+// with privateHomeText or privateSpaceHomeText; returns its slug, "" where they have no such space.
+func (wk *Wiki) EnsurePrivateHome(user Asker, name string) (string, error) {
+	slug := wk.PrivateSpaceHome(user, name)
+	if slug == "" {
+		return "", nil
+	}
+	p := wk.SafePath(slug)
+	if p == "" || pagefiles.Exists(p) {
+		return slug, nil
+	}
+	text := privateHomeText
+	if name != "" {
+		text = privateSpaceHomeText(wk.PrivateSpaceTitle(user, name))
+	}
+	if err := wk.writeFile(user, p, &text, nil); err != nil {
+		return "", err
+	}
+	return slug, pagefiles.NotCommitted(wk.GitCommit(user.Name, commitwords.PageCreated.Say(slug), p))
+}

@@ -1,7 +1,7 @@
 // What is done to a place's folder (docs/spec/users.md, A space ended):
-// its pages moved into another place's folder (with every link to them in
-// that place re-pointed and the files they show) or deleted when the place
-// ends, what no page shows removed after them, and whether it has a
+// what no page shows removed after its pages moved into another place's
+// folder or deleted when the place ends (that move and that deletion are
+// spacefolders.go's), whether they may move, and whether it has a
 // history. A place's folder is one folder with a name and a history,
 // whoever is in the place: the functions here take the folder as place.go
 // gives it, and the words that say what is done from the caller, which
@@ -22,8 +22,6 @@ import (
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/store"
-
-	"zonewiki/internal/oplog"
 	"zonewiki/internal/taskfiles"
 )
 
@@ -160,72 +158,6 @@ func (wk *Wiki) uploadsKept(from string) bool {
 		return found // a file, or a part that can't be read
 	})
 	return err != nil
-}
-
-// moveFolderInto moves the pages of a place's folder from (paths, their
-// files: folderHolds) to folder, a folder of another place that isn't
-// there yet, with the links on that place's pages re-pointed and the files
-// they show, so who sees that place sees them; what else is left in from,
-// but its uploads, goes with it (it stays in git). The links on the pages of every other
-// place stay as they were: who reads there isn't told where the pages
-// went, and nothing is written in a place the mover may not be in. Its
-// uploads (_assets/) stay where they are, the originals of the copies the
-// pages took along too, closed with the space (removePlaceFolder). Which
-// place folder is in, and whether user may move the pages there, is the
-// caller's to have asked. moved is the message of the commit that brings
-// the pages in, which who is in the other place reads: it says nothing of
-// the place they came from. left is the message of the commit that
-// touches from alone, doing a log line's. Returns why nothing moved (err),
-// or that it moved but not all of it is committed (uncommitted).
-func (wk *Wiki) moveFolderInto(user Asker, from, folder string, paths []string, moved, left, doing string) (uncommitted, err error) {
-	switch {
-	case wk.SafePath(folder+"/page") == "":
-		return nil, pagefiles.UnsafeRefusal(folder, true)
-	case pagefiles.Exists(filepath.Join(wk.Cfg.Data, filepath.FromSlash(folder))):
-		return nil, refusal.RefuseAs(refusal.RefusedExists, msgShareFolderExists, folder)
-	}
-	if err := wk.folderMoveRefused(user, from, folder); err != nil {
-		return nil, err
-	}
-	if len(paths) > 0 {
-		keep := func() error {
-			_, err := wk.keepPendingPages(paths, from+"/")
-			return err
-		}
-		if _, _, err := wk.moveFolder(user, from, folder, moved, keep); err != nil {
-			if _, linksOnly := err.(*linksLeft); !linksOnly && !pagefiles.WrittenAnyway(err) {
-				return nil, err // nothing moved
-			}
-			uncommitted = err
-			oplog.Logf("%s: %s", doing, errDetail(err))
-		}
-		wk.WatchesMoved(user, nil, from, folder, true) // the place moved whole: every watch in it, as its pages
-	}
-	// What else is left goes with the folder (it stays in git), but for
-	// its task folder and its uploads (removePlaceFolder).
-	if err := wk.removePlaceFolder(user, from, left, true); err != nil {
-		uncommitted = errOr(uncommitted, err)
-	}
-	return uncommitted, nil
-}
-
-// deletePlaceFolder deletes the pages of a place's folder (paths:
-// folderHolds) and what else is in it but its task folder, and but its
-// uploads where keepUploads (End's: they come back with Restore, for the
-// pages restored from its Deleted Pages too), in one commit with the
-// message given; what it deletes stays in git. Returns why nothing was
-// deleted (err), or that it was but isn't committed (uncommitted).
-func (wk *Wiki) deletePlaceFolder(user Asker, folder string, paths []string, message string, keepUploads bool) (uncommitted, err error) {
-	if _, err := wk.keepPendingPages(paths, folder+"/"); err != nil {
-		return nil, err
-	}
-	if err := wk.removePlaceFolder(user, folder, message, keepUploads); err != nil {
-		if !pagefiles.WrittenAnyway(err) {
-			return nil, err
-		}
-		uncommitted = err
-	}
-	return uncommitted, nil
 }
 
 // removePlaceFolder deletes what is left of a place's folder (pages,

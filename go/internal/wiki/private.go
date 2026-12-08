@@ -1,7 +1,7 @@
 // The private home (docs/spec/users.md, Private pages): with users, each
 // user's private folder has an index page, spaces/~/<user>/index, the hub of
 // their own sub-wiki. /private opens it (privateweb.go), making it first if
-// it is missing (EnsurePrivateHome).
+// it is missing (EnsurePrivateHome, pageops.go).
 
 package wiki
 
@@ -12,8 +12,6 @@ import (
 	"strings"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/place"
-
-	"zonewiki/internal/commitwords"
 )
 
 // privateHomeText is what a new private home holds.
@@ -71,28 +69,6 @@ func (wk *Wiki) PrivateSpaceHome(user Asker, name string) string {
 	return found
 }
 
-// EnsurePrivateHome makes the home of user's private space name (their
-// personal space's for "") when it is missing (committed in their name),
-// with privateHomeText or privateSpaceHomeText; returns its slug, "" where they have no such space.
-func (wk *Wiki) EnsurePrivateHome(user Asker, name string) (string, error) {
-	slug := wk.PrivateSpaceHome(user, name)
-	if slug == "" {
-		return "", nil
-	}
-	p := wk.SafePath(slug)
-	if p == "" || pagefiles.Exists(p) {
-		return slug, nil
-	}
-	text := privateHomeText
-	if name != "" {
-		text = privateSpaceHomeText(wk.PrivateSpaceTitle(user, name))
-	}
-	if err := wk.writeFile(user, p, &text, nil); err != nil {
-		return "", err
-	}
-	return slug, pagefiles.NotCommitted(wk.GitCommit(user.Name, commitwords.PageCreated.Say(slug), p))
-}
-
 // GroupHomeText is what a new group's home holds: a line that asks what
 // the group is for (a team, a project), and who sees its pages.
 func GroupHomeText(group string) string {
@@ -124,71 +100,6 @@ func GroupHomeURL(group string) string { return "/groups/" + url.PathEscape(grou
 func (wk *Wiki) isGroupHome(slug string) bool {
 	p := wk.PlaceOf(slug)
 	return p.ForMembers() && strings.EqualFold(path.Clean(slug), p.Home())
-}
-
-// ShareTarget: a space a page can go to by Share…, as the page menu's
-// dialog offers it: the name it would have there, the space's title, and
-// the move's question (moveQuestion), which the dialog shows beside it, so
-// that choosing it is the yes.
-type ShareTarget struct {
-	Slug  string // where the page goes ("spaces/dev/notes/x", "notes/x")
-	Title string // the space's title, a made one's with its name ("Dev (dev)", "the main space")
-	Ask   string // what the move asks: who will see it, who no longer will
-	// Confirm: the yes to that question (AskError.Confirm), which choosing it
-	// sends: a question changed since is asked again.
-	Confirm string
-}
-
-// ShareTargets: where the page menu's Share… would move slug for user
-// (docs/spec/users.md, Who may move a page to another space): the spaces
-// they write in but the page's own (the made spaces they are in, their
-// private ones, the main space where they write there), each time the
-// same path below the space's folder, each with its question (none
-// between two of their private spaces, Place.SamePeople). A move to
-// another space is one rule whichever way it goes, so the page may be
-// shared or taken back alike; none where there is no page to move: no
-// users, a page user may not write, a home, or a note, which Move to wiki
-// takes out of the folder. A new page is made where it belongs from the
-// start (SharedNewOffer).
-func (wk *Wiki) ShareTargets(user Asker, slug string) []ShareTarget {
-	s := wk.Settings()
-	from := wk.PlaceOf(slug)
-	if s.Users[user.Name] == nil || wk.IsProtected(slug) || wk.IsQuicknote(slug) || !wk.CanWrite(user, slug) {
-		return nil
-	}
-	rest := slug
-	if f := from.Folder(); f != "" {
-		if rest = strings.TrimPrefix(slug, f+"/"); rest == slug || rest == "" {
-			return nil
-		}
-	}
-	var folders []string
-	for _, p := range append(wk.SpacePlaces(user), wk.PrivatePlaces(user)...) {
-		folders = append(folders, p.Folder())
-	}
-	var out []ShareTarget
-	for _, t := range append(prefixed(folders, rest), rest) {
-		to := wk.PlaceOf(t)
-		// Not onto a page that is there, nor where they may not write (a guide's
-		// name), nor into a space a page's path inside its folder names.
-		if p := wk.SafePath(t); to == from || p == "" || pagefiles.Exists(p) || !wk.CanWrite(user, t) ||
-			(t == rest) != to.Shared() {
-			continue
-		}
-		out = append(out, wk.shareTarget(slug, t, to))
-	}
-	return out
-}
-
-// shareTarget: Share… of slug to t in the place to, with the move's
-// question and its yes; between two private spaces of one user it asks
-// nothing (Place.SamePeople), and the yes is the name alone.
-func (wk *Wiki) shareTarget(slug, t string, to Place) ShareTarget {
-	target := ShareTarget{t, wk.offeredTitle(to), "", t}
-	if ask := wk.moveQuestion(map[string]string{slug: t}); ask != nil {
-		target.Ask, target.Confirm = ask.Text(), ask.Confirm(t)
-	}
-	return target
 }
 
 // prefixed: rest in each of the folders.
