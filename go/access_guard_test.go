@@ -3,10 +3,12 @@ package main
 import (
 	"fmt"
 	"go/ast"
+	"go/build"
 	"go/parser"
 	"go/token"
 	"go/types"
 	"io/fs"
+	"maps"
 	"path"
 	"path/filepath"
 	"slices"
@@ -1689,4 +1691,247 @@ func TestAPageIsWrittenInOnePlace(t *testing.T) {
 	holdTo(t, nil, found, today, "a page written (WriteText) or a file moved (os.Rename)",
 		"Write a page through writeFiles, with every other file the operation writes, so that what the wiki's guide "+
 			"pulls in after it is asked of them all at once (guidePullsRefused) before anything is written.")
+}
+
+// reachedThroughLayer: a type of a layer whose fields and methods only the
+// folders inside (from go/) select. Every other package of go/ (package
+// main, the web, the tools, wikitest, the rest of go/internal/), its tests
+// too, selects them only as layerMembersToday lists. The store's Store is
+// embedded in Wiki, so its exported members are Wiki's as well (wk.GitBlob,
+// wk.ReloadMu): a door that used one would go past the wiki's operations,
+// which check who may.
+var reachedThroughLayer = []struct {
+	pkg, typ string
+	inside   []string
+}{
+	{"zonewiki/internal/store", "Store", []string{"internal/wiki", "internal/store"}},
+}
+
+// layerMembersToday: today's uses of those members outside, keyed
+// "<folder from go/> <Type>.<member>": by package, not by function and count
+// as holdTo's lists are, since the question is whether a package may touch
+// the member at all, and a handler split in two shouldn't move an entry.
+// The list only gets shorter: an entry whose uses are gone fails.
+// Today's are what the doors used of the wiki before the store was a
+// package of its own (3.3-M1): the settings, the clock, git, the usage, a
+// request's bookkeeping. None of the names exported for the move (GitBlob,
+// HistoryOf, ReloadMu …) is among them.
+var layerMembersToday = map[string]bool{
+	". Store.BuildOf":                            true,
+	". Store.Cfg":                                true,
+	". Store.ConfigPath":                         true,
+	". Store.Current":                            true,
+	". Store.GitCommit":                          true,
+	". Store.GitSetup":                           true,
+	". Store.LoadConfig":                         true,
+	". Store.LoadWiki":                           true,
+	". Store.MissingUsers":                       true,
+	". Store.RunGit":                             true,
+	". Store.Settings":                           true,
+	". Store.SettingsError":                      true,
+	". Store.StartSettings":                      true,
+	". Store.StartUsage":                         true,
+	". Store.StatePath":                          true,
+	"internal/mcp Store.Cfg":                     true,
+	"internal/mcp Store.CountUsage":              true,
+	"internal/mcp Store.GitCommit":               true,
+	"internal/mcp Store.GitSetup":                true,
+	"internal/mcp Store.GitUncommittedFiles":     true,
+	"internal/mcp Store.IsUncommitted":           true,
+	"internal/mcp Store.Settings":                true,
+	"internal/mcp Store.UsageActive":             true,
+	"internal/mcp Store.VersionDiff":             true,
+	"internal/mcp Store.Zone":                    true,
+	"internal/web Store.BeginRequest":            true,
+	"internal/web Store.Cfg":                     true,
+	"internal/web Store.CheckRoom":               true,
+	"internal/web Store.Clock":                   true,
+	"internal/web Store.CommitAuthor":            true,
+	"internal/web Store.CommitOf":                true,
+	"internal/web Store.CountUsage":              true,
+	"internal/web Store.Current":                 true,
+	"internal/web Store.EndRequest":              true,
+	"internal/web Store.FlightMu":                true,
+	"internal/web Store.FlushUsage":              true,
+	"internal/web Store.FlushUsageSoon":          true,
+	"internal/web Store.GitCommit":               true,
+	"internal/web Store.GitDiffRange":            true,
+	"internal/web Store.GitSetup":                true,
+	"internal/web Store.GitUncommittedFiles":     true,
+	"internal/web Store.InFlight":                true,
+	"internal/web Store.IsCurrent":               true,
+	"internal/web Store.LatestSettings":          true,
+	"internal/web Store.LoadUsage":               true,
+	"internal/web Store.LoadWiki":                true,
+	"internal/web Store.NeedsEmail":              true,
+	"internal/web Store.Now":                     true,
+	"internal/web Store.Packing":                 true,
+	"internal/web Store.PackingNow":              true,
+	"internal/web Store.RelativeTime":            true,
+	"internal/web Store.RunGit":                  true,
+	"internal/web Store.SendMail":                true,
+	"internal/web Store.Settings":                true,
+	"internal/web Store.SettingsError":           true,
+	"internal/web Store.StatePath":               true,
+	"internal/web Store.UsageActive":             true,
+	"internal/web Store.UsageFirstDay":           true,
+	"internal/web Store.UsageStats":              true,
+	"internal/web Store.VersionDiff":             true,
+	"internal/web Store.VersionPath":             true,
+	"internal/web Store.VersionText":             true,
+	"internal/web Store.WarnRequireEmailIdle":    true,
+	"internal/web Store.WikiRel":                 true,
+	"internal/web Store.Zone":                    true,
+	"internal/wiki/wikitest Store.Cfg":           true,
+	"internal/wiki/wikitest Store.Clock":         true,
+	"internal/wiki/wikitest Store.ConfigPath":    true,
+	"internal/wiki/wikitest Store.GitCommit":     true,
+	"internal/wiki/wikitest Store.GitSetup":      true,
+	"internal/wiki/wikitest Store.RunGit":        true,
+	"internal/wiki/wikitest Store.Settings":      true,
+	"internal/wiki/wikitest Store.StartSettings": true,
+}
+
+// TestTheStoreIsReachedThroughTheWiki: outside the folders reachedThroughLayer
+// names with a type, no field or method declared on it is selected (wk.X
+// through an embedding or st.X directly, a call or a value) but as
+// layerMembersToday lists. Each package is type-checked with its tests,
+// against readTypedSource's packages, so a member is found by what it is.
+// Not seen: a member called through an interface that *Wiki satisfies.
+func TestTheStoreIsReachedThroughTheWiki(t *testing.T) {
+	readTypedSource(t)
+	shared := typedSource.im
+	im := &internalImporter{t: t, pkgs: maps.Clone(shared.pkgs), std: shared.std,
+		s: &source{fset: shared.s.fset, files: map[string]*ast.File{}, info: &types.Info{}}}
+	members := map[types.Object]string{} // a member → "Type.member"
+	insideOf := map[types.Object][]string{}
+	for _, r := range reachedThroughLayer {
+		var named *types.Named
+		if p := im.pkgs[r.pkg]; p != nil {
+			if tn, ok := p.Scope().Lookup(r.typ).(*types.TypeName); ok {
+				named, _ = tn.Type().(*types.Named)
+			}
+		}
+		var st *types.Struct
+		if named != nil {
+			st, _ = named.Underlying().(*types.Struct)
+		}
+		if st == nil || st.NumFields() == 0 || named.NumMethods() == 0 {
+			t.Fatalf("%s has no struct type %s with fields and methods: the guard would pass whatever the source says", r.pkg, r.typ)
+		}
+		for i := range st.NumFields() {
+			members[st.Field(i)], insideOf[st.Field(i)] = r.typ+"."+st.Field(i).Name(), r.inside
+		}
+		for i := range named.NumMethods() {
+			members[named.Method(i)], insideOf[named.Method(i)] = r.typ+"."+named.Method(i).Name(), r.inside
+		}
+	}
+	found, selections := map[string][]string{}, 0
+	var checked []string
+	for _, dir := range layerFoldersOutside(t) {
+		info := checkLayerFolderWithTests(t, im, dir)
+		checked, selections = append(checked, dir), selections+len(info.Selections)
+		for id, obj := range info.Uses {
+			if what, ok := members[obj]; ok && !slices.Contains(insideOf[obj], dir) {
+				at := im.s.fset.Position(id.Pos())
+				found[dir+" "+what] = append(found[dir+" "+what], fmt.Sprintf("%s:%d", at.Filename, at.Line))
+			}
+		}
+	}
+	for _, dir := range []string{".", "internal/web", "internal/mcp", "internal/wiki/wikitest"} {
+		if !slices.Contains(checked, dir) {
+			t.Fatalf("%s wasn't checked: the guard would pass whatever it says", dir)
+		}
+	}
+	if selections == 0 {
+		t.Fatal("no selection was found in the packages checked: the guard would pass whatever the source says")
+	}
+	for _, key := range slices.Sorted(maps.Keys(found)) {
+		if !layerMembersToday[key] {
+			slices.Sort(found[key])
+			t.Errorf("%s: selected outside its layer (%s), and not among today's uses (layerMembersToday).\n"+
+				"Call the wiki's operation that checks who may instead; if the use is deliberate, add %q to the list with the reason in the commit.",
+				key, strings.Join(found[key], ", "), key)
+		}
+	}
+	for key := range layerMembersToday {
+		if found[key] == nil {
+			t.Errorf("%s: listed in layerMembersToday, and the source no longer selects it there: take the entry out (the list only gets shorter).", key)
+		}
+	}
+}
+
+// layerFoldersOutside: the folders of go/ with Go files (from go/, "." for
+// package main), but those inside every type of reachedThroughLayer.
+func layerFoldersOutside(t *testing.T) []string {
+	t.Helper()
+	var dirs []string
+	err := filepath.WalkDir(".", func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() && p != "." && (strings.HasPrefix(d.Name(), ".") || d.Name() == "testdata") {
+			return filepath.SkipDir
+		}
+		dir := filepath.ToSlash(filepath.Dir(p))
+		if d.IsDir() || !strings.HasSuffix(p, ".go") || slices.Contains(dirs, dir) {
+			return nil
+		}
+		for _, r := range reachedThroughLayer {
+			if !slices.Contains(r.inside, dir) {
+				dirs = append(dirs, dir)
+				break
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return dirs
+}
+
+// checkLayerFolderWithTests: the package in dir type-checked with its tests
+// (those go build takes), its external tests (package x_test) against it,
+// the packages it imports taken from im; what each name is used as.
+func checkLayerFolderWithTests(t *testing.T, im *internalImporter, dir string) *types.Info {
+	t.Helper()
+	names, _ := filepath.Glob(filepath.Join(dir, "*.go"))
+	byName, own := map[string][]*ast.File{}, ""
+	for _, name := range names {
+		if match, err := build.Default.MatchFile(dir, filepath.Base(name)); err != nil {
+			t.Fatal(err)
+		} else if !match {
+			continue
+		}
+		f, err := parser.ParseFile(im.s.fset, name, nil, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.HasSuffix(name, "_test.go") {
+			own = f.Name.Name
+		}
+		byName[f.Name.Name] = append(byName[f.Name.Name], f)
+	}
+	if own == "" || len(byName) > 2 || len(byName) == 2 && byName[own+"_test"] == nil {
+		t.Fatalf("%s holds the packages %v: the guard reads one package and its external tests", dir, slices.Sorted(maps.Keys(byName)))
+	}
+	info := &types.Info{Uses: map[*ast.Ident]types.Object{}, Selections: map[*ast.SelectorExpr]*types.Selection{}}
+	pkgPath := "zonewiki/" + dir
+	if dir == "." {
+		pkgPath = "main"
+	}
+	conf := types.Config{Importer: im, Error: im.failed}
+	pkg, _ := conf.Check(pkgPath, im.s.fset, byName[own], info)
+	if ext := byName[own+"_test"]; ext != nil {
+		before := im.pkgs[pkgPath]
+		im.pkgs[pkgPath] = pkg // the external tests see the package with its tests, as go test builds it
+		conf.Check(pkgPath+"_test", im.s.fset, ext, info)
+		im.pkgs[pkgPath] = before
+	}
+	if len(im.errs) > 0 {
+		t.Fatalf("%s didn't type-check with its tests (%d errors), so the guard can't tell what a name is:\n%s",
+			dir, len(im.errs), strings.Join(im.errs[:min(len(im.errs), 10)], "\n"))
+	}
+	return info
 }

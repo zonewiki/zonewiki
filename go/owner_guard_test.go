@@ -176,7 +176,7 @@ var ownerFile = []string{"internal/taskmodel/owner.go"}
 // A first reading that failed fails each of them.
 func readTypedSource(t *testing.T) (*source, types.Type) {
 	t.Helper()
-	typedSource.once.Do(func() { typedSource.s, typedSource.owner = checkTypedSource(t) })
+	typedSource.once.Do(func() { typedSource.s, typedSource.owner, typedSource.im = checkTypedSource(t) })
 	if typedSource.s == nil {
 		t.Fatal("the source couldn't be read and type-checked (the first guard to ask says why)")
 	}
@@ -190,10 +190,11 @@ var typedSource struct {
 	once  sync.Once
 	s     *source
 	owner types.Type
+	im    *internalImporter // its packages, for TestTheStoreIsReachedThroughTheWiki
 }
 
 // checkTypedSource does readTypedSource's reading and checking.
-func checkTypedSource(t *testing.T) (*source, types.Type) {
+func checkTypedSource(t *testing.T) (*source, types.Type, *internalImporter) {
 	t.Helper()
 	s := &source{fset: token.NewFileSet(), files: map[string]*ast.File{}, info: &types.Info{
 		Defs: map[*ast.Ident]types.Object{}, Uses: map[*ast.Ident]types.Object{}, Selections: map[*ast.SelectorExpr]*types.Selection{}, Types: map[ast.Expr]types.TypeAndValue{}}}
@@ -218,7 +219,7 @@ func checkTypedSource(t *testing.T) (*source, types.Type) {
 		s.pkg.Imports() == nil || len(s.info.Types) == 0 {
 		t.Fatal("the packages' names weren't resolved: the guard would pass whatever the source says")
 	}
-	return s, model.Scope().Lookup("Owner").Type()
+	return s, model.Scope().Lookup("Owner").Type(), im
 }
 
 // internalImporter: a package of go/internal/ from its source, checked into
