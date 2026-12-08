@@ -747,8 +747,8 @@ func TestMoveToSpacesRelativeUploadLinks(t *testing.T) {
 
 // Without users nothing moves, and a new wiki is noted as the first
 // format; a wiki that gets its first users with nothing to move is noted
-// as spacesFormat at once, one with something to move is moved at its next
-// start; a new wiki with users goes straight to spacesFormat.
+// as store.SpacesFormat at once, one with something to move is moved at its next
+// start; a new wiki with users goes straight to store.SpacesFormat.
 func TestMoveToSpacesFormats(t *testing.T) {
 	t.Parallel()
 	wk := oldLayoutWiki(t)
@@ -821,7 +821,7 @@ func layoutWiki(t *testing.T, format string, files ...string) *Wiki {
 
 // A start never refuses or moves a wiki in the layout of spaces/ already,
 // however it got there: what lies in spaces/ stays, and the wiki is noted
-// as spacesFormat; what lies in private/ and groups/ beside it stays where
+// as store.SpacesFormat; what lies in private/ and groups/ beside it stays where
 // it is, no one's. Only a wiki in the earlier layout is moved: one in
 // format 1 with folders in private/ or groups/, or one without
 // .zone-format that has such folders and nothing in spaces/ (a wiki served

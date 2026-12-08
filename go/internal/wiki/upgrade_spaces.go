@@ -78,7 +78,7 @@ type spacesMove struct {
 	Commit       string               `json:"commit,omitempty"`
 	Linked       string               `json:"linked,omitempty"`  // the second commit, the links re-pointed (spacesCommits)
 	Base         string               `json:"base,omitempty"`    // the last commit before the move began: none of its commits (madeBySubject)
-	Upgrade      bool                 `json:"upgrade,omitempty"` // begun by a start that read a format before spacesFormat
+	Upgrade      bool                 `json:"upgrade,omitempty"` // begun by a start that read a format before store.SpacesFormat
 	TaskFiles    map[string]string    `json:"task_files,omitempty"`
 	Lists        []string             `json:"lists,omitempty"`       // the pages whose list names it names by their addresses (upgrade_listnames.go)
 	Pins         map[string][]string  `json:"pins,omitempty"`        // each user's pins named by their lists' addresses, where they change
@@ -177,7 +177,7 @@ func (wk *Wiki) dropCutOffJournal() {
 
 // journalCutOff: the journal is there and empty, with no .before, and the
 // wiki shows that nothing moved: its format on disk is still before
-// spacesFormat (the move's first step writes it, before any folder moves),
+// store.SpacesFormat (the move's first step writes it, before any folder moves),
 // and git says nothing in the kept folders is
 // gone and nothing changed but in private/ and groups/ (the users' own
 // edits there), so nothing in spaces/. Nothing moves before the journal
@@ -278,7 +278,7 @@ func (wk *Wiki) moveToSpaces(format int) (int, error) {
 }
 
 // spacesMoveSkipped: moveToSpaces has nothing to do, a wiki without users
-// or in spacesFormat with no journal, or can't (half moved, its users gone:
+// or in store.SpacesFormat with no journal, or can't (half moved, its users gone:
 // the error).
 func (wk *Wiki) spacesMoveSkipped(format int) (bool, error) {
 	journaled := wk.spacesJournaled()
@@ -331,7 +331,7 @@ func (wk *Wiki) beginSpacesMove(m *spacesMove) error {
 	return nil
 }
 
-// mainSpaceAtUpgrade: a wiki with users in a format before spacesFormat
+// mainSpaceAtUpgrade: a wiki with users in a format before store.SpacesFormat
 // with nothing to move gets the main space's first list where it has no
 // file, as the move's step writes it (writeSpaceFiles); one that can't be
 // written stops the start, which writes it next time.
@@ -347,7 +347,7 @@ func (wk *Wiki) mainSpaceAtUpgrade(format int) error {
 }
 
 // noteSpacesFormat: a wiki with users and nothing to move into spaces/ is
-// noted as spacesFormat on disk, and in a commit of its own. With users
+// noted as store.SpacesFormat on disk, and in a commit of its own. With users
 // format 2 on disk is a condition (what is written under spaces/ an
 // earlier Zonewiki would serve to everyone), so a file that can't be
 // written is an error; a commit that fails leaves the file written, in the
@@ -757,7 +757,7 @@ func (wk *Wiki) writeSpacesJournal(m *spacesMove) error {
 // usersCame: a change of the settings brings a wiki without users its
 // first ones (old names none, s some): the settings to put in effect
 // instead of s, or why s can't be (ReloadSettings keeps those before). In
-// a format before spacesFormat, what a start would do is looked at before
+// a format before store.SpacesFormat, what a start would do is looked at before
 // s is in effect (firstUsersPlan): with folders in private/ or groups/ to
 // move, what would stop the move, or what it would take that can't be
 // read, s is refused (errUsersAtStart), nothing written: the next start
@@ -796,8 +796,8 @@ var errUsersAtStart = errors.New("Zonewiki takes the first users only at its nex
 	"MCP token still working where it had one): restart Zonewiki now")
 
 // firstUsersPlan: the wiki's format as the first users of the settings s
-// come while Zonewiki runs, and in a format before spacesFormat the plan
-// of the move, which has nothing to move (nil in spacesFormat); else why
+// come while Zonewiki runs, and in a format before store.SpacesFormat the plan
+// of the move, which has nothing to move (nil in store.SpacesFormat); else why
 // they wait for the next start (errUsersAtStart), or why the format can't
 // be read.
 func (wk *Wiki) firstUsersPlan(s *Settings) (int, *spacesMove, error) {

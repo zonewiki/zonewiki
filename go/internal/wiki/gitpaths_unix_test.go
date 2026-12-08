@@ -10,6 +10,7 @@ import (
 	"syscall"
 	"testing"
 	"zonewiki/internal/pagefiles"
+	"zonewiki/internal/store"
 )
 
 // The move into spaces/ of a wiki whose commit of the links names more
@@ -22,7 +23,7 @@ func TestMoveToSpacesCommitsMoreThanACommandLine(t *testing.T) {
 	if wk.RunGit("add", "--", "many").Code != 0 || wk.RunGit("commit", "-q", "-m", "Add many pages").Code != 0 {
 		t.Fatal("the pages' commit")
 	}
-	if format, err := startMove(t, wk); err != nil || format != spacesFormat {
+	if format, err := startMove(t, wk); err != nil || format != store.SpacesFormat {
 		t.Fatalf("the move: %d, %v", format, err)
 	}
 	if got := gitOut(wk, "log", "-1", "--format=%s"); got != spacesLinksMessage {
@@ -34,7 +35,7 @@ func TestMoveToSpacesCommitsMoreThanACommandLine(t *testing.T) {
 	if text := fileText(t, paths[0]); !strings.Contains(text, "spaces/~/alice/plan") {
 		t.Errorf("a page's link: %q", text)
 	}
-	if format, err := startMove(t, wk); err != nil || format != spacesFormat || pagefiles.Exists(wk.spacesJournal()) {
+	if format, err := startMove(t, wk); err != nil || format != store.SpacesFormat || pagefiles.Exists(wk.spacesJournal()) {
 		t.Errorf("the next start: %d, %v", format, err)
 	}
 }

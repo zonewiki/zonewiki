@@ -55,7 +55,7 @@ func FindPublic() string {
 
 // PublicNear: Zonewiki's public/ in dir or beside it (FindPublic), or "". Only
 // a folder that is whoever runs Zonewiki's, or root's, and that others can't
-// write to (ownFolder): the browser runs what is in it as Zonewiki's own code,
+// write to (store.OwnFolder): the browser runs what is in it as Zonewiki's own code,
 // so a binary started in a shared place (/tmp) doesn't take a public/
 // someone else put beside it. --public names any folder.
 func PublicNear(dir string) string {

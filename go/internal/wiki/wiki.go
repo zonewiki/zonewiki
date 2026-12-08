@@ -294,7 +294,7 @@ type Wiki struct {
 	// People: their sessions and sign-ins, what slows down or caps what
 	// they try, their connections, mails and watches, and the wiki's use.
 
-	// SessionKey: the key session cookies are signed with (SecretKey), set
+	// SessionKey: the key session cookies are signed with (store.SecretKey), set
 	// in main before the wiki answers a request.
 	SessionKey []byte
 	// SignupsByClient, SignupsInAll: the mails sent for sign-ups in the last

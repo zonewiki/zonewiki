@@ -907,7 +907,7 @@ func TestStoreNamesAreUsedAbove(t *testing.T) {
 		}
 		ast.Inspect(g, func(n ast.Node) bool {
 			if sel, ok := n.(*ast.SelectorExpr); ok && local != "" {
-				if x, ok := sel.X.(*ast.Ident); ok && x.Name == local {
+				if x, ok := sel.X.(*ast.Ident); ok && x.Name == local && x.Obj == nil { // the package, not a local of that name (go/parser resolves locals, not imports)
 					used[sel.Sel.Name] = true
 				}
 			}

@@ -361,7 +361,7 @@ func (wk *Wiki) writeMainSpaceAtStart(by string, mendEmpty bool) error {
 // takes up its files together.
 //
 // mendEmpty: this start is the upgrade (it read a format before
-// spacesFormat, or goes on with a move that one began), whose own write of
+// store.SpacesFormat, or goes on with a move that one began), whose own write of
 // the file an empty one without a line in the log is, cut off
 // (spaceFileCutOff): it is written again, and said. Anywhere else, and
 // where the log has the file, an empty file is someone's doing, left as it
