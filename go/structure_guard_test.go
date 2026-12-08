@@ -83,19 +83,19 @@ func TestTheProcessKeepsNoNewState(t *testing.T) {
 	}
 }
 
-// TestNoFunctionGetsLonger: the functions over maxFuncLines lines, in the
-// package and in go/internal/, are the ones longFuncs lists, none longer
-// than it says.
+// TestNoFunctionGetsLonger: the functions over maxFuncLines lines, in every
+// Go file under go/ whatever its build constraints (readEveryGoFile), are
+// the ones longFuncs lists, none longer than it says.
 func TestNoFunctionGetsLonger(t *testing.T) {
-	s, _ := readTypedSource(t)
+	fset, files := readEveryGoFile(t)
 	found := map[string]int{}
-	for name, f := range s.files {
+	for name, f := range files {
 		for _, d := range f.Decls {
 			fn, ok := d.(*ast.FuncDecl)
 			if !ok || fn.Body == nil {
 				continue
 			}
-			lines := s.fset.Position(fn.End()).Line - s.fset.Position(fn.Pos()).Line + 1
+			lines := fset.Position(fn.End()).Line - fset.Position(fn.Pos()).Line + 1
 			if lines > maxFuncLines {
 				keepFound(t, found, name+" "+declared(fn)[0].name, lines)
 			}
@@ -125,12 +125,13 @@ func TestNoFunctionGetsLonger(t *testing.T) {
 }
 
 // TestNoFunctionGetsMoreComplex: the functions whose complexity is over
-// maxComplexity, in the package and in go/internal/, are the ones
-// complexFuncs lists, none more complex than it says.
+// maxComplexity, in every Go file under go/ whatever its build constraints
+// (readEveryGoFile), are the ones complexFuncs lists, none more complex than
+// it says.
 func TestNoFunctionGetsMoreComplex(t *testing.T) {
-	s, _ := readTypedSource(t)
+	_, files := readEveryGoFile(t)
 	found := map[string]int{}
-	for name, f := range s.files {
+	for name, f := range files {
 		for _, d := range f.Decls {
 			fn, ok := d.(*ast.FuncDecl)
 			if !ok || fn.Body == nil {
@@ -175,6 +176,46 @@ func keepFound(t *testing.T, found map[string]int, where string, n int) {
 			"rename one, or merge them.", where)
 	}
 	found[where] = n
+}
+
+// readEveryGoFile: every .go file under go/ but the tests, testdata/ and
+// generated files, by its path from go/, whatever its build constraints say:
+// a file go build leaves out on this machine (filelock_other.go, a kernel
+// behind a GOEXPERIMENT) is code someone keeps all the same, so the limits
+// on functions hold there too. Parsed only, not type-checked: two files of a
+// package for two systems declare the same names.
+func readEveryGoFile(t *testing.T) (*token.FileSet, map[string]*ast.File) {
+	t.Helper()
+	fset, files := token.NewFileSet(), map[string]*ast.File{}
+	err := filepath.WalkDir(".", func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() {
+			if d.Name() == "testdata" {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if !strings.HasSuffix(p, ".go") || strings.HasSuffix(p, "_test.go") {
+			return nil
+		}
+		f, err := parser.ParseFile(fset, p, nil, parser.ParseComments)
+		if err != nil {
+			return err
+		}
+		if !ast.IsGenerated(f) {
+			files[filepath.ToSlash(p)] = f
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("walking go/: %v", err)
+	}
+	if len(files) < 100 {
+		t.Fatalf("only %d Go files found under go/: the walk looked in the wrong place", len(files))
+	}
+	return fset, files
 }
 
 // complexity: a function body's cyclomatic complexity, 1 and one for each
