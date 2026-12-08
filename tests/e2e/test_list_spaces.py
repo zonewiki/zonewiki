@@ -3,6 +3,8 @@ address and Making a list): every list but the main space's reads with its
 space, New list… asks which space the list is for, a new task's #word is a
 tag, and Discuss… offers the page's space's lists first."""
 
+import re
+
 import pytest
 from playwright.sync_api import expect
 
@@ -171,12 +173,15 @@ def test_new_list_in_the_move_dialog_asks_for_which_space(bob, wiki):
 def test_new_list_on_a_spaces_page_starts_on_that_space(bob, wiki):
     """An embed on a page of recipes, and Discuss… on it: New list… is for
     recipes unless bob chooses otherwise (for a task in a list others see:
-    a private one's starts on his own); the Tasks page's own New list…
+    a private one's, in his Inbox chosen over recipes' general, starts on
+    his own); the Tasks page's own New list…
     on a view of no one list is for the main space."""
     new_list(bob, "todo", "")                     # a list there is: the List field shows
     wiki.write(layout.space("recipes", "menu"), "# Menu\n\n## Soups\n\n[[tasks: tag=soup]]\n")
     bob.goto("/page/spaces/recipes/menu")
     bob.locator("#task-add-btn").click()
+    expect(bob.locator("#task-edit-list")).to_have_value("recipes/general")    # the page's space's general
+    bob.locator("#task-edit-list").select_option("")
     bob.locator("#task-edit-list").select_option(label="New list…")
     expect(bob.locator("#task-new-list-for")).to_have_value("private")     # the new task is in his Inbox
     bob.keyboard.press("Escape")
@@ -199,6 +204,45 @@ def test_new_list_on_a_spaces_page_starts_on_that_space(bob, wiki):
     bob.locator(".page-header .page-menu-btn").click()
     bob.locator("#list-new-btn").click()
     expect(bob.locator("#list-new-for")).to_have_value("")
+
+
+def test_a_new_task_on_a_spaces_page_goes_to_its_general(bob, wiki):
+    """An embed of no list on a page of recipes starts a new task in
+    recipes' general, which isn't there yet: the List field and the line
+    under the title say so before Save, the line in the warning's colour,
+    and the move dialog offers no general that isn't there. Saved, the
+    task is in the embed, and alice, in recipes too, sees it there. On
+    alice's own page the embed's new task goes to her Inbox."""
+    new_list(bob, "todo", "group:recipes")
+    new_task(bob, "Soup", "recipes/todo")
+    wiki.write(layout.space("recipes", "menu"), "# Menu\n\n[[tasks: view=open group=none]]\n")
+    bob.goto("/page/spaces/recipes/menu")
+    card(bob, "Soup").locator(".task-title").click(button="right")
+    bob.get_by_role("menuitem", name="Move to list…").click()
+    expect(bob.locator('.bulk-list-modal .bulk-list-row[data-list="recipes/todo"]')).to_be_visible()
+    expect(bob.locator('.bulk-list-modal .bulk-list-row[data-list="recipes/general"]')).to_have_count(0)
+    bob.keyboard.press("Escape")
+    bob.locator("#task-add-btn").click()
+    modal = bob.locator("#task-edit-modal")
+    expect(modal.locator("#task-edit-list")).to_have_value("recipes/general")
+    target = modal.locator("#task-edit-target")
+    expect(target).to_have_text(say.adds_to(say.space_sees("Recipes"), "Recipes / general"))
+    expect(target).to_have_class(re.compile(r"\btask-edit-target-warn\b"))
+    modal.locator("#task-edit-title").fill("Buy saffron")
+    modal.get_by_role("button", name="Save").click()
+    expect(card(bob, "Buy saffron")).to_be_visible()
+    made = next(t for t in bob.request.get("/api/tasks").json() if t["title"] == "Buy saffron")
+    assert made["list"] == "recipes/general" and not made["private"], made
+    bob.request.post("/logout")
+    bob.request.post("/login", form={"username": "alice", "password": "pw"})
+    bob.goto("/page/spaces/recipes/menu")
+    expect(card(bob, "Buy saffron")).to_be_visible()
+    wiki.write(layout.own("alice", "mine"), "# Mine\n\n[[tasks:]]\n")
+    bob.goto("/page/spaces/~/alice/mine")
+    bob.locator("#task-add-btn").click()
+    expect(modal.locator("#task-edit-list")).to_have_value("")
+    expect(target).to_have_text(say.adds_to(say.ONLY_YOU))
+    expect(target).not_to_have_class(re.compile(r"\btask-edit-target-warn\b"))
 
 
 def test_discuss_offers_the_pages_spaces_lists_first(bob, wiki):

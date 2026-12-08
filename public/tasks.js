@@ -152,7 +152,7 @@ const app = {
   boardDivider, clearBoardDropOver, dropOnBucket, dropWrite, planOnDay,
   taskList, openOrder,
   filterTasks, boardBuckets,
-  refreshOtherInstances, listTooltip, listMembers, listGroup, assignableIn, widens, narrows, ownsSpaceOf, writesTask, selectionWrites, inScope, listName, listLabel, byListLabel, spaceTitleOf, editPrivate, newTaskList,
+  refreshOtherInstances, listTooltip, listMembers, listGroup, assignableIn, widens, narrows, ownsSpaceOf, writesTask, selectionWrites, inScope, listName, listLabel, byListLabel, spaceTitleOf, editPrivate, newTaskList, pendingList,
 
   flashTask,
 
@@ -617,8 +617,18 @@ function inScope(t) {
 function scopeQuery() {
   return initUpdates ? '?updates=1' : initMine ? '?mine=1' : initList ? `?list=${encodeURIComponent(initList)}` : '';
 }
-// The list a new task starts in here: the view's own, else none: the Inbox.
-function newTaskList() { return inboxView ? '' : initList; }
+// The list a new task starts in here: in an embed of every task on a page
+// of the main space or a made space, that space's general (data-new-list:
+// embedNewList in go/internal/web/tasksembed.go), so the page's readers see
+// it; else the view's own, else none: the Inbox.
+const newList = appEl?.dataset.newList || '';
+function newTaskList() { return newList || (inboxView ? '' : initList); }
+// ref is that general while it isn't there yet (data-new-list-pending, no
+// task in it): the server makes it for a new task only, so it is no list
+// to move a task to (openBulkListModal).
+function pendingList(ref) {
+  return !!ref && ref === newList && !!appEl.dataset.newListPending && !st.tasks.some(t => t.list === ref);
+}
 // The edit modal's List field names a private list, or with users the
 // Inbox: the task is (or will be) the user's alone.
 function isPrivateList(ref) { return ref ? privateLists.has(ref) : inboxPrivate; }

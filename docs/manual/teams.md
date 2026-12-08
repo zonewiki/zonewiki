@@ -122,7 +122,7 @@ The space's title at the start of their breadcrumb lists the space's pages, fold
 
 Tasks follow the same idea, by list rather than folder:
 
-- A new task starts in your **Inbox**, where only you see it.
+- A new task starts in your **Inbox**, where only you see it; one made in a task list on a page of the main space or of a space you write in starts in that space's list **general** instead, which the page's readers see ([Making tasks](tasks.md#making-tasks)).
 - A list is private, a space's, or shared in the main space, as a page is: a space's list is kept in the space's folder.
   You choose when you make it with **New list…**'s **For**: everyone, one of your spaces, or only you.
   Its owners move it later with **Who sees it…** in the list's ⋯ menu.

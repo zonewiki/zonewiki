@@ -306,7 +306,8 @@ def test_without_users_there_is_no_assignee(page, wiki):
 
 def test_one_page_shows_each_user_their_own_tasks(alice, wiki):
     """[[tasks: assignee=me]]: a locked @me chip; a new task there is yours:
-    in your Inbox, where it needs no name and no shared list."""
+    in your Inbox, chosen over the main space's general, it needs no name
+    and no shared list."""
     new(alice, "Alice's", assignee="alice")
     new(alice, "Bob's", assignee="bob")
     new(alice, "No one's")
@@ -320,6 +321,9 @@ def test_one_page_shows_each_user_their_own_tasks(alice, wiki):
     modal = alice.locator("#task-edit-modal")
     expect(modal.locator(".task-field-assignee .tag-chip-label")).to_have_text(["@alice"])
     modal.locator("#task-edit-title").fill("Another of mine")
+    # The page is the main space's: its general, unless she chooses her Inbox.
+    expect(modal.locator("#task-edit-target")).to_have_text(say.adds_to(say.MAIN_SEES, "general"))
+    modal.locator("#task-edit-list").select_option("")
     expect(modal.locator("#task-edit-target")).to_have_text(say.adds_to(say.ONLY_YOU))   # no question
     modal.get_by_role("button", name="Save").click()
     expect(alice.locator(".task-item")).to_have_count(2)

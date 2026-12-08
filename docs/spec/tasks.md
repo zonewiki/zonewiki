@@ -59,6 +59,8 @@ A name no list has shows a line that says so, with a button that makes the list 
 The name is cleaned like tags, lowercased (`CleanList`).
 
 `mine=1` shows My tasks, with your settings of it, and a new task made there goes into the Inbox; an embed of no list is All tasks, with its settings.
+With users, a new task made in an embed of no list (a `tag=` or `assignee=` filter too) on a page of the main space or of a made space starts in that space's `general` (`data-new-list`, `embedNewList` in `go/internal/web/tasksembed.go`; `newTaskList` in `tasks.js`), where the reader may put a task there (`MayPutAt`), so that what is typed on a page is seen by its readers; the list is made with the first task when the space has none (The list general), and the List field offers it before (`data-new-list-pending`).
+On your own pages and your private spaces' pages, for a reader who doesn't write tasks in the page's space (a viewer, who isn't in an everyone-reads space), in a preview or sharing mode, and without users, it is your Inbox, as the line under the title says (Where a new task goes).
 Over the settings of what an embed shows, its `view`, `group`, `tag` and `assignee` are this page's.
 
 ### Filtering an embed
@@ -1859,7 +1861,7 @@ There is no way back.
 ### The Inbox
 
 **The Inbox** (`InboxRef`, `isInbox`, `InboxOwner` in `go/internal/wiki/tasklists.go`; `inboxView` in `tasks.js`) is the list every user has without making it: **the tasks without a `list`**.
-**A new task goes there unless it is made in a list's view or names a list**: from `c t`, New task, My tasks' **+ New**, an assistant's `create_task`, `POST /api/tasks` without `list`.
+**A new task goes there unless it is made in a list's view or names a list**: from `c t`, New task, My tasks' **+ New**, an assistant's `create_task`, `POST /api/tasks` without `list`; with users, one made in an embed of no list on a page of the main space or a made space starts in that space's `general` instead (Embedding a list).
 With users it is yours alone (the task is kept in your files, `spaces/~/<user>/_tasks/`): what you capture is seen by nobody until you file it.
 Without users it is the wiki's: the tasks in no list, in the shared files.
 An Inbox shows only the tasks in no list of its user's own files, their private spaces' too (`InScope`, by `InboxOwner`): a shared task in no list, which no door writes but a file changed by hand or the tasks from before there were users can hold, is in no one's Inbox; All tasks shows it, and a start files the main space's (The list general).
@@ -1881,7 +1883,7 @@ With users there is no Inbox for a viewer (they make no task), nor in sharing mo
 
 A shared task that loses its list (with users) goes to the list **`general`** of its own space, made there for it when there is none (`GeneralListName`, `GeneralFor`, `EnsureGeneralLocked`), or to its list whose name looks the same (`listNameKey`: a full-width `ｇｅｎｅｒａｌ`), so that none is made beside it: a list deleted without naming another (the list's space), a restored or imported task whose list is gone (the space its snapshot's `space` names, else the main space), and the tasks that were in no list before the Inbox (the main space's).
 A new task named into a place's `general` before it has one is the same: the list is made with the task, in its commit, with no owners (`writtenList`, `writeNewTaskLocked` in `go/internal/wiki/tasks.go`), by whoever may write tasks in the space, a member who doesn't own it too.
-`POST /api/tasks` or an assistant's `create_task` naming `dev/general` makes it so.
+An embed of no list on the space's pages starts its new tasks there (Embedding a list), and `POST /api/tasks` or an assistant's `create_task` naming `dev/general` makes it so.
 It is made only as `general` of a place that isn't yours alone, with users: any other name no list has is refused as ever ("No list #dev/plans"), and so is a space's `general` named by who isn't in the space, in the same words, which say nothing of the space; a viewer is told they don't write there.
 Where the space's registry can't be read the task is refused, and nothing is written.
 So a space's task never lands in the main space's `general`, nor in another space's.
@@ -2054,6 +2056,8 @@ Pins in the shared registry from before the wiki had users (or from an older Zon
 
 The edit dialog of a new task says it under the title (`.task-edit-target`, `syncTarget` in `js/taskmodal.js`), and with users who sees it: "Adds to your Inbox: only you see it.", "Adds to the list team: the main space sees it.", "Adds to the list hiring: only the space hiring sees it." (a made space's list), "Adds to the list diary: only you see it."; without users "Adds to the Inbox." or "Adds to the list shop.".
 It follows the List field (a `#word` in the title is a tag: Quick-add).
+In an embed of no list on a page of the main space or a made space the field starts with that space's `general` (Embedding a list): "Adds to the list general: the main space sees it.", "Adds to the list Recipes / general: only the space Recipes sees it.", in the warning's colour while that `general` isn't there yet, before anything is saved; **🔒 Inbox** or another list can still be chosen.
+The move dialog (List…, Move to list…) doesn't offer that `general` until it is there: the server makes it for a new task only (`pendingList` in `tasks.js`).
 Hidden when editing a task and for several titles at once.
 
 **A task for someone else needs a shared list** (with users; `askForList`): a private task is yours alone, so on a new task in the Inbox or a private list, naming someone else (the Assignee field; the title's `@name` and a view's `assignee=` while the task is in the Inbox that nobody chose a list for, `autoInbox`) makes the List field ask for one.

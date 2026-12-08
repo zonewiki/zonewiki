@@ -16,7 +16,7 @@ import pytest
 
 from tests import layout
 from tests import settings
-from tests.conftest import HOST, batch_yes, form_yes, put_yes
+from tests.conftest import HOST, batch_yes, form_yes, put_yes, write_page
 
 USERS = {"alice": ("alice-pw", "alice-token"), "bob": ("bob-pw", "bob-token"), "dave": ("dave-pw", "dave-token")}
 
@@ -360,6 +360,55 @@ def test_a_members_first_task_in_its_spaces_general_makes_it(client, garden):
     sign_in(client, "carol")
     titles = [t["title"] for t in client.get("/api/tasks", query_string={"list": "garden/general"}, headers=HOST).get_json()]
     assert titles == ["Mulch"], titles
+
+
+def embeds_new_lists(client, slug):
+    """Of each task app on the page, not the hidden one of c t: what a new
+    task made there starts in (data-new-list, "" none: the Inbox), with
+    the lists it is given (data-lists)."""
+    text = client.get(f"/page/{slug}", headers=HOST).get_data(as_text=True)
+    out = []
+    for tag in re.findall(r'<div class="tasks-app"[^>]*>', text):
+        if "data-headless" not in tag:
+            m = re.search(r'data-new-list="([^"]*)"', tag)
+            out.append((html.unescape(m.group(1)) if m else "", choices(tag)))
+    assert out, text
+    return out
+
+
+def test_an_embed_of_every_task_starts_a_new_one_in_its_spaces_general(client, garden):
+    """An embed of no list on a page of the main space or of garden starts
+    a new task in that space's general, offered in the List field before
+    it is there, for carol, who writes in both. On her own and her private
+    space's pages, in an embed of a list, My tasks or the Inbox, and in a
+    space she only reads, it is her Inbox, as before."""
+    wiki = garden["wiki"]
+    write_space(wiki, "commons", "members = everyone:reads, bob:owns\n")
+    write_space(wiki, "~carol/journal", "title = Journal\n")
+    pages = {"notes": "[[tasks:]]", layout.space("garden", "beds"): "[[tasks: tag=weed]]",
+             layout.own("carol", "mine"): "[[tasks:]]", layout.own("carol", "journal/index"): "[[tasks:]]",
+             layout.space("garden", "lists"): "[[tasks: list=seeds]]\n\n[[tasks: mine=1]]\n\n[[tasks: list=inbox]]",
+             layout.space("commons", "index"): "[[tasks:]]"}
+    for slug, text in pages.items():
+        write_page(wiki, slug, f"# Page\n\n{text}\n")
+    sign_in(client, "carol")
+    [(ref, lists)] = embeds_new_lists(client, layout.space("garden", "beds"))
+    assert ref == "garden/general" and lists[ref]["space"] == "garden" and "reads" not in lists[ref], lists.get(ref)
+    [(ref, lists)] = embeds_new_lists(client, "notes")
+    assert ref == "general" and lists[ref]["space"] == "main", lists.get(ref)
+    for slug in (layout.own("carol", "mine"), layout.own("carol", "journal/index"), layout.space("garden", "lists"), layout.space("commons", "index")):
+        for ref, lists in embeds_new_lists(client, slug):
+            assert ref == "" and "garden/general" not in lists and "general" not in lists, slug
+    # Made by its first task, it is given once.
+    assert client.post("/api/tasks", json={"title": "Weed", "list": "garden/general"}, headers=HOST).status_code == 201
+    [(ref, lists)] = embeds_new_lists(client, layout.space("garden", "beds"))
+    assert ref == "garden/general" and list(lists).count(ref) == 1
+
+
+def test_without_users_an_embed_starts_a_new_task_in_the_inbox(client, git_wiki_dir):
+    write_page(git_wiki_dir, "notes", "# Notes\n\n[[tasks:]]\n")
+    [(ref, _)] = embeds_new_lists(client, "notes")
+    assert ref == ""
 
 
 def tool_as(client, who, tool, **args):

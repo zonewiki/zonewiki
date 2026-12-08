@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"html/template"
 	"io"
+	"maps"
 	"net/http"
 	"slices"
 	"strconv"
@@ -50,6 +51,8 @@ type tasksEmbedView struct {
 	ListFor       string           // what New list…'s For starts with (newListFor): the space of the list shown or of the embed's page
 	Unfollowed    string           // the tasks of lists the user follows that they unfollowed, ids with commas (listfollow.go)
 	InboxPrivate  bool             // with users: a task without a list is in the user's Inbox, private
+	NewList       string           // the list a new task starts in, by its ref (data-new-list; embedNewList): its page's space's general; "" as the view says
+	NewListMade   bool             // NewList is there; false: the server makes it with the first task (data-new-list-pending)
 	Settings      *embedSettingsAt // where the settings dialog writes; nil: no dialog (List settings… in the ⋯ menu)
 	Menu          bool             // the ⋯ menu: Export tasks for whoever sees them, the rest as Writes and Settings say
 	Writes        bool             // the user may write tasks here (data-writes): the menu's Import tasks…, Updates' Mark all read
@@ -143,7 +146,9 @@ func (sv *Server) buildTasksEmbed(rq *wiki.Req, params wiki.TasksParams, instanc
 	if wiki.IsTrue(params.Get("keep")) {
 		keep = "1"
 	}
+	newList, made, choices := sv.embedNewList(rq, page, home, scope, headless, lists)
 	v := tasksEmbedView{
+		NewList: newList, NewListMade: made,
 		Tag: params.Get("tag"), View: view, Group: group, Settings: settingsAt, ListHome: home,
 		Limit: limit, Labels: labels, InstanceID: instance, Sfx: sfx, Headless: headless,
 		Keep: keep, Home: scope == wiki.MineScope || wiki.IsInbox(scope, lists),
@@ -151,7 +156,7 @@ func (sv *Server) buildTasksEmbed(rq *wiki.Req, params wiki.TasksParams, instanc
 		CanAssign:     sv.wk.Settings().Users != nil,
 		Assignee:      sv.assigneeParam(params),
 		PrivateFolder: sv.wk.PrivateFolder(user),
-		ListsJSON:     sv.listChoicesJSON(user, lists),
+		ListsJSON:     sv.listChoicesJSON(user, choices),
 		Unfollowed:    strings.Join(sv.wk.WatchesOf(user.Name).Unfollowed, ","),
 		InboxPrivate:  !sv.wk.InboxOwner(user).Shared(),
 		Data:          template.HTML(data),
@@ -216,6 +221,34 @@ func (sv *Server) buildTasksEmbed(rq *wiki.Req, params wiki.TasksParams, instanc
 		wiki.Logf("task list embed: %v", err)
 	}
 	return b.String()
+}
+
+// embedNewList: the list a new task made in an embed of every task (scope
+// "", a tag filter too) on page starts in, for who looks (rq): with users,
+// on a page of the main space or of a made space (home, its ListSpace)
+// whose tasks they write (MayPutAt), that space's general (GeneralFor), so
+// that the page's readers see what is typed there; whether it is there
+// (made), and the lists the List field offers (choices): lists, with the
+// general that isn't there yet, which CreateTask makes with the first task
+// (writtenList). "" elsewhere, where the view decides (newTaskList in
+// tasks.js): their own and private spaces' pages, a reader who doesn't
+// write there, a view of one list, My tasks, the Inbox, c t's hidden app,
+// sharing mode, and a wiki without users.
+func (sv *Server) embedNewList(rq *wiki.Req, page, home, scope string, headless bool, lists map[string]wiki.ListInfo) (ref string, made bool, choices map[string]wiki.ListInfo) {
+	if rq == nil || rq.Sharing || headless || page == "" || scope != "" || sv.wk.PrivateFolder(rq.Who()) == "" {
+		return "", false, lists
+	}
+	owner, ok := sv.wk.ListSpaceOwner(rq.Who(), home)
+	if !ok || owner.Personal() || sv.wk.MayPutAt(rq.Who(), owner) != nil {
+		return "", false, lists
+	}
+	g, _ := sv.wk.GeneralFor(owner)
+	if _, made = lists[g.Ref]; !made {
+		choices = maps.Clone(lists)
+		choices[g.Ref] = g
+		return g.Ref, false, choices
+	}
+	return g.Ref, true, lists
 }
 
 // embedSettingsFor: where the settings dialog of a task app with params

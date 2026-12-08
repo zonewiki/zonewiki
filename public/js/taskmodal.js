@@ -714,7 +714,9 @@ function syncTarget() {
   // list. (In the Inbox the user chose, as in a private list, there is no
   // assignee.)
   const needsList = app.isPrivateList(ref) && (assignedNow() || discussing());
-  targetEl.classList.toggle('task-edit-target-warn', needsList);
+  // A space's general not there yet, where the task starts: seen by more
+  // than its typist, said in the warning's colour.
+  targetEl.classList.toggle('task-edit-target-warn', needsList || app.pendingList(ref));
   if (needsList) targetEl.textContent = needsListText();
   // A point on a group's page in a list others see too: the quote goes with it.
   else if (discussing() && aboutPage.group && app.listGroup(ref) !== aboutPage.group) {

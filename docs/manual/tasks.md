@@ -49,10 +49,13 @@ A keep task can't repeat: both say what happens after done.
 - **c t** on any page opens a new task in your **Inbox**, starting today; you stay on the page.
   On a phone, the **Task** button in the bottom bar does the same.
 - **+ New** (or **n**) in a task list makes a task there: in that list, with its tags, and starting today when you are on the Today tab.
+  With several users, a task list of no one list on a page of the main space or of a space you write in starts a new task in that space's list **general** (made with the first task when the space has none), so that whoever reads the page sees it; choose **🔒 Inbox** in **List** to keep it yours.
+  On your own pages and your private spaces' it starts in your Inbox.
 - **Make a task** in the editor's formatting bar turns lines of a page into tasks and puts references to them in their place, handy for action items in meeting notes ([Make task](../spec/rendering.md#make-task)).
 - Your assistant can make tasks too (see [AI assistants](assistants.md)).
 
-The dialog says under the title where the task goes, and with several users who will see it ("Adds to your Inbox: only you see it.").
+The dialog says under the title where the task goes, and with several users who will see it ("Adds to your Inbox: only you see it.", "Adds to the list Recipes / general: only the space Recipes sees it.").
+A space's **general** that isn't there yet is said in the warning's colour.
 A new task goes on top of the list, where you see it; drag it (or press **Ctrl+Shift+↓**) to where it belongs.
 While you drag, its title goes along beside the pointer, and a line between the cards shows where it will land.
 
@@ -238,7 +241,7 @@ A plain `todo` is the list of the space the page is in (on a page of your privat
 
 ### The Inbox
 
-The **Inbox** is the list everyone has without making it: a new task goes there unless it is made in a list or names one.
+The **Inbox** is the list everyone has without making it: a new task goes there unless it is made in a list, names one, or is made in a task list on a page of a space you write in (that space's **general**).
 With several users your Inbox is yours alone, so what you capture stays private until you file it.
 It can't be renamed, deleted or shared.
 

@@ -155,6 +155,7 @@ function openBulkListModal(ids, { giveTo = '', also = [] } = {}) {
   const chosen = st.tasks.filter(t => idSet.has(t.id) && (!giveTo || t.private));
   // To give private tasks to someone: the shared lists that person sees.
   const lists = [...app.listSet].sort(app.byListLabel)
+    .filter(ref => !app.pendingList(ref))
     .filter(ref => !giveTo || (!app.isPrivateList(ref) && app.assignableIn(ref).has(giveTo)));
   if (!chosen.length) return;
   const count = chosen.length;
