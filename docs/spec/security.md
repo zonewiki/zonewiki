@@ -88,7 +88,7 @@ Zonewiki can also listen on a Unix socket instead of a port (A Unix socket in `d
 There is one password per user (or one for the wiki) and no second factor.
 If only you need to reach Zonewiki from outside, a VPN (WireGuard, Tailscale) is safer still than a public address.
 
-Behind the proxy the session cookie is `Secure` (The session cookie, below), and the throttle counts the client the proxy names (Throttling, below).
+Behind the proxy the session cookie is `Secure` and named `__Host-session` (The session cookie, below), and the throttle counts the client the proxy names (Throttling, below).
 
 ### Also know this
 
@@ -157,7 +157,7 @@ A wiki folder Zonewiki can't write to gets a new key per start.
 
 ### The session cookie
 
-The session cookie (`session`, `writeSession` in `go/internal/web/security.go`):
+The session cookie (`writeSession` in `go/internal/web/security.go`) is named `__Host-session` over HTTPS and `session` over plain http (`sessionCookieName`):
 
 | Property | Why |
 |----------|-----|
@@ -165,6 +165,7 @@ The session cookie (`session`, `writeSession` in `go/internal/web/security.go`):
 | `HttpOnly` | No script reads it |
 | `SameSite=Lax` | Another site's form or request doesn't carry it; a link followed from elsewhere does |
 | `Secure` over HTTPS | Not sent over plain http once the wiki has HTTPS |
+| Named `__Host-session` over HTTPS | A page on http:// of the same host, or on a sibling subdomain, can't plant a session of its own |
 | `Path=/` | One session for the whole wiki |
 | Lasts 30 days, renewed daily | Signed in while used at least once a month |
 
@@ -176,6 +177,17 @@ So someone who uses Zonewiki at least once a month stays signed in, and a cookie
 
 **`Secure`**: set when the request came over HTTPS, Zonewiki's own or a proxy's `X-Forwarded-Proto: https` (`isHTTPS`).
 Over plain http (localhost, LAN) the cookie works without it.
+
+**`__Host-session`**: over HTTPS the cookie's name has the `__Host-` prefix.
+A browser keeps such a cookie only when it comes from a secure origin with `Secure`, `Path=/` and no `Domain`, so only this host over HTTPS can set it.
+Without the prefix, a page on http:// of the same host, or on a sibling subdomain (with `Domain` set to the parent), could set a `session` cookie holding its own valid session in the victim's browser,
+and the victim would then work in that account without noticing: tasks, uploads and edits would land there.
+Each scheme reads only its own name, never the other (`readSession`): over HTTPS a cookie named `session` is ignored, over http one named `__Host-session`.
+A `session` cookie from before the prefix is ignored over HTTPS, so its user signs in once more;
+it is neither cleared nor signed out, and runs out within its 30 days.
+A wiki also reached over plain http (a LAN port beside the proxy) still takes that old cookie there until it runs out.
+A very old browser may let a cookie without a name, whose value is `__Host-session=…`, pass as `__Host-session`; the server can't tell the two apart, and current browsers refuse it.
+The protection needs Zonewiki to see the request as HTTPS: a proxy that ends TLS sends `X-Forwarded-Proto: https` (`isHTTPS`), or the cookie is `session` without `Secure`.
 
 ### Signing out
 

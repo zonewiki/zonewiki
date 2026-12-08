@@ -2281,6 +2281,26 @@ class TestHttpsAndThrottle:
         proxied = self.login(auth_client, "pässwört", **{"X-Forwarded-Proto": "https"}).headers["Set-Cookie"]
         assert "; Secure" in proxied
 
+    def test_the_session_cookie_over_https_is_host_prefixed(self, auth_client):
+        # Over https the cookie is __Host-session, which a page on http:// of
+        # the host or a sibling subdomain can't set; a signed value under the
+        # plain name is no session there, nor the prefixed one over http.
+        https = {**HOST, "X-Forwarded-Proto": "https"}
+        assert self.login(auth_client, "pässwört").headers["Set-Cookie"].startswith("session=")
+        auth_client.cookies.clear()
+        proxied = self.login(auth_client, "pässwört", **{"X-Forwarded-Proto": "https"}).headers["Set-Cookie"]
+        assert proxied.startswith("__Host-session=") and "; Path=/;" in proxied and "Domain" not in proxied
+        value = auth_client.cookies.pop("__Host-session")
+        assert auth_client.cookies == {}
+        auth_client.set_cookie("__Host-session", value)
+        assert auth_client.get("/page/index", headers=https).status_code == 200
+        r = auth_client.get("/page/index", headers=HOST)
+        assert r.status_code == 302 and "/login" in r.headers["Location"]
+        auth_client.cookies.clear()
+        auth_client.set_cookie("session", value)
+        r = auth_client.get("/page/index", headers=https)
+        assert r.status_code == 302 and "/login" in r.headers["Location"]
+
     def test_non_ascii_password(self, auth_client):
         assert self.login(auth_client, "pässwört").status_code == 302
         assert self.login(auth_client, "passwort").status_code == 200

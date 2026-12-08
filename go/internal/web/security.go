@@ -194,10 +194,19 @@ func isHTTPS(r *http.Request) bool {
 // password ends every session of the old one, and an id that stays the same
 // as it is renewed, so signing out ends it wherever a copy of the cookie is
 // (signout.go).
-const (
-	sessionCookie   = "session"
-	sessionLifetime = 30 * 24 * time.Hour
-)
+const sessionLifetime = 30 * 24 * time.Hour
+
+// sessionCookieName: over https __Host-session, which a browser takes only
+// from a secure origin of this host, with Secure, Path=/ and no Domain, so a
+// page on http:// of the host or a sibling subdomain can't plant a session
+// of its own; over http session. Each scheme reads only its own name: a
+// fallback to the other would let the planted one in again.
+func sessionCookieName(r *http.Request) string {
+	if isHTTPS(r) {
+		return "__Host-session"
+	}
+	return "session"
+}
 
 type session struct {
 	Auth   bool   `json:"auth"`
@@ -229,7 +238,7 @@ func (sv *Server) sign(payload string) string {
 // readSession: the session of the request's cookie, if Zonewiki signed it. A
 // session without an id is none: it couldn't be signed out.
 func (sv *Server) readSession(r *http.Request) (s session, ok bool) {
-	c, err := r.Cookie(sessionCookie)
+	c, err := r.Cookie(sessionCookieName(r))
 	if err != nil {
 		return s, false
 	}
@@ -301,7 +310,7 @@ func (sv *Server) writeSession(w http.ResponseWriter, r *http.Request, s session
 	raw, _ := json.Marshal(s)
 	payload := base64.RawURLEncoding.EncodeToString(raw)
 	http.SetCookie(w, &http.Cookie{
-		Name: sessionCookie, Value: payload + "." + sv.sign(payload), Path: "/",
+		Name: sessionCookieName(r), Value: payload + "." + sv.sign(payload), Path: "/",
 		Expires: sv.wk.Now().Add(sessionLifetime), HttpOnly: true, Secure: isHTTPS(r),
 		SameSite: http.SameSiteLaxMode,
 	})
@@ -352,7 +361,7 @@ func viaOf(r *http.Request) string {
 }
 
 func clearSession(w http.ResponseWriter, r *http.Request) {
-	http.SetCookie(w, &http.Cookie{Name: sessionCookie, Value: "", Path: "/", MaxAge: -1,
+	http.SetCookie(w, &http.Cookie{Name: sessionCookieName(r), Value: "", Path: "/", MaxAge: -1,
 		HttpOnly: true, Secure: isHTTPS(r), SameSite: http.SameSiteLaxMode})
 	forgetRemembered(w, r)
 }

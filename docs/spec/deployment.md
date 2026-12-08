@@ -390,7 +390,8 @@ Until a login is set Zonewiki shows only its first-run page (`no-login = yes` in
 `config token` (or `user token NAME`) makes a token for AI clients.
 
 Zonewiki is then at `http://localhost:5080`, or on the network at `http://<nas>:<ZONE_PORT>`.
-Over the internet, put HTTPS in front (a reverse proxy, below); the session cookie is `Secure` when the proxy sends `X-Forwarded-Proto: https`.
+Over the internet, put HTTPS in front (a reverse proxy, below); the session cookie is `Secure` and named `__Host-session` when the proxy sends `X-Forwarded-Proto: https`.
+That header is needed: without it Zonewiki sees the request as plain http, and the cookie is `session` without `Secure`, which a page on http:// of the host or a sibling subdomain can plant (The session cookie in `docs/spec/security.md`).
 
 ### Synology
 

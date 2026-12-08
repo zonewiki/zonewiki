@@ -208,8 +208,58 @@ func TestSession(t *testing.T) {
 
 func withCookie(value string) *http.Request {
 	r := httptest.NewRequest("GET", "/", nil)
-	r.AddCookie(&http.Cookie{Name: sessionCookie, Value: value})
+	r.AddCookie(&http.Cookie{Name: "session", Value: value})
 	return r
+}
+
+// Over https the session cookie is __Host-session, which the browser takes
+// only from a secure origin of this very host: a page on http:// of the
+// host or a sibling subdomain can't plant one. A signed value under the
+// other scheme's name is no session, either way round.
+func TestTheSessionCookieIsNamedForTheScheme(t *testing.T) {
+	wk := wikitest.New(t, nil)
+	wk.SessionKey = []byte(strings.Repeat("k", 64))
+	request := func(https bool) *http.Request {
+		r := httptest.NewRequest("GET", "/", nil)
+		if https {
+			r.Header.Set("X-Forwarded-Proto", "https")
+		}
+		return r
+	}
+	named := func(w *httptest.ResponseRecorder, name string) *http.Cookie {
+		for _, c := range w.Result().Cookies() {
+			if c.Name == name {
+				return c
+			}
+		}
+		t.Fatalf("no cookie %s in %v", name, w.Header()["Set-Cookie"])
+		return nil
+	}
+	for _, https := range []bool{true, false} {
+		name, other := "session", "__Host-session"
+		if https {
+			name, other = other, name
+		}
+		w := httptest.NewRecorder()
+		web(wk).setSession(w, request(https), "")
+		c := named(w, name)
+		if c.Secure != https || c.Path != "/" || c.Domain != "" {
+			t.Errorf("https %v: written %s: Secure %v, Path %q, Domain %q", https, name, c.Secure, c.Path, c.Domain)
+		}
+		for _, sent := range []string{name, other} {
+			r := request(https)
+			r.AddCookie(&http.Cookie{Name: sent, Value: c.Value})
+			if _, ok := web(wk).readSession(r); ok != (sent == name) {
+				t.Errorf("https %v: a session under %s read: %v", https, sent, ok)
+			}
+		}
+		w = httptest.NewRecorder()
+		clearSession(w, request(https))
+		c = named(w, name)
+		if c.MaxAge >= 0 || c.Secure != https || c.Path != "/" || c.Domain != "" {
+			t.Errorf("https %v: cleared %s: MaxAge %d, Secure %v, Path %q, Domain %q", https, name, c.MaxAge, c.Secure, c.Path, c.Domain)
+		}
+	}
 }
 
 // A session names its user; it is valid only while that user is in
