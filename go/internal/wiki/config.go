@@ -45,8 +45,8 @@ var Environ = os.Getenv
 // (PublicEdit). A visitor reaches only the routes in visitorRoutes
 // (server.go), sees no task and no private page, and makes no notes, tasks
 // or uploads. The checks give such a request the user visitor, which is no
-// user's name (a name has no '_'), so every rule here that asks who a user
-// is answers for a visitor as for a stranger.
+// user's name (a name has no '_'), so every rule in access.go that asks who
+// a user is answers for a visitor as for a stranger.
 const (
 	PublicView = "view"
 	PublicEdit = "edit"
