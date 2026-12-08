@@ -304,13 +304,15 @@ func (wk *Wiki) InboxOwner(user Asker) Owner {
 
 // InScope: a task belongs to a view: scope is a list's address (its tasks,
 // read where there is no page), several joined by "|" (any of theirs),
-// "inbox" for the tasks in no list (IsInbox), or "" for every task.
-func InScope(t *Task, scope string, lists map[string]ListInfo) bool {
+// "inbox" for the tasks in no list kept in inbox's files, the viewer's
+// Inbox (IsInbox, InboxOwner: a shared task in no list is in no one's), or
+// "" for every task.
+func InScope(t *Task, scope string, lists map[string]ListInfo, inbox Owner) bool {
 	if scope == "" {
 		return true
 	}
 	if IsInbox(scope, lists) {
-		return t.List == ""
+		return t.List == "" && t.Owner == inbox
 	}
 	ref := TaskListRef(t, lists)
 	return ref != "" && slices.ContainsFunc(strings.Split(scope, "|"), func(s string) bool { return ListRefIn(s, taskmodel.SharedOwner) == ref })
@@ -397,7 +399,8 @@ func (wk *Wiki) ScopeFilter(user Asker, scope string, lists map[string]ListInfo)
 		has := wk.hasUpdates(user)
 		return func(t *Task) bool { return has && wk.NewsFor(t, user).Kind != "" }
 	}
-	return func(t *Task) bool { return InScope(t, scope, lists) }
+	inbox := wk.InboxOwner(user)
+	return func(t *Task) bool { return InScope(t, scope, lists, inbox) }
 }
 
 // mineSettingKeys: what My tasks' settings dialog sets.

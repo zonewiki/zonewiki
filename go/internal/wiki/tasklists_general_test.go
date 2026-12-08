@@ -84,7 +84,7 @@ func TestATaskOfAListGoneIsInNoList(t *testing.T) {
 		if ref := TaskListRef(task, lists); ref != "" {
 			t.Errorf("a task of the list ghost of %q is in %q", task.Owner, ref)
 		}
-		if InScope(task, "general", lists) || InScope(task, "dev/general", lists) {
+		if InScope(task, "general", lists, "") || InScope(task, "dev/general", lists, "") {
 			t.Errorf("a task of the list ghost of %q is in a general's view", task.Owner)
 		}
 	}

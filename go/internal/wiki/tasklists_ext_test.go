@@ -528,6 +528,17 @@ func TestInbox(t *testing.T) {
 	if got := wikitest.OpenByID(wk, "bob")[loose.ID]; got == nil || got.Owner != "" || got.List != "" {
 		t.Errorf("the task from before: %+v", got)
 	}
+	// An Inbox is its user's own tasks in no list: not a stray shared
+	// one, nor another user's.
+	for _, who := range []string{"alice", "bob"} {
+		inbox := wk.ScopeFilter(wiki.AsUser(who), "inbox", wk.TaskLists(wiki.AsUser(who)))
+		if inbox(loose) {
+			t.Errorf("the stray shared task is in %s's Inbox", who)
+		}
+		if mine := wikitest.NewTask(t, wk, "alice", "Inbox of alice "+who, false, "list", ""); inbox(mine) != (who == "alice") {
+			t.Errorf("alice's capture in %s's Inbox: %v", who, inbox(mine))
+		}
+	}
 	if err := wk.FileInGeneral(); err != nil {
 		t.Fatal(err)
 	}

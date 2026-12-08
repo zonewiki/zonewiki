@@ -169,11 +169,11 @@ func TestInboxScope(t *testing.T) {
 		t.Error("IsInbox")
 	}
 	for _, ref := range []string{"inbox", "none"} {
-		if !wiki.InScope(loose, ref, lists) || wiki.InScope(filed, ref, lists) {
+		if !wiki.InScope(loose, ref, lists, "") || wiki.InScope(filed, ref, lists, "") {
 			t.Errorf("InScope(%s)", ref)
 		}
 	}
-	if !wiki.InScope(filed, "shop", lists) || wiki.InScope(loose, "shop", lists) {
+	if !wiki.InScope(filed, "shop", lists, "") || wiki.InScope(loose, "shop", lists, "") {
 		t.Error("InScope")
 	}
 	if c := web(wk).countTasks(asker.Asker{}, []*wiki.Task{filed, loose, {ID: "3", Title: "Due", DueDate: wiki.IsoDay(wk.Today())}}, lists, web(wk).inboxParams(asker.Asker{})); c.Count != 1 || c.Focus != 1 {
@@ -185,7 +185,7 @@ func TestInboxScope(t *testing.T) {
 		}
 		lists = wk.TaskLists(asker.Asker{})
 		own := &wiki.Task{ID: "4", Title: "In the list", List: name}
-		if wiki.IsInbox(name, lists) || !wiki.InScope(own, name, lists) || wiki.InScope(loose, name, lists) {
+		if wiki.IsInbox(name, lists) || !wiki.InScope(own, name, lists, "") || wiki.InScope(loose, name, lists, "") {
 			t.Errorf("a list called %s is that list", name)
 		}
 	}
