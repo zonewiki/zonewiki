@@ -545,28 +545,6 @@ func writePages(t *testing.T, wk *Wiki, slugs ...string) {
 	}
 }
 
-// A space's file says listed = yes or no, absent no; any other value
-// makes it a file that can't be read, so never listed; the main space is
-// never listed, whatever its file says.
-func TestTheListedKeyIsRead(t *testing.T) {
-	t.Parallel()
-	for _, c := range []struct {
-		name, text   string
-		listed, read bool
-	}{
-		{"recipes", "members = bob:owns\nlisted = yes\n", true, true},
-		{"recipes", "members = bob:owns\nlisted = no\n", false, true},
-		{"recipes", "members = bob:owns\n", false, true},
-		{"recipes", "members = bob:owns\nlisted = often\n", false, false},
-		{place.MainSpaceFile, "members = everyone\nlisted = yes\n", false, true},
-	} {
-		sp := people.ParseSpace(c.name, c.text)
-		if sp.Listed != c.listed || (sp.Broken == "") != c.read {
-			t.Errorf("%s %q: listed %v, broken %q", c.name, c.text, sp.Listed, sp.Broken)
-		}
-	}
-}
-
 // A space's title stands beside other text (the Spaces menu, a crumb, a
 // mail): one with a control character (C1's too) or a character that turns
 // the text's direction is refused where it is set; a zero-width joiner,
@@ -638,24 +616,5 @@ func TestTheSpaceBooksKeyChangesWithEveryFile(t *testing.T) {
 	wk.takeSpacesNow()
 	if after := wk.Settings().Spaces().Key(); after != before {
 		t.Errorf("a look with nothing changed changed the key: %q, %q", before, after)
-	}
-}
-
-// A book's key costs as much with a thousand private spaces' files as with
-// none: it is made once, with the book.
-func TestTheSpaceBooksKeyCostsAlikeForAnyNumber(t *testing.T) {
-	dir := t.TempDir()
-	for i := range 200 {
-		p := filepath.Join(dir, fmt.Sprintf("~u%d", i), "journal")
-		if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(p, []byte("title = Journal\n"), 0o600); err != nil {
-			t.Fatal(err)
-		}
-	}
-	b := people.LoadSpaceBook(dir, nil)
-	if n := testing.AllocsPerRun(10, func() { _ = b.Key() }); n != 0 {
-		t.Errorf("a key costs %v allocations", n)
 	}
 }

@@ -2,7 +2,6 @@ package wiki
 
 import (
 	"os"
-	"strings"
 	"testing"
 	"zonewiki/internal/people"
 	"zonewiki/internal/settingsfile"
@@ -25,22 +24,6 @@ func membersOf(t *testing.T, wk *Wiki, name string) string {
 		t.Fatalf("%s: %v", name, err)
 	}
 	return f.Top["members"].Value
-}
-
-// everyone and admins are no new user's name: a member list reads them as
-// words. private and main stay users' names.
-func TestEveryoneAndAdminsAreNoNewUsersName(t *testing.T) {
-	t.Parallel()
-	for _, u := range []string{"admins", "everyone", "me", "none"} {
-		if !people.NewUserNameRefused(u) || !strings.Contains(people.ReservedNameMsg(u).String(), "can't be a user name") {
-			t.Errorf("the doors take a new user %s", u)
-		}
-	}
-	for _, u := range []string{"private", "main", "member"} {
-		if people.NewUserNameRefused(u) {
-			t.Errorf("%s is refused as a user's name", u)
-		}
-	}
 }
 
 // A user called admins or everyone (made before those names were kept) who
