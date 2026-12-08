@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"net/netip"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -437,5 +438,29 @@ func TestASignOutAfterAnUnreadableLoadKeepsTheEarlierOnes(t *testing.T) {
 	}
 	if b, _ := os.ReadFile(path); string(b) != "null" {
 		t.Fatalf("the null file was overwritten: %q", b)
+	}
+}
+
+// A sign-out that couldn't be written ends the session for every request
+// the same server answers: signedIn asks the server's own list, not one
+// read again from the file.
+func TestAnUnwrittenSignOutEndsTheSessionOnThisServer(t *testing.T) {
+	wk := wikitest.New(t, nil)
+	sv := web(wk)
+	wk.SessionKey = []byte(strings.Repeat("k", 64))
+	wikitest.Clock(t, wk, time.Unix(1_000_000, 0))
+	w := httptest.NewRecorder()
+	sv.setSession(w, httptest.NewRequest("GET", "/", nil), "")
+	cookie := w.Result().Cookies()[0].Value
+	path := wk.StatePath("signed-out")
+	if err := os.MkdirAll(filepath.Dir(path), 0o777); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte("not json"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	serverStateStderr(t, func() { sv.logout(httptest.NewRecorder(), withCookie(cookie)) })
+	if _, ok, _ := sv.signedIn(wk.Settings(), withCookie(cookie)); ok {
+		t.Fatal("a sign-out not written lets the session in on the same server")
 	}
 }
