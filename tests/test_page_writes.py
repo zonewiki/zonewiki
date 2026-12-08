@@ -359,7 +359,7 @@ class TestOneWriteAtATime:
 
 @pytest.fixture()
 def full(wiki, monkeypatch):
-    """A wiki holding more than its storage-max (go/internal/wiki/storage.go)."""
+    """A wiki holding more than its storage-max (go/internal/store/storage.go)."""
     monkeypatch.setattr(settings, "CONFIG_FILE", "storage-max = 10KB\n")
     (wiki / layout.uploads()).mkdir(exist_ok=True)
     (wiki / layout.uploads() / "big.bin").write_bytes(b"x" * 20_000)

@@ -286,7 +286,7 @@ A folder on disk wins over the copy built in, so a checkout serves its files as 
 
 A `public/` found from the binary counts only when it holds Zonewiki's entry module, `zonewiki.js`:
 on a Mac's case-insensitive disk, `../public` of a binary in `~/Downloads` is `~/Public`, which Zonewiki would otherwise serve.
-And only when the folder and that file are whoever runs Zonewiki's, or root's, and no one else may write to them (`ownFolder`):
+And only when the folder and that file are whoever runs Zonewiki's, or root's, and no one else may write to them (`OwnFolder`):
 the browser runs what is in it as Zonewiki's own code, so a binary started in a shared place (`/tmp`) doesn't take a `public/` another user put beside it.
 A folder passed over is named in the log, and the binary's copy is served; `--public` takes any folder.
 
@@ -315,7 +315,7 @@ Each `v*` tag's GitHub release carries Zonewiki as one file per platform, for a 
 
 How to use one is in the manual (With the binary in `docs/manual/self-hosting.md`): download, `chmod +x`, run, open `http://localhost:5080`.
 
-A tag is the version the binary says: `v0.5.0` for `const Version = "0.5.0"` in `go/internal/wiki/config.go` (so the tagged commit is the one without `-dev`).
+A tag is the version the binary says: `v0.5.0` for `const Version = "0.5.0"` in `go/internal/store/config.go` (so the tagged commit is the one without `-dev`).
 CI's test job fails a `v*` tag that isn't (`./run.sh test`, from `GITHUB_REF`), and with it nothing of the tag is released: the image, the binaries and Forgejo's push to GitHub wait for the checks.
 A release's notes are its tag's message: the tag is annotated (`git tag -a`), and the release job makes the GitHub release with them (`gh release create --notes-from-tag`), since there are no pull requests to generate notes from.
 The release job fetches the tag as GitHub has it first, since `actions/checkout` leaves a lightweight tag of its own, and `gh` would then take the release commit's message as the notes (0.7.0's release had only "Release Zonewiki 0.7.0" until its notes were set by hand).
@@ -672,7 +672,7 @@ A Unix socket handed over is treated as one Zonewiki opened (`--addr unix:PATH`,
 ## Mail
 
 Zonewiki sends mail for sign-up (Sign-up in `docs/spec/users.md`), for the link that confirms a user's address (Mail addresses there) and to tell a user that someone gave them a task (Assigning tasks there), mentions them or comments on a task of theirs, and the morning's mail, once a day (Mail and The morning's mail in `docs/spec/tasks.md`; each kind only once the user turns it on),
-through an SMTP server the deployment names in `.env` (`go/internal/wiki/mail.go`, Go's `net/smtp`; no dependency):
+through an SMTP server the deployment names in `.env` (`go/internal/store/mail.go`, Go's `net/smtp`; no dependency):
 
 ```bash
 ZONE_SIGNUP=1
@@ -710,7 +710,7 @@ Zonewiki itself mails only an address its owner confirmed (Mail addresses in `do
 With the folder, mail counts as set up: every kind of mail is there as with a server.
 `.zone/` is out of git and out of an export, so a mail waiting is in neither.
 
-`go/internal/wiki/spool.go`; tests: `TestTheMailFolder` in `tests/test_email.py`, `TestSpoolMail` in `go/internal/wiki/email_ext_test.go` and `TestLoadMailSpool` in `go/internal/wiki/email_test.go`.
+`go/internal/store/spool.go`; tests: `TestTheMailFolder` in `tests/test_email.py`, `TestSpoolMail` in `go/internal/wiki/email_ext_test.go` and `TestLoadMailSpool` in `go/internal/wiki/email_test.go`.
 
 ### Encrypted
 
@@ -757,7 +757,7 @@ iOS Safari ignores the setting.
 
 ## Version
 
-Zonewiki's version is a semver constant, `version` in `go/internal/wiki/config.go`, bumped by hand.
+Zonewiki's version is a semver constant, `version` in `go/internal/store/config.go`, bumped by hand.
 Zonewiki is an alpha, so its version starts with 0:
 a release with a new feature, or one that changes something people rely on (how tasks are stored, the settings file's keys, the MCP tools, URLs), raises the minor number,
 a release of fixes only the patch number, so `0.5.x` is `0.5.0` and its fixes.
@@ -783,7 +783,7 @@ The image has no `.git`, so `run.sh` computes the build string and passes it as 
 Without the container, the binary has the same string from what `go build` recorded of the checkout (`sourceBuild()`: the commit, its time, whether the tree had changes);
 `$ZONE_BUILD` wins when set, and with neither the modal shows the version alone.
 
-The shortcuts modal (`?`) also links to Zonewiki's source (`SourceURL` in `go/internal/wiki/config.go`) and names its license, AGPL-3.0-or-later:
+The shortcuts modal (`?`) also links to Zonewiki's source (`SourceURL` in `go/internal/store/config.go`) and names its license, AGPL-3.0-or-later:
 whoever runs a changed Zonewiki for others over a network has to offer them its source, so a fork points that constant at its own copy.
 
 ## Home-screen app
@@ -801,7 +801,7 @@ Set `ZONE_DATA` in `.env` to any host path (default: `~/zonewiki`).
 `run.sh` expands a leading `~` to your home directory before starting the container.
 A folder that `ZONE_DATA` names must exist: neither `run.sh up` nor Zonewiki creates it (`LoadConfig` exits with "no wiki at …"), so a mistyped path can't start an empty wiki somewhere else.
 
-Zonewiki started with `ZONE_DATA` unset (or empty), as the binary is on a desktop, takes `~/zonewiki` (`defaultData` in `go/internal/wiki/config.go`: `$HOME/zonewiki`),
+Zonewiki started with `ZONE_DATA` unset (or empty), as the binary is on a desktop, takes `~/zonewiki` (`defaultData` in `go/internal/store/config.go`: `$HOME/zonewiki`),
 and makes that one folder at the first start, saying so in its log ("ZONE_DATA isn't set: made a new wiki at …");
 the commands (`zonewiki user …`, `config …`) do the same, so a password can be set before the first start.
 It makes nothing else: without a home folder, or with a file at `~/zonewiki`, it exits and says to set `ZONE_DATA`;
@@ -823,11 +823,11 @@ Inside the container it is always mounted at `/wiki-data`.
 A folder is a wiki when it has a `.zone-format`,
 or a `.zone/secret_key`, which only a start writes: a wiki an older Zonewiki served, from before the format file, starts as it did and gets the file (The data format, below);
 or a `.zone/imported`, which `zonewiki import` leaves: a wiki of that age moved here (Moving a wiki, below).
-A folder with a `.zone-import/` holds an import that didn't finish, and Zonewiki doesn't start there (`unfinishedImport`).
+A folder with a `.zone-import/` holds an import that didn't finish, and Zonewiki doesn't start there (`UnfinishedImport`).
 A start on one that isn't makes it one: a home page, `_assets/`, `.zone/`, `.zone-format`, and, with git, a repository whose first commit holds its files as they are.
 The home page is just `# Home`, and while it stays so its view shows the Getting started panel (`docs/spec/routes.md`).
 An empty folder (or one with only `.zone/`, which the commands write before a first start, `_assets/`, and an empty repository's `.git`) is made a wiki without asking.
-A folder that holds files is made one only with `--init` or `ZONE_INIT=1` (`newWikiError`):
+A folder that holds files is made one only with `--init` or `ZONE_INIT=1` (`NewWikiError`):
 otherwise Zonewiki doesn't start, leaves the folder as it was, and names the first files it found, how to go on (`--init`, `ZONE_INIT=1` in `.env` for the container), and that ZONE_DATA may name another folder.
 That is what a folder of Markdown notes wants once, and what a mistyped `ZONE_DATA` (the home folder, `~/Documents`) must never get: all its files committed.
 After the first start the folder is a wiki, so `ZONE_INIT` may stay set.
@@ -916,8 +916,8 @@ a number in `.zone/` would still say the newer format, so the older Zonewiki wou
 A backup or a copy of the folder has the file either way, and a clone of the remote has it too.
 No route or tool reads or writes it (`SafePath` takes only a page's `.md`).
 
-**How it works** (`go/internal/wiki/wikiformat.go`): `checkWikiFormat` reads the file before anything at start writes, and `noteWikiFormat` writes the number into a wiki that has none (without users `firstFormat`), after the task files are set up (`SetUpTasks`).
-A change to what Zonewiki keeps in git that an older Zonewiki would misread raises `WikiFormat`, with a step at start that takes a wiki of the format before over and writes the new number into the same commit (`writeWikiFormat`).
+**How it works** (`go/internal/store/wikiformat.go`): `CheckWikiFormat` reads the file before anything at start writes, and `NoteWikiFormat` writes the number into a wiki that has none (without users `FirstFormat`), after the task files are set up (`SetUpTasks`).
+A change to what Zonewiki keeps in git that an older Zonewiki would misread raises `WikiFormat`, with a step at start that takes a wiki of the format before over and writes the new number into the same commit (`WriteWikiFormat`).
 Readers stay lenient all the same: the number says which steps Zonewiki ran, not that every file is as Zonewiki wrote it (a file edited by hand or pulled from elsewhere is read as before).
 The settings file and the rest of `.zone/` aren't covered: they are no wiki data (What is in .zone/, above), though a step follows in them what names a path it moves.
 
@@ -1056,7 +1056,7 @@ When it gets its first user, its folders move at the next start, as above (Which
 
 When the first users come with a change of the settings file while Zonewiki runs (`zonewiki user add`, the first-run page, a hand edit; sign-up needs a user first), Zonewiki looks at what a start would do before the change is in effect:
 
-- With folders in `private/` or `groups/` to move (the start's own test: a non-empty folder of a user's or a group's name), or what would stop the move, or what the move would take that can't be read (`private/`, `groups/` or `_tasks/files/` there and unreadable), the change is refused (`errUsersAtStart`): the settings from before stay, the format stays 1, and nothing else is written but the main space's file, `.zone/spaces/main`, which `zonewiki user add` and the first-run page write before the settings name the first user (`WriteMainSpace`; without users nothing reads it, and the start keeps it as it is), and the log and `/api/health` say, as for a settings file with an error (`settingsFailed`), that Zonewiki takes the first users only at its next start, which moves `private/` and `groups/` into `spaces/`: restart Zonewiki.
+- With folders in `private/` or `groups/` to move (the start's own test: a non-empty folder of a user's or a group's name), or what would stop the move, or what the move would take that can't be read (`private/`, `groups/` or `_tasks/files/` there and unreadable), the change is refused (`errUsersAtStart`): the settings from before stay, the format stays 1, and nothing else is written but the main space's file, `.zone/spaces/main`, which `zonewiki user add` and the first-run page write before the settings name the first user (`WriteMainSpace`; without users nothing reads it, and the start keeps it as it is), and the log and `/api/health` say, as for a settings file with an error (`SettingsFailed`), that Zonewiki takes the first users only at its next start, which moves `private/` and `groups/` into `spaces/`: restart Zonewiki.
   The file keeps the users, for that start: a hand edit and `zonewiki user add` wrote it (the command says the same, after its line of the user added), and the first-run page's change is kept in it, not taken back: the page then says to restart in place of its form, also on a refresh until the restart (`UsersAwaitStart`).
   Until the restart the wiki is as it was before the change: without a login (or, reached from other devices, with the first-run page in front of everything), so nothing is open that wasn't before the change.
   A wiki that runs without a login on purpose (`no-login = yes`), reached from other devices, stays open to whoever reaches it until the restart, and the wiki's own MCP token, which `zonewiki user add` took out of the file, still works until then; before spaces such a change closed it within a second.
@@ -1091,7 +1091,7 @@ A commit counts as made only while the last commit says format 2 and holds nothi
 Where git can't read the last commit (a broken object), that can't be told either way: the start stops with git's error and what to mend, the journal kept; it never counts the move as made, nor as taken back.
 A journal whose commit was taken back since (the host reverted it) is dropped, and the wiki is judged by its format again, as after a revert without a journal: it is moved again, or stops for what its `spaces/` holds.
 With users, a start never goes on while the disk says a format before 2.
-A write of `.zone-format` that a kill cut off before its rename (the move's first step, right after the journal, or any other) leaves its temp file beside it (`..zone-format.tmp-<n>`): the next start takes it away first, and says so in the log (`dropFormatTemps`, `atomicfile.DropTemps`), so nothing commits it.
+A write of `.zone-format` that a kill cut off before its rename (the move's first step, right after the journal, or any other) leaves its temp file beside it (`..zone-format.tmp-<n>`): the next start takes it away first, and says so in the log (`DropFormatTemps`, `atomicfile.DropTemps`), so nothing commits it.
 Without git there is no commit to count: a start that finds the journal does every step again (each is safe to repeat), then removes it.
 If a commit fails (a stale `.git/index.lock`, a full disk), the folders stay moved, `.zone-format` says 2, and Zonewiki doesn't start and says so; the next start commits.
 Where git refuses for good (a hook), the message says to commit it by hand, as one commit, naming the folders (for the second: the pages and task files `git status` shows as changed): the next start finds that commit and goes on, to the second commit, which a hook refuses the same way.
@@ -1304,7 +1304,7 @@ So nothing of it is used as it is:
 
 A failure before step 6 leaves `ZONE_DATA` empty again.
 `.zone-import/` is there from the first step to the last, so a folder that holds it holds an import that didn't finish (killed, or out of room while moving):
-Zonewiki doesn't start there (`unfinishedImport`), and the next import empties the folder and starts over.
+Zonewiki doesn't start there (`UnfinishedImport`), and the next import empties the folder and starts over.
 
 The import leaves `.zone/imported`, a line with its date and version.
 It makes the folder a wiki for the next start though it may have no `.zone-format` (an archive of a wiki from before that file): A new wiki, above.
@@ -1344,7 +1344,7 @@ A time in the future (a clock set back) counts as young.
 
 ### When Zonewiki packs
 
-`packSoon`, `PackNow` in `go/internal/wiki/gitstore.go`; `Repo.Pack` in package `gitrepo`.
+`packSoon`, `PackNow` in `go/internal/store/gitstore.go`; `Repo.Pack` in package `gitrepo`.
 
 - Every 50 commits (`PackEvery`), and once after the start, Zonewiki packs the loose objects in the background,
   one run at a time, beside whatever commits meanwhile.
@@ -1356,7 +1356,7 @@ A time in the future (a clock set back) counts as young.
 
 ### The commit-graph
 
-git's own maintenance would write a commit-graph, and it is off, so Zonewiki writes it (`writeGraph` in `go/internal/wiki/gitstore.go`, `Repo.WriteGraph` in package `gitrepo`):
+git's own maintenance would write a commit-graph, and it is off, so Zonewiki writes it (`writeGraph` in `go/internal/store/gitstore.go`, `Repo.WriteGraph` in package `gitrepo`):
 `git commit-graph write --reachable --changed-paths --split`, in the background beside whatever commits.
 It holds, for each commit, a filter of the paths it changed (a Bloom filter, version 2 where git knows it),
 so a log of one path (a page's history, its last change on the page view, whether a page was deleted, whether a name was ever used) reads only the commits that may have touched it, not the whole history.

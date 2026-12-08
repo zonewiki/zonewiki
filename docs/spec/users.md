@@ -195,7 +195,7 @@ A group's section, `[group NAME]` (the name: lowercase letters, digits and hyphe
 
 ### Sizes
 
-`upload-max` and `storage-max` take a size (`ParseSize` in `go/internal/wiki/storage.go`): bytes (`300`, or with B or bytes), or a number with KB, MB, GB or TB, any case, a space optional, decimals too (`1.5GB`).
+`upload-max` and `storage-max` take a size (`ParseSize` in `go/internal/store/storage.go`): bytes (`300`, or with B or bytes), or a number with KB, MB, GB or TB, any case, a space optional, decimals too (`1.5GB`).
 They count by 1024, as Zonewiki's caps always have (100 MB is 100 × 1024 × 1024 bytes).
 Empty is unset; 0, or a unit Zonewiki doesn't know, is an error.
 
@@ -217,7 +217,7 @@ A running Zonewiki keeps its settings when a changed file has an error (Reloadin
 
 ### Storage limit
 
-`storage-max` (`go/internal/wiki/storage.go`) caps what the wiki holds: once a write would go past it, nothing new is made, while what is there can always be changed.
+`storage-max` (`go/internal/store/storage.go`) caps what the wiki holds: once a write would go past it, nothing new is made, while what is there can always be changed.
 
 | When the wiki is full | What |
 |-----------------------|------|
@@ -232,10 +232,10 @@ Not the history: a deleted file still in git frees its space, and the history, m
 
 #### How storage is counted
 
-Zonewiki walks the directory only when a write asks for room, and then at most once a minute (`usedBytes`; a walk reads names and sizes, no contents);
+Zonewiki walks the directory only when a write asks for room, and then at most once a minute (`UsedBytes`; a walk reads names and sizes, no contents);
 an upload or a new page adds its size at once (`added`), so uploads in a row can't slip past.
-A figure that says full is walked again first, but at most every 5 seconds (`usageRecheck`), so a client asking over and over in a full wiki doesn't make a walk each time:
-a file deleted on disk counts within seconds, a page or upload deleted through Zonewiki (an undo's too) at once (`forgetUsage`).
+A figure that says full is walked again first, but at most every 5 seconds (`UsageRecheck`), so a client asking over and over in a full wiki doesn't make a walk each time:
+a file deleted on disk counts within seconds, a page or upload deleted through Zonewiki (an undo's too) at once (`ForgetUsage`).
 
 ### Passwords and tokens
 
@@ -249,7 +249,7 @@ A plain token in the file is an error.
 ### Kept out of git
 
 The file is kept out of git, as all of `.zone/` is (the session key, caches, the query log): `.git/info/exclude` has `/.zone/*` (`ExcludeState`, also before a new wiki's first commit).
-An exclude doesn't untrack what git already tracks (a wiki begun on an early build, a `git add -f`): each start takes what git tracks in `.zone/` out of it, the files left on disk as they are, in a commit of those files alone by Zonewiki, "Stop keeping Zonewiki's own files in git", and says in the log how many earlier commits still hold them, which only rewriting the history takes out (`untrackState`, after the move into spaces/, which reads the last commit's subject when it resumes; a commit git refuses is said in the log and tried again at the next start).
+An exclude doesn't untrack what git already tracks (a wiki begun on an early build, a `git add -f`): each start takes what git tracks in `.zone/` out of it, the files left on disk as they are, in a commit of those files alone by Zonewiki, "Stop keeping Zonewiki's own files in git", and says in the log how many earlier commits still hold them, which only rewriting the history takes out (`UntrackState`, after the move into spaces/, which reads the last commit's subject when it resumes; a commit git refuses is said in the log and tried again at the next start).
 Zonewiki never shows it either (The settings file is never shown in `docs/spec/security.md`): `CanSeePath` is false for `.zone/` for everyone, so history, the uncommitted list, Commit all and the MCP tools leave it (and a commit of nothing else) out, and `SafePath` refuses it to every page route and MCP tool.
 
 A wiki still moves with its users: `zonewiki export` puts the file beside the history in its archive, and `zonewiki import` takes it from there, so everyone signs in where the wiki moves to with the password they had.
@@ -287,7 +287,7 @@ A history git can't read (an object lost, a git that can't start) refuses the st
 So does a `.git` that can't be looked at, and a `.git` with no git on the PATH to read it, which says to install git, restore the file, or set `no-login = yes`.
 Only a data folder without `.git` has no history; a `.git` file pointing at the repository (a worktree, `git clone --separate-git-dir`) is read as git reads it.
 A `.git` symlink to nothing (its repository's volume unmounted) stops every start, with or without the settings file, and no new repository is made in its place.
-A `.git` git doesn't take for a repository (an empty folder: its volume unmounted; one with only `HEAD`, half written) stops every start too, with or without the settings file, before anything is written (`wikiFolderError`): else git's calls would find a repository above the data folder and write in it.
+A `.git` git doesn't take for a repository (an empty folder: its volume unmounted; one with only `HEAD`, half written) stops every start too, with or without the settings file, before anything is written (`WikiFolderError`): else git's calls would find a repository above the data folder and write in it.
 Zonewiki says to restore the repository or remove the `.git` to start a new history.
 A bare repository as `.git` (`git clone --mirror` into it) stops the start there too: it has no working tree for the wiki's files, and Zonewiki says to clone it without `--mirror` or `--bare`.
 The history read is the `.git`'s own too, so such a `.git` isn't read as the history of a repository above.
@@ -435,17 +435,17 @@ one command at a time (`LockFile` on `.zone/config.lock`, flock) and only onto t
 keeping the comments and order of the lines they don't change (`go/internal/settingsfile`: `File.Set`, `Unset`, `RemoveUser`, `Write`).
 Zonewiki logs a warning when others may read it.
 
-Changes go to the log, not the history: each reload that took a change logs what changed by name and key only, never a value (`SettingsChange`: `Change settings: add user carol, alice's password, locale`), and who made it on the Users tab (`(by alice)`, `settingsAuthor`).
+Changes go to the log, not the history: each reload that took a change logs what changed by name and key only, never a value (`SettingsChange`: `Change settings: add user carol, alice's password, locale`), and who made it on the Users tab (`(by alice)`, `SettingsAuthor`).
 
 #### How reloading works
 
 The request checks (`checks` in `go/internal/web/server.go`) call `ReloadSettings`, which looks at the file at most once a second (`ReloadEvery`: its time, size and whether it is still the same file, as an editor may replace it); a change reads it again.
 No file watcher.
-The work after a change (`tookSettings`: the git remote and the log line; its hook `SettingsTaken`, `settingsTaken`: the connections of who is no user, the `noshare` cache, the links of who is no admin) runs outside the lock (`takeSettings`), so the other requests don't wait for it.
+The work after a change (`tookSettings`: the git remote and the log line; its hook `SettingsTaken`, `settingsTaken`: the connections of who is no user, the `noshare` cache, the links of who is no admin) runs outside the lock (`TakeSettings`), so the other requests don't wait for it.
 The settings are held behind an atomic pointer (`Settings()`, `Settings`); what is fixed for the process stays in `Cfg`.
 
 **A change takes effect between requests**: the checks count the requests running (`BeginRequest`, `EndRequest`),
-and a change takes effect only while none is running (`betweenRequests`): at once when none is,
+and a change takes effect only while none is running (`BetweenRequests`): at once when none is,
 else when the last one ends (`EndRequest` takes it under the lock `BeginRequest` takes, so no request begins in between and holds it up again; a goroutine only sees to the time limit below);
 until then requests go on with the settings before, so nothing waits for the change, and a newer change replaces one still waiting.
 So a request sees one set of settings from its session check to its answer: else one whose session was checked against the users before the change could be judged by the ones after (a switch from users to a password makes `spaces/` an ordinary folder, for a user who no longer has a login).
@@ -901,7 +901,7 @@ so a change that leaves the wiki without an admin is refused here too.
 
 A change is taken at once and logged with the admin: after the write Zonewiki reloads the file at once (`ChangeSettings`), not within the second;
 the change takes effect once the requests running (the admin's own too) have ended (Reloading, above), and the page lists the users as that change has them (`LatestSettings`).
-Its line in the log names the admin (`Change settings: bob's role (by alice)`, `settingsAuthor`); the file isn't in git.
+Its line in the log names the admin (`Change settings: bob's role (by alice)`, `SettingsAuthor`); the file isn't in git.
 
 ## The wiki's timezone
 
@@ -928,13 +928,13 @@ One timezone for the wiki, not one a user: with one each, "due today" would be a
 
 `timezone` is read with the settings (`LoadZone` in `go/internal/people/configfile.go`); a name that is no timezone is an error in the file, as any other, and the Wiki tab refuses it before it is written.
 The binary carries the timezone database (Go's `time/tzdata`), so an image without one knows the names too; `Local` isn't taken, since unset already says that.
-`Zone()` in `go/internal/wiki/clock.go` is the one place that says which timezone holds, and `Now()` is the clock in it: code never asks `time.Local` or `.Local()` (`TestTheZoneIsAskedInOnePlace` fails for one that does).
-Git is run with `TZ` set to the timezone (`zoneEnv`), so a commit carries its offset, and history asks git for times in it (`--date=format-local`): a commit made elsewhere, or before the timezone was set, reads in the wiki's time too.
+`Zone()` in `go/internal/store/clock.go` is the one place that says which timezone holds, and `Now()` is the clock in it: code never asks `time.Local` or `.Local()` (`TestTheZoneIsAskedInOnePlace` fails for one that does).
+Git is run with `TZ` set to the timezone (`ZoneEnv`), so a commit carries its offset, and history asks git for times in it (`--date=format-local`): a commit made elsewhere, or before the timezone was set, reads in the wiki's time too.
 A change holds at once, as every change to the settings file; an import with `--users-only` takes `timezone` along, as it takes `locale`.
 
 ## Usage
 
-**Usage** (`/usage`, `go/internal/wiki/usage.go`) shows an admin how much the wiki is used: numbers a day, never what was read or written.
+**Usage** (`/usage`, `go/internal/store/usage.go`) shows an admin how much the wiki is used: numbers a day, never what was read or written.
 It is a tab of **Settings** (The settings pages in `docs/spec/navigation.md`).
 
 ### What the Usage page shows
@@ -994,7 +994,7 @@ Neither file is in an export (`zonewiki export`), and a wiki that loses them cou
 
 The counts live in memory (`UsageStats`) and are read from the files at the first count after a start.
 Each is taken where the thing happens, once for every door:
-a signed-in request in `checks` (`UsageActive`), a session in `setSessionHash`, a commit in `GitCommit` (`usageCommit`), an assistant's call in `HandleMCP`, and page views and searches by their route (`usageGate`, `usagePatterns`).
+a signed-in request in `checks` (`UsageActive`), a session in `setSessionHash`, a commit in `GitCommit` (`UsageCommit`), an assistant's call in `HandleMCP`, and page views and searches by their route (`usageGate`, `usagePatterns`).
 They count only in the process that serves the wiki (`StartUsage`).
 
 They are written at the end of a request when the last write is a minute ago (`FlushUsageSoon`), and at an idle exit (`ZONE_IDLE_EXIT`), so nothing runs for them while nobody asks;
@@ -1314,7 +1314,7 @@ An invited user, or one made by `zonewiki user add`, has no address yet, and mee
 So a new route is closed to them until it is listed (fail closed).
 What needs no login (`authExempt`: `/login`, `/logout`, `/mcp`, `/public/…`, OAuth's calls) never has a session's user, and a request with an MCP token (`byToken`) is let through.
 The refusal is `MsgEmailRequired` (`go/internal/wiki/messages.go`).
-Who is asked is one question, `NeedsEmail` (`go/internal/wiki/config.go`), which asks whether the deployment has mail too: the gate, the Notifications tab and the Users tab ask it, so without mail the setting holds no one.
+Who is asked is one question, `NeedsEmail` (`go/internal/store/config.go`), which asks whether the deployment has mail too: the gate, the Notifications tab and the Users tab ask it, so without mail the setting holds no one.
 The start, and a reload where why it does nothing changed, log that it does nothing without mail, or without users (`WarnRequireEmailIdle`, in `tookSettings`, once the file is taken); no write asks for mail, neither the commands' (`SaveConfig`) nor the running Zonewiki's.
 
 Tests: `tests/test_require_email.py`; `TestRequireEmail…` in `go/internal/wiki`, `go/internal/web` and `go/` (the commands).

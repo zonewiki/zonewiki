@@ -671,12 +671,12 @@ HISTORY = {"small": 10000, "team": 100000}[os.environ.get("ZONE_BENCH_SIZE", "te
 BUDGETS.update({
     # A log of one path asks the commit-graph's filters (WriteGraph in
     # package gitrepo); without them, or with --follow, it reads every
-    # commit: 1 to 2 s at 200,000 (GitLog in go/internal/wiki/gitstore.go).
+    # commit: 1 to 2 s at 200,000 (GitLog in go/internal/store/gitstore.go).
     "a page's history, long history (ms)": 200,                 # measured 82
     "a renamed page's history (ms)": 200,                       # 99
     "a page that isn't there (ms)": 100,                        # 42
     # Every commit is read once for the deleted pages (0.6 s), and after
-    # that only what is new (deletions in go/internal/wiki/gitstore.go).
+    # that only what is new (deletions in go/internal/store/gitstore.go).
     "the deleted pages, again (ms)": 50,                        # 19
     "the commit-graph written at the start (s)": 10,            # 1.2
 })

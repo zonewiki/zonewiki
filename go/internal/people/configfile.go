@@ -20,7 +20,7 @@
 //
 // Here the file is parsed into Settings (LoadSettings, ParseConfig) and
 // what a reload changed is said; the wiki reads it under its lock and puts
-// it in effect (internal/wiki/configfile.go).
+// it in effect (internal/store/configfile.go).
 
 package people
 

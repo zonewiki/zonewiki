@@ -1,6 +1,6 @@
 // Package gitrepo runs git in a repository: one process a call, under a
 // time limit and a context, its output as text. What Zonewiki asks of git, and
-// what it makes of the answers, is the server's (go/internal/wiki/gitstore.go).
+// what it makes of the answers, is the server's (go/internal/store/gitstore.go).
 package gitrepo
 
 import (

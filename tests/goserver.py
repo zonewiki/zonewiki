@@ -106,7 +106,7 @@ def config_text() -> str:
 
 
 def token_hash(token: str) -> str:
-    """An MCP token as the settings file keeps it (go/internal/wiki/configfile.go)."""
+    """An MCP token as the settings file keeps it (go/internal/store/configfile.go)."""
     return "sha256:" + hashlib.sha256(token.encode()).hexdigest()
 
 

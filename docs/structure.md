@@ -91,26 +91,25 @@ go/layers_guard_test.go says, and only the web serves HTTP.
     listrename.go, listfollow.go, tasksyntax.go, taskaddress.go,
     taskalias.go (taskmodel's types), tasksetup.go (the syntax is
     internal/tasksyntax's, the pure logic internal/tasklogic's: *alias.go);
-  - history: gitstore.go, versions.go, changes.go, lastchange.go,
-    deletedpages.go (the words of the commit subjects are
-    internal/commitwords);
+  - history: changes.go, lastchange.go, deletedpages.go (the words of the
+    commit subjects are internal/commitwords);
   - refusals: the texts in messages.go and messages_<area>.go (constants
     alone; go/messages_guard_test.go; their types are internal/said's, a
     refusal is internal/refusal's, refusalalias.go names its type);
-  - settings and people: configfile.go (the settings in effect; the
-    keys of .zone/config and the users are internal/people),
-    settingsedit.go (its edits, the commands' and the browser's), config.go
-    (the environment), users.go (viewers), links.go, signup.go, forgot.go
-    (a reset link by mail), grants.go (the assistants' connections),
-    throttle.go, secret.go;
-  - news and mail: watch.go, mentions.go, tell.go, notify.go, digest.go,
-    mail.go, spool.go, usage.go;
+  - settings and people: settingsedit.go (the settings' edits; keys and
+    users are internal/people), users.go (viewers), links.go, signup.go,
+    forgot.go (a reset link by mail), grants.go (assistants' connections);
+  - news and mail: watch.go, mentions.go, tell.go, notify.go, digest.go;
   - search: retrieval.go (what a search calls), searchdocs.go,
     searchindex.go, searchrank.go, semantic.go (what it hands
     internal/semantic), manual.go (Zonewiki's own docs for zone_help);
   - the upgrade to spaces: upgrade_*.go, run once per wiki and frozen but
-    for fixes; wikiformat.go, the format's version;
+    for fixes;
   - examples/tour/: the example pages Add example pages writes (embedded).
+- **internal/store**: the store Wiki embeds (its hooks: store.New):
+  gitstore.go, versions.go, configfile.go (the settings in effect),
+  config.go, mail.go, spool.go, usage.go, storage.go, throttle.go,
+  secret.go, wikiformat.go.
 - **Test packages and helpers**: internal/wiki/wikitest is a wiki of its
   own for each test of main, the tools, the web and the wiki's external
   tests (New, NewWikiIn, Settle); internal/wiki/helpers_test.go holds

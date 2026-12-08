@@ -486,7 +486,7 @@ Every save of a page is a git commit, so each page has a history of versions, an
 - SHA values are validated with `ShaRE` (`^[0-9a-f]{7,40}$`) before use.
 - Git's own maintenance runs in the foreground and Zonewiki packs the repository itself, in the background: Packing the repository in `docs/spec/deployment.md`.
 - Git calls time out after `GitTimeout` (60s, `RunGit`): a hung git counts as failed (exit code 124).
-- A history git can't give (`logError`: a failed `git log`, not a repository without a commit yet nor a wiki without one) is an error, never an empty history: a page's history, a version, a diff and Changes answer 500, the MCP tools `history` and `restore_page` a tool error, git's words in Zonewiki's log alone; Updates and a merge's name of the other author leave out what they would have read from it.
+- A history git can't give (`LogError`: a failed `git log`, not a repository without a commit yet nor a wiki without one) is an error, never an empty history: a page's history, a version, a diff and Changes answer 500, the MCP tools `history` and `restore_page` a tool error, git's words in Zonewiki's log alone; Updates and a merge's name of the other author leave out what they would have read from it.
   A write that keeps text not yet in git first (`keepPending`, `keepPendingPages`, another user's draft) is refused, nothing changed, where `git status` can't say which files hold such text: its commit would take that text as the writer's.
 
 ### How a page write is made
@@ -554,7 +554,7 @@ A page's history goes on across renames, as `git log --follow` would have it, an
 before, a version from before a rename was a 404.
 `GitLog` doesn't ask `--follow`, which reads every commit of the history (2 s for a page at 200,000 commits):
 it reads the log of the page's own path, which the commit-graph's filters answer (The commit-graph in `docs/spec/deployment.md`),
-and where a commit made the file (`--raw`'s `A`) asks git whether that commit renamed another to it (`renamedTo`: `git diff-tree -M` on that one commit).
+and where a commit made the file (`--raw`'s `A`) asks git whether that commit renamed another to it (`RenamedTo`: `git diff-tree -M` on that one commit).
 The newest such commit ends what is the page's under this name, and its history goes on under the old name from the commit before;
 a commit that made the file anew (a page deleted and made again) is no end, as for `--follow`.
 
@@ -656,7 +656,7 @@ A page's History calls it "Undid the change of <time>".
 
 #### Undoing a change of tasks
 
-The tasks a change changed and what they were before it are read from the history only when it is undone (`tasksOfCommit` in `go/internal/wiki/tasks.go`: its task files, `taskfiles.Store.FileOwner`, at the commit and its parent), never to list Changes; several changes of one task together go back to before the first of them, in the order of the history (`taskUndoPlan`, `newestFirst`).
+The tasks a change changed and what they were before it are read from the history only when it is undone (`tasksOfCommit` in `go/internal/wiki/tasks.go`: its task files, `taskfiles.Store.FileOwner`, at the commit and its parent), never to list Changes; several changes of one task together go back to before the first of them, in the order of the history (`taskUndoPlan`, `NewestFirst`).
 Under the task files' lock (after `PagesMu`, before `CommitMu`), each task has to be as the changes left it, alike in its file and kept in the same place (`taskUndoLocked`), and goes back whole, its history too: the task's History reads as it did before the change, as after the task app's own undo (Undo leaves no trace in `docs/spec/tasks.md`), and the undo is in Changes and in git, with the tasks it put back named (The tasks a commit changed), where it can be undone in its turn.
 A task that already is as it was is left; the commit is made by the task store, the pages written before in it (`WriteBothLocked` with them).
 No mail goes out for a task given back to someone by an undo.
@@ -679,18 +679,18 @@ No mail goes out for a task given back to someone by an undo.
 What only the attempt knows exactly, a page or a task changed again since, the list says from what it knows (the wiki's latest 1,000 commits for "changed again"; for tasks the commits' Task trailers, no task file read: a change of tasks is offered when the reader sees each task it names and no later commit among those names one of them or changed one of its task files without naming all it changed; a change that doesn't name every task it changed, a task file edited by hand and committed or a write of more than 20, while no later commit changed its task files, as for a page);
 the operation checks again, exactly, so an offer that no longer holds is refused and said ("Not undone. garden was changed again since …", "Not undone. The task “Mow” was changed again since …"), and a change by hand of one task in a file another commit changed since may still be undone asked directly, which the list can't tell without reading the files.
 An undo takes a commit back whole, so the buttons go by all the commit's files, whichever of them the list shows (`LogEntry.whole`): a list of a folder or of the watched pages offers a change's Undo where the list of all changes does (an assistant's run is made of the rows the list shows: under a folder, that folder's changes), not for a commit that also changed a page elsewhere its reader doesn't see or may not write, a file Undo doesn't put back, or a page changed again since; and an Undo there takes back what the commit changed elsewhere too (`test_a_filtered_list_offers_undo_where_the_whole_list_does` in `tests/test_changes.py`).
-For more than 20 files (`undoBatch`; an import is thousands) it asks git once, not a file at a time: one `git log --name-only` from the oldest change undone to HEAD for what changed each file since (`historySince`), one `git status` for what isn't committed (`uncommittedSet`); a merge in that range makes it ask file by file, as a log limited to a path reads merges otherwise.
+For more than 20 files (`undoBatch`; an import is thousands) it asks git once, not a file at a time: one `git log --name-only` from the oldest change undone to HEAD for what changed each file since (`HistorySince`), one `git status` for what isn't committed (`UncommittedSet`); a merge in that range makes it ask file by file, as a log limited to a path reads merges otherwise.
 An import of 5,000 notes is undone in about a second so (`tests/bench_import.py`), against 13 s a file at a time.
 
 #### Uploads undone
 
-**An upload is undone like a page**: a file straight in a place's `_assets/` (the shared `_assets/`, `spaces/~/<user>/_assets/`, `spaces/<group>/_assets/`: `UploadOf`) that the change added is deleted again, one it replaced or deleted is written back as it was before the change, byte for byte (`gitBlob`: `git cat-file blob`, not the text a page's undo reads, which would make a picture's CR LF a LF).
+**An upload is undone like a page**: a file straight in a place's `_assets/` (the shared `_assets/`, `spaces/~/<user>/_assets/`, `spaces/<group>/_assets/`: `UploadOf`) that the change added is deleted again, one it replaced or deleted is written back as it was before the change, byte for byte (`GitBlob`: `git cat-file blob`, not the text a page's undo reads, which would make a picture's CR LF a LF).
 So a file uploaded by mistake is taken away from Changes, and a change that adds pages and files together (a markdown import, How a page write is made) goes back whole.
 
 - **Who**: whoever sees the file and may upload there (`mayUndoUpload`: the place's rule, as `UploadPlace` asks of an upload; a viewer or a read-only connection none).
   Another user's private file is no change to anyone else, answered as one that isn't there.
 - **Changed again since**: as a page, by a commit not among those undone or by what is on disk and not committed; checked again under the uploads' lock (`uploadMu`, after the task files' lock and before `CommitMu`), so a file uploaded meanwhile isn't overwritten.
-- **Storage**: a file written back asks for room, as an upload does (`CheckRoom`: what it adds over the file there now; refused when the wiki is full, Storage limit in `docs/spec/users.md`); one taken away is counted at once (`forgetUsage`).
+- **Storage**: a file written back asks for room, as an upload does (`CheckRoom`: what it adds over the file there now; refused when the wiki is full, Storage limit in `docs/spec/users.md`); one taken away is counted at once (`ForgetUsage`).
 - **Links**: a page that links the file since is left with a link to nothing, as a page linking an undone page is: the undo doesn't look at who links it, which would also say that a page is there.
 - **Not undone**: a task's files (`_tasks/files/<id>/_assets/` of its space's folder, which go with their task: an upload to a task is no change Undo takes back, and in the commit of a task's move to another space they go back with the task, `carriedWith`), a list's registry, any other file.
 

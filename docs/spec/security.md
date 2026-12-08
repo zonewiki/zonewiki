@@ -881,7 +881,7 @@ Test: `test_no_name_starts_a_commit_messages_next_line` in `tests/test_changes.p
 
 ### Git's lists of files are read as they are
 
-Where git lists the files of commits, Zonewiki has it print them with `-z` (`LogRecords` in `go/internal/wiki/gitstore.go`), so a name comes as the file's own, whatever it holds.
+Where git lists the files of commits, Zonewiki has it print them with `-z` (`LogRecords` in `go/internal/store/gitstore.go`), so a name comes as the file's own, whatever it holds.
 That is Changes and the tool `history`, a page's history across a rename, the deleted pages, and what Undo looks at.
 
 Without `-z`, git quotes a name with a letter outside ASCII, a quote, a backslash or a control character (`"spaces/~/alice/_assets/K\303\274ndigung.pdf"`).
