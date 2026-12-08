@@ -270,14 +270,6 @@ type Wiki struct {
 	// lastCommitGits counts the git processes LastCommits started, and
 	// scannedCommits the commits their scans read (the tests' measures).
 	lastCommitGits, scannedCommits atomic.Int64
-	// PageChanges: the pages' ChangeFacts by slug. A gone page's entry
-	// stays until the map is emptied, at changesMax. Its own lock.
-	PageChanges struct {
-		sync.Mutex
-		Pages map[string]ChangeFacts
-	}
-	// ChangeLookups counts the times git was asked (the tests').
-	ChangeLookups atomic.Int64
 	// signedInCopies: how many times a move copied the settings to ask a
 	// disabled or pending watcher as if signed in (signedIn: once a
 	// watcher a move, not once a key).
@@ -572,7 +564,6 @@ func NewWiki() *Wiki {
 		WriteIndexFiles:  true,
 	}
 	wk.UploadTickets.ByHash = map[string]UploadTicket{}
-	wk.PageChanges.Pages = map[string]ChangeFacts{}
 
 	wk.LoginThrottle, wk.MCPThrottle = NewThrottle(), NewThrottle()
 	wk.Forwarders.Seen = map[netip.Addr]bool{}

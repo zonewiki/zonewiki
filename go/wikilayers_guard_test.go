@@ -268,7 +268,6 @@ var wikiUpward = []string{
 	"base -> news: Wiki.tellMentions",
 	"base -> news: digestSent",
 	"base -> news: oneLine",
-	"base -> pages: ChangeFacts",
 	"base -> pages: CommitMark",
 	"base -> pages: CommitWhat",
 	"base -> pages: DeletedPage",

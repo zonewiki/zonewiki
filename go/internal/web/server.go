@@ -36,13 +36,31 @@ import (
 // and no server, so Go itself refuses a call from an operation to a
 // handler.
 //
-// It holds nothing but its wiki, set where it is made and never changed:
-// a goroutine or a closure that has sv has the same wiki for as long as it
-// runs. It is cheap to make: main makes one for the wiki it serves (New),
-// and a test one where it calls a handler (web in this package's tests,
-// New in the others').
+// It holds its wiki, set where it is made and never changed: a goroutine
+// or a closure that has sv has the same wiki for as long as it runs; and
+// what only the web keeps in memory, each with its own lock. All of it is
+// made in newServer, the one place a Server is made: one made elsewhere
+// would lack it. main makes one for the wiki it serves (New), and a test
+// one where it calls a handler (web in this package's tests, New in the
+// others'); what it keeps lasts as long as that one server.
 type Server struct {
 	wk *wiki.Wiki
+
+	// pageChanges: the pages' ChangeFacts by slug. A gone page's entry
+	// stays until the map is emptied, at changesMax. Its own lock.
+	pageChanges struct {
+		sync.Mutex
+		pages map[string]wiki.ChangeFacts
+	}
+	// changeLookups counts the times git was asked (the tests').
+	changeLookups atomic.Int64
+}
+
+// newServer: a server of wk, with what it keeps made.
+func newServer(wk *wiki.Wiki) *Server {
+	sv := &Server{wk: wk}
+	sv.pageChanges.pages = map[string]wiki.ChangeFacts{}
+	return sv
 }
 
 // New: the server of the wiki main serves. It is the one server that
@@ -51,7 +69,7 @@ type Server struct {
 // (Wiki.DigestsSent). Made before the mails' loop starts, so the loop
 // finds it set.
 func New(wk *wiki.Wiki) *Server {
-	sv := &Server{wk: wk}
+	sv := newServer(wk)
 	wk.DigestsSent = func() { idle.last.Store(sv.wk.Now().UnixNano()) }
 	return sv
 }

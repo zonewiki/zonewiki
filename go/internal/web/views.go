@@ -1236,7 +1236,7 @@ type changedView struct{ At, ISO, Rel string }
 type commitView struct{ Filepath, Title string }
 
 // lastChanged: when a page last changed, and its Commit button while it has
-// changes not committed. What git says is kept per page (PageChanges) for as
+// changes not committed. What git says is kept per page (pageChanges) for as
 // long as neither the page's file nor the repository changed, so a view of a
 // page seen before starts no git.
 func (sv *Server) lastChanged(slug, path, title string) (*changedView, *commitView) {
@@ -1264,18 +1264,18 @@ func (sv *Server) changedAt(t time.Time) *changedView {
 
 const changesMax = 20000
 
-// changeOf: slug's ChangeFacts, from PageChanges while its stamp holds.
+// changeOf: slug's ChangeFacts, from pageChanges while its stamp holds.
 func (sv *Server) changeOf(slug, path string, st os.FileInfo) wiki.ChangeFacts {
 	stamp, stamped := sv.changeStamp(st)
 	if stamped {
-		sv.wk.PageChanges.Lock()
-		c, ok := sv.wk.PageChanges.Pages[slug]
-		sv.wk.PageChanges.Unlock()
+		sv.pageChanges.Lock()
+		c, ok := sv.pageChanges.pages[slug]
+		sv.pageChanges.Unlock()
 		if ok && c.Stamp == stamp {
 			return c
 		}
 	}
-	sv.wk.ChangeLookups.Add(1)
+	sv.changeLookups.Add(1)
 	c := wiki.ChangeFacts{Stamp: stamp}
 	// Single-file status: much cheaper than the whole tree's. Without the
 	// optional lock, so that asking doesn't write the index it is stamped by
@@ -1294,12 +1294,12 @@ func (sv *Server) changeOf(slug, path string, st os.FileInfo) wiki.ChangeFacts {
 	// The stamp is from before git was asked: a change meanwhile makes it
 	// differ at the next view, which asks again.
 	if stamped {
-		sv.wk.PageChanges.Lock()
-		if len(sv.wk.PageChanges.Pages) >= changesMax {
-			sv.wk.PageChanges.Pages = map[string]wiki.ChangeFacts{}
+		sv.pageChanges.Lock()
+		if len(sv.pageChanges.pages) >= changesMax {
+			sv.pageChanges.pages = map[string]wiki.ChangeFacts{}
 		}
-		sv.wk.PageChanges.Pages[slug] = c
-		sv.wk.PageChanges.Unlock()
+		sv.pageChanges.pages[slug] = c
+		sv.pageChanges.Unlock()
 	}
 	return c
 }

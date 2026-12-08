@@ -37,10 +37,11 @@ func TestLastChangedAsksGitOnce(t *testing.T) {
 	wk.GitSetup()
 	path := filepath.Join(wk.Cfg.Data, "p.md")
 	wikitest.WritePage(t, wk, "p.md")
+	sv := web(wk) // what git said is kept by the server: one for every view
 	view := func() (changed *changedView, commit *commitView, asked int64) {
-		before := wk.ChangeLookups.Load()
-		changed, commit = web(wk).lastChanged("p", path, "P")
-		return changed, commit, wk.ChangeLookups.Load() - before
+		before := sv.changeLookups.Load()
+		changed, commit = sv.lastChanged("p", path, "P")
+		return changed, commit, sv.changeLookups.Load() - before
 	}
 	if changed, commit, asked := view(); changed == nil || commit == nil || commit.Filepath != "p.md" || asked != 1 {
 		t.Fatalf("a new page, not committed: %v %v, asked %d", changed, commit, asked)

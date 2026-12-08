@@ -23,7 +23,7 @@ func prepare(wk *wiki.Wiki, text string) (string, []tasksEmbed, []string) {
 
 // web gives the test the web layer of its wiki: what serves wk's routes,
 // whose methods are the handlers and the views (server.go).
-func web(wk *wiki.Wiki) *Server { return &Server{wk: wk} }
+func web(wk *wiki.Wiki) *Server { return newServer(wk) }
 
 func TestWikilinks(t *testing.T) {
 	wk := wikitest.New(t, nil)
