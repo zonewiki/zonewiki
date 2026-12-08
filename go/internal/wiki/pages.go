@@ -1,8 +1,9 @@
-// The wiki's pages as files: slugs and paths, listing,
-// sharing mode, the link graph (link targets, backlinks, rewriting links on
-// a rename), the task app's lists and home as pages declare them, url(),
-// and what a request (Req) looks up once: its pages, tasks and lists, the
-// counts kept for its user, whether it has Updates and an Inbox.
+// The wiki's pages as files: slugs, listing (SafePath and the walk are
+// pagepaths.go's), sharing mode, the link graph (link targets, backlinks,
+// rewriting links on a rename), the task app's lists and home as pages
+// declare them, url(), and what a request (Req) looks up once: its pages,
+// tasks and lists, the counts kept for its user, whether it has Updates
+// and an Inbox.
 
 package wiki
 

@@ -64,6 +64,7 @@ var wikiLayerOf = map[string]string{
 	"access.go":       "access",
 	"grants.go":       "access",
 	"groups.go":       "access",
+	"guides.go":       "access",
 	"membership.go":   "access",
 	"ownerholds.go":   "access",
 	"pagepaths.go":    "access",
@@ -94,7 +95,6 @@ var wikiLayerOf = map[string]string{
 	"deletedpages.go":  "pages",
 	"files.go":         "pages",
 	"folders.go":       "pages",
-	"guides.go":        "pages",
 	"grep.go":          "pages",
 	"lastchange.go":    "pages",
 	"links.go":         "pages",
@@ -163,12 +163,6 @@ var storeNotBuilt = []string{"ctime_other.go", "filelock_other.go", "ownfolder_o
 // field as its struct (PageFile for p.Slug).
 // The list only gets shorter.
 var wikiUpward = []string{
-	"access -> pages: GuideFiles",
-	"access -> pages: GuideReading",
-	"access -> pages: GuideReading.pulled",
-	"access -> pages: GuideSlug",
-	"access -> pages: PullsNearestFirst",
-	"access -> pages: Wiki.wikiGuidePulls",
 	"access -> tasks: Wiki.seesTaskFilesPast",
 	"access -> tasks: Wiki.spaceListNames",
 	"news -> spaces: SpaceAsk",
