@@ -805,7 +805,7 @@ should the last one stop part way, a list still saying `@old` names no group the
 
 ### A group ended
 
-**Remove** at the foot of Manage… on `/groups` ends a group (`RemoveGroupOp` in `go/internal/wiki/groups.go`), for its owners and an admin (`POST /groups/<group>/remove`), after a plain question: a group has no pages, so nothing else is asked.
+**Remove** at the foot of Manage… on `/groups` ends a group (`RemoveGroupOp` in `go/internal/wiki/groupops.go`), for its owners and an admin (`POST /groups/<group>/remove`), after a plain question: a group has no pages, so nothing else is asked.
 A group that was made by mistake, or has done its work, goes: its name comes off its people, out of the groups made of it, and its section goes;
 and its entries leave every space's member list in the same operation, after the settings file is written, each change a line of `.zone/spaces.log`.
 That takes out the last entry that owns a space too, which leaves the space without an owner: it stays as it is for its other members, and an admin (Manage… on Spaces) or the host (`zonewiki space members`) names a new one (Making and managing a space, below).

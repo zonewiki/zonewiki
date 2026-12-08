@@ -80,10 +80,10 @@ go/layers_guard_test.go says, and only the web serves HTTP.
     peoplealias.go, access.go (who may see and change what),
     placewords.go (how a place is said and shown); go/access_guard_test.go
     says what each alone may say;
-  - spaces and groups: spacefile.go (a space's file written; its reading
-    is internal/people),
-    spaceops.go, spaceview.go, spaceentries.go, spacemoves.go,
-    spacetransfer.go, groups.go, placefolders.go;
+  - spaces and groups: spacefile.go (a space's file written; read in
+    internal/people), spaceops.go, spaceview.go, spaceentries.go,
+    spacemoves.go, spacetransfer.go, groups.go, groupops.go,
+    placefolders.go;
   - pages: pages.go, pageops.go (the writes the routes and tools share),
     repointlinks.go, merge.go, private.go, folders.go, uploads.go,
     moveuploads.go, imports.go, quicknotes.go;

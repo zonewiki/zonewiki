@@ -9,11 +9,11 @@ import (
 )
 
 // What is done to a place's folder (placefolders.go) is the Groups page's
-// to call (groups.go: a group renamed, its folder moved; a group ended,
-// its pages moved or deleted), never the other way round: the folder's
-// operations take the folder and the words for what is done. The test
-// holds one part of that: placefolders.go names nothing groups.go
-// declares, no function, type, constant, variable, field or method of
+// to call (groups.go and its operations' groupops.go: a group renamed,
+// its folder moved; a group ended, its pages moved or deleted), never the
+// other way round: the folder's operations take the folder and the words
+// for what is done. The test holds one part of that: placefolders.go
+// names nothing groups.go or groupops.go declares, no function, type, constant, variable, field or method of
 // it. Read with go/types
 // (readSource), so a name is told by what it denotes, not by how it is
 // spelled: a field or method selected, a struct literal's key and a name
@@ -25,10 +25,14 @@ import (
 // about groups (users.go's isGroup, ManagesGroup): that placefolders.go
 // asks none of it is kept by reading.
 func TestAPlacesFolderNeedsNoGroupsPage(t *testing.T) {
-	const people, folders = "internal/wiki/groups.go", "internal/wiki/placefolders.go"
+	const folders = "internal/wiki/placefolders.go"
+	groupFiles := []string{"internal/wiki/groups.go", "internal/wiki/groupops.go"}
+	people := strings.Join(groupFiles, " or ")
 	s := readSource(t)
-	if s.files[people] == nil || s.files[folders] == nil {
-		t.Fatalf("%s or %s isn't there: the test names the two files", people, folders)
+	for _, name := range append([]string{folders}, groupFiles...) {
+		if s.files[name] == nil {
+			t.Fatalf("%s isn't there: the test names the files", name)
+		}
 	}
 	var found []string
 	ast.Inspect(s.files[folders], func(n ast.Node) bool {
@@ -36,7 +40,7 @@ func TestAPlacesFolderNeedsNoGroupsPage(t *testing.T) {
 		if !ok {
 			return true
 		}
-		if obj := s.info.Uses[id]; obj != nil && obj.Pos().IsValid() && s.fset.Position(obj.Pos()).Filename == people {
+		if obj := s.info.Uses[id]; obj != nil && obj.Pos().IsValid() && slices.Contains(groupFiles, s.fset.Position(obj.Pos()).Filename) {
 			at := s.fset.Position(id.Pos())
 			found = append(found, id.Name+" ("+at.Filename+":"+wiki.Itoa(at.Line)+")")
 		}

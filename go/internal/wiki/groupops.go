@@ -1,0 +1,254 @@
+// The group operations (docs/spec/users.md, Groups), which the Groups page
+// (groupsweb.go) asks: a group made, its people and owners set, left,
+// renamed, ended, and an owner dropped with a removed user. Who may do
+// each, and which names are taken, is asked of groups.go first; each
+// change is written to the settings file (ChangeSettings, settingsedit.go).
+
+package wiki
+
+import (
+	"slices"
+	"zonewiki/internal/place"
+	"zonewiki/internal/refusal"
+	"zonewiki/internal/settingsfile"
+	"zonewiki/internal/tasksyntax"
+)
+
+// setMembers writes who is in group by name, in the file f whose settings
+// are s: each user's groups gain or lose that one name, and nothing else of
+// theirs changes.
+func setMembers(f *settingsfile.File, s *Settings, group string, members []string) {
+	for _, name := range tasksyntax.SortedKeys(s.Users) {
+		groups := s.Users[name].Groups
+		has, wanted := slices.Contains(groups, group), slices.Contains(members, name)
+		if has == wanted {
+			continue
+		}
+		groups = slices.DeleteFunc(slices.Clone(groups), func(g string) bool { return g == group })
+		if wanted {
+			groups = append(groups, group)
+			slices.Sort(groups)
+		}
+		SetGroups(f, name, groups)
+	}
+}
+
+// MakeGroupOp makes the group name for user, who is in it and its owner,
+// with the people named (users of the wiki): their names, and nothing else,
+// no folder and no page. Refused for who may not write, and for a name that
+// is taken (GroupNameTaken) or no group's (OneGroupName). An entry of a
+// space's list that already names it is taken out before the settings are
+// written (saveConfig): the group is in no space until a list names it.
+func (wk *Wiki) MakeGroupOp(user Asker, nameText, people string) (string, error) {
+	s := wk.LatestSettings()
+	if !wk.MayMakeGroup(s, user) {
+		return "", errReadOnly
+	}
+	name, err := OneGroupName(nameText)
+	if err != nil {
+		return "", err
+	}
+	members, err := usersNamed(s, people)
+	if err != nil {
+		return "", err
+	}
+	if !slices.Contains(members, user.Name) {
+		members = append(members, user.Name)
+	}
+	return name, wk.ChangeSettings(user.Name, func(f *settingsfile.File) error {
+		// Judged on the file as it is read for the change, not as it was a
+		// moment ago: two who make the same group don't both get it.
+		now := SettingsOf(f.Text())
+		if GroupNameTaken(now, name) {
+			return refusal.RefuseSaid(refusal.RefusedExists, GroupTakenMsg(name))
+		}
+		for _, m := range members {
+			if now.Users[m] == nil {
+				return refusal.Refuse(msgGroupNotUser, m)
+			}
+		}
+		setMembers(f, now, name, members)
+		SetOwners(f, name, []string{user.Name})
+		return nil
+	})
+}
+
+// GroupPeopleOp sets who is in group by name, and its owners, for one who
+// manages it (an owner, an admin); to anyone else there is no such group.
+// Who is in it by way of a group it includes is not this field's. A group
+// keeps an owner unless an admin takes the last out (it is an admin's
+// then, as a group made on the host). Returns who is no longer in it.
+func (wk *Wiki) GroupPeopleOp(user Asker, group, people, owners string) (left []string, err error) {
+	before := wk.LatestSettings()
+	if !place.GroupNameRE.MatchString(group) || !slices.Contains(KnownGroups(before), group) || !wk.ManagesGroup(before, user.Name, group) {
+		return nil, refusal.ErrNotFound
+	}
+	members, err := usersNamed(before, people)
+	if err != nil {
+		return nil, err
+	}
+	own, err := usersNamed(before, owners)
+	if err != nil {
+		return nil, err
+	}
+	if len(own) == 0 && !before.IsAdmin(user.Name) {
+		return nil, refusal.Refuse(msgGroupKeepsOwner)
+	}
+	err = wk.ChangeSettings(user.Name, func(f *settingsfile.File) error {
+		now := SettingsOf(f.Text())
+		if !wk.ManagesGroup(now, user.Name, group) {
+			return refusal.ErrNotFound
+		}
+		setMembers(f, now, group, members)
+		SetOwners(f, group, own)
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return LeftGroup(before, wk.LatestSettings(), group), nil
+}
+
+// LeaveGroupOp takes user out of group, for themselves: the group's name
+// goes from their groups, and with it what is the group's from their sight
+// (to fewer, and only for the one who asks). Its owners put them back.
+func (wk *Wiki) LeaveGroupOp(user Asker, group string) error {
+	if !place.GroupNameRE.MatchString(group) || !wk.MayLeave(wk.LatestSettings(), user, group) {
+		return refusal.ErrNotFound
+	}
+	return wk.ChangeSettings(user.Name, func(f *settingsfile.File) error {
+		now := SettingsOf(f.Text())
+		if !wk.MayLeave(now, user, group) {
+			return refusal.ErrNotFound
+		}
+		SetGroups(f, user.Name, slices.DeleteFunc(slices.Clone(now.Users[user.Name].Groups), func(g string) bool { return g == group }))
+		return nil
+	})
+}
+
+// RenameGroupInFile gives the group old the name name wherever the settings
+// file f (whose settings are s) names it: on the users, in the groups that
+// include it, and its own section (with what it says, a was written before
+// a group had no folder too).
+func RenameGroupInFile(f *settingsfile.File, s *Settings, old, name string) {
+	swap := func(groups []string) []string {
+		out := slices.Clone(groups)
+		for i, g := range out {
+			if g == old {
+				out[i] = name
+			}
+		}
+		slices.Sort(out)
+		return out
+	}
+	for _, u := range tasksyntax.SortedKeys(s.Users) {
+		if groups := s.Users[u].Groups; slices.Contains(groups, old) {
+			SetGroups(f, u, swap(groups))
+		}
+	}
+	for _, g := range tasksyntax.SortedKeys(s.Includes) {
+		if in := s.Includes[g]; slices.Contains(in, old) {
+			SetIncludes(f, g, swap(in))
+		}
+	}
+	f.RenameGroup(old, name)
+}
+
+// RenameGroupOp gives the group old the name nameText, for one who manages
+// it: the settings name it anew (the users, the groups that include it, its
+// section), and every space's list that names @old names the new name, with
+// the role it had, in the same change (saveConfig): nothing moves, as a
+// group has no folder. In this order: the entries already naming the new
+// name are taken out first, then the settings are written, then the
+// entries of the old name carried. A stop between the last two leaves
+// lists naming @old, which names no group then and counts for no one: its
+// people miss those spaces until an owner names the group again, and
+// nobody else is let in, as a group made later as old has such entries
+// taken out first. A connection's limit names spaces, not groups, so it
+// stays as it is.
+func (wk *Wiki) RenameGroupOp(user Asker, old, nameText string) (string, error) {
+	s := wk.LatestSettings()
+	if !place.GroupNameRE.MatchString(old) || !slices.Contains(KnownGroups(s), old) || !wk.ManagesGroup(s, user.Name, old) {
+		return "", refusal.ErrNotFound
+	}
+	name, err := OneGroupName(nameText)
+	if err != nil {
+		return "", err
+	}
+	if name == old {
+		return "", refusal.RefuseAs(refusal.RefusedUnchanged, msgGroupAlreadyCalled, old)
+	}
+	return name, wk.changeSettings(user.Name, map[string]string{old: name}, func(f *settingsfile.File) error {
+		now := SettingsOf(f.Text())
+		if !wk.ManagesGroup(now, user.Name, old) {
+			return refusal.ErrNotFound
+		}
+		if GroupNameTaken(now, name) {
+			return refusal.RefuseSaid(refusal.RefusedExists, GroupTakenMsg(name))
+		}
+		RenameGroupInFile(f, now, old, name)
+		return nil
+	})
+}
+
+// removeGroupInFile takes the group name out of the settings file f (whose
+// settings are s): off the users, out of the groups that include it, and
+// its section.
+func removeGroupInFile(f *settingsfile.File, s *Settings, name string) {
+	without := func(groups []string) []string {
+		return slices.DeleteFunc(slices.Clone(groups), func(g string) bool { return g == name })
+	}
+	for _, u := range tasksyntax.SortedKeys(s.Users) {
+		if groups := s.Users[u].Groups; slices.Contains(groups, name) {
+			SetGroups(f, u, without(groups))
+		}
+	}
+	for _, g := range tasksyntax.SortedKeys(s.Includes) {
+		if in := s.Includes[g]; g != name && slices.Contains(in, name) {
+			SetIncludes(f, g, without(in))
+		}
+	}
+	f.RemoveGroup(name)
+}
+
+// RemoveGroupOp ends the group, for one who manages it: the settings
+// forget it (off its people, out of the groups made of it, its section),
+// and every space's list takes its entries out after the settings are
+// written (saveConfig), the last entry that owns a space too, which leaves
+// that space without an owner; for its other members the space stays as
+// it is. Should that last step stop, the entries left name no group, count
+// for no one, and are taken out when a group of the name is made. A group
+// has no pages, so nothing else is asked; a group another includes is an
+// admin's to end (GroupKept).
+func (wk *Wiki) RemoveGroupOp(user Asker, group string) error {
+	s := wk.LatestSettings()
+	if !place.GroupNameRE.MatchString(group) || !slices.Contains(KnownGroups(s), group) || !wk.ManagesGroup(s, user.Name, group) {
+		return refusal.ErrNotFound
+	}
+	if err := wk.GroupKept(s, user, group); err != nil {
+		return err
+	}
+	return wk.ChangeSettings(user.Name, func(f *settingsfile.File) error {
+		now := SettingsOf(f.Text())
+		if !wk.ManagesGroup(now, user.Name, group) {
+			return refusal.ErrNotFound
+		}
+		if err := wk.GroupKept(now, user, group); err != nil {
+			return err
+		}
+		removeGroupInFile(f, now, group)
+		return nil
+	})
+}
+
+// DropOwner takes user out of the owners of every group, in the settings
+// file f: a user who is removed owns nothing, and whoever is added by that
+// name later doesn't either.
+func DropOwner(f *settingsfile.File, user string) {
+	s := SettingsOf(f.Text())
+	for _, g := range tasksyntax.SortedKeys(s.Owners) {
+		if owners := s.Owners[g]; slices.Contains(owners, user) {
+			SetOwners(f, g, slices.DeleteFunc(slices.Clone(owners), func(o string) bool { return o == user }))
+		}
+	}
+}
