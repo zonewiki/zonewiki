@@ -19,6 +19,7 @@ import (
 	"zonewiki/internal/place"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
+	"zonewiki/internal/tasksyntax"
 )
 
 // SetUpTasks: what a start does over the task files: closed tasks filed by
@@ -42,13 +43,13 @@ func (wk *Wiki) SetUpTasks() {
 	if wk.Settings().Users != nil && !Exists(wk.spaceGeneralPinsPath()) {
 		if err := wk.repinSpaceGenerals(); err != nil {
 			ok = false
-			oplog.Logf("The pins of a space's #%s couldn't be named with its space (the next start tries again): %v", GeneralListName, err)
+			oplog.Logf("The pins of a space's #%s couldn't be named with its space (the next start tries again): %v", tasksyntax.GeneralListName, err)
 		}
 	}
 	if !checked && ok {
 		if err := wk.FileInGeneral(); err != nil {
 			ok = false
-			oplog.Logf("The shared tasks without a list couldn't be given the list #%s (the next start tries again): %v", GeneralListName, err)
+			oplog.Logf("The shared tasks without a list couldn't be given the list #%s (the next start tries again): %v", tasksyntax.GeneralListName, err)
 		}
 	}
 	wk.markTasksChecked(ok)
@@ -69,7 +70,7 @@ func (wk *Wiki) filedOwners() []Owner {
 func (wk *Wiki) spaceGeneralPinsPath() string { return wk.StatePath("space-general-pins") }
 
 // repinSpaceGenerals: a pin of general a user wrote while a space's general
-// was named so (before generalRef) named their space's, when they were in
+// was named so (before tasksyntax.GeneralRef) named their space's, when they were in
 // a space that had one and had no private list of that name (the first
 // such space, A–Z, as their lists had it then; a disabled user's as they
 // would be signed in, signedIn): it is renamed to the
@@ -95,7 +96,7 @@ func (wk *Wiki) repinSpaceGenerals() error {
 	}
 	for _, o := range spaces {
 		list, ok := set.MembersIn(wk.OwnerPlace(o))
-		for _, name := range SortedKeys(set.Users) {
+		for _, name := range tasksyntax.SortedKeys(set.Users) {
 			// Asked as if signed in (signedIn): a disabled member's pin
 			// follows too, to a list they see once back.
 			if _, had := spaceOf[name]; !had && ok {
@@ -113,7 +114,7 @@ func (wk *Wiki) repinSpaceGenerals() error {
 		if err != nil {
 			return err
 		}
-		if slices.Contains(reg.Pinned, GeneralListName) && reg.Find(GeneralListName) == nil {
+		if slices.Contains(reg.Pinned, tasksyntax.GeneralListName) && reg.Find(tasksyntax.GeneralListName) == nil {
 			regs[name] = reg
 		}
 	}
@@ -121,8 +122,8 @@ func (wk *Wiki) repinSpaceGenerals() error {
 	for _, name := range slices.Sorted(maps.Keys(regs)) {
 		reg := regs[name]
 		for i, ref := range reg.Pinned {
-			if ref == GeneralListName {
-				reg.Pinned[i] = generalRef(spaceOf[name])
+			if ref == tasksyntax.GeneralListName {
+				reg.Pinned[i] = tasksyntax.GeneralRef(spaceOf[name])
 			}
 		}
 		paths, err := wk.TaskFiles.WriteListsOf(taskmodel.UserOwner(name), reg)
@@ -130,10 +131,10 @@ func (wk *Wiki) repinSpaceGenerals() error {
 		if err != nil {
 			// What was written is committed, the mark not: the next start
 			// renames the rest (a pin renamed is no pin of general).
-			return errors.Join(err, wk.CommitLists(Asker{}, commitwords.GeneralPinsNamed.Say(GeneralListName), written))
+			return errors.Join(err, wk.CommitLists(Asker{}, commitwords.GeneralPinsNamed.Say(tasksyntax.GeneralListName), written))
 		}
 	}
-	if err := wk.CommitLists(Asker{}, commitwords.GeneralPinsNamed.Say(GeneralListName), written); err != nil {
+	if err := wk.CommitLists(Asker{}, commitwords.GeneralPinsNamed.Say(tasksyntax.GeneralListName), written); err != nil {
 		return err
 	}
 	return os.WriteFile(wk.spaceGeneralPinsPath(), nil, 0o666)
@@ -150,13 +151,13 @@ func (wk *Wiki) spaceGeneralsStrict(set *Settings) (mainHas bool, spaces []Owner
 	if err != nil {
 		return false, nil, err
 	}
-	for _, o := range spaceListOwners(names) { // the main space first
+	for _, o := range tasksyntax.SpaceListOwners(names) { // the main space first
 		reg, readErr := wk.TaskFiles.ReadListsStrict(o)
 		name, _ := o.Group() // "" for the main space, which is no made space
 		switch k := set.Spaces().Space(name); {
 		case readErr != nil:
 			return false, nil, errors.New(wk.TaskFiles.ListsPath(o) + ": " + readErr.Error())
-		case reg.Find(GeneralListName) == nil:
+		case reg.Find(tasksyntax.GeneralListName) == nil:
 		case o.Shared():
 			return true, nil, nil // the spaces' are no matter then
 		case k != nil && k.Broken != "":
@@ -171,7 +172,7 @@ func (wk *Wiki) spaceGeneralsStrict(set *Settings) (mainHas bool, spaces []Owner
 // FileInGeneral: with users a shared task is always in a list. One in none
 // (a wiki whose users were turned on later, a file edited by hand) goes to
 // the shared list "general" (or the one whose name looks the same,
-// generalIn), made for it and pinned for the wiki, and is
+// tasksyntax.GeneralIn), made for it and pinned for the wiki, and is
 // filed in its folder, in one commit by Zonewiki. A task file that can't be
 // read stops it before anything is written.
 func (wk *Wiki) FileInGeneral() error {
@@ -207,7 +208,7 @@ func (wk *Wiki) FileInGeneral() error {
 	if err != nil {
 		return err
 	}
-	general, made := generalIn(shared)
+	general, made := tasksyntax.GeneralIn(shared)
 	for _, t := range strays {
 		t.List = general
 	}
@@ -222,8 +223,8 @@ func (wk *Wiki) FileInGeneral() error {
 		}
 	}
 	if made {
-		if !slices.Contains(shared.Pinned, GeneralListName) {
-			shared.Pinned, shared.PinsSet = append(shared.Pinned, GeneralListName), true
+		if !slices.Contains(shared.Pinned, tasksyntax.GeneralListName) {
+			shared.Pinned, shared.PinsSet = append(shared.Pinned, tasksyntax.GeneralListName), true
 		}
 		path, err := wk.TaskFiles.WriteListsOf(taskmodel.SharedOwner, shared)
 		if err != nil {

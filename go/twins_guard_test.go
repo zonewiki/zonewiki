@@ -9,7 +9,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"zonewiki/internal/wiki"
+	"zonewiki/internal/tasksyntax"
 )
 
 // The tests' helpers live once, in wikitest (go/internal/wiki/wikitest),
@@ -57,7 +57,7 @@ func TestTheWikisHelpersAreWikitests(t *testing.T) {
 	for name, twin := range wikiHelperTwins {
 		back[twin] = name
 	}
-	for _, name := range wiki.SortedKeys(copies) {
+	for _, name := range tasksyntax.SortedKeys(copies) {
 		twin, ok := wikiHelperTwins[name]
 		if !ok {
 			t.Errorf("internal/wiki/helpers_test.go declares %s, which is no copy of a helper of wikitest: "+
@@ -75,7 +75,7 @@ func TestTheWikisHelpersAreWikitests(t *testing.T) {
 				"  here:     %s\n  wikitest: %s", name, twin, strings.Join(mine, " "), strings.Join(theirs, " "))
 		}
 	}
-	for _, name := range wiki.SortedKeys(wikiHelperTwins) {
+	for _, name := range tasksyntax.SortedKeys(wikiHelperTwins) {
 		if copies[name] == "" {
 			t.Errorf("wikiHelperTwins lists %s, which internal/wiki/helpers_test.go doesn't declare: take the entry out.", name)
 		}

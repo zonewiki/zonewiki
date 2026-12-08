@@ -19,6 +19,7 @@ import (
 	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/oplog"
+	"zonewiki/internal/tasksyntax"
 )
 
 // The morning: the mail goes out from digestFrom o'clock, the wiki's time
@@ -96,7 +97,7 @@ func (wk *Wiki) sendDigests(t time.Time) {
 		}
 		wk.DigestsRunning.Store(false)
 	}()
-	day := IsoDay(t)
+	day := tasksyntax.IsoDay(t)
 	names := make([]string, 0, len(s.Users))
 	for name := range s.Users {
 		names = append(names, name)
@@ -157,7 +158,7 @@ func (wk *Wiki) nextWake(s *Settings, t time.Time) (at time.Time, ok bool) {
 		return time.Time{}, false
 	}
 	t = t.In(wk.Zone())
-	day := IsoDay(t)
+	day := tasksyntax.IsoDay(t)
 	wants, waits := false, false
 	wk.digestState.Lock()
 	wk.loadDigests()
@@ -246,7 +247,7 @@ func (d digest) worthSending() bool {
 func (wk *Wiki) digestFor(name string, since, t time.Time) digest {
 	user := AsUser(name)
 	d := digest{user: name, since: since}
-	day, sinceMinute := IsoDay(t), since.Format("2006-01-02T15:04")
+	day, sinceMinute := tasksyntax.IsoDay(t), since.Format("2006-01-02T15:04")
 	// A viewer's is of the pages they watch alone: nothing is given to
 	// them, and every list counts as theirs (MineFilter), so what is due
 	// would be the whole wiki's.

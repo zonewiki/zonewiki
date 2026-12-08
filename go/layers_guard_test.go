@@ -241,6 +241,65 @@ func TestRefusalImportsOnlyLeaves(t *testing.T) {
 	}
 }
 
+// tasksyntaxImports: the packages of Zonewiki the task syntax
+// (go/internal/tasksyntax: the embeds' parameters and settings, list names,
+// list addresses and references, the space list book) imports, each with
+// why: leaves. It reads no file and asks no wiki, which hands it what it
+// needs; nothing above it.
+var tasksyntaxImports = map[string]string{
+	"zonewiki/internal/asker":     "who asks, as a task in the asker's own lists is told apart (InMine)",
+	"zonewiki/internal/mdtext":    "markdown source text: a task's title as plain text, the space class of a list's name",
+	"zonewiki/internal/oplog":     "Zonewiki's log, where a setting it drops is written (ValidSettings)",
+	"zonewiki/internal/people":    "the settings' yes words and the name of no group, which a setting and a list's place spell",
+	"zonewiki/internal/place":     "what a place is and the reserved names, which a list's address and its place spell",
+	"zonewiki/internal/refusal":   "an operation's refusal, its kind and its text of the catalog, which a bad list name or setting is refused with",
+	"zonewiki/internal/said":      "the types of the catalog's texts, which its refusals and a list's place say (messages.go)",
+	"zonewiki/internal/taskfiles": "the task store's registries and folder name, which a list's entry and a task's file are",
+	"zonewiki/internal/taskmodel": "a task, its owner and its tags as the task store keeps them",
+}
+
+// tasksyntaxPackage: package tasksyntax's files but its tests, held to the
+// disk, so that a file added there is a choice: syntax and names, no
+// operation.
+var tasksyntaxPackage = []string{"internal/tasksyntax/messages.go", "internal/tasksyntax/taskaddress.go", "internal/tasksyntax/tasklists.go",
+	"internal/tasksyntax/tasks.go", "internal/tasksyntax/tasksyntax.go", "internal/tasksyntax/words.go"}
+
+// TestTasksyntaxImportsOnlyLeaves: the files of package tasksyntax, its
+// tests too, import of Zonewiki only what tasksyntaxImports names (and
+// tasksyntax itself), and nothing of net/http: what is read, written or
+// asked of a request is the wiki's and the doors'; its files but the tests
+// are those tasksyntaxPackage lists.
+func TestTasksyntaxImportsOnlyLeaves(t *testing.T) {
+	names, _ := filepath.Glob("internal/tasksyntax/*.go")
+	if len(names) == 0 {
+		t.Fatal("no files in internal/tasksyntax: the guard would pass whatever tasksyntax imports")
+	}
+	if onDisk := packageFilesOnDisk("internal/tasksyntax"); !slices.Equal(onDisk, tasksyntaxPackage) {
+		t.Errorf("package tasksyntax's files are %q, and tasksyntaxPackage lists %q: list a new file there only if it is "+
+			"syntax, names or their catalog, no operation", onDisk, tasksyntaxPackage)
+	}
+	fset := token.NewFileSet()
+	for _, name := range names {
+		f, err := parser.ParseFile(fset, name, nil, parser.ImportsOnly)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, im := range f.Imports {
+			path, _ := strconv.Unquote(im.Path.Value)
+			if (path == "zonewiki" || path == "zonefiles" || strings.HasPrefix(path, "zonewiki/")) && tasksyntaxImports[path] == "" && path != "zonewiki/internal/tasksyntax" ||
+				path == "net/http" || strings.HasPrefix(path, "net/http/") {
+				t.Errorf("%s imports %s: package tasksyntax imports of Zonewiki only the leaves tasksyntaxImports names (layers_guard_test.go), "+
+					"and nothing of net/http. What reads or writes the wiki's files or asks the wiki is package wiki's.", name, path)
+			}
+		}
+	}
+	for path := range tasksyntaxImports {
+		if !strings.HasPrefix(path, "zonewiki/internal/") {
+			t.Errorf("tasksyntaxImports names %s, which is no package of go/internal/", path)
+		}
+	}
+}
+
 // semanticImports: the packages of Zonewiki the semantic index
 // (go/internal/semantic) imports, each with why: leaf packages, which
 // import nothing of Zonewiki themselves, and the renderer, which imports
@@ -349,6 +408,7 @@ var wikiImports = map[string]string{
 	"zonewiki/internal/settingsfile": "the settings file's format, read strictly and edited a line at a time",
 	"zonewiki/internal/taskfiles":    "the task store: the task files, lists.json, their locks",
 	"zonewiki/internal/taskmodel":    "a task, its owner and its series, as the store keeps them",
+	"zonewiki/internal/tasksyntax":   "the task syntax: the embeds' parameters and settings, list names, addresses and references, the space list book",
 	"zonewiki/internal/textsearch":   "BM25 over a place's docs, its index files, the words of a query",
 	"zonewiki/internal/wikiarchive":  "a whole wiki as one file, for export and import",
 }
@@ -422,6 +482,7 @@ var mcpImports = map[string]string{
 	"zonewiki/internal/render":      "a page's headings and their anchors as the parser finds them, for a tool that reads a section",
 	"zonewiki/internal/semantic":    "a semantic hit's score, as search_wiki shows it",
 	"zonewiki/internal/taskmodel":   "an assignee as the task store keeps it",
+	"zonewiki/internal/tasksyntax":  "the task syntax: list names, scopes and addresses, the links of the Tasks page, which a tool's arguments and answers spell",
 	"zonewiki/internal/textsearch":  "a search query, its limit, and the titles close to one",
 	"zonewiki/internal/wiki":        "the wiki, whose operations the tools call",
 }
@@ -492,6 +553,7 @@ var webImports = map[string]string{
 	"zonewiki/internal/settingsfile": "the settings file as the admin page and the setup edit it, a line at a time",
 	"zonewiki/internal/taskfiles":    "the task store's errors, which an answer tells apart (ErrCorrupt)",
 	"zonewiki/internal/taskmodel":    "a task's owner, tags and assignee as the task store keeps them",
+	"zonewiki/internal/tasksyntax":   "the task syntax: an embed's parameters and settings, list names, scopes and addresses, the links of the Tasks page",
 	"zonewiki/internal/textsearch":   "a search query's words, and a hit's excerpt with the words it matched",
 	"zonewiki/internal/wiki":         "the wiki, whose operations the handlers call",
 }

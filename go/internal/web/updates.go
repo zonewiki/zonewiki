@@ -14,6 +14,7 @@ import (
 	"html/template"
 	"net/http"
 	"zonewiki/internal/oplog"
+	"zonewiki/internal/tasksyntax"
 	"zonewiki/internal/wiki"
 )
 
@@ -136,7 +137,7 @@ func (sv *Server) updatesPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	v.TaskNews = sv.taskCountsOnce(rq).New
-	v.TasksHTML = htmlOf(sv.buildTasksEmbed(rq, updatesParams, 0, false, "", "", sv.tasksInitial(rq, wiki.UpdatesScope)))
+	v.TasksHTML = htmlOf(sv.buildTasksEmbed(rq, updatesParams, 0, false, "", "", sv.tasksInitial(rq, tasksyntax.UpdatesScope)))
 	v.BreadcrumbHTML = sv.breadcrumb(rq, []wiki.Crumb{{Label: "Updates", Href: ""}}, wiki.UpdatesHref, true, "Updates", "")
 	sv.page(w, rq, http.StatusOK, "updates.html", "Updates", shell{}, v)
 }

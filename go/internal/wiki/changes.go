@@ -18,6 +18,7 @@ import (
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/people"
+	"zonewiki/internal/tasksyntax"
 )
 
 // AssistantMark ends the first line of a commit an assistant made (mcpMark),
@@ -78,7 +79,7 @@ const sourceMax = 200
 // OnOneLine: s on one line, without control characters, at most max characters.
 func OnOneLine(s string, max int) string {
 	s = strings.Join(strings.FieldsFunc(s, func(r rune) bool { return unicode.IsControl(r) || unicode.IsSpace(r) }), " ")
-	return CutRunes(s, max, "")
+	return tasksyntax.CutRunes(s, max, "")
 }
 
 // markFormat: a commit's Assistant and Source trailers in a git log format,
@@ -473,7 +474,7 @@ func (s commitSplit) told() bool { return s.unknown || len(s.hidden) > 0 }
 // added or deleted a file its reader sees.
 func (s commitSplit) asksRenames() bool {
 	return s.told() && slices.ContainsFunc(s.seen, func(c FileChange) bool {
-		return (c.Kind == 'A' || c.Kind == 'D') && !IsTaskFile(c.Path)
+		return (c.Kind == 'A' || c.Kind == 'D') && !tasksyntax.IsTaskFile(c.Path)
 	})
 }
 
@@ -527,7 +528,7 @@ func (wk *Wiki) partSaid(sha string, seen []FileChange, rn *renames) string {
 }
 
 // saidIsPage: partSaid tells of the file at p as a page.
-func saidIsPage(p string) bool { return strings.HasSuffix(p, ".md") && !IsTaskFile(p) }
+func saidIsPage(p string) bool { return strings.HasSuffix(p, ".md") && !tasksyntax.IsTaskFile(p) }
 
 // saidName: how partSaid names the file at p: a page without its ".md", on
 // one line.
@@ -543,7 +544,7 @@ func saidName(p string) string {
 func sortSeen(seen []FileChange) (gone, added, changed []string, tasks bool) {
 	for _, c := range seen {
 		switch {
-		case IsTaskFile(c.Path):
+		case tasksyntax.IsTaskFile(c.Path):
 			tasks = true
 		case c.Kind == 'D':
 			gone = append(gone, c.Path)
@@ -1038,7 +1039,7 @@ func (wk *Wiki) UndoneSaid(user Asker, sha string) string {
 		if err != nil {
 			return ""
 		}
-		for _, id := range SortedKeys(changed) {
+		for _, id := range tasksyntax.SortedKeys(changed) {
 			// As the undo's own plan had it: to what it put back, left
 			// what it found.
 			c := &taskUndo{id: id, to: changed[id].left, left: changed[id].to}
@@ -1094,7 +1095,7 @@ func (wk *Wiki) TasksOfChanges(user Asker, entries []LogEntry, sharing bool) Cha
 	ct.lists = wk.TaskLists(user)
 	if sharing {
 		for id, t := range ct.seen {
-			l, ok := ct.lists[TaskListRef(t, ct.lists)]
+			l, ok := ct.lists[tasksyntax.TaskListRef(t, ct.lists)]
 			if ok && l.NoShare || !ok && wk.Settings().Users != nil {
 				delete(ct.seen, id)
 			}
@@ -1120,7 +1121,7 @@ func (wk *Wiki) ChangeItems(e LogEntry, ct ChangedTasks) []ChangeItem {
 	}
 	tasks := false
 	for _, f := range e.Files {
-		if IsTaskFile(f) {
+		if tasksyntax.IsTaskFile(f) {
 			tasks = true
 			continue
 		}
@@ -1136,7 +1137,7 @@ func (wk *Wiki) ChangeItems(e LogEntry, ct ChangedTasks) []ChangeItem {
 	named, unnamed := 0, len(e.Tasks) == 0 || e.MoreTasks > 0
 	for _, id := range e.Tasks {
 		if t := ct.seen[id]; t != nil {
-			add(ChangeItem{Label: taskLabel(t), Href: wk.TaskLink(t, TaskListRef(t, ct.lists)), Task: t.ID})
+			add(ChangeItem{Label: taskLabel(t), Href: wk.TaskLink(t, tasksyntax.TaskListRef(t, ct.lists)), Task: t.ID})
 			named++
 		} else if ct.gone[id] {
 			unnamed = true
@@ -1154,12 +1155,8 @@ func (wk *Wiki) ChangeItems(e LogEntry, ct ChangedTasks) []ChangeItem {
 
 // taskLabel: a task as Changes names it: its title, plain and short.
 func taskLabel(t *Task) string {
-	if title := shortTitle(t); title != "" {
+	if title := tasksyntax.ShortTitle(t); title != "" {
 		return title
 	}
 	return "a task"
 }
-
-// shortTitle: a task's title, plain and short ("" for none): how Changes
-// and an undo name it.
-func shortTitle(t *Task) string { return CutRunes(mdtext.PlainTaskTitle(t.Title), 80, "…") }

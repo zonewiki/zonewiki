@@ -12,6 +12,7 @@ import (
 	"time"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
+	"zonewiki/internal/tasksyntax"
 
 	"zonewiki/internal/settingsfile"
 )
@@ -23,7 +24,7 @@ func writeGrants(t *testing.T, wk *Wiki, limits map[string]string) {
 	t.Helper()
 	later := wk.Now().Add(time.Hour).UTC().Format(time.RFC3339)
 	var all []string
-	for _, client := range SortedKeys(limits) {
+	for _, client := range tasksyntax.SortedKeys(limits) {
 		limit := limits[client]
 		if limit != "" {
 			limit = ", " + limit

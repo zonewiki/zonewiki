@@ -18,6 +18,7 @@ import (
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/place"
 	"zonewiki/internal/render"
+	"zonewiki/internal/tasksyntax"
 	"zonewiki/internal/textsearch"
 	"zonewiki/internal/wiki"
 )
@@ -224,7 +225,7 @@ func (tl *Tools) newSlug(raw string, user asker.Asker) (string, error) {
 // written → the name or slug it was meant for, to suggest a near match.
 func (tl *Tools) missingLinks(content string, slugs map[string]bool, slug string, user asker.Asker) map[string]string {
 	masked, _ := mdtext.MaskCode(content)
-	masked = wiki.TaskRefRE.ReplaceAllString(wiki.TasksRE.ReplaceAllString(masked, ""), "")
+	masked = tasksyntax.TaskRefRE.ReplaceAllString(tasksyntax.TasksRE.ReplaceAllString(masked, ""), "")
 	missing := map[string]string{}
 	for _, m := range mdtext.WikilinkRE.FindAllStringSubmatch(masked, -1) {
 		name, _, _ := mdtext.SplitWikilink(m[1])
@@ -491,7 +492,7 @@ func msgSuffix(args jsonobj.Obj) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if s = wiki.CutRunes(strings.Join(strings.Fields(s), " "), 200, ""); s != "" {
+	if s = tasksyntax.CutRunes(strings.Join(strings.Fields(s), " "), 200, ""); s != "" {
 		return ": " + s + mcpMark(args), nil
 	}
 	return mcpMark(args), nil

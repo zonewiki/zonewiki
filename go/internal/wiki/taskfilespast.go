@@ -24,6 +24,7 @@ import (
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/taskmodel"
+	"zonewiki/internal/tasksyntax"
 )
 
 // mixedPastFile: the file in .zone/ that keeps mixedPast.
@@ -188,7 +189,7 @@ func (wk *Wiki) mixedPast() (past taskFilesPast, known bool) {
 			err = errors.New("its commit " + past.upTo + " isn't there")
 		}
 	} else if past, err = wk.mixedPastOfGit(); err == nil {
-		kept = taskFilesPastKept{&past.upTo, SortedKeys(past.ids), SortedKeys(past.commits)}
+		kept = taskFilesPastKept{&past.upTo, tasksyntax.SortedKeys(past.ids), tasksyntax.SortedKeys(past.commits)}
 		b, _ := json.Marshal(kept)
 		if err := atomicfile.WriteDurable(path, string(b)+"\n", 0o600); err != nil {
 			oplog.Logf("%s can't be written (%v): the past of %d tasks' files in %s/ stays closed while Zonewiki runs, and is read again next time",

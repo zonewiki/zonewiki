@@ -34,6 +34,7 @@ import (
 	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
+	"zonewiki/internal/tasksyntax"
 )
 
 // spacesSteps: the move's steps after its journal, in their order, each of
@@ -414,7 +415,7 @@ func (wk *Wiki) taskFilesToSpaces(m *spacesMove) error {
 	defer wk.TaskFiles.Unlock()
 	wk.TaskFiles.Hold()
 	defer wk.TaskFiles.Release()
-	for _, id := range SortedKeys(m.TaskFiles) {
+	for _, id := range tasksyntax.SortedKeys(m.TaskFiles) {
 		from, to := wk.taskFilesMove(id, m.TaskFiles[id])
 		if _, err := os.Lstat(from); errors.Is(err, fs.ErrNotExist) {
 			continue
@@ -444,7 +445,7 @@ func (wk *Wiki) taskFilesMove(id, folder string) (from, to string) {
 // kept as it is from then on (Kept), its links as they are.
 func (wk *Wiki) writeSpacesPages(m *spacesMove) error {
 	var changed []string
-	for _, rel := range SortedKeys(m.Pages) {
+	for _, rel := range tasksyntax.SortedKeys(m.Pages) {
 		path := wk.SafePath(strings.TrimSuffix(rel, ".md"))
 		if path == "" || !Exists(path) || slices.Contains(m.Kept, rel) {
 			continue // no page there now, or kept: nothing to re-point
@@ -482,7 +483,7 @@ func (wk *Wiki) writeSpacesPages(m *spacesMove) error {
 func (wk *Wiki) tasksToSpaces(m *spacesMove) {
 	moves := m.moves(wk)
 	byFolder := map[string][]string{}
-	for _, o := range SortedKeys(moves) {
+	for _, o := range tasksyntax.SortedKeys(moves) {
 		parts := strings.SplitN(o, "/", 3)
 		byFolder[parts[0]+"/"+parts[1]] = append(byFolder[parts[0]+"/"+parts[1]], o)
 	}
@@ -532,12 +533,12 @@ func (wk *Wiki) spacesCommits(m *spacesMove) [2]spacesCommit {
 	for _, f := range m.Folders {
 		moved = append(moved, filepath.Join(wk.Cfg.Data, f.From), filepath.Join(wk.Cfg.Data, f.To))
 	}
-	for _, id := range SortedKeys(m.TaskFiles) {
+	for _, id := range tasksyntax.SortedKeys(m.TaskFiles) {
 		from, to := wk.taskFilesMove(id, m.TaskFiles[id])
 		moved = append(moved, from, to)
 	}
 	moved = append(moved, wk.formatPath())
-	for _, rel := range SortedKeys(m.Pages) {
+	for _, rel := range tasksyntax.SortedKeys(m.Pages) {
 		if path := wk.SafePath(strings.TrimSuffix(rel, ".md")); path != "" && Exists(path) {
 			links = append(links, path)
 		}
@@ -547,7 +548,7 @@ func (wk *Wiki) spacesCommits(m *spacesMove) [2]spacesCommit {
 			links = append(links, f.Path)
 		}
 	}
-	for _, u := range SortedKeys(m.Pins) {
+	for _, u := range tasksyntax.SortedKeys(m.Pins) {
 		links = append(links, wk.TaskFiles.ListsPath(taskmodel.UserOwner(u)))
 	}
 	return [2]spacesCommit{{message: spacesMoveMessage, paths: moved, noted: &m.Commit}, {message: spacesLinksMessage, paths: links, noted: &m.Linked}}
@@ -577,7 +578,7 @@ func (wk *Wiki) commitSpacesMove(m *spacesMove, i int) error {
 		for _, f := range m.Folders {
 			froms = append(froms, f.From)
 		}
-		for _, id := range SortedKeys(m.TaskFiles) {
+		for _, id := range tasksyntax.SortedKeys(m.TaskFiles) {
 			froms = append(froms, place.TaskFilesFolder(taskmodel.SharedOwner, id))
 		}
 		wk.runGitPaths(froms, "reset", "-q")
@@ -887,7 +888,7 @@ func (wk *Wiki) indexesToSpaces(m *spacesMove) {
 // (pastNoshare). False when nothing is added.
 func noshareAdded(s *Settings) (string, bool) {
 	var items []string
-	for _, tag := range SortedKeys(s.NoshareTags) {
+	for _, tag := range tasksyntax.SortedKeys(s.NoshareTags) {
 		items = append(items, "#"+tag)
 	}
 	items = append(items, s.NoshareFolder...)

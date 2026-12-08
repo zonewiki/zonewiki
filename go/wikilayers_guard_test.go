@@ -10,7 +10,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"zonewiki/internal/wiki"
+	"zonewiki/internal/tasksyntax"
 )
 
 // The layers inside go/internal/wiki, which layers_guard_test.go's header
@@ -62,6 +62,7 @@ var wikiLayerOf = map[string]string{
 	"ownfolder_other.go": "base",
 	"ownfolder_unix.go":  "base",
 	"refusalalias.go":    "base",
+	"tasksyntaxalias.go": "base",
 	"secret.go":          "base",
 	"spool.go":           "base",
 	"storage.go":         "base",
@@ -201,7 +202,6 @@ var wikiUpward = []string{
 	"access -> spaces: Wiki.moveQuestion",
 	"access -> spaces: entryUsers",
 	"access -> spaces: missing",
-	"access -> spaces: nameList",
 	"access -> spaces: namesAnd",
 	"access -> spaces: namesOr",
 	"access -> start: Wiki.mainSpaceFileThere",
@@ -211,20 +211,13 @@ var wikiUpward = []string{
 	"access -> start: spacesFormat",
 	"access -> tasks: AskError.Confirm",
 	"access -> tasks: AskError.Text",
-	"access -> tasks: ListInfo",
-	"access -> tasks: ListInfo.Group",
-	"access -> tasks: ListInfo.Private",
 	"access -> tasks: Owner",
-	"access -> tasks: SortedKeys",
 	"access -> tasks: Task",
 	"access -> tasks: Wiki.MayPutAt",
 	"access -> tasks: Wiki.ResolveTaskRefs",
 	"access -> tasks: Wiki.resolveTaskRefsWhere",
 	"access -> tasks: Wiki.seesTaskFilesPast",
 	"access -> tasks: Wiki.spaceListNames",
-	"access -> tasks: addressMain",
-	"access -> tasks: addressPrivate",
-	"access -> tasks: placeWords",
 	"base -> access: Asker",
 	"base -> access: AuthCode",
 	"base -> access: Grant",
@@ -291,12 +284,10 @@ var wikiUpward = []string{
 	"base -> spaces: signupsPerHour",
 	"base -> start: Wiki.usersCame",
 	"base -> start: spacesFormat",
-	"base -> tasks: IsTaskFile",
 	"base -> tasks: Look",
 	"base -> tasks: Wiki.newTaskStore",
 	"base -> tasks: Wiki.noteTaskCommit",
 	"base -> tasks: listFollowIndex",
-	"base -> tasks: spaceListBook",
 	"base -> tasks: taskFilesPast",
 	"base -> tasks: userCounts",
 	"news -> spaces: SpaceAsk",
@@ -344,12 +335,9 @@ var wikiUpward = []string{
 	"tasks -> pages: fileWrite",
 	"tasks -> pages: fileWrites",
 	"tasks -> pages: mendInto",
-	"tasks -> pages: parseWikilink",
 	"tasks -> pages: placeFiles",
-	"tasks -> pages: shortTitle",
 	"tasks -> pages: taskTrailers",
 	"tasks -> pages: undoWindow",
-	"tasks -> pages: wikilink",
 	"tasks -> pages: withTrailers",
 	"tasks -> search: SearchDoc",
 	"tasks -> search: SearchDoc.WholeTask",
@@ -360,7 +348,6 @@ var wikiUpward = []string{
 	"tasks -> spaces: Wiki.listMoveQuestion",
 	"tasks -> spaces: Wiki.listTasksQuestion",
 	"tasks -> spaces: Wiki.taskMoveAsked",
-	"tasks -> spaces: nameList",
 }
 
 // TestTheWikisLayersPointDown: every file of go/internal/wiki is in
@@ -418,7 +405,7 @@ func TestTheWikisLayersPointDown(t *testing.T) {
 		}
 		today[key] = true
 	}
-	for _, key := range wiki.SortedKeys(found) {
+	for _, key := range tasksyntax.SortedKeys(found) {
 		if !today[key] {
 			slices.Sort(found[key])
 			t.Errorf("%s: used by %s, a use that points up, and not among today's.\n"+
@@ -460,7 +447,7 @@ func wikiLayersCoverTheFiles(t *testing.T, s *source, rank map[string]int) {
 			}
 		}
 	}
-	for _, file := range wiki.SortedKeys(wikiLayerOf) {
+	for _, file := range tasksyntax.SortedKeys(wikiLayerOf) {
 		if _, ok := rank[wikiLayerOf[file]]; !ok {
 			t.Errorf("internal/wiki/%s: its layer %q isn't one of wikiLayers.", file, wikiLayerOf[file])
 		}

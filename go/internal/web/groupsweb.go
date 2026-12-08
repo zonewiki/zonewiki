@@ -18,6 +18,7 @@ import (
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/settingsfile"
+	"zonewiki/internal/tasksyntax"
 	"zonewiki/internal/wiki"
 )
 
@@ -150,7 +151,7 @@ func (sv *Server) showGroups(w http.ResponseWriter, r *http.Request, status int,
 	v := &groupsView{BreadcrumbHTML: sv.breadcrumb(rq, []wiki.Crumb{{Label: "Groups", Href: ""}}, "/groups", true, "Groups", ""),
 		MayMake: sv.wk.MayMakeGroup(s, user), Admin: admin, Done: done, Error: refused, NewName: newName, NewPeople: newPeople}
 	mine := slices.Clone(s.GroupsOf(user.Name))
-	for _, g := range wiki.SortedKeys(s.Owners) {
+	for _, g := range tasksyntax.SortedKeys(s.Owners) {
 		if s.OwnerOf(user.Name, g) && !slices.Contains(mine, g) {
 			mine = append(mine, g)
 		}
@@ -169,7 +170,7 @@ func (sv *Server) showGroups(w http.ResponseWriter, r *http.Request, status int,
 		v.Stray = sv.wk.StraySpaces()
 	}
 	if v.MayMake {
-		for _, name := range wiki.SortedKeys(s.Users) {
+		for _, name := range tasksyntax.SortedKeys(s.Users) {
 			if u := s.Users[name]; !u.Disabled {
 				v.People = append(v.People, name)
 			}

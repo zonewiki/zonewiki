@@ -24,6 +24,7 @@ import (
 	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/people"
+	"zonewiki/internal/tasksyntax"
 )
 
 const (
@@ -172,7 +173,7 @@ func (wk *Wiki) usageCommit(message string, changed []string) {
 		switch {
 		case strings.Contains(message, "\n"+viaTrailerKey+": "):
 			d.AssistantEdits++
-		case !slices.ContainsFunc(changed, func(rel string) bool { return !IsTaskFile(rel) }):
+		case !slices.ContainsFunc(changed, func(rel string) bool { return !tasksyntax.IsTaskFile(rel) }):
 			d.TaskEdits++
 		default:
 			d.PageEdits++

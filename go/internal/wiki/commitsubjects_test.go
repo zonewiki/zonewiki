@@ -3,6 +3,7 @@ package wiki
 import (
 	"strings"
 	"testing"
+	"zonewiki/internal/tasksyntax"
 
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/taskmodel"
@@ -188,7 +189,7 @@ func TestSaysListCameToReadsTheSubjectsAsBefore(t *testing.T) {
 		}
 	}
 	// Make private's list moves (carryList) say the private space by its name.
-	if got := commitwords.ListMovedTo.Say("board", placeWords(shed).String()); got != "Move list #board to the private space shed" {
+	if got := commitwords.ListMovedTo.Say("board", tasksyntax.PlaceWords(shed).String()); got != "Move list #board to the private space shed" {
 		t.Errorf("a move into a private space says %q", got)
 	}
 	for msg, want := range map[string]bool{

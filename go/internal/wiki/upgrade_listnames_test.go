@@ -13,6 +13,7 @@ import (
 	"zonewiki/internal/people"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
+	"zonewiki/internal/tasksyntax"
 )
 
 // writeWikiFiles writes each path's text (path, text, path, text …) into
@@ -118,7 +119,7 @@ func checkNamed(t *testing.T, wk *Wiki) {
 			lists := wk.TaskLists(AsUser(user))
 			l, ok := wk.ListOnPage(c.ref, c.page, lists)
 			if c.link {
-				l, ok = ResolveList(c.ref, lists)
+				l, ok = tasksyntax.ResolveList(c.ref, lists)
 			}
 			if got := map[bool]string{true: l.Ref}[ok]; got != want {
 				t.Errorf("%s on %s shows %s %q, not %q", c.ref, c.page, user, got, want)
@@ -308,7 +309,7 @@ func TestMoveToSpacesNamesListsInTasks(t *testing.T) {
 			continue
 		}
 		ref := strings.TrimSuffix(strings.SplitN(task.Description, "list=", 2)[1], ")")
-		l, ok := ResolveList(ref, wk.TaskLists(AsUser("alice")))
+		l, ok := tasksyntax.ResolveList(ref, wk.TaskLists(AsUser("alice")))
 		if !ok || l.Ref != "private/gifts" {
 			t.Errorf("the link in alice's task (%q) opens %q for her, not her own gifts", task.Description, l.Ref)
 		}

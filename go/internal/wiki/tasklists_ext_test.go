@@ -15,6 +15,7 @@ import (
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
+	"zonewiki/internal/tasksyntax"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
 )
@@ -55,7 +56,7 @@ func TestCreateList(t *testing.T) {
 		t.Errorf("made %q", ref)
 	}
 	wikitest.MustList(t, wk, "bob", "gifts", false)
-	if got := wiki.SortedKeys(wk.TaskLists(wiki.AsUser("alice"))); !slices.Equal(got, []string{"gifts", "private/gifts", "private/shop-list", "shop-list"}) {
+	if got := tasksyntax.SortedKeys(wk.TaskLists(wiki.AsUser("alice"))); !slices.Equal(got, []string{"gifts", "private/gifts", "private/shop-list", "shop-list"}) {
 		t.Errorf("alice's lists %v", got)
 	}
 	if _, err := wk.CreateListOp(wiki.AsUser("vera"), "x", false, false, "", ""); !wikitest.RefusedWith(err, refusal.RefusedReadOnly) {
@@ -111,7 +112,7 @@ func TestTaskInAList(t *testing.T) {
 	// A shared task doesn't leave its list for none: that is an Inbox, and
 	// what others have seen stays shared.
 	for _, none := range []any{"", "inbox", "none", nil} {
-		if err := set(milk.ID, "list", none); err != wiki.ErrSharedListed || wikitest.OpenByID(wk, "bob")[milk.ID].List != "shop" {
+		if err := set(milk.ID, "list", none); err != tasksyntax.ErrSharedListed || wikitest.OpenByID(wk, "bob")[milk.ID].List != "shop" {
 			t.Errorf("a shared task out of its list (%v): %v", none, err)
 		}
 	}
@@ -158,7 +159,7 @@ func TestDeleteListWithoutUsers(t *testing.T) {
 		t.Fatalf("delete: %d, %v", n, err)
 	}
 	if got := wikitest.OpenByID(wk, "")[milk.ID]; got == nil || got.List != "" || got.Owner != "" || len(wk.TaskLists(wiki.Asker{})) != 0 {
-		t.Errorf("milk %+v, lists %v", got, wiki.SortedKeys(wk.TaskLists(wiki.Asker{})))
+		t.Errorf("milk %+v, lists %v", got, tasksyntax.SortedKeys(wk.TaskLists(wiki.Asker{})))
 	}
 }
 
@@ -219,7 +220,7 @@ func TestInMineCases(t *testing.T) {
 		if c.Task.Private {
 			task.Owner = "anna"
 		}
-		if got := wiki.InMine(task, c.Out, wiki.AsUser("anna"), c.Assigns); got != c.Want {
+		if got := tasksyntax.InMine(task, c.Out, wiki.AsUser("anna"), c.Assigns); got != c.Want {
 			t.Errorf("%s: %v, want %v", c.Name, got, c.Want)
 		}
 	}
@@ -265,7 +266,7 @@ func TestOpenOrderCases(t *testing.T) {
 			}
 			tasks = append(tasks, task)
 		}
-		slices.SortStableFunc(tasks, wiki.OpenOrder(c.Spaces))
+		slices.SortStableFunc(tasks, tasksyntax.OpenOrder(c.Spaces))
 		var got []string
 		for _, task := range tasks {
 			got = append(got, task.ID)
@@ -339,7 +340,7 @@ func TestFilterCases(t *testing.T) {
 			}
 			return taskmodel.SpaceOwner(space)
 		}
-		list := wiki.ParseListAddress(c.Task.List)
+		list := tasksyntax.ParseListAddress(c.Task.List)
 		task := &wiki.Task{Title: c.Task.Title, Description: c.Task.Description, List: list.Name, Owner: owner(list.Space), Assignee: c.Task.Assignee,
 			Importance: c.Task.Importance, CreatedBy: c.Task.CreatedBy, Tags: c.Task.Tags, Followers: c.Task.Followers}
 		if c.Task.Private {
@@ -428,12 +429,12 @@ func TestPlaceSnapshot(t *testing.T) {
 	check("alice", []place{
 		{"shop", false, "shop", "", false},
 		{"gifts", true, "gifts", "alice", false},
-		{"gifts", false, wiki.GeneralListName, "", true},     // a shared task with her private list's name: #general
-		{"shop", true, "", "alice", false},                   // a private one whose list is shared: her Inbox
-		{"long-gone", true, "", "alice", false},              // its list is gone
-		{"", true, "", "alice", false},                       // it was in her Inbox
-		{"long-gone", false, wiki.GeneralListName, "", true}, // a shared one's too
-		{"", false, wiki.GeneralListName, "", true},          // a shared task is always in a list
+		{"gifts", false, tasksyntax.GeneralListName, "", true},     // a shared task with her private list's name: #general
+		{"shop", true, "", "alice", false},                         // a private one whose list is shared: her Inbox
+		{"long-gone", true, "", "alice", false},                    // its list is gone
+		{"", true, "", "alice", false},                             // it was in her Inbox
+		{"long-gone", false, tasksyntax.GeneralListName, "", true}, // a shared one's too
+		{"", false, tasksyntax.GeneralListName, "", true},          // a shared task is always in a list
 	})
 	// No list is made for a user's private tasks any more.
 	if _, ok := wk.TaskLists(wiki.AsUser("alice"))["private"]; ok {
@@ -489,7 +490,7 @@ func TestInbox(t *testing.T) {
 	}
 	// No list is made for them, and nothing is pinned.
 	if len(wk.TaskLists(wiki.AsUser("alice"))) != 0 || len(wk.PinnedLists(wiki.AsUser("alice"), wk.TaskLists(wiki.AsUser("alice")))) != 0 || wikitest.FileText(t, wk.TaskFiles.ListsPath("alice")) != "" {
-		t.Errorf("her lists %v", wiki.SortedKeys(wk.TaskLists(wiki.AsUser("alice"))))
+		t.Errorf("her lists %v", tasksyntax.SortedKeys(wk.TaskLists(wiki.AsUser("alice"))))
 	}
 	// An Inbox task is nobody else's, when made or later; its user's own
 	// name is what it is already, and none is kept.
@@ -549,7 +550,7 @@ func TestInbox(t *testing.T) {
 	if err := wk.FileInGeneral(); err != nil {
 		t.Fatal(err)
 	}
-	if got := wikitest.OpenByID(wk, "bob")[loose.ID]; got == nil || got.Owner != "" || got.List != wiki.GeneralListName {
+	if got := wikitest.OpenByID(wk, "bob")[loose.ID]; got == nil || got.Owner != "" || got.List != tasksyntax.GeneralListName {
 		t.Errorf("the task from before, after a start: %+v", got)
 	}
 }

@@ -22,7 +22,7 @@
 // (msgNoPage.With(slug)); refusal.RefuseSaid refuses with it, and a door
 // that wants the text calls String(). So does a helper that says a part of a text
 // (PlaceWho: "only alice"), handed over as the value of the text's %s;
-// names say themselves in any language and stay strings (a nameList where
+// names say themselves in any language and stay strings (a tasksyntax.NameList where
 // the same value is a said at other times: namesOr).
 // TestMessagesAreTheCatalogs holds the calls and the texts to this.
 

@@ -22,6 +22,7 @@ import (
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
+	"zonewiki/internal/tasksyntax"
 )
 
 // Req is what a response depends on besides the wiki: who asks, the
@@ -677,7 +678,7 @@ func (wk *Wiki) SeesPast(rq *Req, slug string) (shown, past bool) {
 func (wk *Wiki) PageTaskRefs(user Asker, content string) map[string]bool {
 	masked, _ := mdtext.MaskCode(content)
 	var refs []string
-	for _, m := range TaskRefRE.FindAllStringSubmatch(masked, -1) {
+	for _, m := range tasksyntax.TaskRefRE.FindAllStringSubmatch(masked, -1) {
 		refs = append(refs, strings.ToLower(m[1]))
 	}
 	out := map[string]bool{}
@@ -749,30 +750,6 @@ func relHref(target, dir string, md bool) string {
 	return relPath(target, dir)
 }
 
-// wikilink is a [[…]] taken apart: its page, #section and |label, each
-// kept as written. String puts it together again (fmt.Stringer).
-type wikilink struct {
-	page, section, label string
-	hasSection, hasLabel bool
-}
-
-func parseWikilink(m string) wikilink {
-	target, label, bar := strings.Cut(m[2:len(m)-2], "|")
-	page, section, hash := strings.Cut(target, "#")
-	return wikilink{page, section, label, hash, bar}
-}
-
-func (l wikilink) String() string {
-	s := "[[" + l.page
-	if l.hasSection {
-		s += "#" + l.section
-	}
-	if l.hasLabel {
-		s += "|" + l.label
-	}
-	return s + "]]"
-}
-
 const notSpace = `[^)#?\s\v\pZ\x{85}]`
 
 // anyMdLinkRE: any markdown link's href, for link targets.
@@ -822,9 +799,9 @@ type pageMetaEntry struct {
 func pageTasksEmbeds(content string) []TasksParams {
 	masked, _ := mdtext.MaskCode(content)
 	var out []TasksParams
-	for i, m := range TasksRE.FindAllStringSubmatch(masked, -1) {
-		p := ParseTasksParams(EmbedArgs(m))
-		p.Src = &EmbedSrc{i, EmbedArgs(m)}
+	for i, m := range tasksyntax.TasksRE.FindAllStringSubmatch(masked, -1) {
+		p := tasksyntax.ParseTasksParams(tasksyntax.EmbedArgs(m))
+		p.Src = &EmbedSrc{Index: i, Raw: tasksyntax.EmbedArgs(m)}
 		out = append(out, p)
 	}
 	return out
@@ -841,7 +818,7 @@ type TaskList struct {
 func embedsLists(embeds []TasksParams) []TaskList {
 	var out []TaskList
 	for _, p := range embeds {
-		if name := CleanList(p.Get("list")); name != "" {
+		if name := tasksyntax.CleanList(p.Get("list")); name != "" {
 			out = append(out, TaskList{name, p})
 		}
 	}
@@ -869,7 +846,7 @@ func (wk *Wiki) pageMetaEntryOf(p, slug string) pageMetaEntry {
 	content := Newlines(strings.ToValidUTF8(string(b), "�"))
 	// A clone: the title is a piece of content, and would keep the whole file in memory.
 	entry := pageMetaEntry{st.ModTime(), strings.Clone(mdtext.PageTitle(content, slug)), PageLinkTargets(content, slug), pageTasksEmbeds(content),
-		TaskRefRE.MatchString(content), "", false}
+		tasksyntax.TaskRefRE.MatchString(content), "", false}
 	wk.metaMu.Lock()
 	wk.metaCache[slug] = entry
 	wk.metaMu.Unlock()
@@ -909,7 +886,7 @@ func (wk *Wiki) PageMeta(p, slug string) (string, map[string]bool) {
 // /tasks?list=).
 func (rq *Req) ListPages(wk *Wiki, ref string) []PageRef {
 	lists := rq.TaskLists(wk)
-	list, ok := ResolveList(ref, lists)
+	list, ok := tasksyntax.ResolveList(ref, lists)
 	var out []PageRef
 	for _, p := range rq.PageFiles(wk) {
 		if !ok || wk.HiddenPage(rq, p.Slug) {
@@ -944,7 +921,7 @@ func (rq *Req) KeptCounts(wk *Wiki, key string, count func() TaskCounts) TaskCou
 	user := rq.Who()
 	// The stamp before the count: a write between the two gives counts kept
 	// under a stamp that is no longer the files', which are then counted anew.
-	stamp, day, set := rq.tasksStamp(wk)+Itoa(int(wk.seenVersion(user.Name))), IsoDay(wk.Today()), wk.Settings()
+	stamp, day, set := rq.tasksStamp(wk)+Itoa(int(wk.seenVersion(user.Name))), tasksyntax.IsoDay(wk.Today()), wk.Settings()
 	wk.countsKept.Lock()
 	kept := wk.countsKept.of[user.Name]
 	if kept == nil || kept.stamp != stamp || kept.day != day || kept.set != set {
@@ -1008,15 +985,15 @@ func (rq *Req) PlaceHref(wk *Wiki, place string) string {
 		return MineHref
 	case "all":
 		return "/tasks"
-	case InboxRef:
+	case tasksyntax.InboxRef:
 		if rq.HasInbox(wk) {
-			return ListHref(InboxRef)
+			return tasksyntax.ListHref(tasksyntax.InboxRef)
 		}
 		return ""
 	}
 	if ref, ok := strings.CutPrefix(place, "list:"); ok {
-		if l, ok := ResolveList(ref, rq.TaskLists(wk)); ok && l.Ref == ref && !rq.ListHidden(l) {
-			return ListHref(l.Ref)
+		if l, ok := tasksyntax.ResolveList(ref, rq.TaskLists(wk)); ok && l.Ref == ref && !rq.ListHidden(l) {
+			return tasksyntax.ListHref(l.Ref)
 		}
 	}
 	return ""
@@ -1154,7 +1131,7 @@ func (wk *Wiki) moveWithLinks(user Asker, pairs [][2]string, moves, paths map[st
 		if !into(readers) {
 			return text
 		}
-		for _, o := range SortedKeys(moves) {
+		for _, o := range tasksyntax.SortedKeys(moves) {
 			text = wk.rewriteLinksSeenBy(wk.settingsOf(user), text, o, moves[o], "", "", readers)
 		}
 		return text
@@ -1266,19 +1243,19 @@ func (wk *Wiki) movedText(user Asker, p PageFile, moves, paths map[string]string
 // would name a space to readers outside it, or (private/) a list of each
 // reader's own. A name that named no list, an address with its space
 // (read alike in every space) and a link's (read where there is no page)
-// stay, and so does code (rewriteListRefs).
+// stay, and so does code (tasksyntax.RewriteListRefs).
 func (wk *Wiki) listsKept(text, slug, newSlug string) string {
 	from, to := wk.listsHome(slug), wk.listsHome(newSlug)
 	if from == to || !wk.Within(wk.PlaceOf(newSlug), wk.OwnerPlace(from)) {
 		return text
 	}
 	reg := wk.TaskFiles.ReadLists(from)
-	return rewriteListRefs(text, from, func(ref string, _ Owner, link bool) string {
-		a := ParseListAddress(ref)
+	return tasksyntax.RewriteListRefs(text, from, func(ref string, _ Owner, link bool) string {
+		a := tasksyntax.ParseListAddress(ref)
 		if link || a.Space != "" || reg.Find(a.Name) == nil {
 			return ref
 		}
-		return ListRefOn(from, a.Name, to)
+		return tasksyntax.ListRefOn(from, a.Name, to)
 	})
 }
 
@@ -1334,7 +1311,7 @@ func (wk *Wiki) pageFolders(rq *Req) []string {
 	if wk.Settings().Users != nil {
 		delete(set, place.SpacesFolder())
 	}
-	return SortedKeys(set)
+	return tasksyntax.SortedKeys(set)
 }
 
 // PageFromInput: the slug a page field names: a slug, /page/<slug> (an

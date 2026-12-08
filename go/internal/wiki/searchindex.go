@@ -19,6 +19,7 @@ import (
 	"sync"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/taskmodel"
+	"zonewiki/internal/tasksyntax"
 	"zonewiki/internal/textsearch"
 )
 
@@ -338,8 +339,8 @@ func (wk *Wiki) placesKey() string {
 	if s == nil || s.Users == nil {
 		return ""
 	}
-	return "users:" + strings.Join(SortedKeys(s.Users), ",") + "\x00spaces:" + s.Spaces().Key() +
-		"\x00guide:" + strings.Join(SortedKeys(wk.wikiGuidePulls()), ",")
+	return "users:" + strings.Join(tasksyntax.SortedKeys(s.Users), ",") + "\x00spaces:" + s.Spaces().Key() +
+		"\x00guide:" + strings.Join(tasksyntax.SortedKeys(wk.wikiGuidePulls()), ",")
 }
 
 // Get: the index rq searches (nil: Zonewiki itself, over everything): that

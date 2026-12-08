@@ -7,6 +7,7 @@ import (
 	"sort"
 	"testing"
 	"zonewiki/internal/mdtext"
+	"zonewiki/internal/tasksyntax"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
 )
@@ -70,7 +71,7 @@ func TestNewTaskTags(t *testing.T) {
 		"":                          nil,
 		"tag=weekly new=Milk,eggs":  {"Milk", "eggs"}, // new= in place of the filter's
 	} {
-		if got := wiki.NewTaskTags(wiki.ParseTasksParams(raw)); len(got)+len(want) > 0 && !reflect.DeepEqual(got, want) {
+		if got := tasksyntax.NewTaskTags(tasksyntax.ParseTasksParams(raw)); len(got)+len(want) > 0 && !reflect.DeepEqual(got, want) {
 			t.Errorf("NewTaskTags(%q) = %q, want %q", raw, got, want)
 		}
 	}
@@ -87,7 +88,7 @@ func TestTagParamMatches(t *testing.T) {
 		{"", []string{"a"}, true}, {"a", []string{"A", "b"}, true}, {"a,b", []string{"a"}, false}, {"a,b", []string{"a", "b"}, true},
 		{"a,-b", []string{"a", "b"}, false}, {"a,-b", []string{"a"}, true}, {"a|b", []string{"b"}, true}, {"a|b", []string{"c"}, false},
 	} {
-		if got := wiki.TagParamMatches(&wiki.Task{Tags: c.tags}, c.raw); got != c.want {
+		if got := tasksyntax.TagParamMatches(&wiki.Task{Tags: c.tags}, c.raw); got != c.want {
 			t.Errorf("tag=%q on %v: %v", c.raw, c.tags, got)
 		}
 	}
@@ -156,11 +157,11 @@ func TestRelInside(t *testing.T) {
 
 func TestRetag(t *testing.T) {
 	t.Parallel()
-	got := wiki.Retag([]string{"Work", "home"}, []string{"work", "New", "new"}, []string{"HOME"})
+	got := tasksyntax.Retag([]string{"Work", "home"}, []string{"work", "New", "new"}, []string{"HOME"})
 	if !reflect.DeepEqual(got, []string{"Work", "New"}) {
 		t.Errorf("retag: %q", got)
 	}
-	if got := wiki.Retag(nil, nil, nil); got == nil || len(got) != 0 {
+	if got := tasksyntax.Retag(nil, nil, nil); got == nil || len(got) != 0 {
 		t.Errorf("retag of nothing: %#v", got)
 	}
 }

@@ -5,6 +5,7 @@ import (
 	"os"
 	"testing"
 	"zonewiki/internal/taskmodel"
+	"zonewiki/internal/tasksyntax"
 )
 
 // A list's address taken apart and put together: a plain name, a made
@@ -24,7 +25,7 @@ func TestListAddressParses(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, c := range cases {
-		a := ParseListAddress(c.In)
+		a := tasksyntax.ParseListAddress(c.In)
 		if a.Space != c.Space || a.Name != c.Name || a.String() != c.Out {
 			t.Errorf("%q: %+v %q, want %q %q %q", c.In, a, a.String(), c.Space, c.Name, c.Out)
 		}
@@ -56,13 +57,13 @@ func TestListAddressIsWritten(t *testing.T) {
 		{anna, journal, "private/todo", "private/todo"},
 		{main, journal, "todo", "main/todo"},
 	} {
-		if got := ListRef(c.owner, "todo"); got != c.ref {
+		if got := tasksyntax.ListRef(c.owner, "todo"); got != c.ref {
 			t.Errorf("%q: ListRef %q, want %q", c.owner, got, c.ref)
 		}
-		if got := ListRefOn(c.owner, "todo", c.home); got != c.refOnPage {
+		if got := tasksyntax.ListRefOn(c.owner, "todo", c.home); got != c.refOnPage {
 			t.Errorf("%q on %q: %q, want %q", c.owner, c.home, got, c.refOnPage)
 		}
-		if got := ListRefIn(c.refOnPage, c.home); got != c.ref {
+		if got := tasksyntax.ListRefIn(c.refOnPage, c.home); got != c.ref {
 			t.Errorf("%q read on %q: %q, want %q", c.refOnPage, c.home, got, c.ref)
 		}
 	}
@@ -75,9 +76,9 @@ func TestListRefOnAnyPage(t *testing.T) {
 	main, dev, anna := taskmodel.SharedOwner, taskmodel.SpaceOwner("dev"), taskmodel.UserOwner("anna")
 	journal := taskmodel.PrivateSpaceOwner("anna", "journal")
 	for _, owner := range []Owner{main, dev, anna, journal} {
-		ref := ListRefOnAnyPage(owner, "todo")
+		ref := tasksyntax.ListRefOnAnyPage(owner, "todo")
 		for _, home := range []Owner{main, dev, anna, journal, taskmodel.SpaceOwner("ops")} {
-			if got, name, ok := addressedList(ref, home, anna); !ok || got != owner || name != "todo" {
+			if got, name, ok := tasksyntax.AddressedList(ref, home, anna); !ok || got != owner || name != "todo" {
 				t.Errorf("%q (%q) on a page of %q: %q %q %v", owner, ref, home, got, name, ok)
 			}
 		}
@@ -114,7 +115,7 @@ func TestAddressedList(t *testing.T) {
 		{"private/journal/a/b", main, anna, anna, "journal/a/b", true}, // a name no list has
 		{"", main, anna, main, "", false},
 	} {
-		owner, name, ok := addressedList(c.ref, c.home, c.own)
+		owner, name, ok := tasksyntax.AddressedList(c.ref, c.home, c.own)
 		if ok != c.ok || ok && (owner != c.owner || name != c.name) {
 			t.Errorf("%q in %q: %q %q %v, want %q %q %v", c.ref, c.home, owner, name, ok, c.owner, c.name, c.ok)
 		}
@@ -124,10 +125,10 @@ func TestAddressedList(t *testing.T) {
 // A list's link keeps the slash of its address readable.
 func TestListHrefKeepsTheSlash(t *testing.T) {
 	t.Parallel()
-	if got := ListHref("recipes/todo"); got != "/tasks?list=recipes/todo" {
+	if got := tasksyntax.ListHref("recipes/todo"); got != "/tasks?list=recipes/todo" {
 		t.Errorf("%q", got)
 	}
-	if got := ListHref("a&b"); got != "/tasks?list=a%26b" {
+	if got := tasksyntax.ListHref("a&b"); got != "/tasks?list=a%26b" {
 		t.Errorf("%q", got)
 	}
 }

@@ -4,6 +4,7 @@ import (
 	"testing"
 	"zonewiki/internal/asker"
 	"zonewiki/internal/people"
+	"zonewiki/internal/tasksyntax"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
 )
@@ -18,7 +19,7 @@ func TestWhereAnEmbedsSettingsGo(t *testing.T) {
 	wikitest.MustList(t, wk, "alice", "gifts", true)
 	alice, bob := wiki.AsUser("alice"), wiki.AsUser("bob")
 	embed := func(raw string, index int) wiki.TasksParams {
-		p := wiki.ParseTasksParams(raw)
+		p := tasksyntax.ParseTasksParams(raw)
 		p.Src = &wiki.EmbedSrc{Index: index, Raw: raw}
 		return p
 	}
@@ -40,7 +41,7 @@ func TestWhereAnEmbedsSettingsGo(t *testing.T) {
 	if at := web(wk).embedSettingsFor(asker.Asker{Name: "bob", ReadOnly: true}, all, "", wiki.ListInfo{}, false); at != nil {
 		t.Errorf("All tasks for a connection that only reads: %+v", at)
 	}
-	gifts, ok := wiki.ResolveList("private/gifts", wk.TaskLists(alice))
+	gifts, ok := tasksyntax.ResolveList("private/gifts", wk.TaskLists(alice))
 	if !ok {
 		t.Fatal("no list gifts")
 	}

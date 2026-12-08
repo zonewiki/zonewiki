@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 	"zonewiki/internal/people"
+	"zonewiki/internal/tasksyntax"
 )
 
 // digestWiki: a wiki in git with alice, bob (both with an address) and
@@ -98,7 +99,7 @@ func TestTheMorningsMailTellsWhenItLooked(t *testing.T) {
 func TestTheMorningsMail(t *testing.T) {
 	t.Parallel()
 	wk, smtp, morning := digestWiki(t)
-	day := IsoDay(morning)
+	day := tasksyntax.IsoDay(morning)
 	// What is alice's: a task she gave bob, which he comments on; a page
 	// she watches, which he changes; a task due today, one overdue; and
 	// what isn't: bob's own task, a page she doesn't watch.
@@ -107,7 +108,7 @@ func TestTheMorningsMail(t *testing.T) {
 		t.Fatal(err)
 	}
 	digestTaskBy(t, wk, "alice", map[string]string{"title": "Call the bank", "due_date": day})
-	digestTaskBy(t, wk, "alice", map[string]string{"title": "File the taxes", "due_date": IsoDay(morning.AddDate(0, 0, -3))})
+	digestTaskBy(t, wk, "alice", map[string]string{"title": "File the taxes", "due_date": tasksyntax.IsoDay(morning.AddDate(0, 0, -3))})
 	digestTaskBy(t, wk, "bob", map[string]string{"title": "Bob's secret errand", "due_date": day})
 	commitPage(t, wk, "roadmap.md", "alice", "Create roadmap")
 	commitPage(t, wk, "other.md", "alice", "Create other")
@@ -135,7 +136,7 @@ func TestTheMorningsMail(t *testing.T) {
 		"PAGES YOU WATCH\n\n  roadmap, changed by bob\n  https://wiki.example.org/page/roadmap\n",
 		"What changed: https://wiki.example.org/changes?watched=1\n",
 		"DUE TODAY\n\n  Call the bank\n",
-		"OVERDUE\n\n  File the taxes\n  due " + IsoDay(morning.AddDate(0, 0, -3)) + "\n",
+		"OVERDUE\n\n  File the taxes\n  due " + tasksyntax.IsoDay(morning.AddDate(0, 0, -3)) + "\n",
 		"To turn it off, open https://wiki.example.org/notifications.\n",
 	} {
 		if !strings.Contains(mail, want) {
@@ -186,7 +187,7 @@ func TestTheMorningsMailIsForWhoSeesIt(t *testing.T) {
 	// private task: nothing of either is bob's news.
 	wk.SetWatch(AsUser("bob"), FolderKey("spaces/~/alice"), true)
 	commitPage(t, wk, "spaces/~/alice/diary.md", "alice", "Update spaces/~/alice/diary")
-	digestTaskBy(t, wk, "alice", map[string]string{"title": "Her private errand", "due_date": IsoDay(morning)})
+	digestTaskBy(t, wk, "alice", map[string]string{"title": "Her private errand", "due_date": tasksyntax.IsoDay(morning)})
 	wk.sendDigests(morning.Add(30 * time.Minute))
 	n, mail := smtp.mailsSent()
 	if n != 1 || !strings.Contains(mail, "To: alice@example.org") || !strings.Contains(mail, "Her private errand") {
@@ -215,7 +216,7 @@ func TestNoMorningsMailWithoutAMailServer(t *testing.T) {
 	t.Parallel()
 	wk, _, morning := digestWiki(t)
 	set(t, &wk.Cfg.Mail, MailConfig{})
-	digestTaskBy(t, wk, "alice", map[string]string{"title": "Call the bank", "due_date": IsoDay(morning)})
+	digestTaskBy(t, wk, "alice", map[string]string{"title": "Call the bank", "due_date": tasksyntax.IsoDay(morning)})
 	wk.sendDigests(morning.Add(30 * time.Minute))
 	if Exists(wk.digestPath()) {
 		t.Error("a morning was noted where no mail can go out")
@@ -323,7 +324,7 @@ func TestAViewersMorningsMail(t *testing.T) {
 	t.Parallel()
 	wk, smtp, morning := digestWiki(t)
 	mailOn(t, wk, "alice", "")
-	digestTaskBy(t, wk, "alice", map[string]string{"title": "Shared and due", "list": "team", "due_date": IsoDay(morning)})
+	digestTaskBy(t, wk, "alice", map[string]string{"title": "Shared and due", "list": "team", "due_date": tasksyntax.IsoDay(morning)})
 	commitPage(t, wk, "handbook.md", "alice", "Create handbook")
 	wk.SetWatch(AsUser("vera"), "handbook", true)
 	commitPage(t, wk, "handbook.md", "bob", "Update handbook")

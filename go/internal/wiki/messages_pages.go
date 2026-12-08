@@ -264,7 +264,6 @@ const (
 // personal space, a list of more than eight entries, the list with its
 // verb (one entry, several).
 const (
-	msgSpaceMain     message = "the main space"
 	msgSpaceGuide    message = "the wiki's guide, written by admins"
 	msgGuideList     message = "every user"
 	msgGuideSees     message = "every user reads"

@@ -13,6 +13,7 @@ import (
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
+	"zonewiki/internal/tasksyntax"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
 )
@@ -48,7 +49,7 @@ func TestParseTasksParams(t *testing.T) {
 		"list=groceries":     {"list": "groceries"},
 		"Tag=work VIEW=plan": {"tag": "work", "view": "plan"},
 	} {
-		if got := wiki.ParseTasksParams(raw).M; !reflect.DeepEqual(got, want) {
+		if got := tasksyntax.ParseTasksParams(raw).M; !reflect.DeepEqual(got, want) {
 			t.Errorf("ParseTasksParams(%q) = %v, want %v", raw, got, want)
 		}
 	}
@@ -127,7 +128,7 @@ func TestPrivateTaskMovesAndCompletes(t *testing.T) {
 	t.Parallel()
 	wk := wikitest.New(t, nil)
 	wikitest.WithUsers(t, wk, "alice", "bob")
-	task := wikitest.NewTask(t, wk, "alice", "Water plants", true, "due_date", wiki.IsoDay(wk.Today()), "rec_type", "weekly")
+	task := wikitest.NewTask(t, wk, "alice", "Water plants", true, "due_date", tasksyntax.IsoDay(wk.Today()), "rec_type", "weekly")
 	if titles(wk.TaskFiles.Open(wiki.AsUser("bob"))); len(wk.TaskFiles.Open(wiki.AsUser("bob"))) != 0 || len(wk.TaskFiles.Open(wiki.AsUser("alice"))) != 1 {
 		t.Fatalf("after private: bob %v, alice %v", titles(wk.TaskFiles.Open(wiki.AsUser("bob"))), titles(wk.TaskFiles.Open(wiki.AsUser("alice"))))
 	}
@@ -318,7 +319,7 @@ func TestASharedTaskStaysShared(t *testing.T) {
 	// Nor into an Inbox, hers or (asked by him) bob's: a shared task is
 	// always in a list.
 	for _, who := range []string{"alice", "bob"} {
-		if _, err := wk.UpdateTask(wiki.AsUser(who), mine.ID, inbox, ""); err != wiki.ErrSharedListed {
+		if _, err := wk.UpdateTask(wiki.AsUser(who), mine.ID, inbox, ""); err != tasksyntax.ErrSharedListed {
 			t.Errorf("%s put a shared task into an Inbox: %v", who, err)
 		}
 	}

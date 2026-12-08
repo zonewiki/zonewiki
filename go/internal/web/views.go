@@ -29,6 +29,7 @@ import (
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/render"
+	"zonewiki/internal/tasksyntax"
 	"zonewiki/internal/wiki"
 )
 
@@ -832,7 +833,7 @@ func (sv *Server) linkSections(rq *wiki.Req, backlinks []wiki.PageRef, tasks []w
 		lists := rq.TaskLists(sv.wk)
 		var links []pageLink
 		for _, t := range tasks {
-			l := pageLink{Href: wiki.TaskHref(t.ID, "open", wiki.TaskListRef(wiki.TaskLinkObj(t), lists), ""),
+			l := pageLink{Href: tasksyntax.TaskHref(t.ID, "open", tasksyntax.TaskListRef(tasksyntax.TaskLinkObj(t), lists), ""),
 				Title: mdtext.PlainTaskTitle(t.Title), Section: t.Section, Anchor: t.Anchor, Comments: t.Comments}
 			if sv.opensTaskHere(rq, t) {
 				l.Task = t.ID

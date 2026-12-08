@@ -11,6 +11,7 @@ package wiki
 import (
 	"sort"
 	"strings"
+	"zonewiki/internal/tasksyntax"
 	"zonewiki/internal/textsearch"
 )
 
@@ -298,7 +299,7 @@ type docScore struct {
 // TaskHits: the semantic index's tasks among those given, as docs.
 func (wk *Wiki) TaskHits(q string, tasks map[string]*SearchDoc, limit int) []docScore {
 	var hits []docScore
-	for _, h := range wk.Semantic.SearchTasks(q, keySet(tasks), limit) {
+	for _, h := range wk.Semantic.SearchTasks(q, tasksyntax.KeySet(tasks), limit) {
 		hits = append(hits, docScore{tasks[h.ID], h.Score})
 	}
 	return hits

@@ -22,6 +22,7 @@ import (
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/settingsfile"
+	"zonewiki/internal/tasksyntax"
 )
 
 // KnownGroups: every group there is: someone is in it, it has a section
@@ -30,7 +31,7 @@ import (
 // (GroupsNamed).
 func KnownGroups(s *Settings) []string {
 	out := s.Groups()
-	more := SortedKeys(s.Owners)
+	more := tasksyntax.SortedKeys(s.Owners)
 	for _, in := range s.Includes {
 		more = append(more, in...)
 	}
@@ -121,7 +122,7 @@ func usersNamed(s *Settings, text string) ([]string, error) {
 // are s: each user's groups gain or lose that one name, and nothing else of
 // theirs changes.
 func setMembers(f *settingsfile.File, s *Settings, group string, members []string) {
-	for _, name := range SortedKeys(s.Users) {
+	for _, name := range tasksyntax.SortedKeys(s.Users) {
 		groups := s.Users[name].Groups
 		has, wanted := slices.Contains(groups, group), slices.Contains(members, name)
 		if has == wanted {
@@ -255,12 +256,12 @@ func RenameGroupInFile(f *settingsfile.File, s *Settings, old, name string) {
 		slices.Sort(out)
 		return out
 	}
-	for _, u := range SortedKeys(s.Users) {
+	for _, u := range tasksyntax.SortedKeys(s.Users) {
 		if groups := s.Users[u].Groups; slices.Contains(groups, old) {
 			SetGroups(f, u, swap(groups))
 		}
 	}
-	for _, g := range SortedKeys(s.Includes) {
+	for _, g := range tasksyntax.SortedKeys(s.Includes) {
 		if in := s.Includes[g]; slices.Contains(in, old) {
 			SetIncludes(f, g, swap(in))
 		}
@@ -312,7 +313,7 @@ func (wk *Wiki) GroupKept(s *Settings, user Asker, group string) error {
 	if s.IsAdmin(user.Name) {
 		return nil
 	}
-	for _, g := range SortedKeys(s.Includes) {
+	for _, g := range tasksyntax.SortedKeys(s.Includes) {
 		if slices.Contains(s.Includes[g], group) {
 			return refusal.RefuseAs(refusal.RefusedConflict, msgGroupIncludedIn, g, group, g)
 		}
@@ -327,12 +328,12 @@ func removeGroupInFile(f *settingsfile.File, s *Settings, name string) {
 	without := func(groups []string) []string {
 		return slices.DeleteFunc(slices.Clone(groups), func(g string) bool { return g == name })
 	}
-	for _, u := range SortedKeys(s.Users) {
+	for _, u := range tasksyntax.SortedKeys(s.Users) {
 		if groups := s.Users[u].Groups; slices.Contains(groups, name) {
 			SetGroups(f, u, without(groups))
 		}
 	}
-	for _, g := range SortedKeys(s.Includes) {
+	for _, g := range tasksyntax.SortedKeys(s.Includes) {
 		if in := s.Includes[g]; g != name && slices.Contains(in, name) {
 			SetIncludes(f, g, without(in))
 		}
@@ -375,7 +376,7 @@ func (wk *Wiki) RemoveGroupOp(user Asker, group string) error {
 // name later doesn't either.
 func DropOwner(f *settingsfile.File, user string) {
 	s := SettingsOf(f.Text())
-	for _, g := range SortedKeys(s.Owners) {
+	for _, g := range tasksyntax.SortedKeys(s.Owners) {
 		if owners := s.Owners[g]; slices.Contains(owners, user) {
 			SetOwners(f, g, slices.DeleteFunc(slices.Clone(owners), func(o string) bool { return o == user }))
 		}

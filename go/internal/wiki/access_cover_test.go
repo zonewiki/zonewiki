@@ -13,6 +13,7 @@ import (
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/place"
 	"zonewiki/internal/taskmodel"
+	"zonewiki/internal/tasksyntax"
 )
 
 // accessCoverRegistry: the wiki-relative path of owner's list registry, as
@@ -119,7 +120,7 @@ func TestHistoryNamesAListMovedToWhereTheReaderSees(t *testing.T) {
 		t.Fatal(err)
 	}
 	out := headSHA(t, wk)
-	msg := commitwords.ListMovedTo.Say("moving", placeWords(Owner("")).String())
+	msg := commitwords.ListMovedTo.Say("moving", tasksyntax.PlaceWords(Owner("")).String())
 	accessCoverSays(t, wk, out, msg, []string{dev}, map[string]string{"bob": msg, "alice": msg})
 	revert := `Revert "` + msg + `"`
 	accessCoverSays(t, wk, out, revert, []string{dev}, map[string]string{"bob": hiddenMsg, "alice": revert})
@@ -133,7 +134,7 @@ func TestHistoryNamesAListMovedToWhereTheReaderSees(t *testing.T) {
 	if _, err := wk.RenameListOp(alice, "dev/beds", "plots", ""); err != nil { // no list is called beds today
 		t.Fatal(err)
 	}
-	msg = commitwords.ListMovedTo.Say("beds", placeWords(taskmodel.SpaceOwner("dev")).String())
+	msg = commitwords.ListMovedTo.Say("beds", tasksyntax.PlaceWords(taskmodel.SpaceOwner("dev")).String())
 	accessCoverSays(t, wk, in, msg, []string{dev}, map[string]string{"bob": hiddenMsg, "alice": msg})
 }
 
@@ -325,18 +326,18 @@ func TestListSpacesReached(t *testing.T) {
 		t.Fatal(err)
 	}
 	for user, want := range map[string][]string{
-		"alice": {addressMain, addressPrivate, "private/shed", "dev"},
-		"bob":   {addressMain, addressPrivate},
+		"alice": {tasksyntax.AddressMain, tasksyntax.AddressPrivate, "private/shed", "dev"},
+		"bob":   {tasksyntax.AddressMain, tasksyntax.AddressPrivate},
 	} {
 		if got := wk.ListSpacesReached(AsUser(user)); !slices.Equal(got, want) {
 			t.Errorf("%s: %v, want %v", user, got, want)
 		}
 	}
 	writeSpace(t, wk, place.MainSpaceFile, "members = alice:owns\n")
-	if got := wk.ListSpacesReached(AsUser("bob")); slices.Contains(got, addressMain) {
+	if got := wk.ListSpacesReached(AsUser("bob")); slices.Contains(got, tasksyntax.AddressMain) {
 		t.Errorf("bob, outside the main space, reaches it: %v", got)
 	}
-	if got := wk.ListSpacesReached(AsUser("alice")); !slices.Contains(got, addressMain) {
+	if got := wk.ListSpacesReached(AsUser("alice")); !slices.Contains(got, tasksyntax.AddressMain) {
 		t.Errorf("alice, the main space's owner, doesn't reach it: %v", got)
 	}
 }

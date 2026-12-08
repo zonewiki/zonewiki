@@ -8,6 +8,7 @@ import (
 	"testing"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/taskmodel"
+	"zonewiki/internal/tasksyntax"
 )
 
 // newGeneralWiki: opsWiki (garden alice's and bob's, dev alice's, ops
@@ -55,7 +56,7 @@ func TestANewTaskMakesItsSpacesGeneral(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%s's task in %s: %v", c.user, c.ref, err)
 		}
-		if task.List != GeneralListName || task.Owner != c.owner {
+		if task.List != tasksyntax.GeneralListName || task.Owner != c.owner {
 			t.Errorf("%s's task is in %q of %q", c.user, task.List, task.Owner)
 		}
 		l, ok := wk.TaskLists(AsUser(c.user))[c.ref]

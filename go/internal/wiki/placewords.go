@@ -30,6 +30,7 @@ import (
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
+	"zonewiki/internal/tasksyntax"
 	"zonewiki/internal/textsearch"
 )
 
@@ -72,19 +73,19 @@ func (wk *Wiki) PlaceWho(p Place) said {
 func (wk *Wiki) spaceWords(p Place) (title, list, sees fmt.Stringer) {
 	switch p.Kind {
 	case place.OfEveryone:
-		title = msgSpaceMain.With()
+		title = tasksyntax.MsgSpaceMain.With()
 		if t := wk.mainTitle(); t != people.MainSpaceTitle {
-			title = nameList(t)
+			title = tasksyntax.NameList(t)
 		}
 	case place.OfUser:
 		title = msgSpacePersonal.With(p.Name)
 		if p.Space != "" {
-			title = nameList(wk.privateTitle(p)) // a private space, by its title
+			title = tasksyntax.NameList(wk.privateTitle(p)) // a private space, by its title
 		}
 	case place.OfSpace:
-		title = nameList(p.Name)
+		title = tasksyntax.NameList(p.Name)
 		if sp, ok := wk.Space(p.Name); ok && sp.Title != "" {
-			title = nameList(sp.Title)
+			title = tasksyntax.NameList(sp.Title)
 		}
 	case place.OfGuide:
 		// A fixed list, everyone:reads, admins:writes: said as what it is.
@@ -475,10 +476,10 @@ func (wk *Wiki) WhoOpens(owner Place) string {
 func (wk *Wiki) ListSpacesReached(user Asker) []string {
 	var out []string
 	if wk.seesTasksAt(user, place.Everyone()) {
-		out = append(out, addressMain)
+		out = append(out, tasksyntax.AddressMain)
 	}
 	if wk.hasPrivate(user) {
-		out = append(out, addressPrivate)
+		out = append(out, tasksyntax.AddressPrivate)
 		for _, o := range wk.TaskFiles.Owners(user) {
 			if _, ok := o.Space(); ok && wk.seesTasksAt(user, wk.OwnerPlace(o)) {
 				out = append(out, PlaceName(wk.OwnerPlace(o)))

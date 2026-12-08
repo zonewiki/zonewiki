@@ -9,6 +9,7 @@ import (
 	"zonewiki/internal/place"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
+	"zonewiki/internal/tasksyntax"
 )
 
 // membersWiki: a wiki whose users are in groups every way there is: alice
@@ -326,7 +327,7 @@ func TestTheQuestionsOfAPlaceAgreeWithMember(t *testing.T) {
 		// list's members, its place's people.
 		for _, c := range memberPlaces {
 			var them []string
-			for _, u := range SortedKeys(wk.Settings().Users) {
+			for _, u := range tasksyntax.SortedKeys(wk.Settings().Users) {
 				if !wk.Settings().Users[u].Disabled && wk.member(c.p, AsUser(u)).In() {
 					them = append(them, u)
 				}

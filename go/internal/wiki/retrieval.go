@@ -18,6 +18,7 @@ import (
 	"time"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/mdtext"
+	"zonewiki/internal/tasksyntax"
 	"zonewiki/internal/textsearch"
 )
 
@@ -143,7 +144,7 @@ func (wk *Wiki) ResultMeta(d *SearchDoc, names map[string]ListInfo, by func(slug
 		// Whose it is, as on its card and its list: 🔒 the user's own, 👥 a
 		// group's (no result shows a task of anyone else's).
 		where := "Tasks"
-		if l := TaskListRef(d.Task, names); l != "" {
+		if l := tasksyntax.TaskListRef(d.Task, names); l != "" {
 			where += " › " + l
 		}
 		if icon := placeIcon(wk.OwnerPlace(d.Task.Owner)); icon != "" {

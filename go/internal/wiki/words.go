@@ -7,16 +7,7 @@ package wiki
 import (
 	"strconv"
 	"strings"
-	"unicode/utf8"
 )
-
-// CutRunes: s to its first n characters, with tail when it was longer.
-func CutRunes(s string, n int, tail string) string {
-	if utf8.RuneCountInString(s) <= n {
-		return s
-	}
-	return string([]rune(s)[:n]) + tail
-}
 
 // Plural: word with an s for more than one (n > 1). For none it is the word
 // as for one: where a count may be 0, Counted says it.

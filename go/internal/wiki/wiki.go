@@ -20,6 +20,7 @@ import (
 	"zonewiki/internal/semantic"
 	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/taskfiles"
+	"zonewiki/internal/tasksyntax"
 )
 
 // Wiki is one wiki as Zonewiki serves it: what the process keeps of it
@@ -471,7 +472,7 @@ type Wiki struct {
 	// files they were read with (spaceListNames, tasklists.go): what a
 	// commit message names only to who sees a space's tasks (HideNames),
 	// asked for every commit shown. Replaced whole.
-	spaceLists atomic.Pointer[spaceListBook]
+	spaceLists atomic.Pointer[tasksyntax.SpaceListBook]
 
 	// The settings: those in effect, their reloading when the file
 	// changes, and the wait for the requests running before a change takes

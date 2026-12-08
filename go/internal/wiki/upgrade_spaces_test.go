@@ -22,6 +22,7 @@ import (
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/taskfiles"
+	"zonewiki/internal/tasksyntax"
 )
 
 // oldLayoutWiki: a wiki with git and users as an earlier Zonewiki kept it,
@@ -912,7 +913,7 @@ func TestMoveToSpacesResumesInsideASteps(t *testing.T) {
 			switch at {
 			case "pages":
 				run(5)
-				for i, rel := range SortedKeys(m.Pages) {
+				for i, rel := range tasksyntax.SortedKeys(m.Pages) {
 					if i%2 == 0 {
 						_ = WriteText(filepath.Join(wk.Cfg.Data, filepath.FromSlash(rel)), m.Pages[rel])
 					}

@@ -12,7 +12,7 @@ import (
 	"sort"
 	"strings"
 	"testing"
-	"zonewiki/internal/wiki"
+	"zonewiki/internal/tasksyntax"
 )
 
 // The texts an operation refuses with are a catalog (messages.go): an
@@ -27,9 +27,10 @@ import (
 // said.Message in a package below the wiki is held to the catalog too.
 //
 // TestMessagesAreTheCatalogs: the catalog is the messages*.go files (the
-// wiki's, and package people's and package refusal's messages.go), and a
-// key handed to Refuse or RefuseAs, or given its values by with, is one of
-// its constants with values that fit its text. The compiler lets a string
+// wiki's, and package people's, refusal's and tasksyntax's messages.go),
+// and a key (by its name, or with its package's in front) handed to Refuse
+// or RefuseAs, or given its values by with, is one of its constants with
+// values that fit its text. The compiler lets a string
 // literal through where a key is wanted (Refuse("Choose a page") compiles:
 // an untyped constant becomes a message), and lets any values through;
 // this guard doesn't. A said is made by with alone: one written as a
@@ -55,10 +56,12 @@ const (
 
 // catalogFiles: the catalog's files, the wiki's messages*.go, package
 // people's messages.go (the texts of the settings file's parser and the
-// space book, which the wiki's refusals repeat) and package refusal's (the
-// text of its own ErrNotFound). Each pattern has a file, or the guard
+// space book, which the wiki's refusals repeat), package refusal's (the
+// text of its own ErrNotFound) and package tasksyntax's (a list's name,
+// owners and place, an embed's settings; MsgSpaceMain, which the wiki says
+// too). Each pattern has a file, or the guard
 // fails: a catalog moved away would leave its texts unheld.
-var catalogFiles = []string{"internal/wiki/messages*.go", "internal/people/messages.go", "internal/refusal/messages.go"}
+var catalogFiles = []string{"internal/wiki/messages*.go", "internal/people/messages.go", "internal/refusal/messages.go", "internal/tasksyntax/messages.go"}
 
 // refusalPath: the package whose Refuse and RefuseAs say a text of the
 // catalog, which every operation refuses with.
@@ -156,7 +159,7 @@ func TestMessagesAreTheCatalogs(t *testing.T) {
 		text := constant.StringVal(key.(*types.Const).Val())
 		byText[text] = append(byText[text], key.Name())
 	}
-	for _, text := range wiki.SortedKeys(byText) {
+	for _, text := range tasksyntax.SortedKeys(byText) {
 		if names := byText[text]; len(names) > 1 {
 			sort.Strings(names)
 			t.Errorf("%s have the same text, %q: one text is one key. Refuse with one of them everywhere "+
@@ -181,7 +184,7 @@ func TestMessagesAreTheCatalogs(t *testing.T) {
 			t.Errorf("%s: %s is used nowhere: take it out.", s.fset.Position(key.Pos()), key.Name())
 		}
 	}
-	for _, name := range wiki.SortedKeys(wholeTexts) {
+	for _, name := range tasksyntax.SortedKeys(wholeTexts) {
 		if c, ok := s.lookup(name).(*types.Const); !ok || !keys[c] || constant.StringVal(c.Val()) != "%s" {
 			t.Errorf("%s is listed in wholeTexts, and is no key of the catalog whose text is \"%%s\": take it out of the list.", name)
 		}
@@ -324,13 +327,24 @@ func typesDecl(name string, d ast.Decl) string {
 }
 
 // textWith: what is wrong with a call that says a text (saysText): its
-// key isn't the name of a constant of the catalog (keys), or its values
+// key isn't the name of a constant of the catalog (keys), by itself or
+// with its package's name in front, or its values
 // don't fit the key's text.
 func textWith(s *source, keys map[types.Object]bool, call *ast.CallExpr, keyExpr ast.Expr, values []ast.Expr) []string {
 	if call.Ellipsis.IsValid() {
 		return []string{"its values are handed over as a slice: hand each over by itself, so that they can be held to the text."}
 	}
-	id, _ := s.bare(ast.Unparen(keyExpr)).(*ast.Ident)
+	id, _ := ast.Unparen(keyExpr).(*ast.Ident)
+	if sel, ok := ast.Unparen(keyExpr).(*ast.SelectorExpr); ok {
+		// pkg.Key, a key of another package's catalog (tasksyntax.MsgSpaceMain):
+		// the constant it names, whatever the package is called where it is
+		// imported, held to keys as any other.
+		if x, ok := sel.X.(*ast.Ident); ok {
+			if _, ok := s.info.Uses[x].(*types.PkgName); ok {
+				id = sel.Sel
+			}
+		}
+	}
 	var key *types.Const
 	if id != nil {
 		key, _ = s.info.Uses[id].(*types.Const)
@@ -413,8 +427,10 @@ func (s *source) calls(call *ast.CallExpr, names ...string) bool {
 }
 
 // heldFolders: the folders of the code the guards hold, by their paths from
-// go/: package main, the wiki, the tools, the web, place and people.
-var heldFolders = []string{".", "internal/wiki", "internal/mcp", "internal/web", "internal/place", "internal/people"}
+// go/: package main, the wiki, the tools, the web, place, people and the
+// task syntax (tasksyntax: who manages a list, and what is in My tasks, are
+// asked there).
+var heldFolders = []string{".", "internal/wiki", "internal/mcp", "internal/web", "internal/place", "internal/people", "internal/tasksyntax"}
 
 // packageFiles: the source's files of the folders held (heldFolders), the
 // code the guards hold, each by its path from go/ (main.go,

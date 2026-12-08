@@ -13,6 +13,7 @@ import (
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/people"
 	"zonewiki/internal/taskmodel"
+	"zonewiki/internal/tasksyntax"
 )
 
 // Every commit an assistant writes carries the Assistant trailer, a token's
@@ -428,7 +429,7 @@ func TestHideNamesAListNameOfTwoPlaces(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, owner := range []Owner{taskmodel.SharedOwner, taskmodel.SpaceOwner("dev")} {
-		if wk.TaskFiles.ReadLists(owner).Find(GeneralListName) == nil {
+		if wk.TaskFiles.ReadLists(owner).Find(tasksyntax.GeneralListName) == nil {
 			t.Fatalf("no general of %q", owner)
 		}
 	}

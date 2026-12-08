@@ -20,6 +20,7 @@ import (
 	"zonewiki/internal/people"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/settingsfile"
+	"zonewiki/internal/tasksyntax"
 )
 
 func withUsers(t *testing.T, wk *Wiki, names ...string) {
@@ -220,7 +221,7 @@ func ownList(t *testing.T, wk *Wiki, user string) string {
 // teamList: the shared list "team", made when it isn't there.
 func teamList(t *testing.T, wk *Wiki, user string) string {
 	t.Helper()
-	if _, ok := ResolveList("team", wk.TaskLists(AsUser(user))); !ok {
+	if _, ok := tasksyntax.ResolveList("team", wk.TaskLists(AsUser(user))); !ok {
 		if _, err := wk.CreateListOp(AsUser(user), "team", false, false, "", ""); err != nil {
 			t.Fatal(err)
 		}

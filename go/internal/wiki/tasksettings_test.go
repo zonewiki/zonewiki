@@ -4,7 +4,7 @@ import (
 	"errors"
 	"reflect"
 	"testing"
-	"zonewiki/internal/wiki"
+	"zonewiki/internal/tasksyntax"
 )
 
 func TestSetEmbedArgs(t *testing.T) {
@@ -23,7 +23,7 @@ func TestSetEmbedArgs(t *testing.T) {
 		{"View=open list=shop view=plan", map[string]string{"view": "focus"}, "view=focus list=shop"},
 	}
 	for _, c := range cases {
-		if got := wiki.SetEmbedArgs(c.args, c.set); got != c.want {
+		if got := tasksyntax.SetEmbedArgs(c.args, c.set); got != c.want {
 			t.Errorf("SetEmbedArgs(%q, %v) = %q, want %q", c.args, c.set, got, c.want)
 		}
 	}
@@ -45,17 +45,17 @@ func TestSetEmbedParams(t *testing.T) {
 		{3, "tag=a", map[string]string{"tag": ""}, "[[tasks:]]"},
 	}
 	for _, c := range cases {
-		got, err := wiki.SetEmbedParams(text, c.n, c.was, c.set)
+		got, err := tasksyntax.SetEmbedParams(text, c.n, c.was, c.set)
 		if err != nil {
 			t.Errorf("SetEmbedParams(%d, %q): %v", c.n, c.was, err)
 			continue
 		}
-		embeds := wiki.TasksRE.FindAllString(got, -1)
+		embeds := tasksyntax.TasksRE.FindAllString(got, -1)
 		// The one in code is found here (the text isn't masked) and stays.
 		if embeds[0] != "[[tasks: tag=code]]" || embeds[c.n+1] != c.want {
 			t.Errorf("SetEmbedParams(%d, %v): embeds %q, want %q", c.n, c.set, embeds, c.want)
 		}
-		if len(got)-len(c.want) != len(text)-len(wiki.TasksRE.FindAllString(text, -1)[c.n+1]) {
+		if len(got)-len(c.want) != len(text)-len(tasksyntax.TasksRE.FindAllString(text, -1)[c.n+1]) {
 			t.Errorf("SetEmbedParams(%d, %v) changed more than the embed: %q", c.n, c.set, got)
 		}
 	}
@@ -64,7 +64,7 @@ func TestSetEmbedParams(t *testing.T) {
 		n   int
 		was string
 	}{{0, "view=open"}, {1, "list=shop keep=1"}, {4, ""}, {-1, ""}} {
-		if _, err := wiki.SetEmbedParams(text, c.n, c.was, map[string]string{"view": "open"}); !errors.Is(err, wiki.ErrEmbedChanged) {
+		if _, err := tasksyntax.SetEmbedParams(text, c.n, c.was, map[string]string{"view": "open"}); !errors.Is(err, tasksyntax.ErrEmbedChanged) {
 			t.Errorf("SetEmbedParams(%d, %q): %v, want ErrEmbedChanged", c.n, c.was, err)
 		}
 	}
@@ -72,7 +72,7 @@ func TestSetEmbedParams(t *testing.T) {
 
 func TestCheckEmbedSettings(t *testing.T) {
 	t.Parallel()
-	got, err := wiki.CheckEmbedSettings(map[string]string{"view": " Open ", "group": "NONE", "tag": "a|b", "assignee": "me"}, wiki.EmbedSettingKeys)
+	got, err := tasksyntax.CheckEmbedSettings(map[string]string{"view": " Open ", "group": "NONE", "tag": "a|b", "assignee": "me"}, tasksyntax.EmbedSettingKeys)
 	want := map[string]string{"view": "open", "group": "none", "tag": "a|b", "assignee": "me"}
 	if err != nil || !reflect.DeepEqual(got, want) {
 		t.Errorf("CheckEmbedSettings = %v, %v, want %v", got, err, want)
@@ -83,23 +83,23 @@ func TestCheckEmbedSettings(t *testing.T) {
 		{"tag": "a b"}, {"tag": "a]]"}, {"keep": "1"}, {"list": "shop"},
 		{"limit": "7"}, {"labels": "To_buy,Cart"}, {"new": "a"},
 	} {
-		if _, err := wiki.CheckEmbedSettings(bad, wiki.EmbedSettingKeys); err == nil {
+		if _, err := tasksyntax.CheckEmbedSettings(bad, tasksyntax.EmbedSettingKeys); err == nil {
 			t.Errorf("CheckEmbedSettings(%v) passed", bad)
 		}
 	}
-	got, err = wiki.CheckEmbedSettings(map[string]string{"view": "open", "limit": "7", "new": "#a,b", "labels": "To_buy,Cart"}, wiki.AllSettingKeys)
+	got, err = tasksyntax.CheckEmbedSettings(map[string]string{"view": "open", "limit": "7", "new": "#a,b", "labels": "To_buy,Cart"}, tasksyntax.AllSettingKeys)
 	want = map[string]string{"view": "open", "limit": "7", "new": "a,b", "labels": "To_buy,Cart"}
 	if err != nil || !reflect.DeepEqual(got, want) {
 		t.Errorf("CheckEmbedSettings for All tasks = %v, %v, want %v", got, err, want)
 	}
 	for _, bad := range []map[string]string{{"limit": "0"}, {"limit": "100"}, {"limit": "x"}, {"labels": "a`b"}} {
-		if _, err := wiki.CheckEmbedSettings(bad, wiki.AllSettingKeys); err == nil {
+		if _, err := tasksyntax.CheckEmbedSettings(bad, tasksyntax.AllSettingKeys); err == nil {
 			t.Errorf("CheckEmbedSettings(%v) passed for All tasks", bad)
 		}
 	}
 	// All tasks has no filter, list or pin.
 	for _, k := range []string{"tag", "list", "pin"} {
-		if _, err := wiki.CheckEmbedSettings(map[string]string{k: "1"}, wiki.AllSettingKeys); err == nil {
+		if _, err := tasksyntax.CheckEmbedSettings(map[string]string{k: "1"}, tasksyntax.AllSettingKeys); err == nil {
 			t.Errorf("CheckEmbedSettings(%s) passed for All tasks", k)
 		}
 	}

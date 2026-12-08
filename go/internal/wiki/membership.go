@@ -33,6 +33,7 @@ import (
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/taskfiles"
+	"zonewiki/internal/tasksyntax"
 )
 
 // Asker: who is asking (package asker): a user, or an assistant's
@@ -646,7 +647,7 @@ func (wk *Wiki) WritersSaid(user Asker) map[string]WritersOf {
 		if len(readers) < len(them.Writers()) {
 			w = WritersOf{Names: readers, Readers: true}
 		}
-		out[cmp.Or(p.Name, addressMain)] = w
+		out[cmp.Or(p.Name, tasksyntax.AddressMain)] = w
 	}
 	return out
 }

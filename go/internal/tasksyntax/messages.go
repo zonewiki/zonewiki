@@ -1,0 +1,47 @@
+// Messages of the task syntax and the lists' names (tasksyntax.go,
+// tasklists.go): a part of the catalog (go/messages_guard_test.go), in the
+// order of their calls. MsgSpaceMain is the wiki's too.
+
+package tasksyntax
+
+import (
+	"zonewiki/internal/said"
+)
+
+// A write that would move a shared task out of the shared lists
+// (ErrSharedListed, ErrSharedStays).
+const (
+	msgListSharedTaskListed said.Message = "A shared task is always in a list: move it to another shared list"
+	msgListSharedTaskStays  said.Message = "A shared task stays shared: others have seen it. Make a new task in your private list and copy the text"
+)
+
+// A list's name (CheckListName).
+const (
+	msgListNameMissing  said.Message = "A list needs a name"
+	msgListNameBadChars said.Message = "A list's name can't contain [ ] , | = / \" \\ or a line break"
+	msgListNameTooLong  said.Message = "A list's name has at most 60 characters"
+	msgListNameInbox    said.Message = "A list can't be called %s: that names the Inbox, the tasks in no list"
+)
+
+const (
+	msgListPlaceGroup        said.Message = "the space %s"
+	msgListPlacePrivateSpace said.Message = "the private space %s"
+)
+
+// Changing a list itself, as a member who is no owner (NotOwnerMsg): of
+// a list no one owns, of one with owners.
+const (
+	msgListNotOwnerSpace said.Message = "#%s is changed by the owners of its space: its tasks are yours to change, the list itself (its name, its settings, deleting it) is not."
+	msgListNotOwner      said.Message = "#%s is %s's list: its tasks are yours to change, the list itself (its name, its settings, deleting it) is theirs and its space's owners'."
+	msgListOwnersAnd     said.Message = "%s's and %s"
+)
+
+const (
+	MsgSpaceMain                said.Message = "the main space"
+	msgTaskEmbedValueInvalid    said.Message = "Not a value for %s: %q"
+	msgTaskEmbedNotSetting      said.Message = "Not a setting: %q"
+	msgTaskEmbedLimitInvalid    said.Message = "The limit is a number from 1 to 99"
+	msgTaskEmbedHomeInvalid     said.Message = "home is off (the list's tasks are left out of My tasks) or not set"
+	msgTaskEmbedAssigneeInvalid said.Message = "Not a value for assignee: user names, me or none, as a|b (either) or -a (not theirs)"
+	msgTaskEmbedPageChanged     said.Message = "The page has changed since. Reload it and try again."
+)

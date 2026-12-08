@@ -12,6 +12,7 @@ import (
 	"sort"
 	"strings"
 	"zonewiki/internal/refusal"
+	"zonewiki/internal/tasksyntax"
 )
 
 // ListFollowKey: a list as a watch file names it: its owner as text
@@ -123,7 +124,7 @@ func (wk *Wiki) FollowListOp(user Asker, ref string, on bool) (ListInfo, error) 
 	if err := wk.TaskFiles.MayWrite(user); err != nil {
 		return ListInfo{}, err
 	}
-	l, ok := ResolveList(ref, wk.TaskLists(user))
+	l, ok := tasksyntax.ResolveList(ref, wk.TaskLists(user))
 	if !ok {
 		return ListInfo{}, refusal.RefuseAs(refusal.RefusedNotFound, MsgNoList, strings.TrimPrefix(ref, "#"))
 	}

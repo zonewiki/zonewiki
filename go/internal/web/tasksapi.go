@@ -26,6 +26,7 @@ import (
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
+	"zonewiki/internal/tasksyntax"
 	"zonewiki/internal/wiki"
 )
 
@@ -178,7 +179,7 @@ func (sv *Server) tasksRoutes(mux *http.ServeMux) {
 func heldScopes(r *http.Request) []string {
 	var out []string
 	for _, s := range strings.Split(r.URL.Query().Get("held"), ",") {
-		if s = wiki.CleanList(s); s != "" {
+		if s = tasksyntax.CleanList(s); s != "" {
 			out = append(out, s)
 		}
 	}
@@ -189,16 +190,16 @@ func heldScopes(r *http.Request) []string {
 // ?updates=1 Updates (UpdatesScope), ?list= one list (by its ref), ?lists=
 // several ("|" between), as ScopeFilter takes them; "" for every task.
 func queryScope(r *http.Request) string {
-	if wiki.IsTrue(r.URL.Query().Get("mine")) {
-		return wiki.MineScope
+	if tasksyntax.IsTrue(r.URL.Query().Get("mine")) {
+		return tasksyntax.MineScope
 	}
-	if wiki.IsTrue(r.URL.Query().Get("updates")) {
-		return wiki.UpdatesScope
+	if tasksyntax.IsTrue(r.URL.Query().Get("updates")) {
+		return tasksyntax.UpdatesScope
 	}
 	if s := strings.TrimSpace(r.URL.Query().Get("lists")); s != "" {
 		return strings.ToLower(s)
 	}
-	return wiki.CleanList(r.URL.Query().Get("list"))
+	return tasksyntax.CleanList(r.URL.Query().Get("list"))
 }
 
 // apiListTasks answers GET /api/tasks: the tasks the user sees, as a
@@ -626,18 +627,18 @@ func (sv *Server) apiExport(w http.ResponseWriter, r *http.Request) error {
 	tasks := []*wiki.Task{}
 	in := sv.wk.ScopeFilter(userOf(r), list, lists)
 	for _, t := range slices.Concat(active, closed) {
-		if in(t) && wiki.TagParamMatches(t, tag) && sv.wk.AssigneeParamMatches(t, assignee, userOf(r)) {
+		if in(t) && tasksyntax.TagParamMatches(t, tag) && sv.wk.AssigneeParamMatches(t, assignee, userOf(r)) {
 			tasks = append(tasks, t)
 		}
 	}
 	name := strings.NewReplacer("/", "-", "|", "-").Replace(wiki.FirstNonEmpty(list, "all"))
-	if list == wiki.MineScope {
+	if list == tasksyntax.MineScope {
 		list, name = "", "my-tasks" // no one list's
 	}
 	// The list's name is the request's: as a quoted, escaped parameter, so
 	// a " in it can't end the file name and add one of its own.
 	w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment",
-		map[string]string{"filename": "zone-tasks-" + name + "-" + wiki.IsoDay(sv.wk.Today()) + ".json"}))
+		map[string]string{"filename": "zone-tasks-" + name + "-" + tasksyntax.IsoDay(sv.wk.Today()) + ".json"}))
 	writeJSON(w, http.StatusOK, map[string]any{"zone_tasks": 1, "list": list, "tag": tag, "exported_at": sv.wk.Timestamp(), "tasks": sv.wk.APITasks(tasks)})
 	return nil
 }
@@ -711,7 +712,7 @@ func (sv *Server) ensureGenerals(owners map[wiki.Owner]bool) ([]string, error) {
 		}
 		paths = append(paths, path)
 	}
-	return wiki.NonEmpty(paths), nil
+	return tasksyntax.NonEmpty(paths), nil
 }
 
 // notExport: the refusal of a file that isn't one of tasks exported from
@@ -736,7 +737,7 @@ func importAsked(data jsonobj.Obj) (snaps []json.RawMessage, add []string, err e
 	str := func(k string) string { s, _ := jsonobj.As[string](data[k]); return s }
 	add = taskmodel.CleanTags(strings.Split(str("new"), ","))
 	if len(add) == 0 {
-		add = wiki.NewTaskTags(wiki.ParseTasksParams("tag=" + strings.Join(strings.Fields(str("tag")), "")))
+		add = tasksyntax.NewTaskTags(tasksyntax.ParseTasksParams("tag=" + strings.Join(strings.Fields(str("tag")), "")))
 	}
 	// also: tags of the user's own for this import, to find its tasks by.
 	add = taskmodel.CleanTags(append(add, strings.Split(str("also"), ",")...))
@@ -757,9 +758,9 @@ type importTarget struct {
 // when ref is no list user may write.
 func (sv *Server) importTargetOf(user asker.Asker, ref string) (importTarget, error) {
 	to := importTarget{lists: sv.wk.TaskLists(user)}
-	to.inbox = wiki.IsInbox(ref, to.lists)
-	if ref := wiki.CleanList(ref); ref != "" && !to.inbox {
-		l, ok := wiki.ResolveList(ref, to.lists)
+	to.inbox = tasksyntax.IsInbox(ref, to.lists)
+	if ref := tasksyntax.CleanList(ref); ref != "" && !to.inbox {
+		l, ok := tasksyntax.ResolveList(ref, to.lists)
 		if !ok || !sv.wk.CanSeeList(user, l) {
 			return importTarget{}, refusal.Refuse(wiki.MsgNoList, ref)
 		}
@@ -826,7 +827,7 @@ func (sv *Server) planImport(user asker.Asker, snaps []json.RawMessage, add []st
 			continue
 		}
 		existing[strings.ToLower(t.ID)] = true
-		t.Tags = wiki.Retag(t.Tags, add, nil)
+		t.Tags = tasksyntax.Retag(t.Tags, add, nil)
 		if toGeneral {
 			plan.generals[t.Owner] = true
 		}

@@ -8,8 +8,10 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"zonewiki/internal/mdtext"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
+	"zonewiki/internal/tasksyntax"
 )
 
 // The wiki's pages (pages.go): listing, safe paths, link targets and
@@ -84,12 +86,12 @@ func TestMoveFolderFailingMovesBack(t *testing.T) {
 func TestParseWikilinkRoundTrips(t *testing.T) {
 	t.Parallel()
 	for _, link := range []string{"[[Page]]", "[[Page|Label]]", "[[Page#Sec]]", "[[ a/b #Sec|Label ]]", "[[#Sec]]", "[[Page#]]", "[[Page|]]"} {
-		if got := parseWikilink(link).String(); got != link {
+		if got := mdtext.ParseWikilink(link).String(); got != link {
 			t.Errorf("%s came back as %s", link, got)
 		}
 	}
-	l := parseWikilink("[[Old Page#Intro|see]]")
-	if l.page != "Old Page" || l.section != "Intro" || l.label != "see" || !l.hasSection || !l.hasLabel {
+	l := mdtext.ParseWikilink("[[Old Page#Intro|see]]")
+	if l.Page != "Old Page" || l.Section != "Intro" || l.Label != "see" || !l.HasSection || !l.HasLabel {
 		t.Errorf("parts %+v", l)
 	}
 }
@@ -97,7 +99,7 @@ func TestParseWikilinkRoundTrips(t *testing.T) {
 func TestRenameTagInText(t *testing.T) {
 	t.Parallel()
 	for _, c := range []struct{ in, want string }{
-		{"[[tasks: list=shop keep=1]]", "[[tasks: list=shop keep=1]]"}, // a list is no tag (renameListInText)
+		{"[[tasks: list=shop keep=1]]", "[[tasks: list=shop keep=1]]"}, // a list is no tag (tasksyntax.RenameListInText)
 		{"[[tasks: tag=work,-shop]]", "[[tasks: tag=work,-food]]"},
 		{"[[tasks: tag=#shop|home new=shop,x]]", "[[tasks: tag=#food|home new=food,x]]"},
 		{"[[tasks: list=shopping tag=workshop labels=shop,b]]", "[[tasks: list=shopping tag=workshop labels=shop,b]]"},
@@ -110,11 +112,11 @@ func TestRenameTagInText(t *testing.T) {
 		{"`[[tasks: list=shop]]` and `/tasks?list=shop`", "`[[tasks: list=shop]]` and `/tasks?list=shop`"},
 		{"```\n[[tasks: list=shop]]\n```\n", "```\n[[tasks: list=shop]]\n```\n"},
 	} {
-		if got := renameTagInText(c.in, "shop", "food"); got != c.want {
+		if got := tasksyntax.RenameTagInText(c.in, "shop", "food"); got != c.want {
 			t.Errorf("%q: got %q, want %q", c.in, got, c.want)
 		}
 	}
-	if got := renameTagInText("[[tasks: list=shop tag=shop]]", "shop", "Food"); got != "[[tasks: list=shop tag=Food]]" {
+	if got := tasksyntax.RenameTagInText("[[tasks: list=shop tag=shop]]", "shop", "Food"); got != "[[tasks: list=shop tag=Food]]" {
 		t.Errorf("a tag keeps its spelling, a list of that name its name: %q", got)
 	}
 }
@@ -125,10 +127,10 @@ func TestRenameTagInText(t *testing.T) {
 func TestRenameListInText(t *testing.T) {
 	t.Parallel()
 	keep := func(ref string, home Owner) string {
-		if ListRefIn(ref, home) != "shop" {
+		if tasksyntax.ListRefIn(ref, home) != "shop" {
 			return ref
 		}
-		a := ParseListAddress(ref)
+		a := tasksyntax.ParseListAddress(ref)
 		a.Name = "food"
 		return a.String()
 	}
@@ -148,7 +150,7 @@ func TestRenameListInText(t *testing.T) {
 		{"`[[tasks: list=shop]]` and `/tasks?list=shop`", "`[[tasks: list=shop]]` and `/tasks?list=shop`"},
 		{"```\n[[tasks: list=shop]]\n```\n", "```\n[[tasks: list=shop]]\n```\n"},
 	} {
-		if got := renameListInText(c.in, taskmodel.SharedOwner, keep); got != c.want {
+		if got := tasksyntax.RenameListInText(c.in, taskmodel.SharedOwner, keep); got != c.want {
 			t.Errorf("%q: got %q, want %q", c.in, got, c.want)
 		}
 	}
@@ -159,7 +161,7 @@ func TestRenameListInText(t *testing.T) {
 		{"[[tasks: list=main/shop]]", "[[tasks: list=main/food]]"},
 		{"[go](/tasks?list=shop)", "[go](/tasks?list=food)"},
 	} {
-		if got := renameListInText(c.in, taskmodel.SpaceOwner("dev"), keep); got != c.want {
+		if got := tasksyntax.RenameListInText(c.in, taskmodel.SpaceOwner("dev"), keep); got != c.want {
 			t.Errorf("on dev's page %q: got %q, want %q", c.in, got, c.want)
 		}
 	}

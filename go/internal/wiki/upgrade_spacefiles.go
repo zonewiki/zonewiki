@@ -28,6 +28,7 @@ import (
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/settingsfile"
+	"zonewiki/internal/tasksyntax"
 )
 
 // groupSpaceEntries: the member list the space of the group g's folder
@@ -168,7 +169,7 @@ func (wk *Wiki) writeSpaceFiles(m *spacesMove) error {
 // written) given its first list where it has no file (writeFirstList), A–Z,
 // up to the first that can't be.
 func (wk *Wiki) writeGroupFirstLists(spaces map[string][]string, mendEmpty bool) error {
-	for _, g := range SortedKeys(spaces) {
+	for _, g := range tasksyntax.SortedKeys(spaces) {
 		var entries []SpaceEntry
 		for _, w := range spaces[g] {
 			e, ok := people.ParseSpaceEntry(w)
@@ -224,7 +225,7 @@ func (wk *Wiki) writeFirstList(name string, entries []SpaceEntry, mendEmpty bool
 // writes before any folder moves, and of those it keeps as they are.
 func (wk *Wiki) spaceFileLines(m *spacesMove) []string {
 	var lines []string
-	files := SortedKeys(m.Spaces)
+	files := tasksyntax.SortedKeys(m.Spaces)
 	mainMissing := !wk.mainSpaceFileThere()
 	if len(files) > 0 || mainMissing {
 		lines = append(lines, "Before any folder moves, it writes the spaces' member lists:")

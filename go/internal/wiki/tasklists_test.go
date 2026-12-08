@@ -12,6 +12,7 @@ import (
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
+	"zonewiki/internal/tasksyntax"
 )
 
 // writeTasks writes owner's open tasks as a file edited by hand has them.
@@ -377,26 +378,26 @@ func TestDeleteList(t *testing.T) {
 	if n, err := wk.DeleteListOp(AsUser("alice"), "market", "", false, "", ""); err != nil || n != 2 {
 		t.Fatalf("delete market: %d, %v", n, err)
 	}
-	if l, ok := wk.TaskLists(AsUser("alice"))[GeneralListName]; !ok || l.Private() {
+	if l, ok := wk.TaskLists(AsUser("alice"))[tasksyntax.GeneralListName]; !ok || l.Private() {
 		t.Errorf("#general: %+v", wk.TaskLists(AsUser("alice")))
 	}
 	for _, id := range []string{milk.ID, plan.ID} {
-		if got := openByID(wk, "alice")[id]; got == nil || got.List != GeneralListName || got.Owner != "" {
+		if got := openByID(wk, "alice")[id]; got == nil || got.List != tasksyntax.GeneralListName || got.Owner != "" {
 			t.Errorf("after market went: %+v", got)
 		}
 	}
 	// #general itself, while it has tasks, needs a list named; another takes
 	// them. It has no owners of its own: it is the main space's owners',
 	// whose first list makes the admins so (admins:owns).
-	if _, err := wk.DeleteListOp(AsUser("alice"), GeneralListName, "team", false, "", ""); !refusedWith(err, refusal.RefusedReadOnly) {
+	if _, err := wk.DeleteListOp(AsUser("alice"), tasksyntax.GeneralListName, "team", false, "", ""); !refusedWith(err, refusal.RefusedReadOnly) {
 		t.Errorf("#general deleted by who owns no space: %v", err)
 	}
 	wk.Settings().Users["alice"].Role = people.RoleAdmin
-	if _, err := wk.DeleteListOp(AsUser("alice"), GeneralListName, "", false, "", ""); !refusedWith(err, refusal.RefusedInvalid) {
+	if _, err := wk.DeleteListOp(AsUser("alice"), tasksyntax.GeneralListName, "", false, "", ""); !refusedWith(err, refusal.RefusedInvalid) {
 		t.Errorf("#general deleted into itself: %v", err)
 	}
 	mustList(t, wk, "alice", "team", false)
-	if _, err := wk.DeleteListOp(AsUser("alice"), GeneralListName, "team", false, "", ""); err != nil {
+	if _, err := wk.DeleteListOp(AsUser("alice"), tasksyntax.GeneralListName, "team", false, "", ""); err != nil {
 		t.Fatal(err)
 	}
 	if got := openByID(wk, "bob")[milk.ID]; got.List != "team" {
@@ -404,7 +405,7 @@ func TestDeleteList(t *testing.T) {
 	}
 	// An empty #general goes without a list named.
 	makeGeneral(t, wk, taskmodel.SharedOwner)
-	if _, err := wk.DeleteListOp(AsUser("alice"), GeneralListName, "", false, "", ""); err != nil {
+	if _, err := wk.DeleteListOp(AsUser("alice"), tasksyntax.GeneralListName, "", false, "", ""); err != nil {
 		t.Errorf("an empty #general: %v", err)
 	}
 }
@@ -591,7 +592,7 @@ func TestSharedTasksWithoutAListGoToGeneral(t *testing.T) {
 		t.Fatal(err)
 	}
 	if got := openByID(wk, "")["1"]; got.List != "" || len(wk.TaskLists(Asker{})) != 1 {
-		t.Fatalf("without users: %+v, lists %v", got, SortedKeys(wk.TaskLists(Asker{})))
+		t.Fatalf("without users: %+v, lists %v", got, tasksyntax.SortedKeys(wk.TaskLists(Asker{})))
 	}
 	startAgain(t, wk)
 	// Users are turned on: the next start files them.
@@ -601,12 +602,12 @@ func TestSharedTasksWithoutAListGoToGeneral(t *testing.T) {
 		t.Fatal(err)
 	}
 	a := openByID(wk, "alice")
-	if a["1"].List != GeneralListName || a["1"].Owner != "" || a["2"].List != "work" || a["a1"].List != "" || a["a1"].Owner != "alice" {
+	if a["1"].List != tasksyntax.GeneralListName || a["1"].Owner != "" || a["2"].List != "work" || a["a1"].List != "" || a["a1"].Owner != "alice" {
 		t.Errorf("the tasks: %+v %+v %+v", a["1"], a["2"], a["a1"])
 	}
 	general := ""
 	for _, f := range wk.TaskFiles.Files([]Owner{""}) {
-		if filepath.Dir(f.Path) == filepath.Dir(wk.TaskFiles.PathIn("", GeneralListName, "tasks.json")) {
+		if filepath.Dir(f.Path) == filepath.Dir(wk.TaskFiles.PathIn("", tasksyntax.GeneralListName, "tasks.json")) {
 			general += fileText(t, f.Path)
 		}
 	}
@@ -616,23 +617,23 @@ func TestSharedTasksWithoutAListGoToGeneral(t *testing.T) {
 	if text := fileText(t, wk.TaskFiles.OpenPath("")); strings.Contains(text, "Loose") {
 		t.Errorf("the open task is still in no list's file:\n%s", text)
 	}
-	if l, ok := wk.TaskLists(AsUser("bob"))[GeneralListName]; !ok || l.Private() || l.LeftOut() {
+	if l, ok := wk.TaskLists(AsUser("bob"))[tasksyntax.GeneralListName]; !ok || l.Private() || l.LeftOut() {
 		t.Errorf("#general: %+v", l)
 	}
-	if got := wk.TaskFiles.ReadLists("").Pinned; !slices.Equal(got, []string{"work", GeneralListName}) {
+	if got := wk.TaskFiles.ReadLists("").Pinned; !slices.Equal(got, []string{"work", tasksyntax.GeneralListName}) {
 		t.Errorf("the shared registry's pins %v", got)
 	}
 	startAgain(t, wk)
 	// A stray that turns up later (a file edited by hand) goes there too;
 	// the list is there, and an unpin of it stays.
-	if err := wk.PinListOp(Asker{}, GeneralListName, "0"); err != nil {
+	if err := wk.PinListOp(Asker{}, tasksyntax.GeneralListName, "0"); err != nil {
 		t.Fatal(err)
 	}
 	writeTasks(t, wk, "", oldTask("9", "Stray"))
 	if err := wk.FileInGeneral(); err != nil {
 		t.Fatal(err)
 	}
-	if got := openByID(wk, "bob")["9"]; got == nil || got.List != GeneralListName {
+	if got := openByID(wk, "bob")["9"]; got == nil || got.List != tasksyntax.GeneralListName {
 		t.Errorf("the stray: %+v", got)
 	}
 	if got := wk.TaskFiles.ReadLists("").Pinned; !slices.Equal(got, []string{"work"}) {
@@ -682,7 +683,7 @@ func TestGeneralInAWikiWithoutARegistry(t *testing.T) {
 	if err := wk.FileInGeneral(); err != nil {
 		t.Fatal(err)
 	}
-	if got := openByID(wk, "alice")["1"]; got == nil || got.List != GeneralListName || got.Owner != "" {
+	if got := openByID(wk, "alice")["1"]; got == nil || got.List != tasksyntax.GeneralListName || got.Owner != "" {
 		t.Errorf("the task: %+v", got)
 	}
 	if text := fileText(t, wk.TaskFiles.ListsPath("")); strings.Contains(text, "version") || !strings.Contains(text, `"pinned": ["general"]`) {

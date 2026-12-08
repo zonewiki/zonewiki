@@ -27,6 +27,7 @@ import (
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
+	"zonewiki/internal/tasksyntax"
 )
 
 // writablePage: the file of an existing page user may change; refused as
@@ -533,9 +534,9 @@ func (wk *Wiki) pointLinksOp(user Asker, on, slug, target string) error {
 	_, _, _, err := wk.ChangePageOp(user, on, "Link to "+target+" on", "", func(old string) (string, error) {
 		masked, stash := mdtext.MaskCode(old)
 		masked = mdtext.WikilinkRE.ReplaceAllStringFunc(masked, func(m string) string {
-			l := parseWikilink(m)
-			if page := strings.TrimSpace(l.page); !l.hasLabel && !l.hasSection && mdtext.ToSlug(page) == slug {
-				l.label, l.hasLabel = page, true
+			l := mdtext.ParseWikilink(m)
+			if page := strings.TrimSpace(l.Page); !l.HasLabel && !l.HasSection && mdtext.ToSlug(page) == slug {
+				l.Label, l.HasLabel = page, true
 				return l.String()
 			}
 			return m
@@ -836,7 +837,7 @@ func tagChange(t *Task, old, name string) (changed bool) {
 	tags, tagged := renamedTags(t.Tags, old, name)
 	t.Tags, changed = tags, tagged
 	for _, field := range []*string{&t.Title, &t.Description} {
-		if n := renameTagInText(*field, old, name); n != *field {
+		if n := tasksyntax.RenameTagInText(*field, old, name); n != *field {
 			*field, changed = n, true
 		}
 	}
@@ -938,7 +939,7 @@ func (wk *Wiki) tagSeenInTasks(user Asker, files []tagFileTasks, old, name strin
 		for _, t := range f.tasks {
 			// By the file's owner (a task read from its file doesn't say whose
 			// it is); an ended space's tasks are seen by no one (seesTasksAt).
-			tags, visible := TaskTagsLower(t), wk.seesTasksAt(user, wk.OwnerPlace(f.owner))
+			tags, visible := tasksyntax.TaskTagsLower(t), wk.seesTasksAt(user, wk.OwnerPlace(f.owner))
 			seen = seen || visible && tags[old]
 			shared = shared || visible && !f.owner.Personal() && tags[old]
 			taken = taken || visible && tags[strings.ToLower(name)]
@@ -963,7 +964,7 @@ func (wk *Wiki) tagSeenInPages(user Asker, pages []PageFile, old string) (texts 
 		at := wk.PlaceOf(p.Slug)
 		private := !at.Shared() && !at.ForMembers()
 		for _, params := range pageTasksEmbeds(text) {
-			if embedUsesTag(params, old) && wk.CanSee(user, p.Slug) {
+			if tasksyntax.EmbedUsesTag(params, old) && wk.CanSee(user, p.Slug) {
 				seen, shared = true, shared || !private
 			}
 		}
@@ -994,7 +995,7 @@ func (wk *Wiki) tagPlanChanges(user Asker, plan *tagPlan, pages []PageFile, text
 	old, name := plan.Old, plan.name
 	for i, p := range pages {
 		if (shared || wk.OwnPrivate(user, p.Slug)) && wk.CanWrite(user, p.Slug) {
-			if n := renameTagInText(texts[i], old, name); n != texts[i] {
+			if n := tasksyntax.RenameTagInText(texts[i], old, name); n != texts[i] {
 				plan.pages = append(plan.pages, tagPage{p, n})
 			}
 		}
@@ -1693,7 +1694,7 @@ func (wk *Wiki) undoFileRefusal(user Asker, v, short string, c FileChange, chang
 		return false, nil // its A and D are no page moved
 	} else if !isPage || wk.SafePath(slug) == "" {
 		what := msgUndoWhatFiles.With()
-		if IsTaskFile(c.Path) {
+		if tasksyntax.IsTaskFile(c.Path) {
 			what = msgUndoWhatTaskFiles.With()
 		}
 		return false, refusal.Refuse(msgUndoOtherFiles, short, what)

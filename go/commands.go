@@ -20,6 +20,7 @@ import (
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/settingsfile"
+	"zonewiki/internal/tasksyntax"
 	"zonewiki/internal/wiki"
 )
 
@@ -843,7 +844,7 @@ func showSettings(w io.Writer, f *settingsfile.File, s *wiki.Settings) {
 		return
 	}
 	var names []string
-	for _, name := range wiki.SortedKeys(s.Users) {
+	for _, name := range tasksyntax.SortedKeys(s.Users) {
 		names = append(names, strings.TrimSpace(userLine(s.Users[name])))
 	}
 	fmt.Fprintf(w, "  %-18s %s\n", "users", strings.Join(names, ", "))

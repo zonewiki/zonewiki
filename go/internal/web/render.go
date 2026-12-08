@@ -18,6 +18,7 @@ import (
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/render"
+	"zonewiki/internal/tasksyntax"
 	"zonewiki/internal/wiki"
 )
 
@@ -219,7 +220,7 @@ func (sv *Server) injectTaskRefs(rq *wiki.Req, html string, refs []string) strin
 		}
 	}
 	tasks := sv.wk.ResolveTaskRefs(rq.Who(), ids)
-	day := wiki.IsoDay(sv.wk.Today())
+	day := tasksyntax.IsoDay(sv.wk.Today())
 	// <li> before a reference alone in its item: <li class="task-ref-item">.
 	var b strings.Builder
 	for {
@@ -275,7 +276,7 @@ func (sv *Server) taskRefHTML(ref string, t *wiki.Task, day string, lists map[st
 	}
 	title := html.EscapeString(mdtext.PlainTaskTitle(t.Title))
 	done, wont := !t.IsOpen(), t.WontDo
-	list := wiki.TaskListRef(t, lists) // a link to a task opens it in its list
+	list := tasksyntax.TaskListRef(t, lists) // a link to a task opens it in its list
 	href := html.EscapeString(sv.wk.TaskLink(t, list))
 	cls := "task-ref"
 	var badges []string
@@ -359,7 +360,7 @@ func (sv *Server) sectionTaskChips(rq *wiki.Req, tasks []wiki.TaskLink) map[stri
 				here = ` data-task="` + html.EscapeString(t.ID) + `"`
 			}
 			fmt.Fprintf(&items, `<li><a href="%s"%s>%s</a>%s</li>`,
-				html.EscapeString(wiki.TaskHref(t.ID, "open", wiki.TaskListRef(wiki.TaskLinkObj(t), lists), "")), here,
+				html.EscapeString(tasksyntax.TaskHref(t.ID, "open", tasksyntax.TaskListRef(tasksyntax.TaskLinkObj(t), lists), "")), here,
 				html.EscapeString(mdtext.PlainTaskTitle(t.Title)), commentsNote(t.Comments))
 		}
 		s := ""

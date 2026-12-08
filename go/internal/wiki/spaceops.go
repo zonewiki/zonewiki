@@ -44,6 +44,7 @@ import (
 	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
+	"zonewiki/internal/tasksyntax"
 )
 
 // spaceNamedMost: up to how many people a question about a space names;
@@ -59,7 +60,7 @@ func peopleSaid(names []string) fmt.Stringer {
 	case len(names) > spaceNamedMost:
 		return msgPeopleCount.With(len(names))
 	}
-	return nameList(strings.Join(names, ", "))
+	return tasksyntax.NameList(strings.Join(names, ", "))
 }
 
 // managedPlace: the place of the space name as managing it asks: the main
@@ -160,8 +161,8 @@ func (wk *Wiki) watchesName(name string) bool {
 		if err != nil || json.Unmarshal(raw, &w) != nil {
 			return true
 		}
-		keys := append(append(SortedKeys(w.Watch), SortedKeys(w.Seen)...), SortedKeys(w.Mentions)...)
-		if slices.ContainsFunc(keys, inside) || slices.ContainsFunc(SortedKeys(w.Lists), func(k string) bool { return strings.HasPrefix(k, list) }) {
+		keys := append(append(tasksyntax.SortedKeys(w.Watch), tasksyntax.SortedKeys(w.Seen)...), tasksyntax.SortedKeys(w.Mentions)...)
+		if slices.ContainsFunc(keys, inside) || slices.ContainsFunc(tasksyntax.SortedKeys(w.Lists), func(k string) bool { return strings.HasPrefix(k, list) }) {
 			return true
 		}
 	}
@@ -1243,7 +1244,7 @@ func (wk *Wiki) MakePrivateSpaceOp(user Asker, nameText, title string) (string, 
 // each embed's plain name on its pages that names one of user's personal
 // lists, and none of the folder's own _tasks/ (the space's lists, kept
 // from before a Remove, which the name meant then), is written as
-// private/<list>, which names the same list in both (rewriteListRefs, as
+// private/<list>, which names the same list in both (tasksyntax.RewriteListRefs, as
 // a page's move keeps its lists: listsKept). An address, a name of no
 // list, a link and code stay. One commit by user; none where nothing
 // changes. Under the task files' lock, so the registries stay as read; a
@@ -1290,12 +1291,12 @@ func (wk *Wiki) keepPlainListsFind(user Asker, name string, found func(list stri
 		regs[i] = reg
 	}
 	keep := func(ref string, _ Owner, link bool) string {
-		a := ParseListAddress(ref)
+		a := tasksyntax.ParseListAddress(ref)
 		if link || a.Space != "" || regs[0].Find(a.Name) == nil || regs[1].Find(a.Name) != nil {
 			return ref
 		}
 		found(a.Name)
-		return ListRefOn(mine, a.Name, space)
+		return tasksyntax.ListRefOn(mine, a.Name, space)
 	}
 	var files []fileWrite
 	var paths []string
@@ -1307,7 +1308,7 @@ func (wk *Wiki) keepPlainListsFind(user Asker, name string, found func(list stri
 		if err != nil {
 			return nil, nil, wk.privateListsUnread(folder, unreadableTasks(page.Slug+".md"))
 		}
-		if n := rewriteListRefs(text, mine, keep); n != text {
+		if n := tasksyntax.RewriteListRefs(text, mine, keep); n != text {
 			files, paths = append(files, fileWrite{path: page.Path, text: &n}), append(paths, page.Path)
 		}
 	}
@@ -1555,7 +1556,7 @@ func (wk *Wiki) carryList(user Asker, from, to Owner, n string, asked []string) 
 	if listCarrying != nil {
 		listCarrying(n)
 	}
-	l, ok := wk.TaskLists(user)[ListRef(from, n)]
+	l, ok := wk.TaskLists(user)[tasksyntax.ListRef(from, n)]
 	if !ok {
 		return refusal.RefuseAs(refusal.RefusedConflict, msgListsChanged)
 	}
@@ -1576,7 +1577,7 @@ func (wk *Wiki) carryList(user Asker, from, to Owner, n string, asked []string) 
 	if g, made := to.Group(); made {
 		return wk.moveListTo(user, l, to, commitwords.ListSharedWith.Say(n, g), func(e *taskfiles.List) { e.SetOwners([]string{user.Name}) }, nil)
 	}
-	return wk.moveListTo(user, l, to, commitwords.ListMovedTo.Say(n, placeWords(to).String()), func(e *taskfiles.List) { e.SetOwners(nil) }, nil)
+	return wk.moveListTo(user, l, to, commitwords.ListMovedTo.Say(n, tasksyntax.PlaceWords(to).String()), func(e *taskfiles.List) { e.SetOwners(nil) }, nil)
 }
 
 // shareEnd: the file of user's private space space taken away (its lock
@@ -1668,7 +1669,7 @@ func (wk *Wiki) folderMoves(folder, to string) map[string]string {
 // and the uploads as Move folder… asks them. Where they land is the made
 // space user will own, empty: no page there is taken (SpaceNameTaken).
 func (wk *Wiki) shareRefused(user Asker, folder, to string, moves map[string]string) error {
-	for _, o := range SortedKeys(moves) {
+	for _, o := range tasksyntax.SortedKeys(moves) {
 		if !wk.CanWrite(user, o) || wk.reachesLess(user) {
 			return refusal.Refuse(msgFolderMoveNotYours, folder)
 		}
@@ -1699,7 +1700,7 @@ func (wk *Wiki) shareAsk(user Asker, from Place, sp Space, moves map[string]stri
 			gain = append(gain, n)
 		}
 	}
-	pages := SortedKeys(moves)
+	pages := tasksyntax.SortedKeys(moves)
 	list, sees := listWords(people.ListOf(sp))
 	left, _, now := wk.spaceWords(from)
 	var what said
@@ -1711,9 +1712,9 @@ func (wk *Wiki) shareAsk(user Asker, from Place, sp Space, moves map[string]stri
 	default:
 		what = msgMovePages.With(len(pages), pages[0])
 	}
-	ask := msgMoveAskSame.With(what, nameList(sp.Title), sees, now)
+	ask := msgMoveAskSame.With(what, tasksyntax.NameList(sp.Title), sees, now)
 	if len(gain) > 0 {
-		ask = msgMoveAskGain.With(what, list, nameList(sp.Title), now, peopleNamed(slices.Clone(gain)))
+		ask = msgMoveAskGain.With(what, list, tasksyntax.NameList(sp.Title), now, peopleNamed(slices.Clone(gain)))
 	}
 	switch {
 	case len(pages) == 1:
@@ -2278,10 +2279,10 @@ func madePrivateLeft(mk makePrivate, held ownerHeld, stop error) error {
 
 // hashNames: list names in a row, each with its mark ("#a, #b"), as
 // questions and stops name the lists a space holds or carries.
-func hashNames(names []string) nameList {
+func hashNames(names []string) tasksyntax.NameList {
 	var refs []string
 	for _, n := range names {
 		refs = append(refs, commitwords.ListMark+n)
 	}
-	return nameList(strings.Join(refs, ", "))
+	return tasksyntax.NameList(strings.Join(refs, ", "))
 }

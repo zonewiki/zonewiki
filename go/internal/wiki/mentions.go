@@ -19,6 +19,7 @@ import (
 	"time"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/oplog"
+	"zonewiki/internal/tasksyntax"
 )
 
 // mentionMostPages: a commit that changes more pages than this tells
@@ -120,7 +121,7 @@ func (wk *Wiki) mentionsBefore(by string, changed []string) (pages map[string]st
 // oneself.
 func (wk *Wiki) tellMentions(by, sha string, pages map[string]string, before []string) {
 	s := wk.Settings()
-	for _, rel := range SortedKeys(pages) {
+	for _, rel := range tasksyntax.SortedKeys(pages) {
 		slug := pages[rel]
 		text, ok := wk.pageTextNow(rel)
 		if !ok {
@@ -292,7 +293,7 @@ func (wk *Wiki) MarkMentionsRead(user string, slugs ...string) {
 	}
 	wk.changeWatches(user, func(w *Watched) bool {
 		if len(slugs) == 0 {
-			slugs = SortedKeys(w.Mentions)
+			slugs = tasksyntax.SortedKeys(w.Mentions)
 		}
 		changed := false
 		for _, slug := range slugs {

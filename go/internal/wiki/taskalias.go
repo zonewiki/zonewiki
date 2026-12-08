@@ -6,6 +6,7 @@ import (
 	"maps"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/taskmodel"
+	"zonewiki/internal/tasksyntax"
 )
 
 // A task and its parts are package taskmodel's: its fields, its file's
@@ -45,7 +46,7 @@ func (a APITask) MarshalJSON() ([]byte, error) {
 		// In its history who looked at it (historyWithSeen).
 		t := *a.Task
 		if t.List != "" {
-			t.List = ListRef(t.Owner, t.List)
+			t.List = tasksyntax.ListRef(t.Owner, t.List)
 		}
 		t.History = wk.historyWithSeen(a.Task)
 		if len(t.Followers) > 0 {

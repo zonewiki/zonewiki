@@ -13,6 +13,7 @@ import (
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/render"
 	"zonewiki/internal/taskmodel"
+	"zonewiki/internal/tasksyntax"
 	"zonewiki/internal/textsearch"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
@@ -145,11 +146,11 @@ func TestGolden(t *testing.T) {
 		check("page_wikilink", text, mdtext.PageWikilink("s", text), c["page_wikilink"])
 		check("is_note", text, wk.IsQuicknote(text), c["is_note"])
 		check("clean_tags", text, taskmodel.CleanTags([]string{text, "#" + text}), c["clean_tags"])
-		check("clean_list", text, nilIfEmpty(wiki.CleanList(text)), c["clean_list"])
+		check("clean_list", text, nilIfEmpty(tasksyntax.CleanList(text)), c["clean_list"])
 		check("parse_date_word", text, nilIfEmpty(wk.ParseDateWord(text, day)), c["parse_date_word"])
 		params := [][]string{}
-		for _, m := range wiki.TasksRE.FindAllStringSubmatch(text, -1) {
-			p := wiki.ParseTasksParams(wiki.EmbedArgs(m))
+		for _, m := range tasksyntax.TasksRE.FindAllStringSubmatch(text, -1) {
+			p := tasksyntax.ParseTasksParams(tasksyntax.EmbedArgs(m))
 			for _, k := range p.Keys {
 				params = append(params, []string{k, p.M[k]})
 			}

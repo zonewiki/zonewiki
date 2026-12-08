@@ -38,6 +38,7 @@ import (
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
+	"zonewiki/internal/tasksyntax"
 )
 
 // entryNames: the names a member list's entries may name in the settings
@@ -61,7 +62,7 @@ func entryNames(s *Settings) map[string]bool {
 // admins, whose word is the word's.
 func entryUsers(s *Settings) []string {
 	var out []string
-	for _, name := range SortedKeys(s.Users) {
+	for _, name := range tasksyntax.SortedKeys(s.Users) {
 		if name != place.EveryoneEntry && name != place.AdminsEntry {
 			out = append(out, name)
 		}

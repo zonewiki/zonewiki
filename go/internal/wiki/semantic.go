@@ -9,6 +9,7 @@ import (
 	"math"
 	"os"
 	"zonewiki/internal/semantic"
+	"zonewiki/internal/tasksyntax"
 )
 
 // SemanticSource: what the semantic index is handed of the wiki. Each is
@@ -16,7 +17,7 @@ import (
 // reload of the settings is seen.
 func (wk *Wiki) SemanticSource() semantic.Source {
 	return semantic.Source{Files: wk.semanticFiles, ReadText: ReadText, Text: wk.SemanticText,
-		TaskRefs: TaskRefRE.MatchString, Tasks: wk.semanticTasks, MinScore: wk.semanticMinScore}
+		TaskRefs: tasksyntax.TaskRefRE.MatchString, Tasks: wk.semanticTasks, MinScore: wk.semanticMinScore}
 }
 
 // semanticMinScore: the settings file's semantic-min-score as the settings

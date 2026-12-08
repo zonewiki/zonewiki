@@ -9,13 +9,14 @@ import (
 	"strings"
 	"zonewiki/internal/asker"
 	"zonewiki/internal/jsonobj"
+	"zonewiki/internal/tasksyntax"
 	"zonewiki/internal/wiki"
 )
 
 // followListTool: watch_page with '#name': the user follows the task list
 // (FollowListOp), or no longer.
 func (tl *Tools) followListTool(user asker.Asker, ref string, on bool) (string, error) {
-	l, err := tl.wk.FollowListOp(user, wiki.CleanList(ref), on)
+	l, err := tl.wk.FollowListOp(user, tasksyntax.CleanList(ref), on)
 	if err != nil {
 		return "", ToolErr(err.Error() + ". search_tasks lists the lists by their names.")
 	}

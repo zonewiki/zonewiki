@@ -24,6 +24,7 @@ import (
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/settingsfile"
+	"zonewiki/internal/tasksyntax"
 	"zonewiki/internal/wiki"
 )
 
@@ -168,7 +169,7 @@ func (sv *Server) usersData(r *http.Request) *usersView {
 		BreadcrumbHTML: sv.breadcrumb(sv.newReq(r), []wiki.Crumb{{Label: "Admin", Href: "/admin"}, {Label: "Users", Href: ""}}, "", false, "", "")}
 	v.Stray = sv.wk.StrayPrivate()
 	assigned := sv.wk.AssignedOpen()
-	for _, name := range wiki.SortedKeys(s.Users) {
+	for _, name := range tasksyntax.SortedKeys(s.Users) {
 		u := s.Users[name]
 		row := userRow{Name: name, Role: u.Role, Email: u.Email, EmailPending: u.EmailPending, Groups: strings.Join(u.Groups, ", "), Token: u.MCPToken != "" || u.MCPReadToken != "",
 			Also:     strings.Join(slices.DeleteFunc(slices.Clone(u.In), func(g string) bool { return slices.Contains(u.Groups, g) }), ", "),

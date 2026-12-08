@@ -22,6 +22,7 @@ import (
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/render"
 	"zonewiki/internal/taskmodel"
+	"zonewiki/internal/tasksyntax"
 )
 
 // AsStr: the field name of a task request (raw, its value) as a string, or
@@ -229,12 +230,12 @@ func (wk *Wiki) CreateTask(user Asker, data JSONObj, message string) (*Task, err
 // anything is written. The caller holds the task files' lock.
 func (wk *Wiki) writeNewTaskLocked(user Asker, t *Task, active []*Task, message string) error {
 	var made []string
-	if !t.Owner.Personal() && isGeneral(t.List) && wk.Settings().Users != nil {
+	if !t.Owner.Personal() && tasksyntax.IsGeneral(t.List) && wk.Settings().Users != nil {
 		path, err := wk.EnsureGeneralLocked(t.Owner)
 		if err != nil {
 			return err
 		}
-		made = NonEmpty([]string{path})
+		made = tasksyntax.NonEmpty([]string{path})
 	}
 	return wk.TaskFiles.WriteOpenLocked(user, active, message, made...)
 }
@@ -411,11 +412,11 @@ func (wk *Wiki) applyList(user Asker, t *Task, data JSONObj, fresh bool) error {
 		if err != nil {
 			return err
 		}
-		ref = CleanList(s)
+		ref = tasksyntax.CleanList(s)
 	}
 	lists := wk.TaskLists(user)
 	name, owner := "", wk.InboxOwner(user)
-	if ref != "" && !IsInbox(ref, lists) {
+	if ref != "" && !tasksyntax.IsInbox(ref, lists) {
 		l, ok := wk.writtenList(user, ref, lists, fresh)
 		if !ok || !wk.CanSeeList(user, l) {
 			return refusal.Refuse(MsgNoList, ref)
@@ -436,16 +437,16 @@ func (wk *Wiki) applyList(user Asker, t *Task, data JSONObj, fresh bool) error {
 	switch {
 	case fresh:
 	case toPrivate && !fromPrivate && name == "":
-		return ErrSharedListed
+		return tasksyntax.ErrSharedListed
 	case toPrivate && !fromPrivate:
-		return errSharedStays
+		return tasksyntax.ErrSharedStays
 	}
 	if !fresh {
 		given, err := writtenAssignee(user, t, data)
 		if err != nil {
 			return err
 		}
-		if err := wk.taskMoveAsked(user, t, data, ListInfo{Ref: ListRef(owner, name), Name: name, Owner: owner}, given); err != nil {
+		if err := wk.taskMoveAsked(user, t, data, ListInfo{Ref: tasksyntax.ListRef(owner, name), Name: name, Owner: owner}, given); err != nil {
 			return err
 		}
 	}
@@ -474,15 +475,15 @@ func (wk *Wiki) applyList(user Asker, t *Task, data JSONObj, fresh bool) error {
 // other ref, which names no list, as before. Who may put the task there is
 // applyList's to ask, as for any list.
 func (wk *Wiki) writtenList(user Asker, ref string, lists map[string]ListInfo, fresh bool) (ListInfo, bool) {
-	if l, ok := ResolveList(ref, lists); ok || !fresh {
+	if l, ok := tasksyntax.ResolveList(ref, lists); ok || !fresh {
 		return l, ok
 	}
-	owner, name, ok := addressedList(ref, taskmodel.SharedOwner, wk.InboxOwner(user))
-	if !ok || !isGeneral(name) || owner.Personal() || wk.Settings().Users == nil {
+	owner, name, ok := tasksyntax.AddressedList(ref, taskmodel.SharedOwner, wk.InboxOwner(user))
+	if !ok || !tasksyntax.IsGeneral(name) || owner.Personal() || wk.Settings().Users == nil {
 		return ListInfo{}, false
 	}
 	name = generalNameIn(owner, lists)
-	return ListInfo{Ref: ListRef(owner, name), Name: name, Owner: owner}, true
+	return ListInfo{Ref: tasksyntax.ListRef(owner, name), Name: name, Owner: owner}, true
 }
 
 // sharedBy: the private task t (its Owner set to none already) is shared
@@ -1245,20 +1246,13 @@ func (wk *Wiki) TagTasks(user Asker, ids, add, remove []string, message string) 
 		if !set[t.ID] {
 			continue
 		}
-		t.Tags = Retag(t.Tags, addTags, removeTags)
+		t.Tags = tasksyntax.Retag(t.Tags, addTags, removeTags)
 		updated = append(updated, t)
 	}
 	return updated, wk.TaskFiles.WriteBothLocked(user, active, closed, message)
 }
 
 // ---- the manual order ----
-
-// TaskMove: a task given its place in the manual order between two tasks,
-// named by their ids: After, the one now before it ("": none), and Before,
-// the next one after it that doesn't move ("": none). What a list sends
-// for a drop (TasksCore.orderMoves), and what a position comes to
-// (movesTo).
-type TaskMove struct{ ID, After, Before string }
 
 // manualOrder: the manual order as a write places tasks in it. Each space
 // has its own, of its open tasks (those of one owner, Task.Owner): active
@@ -1449,47 +1443,19 @@ func (o manualOrder) makeRoom(t *Task, lo float64) float64 {
 
 // PutOnTop puts the open tasks moved, which a write took into another
 // space, on top of their new space's order, as a new task there goes, in
-// the order they had (byPlace); active: every open task the write has,
+// the order they had (tasksyntax.ByPlace); active: every open task the write has,
 // moved among them.
 func PutOnTop(active, moved []*Task) {
 	if len(moved) == 0 {
 		return
 	}
 	moved = slices.Clone(moved)
-	slices.SortStableFunc(moved, byPlace)
+	slices.SortStableFunc(moved, tasksyntax.ByPlace)
 	ids := make([]string, len(moved))
 	for i, t := range moved {
 		ids[i] = t.ID
 	}
 	_ = moveTo(active, ids, OrderPos{At: "top"}) // each of active: nothing to refuse
-}
-
-// OpenOrder: the manual order over several spaces (All tasks, a tag's, a
-// person's, search_tasks'), as a comparison of two tasks: space by space,
-// each in its own order (byPlace): the main space first, then the asker's
-// own, then the made spaces in the order spaces names them (SpaceOrder:
-// by title), one it doesn't name after them, by name. The browser's rule
-// is TasksCore.openOrder; both run through go/testdata/order_cases.json.
-// My tasks has an order of its own (MineOrder) and uses it only where its
-// user ranked nothing.
-func OpenOrder(spaces []string) func(a, b *Task) int {
-	rank := func(t *Task) (int, string) {
-		name, made := t.Owner.Group()
-		switch i := slices.Index(spaces, name); {
-		case t.Private():
-			return 1, ""
-		case !made:
-			return 0, ""
-		case i >= 0:
-			return 2 + i, ""
-		}
-		return 2 + len(spaces), name
-	}
-	return func(a, b *Task) int {
-		ra, na := rank(a)
-		rb, nb := rank(b)
-		return cmp.Or(cmp.Compare(ra, rb), strings.Compare(na, nb), byPlace(a, b))
-	}
 }
 
 // LeftItsSpace: the closed task t, which a write took into another space,
@@ -1510,21 +1476,6 @@ func PlaceReopened(active, reopened []*Task) {
 		}
 	}
 	PutOnTop(active, unplaced)
-}
-
-// byPlace: a before b in one space's manual order, as the views show it
-// (TasksCore.byOpenOrder): a task not yet placed (no sort_order) first,
-// newest first, then by place.
-func byPlace(a, b *Task) int {
-	switch {
-	case a.SortOrder != nil && b.SortOrder != nil:
-		return cmp.Compare(*a.SortOrder, *b.SortOrder)
-	case a.SortOrder != nil:
-		return 1
-	case b.SortOrder != nil:
-		return -1
-	}
-	return strings.Compare(b.CreatedAt, a.CreatedAt)
 }
 
 // OrderPos: a position in the manual order that a write puts tasks at: At
@@ -1753,7 +1704,7 @@ func (u *taskUndo) title() said {
 	if t == nil {
 		t = u.left
 	}
-	if title := shortTitle(t); title != "" {
+	if title := tasksyntax.ShortTitle(t); title != "" {
 		return msgQuoted.With(title)
 	}
 	return msgUndoTaskUntitled.With()
@@ -1976,7 +1927,7 @@ func (wk *Wiki) mayUndoTask(user Asker, u *taskUndo, cur *Task, lists map[string
 		return refusal.Refuse(msgNoPrivate)
 	}
 	if to.List != "" {
-		l, ok := lists[TaskListRef(to, lists)]
+		l, ok := lists[tasksyntax.TaskListRef(to, lists)]
 		if !ok {
 			return refusal.RefuseAs(refusal.RefusedConflict, msgUndoTaskListGone, u.title(), to.List)
 		}
@@ -1989,7 +1940,7 @@ func (wk *Wiki) mayUndoTask(user Asker, u *taskUndo, cur *Task, lists map[string
 	if cur == nil {
 		return nil
 	}
-	if l, ok := lists[TaskListRef(cur, lists)]; ok && cur.List != "" {
+	if l, ok := lists[tasksyntax.TaskListRef(cur, lists)]; ok && cur.List != "" {
 		if err := wk.MayWriteTasksAt(user, wk.OwnerPlace(l.Owner)); err != nil {
 			return err
 		}

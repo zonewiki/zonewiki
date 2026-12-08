@@ -151,12 +151,6 @@ const (
 // A task embed's settings (CheckEmbedSettings, ErrEmbedChanged,
 // setEmbedParamsOp).
 const (
-	msgTaskEmbedValueInvalid    message = "Not a value for %s: %q"
-	msgTaskEmbedNotSetting      message = "Not a setting: %q"
-	msgTaskEmbedLimitInvalid    message = "The limit is a number from 1 to 99"
-	msgTaskEmbedHomeInvalid     message = "home is off (the list's tasks are left out of My tasks) or not set"
-	msgTaskEmbedAssigneeInvalid message = "Not a value for assignee: user names, me or none, as a|b (either) or -a (not theirs)"
-	msgTaskEmbedPageChanged     message = "The page has changed since. Reload it and try again."
 	MsgTaskEmbedNothingToChange message = "Nothing to change"
 	MsgAllTasksNotOwner         message = "The settings of All tasks are changed by the owners of the main space"
 )

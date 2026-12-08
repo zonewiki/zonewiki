@@ -24,6 +24,7 @@ import (
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/semantic"
 	"zonewiki/internal/settingsfile"
+	"zonewiki/internal/tasksyntax"
 	"zonewiki/internal/wiki"
 )
 
@@ -446,7 +447,7 @@ func OwnList(t *testing.T, wk *wiki.Wiki, user string) string {
 // TeamList: the shared list "team", made when it isn't there.
 func TeamList(t *testing.T, wk *wiki.Wiki, user string) string {
 	t.Helper()
-	if _, ok := wiki.ResolveList("team", wk.TaskLists(wiki.AsUser(user))); !ok {
+	if _, ok := tasksyntax.ResolveList("team", wk.TaskLists(wiki.AsUser(user))); !ok {
 		if _, err := wk.CreateListOp(wiki.AsUser(user), "team", false, false, "", ""); err != nil {
 			t.Fatal(err)
 		}

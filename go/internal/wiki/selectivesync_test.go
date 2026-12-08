@@ -12,6 +12,7 @@ import (
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/taskmodel"
+	"zonewiki/internal/tasksyntax"
 )
 
 // selectiveSyncs: atomicfile.SyncFile swapped, till the test ends, for one
@@ -166,7 +167,7 @@ func TestTheMovesPagesAreWrittenDurably(t *testing.T) {
 		}
 	}
 	n := 0
-	for _, rel := range SortedKeys(m.Pages) {
+	for _, rel := range tasksyntax.SortedKeys(m.Pages) {
 		if p := wk.SafePath(strings.TrimSuffix(rel, ".md")); p != "" && Exists(p) {
 			n++
 			if !durablyWritten(synced(), p) {

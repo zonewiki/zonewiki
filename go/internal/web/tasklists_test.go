@@ -10,6 +10,7 @@ import (
 	"zonewiki/internal/asker"
 	"zonewiki/internal/people"
 	"zonewiki/internal/refusal"
+	"zonewiki/internal/tasksyntax"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
 )
@@ -20,7 +21,7 @@ import (
 // counts are the Tasks links'.
 func TestMyTasks(t *testing.T) {
 	wk := wikitest.New(t, nil)
-	day := wiki.IsoDay(wk.Today())
+	day := tasksyntax.IsoDay(wk.Today())
 	// Without lists and users: every task.
 	wikitest.NewTask(t, wk, "", "Loose", false, "due_date", day)
 	all := func(u string) []string {
@@ -112,10 +113,10 @@ func TestMyTasks(t *testing.T) {
 		t.Errorf("vera: %v", got)
 	}
 	// The scope by its name, as the routes and the counts ask for it.
-	if paramsScope(wk.MineParams(wiki.AsUser("alice"))) != wiki.MineScope || paramsScope(mineScopeParams) != wiki.MineScope {
+	if paramsScope(wk.MineParams(wiki.AsUser("alice"))) != tasksyntax.MineScope || paramsScope(mineScopeParams) != tasksyntax.MineScope {
 		t.Error("mine=1 isn't the scope of My tasks")
 	}
-	in := wk.ScopeFilter(wiki.AsUser("bob"), wiki.MineScope, wk.TaskLists(wiki.AsUser("bob")))
+	in := wk.ScopeFilter(wiki.AsUser("bob"), tasksyntax.MineScope, wk.TaskLists(wiki.AsUser("bob")))
 	if in(&wiki.Task{List: "work"}) || !in(&wiki.Task{List: "work", Assignee: "bob"}) || in(&wiki.Task{List: "work", Assignee: "alice"}) {
 		t.Error("ScopeFilter(MineScope)")
 	}
@@ -134,7 +135,7 @@ func TestMyTasksSettings(t *testing.T) {
 		t.Fatal(err)
 	}
 	p := wk.MineParams(wiki.AsUser("alice"))
-	if p.Get("view") != "open" || p.Get("limit") != "5" || paramsScope(p) != wiki.MineScope {
+	if p.Get("view") != "open" || p.Get("limit") != "5" || paramsScope(p) != tasksyntax.MineScope {
 		t.Errorf("alice's: %v", p.M)
 	}
 	if q := wk.MineParams(wiki.AsUser("bob")); q.Has("view") || q.Has("limit") {
@@ -143,7 +144,7 @@ func TestMyTasksSettings(t *testing.T) {
 	if !strings.Contains(wikitest.FileText(t, wk.TaskFiles.ListsPath("alice")), `"mine": {"view": "open", "limit": "5"}`) {
 		t.Errorf("her registry:\n%s", wikitest.FileText(t, wk.TaskFiles.ListsPath("alice")))
 	}
-	if err := wk.SetMineParams(wiki.AsUser("alice"), "", map[string]string{"limit": "9"}); err != wiki.ErrEmbedChanged {
+	if err := wk.SetMineParams(wiki.AsUser("alice"), "", map[string]string{"limit": "9"}); err != tasksyntax.ErrEmbedChanged {
 		t.Errorf("a save from an old dialog: %v", err)
 	}
 	if err := wk.SetMineParams(wiki.AsUser("alice"), p.Src.Raw, map[string]string{"limit": ""}); err != nil {
@@ -167,18 +168,18 @@ func TestInboxScope(t *testing.T) {
 	wikitest.MustList(t, wk, "", "shop", false)
 	lists := wk.TaskLists(asker.Asker{})
 	filed, loose := &wiki.Task{ID: "1", Title: "Filed", List: "shop"}, &wiki.Task{ID: "2", Title: "Loose"}
-	if !wiki.IsInbox(" Inbox ", lists) || !wiki.IsInbox(" None ", lists) || wiki.IsInbox("shop", lists) || wiki.IsInbox("", lists) {
+	if !tasksyntax.IsInbox(" Inbox ", lists) || !tasksyntax.IsInbox(" None ", lists) || tasksyntax.IsInbox("shop", lists) || tasksyntax.IsInbox("", lists) {
 		t.Error("IsInbox")
 	}
 	for _, ref := range []string{"inbox", "none"} {
-		if !wiki.InScope(loose, ref, lists, "") || wiki.InScope(filed, ref, lists, "") {
+		if !tasksyntax.InScope(loose, ref, lists, "") || tasksyntax.InScope(filed, ref, lists, "") {
 			t.Errorf("InScope(%s)", ref)
 		}
 	}
-	if !wiki.InScope(filed, "shop", lists, "") || wiki.InScope(loose, "shop", lists, "") {
+	if !tasksyntax.InScope(filed, "shop", lists, "") || tasksyntax.InScope(loose, "shop", lists, "") {
 		t.Error("InScope")
 	}
-	if c := web(wk).countTasks(asker.Asker{}, []*wiki.Task{filed, loose, {ID: "3", Title: "Due", DueDate: wiki.IsoDay(wk.Today())}}, lists, web(wk).inboxParams(asker.Asker{})); c.Count != 1 || c.Focus != 1 {
+	if c := web(wk).countTasks(asker.Asker{}, []*wiki.Task{filed, loose, {ID: "3", Title: "Due", DueDate: tasksyntax.IsoDay(wk.Today())}}, lists, web(wk).inboxParams(asker.Asker{})); c.Count != 1 || c.Focus != 1 {
 		t.Errorf("the Inbox's counts %+v", c)
 	}
 	for _, name := range []string{"none", "inbox"} {
@@ -187,7 +188,7 @@ func TestInboxScope(t *testing.T) {
 		}
 		lists = wk.TaskLists(asker.Asker{})
 		own := &wiki.Task{ID: "4", Title: "In the list", List: name}
-		if wiki.IsInbox(name, lists) || !wiki.InScope(own, name, lists, "") || wiki.InScope(loose, name, lists, "") {
+		if tasksyntax.IsInbox(name, lists) || !tasksyntax.InScope(own, name, lists, "") || tasksyntax.InScope(loose, name, lists, "") {
 			t.Errorf("a list called %s is that list", name)
 		}
 	}
@@ -209,7 +210,7 @@ func TestTasksPageCaseOfAList(t *testing.T) {
 	if len(c.sections) != 1 || c.sections[0].ID != "backlinks" || c.chip == "" {
 		t.Errorf("a list's backlinks: %v", c.sections)
 	}
-	if c := web(wk).listTasksCase(rq, wiki.InboxRef); !c.inbox || c.list != nil || c.place != wiki.InboxRef || c.title != "Inbox" || c.crumbs[1].Label != "Inbox" {
+	if c := web(wk).listTasksCase(rq, tasksyntax.InboxRef); !c.inbox || c.list != nil || c.place != tasksyntax.InboxRef || c.title != "Inbox" || c.crumbs[1].Label != "Inbox" {
 		t.Errorf("the Inbox: %+v", c)
 	}
 	c = web(wk).listTasksCase(rq, "nosuch")
@@ -229,7 +230,7 @@ func TestANewListsForNamesAPrivateSpace(t *testing.T) {
 		known   bool
 	}{
 		"private:journal": {true, "journal", true}, " private:Journal ": {true, "Journal", true},
-		"private:": {false, wiki.NoSpace("private:"), false}, "private": {true, "", true},
+		"private:": {false, tasksyntax.NoSpace("private:"), false}, "private": {true, "", true},
 	} {
 		if private, group, known := newListPlace(v); private != want.private || group != want.group || known != want.known {
 			t.Errorf("newListPlace(%q): %v %q %v", v, private, group, known)

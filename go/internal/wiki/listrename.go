@@ -16,6 +16,7 @@ import (
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
+	"zonewiki/internal/tasksyntax"
 )
 
 // listRename: what a rename did, as far as its user may see.
@@ -116,7 +117,7 @@ func (wk *Wiki) ListRenameAsked(user Asker, ref, newName string) (ListInfo, stri
 	if err != nil {
 		return ListInfo{}, "", err
 	}
-	name, err := checkListName(newName)
+	name, err := tasksyntax.CheckListName(newName)
 	if err != nil {
 		return ListInfo{}, "", err
 	}
@@ -126,7 +127,7 @@ func (wk *Wiki) ListRenameAsked(user Asker, ref, newName string) (ListInfo, stri
 	if err := wk.generalNameRefused(user, name, l.Owner, false); err != nil {
 		return ListInfo{}, "", err
 	}
-	if nameTaken(name, l.Owner, lists, l.Ref) {
+	if tasksyntax.NameTaken(name, l.Owner, lists, l.Ref) {
 		return ListInfo{}, "", refusal.RefuseAs(refusal.RefusedExists, msgListRenameExists, name, l.Name)
 	}
 	return l, name, nil
@@ -148,11 +149,11 @@ func (wk *Wiki) PlanListRename(user Asker, l ListInfo, name string) (*listRename
 	if entry == nil || reg.Find(name) != nil {
 		return nil, refusal.RefuseAs(refusal.RefusedConflict, msgListsChanged)
 	}
-	if regTaken(reg, name, l.Name) {
+	if tasksyntax.RegTaken(reg, name, l.Name) {
 		return nil, refusal.RefuseAs(refusal.RefusedExists, msgListExists, name)
 	}
-	if isGeneral(entry.Name) {
-		// Its owners were read as none (listInfo): owners an older Zonewiki
+	if tasksyntax.IsGeneral(entry.Name) {
+		// Its owners were read as none (tasksyntax.ListInfoOf): owners an older Zonewiki
 		// or who made it left in its entry don't come to manage it under
 		// its new name.
 		entry.SetOwners(nil)
@@ -198,7 +199,7 @@ func (wk *Wiki) newListPlan(user Asker, l ListInfo, to Owner, name string) (*lis
 			return nil, err
 		}
 	}
-	return &listRenamePlan{l: l, to: to, name: name, into: into, owners: owners, pins: pins, regs: regs, Done: &listRename{Ref: ListRef(to, name)}}, nil
+	return &listRenamePlan{l: l, to: to, name: name, into: into, owners: owners, pins: pins, regs: regs, Done: &listRename{Ref: tasksyntax.ListRef(to, name)}}, nil
 }
 
 // renameFor: how the text and the pins of owner o (the pages and tasks of
@@ -212,9 +213,9 @@ func (p *listRenamePlan) renameFor(o Owner) func(ref string, home Owner) string 
 			return r
 		}
 		if p.to != p.l.Owner {
-			return ListRefOn(p.to, p.name, home)
+			return tasksyntax.ListRefOn(p.to, p.name, home)
 		}
-		a := ParseListAddress(r)
+		a := tasksyntax.ParseListAddress(r)
 		a.Name = p.name
 		return a.String()
 	}
@@ -223,7 +224,7 @@ func (p *listRenamePlan) renameFor(o Owner) func(ref string, home Owner) string 
 // addressNames: the address ref, read in the space home by the owner o (whose
 // own private/ is), names the list l.
 func addressNames(ref string, home, o Owner, l ListInfo) bool {
-	owner, name, ok := addressedList(ref, home, o)
+	owner, name, ok := tasksyntax.AddressedList(ref, home, o)
 	return ok && owner == l.Owner && name == l.Name
 }
 
@@ -269,7 +270,7 @@ func (p *listRenamePlan) scanTasks(wk *Wiki) error {
 func (p *listRenamePlan) renameText(t *Task, o, home Owner) bool {
 	changed := false
 	for _, field := range []*string{&t.Title, &t.Description} {
-		if n := renameListInText(*field, home, p.renameFor(o)); n != *field {
+		if n := tasksyntax.RenameListInText(*field, home, p.renameFor(o)); n != *field {
 			*field, changed = n, true
 		}
 	}
@@ -304,7 +305,7 @@ func (p *listRenamePlan) scanPages(wk *Wiki, user Asker) error {
 			oplog.Logf("rename of list #%s: %v", p.l.Name, err)
 			return refusal.Refuse(msgRenamePageUnreadable)
 		}
-		if n := renameListInText(text, o, p.renameFor(o)); n != text {
+		if n := tasksyntax.RenameListInText(text, o, p.renameFor(o)); n != text {
 			p.Pages = append(p.Pages, listRenamePage{page, n})
 			if wk.CanSee(user, page.Slug) {
 				p.Done.Pages = append(p.Done.Pages, page.Slug)
@@ -394,11 +395,11 @@ func (wk *Wiki) writeListRefs(user Asker, plan *listRenamePlan) (written []strin
 }
 
 // pinsFollow: plan's registries with their pins of the list re-pointed
-// (renameRefs), not written; the owners of those whose pins changed.
+// (tasksyntax.RenameRefs), not written; the owners of those whose pins changed.
 func (p *listRenamePlan) pinsFollow() []Owner {
 	var changed []Owner
 	for _, o := range p.pins {
-		if renameRefs(p.regs[o], pinsRenamed(p.renameFor(o))) {
+		if tasksyntax.RenameRefs(p.regs[o], pinsRenamed(p.renameFor(o))) {
 			changed = append(changed, o)
 		}
 	}

@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/people"
+	"zonewiki/internal/tasksyntax"
 
 	"zonewiki/internal/taskmodel"
 )
@@ -197,7 +198,7 @@ func TestNoListIsMadeInARemovedPrivateSpace(t *testing.T) {
 		if err := wk.MayWriteTasksAt(AsUser("alice"), wk.OwnerPlace(journalOwner)); err == nil || err.Error() != strings.ReplaceAll(never.Error(), "nospace", "journal") {
 			t.Errorf("%s: writing the removed journal's tasks: %v", when, err)
 		}
-		if regTaken(wk.TaskFiles.ReadLists(journalOwner), "late") {
+		if tasksyntax.RegTaken(wk.TaskFiles.ReadLists(journalOwner), "late") {
 			t.Errorf("%s: written into the journal's registry", when)
 		}
 		if _, err := wk.undoFileRefusal(AsUser("alice"), "", "abc1234", FileChange{Path: tasksFile, Kind: 'M'}, nil, nil); err == nil {

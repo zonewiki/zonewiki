@@ -36,6 +36,7 @@ import (
 	"strings"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/semantic"
+	"zonewiki/internal/tasksyntax"
 	"zonewiki/internal/wiki"
 )
 
@@ -202,13 +203,13 @@ func evalNumbers(ranks []int, k int) map[string]float64 {
 // mode with a floor that didn't run (hybrid without its model) is under it:
 // a floor nobody measured holds nothing.
 func (f evalFloors) check(modes []string, byMode map[string][]int, k int) (under, over []string) {
-	for _, mode := range wiki.SortedKeys(f) {
+	for _, mode := range tasksyntax.SortedKeys(f) {
 		if !slices.Contains(modes, mode) {
 			under = append(under, mode+" didn't run (semantic search needs ZONE_SEMANTIC_SEARCH and its model)")
 			continue
 		}
 		got := evalNumbers(byMode[mode], k)
-		for _, measure := range wiki.SortedKeys(f[mode]) {
+		for _, measure := range tasksyntax.SortedKeys(f[mode]) {
 			floor, have, known := f[mode][measure], got[measure], false
 			if _, known = got[measure]; !known {
 				under = append(under, fmt.Sprintf("%s %s: not a measure of this run (hit@1, hit@3, hit@%d, MRR)", mode, measure, k))

@@ -9,21 +9,6 @@ const (
 	msgListMineNotInOrder message = "Only an open task that is in My tasks has a place in its order"
 )
 
-// A write that would move a shared task out of the shared lists
-// (ErrSharedListed, errSharedStays).
-const (
-	msgListSharedTaskListed message = "A shared task is always in a list: move it to another shared list"
-	msgListSharedTaskStays  message = "A shared task stays shared: others have seen it. Make a new task in your private list and copy the text"
-)
-
-// A list's name (checkListName).
-const (
-	msgListNameMissing  message = "A list needs a name"
-	msgListNameBadChars message = "A list's name can't contain [ ] , | = / \" \\ or a line break"
-	msgListNameTooLong  message = "A list's name has at most 60 characters"
-	msgListNameInbox    message = "A list can't be called %s: that names the Inbox, the tasks in no list"
-)
-
 // A space's list (cleanGroup).
 const (
 	msgListGroupNoUsers   message = "A space's list needs users: this wiki has none"
@@ -83,26 +68,16 @@ const (
 )
 
 // Giving a shared list to another place (SetListPlaceOp); the place in
-// words (placeWords): a made space's, a private space's (Make private's
-// list moves), the main space's (msgSpaceMain).
+// words (tasksyntax.PlaceWords): a made space's, a private space's (Make private's
+// list moves), the main space's (tasksyntax.MsgSpaceMain).
 const (
-	msgListPlacePrivate      message = "#%s is private, yours alone: Make shared… gives it to the main space or to another space"
-	msgListPlaceUnchanged    message = "#%s is %s's already"
-	msgListPlaceTaken        message = "There is a list #%s in %s already. To make the two one, delete this one and move its tasks there."
-	msgListPlaceGroup        message = "the space %s"
-	msgListPlacePrivateSpace message = "the private space %s"
+	msgListPlacePrivate   message = "#%s is private, yours alone: Make shared… gives it to the main space or to another space"
+	msgListPlaceUnchanged message = "#%s is %s's already"
+	msgListPlaceTaken     message = "There is a list #%s in %s already. To make the two one, delete this one and move its tasks there."
 )
 
 // Following a list (FollowListOp).
 const (
 	msgListFollowNoUsers message = "This wiki has no users, so nobody follows a list"
 	msgListFollowPrivate message = "#%s is a private list, yours alone: there is no one else's news to follow"
-)
-
-// Changing a list itself, as a member who is no owner (notOwnerMsg): of
-// a list no one owns, of one with owners.
-const (
-	msgListNotOwnerSpace message = "#%s is changed by the owners of its space: its tasks are yours to change, the list itself (its name, its settings, deleting it) is not."
-	msgListNotOwner      message = "#%s is %s's list: its tasks are yours to change, the list itself (its name, its settings, deleting it) is theirs and its space's owners'."
-	msgListOwnersAnd     message = "%s's and %s"
 )

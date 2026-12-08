@@ -18,6 +18,7 @@ import (
 	"slices"
 	"strings"
 	"zonewiki/internal/refusal"
+	"zonewiki/internal/tasksyntax"
 )
 
 // spaceMoveQuestion: what moving what (a task by its title, a list by its
@@ -65,7 +66,7 @@ func confirmedMove(ask *AskError, confirm, to string) error {
 	if ask == nil {
 		return nil
 	}
-	if name, digest := SplitConfirm(confirm); CleanList(name) == to && digest == ask.Digest() {
+	if name, digest := SplitConfirm(confirm); tasksyntax.CleanList(name) == to && digest == ask.Digest() {
 		return nil
 	}
 	return ask
@@ -85,7 +86,7 @@ func (wk *Wiki) taskMoveAsked(user Asker, t *Task, data JSONObj, to ListInfo, gi
 	if err := wk.MayWriteTasksAt(user, wk.OwnerPlace(t.Owner)); err != nil {
 		return err
 	}
-	ask := wk.spaceMoveQuestion(msgQuoted.With(t.Title), "task "+t.ID+" "+ListRef(t.Owner, t.List)+" "+to.Ref, to.Ref, t.Owner, to.Owner, []string{given})
+	ask := wk.spaceMoveQuestion(msgQuoted.With(t.Title), "task "+t.ID+" "+tasksyntax.ListRef(t.Owner, t.List)+" "+to.Ref, to.Ref, t.Owner, to.Owner, []string{given})
 	if ask == nil {
 		return nil
 	}
@@ -120,7 +121,7 @@ func (wk *Wiki) leavesAsked(ask *AskError, yes string) error {
 // list by its name, its yes to the list, its address there and the tasks
 // it takes along.
 func (wk *Wiki) listMoveQuestion(l ListInfo, tasks []*Task, to Owner) *AskError {
-	return wk.spaceMoveQuestion(msgListQuoted.With(l.Name), "list "+l.Ref+" "+ListRef(to, l.Name)+" "+taskIDsOf(tasks, l), ListRef(to, l.Name), l.Owner, to, assigneesOf(tasks, l))
+	return wk.spaceMoveQuestion(msgListQuoted.With(l.Name), "list "+l.Ref+" "+tasksyntax.ListRef(to, l.Name)+" "+taskIDsOf(tasks, l), tasksyntax.ListRef(to, l.Name), l.Owner, to, assigneesOf(tasks, l))
 }
 
 // listTasksQuestion: what moving the tasks of the list l (of those tasks)
@@ -229,7 +230,7 @@ func ConfirmedDigest(confirm, to string) string {
 // name them all, so its yes is to them.
 func (wk *Wiki) moveQuestion(moves map[string]string) *AskError {
 	var all []*crossing
-	for _, o := range SortedKeys(moves) {
+	for _, o := range tasksyntax.SortedKeys(moves) {
 		from, to := wk.PlaceOf(o), wk.PlaceOf(moves[o])
 		if from.SamePeople(to) {
 			continue
@@ -265,7 +266,7 @@ type crossing struct {
 // its yes.
 func (wk *Wiki) moveFacts(moves map[string]string, all []*crossing) string {
 	var b strings.Builder
-	for _, o := range SortedKeys(moves) {
+	for _, o := range tasksyntax.SortedKeys(moves) {
 		fmt.Fprintf(&b, "move %q %q\n", o, moves[o])
 	}
 	var places []Place
@@ -354,13 +355,13 @@ func pagesSaid(n int) said {
 
 // namesOr: names in a row, the first most of them and how many more
 // ("anna, bo and 12 others"), the value of a text's %s: the names alone
-// are no words of any language and stay a nameList, the more a text of the
+// are no words of any language and stay a tasksyntax.NameList, the more a text of the
 // catalog. No names are none ("").
 func namesOr(names []string, most int) fmt.Stringer {
 	if len(names) > most {
 		return msgNamesAndOthers.With(strings.Join(names[:most], ", "), len(names)-most)
 	}
-	return nameList(strings.Join(names, ", "))
+	return tasksyntax.NameList(strings.Join(names, ", "))
 }
 
 // peopleNamed: the people named, each once, A–Z, in a row ("anna, bo and
@@ -381,15 +382,7 @@ func peopleNamed(names []string) fmt.Stringer {
 // bo and carol"), one name as it is.
 func namesAnd(names []string) fmt.Stringer {
 	if len(names) == 1 {
-		return nameList(names[0])
+		return tasksyntax.NameList(names[0])
 	}
-	return msgNamesAnd.With(nameList(strings.Join(names[:len(names)-1], ", ")), nameList(names[len(names)-1]))
+	return msgNamesAnd.With(tasksyntax.NameList(strings.Join(names[:len(names)-1], ", ")), tasksyntax.NameList(names[len(names)-1]))
 }
-
-// nameList: names in a row (anna, bo), or a single name, as the value of a
-// text's %s where another value of the same %s is a said: what names say
-// is themselves, in any language. String gives them as they are
-// (fmt.Stringer).
-type nameList string
-
-func (n nameList) String() string { return string(n) }

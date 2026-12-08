@@ -9,6 +9,7 @@ import (
 	"testing"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/taskmodel"
+	"zonewiki/internal/tasksyntax"
 )
 
 // A space's list deleted with no list named for its tasks: they stay in the
@@ -26,13 +27,13 @@ func TestASpacesListDeletedKeepsItsTasksInItsSpace(t *testing.T) {
 		t.Fatal(err)
 	}
 	dev := taskmodel.SpaceOwner("dev")
-	if got := openByID(wk, "alice")[task.ID]; got == nil || got.Owner != dev || got.List != GeneralListName {
+	if got := openByID(wk, "alice")[task.ID]; got == nil || got.Owner != dev || got.List != tasksyntax.GeneralListName {
 		t.Errorf("the task after its list went: %+v", got)
 	}
 	if got := openByID(wk, "bob")[task.ID]; got != nil {
 		t.Errorf("bob, outside the space, sees its task in list %q of owner %q", got.List, got.Owner)
 	}
-	if wk.TaskFiles.ReadLists(dev).Find(GeneralListName) == nil || wk.TaskFiles.ReadLists(taskmodel.SharedOwner).Find(GeneralListName) != nil {
+	if wk.TaskFiles.ReadLists(dev).Find(tasksyntax.GeneralListName) == nil || wk.TaskFiles.ReadLists(taskmodel.SharedOwner).Find(tasksyntax.GeneralListName) != nil {
 		t.Error("general is made in the main space, or not in the space")
 	}
 	if l, ok := wk.TaskLists(AsUser("alice"))["dev/general"]; !ok || l.Owner != dev {
@@ -137,7 +138,7 @@ func TestASnapshotWhoseListIsGoneGoesToItsSpace(t *testing.T) {
 		return task, wk.PlaceSnapshot(AsUser(user), task, snap, wk.TaskLists(AsUser(user))), false
 	}
 	dev := taskmodel.SpaceOwner("dev")
-	if task, general, inbox := place("alice", `{"list":"devplans-renamed","space":"dev"}`); !general || inbox || task.Owner != dev || task.List != GeneralListName {
+	if task, general, inbox := place("alice", `{"list":"devplans-renamed","space":"dev"}`); !general || inbox || task.Owner != dev || task.List != tasksyntax.GeneralListName {
 		t.Errorf("alice's: owner %q, list %q (general %v, inbox %v)", task.Owner, task.List, general, inbox)
 	}
 	// Its own list, when it is there.
@@ -159,7 +160,7 @@ func TestASnapshotWhoseListIsGoneGoesToItsSpace(t *testing.T) {
 		}
 	}
 	// A main space's task: the main space's general, as before.
-	if task, general, inbox := place("bob", `{"list":"gone"}`); !general || inbox || task.Owner != taskmodel.SharedOwner || task.List != GeneralListName {
+	if task, general, inbox := place("bob", `{"list":"gone"}`); !general || inbox || task.Owner != taskmodel.SharedOwner || task.List != tasksyntax.GeneralListName {
 		t.Errorf("a main space's task: owner %q, list %q", task.Owner, task.List)
 	}
 	// With general a list of the main space, the space's is its own all the same.
@@ -211,7 +212,7 @@ func TestEachPlaceHasItsOwnGeneral(t *testing.T) {
 		t.Fatalf("dev's list, no list named, with a main space's general: %v", err)
 	}
 	dev := taskmodel.SpaceOwner("dev")
-	if got := openByID(wk, "alice")[inDev.ID]; got == nil || got.List != GeneralListName || got.Owner != dev {
+	if got := openByID(wk, "alice")[inDev.ID]; got == nil || got.List != tasksyntax.GeneralListName || got.Owner != dev {
 		t.Errorf("dev's task: %+v", got)
 	}
 	mustList(t, wk, "bob", "board", false)
@@ -219,7 +220,7 @@ func TestEachPlaceHasItsOwnGeneral(t *testing.T) {
 	if _, err := wk.DeleteListOp(AsUser("bob"), "board", "", false, "", ""); err != nil {
 		t.Errorf("bob's main-space list, no list named: %v", err)
 	}
-	if got := openByID(wk, "bob")[inMain.ID]; got == nil || got.List != GeneralListName || !got.Owner.Shared() {
+	if got := openByID(wk, "bob")[inMain.ID]; got == nil || got.List != tasksyntax.GeneralListName || !got.Owner.Shared() {
 		t.Errorf("bob's task: %+v", got)
 	}
 	// Restores: each to its own place's.
@@ -235,16 +236,16 @@ func TestEachPlaceHasItsOwnGeneral(t *testing.T) {
 			t.Fatal(err)
 		}
 		general := wk.PlaceSnapshot(AsUser(c.user), task, snap, wk.TaskLists(AsUser(c.user)))
-		if task.Owner != c.owner || task.List != GeneralListName || general == strings.Contains(c.snap, `"general"`) {
+		if task.Owner != c.owner || task.List != tasksyntax.GeneralListName || general == strings.Contains(c.snap, `"general"`) {
 			t.Errorf("%s %s: owner %q list %q general %v", c.user, c.snap, task.Owner, task.List, general)
 		}
 	}
 	// alice sees both, by their refs; bob the main space's alone.
 	lists := wk.TaskLists(AsUser("alice"))
-	if l, ok := ResolveList("general", lists); !ok || !l.Owner.Shared() {
+	if l, ok := tasksyntax.ResolveList("general", lists); !ok || !l.Owner.Shared() {
 		t.Errorf("alice's general: %+v", l)
 	}
-	if l, ok := ResolveList("dev/general", lists); !ok || l.Owner != dev || TaskListRef(openByID(wk, "alice")[inDev.ID], lists) != "dev/general" {
+	if l, ok := tasksyntax.ResolveList("dev/general", lists); !ok || l.Owner != dev || tasksyntax.TaskListRef(openByID(wk, "alice")[inDev.ID], lists) != "dev/general" {
 		t.Errorf("alice's dev/general: %+v", l)
 	}
 	for ref, l := range wk.TaskLists(AsUser("bob")) {
@@ -271,7 +272,7 @@ func TestEachPlaceHasItsOwnGeneral(t *testing.T) {
 	if got := refsOf(wk.PinnedLists(AsUser("alice"), wk.TaskLists(AsUser("alice")))); len(got) != 0 {
 		t.Errorf("alice's pins: %v", got)
 	}
-	if wk.TaskFiles.ReadLists(taskmodel.SharedOwner).Find(GeneralListName) == nil || wk.TaskFiles.ReadLists(dev).Find(GeneralListName) != nil {
+	if wk.TaskFiles.ReadLists(taskmodel.SharedOwner).Find(tasksyntax.GeneralListName) == nil || wk.TaskFiles.ReadLists(dev).Find(tasksyntax.GeneralListName) != nil {
 		t.Error("the wrong general went")
 	}
 }
@@ -288,10 +289,10 @@ func TestAPlainNameIsOneSpacesList(t *testing.T) {
 	}
 	dev := taskmodel.SpaceOwner("dev")
 	lists := wk.TaskLists(AsUser("alice"))
-	if l, ok := ResolveList("plans", lists); ok {
+	if l, ok := tasksyntax.ResolveList("plans", lists); ok {
 		t.Errorf("plans where there is no page is %q's", l.Owner)
 	}
-	if l, ok := ResolveList("dev/plans", lists); !ok || l.Owner != dev || l.Ref != "dev/plans" {
+	if l, ok := tasksyntax.ResolveList("dev/plans", lists); !ok || l.Owner != dev || l.Ref != "dev/plans" {
 		t.Errorf("dev/plans: %+v", l)
 	}
 	if l, ok := wk.ListOnPage("plans", "spaces/dev/notes", lists); !ok || l.Owner != dev {
@@ -310,7 +311,7 @@ func TestAPlainNameIsOneSpacesList(t *testing.T) {
 	if l, ok := wk.ListOnPage("board", "spaces/dev/notes", wk.TaskLists(AsUser("alice"))); ok {
 		t.Errorf("board on a page of dev is %q's", l.Owner)
 	}
-	if _, ok := ResolveList("dev/plans", wk.TaskLists(AsUser("bob"))); ok {
+	if _, ok := tasksyntax.ResolveList("dev/plans", wk.TaskLists(AsUser("bob"))); ok {
 		t.Error("bob, not in dev, has dev/plans")
 	}
 	// A snapshot names its list by its address.
@@ -414,7 +415,7 @@ func TestTwoSpacesHaveAListOfOneName(t *testing.T) {
 	if _, ok := lists["doing"]; !ok {
 		t.Error("the main space's doing went with dev's")
 	}
-	if got := openByID(wk, "alice"); got[inMain.ID].List != "doing" || got[inDev.ID].List != GeneralListName || got[inDev.ID].Owner != dev {
+	if got := openByID(wk, "alice"); got[inMain.ID].List != "doing" || got[inDev.ID].List != tasksyntax.GeneralListName || got[inDev.ID].Owner != dev {
 		t.Errorf("the tasks after dev's delete: %+v, %+v", got[inMain.ID], got[inDev.ID])
 	}
 	if got := refsOf(wk.PinnedLists(alice, lists)); !slices.Equal(got, []string{"doing"}) {

@@ -41,6 +41,7 @@ import (
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
+	"zonewiki/internal/tasksyntax"
 )
 
 // A public wiki (ZONE_PUBLIC in the deployment's settings, with users;
@@ -489,7 +490,7 @@ func (wk *Wiki) pinOwners(l ListInfo) []Owner {
 // to rename or delete. An admin is no owner by being an admin: the main
 // space's first list makes them its owners (admins:owns), and a space whose
 // owning entries take in no one is an admin's to hand on, not everyone's to
-// manage. A list called general has no owners of its own (listInfo reads
+// manage. A list called general has no owners of its own (tasksyntax.ListInfoOf reads
 // none, whoever made it or renamed it so, and what an older Zonewiki wrote
 // into its entry too): it is its space's owners' alone. Without users whoever may write may manage, as before.
 func (wk *Wiki) CanManageList(user Asker, l ListInfo) bool {
@@ -926,7 +927,7 @@ func (wk *Wiki) listCameToSeen(user Asker, sha, msg string, named []string) bool
 // name moved to owner's place (SetListPlaceOp) or made shared there
 // (ShareListOp), a message that names nothing but the list and that place.
 func saysListCameTo(msg, name string, owner Owner) bool {
-	if msg == commitwords.ListMovedTo.Say(name, placeWords(owner).String()) {
+	if msg == commitwords.ListMovedTo.Say(name, tasksyntax.PlaceWords(owner).String()) {
 		return true
 	}
 	if g, ok := owner.Group(); ok {

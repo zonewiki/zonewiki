@@ -45,6 +45,7 @@ import (
 	"zonewiki/internal/place"
 	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/taskfiles"
+	"zonewiki/internal/tasksyntax"
 )
 
 // spacesFormat: the format in which, with users, a user's and a group's
@@ -990,7 +991,7 @@ func (wk *Wiki) whoseMoved(m *spacesMove, f folderMove) string {
 func (wk *Wiki) spacesPagesLines(m *spacesMove) []string {
 	var lines []string
 	if n := len(m.Pages); n > 0 {
-		names := SortedKeys(m.Pages)
+		names := tasksyntax.SortedKeys(m.Pages)
 		if n > 10 {
 			names = append(names[:10], fmt.Sprintf("and %d more", n-10))
 		}
@@ -1012,7 +1013,7 @@ func (m *spacesMove) taskFilesLines() []string {
 			by[to]++
 		}
 		var each []string
-		for _, to := range SortedKeys(by) {
+		for _, to := range tasksyntax.SortedKeys(by) {
 			each = append(each, fmt.Sprintf("%s/%s/ (%d)", to, place.TaskFilesDir, by[to]))
 		}
 		lines = append(lines, fmt.Sprintf("It moves the files of %d tasks from %s/ to their tasks' spaces: %s.", len(m.TaskFiles), place.TaskFilesDir,

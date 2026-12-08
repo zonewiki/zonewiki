@@ -18,13 +18,14 @@ import (
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/render"
 	"zonewiki/internal/taskmodel"
+	"zonewiki/internal/tasksyntax"
 	"zonewiki/internal/textsearch"
 	"zonewiki/internal/wiki"
 )
 
 var recurrenceUnits = map[string]string{"daily": "day", "weekly": "week", "monthly": "month", "yearly": "year"}
 
-func shortID(id string) string { return mdtext.RunePrefix(id, wiki.ShortIDLen) }
+func shortID(id string) string { return mdtext.RunePrefix(id, tasksyntax.ShortIDLen) }
 
 // mcpTaskText: one task for user's LLM: title, a line of facts
 // (status, private, tags, dates, repeat, list: of lists, the lists user
@@ -106,7 +107,7 @@ func (tl *Tools) mcpTaskText(t *wiki.Task, base string, user asker.Asker, lists 
 		}
 		facts = append(facts, keep+")")
 	}
-	list := wiki.TaskListRef(t, lists)
+	list := tasksyntax.TaskListRef(t, lists)
 	if list != "" {
 		facts = append(facts, "list: "+list)
 	}
@@ -145,7 +146,7 @@ func (tl *Tools) mcpTaskRefs(content, base string, user asker.Asker) string {
 	masked, _ := mdtext.MaskCode(content)
 	var refs []string
 	seen := map[string]bool{}
-	for _, m := range wiki.TaskRefRE.FindAllStringSubmatch(masked, -1) {
+	for _, m := range tasksyntax.TaskRefRE.FindAllStringSubmatch(masked, -1) {
 		if ref := strings.ToLower(m[1]); !seen[ref] {
 			seen[ref] = true
 			refs = append(refs, ref)
@@ -171,7 +172,7 @@ func (tl *Tools) mcpTaskRefs(content, base string, user asker.Asker) string {
 			facts = append(facts, "due "+t.DueDate)
 		}
 		lines = append(lines, "- [[task:"+ref+"]]: "+t.Title+" ("+strings.Join(facts, ", ")+") "+
-			base+tl.wk.TaskLink(t, wiki.TaskListRef(t, lists)))
+			base+tl.wk.TaskLink(t, tasksyntax.TaskListRef(t, lists)))
 	}
 	return "\n\n---\nTasks referenced on this page ([[task:…]]):\n" + strings.Join(lines, "\n")
 }
@@ -207,7 +208,7 @@ func (tl *Tools) mcpLinkedTasks(slug, content, base string, user asker.Asker) st
 			facts = append(facts, fmt.Sprintf("%d comments", t.Comments))
 		}
 		lines = append(lines, "- [[task:"+shortID(t.ID)+"]]: "+mdtext.PlainTaskTitle(t.Title)+" ("+strings.Join(facts, ", ")+") "+
-			base+tl.wk.TaskLink(wiki.TaskLinkObj(t), wiki.TaskListRef(wiki.TaskLinkObj(t), lists)))
+			base+tl.wk.TaskLink(tasksyntax.TaskLinkObj(t), tasksyntax.TaskListRef(tasksyntax.TaskLinkObj(t), lists)))
 	}
 	if len(lines) == 0 {
 		return ""
@@ -257,11 +258,11 @@ func (tl *Tools) taskSearchAsked(args jsonobj.Obj, user asker.Asker) (*taskSearc
 		return nil, err
 	}
 	s := &taskSearch{assignee: assignee, lists: tl.wk.TaskLists(user)}
-	if list = wiki.CleanList(strings.TrimLeft(strings.TrimSpace(list), "#")); list != "" {
-		if l, ok := wiki.ResolveList(list, s.lists); ok {
+	if list = tasksyntax.CleanList(strings.TrimLeft(strings.TrimSpace(list), "#")); list != "" {
+		if l, ok := tasksyntax.ResolveList(list, s.lists); ok {
 			s.scope = l.Ref
-		} else if wiki.IsInbox(list, s.lists) {
-			s.scope = wiki.InboxRef // list "inbox" (or "none"): the Inbox, the tasks in no list
+		} else if tasksyntax.IsInbox(list, s.lists) {
+			s.scope = tasksyntax.InboxRef // list "inbox" (or "none"): the Inbox, the tasks in no list
 		} else {
 			return nil, ToolErr("No list #" + list + " (list_tags shows the lists)")
 		}
@@ -321,12 +322,12 @@ func (tl *Tools) matchingTasks(s *taskSearch, user asker.Asker) []*wiki.SearchDo
 		if !tl.wk.CanSeeTask(user, d.Task) || s.status != "all" && (s.status == "open") != d.Task.IsOpen() || s.updated && !news[d.TaskID()] {
 			continue
 		}
-		have := wiki.TaskTagsLower(d.Task)
+		have := tasksyntax.TaskTagsLower(d.Task)
 		all := true
 		for w := range s.want {
 			all = all && have[w]
 		}
-		if all && wiki.InScope(d.Task, s.scope, s.lists, tl.wk.InboxOwner(user)) && tl.wk.AssigneeParamMatches(d.Task, s.assignee, user) && (!q.HasFilters() || tl.wk.AcceptsWhere(q, d) && q.Accepts(d.Text(tl.wk), d.Tags, d.Date(tl.wk)) && !q.HoldsExcluded(d.IndexTokens(tl.wk))) {
+		if all && tasksyntax.InScope(d.Task, s.scope, s.lists, tl.wk.InboxOwner(user)) && tl.wk.AssigneeParamMatches(d.Task, s.assignee, user) && (!q.HasFilters() || tl.wk.AcceptsWhere(q, d) && q.Accepts(d.Text(tl.wk), d.Tags, d.Date(tl.wk)) && !q.HoldsExcluded(d.IndexTokens(tl.wk))) {
 			docs = append(docs, d)
 		}
 	}
@@ -379,7 +380,7 @@ func (tl *Tools) sortTasks(s *taskSearch, docs []*wiki.SearchDoc, user asker.Ask
 				own[id] = i + 1
 			}
 		}
-		before := wiki.OpenOrder(tl.wk.SpaceOrder(user))
+		before := tasksyntax.OpenOrder(tl.wk.SpaceOrder(user))
 		sort.SliceStable(open, func(i, j int) bool {
 			a, b := open[i].Task, open[j].Task
 			if x, y := own[a.ID], own[b.ID]; x != 0 || y != 0 {
@@ -409,7 +410,7 @@ func (tl *Tools) sortTasks(s *taskSearch, docs []*wiki.SearchDoc, user asker.Ask
 // the first of them, as many as s asks.
 func (tl *Tools) taskSearchText(docs []*wiki.SearchDoc, s *taskSearch, base string, user asker.Asker) string {
 	limit := s.limit
-	day := wiki.IsoDay(tl.wk.Today())
+	day := tasksyntax.IsoDay(tl.wk.Today())
 	if len(docs) == 0 {
 		return "Today is " + day + ". No matching tasks."
 	}
@@ -589,7 +590,7 @@ func retagField(args jsonobj.Obj, task *wiki.Task, data jsonobj.Obj) error {
 	if err != nil {
 		return err
 	}
-	data.Set("tags", wiki.Retag(tags, add, remove))
+	data.Set("tags", tasksyntax.Retag(tags, add, remove))
 	return nil
 }
 
@@ -643,7 +644,7 @@ func (tl *Tools) tagHints(task *wiki.Task, user asker.Asker) string {
 	other := func(d *wiki.SearchDoc) bool {
 		return d.IsTask() && d.TaskID() != task.ID && tl.wk.CanSeeTask(user, d.Task)
 	}
-	have := wiki.TaskTagsLower(task)
+	have := tasksyntax.TaskTagsLower(task)
 	text := textsearch.ParseQuery(task.Title + " " + task.Description).Text
 	counts := map[string]int{}
 	var order []string
@@ -660,7 +661,7 @@ func (tl *Tools) tagHints(task *wiki.Task, user asker.Asker) string {
 				counts[tag]++
 				have[tag] = true // once per task
 			}
-			have = wiki.TaskTagsLower(task)
+			have = tasksyntax.TaskTagsLower(task)
 		}
 	}
 	out := ""
@@ -679,7 +680,7 @@ func (tl *Tools) tagHints(task *wiki.Task, user asker.Asker) string {
 		if !other(d) {
 			continue
 		}
-		for t := range wiki.TaskTagsLower(d.Task) {
+		for t := range tasksyntax.TaskTagsLower(d.Task) {
 			used[t] = true
 		}
 	}
@@ -735,7 +736,7 @@ func (tl *Tools) createTaskTool(args jsonobj.Obj, base string, user asker.Asker)
 	if err != nil {
 		return "", err
 	}
-	head := "Created (today is " + wiki.IsoDay(tl.wk.Today()) + ")."
+	head := "Created (today is " + tasksyntax.IsoDay(tl.wk.Today()) + ")."
 	if pos != nil {
 		head += " " + tl.positionText(task, user)
 	}
@@ -751,7 +752,7 @@ func (tl *Tools) assignedInInbox(data jsonobj.Obj, user asker.Asker) error {
 		s, _ := wiki.AsStr(data["assignee"], "assignee")
 		ref, _ := wiki.AsStr(data["list"], "list")
 		lists := tl.wk.TaskLists(user)
-		if name := taskmodel.CleanAssignee(s); name != "" && name != "none" && name != "me" && name != user.Name && (!data.Has("list") || data.Null("list") || wiki.CleanList(ref) == "" || wiki.IsInbox(ref, lists)) {
+		if name := taskmodel.CleanAssignee(s); name != "" && name != "none" && name != "me" && name != user.Name && (!data.Has("list") || data.Null("list") || tasksyntax.CleanList(ref) == "" || tasksyntax.IsInbox(ref, lists)) {
 			return tl.sharedListNeeded(user, lists)
 		}
 	}
@@ -763,7 +764,7 @@ func (tl *Tools) assignedInInbox(data jsonobj.Obj, user asker.Asker) error {
 func (tl *Tools) sharedListNeeded(user asker.Asker, lists map[string]wiki.ListInfo) error {
 	var shared []string
 	read := false // a shared list the user only reads
-	for _, r := range wiki.SortedKeys(lists) {
+	for _, r := range tasksyntax.SortedKeys(lists) {
 		if l := lists[r]; !l.Private() && tl.wk.CanWriteList(user, l) {
 			shared = append(shared, r)
 		} else if !l.Private() {
@@ -830,7 +831,7 @@ func (tl *Tools) positionText(task *wiki.Task, user asker.Asker) string {
 		return ""
 	}
 	where := "the Inbox"
-	if list := wiki.TaskListRef(task, tl.wk.TaskLists(user)); list != "" {
+	if list := tasksyntax.TaskListRef(task, tl.wk.TaskLists(user)); list != "" {
 		where = list
 	}
 	text := "In the manual order of " + where + " it comes "
@@ -1250,9 +1251,9 @@ func (tl *Tools) renameTaskListTool(args jsonobj.Obj, base string, user asker.As
 	}
 	// A new name written with a space is a move there, but in the list's
 	// own space, where it is a rename (north/jobs to north/chores).
-	if to := wiki.ParseListAddress(name); to.Space != "" {
+	if to := tasksyntax.ParseListAddress(name); to.Space != "" {
 		owner, found := tl.wk.ListSpaceOwner(user, to.Space)
-		l, ok := wiki.ResolveList(wiki.CleanList(ref), tl.wk.TaskLists(user))
+		l, ok := tasksyntax.ResolveList(tasksyntax.CleanList(ref), tl.wk.TaskLists(user))
 		if !found || !ok || l.Owner != owner {
 			return tl.moveTaskList(args, ref, to, base, suffix, user)
 		}
@@ -1262,11 +1263,11 @@ func (tl *Tools) renameTaskListTool(args jsonobj.Obj, base string, user asker.As
 	if err != nil {
 		return "", err
 	}
-	out := fmt.Sprintf("Renamed the list %s to %s, in one commit: %d %s", wiki.CleanList(ref), done.Ref, done.Tasks, wiki.Plural(done.Tasks, "task"))
+	out := fmt.Sprintf("Renamed the list %s to %s, in one commit: %d %s", tasksyntax.CleanList(ref), done.Ref, done.Tasks, wiki.Plural(done.Tasks, "task"))
 	if len(done.Pages) > 0 {
 		out += fmt.Sprintf(", %d %s (%s)", len(done.Pages), wiki.Plural(len(done.Pages), "page"), strings.Join(done.Pages, ", "))
 	}
-	return out + ".\n" + base + wiki.ListHref(done.Ref), nil
+	return out + ".\n" + base + tasksyntax.ListHref(done.Ref), nil
 }
 
 // moveTaskList: rename_task_list with a new_name that names a space
@@ -1284,7 +1285,7 @@ func (tl *Tools) moveTaskList(args jsonobj.Obj, ref string, to wiki.ListAddress,
 	if owner.Personal() {
 		return "", ToolErr("A list doesn't move into a personal space: a shared list stays shared")
 	}
-	l, ok := wiki.ResolveList(wiki.CleanList(ref), tl.wk.TaskLists(user))
+	l, ok := tasksyntax.ResolveList(tasksyntax.CleanList(ref), tl.wk.TaskLists(user))
 	if ok && to.Name != l.Name {
 		return "", ToolErr("Move the list or rename it, not both in one call: new_name " + strconv.Quote(to.Space+"/"+l.Name) + " moves it")
 	}
@@ -1293,7 +1294,7 @@ func (tl *Tools) moveTaskList(args jsonobj.Obj, ref string, to wiki.ListAddress,
 		return "", err
 	}
 	group, _ := owner.Group()
-	yes := wiki.ConfirmedDigest(confirm, wiki.ListRef(owner, to.Name))
+	yes := wiki.ConfirmedDigest(confirm, tasksyntax.ListRef(owner, to.Name))
 	var moved string
 	guides := func(pages []string) error { return tl.checkGuides(args, pages, user) }
 	if ok && l.Private() {
@@ -1304,7 +1305,7 @@ func (tl *Tools) moveTaskList(args jsonobj.Obj, ref string, to wiki.ListAddress,
 	if err != nil {
 		return "", moveHint(err)
 	}
-	return fmt.Sprintf("Moved the list %s to %s, with its tasks.\n", wiki.CleanList(ref), moved) + base + wiki.ListHref(moved), nil
+	return fmt.Sprintf("Moved the list %s to %s, with its tasks.\n", tasksyntax.CleanList(ref), moved) + base + tasksyntax.ListHref(moved), nil
 }
 
 // createTaskListTool: a new task list in the space space names (main,
@@ -1327,7 +1328,7 @@ func (tl *Tools) createTaskListTool(args jsonobj.Obj, base string, user asker.As
 	if err != nil {
 		return "", err
 	}
-	private, group := wiki.NewListPlace(owner)
+	private, group := tasksyntax.NewListPlace(owner)
 	ref, err := tl.wk.CreateListOp(user, name, private, true, group, suffix)
 	if err != nil {
 		return "", err
@@ -1337,14 +1338,14 @@ func (tl *Tools) createTaskListTool(args jsonobj.Obj, base string, user asker.As
 		seen = ", seen with its tasks by " + by
 	}
 	// The embed names it with its space, so it shows this list on a page of any space.
-	embed := wiki.ListRefOnAnyPage(owner, wiki.ParseListAddress(ref).Name)
+	embed := tasksyntax.ListRefOnAnyPage(owner, tasksyntax.ParseListAddress(ref).Name)
 	shows := " shows it on a page."
 	if private {
 		// private/<name> names each reader's own list.
 		shows = " shows it on a page to the user alone; another reader of the page sees their own list " + embed + " there, not this one."
 	}
 	return "Created the list " + ref + seen + ". create_task's and update_task's list puts a task in it; " +
-		"[[tasks: list=" + embed + "]]" + shows + "\n" + base + wiki.ListHref(ref), nil
+		"[[tasks: list=" + embed + "]]" + shows + "\n" + base + tasksyntax.ListHref(ref), nil
 }
 
 // newListSpace: whose create_task_list's list is, by its space: a space
@@ -1386,11 +1387,11 @@ func fieldList(data jsonobj.Obj) string {
 // wasn't given. A list missing from a space reached is the write's own
 // "No list".
 func (tl *Tools) listReached(raw string, user asker.Asker) error {
-	ref := wiki.CleanList(raw)
-	if ref == "" || wiki.IsInbox(ref, tl.wk.TaskLists(user)) {
+	ref := tasksyntax.CleanList(raw)
+	if ref == "" || tasksyntax.IsInbox(ref, tl.wk.TaskLists(user)) {
 		return nil
 	}
-	a := wiki.ParseListAddress(ref)
+	a := tasksyntax.ParseListAddress(ref)
 	if _, ok := tl.wk.ListSpaceOwner(user, a.Space); ok {
 		return nil
 	}

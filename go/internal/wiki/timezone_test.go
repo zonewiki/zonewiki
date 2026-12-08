@@ -6,6 +6,7 @@ import (
 	"time"
 	"zonewiki/internal/people"
 	"zonewiki/internal/settingsfile"
+	"zonewiki/internal/tasksyntax"
 )
 
 func zoneSettings(t *testing.T, text string) (*Settings, error) {
@@ -52,8 +53,8 @@ func TestTheWikisDayIsItsTimezones(t *testing.T) {
 			t.Fatal(err)
 		}
 		wk.Current.Store(s)
-		if wk.Zone().String() != name || IsoDay(wk.Today()) != day || wk.Today().Location().String() != name {
-			t.Errorf("%s: zone %s, today %s in %s", name, wk.Zone(), IsoDay(wk.Today()), wk.Today().Location())
+		if wk.Zone().String() != name || tasksyntax.IsoDay(wk.Today()) != day || wk.Today().Location().String() != name {
+			t.Errorf("%s: zone %s, today %s in %s", name, wk.Zone(), tasksyntax.IsoDay(wk.Today()), wk.Today().Location())
 		}
 		if d, ok := wk.parseDay(day); !ok || !d.Equal(wk.Today()) {
 			t.Errorf("%s: %s read as %s, today is %s", name, day, d, wk.Today())

@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 	"zonewiki/internal/mdtext"
+	"zonewiki/internal/tasksyntax"
 	"zonewiki/internal/textsearch"
 	"zonewiki/internal/wiki"
 )
@@ -91,11 +92,11 @@ func (sv *Server) doSearch(rq *wiki.Req, raw string, unlinked bool, limit int, q
 			if d.TaskStatus() == "done" {
 				tab = "closed"
 			}
-			list := wiki.TaskListRef(d.Task, names)
+			list := tasksyntax.TaskListRef(d.Task, names)
 			if list != "" {
 				r["list"] = list
 			}
-			r["href"] = wiki.TaskHref(d.TaskID(), tab, list, d.TaskYear(sv.wk))
+			r["href"] = tasksyntax.TaskHref(d.TaskID(), tab, list, d.TaskYear(sv.wk))
 		} else {
 			href := mdtext.PathURL("page", d.Slug)
 			// The page highlights what matched (js/search.js); before the #anchor.

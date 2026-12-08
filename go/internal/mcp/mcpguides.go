@@ -18,6 +18,7 @@ import (
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/place"
+	"zonewiki/internal/tasksyntax"
 	"zonewiki/internal/wiki"
 )
 
@@ -168,7 +169,7 @@ func (tl *Tools) folderGuides(slug string, user asker.Asker) []guide {
 }
 
 func cutGuide(g guide) string {
-	return wiki.CutRunes(g.text, folderGuideChars, "\n\n[… cut here: read_page "+strconv.Quote(g.slug)+" for the rest]")
+	return tasksyntax.CutRunes(g.text, folderGuideChars, "\n\n[… cut here: read_page "+strconv.Quote(g.slug)+" for the rest]")
 }
 
 // checkGuides refuses a write to these pages while a guide for them isn't
@@ -211,7 +212,7 @@ func (tl *Tools) checkGuides(args jsonobj.Obj, slugs []string, user asker.Asker)
 	}
 	out := []string{"Nothing was written. The user keeps guides for these pages, with instructions for writing " +
 		"them, and this call didn't confirm reading " + them + ". Read below, make the change follow it, then " +
-		"call again with guides set to " + jsonobj.Text(wiki.SortedKeys(ids)) + ". Pass every guide id you get in " +
+		"call again with guides set to " + jsonobj.Text(tasksyntax.SortedKeys(ids)) + ". Pass every guide id you get in " +
 		"this conversation with your later writes too; a guide that changes gets a new id."}
 	for _, g := range missing {
 		out = append(out, g.header()+"\n"+cutGuide(g))
@@ -256,7 +257,7 @@ func (tl *Tools) guidedFolders(user asker.Asker) [][2]string {
 		}
 		for _, g := range tl.folderGuides(page, user) {
 			if guideFolder(g.slug) == folder {
-				title := wiki.CutRunes(mdtext.PageTitle(g.text, ""), 60, "")
+				title := tasksyntax.CutRunes(mdtext.PageTitle(g.text, ""), 60, "")
 				if title == "" {
 					title = g.slug
 				}
@@ -484,7 +485,7 @@ func (tl *Tools) instructionsFor(base string) string {
 			"private), offer to write that down on the page 'wiki-guide': it is shown to " +
 			"you at the start of every session."
 	}
-	guide = wiki.CutRunes(guide, guideChars, "\n\n[… cut here: read_page \"wiki-guide\" for the rest]")
+	guide = tasksyntax.CutRunes(guide, guideChars, "\n\n[… cut here: read_page \"wiki-guide\" for the rest]")
 	// Some clients cut the instructions (Claude Code at about 2 KB), and so
 	// the guide; the instructions point to read_guides, which gives it whole.
 	return base + "\n\nThe user's guide for this wiki (the page 'wiki-guide'; " +

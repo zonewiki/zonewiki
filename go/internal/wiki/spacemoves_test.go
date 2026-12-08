@@ -10,6 +10,7 @@ import (
 	"zonewiki/internal/people"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/taskmodel"
+	"zonewiki/internal/tasksyntax"
 )
 
 // taskMoveWiki: alice (in dev), bob and carol, editors, and vera, a viewer;
@@ -75,7 +76,7 @@ func TestATaskMovedToAnotherSpaceIsAskedFirst(t *testing.T) {
 		if got := question(moveTask(wk, "alice", task.ID, c.to, "")); got != c.want {
 			t.Errorf("%s → %s asks:\n  %q\nwant\n  %q", c.from, c.to, got, c.want)
 		}
-		if openByID(wk, "alice")[task.ID].List != ParseListAddress(c.from).Name {
+		if openByID(wk, "alice")[task.ID].List != tasksyntax.ParseListAddress(c.from).Name {
 			t.Errorf("%s → %s moved without its yes", c.from, c.to)
 		}
 	}

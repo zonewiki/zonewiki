@@ -8,6 +8,7 @@ import (
 	"testing"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
+	"zonewiki/internal/tasksyntax"
 
 	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/taskfiles"
@@ -224,7 +225,7 @@ func TestAPrivateSpacesListIsAddressedByItsUserAlone(t *testing.T) {
 	journalList(t, wk, "todo")
 	mustList(t, wk, "alice", "todo", true)
 	alice := AsUser("alice")
-	if l, ok := ResolveList("private/journal/todo", wk.TaskLists(alice)); !ok || l.Owner != journalOwner || l.Ref != "private/journal/todo" {
+	if l, ok := tasksyntax.ResolveList("private/journal/todo", wk.TaskLists(alice)); !ok || l.Owner != journalOwner || l.Ref != "private/journal/todo" {
 		t.Fatalf("alice doesn't reach her journal's list: %+v %v", l, ok)
 	}
 	if o, ok := wk.ListSpaceOwner(alice, "private/journal"); !ok || o != journalOwner {
@@ -234,7 +235,7 @@ func TestAPrivateSpacesListIsAddressedByItsUserAlone(t *testing.T) {
 		t.Helper()
 		lists := wk.TaskLists(who)
 		for _, ref := range []string{"private/journal/todo", "private/Journal/todo", "private/nospace/todo"} {
-			if l, ok := ResolveList(ref, lists); ok {
+			if l, ok := tasksyntax.ResolveList(ref, lists); ok {
 				t.Errorf("%s: %q is %+v", why, ref, l)
 			}
 		}
@@ -257,7 +258,7 @@ func TestAPrivateSpacesListIsAddressedByItsUserAlone(t *testing.T) {
 			writeSpace(t, wk, "~alice/journal", *text)
 		}
 		noList(alice, name)
-		if _, ok := ResolveList("private/todo", wk.TaskLists(alice)); !ok {
+		if _, ok := tasksyntax.ResolveList("private/todo", wk.TaskLists(alice)); !ok {
 			t.Errorf("%s: alice's own todo is gone", name)
 		}
 	}
@@ -286,7 +287,7 @@ func TestAPlainListNameInAPrivateSpaceIsTheSpaces(t *testing.T) {
 	if l, ok := wk.ListOnPage("todo", day, lists); !ok || l.Owner != journalOwner {
 		t.Errorf("the embed shows %+v %v", l, ok)
 	}
-	if got := ListRefIn("todo", wk.listsHome(day)); got != "private/journal/todo" {
+	if got := tasksyntax.ListRefIn("todo", wk.listsHome(day)); got != "private/journal/todo" {
 		t.Errorf("the embed's plain name is keyed %q", got)
 	}
 	if got := wk.ListHomeOf(day); got != "private/journal" {
@@ -459,7 +460,7 @@ func TestAListIsMadeInAPrivateSpaceByItsUserAlone(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(wk.Cfg.Data, "spaces/~/alice/journal/_tasks/lists.json")); err != nil {
 		t.Errorf("not kept in the journal's folder: %v", err)
 	}
-	if regTaken(wk.TaskFiles.ReadLists(taskmodel.UserOwner("alice")), "errands") {
+	if tasksyntax.RegTaken(wk.TaskFiles.ReadLists(taskmodel.UserOwner("alice")), "errands") {
 		t.Error("made among alice's personal lists too")
 	}
 	refused := func(who Asker, space, why string) {
@@ -471,7 +472,7 @@ func TestAListIsMadeInAPrivateSpaceByItsUserAlone(t *testing.T) {
 		if _, err := wk.CreateListOp(who, "stolen", true, false, space, ""); err == nil {
 			t.Errorf("%s: CreateListOp(%q) made a list", why, space)
 		}
-		if regTaken(wk.TaskFiles.ReadLists(journalOwner), "stolen") || len(wk.TaskFiles.ReadLists(taskmodel.UserOwner("alice")).Lists) != len(before.Lists) {
+		if tasksyntax.RegTaken(wk.TaskFiles.ReadLists(journalOwner), "stolen") || len(wk.TaskFiles.ReadLists(taskmodel.UserOwner("alice")).Lists) != len(before.Lists) {
 			t.Errorf("%s: written for %q", why, space)
 		}
 		for _, folder := range []string{"spaces/~/alice/" + space + "/_tasks", "spaces/~/" + who.Name + "/" + space + "/_tasks"} {

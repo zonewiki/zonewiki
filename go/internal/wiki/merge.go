@@ -22,6 +22,7 @@ import (
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/render"
+	"zonewiki/internal/tasksyntax"
 )
 
 // NoteDraft: user's save wrote path without committing it.
@@ -162,7 +163,7 @@ func (wk *Wiki) CommitOthersDrafts(user Asker, in func(rel string) bool) error {
 			byGroup[p.Folder()] = append(byGroup[p.Folder()], f.Filepath)
 		}
 	}
-	for _, folder := range SortedKeys(byGroup) {
+	for _, folder := range tasksyntax.SortedKeys(byGroup) {
 		files := byGroup[folder]
 		msg := CommitMessage(files[0])
 		if len(files) > 1 {
@@ -176,7 +177,7 @@ func (wk *Wiki) CommitOthersDrafts(user Asker, in func(rel string) bool) error {
 			return wk.unseenNotCommitted(err)
 		}
 	}
-	for _, owner := range SortedKeys(byOwner) {
+	for _, owner := range tasksyntax.SortedKeys(byOwner) {
 		files := byOwner[owner]
 		msg := CommitMessage(files[0])
 		if len(files) > 1 {
@@ -212,7 +213,7 @@ func (wk *Wiki) CommitDrafts() {
 		authors[rel] = author
 	}
 	wk.draftsMu.Unlock()
-	for _, rel := range SortedKeys(authors) {
+	for _, rel := range tasksyntax.SortedKeys(authors) {
 		path := filepath.Join(wk.Cfg.Data, filepath.FromSlash(rel))
 		if !wk.IsUncommitted(path) {
 			continue

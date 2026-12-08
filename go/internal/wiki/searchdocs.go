@@ -36,6 +36,7 @@ import (
 	"zonewiki/internal/semantic"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
+	"zonewiki/internal/tasksyntax"
 	"zonewiki/internal/textsearch"
 )
 
@@ -386,7 +387,7 @@ func (c *TextCache) of(wk *Wiki, f *DocFile, sections bool) (fileTexts, bool) {
 		st, err := os.Stat(f.Path)
 		t.same = err == nil && st.ModTime().Equal(f.mtime)
 		content = strings.ToValidUTF8(content, "�")
-		t.taskRefs = TaskRefRE.MatchString(content)
+		t.taskRefs = tasksyntax.TaskRefRE.MatchString(content)
 		if sections {
 			t.secs = wk.searchSections(f.slug, content)
 			for _, s := range t.secs {
@@ -437,7 +438,7 @@ func (c *TextCache) squashed(wk *Wiki, d *SearchDoc) string {
 // kept while the task files and the spaces' files are the same
 // (tasksMtimes), whoever joins or leaves a space meanwhile.
 func (wk *Wiki) taskRefsAsTitles(slug, content string) string {
-	ms := TaskRefRE.FindAllStringSubmatch(content, -1)
+	ms := tasksyntax.TaskRefRE.FindAllStringSubmatch(content, -1)
 	if ms == nil {
 		return content
 	}
@@ -446,8 +447,8 @@ func (wk *Wiki) taskRefsAsTitles(slug, content string) string {
 		refs[i] = strings.ToLower(m[1])
 	}
 	tasks := wk.tasksEveryReaderSees(wk.PlaceOf(slug), refs)
-	return TaskRefRE.ReplaceAllStringFunc(content, func(s string) string {
-		if t := tasks[strings.ToLower(TaskRefRE.FindStringSubmatch(s)[1])]; t != nil {
+	return tasksyntax.TaskRefRE.ReplaceAllStringFunc(content, func(s string) string {
+		if t := tasks[strings.ToLower(tasksyntax.TaskRefRE.FindStringSubmatch(s)[1])]; t != nil {
 			return mdtext.PlainTaskTitle(t.Title)
 		}
 		return ""
@@ -586,7 +587,7 @@ func (wk *Wiki) pageSearchDoc(slug, path, content string, mtime time.Time) *Sear
 	for i, tag := range tags {
 		tags[i] = strings.Clone(tag)
 	}
-	return &SearchDoc{Slug: slug, Title: title, Mtime: mtime, TaskRefs: TaskRefRE.MatchString(content),
+	return &SearchDoc{Slug: slug, Title: title, Mtime: mtime, TaskRefs: tasksyntax.TaskRefRE.MatchString(content),
 		Tags: tags, File: &DocFile{slug: slug, Path: path, mtime: mtime}, Key: DocKey("page", slug, title, wk.SearchText(slug, content))}
 }
 
@@ -903,7 +904,7 @@ func (wk *Wiki) SemanticText(content, slug string) (string, string) {
 			lead = append(lead, s)
 		}
 	}
-	body = TasksRE.ReplaceAllString(mdtext.StripH1(body), "")
+	body = tasksyntax.TasksRE.ReplaceAllString(mdtext.StripH1(body), "")
 	if len(lead) > 0 {
 		body = strings.Join(lead, "\n") + "\n\n" + body
 	}
@@ -953,7 +954,7 @@ func (wk *Wiki) PageChunks(slug, path, content string, mtime time.Time) []*Searc
 	file := &DocFile{slug: slug, Path: path, mtime: mtime}
 	// Every section of a page with [[task:…]] is one that may say a task's
 	// title, as the page's own doc is (PlaceOfDoc).
-	taskRefs := TaskRefRE.MatchString(content)
+	taskRefs := tasksyntax.TaskRefRE.MatchString(content)
 	var chunks []*SearchDoc
 	for i, s := range wk.searchSections(slug, content) {
 		chunks = append(chunks, &SearchDoc{Slug: slug, Title: title, Section: true, Tags: tags, Mtime: mtime, TaskRefs: taskRefs,

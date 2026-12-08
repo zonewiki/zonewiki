@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/people"
+	"zonewiki/internal/tasksyntax"
 
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
@@ -317,7 +318,7 @@ func TestShareCarriesTheGeneralOfASpaceMadePrivate(t *testing.T) {
 	if err := makePrivateNow(t, wk, alice, "shed"); err != nil {
 		t.Fatal(err)
 	}
-	if wk.TaskFiles.ReadLists(shedPrivate).Find(GeneralListName) == nil {
+	if wk.TaskFiles.ReadLists(shedPrivate).Find(tasksyntax.GeneralListName) == nil {
 		t.Fatal("Make private left general behind")
 	}
 	share := func(yes string) error {
@@ -334,10 +335,10 @@ func TestShareCarriesTheGeneralOfASpaceMadePrivate(t *testing.T) {
 		t.Fatal(err)
 	}
 	barn := taskmodel.SpaceOwner("barn")
-	if wk.TaskFiles.ReadLists(barn).Find(GeneralListName) == nil {
+	if wk.TaskFiles.ReadLists(barn).Find(tasksyntax.GeneralListName) == nil {
 		t.Error("barn has no general")
 	}
-	if got := openByID(wk, "alice")["s3"]; got == nil || got.Owner != barn || got.List != GeneralListName {
+	if got := openByID(wk, "alice")["s3"]; got == nil || got.Owner != barn || got.List != tasksyntax.GeneralListName {
 		t.Errorf("general's task: %+v", got)
 	}
 }

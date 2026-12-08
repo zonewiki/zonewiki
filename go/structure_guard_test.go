@@ -12,7 +12,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"zonewiki/internal/wiki"
+	"zonewiki/internal/tasksyntax"
 )
 
 // Three ratchets on the code's structure. None says how Zonewiki behaves:
@@ -60,13 +60,13 @@ func TestTheProcessKeepsNoNewState(t *testing.T) {
 		t.Log("\n" + listed(found, func(where string) string { return fmt.Sprintf("%q,", where) }))
 	}
 	today := map[string]bool{}
-	for _, where := range slices.Concat(processState, wiki.SortedKeys(processOwn)) {
+	for _, where := range slices.Concat(processState, tasksyntax.SortedKeys(processOwn)) {
 		if today[where] {
 			t.Errorf("%s is listed twice", where)
 		}
 		today[where] = true
 	}
-	for _, where := range wiki.SortedKeys(found) {
+	for _, where := range tasksyntax.SortedKeys(found) {
 		if !today[where] {
 			t.Errorf("%s: a variable at the top of a file that is state of the process (%s), and not among today's.\n"+
 				"What a wiki keeps (a cache, a lock, a count, a setting) is a field of Wiki (wiki.go), "+
@@ -104,7 +104,7 @@ func TestNoFunctionGetsLonger(t *testing.T) {
 	if os.Getenv("ZONE_GUARD_LIST") != "" {
 		t.Log("\n" + listed(found, func(where string) string { return fmt.Sprintf("%q: %d,", where, found[where]) }))
 	}
-	for _, where := range wiki.SortedKeys(found) {
+	for _, where := range tasksyntax.SortedKeys(found) {
 		lines, limit := found[where], longFuncs[where]
 		switch {
 		case limit == 0:
@@ -116,7 +116,7 @@ func TestNoFunctionGetsLonger(t *testing.T) {
 				"Put what is new in a function of its own, or take a step of this one out with it.", where, lines, limit)
 		}
 	}
-	for _, where := range wiki.SortedKeys(longFuncs) {
+	for _, where := range tasksyntax.SortedKeys(longFuncs) {
 		if found[where] == 0 {
 			t.Errorf("%s: listed in longFuncs, and it is gone or within %d lines now. The list only gets shorter: take the entry out.",
 				where, maxFuncLines)
@@ -145,7 +145,7 @@ func TestNoFunctionGetsMoreComplex(t *testing.T) {
 	if os.Getenv("ZONE_GUARD_LIST") != "" {
 		t.Log("\n" + listed(found, func(where string) string { return fmt.Sprintf("%q: %d,", where, found[where]) }))
 	}
-	for _, where := range wiki.SortedKeys(found) {
+	for _, where := range tasksyntax.SortedKeys(found) {
 		n, limit := found[where], complexFuncs[where]
 		switch {
 		case limit == 0:
@@ -157,7 +157,7 @@ func TestNoFunctionGetsMoreComplex(t *testing.T) {
 				"Put the new decision in a function of its own, or take one of this one's out with it.", where, n, limit)
 		}
 	}
-	for _, where := range wiki.SortedKeys(complexFuncs) {
+	for _, where := range tasksyntax.SortedKeys(complexFuncs) {
 		if found[where] == 0 {
 			t.Errorf("%s: listed in complexFuncs, and it is gone or within complexity %d now. The list only gets shorter: take the entry out.",
 				where, maxComplexity)
@@ -431,7 +431,7 @@ func holdsState(t types.Type, seen map[types.Type]bool) bool {
 // after a change that added to it.
 func listed[V any](found map[string]V, line func(where string) string) string {
 	var b strings.Builder
-	for _, where := range wiki.SortedKeys(found) {
+	for _, where := range tasksyntax.SortedKeys(found) {
 		b.WriteString("\t" + line(where) + "\n")
 	}
 	return b.String()
@@ -614,7 +614,7 @@ var complexFuncs = map[string]int{
 	"internal/wiki/tasks.go updateTaskLocked":               19,
 	"internal/wiki/taskseen.go historyWithSeen":             17,
 	"internal/wiki/tasksetup.go repinSpaceGenerals":         19,
-	"internal/wiki/tasksyntax.go CheckEmbedSettings":        22,
+	"internal/tasksyntax/tasksyntax.go CheckEmbedSettings":        22,
 	"internal/wiki/tasksyntax.go ParseTaskFilter":           30,
 	"internal/wiki/tasksyntax.go taskFilter.Matches":        31,
 	"internal/wiki/tell.go TellPage":                        16,

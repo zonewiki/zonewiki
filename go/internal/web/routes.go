@@ -23,6 +23,7 @@ import (
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/render"
 	"zonewiki/internal/taskmodel"
+	"zonewiki/internal/tasksyntax"
 	"zonewiki/internal/wiki"
 )
 
@@ -171,7 +172,7 @@ func (sv *Server) apiPagePreview(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	masked, stash := mdtext.MaskCode(content)
-	masked = wiki.TasksRE.ReplaceAllString(masked, "*(tasks)*")
+	masked = tasksyntax.TasksRE.ReplaceAllString(masked, "*(tasks)*")
 	out := sv.renderMd(rq, mdtext.StripH1(mdtext.UnmaskCode(masked, stash)), RenderOpts{HeadingIDs: render.HeadingPID})
 	writeJSON(w, http.StatusOK, M{"title": mdtext.PageTitle(content, slug), "html": out})
 }
@@ -1159,7 +1160,7 @@ func (sv *Server) tasksPage(w http.ResponseWriter, r *http.Request) {
 	rq := sv.newReq(r)
 	q := r.URL.Query()
 	var c tasksCase
-	switch ref := wiki.CleanList(q.Get("list")); {
+	switch ref := tasksyntax.CleanList(q.Get("list")); {
 	case ref != "":
 		c = sv.listTasksCase(rq, ref)
 	case q.Get("mine") != "":
@@ -1221,7 +1222,7 @@ func (sv *Server) mineTasksCase(rq *wiki.Req) tasksCase {
 func (sv *Server) listTasksCase(rq *wiki.Req, ref string) tasksCase {
 	c := tasksCase{key: "/tasks?list=" + ref}
 	name := ref
-	if l, ok := wiki.ResolveList(ref, rq.TaskLists(sv.wk)); ok {
+	if l, ok := tasksyntax.ResolveList(ref, rq.TaskLists(sv.wk)); ok {
 		c.list, c.params, name, c.place = &l, l.Params, sv.listLabel(l), "list:"+l.Ref // the name as the list has it, with its space
 		// Backlinks: the pages that embed the list, as a page's are.
 		if pages := rq.ListPages(sv.wk, l.Ref); len(pages) > 0 {
@@ -1229,8 +1230,8 @@ func (sv *Server) listTasksCase(rq *wiki.Req, ref string) tasksCase {
 			c.chip = macro("backlinks_chip", pageLinks(pages))
 		}
 		c.title, c.heading = "List: "+name, "List: "+name
-	} else if wiki.IsInbox(ref, rq.TaskLists(sv.wk)) && rq.HasInbox(sv.wk) {
-		c.params, name, c.place, c.title, c.heading = sv.inboxParams(rq.Who()), "Inbox", wiki.InboxRef, "Inbox", "Inbox"
+	} else if tasksyntax.IsInbox(ref, rq.TaskLists(sv.wk)) && rq.HasInbox(sv.wk) {
+		c.params, name, c.place, c.title, c.heading = sv.inboxParams(rq.Who()), "Inbox", tasksyntax.InboxRef, "Inbox", "Inbox"
 		c.inbox = true
 	} else {
 		c.missing, c.title, c.heading = ref, "List: "+name, "List: "+name
@@ -1426,7 +1427,7 @@ func (sv *Server) listDeleteChoices(rq *wiki.Req, v *tasksPageView, list *wiki.L
 	}
 	// Where its tasks can go when it is deleted: the other lists the user
 	// writes, a private list's own kind first, then those of its own place.
-	for _, ref := range wiki.SortedKeys(rq.TaskLists(sv.wk)) {
+	for _, ref := range tasksyntax.SortedKeys(rq.TaskLists(sv.wk)) {
 		if o := rq.TaskLists(sv.wk)[ref]; o.Ref != list.Ref && (list.Private() || !o.Private()) && sv.wk.CanWriteList(rq.Who(), o) &&
 			!(v.DeleteToGeneral && o.Ref == general.Ref) {
 			v.MoveTo = append(v.MoveTo, o)
@@ -1443,8 +1444,8 @@ func (sv *Server) listDeleteChoices(rq *wiki.Req, v *tasksPageView, list *wiki.L
 // select has as the template says).
 func (sv *Server) listDeleteBack(rq *wiki.Req, q url.Values, v *tasksPageView, list *wiki.ListInfo) {
 	to, ok := "", list.Private() || !v.Users || v.DeleteToGeneral || len(v.MoveTo) == 0
-	if wiki.CleanList(q.Get("delete_to")) != "" {
-		l, found := wiki.ResolveList(q.Get("delete_to"), rq.TaskLists(sv.wk))
+	if tasksyntax.CleanList(q.Get("delete_to")) != "" {
+		l, found := tasksyntax.ResolveList(q.Get("delete_to"), rq.TaskLists(sv.wk))
 		to, ok = l.Ref, found && slices.ContainsFunc(v.MoveTo, func(o wiki.ListInfo) bool { return o.Ref == l.Ref })
 	}
 	if !ok {
@@ -1559,7 +1560,7 @@ func newListOffers(places []listPlace, place string) bool {
 // listFor: the For of the space the list l is in (private:<space> for a
 // private space's).
 func listFor(l wiki.ListInfo) string {
-	if private, space := wiki.NewListPlace(l.Owner); private && space != "" {
+	if private, space := tasksyntax.NewListPlace(l.Owner); private && space != "" {
 		return privateFor + space
 	}
 	if l.Private() {
@@ -1606,7 +1607,7 @@ func btoi(b bool) int {
 // listBack: where a list's dialog goes back to with its refusal: the
 // list's view with the dialog's params (name → value).
 func listBack(w http.ResponseWriter, r *http.Request, ref string, params ...string) {
-	back := wiki.ListHref(ref)
+	back := tasksyntax.ListHref(ref)
 	for i := 0; i+1 < len(params); i += 2 {
 		back += "&" + params[i] + "=" + url.QueryEscape(params[i+1])
 	}
@@ -1704,7 +1705,7 @@ func (sv *Server) newListRoute(w http.ResponseWriter, r *http.Request) {
 		pageFailed(w, r, err)
 		return
 	}
-	http.Redirect(w, r, wiki.ListHref(ref), http.StatusFound)
+	http.Redirect(w, r, tasksyntax.ListHref(ref), http.StatusFound)
 }
 
 // pinOrderRoute: the pinned lists in a new order (the row's pills, dragged:
@@ -1723,20 +1724,20 @@ func (sv *Server) pinOrderRoute(w http.ResponseWriter, r *http.Request) {
 
 // renameListRoute: a list's Rename… dialog (/tasks?list=<ref>).
 func (sv *Server) renameListRoute(w http.ResponseWriter, r *http.Request) {
-	ref, name := wiki.CleanList(r.PostFormValue("list")), strings.TrimSpace(r.PostFormValue("new_name"))
+	ref, name := tasksyntax.CleanList(r.PostFormValue("list")), strings.TrimSpace(r.PostFormValue("new_name"))
 	done, err := sv.wk.RenameListOp(userOf(r), ref, name, "")
 	if err != nil {
 		listRefused(w, r, err, ref, "rename_name", name)
 		return
 	}
-	http.Redirect(w, r, wiki.ListHref(done.Ref), http.StatusFound)
+	http.Redirect(w, r, tasksyntax.ListHref(done.Ref), http.StatusFound)
 }
 
 // deleteListRoute: a list's Delete… dialog: its tasks go to another list
 // (to) or to none; share: a private list's tasks may become shared so;
 // close: its open tasks are closed as won't do.
 func (sv *Server) deleteListRoute(w http.ResponseWriter, r *http.Request) {
-	ref, to := wiki.CleanList(r.PostFormValue("list")), wiki.CleanList(r.PostFormValue("to"))
+	ref, to := tasksyntax.CleanList(r.PostFormValue("list")), tasksyntax.CleanList(r.PostFormValue("to"))
 	wontDo := r.PostFormValue("close") != ""
 	// confirm: the yes to the question the dialog put of that list (its
 	// tasks to another space: who will see them, who no longer will), its
@@ -1755,7 +1756,7 @@ func (sv *Server) deleteListRoute(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if to != "" {
-		http.Redirect(w, r, wiki.ListHref(to), http.StatusFound)
+		http.Redirect(w, r, tasksyntax.ListHref(to), http.StatusFound)
 		return
 	}
 	http.Redirect(w, r, "/tasks", http.StatusFound)
@@ -1795,11 +1796,11 @@ func newListPlace(v string) (private bool, group string, known bool) {
 	case strings.HasPrefix(t, "group:"), strings.HasPrefix(t, "@"):
 		// A space's name, never none or everyone (the main space's is
 		// "" or main alone).
-		if _, group = placeField(t); !wiki.NoSpaceName(group) {
+		if _, group = placeField(t); !tasksyntax.NoSpaceName(group) {
 			return false, group, true
 		}
 	}
-	return false, wiki.NoSpace(t), false
+	return false, tasksyntax.NoSpace(t), false
 }
 
 // privateFor starts New list…'s For of a private space ("private:journal").
@@ -1823,7 +1824,7 @@ func forValue(v string) string {
 // listForRoute: a shared or group's list's Who sees it… dialog (its
 // owners'): for everyone, or for a group of theirs (for: "group:<g>").
 func (sv *Server) listForRoute(w http.ResponseWriter, r *http.Request) {
-	ref := wiki.CleanList(r.PostFormValue("list"))
+	ref := tasksyntax.CleanList(r.PostFormValue("list"))
 	_, group := placeField(r.PostFormValue("for"))
 	// confirm: the yes to the question the dialog put of that place (what
 	// it would take out of others' sight), its digest with it.
@@ -1834,13 +1835,13 @@ func (sv *Server) listForRoute(w http.ResponseWriter, r *http.Request) {
 		listRefused(w, r, err, ref, "for_to", forValue(r.PostFormValue("for")))
 		return
 	}
-	http.Redirect(w, r, wiki.ListHref(moved), http.StatusFound)
+	http.Redirect(w, r, tasksyntax.ListHref(moved), http.StatusFound)
 }
 
 // shareListRoute: a private list's Make shared… dialog: for everyone, or for
 // a group of theirs (for: "group:<g>").
 func (sv *Server) shareListRoute(w http.ResponseWriter, r *http.Request) {
-	ref := wiki.CleanList(r.PostFormValue("list"))
+	ref := tasksyntax.CleanList(r.PostFormValue("list"))
 	_, group := placeField(r.PostFormValue("for"))
 	// confirm: the yes to the question the dialog put of that place (who
 	// will see the list, who no longer will), its digest with it.
@@ -1849,7 +1850,7 @@ func (sv *Server) shareListRoute(w http.ResponseWriter, r *http.Request) {
 		listRefused(w, r, err, ref, "share_for", forValue(r.PostFormValue("for")))
 		return
 	}
-	http.Redirect(w, r, wiki.ListHref(name), http.StatusFound)
+	http.Redirect(w, r, tasksyntax.ListHref(name), http.StatusFound)
 }
 
 // pinListRoute: a list's Pin and Unpin, in its ⋯ menu: pin is 1, first
@@ -1857,21 +1858,21 @@ func (sv *Server) shareListRoute(w http.ResponseWriter, r *http.Request) {
 // followListRoute: POST /tasks/follow-list: who asks follows the list
 // (list), or with follow=0 no longer (FollowListOp); back to the list.
 func (sv *Server) followListRoute(w http.ResponseWriter, r *http.Request) {
-	ref := wiki.CleanList(r.PostFormValue("list"))
+	ref := tasksyntax.CleanList(r.PostFormValue("list"))
 	if _, err := sv.wk.FollowListOp(userOf(r), ref, r.PostFormValue("follow") != "0"); err != nil {
 		pageFailed(w, r, err)
 		return
 	}
-	http.Redirect(w, r, wiki.ListHref(ref), http.StatusFound)
+	http.Redirect(w, r, tasksyntax.ListHref(ref), http.StatusFound)
 }
 
 func (sv *Server) pinListRoute(w http.ResponseWriter, r *http.Request) {
-	ref := wiki.CleanList(r.PostFormValue("list"))
+	ref := tasksyntax.CleanList(r.PostFormValue("list"))
 	if err := sv.wk.PinListOp(userOf(r), ref, r.PostFormValue("pin")); err != nil {
 		pageFailed(w, r, err)
 		return
 	}
-	http.Redirect(w, r, wiki.ListHref(ref), http.StatusFound)
+	http.Redirect(w, r, tasksyntax.ListHref(ref), http.StatusFound)
 }
 
 // tasksPageView: /tasks (tasks_page.html). List: the list shown, nil for

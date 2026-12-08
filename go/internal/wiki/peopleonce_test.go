@@ -13,6 +13,7 @@ import (
 	"zonewiki/internal/place"
 	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/taskmodel"
+	"zonewiki/internal/tasksyntax"
 )
 
 // Who is in what is worked out once per settings (Settings.people): these
@@ -24,7 +25,7 @@ import (
 // the users sorted and asked anew.
 func naiveUsersWhere(s *Settings, in func(name string) bool) []string {
 	var out []string
-	for _, name := range SortedKeys(s.Users) {
+	for _, name := range tasksyntax.SortedKeys(s.Users) {
 		if !s.Users[name].Disabled && in(name) {
 			out = append(out, name)
 		}
@@ -45,7 +46,7 @@ func naivePlaceSeers(wk *Wiki, p Place) []string {
 // naiveGroupMembers: GroupMembers worked out anew.
 func naiveGroupMembers(s *Settings, group string) []string {
 	var out []string
-	for _, name := range SortedKeys(s.Users) {
+	for _, name := range tasksyntax.SortedKeys(s.Users) {
 		if s.MemberOf(name, group) {
 			out = append(out, name)
 		}
@@ -155,7 +156,7 @@ func peopleWiki(t *testing.T, seed uint64) *Wiki {
 func peoplePlaces(wk *Wiki) []Place {
 	s := wk.Settings()
 	places := []Place{place.Everyone(), {Kind: place.OfGuide}, {Kind: place.OfUser, Name: "nobody"}, spacePlace("nosuch"), {Kind: place.OfNoOne}, {}}
-	for _, n := range SortedKeys(s.Users) {
+	for _, n := range tasksyntax.SortedKeys(s.Users) {
 		places = append(places, Place{Kind: place.OfUser, Name: n})
 	}
 	for _, n := range s.Spaces().Names() {
@@ -169,7 +170,7 @@ func peoplePlaces(wk *Wiki) []Place {
 // main space alone.
 func peopleAskers(wk *Wiki) []Asker {
 	out := []Asker{AsUser(Visitor), {}, AsUser("stranger")}
-	for _, n := range SortedKeys(wk.Settings().Users) {
+	for _, n := range tasksyntax.SortedKeys(wk.Settings().Users) {
 		out = append(out, AsUser(n), Asker{Name: n, NoPrivate: true}, AsUser(n).WithSpaces([]string{"main"}))
 	}
 	return out
@@ -218,7 +219,7 @@ func peopleAnswers(wk *Wiki, naive bool) string {
 		}
 		fmt.Fprintf(&b, "group %s %q\n", g, members)
 	}
-	for _, n := range SortedKeys(s.Users) {
+	for _, n := range tasksyntax.SortedKeys(s.Users) {
 		for _, slug := range []string{"index", "spaces/s0/index", "spaces/s1/notes", "spaces/~/alice/mine"} {
 			names, groups := wk.Tellables(AsUser(n), slug)
 			if naive {
@@ -348,8 +349,8 @@ func naiveSpaceShown(wk *Wiki, user Asker, name string, pages map[string]int) (S
 // naiveKnownGroups: KnownGroups as it was worked out, each group looked up
 // in the list so far.
 func naiveKnownGroups(s *Settings) []string {
-	out := SortedKeys(s.Includes)
-	more := SortedKeys(s.Owners)
+	out := tasksyntax.SortedKeys(s.Includes)
+	more := tasksyntax.SortedKeys(s.Owners)
 	for _, u := range s.Users {
 		more = append(more, u.In...)
 	}
@@ -674,8 +675,8 @@ func TestKeptPeopleAreHandedOutAsCopies(t *testing.T) {
 // naivePeopleMoved: PeopleMoved as it was worked out for each list: every
 // user sorted, and each asked of both settings for each entry.
 func naivePeopleMoved(before, after *Settings, was, now Space) (cameIn, left []string) {
-	users := SortedKeys(after.Users)
-	for _, u := range SortedKeys(before.Users) {
+	users := tasksyntax.SortedKeys(after.Users)
+	for _, u := range tasksyntax.SortedKeys(before.Users) {
 		if after.Users[u] == nil {
 			users = append(users, u)
 		}

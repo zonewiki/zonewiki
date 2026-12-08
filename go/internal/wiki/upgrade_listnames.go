@@ -35,6 +35,7 @@ import (
 	"zonewiki/internal/place"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
+	"zonewiki/internal/tasksyntax"
 )
 
 // formerSharedRef: how a user named a shared list before addresses where a
@@ -72,7 +73,7 @@ type listNamer struct {
 // path; a registry that is there and can't be read is an error, as a page
 // that can't be read stops the upgrade before anything is written.
 func (wk *Wiki) newListNamer(more []Owner, at func(Owner) string) (*listNamer, error) {
-	n := &listNamer{wk: wk, at: at, users: SortedKeys(wk.Settings().Users), regs: map[Owner]*taskfiles.Registry{},
+	n := &listNamer{wk: wk, at: at, users: tasksyntax.SortedKeys(wk.Settings().Users), regs: map[Owner]*taskfiles.Registry{},
 		views: map[string]map[string]formerList{}}
 	for _, o := range append(wk.TaskFiles.EveryOwner(), more...) {
 		if _, done := n.regs[o]; done {
@@ -220,7 +221,7 @@ func formerShared(view map[string]formerList, name string) (formerList, bool) {
 // read in the space home (ListRefIn, ResolveListIn): none where they don't
 // see its space or it has no list of that name.
 func (n *listNamer) newMeaning(user, ref string, home Owner) (listID, bool) {
-	owner, name, ok := addressedList(ref, home, taskmodel.UserOwner(user))
+	owner, name, ok := tasksyntax.AddressedList(ref, home, taskmodel.UserOwner(user))
 	if !ok || !n.seesList(user, owner) {
 		return listID{}, false
 	}
@@ -233,8 +234,8 @@ func (n *listNamer) newMeaning(user, ref string, home Owner) (listID, bool) {
 // madeSpace: the made space the address c names (dev for dev/todo), ""
 // for a plain name, main/ and private/.
 func madeSpace(c string) string {
-	switch a := ParseListAddress(c); a.Space {
-	case "", addressMain, addressPrivate:
+	switch a := tasksyntax.ParseListAddress(c); a.Space {
+	case "", tasksyntax.AddressMain, tasksyntax.AddressPrivate:
 		return ""
 	default:
 		return a.Space
@@ -266,9 +267,9 @@ func (n *listNamer) address(ref string, home Owner, readers []string, mayName fu
 		if !ok {
 			continue
 		}
-		c := ListRef(id.owner, id.name)
+		c := tasksyntax.ListRef(id.owner, id.name)
 		if !link {
-			c = ListRefOn(id.owner, id.name, home)
+			c = tasksyntax.ListRefOn(id.owner, id.name, home)
 		}
 		if !slices.Contains(cands, c) {
 			cands = append(cands, c)
@@ -310,7 +311,7 @@ func (n *listNamer) rewritePage(text, slug string) (string, bool) {
 	own := n.wk.listsHome(slug)
 	inOwn := func(space string) bool { return own == taskmodel.SpaceOwner(space) }
 	look := false
-	out := rewriteListRefs(text, own, func(ref string, home Owner, link bool) string {
+	out := tasksyntax.RewriteListRefs(text, own, func(ref string, home Owner, link bool) string {
 		to, l := n.address(ref, home, readers, inOwn, link, p.Personal())
 		look = look || l
 		return to
@@ -353,7 +354,7 @@ func (wk *Wiki) pinsToAddresses(pins map[string][]string) ([]string, error) {
 	wk.TaskFiles.Lock()
 	defer wk.TaskFiles.Unlock()
 	var paths []string
-	for _, u := range SortedKeys(pins) {
+	for _, u := range tasksyntax.SortedKeys(pins) {
 		owner := taskmodel.UserOwner(u)
 		reg, err := wk.TaskFiles.ReadListsStrict(owner)
 		if err != nil {
@@ -425,7 +426,7 @@ func listNameLines(named []string, pins map[string][]string, pinsN int, tasks ma
 		lines = append(lines, fmt.Sprintf("It names the task lists by their addresses on %d pages: %s.", n, strings.Join(names, ", ")))
 	}
 	if len(pins) > 0 {
-		lines = append(lines, fmt.Sprintf("It names %d pins of %d users by their lists' addresses: %s.", pinsN, len(pins), strings.Join(SortedKeys(pins), ", ")))
+		lines = append(lines, fmt.Sprintf("It names %d pins of %d users by their lists' addresses: %s.", pinsN, len(pins), strings.Join(tasksyntax.SortedKeys(pins), ", ")))
 	}
 	if n := namedTaskCount(tasks); n > 0 {
 		lines = append(lines, fmt.Sprintf("It names the task lists by their addresses in the text of %d tasks.", n))
@@ -510,7 +511,7 @@ func (n *listNamer) namedTasks() (map[string]namedText, []string, error) {
 						continue
 					}
 					l := false
-					after := rewriteListRefs(text, taskmodel.SharedOwner, func(ref string, home Owner, link bool) string {
+					after := tasksyntax.RewriteListRefs(text, taskmodel.SharedOwner, func(ref string, home Owner, link bool) string {
 						if !link {
 							return ref
 						}

@@ -28,6 +28,7 @@ import (
 	"zonewiki/internal/render"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
+	"zonewiki/internal/tasksyntax"
 )
 
 // newTaskStore: a wiki's task store (Wiki.TaskFiles), handed what it needs
@@ -37,7 +38,7 @@ func (wk *Wiki) newTaskStore() *taskfiles.Store {
 		Root:        func() string { return wk.Cfg.Data },
 		Folder:      place.OwnerFolder,
 		FolderOwner: place.FolderOwner,
-		Users:       func() []string { return SortedKeys(wk.Settings().Users) },
+		Users:       func() []string { return tasksyntax.SortedKeys(wk.Settings().Users) },
 		Private:     wk.hasPrivate,
 		NoTasks:     func(user Asker) bool { return user.Name == Visitor },
 		Shared:      func(user Asker) bool { return wk.seesTasksAt(user, wk.OwnerPlace(taskmodel.SharedOwner)) },
@@ -78,7 +79,7 @@ func (wk *Wiki) catchUpTasks(paths []string) {
 			byAuthor[author] = append(byAuthor[author], path)
 		}
 	}
-	for _, author := range SortedKeys(byAuthor) {
+	for _, author := range tasksyntax.SortedKeys(byAuthor) {
 		var ids []string
 		for _, path := range byAuthor[author] {
 			changed, err := wk.taskFileChangedIDs(path)
@@ -159,11 +160,11 @@ func (wk *Wiki) TasksWord(user Asker, scopes ...string) string {
 	lists := wk.TaskLists(user)
 	var places []taskfiles.Place
 	for _, scope := range scopes {
-		l, ok := ResolveList(scope, lists)
+		l, ok := tasksyntax.ResolveList(scope, lists)
 		switch {
 		case ok:
 			places = append(places, taskfiles.Place{Owner: l.Owner, List: l.Name})
-		case scope != "" && IsInbox(scope, lists):
+		case scope != "" && tasksyntax.IsInbox(scope, lists):
 			places = append(places, taskfiles.Place{Owner: wk.InboxOwner(user)})
 		default:
 			return wk.TaskFiles.Word(user, every)
@@ -180,13 +181,13 @@ func (wk *Wiki) TasksWord(user Asker, scopes ...string) string {
 }
 
 // generalNameIn: the name of the list general of the place owner among
-// lists: one whose name looks like general (listLike), as
+// lists: one whose name looks like general (tasksyntax.ListLike), as
 // EnsureGeneralLocked finds it, else general, which it makes.
 func generalNameIn(owner Owner, lists map[string]ListInfo) string {
-	if l, ok := listLike(GeneralListName, owner, lists); ok {
+	if l, ok := tasksyntax.ListLike(tasksyntax.GeneralListName, owner, lists); ok {
 		return l.Name
 	}
-	return GeneralListName
+	return tasksyntax.GeneralListName
 }
 
 // PlaceSnapshot: where a task from a snapshot (an undo's, an export's)
@@ -196,7 +197,7 @@ func generalNameIn(owner Owner, lists map[string]ListInfo) string {
 // is as private as the snapshot says it was. A private task whose list is
 // gone (or that was in none) goes to user's Inbox. A shared one whose list
 // is gone goes, with users, to the list "general" of its place, or to its
-// list whose name looks the same (listLike; general: it
+// list whose name looks the same (tasksyntax.ListLike; general: it
 // has to be there, EnsureGeneralLocked), since a shared task is always in a
 // list: the space the snapshot names, else the main space; there the caller
 // asks whether user may put it (MayPutAt), and refuses it where not, as for
@@ -214,7 +215,7 @@ func (wk *Wiki) PlaceSnapshot(user Asker, t *Task, snap JSONObj, lists map[strin
 	case space != "" && space != place.MainSpaceFile:
 		home = taskmodel.SpaceOwner(space)
 	}
-	owner, name, named := addressedList(ref, home, own)
+	owner, name, named := tasksyntax.AddressedList(ref, home, own)
 	place := home
 	if named && !owner.Personal() {
 		place = owner
@@ -223,7 +224,7 @@ func (wk *Wiki) PlaceSnapshot(user Asker, t *Task, snap JSONObj, lists map[strin
 		place = taskmodel.SharedOwner
 	}
 	t.List, t.Owner = "", taskmodel.SharedOwner
-	l, found := lists[ListRef(owner, name)]
+	l, found := lists[tasksyntax.ListRef(owner, name)]
 	found = found && named && l.Owner == owner && l.Private() == private
 	switch {
 	case found:
@@ -632,7 +633,7 @@ func (wk *Wiki) scopedTasks(user Asker, tasks []*Task, lists map[string]ListInfo
 // (recentClosed: asked for only then).
 func (wk *Wiki) ViewTasks(user Asker, open []*Task, lists map[string]ListInfo, recentClosed func() []*Task, scopes ...string) []*Task {
 	tasks := wk.scopedTasks(user, open, lists, scopes...)
-	if !slices.Contains(scopes, UpdatesScope) || !wk.hasUpdates(user) {
+	if !slices.Contains(scopes, tasksyntax.UpdatesScope) || !wk.hasUpdates(user) {
 		return tasks
 	}
 	return append(slices.Clone(tasks), recentClosed()...)
@@ -732,7 +733,7 @@ func (wk *Wiki) spawnRecurring(user Asker, task *Task, active []*Task, skip bool
 	var newDue, newStart string
 	switch {
 	case hasDue:
-		newDue = IsoDay(next)
+		newDue = tasksyntax.IsoDay(next)
 		if hasStart {
 			lead := daysBetween(start, due)
 			if rec.Lead != nil {
@@ -743,13 +744,13 @@ func (wk *Wiki) spawnRecurring(user Asker, task *Task, active []*Task, skip bool
 				ns = day0
 				nextRec.Lead = &lead
 			}
-			newStart = IsoDay(ns)
+			newStart = tasksyntax.IsoDay(ns)
 		}
 	case hasStart:
-		newStart = IsoDay(next)
+		newStart = tasksyntax.IsoDay(next)
 	default:
 		// No date at all: the series gets a due date (API-created only).
-		newDue = IsoDay(next)
+		newDue = tasksyntax.IsoDay(next)
 	}
 	spawned := wk.newTask()
 	spawned.Title, spawned.Description = task.Title, task.Description
@@ -858,10 +859,10 @@ func cleanHistory(raw json.RawMessage) []HistoryEntry {
 		by, _ := jsonobj.As[string](e["by"])
 		entry := HistoryEntry{At: mdtext.RunePrefix(at, 16), Event: event, By: byUser(by)}
 		if taskmodel.DatedEvents[event] {
-			if s, ok := jsonobj.As[string](e["from"]); ok && isoDateRE.MatchString(s) {
+			if s, ok := jsonobj.As[string](e["from"]); ok && tasksyntax.IsoDateRE.MatchString(s) {
 				entry.From = s
 			}
-			if s, ok := jsonobj.As[string](e["to"]); ok && isoDateRE.MatchString(s) {
+			if s, ok := jsonobj.As[string](e["to"]); ok && tasksyntax.IsoDateRE.MatchString(s) {
 				entry.To = s
 			}
 		}
@@ -927,7 +928,7 @@ func cleanCommentList(cs []Comment) []Comment {
 // without start or due date (it leaves Focus), the day kept in last_done.
 func (wk *Wiki) KeepDone(user Asker, t *Task) {
 	wk.LogEvent(t, user.Name, "done", "", "")
-	t.LastDone = IsoDay(wk.Today())
+	t.LastDone = tasksyntax.IsoDay(wk.Today())
 	t.StartDate, t.DueDate = "", ""
 }
 
@@ -1059,7 +1060,7 @@ func (wk *Wiki) pageRefs(rewrite func(owner Owner, text string) string, write bo
 // gives none.
 func (wk *Wiki) closedPrivateOwners(every []Owner) []Owner {
 	var out []Owner
-	for _, u := range SortedKeys(wk.Settings().Users) {
+	for _, u := range tasksyntax.SortedKeys(wk.Settings().Users) {
 		entries, _ := os.ReadDir(filepath.Join(wk.Cfg.Data, filepath.FromSlash(place.UserFolder(u))))
 		for _, e := range entries {
 			o, ok := place.FolderOwner(place.UserFolder(u) + "/" + e.Name())
@@ -1074,16 +1075,6 @@ func (wk *Wiki) closedPrivateOwners(every []Owner) []Owner {
 	return out
 }
 
-// TaskLink is an open task that links to a page: to one of its sections,
-// the first such link's section as written and its heading id (anchor).
-type TaskLink struct {
-	ID, Title       string // the task's
-	List            string // the list the task is in (Task.List)
-	Owner           Owner  // whose task it is (Task.Owner)
-	Section, Anchor string // the link's #section as written, and that heading's id; "" for a link to the page
-	Comments        int    // how many comments it has: what was said on it
-}
-
 // FindTaskBacklinks: those of the open tasks (a user's: rq.OpenTasks)
 // whose title or notes link to slug (a wikilink, or a markdown link to
 // /page/<slug>).
@@ -1093,8 +1084,8 @@ func FindTaskBacklinks(open []*Task, slug string) []TaskLink {
 		text := t.Title + "\n" + t.Description
 		found, section, anchor := false, "", ""
 		for _, m := range mdtext.WikilinkRE.FindAllStringSubmatch(text, -1) {
-			l := parseWikilink(m[0])
-			page, sec := strings.TrimSpace(l.page), strings.TrimSpace(l.section)
+			l := mdtext.ParseWikilink(m[0])
+			page, sec := strings.TrimSpace(l.Page), strings.TrimSpace(l.Section)
 			if page != "" && (page == slug || mdtext.ToSlug(page) == slug) {
 				found = true
 				if sec != "" && section == "" {
@@ -1102,7 +1093,7 @@ func FindTaskBacklinks(open []*Task, slug string) []TaskLink {
 				}
 			}
 		}
-		for _, m := range mdLinkRE.FindAllStringSubmatch(text, -1) {
+		for _, m := range tasksyntax.MdLinkRE.FindAllStringSubmatch(text, -1) {
 			page, frag, _ := strings.Cut(m[2], "#")
 			if page == slug {
 				found = true
@@ -1337,12 +1328,6 @@ func (wk *Wiki) SanitizeSnapshot(snap JSONObj) *Task {
 		t.Recurrence = taskmodel.CleanRecurrence(snap["recurrence"])
 	}
 	return t
-}
-
-// IsTaskFile: a file (relative to the wiki) in a tasks folder, the shared
-// one or a user's.
-func IsTaskFile(fp string) bool {
-	return strings.HasPrefix(fp, taskfiles.DirName+"/") || strings.Contains(fp, "/"+taskfiles.DirName+"/")
 }
 
 // TaskCounts is what the Tasks module links show.

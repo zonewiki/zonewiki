@@ -16,6 +16,7 @@ import (
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/mdtext"
+	"zonewiki/internal/tasksyntax"
 	"zonewiki/internal/wiki"
 )
 
@@ -380,7 +381,7 @@ func (tl *Tools) replaceInPages(args jsonobj.Obj, base string, user asker.Asker)
 	// The commits name no page and no count: whoever reads the history sees
 	// the pages of them they may see, and how many there were in all would
 	// tell of the others.
-	find := strconv.Quote(wiki.CutRunes(spec.find, 60, "…"))
+	find := strconv.Quote(tasksyntax.CutRunes(spec.find, 60, "…"))
 	msg, err := commitMsg(commitwords.PagesReplaced.Say(find), args)
 	if err != nil {
 		return "", err
@@ -404,7 +405,7 @@ func (tl *Tools) replaceInPages(args jsonobj.Obj, base string, user asker.Asker)
 	}
 	out := "Replaced " + counted + where + code + ", in one commit: " + strings.Join(slugs, ", ")
 	if len(brokenSet) > 0 {
-		out += "\nNote: these new links point to pages that don't exist (yet): " + strings.Join(wiki.SortedKeys(brokenSet), ", ")
+		out += "\nNote: these new links point to pages that don't exist (yet): " + strings.Join(tasksyntax.SortedKeys(brokenSet), ", ")
 	}
 	return out + pending, nil
 }

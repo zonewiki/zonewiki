@@ -23,6 +23,7 @@ import (
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
+	"zonewiki/internal/tasksyntax"
 )
 
 // uploadPlan: what the pages of a move take along of the uploads they show
@@ -98,7 +99,7 @@ func (wk *Wiki) ownHost() string {
 func (wk *Wiki) planUploads(moved map[string]string) (uploadPlan, error) {
 	plan := uploadPlan{names: map[string]map[string]string{}, host: wk.ownHost()}
 	chosen, claimed := map[copyKey]string{}, map[string]bool{}
-	for _, slug := range SortedKeys(moved) {
+	for _, slug := range tasksyntax.SortedKeys(moved) {
 		from, to := wk.PlaceOf(slug), wk.PlaceOf(moved[slug])
 		if !takesUploads(from, to) {
 			continue

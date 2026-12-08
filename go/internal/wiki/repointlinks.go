@@ -142,13 +142,13 @@ func (wk *Wiki) RewritePageLinks(text, oldSlug, newSlug, source, section string)
 func (wk *Wiki) rewriteLinksSeenBy(s *Settings, text, oldSlug, newSlug, source, section string, readers Place) string {
 	text, stash := mdtext.MaskCode(text)
 	text = mdtext.WikilinkRE.ReplaceAllStringFunc(text, func(m string) string {
-		l := parseWikilink(m)
-		if page := strings.TrimSpace(l.page); page == "" || page != oldSlug && mdtext.ToSlug(l.page) != oldSlug {
+		l := mdtext.ParseWikilink(m)
+		if page := strings.TrimSpace(l.Page); page == "" || page != oldSlug && mdtext.ToSlug(l.Page) != oldSlug {
 			return m
 		}
-		l.page = newSlug
-		if !l.hasSection && section != "" {
-			l.section, l.hasSection = section, true
+		l.Page = newSlug
+		if !l.HasSection && section != "" {
+			l.Section, l.HasSection = section, true
 		}
 		return wk.keepWords(s, l, m, readers).String()
 	})
@@ -275,12 +275,12 @@ func (wk *Wiki) followsInto(mover Asker, to []Place) func(Place) bool {
 // don't see is plain text (wikilinker), which would otherwise be its new
 // path, a page's name in a place they don't see (a page moved into a
 // group's folder, or renamed there). Asked under s (rewriteLinksSeenBy).
-func (wk *Wiki) keepWords(s *Settings, l wikilink, m string, readers Place) wikilink {
-	if l.hasLabel || s.WithinIn(readers, wk.PlaceOf(l.page)) {
+func (wk *Wiki) keepWords(s *Settings, l mdtext.Wikilink, m string, readers Place) mdtext.Wikilink {
+	if l.HasLabel || s.WithinIn(readers, wk.PlaceOf(l.Page)) {
 		return l
 	}
 	_, _, words := mdtext.SplitWikilink(m[2 : len(m)-2])
-	l.label, l.hasLabel = words, true
+	l.Label, l.HasLabel = words, true
 	return l
 }
 
@@ -529,8 +529,8 @@ func (wk *Wiki) RebaseLinks(text, source, newSource string, moves map[string]str
 func (wk *Wiki) rebaseLinks(s *Settings, text, source, newSource string, moves map[string]string) string {
 	text, stash := mdtext.MaskCode(text)
 	text = mdtext.WikilinkRE.ReplaceAllStringFunc(text, func(m string) string {
-		l := parseWikilink(m)
-		key := strings.TrimSpace(l.page)
+		l := mdtext.ParseWikilink(m)
+		key := strings.TrimSpace(l.Page)
 		old := key
 		if _, ok := moves[key]; !ok {
 			old = mdtext.ToSlug(key)
@@ -538,7 +538,7 @@ func (wk *Wiki) rebaseLinks(s *Settings, text, source, newSource string, moves m
 		if _, ok := moves[old]; key == "" || !ok {
 			return m
 		}
-		l.page = moves[old]
+		l.Page = moves[old]
 		return wk.keepWords(s, l, m, wk.PlaceOf(newSource)).String()
 	})
 	sourceDir := posixDir(newSource)

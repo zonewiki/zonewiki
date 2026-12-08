@@ -23,6 +23,7 @@ import (
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/semantic"
+	"zonewiki/internal/tasksyntax"
 	"zonewiki/internal/textsearch"
 	"zonewiki/internal/wiki"
 )
@@ -48,7 +49,7 @@ func (tl *Tools) mcpPageLinks(slug, content string, user asker.Asker) string {
 	}
 	out := fmt.Sprintf("\n\n---\nLinked from (%d): %s", len(linking), shown)
 	if missing := tl.missingLinks(content, tl.wk.SlugSet(), slug, user); len(missing) > 0 {
-		out += "\nBroken links (no such page): " + strings.Join(wiki.SortedKeys(missing), ", ")
+		out += "\nBroken links (no such page): " + strings.Join(tasksyntax.SortedKeys(missing), ", ")
 	}
 	if tl.wk.Semantic != nil {
 		// As the page view's Related: pages close in meaning that aren't
@@ -213,7 +214,7 @@ func (tl *Tools) checkLinks(args jsonobj.Obj, base string, user asker.Asker) (st
 			continue
 		}
 		var links []string
-		for _, link := range wiki.SortedKeys(missing) {
+		for _, link := range tasksyntax.SortedKeys(missing) {
 			if guess := linkGuess(mdtext.ToSlug(missing[link]), all, byBase); guess != "" {
 				link += " (maybe [[" + guess + "]]?)"
 			}
@@ -249,7 +250,7 @@ func linkGuess(name string, all []string, byBase map[string][]string) string {
 const grepLineChars = 300
 
 func cutLine(line string) string {
-	return wiki.CutRunes(strings.TrimSpace(line), grepLineChars, " …")
+	return tasksyntax.CutRunes(strings.TrimSpace(line), grepLineChars, " …")
 }
 
 func (tl *Tools) grepWiki(args jsonobj.Obj, base string, user asker.Asker) (string, error) {
@@ -310,7 +311,7 @@ func (tl *Tools) grepWiki(args jsonobj.Obj, base string, user asker.Asker) (stri
 // fileLabel: a changed file as the model knows it, a page by its slug, the
 // task files as tasks.
 func fileLabel(fp string) string {
-	if wiki.IsTaskFile(fp) {
+	if tasksyntax.IsTaskFile(fp) {
 		return "tasks"
 	}
 	return strings.TrimSuffix(fp, ".md")
@@ -611,14 +612,14 @@ func (tl *Tools) listTags(args jsonobj.Obj, base string, user asker.Asker) (stri
 		if wiki.TaskStatus(t) == "open" {
 			column = 1
 		}
-		for tag := range wiki.TaskTagsLower(t) {
+		for tag := range tasksyntax.TaskTagsLower(t) {
 			count(tag, column)
 		}
 	}
 	if len(counts) == 0 {
 		return "No tags yet: neither pages (frontmatter tags:) nor tasks have any.", nil
 	}
-	tags := wiki.SortedKeys(counts)
+	tags := tasksyntax.SortedKeys(counts)
 	sum := func(t string) int { c := counts[t]; return c[0] + c[1] + c[2] }
 	sort.SliceStable(tags, func(i, j int) bool { return sum(tags[i]) > sum(tags[j]) })
 	var lines []string
@@ -639,10 +640,10 @@ func (tl *Tools) mcpListsText(user asker.Asker) string {
 	}
 	open := map[string]int{}
 	for _, t := range tl.wk.TaskFiles.Open(user) {
-		open[wiki.TaskListRef(t, lists)]++
+		open[tasksyntax.TaskListRef(t, lists)]++
 	}
 	var lines []string
-	for _, ref := range wiki.SortedKeys(lists) {
+	for _, ref := range tasksyntax.SortedKeys(lists) {
 		facts := []string{fmt.Sprintf("%d open", open[ref])}
 		if said := tl.wk.ListSpaceSaid(lists[ref].Owner); said != "" {
 			facts = append(facts, said)
