@@ -91,7 +91,8 @@ go/layers_guard_test.go says, and only the web serves HTTP.
     deletedpages.go (the words of the commit subjects are
     internal/commitwords);
   - refusals: refusal.go, and the texts in messages.go and
-    messages_<area>.go (constants alone; go/messages_guard_test.go);
+    messages_<area>.go (constants alone; go/messages_guard_test.go; their
+    types are internal/said's);
   - settings and people: configfile.go (the keys of .zone/config),
     settingsedit.go (its edits, the commands' and the browser's), config.go
     (the environment), users.go, links.go, signup.go, grants.go (the
@@ -140,7 +141,9 @@ go/layers_guard_test.go says, and only the web serves HTTP.
     (JSON objects a member at a time), internal/gitrepo (git run under a
     time limit, pathspecs literal), internal/commitwords (the words of
     Zonewiki's commit subjects, said and read back by one table; its
-    guard reads the writers in wiki, web, mcp and taskfiles).
+    guard reads the writers in wiki, web, mcp and taskfiles),
+    internal/said (the types of the wiki's catalog of texts, a text and a
+    text with its values; go/messages_guard_test.go).
 
 ## public/: the browser code
 

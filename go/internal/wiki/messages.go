@@ -3,8 +3,8 @@
 // type message: its name is the key the code refuses with (msgNotFound),
 // its value the text, a format of package fmt that takes the values handed
 // over with the key. The texts of one area are in its own file
-// (messages_notes.go …); this one has the types message and said and the
-// texts more than one area uses.
+// (messages_notes.go …); this one names the types message and said (of
+// internal/said) and has the texts more than one area uses.
 //
 // Adding a refusal: put its text in the area's file, under the operation it
 // belongs to, and refuse with its name and its values:
@@ -28,27 +28,15 @@
 
 package wiki
 
-import "fmt"
+import saidpkg "zonewiki/internal/said"
 
-// message: a text of the catalog, a format its values are put into.
-type message string
+// message: a text of the catalog, a format its values are put into
+// (said.Message).
+type message = saidpkg.Message
 
-// said: a text of the catalog with its values, said before anyone has
-// decided how it is told: a refusal (RefuseSaid), a tool's error, an HTTP
-// answer. It holds its values until String() puts them in, so they are the
-// strings and numbers they were when it was made, never a pointer to
-// something that changes after. A said is a Stringer, so one can be the
-// value of another text's %s.
-type said struct {
-	key    message
-	values []any
-}
-
-// With: the text m with its values, said.
-func (m message) With(values ...any) said { return said{m, values} }
-
-// String: the text with its values put in its verbs.
-func (s said) String() string { return fmt.Sprintf(string(s.key), s.values...) }
+// said: a text of the catalog with its values, made by with
+// (msgNoPage.With(slug)) and told by String() (said.Said).
+type said = saidpkg.Said
 
 const (
 	// msgNotFound: no such page or task, or not one the user may see.

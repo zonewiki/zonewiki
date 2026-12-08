@@ -214,6 +214,7 @@ var wikiImports = map[string]string{
 	"zonewiki/internal/mdimport":     "a folder of markdown notes turned into pages and files, for Import pages (imports.go)",
 	"zonewiki/internal/mdtext":       "markdown source text: frontmatter, code, headings and anchors, wikilinks, checkboxes, slugs",
 	"zonewiki/internal/render":       "a page's text as HTML, its headings, sections and checkboxes as the parser finds them",
+	"zonewiki/internal/said":         "the types of the catalog's texts, a text and a text with its values (messages.go names them)",
 	"zonewiki/internal/semantic":     "the semantic index, which the wiki hands its pages and tasks (semantic.go) and asks by meaning",
 	"zonewiki/internal/settingsfile": "the settings file's format, read strictly and edited a line at a time",
 	"zonewiki/internal/taskfiles":    "the task store: the task files, lists.json, their locks",

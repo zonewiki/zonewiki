@@ -19,7 +19,10 @@ import (
 // the sentence is the key's text; a helper that says why for a refusal and
 // other doors returns the key with its values, msgNoPage.With(slug) (a
 // said). A guard holds the code to it, in the package's source but its
-// tests.
+// tests. The two types are internal/said's (Message, Said), named message
+// and said in the wiki (messages.go); the guard reads the wiki, the tools,
+// the web, package main and the rest of go/internal/, so a text said with
+// said.Message in a package below the wiki is held to the catalog too.
 //
 // TestMessagesAreTheCatalogs: the catalog is the messages*.go files, and a
 // key handed to refuse or RefuseAs, or given its values by with, is one of
@@ -35,9 +38,15 @@ import (
 // RefuseAs themselves hand their key and values on to with that way, and
 // are held to the catalog at their own calls instead.
 
-// catalogFiles: the catalog's files, the wiki's messages*.go; catalogTypes:
-// the one of them that declares the types message and said.
-const catalogFiles, catalogTypes = "internal/wiki/messages*.go", "internal/wiki/messages.go"
+// catalogFiles: the catalog's files, the wiki's messages*.go; catalogNames:
+// the one of them that names the types message and said; catalogTypes: the
+// file that declares them, internal/said's Message and Said, whose
+// composite literal With writes.
+const (
+	catalogFiles = "internal/wiki/messages*.go"
+	catalogNames = "internal/wiki/messages.go"
+	catalogTypes = "internal/said/said.go"
+)
 
 // wholeTexts: the keys whose text is "%s" alone, a text from outside the
 // program passed on whole, and why it can't be the catalog's. Any other
@@ -48,13 +57,14 @@ var wholeTexts = map[string]string{
 
 // TestMessagesAreTheCatalogs: a message constant is declared in a
 // messages*.go file, and such a file declares nothing else (messages.go
-// also the types message and said and their methods); every key handed to
+// also the names message and said of internal/said's types, a package
+// that declares those types and their methods alone); every key handed to
 // refuse or RefuseAs, or given its values by with, is the name of one, with
 // as many values as its text has verbs, each of the verb's kind (%d an
 // integer; %s and %q a string, an error or a Stringer); a text has no other
 // verb, isn't empty, isn't "%s" alone but for wholeTexts, is used, and is
 // no other key's text; no said is written as a composite literal outside
-// messages.go.
+// internal/said.
 func TestMessagesAreTheCatalogs(t *testing.T) {
 	s, _ := readTypedSource(t)
 	tn, ok := s.lookup("message").(*types.TypeName)
@@ -68,7 +78,10 @@ func TestMessagesAreTheCatalogs(t *testing.T) {
 		t.Fatal("message has no method With: the guard would pass whatever the source says")
 	}
 	keys := map[types.Object]bool{}
-	for name, f := range packageFiles(s) {
+	if s.files[catalogTypes] == nil {
+		t.Fatalf("%s isn't there: the guard would pass whatever the source says", catalogTypes)
+	}
+	for name, f := range s.files {
 		for _, d := range f.Decls {
 			if what := catalogDecl(s, msg, name, d, keys); what != "" {
 				t.Errorf("%s: %s", s.fset.Position(d.Pos()), what)
@@ -120,7 +133,7 @@ func TestMessagesAreTheCatalogs(t *testing.T) {
 			t.Errorf("%s is listed in wholeTexts, and is no key of the catalog whose text is \"%%s\": take it out of the list.", name)
 		}
 	}
-	for name, f := range packageFiles(s) {
+	for name, f := range s.files {
 		ast.Inspect(f, func(n ast.Node) bool {
 			switch x := n.(type) {
 			case *ast.FuncDecl:
@@ -161,10 +174,13 @@ func saysText(s *source, with types.Object, call *ast.CallExpr) (key ast.Expr, v
 
 // catalogDecl: what is wrong with the declaration d in the file name, ""
 // when nothing is: in a messages*.go file only constants of type message
-// (msg), and in messages.go also the types message and said and their
-// methods. The constants
-// of the catalog are added to keys.
+// (msg), and in messages.go also the names message and said; in
+// internal/said the types Message and Said and their methods alone. The
+// constants of the catalog are added to keys.
 func catalogDecl(s *source, msg types.Type, name string, d ast.Decl, keys map[types.Object]bool) string {
+	if path.Dir(name) == path.Dir(catalogTypes) {
+		return typesDecl(name, d)
+	}
 	if ok, _ := path.Match(catalogFiles, name); !ok {
 		return ""
 	}
@@ -176,9 +192,9 @@ func catalogDecl(s *source, msg types.Type, name string, d ast.Decl, keys map[ty
 		for _, spec := range x.Specs {
 			switch sp := spec.(type) {
 			case *ast.TypeSpec:
-				if name != catalogTypes || sp.Name.Name != "message" && sp.Name.Name != "said" {
+				if name != catalogNames || sp.Name.Name != "message" && sp.Name.Name != "said" {
 					return name + " declares the type " + sp.Name.Name + ": a messages file holds message constants alone " +
-						"(messages.go also the types message and said and their methods)."
+						"(messages.go also the names message and said of internal/said's types)."
 				}
 			case *ast.ValueSpec:
 				for _, id := range sp.Names {
@@ -191,13 +207,35 @@ func catalogDecl(s *source, msg types.Type, name string, d ast.Decl, keys map[ty
 			}
 		}
 	case *ast.FuncDecl:
-		r := ""
-		if x.Recv != nil {
-			r = receiver(x.Recv.List[0].Type)
+		return name + " declares the function " + x.Name.Name + ": a messages file holds message constants alone " +
+			"(messages.go also the names message and said of internal/said's types)."
+	}
+	return ""
+}
+
+// typesDecl: what is wrong with the declaration d in name, a file of
+// internal/said, "" when nothing is: it declares the types Message and
+// Said and their methods, nothing else (a text there would be outside the
+// catalog).
+func typesDecl(name string, d ast.Decl) string {
+	why := ": internal/said holds the types Message and Said and their methods alone; the texts are the wiki's messages*.go."
+	switch x := d.(type) {
+	case *ast.GenDecl:
+		if x.Tok == token.IMPORT {
+			return ""
 		}
-		if name != catalogTypes || r != "message" && r != "said" {
-			return name + " declares the function " + x.Name.Name + ": a messages file holds message constants alone " +
-				"(messages.go also the types message and said and their methods)."
+		for _, spec := range x.Specs {
+			sp, ok := spec.(*ast.TypeSpec)
+			if !ok {
+				return name + " declares " + types.ExprString(spec.(*ast.ValueSpec).Names[0]) + why
+			}
+			if sp.Name.Name != "Message" && sp.Name.Name != "Said" {
+				return name + " declares the type " + sp.Name.Name + why
+			}
+		}
+	case *ast.FuncDecl:
+		if x.Recv == nil || receiver(x.Recv.List[0].Type) != "Message" && receiver(x.Recv.List[0].Type) != "Said" {
+			return name + " declares the function " + x.Name.Name + why
 		}
 	}
 	return ""
