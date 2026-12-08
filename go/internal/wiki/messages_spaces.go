@@ -147,7 +147,8 @@ const (
 // A made space made private (spaceops.go: MakePrivateOp).
 const (
 	msgMakePrivateMain        message = "The main space can't be made private."
-	msgMakePrivateNotAlone    message = "%s can be made private only while you alone are in it, named in its member list as its owner: not through a group, everyone or admins."
+	msgMakePrivateNotAlone    message = "%s can be made private only while you alone are in it, named in its member list as its owner, not through a group, everyone or admins: first change its Members to %s:owns alone."
+	msgMakePrivateSpaceThere  message = "You have a private space %s already, and %s would become one of that name: remove that one under Only you first."
 	msgMakePrivateFolderThere message = "There is a folder %s in your Private already: rename or move it first."
 	msgMakePrivateAsk         message = "Make %s private? Its %s move to %s, where you alone see them, as now. The space is removed for good, never to be restored: its history stays with you alone, and its name stays taken."
 	msgMakePrivateNotEnded    message = "Its pages are in %s, a folder of Private, but the space isn't removed: Make private again finishes it."

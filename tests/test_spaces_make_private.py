@@ -1,10 +1,11 @@
 """Make private on a made space (docs/spec/spaces.md, Making a space
-private): offered under Manage… while the space's member list is one
-entry, the asker by name, owning; asked first, it moves the space's pages
+private): offered under Manage… to its owners, done while the space's
+member list is one entry, the asker by name, owning; asked first, it moves the space's pages
 into the asker's Private as the private space of the same name, links
 following, and its task lists, and ends the made space, its name still
 taken. Anyone else not in it finds no such space; a second entry or tasks
-in no list refuse it, and sharing mode offers none. And a new page from a link on a
+in no list refuse it, offered all the same so the refusal says why, and
+sharing mode offers none. And a new page from a link on a
 page of a private space is offered in that space's folder.
 
 The wiki of test_spaces_own.py: alice, bob and carol are editors, dana an
@@ -121,17 +122,28 @@ def test_anyone_else_finds_no_such_space(client, wiki):
     assert (wiki / "spaces/shed/beds.md").exists() and "ended" not in (wiki / ".zone/spaces/shed").read_text()
 
 
-def test_a_second_entry_or_tasks_in_no_list_refuse_it_and_sharing_mode_offers_none(client, wiki):
+def test_a_second_entry_or_tasks_in_no_list_are_offered_and_refused_and_sharing_mode_offers_none(client, wiki):
+    """Make private is offered to an owner while the server refuses it, so
+    the refusal says what is in the way: a second entry, a private space
+    of the name, tasks in no list; never to who doesn't own it."""
     shed(wiki, members="alice:owns, bob:reads")
     sign_in(client, "alice")
-    assert 'make-private' not in body(client.get("/spaces", headers=HOST))
+    assert 'action="/spaces/shed/make-private"' in body(client.get("/spaces", headers=HOST))
     refused = make_private(client)
-    assert refused.status_code == 409 and "only while you alone are in it" in body(refused)
+    assert refused.status_code == 409 and say.make_private_not_alone(TITLE, "alice") in body(refused)
+    sign_in(client, "bob")
+    assert 'make-private' not in body(client.get("/spaces", headers=HOST))
+    sign_in(client, "alice")
     (wiki / ".zone/spaces/shed").write_text(f"title = {TITLE}\nmembers = alice:owns\n")
+    (wiki / ".zone/spaces/~alice").mkdir(parents=True)
+    (wiki / ".zone/spaces/~alice/shed").write_text("title = Mine\n")
+    assert until(lambda: say.make_private_space_there("shed", TITLE) in body(make_private(client)))
+    assert 'action="/spaces/shed/make-private"' in body(client.get("/spaces", headers=HOST))
+    (wiki / ".zone/spaces/~alice/shed").unlink()
     (wiki / "spaces/shed/_tasks").mkdir()
     (wiki / "spaces/shed/_tasks/tasks.json").write_text('[{"id": "s9", "title": "lost"}]')
     assert until(lambda: "1 task in no list" in body(make_private(client)))
-    assert 'make-private' not in body(client.get("/spaces", headers=HOST))
+    assert 'action="/spaces/shed/make-private"' in body(client.get("/spaces", headers=HOST))
     client.set_cookie("zone-sharing", "1")
     (wiki / "spaces/shed/_tasks/tasks.json").unlink()
     (wiki / "spaces/shed/_tasks").rmdir()

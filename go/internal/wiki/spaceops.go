@@ -950,14 +950,14 @@ func listsSaid(held ownerHeld, names bool) said {
 // endAlone: what End's question adds where user is the one person in the
 // space name (at p): the space is kept, and an admin may restore it with
 // members added, who would read its pages' past; Make private, named where
-// it is offered (OffersMakePrivate; not in sharing mode, EndSpaceOp),
+// it would ask (MakePrivateYes; not in sharing mode, EndSpaceOp),
 // takes them along for good: whether
 // user is alone in it, and whether Make private is offered to them.
 func (wk *Wiki) endAlone(user Asker, name string, p Place) (alone, makePrivate bool) {
 	if seers := wk.PlaceSeers(p); len(seers) != 1 || seers[0] != user.Name {
 		return false, false
 	}
-	return true, wk.OffersMakePrivate(user, name)
+	return true, wk.MakePrivateYes(user, name) != ""
 }
 
 // RestoresSpace: user brings back the ended space name: an owner of it as
@@ -1819,11 +1819,15 @@ type makePrivate struct {
 }
 
 // OffersMakePrivate: Manage… of the made space name offers user Make
-// private (MakePrivateOp would ask, not refuse, by the settings in
-// effect).
+// private: to an owner of it (through a group too) who may make a private
+// space, for any made space but the main one or one named index, which
+// never can be one. It is offered where MakePrivateOp refuses it too (one
+// more in the space, a private space of the name), so its refusal says
+// what is in the way; MakePrivateYes tells whether it would ask.
 func (wk *Wiki) OffersMakePrivate(user Asker, name string) bool {
-	_, err := wk.planMakePrivate(user, name)
-	return err == nil
+	p, ok := managedPlace(name)
+	return ok && name != mainSpaceFile && privateSpaceName(name) && wk.ManagesSpace(user, name) &&
+		p.OwnedBy(wk, user) && wk.MayMakePrivateSpace(user)
 }
 
 // MakePrivateOp makes the made space name a private space of user's:
@@ -1926,14 +1930,14 @@ func (wk *Wiki) makePrivateRefused(user Asker, sp Space, p Place, again bool) er
 	case !p.Writes(wk, user):
 		return RefuseSaid(RefusedReadOnly, wk.WriteRefused(user, p))
 	case !soleOwner(sp, user.Name):
-		return RefuseAs(RefusedConflict, msgMakePrivateNotAlone, sp.Title)
+		return RefuseAs(RefusedConflict, msgMakePrivateNotAlone, sp.Title, user.Name)
 	case !privateSpaceName(sp.Name):
 		return Refuse(msgPrivateSpaceIndex)
 	case again:
 		return nil
 	}
 	if _, err := os.Lstat(wk.StatePath(spaceFilesDir, privateSpaceFile(user.Name, sp.Name))); !errors.Is(err, os.ErrNotExist) {
-		return RefuseAs(RefusedExists, msgPrivateSpaceHave, sp.Name)
+		return RefuseAs(RefusedExists, msgMakePrivateSpaceThere, sp.Name, sp.Title)
 	}
 	return wk.folderInTheWay(user, sp, p)
 }
@@ -2095,7 +2099,7 @@ func (wk *Wiki) moveIntoPrivate(user Asker, mk makePrivate) error {
 	defer wk.takeSpacesNow() // once the lock is let go
 	defer unlock()
 	if !soleOwner(readSpace(path, mk.space.Name), user.Name) {
-		return RefuseAs(RefusedConflict, msgMakePrivateNotAlone, mk.space.Title)
+		return RefuseAs(RefusedConflict, msgMakePrivateNotAlone, mk.space.Title, user.Name)
 	}
 	if len(mk.paths) > 0 {
 		// The steps under Move folder…, which itself refuses a space's own folder.

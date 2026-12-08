@@ -212,6 +212,19 @@ END_ALONE_MAKE_PRIVATE = ("You alone are in it, but an admin can restore it late
                           "choose Make private instead.")  # msgSpaceEndAloneMakePrivate
 
 
+def make_private_not_alone(title, user):
+    """What Make private of a space with more than its one owning entry is
+    refused with (msgMakePrivateNotAlone): what is in the way, what to do."""
+    return (f"{title} can be made private only while you alone are in it, named in its member list as its owner, "
+            f"not through a group, everyone or admins: first change its Members to {user}:owns alone.")
+
+
+def make_private_space_there(name, title):
+    """What Make private is refused with where the asker has a private
+    space of its name (msgMakePrivateSpaceThere)."""
+    return f"You have a private space {name} already, and {title} would become one of that name: remove that one under Only you first."
+
+
 def restore_asks(title, who):
     """What Restore the space asks first (msgSpaceRestoreAsk, peopleSaid)."""
     return (f"Restore {title}? {who} will see it again and write in it as before. Its pages stay in its Deleted Pages, "

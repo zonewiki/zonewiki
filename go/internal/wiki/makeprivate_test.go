@@ -42,16 +42,18 @@ func makePrivateNow(t *testing.T, wk *Wiki, user Asker, name string) error {
 	return wk.MakePrivateOp(user, name, wk.MakePrivateYes(user, name))
 }
 
-// Make private is offered only while the member list is one entry, the
-// asker by name, owning: not to an admin who isn't in it (as for no
+// Make private is done only while the member list is one entry, the
+// asker by name, owning: not for an admin who isn't in it (as for no
 // space), nor with a
 // second entry, a group (one of alice alone too: carol of dev is
-// disabled), everyone or admins, nor for the main space; refused alike.
-// Who isn't in the space finds none.
-func TestMakePrivateIsOfferedOnlyToTheOneOwningEntry(t *testing.T) {
+// disabled), everyone or admins, nor for the main space. It is offered
+// to an owner all the same, through a group too, so the refusal says why;
+// never to one who doesn't own it, nor for the main space. Who isn't in
+// the space finds none.
+func TestMakePrivateIsDoneOnlyForTheOneOwningEntry(t *testing.T) {
 	wk := makePrivateWiki(t)
 	alice := AsUser("alice")
-	if !wk.OffersMakePrivate(alice, "shed") || wk.OffersMakePrivate(AsUser("dana"), "shed") {
+	if !wk.OffersMakePrivate(alice, "shed") || wk.OffersMakePrivate(AsUser("dana"), "shed") || wk.OffersMakePrivate(AsUser("bob"), "shed") {
 		t.Fatal("offered to alice alone")
 	}
 	if err := wk.MakePrivateOp(AsUser("bob"), "shed", ""); !errors.Is(err, ErrNotFound) {
@@ -63,11 +65,17 @@ func TestMakePrivateIsOfferedOnlyToTheOneOwningEntry(t *testing.T) {
 	for _, members := range []string{"alice:owns, bob:reads", "@dev:owns", "alice:owns, everyone:reads", "alice:owns, admins:reads", "alice:writes, bob:owns"} {
 		writeSpace(t, wk, "shed", "members = "+members+"\n")
 		err := wk.MakePrivateOp(alice, "shed", "")
-		if wk.OffersMakePrivate(alice, "shed") || err == nil || errors.As(err, new(*AskError)) {
-			t.Errorf("%s: offered, or %v", members, err)
+		if wk.MakePrivateYes(alice, "shed") != "" || err == nil || errors.As(err, new(*AskError)) {
+			t.Errorf("%s: asked, or %v", members, err)
+		}
+		if owns := members != "alice:writes, bob:owns"; wk.OffersMakePrivate(alice, "shed") != owns {
+			t.Errorf("%s: offered %v to alice, who owns it: %v", members, !owns, owns)
 		}
 	}
 	writeSpace(t, wk, "main", "members = alice:owns\n")
+	if wk.OffersMakePrivate(alice, "main") {
+		t.Error("offered for the main space")
+	}
 	if err := wk.MakePrivateOp(alice, "main", ""); err == nil || !strings.Contains(err.Error(), "main space") {
 		t.Errorf("the main space: %v", err)
 	}
@@ -167,7 +175,7 @@ func TestMakePrivateIsRefusedByWhatIsInTheWay(t *testing.T) {
 	} {
 		wk := makePrivateWiki(t)
 		c.put(t, wk)
-		if err := wk.MakePrivateOp(alice, "shed", ""); err == nil || !strings.Contains(err.Error(), c.want) || wk.OffersMakePrivate(alice, "shed") {
+		if err := wk.MakePrivateOp(alice, "shed", ""); err == nil || !strings.Contains(err.Error(), c.want) || wk.MakePrivateYes(alice, "shed") != "" {
 			t.Errorf("%s: %v", c.name, err)
 		}
 		if sp, _ := wk.Space("shed"); sp.Ended || !Exists(filepath.Join(wk.Cfg.Data, "spaces/shed/beds.md")) {
@@ -256,8 +264,8 @@ func TestMakePrivateRefusesWhereHerFolderCantBeLookedAt(t *testing.T) {
 		t.Fatal(err)
 	}
 	err := wk.MakePrivateOp(AsUser("alice"), "shed", "")
-	if err == nil || errors.As(err, new(*AskError)) || wk.OffersMakePrivate(AsUser("alice"), "shed") {
-		t.Fatalf("offered: %v", err)
+	if err == nil || errors.As(err, new(*AskError)) || wk.MakePrivateYes(AsUser("alice"), "shed") != "" {
+		t.Fatalf("asked: %v", err)
 	}
 	if text := err.Error(); strings.Contains(text, wk.Cfg.Data) || strings.Contains(text, "not a directory") {
 		t.Errorf("said: %s", text)

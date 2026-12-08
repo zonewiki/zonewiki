@@ -517,6 +517,21 @@ def test_make_private_moves_a_space_of_one_into_private(bob, wiki):
     assert (wiki.root / "spaces/~/bob/shed/beds.md").exists() and not (wiki.root / layout.space("shed")).exists()
 
 
+def test_make_private_with_another_in_the_space_says_what_is_in_the_way(bob, wiki):
+    """Make private… is under Manage… of a space bob owns with alice in it
+    too; clicked, the refusal says she is in the way and what to do, and
+    nothing moves."""
+    make_garden(bob)
+    bob.goto("/spaces")
+    r = row(bob, "garden")
+    r.locator(".space-manage summary").click()
+    r.get_by_role("button", name="Make private…").click()
+    expect(bob.locator('p.users-error[role="alert"]')).to_have_text(say.make_private_not_alone("The garden", "bob"))
+    expect(bob.locator(".space-ask")).to_have_count(0)
+    assert (wiki.root / layout.space("garden")).is_dir()
+    assert not (wiki.root / "spaces/~/bob/garden").exists()
+
+
 def test_only_me_without_javascript_ignores_the_members(new_page, wiki, monkeypatch):
     """Without JavaScript Only me and With others are radio buttons, and the
     stylesheet alone hides the members field; with Only me the server

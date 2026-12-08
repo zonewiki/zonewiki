@@ -1,7 +1,8 @@
 {{- /* /spaces: the spaces the user is in, each with its member list as
     written and the people it comes to, their role, Manage… for who
     manages it (its list, its title, Archive or Unarchive, Remove, and
-    Make private while they alone are in it, owning) and
+    Make private for its owners, done while they alone are in it,
+    owning) and
     for who is in it (the changes to its list, .zone/spaces.log), and
     under Only you the user's private spaces, each with Manage… (Share…
     where the user may make a space; its
@@ -84,7 +85,7 @@
       </form>
       {{- if $s.MakePrivate}}
       <form method="post" action="/spaces/{{$s.Name}}/make-private" class="group-form space-make-private">
-        <p class="users-help"><strong>Make it private.</strong> You alone are in it: its pages move to your Private, a private space {{$s.Name}} there, and this space is removed, its name still taken.</p>
+        <p class="users-help"><strong>Make it private.</strong> While you alone are in it, owning: its pages move to your Private, a private space {{$s.Name}} there, and this space is removed, its name still taken.</p>
         <button type="submit" class="btn">Make private…</button>
       </form>
       {{- end}}

@@ -219,7 +219,7 @@ A listed space that is archived isn't shown under **Listed spaces** until it is 
 **Remove…** under **Manage…** asks what becomes of the space's pages: **Delete them**, or move them to another space you write in, into a folder there.
 Links to them on that space's pages follow; links on the pages of other spaces keep the old address.
 Zonewiki asks once more, saying who loses them.
-If you alone are in the space, it also says that an admin can restore it later and add members, who then read its pages' past; where **Make private…** is offered to you, it names that as the way to take the pages along for good.
+If you alone are in the space, it also says that an admin can restore it later and add members, who then read its pages' past; where **Make private…** would be done, it names that as the way to take the pages along for good.
 A space's task lists close with it: the question names them and counts their open tasks.
 Nobody sees them while the space is removed, its members neither, and **Restore the space…** brings them back as they were.
 If its task files can't be read, Remove names the file or folder and removes nothing until it is fixed.
@@ -229,8 +229,9 @@ It is listed nowhere else, and its name stays taken.
 
 ### Making a space private
 
-While you are the only one in a space, named in its member list as its owner, **Manage…** offers **Make private…**: the space becomes a private space of yours with the same name and title.
-Not with a group, `everyone` or `admins` in its list, even one that takes in only you.
+**Manage…** of a space you own offers **Make private…**: the space becomes a private space of yours with the same name and title.
+It is done only while you are the only one in the space, named in its member list as its owner: not with a group, `everyone` or `admins` in its list, even one that takes in only you.
+Otherwise it says what is in the way and what to do first.
 Zonewiki asks first, then moves its pages into your Private (`spaces/<name>` → `spaces/~/<you>/<name>`), links following, and its task lists with their tasks, comments and history, and removes the space as one with nothing in it is removed: its name stays taken, and its history stays with you under **Ended**.
 The question names the lists and counts their tasks: in your private space nobody is assigned to them or follows them any more, and the people who were in the space no longer see them.
 If someone was added to the space meanwhile, nothing moves.
