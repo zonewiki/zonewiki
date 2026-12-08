@@ -107,6 +107,12 @@ const (
 	// who isn't), and their open tasks (listsSaid).
 	msgTaskListsNamed   message = "task lists %s (%s)"
 	msgTaskListsCounted message = "task lists (%s, %s)"
+	// Its tasks in no list (or in a list neither its registry nor lists/
+	// has), counted, beside its lists or alone (listsSaid).
+	msgTasksInNoList            message = "%s in no list"
+	msgTasksInNoListOpen        message = "%s (%s)"
+	msgTaskListsAndLooseNamed   message = "task lists %s and %s (%s)"
+	msgTaskListsAndLooseCounted message = "task lists (%s and %s, %s)"
 )
 
 // Ending a space or making it private: what its task folder holds, read

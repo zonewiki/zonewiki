@@ -9,6 +9,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/taskfiles"
@@ -16,10 +17,12 @@ import (
 
 // ownerHeld: what an owner's task folder holds (ownerHolds): its lists by
 // name, and all its tasks, in lists or not, open or closed, and of those
-// the open ones.
+// the open ones and the loose ones: in no list, or in one that is neither
+// in its registry nor in lists/ (a list's move cut off between the
+// registries).
 type ownerHeld struct {
-	lists       []string
-	tasks, open int
+	lists              []string
+	tasks, open, loose int
 }
 
 // any: whether it holds a list or a task.
@@ -73,6 +76,11 @@ func (wk *Wiki) ownerHolds(owner Owner) (ownerHeld, error) {
 		return ownerHeld{}, unreadableTasks(rel + "/")
 	}
 	held.tasks, held.open = len(open)+len(closed), len(open)
+	for _, t := range slices.Concat(open, closed) {
+		if !slices.Contains(held.lists, t.List) {
+			held.loose++
+		}
+	}
 	return held, nil
 }
 

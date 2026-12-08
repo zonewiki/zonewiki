@@ -359,6 +359,39 @@ def test_its_lists_close_with_it_and_come_back_with_restore(client, wiki):
     assert until(lambda: tid in body(client.get("/api/tasks", headers=HOST)))
 
 
+
+def test_its_tasks_in_no_list_close_with_it_counted_and_come_back_with_restore(client, wiki):
+    """Tasks in no list (written by hand) close with the space as its list
+    does: the question counts them beside the list, a yes to it asks again
+    once another one is there, the file stays as it was, nobody sees them
+    while it is ended, and Restore counts them coming back."""
+    garden(client, wiki)
+    resp = client.post("/api/tasks/lists", json={"name": "chores", "for": "group:garden"}, headers=HOST)
+    assert resp.status_code in (200, 201), body(resp)[:300]
+    resp = client.post("/api/tasks", json={"title": "Rake", "list": "garden/chores"}, headers=HOST)
+    assert resp.status_code == 201, body(resp)[:300]
+    loose = wiki / layout.tasks(layout.space("garden"), "tasks.json")
+    loose.write_text('[{"id": "s1", "title": "Water the zebrawombat"}]')
+    assert until(lambda: "zebrawombat" in body(client.get("/api/tasks", headers=HOST)))
+    one = say.end_lists_close("#chores and 1 task in no list", "2 open tasks")
+    assert until(lambda: one in html.unescape(body(client.post("/spaces/garden/end", data={"pages": "delete"}, headers=HOST))))
+    asked = client.post("/spaces/garden/end", data={"pages": "delete"}, headers=HOST)
+    confirmed = re.search(r'name="confirmed" value="([^"]*)"', body(asked)).group(1)
+    loose.write_text('[{"id": "s1", "title": "Water the zebrawombat"}, {"id": "s2", "title": "Weed"}]')
+    two = say.end_lists_close("#chores and 2 tasks in no list", "3 open tasks")
+    assert until(lambda: two in html.unescape(body(client.post("/spaces/garden/end", data={"pages": "delete"}, headers=HOST))))
+    resp = client.post("/spaces/garden/end", data={"pages": "delete", "confirmed": confirmed}, headers=HOST)
+    assert resp.status_code == 200 and two in html.unescape(body(resp))          # the stale yes asks again
+    assert "ended" not in space_file(wiki, "garden")
+    end(client)
+    assert until(lambda: "ended = yes" in space_file(wiki, "garden"))
+    assert "s2" in loose.read_text()
+    assert "zebrawombat" not in body(client.get("/api/tasks", headers=HOST))
+    asked, resp = restore(client)
+    assert say.restore_lists_back("#chores and 2 tasks in no list", "3 open tasks") in html.unescape(body(asked))
+    assert resp.status_code == 303
+    assert until(lambda: "zebrawombat" in body(client.get("/api/tasks", headers=HOST)))
+
 # ── Every door, open and ended ───────────────────────────────────────────────
 
 ROWS, OLD, LOOSE = layout.space("garden", "rows"), layout.space("garden", "old"), layout.space("garden", "loose")

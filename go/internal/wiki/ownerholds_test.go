@@ -1,6 +1,7 @@
 package wiki
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -99,8 +100,8 @@ func mustDo(t *testing.T, err error) {
 
 // End of a space whose registry can't be read is refused, the file named,
 // and removes nothing (it used to read as "no lists" and delete the folder
-// with every list in it); a task in no list, which no list brings back,
-// refuses it as well.
+// with every list in it); a file of tasks in no list that can't be read,
+// in a space with no list, refuses it as well, never read as "none".
 func TestAnEndIsRefusedOnTaskFilesItCantRead(t *testing.T) {
 	t.Parallel()
 	for _, c := range []struct {
@@ -111,7 +112,7 @@ func TestAnEndIsRefusedOnTaskFilesItCantRead(t *testing.T) {
 			"spaces/garden/_tasks/lists.json":         "{not json",
 			"spaces/garden/_tasks/lists/x/tasks.json": oneTaskJSON,
 		}},
-		{"task in no list", "1 task", map[string]string{"spaces/garden/_tasks/tasks.json": oneTaskJSON}},
+		{"unreadable tasks in no list", "spaces/garden/_tasks/ can't be read", map[string]string{"spaces/garden/_tasks/tasks.json": "{not json"}},
 	} {
 		wk := opsWiki(t)
 		for rel, text := range c.files {
@@ -238,5 +239,88 @@ func TestRemovePlaceFolderNeverReadsThroughALink(t *testing.T) {
 	}
 	if !Exists(filepath.Join(outside, "kept.md")) {
 		t.Error("the file linked to is gone")
+	}
+}
+
+// A space's tasks in no list close with its end as its lists do, alone or
+// beside a list, and so does a task whose list is neither in the registry
+// nor in lists/ (a list's move cut off between the registries): the
+// question counts them, to an admin outside it too, nobody sees them while
+// it is ended, and Restore names them and brings them back.
+func TestASpacesTasksInNoListCloseWithItsEndAndComeBackWithRestore(t *testing.T) {
+	t.Parallel()
+	const gone = `[{"id":"t1","title":"Water","list":"gone","created_at":"2026-01-01T00:00:00Z"}]`
+	for _, c := range []struct {
+		name, tasks, said, counted string
+		list                       bool
+	}{
+		{"no list", oneTaskJSON, "Its 1 task in no list (1 open task) close", "Its 1 task in no list (1 open task) close", false},
+		{"beside a list", oneTaskJSON, "Its task lists #chores and 1 task in no list (2 open tasks) close", "Its task lists (1 task list and 1 task in no list, 2 open tasks) close", true},
+		{"cut-off move", gone, "Its 1 task in no list (1 open task) close", "Its 1 task in no list (1 open task) close", false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			wk := opsWiki(t)
+			alice := AsUser("alice")
+			if c.list {
+				if _, err := wk.CreateListOp(alice, "chores", false, false, "garden", ""); err != nil {
+					t.Fatal(err)
+				}
+				newTestTask(t, wk, "alice", "Rake", false, "list", "garden/chores")
+			}
+			putTestFile(t, wk, "spaces/garden/_tasks/tasks.json", c.tasks)
+			if openByID(wk, "alice")["t1"] == nil {
+				t.Fatal("alice doesn't see the open space's task")
+			}
+			for who, want := range map[string]string{"alice": c.said, "dana": c.counted} {
+				wk.PagesMu.Lock()
+				_, err := wk.EndSpaceOp(AsUser(who), "garden", SpacePagesDelete, "", "", "", false)
+				wk.PagesMu.Unlock()
+				if !strings.Contains(fmt.Sprint(err), want) {
+					t.Errorf("%s is asked %v", who, err)
+				}
+			}
+			if _, err := endIt(t, wk, alice, "garden", SpacePagesDelete, "", ""); err != nil {
+				t.Fatal(err)
+			}
+			if got, _ := os.ReadFile(filepath.Join(wk.Cfg.Data, "spaces/garden/_tasks/tasks.json")); string(got) != c.tasks {
+				t.Errorf("the end changed the tasks in no list: %s", got)
+			}
+			if openByID(wk, "alice")["t1"] != nil {
+				t.Error("alice sees the ended space's task")
+			}
+			back := strings.Replace(c.said, "close", "come back", 1)
+			if a, _, err := wk.restoreAsk(alice, mustSpace(t, wk, "garden")); err != nil || !strings.Contains(a.String(), back) {
+				t.Errorf("restore asks %q, %v", a, err)
+			}
+			if err := wk.RestoreSpaceOp(alice, "garden", wk.RestoreSpaceYes(alice, "garden")); err != nil {
+				t.Fatal(err)
+			}
+			if openByID(wk, "alice")["t1"] == nil {
+				t.Error("the task didn't come back")
+			}
+		})
+	}
+}
+
+// Restore of a space whose file of tasks in no list can't be read is
+// refused, naming its task folder, and leaves it ended: never read as
+// "none".
+func TestARestoreIsRefusedOnTaskFilesItCantRead(t *testing.T) {
+	t.Parallel()
+	wk := opsWiki(t)
+	alice := AsUser("alice")
+	putTestFile(t, wk, "spaces/garden/_tasks/tasks.json", oneTaskJSON)
+	if _, err := endIt(t, wk, alice, "garden", SpacePagesDelete, "", ""); err != nil {
+		t.Fatal(err)
+	}
+	putTestFile(t, wk, "spaces/garden/_tasks/tasks.json", "{not json")
+	if yes := wk.RestoreSpaceYes(alice, "garden"); yes != "" {
+		t.Errorf("a yes to restore: %q", yes)
+	}
+	if err := wk.RestoreSpaceOp(alice, "garden", ""); err == nil || !strings.Contains(err.Error(), "spaces/garden/_tasks/ can't be read") {
+		t.Errorf("restored: %v", err)
+	}
+	if !mustSpace(t, wk, "garden").Ended {
+		t.Error("not ended")
 	}
 }

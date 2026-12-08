@@ -693,8 +693,9 @@ type spaceEnd struct {
 // of every other space a link to them keeps the old name), in a commit
 // that says nothing of the space they came from nor of the folder; a
 // space with nothing in it needs neither. An admin who isn't in it ends it
-// only by deleting its pages. Its task lists close with it: their files
-// stay in its folder's _tasks/, which no delete or move takes, nobody
+// only by deleting its pages. Its task lists and its tasks in no list
+// close with it: their files stay in its folder's _tasks/, which no
+// delete or move takes, nobody
 // sees them while it is ended (seesTasksAt), and Restore brings them back
 // as they were; a task folder that can't be read refuses the end, naming
 // the file. Asked first (AskError), an end of a space with nothing in
@@ -705,8 +706,9 @@ type spaceEnd struct {
 // sharing: the browser is in sharing mode, where the question to one alone
 // in the space names no Make private, which isn't offered there.
 // The caller holds PagesMu; the space's file is locked from the plan,
-// whose lists are counted under the task lock, to ended written, so the
-// yes is checked against what closes.
+// whose lists and tasks are counted under the task lock, to ended
+// written, so the yes is checked against what closes as counted; the
+// task lock isn't held on to ended (spaceTasks).
 func (wk *Wiki) EndSpaceOp(user Asker, name, pages, to, folderText, confirmed string, sharing bool) (string, error) {
 	if _, _, err := wk.spaceToManage(user, name); err != nil {
 		return "", err // no lock taken for a space that isn't there to manage
@@ -833,10 +835,13 @@ func (wk *Wiki) planSpaceEnd(user Asker, name, pages, to, folderText string) (sp
 }
 
 // spaceTasks: what the task folder of the space sp holds (ownerHolds),
-// read strictly under the task lock: a task file that can't be read
-// refuses, naming the file to who names the space's lists (sees: in it),
-// to anyone else (an admin outside it) only its task folder, as do tasks
-// in no list, which no list would bring back.
+// its lists and its tasks in no list, which close with it and come back
+// with Restore as its lists do, read strictly under the task lock: a task
+// file that can't be read refuses, naming the file to who names the
+// space's lists (sees: in it), to anyone else (an admin outside it) only
+// its task folder. The lock is let go after the count (an end's move of
+// pages takes it again), so a task or list written before ended closes
+// with the space uncounted, and Restore's question counts it (EndSpaceOp).
 func (wk *Wiki) spaceTasks(sp Space, sees bool) (ownerHeld, error) {
 	owner := taskmodel.SpaceOwner(sp.Name)
 	wk.TaskFiles.Lock()
@@ -851,8 +856,6 @@ func (wk *Wiki) spaceTasks(sp Space, sees bool) (ownerHeld, error) {
 		return held, RefuseAs(RefusedConflict, msgSpaceTasksUnreadable, sp.Title, string(unread))
 	case err != nil:
 		return held, err
-	case len(held.lists) == 0 && held.tasks > 0:
-		return held, RefuseAs(RefusedConflict, msgSpaceHasTasks, sp.Title, Counted(held.tasks, "task", "tasks"))
 	}
 	return held, nil
 }
@@ -926,22 +929,31 @@ func (wk *Wiki) endQuestion(end spaceEnd) said {
 		ask = msgSpaceEndDeleteAsk.With(end.space.Title, pagesSaid(len(end.paths)), peopleSaid(wk.PlaceSeers(end.place)))
 	case end.pages == SpacePagesMove:
 		ask = msgSpaceEndMoveAsk.With(end.space.Title, pagesSaid(len(end.paths)), end.folder, end.toTitle, wk.WhoSees(end.to))
-	case len(end.held.lists) > 0:
+	case end.held.any():
 		ask = msgSpaceEndNoPagesAsk.With(end.space.Title)
 	default:
 		return msgSpaceEndEmptyAsk.With(end.space.Title)
 	}
-	if len(end.held.lists) == 0 {
+	if !end.held.any() {
 		return ask
 	}
 	return msgSpaceEndListsClose.With(ask, listsSaid(end.held, end.namesLists))
 }
 
-// listsSaid: the task lists held, named (names) or counted, with their
-// open tasks counted, as End's, Restore's and a private space's Remove's questions say them.
+// listsSaid: the task lists held, named (names) or counted, and the
+// tasks in no list counted, with their open tasks counted, as End's,
+// Restore's and a private space's Remove's questions say them.
 func listsSaid(held ownerHeld, names bool) said {
 	open := Counted(held.open, "open task", "open tasks")
-	if !names {
+	loose := msgTasksInNoList.With(Counted(held.loose, "task", "tasks"))
+	switch {
+	case len(held.lists) == 0:
+		return msgTasksInNoListOpen.With(loose, open)
+	case held.loose > 0 && !names:
+		return msgTaskListsAndLooseCounted.With(Counted(len(held.lists), "task list", "task lists"), loose, open)
+	case held.loose > 0:
+		return msgTaskListsAndLooseNamed.With(hashNames(held.lists), loose, open)
+	case !names:
 		return msgTaskListsCounted.With(Counted(len(held.lists), "task list", "task lists"), open)
 	}
 	return msgTaskListsNamed.With(hashNames(held.lists), open)
@@ -1060,7 +1072,7 @@ func (wk *Wiki) restoreAsk(user Asker, sp Space) (said, string, error) {
 	if err != nil {
 		return ask, "", err
 	}
-	if len(held.lists) > 0 {
+	if held.any() {
 		ask = msgSpaceRestoreLists.With(ask, listsSaid(held, p.Sees(wk, user)))
 	}
 	return ask, QuestionDigest(ask.String() + "\n" + SpaceEntriesText(sp.Entries)), nil

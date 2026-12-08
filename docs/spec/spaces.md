@@ -179,7 +179,7 @@ The details are under A space archived in `docs/spec/users.md`.
 ### A space ended
 
 **Remove** asks what becomes of its pages: **Move them to another space** you write in (asked as a move is) or **Delete them**.
-A space that has task lists isn't removed until they are moved or deleted (a list's ⋯ menu), the lists named to who is in it and counted to an admin who isn't: a list has its own owners, who say where it goes.
+Its task lists, and its tasks in no list, close with it: the question names the lists to who is in it and counts them to an admin who isn't, counts the tasks in no list and the open tasks, and Restore brings them back as they were (A space ended in `docs/spec/users.md`).
 A space with nothing in it is removed after a plain question.
 To one alone in the space, the question of a delete or a move adds that the space is kept, so an admin can restore it and add members, who then read its pages' past ("You alone are in it, but an admin can restore it later and add members, who then read its pages' past."), and where Make private would ask rather than refuse (not in sharing mode), that it takes the pages along for good (": to take its pages along for good, choose Make private instead.": `endAlone` in `go/internal/wiki/spaceops.go`).
 Its name leaves every connection's limit, pin and followed list, and stays taken (A space's name, below).
@@ -342,7 +342,7 @@ A folder that is a link, a file or one that can't be looked at, or a private spa
 
 **Remove** under Manage… takes the private space's file away and nothing else: its folder and pages stay, a folder of your personal space, still yours alone.
 It asks first ("Journal will be a folder of Private again; its pages stay").
-Its task lists close with it, and the question names them and counts their open tasks ("Its task lists #errands, #reading (3 open tasks) close with it: no one sees them while it is removed, and they stay in its folder. Make the space journal again under Make a space with Only me to bring them back as they were.").
+Its task lists close with it, and the question names them and counts their open tasks, and the tasks in no list beside them ("Its task lists #errands, #reading (3 open tasks) close with it: no one sees them while it is removed, and they stay in its folder. Make the space journal again under Make a space with Only me to bring them back as they were.").
 While it is removed they are no one's: not in My tasks, the task app, search, an embed, the task API or your assistant's tools, and nothing is written into them (no list made there, no undo of a change to them); their files stay as they were, with their history.
 Only the links in their tasks follow a page renamed or moved meanwhile, as an ended space's do (`RenamePageRefs`, which finds the space's task folder though its file is gone: `closedPrivateOwners`), so the tasks Only me brings back still lead to the page; a task file that can't be read is left as it lies.
 A task written in the instant Remove takes its file away, before the settings change, still goes in, and closes and comes back with the others, as at End.
