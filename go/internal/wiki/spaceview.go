@@ -237,7 +237,7 @@ func (wk *Wiki) SpacesStartLines() []string {
 	if _, ok := wk.MainSpace(); !ok {
 		lines = append(lines, fmt.Sprintf("%s isn't there: the main space, everything outside the spaces' folders, is no one's, and no one "+
 			"sees it. Write it as a new wiki gets it (members = %s), or with the entries it should have", people.SpaceFileName(place.MainSpaceFile),
-			strings.Join(entryWords(people.MainFirstList), ", ")))
+			strings.Join(entryWords(people.MainFirstList()), ", ")))
 	}
 	noSpace := wk.FoldersNoSpace()
 	if len(noSpace) > 0 {

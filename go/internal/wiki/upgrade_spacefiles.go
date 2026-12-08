@@ -234,7 +234,7 @@ func (wk *Wiki) spaceFileLines(m *spacesMove) []string {
 	}
 	if mainMissing {
 		lines = append(lines, fmt.Sprintf("  %s: members = %s (the main space: everything outside spaces/)", people.SpaceFileName(place.MainSpaceFile),
-			strings.Join(entryWords(people.MainFirstList), ", ")))
+			strings.Join(entryWords(people.MainFirstList()), ", ")))
 	}
 	for _, g := range m.filesKept {
 		lines = append(lines, fmt.Sprintf("It keeps %s as it is.", people.SpaceFileName(g)))

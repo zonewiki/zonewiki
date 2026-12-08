@@ -644,8 +644,11 @@ func (l *SpaceLogLine) Diff(was Space, now []SpaceEntry) {
 }
 
 // MainFirstList: the main space's first list: every user writes, the
-// admins own.
-var MainFirstList = []SpaceEntry{{place.EveryoneEntry, SpaceWrites}, {place.AdminsEntry, SpaceOwns}}
+// admins own. A fresh slice each time, so no caller can change it for the
+// next.
+func MainFirstList() []SpaceEntry {
+	return []SpaceEntry{{place.EveryoneEntry, SpaceWrites}, {place.AdminsEntry, SpaceOwns}}
+}
 
 // SpacesChange: the spaces whose files changed between two books, for the
 // log ("dev, recipes"), "a private space's file" where only those did.

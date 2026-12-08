@@ -1525,7 +1525,7 @@ func TestMoveToSpacesWritesAnEmptyMainAgain(t *testing.T) {
 		if err != nil || format != spacesFormat {
 			t.Fatalf("the start: %d %v", format, err)
 		}
-		if sp := people.ReadSpace(wk.StatePath(people.SpaceFilesDir, place.MainSpaceFile), place.MainSpaceFile); !sameFirstList(sp, people.MainFirstList) {
+		if sp := people.ReadSpace(wk.StatePath(people.SpaceFilesDir, place.MainSpaceFile), place.MainSpaceFile); !sameFirstList(sp, people.MainFirstList()) {
 			t.Errorf("main: %+v", sp)
 		}
 		if !mainLogged(wk) || !strings.Contains(said, "is empty") {

@@ -888,7 +888,7 @@ func (wk *Wiki) spacesMoveDryRun() (lines []string, folders []folderMove, stop e
 		lines = []string{fmt.Sprintf("Nothing to move: the start notes format %d (%s), in a commit of its own if it isn't.", spacesFormat, FormatFileName)}
 		if format < spacesFormat && !wk.mainSpaceFileThere() {
 			lines = append(lines, fmt.Sprintf("It writes the main space's member list, %s: members = %s.", people.SpaceFileName(place.MainSpaceFile),
-				strings.Join(entryWords(people.MainFirstList), ", ")))
+				strings.Join(entryWords(people.MainFirstList()), ", ")))
 		}
 		return append(lines, m.leftLines()...), nil, nil
 	}

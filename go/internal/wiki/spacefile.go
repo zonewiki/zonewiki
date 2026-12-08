@@ -371,12 +371,12 @@ func (wk *Wiki) writeMainSpace(by string, mendEmpty bool) error {
 	}
 	if cutOff {
 		oplog.Logf("%s is empty, as a write of it cut off leaves it: written again with the main space's first list, %s",
-			people.SpaceFileName(place.MainSpaceFile), strings.Join(entryWords(people.MainFirstList), ", "))
+			people.SpaceFileName(place.MainSpaceFile), strings.Join(entryWords(people.MainFirstList()), ", "))
 	}
-	words := entryWords(people.MainFirstList)
+	words := entryWords(people.MainFirstList())
 	return wk.editSpaceFile(by, place.MainSpaceFile, func(f *settingsfile.File, was Space, line *spaceLogLine) {
 		f.Set("", "members", strings.Join(words, ", "))
-		line.Diff(was, people.MainFirstList)
+		line.Diff(was, people.MainFirstList())
 	})
 }
 

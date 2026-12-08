@@ -710,7 +710,7 @@ func (wk *Wiki) seenAtUpgrade(p Place, user string) bool {
 	s := wk.Settings()
 	switch {
 	case p.Kind == place.OfEveryone && !wk.mainSpaceFileThere():
-		return people.ListOf(Space{Name: place.MainSpaceFile, Entries: people.MainFirstList}).UserIn(s, user)
+		return people.ListOf(Space{Name: place.MainSpaceFile, Entries: people.MainFirstList()}).UserIn(s, user)
 	case p.Kind == place.OfSpace && !Exists(wk.StatePath(people.SpaceFilesDir, p.Name)):
 		return people.ListOf(Space{Name: p.Name, Entries: groupEntries(s, p.Name, func(string, ...any) {})}).UserIn(s, user)
 	}
