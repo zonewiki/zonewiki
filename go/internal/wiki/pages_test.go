@@ -216,6 +216,36 @@ func TestPageMetaForgetsPagesThatAreGone(t *testing.T) {
 	}
 }
 
+// A start doesn't pay for the folders' summaries: the page meta that
+// backlinks and titles read leaves them out, and a folder listing works
+// them out for its own pages and keeps them (a start once took twice as
+// long, summing up every page for a page's backlinks).
+func TestPageMetaLeavesSummariesToFolders(t *testing.T) {
+	t.Parallel()
+	wk := testWiki(t, map[string]string{"a": "# A\n\nAy.\n\n[[b]]\n", "b": "# B\n\nBee.\n"})
+	summarized := func() (n int) {
+		wk.metaMu.Lock()
+		defer wk.metaMu.Unlock()
+		for _, e := range wk.metaCache {
+			if e.summarized || e.summary != "" {
+				n++
+			}
+		}
+		return n
+	}
+	wk.FindBacklinks("b")
+	wk.PageMeta(filepath.Join(wk.Cfg.Data, "b.md"), "b")
+	if n := summarized(); n != 0 {
+		t.Fatalf("%d summaries worked out for backlinks and titles", n)
+	}
+	if l, _ := wk.ListFolder(&Req{}, "", FolderAsk{}); len(l.Pages) != 2 || l.Pages[0].Summary != "Ay." {
+		t.Fatalf("listing: %+v", l.Pages)
+	}
+	if n := summarized(); n != 2 {
+		t.Errorf("%d summaries kept after a listing, want 2", n)
+	}
+}
+
 // What git grep is told to read (grepSpecs) holds no file user may not see:
 // with users, the pages at the wiki's top that are no one's (a page named
 // spaces, private or groups, in any case) are left out of the top's

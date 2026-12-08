@@ -97,6 +97,36 @@ func TestAFolderListsWhatItsAskerFinds(t *testing.T) {
 	}
 }
 
+// A folder shows each page's summary as its text is now: an edit (a new
+// mtime) shows the new one, not the one worked out before it.
+func TestAFolderShowsTheSummaryOfThePageAsEdited(t *testing.T) {
+	t.Parallel()
+	wk := wikitest.New(t, map[string]string{"notes/a": "# A\n\nFirst.\n", "notes/b": "# B\n\nBee.\n"})
+	summaries := func() []string {
+		l, _ := wk.ListFolder(&wiki.Req{}, "notes", wiki.FolderAsk{})
+		var out []string
+		for _, p := range l.Pages {
+			out = append(out, p.Summary)
+		}
+		return out
+	}
+	wk.FindBacklinks("notes/b") // the page meta, without summaries
+	if got := summaries(); !reflect.DeepEqual(got, []string{"First.", "Bee."}) {
+		t.Fatalf("summaries: %q", got)
+	}
+	file := filepath.Join(wk.Cfg.Data, "notes/a.md")
+	if err := os.WriteFile(file, []byte("# A\n\nSecond.\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	later := time.Now().Add(time.Hour)
+	if err := os.Chtimes(file, later, later); err != nil {
+		t.Fatal(err)
+	}
+	if got := summaries(); !reflect.DeepEqual(got, []string{"Second.", "Bee."}) {
+		t.Errorf("summaries after the edit: %q", got)
+	}
+}
+
 // FoundFolder: the deepest of a folder and those it is in that holds a
 // page, however deep below it the page is; none in the wiki's top, unless
 // the top itself is asked for.

@@ -104,7 +104,34 @@ func (wk *Wiki) folderPage(p PageFile) (FolderPage, bool) {
 		return FolderPage{}, false
 	}
 	e := wk.pageMetaEntryOf(p.Path, p.Slug)
-	return FolderPage{Slug: p.Slug, Title: e.title, Summary: e.summary, Edited: st.ModTime()}, true
+	return FolderPage{Slug: p.Slug, Title: e.title, Summary: wk.folderSummary(p, e), Edited: st.ModTime()}, true
+}
+
+// folderSummary: e's summary, worked out from p's file when e has none yet
+// and kept in the cache's entry, as long as that is still e (the same
+// mtime) and the file wasn't changed since it was read: a summary of older
+// text never goes on a newer entry. A file that can't be read gives none,
+// kept nowhere.
+func (wk *Wiki) folderSummary(p PageFile, e pageMetaEntry) string {
+	if e.summarized {
+		return e.summary
+	}
+	b, err := os.ReadFile(p.Path)
+	if err != nil {
+		return ""
+	}
+	summary := strings.Clone(pageSummary(Newlines(strings.ToValidUTF8(string(b), "�"))))
+	st, err := os.Stat(p.Path)
+	if err != nil || !st.ModTime().Equal(e.mtime) {
+		return summary
+	}
+	wk.metaMu.Lock()
+	defer wk.metaMu.Unlock()
+	if cached, ok := wk.metaCache[p.Slug]; ok && cached.mtime.Equal(e.mtime) {
+		cached.summary, cached.summarized = summary, true
+		wk.metaCache[p.Slug] = cached
+	}
+	return summary
 }
 
 // sortFolderPages: the folder's index first, then by title A–Z, or by

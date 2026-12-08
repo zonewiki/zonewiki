@@ -205,7 +205,7 @@ type Wiki struct {
 	noshareMu    sync.Mutex
 	noshareCache map[string]noshareEntry
 	// metaCache: per page, by its file's mtime: title, link targets, task
-	// list embeds' params. Edits made outside the app show, as the mtime
+	// list embeds' params, and its summary once a folder lists it. Edits made outside the app show, as the mtime
 	// changes. A page that is gone (deleted, renamed, moved) leaves the
 	// cache when it is next asked for, or with the next look at every page
 	// (prunePageMeta). metaMu locks it and metaPruned, prunePageMeta's last
