@@ -1576,3 +1576,33 @@ func TestCatchUpOnlyOfTheFilesWritten(t *testing.T) {
 		t.Errorf("caught up: %v, %v", err, asked)
 	}
 }
+
+// A write that changes two files of one owner (closing a task takes it from
+// the open file into the closed one) has both caught up, and no file it
+// leaves as it is.
+func TestCatchUpOfBothFilesOfOneOwner(t *testing.T) {
+	f := newStore(t, "alice")
+	f.Lock()
+	err := f.WriteBothLocked(asker.User("alice"), []*Task{task("s1", "", ""), task("a1", "alice", "")}, nil, "Write")
+	f.Unlock()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var asked []string
+	f.CatchUp = func(paths []string) {
+		for _, p := range paths {
+			r, _ := filepath.Rel(f.root, p)
+			asked = append(asked, filepath.ToSlash(r))
+		}
+	}
+	forgetAll()
+	closed := task("a1", "alice", time.Now().UTC().Format(time.RFC3339))
+	f.Lock()
+	err = f.WriteBothLocked(asker.User("alice"), []*Task{task("s1", "", "")}, []*Task{closed}, "Close")
+	f.Unlock()
+	slices.Sort(asked)
+	want := []string{"spaces/~/alice/_tasks/closed.json", "spaces/~/alice/_tasks/tasks.json"}
+	if err != nil || !reflect.DeepEqual(asked, want) {
+		t.Errorf("caught up: %v, %v, want %v", err, asked, want)
+	}
+}
