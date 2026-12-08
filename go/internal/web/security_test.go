@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -260,5 +261,54 @@ func TestUserSession(t *testing.T) {
 	wk.Settings().PasswordHash = wiki.HashPassword("new")
 	if _, ok, _ := web(wk).signedIn(wk.Settings(), withCookie(anyone)); ok {
 		t.Error("a session of the wiki's old password passes")
+	}
+}
+
+// A sign-out after the file couldn't be read doesn't write the emptied
+// list over the file: the earlier sign-outs stay in it.
+func TestASignOutAfterAnUnreadableLoadKeepsTheEarlierOnes(t *testing.T) {
+	wk := wikitest.New(t, nil)
+	wikitest.Clock(t, wk, time.Unix(1_000_000, 0))
+	path := wk.StatePath("signed-out")
+	if err := web(wk).signOut("a"); err != nil {
+		t.Fatal(err)
+	}
+	kept, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Unreadable at load (tests run as root: invalid JSON, not chmod).
+	if err := os.WriteFile(path, []byte("not json"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	wk.SignedOut.Until = nil
+	web(wk).isSignedOut("a")
+	if err := web(wk).signOut("b"); err == nil {
+		t.Fatal("a sign-out over an unreadable file says nothing")
+	}
+	if b, _ := os.ReadFile(path); string(b) != "not json" {
+		t.Fatalf("the unreadable file was overwritten: %q", b)
+	}
+	if !web(wk).isSignedOut("b") {
+		t.Fatal("the session not written goes on in this process")
+	}
+
+	// Readable again: the next sign-out keeps the earlier ones and the new.
+	if err := os.WriteFile(path, kept, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := web(wk).signOut("c"); err != nil {
+		t.Fatal(err)
+	}
+	b, _ := os.ReadFile(path)
+	var onDisk map[string]time.Time
+	if err := json.Unmarshal(b, &onDisk); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{"a", "b", "c"} {
+		if _, ok := onDisk[id]; !ok {
+			t.Fatalf("%s is missing from the file: %s", id, b)
+		}
 	}
 }
