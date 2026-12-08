@@ -175,7 +175,7 @@ It names the user, a stamp of their password and the session's id, never the pas
 A request with a session older than a day gets it anew with a fresh date (`renewSession`, same id).
 So someone who uses Zonewiki at least once a month stays signed in, and a cookie left unused for 30 days no longer works.
 
-**`Secure`**: set when the request came over HTTPS, Zonewiki's own or a proxy's `X-Forwarded-Proto: https` (`isHTTPS`).
+**`Secure`**: set when the request came over HTTPS, which a proxy says with `X-Forwarded-Proto: https` (`isHTTPS`; Zonewiki serves no TLS itself).
 Over plain http (localhost, LAN) the cookie works without it.
 
 **`__Host-session`**: over HTTPS the cookie's name has the `__Host-` prefix.
@@ -674,7 +674,7 @@ Behind a reverse proxy on the same host, `hosts` alone is enough (the port stays
 
 Cross-site writes are refused (`crossSite`, checked after the Host check).
 A POST, PUT, PATCH or DELETE whose `Origin` header names another site, or is `null` (a sandboxed iframe), gets 403.
-A request that came over HTTPS (`isHTTPS`: Zonewiki's own TLS, or a proxy's `X-Forwarded-Proto: https`) needs an `https` Origin too:
+A request that came over HTTPS (`isHTTPS`: a proxy's `X-Forwarded-Proto: https`) needs an `https` Origin too:
 a page on `http://` of the same host (one a network attacker may serve) can't write.
 Over plain http only the host and port are compared, so a proxy that ends TLS without passing `X-Forwarded-Proto` works as before.
 Requests without `Origin` (curl, scripts) are allowed.

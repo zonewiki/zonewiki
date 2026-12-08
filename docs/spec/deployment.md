@@ -583,6 +583,7 @@ The `Host` check alone wouldn't keep the network out: a client on the LAN sends 
 `zonewiki --addr unix:PATH` listens on a Unix socket at PATH and on no port:
 for a reverse proxy on the same machine, when Zonewiki runs from the binary or in a container with the socket's folder mounted and no network of its own.
 Caddy reaches it with `reverse_proxy unix//run/zone/zone.sock`, nginx with `proxy_pass http://unix:/run/zone/zone.sock:;`.
+nginx sends neither the scheme nor the client by itself: add `proxy_set_header Host $host;`, `proxy_set_header X-Forwarded-Proto $scheme;` and `proxy_set_header X-Forwarded-For $remote_addr;`, or the session cookie is neither `Secure` nor `__Host-session` (`docs/spec/security.md`).
 
 Who may connect is who may reach the path: the socket itself is open to every local user (mode 0666, as a port on localhost is), so the folder it is in decides, and the proxy's user must be able to enter that folder.
 Zonewiki replaces a socket file that a Zonewiki that was killed left behind;
