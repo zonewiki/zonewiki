@@ -22,6 +22,7 @@ import (
 	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/mdtext"
+	"zonewiki/internal/oplog"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
 )
@@ -167,7 +168,7 @@ func (wk *Wiki) ClaimUnsaved(user Asker, id string) bool {
 	}
 	wk.unsavedFiles.by[id] = unsavedFile{By: user.Name, At: wk.Now().Format("2006-01-02T15:04")}
 	if err := wk.writeUnsaved(); err != nil {
-		Logf("%s: %v", wk.unsavedFiles.path, err)
+		oplog.Logf("%s: %v", wk.unsavedFiles.path, err)
 		delete(wk.unsavedFiles.by, id)
 		return false
 	}
@@ -202,7 +203,7 @@ func (wk *Wiki) carryTaskFiles(moved []taskfiles.Moved) []string {
 			continue
 		}
 		if err := moveInto(src, dest); err != nil {
-			Logf("the files of the task %s can't go with it to %s: %v", m.ID, dest, err)
+			oplog.Logf("the files of the task %s can't go with it to %s: %v", m.ID, dest, err)
 		}
 		paths = append(paths, src, dest)
 	}
@@ -376,7 +377,7 @@ func (wk *Wiki) dropUnsaved(id string) {
 	}
 	delete(wk.unsavedFiles.by, id)
 	if err := wk.writeUnsaved(); err != nil {
-		Logf("%s: %v", wk.unsavedFiles.path, err)
+		oplog.Logf("%s: %v", wk.unsavedFiles.path, err)
 	}
 }
 

@@ -13,6 +13,7 @@ import (
 	"os"
 	"strings"
 	"zonewiki/internal/mcp"
+	"zonewiki/internal/oplog"
 	"zonewiki/internal/wiki"
 )
 
@@ -229,7 +230,7 @@ func (sv *Server) saveUpload(w http.ResponseWriter, r *http.Request, src io.Read
 		return false
 	}
 	if err != nil {
-		wiki.Logf("saving upload %s: %v", filename, err)
+		oplog.Logf("saving upload %s: %v", filename, err)
 		http.Error(w, "Internal Server Error", http.StatusInternalServerError)
 		return false
 	}

@@ -23,6 +23,7 @@ import (
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/mdimport"
 	"zonewiki/internal/mdtext"
+	"zonewiki/internal/oplog"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
 )
@@ -103,7 +104,7 @@ func (wk *Wiki) writeFiles(user Asker, w fileWrites) (written []string, failed, 
 	moveBack := func(upto int) {
 		for j := upto - 1; j >= 0; j-- { // nothing moved, as the refusals promise
 			if back := os.Rename(w.moves[j][1], w.moves[j][0]); back != nil {
-				Logf("moving %s back after a failed move: %v", w.moves[j][1], back)
+				oplog.Logf("moving %s back after a failed move: %v", w.moves[j][1], back)
 			}
 		}
 		removeFolders(made)
@@ -952,7 +953,7 @@ func (wk *Wiki) tagSeenInPages(user Asker, pages []PageFile, old string) (texts 
 	for i, p := range pages {
 		text, err := ReadText(p.Path)
 		if err != nil {
-			Logf("rename of tag #%s: %v", old, err)
+			oplog.Logf("rename of tag #%s: %v", old, err)
 			return nil, false, false, Refuse(msgRenamePageUnreadable)
 		}
 		texts[i] = text
@@ -2016,7 +2017,7 @@ func pendingUnknown(err error) error {
 	if err == nil {
 		return nil
 	}
-	Logf("which pages have text not in git yet: %v", err)
+	oplog.Logf("which pages have text not in git yet: %v", err)
 	return writeFailed("nothing was changed: which pages have text not in git yet couldn't be read", errors.New("see Zonewiki's log"))
 }
 

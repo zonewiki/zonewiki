@@ -22,6 +22,7 @@ import (
 	"time"
 	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/mdtext"
+	"zonewiki/internal/oplog"
 )
 
 // Watched: what a user watches and what they have seen of it, their file
@@ -187,7 +188,7 @@ func readWatched(path string) (*Watched, error) {
 // write goes over; logged once while it stays so (watchStore locked).
 func (wk *Wiki) watchUnread(user string, err error) {
 	if _, was := wk.watchStore.unread[user]; !was {
-		Logf("watching: what %s watches can't be read, and isn't written over until it can: %v", user, err)
+		oplog.Logf("watching: what %s watches can't be read, and isn't written over until it can: %v", user, err)
 	}
 	wk.watchStore.unread[user] = wk.Now()
 }
@@ -316,7 +317,7 @@ func (wk *Wiki) changeWatches(user string, change func(w *Watched) bool) (ok boo
 		}
 	}
 	if err != nil {
-		Logf("watching: what %s watches could not be written: %v", user, err)
+		oplog.Logf("watching: what %s watches could not be written: %v", user, err)
 	}
 	return true
 }
@@ -527,7 +528,7 @@ func (w Watched) changesSince(wk *Wiki, user Asker, slug string) (n int, by, bas
 	var names []string
 	log, err := wk.GitLog(path, watchedLogMost)
 	if err != nil {
-		Logf("what changed on %s since its watcher looked: %v", slug, err)
+		oplog.Logf("what changed on %s since its watcher looked: %v", slug, err)
 	}
 	for _, e := range log {
 		if !wk.CanSeeInHistoryAt(user, e.Path, e.Sha) {

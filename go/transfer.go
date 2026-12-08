@@ -31,6 +31,7 @@ import (
 	"syscall"
 	"time"
 	"zonewiki/internal/gitrepo"
+	"zonewiki/internal/oplog"
 	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wikiarchive"
@@ -367,13 +368,13 @@ func notInGit(wk *wiki.Wiki) []string {
 
 // printableWriter: what the host's commands say (export, import, upgrade),
 // with names read from files in it (a folder's, an archive's entries and
-// lines), as a terminal may be shown it (wiki.Printable): such a name
+// lines), as a terminal may be shown it (oplog.Printable): such a name
 // can't clear the screen or set the window's title. Each write is a whole
 // message, as fmt writes one; never the archive itself.
 type printableWriter struct{ w io.Writer }
 
 func (p printableWriter) Write(b []byte) (int, error) {
-	if _, err := io.WriteString(p.w, wiki.Printable(string(b))); err != nil {
+	if _, err := io.WriteString(p.w, oplog.Printable(string(b))); err != nil {
 		return 0, err
 	}
 	return len(b), nil

@@ -18,6 +18,7 @@ import (
 	"sort"
 	"strings"
 	"time"
+	"zonewiki/internal/oplog"
 )
 
 // SpaceAsk: an ask to join a space, at an owner's (Watched.Asks): when,
@@ -174,7 +175,7 @@ func (wk *Wiki) askMail(s *Settings, name, by, title string) {
 	to, subject, body := s.Users[name].Email, by+" asks to join "+oneLine(title), b.String()
 	go func() {
 		if err := wk.SendMail(wk.Cfg.Mail, to, subject, body); err != nil {
-			Logf("mail to %s about an ask to join: %v", name, err)
+			oplog.Logf("mail to %s about an ask to join: %v", name, err)
 		}
 	}()
 }

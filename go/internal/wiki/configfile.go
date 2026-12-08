@@ -37,6 +37,7 @@ import (
 	"time"
 	_ "time/tzdata" // the timezones by name (LoadZone), on a host that has no database of them
 	"unicode/utf8"
+	"zonewiki/internal/oplog"
 	"zonewiki/internal/settingsfile"
 )
 
@@ -157,7 +158,7 @@ func ReadConfigFile(path string) (*settingsfile.File, error) {
 // warnReadable: the file is readable by others than its owner.
 func warnReadable(path string) {
 	if st, err := os.Stat(path); err == nil && st.Mode().Perm()&0o077 != 0 {
-		Logf("%s can be read by others (mode %o): it holds password hashes and tokens. "+
+		oplog.Logf("%s can be read by others (mode %o): it holds password hashes and tokens. "+
 			"Make it the owner's only: chmod 600 %s", ConfigName(), st.Mode().Perm(), path)
 	}
 }
@@ -927,7 +928,7 @@ func (wk *Wiki) betweenRequests(s *Settings) {
 			return
 		}
 		if wk.InFlight > 0 {
-			Logf("a request still running after %s sees the settings change", DrainWait)
+			oplog.Logf("a request still running after %s sees the settings change", DrainWait)
 		}
 		s := wk.waiting
 		wk.waiting = nil
@@ -942,12 +943,12 @@ func (wk *Wiki) betweenRequests(s *Settings) {
 // files alone (the settings file read as before) that line alone.
 func (wk *Wiki) tookSettings(old, s *Settings) {
 	if old != nil && old.spaces != s.spaces {
-		Logf("took up the spaces' files in %s/%s/: %s", StateDirName, spaceFilesDir, spacesChange(old.spaces, s.spaces))
+		oplog.Logf("took up the spaces' files in %s/%s/: %s", StateDirName, spaceFilesDir, spacesChange(old.spaces, s.spaces))
 	}
 	if old != nil && old.from == s.from {
 		return // the spaces' files alone
 	}
-	Logf("reloaded %s", ConfigName())
+	oplog.Logf("reloaded %s", ConfigName())
 	wk.applySettings(old, s)
 	// Who has an address, and the wiki's timezone, say when the morning's
 	// mail is due: its loop looks again now, and says so in .zone/wake.
@@ -958,7 +959,7 @@ func (wk *Wiki) tookSettings(old, s *Settings) {
 	}
 	// The file isn't in git (ExcludeState): the log is its history, names
 	// and keys only, never a value.
-	Logf("%s%s", SettingsChange(old, s), by)
+	oplog.Logf("%s%s", SettingsChange(old, s), by)
 }
 
 // LatestSettings: the settings in effect, or the change waiting for the
@@ -1140,7 +1141,7 @@ func sameFloat(a, b *float64) bool { return a == nil && b == nil || a != nil && 
 func (wk *Wiki) settingsFailed(err error) {
 	msg := err.Error() + " (Zonewiki keeps its settings from before)"
 	wk.settingsErr.Store(&msg)
-	Logf("%s", msg)
+	oplog.Logf("%s", msg)
 }
 
 // applySettings: what changes with the settings beyond reading them: the

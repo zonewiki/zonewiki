@@ -20,6 +20,7 @@ import (
 	"zonewiki/internal/asker"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/mdtext"
+	"zonewiki/internal/oplog"
 	"zonewiki/internal/semantic"
 	"zonewiki/internal/textsearch"
 	"zonewiki/internal/wiki"
@@ -319,7 +320,7 @@ func noGit() error { return ToolErr("There is no history: git isn't installed wh
 // historyErr: a history git couldn't give (err, for Zonewiki's log), as the
 // tools say it, without git's words.
 func historyErr(err error) error {
-	wiki.Logf("history: %v", err)
+	oplog.Logf("history: %v", err)
 	return ToolErr("The history can't be read right now (Zonewiki's log says why); try again later.")
 }
 

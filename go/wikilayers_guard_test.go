@@ -51,7 +51,6 @@ var wikiLayerOf = map[string]string{
 	"filelock_unix.go":   "base",
 	"gitstore.go":        "base",
 	"jsonalias.go":       "base",
-	"log.go":             "base",
 	"mail.go":            "base",
 	"messages.go":        "base",
 	"messages_lists.go":  "base",

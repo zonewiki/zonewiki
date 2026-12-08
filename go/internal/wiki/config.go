@@ -17,6 +17,7 @@ import (
 	"runtime/debug"
 	"strings"
 	"time"
+	"zonewiki/internal/oplog"
 )
 
 // AppName: Zonewiki's name where it is said to people: a mail's subject
@@ -230,7 +231,7 @@ func defaultData(getenv func(string) string) (string, error) {
 		return "", fmt.Errorf("ZONE_DATA isn't set, and its default %s can't be made: %v. "+
 			"Set ZONE_DATA to your wiki's folder.", data, err)
 	}
-	Logf("ZONE_DATA isn't set: made a new wiki at %s", data)
+	oplog.Logf("ZONE_DATA isn't set: made a new wiki at %s", data)
 	return data, nil
 }
 

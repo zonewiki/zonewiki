@@ -22,6 +22,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"zonewiki/internal/oplog"
 	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/taskmodel"
 )
@@ -296,7 +297,7 @@ func (wk *Wiki) removedUsers() ([]string, error) {
 func (wk *Wiki) wasRemoved(name string) bool {
 	names, err := wk.removedUsers()
 	if err != nil {
-		Logf("%v", err)
+		oplog.Logf("%v", err)
 		return true
 	}
 	return slices.Contains(names, name)
@@ -355,7 +356,7 @@ func (wk *Wiki) UseSignup(link *WelcomeLink, name, password string) (hash string
 	if err := wk.changeLinks(func(links []WelcomeLink) ([]WelcomeLink, error) {
 		return slices.DeleteFunc(links, func(l WelcomeLink) bool { return l.Hash == link.Hash }), nil
 	}); err != nil {
-		Logf("removing the sign-up link for %s: %v", link.Email, err)
+		oplog.Logf("removing the sign-up link for %s: %v", link.Email, err)
 	}
 	return hash, pending, nil
 }

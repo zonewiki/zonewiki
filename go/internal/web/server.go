@@ -24,6 +24,7 @@ import (
 	"sync/atomic"
 	"syscall"
 	"time"
+	"zonewiki/internal/oplog"
 	"zonewiki/internal/wiki"
 )
 
@@ -61,40 +62,40 @@ func New(wk *wiki.Wiki) *Server {
 // page's name may hold one (StrayMarks: the start's one walk of the wiki).
 func (sv *Server) LogStartWarnings(s *wiki.Settings) {
 	if sv.needsSetup(sv.wk.Settings()) {
-		wiki.Logf("other devices can reach this wiki and it has no login: Zonewiki asks for a password in the browser " +
+		oplog.Logf("other devices can reach this wiki and it has no login: Zonewiki asks for a password in the browser " +
 			"before it shows anything (/setup). To run it without a login on purpose: zonewiki config set no-login yes")
 	}
 	if why := sv.wk.SignupOffReason(s); why != "" {
-		wiki.Logf("%s", why)
+		oplog.Logf("%s", why)
 	} else if sv.wk.SignupOn(s) {
-		wiki.Logf("sign-up is on: anyone%s can make an account at %s/signup, as %s", wiki.SignupWho(s), s.BaseURL, s.SignupRole)
+		oplog.Logf("sign-up is on: anyone%s can make an account at %s/signup, as %s", wiki.SignupWho(s), s.BaseURL, s.SignupRole)
 	}
 	if sv.wk.Cfg.Public != "" && s.Users[wiki.VisitorAuthor] != nil {
-		wiki.Logf("The user %q has the name a public wiki's visitors commit under (ZONE_PUBLIC): the history "+
+		oplog.Logf("The user %q has the name a public wiki's visitors commit under (ZONE_PUBLIC): the history "+
 			"can't tell their changes from a visitor's. Give them another name.", wiki.VisitorAuthor)
 	}
 	switch {
 	case sv.wk.Cfg.Public != "" && s.Users == nil:
-		wiki.Logf("ZONE_PUBLIC=%s does nothing yet: a public wiki needs users, to tell its visitors from "+
+		oplog.Logf("ZONE_PUBLIC=%s does nothing yet: a public wiki needs users, to tell its visitors from "+
 			"(zonewiki user add NAME). Until then the wiki is as its settings file says.", sv.wk.Cfg.Public)
 	case sv.wk.Cfg.Public == wiki.PublicView:
-		wiki.Logf("this wiki is public: anyone reads its shared pages without signing in (ZONE_PUBLIC=view)")
+		oplog.Logf("this wiki is public: anyone reads its shared pages without signing in (ZONE_PUBLIC=view)")
 	case sv.wk.Cfg.Public == wiki.PublicEdit:
-		wiki.Logf("this wiki is public: anyone reads and edits its shared pages without signing in (ZONE_PUBLIC=edit)")
+		oplog.Logf("this wiki is public: anyone reads and edits its shared pages without signing in (ZONE_PUBLIC=edit)")
 	}
 	for _, line := range sv.wk.SpacesStartLines() {
-		wiki.Logf("%s", line)
+		oplog.Logf("%s", line)
 	}
 	for _, p := range sv.wk.StrayPrivate() {
-		wiki.Logf("%s is in %s/ but no user's folder there: no one sees it (a removed user's?). "+
+		oplog.Logf("%s is in %s/ but no user's folder there: no one sees it (a removed user's?). "+
 			"Move it to a user's folder (%s/) or out of %s/.", p, wiki.SpacesFolder(), wiki.UserFolder("<name>"), wiki.SpacesFolder())
 	}
 	for _, f := range sv.wk.ClosedFolders() {
-		wiki.Logf("%s/ is no one's in a wiki with users: no one sees what lies there. A user's pages are kept in %s/, "+
+		oplog.Logf("%s/ is no one's in a wiki with users: no one sees what lies there. A user's pages are kept in %s/, "+
 			"a group's in %s/.", f, wiki.UserFolder("<name>"), wiki.SpaceFolder("<group>"))
 	}
 	if line := sv.wk.StrayMarksLine(sv.wk.StrayMarks()); line != "" {
-		wiki.Logf("%s", line)
+		oplog.Logf("%s", line)
 	}
 }
 
@@ -115,7 +116,7 @@ func (sv *Server) ListenOn(addr string) net.Listener {
 		// reach: a login first, as with --addr beyond loopback (needsSetup).
 		sv.wk.Cfg.Published = true
 		if sv.needsSetup(sv.wk.Settings()) {
-			wiki.Logf("the socket Zonewiki was handed (%s) is open to other devices and the wiki has no login: Zonewiki asks for "+
+			oplog.Logf("the socket Zonewiki was handed (%s) is open to other devices and the wiki has no login: Zonewiki asks for "+
 				"a password in the browser before it shows anything (/setup)", ln.Addr())
 		}
 	}
@@ -150,7 +151,7 @@ func (sv *Server) IdleExit(srv *http.Server, addr string) {
 	switch {
 	case sv.wk.Cfg.IdleExit == 0:
 	case !HandedSocket:
-		wiki.Logf("ZONE_IDLE_EXIT is set, but Zonewiki opened its own socket (--addr %s): nothing would start it again, so it stays. "+
+		oplog.Logf("ZONE_IDLE_EXIT is set, but Zonewiki opened its own socket (--addr %s): nothing would start it again, so it stays. "+
 			"It is for a Zonewiki that systemd starts on a socket it holds (--addr fd:3).", addr)
 	default:
 		idle.last.Store(sv.wk.Now().UnixNano())
@@ -404,9 +405,9 @@ func (sv *Server) exitWhenIdle(srv *http.Server, after time.Duration) {
 			continue
 		}
 		if idle.asked.Load() {
-			wiki.Logf("no request for %s: exiting; the next one starts Zonewiki again", wait)
+			oplog.Logf("no request for %s: exiting; the next one starts Zonewiki again", wait)
 		} else {
-			wiki.Logf("no request since the start, %s ago or more: exiting; the next one starts Zonewiki again", wait)
+			oplog.Logf("no request since the start, %s ago or more: exiting; the next one starts Zonewiki again", wait)
 		}
 		sv.wk.WriteWake(sv.wk.Now())
 		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)

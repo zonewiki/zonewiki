@@ -31,6 +31,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"zonewiki/internal/oplog"
 	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/wiki"
 )
@@ -275,11 +276,11 @@ func (sv *Server) confirms(token, name, email string) bool {
 func (sv *Server) mailConfirm(s *wiki.Settings, r *http.Request, name, email string) string {
 	ok, err := sv.countConfirm(name)
 	if err != nil {
-		wiki.Logf("counting the confirmation links: %v", err)
+		oplog.Logf("counting the confirmation links: %v", err)
 		return "failed"
 	}
 	if !ok {
-		wiki.Logf("no confirmation link to %s for %s: the wiki sent too many lately", email, name)
+		oplog.Logf("no confirmation link to %s for %s: the wiki sent too many lately", email, name)
 		return "unsent"
 	}
 	link := siteURL(s.BaseURL, r, "/email/confirm/"+sv.confirmToken(name, email, sv.wk.Now().Add(confirmLifetime)))
@@ -290,7 +291,7 @@ func (sv *Server) mailConfirm(s *wiki.Settings, r *http.Request, name, email str
 			"If it wasn't you, you can ignore this mail: no other mail is sent here unless the address is confirmed.\n",
 		name, wiki.AppName, where, name, name, link))
 	if err != nil {
-		wiki.Logf("confirmation link to %s for %s: %v", email, name, err)
+		oplog.Logf("confirmation link to %s for %s: %v", email, name, err)
 		return "failed"
 	}
 	return "sent"

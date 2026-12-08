@@ -24,6 +24,7 @@ import (
 	"slices"
 	"strings"
 	"zonewiki/internal/atomicfile"
+	"zonewiki/internal/oplog"
 	"zonewiki/internal/settingsfile"
 )
 
@@ -34,7 +35,7 @@ import (
 // word, never that user; and so is one who is no user of s (taken out
 // since, the settings keeping the name): an entry naming no one would
 // take in a user of that name added later.
-func groupSpaceEntries(s *Settings, g string) []SpaceEntry { return groupEntries(s, g, Logf) }
+func groupSpaceEntries(s *Settings, g string) []SpaceEntry { return groupEntries(s, g, oplog.Logf) }
 
 // groupEntries: groupSpaceEntries, what is left out said by logf.
 func groupEntries(s *Settings, g string, logf func(string, ...any)) []SpaceEntry {
@@ -198,7 +199,7 @@ func (wk *Wiki) writeFirstList(name string, entries []SpaceEntry, mendEmpty bool
 	}
 	defer unlock()
 	if _, err := os.Lstat(file); err == nil && mendEmpty && wk.spaceFileCutOff(name) {
-		Logf("%s is empty, as a write of it cut off leaves it: written again with its first list", spaceFileName(name))
+		oplog.Logf("%s is empty, as a write of it cut off leaves it: written again with its first list", spaceFileName(name))
 	} else if err == nil {
 		if sameFirstList(readSpace(file, name), entries) {
 			return nil

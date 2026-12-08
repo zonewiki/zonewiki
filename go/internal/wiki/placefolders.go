@@ -19,6 +19,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"zonewiki/internal/oplog"
 	"zonewiki/internal/taskfiles"
 )
 
@@ -192,7 +193,7 @@ func (wk *Wiki) moveFolderInto(user Asker, from, folder string, paths []string, 
 				return nil, err // nothing moved
 			}
 			uncommitted = err
-			Logf("%s: %s", doing, errDetail(err))
+			oplog.Logf("%s: %s", doing, errDetail(err))
 		}
 		wk.WatchesMoved(user, nil, from, folder, true) // the place moved whole: every watch in it, as its pages
 	}

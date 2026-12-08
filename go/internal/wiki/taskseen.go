@@ -16,6 +16,7 @@ import (
 	"strings"
 	"time"
 	"zonewiki/internal/atomicfile"
+	"zonewiki/internal/oplog"
 )
 
 // lookAfter: how a look names the history entry it came after: a few
@@ -189,7 +190,7 @@ func (wk *Wiki) setLook(user, id string, change func(had Look, ok bool) (at Look
 		err = atomicfile.WriteOwnerOnly(path, string(text)+"\n")
 	}
 	if err != nil {
-		Logf("tasks: what %s has seen could not be written: %v", user, err)
+		oplog.Logf("tasks: what %s has seen could not be written: %v", user, err)
 	}
 }
 

@@ -17,6 +17,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"zonewiki/internal/oplog"
 	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/textsearch"
 )
@@ -638,7 +639,7 @@ func (s *DocSet) Load(wk *Wiki) bool {
 	}
 	if err != nil {
 		if !errors.Is(err, os.ErrNotExist) {
-			Logf("search index: %v; building it again", err)
+			oplog.Logf("search index: %v; building it again", err)
 		}
 		return false
 	}
@@ -727,7 +728,7 @@ func (s *DocSet) build(wk *Wiki) {
 			ix, err = textsearch.OpenIndex(s.Path)
 		}
 		if err != nil {
-			Logf("search index: %v; kept in memory", err)
+			oplog.Logf("search index: %v; kept in memory", err)
 		}
 	}
 	if ix == nil {

@@ -14,6 +14,7 @@ import (
 	"strings"
 	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/commitwords"
+	"zonewiki/internal/oplog"
 )
 
 // WikiFormat: the format of the wiki's files this Zonewiki reads and writes. A
@@ -90,7 +91,7 @@ func (wk *Wiki) checkWikiFormat() (int, error) {
 // of the wiki, and nothing commits them.
 func (wk *Wiki) dropFormatTemps() {
 	for _, f := range atomicfile.DropTemps(wk.formatPath()) {
-		Logf("took away %s, a write of %s a kill or a crash cut off", f, FormatFileName)
+		oplog.Logf("took away %s, a write of %s a kill or a crash cut off", f, FormatFileName)
 	}
 }
 
@@ -116,7 +117,7 @@ func (wk *Wiki) noteWikiFormat(from int) {
 	}
 	path, err := wk.writeWikiFormat(n)
 	if err != nil {
-		Logf("%s couldn't be written (the next start tries again): %v", FormatFileName, err)
+		oplog.Logf("%s couldn't be written (the next start tries again): %v", FormatFileName, err)
 		return
 	}
 	_ = wk.GitCommit("", commitwords.FormatNoted.Say(), path)

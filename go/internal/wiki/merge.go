@@ -18,6 +18,7 @@ import (
 	"time"
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/mdtext"
+	"zonewiki/internal/oplog"
 	"zonewiki/internal/render"
 )
 
@@ -98,7 +99,7 @@ func (wk *Wiki) commitOthersDraft(user Asker, slug, path string) error {
 // changed, not whose it is nor where (git's error, which names the file,
 // is for the log alone).
 func (wk *Wiki) unseenNotCommitted(err error) error {
-	Logf("committing another's uncommitted text first: %v", err)
+	oplog.Logf("committing another's uncommitted text first: %v", err)
 	return writeFailed("nothing was changed: what another user left uncommitted on a page whose links it would re-point couldn't be committed first", errors.New("see Zonewiki's log"))
 }
 
@@ -215,7 +216,7 @@ func (wk *Wiki) CommitDrafts() {
 			continue
 		}
 		if err := wk.GitCommit(authors[rel], CommitMessage(rel), path); err != nil {
-			Logf("%s's draft of %s couldn't be committed before the exit: %v", authors[rel], rel, err)
+			oplog.Logf("%s's draft of %s couldn't be committed before the exit: %v", authors[rel], rel, err)
 		}
 	}
 }
@@ -426,7 +427,7 @@ func (wk *Wiki) OtherAuthor(path, user string) string {
 	}
 	log, err := wk.GitLog(path, 1)
 	if err != nil {
-		Logf("who changed %s last: %v", path, err) // not known: no name
+		oplog.Logf("who changed %s last: %v", path, err) // not known: no name
 	}
 	if len(log) > 0 && log[0].Author != user {
 		return log[0].Author
@@ -477,7 +478,7 @@ func (wk *Wiki) LeaveDraft(user, path, content, base string) {
 		err = os.WriteFile(p, b, 0o600)
 	}
 	if err != nil {
-		Logf("could not keep the draft left in %s: %v", p, err)
+		oplog.Logf("could not keep the draft left in %s: %v", p, err)
 	}
 }
 

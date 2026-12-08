@@ -22,6 +22,7 @@ import (
 
 	"zonewiki/internal/mdimport"
 	"zonewiki/internal/mdtext"
+	"zonewiki/internal/oplog"
 	"zonewiki/internal/wikiarchive"
 )
 
@@ -82,7 +83,7 @@ func (wi WaitingImport) Notes(wk *Wiki) string {
 // when Zonewiki stopped or crashed is gone.
 func (wk *Wiki) clearImports() {
 	if err := os.RemoveAll(wk.importsDir()); err != nil {
-		Logf("removing the waiting imports: %v", err)
+		oplog.Logf("removing the waiting imports: %v", err)
 	}
 }
 

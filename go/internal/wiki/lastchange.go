@@ -18,6 +18,7 @@ import (
 	"strings"
 	"time"
 	"zonewiki/internal/gitrepo"
+	"zonewiki/internal/oplog"
 )
 
 // lastCommit: what a page's last commit says of who made it.
@@ -209,7 +210,7 @@ func (wk *Wiki) startScan(pages []PageFile) {
 			return // another wiki's (a test's), or another scan's
 		}
 		if err != nil {
-			Logf("could not read who changed the pages last (%v): search results don't say until Zonewiki starts again", err)
+			oplog.Logf("could not read who changed the pages last (%v): search results don't say until Zonewiki starts again", err)
 			lc.broken = true
 			return
 		}

@@ -18,6 +18,7 @@ import (
 	"time"
 	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/mdtext"
+	"zonewiki/internal/oplog"
 )
 
 // The morning: the mail goes out from digestFrom o'clock, the wiki's time
@@ -121,7 +122,7 @@ func (wk *Wiki) sendDigests(t time.Time) {
 		wk.digestState.Unlock()
 		if err != nil {
 			// Not noted: the mail would go out again every minute.
-			Logf("the morning's mail: %s could not be written, so no mail to %s: %v", wk.digestPath(), name, err)
+			oplog.Logf("the morning's mail: %s could not be written, so no mail to %s: %v", wk.digestPath(), name, err)
 			continue
 		}
 		since := time.Unix(last.At, 0)
@@ -134,7 +135,7 @@ func (wk *Wiki) sendDigests(t time.Time) {
 		}
 		subject, body := d.mail(s)
 		if err := wk.SendMail(wk.Cfg.Mail, s.Users[name].Email, subject, body); err != nil {
-			Logf("the morning's mail to %s: %v", name, err)
+			oplog.Logf("the morning's mail to %s: %v", name, err)
 		}
 	}
 }
@@ -198,7 +199,7 @@ func (wk *Wiki) WriteWake(t time.Time) {
 		err = atomicfile.WriteOwnerOnly(wk.wakePath(), line)
 	}
 	if err != nil {
-		Logf("when to be started: %s could not be written: %v", wk.wakePath(), err)
+		oplog.Logf("when to be started: %s could not be written: %v", wk.wakePath(), err)
 		return
 	}
 	wk.wakeWritten.dir, wk.wakeWritten.line, wk.wakeWritten.known = wk.Cfg.Data, line, true

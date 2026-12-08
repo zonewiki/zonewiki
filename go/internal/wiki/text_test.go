@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/mdtext"
+	"zonewiki/internal/oplog"
 	"zonewiki/internal/render"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
@@ -42,7 +43,7 @@ func TestToggleCheckboxCases(t *testing.T) {
 	t.Parallel()
 	wk := wiki.NewWiki()
 	toggle := func(content string, idx int) string {
-		return render.ToggleNthCheckbox(content, idx, true, wk.Now(), wiki.Logf)
+		return render.ToggleNthCheckbox(content, idx, true, wk.Now(), oplog.Logf)
 	}
 	// Ticking stamps the day, unticking takes it off; the created date stays.
 	wikitest.ExpectIn(t, toggle("- [ ] task\n", 0), "<!--d:")

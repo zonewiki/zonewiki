@@ -21,6 +21,7 @@ import (
 	"time"
 	"unicode"
 	"unicode/utf8"
+	"zonewiki/internal/oplog"
 	"zonewiki/internal/settingsfile"
 )
 
@@ -405,7 +406,7 @@ func (wk *Wiki) RefreshGrant(refresh, clientHash string, may func(user string) b
 				return grants, nil
 			case SameHash(g.PrevRefresh, hash):
 				reused = true
-				Logf("connection %s (%s, %s): a refresh token was used twice; the connection is ended",
+				oplog.Logf("connection %s (%s, %s): a refresh token was used twice; the connection is ended",
 					g.ID, g.Client, userLabel(g.User))
 				return slices.Delete(grants, i, i+1), nil
 			}
@@ -433,7 +434,7 @@ func (wk *Wiki) GrantOf(access string) *Grant {
 	}
 	grants, err := wk.ReadGrants()
 	if err != nil {
-		Logf("%v", err)
+		oplog.Logf("%v", err)
 		return nil
 	}
 	hash := HashToken(access)
@@ -452,7 +453,7 @@ func (wk *Wiki) GrantOf(access string) *Grant {
 				return grants, nil
 			})
 			if err != nil {
-				Logf("%v", err)
+				oplog.Logf("%v", err)
 			}
 		}
 		return &g
@@ -495,7 +496,7 @@ func (wk *Wiki) EndGrantOf(token, clientHash string) error {
 			return err
 		}
 		if n > 0 {
-			Logf("connection %s (%s, %s): ended by its client", g.ID, g.Client, userLabel(g.User))
+			oplog.Logf("connection %s (%s, %s): ended by its client", g.ID, g.Client, userLabel(g.User))
 		}
 	}
 	return nil
@@ -506,7 +507,7 @@ func (wk *Wiki) EndGrantOf(token, clientHash string) error {
 func (wk *Wiki) RevokeGrantsOf(user string) int {
 	n, err := wk.RevokeGrants(func(g Grant) bool { return g.User == user })
 	if err != nil {
-		Logf("ending %s connections: %v", userLabel(user), err)
+		oplog.Logf("ending %s connections: %v", userLabel(user), err)
 	}
 	return n
 }
@@ -526,7 +527,7 @@ func (wk *Wiki) endGoneUsersGrants(s *Settings) {
 		return
 	}
 	if _, err := wk.RevokeGrants(gone); err != nil {
-		Logf("ending the connections of who is no user any more: %v", err)
+		oplog.Logf("ending the connections of who is no user any more: %v", err)
 	}
 }
 
@@ -534,7 +535,7 @@ func (wk *Wiki) endGoneUsersGrants(s *Settings) {
 func (wk *Wiki) UserGrant(user, id string) (Grant, bool) {
 	grants, err := wk.ReadGrants()
 	if err != nil {
-		Logf("%v", err)
+		oplog.Logf("%v", err)
 	}
 	for _, g := range grants {
 		if g.ID == id && g.User == user {

@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strings"
 	"zonewiki/internal/mdtext"
+	"zonewiki/internal/oplog"
 )
 
 // tellNoteMost: how long the line told with a page may be, in characters.
@@ -152,7 +153,7 @@ func (wk *Wiki) tellMail(s *Settings, name, by, slug, note string) {
 	to, subject, body := s.Users[name].Email, by+" wants you to see: "+oneLine(title), b.String()
 	go func() {
 		if err := wk.SendMail(wk.Cfg.Mail, to, subject, body); err != nil {
-			Logf("mail to %s about the page %s: %v", name, slug, err)
+			oplog.Logf("mail to %s about the page %s: %v", name, slug, err)
 		}
 	}()
 }

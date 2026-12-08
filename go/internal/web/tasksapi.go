@@ -22,6 +22,7 @@ import (
 	"zonewiki/internal/asker"
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/jsonobj"
+	"zonewiki/internal/oplog"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/wiki"
@@ -50,7 +51,7 @@ func tasksRoute(h func(w http.ResponseWriter, r *http.Request) error) http.Handl
 		case refused:
 			http.Error(w, rf.Text(), refusalStatus(rf.Kind))
 		default:
-			wiki.Logf("%s %s: %v", r.Method, r.URL.Path, err)
+			oplog.Logf("%s %s: %v", r.Method, r.URL.Path, err)
 			http.Error(w, "Internal Server Error", http.StatusInternalServerError)
 		}
 	}
@@ -90,7 +91,7 @@ func (sv *Server) apiNewList(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, refusalStatus(rf.Kind), map[string]string{"error": rf.Text()})
 	default:
 		// Written, but not committed (NotCommitted), or a registry unreadable.
-		wiki.Logf("%s %s: %v", r.Method, r.URL.Path, err)
+		oplog.Logf("%s %s: %v", r.Method, r.URL.Path, err)
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "The list couldn't be made (Zonewiki's log says why)"})
 	}
 }

@@ -17,6 +17,7 @@ import (
 	"net/http"
 	"strings"
 	"unicode/utf8"
+	"zonewiki/internal/oplog"
 	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/wiki"
 )
@@ -167,7 +168,7 @@ func (sv *Server) setLogin(w http.ResponseWriter, r *http.Request, v *setupView,
 		serverError(w, r, err)
 		return true
 	}
-	wiki.Logf("the wiki's login was set in the browser (/setup), from %s", sv.clientKey(r))
+	oplog.Logf("the wiki's login was set in the browser (/setup), from %s", sv.clientKey(r))
 	sv.setSessionHash(w, r, name, hash)
 	http.Redirect(w, r, "/", http.StatusSeeOther)
 	return true

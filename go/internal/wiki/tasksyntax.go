@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 	"zonewiki/internal/mdtext"
+	"zonewiki/internal/oplog"
 	"zonewiki/internal/taskmodel"
 )
 
@@ -242,7 +243,7 @@ func ValidSettings(set map[string]string, keys []string, where string) map[strin
 	for _, k := range slices.Sorted(maps.Keys(set)) {
 		one, err := CheckEmbedSettings(map[string]string{k: set[k]}, keys)
 		if err != nil {
-			Logf("%s: %v", where, err)
+			oplog.Logf("%s: %v", where, err)
 			continue
 		}
 		out[k] = one[k]

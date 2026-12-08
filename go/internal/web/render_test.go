@@ -3,6 +3,7 @@ package web
 import (
 	"strings"
 	"testing"
+	"zonewiki/internal/oplog"
 	"zonewiki/internal/render"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
@@ -79,13 +80,13 @@ func TestCheckboxesAreThoseRendered(t *testing.T) {
 			content = "---\ntags: [a]\ntldr: - [ ] hidden\n---\n" + content
 		}
 		html := web(wk).renderMd(&wiki.Req{}, content, RenderOpts{})
-		keys := render.TaskLineKeys(content, wiki.Logf)
+		keys := render.TaskLineKeys(content, oplog.Logf)
 		if n := strings.Count(html, `class="task-list-item-checkbox"`); n != 4 || len(keys) != 4 {
 			t.Fatalf("%s: %d boxes rendered, %d found, want 4", name, n, len(keys))
 		}
 		before := strings.Split(content, "\n")
 		for i, label := range []string{"first", "second", "third", "fourth"} {
-			after := strings.Split(render.ToggleNthCheckbox(content, i, true, wk.Now(), wiki.Logf), "\n")
+			after := strings.Split(render.ToggleNthCheckbox(content, i, true, wk.Now(), oplog.Logf), "\n")
 			var changed []string
 			for j := range before {
 				if before[j] != after[j] {
@@ -96,7 +97,7 @@ func TestCheckboxesAreThoseRendered(t *testing.T) {
 				t.Errorf("%s: box %d changed %q", name, i, changed)
 			}
 		}
-		if render.ToggleNthCheckbox(content, 4, true, wk.Now(), wiki.Logf) != content {
+		if render.ToggleNthCheckbox(content, 4, true, wk.Now(), oplog.Logf) != content {
 			t.Errorf("%s: a box past the last changed the text", name)
 		}
 	}

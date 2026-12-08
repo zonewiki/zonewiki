@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 
 	"zonewiki/internal/commitwords"
+	"zonewiki/internal/oplog"
 )
 
 // OpenFolder: the settings (the environment's and the wiki's settings file),
@@ -44,7 +45,7 @@ func (wk *Wiki) OpenFolder(initWiki bool) *Settings {
 func (wk *Wiki) StartFromSettings(s *Settings) int {
 	wk.StartSettings(s)
 	if s.AuthOn() && s.NoLogin { // a file from before no write kept them together (SaveConfig)
-		Logf("%s says no-login = yes beside its users or password: it changes nothing now, but would open the wiki "+
+		oplog.Logf("%s says no-login = yes beside its users or password: it changes nothing now, but would open the wiki "+
 			"if they were lost. Remove the line no-login = yes from %s.", ConfigName(), ConfigName())
 	}
 	format, err := wk.checkWikiFormat() // a wiki a newer Zonewiki wrote isn't touched (wikiformat.go)
@@ -108,7 +109,7 @@ func (wk *Wiki) mainSpaceOfNewWiki(format int) {
 		return
 	}
 	if err := wk.writeMainSpaceAtStart("", true); err != nil { // format 0: this start makes the wiki
-		Logf("%s can't be written (%v): the main space is no one's until it is", spaceFileName(mainSpaceFile), err)
+		oplog.Logf("%s can't be written (%v): the main space is no one's until it is", spaceFileName(mainSpaceFile), err)
 	}
 }
 

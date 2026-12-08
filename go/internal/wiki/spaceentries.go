@@ -34,6 +34,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 	"zonewiki/internal/atomicfile"
+	"zonewiki/internal/oplog"
 )
 
 // mainSpaceFile: the main space's file in .zone/spaces/, a list like a made
@@ -353,7 +354,7 @@ func (wk *Wiki) entriesAfter(by string, gone []string, renamed map[string]string
 		}
 	}
 	if file, err := wk.rewriteEntries(by, change, false); err != nil {
-		Logf("%s can't be changed (%v), nor perhaps others: what is left of %s in them names no one, and counts for no one; "+
+		oplog.Logf("%s can't be changed (%v), nor perhaps others: what is left of %s in them names no one, and counts for no one; "+
 			"making that name again is refused until it can be taken out", file, err, strings.Join(gone, ", "))
 	}
 }
@@ -402,7 +403,7 @@ func (wk *Wiki) logPeopleMoved(by string, before, after *Settings, renamed map[s
 			continue
 		}
 		if err := wk.appendSpaceLog(line); err != nil {
-			Logf("%s can't be written (%v): who came into %s and left it isn't recorded", StateDirName+"/"+spacesLogName, err, spaceFileName(name))
+			oplog.Logf("%s can't be written (%v): who came into %s and left it isn't recorded", StateDirName+"/"+spacesLogName, err, spaceFileName(name))
 		}
 	}
 }

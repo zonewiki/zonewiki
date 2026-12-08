@@ -143,7 +143,9 @@ go/layers_guard_test.go says, and only the web serves HTTP.
     Zonewiki's commit subjects, said and read back by one table; its
     guard reads the writers in wiki, web, mcp and taskfiles),
     internal/said (the types of the wiki's catalog of texts, a text and a
-    text with its values; go/messages_guard_test.go).
+    text with its values; go/messages_guard_test.go), internal/oplog
+    (Zonewiki's log, the operator's, and text as a terminal may be shown
+    it).
 
 ## public/: the browser code
 

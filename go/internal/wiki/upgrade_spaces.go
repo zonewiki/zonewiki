@@ -40,6 +40,7 @@ import (
 	"strings"
 	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/commitwords"
+	"zonewiki/internal/oplog"
 	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/taskfiles"
 )
@@ -164,11 +165,11 @@ func (wk *Wiki) MoveToSpaces(format int) (int, error) {
 func (wk *Wiki) dropCutOffJournal() {
 	j := wk.spacesJournal()
 	if wk.journalCutOff() {
-		Logf("%s is empty, as a write of it cut off leaves it, and nothing had moved: it is removed, and the move starts over", j)
+		oplog.Logf("%s is empty, as a write of it cut off leaves it, and nothing had moved: it is removed, and the move starts over", j)
 		_ = os.Remove(j)
 	}
 	if !Exists(j) && Exists(j+".before") {
-		Logf("%s.before is left from a move into spaces/ that is finished: it is removed", j)
+		oplog.Logf("%s.before is left from a move into spaces/ that is finished: it is removed", j)
 		_ = os.Remove(j + ".before")
 	}
 }
@@ -230,7 +231,7 @@ func (wk *Wiki) dropTakenBack(format int) (int, error) {
 	if moved, err := wk.headIsMoved(m); moved || err != nil {
 		return format, err
 	}
-	Logf("the move into spaces/ was committed (%s) and taken back since: %s is dropped, and the wiki judged by its format again", m.Commit, wk.spacesJournal())
+	oplog.Logf("the move into spaces/ was committed (%s) and taken back since: %s is dropped, and the wiki judged by its format again", m.Commit, wk.spacesJournal())
 	_ = os.Remove(wk.spacesJournal())
 	_ = os.Remove(wk.spacesJournal() + ".before")
 	return wk.readWikiFormat()
@@ -646,7 +647,7 @@ func (m *spacesMove) scanFormer(wk *Wiki, dir string, users bool) (found []strin
 // have it moved.
 func (m *spacesMove) logStays() {
 	if len(m.stays) > 0 {
-		Logf("NOT MOVED: %s stay where they are, seen by no one, as this wiki has no %s, its spaces/ holds pages already and Zonewiki "+
+		oplog.Logf("NOT MOVED: %s stay where they are, seen by no one, as this wiki has no %s, its spaces/ holds pages already and Zonewiki "+
 			"takes it for one kept in spaces/, where from now on %s. %s", strings.Join(m.stays, ", "), FormatFileName, strings.Join(m.becomes, ", "),
 			notMovedHow())
 	}
@@ -675,7 +676,7 @@ func (wk *Wiki) readSpacesJournal() (*spacesMove, error) {
 	}
 	if err != nil {
 		if before, err2 := wk.readJournalFile(wk.spacesJournal() + ".before"); err2 == nil {
-			Logf("%s can't be read (%v): the move goes on from the one before it", wk.spacesJournal(), err)
+			oplog.Logf("%s can't be read (%v): the move goes on from the one before it", wk.spacesJournal(), err)
 			m, err = before, nil
 		}
 	}
@@ -779,7 +780,7 @@ func (wk *Wiki) usersCame(old, s *Settings, f *settingsfile.File) (*Settings, er
 		}
 	}
 	if err := wk.writeMainSpace("", false); err != nil {
-		Logf("%s can't be written (%v): the main space is no one's until it is", spaceFileName(mainSpaceFile), err)
+		oplog.Logf("%s can't be written (%v): the main space is no one's until it is", spaceFileName(mainSpaceFile), err)
 	}
 	return wk.noshareInFile(s, f)
 }

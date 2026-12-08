@@ -25,6 +25,7 @@ import (
 	"time"
 	"unicode/utf8"
 	"zonewiki/internal/mdtext"
+	"zonewiki/internal/oplog"
 	"zonewiki/internal/render"
 	"zonewiki/internal/wiki"
 )
@@ -86,7 +87,7 @@ var views = func() map[string]*template.Template {
 func macro(name string, data any) template.HTML {
 	var b bytes.Buffer
 	if err := partials.ExecuteTemplate(&b, name, data); err != nil {
-		wiki.Logf("rendering %s: %v", name, err)
+		oplog.Logf("rendering %s: %v", name, err)
 	}
 	return template.HTML(b.String())
 }
@@ -673,7 +674,7 @@ func (sv *Server) page(w http.ResponseWriter, rq *wiki.Req, status int, name, ti
 	data.setShell(sh)
 	var buf bytes.Buffer
 	if err := views[name].ExecuteTemplate(&buf, "layout", data); err != nil {
-		wiki.Logf("rendering %s: %v", name, err)
+		oplog.Logf("rendering %s: %v", name, err)
 		http.Error(w, "Internal Server Error", http.StatusInternalServerError)
 		return
 	}

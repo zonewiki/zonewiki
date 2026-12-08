@@ -18,6 +18,7 @@ import (
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/mdtext"
+	"zonewiki/internal/oplog"
 	"zonewiki/internal/render"
 	"zonewiki/internal/taskmodel"
 )
@@ -1088,7 +1089,7 @@ func (wk *Wiki) ToggleNoteCheck(user Asker, id string, idx int) (*Task, error) {
 		return nil, err
 	}
 	text := t.Description
-	toggled := render.ToggleNthCheckbox(text, idx, false, wk.Now(), Logf)
+	toggled := render.ToggleNthCheckbox(text, idx, false, wk.Now(), oplog.Logf)
 	if toggled == text {
 		return t, nil
 	}

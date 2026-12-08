@@ -20,6 +20,7 @@ import (
 	"strings"
 	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/mdtext"
+	"zonewiki/internal/oplog"
 )
 
 // uploadPlan: what the pages of a move take along of the uploads they show
@@ -396,7 +397,7 @@ func (s stagedCopies) place() []string {
 	var placed []string
 	for _, f := range s.files {
 		if err := os.Link(f[0], f[1]); err != nil {
-			Logf("a moved page's copy %s can't be put in place: %v", f[1], err)
+			oplog.Logf("a moved page's copy %s can't be put in place: %v", f[1], err)
 		} else {
 			placed = append(placed, f[1])
 		}
@@ -435,7 +436,7 @@ func shareUploads(plan uploadPlan) (stagedCopies, error) {
 		}
 		if err != nil {
 			s.drop()
-			Logf("a move of %s takes %s along: %v", c.page, c.rel, err)
+			oplog.Logf("a move of %s takes %s along: %v", c.page, c.rel, err)
 			return stagedCopies{}, writeFailed(msgMoveUploadNotWritten.With(c.page, c.rel).String(), errors.New("see Zonewiki's log"))
 		}
 		s.files = append(s.files, [2]string{staged, c.dest})
@@ -503,19 +504,19 @@ func (wk *Wiki) DropStagedCopies() {
 			staged, _ := filepath.Glob(filepath.Join(dir, stagingPrefix+"*"))
 			for _, f := range staged {
 				if err := os.Remove(f); err == nil {
-					Logf("took away %s, a moved page's copy its move left unplaced", f)
+					oplog.Logf("took away %s, a moved page's copy its move left unplaced", f)
 				}
 			}
 			found, err := atomicfile.TempsIn(dir)
 			if err != nil {
-				Logf("can't read all of %s for the temp files of cut-off uploads (%v): what wasn't read is left", dir, err)
+				oplog.Logf("can't read all of %s for the temp files of cut-off uploads (%v): what wasn't read is left", dir, err)
 			}
 			temps = append(temps, found...)
 		}
 	}
 	for _, f := range wk.untracked(temps) {
 		if err := os.Remove(f); err == nil {
-			Logf("took away %s, an upload's write cut off", f)
+			oplog.Logf("took away %s, an upload's write cut off", f)
 		}
 	}
 }
@@ -533,7 +534,7 @@ func (wk *Wiki) untracked(paths []string) []string {
 	}
 	r := wk.RunGit(args...)
 	if r.Code != 0 {
-		Logf("git can't say whether it tracks %d temp-like files in the uploads folders (%s): all are left", len(paths), strings.TrimSpace(r.Stderr))
+		oplog.Logf("git can't say whether it tracks %d temp-like files in the uploads folders (%s): all are left", len(paths), strings.TrimSpace(r.Stderr))
 		return nil
 	}
 	tracked := strings.Split(r.Stdout, "\x00")

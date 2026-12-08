@@ -28,6 +28,7 @@ import (
 	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/mdtext"
+	"zonewiki/internal/oplog"
 	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
@@ -297,7 +298,7 @@ func (wk *Wiki) saveUncommitted(m *spacesMove) error {
 			return fmt.Errorf("the users' and groups' folders can't move from private/ and groups/ into spaces/: what %s has uncommitted in %s/ can't be committed first (%v); "+
 				"nothing is moved (what was committed before it stays committed)", s.user, s.dir, err)
 		}
-		Logf("saved %d files changed outside Zonewiki in a commit of their own before the move", len(paths))
+		oplog.Logf("saved %d files changed outside Zonewiki in a commit of their own before the move", len(paths))
 	}
 	return nil
 }
@@ -498,7 +499,7 @@ func (wk *Wiki) tasksToSpaces(m *spacesMove) {
 		return m.uploadLinks(text)
 	})
 	if err != nil {
-		Logf("moving private/ and groups/ into spaces/: the links in a task file can't be re-pointed: %v", err)
+		oplog.Logf("moving private/ and groups/ into spaces/: the links in a task file can't be re-pointed: %v", err)
 	}
 }
 
@@ -596,7 +597,7 @@ func (wk *Wiki) commitSpacesMove(m *spacesMove, i int) error {
 	if head := wk.headCommit(); m.madeBySubject(head, c.message) {
 		*c.noted = head.sha
 		if err := wk.writeSpacesJournal(m); err != nil {
-			Logf("%s can't be written (%v): the next start finds the move's commit by its message", wk.spacesJournal(), err)
+			oplog.Logf("%s can't be written (%v): the next start finds the move's commit by its message", wk.spacesJournal(), err)
 		}
 	}
 	return nil
@@ -666,16 +667,16 @@ func (m *spacesMove) logSpacesMoved() {
 	var before []string
 	for _, f := range m.Folders {
 		if slices.Contains(m.movedNow, f) {
-			Logf("moved %s/ to %s/", f.From, f.To)
+			oplog.Logf("moved %s/ to %s/", f.From, f.To)
 		} else {
 			before = append(before, f.From+"/ to "+f.To+"/")
 		}
 	}
 	for _, l := range m.left {
-		Logf("left %s where it is, seen by no one: no user's or group's folder can be named so", l)
+		oplog.Logf("left %s where it is, seen by no one: no user's or group's folder can be named so", l)
 	}
 	if m.taskFilesNow > 0 {
-		Logf("moved the files of %d tasks from %s/ to their tasks' spaces", m.taskFilesNow, TaskFilesDir)
+		oplog.Logf("moved the files of %d tasks from %s/ to their tasks' spaces", m.taskFilesNow, TaskFilesDir)
 	}
 	if !m.resumed {
 		return
@@ -685,9 +686,9 @@ func (m *spacesMove) logSpacesMoved() {
 		nothing = "; nothing moved now"
 	}
 	if len(before) > 0 {
-		Logf("finished the move into spaces/ that a start began: it had moved %s%s", namesOr(before, 10), nothing)
+		oplog.Logf("finished the move into spaces/ that a start began: it had moved %s%s", namesOr(before, 10), nothing)
 	} else {
-		Logf("finished the move into spaces/ that a start began%s", nothing)
+		oplog.Logf("finished the move into spaces/ that a start began%s", nothing)
 	}
 }
 
@@ -837,7 +838,7 @@ func (wk *Wiki) draftsToSpaces(m *spacesMove) {
 				continue
 			}
 			if Exists(to) {
-				Logf("moving private/ and groups/ into spaces/: the texts %s left in a conflict stay at %s, as %s is there already", u.Name(), from, to)
+				oplog.Logf("moving private/ and groups/ into spaces/: the texts %s left in a conflict stay at %s, as %s is there already", u.Name(), from, to)
 				continue
 			}
 			err := os.MkdirAll(filepath.Dir(to), 0o700)
@@ -845,7 +846,7 @@ func (wk *Wiki) draftsToSpaces(m *spacesMove) {
 				err = os.Rename(from, to)
 			}
 			if err != nil {
-				Logf("moving private/ and groups/ into spaces/: the texts %s left in a conflict in %s/ stay by the old path: %v", u.Name(), f.From, err)
+				oplog.Logf("moving private/ and groups/ into spaces/: the texts %s left in a conflict in %s/ stay by the old path: %v", u.Name(), f.From, err)
 			}
 		}
 		for _, dir := range []string{FormerUsersFolder(), FormerGroupsFolder()} {

@@ -24,6 +24,7 @@ import (
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/gitrepo"
 	"zonewiki/internal/mdtext"
+	"zonewiki/internal/oplog"
 )
 
 // A git that hangs (a stale lock, a slow disk) must not hold its request
@@ -155,7 +156,7 @@ func (wk *Wiki) WikiRel(path string) (string, bool) {
 // there but can't be read (hasGitDir), so Zonewiki doesn't start.
 func (wk *Wiki) GitSetup() error {
 	if !wk.Cfg.GitEnabled {
-		Logf("git isn't installed (not on PATH): the wiki keeps no history, so no versions or undo")
+		oplog.Logf("git isn't installed (not on PATH): the wiki keeps no history, so no versions or undo")
 		return nil
 	}
 	there, err := hasGitDir(wk.Cfg.Data)
@@ -167,7 +168,7 @@ func (wk *Wiki) GitSetup() error {
 			return err
 		}
 		if r := wk.RunGit("init"); r.Code != 0 {
-			Logf("git init failed, so there is no history: %s", strings.TrimSpace(r.Stderr))
+			oplog.Logf("git init failed, so there is no history: %s", strings.TrimSpace(r.Stderr))
 			return nil
 		}
 		wk.SetCommitter()
@@ -176,21 +177,21 @@ func (wk *Wiki) GitSetup() error {
 		gitignore := filepath.Join(wk.Cfg.Data, ".gitignore")
 		if _, err := os.Stat(gitignore); err != nil {
 			if err := os.WriteFile(gitignore, nil, 0o666); err != nil {
-				Logf("could not create %s: %v", gitignore, err)
+				oplog.Logf("could not create %s: %v", gitignore, err)
 			}
 		}
 		made := true
 		for _, args := range [][]string{{"add", "."}, {"commit", "--allow-empty", "-m", commitwords.InitialImport.Say()}} {
 			if r := wk.RunGit(args...); r.Code != 0 {
-				Logf("git %s failed: %s", args[0], strings.TrimSpace(r.Stderr))
+				oplog.Logf("git %s failed: %s", args[0], strings.TrimSpace(r.Stderr))
 				made = false
 			}
 		}
 		if made {
-			Logf("made %s a git repository: the wiki's history starts here, with its files as they are", wk.Cfg.Data)
+			oplog.Logf("made %s a git repository: the wiki's history starts here, with its files as they are", wk.Cfg.Data)
 		}
 	} else {
-		Logf("found a git repository in %s: the wiki's history goes on from it", wk.Cfg.Data)
+		oplog.Logf("found a git repository in %s: the wiki's history goes on from it", wk.Cfg.Data)
 		wk.removeStaleIndexLock()
 		if strings.TrimSpace(wk.RunGit("config", "user.name").Stdout) == "" {
 			wk.SetCommitter()
@@ -213,11 +214,11 @@ func (wk *Wiki) removeStaleIndexLock() {
 	}
 	age := time.Since(info.ModTime()).Round(time.Second)
 	if age <= time.Minute {
-		Logf("left %s, %v old: a git may be running in the wiki's folder; if none is, remove it, or commits fail", lock, age)
+		oplog.Logf("left %s, %v old: a git may be running in the wiki's folder; if none is, remove it, or commits fail", lock, age)
 	} else if err := os.Remove(lock); err != nil {
-		Logf("could not remove %s, %v old, which a stopped git left (%v): commits fail until it is removed", lock, age, err)
+		oplog.Logf("could not remove %s, %v old, which a stopped git left (%v): commits fail until it is removed", lock, age, err)
 	} else {
-		Logf("removed %s, %v old, which a stopped git left", lock, age)
+		oplog.Logf("removed %s, %v old, which a stopped git left", lock, age)
 	}
 }
 
@@ -323,7 +324,7 @@ func (wk *Wiki) setGitRemote() {
 		args[1] = "set-url"
 	}
 	if r := wk.RunGit(args...); r.Code != 0 {
-		Logf("could not point origin at git-remote: %s", strings.TrimSpace(r.Stderr))
+		oplog.Logf("could not point origin at git-remote: %s", strings.TrimSpace(r.Stderr))
 	}
 }
 
@@ -331,7 +332,7 @@ func (wk *Wiki) setGitRemote() {
 func (wk *Wiki) SetCommitter() {
 	for _, kv := range [][2]string{{"user.email", "zonewiki@localhost"}, {"user.name", "Zonewiki"}} {
 		if r := wk.RunGit("config", kv[0], kv[1]); r.Code != 0 {
-			Logf("git config %s failed: %s", kv[0], strings.TrimSpace(r.Stderr))
+			oplog.Logf("git config %s failed: %s", kv[0], strings.TrimSpace(r.Stderr))
 		}
 	}
 }
@@ -418,7 +419,7 @@ func (wk *Wiki) commitPaths(user, message string, tells bool, paths ...string) (
 // commitFailed: the error of a git call of a commit that failed, logged.
 func commitFailed(message, what string, r GitResult) error {
 	err := fmt.Errorf("git %s for %q failed: %s", what, message, strings.TrimSpace(r.Stderr+" "+r.Stdout))
-	Logf("%v", err)
+	oplog.Logf("%v", err)
 	return err
 }
 
@@ -433,7 +434,7 @@ func (wk *Wiki) commitCandidates(message string, paths []string) (rels, candidat
 		rel, ok := wk.WikiRel(p)
 		if !ok || rel == ".." || strings.HasPrefix(rel, "../") {
 			err := fmt.Errorf("commit %q: %s is outside the wiki", message, p)
-			Logf("%v", err)
+			oplog.Logf("%v", err)
 			return nil, nil, err
 		}
 		rels = append(rels, rel)
@@ -619,7 +620,7 @@ func (wk *Wiki) PackNow(atLeast int) {
 		r = wk.JoinPacks(repo)
 	}
 	if r.Code != 0 {
-		Logf("git: packing failed (the repository stays as it is, only larger): %s", strings.TrimSpace(r.Stderr+" "+r.Stdout))
+		oplog.Logf("git: packing failed (the repository stays as it is, only larger): %s", strings.TrimSpace(r.Stderr+" "+r.Stdout))
 	}
 	writeGraph(repo)
 }
@@ -629,7 +630,7 @@ func (wk *Wiki) PackNow(atLeast int) {
 // history as before, only slower.
 func writeGraph(repo gitrepo.Repo) {
 	if r := repo.WriteGraph(context.Background(), packTimeout); r.Code != 0 {
-		Logf("git: writing the commit-graph failed (the history is read without it, more slowly): %s",
+		oplog.Logf("git: writing the commit-graph failed (the history is read without it, more slowly): %s",
 			strings.TrimSpace(r.Stderr+" "+r.Stdout))
 	}
 }
@@ -689,16 +690,16 @@ func (wk *Wiki) untrackState() {
 	if wk.RunGit("rev-parse", "-q", "--verify", "HEAD").Code == 0 { // else an unborn HEAD: only staged
 		earlier = strings.TrimSpace(wk.RunGit("rev-list", "--count", "HEAD", "--", dir).Stdout)
 		if err := wk.commitUntrack(dir); err != nil {
-			Logf("git keeps %d of Zonewiki's own files in %s and won't take them out (%v): "+
+			oplog.Logf("git keeps %d of Zonewiki's own files in %s and won't take them out (%v): "+
 				"they stay in git, and the next start tries again", files, dir, err)
 			return
 		}
 	}
 	if r := wk.RunGit("rm", "--cached", "-r", "-q", "-f", "--ignore-unmatch", "--", dir); r.Code != 0 {
-		Logf("git keeps %d of Zonewiki's own files in %s, and git rm --cached failed: %s", files, dir, strings.TrimSpace(r.Stderr))
+		oplog.Logf("git keeps %d of Zonewiki's own files in %s, and git rm --cached failed: %s", files, dir, strings.TrimSpace(r.Stderr))
 		return
 	}
-	Logf("git kept %d of Zonewiki's own files in %s (the settings file holds password hashes): they are out of git now (%q) and stay on disk as they were; "+
+	oplog.Logf("git kept %d of Zonewiki's own files in %s (the settings file holds password hashes): they are out of git now (%q) and stay on disk as they were; "+
 		"%s earlier commits still hold them: to take them out of the history too, rewrite it (git filter-repo --invert-paths --path %s)",
 		files, dir, untrackMessage, earlier, dir)
 }
@@ -912,7 +913,7 @@ func excludeFromGit(wiki, entry string) {
 	exclude := filepath.Join(info, "exclude")
 	b, err := os.ReadFile(exclude)
 	if err != nil && !os.IsNotExist(err) {
-		Logf("could not update %s: %v", exclude, err)
+		oplog.Logf("could not update %s: %v", exclude, err)
 		return
 	}
 	text := string(b)
@@ -926,7 +927,7 @@ func excludeFromGit(wiki, entry string) {
 	}
 	_ = os.Mkdir(info, 0o777)
 	if err := os.WriteFile(exclude, []byte(text+entry+"\n"), 0o666); err != nil {
-		Logf("could not update %s: %v", exclude, err)
+		oplog.Logf("could not update %s: %v", exclude, err)
 	}
 }
 
@@ -941,7 +942,7 @@ func NoDeltaForUploads(wiki string) {
 	path := filepath.Join(info, "attributes")
 	b, err := os.ReadFile(path)
 	if err != nil && !os.IsNotExist(err) {
-		Logf("could not update %s: %v", path, err)
+		oplog.Logf("could not update %s: %v", path, err)
 		return
 	}
 	text, have := string(b), strings.Split(string(b), "\n")
@@ -959,7 +960,7 @@ func NoDeltaForUploads(wiki string) {
 	}
 	_ = os.Mkdir(info, 0o777)
 	if err := os.WriteFile(path, []byte(text+strings.Join(add, "\n")+"\n"), 0o666); err != nil {
-		Logf("could not update %s: %v", path, err)
+		oplog.Logf("could not update %s: %v", path, err)
 	}
 }
 
@@ -1808,7 +1809,7 @@ func (wk *Wiki) GrepPages(user Asker, pattern string, ignoreCase bool) ([]GrepHi
 		if msg, ok := strings.CutPrefix(stderr, "fatal: -e option, "); ok {
 			return nil, Refuse(msgGrepBadPattern, msg)
 		}
-		Logf("git grep failed (%d): %s", r.Code, stderr)
+		oplog.Logf("git grep failed (%d): %s", r.Code, stderr)
 		return nil, Refuse(msgGrepTooHard)
 	}
 	for _, row := range mdtext.SplitLines(strings.ToValidUTF8(r.Stdout, "\uFFFD")) {

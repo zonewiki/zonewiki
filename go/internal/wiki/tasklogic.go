@@ -23,6 +23,7 @@ import (
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/mdtext"
+	"zonewiki/internal/oplog"
 	"zonewiki/internal/render"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
@@ -81,7 +82,7 @@ func (wk *Wiki) catchUpTasks(paths []string) {
 		for _, path := range byAuthor[author] {
 			changed, err := wk.taskFileChangedIDs(path)
 			if err != nil {
-				Logf("the change of %s not in git yet isn't committed on its own: %v", path, err)
+				oplog.Logf("the change of %s not in git yet isn't committed on its own: %v", path, err)
 				return
 			}
 			ids = append(ids, changed...)

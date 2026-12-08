@@ -19,6 +19,7 @@ import (
 	"zonewiki/internal/asker"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/mdtext"
+	"zonewiki/internal/oplog"
 	"zonewiki/internal/render"
 	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/wiki"
@@ -113,7 +114,7 @@ func refuseName(w http.ResponseWriter, slug string) bool {
 }
 
 func serverError(w http.ResponseWriter, r *http.Request, err error) {
-	wiki.Logf("%s %s: %v", r.Method, r.URL.Path, err)
+	oplog.Logf("%s %s: %v", r.Method, r.URL.Path, err)
 	http.Error(w, "Internal Server Error", http.StatusInternalServerError)
 }
 
@@ -282,7 +283,7 @@ func (sv *Server) pageViewOf(rq *wiki.Req, u *url.URL, slug, path, content strin
 	}
 	return &pageView{Title: title, Slug: slug,
 		FromUncommitted: fromUncommitted, Private: private, Mark: sv.wk.PageMark(slug, rq.Who()), ReadOnly: readOnly, ReadsAlone: readsAlone,
-		Commits: sv.mayCommit(rq.User, wiki.UncommittedFile{Filepath: slug + ".md"}), TaskKeys: strings.Join(render.TaskLineKeys(content, wiki.Logf), ","),
+		Commits: sv.mayCommit(rq.User, wiki.UncommittedFile{Filepath: slug + ".md"}), TaskKeys: strings.Join(render.TaskLineKeys(content, oplog.Logf), ","),
 		BreadcrumbHTML: bc, DeleteDialogHTML: deleteDialog, RailTocHTML: railToc(toc),
 		MetaRowHTML: metaRow, ArticleHTML: article, LinkSections: sections, Outlinks: sv.outlinks(rq, slug, path), Files: sv.pageFiles(rq, links), Menu: menu, Start: start}
 }
@@ -1971,7 +1972,7 @@ func (sv *Server) apiToggleCheckbox(w http.ResponseWriter, r *http.Request) {
 	// there once. Checked on every tick: a view that ticked an item found
 	// elsewhere still counts its items as it did.
 	if key := r.PostFormValue("key"); key != "" {
-		keys := render.TaskLineKeys(content, wiki.Logf)
+		keys := render.TaskLineKeys(content, oplog.Logf)
 		if idx >= len(keys) || keys[idx] != key {
 			idx = -1
 			for i, k := range keys {
@@ -1989,7 +1990,7 @@ func (sv *Server) apiToggleCheckbox(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	toggled := render.ToggleNthCheckbox(content, idx, true, sv.wk.Now(), wiki.Logf)
+	toggled := render.ToggleNthCheckbox(content, idx, true, sv.wk.Now(), oplog.Logf)
 	if err := sv.wk.WriteDraft(userOf(r), r.PathValue("slug"), path, &content, toggled, false); err != nil {
 		pageFailed(w, r, err)
 		return
@@ -2007,7 +2008,7 @@ func (sv *Server) apiPreview(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	// Where the boxes it shows are in the text: the editor ticks there.
-	w.Header().Set("Zone-Task-Marks", joinInts(render.TaskMarkOffsets(string(body), true, wiki.Logf)))
+	w.Header().Set("Zone-Task-Marks", joinInts(render.TaskMarkOffsets(string(body), true, oplog.Logf)))
 	// ?page=: the page being edited, for what depends on where the text is
 	// (a private folder, or shared); only pages the user may see count.
 	rq := sv.newReq(r)
@@ -2052,7 +2053,7 @@ func (sv *Server) apiRenderNotes(w http.ResponseWriter, r *http.Request) {
 			// Where each one's boxes are in its text: the dialog ticks there.
 			marks := make([][]int, len(texts))
 			for i, text := range texts {
-				marks[i] = render.TaskMarkOffsets(text, false, wiki.Logf)
+				marks[i] = render.TaskMarkOffsets(text, false, oplog.Logf)
 			}
 			out["marks"] = marks
 		}

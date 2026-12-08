@@ -12,6 +12,7 @@ import (
 	"errors"
 	"slices"
 	"zonewiki/internal/commitwords"
+	"zonewiki/internal/oplog"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
 )
@@ -299,7 +300,7 @@ func (p *listRenamePlan) scanPages(wk *Wiki, user Asker) error {
 		}
 		text, err := ReadText(page.Path)
 		if err != nil {
-			Logf("rename of list #%s: %v", p.l.Name, err)
+			oplog.Logf("rename of list #%s: %v", p.l.Name, err)
 			return Refuse(msgRenamePageUnreadable)
 		}
 		if n := renameListInText(text, o, p.renameFor(o)); n != text {

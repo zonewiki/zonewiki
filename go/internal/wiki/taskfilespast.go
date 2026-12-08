@@ -20,6 +20,7 @@ import (
 	"time"
 	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/commitwords"
+	"zonewiki/internal/oplog"
 	"zonewiki/internal/taskmodel"
 )
 
@@ -188,14 +189,14 @@ func (wk *Wiki) mixedPast() (past taskFilesPast, known bool) {
 		kept = taskFilesPastKept{&past.upTo, SortedKeys(past.ids), SortedKeys(past.commits)}
 		b, _ := json.Marshal(kept)
 		if err := atomicfile.WriteDurable(path, string(b)+"\n", 0o600); err != nil {
-			Logf("%s can't be written (%v): the past of %d tasks' files in %s/ stays closed while Zonewiki runs, and is read again next time",
+			oplog.Logf("%s can't be written (%v): the past of %d tasks' files in %s/ stays closed while Zonewiki runs, and is read again next time",
 				path, err, len(past.ids), TaskFilesDir)
 		}
 	}
 	if err != nil {
 		m.triedAt = time.Now()
 		if !errors.Is(err, errNoGit) { // a wiki kept without git reads no past
-			Logf("the history of %s/ can't be read (%v): its past stays closed to everyone, and is read again in a minute", TaskFilesDir, err)
+			oplog.Logf("the history of %s/ can't be read (%v): its past stays closed to everyone, and is read again in a minute", TaskFilesDir, err)
 		}
 		return taskFilesPast{}, false
 	}
@@ -329,16 +330,16 @@ func (wk *Wiki) MendTaskFiles() {
 	for _, m := range moves {
 		src, dest := filepath.Join(wk.Cfg.Data, filepath.FromSlash(m.here)), filepath.Join(wk.Cfg.Data, filepath.FromSlash(m.to))
 		if err := mendInto(src, dest); err != nil {
-			Logf("the files of the task %s lie in %s/, not in its space's folder, and can't go to %s/: %v", m.id, m.here, m.to, err)
+			oplog.Logf("the files of the task %s lie in %s/, not in its space's folder, and can't go to %s/: %v", m.id, m.here, m.to, err)
 		} else {
-			Logf("the files of the task %s lay in %s/, not in its space's folder: moved to %s/", m.id, m.here, m.to)
+			oplog.Logf("the files of the task %s lay in %s/, not in its space's folder: moved to %s/", m.id, m.here, m.to)
 		}
 		paths = append(paths, src, dest)
 	}
 	wk.TaskFiles.Release()
 	if len(paths) > 0 {
 		if err := wk.GitCommit("", commitwords.TaskFilesMended.Say(), paths...); err != nil {
-			Logf("the tasks' files moved to their spaces can't be committed: %v", err)
+			oplog.Logf("the tasks' files moved to their spaces can't be committed: %v", err)
 		}
 	}
 }

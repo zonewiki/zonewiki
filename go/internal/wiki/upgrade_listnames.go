@@ -31,6 +31,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"zonewiki/internal/oplog"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
 )
@@ -403,7 +404,7 @@ func (n *listNamer) namedPages(to func(slug string) string, pages, before map[st
 // are, as they named another list to each reader.
 func logListNamesLook(look []string) {
 	if len(look) > 0 {
-		Logf("LOOK: %s name a task list that was another one to each reader (their own private list of the name, or another), "+
+		oplog.Logf("LOOK: %s name a task list that was another one to each reader (their own private list of the name, or another), "+
 			"or a made space's list outside that space, where its address isn't written: their names stay as they are; give each the address meant "+
 			"(recipes/todo, private/todo, main/todo)",
 			strings.Join(look, ", "))
@@ -580,7 +581,7 @@ func (wk *Wiki) tasksToAddresses(texts map[string]namedText) error {
 		}
 		tasks, err := taskfiles.ReadStrict(f.Path)
 		if err != nil {
-			Logf("%s can't be read (%v): the task lists in its tasks' text keep their names", f.Path, err)
+			oplog.Logf("%s can't be read (%v): the task lists in its tasks' text keep their names", f.Path, err)
 			continue
 		}
 		changed := false

@@ -15,6 +15,7 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+	"zonewiki/internal/oplog"
 	"zonewiki/internal/settingsfile"
 )
 
@@ -157,7 +158,7 @@ func entriesStuck(before *Settings, by string, come []string, file string, err e
 	if by == "" || before.IsAdmin(by) {
 		return Refuse(msgEntriesFileStuck, strings.Join(come, ", "), file, err)
 	}
-	Logf("%s can't be changed (%v): %s isn't made for %s until the entries naming it there can be taken out", file, err, strings.Join(come, ", "), by)
+	oplog.Logf("%s can't be changed (%v): %s isn't made for %s until the entries naming it there can be taken out", file, err, strings.Join(come, ", "), by)
 	return RefuseAs(RefusedConflict, msgEntriesNotNow)
 }
 

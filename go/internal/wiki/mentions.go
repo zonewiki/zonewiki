@@ -18,6 +18,7 @@ import (
 	"strings"
 	"time"
 	"zonewiki/internal/mdtext"
+	"zonewiki/internal/oplog"
 )
 
 // mentionMostPages: a commit that changes more pages than this tells
@@ -164,7 +165,7 @@ func (wk *Wiki) pageMentionMail(s *Settings, name, by, slug string) {
 	to, subject, body := s.Users[name].Email, by+" mentioned you: "+oneLine(title), b.String()
 	go func() {
 		if err := wk.SendMail(wk.Cfg.Mail, to, subject, body); err != nil {
-			Logf("mail to %s about a mention on %s: %v", name, slug, err)
+			oplog.Logf("mail to %s about a mention on %s: %v", name, slug, err)
 		}
 	}()
 }

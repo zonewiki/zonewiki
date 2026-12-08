@@ -16,6 +16,7 @@ import (
 	"path/filepath"
 	"slices"
 	"time"
+	"zonewiki/internal/oplog"
 	"zonewiki/internal/settingsfile"
 )
 
@@ -162,7 +163,7 @@ func (wk *Wiki) endFormerAdminsLinks(s *Settings) {
 	if err := wk.changeLinks(func(links []WelcomeLink) ([]WelcomeLink, error) {
 		return slices.DeleteFunc(links, stale), nil
 	}); err != nil {
-		Logf("ending the links of who is no admin any more: %v", err)
+		oplog.Logf("ending the links of who is no admin any more: %v", err)
 	}
 }
 
@@ -174,7 +175,7 @@ func (wk *Wiki) FindLink(token string) *WelcomeLink {
 	}
 	links, err := wk.ReadLinks()
 	if err != nil {
-		Logf("%v", err)
+		oplog.Logf("%v", err)
 		return nil
 	}
 	for i := range links {
@@ -248,7 +249,7 @@ func (wk *Wiki) UseLink(link *WelcomeLink, password string) (string, error) {
 		return "", err
 	}
 	if _, err := wk.RevokeLink(link.User); err != nil {
-		Logf("removing %s's link: %v", link.User, err)
+		oplog.Logf("removing %s's link: %v", link.User, err)
 	}
 	if link.Kind == "reset" {
 		// Whoever needed a reset may have lost the account to someone: the

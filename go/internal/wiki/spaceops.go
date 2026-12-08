@@ -37,6 +37,7 @@ import (
 	"slices"
 	"strings"
 	"zonewiki/internal/commitwords"
+	"zonewiki/internal/oplog"
 	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
@@ -1317,7 +1318,7 @@ func (wk *Wiki) privateListsUnread(folder string, err error) error {
 	if !errors.As(err, &unread) {
 		return err
 	}
-	Logf("only me of %s: %v", folder, err)
+	oplog.Logf("only me of %s: %v", folder, err)
 	return RefuseAs(RefusedConflict, msgSpaceTasksUnreadable, folder, string(unread))
 }
 
@@ -1590,7 +1591,7 @@ func (wk *Wiki) shareEnd(user Asker, space string, sp Space, stop error) error {
 	title := wk.PrivateSpaceTitle(user, space)
 	held, err := wk.ownerHolds(taskmodel.PrivateSpaceOwner(user.Name, space))
 	if stop != nil {
-		Logf("Share… of %s stopped after its pages moved: %v", title, stop)
+		oplog.Logf("Share… of %s stopped after its pages moved: %v", title, stop)
 	}
 	priv := title
 	if priv == sp.Title {
@@ -1751,7 +1752,7 @@ func (wk *Wiki) shareHome(user Asker, slug, was, title string) {
 	}
 	text := spaceHomeText(title)
 	if err := errors.Join(wk.writeFile(user, p, &text, nil), NotCommitted(wk.GitCommit(user.Name, commitwords.PageUpdated.Say(slug), p))); err != nil {
-		Logf("Share… left the home %s as it was: %v", slug, err)
+		oplog.Logf("Share… left the home %s as it was: %v", slug, err)
 	}
 }
 
@@ -2197,7 +2198,7 @@ func (wk *Wiki) movePrivateLists(user Asker, mk makePrivate) error {
 // private space's file wasn't written (stop says why).
 func (wk *Wiki) endMadePrivate(user Asker, mk makePrivate, path string, stop error, noFile bool) error {
 	if stop != nil {
-		Logf("Make private of %s stopped after its pages moved: %v", mk.space.Title, stop)
+		oplog.Logf("Make private of %s stopped after its pages moved: %v", mk.space.Title, stop)
 	}
 	wk.TaskFiles.Lock()
 	held, err := wk.ownerHolds(taskmodel.SpaceOwner(mk.space.Name))

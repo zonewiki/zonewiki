@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/mdtext"
+	"zonewiki/internal/oplog"
 	"zonewiki/internal/render"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
@@ -71,5 +72,5 @@ func TestToggleMatchesRenderedCheckboxes(t *testing.T) {
 	}
 }
 func toggle1(wk *wiki.Wiki, content string, idx int) string {
-	return render.ToggleNthCheckbox(content, idx, true, wk.Now(), wiki.Logf)
+	return render.ToggleNthCheckbox(content, idx, true, wk.Now(), oplog.Logf)
 }

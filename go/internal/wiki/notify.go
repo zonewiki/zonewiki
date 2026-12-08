@@ -15,6 +15,7 @@ import (
 	"sort"
 	"strings"
 	"zonewiki/internal/mdtext"
+	"zonewiki/internal/oplog"
 )
 
 // AssignedBefore: who had each task (by id) before a write; a task the
@@ -109,7 +110,7 @@ func (wk *Wiki) taskMail(s *Settings, name, subject, intro string, t *Task, text
 	to, body := s.Users[name].Email, b.String()
 	go func() {
 		if err := wk.SendMail(wk.Cfg.Mail, to, subject, body); err != nil {
-			Logf("mail to %s about a task: %v", name, err)
+			oplog.Logf("mail to %s about a task: %v", name, err)
 		}
 	}()
 }
@@ -186,7 +187,7 @@ func (wk *Wiki) TellAssigned(by string, before AssignedBefore, tasks ...*Task) {
 		}
 		go func() {
 			if err := wk.SendMail(wk.Cfg.Mail, to, subject, body); err != nil {
-				Logf("mail to %s about assigned tasks: %v", name, err)
+				oplog.Logf("mail to %s about assigned tasks: %v", name, err)
 			}
 		}()
 	}

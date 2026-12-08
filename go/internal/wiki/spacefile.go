@@ -37,6 +37,7 @@ import (
 	"unicode/utf8"
 	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/mdtext"
+	"zonewiki/internal/oplog"
 	"zonewiki/internal/settingsfile"
 )
 
@@ -302,7 +303,7 @@ type keptSpace struct {
 func loadSpaceBook(dir string, old *spaceBook) *spaceBook {
 	entries, err := os.ReadDir(dir)
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
-		Logf("%s/%s can't be read (%v): every made space is no one's until it can", StateDirName, spaceFilesDir, err)
+		oplog.Logf("%s/%s can't be read (%v): every made space is no one's until it can", StateDirName, spaceFilesDir, err)
 	}
 	b := &spaceBook{kept: map[string]*keptSpace{}, unread: unlisted{all: err != nil && !errors.Is(err, os.ErrNotExist)}}
 	same := old != nil
@@ -356,7 +357,7 @@ func (b *spaceBook) loadPrivate(dir string, entries []os.DirEntry, old *spaceBoo
 		}
 		files, err := os.ReadDir(filepath.Join(dir, e.Name()))
 		if err != nil {
-			Logf("%s/%s/%s can't be read (%v): those private spaces are folders of Private until it can", StateDirName, spaceFilesDir, e.Name(), err)
+			oplog.Logf("%s/%s/%s can't be read (%v): those private spaces are folders of Private until it can", StateDirName, spaceFilesDir, e.Name(), err)
 			b.unread.users[user] = true
 			continue
 		}
@@ -417,7 +418,7 @@ func readPrivateSpace(path, user, name string) Space {
 		}
 	}
 	if sp.Broken != "" {
-		Logf("%s can't be read (%s): its folder is a folder of Private until it can", file, sp.Broken)
+		oplog.Logf("%s can't be read (%s): its folder is a folder of Private until it can", file, sp.Broken)
 	}
 	return sp
 }
@@ -532,10 +533,10 @@ func (wk *Wiki) unmakeSpace(by, name string) error {
 // logUnread: what of sp can't be read, in the log.
 func logUnread(sp Space) {
 	if sp.Broken != "" {
-		Logf("%s can't be read (%s): the space %s is no one's until it can", spaceFileName(sp.Name), sp.Broken, sp.Name)
+		oplog.Logf("%s can't be read (%s): the space %s is no one's until it can", spaceFileName(sp.Name), sp.Broken, sp.Name)
 	}
 	if len(sp.Unread) > 0 {
-		Logf("%s: %s can't be read (no user's or group's name, a role Zonewiki doesn't know, everyone:owns, "+
+		oplog.Logf("%s: %s can't be read (no user's or group's name, a role Zonewiki doesn't know, everyone:owns, "+
 			"a space inside it): each takes in no one", spaceFileName(sp.Name), strings.Join(sp.Unread, ", "))
 	}
 }
@@ -725,10 +726,10 @@ func memberWords(entries []SpaceEntry) ([]string, error) {
 // spaceTitleBad: title (trimmed) is no space's title: more than a line
 // (a line break of those mdtext.HasLineBreak knows, NEL, U+2028 and U+2029
 // among them: the title is its home page's first line), a character that
-// changes the text around it in a menu, a crumb or a mail (turnsText), or
-// longer than NoticeMax.
+// changes the text around it in a menu, a crumb or a mail
+// (oplog.TurnsText), or longer than NoticeMax.
 func spaceTitleBad(title string) bool {
-	return strings.ContainsFunc(title, func(r rune) bool { return turnsText(r) || mdtext.LineBreak(r) }) || utf8.RuneCountInString(title) > NoticeMax
+	return strings.ContainsFunc(title, func(r rune) bool { return oplog.TurnsText(r) || mdtext.LineBreak(r) }) || utf8.RuneCountInString(title) > NoticeMax
 }
 
 // SetSpaceTitle: the space name's title is title (its name, where title is
@@ -1003,7 +1004,7 @@ func (wk *Wiki) writeMainSpace(by string, mendEmpty bool) error {
 		return nil
 	}
 	if cutOff {
-		Logf("%s is empty, as a write of it cut off leaves it: written again with the main space's first list, %s",
+		oplog.Logf("%s is empty, as a write of it cut off leaves it: written again with the main space's first list, %s",
 			spaceFileName(mainSpaceFile), strings.Join(entryWords(mainFirstList), ", "))
 	}
 	words := entryWords(mainFirstList)

@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 	"zonewiki/internal/commitwords"
+	"zonewiki/internal/oplog"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
 )
@@ -39,13 +40,13 @@ func (wk *Wiki) SetUpTasks() {
 	if wk.Settings().Users != nil && !Exists(wk.spaceGeneralPinsPath()) {
 		if err := wk.repinSpaceGenerals(); err != nil {
 			ok = false
-			Logf("The pins of a space's #%s couldn't be named with its space (the next start tries again): %v", GeneralListName, err)
+			oplog.Logf("The pins of a space's #%s couldn't be named with its space (the next start tries again): %v", GeneralListName, err)
 		}
 	}
 	if !checked && ok {
 		if err := wk.FileInGeneral(); err != nil {
 			ok = false
-			Logf("The shared tasks without a list couldn't be given the list #%s (the next start tries again): %v", GeneralListName, err)
+			oplog.Logf("The shared tasks without a list couldn't be given the list #%s (the next start tries again): %v", GeneralListName, err)
 		}
 	}
 	wk.markTasksChecked(ok)
@@ -229,7 +230,7 @@ func (wk *Wiki) FileInGeneral() error {
 		written = append(written, path...)
 	}
 	written = append(written, wk.TaskFiles.FileByListLocked([]Owner{taskmodel.SharedOwner})...)
-	Logf("lists: %d shared tasks without a list are in #%s", len(strays), general)
+	oplog.Logf("lists: %d shared tasks without a list are in #%s", len(strays), general)
 	return wk.CommitLists(Asker{}, commitwords.GeneralFilled.Say(general), written)
 }
 

@@ -17,6 +17,7 @@ import (
 	"strings"
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/mdtext"
+	"zonewiki/internal/oplog"
 	"zonewiki/internal/render"
 )
 
@@ -388,7 +389,7 @@ func (wk *Wiki) commitApart(user Asker, message string, theirs []placeFiles) err
 		if err == nil {
 			continue
 		}
-		Logf("%s: %v", message, err)
+		oplog.Logf("%s: %v", message, err)
 		if wk.Sees(t.place, user) {
 			told = append(told, err)
 		}
@@ -420,7 +421,7 @@ func moreLinksLeft(linkErr, more error) error {
 func (wk *Wiki) linkErrors(user Asker, errs []error) error {
 	var told []error
 	for _, err := range leafErrors(errs) {
-		Logf("re-pointing links: %v", err)
+		oplog.Logf("re-pointing links: %v", err)
 		var f *fileErr
 		if errors.As(err, &f) {
 			if rel, ok := wk.WikiRel(f.path); ok {

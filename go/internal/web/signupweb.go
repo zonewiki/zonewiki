@@ -8,6 +8,7 @@ import (
 	"errors"
 	"net/http"
 	"strings"
+	"zonewiki/internal/oplog"
 	"zonewiki/internal/wiki"
 )
 
@@ -52,7 +53,7 @@ func (sv *Server) signupRoute(w http.ResponseWriter, r *http.Request) {
 			v.Error, status = "Too many sign-ups in the last hour: try again later.", http.StatusTooManyRequests
 		default:
 			if err := sv.wk.MailSignup(s, v.Email); err != nil {
-				wiki.Logf("sign-up mail to %s: %v", v.Email, err)
+				oplog.Logf("sign-up mail to %s: %v", v.Email, err)
 				v.Error, status = "Zonewiki couldn't send the mail: try again later.", http.StatusBadGateway
 				if errors.Is(err, wiki.ErrTooManySignups) {
 					v.Error, status = "Too many sign-ups are waiting: try again later.", http.StatusTooManyRequests

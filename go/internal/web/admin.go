@@ -19,6 +19,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"zonewiki/internal/oplog"
 	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/wiki"
 )
@@ -308,10 +309,10 @@ func (sv *Server) userRemoveRoute(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if _, err := sv.wk.RevokeLink(u.Name); err != nil { // a reset link of theirs
-		wiki.Logf("removing %s's link: %v", u.Name, err)
+		oplog.Logf("removing %s's link: %v", u.Name, err)
 	}
 	if err := sv.wk.NoteRemoved(u.Name); err != nil { // no stranger signs up as them
-		wiki.Logf("noting %s removed: %v", u.Name, err)
+		oplog.Logf("noting %s removed: %v", u.Name, err)
 	}
 	sv.wk.RevokeGrantsOf(u.Name) // their assistants' connections
 	sv.afterChange(w, r, "remove", u.Name)

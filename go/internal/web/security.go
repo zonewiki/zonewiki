@@ -20,6 +20,7 @@ import (
 	"strings"
 	"time"
 	"zonewiki/internal/asker"
+	"zonewiki/internal/oplog"
 	"zonewiki/internal/wiki"
 )
 
@@ -55,7 +56,7 @@ func (sv *Server) hostRefused(w http.ResponseWriter, host string) {
 	sv.wk.RefusedHosts.Lock()
 	if !sv.wk.RefusedHosts.Seen[name] && len(sv.wk.RefusedHosts.Seen) < hostsLogMax {
 		sv.wk.RefusedHosts.Seen[name] = true
-		wiki.Logf("refused a request for host %q: if Zonewiki is reached by that name, add it to hosts in .zone/config (zonewiki config set hosts %s, with the names it has, comma-separated)", name, name)
+		oplog.Logf("refused a request for host %q: if Zonewiki is reached by that name, add it to hosts in .zone/config (zonewiki config set hosts %s, with the names it has, comma-separated)", name, name)
 	}
 	sv.wk.RefusedHosts.Unlock()
 	http.Error(w, "Bad Request: Zonewiki isn't reached by the name "+strconv.Quote(name)+
@@ -474,7 +475,7 @@ func (sv *Server) untrustedForwarder(peer netip.Addr) {
 		return
 	}
 	sv.wk.Forwarders.Seen[peer] = true
-	wiki.Logf("requests from %s carry X-Forwarded-For, which Zonewiki ignores from it: if %s is your reverse proxy, "+
+	oplog.Logf("requests from %s carry X-Forwarded-For, which Zonewiki ignores from it: if %s is your reverse proxy, "+
 		"add it to trusted-proxies in %s (zonewiki config set trusted-proxies %s), so its clients are told apart "+
 		"when wrong passwords are throttled", peer, peer, wiki.ConfigName(), peer)
 }

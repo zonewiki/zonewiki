@@ -12,6 +12,7 @@ import (
 	"sort"
 	"strings"
 	"unicode/utf8"
+	"zonewiki/internal/oplog"
 	"zonewiki/internal/wiki"
 )
 
@@ -25,7 +26,7 @@ type linkRow struct {
 func (sv *Server) openLinks() []linkRow {
 	links, err := sv.wk.ReadLinks()
 	if err != nil {
-		wiki.Logf("%v", err)
+		oplog.Logf("%v", err)
 	}
 	links = slices.DeleteFunc(links, func(l wiki.WelcomeLink) bool { return l.Kind == "signup" || !wiki.MadeByAdmin(sv.wk.Settings(), l) })
 	sort.Slice(links, func(i, j int) bool { return links[i].User < links[j].User })

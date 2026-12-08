@@ -24,6 +24,7 @@ import (
 	"time"
 	"unicode/utf8"
 	"zonewiki/internal/asker"
+	"zonewiki/internal/oplog"
 	"zonewiki/internal/wiki"
 )
 
@@ -589,9 +590,9 @@ func (sv *Server) spendCode(code, id string) bool {
 // endCopied ends the connection id, made with a code that was used again.
 func (sv *Server) endCopied(id string) {
 	if n, err := sv.wk.RevokeGrants(func(g wiki.Grant) bool { return g.ID == id }); err != nil {
-		wiki.Logf("ending connection %s: %v", id, err)
+		oplog.Logf("ending connection %s: %v", id, err)
 	} else if n > 0 {
-		wiki.Logf("connection %s: its authorization code was used twice; the connection is ended", id)
+		oplog.Logf("connection %s: its authorization code was used twice; the connection is ended", id)
 	}
 }
 

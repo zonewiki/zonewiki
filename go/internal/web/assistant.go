@@ -21,6 +21,7 @@ import (
 	"net/http"
 	"slices"
 	"time"
+	"zonewiki/internal/oplog"
 	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/wiki"
 )
@@ -68,7 +69,7 @@ type grantRow struct {
 func (sv *Server) grantsOf(user wiki.Asker) []grantRow {
 	grants, err := sv.wk.ReadGrants()
 	if err != nil {
-		wiki.Logf("%v", err)
+		oplog.Logf("%v", err)
 	}
 	var rows []grantRow
 	for _, g := range slices.Backward(grants) {

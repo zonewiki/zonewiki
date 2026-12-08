@@ -19,6 +19,7 @@ import (
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/mdtext"
+	"zonewiki/internal/oplog"
 	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/wiki"
 )
@@ -219,7 +220,7 @@ func (sv *Server) buildTasksEmbed(rq *wiki.Req, params wiki.TasksParams, instanc
 	}
 	var b bytes.Buffer
 	if err := partials.ExecuteTemplate(&b, "tasks_embed", v); err != nil {
-		wiki.Logf("task list embed: %v", err)
+		oplog.Logf("task list embed: %v", err)
 	}
 	return b.String()
 }
@@ -393,7 +394,7 @@ func (sv *Server) noListHTML(rq *wiki.Req, ref, page string, instance int) strin
 	}
 	var b bytes.Buffer
 	if err := partials.ExecuteTemplate(&b, "tasks_no_list", data); err != nil {
-		wiki.Logf("task list embed: %v", err)
+		oplog.Logf("task list embed: %v", err)
 	}
 	return b.String()
 }
@@ -526,7 +527,7 @@ func (sv *Server) tasksSettingsRoute(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, refusalStatus(rf.Kind), map[string]string{"error": rf.Text()})
 	default:
 		// Written, but not committed (NotCommitted): the page has the change.
-		wiki.Logf("%s %s: %v", r.Method, r.URL.Path, err)
+		oplog.Logf("%s %s: %v", r.Method, r.URL.Path, err)
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "The settings couldn't be saved (Zonewiki's log says why)"})
 	}
 }
@@ -685,7 +686,7 @@ func (sv *Server) tasksInitial(rq *wiki.Req, scopes ...string) string {
 func taskData(block map[string]any) string {
 	data, err := json.Marshal(block)
 	if err != nil {
-		wiki.Logf("task list embed: %v", err)
+		oplog.Logf("task list embed: %v", err)
 		return ""
 	}
 	return `<script type="application/json" class="tasks-initial">` + string(data) + `</script>`

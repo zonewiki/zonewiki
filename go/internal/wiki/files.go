@@ -13,6 +13,7 @@ import (
 	"sync"
 	"time"
 	"zonefiles"
+	"zonewiki/internal/oplog"
 )
 
 // BuiltInPublic: the browser code built into the binary.
@@ -62,7 +63,7 @@ func PublicNear(dir string) string {
 			continue
 		}
 		if !ownFolder(p) || !ownFolder(entry) {
-			Logf("not using the browser code in %s (it is another user's, or others can write to it): "+
+			oplog.Logf("not using the browser code in %s (it is another user's, or others can write to it): "+
 				"the binary's own copy is served. --public %s uses it all the same.", p, p)
 			continue
 		}

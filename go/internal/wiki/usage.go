@@ -22,6 +22,7 @@ import (
 	"strings"
 	"time"
 	"zonewiki/internal/atomicfile"
+	"zonewiki/internal/oplog"
 )
 
 const (
@@ -110,7 +111,7 @@ func readUsageFile(path string, into any) bool {
 		err = json.Unmarshal(b, into)
 	}
 	if err != nil {
-		Logf("%s/usage/%s: %v; counting from nothing", StateDirName, filepath.Base(path), err)
+		oplog.Logf("%s/usage/%s: %v; counting from nothing", StateDirName, filepath.Base(path), err)
 		return false
 	}
 	return true
@@ -216,7 +217,7 @@ func (wk *Wiki) FlushUsage() {
 	}
 	if err != nil {
 		if !wk.UsageStats.failed {
-			Logf("the usage counts could not be written (they stay in memory): %v", err)
+			oplog.Logf("the usage counts could not be written (they stay in memory): %v", err)
 		}
 		wk.UsageStats.failed = true
 		return

@@ -13,6 +13,7 @@ import (
 	"bytes"
 	"html/template"
 	"net/http"
+	"zonewiki/internal/oplog"
 	"zonewiki/internal/wiki"
 )
 
@@ -125,7 +126,7 @@ func (sv *Server) updatesPage(w http.ResponseWriter, r *http.Request) {
 	if r.URL.Query().Get("rows") != "" {
 		var b bytes.Buffer
 		if err := views["updates.html"].ExecuteTemplate(&b, "updates_rows", v); err != nil {
-			wiki.Logf("rendering the rows of Updates: %v", err)
+			oplog.Logf("rendering the rows of Updates: %v", err)
 			http.Error(w, "Internal Server Error", http.StatusInternalServerError)
 			return
 		}

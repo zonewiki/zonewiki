@@ -16,6 +16,7 @@ import (
 	"time"
 	"unicode"
 	"zonewiki/internal/mdtext"
+	"zonewiki/internal/oplog"
 	"zonewiki/internal/render"
 	"zonewiki/internal/wiki"
 )
@@ -91,7 +92,7 @@ func (sv *Server) wikilinker(rq *wiki.Req, slugs map[string]bool, from string) f
 func (sv *Server) markdown(src string, env *render.Env, inline bool) string {
 	e := *env
 	e.LoadsFrom = func(host string) bool { return sv.wk.Settings().LoadsFrom(host) }
-	e.Logf = wiki.Logf
+	e.Logf = oplog.Logf
 	return render.Markdown(wiki.EncodeUploadLinks(src), &e, inline)
 }
 

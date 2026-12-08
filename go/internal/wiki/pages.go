@@ -19,6 +19,7 @@ import (
 	"time"
 	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/mdtext"
+	"zonewiki/internal/oplog"
 )
 
 // Req is what a response depends on besides the wiki: who asks, the
@@ -1214,7 +1215,7 @@ func movedPageFailed(err error, files []fileWrite, paths map[string]string) erro
 			slug = s
 		}
 	}
-	Logf("a moved page can't be written where it goes, the move is taken back: %v", err)
+	oplog.Logf("a moved page can't be written where it goes, the move is taken back: %v", err)
 	return writeFailed(msgMovedPageNotWritten.With(slug).String(), errors.New("see Zonewiki's log"))
 }
 

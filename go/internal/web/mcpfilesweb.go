@@ -11,6 +11,7 @@ import (
 	"strings"
 	"zonewiki/internal/asker"
 	"zonewiki/internal/mcp"
+	"zonewiki/internal/oplog"
 	"zonewiki/internal/wiki"
 )
 
@@ -61,7 +62,7 @@ func (sv *Server) ticketAsker(t wiki.UploadTicket) (asker.Asker, bool) {
 	}
 	grants, err := sv.wk.ReadGrants()
 	if err != nil {
-		wiki.Logf("%v", err)
+		oplog.Logf("%v", err)
 		return asker.Asker{}, false
 	}
 	for _, g := range grants {

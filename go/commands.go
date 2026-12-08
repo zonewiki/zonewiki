@@ -15,6 +15,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"zonewiki/internal/oplog"
 	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/wiki"
 )
@@ -1001,7 +1002,7 @@ func spaceList(wk *wiki.Wiki, member string, stdout io.Writer) int {
 func spaceLine(wk *wiki.Wiki, sp wiki.Space) string {
 	line := sp.Name
 	if sp.Title != sp.Name {
-		line += " (" + wiki.Printable(sp.Title) + ")"
+		line += " (" + oplog.Printable(sp.Title) + ")"
 	}
 	switch {
 	case sp.Ended:
