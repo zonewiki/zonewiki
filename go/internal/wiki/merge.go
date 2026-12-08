@@ -67,10 +67,8 @@ func (wk *Wiki) unseenNotCommitted(err error) error {
 // othersDrafts: the files (from the wiki's folder, sorted) of the drafts
 // Zonewiki knows of other users than user, those the function in takes.
 func (wk *Wiki) othersDrafts(user Asker, in func(rel string) bool) []string {
-	wk.draftsMu.Lock()
-	defer wk.draftsMu.Unlock()
 	var rels []string
-	for rel, author := range wk.drafts {
+	for rel, author := range wk.Drafts() {
 		if author != user.Name && in(rel) {
 			rels = append(rels, rel)
 		}
@@ -165,12 +163,7 @@ func (wk *Wiki) CommitDrafts() {
 	}
 	wk.PagesMu.Lock()
 	defer wk.PagesMu.Unlock()
-	wk.draftsMu.Lock()
-	authors := make(map[string]string, len(wk.drafts))
-	for rel, author := range wk.drafts {
-		authors[rel] = author
-	}
-	wk.draftsMu.Unlock()
+	authors := wk.Drafts()
 	for _, rel := range tasksyntax.SortedKeys(authors) {
 		path := filepath.Join(wk.Cfg.Data, filepath.FromSlash(rel))
 		if !wk.IsUncommitted(path) {

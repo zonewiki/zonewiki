@@ -4,6 +4,8 @@
 
 package wiki
 
+import "maps"
+
 // NoteDraft: user's save wrote path without committing it.
 func (wk *Wiki) NoteDraft(path, user string) {
 	if !wk.Cfg.GitEnabled {
@@ -46,4 +48,12 @@ func (wk *Wiki) ForgetDrafts(rels ...string) {
 		delete(wk.drafts, rel)
 	}
 	wk.draftsMu.Unlock()
+}
+
+// Drafts: a copy of the drafts Zonewiki knows (a file as git names it ->
+// who wrote it), for a reader that walks them without holding draftsMu.
+func (wk *Wiki) Drafts() map[string]string {
+	wk.draftsMu.Lock()
+	defer wk.draftsMu.Unlock()
+	return maps.Clone(wk.drafts)
 }
