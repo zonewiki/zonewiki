@@ -844,7 +844,10 @@ func (wk *Wiki) listChangeHidden(user Asker, sha, msg string, hidden []string) b
 	if sha == "" {
 		return true
 	}
-	named := wk.listsNamedAt(sha, msg, unseen) // the lists msg names that were kept where user doesn't see
+	named, ok := wk.listsNamedAt(sha, msg, unseen) // the lists msg names that were kept where user doesn't see
+	if !ok {
+		return true // git couldn't say which: hidden, as without a commit
+	}
 	if len(named) == 0 {
 		return false
 	}
@@ -865,19 +868,24 @@ func (wk *Wiki) unseenTaskOwners(user Asker, hidden []string) []Owner {
 }
 
 // listsNamedAt: the lists msg names that were in the registry of one of
-// the owners unseen when the commit sha was made or just before.
-func (wk *Wiki) listsNamedAt(sha, msg string, unseen []Owner) []string {
+// the owners unseen when the commit sha was made or just before (ok false
+// when one of those registries couldn't be read).
+func (wk *Wiki) listsNamedAt(sha, msg string, unseen []Owner) ([]string, bool) {
 	var named []string
 	for _, owner := range unseen {
 		for _, at := range []string{sha, sha + "^"} {
-			for _, l := range wk.registryAt(at, owner) {
+			names, ok := wk.registryAt(at, owner)
+			if !ok {
+				return nil, false
+			}
+			for _, l := range names {
 				if namesList(msg, l) && !slices.Contains(named, l) {
 					named = append(named, l)
 				}
 			}
 		}
 	}
-	return named
+	return named, true
 }
 
 // listCameToSeen: msg is how Zonewiki says one of the lists named came to
@@ -890,7 +898,11 @@ func (wk *Wiki) listCameToSeen(user Asker, sha, msg string, named []string) bool
 		if owner, ok := p.tasksOwner(); ok && wk.seesTasksAt(user, p) {
 			if rel, _ := wk.WikiRel(wk.TaskFiles.ListsPath(owner)); rel == c.Path {
 				for _, l := range named {
-					if saysListCameTo(msg, l, owner) && slices.Contains(wk.registryAt(sha, owner), l) {
+					if !saysListCameTo(msg, l, owner) {
+						continue
+					}
+					// A registry that couldn't be read says nothing came to user.
+					if names, ok := wk.registryAt(sha, owner); ok && slices.Contains(names, l) {
 						return true
 					}
 				}
@@ -914,21 +926,30 @@ func saysListCameTo(msg, name string, owner Owner) bool {
 }
 
 // registryAt: the names of the lists in owner's registry as the commit at
-// has it (none where it has none).
-func (wk *Wiki) registryAt(at string, owner Owner) []string {
-	raw, ok := wk.GitShow(at, wk.TaskFiles.ListsPath(owner))
+// has it (none where it has none). ok false: git couldn't say, or the
+// registry doesn't parse; never read as "no lists there".
+func (wk *Wiki) registryAt(at string, owner Owner) ([]string, bool) {
+	path := wk.TaskFiles.ListsPath(owner)
+	raw, ok := wk.GitShow(at, path)
 	if !ok {
-		return nil
+		// Not in that commit (or at is a first commit's "^"): cat-file
+		// --batch-check says "<name> missing". A failing git: false.
+		rel, inWiki := wk.WikiRel(path)
+		if !inWiki || strings.ContainsAny(at+rel, "\n\r") {
+			return nil, false
+		}
+		r := wk.RunGitIn(GitTimeout, at+":"+rel+"\n", "cat-file", "--batch-check")
+		return nil, r.Code == 0 && strings.TrimSpace(r.Stdout) == at+":"+rel+" missing"
 	}
-	reg, _ := taskfiles.ParseRegistry([]byte(raw))
-	if reg == nil {
-		return nil
+	reg, ok := taskfiles.ParseRegistry([]byte(raw))
+	if !ok || reg == nil {
+		return nil, false
 	}
 	var names []string
 	for _, l := range reg.Lists {
 		names = append(names, l.Name)
 	}
-	return names
+	return names, true
 }
 
 // namesList: msg names the list name as commit messages do ("#hiring"), as

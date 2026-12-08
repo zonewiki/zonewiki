@@ -659,3 +659,50 @@ func TestAPastSeerAsksAnewOnceTheSettingsChange(t *testing.T) {
 		t.Error("the pastSeer still tells alice spaces/dev/plan.md, from the settings before")
 	}
 }
+
+// A list's name stays hidden when git can't show the registries it would
+// be read from: a failing git is never read as "no lists there". Not
+// parallel: failingGit changes PATH.
+func TestAListNameStaysHiddenWhenGitCantShowItsRegistry(t *testing.T) {
+	wk := importOpWiki(t)
+	ref, err := wk.CreateListOp(AsUser("alice"), "secretboard", false, false, "dev", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	mustList(t, wk, "alice", "board", false)
+	newTestTask(t, wk, "alice", "Secret one", false, "list", ref)
+	if _, asked := wk.DeleteListOp(AsUser("alice"), ref, "board", false, "", ""); asked != nil {
+		if _, err := wk.DeleteListOp(AsUser("alice"), ref, "board", false, askDigest(t, asked), ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+	sha := strings.TrimSpace(wk.RunGit("log", "-1", "--format=%H").Stdout)
+	files := strings.Fields(wk.RunGit("diff-tree", "--no-commit-id", "--name-only", "-r", sha).Stdout)
+	msg := "Delete list #secretboard"
+	if got := strings.TrimSpace(wk.RunGit("log", "-1", "--format=%s").Stdout); got != msg {
+		t.Fatalf("the last commit says %q, want %q", got, msg)
+	}
+	hidden := msgListChangedHidden.With().String()
+	if got := wk.hideCommitNames(AsUser("bob"), sha, msg, files); got != hidden {
+		t.Errorf("bob, git working: %q, want %q", got, hidden)
+	}
+	if got := wk.hideCommitNames(AsUser("alice"), sha, msg, files); got != msg {
+		t.Errorf("alice (in dev), git working: %q, want %q", got, msg)
+	}
+	// A commit with no registry at all (the first one, and its "^") hides nothing.
+	root := strings.TrimSpace(wk.RunGit("rev-list", "--max-parents=0", "HEAD").Stdout)
+	if names, ok := wk.registryAt(root+"^", taskmodel.SpaceOwner("dev")); !ok || names != nil {
+		t.Errorf("registry before the first commit: %v, %v; want none, true", names, ok)
+	}
+	failingGit(t, "show")
+	if got := wk.hideCommitNames(AsUser("bob"), sha, msg, files); got != hidden {
+		t.Errorf("bob, git show failing: %q, want %q", got, hidden)
+	}
+	if got := wk.hideCommitNames(AsUser("alice"), sha, msg, files); got != msg {
+		t.Errorf("alice, git show failing: %q, want %q (she sees dev)", got, msg)
+	}
+	failingGit(t, "")
+	if got := wk.hideCommitNames(AsUser("bob"), sha, msg, files); got != hidden {
+		t.Errorf("bob, every git failing: %q, want %q", got, hidden)
+	}
+}
