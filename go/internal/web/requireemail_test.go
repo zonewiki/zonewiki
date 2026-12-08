@@ -39,13 +39,16 @@ func TestRequireEmailGate(t *testing.T) {
 	for _, c := range []struct{ method, target string }{
 		{"GET", "/notifications"}, {"POST", "/notifications"}, {"POST", "/email"}, {"POST", "/email/resend"},
 		{"GET", "/email/confirm/x"}, {"POST", "/email/confirm/x"}, {"POST", "/logout"},
-		{"GET", "/oauth/authorize"}, {"POST", "/oauth/authorize"},
+		{"GET", "/oauth/authorize"}, {"POST", "/oauth/authorize"}, {"GET", "/password"}, {"POST", "/password"},
 	} {
 		if w := do(as(c.method, c.target, "alice")); w.Code != http.StatusTeapot {
 			t.Errorf("%s %s held: %d", c.method, c.target, w.Code)
 		}
 	}
 	for _, target := range []string{"/page/index", "/assistant"} {
+		if w := do(as("HEAD", target, "alice")); w.Code != http.StatusFound {
+			t.Errorf("HEAD %s: %d", target, w.Code)
+		}
 		if w := do(as("GET", target, "alice")); w.Code != http.StatusFound || w.Header().Get("Location") != notificationsHref {
 			t.Errorf("GET %s: %d %q", target, w.Code, w.Header().Get("Location"))
 		}

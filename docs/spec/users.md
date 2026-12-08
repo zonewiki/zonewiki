@@ -1242,6 +1242,8 @@ Tests: `tests/test_email.py` (each door, that no mail goes out before, the link'
 With `require-email = yes` in the settings file, every account of the wiki has a confirmed mail address before it uses the wiki in the browser.
 It is for a hosted wiki, whose host turns it on, so that each account can be reached (for a reset, about the wiki); a wiki without it works as without the key.
 It is the host's setting, as `hosts` is: an import leaves it in the archive (`HostKeys`), since a host without mail couldn't take it.
+It makes every account give an address it can be reached at before it uses the wiki in the browser; it is not an access control.
+The assistants' doors stay open by decision: a user without an address can still connect an assistant (a client they register themselves too) and read and write through it over `/mcp`, as much as their role lets them.
 
 Signed in without a confirmed address, you are taken to the **Notifications** tab, which says "Confirm your mail address to go on: this wiki asks every account for one."
 Set your address there and confirm it by the link in the mail (Mail addresses, above); from then on the wiki is yours as before.
@@ -1251,10 +1253,11 @@ An invited user, or one made by `zonewiki user add`, has no address yet, and mee
 |---|---|
 | Who is asked | Every user signed in in the browser whose `email` is empty: editors, viewers and admins alike. An address that waits (`email-pending`) isn't confirmed yet, so it doesn't count |
 | Who isn't | A shared account (its address is the host's, Shared accounts, above); assistants over `/mcp` and an MCP token's uploads and downloads, by a token or OAuth (they act for the user, who confirms in the browser); the commands on the host; a wiki without users |
-| What stays open | The **Notifications** tab (`GET`, `POST /notifications`), `POST /email`, `POST /email/resend`, `/email/confirm/<token>`, signing in and out, the browser's code and icons (`/public/…`), and OAuth's pages (`/oauth/…`), so an assistant can still be connected |
-| Everything else | A `GET` of a page is sent to the **Notifications** tab; any other request (a save, `/api/…`) is refused with 403 and the sentence above |
+| What stays open | The **Notifications** tab (`GET`, `POST /notifications`), `POST /email`, `POST /email/resend`, `/email/confirm/<token>`, signing in and out, **Password** (`GET`, `POST /password`: an account made with a temporary password changes it first), the browser's code and icons (`/public/…`), and OAuth's pages (`/oauth/…`), so an assistant can still be connected |
+| Everything else | A `GET` or `HEAD` of a page is sent to the **Notifications** tab; any other request (a save, `/api/…`) is refused with 403 and the sentence above |
 | The Users tab | Says "no address" under the name of a user who has none confirmed, so an admin sees who will be asked |
-| Without mail | The link can't be sent: Zonewiki doesn't start with `require-email = yes` and no mail server (`ZONE_SMTP_HOST`, or `ZONE_MAIL_SPOOL`), and a reload that turns it on then is refused as a file with an error (A file with an error, above), keeping the settings from before |
+| Without mail | The link can't be sent: Zonewiki doesn't start with `require-email = yes` and no mail server (`ZONE_SMTP_HOST`, or `ZONE_MAIL_SPOOL`), and a reload that turns it on then is refused as a file with an error (A file with an error, above), keeping the settings from before. The commands refuse it the same way: `zonewiki config set require-email yes` and every other write of the file, and `zonewiki config check`, so once it is on they need the deployment's mail environment too (`.env`; `./run.sh` passes it), and taking mail out of a deployment that has it on stops the next start |
+| Without users | Does nothing: a wiki without users has no one to ask; the start says so in the log |
 | Without `base-url` | Works: the link is on the address the request came in on, as every confirmation link (How an address is kept and confirmed, above) |
 
 #### How the address is required
@@ -1262,7 +1265,7 @@ An invited user, or one made by `zonewiki user add`, has no address yet, and mee
 `emailGate` in `go/internal/web/server.go` runs for every request, after `checks` has found its session: a request with a session's user who `NeedsEmail` (`go/internal/people`) and whose route isn't in `emailExempt` is answered there, before the route runs.
 So a new route is closed to them until it is listed (fail closed).
 What needs no login (`authExempt`: `/login`, `/logout`, `/mcp`, `/public/…`, OAuth's calls) never has a session's user, and a request with an MCP token (`byToken`) is let through.
-The refusal is `MsgEmailRequired` (`go/internal/wiki/messages.go`); the check of mail at start and reload is `requireEmailRefused` (`go/internal/wiki/config.go`).
+The refusal is `MsgEmailRequired` (`go/internal/wiki/messages.go`); the check of mail is `requireEmailRefused` (`go/internal/wiki/config.go`), asked at start (`LoadConfig`) and, through `LoadRunning`, by a reload, every write of the file and `zonewiki config check`.
 
 Tests: `tests/test_require_email.py`; `TestRequireEmail…` in `go/internal/wiki` and `go/internal/web`.
 

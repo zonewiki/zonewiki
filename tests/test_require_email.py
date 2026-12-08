@@ -141,3 +141,26 @@ def test_a_reload_without_mail_keeps_the_settings_from_before(client, mail_wiki,
     error = client.get("/api/health", headers=HOST).get_json()["error"]
     assert "require-email = yes, which needs mail" in error and "keeps its settings from before" in error
     assert client.get("/page/index", headers=HOST).status_code == 200
+
+
+def test_a_wiki_without_users_is_told_the_setting_does_nothing(client, required, monkeypatch):
+    monkeypatch.setattr(settings, "USERS", {})
+    monkeypatch.setattr(settings, "USER_SETTINGS", {})
+    assert client.get("/page/index", headers=HOST).status_code == 200
+    assert "require-email = yes does nothing yet" in client.live.log.read_text()
+
+
+def test_head_of_a_page_is_sent_on_as_a_get_is(client, required):
+    login(client, "bob")
+    resp = client.head("/page/index", headers=HOST)
+    assert resp.status_code == 302 and resp.headers["Location"] == "/notifications"
+
+
+def test_a_held_user_changes_their_password(client, required):
+    login(client, "bob")
+    assert client.get("/password", headers=HOST).status_code == 200
+    resp = client.post("/password", data={"current": "bob-pw", "password": "bob-new-pw", "again": "bob-new-pw"},
+                       headers=HOST)
+    assert resp.status_code in (200, 303), resp.get_data(as_text=True)
+    client.cookies.clear()
+    assert client.post("/login", data={"username": "bob", "password": "bob-new-pw"}, headers=HOST).status_code == 302
