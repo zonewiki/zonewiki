@@ -1895,7 +1895,7 @@ A group's page is a page at a path, so there is nothing new to call (`docs/spec/
 An assistant is told who sees a page with every answer about one that isn't everyone's ("seen by: the space Recipes (@family, bob: …)"), and the instructions name the folders of the groups its user is in.
 
 **What Zonewiki didn't see saved** in a group's folder (written on disk) has no known author: before a write that may change many pages by someone who isn't in the group, where that write writes such a file, it is committed as Zonewiki's ("Save 3 files in spaces/dev"), so nobody's commit carries text they don't see (`CommitOthersDrafts`).
-A move commits first only what lay uncommitted in the files it writes: the pages it moves and the pages and task files whose links it re-points (`writtenBy` in `go/internal/wiki/gitstore.go`);
+A move commits first only what lay uncommitted in the files it writes: the pages it moves and the pages and task files whose links it re-points (`writtenBy` in `go/internal/wiki/pagemoves.go`);
 what lies uncommitted anywhere else, in a space where its links follow too, stays as it lay, committed by nobody.
 The files a mover doesn't see are committed with their re-pointed links as Zonewiki's, not in the mover's commit (Who commits the links in `docs/spec/editor.md`), in the main space as in a made space.
 
