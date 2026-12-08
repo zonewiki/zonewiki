@@ -92,7 +92,7 @@ import (
 
 // A write asks about what it writes: CanWrite with the page, CanWriteList
 // with the list, and where a door knows only where it writes (a place's
-// uploads, a user's own pins, a registry) Place.Writes or MayWriteTasksAt
+// uploads, a user's own pins, a registry) Writes or MayWriteTasksAt
 // with that place. ChangesNothing and MayWriteTasks say only that the user
 // may write at all: they are left for where there is no place to ask with,
 // and the list says for each why there is none.
@@ -118,7 +118,7 @@ func TestAWriteIsAskedWithWhatItWrites(t *testing.T) {
 	found := s.outside(accessFile, func(n ast.Node) bool { return s.named(n, "ChangesNothing", "MayWriteTasks") })
 	holdTo(t, accessFile, found, today, "ChangesNothing or MayWriteTasks, which ask only whether the user may write at all",
 		"Ask CanWrite(user, slug) for a page or CanWriteList(user, l) for a list, which ask who sees its place too, "+
-			"or Place.Writes(user) / MayWriteTasksAt(user, place) with the place the write goes to; "+
+			"or Writes(place, user) / MayWriteTasksAt(user, place) with the place the write goes to; "+
 			"what is offered on a page is asked the same way, of the page, list or place it is offered for.")
 }
 
@@ -145,23 +145,22 @@ func TestAWriteSaysWhyItIsRefusedInOneFunction(t *testing.T) {
 }
 
 // Whether an asker writes in a place is decided in one question,
-// Place.Writes: who is in it to write (membership.writes), capped by the
+// Writes: who is in it to write (membership.writes), capped by the
 // account's role and the connection. That way of being in a place is read
 // there alone, and by writesGuide, which says who writes a guide; the ways
 // of being in a place but notIn are named, a membership ordered (m >
-// asEndedOwner, m >= 3) and a list's role read (roleOf, roleIn) only where
+// asEndedOwner, m >= 3) and a list's role read (roleIn) only where
 // a role becomes one and by the membership's own questions, so no one
 // compares them instead.
 func TestAWriteIsDecidedInOneQuestion(t *testing.T) {
 	today := map[string]int{
-		"internal/wiki/membership.go Place.writesGuide":       1, // the wiki's guide is written by its list's admins (guideRefused asks it beside Writes)
+		"internal/wiki/membership.go writesGuide":             1, // the wiki's guide is written by its list's admins (guideRefused asks it beside Writes)
 		"internal/wiki/membership.go membership.writes":       2, // the question itself
 		"internal/wiki/membership.go membership.owns":         2, // who owns, asked beside Writes, an archived space's owner too
 		"internal/wiki/membership.go membershipAs":            3, // a role's way of being in a place, one for each of the three roles
 		"internal/wiki/membership.go memberList.membershipIn": 5, // the list's answer: the role, read once, as the way it gives, an ended or archived space's lowered
-		"internal/wiki/membership.go memberList.roleOf":       1, // the role, for who asks
-		"internal/wiki/membership.go Place.member":            1, // who is no user reads the wiki's guide
-		"internal/wiki/membership.go Place.RestoredBy":        1, // an ended space's owner
+		"internal/wiki/membership.go member":                  1, // who is no user reads the wiki's guide
+		"internal/wiki/membership.go RestoredBy":              1, // an ended space's owner
 		"internal/wiki/membership.go peopleMoved":             2, // whom a change of a list takes in and leaves
 		"internal/wiki/membership.go settingsPeople.listed":   2, // who writes, as people: whom a place's tasks are given to (writesIn), whom a change of a list lowers or raises
 	}
@@ -179,12 +178,12 @@ func TestAWriteIsDecidedInOneQuestion(t *testing.T) {
 		return types.Identical(s.info.TypeOf(b.X), way) || types.Identical(s.info.TypeOf(b.Y), way)
 	}
 	found := s.outside(nil, func(n ast.Node) bool {
-		return s.of(n, "membership", "writes") || s.of(n, "memberList", "roleOf", "roleIn") || ordered(n) ||
+		return s.of(n, "membership", "writes") || s.of(n, "memberList", "roleIn") || ordered(n) ||
 			s.named(n, "asMember", "asOwner", "asReader", "asEndedOwner", "asArchivedOwner")
 	})
-	delete(found, "internal/wiki/access.go Place.Writes")
-	holdTo(t, []string{"Place.Writes"}, found, today, "who writes in a place read from the way they are in it",
-		"Ask Place.Writes(wk, user), or CanWrite / CanWriteList / MayWriteTasksAt, which ask it.")
+	delete(found, "internal/wiki/access.go Writes")
+	holdTo(t, []string{"Wiki.Writes"}, found, today, "who writes in a place read from the way they are in it",
+		"Ask Writes(place, user), or CanWrite / CanWriteList / MayWriteTasksAt, which ask it.")
 }
 
 // An archived space is written by no one because its list takes everyone
@@ -193,7 +192,7 @@ func TestAWriteIsDecidedInOneQuestion(t *testing.T) {
 // spacetransfer.go, upgrade_spacefiles.go), where its list is made (listOf) and by the Spaces
 // page and menu, and the list's archived in membership.go alone, asked
 // through archivedTo and MenuSpaces only by a refusal's words and the menu. A write
-// that asked it would be a second rule beside Place.Writes, missed by the
+// that asked it would be a second rule beside Writes, missed by the
 // next door.
 func TestAnArchivedSpaceIsLoweredInOnePlace(t *testing.T) {
 	today := map[string]int{
@@ -202,7 +201,7 @@ func TestAnArchivedSpaceIsLoweredInOnePlace(t *testing.T) {
 		"internal/wiki/upgrade_spacefiles.go sameFirstList":   1, // a file the upgrade wrote, told from one changed since
 		"internal/wiki/membership.go listOf":                  1, // the list, every entry read alone
 		"internal/web/spacesweb.go Server.showSpaces":         2, // the Spaces page: under Archived, not among the others
-		"internal/wiki/membership.go Place.archivedTo":        1, // a refusal's words
+		"internal/wiki/membership.go archivedTo":              1, // a refusal's words
 		"internal/wiki/membership.go MenuSpaces":              1, // out of the Spaces menu
 		"internal/wiki/membership.go memberList.membershipIn": 2, // the roles lowered
 		"internal/wiki/access.go WriteRefused":                1, // archivedTo: the refusal says it is archived
@@ -213,10 +212,10 @@ func TestAnArchivedSpaceIsLoweredInOnePlace(t *testing.T) {
 	s := readSource(t)
 	found := s.outside(nil, func(n ast.Node) bool {
 		return s.of(n, "Space", "Archived") || s.of(n, "memberList", "archived") ||
-			s.of(n, "Place", "archivedTo") || s.of(n, "Wiki", "MenuSpaces") // the flag read under another name
+			s.of(n, "Wiki", "archivedTo", "MenuSpaces") // the flag read under another name
 	})
 	holdTo(t, nil, found, today, "whether a space is archived read",
-		"Ask Place.Writes(wk, user), CanWrite or MayWriteTasksAt: an archived space's list already lets no one write.")
+		"Ask Writes(place, user), CanWrite or MayWriteTasksAt: an archived space's list already lets no one write.")
 }
 
 // A write is asked under the settings in effect and under a change that
@@ -228,7 +227,7 @@ func TestAnArchivedSpaceIsLoweredInOnePlace(t *testing.T) {
 func TestAWriteIsAskedUnderTheNewestSettingsToo(t *testing.T) {
 	s := readSource(t)
 	both := s.outside(nil, func(n ast.Node) bool { return s.of(n, "Wiki", "underBoth") })
-	for _, q := range []string{"Place.Writes", "ChangesNothing", "capRefused", "guideRefused", "mayRestore", "AdminWrites", "OwnsTasksAt"} {
+	for _, q := range []string{"Writes", "ChangesNothing", "capRefused", "guideRefused", "mayRestore", "AdminWrites", "OwnsTasksAt"} {
 		if both["internal/wiki/access.go "+q] == nil {
 			t.Errorf("%s doesn't ask underBoth: a write judged by the settings in effect alone, which a change waits behind", q)
 		}
@@ -267,7 +266,7 @@ var (
 // The place a write is asked with is the one it writes: PlaceOf(slug),
 // OwnerPlace(owner), an upload's. One made up on the spot to have something
 // to ask with (Everyone(), Place{…}) answers for no write, so it is counted
-// where it is handed to Place.Writes or MayWriteTasksAt, and listed where
+// where it is handed to Writes or MayWriteTasksAt, and listed where
 // what is written really is everyone's. Not seen: a made-up place handed on
 // in a variable.
 func TestAWriteIsAskedWithItsOwnPlace(t *testing.T) {
@@ -287,8 +286,8 @@ func TestAWriteIsAskedWithItsOwnPlace(t *testing.T) {
 		if !ok {
 			return false
 		}
-		if sel, ok := call.Fun.(*ast.SelectorExpr); ok && s.of(sel, "Place", "Writes") {
-			return madeUp(sel.X)
+		if sel, ok := call.Fun.(*ast.SelectorExpr); ok && s.of(sel, "Wiki", "Writes") {
+			return len(call.Args) > 0 && madeUp(call.Args[0]) // wk.Writes(place, user)
 		}
 		fun := call.Fun
 		if sel, ok := fun.(*ast.SelectorExpr); ok {
@@ -296,7 +295,7 @@ func TestAWriteIsAskedWithItsOwnPlace(t *testing.T) {
 		}
 		return s.named(fun, "MayWriteTasksAt") && slices.ContainsFunc(call.Args, madeUp)
 	})
-	holdTo(t, accessFile, found, today, "Place.Writes or MayWriteTasksAt asked with a place made up on the spot (Everyone(), Place{…})",
+	holdTo(t, accessFile, found, today, "Writes or MayWriteTasksAt asked with a place made up on the spot (Everyone(), Place{…})",
 		"Ask with the place that is written: PlaceOf(slug) for a page or a file, OwnerPlace(owner) for a task, a list or a registry. "+
 			"Where there is none, the write is asked of the user (MayWriteTasks, ChangesNothing) and listed in TestAWriteIsAskedWithWhatItWrites.")
 }
@@ -485,7 +484,7 @@ func TestAPlacesKindIsNamedInOnePlace(t *testing.T) {
 			"or give place a method in place.go that answers it; never read whose a place is from one of these to tell its kind.")
 }
 
-// Who is in a place is one question, Place.member in membership.go, which
+// Who is in a place is one question, member in membership.go, which
 // answers for an asker and is where a connection's limits are applied;
 // sees, own, theirs, CanSee, CanSeeTask and CanSeeList ask it, and so do
 // the places an asker is in (SpacePlaces) and a place's people (PlaceSeers,
@@ -540,11 +539,11 @@ func TestMembershipIsAskedInOnePlace(t *testing.T) {
 		return s.of(n, "Settings", "MemberOf", "GroupsOf", "groupIn", "GroupMembers")
 	})
 	holdTo(t, membershipFile, found, people, "who is in a group, asked of the settings (MemberOf, GroupsOf, groupIn, GroupMembers)",
-		"Ask the place: PlaceOf(slug).Sees(user), CanSee, CanSeeTask or CanSeeList for what an asker sees, PlaceSeers(place) or ListMembers "+
+		"Ask the place: Sees(PlaceOf(slug), user), CanSee, CanSeeTask or CanSeeList for what an asker sees, PlaceSeers(place) or ListMembers "+
 			"for a place's people; what is missing is a function in membership.go, which takes the asker (never the settings with an asker's name).")
 	found = s.outside(accessFiles, func(n ast.Node) bool { return s.named(n, "inSpace", "SpacesFor", "SpacesWritten", "NewListSpaces") })
 	holdTo(t, accessFiles, found, names, "an asker's groups by their names (SpacesFor, inSpace, and SpacesWritten and NewListSpaces built on it)",
-		"Ask the place whether the asker sees it (PlaceAt(folder), OwnerPlace(owner), PlaceOf(slug), then Place.Sees), "+
+		"Ask the place whether the asker sees it (PlaceAt(folder), OwnerPlace(owner), PlaceOf(slug), then Sees), "+
 			"and SpacePlaces(user) for the places to list or whose folders are wanted; SpacesFor is for a name that is shown.")
 }
 
@@ -615,7 +614,7 @@ func TestSettingsAreNotChangedOnceMade(t *testing.T) {
 
 // What a connection was given less than its user sees (Asker.NoPrivate,
 // Asker.OnlySpaces: HasPrivate, HasSpace, Narrowed) decides in one function,
-// Place.member, which every question about who is in a place asks: read
+// member, which every question about who is in a place asks: read
 // anywhere else, a limit holds at that door and not at the next. Counted in
 // every file, membership.go too: a call of HasPrivate, HasSpace, Narrowed or
 // WithSpaces and a read of NoPrivate or OnlySpaces on anything that isn't
@@ -628,14 +627,14 @@ func TestSettingsAreNotChangedOnceMade(t *testing.T) {
 // function that asks here (LacksPrivate, hasPrivate). One read asks only
 // whether there is a limit, not what it reaches: watchesFolder, where a person
 // names any folder to watch and a connection given less only one it sees
-// (CanSee, so Place.member decides which), asked for a watch set or ended
+// (CanSee, so member decides which), asked for a watch set or ended
 // and for one a folder's move would carry.
 func TestAConnectionsLimitsDecideInOnePlace(t *testing.T) {
 	today := map[string]int{
-		"internal/wiki/membership.go Place.member":               2, // the one place they decide: HasPrivate for a user's place, HasSpace for the main space's and a made one's
-		"internal/wiki/membership.go Place.tasksEveryReaderSees": 1, // WithSpaces(nil): makes an asker of no space but the personal one to ask as, for what every reader sees
-		"internal/wiki/watch.go watchesFolder":                   1, // Narrowed: that there is a limit at all, then CanSee for what it reaches; for a folder's watch alone
-		"internal/wiki/grants.go Less.Asker":                     2, // makes a connection's asker from its grant: NoPrivate set, WithSpaces
+		"internal/wiki/membership.go member":               2, // the one place they decide: HasPrivate for a user's place, HasSpace for the main space's and a made one's
+		"internal/wiki/membership.go tasksEveryReaderSees": 1, // WithSpaces(nil): makes an asker of no space but the personal one to ask as, for what every reader sees
+		"internal/wiki/watch.go watchesFolder":             1, // Narrowed: that there is a limit at all, then CanSee for what it reaches; for a folder's watch alone
+		"internal/wiki/grants.go Less.Asker":               2, // makes a connection's asker from its grant: NoPrivate set, WithSpaces
 	}
 	s := readSource(t)
 	found := s.outside(nil, func(n ast.Node) bool {
@@ -664,9 +663,9 @@ func TestAConnectionsLimitsDecideInOnePlace(t *testing.T) {
 		}
 		return false
 	})
-	holdTo(t, []string{"Place.member (membership.go)"}, found, today, "what a connection was given less (HasPrivate, HasSpace, Narrowed, NoPrivate, OnlySpaces, WithSpaces)",
-		"Ask the place: Place.Own or Place.Sees for one thing, hasPrivate or LacksPrivate for the asker's own private place, "+
-			"SpacePlaces or SpacesFor for their spaces; a limit is applied in Place.member and nowhere else.")
+	holdTo(t, []string{"member (membership.go)"}, found, today, "what a connection was given less (HasPrivate, HasSpace, Narrowed, NoPrivate, OnlySpaces, WithSpaces)",
+		"Ask of the place: Own or Sees for one thing, hasPrivate or LacksPrivate for the asker's own private place, "+
+			"SpacePlaces or SpacesFor for their spaces; a limit is applied in member and nowhere else.")
 }
 
 // What a place is, and where it is kept, doesn't depend on who asks: place.go
@@ -680,7 +679,7 @@ func TestAPlaceIsWhatItIsWhoeverAsks(t *testing.T) {
 	s := readSource(t)
 	for _, name := range placeFile {
 		ast.Inspect(s.files[name], func(n ast.Node) bool {
-			if n != nil && (s.named(n, "Asker", "AsUser") || s.of(n, "Place", "member", "Sees", "Own", "Theirs", "Writes")) {
+			if n != nil && (s.named(n, "Asker", "AsUser") || s.of(n, "Wiki", "member", "Sees", "Own", "Theirs", "Writes")) {
 				t.Errorf("%s: %s names who asks. What a place is doesn't depend on that: "+
 					"who is in a place goes in membership.go, who may see or change what is kept there in access.go.", s.fset.Position(n.Pos()), name)
 			}

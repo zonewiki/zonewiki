@@ -67,7 +67,7 @@ func (wk *Wiki) listedTo(s *Settings, user Asker, name string) (Space, Place, bo
 	}
 	user.Under = s
 	sp := k.Space
-	return sp, p, sp.Listed && !sp.Ended && !sp.Archived && sp.Broken == "" && !p.Sees(wk, user)
+	return sp, p, sp.Listed && !sp.Ended && !sp.Archived && sp.Broken == "" && !wk.Sees(p, user)
 }
 
 // listedToBoth: listedTo under the settings in effect and the newest.

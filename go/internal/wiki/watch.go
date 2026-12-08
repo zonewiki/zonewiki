@@ -851,7 +851,7 @@ func (wk *Wiki) watcherMoveTo(s *Settings, user string, lists map[Place]watchPla
 		if !done {
 			l, read := lists[p]
 			if !read {
-				l.list, l.ok = p.membersIn(s)
+				l.list, l.ok = s.membersIn(p)
 				lists[p] = l
 			}
 			seen = back != nil && l.ok && l.list.userIn(back, user)
@@ -953,7 +953,7 @@ func (wk *Wiki) WatchKey(user Asker, page, folder string) string {
 // it doesn't reach is none, whether its user is in that group or not and
 // whether there is such a group or user: the answer tells it nothing of
 // its user's other places. That there is a limit is all that is read here;
-// which places it reaches is CanSee's (Place.member). Not compared with the
+// which places it reaches is CanSee's (member). Not compared with the
 // spaces its user is in today: a connection given exactly those would be
 // told, by a folder taken or refused, whether they are in another.
 func (wk *Wiki) watchesFolder(user Asker, folder string) bool {

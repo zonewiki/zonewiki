@@ -54,7 +54,7 @@ Each such word is compared with every word of the index, so before these limits 
 - **Several of one are either**: `is:page is:note` keeps pages and notes, `in:dev in:private` the group's and your own.
   A `-` one leaves its kind or place out, whatever else the query says.
 - **They only narrow**: what the asker may not see is left out before (`DocHider`), so `in:dev` finds nothing for someone outside dev, as it would if there were no such space, and `in:private` is always the asker's own.
-  So `in:main` finds nothing for someone outside a main space that leaves them out, nor for a connection that doesn't reach it, the wiki's guide included (which only who is in the main space finds: `Place.Finds`): the same as a name no space has.
+  So `in:main` finds nothing for someone outside a main space that leaves them out, nor for a connection that doesn't reach it, the wiki's guide included (which only who is in the main space finds: `Finds`): the same as a name no space has.
   `main` and `private` are words of the syntax, no space's or group's name (The names no group has in `docs/spec/users.md`), though a group made by hand before may be in the file still, and `in:` can't name it.
   `everyone` is no place's word: `in:everyone` finds nothing, like any name no space has.
 
@@ -230,7 +230,7 @@ With users, a search finds what its user may see and nothing else, and what they
 
 - **An index per place, and a search reads those of the places its asker sees**: search's keyword index (BM25) is kept place by place (`IndexCache`, `PlaceOfDoc`):
   the shared pages, the shared tasks, a user's private pages, their private tasks, a group's folder, a group's lists' tasks.
-  A search asks each place whether who asks sees it (`DocPlace.SeenBy`: `Place.Sees`, the permission model's one question, and of a place's tasks `seesTasksAt`, which no visitor passes) and reads the indexes of those that say so, together
+  A search asks each place whether who asks sees it (`DocPlace.SeenBy`: `Sees`, the permission model's one question, and of a place's tasks `seesTasksAt`, which no visitor passes) and reads the indexes of those that say so, together
   (`IndexCache.View`, `textsearch.Layer`, `Index.View`;
   their document counts, frequencies and lengths are joined at query time, so they rank exactly as if one index held what the viewer sees),
   while another user's words,

@@ -59,7 +59,7 @@ func (wk *Wiki) UploadPlace(user Asker, page string) (Place, bool) {
 	if p.WikiGuide() {
 		p = Everyone() // the wiki's guide keeps no uploads: its folder's, the main space's
 	}
-	if _, keeps := p.uploads(); keeps && p.Sees(wk, user) {
+	if _, keeps := p.uploads(); keeps && wk.Sees(p, user) {
 		return p, true
 	}
 	return Place{}, false
@@ -418,10 +418,10 @@ func (wk *Wiki) UploadOf(rel string) (Place, string, bool) {
 
 // mayUndoUpload: rel is an upload (UploadOf) that user may take away or
 // put back, as Undo does: they see it and may upload there (UploadPlace),
-// and write in its place (Place.Writes).
+// and write in its place (Writes).
 func (wk *Wiki) mayUndoUpload(user Asker, rel string) bool {
 	p, _, ok := wk.UploadOf(rel)
-	if !ok || !p.Writes(wk, user) || !wk.CanSeePath(user, rel) {
+	if !ok || !wk.Writes(p, user) || !wk.CanSeePath(user, rel) {
 		return false
 	}
 	q, ours := wk.UploadPlace(user, rel)
@@ -485,7 +485,7 @@ func EncodeUploadLinks(text string) string {
 // name no file has, so it doesn't say that one is there. End's own move
 // copies them before ended is written, and Restore brings them back.
 func (wk *Wiki) UploadPath(p Place, name string) (string, bool) {
-	if _, keeps := p.uploads(); !keeps || !UploadNamed(name) || p.tasksClosed(wk.Settings()) {
+	if _, keeps := p.uploads(); !keeps || !UploadNamed(name) || wk.Settings().tasksClosed(p) {
 		return "", false
 	}
 	path := filepath.Join(wk.wikiRoot(), filepath.FromSlash(wk.keptRel(p, name)))
@@ -545,7 +545,7 @@ func UploadExt(mimeType string) string {
 // found theirs (UploadPlace, TaskUploadPlace); else why not (WriteRefused).
 // Asked by StoreUpload, and by upload_file before it hands out a ticket.
 func (wk *Wiki) MayUpload(user Asker, owner Place) error {
-	if !owner.Writes(wk, user) {
+	if !wk.Writes(owner, user) {
 		return RefuseSaid(RefusedReadOnly, wk.WriteRefused(user, owner))
 	}
 	return nil

@@ -226,7 +226,7 @@ func (wk *Wiki) GroupOffered(user Asker, who string) (group, folder string, ok b
 	if !named || !NewFromRE.MatchString(who) {
 		return "", "", false
 	}
-	if p, there := wk.GroupPlace(g); there && p.Sees(wk, user) {
+	if p, there := wk.GroupPlace(g); there && wk.Sees(p, user) {
 		return g, p.Folder(), true
 	}
 	return "", "", false

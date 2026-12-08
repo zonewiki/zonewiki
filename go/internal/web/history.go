@@ -461,7 +461,7 @@ func (sv *Server) mayCommit(user asker.Asker, f wiki.UncommittedFile) bool {
 	if slug, page := strings.CutSuffix(f.Filepath, ".md"); page && sv.wk.SafePath(slug) != "" {
 		return sv.wk.CanWrite(user, slug)
 	}
-	return sv.wk.PlaceOf(f.Filepath).Writes(sv.wk, user)
+	return sv.wk.Writes(sv.wk.PlaceOf(f.Filepath), user)
 }
 
 // apiCommitAll commits every uncommitted file the user may see and, a page,

@@ -259,7 +259,7 @@ A user has as many as they like: a journal, a job search, papers kept apart befo
 | Notes, the Inbox, private lists and tasks | kept here | in the personal space | its own lists |
 | Its file | none | `.zone/spaces/~<you>/<name>`: its title | `.zone/spaces/<name>` |
 
-**The guarantee is the personal space's, not a rule of its own**: a private space's folder is in yours, and every page, upload and folder under `spaces/~/<you>/` is yours alone whether or not it is a space (`Place.member` answers every place of your folder with you as its one owner, in `go/internal/wiki/membership.go`).
+**The guarantee is the personal space's, not a rule of its own**: a private space's folder is in yours, and every page, upload and folder under `spaces/~/<you>/` is yours alone whether or not it is a space (`member` answers every place of your folder with you as its one owner, in `go/internal/wiki/membership.go`).
 So a private space's file says only that the folder is a space and what it is called: it can let no one in, and a file that is missing or can't be read leaves the folder a folder of Private, still yours alone.
 A connection given Private reaches every private space of its user, one not given it none (A connection given less, below); no limit names one alone.
 **Its name is in nobody else's set of names**: two users each have a `journal`, a made space `journal` can be there too, and nothing said to one user about a name tells of another's private spaces.
@@ -644,15 +644,15 @@ With users, `spaces`, `private` and `groups` are no page's or folder's name at t
 
 ### Every place answers from its member list
 
-Who is in a place is one question, `Place.member` in `go/internal/wiki/membership.go`, and it answers from the place's member list.
+Who is in a place is one question, `member` in `go/internal/wiki/membership.go`, and it answers from the place's member list.
 The main space's and a made space's lists are their files'; a personal space's is its user, who owns; the wiki's guide's is `everyone:reads, admins:writes`; no one's place has the empty list.
-The answer says as what (reads, writes, owns: the highest of the entries that take the asker in), and every door asks through it: `Place.Sees`, `Place.Writes`, `CanSee`, `CanWrite`, `CanSeeList`, `CanWriteList`.
+The answer says as what (reads, writes, owns: the highest of the entries that take the asker in), and every door asks through it: `Sees`, `Writes`, `CanSee`, `CanWrite`, `CanSeeList`, `CanWriteList`.
 What a connection was given less is applied there and nowhere else, to the place, before its list is read.
 The account's cap (`ChangesNothing`) is applied where a write is asked, beside the role, and a change to a space's member list is a write.
 Every write asks with the place or the list it changes, never of the user alone;
 the reason a write is refused is said by one function, `WriteRefused`: the place's (an ended space, the wiki's guide, "you read it alone"), the account's (a visitor, a viewer) or the connection's (it only reads).
 One refusal is said beside it: a task write at a private space whose file is gone, which its own user alone can reach, gets list making's words for a space that isn't there (`Place.goneSaid`, asked by `MayWriteTasksAt`).
-Who writes at a place is who its member list takes in to write, as a member or an owner, not to read alone (`Place.Writes`, `MayWriteTasksAt`), capped by the account and the connection.
+Who writes at a place is who its member list takes in to write, as a member or an owner, not to read alone (`Writes`, `MayWriteTasksAt`), capped by the account and the connection.
 A refusal reads the same for a space that isn't there, one the asker isn't in, and a page that isn't there.
 
 ### Member lists at the size of a company

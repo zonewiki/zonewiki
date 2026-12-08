@@ -663,7 +663,7 @@ func (wk *Wiki) logMentions(t *Task, user Asker, before, text string) []string {
 	for _, name := range wk.mentionsOf(text) {
 		// (In a group's list, a name of someone not in the group is text:
 		// they don't see the task.)
-		if name != user.Name && !slices.Contains(had, name) && wk.OwnerPlace(t.Owner).Sees(wk, AsUser(name)) {
+		if name != user.Name && !slices.Contains(had, name) && wk.Sees(wk.OwnerPlace(t.Owner), AsUser(name)) {
 			wk.LogEvent(t, user.Name, "mentioned", "", name)
 			named = append(named, name)
 		}

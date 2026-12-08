@@ -294,7 +294,7 @@ func (wk *Wiki) crossingFacts(from, to Place) string {
 func (wk *Wiki) memberFacts(places ...Place) string {
 	var b strings.Builder
 	for _, p := range places {
-		l, ok := p.members(wk)
+		l, ok := wk.members(p)
 		fmt.Fprintf(&b, "list %v %t", p, ok)
 		for _, e := range l.entries {
 			fmt.Fprintf(&b, " %d:%q:%d", e.who, e.name, e.role)

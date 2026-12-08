@@ -1682,7 +1682,7 @@ func (wk *Wiki) undoFileRefusal(user Asker, v, short string, c FileChange, chang
 	}
 	slug, isPage := strings.CutSuffix(c.Path, ".md")
 	if p, _, isUpload := wk.UploadOf(c.Path); isUpload {
-		if !p.Writes(wk, user) {
+		if !wk.Writes(p, user) {
 			return false, RefuseSaid(RefusedReadOnly, wk.WriteRefused(user, p))
 		}
 		if !wk.mayUndoUpload(user, c.Path) {

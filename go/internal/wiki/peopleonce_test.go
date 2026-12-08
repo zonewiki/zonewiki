@@ -33,9 +33,9 @@ func naiveUsersWhere(s *Settings, in func(name string) bool) []string {
 // naivePlaceSeers: PlaceSeers worked out anew.
 func naivePlaceSeers(wk *Wiki, p Place) []string {
 	s := wk.Settings()
-	list, ok := p.membersIn(s)
+	list, ok := s.membersIn(p)
 	if !ok {
-		return naiveUsersWhere(s, func(name string) bool { return p.Sees(wk, AsUser(name)) })
+		return naiveUsersWhere(s, func(name string) bool { return wk.Sees(p, AsUser(name)) })
 	}
 	return naiveUsersWhere(s, func(name string) bool { return list.userIn(s, name) })
 }
@@ -63,7 +63,7 @@ func naiveListMembers(wk *Wiki, l ListInfo) []string {
 func naiveLosers(wk *Wiki, from, to Place) []string {
 	var out []string
 	for _, name := range naivePlaceSeers(wk, from) {
-		if !to.Sees(wk, AsUser(name)) {
+		if !wk.Sees(to, AsUser(name)) {
 			out = append(out, name)
 		}
 	}
@@ -191,7 +191,7 @@ func peopleAnswers(wk *Wiki, naive bool) string {
 		}
 		fmt.Fprintf(&b, "%v people %q\n", p, seers)
 		for _, a := range askers {
-			fmt.Fprintf(&b, "%v %+v sees %t writes %t finds %t owns %t\n", p, a, p.Sees(wk, a), p.Writes(wk, a), p.Finds(wk, a), p.OwnedBy(wk, a))
+			fmt.Fprintf(&b, "%v %+v sees %t writes %t finds %t owns %t\n", p, a, wk.Sees(p, a), wk.Writes(p, a), wk.Finds(p, a), wk.OwnedBy(p, a))
 		}
 		for _, q := range places {
 			lost := wk.losers(p, q)
@@ -265,7 +265,7 @@ func naiveTellables(wk *Wiki, user Asker, slug string) (names []string, groups [
 func naiveSpacesOf(wk *Wiki, user Asker) []SpaceShown {
 	var out []SpaceShown
 	pages := wk.spacePages(nil)
-	if Everyone().Sees(wk, user) {
+	if wk.Sees(Everyone(), user) {
 		if sp, ok := naiveSpaceShown(wk, user, mainSpaceFile, pages); ok {
 			out = append(out, sp)
 		}
@@ -314,7 +314,7 @@ func naiveSpaceShown(wk *Wiki, user Asker, name string, pages map[string]int) (S
 	if !ok || !placed {
 		return SpaceShown{}, false
 	}
-	v := SpaceShown{Space: sp, People: naivePlaceSeers(wk, p), Owns: p.OwnedBy(wk, user), In: p.Sees(wk, user), Writes: p.Writes(wk, user),
+	v := SpaceShown{Space: sp, People: naivePlaceSeers(wk, p), Owns: wk.OwnedBy(p, user), In: wk.Sees(p, user), Writes: wk.Writes(p, user),
 		Manages: wk.ManagesSpace(user, name), Lists: wk.OwnsSpace(user, name), Pages: pages[name], Restores: sp.Ended && wk.RestoresSpace(user, name)}
 	s := wk.Settings()
 	named := map[string]bool{}
@@ -336,7 +336,7 @@ func naiveSpaceShown(wk *Wiki, user Asker, name string, pages map[string]int) (S
 	v.NoOwner = !sp.Ended && sp.Broken == ""
 	l := listOf(Space{Name: sp.Name, Entries: sp.Entries})
 	for _, n := range naiveUsersWhere(s, func(n string) bool { return membershipAs(l.roleIn(s, n)).in() }) {
-		if membershipAs(l.roleIn(s, n)).owns() && !s.IsViewer(wk, n) {
+		if membershipAs(l.roleIn(s, n)).owns() && !wk.IsViewer(s, n) {
 			v.NoOwner = false
 		}
 	}
@@ -469,7 +469,7 @@ func TestWhoIsInWhatAnswersAChangeAtOnce(t *testing.T) {
 		}, func(wk *Wiki) bool {
 			// Closed: its people still read it, as its list stood, and no one writes there.
 			p := spacePlace("s2")
-			return p.closed(wk) && !slices.ContainsFunc(peopleAskers(wk), func(a Asker) bool { return p.Sees(wk, a) && p.Writes(wk, a) || p.OwnedBy(wk, a) })
+			return wk.closed(p) && !slices.ContainsFunc(peopleAskers(wk), func(a Asker) bool { return wk.Sees(p, a) && wk.Writes(p, a) || wk.OwnedBy(p, a) })
 		}},
 		{"the settings file reloaded", nil, func(t *testing.T, wk *Wiki) {
 			b, err := os.ReadFile(wk.ConfigPath())

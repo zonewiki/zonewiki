@@ -137,8 +137,8 @@ func (s *Settings) OwnerOf(user, group string) bool {
 // ManagesGroup: user says who is in group, and what it is called: its
 // owners, and every admin (who sets any user's groups anyway). Not a
 // viewer, who changes nothing.
-func (s *Settings) ManagesGroup(wk *Wiki, user, group string) bool {
-	return (s.OwnerOf(user, group) || s.IsAdmin(user)) && !s.IsViewer(wk, user)
+func (wk *Wiki) ManagesGroup(s *Settings, user, group string) bool {
+	return (s.OwnerOf(user, group) || s.IsAdmin(user)) && !wk.IsViewer(s, user)
 }
 
 // DirectMembers: the users whose section names group (not those in it by
@@ -275,7 +275,7 @@ func (s *Settings) IsAdmin(name string) bool {
 
 // IsViewer: name is a viewer (changes nothing): a user of that role, or a
 // visitor of a wiki that is public to read only (access.go).
-func (s *Settings) IsViewer(wk *Wiki, name string) bool {
+func (wk *Wiki) IsViewer(s *Settings, name string) bool {
 	if name == Visitor {
 		return wk.Cfg.Public != PublicEdit
 	}

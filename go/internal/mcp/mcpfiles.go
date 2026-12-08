@@ -176,16 +176,16 @@ func (tl *Tools) UploadFile(target string, user asker.Asker) (path, name string,
 	}
 	var owner wiki.Place // no one's, until the target says whose
 	if m := SharedUploadRE.FindStringSubmatch(target); m != nil {
-		if p := wiki.Everyone(); p.Sees(tl.wk, user) {
+		if p := wiki.Everyone(); tl.wk.Sees(p, user) {
 			owner, name = p, m[1]
 		}
 	} else if m := wiki.PrivateUploadRE.FindStringSubmatch(target); m != nil {
 		// Its place as its address names it (the name as written: "~Alice" is no one's folder here).
-		if p, ok := tl.wk.PlaceAt(wiki.AddressedFolder(m[2])); ok && p.Theirs(tl.wk, user) {
+		if p, ok := tl.wk.PlaceAt(wiki.AddressedFolder(m[2])); ok && tl.wk.Theirs(p, user) {
 			owner, name = p, m[3]
 		}
 	} else if m := TaskUploadRE.FindStringSubmatch(target); m != nil {
-		if p := wiki.PlaceOfTask(m[1]); p.Sees(tl.wk, user) {
+		if p := wiki.PlaceOfTask(m[1]); tl.wk.Sees(p, user) {
 			owner, name = p, m[2]
 		}
 	}

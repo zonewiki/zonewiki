@@ -90,7 +90,7 @@ func (wk *Wiki) spaceWords(p Place) (title, list, sees fmt.Stringer) {
 	default:
 		title = msgPlaceWhoNobody.With()
 	}
-	l, _ := p.members(wk)
+	l, _ := wk.members(p)
 	list, sees = listWords(l)
 	return title, list, sees
 }
@@ -138,7 +138,7 @@ func (e memberEntry) word() string {
 // writes"; more than eight of a role by their number); ok false where no
 // entry reads, which WhoSees says.
 func (wk *Wiki) whoReadsWrites(p Place) (string, bool) {
-	l, _ := p.members(wk)
+	l, _ := wk.members(p)
 	roles := map[string]SpaceRole{}
 	var order []string
 	for _, e := range l.entries {
@@ -203,7 +203,7 @@ func (wk *Wiki) WhoSees(p Place) string {
 // everyoneIn: the main space p takes in everyone who uses the wiki: its
 // list has everyone in it (or the wiki has no users).
 func (wk *Wiki) everyoneIn(p Place) bool {
-	list, _ := p.members(wk)
+	list, _ := wk.members(p)
 	return slices.ContainsFunc(list.entries, func(e memberEntry) bool { return e.who == anyone })
 }
 
@@ -240,7 +240,7 @@ func (wk *Wiki) offeredTitle(p Place) string {
 // where one is set and user is in it, as Share… says it (offeredTitle),
 // else "The main space".
 func (wk *Wiki) MainLabel(user Asker) string {
-	if t := wk.mainTitle(); t != mainSpaceTitle && Everyone().Sees(wk, user) {
+	if t := wk.mainTitle(); t != mainSpaceTitle && wk.Sees(Everyone(), user) {
 		return t
 	}
 	return "The main space"
@@ -683,7 +683,7 @@ type Crumb struct {
 // in, its Href the web's to set (the place's folder view). ok false
 // anywhere else: the page's folders are crumbs as in the wiki.
 func (wk *Wiki) PlaceCrumb(p Place, user Asker) (Crumb, bool) {
-	if icon := placeIcon(p); icon != "" && p.Sees(wk, user) {
+	if icon := placeIcon(p); icon != "" && wk.Sees(p, user) {
 		return Crumb{Label: icon + " " + wk.MarkLabel(p, user)}, true
 	}
 	return Crumb{}, false

@@ -79,7 +79,7 @@ func inSpace(t *testing.T, wk *Wiki, name string) string {
 	t.Helper()
 	var out []string
 	for who, user := range spaceAskers() {
-		switch m := spacePlace(name).member(wk, user); {
+		switch m := wk.member(spacePlace(name), user); {
 		case m.owns():
 			out = append(out, who+"!")
 		case m.in():
@@ -134,7 +134,7 @@ func TestAMadeSpaceTakesInWhomItsEntriesName(t *testing.T) {
 	}
 	l := listOf(Space{Entries: []SpaceEntry{{"frank", SpaceReads}, {"bob", SpaceReads}, {"@product", SpaceWrites}, {"everyone", SpaceReads}}})
 	for who, want := range map[string]SpaceRole{"frank": SpaceReads, "bob": SpaceWrites, "vera": SpaceReads} {
-		if r := l.roleOf(wk, AsUser(who)); r != want {
+		if r := l.roleIn(wk.Settings(), who); r != want {
 			t.Errorf("%s's role in the list: %v, want %v", who, r, want)
 		}
 	}
@@ -158,11 +158,11 @@ func TestWhoWritesInASpaceIsAskedOfItsList(t *testing.T) {
 	writeSpace(t, wk, "x", "members = frank:owns, alice:reads, bob:writes, vera:owns\n")
 	p := spacePlace("x")
 	for who, want := range map[string]bool{"alice": false, "bob": true, "frank": true, "vera": false, "dana": false} {
-		if got := p.Writes(wk, AsUser(who)); got != want {
+		if got := wk.Writes(p, AsUser(who)); got != want {
 			t.Errorf("%s writes in x: %v, want %v", who, got, want)
 		}
 	}
-	if !p.Sees(wk, AsUser("alice")) {
+	if !wk.Sees(p, AsUser("alice")) {
 		t.Error("alice, who reads x, doesn't see it")
 	}
 	// Why not: the place's for who reads there, the account's for a viewer,
@@ -363,10 +363,10 @@ func TestNoFolderOfAKeptWordIsASpace(t *testing.T) {
 	wk := spacesWiki(t)
 	for _, name := range []string{"main", "everyone", "admins", "private"} {
 		writeSpace(t, wk, name, "members = everyone\n")
-		if p := wk.PlaceOf("spaces/" + name + "/x"); p.Sees(wk, AsUser("alice")) || p.ForMembers() {
+		if p := wk.PlaceOf("spaces/" + name + "/x"); wk.Sees(p, AsUser("alice")) || p.ForMembers() {
 			t.Errorf("spaces/%s/ is %+v", name, p)
 		}
-		if wk.OwnerPlace(taskmodel.SpaceOwner(name)).Sees(wk, AsUser("alice")) {
+		if wk.Sees(wk.OwnerPlace(taskmodel.SpaceOwner(name)), AsUser("alice")) {
 			t.Errorf("@%s's lists are seen", name)
 		}
 	}
@@ -449,7 +449,7 @@ func TestAConnectionGivenLessIsInLessOfTheSpaces(t *testing.T) {
 			t.Errorf("%+v: %q, want %q", c.user, got, c.want)
 		}
 	}
-	if m := spacePlace("recipes").member(wk, alice.WithSpaces([]string{"main", "recipes"})); !m.owns() {
+	if m := wk.member(spacePlace("recipes"), alice.WithSpaces([]string{"main", "recipes"})); !m.owns() {
 		t.Error("given the space, she owns it still")
 	}
 }
@@ -483,7 +483,7 @@ func TestWithinBetweenMemberLists(t *testing.T) {
 		{Place{Kind: OfUser, Name: "alice"}, sp("devs"), true}, {Place{Kind: OfUser, Name: "dana"}, sp("staff"), true}, {Place{Kind: OfUser, Name: "bob"}, sp("devs"), false},
 		{sp("nofile"), sp("all"), false}, {sp("all"), sp("nofile"), false}, {sp("nofile"), sp("nofile"), true}, {sp("nofile"), Everyone(), true},
 	} {
-		if got := c.p.Within(wk, c.q); got != c.want {
+		if got := wk.Within(c.p, c.q); got != c.want {
 			t.Errorf("%+v within %+v: %v, want %v", c.p, c.q, got, c.want)
 		}
 	}
@@ -501,7 +501,7 @@ func TestASpacesFileIsTakenUpBetweenRequests(t *testing.T) {
 	if err := os.WriteFile(p, []byte("members = frank\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if spacePlace("recipes").Sees(wk, AsUser("frank")) {
+	if wk.Sees(spacePlace("recipes"), AsUser("frank")) {
 		t.Fatal("taken up before a look")
 	}
 	if err := os.WriteFile(path, []byte("not a setting\n"), 0o600); err != nil {
@@ -510,12 +510,12 @@ func TestASpacesFileIsTakenUpBetweenRequests(t *testing.T) {
 	before := wk.Settings()
 	wk.BeginRequest()
 	wk.ReloadSettings()
-	if wk.Settings() != before || spacePlace("recipes").Sees(wk, AsUser("frank")) {
+	if wk.Settings() != before || wk.Sees(spacePlace("recipes"), AsUser("frank")) {
 		t.Error("a change in effect while a request runs")
 	}
 	wk.EndRequest()
-	if !spacePlace("recipes").Sees(wk, AsUser("frank")) || wk.SettingsError() == "" || wk.Settings().Users["frank"] == nil {
-		t.Errorf("after the request: frank in it %v, the settings' error %q", spacePlace("recipes").Sees(wk, AsUser("frank")), wk.SettingsError())
+	if !wk.Sees(spacePlace("recipes"), AsUser("frank")) || wk.SettingsError() == "" || wk.Settings().Users["frank"] == nil {
+		t.Errorf("after the request: frank in it %v, the settings' error %q", wk.Sees(spacePlace("recipes"), AsUser("frank")), wk.SettingsError())
 	}
 	if wk.Settings().from != before.from {
 		t.Error("the settings file was read again")

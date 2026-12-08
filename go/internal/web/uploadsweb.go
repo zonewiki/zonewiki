@@ -28,7 +28,7 @@ const svgCSP = "sandbox; default-src 'none'; img-src data:; style-src 'unsafe-in
 // isn't there.
 func (sv *Server) serveUpload(w http.ResponseWriter, r *http.Request) {
 	p := wiki.Everyone()
-	if !p.Sees(sv.wk, userOf(r)) {
+	if !sv.wk.Sees(p, userOf(r)) {
 		http.NotFound(w, r)
 		return
 	}
@@ -48,7 +48,7 @@ func (sv *Server) serveSpaceUpload(w http.ResponseWriter, r *http.Request) {
 		space += "/" + sub
 	}
 	p, ok := sv.wk.PlaceAt(wiki.AddressedFolder(space))
-	if !ok || !p.Sees(sv.wk, userOf(r)) {
+	if !ok || !sv.wk.Sees(p, userOf(r)) {
 		http.NotFound(w, r)
 		return
 	}
@@ -59,7 +59,7 @@ func (sv *Server) serveSpaceUpload(w http.ResponseWriter, r *http.Request) {
 // else, as for a file that isn't there).
 func (sv *Server) serveTaskUpload(w http.ResponseWriter, r *http.Request) {
 	p := wiki.PlaceOfTask(r.PathValue("task"))
-	if !p.Sees(sv.wk, userOf(r)) {
+	if !sv.wk.Sees(p, userOf(r)) {
 		http.NotFound(w, r)
 		return
 	}
@@ -158,7 +158,7 @@ func (sv *Server) apiUpload(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, sv.tools().NotYours(strings.Trim(page, "/"), userOf(r)), http.StatusNotFound)
 		return
 	}
-	if !owner.Writes(sv.wk, userOf(r)) {
+	if !sv.wk.Writes(owner, userOf(r)) {
 		http.Error(w, sv.wk.WriteRefused(userOf(r), owner).String(), http.StatusForbidden)
 		return
 	}

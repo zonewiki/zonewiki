@@ -173,9 +173,9 @@ func (wk *Wiki) ReachSaid(user Asker, l Less) string {
 		notIn := 0
 		for _, name := range *l.Spaces {
 			switch {
-			case name == MainSpaceName && Everyone().Sees(wk, user):
+			case name == MainSpaceName && wk.Sees(Everyone(), user):
 				titles = append([]string{wk.mainTitle()}, titles...)
-			case name != MainSpaceName && spacePlace(name).Sees(wk, user):
+			case name != MainSpaceName && wk.Sees(spacePlace(name), user):
 				title := name
 				if sp, ok := wk.Space(name); ok {
 					title = sp.Title

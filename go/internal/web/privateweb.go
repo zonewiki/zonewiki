@@ -29,7 +29,7 @@ func (sv *Server) privateRoute(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/spaces?done=private-made&private="+url.QueryEscape(space), http.StatusSeeOther)
 		return
 	}
-	if home == "" || !sv.wk.PlaceOf(home).Writes(sv.wk, user) {
+	if home == "" || !sv.wk.Writes(sv.wk.PlaceOf(home), user) {
 		http.NotFound(w, r) // nothing private without users; and who writes nothing there (a viewer) has no private home
 		return
 	}
@@ -59,7 +59,7 @@ func (sv *Server) privateRoute(w http.ResponseWriter, r *http.Request) {
 func (sv *Server) groupRoute(w http.ResponseWriter, r *http.Request) {
 	user, group := userOf(r), r.PathValue("group")
 	slug := wiki.GroupHomeSlug(group)
-	if p, ok := sv.wk.GroupPlace(group); !ok || !p.Sees(sv.wk, user) {
+	if p, ok := sv.wk.GroupPlace(group); !ok || !sv.wk.Sees(p, user) {
 		// Just made (?made, after Make the space): a space's file is taken
 		// up between requests, so with another request still running the
 		// maker may not be in it yet. Spaces then says it was made, of a

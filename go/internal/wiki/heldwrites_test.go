@@ -294,7 +294,7 @@ func TestATaskFileUploadIsRefusedAtOnceToAMemberRemoved(t *testing.T) {
 		if wk.MayUpload(bob, files) == nil {
 			t.Error("bob, taken off recipes, uploads to a task of its list")
 		}
-		if !files.Sees(wk, bob) {
+		if !wk.Sees(files, bob) {
 			t.Error("what bob reads changed before the swap")
 		}
 	})

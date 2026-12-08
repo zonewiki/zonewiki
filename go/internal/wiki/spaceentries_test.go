@@ -92,7 +92,7 @@ func TestARenameCarriesTheGroupsEntries(t *testing.T) {
 	if !wk.CanSee(member, "spaces/team/x") || !wk.CanSee(member, "spaces/lead/y") || wk.CanSee(member, "spaces/stale/z") {
 		t.Errorf("member after the rename: %v", wk.SpacesFor(member))
 	}
-	if !wk.PlaceOf("spaces/lead/y").member(wk, member).owns() {
+	if !wk.member(wk.PlaceOf("spaces/lead/y"), member).owns() {
 		t.Error("the carried entry lost its role")
 	}
 	log, _ := os.ReadFile(wk.StatePath(spacesLogName))
@@ -354,7 +354,7 @@ func TestARenameCarriesOnlyWhatIsRead(t *testing.T) {
 	if got := membersOf(t, wk, "s"); got != "other:owns , @new:owns, other : reads,@new:reads" {
 		t.Errorf("s after the rename: %q", got)
 	}
-	if !wk.CanSee(member, "spaces/s/x") || !wk.PlaceOf("spaces/s/x").member(wk, member).owns() {
+	if !wk.CanSee(member, "spaces/s/x") || !wk.member(wk.PlaceOf("spaces/s/x"), member).owns() {
 		t.Errorf("member lost what @OLD:owns gave: %v", wk.SpacesFor(member))
 	}
 	// Taken out only, the same: s had member in by @OLD:owns alone.
@@ -440,14 +440,14 @@ func TestWhoComesIntoASpaceByAGroupOrAsAnAdminIsSeenTo(t *testing.T) {
 	writeSpace(t, wk, "barn", "members = @clan:writes, bob:owns\n")
 	writeSpace(t, wk, "board", "members = admins:writes, bob:owns\n")
 	writeSpace(t, wk, "shed", "members = bob:owns\n")
-	if spacePlace("garden").Sees(wk, AsUser("dana")) {
+	if wk.Sees(spacePlace("garden"), AsUser("dana")) {
 		t.Fatal("dana is in garden")
 	}
 	if _, err := wk.GroupPeopleOp(AsUser("dana"), "family", "alice, dana", "alice"); err != nil {
 		t.Fatal(err)
 	}
 	wk.ReloadSettings()
-	if !spacePlace("garden").Sees(wk, AsUser("dana")) || !spacePlace("barn").Sees(wk, AsUser("dana")) {
+	if !wk.Sees(spacePlace("garden"), AsUser("dana")) || !wk.Sees(spacePlace("barn"), AsUser("dana")) {
 		t.Fatal("dana isn't in garden and barn through family")
 	}
 	if _, err := wk.GroupPeopleOp(AsUser("dana"), "family", "alice", "alice"); err != nil {

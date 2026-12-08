@@ -259,9 +259,9 @@ func (wk *Wiki) followsInto(mover Asker, to []Place) func(Place) bool {
 	return func(q Place) bool {
 		in, ok := seen[q]
 		if !ok {
-			in = mover.Name != "" && q.Own(wk, mover) ||
-				(!narrowed || q.Sees(wk, mover)) && !q.readByNoOne(s) &&
-					!slices.ContainsFunc(to, func(p Place) bool { return !q.withinIn(s, p) })
+			in = mover.Name != "" && wk.Own(q, mover) ||
+				(!narrowed || wk.Sees(q, mover)) && !s.readByNoOne(q) &&
+					!slices.ContainsFunc(to, func(p Place) bool { return !s.withinIn(q, p) })
 			seen[q] = in
 		}
 		return in
@@ -275,7 +275,7 @@ func (wk *Wiki) followsInto(mover Asker, to []Place) func(Place) bool {
 // path, a page's name in a place they don't see (a page moved into a
 // group's folder, or renamed there). Asked under s (rewriteLinksSeenBy).
 func (wk *Wiki) keepWords(s *Settings, l wikilink, m string, readers Place) wikilink {
-	if l.hasLabel || readers.withinIn(s, wk.PlaceOf(l.page)) {
+	if l.hasLabel || s.withinIn(readers, wk.PlaceOf(l.page)) {
 		return l
 	}
 	_, _, words := mdtext.SplitWikilink(m[2 : len(m)-2])
@@ -389,7 +389,7 @@ func (wk *Wiki) commitApart(user Asker, message string, theirs []placeFiles) err
 			continue
 		}
 		Logf("%s: %v", message, err)
-		if t.place.Sees(wk, user) {
+		if wk.Sees(t.place, user) {
 			told = append(told, err)
 		}
 	}
@@ -424,7 +424,7 @@ func (wk *Wiki) linkErrors(user Asker, errs []error) error {
 		var f *fileErr
 		if errors.As(err, &f) {
 			if rel, ok := wk.WikiRel(f.path); ok {
-				if p, _ := wk.placeOfFile(rel); !p.Sees(wk, user) {
+				if p, _ := wk.placeOfFile(rel); !wk.Sees(p, user) {
 					continue
 				}
 			}
@@ -560,7 +560,7 @@ func (wk *Wiki) rebaseLinks(s *Settings, text, source, newSource string, moves m
 			return text[m.start:m.end]
 		}
 		if readers, to := wk.PlaceOf(newSource), wk.PlaceOf(newTarget); wk.HistoryPlaceOf(source+".md") != wk.HistoryPlaceOf(newSource+".md") &&
-			!to.Shared() && !to.WikiGuide() && !readers.withinIn(s, to) {
+			!to.Shared() && !to.WikiGuide() && !s.withinIn(readers, to) {
 			// Moved to another place (not the upgrade's move to spaces/,
 			// which keeps a page in its place), re-based it would name a
 			// space not all its new readers see (../ops/sib): it keeps its

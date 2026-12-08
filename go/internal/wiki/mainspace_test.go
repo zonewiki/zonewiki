@@ -13,7 +13,7 @@ func inMain(t *testing.T, wk *Wiki) string {
 	t.Helper()
 	var out []string
 	for who, user := range spaceAskers() {
-		switch m := Everyone().member(wk, user); {
+		switch m := wk.member(Everyone(), user); {
 		case m.owns():
 			out = append(out, who+"!")
 		case m.in():
@@ -79,7 +79,7 @@ func TestAMainSpaceWithoutAFileIsNoOnes(t *testing.T) {
 				t.Errorf("%s: %s sees the main space", name, who)
 			}
 		}
-		if Everyone().Within(wk, spacePlace("dev")) || (Place{Kind: OfUser, Name: "alice"}).Within(wk, Everyone()) {
+		if wk.Within(Everyone(), spacePlace("dev")) || wk.Within((Place{Kind: OfUser, Name: "alice"}), Everyone()) {
 			t.Errorf("%s: within an empty list", name)
 		}
 	}
@@ -110,7 +110,7 @@ func TestWithinTheMainSpaceGoesByItsList(t *testing.T) {
 		{Everyone(), spacePlace("all"), true}, {Everyone(), spacePlace("devs"), false},
 		{Everyone(), Everyone(), true}, {Place{Kind: OfNoOne}, Everyone(), false},
 	} {
-		if got := c.p.Within(wk, c.q); got != c.want {
+		if got := wk.Within(c.p, c.q); got != c.want {
 			t.Errorf("%+v within %+v: %v, want %v", c.p, c.q, got, c.want)
 		}
 	}
@@ -189,7 +189,7 @@ func TestWhatReadsTheMainSpacesFilesAsksItsList(t *testing.T) {
 	writeSpace(t, wk, "all", "members = everyone\n")
 	writeSpace(t, wk, "devs", "members = @dev\n")
 	for slug, want := range map[string]bool{"plans": true, "spaces/devs/x": false, "spaces/all/x": false, "spaces/~/bob/x": false} {
-		got := wk.PlaceOf(slug).tasksEveryReaderSees(wk, []string{task.ID})[task.ID] != nil
+		got := wk.tasksEveryReaderSees(wk.PlaceOf(slug), []string{task.ID})[task.ID] != nil
 		if got != want {
 			t.Errorf("%s: the shared task's title %v, want %v", slug, got, want)
 		}
@@ -320,7 +320,7 @@ func TestOneReadingSaysWhatTheWikisGuidePullsIn(t *testing.T) {
 		if got := wk.CanWrite(AsUser(who), "notes/x"); got != want {
 			t.Errorf("%s writes notes/x: %v, want %v", who, got, want)
 		}
-		if got := (Place{Kind: ofGuide}).Writes(wk, AsUser(who)); got != want {
+		if got := wk.Writes((Place{Kind: ofGuide}), AsUser(who)); got != want {
 			t.Errorf("%s writes in the guide's place: %v, want %v", who, got, want)
 		}
 	}

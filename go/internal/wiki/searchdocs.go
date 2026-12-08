@@ -445,7 +445,7 @@ func (wk *Wiki) taskRefsAsTitles(slug, content string) string {
 	for i, m := range ms {
 		refs[i] = strings.ToLower(m[1])
 	}
-	tasks := wk.PlaceOf(slug).tasksEveryReaderSees(wk, refs)
+	tasks := wk.tasksEveryReaderSees(wk.PlaceOf(slug), refs)
 	return TaskRefRE.ReplaceAllStringFunc(content, func(s string) string {
 		if t := tasks[strings.ToLower(TaskRefRE.FindStringSubmatch(s)[1])]; t != nil {
 			return mdtext.PlainTaskTitle(t.Title)

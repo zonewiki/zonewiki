@@ -40,7 +40,7 @@ import (
 //     calls, is a method of *Wiki, its receiver called wk: wk.CanSee(…),
 //     wk.Cfg.Data. It lives in the file of its area, not here.
 //   - A method of another type that reaches it takes wk *Wiki as its first
-//     parameter (p.Sees(wk, user)). Where something else calls the method
+//     parameter (p.SeenBy(wk, user)). Where something else calls the method
 //     by its name and can't hand it one (a template, the markdown library,
 //     encoding/json), the value keeps its wiki in a field, set where the
 //     value is made (APITask, ShownMention, the markdown renderer for the

@@ -155,7 +155,7 @@ var wikiNotBuilt = []string{"ctime_other.go", "filelock_other.go", "ownfolder_ot
 
 // wikiUpward: today's uses that point up, each "lower -> higher: name": a
 // declaration in a file of the lower layer uses name, declared in a file of
-// the higher. A method is named with its type (Wiki.CanSee, Place.Sees), a
+// the higher. A method is named with its type (Wiki.CanSee, Place.Shared), a
 // field as its struct (PageFile for p.Slug).
 // The list only gets shorter.
 var wikiUpward = []string{
@@ -502,7 +502,7 @@ func wikiLayersCoverTheFiles(t *testing.T, s *source, rank map[string]int) {
 
 // wikiObjectLayer: a package-level object of go/internal/wiki, a method
 // of a type declared there or a field of one, by its name (a method with its
-// type's: Place.Sees; a field by its struct's, as fields says), and the
+// type's: Place.Shared; a field by its struct's, as fields says), and the
 // layer of the file it is declared in. Anything else (a local, a package
 // imported, another package's object) is "".
 func wikiObjectLayer(s *source, fields map[types.Object]string, obj types.Object) (name, layer string) {

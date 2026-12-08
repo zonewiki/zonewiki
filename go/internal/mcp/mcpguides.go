@@ -427,7 +427,7 @@ func (tl *Tools) GroupsNote(user asker.Asker) string {
 	rule := "File what is meant for a space in its folder, and don't copy from a narrower place into a wider one unless the user says so; " +
 		"a page moves to another space only once the user said yes to who will see it and who no longer will."
 	switch main := wiki.Everyone(); {
-	case main.Sees(tl.wk, user):
+	case tl.wk.Sees(main, user):
 		roles = append(roles, tl.reachedAs(user, main, "the main space"))
 		if len(in) == 0 && allWrite(roles) {
 			return ""

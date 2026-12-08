@@ -343,7 +343,7 @@ func TestSharePrivateListsAreSeenWholeOrNotAtAll(t *testing.T) {
 			lists := wk.TaskLists(bob)
 			_, todo := lists["journal/todo"]
 			_, reading := lists["journal/reading"]
-			if in := wk.PlaceOf("spaces/journal/x").Sees(wk, bob); todo != in || reading != in {
+			if in := wk.Sees(wk.PlaceOf("spaces/journal/x"), bob); todo != in || reading != in {
 				select {
 				case seen <- "bob sees the space " + map[bool]string{true: "without", false: "not, but"}[in] + " its lists":
 				default:

@@ -315,7 +315,7 @@ func (wk *Wiki) DeletedPagesFor(rq *Req) []DeletedPageShown {
 // who reads a space alone asks its owners); "" where Restore is theirs to
 // try (its own refusals say the rest).
 func (wk *Wiki) NoRestoreWhy(user Asker, slug string) string {
-	if p := wk.PlaceOf(slug); !p.Writes(wk, user) {
+	if p := wk.PlaceOf(slug); !wk.Writes(p, user) {
 		return wk.WriteRefused(user, p).String()
 	}
 	return ""

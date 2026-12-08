@@ -155,7 +155,7 @@ func (x *DocIndex) searchWhereID(text string, limit int, accept func(id int, d *
 // lists' tasks, no one's; a place's pages that say tasks' titles are with
 // its tasks), and each place's docs have an index of their own (PlaceDocs),
 // the shared place's as any other's. A search reads the indexes of the places
-// its asker sees (SeenBy: Place.Sees, seesTasksAt), and no other: the words, counts and lengths
+// its asker sees (SeenBy: Sees, seesTasksAt), and no other: the words, counts and lengths
 // of what a viewer doesn't see take no part in their ranking (document
 // frequencies, lengths and the vocabulary typo matching draws on would
 // otherwise show through). No index is taken to be every asker's: the
@@ -258,12 +258,12 @@ func (wk *Wiki) PlaceOfDoc(d *SearchDoc) DocPlace {
 }
 
 // SeenBy: user's search reads the place's docs: who finds what is there
-// (Place.Finds: the wiki's guide only who is in the main space), and its
+// (Finds: the wiki's guide only who is in the main space), and its
 // tasks, with the pages that say tasks' titles, who sees tasks there
 // (seesTasksAt: no visitor) and finds what is there: a page of the wiki's
 // guide that names a task is no more found than one that doesn't.
 func (p DocPlace) SeenBy(wk *Wiki, user Asker) bool {
-	return p.Finds(wk, user) && (!p.Tasks || wk.seesTasksAt(user, p.Place))
+	return wk.Finds(p.Place, user) && (!p.Tasks || wk.seesTasksAt(user, p.Place))
 }
 
 // PlaceDocs: the docs of a place, in order, with their index: made when

@@ -28,7 +28,7 @@ type SpaceShown struct {
 	Space
 	People  []string // the users its list takes in, A–Z
 	Owns    bool     // the one it is shown to owns it
-	Writes  bool     // they change what is in it (Place.Writes): not who reads it alone, nor a viewer
+	Writes  bool     // they change what is in it (Writes): not who reads it alone, nor a viewer
 	In      bool     // the one it is shown to is in it
 	Manages bool     // they change its list and title and end it (ManagesSpace)
 	Lists   bool     // they mark it listed, or not (OwnsSpace)
@@ -47,7 +47,7 @@ type SpaceShown struct {
 func (wk *Wiki) SpacesOf(rq *Req) []SpaceShown {
 	var out []SpaceShown
 	user, pages, named := rq.User, wk.spacePages(rq), entryNames(wk.Settings())
-	if Everyone().Sees(wk, user) {
+	if wk.Sees(Everyone(), user) {
 		if sp, ok := wk.spaceShown(user, mainSpaceFile, pages, named); ok {
 			out = append(out, sp)
 		}
@@ -170,7 +170,7 @@ func (wk *Wiki) spaceShown(user Asker, name string, pages map[string]int, named 
 	}
 	s := wk.Settings()
 	people := wk.placePeople(s, p)
-	v := SpaceShown{Space: sp, People: slices.Clone(people.in), Owns: p.OwnedBy(wk, user), In: p.Sees(wk, user), Writes: p.Writes(wk, user),
+	v := SpaceShown{Space: sp, People: slices.Clone(people.in), Owns: wk.OwnedBy(p, user), In: wk.Sees(p, user), Writes: wk.Writes(p, user),
 		Manages: wk.ManagesSpace(user, name), Lists: wk.OwnsSpace(user, name), Pages: pages[name], Restores: sp.Ended && wk.RestoresSpace(user, name)}
 	for _, e := range sp.Entries {
 		if e.Who != everyoneEntry && e.Who != adminsEntry && !named[e.Who] {
@@ -185,7 +185,7 @@ func (wk *Wiki) spaceShown(user Asker, name string, pages map[string]int, named 
 	// Its owners as its list takes them in (placePeople): the list as read
 	// where it can be read and the space isn't ended, the only case asked.
 	v.NoOwner = !sp.Ended && sp.Broken == "" &&
-		!slices.ContainsFunc(people.owners, func(name string) bool { return !s.IsViewer(wk, name) })
+		!slices.ContainsFunc(people.owners, func(name string) bool { return !wk.IsViewer(s, name) })
 	return v, true
 }
 
@@ -291,7 +291,7 @@ func (wk *Wiki) SpacesChanges(user Asker, names ...string) map[string][]SpaceCha
 	for _, name := range names {
 		p, ok := managedPlace(name)
 		sp, there := wk.spaceOf(name)
-		if ok && there && !sp.Ended && (p.Sees(wk, user) || wk.ManagesSpace(user, name)) {
+		if ok && there && !sp.Ended && (wk.Sees(p, user) || wk.ManagesSpace(user, name)) {
 			out[name] = []SpaceChange{}
 		}
 	}

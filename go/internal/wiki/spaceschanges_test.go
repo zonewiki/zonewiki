@@ -19,7 +19,7 @@ import (
 func naiveSpaceChanges(wk *Wiki, user Asker, name string) []SpaceChange {
 	p, ok := managedPlace(name)
 	sp, there := wk.spaceOf(name)
-	if !ok || !there || sp.Ended || !p.Sees(wk, user) && !wk.ManagesSpace(user, name) {
+	if !ok || !there || sp.Ended || !wk.Sees(p, user) && !wk.ManagesSpace(user, name) {
 		return nil
 	}
 	f, err := os.Open(wk.StatePath(spacesLogName))

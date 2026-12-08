@@ -822,7 +822,7 @@ func (wk *Wiki) cleanGroup(user Asker, text string) (string, error) {
 		return "", Refuse(msgListGroupNotMember, strings.TrimPrefix(g, noSpaceMark))
 	case !GroupNameRE.MatchString(g):
 		return "", Refuse(msgListGroupUnknown, g)
-	case !ok || !at.Sees(wk, user):
+	case !ok || !wk.Sees(at, user):
 		return "", Refuse(msgListGroupNotMember, g)
 	}
 	return g, nil
@@ -839,7 +839,7 @@ func (wk *Wiki) cleanGroup(user Asker, text string) (string, error) {
 // isn't (MayWriteTasksAt refuses both).
 func (wk *Wiki) MayPutAt(user Asker, owner Owner) error {
 	p := wk.OwnerPlace(owner)
-	if wk.seesTasksAt(user, p) || p.closedTo(wk, user) || p.Own(wk, user) && p.spaceGoneIn(wk.settingsOf(user)) {
+	if wk.seesTasksAt(user, p) || wk.closedTo(p, user) || wk.Own(p, user) && wk.settingsOf(user).spaceGoneIn(p) {
 		return wk.MayWriteTasksAt(user, p)
 	}
 	if g, ok := owner.Group(); ok {

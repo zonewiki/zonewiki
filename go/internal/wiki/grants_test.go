@@ -103,7 +103,7 @@ func TestALimitKeptBeforeSpacesReachesWhatItDid(t *testing.T) {
 				name string
 				p    Place
 			}{{"main", Everyone()}, {"dev", spacePlace("dev")}, {"ops", spacePlace("ops")}} {
-				if p.p.Sees(wk, g.Less.Asker("alice")) {
+				if wk.Sees(p.p, g.Less.Asker("alice")) {
 					got = append(got, p.name)
 				}
 			}
@@ -227,7 +227,7 @@ func TestASpacesEndTakesItOutOfEveryLimit(t *testing.T) {
 	g := wk.GrantOf("token-only-dev")
 	writeSpace(t, wk, "dev", "members = alice:owns\n")
 	for _, p := range []Place{Everyone(), spacePlace("dev"), spacePlace("ops")} {
-		if p.Sees(wk, g.Less.Asker("alice")) {
+		if wk.Sees(p, g.Less.Asker("alice")) {
 			t.Errorf("only dev, ended: reaches %+v", p)
 		}
 	}
@@ -279,7 +279,7 @@ func TestWhatAConnectionReachesNamesOnlyTheUsersSpaces(t *testing.T) {
 	if err := wk.SetSpaceTitle("", "design", "Secret merger"); err != nil {
 		t.Fatal(err)
 	}
-	if spacePlace("design").Sees(wk, AsUser("alice")) {
+	if wk.Sees(spacePlace("design"), AsUser("alice")) {
 		t.Fatal("alice is in design")
 	}
 	l := Less{Spaces: &[]string{MainSpaceName, "ops", "design"}}
@@ -287,7 +287,7 @@ func TestWhatAConnectionReachesNamesOnlyTheUsersSpaces(t *testing.T) {
 		t.Errorf("while in ops: %q, want %q", got, want)
 	}
 	writeSpace(t, wk, "ops", "title = Moved on\nmembers = vera:owns\n") // she is out, the title changed
-	if spacePlace("ops").Sees(wk, AsUser("alice")) {
+	if wk.Sees(spacePlace("ops"), AsUser("alice")) {
 		t.Fatal("alice is still in ops")
 	}
 	if got, want := wk.ReachSaid(AsUser("alice"), l), "the space Wiki and 2 spaces you're not in; your private pages, notes and tasks"; got != want {

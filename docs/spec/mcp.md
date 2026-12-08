@@ -192,7 +192,7 @@ A line is `Zonewiki: oauth-log` and a JSON object, for `jq` (`./run.sh logs | se
 ### Read-only connections
 
 A connection given less than its user, chosen on the question or with Change… on Connect an assistant (`ReadOnly` on the grant, `read_only` in `.zone/grants`; `Asker.ReadOnly` of who asks with its token, `ChangesNothing` in `go/internal/wiki/access.go`).
-The permission model refuses it every write, as it refuses a viewer's (`CanWrite`, `CanWriteList`, `Place.Writes` of whichever place a write goes to, and `MayWriteTasks`, which the task store asks at every write), whichever tool or route asks; the doors below ask first, for an answer that says why.
+The permission model refuses it every write, as it refuses a viewer's (`CanWrite`, `CanWriteList`, `Writes` of whichever place a write goes to, and `MayWriteTasks`, which the task store asks at every write), whichever tool or route asks; the doors below ask first, for an answer that says why.
 It reads as its user does, and changes nothing:
 `tools/list` gives it the tools that write nothing (as a viewer's),
 a writing tool called all the same is refused before it runs (`callMCPTool`, by the table every tool's writing is in: "This connection only reads: whoever connected you chose that. Nothing was changed. …", so the assistant says what it would have written),
@@ -222,7 +222,7 @@ A space that wasn't given is, to that connection, what a space its user isn't in
 A write aimed at one is refused with the spaces that are its own, which says nothing of what is there (`NotYours` in `go/internal/mcp/mcpargs.go`: "\"plans\": outside spaces/ is the main space, which isn't among the spaces reached here; those are spaces/~/alice/, spaces/crew/").
 A task list's the same: `create_task` into a list of such a space, `update_task` moving a task there and `rename_task_list` of one are refused naming the spaces whose lists it reaches, by the words of a list's address (`listReached` in `go/internal/mcp/mcptasks.go`, `ListSpacesReached`: "\"main/todo\": the main space isn't reached here; the spaces reached are private, crew"), and so is a list of a space that doesn't exist; a list missing from a space it reaches is "No list …"; `create_task_list`'s `space` is answered the same way.
 The instructions name the spaces the connection reaches, and no other, and say so where the main space isn't among them ("Only these spaces are reached here: … The main space, every page outside the spaces' folders, is not"; `GroupsNote` in `go/internal/mcp/mcpguides.go`).
-It holds because the limit is in the one question everything asks (`Place.member` in `go/internal/wiki/membership.go`, which `Place.Sees`, `CanSeeTask` and `CanSeeList` ask; the task store is told by it which owners' files to read), not in the tools: a connection without the main space gets from every door what a user outside the main space gets.
+It holds because the limit is in the one question everything asks (`member` in `go/internal/wiki/membership.go`, which `Sees`, `CanSeeTask` and `CanSeeList` ask; the task store is told by it which owners' files to read), not in the tools: a connection without the main space gets from every door what a user outside the main space gets.
 What is made once for all of a page's readers asks for the least of them: search reads a page with its `[[task:…]]` as the tasks' titles, and names there only a task every reader of the page sees (`taskRefsAsTitles`): in a page of the main space or the wiki's guide the main space's, in a private page its user's own, in a made space's page none, else a connection given that one space would find the title of a task of a space it wasn't given.
 
 **Without the private place** it makes nothing private either, since it couldn't see it again: a note, a page under `spaces/`, a private list, a task without a list (which would go to the Inbox) and a move into the Inbox are refused, saying so ("This connection wasn't given your private pages, notes and tasks …: use a shared page or a shared list").
@@ -837,7 +837,7 @@ So the model knows it before its first write, in every MCP client (a client-spec
 Read anew at each `initialize`: an edit shows from the next session.
 Over `guideChars` (8000) it is cut, with a pointer to read_page, since the instructions stay in the model's context all session.
 Without the page, the instructions instead nudge the model to offer starting one when the user describes conventions.
-Every user's connection reads it, one given no space too; one without the main space only reads it, an admin's too (`Place.writesGuide`).
+Every user's connection reads it, one given no space too; one without the main space only reads it, an admin's too (`writesGuide`).
 It never counts as an orphan (list_pages).
 
 ### Folder guides

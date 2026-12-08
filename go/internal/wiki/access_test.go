@@ -401,8 +401,8 @@ func TestPlaceWithin(t *testing.T) {
 	wk := wikitest.New(t, nil)
 	wikitest.WithUsers(t, wk, "alice", "bob")
 	shared, alice, bob, none := wk.PlaceOf("notes/x"), wk.PlaceOf("spaces/~/alice/x"), wk.PlaceOf("spaces/~/bob/x"), wk.PlaceOf("spaces/~/carol/x")
-	if !shared.Shared() || alice.User() != "alice" || !alice.Own(wk, wiki.AsUser("alice")) || alice.Own(wk, wiki.AsUser("bob")) || none.User() != "" || none.Shared() ||
-		none.Sees(wk, wiki.AsUser("alice")) || none.Sees(wk, wiki.Asker{}) || shared.Own(wk, wiki.AsUser("alice")) {
+	if !shared.Shared() || alice.User() != "alice" || !wk.Own(alice, wiki.AsUser("alice")) || wk.Own(alice, wiki.AsUser("bob")) || none.User() != "" || none.Shared() ||
+		wk.Sees(none, wiki.AsUser("alice")) || wk.Sees(none, wiki.Asker{}) || wk.Own(shared, wiki.AsUser("alice")) {
 		t.Errorf("places %+v %+v %+v", shared, alice, none)
 	}
 	for _, c := range []struct {
@@ -415,7 +415,7 @@ func TestPlaceWithin(t *testing.T) {
 		{"shared in alice", shared, alice, false}, {"alice in bob", alice, bob, false}, {"alice in no one's", alice, none, false},
 		{"shared in no one's", shared, none, false},
 	} {
-		if got := c.p.Within(wk, c.q); got != c.want {
+		if got := wk.Within(c.p, c.q); got != c.want {
 			t.Errorf("%s: %v", c.name, got)
 		}
 	}
@@ -501,7 +501,7 @@ func TestGroupFolders(t *testing.T) {
 		{"dev in hers", dev, hers, false}, {"shared in dev", shared, dev, false}, {"shared in product", shared, product, false},
 		{"no one's in dev", wk.PlaceOf("spaces/loose"), dev, false},
 	} {
-		if got := c.p.Within(wk, c.q); got != c.want {
+		if got := wk.Within(c.p, c.q); got != c.want {
 			t.Errorf("%s: %v", c.name, got)
 		}
 	}
@@ -578,7 +578,7 @@ func TestANarrowedAskerSeesLess(t *testing.T) {
 	if got := wk.SpacesFor(narrowed); !reflect.DeepEqual(got, []string{"dev"}) {
 		t.Errorf("SpacesFor: %v", got)
 	}
-	if !wk.LacksPrivate(narrowed) || wk.LacksPrivate(alice) || wk.PlaceOf("spaces/~/alice/diary").Own(wk, narrowed) {
+	if !wk.LacksPrivate(narrowed) || wk.LacksPrivate(alice) || wk.Own(wk.PlaceOf("spaces/~/alice/diary"), narrowed) {
 		t.Error("the private place of an asker that wasn't given it")
 	}
 	// A folder's watch (WatchKey): who was given less than its user sees
@@ -917,12 +917,12 @@ func TestAGroupsEndAndRenameLeaveTheConnectionsAsTheyAre(t *testing.T) {
 	}
 	wk.ReloadSettings()
 	dev, _ := wk.PlaceAt(wiki.SpaceFolder("dev"))
-	if !wk.Settings().MemberOf("alice", "dev") || dev.Sees(wk, alice) {
+	if !wk.Settings().MemberOf("alice", "dev") || wk.Sees(dev, alice) {
 		t.Error("alice, in the new group dev, is in the space dev by its name alone")
 	}
 	grants, _ := wk.ReadGrants()
 	for _, g := range grants {
-		if dev.Sees(wk, g.Less.Asker("alice")) {
+		if wk.Sees(dev, g.Less.Asker("alice")) {
 			t.Errorf("%s reaches the space dev", g.Client)
 		}
 	}
@@ -964,7 +964,7 @@ func TestAPlaceNobodyNamedIsNoOnes(t *testing.T) {
 	noOnes := func(how string, p wiki.Place) {
 		t.Helper()
 		for _, user := range askers() {
-			if p.Sees(wk, user) || p.Own(wk, user) || p.Theirs(wk, user) {
+			if wk.Sees(p, user) || wk.Own(p, user) || wk.Theirs(p, user) {
 				t.Errorf("%s: seen by %+v", how, user)
 			}
 		}
@@ -978,7 +978,7 @@ func TestAPlaceNobodyNamedIsNoOnes(t *testing.T) {
 			t.Errorf("%s: its upload is %s", how, path)
 		}
 		for _, q := range []wiki.Place{wiki.Everyone(), wk.PlaceOf("spaces/~/alice/x"), wk.PlaceOf("spaces/dev/x"), wiki.PlaceOfTask("t1"), p} {
-			if q.Within(wk, p) {
+			if wk.Within(q, p) {
 				t.Errorf("%s: %+v is within it", how, q)
 			}
 		}
@@ -987,12 +987,12 @@ func TestAPlaceNobodyNamedIsNoOnes(t *testing.T) {
 	everyones := func(how string, p wiki.Place) {
 		t.Helper()
 		for _, user := range askers() {
-			if !p.Sees(wk, user) {
+			if !wk.Sees(p, user) {
 				t.Errorf("%s: not seen by %+v", how, user)
 			}
 		}
 		if !p.Shared() || p != wiki.Everyone() || p == (wiki.Place{}) || p.Folder() != "" || wiki.PlaceName(p) != textsearch.PlaceMain ||
-			!p.Within(wk, wiki.Everyone()) || !wk.PlaceOf("spaces/~/alice/x").Within(wk, p) {
+			!wk.Within(p, wiki.Everyone()) || !wk.Within(wk.PlaceOf("spaces/~/alice/x"), p) {
 			t.Errorf("%s: %+v isn't everyone's", how, p)
 		}
 		if path, ok := wk.UploadPath(p, "a.png"); !ok || path != filepath.Join(root, "_assets/a.png") {
@@ -1093,7 +1093,7 @@ func TestAPlaceNobodyNamedIsNoOnes(t *testing.T) {
 	}
 }
 
-// Who writes at a place (Place.Writes; of its tasks, MayWriteTasksAt): who
+// Who writes at a place (Writes; of its tasks, MayWriteTasksAt): who
 // is in it to write, capped by the account's role and what a connection was
 // let do, so no one writes where they don't see; still asked beside who
 // sees the place (CanWrite, CanWriteList), never instead. Asked here of
@@ -1123,7 +1123,7 @@ func TestWhoWritesAtAPlace(t *testing.T) {
 	type who struct {
 		what   string
 		user   wiki.Asker
-		writes bool   // Place.Writes, in every place they see
+		writes bool   // Writes, in every place they see
 		tasks  string // MayWriteTasksAt's refusal, in every place; "": none where they see
 	}
 	check := func(when string, askers []who) {
@@ -1131,8 +1131,8 @@ func TestWhoWritesAtAPlace(t *testing.T) {
 		for _, a := range askers {
 			for _, pl := range places {
 				p := pl.p()
-				sees := p.Sees(wk, a.user)
-				if got := p.Writes(wk, a.user); got != (a.writes && sees) {
+				sees := wk.Sees(p, a.user)
+				if got := wk.Writes(p, a.user); got != (a.writes && sees) {
 					t.Errorf("%s, %s at %s place: writes %v, want %v", when, a.what, pl.what, got, a.writes && sees)
 				}
 				err := wk.MayWriteTasksAt(a.user, p)
@@ -1150,7 +1150,7 @@ func TestWhoWritesAtAPlace(t *testing.T) {
 				if alone := wk.MayWriteTasks(a.user); (alone == nil) != (err == nil) || alone != nil && alone.Error() != err.Error() {
 					t.Errorf("%s, %s at %s place: tasks: %v, of the user alone %v", when, a.what, pl.what, err, alone)
 				}
-				if p.Writes(wk, a.user) && wk.ChangesNothing(a.user) {
+				if wk.Writes(p, a.user) && wk.ChangesNothing(a.user) {
 					t.Errorf("%s, %s at %s place: writes, and changes nothing", when, a.what, pl.what)
 				}
 			}
@@ -1213,13 +1213,13 @@ func TestWhoWritesAtAPlace(t *testing.T) {
 		if wk.CanSee(c.user, c.slug) != c.sees || wk.CanSeeList(c.user, l) != c.sees {
 			t.Errorf("%+v sees %s and the list of %q: want %v", c.user, c.slug, c.owner, c.sees)
 		}
-		if got, want := wk.CanWrite(c.user, c.slug), c.sees && p.Writes(wk, c.user); got != want {
+		if got, want := wk.CanWrite(c.user, c.slug), c.sees && wk.Writes(p, c.user); got != want {
 			t.Errorf("%+v writes %s: %v, want %v (sees it, and writes there)", c.user, c.slug, got, want)
 		}
 		if got, want := wk.CanWriteList(c.user, l), c.sees && wk.MayWriteTasksAt(c.user, wk.OwnerPlace(c.owner)) == nil; got != want {
 			t.Errorf("%+v writes the list of %q: %v, want %v (sees it, and writes tasks there)", c.user, c.owner, got, want)
 		}
-		if c.sees && !p.Writes(wk, c.user) && !wk.ReadOnly(c.user, c.slug) {
+		if c.sees && !wk.Writes(p, c.user) && !wk.ReadOnly(c.user, c.slug) {
 			t.Errorf("%+v, who sees %s and writes nothing there: not read-only", c.user, c.slug)
 		}
 	}

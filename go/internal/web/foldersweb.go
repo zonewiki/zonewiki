@@ -109,7 +109,7 @@ func (sv *Server) folderCrumbs(rq *wiki.Req, dir string) []wiki.Crumb {
 	}
 	var crumbs []wiki.Crumb
 	first := 0
-	if p := sv.wk.PlaceOf(path.Join(dir, "x")); p.Shared() && p.Sees(sv.wk, rq.Who()) {
+	if p := sv.wk.PlaceOf(path.Join(dir, "x")); p.Shared() && sv.wk.Sees(p, rq.Who()) {
 		crumbs = append(crumbs, wiki.Crumb{Label: sv.wk.MainLabel(rq.User), Href: folderURL("")})
 	} else if c, ok := sv.wk.PlaceCrumb(p, rq.Who()); ok && p.Folder() != "" {
 		c.Href = folderURL(p.Folder())

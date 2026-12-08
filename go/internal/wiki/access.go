@@ -8,7 +8,7 @@
 // CanManageList; CanSeeInHistory for what reads the past alone), so the
 // rule lives in one place.
 // A write asks with what it writes (CanWrite the page, CanWriteList the
-// list, Place.Writes and MayWriteTasksAt the place), never of the user
+// list, Writes and MayWriteTasksAt the place), never of the user
 // alone: ChangesNothing and MayWriteTasks are this file's, and each use
 // outside it is on a list (access_guard_test.go).
 //
@@ -79,7 +79,7 @@ func (wk *Wiki) keepsUnsaved(user Asker) bool {
 }
 
 // Writes: user changes what is kept there, asked beside sees (CanWrite asks
-// both) and never instead of it: who is in it to write (Place.member: as a
+// both) and never instead of it: who is in it to write (member: as a
 // member or an owner, not to read alone) and changes anything at all
 // (ChangesNothing: not a viewer, not a connection that only reads), the
 // account's role capping what the list says. Asked of the place a write
@@ -93,8 +93,8 @@ func (wk *Wiki) keepsUnsaved(user Asker) bool {
 // writes where the asker is in no place yet (a space being made, an admin
 // managing one they aren't in, leaving one) asks the account's cap and the
 // place apart instead.
-func (p Place) Writes(wk *Wiki, user Asker) bool {
-	return wk.underBoth(user, func(u Asker) bool { return !wk.ChangesNothing(u) && p.member(wk, u).writes() })
+func (wk *Wiki) Writes(p Place, user Asker) bool {
+	return wk.underBoth(user, func(u Asker) bool { return !wk.ChangesNothing(u) && wk.member(p, u).writes() })
 }
 
 // underBoth: the write question asks holds for user under the settings in
@@ -164,19 +164,19 @@ func uploadedBy(user Asker, by string) bool {
 // CanSee: user may read the page slug: one of a space they are in (the
 // main space, their own, a made one), or of the wiki's guide, which every
 // user reads.
-func (wk *Wiki) CanSee(user Asker, slug string) bool { return wk.PlaceOf(slug).Sees(wk, user) }
+func (wk *Wiki) CanSee(user Asker, slug string) bool { return wk.Sees(wk.PlaceOf(slug), user) }
 
 // CanFind: user finds the page slug in a list, a search or the history
-// (Place.Finds): a page they may read (CanSee), the wiki's guide only
+// (Finds): a page they may read (CanSee), the wiki's guide only
 // where they are in the main space.
-func (wk *Wiki) CanFind(user Asker, slug string) bool { return wk.PlaceOf(slug).Finds(wk, user) }
+func (wk *Wiki) CanFind(user Asker, slug string) bool { return wk.Finds(wk.PlaceOf(slug), user) }
 
 // CanWrite: user may change (create, edit, rename, delete) the page slug:
 // the pages they may see, since everything shared is editable, but for a
 // viewer (users.go: RoleViewer), who changes nothing.
 func (wk *Wiki) CanWrite(user Asker, slug string) bool {
 	p := wk.PlaceOf(slug)
-	return p.Sees(wk, user) && p.Writes(wk, user) && !wk.guideRefused(user, slug)
+	return wk.Sees(p, user) && wk.Writes(p, user) && !wk.guideRefused(user, slug)
 }
 
 // MayMakePageIn: user may make a page straight in folder ("" the wiki's
@@ -187,15 +187,15 @@ func (wk *Wiki) CanWrite(user Asker, slug string) bool {
 // page's own name at its write.
 func (wk *Wiki) MayMakePageIn(user Asker, folder string) bool {
 	p := wk.placeApart(path.Join(folder, "x"))
-	return p.Sees(wk, user) && p.Writes(wk, user)
+	return wk.Sees(p, user) && wk.Writes(p, user)
 }
 
 // ChangesNothing: user reads and changes nothing, whatever it is: a viewer
 // (the user's role), or an asker that was let only read (an assistant's
-// read-only connection). The one place that says so: Place.Writes and
+// read-only connection). The one place that says so: Writes and
 // MayWriteTasks ask it, so every write does.
 func (wk *Wiki) ChangesNothing(user Asker) bool {
-	return !wk.underBoth(user, func(u Asker) bool { return !u.ReadOnly && !wk.settingsOf(u).IsViewer(wk, u.Name) })
+	return !wk.underBoth(user, func(u Asker) bool { return !u.ReadOnly && !wk.IsViewer(wk.settingsOf(u), u.Name) })
 }
 
 // mayRestore: user may bring back p, an ended space (RestoreSpaceOp):
@@ -205,8 +205,8 @@ func (wk *Wiki) ChangesNothing(user Asker) bool {
 // no page, so this, not Writes, which says no to who is in a closed place,
 // is what it asks with the place.
 func (wk *Wiki) mayRestore(user Asker, p Place) bool {
-	return p.closed(wk) && wk.underBoth(user, func(u Asker) bool {
-		return !wk.ChangesNothing(u) && (wk.settingsOf(u).IsAdmin(u.Name) || p.RestoredBy(wk, u))
+	return wk.closed(p) && wk.underBoth(user, func(u Asker) bool {
+		return !wk.ChangesNothing(u) && (wk.settingsOf(u).IsAdmin(u.Name) || wk.RestoredBy(p, u))
 	})
 }
 
@@ -227,19 +227,19 @@ func (wk *Wiki) mayRestore(user Asker, p Place) bool {
 // not that the space has ended.
 func (wk *Wiki) WriteRefused(user Asker, p Place) said {
 	user = wk.refusedAs(user, p)
-	p = p.listedAs(wk, user)
+	p = wk.listedAs(p, user)
 	switch {
-	case p.closedTo(wk, user) && wk.madePrivate(p):
+	case wk.closedTo(p, user) && wk.madePrivate(p):
 		return msgSpaceEndedPrivate.With(wk.SpaceTitle(p))
-	case p.closedTo(wk, user):
+	case wk.closedTo(p, user):
 		return msgSpaceEndedClosed.With(wk.SpaceTitle(p))
-	case p.archivedTo(wk, user):
+	case wk.archivedTo(p, user):
 		return msgSpaceArchived.With(wk.SpaceTitle(p))
 	case user.Name == Visitor:
 		return MsgVisitor.With()
-	case wk.settingsOf(user).IsViewer(wk, user.Name):
+	case wk.IsViewer(wk.settingsOf(user), user.Name):
 		return MsgReadOnly.With()
-	case user.ReadOnly || !p.member(wk, user).in():
+	case user.ReadOnly || !wk.member(p, user).in():
 		return MsgReadOnlyConnection.With()
 	case p.WikiGuide():
 		return msgGuide.With()
@@ -252,8 +252,8 @@ func (wk *Wiki) WriteRefused(user Asker, p Place) said {
 // where it alone does and still takes them in at p, else those in effect.
 func (wk *Wiki) refusedAs(user Asker, p Place) Asker {
 	wk.underBoth(user, func(u Asker) bool {
-		writes := u.Name != Visitor && !wk.ChangesNothing(u) && !p.closedTo(wk, u) && (p == Place{} || p.Writes(wk, u))
-		if !writes && (p == Place{} || p.member(wk, u).in()) {
+		writes := u.Name != Visitor && !wk.ChangesNothing(u) && !wk.closedTo(p, u) && (p == Place{} || wk.Writes(p, u))
+		if !writes && (p == Place{} || wk.member(p, u).in()) {
 			user = u
 		}
 		return writes
@@ -262,7 +262,7 @@ func (wk *Wiki) refusedAs(user Asker, p Place) Asker {
 }
 
 // guideRefused: slug is a guide (guidePage) that with users user doesn't
-// write (Place.writesGuide): the wiki's guide is an admin's, a space's
+// write (writesGuide): the wiki's guide is an admin's, a space's
 // guide its owners', a personal space's its user's. A guide is what an
 // assistant is told to follow (mcpguides.go: the wiki's guide in its
 // instructions, a folder's before a write there), so whoever writes it
@@ -272,7 +272,7 @@ func (wk *Wiki) refusedAs(user Asker, p Place) Asker {
 // its guides.
 func (wk *Wiki) guideRefused(user Asker, slug string) bool {
 	return !wk.underBoth(user, func(u Asker) bool {
-		return wk.settingsOf(u).Users == nil || !wk.guidePage(slug) || wk.PlaceOf(slug).writesGuide(wk, u)
+		return wk.settingsOf(u).Users == nil || !wk.guidePage(slug) || wk.writesGuide(wk.PlaceOf(slug), u)
 	})
 }
 
@@ -397,7 +397,7 @@ func (wk *Wiki) samePlace(root, a, b string) bool {
 // guide but its admins); anyone else no guide of a space but its owners.
 func (wk *Wiki) ReadOnlyWhy(user Asker, slug string) said {
 	p := wk.PlaceOf(slug)
-	if !p.Writes(wk, user) {
+	if !wk.Writes(p, user) {
 		return wk.WriteRefused(user, p)
 	}
 	return MsgSpaceGuide.With(wk.SpaceTitle(p))
@@ -434,7 +434,7 @@ func (wk *Wiki) CanSeeTask(user Asker, t *Task) bool {
 // of its task files.
 func (wk *Wiki) seesTasksAt(user Asker, p Place) bool {
 	settings := wk.settingsOf(user)
-	return user.Name != Visitor && !p.spaceGoneIn(settings) && p.Sees(wk, user) && !p.tasksClosed(settings)
+	return user.Name != Visitor && !settings.spaceGoneIn(p) && wk.Sees(p, user) && !settings.tasksClosed(p)
 }
 
 // CanSeeList: user may see the list l and the tasks in it: who sees its
@@ -500,16 +500,16 @@ func (wk *Wiki) CanManageList(user Asker, l ListInfo) bool {
 }
 
 // OwnsTasksAt: user owns the place p where its tasks and lists are kept,
-// and writes there: one of its owners (Place.OwnedBy, through a group or
+// and writes there: one of its owners (OwnedBy, through a group or
 // admins too, as a connection's limits let them), who manages every list
 // kept there (CanManageList), deletes any of its tasks for good
 // (mayDeleteTask) and removes anyone's comment on them (MayChangeComment);
 // a user in their own place. Without users whoever writes there. Asked
-// beside who sees the place, as Place.Writes is, and under a change
+// beside who sees the place, as Writes is, and under a change
 // waiting too (underBoth): an owner lowered manages nothing from then on.
 func (wk *Wiki) OwnsTasksAt(user Asker, p Place) bool {
 	return wk.underBoth(user, func(u Asker) bool {
-		return wk.MayWriteTasksAt(u, p) == nil && (wk.settingsOf(u).Users == nil || p.OwnedBy(wk, u))
+		return wk.MayWriteTasksAt(u, p) == nil && (wk.settingsOf(u).Users == nil || wk.OwnedBy(p, u))
 	})
 }
 
@@ -529,7 +529,7 @@ func (wk *Wiki) NewListSpaces(user Asker) []string {
 
 // MayWriteTasksAt: user may write the tasks and lists kept at p (OwnerPlace:
 // a list's, a task's, a registry's), else why not: no visitor, who sees no
-// task, and otherwise who writes there (Place.Writes). Like Place.Writes it
+// task, and otherwise who writes there (Writes). Like Writes it
 // is asked beside who sees the place (CanWriteList asks both), by every
 // door that writes tasks there or offers to; its refusal is MayWriteTasks'.
 // No one writes the tasks of a private space without its file (spaceGoneIn),
@@ -539,10 +539,10 @@ func (wk *Wiki) NewListSpaces(user Asker) []string {
 // still goes in, closes with the space and comes back with Only me, as at
 // End. Its refusal then is goneSaid's.
 func (wk *Wiki) MayWriteTasksAt(user Asker, p Place) error {
-	if user.Name == Visitor || !p.Writes(wk, user) {
+	if user.Name == Visitor || !wk.Writes(p, user) {
 		return RefuseSaid(RefusedReadOnly, wk.WriteRefused(user, p))
 	}
-	if !wk.underBoth(user, func(u Asker) bool { return !p.spaceGoneIn(wk.settingsOf(u)) }) {
+	if !wk.underBoth(user, func(u Asker) bool { return !wk.settingsOf(u).spaceGoneIn(p) }) {
 		return RefuseSaid(RefusedInvalid, p.goneSaid())
 	}
 	return nil
@@ -570,7 +570,7 @@ func (wk *Wiki) MayWriteTasks(user Asker) error {
 // private place, which says so in its own words (LacksPrivate). Every
 // other write asks Writes.
 func (wk *Wiki) capRefused(user Asker, p Place) error {
-	if !wk.underBoth(user, func(u Asker) bool { return u.Name != Visitor && !wk.ChangesNothing(u) && !p.closedTo(wk, u) }) {
+	if !wk.underBoth(user, func(u Asker) bool { return u.Name != Visitor && !wk.ChangesNothing(u) && !wk.closedTo(p, u) }) {
 		return RefuseSaid(RefusedReadOnly, wk.WriteRefused(user, p))
 	}
 	return nil
@@ -594,7 +594,7 @@ func (wk *Wiki) mayWriteTaskFiles(user Asker, owners ...Owner) error {
 
 // OwnPrivate: slug is a page in user's own private folder (where a new
 // task defaults to private).
-func (wk *Wiki) OwnPrivate(user Asker, slug string) bool { return wk.PlaceOf(slug).Own(wk, user) }
+func (wk *Wiki) OwnPrivate(user Asker, slug string) bool { return wk.Own(wk.PlaceOf(slug), user) }
 
 // InQuicknote: slug is a note in user's Notes: any note without
 // users or for Zonewiki itself (user ""), with users only one in their own folder
@@ -670,7 +670,7 @@ func (wk *Wiki) CanSeeInHistoryAt(user Asker, rel, sha string) bool {
 // commits one door shows them (Changes, a page's History: an import's
 // commit or the upgrade's holds tens of thousands, asked again on every
 // page whose history holds it): each file asked as ever (seesPathIn), but
-// who finds what is kept at a place (Place.Finds), the same for every file
+// who finds what is kept at a place (Finds), the same for every file
 // kept there, asked of the place once under the settings in effect
 // (under: those it was asked under; others put in effect, as they are
 // once a request is held up past DrainWait, are asked anew).
@@ -699,7 +699,7 @@ func (ps *pastSeer) placeFinds(p Place) bool {
 	}
 	finds, asked := ps.finds[p]
 	if !asked {
-		finds = p.Finds(ps.wk, ps.user)
+		finds = ps.wk.Finds(p, ps.user)
 		if ps.finds != nil {
 			ps.finds[p] = finds
 		}
@@ -732,7 +732,7 @@ func (wk *Wiki) seesPathIn(user Asker, rel string, p Place, past bool, at string
 	// wiki's guide who is in the main space as well: Finds); and a visitor
 	// sees no task, so no task file's history either.
 	if finds == nil {
-		return p.Finds(wk, user) && (user.Name != Visitor || !inTasksDir(rel))
+		return wk.Finds(p, user) && (user.Name != Visitor || !inTasksDir(rel))
 	}
 	return finds(p) && (user.Name != Visitor || !inTasksDir(rel))
 }
@@ -1018,7 +1018,7 @@ func (wk *Wiki) VisibleSlugs(user Asker) map[string]bool {
 func (wk *Wiki) seenFolders(user Asker) []string {
 	var out []string
 	main := wk.PlaceOf("page") // the main space's, whose folder is the wiki's top
-	if main.Sees(wk, user) {
+	if wk.Sees(main, user) {
 		out = append(out, "")
 	}
 	top, _ := os.ReadDir(wk.Cfg.Data)
@@ -1028,7 +1028,7 @@ func (wk *Wiki) seenFolders(user Asker) []string {
 			continue
 		}
 		if p := wk.PlaceOf(name + "/page"); p.Shared() {
-			if p.Sees(wk, user) {
+			if wk.Sees(p, user) {
 				out = append(out, name)
 			}
 			continue
@@ -1052,7 +1052,7 @@ func (wk *Wiki) seenPlacesIn(user Asker, dir string) []string {
 		case !f.IsDir():
 		case holdsFolders(folder):
 			out = append(out, wk.seenPlacesIn(user, folder)...)
-		case wk.PlaceOf(folder+"/page").Sees(wk, user):
+		case wk.Sees(wk.PlaceOf(folder+"/page"), user):
 			out = append(out, folder)
 		}
 	}
@@ -1155,7 +1155,7 @@ func (wk *Wiki) hideCommitNames(user Asker, sha, msg string, hidden []string) st
 		return msgListChangedHidden.With().String()
 	}
 	main := Everyone()
-	inMain := main.Sees(wk, user)
+	inMain := wk.Sees(main, user)
 	if !namesKeptDir(msg) && inMain {
 		return msg
 	}
@@ -1201,7 +1201,7 @@ func (wk *Wiki) hiddenNames(user Asker, hidden []string, inMain bool) map[string
 		// user doesn't see that place (hidden may hold more than that: what
 		// a list of the watched pages doesn't list, and a file no one is
 		// shown, a dot file, in a place of the reader's own).
-		if !mainTaskFile(f) && !wk.HistoryPlaceOf(f).Sees(wk, user) {
+		if !mainTaskFile(f) && !wk.Sees(wk.HistoryPlaceOf(f), user) {
 			for _, folder := range FoldersWithin(f) {
 				// With its "/", as Zonewiki writes a folder, and without,
 				// as someone's own commit may ("moved spaces/~/alice/a b
@@ -1326,5 +1326,5 @@ func ReplaceName(msg, name, as string) string {
 // to anyone else that is a folder of a user's, not there for them, so what
 // they are answered is a missing folder's, as for any other of it.
 func (wk *Wiki) SpaceTop(user Asker, folder string) bool {
-	return spaceTopByName(folder) || wk.privateTop(folder) && wk.PlaceOf(folder+"/x").Own(wk, user)
+	return spaceTopByName(folder) || wk.privateTop(folder) && wk.Own(wk.PlaceOf(folder+"/x"), user)
 }

@@ -277,7 +277,7 @@ func (sv *Server) rememberSpace(w http.ResponseWriter, r *http.Request, user wik
 		if len(names) == recentSpacesMost || slices.Contains(names, name) {
 			continue
 		}
-		if p, ok := sv.wk.PlaceAt(wiki.SpaceFolder(name)); ok && p.Sees(sv.wk, user) {
+		if p, ok := sv.wk.PlaceAt(wiki.SpaceFolder(name)); ok && sv.wk.Sees(p, user) {
 			names = append(names, name)
 		}
 	}
@@ -387,7 +387,7 @@ func (sv *Server) moduleLinks(rq *wiki.Req) []moduleLink {
 	current := sv.currentModule(rq)
 	private := sv.wk.PrivatePlaces(rq.Who())
 	users := len(private) > 0 // a user with Private: the pages and their tools apart
-	viewer := sv.wk.Settings().IsViewer(sv.wk, rq.Who().Name)
+	viewer := sv.wk.IsViewer(sv.wk.Settings(), rq.Who().Name)
 	var out []moduleLink
 	spaces := sv.wk.MenuSpaces(rq.Who()) // the made spaces the user is in, but the archived ones: Spaces, for who is in one
 	for _, m := range modules {
@@ -636,7 +636,7 @@ func (sv *Server) page(w http.ResponseWriter, rq *wiki.Req, status int, name, ti
 		Locale: s.Locale, DateFormat: s.DateFormat,
 		// Only signed in: the login page has no one to sign out.
 		SignOut: s.AuthOn() && rq.SignedIn(), ChangePassword: sv.mayChangePassword(rq), SetLogin: sv.setLoginHref(), User: rq.User.Name, Users: s.Users != nil, Admin: s.IsAdmin(rq.User.Name),
-		Viewer: s.IsViewer(sv.wk, rq.User.Name), Notice: s.Notice,
+		Viewer: sv.wk.IsViewer(s, rq.User.Name), Notice: s.Notice,
 	}
 	if !o.editor && !rq.SignedIn() {
 		sh.Imprint, sh.Privacy = s.Imprint, s.Privacy

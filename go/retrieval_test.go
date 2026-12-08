@@ -31,7 +31,7 @@ func TestSearchKeepsNoIndexForEveryoneApart(t *testing.T) {
 		}
 	}
 	holdTo(t, []string{"IndexCache.PlacePath (searchindex.go)"}, found, today, "the shared place (Everyone(), Place.Shared, sharedDocs) in search's code",
-		"The shared place's docs are one place's among the others: ask the doc's place (PlaceOfDoc) and the place who sees it (Place.Sees), "+
+		"The shared place's docs are one place's among the others: ask the doc's place (PlaceOfDoc) and who sees the place (Sees), "+
 			"and keep its index as every place's is kept, not in a field, key or file of its own.")
 }
 
@@ -48,7 +48,7 @@ func TestADocIsWhatItIsWhoeverSearches(t *testing.T) {
 	}
 	ast.Inspect(s.files["internal/wiki/searchdocs.go"], func(n ast.Node) bool {
 		if n != nil && (s.named(n, "Asker", "AsUser", "CanSee", "CanSeeTask", "seesTasksAt", "HiddenPage", "HiddenDoc", "DocVisible") ||
-			s.of(n, "Req", "User", "Who") || s.of(n, "Place", "member", "Sees", "Own", "Theirs", "Writes")) {
+			s.of(n, "Req", "User", "Who") || s.of(n, "Wiki", "member", "Sees", "Own", "Theirs", "Writes")) {
 			t.Errorf("%s: searchdocs.go names who asks. A doc is the same for every reader of its place: "+
 				"which docs an asker's search reads goes in searchindex.go (DocPlace.SeenBy), what of the results they see in retrieval.go.",
 				s.fset.Position(n.Pos()))

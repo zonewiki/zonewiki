@@ -417,7 +417,7 @@ func (wk *Wiki) GroupSpacesSeen(user Asker, group string) []string {
 		return nil
 	}
 	for _, name := range book.byGroup[group] {
-		if p, ok := wk.PlaceAt(SpaceFolder(name)); ok && p.Sees(wk, user) {
+		if p, ok := wk.PlaceAt(SpaceFolder(name)); ok && wk.Sees(p, user) {
 			out = append(out, book.space(name).Title)
 		}
 	}

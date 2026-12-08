@@ -532,7 +532,7 @@ func (wk *Wiki) applyAssignee(user Asker, t *Task, data JSONObj) error {
 		// there (anyone else wouldn't see it, or couldn't change it); the
 		// space by its label, as the user, who sees the list, knows it.
 		p := wk.OwnerPlace(t.Owner)
-		if p.Sees(wk, AsUser(name)) {
+		if wk.Sees(p, AsUser(name)) {
 			return Refuse(msgTaskAssigneeReads, name, wk.SpaceLabel(p), t.List)
 		}
 		return Refuse(msgTaskAssigneeNotInGroup, name, wk.SpaceLabel(p), t.List)
@@ -1981,7 +1981,7 @@ func (wk *Wiki) mayUndoTask(user Asker, u *taskUndo, cur *Task, lists map[string
 		if err := wk.MayWriteTasksAt(user, wk.OwnerPlace(l.Owner)); err != nil {
 			return err
 		}
-	} else if wk.Settings().Users != nil && !wk.OwnerPlace(to.Owner).Own(wk, user) {
+	} else if wk.Settings().Users != nil && !wk.Own(wk.OwnerPlace(to.Owner), user) {
 		return Refuse(msgUndoTaskNoList, u.title())
 	}
 	if cur == nil {

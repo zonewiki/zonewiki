@@ -110,7 +110,7 @@ func (sv *Server) spacesDone(r *http.Request) string {
 	name := q.Get("space")
 	sp, ok := sv.wk.Space(name)
 	p, in := sv.wk.PlaceAt(wiki.SpaceFolder(name))
-	if !ok || sp.Ended || !(in && p.Sees(sv.wk, user)) && !sv.wk.ManagesSpace(user, name) {
+	if !ok || sp.Ended || !(in && sv.wk.Sees(p, user)) && !sv.wk.ManagesSpace(user, name) {
 		return ""
 	}
 	switch q.Get("done") {
@@ -187,11 +187,11 @@ func (sv *Server) showSpaces(w http.ResponseWriter, r *http.Request, status int,
 	// itself.
 	var targets []target
 	for _, sp := range mine {
-		if p, ok := sv.wk.PlaceAt(wiki.SpaceFolder(sp.Name)); ok && !sp.Main && p.Writes(sv.wk, user) {
+		if p, ok := sv.wk.PlaceAt(wiki.SpaceFolder(sp.Name)); ok && !sp.Main && sv.wk.Writes(p, user) {
 			targets = append(targets, target{sp.Name, sv.wk.SpaceLabel(p)})
 		}
 	}
-	if main := wiki.Everyone(); main.Sees(sv.wk, user) && main.Writes(sv.wk, user) {
+	if main := wiki.Everyone(); sv.wk.Sees(main, user) && sv.wk.Writes(main, user) {
 		targets = append(targets, target{wiki.MainSpaceName, "the main space"})
 	}
 	for i := range v.Spaces {

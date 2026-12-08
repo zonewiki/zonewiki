@@ -320,7 +320,7 @@ func (wk *Wiki) guidePullsRefused(user Asker, over map[string]*string) error {
 	if wk.Settings().Users == nil || len(over) == 0 {
 		return nil
 	}
-	if main := Everyone(); main.Sees(wk, user) && main.Writes(wk, user) {
+	if main := Everyone(); wk.Sees(main, user) && wk.Writes(main, user) {
 		return nil
 	}
 	root, before := wk.wikiRoot(), wk.readGuidePulls(nil)
@@ -335,7 +335,7 @@ func (wk *Wiki) guidePullsRefused(user Asker, over map[string]*string) error {
 	}
 	after := wk.readGuidePulls(over)
 	for _, slug := range slices.Sorted(maps.Keys(after)) {
-		if p := wk.placeApart(slug); !before[slug] && !(p.Sees(wk, user) && p.Writes(wk, user)) {
+		if p := wk.placeApart(slug); !before[slug] && !(wk.Sees(p, user) && wk.Writes(p, user)) {
 			return RefuseAs(RefusedNotFound, msgNoPage, slug)
 		}
 	}

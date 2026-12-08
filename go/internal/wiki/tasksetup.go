@@ -56,7 +56,7 @@ func (wk *Wiki) SetUpTasks() {
 // one whose space's file can't be read (tasksClosed).
 func (wk *Wiki) filedOwners() []Owner {
 	s := wk.Settings()
-	return slices.DeleteFunc(wk.TaskFiles.EveryOwner(), func(o Owner) bool { return wk.OwnerPlace(o).tasksClosed(s) })
+	return slices.DeleteFunc(wk.TaskFiles.EveryOwner(), func(o Owner) bool { return s.tasksClosed(wk.OwnerPlace(o)) })
 }
 
 // spaceGeneralPinsPath: the mark that a start named the pins of a space's
@@ -91,7 +91,7 @@ func (wk *Wiki) repinSpaceGenerals() error {
 		return os.WriteFile(wk.spaceGeneralPinsPath(), nil, 0o666)
 	}
 	for _, o := range spaces {
-		list, ok := wk.OwnerPlace(o).membersIn(set)
+		list, ok := set.membersIn(wk.OwnerPlace(o))
 		for _, name := range SortedKeys(set.Users) {
 			// Asked as if signed in (signedIn): a disabled member's pin
 			// follows too, to a list they see once back.

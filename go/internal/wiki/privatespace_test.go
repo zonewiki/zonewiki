@@ -86,7 +86,7 @@ func TestAPrivateSpacesFileFailsClosed(t *testing.T) {
 	writeSpace(t, wk, "~alice/shared-with-bob", "members = bob:owns, everyone\ntitle = Mine\n")
 	p := wk.PlaceOf("spaces/~/alice/shared-with-bob/x")
 	if p != (Place{Kind: OfUser, Name: "alice", Space: "shared-with-bob"}) || wk.CanSee(AsUser("bob"), "spaces/~/alice/shared-with-bob/x") ||
-		p.Sees(wk, AsUser("frank")) || slices.Contains(wk.SpaceNames(), "shared-with-bob") {
+		wk.Sees(p, AsUser("frank")) || slices.Contains(wk.SpaceNames(), "shared-with-bob") {
 		t.Errorf("members widened it: %+v", p)
 	}
 	if got := wk.Settings().spaces.spacesNaming("bob", nil, true, false); len(got) != 0 {

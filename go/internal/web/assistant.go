@@ -128,7 +128,7 @@ func (sv *Server) assistantData(r *http.Request) *assistantView {
 	s, name, kept, keptRead, _ := sv.tokensOwner(r)
 	v := &assistantView{URL: siteURL(s.BaseURL, r, "/mcp"), User: name, Has: kept != "", HasRead: keptRead != "",
 		Shared:      s.SharedAccount(name),
-		AskPassword: s.AuthOn(), Viewer: s.IsViewer(sv.wk, name), OAuth: oauthOn(s), Connections: sv.grantsOf(userOf(r)),
+		AskPassword: s.AuthOn(), Viewer: sv.wk.IsViewer(s, name), OAuth: oauthOn(s), Connections: sv.grantsOf(userOf(r)),
 		BreadcrumbHTML: sv.breadcrumb(sv.newReq(r), sv.settingsCrumb(sv.newReq(r), "Assistant"), "", false, "", "")}
 	for i := range v.Connections {
 		c := &v.Connections[i]

@@ -1389,10 +1389,10 @@ func TestTheSharedIndexIsChosenByItsPlace(t *testing.T) {
 	// alone, and nothing of the shared place is made or read.
 	c := &wiki.IndexCache{File: "pages.idx"}
 	member := wiki.AsUser("carol")
-	got := c.View(wk, docs, func(p wiki.DocPlace) bool { return !p.Shared() && p.Sees(wk, member) })
+	got := c.View(wk, docs, func(p wiki.DocPlace) bool { return !p.Shared() && wk.Sees(p.Place, member) })
 	var groups []*wiki.SearchDoc
 	for _, d := range docs {
-		if p := wk.PlaceOfDoc(d); !p.Shared() && p.Sees(wk, member) {
+		if p := wk.PlaceOfDoc(d); !p.Shared() && wk.Sees(p.Place, member) {
 			groups = append(groups, d)
 		}
 	}
@@ -1578,8 +1578,8 @@ func TestEveryAskerReadsTheIndexesOfTheirPlaces(t *testing.T) {
 	// The visitor's own name's tasks are a place's that takes the visitor,
 	// and the cases above have a member's, a user's own and no one's read.
 	visitors := docs[len(docs)-3]
-	if at := wk.PlaceOfDoc(visitors); kinds[visitors].whose != "the visitor's" || !at.Sees(wk, wiki.AsUser(wiki.Visitor)) || at.SeenBy(wk, wiki.AsUser(wiki.Visitor)) || read < 3*(len(askers)+1)*3 {
-		t.Errorf("the test should ask a place that takes a visitor for its tasks (it sees %v, reads %v), and read some docs (%d)", at.Sees(wk, wiki.AsUser(wiki.Visitor)), at.SeenBy(wk, wiki.AsUser(wiki.Visitor)), read)
+	if at := wk.PlaceOfDoc(visitors); kinds[visitors].whose != "the visitor's" || !wk.Sees(at.Place, wiki.AsUser(wiki.Visitor)) || at.SeenBy(wk, wiki.AsUser(wiki.Visitor)) || read < 3*(len(askers)+1)*3 {
+		t.Errorf("the test should ask a place that takes a visitor for its tasks (it sees %v, reads %v), and read some docs (%d)", wk.Sees(at.Place, wiki.AsUser(wiki.Visitor)), at.SeenBy(wk, wiki.AsUser(wiki.Visitor)), read)
 	}
 }
 

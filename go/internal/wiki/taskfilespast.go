@@ -45,7 +45,7 @@ func (wk *Wiki) seesTaskFilesPast(user Asker, rel, id string, p Place, at string
 	if user.Name == Visitor || !taskFolderRE.MatchString(id) || wk.closedTaskFilesPast(rel, at) {
 		return false
 	}
-	return p.Sees(wk, user)
+	return wk.Sees(p, user)
 }
 
 // closedTaskFilesPast: with users, rel is a task's file in the main

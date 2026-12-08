@@ -311,7 +311,7 @@ func (tl *Tools) NotYours(slug string, user asker.Asker) string {
 		return strconv.Quote(slug) + ": " + why.String()
 	}
 	clean, spaces := strings.ToLower(path.Clean(slug)), wiki.SpacesFolder()
-	if tl.wk.Settings().Users != nil && !strings.HasPrefix(clean, spaces+"/") && !wiki.Everyone().Sees(tl.wk, user) {
+	if tl.wk.Settings().Users != nil && !strings.HasPrefix(clean, spaces+"/") && !tl.wk.Sees(wiki.Everyone(), user) {
 		if yours := tl.yourSpaces(user, true); len(yours) > 0 {
 			those := "those are "
 			if !allWrite(yours) {
@@ -345,7 +345,7 @@ func (tl *Tools) yourSpaces(user asker.Asker, own bool) []reached {
 	var out []reached
 	if folder := tl.wk.PrivateFolder(user); own && folder != "" && !tl.wk.LacksPrivate(user) {
 		// Theirs alone, whose owner goes without saying.
-		out = append(out, reached{name: folder + "/", writes: tl.wk.PlaceOf(path.Join(folder, "index")).Writes(tl.wk, user)})
+		out = append(out, reached{name: folder + "/", writes: tl.wk.Writes(tl.wk.PlaceOf(path.Join(folder, "index")), user)})
 	}
 	for _, p := range tl.wk.SpacePlaces(user) {
 		out = append(out, tl.reachedAs(user, p, p.Folder()+"/"))
@@ -361,12 +361,12 @@ type reached struct {
 }
 
 // reachedAs: the place p, which user reaches, named name, with what they
-// may do there as this connection is given (Place.Writes: not a reader, a
-// viewer or a connection that only reads; Place.OwnedBy, said only of who
+// may do there as this connection is given (Writes: not a reader, a
+// viewer or a connection that only reads; OwnedBy, said only of who
 // writes).
 func (tl *Tools) reachedAs(user asker.Asker, p wiki.Place, name string) reached {
-	writes := p.Writes(tl.wk, user)
-	return reached{name, writes, writes && p.OwnedBy(tl.wk, user)}
+	writes := tl.wk.Writes(p, user)
+	return reached{name, writes, writes && tl.wk.OwnedBy(p, user)}
 }
 
 // rolesSaid: what the asker does in each of rs, in words: "writes in

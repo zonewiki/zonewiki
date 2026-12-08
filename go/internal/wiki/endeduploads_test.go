@@ -35,7 +35,7 @@ func TestAnEndedSpacesUploadsAreServedToNoOne(t *testing.T) {
 	}
 	putTestFile(t, wk, "spaces/garden/x.md", "![a](/spaces/garden/_assets/a.png)\n")
 	for _, u := range []string{"alice", "bob"} {
-		if !garden.Sees(wk, AsUser(u)) {
+		if !wk.Sees(garden, AsUser(u)) {
 			t.Errorf("%s, in the ended space, doesn't read it", u)
 		}
 	}

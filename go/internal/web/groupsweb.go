@@ -144,7 +144,7 @@ func (sv *Server) groupsDone(user asker.Asker, done, group, left string) string 
 func (sv *Server) showGroups(w http.ResponseWriter, r *http.Request, status int, done, refused, newName, newPeople string) {
 	s, user := sv.wk.LatestSettings(), userOf(r)
 	rq := sv.newReq(r)
-	admin := s.IsAdmin(user.Name) && !user.ReadOnly && !s.IsViewer(sv.wk, user.Name)
+	admin := s.IsAdmin(user.Name) && !user.ReadOnly && !sv.wk.IsViewer(s, user.Name)
 	v := &groupsView{BreadcrumbHTML: sv.breadcrumb(rq, []wiki.Crumb{{Label: "Groups", Href: ""}}, "/groups", true, "Groups", ""),
 		MayMake: sv.wk.MayMakeGroup(s, user), Admin: admin, Done: done, Error: refused, NewName: newName, NewPeople: newPeople}
 	mine := slices.Clone(s.GroupsOf(user.Name))
@@ -182,7 +182,7 @@ func (sv *Server) groupLinks(s *wiki.Settings, user asker.Asker, groups []string
 	for _, g := range groups {
 		who := s.GroupMembers(g)
 		link := groupLink{Name: g, Count: len(who), Includes: s.Includes[g], Owners: s.Owners[g], Spaces: sv.wk.GroupSpacesSeen(user, g),
-			Member: s.MemberOf(user.Name, g), Manages: s.ManagesGroup(sv.wk, user.Name, g), Leaves: sv.wk.MayLeave(s, user, g)}
+			Member: s.MemberOf(user.Name, g), Manages: sv.wk.ManagesGroup(s, user.Name, g), Leaves: sv.wk.MayLeave(s, user, g)}
 		for _, name := range who {
 			if slices.Contains(s.Users[name].Groups, g) {
 				link.Direct = append(link.Direct, name)

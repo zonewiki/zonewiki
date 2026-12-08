@@ -1316,7 +1316,7 @@ func TestAMoverOutsideTheMainSpaceCommitsNoneOfItsText(t *testing.T) {
 		t.Fatal(err)
 	}
 	carol := AsUser("carol")
-	if Everyone().Sees(wk, carol) {
+	if wk.Sees(Everyone(), carol) {
 		t.Fatal("carol sees the main space")
 	}
 	if err := os.WriteFile(files[""], []byte("Alice's secret, see [[spaces/~/carol/p]].\n"), 0o666); err != nil {

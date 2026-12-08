@@ -59,7 +59,7 @@ func GroupsNamed(text string, known []string) ([]string, error) {
 // not disabled).
 func (wk *Wiki) MayMakeGroup(s *Settings, user Asker) bool {
 	u := s.Users[user.Name]
-	return u != nil && !u.Disabled && !user.ReadOnly && !s.IsViewer(wk, user.Name)
+	return u != nil && !u.Disabled && !user.ReadOnly && !wk.IsViewer(s, user.Name)
 }
 
 // GroupNameTaken: a group goes by the name already, so a new group (or one
@@ -180,7 +180,7 @@ func (wk *Wiki) MakeGroupOp(user Asker, nameText, people string) (string, error)
 // then, as a group made on the host). Returns who is no longer in it.
 func (wk *Wiki) GroupPeopleOp(user Asker, group, people, owners string) (left []string, err error) {
 	before := wk.LatestSettings()
-	if !GroupNameRE.MatchString(group) || !slices.Contains(KnownGroups(before), group) || !before.ManagesGroup(wk, user.Name, group) {
+	if !GroupNameRE.MatchString(group) || !slices.Contains(KnownGroups(before), group) || !wk.ManagesGroup(before, user.Name, group) {
 		return nil, ErrNotFound
 	}
 	members, err := usersNamed(before, people)
@@ -196,7 +196,7 @@ func (wk *Wiki) GroupPeopleOp(user Asker, group, people, owners string) (left []
 	}
 	err = wk.ChangeSettings(user.Name, func(f *settingsfile.File) error {
 		now := SettingsOf(f.Text())
-		if !now.ManagesGroup(wk, user.Name, group) {
+		if !wk.ManagesGroup(now, user.Name, group) {
 			return ErrNotFound
 		}
 		setMembers(f, now, group, members)
@@ -216,8 +216,8 @@ func (wk *Wiki) GroupPeopleOp(user Asker, group, people, owners string) (left []
 // keeps an owner). A viewer changes nothing.
 func (wk *Wiki) MayLeave(s *Settings, user Asker, group string) bool {
 	u := s.Users[user.Name]
-	return u != nil && !u.Disabled && !user.ReadOnly && !s.IsViewer(wk, user.Name) && slices.Contains(u.Groups, group) &&
-		len(s.Owners[group]) > 0 && !s.ManagesGroup(wk, user.Name, group)
+	return u != nil && !u.Disabled && !user.ReadOnly && !wk.IsViewer(s, user.Name) && slices.Contains(u.Groups, group) &&
+		len(s.Owners[group]) > 0 && !wk.ManagesGroup(s, user.Name, group)
 }
 
 // LeaveGroupOp takes user out of group, for themselves: the group's name
@@ -279,7 +279,7 @@ func RenameGroupInFile(f *settingsfile.File, s *Settings, old, name string) {
 // stays as it is.
 func (wk *Wiki) RenameGroupOp(user Asker, old, nameText string) (string, error) {
 	s := wk.LatestSettings()
-	if !GroupNameRE.MatchString(old) || !slices.Contains(KnownGroups(s), old) || !s.ManagesGroup(wk, user.Name, old) {
+	if !GroupNameRE.MatchString(old) || !slices.Contains(KnownGroups(s), old) || !wk.ManagesGroup(s, user.Name, old) {
 		return "", ErrNotFound
 	}
 	name, err := OneGroupName(nameText)
@@ -291,7 +291,7 @@ func (wk *Wiki) RenameGroupOp(user Asker, old, nameText string) (string, error) 
 	}
 	return name, wk.changeSettings(user.Name, map[string]string{old: name}, func(f *settingsfile.File) error {
 		now := SettingsOf(f.Text())
-		if !now.ManagesGroup(wk, user.Name, old) {
+		if !wk.ManagesGroup(now, user.Name, old) {
 			return ErrNotFound
 		}
 		if GroupNameTaken(now, name) {
@@ -348,7 +348,7 @@ func removeGroupInFile(f *settingsfile.File, s *Settings, name string) {
 // admin's to end (GroupKept).
 func (wk *Wiki) RemoveGroupOp(user Asker, group string) error {
 	s := wk.LatestSettings()
-	if !GroupNameRE.MatchString(group) || !slices.Contains(KnownGroups(s), group) || !s.ManagesGroup(wk, user.Name, group) {
+	if !GroupNameRE.MatchString(group) || !slices.Contains(KnownGroups(s), group) || !wk.ManagesGroup(s, user.Name, group) {
 		return ErrNotFound
 	}
 	if err := wk.GroupKept(s, user, group); err != nil {
@@ -356,7 +356,7 @@ func (wk *Wiki) RemoveGroupOp(user Asker, group string) error {
 	}
 	return wk.ChangeSettings(user.Name, func(f *settingsfile.File) error {
 		now := SettingsOf(f.Text())
-		if !now.ManagesGroup(wk, user.Name, group) {
+		if !wk.ManagesGroup(now, user.Name, group) {
 			return ErrNotFound
 		}
 		if err := wk.GroupKept(now, user, group); err != nil {

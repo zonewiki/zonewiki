@@ -73,7 +73,7 @@ func (sv *Server) wikilinker(rq *wiki.Req, slugs map[string]bool, from string) f
 				css += " wikilink-shared-new"
 				query, title = "?from="+wiki.NewFrom(source)+"&amp;on="+url.QueryEscape(from), ` title="Creates a shared page"`
 			}
-		} else if from != "" && !source.Within(sv.wk, target) {
+		} else if from != "" && !sv.wk.Within(source, target) {
 			// Not every reader of this page sees the target: marked for who does.
 			// 🔒 is what is the reader's alone, 👥 a group's, as on the pages.
 			css, title = wiki.LinkMark(target)

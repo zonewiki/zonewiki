@@ -442,7 +442,7 @@ func (b *spaceBook) privateUnread(user, below string) (string, bool) {
 // spaceGoneIn: p is a private space whose file the settings s don't keep,
 // or keep and can't read (privateSpace): one removed, or never made, whose
 // tasks no one sees (seesTasksAt). The book only denies here, never grants.
-func (p Place) spaceGoneIn(s *Settings) bool {
+func (s *Settings) spaceGoneIn(p Place) bool {
 	return p.Kind == OfUser && p.Space != "" && !s.spaces.privateSpace(p.Name, p.Space)
 }
 

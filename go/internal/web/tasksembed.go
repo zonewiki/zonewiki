@@ -402,7 +402,7 @@ func (sv *Server) noListHTML(rq *wiki.Req, ref, page string, instance int) strin
 // main space (OwnerPlace): they are in it, and no visitor (CanSeeTask's
 // rule).
 func (sv *Server) seesShared(user asker.Asker) bool {
-	return user.Name != wiki.Visitor && sv.wk.OwnerPlace(taskmodel.SharedOwner).Sees(sv.wk, user)
+	return user.Name != wiki.Visitor && sv.wk.Sees(sv.wk.OwnerPlace(taskmodel.SharedOwner), user)
 }
 
 // setsAllTasks: user changes the settings of All tasks, kept in the shared
@@ -410,7 +410,7 @@ func (sv *Server) seesShared(user asker.Asker) bool {
 // would manage one of its lists.
 func (sv *Server) setsAllTasks(user asker.Asker) bool {
 	p := sv.wk.OwnerPlace(taskmodel.SharedOwner)
-	return p.Sees(sv.wk, user) && sv.wk.OwnsTasksAt(user, p)
+	return sv.wk.Sees(p, user) && sv.wk.OwnsTasksAt(user, p)
 }
 
 // ---- the settings dialog ----
@@ -438,7 +438,7 @@ func (sv *Server) setAllTasksParams(user asker.Asker, was string, set map[string
 	// They are in the shared registry: the main space's, which is no
 	// registry to who isn't in it, and its owners' to change (setsAllTasks).
 	p := sv.wk.OwnerPlace(taskmodel.SharedOwner)
-	if !p.Sees(sv.wk, user) {
+	if !sv.wk.Sees(p, user) {
 		return wiki.RefuseAs(wiki.RefusedNotFound, wiki.MsgNoList, "all")
 	}
 	if err := sv.wk.MayWriteTasksAt(user, p); err != nil {

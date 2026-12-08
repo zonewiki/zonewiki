@@ -1266,7 +1266,7 @@ func (wk *Wiki) movedText(user Asker, p PageFile, moves, paths map[string]string
 // stay, and so does code (rewriteListRefs).
 func (wk *Wiki) listsKept(text, slug, newSlug string) string {
 	from, to := wk.listsHome(slug), wk.listsHome(newSlug)
-	if from == to || !wk.PlaceOf(newSlug).Within(wk, wk.OwnerPlace(from)) {
+	if from == to || !wk.Within(wk.PlaceOf(newSlug), wk.OwnerPlace(from)) {
 		return text
 	}
 	reg := wk.TaskFiles.ReadLists(from)
@@ -1294,7 +1294,7 @@ func (wk *Wiki) FolderChoices(rq *Req) []FolderChoice {
 		p := wk.PlaceOf(f + "/x")
 		switch {
 		case !wk.CanWrite(rq.Who(), f+"/x"):
-		case f == p.Folder() && (p.Own(wk, rq.Who()) || p.ForMembers()):
+		case f == p.Folder() && (wk.Own(p, rq.Who()) || p.ForMembers()):
 			own = append(own, FolderChoice{f, wk.folderLabel(p, f)})
 		case p.Shared():
 			wiki = append(wiki, FolderChoice{Path: f})

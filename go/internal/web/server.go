@@ -500,7 +500,7 @@ var visitorEdits = map[string]bool{
 // home page all the same, which answers them as a page that isn't there.
 func (sv *Server) home(w http.ResponseWriter, r *http.Request) {
 	user := userOf(r)
-	if !wiki.Everyone().Sees(sv.wk, user) && sv.wk.PrivateFolder(user) != "" {
+	if !sv.wk.Sees(wiki.Everyone(), user) && sv.wk.PrivateFolder(user) != "" {
 		http.Redirect(w, r, "/private", http.StatusFound)
 		return
 	}
@@ -516,7 +516,7 @@ func (sv *Server) visitorGate(mux *http.ServeMux, next http.Handler) http.Handle
 		if user := userOf(r); user.Name == wiki.Visitor {
 			_, pattern := mux.Handler(r)
 			if !visitorRoutes[pattern] && !(sv.wk.PublicMode() == wiki.PublicEdit && visitorEdits[pattern]) ||
-				!wiki.Everyone().Sees(sv.wk, user) {
+				!sv.wk.Sees(wiki.Everyone(), user) {
 				toLogin(w, r)
 				return
 			}
@@ -563,7 +563,7 @@ func (sv *Server) viewerGate(mux *http.ServeMux) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.Method {
 		case "POST", "PUT", "PATCH", "DELETE":
-			if sv.wk.Settings().IsViewer(sv.wk, userOf(r).Name) {
+			if sv.wk.IsViewer(sv.wk.Settings(), userOf(r).Name) {
 				if _, pattern := mux.Handler(r); pattern != "" && !viewerWrites[pattern] {
 					http.Error(w, wiki.MsgReadOnly.With().String(), http.StatusForbidden)
 					return

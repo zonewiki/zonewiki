@@ -3,9 +3,9 @@
 // (everyone without users), a user in their own, whoever a made space's
 // file takes in in that space, who sees a task in the place of its files,
 // no one in no one's. A place answers it from its member list
-// (Place.members), but a task's files, which ask the task; the answer says
+// (members), but a task's files, which ask the task; the answer says
 // as what (a member, an owner).
-// It is one question, Place.member, asked for an asker (who is asking: a
+// It is one question, member, asked for an asker (who is asking: a
 // user, or an assistant's connection that was given less than its user
 // has), and what a connection was given less is applied in it and nowhere
 // else. Everything that asks who sees a place, whose it is, which places
@@ -71,7 +71,7 @@ func (wk *Wiki) seesTaskFiles(user Asker, id string) bool {
 		// file system that ignores case the task's: no way in either way).
 		return t.ID == id && wk.CanSeeTask(user, t)
 	}
-	return Place{Kind: OfUser, Name: wk.unsavedBy(id)}.Own(wk, user)
+	return wk.Own(Place{Kind: OfUser, Name: wk.unsavedBy(id)}, user)
 }
 
 // tasksEveryReaderSees: the tasks refs name (ResolveTaskRefs: an id or its
@@ -84,17 +84,17 @@ func (wk *Wiki) seesTaskFiles(user Asker, id string) bool {
 // every reader of p is in it (Within); anywhere else none, as a connection
 // given that space alone may lack the main space and every other. The
 // asker it asks with stays here.
-func (p Place) tasksEveryReaderSees(wk *Wiki, refs []string) map[string]*Task {
+func (wk *Wiki) tasksEveryReaderSees(p Place, refs []string) map[string]*Task {
 	if p.Kind == OfUser {
 		return wk.ResolveTaskRefs(AsUser(p.User()).WithSpaces(nil), refs)
 	}
 	main := Everyone()
 	return wk.resolveTaskRefsWhere(func(t *Task) bool {
-		return wk.OwnerPlace(t.Owner) == main && (p == main || p.Kind == ofGuide) && p.Within(wk, main)
+		return wk.OwnerPlace(t.Owner) == main && (p == main || p.Kind == ofGuide) && wk.Within(p, main)
 	}, refs)
 }
 
-// membership: how an asker is in a place, which Place.member answers: the
+// membership: how an asker is in a place, which member answers: the
 // question is who is in a place as what, so its answer names the way of
 // being in one rather than saying yes or no: as a member, who sees and
 // writes what is kept there, or as an owner, who also says who is in it
@@ -142,7 +142,7 @@ func membershipAs(r SpaceRole) membership {
 	return notIn
 }
 
-// memberEntry: one entry of a place's member list (Place.members): who it
+// memberEntry: one entry of a place's member list (members): who it
 // takes in (everyone, a user by name, a group's members, every user, the
 // admins) and as what. Its zero value takes in no one and covers nothing.
 type memberEntry struct {
@@ -163,7 +163,7 @@ const (
 	theAdmins                  // whoever has the admin role
 )
 
-// memberList: a place's member list (Place.members): its entries, and for
+// memberList: a place's member list (members): its entries, and for
 // a made space's and the main space's, the lookups that answer who is in
 // it at the size of a company (by a user's name, by a group's), and that
 // no account that can't be used is in it.
@@ -239,11 +239,11 @@ func listOf(sp Space) memberList {
 // file, or with one that can't be read), no one's (and a place of a kind
 // it doesn't know) the empty list. ok false for a task's files, which have
 // no list of their own: who sees the task is in them (seesTaskFiles).
-func (p Place) members(wk *Wiki) (list memberList, ok bool) { return p.membersIn(wk.Settings()) }
+func (wk *Wiki) members(p Place) (list memberList, ok bool) { return wk.Settings().membersIn(p) }
 
 // membersIn: members under the settings s, which a whole move reads once
 // (WatchesMoved).
-func (p Place) membersIn(s *Settings) (list memberList, ok bool) {
+func (s *Settings) membersIn(p Place) (list memberList, ok bool) {
 	switch p.Kind {
 	case OfEveryone:
 		if s == nil || s.Users == nil { // no settings yet: a text function's test
@@ -291,16 +291,14 @@ func (e memberEntry) takesIn(s *Settings, name string) bool {
 	return false
 }
 
-// roleOf: the highest role of the entries of l that take user in, none
-// where none does: in a made space's list none for whom no account of the
-// wiki is (a visitor, Zonewiki itself), and in a made space's and the main
-// space's none whose account is disabled or waits for approval, whatever
-// names them. A lookup each for their name and their groups, and the few
-// entries that are words.
-func (l memberList) roleOf(wk *Wiki, user Asker) SpaceRole { return l.roleIn(wk.Settings(), user.Name) }
-
-// roleIn: roleOf under the settings s, which needn't be those in effect:
-// who a list took in before a change of the settings (logPeopleMoved).
+// roleIn: the highest role of the entries of l that take the user of that
+// name in under the settings s, none where none does: in a made space's
+// list none for whom no account of the wiki is (a visitor, Zonewiki
+// itself), and in a made space's and the main space's none whose account
+// is disabled or waits for approval, whatever names them. A lookup each
+// for their name and their groups, and the few entries that are words.
+// The settings needn't be those in effect: who a list took in before a
+// change of the settings (logPeopleMoved).
 func (l memberList) roleIn(s *Settings, name string) SpaceRole {
 	switch u := s.Users[name]; {
 	case l.made && (u == nil || u.Disabled), l.main && u != nil && u.Disabled:
@@ -411,7 +409,7 @@ func peopleMoved(c *peopleChange, was, now Space) (cameIn, left []string) {
 
 // member: how user is in the place p, the one question about who is in a
 // place, answered from the place's member list (members): the highest role
-// of the entries that take them in (roleOf, takesIn), so in the main space
+// of the entries that take them in (roleIn, takesIn), so in the main space
 // and in a made space whoever its file takes in, as it says, and no one
 // where there is no file or it can't be read (without users everyone is in
 // the main space); a user in their own, as its owner; no one in no one's,
@@ -435,15 +433,15 @@ func peopleMoved(c *peopleChange, was, now Space) (cameIn, left []string) {
 // asks only on the Groups page (groups.go), which a session reaches and no
 // connection's token does: anywhere a connection comes, that would give a
 // narrowed asker its user's groups back.
-func (p Place) member(wk *Wiki, user Asker) membership {
+func (wk *Wiki) member(p Place, user Asker) membership {
 	s := wk.settingsOf(user)
-	list, ok := p.membersIn(s)
+	list, ok := s.membersIn(p)
 	limit := p.limitName()
 	given := limit == "" || user.HasSpace(limit)
 	switch {
 	case !ok:
-		if q := p.listedAs(wk, user); q != p {
-			return q.member(wk, user)
+		if q := wk.listedAs(p, user); q != p {
+			return wk.member(q, user)
 		}
 		return notIn
 	case p.Kind == OfUser && !user.HasPrivate(), !given && p.Kind != ofGuide:
@@ -451,7 +449,7 @@ func (p Place) member(wk *Wiki, user Asker) membership {
 	case p.Kind == ofGuide && s.Users[user.Name] == nil:
 		// Who is no user (a visitor, Zonewiki itself) reads the wiki's
 		// guide where they read the main space, and no more.
-		if Everyone().member(wk, user).in() {
+		if wk.member(Everyone(), user).in() {
 			return asReader
 		}
 		return notIn
@@ -462,7 +460,7 @@ func (p Place) member(wk *Wiki, user Asker) membership {
 // listedAs: the place whose list says how user is in p: for a task's
 // files, to who sees the task (seesTaskFiles), the task's place
 // (taskFilesOwner: an unsaved task's, its uploader's own); else p.
-func (p Place) listedAs(wk *Wiki, user Asker) Place {
+func (wk *Wiki) listedAs(p Place, user Asker) Place {
 	if p.Kind == ofTask && wk.seesTaskFiles(user, p.Name) {
 		return wk.OwnerPlace(wk.taskFilesOwner(p.Name))
 	}
@@ -523,8 +521,8 @@ func (p Place) limitName() string {
 // (Sees), and for the wiki's guide, which every user reads whatever the
 // main space's list says, who is in the main space too, as the guide is
 // kept in its folder and its history is the main space's.
-func (p Place) Finds(wk *Wiki, user Asker) bool {
-	return p.Sees(wk, user) && (p.Kind != ofGuide || Everyone().Sees(wk, user))
+func (wk *Wiki) Finds(p Place, user Asker) bool {
+	return wk.Sees(p, user) && (p.Kind != ofGuide || wk.Sees(Everyone(), user))
 }
 
 // writesGuide: user writes a guide kept at p (guideRefused): the wiki's
@@ -532,12 +530,12 @@ func (p Place) Finds(wk *Wiki, user Asker) bool {
 // connection of theirs without the main space, which only reads it), a
 // space's (the main space's, a made one's) its owners, a personal space's
 // its user; no one else, and no one at a place that is no one's.
-func (p Place) writesGuide(wk *Wiki, user Asker) bool {
+func (wk *Wiki) writesGuide(p Place, user Asker) bool {
 	switch p.Kind {
 	case ofGuide:
-		return p.member(wk, user).writes()
+		return wk.member(p, user).writes()
 	case OfUser, OfEveryone, OfSpace:
-		return p.member(wk, user).owns()
+		return wk.member(p, user).owns()
 	}
 	return false
 }
@@ -545,16 +543,16 @@ func (p Place) writesGuide(wk *Wiki, user Asker) bool {
 // OwnedBy: user is in the place p as an owner (member), who says who is
 // in it: what managing a space asks of who isn't an admin. No one owns an
 // ended space while it is ended.
-func (p Place) OwnedBy(wk *Wiki, user Asker) bool { return p.member(wk, user).owns() }
+func (wk *Wiki) OwnedBy(p Place, user Asker) bool { return wk.member(p, user).owns() }
 
 // closed: p is an ended space, kept for its members to read and changed
 // by no one (listOf): out of every list of an asker's spaces (SpacePlaces)
 // but Ended on Spaces (EndedPlaces), until it is restored.
-func (p Place) closed(wk *Wiki) bool { return p.closedIn(wk.Settings()) }
+func (wk *Wiki) closed(p Place) bool { return wk.Settings().closedIn(p) }
 
 // closedIn: closed under the settings s.
-func (p Place) closedIn(s *Settings) bool {
-	list, ok := p.membersIn(s)
+func (s *Settings) closedIn(p Place) bool {
+	list, ok := s.membersIn(p)
 	return ok && list.closed
 }
 
@@ -563,7 +561,7 @@ func (p Place) closedIn(s *Settings) bool {
 // served or written (UploadPath): p is an ended space (its
 // lists close with it, and Restore brings them back), or a space whose
 // file can't be read, so whether it is ended isn't known.
-func (p Place) tasksClosed(s *Settings) bool {
+func (s *Settings) tasksClosed(p Place) bool {
 	if p.Kind != OfSpace || s == nil {
 		return false
 	}
@@ -573,16 +571,16 @@ func (p Place) tasksClosed(s *Settings) bool {
 
 // archivedTo: user is in p, an archived space, where they read alone:
 // what a write there is refused with says so (WriteRefused).
-func (p Place) archivedTo(wk *Wiki, user Asker) bool {
-	list, ok := p.membersIn(wk.settingsOf(user))
-	return ok && list.archived && p.member(wk, user).in()
+func (wk *Wiki) archivedTo(p Place, user Asker) bool {
+	list, ok := wk.settingsOf(user).membersIn(p)
+	return ok && list.archived && wk.member(p, user).in()
 }
 
 // closedTo: user is in p, an ended space, where they read alone: what a
 // write there is refused with says so (WriteRefused), and Writes says no.
-func (p Place) closedTo(wk *Wiki, user Asker) bool {
-	list, ok := p.membersIn(wk.settingsOf(user))
-	return ok && list.closed && p.member(wk, user).in()
+func (wk *Wiki) closedTo(p Place, user Asker) bool {
+	list, ok := wk.settingsOf(user).membersIn(p)
+	return ok && list.closed && wk.member(p, user).in()
 }
 
 // madePrivate: p is a made space Make private ended (Space.EndedPrivate),
@@ -598,7 +596,7 @@ func (wk *Wiki) madePrivate(p Place) bool {
 // an owning group takes in now, a connection only where it reaches the
 // space. An admin restores any (RestoresSpace); who changes nothing
 // restores none (the caller asks ChangesNothing).
-func (p Place) RestoredBy(wk *Wiki, user Asker) bool { return p.member(wk, user) == asEndedOwner }
+func (wk *Wiki) RestoredBy(p Place, user Asker) bool { return wk.member(p, user) == asEndedOwner }
 
 // listPeople: the people the space name's list of these entries would
 // take in (the main space's everyone as the main space's), asked as
@@ -622,7 +620,7 @@ func (wk *Wiki) roleChanges(was, after peopleOf) (lowered, raised []string) {
 		_, wrote := slices.BinarySearch(was.writers, name)
 		_, writes := slices.BinarySearch(after.writers, name)
 		switch {
-		case !stays || wrote == writes || s.IsViewer(wk, name):
+		case !stays || wrote == writes || wk.IsViewer(s, name):
 		case writes:
 			raised = append(raised, name)
 		default:
@@ -637,8 +635,8 @@ func (wk *Wiki) roleChanges(was, after peopleOf) (lowered, raised []string) {
 // space's), a made space without a file. A move's links aren't written
 // there (linksInto), though such a place is within a main space with
 // everyone in it (Within).
-func (p Place) readByNoOne(s *Settings) bool {
-	list, ok := p.membersIn(s)
+func (s *Settings) readByNoOne(p Place) bool {
+	list, ok := s.membersIn(p)
 	return ok && !list.main && len(list.entries) == 0
 }
 
@@ -656,13 +654,13 @@ func (wk *Wiki) reachesLess(mover Asker) bool {
 		places = append(places, spacePlace(name))
 	}
 	return slices.ContainsFunc(places, func(p Place) bool {
-		list, ok := p.members(wk)
-		return ok && list.userIn(s, mover.Name) && !p.member(wk, mover).in()
+		list, ok := wk.members(p)
+		return ok && list.userIn(s, mover.Name) && !wk.member(p, mover).in()
 	})
 }
 
 // Own: it is user's own, and theirs alone.
-func (p Place) Own(wk *Wiki, user Asker) bool { return p.Kind == OfUser && p.member(wk, user).in() }
+func (wk *Wiki) Own(p Place, user Asker) bool { return p.Kind == OfUser && wk.member(p, user).in() }
 
 // Sees: user sees what is kept there: who is in the place (member):
 // whoever the main space's list takes in what is the main space's (a
@@ -670,13 +668,13 @@ func (p Place) Own(wk *Wiki, user Asker) bool { return p.Kind == OfUser && p.mem
 // space's list takes in what is the space's (an admin it doesn't take in
 // doesn't, as an admin sees no private page; nor a visitor, who is in no
 // made space).
-func (p Place) Sees(wk *Wiki, user Asker) bool { return p.member(wk, user).in() }
+func (wk *Wiki) Sees(p Place, user Asker) bool { return wk.member(p, user).in() }
 
 // inSpace: the made space of that name is user's: its list takes them in,
 // and an asker that was given only some of its user's spaces was given
 // this one (member).
 func (wk *Wiki) inSpace(user Asker, group string) bool {
-	return spacePlace(group).member(wk, user).in()
+	return wk.member(spacePlace(group), user).in()
 }
 
 // SpacePlaces: the made spaces' places user is in (member), A–Z by the
@@ -702,7 +700,7 @@ func (wk *Wiki) spacePlaces(user Asker, closed bool) []Place {
 func (wk *Wiki) spacePlacesIn(s *Settings, user Asker, closed bool) []Place {
 	var out []Place
 	for _, name := range s.spaces.spacesNaming(user.Name, s.GroupsOf(user.Name), s.Users[user.Name] != nil, s.IsAdmin(user.Name)) {
-		if p := spacePlace(name); p.closedIn(s) == closed && p.member(wk, user).in() {
+		if p := spacePlace(name); s.closedIn(p) == closed && wk.member(p, user).in() {
 			out = append(out, p)
 		}
 	}
@@ -752,7 +750,7 @@ func (wk *Wiki) MemberChoices(rq *Req) MemberNames {
 func (wk *Wiki) MenuSpaces(user Asker) []string {
 	var out []string
 	for _, p := range wk.SpacePlaces(user) {
-		if list, _ := p.members(wk); !list.archived {
+		if list, _ := wk.members(p); !list.archived {
 			out = append(out, p.Name)
 		}
 	}
@@ -783,16 +781,16 @@ func (wk *Wiki) PrivatePlaces(user Asker) []Place {
 
 // SpacesWritten: where user writes, for what offers places to put or move
 // something in (a form's For, a list's Who sees it…): whether the main
-// space, and the made spaces of SpacesFor they write in (Place.Writes),
+// space, and the made spaces of SpacesFor they write in (Writes),
 // by their names; never one they read alone, whose writes are refused.
 func (wk *Wiki) SpacesWritten(user Asker) (main bool, made []string) {
 	for _, p := range wk.SpacePlaces(user) {
-		if p.Writes(wk, user) {
+		if wk.Writes(p, user) {
 			made = append(made, p.Name)
 		}
 	}
 	m := Everyone()
-	return m.Sees(wk, user) && m.Writes(wk, user), made
+	return wk.Sees(m, user) && wk.Writes(m, user), made
 }
 
 // FolderTarget: a space the folder view's Move folder… offers: its folder
@@ -866,8 +864,8 @@ func (wk *Wiki) everyPrivateSpace(name string) []string {
 // folder, or one of a group they are in (not the shared wiki, which is
 // everyone's, nor a place that is no one's). Where an upload of theirs is
 // kept with its page, and which uploads they are served.
-func (p Place) Theirs(wk *Wiki, user Asker) bool {
-	return (p.Kind == OfUser || p.Kind == OfSpace) && p.member(wk, user).in()
+func (wk *Wiki) Theirs(p Place, user Asker) bool {
+	return (p.Kind == OfUser || p.Kind == OfSpace) && wk.member(p, user).in()
 }
 
 // PlaceSeers: the people of the place p: the users who are in it (member,
@@ -885,10 +883,10 @@ func (wk *Wiki) PlaceSeers(p Place) []string {
 // have no list (who sees the task, whom the task store says), are worked
 // out on every call.
 func (wk *Wiki) placePeople(s *Settings, p Place) peopleOf {
-	list, ok := p.membersIn(s)
+	list, ok := s.membersIn(p)
 	if !ok {
-		return peopleOf{in: usersWhere(s, func(user Asker) bool { return p.Sees(wk, user) }),
-			writers: usersWhere(s, func(user Asker) bool { return p.Writes(wk, user) })}
+		return peopleOf{in: usersWhere(s, func(user Asker) bool { return wk.Sees(p, user) }),
+			writers: usersWhere(s, func(user Asker) bool { return wk.Writes(p, user) })}
 	}
 	return s.people().place(p, list)
 }
@@ -1137,19 +1135,19 @@ func (wk *Wiki) readersAmong(s *Settings, p Place, names []string) []string {
 // out of no one's is to more people only when it is to a list with
 // everyone. But the main space and a made space are each within
 // themselves, whatever their lists.
-func (p Place) Within(wk *Wiki, q Place) bool { return p.withinIn(wk.Settings(), q) }
+func (wk *Wiki) Within(p, q Place) bool { return wk.Settings().withinIn(p, q) }
 
 // withinIn: Within under the settings s, which a move asks of its mover's
 // (settingsOf: Share…'s, with the made space it moves into).
-func (p Place) withinIn(s *Settings, q Place) bool {
-	outer, _ := q.membersIn(s)
+func (s *Settings) withinIn(p, q Place) bool {
+	outer, _ := s.membersIn(q)
 	if slices.ContainsFunc(outer.entries, func(o memberEntry) bool { return o.who == anyone }) {
 		return true
 	}
 	if p == q && (p.Kind == OfSpace || p.Kind == OfEveryone) {
 		return true // a move inside a space's folder takes the page from no one, whatever its list says
 	}
-	inner, ok := p.membersIn(s)
+	inner, ok := s.membersIn(p)
 	if !ok || len(inner.entries) == 0 {
 		return false
 	}
@@ -1218,7 +1216,7 @@ type WritersOf struct {
 func (wk *Wiki) WritersSaid(user Asker) map[string]WritersOf {
 	s := wk.Settings()
 	places := append(wk.SpacePlaces(user), wk.EndedPlaces(user)...)
-	if Everyone().Sees(wk, user) {
+	if wk.Sees(Everyone(), user) {
 		places = append(places, Everyone())
 	}
 	out := map[string]WritersOf{}
@@ -1257,14 +1255,14 @@ func (wk *Wiki) PrivateFolder(user Asker) string {
 // a wiki without users, where nothing is private and PrivateFolder is "":
 // here the Inbox, the notes and the private lists are, and aren't its.
 func (wk *Wiki) LacksPrivate(user Asker) bool {
-	return wk.PrivateFolder(user) != "" && !Place{Kind: OfUser, Name: user.Name}.Own(wk, user)
+	return wk.PrivateFolder(user) != "" && !wk.Own(Place{Kind: OfUser, Name: user.Name}, user)
 }
 
 // hasPrivate: user has a private place (PrivateFolder) and it is there for
-// them (Place.Own): whose private pages, notes, lists and tasks are read
+// them (Own): whose private pages, notes, lists and tasks are read
 // and made (the task store's Private, a user's own registry of lists).
 func (wk *Wiki) hasPrivate(user Asker) bool {
-	return wk.PrivateFolder(user) != "" && Place{Kind: OfUser, Name: user.Name}.Own(wk, user)
+	return wk.PrivateFolder(user) != "" && wk.Own(Place{Kind: OfUser, Name: user.Name}, user)
 }
 
 // StraySpaces: what lies in spaces/ outside the users' folders that no one
@@ -1297,7 +1295,7 @@ func (wk *Wiki) StraySpaces() []string {
 // first list (mainFirstList: no disabled user) and a group's space its
 // group's people and its owners (groupEntries), so the dry run counts the
 // readers the start counts.
-func (p Place) seenAtUpgrade(wk *Wiki, user string) bool {
+func (wk *Wiki) seenAtUpgrade(p Place, user string) bool {
 	s := wk.Settings()
 	switch {
 	case p.Kind == OfEveryone && !wk.mainSpaceFileThere():
@@ -1305,7 +1303,7 @@ func (p Place) seenAtUpgrade(wk *Wiki, user string) bool {
 	case p.Kind == OfSpace && !Exists(wk.StatePath(spaceFilesDir, p.Name)):
 		return listOf(Space{Name: p.Name, Entries: groupEntries(s, p.Name, func(string, ...any) {})}).userIn(s, user)
 	}
-	return p.Sees(wk, AsUser(user))
+	return wk.Sees(p, AsUser(user))
 }
 
 // seenBeforeUpgrade: user saw what is kept in p before the upgrade to
@@ -1313,7 +1311,7 @@ func (p Place) seenAtUpgrade(wk *Wiki, user string) bool {
 // take in (upgrade_listnames.go): the shared wiki every user who can sign in, a
 // group's folder who is in the group (MemberOf), not its owner who isn't,
 // and a private folder its user.
-func (p Place) seenBeforeUpgrade(wk *Wiki, user string) bool {
+func (wk *Wiki) seenBeforeUpgrade(p Place, user string) bool {
 	s := wk.Settings()
 	switch p.Kind {
 	case OfEveryone:

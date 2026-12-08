@@ -293,7 +293,7 @@ const notYourSpace = "That names a space that isn't one of yours."
 // one title are told apart): the main space first where they are in it,
 // then the made spaces they are in, A–Z.
 func (sv *Server) reachableSpaces(user asker.Asker) (names, titles []string) {
-	if wiki.Everyone().Sees(sv.wk, user) {
+	if sv.wk.Sees(wiki.Everyone(), user) {
 		names, titles = append(names, wiki.MainSpaceName), append(titles, sv.wk.SpaceLabel(wiki.Everyone()))
 	}
 	for _, name := range sv.wk.SpacesFor(user) {
@@ -317,7 +317,7 @@ func (sv *Server) reachableSpaces(user asker.Asker) (names, titles []string) {
 // connection that had some of them a space it didn't have: then it keeps
 // the ones it has.
 func (sv *Server) chooseReach(s *wiki.Settings, user asker.Asker, had wiki.Less, form url.Values) (f reach, given wiki.Less, ok bool) {
-	f = reach{Users: s.Users != nil, Viewer: s.IsViewer(sv.wk, user.Name), ReadOnly: had.ReadOnly, Private: !had.NoPrivate,
+	f = reach{Users: s.Users != nil, Viewer: sv.wk.IsViewer(s, user.Name), ReadOnly: had.ReadOnly, Private: !had.NoPrivate,
 		HadWrite: !had.ReadOnly, HadOwn: !had.NoPrivate}
 	if form != nil {
 		f.ReadOnly = form.Get("may") == "read"

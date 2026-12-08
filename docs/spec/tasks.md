@@ -1681,7 +1681,7 @@ Every reader asks `CanSeeList` (through `TaskLists(user)`, which gives only the 
 
 ### A group's lists
 
-With users a shared list is everyone's or a group's, as a page is (Group pages in `docs/spec/users.md`): **a group's list is kept in the group's folder** (`spaces/<group>/_tasks/`: its registry `lists.json` and a folder per list, as `_tasks/` holds the shared ones; a group's folder being a space whose member list names the group), so who sees it and its tasks is whom that list takes in, by the one rule for places (`OwnerPlace`, `Place.Sees` in `go/internal/wiki/access.go`): a group made of groups (`@product` for who is in dev or in design: Groups in `docs/spec/users.md`) counts as it does for pages.
+With users a shared list is everyone's or a group's, as a page is (Group pages in `docs/spec/users.md`): **a group's list is kept in the group's folder** (`spaces/<group>/_tasks/`: its registry `lists.json` and a folder per list, as `_tasks/` holds the shared ones; a group's folder being a space whose member list names the group), so who sees it and its tasks is whom that list takes in, by the one rule for places (`OwnerPlace`, `Sees` in `go/internal/wiki/access.go`): a group made of groups (`@product` for who is in dev or in design: Groups in `docs/spec/users.md`) counts as it does for pages.
 
 Its members see the list and its tasks, and change them.
 To anyone else it is no list, as another user's private list is: no pill, no entry under More, no task of it in All tasks, My tasks, a tag's view, the counts, search, Linked tasks, a `[[task:…]]` chip, an export, the history, or an assistant's answers; its address (`/tasks?list=<name>`) and an embed of it say what they say of a name no list has, and a write that names it or one of its tasks finds nothing.
@@ -1780,7 +1780,7 @@ The tasks' word leaves it out for anyone else (`Store.Word(who, …)`): a write 
 
 **A shared list has owners** (with users, everyone's or a group's; `"owners": ["anna"]` in its entry, `List.Owners` in package `taskfiles`, `ListInfo.Owners`): who made it, with **New list…** or by making a private list shared.
 **Its owners and its space's owners manage the list**: rename it, delete it, set its settings (`CanManageList` in `go/internal/wiki/access.go`, its space's owners `OwnsTasksAt`; `listForManage` in the operations).
-A space's owners are those its member list makes owners (`Place.OwnedBy`: a user named, through a group, or `admins`), as a connection's limits let them; the main space's first list says `everyone:writes, admins:owns`, so there the admins own it.
+A space's owners are those its member list makes owners (`OwnedBy`: a user named, through a group, or `admins`), as a connection's limits let them; the main space's first list says `everyone:writes, admins:owns`, so there the admins own it.
 An admin is no owner of a space by being an admin: a list of a space an admin isn't in is no list to them, and a space whose owning entries take in no one is an admin's to hand on (Making and managing a space in `docs/spec/users.md`), not everyone's to manage.
 **Everyone else who may write tasks changes its tasks and leaves the list as it is** (`CanWriteList`): its ⋯ menu has no Rename…, Delete… or List settings… for them, and the routes and tools answer 403, "#ops is bob's list: its tasks are yours to change, the list itself (its name, its settings, deleting it) is theirs and its space's owners'."
 Among a hundred people a list isn't everyone's to rename or delete.

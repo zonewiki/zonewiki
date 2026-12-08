@@ -399,7 +399,7 @@ func TestSharePrivateIsSeenWholeOrNotAtAll(t *testing.T) {
 			wk.BeginRequest()
 			wk.ReloadSettings()
 			sp, ok := wk.Space("journal")
-			if ok && wk.PlaceOf("spaces/journal/x").Sees(wk, bob) {
+			if ok && wk.Sees(wk.PlaceOf("spaces/journal/x"), bob) {
 				for _, p := range []string{"day", "a", "b", "c"} {
 					if !wk.CanSee(bob, "spaces/journal/"+p) || Exists(filepath.Join(wk.Cfg.Data, "spaces/~/alice/journal", p+".md")) {
 						seen <- "half moved: " + p

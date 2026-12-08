@@ -590,7 +590,7 @@ Public wikis in `docs/spec/security.md` says what they reach and why it is set i
 | A made space's (`spaces/<name>/AGENTS.md`, a folder's in it) | the space's owners | its members |
 | A personal space's | its user | their assistant |
 
-A guide, and a page it pulls in with a line `@other.md` (there yet or not), is written, renamed, moved, deleted, or made by a rename or a move, only by who writes that guide (`guideRefused`, `guidePage`, `guideImports` in `go/internal/wiki/access.go`; the pulled-in pages are looked up at most once a second). What the wiki's guide pulls in is read in one place (`wikiGuidePulls`), for its place and for who writes it alike, and its place is written by an admin alone (`Place.Writes`), so a page a line has just pulled in is no one else's to write even for that second.
+A guide, and a page it pulls in with a line `@other.md` (there yet or not), is written, renamed, moved, deleted, or made by a rename or a move, only by who writes that guide (`guideRefused`, `guidePage`, `guideImports` in `go/internal/wiki/access.go`; the pulled-in pages are looked up at most once a second). What the wiki's guide pulls in is read in one place (`wikiGuidePulls`), for its place and for who writes it alike, and its place is written by an admin alone (`Writes`), so a page a line has just pulled in is no one else's to write even for that second.
 **A guide pulls in only pages of its own place**: a line naming a page elsewhere stays as written, and that page is written and read as any page where it is.
 **A line pulls in only a page it names plainly** (`PullTarget` in `go/internal/wiki/guides.go`): one whose path holds `?`, `#`, `[`, `(` or `%` (a link's text, an address, an escape), or leaves the wiki's folder at any step, even to come back (`../wiki/x.md`), pulls in nothing, for every guide and for what an assistant is given of it, so that re-spelling a link (a rename re-pointing it, a tag's rename escaping it) never turns a line into a pull of another page.
 What a guide pulls in is read nearest first (`PullsNearestFirst` in `go/internal/wiki/guides.go`, for the wiki's guide, the spaces' and what an assistant is given of them): the guides (the wiki's at the top, or all of the spaces'), then what they pull in, and so on, 3 steps at most, each file's lines read where it is nearest to a guide; so taking a file or a line away (a delete, a move, an edit) only ever makes the guides pull in less.
@@ -600,7 +600,7 @@ An admin who doesn't own a made space doesn't write its guide.
 
 **The wiki's guide is a place of its own, with a fixed list: every user reads it, admins write it** (`Place.WikiGuide`; `PlaceOf` gives it for `wiki-guide`, the top's `AGENTS.md` and `CLAUDE.md` and the pages of the main space's folder they pull in).
 It is read whatever the main space's list says, narrowed or off, its file missing too, and by a connection given only some spaces or none.
-It is kept at the wiki's top, and its history is the main space's: it is in no search result, list or history of someone outside the main space (`Place.Finds`, `CanFind`).
+It is kept at the wiki's top, and its history is the main space's: it is in no search result, list or history of someone outside the main space (`Finds`, `CanFind`).
 A visitor and Zonewiki itself read it where they read the main space; a disabled user doesn't.
 
 #### Why guides are their owners'
@@ -1409,7 +1409,7 @@ Without users nothing is private, and `spaces/` is an ordinary folder.
 
 ### How private pages are kept
 
-**The rule lives in one place** (the access code: `go/internal/wiki/place.go`, `go/internal/wiki/membership.go`, `go/internal/wiki/access.go`): `PlaceOf(slug)` (the page's place: everyone's, one user's, a group's or no one's; `Place.Sees`, `Place.Own`, and `Place.Within`: whoever sees this place sees that one, which a link's mark and a move ask),
+**The rule lives in one place** (the access code: `go/internal/wiki/place.go`, `go/internal/wiki/membership.go`, `go/internal/wiki/access.go`): `PlaceOf(slug)` (the page's place: everyone's, one user's, a group's or no one's; `Sees`, `Own`, and `Within`: whoever sees this place sees that one, which a link's mark and a move ask),
 `CanSee(user, slug)`,
 `CanWrite(user, slug)` (the same pages: everything shared is editable),
 `CanSeePath(user, rel)` for files as git names them (pages, a user's uploads and tasks in `spaces/~/<user>/_assets/` and `_tasks/`, which the private folder covers, and a group's pages and uploads in `spaces/<group>/`: Group pages, below),
@@ -1523,7 +1523,7 @@ It links to no folder or page, and for an admin names the folders in `spaces/` t
 
 ### Who sees a group's folder
 
-Whom the space's member list takes in now (`PlaceOf` in `go/internal/wiki/place.go`, `Place.Sees` in `go/internal/wiki/membership.go`): for a group's folder, the group's members (`MemberOf(user, group)`) and the owners the list names.
+Whom the space's member list takes in now (`PlaceOf` in `go/internal/wiki/place.go`, `Sees` in `go/internal/wiki/membership.go`): for a group's folder, the group's members (`MemberOf(user, group)`) and the owners the list names.
 Put in the group, you see its folder at your next request; taken out, or disabled, you no longer do.
 **An admin is no member by being admin** and sees nothing of the folder, as an admin sees no private page, unless the list names them, `admins` or a group they are in; they can put themselves on the list or in a group it names, which its members see under Manage… (Making and managing a space, below).
 A viewer in it reads and changes nothing.
@@ -1609,7 +1609,7 @@ A user called `everyone` or `admins` from before those names were kept is never 
 
 ### Making and managing a space
 
-**Spaces** (`/spaces`, a tab of Settings beside Groups; `go/internal/web/spacesweb.go`, the operations in `go/internal/wiki/spaceops.go`) lists the spaces you are in, the main one first: each by its title, with its name, its member list as written, the people it comes to (more than eight by their number) and your role (you own it, write in it or read in it: `Writes`, from `Place.Writes`, so a viewer reads).
+**Spaces** (`/spaces`, a tab of Settings beside Groups; `go/internal/web/spacesweb.go`, the operations in `go/internal/wiki/spaceops.go`) lists the spaces you are in, the main one first: each by its title, with its name, its member list as written, the people it comes to (more than eight by their number) and your role (you own it, write in it or read in it: `Writes`, from `Writes`, so a viewer reads).
 **A title is anyone's to give, the name a space's own**: wherever a space is offered among others by its title (the Spaces menu and its tooltip, search's Where, a new page's, an import's and a list's For, Share…, Remove's targets) its name stands beside it where the two differ, "The garden (garden)" (`SpaceLabel`), so a space made to look like another is told apart.
 
 | Action | Who may | What it does |
@@ -1709,7 +1709,7 @@ Make private refuses with the same words.
 A list deleted without naming another leaves its tasks in the space, in its own `general` (The list general in `docs/spec/tasks.md`), which goes only with a list named for them: no task of a space ends up outside it unasked.
 Then its name leaves every connection's limit (where "only this space" becomes "no space"), and its file is kept with `ended = yes`, its member list as it stood: **an ended space is kept, closed**, and its name stays taken.
 Its members, as its list takes them in (a group's people as they are now, a disabled user none), read its history and its Deleted Pages: Changes, the versions of its pages and what each changed (`listOf`: a closed list takes in whom its entries do, to read alone).
-Nobody changes anything in it, through any door, its owners neither: no page, upload, task or list is written there, nothing moves in or out, no deleted page comes back there and no undo writes there (`Place.Writes` says no to who is in a closed place, `closedTo`, and `StoreUpload` asks it for every upload); the refusal says why ("The garden has ended: nothing in it changes. Restore the space first (its owners or an admin, under Ended on Spaces)": `WriteRefused`; of a space Make private ended, which is never restored, "The shed has ended: its owner closed it for good, so it can't be restored and nothing in it changes."), and Deleted Pages and a deleted page's view say it where Restore would be (`NoRestoreWhy`).
+Nobody changes anything in it, through any door, its owners neither: no page, upload, task or list is written there, nothing moves in or out, no deleted page comes back there and no undo writes there (`Writes` says no to who is in a closed place, `closedTo`, and `StoreUpload` asks it for every upload); the refusal says why ("The garden has ended: nothing in it changes. Restore the space first (its owners or an admin, under Ended on Spaces)": `WriteRefused`; of a space Make private ended, which is never restored, "The shed has ended: its owner closed it for good, so it can't be restored and nothing in it changes."), and Deleted Pages and a deleted page's view say it where Restore would be (`NoRestoreWhy`).
 Its member list and title stay as they stood: no one manages it while it is ended (`ManagesSpace`), and its routes refuse its members and an admin with the same words.
 **Ended** on Spaces lists it to its members, with its member list as it stood and the people it takes in, its **Changes** (`/changes?under=spaces/<name>`) and **Deleted Pages**, and to an admin, every ended space, with its list and no link into it (`EndedSpaces`); no Manage… and no Leave….
 A space Make private ended is listed there too, its name being taken, marked "closed for good by its owner: it can't be restored" (`Space.EndedPrivate`) and without Restore; the section's help says an owner or an admin restores an ended space "but not one closed for good", and nothing there says that a private space of its name exists.
@@ -1772,7 +1772,7 @@ A move between two places is by whoever writes in both, asked first (`checkReade
 
 ### Links and new pages on a group's page
 
-**A link whose target not every reader of the page sees** is marked for who does see it (a link to a group's page `.wikilink-group`: a 👥 after it, "Links to a page of @dev: others see plain text"; one to your private page `.wikilink-private` with its 🔒, as from a shared page; `Place.Within` in `wikilinker`; the live preview too): from a shared page to a group's, from a group's page to one of your private pages or to another group's.
+**A link whose target not every reader of the page sees** is marked for who does see it (a link to a group's page `.wikilink-group`: a 👥 after it, "Links to a page of @dev: others see plain text"; one to your private page `.wikilink-private` with its 🔒, as from a shared page; `Within` in `wikilinker`; the live preview too): from a shared page to a group's, from a group's page to one of your private pages or to another group's.
 Not within the group, and not into a group that includes it.
 To the others the link is its words.
 

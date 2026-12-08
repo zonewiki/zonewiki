@@ -112,7 +112,7 @@ func TestMakePrivateMovesThePagesIntoPrivateAndEndsTheSpace(t *testing.T) {
 		t.Errorf("the private space: %+v %q", got, wk.PrivateSpaceTitle(alice, "shed"))
 	}
 	sp, ok := wk.Space("shed")
-	if !ok || !sp.Ended || !wk.SpaceNameTaken("shed") || !spacePlace("shed").Sees(wk, alice) {
+	if !ok || !sp.Ended || !wk.SpaceNameTaken("shed") || !wk.Sees(spacePlace("shed"), alice) {
 		t.Errorf("the made space: %+v", sp)
 	}
 	if Exists(filepath.Join(wk.Cfg.Data, "spaces/shed")) {

@@ -188,7 +188,7 @@ func TestAPrivateSpacesPlaceIsItsFolder(t *testing.T) {
 }
 
 // What every reader of a place sees of the tasks a page there names
-// (Place.tasksEveryReaderSees, for the search index): a private page's
+// (tasksEveryReaderSees, for the search index): a private page's
 // user's own alone, never by way of a space, the main space neither (a
 // connection of theirs may be given their private place alone); a page of
 // the main space the shared ones; a made space's none (a connection given
@@ -203,7 +203,7 @@ func TestWhatEveryReaderOfAPlaceSees(t *testing.T) {
 			refs = append(refs, task.ID, task.ID[:8])
 		}
 		got := []string{}
-		for ref, task := range wk.PlaceOf(slug).tasksEveryReaderSees(wk, append(refs, "ffffffffffff")) {
+		for ref, task := range wk.tasksEveryReaderSees(wk.PlaceOf(slug), append(refs, "ffffffffffff")) {
 			if task == nil {
 				continue // what it names isn't seen, or isn't there
 			}

@@ -439,7 +439,7 @@ func TestRolesInTheFile(t *testing.T) {
 		t.Fatal(err)
 	}
 	if !s.IsAdmin("a") || s.IsAdmin("b") || s.Users["b"].Role != wiki.RoleEditor || !s.Users["b"].Disabled ||
-		!s.IsViewer(wk, "c") || s.IsViewer(wk, "a") || !s.HasAdmin() {
+		!wk.IsViewer(s, "c") || wk.IsViewer(s, "a") || !s.HasAdmin() {
 		t.Errorf("%+v %+v %+v", s.Users["a"], s.Users["b"], s.Users["c"])
 	}
 	for text, want := range map[string]string{
@@ -568,8 +568,8 @@ func TestGroupOwners(t *testing.T) {
 		{"alice", "all", false, false},
 		{"alice", "dev", false, false}, // a group without owners is an admin's
 	} {
-		if s.OwnerOf(c.user, c.group) != c.owner || s.ManagesGroup(wk, c.user, c.group) != c.manages {
-			t.Errorf("%s and %s: owner %v, manages %v", c.user, c.group, s.OwnerOf(c.user, c.group), s.ManagesGroup(wk, c.user, c.group))
+		if s.OwnerOf(c.user, c.group) != c.owner || wk.ManagesGroup(s, c.user, c.group) != c.manages {
+			t.Errorf("%s and %s: owner %v, manages %v", c.user, c.group, s.OwnerOf(c.user, c.group), wk.ManagesGroup(s, c.user, c.group))
 		}
 	}
 	if _, err := wiki.ParseConfig(user("alice", "") + "[group apollo]\nmembers = alice\n"); err == nil {

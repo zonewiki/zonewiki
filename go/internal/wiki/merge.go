@@ -155,7 +155,7 @@ func (wk *Wiki) CommitOthersDrafts(user Asker, in func(rel string) bool) error {
 		if owner := p.author(); owner != "" && owner != user.Name {
 			byOwner[owner] = append(byOwner[owner], f.Filepath)
 		}
-		if p.ForMembers() && !p.Sees(wk, user) {
+		if p.ForMembers() && !wk.Sees(p, user) {
 			byGroup[p.Folder()] = append(byGroup[p.Folder()], f.Filepath)
 		}
 	}
