@@ -604,8 +604,9 @@ func TestMembershipIsAskedInOnePlace(t *testing.T) {
 // counted too, on a list of its own so that a write can't be traded for
 // one: a call, a method value or a method expression (f := s.WithUsers), so
 // that the copies with other spaces or users are made where they are today
-// alone; and an interface that declares either method, which would reach
-// Settings' without naming it. Not seen: a write
+// alone; an interface that declares either method, which would reach
+// Settings' without naming it; and settings written out (Settings{…}), a
+// copy with other users made without either. Not seen: a write
 // through a variable that was handed the map or slice itself
 // (m := s.Users; m[n] = u), or through package unsafe or reflect.
 func TestSettingsAreNotChangedOnceMade(t *testing.T) {
@@ -623,8 +624,11 @@ func TestSettingsAreNotChangedOnceMade(t *testing.T) {
 		"internal/wiki/configfile.go reloadSettings": 1, // WithSpaceBook: the spaces' files read with settings just read, before betweenRequests
 		"internal/wiki/spacefile.go takeSpaces":      1, // WithSpaceBook: a copy with the spaces' files read again
 		"internal/wiki/watch.go signedIn":            1, // WithUsers: a copy with a user who may sign in
+		"internal/people/configfile.go LoadSettings": 1, // Settings{…}: the settings a file makes, with their own memo
+		"internal/wiki/settingsedit.go SettingsOf":   1, // Settings{}: empty settings, where the text has an error
 	}
 	s := readSource(t)
+	settings := s.people.Scope().Lookup("Settings").Type()
 	writes := func(target ast.Expr) bool {
 		for e := target; e != nil; {
 			switch x := e.(type) {
@@ -666,6 +670,8 @@ func TestSettingsAreNotChangedOnceMade(t *testing.T) {
 		switch x := n.(type) {
 		case *ast.SelectorExpr:
 			return s.of(x, "Settings", "WithSpaceBook", "WithUsers")
+		case *ast.CompositeLit:
+			return types.Identical(s.info.TypeOf(x), settings)
 		case *ast.InterfaceType:
 			return slices.ContainsFunc(x.Methods.List, func(f *ast.Field) bool {
 				return slices.ContainsFunc(f.Names, func(id *ast.Ident) bool { return id.Name == "WithSpaceBook" || id.Name == "WithUsers" })
@@ -673,7 +679,7 @@ func TestSettingsAreNotChangedOnceMade(t *testing.T) {
 		}
 		return false
 	})
-	holdTo(t, []string{"no file"}, copies, copiesToday, "a copy of the settings with other spaces or users (WithSpaceBook, WithUsers: a call, a method value or expression, or an interface declaring one)", instead)
+	holdTo(t, []string{"no file"}, copies, copiesToday, "a copy of the settings with other spaces or users (WithSpaceBook, WithUsers: a call, a method value or expression, or an interface declaring one; or settings written out, Settings{…})", instead)
 }
 
 // What a connection was given less than its user sees (Asker.NoPrivate,
