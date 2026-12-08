@@ -1488,7 +1488,7 @@ def test_remove_closes_a_private_spaces_lists_and_only_me_brings_them_back(clien
     files = {f: f.read_bytes() for f in tasks.rglob("*") if f.is_file()}
     log = git(wiki, "log", "--format=%H %s", "--", f"{JOURNAL}/_tasks")
     asked = client.post("/spaces/private/journal/remove", headers=HOST)
-    assert "Its task lists #todo, #two (3 open tasks) close with it" in asked.data.decode(), asked.data
+    assert "Its task lists #todo, #two and 1 task in no list (3 open tasks) close with it" in asked.data.decode(), asked.data
     yes = re.search(r'name="confirmed" value="([^"]+)"', asked.data.decode()).group(1)
     assert client.post("/spaces/private/journal/remove", data={"confirmed": yes}, headers=HOST).status_code == 303
     assert until(lambda: not any(seen().values())), seen()
