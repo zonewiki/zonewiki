@@ -60,7 +60,7 @@ const (
 type commitWord struct {
 	words string
 	slots []slot
-	label func(m []string, e GitEntry, entries []GitEntry) string
+	label func(m []string, path string, timeOf func(sha string) (string, bool)) string
 	re    *regexp.Regexp
 }
 
@@ -78,8 +78,8 @@ func commitWords(words string, slots ...slot) commitWord {
 }
 
 // labelled: w, which a page's history names label (its matched slots,
-// the commit's entry and the page's entries).
-func (w commitWord) labelled(label func(m []string, e GitEntry, entries []GitEntry) string) commitWord {
+// the page's path at the commit, and the time of a version of the page).
+func (w commitWord) labelled(label func(m []string, path string, timeOf func(sha string) (string, bool)) string) commitWord {
 	w.label = label
 	return w
 }
@@ -131,13 +131,13 @@ var (
 		"Moved from Notes", "Moved to the wiki as “%s”", "Link updated (a note moved to the wiki)"))
 	noteAppended = commitWords("Append %s to %s", aName, aName).labelled(moved(
 		"Note appended", "Appended to “%s”", "Link updated (a note appended to a page)"))
-	pageRestored = commitWords("Restore %s to %s", aName, aSha).labelled(func(m []string, _ GitEntry, entries []GitEntry) string {
-		return versionOf(entries, m[1], "Restored the version of ", "Restored an older version")
+	pageRestored = commitWords("Restore %s to %s", aName, aSha).labelled(func(m []string, _ string, timeOf func(string) (string, bool)) string {
+		return versionOf(timeOf, m[1], "Restored the version of ", "Restored an older version")
 	})
-	changeUndone = commitWords("Undo %s: %s", aSha, aText).labelled(func(m []string, _ GitEntry, entries []GitEntry) string {
-		return versionOf(entries, m[0], "Undid the change of ", "Undid a change")
+	changeUndone = commitWords("Undo %s: %s", aSha, aText).labelled(func(m []string, _ string, timeOf func(string) (string, bool)) string {
+		return versionOf(timeOf, m[0], "Undid the change of ", "Undid a change")
 	})
-	changesUndone = commitWords("Undo %s changes: %s", aCount, aText).labelled(func(m []string, _ GitEntry, _ []GitEntry) string {
+	changesUndone = commitWords("Undo %s changes: %s", aCount, aText).labelled(func(m []string, _ string, _ func(string) (string, bool)) string {
 		return "Undid " + m[0] + " changes"
 	})
 )
@@ -299,18 +299,18 @@ func (w commitWord) startsLike(subject string) bool {
 }
 
 // says: a label that is these words whatever the slots.
-func says(label string) func([]string, GitEntry, []GitEntry) string {
-	return func([]string, GitEntry, []GitEntry) string { return label }
+func says(label string) func([]string, string, func(string) (string, bool)) string {
+	return func([]string, string, func(string) (string, bool)) string { return label }
 }
 
 // moved: the label of a commit that took a page (slot 0) to another
 // (slot 1): to, from, beside, by the page whose history it is: the new
 // one (to, %s the old name), the old one (from, %s the new name), or one
 // whose link to it was changed (beside, %s the old name).
-func moved(to, from, beside string) func([]string, GitEntry, []GitEntry) string {
-	return func(m []string, e GitEntry, _ []GitEntry) string {
+func moved(to, from, beside string) func([]string, string, func(string) (string, bool)) string {
+	return func(m []string, path string, _ func(string) (string, bool)) string {
 		fill := func(label, name string) string { return strings.Replace(label, "%s", name, 1) }
-		switch e.Path {
+		switch path {
 		case m[1] + ".md":
 			return fill(to, m[0])
 		case m[0] + ".md":
@@ -320,15 +320,29 @@ func moved(to, from, beside string) func([]string, GitEntry, []GitEntry) string 
 	}
 }
 
-// versionOf: found and the time of the version sha (a prefix) among the
-// page's entries; none when it isn't one of them.
-func versionOf(entries []GitEntry, sha, found, none string) string {
-	for _, old := range entries {
-		if strings.HasPrefix(old.Sha, sha) {
-			return found + old.Time
-		}
+// versionOf: found and the time of the version sha (a prefix) of the
+// page (timeOf); none when it isn't one of its versions.
+func versionOf(timeOf func(sha string) (string, bool), sha, found, none string) string {
+	if t, ok := timeOf(sha); ok {
+		return found + t
 	}
 	return none
+}
+
+// historyLabel: what a page's history names a commit of subject by kind
+// (the label of the first entry of commitWordings whose words it is),
+// given the page's path at the commit and the time of a version of the
+// page by its sha (a prefix); false for a subject no label names.
+func historyLabel(subject, path string, timeOf func(sha string) (string, bool)) (string, bool) {
+	for _, w := range commitWordings {
+		if w.label == nil {
+			continue
+		}
+		if m := w.read(subject); m != nil {
+			return w.label(m, path, timeOf), true
+		}
+	}
+	return "", false
 }
 
 // PageCreatedMessage: the subject of a commit that made the page slug.

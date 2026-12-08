@@ -16,15 +16,16 @@ import (
 // commitWordings); others as written.
 func VersionLabel(e GitEntry, entries []GitEntry) string {
 	msg := CommitWhat(e.Msg, e.CommitMark)
-	for _, w := range commitWordings {
-		if w.label == nil {
-			continue
+	label, ok := historyLabel(msg, e.Path, func(sha string) (string, bool) {
+		if i := VersionIndex(entries, sha); i >= 0 {
+			return entries[i].Time, true
 		}
-		if m := w.read(msg); m != nil {
-			return w.label(m, e, entries)
-		}
+		return "", false
+	})
+	if !ok {
+		return msg
 	}
-	return msg
+	return label
 }
 
 // VersionIndex: the entry of sha (a prefix), -1 when none.
