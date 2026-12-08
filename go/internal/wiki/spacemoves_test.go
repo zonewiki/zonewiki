@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/people"
+	"zonewiki/internal/refusal"
 	"zonewiki/internal/taskmodel"
 )
 
@@ -131,7 +132,7 @@ func TestAMoveBetweenSpacesChangesNoComments(t *testing.T) {
 	data.Set("list", "board")
 	data.Set("confirm", yes)
 	data.Set("comments", []any{})
-	if _, err := wk.UpdateTask(AsUser("alice"), task.ID, data, ""); !refusedWith(err, RefusedInvalid) {
+	if _, err := wk.UpdateTask(AsUser("alice"), task.ID, data, ""); !refusedWith(err, refusal.RefusedInvalid) {
 		t.Errorf("moved and its comments changed in one write: %v", err)
 	}
 	if got := openByID(wk, "alice")[task.ID]; got.List != "beds" || len(got.Comments) != 1 {
@@ -150,8 +151,8 @@ func TestAMoveIntoASpaceTheMoverIsntInIsToNoList(t *testing.T) {
 	for _, to := range []string{"yard/plots", "dev/devboard", "nowhere/plots"} {
 		for _, confirm := range []string{"", to + "#000000000000"} {
 			err := moveTask(wk, "bob", task.ID, to, confirm)
-			rf, ok := RefusalOf(err)
-			if !ok || rf.Kind != RefusedNotFound && rf.Kind != RefusedInvalid {
+			rf, ok := refusal.RefusalOf(err)
+			if !ok || rf.Kind != refusal.RefusedNotFound && rf.Kind != refusal.RefusedInvalid {
 				t.Errorf("bob → %s: %v", to, err)
 				continue
 			}
@@ -194,8 +195,8 @@ func TestAMoveIntoASpaceNotGivenOrEndedIsToNoList(t *testing.T) {
 				data.Set("confirm", confirm)
 			}
 			_, err := wk.UpdateTask(c.who, task.ID, data, "")
-			rf, ok := RefusalOf(err)
-			if !ok || rf.Kind != RefusedNotFound && rf.Kind != RefusedInvalid {
+			rf, ok := refusal.RefusalOf(err)
+			if !ok || rf.Kind != refusal.RefusedNotFound && rf.Kind != refusal.RefusedInvalid {
 				t.Errorf("→ %s: %v", c.to, err)
 				continue
 			}
@@ -287,8 +288,8 @@ func TestAListGoesOnlyWhereItsMoverWrites(t *testing.T) {
 	writeSpace(t, wk, "garden", "members = alice:owns, bob:owns\n")
 	_, read := wk.SetListPlaceOp(AsUser("bob"), "garden/beds", "yard", "", "")
 	_, out := wk.SetListPlaceOp(AsUser("bob"), "garden/beds", "nowhere", "", "")
-	rr, ok1 := RefusalOf(read)
-	ro, ok2 := RefusalOf(out)
+	rr, ok1 := refusal.RefusalOf(read)
+	ro, ok2 := refusal.RefusalOf(out)
 	if !ok1 || !ok2 || strings.Replace(rr.Text(), "yard", "X", 1) != strings.Replace(ro.Text(), "nowhere", "X", 1) || rr.Kind != ro.Kind {
 		t.Errorf("into yard, which bob isn't in: %v; into nowhere, which isn't there: %v", read, out)
 	}

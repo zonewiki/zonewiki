@@ -15,6 +15,7 @@ import (
 	"time"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/place"
+	"zonewiki/internal/refusal"
 )
 
 // GuideSlug: the user's guide for keeping this wiki, a page like any other.
@@ -337,7 +338,7 @@ func (wk *Wiki) guidePullsRefused(user Asker, over map[string]*string) error {
 	after := wk.readGuidePulls(over)
 	for _, slug := range slices.Sorted(maps.Keys(after)) {
 		if p := wk.placeApart(slug); !before[slug] && !(wk.Sees(p, user) && wk.Writes(p, user)) {
-			return RefuseAs(RefusedNotFound, msgNoPage, slug)
+			return refusal.RefuseAs(refusal.RefusedNotFound, msgNoPage, slug)
 		}
 	}
 	return nil

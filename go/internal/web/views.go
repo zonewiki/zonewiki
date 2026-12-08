@@ -27,6 +27,7 @@ import (
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/place"
+	"zonewiki/internal/refusal"
 	"zonewiki/internal/render"
 	"zonewiki/internal/wiki"
 )
@@ -1183,7 +1184,7 @@ func (sv *Server) renameAsk(user wiki.Asker, slug, name string) (shown, ask, con
 	if a := (*wiki.AskError)(nil); errors.As(err, &a) {
 		return newSlug, a.Text(), a.Confirm(newSlug), ""
 	}
-	if pe, ok := wiki.RefusalOf(err); ok {
+	if pe, ok := refusal.RefusalOf(err); ok {
 		return name, "", "", pe.Text()
 	}
 	return name, "", "", ""
@@ -1201,7 +1202,7 @@ func (sv *Server) promoteAsk(user wiki.Asker, slug, to, link string) (refused, a
 	if a := (*wiki.AskError)(nil); errors.As(err, &a) {
 		return "", a.Text(), a.Confirm(to)
 	}
-	if pe, ok := wiki.RefusalOf(err); ok {
+	if pe, ok := refusal.RefusalOf(err); ok {
 		return pe.Text(), "", ""
 	}
 	return "", "", ""

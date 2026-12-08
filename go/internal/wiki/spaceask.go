@@ -19,6 +19,7 @@ import (
 	"strings"
 	"time"
 	"zonewiki/internal/oplog"
+	"zonewiki/internal/refusal"
 )
 
 // SpaceAsk: an ask to join a space, at an owner's (Watched.Asks): when,
@@ -135,7 +136,7 @@ func (wk *Wiki) asksToday(s *Settings, asker string) int {
 // ErrNotFound, as for a space that isn't there.
 func (wk *Wiki) AskToJoin(user Asker, name string) error {
 	if !wk.listedToBoth(user, name) {
-		return ErrNotFound
+		return refusal.ErrNotFound
 	}
 	s := wk.LatestSettings()
 	sp, p, _ := wk.listedTo(s, user, name)

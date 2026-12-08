@@ -2,7 +2,7 @@
 // browser's routes and the MCP tools share, so a page is checked, kept and
 // committed the same way whichever door the write came through. An
 // operation takes the user and does every check itself; a refusal is a
-// *refusalError (refusal.go), which the routes turn into a status or a
+// *refusalError (package refusal), which the routes turn into a status or a
 // dialog's message, the tools into a tool error. suffix follows a commit's message (the MCP
 // tools' summary and "(MCP)").
 
@@ -24,6 +24,7 @@ import (
 	"zonewiki/internal/mdimport"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/oplog"
+	"zonewiki/internal/refusal"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
 )
@@ -46,9 +47,9 @@ func (wk *Wiki) writablePage(user Asker, slug string) (string, error) {
 // answers as missing, with msg.
 func (wk *Wiki) notWritable(user Asker, slug string, msg said) error {
 	if wk.ReadOnly(user, slug) && wk.SafePath(slug) != "" {
-		return RefuseSaid(RefusedReadOnly, wk.ReadOnlyWhy(user, slug))
+		return refusal.RefuseSaid(refusal.RefusedReadOnly, wk.ReadOnlyWhy(user, slug))
 	}
-	return RefuseSaid(RefusedNotFound, msg)
+	return refusal.RefuseSaid(refusal.RefusedNotFound, msg)
 }
 
 // fileWrite: a file an operation writes (writeFiles): the text it is to
@@ -227,7 +228,7 @@ func (wk *Wiki) DeletePageOp(user Asker, slug, suffix string) (kept bool, err er
 		return false, err
 	}
 	if wk.IsProtected(slug) {
-		return false, RefuseAs(RefusedProtected, msgPageHomeNotDeleted, slug)
+		return false, refusal.RefuseAs(refusal.RefusedProtected, msgPageHomeNotDeleted, slug)
 	}
 	keep := func() (err error) {
 		kept, err = wk.keepPending(path, slug)
@@ -247,7 +248,7 @@ func (wk *Wiki) DeletePageOp(user Asker, slug, suffix string) (kept bool, err er
 // first. old: its text before, nil when it was deleted.
 func (wk *Wiki) RestorePageOp(user Asker, slug, sha, suffix string) (old *string, kept bool, err error) {
 	if !wk.Cfg.GitEnabled {
-		return nil, false, RefuseAs(RefusedNotFound, msgPageNoHistory)
+		return nil, false, refusal.RefuseAs(refusal.RefusedNotFound, msgPageNoHistory)
 	}
 	path := ""
 	if wk.CanWrite(user, slug) {
@@ -263,7 +264,7 @@ func (wk *Wiki) RestorePageOp(user Asker, slug, sha, suffix string) (old *string
 	}
 	content, deleted, ok := wk.VersionText(path, log, sha)
 	if !ok || deleted {
-		return nil, false, RefuseAs(RefusedNotFound, msgPageVersionHasNoText, short, slug)
+		return nil, false, refusal.RefuseAs(refusal.RefusedNotFound, msgPageVersionHasNoText, short, slug)
 	}
 	return wk.restoreText(user, path, slug, content, short, suffix)
 }
@@ -277,7 +278,7 @@ func (wk *Wiki) RestorePageOp(user Asker, slug, sha, suffix string) (old *string
 // History restores a version of it).
 func (wk *Wiki) RestoreDeletedOp(user Asker, slug, sha, suffix string) (kept bool, err error) {
 	if !wk.Cfg.GitEnabled {
-		return false, RefuseAs(RefusedNotFound, msgPageNoHistory)
+		return false, refusal.RefuseAs(refusal.RefusedNotFound, msgPageNoHistory)
 	}
 	path := ""
 	if wk.CanWrite(user, slug) {
@@ -287,11 +288,11 @@ func (wk *Wiki) RestoreDeletedOp(user Asker, slug, sha, suffix string) (kept boo
 		return false, wk.notWritable(user, slug, msgNoPage.With(slug))
 	}
 	if Exists(path) {
-		return false, RefuseAs(RefusedExists, msgPageExists, slug)
+		return false, refusal.RefuseAs(refusal.RefusedExists, msgPageExists, slug)
 	}
 	version, content, ok := wk.DeletedVersion(user, slug, sha)
 	if !ok {
-		return false, RefuseAs(RefusedNotFound, msgPageVersionHasNoText, mdtext.RunePrefix(sha, 7), slug)
+		return false, refusal.RefuseAs(refusal.RefusedNotFound, msgPageVersionHasNoText, mdtext.RunePrefix(sha, 7), slug)
 	}
 	_, kept, err = wk.restoreText(user, path, slug, content, mdtext.RunePrefix(version, 7), suffix)
 	return kept, err
@@ -304,7 +305,7 @@ func (wk *Wiki) restoreText(user Asker, path, slug, content, short, suffix strin
 		return nil, false, err
 	}
 	if old != nil && *old == content {
-		return old, false, RefuseAs(RefusedUnchanged, msgPageAlreadyVersion, slug, short)
+		return old, false, refusal.RefuseAs(refusal.RefusedUnchanged, msgPageAlreadyVersion, slug, short)
 	}
 	keep := func() (err error) {
 		kept, err = wk.keepPending(path, slug)
@@ -383,7 +384,7 @@ func (wk *Wiki) writePagesOp(user Asker, w pagesWrite) (kept int, err error) {
 			case !wk.CanWrite(user, p.slug):
 				return 0, wk.notWritable(user, p.slug, msgPageFolderNotYours.With(p.slug, wk.NotYoursFolder(p.slug)))
 			case Exists(path):
-				return 0, RefuseAs(RefusedExists, msgPageExists, p.slug)
+				return 0, refusal.RefuseAs(refusal.RefusedExists, msgPageExists, p.slug)
 			}
 			paths[i] = path
 			room += int64(len(p.text))
@@ -396,7 +397,7 @@ func (wk *Wiki) writePagesOp(user Asker, w pagesWrite) (kept int, err error) {
 			there = append(there, path)
 		}
 		if seen[paths[i]] {
-			return 0, Refuse(msgPageNamedTwice, p.slug)
+			return 0, refusal.Refuse(msgPageNamedTwice, p.slug)
 		}
 		seen[paths[i]] = true
 	}
@@ -495,10 +496,10 @@ func (wk *Wiki) LinkNewOp(user Asker, on, slug string) (target string, err error
 	on, slug = mdtext.ToSlug(on), mdtext.ToSlug(slug)
 	p := wk.PlaceOf(on)
 	if on == "" || slug == "" || !wk.CanSee(user, on) || p.Shared() {
-		return "", RefuseAs(RefusedNotFound, msgNoPage, on)
+		return "", refusal.RefuseAs(refusal.RefusedNotFound, msgNoPage, on)
 	}
 	if target, _ = wk.SharedNewOffer(user, slug, NewFrom(p)); target == "" {
-		return "", Refuse(msgPageNothingToMake)
+		return "", refusal.Refuse(msgPageNothingToMake)
 	}
 	if !wk.CanWrite(user, target) {
 		return "", wk.notWritable(user, target, msgNoPage.With(target))
@@ -513,10 +514,10 @@ func (wk *Wiki) LinkNewOp(user Asker, on, slug string) (target string, err error
 func (wk *Wiki) RelinkOp(rq *Req, on, slug, target string) error {
 	on, slug, target = mdtext.ToSlug(on), mdtext.ToSlug(slug), mdtext.ToSlug(target)
 	if on == "" || slug == "" || !wk.CanSee(rq.User, on) {
-		return RefuseAs(RefusedNotFound, msgNoPage, on)
+		return refusal.RefuseAs(refusal.RefusedNotFound, msgNoPage, on)
 	}
 	if p := wk.SafePath(slug); p == "" || Exists(p) || !slices.Contains(wk.SameNamePages(rq, slug, MaxSameName), target) {
-		return Refuse(msgPageNotLookedFor, target, slug)
+		return refusal.Refuse(msgPageNotLookedFor, target, slug)
 	}
 	return wk.pointLinksOp(rq.User, on, slug, target)
 }
@@ -541,7 +542,7 @@ func (wk *Wiki) pointLinksOp(user Asker, on, slug, target string) error {
 		})
 		text := wk.RewritePageLinks(mdtext.UnmaskCode(masked, stash), slug, target, on, "")
 		if text == old {
-			return "", Refuse(msgPageNoLinkTo, on, slug)
+			return "", refusal.Refuse(msgPageNoLinkTo, on, slug)
 		}
 		return text, nil
 	})
@@ -632,9 +633,9 @@ func (wk *Wiki) CheckRename(user Asker, slug, newSlug, yes string) (path, newPat
 	}
 	switch newPath = wk.SafePath(newSlug); {
 	case wk.IsProtected(slug):
-		err = RefuseAs(RefusedProtected, msgPageHomeNotRenamed, slug)
+		err = refusal.RefuseAs(refusal.RefusedProtected, msgPageHomeNotRenamed, slug)
 	case newSlug == slug:
-		err = RefuseAs(RefusedUnchanged, msgPageAlreadyCalled, slug)
+		err = refusal.RefuseAs(refusal.RefusedUnchanged, msgPageAlreadyCalled, slug)
 	default:
 		err = wk.checkTarget(user, slug, newSlug, yes)
 	}
@@ -654,11 +655,11 @@ func (wk *Wiki) checkTarget(user Asker, slug, newSlug, yes string) error {
 	case newPath == "":
 		return unsafeRefusal(newSlug, false)
 	case wk.ReadOnly(user, newSlug):
-		return RefuseSaid(RefusedReadOnly, wk.ReadOnlyWhy(user, newSlug))
+		return refusal.RefuseSaid(refusal.RefusedReadOnly, wk.ReadOnlyWhy(user, newSlug))
 	case !wk.CanWrite(user, newSlug):
-		return Refuse(msgPageFolderNotYours, newSlug, wk.NotYoursFolder(newSlug))
+		return refusal.Refuse(msgPageFolderNotYours, newSlug, wk.NotYoursFolder(newSlug))
 	case Exists(newPath):
-		return RefuseAs(RefusedExists, msgPageExists, newSlug)
+		return refusal.RefuseAs(refusal.RefusedExists, msgPageExists, newSlug)
 	}
 	if err := wk.movePullsRefused(user, map[string]string{slug: newSlug}); err != nil {
 		return err
@@ -702,9 +703,9 @@ func (wk *Wiki) CheckFolderMove(user Asker, folder, newFolder, yes string) ([]st
 // (SpaceTop), isn't moved: user's own private space's says what moves it.
 func (wk *Wiki) folderTopRefused(user Asker, folder string) error {
 	if !spaceTopByName(folder) {
-		return Refuse(msgFolderPrivateTop, folder)
+		return refusal.Refuse(msgFolderPrivateTop, folder)
 	}
-	return Refuse(msgFolderSpaceTop, folder)
+	return refusal.Refuse(msgFolderSpaceTop, folder)
 }
 
 // checkFolderPages: CheckFolderMove of a folder that isn't a space's own:
@@ -716,13 +717,13 @@ func (wk *Wiki) folderTopRefused(user Asker, folder string) error {
 func (wk *Wiki) checkFolderPages(user Asker, folder, newFolder, yes string) ([]string, error) {
 	switch {
 	case newFolder == folder:
-		return nil, RefuseAs(RefusedUnchanged, msgFolderAlreadyCalled, folder)
+		return nil, refusal.RefuseAs(refusal.RefusedUnchanged, msgFolderAlreadyCalled, folder)
 	case strings.HasPrefix(newFolder, folder+"/"):
-		return nil, Refuse(msgFolderIntoItself, folder)
+		return nil, refusal.Refuse(msgFolderIntoItself, folder)
 	case wk.SafePath(newFolder+"/page") == "":
 		return nil, unsafeRefusal(newFolder, true)
 	case wk.SafePath(folder+"/page") == "":
-		return nil, RefuseAs(RefusedNotFound, msgNoFolder, folder) // a name with a line break, as SafePath
+		return nil, refusal.RefuseAs(refusal.RefusedNotFound, msgNoFolder, folder) // a name with a line break, as SafePath
 	}
 	var paths, taken []string
 	moved, hidden := map[string]string{}, false
@@ -741,14 +742,14 @@ func (wk *Wiki) checkFolderPages(user Asker, folder, newFolder, yes string) ([]s
 			// One they see and may not change says why (a space they read
 			// alone); anywhere else the refusal names no place.
 			if wk.ReadOnly(user, s) && wk.SafePath(s) != "" {
-				return nil, RefuseSaid(RefusedReadOnly, wk.ReadOnlyWhy(user, s))
+				return nil, refusal.RefuseSaid(refusal.RefusedReadOnly, wk.ReadOnlyWhy(user, s))
 			} else if !wk.CanWrite(user, s) {
-				return nil, Refuse(msgFolderMoveNotYours, folder)
+				return nil, refusal.Refuse(msgFolderMoveNotYours, folder)
 			}
 		}
 		np := wk.SafePath(n)
 		if np == "" {
-			return nil, Refuse(msgFolderMoveCantBePage, n)
+			return nil, refusal.Refuse(msgFolderMoveCantBePage, n)
 		}
 		if Exists(np) {
 			taken = append(taken, n)
@@ -758,13 +759,13 @@ func (wk *Wiki) checkFolderPages(user Asker, folder, newFolder, yes string) ([]s
 	}
 	switch {
 	case len(paths) == 0:
-		return nil, RefuseAs(RefusedNotFound, msgNoFolder, folder)
+		return nil, refusal.RefuseAs(refusal.RefusedNotFound, msgNoFolder, folder)
 	case hidden:
 		// spaces/ itself, say: it holds the spaces of others too.
-		return nil, Refuse(msgFolderMoveNotYours, folder)
+		return nil, refusal.Refuse(msgFolderMoveNotYours, folder)
 	}
 	if len(taken) > 0 {
-		return nil, RefuseAs(RefusedExists, msgFolderMovePagesExist, strings.Join(taken, ", "))
+		return nil, refusal.RefuseAs(refusal.RefusedExists, msgFolderMovePagesExist, strings.Join(taken, ", "))
 	}
 	if err := wk.movePullsRefused(user, moved); err != nil {
 		return nil, err
@@ -773,8 +774,8 @@ func (wk *Wiki) checkFolderPages(user Asker, folder, newFolder, yes string) ([]s
 		return nil, err
 	}
 	if err := wk.checkReaders(moved, yes); err != nil {
-		if pe, ok := RefusalOf(err); ok {
-			return nil, Refuse(msgFolderNothingMoved, pe)
+		if pe, ok := refusal.RefusalOf(err); ok {
+			return nil, refusal.Refuse(msgFolderNothingMoved, pe)
 		}
 		return nil, err
 	}
@@ -866,7 +867,7 @@ func (wk *Wiki) checkTagRenameLocked(user Asker, tag, newName string, merge bool
 	if err != nil {
 		return nil, err
 	}
-	notFound := RefuseAs(RefusedNotFound, msgTagRenameNoTag)
+	notFound := refusal.RefuseAs(refusal.RefusedNotFound, msgTagRenameNoTag)
 	files, err := wk.readTagFiles()
 	if err != nil {
 		return nil, err
@@ -884,10 +885,10 @@ func (wk *Wiki) checkTagRenameLocked(user Asker, tag, newName string, merge bool
 	plan := &tagPlan{Old: old, name: name, owners: wk.tagOwners(user, shared)}
 	plan.merges = taken && strings.ToLower(name) != old
 	if plan.merges && !merge {
-		return nil, RefuseAs(RefusedExists, msgTagRenameMerges, name, old)
+		return nil, refusal.RefuseAs(refusal.RefusedExists, msgTagRenameMerges, name, old)
 	}
 	if !wk.tagPlanChanges(user, plan, pages, texts, files, shared) {
-		return nil, RefuseAs(RefusedUnchanged, msgTagRenameUnchanged, name)
+		return nil, refusal.RefuseAs(refusal.RefusedUnchanged, msgTagRenameUnchanged, name)
 	}
 	return plan, nil
 }
@@ -897,16 +898,16 @@ func (wk *Wiki) checkTagRenameLocked(user Asker, tag, newName string, merge bool
 func cleanTagRename(tag, newName string) (old, name string, err error) {
 	olds, names := taskmodel.CleanTags([]string{tag}), taskmodel.CleanTags([]string{newName})
 	if len(olds) == 0 {
-		return "", "", Refuse(msgTagRenameWhich)
+		return "", "", refusal.Refuse(msgTagRenameWhich)
 	}
 	if len(names) == 0 {
-		return "", "", Refuse(msgTagRenameNewEmpty)
+		return "", "", refusal.Refuse(msgTagRenameNewEmpty)
 	}
 	// What would end an embed's value, or a line (mdtext.HasLineBreak: the
 	// clean-up makes a hyphen of some, not of U+001C-U+001E), in every page
 	// the name is written into.
 	if strings.ContainsAny(names[0], "[],|=") || mdtext.HasLineBreak(newName) {
-		return "", "", Refuse(msgTagRenameBadName)
+		return "", "", refusal.Refuse(msgTagRenameBadName)
 	}
 	return strings.ToLower(olds[0]), names[0], nil
 }
@@ -954,7 +955,7 @@ func (wk *Wiki) tagSeenInPages(user Asker, pages []PageFile, old string) (texts 
 		text, err := ReadText(p.Path)
 		if err != nil {
 			oplog.Logf("rename of tag #%s: %v", old, err)
-			return nil, false, false, Refuse(msgRenamePageUnreadable)
+			return nil, false, false, refusal.Refuse(msgRenamePageUnreadable)
 		}
 		texts[i] = text
 		// A group's page shows shared tasks, as a shared page does: only a
@@ -1111,7 +1112,7 @@ type ImportInto struct {
 func (wk *Wiki) checkImportFolder(user Asker, folder string) (ImportInto, error) {
 	for _, part := range strings.Split(folder, "/") {
 		if part == "" || part == "." || part == ".." {
-			return ImportInto{}, Refuse(msgImportFolderBadName, folder)
+			return ImportInto{}, refusal.Refuse(msgImportFolderBadName, folder)
 		}
 	}
 	probe := folder + "/index"
@@ -1130,14 +1131,14 @@ func (wk *Wiki) checkImportFolder(user Asker, folder string) (ImportInto, error)
 	}
 	up, ok := wk.UploadPlace(user, probe)
 	if !ok {
-		return ImportInto{}, RefuseAs(RefusedNotFound, msgPageFolderNotYours, folder, wk.NotYoursFolder(folder))
+		return ImportInto{}, refusal.RefuseAs(refusal.RefusedNotFound, msgPageFolderNotYours, folder, wk.NotYoursFolder(folder))
 	}
 	to := ImportInto{folder: folder, home: up.Home(), Up: up}
 	if strings.EqualFold(folder, up.Folder()) {
-		return ImportInto{}, Refuse(msgImportFolderIsPlace, folder)
+		return ImportInto{}, refusal.Refuse(msgImportFolderIsPlace, folder)
 	}
 	if _, err := os.Lstat(filepath.Dir(file)); !errors.Is(err, os.ErrNotExist) && !emptyFolder(filepath.Dir(file)) {
-		return ImportInto{}, RefuseAs(RefusedExists, msgImportFolderExists, folder)
+		return ImportInto{}, refusal.RefuseAs(refusal.RefusedExists, msgImportFolderExists, folder)
 	}
 	return to, nil
 }
@@ -1251,13 +1252,13 @@ func (wk *Wiki) ImportOp(user Asker, folder string, plan *mdimport.Plan, src fs.
 		return 0, err
 	}
 	if plan == nil || plan.Index.Slug == "" {
-		return 0, Refuse(msgImportNothing)
+		return 0, refusal.Refuse(msgImportNothing)
 	}
 	var pages []pageWrite
 	var room int64
 	for _, p := range append(slices.Clone(plan.Pages), plan.Index) {
 		if !strings.HasPrefix(p.Slug, folder+"/") {
-			return 0, Refuse(msgImportPageOutside, p.Slug, folder)
+			return 0, refusal.Refuse(msgImportPageOutside, p.Slug, folder)
 		}
 		pages = append(pages, pageWrite{slug: p.Slug, text: p.Text, isNew: true})
 		room += int64(len(p.Text))
@@ -1273,18 +1274,18 @@ func (wk *Wiki) ImportOp(user Asker, folder string, plan *mdimport.Plan, src fs.
 	for _, f := range plan.Files {
 		dest, ok := wk.UploadPath(to.Up, f.Name)
 		if !ok || names[strings.ToLower(f.Name)] {
-			return 0, Refuse(msgImportBadUploadName, f.Name)
+			return 0, refusal.Refuse(msgImportBadUploadName, f.Name)
 		}
 		names[strings.ToLower(f.Name)] = true
 		if _, err := os.Lstat(dest); !errors.Is(err, os.ErrNotExist) {
-			return 0, RefuseAs(RefusedExists, msgImportUploadedMeanwhile, f.Name)
+			return 0, refusal.RefuseAs(refusal.RefusedExists, msgImportUploadedMeanwhile, f.Name)
 		}
 		if !fs.ValidPath(f.Src) {
-			return 0, Refuse(msgImportNoSuchFile, f.Src)
+			return 0, refusal.Refuse(msgImportNoSuchFile, f.Src)
 		}
 		st, err := fs.Stat(src, f.Src)
 		if err != nil || !st.Mode().IsRegular() {
-			return 0, Refuse(msgImportNoSuchFile, f.Src)
+			return 0, refusal.Refuse(msgImportNoSuchFile, f.Src)
 		}
 		files = append(files, upload{f.Src, dest})
 		room += st.Size()
@@ -1485,10 +1486,10 @@ func (wk *Wiki) UndoChangesOp(user Asker, versions []string, suffix string, chec
 // it (undoAsked, planUndo), or why it can't be done.
 func (wk *Wiki) undoPlanOf(user Asker, versions []string) (*undoPlan, error) {
 	if !wk.Cfg.GitEnabled {
-		return nil, RefuseAs(RefusedNotFound, msgPageNoHistory)
+		return nil, refusal.RefuseAs(refusal.RefusedNotFound, msgPageNoHistory)
 	}
 	if len(versions) == 0 || len(versions) > UndoMost {
-		return nil, Refuse(msgUndoHowMany, UndoMost)
+		return nil, refusal.Refuse(msgUndoHowMany, UndoMost)
 	}
 	asked, err := wk.undoAsked(user, versions)
 	if err != nil {
@@ -1516,7 +1517,7 @@ func (wk *Wiki) CheckUndo(user Asker, versions []string) error {
 			return err
 		}
 		if len(plan.steps) == 0 && len(tw.back)+len(tw.gone)+len(tw.returned) == 0 {
-			return RefuseAs(RefusedUnchanged, msgUndoAlreadyPagesAndTasks)
+			return refusal.RefuseAs(refusal.RefusedUnchanged, msgUndoAlreadyPagesAndTasks)
 		}
 	}
 	return nil
@@ -1567,7 +1568,7 @@ func (wk *Wiki) undoAsked(user Asker, versions []string) (*undoAsk, error) {
 func (a *undoAsk) take(wk *Wiki, user Asker, v string, recent map[string]bool) error {
 	sha, subject, ok := wk.CommitOf(strings.ToLower(strings.TrimSpace(v)))
 	if !ok {
-		return RefuseAs(RefusedNotFound, msgUndoNoChange, v)
+		return refusal.RefuseAs(refusal.RefusedNotFound, msgUndoNoChange, v)
 	}
 	if slices.ContainsFunc(a.commits, func(c undoCommit) bool { return c.sha == sha }) {
 		return nil
@@ -1623,7 +1624,7 @@ func (a *undoAsk) take(wk *Wiki, user Asker, v string, recent map[string]bool) e
 // back where it was) is no part of it: the operation asks that exactly
 // (planUndo, taskUndoLocked), the list from what it knows (undoneTogether).
 func (wk *Wiki) undoRefusal(user Asker, v, sha, subject string, changes []FileChange, recent bool) error {
-	none := RefuseAs(RefusedNotFound, msgUndoNoChange, v)
+	none := refusal.RefuseAs(refusal.RefusedNotFound, msgUndoNoChange, v)
 	if len(changes) == 0 {
 		return none
 	}
@@ -1634,11 +1635,11 @@ func (wk *Wiki) undoRefusal(user Asker, v, sha, subject string, changes []FileCh
 	short := mdtext.RunePrefix(sha, 7)
 	switch {
 	case moved:
-		return Refuse(msgUndoMovedAtUpgrade, short)
+		return refusal.Refuse(msgUndoMovedAtUpgrade, short)
 	case repointedAtUpgrade(subject):
-		return Refuse(msgUndoUpgrade, short)
+		return refusal.Refuse(msgUndoUpgrade, short)
 	case !recent:
-		return Refuse(msgUndoTooOld, short, undoWindow)
+		return refusal.Refuse(msgUndoTooOld, short, undoWindow)
 	}
 	kinds := ""
 	for _, c := range changes {
@@ -1651,7 +1652,7 @@ func (wk *Wiki) undoRefusal(user Asker, v, sha, subject string, changes []FileCh
 		}
 	}
 	if strings.Contains(kinds, "A") && strings.Contains(kinds, "D") {
-		return Refuse(msgUndoMovedPage, short)
+		return refusal.Refuse(msgUndoMovedPage, short)
 	}
 	return nil
 }
@@ -1684,7 +1685,7 @@ func (wk *Wiki) undoFileRefusal(user Asker, v, short string, c FileChange, chang
 	slug, isPage := strings.CutSuffix(c.Path, ".md")
 	if p, _, isUpload := wk.UploadOf(c.Path); isUpload {
 		if !wk.Writes(p, user) {
-			return false, RefuseSaid(RefusedReadOnly, wk.WriteRefused(user, p))
+			return false, refusal.RefuseSaid(refusal.RefusedReadOnly, wk.WriteRefused(user, p))
 		}
 		if !wk.mayUndoUpload(user, c.Path) {
 			return false, none
@@ -1695,7 +1696,7 @@ func (wk *Wiki) undoFileRefusal(user Asker, v, short string, c FileChange, chang
 		if IsTaskFile(c.Path) {
 			what = msgUndoWhatTaskFiles.With()
 		}
-		return false, Refuse(msgUndoOtherFiles, short, what)
+		return false, refusal.Refuse(msgUndoOtherFiles, short, what)
 	} else if !wk.CanWrite(user, slug) {
 		return false, wk.notWritable(user, slug, msgUndoNoChange.With(v))
 	}
@@ -1774,9 +1775,9 @@ func (wk *Wiki) planUndo(a *undoAsk) (*undoPlan, error) {
 	}
 	if len(plan.steps) == 0 && len(plan.tasks) == 0 {
 		if len(a.tasks) > 0 {
-			return nil, RefuseAs(RefusedUnchanged, msgUndoAlreadyPagesAndTasks)
+			return nil, refusal.RefuseAs(refusal.RefusedUnchanged, msgUndoAlreadyPagesAndTasks)
 		}
-		return nil, RefuseAs(RefusedUnchanged, msgUndoAlreadyPages)
+		return nil, refusal.RefuseAs(refusal.RefusedUnchanged, msgUndoAlreadyPages)
 	}
 	return plan, nil
 }
@@ -1791,24 +1792,24 @@ func (p *undoPlan) file(wk *Wiki, a *undoAsk, rel string, history fileHistory, d
 		slug = rel // what the refusals name
 		var ok bool
 		if path, ok = wk.UploadPath(at, BaseName(rel)); !ok {
-			return Refuse(msgUndoNotAnUpload, rel)
+			return refusal.Refuse(msgUndoNotAnUpload, rel)
 		}
 	}
 	ours := a.how[rel]
 	last := history.of(wk, rel, len(ours))
 	for _, sha := range last {
 		if _, is := ours[sha]; !is {
-			return RefuseAs(RefusedConflict, msgUndoChangedSince, slug)
+			return refusal.RefuseAs(refusal.RefusedConflict, msgUndoChangedSince, slug)
 		}
 	}
 	if len(last) != len(ours) {
-		return RefuseAs(RefusedConflict, msgUndoHistoryLost, slug)
+		return refusal.RefuseAs(refusal.RefusedConflict, msgUndoHistoryLost, slug)
 	}
 	if dirty.has(wk, rel, path) {
 		if isUpload {
-			return RefuseAs(RefusedConflict, msgUndoFileUncommitted, rel)
+			return refusal.RefuseAs(refusal.RefusedConflict, msgUndoFileUncommitted, rel)
 		}
-		return RefuseAs(RefusedConflict, msgUndoPageUncommitted, slug)
+		return refusal.RefuseAs(refusal.RefusedConflict, msgUndoPageUncommitted, slug)
 	}
 	oldest := last[len(last)-1]
 	if isUpload {
@@ -1838,7 +1839,7 @@ func (p *undoPlan) upload(wk *Wiki, rel, path, newest, oldest string, added bool
 	}
 	before, ok := wk.gitBlob(oldest+"^", rel)
 	if !ok {
-		return RefuseAs(RefusedConflict, msgUndoFileUnreadable, rel)
+		return refusal.RefuseAs(refusal.RefusedConflict, msgUndoFileUnreadable, rel)
 	}
 	if there && bytes.Equal(current, before) {
 		return nil
@@ -1864,7 +1865,7 @@ func (p *undoPlan) page(wk *Wiki, slug, path, oldest string, made bool) error {
 			return nil
 		}
 		if wk.IsProtected(slug) {
-			return RefuseAs(RefusedProtected, msgPageHomeNotDeleted, slug)
+			return refusal.RefuseAs(refusal.RefusedProtected, msgPageHomeNotDeleted, slug)
 		}
 		p.steps = append(p.steps, undoStep{slug: slug, path: path})
 		p.done.gone = append(p.done.gone, slug)
@@ -1872,7 +1873,7 @@ func (p *undoPlan) page(wk *Wiki, slug, path, oldest string, made bool) error {
 	}
 	before, ok := wk.GitShow(oldest+"^", path)
 	if !ok {
-		return RefuseAs(RefusedConflict, msgUndoTextUnreadable, slug)
+		return refusal.RefuseAs(refusal.RefusedConflict, msgUndoTextUnreadable, slug)
 	}
 	if current != nil && *current == before {
 		return nil
@@ -1899,7 +1900,7 @@ func (wk *Wiki) applyUndo(user Asker, plan *undoPlan, suffix string) (*undone, e
 			return nil, err
 		}
 		if len(plan.steps) == 0 && len(tw.back)+len(tw.gone)+len(tw.returned) == 0 {
-			return nil, RefuseAs(RefusedUnchanged, msgUndoAlreadyPagesAndTasks)
+			return nil, refusal.RefuseAs(refusal.RefusedUnchanged, msgUndoAlreadyPagesAndTasks)
 		}
 		done.tasksBack, done.tasksGone, done.tasksReturned = tw.back, tw.gone, tw.returned
 	}
@@ -1916,7 +1917,7 @@ func (wk *Wiki) applyUndo(user Asker, plan *undoPlan, suffix string) (*undone, e
 				continue
 			}
 			if last := history.of(wk, s.upload, 1); len(last) != 1 || last[0] != s.newest || dirty.has(wk, s.upload, s.path) {
-				return nil, RefuseAs(RefusedConflict, msgUndoChangedSince, s.upload)
+				return nil, refusal.RefuseAs(refusal.RefusedConflict, msgUndoChangedSince, s.upload)
 			}
 		}
 	}

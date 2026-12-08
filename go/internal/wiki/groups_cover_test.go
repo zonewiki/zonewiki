@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/place"
+	"zonewiki/internal/refusal"
 )
 
 // groupCoverWiki: a wiki with groups for the refusals of the group
@@ -45,37 +46,37 @@ func TestGroupOpsRefuseCover(t *testing.T) {
 		kind Refusal
 		says string
 	}{
-		{"make by a viewer", func() error { _, err := wk.MakeGroupOp(viewer, "ops", ""); return err }, RefusedReadOnly, ""},
-		{"make read-only", func() error { _, err := wk.MakeGroupOp(groupCoverReadOnly("owner"), "ops", ""); return err }, RefusedReadOnly, ""},
-		{"make by the disabled", func() error { _, err := wk.MakeGroupOp(AsUser("gone"), "ops", ""); return err }, RefusedReadOnly, ""},
-		{"make by no user", func() error { _, err := wk.MakeGroupOp(AsUser("ghost"), "ops", ""); return err }, RefusedReadOnly, ""},
-		{"make two names", func() error { _, err := wk.MakeGroupOp(owner, "dev2, ops", ""); return err }, RefusedInvalid, "isn't a group's name"},
-		{"make with no user", func() error { _, err := wk.MakeGroupOp(owner, "ops", "member, ghost"); return err }, RefusedInvalid, `"ghost" is not a user`},
-		{"make with no name", func() error { _, err := wk.MakeGroupOp(owner, "ops", "member, a b!"); return err }, RefusedInvalid, "is not a user"},
-		{"people by a member", func() error { _, err := wk.GroupPeopleOp(member, "dev", "member", "member"); return err }, RefusedNotFound, ""},
-		{"people by a viewer owner", func() error { _, err := wk.GroupPeopleOp(viewer, "seen", "viewer", "viewer"); return err }, RefusedNotFound, ""},
-		{"people of no group", func() error { _, err := wk.GroupPeopleOp(root, "nogroup", "root", "root"); return err }, RefusedNotFound, ""},
-		{"people of no name", func() error { _, err := wk.GroupPeopleOp(root, "Bad!", "root", "root"); return err }, RefusedNotFound, ""},
-		{"people no user", func() error { _, err := wk.GroupPeopleOp(owner, "dev", "member, ghost", "owner"); return err }, RefusedInvalid, `"ghost" is not a user`},
-		{"owners no user", func() error { _, err := wk.GroupPeopleOp(owner, "dev", "member", "owner, ghost"); return err }, RefusedInvalid, `"ghost" is not a user`},
-		{"no owner left", func() error { _, err := wk.GroupPeopleOp(owner, "dev", "member, owner", ""); return err }, RefusedInvalid, "keeps an owner"},
-		{"leave as its owner", func() error { return wk.LeaveGroupOp(owner, "dev") }, RefusedNotFound, ""},
-		{"leave as an admin owner", func() error { return wk.LeaveGroupOp(root, "all") }, RefusedNotFound, ""},
-		{"leave not in it", func() error { return wk.LeaveGroupOp(AsUser("other"), "dev") }, RefusedNotFound, ""},
-		{"leave as a viewer", func() error { return wk.LeaveGroupOp(viewer, "dev") }, RefusedNotFound, ""},
-		{"leave as the disabled", func() error { return wk.LeaveGroupOp(AsUser("gone"), "dev") }, RefusedNotFound, ""},
-		{"leave read-only", func() error { return wk.LeaveGroupOp(groupCoverReadOnly("member"), "dev") }, RefusedNotFound, ""},
-		{"leave one without owners", func() error { return wk.LeaveGroupOp(member, "lone") }, RefusedNotFound, ""},
-		{"leave one in by another", func() error { return wk.LeaveGroupOp(member, "all") }, RefusedNotFound, ""},
-		{"leave no name", func() error { return wk.LeaveGroupOp(member, "Bad!") }, RefusedNotFound, ""},
-		{"rename by a member", func() error { _, err := wk.RenameGroupOp(member, "dev", "ops"); return err }, RefusedNotFound, ""},
-		{"rename by a viewer owner", func() error { _, err := wk.RenameGroupOp(viewer, "seen", "ops"); return err }, RefusedNotFound, ""},
-		{"rename no group", func() error { _, err := wk.RenameGroupOp(root, "nogroup", "ops"); return err }, RefusedNotFound, ""},
-		{"rename to itself", func() error { _, err := wk.RenameGroupOp(owner, "dev", "dev"); return err }, RefusedUnchanged, "called dev already"},
-		{"remove by a member", func() error { return wk.RemoveGroupOp(member, "dev") }, RefusedNotFound, ""},
-		{"remove by a viewer owner", func() error { return wk.RemoveGroupOp(viewer, "seen") }, RefusedNotFound, ""},
-		{"remove no group", func() error { return wk.RemoveGroupOp(root, "nogroup") }, RefusedNotFound, ""},
-		{"remove one included", func() error { return wk.RemoveGroupOp(owner, "dev") }, RefusedConflict, "made of dev"},
+		{"make by a viewer", func() error { _, err := wk.MakeGroupOp(viewer, "ops", ""); return err }, refusal.RefusedReadOnly, ""},
+		{"make read-only", func() error { _, err := wk.MakeGroupOp(groupCoverReadOnly("owner"), "ops", ""); return err }, refusal.RefusedReadOnly, ""},
+		{"make by the disabled", func() error { _, err := wk.MakeGroupOp(AsUser("gone"), "ops", ""); return err }, refusal.RefusedReadOnly, ""},
+		{"make by no user", func() error { _, err := wk.MakeGroupOp(AsUser("ghost"), "ops", ""); return err }, refusal.RefusedReadOnly, ""},
+		{"make two names", func() error { _, err := wk.MakeGroupOp(owner, "dev2, ops", ""); return err }, refusal.RefusedInvalid, "isn't a group's name"},
+		{"make with no user", func() error { _, err := wk.MakeGroupOp(owner, "ops", "member, ghost"); return err }, refusal.RefusedInvalid, `"ghost" is not a user`},
+		{"make with no name", func() error { _, err := wk.MakeGroupOp(owner, "ops", "member, a b!"); return err }, refusal.RefusedInvalid, "is not a user"},
+		{"people by a member", func() error { _, err := wk.GroupPeopleOp(member, "dev", "member", "member"); return err }, refusal.RefusedNotFound, ""},
+		{"people by a viewer owner", func() error { _, err := wk.GroupPeopleOp(viewer, "seen", "viewer", "viewer"); return err }, refusal.RefusedNotFound, ""},
+		{"people of no group", func() error { _, err := wk.GroupPeopleOp(root, "nogroup", "root", "root"); return err }, refusal.RefusedNotFound, ""},
+		{"people of no name", func() error { _, err := wk.GroupPeopleOp(root, "Bad!", "root", "root"); return err }, refusal.RefusedNotFound, ""},
+		{"people no user", func() error { _, err := wk.GroupPeopleOp(owner, "dev", "member, ghost", "owner"); return err }, refusal.RefusedInvalid, `"ghost" is not a user`},
+		{"owners no user", func() error { _, err := wk.GroupPeopleOp(owner, "dev", "member", "owner, ghost"); return err }, refusal.RefusedInvalid, `"ghost" is not a user`},
+		{"no owner left", func() error { _, err := wk.GroupPeopleOp(owner, "dev", "member, owner", ""); return err }, refusal.RefusedInvalid, "keeps an owner"},
+		{"leave as its owner", func() error { return wk.LeaveGroupOp(owner, "dev") }, refusal.RefusedNotFound, ""},
+		{"leave as an admin owner", func() error { return wk.LeaveGroupOp(root, "all") }, refusal.RefusedNotFound, ""},
+		{"leave not in it", func() error { return wk.LeaveGroupOp(AsUser("other"), "dev") }, refusal.RefusedNotFound, ""},
+		{"leave as a viewer", func() error { return wk.LeaveGroupOp(viewer, "dev") }, refusal.RefusedNotFound, ""},
+		{"leave as the disabled", func() error { return wk.LeaveGroupOp(AsUser("gone"), "dev") }, refusal.RefusedNotFound, ""},
+		{"leave read-only", func() error { return wk.LeaveGroupOp(groupCoverReadOnly("member"), "dev") }, refusal.RefusedNotFound, ""},
+		{"leave one without owners", func() error { return wk.LeaveGroupOp(member, "lone") }, refusal.RefusedNotFound, ""},
+		{"leave one in by another", func() error { return wk.LeaveGroupOp(member, "all") }, refusal.RefusedNotFound, ""},
+		{"leave no name", func() error { return wk.LeaveGroupOp(member, "Bad!") }, refusal.RefusedNotFound, ""},
+		{"rename by a member", func() error { _, err := wk.RenameGroupOp(member, "dev", "ops"); return err }, refusal.RefusedNotFound, ""},
+		{"rename by a viewer owner", func() error { _, err := wk.RenameGroupOp(viewer, "seen", "ops"); return err }, refusal.RefusedNotFound, ""},
+		{"rename no group", func() error { _, err := wk.RenameGroupOp(root, "nogroup", "ops"); return err }, refusal.RefusedNotFound, ""},
+		{"rename to itself", func() error { _, err := wk.RenameGroupOp(owner, "dev", "dev"); return err }, refusal.RefusedUnchanged, "called dev already"},
+		{"remove by a member", func() error { return wk.RemoveGroupOp(member, "dev") }, refusal.RefusedNotFound, ""},
+		{"remove by a viewer owner", func() error { return wk.RemoveGroupOp(viewer, "seen") }, refusal.RefusedNotFound, ""},
+		{"remove no group", func() error { return wk.RemoveGroupOp(root, "nogroup") }, refusal.RefusedNotFound, ""},
+		{"remove one included", func() error { return wk.RemoveGroupOp(owner, "dev") }, refusal.RefusedConflict, "made of dev"},
 	} {
 		before := groupCoverSettingsText(t, wk)
 		err := c.op()
@@ -157,7 +158,7 @@ func TestLeaveGroupOpCover(t *testing.T) {
 func TestAdminRemovesIncludedGroupCover(t *testing.T) {
 	t.Parallel()
 	wk := groupCoverWiki(t)
-	if err := wk.GroupKept(wk.LatestSettings(), AsUser("owner"), "dev"); !refusedWith(err, RefusedConflict) {
+	if err := wk.GroupKept(wk.LatestSettings(), AsUser("owner"), "dev"); !refusedWith(err, refusal.RefusedConflict) {
 		t.Fatalf("GroupKept for its owner: %v", err)
 	}
 	if err := wk.RemoveGroupOp(AsUser("root"), "dev"); err != nil {
@@ -179,7 +180,7 @@ func TestGroupsNamedCover(t *testing.T) {
 	if got, err := GroupsNamed("dev, ghost", known); got != nil || !strings.Contains(groupCoverErrText(err), "no group called ghost") {
 		t.Errorf("unknown: %v %v", got, err)
 	}
-	if got, err := GroupsNamed("dev, a b!", known); got != nil || !refusedWith(err, RefusedInvalid) {
+	if got, err := GroupsNamed("dev, a b!", known); got != nil || !refusedWith(err, refusal.RefusedInvalid) {
 		t.Errorf("not a name: %v %v", got, err)
 	}
 }

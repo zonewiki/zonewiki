@@ -12,6 +12,7 @@ import (
 	"zonewiki/internal/asker"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/mdtext"
+	"zonewiki/internal/refusal"
 	"zonewiki/internal/wiki"
 )
 
@@ -372,7 +373,7 @@ func (sv *Server) restoreArg(w http.ResponseWriter, r *http.Request) (slug, sha 
 func (sv *Server) restoreTo(w http.ResponseWriter, r *http.Request, slug, sha string) {
 	// A page that already reads as the version: nothing to do but show it.
 	if _, _, err := sv.wk.RestorePageOp(userOf(r), slug, sha, ""); err != nil {
-		if pe, ok := wiki.RefusalOf(err); !ok || pe.Kind != wiki.RefusedUnchanged {
+		if pe, ok := refusal.RefusalOf(err); !ok || pe.Kind != refusal.RefusedUnchanged {
 			pageFailed(w, r, err)
 			return
 		}

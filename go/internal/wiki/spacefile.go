@@ -18,6 +18,7 @@ import (
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
+	"zonewiki/internal/refusal"
 	"zonewiki/internal/settingsfile"
 )
 
@@ -122,7 +123,7 @@ func (wk *Wiki) SpaceNames() []string { return wk.Settings().Spaces().Names() }
 // ask; this writes what it is given.
 func (wk *Wiki) SetSpaceMembers(by, name string, entries []SpaceEntry) error {
 	if !place.SpaceName(name) && name != place.MainSpaceFile {
-		return Refuse(msgSpaceName, name, people.MsgGroupNameRule.With())
+		return refusal.Refuse(msgSpaceName, name, people.MsgGroupNameRule.With())
 	}
 	words, err := memberWords(entries)
 	if err != nil {
@@ -143,9 +144,9 @@ func memberWords(entries []SpaceEntry) ([]string, error) {
 		read, ok := people.ParseSpaceEntry(e.String())
 		switch {
 		case !ok || read != e:
-			return nil, Refuse(people.MsgSpaceEntryBad, e.String())
+			return nil, refusal.Refuse(people.MsgSpaceEntryBad, e.String())
 		case seen[e.Who]:
-			return nil, Refuse(people.MsgSpaceEntryTwice, e.Who)
+			return nil, refusal.Refuse(people.MsgSpaceEntryTwice, e.Who)
 		}
 		seen[e.Who] = true
 		words = append(words, e.String())
@@ -161,9 +162,9 @@ func (wk *Wiki) SetSpaceTitle(by, name, title string) error {
 	title = strings.TrimSpace(title)
 	switch {
 	case !place.SpaceName(name) && name != place.MainSpaceFile:
-		return Refuse(msgSpaceName, name, people.MsgGroupNameRule.With())
+		return refusal.Refuse(msgSpaceName, name, people.MsgGroupNameRule.With())
 	case people.SpaceTitleBad(title):
-		return Refuse(msgSpaceTitleBad)
+		return refusal.Refuse(msgSpaceTitleBad)
 	}
 	return wk.changeSpaceFile(by, name, func(f *settingsfile.File, _ Space, line *spaceLogLine) {
 		if title == "" {
@@ -233,10 +234,10 @@ func writeHeldSpaceFile(path, file string, read func(path string) Space, edit fu
 	}
 	if strings.TrimSpace(string(b)) != "" { // an empty one: as a missing one, written whole
 		if f, err = settingsfile.Parse(people.SpaceFileName(file), string(b), people.SpaceKeys); err != nil {
-			return Refuse(people.MsgSpaceFileBroken, people.SpaceFileName(file), err)
+			return refusal.Refuse(people.MsgSpaceFileBroken, people.SpaceFileName(file), err)
 		}
 		if was = read(path); was.Broken != "" {
-			return Refuse(people.MsgSpaceFileBroken, people.SpaceFileName(file), was.Broken)
+			return refusal.Refuse(people.MsgSpaceFileBroken, people.SpaceFileName(file), was.Broken)
 		}
 	}
 	before := f.Text()

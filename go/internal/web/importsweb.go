@@ -17,6 +17,7 @@ import (
 	"path/filepath"
 	"strings"
 	"zonewiki/internal/mdtext"
+	"zonewiki/internal/refusal"
 
 	"zonewiki/internal/mdimport"
 	"zonewiki/internal/wiki"
@@ -70,7 +71,7 @@ func (sv *Server) showImport(w http.ResponseWriter, rq *wiki.Req, status int, v 
 // importFailed: the form again, with what refused the upload or the
 // import.
 func (sv *Server) importFailed(w http.ResponseWriter, r *http.Request, v *importView, err error) {
-	pe, ok := wiki.RefusalOf(err)
+	pe, ok := refusal.RefusalOf(err)
 	if !ok {
 		serverError(w, r, err)
 		return
@@ -130,7 +131,7 @@ func (sv *Server) importUpload(w http.ResponseWriter, r *http.Request) {
 	zipName, size, fields, err := sv.readImportForm(mr, zip)
 	if err != nil {
 		if errors.Is(err, errImportTooBig) {
-			sv.importFailed(w, r, v, wiki.RefuseAs(wiki.RefusedTooLarge, wiki.MsgImportZipTooLarge, wiki.FormatSize(sv.wk.Settings().UploadLimit())))
+			sv.importFailed(w, r, v, refusal.RefuseAs(refusal.RefusedTooLarge, wiki.MsgImportZipTooLarge, wiki.FormatSize(sv.wk.Settings().UploadLimit())))
 			return
 		}
 		badRequestPage(w)
@@ -138,7 +139,7 @@ func (sv *Server) importUpload(w http.ResponseWriter, r *http.Request) {
 	}
 	v.For, v.Folder = sv.wk.ImportFor(user, fields["for"], fields["private"]), fields["folder"]
 	if zipName == "" || size == 0 {
-		sv.importFailed(w, r, v, wiki.Refuse(wiki.MsgImportChooseZip))
+		sv.importFailed(w, r, v, refusal.Refuse(wiki.MsgImportChooseZip))
 		return
 	}
 	wi.Folder = sv.wk.ImportFolder(user, v.For, v.Folder, zipName)
@@ -300,7 +301,7 @@ func (sv *Server) importApply(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if _, err := sv.wk.ImportOp(user, wi.Folder, plan, os.DirFS(wi.Notes(sv.wk)), wi.Name, ""); err != nil {
-		if pe, ok := wiki.RefusalOf(err); ok {
+		if pe, ok := refusal.RefusalOf(err); ok {
 			v.Report, v.Error = sv.reportOf(sv.newReq(r), wi, plan), pe.Text()
 			sv.showImport(w, sv.newReq(r), refusalStatus(pe.Kind), v)
 			return

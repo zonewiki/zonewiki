@@ -15,6 +15,7 @@ import (
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/people"
+	"zonewiki/internal/refusal"
 	"zonewiki/internal/taskmodel"
 )
 
@@ -192,9 +193,9 @@ func CheckEmbedSettings(set map[string]string, keys []string) (map[string]string
 	out := map[string]string{}
 	for k, v := range set {
 		v = strings.TrimSpace(v)
-		bad := func() error { return Refuse(msgTaskEmbedValueInvalid, k, v) }
+		bad := func() error { return refusal.Refuse(msgTaskEmbedValueInvalid, k, v) }
 		if !slices.Contains(keys, k) {
-			return nil, Refuse(msgTaskEmbedNotSetting, k)
+			return nil, refusal.Refuse(msgTaskEmbedNotSetting, k)
 		}
 		if len(v) > 300 || !embedValueRE.MatchString(v) || len(strings.Fields(v)) > 1 {
 			return nil, bad()
@@ -211,7 +212,7 @@ func CheckEmbedSettings(set map[string]string, keys []string) (map[string]string
 				}
 			case "limit":
 				if n, err := strconv.Atoi(v); err != nil || n < 1 || n > 99 {
-					return nil, Refuse(msgTaskEmbedLimitInvalid)
+					return nil, refusal.Refuse(msgTaskEmbedLimitInvalid)
 				}
 			case "keep", "noshare":
 				if !IsTrue(v) {
@@ -220,13 +221,13 @@ func CheckEmbedSettings(set map[string]string, keys []string) (map[string]string
 				v = "1"
 			case "home":
 				if v = strings.ToLower(v); v != "off" {
-					return nil, Refuse(msgTaskEmbedHomeInvalid)
+					return nil, refusal.Refuse(msgTaskEmbedHomeInvalid)
 				}
 			case "new":
 				v = strings.Join(taskmodel.CleanTags(strings.Split(v, ",")), ",")
 			case "assignee":
 				if v = strings.ReplaceAll(strings.ToLower(v), "@", ""); !assigneeParamRE.MatchString(v) {
-					return nil, Refuse(msgTaskEmbedAssigneeInvalid)
+					return nil, refusal.Refuse(msgTaskEmbedAssigneeInvalid)
 				}
 			}
 		}
@@ -279,7 +280,7 @@ func SetEmbedArgs(args string, set map[string]string) string {
 }
 
 // ErrEmbedChanged: the embed isn't written as the dialog saw it.
-var ErrEmbedChanged = RefuseAs(RefusedConflict, msgTaskEmbedPageChanged)
+var ErrEmbedChanged = refusal.RefuseAs(refusal.RefusedConflict, msgTaskEmbedPageChanged)
 
 // SetEmbedParams: text with the params of its n-th [[tasks: …]] outside
 // code changed (SetEmbedArgs); was: the params as the caller saw them, and

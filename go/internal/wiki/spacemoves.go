@@ -17,6 +17,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"zonewiki/internal/refusal"
 )
 
 // spaceMoveQuestion: what moving what (a task by its title, a list by its
@@ -89,7 +90,7 @@ func (wk *Wiki) taskMoveAsked(user Asker, t *Task, data JSONObj, to ListInfo, gi
 		return nil
 	}
 	if data.Has("comments") {
-		return Refuse(msgTaskMoveAlone)
+		return refusal.Refuse(msgTaskMoveAlone)
 	}
 	confirm := ""
 	if data.Has("confirm") && !data.Null("confirm") {

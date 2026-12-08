@@ -21,6 +21,7 @@ import (
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/place"
+	"zonewiki/internal/refusal"
 )
 
 // Req is what a response depends on besides the wiki: who asks, the
@@ -251,11 +252,11 @@ func NameRefused(slug string) (why said, ok bool) {
 func unsafeRefusal(name string, quoted bool) error {
 	switch why, ok := NameRefused(name); {
 	case ok:
-		return RefuseSaid(RefusedInvalid, why)
+		return refusal.RefuseSaid(refusal.RefusedInvalid, why)
 	case quoted:
-		return Refuse(msgPageHiddenFolderQuoted, name)
+		return refusal.Refuse(msgPageHiddenFolderQuoted, name)
 	}
-	return Refuse(msgPageHiddenFolder, name)
+	return refusal.Refuse(msgPageHiddenFolder, name)
 }
 
 // TitleRefused: why title can't be the title of a page Zonewiki makes
@@ -263,7 +264,7 @@ func unsafeRefusal(name string, quoted bool) error {
 // (mdtext.HasLineBreak) would be a title and lines of its own.
 func TitleRefused(title string) error {
 	if mdtext.HasLineBreak(title) {
-		return Refuse(msgPageTitleLines)
+		return refusal.Refuse(msgPageTitleLines)
 	}
 	return nil
 }

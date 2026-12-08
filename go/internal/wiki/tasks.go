@@ -19,6 +19,7 @@ import (
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/oplog"
+	"zonewiki/internal/refusal"
 	"zonewiki/internal/render"
 	"zonewiki/internal/taskmodel"
 )
@@ -29,7 +30,7 @@ import (
 func AsStr(raw json.RawMessage, name string) (string, error) {
 	s, ok := jsonobj.As[string](raw)
 	if !ok {
-		return "", Refuse(msgTaskFieldNotString, name)
+		return "", refusal.Refuse(msgTaskFieldNotString, name)
 	}
 	return s, nil
 }
@@ -38,7 +39,7 @@ func AsStr(raw json.RawMessage, name string) (string, error) {
 func AsBool(raw json.RawMessage, name string) (bool, error) {
 	b, ok := jsonobj.As[bool](raw)
 	if !ok {
-		return false, Refuse(msgTaskFieldNotBool, name)
+		return false, refusal.Refuse(msgTaskFieldNotBool, name)
 	}
 	return b, nil
 }
@@ -61,7 +62,7 @@ func AsInt(raw json.RawMessage, name string) (int, error) {
 			return n, nil
 		}
 	}
-	return 0, Refuse(msgTaskFieldNotInteger, name)
+	return 0, refusal.Refuse(msgTaskFieldNotInteger, name)
 }
 
 // AsStrList: a list of strings, or one string split on commas; stripped,
@@ -72,7 +73,7 @@ func AsStrList(raw json.RawMessage, name string) ([]string, error) {
 		items, ok = strings.Split(s, ","), true
 	}
 	if !ok {
-		return nil, Refuse(msgTaskFieldNotStrings, name)
+		return nil, refusal.Refuse(msgTaskFieldNotStrings, name)
 	}
 	out := []string{}
 	for _, s := range items {
@@ -99,7 +100,7 @@ func IDList(data JSONObj) ([]string, error) {
 	}
 	ids, ok := jsonobj.As[[]string](data["ids"])
 	if !ok {
-		return nil, Refuse(msgTaskIdsNotList)
+		return nil, refusal.Refuse(msgTaskIdsNotList)
 	}
 	return ids, nil
 }
@@ -136,7 +137,7 @@ func validateDate(raw json.RawMessage) (string, error) {
 	}
 	day, valid := cleanDay(s)
 	if !ok || !valid {
-		return "", Refuse(msgTaskDateInvalid)
+		return "", refusal.Refuse(msgTaskDateInvalid)
 	}
 	return day, nil
 }
@@ -146,7 +147,7 @@ func CommentText(s string) (string, error) {
 	// Lines as a file keeps them, whatever the browser's form sent.
 	s = strings.ReplaceAll(strings.ReplaceAll(s, "\r\n", "\n"), "\r", "\n")
 	if s = strings.TrimSpace(s); s == "" {
-		return "", Refuse(msgTaskCommentEmpty)
+		return "", refusal.Refuse(msgTaskCommentEmpty)
 	}
 	return mdtext.RunePrefix(s, commentMax), nil
 }
@@ -162,7 +163,7 @@ func (wk *Wiki) CreateTask(user Asker, data JSONObj, message string) (*Task, err
 		}
 	}
 	if strings.TrimSpace(title) == "" {
-		return nil, Refuse(msgTaskTitleEmpty)
+		return nil, refusal.Refuse(msgTaskTitleEmpty)
 	}
 	pos, positioned, err := positionField(data)
 	if err != nil {
@@ -181,10 +182,10 @@ func (wk *Wiki) CreateTask(user Asker, data JSONObj, message string) (*Task, err
 			return nil, err
 		}
 		if !UUID4RE.MatchString(id) {
-			return nil, Refuse(msgTaskIdNotNew)
+			return nil, refusal.Refuse(msgTaskIdNotNew)
 		}
 		if wk.TaskFiles.IDsLocked()[id] || wk.taskFolderAnywhere(id) && !wk.seesTaskFiles(user, id) {
-			return nil, RefuseAs(RefusedExists, msgTaskIdExists)
+			return nil, refusal.RefuseAs(refusal.RefusedExists, msgTaskIdExists)
 		}
 		t.ID = id
 	}
@@ -296,7 +297,7 @@ func (wk *Wiki) applyText(user Asker, t *Task, data JSONObj) error {
 			return err
 		}
 		if s = strings.TrimSpace(s); s == "" {
-			return Refuse(msgTaskTitleEmpty)
+			return refusal.Refuse(msgTaskTitleEmpty)
 		}
 		t.Title = s
 	}
@@ -322,7 +323,7 @@ func (wk *Wiki) applyText(user Asker, t *Task, data JSONObj) error {
 	}
 	if data.Has("comments") { // the whole list, for undoing a comment's delete or edit
 		if _, ok := jsonobj.As[[]json.RawMessage](data["comments"]); !ok {
-			return Refuse(msgTaskCommentsNotList)
+			return refusal.Refuse(msgTaskCommentsNotList)
 		}
 		old := t.Comments
 		t.Comments = cleanComments(data["comments"])
@@ -375,7 +376,7 @@ func applyOrder(t *Task, data JSONObj) error {
 		case ok && (s == "high" || s == "low" || s == "normal" || s == ""):
 			t.Importance = taskmodel.CleanImportance(s)
 		default:
-			return Refuse(msgTaskImportanceInvalid)
+			return refusal.Refuse(msgTaskImportanceInvalid)
 		}
 	}
 	return nil
@@ -393,12 +394,12 @@ func applyOrder(t *Task, data JSONObj) error {
 // private is no field of a write: a task is private by its list.
 func (wk *Wiki) applyList(user Asker, t *Task, data JSONObj, fresh bool) error {
 	if data.Has("private") {
-		return Refuse(msgTaskPrivateNotSet)
+		return refusal.Refuse(msgTaskPrivateNotSet)
 	}
 	if !data.Has("list") {
 		if fresh {
 			if wk.LacksPrivate(user) {
-				return Refuse(msgNoPrivate)
+				return refusal.Refuse(msgNoPrivate)
 			}
 			t.List, t.Owner = "", wk.InboxOwner(user)
 		}
@@ -417,7 +418,7 @@ func (wk *Wiki) applyList(user Asker, t *Task, data JSONObj, fresh bool) error {
 	if ref != "" && !IsInbox(ref, lists) {
 		l, ok := wk.writtenList(user, ref, lists, fresh)
 		if !ok || !wk.CanSeeList(user, l) {
-			return Refuse(MsgNoList, ref)
+			return refusal.Refuse(MsgNoList, ref)
 		}
 		if err := wk.MayWriteTasksAt(user, wk.OwnerPlace(l.Owner)); err != nil {
 			return err // said as who it refuses: a viewer, one who reads its space alone
@@ -428,7 +429,7 @@ func (wk *Wiki) applyList(user Asker, t *Task, data JSONObj, fresh bool) error {
 		return nil
 	}
 	if owner.Personal() && wk.LacksPrivate(user) {
-		return Refuse(msgNoPrivate) // into the Inbox: the lists it sees are shared ones
+		return refusal.Refuse(msgNoPrivate) // into the Inbox: the lists it sees are shared ones
 	}
 	// A shared task is everyone's or a group's (the place of its list).
 	toPrivate, fromPrivate := owner.Personal(), t.Owner.Personal()
@@ -521,22 +522,22 @@ func (wk *Wiki) applyAssignee(user Asker, t *Task, data JSONObj) error {
 	switch {
 	case name == "":
 	case s.Users == nil:
-		return Refuse(msgTaskNoUsersToAssign)
+		return refusal.Refuse(msgTaskNoUsersToAssign)
 	case t.Owner.Personal() && name == user.Name:
 		return nil // its user's own already: a private task is theirs, and no name is written
 	case t.Owner.Personal():
-		return Refuse(msgTaskPrivateNotGiven, name)
+		return refusal.Refuse(msgTaskPrivateNotGiven, name)
 	case !s.Assignable(name) && !hadAssignee(t, name):
-		return RefuseSaid(RefusedInvalid, s.NotAssignable(name))
+		return refusal.RefuseSaid(refusal.RefusedInvalid, s.NotAssignable(name))
 	case !wk.writesIn(s, wk.OwnerPlace(t.Owner), name) && !hadAssignee(t, name):
 		// A space's list: a task there is given only to one who writes
 		// there (anyone else wouldn't see it, or couldn't change it); the
 		// space by its label, as the user, who sees the list, knows it.
 		p := wk.OwnerPlace(t.Owner)
 		if wk.Sees(p, AsUser(name)) {
-			return Refuse(msgTaskAssigneeReads, name, wk.SpaceLabel(p), t.List)
+			return refusal.Refuse(msgTaskAssigneeReads, name, wk.SpaceLabel(p), t.List)
 		}
-		return Refuse(msgTaskAssigneeNotInGroup, name, wk.SpaceLabel(p), t.List)
+		return refusal.Refuse(msgTaskAssigneeNotInGroup, name, wk.SpaceLabel(p), t.List)
 	}
 	wk.LogEvent(t, user.Name, "assigned", t.Assignee, name)
 	t.Assignee = name
@@ -605,9 +606,9 @@ func (wk *Wiki) applyFollow(user Asker, t *Task, data JSONObj) error {
 			t.Followers = nil
 		}
 	case wk.Settings().Users == nil || user.Name == "":
-		return Refuse(msgTaskNoUsersToFollow)
+		return refusal.Refuse(msgTaskNoUsersToFollow)
 	case t.Owner.Personal():
-		return Refuse(msgTaskPrivateNotFollowed)
+		return refusal.Refuse(msgTaskPrivateNotFollowed)
 	default:
 		t.Followers = append(slices.Clone(t.Followers), user.Name)
 		wk.MarkSeen(user.Name, t)
@@ -727,7 +728,7 @@ func applyRecurrence(t *Task, data JSONObj, oldDue, oldStart string, oldRec *Rec
 			}
 			n = max(1, n)
 			if n > taskmodel.RecIntervalMax {
-				return Refuse(msgTaskRecIntervalTooLarge, taskmodel.RecIntervalMax)
+				return refusal.Refuse(msgTaskRecIntervalTooLarge, taskmodel.RecIntervalMax)
 			}
 			from := "due"
 			if s, _ := jsonobj.As[string](data["rec_from"]); s == "completion" {
@@ -766,7 +767,7 @@ func applyRecurrence(t *Task, data JSONObj, oldDue, oldStart string, oldRec *Rec
 		rec := taskmodel.CleanRecurrence(data["recurrence"])
 		t.Recurrence = rec
 		if rec == nil && !data.Null("recurrence") {
-			return Refuse(msgTaskRecurrenceNoType)
+			return refusal.Refuse(msgTaskRecurrenceNoType)
 		}
 	}
 	return nil
@@ -793,7 +794,7 @@ func (wk *Wiki) FindForWriteLocked(user Asker, id string) (active, closed []*Tas
 			return active, closed, t, nil
 		}
 	}
-	return nil, nil, nil, ErrNotFound
+	return nil, nil, nil, refusal.ErrNotFound
 }
 
 func without(tasks []*Task, id string) []*Task { return WithoutIDs(tasks, map[string]bool{id: true}) }
@@ -1064,7 +1065,7 @@ func textUnchanged(t *Task, data JSONObj) error {
 	}
 	was, ok := jsonobj.As[JSONObj](data["was"])
 	if !ok {
-		return Refuse(msgTaskWasNotObject)
+		return refusal.Refuse(msgTaskWasNotObject)
 	}
 	for k, now := range map[string]string{"title": t.Title, "description": t.Description} {
 		if !was.Has(k) || !data.Has(k) {
@@ -1072,9 +1073,9 @@ func textUnchanged(t *Task, data JSONObj) error {
 		}
 		if s, _ := jsonobj.As[string](was[k]); strings.TrimSpace(s) != now {
 			if k == "title" {
-				return RefuseAs(RefusedConflict, msgTaskTitleChangedWhileEditing)
+				return refusal.RefuseAs(refusal.RefusedConflict, msgTaskTitleChangedWhileEditing)
 			}
-			return RefuseAs(RefusedConflict, msgTaskDescriptionChangedWhileEditing)
+			return refusal.RefuseAs(refusal.RefusedConflict, msgTaskDescriptionChangedWhileEditing)
 		}
 	}
 	return nil
@@ -1129,11 +1130,11 @@ func TaskComment(t *Task, cid string) (int, error) {
 			return i, nil
 		}
 	}
-	return 0, ErrNotFound
+	return 0, refusal.ErrNotFound
 }
 
 // errNotYours: a task only its maker or its space's owners delete.
-var errNotYours = RefuseAs(RefusedReadOnly, msgTaskDeleteNotYours)
+var errNotYours = refusal.RefuseAs(refusal.RefusedReadOnly, msgTaskDeleteNotYours)
 
 const broughtMax = 20000
 
@@ -1231,7 +1232,7 @@ func (wk *Wiki) TagTasks(user Asker, ids, add, remove []string, message string) 
 	set := IDSet(ids)
 	addTags, removeTags := taskmodel.CleanTags(add), taskmodel.CleanTags(remove)
 	if len(set) == 0 || len(addTags) == 0 && len(removeTags) == 0 {
-		return nil, Refuse(msgTaskTagsMissing)
+		return nil, refusal.Refuse(msgTaskTagsMissing)
 	}
 	wk.TaskFiles.Lock()
 	defer wk.TaskFiles.Unlock()
@@ -1545,7 +1546,7 @@ func positionField(data JSONObj) (pos OrderPos, has bool, err error) {
 	if !data.Has("position") || data.Null("position") {
 		return pos, false, nil
 	}
-	bad := Refuse(msgTaskPositionInvalid)
+	bad := refusal.Refuse(msgTaskPositionInvalid)
 	if s, ok := jsonobj.As[string](data["position"]); ok {
 		if s != "top" && s != "bottom" {
 			return pos, false, bad
@@ -1584,7 +1585,7 @@ func movesTo(active []*Task, ids []string, pos OrderPos) ([]TaskMove, error) {
 	}
 	for _, id := range ids {
 		if byID[id] == nil {
-			return nil, Refuse(msgTaskPositionNotOpen)
+			return nil, refusal.Refuse(msgTaskPositionNotOpen)
 		}
 	}
 	var spaces []Owner
@@ -1596,11 +1597,11 @@ func movesTo(active []*Task, ids []string, pos OrderPos) ([]TaskMove, error) {
 	if pos.Task != "" {
 		switch by := byID[pos.Task]; {
 		case by == nil:
-			return nil, Refuse(msgTaskPositionTargetGone)
+			return nil, refusal.Refuse(msgTaskPositionTargetGone)
 		case slices.Contains(ids, by.ID):
-			return nil, Refuse(msgPositionItself)
+			return nil, refusal.Refuse(msgPositionItself)
 		case len(spaces) > 1 || len(spaces) == 1 && spaces[0] != by.Owner:
-			return nil, Refuse(msgTaskPositionOtherSpace)
+			return nil, refusal.Refuse(msgTaskPositionOtherSpace)
 		}
 	}
 	var moves []TaskMove
@@ -1675,7 +1676,7 @@ func movesIn(active []*Task, ids []string, pos OrderPos) ([]TaskMove, error) {
 			}
 		}
 	default:
-		return nil, Refuse(msgPositionUnknown)
+		return nil, refusal.Refuse(msgPositionUnknown)
 	}
 	moves := make([]TaskMove, 0, len(ids))
 	for _, id := range ids {
@@ -1778,14 +1779,14 @@ func (wk *Wiki) tasksOfCommit(sha string, files []FileChange) (map[string]*taskU
 		owner, _ := wk.TaskFiles.FileOwner(rel)
 		text, ok := wk.GitShow(rev, filepath.Join(wk.Cfg.Data, rel))
 		if !ok {
-			return RefuseAs(RefusedConflict, msgUndoTaskHistoryUnreadable, mdtext.RunePrefix(sha, 7))
+			return refusal.RefuseAs(refusal.RefusedConflict, msgUndoTaskHistoryUnreadable, mdtext.RunePrefix(sha, 7))
 		}
 		if strings.TrimSpace(text) == "" {
 			return nil
 		}
 		tasks, ok := taskmodel.Parse([]byte(text))
 		if !ok {
-			return RefuseAs(RefusedConflict, msgUndoTaskHistoryUnreadable, mdtext.RunePrefix(sha, 7))
+			return refusal.RefuseAs(refusal.RefusedConflict, msgUndoTaskHistoryUnreadable, mdtext.RunePrefix(sha, 7))
 		}
 		for _, t := range tasks {
 			if into[t.ID] == nil {
@@ -1857,13 +1858,13 @@ func (wk *Wiki) taskUndoPlan(shas []string, files map[string][]FileChange) ([]*t
 			}
 			for _, s := range steps {
 				if _, ok := at[s.sha]; !ok {
-					return nil, Refuse(msgUndoTaskTooFarBack, mdtext.RunePrefix(s.sha, 7))
+					return nil, refusal.Refuse(msgUndoTaskTooFarBack, mdtext.RunePrefix(s.sha, 7))
 				}
 			}
 			slices.SortFunc(steps, func(a, b step) int { return cmp.Compare(at[b.sha], at[a.sha]) }) // oldest first
 			for i := 1; i < len(steps); i++ {
 				if !sameTask(steps[i].u.to, steps[i-1].u.left) {
-					return nil, RefuseAs(RefusedConflict, msgUndoTaskChangedBetween, steps[i].u.title())
+					return nil, refusal.RefuseAs(refusal.RefusedConflict, msgUndoTaskChangedBetween, steps[i].u.title())
 				}
 			}
 		}
@@ -1918,14 +1919,14 @@ func (wk *Wiki) taskUndoLocked(user Asker, plan []*taskUndo) (*taskUndoWrite, er
 				every = wk.TaskFiles.IDsLocked()
 			}
 			if every[strings.ToLower(u.id)] { // there again, where user doesn't see it
-				return nil, RefuseAs(RefusedConflict, msgUndoTaskChangedSince, u.title())
+				return nil, refusal.RefuseAs(refusal.RefusedConflict, msgUndoTaskChangedSince, u.title())
 			}
 		}
 		switch {
 		case sameTask(cur, u.to):
 			continue // as it was already
 		case !sameTask(cur, u.left):
-			return nil, RefuseAs(RefusedConflict, msgUndoTaskChangedSince, u.title())
+			return nil, refusal.RefuseAs(refusal.RefusedConflict, msgUndoTaskChangedSince, u.title())
 		}
 		if err := wk.mayUndoTask(user, u, cur, lists); err != nil {
 			return nil, err
@@ -1966,24 +1967,24 @@ func (wk *Wiki) taskUndoLocked(user Asker, plan []*taskUndo) (*taskUndoWrite, er
 func (wk *Wiki) mayUndoTask(user Asker, u *taskUndo, cur *Task, lists map[string]ListInfo) error {
 	if u.to == nil {
 		if !wk.mayDeleteTask(user, cur) {
-			return Refuse(msgUndoTaskWouldDelete, u.title())
+			return refusal.Refuse(msgUndoTaskWouldDelete, u.title())
 		}
 		return nil
 	}
 	to := u.to
 	if to.Owner.Personal() && wk.LacksPrivate(user) {
-		return Refuse(msgNoPrivate)
+		return refusal.Refuse(msgNoPrivate)
 	}
 	if to.List != "" {
 		l, ok := lists[TaskListRef(to, lists)]
 		if !ok {
-			return RefuseAs(RefusedConflict, msgUndoTaskListGone, u.title(), to.List)
+			return refusal.RefuseAs(refusal.RefusedConflict, msgUndoTaskListGone, u.title(), to.List)
 		}
 		if err := wk.MayWriteTasksAt(user, wk.OwnerPlace(l.Owner)); err != nil {
 			return err
 		}
 	} else if wk.Settings().Users != nil && !wk.Own(wk.OwnerPlace(to.Owner), user) {
-		return Refuse(msgUndoTaskNoList, u.title())
+		return refusal.Refuse(msgUndoTaskNoList, u.title())
 	}
 	if cur == nil {
 		return nil
@@ -1995,9 +1996,9 @@ func (wk *Wiki) mayUndoTask(user Asker, u *taskUndo, cur *Task, lists map[string
 	}
 	switch fromPrivate, toPrivate := cur.Owner.Personal(), to.Owner.Personal(); {
 	case toPrivate && !fromPrivate:
-		return Refuse(msgUndoTaskUnshare, u.title())
+		return refusal.Refuse(msgUndoTaskUnshare, u.title())
 	case wk.undoCrossesSpaces(cur.Owner, to.Owner):
-		return Refuse(msgUndoTaskOtherSpace, u.title())
+		return refusal.Refuse(msgUndoTaskOtherSpace, u.title())
 	}
 	return nil
 }

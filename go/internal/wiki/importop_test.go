@@ -8,6 +8,7 @@ import (
 	"testing"
 	"testing/fstest"
 	"zonewiki/internal/mdimport"
+	"zonewiki/internal/refusal"
 )
 
 // The files of a vault: a picture with CR LF and NUL in it, which must
@@ -196,25 +197,25 @@ func TestImportOpIsRefusedWhole(t *testing.T) {
 		full   bool
 		kind   Refusal
 	}{
-		{"an existing folder", "alice", "taken", vault(nil), false, RefusedExists},
-		{"another user's private folder", "alice", "spaces/~/bob/notes", vault(nil), false, RefusedNotFound},
-		{"a group's the asker isn't in", "bob", "spaces/dev/notes", vault(nil), false, RefusedNotFound},
-		{"a place's own folder", "alice", "spaces/dev", vault(nil), false, RefusedInvalid},
-		{"a viewer", "vera", "fresh", vault(nil), false, RefusedReadOnly},
-		{"a full wiki", "alice", "fresh", vault(nil), true, RefusedFull},
-		{"an upload's name taken meanwhile", "alice", "fresh", vault(func(p *mdimport.Plan) { p.Files[0].Name = "pic.png" }), false, RefusedExists},
-		{"a file named twice", "alice", "fresh", vault(func(p *mdimport.Plan) { p.Files[1].Name = "Picture.png" }), false, RefusedInvalid},
-		{"a source that isn't there", "alice", "fresh", vault(func(p *mdimport.Plan) { p.Files[1].Src = "My Vault/gone.pdf" }), false, RefusedInvalid},
-		{"a page outside the folder", "alice", "fresh", vault(func(p *mdimport.Plan) { p.Pages[1].Slug = "elsewhere" }), false, RefusedInvalid},
-		{"an index outside the folder", "alice", "fresh", vault(func(p *mdimport.Plan) { p.Index.Slug = "fresh-index" }), false, RefusedInvalid},
+		{"an existing folder", "alice", "taken", vault(nil), false, refusal.RefusedExists},
+		{"another user's private folder", "alice", "spaces/~/bob/notes", vault(nil), false, refusal.RefusedNotFound},
+		{"a group's the asker isn't in", "bob", "spaces/dev/notes", vault(nil), false, refusal.RefusedNotFound},
+		{"a place's own folder", "alice", "spaces/dev", vault(nil), false, refusal.RefusedInvalid},
+		{"a viewer", "vera", "fresh", vault(nil), false, refusal.RefusedReadOnly},
+		{"a full wiki", "alice", "fresh", vault(nil), true, refusal.RefusedFull},
+		{"an upload's name taken meanwhile", "alice", "fresh", vault(func(p *mdimport.Plan) { p.Files[0].Name = "pic.png" }), false, refusal.RefusedExists},
+		{"a file named twice", "alice", "fresh", vault(func(p *mdimport.Plan) { p.Files[1].Name = "Picture.png" }), false, refusal.RefusedInvalid},
+		{"a source that isn't there", "alice", "fresh", vault(func(p *mdimport.Plan) { p.Files[1].Src = "My Vault/gone.pdf" }), false, refusal.RefusedInvalid},
+		{"a page outside the folder", "alice", "fresh", vault(func(p *mdimport.Plan) { p.Pages[1].Slug = "elsewhere" }), false, refusal.RefusedInvalid},
+		{"an index outside the folder", "alice", "fresh", vault(func(p *mdimport.Plan) { p.Index.Slug = "fresh-index" }), false, refusal.RefusedInvalid},
 		// Refused by writePagesOp after the files are written: they go again.
-		{"a page in a hidden folder", "alice", "fresh", vault(func(p *mdimport.Plan) { p.Pages[1].Slug = "fresh/_x/notes" }), false, RefusedInvalid},
-		{"a page named twice", "alice", "fresh", vault(func(p *mdimport.Plan) { p.Pages[1].Slug = "fresh/garden" }), false, RefusedInvalid},
+		{"a page in a hidden folder", "alice", "fresh", vault(func(p *mdimport.Plan) { p.Pages[1].Slug = "fresh/_x/notes" }), false, refusal.RefusedInvalid},
+		{"a page named twice", "alice", "fresh", vault(func(p *mdimport.Plan) { p.Pages[1].Slug = "fresh/garden" }), false, refusal.RefusedInvalid},
 	} {
 		full(c.full)
 		_, err := wk.ImportOp(AsUser(c.user), c.folder, c.plan, vaultFiles, "", "")
 		full(false)
-		if pe, ok := RefusalOf(err); !ok || pe.Kind != c.kind {
+		if pe, ok := refusal.RefusalOf(err); !ok || pe.Kind != c.kind {
 			t.Errorf("%s: %v, want a refusal of kind %v", c.name, err, c.kind)
 		}
 		if now := headSHA(t, wk); now != head {
@@ -270,12 +271,12 @@ func TestImportOptions(t *testing.T) {
 		t.Error("a folder with a page in it: no refusal")
 	}
 	for folder, kind := range map[string]Refusal{
-		"spaces/~/bob/x": RefusedNotFound, "_hidden/x": RefusedInvalid, "a//b": RefusedInvalid, "../x": RefusedInvalid,
-		"spaces/~/alice": RefusedInvalid, "spaces/~/alice/_assets": RefusedInvalid,
+		"spaces/~/bob/x": refusal.RefusedNotFound, "_hidden/x": refusal.RefusedInvalid, "a//b": refusal.RefusedInvalid, "../x": refusal.RefusedInvalid,
+		"spaces/~/alice": refusal.RefusedInvalid, "spaces/~/alice/_assets": refusal.RefusedInvalid,
 	} {
 		if _, err := wk.ImportOptions(AsUser("alice"), folder); err == nil {
 			t.Errorf("%s: no refusal", folder)
-		} else if pe, ok := RefusalOf(err); !ok || pe.Kind != kind {
+		} else if pe, ok := refusal.RefusalOf(err); !ok || pe.Kind != kind {
 			t.Errorf("%s: %v, want %v", folder, err, kind)
 		}
 	}

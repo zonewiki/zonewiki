@@ -23,6 +23,7 @@ import (
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
+	"zonewiki/internal/refusal"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
 
@@ -560,7 +561,7 @@ func (wk *Wiki) ReorderMine(user Asker, message string, moves func(order []strin
 		return err
 	}
 	if wk.LacksPrivate(user) {
-		return Refuse(msgListMineNoPrivate)
+		return refusal.Refuse(msgListMineNoPrivate)
 	}
 	open, in := wk.TaskFiles.Open(user), wk.MineFilter(user, wk.TaskLists(user))
 	wk.TaskFiles.Lock()
@@ -591,11 +592,11 @@ func (wk *Wiki) PositionMine(user Asker, ids []string, pos OrderPos, message str
 	return wk.ReorderMine(user, message, func(order []string) ([]TaskMove, error) {
 		for _, id := range append(slices.Clone(ids), pos.Task) {
 			if id != "" && !slices.Contains(order, id) {
-				return nil, Refuse(msgListMineNotInOrder)
+				return nil, refusal.Refuse(msgListMineNotInOrder)
 			}
 		}
 		if slices.Contains(ids, pos.Task) {
-			return nil, Refuse(msgPositionItself)
+			return nil, refusal.Refuse(msgPositionItself)
 		}
 		var rest []string
 		for _, id := range order {
@@ -615,7 +616,7 @@ func (wk *Wiki) PositionMine(user Asker, ids []string, pos OrderPos, message str
 		case "before":
 			before = pos.Task
 		default:
-			return nil, Refuse(msgPositionUnknown)
+			return nil, refusal.Refuse(msgPositionUnknown)
 		}
 		var moves []TaskMove
 		for _, id := range ids {
@@ -632,9 +633,9 @@ func (wk *Wiki) PositionMine(user Asker, ids []string, pos OrderPos, message str
 
 // ErrSharedListed: a shared task can't be taken out of its list into its
 // user's own place (the Inbox): a shared task is always in a shared list.
-var ErrSharedListed = Refuse(msgListSharedTaskListed)
+var ErrSharedListed = refusal.Refuse(msgListSharedTaskListed)
 
-var errSharedStays = Refuse(msgListSharedTaskStays)
+var errSharedStays = refusal.Refuse(msgListSharedTaskStays)
 
 // checkListName: a list's name as it is kept (CleanList), or why it can't
 // be one, without the name: a dialog says it again from the name in its
@@ -646,13 +647,13 @@ func checkListName(name string) (string, error) {
 	list := norm.NFC.String(CleanList(strings.TrimLeft(strings.TrimSpace(name), "#")))
 	switch {
 	case list == "":
-		return "", Refuse(msgListNameMissing)
+		return "", refusal.Refuse(msgListNameMissing)
 	case len(list) > 60:
-		return "", Refuse(msgListNameTooLong)
+		return "", refusal.Refuse(msgListNameTooLong)
 	case strings.ContainsAny(list, "[],|=\"/`\n"), strings.ContainsFunc(list, mdtext.BadNameRune):
-		return "", Refuse(msgListNameBadChars)
+		return "", refusal.Refuse(msgListNameBadChars)
 	case list == InboxRef || list == "none":
-		return "", Refuse(msgListNameInbox, list)
+		return "", refusal.Refuse(msgListNameInbox, list)
 	}
 	return list, nil
 }
@@ -664,7 +665,7 @@ func (wk *Wiki) listForWrite(user Asker, ref string, lists map[string]ListInfo) 
 	}
 	l, ok := ResolveList(ref, lists)
 	if !ok || !wk.CanSeeList(user, l) {
-		return ListInfo{}, RefuseAs(RefusedNotFound, MsgNoList, CleanList(ref))
+		return ListInfo{}, refusal.RefuseAs(refusal.RefusedNotFound, MsgNoList, CleanList(ref))
 	}
 	return l, wk.MayWriteTasksAt(user, wk.OwnerPlace(l.Owner))
 }
@@ -678,7 +679,7 @@ func (wk *Wiki) listForManage(user Asker, ref string, lists map[string]ListInfo)
 		return l, err
 	}
 	if !wk.CanManageList(user, l) {
-		return ListInfo{}, RefuseSaid(RefusedReadOnly, notOwnerMsg(l))
+		return ListInfo{}, refusal.RefuseSaid(refusal.RefusedReadOnly, notOwnerMsg(l))
 	}
 	return l, nil
 }
@@ -814,13 +815,13 @@ func (wk *Wiki) cleanGroup(user Asker, text string) (string, error) {
 	case g == "" || g == people.NoGroupsWord:
 		return "", nil
 	case wk.Settings().Users == nil:
-		return "", Refuse(msgListGroupNoUsers)
+		return "", refusal.Refuse(msgListGroupNoUsers)
 	case strings.HasPrefix(g, noSpaceMark):
-		return "", Refuse(msgListGroupNotMember, strings.TrimPrefix(g, noSpaceMark))
+		return "", refusal.Refuse(msgListGroupNotMember, strings.TrimPrefix(g, noSpaceMark))
 	case !place.GroupNameRE.MatchString(g):
-		return "", Refuse(msgListGroupUnknown, g)
+		return "", refusal.Refuse(msgListGroupUnknown, g)
 	case !ok || !wk.Sees(at, user):
-		return "", Refuse(msgListGroupNotMember, g)
+		return "", refusal.Refuse(msgListGroupNotMember, g)
 	}
 	return g, nil
 }
@@ -840,12 +841,12 @@ func (wk *Wiki) MayPutAt(user Asker, owner Owner) error {
 		return wk.MayWriteTasksAt(user, p)
 	}
 	if g, ok := owner.Group(); ok {
-		return Refuse(msgListGroupNotMember, g)
+		return refusal.Refuse(msgListGroupNotMember, g)
 	}
 	if owner.Shared() {
-		return Refuse(msgNotInMain)
+		return refusal.Refuse(msgNotInMain)
 	}
-	return Refuse(msgNoPrivate)
+	return refusal.Refuse(msgNoPrivate)
 }
 
 // ListSpaceOwner: whose lists the word word of a list's address names
@@ -905,9 +906,9 @@ func (wk *Wiki) generalNameRefused(user Asker, name string, owner Owner, brought
 	case !isGeneral(name) || owner.Personal() || wk.OwnsTasksAt(user, wk.OwnerPlace(owner)):
 		return nil
 	case brought:
-		return Refuse(msgListGeneralMoveNotOwner, name, placeWords(owner))
+		return refusal.Refuse(msgListGeneralMoveNotOwner, name, placeWords(owner))
 	}
-	return Refuse(msgListGeneralNotOwner, name, placeWords(owner))
+	return refusal.Refuse(msgListGeneralNotOwner, name, placeWords(owner))
 }
 
 // newListOwner: whose a new list is by CreateListOp's private and group:
@@ -928,15 +929,15 @@ func (wk *Wiki) newListOwner(user Asker, private bool, group string) (Owner, err
 	space := strings.ToLower(strings.TrimSpace(group))
 	switch {
 	case wk.PrivateFolder(user) == "":
-		return taskmodel.SharedOwner, Refuse(msgListPrivateNoUsers)
+		return taskmodel.SharedOwner, refusal.Refuse(msgListPrivateNoUsers)
 	case wk.LacksPrivate(user):
-		return taskmodel.SharedOwner, Refuse(msgNoPrivate)
+		return taskmodel.SharedOwner, refusal.Refuse(msgNoPrivate)
 	case space == "":
 		return taskmodel.UserOwner(user.Name), nil
 	}
 	owner, ok := wk.ListSpaceOwner(user, addressPrivate+"/"+space)
 	if _, kept := owner.Space(); !ok || !kept {
-		return taskmodel.SharedOwner, Refuse(msgListNoPrivateSpace, strings.TrimSpace(group))
+		return taskmodel.SharedOwner, refusal.Refuse(msgListNoPrivateSpace, strings.TrimSpace(group))
 	}
 	return owner, nil
 }
@@ -952,7 +953,7 @@ func (wk *Wiki) newListRegistry(user Asker, list string, owner Owner) (*taskfile
 		return nil, err
 	}
 	if regTaken(reg, list) {
-		return nil, RefuseAs(RefusedExists, msgListExists, list)
+		return nil, refusal.RefuseAs(refusal.RefusedExists, msgListExists, list)
 	}
 	return reg, nil
 }
@@ -1111,7 +1112,7 @@ func (wk *Wiki) EnsureGeneralLocked(owner Owner) (string, error) {
 		return "", nil
 	}
 	if owner.Personal() {
-		return "", RefuseAs(RefusedConflict, msgListsChanged)
+		return "", refusal.RefuseAs(refusal.RefusedConflict, msgListsChanged)
 	}
 	paths, err := wk.TaskFiles.WriteListsOf(owner, reg)
 	if err != nil || len(paths) == 0 {
@@ -1308,7 +1309,7 @@ func (wk *Wiki) ListDeleteAsked(user Asker, ref, to string) (ListInfo, *ListInfo
 			return ListInfo{}, nil, err
 		}
 		if t.Ref == l.Ref {
-			return ListInfo{}, nil, Refuse(msgListDeleteSameTarget)
+			return ListInfo{}, nil, refusal.Refuse(msgListDeleteSameTarget)
 		}
 		target = &t
 	}
@@ -1405,12 +1406,12 @@ func (wk *Wiki) listDeleteTarget(l ListInfo, target *ListInfo, tasks []*Task, ye
 		return nil, errSharedStays
 	case has && !l.Private() && target == nil && wk.Settings().Users != nil && isGeneral(l.Name):
 		// It would take its own tasks (GeneralFor).
-		return nil, Refuse(msgListDeleteNeedsTarget, l.Name)
+		return nil, refusal.Refuse(msgListDeleteNeedsTarget, l.Name)
 	}
 	if has && !l.Private() && target == nil && wk.Settings().Users != nil {
 		g, ok := wk.GeneralFor(l.Owner)
 		if !ok {
-			return nil, Refuse(msgListDeleteNeedsTarget, l.Name)
+			return nil, refusal.Refuse(msgListDeleteNeedsTarget, l.Name)
 		}
 		general = &g
 	}
@@ -1473,9 +1474,9 @@ func (wk *Wiki) listShareAsked(user Asker, ref, group, yes string) (l ListInfo, 
 	}
 	switch {
 	case !l.Private():
-		err = RefuseAs(RefusedUnchanged, msgListSharedAlready, l.Name)
+		err = refusal.RefuseAs(refusal.RefusedUnchanged, msgListSharedAlready, l.Name)
 	case regTaken(wk.TaskFiles.ReadLists(to), l.Name):
-		err = RefuseAs(RefusedExists, msgListSharedExists, l.Name)
+		err = refusal.RefuseAs(refusal.RefusedExists, msgListSharedExists, l.Name)
 	default:
 		err = wk.generalNameRefused(user, l.Name, to, true)
 	}
@@ -1542,7 +1543,7 @@ func (wk *Wiki) moveListTo(user Asker, l ListInfo, to Owner, message string, mad
 	from, dest := plan.regs[l.Owner], plan.regs[to]
 	entry := from.Find(l.Name)
 	if entry == nil || dest.Find(l.Name) != nil {
-		return RefuseAs(RefusedConflict, msgListsChanged)
+		return refusal.RefuseAs(refusal.RefusedConflict, msgListsChanged)
 	}
 	if err := plan.scanTasks(wk); err != nil {
 		return err
@@ -1597,7 +1598,7 @@ func (wk *Wiki) moveListTo(user Asker, l ListInfo, to Owner, message string, mad
 func (wk *Wiki) newMovePlan(user Asker, l ListInfo, to Owner) (*listRenamePlan, error) {
 	if wk.TaskFiles.WritesLists(user, l.Owner, to) != nil {
 		// The door asked who writes where already: what differs now are the places since.
-		return nil, RefuseAs(RefusedConflict, msgListsChanged)
+		return nil, refusal.RefuseAs(refusal.RefusedConflict, msgListsChanged)
 	}
 	return wk.newListPlan(user, l, to, l.Name)
 }
@@ -1625,14 +1626,14 @@ func (wk *Wiki) PinListOp(user Asker, ref, pin string) error {
 		return err
 	}
 	if wk.LacksPrivate(user) {
-		return RefuseAs(RefusedReadOnly, msgNoPrivate)
+		return refusal.RefuseAs(refusal.RefusedReadOnly, msgNoPrivate)
 	}
 	wk.TaskFiles.Lock()
 	defer wk.TaskFiles.Unlock()
 	lists := wk.TaskLists(user)
 	l, ok := ResolveList(ref, lists)
 	if !ok {
-		return RefuseAs(RefusedNotFound, MsgNoList, CleanList(ref))
+		return refusal.RefuseAs(refusal.RefusedNotFound, MsgNoList, CleanList(ref))
 	}
 	reg, err := wk.TaskFiles.ReadListsStrict(owner)
 	if err != nil {
@@ -1652,7 +1653,7 @@ func (wk *Wiki) PinListOp(user Asker, ref, pin string) error {
 		reg.Pinned = append([]string{l.Ref}, slices.DeleteFunc(reg.Pinned, is)...)
 		msg = commitwords.ListPinnedFirst.Say(l.Name)
 	default:
-		return Refuse(msgListPinInvalid)
+		return refusal.Refuse(msgListPinInvalid)
 	}
 	reg.PinsSet = true
 	path, err := wk.TaskFiles.WriteListsLocked(user, owner, reg)
@@ -1758,7 +1759,7 @@ func (wk *Wiki) listPlaceAsked(user Asker, ref, group, yes string) (l ListInfo, 
 		return
 	}
 	if l.Private() {
-		err = Refuse(msgListPlacePrivate, l.Name)
+		err = refusal.Refuse(msgListPlacePrivate, l.Name)
 		return
 	}
 	g, err := wk.cleanGroup(user, group)
@@ -1773,11 +1774,11 @@ func (wk *Wiki) listPlaceAsked(user Asker, ref, group, yes string) (l ListInfo, 
 		return
 	}
 	if to == l.Owner {
-		err = RefuseAs(RefusedUnchanged, msgListPlaceUnchanged, l.Name, placeWords(to))
+		err = refusal.RefuseAs(refusal.RefusedUnchanged, msgListPlaceUnchanged, l.Name, placeWords(to))
 		return
 	}
 	if regTaken(wk.TaskFiles.ReadLists(to), l.Name) {
-		err = Refuse(msgListPlaceTaken, l.Name, placeWords(to))
+		err = refusal.Refuse(msgListPlaceTaken, l.Name, placeWords(to))
 		return
 	}
 	if err = wk.generalNameRefused(user, l.Name, to, true); err != nil {
@@ -1848,7 +1849,7 @@ func (wk *Wiki) SetListSettingsOp(user Asker, ref string, set map[string]string)
 	}
 	entry := reg.Find(l.Name)
 	if entry == nil {
-		return RefuseAs(RefusedConflict, msgListsChanged)
+		return refusal.RefuseAs(refusal.RefusedConflict, msgListsChanged)
 	}
 	for k, v := range set {
 		if v == "" {

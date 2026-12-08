@@ -14,6 +14,7 @@ import (
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
+	"zonewiki/internal/refusal"
 	"zonewiki/internal/textsearch"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
@@ -1145,7 +1146,7 @@ func TestWhoWritesAtAPlace(t *testing.T) {
 					if !sees {
 						continue
 					}
-				} else if rf, ok := wiki.RefusalOf(err); !ok || rf.Kind != wiki.RefusedReadOnly || rf.Text() != a.tasks {
+				} else if rf, ok := refusal.RefusalOf(err); !ok || rf.Kind != refusal.RefusedReadOnly || rf.Text() != a.tasks {
 					t.Errorf("%s, %s at %s place: tasks: %v, want refused read-only with %q", when, a.what, pl.what, err, a.tasks)
 				}
 				// The same as asked of the user alone, where there is no place.

@@ -16,6 +16,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"zonewiki/internal/refusal"
 )
 
 // putFile writes data at rel in the wiki, its folders made.
@@ -160,7 +161,7 @@ func TestAnEndWhoseFilesCantGoIsRefusedBeforeItsQuestion(t *testing.T) {
 	if errors.As(err, &ask) {
 		t.Errorf("asked first, refused only after the yes: %s", ask.Text())
 	}
-	if pe, ok := RefusalOf(err); !ok || !strings.Contains(pe.Error(), "spaces/shed/_assets is in the way") {
+	if pe, ok := refusal.RefusalOf(err); !ok || !strings.Contains(pe.Error(), "spaces/shed/_assets is in the way") {
 		t.Errorf("refused with %v", err)
 	}
 }

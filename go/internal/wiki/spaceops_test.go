@@ -13,6 +13,7 @@ import (
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
+	"zonewiki/internal/refusal"
 	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/taskmodel"
 )
@@ -66,7 +67,7 @@ func TestWhoeverMayWriteMakesASpaceAndOwnsIt(t *testing.T) {
 	}
 	for who, user := range map[string]Asker{"viewer": AsUser("vera"), "visitor": AsUser(Visitor), "read-only connection": readOnly("bob"),
 		"disabled": AsUser("carol"), "no user": AsUser("stranger")} {
-		if _, err := wk.MakeSpaceOp(user, "porch", "", nil); !refusedWith(err, RefusedReadOnly) {
+		if _, err := wk.MakeSpaceOp(user, "porch", "", nil); !refusedWith(err, refusal.RefusedReadOnly) {
 			t.Errorf("%s made a space: %v", who, err)
 		}
 	}
@@ -79,7 +80,7 @@ func TestASpaceNameIsOneASpaceCanHave(t *testing.T) {
 	t.Parallel()
 	wk := opsWiki(t)
 	for _, bad := range []string{"private", "main", "everyone", "admins", "Main", "a_b", "-x", strings.Repeat("a", 41), "~alice", "a/b", ""} {
-		if _, err := wk.MakeSpaceOp(AsUser("alice"), bad, "", nil); err == nil || refusedWith(err, RefusedExists) {
+		if _, err := wk.MakeSpaceOp(AsUser("alice"), bad, "", nil); err == nil || refusedWith(err, refusal.RefusedExists) {
 			t.Errorf("%q: %v", bad, err)
 		}
 	}
@@ -158,7 +159,7 @@ func TestASpacesNameIsTakenForGood(t *testing.T) {
 			}
 			setUp(t, wk)
 			_, err := wk.MakeSpaceOp(AsUser("frank"), name, "", nil)
-			if !refusedWith(err, RefusedExists) || !strings.Contains(err.Error(), "is taken") {
+			if !refusedWith(err, refusal.RefusedExists) || !strings.Contains(err.Error(), "is taken") {
 				t.Fatalf("made %s: %v", name, err)
 			}
 			if sp, ok := wk.Space(name); ok && strings.Contains(SpaceEntriesText(sp.Entries), "frank") {
@@ -246,7 +247,7 @@ func TestANewSpaceOnAnOldNameWouldReadAStrangersPast(t *testing.T) {
 		t.Fatal(err)
 	}
 	committedAndGone(t, wk, "groups/attic/diary.md")
-	if _, err := wk.MakeSpaceOp(AsUser("frank"), "attic", "", nil); !refusedWith(err, RefusedExists) {
+	if _, err := wk.MakeSpaceOp(AsUser("frank"), "attic", "", nil); !refusedWith(err, refusal.RefusedExists) {
 		t.Fatalf("frank made attic: %v", err)
 	}
 	writeSpace(t, wk, "attic", "members = frank:owns\n")
@@ -263,20 +264,20 @@ func TestOwnersAndAdminsChangeASpacesListAndTitle(t *testing.T) {
 		user Asker
 		want Refusal
 	}{
-		"member who writes":    {AsUser("bob"), RefusedReadOnly},
-		"outsider":             {AsUser("frank"), RefusedNotFound},
-		"visitor":              {AsUser(Visitor), RefusedNotFound},
-		"read-only connection": {readOnly("alice"), RefusedReadOnly},
+		"member who writes":    {AsUser("bob"), refusal.RefusedReadOnly},
+		"outsider":             {AsUser("frank"), refusal.RefusedNotFound},
+		"visitor":              {AsUser(Visitor), refusal.RefusedNotFound},
+		"read-only connection": {readOnly("alice"), refusal.RefusedReadOnly},
 	} {
 		err := wk.SpaceTitleOp(c.user, "garden", "Mine")
 		if !refusedWith(err, c.want) {
 			t.Errorf("%s: %v", who, err)
 		}
 	}
-	if err := wk.SpaceTitleOp(AsUser("vera"), "shed", "Mine"); !refusedWith(err, RefusedReadOnly) {
+	if err := wk.SpaceTitleOp(AsUser("vera"), "shed", "Mine"); !refusedWith(err, refusal.RefusedReadOnly) {
 		t.Errorf("a viewer who owns changed the title: %v", err)
 	}
-	if err := wk.SpaceMembersOp(AsUser("vera"), "shed", entries(t, wk, "vera:owns"), "vera:owns"); !refusedWith(err, RefusedReadOnly) {
+	if err := wk.SpaceMembersOp(AsUser("vera"), "shed", entries(t, wk, "vera:owns"), "vera:owns"); !refusedWith(err, refusal.RefusedReadOnly) {
 		t.Errorf("a viewer who owns changed the list: %v", err)
 	}
 	if err := wk.SpaceTitleOp(AsUser("alice"), "garden", "Beds"); err != nil {
@@ -450,10 +451,10 @@ func TestWhoTheListNamesLeavesButItsLastOwner(t *testing.T) {
 	if err := wk.LeaveSpaceOp(AsUser("alice"), "garden"); err == nil || !strings.Contains(err.Error(), "last owner") {
 		t.Errorf("the last owner left: %v", err)
 	}
-	if err := wk.LeaveSpaceOp(AsUser("frank"), "garden"); !refusedWith(err, RefusedNotFound) {
+	if err := wk.LeaveSpaceOp(AsUser("frank"), "garden"); !refusedWith(err, refusal.RefusedNotFound) {
 		t.Errorf("an outsider: %v", err)
 	}
-	if err := wk.LeaveSpaceOp(readOnly("bob"), "garden"); !refusedWith(err, RefusedReadOnly) {
+	if err := wk.LeaveSpaceOp(readOnly("bob"), "garden"); !refusedWith(err, refusal.RefusedReadOnly) {
 		t.Errorf("a read-only connection: %v", err)
 	}
 	if err := wk.LeaveSpaceOp(AsUser("bob"), "garden"); err != nil {
@@ -510,7 +511,7 @@ func TestRestoreAsksOfWhomItsEndedRowShows(t *testing.T) {
 func TestASpaceEndedIsClosedAndKeepsItsName(t *testing.T) {
 	t.Parallel()
 	wk := opsWiki(t)
-	if _, err := endIt(t, wk, AsUser("bob"), "garden", SpacePagesDelete, "", ""); !refusedWith(err, RefusedReadOnly) {
+	if _, err := endIt(t, wk, AsUser("bob"), "garden", SpacePagesDelete, "", ""); !refusedWith(err, refusal.RefusedReadOnly) {
 		t.Errorf("a member who writes ended it: %v", err)
 	}
 	if _, err := endIt(t, wk, AsUser("alice"), "garden", "", "", ""); err == nil {
@@ -532,7 +533,7 @@ func TestASpaceEndedIsClosedAndKeepsItsName(t *testing.T) {
 	if wk.Writes(p, AsUser("alice")) || wk.OwnedBy(p, AsUser("alice")) || !wk.RestoredBy(p, AsUser("alice")) || wk.RestoredBy(p, AsUser("bob")) {
 		t.Error("its owner writes or owns it while it is ended, or its owner alone doesn't restore it")
 	}
-	if _, err := wk.MakeSpaceOp(AsUser("frank"), "garden", "", nil); !refusedWith(err, RefusedExists) {
+	if _, err := wk.MakeSpaceOp(AsUser("frank"), "garden", "", nil); !refusedWith(err, refusal.RefusedExists) {
 		t.Errorf("its name: %v", err)
 	}
 }
@@ -603,10 +604,10 @@ func TestAnOldLimitsNameIsTakenForNewSpaces(t *testing.T) {
 	if err := os.WriteFile(wk.grantsPath(), []byte(raw), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := wk.MakeSpaceOp(AsUser("alice"), "attic", "", nil); !refusedWith(err, RefusedExists) {
+	if _, err := wk.MakeSpaceOp(AsUser("alice"), "attic", "", nil); !refusedWith(err, refusal.RefusedExists) {
 		t.Errorf("made a space an old limit names: %v", err)
 	}
-	if _, err := wk.MakeSpaceOnHost("attic", entries(t, wk, "alice:owns"), false); !refusedWith(err, RefusedExists) {
+	if _, err := wk.MakeSpaceOnHost("attic", entries(t, wk, "alice:owns"), false); !refusedWith(err, refusal.RefusedExists) {
 		t.Errorf("the host made a space an old limit names: %v", err)
 	}
 }
@@ -618,7 +619,7 @@ func TestAnEndMovesItsPagesToASpaceTheAskerWritesIn(t *testing.T) {
 	if _, err := endIt(t, wk, AsUser("alice"), "garden", SpacePagesMove, "shed", ""); err == nil || !strings.Contains(err.Error(), "called shed") {
 		t.Errorf("into a space she isn't in: %v", err)
 	}
-	if _, err := endIt(t, wk, AsUser("dana"), "garden", SpacePagesMove, place.MainSpaceFile, ""); !refusedWith(err, RefusedReadOnly) {
+	if _, err := endIt(t, wk, AsUser("dana"), "garden", SpacePagesMove, place.MainSpaceFile, ""); !refusedWith(err, refusal.RefusedReadOnly) {
 		t.Errorf("an admin outside moved its pages: %v", err)
 	}
 	folder, err := endIt(t, wk, AsUser("alice"), "garden", SpacePagesMove, place.MainSpaceFile, "old-garden")
@@ -720,7 +721,7 @@ func TestTheMainSpaceIsManagedButNeverEnded(t *testing.T) {
 			t.Errorf("%s: %v", who, err)
 		}
 	}
-	if err := wk.SpaceTitleOp(AsUser("bob"), place.MainSpaceFile, "Bob's"); !refusedWith(err, RefusedReadOnly) {
+	if err := wk.SpaceTitleOp(AsUser("bob"), place.MainSpaceFile, "Bob's"); !refusedWith(err, refusal.RefusedReadOnly) {
 		t.Errorf("a member who writes: %v", err)
 	}
 	if sp, _ := wk.MainSpace(); sp.Title != "Home of admin" && sp.Title != "Home of owner" {
@@ -762,7 +763,7 @@ func TestManyLosingTheMainSpaceAreCounted(t *testing.T) {
 func TestAMemberWhoDoesntOwnIsToldWhoManages(t *testing.T) {
 	t.Parallel()
 	wk := opsWiki(t)
-	if err := wk.SpaceTitleOp(AsUser("bob"), "garden", "Bob's"); !refusedWith(err, RefusedReadOnly) || !strings.Contains(err.Error(), "Only the owners of The garden") {
+	if err := wk.SpaceTitleOp(AsUser("bob"), "garden", "Bob's"); !refusedWith(err, refusal.RefusedReadOnly) || !strings.Contains(err.Error(), "Only the owners of The garden") {
 		t.Errorf("%v", err)
 	}
 }
@@ -941,18 +942,18 @@ func TestTheHostGivesALeftoverFolderAFileWhenAsked(t *testing.T) {
 	if !slices.Contains(wk.FoldersNoSpace(), "spaces/stray") {
 		t.Fatalf("not listed as no space: %v", wk.FoldersNoSpace())
 	}
-	if _, err := wk.MakeSpaceOnHost("stray", entries(t, wk, "alice:owns"), false); !refusedWith(err, RefusedExists) {
+	if _, err := wk.MakeSpaceOnHost("stray", entries(t, wk, "alice:owns"), false); !refusedWith(err, refusal.RefusedExists) {
 		t.Errorf("made on the folder unasked: %v", err)
 	}
 	if _, err := wk.MakeSpaceOnHost("nofolder", entries(t, wk, "alice:owns"), true); err == nil {
 		t.Error("a folder that isn't there taken")
 	}
-	if _, err := wk.MakeSpaceOnHost("garden", entries(t, wk, "frank:owns"), true); !refusedWith(err, RefusedExists) {
+	if _, err := wk.MakeSpaceOnHost("garden", entries(t, wk, "frank:owns"), true); !refusedWith(err, refusal.RefusedExists) {
 		t.Errorf("a space's folder taken: %v", err)
 	}
 	writeTestPage(t, wk, "spaces/old2/page.md")
 	writeTestPage(t, wk, "groups/old2/page.md")
-	if _, err := wk.MakeSpaceOnHost("old2", entries(t, wk, "alice:owns"), true); !refusedWith(err, RefusedExists) {
+	if _, err := wk.MakeSpaceOnHost("old2", entries(t, wk, "alice:owns"), true); !refusedWith(err, refusal.RefusedExists) {
 		t.Errorf("a name with a folder from before spaces/ taken: %v", err)
 	}
 	if name, err := wk.MakeSpaceOnHost("stray", entries(t, wk, "alice:owns"), true); err != nil || name != "stray" {

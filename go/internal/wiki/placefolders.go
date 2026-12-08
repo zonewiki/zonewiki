@@ -18,6 +18,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"zonewiki/internal/refusal"
 
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/taskfiles"
@@ -102,9 +103,9 @@ func (wk *Wiki) folderMoveRefused(user Asker, from, to string) error {
 		n := to + "/" + rest
 		switch {
 		case wk.SafePath(n) == "":
-			return Refuse(msgPlaceFolderCantBePage, n)
+			return refusal.Refuse(msgPlaceFolderCantBePage, n)
 		case wk.guideRefused(user, n) && !wk.guideRefused(user, p.Slug):
-			return RefuseAs(RefusedReadOnly, msgPlaceFolderWouldBeGuide, n)
+			return refusal.RefuseAs(refusal.RefusedReadOnly, msgPlaceFolderWouldBeGuide, n)
 		}
 	}
 	return nil
@@ -178,7 +179,7 @@ func (wk *Wiki) moveFolderInto(user Asker, from, folder string, paths []string, 
 	case wk.SafePath(folder+"/page") == "":
 		return nil, unsafeRefusal(folder, true)
 	case Exists(filepath.Join(wk.Cfg.Data, filepath.FromSlash(folder))):
-		return nil, RefuseAs(RefusedExists, msgShareFolderExists, folder)
+		return nil, refusal.RefuseAs(refusal.RefusedExists, msgShareFolderExists, folder)
 	}
 	if err := wk.folderMoveRefused(user, from, folder); err != nil {
 		return nil, err

@@ -27,6 +27,7 @@ import (
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
+	"zonewiki/internal/refusal"
 )
 
 // A git that hangs (a stale lock, a slow disk) must not hold its request
@@ -1793,7 +1794,7 @@ func (wk *Wiki) GrepPages(user Asker, pattern string, ignoreCase bool) ([]GrepHi
 		}
 		r = wk.RunGitEnv(GrepTimeout, "", []string{"GIT_LITERAL_PATHSPECS=0"}, append(append(args, "-e", pattern, "--"), specs...)...)
 		if r.Code == gitrepo.TimedOut {
-			return nil, Refuse(msgGrepTookTooLong, int(GrepTimeout.Seconds()))
+			return nil, refusal.Refuse(msgGrepTookTooLong, int(GrepTimeout.Seconds()))
 		}
 		if perl && r.Code != 0 && r.Code != 1 && strings.Contains(r.Stderr, "PCRE") {
 			continue // this git has no -P: extended regexes instead
@@ -1809,10 +1810,10 @@ func (wk *Wiki) GrepPages(user Asker, pattern string, ignoreCase bool) ([]GrepHi
 		// (the regex giving up on a line) only that it failed.
 		stderr := strings.TrimSpace(r.Stderr)
 		if msg, ok := strings.CutPrefix(stderr, "fatal: -e option, "); ok {
-			return nil, Refuse(msgGrepBadPattern, msg)
+			return nil, refusal.Refuse(msgGrepBadPattern, msg)
 		}
 		oplog.Logf("git grep failed (%d): %s", r.Code, stderr)
-		return nil, Refuse(msgGrepTooHard)
+		return nil, refusal.Refuse(msgGrepTooHard)
 	}
 	for _, row := range mdtext.SplitLines(strings.ToValidUTF8(r.Stdout, "\uFFFD")) {
 		parts := strings.SplitN(mdtext.LineBody(row), "\x00", 3)

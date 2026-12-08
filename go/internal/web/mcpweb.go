@@ -18,6 +18,7 @@ import (
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/mcp"
 	"zonewiki/internal/people"
+	"zonewiki/internal/refusal"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/wiki"
 )
@@ -265,7 +266,7 @@ func (sv *Server) callMCPTool(r *http.Request, name string, args jsonobj.Obj) ([
 	// What an operation refused (a bad date, a page that isn't there, a
 	// viewer's change to something shared), from wherever in the tool, is
 	// the tool's error, which the model can correct.
-	if rf, ok := wiki.RefusalOf(err); ok {
+	if rf, ok := refusal.RefusalOf(err); ok {
 		err = mcp.ToolErr(rf.Text())
 	} else if errors.Is(err, taskfiles.ErrCorrupt) {
 		err = mcp.ToolErr("The tasks' storage can't be read right now; try again")

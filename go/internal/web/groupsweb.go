@@ -16,6 +16,7 @@ import (
 	"strings"
 	"zonewiki/internal/asker"
 	"zonewiki/internal/place"
+	"zonewiki/internal/refusal"
 	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/wiki"
 )
@@ -213,8 +214,8 @@ func (sv *Server) groupLinks(s *wiki.Settings, user asker.Asker, groups []string
 // refusal's own status, 409 for anything else).
 func (sv *Server) refuseGroups(w http.ResponseWriter, r *http.Request, err error, newName, newPeople string) {
 	status := http.StatusConflict
-	if ref, ok := wiki.RefusalOf(err); ok {
-		if ref.Kind == wiki.RefusedNotFound {
+	if ref, ok := refusal.RefusalOf(err); ok {
+		if ref.Kind == refusal.RefusedNotFound {
 			http.NotFound(w, r)
 			return
 		}
@@ -317,14 +318,14 @@ func (sv *Server) groupIncludesRoute(w http.ResponseWriter, r *http.Request) {
 	// new: the form that makes a group of groups. It makes one, and never
 	// changes what a group there is includes (Manage… does).
 	if r.PostFormValue("new") == "1" && known {
-		sv.refuseGroups(w, r, wiki.RefuseAs(wiki.RefusedExists, wiki.MsgGroupExists, group), "", "")
+		sv.refuseGroups(w, r, refusal.RefuseAs(refusal.RefusedExists, wiki.MsgGroupExists, group), "", "")
 		return
 	}
 	// A group that isn't there is made, by either form (Manage… of one that
 	// went meanwhile too), and takes no name something goes by, as no new
 	// group does.
 	if !known && wiki.GroupNameTaken(before, group) {
-		sv.refuseGroups(w, r, wiki.RefuseSaid(wiki.RefusedExists, wiki.GroupTakenMsg(group)), "", "")
+		sv.refuseGroups(w, r, refusal.RefuseSaid(refusal.RefusedExists, wiki.GroupTakenMsg(group)), "", "")
 		return
 	}
 	includes, err := wiki.GroupsNamed(r.PostFormValue("includes"), wiki.KnownGroups(before))

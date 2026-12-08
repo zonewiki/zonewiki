@@ -8,6 +8,7 @@ import (
 	"testing"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
+	"zonewiki/internal/refusal"
 
 	"zonewiki/internal/taskmodel"
 )
@@ -46,7 +47,7 @@ func TestAPrivateSpaceIsMadeByItsUserAloneUnderAnyNameButTheirOwn(t *testing.T) 
 		t.Errorf("alice's journal is called %q", got)
 	}
 	_, err := wk.MakePrivateSpaceOp(alice, "journal", "Again")
-	if ref, ok := RefusalOf(err); !ok || ref.Kind != RefusedExists || err.Error() != "You have a private space journal." {
+	if ref, ok := refusal.RefusalOf(err); !ok || ref.Kind != refusal.RefusedExists || err.Error() != "You have a private space journal." {
 		t.Errorf("a second journal: %v", err)
 	}
 	for _, name := range []string{"private", "main", "everyone", "admins", "index", "_tasks", ".x", "a/b", "~bob", ""} {
@@ -124,10 +125,10 @@ func TestAPrivateSpaceRemovedLeavesItsPagesAFolderOfPrivate(t *testing.T) {
 	if _, err := wk.MakePrivateSpaceOp(alice, "papers", ""); err != nil {
 		t.Fatal(err)
 	}
-	if err := wk.PrivateSpaceTitleOp(bob, "papers", "Bob's"); err != ErrNotFound {
+	if err := wk.PrivateSpaceTitleOp(bob, "papers", "Bob's"); err != refusal.ErrNotFound {
 		t.Errorf("bob titles alice's papers: %v", err)
 	}
-	if err := wk.RemovePrivateSpaceOp(bob, "papers", removeYes(wk, alice, "papers")); err != ErrNotFound {
+	if err := wk.RemovePrivateSpaceOp(bob, "papers", removeYes(wk, alice, "papers")); err != refusal.ErrNotFound {
 		t.Errorf("bob removes alice's papers: %v", err)
 	}
 	if err := wk.PrivateSpaceTitleOp(alice, "papers", "Papers"); err != nil || wk.PrivateSpaceTitle(alice, "papers") != "Papers" {
@@ -146,7 +147,7 @@ func TestAPrivateSpaceRemovedLeavesItsPagesAFolderOfPrivate(t *testing.T) {
 	if got := wk.PlaceOf("spaces/~/alice/papers/draft"); got != (Place{Kind: place.OfUser, Name: "alice"}) || !Exists(page) {
 		t.Errorf("after: %+v, its page there: %v", got, Exists(page))
 	}
-	if err := wk.PrivateSpaceTitleOp(alice, "papers", "Again"); err != ErrNotFound {
+	if err := wk.PrivateSpaceTitleOp(alice, "papers", "Again"); err != refusal.ErrNotFound {
 		t.Errorf("a removed one titled: %v", err)
 	}
 }
@@ -239,7 +240,7 @@ func TestAPrivateSpaceMadeAndRemovedKeepsItsUsersTasksWatchesAndGuide(t *testing
 		t.Fatal(err)
 	}
 	check("removed")
-	if err := wk.RemovePrivateSpaceOp(alice, "journal", removeYes(wk, alice, "journal")); err != ErrNotFound {
+	if err := wk.RemovePrivateSpaceOp(alice, "journal", removeYes(wk, alice, "journal")); err != refusal.ErrNotFound {
 		t.Errorf("removed twice: %v", err)
 	}
 	if _, err := wk.MakePrivateSpaceOp(alice, "journal", ""); err != nil {

@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/place"
+	"zonewiki/internal/refusal"
 
 	"zonewiki/internal/taskfiles"
 )
@@ -71,7 +72,7 @@ func TestAnEndKeepsItsSpacesUploadsForRestore(t *testing.T) {
 			if path, ok := wk.UploadPath(garden, "a.png"); ok {
 				t.Errorf("an ended space's kept upload is served: %s", path)
 			}
-			if _, err := wk.MakeSpaceOp(AsUser("bob"), "garden", "", nil); !refusedWith(err, RefusedExists) {
+			if _, err := wk.MakeSpaceOp(AsUser("bob"), "garden", "", nil); !refusedWith(err, refusal.RefusedExists) {
 				t.Errorf("a new space took the ended one's name: %v", err)
 			}
 			if _, err := wk.MakeSpaceOnHost("garden", entries(t, wk, "bob:owns"), true); err == nil {

@@ -19,6 +19,7 @@ import (
 	"time"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
+	"zonewiki/internal/refusal"
 	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/taskfiles"
 )
@@ -2057,8 +2058,8 @@ func TestMoveToSpacesSavedChangesUndoSaysWhy(t *testing.T) {
 	}
 	for _, ref := range []string{"HEAD~2", "HEAD~3"} {
 		sha := gitOut(wk, "rev-parse", ref)
-		rf, refused := RefusalOf(wk.CheckUndo(AsUser("alice"), []string{sha}))
-		if !refused || rf.Kind == RefusedNotFound || rf.Text() != msgUndoMovedAtUpgrade.With(sha[:7]).String() {
+		rf, refused := refusal.RefusalOf(wk.CheckUndo(AsUser("alice"), []string{sha}))
+		if !refused || rf.Kind == refusal.RefusedNotFound || rf.Text() != msgUndoMovedAtUpgrade.With(sha[:7]).String() {
 			t.Errorf("alice's undo of %s: %v", ref, rf)
 		}
 	}

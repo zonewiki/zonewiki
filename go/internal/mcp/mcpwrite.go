@@ -18,6 +18,7 @@ import (
 	"zonewiki/internal/asker"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/mdtext"
+	"zonewiki/internal/refusal"
 	"zonewiki/internal/wiki"
 )
 
@@ -586,7 +587,7 @@ func (tl *Tools) renamePageTool(args jsonobj.Obj, base string, user asker.Asker)
 		return "", err
 	}
 	if _, _, err := tl.wk.CheckRename(user, slug, newS, yes); err != nil {
-		if pe, ok := wiki.RefusalOf(err); ok {
+		if pe, ok := refusal.RefusalOf(err); ok {
 			return "", ToolErr("Not renamed: " + pe.Text())
 		}
 		return "", confirmHint(err, newS)

@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/place"
+	"zonewiki/internal/refusal"
 )
 
 // headCommit: the newest commit's subject and the files it changed.
@@ -92,16 +93,16 @@ func TestWritePagesOpIsRefusedWhole(t *testing.T) {
 		bad  pageWrite
 		kind Refusal
 	}{
-		{"a new page that is there", pageWrite{slug: "a", text: "x", isNew: true}, RefusedExists},
-		{"a page that isn't there", pageWrite{slug: "missing", text: "x"}, RefusedNotFound},
-		{"another user's private page", pageWrite{slug: "spaces/~/bob/b", text: "x"}, RefusedNotFound},
-		{"a new page in another user's folder", pageWrite{slug: "spaces/~/bob/c", text: "x", isNew: true}, RefusedNotFound},
-		{"a new page in a hidden folder", pageWrite{slug: "_assets/c", text: "x", isNew: true}, RefusedInvalid},
-		{"a page named twice", pageWrite{slug: "fresh", text: "again", isNew: true}, RefusedInvalid},
+		{"a new page that is there", pageWrite{slug: "a", text: "x", isNew: true}, refusal.RefusedExists},
+		{"a page that isn't there", pageWrite{slug: "missing", text: "x"}, refusal.RefusedNotFound},
+		{"another user's private page", pageWrite{slug: "spaces/~/bob/b", text: "x"}, refusal.RefusedNotFound},
+		{"a new page in another user's folder", pageWrite{slug: "spaces/~/bob/c", text: "x", isNew: true}, refusal.RefusedNotFound},
+		{"a new page in a hidden folder", pageWrite{slug: "_assets/c", text: "x", isNew: true}, refusal.RefusedInvalid},
+		{"a page named twice", pageWrite{slug: "fresh", text: "again", isNew: true}, refusal.RefusedInvalid},
 	} {
 		pages := append(slices.Clone(ok), c.bad)
 		_, err := wk.writePagesOp(AsUser("alice"), pagesWrite{pages: pages, message: "Write", what: "pages"})
-		if pe, isRefusal := RefusalOf(err); !isRefusal || pe.Kind != c.kind {
+		if pe, isRefusal := refusal.RefusalOf(err); !isRefusal || pe.Kind != c.kind {
 			t.Errorf("%s: %v, want a refusal of kind %v", c.name, err, c.kind)
 		}
 		if Exists(filepath.Join(wk.Cfg.Data, "fresh.md")) || !strings.Contains(fileText(t, filepath.Join(wk.Cfg.Data, "a.md")), "typed, not saved") {
@@ -117,7 +118,7 @@ func TestWritePagesOpIsRefusedWhole(t *testing.T) {
 	s.StorageMax = wk.usedBytes(true) + 5
 	wk.Current.Store(&s)
 	_, err := wk.writePagesOp(AsUser("alice"), pagesWrite{pages: ok, message: "Write", what: "pages"})
-	if pe, isRefusal := RefusalOf(err); !isRefusal || pe.Kind != RefusedFull {
+	if pe, isRefusal := refusal.RefusalOf(err); !isRefusal || pe.Kind != refusal.RefusedFull {
 		t.Errorf("no room: %v", err)
 	}
 	if Exists(filepath.Join(wk.Cfg.Data, "fresh.md")) || !strings.Contains(fileText(t, filepath.Join(wk.Cfg.Data, "a.md")), "typed, not saved") {
@@ -210,11 +211,11 @@ func TestAnUndosPlanWritesNothing(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := wk.planUndo(asked); !refusedWith(err, RefusedConflict) {
+	if _, err := wk.planUndo(asked); !refusedWith(err, refusal.RefusedConflict) {
 		t.Errorf("a plan for what was changed again: %v", err)
 	}
 	// What isn't the user's to undo is refused when asked, before any plan.
-	if _, err := wk.undoAsked(AsUser("vera"), []string{sha}); !refusedWith(err, RefusedReadOnly) {
+	if _, err := wk.undoAsked(AsUser("vera"), []string{sha}); !refusedWith(err, refusal.RefusedReadOnly) {
 		t.Errorf("a viewer asked: %v", err)
 	}
 }

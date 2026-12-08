@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 	"zonewiki/internal/people"
+	"zonewiki/internal/refusal"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/wiki"
@@ -35,7 +36,7 @@ func TestCreateList(t *testing.T) {
 		t.Error("bob sees alice's list")
 	}
 	for _, bad := range []string{"", "  ", "a,b", "a|b", "a=b", "a[b", `a"b`, "a/b", "none", " #None ", "inbox", " #Inbox "} {
-		if _, err := wk.CreateListOp(wiki.AsUser("alice"), bad, false, false, "", ""); !wikitest.RefusedWith(err, wiki.RefusedInvalid) {
+		if _, err := wk.CreateListOp(wiki.AsUser("alice"), bad, false, false, "", ""); !wikitest.RefusedWith(err, refusal.RefusedInvalid) {
 			t.Errorf("%q: %v", bad, err)
 		}
 	}
@@ -44,7 +45,7 @@ func TestCreateList(t *testing.T) {
 		name    string
 		private bool
 	}{{"Shop-List", false}, {"gifts", true}} {
-		if _, err := wk.CreateListOp(wiki.AsUser("alice"), c.name, c.private, false, "", ""); !wikitest.RefusedWith(err, wiki.RefusedExists) {
+		if _, err := wk.CreateListOp(wiki.AsUser("alice"), c.name, c.private, false, "", ""); !wikitest.RefusedWith(err, refusal.RefusedExists) {
 			t.Errorf("%+v: %v", c, err)
 		}
 	}
@@ -57,7 +58,7 @@ func TestCreateList(t *testing.T) {
 	if got := wiki.SortedKeys(wk.TaskLists(wiki.AsUser("alice"))); !slices.Equal(got, []string{"gifts", "private/gifts", "private/shop-list", "shop-list"}) {
 		t.Errorf("alice's lists %v", got)
 	}
-	if _, err := wk.CreateListOp(wiki.AsUser("vera"), "x", false, false, "", ""); !wikitest.RefusedWith(err, wiki.RefusedReadOnly) {
+	if _, err := wk.CreateListOp(wiki.AsUser("vera"), "x", false, false, "", ""); !wikitest.RefusedWith(err, refusal.RefusedReadOnly) {
 		t.Errorf("a viewer made a list: %v", err)
 	}
 }
@@ -169,10 +170,10 @@ func TestShareList(t *testing.T) {
 	wikitest.MustList(t, wk, "alice", "gifts", true)
 	wikitest.MustList(t, wk, "alice", "shop", false)
 	cake := wikitest.NewTask(t, wk, "alice", "Cake", false, "list", "private/gifts")
-	if _, err := wk.ShareListOp(wiki.AsUser("alice"), "shop", "", "", ""); !wikitest.RefusedWith(err, wiki.RefusedUnchanged) {
+	if _, err := wk.ShareListOp(wiki.AsUser("alice"), "shop", "", "", ""); !wikitest.RefusedWith(err, refusal.RefusedUnchanged) {
 		t.Errorf("a shared list shared: %v", err)
 	}
-	if _, err := wk.ShareListOp(wiki.AsUser("bob"), "private/gifts", "", "", ""); !wikitest.RefusedWith(err, wiki.RefusedNotFound) {
+	if _, err := wk.ShareListOp(wiki.AsUser("bob"), "private/gifts", "", "", ""); !wikitest.RefusedWith(err, refusal.RefusedNotFound) {
 		t.Errorf("bob shared alice's list: %v", err)
 	}
 	_, asked := wk.ShareListOp(wiki.AsUser("alice"), "private/gifts", "", "", "")
@@ -188,7 +189,7 @@ func TestShareList(t *testing.T) {
 	// A name a list of the main space has already: hers stays hers.
 	wikitest.MustList(t, wk, "alice", "wishes", true)
 	wikitest.MustList(t, wk, "bob", "wishes", false)
-	if _, err := wk.ShareListOp(wiki.AsUser("alice"), "private/wishes", "", "", ""); !wikitest.RefusedWith(err, wiki.RefusedExists) {
+	if _, err := wk.ShareListOp(wiki.AsUser("alice"), "private/wishes", "", "", ""); !wikitest.RefusedWith(err, refusal.RefusedExists) {
 		t.Errorf("shared onto a shared list's name: %v", err)
 	}
 }
@@ -370,11 +371,11 @@ func TestListSettings(t *testing.T) {
 		t.Errorf("after taking two out: %v", l.Params.M)
 	}
 	for _, bad := range []map[string]string{{"limit": "0"}, {"view": "week"}, {"tag": "x"}, {"list": "other"}, {"pin": "1"}} {
-		if err := wk.SetListSettingsOp(wiki.Asker{}, "shop", bad); !wikitest.RefusedWith(err, wiki.RefusedInvalid) {
+		if err := wk.SetListSettingsOp(wiki.Asker{}, "shop", bad); !wikitest.RefusedWith(err, refusal.RefusedInvalid) {
 			t.Errorf("%v: %v", bad, err)
 		}
 	}
-	if err := wk.SetListSettingsOp(wiki.Asker{}, "nope", map[string]string{"limit": "3"}); !wikitest.RefusedWith(err, wiki.RefusedNotFound) {
+	if err := wk.SetListSettingsOp(wiki.Asker{}, "nope", map[string]string{"limit": "3"}); !wikitest.RefusedWith(err, refusal.RefusedNotFound) {
 		t.Errorf("a list that isn't there: %v", err)
 	}
 	if !strings.Contains(wikitest.FileText(t, filepath.Join(wk.Cfg.Data, "_tasks", "lists.json")), `{"name": "shop", "keep": "1", "labels": "Catalogue,Shopping"}`) {
@@ -492,7 +493,7 @@ func TestInbox(t *testing.T) {
 	}
 	// An Inbox task is nobody else's, when made or later; its user's own
 	// name is what it is already, and none is kept.
-	if _, err := make("alice", "title", "For bob", "assignee", "bob"); !wikitest.RefusedWith(err, wiki.RefusedInvalid) || !strings.Contains(err.Error(), "shared list") {
+	if _, err := make("alice", "title", "For bob", "assignee", "bob"); !wikitest.RefusedWith(err, refusal.RefusedInvalid) || !strings.Contains(err.Error(), "shared list") {
 		t.Errorf("an Inbox task for bob: %v", err)
 	}
 	for _, who := range []string{"alice", "me"} {
@@ -503,7 +504,7 @@ func TestInbox(t *testing.T) {
 	capture, _ := make("alice", "title", "Mine")
 	set := wiki.JSONObj{}
 	set.Set("assignee", "bob")
-	if _, err := wk.UpdateTask(wiki.AsUser("alice"), capture.ID, set, ""); !wikitest.RefusedWith(err, wiki.RefusedInvalid) {
+	if _, err := wk.UpdateTask(wiki.AsUser("alice"), capture.ID, set, ""); !wikitest.RefusedWith(err, refusal.RefusedInvalid) {
 		t.Errorf("an Inbox task assigned: %v", err)
 	}
 	// Filed into a shared list with share, it can be, in the same write.
@@ -521,7 +522,7 @@ func TestInbox(t *testing.T) {
 		t.Errorf("filed: %+v", got)
 	}
 	// A viewer makes no task, so has no Inbox to fill.
-	if _, err := make("vera", "title", "Hers"); !wikitest.RefusedWith(err, wiki.RefusedReadOnly) {
+	if _, err := make("vera", "title", "Hers"); !wikitest.RefusedWith(err, refusal.RefusedReadOnly) {
 		t.Errorf("a viewer's task: %v", err)
 	}
 	// The task made before there were users is shared and in no list: a

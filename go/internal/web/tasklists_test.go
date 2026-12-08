@@ -9,6 +9,7 @@ import (
 	"testing"
 	"zonewiki/internal/asker"
 	"zonewiki/internal/people"
+	"zonewiki/internal/refusal"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
 )
@@ -66,7 +67,7 @@ func TestMyTasks(t *testing.T) {
 	if c := web(wk).taskCounts(&wiki.Req{}); c.Count != 1 {
 		t.Errorf("the Tasks links count %+v, want the one due task not left out", c)
 	}
-	if err := wk.SetListSettingsOp(asker.Asker{}, "shop", map[string]string{"home": "maybe"}); !wikitest.RefusedWith(err, wiki.RefusedInvalid) {
+	if err := wk.SetListSettingsOp(asker.Asker{}, "shop", map[string]string{"home": "maybe"}); !wikitest.RefusedWith(err, refusal.RefusedInvalid) {
 		t.Errorf("home=maybe: %v", err)
 	}
 	// With users: a shared task is in My tasks of whom it is assigned to,
@@ -152,7 +153,7 @@ func TestMyTasksSettings(t *testing.T) {
 		t.Errorf("after taking the limit out: %v", p.M)
 	}
 	for _, bad := range []map[string]string{{"new": "x"}, {"keep": "1"}, {"tag": "x"}, {"view": "week"}} {
-		if err := wk.SetMineParams(wiki.AsUser("alice"), wk.MineParams(wiki.AsUser("alice")).Src.Raw, bad); !wikitest.RefusedWith(err, wiki.RefusedInvalid) {
+		if err := wk.SetMineParams(wiki.AsUser("alice"), wk.MineParams(wiki.AsUser("alice")).Src.Raw, bad); !wikitest.RefusedWith(err, refusal.RefusedInvalid) {
 			t.Errorf("%v: %v", bad, err)
 		}
 	}

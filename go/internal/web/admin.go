@@ -22,6 +22,7 @@ import (
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
+	"zonewiki/internal/refusal"
 	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/wiki"
 )
@@ -211,7 +212,7 @@ func (sv *Server) afterChange(w http.ResponseWriter, r *http.Request, done, name
 // refuseChange: the change wasn't made; the list again, saying why.
 func (sv *Server) refuseChange(w http.ResponseWriter, r *http.Request, err error) {
 	status := http.StatusConflict // what the settings file itself refuses (SaveConfig): no refusal of a kind
-	if ref, ok := wiki.RefusalOf(err); ok {
+	if ref, ok := refusal.RefusalOf(err); ok {
 		status = refusalStatus(ref.Kind)
 	}
 	sv.showUsers(w, r, status, "", err.Error())
@@ -270,7 +271,7 @@ func (sv *Server) userDisableRoute(w http.ResponseWriter, r *http.Request) {
 	}
 	disable := filepath.Base(r.URL.Path) == "disable"
 	if disable && u.Name == userOf(r).Name {
-		sv.refuseChange(w, r, wiki.Refuse(wiki.MsgAdminNoDisablingSelf))
+		sv.refuseChange(w, r, refusal.Refuse(wiki.MsgAdminNoDisablingSelf))
 		return
 	}
 	err := sv.wk.ChangeSettings(userOf(r).Name, func(f *settingsfile.File) error {
@@ -298,7 +299,7 @@ func (sv *Server) userRemoveRoute(w http.ResponseWriter, r *http.Request) {
 		// be allowed (another admin left) that admin can do it. The last
 		// user is always the admin themselves, so this also keeps the wiki
 		// from going without a login, which is for the host on purpose.
-		sv.refuseChange(w, r, wiki.Refuse(wiki.MsgAdminNoRemovingSelf, u.Name))
+		sv.refuseChange(w, r, refusal.Refuse(wiki.MsgAdminNoRemovingSelf, u.Name))
 		return
 	}
 	err := sv.wk.ChangeSettings(userOf(r).Name, func(f *settingsfile.File) error {

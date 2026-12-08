@@ -20,6 +20,7 @@ import (
 	"strings"
 	"time"
 	"zonewiki/internal/place"
+	"zonewiki/internal/refusal"
 
 	"zonewiki/internal/mdimport"
 	"zonewiki/internal/mdtext"
@@ -257,15 +258,15 @@ func (wk *Wiki) UnpackImport(wi *WaitingImport, zip string, size int64, zipName 
 	case errors.As(err, &tooMany):
 		// Said so it can be done: an import in parts loses the links
 		// between them (each part's notes are all an import resolves).
-		return RefuseAs(RefusedTooLarge, msgImportTooManyFiles, tooMany.Max)
+		return refusal.RefuseAs(refusal.RefusedTooLarge, msgImportTooManyFiles, tooMany.Max)
 	case errors.Is(err, wikiarchive.ErrTooBig) && full:
-		return RefuseAs(RefusedFull, msgImportNoRoom, FormatSize(max))
+		return refusal.RefuseAs(refusal.RefusedFull, msgImportNoRoom, FormatSize(max))
 	case errors.Is(err, wikiarchive.ErrTooBig):
-		return RefuseAs(RefusedTooLarge, msgImportUnpacksTooMuch, FormatSize(max))
+		return refusal.RefuseAs(refusal.RefusedTooLarge, msgImportUnpacksTooMuch, FormatSize(max))
 	case err != nil:
 		// Unpack's words: what is wrong with the archive (a name, a
 		// link, not a zip at all, cut off).
-		return Refuse(msgImportZipBroken, err.Error())
+		return refusal.Refuse(msgImportZipBroken, err.Error())
 	}
 	wi.Name = zipName
 	if entries, err := os.ReadDir(notes); err == nil && len(entries) == 1 && entries[0].IsDir() {
@@ -280,7 +281,7 @@ func (wk *Wiki) ConvertImport(wi WaitingImport, opts mdimport.Options) (*mdimpor
 	opts.Name, opts.Obsidian = wi.Name, wi.Obsidian
 	plan, err := mdimport.Convert(os.DirFS(wi.Notes(wk)), opts)
 	if errors.Is(err, mdimport.ErrNoNotes) {
-		return nil, Refuse(msgImportNoNotes)
+		return nil, refusal.Refuse(msgImportNoNotes)
 	}
 	return plan, err
 }

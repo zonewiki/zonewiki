@@ -13,6 +13,7 @@ import (
 	"zonewiki/internal/asker"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/place"
+	"zonewiki/internal/refusal"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
 )
@@ -41,7 +42,7 @@ func TestAReadOnlyAskerChangesNothing(t *testing.T) {
 	if wk.MayWriteTasks(alice) != nil {
 		t.Error("alice may not write tasks")
 	}
-	if rf, ok := wiki.RefusalOf(wk.MayWriteTasks(reading)); !ok || rf.Kind != wiki.RefusedReadOnly || rf.Text() != wiki.MsgReadOnlyConnection.With().String() {
+	if rf, ok := refusal.RefusalOf(wk.MayWriteTasks(reading)); !ok || rf.Kind != refusal.RefusedReadOnly || rf.Text() != wiki.MsgReadOnlyConnection.With().String() {
 		t.Errorf("tasks for an asker that only reads: %v", wk.MayWriteTasks(reading))
 	}
 	if !wk.ChangesNothing(reading) || wk.ChangesNothing(alice) {
@@ -57,7 +58,7 @@ func TestAReadOnlyAskerChangesNothing(t *testing.T) {
 	if _, err := wk.CreateTask(reading, jsonobj.Obj{"title": json.RawMessage(`"x"`)}, "Create task"); err == nil {
 		t.Error("a task made by an asker that only reads")
 	}
-	if _, err := wk.ReorderTasks(reading, nil, wiki.OrderPos{At: "top"}, "Reorder tasks"); !wikitest.RefusedWith(err, wiki.RefusedReadOnly) {
+	if _, err := wk.ReorderTasks(reading, nil, wiki.OrderPos{At: "top"}, "Reorder tasks"); !wikitest.RefusedWith(err, refusal.RefusedReadOnly) {
 		t.Errorf("tasks moved in the manual order by an asker that only reads: %v", err)
 	}
 	for _, tool := range toolsFor(wk).toolList(reading) {

@@ -20,6 +20,7 @@ import (
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/oplog"
+	"zonewiki/internal/refusal"
 	"zonewiki/internal/render"
 	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/wiki"
@@ -126,7 +127,7 @@ func quote(s string) string { return mdtext.PathURL(s)[1:] }
 // apiNewNote: a new note titled by the form's title; answers its slug.
 func (sv *Server) apiNewNote(w http.ResponseWriter, r *http.Request) {
 	slug, err := sv.wk.CreateQuicknote(userOf(r), r.PostFormValue("title"), nil, "")
-	if pe, ok := wiki.RefusalOf(err); ok {
+	if pe, ok := refusal.RefusalOf(err); ok {
 		http.Error(w, pe.Text(), refusalStatus(pe.Kind))
 		return
 	}
@@ -897,7 +898,7 @@ func (sv *Server) createPage(w http.ResponseWriter, r *http.Request) {
 	}
 	// A page by that name is there already: it opens in the editor.
 	if err := sv.wk.CreatePageOp(userOf(r), slug, "# "+mdtext.TitleWords(strings.TrimSpace(raw))+"\n\n", ""); err != nil {
-		if pe, ok := wiki.RefusalOf(err); !ok || pe.Kind != wiki.RefusedExists {
+		if pe, ok := refusal.RefusalOf(err); !ok || pe.Kind != refusal.RefusedExists {
 			pageFailed(w, r, err)
 			return
 		}
@@ -943,10 +944,10 @@ func (sv *Server) renamePage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if _, err = wiki.Partly(err); err != nil {
-		switch pe, ok := wiki.RefusalOf(err); {
-		case !ok || pe.Kind == wiki.RefusedNotFound || pe.Kind == wiki.RefusedProtected || pe.Kind == wiki.RefusedReadOnly:
+		switch pe, ok := refusal.RefusalOf(err); {
+		case !ok || pe.Kind == refusal.RefusedNotFound || pe.Kind == refusal.RefusedProtected || pe.Kind == refusal.RefusedReadOnly:
 			pageFailed(w, r, err)
-		case pe.Kind == wiki.RefusedUnchanged:
+		case pe.Kind == refusal.RefusedUnchanged:
 			http.Redirect(w, r, back, http.StatusFound)
 		default:
 			// The name alone here too: the dialog says the refusal again
@@ -996,7 +997,7 @@ func (sv *Server) promotePage(w http.ResponseWriter, r *http.Request) {
 	// digest with it (asked again below, the dialog filled in with it).
 	newSlug, _, err := sv.wk.MoveQuicknote(userOf(r), slug, folder, name, keepDate, "", wiki.ConfirmedDigest(r.PostFormValue("confirmed"), to))
 	if _, err = wiki.Partly(err); err != nil {
-		if _, refused := wiki.RefusalOf(err); refused || errors.As(err, new(*wiki.AskError)) {
+		if _, refused := refusal.RefusalOf(err); refused || errors.As(err, new(*wiki.AskError)) {
 			http.Redirect(w, r, back, http.StatusFound)
 			return
 		}
@@ -1056,7 +1057,7 @@ func (sv *Server) appendPage(w http.ResponseWriter, r *http.Request) {
 	}
 	anchor, _, _, err := sv.wk.AppendQuicknote(userOf(r), slug, target, heading, "")
 	if _, err = wiki.Partly(err); err != nil {
-		if _, refused := wiki.RefusalOf(err); refused {
+		if _, refused := refusal.RefusalOf(err); refused {
 			http.Redirect(w, r, back, http.StatusFound)
 			return
 		}
@@ -1077,7 +1078,7 @@ func (sv *Server) appendAsk(user wiki.Asker, slug, raw, heading string) string {
 	if raw != "" && (target == "" || !sv.wk.CanWrite(user, target) || sv.wk.SafePath(target) == "" || !wiki.Exists(sv.wk.SafePath(target))) {
 		return "There is no page of that name"
 	}
-	if pe, ok := wiki.RefusalOf(sv.wk.CheckAppend(user, slug, target, heading)); ok {
+	if pe, ok := refusal.RefusalOf(sv.wk.CheckAppend(user, slug, target, heading)); ok {
 		return pe.Text()
 	}
 	return ""
@@ -1464,7 +1465,7 @@ func listAsk(err error, name string) (said, confirm string) {
 	if a := (*wiki.AskError)(nil); errors.As(err, &a) {
 		return a.Text(), a.Confirm(name)
 	}
-	if pe, ok := wiki.RefusalOf(err); ok && pe.Kind != wiki.RefusedUnchanged && pe.Kind != wiki.RefusedNotFound && pe.Kind != wiki.RefusedReadOnly {
+	if pe, ok := refusal.RefusalOf(err); ok && pe.Kind != refusal.RefusedUnchanged && pe.Kind != refusal.RefusedNotFound && pe.Kind != refusal.RefusedReadOnly {
 		return pe.Text(), ""
 	}
 	return "", ""
@@ -1626,11 +1627,11 @@ func (sv *Server) renameTagRoute(w http.ResponseWriter, r *http.Request) {
 	}
 	_, err := sv.wk.RenameTagOp(userOf(r), tag, name, merge, "")
 	if err != nil {
-		pe, ok := wiki.RefusalOf(err)
+		pe, ok := refusal.RefusalOf(err)
 		switch {
 		case !ok:
 			serverError(w, r, err)
-		case pe.Kind == wiki.RefusedUnchanged:
+		case pe.Kind == refusal.RefusedUnchanged:
 			http.Redirect(w, r, back, http.StatusFound)
 		default:
 			http.Redirect(w, r, back+"&rename_name="+url.QueryEscape(name), http.StatusFound)
@@ -1647,11 +1648,11 @@ func (sv *Server) renameTagRoute(w http.ResponseWriter, r *http.Request) {
 // again before it merges.
 func (sv *Server) tagRenameAsk(user wiki.Asker, tag, name string) (refused, merge string) {
 	_, err := sv.wk.CheckTagRename(user, tag, name, false)
-	pe, ok := wiki.RefusalOf(err)
+	pe, ok := refusal.RefusalOf(err)
 	switch {
-	case !ok || pe.Kind == wiki.RefusedUnchanged:
+	case !ok || pe.Kind == refusal.RefusedUnchanged:
 		return "", ""
-	case pe.Kind == wiki.RefusedExists:
+	case pe.Kind == refusal.RefusedExists:
 		return pe.Text(), wiki.ConfirmValue(name, pe.Text())
 	}
 	return pe.Text(), ""
@@ -1663,15 +1664,15 @@ func (sv *Server) tagRenameAsk(user wiki.Asker, tag, name string) (refused, merg
 // again from them, listMenuOf), a list that isn't there is a 404, a
 // viewer's a 403; anything else failed.
 func listRefused(w http.ResponseWriter, r *http.Request, err error, ref string, params ...string) {
-	pe, ok := wiki.RefusalOf(err)
+	pe, ok := refusal.RefusalOf(err)
 	switch {
 	case errors.As(err, new(*wiki.AskError)):
 		listBack(w, r, ref, params...)
 	case !ok:
 		serverError(w, r, err)
-	case pe.Kind == wiki.RefusedUnchanged:
+	case pe.Kind == refusal.RefusedUnchanged:
 		listBack(w, r, ref)
-	case pe.Kind == wiki.RefusedNotFound, pe.Kind == wiki.RefusedReadOnly:
+	case pe.Kind == refusal.RefusedNotFound, pe.Kind == refusal.RefusedReadOnly:
 		pageFailed(w, r, err)
 	default:
 		listBack(w, r, ref, params...)
@@ -1693,7 +1694,7 @@ func (sv *Server) newListRoute(w http.ResponseWriter, r *http.Request) {
 	private, group, known := newListPlace(place)
 	ref, err := sv.wk.CreateListOp(user, name, private, r.PostFormValue("pin") != "0", group, "")
 	if err != nil {
-		if pe, ok := wiki.RefusalOf(err); ok && (pe.Kind == wiki.RefusedInvalid || pe.Kind == wiki.RefusedExists) {
+		if pe, ok := refusal.RefusalOf(err); ok && (pe.Kind == refusal.RefusedInvalid || pe.Kind == refusal.RefusedExists) {
 			if known {
 				place = forValue(place)
 			}

@@ -20,6 +20,7 @@ import (
 	"strings"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
+	"zonewiki/internal/refusal"
 	"zonewiki/internal/settingsfile"
 )
 
@@ -47,11 +48,11 @@ func KnownGroups(s *Settings) []string {
 func GroupsNamed(text string, known []string) ([]string, error) {
 	named, bad := people.ParseGroups(text)
 	if bad != "" {
-		return nil, RefuseSaid(RefusedInvalid, people.GroupNameWhy(bad))
+		return nil, refusal.RefuseSaid(refusal.RefusedInvalid, people.GroupNameWhy(bad))
 	}
 	for _, g := range named {
 		if !slices.Contains(known, g) {
-			return nil, Refuse(msgNoGroup, g)
+			return nil, refusal.Refuse(msgNoGroup, g)
 		}
 	}
 	return named, nil
@@ -88,13 +89,13 @@ func GroupTakenMsg(name string) said {
 func OneGroupName(text string) (string, error) {
 	named, bad := people.ParseGroups(text)
 	if people.NoGroupsName(bad) {
-		return "", RefuseSaid(RefusedInvalid, people.GroupNameWhy(bad))
+		return "", refusal.RefuseSaid(refusal.RefusedInvalid, people.GroupNameWhy(bad))
 	}
 	if bad != "" || len(named) != 1 {
-		return "", Refuse(people.MsgGroupNameInvalid, strings.TrimSpace(text), people.MsgGroupNameRule.With())
+		return "", refusal.Refuse(people.MsgGroupNameInvalid, strings.TrimSpace(text), people.MsgGroupNameRule.With())
 	}
 	if people.GroupNameKept(named[0]) {
-		return "", RefuseAs(RefusedInvalid, msgGroupNameKept, named[0])
+		return "", refusal.RefuseAs(refusal.RefusedInvalid, msgGroupNameKept, named[0])
 	}
 	return named[0], nil
 }
@@ -111,7 +112,7 @@ func usersNamed(s *Settings, text string) ([]string, error) {
 		}
 	}
 	if bad != "" {
-		return nil, Refuse(msgGroupNotUser, bad)
+		return nil, refusal.Refuse(msgGroupNotUser, bad)
 	}
 	return names, nil
 }
@@ -162,11 +163,11 @@ func (wk *Wiki) MakeGroupOp(user Asker, nameText, people string) (string, error)
 		// moment ago: two who make the same group don't both get it.
 		now := SettingsOf(f.Text())
 		if GroupNameTaken(now, name) {
-			return RefuseSaid(RefusedExists, GroupTakenMsg(name))
+			return refusal.RefuseSaid(refusal.RefusedExists, GroupTakenMsg(name))
 		}
 		for _, m := range members {
 			if now.Users[m] == nil {
-				return Refuse(msgGroupNotUser, m)
+				return refusal.Refuse(msgGroupNotUser, m)
 			}
 		}
 		setMembers(f, now, name, members)
@@ -183,7 +184,7 @@ func (wk *Wiki) MakeGroupOp(user Asker, nameText, people string) (string, error)
 func (wk *Wiki) GroupPeopleOp(user Asker, group, people, owners string) (left []string, err error) {
 	before := wk.LatestSettings()
 	if !place.GroupNameRE.MatchString(group) || !slices.Contains(KnownGroups(before), group) || !wk.ManagesGroup(before, user.Name, group) {
-		return nil, ErrNotFound
+		return nil, refusal.ErrNotFound
 	}
 	members, err := usersNamed(before, people)
 	if err != nil {
@@ -194,12 +195,12 @@ func (wk *Wiki) GroupPeopleOp(user Asker, group, people, owners string) (left []
 		return nil, err
 	}
 	if len(own) == 0 && !before.IsAdmin(user.Name) {
-		return nil, Refuse(msgGroupKeepsOwner)
+		return nil, refusal.Refuse(msgGroupKeepsOwner)
 	}
 	err = wk.ChangeSettings(user.Name, func(f *settingsfile.File) error {
 		now := SettingsOf(f.Text())
 		if !wk.ManagesGroup(now, user.Name, group) {
-			return ErrNotFound
+			return refusal.ErrNotFound
 		}
 		setMembers(f, now, group, members)
 		SetOwners(f, group, own)
@@ -227,12 +228,12 @@ func (wk *Wiki) MayLeave(s *Settings, user Asker, group string) bool {
 // (to fewer, and only for the one who asks). Its owners put them back.
 func (wk *Wiki) LeaveGroupOp(user Asker, group string) error {
 	if !place.GroupNameRE.MatchString(group) || !wk.MayLeave(wk.LatestSettings(), user, group) {
-		return ErrNotFound
+		return refusal.ErrNotFound
 	}
 	return wk.ChangeSettings(user.Name, func(f *settingsfile.File) error {
 		now := SettingsOf(f.Text())
 		if !wk.MayLeave(now, user, group) {
-			return ErrNotFound
+			return refusal.ErrNotFound
 		}
 		SetGroups(f, user.Name, slices.DeleteFunc(slices.Clone(now.Users[user.Name].Groups), func(g string) bool { return g == group }))
 		return nil
@@ -282,22 +283,22 @@ func RenameGroupInFile(f *settingsfile.File, s *Settings, old, name string) {
 func (wk *Wiki) RenameGroupOp(user Asker, old, nameText string) (string, error) {
 	s := wk.LatestSettings()
 	if !place.GroupNameRE.MatchString(old) || !slices.Contains(KnownGroups(s), old) || !wk.ManagesGroup(s, user.Name, old) {
-		return "", ErrNotFound
+		return "", refusal.ErrNotFound
 	}
 	name, err := OneGroupName(nameText)
 	if err != nil {
 		return "", err
 	}
 	if name == old {
-		return "", RefuseAs(RefusedUnchanged, msgGroupAlreadyCalled, old)
+		return "", refusal.RefuseAs(refusal.RefusedUnchanged, msgGroupAlreadyCalled, old)
 	}
 	return name, wk.changeSettings(user.Name, map[string]string{old: name}, func(f *settingsfile.File) error {
 		now := SettingsOf(f.Text())
 		if !wk.ManagesGroup(now, user.Name, old) {
-			return ErrNotFound
+			return refusal.ErrNotFound
 		}
 		if GroupNameTaken(now, name) {
-			return RefuseSaid(RefusedExists, GroupTakenMsg(name))
+			return refusal.RefuseSaid(refusal.RefusedExists, GroupTakenMsg(name))
 		}
 		RenameGroupInFile(f, now, old, name)
 		return nil
@@ -313,7 +314,7 @@ func (wk *Wiki) GroupKept(s *Settings, user Asker, group string) error {
 	}
 	for _, g := range SortedKeys(s.Includes) {
 		if slices.Contains(s.Includes[g], group) {
-			return RefuseAs(RefusedConflict, msgGroupIncludedIn, g, group, g)
+			return refusal.RefuseAs(refusal.RefusedConflict, msgGroupIncludedIn, g, group, g)
 		}
 	}
 	return nil
@@ -351,7 +352,7 @@ func removeGroupInFile(f *settingsfile.File, s *Settings, name string) {
 func (wk *Wiki) RemoveGroupOp(user Asker, group string) error {
 	s := wk.LatestSettings()
 	if !place.GroupNameRE.MatchString(group) || !slices.Contains(KnownGroups(s), group) || !wk.ManagesGroup(s, user.Name, group) {
-		return ErrNotFound
+		return refusal.ErrNotFound
 	}
 	if err := wk.GroupKept(s, user, group); err != nil {
 		return err
@@ -359,7 +360,7 @@ func (wk *Wiki) RemoveGroupOp(user Asker, group string) error {
 	return wk.ChangeSettings(user.Name, func(f *settingsfile.File) error {
 		now := SettingsOf(f.Text())
 		if !wk.ManagesGroup(now, user.Name, group) {
-			return ErrNotFound
+			return refusal.ErrNotFound
 		}
 		if err := wk.GroupKept(now, user, group); err != nil {
 			return err

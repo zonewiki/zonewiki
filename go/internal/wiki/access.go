@@ -38,6 +38,7 @@ import (
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/place"
+	"zonewiki/internal/refusal"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
 )
@@ -412,7 +413,7 @@ func (wk *Wiki) ReadOnly(user Asker, slug string) bool {
 }
 
 // errReadOnly: a viewer's change to something shared, refused.
-var errReadOnly = RefuseAs(RefusedReadOnly, MsgReadOnly)
+var errReadOnly = refusal.RefuseAs(refusal.RefusedReadOnly, MsgReadOnly)
 
 // CanSeeTask: user may see the task t: who sees its place (OwnerPlace):
 // everyone a shared one, a user their own, a group's members the group's
@@ -539,10 +540,10 @@ func (wk *Wiki) NewListSpaces(user Asker) []string {
 // End. Its refusal then is goneSaid's.
 func (wk *Wiki) MayWriteTasksAt(user Asker, p Place) error {
 	if user.Name == Visitor || !wk.Writes(p, user) {
-		return RefuseSaid(RefusedReadOnly, wk.WriteRefused(user, p))
+		return refusal.RefuseSaid(refusal.RefusedReadOnly, wk.WriteRefused(user, p))
 	}
 	if !wk.underBoth(user, func(u Asker) bool { return !wk.settingsOf(u).SpaceGoneIn(p) }) {
-		return RefuseSaid(RefusedInvalid, goneSaid(p))
+		return refusal.RefuseSaid(refusal.RefusedInvalid, goneSaid(p))
 	}
 	return nil
 }
@@ -570,7 +571,7 @@ func (wk *Wiki) MayWriteTasks(user Asker) error {
 // other write asks Writes.
 func (wk *Wiki) capRefused(user Asker, p Place) error {
 	if !wk.underBoth(user, func(u Asker) bool { return u.Name != Visitor && !wk.ChangesNothing(u) && !wk.closedTo(p, u) }) {
-		return RefuseSaid(RefusedReadOnly, wk.WriteRefused(user, p))
+		return refusal.RefuseSaid(refusal.RefusedReadOnly, wk.WriteRefused(user, p))
 	}
 	return nil
 }

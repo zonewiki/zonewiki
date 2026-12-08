@@ -11,6 +11,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"zonewiki/internal/refusal"
 )
 
 // ListFollowKey: a list as a watch file names it: its owner as text
@@ -116,7 +117,7 @@ func (wk *Wiki) FollowsList(user Asker, lists map[string]ListInfo) map[string]st
 // list's tasks they had unfollowed.
 func (wk *Wiki) FollowListOp(user Asker, ref string, on bool) (ListInfo, error) {
 	if wk.Settings().Users == nil || user.Name == "" || user.Name == Visitor {
-		return ListInfo{}, Refuse(msgListFollowNoUsers)
+		return ListInfo{}, refusal.Refuse(msgListFollowNoUsers)
 	}
 	// As a task is followed: by who may change tasks (a viewer is given none).
 	if err := wk.TaskFiles.MayWrite(user); err != nil {
@@ -124,10 +125,10 @@ func (wk *Wiki) FollowListOp(user Asker, ref string, on bool) (ListInfo, error) 
 	}
 	l, ok := ResolveList(ref, wk.TaskLists(user))
 	if !ok {
-		return ListInfo{}, RefuseAs(RefusedNotFound, MsgNoList, strings.TrimPrefix(ref, "#"))
+		return ListInfo{}, refusal.RefuseAs(refusal.RefusedNotFound, MsgNoList, strings.TrimPrefix(ref, "#"))
 	}
 	if l.Private() {
-		return l, Refuse(msgListFollowPrivate, l.Name)
+		return l, refusal.Refuse(msgListFollowPrivate, l.Name)
 	}
 	key := ListFollowKey(l.Owner, l.Name)
 	// What of the list was unfollowed is said again by following it, or

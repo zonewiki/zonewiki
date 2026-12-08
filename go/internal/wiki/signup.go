@@ -23,6 +23,7 @@ import (
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
+	"zonewiki/internal/refusal"
 	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/taskmodel"
 )
@@ -297,11 +298,11 @@ func (wk *Wiki) UseSignup(link *WelcomeLink, name, password string) (hash string
 	links, _ := wk.ReadLinks()
 	switch {
 	case !place.UserNameRE.MatchString(name):
-		return "", false, Refuse(msgSignupNameInvalid)
+		return "", false, refusal.Refuse(msgSignupNameInvalid)
 	case people.NewUserNameRefused(name):
-		return "", false, RefuseSaid(RefusedInvalid, people.ReservedNameMsg(name))
+		return "", false, refusal.RefuseSaid(refusal.RefusedInvalid, people.ReservedNameMsg(name))
 	case s.Users[name] != nil, LinkFor(links, name) != nil, wk.userNameHasHistory(name):
-		return "", false, Refuse(msgSignupNameTaken, name)
+		return "", false, refusal.Refuse(msgSignupNameTaken, name)
 	}
 	hash = people.HashPassword(password)
 	err = wk.ChangeSettings(name, func(f *settingsfile.File) error {
@@ -316,11 +317,11 @@ func (wk *Wiki) UseSignup(link *WelcomeLink, name, password string) (hash string
 		case len(f.Users) == 0:
 			return errors.New("this wiki has no users any more, so it takes no sign-ups.")
 		case f.User(name) != nil:
-			return Refuse(msgSignupNameTaken, name)
+			return refusal.Refuse(msgSignupNameTaken, name)
 		}
 		for _, u := range f.Users {
 			if strings.EqualFold(u.Values["email"].Value, link.Email) {
-				return Refuse(msgSignupAddressTaken)
+				return refusal.Refuse(msgSignupAddressTaken)
 			}
 		}
 		f.Set(name, "password", hash)

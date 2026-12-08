@@ -16,6 +16,7 @@ import (
 	"time"
 	"zonewiki/internal/asker"
 	"zonewiki/internal/mdtext"
+	"zonewiki/internal/refusal"
 	"zonewiki/internal/wiki"
 )
 
@@ -126,7 +127,7 @@ func (sv *Server) undoBack(rq *wiki.Req, q url.Values, entries []wiki.LogEntry, 
 		v.Undone = sv.wk.UndoneSaid(rq.User, sha)
 	}
 	if shas := q["undo_refused"]; len(shas) > 0 {
-		if rf, refused := wiki.RefusalOf(sv.wk.CheckUndo(rq.User, shas)); refused && rf.Kind != wiki.RefusedNotFound && rf.Kind != wiki.RefusedReadOnly {
+		if rf, refused := refusal.RefusalOf(sv.wk.CheckUndo(rq.User, shas)); refused && rf.Kind != refusal.RefusedNotFound && rf.Kind != refusal.RefusedReadOnly {
 			v.UndoError = rf.Text()
 		}
 	}
@@ -248,8 +249,8 @@ func (sv *Server) undoChangesRoute(w http.ResponseWriter, r *http.Request) {
 	}
 	back := changesBack(r)
 	done, err := sv.wk.UndoChangesOp(userOf(r), r.Form["sha"], "", nil)
-	if rf, refused := wiki.RefusalOf(err); refused {
-		if rf.Kind == wiki.RefusedNotFound || rf.Kind == wiki.RefusedReadOnly {
+	if rf, refused := refusal.RefusalOf(err); refused {
+		if rf.Kind == refusal.RefusedNotFound || rf.Kind == refusal.RefusedReadOnly {
 			pageFailed(w, r, err)
 			return
 		}

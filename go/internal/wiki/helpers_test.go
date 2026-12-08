@@ -18,6 +18,7 @@ import (
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/people"
+	"zonewiki/internal/refusal"
 	"zonewiki/internal/settingsfile"
 )
 
@@ -201,7 +202,7 @@ func askDigest(t *testing.T, err error) string {
 }
 
 func refusedWith(err error, kind Refusal) bool {
-	rf, ok := RefusalOf(err)
+	rf, ok := refusal.RefusalOf(err)
 	return ok && rf.Kind == kind
 }
 

@@ -37,6 +37,7 @@ import (
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
+	"zonewiki/internal/refusal"
 )
 
 // entryNames: the names a member list's entries may name in the settings
@@ -100,12 +101,12 @@ func namesChange(before, after *Settings) (come, gone []string) {
 func keptNameCome(before, after *Settings) error {
 	for _, g := range KnownGroups(after) {
 		if people.GroupNameKept(g) && !slices.Contains(KnownGroups(before), g) {
-			return RefuseSaid(RefusedInvalid, msgGroupNameKept.With(g))
+			return refusal.RefuseSaid(refusal.RefusedInvalid, msgGroupNameKept.With(g))
 		}
 	}
 	for name := range after.Users {
 		if people.UserNameKept(name) && before.Users[name] == nil {
-			return RefuseSaid(RefusedInvalid, people.ReservedNameMsg(name))
+			return refusal.RefuseSaid(refusal.RefusedInvalid, people.ReservedNameMsg(name))
 		}
 	}
 	return nil

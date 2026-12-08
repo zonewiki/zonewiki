@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"zonewiki/internal/refusal"
 
 	"zonewiki/internal/taskmodel"
 )
@@ -147,7 +148,7 @@ func TestAListMovesOnlyBetweenPlacesTheMoverWrites(t *testing.T) {
 	wk.TaskFiles.Lock()
 	err := wk.moveListTo(alice, ListInfo{Name: "chores", Owner: garden}, taskmodel.SpaceOwner("nowhere"), "Move", nil, nil)
 	wk.TaskFiles.Unlock()
-	if ref, ok := RefusalOf(err); !ok || ref.Kind != RefusedConflict {
+	if ref, ok := refusal.RefusalOf(err); !ok || ref.Kind != refusal.RefusedConflict {
 		t.Errorf("moved: %v", err)
 	}
 	if reg, err := wk.TaskFiles.ReadListsStrict(garden); err != nil || reg.Find("chores") == nil {

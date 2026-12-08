@@ -11,6 +11,7 @@ import (
 	"path"
 	"strings"
 	"zonewiki/internal/mdtext"
+	"zonewiki/internal/refusal"
 	"zonewiki/internal/wiki"
 )
 
@@ -167,7 +168,7 @@ func (sv *Server) folderMoveAsk(user wiki.Asker, folder string, tos []string) *f
 	_, err := sv.wk.CheckFolderMove(user, folder, to, "")
 	if a := (*wiki.AskError)(nil); errors.As(err, &a) {
 		m.Ask, m.Confirm = a.Text(), a.Confirm(to)
-	} else if pe, ok := wiki.RefusalOf(err); ok {
+	} else if pe, ok := refusal.RefusalOf(err); ok {
 		m.Error = pe.Text()
 	}
 	return m
@@ -202,10 +203,10 @@ func (sv *Server) moveFolderRoute(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if _, err = wiki.Partly(err); err != nil {
-		switch pe, ok := wiki.RefusalOf(err); {
-		case !ok || pe.Kind == wiki.RefusedNotFound || pe.Kind == wiki.RefusedReadOnly:
+		switch pe, ok := refusal.RefusalOf(err); {
+		case !ok || pe.Kind == refusal.RefusedNotFound || pe.Kind == refusal.RefusedReadOnly:
 			pageFailed(w, r, err)
-		case pe.Kind == wiki.RefusedUnchanged:
+		case pe.Kind == refusal.RefusedUnchanged:
 			http.Redirect(w, r, folderURL(folder), http.StatusFound)
 		default:
 			http.Redirect(w, r, back, http.StatusFound)

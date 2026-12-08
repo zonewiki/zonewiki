@@ -23,7 +23,7 @@ import (
 // wikiLayers: the layers of go/internal/wiki, bottom first.
 //
 //   - base: the wiki itself (Wiki, its settings, clock, storage, git), the
-//     refusals and their catalog, mail, the files Zonewiki keeps.
+//     the catalog of refusals, mail, the files Zonewiki keeps.
 //   - access: places, who is in one, who may see and change what, users
 //     and groups.
 //   - tasks: tasks and lists.
@@ -61,7 +61,7 @@ var wikiLayerOf = map[string]string{
 	"messages_tasks.go":  "base",
 	"ownfolder_other.go": "base",
 	"ownfolder_unix.go":  "base",
-	"refusal.go":         "base",
+	"refusalalias.go":    "base",
 	"secret.go":          "base",
 	"spool.go":           "base",
 	"storage.go":         "base",

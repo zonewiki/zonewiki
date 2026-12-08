@@ -11,6 +11,7 @@ package wiki
 
 import (
 	"slices"
+	"zonewiki/internal/refusal"
 	"zonewiki/internal/taskmodel"
 )
 
@@ -55,7 +56,7 @@ func (wk *Wiki) MayChangeComment(user Asker, t *Task, c Comment, deleting bool) 
 }
 
 // ErrNotYourComment: what a change to someone else's comment answers (403).
-var ErrNotYourComment = RefuseAs(RefusedReadOnly, msgTaskCommentNotYours)
+var ErrNotYourComment = refusal.RefuseAs(refusal.RefusedReadOnly, msgTaskCommentNotYours)
 
 // othersCommentsKept: a write that sends the comments of the task t
 // whole (the undo of a comment's delete or edit) changes only the sender's

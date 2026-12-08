@@ -29,7 +29,7 @@ import (
 //     of Zonewiki than semanticImports names, and from net/http but for
 //     the client that downloads its model.
 //   - the wiki (go/internal/wiki): the operations: pages, tasks, lists,
-//     notes, places and access, history, undo, refusals and their catalog,
+//     notes, places and access, history, undo, the catalog of refusals,
 //     settings, users, mail, the files Zonewiki keeps beside the pages, and
 //     the wiki's own search: its indexes per place, who sees a document,
 //     the ranking. TestWikiImportsOnlyThoseBelow keeps it from importing
@@ -193,6 +193,54 @@ func TestPeopleImportsOnlyLeaves(t *testing.T) {
 	}
 }
 
+// refusalImports: the packages of Zonewiki a refusal (go/internal/refusal)
+// imports, each with why: leaves. A refusal is a kind and a text of the
+// catalog; it knows no wiki, which refuses with it, nor anything above.
+var refusalImports = map[string]string{
+	"zonewiki/internal/said": "the types of the catalog's texts, a refusal's key and the text it says (messages.go)",
+}
+
+// refusalPackage: package refusal's files but its tests, held to the disk,
+// so that a file added there is a choice: a refusal and its own text, no
+// more.
+var refusalPackage = []string{"internal/refusal/messages.go", "internal/refusal/refusal.go"}
+
+// TestRefusalImportsOnlyLeaves: the files of package refusal, its tests
+// too, import of Zonewiki only what refusalImports names (and refusal
+// itself), and nothing of net/http: a door turns a refusal into its own
+// answer (refusalStatus, callMCPTool); its files but the tests are those
+// refusalPackage lists.
+func TestRefusalImportsOnlyLeaves(t *testing.T) {
+	names, _ := filepath.Glob("internal/refusal/*.go")
+	if len(names) == 0 {
+		t.Fatal("no files in internal/refusal: the guard would pass whatever refusal imports")
+	}
+	if onDisk := packageFilesOnDisk("internal/refusal"); !slices.Equal(onDisk, refusalPackage) {
+		t.Errorf("package refusal's files are %q, and refusalPackage lists %q: list a new file there only if it is a refusal's, "+
+			"its catalog or its doc", onDisk, refusalPackage)
+	}
+	fset := token.NewFileSet()
+	for _, name := range names {
+		f, err := parser.ParseFile(fset, name, nil, parser.ImportsOnly)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, im := range f.Imports {
+			path, _ := strconv.Unquote(im.Path.Value)
+			if (path == "zonewiki" || strings.HasPrefix(path, "zonewiki/")) && refusalImports[path] == "" && path != "zonewiki/internal/refusal" ||
+				path == "net/http" || strings.HasPrefix(path, "net/http/") {
+				t.Errorf("%s imports %s: package refusal imports of Zonewiki only the leaves refusalImports names (layers_guard_test.go), "+
+					"and nothing of net/http. What a door answers for a refusal is the door's (refusalStatus and callMCPTool, in the web).", name, path)
+			}
+		}
+	}
+	for path := range refusalImports {
+		if !strings.HasPrefix(path, "zonewiki/internal/") {
+			t.Errorf("refusalImports names %s, which is no package of go/internal/", path)
+		}
+	}
+}
+
 // semanticImports: the packages of Zonewiki the semantic index
 // (go/internal/semantic) imports, each with why: leaf packages, which
 // import nothing of Zonewiki themselves, and the renderer, which imports
@@ -292,6 +340,7 @@ var wikiImports = map[string]string{
 	"zonewiki/internal/mdimport":     "a folder of markdown notes turned into pages and files, for Import pages (imports.go)",
 	"zonewiki/internal/people":       "who the people are: the settings, users, groups, the spaces' files and member lists, which the access code asks (membership.go)",
 	"zonewiki/internal/place":        "what a place is and where it is kept, which the access code asks of a place (place.go, membership.go)",
+	"zonewiki/internal/refusal":      "an operation's refusal, its kind and its text of the catalog, which every operation that won't do what was asked returns",
 	"zonewiki/internal/mdtext":       "markdown source text: frontmatter, code, headings and anchors, wikilinks, checkboxes, slugs",
 	"zonewiki/internal/oplog":        "Zonewiki's log, the operator's, and a name as a terminal may be shown it",
 	"zonewiki/internal/render":       "a page's text as HTML, its headings, sections and checkboxes as the parser finds them",
@@ -369,6 +418,7 @@ var mcpImports = map[string]string{
 	"zonewiki/internal/mdtext":      "markdown source text: slugs, titles, headings, tags, wikilinks, code, lines",
 	"zonewiki/internal/oplog":       "Zonewiki's log, where a tool's failure the asker isn't told is written",
 	"zonewiki/internal/place":       "a place's folders and the reserved names, which a tool's arguments and answers spell",
+	"zonewiki/internal/refusal":     "an operation's refusal, which a tool tells apart from a failure and answers with its text",
 	"zonewiki/internal/render":      "a page's headings and their anchors as the parser finds them, for a tool that reads a section",
 	"zonewiki/internal/semantic":    "a semantic hit's score, as search_wiki shows it",
 	"zonewiki/internal/taskmodel":   "an assignee as the task store keeps it",
@@ -437,6 +487,7 @@ var webImports = map[string]string{
 	"zonewiki/internal/oplog":        "Zonewiki's log, the operator's: what a request's failure was, which the browser isn't told",
 	"zonewiki/internal/people":       "the settings' rules, roles, name rules and hashes, which a handler's forms, sign-in and admin pages use",
 	"zonewiki/internal/place":        "a place's folders, kinds and the reserved names, which a handler's paths and forms spell",
+	"zonewiki/internal/refusal":      "an operation's refusal, which a handler answers with the status its kind says (refusalStatus)",
 	"zonewiki/internal/render":       "a page's text as HTML (render.Env, which the server sets), its headings, sections and checkboxes",
 	"zonewiki/internal/settingsfile": "the settings file as the admin page and the setup edit it, a line at a time",
 	"zonewiki/internal/taskfiles":    "the task store's errors, which an answer tells apart (ErrCorrupt)",

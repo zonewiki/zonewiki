@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/jsonobj"
+	"zonewiki/internal/refusal"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/wiki"
@@ -100,7 +101,7 @@ func TestPrivateTasksInTheirUsersFiles(t *testing.T) {
 		func() error { _, err := wk.UpdateTask(wiki.AsUser("bob"), mine.ID, wiki.JSONObj{}, ""); return err }(),
 		func() error { _, err := wk.AddComment(wiki.AsUser("bob"), mine.ID, "hi", "c"); return err }(),
 	} {
-		if err != wiki.ErrNotFound {
+		if err != refusal.ErrNotFound {
 			t.Errorf("bob's write: %v", err)
 		}
 	}

@@ -13,6 +13,7 @@ import (
 	"slices"
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/oplog"
+	"zonewiki/internal/refusal"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
 )
@@ -120,13 +121,13 @@ func (wk *Wiki) ListRenameAsked(user Asker, ref, newName string) (ListInfo, stri
 		return ListInfo{}, "", err
 	}
 	if name == l.Name {
-		return ListInfo{}, "", RefuseAs(RefusedUnchanged, msgListRenameUnchanged, name)
+		return ListInfo{}, "", refusal.RefuseAs(refusal.RefusedUnchanged, msgListRenameUnchanged, name)
 	}
 	if err := wk.generalNameRefused(user, name, l.Owner, false); err != nil {
 		return ListInfo{}, "", err
 	}
 	if nameTaken(name, l.Owner, lists, l.Ref) {
-		return ListInfo{}, "", RefuseAs(RefusedExists, msgListRenameExists, name, l.Name)
+		return ListInfo{}, "", refusal.RefuseAs(refusal.RefusedExists, msgListRenameExists, name, l.Name)
 	}
 	return l, name, nil
 }
@@ -145,10 +146,10 @@ func (wk *Wiki) PlanListRename(user Asker, l ListInfo, name string) (*listRename
 	reg := plan.regs[l.Owner]
 	entry := reg.Find(l.Name)
 	if entry == nil || reg.Find(name) != nil {
-		return nil, RefuseAs(RefusedConflict, msgListsChanged)
+		return nil, refusal.RefuseAs(refusal.RefusedConflict, msgListsChanged)
 	}
 	if regTaken(reg, name, l.Name) {
-		return nil, RefuseAs(RefusedExists, msgListExists, name)
+		return nil, refusal.RefuseAs(refusal.RefusedExists, msgListExists, name)
 	}
 	if isGeneral(entry.Name) {
 		// Its owners were read as none (listInfo): owners an older Zonewiki
@@ -301,7 +302,7 @@ func (p *listRenamePlan) scanPages(wk *Wiki, user Asker) error {
 		text, err := ReadText(page.Path)
 		if err != nil {
 			oplog.Logf("rename of list #%s: %v", p.l.Name, err)
-			return Refuse(msgRenamePageUnreadable)
+			return refusal.Refuse(msgRenamePageUnreadable)
 		}
 		if n := renameListInText(text, o, p.renameFor(o)); n != text {
 			p.Pages = append(p.Pages, listRenamePage{page, n})

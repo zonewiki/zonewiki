@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"zonewiki/internal/refusal"
 	"zonewiki/internal/taskmodel"
 )
 
@@ -97,7 +98,7 @@ func TestEndingASpaceWhoseListsWentLeavesItsTasksInIt(t *testing.T) {
 	if _, err := wk.DeleteListOp(alice, "dev/beds", "", false, "", ""); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := wk.DeleteListOp(alice, "dev/general", "", false, "", ""); !refusedWith(err, RefusedInvalid) {
+	if _, err := wk.DeleteListOp(alice, "dev/general", "", false, "", ""); !refusedWith(err, refusal.RefusedInvalid) {
 		t.Errorf("the space's general, which alice manages as she did beds, went with its tasks and no list named: %v", err)
 	}
 	if _, err := endIt(t, wk, alice, "dev", SpacePagesDelete, "", ""); err != nil {
@@ -254,7 +255,7 @@ func TestEachPlaceHasItsOwnGeneral(t *testing.T) {
 	// The space's general goes, and its pins; the main space's stays. A
 	// general has no owners of its own: it is its space's owners' (alice,
 	// made one here), not who deleted a list into it.
-	if _, err := wk.DeleteListOp(AsUser("alice"), "dev/general", "devplans", false, "", ""); !refusedWith(err, RefusedReadOnly) {
+	if _, err := wk.DeleteListOp(AsUser("alice"), "dev/general", "devplans", false, "", ""); !refusedWith(err, refusal.RefusedReadOnly) {
 		t.Errorf("dev/general deleted by who owns no space: %v", err)
 	}
 	writeSpace(t, wk, "dev", "members = @dev:writes, alice:owns\n")
@@ -335,10 +336,10 @@ func TestTwoSpacesHaveAListOfOneName(t *testing.T) {
 	if ref, err := wk.CreateListOp(alice, "todo", false, false, "dev", ""); err != nil || ref != "dev/todo" {
 		t.Fatalf("dev's todo beside the main space's: %q, %v", ref, err)
 	}
-	if _, err := wk.CreateListOp(alice, "Todo", false, false, "dev", ""); !refusedWith(err, RefusedExists) {
+	if _, err := wk.CreateListOp(alice, "Todo", false, false, "dev", ""); !refusedWith(err, refusal.RefusedExists) {
 		t.Errorf("a second todo in dev: %v", err)
 	}
-	if err := wk.CheckNewList(alice, "todo", false, ""); !refusedWith(err, RefusedExists) {
+	if err := wk.CheckNewList(alice, "todo", false, ""); !refusedWith(err, refusal.RefusedExists) {
 		t.Errorf("a second todo in the main space: %v", err)
 	}
 	inMain := newTestTask(t, wk, "alice", "In the main space", false, "list", "todo")
@@ -424,7 +425,7 @@ func TestTwoSpacesHaveAListOfOneName(t *testing.T) {
 	if _, err := wk.CreateListOp(alice, "plans", false, false, "dev", ""); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := wk.ShareListOp(alice, "private/plans", "dev", "", ""); !refusedWith(err, RefusedExists) {
+	if _, err := wk.ShareListOp(alice, "private/plans", "dev", "", ""); !refusedWith(err, refusal.RefusedExists) {
 		t.Errorf("shared into dev beside its plans: %v", err)
 	}
 	_, asked := wk.ShareListOp(alice, "private/plans", "", "", "")

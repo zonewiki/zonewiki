@@ -22,6 +22,7 @@ import (
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/place"
+	"zonewiki/internal/refusal"
 )
 
 // uploadPlan: what the pages of a move take along of the uploads they show
@@ -297,16 +298,16 @@ func parseUploadRef(target, host string) (uploadRef, bool) {
 func (wk *Wiki) uploadCopyOf(slug string, from, to Place, file, src string, claimed map[string]bool) (uploadCopy, error) {
 	f, err := os.Open(src)
 	if err != nil {
-		return uploadCopy{}, RefuseAs(RefusedConflict, msgMoveUploadUnreadable, slug, uploadRel(from, file))
+		return uploadCopy{}, refusal.RefuseAs(refusal.RefusedConflict, msgMoveUploadUnreadable, slug, uploadRel(from, file))
 	}
 	st, err := f.Stat()
 	_ = f.Close()
 	if err != nil {
-		return uploadCopy{}, RefuseAs(RefusedConflict, msgMoveUploadUnreadable, slug, uploadRel(from, file))
+		return uploadCopy{}, refusal.RefuseAs(refusal.RefusedConflict, msgMoveUploadUnreadable, slug, uploadRel(from, file))
 	}
 	folder, _ := to.Uploads()
 	if fst, e := os.Lstat(filepath.Join(wk.wikiRoot(), filepath.FromSlash(folder))); e == nil && !fst.IsDir() {
-		return uploadCopy{}, RefuseAs(RefusedConflict, msgMoveUploadInTheWay, slug, folder)
+		return uploadCopy{}, refusal.RefuseAs(refusal.RefusedConflict, msgMoveUploadInTheWay, slug, folder)
 	}
 	base, ext := file, ""
 	if i := strings.LastIndex(base, "."); i > 0 {
@@ -320,7 +321,7 @@ func (wk *Wiki) uploadCopyOf(slug string, from, to Place, file, src string, clai
 		dest, ok := wk.UploadPath(to, name)
 		c := uploadCopy{page: slug, src: src, dest: dest, rel: uploadRel(to, name)}
 		if !ok {
-			return uploadCopy{}, RefuseAs(RefusedConflict, msgMoveUploadInTheWay, slug, c.rel)
+			return uploadCopy{}, refusal.RefuseAs(refusal.RefusedConflict, msgMoveUploadInTheWay, slug, c.rel)
 		}
 		if claimed[dest] {
 			continue
@@ -330,7 +331,7 @@ func (wk *Wiki) uploadCopyOf(slug string, from, to Place, file, src string, clai
 		case os.IsNotExist(err):
 			return c, nil
 		case err != nil || !have.Mode().IsRegular():
-			return uploadCopy{}, RefuseAs(RefusedConflict, msgMoveUploadInTheWay, slug, c.rel)
+			return uploadCopy{}, refusal.RefuseAs(refusal.RefusedConflict, msgMoveUploadInTheWay, slug, c.rel)
 		case have.Size() == st.Size() && sameBytes(src, dest):
 			c.there = true
 			return c, nil
@@ -418,7 +419,7 @@ func (s stagedCopies) place() []string {
 func shareUploads(plan uploadPlan) (stagedCopies, error) {
 	for _, c := range plan.copies {
 		if !c.stillAsPlanned() {
-			return stagedCopies{}, RefuseAs(RefusedConflict, msgMoveUploadInTheWay, c.page, c.rel)
+			return stagedCopies{}, refusal.RefuseAs(refusal.RefusedConflict, msgMoveUploadInTheWay, c.page, c.rel)
 		}
 	}
 	var s stagedCopies

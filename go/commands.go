@@ -18,6 +18,7 @@ import (
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
+	"zonewiki/internal/refusal"
 	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/wiki"
 )
@@ -939,7 +940,7 @@ func spaceAdd(wk *wiki.Wiki, name string, args []string) (made string, why error
 	if err == nil {
 		made, err = wk.MakeSpaceOnHost(name, add, existing)
 	}
-	if ref, ok := wiki.RefusalOf(err); ok && ref.Kind == wiki.RefusedExists && !existing {
+	if ref, ok := refusal.RefusalOf(err); ok && ref.Kind == refusal.RefusedExists && !existing {
 		if n, nerr := wiki.SpaceNameOf(name); nerr == nil && wk.FolderFreeToTake(n) {
 			return "", fmt.Errorf("%s/ has no space's file: to make the space on it, its pages and history then its members', "+
 				"give it one with zonewiki space add %s --existing-folder +ENTRY…", place.SpaceFolder(n), n)
@@ -974,7 +975,7 @@ func spaceChanges(args []string) (add []wiki.SpaceEntry, remove []string, err er
 // spaceWhy: what a refused change of the space name says: one that isn't
 // there is said so.
 func spaceWhy(err error, name string) string {
-	if ref, ok := wiki.RefusalOf(err); ok && ref.Kind == wiki.RefusedNotFound {
+	if ref, ok := refusal.RefusalOf(err); ok && ref.Kind == refusal.RefusedNotFound {
 		return fmt.Sprintf("there is no space %s. See them with: zonewiki space list", name)
 	}
 	return err.Error()

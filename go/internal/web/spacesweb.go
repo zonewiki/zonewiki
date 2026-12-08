@@ -22,6 +22,7 @@ import (
 	"net/url"
 	"slices"
 	"zonewiki/internal/place"
+	"zonewiki/internal/refusal"
 	"zonewiki/internal/wiki"
 )
 
@@ -240,12 +241,12 @@ func (sv *Server) spaceAnswer(w http.ResponseWriter, r *http.Request, err error,
 		return
 	}
 	status := http.StatusConflict
-	if ref, ok := wiki.RefusalOf(err); ok {
-		if ref.Kind == wiki.RefusedNotFound {
+	if ref, ok := refusal.RefusalOf(err); ok {
+		if ref.Kind == refusal.RefusedNotFound {
 			http.NotFound(w, r)
 			return
 		}
-		if status = refusalStatus(ref.Kind); ref.Kind == wiki.RefusedExists {
+		if status = refusalStatus(ref.Kind); ref.Kind == refusal.RefusedExists {
 			status = http.StatusConflict // a name that is taken
 		}
 	} else if err != nil {
@@ -279,7 +280,7 @@ func (sv *Server) newSpaceRoute(w http.ResponseWriter, r *http.Request) {
 		if err == nil {
 			return wiki.TryRight
 		}
-		if ref, refused := wiki.RefusalOf(err); refused && ref.Kind == wiki.RefusedExists {
+		if ref, refused := refusal.RefusalOf(err); refused && ref.Kind == refusal.RefusedExists {
 			return wiki.TryWrong
 		}
 		return wiki.TryNeither
@@ -321,7 +322,7 @@ func (sv *Server) privateTitleRoute(w http.ResponseWriter, r *http.Request) {
 	if sv.noGroupsHere(w, r) {
 		return
 	}
-	name, err := r.PathValue("space"), wiki.ErrNotFound
+	name, err := r.PathValue("space"), refusal.ErrNotFound
 	if !sv.newReq(r).Sharing {
 		err = sv.wk.PrivateSpaceTitleOp(userOf(r), name, r.PostFormValue("title"))
 	}
@@ -341,7 +342,7 @@ func (sv *Server) privateRemoveRoute(w http.ResponseWriter, r *http.Request) {
 	if sv.noGroupsHere(w, r) {
 		return
 	}
-	name, err := r.PathValue("space"), wiki.ErrNotFound
+	name, err := r.PathValue("space"), refusal.ErrNotFound
 	if !sv.newReq(r).Sharing {
 		err = sv.wk.RemovePrivateSpaceOp(userOf(r), name, r.PostFormValue("confirmed"))
 	}
@@ -379,7 +380,7 @@ func (sv *Server) privateShareRoute(w http.ResponseWriter, r *http.Request) {
 		if entries, err = wiki.ParseSpaceEntries(sv.wk.Settings(), text); err == nil {
 			name, err = sv.wk.SharePrivateOp(user, space, r.PostFormValue("name"), r.PostFormValue("title"), entries, r.PostFormValue("confirmed"))
 		}
-		if ref, refused := wiki.RefusalOf(err); refused && ref.Kind == wiki.RefusedExists {
+		if ref, refused := refusal.RefusalOf(err); refused && ref.Kind == refusal.RefusedExists {
 			return wiki.TryWrong
 		}
 		return wiki.TryNeither
@@ -533,7 +534,7 @@ func (sv *Server) spaceMakePrivateRoute(w http.ResponseWriter, r *http.Request) 
 	if sv.noGroupsHere(w, r) {
 		return
 	}
-	name, err := r.PathValue("space"), wiki.ErrNotFound
+	name, err := r.PathValue("space"), refusal.ErrNotFound
 	if !sv.newReq(r).Sharing {
 		err = sv.wk.MakePrivateOp(userOf(r), name, r.PostFormValue("confirmed"))
 	}

@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"zonewiki/internal/refusal"
 )
 
 // freshUsage: the next usedBytes walks the wiki (the figure is the
@@ -58,7 +59,7 @@ func TestCheckRoom(t *testing.T) {
 		t.Errorf("900 + 100 of 1000: %v", err)
 	}
 	err := wk.CheckRoom(101)
-	if pe, ok := RefusalOf(err); !ok || pe.Kind != RefusedFull ||
+	if pe, ok := refusal.RefusalOf(err); !ok || pe.Kind != refusal.RefusedFull ||
 		pe.Text() != "The wiki is full: 900 bytes of 1000 bytes used. Delete pages or files to make room." {
 		t.Errorf("900 + 101 of 1000: %v", err)
 	}

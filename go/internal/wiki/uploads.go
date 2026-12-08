@@ -24,6 +24,7 @@ import (
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/place"
+	"zonewiki/internal/refusal"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
 )
@@ -548,7 +549,7 @@ func UploadExt(mimeType string) string {
 // Asked by StoreUpload, and by upload_file before it hands out a ticket.
 func (wk *Wiki) MayUpload(user Asker, owner Place) error {
 	if !wk.Writes(owner, user) {
-		return RefuseSaid(RefusedReadOnly, wk.WriteRefused(user, owner))
+		return refusal.RefuseSaid(refusal.RefusedReadOnly, wk.WriteRefused(user, owner))
 	}
 	return nil
 }
@@ -564,7 +565,7 @@ func (wk *Wiki) StoreUpload(user Asker, owner Place, filename string, src io.Rea
 	}
 	dest, ok := wk.UploadPath(owner, filename)
 	if !ok {
-		return Refuse(msgUploadBadName, filename)
+		return refusal.Refuse(msgUploadBadName, filename)
 	}
 	wk.uploadMu.Lock()
 	defer wk.uploadMu.Unlock()

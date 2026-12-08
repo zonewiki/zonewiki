@@ -22,6 +22,7 @@ import (
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/place"
+	"zonewiki/internal/refusal"
 	"zonewiki/internal/taskmodel"
 )
 
@@ -288,7 +289,7 @@ func (wk *Wiki) mayCarryTaskFiles(t *Task, to Owner, name string) error {
 		return nil
 	})
 	if in != "" {
-		return RefuseAs(RefusedConflict, msgTaskFilesStay, name, in)
+		return refusal.RefuseAs(refusal.RefusedConflict, msgTaskFilesStay, name, in)
 	}
 	return nil
 }

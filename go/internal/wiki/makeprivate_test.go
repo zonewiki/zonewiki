@@ -9,6 +9,7 @@ import (
 	"testing"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
+	"zonewiki/internal/refusal"
 )
 
 // makePrivateWiki: spacesWiki with the space shed, alice its one entry,
@@ -58,10 +59,10 @@ func TestMakePrivateIsDoneOnlyForTheOneOwningEntry(t *testing.T) {
 	if !wk.OffersMakePrivate(alice, "shed") || wk.OffersMakePrivate(AsUser("dana"), "shed") || wk.OffersMakePrivate(AsUser("bob"), "shed") {
 		t.Fatal("offered to alice alone")
 	}
-	if err := wk.MakePrivateOp(AsUser("bob"), "shed", ""); !errors.Is(err, ErrNotFound) {
+	if err := wk.MakePrivateOp(AsUser("bob"), "shed", ""); !errors.Is(err, refusal.ErrNotFound) {
 		t.Errorf("bob, not in it: %v", err)
 	}
-	if err := wk.MakePrivateOp(AsUser("dana"), "shed", ""); !errors.Is(err, ErrNotFound) {
+	if err := wk.MakePrivateOp(AsUser("dana"), "shed", ""); !errors.Is(err, refusal.ErrNotFound) {
 		t.Errorf("an admin who isn't its entry: %v", err)
 	}
 	for _, members := range []string{"alice:owns, bob:reads", "@dev:owns", "alice:owns, everyone:reads", "alice:owns, admins:reads", "alice:writes, bob:owns"} {
@@ -138,7 +139,7 @@ func TestMakePrivateIsRefusedForAMemberAddedInBetween(t *testing.T) {
 	wk.PagesMu.Lock()
 	err := wk.MakePrivateOp(alice, "shed", yes)
 	wk.PagesMu.Unlock()
-	if ref, ok := RefusalOf(err); !ok || ref.Kind != RefusedConflict {
+	if ref, ok := refusal.RefusalOf(err); !ok || ref.Kind != refusal.RefusedConflict {
 		t.Fatalf("made private: %v", err)
 	}
 	if !Exists(filepath.Join(wk.Cfg.Data, "spaces/shed/beds.md")) || Exists(filepath.Join(wk.Cfg.Data, "spaces/~/alice/shed")) {

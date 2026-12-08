@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
+	"zonewiki/internal/refusal"
 	"zonewiki/internal/taskmodel"
 )
 
@@ -35,7 +36,7 @@ func newGeneralTask(wk *Wiki, user Asker, title, ref string) (*Task, error) {
 
 // newGeneralNoList: err is the answer to a list no list has, ref.
 func newGeneralNoList(err error, ref string) bool {
-	return refusedWith(err, RefusedInvalid) && err.Error() == MsgNoList.With(ref).String()
+	return refusedWith(err, refusal.RefusedInvalid) && err.Error() == MsgNoList.With(ref).String()
 }
 
 // A new task in a place's general where it has none (a space's page's

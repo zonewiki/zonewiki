@@ -5,6 +5,7 @@ import (
 	"testing"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/people"
+	"zonewiki/internal/refusal"
 )
 
 // lineBreaks: the line breaks a heading or a name may hold, each of which
@@ -29,11 +30,11 @@ func TestANotesHeadingWithALineBreakIsRefused(t *testing.T) {
 		}
 		hub, page := wikiFile(wk, "spaces/ops/hub.md"), wikiFile(wk, "spaces/ops/t.md")
 		heading := strings.Repeat("x", i+1) + br + "@other.md" // a heading the page has no section of yet
-		if _, ok := RefusalOf(wk.CheckAppend(dana, note, "spaces/ops/t", heading)); !ok {
+		if _, ok := refusal.RefusalOf(wk.CheckAppend(dana, note, "spaces/ops/t", heading)); !ok {
 			t.Errorf("%q: Append to page's check doesn't refuse the heading", br)
 		}
 		_, _, _, err = wk.AppendQuicknote(dana, note, "spaces/ops/t", heading, "")
-		if _, ok := RefusalOf(err); !ok {
+		if _, ok := refusal.RefusalOf(err); !ok {
 			t.Errorf("%q: the append isn't refused: %v", br, err)
 		}
 		if wikiFile(wk, "spaces/ops/hub.md") != hub || wikiFile(wk, "spaces/ops/t.md") != page || !Exists(wk.SafePath(note)) {
@@ -52,7 +53,7 @@ func TestANotesTitleWithALineBreakIsRefused(t *testing.T) {
 	wk := pullsWiki(t, false, map[string]string{})
 	for _, br := range lineBreaks {
 		slug, err := wk.CreateQuicknote(AsUser("dana"), "Idea"+br+"@other.md", nil, "")
-		if _, ok := RefusalOf(err); !ok {
+		if _, ok := refusal.RefusalOf(err); !ok {
 			t.Errorf("%q: the note is made: %v %q", br, err, wikiFile(wk, slug+".md"))
 		}
 	}
@@ -67,7 +68,7 @@ func TestATagsNewNameWithALineBreakIsRefused(t *testing.T) {
 	wk := pullsWiki(t, false, map[string]string{"spaces/ops/p.md": "# P\n\n[[tasks: tag=old]]\n"})
 	for _, br := range lineBreaks {
 		_, err := wk.RenameTagOp(AsUser("dana"), "old", "new"+br+"@other.md", false, "")
-		if _, ok := RefusalOf(err); !ok {
+		if _, ok := refusal.RefusalOf(err); !ok {
 			t.Errorf("%q: the rename isn't refused: %v", br, err)
 		}
 		if got := wikiFile(wk, "spaces/ops/p.md"); got != "# P\n\n[[tasks: tag=old]]\n" {

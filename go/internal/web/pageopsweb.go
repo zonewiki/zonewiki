@@ -1,7 +1,7 @@
 // The page operations' door in the browser: a route that writes pages runs
 // under PagesMu with its body read first (writesPages), and a refusal of
-// an operation (refusal.go) is answered with the HTTP status that says its
-// kind (pageFailed, refusalStatus), which every route that answers a
+// an operation (package refusal) is answered with the HTTP status that says
+// its kind (pageFailed, refusalStatus), which every route that answers a
 // refusal shares.
 
 package web
@@ -10,6 +10,7 @@ import (
 	"bytes"
 	"io"
 	"net/http"
+	"zonewiki/internal/refusal"
 	"zonewiki/internal/wiki"
 )
 
@@ -38,13 +39,13 @@ func (sv *Server) writesPages(h http.HandlerFunc) http.HandlerFunc {
 // pageFailed answers a route whose operation failed: a refusal as its
 // status, anything else as a 500.
 func pageFailed(w http.ResponseWriter, r *http.Request, err error) {
-	pe, ok := wiki.RefusalOf(err)
+	pe, ok := refusal.RefusalOf(err)
 	switch {
 	case !ok:
 		serverError(w, r, err)
-	case pe.Kind == wiki.RefusedNotFound:
+	case pe.Kind == refusal.RefusedNotFound:
 		http.NotFound(w, r)
-	case pe.Kind == wiki.RefusedFull, pe.Kind == wiki.RefusedReadOnly, pe.Kind == wiki.RefusedConflict, pe.Kind == wiki.RefusedTooLarge:
+	case pe.Kind == refusal.RefusedFull, pe.Kind == refusal.RefusedReadOnly, pe.Kind == refusal.RefusedConflict, pe.Kind == refusal.RefusedTooLarge:
 		http.Error(w, pe.Text(), refusalStatus(pe.Kind)) // the status that says its kind (refusalStatus)
 	default:
 		badRequestPage(w)
@@ -54,15 +55,15 @@ func pageFailed(w http.ResponseWriter, r *http.Request, err error) {
 // refusalStatus: the HTTP status that says a refusal of kind k.
 func refusalStatus(k wiki.Refusal) int {
 	switch k {
-	case wiki.RefusedNotFound:
+	case refusal.RefusedNotFound:
 		return http.StatusNotFound
-	case wiki.RefusedFull:
+	case refusal.RefusedFull:
 		return http.StatusInsufficientStorage
-	case wiki.RefusedReadOnly:
+	case refusal.RefusedReadOnly:
 		return http.StatusForbidden
-	case wiki.RefusedConflict:
+	case refusal.RefusedConflict:
 		return http.StatusConflict
-	case wiki.RefusedTooLarge:
+	case refusal.RefusedTooLarge:
 		return http.StatusRequestEntityTooLarge
 	}
 	return http.StatusBadRequest

@@ -17,6 +17,7 @@ import (
 	"time"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/people"
+	"zonewiki/internal/refusal"
 	"zonewiki/internal/settingsfile"
 )
 
@@ -96,7 +97,7 @@ func (wk *Wiki) saveConfig(f *settingsfile.File, by string, renamed map[string]s
 		// names the change makes, whose entries would have to be taken out
 		// first: a user it makes would be in every space an entry of an
 		// earlier one of their name left. Mended first, the file says.
-		return nil, false, fmt.Errorf("not changed: %w", Refuse(msgSettingsUnknown, settingsError(f.Read)))
+		return nil, false, fmt.Errorf("not changed: %w", refusal.Refuse(msgSettingsUnknown, settingsError(f.Read)))
 	}
 	if err := keptNameCome(before, s); err != nil {
 		return nil, false, fmt.Errorf("not changed: %w", err)
@@ -157,10 +158,10 @@ func (wk *Wiki) settingsBefore(text string) (s *Settings, known bool) {
 // now, no space named, and the log tells the host.
 func entriesStuck(before *Settings, by string, come []string, file string, err error) error {
 	if by == "" || before.IsAdmin(by) {
-		return Refuse(msgEntriesFileStuck, strings.Join(come, ", "), file, err)
+		return refusal.Refuse(msgEntriesFileStuck, strings.Join(come, ", "), file, err)
 	}
 	oplog.Logf("%s can't be changed (%v): %s isn't made for %s until the entries naming it there can be taken out", file, err, strings.Join(come, ", "), by)
-	return RefuseAs(RefusedConflict, msgEntriesNotNow)
+	return refusal.RefuseAs(refusal.RefusedConflict, msgEntriesNotNow)
 }
 
 // noLoginBesideLogin: f, whose settings are s, without no-login beside a

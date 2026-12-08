@@ -20,6 +20,7 @@ import (
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/oplog"
+	"zonewiki/internal/refusal"
 	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/wiki"
 )
@@ -440,13 +441,13 @@ func (sv *Server) setAllTasksParams(user asker.Asker, was string, set map[string
 	// registry to who isn't in it, and its owners' to change (setsAllTasks).
 	p := sv.wk.OwnerPlace(taskmodel.SharedOwner)
 	if !sv.wk.Sees(p, user) {
-		return wiki.RefuseAs(wiki.RefusedNotFound, wiki.MsgNoList, "all")
+		return refusal.RefuseAs(refusal.RefusedNotFound, wiki.MsgNoList, "all")
 	}
 	if err := sv.wk.MayWriteTasksAt(user, p); err != nil {
 		return err
 	}
 	if !sv.setsAllTasks(user) {
-		return wiki.RefuseAs(wiki.RefusedReadOnly, wiki.MsgAllTasksNotOwner)
+		return refusal.RefuseAs(refusal.RefusedReadOnly, wiki.MsgAllTasksNotOwner)
 	}
 	set, err := wiki.CheckEmbedSettings(set, wiki.AllSettingKeys)
 	if err != nil {
@@ -479,11 +480,11 @@ func (sv *Server) setEmbedParamsOp(user asker.Asker, slug string, index int, was
 	_, _, _, err = sv.wk.ChangePageOp(user, slug, "Change the task list's settings on", "", func(old string) (string, error) {
 		text, err := wiki.SetEmbedParams(old, index, was, set)
 		if err == nil && text == old {
-			return "", wiki.RefuseAs(wiki.RefusedUnchanged, wiki.MsgTaskEmbedNothingToChange)
+			return "", refusal.RefuseAs(refusal.RefusedUnchanged, wiki.MsgTaskEmbedNothingToChange)
 		}
 		return text, err
 	})
-	if pe, ok := wiki.RefusalOf(err); ok && pe.Kind == wiki.RefusedUnchanged {
+	if pe, ok := refusal.RefusalOf(err); ok && pe.Kind == refusal.RefusedUnchanged {
 		return nil
 	}
 	return err
@@ -519,7 +520,7 @@ func (sv *Server) tasksSettingsRoute(w http.ResponseWriter, r *http.Request) {
 	} else {
 		err = sv.setEmbedParamsOp(user, body.Page, body.Index, body.Was, body.Set)
 	}
-	rf, refused := wiki.RefusalOf(err)
+	rf, refused := refusal.RefusalOf(err)
 	switch {
 	case err == nil:
 		writeJSON(w, http.StatusOK, map[string]bool{"ok": true})

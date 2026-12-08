@@ -21,6 +21,7 @@ import (
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
+	"zonewiki/internal/refusal"
 	"zonewiki/internal/semantic"
 	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/wiki"
@@ -404,7 +405,7 @@ func MustList(t *testing.T, wk *wiki.Wiki, user, name string, private bool) stri
 
 // RefusedWith: err is a refusal of this kind.
 func RefusedWith(err error, kind wiki.Refusal) bool {
-	rf, ok := wiki.RefusalOf(err)
+	rf, ok := refusal.RefusalOf(err)
 	return ok && rf.Kind == kind
 }
 

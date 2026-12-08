@@ -23,6 +23,7 @@ import (
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/oplog"
+	"zonewiki/internal/refusal"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/wiki"
@@ -37,7 +38,7 @@ import (
 func tasksRoute(h func(w http.ResponseWriter, r *http.Request) error) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		err := h(w, r)
-		rf, refused := wiki.RefusalOf(err)
+		rf, refused := refusal.RefusalOf(err)
 		ask := (*wiki.AskError)(nil)
 		switch {
 		case err == nil:
@@ -45,7 +46,7 @@ func tasksRoute(h func(w http.ResponseWriter, r *http.Request) error) http.Handl
 			writeJSON(w, http.StatusConflict, map[string]string{"error": ask.Text(), "confirm": ask.Yes()})
 		case errors.Is(err, taskfiles.ErrCorrupt):
 			writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": err.Error()})
-		case refused && (rf.Kind == wiki.RefusedInvalid || rf.Kind == wiki.RefusedReadOnly || rf.Kind == wiki.RefusedConflict):
+		case refused && (rf.Kind == refusal.RefusedInvalid || rf.Kind == refusal.RefusedReadOnly || rf.Kind == refusal.RefusedConflict):
 			// tasks.js shows the error (a viewer's: MsgReadOnly).
 			writeJSON(w, refusalStatus(rf.Kind), map[string]string{"error": rf.Text()})
 		case refused:
@@ -76,7 +77,7 @@ func (sv *Server) apiNewList(w http.ResponseWriter, r *http.Request) {
 	if err == nil {
 		ref, err = sv.wk.CreateListOp(user, name, private, pin, group, "")
 	}
-	rf, refused := wiki.RefusalOf(err)
+	rf, refused := refusal.RefusalOf(err)
 	switch {
 	case err == nil:
 		made := listChoice{Ref: ref, Private: private}
@@ -117,7 +118,7 @@ func newListFields(r *http.Request) (name, place string, err error) {
 	private, err := wiki.BoolField(data, "private")
 	switch {
 	case private && data.Has("for") && strings.TrimSpace(place) != "private":
-		return "", "", wiki.Refuse(wiki.MsgListForAndPrivate)
+		return "", "", refusal.Refuse(wiki.MsgListForAndPrivate)
 	case private:
 		place = "private"
 	}
@@ -129,11 +130,11 @@ func newListFields(r *http.Request) (name, place string, err error) {
 func jsonObject(r *http.Request) (jsonobj.Obj, error) {
 	body, err := io.ReadAll(r.Body)
 	if tooLarge(err) {
-		return nil, wiki.RefuseAs(wiki.RefusedTooLarge, wiki.MsgTaskBodyTooLarge, bodyMax>>20)
+		return nil, refusal.RefuseAs(refusal.RefusedTooLarge, wiki.MsgTaskBodyTooLarge, bodyMax>>20)
 	}
 	o, ok := jsonobj.Parse(body)
 	if !ok {
-		return nil, wiki.Refuse(wiki.MsgTaskBodyNotObject)
+		return nil, refusal.Refuse(wiki.MsgTaskBodyNotObject)
 	}
 	return o, nil
 }
@@ -260,7 +261,7 @@ func (sv *Server) apiClosed(w http.ResponseWriter, r *http.Request) error {
 	}
 	limit, err := strconv.Atoi(q.Get("limit"))
 	if err != nil || limit < 1 {
-		return wiki.Refuse(wiki.MsgTaskLimitInvalid)
+		return refusal.Refuse(wiki.MsgTaskLimitInvalid)
 	}
 	user := userOf(r)
 	in, filter := sv.wk.ScopeFilter(user, queryScope(r), sv.wk.TaskLists(user)), sv.wk.ParseTaskFilter(q.Get("q"), taskmodel.SharedOwner)
@@ -366,7 +367,7 @@ func (sv *Server) apiToggleCheck(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	if idx < 0 {
-		return wiki.Refuse(wiki.MsgTaskIdxNegative)
+		return refusal.Refuse(wiki.MsgTaskIdxNegative)
 	}
 	t, err := sv.wk.ToggleNoteCheck(userOf(r), r.PathValue("id"), idx)
 	if err != nil {
@@ -418,7 +419,7 @@ func (sv *Server) apiBatchTag(w http.ResponseWriter, r *http.Request) error {
 	var tags [2][]string
 	for i, k := range []string{"add", "remove"} {
 		if _, ok := wiki.ListField(data, k); !ok {
-			return wiki.Refuse(wiki.MsgTaskTagChangesNotLists)
+			return refusal.Refuse(wiki.MsgTaskTagChangesNotLists)
 		}
 		if data.Has(k) {
 			if tags[i], err = wiki.AsStrList(data[k], k); err != nil {
@@ -446,7 +447,7 @@ func (sv *Server) yearArg(r *http.Request) (string, error) {
 		year = sv.wk.TaskFiles.CurrentYear()
 	}
 	if !yearArgRE.MatchString(year) {
-		return "", wiki.Refuse(wiki.MsgTaskYearInvalid)
+		return "", refusal.Refuse(wiki.MsgTaskYearInvalid)
 	}
 	return year, nil
 }
@@ -518,7 +519,7 @@ func (sv *Server) apiBatchDelete(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	if len(ids) == 0 {
-		return wiki.Refuse(wiki.MsgTaskBadRequest)
+		return refusal.Refuse(wiki.MsgTaskBadRequest)
 	}
 	sv.wk.TaskFiles.Lock()
 	defer sv.wk.TaskFiles.Unlock()
@@ -539,7 +540,7 @@ func (sv *Server) apiRestore(w http.ResponseWriter, r *http.Request) error {
 	}
 	snaps, ok := jsonobj.As[[]json.RawMessage](data["tasks"])
 	if !ok || len(snaps) == 0 {
-		return wiki.Refuse(wiki.MsgTaskBadRequest)
+		return refusal.Refuse(wiki.MsgTaskBadRequest)
 	}
 	sv.wk.TaskFiles.Lock()
 	defer sv.wk.TaskFiles.Unlock()
@@ -715,7 +716,7 @@ func (sv *Server) ensureGenerals(owners map[wiki.Owner]bool) ([]string, error) {
 
 // notExport: the refusal of a file that isn't one of tasks exported from
 // Zonewiki, or holds a task that can't be read.
-func notExport() error { return wiki.Refuse(wiki.MsgTaskNotExport) }
+func notExport() error { return refusal.Refuse(wiki.MsgTaskNotExport) }
 
 // importAsked: what an import asks, before any lock: the tasks of its file
 // (an export's, or a bare list), at most importMax, and the tags they get
@@ -730,7 +731,7 @@ func importAsked(data jsonobj.Obj) (snaps []json.RawMessage, add []string, err e
 		}
 	}
 	if len(snaps) > importMax {
-		return nil, nil, wiki.Refuse(wiki.MsgTaskImportTooMany, importMax)
+		return nil, nil, refusal.Refuse(wiki.MsgTaskImportTooMany, importMax)
 	}
 	str := func(k string) string { s, _ := jsonobj.As[string](data[k]); return s }
 	add = taskmodel.CleanTags(strings.Split(str("new"), ","))
@@ -760,7 +761,7 @@ func (sv *Server) importTargetOf(user asker.Asker, ref string) (importTarget, er
 	if ref := wiki.CleanList(ref); ref != "" && !to.inbox {
 		l, ok := wiki.ResolveList(ref, to.lists)
 		if !ok || !sv.wk.CanSeeList(user, l) {
-			return importTarget{}, wiki.Refuse(wiki.MsgNoList, ref)
+			return importTarget{}, refusal.Refuse(wiki.MsgNoList, ref)
 		}
 		if err := sv.wk.MayWriteTasksAt(user, sv.wk.OwnerPlace(l.Owner)); err != nil {
 			return importTarget{}, err
@@ -899,10 +900,10 @@ func (sv *Server) apiBatchComplete(w http.ResponseWriter, r *http.Request) error
 		return err
 	}
 	if wontDo && !markCompleted {
-		return wiki.Refuse(wiki.MsgTaskWontDoNotCompleted)
+		return refusal.Refuse(wiki.MsgTaskWontDoNotCompleted)
 	}
 	if len(ids) == 0 {
-		return wiki.Refuse(wiki.MsgTaskBadRequest)
+		return refusal.Refuse(wiki.MsgTaskBadRequest)
 	}
 	set := wiki.IDSet(ids)
 	sv.wk.TaskFiles.Lock()
@@ -980,7 +981,7 @@ func (sv *Server) apiReorder(w http.ResponseWriter, r *http.Request) error {
 		placed[i].Before, _ = jsonobj.As[string](m["before"])
 	}
 	if !ok || len(placed) == 0 {
-		return wiki.Refuse(wiki.MsgTaskMovesInvalid)
+		return refusal.Refuse(wiki.MsgTaskMovesInvalid)
 	}
 	// mine: the order of My tasks, the user's own (ReorderMine): no task
 	// is written, and a list's order stays as it is.
@@ -1051,12 +1052,12 @@ func (sv *Server) apiBatchUpdate(w http.ResponseWriter, r *http.Request) error {
 		changes[i] = o
 	}
 	if !valid {
-		return wiki.Refuse(wiki.MsgTaskBatchNotObjects)
+		return refusal.Refuse(wiki.MsgTaskBatchNotObjects)
 	}
 	for _, c := range changes {
 		for _, k := range []string{"completed", "wont_do", "skip"} {
 			if c.Has(k) {
-				return wiki.Refuse(wiki.MsgTaskBatchNoStatus)
+				return refusal.Refuse(wiki.MsgTaskBatchNoStatus)
 			}
 		}
 	}
@@ -1064,7 +1065,7 @@ func (sv *Server) apiBatchUpdate(w http.ResponseWriter, r *http.Request) error {
 	for _, c := range changes {
 		if id, ok := jsonobj.As[string](c["id"]); ok {
 			if named[id] {
-				return wiki.Refuse(wiki.MsgTaskBatchTwice)
+				return refusal.Refuse(wiki.MsgTaskBatchTwice)
 			}
 			named[id] = true
 		}

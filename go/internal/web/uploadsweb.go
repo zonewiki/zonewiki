@@ -15,6 +15,7 @@ import (
 	"zonewiki/internal/mcp"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/place"
+	"zonewiki/internal/refusal"
 	"zonewiki/internal/wiki"
 )
 
@@ -226,7 +227,7 @@ func (sv *Server) saveUpload(w http.ResponseWriter, r *http.Request, src io.Read
 	sv.wk.PagesMu.Lock()
 	err := sv.wk.StoreUpload(userOf(r), owner, filename, src, via)
 	sv.wk.PagesMu.Unlock()
-	if pe, ok := wiki.RefusalOf(err); ok {
+	if pe, ok := refusal.RefusalOf(err); ok {
 		http.Error(w, pe.Text(), refusalStatus(pe.Kind))
 		return false
 	}

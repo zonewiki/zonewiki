@@ -10,6 +10,7 @@ import (
 	"math"
 	"path/filepath"
 	"time"
+	"zonewiki/internal/refusal"
 )
 
 // FormatSize: n bytes for a message: "100 MB", "1.5 GB", "512 bytes".
@@ -105,5 +106,5 @@ func (wk *Wiki) CheckRoom(n int64) error {
 	if holds+n <= max {
 		return nil
 	}
-	return RefuseAs(RefusedFull, msgStorageFull, FormatSize(holds), FormatSize(max))
+	return refusal.RefuseAs(refusal.RefusedFull, msgStorageFull, FormatSize(holds), FormatSize(max))
 }

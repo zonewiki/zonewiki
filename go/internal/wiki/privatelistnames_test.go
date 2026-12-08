@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/people"
+	"zonewiki/internal/refusal"
 
 	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/taskmodel"
@@ -148,7 +149,7 @@ func TestOnlyMeRefusesWhatItCantRead(t *testing.T) {
 	mustList(t, wk, "alice", "todo", true)
 	nothingMade := func(name, page, says string, err error) {
 		t.Helper()
-		if _, refused := RefusalOf(err); !refused || !strings.Contains(err.Error(), says) {
+		if _, refused := refusal.RefusalOf(err); !refused || !strings.Contains(err.Error(), says) {
 			t.Errorf("%s: %v", name, err)
 		}
 		if text, _ := ReadText(wk.SafePath(page)); !strings.Contains(text, "[[tasks: list=todo]]") {

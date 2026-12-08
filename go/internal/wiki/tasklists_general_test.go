@@ -10,6 +10,7 @@ import (
 	"testing"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
+	"zonewiki/internal/refusal"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
 )
@@ -154,13 +155,13 @@ func ordinaryGeneralYes(t *testing.T, op func(yes string) error) error {
 // generalNameRefusal: err is generalNameRefused's refusal of the name
 // given to a list of owner's place.
 func generalNameRefusal(err error, name string, owner Owner) bool {
-	return refusedWith(err, RefusedInvalid) && err.Error() == msgListGeneralNotOwner.With(name, placeWords(owner)).String()
+	return refusedWith(err, refusal.RefusedInvalid) && err.Error() == msgListGeneralNotOwner.With(name, placeWords(owner)).String()
 }
 
 // generalMoveRefusal: err is generalNameRefused's refusal of a list
 // called name brought into owner's place (Who sees…, Make shared…).
 func generalMoveRefusal(err error, name string, owner Owner) bool {
-	return refusedWith(err, RefusedInvalid) && err.Error() == msgListGeneralMoveNotOwner.With(name, placeWords(owner)).String()
+	return refusedWith(err, refusal.RefusedInvalid) && err.Error() == msgListGeneralMoveNotOwner.With(name, placeWords(owner)).String()
 }
 
 // Without users there are no owners: whoever writes makes a list called
@@ -203,10 +204,10 @@ func TestOnlyItsSpacesOwnersMakeAGeneral(t *testing.T) {
 	if _, err := wk.CreateListOp(alice, GeneralListName, false, false, "garden", ""); err != nil {
 		t.Fatalf("alice's general in garden: %v", err)
 	}
-	if _, err := wk.RenameListOp(bob, "garden/general", "mine", ""); !refusedWith(err, RefusedReadOnly) {
+	if _, err := wk.RenameListOp(bob, "garden/general", "mine", ""); !refusedWith(err, refusal.RefusedReadOnly) {
 		t.Errorf("bob renamed garden's general, its owners' to manage: %v", err)
 	}
-	if _, err := wk.CreateListOp(alice, generalLookalike, false, false, "garden", ""); !refusedWith(err, RefusedExists) {
+	if _, err := wk.CreateListOp(alice, generalLookalike, false, false, "garden", ""); !refusedWith(err, refusal.RefusedExists) {
 		t.Errorf("a second general in garden: %v", err)
 	}
 	if _, err := wk.RenameListOp(alice, "garden/general", "chores", ""); err != nil {
@@ -280,7 +281,7 @@ func TestRenamingAGeneralAwayDropsTheOwnersItsEntryKept(t *testing.T) {
 	if got := wk.TaskFiles.ReadLists(garden).Find("chores"); got == nil || len(got.Owners()) != 0 {
 		t.Errorf("chores' entry: %+v", got)
 	}
-	if _, err := wk.RenameListOp(AsUser("bob"), "garden/chores", "jobs", ""); !refusedWith(err, RefusedReadOnly) {
+	if _, err := wk.RenameListOp(AsUser("bob"), "garden/chores", "jobs", ""); !refusedWith(err, refusal.RefusedReadOnly) {
 		t.Errorf("bob, the old entry's owner, renamed it: %v", err)
 	}
 }
@@ -335,7 +336,7 @@ func TestAGeneralMovesAndIsSharedOnlyByItsPlacesOwners(t *testing.T) {
 	if _, err := wk.RenameListOp(alice, "private/mine", generalLookalike, ""); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := wk.ShareListOp(alice, "private/"+generalLookalike, "", "", ""); !refusedWith(err, RefusedExists) {
+	if _, err := wk.ShareListOp(alice, "private/"+generalLookalike, "", "", ""); !refusedWith(err, refusal.RefusedExists) {
 		t.Errorf("her General made shared beside the main space's general: %v", err)
 	}
 	if err := ordinaryGeneralYes(t, func(yes string) error {
@@ -375,7 +376,7 @@ func TestATaskThatLosesItsListGoesToALookalikeGeneral(t *testing.T) {
 	if got := wk.TaskFiles.ReadLists(garden).Lists; len(got) != 1 {
 		t.Errorf("garden's lists: %+v", got)
 	}
-	if _, err := wk.DeleteListOp(alice, "garden/"+generalLookalike, "", false, "", ""); !refusedWith(err, RefusedInvalid) {
+	if _, err := wk.DeleteListOp(alice, "garden/"+generalLookalike, "", false, "", ""); !refusedWith(err, refusal.RefusedInvalid) {
 		t.Errorf("General deleted with its task and no list named: %v", err)
 	}
 	// An undo's or an import's task whose list is gone.
@@ -432,7 +433,7 @@ func TestALookalikeGeneralIsItsSpacesOwners(t *testing.T) {
 		t.Fatal(err)
 	}
 	unmanaged("with alice's task")
-	if _, err := wk.RenameListOp(bob, ref, "mine", ""); !refusedWith(err, RefusedReadOnly) {
+	if _, err := wk.RenameListOp(bob, ref, "mine", ""); !refusedWith(err, refusal.RefusedReadOnly) {
 		t.Errorf("bob renamed it: %v", err)
 	}
 	if _, err := wk.RenameListOp(alice, ref, "chores", ""); err != nil {
@@ -477,7 +478,7 @@ func TestAListRenamedToGeneralAndAwayStaysItsSpacesOwners(t *testing.T) {
 	}
 	makeGeneral(t, wk, garden)
 	for _, name := range []string{generalLookalike, "mine"} {
-		if _, err := wk.RenameListOp(bob, "garden/general", name, ""); !refusedWith(err, RefusedReadOnly) {
+		if _, err := wk.RenameListOp(bob, "garden/general", name, ""); !refusedWith(err, refusal.RefusedReadOnly) {
 			t.Errorf("bob renamed garden's general to %s: %v", name, err)
 		}
 	}

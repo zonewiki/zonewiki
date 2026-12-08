@@ -9,6 +9,7 @@ import (
 	"testing"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
+	"zonewiki/internal/refusal"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
 )
@@ -63,10 +64,10 @@ func TestRenameList(t *testing.T) {
 	}
 	wk.PagesMu.Lock()
 	defer wk.PagesMu.Unlock()
-	if _, err := wk.RenameListOp(AsUser("alice"), "shop", "fair", ""); !refusedWith(err, RefusedExists) {
+	if _, err := wk.RenameListOp(AsUser("alice"), "shop", "fair", ""); !refusedWith(err, refusal.RefusedExists) {
 		t.Errorf("renamed onto a list of its space: %v", err)
 	}
-	if _, err := wk.RenameListOp(AsUser("bob"), "nope", "x", ""); !refusedWith(err, RefusedNotFound) {
+	if _, err := wk.RenameListOp(AsUser("bob"), "nope", "x", ""); !refusedWith(err, refusal.RefusedNotFound) {
 		t.Errorf("a list that isn't there: %v", err)
 	}
 	done, err := wk.RenameListOp(AsUser("alice"), "shop", "Market", "")
@@ -324,7 +325,7 @@ func TestDeleteList(t *testing.T) {
 	if _, err := wk.DeleteListOp(AsUser("alice"), "shop", "shop", false, "", ""); err == nil {
 		t.Error("moved into itself")
 	}
-	if _, err := wk.DeleteListOp(AsUser("bob"), "private/gifts", "", false, "", ""); !refusedWith(err, RefusedNotFound) {
+	if _, err := wk.DeleteListOp(AsUser("bob"), "private/gifts", "", false, "", ""); !refusedWith(err, refusal.RefusedNotFound) {
 		t.Errorf("bob deleted alice's list: %v", err)
 	}
 	if n, err := wk.DeleteListOp(AsUser("alice"), "shop", "market", false, "", ""); err != nil || n != 1 {
@@ -387,11 +388,11 @@ func TestDeleteList(t *testing.T) {
 	// #general itself, while it has tasks, needs a list named; another takes
 	// them. It has no owners of its own: it is the main space's owners',
 	// whose first list makes the admins so (admins:owns).
-	if _, err := wk.DeleteListOp(AsUser("alice"), GeneralListName, "team", false, "", ""); !refusedWith(err, RefusedReadOnly) {
+	if _, err := wk.DeleteListOp(AsUser("alice"), GeneralListName, "team", false, "", ""); !refusedWith(err, refusal.RefusedReadOnly) {
 		t.Errorf("#general deleted by who owns no space: %v", err)
 	}
 	wk.Settings().Users["alice"].Role = people.RoleAdmin
-	if _, err := wk.DeleteListOp(AsUser("alice"), GeneralListName, "", false, "", ""); !refusedWith(err, RefusedInvalid) {
+	if _, err := wk.DeleteListOp(AsUser("alice"), GeneralListName, "", false, "", ""); !refusedWith(err, refusal.RefusedInvalid) {
 		t.Errorf("#general deleted into itself: %v", err)
 	}
 	mustList(t, wk, "alice", "team", false)
@@ -456,10 +457,10 @@ func TestPins(t *testing.T) {
 	if got := pins("alice"); len(got) != 0 {
 		t.Errorf("she unpinned everything, and has %v", got)
 	}
-	if err := wk.PinListOp(AsUser("bob"), "private/gifts", "1"); !refusedWith(err, RefusedNotFound) {
+	if err := wk.PinListOp(AsUser("bob"), "private/gifts", "1"); !refusedWith(err, refusal.RefusedNotFound) {
 		t.Errorf("bob pinned alice's list: %v", err)
 	}
-	if err := wk.PinListOp(AsUser("alice"), "work", "maybe"); !refusedWith(err, RefusedInvalid) {
+	if err := wk.PinListOp(AsUser("alice"), "work", "maybe"); !refusedWith(err, refusal.RefusedInvalid) {
 		t.Errorf("pin=maybe: %v", err)
 	}
 }

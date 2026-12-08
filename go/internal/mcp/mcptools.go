@@ -21,6 +21,7 @@ import (
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/oplog"
+	"zonewiki/internal/refusal"
 	"zonewiki/internal/semantic"
 	"zonewiki/internal/textsearch"
 	"zonewiki/internal/wiki"
@@ -269,7 +270,7 @@ func (tl *Tools) grepWiki(args jsonobj.Obj, base string, user asker.Asker) (stri
 		return "", err
 	}
 	found, err := tl.wk.GrepPages(user, pattern, ignoreCase)
-	if rf, ok := wiki.RefusalOf(err); ok {
+	if rf, ok := refusal.RefusalOf(err); ok {
 		return "", ToolErr("grep_wiki: " + rf.Text())
 	}
 	var hits []wiki.GrepHit

@@ -14,6 +14,7 @@ import (
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/place"
+	"zonewiki/internal/refusal"
 )
 
 // IsQuicknote: slug is a note (QuicknoteRE): at the top level, or (with
@@ -65,13 +66,13 @@ func (wk *Wiki) CreateQuicknote(user Asker, title string, content *string, suffi
 	for {
 		slug = folder + at.Format("2006-01-02_15-04-05") + "_" + name
 		if path = wk.SafePath(slug); path == "" {
-			return "", Refuse(msgNoteNameInvalid, title)
+			return "", refusal.Refuse(msgNoteNameInvalid, title)
 		}
 		// A note is a page in its user's folder, and made by who may write
 		// there: not a viewer, nor an asker that wasn't given the folder.
 		if !wk.CanWrite(user, slug) {
 			if wk.LacksPrivate(user) {
-				return "", Refuse(msgNoPrivate)
+				return "", refusal.Refuse(msgNoPrivate)
 			}
 			return "", wk.notWritable(user, slug, msgNoteNotMade.With(title))
 		}
@@ -98,10 +99,10 @@ func (wk *Wiki) CreateQuicknote(user Asker, title string, content *string, suffi
 func (wk *Wiki) NotePath(user Asker, slug string) (string, error) {
 	p, err := wk.writablePage(user, slug)
 	if err != nil {
-		return "", RefuseAs(RefusedNotFound, msgNoNote, slug)
+		return "", refusal.RefuseAs(refusal.RefusedNotFound, msgNoNote, slug)
 	}
 	if !wk.IsQuicknote(slug) {
-		return "", Refuse(msgNotNote, slug)
+		return "", refusal.Refuse(msgNotNote, slug)
 	}
 	return p, nil
 }
@@ -145,9 +146,9 @@ func (wk *Wiki) MoveQuicknote(user Asker, slug, folder, name string, keepDate bo
 func (wk *Wiki) CheckQuicknoteMove(user Asker, slug, newSlug, yes string) error {
 	switch {
 	case newSlug == "":
-		return Refuse(msgNotePageNameMissing)
+		return refusal.Refuse(msgNotePageNameMissing)
 	case wk.IsQuicknote(newSlug):
-		return Refuse(msgNoteNameStillNote)
+		return refusal.Refuse(msgNoteNameStillNote)
 	}
 	return wk.checkTarget(user, slug, newSlug, yes)
 }
@@ -172,13 +173,13 @@ func (wk *Wiki) appendAsked(user Asker, slug, oldPath, target, heading string) (
 	switch {
 	case targetPath == "" || !Exists(targetPath):
 		if target == "" {
-			return "", "", "", Refuse(msgNoteTargetMissing)
+			return "", "", "", refusal.Refuse(msgNoteTargetMissing)
 		}
-		return "", "", "", Refuse(msgNoteNoTarget, target)
+		return "", "", "", refusal.Refuse(msgNoteNoTarget, target)
 	case target == slug:
-		return "", "", "", Refuse(msgNoteTargetIsNote)
+		return "", "", "", refusal.Refuse(msgNoteTargetIsNote)
 	case heading == "":
-		return "", "", "", Refuse(msgNoteHeadingMissing)
+		return "", "", "", refusal.Refuse(msgNoteHeadingMissing)
 	}
 	pageText, err := ReadText(targetPath)
 	if err != nil {
@@ -188,7 +189,7 @@ func (wk *Wiki) appendAsked(user Asker, slug, oldPath, target, heading string) (
 	masked, stash := mdtext.MaskCode(pageText) // no headings in code; a heading's own code counts
 	for _, m := range headingTextRE.FindAllStringSubmatch(masked, -1) {
 		if mdtext.SectionAnchor(mdtext.UnmaskCode(m[1], stash)) == anchor {
-			return "", "", "", Refuse(msgNoteSectionExists, target, heading)
+			return "", "", "", refusal.Refuse(msgNoteSectionExists, target, heading)
 		}
 	}
 	note, err := ReadText(oldPath)
@@ -210,7 +211,7 @@ func (wk *Wiki) appendAsked(user Asker, slug, oldPath, target, heading string) (
 // pages whose writer never typed them.
 func headingRefused(heading string) error {
 	if mdtext.HasLineBreak(heading) {
-		return Refuse(msgNoteHeadingLines)
+		return refusal.Refuse(msgNoteHeadingLines)
 	}
 	return nil
 }
