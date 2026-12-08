@@ -48,9 +48,9 @@ import (
 // ConfigName(): the file as messages name it, relative to the wiki.
 func ConfigName() string { return StateDirName + "/config" }
 
-// NoticeMax: the longest notice, in characters: it is one line at the top of
+// noticeMax: the longest notice, in characters: it is one line at the top of
 // every page, cut short on a phone (the whole of it in its title).
-const NoticeMax = 200
+const noticeMax = 200
 
 // legalLink: whether the imprint or privacy setting names a place a link can
 // lead: an http(s) address with a host, or a path in the wiki (/page/imprint).
@@ -254,13 +254,13 @@ func (s *Settings) SameFile(old *Settings) bool { return s.from == old.from }
 
 // LoadSettings: the settings the file f (nil: none) makes, or what is
 // wrong with them. The keys outside a section are read in the order of
-// SettingParsers, so of several wrong ones the first there is the one told.
+// settingParsers, so of several wrong ones the first there is the one told.
 func LoadSettings(f *settingsfile.File) (*Settings, error) {
 	if f == nil {
 		f = settingsfile.Empty()
 	}
 	s := &Settings{Hosts: map[string]bool{}, from: f, memo: &peopleMemo{}}
-	for _, p := range SettingParsers {
+	for _, p := range settingParsers {
 		if err := p.parse(s, fileSetting(f, p.Key)); err != nil {
 			return nil, err
 		}
@@ -307,11 +307,11 @@ type settingParser struct {
 	parse func(s *Settings, v setting) error
 }
 
-// SettingParsers: every key of ConfigKeys, in the order LoadSettings reads
+// settingParsers: every key of ConfigKeys, in the order LoadSettings reads
 // them (another order than ConfigKeys', which is the one shown): with
 // several wrong keys in a file, the first here is the one a message names.
 // A key read after another may depend on it (mcp-read-token on mcp-token).
-var SettingParsers = []settingParser{
+var settingParsers = []settingParser{
 	{"password", parsePassword},
 	{"mcp-token", parseMCPToken},
 	{"mcp-read-token", parseMCPReadToken},
@@ -345,7 +345,7 @@ var SettingParsers = []settingParser{
 // stays out of the log.
 func parsePassword(s *Settings, v setting) error {
 	if s.PasswordHash = v.text; v.set {
-		if _, _, _, err := ParseHash(s.PasswordHash); err != nil {
+		if _, _, _, err := parseHash(s.PasswordHash); err != nil {
 			return fmt.Errorf("%s… isn't a password hash (%v). Set the password with: zonewiki config passwd",
 				v.where, err)
 		}
@@ -354,7 +354,7 @@ func parsePassword(s *Settings, v setting) error {
 }
 
 func parseMCPToken(s *Settings, v setting) error {
-	if s.MCPToken = v.text; v.set && !IsTokenHash(s.MCPToken) {
+	if s.MCPToken = v.text; v.set && !isTokenHash(s.MCPToken) {
 		return fmt.Errorf("%s… isn't a token's hash (sha256:<64 hex digits>). Make a token with: "+
 			"zonewiki config token", v.where)
 	}
@@ -364,7 +364,7 @@ func parseMCPToken(s *Settings, v setting) error {
 // parseMCPReadToken: after mcp-token, which the token that only reads must
 // not be.
 func parseMCPReadToken(s *Settings, v setting) error {
-	if s.MCPReadToken = v.text; v.set && !IsTokenHash(s.MCPReadToken) {
+	if s.MCPReadToken = v.text; v.set && !isTokenHash(s.MCPReadToken) {
 		return fmt.Errorf("%s… isn't a token's hash (sha256:<64 hex digits>). Make a token with: "+
 			"zonewiki config token --read", v.where)
 	}
@@ -474,8 +474,8 @@ func parseTimezone(s *Settings, v setting) error {
 }
 
 func parseNotice(s *Settings, v setting) error {
-	if s.Notice = strings.TrimSpace(v.text); utf8.RuneCountInString(s.Notice) > NoticeMax {
-		return fmt.Errorf("%s… is %d characters: a notice is one line of at most %d.", v.where, utf8.RuneCountInString(s.Notice), NoticeMax)
+	if s.Notice = strings.TrimSpace(v.text); utf8.RuneCountInString(s.Notice) > noticeMax {
+		return fmt.Errorf("%s… is %d characters: a notice is one line of at most %d.", v.where, utf8.RuneCountInString(s.Notice), noticeMax)
 	}
 	return nil
 }
@@ -603,7 +603,7 @@ func fileUsers(f *settingsfile.File) (map[string]*User, error) {
 		// No user is called by a word for a task's assignee: the one place
 		// every way into the file passes (the commands, the admin page, an
 		// invite taken, a sign-up, an edit by hand).
-		if ReservedNames[u.Name] {
+		if reservedNames[u.Name] {
 			return nil, lineError(u.Line, "%s", ReservedNameMsg(u.Name).String())
 		}
 		hash, ok := u.Values["password"]
@@ -611,12 +611,12 @@ func fileUsers(f *settingsfile.File) (map[string]*User, error) {
 			return nil, lineError(u.Line, "[user %s] has no password. Set one with: zonewiki user passwd %s",
 				u.Name, u.Name)
 		}
-		if _, _, _, err := ParseHash(hash.Value); err != nil {
+		if _, _, _, err := parseHash(hash.Value); err != nil {
 			return nil, lineError(hash.Line, "%s's password isn't a password hash (%v). Set one with: "+
 				"zonewiki user passwd %s", u.Name, err, u.Name)
 		}
 		token, hasToken := u.Values["mcp-token"]
-		if hasToken && !IsTokenHash(token.Value) {
+		if hasToken && !isTokenHash(token.Value) {
 			return nil, lineError(token.Line, "%s's mcp-token isn't a token's hash (sha256:<64 hex digits>). "+
 				"Make a token with: zonewiki user token %s", u.Name, u.Name)
 		}
@@ -628,7 +628,7 @@ func fileUsers(f *settingsfile.File) (map[string]*User, error) {
 		// The token that only reads is no user's other token either, their
 		// own included: which of the two a call came with must be certain.
 		readToken, hasReadToken := u.Values["mcp-read-token"]
-		if hasReadToken && !IsTokenHash(readToken.Value) {
+		if hasReadToken && !isTokenHash(readToken.Value) {
 			return nil, lineError(readToken.Line, "%s's mcp-read-token isn't a token's hash (sha256:<64 hex digits>). "+
 				"Make a token with: zonewiki user token %s --read", u.Name, u.Name)
 		}
@@ -781,9 +781,9 @@ func HashToken(token string) string {
 	return tokenHashPrefix + hex.EncodeToString(sum[:])
 }
 
-// IsTokenHash: kept is a hash as HashToken writes it (sha256: and 64
+// isTokenHash: kept is a hash as HashToken writes it (sha256: and 64
 // lowercase hex digits), not a token written out plain.
-func IsTokenHash(kept string) bool {
+func isTokenHash(kept string) bool {
 	h, ok := strings.CutPrefix(kept, tokenHashPrefix)
 	_, err := hex.DecodeString(h)
 	return ok && len(h) == 64 && err == nil && strings.ToLower(h) == h
@@ -795,7 +795,7 @@ func TokenMatches(given, kept string) bool {
 	if given == "" || kept == "" {
 		return false
 	}
-	if IsTokenHash(kept) {
+	if isTokenHash(kept) {
 		return subtle.ConstantTimeCompare([]byte(HashToken(given)), []byte(kept)) == 1
 	}
 	return SameSecret(given, kept)

@@ -1020,7 +1020,7 @@ Sign-up has caps of its own: 5 mails a client and 50 in all an hour (Sign-up in 
 ### A few password checks at a time
 
 A check, and a new password's hash, is 600,000 rounds of PBKDF2 on a core.
-They run on at most half the cores at once, wiki-wide (`KeySlots`, at least one).
+They run on at most half the cores at once, wiki-wide (`keySlots`, at least one).
 So clients guessing from many addresses, each with its free tries, can't keep every core busy.
 A try past the bound waits its turn, briefly, rather than fail.
 

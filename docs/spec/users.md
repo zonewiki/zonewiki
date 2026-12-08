@@ -110,7 +110,7 @@ zonewiki config set notice This demo is put back at every full hour
 zonewiki config unset notice
 ```
 
-It is plain text, escaped as any other (no link, no Markdown), one line of at most 200 characters (`NoticeMax`), trimmed.
+It is plain text, escaped as any other (no link, no Markdown), one line of at most 200 characters (`noticeMax`), trimmed.
 It shows from the next request, as every key does (Reloading, below).
 The line is ink on paper turned round (`.wiki-notice`), fixed at the top; what else is fixed there (the badges, the editor) moves down by its height (`--notice-h`), so it covers nothing.
 On a narrow screen a long one is cut short with "…", the whole of it in its title; it isn't printed.
@@ -231,7 +231,7 @@ a file deleted on disk counts within seconds, a page or upload deleted through Z
 
 Passwords are kept as hashes, never in plain text: PBKDF2-SHA256 with a random 16-byte salt and 600,000 iterations (`HashPassword`; Go's own `crypto/pbkdf2`), written `pbkdf2-sha256:<iterations>:<salt>:<hash>` (base64 without padding); checked at sign-in by `CheckPassword`.
 
-MCP tokens are kept as hashes too, `sha256:` and 64 lowercase hex digits (`HashToken`, `IsTokenHash`): the commands make a token (32 random bytes, hex), show it once and keep only its hash;
+MCP tokens are kept as hashes too, `sha256:` and 64 lowercase hex digits (`HashToken`, `isTokenHash`): the commands make a token (32 random bytes, hex), show it once and keep only its hash;
 Zonewiki compares the SHA-256 of the token a client sends (`TokenMatches`, constant time).
 A token is random, so its hash is no use to whoever has the repository.
 A plain token in the file is an error.
@@ -380,7 +380,7 @@ An edit by hand isn't checked: it stays the way out.
 #### User names
 
 Lowercase letters, digits and inner hyphens (`UserNameRE`), since a name becomes a folder name.
-`me`, `none` and `anonymous` are reserved (`ReservedNames`): no user is called one.
+`me`, `none` and `anonymous` are reserved (`reservedNames`): no user is called one.
 `me` and `none` are the words for whoever is signed in and for no one (Assigning tasks, below), and `anonymous` is who a public wiki's visitors change pages as (`VisitorAuthor`; Visitors, below), so a user of that name would look like them in a page's history.
 The settings file is refused with such a section, naming its line (`fileUsers`), and `user add`, an invite, sign-up and the first-run page say so before they write (Assigning tasks, below).
 `everyone` and `admins` are no new user's name either (`UserNameKept`, `NewUserNameRefused`): a space's member list reads them as every user and the admins, so a user of such a name could never be named in one.
@@ -1123,7 +1123,7 @@ Not yet: a password reset by mail ("forgot password"): an admin makes a reset li
 The login page asks for the user name and the password (`login.html`; the name field only with users).
 The name is compared in lower case, without surrounding spaces.
 A wrong name or password says "Incorrect user name or password." (not which one; without users "Incorrect password."), keeps the name typed, and costs the same time either way: an unknown name is checked against a dummy hash (`Authenticate`), so timing doesn't tell which names exist.
-The dummy hash has a real one's iterations but zeros for salt and key (`DummyHash`), so Zonewiki doesn't spend the 600,000 rounds making it at every start.
+The dummy hash has a real one's iterations but zeros for salt and key (`dummyHash`), so Zonewiki doesn't spend the 600,000 rounds making it at every start.
 Every try checks one password, a disabled or waiting user's too (the check that says "Your account is disabled" is the try's own), so timing doesn't tell which accounts are disabled or wait for approval either.
 Wrong tries are throttled per client and the user name it tries, with a total for the client over every name (`loginThrottle`, Throttling in `docs/spec/security.md`): signing in as oneself clears only one's own count, not the guesses at someone else's password; there is no count for a name over all clients, which would let anyone lock a user out.
 

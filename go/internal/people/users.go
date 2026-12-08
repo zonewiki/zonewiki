@@ -275,14 +275,14 @@ func (s *Settings) SharedAccount(name string) bool {
 	return u != nil && u.Shared
 }
 
-// ReservedNames: what no user is called: where a task's assignee is named,
+// reservedNames: what no user is called: where a task's assignee is named,
 // "me" is whoever is signed in and "none" no one (docs/spec/users.md,
 // Assigning tasks). The settings file is refused with one (fileUsers); the
 // doors that take a new name say so before they write (zonewiki user add,
 // an invite, a sign-up, the first-run page).
-var ReservedNames = map[string]bool{"me": true, "none": true, VisitorAuthor: true}
+var reservedNames = map[string]bool{"me": true, "none": true, VisitorAuthor: true}
 
-// UserNameKept: name is one no new user may have, as ReservedNames, but
+// UserNameKept: name is one no new user may have, as reservedNames, but
 // one a user made before it was kept may still have (the settings file
 // takes it): everyone and admins, which a space's member list reads as
 // every user and the admins, so a user of such a name could never be named
@@ -293,9 +293,9 @@ var ReservedNames = map[string]bool{"me": true, "none": true, VisitorAuthor: tru
 // that makes one (saveConfig).
 func UserNameKept(name string) bool { return name == place.EveryoneEntry || name == place.AdminsEntry }
 
-// NewUserNameRefused: a new user may not be called name (ReservedNames,
+// NewUserNameRefused: a new user may not be called name (reservedNames,
 // UserNameKept); ReservedNameMsg says why.
-func NewUserNameRefused(name string) bool { return ReservedNames[name] || UserNameKept(name) }
+func NewUserNameRefused(name string) bool { return reservedNames[name] || UserNameKept(name) }
 
 // ReservedNameMsg: why name can't be a user's.
 func ReservedNameMsg(name string) said.Said {
@@ -368,44 +368,44 @@ func KeepsAdmin(old, s *Settings) error {
 // <salt>:<hash>" (base64 without padding): Go's own crypto, no dependency.
 const (
 	hashScheme     = "pbkdf2-sha256"
-	HashIterations = 600_000 // OWASP's recommendation for PBKDF2-SHA256
-	HashLen        = 32
+	hashIterations = 600_000 // OWASP's recommendation for PBKDF2-SHA256
+	hashLen        = 32
 )
 
-// KeySlots bounds the PBKDF2 derivations running at once, wiki-wide (a
+// keySlots bounds the PBKDF2 derivations running at once, wiki-wide (a
 // check and a new hash alike): each takes a core for its 600,000 rounds,
 // and clients guessing from many addresses, each with its free tries,
 // could otherwise keep every core busy. Half the cores, at least one: a
 // try past them waits its turn, briefly, rather than fail.
-var KeySlots = make(chan struct{}, max(1, runtime.NumCPU()/2))
+var keySlots = make(chan struct{}, max(1, runtime.NumCPU()/2))
 
 // KeysDerived counts the key derivations, for the tests that a login
 // checks one password whatever the account's state (TestOneCheckATry).
 var KeysDerived atomic.Int64
 
-// deriveKey: pbkdf2.Key with SHA-256, in one of the KeySlots.
+// deriveKey: pbkdf2.Key with SHA-256, in one of the keySlots.
 func deriveKey(password string, salt []byte, iterations, length int) ([]byte, error) {
 	KeysDerived.Add(1)
-	KeySlots <- struct{}{}
-	defer func() { <-KeySlots }()
+	keySlots <- struct{}{}
+	defer func() { <-keySlots }()
 	return pbkdf2.Key(sha256.New, password, salt, iterations, length)
 }
 
 // HashPassword: how a password is kept: PBKDF2 with SHA-256 over a new random
-// salt, HashIterations rounds, written as pbkdf2-sha256:<iterations>:<salt>:<key>
-// (base64). It waits for one of the KeySlots, and takes a core for a moment.
+// salt, hashIterations rounds, written as pbkdf2-sha256:<iterations>:<salt>:<key>
+// (base64). It waits for one of the keySlots, and takes a core for a moment.
 func HashPassword(password string) string {
 	salt := make([]byte, 16)
 	_, _ = rand.Read(salt)
-	key, _ := deriveKey(password, salt, HashIterations, HashLen)
+	key, _ := deriveKey(password, salt, hashIterations, hashLen)
 	b64 := base64.RawStdEncoding.EncodeToString
-	return fmt.Sprintf("%s:%d:%s:%s", hashScheme, HashIterations, b64(salt), b64(key))
+	return fmt.Sprintf("%s:%d:%s:%s", hashScheme, hashIterations, b64(salt), b64(key))
 }
 
-// ParseHash: the parts of a password's hash as HashPassword writes it, or
+// parseHash: the parts of a password's hash as HashPassword writes it, or
 // what is wrong with it: a settings file whose hash doesn't parse is
 // refused when it is read.
-func ParseHash(h string) (iterations int, salt, key []byte, err error) {
+func parseHash(h string) (iterations int, salt, key []byte, err error) {
 	parts := strings.Split(h, ":")
 	if len(parts) != 4 || parts[0] != hashScheme {
 		return 0, nil, nil, errors.New("not " + hashScheme + ":<iterations>:<salt>:<hash>")
@@ -423,7 +423,7 @@ func ParseHash(h string) (iterations int, salt, key []byte, err error) {
 
 // CheckPassword: password is the one hash was made from.
 func CheckPassword(password, hash string) bool {
-	iterations, salt, key, err := ParseHash(hash)
+	iterations, salt, key, err := parseHash(hash)
 	if err != nil {
 		return false
 	}
@@ -435,9 +435,9 @@ func CheckPassword(password, hash string) bool {
 // doesn't tell which names exist. Only its iterations make that time, so its
 // salt and key are zeros: made by HashPassword, it cost every start of Zonewiki
 // the 600,000 rounds, most of a sleeping wiki's wake.
-var DummyHash = fmt.Sprintf("%s:%d:%s:%s", hashScheme, HashIterations,
+var dummyHash = fmt.Sprintf("%s:%d:%s:%s", hashScheme, hashIterations,
 	base64.RawStdEncoding.EncodeToString(make([]byte, 16)),
-	base64.RawStdEncoding.EncodeToString(make([]byte, HashLen)))
+	base64.RawStdEncoding.EncodeToString(make([]byte, hashLen)))
 
 // Authenticate: the user name names (nil if none) and whether password is
 // theirs, in one check: a disabled user is returned too (the login says
@@ -446,7 +446,7 @@ var DummyHash = fmt.Sprintf("%s:%d:%s:%s", hashScheme, HashIterations,
 func (s *Settings) Authenticate(name, password string) (named *User, right bool) {
 	u := s.Users[strings.ToLower(strings.TrimSpace(name))]
 	if u == nil {
-		CheckPassword(password, DummyHash)
+		CheckPassword(password, dummyHash)
 		return nil, false
 	}
 	return u, CheckPassword(password, u.PasswordHash)

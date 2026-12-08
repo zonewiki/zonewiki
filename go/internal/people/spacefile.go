@@ -587,9 +587,9 @@ func (b *spaceBook) Names() []string {
 // (a line break of those mdtext.HasLineBreak knows, NEL, U+2028 and U+2029
 // among them: the title is its home page's first line), a character that
 // changes the text around it in a menu, a crumb or a mail
-// (oplog.TurnsText), or longer than NoticeMax.
+// (oplog.TurnsText), or longer than noticeMax.
 func SpaceTitleBad(title string) bool {
-	return strings.ContainsFunc(title, func(r rune) bool { return oplog.TurnsText(r) || mdtext.LineBreak(r) }) || utf8.RuneCountInString(title) > NoticeMax
+	return strings.ContainsFunc(title, func(r rune) bool { return oplog.TurnsText(r) || mdtext.LineBreak(r) }) || utf8.RuneCountInString(title) > noticeMax
 }
 
 // SpaceEdit: a change of a space's file as read (was), with its line in

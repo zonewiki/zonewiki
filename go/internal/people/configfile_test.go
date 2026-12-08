@@ -82,12 +82,12 @@ func TestLoadSettingsFromFile(t *testing.T) {
 }
 
 // TestEveryKeyHasAParser: each key outside a section (ConfigKeys) has one
-// parser in SettingParsers, and each parser is of such a key: a key added to
+// parser in settingParsers, and each parser is of such a key: a key added to
 // the file without its reading, or read twice, fails here.
 func TestEveryKeyHasAParser(t *testing.T) {
 	t.Parallel()
 	parsers := map[string]int{}
-	for _, p := range SettingParsers {
+	for _, p := range settingParsers {
 		parsers[p.Key]++
 		if !KnownKey(p.Key) {
 			t.Errorf("%s has a parser but isn't in ConfigKeys", p.Key)
@@ -100,7 +100,7 @@ func TestEveryKeyHasAParser(t *testing.T) {
 	}
 }
 
-// notice: a line every page shows; one line, trimmed, at most NoticeMax
+// notice: a line every page shows; one line, trimmed, at most noticeMax
 // characters (not bytes), and a change of it named so.
 func TestTheNotice(t *testing.T) {
 	t.Parallel()
@@ -115,9 +115,9 @@ func TestTheNotice(t *testing.T) {
 	if got := SettingsChange(none, s); got != "Change settings: notice" {
 		t.Errorf("change: %q", got)
 	}
-	long := strings.Repeat("ä", NoticeMax)
+	long := strings.Repeat("ä", noticeMax)
 	if s, err := LoadSettings(mustParseConfig(t, "notice = "+long+"\n")); err != nil || s.Notice != long {
-		t.Errorf("%d characters, more bytes: %v", NoticeMax, err)
+		t.Errorf("%d characters, more bytes: %v", noticeMax, err)
 	}
 	_, err = LoadSettings(mustParseConfig(t, "\nnotice = "+long+"x\n"))
 	if err == nil || !strings.Contains(err.Error(), "line 2: notice = … is 201 characters: a notice is one line of at most 200") {
@@ -160,8 +160,8 @@ func TestTheLegalLinks(t *testing.T) {
 func TestTokenHashes(t *testing.T) {
 	t.Parallel()
 	kept := HashToken("secret")
-	if !IsTokenHash(kept) || IsTokenHash("secret") || IsTokenHash("sha256:abc") {
-		t.Error("IsTokenHash")
+	if !isTokenHash(kept) || isTokenHash("secret") || isTokenHash("sha256:abc") {
+		t.Error("isTokenHash")
 	}
 	if !TokenMatches("secret", kept) || TokenMatches("Secret", kept) || TokenMatches(kept, kept) ||
 		!TokenMatches("plain", "plain") || TokenMatches("", "") || TokenMatches("x", "") {

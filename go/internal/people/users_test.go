@@ -37,7 +37,7 @@ func TestPasswordHash(t *testing.T) {
 	}
 	for _, bad := range []string{"", "plain", "pbkdf2-sha256:0:AA:AA", "pbkdf2-sha256:1:!!:AA", "bcrypt:1:AA:AA",
 		"pbkdf2-sha256:1::AA"} {
-		if _, _, _, err := ParseHash(bad); err == nil {
+		if _, _, _, err := parseHash(bad); err == nil {
 			t.Errorf("%q parses", bad)
 		}
 		if CheckPassword("", bad) {
@@ -50,8 +50,8 @@ func TestPasswordHash(t *testing.T) {
 // taken a check waits, and goes on once one is free (not refused).
 func TestKeyDerivationsWaitForASlot(t *testing.T) {
 	hash := HashPassword("pw")
-	for range cap(KeySlots) {
-		KeySlots <- struct{}{}
+	for range cap(keySlots) {
+		keySlots <- struct{}{}
 	}
 	done := make(chan bool, 1)
 	go func() { done <- CheckPassword("pw", hash) }()
@@ -60,7 +60,7 @@ func TestKeyDerivationsWaitForASlot(t *testing.T) {
 		t.Fatal("a check ran with every slot taken")
 	case <-time.After(200 * time.Millisecond):
 	}
-	<-KeySlots
+	<-keySlots
 	select {
 	case ok := <-done:
 		if !ok {
@@ -69,11 +69,11 @@ func TestKeyDerivationsWaitForASlot(t *testing.T) {
 	case <-time.After(10 * time.Second):
 		t.Fatal("the check still waits with a slot free")
 	}
-	for range cap(KeySlots) - 1 {
-		<-KeySlots
+	for range cap(keySlots) - 1 {
+		<-keySlots
 	}
-	if cap(KeySlots) > max(1, runtime.NumCPU()/2) {
-		t.Errorf("%d slots on %d cores", cap(KeySlots), runtime.NumCPU())
+	if cap(keySlots) > max(1, runtime.NumCPU()/2) {
+		t.Errorf("%d slots on %d cores", cap(keySlots), runtime.NumCPU())
 	}
 }
 
@@ -82,15 +82,15 @@ func TestKeyDerivationsWaitForASlot(t *testing.T) {
 // matches no password, the empty one included.
 func TestDummyHash(t *testing.T) {
 	t.Parallel()
-	iterations, salt, key, err := ParseHash(DummyHash)
-	if err != nil || iterations != HashIterations || len(salt) != 16 || len(key) != HashLen {
-		t.Fatalf("DummyHash %q: %d iterations, salt %d, key %d, %v", DummyHash, iterations, len(salt), len(key), err)
+	iterations, salt, key, err := parseHash(dummyHash)
+	if err != nil || iterations != hashIterations || len(salt) != 16 || len(key) != hashLen {
+		t.Fatalf("dummyHash %q: %d iterations, salt %d, key %d, %v", dummyHash, iterations, len(salt), len(key), err)
 	}
-	_, _, realKey, _ := ParseHash(HashPassword("pw"))
+	_, _, realKey, _ := parseHash(HashPassword("pw"))
 	if len(realKey) != len(key) {
 		t.Errorf("key %d bytes, a real hash's %d", len(key), len(realKey))
 	}
-	if CheckPassword("", DummyHash) || CheckPassword("pw", DummyHash) {
+	if CheckPassword("", dummyHash) || CheckPassword("pw", dummyHash) {
 		t.Error("the dummy hash matches")
 	}
 }
