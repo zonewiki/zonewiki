@@ -6,8 +6,8 @@ import (
 	"testing"
 )
 
-// endedUploadsPut: a.png put back by hand in garden's uploads (End deletes
-// them today), as a file an ended space keeps.
+// endedUploadsPut: a.png put in garden's uploads, as a file an ended
+// space keeps.
 func endedUploadsPut(t *testing.T, wk *Wiki) {
 	t.Helper()
 	putTestFile(t, wk, "spaces/garden/_assets/a.png", "png")
@@ -33,7 +33,6 @@ func TestAnEndedSpacesUploadsAreServedToNoOne(t *testing.T) {
 	if _, err := endIt(t, wk, AsUser("alice"), "garden", SpacePagesDelete, "", ""); err != nil {
 		t.Fatal(err)
 	}
-	endedUploadsPut(t, wk)
 	putTestFile(t, wk, "spaces/garden/x.md", "![a](/spaces/garden/_assets/a.png)\n")
 	for _, u := range []string{"alice", "bob"} {
 		if !garden.Sees(wk, AsUser(u)) {
@@ -49,7 +48,7 @@ func TestAnEndedSpacesUploadsAreServedToNoOne(t *testing.T) {
 	if plan, err := wk.planUploads(moved); err != nil || len(plan.copies) != 0 {
 		t.Errorf("its page, moved, takes its file along: %q %v", copiesSaid(plan), err)
 	}
-	if err := wk.RestoreSpaceOp(AsUser("alice"), "garden", wk.RestoreSpaceYes(AsUser("alice"), "garden")); err != nil {
+	if err := wk.RestoreSpaceOp(AsUser("alice"), "garden", restoreSpaceYes(wk, AsUser("alice"), "garden")); err != nil {
 		t.Fatal(err)
 	}
 	wk.takeSpacesNow()

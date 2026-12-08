@@ -502,7 +502,7 @@ func TestEndedPrivateIsReadStrictly(t *testing.T) {
 // any other file, in the private space's folder; Make private of the made
 // space then takes that folder, which holds no page, as the private
 // space's folder again: the pages move back, the leftover b.pdf and
-// a.png stay as they were, and alice's own a.png of another content, the
+// a.png stay as they were, the copies in the made space go with its end, and alice's own a.png of another content, the
 // name the copy back would take, is kept, the copy numbered beside it.
 func TestMakePrivateAfterShareWithUploads(t *testing.T) {
 	wk := sharedJournal(t)
@@ -537,6 +537,9 @@ func TestMakePrivateAfterShareWithUploads(t *testing.T) {
 	}
 	if !Exists(filepath.Join(wk.Cfg.Data, "spaces/~/alice/journal/day.md")) || Exists(filepath.Join(wk.Cfg.Data, "spaces/journal/day.md")) {
 		t.Error("the pages didn't move back")
+	}
+	if Exists(filepath.Join(wk.Cfg.Data, "spaces/journal/_assets")) {
+		t.Error("the made space's copies are kept, which nothing restores")
 	}
 	for rel, text := range files {
 		if strings.Contains(rel, "_assets") {

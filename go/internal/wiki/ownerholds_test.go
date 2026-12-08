@@ -234,7 +234,7 @@ func TestRemovePlaceFolderNeverReadsThroughALink(t *testing.T) {
 	outside := t.TempDir()
 	mustDo(t, os.WriteFile(filepath.Join(outside, "kept.md"), []byte("# Kept\n"), 0o644))
 	mustDo(t, os.Symlink(outside, filepath.Join(wk.Cfg.Data, "spaces/linked")))
-	if err := wk.removePlaceFolder(AsUser("alice"), "spaces/linked", "Remove"); err == nil {
+	if err := wk.removePlaceFolder(AsUser("alice"), "spaces/linked", "Remove", true); err == nil {
 		t.Error("a linked folder was removed")
 	}
 	if !Exists(filepath.Join(outside, "kept.md")) {

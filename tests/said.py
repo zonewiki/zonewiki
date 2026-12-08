@@ -231,6 +231,15 @@ def restore_asks(title, who):
             "to restore from there, and connections given only some spaces don't get it back.")
 
 
+def end_files_stay(title):
+    """What End asks of a space that holds files and no page
+    (msgSpaceEndFilesAsk)."""
+    return f"Remove {title}? It holds no pages; its files stay closed with it. Its name stays taken."
+
+
+RESTORE_FILES_BACK = "Its files come back with it."  # msgSpaceRestoreFiles
+
+
 def end_lists_close(lists, open_tasks):
     """What End's question adds for a space with task lists
     (msgSpaceEndListsClose, msgTaskListsNamed): lists as "#a, #b",

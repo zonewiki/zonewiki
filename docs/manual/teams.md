@@ -223,6 +223,7 @@ If you alone are in the space, it also says that an admin can restore it later a
 A space's task lists close with it, and so do tasks in no list: the question names the lists and counts those tasks and the open ones.
 Nobody sees them while the space is removed, its members neither, and **Restore the space…** brings them back as they were.
 If its task files can't be read, Remove names the file or folder and removes nothing until it is fixed.
+The files uploaded to the space stay with it, also those that deleted pages showed, and nobody is served them while it is removed; moved pages take copies of the ones they show.
 A removed space is kept, closed: its members find it under **Ended** on **Spaces**, with its **Changes** and **Deleted Pages**, and nothing in it changes any more, its member list neither.
 It is listed nowhere else, and its name stays taken.
 [Spaces in the spec](../spec/users.md#making-and-managing-a-space) has the full rules.
@@ -245,7 +246,7 @@ For a space without lists: remove the space on **Spaces**, then make the space a
 ### Restoring a space
 
 An owner of a removed space, or an admin, finds **Restore the space…** on its row under **Ended**.
-Zonewiki asks first, naming who will see it again; then it is back as it was, listed and written in by its members.
+Zonewiki asks first, naming who will see it again; then it is back as it was, listed and written in by its members, with its files.
 Its pages don't come back by themselves: restore the ones you want from its **Deleted Pages**.
 An assistant's connection that was given the space before it was removed doesn't get it back: change the connection.
 

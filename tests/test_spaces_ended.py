@@ -19,7 +19,7 @@ from tests import layout
 from tests import said as say
 from tests.conftest import HOST, move_yes, notes_zip
 from tests.test_oauth import asking, register
-from tests.test_spaces_own import USERS, body, garden, git, page, sign_in, space_file, until, wiki, write_space  # noqa: F401
+from tests.test_spaces_own import USERS, body, garden, git, make, page, sign_in, space_file, until, wiki, write_space  # noqa: F401
 
 BEDS = layout.space("garden", "beds")
 
@@ -119,8 +119,7 @@ def test_its_pages_come_back_only_once_it_is_restored(client, wiki):
 
 
 def test_its_files_are_served_to_no_one_until_it_is_restored(client, wiki):
-    """A file left in the ended garden's uploads (End deletes them; put
-    back by hand) is answered to alice, bob and dana, in the browser and
+    """A file in the ended garden's uploads is answered to alice, bob and dana, in the browser and
     to their assistants, as a file that isn't there, and a page of alice's
     own that links it lists no file; Restore serves it again."""
     ended(client, wiki)
@@ -181,6 +180,30 @@ def test_no_one_changes_its_member_list_or_title(client, wiki):
     sign_in(client, "carol")
     assert client.post("/spaces/garden/title", data={"title": "Yard"}, headers=HOST).status_code == 404
     assert space_file(wiki, "garden") == before
+
+
+def test_end_keeps_its_files_closed_and_restore_brings_them_back(client, wiki):
+    """End, deleting the garden's pages, keeps its uploads: a.png answers
+    404 while it is ended, Restore's question says its files come back,
+    and after it a.png is served again. A space that holds files and no
+    page is asked about as one whose files stay, not one holding nothing."""
+    garden(client, wiki)
+    upload = wiki / layout.uploads(layout.space("garden"), "a.png")
+    upload.parent.mkdir(parents=True, exist_ok=True)
+    upload.write_bytes(b"png")
+    assert client.get("/spaces/garden/_assets/a.png", headers=HOST).status_code == 200
+    end(client)
+    assert until(lambda: client.get("/spaces/garden/_assets/a.png", headers=HOST).status_code == 404)
+    assert upload.read_bytes() == b"png"
+    asked, yes = restore(client)
+    assert say.RESTORE_FILES_BACK in plain(body(asked)) and yes.status_code == 303
+    assert until(lambda: client.get("/spaces/garden/_assets/a.png", headers=HOST).status_code == 200)
+
+    assert make(client, "shed", "bob", "The shed").status_code == 303
+    (wiki / layout.uploads(layout.space("shed"), "b.pdf")).parent.mkdir(parents=True, exist_ok=True)
+    (wiki / layout.uploads(layout.space("shed"), "b.pdf")).write_bytes(b"pdf")
+    resp = client.post("/spaces/shed/end", headers=HOST)
+    assert say.end_files_stay("The shed") in plain(body(resp)) and "holds nothing" not in body(resp)
 
 
 def restore(client, name="garden"):

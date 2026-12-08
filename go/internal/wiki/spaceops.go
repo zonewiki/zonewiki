@@ -677,6 +677,9 @@ type spaceEnd struct {
 	// to who is in it, counted to an admin who isn't (namesLists).
 	held       ownerHeld
 	namesLists bool
+	// files: its uploads stay closed with it (uploadsKept), which its
+	// question says where it holds no pages.
+	files bool
 }
 
 // EndSpaceOp ends the space name for user, who manages it (not the main
@@ -732,7 +735,7 @@ func (wk *Wiki) endSpace(user Asker, end spaceEnd, markEnded func(edit spaceEdit
 	var err, uncommitted error
 	switch end.pages {
 	case SpacePagesDelete:
-		uncommitted, err = wk.deletePlaceFolder(user, end.from, end.paths, spacePagesDeleted.Say(name))
+		uncommitted, err = wk.deletePlaceFolder(user, end.from, end.paths, spacePagesDeleted.Say(name), true)
 	case SpacePagesMove:
 		uncommitted, err = wk.moveFolderInto(user, end.from, end.folder, end.paths, spacePagesMovedIn.Say(),
 			spaceLeftRemoved.Say(name), "removing the space "+name)
@@ -804,6 +807,7 @@ func (wk *Wiki) planSpaceEnd(user Asker, name, pages, to, folderText string) (sp
 	end := spaceEnd{name: name, from: p.Folder(), space: sp, place: p, held: held, namesLists: p.Sees(wk, user)}
 	end.alone, end.makePrivate = wk.endAlone(user, name, p)
 	end.paths, end.holds = wk.folderHolds(end.from)
+	end.files = wk.uploadsKept(end.from)
 	switch {
 	case !end.holds:
 		end.pages = ""
@@ -912,6 +916,8 @@ func (wk *Wiki) endQuestion(end spaceEnd) said {
 		ask = msgSpaceEndDeleteAsk.With(end.space.Title, pagesSaid(len(end.paths)), peopleSaid(wk.PlaceSeers(end.place)))
 	case end.pages == SpacePagesMove:
 		ask = msgSpaceEndMoveAsk.With(end.space.Title, pagesSaid(len(end.paths)), end.folder, end.toTitle, wk.WhoSees(end.to))
+	case end.files:
+		ask = msgSpaceEndFilesAsk.With(end.space.Title)
 	case end.held.any():
 		ask = msgSpaceEndNoPagesAsk.With(end.space.Title)
 	default:
@@ -1036,10 +1042,11 @@ func (wk *Wiki) restoreRefused(user Asker, was Space, confirmed string) error {
 // it shows the space to again (its list's people, more than eight by
 // their number) and its lists coming back as they were (spaceTasks: one
 // that can't be read refuses, naming it), named to who is in it, counted
-// to an admin who isn't, with the space's name and the list as its facts:
-// its Digest is the yes to it, so a yes is none to another
-// space of the same title and holds no longer once the list, its people
-// or its lists are other. One that was archived comes back archived, and its
+// to an admin who isn't, and its files where it keeps some (uploadsKept),
+// with the space's name and the list as its facts: its Digest is the yes
+// to it, so a yes is none to another space of the same title and holds
+// no longer once the list, its people, its lists or its files are other.
+// One that was archived comes back archived, and its
 // question says so.
 func (wk *Wiki) restoreAsk(user Asker, sp Space) (*AskError, error) {
 	ask := msgSpaceRestoreAsk.With(sp.Title, peopleSaid(wk.listPeople(sp.Name, sp.Entries).in))
@@ -1056,6 +1063,9 @@ func (wk *Wiki) restoreAsk(user Asker, sp Space) (*AskError, error) {
 		ask = msgSpaceRestoreTask.With(ask, listsSaid(held, p.Sees(wk, user)))
 	case held.any():
 		ask = msgSpaceRestoreLists.With(ask, listsSaid(held, p.Sees(wk, user)))
+	}
+	if wk.uploadsKept(p.Folder()) {
+		ask = msgSpaceRestoreFiles.With(ask)
 	}
 	return &AskError{said: ask, facts: fmt.Sprintf("restore %q\nentries %q", sp.Name, SpaceEntriesText(sp.Entries))}, nil
 }
@@ -2208,31 +2218,35 @@ func (wk *Wiki) endMadePrivate(user Asker, mk makePrivate, path string, stop err
 }
 
 // endEmptyMadePrivate: mk's made space, found empty of tasks (endMadePrivate),
-// ended (endSpace: what no page took along is deleted with it, kept in
-// git, its _tasks/ kept; its name stays taken), its file saying ended =
-// private, so it is never restored (EndedPrivate). left: nothing is
-// written, since the end's own count finds a list or task after all (one
-// written in since the task lock was let go), which it would close for
-// good (madePrivateLeft); err: the end's refusal or failure.
+// ended (endSpace) once its checks pass (planSpaceEnd): what no page took
+// along is deleted with it, its uploads too (kept in git), which nothing
+// restores, its _tasks/ kept; its name stays taken, its file saying
+// ended = private, so it is never restored (EndedPrivate). left: nothing
+// is written or deleted, since the end's own count finds a list or task
+// after all (one written in since the task lock was let go), which it
+// would close for good (madePrivateLeft); err: the end's refusal or
+// failure. The checks and that count come before the sweep: a refusal
+// deletes nothing.
 func (wk *Wiki) endEmptyMadePrivate(user Asker, mk makePrivate, path string, stop error) (left, err error) {
-	pages := ""
-	if _, holds := wk.folderHolds(mk.from); holds {
-		pages = SpacePagesDelete
-	}
-	end, err := wk.planSpaceEnd(user, mk.space.Name, pages, "", "")
+	end, err := wk.planSpaceEnd(user, mk.space.Name, SpacePagesDelete, "", "")
 	if err != nil {
 		return nil, err
 	}
 	if end.held.any() {
 		return madePrivateLeft(mk, end.held, stop), nil
 	}
+	swept, err := wk.deletePlaceFolder(user, mk.from, end.paths, spacePagesDeleted.Say(mk.space.Name), false)
+	if err != nil {
+		return nil, err
+	}
+	end.pages = "" // deleted above
 	_, err = wk.endSpace(user, end, func(edit spaceEdit) error {
 		return wk.editHeldSpaceFile(path, user.Name, mk.space.Name, func(f *settingsfile.File, was Space, line *spaceLogLine) {
 			edit(f, was, line)
 			f.Set("", "ended", endedPrivate) // never restored: its past stays user's (EndedPrivate)
 		})
 	})
-	return nil, err
+	return nil, errOr(err, swept)
 }
 
 // madePrivateLeft: the refusal of ending mk's made space while its task

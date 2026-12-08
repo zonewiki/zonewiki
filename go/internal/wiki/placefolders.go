@@ -12,6 +12,7 @@
 package wiki
 
 import (
+	"errors"
 	"fmt"
 	"io/fs"
 	"os"
@@ -109,9 +110,10 @@ func (wk *Wiki) folderMoveRefused(user Asker, from, to string) error {
 }
 
 // folderHolds: the files of the pages in the folder from (and below it),
-// A–Z by slug, and whether it holds anything at all: pages, files; not
-// counting its task folder (_tasks/), which stays with the place
-// (removePlaceFolder).
+// A–Z by slug, and whether it holds anything at all but its task folder
+// (_tasks/) and its uploads (_assets/), which stay with the place
+// (removePlaceFolder): pages, other files; a part of it that can't be read
+// holds something, so it is never taken for empty.
 func (wk *Wiki) folderHolds(from string) (paths []string, holds bool) {
 	dir := filepath.Join(wk.Cfg.Data, from)
 	for _, p := range wk.SortedPages() {
@@ -119,11 +121,13 @@ func (wk *Wiki) folderHolds(from string) (paths []string, holds bool) {
 			paths = append(paths, p.Path)
 		}
 	}
-	tasks := filepath.Join(dir, taskfiles.DirName)
+	tasks, uploads := filepath.Join(dir, taskfiles.DirName), filepath.Join(dir, "_assets")
 	_ = filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
 		switch {
-		case p == tasks:
+		case p == tasks || p == uploads:
 			return fs.SkipDir
+		case err != nil && !(p == dir && errors.Is(err, fs.ErrNotExist)):
+			holds = true
 		case err == nil && !d.IsDir():
 			holds = true
 		}
@@ -132,13 +136,33 @@ func (wk *Wiki) folderHolds(from string) (paths []string, holds bool) {
 	return paths, holds
 }
 
+// uploadsKept: the uploads folder (_assets/) of the place's folder from
+// holds a file, or can't be read all through, so it may: what End leaves
+// closed with the space and Restore brings back (removePlaceFolder).
+func (wk *Wiki) uploadsKept(from string) bool {
+	dir := filepath.Join(wk.Cfg.Data, from, "_assets")
+	if missing(dir) {
+		return false
+	}
+	found := errors.New("found")
+	err := filepath.WalkDir(dir, func(_ string, d fs.DirEntry, err error) error {
+		if err == nil && d.IsDir() {
+			return nil
+		}
+		return found // a file, or a part that can't be read
+	})
+	return err != nil
+}
+
 // moveFolderInto moves the pages of a place's folder from (paths, their
 // files: folderHolds) to folder, a folder of another place that isn't
 // there yet, with the links on that place's pages re-pointed and the files
-// they show, so who sees that place sees them; what else is left in from
-// goes with it (it stays in git). The links on the pages of every other
+// they show, so who sees that place sees them; what else is left in from,
+// but its uploads, goes with it (it stays in git). The links on the pages of every other
 // place stay as they were: who reads there isn't told where the pages
-// went, and nothing is written in a place the mover may not be in. Which
+// went, and nothing is written in a place the mover may not be in. Its
+// uploads (_assets/) stay where they are, the originals of the copies the
+// pages took along too, closed with the space (removePlaceFolder). Which
 // place folder is in, and whether user may move the pages there, is the
 // caller's to have asked. moved is the message of the commit that brings
 // the pages in, which who is in the other place reads: it says nothing of
@@ -169,24 +193,25 @@ func (wk *Wiki) moveFolderInto(user Asker, from, folder string, paths []string, 
 		}
 		wk.WatchesMoved(user, nil, from, folder, true) // the place moved whole: every watch in it, as its pages
 	}
-	// What no page shows goes with the folder (it stays in git), but for
-	// its task folder (removePlaceFolder).
-	if err := wk.removePlaceFolder(user, from, left); err != nil {
+	// What else is left goes with the folder (it stays in git), but for
+	// its task folder and its uploads (removePlaceFolder).
+	if err := wk.removePlaceFolder(user, from, left, true); err != nil {
 		uncommitted = errOr(uncommitted, err)
 	}
 	return uncommitted, nil
 }
 
 // deletePlaceFolder deletes the pages of a place's folder (paths:
-// folderHolds) and what else is in it but its task folder (they stay in
-// git), in one commit
-// with the message given. Returns why nothing was deleted (err), or that
-// it was but isn't committed (uncommitted).
-func (wk *Wiki) deletePlaceFolder(user Asker, folder string, paths []string, message string) (uncommitted, err error) {
+// folderHolds) and what else is in it but its task folder, and but its
+// uploads where keepUploads (End's: they come back with Restore, for the
+// pages restored from its Deleted Pages too), in one commit with the
+// message given; what it deletes stays in git. Returns why nothing was
+// deleted (err), or that it was but isn't committed (uncommitted).
+func (wk *Wiki) deletePlaceFolder(user Asker, folder string, paths []string, message string, keepUploads bool) (uncommitted, err error) {
 	if _, err := wk.keepPendingPages(paths, folder+"/"); err != nil {
 		return nil, err
 	}
-	if err := wk.removePlaceFolder(user, folder, message); err != nil {
+	if err := wk.removePlaceFolder(user, folder, message, keepUploads); err != nil {
 		if !WrittenAnyway(err) {
 			return nil, err
 		}
@@ -199,8 +224,10 @@ func (wk *Wiki) deletePlaceFolder(user Asker, folder string, paths []string, mes
 // files), in one commit with the message given; its task folder
 // (_tasks/) stays where it is, untouched: the place's lists close with it
 // and come back with it (an ended space restored), and nothing of them is
-// lost to a removal.
-func (wk *Wiki) removePlaceFolder(user Asker, folder, message string) error {
+// lost to a removal. So do its uploads (_assets/) where keepUploads: an
+// End's, which Restore brings back; Make private's end, never restored,
+// deletes them.
+func (wk *Wiki) removePlaceFolder(user Asker, folder, message string, keepUploads bool) error {
 	dir := filepath.Join(wk.Cfg.Data, folder)
 	if !IsDir(dir) {
 		return nil
@@ -216,7 +243,7 @@ func (wk *Wiki) removePlaceFolder(user Asker, folder, message string) error {
 	}
 	var removed []string
 	for _, e := range entries {
-		if e.Name() == taskfiles.DirName {
+		if e.Name() == taskfiles.DirName || keepUploads && e.Name() == "_assets" {
 			continue
 		}
 		p := filepath.Join(dir, e.Name())
@@ -225,7 +252,7 @@ func (wk *Wiki) removePlaceFolder(user Asker, folder, message string) error {
 		}
 		removed = append(removed, p)
 	}
-	_ = os.Remove(dir) // fails where its task folder is left
+	_ = os.Remove(dir) // fails where its task folder or uploads are left
 	wk.forgetUsage()
 	if len(removed) == 0 {
 		return nil
