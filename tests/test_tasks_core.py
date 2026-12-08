@@ -970,6 +970,17 @@ class TestGroups:
         # The Inbox first, with what is in no list the user sees; then the lists with tasks, as given.
         assert got == [["l:", "Inbox", "", ["b", "d"]], ["l:team", "team", "team", ["c"]], ["l:shop", "shop", "shop", ["a"]]]
 
+    def test_by_list_unknown_list(self):
+        """A list the page doesn't know (renamed or made since it was drawn)
+        is a section of its own, named as the task names it, after the known
+        ones and taking no drop; only a task in no list is in the Inbox."""
+        tasks = [self.task("a", list="shop"), self.task("b"), self.task("c", list="team/renamed"), self.task("d", list="new")]
+        lists = [{"ref": "shop", "label": "shop"}]
+        got = run_core(f"TasksCore.listBuckets({json.dumps(tasks)}, '{TODAY}', '', {json.dumps(lists)}, t => t.list || '')"
+                       ".map(s => [s.key, s.label, s.list, s.droppable, s.tasks.map(t => t.id)])")
+        assert got == [["l:", "Inbox", "", True, ["b"]], ["l:shop", "shop", "shop", True, ["a"]],
+                       ["l:new", "new", "new", False, ["d"]], ["l:team/renamed", "renamed", "team/renamed", False, ["c"]]]
+
 
 class TestFilterCases:
     """The filter, case by case: the cases the server's filter runs through

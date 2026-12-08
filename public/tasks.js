@@ -698,7 +698,9 @@ function cutBuckets(list) {
     const lists = [...listChoices].sort((a, b) => b.private - a.private
       || byListLabel(a.ref, b.ref))
       .map(l => ({ ref: l.ref, label: listLabel(l.ref) }));
-    return TasksCore.listBuckets(list, todayStr(), activeSort(), lists, taskList, openOrder)
+    // A task's own list, known here or not (one made or renamed since the
+    // page got its lists is a section of its name, not the Inbox).
+    return TasksCore.listBuckets(list, todayStr(), activeSort(), lists, t => t.list || '', openOrder)
       .map(b => b.list ? b : { ...b, label: (inboxPrivate ? '🔒 ' : '') + 'Inbox' });
   }
   return TasksCore.boardBuckets(list, todayStr(), activeSort(), DATES, openOrder);

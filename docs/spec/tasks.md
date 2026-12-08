@@ -450,6 +450,7 @@ A private task dropped on a shared list asks first, as any move to another space
 a shared task is never taken by a private list or, with users, the Inbox ("A shared task stays shared": the section doesn't light up, `refusesDrop`);
 a task leaving a group's list for one more people see asks the same (Moving a task or a list to another space).
 A card there has no list chip.
+A task's section is the list its `list` names, known to the page or not: the page reads the lists you see once (`data-lists`) and the tasks again every minute (`zone:tasks-changed`), so a list renamed, made or moved where you see it since then is a section of its own after the others, named as the task names it (`listParts`), with no lock, taking no drop (the page doesn't know who sees it); only a task in no list is in the Inbox, and a reload shows the list as any other.
 
 ### Today
 
@@ -802,6 +803,7 @@ The dialog's last parts are History (History) and Comments (Writing a comment), 
 The List field (`#task-edit-list`, `fillLists` in `js/taskmodal.js`) is one choice.
 It shows once the wiki has a list you see; a first list is made with New list… on the Tasks page or Move to list….
 Its choices are the lists you see, each with its space (A list's address: the main space's first, then the others by space and name), first **Inbox** (with 🔒 with users, where it is off for a shared task), and last **New list…**.
+A task in a list the page doesn't know yet (Sections by list) has that list too, after the Inbox, named as the task names it; Save leaves its list alone unless the field changed.
 
 **New list…** asks for a name in a small dialog over this one (`.list-new-modal`, `openNewList`; with users **For**, as on the Tasks page: Making a list, your own space off for a shared task, which stays shared) and makes the list at once (`POST /api/tasks/lists`, pinned as one made in the dialog that moves tasks: The move dialog); the field then names it, and the task goes into it with Save.
 A name that won't do is said in that dialog; Cancel or Esc leaves the field as it was.

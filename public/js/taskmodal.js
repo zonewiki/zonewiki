@@ -552,11 +552,15 @@ function fillLists(task, ref) {
     if (o.disabled) o.dataset.off = '1';     // whatever the assignee (askForList)
     options.push(o);
   }
+  // A list the page doesn't know (made or renamed since it got its lists):
+  // named as the task names it, so the field neither says Inbox nor moves it.
+  const unknown = !!task && !!ref && !app.listSet.has(ref);
+  if (unknown) options.splice(1, 0, new Option(app.listName(ref), ref));
   options.push(new Option('New list…', NEW_LIST));
   sel.replaceChildren(...options);
-  sel.value = app.listSet.has(ref) ? ref : '';
+  sel.value = unknown || app.listSet.has(ref) ? ref : '';
   listWas = sel.value;
-  showField('list', app.listChoices.length > 0);
+  showField('list', app.listChoices.length > 0 || unknown);
 }
 // Before the field's other listeners: New list… is no list to sync to, so
 // the field goes back to what it said and the name is asked for.
@@ -1013,7 +1017,7 @@ function openEditModal(taskId, opts) {
   syncQuickPreview();
   importanceSelect.value = task?.importance || '';
   app.keepCb.checked = task ? !!task.keep : opts && 'keep' in opts ? !!opts.keep : app.initKeep;
-  fillLists(task, task ? app.taskList(task) || '' : opts && 'list' in opts ? opts.list || '' : app.newTaskList());
+  fillLists(task, task ? task.list || '' : opts && 'list' in opts ? opts.list || '' : app.newTaskList());
   privateWas = !!task && !!task.private;
   syncListNote();
   // Nobody chose the Inbox of a new task that starts there.

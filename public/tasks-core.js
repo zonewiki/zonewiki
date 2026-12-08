@@ -773,6 +773,9 @@ function personBuckets(list, today, sort, people, open = byOpenOrder) {
 // lists that have tasks here in the order `lists` gives them ([{ ref,
 // label }]: the user's own before the shared ones); listOf(t) is a task's
 // list as the user names it, '' for the Inbox.
+// A list not in `lists` (renamed, made or moved here since the page got its
+// lists) is a section of its own after them, A–Z, named as the task names
+// it; it takes no drop, since the page doesn't know who sees it.
 function listBuckets(list, today, sort, lists, listOf, open = byOpenOrder) {
   const by = SORTS[sort];
   const groups = new Map([['', []]]);
@@ -782,9 +785,11 @@ function listBuckets(list, today, sort, lists, listOf, open = byOpenOrder) {
     groups.get(ref).push(t);
   });
   const known = lists.filter(l => l.ref && groups.has(l.ref));
-  return [{ ref: '', label: 'Inbox' }, ...known].map(l => {
+  const unknown = [...groups.keys()].filter(r => r && !lists.some(l => l.ref === r)).sort()
+    .map(r => ({ ref: r, label: listParts(r).name, unknown: true }));
+  return [{ ref: '', label: 'Inbox' }, ...known, ...unknown].map(l => {
     const tasks = groups.get(l.ref).sort(by || open);
-    return { key: 'l:' + l.ref, list: l.ref, label: l.label, date: null, droppable: true, ordered: !by, tasks,
+    return { key: 'l:' + l.ref, list: l.ref, label: l.label, date: null, droppable: !l.unknown, ordered: !by, tasks,
       overdue: tasks.filter(t => isOverdue(t, today)).sort(byDeadline) };
   });
 }

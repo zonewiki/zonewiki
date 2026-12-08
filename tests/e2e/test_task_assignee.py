@@ -706,6 +706,35 @@ def test_by_list_in_my_tasks_and_a_drop_moves(alice):
     expect(section(alice, "l:team").locator(".board-day-count")).to_have_text("2")
 
 
+def test_by_list_names_a_list_renamed_since_the_page_was_drawn(alice, new_page):
+    """By list with a list the page doesn't know (bob renamed it while
+    alice's page was open, docs/spec/tasks.md, Views): its tasks are under
+    its new name, not in her private Inbox; the List field names it too, and
+    a Save that doesn't touch the field doesn't move the task."""
+    bob = new_page()
+    bob.request.post("/login", form={"username": "bob", "password": "pw"})
+    make_list(bob, "errands")
+    new(bob, "Buy stamps", list="errands", assignee="alice")
+    alice.goto("/tasks?mine=1&view=open&group=none")
+    alice.locator(".tasks-cut [data-group=list]").click()
+    expect(alice.locator(".board-day-label")).to_have_text(["🔒 Inbox", "errands"])
+    resp = bob.request.post("/tasks/rename-list", form={"list": "errands", "new_name": "chores"}, max_redirects=0)
+    assert resp.status == 302, resp.text()
+    alice.evaluate("document.dispatchEvent(new CustomEvent('zone:tasks-changed'))")   # what chrome.js tells every minute
+    expect(alice.locator(".board-day-label")).to_have_text(["🔒 Inbox", "chores"])
+    expect(section(alice, "l:").locator(".board-day-count")).to_have_text("0")
+    modal = open_edit(alice, "Buy stamps")
+    lists = modal.locator("#task-edit-list")
+    expect(lists).to_have_value("chores")
+    expect(lists.locator("option:checked")).to_have_text("chores")
+    sent = []
+    alice.on("request", lambda r: sent.append(r.post_data_json) if r.method == "PUT" and "/api/tasks/" in r.url else None)
+    modal.locator("#task-edit-title").fill("Buy stamps, ten")
+    modal.get_by_role("button", name="Save").click()
+    wait_until(alice, lambda: [t["list"] for t in alice.request.get("/api/tasks").json() if t["title"] == "Buy stamps, ten"] == ["chores"])
+    assert sent and all("list" not in body for body in sent), sent
+
+
 def test_one_person_has_list_and_plan(page, wiki):
     """Without users, and with no list, the control is what the Plan switch
     was: List and Plan."""

@@ -100,6 +100,8 @@ The control next to the tabs (or **d**) picks how the tasks are grouped:
 | **By person** | A section per assignee: Unassigned, You, then everyone else (with several users) | assigns it |
 | **By list** | A section per list, the Inbox first (where a view holds several lists) | moves it to that list |
 
+A list someone renamed or made while your page was open gets a section under its name, after the others; it takes a dragged card once you reload ([Sections by list](../spec/tasks.md#by-person-and-by-list)).
+
 On the Today and Open tabs the **Order** menu (or **o**) sorts by **Manual**, **Due date** or **Created**.
 Only Manual can be reordered by dragging; the others are for reading.
 While a tab is sorted the menu is marked in green, and the **×** beside it goes back to Manual.
