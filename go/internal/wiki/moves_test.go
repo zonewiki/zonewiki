@@ -1546,7 +1546,7 @@ func TestALinkThatCantBeRepointedIsToldOnlyWhereTheMoverSees(t *testing.T) {
 		}
 		for _, d := range doors {
 			said := map[string]string{}
-			for _, place := range []string{"", "~alice", "~bob"} {
+			for _, where := range []string{"", "~alice", "~bob"} {
 				wk, _ := gitMoveWiki(t)
 				note, err := wk.CreateQuicknote(bob, "idea", nil, "")
 				if err != nil {
@@ -1555,8 +1555,8 @@ func TestALinkThatCantBeRepointedIsToldOnlyWhereTheMoverSees(t *testing.T) {
 				writeTestPage(t, wk, "f/p.md")
 				newTestTask(t, wk, "bob", "See [[x]], [[f/p]] and [["+note+"]]", true)
 				var locked string
-				if place != "" {
-					dir := filepath.Join(wk.Cfg.Data, filepath.FromSlash(AddressedFolder(place)))
+				if where != "" {
+					dir := filepath.Join(wk.Cfg.Data, filepath.FromSlash(AddressedFolder(where)))
 					switch kind {
 					case "page":
 						locked = filepath.Join(dir, "sub")
@@ -1580,7 +1580,7 @@ func TestALinkThatCantBeRepointedIsToldOnlyWhereTheMoverSees(t *testing.T) {
 					}
 					t.Cleanup(func() { _ = os.Chmod(locked, 0o755) })
 				}
-				said[place] = fmt.Sprint(d.do(wk, note))
+				said[where] = fmt.Sprint(d.do(wk, note))
 				old := map[string]string{"rename": "[[x]]", "folder move": "[[f/p]]", "append": "[[" + note + "]]"}[d.name]
 				var tasks string
 				_ = filepath.WalkDir(filepath.Join(wk.Cfg.Data, "spaces/~/bob/_tasks"), func(p string, e fs.DirEntry, err error) error {
@@ -1589,8 +1589,8 @@ func TestALinkThatCantBeRepointedIsToldOnlyWhereTheMoverSees(t *testing.T) {
 					}
 					return nil
 				})
-				if place != "~bob" && (!strings.Contains(tasks, "See [[") || strings.Contains(tasks, old)) {
-					t.Errorf("%s, a %s failing in %q: bob's own task kept its link", d.name, kind, place)
+				if where != "~bob" && (!strings.Contains(tasks, "See [[") || strings.Contains(tasks, old)) {
+					t.Errorf("%s, a %s failing in %q: bob's own task kept its link", d.name, kind, where)
 				}
 			}
 			if said[""] != "<nil>" || said["~alice"] != "<nil>" {

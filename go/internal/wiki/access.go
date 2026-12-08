@@ -543,7 +543,7 @@ func (wk *Wiki) MayWriteTasksAt(user Asker, p Place) error {
 		return RefuseSaid(RefusedReadOnly, wk.WriteRefused(user, p))
 	}
 	if !wk.underBoth(user, func(u Asker) bool { return !wk.settingsOf(u).spaceGoneIn(p) }) {
-		return RefuseSaid(RefusedInvalid, p.goneSaid())
+		return RefuseSaid(RefusedInvalid, goneSaid(p))
 	}
 	return nil
 }
