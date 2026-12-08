@@ -387,16 +387,26 @@ func TestCommitSubjectsAreSaidWithTheTable(t *testing.T) {
 		t.Error(bad)
 	}
 	for _, name := range subjectSayers {
-		if !declaresFunc(files, name) {
-			t.Errorf("subjectSayers names %s, which no file of guardedSources declares: what it returns goes unread. "+
-				"Add the folder it moved to to guardedSources, or take it off the list if it is gone.", name)
+		if dir := sayerFolders[name]; dir == "" || !declaresFunc(files, dir, name) {
+			t.Errorf("subjectSayers names %s, which no file of %q declares (sayerFolders): what it returns goes unread. "+
+				"Say in sayerFolders where it is now, and add that folder to guardedSources; or take it off the list if it is gone.", name, dir)
 		}
 	}
 }
 
-// declaresFunc: a file of files declares a function or method called name.
-func declaresFunc(files map[string]*ast.File, name string) bool {
-	for _, f := range files {
+// sayerFolders: the folder of guardedSources that declares each of
+// subjectSayers, so that one of the name declared elsewhere doesn't stand
+// in for it.
+var sayerFolders = map[string]string{"CommitMessage": "../wiki", "StatusMessage": "../tasklogic", "MovedMessage": "../tasklogic",
+	"PageCreatedMessage": ".", "message": "../wiki", "arrivedOnTop": "../web"}
+
+// declaresFunc: a file of files in the folder dir declares a function or
+// method called name.
+func declaresFunc(files map[string]*ast.File, dir, name string) bool {
+	for path, f := range files {
+		if filepath.Dir(path) != filepath.Clean(dir) {
+			continue
+		}
 		for _, d := range f.Decls {
 			if fn, ok := d.(*ast.FuncDecl); ok && fn.Name.Name == name {
 				return true

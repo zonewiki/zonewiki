@@ -996,11 +996,16 @@ func TestOnlyTheWikiAsksWhoIsInWhat(t *testing.T) {
 // NewsAllAs takes who the reader is (has, made) from its caller, past the
 // wiki's Private check and toldRoles (Wiki.NewsAll asks them); a door that
 // called it with has or made of its own would tell a reader what only the
-// task's assignee or followers are told.
-var tasklogicWikiOnly = []string{"NewsAllAs"}
+// task's assignee or followers are told. NewsIn and NewsAllIn take who
+// the reader is from the task's names and the asker as given, with no
+// Private check and no toldRoles: a door that handed them another asker
+// (its name set to the assignee's) would be told the same.
+var tasklogicWikiOnly = []string{"NewsAllAs", "NewsIn", "NewsAllIn"}
 
 // TestOnlyTheWikiTellsTaskNews: the names of tasklogicWikiOnly are used in
-// go/internal/wiki and go/internal/tasklogic alone (their tests aside).
+// go/internal/wiki and go/internal/tasklogic alone; the tests of package
+// main, the tools and the web don't name them either (read by name, as
+// written: a test that names one fails whatever it is).
 func TestOnlyTheWikiTellsTaskNews(t *testing.T) {
 	s, _ := readTypedSource(t)
 	var logic *types.Package
@@ -1029,6 +1034,25 @@ func TestOnlyTheWikiTellsTaskNews(t *testing.T) {
 		if dir := path.Dir(filepath.ToSlash(at.Filename)); dir != "internal/wiki" && dir != "internal/tasklogic" {
 			t.Errorf("%s: tasklogic.%s, which only the wiki calls: it tells a task's news to whoever its caller says the reader is. "+
 				"Ask the wiki (NewsFor, NewsAll), which asks who they are to the task.", at, what)
+		}
+	}
+	fset := token.NewFileSet()
+	for _, dir := range []string{".", "internal/web", "internal/mcp"} {
+		tests, _ := filepath.Glob(filepath.Join(dir, "*_test.go"))
+		if len(tests) == 0 {
+			t.Fatalf("no tests in %s: the guard would pass whatever they say", dir)
+		}
+		for _, name := range tests {
+			f, err := parser.ParseFile(fset, name, nil, 0)
+			if err != nil {
+				t.Fatal(err)
+			}
+			ast.Inspect(f, func(n ast.Node) bool {
+				if id, ok := n.(*ast.Ident); ok && slices.Contains(tasklogicWikiOnly, id.Name) {
+					t.Errorf("%s: %s, which only the wiki calls: a test of the doors asks the wiki too (NewsFor, NewsAll)", fset.Position(id.Pos()), id.Name)
+				}
+				return true
+			})
 		}
 	}
 }

@@ -326,8 +326,8 @@ var tasklogicPackage = []string{"internal/tasklogic/messages.go", "internal/task
 
 // TestTasklogicImportsOnlyLeaves: the files of package tasklogic, its tests
 // too, import of Zonewiki only what tasklogicImports names (and tasklogic
-// itself), and nothing of net/http; its files but the tests are those
-// tasklogicPackage lists.
+// itself), and nothing of net/http, os or io/ioutil (it reads no file);
+// its files but the tests are those tasklogicPackage lists.
 func TestTasklogicImportsOnlyLeaves(t *testing.T) {
 	names, _ := filepath.Glob("internal/tasklogic/*.go")
 	if len(names) == 0 {
@@ -346,9 +346,9 @@ func TestTasklogicImportsOnlyLeaves(t *testing.T) {
 		for _, im := range f.Imports {
 			path, _ := strconv.Unquote(im.Path.Value)
 			if (path == "zonewiki" || path == "zonefiles" || strings.HasPrefix(path, "zonewiki/")) && tasklogicImports[path] == "" && path != "zonewiki/internal/tasklogic" ||
-				path == "net/http" || strings.HasPrefix(path, "net/http/") {
+				path == "net/http" || strings.HasPrefix(path, "net/http/") || path == "os" || path == "io/ioutil" {
 				t.Errorf("%s imports %s: package tasklogic imports of Zonewiki only the leaves tasklogicImports names (layers_guard_test.go), "+
-					"and nothing of net/http. What reads or writes the wiki's files or asks the wiki is package wiki's.", name, path)
+					"and nothing of net/http, os or io/ioutil: it reads no file. What reads or writes the wiki's files or asks the wiki is package wiki's.", name, path)
 			}
 		}
 	}
