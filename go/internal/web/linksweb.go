@@ -30,7 +30,7 @@ func (sv *Server) openLinks() []linkRow {
 	if err != nil {
 		oplog.Logf("%v", err)
 	}
-	links = slices.DeleteFunc(links, func(l wiki.WelcomeLink) bool { return l.Kind == "signup" || !wiki.MadeByAdmin(sv.wk.Settings(), l) })
+	links = slices.DeleteFunc(links, func(l wiki.WelcomeLink) bool { return l.Kind == "signup" || !wiki.LinkHolds(sv.wk.Settings(), l) })
 	sort.Slice(links, func(i, j int) bool { return links[i].User < links[j].User })
 	var rows []linkRow
 	for _, l := range links {

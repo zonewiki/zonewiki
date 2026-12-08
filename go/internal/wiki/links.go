@@ -34,7 +34,7 @@ type WelcomeLink struct {
 	Hash    string    `json:"hash"`            // HashToken of the link's token
 	User    string    `json:"user"`            // "" for a sign-up: they choose it
 	Kind    string    `json:"kind"`            // "invite", "reset" or "signup" (signup.go)
-	Email   string    `json:"email,omitempty"` // a sign-up's address
+	Email   string    `json:"email,omitempty"` // a sign-up's address, or the one a mailed reset went to
 	Role    string    `json:"role,omitempty"`
 	By      string    `json:"by,omitempty"`
 	Mailed  bool      `json:"mailed,omitempty"` // a reset the user asked for by mail (forgot.go): no maker
@@ -100,11 +100,12 @@ func LinkFor(links []WelcomeLink, name string) *WelcomeLink {
 // the admin by, replacing an open one for name; it returns the token, to
 // show once. An invite is for a name no user has, a reset for a user there.
 func (wk *Wiki) MakeLink(s *Settings, kind, name, role, by string) (string, error) {
-	return wk.makeLink(s, kind, name, role, by, false)
+	return wk.makeLink(s, kind, name, role, by, "")
 }
 
-// makeLink: MakeLink, mailed for a reset the user asked for by mail.
-func (wk *Wiki) makeLink(s *Settings, kind, name, role, by string, mailed bool) (string, error) {
+// makeLink: MakeLink; mailedTo, for a reset the user asked for by mail,
+// the address it is mailed to.
+func (wk *Wiki) makeLink(s *Settings, kind, name, role, by, mailedTo string) (string, error) {
 	switch {
 	case !place.UserNameRE.MatchString(name):
 		return "", fmt.Errorf("%q isn't a user name. Use lowercase letters, digits and hyphens (e.g. alice, mary-ann).", name)
@@ -132,7 +133,7 @@ func (wk *Wiki) makeLink(s *Settings, kind, name, role, by string, mailed bool) 
 			return nil, errors.New("you are no admin any more.")
 		}
 		links = slices.DeleteFunc(links, func(l WelcomeLink) bool { return l.User == name })
-		return append(links, WelcomeLink{Hash: people.HashToken(token), User: name, Kind: kind, Role: role, By: by, Mailed: mailed,
+		return append(links, WelcomeLink{Hash: people.HashToken(token), User: name, Kind: kind, Role: role, By: by, Mailed: mailedTo != "", Email: mailedTo,
 			Expires: wk.Now().Add(lifetime).UTC().Truncate(time.Second)}), nil
 	})
 	return token, err
@@ -156,6 +157,25 @@ func (wk *Wiki) RevokeLink(name string) (found bool, err error) {
 // admin least of all).
 func MadeByAdmin(s *Settings, l WelcomeLink) bool { return l.By == "" || s.IsAdmin(l.By) }
 
+// LinkHolds: the link still opens under s: its maker is an admin
+// (MadeByAdmin), and a mailed reset's user may still have one
+// (ResetMailable) at the address it went to, so a link in a mailbox its
+// user gave up, or mailed before they were disabled, sets no password.
+func LinkHolds(s *Settings, l WelcomeLink) bool {
+	if !l.Mailed {
+		return MadeByAdmin(s, l)
+	}
+	u := s.Users[l.User]
+	return u != nil && ResetMailable(u) && people.SameEmail(u.Email, l.Email)
+}
+
+// ResetMailable: u may have a reset link mailed: they have a confirmed
+// address, and are no shared account (a new password would lock the
+// others out), not disabled and not waiting for approval.
+func ResetMailable(u *User) bool {
+	return u.Email != "" && !u.Shared && !u.Disabled && !u.Pending
+}
+
 // endFormerAdminsLinks drops the links whose maker is no admin in s, for
 // good: made admin again, they don't bring them back. At start and with
 // every change of the settings (applySettings), whoever made it.
@@ -177,7 +197,8 @@ func (wk *Wiki) endFormerAdminsLinks(s *Settings) {
 }
 
 // FindLink: the open link token opens, nil if none does (wrong, used,
-// expired or made by who is no admin any more: the same).
+// expired, made by who is no admin any more or a mailed one that no longer
+// holds, LinkHolds: the same).
 func (wk *Wiki) FindLink(token string) *WelcomeLink {
 	if token == "" {
 		return nil
@@ -188,7 +209,7 @@ func (wk *Wiki) FindLink(token string) *WelcomeLink {
 		return nil
 	}
 	for i := range links {
-		if people.TokenMatches(token, links[i].Hash) && MadeByAdmin(wk.Settings(), links[i]) {
+		if people.TokenMatches(token, links[i].Hash) && LinkHolds(wk.Settings(), links[i]) {
 			return &links[i]
 		}
 	}
@@ -212,7 +233,7 @@ func (wk *Wiki) MayMakeLink(admin string) bool { return wk.linksMade.Take(wk, ad
 
 // linkOpens: the settings file f makes, if link still opens under them:
 // it is still in the links (not revoked or used meanwhile) and its maker
-// an admin in f (MadeByAdmin); else why not. Asked as the link's change
+// an admin in f, or a mailed one holds (LinkHolds); else why not. Asked as the link's change
 // is written, so a change since the route found the link (its form may
 // take as long as its sender likes) lets no one in.
 func (wk *Wiki) linkOpens(f *settingsfile.File, link *WelcomeLink) (*Settings, error) {
@@ -224,7 +245,7 @@ func (wk *Wiki) linkOpens(f *settingsfile.File, link *WelcomeLink) (*Settings, e
 	if err != nil {
 		return nil, err
 	}
-	if !slices.ContainsFunc(links, func(l WelcomeLink) bool { return l.Hash == link.Hash }) || !MadeByAdmin(s, *link) {
+	if !slices.ContainsFunc(links, func(l WelcomeLink) bool { return l.Hash == link.Hash }) || !LinkHolds(s, *link) {
 		return nil, errors.New("this link doesn't work any more. Ask whoever sent it.")
 	}
 	return s, nil

@@ -11,13 +11,13 @@ import (
 	"zonewiki/internal/wiki"
 )
 
-// Reset links mailed, at most: a user's a day, and the wiki's an hour
-// (countMail, with the confirmation links), so the form floods no one's
-// inbox, and someone typing a user's name gets them a fresh link at most
-// so often.
+// Reset links mailed, at most: a user's a day, so someone typing a user's
+// name gets them a fresh link at most so often, and the wiki's an hour, so
+// the form is no relay for the mail server (countMail, with the
+// confirmation links). Per client: resetsPerClient (forgot.go).
 const (
 	resetsPerUserDay  = 3
-	resetsPerWikiHour = 10
+	resetsPerWikiHour = 50
 )
 
 // forgotView: the page (forgot.html).
@@ -45,8 +45,12 @@ func (sv *Server) forgotRoute(w http.ResponseWriter, r *http.Request) {
 	}
 	v := &forgotView{}
 	if r.Method == http.MethodPost {
+		// Counted for every ask, whoever it names, before anything is
+		// looked up: the answer and its time are the same either way.
 		v.Sent = true
-		go sv.mailReset(r.PostFormValue("who"))
+		if sv.wk.ResetsByClient.Take(sv.wk, sv.clientKey(r)) {
+			go sv.mailReset(r.PostFormValue("who"))
+		}
 	}
 	sv.page(w, sv.newReq(r), http.StatusOK, "forgot.html", "Forgot your password", shell{noActions: true}, v)
 }

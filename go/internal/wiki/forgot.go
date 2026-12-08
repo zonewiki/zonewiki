@@ -23,7 +23,7 @@ func (wk *Wiki) ResetByMailOn(s *Settings) bool {
 
 // ResetTarget: the user typed names, as the login reads it (with an @ the
 // user whose confirmed address it is, else a user name), if they may have
-// a reset link mailed (ResetMailable); nil otherwise.
+// a reset link mailed (ResetMailable, links.go); nil otherwise.
 func ResetTarget(s *Settings, typed string) *User {
 	if s.Users == nil || len(typed) > 320 {
 		return nil
@@ -38,18 +38,11 @@ func ResetTarget(s *Settings, typed string) *User {
 	return u
 }
 
-// ResetMailable: u may have a reset link mailed: they have a confirmed
-// address, and are no shared account (a new password would lock the
-// others out), not disabled and not waiting for approval.
-func ResetMailable(u *User) bool {
-	return u.Email != "" && !u.Shared && !u.Disabled && !u.Pending
-}
-
 // MailReset makes u a reset link, replacing their open one, and mails it
 // to their confirmed address; a mail that can't be sent takes the link
 // back.
 func (wk *Wiki) MailReset(s *Settings, u *User) error {
-	token, err := wk.makeLink(s, "reset", u.Name, "", "", true)
+	token, err := wk.makeLink(s, "reset", u.Name, "", "", u.Email)
 	if err != nil {
 		return err
 	}

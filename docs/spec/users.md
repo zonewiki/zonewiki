@@ -1085,14 +1085,24 @@ A mail that can't be sent is logged, and its link taken back.
 
 A reset link as an admin's (Invite and reset links, above): valid **24 hours**, **once**; its page sets the new password, which ends every session of the old one and the connections of the assistants they allowed.
 It has no maker (`by` empty, `mailed = true`), so it doesn't end with an admin's demotion (`endFormerAdminsLinks`).
+It keeps the address it was mailed to (`email`), and **works only while it holds** (`LinkHolds`, asked as the link is opened and again as its form is used): the user's confirmed address is still that one (compared as everywhere, `SameEmail`), and they may still have a mailed link (not shared, disabled or waiting).
+So a link left in a mailbox its user gave up (a new address, or none) sets no password, nor does one mailed before the user was disabled (removing a user takes their open link back anyway); it answers as a link that expired ("This link doesn't work", 404).
 **A mailed link replaces the user's open reset link**, one an admin made too: a user has one open link at a time.
 So someone who types another's name can only make Zonewiki mail that user a fresh link, to their own address, at most 3 times a day; the link the admin made stops working, and the user uses the mailed one.
 
 ### The limits on reset mails
 
-At most **3 mailed reset links per user a day** and **10 per wiki an hour** (`resetsPerUserDay`, `resetsPerWikiHour`), counted with the confirmation links in `.zone/confirms` (each with its kind, `reset`; owner-only, not committed; kept in a file, as a Zonewiki that sleeps when idle would forget a count in memory).
-Past them no mail goes out, the log says so, and the page says the same as always.
-Only a mail that goes out counts: an unknown name costs nothing.
+| Limit | At most | Counted | Kept |
+|-------|---------|---------|------|
+| Per client | 5 asks an hour (`resetsPerClient`) | every ask, whoever it names, before anything is looked up | in memory (`ResetsByClient`, as sign-up's per client): a restart forgets |
+| Per user | 3 mailed links a day (`resetsPerUserDay`) | each link Zonewiki makes and tries to mail | `.zone/confirms`, with the confirmation links (each with its kind, `reset`; owner-only, not committed): a Zonewiki that sleeps when idle would forget a count in memory |
+| Per wiki | 50 mailed links an hour (`resetsPerWikiHour`) | as per user | as per user |
+
+The client is counted as the login's throttle counts it (`clientKey`: behind a proxy the address it names, an IPv6 address by its /64).
+Past a limit no mail goes out, the log says so (per user and per wiki), and the page says the same as always.
+An ask for no one costs only the client's count; a link counts as Zonewiki tries to mail it, a mail that then fails too.
+The per-user limit keeps one user's inbox from being flooded; the per-client one keeps a single visitor from spending the wiki's; the per-wiki one keeps the form from being a relay for the mail server.
+What is left: someone with many addresses (more than 10 clients, or networks) can still spend the wiki's 50 in an hour, and then no user gets a mailed link until the hour is over; an admin's reset link still works then.
 
 ## Sign-up
 

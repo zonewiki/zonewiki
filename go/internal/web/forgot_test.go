@@ -63,7 +63,21 @@ func TestMailResetMailsTheConfirmedAddress(t *testing.T) {
 		t.Errorf("the mail: %+v", mail)
 	}
 	links, _ := wk.ReadLinks()
-	if len(links) != 1 || !links[0].Mailed || links[0].By != "" || links[0].Kind != "reset" {
-		t.Errorf("the links: %+v", links)
+	if len(links) != 1 || !links[0].Mailed || links[0].By != "" || links[0].Kind != "reset" || links[0].Email != "bob@example.org" {
+		t.Fatalf("the links: %+v", links)
+	}
+	// It holds while bob may have it at that address (LinkHolds).
+	bob := s.Users["bob"]
+	for i, change := range []func(){
+		func() { bob.Email = "BOB@example.org" }, // the same address
+		func() { bob.Email = "bob@example.net" },
+		func() { bob.Email, bob.Disabled = "bob@example.org", true },
+		func() { bob.Disabled, bob.Shared = false, true },
+		func() { delete(s.Users, "bob") },
+	} {
+		change()
+		if holds := wiki.LinkHolds(s, links[0]); holds != (i == 0) {
+			t.Errorf("change %d: holds %v", i, holds)
+		}
 	}
 }

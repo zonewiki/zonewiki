@@ -42,8 +42,9 @@ def wiki(wiki_dir, monkeypatch):
     return wiki_dir
 
 
-def forgot(client, who, headers=HOST):
-    resp = client.post("/password/forgot", data={"who": who}, headers=headers)
+def forgot(client, who, headers=HOST, ip="192.0.2.1"):
+    """Asks for who's link, as the client at ip (behind the proxy the tests' server sits behind)."""
+    resp = client.post("/password/forgot", data={"who": who}, headers={**headers, "X-Forwarded-For": ip})
     assert resp.status_code == 200 and SAID in resp.data.decode(), (who, resp.status_code)
     return resp
 
@@ -148,25 +149,70 @@ class TestTheLink:
         assert set_password(client, LINK.search(mail["body"]).group(1)).status_code == 303
 
 
+class TestALinkThatNoLongerHolds:
+    """A mailed link works only while what it was mailed for holds: the
+    user's confirmed address is still the one it went to, and they may
+    still have one (ResetMailable). Else it is dead, as an expired one."""
+
+    def mailed(self, client, wiki):
+        forgot(client, "bob")
+        (mail,) = outbox(wiki, 1)
+        return LINK.search(mail["body"]).group(1)
+
+    def test_dead_once_the_address_changed(self, client, wiki):
+        link = self.mailed(client, wiki)
+        login(client, "bob")
+        assert client.post("/email", data={"email": "bob@example.net", "password": "bob-pw"}, headers=HOST).status_code == 303
+        client.cookies.clear()
+        assert client.get(link, headers=HOST).status_code == 404
+        assert set_password(client, link).status_code == 404
+
+    def test_dead_once_the_address_is_removed(self, client, wiki):
+        link = self.mailed(client, wiki)
+        login(client, "bob")
+        assert client.post("/email", data={"email": "", "password": "bob-pw", "remove": "1"}, headers=HOST).status_code == 303
+        client.cookies.clear()
+        assert set_password(client, link).status_code == 404
+
+    def test_dead_while_the_user_is_disabled(self, client, wiki):
+        link = self.mailed(client, wiki)
+        login(client, "alice")
+        assert client.post("/admin/users/bob/disable", headers=HOST).status_code == 303
+        client.cookies.clear()
+        assert set_password(client, link).status_code == 404
+
+
 class TestLimits:
 
     def test_three_a_user_a_day_and_the_page_says_the_same(self, client, wiki):
         for i in range(3):
-            forgot(client, "bob")
+            forgot(client, "bob", ip=f"192.0.2.{i + 1}")
             outbox(wiki, i + 1)
-        forgot(client, "bob@example.org")
+        forgot(client, "bob@example.org", ip="192.0.2.9")
         time.sleep(0.4)
         outbox(wiki, 3)
-        forgot(client, "fay")
+        forgot(client, "fay", ip="192.0.2.10")
         outbox(wiki, 4)   # another user's isn't held back
 
-    def test_ten_a_wiki_an_hour(self, client, wiki):
-        for name in ("bob", "fay", "gus"):
-            for _ in range(3):
-                forgot(client, name)
-        forgot(client, "hal")
-        outbox(wiki, 10)
-        forgot(client, "hal")
+    def test_five_asks_a_client_an_hour(self, client, wiki):
+        for name in ("bob", "fay", "gus", "hal", "nobody"):   # an ask for no one counts too
+            forgot(client, name)
+        outbox(wiki, 4)
         forgot(client, "alice")
         time.sleep(0.4)
-        outbox(wiki, 10)
+        outbox(wiki, 4)
+        forgot(client, "alice", ip="192.0.2.77")   # another client isn't held back
+        outbox(wiki, 5)
+
+    def test_fifty_a_wiki_an_hour(self, client, wiki, monkeypatch):
+        many = [f"u{i:02}" for i in range(20)]
+        monkeypatch.setattr(settings, "USERS", {**USERS, **{n: (f"{n}-pw", "") for n in many}})
+        monkeypatch.setattr(settings, "USER_SETTINGS", {**USER_SETTINGS, **{n: {"email": f"{n}@example.org"} for n in many}})
+        asks = [(n, f"198.51.100.{i}") for i, n in enumerate(n for n in many for _ in range(3))]   # 60, 3 a user
+        for name, ip in asks[:50]:
+            forgot(client, name, ip=ip)
+        outbox(wiki, 50)
+        for name, ip in asks[50:52]:
+            forgot(client, name, ip=ip)
+        time.sleep(0.4)
+        outbox(wiki, 50)

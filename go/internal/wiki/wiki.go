@@ -316,6 +316,9 @@ type Wiki struct {
 	// SignupsByClient, SignupsInAll: the mails sent for sign-ups in the last
 	// hour, per client and in all (signupsPerClient, signupsPerHour).
 	SignupsByClient, SignupsInAll *hourlyCap
+	// ResetsByClient: the asks for a reset link by mail in the last hour,
+	// per client (resetsPerClient; forgot.go, forgotweb.go).
+	ResetsByClient *hourlyCap
 	// removedMu with the file lock: one change of the removed users' file
 	// at a time, the server's and a command's.
 	removedMu sync.Mutex
@@ -517,6 +520,12 @@ type Wiki struct {
 	Cfg *Config
 }
 
+// Asks for a reset link by mail a client makes in an hour, at most,
+// whoever they name (Wiki.ResetsByClient, in memory: a restart forgets): so
+// one visitor can't spend the wiki's hourly cap (resetsPerWikiHour in
+// forgotweb.go) and keep every user's link back.
+const resetsPerClient = 5
+
 // NewWiki: a wiki that keeps nothing yet.
 func NewWiki() *Wiki {
 	wk := &Wiki{
@@ -534,6 +543,7 @@ func NewWiki() *Wiki {
 
 	wk.SignupsByClient, wk.SignupsInAll = newHourlyCap(signupsPerClient), newHourlyCap(signupsPerHour)
 	wk.linksMade = newHourlyCap(LinksPerHour)
+	wk.ResetsByClient = newHourlyCap(resetsPerClient)
 	wk.AuthCodes.ByHash = map[string]AuthCode{}
 	wk.digestKick = make(chan struct{}, 1)
 
