@@ -139,7 +139,10 @@ func TestMessagesAreTheCatalogs(t *testing.T) {
 			case *ast.FuncDecl:
 				// refuse and RefuseAs hand their key and values on to with,
 				// and are held to the catalog at their own calls.
-				return x.Recv != nil || x.Name.Name != "Refuse" && x.Name.Name != "RefuseAs"
+				// The wiki's own two, not a function of the same name in
+				// another package below it.
+				def := s.info.Defs[x.Name]
+				return x.Recv != nil || def == nil || def != s.function("Refuse") && def != s.function("RefuseAs")
 			case *ast.CompositeLit:
 				if typ := s.info.Types[x].Type; typ != nil && types.Identical(typ, sn.Type()) && name != catalogTypes {
 					t.Errorf("%s: a said written as a composite literal: make it with with, msgNoPage.With(slug), "+
