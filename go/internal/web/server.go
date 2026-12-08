@@ -129,7 +129,7 @@ func (sv *Server) LogStartWarnings(s *wiki.Settings) {
 	} else if sv.wk.SignupOn(s) {
 		oplog.Logf("sign-up is on: anyone%s can make an account at %s/signup, as %s", wiki.SignupWho(s), s.BaseURL, s.SignupRole)
 	}
-	sv.wk.WarnRequireEmailIdle(s)
+	sv.wk.WarnRequireEmailIdle(nil, s)
 	if sv.wk.Cfg.Public != "" && s.Users[people.VisitorAuthor] != nil {
 		oplog.Logf("The user %q has the name a public wiki's visitors commit under (ZONE_PUBLIC): the history "+
 			"can't tell their changes from a visitor's. Give them another name.", people.VisitorAuthor)

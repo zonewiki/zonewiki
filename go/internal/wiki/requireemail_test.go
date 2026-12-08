@@ -1,7 +1,6 @@
 package wiki_test
 
 import (
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -57,8 +56,7 @@ func TestRequireEmailSetting(t *testing.T) {
 
 // require-email without mail: the start and a reload take it (only the
 // running Zonewiki knows whether it has mail, and NeedsEmail holds no one
-// then); a write of the running Zonewiki that turns it on is refused,
-// with mail it goes, and any other change of a file that has it on goes.
+// then), and a change of a file that has it on goes through.
 func TestRequireEmailWithoutMail(t *testing.T) {
 	dir := t.TempDir()
 	if err := settingsfile.Write(filepath.Join(dir, ".zone", "config"), "require-email = yes\n"); err != nil {
@@ -69,13 +67,6 @@ func TestRequireEmailWithoutMail(t *testing.T) {
 	}
 
 	wk, path := wikitest.ConfigWiki(t, "locale = de\n")
-	turnOn := func(f *settingsfile.File) error { f.Set("", "require-email", "yes"); return nil }
-	if err := wk.ChangeSettings("", turnOn); err == nil || !strings.Contains(err.Error(), "require-email = yes, which needs mail") {
-		t.Errorf("turned on without mail: %v", err)
-	}
-	if b, _ := os.ReadFile(path); wk.Settings().RequireEmail || strings.Contains(string(b), "require-email") {
-		t.Fatal("turned on without mail: taken")
-	}
 	wikitest.Rewrite(t, path, "locale = de\nrequire-email = yes\n")
 	wk.ReloadSettings()
 	if !wk.Settings().RequireEmail || wk.SettingsError() != "" {
@@ -86,11 +77,5 @@ func TestRequireEmailWithoutMail(t *testing.T) {
 	}
 	if s := wk.Settings(); s.Locale != "fr" || !s.RequireEmail {
 		t.Errorf("another change beside it without mail: %q %v", s.Locale, s.RequireEmail)
-	}
-
-	wk, _ = wikitest.ConfigWiki(t, "locale = de\n")
-	wikitest.Set(t, &wk.Cfg.Mail.Spool, true)
-	if err := wk.ChangeSettings("", turnOn); err != nil || !wk.Settings().RequireEmail {
-		t.Errorf("turned on with mail: %v", err)
 	}
 }

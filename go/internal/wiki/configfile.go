@@ -265,7 +265,7 @@ func (wk *Wiki) takeSettings() (s *Settings, f *settingsfile.File, err error) {
 	wk.settingsErr.Store(nil)
 	people.WarnReadable(path)
 	logNonASCIIEmails(s)
-	wk.WarnRequireEmailIdle(s)
+	wk.WarnRequireEmailIdle(wk.LatestSettings(), s)
 	return s, f, nil
 }
 

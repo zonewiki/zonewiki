@@ -133,6 +133,11 @@ def test_a_start_without_mail_takes_it_and_holds_no_one(client, required, monkey
     assert NO_MAIL in client.live.log.read_text()
     login(client, "alice")
     assert ">no address</span>" not in client.get("/admin/users", headers=HOST).get_data(as_text=True)
+    # A write of the settings by the server reloads them: the setting was on before, so no second line.
+    resp = client.post("/password", data={"current": "alice-pw", "password": "alice-new-pw", "again": "alice-new-pw"},
+                       headers=HOST)
+    assert resp.status_code in (200, 303), resp.get_data(as_text=True)
+    assert client.live.log.read_text().count(NO_MAIL) == 1
 
 
 def test_a_reload_without_mail_takes_it_and_holds_no_one(client, mail_wiki, monkeypatch):

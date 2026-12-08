@@ -106,20 +106,21 @@ func (wk *Wiki) LoadConfig(getenv func(string) string) (*Config, *Settings, erro
 // (WarnRequireEmailIdle says so). The one question the gate, the
 // Notifications tab and the Users tab ask.
 func (wk *Wiki) NeedsEmail(s *Settings, u *User) bool {
-	return s.RequireEmail && s.Users != nil && u != nil && u.Email == "" && !u.Shared && wk.Cfg.Mail.On()
+	return s.RequireEmail && s.Users != nil && u != nil && u.Email == "" && !u.Shared && wk.Cfg != nil && wk.Cfg.Mail.On()
 }
 
 // WarnRequireEmailIdle logs, where the settings s set require-email, that
 // it does nothing: in a wiki without users, which has no one to ask, or
-// where the deployment sends no mail (NeedsEmail). Once at each start and
-// each reload that takes the file.
-func (wk *Wiki) WarnRequireEmailIdle(s *Settings) {
+// where the deployment sends no mail (NeedsEmail). Once at the start
+// (before nil), and at a reload whose settings before had it off, not
+// again at each write of the server's (they reload).
+func (wk *Wiki) WarnRequireEmailIdle(before, s *Settings) {
 	switch {
-	case !s.RequireEmail:
+	case !s.RequireEmail, before != nil && before.RequireEmail:
 	case s.Users == nil:
 		oplog.Logf("require-email = yes does nothing yet: it asks a wiki's users for a mail address, and this one has none " +
 			"(zonewiki user add NAME)")
-	case !wk.Cfg.Mail.On():
+	case wk.Cfg == nil || !wk.Cfg.Mail.On():
 		oplog.Logf("require-email = yes does nothing without mail, for the link that confirms an address: no one is asked for one. " +
 			"Set ZONE_SMTP_HOST and ZONE_MAIL_FROM, or ZONE_MAIL_SPOOL (see .env.example), or take require-email out")
 	}

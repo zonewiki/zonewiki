@@ -98,7 +98,7 @@ Edit it by hand or with the commands (Commands, below); a running Zonewiki takes
 | `signup-domains` | Sign-up takes only addresses at these domains (Sign-up, below) | domains, comma-separated (`example.org, example.net`), a leading `@` allowed | any address |
 | `signup-role` | The role an account made by sign-up gets | `viewer` or `editor` (never `admin`), any case | `viewer` |
 | `signup-approval` | An account made by sign-up can't sign in until an admin approves it | `yes`/`no` (as `query-log`) | no |
-| `require-email` | Every account confirms a mail address before it uses the wiki in the browser (Requiring a mail address, below); needs mail in the deployment | `yes`/`no` (as `query-log`) | no |
+| `require-email` | Every account confirms a mail address before it uses the wiki in the browser (Requiring a mail address, below); without mail in the deployment it does nothing, and the log says so | `yes`/`no` (as `query-log`) | no |
 | `listed-spaces` | `no`: no space is shown to anyone who isn't in it, one its owners marked listed too, and Manage… offers no Listed (A listed space, below; the Admin page's Wiki tab) | `yes`/`no` (as `query-log`); a value that is neither is the file's error, and leaves it off | yes |
 
 ### The notice
@@ -1304,8 +1304,8 @@ An invited user, or one made by `zonewiki user add`, has no address yet, and mee
 | What stays open | The **Notifications** tab (`GET`, `POST /notifications`), `POST /email`, `POST /email/resend`, `/email/confirm/<token>`, signing in and out, **Password** (`GET`, `POST /password`: an account made with a temporary password changes it first), the browser's code and icons (`/public/…`), and OAuth's pages (`/oauth/…`), so an assistant can still be connected |
 | Everything else | A `GET` or `HEAD` of a page is sent to the **Notifications** tab; any other request (a save, `/api/…`) is refused with 403 and the sentence above |
 | The Users tab | Says "no address" under the name of a user who has none confirmed, so an admin sees who will be asked |
-| Without mail | Does nothing: the link can't be sent, so no one could confirm an address, and no one is asked (no one is held, the Users tab says "no address" of no one). Whether the deployment has mail (`ZONE_SMTP_HOST`, or `ZONE_MAIL_SPOOL`) only the running Zonewiki knows: it starts with the setting, and takes a reload that has it, and says each time in the log that it does nothing without mail. The commands take it and show it as any setting (`zonewiki config set require-email yes`, `zonewiki config check`, every other write of the file), so a host's one-off command needs no mail environment. Only a write of the running Zonewiki that turns it on (off before, on after) is refused without mail; any other change of a file that has it on goes through |
-| Without users | Does nothing: a wiki without users has no one to ask; the start and a reload say so in the log |
+| Without mail | Does nothing: the link can't be sent, so no one could confirm an address, and no one is asked (no one is held, the Users tab says "no address" of no one). Whether the deployment has mail (`ZONE_SMTP_HOST`, or `ZONE_MAIL_SPOOL`) only the running Zonewiki knows: it starts with the setting and takes a reload that turns it on, and says in the log that it does nothing without mail. The commands take it and show it as any setting (`zonewiki config set require-email yes`, `zonewiki config check`, every other write of the file), so a host's one-off command needs no mail environment. The running Zonewiki has no form for it, so it is set only in the file or by the commands |
+| Without users | Does nothing: a wiki without users has no one to ask; the start, and a reload that turns it on, say so in the log |
 | Without `base-url` | Works: the link is on the address the request came in on, as every confirmation link (How an address is kept and confirmed, above) |
 
 #### How the address is required
@@ -1315,7 +1315,7 @@ So a new route is closed to them until it is listed (fail closed).
 What needs no login (`authExempt`: `/login`, `/logout`, `/mcp`, `/public/…`, OAuth's calls) never has a session's user, and a request with an MCP token (`byToken`) is let through.
 The refusal is `MsgEmailRequired` (`go/internal/wiki/messages.go`).
 Who is asked is one question, `NeedsEmail` (`go/internal/wiki/config.go`), which asks whether the deployment has mail too: the gate, the Notifications tab and the Users tab ask it, so without mail the setting holds no one.
-The start and a reload log that it does nothing without mail, or without users (`WarnRequireEmailIdle`); a write of the running Zonewiki that turns it on without mail is refused (`requireEmailTurnedOn`, in `ChangeSettings`), the commands' writes (`SaveConfig`) are not.
+The start, and a reload that turns it on, log that it does nothing without mail, or without users (`WarnRequireEmailIdle`); no write asks for mail, neither the commands' (`SaveConfig`) nor the running Zonewiki's.
 
 Tests: `tests/test_require_email.py`; `TestRequireEmail…` in `go/internal/wiki`, `go/internal/web` and `go/` (the commands).
 
