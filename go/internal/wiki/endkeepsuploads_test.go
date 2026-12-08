@@ -143,6 +143,40 @@ func TestAnEndOfASpaceWithFilesOnlySaysTheyStay(t *testing.T) {
 	}
 }
 
+// The yes to ending a space with files and no pages is to that question:
+// its last file gone before the yes, or a first one come to a space asked
+// as empty, asks again and ends nothing.
+func TestAYesToEndingASpaceWithFilesIsNoYesWithoutThem(t *testing.T) {
+	t.Parallel()
+	wk := opsWiki(t)
+	alice := AsUser("alice")
+	writeSpace(t, wk, "shed", "title = The shed\nmembers = alice:owns\n")
+	file := filepath.Join(wk.Cfg.Data, "spaces/shed/_assets/a.png")
+	asked := func(yes string, want message) {
+		t.Helper()
+		wk.PagesMu.Lock()
+		_, err := wk.EndSpaceOp(alice, "shed", "", "", "", yes, false)
+		wk.PagesMu.Unlock()
+		var ask *AskError
+		if !errors.As(err, &ask) || ask.Text() != want.With("The shed").String() {
+			t.Fatalf("asked %v", err)
+		}
+		wk.takeSpacesNow()
+		if sp, ok := wk.Space("shed"); !ok || sp.Ended {
+			t.Fatalf("the shed is ended: %+v", sp)
+		}
+	}
+	putTestFile(t, wk, "spaces/shed/_assets/a.png", "png")
+	withFile := endSpaceYes(wk, alice, "shed", "", "", "")
+	if err := os.Remove(file); err != nil {
+		t.Fatal(err)
+	}
+	asked(withFile, msgSpaceEndEmptyAsk)
+	empty := endSpaceYes(wk, alice, "shed", "", "", "")
+	putTestFile(t, wk, "spaces/shed/_assets/a.png", "png")
+	asked(empty, msgSpaceEndFilesAsk)
+}
+
 // Make private's end deletes what no page took along, its uploads too,
 // only once its checks pass (planSpaceEnd): refused (frank doesn't manage
 // garden), it deletes nothing.
