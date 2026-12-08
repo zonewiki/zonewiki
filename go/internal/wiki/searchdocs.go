@@ -659,7 +659,7 @@ func (wk *Wiki) tasksMtimes() string {
 	}
 	spaces := ""
 	if s := wk.Settings(); s != nil {
-		spaces = s.spaces.key()
+		spaces = s.Spaces().key()
 	}
 	return b.String() + wk.TaskFiles.Word(taskfiles.Everyone, every) + "\x00" + spaces
 }

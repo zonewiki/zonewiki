@@ -22,10 +22,7 @@ func TestAPrivateTaskWithANameOnItStaysInItsUsersMyTasks(t *testing.T) {
 // with names [], never null, which the browser can't read.
 func TestASpaceWhereNoOneWritesIsSaidWithNoNames(t *testing.T) {
 	wk := spacesWiki(t)
-	writeSpace(t, wk, "x", "members = alice:owns\n")
-	wk.Settings().spaces.space("x").list = memberList{made: true, users: map[string]SpaceRole{
-		"alice": SpaceReads, "erin": SpaceOwns,
-	}}
+	writeSpace(t, wk, "x", "members = alice:reads, erin:owns\n")
 	raw, _ := json.Marshal(wk.WritersSaid(AsUser("alice"))["x"])
 	if string(raw) != `{"names":[]}` {
 		t.Errorf("who writes in x is said as %s", raw)
@@ -37,10 +34,7 @@ func TestASpaceWhereNoOneWritesIsSaidWithNoNames(t *testing.T) {
 // browser takes a space it isn't told of as one where all write.
 func TestWhoWritesIsSaidOfAnEndedSpaceToo(t *testing.T) {
 	wk := spacesWiki(t)
-	writeSpace(t, wk, "x", "members = frank:owns, bob:writes\nended = yes\n")
-	wk.Settings().spaces.space("x").list = memberList{made: true, closed: true, users: map[string]SpaceRole{
-		"alice": SpaceReads, "bob": SpaceWrites, "frank": SpaceOwns,
-	}}
+	writeSpace(t, wk, "x", "members = alice:reads, bob:writes, frank:owns\nended = yes\n")
 	if !wk.AssigneeGone(&Task{Owner: taskmodel.SpaceOwner("x"), List: "todo", Assignee: "alice"}) {
 		t.Fatal("alice's task of the ended x is hers, though she reads x alone")
 	}

@@ -204,6 +204,7 @@ func TestAnArchivedSpaceIsLoweredInOnePlace(t *testing.T) {
 		"internal/wiki/membership.go archivedTo":              1, // a refusal's words
 		"internal/wiki/membership.go MenuSpaces":              1, // out of the Spaces menu
 		"internal/wiki/membership.go memberList.membershipIn": 2, // the roles lowered
+		"internal/wiki/membership.go memberList.Archived":     1, // the flag, read by archivedTo and MenuSpaces
 		"internal/wiki/access.go WriteRefused":                1, // archivedTo: the refusal says it is archived
 		"internal/web/views.go Server.moduleLinks":            1, // MenuSpaces: the Spaces menu
 		"internal/wiki/spaceops.go restoreAsk":                1, // Restore's question: it comes back archived
@@ -211,7 +212,7 @@ func TestAnArchivedSpaceIsLoweredInOnePlace(t *testing.T) {
 	}
 	s := readSource(t)
 	found := s.outside(nil, func(n ast.Node) bool {
-		return s.of(n, "Space", "Archived") || s.of(n, "memberList", "archived") ||
+		return s.of(n, "Space", "Archived") || s.of(n, "memberList", "archived", "Archived") ||
 			s.of(n, "Wiki", "archivedTo", "MenuSpaces") // the flag read under another name
 	})
 	holdTo(t, nil, found, today, "whether a space is archived read",
@@ -584,19 +585,18 @@ func TestMembershipIsAskedInOnePlace(t *testing.T) {
 // In) or a field of the settings that holds them (Users, Includes, Owners,
 // partOf, spaces, memo), straight or through an index; listed are the
 // functions that write settings not yet in effect: those being read, and
-// a copy made with its own memo (takeSpaces, signedIn). Not seen: a write
+// a copy made with its own memo (WithSpaces, WithUsers; signedIn writes
+// into its copy's own users map). Not seen: a write
 // through a variable that was handed the map or slice itself
 // (m := s.Users; m[n] = u), or through package unsafe or reflect.
 func TestSettingsAreNotChangedOnceMade(t *testing.T) {
 	today := map[string]int{
-		"internal/wiki/config.go LoadConfig":          1, // the spaces' files read with the settings, before Zonewiki starts on them
-		"internal/wiki/configfile.go LoadSettings":    2, // settings being read: their users, groups and owners
-		"internal/wiki/configfile.go StartSettings":   1, // the spaces' files read again with the settings Zonewiki starts on, before they are in effect
-		"internal/wiki/configfile.go reloadSettings":  1, // the spaces' files read with settings just read, before betweenRequests
-		"internal/wiki/membership.go Settings.people": 1, // the memo itself: what is worked out, kept
-		"internal/wiki/spacefile.go takeSpaces":       1, // a copy with the spaces' files read again and its own memo
-		"internal/wiki/users.go Settings.JoinGroups":  3, // each user's groups and the groups of groups, worked out as the settings are read (LoadSettings)
-		"internal/wiki/watch.go signedIn":             3, // a copy with a user who may sign in, its own users map and memo
+		"internal/wiki/configfile.go LoadSettings":        2, // settings being read: their users, groups and owners
+		"internal/wiki/configfile.go Settings.WithSpaces": 1, // a copy with other spaces' files and its own memo
+		"internal/wiki/configfile.go Settings.WithUsers":  1, // a copy with other users and its own memo
+		"internal/wiki/membership.go Settings.people":     1, // the memo itself: what is worked out, kept
+		"internal/wiki/users.go Settings.JoinGroups":      3, // each user's groups and the groups of groups, worked out as the settings are read (LoadSettings)
+		"internal/wiki/watch.go signedIn":                 2, // a copy (WithUsers) with a user who may sign in, in its own users map
 	}
 	s := readSource(t)
 	writes := func(target ast.Expr) bool {
@@ -634,7 +634,7 @@ func TestSettingsAreNotChangedOnceMade(t *testing.T) {
 		return false
 	})
 	holdTo(t, []string{"no file"}, found, today, "a write to what decides who is in what, on settings that may be in effect",
-		"Make new settings (LoadSettings, or a copy with its own memo: s.memo = &peopleMemo{}) and put them in effect "+
+		"Make new settings (LoadSettings, or a copy with its own memo: WithSpaces, WithUsers) and put them in effect "+
 			"(betweenRequests); never change the users, groups or spaces of settings in effect, which Settings.people would answer from before.")
 }
 

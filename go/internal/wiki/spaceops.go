@@ -323,7 +323,7 @@ func (wk *Wiki) ManagesSpace(user Asker, name string) bool {
 	return wk.underBoth(user, func(u Asker) bool {
 		s := wk.settingsOf(u)
 		list, _ := s.membersIn(p)
-		return !list.closed && (s.IsAdmin(u.Name) || wk.OwnedBy(p, u))
+		return !list.Closed() && (s.IsAdmin(u.Name) || wk.OwnedBy(p, u))
 	})
 }
 
@@ -383,13 +383,13 @@ func (wk *Wiki) guidePulledPages() int {
 func (wk *Wiki) membersAsk(sp Space, entries []SpaceEntry) (*said, string) {
 	was, after := wk.listPeople(sp.Name, sp.Entries), wk.listPeople(sp.Name, entries)
 	var lose, gain []string
-	for _, name := range was.in {
-		if !slices.Contains(after.in, name) {
+	for _, name := range was.In() {
+		if !slices.Contains(after.In(), name) {
 			lose = append(lose, name)
 		}
 	}
-	for _, name := range after.in {
-		if !slices.Contains(was.in, name) {
+	for _, name := range after.In() {
+		if !slices.Contains(was.In(), name) {
 			gain = append(gain, name)
 		}
 	}
@@ -523,7 +523,7 @@ func (wk *Wiki) OwnsSpace(user Asker, name string) bool {
 	}
 	return wk.underBoth(user, func(u Asker) bool {
 		list, _ := wk.settingsOf(u).membersIn(p)
-		return !list.closed && wk.OwnedBy(p, u)
+		return !list.Closed() && wk.OwnedBy(p, u)
 	})
 }
 
@@ -1059,9 +1059,9 @@ func (wk *Wiki) restoreRefused(user Asker, was Space, confirmed string) error {
 // One that was archived comes back archived, and its
 // question says so.
 func (wk *Wiki) restoreAsk(user Asker, sp Space) (*AskError, error) {
-	ask := msgSpaceRestoreAsk.With(sp.Title, peopleSaid(wk.listPeople(sp.Name, sp.Entries).in))
+	ask := msgSpaceRestoreAsk.With(sp.Title, peopleSaid(wk.listPeople(sp.Name, sp.Entries).In()))
 	if sp.Archived {
-		ask = msgSpaceRestoreArchivedAsk.With(sp.Title, peopleSaid(wk.listPeople(sp.Name, sp.Entries).in))
+		ask = msgSpaceRestoreArchivedAsk.With(sp.Title, peopleSaid(wk.listPeople(sp.Name, sp.Entries).In()))
 	}
 	p, _ := managedPlace(sp.Name)
 	held, err := wk.spaceTasks(sp, wk.Sees(p, user))
@@ -1191,7 +1191,7 @@ func privateSpaceFile(user, name string) string { return place.UserMark + user +
 // may make private spaces (MayMakePrivateSpace): what changing or removing
 // it asks. By the space book in effect, so another user's is none.
 func (wk *Wiki) ownPrivateSpace(user Asker, name string) bool {
-	return wk.MayMakePrivateSpace(user) && wk.Settings().spaces.privateSpace(user.Name, name)
+	return wk.MayMakePrivateSpace(user) && wk.Settings().Spaces().privateSpace(user.Name, name)
 }
 
 // MakePrivateSpaceOp makes the private space nameText of user, for user
@@ -1692,7 +1692,7 @@ func (wk *Wiki) shareRefused(user Asker, folder, to string, moves map[string]str
 // yes is to them.
 func (wk *Wiki) shareAsk(user Asker, from Place, sp Space, moves map[string]string, held carriedTasks) *AskError {
 	var gain []string
-	for _, n := range wk.listPeople(sp.Name, sp.Entries).in {
+	for _, n := range wk.listPeople(sp.Name, sp.Entries).In() {
 		if n != user.Name {
 			gain = append(gain, n)
 		}

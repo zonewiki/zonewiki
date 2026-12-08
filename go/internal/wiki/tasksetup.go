@@ -152,7 +152,7 @@ func (wk *Wiki) spaceGeneralsStrict(set *Settings) (mainHas bool, spaces []Owner
 	for _, o := range spaceListOwners(names) { // the main space first
 		reg, readErr := wk.TaskFiles.ReadListsStrict(o)
 		name, _ := o.Group() // "" for the main space, which is no made space
-		switch k := set.spaces.space(name); {
+		switch k := set.Spaces().space(name); {
 		case readErr != nil:
 			return false, nil, errors.New(wk.TaskFiles.ListsPath(o) + ": " + readErr.Error())
 		case reg.Find(GeneralListName) == nil:

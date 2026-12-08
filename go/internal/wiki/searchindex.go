@@ -338,7 +338,7 @@ func (wk *Wiki) placesKey() string {
 	if s == nil || s.Users == nil {
 		return ""
 	}
-	return "users:" + strings.Join(SortedKeys(s.Users), ",") + "\x00spaces:" + s.spaces.key() +
+	return "users:" + strings.Join(SortedKeys(s.Users), ",") + "\x00spaces:" + s.Spaces().key() +
 		"\x00guide:" + strings.Join(SortedKeys(wk.wikiGuidePulls()), ",")
 }
 

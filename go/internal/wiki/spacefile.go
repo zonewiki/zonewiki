@@ -462,12 +462,10 @@ func (wk *Wiki) PrivateSpaces(user Asker) []Space {
 	if !wk.hasPrivate(user) {
 		return nil
 	}
-	b := wk.Settings().spaces
+	b := wk.Settings().Spaces()
 	var out []Space
-	for _, name := range SortedKeys(b.private[user.Name]) {
-		if b.privateSpace(user.Name, name) {
-			out = append(out, Space{Name: name, Title: b.private[user.Name][name].Title})
-		}
+	for _, name := range b.privateNames(user.Name) {
+		out = append(out, Space{Name: name, Title: b.privateKept(user.Name, name).Title})
 	}
 	slices.SortStableFunc(out, func(a, c Space) int { return strings.Compare(strings.ToLower(a.Title), strings.ToLower(c.Title)) })
 	return out
@@ -633,6 +631,14 @@ func (b *spaceBook) mainKept() *keptSpace {
 	return b.main
 }
 
+// OfGroup: the spaces whose list names the group, A–Z; none for no book.
+func (b *spaceBook) OfGroup(group string) []string {
+	if b == nil {
+		return nil
+	}
+	return b.byGroup[group]
+}
+
 // names: every made space b has a file of, A–Z.
 func (b *spaceBook) names() []string {
 	if b == nil {
@@ -645,11 +651,11 @@ func (b *spaceBook) names() []string {
 // false when there is none, and then the main space is no one's (with
 // users; without users it is everyone's whatever the file says).
 func (wk *Wiki) MainSpace() (Space, bool) {
-	b := wk.Settings().spaces
-	if b == nil || b.main == nil {
+	k := wk.Settings().Spaces().mainKept()
+	if k == nil {
 		return Space{}, false
 	}
-	sp := b.main.Space
+	sp := k.Space
 	sp.Entries, sp.Unread = slices.Clone(sp.Entries), slices.Clone(sp.Unread)
 	return sp, true
 }
@@ -658,7 +664,7 @@ func (wk *Wiki) MainSpace() (Space, bool) {
 // false when there is no file of that name, and then it is no one's. A
 // space whose file can't be read is there, with Broken saying why.
 func (wk *Wiki) Space(name string) (Space, bool) {
-	k := wk.Settings().spaces.space(name)
+	k := wk.Settings().Spaces().space(name)
 	if k == nil {
 		return Space{}, false
 	}
@@ -669,7 +675,7 @@ func (wk *Wiki) Space(name string) (Space, bool) {
 
 // SpaceNames: the names of the spaces there is a file of, in the settings
 // in effect, A–Z; those whose file can't be read too.
-func (wk *Wiki) SpaceNames() []string { return wk.Settings().spaces.names() }
+func (wk *Wiki) SpaceNames() []string { return wk.Settings().Spaces().names() }
 
 // SetSpaceMembers: the space name's member list is entries (main: the
 // main space's), written into its file (made when it isn't there: the space is made) with a line in
@@ -1019,13 +1025,11 @@ func (wk *Wiki) takeSpaces() {
 	if base == nil || wk.Cfg == nil {
 		return
 	}
-	book := loadSpaceBook(wk.StatePath(spaceFilesDir), base.spaces)
-	if book == base.spaces {
+	book := loadSpaceBook(wk.StatePath(spaceFilesDir), base.Spaces())
+	if book == base.Spaces() {
 		return
 	}
-	s := *base
-	s.spaces, s.memo = book, &peopleMemo{}
-	wk.betweenRequests(&s)
+	wk.betweenRequests(base.WithSpaces(book))
 }
 
 // spacesChange: the spaces whose files changed between two books, for the

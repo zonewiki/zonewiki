@@ -346,12 +346,10 @@ func TestSharePrivateAsksAgainWhenTheListTakesInSomeoneNew(t *testing.T) {
 	if _, err := wk.SharePrivateOp(alice, "journal", "journal", "", entries, ""); !errors.As(err, &ask) {
 		t.Fatalf("not asked: %v", err)
 	}
-	s := *wk.Settings()
-	s.Users = maps.Clone(s.Users)
+	s := wk.Settings().WithUsers(maps.Clone(wk.Settings().Users))
 	s.Users["frank"] = &User{Name: "frank", Groups: []string{"design"}}
 	s.JoinGroups()
-	s.memo = &peopleMemo{}
-	wk.Current.Store(&s)
+	wk.Current.Store(s)
 	again := (*AskError)(nil)
 	if _, err := wk.SharePrivateOp(alice, "journal", "journal", "", entries, ask.Digest()); !errors.As(err, &again) || !strings.Contains(again.Text(), "frank") {
 		t.Fatalf("not asked again: %v", err)

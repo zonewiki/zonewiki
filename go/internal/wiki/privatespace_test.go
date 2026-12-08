@@ -90,7 +90,7 @@ func TestAPrivateSpacesFileFailsClosed(t *testing.T) {
 		wk.Sees(p, AsUser("frank")) || slices.Contains(wk.SpaceNames(), "shared-with-bob") {
 		t.Errorf("members widened it: %+v", p)
 	}
-	if got := wk.Settings().spaces.spacesNaming("bob", nil, true, false); len(got) != 0 {
+	if got := wk.Settings().Spaces().spacesNaming("bob", nil, true, false); len(got) != 0 {
 		t.Errorf("bob's spaces: %v", got)
 	}
 	for name, text := range map[string]string{
@@ -159,9 +159,9 @@ func TestAnUnreadSpaceBookLeavesPrivateSpacesFolders(t *testing.T) {
 // tells a private space's file too, and the file's change is taken up.
 func TestAPrivateSpacesFileIsTakenUp(t *testing.T) {
 	wk := spacesWiki(t)
-	before := wk.Settings().spaces.key()
+	before := wk.Settings().Spaces().key()
 	writeSpace(t, wk, "~alice/journal", "title = Journal\n")
-	after := wk.Settings().spaces.key()
+	after := wk.Settings().Spaces().key()
 	if before == after {
 		t.Error("the key didn't change")
 	}
@@ -172,7 +172,7 @@ func TestAPrivateSpacesFileIsTakenUp(t *testing.T) {
 	if got := wk.PrivateSpaces(AsUser("alice")); len(got) != 1 || got[0].Title != "My journal" {
 		t.Errorf("%+v", got)
 	}
-	if b := wk.Settings().spaces; loadSpaceBook(wk.StatePath(spaceFilesDir), b) != b {
+	if b := wk.Settings().Spaces(); loadSpaceBook(wk.StatePath(spaceFilesDir), b) != b {
 		t.Error("a look with nothing changed made a new book")
 	}
 }
@@ -187,7 +187,7 @@ func TestAPrivateSpacesFileIsNoMadeSpaces(t *testing.T) {
 	if err != nil || slices.ContainsFunc(names, func(n string) bool { return strings.Contains(n, "~") || n == "journal" }) {
 		t.Errorf("%v %v", names, err)
 	}
-	if slices.Contains(wk.SpaceNames(), "journal") || wk.Settings().spaces.space("~alice") != nil {
+	if slices.Contains(wk.SpaceNames(), "journal") || wk.Settings().Spaces().space("~alice") != nil {
 		t.Error("a made space")
 	}
 }

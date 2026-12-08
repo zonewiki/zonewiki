@@ -157,7 +157,7 @@ func peoplePlaces(wk *Wiki) []Place {
 	for _, n := range SortedKeys(s.Users) {
 		places = append(places, Place{Kind: place.OfUser, Name: n})
 	}
-	for _, n := range s.spaces.names() {
+	for _, n := range s.Spaces().names() {
 		places = append(places, spacePlace(n))
 	}
 	return places
@@ -202,7 +202,7 @@ func peopleAnswers(wk *Wiki, naive bool) string {
 			fmt.Fprintf(&b, "%v to %v loses %q\n", p, q, lost)
 		}
 	}
-	for _, n := range append(s.spaces.names(), "nosuch") {
+	for _, n := range append(s.Spaces().names(), "nosuch") {
 		l := ListInfo{Name: "l", Owner: taskmodel.SpaceOwner(n)}
 		members := wk.ListMembers(l)
 		if naive {
@@ -673,7 +673,7 @@ func TestKeptPeopleAreHandedOutAsCopies(t *testing.T) {
 	if again := s.GroupMembers("dev"); !slices.Equal(again, dev) {
 		t.Errorf("dev's people after a caller changed what it was handed: %q, want %q", again, dev)
 	}
-	if again := wk.placePeople(s, place.Everyone()).in; slices.Contains(again, "intruder") {
+	if again := wk.placePeople(s, place.Everyone()).In(); slices.Contains(again, "intruder") {
 		t.Errorf("the main space's people after a caller changed a row of the Spaces page: %q", again)
 	}
 }
@@ -743,8 +743,8 @@ func TestPeopleMovedIsWorkedOutOnceAsAnew(t *testing.T) {
 			return s
 		}
 		before := load(mustParse(t, string(b)))
-		spaces := wk.Settings().spaces.byName()
-		if m := wk.Settings().spaces.mainKept(); m != nil {
+		spaces := wk.Settings().Spaces().byName()
+		if m := wk.Settings().Spaces().mainKept(); m != nil {
 			spaces = append(spaces, m)
 		}
 		lines := 0

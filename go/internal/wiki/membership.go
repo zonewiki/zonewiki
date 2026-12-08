@@ -25,6 +25,7 @@ package wiki
 
 import (
 	"cmp"
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -182,6 +183,27 @@ type memberList struct {
 	// archived is turned into what people may do (membershipIn).
 	archived bool
 }
+
+// Entries: the list's entries as written (members): shared, read, never
+// changed.
+func (l memberList) Entries() []memberEntry { return l.entries }
+
+// Closed: the list is an ended space's (closed).
+func (l memberList) Closed() bool { return l.closed }
+
+// Archived: the list is an archived space's (archived).
+func (l memberList) Archived() bool { return l.archived }
+
+// Role: what the entry lets whom it takes in do.
+func (e memberEntry) Role() SpaceRole { return e.role }
+
+// Anyone: the entry takes in every asker (anyone: the main space's
+// everyone).
+func (e memberEntry) Anyone() bool { return e.who == anyone }
+
+// Fact: the entry as a move's facts write it (memberFacts): whom it takes
+// in, the name and the role, as numbers and a quoted name ("2:\"bob\":1").
+func (e memberEntry) Fact() string { return fmt.Sprintf("%d:%q:%d", e.who, e.name, e.role) }
 
 // fixedList: a member list of these entries alone, worked out from a
 // place, without lookups.
@@ -560,14 +582,14 @@ func (s *Settings) tasksClosed(p Place) bool {
 // what a write there is refused with says so (WriteRefused).
 func (wk *Wiki) archivedTo(p Place, user Asker) bool {
 	list, ok := wk.settingsOf(user).membersIn(p)
-	return ok && list.archived && wk.member(p, user).in()
+	return ok && list.Archived() && wk.member(p, user).in()
 }
 
 // closedTo: user is in p, an ended space, where they read alone: what a
 // write there is refused with says so (WriteRefused), and Writes says no.
 func (wk *Wiki) closedTo(p Place, user Asker) bool {
 	list, ok := wk.settingsOf(user).membersIn(p)
-	return ok && list.closed && wk.member(p, user).in()
+	return ok && list.Closed() && wk.member(p, user).in()
 }
 
 // madePrivate: p is a made space Make private ended (Space.EndedPrivate),
@@ -602,10 +624,10 @@ func (wk *Wiki) listPeople(name string, entries []SpaceEntry) peopleOf {
 // nothing whatever the list says, is neither.
 func (wk *Wiki) roleChanges(was, after peopleOf) (lowered, raised []string) {
 	s := wk.Settings()
-	for _, name := range was.in {
-		_, stays := slices.BinarySearch(after.in, name)
-		_, wrote := slices.BinarySearch(was.writers, name)
-		_, writes := slices.BinarySearch(after.writers, name)
+	for _, name := range was.In() {
+		_, stays := slices.BinarySearch(after.In(), name)
+		_, wrote := slices.BinarySearch(was.Writers(), name)
+		_, writes := slices.BinarySearch(after.Writers(), name)
 		switch {
 		case !stays || wrote == writes || wk.IsViewer(s, name):
 		case writes:
@@ -637,7 +659,7 @@ func (wk *Wiki) reachesLess(mover Asker) bool {
 		return false
 	}
 	places := []Place{{Kind: place.OfUser, Name: mover.Name}, place.Everyone()}
-	for _, name := range s.spaces.spacesNaming(mover.Name, s.GroupsOf(mover.Name), true, s.IsAdmin(mover.Name)) {
+	for _, name := range s.Spaces().spacesNaming(mover.Name, s.GroupsOf(mover.Name), true, s.IsAdmin(mover.Name)) {
 		places = append(places, spacePlace(name))
 	}
 	return slices.ContainsFunc(places, func(p Place) bool {
@@ -688,7 +710,7 @@ func (wk *Wiki) spacePlaces(user Asker, closed bool) []Place {
 // asks under the request's own (taskSpaces).
 func (wk *Wiki) spacePlacesIn(s *Settings, user Asker, closed bool) []Place {
 	var out []Place
-	for _, name := range s.spaces.spacesNaming(user.Name, s.GroupsOf(user.Name), s.Users[user.Name] != nil, s.IsAdmin(user.Name)) {
+	for _, name := range s.Spaces().spacesNaming(user.Name, s.GroupsOf(user.Name), s.Users[user.Name] != nil, s.IsAdmin(user.Name)) {
 		if p := spacePlace(name); s.closedIn(p) == closed && wk.member(p, user).in() {
 			out = append(out, p)
 		}
@@ -739,7 +761,7 @@ func (wk *Wiki) MemberChoices(rq *Req) MemberNames {
 func (wk *Wiki) MenuSpaces(user Asker) []string {
 	var out []string
 	for _, p := range wk.SpacePlaces(user) {
-		if list, _ := wk.members(p); !list.archived {
+		if list, _ := wk.members(p); !list.Archived() {
 			out = append(out, p.Name)
 		}
 	}
@@ -820,7 +842,7 @@ func (wk *Wiki) taskSpaces(user Asker) []string {
 		return nil
 	}
 	if user.Name == taskfiles.Everyone.Name {
-		all := append(s.spaces.names(), KnownGroups(s)...)
+		all := append(s.Spaces().names(), KnownGroups(s)...)
 		slices.Sort(all)
 		return slices.Compact(all)
 	}
@@ -840,13 +862,13 @@ func (wk *Wiki) taskPrivateSpaces(user Asker) []string {
 	if !wk.hasPrivate(user) {
 		return nil
 	}
-	return wk.settingsOf(user).spaces.privateNames(user.Name)
+	return wk.settingsOf(user).Spaces().privateNames(user.Name)
 }
 
 // everyPrivateSpace: the private spaces of the user name whose file is
 // there and read, for Zonewiki itself (the task store's EveryOwner).
 func (wk *Wiki) everyPrivateSpace(name string) []string {
-	return wk.Settings().spaces.privateNames(name)
+	return wk.Settings().Spaces().privateNames(name)
 }
 
 // Theirs: p is a user's or a group's place that user sees: their own
@@ -863,7 +885,7 @@ func (wk *Wiki) Theirs(p Place, user Asker) bool {
 // (PlaceWho), who can be told of a page (MentionableOn), who a share
 // reaches (ShareTargets). A copy of placePeople's, the caller's to change.
 func (wk *Wiki) PlaceSeers(p Place) []string {
-	return slices.Clone(wk.placePeople(wk.Settings(), p).in)
+	return slices.Clone(wk.placePeople(wk.Settings(), p).In())
 }
 
 // placePeople: the people of the place p under the settings s (PlaceSeers),
@@ -874,8 +896,7 @@ func (wk *Wiki) PlaceSeers(p Place) []string {
 func (wk *Wiki) placePeople(s *Settings, p Place) peopleOf {
 	list, ok := s.membersIn(p)
 	if !ok {
-		return peopleOf{in: usersWhere(s, func(user Asker) bool { return wk.Sees(p, user) }),
-			writers: usersWhere(s, func(user Asker) bool { return wk.Writes(p, user) })}
+		return peopleWhere(s, func(user Asker) bool { return wk.Sees(p, user) }, func(user Asker) bool { return wk.Writes(p, user) })
 	}
 	return s.people().place(p, list)
 }
@@ -884,7 +905,7 @@ func (wk *Wiki) placePeople(s *Settings, p Place) peopleOf {
 // (placePeople), as its tasks are given: what asks whether a task can be
 // given to someone, or still is theirs (applyAssignee, AssigneeGone).
 func (wk *Wiki) writesIn(s *Settings, p Place, name string) bool {
-	_, in := slices.BinarySearch(wk.placePeople(s, p).writers, name)
+	_, in := slices.BinarySearch(wk.placePeople(s, p).Writers(), name)
 	return in
 }
 
@@ -894,6 +915,14 @@ func (wk *Wiki) writesIn(s *Settings, p Place, name string) bool {
 // files).
 func usersWhere(s *Settings, in func(user Asker) bool) []string {
 	return s.people().where(func(name string) bool { return in(AsUser(name)) })
+}
+
+// peopleWhere: the people of a place without a member list under the
+// settings s (placePeople): the users who can sign in of whom sees says
+// yes, and those of them of whom writes does, each asked as themselves,
+// A–Z, worked out on every call.
+func peopleWhere(s *Settings, sees, writes func(user Asker) bool) peopleOf {
+	return peopleOf{in: usersWhere(s, sees), writers: usersWhere(s, writes)}
 }
 
 // settingsPeople: who is in what under one set of settings, worked out
@@ -928,9 +957,20 @@ type peopleOf struct {
 	in, writers, owners []string
 }
 
+// In: the place's people, A–Z: shared, read, never changed.
+func (o peopleOf) In() []string { return o.in }
+
+// Writers: those of the place's people whose role there writes, A–Z:
+// shared, read, never changed.
+func (o peopleOf) Writers() []string { return o.writers }
+
+// Owners: those of the place's people it takes in as owners, A–Z: shared,
+// read, never changed.
+func (o peopleOf) Owners() []string { return o.owners }
+
 // peopleMemo: where the settings keep their settingsPeople, made with them
-// (LoadSettings) and anew for a copy that changes them (takeSpaces,
-// signedIn); settings made without one work it out on every call.
+// (LoadSettings) and anew for a copy that changes them (WithSpaces,
+// WithUsers); settings made without one work it out on every call.
 type peopleMemo struct {
 	mu    sync.Mutex
 	facts *settingsPeople
@@ -1053,9 +1093,9 @@ func (f *settingsPeople) kept(p Place) bool {
 // among the people of to; A–Z, none as nil.
 func (wk *Wiki) losers(from, to Place) []string {
 	s := wk.Settings()
-	there := wk.placePeople(s, to).in
+	there := wk.placePeople(s, to).In()
 	var out []string
-	for _, name := range wk.placePeople(s, from).in {
+	for _, name := range wk.placePeople(s, from).In() {
 		if _, in := slices.BinarySearch(there, name); !in {
 			out = append(out, name)
 		}
@@ -1067,7 +1107,7 @@ func (wk *Wiki) losers(from, to Place) []string {
 // p (placePeople), A–Z: by the shorter of the two, each looked up in the
 // other.
 func (wk *Wiki) seersAmong(s *Settings, p Place, names []string) []string {
-	seers := wk.placePeople(s, p).in
+	seers := wk.placePeople(s, p).In()
 	walk, in := names, seers
 	if len(seers) < len(names) {
 		walk, in = seers, names
@@ -1089,8 +1129,8 @@ func (wk *Wiki) readersAmong(s *Settings, p Place, names []string) []string {
 	people := wk.placePeople(s, p)
 	var out []string
 	for _, name := range names {
-		_, in := slices.BinarySearch(people.in, name)
-		_, writes := slices.BinarySearch(people.writers, name)
+		_, in := slices.BinarySearch(people.In(), name)
+		_, writes := slices.BinarySearch(people.Writers(), name)
 		if in && !writes && !slices.Contains(out, name) {
 			out = append(out, name)
 		}
@@ -1211,17 +1251,17 @@ func (wk *Wiki) WritersSaid(user Asker) map[string]WritersOf {
 	out := map[string]WritersOf{}
 	for _, p := range places {
 		people := wk.placePeople(s, p)
-		if len(people.writers) == len(people.in) {
+		if len(people.Writers()) == len(people.In()) {
 			continue
 		}
 		var readers []string
-		for _, name := range people.in {
-			if _, writes := slices.BinarySearch(people.writers, name); !writes {
+		for _, name := range people.In() {
+			if _, writes := slices.BinarySearch(people.Writers(), name); !writes {
 				readers = append(readers, name)
 			}
 		}
-		w := WritersOf{Names: append([]string{}, people.writers...)} // [], never null
-		if len(readers) < len(people.writers) {
+		w := WritersOf{Names: append([]string{}, people.Writers()...)} // [], never null
+		if len(readers) < len(people.Writers()) {
 			w = WritersOf{Names: readers, Readers: true}
 		}
 		out[cmp.Or(p.Name, addressMain)] = w

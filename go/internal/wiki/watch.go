@@ -899,11 +899,11 @@ func (wk *Wiki) signedIn(s *Settings, name string) *Settings {
 		return s
 	}
 	wk.signedInCopies.Add(1)
-	back, them := *s, *u
+	them := *u
 	them.Disabled, them.Pending = false, false
-	back.Users, back.memo = maps.Clone(s.Users), &peopleMemo{}
+	back := s.WithUsers(maps.Clone(s.Users))
 	back.Users[name] = &them
-	return &back
+	return back
 }
 
 // moveKeys: the entries of m under the keys to names, under their new

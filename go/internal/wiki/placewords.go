@@ -100,7 +100,7 @@ func (wk *Wiki) spaceWords(p Place) (title, list, sees fmt.Stringer) {
 // spaceWords' list and sees, of a place's list or of one typed (Share…).
 func listWords(l memberList) (list, sees fmt.Stringer) {
 	var entries []string
-	for _, e := range l.entries {
+	for _, e := range l.Entries() {
 		if w := e.word(); w != "" && !slices.Contains(entries, w) {
 			entries = append(entries, w)
 		}
@@ -142,12 +142,12 @@ func (wk *Wiki) whoReadsWrites(p Place) (string, bool) {
 	l, _ := wk.members(p)
 	roles := map[string]SpaceRole{}
 	var order []string
-	for _, e := range l.entries {
+	for _, e := range l.Entries() {
 		w := e.word()
 		if _, seen := roles[w]; !seen && w != "" {
 			order = append(order, w)
 		}
-		roles[w] = max(roles[w], e.role)
+		roles[w] = max(roles[w], e.Role())
 	}
 	var readers, writers []string
 	for _, w := range order {
@@ -205,7 +205,7 @@ func (wk *Wiki) WhoSees(p Place) string {
 // list has everyone in it (or the wiki has no users).
 func (wk *Wiki) everyoneIn(p Place) bool {
 	list, _ := wk.members(p)
-	return slices.ContainsFunc(list.entries, func(e memberEntry) bool { return e.who == anyone })
+	return slices.ContainsFunc(list.Entries(), memberEntry.Anyone)
 }
 
 // SpaceLabel: what the space p is called where it is offered among others
@@ -282,7 +282,7 @@ func (wk *Wiki) privateTitle(p Place) string {
 	if p.Space == "" {
 		return "Private"
 	}
-	if k := wk.Settings().spaces.privateKept(p.Name, p.Space); k != nil && k.Broken == "" && k.Title != "" {
+	if k := wk.Settings().Spaces().privateKept(p.Name, p.Space); k != nil && k.Broken == "" && k.Title != "" {
 		return k.Title
 	}
 	return p.Space

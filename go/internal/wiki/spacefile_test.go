@@ -518,7 +518,7 @@ func TestASpacesFileIsTakenUpBetweenRequests(t *testing.T) {
 	if !wk.Sees(spacePlace("recipes"), AsUser("frank")) || wk.SettingsError() == "" || wk.Settings().Users["frank"] == nil {
 		t.Errorf("after the request: frank in it %v, the settings' error %q", wk.Sees(spacePlace("recipes"), AsUser("frank")), wk.SettingsError())
 	}
-	if wk.Settings().from != before.from {
+	if !wk.Settings().SameFile(before) {
 		t.Error("the settings file was read again")
 	}
 }
@@ -608,7 +608,7 @@ func TestTheSpaceBooksKeyChangesWithEveryFile(t *testing.T) {
 	step := func(what string, change func()) {
 		t.Helper()
 		change()
-		k := wk.Settings().spaces.key()
+		k := wk.Settings().Spaces().key()
 		if was, ok := seen[k]; ok {
 			t.Errorf("after %s the key is that after %s", what, was)
 		}
@@ -619,7 +619,7 @@ func TestTheSpaceBooksKeyChangesWithEveryFile(t *testing.T) {
 	step("a made space's file", func() { writeSpace(t, wk, "recipes", "members = alice\n") })
 	step("its members", func() { writeSpace(t, wk, "recipes", "members = alice, bob\n") })
 	step("its title", func() { writeSpace(t, wk, "recipes", "title = Recipes\nmembers = alice, bob\n") })
-	titled := wk.Settings().spaces.key()
+	titled := wk.Settings().Spaces().key()
 	step("a private space's file", func() { writeSpace(t, wk, "~alice/journal", "title = Journal\n") })
 	step("the private one's title", func() { writeSpace(t, wk, "~alice/journal", "title = My journal\n") })
 	step("its mode", func() {
@@ -630,17 +630,17 @@ func TestTheSpaceBooksKeyChangesWithEveryFile(t *testing.T) {
 		_ = os.Chtimes(path, st.ModTime(), st.ModTime())
 		wk.takeSpacesNow()
 	})
-	gone := wk.Settings().spaces.key()
+	gone := wk.Settings().Spaces().key()
 	if err := os.Remove(path); err != nil {
 		t.Fatal(err)
 	}
 	wk.takeSpacesNow()
-	if k := wk.Settings().spaces.key(); k == gone || k != titled {
+	if k := wk.Settings().Spaces().key(); k == gone || k != titled {
 		t.Errorf("without the private space's file the key is %q, not that before it", k)
 	}
-	before := wk.Settings().spaces.key()
+	before := wk.Settings().Spaces().key()
 	wk.takeSpacesNow()
-	if after := wk.Settings().spaces.key(); after != before {
+	if after := wk.Settings().Spaces().key(); after != before {
 		t.Errorf("a look with nothing changed changed the key: %q, %q", before, after)
 	}
 }

@@ -13,10 +13,7 @@ import (
 // run; it fails while My tasks keeps it.
 func TestAReadersTaskThatCountsAsNoOnesIsNotInTheirMyTasks(t *testing.T) {
 	wk := spacesWiki(t)
-	writeSpace(t, wk, "x", "members = frank:owns\n")
-	wk.Settings().spaces.space("x").list = memberList{made: true, users: map[string]SpaceRole{
-		"bob": SpaceReads, "frank": SpaceOwns,
-	}}
+	writeSpace(t, wk, "x", "members = bob:reads, frank:owns\n")
 	task := &Task{Owner: taskmodel.SpaceOwner("x"), List: "todo", Assignee: "bob"}
 	if !wk.AssigneeGone(task) {
 		t.Fatal("bob's task of x is his, though he reads x alone")

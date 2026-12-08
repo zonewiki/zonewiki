@@ -61,7 +61,7 @@ func membersMark(sp Space) string {
 // listed, not ended, whose file reads, that user isn't in. Its file and
 // place.
 func (wk *Wiki) listedTo(s *Settings, user Asker, name string) (Space, Place, bool) {
-	k := s.spaces.space(name)
+	k := s.Spaces().space(name)
 	p, placed := managedPlace(name)
 	if k == nil || !placed || !s.ListedSpaces || accountGone(s, user.Name) || s.IsAdmin(user.Name) {
 		return Space{}, Place{}, false
@@ -104,7 +104,7 @@ func (wk *Wiki) askStands(a SpaceAsk, sp Space) bool {
 // holds an ask of theirs that stands. A watch file that can't be read
 // holds none.
 func (wk *Wiki) asked(s *Settings, sp Space, p Place, asker string) bool {
-	return slices.ContainsFunc(wk.placePeople(s, p).owners, func(owner string) bool {
+	return slices.ContainsFunc(wk.placePeople(s, p).Owners(), func(owner string) bool {
 		a, ok := wk.askIn(owner, askKey(sp.Name, asker))
 		return ok && wk.askStands(a, sp)
 	})
@@ -114,9 +114,9 @@ func (wk *Wiki) asked(s *Settings, sp Space, p Place, asker string) bool {
 // their owners hold it.
 func (wk *Wiki) asksToday(s *Settings, asker string) int {
 	n := 0
-	for _, name := range s.spaces.names() {
+	for _, name := range s.Spaces().names() {
 		p, ok := managedPlace(name)
-		if ok && slices.ContainsFunc(wk.placePeople(s, p).owners, func(owner string) bool {
+		if ok && slices.ContainsFunc(wk.placePeople(s, p).Owners(), func(owner string) bool {
 			a, ok := wk.askIn(owner, askKey(name, asker))
 			return ok && a.fresh(wk)
 		}) {
@@ -143,7 +143,7 @@ func (wk *Wiki) AskToJoin(user Asker, name string) error {
 		return nil
 	}
 	ask, key := SpaceAsk{At: wk.Now().Unix(), Members: membersMark(sp)}, askKey(name, user.Name)
-	for _, owner := range wk.placePeople(s, p).owners {
+	for _, owner := range wk.placePeople(s, p).Owners() {
 		told := false
 		wk.changeWatches(owner, func(w *Watched) bool {
 			if a, ok := w.Asks[key]; ok && wk.askStands(a, sp) {
@@ -227,7 +227,7 @@ func (wk *Wiki) ownsListed(owner, name, asker string) bool {
 			return false
 		}
 		_, p, ok := wk.listedTo(s, AsUser(asker), name)
-		if !ok || !slices.Contains(wk.placePeople(s, p).owners, owner) {
+		if !ok || !slices.Contains(wk.placePeople(s, p).Owners(), owner) {
 			return false
 		}
 	}

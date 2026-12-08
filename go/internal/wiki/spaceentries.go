@@ -410,11 +410,8 @@ func (wk *Wiki) logPeopleMoved(by string, before, after *Settings, renamed map[s
 // by name, for the Groups page: no space is named to anyone outside it.
 func (wk *Wiki) GroupSpacesSeen(user Asker, group string) []string {
 	var out []string
-	book := wk.Settings().spaces
-	if book == nil {
-		return nil
-	}
-	for _, name := range book.byGroup[group] {
+	book := wk.Settings().Spaces()
+	for _, name := range book.OfGroup(group) {
 		if p, ok := wk.PlaceAt(place.SpaceFolder(name)); ok && wk.Sees(p, user) {
 			out = append(out, book.space(name).Title)
 		}

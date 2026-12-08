@@ -296,8 +296,8 @@ func (wk *Wiki) memberFacts(places ...Place) string {
 	for _, p := range places {
 		l, ok := wk.members(p)
 		fmt.Fprintf(&b, "list %v %t", p, ok)
-		for _, e := range l.entries {
-			fmt.Fprintf(&b, " %d:%q:%d", e.who, e.name, e.role)
+		for _, e := range l.Entries() {
+			b.WriteString(" " + e.Fact())
 		}
 		b.WriteString("\n")
 	}

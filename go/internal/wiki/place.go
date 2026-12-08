@@ -220,7 +220,7 @@ func (wk *Wiki) placeOf(rel string, pulls bool) Place {
 	case !inside:
 		return Place{Kind: place.OfNoOne}
 	case name == place.UserMark && in && user != "" && s.Users[user] != nil:
-		return Place{Kind: place.OfUser, Name: user, Space: s.spaces.privateIn(user, below)}
+		return Place{Kind: place.OfUser, Name: user, Space: s.Spaces().privateIn(user, below)}
 	case !strings.HasPrefix(name, place.UserMark):
 		return spacePlace(name)
 	}
@@ -427,7 +427,7 @@ func (wk *Wiki) listsOwnerAt(path string) Owner {
 		return p.ListsOwner()
 	}
 	below, _ := strings.CutPrefix(strings.ToLower(path), place.UserFolder(p.Name)+"/")
-	if space, unread := wk.Settings().spaces.privateUnread(p.Name, below); unread {
+	if space, unread := wk.Settings().Spaces().privateUnread(p.Name, below); unread {
 		return taskmodel.PrivateSpaceOwner(p.Name, space)
 	}
 	return p.ListsOwner()

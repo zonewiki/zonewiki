@@ -215,6 +215,33 @@ type Settings struct {
 // AuthOn: the wiki has a login gate, a password or users.
 func (s *Settings) AuthOn() bool { return s.PasswordHash != "" || s.Users != nil }
 
+// Spaces: the spaces' files these settings carry (spaceBook), nil when none
+// were read: shared, read, never changed.
+func (s *Settings) Spaces() *spaceBook { return s.spaces }
+
+// WithSpaces: a copy of the settings that carries the spaces' files book,
+// with a memo of its own (peopleMemo), so nothing worked out for s is
+// taken for it; s itself is left as it is. Everything else is s's own,
+// shared with the copy (its users map among it).
+func (s *Settings) WithSpaces(book *spaceBook) *Settings {
+	c := *s
+	c.spaces, c.memo = book, &peopleMemo{}
+	return &c
+}
+
+// WithUsers: a copy of the settings with the users users and a memo of its
+// own, as WithSpaces makes one; s itself is left as it is.
+func (s *Settings) WithUsers(users map[string]*User) *Settings {
+	c := *s
+	c.Users, c.memo = users, &peopleMemo{}
+	return &c
+}
+
+// SameFile: s was read from the settings file old was read from
+// (LoadSettings), as a change of the spaces' files alone keeps it
+// (WithSpaces).
+func (s *Settings) SameFile(old *Settings) bool { return s.from == old.from }
+
 // Settings: the settings in effect. A new set takes effect only between
 // requests (betweenRequests), so a request sees one set from its checks to
 // its answer. What it returns is shared by every request: read, never
@@ -781,7 +808,7 @@ var ReloadEvery = time.Second
 // file's state for reloads.
 func (wk *Wiki) StartSettings(s *Settings) {
 	if wk.Cfg != nil {
-		s.spaces = loadSpaceBook(wk.StatePath(spaceFilesDir), s.spaces)
+		s = s.WithSpaces(loadSpaceBook(wk.StatePath(spaceFilesDir), s.Spaces()))
 	}
 	wk.Current.Store(s)
 	wk.settingsErr.Store(nil)
@@ -830,7 +857,7 @@ func (wk *Wiki) reloadSettings() error {
 	}
 	s, err = wk.usersCame(wk.LatestSettings(), s, f)
 	if s != nil {
-		s.spaces = loadSpaceBook(wk.StatePath(spaceFilesDir), wk.LatestSettings().spaces)
+		s = s.WithSpaces(loadSpaceBook(wk.StatePath(spaceFilesDir), wk.LatestSettings().Spaces()))
 	}
 	switch {
 	case errors.Is(err, errSettingsMoved):
@@ -943,10 +970,10 @@ func (wk *Wiki) betweenRequests(s *Settings) {
 // noshare cache), and its line in the log; for a change of the spaces'
 // files alone (the settings file read as before) that line alone.
 func (wk *Wiki) tookSettings(old, s *Settings) {
-	if old != nil && old.spaces != s.spaces {
-		oplog.Logf("took up the spaces' files in %s/%s/: %s", StateDirName, spaceFilesDir, spacesChange(old.spaces, s.spaces))
+	if old != nil && old.Spaces() != s.Spaces() {
+		oplog.Logf("took up the spaces' files in %s/%s/: %s", StateDirName, spaceFilesDir, spacesChange(old.Spaces(), s.Spaces()))
 	}
-	if old != nil && old.from == s.from {
+	if old != nil && s.SameFile(old) {
 		return // the spaces' files alone
 	}
 	oplog.Logf("reloaded %s", ConfigName())

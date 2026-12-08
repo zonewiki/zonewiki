@@ -121,7 +121,7 @@ func (wk *Wiki) ListedSpaces(rq *Req, justAsked string) []ListedSpace {
 		return nil
 	}
 	var out []ListedSpace
-	for _, name := range s.spaces.names() {
+	for _, name := range s.Spaces().names() {
 		if sp, p, ok := wk.listedTo(s, user, name); ok {
 			out = append(out, ListedSpace{Name: name, Title: sp.Title, Owners: listedOwners(s, sp),
 				Asked: name == justAsked || wk.asked(s, sp, p, user.Name)})
@@ -171,7 +171,7 @@ func (wk *Wiki) spaceShown(user Asker, name string, pages map[string]int, named 
 	}
 	s := wk.Settings()
 	people := wk.placePeople(s, p)
-	v := SpaceShown{Space: sp, People: slices.Clone(people.in), Owns: wk.OwnedBy(p, user), In: wk.Sees(p, user), Writes: wk.Writes(p, user),
+	v := SpaceShown{Space: sp, People: slices.Clone(people.In()), Owns: wk.OwnedBy(p, user), In: wk.Sees(p, user), Writes: wk.Writes(p, user),
 		Manages: wk.ManagesSpace(user, name), Lists: wk.OwnsSpace(user, name), Pages: pages[name], Restores: sp.Ended && wk.RestoresSpace(user, name)}
 	for _, e := range sp.Entries {
 		if e.Who != place.EveryoneEntry && e.Who != place.AdminsEntry && !named[e.Who] {
@@ -186,7 +186,7 @@ func (wk *Wiki) spaceShown(user Asker, name string, pages map[string]int, named 
 	// Its owners as its list takes them in (placePeople): the list as read
 	// where it can be read and the space isn't ended, the only case asked.
 	v.NoOwner = !sp.Ended && sp.Broken == "" &&
-		!slices.ContainsFunc(people.owners, func(name string) bool { return !wk.IsViewer(s, name) })
+		!slices.ContainsFunc(people.Owners(), func(name string) bool { return !wk.IsViewer(s, name) })
 	return v, true
 }
 
