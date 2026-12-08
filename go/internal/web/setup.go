@@ -18,6 +18,7 @@ import (
 	"strings"
 	"unicode/utf8"
 	"zonewiki/internal/oplog"
+	"zonewiki/internal/place"
 	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/wiki"
 )
@@ -125,7 +126,7 @@ func (sv *Server) setupRoute(w http.ResponseWriter, r *http.Request) {
 // sent, "" for nothing.
 func setupFormError(r *http.Request, name, password string) string {
 	switch {
-	case name != "" && !wiki.UserNameRE.MatchString(name):
+	case name != "" && !place.UserNameRE.MatchString(name):
 		return "A user name has lowercase letters, digits and hyphens (alice, mary-ann)."
 	case wiki.NewUserNameRefused(name):
 		return wiki.ReservedNameMsg(name).String()

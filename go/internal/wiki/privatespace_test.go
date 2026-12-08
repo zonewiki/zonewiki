@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"zonewiki/internal/place"
 )
 
 // A private space is found by its file in the space book, under its very
@@ -15,7 +16,7 @@ import (
 // the personal space's. Case is folded as PlaceOf folds the rest of the path.
 func TestAPrivateSpaceIsFoundByItsFile(t *testing.T) {
 	wk := spacesWiki(t)
-	alice := func(space string) Place { return Place{Kind: OfUser, Name: "alice", Space: space} }
+	alice := func(space string) Place { return Place{Kind: place.OfUser, Name: "alice", Space: space} }
 	if got := wk.PlaceOf("spaces/~/alice/journal/x"); got != alice("") {
 		t.Errorf("without a file: %+v", got)
 	}
@@ -29,10 +30,10 @@ func TestAPrivateSpaceIsFoundByItsFile(t *testing.T) {
 		"spaces/~/alice/journal.md":          alice(""),
 		"spaces/~/alice/journaſ/x":           alice(""), // a look-alike is another folder's name
 		"spaces/~/alice/x/journal/y":         alice(""),
-		"spaces/~/bob/journal/x":             {Kind: OfUser, Name: "bob"},
-		"spaces/journal/x":                   {Kind: OfSpace, Name: "journal"},
-		"spaces/~alice/journal/x":            {Kind: OfNoOne},
-		"spaces/~/alice/journal/../../bob/x": {Kind: OfUser, Name: "bob"},
+		"spaces/~/bob/journal/x":             {Kind: place.OfUser, Name: "bob"},
+		"spaces/journal/x":                   {Kind: place.OfSpace, Name: "journal"},
+		"spaces/~alice/journal/x":            {Kind: place.OfNoOne},
+		"spaces/~/alice/journal/../../bob/x": {Kind: place.OfUser, Name: "bob"},
 	} {
 		if got := wk.PlaceOf(rel); got != want {
 			t.Errorf("%s: %+v, want %+v", rel, got, want)
@@ -82,10 +83,10 @@ func TestAUsersPrivateSpacesAreTheirsAlone(t *testing.T) {
 // one's for no user. None makes a made space.
 func TestAPrivateSpacesFileFailsClosed(t *testing.T) {
 	wk := spacesWiki(t)
-	alice := Place{Kind: OfUser, Name: "alice"}
+	alice := Place{Kind: place.OfUser, Name: "alice"}
 	writeSpace(t, wk, "~alice/shared-with-bob", "members = bob:owns, everyone\ntitle = Mine\n")
 	p := wk.PlaceOf("spaces/~/alice/shared-with-bob/x")
-	if p != (Place{Kind: OfUser, Name: "alice", Space: "shared-with-bob"}) || wk.CanSee(AsUser("bob"), "spaces/~/alice/shared-with-bob/x") ||
+	if p != (Place{Kind: place.OfUser, Name: "alice", Space: "shared-with-bob"}) || wk.CanSee(AsUser("bob"), "spaces/~/alice/shared-with-bob/x") ||
 		wk.Sees(p, AsUser("frank")) || slices.Contains(wk.SpaceNames(), "shared-with-bob") {
 		t.Errorf("members widened it: %+v", p)
 	}
@@ -119,7 +120,7 @@ func TestAPrivateSpacesFileFailsClosed(t *testing.T) {
 		t.Errorf("a folder as the file: %+v", got)
 	}
 	writeSpace(t, wk, "~nobody/journal", "title = x\n")
-	if got := wk.PlaceOf("spaces/~/nobody/journal/x"); got != (Place{Kind: OfNoOne}) {
+	if got := wk.PlaceOf("spaces/~/nobody/journal/x"); got != (Place{Kind: place.OfNoOne}) {
 		t.Errorf("no user's: %+v", got)
 	}
 	writeSpace(t, wk, "~alice/journal", "title = Journal\n")
@@ -146,7 +147,7 @@ func TestAnUnreadSpaceBookLeavesPrivateSpacesFolders(t *testing.T) {
 		t.Fatal(err)
 	}
 	log := stderrOf(t, wk.takeSpacesNow)
-	if got := wk.PlaceOf("spaces/~/alice/journal/x"); got != (Place{Kind: OfUser, Name: "alice"}) || !wk.CanSee(AsUser("alice"), "spaces/~/alice/journal/x") {
+	if got := wk.PlaceOf("spaces/~/alice/journal/x"); got != (Place{Kind: place.OfUser, Name: "alice"}) || !wk.CanSee(AsUser("alice"), "spaces/~/alice/journal/x") {
 		t.Errorf("%+v", got)
 	}
 	if !strings.Contains(log, "can't be read") {
@@ -231,7 +232,7 @@ func TestAPrivateSpacesNameIsChecked(t *testing.T) {
 	if got := wk.PlaceOf("spaces/~/alice/index/a"); got.Space != "" {
 		t.Errorf("index: %+v", got)
 	}
-	if got, ok := wk.PlaceAt("spaces/~/alice"); !ok || got != (Place{Kind: OfUser, Name: "alice"}) {
+	if got, ok := wk.PlaceAt("spaces/~/alice"); !ok || got != (Place{Kind: place.OfUser, Name: "alice"}) {
 		t.Errorf("the personal folder: %+v %v", got, ok)
 	}
 	if got, ok := wk.PlaceAt("spaces/~/alice/x"); !ok || got.Space != "x" {
@@ -248,7 +249,7 @@ func TestThePeopleOfNoPrivateSpaceAreNotKept(t *testing.T) {
 	wk := spacesWiki(t)
 	writeSpace(t, wk, "~alice/journal", "title = x\n")
 	f := wk.Settings().people()
-	if !f.kept(Place{Kind: OfUser, Name: "alice", Space: "journal"}) || f.kept(Place{Kind: OfUser, Name: "alice", Space: "nofile"}) {
+	if !f.kept(Place{Kind: place.OfUser, Name: "alice", Space: "journal"}) || f.kept(Place{Kind: place.OfUser, Name: "alice", Space: "nofile"}) {
 		t.Error("kept wrongly")
 	}
 }
@@ -288,7 +289,7 @@ func TestPrivatePlacesHoldThePrivateSpaces(t *testing.T) {
 	writeSpace(t, wk, "~alice/papers", "title = A papers\n")
 	writeSpace(t, wk, "~alice/journal", "title = B journal\n")
 	got := wk.PrivatePlaces(AsUser("alice"))
-	want := []Place{{Kind: OfUser, Name: "alice"}, wk.PlaceOf("spaces/~/alice/papers/x"), wk.PlaceOf("spaces/~/alice/journal/x")}
+	want := []Place{{Kind: place.OfUser, Name: "alice"}, wk.PlaceOf("spaces/~/alice/papers/x"), wk.PlaceOf("spaces/~/alice/journal/x")}
 	if !slices.Equal(got, want) || want[1].Space != "papers" {
 		t.Errorf("%+v, want %+v", got, want)
 	}
@@ -303,7 +304,7 @@ func TestPrivatePlacesHoldThePrivateSpaces(t *testing.T) {
 		t.Fatal(err)
 	}
 	stderrOf(t, wk.takeSpacesNow)
-	if got := wk.PrivatePlaces(AsUser("alice")); !slices.Equal(got, []Place{{Kind: OfUser, Name: "alice"}}) {
+	if got := wk.PrivatePlaces(AsUser("alice")); !slices.Equal(got, []Place{{Kind: place.OfUser, Name: "alice"}}) {
 		t.Errorf("the book unreadable: %+v", got)
 	}
 }
@@ -317,7 +318,7 @@ func TestAPrivateSpacesUploadIsKnownByItsAddress(t *testing.T) {
 	wk := spacesWiki(t)
 	writeSpace(t, wk, "~alice/journal", "title = Journal\n")
 	p, ok := wk.UploadPlace(AsUser("alice"), "spaces/~/alice/journal/x")
-	if want := (Place{Kind: OfUser, Name: "alice", Space: "journal"}); !ok || p != want {
+	if want := (Place{Kind: place.OfUser, Name: "alice", Space: "journal"}); !ok || p != want {
 		t.Fatalf("UploadPlace %+v %v", p, ok)
 	}
 	url := UploadURL(p, "a b.png")
@@ -328,10 +329,10 @@ func TestAPrivateSpacesUploadIsKnownByItsAddress(t *testing.T) {
 	if len(refs) != 2 || refs[0].folder != "spaces/~alice/journal" || refs[0].file != "a b.png" || refs[1].folder != "spaces/~alice" {
 		t.Errorf("uploadRefs %+v", refs)
 	}
-	if m := PrivateUploadRE.FindStringSubmatch("/spaces/~alice/journal/_assets/a.png"); m == nil || m[2] != "~alice/journal" || m[3] != "a.png" {
+	if m := place.PrivateUploadRE.FindStringSubmatch("/spaces/~alice/journal/_assets/a.png"); m == nil || m[2] != "~alice/journal" || m[3] != "a.png" {
 		t.Errorf("PrivateUploadRE %q", m)
 	}
-	if PrivateUploadRE.MatchString("/spaces/dev/x/_assets/a.png") {
+	if place.PrivateUploadRE.MatchString("/spaces/dev/x/_assets/a.png") {
 		t.Error("a made space's subfolder is no upload's address")
 	}
 	if got := EncodeUploadLinks("![a](/spaces/~alice/journal/_assets/a b.png)"); got != "![a](/spaces/~alice/journal/_assets/a%20b.png)" {

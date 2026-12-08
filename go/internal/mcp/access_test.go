@@ -12,6 +12,7 @@ import (
 	"testing"
 	"zonewiki/internal/asker"
 	"zonewiki/internal/jsonobj"
+	"zonewiki/internal/place"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
 )
@@ -296,7 +297,7 @@ func TestTheInstructionsSayWhatTheUserDoesInEachSpace(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	members(wiki.MainSpaceName, "everyone:reads, alice:owns")
+	members(place.MainSpaceName, "everyone:reads, alice:owns")
 	outsider := tl.GroupsNote(wiki.AsUser("erin"))
 	members("book", "alice:owns, bob:writes, carol:reads, dan:reads, @dev:writes")
 	readOnly := wiki.Less{ReadOnly: true}.Asker("alice")

@@ -20,6 +20,7 @@ import (
 	"strings"
 	"time"
 	"zonewiki/internal/oplog"
+	"zonewiki/internal/place"
 	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/wiki"
 )
@@ -120,7 +121,7 @@ func (sv *Server) usersPage(w http.ResponseWriter, r *http.Request) {
 	}
 	done := ""
 	name := r.URL.Query().Get("user")
-	if r.URL.Query().Get("done") == "revoke" && wiki.UserNameRE.MatchString(name) {
+	if r.URL.Query().Get("done") == "revoke" && place.UserNameRE.MatchString(name) {
 		done = "Revoked the link for " + name + ": it no longer works."
 	} else if u := sv.wk.LatestSettings().Users[name]; u != nil {
 		done = usersEmailDone(r.URL.Query().Get("done"), name)
@@ -138,9 +139,9 @@ func (sv *Server) usersPage(w http.ResponseWriter, r *http.Request) {
 		case "approve":
 			done = "Approved " + name + ": they can sign in now."
 		}
-	} else if r.URL.Query().Get("done") == "remove" && wiki.UserNameRE.MatchString(name) {
+	} else if r.URL.Query().Get("done") == "remove" && place.UserNameRE.MatchString(name) {
 		done = "Removed " + name + "."
-		if folder := wiki.UserFolder(name); wiki.IsDir(filepath.Join(sv.wk.Cfg.Data, folder)) {
+		if folder := place.UserFolder(name); wiki.IsDir(filepath.Join(sv.wk.Cfg.Data, folder)) {
 			done += " Their private pages and tasks stay in the wiki, in " + folder + "/, seen by no one."
 		}
 	}
@@ -169,7 +170,7 @@ func (sv *Server) usersData(r *http.Request) *usersView {
 		row := userRow{Name: name, Role: u.Role, Email: u.Email, EmailPending: u.EmailPending, Groups: strings.Join(u.Groups, ", "), Token: u.MCPToken != "" || u.MCPReadToken != "",
 			Also:     strings.Join(slices.DeleteFunc(slices.Clone(u.In), func(g string) bool { return slices.Contains(u.Groups, g) }), ", "),
 			Disabled: u.Disabled, Pending: u.Pending, Shared: u.Shared,
-			Me: name == me.Name, Private: wiki.IsDir(filepath.Join(sv.wk.Cfg.Data, wiki.UserFolder(name)))}
+			Me: name == me.Name, Private: wiki.IsDir(filepath.Join(sv.wk.Cfg.Data, place.UserFolder(name)))}
 		if !s.Assignable(name) {
 			row.Tasks = assigned[name]
 		}

@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"zonewiki/internal/place"
 
 	"zonewiki/internal/taskfiles"
 )
@@ -240,7 +241,7 @@ func endFilesWordsAsked(t *testing.T, wk *Wiki, pages string, sharing bool) stri
 	wk.PagesMu.Lock()
 	defer wk.PagesMu.Unlock()
 	var ask *AskError
-	if _, err := wk.EndSpaceOp(AsUser("alice"), "shed", pages, mainSpaceFile, "old-shed", "", sharing); !errors.As(err, &ask) {
+	if _, err := wk.EndSpaceOp(AsUser("alice"), "shed", pages, place.MainSpaceFile, "old-shed", "", sharing); !errors.As(err, &ask) {
 		t.Fatalf("%s: not asked: %v", pages, err)
 	}
 	return ask.Text()

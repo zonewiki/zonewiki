@@ -37,6 +37,7 @@ import (
 	"unicode/utf8"
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/mdtext"
+	"zonewiki/internal/place"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
 )
@@ -742,11 +743,11 @@ func (wk *Wiki) seesPathIn(user Asker, rel string, p Place, past bool, at string
 // the old layout's folder (groups/<name>/) is the same place's
 // (HistoryPlaceOf), so its _tasks/ is read where it went (FormerPathNow).
 func (wk *Wiki) inPlaceTasks(rel string, p Place) bool {
-	owner, ok := p.tasksOwner()
+	owner, ok := p.TasksOwner()
 	if !ok {
 		return false
 	}
-	if now, former := FormerPathNow(rel); former && wk.HistoryPlaceOf(rel) == p {
+	if now, former := place.FormerPathNow(rel); former && wk.HistoryPlaceOf(rel) == p {
 		rel = now
 	}
 	dir, ok := wk.WikiRel(wk.TaskFiles.Dir(owner))
@@ -861,7 +862,7 @@ func (wk *Wiki) unseenTaskOwners(user Asker, hidden []string) []Owner {
 	var unseen []Owner
 	for _, f := range hidden {
 		p := wk.HistoryPlaceOf(f)
-		if owner, ok := p.tasksOwner(); ok && !slices.Contains(unseen, owner) && !wk.seesTasksAt(user, p) {
+		if owner, ok := p.TasksOwner(); ok && !slices.Contains(unseen, owner) && !wk.seesTasksAt(user, p) {
 			unseen = append(unseen, owner)
 		}
 	}
@@ -905,7 +906,7 @@ func (wk *Wiki) listsNamedAt(sha, msg string, unseen []Owner) ([]string, bool) {
 func (wk *Wiki) listCameToSeen(user Asker, sha, msg string, named []string) bool {
 	for _, c := range wk.commitChanges(sha) {
 		p := wk.HistoryPlaceOf(c.Path)
-		if owner, ok := p.tasksOwner(); ok && wk.seesTasksAt(user, p) {
+		if owner, ok := p.TasksOwner(); ok && wk.seesTasksAt(user, p) {
 			if rel, _ := wk.WikiRel(wk.TaskFiles.ListsPath(owner)); rel == c.Path {
 				for _, l := range named {
 					if !saysListCameTo(msg, l, owner) {
@@ -1154,7 +1155,7 @@ func (wk *Wiki) hideCommitNames(user Asker, sha, msg string, hidden []string) st
 	if strings.Contains(msg, "#") && wk.namesListUnseen(user, msg) {
 		return msgListChangedHidden.With().String()
 	}
-	main := Everyone()
+	main := place.Everyone()
 	inMain := wk.Sees(main, user)
 	if !namesKeptDir(msg) && inMain {
 		return msg

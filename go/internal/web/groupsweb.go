@@ -15,6 +15,7 @@ import (
 	"slices"
 	"strings"
 	"zonewiki/internal/asker"
+	"zonewiki/internal/place"
 	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/wiki"
 )
@@ -96,7 +97,7 @@ func (sv *Server) groupsRoute(w http.ResponseWriter, r *http.Request) {
 	}
 	q := r.URL.Query()
 	done := sv.groupsDone(userOf(r), q.Get("done"), q.Get("group"), q.Get("left"))
-	if g := q.Get("group"); q.Get("done") == "left" && wiki.GroupNameRE.MatchString(g) && !sv.wk.LatestSettings().MemberOf(userOf(r).Name, g) {
+	if g := q.Get("group"); q.Get("done") == "left" && place.GroupNameRE.MatchString(g) && !sv.wk.LatestSettings().MemberOf(userOf(r).Name, g) {
 		done = "You are no longer in " + g + ", nor in the spaces you were in only by it. Its owners can put you back."
 	}
 	if q.Get("done") == "removed" {
@@ -116,7 +117,7 @@ func (sv *Server) groupsDone(user asker.Asker, done, group, left string) string 
 		return ""
 	}
 	// A group an admin made of no groups any more may be gone: that is said.
-	if !wiki.GroupNameRE.MatchString(group) || (done != "includes" && !slices.Contains(wiki.KnownGroups(s), group)) {
+	if !place.GroupNameRE.MatchString(group) || (done != "includes" && !slices.Contains(wiki.KnownGroups(s), group)) {
 		return ""
 	}
 	switch done {
@@ -239,7 +240,7 @@ func (sv *Server) groupRemoveRoute(w http.ResponseWriter, r *http.Request) {
 // groupRemoved: what a removal did, of a name that is a group's (a link
 // can't make the page say anything else): "" unless the group is gone.
 func (sv *Server) groupRemoved(group string) string {
-	if !wiki.GroupNameRE.MatchString(group) || slices.Contains(wiki.KnownGroups(sv.wk.LatestSettings()), group) {
+	if !place.GroupNameRE.MatchString(group) || slices.Contains(wiki.KnownGroups(sv.wk.LatestSettings()), group) {
 		return ""
 	}
 	return "Removed the group " + group + ". No space's member list names it any more."

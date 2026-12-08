@@ -19,6 +19,7 @@ import (
 	"regexp"
 	"strings"
 	"time"
+	"zonewiki/internal/place"
 
 	"zonewiki/internal/mdimport"
 	"zonewiki/internal/mdtext"
@@ -186,7 +187,7 @@ func (wk *Wiki) ImportFolder(user Asker, who, typed, zip string) string {
 			folder = own + "/" + folder
 		}
 	case isGroup:
-		if own := SpaceFolder(g); !strings.HasPrefix(folder+"/", own+"/") {
+		if own := place.SpaceFolder(g); !strings.HasPrefix(folder+"/", own+"/") {
 			folder = own + "/" + folder
 		}
 	}

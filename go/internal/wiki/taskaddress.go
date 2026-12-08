@@ -11,11 +11,12 @@ package wiki
 import (
 	"net/url"
 	"strings"
+	"zonewiki/internal/place"
 	"zonewiki/internal/taskmodel"
 )
 
 // The words of a list's address that stand for a space but are no space's
-// name (spaceName refuses them): the asker's personal space and the main
+// name (SpaceName refuses them): the asker's personal space and the main
 // space.
 const (
 	addressPrivate = "private"
@@ -48,14 +49,14 @@ func ParseListAddress(s string) ListAddress {
 // privateSpaceAddress: the private space and the list's name of an address
 // s, private/<space>/<name> once cleaned (CleanList); false for any other,
 // one with more parts, a space no private space can be named
-// (privateSpaceName) or one that cleaning changed in more than its ASCII
+// (PrivateSpaceName) or one that cleaning changed in more than its ASCII
 // case ("my journal" isn't my-journal, a Kelvin sign no k) too.
 func privateSpaceAddress(s string) (space, name string, ok bool) {
 	rest, private := strings.CutPrefix(CleanList(s), addressPrivate+"/")
 	space, name, cut := strings.Cut(rest, "/")
 	head := addressPrivate + "/" + space + "/"
 	typed := strings.TrimSpace(strings.TrimLeft(strings.TrimSpace(s), "#"))
-	if !private || !cut || !privateSpaceName(space) || name == "" || strings.Contains(name, "/") ||
+	if !private || !cut || !place.PrivateSpaceName(space) || name == "" || strings.Contains(name, "/") ||
 		len(typed) < len(head) || !strings.EqualFold(typed[:len(head)], head) {
 		return "", "", false
 	}

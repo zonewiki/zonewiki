@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"zonewiki/internal/place"
 )
 
 // spaceFileText: the space name's file as it is on disk, "" for none.
@@ -48,7 +49,7 @@ func TestMoveToSpacesWritesTheSpacesFiles(t *testing.T) {
 	if !wk.ManagesSpace(AsUser("bob"), "ops") || wk.ManagesSpace(AsUser("alice"), "dev") || wk.ManagesSpace(AsUser("bob"), "dev") {
 		t.Error("who manages the groups' spaces isn't their owners")
 	}
-	if got := wk.PlaceSeers(Everyone()); !slices.Equal(got, []string{"alice", "bob"}) {
+	if got := wk.PlaceSeers(place.Everyone()); !slices.Equal(got, []string{"alice", "bob"}) {
 		t.Errorf("the main space is seen by %v", got)
 	}
 	log := fileText(t, wk.StatePath(spacesLogName))
@@ -132,9 +133,9 @@ func TestMoveToSpacesMainSpaceAtTheUpgrade(t *testing.T) {
 		{"2", "", ""},
 	} {
 		wk := layoutWiki(t, c.format, "index.md", "# H\n")
-		_ = os.Remove(wk.StatePath(spaceFilesDir, mainSpaceFile))
+		_ = os.Remove(wk.StatePath(spaceFilesDir, place.MainSpaceFile))
 		if c.there != "" {
-			_ = os.WriteFile(wk.StatePath(spaceFilesDir, mainSpaceFile), []byte(c.there), 0o600)
+			_ = os.WriteFile(wk.StatePath(spaceFilesDir, place.MainSpaceFile), []byte(c.there), 0o600)
 		}
 		wk.takeSpacesNow()
 		lines, _ := wk.SpacesMoveDryRun()
@@ -144,7 +145,7 @@ func TestMoveToSpacesMainSpaceAtTheUpgrade(t *testing.T) {
 		if _, err := startMove(t, wk); err != nil {
 			t.Fatal(err)
 		}
-		if got := spaceFileText(wk, mainSpaceFile); got != c.want {
+		if got := spaceFileText(wk, place.MainSpaceFile); got != c.want {
 			t.Errorf("format %s, %q: the main space's file %q", c.format, c.there, got)
 		}
 		said := strings.Join(wk.SpacesStartLines(), "\n")

@@ -17,6 +17,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"zonewiki/internal/place"
 )
 
 // moveWiki: alice in dev and ops, carol in dev, bob in ops and far, erin
@@ -136,11 +137,11 @@ func TestAnAdminHasNoSayOfTheirOwn(t *testing.T) {
 		}
 	}
 	for _, who := range []string{"dana", "erin"} {
-		_, _, err := wk.CheckRename(AsUser(who), "x", UserFolder(who)+"/x", "")
+		_, _, err := wk.CheckRename(AsUser(who), "x", place.UserFolder(who)+"/x", "")
 		if q, ok := asked(err); !ok || !strings.Contains(q, "will no longer see “x”") {
 			t.Errorf("%s: x → own: %v", who, err)
 		}
-		if _, _, err := wk.CheckRename(AsUser(who), "x", UserFolder(who)+"/x", yesTo(wk, AsUser(who), "x", UserFolder(who)+"/x")); err != nil {
+		if _, _, err := wk.CheckRename(AsUser(who), "x", place.UserFolder(who)+"/x", yesTo(wk, AsUser(who), "x", place.UserFolder(who)+"/x")); err != nil {
 			t.Errorf("%s: x → own, asked: %v", who, err)
 		}
 	}
@@ -357,7 +358,7 @@ func TestAFolderMoveSaysNothingOfWhatItDoesntSee(t *testing.T) {
 func TestAMoveToAndFromANarrowedMainSpace(t *testing.T) {
 	t.Parallel()
 	wk := moveWiki(t)
-	writeSpace(t, wk, mainSpaceFile, "members = alice, carol:owns\n")
+	writeSpace(t, wk, place.MainSpaceFile, "members = alice, carol:owns\n")
 	erin := AsUser("erin")
 	_, _, err := wk.CheckRename(erin, "spaces/~/erin/x", "y", yesTo(wk, erin, "spaces/~/erin/x", "y"))
 	if err == nil || strings.Contains(err.Error(), "alice") || strings.Contains(err.Error(), "carol") {
@@ -383,7 +384,7 @@ func TestAMoveToAndFromANarrowedMainSpace(t *testing.T) {
 			t.Errorf("%s → %s: %v, not %q", c.from, c.to, err, c.want)
 		}
 	}
-	writeSpace(t, wk, mainSpaceFile, "title = Handbook\nmembers = alice, carol:owns\n")
+	writeSpace(t, wk, place.MainSpaceFile, "title = Handbook\nmembers = alice, carol:owns\n")
 	_, _, err = wk.CheckRename(alice, "spaces/dev/x", "y", "")
 	if q, _ := asked(err); !strings.Contains(q, "in Handbook, alice and carol see it.") {
 		t.Errorf("a titled main space: %v", err)
@@ -589,7 +590,7 @@ func linkWiki(t *testing.T) (*Wiki, map[string]string) {
 	for _, f := range []string{"dev", "ops", "far", "owned", "~alice", ""} {
 		rel := "links.md"
 		if f != "" {
-			rel = AddressedFolder(f) + "/links.md"
+			rel = place.AddressedFolder(f) + "/links.md"
 		}
 		files[f] = filepath.Join(wk.Cfg.Data, filepath.FromSlash(rel))
 		if err := os.WriteFile(files[f], []byte(linkText), 0o666); err != nil {
@@ -732,7 +733,7 @@ func TestANotesMoveRepointsLinksOnlyInTheSpaceItGoesTo(t *testing.T) {
 		for _, f := range []string{"ops", "far", "dev", ""} {
 			rel := "links.md"
 			if f != "" {
-				rel = AddressedFolder(f) + "/links.md"
+				rel = place.AddressedFolder(f) + "/links.md"
 			}
 			files[f] = filepath.Join(wk.Cfg.Data, filepath.FromSlash(rel))
 			if err := os.WriteFile(files[f], []byte(text), 0o666); err != nil {
@@ -1027,7 +1028,7 @@ func placeLinks(t *testing.T, wk *Wiki, target string, places ...string) map[str
 	for _, f := range places {
 		rel := "links.md"
 		if f != "" {
-			rel = AddressedFolder(f) + "/links.md"
+			rel = place.AddressedFolder(f) + "/links.md"
 		}
 		files[f] = filepath.Join(wk.Cfg.Data, filepath.FromSlash(rel))
 		_ = os.MkdirAll(filepath.Dir(files[f]), 0o777)
@@ -1316,7 +1317,7 @@ func TestAMoverOutsideTheMainSpaceCommitsNoneOfItsText(t *testing.T) {
 		t.Fatal(err)
 	}
 	carol := AsUser("carol")
-	if wk.Sees(Everyone(), carol) {
+	if wk.Sees(place.Everyone(), carol) {
 		t.Fatal("carol sees the main space")
 	}
 	if err := os.WriteFile(files[""], []byte("Alice's secret, see [[spaces/~/carol/p]].\n"), 0o666); err != nil {
@@ -1556,7 +1557,7 @@ func TestALinkThatCantBeRepointedIsToldOnlyWhereTheMoverSees(t *testing.T) {
 				newTestTask(t, wk, "bob", "See [[x]], [[f/p]] and [["+note+"]]", true)
 				var locked string
 				if where != "" {
-					dir := filepath.Join(wk.Cfg.Data, filepath.FromSlash(AddressedFolder(where)))
+					dir := filepath.Join(wk.Cfg.Data, filepath.FromSlash(place.AddressedFolder(where)))
 					switch kind {
 					case "page":
 						locked = filepath.Join(dir, "sub")

@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"zonewiki/internal/place"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
 )
@@ -42,7 +43,7 @@ func TestAFailedMoveCarriesNoFiles(t *testing.T) {
 	}
 	a := newTestTask(t, wk, "alice", "Sow", false, "list", "board")
 	b := newTestTask(t, wk, "alice", "Reap", false, "list", "garden/rows")
-	src := filepath.Join(wk.Cfg.Data, filepath.FromSlash(TaskFilesFolder(taskmodel.SharedOwner, a.ID)))
+	src := filepath.Join(wk.Cfg.Data, filepath.FromSlash(place.TaskFilesFolder(taskmodel.SharedOwner, a.ID)))
 	if err := os.MkdirAll(src, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -79,7 +80,7 @@ func TestAFailedMoveCarriesNoFiles(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(src, "plan.txt")); err != nil {
 		t.Errorf("the task's file left its space: %v", err)
 	}
-	dest := filepath.Join(wk.Cfg.Data, filepath.FromSlash(TaskFilesFolder(garden, a.ID)))
+	dest := filepath.Join(wk.Cfg.Data, filepath.FromSlash(place.TaskFilesFolder(garden, a.ID)))
 	if _, err := os.Stat(dest); err == nil {
 		t.Error("the task's files are in the space it didn't enter")
 	}

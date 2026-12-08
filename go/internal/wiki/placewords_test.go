@@ -4,6 +4,7 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
+	"zonewiki/internal/place"
 	"zonewiki/internal/textsearch"
 )
 
@@ -34,11 +35,11 @@ type placeAnswers struct {
 }
 
 func answersOf(wk *Wiki, p Place, user Asker, dir string) placeAnswers {
-	a := placeAnswers{personal: p.Personal(), forMembers: p.ForMembers(), author: p.author(), listsOwner: p.listsOwner(),
-		from: NewFrom(p), home: p.home(), indexName: p.indexName(), who: wk.PlaceWho(p).String(), opens: wk.WhoOpens(p),
+	a := placeAnswers{personal: p.Personal(), forMembers: p.ForMembers(), author: p.Author(), listsOwner: p.ListsOwner(),
+		from: NewFrom(p), home: p.Home(), indexName: p.IndexName(), who: wk.PlaceWho(p).String(), opens: wk.WhoOpens(p),
 		name: PlaceName(p), icon: placeIcon(p), label: wk.folderLabel(p, dir), homeText: homeText(p),
 		uploadRel: uploadRel(p, "a b.png"), uploadURL: UploadURL(p, "a b.png")}
-	if folder, ok := p.uploads(); ok {
+	if folder, ok := p.Uploads(); ok {
 		a.uploads = folder
 	}
 	a.mark[0], a.mark[1] = wk.placeMark(p)
@@ -85,7 +86,7 @@ func TestWhatAPlaceAnswers(t *testing.T) {
 		check("without users", slug, wk.PlaceOf(slug), alice, "notes", shared)
 	}
 	check("without users", "a shared list's tasks", wk.OwnerPlace("alice"), alice, "notes", shared)
-	check("without users", "a task's files", PlaceOfTask("t1"), alice, "notes", task)
+	check("without users", "a task's files", place.PlaceOfTask("t1"), alice, "notes", task)
 	check("without users", "place{}", Place{}, alice, "notes", noOne)
 	for _, folder := range []string{"spaces/~/alice", "spaces/dev", "notes", ""} {
 		if p, ok := wk.PlaceAt(folder); ok || p != (Place{}) {
@@ -127,7 +128,7 @@ func TestWhatAPlaceAnswers(t *testing.T) {
 	check("with users", "ops's, a group alice isn't in", wk.PlaceOf("spaces/ops/x"), alice, "spaces/ops", ops)
 	check("with users", "everyone's", wk.PlaceOf("notes/x"), alice, "notes", shared)
 	check("with users", "a shared list's tasks", wk.OwnerPlace(""), alice, "notes", shared)
-	check("with users", "a task's files", PlaceOfTask("t1"), alice, "notes", task)
+	check("with users", "a task's files", place.PlaceOfTask("t1"), alice, "notes", task)
 	for _, slug := range []string{"spaces/~/zed/x", "spaces/~/x", "spaces/x", "spaces/Not_A_Group/x", "spaces/~/x", "spaces/~/dev/x",
 		"private/alice/x", "groups/dev/x", "private", "spaces"} {
 		check("with users", "no one's: "+slug, wk.PlaceOf(slug), alice, "private", noOne)
@@ -166,23 +167,23 @@ func TestAPrivateSpacesPlaceIsItsFolder(t *testing.T) {
 	t.Parallel()
 	wk := testWiki(t, nil)
 	withGroups(t, wk, nil, "alice", "bob")
-	journal := Place{Kind: OfUser, Name: "alice", Space: "journal"}
-	uploads, _ := journal.uploads()
-	got := []string{journal.Folder(), journal.home(), uploads, journal.addressFolder(), uploadRel(journal, "a b.png"),
-		UploadURL(journal, "a b.png"), wk.uploadDir(journal), journal.User(), journal.author(), string(journal.listsOwner())}
+	journal := Place{Kind: place.OfUser, Name: "alice", Space: "journal"}
+	uploads, _ := journal.Uploads()
+	got := []string{journal.Folder(), journal.Home(), uploads, journal.AddressFolder(), uploadRel(journal, "a b.png"),
+		UploadURL(journal, "a b.png"), wk.uploadDir(journal), journal.User(), journal.Author(), string(journal.ListsOwner())}
 	want := []string{"spaces/~/alice/journal", "spaces/~/alice/journal/index", "spaces/~/alice/journal/_assets", "spaces/~alice/journal",
 		"spaces/~/alice/journal/_assets/a b.png", "/spaces/~alice/journal/_assets/a%20b.png",
 		filepath.Join(wk.Cfg.Data, "spaces/~/alice/journal/_assets"), "alice", "alice", "alice/journal"}
 	if !slices.Equal(got, want) {
 		t.Errorf("alice's journal:\n got %q\nwant %q", got, want)
 	}
-	if f := AddressedFolder("~alice/journal"); f != journal.Folder() {
+	if f := place.AddressedFolder("~alice/journal"); f != journal.Folder() {
 		t.Errorf("AddressedFolder(~alice/journal) = %q, want its folder", f)
 	}
-	if a := FolderAddress(journal.Folder() + "/_assets/x.png"); a != journal.addressFolder()+"/_assets/x.png" {
+	if a := place.FolderAddress(journal.Folder() + "/_assets/x.png"); a != journal.AddressFolder()+"/_assets/x.png" {
 		t.Errorf("FolderAddress of an upload of the journal = %q", a)
 	}
-	if p, ok := wk.PlaceAt(journal.Folder()); ok || p != (Place{}) || wk.PlaceOf(journal.Folder()+"/x") != (Place{Kind: OfUser, Name: "alice"}) {
+	if p, ok := wk.PlaceAt(journal.Folder()); ok || p != (Place{}) || wk.PlaceOf(journal.Folder()+"/x") != (Place{Kind: place.OfUser, Name: "alice"}) {
 		t.Errorf("PlaceAt(%q) = %+v, %v: a folder PlaceOf finds as the personal space's is no place's folder", journal.Folder(), p, ok)
 	}
 }
@@ -268,7 +269,7 @@ func TestPrivatePlacesAndTheirTitle(t *testing.T) {
 		t.Errorf("without users: %+v, want none", got)
 	}
 	withGroups(t, wk, nil, "alice", "bob")
-	personal := Place{Kind: OfUser, Name: "alice"}
+	personal := Place{Kind: place.OfUser, Name: "alice"}
 	for _, c := range []struct {
 		who  Asker
 		want []Place
@@ -281,7 +282,7 @@ func TestPrivatePlacesAndTheirTitle(t *testing.T) {
 			t.Errorf("PrivatePlaces(%+v) = %+v, want %+v", c.who, got, c.want)
 		}
 	}
-	journal := Place{Kind: OfUser, Name: "alice", Space: "journal"}
+	journal := Place{Kind: place.OfUser, Name: "alice", Space: "journal"}
 	for p, want := range map[Place][]string{
 		personal: {"Private", "Private: only you see this page", "🔒 Private", "🔒 Private/notes"},
 		journal:  {"journal", "journal: only you see this page", "🔒 journal", "🔒 journal/notes"},

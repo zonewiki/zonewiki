@@ -18,6 +18,7 @@ package wiki
 import (
 	"slices"
 	"strings"
+	"zonewiki/internal/place"
 	"zonewiki/internal/settingsfile"
 )
 
@@ -180,7 +181,7 @@ func (wk *Wiki) MakeGroupOp(user Asker, nameText, people string) (string, error)
 // then, as a group made on the host). Returns who is no longer in it.
 func (wk *Wiki) GroupPeopleOp(user Asker, group, people, owners string) (left []string, err error) {
 	before := wk.LatestSettings()
-	if !GroupNameRE.MatchString(group) || !slices.Contains(KnownGroups(before), group) || !wk.ManagesGroup(before, user.Name, group) {
+	if !place.GroupNameRE.MatchString(group) || !slices.Contains(KnownGroups(before), group) || !wk.ManagesGroup(before, user.Name, group) {
 		return nil, ErrNotFound
 	}
 	members, err := usersNamed(before, people)
@@ -224,7 +225,7 @@ func (wk *Wiki) MayLeave(s *Settings, user Asker, group string) bool {
 // goes from their groups, and with it what is the group's from their sight
 // (to fewer, and only for the one who asks). Its owners put them back.
 func (wk *Wiki) LeaveGroupOp(user Asker, group string) error {
-	if !GroupNameRE.MatchString(group) || !wk.MayLeave(wk.LatestSettings(), user, group) {
+	if !place.GroupNameRE.MatchString(group) || !wk.MayLeave(wk.LatestSettings(), user, group) {
 		return ErrNotFound
 	}
 	return wk.ChangeSettings(user.Name, func(f *settingsfile.File) error {
@@ -279,7 +280,7 @@ func RenameGroupInFile(f *settingsfile.File, s *Settings, old, name string) {
 // stays as it is.
 func (wk *Wiki) RenameGroupOp(user Asker, old, nameText string) (string, error) {
 	s := wk.LatestSettings()
-	if !GroupNameRE.MatchString(old) || !slices.Contains(KnownGroups(s), old) || !wk.ManagesGroup(s, user.Name, old) {
+	if !place.GroupNameRE.MatchString(old) || !slices.Contains(KnownGroups(s), old) || !wk.ManagesGroup(s, user.Name, old) {
 		return "", ErrNotFound
 	}
 	name, err := OneGroupName(nameText)
@@ -348,7 +349,7 @@ func removeGroupInFile(f *settingsfile.File, s *Settings, name string) {
 // admin's to end (GroupKept).
 func (wk *Wiki) RemoveGroupOp(user Asker, group string) error {
 	s := wk.LatestSettings()
-	if !GroupNameRE.MatchString(group) || !slices.Contains(KnownGroups(s), group) || !wk.ManagesGroup(s, user.Name, group) {
+	if !place.GroupNameRE.MatchString(group) || !slices.Contains(KnownGroups(s), group) || !wk.ManagesGroup(s, user.Name, group) {
 		return ErrNotFound
 	}
 	if err := wk.GroupKept(s, user, group); err != nil {

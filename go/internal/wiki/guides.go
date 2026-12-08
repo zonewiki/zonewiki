@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 	"zonewiki/internal/mdtext"
+	"zonewiki/internal/place"
 )
 
 // GuideSlug: the user's guide for keeping this wiki, a page like any other.
@@ -320,7 +321,7 @@ func (wk *Wiki) guidePullsRefused(user Asker, over map[string]*string) error {
 	if wk.Settings().Users == nil || len(over) == 0 {
 		return nil
 	}
-	if main := Everyone(); wk.Sees(main, user) && wk.Writes(main, user) {
+	if main := place.Everyone(); wk.Sees(main, user) && wk.Writes(main, user) {
 		return nil
 	}
 	root, before := wk.wikiRoot(), wk.readGuidePulls(nil)

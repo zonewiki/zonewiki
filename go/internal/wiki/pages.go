@@ -20,6 +20,7 @@ import (
 	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/oplog"
+	"zonewiki/internal/place"
 )
 
 // Req is what a response depends on besides the wiki: who asks, the
@@ -192,7 +193,7 @@ func (wk *Wiki) SafePath(slug string) string {
 		return ""
 	}
 	clean := path.Clean(slug)
-	if !UserMarkPlaced(clean) {
+	if !place.UserMarkPlaced(clean) {
 		return ""
 	}
 	parts := strings.Split(clean, "/")
@@ -235,8 +236,8 @@ func NameRefused(slug string) (why said, ok bool) {
 			return msgPageNameDevice.With(part), true
 		case strings.ContainsRune(part, ':'):
 			return msgPageNameColon.With(part), true
-		case strings.Contains(part, userMark) && !(i == 1 && UserMarkPlaced(parts[0]+"/"+part)):
-			return msgPageNameTilde.With(slug, UserFolder("<name>")), true
+		case strings.Contains(part, place.UserMark) && !(i == 1 && place.UserMarkPlaced(parts[0]+"/"+part)):
+			return msgPageNameTilde.With(slug, place.UserFolder("<name>")), true
 		}
 	}
 	return why, false
@@ -425,7 +426,7 @@ func walkPagesFolder(p, rel, name, under string, marked func(rel string)) error 
 		return filepath.SkipDir
 	case strings.HasPrefix(name, "_") || strings.HasPrefix(name, ".") || !pagePart(name):
 		return filepath.SkipDir
-	case !UserMarkPlaced(rel):
+	case !place.UserMarkPlaced(rel):
 		if marked != nil && holdsPage(p) {
 			marked(rel + "/")
 		}
@@ -441,7 +442,7 @@ func walkPagesFile(p, rel, name, under string, page func(PageFile) bool, marked 
 	slug, ok := strings.CutSuffix(rel, ".md")
 	switch {
 	case !ok || !pagePart(strings.TrimSuffix(name, ".md")) || under != "" && !strings.HasPrefix(slug, under+"/"):
-	case UserMarkPlaced(slug):
+	case place.UserMarkPlaced(slug):
 		if !page(PageFile{p, slug}) {
 			return filepath.SkipAll
 		}
@@ -556,7 +557,7 @@ func (wk *Wiki) ListQuicknote(rq *Req) []Quicknote {
 				continue // a link is no note, as it is no page (SafePath)
 			}
 			slug := prefix + strings.TrimSuffix(name, ".md")
-			m := QuicknoteRE.FindStringSubmatch(slug)
+			m := place.QuicknoteRE.FindStringSubmatch(slug)
 			if m == nil || !wk.InQuicknote(rq.User, slug) || wk.HiddenPage(rq, slug) {
 				continue
 			}
@@ -647,7 +648,7 @@ func (wk *Wiki) pastNoshare(slug string) bool {
 	if wk.inNoshareFolder(slug) {
 		return true
 	}
-	now, ok := FormerPathNow(slug)
+	now, ok := place.FormerPathNow(slug)
 	return ok && wk.IsNoshare(now)
 }
 
@@ -1094,7 +1095,7 @@ func (wk *Wiki) NotYoursFolder(slug string) said {
 	if why, ok := wk.NoOnesFolder(slug); ok {
 		return why
 	}
-	if InSpaceFolder(strings.ToLower(path.Clean(slug))) && wk.Settings().Users != nil {
+	if place.InSpaceFolder(strings.ToLower(path.Clean(slug))) && wk.Settings().Users != nil {
 		return msgFolderGroupNotYours.With()
 	}
 	return msgFolderUserNotYours.With()
@@ -1330,7 +1331,7 @@ func (wk *Wiki) pageFolders(rq *Req) []string {
 	}
 	// spaces/ itself is no place for a page: what is put there no one sees.
 	if wk.Settings().Users != nil {
-		delete(set, SpacesFolder())
+		delete(set, place.SpacesFolder())
 	}
 	return SortedKeys(set)
 }

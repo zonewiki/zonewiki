@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"zonewiki/internal/place"
 )
 
 // groupCoverWiki: a wiki with groups for the refusals of the group
@@ -215,10 +216,10 @@ func TestTaskFilesPeopleCover(t *testing.T) {
 	t.Parallel()
 	wk := groupCoverWiki(t)
 	own := newTestTask(t, wk, "member", "mine", true)
-	if got := wk.PlaceSeers(PlaceOfTask(own.ID)); !slices.Equal(got, []string{"member"}) {
+	if got := wk.PlaceSeers(place.PlaceOfTask(own.ID)); !slices.Equal(got, []string{"member"}) {
 		t.Errorf("a private task's files: %v", got)
 	}
-	if wk.writesIn(wk.Settings(), PlaceOfTask(own.ID), "other") || !wk.writesIn(wk.Settings(), PlaceOfTask(own.ID), "member") {
+	if wk.writesIn(wk.Settings(), place.PlaceOfTask(own.ID), "other") || !wk.writesIn(wk.Settings(), place.PlaceOfTask(own.ID), "member") {
 		t.Error("who writes at a private task's files")
 	}
 }

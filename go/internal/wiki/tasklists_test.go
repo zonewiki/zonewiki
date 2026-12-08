@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"zonewiki/internal/place"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
 )
@@ -749,7 +750,7 @@ func TestAMadeSpacesListsAreNamedOnlyToWhoSeesThem(t *testing.T) {
 func TestAMadeSpacesListNamesTakeInANewSpace(t *testing.T) {
 	t.Parallel()
 	wk, _ := configWiki(t, entriesUser("owner", "")+entriesUser("outsider", ""))
-	folder := filepath.Join(wk.Cfg.Data, SpacesDir)
+	folder := filepath.Join(wk.Cfg.Data, place.SpacesDir)
 	for _, dir := range []string{"lone", "temp"} {
 		if err := os.MkdirAll(filepath.Join(folder, dir), 0o777); err != nil {
 			t.Fatal(err)
@@ -792,7 +793,7 @@ func TestAMadeSpacesListNamesTakeInANewSpace(t *testing.T) {
 func TestTheMainSpacesListsAreNamedOnlyToWhoSeesThem(t *testing.T) {
 	t.Parallel()
 	wk, _ := configWiki(t, entriesUser("owner", "")+entriesUser("outsider", ""))
-	writeSpace(t, wk, mainSpaceFile, "members = owner:owns\n")
+	writeSpace(t, wk, place.MainSpaceFile, "members = owner:owns\n")
 	owner, outsider := AsUser("owner"), AsUser("outsider")
 	for i, name := range []string{"secretplan", "laterplan"} {
 		if _, err := wk.CreateListOp(owner, name, false, false, "", ""); err != nil {

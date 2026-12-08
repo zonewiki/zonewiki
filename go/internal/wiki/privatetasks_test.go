@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"zonewiki/internal/place"
 
 	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/taskfiles"
@@ -22,17 +23,17 @@ func TestAPrivateSpacesTasksAreKeptInItsFolder(t *testing.T) {
 	t.Parallel()
 	wk := spacesWiki(t)
 	writeSpace(t, wk, "~alice/journal", "title = Journal\n")
-	if got := OwnerFolder(journalOwner); got != "spaces/~/alice/journal" {
+	if got := place.OwnerFolder(journalOwner); got != "spaces/~/alice/journal" {
 		t.Fatalf("OwnerFolder: %q", got)
 	}
-	want := Place{Kind: OfUser, Name: "alice", Space: "journal"}
+	want := Place{Kind: place.OfUser, Name: "alice", Space: "journal"}
 	if got := wk.OwnerPlace(journalOwner); got != want {
 		t.Errorf("OwnerPlace: %+v", got)
 	}
-	if got, ok := want.tasksOwner(); got != journalOwner || !ok {
+	if got, ok := want.TasksOwner(); got != journalOwner || !ok {
 		t.Errorf("tasksOwner of the journal's place: %q %v", got, ok)
 	}
-	if got, ok := wk.PlaceOf("spaces/~/alice/journal/_tasks/tasks.json").tasksOwner(); got != journalOwner || !ok {
+	if got, ok := wk.PlaceOf("spaces/~/alice/journal/_tasks/tasks.json").TasksOwner(); got != journalOwner || !ok {
 		t.Errorf("tasksOwner of the journal's task file: %q %v", got, ok)
 	}
 	if got, ok := wk.TaskFiles.FileOwner("spaces/~/alice/journal/_tasks/tasks.json"); got != journalOwner || !ok {
@@ -65,49 +66,25 @@ func TestABadlySpelledPrivateSpaceOwnerHasNoFolder(t *testing.T) {
 		"alice/../x", "alice/..", "alice/_tasks", "alice/.zone", "alice/Journal", "alice/a/b", "../alice/j",
 		"alice/index", "alice/", "alice/journal/", "alice//journal", "Alice/journal", "_visitor/journal",
 	} {
-		if got := OwnerFolder(o); got != noOnesFolder {
+		if got := place.OwnerFolder(o); got != place.NoOwnersFolder {
 			t.Errorf("OwnerFolder(%q): %q", o, got)
 		}
-		if p := wk.OwnerPlace(o); p.Kind != OfNoOne {
+		if p := wk.OwnerPlace(o); p.Kind != place.OfNoOne {
 			t.Errorf("OwnerPlace(%q): %+v", o, p)
 		}
 		if wk.CanSeeTask(AsUser("alice"), &Task{Owner: o}) || slices.Contains(wk.TaskFiles.Owners(AsUser("alice")), o) {
 			t.Errorf("alice has the tasks of %q", o)
 		}
 	}
-	if p := wk.PlaceOf(noOnesFolder + "/_tasks/tasks.json"); p.Kind != OfNoOne {
+	if p := wk.PlaceOf(place.NoOwnersFolder + "/_tasks/tasks.json"); p.Kind != place.OfNoOne {
 		t.Errorf("the no one's folder is seen: %+v", p)
 	}
-	if got, ok := FolderOwner(noOnesFolder); ok {
+	if got, ok := place.FolderOwner(place.NoOwnersFolder); ok {
 		t.Errorf("FolderOwner of the no one's folder: %q", got)
 	}
 	for _, o := range []Owner{journalOwner, taskmodel.UserOwner("alice"), taskmodel.SpaceOwner("dev")} {
-		if back, ok := FolderOwner(OwnerFolder(o)); back != o || !ok {
+		if back, ok := place.FolderOwner(place.OwnerFolder(o)); back != o || !ok {
 			t.Errorf("%q doesn't round-trip: %q %v", o, back, ok)
-		}
-	}
-}
-
-// FolderOwner reads back exactly spaces/~/<user>/<space>, as spelled: no
-// other case, no deeper folder, no space named index, nothing around "..".
-func TestFolderOwnerReadsAPrivateSpaceBack(t *testing.T) {
-	t.Parallel()
-	for folder, want := range map[string]Owner{
-		"spaces/~/alice/journal": journalOwner,
-		"spaces/~/bob/plans-2":   taskmodel.PrivateSpaceOwner("bob", "plans-2"),
-	} {
-		if got, ok := FolderOwner(folder); got != want || !ok {
-			t.Errorf("FolderOwner(%q): %q %v", folder, got, ok)
-		}
-	}
-	for _, folder := range []string{
-		"spaces/~/alice/a/b", "spaces/~/Alice/journal", "spaces/~/alice/Journal", "spaces/~/alice/index",
-		"spaces/~/alice/..", "spaces/~/alice/../bob", "spaces/~/../alice/journal", "spaces/~/alice//journal",
-		"spaces/~/alice/journal/", "spaces/~/alice/", "spaces/~/@dev/journal", "spaces/~/_visitor/journal",
-		"spaces/~/alice/_tasks", "spaces/~/alice/.zone", "spaces/~alice/journal", "spaces/dev/journal",
-	} {
-		if got, ok := FolderOwner(folder); ok {
-			t.Errorf("FolderOwner(%q): %q", folder, got)
 		}
 	}
 }

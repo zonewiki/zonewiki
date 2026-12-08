@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"zonewiki/internal/place"
 
 	"zonewiki/internal/taskmodel"
 )
@@ -37,7 +38,7 @@ func TestAPrivateSpaceIsMadeByItsUserAloneUnderAnyNameButTheirOwn(t *testing.T) 
 	if b, _ := os.ReadFile(wk.StatePath(spaceFilesDir, "~bob", "journal")); string(b) != "title = journal\n" {
 		t.Errorf("a file with no title given holds the name: %q", b)
 	}
-	if got := wk.PlaceOf("spaces/~/bob/journal/x"); got != (Place{Kind: OfUser, Name: "bob", Space: "journal"}) {
+	if got := wk.PlaceOf("spaces/~/bob/journal/x"); got != (Place{Kind: place.OfUser, Name: "bob", Space: "journal"}) {
 		t.Errorf("bob's journal: %+v", got)
 	}
 	if got := wk.PrivateSpaceTitle(alice, "journal"); got != "My journal" {
@@ -141,7 +142,7 @@ func TestAPrivateSpaceRemovedLeavesItsPagesAFolderOfPrivate(t *testing.T) {
 	if err := wk.RemovePrivateSpaceOp(alice, "papers", removeYes(wk, alice, "papers")); err != nil {
 		t.Fatal(err)
 	}
-	if got := wk.PlaceOf("spaces/~/alice/papers/draft"); got != (Place{Kind: OfUser, Name: "alice"}) || !Exists(page) {
+	if got := wk.PlaceOf("spaces/~/alice/papers/draft"); got != (Place{Kind: place.OfUser, Name: "alice"}) || !Exists(page) {
 		t.Errorf("after: %+v, its page there: %v", got, Exists(page))
 	}
 	if err := wk.PrivateSpaceTitleOp(alice, "papers", "Again"); err != ErrNotFound {

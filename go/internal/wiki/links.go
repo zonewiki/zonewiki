@@ -17,6 +17,7 @@ import (
 	"slices"
 	"time"
 	"zonewiki/internal/oplog"
+	"zonewiki/internal/place"
 	"zonewiki/internal/settingsfile"
 )
 
@@ -97,7 +98,7 @@ func LinkFor(links []WelcomeLink, name string) *WelcomeLink {
 // show once. An invite is for a name no user has, a reset for a user there.
 func (wk *Wiki) MakeLink(s *Settings, kind, name, role, by string) (string, error) {
 	switch {
-	case !UserNameRE.MatchString(name):
+	case !place.UserNameRE.MatchString(name):
 		return "", fmt.Errorf("%q isn't a user name. Use lowercase letters, digits and hyphens (e.g. alice, mary-ann).", name)
 	case s.Users == nil:
 		return "", errors.New("this wiki has no users: add the first one on the host (zonewiki user add NAME).")

@@ -38,6 +38,7 @@ import (
 	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/oplog"
+	"zonewiki/internal/place"
 	"zonewiki/internal/settingsfile"
 )
 
@@ -111,22 +112,15 @@ func ParseSpaceEntry(word string) (SpaceEntry, bool) {
 	}
 	group, isGroup := strings.CutPrefix(e.Who, "@")
 	switch {
-	case e.Who == everyoneEntry:
+	case e.Who == place.EveryoneEntry:
 		return e, e.Role != SpaceOwns
-	case e.Who == adminsEntry:
+	case e.Who == place.AdminsEntry:
 		return e, true
 	case isGroup:
-		return e, GroupNameRE.MatchString(group) && !NoGroupsName(group) && group != adminsEntry
+		return e, place.GroupNameRE.MatchString(group) && !NoGroupsName(group) && group != place.AdminsEntry
 	}
-	return e, UserNameRE.MatchString(e.Who)
+	return e, place.UserNameRE.MatchString(e.Who)
 }
-
-// everyoneEntry, adminsEntry: the two words an entry may be besides a name:
-// every user of the wiki, whoever has the admin role.
-const (
-	everyoneEntry = "everyone"
-	adminsEntry   = "admins"
-)
 
 // Space: a space's file as Zonewiki read it.
 type Space struct {
@@ -219,7 +213,7 @@ func parseSpace(name, text string) Space {
 	}
 	sp.Entries, sp.Unread = parseMembers(f.Top["members"].Value)
 	// The main space never ends and is never listed, whatever its file says.
-	sp.Ended, sp.Listed = sp.Ended && name != mainSpaceFile, sp.Listed && name != mainSpaceFile
+	sp.Ended, sp.Listed = sp.Ended && name != place.MainSpaceFile, sp.Listed && name != place.MainSpaceFile
 	sp.EndedPrivate = sp.EndedPrivate && sp.Ended
 	return sp
 }
@@ -232,7 +226,7 @@ const endedPrivate = "private"
 // defaultTitle: what the space name is called where its file sets no
 // title: its name, the main space Wiki.
 func defaultTitle(name string) string {
-	if name == mainSpaceFile {
+	if name == place.MainSpaceFile {
 		return mainSpaceTitle
 	}
 	return name
@@ -310,11 +304,11 @@ func loadSpaceBook(dir string, old *spaceBook) *spaceBook {
 	for _, e := range entries {
 		name := e.Name()
 		st, err := e.Info()
-		if !spaceName(name) && name != mainSpaceFile || err != nil || !st.Mode().IsRegular() {
+		if !place.SpaceName(name) && name != place.MainSpaceFile || err != nil || !st.Mode().IsRegular() {
 			continue
 		}
 		was := old.space(name)
-		if name == mainSpaceFile && old != nil {
+		if name == place.MainSpaceFile && old != nil {
 			was = old.main
 		}
 		k := was
@@ -324,7 +318,7 @@ func loadSpaceBook(dir string, old *spaceBook) *spaceBook {
 			logUnread(sp)
 			k = &keptSpace{Space: sp, stat: st, list: listOf(sp)}
 		}
-		if name == mainSpaceFile {
+		if name == place.MainSpaceFile {
 			b.main = k
 		} else {
 			b.kept[name] = k
@@ -351,8 +345,8 @@ func (b *spaceBook) loadPrivate(dir string, entries []os.DirEntry, old *spaceBoo
 	b.private = map[string]map[string]*keptSpace{}
 	b.unread.users = map[string]bool{}
 	for _, e := range entries {
-		user, mine := strings.CutPrefix(e.Name(), userMark)
-		if !mine || !e.IsDir() || !UserNameRE.MatchString(user) {
+		user, mine := strings.CutPrefix(e.Name(), place.UserMark)
+		if !mine || !e.IsDir() || !place.UserNameRE.MatchString(user) {
 			continue
 		}
 		files, err := os.ReadDir(filepath.Join(dir, e.Name()))
@@ -366,7 +360,7 @@ func (b *spaceBook) loadPrivate(dir string, entries []os.DirEntry, old *spaceBoo
 			name := f.Name()
 			st, err := f.Info()
 			// An entry that isn't a regular file (a link) counts as no space.
-			if !privateSpaceName(name) || err != nil || !st.Mode().IsRegular() {
+			if !place.PrivateSpaceName(name) || err != nil || !st.Mode().IsRegular() {
 				continue
 			}
 			k := old.privateKept(user, name)
@@ -389,19 +383,13 @@ func fileChanged(was, st os.FileInfo) bool {
 	return !os.SameFile(was, st) || !was.ModTime().Equal(st.ModTime()) || was.Size() != st.Size() || was.Mode() != st.Mode()
 }
 
-// privateSpaceName: name can be a private space's, its folder's in its
-// user's: a space's name (spaceName: never empty, no "/", no "." or "_"
-// first, so no Zonewiki folder such as _tasks or _assets, none of the
-// words that name a place), and not index, the name of a space's home.
-func privateSpaceName(name string) bool { return spaceName(name) && name != "index" }
-
 // readPrivateSpace: the private space name of user as its file at path
 // says it: its title alone, the name where it has none or one with a
 // control or direction character; every other key a space's file knows is
 // read as nothing. One that can't be read as a space's file (a key no
 // space's file has, a section, an empty file) is Broken, said in the log.
 func readPrivateSpace(path, user, name string) Space {
-	file := StateDirName + "/" + spaceFilesDir + "/" + userMark + user + "/" + name
+	file := StateDirName + "/" + spaceFilesDir + "/" + place.UserMark + user + "/" + name
 	sp := Space{Name: name, Title: name}
 	b, err := os.ReadFile(path)
 	var f *settingsfile.File
@@ -553,9 +541,9 @@ func (b *spaceBook) index() {
 		}
 		for _, e := range b.kept[name].Entries {
 			switch group, isGroup := strings.CutPrefix(e.Who, "@"); {
-			case e.Who == everyoneEntry:
+			case e.Who == place.EveryoneEntry:
 				b.everyone = add(b.everyone)
-			case e.Who == adminsEntry:
+			case e.Who == place.AdminsEntry:
 				b.admins = add(b.admins)
 			case isGroup:
 				b.byGroup[group] = add(b.byGroup[group])
@@ -620,7 +608,7 @@ func (b *spaceBook) stampOf() string {
 	for _, user := range SortedKeys(b.private) {
 		for _, name := range SortedKeys(b.private[user]) { // a private space's file is read for its title alone
 			k := b.private[user][name]
-			fmt.Fprintf(h, "%s%s/%s %d %d %d %q %q\x00", userMark, user, name, k.stat.ModTime().UnixNano(), k.stat.Size(), k.stat.Mode(), k.Title, k.Broken)
+			fmt.Fprintf(h, "%s%s/%s %d %d %d %q %q\x00", place.UserMark, user, name, k.stat.ModTime().UnixNano(), k.stat.Size(), k.stat.Mode(), k.Title, k.Broken)
 		}
 	}
 	fmt.Fprintf(h, "unread %t %q\x00", b.unread.all, SortedKeys(b.unread.users))
@@ -691,7 +679,7 @@ func (wk *Wiki) SpaceNames() []string { return wk.Settings().spaces.names() }
 // there and can't be read, which is left as it is. Who may change a space is the caller's to
 // ask; this writes what it is given.
 func (wk *Wiki) SetSpaceMembers(by, name string, entries []SpaceEntry) error {
-	if !spaceName(name) && name != mainSpaceFile {
+	if !place.SpaceName(name) && name != place.MainSpaceFile {
 		return Refuse(msgSpaceName, name, MsgGroupNameRule.With())
 	}
 	words, err := memberWords(entries)
@@ -739,7 +727,7 @@ func spaceTitleBad(title string) bool {
 func (wk *Wiki) SetSpaceTitle(by, name, title string) error {
 	title = strings.TrimSpace(title)
 	switch {
-	case !spaceName(name) && name != mainSpaceFile:
+	case !place.SpaceName(name) && name != place.MainSpaceFile:
 		return Refuse(msgSpaceName, name, MsgGroupNameRule.With())
 	case spaceTitleBad(title):
 		return Refuse(msgSpaceTitleBad)
@@ -949,7 +937,7 @@ func (wk *Wiki) spaceFileCutOff(name string) bool {
 // were when a group was its folder's one member.
 func (wk *Wiki) WriteGroupSpaces(s *Settings) error {
 	for _, g := range KnownGroups(s) {
-		if !spaceName(g) {
+		if !place.SpaceName(g) {
 			continue
 		}
 		if _, err := os.Stat(wk.StatePath(spaceFilesDir, g)); !errors.Is(err, os.ErrNotExist) {
@@ -964,7 +952,7 @@ func (wk *Wiki) WriteGroupSpaces(s *Settings) error {
 
 // mainFirstList: the main space's first list: every user writes, the
 // admins own.
-var mainFirstList = []SpaceEntry{{everyoneEntry, SpaceWrites}, {adminsEntry, SpaceOwns}}
+var mainFirstList = []SpaceEntry{{place.EveryoneEntry, SpaceWrites}, {place.AdminsEntry, SpaceOwns}}
 
 // WriteMainSpace: the main space's first list (mainFirstList), written
 // into its file (.zone/spaces/main) with its line in .zone/spaces.log by
@@ -979,7 +967,7 @@ func (wk *Wiki) WriteMainSpace(by string) error { return wk.writeMainSpaceAtStar
 // writeMainSpaceAtStart: WriteMainSpace, an empty file written over where
 // mendEmpty, for a start that is the upgrade (writeMainSpace).
 func (wk *Wiki) writeMainSpaceAtStart(by string, mendEmpty bool) error {
-	if _, err := os.Lstat(wk.StatePath(spaceFilesDir, mainSpaceFile)); err == nil && !(mendEmpty && wk.spaceFileCutOff(mainSpaceFile)) ||
+	if _, err := os.Lstat(wk.StatePath(spaceFilesDir, place.MainSpaceFile)); err == nil && !(mendEmpty && wk.spaceFileCutOff(place.MainSpaceFile)) ||
 		err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
@@ -999,16 +987,16 @@ func (wk *Wiki) writeMainSpaceAtStart(by string, mendEmpty bool) error {
 // where the log has the file, an empty file is someone's doing, left as it
 // is, no one's, which the log says (logUnread).
 func (wk *Wiki) writeMainSpace(by string, mendEmpty bool) error {
-	cutOff := mendEmpty && wk.spaceFileCutOff(mainSpaceFile)
+	cutOff := mendEmpty && wk.spaceFileCutOff(place.MainSpaceFile)
 	if wk.mainSpaceFileThere() && !cutOff {
 		return nil
 	}
 	if cutOff {
 		oplog.Logf("%s is empty, as a write of it cut off leaves it: written again with the main space's first list, %s",
-			spaceFileName(mainSpaceFile), strings.Join(entryWords(mainFirstList), ", "))
+			spaceFileName(place.MainSpaceFile), strings.Join(entryWords(mainFirstList), ", "))
 	}
 	words := entryWords(mainFirstList)
-	return wk.editSpaceFile(by, mainSpaceFile, func(f *settingsfile.File, was Space, line *spaceLogLine) {
+	return wk.editSpaceFile(by, place.MainSpaceFile, func(f *settingsfile.File, was Space, line *spaceLogLine) {
 		f.Set("", "members", strings.Join(words, ", "))
 		line.diff(was, mainFirstList)
 	})
@@ -1046,9 +1034,9 @@ func spacesChange(old, now *spaceBook) string {
 	var names []string
 	switch {
 	case now.mainKept() != old.mainKept() && now.mainKept() == nil:
-		names = append(names, mainSpaceFile+" (gone)")
+		names = append(names, place.MainSpaceFile+" (gone)")
 	case now.mainKept() != old.mainKept():
-		names = append(names, mainSpaceFile)
+		names = append(names, place.MainSpaceFile)
 	}
 	for _, n := range now.names() {
 		if old.space(n) != now.space(n) {

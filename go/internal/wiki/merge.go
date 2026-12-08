@@ -19,6 +19,7 @@ import (
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/oplog"
+	"zonewiki/internal/place"
 	"zonewiki/internal/render"
 )
 
@@ -144,7 +145,7 @@ func (wk *Wiki) CommitOthersDrafts(user Asker, in func(rel string) bool) error {
 	// the group would commit there is committed first, as Zonewiki's (one commit
 	// per group), so no one's commit carries text they don't see.
 	byOwner, byGroup := map[string][]string{}, map[string][]string{}
-	files, err := wk.gitUncommitted(SpacesFolder())
+	files, err := wk.gitUncommitted(place.SpacesFolder())
 	if err != nil {
 		return pendingUnknown(err)
 	}
@@ -153,7 +154,7 @@ func (wk *Wiki) CommitOthersDrafts(user Asker, in func(rel string) bool) error {
 			continue
 		}
 		p := wk.PlaceOf(f.Filepath)
-		if owner := p.author(); owner != "" && owner != user.Name {
+		if owner := p.Author(); owner != "" && owner != user.Name {
 			byOwner[owner] = append(byOwner[owner], f.Filepath)
 		}
 		if p.ForMembers() && !wk.Sees(p, user) {
@@ -178,7 +179,7 @@ func (wk *Wiki) CommitOthersDrafts(user Asker, in func(rel string) bool) error {
 		files := byOwner[owner]
 		msg := CommitMessage(files[0])
 		if len(files) > 1 {
-			msg = commitwords.FilesSaved.Say(strconv.Itoa(len(files)), UserFolder(owner))
+			msg = commitwords.FilesSaved.Say(strconv.Itoa(len(files)), place.UserFolder(owner))
 		}
 		paths := make([]string, len(files))
 		for i, fp := range files {

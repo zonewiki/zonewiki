@@ -32,6 +32,7 @@ import (
 	"time"
 	"zonewiki/internal/gitrepo"
 	"zonewiki/internal/oplog"
+	"zonewiki/internal/place"
 	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wikiarchive"
@@ -890,7 +891,7 @@ func countPages(dir string) int {
 		}
 		name := d.Name()
 		rel, _ := filepath.Rel(dir, path)
-		if d.IsDir() && path != dir && (strings.HasPrefix(name, "_") || strings.HasPrefix(name, ".") || !wiki.UserMarkPlaced(filepath.ToSlash(rel))) {
+		if d.IsDir() && path != dir && (strings.HasPrefix(name, "_") || strings.HasPrefix(name, ".") || !place.UserMarkPlaced(filepath.ToSlash(rel))) {
 			return filepath.SkipDir
 		}
 		if !d.IsDir() && strings.HasSuffix(name, ".md") {

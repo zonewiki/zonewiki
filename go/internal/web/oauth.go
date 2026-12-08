@@ -25,6 +25,7 @@ import (
 	"unicode/utf8"
 	"zonewiki/internal/asker"
 	"zonewiki/internal/oplog"
+	"zonewiki/internal/place"
 	"zonewiki/internal/wiki"
 )
 
@@ -294,12 +295,12 @@ const notYourSpace = "That names a space that isn't one of yours."
 // one title are told apart): the main space first where they are in it,
 // then the made spaces they are in, A–Z.
 func (sv *Server) reachableSpaces(user asker.Asker) (names, titles []string) {
-	if sv.wk.Sees(wiki.Everyone(), user) {
-		names, titles = append(names, wiki.MainSpaceName), append(titles, sv.wk.SpaceLabel(wiki.Everyone()))
+	if sv.wk.Sees(place.Everyone(), user) {
+		names, titles = append(names, place.MainSpaceName), append(titles, sv.wk.SpaceLabel(place.Everyone()))
 	}
 	for _, name := range sv.wk.SpacesFor(user) {
 		title := name
-		if p, ok := sv.wk.PlaceAt(wiki.SpaceFolder(name)); ok {
+		if p, ok := sv.wk.PlaceAt(place.SpaceFolder(name)); ok {
 			title = sv.wk.SpaceLabel(p)
 		}
 		names, titles = append(names, name), append(titles, title)
@@ -349,7 +350,7 @@ func reachSpaces(f *reach, names, titles []string, had wiki.Less, form url.Value
 		if chosen {
 			in = slices.Contains(form["see"], "space:"+name)
 		}
-		f.Spaces = append(f.Spaces, reachSpace{Name: name, Title: titles[i], Main: name == wiki.MainSpaceName, Given: in, Had: has})
+		f.Spaces = append(f.Spaces, reachSpace{Name: name, Title: titles[i], Main: name == place.MainSpaceName, Given: in, Had: has})
 		if in {
 			spaces = append(spaces, name)
 			gained = gained || !has

@@ -38,6 +38,7 @@ import (
 	_ "time/tzdata" // the timezones by name (LoadZone), on a host that has no database of them
 	"unicode/utf8"
 	"zonewiki/internal/oplog"
+	"zonewiki/internal/place"
 	"zonewiki/internal/settingsfile"
 )
 
@@ -128,8 +129,8 @@ func KnownKey(key string) bool { return slices.Contains(ConfigKeys, key) }
 // them back, which no other group may (GroupNameTaken).
 var groupKeys = []string{"includes", "owners", "was"}
 
-var settingsKeys = settingsfile.Keys{Top: ConfigKeys, User: userKeys, UserName: UserNameRE,
-	Group: groupKeys, GroupName: GroupNameRE}
+var settingsKeys = settingsfile.Keys{Top: ConfigKeys, User: userKeys, UserName: place.UserNameRE,
+	Group: groupKeys, GroupName: place.GroupNameRE}
 
 // ParseConfig reads the settings file's text (settingsfile.Parse).
 func ParseConfig(text string) (*settingsfile.File, error) {
@@ -1012,7 +1013,7 @@ func (wk *Wiki) takeSettings() (s *Settings, f *settingsfile.File, err error) {
 		// (an emptied file, a truncation, is never taken).
 		err = fmt.Errorf("%s sets no users and no password now, which leaves the wiki without a login "+
 			"(and %s/ open to everyone): Zonewiki takes that only at its next start, "+
-			"and where its history has users' changes only with no-login = yes", ConfigName(), SpacesFolder())
+			"and where its history has users' changes only with no-login = yes", ConfigName(), place.SpacesFolder())
 	}
 	if err != nil {
 		wk.settingsFailed(err)

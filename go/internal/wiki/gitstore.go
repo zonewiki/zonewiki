@@ -25,6 +25,7 @@ import (
 	"zonewiki/internal/gitrepo"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/oplog"
+	"zonewiki/internal/place"
 )
 
 // A git that hangs (a stale lock, a slow disk) must not hold its request
@@ -947,7 +948,7 @@ func NoDeltaForUploads(wiki string) {
 	}
 	text, have := string(b), strings.Split(string(b), "\n")
 	var add []string
-	for _, line := range gitrepo.NoDeltaAttributes(UploadFolderGlobs()...) {
+	for _, line := range gitrepo.NoDeltaAttributes(place.UploadFolderGlobs()...) {
 		if !slices.Contains(have, line) {
 			add = append(add, line)
 		}

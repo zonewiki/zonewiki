@@ -21,6 +21,7 @@ import (
 	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/oplog"
+	"zonewiki/internal/place"
 )
 
 // uploadPlan: what the pages of a move take along of the uploads they show
@@ -52,13 +53,13 @@ type copyKey struct {
 
 // takesUploads: a page moving from one place to another takes the uploads
 // it shows along: two places of different people (not two private spaces
-// of one user, whose files their user alone sees wherever they stay: Place.samePeople),
+// of one user, whose files their user alone sees wherever they stay: Place.SamePeople),
 // both keeping uploads (no one's keeps none: its files stay, seen by no
 // more people than before).
 func takesUploads(from, to Place) bool {
-	_, fromKeeps := from.uploads()
-	_, toKeeps := to.uploads()
-	return !from.samePeople(to) && fromKeeps && toKeeps
+	_, fromKeeps := from.Uploads()
+	_, toKeeps := to.Uploads()
+	return !from.SamePeople(to) && fromKeeps && toKeeps
 }
 
 // uploadsRefused: why the pages moved (a slug and its new one) can't take
@@ -139,7 +140,7 @@ type shownUpload struct {
 
 // uploadLinks: the files that text links to (uploadRefs; host: the wiki's
 // own), outside code, each once, in the order they come, of the uploads of
-// the place from or of a place with the same people (Place.samePeople: a
+// the place from or of a place with the same people (Place.SamePeople: a
 // private space's page shows its user's personal uploads, as an adopted
 // folder's pages do, and those of their other private spaces).
 func (wk *Wiki) uploadLinks(text string, from Place, host string) []shownUpload {
@@ -148,7 +149,7 @@ func (wk *Wiki) uploadLinks(text string, from Place, host string) []shownUpload 
 	for _, r := range uploadRefs(masked, host) {
 		p, _ := wk.addressedPlace(r.folder)
 		u := shownUpload{r.folder, p, r.file}
-		if p.samePeople(from) && !slices.Contains(files, u) {
+		if p.SamePeople(from) && !slices.Contains(files, u) {
 			files = append(files, u)
 		}
 	}
@@ -166,7 +167,7 @@ type uploadRef struct {
 	keep               string
 }
 
-// The forms of a link to an upload, beside OwnUploadRE and uploadPathRE
+// The forms of a link to an upload, beside OwnUploadRE and UploadPathRE
 // (place.go): one in
 // angle brackets, its name with spaces ("[Deck](</_assets/My Deck.pdf>)"),
 // and the value of an HTML srcset, a list of addresses.
@@ -199,7 +200,7 @@ func uploadRefs(masked, host string) []uploadRef {
 	for _, m := range angleUploadRE.FindAllStringSubmatchIndex(masked, -1) {
 		add(m[2], m[3], masked[m[2]:m[3]])
 	}
-	for _, m := range SpacedUploadRE.FindAllStringSubmatchIndex(masked, -1) {
+	for _, m := range place.SpacedUploadRE.FindAllStringSubmatchIndex(masked, -1) {
 		if t := masked[m[4]:m[5]]; strings.Contains(t, " ") {
 			add(m[4], m[5], t)
 		}
@@ -211,7 +212,7 @@ func uploadRefs(masked, host string) []uploadRef {
 			}
 		}
 	}
-	for _, m := range OwnUploadRE.FindAllStringIndex(masked, -1) {
+	for _, m := range place.OwnUploadRE.FindAllStringIndex(masked, -1) {
 		if opensLink(masked, m[0]) && (m[1] == len(masked) || masked[m[1]] != '/') {
 			add(m[0], m[1], masked[m[0]:m[1]])
 		}
@@ -269,7 +270,7 @@ func parseUploadRef(target, host string) (uploadRef, bool) {
 		}
 		r.site, target = target[:i+3+j], rest[j:]
 	}
-	m := uploadPathRE.FindStringSubmatch(target)
+	m := place.UploadPathRE.FindStringSubmatch(target)
 	if m == nil {
 		return uploadRef{}, false
 	}
@@ -304,7 +305,7 @@ func (wk *Wiki) uploadCopyOf(slug string, from, to Place, file, src string, clai
 	if err != nil {
 		return uploadCopy{}, RefuseAs(RefusedConflict, msgMoveUploadUnreadable, slug, uploadRel(from, file))
 	}
-	folder, _ := to.uploads()
+	folder, _ := to.Uploads()
 	if fst, e := os.Lstat(filepath.Join(wk.wikiRoot(), filepath.FromSlash(folder))); e == nil && !fst.IsDir() {
 		return uploadCopy{}, RefuseAs(RefusedConflict, msgMoveUploadInTheWay, slug, folder)
 	}
@@ -498,7 +499,7 @@ func copyUpload(src, dest string) error {
 // committed. A folder that can't be read is said in the log and left.
 func (wk *Wiki) DropStagedCopies() {
 	var temps []string
-	for _, glob := range UploadFolderGlobs() {
+	for _, glob := range place.UploadFolderGlobs() {
 		dirs, _ := filepath.Glob(filepath.Join(wk.Cfg.Data, filepath.FromSlash(glob)))
 		for _, dir := range dirs {
 			staged, _ := filepath.Glob(filepath.Join(dir, stagingPrefix+"*"))

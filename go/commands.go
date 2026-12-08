@@ -16,6 +16,7 @@ import (
 	"slices"
 	"strings"
 	"zonewiki/internal/oplog"
+	"zonewiki/internal/place"
 	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/wiki"
 )
@@ -97,7 +98,7 @@ func userMain(wk *wiki.Wiki, args []string, getenv func(string) string, stdin io
 	if c.cmd == "list" {
 		return c.list()
 	}
-	if !wiki.UserNameRE.MatchString(c.name) {
+	if !place.UserNameRE.MatchString(c.name) {
 		return c.fail("%q isn't a user name. Use lowercase letters, digits and hyphens (e.g. alice, mary-ann).", c.name)
 	}
 	if c.cmd == "invite" || c.cmd == "reset" {
@@ -630,7 +631,7 @@ func (c *userCommand) remove(wk *wiki.Wiki) int {
 	case last && !c.passwordFlag && !c.openFlag:
 		return c.fail("%s is the last user. Without users the wiki has no login and %s/ is an "+
 			"ordinary folder everyone sees. Remove them with --password to set the wiki's password "+
-			"instead, or with --open for no login.", c.name, wiki.SpacesFolder())
+			"instead, or with --open for no login.", c.name, place.SpacesFolder())
 	case !last && (c.passwordFlag || c.openFlag):
 		return c.fail("--password and --open are for the last user; there are others.")
 	}
@@ -666,12 +667,12 @@ func (c *userCommand) remove(wk *wiki.Wiki) int {
 	}
 	switch {
 	case c.openFlag:
-		fmt.Fprintln(c.stdout, "No users and no password now: the wiki has no login, and "+wiki.SpacesFolder()+"/ is an "+
+		fmt.Fprintln(c.stdout, "No users and no password now: the wiki has no login, and "+place.SpacesFolder()+"/ is an "+
 			"ordinary folder. A running Zonewiki takes this only at its next start (restart it).")
 	case c.passwordFlag:
-		fmt.Fprintln(c.stdout, "No users now: the wiki's password signs in, and "+wiki.SpacesFolder()+"/ is an ordinary folder.")
+		fmt.Fprintln(c.stdout, "No users now: the wiki's password signs in, and "+place.SpacesFolder()+"/ is an ordinary folder.")
 	}
-	dir := wiki.UserFolder(c.name)
+	dir := place.UserFolder(c.name)
 	if !wiki.IsDir(filepath.Join(wk.Cfg.Data, dir)) {
 		return 0
 	}
@@ -940,7 +941,7 @@ func spaceAdd(wk *wiki.Wiki, name string, args []string) (made string, why error
 	if ref, ok := wiki.RefusalOf(err); ok && ref.Kind == wiki.RefusedExists && !existing {
 		if n, nerr := wiki.SpaceNameOf(name); nerr == nil && wk.FolderFreeToTake(n) {
 			return "", fmt.Errorf("%s/ has no space's file: to make the space on it, its pages and history then its members', "+
-				"give it one with zonewiki space add %s --existing-folder +ENTRY…", wiki.SpaceFolder(n), n)
+				"give it one with zonewiki space add %s --existing-folder +ENTRY…", place.SpaceFolder(n), n)
 		}
 	}
 	if err != nil {

@@ -1,0 +1,45 @@
+// The words and patterns of names: what a user, a group and a space may be
+// called, and the words that are no one's name.
+
+package place
+
+import "regexp"
+
+// EveryoneEntry, AdminsEntry: the two words an entry may be besides a name:
+// every user of the wiki, whoever has the admin role.
+const (
+	EveryoneEntry = "everyone"
+	AdminsEntry   = "admins"
+)
+
+// PrivateSpaceName: name can be a private space's, its folder's in its
+// user's: a space's name (SpaceName: never empty, no "/", no "." or "_"
+// first, so no Zonewiki folder such as _tasks or _assets, none of the
+// words that name a place), and not index, the name of a space's home.
+func PrivateSpaceName(name string) bool { return SpaceName(name) && name != "index" }
+
+// GroupNameRE: what a group (and a made space) may be called. Groups
+// (docs/spec/users.md): who belongs together is said once, for
+// whatever is for some and not for all (a task list for a group, a group's
+// folder of pages): on the users (groups in a user's section), or by the
+// groups a group is made of ([group product] includes = dev, design: who is
+// in dev or in design is in product, and so on through what those include).
+// A group is its name; one nobody is in has no members, and is no error.
+var GroupNameRE = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,39}$`)
+
+// UserNameRE: what a user may be called. A user's name is a folder name
+// (spaces/~/<name>/), so letters, digits and inner hyphens.
+var UserNameRE = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
+
+// MainSpaceName: the main space's name in a connection's limit (Less.Spaces,
+// the form's choices), as in .zone/spaces/: no made space is called so.
+const MainSpaceName = MainSpaceFile
+
+// MainSpaceFile: the main space's file in .zone/spaces/, a list like a made
+// space's, whose names are carried as theirs are.
+const MainSpaceFile = "main"
+
+// SharedWord: a word no space or group may be called, which once named the
+// main space's lists beside a user's own of the same name: a list's address
+// that holds it is no space's.
+const SharedWord = "shared"

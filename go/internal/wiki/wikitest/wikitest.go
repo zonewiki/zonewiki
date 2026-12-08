@@ -19,6 +19,7 @@ import (
 	"time"
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/jsonobj"
+	"zonewiki/internal/place"
 	"zonewiki/internal/semantic"
 	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/wiki"
@@ -249,7 +250,7 @@ func OldLayout(t *testing.T) *wiki.Wiki {
 	move("groups/dev/out.md", "notes/out.md", "Rename groups/dev/out to notes/out")
 	// The upgrade: the folders moved whole, in one commit.
 	var moved []string
-	for from, to := range map[string]string{"private/alice": wiki.UserFolder("alice"), "private/bob": wiki.UserFolder("bob"), "groups/dev": wiki.SpaceFolder("dev")} {
+	for from, to := range map[string]string{"private/alice": place.UserFolder("alice"), "private/bob": place.UserFolder("bob"), "groups/dev": place.SpaceFolder("dev")} {
 		if err := os.MkdirAll(filepath.Dir(at(to)), 0o777); err != nil {
 			t.Fatal(err)
 		}
@@ -299,7 +300,7 @@ func RestartSearch(wk *wiki.Wiki) {
 }
 
 // SharedDocs: the shared place's pages (those that say no task's title).
-var SharedDocs = wiki.DocPlace{Place: wiki.Everyone()}
+var SharedDocs = wiki.DocPlace{Place: place.Everyone()}
 
 // SharedIn: the shared place's pages in c with their index, as the cache has
 // them among its places (none yet: an empty one).

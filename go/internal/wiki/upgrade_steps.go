@@ -29,6 +29,7 @@ import (
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/oplog"
+	"zonewiki/internal/place"
 	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
@@ -230,10 +231,10 @@ func (m *spacesMove) uploadLinks(text string) string {
 		return text
 	}
 	masked, stash := mdtext.MaskCode(text)
-	out := FormerUploadRE.ReplaceAllStringFunc(masked, func(s string) string {
-		g := FormerUploadRE.FindStringSubmatch(s)
-		if to, ok := m.moved(FormerFolder(g[2], g[3]) + "/_assets/x"); ok {
-			return g[1] + "/" + strings.TrimSuffix(FolderAddress(to), "x")
+	out := place.FormerUploadRE.ReplaceAllStringFunc(masked, func(s string) string {
+		g := place.FormerUploadRE.FindStringSubmatch(s)
+		if to, ok := m.moved(place.FormerFolder(g[2], g[3]) + "/_assets/x"); ok {
+			return g[1] + "/" + strings.TrimSuffix(place.FolderAddress(to), "x")
 		}
 		return s
 	})
@@ -394,7 +395,7 @@ func (wk *Wiki) renameFormerFolders(m *spacesMove) error {
 		}
 		m.movedNow = append(m.movedNow, f)
 	}
-	for _, dir := range []string{FormerUsersFolder(), FormerGroupsFolder()} {
+	for _, dir := range []string{place.FormerUsersFolder(), place.FormerGroupsFolder()} {
 		_ = os.Remove(filepath.Join(wk.Cfg.Data, dir)) // fails when something is left there
 	}
 	return nil
@@ -419,8 +420,8 @@ func (wk *Wiki) taskFilesToSpaces(m *spacesMove) error {
 		}
 		if err := moveInto(from, to); err != nil {
 			return fmt.Errorf("the files of the task %s can't be moved from %s/ to %s/ (%v). The folders are moved; mend what stops it and start "+
-				"Zonewiki again, and it goes on from there (%s says what it moves)", id, TaskFilesFolder(taskmodel.SharedOwner, id),
-				path.Join(m.TaskFiles[id], TaskFilesDir, id), err, wk.spacesJournal())
+				"Zonewiki again, and it goes on from there (%s says what it moves)", id, place.TaskFilesFolder(taskmodel.SharedOwner, id),
+				path.Join(m.TaskFiles[id], place.TaskFilesDir, id), err, wk.spacesJournal())
 		}
 		m.taskFilesNow++
 	}
@@ -431,8 +432,8 @@ func (wk *Wiki) taskFilesToSpaces(m *spacesMove) error {
 // spaces/ (the main space's folder) and where they go, in the folder
 // folder of spaces/, as paths on disk.
 func (wk *Wiki) taskFilesMove(id, folder string) (from, to string) {
-	return filepath.Join(wk.Cfg.Data, filepath.FromSlash(TaskFilesFolder(taskmodel.SharedOwner, id))),
-		filepath.Join(wk.Cfg.Data, filepath.FromSlash(path.Join(folder, TaskFilesDir, id)))
+	return filepath.Join(wk.Cfg.Data, filepath.FromSlash(place.TaskFilesFolder(taskmodel.SharedOwner, id))),
+		filepath.Join(wk.Cfg.Data, filepath.FromSlash(path.Join(folder, place.TaskFilesDir, id)))
 }
 
 // writeSpacesPages writes each page's new text (newTexts) where it is now:
@@ -576,7 +577,7 @@ func (wk *Wiki) commitSpacesMove(m *spacesMove, i int) error {
 			froms = append(froms, f.From)
 		}
 		for _, id := range SortedKeys(m.TaskFiles) {
-			froms = append(froms, TaskFilesFolder(taskmodel.SharedOwner, id))
+			froms = append(froms, place.TaskFilesFolder(taskmodel.SharedOwner, id))
 		}
 		wk.runGitPaths(froms, "reset", "-q")
 	}
@@ -676,7 +677,7 @@ func (m *spacesMove) logSpacesMoved() {
 		oplog.Logf("left %s where it is, seen by no one: no user's or group's folder can be named so", l)
 	}
 	if m.taskFilesNow > 0 {
-		oplog.Logf("moved the files of %d tasks from %s/ to their tasks' spaces", m.taskFilesNow, TaskFilesDir)
+		oplog.Logf("moved the files of %d tasks from %s/ to their tasks' spaces", m.taskFilesNow, place.TaskFilesDir)
 	}
 	if !m.resumed {
 		return
@@ -849,7 +850,7 @@ func (wk *Wiki) draftsToSpaces(m *spacesMove) {
 				oplog.Logf("moving private/ and groups/ into spaces/: the texts %s left in a conflict in %s/ stay by the old path: %v", u.Name(), f.From, err)
 			}
 		}
-		for _, dir := range []string{FormerUsersFolder(), FormerGroupsFolder()} {
+		for _, dir := range []string{place.FormerUsersFolder(), place.FormerGroupsFolder()} {
 			_ = os.Remove(filepath.Join(base, dir))
 		}
 	}
@@ -861,7 +862,7 @@ func (wk *Wiki) draftsToSpaces(m *spacesMove) {
 // searched), and the saved docs of each closed tasks' archive that moved
 // (made again by its new path).
 func (wk *Wiki) indexesToSpaces(m *spacesMove) {
-	_ = os.RemoveAll(wk.StatePath("index", FormerIndexFolder()))
+	_ = os.RemoveAll(wk.StatePath("index", place.FormerIndexFolder()))
 	for _, f := range m.Folders {
 		to := filepath.Join(wk.Cfg.Data, f.To)
 		_ = filepath.WalkDir(filepath.Join(to, taskfiles.DirName), func(p string, d fs.DirEntry, err error) error {
@@ -891,10 +892,10 @@ func noshareAdded(s *Settings) (string, bool) {
 	items = append(items, s.NoshareFolder...)
 	added := false
 	for _, folder := range s.NoshareFolder {
-		now, ok := FormerPathNow(folder + "x")
+		now, ok := place.FormerPathNow(folder + "x")
 		now = strings.TrimSuffix(now, "x")
-		if folder == FormerUsersFolder()+"/" || folder == FormerGroupsFolder()+"/" {
-			now, ok = TopNamesKept()[0]+"/", true
+		if folder == place.FormerUsersFolder()+"/" || folder == place.FormerGroupsFolder()+"/" {
+			now, ok = place.TopNamesKept()[0]+"/", true
 		}
 		if ok && !slices.Contains(items, now) {
 			items, added = append(items, now), true

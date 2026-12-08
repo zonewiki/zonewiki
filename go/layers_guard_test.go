@@ -115,6 +115,40 @@ func TestRenderImportsOnlyLeaves(t *testing.T) {
 	}
 }
 
+// placeImports: the packages of Zonewiki a place (go/internal/place)
+// imports, each with why: leaves. What a place is reads no file and knows
+// no asker or wiki, so neither os nor any package above it.
+var placeImports = map[string]string{
+	"zonewiki/internal/taskfiles": "the tasks' folder, which a task's files' folder is in",
+	"zonewiki/internal/taskmodel": "a task's owner, whose place OwnerFolder and FolderOwner give",
+}
+
+// TestPlaceImportsOnlyLeaves: the files of package place, its tests too,
+// import of Zonewiki only what placeImports names (its external tests
+// place itself), and no package that
+// reads or writes a file.
+func TestPlaceImportsOnlyLeaves(t *testing.T) {
+	names, _ := filepath.Glob("internal/place/*.go")
+	if len(names) == 0 {
+		t.Fatal("no files in internal/place: the guard would pass whatever a place imports")
+	}
+	fset := token.NewFileSet()
+	for _, name := range names {
+		f, err := parser.ParseFile(fset, name, nil, parser.ImportsOnly)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, im := range f.Imports {
+			path, _ := strconv.Unquote(im.Path.Value)
+			if (path == "zonewiki" || strings.HasPrefix(path, "zonewiki/")) && placeImports[path] == "" && path != "zonewiki/internal/place" ||
+				!strings.HasSuffix(name, "_test.go") && slices.Contains([]string{"os", "io/fs", "net/http"}, path) {
+				t.Errorf("%s imports %s: a place imports of Zonewiki only the leaves placeImports names (layers_guard_test.go), "+
+					"and reads no file. What depends on the wiki's files, users or an asker is package wiki's (place.go, membership.go).", name, path)
+			}
+		}
+	}
+}
+
 // semanticImports: the packages of Zonewiki the semantic index
 // (go/internal/semantic) imports, each with why: leaf packages, which
 // import nothing of Zonewiki themselves, and the renderer, which imports
@@ -212,6 +246,7 @@ var wikiImports = map[string]string{
 	"zonewiki/internal/gitrepo":      "git run in the wiki's repository, under a time limit (gitstore.go)",
 	"zonewiki/internal/jsonobj":      "JSON read a member at a time: task requests and task files",
 	"zonewiki/internal/mdimport":     "a folder of markdown notes turned into pages and files, for Import pages (imports.go)",
+	"zonewiki/internal/place":        "what a place is and where it is kept, which the access code asks of a place (place.go, membership.go)",
 	"zonewiki/internal/mdtext":       "markdown source text: frontmatter, code, headings and anchors, wikilinks, checkboxes, slugs",
 	"zonewiki/internal/oplog":        "Zonewiki's log, the operator's, and a name as a terminal may be shown it",
 	"zonewiki/internal/render":       "a page's text as HTML, its headings, sections and checkboxes as the parser finds them",
@@ -288,6 +323,7 @@ var mcpImports = map[string]string{
 	"zonewiki/internal/jsonobj":     "JSON read a member at a time: a tool's arguments, a JSON-RPC message",
 	"zonewiki/internal/mdtext":      "markdown source text: slugs, titles, headings, tags, wikilinks, code, lines",
 	"zonewiki/internal/oplog":       "Zonewiki's log, where a tool's failure the asker isn't told is written",
+	"zonewiki/internal/place":       "a place's folders and the reserved names, which a tool's arguments and answers spell",
 	"zonewiki/internal/render":      "a page's headings and their anchors as the parser finds them, for a tool that reads a section",
 	"zonewiki/internal/semantic":    "a semantic hit's score, as search_wiki shows it",
 	"zonewiki/internal/taskmodel":   "an assignee as the task store keeps it",
@@ -353,6 +389,7 @@ var webImports = map[string]string{
 	"zonewiki/internal/mdimport":     "a folder of markdown notes as Import pages plans it, for the form that shows the plan",
 	"zonewiki/internal/mdtext":       "markdown source text: slugs, titles, headings, wikilinks, tags, code",
 	"zonewiki/internal/oplog":        "Zonewiki's log, the operator's: what a request's failure was, which the browser isn't told",
+	"zonewiki/internal/place":        "a place's folders, kinds and the reserved names, which a handler's paths and forms spell",
 	"zonewiki/internal/render":       "a page's text as HTML (render.Env, which the server sets), its headings, sections and checkboxes",
 	"zonewiki/internal/settingsfile": "the settings file as the admin page and the setup edit it, a line at a time",
 	"zonewiki/internal/taskfiles":    "the task store's errors, which an answer tells apart (ErrCorrupt)",

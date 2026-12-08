@@ -7,6 +7,7 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"zonewiki/internal/place"
 )
 
 // makePrivateWiki: spacesWiki with the space shed, alice its one entry,
@@ -108,7 +109,7 @@ func TestMakePrivateMovesThePagesIntoPrivateAndEndsTheSpace(t *testing.T) {
 			t.Errorf("%s: %s", rel, b)
 		}
 	}
-	if got := wk.PlaceOf("spaces/~/alice/shed/beds"); got != (Place{Kind: OfUser, Name: "alice", Space: "shed"}) || wk.PrivateSpaceTitle(alice, "shed") != "The shed" {
+	if got := wk.PlaceOf("spaces/~/alice/shed/beds"); got != (Place{Kind: place.OfUser, Name: "alice", Space: "shed"}) || wk.PrivateSpaceTitle(alice, "shed") != "The shed" {
 		t.Errorf("the private space: %+v %q", got, wk.PrivateSpaceTitle(alice, "shed"))
 	}
 	sp, ok := wk.Space("shed")
@@ -218,7 +219,7 @@ func TestMakePrivateStoppedBeforeItsFileLosesNothing(t *testing.T) {
 	if sp, _ := wk.Space("shed"); !sp.Ended || !Exists(filepath.Join(wk.Cfg.Data, "spaces/~/alice/shed/beds.md")) {
 		t.Fatalf("ended %v, or the pages aren't in Private", sp.Ended)
 	}
-	if got := wk.PlaceOf("spaces/~/alice/shed/beds"); got != (Place{Kind: OfUser, Name: "alice"}) {
+	if got := wk.PlaceOf("spaces/~/alice/shed/beds"); got != (Place{Kind: place.OfUser, Name: "alice"}) {
 		t.Errorf("the folder: %+v", got)
 	}
 	if err := os.Remove(lock); err != nil {
@@ -435,7 +436,7 @@ func TestEndAloneSaysARestoreShowsThePast(t *testing.T) {
 		c.put(t, wk)
 		for _, pages := range []string{SpacePagesDelete, SpacePagesMove} {
 			var ask *AskError
-			_, err := wk.EndSpaceOp(alice, "shed", pages, mainSpaceFile, "old-shed", "", c.sharing)
+			_, err := wk.EndSpaceOp(alice, "shed", pages, place.MainSpaceFile, "old-shed", "", c.sharing)
 			if !errors.As(err, &ask) {
 				t.Fatalf("%s %s: %v", c.name, pages, err)
 			}
@@ -489,7 +490,7 @@ func TestEndedPrivateIsReadStrictly(t *testing.T) {
 	if err := wk.RestoreSpaceOp(AsUser("dana"), "shed", restoreSpaceYes(wk, AsUser("dana"), "shed")); err != nil {
 		t.Errorf("an old ended file isn't restored: %v", err)
 	}
-	if sp := parseSpace(mainSpaceFile, "members = alice:owns\nended = private\n"); sp.Ended || sp.EndedPrivate {
+	if sp := parseSpace(place.MainSpaceFile, "members = alice:owns\nended = private\n"); sp.Ended || sp.EndedPrivate {
 		t.Errorf("the main space ended: %+v", sp)
 	}
 	out, _, why := ImportedSpaceFile("shed", "members = alice:owns\nended = private\n", wk.Settings())

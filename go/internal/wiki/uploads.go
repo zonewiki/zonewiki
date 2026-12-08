@@ -23,6 +23,7 @@ import (
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/oplog"
+	"zonewiki/internal/place"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
 )
@@ -32,7 +33,7 @@ import (
 // spaces/<group>/_assets/ for a group's, in the folder like its pages. Their
 // URLs follow the spaces' names: /_assets/<file>, /spaces/~<user>/_assets/<file>,
 // /spaces/<group>/_assets/<file>. "" for no one's, which keeps none
-// (Place.uploads).
+// (Place.Uploads).
 func (wk *Wiki) uploadDir(p Place) string {
 	if p.Shared() {
 		return wk.Cfg.Uploads
@@ -58,9 +59,9 @@ func (wk *Wiki) uploadDir(p Place) string {
 func (wk *Wiki) UploadPlace(user Asker, page string) (Place, bool) {
 	p := wk.PlaceOf(strings.Trim(page, "/"))
 	if p.WikiGuide() {
-		p = Everyone() // the wiki's guide keeps no uploads: its folder's, the main space's
+		p = place.Everyone() // the wiki's guide keeps no uploads: its folder's, the main space's
 	}
-	if _, keeps := p.uploads(); keeps && wk.Sees(p, user) {
+	if _, keeps := p.Uploads(); keeps && wk.Sees(p, user) {
 		return p, true
 	}
 	return Place{}, false
@@ -78,12 +79,12 @@ func (wk *Wiki) TaskUploadPlace(user Asker, id string) (p Place, ok bool) {
 		return Place{}, false
 	}
 	if wk.Settings().Users == nil {
-		return Everyone(), true
+		return place.Everyone(), true
 	}
 	if !wk.seesTaskFiles(user, id) && !wk.ClaimUnsaved(user, id) {
 		return Place{}, false
 	}
-	return PlaceOfTask(id), true
+	return place.PlaceOfTask(id), true
 }
 
 type unsavedFile struct {
@@ -194,11 +195,11 @@ func (wk *Wiki) carryTaskFiles(moved []taskfiles.Moved) []string {
 		} else if m.New {
 			continue
 		}
-		if TaskFilesFolder(from, m.ID) == TaskFilesFolder(m.To, m.ID) {
+		if place.TaskFilesFolder(from, m.ID) == place.TaskFilesFolder(m.To, m.ID) {
 			continue
 		}
-		src := filepath.Join(wk.Cfg.Data, filepath.FromSlash(TaskFilesFolder(from, m.ID)))
-		dest := filepath.Join(wk.Cfg.Data, filepath.FromSlash(TaskFilesFolder(m.To, m.ID)))
+		src := filepath.Join(wk.Cfg.Data, filepath.FromSlash(place.TaskFilesFolder(from, m.ID)))
+		dest := filepath.Join(wk.Cfg.Data, filepath.FromSlash(place.TaskFilesFolder(m.To, m.ID)))
 		if st, err := os.Lstat(src); err != nil || !st.IsDir() {
 			continue
 		}
@@ -386,7 +387,7 @@ func (wk *Wiki) dropUnsaved(id string) {
 // wiki's top whichever space keeps them (keptRel says where); "" for no
 // one's, which keeps none.
 func uploadRel(p Place, file string) string {
-	folder, ok := p.uploads()
+	folder, ok := p.Uploads()
 	if !ok {
 		return "" // no one's: it keeps no uploads
 	}
@@ -411,7 +412,7 @@ func (wk *Wiki) keptRel(p Place, file string) string {
 func (wk *Wiki) UploadOf(rel string) (Place, string, bool) {
 	name := BaseName(rel)
 	p := wk.PlaceOf(rel)
-	if _, keeps := p.uploads(); !keeps || !UploadNamed(name) || uploadRel(p, name) != rel {
+	if _, keeps := p.Uploads(); !keeps || !UploadNamed(name) || uploadRel(p, name) != rel {
 		return Place{}, "", false
 	}
 	return p, name, true
@@ -441,7 +442,7 @@ func UploadURL(p Place, file string) string {
 	if p.Shared() {
 		return mdtext.PathURL("_assets", file)
 	}
-	return mdtext.PathURL(append(strings.Split(p.addressFolder(), "/"), "_assets", file)...)
+	return mdtext.PathURL(append(strings.Split(p.AddressFolder(), "/"), "_assets", file)...)
 }
 
 // EncodeUploadLinks: text with the links to uploads that are written with
@@ -452,8 +453,8 @@ func EncodeUploadLinks(text string) string {
 		return text
 	}
 	masked, stash := mdtext.MaskCode(text)
-	fixed := SpacedUploadRE.ReplaceAllStringFunc(masked, func(m string) string {
-		g := SpacedUploadRE.FindStringSubmatch(m)
+	fixed := place.SpacedUploadRE.ReplaceAllStringFunc(masked, func(m string) string {
+		g := place.SpacedUploadRE.FindStringSubmatch(m)
 		if !strings.Contains(g[2], " ") {
 			return m
 		}
@@ -486,7 +487,7 @@ func EncodeUploadLinks(text string) string {
 // name no file has, so it doesn't say that one is there. End's own move
 // copies them before ended is written, and Restore brings them back.
 func (wk *Wiki) UploadPath(p Place, name string) (string, bool) {
-	if _, keeps := p.uploads(); !keeps || !UploadNamed(name) || wk.Settings().tasksClosed(p) {
+	if _, keeps := p.Uploads(); !keeps || !UploadNamed(name) || wk.Settings().tasksClosed(p) {
 		return "", false
 	}
 	path := filepath.Join(wk.wikiRoot(), filepath.FromSlash(wk.keptRel(p, name)))

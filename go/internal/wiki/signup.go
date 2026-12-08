@@ -23,6 +23,7 @@ import (
 	"sync"
 	"time"
 	"zonewiki/internal/oplog"
+	"zonewiki/internal/place"
 	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/taskmodel"
 )
@@ -206,13 +207,13 @@ func (wk *Wiki) userNameHasHistory(name string) bool {
 		Exists(wk.watchPath(name)) || wk.namedInTasks(name) {
 		return true
 	}
-	if wk.folderLies(UserFolders(name)...) {
+	if wk.folderLies(place.UserFolders(name)...) {
 		return true
 	}
 	if !wk.Cfg.GitEnabled {
 		return false
 	}
-	return wk.folderHasHistory(UserFolders(name)...) || wk.authoredBy(name)
+	return wk.folderHasHistory(place.UserFolders(name)...) || wk.authoredBy(name)
 }
 
 // authoredBy: a commit of the history names the user name as its author,
@@ -312,7 +313,7 @@ func (wk *Wiki) UseSignup(link *WelcomeLink, name, password string) (hash string
 	s := wk.LatestSettings()
 	links, _ := wk.ReadLinks()
 	switch {
-	case !UserNameRE.MatchString(name):
+	case !place.UserNameRE.MatchString(name):
 		return "", false, Refuse(msgSignupNameInvalid)
 	case NewUserNameRefused(name):
 		return "", false, RefuseSaid(RefusedInvalid, ReservedNameMsg(name))

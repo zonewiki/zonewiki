@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 	"zonewiki/internal/mdtext"
+	"zonewiki/internal/place"
 )
 
 // DeletedPage is a page in git history but not on disk.
@@ -137,7 +138,7 @@ func deletedPageName(slug string) bool {
 			return false
 		}
 	}
-	return UserMarkPlaced(slug)
+	return place.UserMarkPlaced(slug)
 }
 
 // addDeletedTitles gives each page its title as its last version has it

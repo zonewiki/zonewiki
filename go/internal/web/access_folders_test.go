@@ -5,6 +5,7 @@ import (
 	"testing"
 	"zonewiki/internal/asker"
 	"zonewiki/internal/mcp"
+	"zonewiki/internal/place"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
 )
@@ -36,8 +37,8 @@ func TestTheKeptFoldersInWords(t *testing.T) {
 		{mcp.For(wk).NotYours("spaces/~/carol/x", asker.Asker{Name: "bob", NoPrivate: true}), `"spaces/~/carol/x": spaces/ holds the users' private folders, and this connection wasn't given yours`},
 		{mcp.For(wk).NotYours("spaces/~/carol/x", wiki.AsUser("")), `"spaces/~/carol/x": spaces/ holds the users' private folders, which only their users see`},
 		{wiki.GroupHomeURL("dev"), "/groups/dev"},
-		{wiki.SpaceFolder("dev"), "spaces/dev"},
-		{wiki.UserFolder("carol"), "spaces/~/carol"},
+		{place.SpaceFolder("dev"), "spaces/dev"},
+		{place.UserFolder("carol"), "spaces/~/carol"},
 		{wk.PrivateFolder(wiki.AsUser("carol")), "spaces/~/carol"},
 	} {
 		if c.got != c.want {

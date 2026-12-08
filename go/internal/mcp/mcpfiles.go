@@ -14,6 +14,7 @@ import (
 	"regexp"
 	"strings"
 	"unicode/utf8"
+	"zonewiki/internal/place"
 
 	"zonewiki/internal/asker"
 	"zonewiki/internal/jsonobj"
@@ -162,7 +163,7 @@ func (tl *Tools) uploadTaskRef(user asker.Asker, page string) (id string, isTask
 // user's or a group's folder, PrivateUploadRE).
 var (
 	SharedUploadRE = regexp.MustCompile(`^/_assets/([^/\\]+)$`)
-	TaskUploadRE   = regexp.MustCompile(`^/` + wiki.TaskFilesDir + `/([^/\\]+)/_assets/([^/\\]+)$`)
+	TaskUploadRE   = regexp.MustCompile(`^/` + place.TaskFilesDir + `/([^/\\]+)/_assets/([^/\\]+)$`)
 )
 
 // UploadFile: the file a link's target names (as a page has it:
@@ -176,16 +177,16 @@ func (tl *Tools) UploadFile(target string, user asker.Asker) (path, name string,
 	}
 	var owner wiki.Place // no one's, until the target says whose
 	if m := SharedUploadRE.FindStringSubmatch(target); m != nil {
-		if p := wiki.Everyone(); tl.wk.Sees(p, user) {
+		if p := place.Everyone(); tl.wk.Sees(p, user) {
 			owner, name = p, m[1]
 		}
-	} else if m := wiki.PrivateUploadRE.FindStringSubmatch(target); m != nil {
+	} else if m := place.PrivateUploadRE.FindStringSubmatch(target); m != nil {
 		// Its place as its address names it (the name as written: "~Alice" is no one's folder here).
-		if p, ok := tl.wk.PlaceAt(wiki.AddressedFolder(m[2])); ok && tl.wk.Theirs(p, user) {
+		if p, ok := tl.wk.PlaceAt(place.AddressedFolder(m[2])); ok && tl.wk.Theirs(p, user) {
 			owner, name = p, m[3]
 		}
 	} else if m := TaskUploadRE.FindStringSubmatch(target); m != nil {
-		if p := wiki.PlaceOfTask(m[1]); tl.wk.Sees(p, user) {
+		if p := place.PlaceOfTask(m[1]); tl.wk.Sees(p, user) {
 			owner, name = p, m[2]
 		}
 	}

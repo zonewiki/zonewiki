@@ -3,6 +3,7 @@ package wiki
 import (
 	"os"
 	"testing"
+	"zonewiki/internal/place"
 
 	"zonewiki/internal/taskmodel"
 )
@@ -56,7 +57,7 @@ func writeSettings(t *testing.T, wk *Wiki, path, text string) {
 func TestAWriteIsRefusedAtOnceByAChangeWaiting(t *testing.T) {
 	t.Parallel()
 	bob := AsUser("bob")
-	page := SpaceFolder("recipes") + "/soup"
+	page := place.SpaceFolder("recipes") + "/soup"
 	recipes := spacePlace("recipes")
 	for name, change := range map[string]func(*testing.T, *Wiki, string){
 		"lowered to read": func(t *testing.T, wk *Wiki, _ string) {
@@ -96,7 +97,7 @@ func TestAWriteIsRefusedAtOnceByAChangeWaiting(t *testing.T) {
 				if wk.MayUpload(bob, recipes) == nil {
 					t.Error("bob uploads to recipes")
 				}
-				if gone := name == "deleted" || name == "disabled" || name == "a password"; gone && (wk.CanWrite(bob, "soup") || wk.CanWrite(bob, UserFolder("bob")+"/notes")) {
+				if gone := name == "deleted" || name == "disabled" || name == "a password"; gone && (wk.CanWrite(bob, "soup") || wk.CanWrite(bob, place.UserFolder("bob")+"/notes")) {
 					t.Error("bob, whose account went, writes in the main space or his own")
 				}
 				if name != "a password" && !wk.CanSee(bob, page) {
@@ -286,7 +287,7 @@ func TestATaskFileUploadIsRefusedAtOnceToAMemberRemoved(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	files := PlaceOfTask(newTestTask(t, wk, "alice", "Soup", false, "list", list).ID)
+	files := place.PlaceOfTask(newTestTask(t, wk, "alice", "Soup", false, "list", list).ID)
 	if wk.MayUpload(bob, files) != nil {
 		t.Fatal("bob doesn't upload to the task's files before the change")
 	}

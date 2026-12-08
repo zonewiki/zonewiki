@@ -41,6 +41,7 @@ import (
 	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/oplog"
+	"zonewiki/internal/place"
 	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/taskfiles"
 )
@@ -114,10 +115,10 @@ func (wk *Wiki) spacesJournal() string { return wk.StatePath("spaces-move.json")
 // folder there: private (the route /private opens one's own place, and a
 // group's page there would read as one's own), everyone (the shared place,
 // noGroupsName), main and admins (names Zonewiki keeps for itself in
-// spaces/), shared (once the word of the main space's lists, sharedWord).
+// spaces/), shared (once the word of the main space's lists, SharedWord).
 func reservedSpaceName(name string) bool {
 	switch name {
-	case FormerUsersFolder(), noGroupsName, "main", "admins", sharedWord:
+	case place.FormerUsersFolder(), noGroupsName, "main", "admins", place.SharedWord:
 		return true
 	}
 	return false
@@ -196,7 +197,7 @@ func (wk *Wiki) journalCutOff() bool {
 	// to a NUL; a rename's second entry is never read, as a rename stops it.
 	// Without git's optional locks: the dry run asks it too, and changes
 	// nothing, not even git's index.
-	r := wk.RunGit(append([]string{"status", "--porcelain", "-z", "--untracked-files=all", "--"}, TopNamesKept()...)...)
+	r := wk.RunGit(append([]string{"status", "--porcelain", "-z", "--untracked-files=all", "--"}, place.TopNamesKept()...)...)
 	if r.Code != 0 {
 		return false
 	}
@@ -207,7 +208,7 @@ func (wk *Wiki) journalCutOff() bool {
 		if len(entry) < 4 || strings.ContainsAny(entry[:2], "DRC") {
 			return false
 		}
-		if p := entry[3:]; !strings.HasPrefix(p, FormerUsersFolder()+"/") && !strings.HasPrefix(p, FormerGroupsFolder()+"/") {
+		if p := entry[3:]; !strings.HasPrefix(p, place.FormerUsersFolder()+"/") && !strings.HasPrefix(p, place.FormerGroupsFolder()+"/") {
 			return false // in spaces/: something moved there
 		}
 	}
@@ -338,7 +339,7 @@ func (wk *Wiki) mainSpaceAtUpgrade(format int) error {
 	}
 	if err := wk.writeMainSpaceAtStart("", true); err != nil {
 		return fmt.Errorf("%s can't be written (%v), and the wiki's upgrade to spaces writes it: mend it (the folder, its owner, the disk) "+
-			"and start again", spaceFileName(mainSpaceFile), err)
+			"and start again", spaceFileName(place.MainSpaceFile), err)
 	}
 	return nil
 }
@@ -398,8 +399,8 @@ func (wk *Wiki) planSpacesMove(s *Settings, format int) (*spacesMove, error) {
 	}
 	m = &spacesMove{Pages: map[string]string{}, Before: map[string]string{}, Upgrade: format < spacesFormat}
 	found := m.topVariants(wk)
-	for _, dir := range []string{FormerUsersFolder(), FormerGroupsFolder()} {
-		more, err := m.scanFormer(wk, dir, dir == FormerUsersFolder())
+	for _, dir := range []string{place.FormerUsersFolder(), place.FormerGroupsFolder()} {
+		more, err := m.scanFormer(wk, dir, dir == place.FormerUsersFolder())
 		if err != nil {
 			return nil, err
 		}
@@ -437,11 +438,11 @@ func (wk *Wiki) planSpacesMove(s *Settings, format int) (*spacesMove, error) {
 // The error: _tasks/files/ is there but can't be read, which stops the
 // start before anything moves (its tasks' files would stay behind).
 func (m *spacesMove) planTaskFiles(wk *Wiki) error {
-	dir := filepath.Join(wk.Cfg.Data, filepath.FromSlash(TaskFilesDir))
+	dir := filepath.Join(wk.Cfg.Data, filepath.FromSlash(place.TaskFilesDir))
 	entries, err := os.ReadDir(dir)
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return fmt.Errorf("the users' and groups' folders can't move from private/ and groups/ into spaces/: %s can't be read (%v); "+
-			"nothing is moved", TaskFilesDir, err)
+			"nothing is moved", place.TaskFilesDir, err)
 	}
 	if len(entries) == 0 {
 		return nil
@@ -503,7 +504,7 @@ func (wk *Wiki) spacesEntries() (entries []string) {
 	tops, _ := os.ReadDir(wk.Cfg.Data)
 	for _, top := range tops {
 		dir := filepath.Join(wk.Cfg.Data, top.Name())
-		if !strings.EqualFold(top.Name(), TopNamesKept()[0]) || emptyFolder(dir) {
+		if !strings.EqualFold(top.Name(), place.TopNamesKept()[0]) || emptyFolder(dir) {
 			continue
 		}
 		if !top.IsDir() {
@@ -538,7 +539,7 @@ func (wk *Wiki) whoseNow(s *Settings, e string) string {
 	low := strings.ToLower(e)
 	user, mine := folderUser(low)
 	_, name, _ := strings.Cut(low, "/")
-	switch made := !mine && spaceName(name); {
+	switch made := !mine && place.SpaceName(name); {
 	case mine && s.Users[user] != nil:
 		return "(" + user + "'s)"
 	case made && Exists(wk.StatePath(spaceFilesDir, name)):
@@ -554,7 +555,7 @@ func (wk *Wiki) whoseNow(s *Settings, e string) string {
 // what it names. A file named private or groups, or a link of such a name
 // (never followed), is left where it is.
 func (m *spacesMove) topVariants(wk *Wiki) (found []string) {
-	kept := TopNamesKept()[1:] // private, groups
+	kept := place.TopNamesKept()[1:] // private, groups
 	entries, _ := os.ReadDir(wk.Cfg.Data)
 	for _, e := range entries {
 		name, low := e.Name(), strings.ToLower(e.Name())
@@ -577,7 +578,7 @@ func (m *spacesMove) pageStops(wk *Wiki) {
 	entries, _ := os.ReadDir(wk.Cfg.Data)
 	for _, e := range entries {
 		name := e.Name()
-		if page, isPage := strings.CutSuffix(strings.ToLower(name), ".md"); isPage && slices.Contains(TopNamesKept(), page) {
+		if page, isPage := strings.CutSuffix(strings.ToLower(name), ".md"); isPage && slices.Contains(place.TopNamesKept(), page) {
 			m.stops = append(m.stops, fmt.Sprintf("the page %s would be seen by no one, as with users %s is a name no page outside "+
 				"a user's or a group's folder has: rename the page", name, page))
 		}
@@ -590,7 +591,7 @@ func (m *spacesMove) groupStops(s *Settings) {
 	for _, g := range KnownGroups(s) {
 		if reservedSpaceName(g) {
 			m.stops = append(m.stops, fmt.Sprintf("the group %s has a name spaces/ keeps for itself (%s, %s, main, admins, shared): "+
-				"rename the group (Groups) or take it out of %s", g, FormerUsersFolder(), noGroupsName, ConfigName()))
+				"rename the group (Groups) or take it out of %s", g, place.FormerUsersFolder(), noGroupsName, ConfigName()))
 		}
 	}
 }
@@ -618,11 +619,11 @@ func (m *spacesMove) scanFormer(wk *Wiki, dir string, users bool) (found []strin
 	}
 	for _, e := range entries {
 		name, low := e.Name(), strings.ToLower(e.Name())
-		where := FormerFolder(dir, name)
-		named := users && UserNameRE.MatchString(low) || !users && GroupNameRE.MatchString(low)
-		to, user := SpaceFolder(name), ""
+		where := place.FormerFolder(dir, name)
+		named := users && place.UserNameRE.MatchString(low) || !users && place.GroupNameRE.MatchString(low)
+		to, user := place.SpaceFolder(name), ""
 		if users {
-			to, user = UserFolder(name), name
+			to, user = place.UserFolder(name), name
 		}
 		switch {
 		case !e.IsDir() || !named:
@@ -631,7 +632,7 @@ func (m *spacesMove) scanFormer(wk *Wiki, dir string, users bool) (found []strin
 		case emptyFolder(filepath.Join(wk.Cfg.Data, where)):
 			continue
 		case name != low:
-			m.stops = append(m.stops, fmt.Sprintf("%s/ is spelled in another case than Zonewiki spells a folder's name: rename it to %s/", where, FormerFolder(dir, low)))
+			m.stops = append(m.stops, fmt.Sprintf("%s/ is spelled in another case than Zonewiki spells a folder's name: rename it to %s/", where, place.FormerFolder(dir, low)))
 		case !users && reservedSpaceName(name):
 			m.stops = append(m.stops, fmt.Sprintf("%s/ would be the folder of a group named %s, a name spaces/ keeps for itself: rename the folder", where, name))
 		default:
@@ -683,7 +684,7 @@ func (wk *Wiki) readSpacesJournal() (*spacesMove, error) {
 	if err != nil {
 		return nil, fmt.Errorf("%s, what a start that moved private/ and groups/ into spaces/ began, can't be read (%v), nor the one before it. "+
 			"Copy the wiki's folder first (cp -a), and use no git clean, reset or checkout: what moved is only on disk. Then, for each file git status "+
-			"lists as deleted in private/<user>/ or groups/<group>/, move it back from the same path below "+UserFolder("<user>")+"/ or "+SpaceFolder("<group>")+"/ "+
+			"lists as deleted in private/<user>/ or groups/<group>/, move it back from the same path below "+place.UserFolder("<user>")+"/ or "+place.SpaceFolder("<group>")+"/ "+
 			"(what the users had there before stays: git doesn't list it as deleted); for each page git status shows as changed, git diff shows "+
 			"the move's re-pointed links beside anyone's edits: take back the move's lines alone. Then remove the file and start again", wk.spacesJournal(), err)
 	}
@@ -701,8 +702,8 @@ func (wk *Wiki) readJournalFile(path string) (*spacesMove, error) {
 	m := &spacesMove{}
 	err = json.Unmarshal(b, m)
 	for _, f := range m.Folders {
-		o, placed := FolderOwner(f.To) // a user's folder or a made space's, as the task store reads one back
-		_, below := o.Space()          // not a private space's, which the move never made
+		o, placed := place.FolderOwner(f.To) // a user's folder or a made space's, as the task store reads one back
+		_, below := o.Space()                // not a private space's, which the move never made
 		named := placed && !below && filepath.IsLocal(f.From)
 		if err == nil && !named {
 			err = fmt.Errorf("it moves %q to %q", f.From, f.To)
@@ -780,7 +781,7 @@ func (wk *Wiki) usersCame(old, s *Settings, f *settingsfile.File) (*Settings, er
 		}
 	}
 	if err := wk.writeMainSpace("", false); err != nil {
-		oplog.Logf("%s can't be written (%v): the main space is no one's until it is", spaceFileName(mainSpaceFile), err)
+		oplog.Logf("%s can't be written (%v): the main space is no one's until it is", spaceFileName(place.MainSpaceFile), err)
 	}
 	return wk.noshareInFile(s, f)
 }
@@ -885,7 +886,7 @@ func (wk *Wiki) spacesMoveDryRun() (lines []string, folders []folderMove, stop e
 	if !m.resumed && len(m.Folders) == 0 && len(m.stops) == 0 {
 		lines = []string{fmt.Sprintf("Nothing to move: the start notes format %d (%s), in a commit of its own if it isn't.", spacesFormat, FormatFileName)}
 		if format < spacesFormat && !wk.mainSpaceFileThere() {
-			lines = append(lines, fmt.Sprintf("It writes the main space's member list, %s: members = %s.", spaceFileName(mainSpaceFile),
+			lines = append(lines, fmt.Sprintf("It writes the main space's member list, %s: members = %s.", spaceFileName(place.MainSpaceFile),
 				strings.Join(entryWords(mainFirstList), ", ")))
 		}
 		return append(lines, m.leftLines()...), nil, nil
@@ -958,7 +959,7 @@ func (wk *Wiki) folderLines(m *spacesMove) ([]string, error) {
 // log's words.
 func (wk *Wiki) whoseMoved(m *spacesMove, f folderMove) string {
 	s := wk.Settings()
-	switch g := strings.TrimPrefix(f.From, FormerGroupsFolder()+"/"); {
+	switch g := strings.TrimPrefix(f.From, place.FormerGroupsFolder()+"/"); {
 	case f.User != "" && s.Users[f.User] != nil:
 		return f.User + "'s"
 	case f.User != "":
@@ -1011,14 +1012,14 @@ func (m *spacesMove) taskFilesLines() []string {
 		}
 		var each []string
 		for _, to := range SortedKeys(by) {
-			each = append(each, fmt.Sprintf("%s/%s/ (%d)", to, TaskFilesDir, by[to]))
+			each = append(each, fmt.Sprintf("%s/%s/ (%d)", to, place.TaskFilesDir, by[to]))
 		}
-		lines = append(lines, fmt.Sprintf("It moves the files of %d tasks from %s/ to their tasks' spaces: %s.", len(m.TaskFiles), TaskFilesDir,
+		lines = append(lines, fmt.Sprintf("It moves the files of %d tasks from %s/ to their tasks' spaces: %s.", len(m.TaskFiles), place.TaskFilesDir,
 			strings.Join(each, ", ")))
 	}
 	if m.filesLeft > 0 {
 		lines = append(lines, fmt.Sprintf("It leaves where they are, seen by no one, %d folders in %s/ that are no task's (a task deleted for good, "+
-			"or a new one never saved).", m.filesLeft, TaskFilesDir))
+			"or a new one never saved).", m.filesLeft, place.TaskFilesDir))
 	}
 	return lines
 }

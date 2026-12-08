@@ -17,12 +17,13 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"zonewiki/internal/place"
 	"zonewiki/internal/settingsfile"
 )
 
 // IsSpaceFile: name is that of a space's file in .zone/spaces/: a made
 // space's or the main space's (not a lock, not a temporary file).
-func IsSpaceFile(name string) bool { return spaceName(name) || name == mainSpaceFile }
+func IsSpaceFile(name string) bool { return place.SpaceName(name) || name == place.MainSpaceFile }
 
 // SpaceFilesFolder, SpacesLogFile: the folder of .zone/ that holds the
 // spaces' files, and the file of their changes, as an export names them.
@@ -50,7 +51,7 @@ func ImportedSpaceFile(name, text string, s *Settings) (out string, left []strin
 	named := entryNames(s)
 	var keep []string
 	for _, e := range sp.Entries {
-		if e.Who == everyoneEntry || e.Who == adminsEntry || named[e.Who] {
+		if e.Who == place.EveryoneEntry || e.Who == place.AdminsEntry || named[e.Who] {
 			keep = append(keep, e.String())
 		} else {
 			left = append(left, e.String())
@@ -112,7 +113,7 @@ func ImportedSpacesLog(raw []byte) (out string, left int) {
 // out too), users' names who came in or left, a title a space may have.
 func ownLogLine(line spaceLogLine) bool {
 	if _, err := time.Parse(time.RFC3339, line.At); err != nil || !IsSpaceFile(line.Space) ||
-		line.By != "" && !UserNameRE.MatchString(line.By) || line.Title != nil && spaceTitleBad(*line.Title) {
+		line.By != "" && !place.UserNameRE.MatchString(line.By) || line.Title != nil && spaceTitleBad(*line.Title) {
 		return false
 	}
 	for _, w := range append(slices.Clone(line.Added), line.Changed...) {
@@ -126,7 +127,7 @@ func ownLogLine(line spaceLogLine) bool {
 		}
 	}
 	for _, w := range append(slices.Clone(line.CameIn), line.Left...) {
-		if !UserNameRE.MatchString(w) {
+		if !place.UserNameRE.MatchString(w) {
 			return false
 		}
 	}
@@ -138,7 +139,7 @@ func ownLogLine(line spaceLogLine) bool {
 // written, name one a private space may have (not index, not a temporary
 // file of a write).
 func IsPrivateSpaceFile(folder, name string) bool {
-	return IsPrivateSpacesFolder(folder) && privateSpaceName(name)
+	return IsPrivateSpacesFolder(folder) && place.PrivateSpaceName(name)
 }
 
 // IsPrivateSpacesFolder: folder, in .zone/spaces/, is one of a user's
@@ -151,8 +152,8 @@ func IsPrivateSpacesFolder(folder string) bool {
 // privateSpacesUser: whose folder of private spaces' files folder is in
 // .zone/spaces/ (~ and a user's name as written), as loadPrivate takes it.
 func privateSpacesUser(folder string) (string, bool) {
-	user, ok := strings.CutPrefix(folder, userMark)
-	return user, ok && UserNameRE.MatchString(user)
+	user, ok := strings.CutPrefix(folder, place.UserMark)
+	return user, ok && place.UserNameRE.MatchString(user)
 }
 
 // ImportedPrivateSpaceFile: what an import writes for the private space
@@ -167,7 +168,7 @@ func ImportedPrivateSpaceFile(folder, name, text string, s *Settings) (out, why 
 	switch {
 	case !ok:
 		return "", "no user's folder"
-	case !privateSpaceName(name):
+	case !place.PrivateSpaceName(name):
 		return "", "no private space's name"
 	case s.Users[user] == nil:
 		return "", user + " is no user here"

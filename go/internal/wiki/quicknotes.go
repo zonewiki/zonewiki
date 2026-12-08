@@ -13,15 +13,16 @@ import (
 	"time"
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/mdtext"
+	"zonewiki/internal/place"
 )
 
 // IsQuicknote: slug is a note (QuicknoteRE): at the top level, or (with
 // users) at the top of a user's private folder.
 func (wk *Wiki) IsQuicknote(slug string) bool {
-	if !QuicknoteRE.MatchString(slug) {
+	if !place.QuicknoteRE.MatchString(slug) {
 		return false
 	}
-	if !InUserFolder(slug) {
+	if !place.InUserFolder(slug) {
 		return true
 	}
 	return wk.PlaceOf(slug).Personal()
@@ -29,7 +30,7 @@ func (wk *Wiki) IsQuicknote(slug string) bool {
 
 // NoteDate: the day a note was created (YYYY-MM-DD).
 func NoteDate(slug string) string {
-	m := QuicknoteRE.FindStringSubmatch(slug)
+	m := place.QuicknoteRE.FindStringSubmatch(slug)
 	if m == nil {
 		return ""
 	}

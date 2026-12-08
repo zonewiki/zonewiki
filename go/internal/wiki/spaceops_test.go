@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 	"zonewiki/internal/jsonobj"
+	"zonewiki/internal/place"
 	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/taskmodel"
 )
@@ -581,7 +582,7 @@ func TestAConnectionGivenOnlyAnEndedSpaceReachesNone(t *testing.T) {
 	if s := grants[0].Less.Spaces; s == nil || len(*s) != 0 {
 		t.Errorf("only garden became %v", s)
 	}
-	if s := grants[1].Less.Spaces; s == nil || strings.Join(*s, " ") != mainSpaceFile {
+	if s := grants[1].Less.Spaces; s == nil || strings.Join(*s, " ") != place.MainSpaceFile {
 		t.Errorf("the old groups limit became %v", s)
 	}
 	b, _ := os.ReadFile(wk.grantsPath())
@@ -616,10 +617,10 @@ func TestAnEndMovesItsPagesToASpaceTheAskerWritesIn(t *testing.T) {
 	if _, err := endIt(t, wk, AsUser("alice"), "garden", SpacePagesMove, "shed", ""); err == nil || !strings.Contains(err.Error(), "called shed") {
 		t.Errorf("into a space she isn't in: %v", err)
 	}
-	if _, err := endIt(t, wk, AsUser("dana"), "garden", SpacePagesMove, mainSpaceFile, ""); !refusedWith(err, RefusedReadOnly) {
+	if _, err := endIt(t, wk, AsUser("dana"), "garden", SpacePagesMove, place.MainSpaceFile, ""); !refusedWith(err, RefusedReadOnly) {
 		t.Errorf("an admin outside moved its pages: %v", err)
 	}
-	folder, err := endIt(t, wk, AsUser("alice"), "garden", SpacePagesMove, mainSpaceFile, "old-garden")
+	folder, err := endIt(t, wk, AsUser("alice"), "garden", SpacePagesMove, place.MainSpaceFile, "old-garden")
 	if err != nil || folder != "old-garden" {
 		t.Fatalf("%q: %v", folder, err)
 	}
@@ -712,13 +713,13 @@ func TestAnEndTakesTheNameOutOfEveryConnectionsLimit(t *testing.T) {
 func TestTheMainSpaceIsManagedButNeverEnded(t *testing.T) {
 	t.Parallel()
 	wk := opsWiki(t)
-	writeSpace(t, wk, mainSpaceFile, "members = everyone:writes, admins:owns, frank:owns\n")
+	writeSpace(t, wk, place.MainSpaceFile, "members = everyone:writes, admins:owns, frank:owns\n")
 	for who, user := range map[string]Asker{"owner": AsUser("frank"), "admin": AsUser("dana")} {
-		if err := wk.SpaceTitleOp(user, mainSpaceFile, "Home of "+who); err != nil {
+		if err := wk.SpaceTitleOp(user, place.MainSpaceFile, "Home of "+who); err != nil {
 			t.Errorf("%s: %v", who, err)
 		}
 	}
-	if err := wk.SpaceTitleOp(AsUser("bob"), mainSpaceFile, "Bob's"); !refusedWith(err, RefusedReadOnly) {
+	if err := wk.SpaceTitleOp(AsUser("bob"), place.MainSpaceFile, "Bob's"); !refusedWith(err, RefusedReadOnly) {
 		t.Errorf("a member who writes: %v", err)
 	}
 	if sp, _ := wk.MainSpace(); sp.Title != "Home of admin" && sp.Title != "Home of owner" {
@@ -726,20 +727,20 @@ func TestTheMainSpaceIsManagedButNeverEnded(t *testing.T) {
 	}
 	// everyone out: asked, with how many people lose it.
 	var ask *AskError
-	err := wk.SpaceMembersOp(AsUser("frank"), mainSpaceFile, entries(t, wk, "admins:owns, frank:owns"), "")
+	err := wk.SpaceMembersOp(AsUser("frank"), place.MainSpaceFile, entries(t, wk, "admins:owns, frank:owns"), "")
 	if !errors.As(err, &ask) || !strings.Contains(ask.Text(), "alice, bob, vera will no longer see") {
 		t.Fatalf("%v", err)
 	}
-	if err := wk.SpaceMembersOp(AsUser("frank"), mainSpaceFile, entries(t, wk, "admins:owns, frank:owns"), spaceMembersYes(wk, mainSpaceFile, entries(t, wk, "admins:owns, frank:owns"))); err != nil {
+	if err := wk.SpaceMembersOp(AsUser("frank"), place.MainSpaceFile, entries(t, wk, "admins:owns, frank:owns"), spaceMembersYes(wk, place.MainSpaceFile, entries(t, wk, "admins:owns, frank:owns"))); err != nil {
 		t.Fatal(err)
 	}
-	if wk.Sees(Everyone(), AsUser("bob")) || !wk.Sees(Everyone(), AsUser("frank")) {
+	if wk.Sees(place.Everyone(), AsUser("bob")) || !wk.Sees(place.Everyone(), AsUser("frank")) {
 		t.Error("the main space's list isn't what was saved")
 	}
-	if _, err := endIt(t, wk, AsUser("frank"), mainSpaceFile, SpacePagesDelete, "", ""); err == nil || !strings.Contains(err.Error(), "can't be removed") {
+	if _, err := endIt(t, wk, AsUser("frank"), place.MainSpaceFile, SpacePagesDelete, "", ""); err == nil || !strings.Contains(err.Error(), "can't be removed") {
 		t.Errorf("the main space ended: %v", err)
 	}
-	if err := wk.LeaveSpaceOp(AsUser("frank"), mainSpaceFile); err != nil {
+	if err := wk.LeaveSpaceOp(AsUser("frank"), place.MainSpaceFile); err != nil {
 		t.Errorf("an owner who isn't the last leaves: %v", err)
 	}
 }
@@ -750,9 +751,9 @@ func TestManyLosingTheMainSpaceAreCounted(t *testing.T) {
 	for i := range 9 {
 		wk.Settings().Users["u"+Itoa(i)] = &User{Name: "u" + Itoa(i)}
 	}
-	writeSpace(t, wk, mainSpaceFile, "members = everyone:writes, admins:owns\n")
+	writeSpace(t, wk, place.MainSpaceFile, "members = everyone:writes, admins:owns\n")
 	var ask *AskError
-	if err := wk.SpaceMembersOp(AsUser("dana"), mainSpaceFile, entries(t, wk, "admins:owns"), ""); !errors.As(err, &ask) || !strings.HasPrefix(ask.Text(), "13 people will no longer see") {
+	if err := wk.SpaceMembersOp(AsUser("dana"), place.MainSpaceFile, entries(t, wk, "admins:owns"), ""); !errors.As(err, &ask) || !strings.HasPrefix(ask.Text(), "13 people will no longer see") {
 		t.Fatalf("%v", err)
 	}
 }
@@ -827,22 +828,22 @@ func TestAnEndRepointsLinksOnlyInTheSpaceThePagesEnter(t *testing.T) {
 func TestAnEndsMoveNamesNoSpaceToWhoWasntInIt(t *testing.T) {
 	t.Parallel()
 	wk := gitOpsWiki(t)
-	if wk.Sees(spacePlace("garden"), AsUser("frank")) || !wk.Sees(Everyone(), AsUser("frank")) {
+	if wk.Sees(spacePlace("garden"), AsUser("frank")) || !wk.Sees(place.Everyone(), AsUser("frank")) {
 		t.Fatal("frank is in garden, or not in the main space")
 	}
 	for _, folder := range []string{"", " / "} {
-		if _, err := endIt(t, wk, AsUser("alice"), "garden", SpacePagesMove, mainSpaceFile, folder); err == nil || strings.Contains(err.Error(), "garden/") {
+		if _, err := endIt(t, wk, AsUser("alice"), "garden", SpacePagesMove, place.MainSpaceFile, folder); err == nil || strings.Contains(err.Error(), "garden/") {
 			t.Errorf("ended into the folder %q: %v", folder, err)
 		}
 	}
 	wk.PagesMu.Lock()
-	_, err := wk.EndSpaceOp(AsUser("alice"), "garden", SpacePagesMove, mainSpaceFile, "old-stuff", "", false)
+	_, err := wk.EndSpaceOp(AsUser("alice"), "garden", SpacePagesMove, place.MainSpaceFile, "old-stuff", "", false)
 	wk.PagesMu.Unlock()
 	var ask *AskError
 	if !errors.As(err, &ask) || !strings.Contains(ask.Text(), "see them and the folder's name") {
 		t.Errorf("the question: %v", err)
 	}
-	if _, err := endIt(t, wk, AsUser("alice"), "garden", SpacePagesMove, mainSpaceFile, "old-stuff"); err != nil {
+	if _, err := endIt(t, wk, AsUser("alice"), "garden", SpacePagesMove, place.MainSpaceFile, "old-stuff"); err != nil {
 		t.Fatal(err)
 	}
 	seen := must(wk.WikiChanges(AsUser("frank"), ChangesOf{}, 50))
@@ -862,26 +863,26 @@ func TestAnEndsMoveNamesNoSpaceToWhoWasntInIt(t *testing.T) {
 func TestTakingEveryoneOutOfTheMainSpaceSaysHowManyPages(t *testing.T) {
 	t.Parallel()
 	wk := opsWiki(t)
-	writeSpace(t, wk, mainSpaceFile, "members = everyone:writes, admins:owns\n")
+	writeSpace(t, wk, place.MainSpaceFile, "members = everyone:writes, admins:owns\n")
 	for _, rel := range []string{"index.md", "notes/a.md", "notes/b.md", "spaces/~/bob/mine.md"} {
 		writeTestPage(t, wk, rel)
 	}
 	var ask *AskError
-	err := wk.SpaceMembersOp(AsUser("dana"), mainSpaceFile, entries(t, wk, "admins:owns"), "")
+	err := wk.SpaceMembersOp(AsUser("dana"), place.MainSpaceFile, entries(t, wk, "admins:owns"), "")
 	if !errors.As(err, &ask) || !strings.Contains(ask.Text(), "will no longer see") || !strings.Contains(ask.Text(), "its 3 pages") {
 		t.Fatalf("%v", err)
 	}
 	// Taking out one person and letting in another says it too.
-	err = wk.SpaceMembersOp(AsUser("dana"), mainSpaceFile, entries(t, wk, "admins:owns, frank, alice"), "")
+	err = wk.SpaceMembersOp(AsUser("dana"), place.MainSpaceFile, entries(t, wk, "admins:owns, frank, alice"), "")
 	if !errors.As(err, &ask) || !strings.Contains(ask.Text(), "its 3 pages") {
 		t.Fatalf("%v", err)
 	}
 	// One page is said singular, taking out alone and beside letting in.
 	one := opsWiki(t)
-	writeSpace(t, one, mainSpaceFile, "members = everyone:writes, admins:owns\n")
+	writeSpace(t, one, place.MainSpaceFile, "members = everyone:writes, admins:owns\n")
 	writeTestPage(t, one, "index.md")
 	for _, list := range []string{"admins:owns", "admins:owns, frank, alice"} {
-		err = one.SpaceMembersOp(AsUser("dana"), mainSpaceFile, entries(t, one, list), "")
+		err = one.SpaceMembersOp(AsUser("dana"), place.MainSpaceFile, entries(t, one, list), "")
 		if !errors.As(err, &ask) || !strings.Contains(ask.Text(), "its 1 page,") {
 			t.Fatalf("%s: %v", list, err)
 		}
@@ -900,7 +901,7 @@ func TestTakingEveryoneOutOfTheMainSpaceSaysHowManyPages(t *testing.T) {
 func TestNarrowingTheMainSpaceSaysWhatTheGuideKeepsRead(t *testing.T) {
 	t.Parallel()
 	wk := opsWiki(t)
-	writeSpace(t, wk, mainSpaceFile, "members = everyone:writes, admins:owns\n")
+	writeSpace(t, wk, place.MainSpaceFile, "members = everyone:writes, admins:owns\n")
 	for _, rel := range []string{"index.md", "notes/a.md", "notes/b.md", "notes/style.md", "notes/terms.md"} {
 		writeTestPage(t, wk, rel)
 	}
@@ -912,16 +913,16 @@ func TestNarrowingTheMainSpaceSaysWhatTheGuideKeepsRead(t *testing.T) {
 	}
 	var ask *AskError
 	keeps := "The wiki's guide pulls in 2 more of its pages, which every user still reads."
-	err := wk.SpaceMembersOp(AsUser("dana"), mainSpaceFile, entries(t, wk, "admins:owns"), "")
+	err := wk.SpaceMembersOp(AsUser("dana"), place.MainSpaceFile, entries(t, wk, "admins:owns"), "")
 	if !errors.As(err, &ask) || !strings.Contains(ask.Text(), "its 3 pages") || !strings.Contains(ask.Text(), keeps) {
 		t.Fatalf("%v", err)
 	}
-	err = wk.SpaceMembersOp(AsUser("dana"), mainSpaceFile, entries(t, wk, "admins:owns, frank, alice"), "")
+	err = wk.SpaceMembersOp(AsUser("dana"), place.MainSpaceFile, entries(t, wk, "admins:owns, frank, alice"), "")
 	if !errors.As(err, &ask) || !strings.Contains(ask.Text(), "its 3 pages") || !strings.Contains(ask.Text(), keeps) {
 		t.Fatalf("%v", err)
 	}
-	writeSpace(t, wk, mainSpaceFile, "members = frank:owns\n")
-	err = wk.SpaceMembersOp(AsUser("frank"), mainSpaceFile, entries(t, wk, "frank:owns, alice"), "")
+	writeSpace(t, wk, place.MainSpaceFile, "members = frank:owns\n")
+	err = wk.SpaceMembersOp(AsUser("frank"), place.MainSpaceFile, entries(t, wk, "frank:owns, alice"), "")
 	if !errors.As(err, &ask) || strings.Contains(ask.Text(), "guide") {
 		t.Fatalf("%v", err)
 	}
@@ -1147,7 +1148,7 @@ func TestAnArchivedSpaceIsReadAloneAndManagedByItsOwners(t *testing.T) {
 	if !wk.Writes(p, bob) || !wk.Writes(p, alice) || !wk.OwnedBy(p, alice) || wk.OwnedBy(p, bob) {
 		t.Error("Unarchive didn't give the roles back as they were")
 	}
-	if err := wk.SpaceArchiveOp(AsUser("dana"), MainSpaceName, true); err == nil {
+	if err := wk.SpaceArchiveOp(AsUser("dana"), place.MainSpaceName, true); err == nil {
 		t.Error("the main space archived")
 	}
 }

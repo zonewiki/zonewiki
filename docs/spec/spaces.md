@@ -430,7 +430,7 @@ A folder that holds a guide, or a page the mover may not move, doesn't move in p
 ### Share… between spaces
 
 **Share…** on a page offers the spaces you write in, your private spaces among them, each with who sees the page then; it is the same move.
-A page moved between two of your private spaces asks nothing: nobody gains or loses it (`Place.samePeople` in `go/internal/wiki/place.go`); Share… offers such a space with no question under it.
+A page moved between two of your private spaces asks nothing: nobody gains or loses it (`Place.SamePeople` in `go/internal/place/place.go`); Share… offers such a space with no question under it.
 
 ## What follows a space
 
@@ -632,7 +632,7 @@ A folder in `spaces/` without a file is no one's too.
 
 ### A place is a space
 
-A place (`Place` in `go/internal/wiki/place.go`) is what a path is kept in: a space (the main one, a personal one, a made one), the wiki's guide, or no one's.
+A place (`Place` in `go/internal/place/place.go`) is what a path is kept in: a space (the main one, a personal one, a made one), the wiki's guide, or no one's.
 `PlaceOf` reads it from the path alone, and nothing in that file takes an asker: what a place is doesn't depend on who asks.
 **What can't say its place is no one's**: the zero value of a place is closed.
 A space's folder is its place whoever is in it, so emptying a member list publishes nothing, and what one reader sees never depends on another's memberships.

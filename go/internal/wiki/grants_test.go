@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"zonewiki/internal/place"
 
 	"zonewiki/internal/settingsfile"
 )
@@ -102,7 +103,7 @@ func TestALimitKeptBeforeSpacesReachesWhatItDid(t *testing.T) {
 			for _, p := range []struct {
 				name string
 				p    Place
-			}{{"main", Everyone()}, {"dev", spacePlace("dev")}, {"ops", spacePlace("ops")}} {
+			}{{"main", place.Everyone()}, {"dev", spacePlace("dev")}, {"ops", spacePlace("ops")}} {
 				if wk.Sees(p.p, g.Less.Asker("alice")) {
 					got = append(got, p.name)
 				}
@@ -226,7 +227,7 @@ func TestASpacesEndTakesItOutOfEveryLimit(t *testing.T) {
 	// neither.
 	g := wk.GrantOf("token-only-dev")
 	writeSpace(t, wk, "dev", "members = alice:owns\n")
-	for _, p := range []Place{Everyone(), spacePlace("dev"), spacePlace("ops")} {
+	for _, p := range []Place{place.Everyone(), spacePlace("dev"), spacePlace("ops")} {
 		if wk.Sees(p, g.Less.Asker("alice")) {
 			t.Errorf("only dev, ended: reaches %+v", p)
 		}
@@ -282,7 +283,7 @@ func TestWhatAConnectionReachesNamesOnlyTheUsersSpaces(t *testing.T) {
 	if wk.Sees(spacePlace("design"), AsUser("alice")) {
 		t.Fatal("alice is in design")
 	}
-	l := Less{Spaces: &[]string{MainSpaceName, "ops", "design"}}
+	l := Less{Spaces: &[]string{place.MainSpaceName, "ops", "design"}}
 	if got, want := wk.ReachSaid(AsUser("alice"), l), "the spaces Wiki, Ops and 1 space you're not in; your private pages, notes and tasks"; got != want {
 		t.Errorf("while in ops: %q, want %q", got, want)
 	}

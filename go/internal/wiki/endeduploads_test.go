@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"zonewiki/internal/place"
 )
 
 // endedUploadsPut: a.png put in garden's uploads, as a file an ended
@@ -20,7 +21,7 @@ func endedUploadsPut(t *testing.T, wk *Wiki) {
 func TestAnEndedSpacesUploadsAreServedToNoOne(t *testing.T) {
 	t.Parallel()
 	wk := opsWiki(t)
-	garden := Place{Kind: OfSpace, Name: "garden"}
+	garden := Place{Kind: place.OfSpace, Name: "garden"}
 	endedUploadsPut(t, wk)
 	if _, ok := wk.UploadPath(garden, "a.png"); !ok {
 		t.Fatal("a live space's upload is refused")
@@ -72,7 +73,7 @@ func TestAnUnreadableSpacesUploadsAreServedToNoOne(t *testing.T) {
 		t.Skip("the file is read anyway (root with DAC_OVERRIDE)")
 	}
 	wk.takeSpacesNow()
-	garden := Place{Kind: OfSpace, Name: "garden"}
+	garden := Place{Kind: place.OfSpace, Name: "garden"}
 	if path, ok := wk.UploadPath(garden, "a.png"); ok {
 		t.Errorf("an upload of a space whose file can't be read is served: %s", path)
 	}

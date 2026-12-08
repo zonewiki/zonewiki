@@ -21,6 +21,7 @@ import (
 	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/oplog"
+	"zonewiki/internal/place"
 	"zonewiki/internal/taskmodel"
 )
 
@@ -190,13 +191,13 @@ func (wk *Wiki) mixedPast() (past taskFilesPast, known bool) {
 		b, _ := json.Marshal(kept)
 		if err := atomicfile.WriteDurable(path, string(b)+"\n", 0o600); err != nil {
 			oplog.Logf("%s can't be written (%v): the past of %d tasks' files in %s/ stays closed while Zonewiki runs, and is read again next time",
-				path, err, len(past.ids), TaskFilesDir)
+				path, err, len(past.ids), place.TaskFilesDir)
 		}
 	}
 	if err != nil {
 		m.triedAt = time.Now()
 		if !errors.Is(err, errNoGit) { // a wiki kept without git reads no past
-			oplog.Logf("the history of %s/ can't be read (%v): its past stays closed to everyone, and is read again in a minute", TaskFilesDir, err)
+			oplog.Logf("the history of %s/ can't be read (%v): its past stays closed to everyone, and is read again in a minute", place.TaskFilesDir, err)
 		}
 		return taskFilesPast{}, false
 	}
@@ -263,8 +264,8 @@ func (wk *Wiki) mixedPastOfGit() (taskFilesPast, error) {
 // the next start). Asked before a write moves the task, so that a refusal
 // leaves it all as it was.
 func (wk *Wiki) mayCarryTaskFiles(t *Task, to Owner, name string) error {
-	from := TaskFilesFolder(t.Owner, t.ID)
-	dest := TaskFilesFolder(to, t.ID)
+	from := place.TaskFilesFolder(t.Owner, t.ID)
+	dest := place.TaskFilesFolder(to, t.ID)
 	if from == dest {
 		return nil
 	}
@@ -351,10 +352,10 @@ func (wk *Wiki) MendTaskFiles() {
 // uploader's record gone): it stays.
 func (wk *Wiki) taskFilesHome(id, here string) (string, bool) {
 	if t := wk.TaskFiles.Find(id); t != nil && t.ID == id {
-		return TaskFilesFolder(t.Owner, id), true
+		return place.TaskFilesFolder(t.Owner, id), true
 	}
-	if by := wk.unsavedBy(id); by != "" && here == TaskFilesFolder(taskmodel.SharedOwner, id) {
-		return TaskFilesFolder(taskmodel.UserOwner(by), id), true
+	if by := wk.unsavedBy(id); by != "" && here == place.TaskFilesFolder(taskmodel.SharedOwner, id) {
+		return place.TaskFilesFolder(taskmodel.UserOwner(by), id), true
 	}
 	return "", false
 }
@@ -369,7 +370,7 @@ func (wk *Wiki) taskFilesHome(id, here string) (string, bool) {
 // unless the task comes back as Zonewiki had it (known: the undo of its
 // delete).
 func (wk *Wiki) TaskFolderElsewhere(id string, owner Owner, known bool) bool {
-	mine := TaskFilesFolder(owner, id)
+	mine := place.TaskFilesFolder(owner, id)
 	for _, folder := range wk.taskFilesFolders() {
 		here := folder + "/" + id
 		if here == mine {

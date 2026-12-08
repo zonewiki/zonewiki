@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"zonewiki/internal/place"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
 )
@@ -29,16 +30,16 @@ var memberPlaces = []struct {
 	name string
 	p    Place
 }{
-	{"everyone", Everyone()},
-	{"alice", Place{Kind: OfUser, Name: "alice"}},
-	{"bob", Place{Kind: OfUser, Name: "bob"}},
-	{"carol", Place{Kind: OfUser, Name: "carol"}},
-	{"dev", Place{Kind: OfSpace, Name: "dev"}},
-	{"product", Place{Kind: OfSpace, Name: "product"}},
-	{"design", Place{Kind: OfSpace, Name: "design"}},
-	{"ops", Place{Kind: OfSpace, Name: "ops"}},
-	{"old", Place{Kind: OfSpace, Name: "old"}},
-	{"noone", Place{Kind: OfNoOne}},
+	{"everyone", place.Everyone()},
+	{"alice", Place{Kind: place.OfUser, Name: "alice"}},
+	{"bob", Place{Kind: place.OfUser, Name: "bob"}},
+	{"carol", Place{Kind: place.OfUser, Name: "carol"}},
+	{"dev", Place{Kind: place.OfSpace, Name: "dev"}},
+	{"product", Place{Kind: place.OfSpace, Name: "product"}},
+	{"design", Place{Kind: place.OfSpace, Name: "design"}},
+	{"ops", Place{Kind: place.OfSpace, Name: "ops"}},
+	{"old", Place{Kind: place.OfSpace, Name: "old"}},
+	{"noone", Place{Kind: place.OfNoOne}},
 	{"unnamed", Place{}},
 }
 
@@ -83,7 +84,7 @@ func TestWhoIsInAPlace(t *testing.T) {
 		var out []string
 		for _, c := range memberPlaces {
 			m := wk.member(c.p, user)
-			owner := c.p.Personal() || c.p == Everyone() && wk.Settings().IsAdmin(user.Name)
+			owner := c.p.Personal() || c.p == place.Everyone() && wk.Settings().IsAdmin(user.Name)
 			switch way := map[bool]membership{true: asOwner, false: asMember}[owner]; {
 			case m == way && m.in() && m.owns() == owner:
 				out = append(out, c.name)
@@ -136,7 +137,7 @@ func TestWhoIsInAPlace(t *testing.T) {
 		// user's whoever bears the name.
 		for name, user := range memberAskers() {
 			want := "everyone"
-			if !user.HasSpace(MainSpaceName) {
+			if !user.HasSpace(place.MainSpaceName) {
 				want = "" // a limit holds here too, though no form sets one without users
 			}
 			if slices.Contains([]string{"alice", "bob", "carol"}, user.Name) && user.HasPrivate() {
@@ -160,7 +161,7 @@ func TestAPrivateSpaceTakesInWhomThePersonalSpaceDoes(t *testing.T) {
 	t.Parallel()
 	for when, wk := range map[string]*Wiki{"with users": membersWiki(t), "without users": testWiki(t, nil)} {
 		for _, user := range []string{"alice", "bob", "carol", "zed"} {
-			personal, journal := Place{Kind: OfUser, Name: user}, Place{Kind: OfUser, Name: user, Space: "journal"}
+			personal, journal := Place{Kind: place.OfUser, Name: user}, Place{Kind: place.OfUser, Name: user, Space: "journal"}
 			pl, pok := wk.Settings().membersIn(personal)
 			jl, jok := wk.Settings().membersIn(journal)
 			if !reflect.DeepEqual(pl, jl) || pok != jok {
@@ -210,7 +211,7 @@ func TestAConnectionsLimitNamesSpacesTheMainOneAmongThem(t *testing.T) {
 	}
 	// The doors that list a place: the main space and a made one alike.
 	onlyDev := Less{Spaces: &[]string{"dev"}}.Asker("alice")
-	if wk.Sees(Everyone(), onlyDev) || !wk.Sees(spacePlace("dev"), onlyDev) || wk.Sees(spacePlace("ops"), onlyDev) {
+	if wk.Sees(place.Everyone(), onlyDev) || !wk.Sees(spacePlace("dev"), onlyDev) || wk.Sees(spacePlace("ops"), onlyDev) {
 		t.Error("given dev alone: not the main space, dev, not ops")
 	}
 	if got := wk.SpacesFor(onlyDev); !slices.Equal(got, []string{"dev"}) {
@@ -220,7 +221,7 @@ func TestAConnectionsLimitNamesSpacesTheMainOneAmongThem(t *testing.T) {
 		t.Error("given dev alone: the wiki's guide read by its name, and found in no list, as by who isn't in the main space")
 	}
 	none := Less{Spaces: &[]string{}}.Asker("alice")
-	if wk.Sees(Everyone(), none) || len(wk.SpacePlaces(none)) > 0 || wk.Sees(wk.PlaceOf("spaces/~/alice/x"), none) != true {
+	if wk.Sees(place.Everyone(), none) || len(wk.SpacePlaces(none)) > 0 || wk.Sees(wk.PlaceOf("spaces/~/alice/x"), none) != true {
 		t.Error("given no space: no space of the wiki's, her own still (it is limited apart)")
 	}
 	if wk.TaskFiles.Owners(none)[0] != taskmodel.UserOwner("alice") || len(wk.TaskFiles.Owners(none)) != 1 {
@@ -232,7 +233,7 @@ func TestAConnectionsLimitNamesSpacesTheMainOneAmongThem(t *testing.T) {
 	all := Less{}.Asker("alice")
 	writeSpace(t, wk, "garden", "members = alice:writes\n")
 	switch {
-	case !wk.Sees(Everyone(), onlyMain), wk.Sees(spacePlace("garden"), onlyMain), wk.Sees(wk.PlaceOf("spaces/~/alice/x"), onlyMain):
+	case !wk.Sees(place.Everyone(), onlyMain), wk.Sees(spacePlace("garden"), onlyMain), wk.Sees(wk.PlaceOf("spaces/~/alice/x"), onlyMain):
 		t.Error("given the main space alone: it alone")
 	case !wk.Sees(spacePlace("garden"), all):
 		t.Error("given everything: a space joined later")
@@ -287,7 +288,7 @@ func TestTheQuestionsOfAPlaceAgreeWithMember(t *testing.T) {
 				t.Errorf("users %v, %s: SpacePlaces %v, in %v", users, name, got, folders)
 			}
 			// Their own private place: there is one, and they are in it.
-			own := wk.PrivateFolder(user) != "" && wk.member(Place{Kind: OfUser, Name: user.Name}, user).in()
+			own := wk.PrivateFolder(user) != "" && wk.member(Place{Kind: place.OfUser, Name: user.Name}, user).in()
 			if wk.hasPrivate(user) != own || wk.LacksPrivate(user) != (wk.PrivateFolder(user) != "" && !own) {
 				t.Errorf("users %v, %s: hasPrivate %v, LacksPrivate %v, in their own %v", users, name, wk.hasPrivate(user), wk.LacksPrivate(user), own)
 			}
@@ -296,7 +297,7 @@ func TestTheQuestionsOfAPlaceAgreeWithMember(t *testing.T) {
 			// (Zonewiki itself, as the store's every reader, is told every
 			// group there is).
 			want := []Owner{""}
-			if user.Name == Visitor || !wk.member(Everyone(), user).in() {
+			if user.Name == Visitor || !wk.member(place.Everyone(), user).in() {
 				want = nil
 			}
 			if own {
@@ -366,7 +367,7 @@ func TestTheQuestionsOfAPlaceAgreeWithMember(t *testing.T) {
 			}
 		}
 	}
-	if got := strings.Join(wk.losers(Place{Kind: OfSpace, Name: "product"}, Place{Kind: OfSpace, Name: "dev"}), " "); got != "bob" {
+	if got := strings.Join(wk.losers(Place{Kind: place.OfSpace, Name: "product"}, Place{Kind: place.OfSpace, Name: "dev"}), " "); got != "bob" {
 		t.Errorf("who loses a page moved from product to dev: %q, want bob", got)
 	}
 }
@@ -379,7 +380,7 @@ func TestWithinGoesByHowGroupsAreMade(t *testing.T) {
 	// ops and old have the same people as far as alice's connection with no
 	// group goes (none), and dev's people are all in product: only the last
 	// is within.
-	dev, product, ops, old, alices := Place{Kind: OfSpace, Name: "dev"}, Place{Kind: OfSpace, Name: "product"}, Place{Kind: OfSpace, Name: "ops"}, Place{Kind: OfSpace, Name: "old"}, Place{Kind: OfUser, Name: "alice"}
+	dev, product, ops, old, alices := Place{Kind: place.OfSpace, Name: "dev"}, Place{Kind: place.OfSpace, Name: "product"}, Place{Kind: place.OfSpace, Name: "ops"}, Place{Kind: place.OfSpace, Name: "old"}, Place{Kind: place.OfUser, Name: "alice"}
 	if !wk.Within(dev, product) || wk.Within(product, dev) || wk.Within(ops, old) || wk.Within(old, ops) {
 		t.Error("between groups, within goes by what includes what")
 	}
@@ -395,10 +396,10 @@ func TestWithinGoesByHowGroupsAreMade(t *testing.T) {
 	}
 	// A user's place is within a group's while the user is in the group,
 	// whatever a connection of theirs was given.
-	if !wk.Within(alices, dev) || !wk.Within(alices, product) || wk.Within(alices, Place{Kind: OfSpace, Name: "design"}) || wk.Within(alices, Place{Kind: OfUser, Name: "bob"}) {
+	if !wk.Within(alices, dev) || !wk.Within(alices, product) || wk.Within(alices, Place{Kind: place.OfSpace, Name: "design"}) || wk.Within(alices, Place{Kind: place.OfUser, Name: "bob"}) {
 		t.Error("a user's place within the groups they are in")
 	}
-	if !wk.Within(alices, Everyone()) || !wk.Within(dev, Everyone()) || wk.Within(Everyone(), dev) || wk.Within((Place{}), dev) {
+	if !wk.Within(alices, place.Everyone()) || !wk.Within(dev, place.Everyone()) || wk.Within(place.Everyone(), dev) || wk.Within((Place{}), dev) {
 		t.Error("everyone's is the widest; nothing is within a place but itself, what is part of it and a member's own")
 	}
 }
@@ -432,7 +433,7 @@ func TestWhoSeesATaskIsInItsFilesPlace(t *testing.T) {
 	} {
 		var got []string
 		for _, f := range []struct{ name, id string }{{"shared", shared.ID}, {"private", private.ID}, {"devs", devs.ID}, {"unsaved", unsaved}} {
-			p := PlaceOfTask(f.id)
+			p := place.PlaceOfTask(f.id)
 			if wk.member(p, c.user).in() != wk.seesTaskFiles(c.user, f.id) || wk.Sees(p, c.user) != wk.seesTaskFiles(c.user, f.id) || wk.Own(p, c.user) || wk.Theirs(p, c.user) {
 				t.Errorf("%s, the files of %s: member, sees and seesTaskFiles differ, or it is their own", c.name, f.name)
 			}

@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"zonewiki/internal/place"
 )
 
 // pullsWiki: a wiki whose main space is owner's alone (members =
@@ -24,7 +25,7 @@ func pullsWiki(t *testing.T, git bool, files map[string]string) *Wiki {
 			t.Fatal(err)
 		}
 	}
-	writeSpace(t, wk, mainSpaceFile, "members = owner:owns\n")
+	writeSpace(t, wk, place.MainSpaceFile, "members = owner:owns\n")
 	writeSpace(t, wk, "ops", "members = dana:owns\n")
 	files["diary.md"] = "# Diary\n\nsecret\n"
 	for rel, text := range files {
@@ -367,7 +368,7 @@ func TestEveryPageWriteAsksWhatTheGuidePullsIn(t *testing.T) {
 func TestASpacesGuidesPullsAreReadNearestFirst(t *testing.T) {
 	t.Parallel()
 	wk, _ := configWiki(t, entriesUser("alice", "")+entriesUser("bob", ""))
-	writeSpace(t, wk, mainSpaceFile, "members = everyone:writes, admins:owns\n")
+	writeSpace(t, wk, place.MainSpaceFile, "members = everyone:writes, admins:owns\n")
 	writeSpace(t, wk, "dev", "members = alice:owns, bob:writes\n")
 	for rel, text := range map[string]string{
 		"spaces/dev/AGENTS.md":   "# Guide\n\n@p.md\n",
@@ -401,7 +402,7 @@ func TestASpacesGuidesPullsAreReadNearestFirst(t *testing.T) {
 func TestTakingAFileAwayMakesASpacesGuidePullInLess(t *testing.T) {
 	t.Parallel()
 	wk, _ := configWiki(t, entriesUser("alice", ""))
-	writeSpace(t, wk, mainSpaceFile, "members = everyone:writes, admins:owns\n")
+	writeSpace(t, wk, place.MainSpaceFile, "members = everyone:writes, admins:owns\n")
 	writeSpace(t, wk, "dev", "members = alice:owns\n")
 	root := wk.wikiRoot()
 	names := []string{"AGENTS.md", "A/AGENTS.md", "A/B/CLAUDE.md", "a.md", "b.md", "A/c.md", "A/d.md", "A/B/e.md", "f.md"}

@@ -25,6 +25,7 @@ import (
 	"syscall"
 	"time"
 	"zonewiki/internal/oplog"
+	"zonewiki/internal/place"
 	"zonewiki/internal/wiki"
 )
 
@@ -143,11 +144,11 @@ func (sv *Server) LogStartWarnings(s *wiki.Settings) {
 	}
 	for _, p := range sv.wk.StrayPrivate() {
 		oplog.Logf("%s is in %s/ but no user's folder there: no one sees it (a removed user's?). "+
-			"Move it to a user's folder (%s/) or out of %s/.", p, wiki.SpacesFolder(), wiki.UserFolder("<name>"), wiki.SpacesFolder())
+			"Move it to a user's folder (%s/) or out of %s/.", p, place.SpacesFolder(), place.UserFolder("<name>"), place.SpacesFolder())
 	}
 	for _, f := range sv.wk.ClosedFolders() {
 		oplog.Logf("%s/ is no one's in a wiki with users: no one sees what lies there. A user's pages are kept in %s/, "+
-			"a group's in %s/.", f, wiki.UserFolder("<name>"), wiki.SpaceFolder("<group>"))
+			"a group's in %s/.", f, place.UserFolder("<name>"), place.SpaceFolder("<group>"))
 	}
 	if line := sv.wk.StrayMarksLine(sv.wk.StrayMarks()); line != "" {
 		oplog.Logf("%s", line)
@@ -556,7 +557,7 @@ var visitorEdits = map[string]bool{
 // home page all the same, which answers them as a page that isn't there.
 func (sv *Server) home(w http.ResponseWriter, r *http.Request) {
 	user := userOf(r)
-	if !sv.wk.Sees(wiki.Everyone(), user) && sv.wk.PrivateFolder(user) != "" {
+	if !sv.wk.Sees(place.Everyone(), user) && sv.wk.PrivateFolder(user) != "" {
 		http.Redirect(w, r, "/private", http.StatusFound)
 		return
 	}
@@ -572,7 +573,7 @@ func (sv *Server) visitorGate(mux *http.ServeMux, next http.Handler) http.Handle
 		if user := userOf(r); user.Name == wiki.Visitor {
 			_, pattern := mux.Handler(r)
 			if !visitorRoutes[pattern] && !(sv.wk.PublicMode() == wiki.PublicEdit && visitorEdits[pattern]) ||
-				!sv.wk.Sees(wiki.Everyone(), user) {
+				!sv.wk.Sees(place.Everyone(), user) {
 				toLogin(w, r)
 				return
 			}

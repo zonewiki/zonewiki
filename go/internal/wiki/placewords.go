@@ -28,6 +28,7 @@ import (
 	"slices"
 	"strings"
 	"zonewiki/internal/mdtext"
+	"zonewiki/internal/place"
 	"zonewiki/internal/textsearch"
 )
 
@@ -37,7 +38,7 @@ import (
 // "nobody".
 func (wk *Wiki) PlaceWho(p Place) said {
 	switch p.Kind {
-	case OfEveryone:
+	case place.OfEveryone:
 		if wk.everyoneIn(p) {
 			return msgPlaceWhoEveryone.With()
 		}
@@ -45,11 +46,11 @@ func (wk *Wiki) PlaceWho(p Place) said {
 			return msgPlaceWhoMain.With(wk.mainTitle(), namesOr(seers, 8))
 		}
 		return msgPlaceWhoMain.With(wk.mainTitle(), msgPlaceWhoNobody.With())
-	case ofGuide:
+	case place.OfGuide:
 		return msgPlaceWhoGuide.With()
-	case OfUser:
+	case place.OfUser:
 		return msgPlaceWhoUser.With(p.Name)
-	case OfSpace:
+	case place.OfSpace:
 		if seers := wk.PlaceSeers(p); len(seers) > 0 {
 			return msgPlaceWhoGroup.With(p.Name, namesOr(seers, 8))
 		}
@@ -69,22 +70,22 @@ func (wk *Wiki) PlaceWho(p Place) said {
 // space is said by its list too.
 func (wk *Wiki) spaceWords(p Place) (title, list, sees fmt.Stringer) {
 	switch p.Kind {
-	case OfEveryone:
+	case place.OfEveryone:
 		title = msgSpaceMain.With()
 		if t := wk.mainTitle(); t != mainSpaceTitle {
 			title = nameList(t)
 		}
-	case OfUser:
+	case place.OfUser:
 		title = msgSpacePersonal.With(p.Name)
 		if p.Space != "" {
 			title = nameList(wk.privateTitle(p)) // a private space, by its title
 		}
-	case OfSpace:
+	case place.OfSpace:
 		title = nameList(p.Name)
 		if sp, ok := wk.Space(p.Name); ok && sp.Title != "" {
 			title = nameList(sp.Title)
 		}
-	case ofGuide:
+	case place.OfGuide:
 		// A fixed list, everyone:reads, admins:writes: said as what it is.
 		return msgSpaceGuide.With(), msgGuideList.With(), msgGuideSees.With()
 	default:
@@ -123,9 +124,9 @@ func listWords(l memberList) (list, sees fmt.Stringer) {
 func (e memberEntry) word() string {
 	switch e.who {
 	case anyone, everyUser:
-		return everyoneEntry
+		return place.EveryoneEntry
 	case theAdmins:
-		return adminsEntry
+		return place.AdminsEntry
 	case aGroup:
 		return "@" + e.name
 	}
@@ -214,7 +215,7 @@ func (wk *Wiki) everyoneIn(p Place) bool {
 // apart, and one made to look like another is seen for what it is.
 func (wk *Wiki) SpaceLabel(p Place) string {
 	title := wk.SpaceTitle(p)
-	if p.Kind == OfSpace && title != p.Name {
+	if p.Kind == place.OfSpace && title != p.Name {
 		return title + " (" + p.Name + ")"
 	}
 	return title
@@ -226,9 +227,9 @@ func (wk *Wiki) SpaceLabel(p Place) string {
 // space besides the personal one by 🔒 and its title.
 func (wk *Wiki) offeredTitle(p Place) string {
 	switch {
-	case p.Kind == OfSpace:
+	case p.Kind == place.OfSpace:
 		return wk.SpaceLabel(p)
-	case p.Kind == OfUser && p.Space != "":
+	case p.Kind == place.OfUser && p.Space != "":
 		return "🔒 " + wk.privateTitle(p)
 	}
 	title, _, _ := wk.spaceWords(p)
@@ -240,7 +241,7 @@ func (wk *Wiki) offeredTitle(p Place) string {
 // where one is set and user is in it, as Share… says it (offeredTitle),
 // else "The main space".
 func (wk *Wiki) MainLabel(user Asker) string {
-	if t := wk.mainTitle(); t != mainSpaceTitle && wk.Sees(Everyone(), user) {
+	if t := wk.mainTitle(); t != mainSpaceTitle && wk.Sees(place.Everyone(), user) {
 		return t
 	}
 	return "The main space"
@@ -258,14 +259,14 @@ func goneSaid(p Place) said { return msgListNoPrivateSpace.With(p.Space) }
 // any other place.
 func (wk *Wiki) SpaceTitle(p Place) string {
 	switch p.Kind {
-	case OfEveryone:
+	case place.OfEveryone:
 		return wk.mainTitle()
-	case OfSpace:
+	case place.OfSpace:
 		if sp, ok := wk.Space(p.Name); ok {
 			return sp.Title
 		}
 		return p.Name
-	case OfUser:
+	case place.OfUser:
 		return wk.privateTitle(p)
 	}
 	return ""
@@ -296,7 +297,7 @@ func (wk *Wiki) privateTitle(p Place) string {
 // another's title and name (namedLabel), so no two show one label.
 func (wk *Wiki) MarkLabel(p Place, user Asker) string {
 	label := wk.SpaceTitle(p)
-	if p.Kind != OfSpace && (p.Kind != OfUser || p.Space == "") {
+	if p.Kind != place.OfSpace && (p.Kind != place.OfUser || p.Space == "") {
 		return label
 	}
 	others := append(wk.SpacePlaces(user), wk.PrivatePlaces(user)...)
@@ -312,7 +313,7 @@ func (wk *Wiki) MarkLabel(p Place, user Asker) string {
 // the title alone is another's, or another's title and name ("X (b)"): a
 // made space's SpaceLabel, a private space's "title (name)".
 func (wk *Wiki) namedLabel(p Place) string {
-	if p.Kind == OfUser && p.Space != "" {
+	if p.Kind == place.OfUser && p.Space != "" {
 		return wk.SpaceTitle(p) + " (" + p.Space + ")"
 	}
 	return wk.SpaceLabel(p)
@@ -323,12 +324,12 @@ func (wk *Wiki) namedLabel(p Place) string {
 // private space's home page.
 func HomeURL(p Place) string {
 	switch {
-	case p.Kind == OfSpace:
+	case p.Kind == place.OfSpace:
 		return GroupHomeURL(p.Name)
-	case p.Kind == OfUser && p.Space == "":
+	case p.Kind == place.OfUser && p.Space == "":
 		return "/private"
-	case p.Kind == OfUser:
-		return mdtext.PathURL("page", p.home())
+	case p.Kind == place.OfUser:
+		return mdtext.PathURL("page", p.Home())
 	}
 	return "/"
 }
@@ -356,9 +357,9 @@ func (wk *Wiki) GuideWhose(slug string) string {
 		return "" // no spaces: every guide is the wiki's one user's
 	}
 	switch p := wk.PlaceOf(slug); p.Kind {
-	case OfEveryone, OfSpace:
+	case place.OfEveryone, place.OfSpace:
 		return "the guide of the space " + wk.SpaceTitle(p) + ", written by its owners"
-	case OfUser:
+	case place.OfUser:
 		return "your own guide"
 	}
 	return ""
@@ -380,14 +381,14 @@ func (wk *Wiki) mainTitle() string {
 // people read.
 func (wk *Wiki) PageSeenBy(slug string) string {
 	switch p := wk.PlaceOf(slug); p.Kind {
-	case OfEveryone:
+	case place.OfEveryone:
 		if !wk.everyoneIn(p) {
 			return "\nseen by: the space " + wk.mainTitle() + " only, the main space (" +
 				strings.TrimSuffix(strings.TrimSuffix(wk.WhoSees(p), " sees"), " see") + "). Not for a page or task outside it"
 		}
-	case OfUser:
+	case place.OfUser:
 		return "\nseen by: only " + p.Name + " (a private page, in " + p.Folder() + "/)"
-	case OfSpace:
+	case place.OfSpace:
 		return "\nseen by: the space " + wk.SpaceTitle(p) + " (" + wk.entriesSaid(p) + ": " +
 			strings.TrimSuffix(strings.TrimSuffix(wk.WhoSees(p), " sees"), " see") +
 			"; its folder is " + p.Folder() + "/). Not for a page or task outside the space"
@@ -408,14 +409,14 @@ func (wk *Wiki) ListSeenBy(owner Owner) string {
 	p := wk.OwnerPlace(owner)
 	who := strings.TrimSuffix(strings.TrimSuffix(wk.WhoSees(p), " sees"), " see")
 	switch p.Kind {
-	case OfEveryone:
+	case place.OfEveryone:
 		if wk.everyoneIn(p) {
 			who = "everyone who uses the wiki"
 		}
 		return "the space " + wk.mainTitle() + ", the main space (" + who + ")"
-	case OfUser:
+	case place.OfUser:
 		return "only " + p.Name + " (a private list, in " + p.Folder() + "/)"
-	case OfSpace:
+	case place.OfSpace:
 		return "the space " + wk.SpaceLabel(p) + " (" + wk.entriesSaid(p) + ": " + who + ")"
 	}
 	return ""
@@ -429,11 +430,11 @@ func (wk *Wiki) ListSpaceSaid(owner Owner) string {
 		return ""
 	}
 	switch p := wk.OwnerPlace(owner); p.Kind {
-	case OfEveryone:
+	case place.OfEveryone:
 		return "the space " + wk.mainTitle() + ", the main space"
-	case OfUser:
+	case place.OfUser:
 		return "private: only the user sees it"
-	case OfSpace:
+	case place.OfSpace:
 		return "the space " + wk.SpaceLabel(p)
 	}
 	return ""
@@ -464,16 +465,16 @@ func (wk *Wiki) entriesSaid(p Place) string {
 // one's: UploadPath refuses it before anything is said).
 func (wk *Wiki) WhoOpens(owner Place) string {
 	switch owner.Kind {
-	case OfEveryone:
+	case place.OfEveryone:
 		if !wk.everyoneIn(owner) {
 			return "the space " + wk.mainTitle() + "'s: only who is in it can open it"
 		}
 		return "everyone who uses the wiki can open it"
-	case OfUser:
+	case place.OfUser:
 		return "private: only " + owner.Name + " can open it"
-	case OfSpace:
+	case place.OfSpace:
 		return "the group's: only who is in @" + owner.Name + " can open it"
-	case ofTask:
+	case place.OfTask:
 		return "the task's: who sees the task can open it"
 	}
 	return "no one can open it"
@@ -486,7 +487,7 @@ func (wk *Wiki) WhoOpens(owner Place) string {
 // another space is told are its own, which names no space but these.
 func (wk *Wiki) ListSpacesReached(user Asker) []string {
 	var out []string
-	if wk.seesTasksAt(user, Everyone()) {
+	if wk.seesTasksAt(user, place.Everyone()) {
 		out = append(out, addressMain)
 	}
 	if wk.hasPrivate(user) {
@@ -511,14 +512,14 @@ func (wk *Wiki) ListSpacesReached(user Asker) []string {
 // name; "" for no one's.
 func PlaceName(p Place) string {
 	switch p.Kind {
-	case OfEveryone, ofGuide:
+	case place.OfEveryone, place.OfGuide:
 		return textsearch.PlaceMain
-	case OfUser:
+	case place.OfUser:
 		if p.Space != "" {
 			return textsearch.PlacePrivate + "/" + p.Space
 		}
 		return textsearch.PlacePrivate
-	case OfSpace:
+	case place.OfSpace:
 		return p.Name
 	}
 	return ""
@@ -527,7 +528,7 @@ func PlaceName(p Place) string {
 // SpaceKey: the name of the made space p, by which a browser remembers
 // it opened it last (the order of the Spaces menu); "" for any other place.
 func SpaceKey(p Place) string {
-	if p.Kind == OfSpace {
+	if p.Kind == place.OfSpace {
 		return p.Name
 	}
 	return ""
@@ -538,9 +539,9 @@ func SpaceKey(p Place) string {
 // other.
 func placeIcon(p Place) string {
 	switch p.Kind {
-	case OfUser:
+	case place.OfUser:
 		return "🔒"
-	case OfSpace:
+	case place.OfSpace:
 		return "👥"
 	}
 	return ""
@@ -556,13 +557,13 @@ func placeIcon(p Place) string {
 // takes in no one, and is said so ("nobody sees this page").
 func (wk *Wiki) placeMark(p Place) (icon, title string) {
 	switch p.Kind {
-	case OfUser:
+	case place.OfUser:
 		return "🔒", wk.privateTitle(p) + ": only you see this page"
-	case OfEveryone:
+	case place.OfEveryone:
 		if wk.everyoneIn(p) {
 			return "", ""
 		}
-	case OfSpace:
+	case place.OfSpace:
 	default:
 		return "", ""
 	}
@@ -588,10 +589,10 @@ type Mark struct{ Label, Href, Title string }
 func (wk *Wiki) PageMark(slug string, user Asker) Mark {
 	p := wk.PlaceOf(slug)
 	icon, title := wk.placeMark(p)
-	if icon == "" || p.Kind == OfUser && p.Space == "" {
+	if icon == "" || p.Kind == place.OfUser && p.Space == "" {
 		return Mark{}
 	}
-	if p.Kind == OfSpace && slices.Equal(wk.PlaceSeers(p), []string{user.Name}) {
+	if p.Kind == place.OfSpace && slices.Equal(wk.PlaceSeers(p), []string{user.Name}) {
 		title = wk.SpaceTitle(p) + ": only you so far"
 	}
 	return Mark{wk.MarkLabel(p, user), HomeURL(p), title}
@@ -605,9 +606,9 @@ func (wk *Wiki) PageMark(slug string, user Asker) Mark {
 // (PlaceName), by which the page list's Where filters.
 func MarkedAs(p Place) (private bool, group, in string) {
 	switch p.Kind {
-	case OfUser:
+	case place.OfUser:
 		return true, "", PlaceName(p)
-	case OfSpace:
+	case place.OfSpace:
 		return false, p.Name, PlaceName(p)
 	}
 	return false, "", PlaceName(p)
@@ -638,7 +639,7 @@ func NewFrom(source Place) string {
 	if g := source.Group(); g != "" {
 		return "group:" + g
 	}
-	if source.Kind == OfUser && source.Space != "" {
+	if source.Kind == place.OfUser && source.Space != "" {
 		return "private:" + source.Space
 	}
 	return "private"
@@ -648,7 +649,7 @@ func NewFrom(source Place) string {
 // every reader of the page it is on sees (render.go wikilinker): a group's
 // names the group; any other is private to whoever sees it.
 func LinkMark(p Place) (class, title string) {
-	if p.Kind == OfSpace {
+	if p.Kind == place.OfSpace {
 		return "wikilink wikilink-group", ` title="Links to a page of @` + p.Name + `: others see plain text"`
 	}
 	return "wikilink wikilink-private", ` title="Links to a private page: others see plain text"`
@@ -660,9 +661,9 @@ func LinkMark(p Place) (class, title string) {
 // dev" and "👥 dev/specs" in a group's; dir as it is anywhere else.
 func (wk *Wiki) folderLabel(p Place, dir string) string {
 	switch p.Kind {
-	case OfUser:
+	case place.OfUser:
 		return "🔒 " + wk.privateTitle(p) + strings.TrimPrefix(dir, p.Folder())
-	case OfSpace:
+	case place.OfSpace:
 		return "👥 " + p.Name + strings.TrimPrefix(dir, p.Folder())
 	}
 	return dir
@@ -689,14 +690,14 @@ func (wk *Wiki) PlaceCrumb(p Place, user Asker) (Crumb, bool) {
 	return Crumb{}, false
 }
 
-// homeText: what a place's home page (Place.home) holds when Zonewiki
+// homeText: what a place's home page (Place.Home) holds when Zonewiki
 // makes it: a user's private home's text, a group's (which asks what the
 // group is for), and for any other a heading alone.
 func homeText(p Place) string {
 	switch p.Kind {
-	case OfUser:
+	case place.OfUser:
 		return privateHomeText
-	case OfSpace:
+	case place.OfSpace:
 		return GroupHomeText(p.Name)
 	}
 	return "# Home\n\n"

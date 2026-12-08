@@ -17,7 +17,6 @@ import (
 	"io"
 	"os"
 	"os/exec"
-	"regexp"
 	"runtime"
 	"slices"
 	"strconv"
@@ -25,6 +24,7 @@ import (
 	"sync/atomic"
 	"unicode"
 	"unicode/utf8"
+	"zonewiki/internal/place"
 )
 
 // User: one of the users, with the hash of their password and their MCP
@@ -45,14 +45,6 @@ type User struct {
 	In []string
 }
 
-// Groups (docs/spec/users.md): who belongs together is said once, for
-// whatever is for some and not for all (a task list for a group, a group's
-// folder of pages): on the users (groups in a user's section), or by the
-// groups a group is made of ([group product] includes = dev, design: who is
-// in dev or in design is in product, and so on through what those include).
-// A group is its name; one nobody is in has no members, and is no error.
-var GroupNameRE = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,39}$`)
-
 // noGroupsName: what no group is called, though it matches GroupNameRE: a
 // task list "for everyone" is a shared list (cleanGroup), and everyone
 // on a member list every user, so a group of the name would be read as
@@ -71,14 +63,14 @@ func NoGroupsName(word string) bool {
 // GroupNameRE: private, main, everyone and admins stand for the personal
 // place, the main space, every user and the admins wherever a space or a
 // member list is named, so a group of such a name would be read as one of
-// them; shared once named the main space's lists (sharedWord), and a
+// them; shared once named the main space's lists (SharedWord), and a
 // list's address that holds it is still no space's. Every door that makes a group or renames one refuses them (for
 // everyone ParseGroups already does), and a change of the settings file
 // that makes one is not written (saveConfig); a group of such a name
 // already in the file stops the upgrade instead (groupStops).
 func GroupNameKept(name string) bool {
 	switch name {
-	case "private", mainSpaceFile, noGroupsName, adminsEntry, sharedWord: // "private", "main": in:private, in:main, the asker's own place and the main space
+	case "private", place.MainSpaceFile, noGroupsName, place.AdminsEntry, place.SharedWord: // "private", "main": in:private, in:main, the asker's own place and the main space
 		return true
 	}
 	return false
@@ -99,7 +91,7 @@ func GroupNameWhy(word string) said {
 func ParseGroups(value string) (groups []string, bad string) {
 	for _, w := range strings.FieldsFunc(value, func(r rune) bool { return r == ',' || unicode.IsSpace(r) }) {
 		name := strings.ToLower(strings.TrimPrefix(w, "@"))
-		if !GroupNameRE.MatchString(name) || name == noGroupsName {
+		if !place.GroupNameRE.MatchString(name) || name == noGroupsName {
 			return nil, w
 		}
 		if !slices.Contains(groups, name) {
@@ -116,7 +108,7 @@ func ParseGroups(value string) (groups []string, bad string) {
 func ParseNames(value string) (names []string, bad string) {
 	for _, w := range strings.FieldsFunc(value, func(r rune) bool { return r == ',' || unicode.IsSpace(r) }) {
 		name := strings.ToLower(strings.TrimPrefix(w, "@"))
-		if !UserNameRE.MatchString(name) {
+		if !place.UserNameRE.MatchString(name) {
 			return nil, w
 		}
 		if !slices.Contains(names, name) {
@@ -309,7 +301,7 @@ var ReservedNames = map[string]bool{"me": true, "none": true, VisitorAuthor: tru
 // with ~, and an entry names no place. Every door that makes a user refuses
 // both (NewUserNameRefused), and so does a change of the settings file
 // that makes one (saveConfig).
-func UserNameKept(name string) bool { return name == everyoneEntry || name == adminsEntry }
+func UserNameKept(name string) bool { return name == place.EveryoneEntry || name == place.AdminsEntry }
 
 // NewUserNameRefused: a new user may not be called name (ReservedNames,
 // UserNameKept); ReservedNameMsg says why.
@@ -381,10 +373,6 @@ func KeepsAdmin(old, s *Settings) error {
 	}
 	return nil
 }
-
-// A user's name is a folder name (spaces/~/<name>/), so letters, digits and
-// inner hyphens.
-var UserNameRE = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
 
 // Passwords are kept as PBKDF2-SHA256 hashes, "pbkdf2-sha256:<iterations>:
 // <salt>:<hash>" (base64 without padding): Go's own crypto, no dependency.

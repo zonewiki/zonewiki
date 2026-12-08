@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"zonewiki/internal/place"
 	"zonewiki/internal/settingsfile"
 )
 
@@ -33,7 +34,7 @@ func TestMakingAGroupTakesOutTheEntriesNamingIt(t *testing.T) {
 	writePages(t, wk, "spaces/board/minutes")
 	writeSpace(t, wk, "board", "members = owner:owns, @ops:owns, nobody:reads\n")
 	writeSpace(t, wk, "other", "members = @Ops : reads, owner:owns\n")
-	writeSpace(t, wk, mainSpaceFile, "members = everyone:writes, admins:owns, @ops:owns\n")
+	writeSpace(t, wk, place.MainSpaceFile, "members = everyone:writes, admins:owns, @ops:owns\n")
 	maker := AsUser("maker")
 	if wk.CanSee(maker, "spaces/board/minutes") {
 		t.Fatal("maker in board at first")
@@ -48,7 +49,7 @@ func TestMakingAGroupTakesOutTheEntriesNamingIt(t *testing.T) {
 	if wk.CanSee(maker, "spaces/board/minutes") {
 		t.Errorf("maker made the group ops and is in board: %v", wk.SpacesFor(maker))
 	}
-	for name, want := range map[string]string{"board": "owner:owns, nobody:reads", "other": "owner:owns", mainSpaceFile: "everyone:writes, admins:owns"} {
+	for name, want := range map[string]string{"board": "owner:owns, nobody:reads", "other": "owner:owns", place.MainSpaceFile: "everyone:writes, admins:owns"} {
 		if got := membersOf(t, wk, name); got != want {
 			t.Errorf("%s: %q, want %q", name, got, want)
 		}

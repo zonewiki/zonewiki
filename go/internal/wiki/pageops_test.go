@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"zonewiki/internal/place"
 )
 
 // headCommit: the newest commit's subject and the files it changed.
@@ -244,7 +245,7 @@ func TestAMoveSaysAnotherUsersDraftWasKeptFirst(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			wk := pullsWiki(t, true, map[string]string{"notes/a.md": "# A\n"})
-			writeSpace(t, wk, mainSpaceFile, "members = owner:owns, dana:writes\n")
+			writeSpace(t, wk, place.MainSpaceFile, "members = owner:owns, dana:writes\n")
 			cur := "# A\n"
 			if err := wk.WriteDraft(AsUser("dana"), "notes/a", wk.SafePath("notes/a"), &cur, "# A\n\nDana's draft.\n", false); err != nil {
 				t.Fatal(err)

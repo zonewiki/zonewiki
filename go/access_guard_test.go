@@ -12,7 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
-	"zonewiki/internal/wiki"
+	"zonewiki/internal/place"
 )
 
 // The access code (AGENTS.md, Key Constraints: One permission model) is
@@ -247,20 +247,22 @@ func TestAWriteIsAskedUnderTheNewestSettingsToo(t *testing.T) {
 
 // The files a guard doesn't count, each for its own rule. accessFile:
 // access.go, where who may see and change what is decided, and so whether a
-// user may write at all. placeFile: place.go, where each place keeps what
-// is its. membershipFile: membership.go, where the settings are asked who
+// user may write at all. placeFile: place.go and package place
+// (placePackage), where each place keeps what is its. membershipFile: membership.go, where the settings are asked who
 // is in a group. accessFiles: the three together, for what all of them may
 // name (the folder of all the users' or all the groups' folders, an asker's
 // groups by their names). kindFiles: the files that tell the kinds of place
-// apart, place.go, membership.go and placewords.go (how a place is said and
-// shown), which the kind guard leaves out: access.go is held by it as any
-// other file.
+// apart, place.go, package place, membership.go and placewords.go (how a
+// place is said and shown), which the kind guard leaves out: access.go is
+// held by it as any other file. Wherever place.go is left out, so is
+// package place, which holds what place.go held of a place alone.
 var (
+	placePackage   = []string{"internal/place/doc.go", "internal/place/names.go", "internal/place/place.go"}
 	accessFile     = []string{"internal/wiki/access.go"}
-	placeFile      = []string{"internal/wiki/place.go"}
+	placeFile      = append([]string{"internal/wiki/place.go"}, placePackage...)
 	membershipFile = []string{"internal/wiki/membership.go"}
-	accessFiles    = []string{"internal/wiki/place.go", "internal/wiki/membership.go", "internal/wiki/access.go"}
-	kindFiles      = []string{"internal/wiki/place.go", "internal/wiki/membership.go", "internal/wiki/placewords.go"}
+	accessFiles    = append([]string{"internal/wiki/place.go", "internal/wiki/membership.go", "internal/wiki/access.go"}, placePackage...)
+	kindFiles      = append([]string{"internal/wiki/place.go", "internal/wiki/membership.go", "internal/wiki/placewords.go"}, placePackage...)
 )
 
 // The place a write is asked with is the one it writes: PlaceOf(slug),
@@ -307,12 +309,12 @@ func TestAWriteIsAskedWithItsOwnPlace(t *testing.T) {
 // whose a path is (PlaceOf), and every pattern that spells such a path. A
 // path put together elsewhere from SpacesDir, in access.go and membership.go
 // too, is a second copy of the rule. Counted: SpacesDir, keptDirs,
-// closedDirs, a field of those names (as the task store once had PrivateDir
+// ClosedDirs, a field of those names (as the task store once had PrivateDir
 // and GroupsDir), a string that starts with "spaces/", and the bare word
 // "spaces" where a path is put together from it (handed to path.Join,
 // filepath.Join or fmt.Sprint, Sprintf or Sprintln, or added with +). And
 // so for "private" and "groups", where a user's and a group's pages were
-// kept before spaces/: with users they are no one's (closedDirs), and code
+// kept before spaces/: with users they are no one's (ClosedDirs), and code
 // that still builds a path there reads or writes where no one sees, or
 // names to everyone what the history holds there, so it is caught as a
 // path into spaces/ is.
@@ -328,7 +330,7 @@ func TestAWriteIsAskedWithItsOwnPlace(t *testing.T) {
 // joining a name.
 func TestTheKeptFoldersAreBuiltInOnePlace(t *testing.T) {
 	s := readSource(t)
-	dirs := []string{wiki.SpacesDir, "private", "groups"}
+	dirs := []string{place.SpacesDir, "private", "groups"}
 	parts := map[ast.Expr]bool{} // what a path is put together from: seen before its literals are
 	found := s.outside(placeFile, func(n ast.Node) bool {
 		switch x := n.(type) {
@@ -354,14 +356,25 @@ func TestTheKeptFoldersAreBuiltInOnePlace(t *testing.T) {
 			return slices.ContainsFunc(dirs, func(d string) bool { return strings.HasPrefix(v, d+"/") || parts[x] && v == d })
 		case *ast.Ident:
 			// The task store's fields, by their names: they are another package's.
-			return x.Name == "SpacesDir" || x.Name == "PrivateDir" || x.Name == "GroupsDir" || s.named(n, "SpacesDir", "keptDirs", "closedDirs")
+			return x.Name == "SpacesDir" || x.Name == "PrivateDir" || x.Name == "GroupsDir" || s.named(n, "SpacesDir", "keptDirs", "ClosedDirs")
 		}
 		return false
 	})
-	holdTo(t, placeFile, found, map[string]int{}, "SpacesDir, keptDirs or closedDirs (or a path spelled out), from which a kept folder is put together",
+	holdTo(t, placeFile, found, map[string]int{}, "SpacesDir, keptDirs or ClosedDirs (or a path spelled out), from which a kept folder is put together",
 		"Ask place.go: PlaceOf(path) for whose a path is, Place.Folder(), PrivateFolder(user), UserFolder(name), "+
 			"SpaceFolder(name) or OwnerFolder(owner) for where a place keeps its pages, InUserFolder or InSpaceFolder for whether a path is in one; "+
 			"a pattern that spells such a path goes in place.go, beside privateNameRE. What is missing is a function in place.go, beside them.")
+
+	// The parts the folders are put together from that only place.go used
+	// before package place had them are the wiki's and place's alone.
+	for where, at := range s.outside(nil, func(n ast.Node) bool {
+		return s.named(n, "ClosedDirs", "ClosedPrivate", "ClosedGroups", "UsersDir", "UserMark", "NoOwnersFolder")
+	}) {
+		if !strings.HasPrefix(where, "internal/wiki/") && !strings.HasPrefix(where, "internal/place/") {
+			t.Errorf("%s names a part of the kept folders (%s): ask the wiki for a folder (UserFolder, SpaceFolder, PlaceOf …), "+
+				"which alone puts one together", where, strings.Join(at, ", "))
+		}
+	}
 
 	today := map[string]int{
 		"commands.go userCommand.remove":                 3, // its messages: without users spaces/ is an ordinary folder
@@ -396,7 +409,7 @@ func TestTheUsersFolderIsSpelledInOnePlace(t *testing.T) {
 			return err
 		}
 		ast.Inspect(f, func(n ast.Node) bool {
-			if lit, ok := n.(*ast.BasicLit); ok && lit.Kind == token.STRING && strings.Contains(lit.Value, wiki.SpacesDir+"/~") {
+			if lit, ok := n.(*ast.BasicLit); ok && lit.Kind == token.STRING && strings.Contains(lit.Value, place.SpacesDir+"/~") {
 				t.Errorf("%s: %s spells the users' folder. Ask place.go: UserFolder(name) for a user's folder, InUserFolder(path) "+
 					"for whether a path is in one, AddressedFolder(name) for the folder an address names (~alice); a pattern goes in place.go.",
 					fset.Position(lit.Pos()), lit.Value)
@@ -413,7 +426,7 @@ func TestTheUsersFolderIsSpelledInOnePlace(t *testing.T) {
 // Which kind a place is (a user's, a group's, everyone's, no one's, a
 // task's) and whose, is asked in place.go, membership.go and placewords.go
 // (kindFiles): elsewhere, in access.go too, the place answers (Shared,
-// Personal, ForMembers, Own, Sees, Theirs, Within, Folder, home, uploads …)
+// Personal, ForMembers, Own, Sees, Theirs, Within, Folder, Home, Uploads …)
 // or a function of placewords.go says it in words or marks, so in the Go
 // code a place's kind is read in those three files alone
 // (what tells kinds apart without a place, a path's first folder, a task's
@@ -432,8 +445,8 @@ func TestTheUsersFolderIsSpelledInOnePlace(t *testing.T) {
 // place (no literal, no conversion), and memory written through package
 // unsafe.
 //
-// What a place says of whose it is, under names of its own (author,
-// listsOwner, indexName; MarkedAs, PlaceName and NewFrom of placewords.go,
+// What a place says of whose it is, under names of its own (Author,
+// ListsOwner, IndexName; MarkedAs, PlaceName and NewFrom of placewords.go,
 // the last read back by its "group:" where a new page is offered), is for
 // what each was written for, not a way back to the kind: every use outside
 // those files is listed, function by function, so a new one is looked at
@@ -458,30 +471,30 @@ func TestAPlacesKindIsNamedInOnePlace(t *testing.T) {
 			fun := s.info.Types[x.Fun]
 			return fun.IsType() && isPlace(fun.Type)
 		}
-		return s.named(n, "OfUser", "OfSpace", "OfEveryone", "OfNoOne", "ofTask") || s.of(n, "Place", "Kind", "Name", "User", "Group")
+		return s.named(n, "OfUser", "OfSpace", "OfEveryone", "OfNoOne", "OfTask") || s.of(n, "Place", "Kind", "Name", "User", "Group")
 	})
 	holdTo(t, kindFiles, found, map[string]int{}, "a place's kind (OfUser, OfSpace …, p.Kind), whose it is (p.Name, p.User(), p.Group()), or a place made with its fields (Place{…}, Place(…))",
-		"Ask the place what the code wants to know (Shared, Personal, ForMembers, Own, Sees, Theirs, Within, Folder, home, uploads); "+
-			"what no method answers yet becomes a method of place in place.go (or, where it takes who asks, in membership.go), and what says a place in words or marks a function in placewords.go, "+
+		"Ask the place what the code wants to know (Shared, Personal, ForMembers, Own, Sees, Theirs, Within, Folder, Home, Uploads); "+
+			"what no method answers yet becomes a method of place in package place (or, where it takes who asks, in membership.go), and what says a place in words or marks a function in placewords.go, "+
 			"never a switch on its kind elsewhere. A place comes from PlaceOf, PlaceAt, OwnerPlace, PlaceOfTask or Everyone().")
 
 	whose := map[string]int{
-		"internal/wiki/merge.go CommitOthersDrafts":         1, // author: whose a draft found uncommitted is, for its commit
+		"internal/wiki/merge.go CommitOthersDrafts":         1, // Author: whose a draft found uncommitted is, for its commit
 		"internal/wiki/pageops.go LinkNewOp":                1, // NewFrom: the place a link's new page is offered from
 		"internal/web/render.go Server.wikilinker":          1, // NewFrom: the same, in the link to a page that isn't there
 		"internal/wiki/retrieval.go AcceptsWhere":           1, // PlaceName: the place search's in: names
-		"internal/wiki/searchindex.go IndexCache.PlacePath": 1, // indexName: where a group's index files are kept
+		"internal/wiki/searchindex.go IndexCache.PlacePath": 1, // IndexName: where a group's index files are kept
 		"internal/web/routes.go Server.apiPagesList":        1, // MarkedAs: the page list's marks
 		"internal/web/routes.go Server.newPageOfferOf":      1, // NewFrom: is the offer the one the link made
 		"internal/web/routes.go Server.pageViewOf":          1, // MarkedAs: the page view's marks
 		"internal/web/views.go Server.pageMenu":             1, // MarkedAs: the page menu's group, for Discuss…
 	}
 	found = s.outside(kindFiles, func(n ast.Node) bool {
-		return s.named(n, "MarkedAs", "PlaceName", "NewFrom") || s.of(n, "Place", "author", "listsOwner", "indexName")
+		return s.named(n, "MarkedAs", "PlaceName", "NewFrom") || s.of(n, "Place", "Author", "ListsOwner", "IndexName")
 	})
-	holdTo(t, kindFiles, found, whose, "whose a place is, under a name of its own (Place.author, listsOwner, indexName, MarkedAs, PlaceName, NewFrom)",
+	holdTo(t, kindFiles, found, whose, "whose a place is, under a name of its own (Place.Author, ListsOwner, IndexName, MarkedAs, PlaceName, NewFrom)",
 		"Each answers for what it was written for: ask the place what the code wants to know (Personal, ForMembers, Sees, Own …), "+
-			"or give place a method in place.go that answers it; never read whose a place is from one of these to tell its kind.")
+			"or give place a method in package place that answers it; never read whose a place is from one of these to tell its kind.")
 }
 
 // Who is in a place is one question, member in membership.go, which
@@ -728,8 +741,9 @@ func holdTo(t *testing.T, inside []string, found map[string][]string, today map[
 // a variable someone called so. pkg is package main; wiki is the wiki
 // (go/internal/wiki), whose operations most of what the guards hold are,
 // mcp the assistants' tools (go/internal/mcp) and web the web
-// (go/internal/web); the guards hold them as they hold package main: "the
-// package" below is the four (held).
+// (go/internal/web), place what a place is and where it is kept
+// (go/internal/place); the guards hold them as they hold package main: "the
+// package" below is the five (held).
 type source struct {
 	t     *testing.T
 	fset  *token.FileSet
@@ -739,22 +753,24 @@ type source struct {
 	wiki  *types.Package
 	mcp   *types.Package
 	web   *types.Package
+	place *types.Package
 	known map[string]bool // the names asked for that are there (there)
 }
 
 // held: the packages the guards hold besides package main, whose names
-// package main writes with the package's name in front (wiki.Everyone).
-func (s *source) held() []*types.Package { return []*types.Package{s.wiki, s.mcp, s.web} }
+// package main writes with the package's name in front (wiki.PlaceOf,
+// place.Everyone).
+func (s *source) held() []*types.Package { return []*types.Package{s.wiki, s.mcp, s.web, s.place} }
 
-// readSource: the files of package main, the wiki, the tools and the web
-// (not the rest of go/internal/) out of readTypedSource, with every name
+// readSource: the files of package main, the wiki, the tools, the web and
+// place (not the rest of go/internal/) out of readTypedSource, with every name
 // resolved, the other packages' too: the package's exported names are other
 // packages' names as well (Place.Name, os.DirEntry's Name), told apart by
 // what they select.
 func readSource(t *testing.T) *source {
 	t.Helper()
 	typed, _ := readTypedSource(t)
-	s := &source{t: t, known: map[string]bool{}, fset: typed.fset, files: packageFiles(typed), info: typed.info, pkg: typed.pkg, wiki: typed.wiki, mcp: typed.mcp, web: typed.web}
+	s := &source{t: t, known: map[string]bool{}, fset: typed.fset, files: packageFiles(typed), info: typed.info, pkg: typed.pkg, wiki: typed.wiki, mcp: typed.mcp, web: typed.web, place: typed.place}
 	if s.pkg == nil || s.function("PlaceOf") == nil || s.member("Place", "Kind") == nil || s.member("Settings", "MemberOf") == nil {
 		t.Fatal("the package's names weren't resolved: the guards would pass whatever the source says")
 	}
@@ -779,7 +795,7 @@ func (s *source) named(n ast.Node, names ...string) bool {
 }
 
 // bare: e as the name it is, where it is a name of a package held written
-// with the package's name (wiki.Everyone: Everyone), for named and of
+// with the package's name (place.Everyone: Everyone), for named and of
 // asked of an expression rather than of every node (a walk meets the name
 // itself anyway).
 func (s *source) bare(e ast.Expr) ast.Expr {

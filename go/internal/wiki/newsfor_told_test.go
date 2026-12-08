@@ -6,6 +6,7 @@ import (
 	"slices"
 	"testing"
 	"time"
+	"zonewiki/internal/place"
 
 	"zonewiki/internal/taskmodel"
 )
@@ -30,7 +31,7 @@ func newsForToldWiki(t *testing.T) *Wiki {
 	wk := spacesWiki(t)
 	writeSpace(t, wk, "x", "members = frank:owns, alice:writes, bob:writes, carol:writes, vera:writes\n")
 	writeSpace(t, wk, "y", "members = frank:owns\n")
-	writeSpace(t, wk, mainSpaceFile, "members = everyone:reads, alice:writes, bob:writes, frank:writes\n")
+	writeSpace(t, wk, place.MainSpaceFile, "members = everyone:reads, alice:writes, bob:writes, frank:writes\n")
 	return wk
 }
 
@@ -114,7 +115,7 @@ func TestNewsForMatchesToldOf(t *testing.T) {
 		{name: "main space, follower writes", reader: "alice", task: toMain, told: true},
 		{name: "main space, follower reads", reader: "dana", task: func(task *Task) { toMain(task); follower("dana")(task) }},
 		{name: "main space, everyone writes", reader: "dana",
-			wiki: func(t *testing.T, wk *Wiki) { writeSpace(t, wk, mainSpaceFile, "members = everyone:writes\n") },
+			wiki: func(t *testing.T, wk *Wiki) { writeSpace(t, wk, place.MainSpaceFile, "members = everyone:writes\n") },
 			task: func(task *Task) { toMain(task); follower("dana")(task) }, told: true},
 		{name: "demoted reader follows the list", reader: "alice", task: func(task *Task) {
 			toMain(task)
@@ -126,7 +127,7 @@ func TestNewsForMatchesToldOf(t *testing.T) {
 			if _, err := wk.FollowListOp(AsUser("alice"), "board", true); err != nil {
 				t.Fatal(err)
 			}
-			writeSpace(t, wk, mainSpaceFile, "members = everyone:reads, bob:writes, frank:writes\n")
+			writeSpace(t, wk, place.MainSpaceFile, "members = everyone:reads, bob:writes, frank:writes\n")
 			if wk.ListSince(&Task{ID: "t1", Owner: taskmodel.SharedOwner, List: "board"}, "alice") == "" {
 				t.Fatal("alice doesn't follow the list board")
 			}

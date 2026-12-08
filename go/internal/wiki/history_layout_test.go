@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/asker"
+	"zonewiki/internal/place"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
 )
@@ -303,13 +304,13 @@ func TestTheHistorysPlaceIsTheLiveOneButInTheOldFolders(t *testing.T) {
 	wk := wikitest.New(t, nil)
 	wikitest.WithGroups(t, wk, nil, "alice:dev", "bob")
 	for rel, want := range map[string]wiki.Place{
-		"private/alice/x": {Kind: wiki.OfUser, Name: "alice"}, "Private/Alice/x": {Kind: wiki.OfUser, Name: "alice"},
-		"PRIVATE/alice/a/b.md": {Kind: wiki.OfUser, Name: "alice"}, "private/bob/../alice/x": {Kind: wiki.OfUser, Name: "alice"},
-		"groups/dev/x": {Kind: wiki.OfSpace, Name: "dev"}, "Groups/DEV/x": {Kind: wiki.OfSpace, Name: "dev"},
-		"groups/ghost/x":  {Kind: wiki.OfSpace, Name: "ghost"}, // a group nobody is in: its folder's past is read by nobody
+		"private/alice/x": {Kind: place.OfUser, Name: "alice"}, "Private/Alice/x": {Kind: place.OfUser, Name: "alice"},
+		"PRIVATE/alice/a/b.md": {Kind: place.OfUser, Name: "alice"}, "private/bob/../alice/x": {Kind: place.OfUser, Name: "alice"},
+		"groups/dev/x": {Kind: place.OfSpace, Name: "dev"}, "Groups/DEV/x": {Kind: place.OfSpace, Name: "dev"},
+		"groups/ghost/x":  {Kind: place.OfSpace, Name: "ghost"}, // a group nobody is in: its folder's past is read by nobody
 		"private/carol/x": {}, "private/alice": {}, "private/alice.md": {}, "private": {}, "private/x.md": {},
 		"private/~alice/x": {}, "groups/~alice/x": {}, "groups/x_y/z": {}, "groups/Not_A_Group/x": {},
-		"private/../spaces/~/alice/x": {Kind: wiki.OfUser, Name: "alice"}, "notes/private/alice/x": wiki.Everyone(),
+		"private/../spaces/~/alice/x": {Kind: place.OfUser, Name: "alice"}, "notes/private/alice/x": place.Everyone(),
 	} {
 		if got := wk.HistoryPlaceOf(rel); got != want {
 			t.Errorf("HistoryPlaceOf(%q) = %+v, want %+v", rel, got, want)
@@ -475,8 +476,8 @@ func TestTheHistorysSpellingsAreTheNameChecks(t *testing.T) {
 	s := wk.Settings()
 	s.Users["kate"] = &wiki.User{Name: "kate"}
 	for rel, want := range map[string]wiki.Place{
-		"groups/" + kelvin + "it/x": {}, "groupſ/dev/x": {}, "private/" + kelvin + "ate/x": {}, "privatE/alice/x": {Kind: wiki.OfUser, Name: "alice"},
-		"GROUPS/Dev/x": {Kind: wiki.OfSpace, Name: "dev"}, "Groups/KIT/x": {Kind: wiki.OfSpace, Name: "kit"}, "PRIVATE/Kate/x": {Kind: wiki.OfUser, Name: "kate"},
+		"groups/" + kelvin + "it/x": {}, "groupſ/dev/x": {}, "private/" + kelvin + "ate/x": {}, "privatE/alice/x": {Kind: place.OfUser, Name: "alice"},
+		"GROUPS/Dev/x": {Kind: place.OfSpace, Name: "dev"}, "Groups/KIT/x": {Kind: place.OfSpace, Name: "kit"}, "PRIVATE/Kate/x": {Kind: place.OfUser, Name: "kate"},
 	} {
 		if got := wk.HistoryPlaceOf(rel); got != want {
 			t.Errorf("HistoryPlaceOf(%q) = %+v, want %+v", rel, got, want)

@@ -515,7 +515,7 @@ func (c *IndexCache) PlacePath(wk *Wiki, p DocPlace) string {
 	if p.Shared() {
 		return wk.StatePath("index", c.placeFile(p.Tasks))
 	}
-	if name := p.indexName(); name != "" {
+	if name := p.IndexName(); name != "" {
 		if path := wk.StatePath("index", groupIndexes, name, c.placeFile(p.Tasks)); !wk.throughLink(path) {
 			return path
 		}

@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"zonewiki/internal/place"
 )
 
 // fillerCommits: n commits after HEAD, each changing filler.md (one
@@ -77,7 +78,7 @@ func TestUndoIsOfferedWhereTheAskGoesThrough(t *testing.T) {
 	rows["a task file changed by hand"] = commit("", "Update "+team, team, strings.Replace(string(b), `"Mow"`, `"Mow the lawn"`, 1))
 	rows["a page change"] = commit("alice", "Update garden", "garden.md", "# Garden\n")
 	rows["another user's change"] = commit("bob", "Update shed", "shed.md", "# Shed\n")
-	rows["a mixed-place commit"] = commit("alice", "Update two pages", "notes/m.md", "# M\n", UserFolder("alice")+"/m.md", "# Mine\n")
+	rows["a mixed-place commit"] = commit("alice", "Update two pages", "notes/m.md", "# M\n", place.UserFolder("alice")+"/m.md", "# Mine\n")
 	rows["the upgrade's links (by its subject)"] = commit("", spacesLinksMessage, "notes/l.md", "# L\n")
 	rows["the upgrade's links, with an assistant's mark"] = commit("", spacesLinksMessage+" "+AssistantMark+"\n\n"+viaTrailerKey+": Claude", "notes/k.md", "# K\n")
 	gitIn(t, wk, "mv", "groups/dev/x.md", "notes/x.md")

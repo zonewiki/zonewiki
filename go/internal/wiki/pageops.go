@@ -1132,7 +1132,7 @@ func (wk *Wiki) checkImportFolder(user Asker, folder string) (ImportInto, error)
 	if !ok {
 		return ImportInto{}, RefuseAs(RefusedNotFound, msgPageFolderNotYours, folder, wk.NotYoursFolder(folder))
 	}
-	to := ImportInto{folder: folder, home: up.home(), Up: up}
+	to := ImportInto{folder: folder, home: up.Home(), Up: up}
 	if strings.EqualFold(folder, up.Folder()) {
 		return ImportInto{}, Refuse(msgImportFolderIsPlace, folder)
 	}

@@ -22,6 +22,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 	"zonewiki/internal/oplog"
+	"zonewiki/internal/place"
 	"zonewiki/internal/settingsfile"
 )
 
@@ -80,10 +81,6 @@ type Less struct {
 	Spaces    *[]string `json:"spaces"`     // of their spaces only these, by name, the main space's MainSpaceName (nil: all of them, also one they join later)
 }
 
-// MainSpaceName: the main space's name in a connection's limit (Less.Spaces,
-// the form's choices), as in .zone/spaces/: no made space is called so.
-const MainSpaceName = mainSpaceFile
-
 // AuthCode: an authorization code, for a minute and one use, in memory (a
 // restart drops the few that are open). Used, it is remembered a while
 // longer (spentFor), with the connection made with it: one used again was
@@ -113,12 +110,12 @@ func (l Less) Asker(user string) Asker {
 // named: it is read as those spaces and the main space, so it neither
 // loses nor gains, and written back as spaces at the next change of the
 // file. A group's name in "groups" that no space can have (private,
-// admins, everyone: not spaceName) reached no space, and is dropped as
+// admins, everyone: not SpaceName) reached no space, and is dropped as
 // read, so the limit written back reads the same. "groups" null, or
 // neither key, is every space, as it was; no other value of either is
 // read as every space (one that can't be read fails the file, and then no
 // connection is let in: ReadGrants, GrantOf), nor is a name no space can
-// have (spaceName, or main) in "spaces", nor one no group can have
+// have (SpaceName, or main) in "spaces", nor one no group can have
 // (GroupNameRE) in "groups", such as one holding a blank.
 func (g *Grant) UnmarshalJSON(b []byte) error {
 	type kept Grant // without this method
@@ -132,18 +129,18 @@ func (g *Grant) UnmarshalJSON(b []byte) error {
 	*g = Grant(k.kept)
 	if g.Spaces != nil {
 		for _, name := range *g.Spaces {
-			if name != MainSpaceName && !spaceName(name) {
+			if name != place.MainSpaceName && !place.SpaceName(name) {
 				return fmt.Errorf("a connection is given %q, which is no space's name", name)
 			}
 		}
 	}
 	if g.Spaces == nil && k.Groups != nil {
-		spaces := []string{MainSpaceName}
+		spaces := []string{place.MainSpaceName}
 		for _, name := range *k.Groups {
-			if !GroupNameRE.MatchString(name) {
+			if !place.GroupNameRE.MatchString(name) {
 				return fmt.Errorf("a connection is given the group %q, which is no group's name", name)
 			}
-			if spaceName(name) {
+			if place.SpaceName(name) {
 				spaces = append(spaces, name)
 			}
 		}
@@ -174,9 +171,9 @@ func (wk *Wiki) ReachSaid(user Asker, l Less) string {
 		notIn := 0
 		for _, name := range *l.Spaces {
 			switch {
-			case name == MainSpaceName && wk.Sees(Everyone(), user):
+			case name == place.MainSpaceName && wk.Sees(place.Everyone(), user):
 				titles = append([]string{wk.mainTitle()}, titles...)
-			case name != MainSpaceName && wk.Sees(spacePlace(name), user):
+			case name != place.MainSpaceName && wk.Sees(spacePlace(name), user):
 				title := name
 				if sp, ok := wk.Space(name); ok {
 					title = sp.Title

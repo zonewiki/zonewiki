@@ -25,6 +25,7 @@ import (
 	"strings"
 	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/oplog"
+	"zonewiki/internal/place"
 	"zonewiki/internal/settingsfile"
 )
 
@@ -157,7 +158,7 @@ func (wk *Wiki) writeSpaceFiles(m *spacesMove) error {
 	}
 	if err := wk.writeMainSpace("", m.Upgrade); err != nil {
 		return fmt.Errorf("%s can't be written (%v), so nothing is moved into spaces/; mend it (the folder, its owner, the disk) and start again",
-			spaceFileName(mainSpaceFile), err)
+			spaceFileName(place.MainSpaceFile), err)
 	}
 	return nil
 }
@@ -231,7 +232,7 @@ func (wk *Wiki) spaceFileLines(m *spacesMove) []string {
 		lines = append(lines, fmt.Sprintf("  %s: members = %s", spaceFileName(g), strings.Join(m.Spaces[g], ", ")))
 	}
 	if mainMissing {
-		lines = append(lines, fmt.Sprintf("  %s: members = %s (the main space: everything outside spaces/)", spaceFileName(mainSpaceFile),
+		lines = append(lines, fmt.Sprintf("  %s: members = %s (the main space: everything outside spaces/)", spaceFileName(place.MainSpaceFile),
 			strings.Join(entryWords(mainFirstList), ", ")))
 	}
 	for _, g := range m.filesKept {
@@ -244,6 +245,6 @@ func (wk *Wiki) spaceFileLines(m *spacesMove) []string {
 // too, and an empty one), which the upgrade leaves as it is but an empty
 // one of its own (writeMainSpace).
 func (wk *Wiki) mainSpaceFileThere() bool {
-	_, err := os.Lstat(wk.StatePath(spaceFilesDir, mainSpaceFile))
+	_, err := os.Lstat(wk.StatePath(spaceFilesDir, place.MainSpaceFile))
 	return !errors.Is(err, os.ErrNotExist)
 }

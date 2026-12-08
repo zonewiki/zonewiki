@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"zonewiki/internal/place"
 )
 
 // A last commit git can't read the old folders of isn't one that holds
@@ -52,11 +53,11 @@ func TestMoveToSpacesKeepsTheJournalAtAGitError(t *testing.T) {
 func TestMoveToSpacesStopsWhereTheTasksFilesCantBeRead(t *testing.T) {
 	t.Parallel()
 	wk := oldLayoutWiki(t)
-	dir := filepath.Join(wk.Cfg.Data, filepath.FromSlash(TaskFilesDir))
+	dir := filepath.Join(wk.Cfg.Data, filepath.FromSlash(place.TaskFilesDir))
 	if err := os.RemoveAll(dir); err != nil || os.WriteFile(dir, []byte("x"), 0o666) != nil {
 		t.Fatal("the file in the folder's place")
 	}
-	if _, err := wk.planSpacesMove(wk.Settings(), 1); err == nil || !strings.Contains(err.Error(), TaskFilesDir) {
+	if _, err := wk.planSpacesMove(wk.Settings(), 1); err == nil || !strings.Contains(err.Error(), place.TaskFilesDir) {
 		t.Errorf("the plan: %v", err)
 	}
 }
@@ -143,12 +144,12 @@ func TestMoveToSpacesStopsWherePrivateCantBeRead(t *testing.T) {
 		t.Skip("root reads a folder without rights")
 	}
 	wk := oldLayoutWiki(t)
-	dir := filepath.Join(wk.Cfg.Data, FormerUsersFolder())
+	dir := filepath.Join(wk.Cfg.Data, place.FormerUsersFolder())
 	if err := os.Chmod(dir, 0o311); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = os.Chmod(dir, 0o755) })
-	if _, err := wk.planSpacesMove(wk.Settings(), 1); err == nil || !strings.Contains(err.Error(), FormerUsersFolder()+"/") {
+	if _, err := wk.planSpacesMove(wk.Settings(), 1); err == nil || !strings.Contains(err.Error(), place.FormerUsersFolder()+"/") {
 		t.Errorf("the plan: %v", err)
 	}
 }
@@ -160,20 +161,20 @@ func TestMoveToSpacesStopsWherePrivateCantBeRead(t *testing.T) {
 func TestUsersCameRefusedWhereThePlanFails(t *testing.T) {
 	t.Parallel()
 	wk := oldLayoutWiki(t)
-	dir := filepath.Join(wk.Cfg.Data, filepath.FromSlash(TaskFilesDir))
+	dir := filepath.Join(wk.Cfg.Data, filepath.FromSlash(place.TaskFilesDir))
 	if err := os.RemoveAll(dir); err != nil || os.WriteFile(dir, []byte("x"), 0o666) != nil {
 		t.Fatal("the file in the folder's place")
 	}
 	users := wk.Settings().Users
 	wk.Settings().Users = nil
-	if _, err := wk.usersCame(&Settings{}, &Settings{Users: users}, nil); !errors.Is(err, errUsersAtStart) || !strings.Contains(err.Error(), TaskFilesDir) {
+	if _, err := wk.usersCame(&Settings{}, &Settings{Users: users}, nil); !errors.Is(err, errUsersAtStart) || !strings.Contains(err.Error(), place.TaskFilesDir) {
 		t.Fatalf("the reload: %v", err)
 	}
 	wk.Settings().Users = users
 	if fileText(t, wk.formatPath()) != "1\n" {
 		t.Errorf("the format: %q", fileText(t, wk.formatPath()))
 	}
-	if _, err := startMove(t, wk); err == nil || !strings.Contains(err.Error(), TaskFilesDir) {
+	if _, err := startMove(t, wk); err == nil || !strings.Contains(err.Error(), place.TaskFilesDir) {
 		t.Fatalf("the start with _tasks/files/ unreadable: %v", err)
 	}
 	if err := os.Remove(dir); err != nil {

@@ -1,0 +1,144 @@
+// What a place's folders and patterns are, as spelled: whether a path is in
+// a user's or a space's folder, a task owner's folder and back, and the
+// patterns that spell a kept folder's path.
+
+package place_test
+
+import (
+	"regexp"
+	"slices"
+	"strings"
+	"testing"
+	"zonewiki/internal/place"
+	"zonewiki/internal/taskmodel"
+)
+
+// The patterns that spell a kept folder's path, as their source reads.
+func TestTheKeptFoldersPatterns(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		name string
+		re   *regexp.Regexp
+		want string
+	}{
+		{"PrivateUploadRE", place.PrivateUploadRE, `^/(spaces)/(~[^/\\]+/[^/\\]+|[^/\\]+)/_assets/([^/\\]+)$`},
+		{"OwnUploadRE", place.OwnUploadRE, `(?:https?://[^\s()<>"'/]+)?/(?:(spaces/(?:~[a-z0-9-]+(?:/[a-z0-9-]+)?|[a-z0-9-]+))/)?_assets/([^\s()"'<>/]+)`},
+		{"SpacedUploadRE", place.SpacedUploadRE, `(\]\()(/(?:spaces/(?:~[a-z0-9-]+(?:/[a-z0-9-]+)?|[a-z0-9-]+)/)?_assets/[^\n<>"]*?\.[A-Za-z0-9]{1,8})(\))`},
+		{"QuicknoteRE", place.QuicknoteRE, `^(?:spaces/~/[a-z0-9-]+/)?(\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2})_(.+)$`},
+	} {
+		if got := c.re.String(); got != c.want {
+			t.Errorf("%s: %s, want %s", c.name, got, c.want)
+		}
+	}
+	if got := place.UploadFolderGlobs(); !slices.Equal(got, []string{"_assets", "spaces/*/_assets", "_tasks/files/*/_assets", "spaces/*/_tasks/files/*/_assets",
+		"spaces/~/*/_assets", "spaces/~/*/_tasks/files/*/_assets", "spaces/~/*/*/_assets"}) {
+		t.Errorf("the uploads' folders: %q", got)
+	}
+}
+
+// Whether a path is in a user's or a group's folder: its first name spaces
+// and its second's first letter, as spelled (who folds case or cleans the
+// path does so first). IsQuicknote and noteTaskCommit ask for a user's
+// folder, NotYours and NotYoursFolder for a group's, of the path in lower
+// case.
+func TestAPathIsInTheUsersOrTheGroupsFolder(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		p             string
+		users, groups bool
+	}{
+		{"spaces/~/alice/x", true, false},
+		{"spaces/~/alice", true, false},
+		{"spaces/~", false, false}, // the users' folder: no user's
+		{"spaces/~/", false, false},
+		{"spaces/~alice/x", false, false}, // where a user's folder was before it had spaces/~/: nobody's
+		{"spaces/~alice", false, false},
+		{"spaces", false, false},
+		{"spaces/", false, false},
+		{"spaces/dev/x", false, true},
+		{"spaces/dev", false, true},
+		{"spaces/alice/x", false, true}, // a group's name, whatever user has it too
+		{"spacesx/~alice", false, false},
+		{"Spaces/~/alice", false, false},
+		{"SPACES/x", false, false},
+		{"spaceſ/x", false, false},
+		{"", false, false},
+		{"/spaces/~/alice", false, false},
+		{"x/spaces/~/alice", false, false},
+		{"notes/~alice", false, false},
+		{"private/alice/x", false, false},
+		{"groups/dev/x", false, false},
+		{"_tasks/tasks.json", false, false},
+	} {
+		if got := place.InUserFolder(c.p); got != c.users {
+			t.Errorf("InUserFolder(%q): %v", c.p, got)
+		}
+		if got := place.InSpaceFolder(c.p); got != c.groups {
+			t.Errorf("InSpaceFolder(%q): %v", c.p, got)
+		}
+		// noteTaskCommit's test of a user's task file.
+		for _, f := range []string{c.p, c.p + "/_tasks/tasks.json"} {
+			if got, want := place.InUserFolder(f) && strings.Contains(f, "/_tasks/"), strings.HasPrefix(f, "spaces/~/") && !strings.HasPrefix(f, "spaces/~//") && strings.Contains(f, "/_tasks/"); got != want {
+				t.Errorf("a user's task file %q: %v, want %v", f, got, want)
+			}
+		}
+	}
+}
+
+// The task store's folders, as Zonewiki tells it (OwnerFolder, FolderOwner),
+// for each folder the store's own TestFileOwner asks about.
+func TestTheTaskStoresFolders(t *testing.T) {
+	t.Parallel()
+	for owner, want := range map[taskmodel.Owner]string{"": "", "alice": "spaces/~/alice", "@dev": "spaces/dev", "@": "spaces/~/@", "@@dev": "spaces/@dev", "alice/journal": "spaces/~/alice/journal"} {
+		if got := place.OwnerFolder(owner); got != want {
+			t.Errorf("OwnerFolder(%q): %q, want %q", owner, got, want)
+		}
+	}
+	for _, c := range []struct {
+		folder string
+		owner  taskmodel.Owner
+		ok     bool
+	}{
+		{"spaces/~/alice", "alice", true},
+		{"spaces/dev", "@dev", true},
+		{"spaces/alice", "@alice", true},
+		{"spaces/~/@dev", "", false},
+		{"spaces/~", "", false},
+		{"notes/x", "", false},
+		{"spaces/", "", false},
+		{"spaces", "", false},
+		{"Spaces/~/alice", "", false},
+		{"spaces/~/alice/sub", "alice/sub", true}, // her private space sub's, file or not (OwnerPlace asks)
+		{"spaces/~/alice/sub/x", "", false},
+		{"private/alice", "", false},
+		{"groups/dev", "", false},
+	} {
+		if owner, ok := place.FolderOwner(c.folder); owner != c.owner || ok != c.ok {
+			t.Errorf("FolderOwner(%q): %q %v, want %q %v", c.folder, owner, ok, c.owner, c.ok)
+		}
+	}
+}
+
+// FolderOwner reads back exactly spaces/~/<user>/<space>, as spelled: no
+// other case, no deeper folder, no space named index, nothing around "..".
+func TestFolderOwnerReadsAPrivateSpaceBack(t *testing.T) {
+	t.Parallel()
+	for folder, want := range map[string]taskmodel.Owner{
+		"spaces/~/alice/journal": taskmodel.PrivateSpaceOwner("alice", "journal"),
+		"spaces/~/bob/plans-2":   taskmodel.PrivateSpaceOwner("bob", "plans-2"),
+	} {
+		if got, ok := place.FolderOwner(folder); got != want || !ok {
+			t.Errorf("FolderOwner(%q): %q %v", folder, got, ok)
+		}
+	}
+	for _, folder := range []string{
+		"spaces/~/alice/a/b", "spaces/~/Alice/journal", "spaces/~/alice/Journal", "spaces/~/alice/index",
+		"spaces/~/alice/..", "spaces/~/alice/../bob", "spaces/~/../alice/journal", "spaces/~/alice//journal",
+		"spaces/~/alice/journal/", "spaces/~/alice/", "spaces/~/@dev/journal", "spaces/~/_visitor/journal",
+		"spaces/~/alice/_tasks", "spaces/~/alice/.zone", "spaces/~alice/journal", "spaces/dev/journal",
+	} {
+		if got, ok := place.FolderOwner(folder); ok {
+			t.Errorf("FolderOwner(%q): %q", folder, got)
+		}
+	}
+}

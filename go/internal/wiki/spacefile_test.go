@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"zonewiki/internal/place"
 	"zonewiki/internal/taskmodel"
 )
 
@@ -185,7 +186,7 @@ func TestWhoWritesInASpaceIsAskedOfItsList(t *testing.T) {
 func TestATaskIsGivenToWhoWritesInItsSpace(t *testing.T) {
 	wk := spacesWiki(t)
 	writeSpace(t, wk, "x", "members = frank:owns, alice:reads, bob:writes\n")
-	writeSpace(t, wk, mainSpaceFile, "members = everyone:reads, alice:writes, frank:writes\n")
+	writeSpace(t, wk, place.MainSpaceFile, "members = everyone:reads, alice:writes, frank:writes\n")
 	owner, label := taskmodel.SpaceOwner("x"), wk.SpaceLabel(spacePlace("x"))
 	for who, gone := range map[string]bool{"alice": true, "bob": false, "frank": false, "dana": true} {
 		if got := wk.AssigneeGone(&Task{Owner: owner, List: "todo", Assignee: who}); got != gone {
@@ -476,12 +477,12 @@ func TestWithinBetweenMemberLists(t *testing.T) {
 	}{
 		{sp("devs"), sp("prod"), true}, {sp("prod"), sp("devs"), false},
 		{sp("devs"), sp("all"), true}, {sp("staff"), sp("all"), true}, {sp("pair"), sp("all"), true},
-		{Everyone(), sp("all"), false}, {sp("all"), Everyone(), true},
+		{place.Everyone(), sp("all"), false}, {sp("all"), place.Everyone(), true},
 		{sp("danaonly"), sp("staff"), true}, {sp("aliceonly"), sp("staff"), false}, {sp("staff"), sp("danaonly"), false},
 		{sp("aliceonly"), sp("pair"), true}, {sp("pair"), sp("aliceonly"), false},
 		{sp("aliceonly"), sp("devs"), true}, {sp("mixed"), sp("all"), true}, {sp("mixed"), sp("devs"), false},
-		{Place{Kind: OfUser, Name: "alice"}, sp("devs"), true}, {Place{Kind: OfUser, Name: "dana"}, sp("staff"), true}, {Place{Kind: OfUser, Name: "bob"}, sp("devs"), false},
-		{sp("nofile"), sp("all"), false}, {sp("all"), sp("nofile"), false}, {sp("nofile"), sp("nofile"), true}, {sp("nofile"), Everyone(), true},
+		{Place{Kind: place.OfUser, Name: "alice"}, sp("devs"), true}, {Place{Kind: place.OfUser, Name: "dana"}, sp("staff"), true}, {Place{Kind: place.OfUser, Name: "bob"}, sp("devs"), false},
+		{sp("nofile"), sp("all"), false}, {sp("all"), sp("nofile"), false}, {sp("nofile"), sp("nofile"), true}, {sp("nofile"), place.Everyone(), true},
 	} {
 		if got := wk.Within(c.p, c.q); got != c.want {
 			t.Errorf("%+v within %+v: %v, want %v", c.p, c.q, got, c.want)
@@ -561,7 +562,7 @@ func TestTheListedKeyIsRead(t *testing.T) {
 		{"recipes", "members = bob:owns\nlisted = no\n", false, true},
 		{"recipes", "members = bob:owns\n", false, true},
 		{"recipes", "members = bob:owns\nlisted = often\n", false, false},
-		{mainSpaceFile, "members = everyone\nlisted = yes\n", false, true},
+		{place.MainSpaceFile, "members = everyone\nlisted = yes\n", false, true},
 	} {
 		sp := parseSpace(c.name, c.text)
 		if sp.Listed != c.listed || (sp.Broken == "") != c.read {

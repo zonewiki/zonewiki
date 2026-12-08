@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"zonewiki/internal/place"
 )
 
 // inMain: who of spaceAskers is in the main space, A–Z, each with "!" when
@@ -13,7 +14,7 @@ func inMain(t *testing.T, wk *Wiki) string {
 	t.Helper()
 	var out []string
 	for who, user := range spaceAskers() {
-		switch m := wk.member(Everyone(), user); {
+		switch m := wk.member(place.Everyone(), user); {
 		case m.owns():
 			out = append(out, who+"!")
 		case m.in():
@@ -42,7 +43,7 @@ func TestTheMainSpaceTakesInWhomItsFileNames(t *testing.T) {
 		{"carol, erin:owns", ""}, // named or not, disabled and waiting are in no space
 		{"", ""},
 	} {
-		writeSpace(t, wk, mainSpaceFile, "members = "+c.members+"\n")
+		writeSpace(t, wk, place.MainSpaceFile, "members = "+c.members+"\n")
 		if got := inMain(t, wk); got != c.want {
 			t.Errorf("members = %s: %q, want %q", c.members, got, c.want)
 		}
@@ -50,7 +51,7 @@ func TestTheMainSpaceTakesInWhomItsFileNames(t *testing.T) {
 	if sp, ok := wk.MainSpace(); !ok || sp.Title != "Wiki" {
 		t.Errorf("the main space's title by default: %+v", sp)
 	}
-	writeSpace(t, wk, mainSpaceFile, "title = Handbook\nmembers = everyone\n")
+	writeSpace(t, wk, place.MainSpaceFile, "title = Handbook\nmembers = everyone\n")
 	if sp, _ := wk.MainSpace(); sp.Title != "Handbook" {
 		t.Errorf("the main space's title: %q", sp.Title)
 	}
@@ -66,9 +67,9 @@ func TestAMainSpaceWithoutAFileIsNoOnes(t *testing.T) {
 	wk := spacesWiki(t)
 	writePages(t, wk, "plans", "notes/x")
 	for name, text := range map[string]string{"missing": "", "unreadable": "members = everyone\nowner = dana\n"} {
-		_ = os.Remove(wk.StatePath(spaceFilesDir, mainSpaceFile))
+		_ = os.Remove(wk.StatePath(spaceFilesDir, place.MainSpaceFile))
 		if text != "" {
-			writeSpace(t, wk, mainSpaceFile, text)
+			writeSpace(t, wk, place.MainSpaceFile, text)
 		}
 		wk.takeSpacesNow()
 		if got := inMain(t, wk); got != "" {
@@ -79,12 +80,12 @@ func TestAMainSpaceWithoutAFileIsNoOnes(t *testing.T) {
 				t.Errorf("%s: %s sees the main space", name, who)
 			}
 		}
-		if wk.Within(Everyone(), spacePlace("dev")) || wk.Within((Place{Kind: OfUser, Name: "alice"}), Everyone()) {
+		if wk.Within(place.Everyone(), spacePlace("dev")) || wk.Within((Place{Kind: place.OfUser, Name: "alice"}), place.Everyone()) {
 			t.Errorf("%s: within an empty list", name)
 		}
 	}
 	bare := testWiki(t, nil)
-	_ = os.Remove(bare.StatePath(spaceFilesDir, mainSpaceFile))
+	_ = os.Remove(bare.StatePath(spaceFilesDir, place.MainSpaceFile))
 	bare.takeSpacesNow()
 	if !bare.CanWrite(AsUser(""), "plans") || !bare.CanSee(AsUser(Visitor), "plans") {
 		t.Error("without users the main space isn't everyone's")
@@ -100,15 +101,15 @@ func TestWithinTheMainSpaceGoesByItsList(t *testing.T) {
 	wk := spacesWiki(t)
 	writeSpace(t, wk, "devs", "members = @dev:owns\n")
 	writeSpace(t, wk, "all", "members = everyone\n")
-	writeSpace(t, wk, mainSpaceFile, "members = @product, admins:owns\n")
+	writeSpace(t, wk, place.MainSpaceFile, "members = @product, admins:owns\n")
 	for _, c := range []struct {
 		p, q Place
 		want bool
 	}{
-		{Place{Kind: OfUser, Name: "alice"}, Everyone(), true}, {Place{Kind: OfUser, Name: "dana"}, Everyone(), true}, {Place{Kind: OfUser, Name: "frank"}, Everyone(), false},
-		{spacePlace("devs"), Everyone(), true}, {spacePlace("all"), Everyone(), false},
-		{Everyone(), spacePlace("all"), true}, {Everyone(), spacePlace("devs"), false},
-		{Everyone(), Everyone(), true}, {Place{Kind: OfNoOne}, Everyone(), false},
+		{Place{Kind: place.OfUser, Name: "alice"}, place.Everyone(), true}, {Place{Kind: place.OfUser, Name: "dana"}, place.Everyone(), true}, {Place{Kind: place.OfUser, Name: "frank"}, place.Everyone(), false},
+		{spacePlace("devs"), place.Everyone(), true}, {spacePlace("all"), place.Everyone(), false},
+		{place.Everyone(), spacePlace("all"), true}, {place.Everyone(), spacePlace("devs"), false},
+		{place.Everyone(), place.Everyone(), true}, {Place{Kind: place.OfNoOne}, place.Everyone(), false},
 	} {
 		if got := wk.Within(c.p, c.q); got != c.want {
 			t.Errorf("%+v within %+v: %v, want %v", c.p, c.q, got, c.want)
@@ -122,11 +123,11 @@ func TestWithinTheMainSpaceGoesByItsList(t *testing.T) {
 func TestTheMainSpacesFirstListIsWrittenOnce(t *testing.T) {
 	t.Parallel()
 	wk := spacesWiki(t)
-	_ = os.Remove(wk.StatePath(spaceFilesDir, mainSpaceFile))
+	_ = os.Remove(wk.StatePath(spaceFilesDir, place.MainSpaceFile))
 	if err := wk.WriteMainSpace(""); err != nil {
 		t.Fatal(err)
 	}
-	b, _ := os.ReadFile(wk.StatePath(spaceFilesDir, mainSpaceFile))
+	b, _ := os.ReadFile(wk.StatePath(spaceFilesDir, place.MainSpaceFile))
 	if string(b) != "members = everyone:writes, admins:owns\n" {
 		t.Errorf("the first list: %q", b)
 	}
@@ -135,11 +136,11 @@ func TestTheMainSpacesFirstListIsWrittenOnce(t *testing.T) {
 		t.Errorf("the log: %s", log)
 	}
 	for _, text := range []string{"members = frank\n", "members = frank\nowner = dana\n"} {
-		writeSpace(t, wk, mainSpaceFile, text)
+		writeSpace(t, wk, place.MainSpaceFile, text)
 		if err := wk.WriteMainSpace(""); err != nil {
 			t.Fatal(err)
 		}
-		if b, _ := os.ReadFile(wk.StatePath(spaceFilesDir, mainSpaceFile)); string(b) != text {
+		if b, _ := os.ReadFile(wk.StatePath(spaceFilesDir, place.MainSpaceFile)); string(b) != text {
 			t.Errorf("written over: %q", b)
 		}
 	}
@@ -151,7 +152,7 @@ func TestTheMainSpacesFirstListIsWrittenOnce(t *testing.T) {
 func narrowedMain(t *testing.T) *Wiki {
 	t.Helper()
 	wk := spacesWiki(t)
-	writeSpace(t, wk, mainSpaceFile, "members = @dev, admins:owns\n")
+	writeSpace(t, wk, place.MainSpaceFile, "members = @dev, admins:owns\n")
 	return wk
 }
 
@@ -173,7 +174,7 @@ func TestWhatReadsTheMainSpacesFilesAsksItsList(t *testing.T) {
 	if _, ok := wk.UploadPlace(AsUser("bob"), "plans"); ok {
 		t.Error("an upload for a page of the main space kept for bob")
 	}
-	if p, ok := wk.UploadPlace(AsUser("alice"), "plans"); !ok || p != Everyone() {
+	if p, ok := wk.UploadPlace(AsUser("alice"), "plans"); !ok || p != place.Everyone() {
 		t.Errorf("alice's upload for plans: %+v %v", p, ok)
 	}
 	if p, ok := wk.UploadPlace(AsUser("bob"), "spaces/~/bob/mine"); !ok || !p.Personal() {
@@ -202,10 +203,10 @@ func TestWhatReadsTheMainSpacesFilesAsksItsList(t *testing.T) {
 func TestTheMainSpaceIsSaidByItsList(t *testing.T) {
 	t.Parallel()
 	wk := narrowedMain(t)
-	if got := wk.PlaceWho(Everyone()).String(); got != "the space Wiki (alice, dana)" {
+	if got := wk.PlaceWho(place.Everyone()).String(); got != "the space Wiki (alice, dana)" {
 		t.Errorf("PlaceWho: %q", got)
 	}
-	if got := wk.WhoOpens(Everyone()); !strings.Contains(got, "only who is in it") {
+	if got := wk.WhoOpens(place.Everyone()); !strings.Contains(got, "only who is in it") {
 		t.Errorf("WhoOpens: %q", got)
 	}
 	if got := wk.PageSeenBy("plans"); !strings.Contains(got, "seen by: the space Wiki only") || !strings.Contains(got, "alice and dana") {
@@ -218,8 +219,8 @@ func TestTheMainSpaceIsSaidByItsList(t *testing.T) {
 	if got := wk.HideNames(AsUser("alice"), msg, nil); got != msg {
 		t.Errorf("alice reads %q", got)
 	}
-	writeSpace(t, wk, mainSpaceFile, "members = everyone:writes, admins:owns\n")
-	if wk.PlaceWho(Everyone()).String() != "everyone who uses this wiki" || wk.PageSeenBy("plans") != "" {
+	writeSpace(t, wk, place.MainSpaceFile, "members = everyone:writes, admins:owns\n")
+	if wk.PlaceWho(place.Everyone()).String() != "everyone who uses this wiki" || wk.PageSeenBy("plans") != "" {
 		t.Error("a main space everyone is in isn't said as everyone's")
 	}
 }
@@ -279,7 +280,7 @@ func TestTheWikisGuideIsAPlaceOfItsOwn(t *testing.T) {
 	if wk.CanWrite(alice, "wiki-guide") || wk.CanWrite(alice, "notes/style") || !wk.CanWrite(dana, "wiki-guide") || !wk.CanWrite(dana, "notes/style") {
 		t.Error("the wiki's guide is written by others than the admins")
 	}
-	writeSpace(t, wk, mainSpaceFile, "members = frank:owns\n") // off: dana, an admin, is outside it now
+	writeSpace(t, wk, place.MainSpaceFile, "members = frank:owns\n") // off: dana, an admin, is outside it now
 	if !wk.CanWrite(dana, "wiki-guide") || !wk.CanSee(bob, "wiki-guide") || wk.CanFind(dana, "wiki-guide") {
 		t.Error("the wiki's guide with the main space off")
 	}
@@ -289,7 +290,7 @@ func TestTheWikisGuideIsAPlaceOfItsOwn(t *testing.T) {
 			t.Errorf("%+v reads the wiki's guide, outside the main space", user)
 		}
 	}
-	writeSpace(t, wk, mainSpaceFile, "members = everyone, admins:owns\n")
+	writeSpace(t, wk, place.MainSpaceFile, "members = everyone, admins:owns\n")
 	if !wk.CanSee(AsUser(Visitor), "wiki-guide") || wk.CanSee(disabled, "wiki-guide") {
 		t.Error("a visitor doesn't read the wiki's guide in a main space everyone is in, or a disabled user does")
 	}
@@ -320,7 +321,7 @@ func TestOneReadingSaysWhatTheWikisGuidePullsIn(t *testing.T) {
 		if got := wk.CanWrite(AsUser(who), "notes/x"); got != want {
 			t.Errorf("%s writes notes/x: %v, want %v", who, got, want)
 		}
-		if got := wk.Writes((Place{Kind: ofGuide}), AsUser(who)); got != want {
+		if got := wk.Writes((Place{Kind: place.OfGuide}), AsUser(who)); got != want {
 			t.Errorf("%s writes in the guide's place: %v, want %v", who, got, want)
 		}
 	}
@@ -347,7 +348,7 @@ func TestTheSearchSplitsItsDocsAnewWhenThePlacesChange(t *testing.T) {
 				}
 			}
 		}
-		return Place{Kind: OfNoOne}
+		return Place{Kind: place.OfNoOne}
 	}
 	before := placeOf()
 	if err := os.WriteFile(wk.Cfg.Data+"/wiki-guide.md", []byte("# Guide\n\n@notes/style.md\n@notes/x.md\n"), 0o666); err != nil {
@@ -356,13 +357,13 @@ func TestTheSearchSplitsItsDocsAnewWhenThePlacesChange(t *testing.T) {
 	wk.guidePulls.Lock()
 	wk.guidePulls.slugs = nil
 	wk.guidePulls.Unlock()
-	if pulled := placeOf(); before != Everyone() || pulled != (Place{Kind: ofGuide}) {
+	if pulled := placeOf(); before != place.Everyone() || pulled != (Place{Kind: place.OfGuide}) {
 		t.Errorf("notes/x, pulled into the guide, is searched in %+v (before: %+v)", pulled, before)
 	}
 	// The guide's docs, with the tasks a page of it names too, are read
 	// by the searches of who is in the main space alone.
 	for _, tasks := range []bool{false, true} {
-		at := DocPlace{Place: Place{Kind: ofGuide}, Tasks: tasks}
+		at := DocPlace{Place: Place{Kind: place.OfGuide}, Tasks: tasks}
 		if at.SeenBy(wk, AsUser("bob")) || !at.SeenBy(wk, AsUser("alice")) {
 			t.Errorf("the guide's docs (tasks: %v) are searched by bob, outside the main space, or not by alice", tasks)
 		}
@@ -406,12 +407,12 @@ func TestASpacesGuideIsItsOwners(t *testing.T) {
 func TestTheMainSpaceEndsNotByHand(t *testing.T) {
 	t.Parallel()
 	wk := spacesWiki(t)
-	writeSpace(t, wk, mainSpaceFile, "members = everyone:writes, admins:owns\nended = yes\n")
+	writeSpace(t, wk, place.MainSpaceFile, "members = everyone:writes, admins:owns\nended = yes\n")
 	dana := AsUser("dana")
-	if !wk.ManagesSpace(dana, mainSpaceFile) {
+	if !wk.ManagesSpace(dana, place.MainSpaceFile) {
 		t.Error("an admin doesn't manage the main space once its file says ended")
 	}
-	if err := wk.SpaceMembersOnHost(mainSpaceFile, []SpaceEntry{{"frank", SpaceOwns}}, nil); err != nil {
+	if err := wk.SpaceMembersOnHost(place.MainSpaceFile, []SpaceEntry{{"frank", SpaceOwns}}, nil); err != nil {
 		t.Errorf("the host can't change the main space's list: %v", err)
 	}
 	if got := wk.EndedSpaces(&Req{User: dana}); len(got) != 0 {
@@ -444,15 +445,15 @@ func TestTheMarkNamesTheSpaceByItsTitle(t *testing.T) {
 	if c, _ := wk.PlaceCrumb(wk.PlaceOf("spaces/dev/x"), AsUser("alice")); c.Label != "👥 Dev team" {
 		t.Errorf("the crumb: %+v", c)
 	}
-	writeSpace(t, wk, mainSpaceFile, "title = Home\nmembers = everyone:reads, alice:owns\n")
+	writeSpace(t, wk, place.MainSpaceFile, "title = Home\nmembers = everyone:reads, alice:owns\n")
 	if got := wk.PageMark("plans", AsUser("alice")); got != (Mark{}) {
 		t.Errorf("a main space everyone is in: %+v", got)
 	}
-	writeSpace(t, wk, mainSpaceFile, "title = Home\nmembers = dana:reads, alice:owns\n")
+	writeSpace(t, wk, place.MainSpaceFile, "title = Home\nmembers = dana:reads, alice:owns\n")
 	if got, want := wk.PageMark("plans", AsUser("alice")), (Mark{"Home", "/", "Home: dana reads, alice writes"}); got != want {
 		t.Errorf("a titled main space: %+v, want %+v", got, want)
 	}
-	stderrOf(t, func() { writeSpace(t, wk, mainSpaceFile, "members alice\n") })
+	stderrOf(t, func() { writeSpace(t, wk, place.MainSpaceFile, "members alice\n") })
 	if got := wk.PageMark("plans", AsUser("alice")); got.Title != "Wiki: nobody sees this page" {
 		t.Errorf("a main space whose file can't be read: %+v", got)
 	}

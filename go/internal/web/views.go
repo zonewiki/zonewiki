@@ -26,6 +26,7 @@ import (
 	"unicode/utf8"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/oplog"
+	"zonewiki/internal/place"
 	"zonewiki/internal/render"
 	"zonewiki/internal/wiki"
 )
@@ -278,7 +279,7 @@ func (sv *Server) rememberSpace(w http.ResponseWriter, r *http.Request, user wik
 		if len(names) == recentSpacesMost || slices.Contains(names, name) {
 			continue
 		}
-		if p, ok := sv.wk.PlaceAt(wiki.SpaceFolder(name)); ok && sv.wk.Sees(p, user) {
+		if p, ok := sv.wk.PlaceAt(place.SpaceFolder(name)); ok && sv.wk.Sees(p, user) {
 			names = append(names, name)
 		}
 	}
@@ -333,7 +334,7 @@ const menuFindFrom = 10
 func (sv *Server) spaceLabels(names []string) map[string]string {
 	out := map[string]string{}
 	for _, name := range names {
-		p, _ := sv.wk.PlaceAt(wiki.SpaceFolder(name))
+		p, _ := sv.wk.PlaceAt(place.SpaceFolder(name))
 		out[name] = sv.wk.SpaceLabel(p)
 	}
 	return out
@@ -349,7 +350,7 @@ func (sv *Server) spacesLink(rq *wiki.Req, link *moduleLink, spaces []string) {
 		link.Tip = "Your spaces"
 	case len(spaces) == 1:
 		link.Href = wiki.GroupHomeURL(spaces[0])
-		p, ok := sv.wk.PlaceAt(wiki.SpaceFolder(spaces[0]))
+		p, ok := sv.wk.PlaceAt(place.SpaceFolder(spaces[0]))
 		if ok {
 			link.Tip = sv.wk.SpaceLabel(p) + ": " + sv.wk.WhoSees(p) + " its pages"
 		}

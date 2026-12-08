@@ -9,6 +9,7 @@ import (
 	"sync"
 	"testing"
 	"zonewiki/internal/atomicfile"
+	"zonewiki/internal/place"
 	"zonewiki/internal/taskmodel"
 )
 
@@ -117,7 +118,7 @@ func TestTheMoveIntoSpacesIsOnDiskBeforeItsJournalGoes(t *testing.T) {
 	if _, err := startMove(t, wk); err != nil {
 		t.Fatal(err)
 	}
-	for _, p := range []string{journal, wk.StatePath(spaceFilesDir, mainSpaceFile), wk.StatePath(spaceFilesDir, "dev")} {
+	for _, p := range []string{journal, wk.StatePath(spaceFilesDir, place.MainSpaceFile), wk.StatePath(spaceFilesDir, "dev")} {
 		if !durablyWritten(synced(), p) {
 			t.Errorf("%s not written durably: synced %q", p, synced())
 		}

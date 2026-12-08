@@ -32,13 +32,14 @@ import (
 	"slices"
 	"strings"
 	"zonewiki/internal/oplog"
+	"zonewiki/internal/place"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
 )
 
 // formerSharedRef: how a user named a shared list before addresses where a
 // private list of theirs had its name (shared/gifts).
-const formerSharedRef = sharedWord + "/"
+const formerSharedRef = place.SharedWord + "/"
 
 // listID: one list, by its space's owner in the task store and its name.
 type listID struct {
@@ -447,7 +448,7 @@ func (wk *Wiki) listNamerForMove(m *spacesMove) (*listNamer, error) {
 	for _, f := range m.Folders {
 		owner := taskmodel.UserOwner(f.User)
 		if f.User == "" {
-			owner = taskmodel.SpaceOwner(strings.TrimPrefix(f.From, FormerGroupsFolder()+"/"))
+			owner = taskmodel.SpaceOwner(strings.TrimPrefix(f.From, place.FormerGroupsFolder()+"/"))
 		}
 		more = append(more, owner)
 		at[owner] = filepath.Join(wk.Cfg.Data, filepath.FromSlash(f.From), taskfiles.DirName, taskfiles.ListsName)

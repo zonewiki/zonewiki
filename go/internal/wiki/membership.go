@@ -32,6 +32,7 @@ import (
 	"strings"
 	"sync"
 	askerpkg "zonewiki/internal/asker"
+	"zonewiki/internal/place"
 	"zonewiki/internal/taskfiles"
 )
 
@@ -71,7 +72,7 @@ func (wk *Wiki) seesTaskFiles(user Asker, id string) bool {
 		// file system that ignores case the task's: no way in either way).
 		return t.ID == id && wk.CanSeeTask(user, t)
 	}
-	return wk.Own(Place{Kind: OfUser, Name: wk.unsavedBy(id)}, user)
+	return wk.Own(Place{Kind: place.OfUser, Name: wk.unsavedBy(id)}, user)
 }
 
 // tasksEveryReaderSees: the tasks refs name (ResolveTaskRefs: an id or its
@@ -85,12 +86,12 @@ func (wk *Wiki) seesTaskFiles(user Asker, id string) bool {
 // given that space alone may lack the main space and every other. The
 // asker it asks with stays here.
 func (wk *Wiki) tasksEveryReaderSees(p Place, refs []string) map[string]*Task {
-	if p.Kind == OfUser {
+	if p.Kind == place.OfUser {
 		return wk.ResolveTaskRefs(AsUser(p.User()).WithSpaces(nil), refs)
 	}
-	main := Everyone()
+	main := place.Everyone()
 	return wk.resolveTaskRefsWhere(func(t *Task) bool {
-		return wk.OwnerPlace(t.Owner) == main && (p == main || p.Kind == ofGuide) && wk.Within(p, main)
+		return wk.OwnerPlace(t.Owner) == main && (p == main || p.Kind == place.OfGuide) && wk.Within(p, main)
 	}, refs)
 }
 
@@ -200,7 +201,7 @@ func fixedList(entries ...memberEntry) memberList {
 // visitor, Zonewiki itself) but a user whose account can't be used; a made
 // space's every user of the wiki.
 func listOf(sp Space) memberList {
-	main := sp.Name == mainSpaceFile
+	main := sp.Name == place.MainSpaceFile
 	l := memberList{made: !main, main: main, closed: sp.Ended && !main, archived: sp.Archived && !main,
 		users: map[string]SpaceRole{}, groups: map[string]SpaceRole{}}
 	every := everyUser
@@ -213,9 +214,9 @@ func listOf(sp Space) memberList {
 	for _, e := range sp.Entries {
 		group, isGroup := strings.CutPrefix(e.Who, "@")
 		switch {
-		case e.Who == everyoneEntry:
+		case e.Who == place.EveryoneEntry:
 			l.words = append(l.words, memberEntry{every, "", e.Role})
-		case e.Who == adminsEntry:
+		case e.Who == place.AdminsEntry:
 			l.words = append(l.words, memberEntry{theAdmins, "", e.Role})
 		case isGroup:
 			l.entries = append(l.entries, memberEntry{aGroup, group, e.Role})
@@ -245,7 +246,7 @@ func (wk *Wiki) members(p Place) (list memberList, ok bool) { return wk.Settings
 // (WatchesMoved).
 func (s *Settings) membersIn(p Place) (list memberList, ok bool) {
 	switch p.Kind {
-	case OfEveryone:
+	case place.OfEveryone:
 		if s == nil || s.Users == nil { // no settings yet: a text function's test
 			return fixedList(memberEntry{anyone, "", SpaceWrites}), true
 		}
@@ -253,18 +254,18 @@ func (s *Settings) membersIn(p Place) (list memberList, ok bool) {
 			return k.list, true
 		}
 		return memberList{main: true}, true
-	case OfUser:
+	case place.OfUser:
 		return fixedList(memberEntry{aUser, p.Name, SpaceOwns}), true
-	case ofGuide:
+	case place.OfGuide:
 		l := fixedList(memberEntry{everyUser, "", SpaceReads}, memberEntry{theAdmins, "", SpaceWrites})
 		l.made = true
 		return l, true
-	case OfSpace:
+	case place.OfSpace:
 		if k := s.spaces.space(p.Name); k != nil {
 			return k.list, true
 		}
 		return memberList{made: true}, true
-	case ofTask:
+	case place.OfTask:
 		return memberList{}, false
 	}
 	return memberList{}, true
@@ -389,7 +390,7 @@ func peopleMoved(c *peopleChange, was, now Space) (cameIn, left []string) {
 	for i, e := range now.Entries {
 		g, isGroup := strings.CutPrefix(e.Who, "@")
 		old, _ := strings.CutPrefix(was.Entries[i].Who, "@")
-		touched = touched || isGroup && c.groupMoved(old, g) || !isGroup && e.Who == adminsEntry && c.admins
+		touched = touched || isGroup && c.groupMoved(old, g) || !isGroup && e.Who == place.AdminsEntry && c.admins
 	}
 	if !touched {
 		return nil, nil
@@ -436,7 +437,7 @@ func peopleMoved(c *peopleChange, was, now Space) (cameIn, left []string) {
 func (wk *Wiki) member(p Place, user Asker) membership {
 	s := wk.settingsOf(user)
 	list, ok := s.membersIn(p)
-	limit := p.limitName()
+	limit := p.LimitName()
 	given := limit == "" || user.HasSpace(limit)
 	switch {
 	case !ok:
@@ -444,24 +445,24 @@ func (wk *Wiki) member(p Place, user Asker) membership {
 			return wk.member(q, user)
 		}
 		return notIn
-	case p.Kind == OfUser && !user.HasPrivate(), !given && p.Kind != ofGuide:
+	case p.Kind == place.OfUser && !user.HasPrivate(), !given && p.Kind != place.OfGuide:
 		return notIn
-	case p.Kind == ofGuide && s.Users[user.Name] == nil:
+	case p.Kind == place.OfGuide && s.Users[user.Name] == nil:
 		// Who is no user (a visitor, Zonewiki itself) reads the wiki's
 		// guide where they read the main space, and no more.
-		if wk.member(Everyone(), user).in() {
+		if wk.member(place.Everyone(), user).in() {
 			return asReader
 		}
 		return notIn
 	}
-	return list.membershipIn(s, user.Name, !given && p.Kind == ofGuide)
+	return list.membershipIn(s, user.Name, !given && p.Kind == place.OfGuide)
 }
 
 // listedAs: the place whose list says how user is in p: for a task's
 // files, to who sees the task (seesTaskFiles), the task's place
 // (taskFilesOwner: an unsaved task's, its uploader's own); else p.
 func (wk *Wiki) listedAs(p Place, user Asker) Place {
-	if p.Kind == ofTask && wk.seesTaskFiles(user, p.Name) {
+	if p.Kind == place.OfTask && wk.seesTaskFiles(user, p.Name) {
 		return wk.OwnerPlace(wk.taskFilesOwner(p.Name))
 	}
 	return p
@@ -502,27 +503,13 @@ func (l memberList) userIn(s *Settings, name string) bool {
 	return s.Users[name] != nil && l.membershipIn(s, name, false).in()
 }
 
-// limitName: the name a connection's limit gives the place p by: a made
-// space its name, the main space "main" (MainSpaceName), and the wiki's
-// guide, kept in the main space's folder, the main space's; "" for a place
-// no limit names (a personal space, whose limit is HasPrivate; no one's).
-func (p Place) limitName() string {
-	switch p.Kind {
-	case OfSpace:
-		return p.Name
-	case OfEveryone, ofGuide:
-		return MainSpaceName
-	}
-	return ""
-}
-
 // Finds: user finds what is kept at p in a list, a search or the history
 // (VisiblePages, HiddenPage, CanSeePath, a search's places): who sees it
 // (Sees), and for the wiki's guide, which every user reads whatever the
 // main space's list says, who is in the main space too, as the guide is
 // kept in its folder and its history is the main space's.
 func (wk *Wiki) Finds(p Place, user Asker) bool {
-	return wk.Sees(p, user) && (p.Kind != ofGuide || wk.Sees(Everyone(), user))
+	return wk.Sees(p, user) && (p.Kind != place.OfGuide || wk.Sees(place.Everyone(), user))
 }
 
 // writesGuide: user writes a guide kept at p (guideRefused): the wiki's
@@ -532,9 +519,9 @@ func (wk *Wiki) Finds(p Place, user Asker) bool {
 // its user; no one else, and no one at a place that is no one's.
 func (wk *Wiki) writesGuide(p Place, user Asker) bool {
 	switch p.Kind {
-	case ofGuide:
+	case place.OfGuide:
 		return wk.member(p, user).writes()
-	case OfUser, OfEveryone, OfSpace:
+	case place.OfUser, place.OfEveryone, place.OfSpace:
 		return wk.member(p, user).owns()
 	}
 	return false
@@ -562,7 +549,7 @@ func (s *Settings) closedIn(p Place) bool {
 // lists close with it, and Restore brings them back), or a space whose
 // file can't be read, so whether it is ended isn't known.
 func (s *Settings) tasksClosed(p Place) bool {
-	if p.Kind != OfSpace || s == nil {
+	if p.Kind != place.OfSpace || s == nil {
 		return false
 	}
 	k := s.spaces.space(p.Name)
@@ -588,7 +575,7 @@ func (wk *Wiki) closedTo(p Place, user Asker) bool {
 // (WriteRefused).
 func (wk *Wiki) madePrivate(p Place) bool {
 	sp, there := wk.Space(p.Name)
-	return p.Kind == OfSpace && there && sp.EndedPrivate
+	return p.Kind == place.OfSpace && there && sp.EndedPrivate
 }
 
 // RestoredBy: user may bring back p, an ended space, as its owners may:
@@ -649,7 +636,7 @@ func (wk *Wiki) reachesLess(mover Asker) bool {
 	if s.Users[mover.Name] == nil {
 		return false
 	}
-	places := []Place{{Kind: OfUser, Name: mover.Name}, Everyone()}
+	places := []Place{{Kind: place.OfUser, Name: mover.Name}, place.Everyone()}
 	for _, name := range s.spaces.spacesNaming(mover.Name, s.GroupsOf(mover.Name), true, s.IsAdmin(mover.Name)) {
 		places = append(places, spacePlace(name))
 	}
@@ -660,7 +647,9 @@ func (wk *Wiki) reachesLess(mover Asker) bool {
 }
 
 // Own: it is user's own, and theirs alone.
-func (wk *Wiki) Own(p Place, user Asker) bool { return p.Kind == OfUser && wk.member(p, user).in() }
+func (wk *Wiki) Own(p Place, user Asker) bool {
+	return p.Kind == place.OfUser && wk.member(p, user).in()
+}
 
 // Sees: user sees what is kept there: who is in the place (member):
 // whoever the main space's list takes in what is the main space's (a
@@ -770,9 +759,9 @@ func (wk *Wiki) PrivatePlaces(user Asker) []Place {
 	if !wk.hasPrivate(user) {
 		return nil
 	}
-	out := []Place{{Kind: OfUser, Name: user.Name}}
+	out := []Place{{Kind: place.OfUser, Name: user.Name}}
 	for _, sp := range wk.PrivateSpaces(user) {
-		if p, ok := wk.PlaceAt(UserFolder(user.Name) + "/" + sp.Name); ok {
+		if p, ok := wk.PlaceAt(place.UserFolder(user.Name) + "/" + sp.Name); ok {
 			out = append(out, p)
 		}
 	}
@@ -789,7 +778,7 @@ func (wk *Wiki) SpacesWritten(user Asker) (main bool, made []string) {
 			made = append(made, p.Name)
 		}
 	}
-	m := Everyone()
+	m := place.Everyone()
 	return wk.Sees(m, user) && wk.Writes(m, user), made
 }
 
@@ -805,7 +794,7 @@ type FolderTarget struct{ Folder, Title string }
 func (wk *Wiki) FolderTargets(user Asker) []FolderTarget {
 	var places []Place
 	if main, _ := wk.SpacesWritten(user); main {
-		places = append(places, Everyone())
+		places = append(places, place.Everyone())
 	}
 	places = append(places, wk.SpacePlaces(user)...)
 	places = append(places, wk.PrivatePlaces(user)...)
@@ -865,7 +854,7 @@ func (wk *Wiki) everyPrivateSpace(name string) []string {
 // everyone's, nor a place that is no one's). Where an upload of theirs is
 // kept with its page, and which uploads they are served.
 func (wk *Wiki) Theirs(p Place, user Asker) bool {
-	return (p.Kind == OfUser || p.Kind == OfSpace) && wk.member(p, user).in()
+	return (p.Kind == place.OfUser || p.Kind == place.OfSpace) && wk.member(p, user).in()
 }
 
 // PlaceSeers: the people of the place p: the users who are in it (member,
@@ -1049,11 +1038,11 @@ func (f *settingsPeople) listed(list memberList) (got peopleOf) {
 // space, the wiki's guide, a user's own, a space there is a file of.
 func (f *settingsPeople) kept(p Place) bool {
 	switch p.Kind {
-	case OfEveryone, ofGuide:
+	case place.OfEveryone, place.OfGuide:
 		return true
-	case OfUser:
+	case place.OfUser:
 		return f.of.Users[p.Name] != nil && (p.Space == "" || f.spaces.privateSpace(p.Name, p.Space))
-	case OfSpace:
+	case place.OfSpace:
 		return f.spaces.space(p.Name) != nil
 	}
 	return false
@@ -1144,7 +1133,7 @@ func (s *Settings) withinIn(p, q Place) bool {
 	if slices.ContainsFunc(outer.entries, func(o memberEntry) bool { return o.who == anyone }) {
 		return true
 	}
-	if p == q && (p.Kind == OfSpace || p.Kind == OfEveryone) {
+	if p == q && (p.Kind == place.OfSpace || p.Kind == place.OfEveryone) {
 		return true // a move inside a space's folder takes the page from no one, whatever its list says
 	}
 	inner, ok := s.membersIn(p)
@@ -1216,8 +1205,8 @@ type WritersOf struct {
 func (wk *Wiki) WritersSaid(user Asker) map[string]WritersOf {
 	s := wk.Settings()
 	places := append(wk.SpacePlaces(user), wk.EndedPlaces(user)...)
-	if wk.Sees(Everyone(), user) {
-		places = append(places, Everyone())
+	if wk.Sees(place.Everyone(), user) {
+		places = append(places, place.Everyone())
 	}
 	out := map[string]WritersOf{}
 	for _, p := range places {
@@ -1247,7 +1236,7 @@ func (wk *Wiki) PrivateFolder(user Asker) string {
 	if wk.Settings().Users == nil || user.Name == "" || user.Name == Visitor {
 		return ""
 	}
-	return UserFolder(user.Name)
+	return place.UserFolder(user.Name)
 }
 
 // LacksPrivate: user is a user of this wiki whose private place isn't there
@@ -1255,14 +1244,14 @@ func (wk *Wiki) PrivateFolder(user Asker) string {
 // a wiki without users, where nothing is private and PrivateFolder is "":
 // here the Inbox, the notes and the private lists are, and aren't its.
 func (wk *Wiki) LacksPrivate(user Asker) bool {
-	return wk.PrivateFolder(user) != "" && !wk.Own(Place{Kind: OfUser, Name: user.Name}, user)
+	return wk.PrivateFolder(user) != "" && !wk.Own(Place{Kind: place.OfUser, Name: user.Name}, user)
 }
 
 // hasPrivate: user has a private place (PrivateFolder) and it is there for
 // them (Own): whose private pages, notes, lists and tasks are read
 // and made (the task store's Private, a user's own registry of lists).
 func (wk *Wiki) hasPrivate(user Asker) bool {
-	return wk.PrivateFolder(user) != "" && wk.Own(Place{Kind: OfUser, Name: user.Name}, user)
+	return wk.PrivateFolder(user) != "" && wk.Own(Place{Kind: place.OfUser, Name: user.Name}, user)
 }
 
 // StraySpaces: what lies in spaces/ outside the users' folders that no one
@@ -1274,14 +1263,14 @@ func (wk *Wiki) StraySpaces() []string {
 	if wk.Settings().Users == nil {
 		return nil
 	}
-	entries, _ := os.ReadDir(filepath.Join(wk.Cfg.Data, SpacesFolder()))
+	entries, _ := os.ReadDir(filepath.Join(wk.Cfg.Data, place.SpacesFolder()))
 	var stray []string
 	for _, e := range entries {
-		if strings.HasPrefix(e.Name(), ".") || !InSpaceFolder(SpaceFolder(e.Name())) {
+		if strings.HasPrefix(e.Name(), ".") || !place.InSpaceFolder(place.SpaceFolder(e.Name())) {
 			continue
 		}
-		if !e.IsDir() || len(wk.PlaceSeers(wk.PlaceOf(SpaceFolder(e.Name())+"/x"))) == 0 {
-			stray = append(stray, SpaceFolder(e.Name()))
+		if !e.IsDir() || len(wk.PlaceSeers(wk.PlaceOf(place.SpaceFolder(e.Name())+"/x"))) == 0 {
+			stray = append(stray, place.SpaceFolder(e.Name()))
 		}
 	}
 	return stray
@@ -1298,9 +1287,9 @@ func (wk *Wiki) StraySpaces() []string {
 func (wk *Wiki) seenAtUpgrade(p Place, user string) bool {
 	s := wk.Settings()
 	switch {
-	case p.Kind == OfEveryone && !wk.mainSpaceFileThere():
-		return listOf(Space{Name: mainSpaceFile, Entries: mainFirstList}).userIn(s, user)
-	case p.Kind == OfSpace && !Exists(wk.StatePath(spaceFilesDir, p.Name)):
+	case p.Kind == place.OfEveryone && !wk.mainSpaceFileThere():
+		return listOf(Space{Name: place.MainSpaceFile, Entries: mainFirstList}).userIn(s, user)
+	case p.Kind == place.OfSpace && !Exists(wk.StatePath(spaceFilesDir, p.Name)):
 		return listOf(Space{Name: p.Name, Entries: groupEntries(s, p.Name, func(string, ...any) {})}).userIn(s, user)
 	}
 	return wk.Sees(p, AsUser(user))
@@ -1314,12 +1303,12 @@ func (wk *Wiki) seenAtUpgrade(p Place, user string) bool {
 func (wk *Wiki) seenBeforeUpgrade(p Place, user string) bool {
 	s := wk.Settings()
 	switch p.Kind {
-	case OfEveryone:
+	case place.OfEveryone:
 		u := s.Users[user]
 		return u != nil && !u.Disabled
-	case OfSpace:
+	case place.OfSpace:
 		return s.MemberOf(user, p.Name)
-	case OfUser:
+	case place.OfUser:
 		return p.Name == user
 	}
 	return false

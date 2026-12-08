@@ -14,6 +14,7 @@ import (
 	"strings"
 	"zonewiki/internal/mcp"
 	"zonewiki/internal/oplog"
+	"zonewiki/internal/place"
 	"zonewiki/internal/wiki"
 )
 
@@ -28,7 +29,7 @@ const svgCSP = "sandbox; default-src 'none'; img-src data:; style-src 'unsafe-in
 // to who is in the main space: 404 for anyone else, as for a file that
 // isn't there.
 func (sv *Server) serveUpload(w http.ResponseWriter, r *http.Request) {
-	p := wiki.Everyone()
+	p := place.Everyone()
 	if !sv.wk.Sees(p, userOf(r)) {
 		http.NotFound(w, r)
 		return
@@ -48,7 +49,7 @@ func (sv *Server) serveSpaceUpload(w http.ResponseWriter, r *http.Request) {
 	if sub := r.PathValue("sub"); sub != "" {
 		space += "/" + sub
 	}
-	p, ok := sv.wk.PlaceAt(wiki.AddressedFolder(space))
+	p, ok := sv.wk.PlaceAt(place.AddressedFolder(space))
 	if !ok || !sv.wk.Sees(p, userOf(r)) {
 		http.NotFound(w, r)
 		return
@@ -59,7 +60,7 @@ func (sv *Server) serveSpaceUpload(w http.ResponseWriter, r *http.Request) {
 // serveTaskUpload: a task's file, to who sees the task (404 for anyone
 // else, as for a file that isn't there).
 func (sv *Server) serveTaskUpload(w http.ResponseWriter, r *http.Request) {
-	p := wiki.PlaceOfTask(r.PathValue("task"))
+	p := place.PlaceOfTask(r.PathValue("task"))
 	if !sv.wk.Sees(p, userOf(r)) {
 		http.NotFound(w, r)
 		return

@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 	"unsafe"
+	"zonewiki/internal/place"
 	"zonewiki/internal/semantic"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
@@ -959,7 +960,7 @@ func TestAnEditInAGroupReadsOnlyThatPage(t *testing.T) {
 		alice := &wiki.Req{User: wiki.AsUser("alice")}
 		c := &wiki.IndexCache{File: file}
 		c.Get(wk, alice, docs)
-		dev := c.Places[wiki.DocPlace{Place: wiki.Place{Kind: wiki.OfSpace, Name: "dev"}}]
+		dev := c.Places[wiki.DocPlace{Place: wiki.Place{Kind: place.OfSpace, Name: "dev"}}]
 		shared, group := wikitest.SharedIn(c).Base, dev.Base
 		if asked != len(docs) || group == nil {
 			t.Fatalf("%q: the first search asked %d docs for their tokens, want each of the %d once", file, asked, len(docs))
@@ -1066,9 +1067,9 @@ func TestAGroupsIndexIsAFileOfItsOwn(t *testing.T) {
 		switch p := wk.PlaceOfDoc(d); {
 		case p.Shared():
 			in = sharedFile
-		case p.Kind == wiki.OfSpace && p.Tasks:
+		case p.Kind == place.OfSpace && p.Tasks:
 			in = tasksFile
-		case p.Kind == wiki.OfSpace:
+		case p.Kind == place.OfSpace:
 			in = pagesFile
 		}
 		for path, keys := range files {
@@ -1107,7 +1108,7 @@ func TestAGroupsIndexIsAFileOfItsOwn(t *testing.T) {
 	asked = 0
 	c = &wiki.IndexCache{File: "pages.idx"}
 	got := c.Get(wk, alice, docs).Search("plum ocelotharp", 1000)
-	if dev := c.Places[wiki.DocPlace{Place: wiki.Place{Kind: wiki.OfSpace, Name: "dev"}}]; asked != 3 || len(dev.Dead) != 1 || len(dev.Delta) != 1 || got[0] != docs[3] {
+	if dev := c.Places[wiki.DocPlace{Place: wiki.Place{Kind: place.OfSpace, Name: "dev"}}]; asked != 3 || len(dev.Dead) != 1 || len(dev.Delta) != 1 || got[0] != docs[3] {
 		t.Errorf("a start after an edit in the group: %d docs' tokens asked for (want alice's own 2 and the page), %d dead, %d new", asked, len(dev.Dead), len(dev.Delta))
 	}
 
@@ -1181,7 +1182,7 @@ func TestAGroupsPagesAreInItsMembersIndexAlone(t *testing.T) {
 			made++
 		}
 	}
-	if dev := c.Places[wiki.DocPlace{Place: wiki.Place{Kind: wiki.OfSpace, Name: "dev"}}]; made != 3 || len(c.Places) != 4 || dev == nil || dev.Base == nil {
+	if dev := c.Places[wiki.DocPlace{Place: wiki.Place{Kind: place.OfSpace, Name: "dev"}}]; made != 3 || len(c.Places) != 4 || dev == nil || dev.Base == nil {
 		t.Errorf("%d indexes made of %d places, want the shared one's, dev's and product's of four", made, len(c.Places))
 	}
 	without := wk.NewDocIndex(shared)
@@ -1334,7 +1335,7 @@ func TestAMembersIndexOfALargeGroup(t *testing.T) {
 
 // sharedTaskDocs: the shared place's tasks, and its pages that say tasks'
 // titles.
-var sharedTaskDocs = wiki.DocPlace{Place: wiki.Everyone(), Tasks: true}
+var sharedTaskDocs = wiki.DocPlace{Place: place.Everyone(), Tasks: true}
 
 // The shared place's index is one place's among the others: a search reads
 // it because the shared place says its asker sees it, as it reads a group's
@@ -1492,27 +1493,27 @@ func TestEveryAskerReadsTheIndexesOfTheirPlaces(t *testing.T) {
 	pages("everyone's", "notes/")
 	task("everyone's", taskmodel.SharedOwner)
 	for _, user := range []string{"alice", "bob"} {
-		pages(user+"'s", wiki.UserFolder(user)+"/")
+		pages(user+"'s", place.UserFolder(user)+"/")
 		task(user+"'s", taskmodel.UserOwner(user))
 	}
 	for _, group := range []string{"dev", "ops", "product"} {
-		pages(group+"'s", wiki.SpaceFolder(group)+"/")
+		pages(group+"'s", place.SpaceFolder(group)+"/")
 		task(group+"'s", taskmodel.SpaceOwner(group))
 	}
 	// No one's: a group nobody is in, a user there isn't, spaces/ itself, and
 	// private/ and groups/, where users' and groups' pages were kept before.
-	pages("no one's", wiki.SpaceFolder("nobody")+"/")
+	pages("no one's", place.SpaceFolder("nobody")+"/")
 	task("no one's", taskmodel.SpaceOwner("nobody"))
-	pages("no one's", wiki.UserFolder("ghost")+"/")
+	pages("no one's", place.UserFolder("ghost")+"/")
 	task("no one's", taskmodel.UserOwner("ghost"))
-	pages("no one's", wiki.SpacesFolder()+"/")
+	pages("no one's", place.SpacesFolder()+"/")
 	pages("no one's", "private/alice/")
 	pages("no one's", "groups/dev/")
 	// Under the visitor's name: its folder is no user's, and its tasks'
 	// place is one that takes the visitor.
-	pages("no one's", wiki.UserFolder(wiki.Visitor)+"/")
+	pages("no one's", place.UserFolder(wiki.Visitor)+"/")
 	task("the visitor's", taskmodel.UserOwner(wiki.Visitor))
-	pages("everyone's", wiki.TaskFilesDir+"/t1/") // a task's files: no doc is there, and were one, it is as its path says
+	pages("everyone's", place.TaskFilesDir+"/t1/") // a task's files: no doc is there, and were one, it is as its path says
 
 	// Whose docs each asker reads, all three kinds of them; a visitor's
 	// are given apart.

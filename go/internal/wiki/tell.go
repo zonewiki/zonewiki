@@ -14,6 +14,7 @@ import (
 	"strings"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/oplog"
+	"zonewiki/internal/place"
 )
 
 // tellNoteMost: how long the line told with a page may be, in characters.
@@ -39,7 +40,7 @@ func (wk *Wiki) Tellables(user Asker, slug string) (names []string, groups []Tel
 	}
 	s := wk.Settings()
 	for _, g := range wk.SpacesFor(user) {
-		p, _ := wk.PlaceAt(SpaceFolder(g))
+		p, _ := wk.PlaceAt(place.SpaceFolder(g))
 		if who := wk.seersAmong(s, p, names); len(who) > 0 {
 			groups = append(groups, TellGroup{g, who})
 		}

@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"zonewiki/internal/place"
 )
 
 // grantsCoverMake: a connection of user's for client (its id client+"-id"),
@@ -55,7 +56,7 @@ func TestAReachGivesMoreOnlyWhereItAddsSomething(t *testing.T) {
 		{"every space of some", Less{Spaces: grantsCoverSpaces("dev")}, Less{}, true},
 		{"fewer spaces", Less{Spaces: grantsCoverSpaces("dev", "ops")}, Less{Spaces: grantsCoverSpaces("dev")}, false},
 		{"another space", Less{Spaces: grantsCoverSpaces("dev")}, Less{Spaces: grantsCoverSpaces("dev", "ops")}, true},
-		{"the main space", Less{Spaces: grantsCoverSpaces("dev")}, Less{Spaces: grantsCoverSpaces(MainSpaceName)}, true},
+		{"the main space", Less{Spaces: grantsCoverSpaces("dev")}, Less{Spaces: grantsCoverSpaces(place.MainSpaceName)}, true},
 		{"no space of none", Less{Spaces: grantsCoverSpaces()}, Less{Spaces: grantsCoverSpaces()}, false},
 	} {
 		if got := c.to.Beyond(c.had); got != c.want {

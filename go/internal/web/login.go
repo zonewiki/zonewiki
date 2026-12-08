@@ -8,6 +8,7 @@ import (
 	"os"
 	"strings"
 	"unicode"
+	"zonewiki/internal/place"
 	"zonewiki/internal/wiki"
 )
 
@@ -109,7 +110,7 @@ func loginAccount(s *wiki.Settings, r *http.Request) string {
 		return ""
 	}
 	name := strings.ToLower(strings.TrimSpace(r.PostFormValue("username")))
-	if len(name) > 64 || !wiki.UserNameRE.MatchString(name) {
+	if len(name) > 64 || !place.UserNameRE.MatchString(name) {
 		return "?"
 	}
 	return name

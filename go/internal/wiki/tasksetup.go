@@ -15,6 +15,7 @@ import (
 	"time"
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/oplog"
+	"zonewiki/internal/place"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
 )
@@ -307,7 +308,7 @@ func (wk *Wiki) noteTaskCommit(changed []string, sha string) {
 	touches := false
 	for _, f := range changed {
 		touches = touches || f == taskfiles.DirName || strings.HasPrefix(f, taskfiles.DirName+"/") ||
-			InUserFolder(f) && strings.Contains(f, "/"+taskfiles.DirName+"/")
+			place.InUserFolder(f) && strings.Contains(f, "/"+taskfiles.DirName+"/")
 	}
 	if !touches {
 		return

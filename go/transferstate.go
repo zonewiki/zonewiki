@@ -22,6 +22,7 @@ import (
 	"time"
 	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/mcp"
+	"zonewiki/internal/place"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wikiarchive"
 )
@@ -180,7 +181,7 @@ func importedWatch(raw []byte) string {
 	}
 	for _, slug := range slices.Sorted(maps.Keys(in.Mentions)) {
 		m := in.Mentions[slug]
-		if !watchKeyOK(slug) || strings.HasSuffix(slug, "/") || m.At <= 0 || !wiki.UserNameRE.MatchString(m.By) ||
+		if !watchKeyOK(slug) || strings.HasSuffix(slug, "/") || m.At <= 0 || !place.UserNameRE.MatchString(m.By) ||
 			m.Sha != "" && !wiki.ShaRE.MatchString(m.Sha) || len(out.Mentions) >= importedWatches {
 			continue
 		}

@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/mdtext"
+	"zonewiki/internal/place"
 	"zonewiki/internal/wiki"
 )
 
@@ -25,7 +26,7 @@ import (
 func (sv *Server) privateRoute(w http.ResponseWriter, r *http.Request) {
 	user, space := userOf(r), r.PathValue("space")
 	home := sv.wk.PrivateSpaceHome(user, space)
-	if home == "" && space != "" && r.URL.Query().Has("made") && wiki.GroupNameRE.MatchString(space) {
+	if home == "" && space != "" && r.URL.Query().Has("made") && place.GroupNameRE.MatchString(space) {
 		http.Redirect(w, r, "/spaces?done=private-made&private="+url.QueryEscape(space), http.StatusSeeOther)
 		return
 	}
@@ -64,7 +65,7 @@ func (sv *Server) groupRoute(w http.ResponseWriter, r *http.Request) {
 		// up between requests, so with another request still running the
 		// maker may not be in it yet. Spaces then says it was made, of a
 		// space they are in only (spacesDone), and nothing of its pages.
-		if r.URL.Query().Has("made") && wiki.GroupNameRE.MatchString(group) {
+		if r.URL.Query().Has("made") && place.GroupNameRE.MatchString(group) {
 			http.Redirect(w, r, "/spaces?done=made&space="+url.QueryEscape(group), http.StatusSeeOther)
 			return
 		}

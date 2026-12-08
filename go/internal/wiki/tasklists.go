@@ -21,16 +21,12 @@ import (
 	"strings"
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/mdtext"
+	"zonewiki/internal/place"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
 
 	"golang.org/x/text/unicode/norm"
 )
-
-// sharedWord: a word no space or group may be called, which once named the
-// main space's lists beside a user's own of the same name: a list's address
-// that holds it is no space's.
-const sharedWord = "shared"
 
 // GeneralListName: the shared list that takes a shared task that loses its
 // list (with users a shared task is always in one): one in no list at start
@@ -820,7 +816,7 @@ func (wk *Wiki) cleanGroup(user Asker, text string) (string, error) {
 		return "", Refuse(msgListGroupNoUsers)
 	case strings.HasPrefix(g, noSpaceMark):
 		return "", Refuse(msgListGroupNotMember, strings.TrimPrefix(g, noSpaceMark))
-	case !GroupNameRE.MatchString(g):
+	case !place.GroupNameRE.MatchString(g):
 		return "", Refuse(msgListGroupUnknown, g)
 	case !ok || !wk.Sees(at, user):
 		return "", Refuse(msgListGroupNotMember, g)

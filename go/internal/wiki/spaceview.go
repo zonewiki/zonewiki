@@ -21,6 +21,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"zonewiki/internal/place"
 )
 
 // SpaceShown: a space as the Spaces page shows it to someone.
@@ -47,8 +48,8 @@ type SpaceShown struct {
 func (wk *Wiki) SpacesOf(rq *Req) []SpaceShown {
 	var out []SpaceShown
 	user, pages, named := rq.User, wk.spacePages(rq), entryNames(wk.Settings())
-	if wk.Sees(Everyone(), user) {
-		if sp, ok := wk.spaceShown(user, mainSpaceFile, pages, named); ok {
+	if wk.Sees(place.Everyone(), user) {
+		if sp, ok := wk.spaceShown(user, place.MainSpaceFile, pages, named); ok {
 			out = append(out, sp)
 		}
 	}
@@ -93,7 +94,7 @@ func (wk *Wiki) adminsSpaces(rq *Req, ended bool) []SpaceShown {
 	}
 	var out []SpaceShown
 	pages, named := wk.spacePages(rq), entryNames(wk.Settings())
-	for _, name := range append([]string{mainSpaceFile}, wk.SpaceNames()...) {
+	for _, name := range append([]string{place.MainSpaceFile}, wk.SpaceNames()...) {
 		if sp, ok := wk.spaceShown(user, name, pages, named); ok && sp.Ended == ended {
 			out = append(out, sp)
 		}
@@ -140,7 +141,7 @@ func listedOwners(s *Settings, sp Space) []string {
 	for _, e := range sp.Entries {
 		switch {
 		case e.Role != SpaceOwns:
-		case e.Who == adminsEntry:
+		case e.Who == place.AdminsEntry:
 			admins = true
 		case strings.HasPrefix(e.Who, "@"):
 			group = true
@@ -173,11 +174,11 @@ func (wk *Wiki) spaceShown(user Asker, name string, pages map[string]int, named 
 	v := SpaceShown{Space: sp, People: slices.Clone(people.in), Owns: wk.OwnedBy(p, user), In: wk.Sees(p, user), Writes: wk.Writes(p, user),
 		Manages: wk.ManagesSpace(user, name), Lists: wk.OwnsSpace(user, name), Pages: pages[name], Restores: sp.Ended && wk.RestoresSpace(user, name)}
 	for _, e := range sp.Entries {
-		if e.Who != everyoneEntry && e.Who != adminsEntry && !named[e.Who] {
+		if e.Who != place.EveryoneEntry && e.Who != place.AdminsEntry && !named[e.Who] {
 			v.NoOne = append(v.NoOne, e.Who)
 		}
 	}
-	v.Main = name == mainSpaceFile
+	v.Main = name == place.MainSpaceFile
 	if i := slices.IndexFunc(sp.Entries, func(e SpaceEntry) bool { return e.Who == user.Name }); i >= 0 && v.In && !sp.Ended {
 		rest := slices.Delete(slices.Clone(sp.Entries), i, i+1)
 		v.Leaves = sp.Entries[i].Role != SpaceOwns || keepsOwner(rest)
@@ -196,12 +197,12 @@ func (wk *Wiki) spacePages(rq *Req) map[string]int {
 	out := map[string]int{}
 	for _, p := range rq.PageFiles(wk) {
 		switch {
-		case InSpaceFolder(p.Slug) && !InUserFolder(p.Slug):
+		case place.InSpaceFolder(p.Slug) && !place.InUserFolder(p.Slug):
 			_, rest, _ := strings.Cut(p.Slug, "/")
 			name, _, _ := strings.Cut(rest, "/")
 			out[name]++
 		case wk.PlaceOf(p.Slug).Shared():
-			out[mainSpaceFile]++
+			out[place.MainSpaceFile]++
 		}
 	}
 	return out
@@ -234,7 +235,7 @@ func (wk *Wiki) SpacesStartLines() []string {
 	var lines []string
 	if _, ok := wk.MainSpace(); !ok {
 		lines = append(lines, fmt.Sprintf("%s isn't there: the main space, everything outside the spaces' folders, is no one's, and no one "+
-			"sees it. Write it as a new wiki gets it (members = %s), or with the entries it should have", spaceFileName(mainSpaceFile),
+			"sees it. Write it as a new wiki gets it (members = %s), or with the entries it should have", spaceFileName(place.MainSpaceFile),
 			strings.Join(entryWords(mainFirstList), ", ")))
 	}
 	noSpace := wk.FoldersNoSpace()

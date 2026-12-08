@@ -24,6 +24,7 @@ import (
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/oplog"
+	"zonewiki/internal/place"
 	"zonewiki/internal/render"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
@@ -34,8 +35,8 @@ import (
 func (wk *Wiki) newTaskStore() *taskfiles.Store {
 	return &taskfiles.Store{
 		Root:        func() string { return wk.Cfg.Data },
-		Folder:      OwnerFolder,
-		FolderOwner: FolderOwner,
+		Folder:      place.OwnerFolder,
+		FolderOwner: place.FolderOwner,
 		Users:       func() []string { return SortedKeys(wk.Settings().Users) },
 		Private:     wk.hasPrivate,
 		NoTasks:     func(user Asker) bool { return user.Name == Visitor },
@@ -210,7 +211,7 @@ func (wk *Wiki) PlaceSnapshot(user Asker, t *Task, snap JSONObj, lists map[strin
 	switch {
 	case private:
 		home = own
-	case space != "" && space != mainSpaceFile:
+	case space != "" && space != place.MainSpaceFile:
 		home = taskmodel.SpaceOwner(space)
 	}
 	owner, name, named := addressedList(ref, home, own)
@@ -1059,9 +1060,9 @@ func (wk *Wiki) pageRefs(rewrite func(owner Owner, text string) string, write bo
 func (wk *Wiki) closedPrivateOwners(every []Owner) []Owner {
 	var out []Owner
 	for _, u := range SortedKeys(wk.Settings().Users) {
-		entries, _ := os.ReadDir(filepath.Join(wk.Cfg.Data, filepath.FromSlash(UserFolder(u))))
+		entries, _ := os.ReadDir(filepath.Join(wk.Cfg.Data, filepath.FromSlash(place.UserFolder(u))))
 		for _, e := range entries {
-			o, ok := FolderOwner(UserFolder(u) + "/" + e.Name())
+			o, ok := place.FolderOwner(place.UserFolder(u) + "/" + e.Name())
 			if !ok || !e.IsDir() || slices.Contains(every, o) {
 				continue
 			}
@@ -1270,7 +1271,7 @@ var (
 // byUser: who a snapshot's history entry or comment says it is by, if that
 // could be a user's name; else no one.
 func byUser(by string) string {
-	if UserNameRE.MatchString(by) {
+	if place.UserNameRE.MatchString(by) {
 		return by
 	}
 	return ""

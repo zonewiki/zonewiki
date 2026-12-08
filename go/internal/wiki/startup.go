@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"zonewiki/internal/place"
 
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/oplog"
@@ -109,7 +110,7 @@ func (wk *Wiki) mainSpaceOfNewWiki(format int) {
 		return
 	}
 	if err := wk.writeMainSpaceAtStart("", true); err != nil { // format 0: this start makes the wiki
-		oplog.Logf("%s can't be written (%v): the main space is no one's until it is", spaceFileName(mainSpaceFile), err)
+		oplog.Logf("%s can't be written (%v): the main space is no one's until it is", spaceFileName(place.MainSpaceFile), err)
 	}
 }
 

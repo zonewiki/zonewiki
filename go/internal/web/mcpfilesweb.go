@@ -12,6 +12,7 @@ import (
 	"zonewiki/internal/asker"
 	"zonewiki/internal/mcp"
 	"zonewiki/internal/oplog"
+	"zonewiki/internal/place"
 	"zonewiki/internal/wiki"
 )
 
@@ -98,7 +99,7 @@ func tokenForFiles(r *http.Request) bool {
 	case http.MethodPost:
 		return p == "/api/upload"
 	case http.MethodGet, http.MethodHead:
-		return mcp.SharedUploadRE.MatchString(p) || wiki.PrivateUploadRE.MatchString(p) || mcp.TaskUploadRE.MatchString(p)
+		return mcp.SharedUploadRE.MatchString(p) || place.PrivateUploadRE.MatchString(p) || mcp.TaskUploadRE.MatchString(p)
 	}
 	return false
 }

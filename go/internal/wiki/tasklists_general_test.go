@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
+	"zonewiki/internal/place"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
 )
@@ -849,7 +850,7 @@ func TestASpacesBrokenFileLeavesThePinsForTheNextStart(t *testing.T) {
 func TestAnUnreadableSpacesFolderLeavesThePinsForTheNextStart(t *testing.T) {
 	t.Parallel()
 	wk, own := repinPinGeneralOfAlice(t)
-	dir := filepath.Join(wk.Cfg.Data, SpacesDir)
+	dir := filepath.Join(wk.Cfg.Data, place.SpacesDir)
 	unreadable(t, dir)
 	repinFailsThenMends(t, wk, own, func() {
 		if err := os.Chmod(dir, 0o755); err != nil {

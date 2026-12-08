@@ -21,6 +21,7 @@ import (
 	"net/http"
 	"net/url"
 	"slices"
+	"zonewiki/internal/place"
 	"zonewiki/internal/wiki"
 )
 
@@ -109,7 +110,7 @@ func (sv *Server) spacesDone(r *http.Request) string {
 	}
 	name := q.Get("space")
 	sp, ok := sv.wk.Space(name)
-	p, in := sv.wk.PlaceAt(wiki.SpaceFolder(name))
+	p, in := sv.wk.PlaceAt(place.SpaceFolder(name))
 	if !ok || sp.Ended || !(in && sv.wk.Sees(p, user)) && !sv.wk.ManagesSpace(user, name) {
 		return ""
 	}
@@ -187,12 +188,12 @@ func (sv *Server) showSpaces(w http.ResponseWriter, r *http.Request, status int,
 	// itself.
 	var targets []target
 	for _, sp := range mine {
-		if p, ok := sv.wk.PlaceAt(wiki.SpaceFolder(sp.Name)); ok && !sp.Main && sv.wk.Writes(p, user) {
+		if p, ok := sv.wk.PlaceAt(place.SpaceFolder(sp.Name)); ok && !sp.Main && sv.wk.Writes(p, user) {
 			targets = append(targets, target{sp.Name, sv.wk.SpaceLabel(p)})
 		}
 	}
-	if main := wiki.Everyone(); sv.wk.Sees(main, user) && sv.wk.Writes(main, user) {
-		targets = append(targets, target{wiki.MainSpaceName, "the main space"})
+	if main := place.Everyone(); sv.wk.Sees(main, user) && sv.wk.Writes(main, user) {
+		targets = append(targets, target{place.MainSpaceName, "the main space"})
 	}
 	for i := range v.Spaces {
 		v.Spaces[i].EndTargets = slices.DeleteFunc(slices.Clone(targets), func(t target) bool { return t.Name == v.Spaces[i].Name })
@@ -224,7 +225,7 @@ func spaceRows(spaces []wiki.SpaceShown, changes map[string][]wiki.SpaceChange) 
 	var out []spaceRow
 	for _, sp := range spaces {
 		got := changes[sp.Name]
-		out = append(out, spaceRow{SpaceShown: sp, Folder: wiki.SpaceFolder(sp.Name), MembersText: wiki.SpaceEntriesText(sp.Entries),
+		out = append(out, spaceRow{SpaceShown: sp, Folder: place.SpaceFolder(sp.Name), MembersText: wiki.SpaceEntriesText(sp.Entries),
 			Counted: len(sp.People) > namedMost, Changes: got, SeesChanges: got != nil})
 	}
 	return out

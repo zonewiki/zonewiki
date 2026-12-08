@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strconv"
 	"testing"
+	"zonewiki/internal/place"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
 )
@@ -50,7 +51,7 @@ func partWiki(t *testing.T) (*Wiki, map[string]string) {
 	all := wk.TaskFiles.EveryLocked()
 	wk.TaskFiles.Unlock()
 	for _, x := range all {
-		dir := filepath.Join(wk.Cfg.Data, filepath.FromSlash(TaskFilesFolder(x.Owner, x.ID)))
+		dir := filepath.Join(wk.Cfg.Data, filepath.FromSlash(place.TaskFilesFolder(x.Owner, x.ID)))
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			t.Fatal(err)
 		}
@@ -123,7 +124,7 @@ func lookAtTasks(t *testing.T, wk *Wiki) taskDisk {
 		return nil
 	})
 	for _, o := range wk.TaskFiles.EveryOwner() {
-		entries, _ := os.ReadDir(filepath.Join(wk.Cfg.Data, filepath.FromSlash(OwnerFolder(o)), TaskFilesDir))
+		entries, _ := os.ReadDir(filepath.Join(wk.Cfg.Data, filepath.FromSlash(place.OwnerFolder(o)), place.TaskFilesDir))
 		for _, e := range entries {
 			d.files[e.Name()] = append(d.files[e.Name()], o)
 		}

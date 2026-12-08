@@ -38,6 +38,7 @@ import (
 	"strings"
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/oplog"
+	"zonewiki/internal/place"
 	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
@@ -61,12 +62,12 @@ func peopleSaid(names []string) fmt.Stringer {
 
 // managedPlace: the place of the space name as managing it asks: the main
 // space's for main (the wiki outside spaces/), a made space's for a name
-// one can have (spaceName); ok false for any other name.
+// one can have (SpaceName); ok false for any other name.
 func managedPlace(name string) (Place, bool) {
 	switch {
-	case name == mainSpaceFile:
-		return Everyone(), true
-	case spaceName(name):
+	case name == place.MainSpaceFile:
+		return place.Everyone(), true
+	case place.SpaceName(name):
 		return spacePlace(name), true
 	}
 	return Place{}, false
@@ -75,7 +76,7 @@ func managedPlace(name string) (Place, bool) {
 // spaceOf: the space name's file as read: the main space's for main
 // (MainSpace), a made space's for any other name (Space).
 func (wk *Wiki) spaceOf(name string) (Space, bool) {
-	if name == mainSpaceFile {
+	if name == place.MainSpaceFile {
 		return wk.MainSpace()
 	}
 	return wk.Space(name)
@@ -87,7 +88,7 @@ func (wk *Wiki) spaceOf(name string) (Space, bool) {
 // which stand for places and people wherever a space is named.
 func SpaceNameOf(text string) (string, error) {
 	name := strings.ToLower(strings.TrimSpace(text))
-	if !spaceName(name) {
+	if !place.SpaceName(name) {
 		return "", Refuse(msgSpaceName, strings.TrimSpace(text), MsgGroupNameRule.With())
 	}
 	return name, nil
@@ -108,7 +109,7 @@ func (wk *Wiki) SpaceNameTaken(name string) bool {
 	if _, err := os.Lstat(wk.StatePath(spaceFilesDir, name)); !errors.Is(err, os.ErrNotExist) {
 		return true // a file the settings in effect haven't taken up yet, or one that can't be looked at
 	}
-	return wk.folderLies(SpaceFolders(name)...) || wk.folderHasHistory(SpaceFolders(name)...) ||
+	return wk.folderLies(place.SpaceFolders(name)...) || wk.folderHasHistory(place.SpaceFolders(name)...) ||
 		wk.grantsName(name) || wk.watchesName(name)
 }
 
@@ -139,7 +140,7 @@ func (wk *Wiki) grantsName(name string) bool {
 // name would tell a stranger's news. Read from disk, every file; one that
 // can't be read names every name.
 func (wk *Wiki) watchesName(name string) bool {
-	folder, list := SpaceFolder(name), taskmodel.SpaceOwner(name).String()+"#"
+	folder, list := place.SpaceFolder(name), taskmodel.SpaceOwner(name).String()+"#"
 	inside := func(key string) bool {
 		key = strings.Trim(key, "/")
 		return len(key) >= len(folder) && strings.EqualFold(key[:len(folder)], folder) && (len(key) == len(folder) || key[len(folder)] == '/')
@@ -176,7 +177,7 @@ func CheckSpaceEntries(s *Settings, entries []SpaceEntry) error {
 	}
 	named := entryNames(s)
 	for _, e := range entries {
-		if e.Who != everyoneEntry && e.Who != adminsEntry && !named[e.Who] {
+		if e.Who != place.EveryoneEntry && e.Who != place.AdminsEntry && !named[e.Who] {
 			return RefuseAs(RefusedInvalid, msgSpaceNoOne, e.Who)
 		}
 	}
@@ -422,20 +423,20 @@ func (wk *Wiki) membersAsk(sp Space, entries []SpaceEntry) (*said, string) {
 // whom it shows it to (gain), as the question's first sentence; ok false
 // when neither.
 func (wk *Wiki) sightSaid(sp Space, lose, gain []string) (sight said, ok bool) {
-	main := sp.Name == mainSpaceFile
+	main := sp.Name == place.MainSpaceFile
 	pulled := 0 // the main space's pages the wiki's guide pulls in, which stay read
 	if main && len(lose) > 0 {
 		pulled = wk.guidePulledPages()
 	}
 	switch {
 	case len(lose) > 0 && main && len(gain) > 0 && pulled > 0:
-		return msgMainTakesShowsGuide.With(peopleSaid(lose), sp.Title, pagesSaid(wk.spacePages(nil)[mainSpaceFile]), peopleSaid(gain), pulled), true
+		return msgMainTakesShowsGuide.With(peopleSaid(lose), sp.Title, pagesSaid(wk.spacePages(nil)[place.MainSpaceFile]), peopleSaid(gain), pulled), true
 	case len(lose) > 0 && main && len(gain) > 0:
-		return msgMainTakesShows.With(peopleSaid(lose), sp.Title, pagesSaid(wk.spacePages(nil)[mainSpaceFile]), peopleSaid(gain)), true
+		return msgMainTakesShows.With(peopleSaid(lose), sp.Title, pagesSaid(wk.spacePages(nil)[place.MainSpaceFile]), peopleSaid(gain)), true
 	case len(lose) > 0 && main && pulled > 0:
-		return msgMainTakesFromGuide.With(peopleSaid(lose), sp.Title, pagesSaid(wk.spacePages(nil)[mainSpaceFile]), pulled), true
+		return msgMainTakesFromGuide.With(peopleSaid(lose), sp.Title, pagesSaid(wk.spacePages(nil)[place.MainSpaceFile]), pulled), true
 	case len(lose) > 0 && main:
-		return msgMainTakesFrom.With(peopleSaid(lose), sp.Title, pagesSaid(wk.spacePages(nil)[mainSpaceFile])), true
+		return msgMainTakesFrom.With(peopleSaid(lose), sp.Title, pagesSaid(wk.spacePages(nil)[place.MainSpaceFile])), true
 	case len(lose) > 0 && len(gain) > 0:
 		return msgSpaceTakesShows.With(peopleSaid(lose), sp.Title, peopleSaid(gain)), true
 	case len(lose) > 0:
@@ -517,7 +518,7 @@ func (wk *Wiki) SpaceTitleOp(user Asker, name, title string) error {
 func (wk *Wiki) OwnsSpace(user Asker, name string) bool {
 	p, ok := managedPlace(name)
 	sp, there := wk.spaceOf(name)
-	if !ok || !there || sp.Ended || name == mainSpaceFile {
+	if !ok || !there || sp.Ended || name == place.MainSpaceFile {
 		return false
 	}
 	return wk.underBoth(user, func(u Asker) bool {
@@ -543,7 +544,7 @@ func (wk *Wiki) SpaceListedOp(user Asker, name string, listed bool) error {
 	switch {
 	case err != nil:
 		return err
-	case name == mainSpaceFile:
+	case name == place.MainSpaceFile:
 		return Refuse(msgSpaceListedMain)
 	case !wk.OwnsSpace(user, name):
 		return RefuseAs(RefusedReadOnly, msgSpaceListedOwners, sp.Title)
@@ -577,7 +578,7 @@ func (wk *Wiki) SpaceArchiveOp(user Asker, name string, archived bool) error {
 	if err != nil {
 		return err
 	}
-	if name == mainSpaceFile {
+	if name == place.MainSpaceFile {
 		return Refuse(msgSpaceMainStays, sp.Title)
 	}
 	var refused error
@@ -799,7 +800,7 @@ func (wk *Wiki) planSpaceEnd(user Asker, name, pages, to, folderText string) (sp
 	if err != nil {
 		return spaceEnd{}, err
 	}
-	if name == mainSpaceFile {
+	if name == place.MainSpaceFile {
 		return spaceEnd{}, Refuse(msgSpaceMainEnds)
 	}
 	held, err := wk.spaceTasks(sp, wk.Sees(p, user))
@@ -1100,8 +1101,8 @@ func (wk *Wiki) MakeSpaceOnHost(nameText string, entries []SpaceEntry, folderExi
 		return "", Refuse(msgSpaceKeepsOwner)
 	}
 	switch {
-	case folderExists && !IsDir(filepath.Join(wk.Cfg.Data, filepath.FromSlash(SpaceFolder(name)))):
-		return "", Refuse(msgSpaceNoFolderToTake, SpaceFolder(name))
+	case folderExists && !IsDir(filepath.Join(wk.Cfg.Data, filepath.FromSlash(place.SpaceFolder(name)))):
+		return "", Refuse(msgSpaceNoFolderToTake, place.SpaceFolder(name))
 	case folderExists && !wk.FolderFreeToTake(name):
 		return "", RefuseAs(RefusedExists, msgSpaceNameTaken, name)
 	case !folderExists && wk.SpaceNameTaken(name):
@@ -1116,7 +1117,7 @@ func (wk *Wiki) MakeSpaceOnHost(nameText string, entries []SpaceEntry, folderExi
 // spaces/ (groups/<name>, which has a past of its own), and no
 // connection's limit nor watch that names it.
 func (wk *Wiki) FolderFreeToTake(name string) bool {
-	if !IsDir(filepath.Join(wk.Cfg.Data, filepath.FromSlash(SpaceFolder(name)))) {
+	if !IsDir(filepath.Join(wk.Cfg.Data, filepath.FromSlash(place.SpaceFolder(name)))) {
 		return false
 	}
 	if _, ok := wk.Space(name); ok {
@@ -1125,7 +1126,7 @@ func (wk *Wiki) FolderFreeToTake(name string) bool {
 	if _, err := os.Lstat(wk.StatePath(spaceFilesDir, name)); !errors.Is(err, os.ErrNotExist) {
 		return false
 	}
-	former := SpaceFolders(name)[1] // groups/<name>
+	former := place.SpaceFolders(name)[1] // groups/<name>
 	return !wk.folderLies(former) && !wk.folderHasHistory(former) && !wk.grantsName(name) && !wk.watchesName(name)
 }
 
@@ -1184,7 +1185,7 @@ func (wk *Wiki) MayMakePrivateSpace(user Asker) bool {
 
 // privateSpaceFile: the file of user's private space name as
 // writeSpaceFile and lockSpaceFile name it, ~<user>/<name>.
-func privateSpaceFile(user, name string) string { return userMark + user + "/" + name }
+func privateSpaceFile(user, name string) string { return place.UserMark + user + "/" + name }
 
 // ownPrivateSpace: user has the private space name, its file read, and
 // may make private spaces (MayMakePrivateSpace): what changing or removing
@@ -1209,7 +1210,7 @@ func (wk *Wiki) MakePrivateSpaceOp(user Asker, nameText, title string) (string, 
 		return "", RefuseSaid(RefusedReadOnly, wk.WriteRefused(user, Place{}))
 	}
 	name, err := SpaceNameOf(nameText)
-	if err == nil && !privateSpaceName(name) {
+	if err == nil && !place.PrivateSpaceName(name) {
 		err = Refuse(msgPrivateSpaceIndex)
 	}
 	if err != nil {
@@ -1276,7 +1277,7 @@ func (wk *Wiki) keepPlainLists(user Asker, name string) error {
 // The caller holds the task files' lock.
 func (wk *Wiki) keepPlainListsFind(user Asker, name string, found func(list string)) ([]fileWrite, []string, error) {
 	mine, space := taskmodel.UserOwner(user.Name), taskmodel.PrivateSpaceOwner(user.Name, name)
-	folder := UserFolder(user.Name) + "/" + name
+	folder := place.UserFolder(user.Name) + "/" + name
 	var regs [2]*taskfiles.Registry
 	for i, o := range []Owner{mine, space} {
 		rel := path.Join(filepath.ToSlash(wk.TaskFiles.Folder(o)), taskfiles.DirName)
@@ -1391,7 +1392,7 @@ func (wk *Wiki) SharePrivateOp(user Asker, space, nameText, title string, entrie
 		return "", RefuseAs(RefusedExists, msgSpaceNameTaken, sp.Name)
 	}
 	home := wk.PrivateSpaceHome(user, space)
-	folder, to := path.Dir(home), SpaceFolder(sp.Name)
+	folder, to := path.Dir(home), place.SpaceFolder(sp.Name)
 	moves := wk.folderMoves(folder, to)
 	if err := wk.shareRefused(user, folder, to, moves); err != nil {
 		return "", err
@@ -1837,7 +1838,7 @@ type makePrivate struct {
 // what is in the way; MakePrivateYes tells whether it would ask.
 func (wk *Wiki) OffersMakePrivate(user Asker, name string) bool {
 	p, ok := managedPlace(name)
-	return ok && name != mainSpaceFile && privateSpaceName(name) && wk.ManagesSpace(user, name) &&
+	return ok && name != place.MainSpaceFile && place.PrivateSpaceName(name) && wk.ManagesSpace(user, name) &&
 		wk.OwnedBy(p, user) && wk.MayMakePrivateSpace(user)
 }
 
@@ -1890,7 +1891,7 @@ func (wk *Wiki) MakePrivateYes(user Asker, name string) string {
 // saying what is there already, so the first one's yes doesn't answer it.
 func (wk *Wiki) planMakePrivate(user Asker, name string) (makePrivate, error) {
 	sp, p, err := wk.spaceToManage(user, name)
-	mk := makePrivate{space: sp, from: p.Folder(), to: PrivateSpaceFolder(user.Name, name)}
+	mk := makePrivate{space: sp, from: p.Folder(), to: place.PrivateSpaceFolder(user.Name, name)}
 	switch {
 	case err == nil && !wk.Sees(p, user):
 		err = ErrNotFound // an admin who isn't in it: no space of theirs
@@ -1937,13 +1938,13 @@ func (wk *Wiki) makePrivateRefused(user Asker, sp Space, p Place, again bool) er
 	switch {
 	case !wk.MayMakePrivateSpace(user):
 		return RefuseSaid(RefusedReadOnly, wk.WriteRefused(user, Place{}))
-	case sp.Name == mainSpaceFile:
+	case sp.Name == place.MainSpaceFile:
 		return Refuse(msgMakePrivateMain)
 	case !wk.Writes(p, user):
 		return RefuseSaid(RefusedReadOnly, wk.WriteRefused(user, p))
 	case !soleOwner(sp, user.Name):
 		return RefuseAs(RefusedConflict, msgMakePrivateNotAlone, sp.Title, user.Name)
-	case !privateSpaceName(sp.Name):
+	case !place.PrivateSpaceName(sp.Name):
 		return Refuse(msgPrivateSpaceIndex)
 	case again:
 		return nil
@@ -1963,7 +1964,7 @@ func (wk *Wiki) makePrivateRefused(user Asker, sp Space, p Place, again bool) er
 // A folder holding pages where the space holds none is Make private
 // again's (makePrivateAgain), asked before this.
 func (wk *Wiki) folderInTheWay(user Asker, sp Space, p Place) error {
-	to := PrivateSpaceFolder(user.Name, sp.Name)
+	to := place.PrivateSpaceFolder(user.Name, sp.Name)
 	dir := filepath.Join(wk.Cfg.Data, filepath.FromSlash(to))
 	if missing(dir) {
 		return nil
@@ -1988,10 +1989,10 @@ func (wk *Wiki) folderInTheWay(user Asker, sp Space, p Place) error {
 // nor where the file is there but isn't read: refused as before. The
 // pages are counted in one walk, and only for a space user alone owns.
 func (wk *Wiki) makePrivateAgain(user Asker, sp Space, p Place) (again, there bool) {
-	if !soleOwner(sp, user.Name) || !privateSpaceName(sp.Name) {
+	if !soleOwner(sp, user.Name) || !place.PrivateSpaceName(sp.Name) {
 		return false, false
 	}
-	from, to := p.Folder(), PrivateSpaceFolder(user.Name, sp.Name)
+	from, to := p.Folder(), place.PrivateSpaceFolder(user.Name, sp.Name)
 	inFrom, inTo := 0, 0
 	for _, pg := range wk.SortedPages() {
 		switch {

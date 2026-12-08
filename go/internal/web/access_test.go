@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"zonewiki/internal/place"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
 )
@@ -65,7 +66,7 @@ func TestUploadPathIsTheNamesOwnFile(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	shared, bob, alice := wiki.Everyone(), wiki.Place{Kind: wiki.OfUser, Name: "bob"}, wiki.Place{Kind: wiki.OfUser, Name: "alice"}
+	shared, bob, alice := place.Everyone(), wiki.Place{Kind: place.OfUser, Name: "bob"}, wiki.Place{Kind: place.OfUser, Name: "alice"}
 	for _, c := range []struct {
 		p    wiki.Place
 		name string

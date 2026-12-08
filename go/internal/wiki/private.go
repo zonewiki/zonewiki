@@ -10,6 +10,7 @@ import (
 	"path"
 	"regexp"
 	"strings"
+	"zonewiki/internal/place"
 
 	"zonewiki/internal/commitwords"
 )
@@ -38,7 +39,7 @@ func (wk *Wiki) PrivateHomeSlug(user Asker) string {
 // like the wiki's own home). Without users spaces/ is an ordinary folder.
 func (wk *Wiki) isPrivateHome(slug string) bool {
 	p := wk.PlaceOf(slug)
-	return p.Personal() && slug == p.home()
+	return p.Personal() && slug == p.Home()
 }
 
 // PrivateSpaceHome: the home of user's private space name
@@ -108,7 +109,7 @@ func isGroupHomeText(text, group string) bool {
 }
 
 // GroupHomeSlug: the home of a group's folder ("spaces/dev/index").
-func GroupHomeSlug(group string) string { return SpaceFolder(group) + "/index" }
+func GroupHomeSlug(group string) string { return place.SpaceFolder(group) + "/index" }
 
 // GroupHomeURL: the URL of a group's home, the route GET /groups/{group}
 // (groupRoute; the templates link it as the route too): a route's, spelled
@@ -121,7 +122,7 @@ func GroupHomeURL(group string) string { return "/groups/" + url.PathEscape(grou
 // folder.
 func (wk *Wiki) isGroupHome(slug string) bool {
 	p := wk.PlaceOf(slug)
-	return p.ForMembers() && strings.EqualFold(path.Clean(slug), p.home())
+	return p.ForMembers() && strings.EqualFold(path.Clean(slug), p.Home())
 }
 
 // ShareTarget: a space a page can go to by Share…, as the page menu's
@@ -142,7 +143,7 @@ type ShareTarget struct {
 // they write in but the page's own (the made spaces they are in, their
 // private ones, the main space where they write there), each time the
 // same path below the space's folder, each with its question (none
-// between two of their private spaces, Place.samePeople). A move to
+// between two of their private spaces, Place.SamePeople). A move to
 // another space is one rule whichever way it goes, so the page may be
 // shared or taken back alike; none where there is no page to move: no
 // users, a page user may not write, a home, or a note, which Move to wiki
@@ -180,7 +181,7 @@ func (wk *Wiki) ShareTargets(user Asker, slug string) []ShareTarget {
 
 // shareTarget: Share… of slug to t in the place to, with the move's
 // question and its yes; between two private spaces of one user it asks
-// nothing (Place.samePeople), and the yes is the name alone.
+// nothing (Place.SamePeople), and the yes is the name alone.
 func (wk *Wiki) shareTarget(slug, t string, to Place) ShareTarget {
 	target := ShareTarget{t, wk.offeredTitle(to), "", t}
 	if ask := wk.moveQuestion(map[string]string{slug: t}); ask != nil {
@@ -209,7 +210,7 @@ func (wk *Wiki) privateOffered(user Asker, from string) string {
 	case folder == "" || from == "private":
 		return folder
 	case inSpace && NewFromRE.MatchString(from) && wk.Settings().spaces.privateSpace(user.Name, name):
-		return PrivateSpaceFolder(user.Name, name)
+		return place.PrivateSpaceFolder(user.Name, name)
 	}
 	return ""
 }

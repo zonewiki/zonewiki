@@ -17,6 +17,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"zonewiki/internal/place"
 	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/taskfiles"
 )
@@ -630,12 +631,12 @@ func TestUsersCameRefusedWhereFoldersMove(t *testing.T) {
 	wk := layoutWiki(t, "1", "private/notes.txt", "x\n")
 	_ = os.MkdirAll(filepath.Join(wk.Cfg.Data, "groups", "dev", "empty"), 0o777)
 	users := wk.Settings().Users
-	_ = os.Remove(wk.StatePath(spaceFilesDir, mainSpaceFile))
+	_ = os.Remove(wk.StatePath(spaceFilesDir, place.MainSpaceFile))
 	if got, err := wk.usersCame(&Settings{}, &Settings{Users: users}, nil); err != nil || got == nil {
 		t.Fatalf("with nothing to move: %v", err)
 	}
-	if fileText(t, wk.formatPath()) != "2\n" || spaceFileText(wk, mainSpaceFile) == "" {
-		t.Errorf("with nothing to move: format %q, the main space's file %q", fileText(t, wk.formatPath()), spaceFileText(wk, mainSpaceFile))
+	if fileText(t, wk.formatPath()) != "2\n" || spaceFileText(wk, place.MainSpaceFile) == "" {
+		t.Errorf("with nothing to move: format %q, the main space's file %q", fileText(t, wk.formatPath()), spaceFileText(wk, place.MainSpaceFile))
 	}
 }
 
@@ -1499,7 +1500,7 @@ func emptyMain(t *testing.T, wk *Wiki) {
 	t.Helper()
 	_ = os.MkdirAll(wk.StatePath(spaceFilesDir), 0o700)
 	_ = os.Remove(wk.StatePath(spacesLogName))
-	if err := os.WriteFile(wk.StatePath(spaceFilesDir, mainSpaceFile), nil, 0o600); err != nil {
+	if err := os.WriteFile(wk.StatePath(spaceFilesDir, place.MainSpaceFile), nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -1523,7 +1524,7 @@ func TestMoveToSpacesWritesAnEmptyMainAgain(t *testing.T) {
 		if err != nil || format != spacesFormat {
 			t.Fatalf("the start: %d %v", format, err)
 		}
-		if sp := readSpace(wk.StatePath(spaceFilesDir, mainSpaceFile), mainSpaceFile); !sameFirstList(sp, mainFirstList) {
+		if sp := readSpace(wk.StatePath(spaceFilesDir, place.MainSpaceFile), place.MainSpaceFile); !sameFirstList(sp, mainFirstList) {
 			t.Errorf("main: %+v", sp)
 		}
 		if !mainLogged(wk) || !strings.Contains(said, "is empty") {
@@ -1543,10 +1544,10 @@ func TestEmptyMainAfterTheUpgradeIsNoOnes(t *testing.T) {
 		}
 		wk.takeSpacesNow()
 	})
-	if sp := readSpace(wk.StatePath(spaceFilesDir, mainSpaceFile), mainSpaceFile); sp.Broken == "" || len(sp.Entries) > 0 {
+	if sp := readSpace(wk.StatePath(spaceFilesDir, place.MainSpaceFile), place.MainSpaceFile); sp.Broken == "" || len(sp.Entries) > 0 {
 		t.Errorf("main: %+v", sp)
 	}
-	if !strings.Contains(said, "main can't be read") || fileText(t, wk.StatePath(spaceFilesDir, mainSpaceFile)) != "" {
+	if !strings.Contains(said, "main can't be read") || fileText(t, wk.StatePath(spaceFilesDir, place.MainSpaceFile)) != "" {
 		t.Errorf("said %q", said)
 	}
 }
@@ -1646,7 +1647,7 @@ func TestFormatGoneLeavesAnEmptiedMain(t *testing.T) {
 	if _, err := startMove(t, wk); err != nil {
 		t.Fatal(err)
 	}
-	main := wk.StatePath(spaceFilesDir, mainSpaceFile)
+	main := wk.StatePath(spaceFilesDir, place.MainSpaceFile)
 	if err := os.WriteFile(main, nil, 0o600); err != nil {
 		t.Fatal(err)
 	}

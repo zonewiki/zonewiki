@@ -35,11 +35,8 @@ import (
 	"unicode/utf8"
 	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/oplog"
+	"zonewiki/internal/place"
 )
-
-// mainSpaceFile: the main space's file in .zone/spaces/, a list like a made
-// space's, whose names are carried as theirs are.
-const mainSpaceFile = "main"
 
 // entryNames: the names a member list's entries may name in the settings
 // s: each user's ("member") and each group's, as an entry writes it ("@ops").
@@ -63,7 +60,7 @@ func entryNames(s *Settings) map[string]bool {
 func entryUsers(s *Settings) []string {
 	var out []string
 	for _, name := range SortedKeys(s.Users) {
-		if name != everyoneEntry && name != adminsEntry {
+		if name != place.EveryoneEntry && name != place.AdminsEntry {
 			out = append(out, name)
 		}
 	}
@@ -126,7 +123,7 @@ func (wk *Wiki) spaceFileNames() ([]string, error) {
 	}
 	var out []string
 	for _, e := range entries {
-		if n := e.Name(); (spaceName(n) || n == mainSpaceFile) && e.Type().IsRegular() {
+		if n := e.Name(); (place.SpaceName(n) || n == place.MainSpaceFile) && e.Type().IsRegular() {
 			out = append(out, n)
 		}
 	}
@@ -418,7 +415,7 @@ func (wk *Wiki) GroupSpacesSeen(user Asker, group string) []string {
 		return nil
 	}
 	for _, name := range book.byGroup[group] {
-		if p, ok := wk.PlaceAt(SpaceFolder(name)); ok && wk.Sees(p, user) {
+		if p, ok := wk.PlaceAt(place.SpaceFolder(name)); ok && wk.Sees(p, user) {
 			out = append(out, book.space(name).Title)
 		}
 	}

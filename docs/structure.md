@@ -74,7 +74,8 @@ go/layers_guard_test.go says, and only the web serves HTTP.
   users, mail, the wiki's own search, the wiki's start (startup.go). The
   type Wiki (wiki.go) holds what the process keeps of a wiki; a function
   that reaches it is a method of *Wiki. Where to look:
-  - access: place.go (what a place is, where it is kept), membership.go
+  - access: place.go (which place a path is; what a place is and where it
+    is kept are internal/place), placealias.go, membership.go
     (who is in one), access.go (who may see and change what),
     placewords.go (how a place is said and shown); go/access_guard_test.go
     says what each alone may say;
@@ -145,7 +146,8 @@ go/layers_guard_test.go says, and only the web serves HTTP.
     internal/said (the types of the wiki's catalog of texts, a text and a
     text with its values; go/messages_guard_test.go), internal/oplog
     (Zonewiki's log, the operator's, and text as a terminal may be shown
-    it).
+    it), internal/place (what a place is, its kinds and folders, the names of
+    users, groups and spaces; reads no file, knows no asker).
 
 ## public/: the browser code
 

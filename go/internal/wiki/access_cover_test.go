@@ -11,6 +11,7 @@ import (
 	"slices"
 	"testing"
 	"zonewiki/internal/commitwords"
+	"zonewiki/internal/place"
 	"zonewiki/internal/taskmodel"
 )
 
@@ -279,7 +280,7 @@ func TestKeptNowhereWithoutUsers(t *testing.T) {
 	if folder, spaces, ok := wk.keptNowhere("Private/x.md"); !ok || spaces || folder != "private" {
 		t.Errorf("private/: %q %v %v", folder, spaces, ok)
 	}
-	if folder, spaces, ok := wk.keptNowhere("Spaces.md"); !ok || !spaces || folder != SpacesDir {
+	if folder, spaces, ok := wk.keptNowhere("Spaces.md"); !ok || !spaces || folder != place.SpacesDir {
 		t.Errorf("spaces.md: %q %v %v", folder, spaces, ok)
 	}
 	if _, _, ok := wk.keptNowhere("notes/x.md"); ok {
@@ -290,11 +291,11 @@ func TestKeptNowhereWithoutUsers(t *testing.T) {
 // The guide's history is the main space's; a space's is its own.
 func TestGuidePastIsMainSpace(t *testing.T) {
 	t.Parallel()
-	if got := (Place{Kind: ofGuide}).spaceOfPast(); got != Everyone() {
+	if got := (Place{Kind: place.OfGuide}).SpaceOfPast(); got != place.Everyone() {
 		t.Errorf("the guide's: %+v", got)
 	}
 	dev := spacePlace("dev")
-	if got := dev.spaceOfPast(); got != dev {
+	if got := dev.SpaceOfPast(); got != dev {
 		t.Errorf("dev's: %+v", got)
 	}
 }
@@ -306,7 +307,7 @@ func TestAddressedPlaceOutsideSpaces(t *testing.T) {
 	if p, ok := wk.addressedPlace("notes/dev"); ok {
 		t.Errorf("notes/dev is a place: %+v", p)
 	}
-	if p, ok := wk.addressedPlace(""); !ok || p != Everyone() {
+	if p, ok := wk.addressedPlace(""); !ok || p != place.Everyone() {
 		t.Errorf("the main space's: %+v %v", p, ok)
 	}
 	if p, ok := wk.addressedPlace("spaces/dev"); !ok || p.Name != "dev" {
@@ -331,7 +332,7 @@ func TestListSpacesReached(t *testing.T) {
 			t.Errorf("%s: %v, want %v", user, got, want)
 		}
 	}
-	writeSpace(t, wk, mainSpaceFile, "members = alice:owns\n")
+	writeSpace(t, wk, place.MainSpaceFile, "members = alice:owns\n")
 	if got := wk.ListSpacesReached(AsUser("bob")); slices.Contains(got, addressMain) {
 		t.Errorf("bob, outside the main space, reaches it: %v", got)
 	}
