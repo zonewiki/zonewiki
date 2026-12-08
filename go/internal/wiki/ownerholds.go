@@ -1,5 +1,5 @@
 // What an owner's task folder holds (ownerHolds): its lists, its tasks, the
-// open ones.
+// open ones; and MayPutAt, whether a user may put a list at an owner.
 
 package wiki
 

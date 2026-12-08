@@ -1,4 +1,5 @@
-// The task's types, package taskmodel's, under the wiki's names.
+// The task's types, package taskmodel's, under the wiki's names (Task and
+// Owner, which access uses too, are in access.go).
 
 package wiki
 
