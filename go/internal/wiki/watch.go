@@ -422,10 +422,10 @@ func (w Watched) newer(user Asker, slug string, at int64, sha, author, assistant
 	return ok && at >= since && w.Seen[slug].after(at, sha) && !ownChange(user, author, assistant)
 }
 
-// changedBy: who made the commit, as its reader name is told: the author,
+// commitChangedBy: who made the commit c, as its reader name is told: the author,
 // "your assistant" or "bob's assistant" for what an assistant wrote, with
 // the connection it came through; "" where Zonewiki names no author.
-func (c lastCommit) changedBy(wk *Wiki, name string) string {
+func (wk *Wiki) commitChangedBy(c lastCommit, name string) string {
 	by := wk.CommitAuthor(c.author)
 	if m := (CommitMark{Assistant: c.assistant}); m.ByAssistant() {
 		if by == "" {
@@ -471,7 +471,7 @@ func (wk *Wiki) WatchedShown(rq *Req) (out []ShownWatched, more int) {
 	user := rq.Who()
 	w := wk.WatchesOf(user.Name)
 	for slug, c := range wk.WatchNews(rq) {
-		out = append(out, ShownWatched{wk: wk, Slug: slug, By: c.changedBy(wk, user.Name), Changes: 1, Href: mdtext.PathURL("page", slug),
+		out = append(out, ShownWatched{wk: wk, Slug: slug, By: wk.commitChangedBy(c, user.Name), Changes: 1, Href: mdtext.PathURL("page", slug),
 			DiffHref: mdtext.PathURL("diff", slug) + "/" + mdtext.RunePrefix(c.sha, 7), At: time.Unix(c.at, 0).In(wk.Zone())})
 	}
 	sort.Slice(out, func(i, j int) bool {
@@ -545,7 +545,7 @@ func (w Watched) changesSince(wk *Wiki, user Asker, slug string) (n int, by, bas
 			continue
 		}
 		n++
-		if name := (lastCommit{author: e.Author, assistant: e.Assistant}).changedBy(wk, user.Name); name != "" && !slices.Contains(names, name) {
+		if name := wk.commitChangedBy(lastCommit{author: e.Author, assistant: e.Assistant}, user.Name); name != "" && !slices.Contains(names, name) {
 			names = append(names, name)
 		}
 	}

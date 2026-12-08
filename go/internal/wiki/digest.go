@@ -293,7 +293,7 @@ func (wk *Wiki) digestFor(name string, since, t time.Time) digest {
 			d.OlderPages++
 			continue
 		}
-		d.Pages = append(d.Pages, digestPage{slug, c.changedBy(wk, name)})
+		d.Pages = append(d.Pages, digestPage{slug, wk.commitChangedBy(c, name)})
 	}
 	sort.Slice(d.Pages, func(i, j int) bool { return d.Pages[i].Slug < d.Pages[j].Slug })
 	// What is due, of My tasks: the earliest first.

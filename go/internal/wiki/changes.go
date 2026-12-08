@@ -777,7 +777,7 @@ const sessionGap = 30 * time.Minute
 // most likely do, cheaply, from what the list knows (the commits' files
 // and the tasks they name, ct: those user sees now); the operation checks
 // again, and exactly. An undo takes a commit back whole, so each is asked
-// about with all its files (whole), whatever of them the list shows: a
+// about with all its files (wholeEntry), whatever of them the list shows: a
 // list of the watched pages or of a folder offers what the list of all
 // changes offers.
 func (wk *Wiki) UndoOffers(user Asker, listed []LogEntry, ct ChangedTasks) map[string]UndoOffer {
@@ -787,7 +787,7 @@ func (wk *Wiki) UndoOffers(user Asker, listed []LogEntry, ct ChangedTasks) map[s
 	}
 	entries := make([]LogEntry, len(listed))
 	for i, e := range listed {
-		entries[i] = e.whole(wk, user)
+		entries[i] = wk.wholeEntry(e, user)
 	}
 	latest := wk.LatestCommits(undoWindow)
 	runs := map[string][]LogEntry{} // who and through what → their run of work being read
@@ -944,14 +944,14 @@ func (wk *Wiki) undoneTogether(run []LogEntry, latest recentCommits) bool {
 	return true
 }
 
-// whole: the commit with all its files, as the list of all changes has it
+// wholeEntry: the commit e with all its files, as the list of all changes has it
 // for user: the files a narrower list left out (those it doesn't show of
 // the paths it asked git for, and those outside them) are its files too
 // where user sees them, and hidden ones where not. Seen as what lies on
 // disk is (CanSeePath), as an undo writes them: one in private/ or groups/
 // is hidden, and one the list showed there is no page user writes
 // (undoable), so such a commit is no undo's.
-func (e LogEntry) whole(wk *Wiki, user Asker) LogEntry {
+func (wk *Wiki) wholeEntry(e LogEntry, user Asker) LogEntry {
 	if len(e.hidden)+len(e.Outside) == 0 {
 		return e
 	}

@@ -1798,7 +1798,7 @@ func (p *undoPlan) file(wk *Wiki, a *undoAsk, rel string, history fileHistory, d
 		}
 	}
 	ours := a.how[rel]
-	last := history.of(wk, rel, len(ours))
+	last := wk.historyOf(history, rel, len(ours))
 	for _, sha := range last {
 		if _, is := ours[sha]; !is {
 			return refusal.RefuseAs(refusal.RefusedConflict, msgUndoChangedSince, slug)
@@ -1918,7 +1918,7 @@ func (wk *Wiki) applyUndo(user Asker, plan *undoPlan, suffix string) (*undone, e
 			if s.upload == "" {
 				continue
 			}
-			if last := history.of(wk, s.upload, 1); len(last) != 1 || last[0] != s.newest || dirty.has(wk, s.upload, s.path) {
+			if last := wk.historyOf(history, s.upload, 1); len(last) != 1 || last[0] != s.newest || dirty.has(wk, s.upload, s.path) {
 				return nil, refusal.RefuseAs(refusal.RefusedConflict, msgUndoChangedSince, s.upload)
 			}
 		}

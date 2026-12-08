@@ -1593,9 +1593,9 @@ func (wk *Wiki) historySince(oldest string) (fileHistory, bool) {
 	return h, true
 }
 
-// of: the last n commits that changed rel, as lastCommitsOf gives them;
-// a nil history asks git.
-func (h fileHistory) of(wk *Wiki, rel string, n int) []string {
+// historyOf: the last n commits that changed rel, as lastCommitsOf gives
+// them, from h; a nil history asks git.
+func (wk *Wiki) historyOf(h fileHistory, rel string, n int) []string {
 	if h == nil {
 		return wk.lastCommitsOf(rel, n)
 	}
