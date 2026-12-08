@@ -103,6 +103,8 @@ const (
 	// The question (%s) with the task lists that close with the space
 	// (listsSaid).
 	msgSpaceEndListsClose message = "%s Its %s close with it: no one sees them while it is removed, and Restore brings them back as they were."
+	// The same of one task in no list alone (oneLoose).
+	msgSpaceEndTaskCloses message = "%s Its %s closes with it: no one sees it while it is removed, and Restore brings it back as it was."
 	// A space's task lists, named (to who is in it) or counted (to an admin
 	// who isn't), and their open tasks (listsSaid).
 	msgTaskListsNamed   message = "task lists %s (%s)"
@@ -137,6 +139,7 @@ const (
 	msgSpaceRestoreArchivedAsk message = "Restore %s? %s will see it again, archived as before: nothing in it changes until its owners unarchive it. Its pages stay in its Deleted Pages, to restore from there, and connections given only some spaces don't get it back."
 	// The question (%s) with the task lists that come back (listsSaid).
 	msgSpaceRestoreLists message = "%s Its %s come back as they were."
+	msgSpaceRestoreTask  message = "%s Its %s comes back as it was."
 )
 
 // A private space made, renamed and removed (spaceops.go:
@@ -148,6 +151,7 @@ const (
 	// The question (%s) with what closes with the space (its task lists,
 	// listsSaid, or its tasks in none), and its name to make it again.
 	msgPrivateSpaceListsClose message = "%s Its %s close with it: no one sees them while it is removed, and they stay in its folder. Make the space %s again under Make a space with Only me to bring them back as they were."
+	msgPrivateSpaceTaskCloses message = "%s Its %s closes with it: no one sees it while it is removed, and it stays in its folder. Make the space %s again under Make a space with Only me to bring it back as it was."
 )
 
 // A made space made private (spaceops.go: MakePrivateOp).

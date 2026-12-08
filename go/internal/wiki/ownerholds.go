@@ -28,6 +28,10 @@ type ownerHeld struct {
 // any: whether it holds a list or a task.
 func (h ownerHeld) any() bool { return len(h.lists) > 0 || h.tasks > 0 }
 
+// oneLoose: whether it holds one task in no list and nothing else, which
+// listsSaid says as a singular subject ("Its 1 task in no list (…) closes").
+func (h ownerHeld) oneLoose() bool { return len(h.lists) == 0 && h.loose == 1 }
+
 // unreadableTasks: a file or folder of task files, relative to the data
 // folder, that can't be read or isn't what Zonewiki writes there, so what
 // it holds isn't known.

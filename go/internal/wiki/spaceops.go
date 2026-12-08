@@ -937,6 +937,9 @@ func (wk *Wiki) endQuestion(end spaceEnd) said {
 	if !end.held.any() {
 		return ask
 	}
+	if end.held.oneLoose() {
+		return msgSpaceEndTaskCloses.With(ask, listsSaid(end.held, end.namesLists))
+	}
 	return msgSpaceEndListsClose.With(ask, listsSaid(end.held, end.namesLists))
 }
 
@@ -1072,7 +1075,10 @@ func (wk *Wiki) restoreAsk(user Asker, sp Space) (said, string, error) {
 	if err != nil {
 		return ask, "", err
 	}
-	if held.any() {
+	switch {
+	case held.oneLoose():
+		ask = msgSpaceRestoreTask.With(ask, listsSaid(held, p.Sees(wk, user)))
+	case held.any():
 		ask = msgSpaceRestoreLists.With(ask, listsSaid(held, p.Sees(wk, user)))
 	}
 	return ask, QuestionDigest(ask.String() + "\n" + SpaceEntriesText(sp.Entries)), nil
@@ -1464,19 +1470,15 @@ func (wk *Wiki) carriedTasksLocked(user Asker, from, to Owner, title string, ref
 		}
 		ct.lists = append(ct.lists, l)
 	}
-	stray := 0
 	for _, t := range slices.Concat(open, closed) {
-		if t.List == "" || reg.Find(t.List) == nil {
-			stray++
-		}
 		if err := wk.mayCarryTaskFiles(t, to, t.List); err != nil {
 			return carriedTasks{}, err
 		}
 		ct.ids = append(ct.ids, t.ID)
 		ct.byList[t.List] = append(ct.byList[t.List], t.ID)
 	}
-	if stray > 0 {
-		return carriedTasks{}, RefuseAs(RefusedConflict, msgSpaceHasTasks, title, Counted(stray, "task", "tasks"))
+	if held.loose > 0 { // every list held is named here, so loose is what no list of reg carries
+		return carriedTasks{}, RefuseAs(RefusedConflict, msgSpaceHasTasks, title, Counted(held.loose, "task", "tasks"))
 	}
 	slices.Sort(ct.lists)
 	slices.Sort(ct.ids)
@@ -1808,10 +1810,10 @@ func (wk *Wiki) privateRemoveAsk(user Asker, name string) (said, error) {
 		return ask, RefuseAs(RefusedConflict, msgSpaceTasksUnreadable, title, string(unread))
 	case err != nil:
 		return ask, err
-	case len(held.lists) > 0:
+	case held.oneLoose(): // a task in no list written past Zonewiki
+		return msgPrivateSpaceTaskCloses.With(ask, listsSaid(held, true), name), nil
+	case held.any():
 		return msgPrivateSpaceListsClose.With(ask, listsSaid(held, true), name), nil
-	case held.tasks > 0: // tasks in no list, written past Zonewiki
-		return msgPrivateSpaceListsClose.With(ask, Counted(held.tasks, "task", "tasks"), name), nil
 	}
 	return ask, nil
 }
@@ -2191,15 +2193,13 @@ func (wk *Wiki) movePrivateLists(user Asker, mk makePrivate) error {
 	return wk.carryLists(user, taskmodel.SpaceOwner(mk.space.Name), taskmodel.PrivateSpaceOwner(user.Name, mk.space.Name), mk.tasks)
 }
 
-// endMadePrivate: mk's made space ended as one with nothing in it (endSpace:
-// what no page took along is deleted with it, kept in git, its _tasks/
-// kept; its name stays taken), its file saying ended = private, so it is
-// never restored (EndedPrivate), under its file's lock (path) held by the
-// caller; once its task folder holds nothing, read strictly under the task
-// lock (ownerHolds). A list or task left, or one that can't be read,
-// keeps it, said with the lists left and with why the lists' moves
-// stopped (stop) where that is a refusal; every stop is in the log too.
-// noFile: the private space's file wasn't written (stop says why).
+// endMadePrivate: mk's made space ended as one with nothing in it
+// (endEmptyMadePrivate), under its file's lock (path) held by the caller,
+// once its task folder holds nothing, read strictly under the task lock
+// (ownerHolds). A list or task left, or one that can't be read, keeps it,
+// said with the lists left and with why the lists' moves stopped (stop)
+// where that is a refusal; every stop is in the log too. noFile: the
+// private space's file wasn't written (stop says why).
 func (wk *Wiki) endMadePrivate(user Asker, mk makePrivate, path string, stop error, noFile bool) error {
 	if stop != nil {
 		Logf("Make private of %s stopped after its pages moved: %v", mk.space.Title, stop)
@@ -2214,30 +2214,12 @@ func (wk *Wiki) endMadePrivate(user Asker, mk makePrivate, path string, stop err
 	case err != nil:
 		return err
 	case held.any():
-		what := Counted(held.tasks, "task", "tasks")
-		if len(held.lists) > 0 {
-			what = hashNames(slices.Sorted(slices.Values(held.lists))).String()
-		}
-		left := msgMakePrivateListsLeft.With(mk.to, mk.space.Title, what)
-		if re, ok := RefusalOf(stop); ok {
-			left = msgStoppedWhy.With(left, re.Text())
-		}
-		return RefuseSaid(RefusedConflict, left)
+		return madePrivateLeft(mk, held, stop)
 	}
-	pages := ""
-	if _, holds := wk.folderHolds(mk.from); holds {
-		pages = SpacePagesDelete
-	}
-	end, err := wk.planSpaceEnd(user, mk.space.Name, pages, "", "")
-	if err == nil {
-		_, err = wk.endSpace(user, end, func(edit spaceEdit) error {
-			return wk.editHeldSpaceFile(path, user.Name, mk.space.Name, func(f *settingsfile.File, was Space, line *spaceLogLine) {
-				edit(f, was, line)
-				f.Set("", "ended", endedPrivate) // never restored: its past stays user's (EndedPrivate)
-			})
-		})
-	}
+	left, err := wk.endEmptyMadePrivate(user, mk, path, stop)
 	switch {
+	case left != nil:
+		return left
 	case err != nil && !WrittenAnyway(err) && noFile:
 		return writeFailed(msgMakePrivateNotEnded.With(mk.to).String(), err)
 	case err != nil && !WrittenAnyway(err):
@@ -2246,6 +2228,49 @@ func (wk *Wiki) endMadePrivate(user Asker, mk makePrivate, path string, stop err
 		return writeFailed(msgMakePrivateNoFile.With(mk.to, mk.space.Name).String(), stop)
 	}
 	return stop // what didn't commit after the last list moved
+}
+
+// endEmptyMadePrivate: mk's made space, found empty of tasks (endMadePrivate),
+// ended (endSpace: what no page took along is deleted with it, kept in
+// git, its _tasks/ kept; its name stays taken), its file saying ended =
+// private, so it is never restored (EndedPrivate). left: nothing is
+// written, since the end's own count finds a list or task after all (one
+// written in since the task lock was let go), which it would close for
+// good (madePrivateLeft); err: the end's refusal or failure.
+func (wk *Wiki) endEmptyMadePrivate(user Asker, mk makePrivate, path string, stop error) (left, err error) {
+	pages := ""
+	if _, holds := wk.folderHolds(mk.from); holds {
+		pages = SpacePagesDelete
+	}
+	end, err := wk.planSpaceEnd(user, mk.space.Name, pages, "", "")
+	if err != nil {
+		return nil, err
+	}
+	if end.held.any() {
+		return madePrivateLeft(mk, end.held, stop), nil
+	}
+	_, err = wk.endSpace(user, end, func(edit spaceEdit) error {
+		return wk.editHeldSpaceFile(path, user.Name, mk.space.Name, func(f *settingsfile.File, was Space, line *spaceLogLine) {
+			edit(f, was, line)
+			f.Set("", "ended", endedPrivate) // never restored: its past stays user's (EndedPrivate)
+		})
+	})
+	return nil, err
+}
+
+// madePrivateLeft: the refusal of ending mk's made space while its task
+// folder holds lists or tasks (held), naming the lists (else counting the
+// tasks), with why the lists' moves stopped (stop) where that is a refusal.
+func madePrivateLeft(mk makePrivate, held ownerHeld, stop error) error {
+	what := Counted(held.tasks, "task", "tasks")
+	if len(held.lists) > 0 {
+		what = hashNames(slices.Sorted(slices.Values(held.lists))).String()
+	}
+	left := msgMakePrivateListsLeft.With(mk.to, mk.space.Title, what)
+	if re, ok := RefusalOf(stop); ok {
+		left = msgStoppedWhy.With(left, re.Text())
+	}
+	return RefuseSaid(RefusedConflict, left)
 }
 
 // hashNames: list names in a row, each with its mark ("#a, #b"), as
