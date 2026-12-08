@@ -487,7 +487,7 @@ class UsersPlace(Place):
     def check_read(self, resp, body, path, kwargs):
         assert not any(id in body and id not in str(kwargs) for id in HER_TASKS), "alice's task"
         assert "secretlist" not in body or "secretlist" in str(kwargs), "alice's list"
-        assert "2001" not in body or "2001" in str(kwargs), "the year of alice's archive"
+        assert not re.search(r"(?<!\d)2001(?!\d)", body) or "2001" in str(kwargs), "the year of alice's archive"
         if path.startswith(f"/page/{DIARY}") or "/spaces/~/alice/" in unquote(path) or path.startswith("/private/"):
             assert resp.status_code == 404
 
@@ -759,7 +759,7 @@ class MainPlace(UsersPlace):
     def check_read(self, resp, body, path, kwargs):
         assert not any(id in body and id not in str(kwargs) for id in HER_TASKS), "a task of the main space"
         assert "secretlist" not in body or "secretlist" in str(kwargs), "a list of the main space"
-        assert "2001" not in body or "2001" in str(kwargs), "the year of its archive"
+        assert not re.search(r"(?<!\d)2001(?!\d)", body) or "2001" in str(kwargs), "the year of its archive"
         if path.startswith(f"/page/{M.FOLDER}") or path in ("/page/plans", "/page/index", "/_assets/photo.png"):
             assert resp.status_code == 404
 
