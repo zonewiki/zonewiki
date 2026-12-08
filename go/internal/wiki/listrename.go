@@ -144,9 +144,10 @@ func (wk *Wiki) PlanListRename(user Asker, l ListInfo, name string) (*listRename
 	if regTaken(reg, name, l.Name) {
 		return nil, RefuseAs(RefusedExists, msgListExists, name)
 	}
-	if entry.Name == GeneralListName {
+	if isGeneral(entry.Name) {
 		// Its owners were read as none (listInfo): owners an older Zonewiki
-		// left in its entry don't come to manage it under its new name.
+		// or who made it left in its entry don't come to manage it under
+		// its new name.
 		entry.SetOwners(nil)
 	}
 	entry.Name = name

@@ -69,14 +69,14 @@ func (l ListInfo) LeftOut() bool { return strings.EqualFold(l.Params.Get("home")
 var ListSettingKeys = []string{"view", "group", "limit", "labels", "new", "keep", "noshare", "home"}
 
 // listInfo: a registry's list as the user who names it ref sees it. A
-// general's owners are none, whatever its entry says (an older Zonewiki
+// general's owners are none (a name that looks the same too, isGeneral), whatever its entry says (an older Zonewiki
 // gave one the owners of a list deleted into it, a member made it): it
 // holds the tasks of whoever's list goes or comes back, so it is its
 // space's owners' alone, to manage (CanManageList) and in what a refusal
 // names (notOwnerMsg). A rename away writes them none (PlanListRename).
 func listInfo(l *taskfiles.List, ref string) ListInfo {
 	owners := l.Owners()
-	if l.Name == GeneralListName {
+	if isGeneral(l.Name) {
 		owners = nil
 	}
 	args := []string{"list=" + ref}
@@ -724,6 +724,11 @@ func listLike(name string, owner Owner, lists map[string]ListInfo, except ...str
 	return ListInfo{}, false
 }
 
+// isGeneral: name is general, or looks the same (listNameKey): the list
+// that takes its place's lost tasks (generalIn), its space's owners'
+// (listInfo).
+func isGeneral(name string) bool { return listNameKey(name) == listNameKey(GeneralListName) }
+
 // regTaken: the registry reg has a list called name, or by a name that
 // looks the same (listNameKey), but except.
 func regTaken(reg *taskfiles.Registry, name string, except ...string) bool {
@@ -1069,8 +1074,8 @@ func (wk *Wiki) GeneralFor(owner Owner) (ListInfo, bool) {
 func generalRef(owner Owner) string { return ListRef(owner, GeneralListName) }
 
 // EnsureGeneralLocked: the list "general" of the place owner, made when
-// it has none, nor one whose name looks the same (generalIn), where it can
-// be (GeneralFor). Where a task of that place goes that loses its list
+// it has none, nor one whose name looks the same (generalIn); refused for
+// a user's own place, which has none. Where a task of that place goes that loses its list
 // (with users). Returns the registry's path when it was written, "" when
 // it wasn't.
 func (wk *Wiki) EnsureGeneralLocked(owner Owner) (string, error) {
@@ -1374,7 +1379,7 @@ func (wk *Wiki) listDeleteTarget(l ListInfo, target *ListInfo, tasks []*Task, ye
 	switch {
 	case has && !l.Private() && target != nil && target.Private():
 		return nil, errSharedStays
-	case has && !l.Private() && target == nil && wk.Settings().Users != nil && listNameKey(l.Name) == listNameKey(GeneralListName):
+	case has && !l.Private() && target == nil && wk.Settings().Users != nil && isGeneral(l.Name):
 		// It would take its own tasks (GeneralFor).
 		return nil, Refuse(msgListDeleteNeedsTarget, l.Name)
 	}

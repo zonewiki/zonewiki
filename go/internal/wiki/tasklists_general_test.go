@@ -287,6 +287,48 @@ func TestATaskThatLosesItsListGoesToALookalikeGeneral(t *testing.T) {
 	}
 }
 
+// A list whose name looks like general is read as general where its
+// owners are concerned: a member who makes one in a space manages it no
+// more than he would general, before and after the fallback filed a task
+// in it, and a rename away writes its stored owners as none.
+func TestALookalikeGeneralIsItsSpacesOwners(t *testing.T) {
+	t.Parallel()
+	wk := opsWiki(t)
+	alice, bob := AsUser("alice"), AsUser("bob")
+	garden := taskmodel.SpaceOwner("garden")
+	for _, c := range []struct {
+		who  Asker
+		name string
+	}{{bob, generalLookalike}, {alice, "beds"}} {
+		if _, err := wk.CreateListOp(c.who, c.name, false, false, "garden", ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ref := "garden/" + generalLookalike
+	unmanaged := func(when string) {
+		t.Helper()
+		l := wk.TaskLists(bob)[ref]
+		if len(l.Owners) != 0 || wk.CanManageList(bob, l) {
+			t.Errorf("%s: bob's lookalike general read with owners %v, his to manage %v", when, l.Owners, wk.CanManageList(bob, l))
+		}
+	}
+	unmanaged("made")
+	newTestTask(t, wk, "alice", "Water the ferns", false, "list", "garden/beds")
+	if _, err := wk.DeleteListOp(alice, "garden/beds", "", false, "", ""); err != nil {
+		t.Fatal(err)
+	}
+	unmanaged("with alice's task")
+	if _, err := wk.RenameListOp(bob, ref, "mine", ""); !refusedWith(err, RefusedReadOnly) {
+		t.Errorf("bob renamed it: %v", err)
+	}
+	if _, err := wk.RenameListOp(alice, ref, "chores", ""); err != nil {
+		t.Fatal(err)
+	}
+	if got := wk.TaskFiles.ReadLists(garden).Find("chores"); got == nil || len(got.Owners()) != 0 {
+		t.Errorf("chores' entry: %+v", got)
+	}
+}
+
 // A shared task in no list at start goes to the main space's list whose
 // name looks like general, when it has one.
 func TestAStrayTaskGoesToTheMainSpacesLookalikeGeneral(t *testing.T) {

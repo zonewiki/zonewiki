@@ -349,6 +349,26 @@ def test_a_list_a_member_calls_general_is_its_spaces_owners(client, garden):
     assert resp.status_code == 302 and "chores" in resp.headers["Location"], resp.headers.get("Location")
 
 
+def test_a_list_whose_name_looks_like_general_is_its_spaces_owners(client, garden):
+    """dave makes a list whose name looks like general (full-width) in
+    garden, which has none: bob deletes a list there with no other named,
+    its task goes to dave's list, which is garden's owners' as general is,
+    so dave can't rename it, before or after."""
+    lookalike = "ｇｅｎｅｒａｌ"
+    sign_in(client, "dave")
+    assert client.post("/tasks/new-list", data={"name": lookalike, "for": "group:garden"}, headers=HOST).status_code == 302
+    rename = lambda name: client.post("/tasks/rename-list", data={"list": f"garden/{lookalike}", "new_name": name}, headers=HOST)
+    assert rename("daves").status_code == 403
+    sign_in(client, "bob")
+    assert client.post("/tasks/new-list", data={"name": "beds", "for": "group:garden"}, headers=HOST).status_code == 302
+    task = client.post("/api/tasks", json={"list": "garden/beds", "title": "Water the ferns"}, headers=HOST).get_json()
+    assert client.post("/tasks/delete-list", data={"list": "garden/beds", "to": ""}, headers=HOST).status_code == 302
+    assert sorted(l["name"] for l in space_registry(garden["wiki"])["lists"]) == ["seeds", lookalike]
+    sign_in(client, "dave")
+    assert {t["id"]: t["list"] for t in client.get("/api/tasks", headers=HOST).get_json()}[task["id"]] == f"garden/{lookalike}"
+    assert rename("daves").status_code == 403
+
+
 def test_a_generals_owners_from_before_are_not_named_in_its_refusal(client, garden):
     """Refused, dave and carol read that general is its space's owners',
     not that it is dave's: the owners an older Zonewiki wrote are no one's."""
