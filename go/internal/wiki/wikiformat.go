@@ -17,6 +17,10 @@ import (
 	"zonewiki/internal/oplog"
 )
 
+// spacesFormat: the format in which, with users, a user's and a group's
+// pages are in spaces/ (WikiFormat): the move into spaces/ writes it.
+const spacesFormat = 2
+
 // WikiFormat: the format of the wiki's files this Zonewiki reads and writes. A
 // change to what Zonewiki keeps in git that an older Zonewiki would misread raises
 // it, with a step at start that takes a wiki of the format before over and

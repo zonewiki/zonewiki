@@ -39,6 +39,20 @@ const SourceURL = "https://github.com/zonewiki/zonewiki"
 // Environ: the environment Zonewiki reads its deployment settings from.
 var Environ = os.Getenv
 
+// A public wiki (ZONE_PUBLIC in the deployment's settings, with users;
+// docs/spec/security.md, Public wikis): whoever isn't signed in is a
+// visitor, who reads the shared pages (PublicView) or edits them too
+// (PublicEdit). A visitor reaches only the routes in visitorRoutes
+// (server.go), sees no task and no private page, and makes no notes, tasks
+// or uploads. The checks give such a request the user visitor, which is no
+// user's name (a name has no '_'), so every rule here that asks who a user
+// is answers for a visitor as for a stranger.
+const (
+	PublicView = "view"
+	PublicEdit = "edit"
+	Visitor    = "_visitor"
+)
+
 // Config: what is fixed for the process, from the environment. What the
 // wiki's settings file can set, and Zonewiki reloads, is Settings
 // (configfile.go).

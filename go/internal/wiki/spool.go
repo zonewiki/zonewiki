@@ -18,6 +18,7 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+	"zonewiki/internal/mdtext"
 	"zonewiki/internal/people"
 )
 
@@ -42,6 +43,11 @@ func spoolName(t time.Time) string {
 	id := make([]byte, 8)
 	_, _ = rand.Read(id)
 	return t.UTC().Format("20060102T150405.000000000Z") + "-" + hex.EncodeToString(id) + ".json"
+}
+
+// oneLine: a title as a mail's subject and one line of its text.
+func oneLine(s string) string {
+	return mdtext.RunePrefix(strings.Join(strings.Fields(s), " "), 120)
 }
 
 // SpoolMail writes a mail into the mail folder.

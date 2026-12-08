@@ -163,11 +163,6 @@ func (wk *Wiki) TellAssigned(by string, before AssignedBefore, tasks ...*Task) {
 	}
 }
 
-// oneLine: a title as a mail's subject and one line of its text.
-func oneLine(s string) string {
-	return mdtext.RunePrefix(strings.Join(strings.Fields(s), " "), 120)
-}
-
 // assignedMail: the text of the mail about tasks by gave a user: each
 // task's title and, where Zonewiki knows its own address (base-url), its link.
 func assignedMail(s *Settings, by string, tasks []*Task) string {

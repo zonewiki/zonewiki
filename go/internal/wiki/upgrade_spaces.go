@@ -49,10 +49,6 @@ import (
 	"zonewiki/internal/tasksyntax"
 )
 
-// spacesFormat: the format in which, with users, a user's and a group's
-// pages are in spaces/ (WikiFormat): the move into spaces/ writes it.
-const spacesFormat = 2
-
 // spacesMove: what the move into spaces/ does, as the journal keeps it: the
 // folders it moves, each page's text after the move where it changes (by
 // its path after the move) and a hash of the text it had (Before), and the

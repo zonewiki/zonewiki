@@ -45,20 +45,6 @@ import (
 	"zonewiki/internal/tasksyntax"
 )
 
-// A public wiki (ZONE_PUBLIC in the deployment's settings, with users;
-// docs/spec/security.md, Public wikis): whoever isn't signed in is a
-// visitor, who reads the shared pages (PublicView) or edits them too
-// (PublicEdit). A visitor reaches only the routes in visitorRoutes
-// (server.go), sees no task and no private page, and makes no notes, tasks
-// or uploads. The checks give such a request the user visitor, which is no
-// user's name (a name has no '_'), so every rule here that asks who a user
-// is answers for a visitor as for a stranger.
-const (
-	PublicView = "view"
-	PublicEdit = "edit"
-	Visitor    = "_visitor"
-)
-
 // PublicMode: how the wiki is public now: PublicView, PublicEdit, or "" (it
 // isn't: ZONE_PUBLIC unset, or no users to tell visitors from).
 func (wk *Wiki) PublicMode() string {
