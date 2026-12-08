@@ -761,19 +761,25 @@ func TestAPlaceIsWhatItIsWhoeverAsks(t *testing.T) {
 // a door above it that asked people directly (s.MembersIn(p),
 // list.UserIn(s, name), the space book's lookups) would answer past what a
 // connection was given less and past the settings a change waits behind.
-// So the names peopleWikiOnly lists, by their type ("" for a function), are
-// used in the wiki and in package people alone: a use anywhere else in the
-// source read (the web, the tools, package main, any other package of
-// go/internal/, its tests aside) fails, a call, a method value or a method
-// expression alike. Every name listed is looked up in package people: one
-// that isn't there (renamed, moved) fails rather than pass whatever the
-// source says. Not seen: a use through an interface that declares such a
-// method (none does), or through package reflect.
+// So the names peopleWikiOnly lists, by their type ("" for a name at the
+// package's top: a function, constant or variable), are used in the wiki
+// and in package people alone: a use anywhere else in the source read (the
+// web, the tools, package main, any other package of go/internal/, its
+// tests aside) fails, a call, a method value or a method expression alike. Every
+// exported name of package people, at its top or a method of any of its
+// types, is on peopleWikiOnly or on peopleForAnyone with the reason anyone
+// may use it: a new one on neither fails, until someone has decided which.
+// Every name either lists is looked up in package people: one that isn't
+// there (renamed, moved) fails rather than pass whatever the source says.
+// Not seen: a use through an interface that declares such a method (none
+// does), or through package reflect, and the wiki's own exported
+// names that hand one of these on (a wrapper the wiki exports is the
+// wiki's to answer for).
 var peopleWikiOnly = map[string][]string{
 	"": {"MembershipAs", "AsMember", "AsOwner", "AsReader", "AsEndedOwner", "ListOf", "LoadSpaceBook",
-		"PeopleMoved", "NewPeopleChange", "UsersWhere", "PeopleWhere"},
+		"PeopleMoved", "NewPeopleChange", "UsersWhere", "PeopleWhere", "ReadSpace", "ParseSpace", "ReadPrivateSpace", "NotIn"},
 	"Settings": {"MembersIn", "WithinIn", "ClosedIn", "TasksClosed", "ReadByNoOne", "SpaceGoneIn",
-		"People", "Spaces", "WithSpaceBook", "WithUsers", "SameFile"},
+		"People", "Spaces", "WithSpaceBook", "WithUsers", "SameFile", "JoinGroups"},
 	"MemberList":     {"MembershipIn", "RoleIn", "UserIn", "Entries", "Archived", "Closed"},
 	"MemberEntry":    {"Role", "Anyone", "Fact", "Word"},
 	"Membership":     {"In", "Owns", "Writes"},
@@ -783,27 +789,172 @@ var peopleWikiOnly = map[string][]string{
 		"PrivateIn", "PrivateUnread", "OfGroup", "MainKept", "ByName"},
 }
 
+// peopleForAnyone: the exported names of package people that any package
+// may use, "Type.Method" or a name at the top, each with why it doesn't
+// decide who is in what past the wiki.
+var peopleForAnyone = map[string]string{
+	// The types: naming one decides nothing; what answers is a method or function listed.
+	"Settings":     "the settings' type, which the wiki aliases; who is in what is asked of it through the methods listed",
+	"User":         "one user's account as the file sets it",
+	"Space":        "a space's file as read; reading one is wiki-only (ReadSpace, ParseSpace, ReadPrivateSpace)",
+	"SpaceEntry":   "one written entry of a space's file: a word, not an answer to who is in it",
+	"SpaceRole":    "what an entry's word says (reads, writes, owns), not who has it",
+	"MemberList":   "the type of a place's list; its methods and ListOf are wiki-only",
+	"MemberEntry":  "the type of a list's entry; its methods are wiki-only",
+	"Membership":   "the type of how one is in a place; its values and methods are wiki-only",
+	"PeopleOf":     "the type of a place's people; its methods and PeopleWhere are wiki-only",
+	"SpaceEdit":    "a change of a space's file as written, with its log line",
+	"SpaceLogLine": "a line of the spaces' log as written",
+	// What a word or a file says, with no settings asked.
+	"SpaceEntry.String":   "an entry written back as its word",
+	"SpaceRole.String":    "a role's word",
+	"SpaceLogLine.Diff":   "the entries added and removed between two written lists",
+	"SpaceReads":          "the role word reads",
+	"SpaceWrites":         "the role word writes",
+	"SpaceOwns":           "the role word owns",
+	"ParseSpaceEntry":     "a word read as an entry, no settings asked",
+	"MainFirstList":       "the main space's first list as written, a fresh copy each call",
+	"SpaceKeys":           "the keys a space's file may set",
+	"SpaceFileName":       "a space's file as a message names it",
+	"SpaceFilesDir":       "the folder of the spaces' files",
+	"SpacesLogName":       "the spaces' log's file name",
+	"SpaceFileEmpty":      "whether a file on disk is empty",
+	"SpaceTitleBad":       "whether a title is a title",
+	"DefaultTitle":        "the title a space has where its file sets none",
+	"MainSpaceTitle":      "the main space's title where its file sets none",
+	"EndedPrivate":        "a word of a space's file",
+	"SpacesChange":        "which spaces' files changed between two books, for the log; who is in them is not asked",
+	"MsgSpaceEntryBad":    "a message's catalog entry",
+	"MsgSpaceEntryTwice":  "a message's catalog entry",
+	"MsgSpaceFileBroken":  "a message's catalog entry",
+	"MsgSpaceFileEmpty":   "a message's catalog entry",
+	"MsgGroupNameInvalid": "a message's catalog entry",
+	"MsgGroupNameRule":    "a message's catalog entry",
+	// Groups: who is in a group (not a place) is held by TestMembershipIsAskedInOnePlace where it says so.
+	"Settings.MemberOf":      "who is in a group; its uses are counted by TestMembershipIsAskedInOnePlace",
+	"Settings.GroupsOf":      "a user's groups; its uses are counted by TestMembershipIsAskedInOnePlace",
+	"Settings.GroupMembers":  "a group's members; its uses are counted by TestMembershipIsAskedInOnePlace",
+	"Settings.DirectMembers": "the names a group's line writes, shown on the Groups page",
+	"Settings.OwnerOf":       "who owns a group (says who is in it), on the Groups page; not a place",
+	"Settings.Groups":        "the groups' names, as zonewiki group list prints them",
+	"Settings.IsAdmin":       "the user's role is admin: the settings' own word, which the web asks for its admin pages",
+	"Settings.HasAdmin":      "the settings have an admin at all",
+	"KeepsAdmin":             "a change of the settings leaves an admin",
+	"ParseGroups":            "the groups a value names, no settings asked",
+	"ParseNames":             "the users a value names, no settings asked",
+	"GroupNameKept":          "a name no group may have",
+	"GroupNameWhy":           "why a word is no group's name",
+	"NoGroupsName":           "a word means no groups",
+	"NoGroupsWord":           "the word for no groups",
+	// Accounts, sign-in and tasks' assignees: about one user, not who is in a place.
+	"Settings.AuthOn":          "sign-in is on",
+	"Settings.Authenticate":    "a login checked against its user's password",
+	"Settings.SharedAccount":   "an account is shared (no password change)",
+	"Settings.Assignable":      "a task may be given to the name",
+	"Settings.NotAssignable":   "why a task may not be given to the name",
+	"Settings.AssignableUsers": "the names a task may be given to, the task form's list",
+	"Settings.CanBeTold":       "an account can be told (not disabled or pending)",
+	"Settings.MailChoices":     "the mails a user may choose",
+	"Settings.MayViewerDigest": "a viewer may get the digest",
+	"Settings.UploadLimit":     "the largest upload",
+	"Settings.LoadsFrom":       "a host pages may load from",
+	"RoleAdmin":                "a role's word",
+	"RoleEditor":               "a role's word",
+	"RoleViewer":               "a role's word",
+	"Roles":                    "the roles in the users' page's order",
+	"WithArticle":              "a role with its article",
+	"ReservedNames":            "the names no user has",
+	"ReservedNameMsg":          "why a name can't be a user's",
+	"NewUserNameRefused":       "whether a new user may be called so",
+	"UserNameKept":             "a name no new user may have",
+	"VisitorAuthor":            "who a visitor's commits are by",
+	"ValidEmail":               "an address is one",
+	"MailKinds":                "the kinds of mail",
+	"NoticeMax":                "the longest notice",
+	// Passwords and tokens: hashing and comparing, no settings asked.
+	"AskPassword":    "a password asked on the terminal",
+	"EchoOff":        "the terminal's echo off",
+	"CheckPassword":  "a password against its hash",
+	"HashPassword":   "a password's hash",
+	"ParseHash":      "a hash's parts",
+	"DummyHash":      "a hash to compare against where there is no user, so timing says nothing",
+	"HashIterations": "the hash's iterations",
+	"HashLen":        "the hash's length",
+	"PasswordMin":    "the shortest password",
+	"KeySlots":       "how many key derivations run at once",
+	"KeysDerived":    "a count of key derivations, for the tests",
+	"SameSecret":     "two secrets compared in constant time",
+	"HashToken":      "a token's hash",
+	"IsTokenHash":    "a kept value is a token's hash",
+	"TokenMatches":   "a token against the one kept",
+	"TokenKey":       "an MCP token's settings key",
+	// The settings file itself.
+	"LoadSettings":          "the settings a file makes, not yet in effect; the wiki puts them in effect",
+	"ParseConfig":           "the settings file's text read",
+	"ReadConfigFile":        "the settings file read",
+	"ConfigName":            "the settings file's name",
+	"StateDirName":          "Zonewiki's own folder's name",
+	"ConfigKeys":            "the keys the settings file may set",
+	"KnownKey":              "a key is one of them",
+	"SettingsKeys":          "the settings file's keys for its parser",
+	"SettingParsers":        "how each key is read",
+	"HostKeys":              "the keys that say where a wiki runs",
+	"HostName":              "a Host header's name",
+	"UsersOnlyKeys":         "the keys an import with --users-only takes",
+	"WikisOwnKeys":          "the wiki's own login and tokens",
+	"Truthy":                "a value says yes",
+	"ParseSize":             "a size as written",
+	"LoadZone":              "a timezone by its name",
+	"ReloadEvery":           "how often the settings are read again",
+	"DrainWait":             "how long a reload waits for requests to end",
+	"WarnReadable":          "a file is readable by others",
+	"SettingsChange":        "what a change of the settings changed, for the log",
+	"peopleChange.MovesAny": "whether a change moves anyone; its value comes from NewPeopleChange alone, which is wiki-only",
+}
+
 // TestOnlyTheWikiAsksWhoIsInWhat: the names of peopleWikiOnly are used in
-// go/internal/wiki and go/internal/people alone.
+// go/internal/wiki and go/internal/people alone, and every exported name of
+// package people is on that list or on peopleForAnyone.
 func TestOnlyTheWikiAsksWhoIsInWhat(t *testing.T) {
 	s, _ := readTypedSource(t)
 	if s.people == nil {
 		t.Fatal("package people wasn't read: the guard would pass whatever the source says")
 	}
-	only := map[types.Object]string{}
+	lookup := func(key string) types.Object {
+		typ, name, method := strings.Cut(key, ".")
+		if !method {
+			return s.people.Scope().Lookup(key)
+		}
+		tn, ok := s.people.Scope().Lookup(typ).(*types.TypeName)
+		if !ok {
+			return nil
+		}
+		obj, _, _ := types.LookupFieldOrMethod(tn.Type(), true, s.people, name)
+		return obj
+	}
+	only, listed := map[types.Object]string{}, map[string]bool{}
 	for typ, names := range peopleWikiOnly {
 		for _, name := range names {
-			var obj types.Object
-			if typ == "" {
-				obj, _ = s.people.Scope().Lookup(name).(*types.Func)
-			} else if tn, ok := s.people.Scope().Lookup(typ).(*types.TypeName); ok {
-				obj, _, _ = types.LookupFieldOrMethod(tn.Type(), true, s.people, name)
-			}
+			key := strings.TrimPrefix(typ+"."+name, ".")
+			obj := lookup(key)
 			if obj == nil {
 				t.Fatalf("peopleWikiOnly names %s, which package people doesn't have: the guard would pass whatever the source says. "+
-					"Name what it is now (its type, its new name).", strings.TrimPrefix(typ+"."+name, "."))
+					"Name what it is now (its type, its new name).", key)
 			}
-			only[obj] = strings.TrimPrefix(typ+"."+name, ".")
+			only[obj], listed[key] = key, true
+		}
+	}
+	for key := range peopleForAnyone {
+		if obj := lookup(key); obj == nil {
+			t.Errorf("peopleForAnyone names %s, which package people doesn't have: take it out, or name what it is now.", key)
+		} else if listed[key] {
+			t.Errorf("%s is on peopleWikiOnly and on peopleForAnyone: it is one or the other.", key)
+		}
+	}
+	for _, key := range peopleExported(s.people) {
+		if _, anyone := peopleForAnyone[key]; !anyone && !listed[key] {
+			t.Errorf("package people exports %s, which is on neither peopleWikiOnly nor peopleForAnyone: decide whether it answers who is in what "+
+				"(then only the wiki may use it) or not (then say why on peopleForAnyone).", key)
 		}
 	}
 	for id, obj := range s.info.Uses {
@@ -818,6 +969,40 @@ func TestOnlyTheWikiAsksWhoIsInWhat(t *testing.T) {
 				"ListMembers, Space, SpaceNames …; what is missing is a method of Wiki that asks here.", at, what)
 		}
 	}
+}
+
+// peopleExported: package people's exported names, at its top ("Name") and
+// the exported methods of every type it declares ("Type.Method"), its
+// unexported types' too, whose values the wiki hands out.
+func peopleExported(people *types.Package) []string {
+	var keys []string
+	for _, name := range people.Scope().Names() {
+		obj := people.Scope().Lookup(name)
+		if obj.Exported() {
+			keys = append(keys, name)
+		}
+		tn, ok := obj.(*types.TypeName)
+		if !ok || tn.IsAlias() {
+			continue
+		}
+		named, ok := tn.Type().(*types.Named)
+		if !ok {
+			continue
+		}
+		for m := range named.Methods() {
+			if m.Exported() {
+				keys = append(keys, name+"."+m.Name())
+			}
+		}
+		if it, ok := named.Underlying().(*types.Interface); ok {
+			for m := range it.ExplicitMethods() {
+				if m.Exported() {
+					keys = append(keys, name+"."+m.Name())
+				}
+			}
+		}
+	}
+	return keys
 }
 
 // holdTo: what was found outside the files inside names is what the list
