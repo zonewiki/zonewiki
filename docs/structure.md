@@ -78,13 +78,13 @@ go/layers_guard_test.go says, and only the web serves HTTP.
     is kept are internal/place), placealias.go, membership.go
     (who is in one for an asker; member lists are internal/people),
     peoplealias.go, access.go (who may see and change what),
-    placewords.go (a place's words), pagepaths.go (SafePath, IterPages),
-    guides.go; go/access_guard_test.go says what each alone may say;
+    placewords.go (how a place is shown), pagepaths.go, guides.go;
+    go/access_guard_test.go says what each alone may say;
   - spaces and groups: spacefile.go (a space's file written; read in
     internal/people), spaceops.go, spaceview.go, spaceentries.go,
     spacemoves.go, spacetransfer.go, spacefolders.go, groups.go,
     groupops.go, placefolders.go;
-  - pages: pages.go, pageops.go (the writes routes and tools share),
+  - pages: pages.go, pageops.go (writes the routes and tools share),
     repointlinks.go, merge.go, private.go, folders.go, uploads.go,
     moveuploads.go, imports.go, quicknotes.go;
   - tasks and lists: tasks.go (writes), tasklogic.go, tasklists.go,
@@ -98,7 +98,7 @@ go/layers_guard_test.go says, and only the web serves HTTP.
     refusal is internal/refusal's, refusalalias.go names its type);
   - settings and people: settingsedit.go (the settings' edits; keys and
     users are internal/people), users.go (viewers), links.go, signup.go,
-    forgot.go (reset by mail), grants.go (assistants' connections);
+    forgot.go (a reset link by mail), grants.go (assistants' connections);
   - news and mail: watch.go, mentions.go, tell.go, notify.go, digest.go;
   - search: retrieval.go (what a search calls), searchdocs.go,
     searchindex.go, searchrank.go, semantic.go (what it hands
