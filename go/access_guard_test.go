@@ -1071,13 +1071,18 @@ var historyWikiOnly = map[string]string{
 	"OwnStateCommit":         "a question asked of the files of a commit its reader doesn't see",
 	"GrepFound":              "sets for the whole process whether git greps with Perl's patterns",
 	"GitEntry.MovedFrom":     "the path in another place a page's history starts at, which its reader may not see",
+	"LogEntry.Outside":       "the files of a commit outside the asked paths, which its reader may not see",
+	"ChangedTasks.Seen":      "the tasks UndoOffers takes as seen: one a door made would offer undos past what the reader sees",
+	"ChangedTasks.Gone":      "the tasks a door would name as deleted: only the wiki's TasksOfChanges fills it",
+	"ChangedTasks.Lists":     "the lists UndoOffers takes as the reader's: only the wiki's TasksOfChanges fills it",
 }
 
 // TestOnlyTheWikiReadsHiddenChanges: the names of historyWikiOnly are used
 // in go/internal/wiki and go/internal/history alone, and no interface
 // outside them declares one of its methods. The tests of package main, the
-// web and the tools, which the typed source leaves out, are read for the
-// functions', methods' and types' names (a field's is too common a word).
+// web and the tools, and package wikitest the tests import, which the typed
+// source leaves out, are read for the functions', methods' and types' names
+// (a field's is too common a word).
 func TestOnlyTheWikiReadsHiddenChanges(t *testing.T) {
 	s, _ := readTypedSource(t)
 	var history *types.Package
@@ -1116,8 +1121,9 @@ func TestOnlyTheWikiReadsHiddenChanges(t *testing.T) {
 	}
 	peopleWikiOnlyInterfaces(t, s, only)
 	fset := token.NewFileSet()
-	for _, dir := range []string{".", "internal/web", "internal/mcp"} {
-		tests, _ := filepath.Glob(filepath.Join(dir, "*_test.go"))
+	for _, glob := range []string{"*_test.go", "internal/web/*_test.go", "internal/mcp/*_test.go", "internal/wiki/wikitest/*.go"} {
+		dir := path.Dir(glob)
+		tests, _ := filepath.Glob(glob)
 		if len(tests) == 0 {
 			t.Fatalf("no tests in %s: the guard would pass whatever they say", dir)
 		}
