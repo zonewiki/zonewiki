@@ -586,23 +586,29 @@ func TestMembershipIsAskedInOnePlace(t *testing.T) {
 // partOf, spaces, memo), straight or through an index; listed are the
 // functions that write settings not yet in effect: those being read, and
 // a copy made with its own memo (WithSpaceBook, WithUsers; signedIn writes
-// into its copy's own users map). A call of WithSpaceBook or WithUsers is
-// counted too, so that the copies with other spaces or users are made
-// where they are today alone. Not seen: a write
+// into its copy's own users map). Each use of WithSpaceBook or WithUsers is
+// counted too, on a list of its own so that a write can't be traded for
+// one: a call, a method value or a method expression (f := s.WithUsers), so
+// that the copies with other spaces or users are made where they are today
+// alone; and an interface that declares either method, which would reach
+// Settings' without naming it. Not seen: a write
 // through a variable that was handed the map or slice itself
 // (m := s.Users; m[n] = u), or through package unsafe or reflect.
 func TestSettingsAreNotChangedOnceMade(t *testing.T) {
 	today := map[string]int{
-		"internal/wiki/config.go LoadConfig":                 1, // WithSpaceBook: the spaces' files read with the settings, before Zonewiki starts on them
 		"internal/wiki/configfile.go LoadSettings":           2, // settings being read: their users, groups and owners
 		"internal/wiki/configfile.go Settings.WithSpaceBook": 1, // a copy with other spaces' files and its own memo
 		"internal/wiki/configfile.go Settings.WithUsers":     1, // a copy with other users and its own memo
-		"internal/wiki/configfile.go StartSettings":          1, // WithSpaceBook: the spaces' files read again with the settings Zonewiki starts on, before they are in effect
-		"internal/wiki/configfile.go reloadSettings":         1, // WithSpaceBook: the spaces' files read with settings just read, before betweenRequests
 		"internal/wiki/membership.go Settings.people":        1, // the memo itself: what is worked out, kept
-		"internal/wiki/spacefile.go takeSpaces":              1, // WithSpaceBook: a copy with the spaces' files read again
 		"internal/wiki/users.go Settings.JoinGroups":         3, // each user's groups and the groups of groups, worked out as the settings are read (LoadSettings)
-		"internal/wiki/watch.go signedIn":                    3, // WithUsers: a copy with a user who may sign in, in its own users map
+		"internal/wiki/watch.go signedIn":                    2, // a copy (WithUsers) with a user who may sign in, in its own users map
+	}
+	copiesToday := map[string]int{
+		"internal/wiki/config.go LoadConfig":         1, // WithSpaceBook: the spaces' files read with the settings, before Zonewiki starts on them
+		"internal/wiki/configfile.go StartSettings":  1, // WithSpaceBook: the spaces' files read again with the settings Zonewiki starts on, before they are in effect
+		"internal/wiki/configfile.go reloadSettings": 1, // WithSpaceBook: the spaces' files read with settings just read, before betweenRequests
+		"internal/wiki/spacefile.go takeSpaces":      1, // WithSpaceBook: a copy with the spaces' files read again
+		"internal/wiki/watch.go signedIn":            1, // WithUsers: a copy with a user who may sign in
 	}
 	s := readSource(t)
 	writes := func(target ast.Expr) bool {
@@ -633,18 +639,27 @@ func TestSettingsAreNotChangedOnceMade(t *testing.T) {
 		case *ast.IncDecStmt:
 			return writes(x.X)
 		case *ast.CallExpr:
-			if s.of(x.Fun, "Settings", "WithSpaceBook", "WithUsers") {
-				return true // a copy with other spaces or users: made where it is today alone
-			}
 			id, ok := x.Fun.(*ast.Ident)
 			_, builtin := s.info.Uses[id].(*types.Builtin)
 			return ok && builtin && (id.Name == "delete" || id.Name == "clear") && len(x.Args) > 0 && writes(x.Args[0])
 		}
 		return false
 	})
-	holdTo(t, []string{"no file"}, found, today, "a write to what decides who is in what, or a copy of the settings with other spaces or users, on settings that may be in effect",
-		"Make new settings (LoadSettings, or a copy with its own memo where one is made today: WithSpaceBook, WithUsers) and put them in effect "+
-			"(betweenRequests); never change the users, groups or spaces of settings in effect, which Settings.people would answer from before.")
+	instead := "Make new settings (LoadSettings, or a copy with its own memo where one is made today: WithSpaceBook, WithUsers) and put them in effect " +
+		"(betweenRequests); never change the users, groups or spaces of settings in effect, which Settings.people would answer from before."
+	holdTo(t, []string{"no file"}, found, today, "a write to what decides who is in what, on settings that may be in effect", instead)
+	copies := s.outside(nil, func(n ast.Node) bool {
+		switch x := n.(type) {
+		case *ast.SelectorExpr:
+			return s.of(x, "Settings", "WithSpaceBook", "WithUsers")
+		case *ast.InterfaceType:
+			return slices.ContainsFunc(x.Methods.List, func(f *ast.Field) bool {
+				return slices.ContainsFunc(f.Names, func(id *ast.Ident) bool { return id.Name == "WithSpaceBook" || id.Name == "WithUsers" })
+			})
+		}
+		return false
+	})
+	holdTo(t, []string{"no file"}, copies, copiesToday, "a copy of the settings with other spaces or users (WithSpaceBook, WithUsers: a call, a method value or expression, or an interface declaring one)", instead)
 }
 
 // What a connection was given less than its user sees (Asker.NoPrivate,
