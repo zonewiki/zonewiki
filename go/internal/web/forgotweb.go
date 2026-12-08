@@ -14,7 +14,7 @@ import (
 // Reset links mailed, at most: a user's a day, so someone typing a user's
 // name gets them a fresh link at most so often, and the wiki's an hour, so
 // the form is no relay for the mail server (countMail, with the
-// confirmation links). Per client: resetsPerClient (forgot.go).
+// confirmation links). Per client: resetsPerClient (internal/wiki/wiki.go).
 const (
 	resetsPerUserDay  = 3
 	resetsPerWikiHour = 50

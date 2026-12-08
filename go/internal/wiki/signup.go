@@ -14,6 +14,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -83,11 +84,14 @@ func DomainAllowed(s *Settings, email string) bool {
 	return slices.Contains(s.SignupDomains, domain)
 }
 
-// hourlyCap counts what a key did in the last hour, up to a limit.
+// hourlyCap counts what a key did in the last hour, up to a limit. Keys
+// whose times all expired are dropped at most once an hour (swept), so
+// that many askers, each once, don't grow by for good.
 type hourlyCap struct {
 	sync.Mutex
 	limit int
 	by    map[string][]time.Time
+	swept time.Time
 }
 
 func newHourlyCap(limit int) *hourlyCap {
@@ -98,12 +102,18 @@ func newHourlyCap(limit int) *hourlyCap {
 func (c *hourlyCap) Take(wk *Wiki, key string) bool {
 	c.Lock()
 	defer c.Unlock()
-	recent := slices.DeleteFunc(c.by[key], func(t time.Time) bool { return wk.Now().Sub(t) >= time.Hour })
+	now := wk.Now()
+	expired := func(t time.Time) bool { return now.Sub(t) >= time.Hour }
+	if now.Sub(c.swept) >= time.Hour {
+		maps.DeleteFunc(c.by, func(_ string, ts []time.Time) bool { return len(ts) == 0 || expired(ts[len(ts)-1]) })
+		c.swept = now
+	}
+	recent := slices.DeleteFunc(c.by[key], expired)
 	if len(recent) >= c.limit {
 		c.by[key] = recent
 		return false
 	}
-	c.by[key] = append(recent, wk.Now())
+	c.by[key] = append(recent, now)
 	return true
 }
 

@@ -1086,7 +1086,7 @@ A mail that can't be sent is logged, and its link taken back.
 A reset link as an admin's (Invite and reset links, above): valid **24 hours**, **once**; its page sets the new password, which ends every session of the old one and the connections of the assistants they allowed.
 It has no maker (`by` empty, `mailed = true`), so it doesn't end with an admin's demotion (`endFormerAdminsLinks`).
 It keeps the address it was mailed to (`email`), and **works only while it holds** (`LinkHolds`, asked as the link is opened and again as its form is used): the user's confirmed address is still that one (compared as everywhere, `SameEmail`), and they may still have a mailed link (not shared, disabled or waiting).
-So a link left in a mailbox its user gave up (a new address, or none) sets no password, nor does one mailed before the user was disabled (removing a user takes their open link back anyway); it answers as a link that expired ("This link doesn't work", 404).
+So a link left in a mailbox its user gave up (a new address, or none) sets no password, nor does one while its user is disabled, shared or waiting (it works again if they are restored within its 24 hours, still only to their own confirmed address; removing a user takes their open link back anyway); it answers as a link that expired ("This link doesn't work", 404).
 **A mailed link replaces the user's open reset link**, one an admin made too: a user has one open link at a time.
 So someone who types another's name can only make Zonewiki mail that user a fresh link, to their own address, at most 3 times a day; the link the admin made stops working, and the user uses the mailed one.
 
