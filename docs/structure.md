@@ -89,7 +89,8 @@ go/layers_guard_test.go says, and only the web serves HTTP.
     moveuploads.go, imports.go, quicknotes.go;
   - tasks and lists: tasks.go (writes), tasklogic.go, tasklists.go,
     listrename.go, listfollow.go, tasksyntax.go, taskaddress.go,
-    taskalias.go (taskmodel's types), tasksetup.go;
+    taskalias.go (taskmodel's types), tasksetup.go (the syntax and list
+    names are internal/tasksyntax's: tasksyntaxalias.go);
   - history: gitstore.go, versions.go, changes.go, lastchange.go,
     deletedpages.go (the words of the commit subjects are
     internal/commitwords);
@@ -157,7 +158,10 @@ go/layers_guard_test.go says, and only the web serves HTTP.
     wiki, and a test of people that needs one is the wiki's), internal/refusal (an
     operation's refusal: its kind and its text of the catalog, Refuse,
     RefuseAs, RefuseSaid, RefusalOf, ErrNotFound; its own text is its
-    messages.go; imports internal/said alone).
+    messages.go; imports internal/said alone), internal/tasksyntax (the
+    tasks' syntax in page text: embeds and their settings, references,
+    tags; a list's name, address and place in words; asks no wiki; its
+    texts are its messages.go).
 
 ## public/: the browser code
 
