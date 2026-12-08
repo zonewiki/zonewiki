@@ -21,7 +21,9 @@ import (
 //
 //   - A request's asker is made once, where its session or token is
 //     checked (askerMakers); everything after takes it from userOf(r).
-//   - AsUser(name) is the person themselves, with all they may: only for
+//   - AsUser(name) is the person themselves, with all they may (and so
+//     asker.User(name), which it calls, wherever the wiki's name for it
+//     isn't at hand: package people): only for
 //     a user Zonewiki knows by name and asks about (whom a task is given to,
 //     who gets a mail, who loses a page in a move), in the functions listed
 //     here. A new one is added to the list after a look at where its name
@@ -42,7 +44,7 @@ func TestAskersAreMadeInFewPlaces(t *testing.T) {
 		"tellComment",          // who has or gave the task: do they see it, before a mail
 		"TellMentioned",        // who was mentioned: do they see the task, before a mail
 		"tellMentions",         // who a page names: do they see the page, before a note and a mail
-		"usersWhere",           // each user who can sign in: are they in a place without a member list, do they write there (placePeople: a task's files)
+		"UsersWhere",           // each user who can sign in: are they in a place without a member list, do they write there (placePeople: a task's files)
 		"withUser",             // a session's user, or a visitor
 		"mcpAuthorized",        // an MCP token's user: a token is of no connection
 		"ticketAsker",          // the user of an upload ticket handed out under their MCP token, while it is still theirs: of no connection, as mcpAuthorized
@@ -70,7 +72,7 @@ func TestAskersAreMadeInFewPlaces(t *testing.T) {
 			ast.Inspect(fn.Body, func(n ast.Node) bool {
 				switch x := n.(type) {
 				case *ast.CallExpr:
-					if wikiName(x.Fun) == "AsUser" && len(x.Args) == 1 {
+					if (wikiName(x.Fun) == "AsUser" || importedName(f, x.Fun, "zonewiki/internal/asker") == "User") && len(x.Args) == 1 {
 						if !slices.Contains(uses, fn.Name.Name) {
 							uses = append(uses, fn.Name.Name)
 						}

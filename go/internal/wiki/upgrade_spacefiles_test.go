@@ -10,12 +10,13 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 )
 
 // spaceFileText: the space name's file as it is on disk, "" for none.
 func spaceFileText(wk *Wiki, name string) string {
-	b, _ := os.ReadFile(wk.StatePath(spaceFilesDir, name))
+	b, _ := os.ReadFile(wk.StatePath(people.SpaceFilesDir, name))
 	return string(b)
 }
 
@@ -52,7 +53,7 @@ func TestMoveToSpacesWritesTheSpacesFiles(t *testing.T) {
 	if got := wk.PlaceSeers(place.Everyone()); !slices.Equal(got, []string{"alice", "bob"}) {
 		t.Errorf("the main space is seen by %v", got)
 	}
-	log := fileText(t, wk.StatePath(spacesLogName))
+	log := fileText(t, wk.StatePath(people.SpacesLogName))
 	for _, want := range []string{`"space":"dev","added":["@dev:writes"]`, `"space":"ops","added":["@ops:writes","bob:owns"]`,
 		`"space":"main","added":["everyone:writes","admins:owns"]`} {
 		if !strings.Contains(log, want) {
@@ -76,8 +77,8 @@ func TestMoveToSpacesSpaceFileThereAlready(t *testing.T) {
 	t.Parallel()
 	write := func(t *testing.T, wk *Wiki, name, text string) {
 		t.Helper()
-		_ = os.MkdirAll(wk.StatePath(spaceFilesDir), 0o700)
-		if err := os.WriteFile(wk.StatePath(spaceFilesDir, name), []byte(text), 0o600); err != nil {
+		_ = os.MkdirAll(wk.StatePath(people.SpaceFilesDir), 0o700)
+		if err := os.WriteFile(wk.StatePath(people.SpaceFilesDir, name), []byte(text), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -133,9 +134,9 @@ func TestMoveToSpacesMainSpaceAtTheUpgrade(t *testing.T) {
 		{"2", "", ""},
 	} {
 		wk := layoutWiki(t, c.format, "index.md", "# H\n")
-		_ = os.Remove(wk.StatePath(spaceFilesDir, place.MainSpaceFile))
+		_ = os.Remove(wk.StatePath(people.SpaceFilesDir, place.MainSpaceFile))
 		if c.there != "" {
-			_ = os.WriteFile(wk.StatePath(spaceFilesDir, place.MainSpaceFile), []byte(c.there), 0o600)
+			_ = os.WriteFile(wk.StatePath(people.SpaceFilesDir, place.MainSpaceFile), []byte(c.there), 0o600)
 		}
 		wk.takeSpacesNow()
 		lines, _ := wk.SpacesMoveDryRun()
@@ -231,7 +232,7 @@ func TestMoveToSpacesConnectionsLimitedByGroup(t *testing.T) {
 func TestSpacesStartLinesNameFoldersWithNoFile(t *testing.T) {
 	t.Parallel()
 	wk := layoutWiki(t, "2", "spaces/dev/roadmap.md", "# R\n", "spaces/research/x.md", "# X\n", "spaces/~/alice/p.md", "# P\n")
-	_ = os.Remove(wk.StatePath(spaceFilesDir, "dev")) // layoutWiki's helper wrote it for the group dev
+	_ = os.Remove(wk.StatePath(people.SpaceFilesDir, "dev")) // layoutWiki's helper wrote it for the group dev
 	wk.takeSpacesNow()
 	if _, err := startMove(t, wk); err != nil {
 		t.Fatal(err)
@@ -250,7 +251,7 @@ func TestSpacesStartLinesNameFoldersWithNoFile(t *testing.T) {
 func oldLayoutSettings(t *testing.T, wk *Wiki, groups string) {
 	t.Helper()
 	user := func(name, more string) string {
-		return "[user " + name + "]\npassword = " + HashPassword(name+"-pw") + "\n" + more
+		return "[user " + name + "]\npassword = " + people.HashPassword(name+"-pw") + "\n" + more
 	}
 	if err := os.WriteFile(wk.ConfigPath(), []byte(user("alice", "groups = dev\n")+user("bob", "")+groups), 0o600); err != nil {
 		t.Fatal(err)

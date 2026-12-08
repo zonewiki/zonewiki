@@ -3,6 +3,7 @@ package wiki
 import (
 	"os"
 	"testing"
+	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 
 	"zonewiki/internal/taskmodel"
@@ -19,7 +20,7 @@ func heldWiki(t *testing.T) (*Wiki, string) {
 
 // userSection: the settings file's section of the user name, with more.
 func userSection(name, more string) string {
-	return "[user " + name + "]\npassword = " + HashPassword(name+"-pw") + "\n" + more
+	return "[user " + name + "]\npassword = " + people.HashPassword(name+"-pw") + "\n" + more
 }
 
 // whileHeld: change is made while a request is held open (BeginRequest),
@@ -78,7 +79,7 @@ func TestAWriteIsRefusedAtOnceByAChangeWaiting(t *testing.T) {
 			writeSettings(t, wk, path, userSection("alice", "")+userSection("bob", "disabled = yes\n"))
 		},
 		"a password": func(t *testing.T, wk *Wiki, path string) {
-			writeSettings(t, wk, path, "password = "+HashPassword("pw")+"\n")
+			writeSettings(t, wk, path, "password = "+people.HashPassword("pw")+"\n")
 		},
 	} {
 		t.Run(name, func(t *testing.T) {

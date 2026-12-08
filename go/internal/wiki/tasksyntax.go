@@ -14,6 +14,7 @@ import (
 	"time"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/oplog"
+	"zonewiki/internal/people"
 	"zonewiki/internal/taskmodel"
 )
 
@@ -333,7 +334,7 @@ func EmbedView(p TasksParams) string {
 }
 
 // IsTrue: a yes/no param (keep=1, home=yes).
-func IsTrue(v string) bool { return Truthy(strings.TrimSpace(v)) }
+func IsTrue(v string) bool { return people.Truthy(strings.TrimSpace(v)) }
 
 // TaskTagsLower: t's tags lowercase, as a set: a tag matches whatever its
 // case.

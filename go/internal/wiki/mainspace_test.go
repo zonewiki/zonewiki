@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 )
 
@@ -15,9 +16,9 @@ func inMain(t *testing.T, wk *Wiki) string {
 	var out []string
 	for who, user := range spaceAskers() {
 		switch m := wk.member(place.Everyone(), user); {
-		case m.owns():
+		case m.Owns():
 			out = append(out, who+"!")
-		case m.in():
+		case m.In():
 			out = append(out, who)
 		}
 	}
@@ -67,7 +68,7 @@ func TestAMainSpaceWithoutAFileIsNoOnes(t *testing.T) {
 	wk := spacesWiki(t)
 	writePages(t, wk, "plans", "notes/x")
 	for name, text := range map[string]string{"missing": "", "unreadable": "members = everyone\nowner = dana\n"} {
-		_ = os.Remove(wk.StatePath(spaceFilesDir, place.MainSpaceFile))
+		_ = os.Remove(wk.StatePath(people.SpaceFilesDir, place.MainSpaceFile))
 		if text != "" {
 			writeSpace(t, wk, place.MainSpaceFile, text)
 		}
@@ -85,7 +86,7 @@ func TestAMainSpaceWithoutAFileIsNoOnes(t *testing.T) {
 		}
 	}
 	bare := testWiki(t, nil)
-	_ = os.Remove(bare.StatePath(spaceFilesDir, place.MainSpaceFile))
+	_ = os.Remove(bare.StatePath(people.SpaceFilesDir, place.MainSpaceFile))
 	bare.takeSpacesNow()
 	if !bare.CanWrite(AsUser(""), "plans") || !bare.CanSee(AsUser(Visitor), "plans") {
 		t.Error("without users the main space isn't everyone's")
@@ -123,15 +124,15 @@ func TestWithinTheMainSpaceGoesByItsList(t *testing.T) {
 func TestTheMainSpacesFirstListIsWrittenOnce(t *testing.T) {
 	t.Parallel()
 	wk := spacesWiki(t)
-	_ = os.Remove(wk.StatePath(spaceFilesDir, place.MainSpaceFile))
+	_ = os.Remove(wk.StatePath(people.SpaceFilesDir, place.MainSpaceFile))
 	if err := wk.WriteMainSpace(""); err != nil {
 		t.Fatal(err)
 	}
-	b, _ := os.ReadFile(wk.StatePath(spaceFilesDir, place.MainSpaceFile))
+	b, _ := os.ReadFile(wk.StatePath(people.SpaceFilesDir, place.MainSpaceFile))
 	if string(b) != "members = everyone:writes, admins:owns\n" {
 		t.Errorf("the first list: %q", b)
 	}
-	log, _ := os.ReadFile(wk.StatePath(spacesLogName))
+	log, _ := os.ReadFile(wk.StatePath(people.SpacesLogName))
 	if !strings.Contains(string(log), `"space":"main","added":["everyone:writes","admins:owns"]`) {
 		t.Errorf("the log: %s", log)
 	}
@@ -140,7 +141,7 @@ func TestTheMainSpacesFirstListIsWrittenOnce(t *testing.T) {
 		if err := wk.WriteMainSpace(""); err != nil {
 			t.Fatal(err)
 		}
-		if b, _ := os.ReadFile(wk.StatePath(spaceFilesDir, place.MainSpaceFile)); string(b) != text {
+		if b, _ := os.ReadFile(wk.StatePath(people.SpaceFilesDir, place.MainSpaceFile)); string(b) != text {
 			t.Errorf("written over: %q", b)
 		}
 	}
@@ -412,7 +413,7 @@ func TestTheMainSpaceEndsNotByHand(t *testing.T) {
 	if !wk.ManagesSpace(dana, place.MainSpaceFile) {
 		t.Error("an admin doesn't manage the main space once its file says ended")
 	}
-	if err := wk.SpaceMembersOnHost(place.MainSpaceFile, []SpaceEntry{{"frank", SpaceOwns}}, nil); err != nil {
+	if err := wk.SpaceMembersOnHost(place.MainSpaceFile, []SpaceEntry{{Who: "frank", Role: people.SpaceOwns}}, nil); err != nil {
 		t.Errorf("the host can't change the main space's list: %v", err)
 	}
 	if got := wk.EndedSpaces(&Req{User: dana}); len(got) != 0 {

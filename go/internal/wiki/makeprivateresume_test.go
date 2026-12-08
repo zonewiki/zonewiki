@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"zonewiki/internal/people"
 )
 
 // makePrivateResumeState: what a Make private of shed leaves, said so two
@@ -90,7 +91,7 @@ func TestMakePrivateAgainFinishesAStoppedOne(t *testing.T) {
 		left string
 	}{
 		{"after the pages", func(t *testing.T, wk *Wiki) error {
-			lock := wk.StatePath(spaceFilesDir, "~alice", ".shed.lock")
+			lock := wk.StatePath(people.SpaceFilesDir, "~alice", ".shed.lock")
 			if err := os.MkdirAll(lock, 0o700); err != nil {
 				t.Fatal(err)
 			}
@@ -249,7 +250,7 @@ func TestMakePrivateAgainRefusesAFolderWhosePlainNamesAreHers(t *testing.T) {
 		!strings.Contains(err.Error(), "Only me") {
 		t.Fatalf("made private again: %v", err)
 	}
-	if !maps.Equal(before, filesUnder(t, filepath.Join(wk.Cfg.Data, "spaces"))) || !missing(wk.StatePath(spaceFilesDir, privateSpaceFile("alice", "shed"))) {
+	if !maps.Equal(before, filesUnder(t, filepath.Join(wk.Cfg.Data, "spaces"))) || !missing(wk.StatePath(people.SpaceFilesDir, privateSpaceFile("alice", "shed"))) {
 		t.Error("something was written")
 	}
 	if got := shownList(wk, "errands", page); got != "alice:errands" {

@@ -41,6 +41,7 @@ import (
 	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/oplog"
+	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/taskfiles"
@@ -114,11 +115,11 @@ func (wk *Wiki) spacesJournal() string { return wk.StatePath("spaces-move.json")
 // reservedSpaceName: a name the move into spaces/ won't give a group's
 // folder there: private (the route /private opens one's own place, and a
 // group's page there would read as one's own), everyone (the shared place,
-// noGroupsName), main and admins (names Zonewiki keeps for itself in
+// NoGroupsWord), main and admins (names Zonewiki keeps for itself in
 // spaces/), shared (once the word of the main space's lists, SharedWord).
 func reservedSpaceName(name string) bool {
 	switch name {
-	case place.FormerUsersFolder(), noGroupsName, "main", "admins", place.SharedWord:
+	case place.FormerUsersFolder(), people.NoGroupsWord, "main", "admins", place.SharedWord:
 		return true
 	}
 	return false
@@ -339,7 +340,7 @@ func (wk *Wiki) mainSpaceAtUpgrade(format int) error {
 	}
 	if err := wk.writeMainSpaceAtStart("", true); err != nil {
 		return fmt.Errorf("%s can't be written (%v), and the wiki's upgrade to spaces writes it: mend it (the folder, its owner, the disk) "+
-			"and start again", spaceFileName(place.MainSpaceFile), err)
+			"and start again", people.SpaceFileName(place.MainSpaceFile), err)
 	}
 	return nil
 }
@@ -542,8 +543,8 @@ func (wk *Wiki) whoseNow(s *Settings, e string) string {
 	switch made := !mine && place.SpaceName(name); {
 	case mine && s.Users[user] != nil:
 		return "(" + user + "'s)"
-	case made && Exists(wk.StatePath(spaceFilesDir, name)):
-		return "(the space " + name + "'s, whom " + spaceFileName(name) + " takes in)"
+	case made && Exists(wk.StatePath(people.SpaceFilesDir, name)):
+		return "(the space " + name + "'s, whom " + people.SpaceFileName(name) + " takes in)"
 	case made:
 		return "(no space's file: seen by no one until an admin says who is in it)"
 	}
@@ -591,7 +592,7 @@ func (m *spacesMove) groupStops(s *Settings) {
 	for _, g := range KnownGroups(s) {
 		if reservedSpaceName(g) {
 			m.stops = append(m.stops, fmt.Sprintf("the group %s has a name spaces/ keeps for itself (%s, %s, main, admins, shared): "+
-				"rename the group (Groups) or take it out of %s", g, place.FormerUsersFolder(), noGroupsName, ConfigName()))
+				"rename the group (Groups) or take it out of %s", g, place.FormerUsersFolder(), people.NoGroupsWord, people.ConfigName()))
 		}
 	}
 }
@@ -781,7 +782,7 @@ func (wk *Wiki) usersCame(old, s *Settings, f *settingsfile.File) (*Settings, er
 		}
 	}
 	if err := wk.writeMainSpace("", false); err != nil {
-		oplog.Logf("%s can't be written (%v): the main space is no one's until it is", spaceFileName(place.MainSpaceFile), err)
+		oplog.Logf("%s can't be written (%v): the main space is no one's until it is", people.SpaceFileName(place.MainSpaceFile), err)
 	}
 	return wk.noshareInFile(s, f)
 }
@@ -802,7 +803,7 @@ func (wk *Wiki) firstUsersPlan(s *Settings) (int, *spacesMove, error) {
 	format, err := wk.readWikiFormat()
 	if err != nil {
 		return format, nil, fmt.Errorf("%s names users now, and %s can't be read (%v): with users it must say format %d first",
-			ConfigName(), FormatFileName, err, spacesFormat)
+			people.ConfigName(), FormatFileName, err, spacesFormat)
 	}
 	if format >= spacesFormat {
 		return format, nil, nil
@@ -811,10 +812,10 @@ func (wk *Wiki) firstUsersPlan(s *Settings) (int, *spacesMove, error) {
 	switch {
 	case err != nil:
 		return format, nil, fmt.Errorf("%s names users now, and what the move into spaces/ would take can't be read (%v): %w, "+
-			"which stops until it is mended", ConfigName(), err, errUsersAtStart)
+			"which stops until it is mended", people.ConfigName(), err, errUsersAtStart)
 	case m.resumed || len(m.Folders) > 0 || len(m.stops) > 0:
 		return format, nil, fmt.Errorf("%s names users now, and private/ or groups/ hold folders that move into spaces/ with users (zonewiki "+
-			"upgrade --dry-run says what): %w", ConfigName(), errUsersAtStart)
+			"upgrade --dry-run says what): %w", people.ConfigName(), errUsersAtStart)
 	}
 	return format, m, nil
 }
@@ -886,8 +887,8 @@ func (wk *Wiki) spacesMoveDryRun() (lines []string, folders []folderMove, stop e
 	if !m.resumed && len(m.Folders) == 0 && len(m.stops) == 0 {
 		lines = []string{fmt.Sprintf("Nothing to move: the start notes format %d (%s), in a commit of its own if it isn't.", spacesFormat, FormatFileName)}
 		if format < spacesFormat && !wk.mainSpaceFileThere() {
-			lines = append(lines, fmt.Sprintf("It writes the main space's member list, %s: members = %s.", spaceFileName(place.MainSpaceFile),
-				strings.Join(entryWords(mainFirstList), ", ")))
+			lines = append(lines, fmt.Sprintf("It writes the main space's member list, %s: members = %s.", people.SpaceFileName(place.MainSpaceFile),
+				strings.Join(entryWords(people.MainFirstList), ", ")))
 		}
 		return append(lines, m.leftLines()...), nil, nil
 	}
@@ -964,10 +965,10 @@ func (wk *Wiki) whoseMoved(m *spacesMove, f folderMove) string {
 		return f.User + "'s"
 	case f.User != "":
 		return "no such user: seen by no one until a user named " + f.User + " is added"
-	case !slices.Contains(KnownGroups(s), g) && Exists(wk.StatePath(spaceFilesDir, g)):
-		return "no such group, and " + spaceFileName(g) + " is there: the start stops until it is removed or the group added"
+	case !slices.Contains(KnownGroups(s), g) && Exists(wk.StatePath(people.SpaceFilesDir, g)):
+		return "no such group, and " + people.SpaceFileName(g) + " is there: the start stops until it is removed or the group added"
 	case slices.Contains(m.filesKept, g):
-		return "the space " + g + "'s, whom " + spaceFileName(g) + " takes in, kept as it is"
+		return "the space " + g + "'s, whom " + people.SpaceFileName(g) + " takes in, kept as it is"
 	case slices.Contains(KnownGroups(s), g):
 		var owners []string
 		for _, w := range m.Spaces[g] {

@@ -170,7 +170,7 @@ Where a guard is named, it fails for a forgotten step; where none is, only the r
 When a guard fails, read its message and do what it asks; its detail is in Guards in `docs/spec/testing.md`.
 
 - No database, files are the only storage; no build step or bundler for the browser code.
-- **One permission model** (the access code in `go/internal/wiki/`: `place.go` and `go/internal/place` what a place is and where it is kept, `membership.go` who is in one, `access.go` who may see and change what, `placewords.go` how a place is said and shown; The permission model in `docs/spec/security.md`):
+- **One permission model** (the access code in `go/internal/wiki/`: `place.go` and `go/internal/place` what a place is and where it is kept, `membership.go` and `go/internal/people` who is in one, `access.go` who may see and change what, `placewords.go` how a place is said and shown; The permission model in `docs/spec/security.md`):
   every route and tool that shows, lists or changes a page, task or list asks it (`CanSee`, `CanWrite`, `CanSeePath`, `CanSeeTask`, `CanSeeList`, `CanWriteList`; of a place `Sees`, `seesTasksAt`, `Writes`, `MayWriteTasksAt`), denies by default, and holds for `Visitor` too: never test `user != ""`.
   A page's or list's place is who sees it (`PlaceOf`, `OwnerPlace`): nothing outside `spaces/` is everyone's by its place alone; code that asks "is this private" says which it means (`Place.Shared`, `Own`, `Within`).
   Who is in a place is one question, `member`, answered from the place's member list (none, or one that can't be read: no one's); who is in a group (`MemberOf`, `GroupMembers`) is a fact about people, never asked to decide which page, task or list an asker sees.

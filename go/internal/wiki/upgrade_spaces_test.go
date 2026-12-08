@@ -17,6 +17,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/taskfiles"
@@ -40,10 +41,10 @@ func oldLayoutWiki(t *testing.T) *Wiki {
 		t.Skip("no git")
 	}
 	user := func(name, more string) string {
-		return "[user " + name + "]\npassword = " + HashPassword(name+"-pw") + "\n" + more
+		return "[user " + name + "]\npassword = " + people.HashPassword(name+"-pw") + "\n" + more
 	}
 	wk, _ := configWiki(t, user("alice", "groups = dev\n")+user("bob", "")+"[group ops]\nowners = bob\n[group qa]\nowners = alice\n")
-	if err := os.RemoveAll(wk.StatePath(spaceFilesDir)); err != nil || os.Remove(wk.StatePath(spacesLogName)) != nil {
+	if err := os.RemoveAll(wk.StatePath(people.SpaceFilesDir)); err != nil || os.Remove(wk.StatePath(people.SpacesLogName)) != nil {
 		t.Fatal("the spaces' files are still there")
 	}
 	wk.takeSpacesNow()
@@ -631,7 +632,7 @@ func TestUsersCameRefusedWhereFoldersMove(t *testing.T) {
 	wk := layoutWiki(t, "1", "private/notes.txt", "x\n")
 	_ = os.MkdirAll(filepath.Join(wk.Cfg.Data, "groups", "dev", "empty"), 0o777)
 	users := wk.Settings().Users
-	_ = os.Remove(wk.StatePath(spaceFilesDir, place.MainSpaceFile))
+	_ = os.Remove(wk.StatePath(people.SpaceFilesDir, place.MainSpaceFile))
 	if got, err := wk.usersCame(&Settings{}, &Settings{Users: users}, nil); err != nil || got == nil {
 		t.Fatalf("with nothing to move: %v", err)
 	}
@@ -651,8 +652,8 @@ func TestUsersCameThroughTheServerWaitForTheStart(t *testing.T) {
 	writeTestPage(t, wk, "private/alice/diary.md")
 	_ = os.WriteFile(wk.formatPath(), []byte("1\n"), 0o666)
 	err := wk.ChangeSettings("alice", func(f *settingsfile.File) error {
-		f.Set("alice", "password", HashPassword("alice-pw"))
-		f.Set("alice", "role", RoleAdmin)
+		f.Set("alice", "password", people.HashPassword("alice-pw"))
+		f.Set("alice", "role", people.RoleAdmin)
 		return nil
 	})
 	var refused *SettingsRefused
@@ -793,7 +794,7 @@ func layoutWiki(t *testing.T, format string, files ...string) *Wiki {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
 	}
-	wk, _ := configWiki(t, "[user alice]\npassword = "+HashPassword("alice-pw")+"\ngroups = dev\n[user bob]\npassword = "+HashPassword("bob-pw")+"\n")
+	wk, _ := configWiki(t, "[user alice]\npassword = "+people.HashPassword("alice-pw")+"\ngroups = dev\n[user bob]\npassword = "+people.HashPassword("bob-pw")+"\n")
 	if format != "" {
 		files = append(files, ".zone-format", format+"\n")
 	}
@@ -1108,7 +1109,7 @@ func TestMoveToSpacesCountsNoCommitFromBefore(t *testing.T) {
 // is its first commit after the start's own.
 func TestMoveToSpacesUnbornHead(t *testing.T) {
 	t.Parallel()
-	wk, _ := configWiki(t, "[group ops]\n[user bob]\npassword = "+HashPassword("bob-pw")+"\n")
+	wk, _ := configWiki(t, "[group ops]\n[user bob]\npassword = "+people.HashPassword("bob-pw")+"\n")
 	for rel, text := range map[string]string{"groups/ops/notes.md": "# Ops\n", "index.md": "[[groups/ops/notes]]\n", ".zone-format": "1\n"} {
 		p := filepath.Join(wk.Cfg.Data, filepath.FromSlash(rel))
 		_ = os.MkdirAll(filepath.Dir(p), 0o777)
@@ -1214,7 +1215,7 @@ func TestPastNoshareReadsNothingAtTheOldPath(t *testing.T) {
 // usersCame's noshare change is overwritten by the stale settings.
 func TestMoveToSpacesNoshareInEffectAfterUsersCame(t *testing.T) {
 	t.Parallel()
-	hash := HashPassword("pw")
+	hash := people.HashPassword("pw")
 	wk, path := configWiki(t, "password = "+hash+"\nnoshare = private/\n")
 	p := filepath.Join(wk.Cfg.Data, "notes/diary.md")
 	_ = os.MkdirAll(filepath.Dir(p), 0o777)
@@ -1300,7 +1301,7 @@ func TestMoveToSpacesIgnoredOnlyFolder(t *testing.T) {
 // its folders in spaces/ added.
 func TestMoveToSpacesNoshareOfTheChangeKept(t *testing.T) {
 	t.Parallel()
-	hash := HashPassword("pw")
+	hash := people.HashPassword("pw")
 	wk, path := configWiki(t, "password = "+hash+"\nnoshare = private/\n")
 	_ = os.WriteFile(wk.formatPath(), []byte("1\n"), 0o666)
 	if err := os.WriteFile(path, []byte("noshare = groups/dev/\n[user alice]\npassword = "+hash+"\n"), 0o600); err != nil {
@@ -1319,7 +1320,7 @@ func TestMoveToSpacesNoshareOfTheChangeKept(t *testing.T) {
 // settings file's), and a start with users stops.
 func TestMoveToSpacesNeedsTheFormatWritten(t *testing.T) {
 	t.Parallel()
-	hash := HashPassword("pw")
+	hash := people.HashPassword("pw")
 	wk, path := configWiki(t, "password = "+hash+"\n")
 	if err := os.MkdirAll(filepath.Join(wk.formatPath(), "x"), 0o777); err != nil { // a folder where the file goes
 		t.Fatal(err)
@@ -1377,7 +1378,7 @@ func TestMoveToSpacesJournalKeepsTheOneBefore(t *testing.T) {
 // settings file's path; a text with alice for it to change to.
 func fix4Users(t *testing.T, noshare string) (*Wiki, string, string) {
 	t.Helper()
-	hash := HashPassword("pw")
+	hash := people.HashPassword("pw")
 	wk, path := configWiki(t, "password = "+hash+"\nnoshare = "+noshare+"\n")
 	writeTestPage(t, wk, "notes/diary.md")
 	_ = os.WriteFile(wk.formatPath(), []byte("1\n"), 0o666)
@@ -1394,7 +1395,7 @@ func TestMoveToSpacesReloadTakesOnlyCheckedSettings(t *testing.T) {
 	if err := os.WriteFile(path, []byte(withAlice), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	s, _ := LoadSettings(mustParse(t, withAlice))
+	s, _ := people.LoadSettings(mustParse(t, withAlice))
 	// The newer edit: no users, no password (only a restart takes that).
 	if err := os.WriteFile(path, []byte("noshare = private/, notes/secret/\n"), 0o600); err != nil {
 		t.Fatal(err)
@@ -1431,8 +1432,8 @@ func TestMoveToSpacesRefusedChangeIsTold(t *testing.T) {
 	before := fileText(t, path)
 	formatUnwritable(t, wk)
 	err := wk.ChangeSettings("", func(f *settingsfile.File) error {
-		f.Set("alice", "password", HashPassword("alice-pw"))
-		f.Set("alice", "role", RoleAdmin)
+		f.Set("alice", "password", people.HashPassword("alice-pw"))
+		f.Set("alice", "role", people.RoleAdmin)
 		return nil
 	})
 	if err == nil || wk.Settings().Users != nil {
@@ -1498,16 +1499,16 @@ func TestMoveToSpacesNoshareFailsAtStart(t *testing.T) {
 // it in the log.
 func emptyMain(t *testing.T, wk *Wiki) {
 	t.Helper()
-	_ = os.MkdirAll(wk.StatePath(spaceFilesDir), 0o700)
-	_ = os.Remove(wk.StatePath(spacesLogName))
-	if err := os.WriteFile(wk.StatePath(spaceFilesDir, place.MainSpaceFile), nil, 0o600); err != nil {
+	_ = os.MkdirAll(wk.StatePath(people.SpaceFilesDir), 0o700)
+	_ = os.Remove(wk.StatePath(people.SpacesLogName))
+	if err := os.WriteFile(wk.StatePath(people.SpaceFilesDir, place.MainSpaceFile), nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
 }
 
 // mainLogged: the log has a line of the main space's file.
 func mainLogged(wk *Wiki) bool {
-	b, _ := os.ReadFile(wk.StatePath(spacesLogName))
+	b, _ := os.ReadFile(wk.StatePath(people.SpacesLogName))
 	return strings.Contains(string(b), `"space":"main"`)
 }
 
@@ -1524,7 +1525,7 @@ func TestMoveToSpacesWritesAnEmptyMainAgain(t *testing.T) {
 		if err != nil || format != spacesFormat {
 			t.Fatalf("the start: %d %v", format, err)
 		}
-		if sp := readSpace(wk.StatePath(spaceFilesDir, place.MainSpaceFile), place.MainSpaceFile); !sameFirstList(sp, mainFirstList) {
+		if sp := people.ReadSpace(wk.StatePath(people.SpaceFilesDir, place.MainSpaceFile), place.MainSpaceFile); !sameFirstList(sp, people.MainFirstList) {
 			t.Errorf("main: %+v", sp)
 		}
 		if !mainLogged(wk) || !strings.Contains(said, "is empty") {
@@ -1544,10 +1545,10 @@ func TestEmptyMainAfterTheUpgradeIsNoOnes(t *testing.T) {
 		}
 		wk.takeSpacesNow()
 	})
-	if sp := readSpace(wk.StatePath(spaceFilesDir, place.MainSpaceFile), place.MainSpaceFile); sp.Broken == "" || len(sp.Entries) > 0 {
+	if sp := people.ReadSpace(wk.StatePath(people.SpaceFilesDir, place.MainSpaceFile), place.MainSpaceFile); sp.Broken == "" || len(sp.Entries) > 0 {
 		t.Errorf("main: %+v", sp)
 	}
-	if !strings.Contains(said, "main can't be read") || fileText(t, wk.StatePath(spaceFilesDir, place.MainSpaceFile)) != "" {
+	if !strings.Contains(said, "main can't be read") || fileText(t, wk.StatePath(people.SpaceFilesDir, place.MainSpaceFile)) != "" {
 		t.Errorf("said %q", said)
 	}
 }
@@ -1647,7 +1648,7 @@ func TestFormatGoneLeavesAnEmptiedMain(t *testing.T) {
 	if _, err := startMove(t, wk); err != nil {
 		t.Fatal(err)
 	}
-	main := wk.StatePath(spaceFilesDir, place.MainSpaceFile)
+	main := wk.StatePath(people.SpaceFilesDir, place.MainSpaceFile)
 	if err := os.WriteFile(main, nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -1771,8 +1772,8 @@ func TestMoveToSpacesCommitsTheTreeOfOneCommit(t *testing.T) {
 // would lead where no page is. Changes offers no Undo for it either.
 func TestMoveToSpacesLinksAreNoUndos(t *testing.T) {
 	t.Parallel()
-	wk, _ := configWiki(t, "[user alice]\npassword = "+HashPassword("pw")+"\n")
-	if err := os.RemoveAll(wk.StatePath(spaceFilesDir)); err != nil {
+	wk, _ := configWiki(t, "[user alice]\npassword = "+people.HashPassword("pw")+"\n")
+	if err := os.RemoveAll(wk.StatePath(people.SpaceFilesDir)); err != nil {
 		t.Fatal(err)
 	}
 	wk.takeSpacesNow()
@@ -2075,8 +2076,8 @@ func TestMoveToSpacesSavedChangesUndoSaysWhy(t *testing.T) {
 func TestMoveToSpacesSavedChangesUndo(t *testing.T) {
 	t.Parallel()
 	for _, edited := range []string{"", "_tasks/tasks.json", "groups/dev/x.md"} {
-		wk, _ := configWiki(t, "[user alice]\npassword = "+HashPassword("pw")+"\n")
-		if err := os.RemoveAll(wk.StatePath(spaceFilesDir)); err != nil {
+		wk, _ := configWiki(t, "[user alice]\npassword = "+people.HashPassword("pw")+"\n")
+		if err := os.RemoveAll(wk.StatePath(people.SpaceFilesDir)); err != nil {
 			t.Fatal(err)
 		}
 		wk.takeSpacesNow()

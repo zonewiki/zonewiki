@@ -104,7 +104,7 @@ func (wk *Wiki) mentionsBefore(by string, changed []string) (pages map[string]st
 	}
 	for rel := range pages {
 		if r := wk.RunGit("--literal-pathspecs", "show", "HEAD:"+rel); r.Code == 0 {
-			for _, name := range namesIn(r.Stdout, s.canBeTold) {
+			for _, name := range namesIn(r.Stdout, s.CanBeTold) {
 				if !slices.Contains(before, name) {
 					before = append(before, name)
 				}
@@ -126,7 +126,7 @@ func (wk *Wiki) tellMentions(by, sha string, pages map[string]string, before []s
 		if !ok {
 			continue // the page went with this commit
 		}
-		for _, name := range namesIn(text, s.canBeTold) {
+		for _, name := range namesIn(text, s.CanBeTold) {
 			if name == by || slices.Contains(before, name) || !wk.CanSee(AsUser(name), slug) {
 				continue
 			}
@@ -334,7 +334,7 @@ func (wk *Wiki) UnreadMentions(user string, slugs ...string) {
 }
 
 // MentionChips: whether @name is shown as a chip to the request's reader,
-// on the page slug: the name of a user who is told by it (canBeTold, and
+// on the page slug: the name of a user who is told by it (CanBeTold, and
 // sees the page), and whether it is the reader's own. On no page ("": a
 // task's text) the name of a user a task can be given to, as a task's
 // mentions go (mentionsOf). nil, so every name stays text, without users
@@ -367,7 +367,7 @@ func (wk *Wiki) MentionableOn(user Asker, slug string, self bool) []string {
 	case !wk.CanSee(user, slug):
 		return nil
 	default:
-		names = slices.DeleteFunc(wk.PlaceSeers(wk.PlaceOf(slug)), func(name string) bool { return !s.canBeTold(name) })
+		names = slices.DeleteFunc(wk.PlaceSeers(wk.PlaceOf(slug)), func(name string) bool { return !s.CanBeTold(name) })
 	}
 	if !self {
 		names = slices.DeleteFunc(slices.Clone(names), func(name string) bool { return name == user.Name })

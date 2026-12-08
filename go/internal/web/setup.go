@@ -18,6 +18,7 @@ import (
 	"strings"
 	"unicode/utf8"
 	"zonewiki/internal/oplog"
+	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/wiki"
@@ -100,7 +101,7 @@ func (sv *Server) setupRoute(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/", http.StatusFound)
 		return
 	}
-	v := &setupView{ConfigName: wiki.ConfigName(), Asked: sv.needsSetup(s), HasToken: s.MCPToken != "" || s.MCPReadToken != ""}
+	v := &setupView{ConfigName: people.ConfigName(), Asked: sv.needsSetup(s), HasToken: s.MCPToken != "" || s.MCPReadToken != ""}
 	if sv.wk.UsersAwaitStart() {
 		v.Restart = "Saved: " + sv.wk.SettingsError()
 	} else if r.Method == http.MethodPost {
@@ -128,9 +129,9 @@ func setupFormError(r *http.Request, name, password string) string {
 	switch {
 	case name != "" && !place.UserNameRE.MatchString(name):
 		return "A user name has lowercase letters, digits and hyphens (alice, mary-ann)."
-	case wiki.NewUserNameRefused(name):
-		return wiki.ReservedNameMsg(name).String()
-	case utf8.RuneCountInString(password) < wiki.PasswordMin:
+	case people.NewUserNameRefused(name):
+		return people.ReservedNameMsg(name).String()
+	case utf8.RuneCountInString(password) < people.PasswordMin:
 		return "Choose a password of at least 8 characters."
 	case password != r.PostFormValue("again"):
 		return "The passwords differ."
@@ -142,7 +143,7 @@ func setupFormError(r *http.Request, name, password string) string {
 // with a name the first user; done: the answer is sent, else v says why it
 // wasn't set.
 func (sv *Server) setLogin(w http.ResponseWriter, r *http.Request, v *setupView, name, password string) (done bool) {
-	hash := wiki.HashPassword(password)
+	hash := people.HashPassword(password)
 	// The first user is in the main space from the moment they are
 	// one: its first list is written before the settings name them
 	// (without users the file is asked nothing).
@@ -188,8 +189,8 @@ func firstLogin(name, hash string) func(f *settingsfile.File) error {
 			return nil
 		}
 		f.Set(name, "password", hash)
-		f.Set(name, "role", wiki.RoleAdmin) // the first user manages the others
-		f.Unset("", "mcp-token")            // with users each has their own
+		f.Set(name, "role", people.RoleAdmin) // the first user manages the others
+		f.Unset("", "mcp-token")              // with users each has their own
 		f.Unset("", "mcp-read-token")
 		return nil
 	}

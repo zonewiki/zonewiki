@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"zonewiki/internal/people"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
 )
@@ -285,8 +286,8 @@ func TestSetupRouteClosedSendsHome(t *testing.T) {
 		config string
 		remote bool
 	}{
-		"password":         {config: "password = " + wiki.HashPassword("wiki-pw") + "\n"},
-		"user":             {config: "[user alice]\npassword = " + wiki.HashPassword("alice-pw") + "\n"},
+		"password":         {config: "password = " + people.HashPassword("wiki-pw") + "\n"},
+		"user":             {config: "[user alice]\npassword = " + people.HashPassword("alice-pw") + "\n"},
 		"no-login, remote": {config: "no-login = yes\n", remote: true},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -335,7 +336,7 @@ func TestLoginWithoutALoginSendsHome(t *testing.T) {
 // The wiki's password (no users) is checked whatever name the form sends;
 // a wrong one gets no session, and past five the right one waits (429).
 func TestLoginWithTheWikisPassword(t *testing.T) {
-	wk, _ := wikitest.ConfigWiki(t, "password = "+wiki.HashPassword("wiki-pw-1")+"\n")
+	wk, _ := wikitest.ConfigWiki(t, "password = "+people.HashPassword("wiki-pw-1")+"\n")
 	wk.SessionKey = []byte(strings.Repeat("k", 64))
 	h := web(wk).NewHandler()
 	if w := gatesLogin(t, h, "anyone", "wiki-pw-1"); w.Code != http.StatusFound || w.Header().Get("Set-Cookie") == "" {
@@ -362,13 +363,13 @@ func TestLoginAccountKeys(t *testing.T) {
 		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 		return loginAccount(s, req)
 	}
-	noUsers, _ := wikitest.ConfigWiki(t, "password = "+wiki.HashPassword("wiki-pw-1")+"\n")
+	noUsers, _ := wikitest.ConfigWiki(t, "password = "+people.HashPassword("wiki-pw-1")+"\n")
 	for _, name := range []string{"", "alice", "?", "a b"} {
 		if k := keyOf(noUsers.Settings(), name); k != "" {
 			t.Errorf("without users %q is keyed %q", name, k)
 		}
 	}
-	users, _ := wikitest.ConfigWiki(t, "[user alice]\npassword = "+wiki.HashPassword("alice-pw")+"\n")
+	users, _ := wikitest.ConfigWiki(t, "[user alice]\npassword = "+people.HashPassword("alice-pw")+"\n")
 	for name, want := range map[string]string{
 		"alice": "alice", " Alice ": "alice", "ALICE": "alice", "bob": "bob", "a-b-1": "a-b-1",
 		strings.Repeat("a", 64): strings.Repeat("a", 64), strings.Repeat("a", 65): "?",

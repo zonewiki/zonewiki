@@ -18,6 +18,7 @@ package wiki
 import (
 	"slices"
 	"strings"
+	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/settingsfile"
 )
@@ -44,9 +45,9 @@ func KnownGroups(s *Settings) []string {
 // GroupsNamed: the groups text names, each one of those given (a field
 // takes only a group there is), or why not.
 func GroupsNamed(text string, known []string) ([]string, error) {
-	named, bad := ParseGroups(text)
+	named, bad := people.ParseGroups(text)
 	if bad != "" {
-		return nil, RefuseSaid(RefusedInvalid, GroupNameWhy(bad))
+		return nil, RefuseSaid(RefusedInvalid, people.GroupNameWhy(bad))
 	}
 	for _, g := range named {
 		if !slices.Contains(known, g) {
@@ -85,14 +86,14 @@ func GroupTakenMsg(name string) said {
 // OneGroupName: the one group's name text names, or why it is none: also
 // a name no group may have (GroupNameKept).
 func OneGroupName(text string) (string, error) {
-	named, bad := ParseGroups(text)
-	if NoGroupsName(bad) {
-		return "", RefuseSaid(RefusedInvalid, GroupNameWhy(bad))
+	named, bad := people.ParseGroups(text)
+	if people.NoGroupsName(bad) {
+		return "", RefuseSaid(RefusedInvalid, people.GroupNameWhy(bad))
 	}
 	if bad != "" || len(named) != 1 {
-		return "", Refuse(msgGroupNameInvalid, strings.TrimSpace(text), MsgGroupNameRule.With())
+		return "", Refuse(people.MsgGroupNameInvalid, strings.TrimSpace(text), people.MsgGroupNameRule.With())
 	}
-	if GroupNameKept(named[0]) {
+	if people.GroupNameKept(named[0]) {
 		return "", RefuseAs(RefusedInvalid, msgGroupNameKept, named[0])
 	}
 	return named[0], nil
@@ -100,7 +101,7 @@ func OneGroupName(text string) (string, error) {
 
 // usersNamed: the users text names, or the first that is none.
 func usersNamed(s *Settings, text string) ([]string, error) {
-	names, bad := ParseNames(text)
+	names, bad := people.ParseNames(text)
 	if bad == "" {
 		for _, n := range names {
 			if s.Users[n] == nil {

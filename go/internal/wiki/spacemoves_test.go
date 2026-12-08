@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"zonewiki/internal/people"
 	"zonewiki/internal/taskmodel"
 )
 
@@ -17,7 +18,7 @@ import (
 func taskMoveWiki(t *testing.T) *Wiki {
 	t.Helper()
 	user := func(name, more string) string {
-		return "[user " + name + "]\npassword = " + HashPassword(name+"-pw") + "\n" + more
+		return "[user " + name + "]\npassword = " + people.HashPassword(name+"-pw") + "\n" + more
 	}
 	wk, _ := configWiki(t, user("alice", "groups = dev\n")+user("bob", "")+user("carol", "")+user("vera", "role = viewer\n"))
 	writeSpace(t, wk, "garden", "members = alice:owns, bob:writes\n")

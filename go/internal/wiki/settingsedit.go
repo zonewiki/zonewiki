@@ -16,6 +16,7 @@ import (
 	"strings"
 	"time"
 	"zonewiki/internal/oplog"
+	"zonewiki/internal/people"
 	"zonewiki/internal/settingsfile"
 )
 
@@ -25,7 +26,7 @@ import (
 func (wk *Wiki) SaveConfig(f *settingsfile.File) error {
 	_, moved, err := wk.saveConfig(f, "", nil)
 	if moved {
-		return fmt.Errorf("not changed: %s changed while this command ran. Run it again.", ConfigName())
+		return fmt.Errorf("not changed: %s changed while this command ran. Run it again.", people.ConfigName())
 	}
 	return err
 }
@@ -58,13 +59,13 @@ func (wk *Wiki) saveConfig(f *settingsfile.File, by string, renamed map[string]s
 		}
 		f.Lines = append(header, f.Lines...)
 	}
-	parsed, err := ParseConfig(f.Text())
+	parsed, err := people.ParseConfig(f.Text())
 	var s *Settings
 	if err == nil {
-		s, err = LoadSettings(parsed)
+		s, err = people.LoadSettings(parsed)
 	}
 	if err == nil {
-		err = KeepsAdmin(SettingsOf(f.Read), s)
+		err = people.KeepsAdmin(SettingsOf(f.Read), s)
 	}
 	if err == nil {
 		err = noLoginBesideLogin(f, s)
@@ -118,9 +119,9 @@ func (wk *Wiki) saveConfig(f *settingsfile.File, by string, renamed map[string]s
 // settingsError: what is wrong with the settings text makes, nil if
 // nothing is.
 func settingsError(text string) error {
-	f, err := ParseConfig(text)
+	f, err := people.ParseConfig(text)
 	if err == nil {
-		_, err = LoadSettings(f)
+		_, err = people.LoadSettings(f)
 	}
 	return err
 }
@@ -138,8 +139,8 @@ func settingsError(text string) error {
 // user and group would count as made, and every entry naming one would be
 // taken out.
 func (wk *Wiki) settingsBefore(text string) (s *Settings, known bool) {
-	if f, err := ParseConfig(text); err == nil {
-		if s, err := LoadSettings(f); err == nil {
+	if f, err := people.ParseConfig(text); err == nil {
+		if s, err := people.LoadSettings(f); err == nil {
 			return s, true
 		}
 	}
@@ -183,8 +184,8 @@ func noLoginBesideLogin(f *settingsfile.File, s *Settings) error {
 // SettingsOf: the settings text makes; empty ones if it has an error (a
 // file Zonewiki doesn't start with has no admin to keep).
 func SettingsOf(text string) *Settings {
-	if f, err := ParseConfig(text); err == nil {
-		if s, err := LoadSettings(f); err == nil {
+	if f, err := people.ParseConfig(text); err == nil {
+		if s, err := people.LoadSettings(f); err == nil {
 			return s
 		}
 	}
@@ -194,7 +195,7 @@ func SettingsOf(text string) *Settings {
 // SetUserRole writes a user's role in the settings file (editor, the
 // default: no key). One edit for the command and the admin page.
 func SetUserRole(f *settingsfile.File, name, role string) {
-	if role == RoleEditor {
+	if role == people.RoleEditor {
 		f.Unset(name, "role")
 	} else {
 		f.Set(name, "role", role)
@@ -242,7 +243,7 @@ func setGroupKey(f *settingsfile.File, name, key string, values []string) {
 		return
 	}
 	f.UnsetGroup(name, key)
-	if parsed, err := ParseConfig(f.Text()); err == nil {
+	if parsed, err := people.ParseConfig(f.Text()); err == nil {
 		if g := parsed.Group(name); g != nil && len(g.Values) == 0 {
 			f.RemoveGroup(name)
 		}
@@ -288,7 +289,7 @@ func (wk *Wiki) ChangeSettings(user string, edit func(f *settingsfile.File) erro
 // changeSettings: ChangeSettings, renamed saying which groups the change
 // renames (old → new name), so the spaces' lists carry them (saveConfig).
 func (wk *Wiki) changeSettings(user string, renamed map[string]string, edit func(f *settingsfile.File) error) error {
-	f, err := ReadConfigFile(wk.ConfigPath())
+	f, err := people.ReadConfigFile(wk.ConfigPath())
 	if err != nil {
 		return err
 	}
@@ -300,7 +301,7 @@ func (wk *Wiki) changeSettings(user string, renamed map[string]string, edit func
 		return err
 	}
 	if _, moved, err := wk.saveConfig(f, user, renamed); moved {
-		return fmt.Errorf("not changed: %s changed while this was saved. Try again.", ConfigName())
+		return fmt.Errorf("not changed: %s changed while this was saved. Try again.", people.ConfigName())
 	} else if err != nil {
 		return err
 	}

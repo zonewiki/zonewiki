@@ -12,6 +12,7 @@ import (
 	"zonewiki/internal/asker"
 	"zonewiki/internal/mcp"
 	"zonewiki/internal/oplog"
+	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/wiki"
 )
@@ -28,7 +29,7 @@ func (sv *Server) takeUploadTicket(r *http.Request) (wiki.UploadTicket, bool) {
 	}
 	sv.wk.UploadTickets.Lock()
 	defer sv.wk.UploadTickets.Unlock()
-	hash := wiki.HashToken(given)
+	hash := people.HashToken(given)
 	t, found := sv.wk.UploadTickets.ByHash[hash]
 	delete(sv.wk.UploadTickets.ByHash, hash)
 	if !found || !sv.wk.Now().Before(t.Expires) || !validGrantUser(sv.wk.Settings(), t.User.Name) {

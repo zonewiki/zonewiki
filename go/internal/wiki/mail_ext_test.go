@@ -3,7 +3,7 @@ package wiki_test
 import (
 	"strings"
 	"testing"
-	"zonewiki/internal/wiki"
+	"zonewiki/internal/people"
 )
 
 func TestValidEmail(t *testing.T) {
@@ -14,7 +14,7 @@ func TestValidEmail(t *testing.T) {
 		"ann@example.org\r\nBcc: x@y.org": false, "ann@exa mple.org": false, "a,b@example.org": false,
 		strings.Repeat("a", 250) + "@x.org": false,
 	} {
-		if wiki.ValidEmail(addr) != want {
+		if people.ValidEmail(addr) != want {
 			t.Errorf("ValidEmail(%q) = %v", addr, !want)
 		}
 	}

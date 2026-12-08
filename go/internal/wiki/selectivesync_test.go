@@ -9,6 +9,7 @@ import (
 	"sync"
 	"testing"
 	"zonewiki/internal/atomicfile"
+	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/taskmodel"
 )
@@ -55,7 +56,7 @@ func durablyWritten(synced []string, path string) bool {
 // of a removed user taken out), a list registry, the data format, the
 // records of a new task's uploads.
 func TestTheFilesOfWhoSeesWhatAreWrittenDurably(t *testing.T) {
-	wk, _ := configWiki(t, "[user alice]\npassword = "+HashPassword("a")+"\ngroups = dev\n[user bob]\npassword = "+HashPassword("b")+"\n")
+	wk, _ := configWiki(t, "[user alice]\npassword = "+people.HashPassword("a")+"\ngroups = dev\n[user bob]\npassword = "+people.HashPassword("b")+"\n")
 	synced := selectiveSyncs(t, nil)
 	writeUnsaved := func() error {
 		wk.unsavedFiles.Lock()
@@ -63,13 +64,13 @@ func TestTheFilesOfWhoSeesWhatAreWrittenDurably(t *testing.T) {
 		wk.loadUnsaved()
 		return wk.writeUnsaved()
 	}
-	dev := wk.StatePath(spaceFilesDir, "dev")
+	dev := wk.StatePath(people.SpaceFilesDir, "dev")
 	for _, c := range []struct {
 		path  string
 		write func() error
 	}{
 		{dev, func() error {
-			return wk.SetSpaceMembers("", "dev", []SpaceEntry{{"bob", SpaceOwns}, {"alice", SpaceWrites}})
+			return wk.SetSpaceMembers("", "dev", []SpaceEntry{{Who: "bob", Role: people.SpaceOwns}, {Who: "alice", Role: people.SpaceWrites}})
 		}},
 		{dev, func() error { return wk.rewriteSpaceMembers("", "dev", map[string]string{"bob": ""}) }},
 		{wk.TaskFiles.ListsPath(taskmodel.SharedOwner), func() error { mustList(t, wk, "alice", "shop", false); return nil }},
@@ -118,7 +119,7 @@ func TestTheMoveIntoSpacesIsOnDiskBeforeItsJournalGoes(t *testing.T) {
 	if _, err := startMove(t, wk); err != nil {
 		t.Fatal(err)
 	}
-	for _, p := range []string{journal, wk.StatePath(spaceFilesDir, place.MainSpaceFile), wk.StatePath(spaceFilesDir, "dev")} {
+	for _, p := range []string{journal, wk.StatePath(people.SpaceFilesDir, place.MainSpaceFile), wk.StatePath(people.SpaceFilesDir, "dev")} {
 		if !durablyWritten(synced(), p) {
 			t.Errorf("%s not written durably: synced %q", p, synced())
 		}

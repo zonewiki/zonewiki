@@ -8,6 +8,7 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+	"zonewiki/internal/people"
 	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
@@ -171,7 +172,7 @@ func TestHostName(t *testing.T) {
 	for in, want := range map[string]string{
 		"Wiki.Example.org:443": "wiki.example.org", "[::1]:5000": "[::1]", "leaf.home.arpa": "leaf.home.arpa",
 	} {
-		if got := wiki.HostName(in); got != want {
+		if got := people.HostName(in); got != want {
 			t.Errorf("%s: %s", in, got)
 		}
 	}

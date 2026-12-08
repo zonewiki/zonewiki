@@ -5,8 +5,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"zonewiki/internal/people"
 	"zonewiki/internal/settingsfile"
-	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
 )
 
@@ -20,7 +20,7 @@ import (
 // What the commands and the settings say of spaces/ without users, as
 // they said it.
 func TestTheUsersFolderInTheCommandsWords(t *testing.T) {
-	wk, _ := wikitest.ConfigWiki(t, "[user alice]\npassword = "+wiki.HashPassword("alice-pw")+"\n")
+	wk, _ := wikitest.ConfigWiki(t, "[user alice]\npassword = "+people.HashPassword("alice-pw")+"\n")
 	wikitest.Rewrite(t, wk.ConfigPath(), "locale = fr\n")
 	wk.ReloadSettings()
 	if got := wk.SettingsError(); got != ".zone/config sets no users and no password now, which leaves the wiki without a login "+
@@ -36,7 +36,7 @@ func TestTheUsersFolderInTheCommandsWords(t *testing.T) {
 		}
 		return ""
 	}
-	if err := settingsfile.Write(filepath.Join(dir, ".zone", "config"), "[user alice]\npassword = "+wiki.HashPassword("alice-pw")+"\n"); err != nil {
+	if err := settingsfile.Write(filepath.Join(dir, ".zone", "config"), "[user alice]\npassword = "+people.HashPassword("alice-pw")+"\n"); err != nil {
 		t.Fatal(err)
 	}
 	user := func(input string, args ...string) (string, string) {

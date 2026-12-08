@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 
 	"zonewiki/internal/settingsfile"
@@ -29,7 +30,7 @@ func writeGrants(t *testing.T, wk *Wiki, limits map[string]string) {
 		}
 		all = append(all, fmt.Sprintf(`{"id": %q, "user": "alice", "client": %q, "read_only": false, "no_private": false,
   "access": %q, "access_expires": %q, "refresh": %q, "refresh_expires": %q%s}`,
-			client, client, HashToken("token-"+client), later, HashToken("refresh-"+client), later, limit))
+			client, client, people.HashToken("token-"+client), later, people.HashToken("refresh-"+client), later, limit))
 	}
 	if err := os.MkdirAll(wk.StatePath(), 0o700); err != nil {
 		t.Fatal(err)
@@ -180,7 +181,7 @@ func TestAnOldLimitDropsAGroupNameNoSpaceHas(t *testing.T) {
 					t.Errorf("%s: not let in after the write", client)
 				}
 			}
-			if _, _, err := wk.NewGrant("alice", "New", HashToken("c"), "example.org", Less{}, func(string) bool { return true }); err != nil {
+			if _, _, err := wk.NewGrant("alice", "New", people.HashToken("c"), "example.org", Less{}, func(string) bool { return true }); err != nil {
 				t.Errorf("no new connection can be allowed: %v", err)
 			}
 			if _, err := wk.ReadGrants(); err != nil {
@@ -301,21 +302,21 @@ func TestWhatAConnectionReachesNamesOnlyTheUsersSpaces(t *testing.T) {
 // before to miss them from, and else they came alive again for a user
 // later made under that name.
 func TestAUserRemovedWhileDownLosesTheirConnectionsAtStart(t *testing.T) {
-	bob := "[user bob]\npassword = " + HashPassword("bob-pw") + "\nrole = admin\n"
-	wk, path := configWiki(t, "[user alice]\npassword = "+HashPassword("alice-pw")+"\n"+bob)
+	bob := "[user bob]\npassword = " + people.HashPassword("bob-pw") + "\nrole = admin\n"
+	wk, path := configWiki(t, "[user alice]\npassword = "+people.HashPassword("alice-pw")+"\n"+bob)
 	for _, user := range []string{"alice", "bob"} {
-		if _, _, err := wk.NewGrant(user, "C", HashToken("c"), "client.example", Less{}, func(string) bool { return true }); err != nil {
+		if _, _, err := wk.NewGrant(user, "C", people.HashToken("c"), "client.example", Less{}, func(string) bool { return true }); err != nil {
 			t.Fatal(err)
 		}
 	}
 	if err := settingsfile.Write(path, bob); err != nil {
 		t.Fatal(err)
 	}
-	f, err := ReadConfigFile(path)
+	f, err := people.ReadConfigFile(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	s, err := LoadSettings(f)
+	s, err := people.LoadSettings(f)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -342,8 +343,8 @@ func TestAStartWithoutTheSettingsFileOfAWikiWithUsersEndsNoConnection(t *testing
 }
 
 func startWithoutTheSettingsFile(t *testing.T, broken bool) {
-	wk, path := configWiki(t, "[user alice]\npassword = "+HashPassword("alice-pw")+"\nrole = admin\n")
-	if _, err := wk.MakeLink(wk.Settings(), "invite", "carol", RoleEditor, "alice"); err != nil {
+	wk, path := configWiki(t, "[user alice]\npassword = "+people.HashPassword("alice-pw")+"\nrole = admin\n")
+	if _, err := wk.MakeLink(wk.Settings(), "invite", "carol", people.RoleEditor, "alice"); err != nil {
 		t.Fatal(err)
 	}
 	wk.Cfg.GitEnabled = true
@@ -355,7 +356,7 @@ func startWithoutTheSettingsFile(t *testing.T, broken bool) {
 		t.Fatal(err)
 	}
 	wk.GitCommit("alice", "By alice", page)
-	if _, _, err := wk.NewGrant("alice", "C", HashToken("c"), "client.example", Less{}, func(string) bool { return true }); err != nil {
+	if _, _, err := wk.NewGrant("alice", "C", people.HashToken("c"), "client.example", Less{}, func(string) bool { return true }); err != nil {
 		t.Fatal(err)
 	}
 	if broken {
@@ -367,7 +368,7 @@ func startWithoutTheSettingsFile(t *testing.T, broken bool) {
 	if err := os.Remove(path); err != nil {
 		t.Fatal(err)
 	}
-	s, err := LoadSettings(nil)
+	s, err := people.LoadSettings(nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -387,7 +388,7 @@ func startWithoutTheSettingsFile(t *testing.T, broken bool) {
 // by the start's end of the connections of who is no user: nothing
 // removed, nothing written over.
 func TestAStartLeavesAnUnreadableGrantsFileAsItIs(t *testing.T) {
-	wk, _ := configWiki(t, "[user bob]\npassword = "+HashPassword("bob-pw")+"\n")
+	wk, _ := configWiki(t, "[user bob]\npassword = "+people.HashPassword("bob-pw")+"\n")
 	half := `[{"id": "C", "user": "alice", "client": "C"`
 	if err := os.WriteFile(wk.grantsPath(), []byte(half), 0o600); err != nil {
 		t.Fatal(err)
@@ -403,8 +404,8 @@ func TestAStartLeavesAnUnreadableGrantsFileAsItIs(t *testing.T) {
 // connections runs, is ended by it too: else it lived on until the next
 // change of the settings.
 func TestAConnectionWrittenWhileTheGoneUsersAreEndedIsEndedToo(t *testing.T) {
-	wk, _ := configWiki(t, "[user alice]\npassword = "+HashPassword("alice-pw")+"\n")
-	without, err := LoadSettings(nil)
+	wk, _ := configWiki(t, "[user alice]\npassword = "+people.HashPassword("alice-pw")+"\n")
+	without, err := people.LoadSettings(nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -419,7 +420,7 @@ func TestAConnectionWrittenWhileTheGoneUsersAreEndedIsEndedToo(t *testing.T) {
 		}
 		return true
 	}
-	if _, _, err := wk.NewGrant("alice", "C", HashToken("c"), "client.example", Less{}, may); err != nil {
+	if _, _, err := wk.NewGrant("alice", "C", people.HashToken("c"), "client.example", Less{}, may); err != nil {
 		t.Fatal(err)
 	}
 	select {
@@ -438,13 +439,13 @@ func TestAConnectionWrittenWhileTheGoneUsersAreEndedIsEndedToo(t *testing.T) {
 // links (endFormerAdminsLinks), and came back if they were made admin
 // again.
 func TestALinkWrittenAfterItsMakersDemotionTookEffectIsNotMade(t *testing.T) {
-	wk, _ := configWiki(t, "[user alice]\npassword = "+HashPassword("alice-pw")+"\nrole = admin\n"+
-		"[user bob]\npassword = "+HashPassword("bob-pw")+"\nrole = admin\n")
+	wk, _ := configWiki(t, "[user alice]\npassword = "+people.HashPassword("alice-pw")+"\nrole = admin\n"+
+		"[user bob]\npassword = "+people.HashPassword("bob-pw")+"\nrole = admin\n")
 	before := wk.Settings()
 	after := *before
 	after.Users = map[string]*User{"bob": before.Users["bob"]}
 	wk.betweenRequests(&after)
-	if _, err := wk.MakeLink(before, "invite", "carol", RoleEditor, "alice"); err == nil {
+	if _, err := wk.MakeLink(before, "invite", "carol", people.RoleEditor, "alice"); err == nil {
 		t.Error("a link of who is no admin any more was made")
 	}
 	if links, _ := wk.ReadLinks(); len(links) != 0 {

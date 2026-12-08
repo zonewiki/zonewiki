@@ -16,6 +16,7 @@ import (
 	"slices"
 	"strings"
 	"zonewiki/internal/oplog"
+	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/wiki"
@@ -66,7 +67,7 @@ func openConfig(wk *wiki.Wiki, getenv func(string) string) (*settingsfile.File, 
 		return nil, err
 	}
 	wk.Cfg = c
-	f, err := wiki.ReadConfigFile(wk.ConfigPath())
+	f, err := people.ReadConfigFile(wk.ConfigPath())
 	if f == nil && err == nil {
 		f = settingsfile.Empty()
 	}
@@ -87,7 +88,7 @@ func userMain(wk *wiki.Wiki, args []string, getenv func(string) string, stdin io
 		fmt.Fprintln(stderr, userUsage)
 		return 2
 	}
-	if c.roleFlag && !slices.Contains(wiki.Roles, c.role) {
+	if c.roleFlag && !slices.Contains(people.Roles, c.role) {
 		return c.fail("%q isn't a role. Use admin, editor or viewer.", c.role)
 	}
 	f, err := openConfig(wk, getenv)
@@ -109,12 +110,12 @@ func userMain(wk *wiki.Wiki, args []string, getenv func(string) string, stdin io
 		return c.fail("%s has an open invite. Wait for it, or revoke it on the Users page.", c.name)
 	}
 	switch {
-	case c.cmd == "add" && wiki.NewUserNameRefused(c.name):
-		return c.fail("%s", wiki.ReservedNameMsg(c.name).String())
+	case c.cmd == "add" && people.NewUserNameRefused(c.name):
+		return c.fail("%s", people.ReservedNameMsg(c.name).String())
 	case c.cmd == "add" && exists:
 		return c.fail("%s is a user already. Change the password with: zonewiki user passwd %s", c.name, c.name)
 	case c.cmd != "add" && !exists:
-		return c.fail("there is no user %s in %s.", c.name, wiki.ConfigName())
+		return c.fail("there is no user %s in %s.", c.name, people.ConfigName())
 	}
 	switch c.cmd {
 	case "add", "passwd":
@@ -242,7 +243,7 @@ func (c *userCommand) list() int {
 func (c *userCommand) link(wk *wiki.Wiki) int {
 	role := c.role
 	if role == "" {
-		role = wiki.RoleEditor
+		role = people.RoleEditor
 	}
 	token, err := wk.MakeLink(wiki.SettingsOf(c.f.Read), c.cmd, c.name, role, "")
 	if err != nil {
@@ -250,7 +251,7 @@ func (c *userCommand) link(wk *wiki.Wiki) int {
 	}
 	if c.cmd == "invite" {
 		fmt.Fprintf(c.stdout, "An invite for %s, as %s, for 7 days. Send them this link (shown only now; "+
-			"it works once):\n", c.name, wiki.WithArticle(role))
+			"it works once):\n", c.name, people.WithArticle(role))
 	} else {
 		fmt.Fprintf(c.stdout, "A link for %s to set a new password, for 24 hours. Send them this link "+
 			"(shown only now; it works once):\n", c.name)
@@ -266,11 +267,11 @@ func (c *userCommand) link(wk *wiki.Wiki) int {
 // setPassword: add NAME and passwd NAME.
 func (c *userCommand) setPassword(wk *wiki.Wiki) int {
 	add := c.cmd == "add"
-	password, ok := wiki.AskPassword(c.stdin, c.stderr)
+	password, ok := people.AskPassword(c.stdin, c.stderr)
 	if !ok {
 		return 1
 	}
-	c.f.Set(c.name, "password", wiki.HashPassword(password))
+	c.f.Set(c.name, "password", people.HashPassword(password))
 	firstAdmin := c.setAddedRole(add)
 	replaced := c.ownKeysGiveWay(add)
 	// The first user: the main space's first list, so that they are in it
@@ -284,7 +285,7 @@ func (c *userCommand) setPassword(wk *wiki.Wiki) int {
 	var token string
 	if c.tokenFlag {
 		token = wiki.NewToken()
-		c.f.Set(c.name, "mcp-token", wiki.HashToken(token))
+		c.f.Set(c.name, "mcp-token", people.HashToken(token))
 	}
 	if !c.save(wk) {
 		return 1
@@ -310,9 +311,9 @@ func (c *userCommand) setAddedRole(add bool) (firstAdmin bool) {
 	role := c.role
 	firstAdmin = add && len(c.f.Users) == 0 && !c.roleFlag
 	if firstAdmin {
-		role = wiki.RoleAdmin
+		role = people.RoleAdmin
 	}
-	if add && role != "" && role != wiki.RoleEditor {
+	if add && role != "" && role != people.RoleEditor {
 		c.f.Set(c.name, "role", role)
 	}
 	return firstAdmin
@@ -322,7 +323,7 @@ func (c *userCommand) setAddedRole(add bool) (firstAdmin bool) {
 // tokens give way (with users each has their own); those taken out.
 func (c *userCommand) ownKeysGiveWay(add bool) []string {
 	var replaced []string
-	for _, key := range wiki.WikisOwnKeys {
+	for _, key := range people.WikisOwnKeys {
 		if _, ok := c.f.Top[key]; ok && add {
 			c.f.Unset("", key)
 			replaced = append(replaced, key)
@@ -334,9 +335,9 @@ func (c *userCommand) ownKeysGiveWay(add bool) []string {
 // sayPasswordSet: what add or passwd says it did.
 func (c *userCommand) sayPasswordSet(add, firstAdmin bool) {
 	if firstAdmin {
-		fmt.Fprintf(c.stdout, "Added %s to %s, as an admin: the first user manages the others.\n", c.name, wiki.ConfigName())
+		fmt.Fprintf(c.stdout, "Added %s to %s, as an admin: the first user manages the others.\n", c.name, people.ConfigName())
 	} else if add {
-		fmt.Fprintf(c.stdout, "Added %s to %s.\n", c.name, wiki.ConfigName())
+		fmt.Fprintf(c.stdout, "Added %s to %s.\n", c.name, people.ConfigName())
 	} else {
 		fmt.Fprintf(c.stdout, "Changed %s's password.\n", c.name)
 	}
@@ -367,7 +368,7 @@ func (c *userCommand) sayGivenWay(replaced []string, wait error) {
 
 func (c *userCommand) newToken(wk *wiki.Wiki) int {
 	token := wiki.NewToken()
-	c.f.Set(c.name, wiki.TokenKey(c.readFlag), wiki.HashToken(token))
+	c.f.Set(c.name, people.TokenKey(c.readFlag), people.HashToken(token))
 	if !c.save(wk) {
 		return 1
 	}
@@ -384,7 +385,7 @@ func (c *userCommand) setRole(wk *wiki.Wiki) int {
 	if !c.save(wk) {
 		return 1
 	}
-	fmt.Fprintf(c.stdout, "%s is %s now.\n", c.name, wiki.WithArticle(c.role))
+	fmt.Fprintf(c.stdout, "%s is %s now.\n", c.name, people.WithArticle(c.role))
 	return 0
 }
 
@@ -427,7 +428,7 @@ func (c *userCommand) setEmail(wk *wiki.Wiki) int {
 			fmt.Fprintln(c.stdout, current)
 		}
 		return 0
-	case !wiki.ValidEmail(c.email):
+	case !people.ValidEmail(c.email):
 		return c.fail("%q isn't a mail address (name@example.org).", c.email)
 	}
 	for _, u := range c.f.Users {
@@ -448,12 +449,12 @@ func (c *userCommand) setEmail(wk *wiki.Wiki) int {
 // setGroups: group NAME +dev -hiring puts the user in groups and takes
 // them out; without a group it says which they are in.
 func (c *userCommand) setGroups(wk *wiki.Wiki) int {
-	groups, _ := wiki.ParseGroups(c.f.User(c.name).Values["groups"].Value)
+	groups, _ := people.ParseGroups(c.f.User(c.name).Values["groups"].Value)
 	for _, arg := range c.groupArgs {
 		add, out := strings.HasPrefix(arg, "+"), strings.HasPrefix(arg, "-")
-		named, bad := wiki.ParseGroups(arg[min(1, len(arg)):])
+		named, bad := people.ParseGroups(arg[min(1, len(arg)):])
 		if !add && !out || bad != "" || len(named) != 1 {
-			return c.fail("%s", groupWordWhy(bad, fmt.Sprintf("%q isn't +GROUP or -GROUP (a group's name: %s).", arg, wiki.MsgGroupNameRule.With().String())))
+			return c.fail("%s", groupWordWhy(bad, fmt.Sprintf("%q isn't +GROUP or -GROUP (a group's name: %s).", arg, people.MsgGroupNameRule.With().String())))
 		}
 		groups = slices.DeleteFunc(groups, func(g string) bool { return g == named[0] })
 		if add {
@@ -479,8 +480,8 @@ func (c *userCommand) setGroups(wk *wiki.Wiki) int {
 // ParseGroups'): the name no group may have as such (GroupNameWhy), and
 // anything else as usual says it.
 func groupWordWhy(bad, usual string) string {
-	if wiki.NoGroupsName(bad) {
-		return wiki.GroupNameWhy(bad).String()
+	if people.NoGroupsName(bad) {
+		return people.GroupNameWhy(bad).String()
 	}
 	return usual
 }
@@ -521,9 +522,9 @@ func groupMain(wk *wiki.Wiki, args []string, getenv func(string) string, stdout,
 		}
 		return 0
 	}
-	named, bad := wiki.ParseGroups(args[1])
+	named, bad := people.ParseGroups(args[1])
 	if bad != "" || len(named) != 1 {
-		return fail("%s", groupWordWhy(bad, fmt.Sprintf("%q isn't a group's name: %s.", args[1], wiki.MsgGroupNameRule.With().String())))
+		return fail("%s", groupWordWhy(bad, fmt.Sprintf("%q isn't a group's name: %s.", args[1], people.MsgGroupNameRule.With().String())))
 	}
 	name := named[0]
 	before := wiki.SettingsOf(f.Read)
@@ -531,7 +532,7 @@ func groupMain(wk *wiki.Wiki, args []string, getenv func(string) string, stdout,
 		now := slices.Clone(before.Owners[name])
 		for _, arg := range args[2:] {
 			add, out := strings.HasPrefix(arg, "+"), strings.HasPrefix(arg, "-")
-			u, bad := wiki.ParseNames(arg[min(1, len(arg)):])
+			u, bad := people.ParseNames(arg[min(1, len(arg)):])
 			if !add && !out || bad != "" || len(u) != 1 {
 				return fail("%q isn't +USER or -USER.", arg)
 			}
@@ -560,9 +561,9 @@ func groupMain(wk *wiki.Wiki, args []string, getenv func(string) string, stdout,
 	now := slices.Clone(before.Includes[name])
 	for _, arg := range args[2:] {
 		add, out := strings.HasPrefix(arg, "+"), strings.HasPrefix(arg, "-")
-		g, bad := wiki.ParseGroups(arg[min(1, len(arg)):])
+		g, bad := people.ParseGroups(arg[min(1, len(arg)):])
 		if !add && !out || bad != "" || len(g) != 1 {
-			return fail("%s", groupWordWhy(bad, fmt.Sprintf("%q isn't +GROUP or -GROUP (a group's name: %s).", arg, wiki.MsgGroupNameRule.With().String())))
+			return fail("%s", groupWordWhy(bad, fmt.Sprintf("%q isn't +GROUP or -GROUP (a group's name: %s).", arg, people.MsgGroupNameRule.With().String())))
 		}
 		now = slices.DeleteFunc(now, func(in string) bool { return in == g[0] })
 		if add {
@@ -638,11 +639,11 @@ func (c *userCommand) remove(wk *wiki.Wiki) int {
 	wiki.DropOwner(c.f, c.name)
 	c.f.RemoveUser(c.name)
 	if c.passwordFlag {
-		password, ok := wiki.AskPassword(c.stdin, c.stderr)
+		password, ok := people.AskPassword(c.stdin, c.stderr)
 		if !ok {
 			return 1
 		}
-		c.f.Set("", "password", wiki.HashPassword(password))
+		c.f.Set("", "password", people.HashPassword(password))
 	}
 	if c.openFlag {
 		c.f.Set("", "no-login", "yes") // on purpose: no first-run page (setup.go)
@@ -650,7 +651,7 @@ func (c *userCommand) remove(wk *wiki.Wiki) int {
 	if !c.save(wk) {
 		return 1
 	}
-	fmt.Fprintf(c.stdout, "Removed %s from %s.\n", c.name, wiki.ConfigName())
+	fmt.Fprintf(c.stdout, "Removed %s from %s.\n", c.name, people.ConfigName())
 	if note := wk.HandOnNote(c.name); note != "" {
 		fmt.Fprintln(c.stdout, note+".")
 	}
@@ -663,7 +664,7 @@ func (c *userCommand) remove(wk *wiki.Wiki) int {
 	// Nor does a stranger who signs up by that name get what Zonewiki keeps
 	// of theirs (userNameHasHistory).
 	if err := wk.NoteRemoved(c.name); err != nil {
-		fmt.Fprintf(c.stderr, "%s couldn't be noted as removed in %s/removed-users: %v\n", c.name, wiki.StateDirName, err)
+		fmt.Fprintf(c.stderr, "%s couldn't be noted as removed in %s/removed-users: %v\n", c.name, people.StateDirName, err)
 	}
 	switch {
 	case c.openFlag:
@@ -688,7 +689,7 @@ func (c *userCommand) remove(wk *wiki.Wiki) int {
 // token)"); an editor's role goes unsaid, as it is the default.
 func userLine(u *wiki.User) string {
 	var facts []string
-	if u.Role != wiki.RoleEditor && u.Role != "" {
+	if u.Role != people.RoleEditor && u.Role != "" {
 		facts = append(facts, u.Role)
 	}
 	if u.MCPToken != "" {
@@ -747,7 +748,7 @@ func configMain(wk *wiki.Wiki, args []string, getenv func(string) string, stdin 
 	}
 	switch args[0] {
 	case "check":
-		s, err := wiki.LoadSettings(f)
+		s, err := people.LoadSettings(f)
 		if err != nil {
 			return fail("%v", err)
 		}
@@ -761,7 +762,7 @@ func configMain(wk *wiki.Wiki, args []string, getenv func(string) string, stdin 
 			return fail("the MCP token is made with: zonewiki config token")
 		case key == "mcp-read-token" && args[0] == "set":
 			return fail("the MCP token that only reads is made with: zonewiki config token --read")
-		case !wiki.KnownKey(key):
+		case !people.KnownKey(key):
 			return fail("%q isn't a setting Zonewiki knows.", key)
 		}
 		if args[0] == "set" {
@@ -786,11 +787,11 @@ func configMain(wk *wiki.Wiki, args []string, getenv func(string) string, stdin 
 			return fail("with users, each has their own: zonewiki user %s NAME", args[0])
 		}
 		if args[0] == "passwd" {
-			password, ok := wiki.AskPassword(stdin, stderr)
+			password, ok := people.AskPassword(stdin, stderr)
 			if !ok {
 				return 1
 			}
-			f.Set("", "password", wiki.HashPassword(password))
+			f.Set("", "password", people.HashPassword(password))
 			if err := wk.SaveConfig(f); err != nil {
 				return fail("%v", err)
 			}
@@ -798,7 +799,7 @@ func configMain(wk *wiki.Wiki, args []string, getenv func(string) string, stdin 
 			return 0
 		}
 		token := wiki.NewToken()
-		f.Set("", wiki.TokenKey(read), wiki.HashToken(token))
+		f.Set("", people.TokenKey(read), people.HashToken(token))
 		if err := wk.SaveConfig(f); err != nil {
 			return fail("%v", err)
 		}
@@ -821,8 +822,8 @@ func firstOf(args []string) string {
 // showSettings prints the settings in effect and where each comes from,
 // hashes masked.
 func showSettings(w io.Writer, f *settingsfile.File, s *wiki.Settings) {
-	fmt.Fprintf(w, "Settings in effect (%s, else Zonewiki's default):\n", wiki.ConfigName())
-	for _, k := range wiki.ConfigKeys {
+	fmt.Fprintf(w, "Settings in effect (%s, else Zonewiki's default):\n", people.ConfigName())
+	for _, k := range people.ConfigKeys {
 		v, set := f.Top[k]
 		value, from := v.Value, fmt.Sprintf("line %d", v.Line)
 		if !set {
@@ -833,7 +834,7 @@ func showSettings(w io.Writer, f *settingsfile.File, s *wiki.Settings) {
 			value = "#noshare"
 		case value == "":
 			value = "(none)"
-		case slices.Contains(wiki.WikisOwnKeys, k):
+		case slices.Contains(people.WikisOwnKeys, k):
 			value = "(set)"
 		}
 		fmt.Fprintf(w, "  %-18s %s  [%s]\n", k, value, from)
@@ -956,7 +957,7 @@ func spaceChanges(args []string) (add []wiki.SpaceEntry, remove []string, err er
 	for _, arg := range args {
 		switch {
 		case strings.HasPrefix(arg, "+"):
-			e, ok := wiki.ParseSpaceEntry(arg[1:])
+			e, ok := people.ParseSpaceEntry(arg[1:])
 			if !ok {
 				return nil, nil, fmt.Errorf("%q isn't +ENTRY: a user, @group, everyone or admins, with :reads, :writes or :owns", arg)
 			}

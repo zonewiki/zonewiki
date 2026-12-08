@@ -29,6 +29,7 @@ import (
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/oplog"
+	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/taskfiles"
@@ -917,7 +918,7 @@ func (wk *Wiki) noshareToSpaces() error {
 		return nil
 	}); err != nil {
 		return fmt.Errorf("noshare in %s names folders in private/ and groups/, and their places in spaces/ can't be added (%v), "+
-			"so sharing mode would show what it hid: mend that, or set noshare yourself (zonewiki config set noshare %q), and start again", ConfigName(), err, value)
+			"so sharing mode would show what it hid: mend that, or set noshare yourself (zonewiki config set noshare %q), and start again", people.ConfigName(), err, value)
 	}
 	return nil
 }
@@ -941,12 +942,12 @@ func (wk *Wiki) noshareInFile(s *Settings, f *settingsfile.File) (*Settings, err
 	}
 	if err != nil {
 		return nil, fmt.Errorf("noshare's folders in spaces/ can't be added to %s (%v), and without them sharing mode would show what is "+
-			"in spaces/ that noshare hid in private/ and groups/", ConfigName(), err)
+			"in spaces/ that noshare hid in private/ and groups/", people.ConfigName(), err)
 	}
-	wk.lastStat = st                     // what is written is taken here, not by a look at it
-	parsed, err := ParseConfig(f.Text()) // as written: f's own values are those it was read with
+	wk.lastStat = st                            // what is written is taken here, not by a look at it
+	parsed, err := people.ParseConfig(f.Text()) // as written: f's own values are those it was read with
 	if err != nil {
 		return nil, err
 	}
-	return LoadSettings(parsed)
+	return people.LoadSettings(parsed)
 }

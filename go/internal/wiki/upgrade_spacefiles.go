@@ -25,6 +25,7 @@ import (
 	"strings"
 	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/oplog"
+	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/settingsfile"
 )
@@ -40,17 +41,17 @@ func groupSpaceEntries(s *Settings, g string) []SpaceEntry { return groupEntries
 
 // groupEntries: groupSpaceEntries, what is left out said by logf.
 func groupEntries(s *Settings, g string, logf func(string, ...any)) []SpaceEntry {
-	entries := []SpaceEntry{{"@" + g, SpaceWrites}}
+	entries := []SpaceEntry{{Who: "@" + g, Role: people.SpaceWrites}}
 	for _, o := range s.Owners[g] {
 		switch {
-		case UserNameKept(o):
-			logf("the group %s's owner %s is left out of %s: a member list reads %s as a word, not as that user", g, o, spaceFileName(g), o)
+		case people.UserNameKept(o):
+			logf("the group %s's owner %s is left out of %s: a member list reads %s as a word, not as that user", g, o, people.SpaceFileName(g), o)
 			continue
 		case s.Users[o] == nil:
-			logf("the group %s's owner %s is left out of %s: no user is called so", g, o, spaceFileName(g))
+			logf("the group %s's owner %s is left out of %s: no user is called so", g, o, people.SpaceFileName(g))
 			continue
 		}
-		if e, ok := ParseSpaceEntry(o + ":owns"); ok && !slices.Contains(entries, e) {
+		if e, ok := people.ParseSpaceEntry(o + ":owns"); ok && !slices.Contains(entries, e) {
 			entries = append(entries, e)
 		}
 	}
@@ -85,19 +86,19 @@ func (m *spacesMove) planSpaceFiles(wk *Wiki, s *Settings) {
 		if f.User != "" || slices.Contains(moved, g) || reservedSpaceName(g) {
 			continue
 		}
-		if _, err := os.Lstat(wk.StatePath(spaceFilesDir, g)); !errors.Is(err, os.ErrNotExist) {
+		if _, err := os.Lstat(wk.StatePath(people.SpaceFilesDir, g)); !errors.Is(err, os.ErrNotExist) {
 			m.stops = append(m.stops, fmt.Sprintf("%s is there already, and no setting names the group %s whose folder moves to %s: "+
-				"remove it, or add the group, and start again", spaceFileName(g), g, f.To))
+				"remove it, or add the group, and start again", people.SpaceFileName(g), g, f.To))
 		}
 	}
 	for _, g := range moved {
 		entries := groupSpaceEntries(s, g)
-		file := wk.StatePath(spaceFilesDir, g)
+		file := wk.StatePath(people.SpaceFilesDir, g)
 		if _, err := os.Lstat(file); errors.Is(err, os.ErrNotExist) {
 			m.Spaces[g] = entryWords(entries)
 			continue
 		}
-		if sameFirstList(readSpace(file, g), entries) {
+		if sameFirstList(people.ReadSpace(file, g), entries) {
 			m.filesKept = append(m.filesKept, g)
 		} else {
 			m.stops = append(m.stops, spaceFileOther(g, entries))
@@ -118,7 +119,7 @@ func entryWords(entries []SpaceEntry) []string {
 // of entries writes: those entries (in any order) and nothing else, no
 // title, no entry it can't read, not archived, listed or ended.
 func sameFirstList(sp Space, entries []SpaceEntry) bool {
-	if sp.Broken != "" || len(sp.Unread) > 0 || sp.Archived || sp.Listed || sp.Ended || sp.Title != defaultTitle(sp.Name) ||
+	if sp.Broken != "" || len(sp.Unread) > 0 || sp.Archived || sp.Listed || sp.Ended || sp.Title != people.DefaultTitle(sp.Name) ||
 		len(sp.Entries) != len(entries) {
 		return false
 	}
@@ -134,7 +135,7 @@ func sameFirstList(sp Space, entries []SpaceEntry) bool {
 // already and saying other than the move writes (entries).
 func spaceFileOther(g string, entries []SpaceEntry) string {
 	return fmt.Sprintf("%s is there already and says other than the move writes for the group %s's folder (members = %s): "+
-		"remove it, or make it say just that, and start again", spaceFileName(g), g, SpaceEntriesText(entries))
+		"remove it, or make it say just that, and start again", people.SpaceFileName(g), g, SpaceEntriesText(entries))
 }
 
 // writeSpaceFiles: the move's step that writes the spaces' files before
@@ -158,7 +159,7 @@ func (wk *Wiki) writeSpaceFiles(m *spacesMove) error {
 	}
 	if err := wk.writeMainSpace("", m.Upgrade); err != nil {
 		return fmt.Errorf("%s can't be written (%v), so nothing is moved into spaces/; mend it (the folder, its owner, the disk) and start again",
-			spaceFileName(place.MainSpaceFile), err)
+			people.SpaceFileName(place.MainSpaceFile), err)
 	}
 	return nil
 }
@@ -170,7 +171,7 @@ func (wk *Wiki) writeGroupFirstLists(spaces map[string][]string, mendEmpty bool)
 	for _, g := range SortedKeys(spaces) {
 		var entries []SpaceEntry
 		for _, w := range spaces[g] {
-			e, ok := ParseSpaceEntry(w)
+			e, ok := people.ParseSpaceEntry(w)
 			if !ok {
 				return fmt.Errorf("%s says the space %s gets %q, which is no entry: remove the file and start again", wk.spacesJournal(), g, w)
 			}
@@ -196,13 +197,13 @@ func (wk *Wiki) writeFirstList(name string, entries []SpaceEntry, mendEmpty bool
 	}
 	file, unlock, err := wk.lockSpaceFile(name)
 	if err != nil {
-		return fmt.Errorf("%s can't be written (%v): mend it and start again", spaceFileName(name), err)
+		return fmt.Errorf("%s can't be written (%v): mend it and start again", people.SpaceFileName(name), err)
 	}
 	defer unlock()
 	if _, err := os.Lstat(file); err == nil && mendEmpty && wk.spaceFileCutOff(name) {
-		oplog.Logf("%s is empty, as a write of it cut off leaves it: written again with its first list", spaceFileName(name))
+		oplog.Logf("%s is empty, as a write of it cut off leaves it: written again with its first list", people.SpaceFileName(name))
 	} else if err == nil {
-		if sameFirstList(readSpace(file, name), entries) {
+		if sameFirstList(people.ReadSpace(file, name), entries) {
 			return nil
 		}
 		return errors.New(spaceFileOther(name, entries))
@@ -212,10 +213,10 @@ func (wk *Wiki) writeFirstList(name string, entries []SpaceEntry, mendEmpty bool
 	f := settingsfile.Empty()
 	f.Set("", "members", strings.Join(words, ", "))
 	if err := atomicfile.WriteDurable(file, f.Text(), 0o600); err != nil {
-		return fmt.Errorf("%s can't be written (%v): mend it and start again", spaceFileName(name), err)
+		return fmt.Errorf("%s can't be written (%v): mend it and start again", people.SpaceFileName(name), err)
 	}
 	line := spaceLogLine{At: wk.Now().UTC().Format("2006-01-02T15:04:05Z"), Space: name}
-	line.diff(Space{}, entries)
+	line.Diff(Space{}, entries)
 	return wk.appendSpaceLog(line)
 }
 
@@ -229,14 +230,14 @@ func (wk *Wiki) spaceFileLines(m *spacesMove) []string {
 		lines = append(lines, "Before any folder moves, it writes the spaces' member lists:")
 	}
 	for _, g := range files {
-		lines = append(lines, fmt.Sprintf("  %s: members = %s", spaceFileName(g), strings.Join(m.Spaces[g], ", ")))
+		lines = append(lines, fmt.Sprintf("  %s: members = %s", people.SpaceFileName(g), strings.Join(m.Spaces[g], ", ")))
 	}
 	if mainMissing {
-		lines = append(lines, fmt.Sprintf("  %s: members = %s (the main space: everything outside spaces/)", spaceFileName(place.MainSpaceFile),
-			strings.Join(entryWords(mainFirstList), ", ")))
+		lines = append(lines, fmt.Sprintf("  %s: members = %s (the main space: everything outside spaces/)", people.SpaceFileName(place.MainSpaceFile),
+			strings.Join(entryWords(people.MainFirstList), ", ")))
 	}
 	for _, g := range m.filesKept {
-		lines = append(lines, fmt.Sprintf("It keeps %s as it is.", spaceFileName(g)))
+		lines = append(lines, fmt.Sprintf("It keeps %s as it is.", people.SpaceFileName(g)))
 	}
 	return lines
 }
@@ -245,6 +246,6 @@ func (wk *Wiki) spaceFileLines(m *spacesMove) []string {
 // too, and an empty one), which the upgrade leaves as it is but an empty
 // one of its own (writeMainSpace).
 func (wk *Wiki) mainSpaceFileThere() bool {
-	_, err := os.Lstat(wk.StatePath(spaceFilesDir, place.MainSpaceFile))
+	_, err := os.Lstat(wk.StatePath(people.SpaceFilesDir, place.MainSpaceFile))
 	return !errors.Is(err, os.ErrNotExist)
 }

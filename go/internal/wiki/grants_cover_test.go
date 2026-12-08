@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 )
 
@@ -13,7 +14,7 @@ import (
 // allowed, with l less than user has: its first tokens and its id.
 func grantsCoverMake(t *testing.T, wk *Wiki, user, client string, l Less) (GrantTokens, string) {
 	t.Helper()
-	tok, id, err := wk.NewGrant(user, client, HashToken(client+"-id"), "client.example", l, func(string) bool { return true })
+	tok, id, err := wk.NewGrant(user, client, people.HashToken(client+"-id"), "client.example", l, func(string) bool { return true })
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -73,13 +74,13 @@ func TestARefreshRenewsOnlyForItsOwnClient(t *testing.T) {
 	wk := testWiki(t, nil)
 	tok, _ := grantsCoverMake(t, wk, "alice", "C", Less{})
 	yes := func(string) bool { return true }
-	if got, user, err := wk.RefreshGrant(tok.Refresh, HashToken("D-id"), yes); !errors.Is(err, ErrNoGrant) || got.Access != "" || user != "" {
+	if got, user, err := wk.RefreshGrant(tok.Refresh, people.HashToken("D-id"), yes); !errors.Is(err, ErrNoGrant) || got.Access != "" || user != "" {
 		t.Fatalf("another client's refresh: %v %q %v", got, user, err)
 	}
 	if g := wk.GrantOf(tok.Access); g == nil {
 		t.Fatal("another client's refresh ended the access token")
 	}
-	next, user, err := wk.RefreshGrant(tok.Refresh, HashToken("C-id"), yes)
+	next, user, err := wk.RefreshGrant(tok.Refresh, people.HashToken("C-id"), yes)
 	if err != nil || user != "alice" || next.Access == "" || next.Access == tok.Access || next.Refresh == tok.Refresh {
 		t.Fatalf("its own client's refresh: %v %q %v", next, user, err)
 	}
@@ -100,17 +101,17 @@ func TestARefreshTokenUsedTwiceEndsItsConnection(t *testing.T) {
 	for _, user := range []string{"alice", ""} {
 		tok, _ := grantsCoverMake(t, wk, user, "C", Less{})
 		_, _ = grantsCoverMake(t, wk, "bob", "B", Less{})
-		next, _, err := wk.RefreshGrant(tok.Refresh, HashToken("C-id"), yes)
+		next, _, err := wk.RefreshGrant(tok.Refresh, people.HashToken("C-id"), yes)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got, who, err := wk.RefreshGrant(tok.Refresh, HashToken("C-id"), yes); !errors.Is(err, ErrNoGrant) || got.Access != "" || who != "" {
+		if got, who, err := wk.RefreshGrant(tok.Refresh, people.HashToken("C-id"), yes); !errors.Is(err, ErrNoGrant) || got.Access != "" || who != "" {
 			t.Errorf("%q: the copied token: %v %q %v", user, got, who, err)
 		}
 		if wk.GrantOf(next.Access) != nil {
 			t.Errorf("%q: the newest access token still works", user)
 		}
-		if _, _, err := wk.RefreshGrant(next.Refresh, HashToken("C-id"), yes); !errors.Is(err, ErrNoGrant) {
+		if _, _, err := wk.RefreshGrant(next.Refresh, people.HashToken("C-id"), yes); !errors.Is(err, ErrNoGrant) {
 			t.Errorf("%q: the newest refresh token: %v", user, err)
 		}
 		if got := grantsCoverClients(t, wk); strings.Contains(got, "C") || !strings.Contains(got, "B") {
@@ -125,7 +126,7 @@ func TestAConnectionOfWhoMayHaveNoneIsNeitherMadeNorRenewed(t *testing.T) {
 	t.Parallel()
 	wk := testWiki(t, nil)
 	no := func(string) bool { return false }
-	tok, _, err := wk.NewGrant("alice", "N", HashToken("N-id"), "client.example", Less{}, no)
+	tok, _, err := wk.NewGrant("alice", "N", people.HashToken("N-id"), "client.example", Less{}, no)
 	if !errors.Is(err, ErrNoGrant) {
 		t.Errorf("a new connection: %v", err)
 	}
@@ -133,11 +134,11 @@ func TestAConnectionOfWhoMayHaveNoneIsNeitherMadeNorRenewed(t *testing.T) {
 		t.Errorf("a refused connection is kept: %s", grantsCoverClients(t, wk))
 	}
 	old, _ := grantsCoverMake(t, wk, "alice", "C", Less{})
-	if got, user, err := wk.RefreshGrant(old.Refresh, HashToken("C-id"), no); !errors.Is(err, ErrNoGrant) || got.Access != "" || user != "" {
+	if got, user, err := wk.RefreshGrant(old.Refresh, people.HashToken("C-id"), no); !errors.Is(err, ErrNoGrant) || got.Access != "" || user != "" {
 		t.Errorf("a refresh: %v %q %v", got, user, err)
 	}
 	grants, _ := wk.ReadGrants()
-	if len(grants) != 1 || grants[0].Refresh != HashToken(old.Refresh) || grants[0].Access != HashToken(old.Access) {
+	if len(grants) != 1 || grants[0].Refresh != people.HashToken(old.Refresh) || grants[0].Access != people.HashToken(old.Access) {
 		t.Errorf("a refused refresh renewed: %+v", grants)
 	}
 }
@@ -167,7 +168,7 @@ func TestAClientEndsOnlyItsOwnConnection(t *testing.T) {
 			wk := testWiki(t, nil)
 			first, _ := grantsCoverMake(t, wk, "alice", "C", Less{})
 			_, _ = grantsCoverMake(t, wk, "bob", "B", Less{})
-			next, _, err := wk.RefreshGrant(first.Refresh, HashToken("C-id"), func(string) bool { return true })
+			next, _, err := wk.RefreshGrant(first.Refresh, people.HashToken("C-id"), func(string) bool { return true })
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -177,7 +178,7 @@ func TestAClientEndsOnlyItsOwnConnection(t *testing.T) {
 			}
 			clientHash := ""
 			if c.client != "" {
-				clientHash = HashToken(c.client)
+				clientHash = people.HashToken(c.client)
 			}
 			if err := wk.EndGrantOf(c.token(first, next), clientHash); err != nil {
 				t.Fatal(err)
@@ -347,10 +348,10 @@ func TestAGrantsFileThatCantBeLockedChangesNothing(t *testing.T) {
 func grantsCoverRefused(t *testing.T, wk *Wiki, tok GrantTokens, id string) {
 	t.Helper()
 	yes := func(string) bool { return true }
-	if _, _, err := wk.NewGrant("alice", "N", HashToken("N-id"), "client.example", Less{}, yes); err == nil {
+	if _, _, err := wk.NewGrant("alice", "N", people.HashToken("N-id"), "client.example", Less{}, yes); err == nil {
 		t.Error("a connection was made")
 	}
-	if got, _, err := wk.RefreshGrant(tok.Refresh, HashToken("C-id"), yes); err == nil || got.Access != "" {
+	if got, _, err := wk.RefreshGrant(tok.Refresh, people.HashToken("C-id"), yes); err == nil || got.Access != "" {
 		t.Errorf("renewed: %v %v", got, err)
 	}
 	if found, err := wk.ReachGrant("alice", id, Less{}, Less{ReadOnly: true}); err == nil {

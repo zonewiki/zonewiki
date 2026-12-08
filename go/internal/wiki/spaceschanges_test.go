@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 )
 
@@ -23,7 +24,7 @@ func naiveSpaceChanges(wk *Wiki, user Asker, name string) []SpaceChange {
 	if !ok || !there || sp.Ended || !wk.Sees(p, user) && !wk.ManagesSpace(user, name) {
 		return nil
 	}
-	f, err := os.Open(wk.StatePath(spacesLogName))
+	f, err := os.Open(wk.StatePath(people.SpacesLogName))
 	if err != nil {
 		return []SpaceChange{}
 	}
@@ -74,7 +75,7 @@ func TestSpacesChangesAnswersAsEachSpaceAlone(t *testing.T) {
 	line("garden", "dana", `,"restored":true`)
 	log.WriteString("{broken\n")
 	line(place.MainSpaceFile, "dana", `,"title":"Home"`)
-	if err := os.WriteFile(wk.StatePath(spacesLogName), []byte(log.String()), 0o600); err != nil {
+	if err := os.WriteFile(wk.StatePath(people.SpacesLogName), []byte(log.String()), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	names := []string{place.MainSpaceFile, "garden", "shed", "yard", "Garden", "~bob", "nowhere"}

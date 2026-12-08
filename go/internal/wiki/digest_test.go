@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"zonewiki/internal/people"
 )
 
 // digestWiki: a wiki in git with alice, bob (both with an address) and
@@ -16,7 +17,7 @@ func digestWiki(t *testing.T) (*Wiki, *fakeSMTP, time.Time) {
 	t.Helper()
 	wk := lastCommitsWiki(t, false)
 	user := func(name, more string) string {
-		return "[user " + name + "]\npassword = " + HashPassword(name+"-pw") + "\nemail = " + name + "@example.org\n" + more
+		return "[user " + name + "]\npassword = " + people.HashPassword(name+"-pw") + "\nemail = " + name + "@example.org\n" + more
 	}
 	wk, _ = configWiki(t, "base-url = https://wiki.example.org\n"+user("alice", "")+user("bob", "")+user("vera", "role = viewer\n"))
 	wk.Cfg.GitEnabled = true

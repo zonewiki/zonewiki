@@ -5,6 +5,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"zonewiki/internal/people"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
 )
@@ -73,12 +74,12 @@ func TestNewPageEditorWalksNone(t *testing.T) {
 // a member of them all.
 func TestSpacesPageReadsOnce(t *testing.T) {
 	user := func(n, role string) string {
-		return "[user " + n + "]\npassword = " + wiki.HashPassword("p") + "\n" + role
+		return "[user " + n + "]\npassword = " + people.HashPassword("p") + "\n" + role
 	}
 	wk, _ := wikitest.ConfigWiki(t, user("alice", "role = admin\n")+user("bob", ""))
 	wk.SessionKey = []byte(strings.Repeat("k", 64))
 	for _, name := range []string{"garden", "shed", "barn", "attic", "cellar"} {
-		e := []wiki.SpaceEntry{{Who: "alice", Role: wiki.SpaceOwns}, {Who: "bob", Role: wiki.SpaceWrites}}
+		e := []wiki.SpaceEntry{{Who: "alice", Role: people.SpaceOwns}, {Who: "bob", Role: people.SpaceWrites}}
 		if _, err := wk.MakeSpaceOnHost(name, e, false); err != nil {
 			t.Fatal(err)
 		}

@@ -21,6 +21,7 @@ import (
 	"strings"
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/mdtext"
+	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
@@ -794,14 +795,14 @@ func NoSpace(text string) string { return noSpaceMark + text }
 
 // NoSpaceName: whether a space's name as a For says it after group: or @
 // names none, which cleanGroup takes for the main space: empty or
-// everyone (noGroupsName).
+// everyone (NoGroupsWord).
 func NoSpaceName(name string) bool {
 	name = strings.ToLower(strings.TrimSpace(name))
-	return name == "" || name == noGroupsName
+	return name == "" || name == people.NoGroupsWord
 }
 
 // cleanGroup: the space a list is to be of, as it is named ("dev" or "@dev";
-// "" or "everyone", noGroupsName: none, a shared list), or why that can't
+// "" or "everyone", NoGroupsWord: none, a shared list), or why that can't
 // be: a space's list is its members', so it is one of a space user is in
 // (SpacesFor, a group's or a made one), or a list they would no longer
 // see. A space user isn't in and one there is not are refused in the same
@@ -810,7 +811,7 @@ func (wk *Wiki) cleanGroup(user Asker, text string) (string, error) {
 	g := strings.TrimPrefix(strings.ToLower(strings.TrimSpace(text)), "@")
 	at, ok := wk.GroupPlace(g)
 	switch {
-	case g == "" || g == noGroupsName:
+	case g == "" || g == people.NoGroupsWord:
 		return "", nil
 	case wk.Settings().Users == nil:
 		return "", Refuse(msgListGroupNoUsers)
@@ -835,7 +836,7 @@ func (wk *Wiki) cleanGroup(user Asker, text string) (string, error) {
 // isn't (MayWriteTasksAt refuses both).
 func (wk *Wiki) MayPutAt(user Asker, owner Owner) error {
 	p := wk.OwnerPlace(owner)
-	if wk.seesTasksAt(user, p) || wk.closedTo(p, user) || wk.Own(p, user) && wk.settingsOf(user).spaceGoneIn(p) {
+	if wk.seesTasksAt(user, p) || wk.closedTo(p, user) || wk.Own(p, user) && wk.settingsOf(user).SpaceGoneIn(p) {
 		return wk.MayWriteTasksAt(user, p)
 	}
 	if g, ok := owner.Group(); ok {

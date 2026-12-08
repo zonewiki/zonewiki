@@ -211,7 +211,7 @@ func TestMemberChoicesCover(t *testing.T) {
 }
 
 // A task's files have no member list: their people are who sees the task,
-// asked one by one (placePeople, usersWhere); a private task's, its user.
+// asked one by one (placePeople, UsersWhere); a private task's, its user.
 func TestTaskFilesPeopleCover(t *testing.T) {
 	t.Parallel()
 	wk := groupCoverWiki(t)

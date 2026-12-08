@@ -21,6 +21,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"zonewiki/internal/people"
 )
 
 // MailConfig: how Zonewiki sends mail: through an SMTP server, or into the
@@ -41,7 +42,7 @@ func (m MailConfig) On() bool { return m.Spool || m.Host != "" }
 // LoadMail reads ZONE_MAIL_SPOOL, or ZONE_SMTP_HOST, _PORT, _USER,
 // _PASSWORD, _TLS and ZONE_MAIL_FROM, or says what is wrong with them.
 func LoadMail(getenv func(string) string) (MailConfig, error) {
-	if Truthy(getenv("ZONE_MAIL_SPOOL")) {
+	if people.Truthy(getenv("ZONE_MAIL_SPOOL")) {
 		for _, key := range []string{"ZONE_SMTP_HOST", "ZONE_SMTP_PORT", "ZONE_SMTP_USER", "ZONE_SMTP_PASSWORD", "ZONE_SMTP_TLS", "ZONE_MAIL_FROM"} {
 			if getenv(key) != "" {
 				return MailConfig{}, fmt.Errorf("ZONE_MAIL_SPOOL and %s are both set: Zonewiki sends mail through a server "+

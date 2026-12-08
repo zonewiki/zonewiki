@@ -17,6 +17,7 @@ import (
 	"time"
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/jsonobj"
+	"zonewiki/internal/people"
 	"zonewiki/internal/settingsfile"
 )
 
@@ -60,19 +61,19 @@ func configWiki(t *testing.T, text string) (*Wiki, string) {
 			t.Fatal(err)
 		}
 	}
-	f, err := ReadConfigFile(path)
+	f, err := people.ReadConfigFile(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	s, err := LoadSettings(f)
+	s, err := people.LoadSettings(f)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if err := wk.WriteGroupSpaces(s); err != nil {
 		t.Fatal(err)
 	}
-	if ReloadEvery != 0 { // the wiki's own tests set it once, for tests that run at once (TestMain)
-		set(t, &ReloadEvery, 0)
+	if people.ReloadEvery != 0 { // the wiki's own tests set it once, for tests that run at once (TestMain)
+		set(t, &people.ReloadEvery, 0)
 	}
 	wk.StartSettings(s)
 	return wk, path
@@ -80,7 +81,7 @@ func configWiki(t *testing.T, text string) (*Wiki, string) {
 
 func mustParse(t *testing.T, text string) *settingsfile.File {
 	t.Helper()
-	f, err := ParseConfig(text)
+	f, err := people.ParseConfig(text)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -106,7 +107,7 @@ func importOpWiki(t *testing.T) *Wiki {
 		t.Skip("no git")
 	}
 	user := func(name, more string) string {
-		return "[user " + name + "]\npassword = " + HashPassword(name+"-pw") + "\n" + more
+		return "[user " + name + "]\npassword = " + people.HashPassword(name+"-pw") + "\n" + more
 	}
 	wk, _ := configWiki(t, user("alice", "groups = dev\n")+user("bob", "")+user("vera", "role = viewer\n"))
 	if err := os.WriteFile(filepath.Join(wk.Cfg.Data, "index.md"), []byte("# Home\n\nWelcome.\n"), 0o666); err != nil {

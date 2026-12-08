@@ -852,10 +852,10 @@ func (wk *Wiki) watcherMoveTo(s *Settings, user string, lists map[Place]watchPla
 		if !done {
 			l, read := lists[p]
 			if !read {
-				l.list, l.ok = s.membersIn(p)
+				l.list, l.ok = s.MembersIn(p)
 				lists[p] = l
 			}
-			seen = back != nil && l.ok && l.list.userIn(back, user)
+			seen = back != nil && l.ok && l.list.UserIn(back, user)
 			sees[p] = seen
 		}
 		if !seen {
@@ -884,7 +884,7 @@ func moveWatchKeys(to func(string) (string, bool)) func(w *Watched) bool {
 // can sign in again: s itself for an account that can, else a copy in
 // which theirs is disabled or waits for approval no more, their other
 // facts (their groups, their role) as they are; nil for a name that is no
-// account. Who a member list takes in under them (userIn, as a place's
+// account. Who a member list takes in under them (UserIn, as a place's
 // people are: PlaceSeers) is whom a watch follows to the place
 // (WatchesMoved): so no more than they see once back, and nothing to who
 // isn't on a space's list (an admin too), and a watch doesn't stay on a

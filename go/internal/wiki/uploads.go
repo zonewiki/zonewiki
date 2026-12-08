@@ -481,13 +481,13 @@ func EncodeUploadLinks(text string) string {
 // a symlink, so a link made on the host, to another user's upload or out of
 // the wiki, is no upload and nothing is written through it. A place that
 // is no one's keeps no uploads: no name is a file of its. Nor does an
-// ended space, or one whose file can't be read (tasksClosed): its files
+// ended space, or one whose file can't be read (TasksClosed): its files
 // are served to no one, its members neither (who read its pages:
-// membershipIn), and none is written there; the refusal is the one for a
+// MembershipIn), and none is written there; the refusal is the one for a
 // name no file has, so it doesn't say that one is there. End's own move
 // copies them before ended is written, and Restore brings them back.
 func (wk *Wiki) UploadPath(p Place, name string) (string, bool) {
-	if _, keeps := p.Uploads(); !keeps || !UploadNamed(name) || wk.Settings().tasksClosed(p) {
+	if _, keeps := p.Uploads(); !keeps || !UploadNamed(name) || wk.Settings().TasksClosed(p) {
 		return "", false
 	}
 	path := filepath.Join(wk.wikiRoot(), filepath.FromSlash(wk.keptRel(p, name)))

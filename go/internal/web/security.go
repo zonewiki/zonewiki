@@ -21,6 +21,7 @@ import (
 	"time"
 	"zonewiki/internal/asker"
 	"zonewiki/internal/oplog"
+	"zonewiki/internal/people"
 	"zonewiki/internal/wiki"
 )
 
@@ -37,7 +38,7 @@ var allowedHosts = map[string]bool{"localhost": true, "127.0.0.1": true, "[::1]"
 
 func (sv *Server) hostAllowed(host string) bool {
 	hosts := sv.wk.Settings().Hosts
-	name := wiki.HostName(host)
+	name := people.HostName(host)
 	if allowedHosts[name] || hosts[name] {
 		return true
 	}
@@ -52,7 +53,7 @@ func (sv *Server) hostAllowed(host string) bool {
 // and the log is told, once a name (the first hostsLogMax): the name to
 // put in the hosts setting if it is one of the wiki's.
 func (sv *Server) hostRefused(w http.ResponseWriter, host string) {
-	name := wiki.HostName(host)
+	name := people.HostName(host)
 	sv.refusedHosts.Lock()
 	if !sv.refusedHosts.seen[name] && len(sv.refusedHosts.seen) < hostsLogMax {
 		sv.refusedHosts.seen[name] = true
@@ -477,7 +478,7 @@ func (sv *Server) untrustedForwarder(peer netip.Addr) {
 	sv.forwarders.seen[peer] = true
 	oplog.Logf("requests from %s carry X-Forwarded-For, which Zonewiki ignores from it: if %s is your reverse proxy, "+
 		"add it to trusted-proxies in %s (zonewiki config set trusted-proxies %s), so its clients are told apart "+
-		"when wrong passwords are throttled", peer, peer, wiki.ConfigName(), peer)
+		"when wrong passwords are throttled", peer, peer, people.ConfigName(), peer)
 }
 
 func waitMessage(d time.Duration) string {

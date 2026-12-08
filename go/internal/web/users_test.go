@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"zonewiki/internal/people"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
 )
@@ -16,7 +17,7 @@ import (
 // disabled).
 func TestOneCheckATry(t *testing.T) {
 	wk := wikitest.New(t, nil)
-	hash := wiki.HashPassword("pw")
+	hash := people.HashPassword("pw")
 	s := wk.Settings()
 	s.Users = map[string]*wiki.User{"alice": {Name: "alice", PasswordHash: hash},
 		"dora": {Name: "dora", PasswordHash: hash, Disabled: true},
@@ -31,9 +32,9 @@ func TestOneCheckATry(t *testing.T) {
 		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 		r.RemoteAddr = "203.0.113." + wiki.Itoa(len(c.name)+len(c.password)) + ":1"
 		w := httptest.NewRecorder()
-		before := wiki.KeysDerived.Load()
+		before := people.KeysDerived.Load()
 		web(wk).login(w, r)
-		if n := wiki.KeysDerived.Load() - before; n != 1 {
+		if n := people.KeysDerived.Load() - before; n != 1 {
 			t.Errorf("%s/%s: %d checks", c.name, c.password, n)
 		}
 		if c.says == "" && w.Code != http.StatusFound || c.says != "" && !strings.Contains(w.Body.String(), c.says) {

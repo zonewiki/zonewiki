@@ -17,6 +17,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 )
 
@@ -30,8 +31,8 @@ func moveWiki(t *testing.T) *Wiki {
 	t.Helper()
 	wk := testWiki(t, nil)
 	withGroups(t, wk, nil, "alice:dev,ops", "carol:dev", "bob:ops,far", "erin", "dana", "vera:dev")
-	wk.Settings().Users["dana"].Role = RoleAdmin
-	wk.Settings().Users["vera"].Role = RoleViewer
+	wk.Settings().Users["dana"].Role = people.RoleAdmin
+	wk.Settings().Users["vera"].Role = people.RoleViewer
 	writeSpace(t, wk, "owned", "members = alice:owns\n")
 	writeSpace(t, wk, "written", "members = alice:writes, carol:owns\n")
 	writeSpace(t, wk, "twin", "title = Twin team\nmembers = @dev:owns\n")
@@ -324,7 +325,7 @@ func TestAMoveKeepsAGuidesRule(t *testing.T) {
 	} else if _, ok := asked(err); !ok {
 		t.Errorf("alice: x → spaces/owned/AGENTS: %v", err)
 	}
-	wk.Settings().Users["alice"].Role = RoleAdmin
+	wk.Settings().Users["alice"].Role = people.RoleAdmin
 	if _, err := wk.CheckFolderMove(alice, "docs", "spaces/owned/docs", folderYes(wk, alice, "docs", "spaces/owned/docs")); err != nil {
 		t.Errorf("an admin's folder with the main space's guide, into a space she owns: %v", err)
 	}
@@ -441,7 +442,7 @@ func TestEachSentenceNamesTheSpaceItsPagesLeave(t *testing.T) {
 	t.Parallel()
 	wk := moveWiki(t)
 	alice := AsUser("alice")
-	wk.Settings().Users["alice"].Role = RoleAdmin
+	wk.Settings().Users["alice"].Role = people.RoleAdmin
 	if err := os.WriteFile(filepath.Join(wk.Cfg.Data, GuideSlug+".md"), []byte("# Guide\n\n@docs/rules.md\n"), 0o666); err != nil {
 		t.Fatal(err)
 	}

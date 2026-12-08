@@ -22,6 +22,7 @@ import (
 	"time"
 	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/mcp"
+	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wikiarchive"
@@ -60,7 +61,7 @@ func exportUserFiles(wk *wiki.Wiki, clone string, users []string) (int, error) {
 			if err != nil || len(raw) == 0 || len(raw) > wikiarchive.UserFileMax {
 				continue
 			}
-			if err := atomicfile.WriteOwnerOnly(filepath.Join(clone, wiki.StateDirName, folder, name), string(raw)); err != nil {
+			if err := atomicfile.WriteOwnerOnly(filepath.Join(clone, people.StateDirName, folder, name), string(raw)); err != nil {
 				return 0, err
 			}
 			have[user] = true
@@ -98,7 +99,7 @@ func readUserFiles(src string, users []string) userFiles {
 			if name == "" {
 				continue
 			}
-			path := filepath.Join(src, wiki.StateDirName, folder, name)
+			path := filepath.Join(src, people.StateDirName, folder, name)
 			if st, err := os.Lstat(path); err != nil || !st.Mode().IsRegular() || st.Size() > wikiarchive.UserFileMax {
 				continue
 			}
@@ -121,7 +122,7 @@ func readUserFiles(src string, users []string) userFiles {
 func (f userFiles) write(dir string) error {
 	for folder, files := range f {
 		for user, text := range files {
-			if err := atomicfile.WriteOwnerOnly(filepath.Join(dir, wiki.StateDirName, folder, userFileName(user)), text); err != nil {
+			if err := atomicfile.WriteOwnerOnly(filepath.Join(dir, people.StateDirName, folder, userFileName(user)), text); err != nil {
 				return err
 			}
 		}
@@ -174,7 +175,7 @@ func importedWatch(raw []byte) string {
 		}
 		out.Seen[slug] = at
 	}
-	for _, kind := range wiki.MailKinds {
+	for _, kind := range people.MailKinds {
 		if slices.Contains(in.Mail, kind) {
 			out.Mail = append(out.Mail, kind)
 		}
@@ -239,7 +240,7 @@ func importedSeen(raw []byte) string {
 func exportSpaceFiles(wk *wiki.Wiki, clone string) (n int, left []string, err error) {
 	dir := wk.StatePath(wiki.SpaceFilesFolder)
 	entries, _ := os.ReadDir(dir)
-	to := filepath.Join(clone, wiki.StateDirName, wikiarchive.SpacesFolder)
+	to := filepath.Join(clone, people.StateDirName, wikiarchive.SpacesFolder)
 	for _, e := range entries {
 		if !wiki.IsSpaceFile(e.Name()) || !e.Type().IsRegular() {
 			continue
@@ -249,7 +250,7 @@ func exportSpaceFiles(wk *wiki.Wiki, clone string) (n int, left []string, err er
 		case err != nil:
 			return 0, nil, err
 		case len(raw) > wikiarchive.SpaceFileMax:
-			left = append(left, wiki.StateDirName+"/"+wiki.SpaceFilesFolder+"/"+e.Name())
+			left = append(left, people.StateDirName+"/"+wiki.SpaceFilesFolder+"/"+e.Name())
 			continue
 		}
 		if err := atomicfile.WriteOwnerOnly(filepath.Join(to, e.Name()), string(raw)); err != nil {
@@ -269,9 +270,9 @@ func exportSpaceFiles(wk *wiki.Wiki, clone string) (n int, left []string, err er
 	case err != nil:
 		return 0, nil, err
 	case len(raw) > wikiarchive.SpacesLogMax:
-		return n, append(left, wiki.StateDirName+"/"+wiki.SpacesLogFile), nil
+		return n, append(left, people.StateDirName+"/"+wiki.SpacesLogFile), nil
 	}
-	return n, left, atomicfile.WriteOwnerOnly(filepath.Join(clone, wiki.StateDirName, wikiarchive.SpacesLog), string(raw))
+	return n, left, atomicfile.WriteOwnerOnly(filepath.Join(clone, people.StateDirName, wikiarchive.SpacesLog), string(raw))
 }
 
 // exportPrivateSpaceFiles copies each user's private spaces' files
@@ -298,7 +299,7 @@ func exportPrivateSpaceFiles(dir string, entries []os.DirEntry, to string) (left
 			case err != nil:
 				return nil, err
 			case len(raw) > wikiarchive.SpaceFileMax:
-				left = append(left, wiki.StateDirName+"/"+wiki.SpaceFilesFolder+"/"+e.Name()+"/"+f.Name())
+				left = append(left, people.StateDirName+"/"+wiki.SpaceFilesFolder+"/"+e.Name()+"/"+f.Name())
 			default:
 				err = atomicfile.WriteOwnerOnly(filepath.Join(to, e.Name(), f.Name()), string(raw))
 			}
@@ -329,15 +330,15 @@ type spaceFiles struct {
 // written is the archive's, never wider.
 func readSpaceFiles(src, config string) spaceFiles {
 	out := spaceFiles{files: map[string]string{}, private: map[string]string{}}
-	f, err := wiki.ParseConfig(config)
+	f, err := people.ParseConfig(config)
 	if err != nil {
 		return out
 	}
-	s, err := wiki.LoadSettings(f)
+	s, err := people.LoadSettings(f)
 	if err != nil || s.Users == nil {
 		return out
 	}
-	dir := filepath.Join(src, wiki.StateDirName, wikiarchive.SpacesFolder)
+	dir := filepath.Join(src, people.StateDirName, wikiarchive.SpacesFolder)
 	entries, _ := os.ReadDir(dir)
 	for _, e := range entries {
 		if e.IsDir() {
@@ -358,7 +359,7 @@ func readSpaceFiles(src, config string) spaceFiles {
 		}
 		out.files[e.Name()] = text
 	}
-	if raw, err := os.ReadFile(filepath.Join(src, wiki.StateDirName, wikiarchive.SpacesLog)); err == nil {
+	if raw, err := os.ReadFile(filepath.Join(src, people.StateDirName, wikiarchive.SpacesLog)); err == nil {
 		var n int
 		if out.log, n = wiki.ImportedSpacesLog(raw); n > 0 {
 			out.left = append(out.left, fmt.Sprintf("%s of %s that Zonewiki can't read", wiki.Counted(n, "line", "lines"), wiki.SpacesLogFile))
@@ -394,7 +395,7 @@ func (f *spaceFiles) readPrivate(dir, folder string, s *wiki.Settings) {
 func (f spaceFiles) write(dir string) error {
 	for _, files := range []map[string]string{f.files, f.private} {
 		for name, text := range files {
-			if err := atomicfile.WriteDurable(filepath.Join(dir, wiki.StateDirName, wiki.SpaceFilesFolder, filepath.FromSlash(name)), text, 0o600); err != nil {
+			if err := atomicfile.WriteDurable(filepath.Join(dir, people.StateDirName, wiki.SpaceFilesFolder, filepath.FromSlash(name)), text, 0o600); err != nil {
 				return err
 			}
 		}
@@ -402,5 +403,5 @@ func (f spaceFiles) write(dir string) error {
 	if f.log == "" {
 		return nil
 	}
-	return atomicfile.WriteDurable(filepath.Join(dir, wiki.StateDirName, wiki.SpacesLogFile), f.log, 0o600)
+	return atomicfile.WriteDurable(filepath.Join(dir, people.StateDirName, wiki.SpacesLogFile), f.log, 0o600)
 }

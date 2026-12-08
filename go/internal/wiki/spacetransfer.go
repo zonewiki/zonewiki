@@ -17,6 +17,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/settingsfile"
 )
@@ -28,8 +29,8 @@ func IsSpaceFile(name string) bool { return place.SpaceName(name) || name == pla
 // SpaceFilesFolder, SpacesLogFile: the folder of .zone/ that holds the
 // spaces' files, and the file of their changes, as an export names them.
 const (
-	SpaceFilesFolder = spaceFilesDir
-	SpacesLogFile    = spacesLogName
+	SpaceFilesFolder = people.SpaceFilesDir
+	SpacesLogFile    = people.SpacesLogName
 )
 
 // ImportedSpaceFile: what an import writes for the space name's file found
@@ -44,7 +45,7 @@ func ImportedSpaceFile(name, text string, s *Settings) (out string, left []strin
 	if !IsSpaceFile(name) {
 		return "", nil, "no space's name"
 	}
-	sp := parseSpace(name, text)
+	sp := people.ParseSpace(name, text)
 	if sp.Broken != "" {
 		return "", nil, sp.Broken
 	}
@@ -59,7 +60,7 @@ func ImportedSpaceFile(name, text string, s *Settings) (out string, left []strin
 	}
 	left = append(left, sp.Unread...)
 	f := settingsfile.Empty()
-	if title := strings.TrimSpace(sp.Title); title != defaultTitle(name) && !spaceTitleBad(title) {
+	if title := strings.TrimSpace(sp.Title); title != people.DefaultTitle(name) && !people.SpaceTitleBad(title) {
 		f.Set("", "title", title)
 	}
 	f.Set("", "members", strings.Join(keep, ", "))
@@ -72,7 +73,7 @@ func ImportedSpaceFile(name, text string, s *Settings) (out string, left []strin
 		}
 	}
 	if sp.EndedPrivate {
-		f.Set("", "ended", endedPrivate) // never restored here either
+		f.Set("", "ended", people.EndedPrivate) // never restored here either
 	}
 	return f.Text(), left, ""
 }
@@ -113,16 +114,16 @@ func ImportedSpacesLog(raw []byte) (out string, left int) {
 // out too), users' names who came in or left, a title a space may have.
 func ownLogLine(line spaceLogLine) bool {
 	if _, err := time.Parse(time.RFC3339, line.At); err != nil || !IsSpaceFile(line.Space) ||
-		line.By != "" && !place.UserNameRE.MatchString(line.By) || line.Title != nil && spaceTitleBad(*line.Title) {
+		line.By != "" && !place.UserNameRE.MatchString(line.By) || line.Title != nil && people.SpaceTitleBad(*line.Title) {
 		return false
 	}
 	for _, w := range append(slices.Clone(line.Added), line.Changed...) {
-		if _, ok := ParseSpaceEntry(w); !ok {
+		if _, ok := people.ParseSpaceEntry(w); !ok {
 			return false
 		}
 	}
 	for _, w := range line.Removed {
-		if e, ok := ParseSpaceEntry(w); !ok || e.Who != w {
+		if e, ok := people.ParseSpaceEntry(w); !ok || e.Who != w {
 			return false
 		}
 	}
@@ -173,14 +174,14 @@ func ImportedPrivateSpaceFile(folder, name, text string, s *Settings) (out, why 
 	case s.Users[user] == nil:
 		return "", user + " is no user here"
 	case strings.TrimSpace(text) == "":
-		return "", msgSpaceFileEmpty
+		return "", people.MsgSpaceFileEmpty
 	}
-	f, err := settingsfile.Parse(name, text, spaceKeys)
+	f, err := settingsfile.Parse(name, text, people.SpaceKeys)
 	if err != nil {
 		return "", err.Error()
 	}
 	title := strings.TrimSpace(f.Top["title"].Value)
-	if title == "" || spaceTitleBad(title) {
+	if title == "" || people.SpaceTitleBad(title) {
 		title = name
 	}
 	f = settingsfile.Empty()

@@ -7,6 +7,7 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 )
 
@@ -131,7 +132,7 @@ func TestMakePrivateIsRefusedForAMemberAddedInBetween(t *testing.T) {
 	if yes == "" {
 		t.Fatal("not offered")
 	}
-	if err := os.WriteFile(wk.StatePath(spaceFilesDir, "shed"), []byte("members = alice:owns, bob:reads\n"), 0o600); err != nil {
+	if err := os.WriteFile(wk.StatePath(people.SpaceFilesDir, "shed"), []byte("members = alice:owns, bob:reads\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	wk.PagesMu.Lock()
@@ -206,7 +207,7 @@ func TestMakePrivateStoppedBeforeItsFileLosesNothing(t *testing.T) {
 	wk := makePrivateWiki(t)
 	alice := AsUser("alice")
 	yes := wk.MakePrivateYes(alice, "shed")
-	lock := wk.StatePath(spaceFilesDir, "~alice", ".shed.lock")
+	lock := wk.StatePath(people.SpaceFilesDir, "~alice", ".shed.lock")
 	if err := os.MkdirAll(lock, 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -312,11 +313,11 @@ func TestMakePrivateAndAMemberAddedTogetherEndConsistent(t *testing.T) {
 			for i%2 == 1 && !Exists(filepath.Join(wk.Cfg.Data, "spaces/~/alice/shed")) && !Exists(filepath.Join(wk.Cfg.Data, ".zone/spaces/~alice/shed")) {
 				runtime.Gosched() // half the runs: added the moment the pages have moved
 			}
-			_ = wk.SpaceMembersOnHost("shed", []SpaceEntry{{Who: "bob", Role: SpaceWrites}}, nil)
+			_ = wk.SpaceMembersOnHost("shed", []SpaceEntry{{Who: "bob", Role: people.SpaceWrites}}, nil)
 		}()
 		_ = makePrivateNow(t, wk, AsUser("alice"), "shed")
 		<-done
-		sp := readSpace(wk.StatePath(spaceFilesDir, "shed"), "shed")
+		sp := people.ReadSpace(wk.StatePath(people.SpaceFilesDir, "shed"), "shed")
 		moved := Exists(filepath.Join(wk.Cfg.Data, "spaces/~/alice/shed/beds.md"))
 		if moved && (!sp.Ended || !soleOwner(Space{Entries: sp.Entries}, "alice")) || !moved && sp.Ended {
 			t.Fatalf("run %d: moved %v, ended %v, list %v", i, moved, sp.Ended, sp.Entries)
@@ -361,7 +362,7 @@ func TestASpaceMadePrivateIsNeverRestoredNorChanged(t *testing.T) {
 	if err := makePrivateNow(t, wk, AsUser("alice"), "shed"); err != nil {
 		t.Fatal(err)
 	}
-	path := wk.StatePath(spaceFilesDir, "shed")
+	path := wk.StatePath(people.SpaceFilesDir, "shed")
 	before, _ := os.ReadFile(path)
 	if !strings.Contains(string(before), "ended = private") {
 		t.Fatalf("its file: %q", before)
@@ -377,7 +378,7 @@ func TestASpaceMadePrivateIsNeverRestoredNorChanged(t *testing.T) {
 			}
 		}
 		changes := map[string]error{
-			"members": wk.SpaceMembersOp(u, "shed", []SpaceEntry{{Who: "alice", Role: SpaceOwns}, {Who: "bob", Role: SpaceWrites}}, ""),
+			"members": wk.SpaceMembersOp(u, "shed", []SpaceEntry{{Who: "alice", Role: people.SpaceOwns}, {Who: "bob", Role: people.SpaceWrites}}, ""),
 			"title":   wk.SpaceTitleOp(u, "shed", "Yard"),
 			"listed":  wk.SpaceListedOp(u, "shed", true),
 			"archive": wk.SpaceArchiveOp(u, "shed", true),
@@ -388,7 +389,7 @@ func TestASpaceMadePrivateIsNeverRestoredNorChanged(t *testing.T) {
 			}
 		}
 	}
-	if err := errors.Join(wk.SpaceMembersOnHost("shed", []SpaceEntry{{Who: "bob", Role: SpaceWrites}}, nil), wk.SpaceTitleOnHost("shed", "Yard")); err == nil {
+	if err := errors.Join(wk.SpaceMembersOnHost("shed", []SpaceEntry{{Who: "bob", Role: people.SpaceWrites}}, nil), wk.SpaceTitleOnHost("shed", "Yard")); err == nil {
 		t.Error("the host changes it")
 	}
 	if after, _ := os.ReadFile(path); string(after) != string(before) {
@@ -469,7 +470,7 @@ func TestRestoreRefusesASpaceMadePrivateMeanwhile(t *testing.T) {
 	wk := makePrivateWiki(t)
 	writeSpace(t, wk, "shed", "members = alice:owns\nended = yes\n")
 	yes := restoreSpaceYes(wk, AsUser("dana"), "shed")
-	if err := os.WriteFile(wk.StatePath(spaceFilesDir, "shed"), []byte("members = alice:owns\nended = private\n"), 0o600); err != nil {
+	if err := os.WriteFile(wk.StatePath(people.SpaceFilesDir, "shed"), []byte("members = alice:owns\nended = private\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if err := wk.RestoreSpaceOp(AsUser("dana"), "shed", yes); err == nil || !strings.Contains(err.Error(), "closed it for good") || strings.Contains(err.Error(), "private") {
@@ -490,7 +491,7 @@ func TestEndedPrivateIsReadStrictly(t *testing.T) {
 	if err := wk.RestoreSpaceOp(AsUser("dana"), "shed", restoreSpaceYes(wk, AsUser("dana"), "shed")); err != nil {
 		t.Errorf("an old ended file isn't restored: %v", err)
 	}
-	if sp := parseSpace(place.MainSpaceFile, "members = alice:owns\nended = private\n"); sp.Ended || sp.EndedPrivate {
+	if sp := people.ParseSpace(place.MainSpaceFile, "members = alice:owns\nended = private\n"); sp.Ended || sp.EndedPrivate {
 		t.Errorf("the main space ended: %+v", sp)
 	}
 	out, _, why := ImportedSpaceFile("shed", "members = alice:owns\nended = private\n", wk.Settings())

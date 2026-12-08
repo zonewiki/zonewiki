@@ -5,38 +5,12 @@
 package wiki
 
 import (
-	"errors"
 	"fmt"
 	"io/fs"
 	"math"
 	"path/filepath"
-	"regexp"
-	"strconv"
-	"strings"
 	"time"
 )
-
-var sizeRE = regexp.MustCompile(`(?i)^([0-9]+(?:\.[0-9]+)?) *(|b|bytes?|kb|mb|gb|tb)$`)
-
-// ParseSize: a size as the settings file writes it: bytes, or a number with
-// KB, MB, GB or TB (1024 apart, as Zonewiki's caps have always counted: 100 MB is
-// 100 × 1024 × 1024 bytes); "1.5GB" too. At least 1 byte.
-func ParseSize(s string) (int64, error) {
-	m := sizeRE.FindStringSubmatch(strings.TrimSpace(s))
-	if m == nil {
-		return 0, errors.New("not a size")
-	}
-	n, err := strconv.ParseFloat(m[1], 64)
-	if err != nil {
-		return 0, err
-	}
-	shift := map[string]uint{"kb": 10, "mb": 20, "gb": 30, "tb": 40}[strings.ToLower(m[2])]
-	n *= float64(int64(1) << shift)
-	if n < 1 || n > math.MaxInt64/2 {
-		return 0, errors.New("not a size")
-	}
-	return int64(n), nil
-}
 
 // FormatSize: n bytes for a message: "100 MB", "1.5 GB", "512 bytes".
 func FormatSize(n int64) string {

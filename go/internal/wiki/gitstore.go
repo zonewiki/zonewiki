@@ -25,6 +25,7 @@ import (
 	"zonewiki/internal/gitrepo"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/oplog"
+	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 )
 
@@ -516,7 +517,7 @@ func (wk *Wiki) commitChanged(user, message string, tells bool, rels, changed []
 	}
 	args := []string{"--literal-pathspecs", "commit", "-m", message}
 	if user == Visitor {
-		user = VisitorAuthor // a public wiki's visitor has no name
+		user = people.VisitorAuthor // a public wiki's visitor has no name
 	}
 	if user != "" {
 		args = append(args, "--author", user+" <"+user+"@zone>")
@@ -660,7 +661,7 @@ func (wk *Wiki) JoinPacks(repo gitrepo.Repo) gitrepo.Result {
 // data stays out of git); and every folder's temp files of writes under way
 // or cut off (atomicfile.TempGlob), which are no one's change.
 func ExcludeState(wiki string) {
-	excludeFromGit(wiki, "/"+StateDirName+"/*")
+	excludeFromGit(wiki, "/"+people.StateDirName+"/*")
 	excludeFromGit(wiki, atomicfile.TempGlob)
 }
 
@@ -679,7 +680,7 @@ func (wk *Wiki) untrackState() {
 	if !wk.Cfg.GitEnabled || !IsDir(filepath.Join(wk.Cfg.Data, ".git")) {
 		return
 	}
-	dir := StateDirName + "/"
+	dir := people.StateDirName + "/"
 	tracked := wk.RunGit("ls-files", "-z", "--", dir)
 	if tracked.Code != 0 || tracked.Stdout == "" {
 		return
@@ -758,7 +759,7 @@ func gitError(what string, r GitResult) error {
 func (wk *Wiki) usersInHistory() (string, error) {
 	if there, err := hasGitDir(wk.Cfg.Data); err != nil {
 		return "", fmt.Errorf("can't tell whether the wiki's history had users (its settings file %s sets no login): %v",
-			ConfigName(), err)
+			people.ConfigName(), err)
 	} else if !there {
 		return "", nil
 	}
@@ -766,7 +767,7 @@ func (wk *Wiki) usersInHistory() (string, error) {
 		return "", fmt.Errorf("this wiki has a git history but its settings file %s sets no login, and git isn't installed (not on PATH) "+
 			"to see whether the history had users. Install git, or restore %s from a backup. "+
 			"To run this wiki without a login on purpose: zonewiki config set no-login yes (no-login = yes in %s).",
-			ConfigName(), ConfigName(), ConfigName())
+			people.ConfigName(), people.ConfigName(), people.ConfigName())
 	}
 	data, err := filepath.Abs(wk.Cfg.Data)
 	if err != nil {
@@ -786,7 +787,7 @@ func (wk *Wiki) usersInHistory() (string, error) {
 	r := wk.RunGit(append(git, "log", "-1", "--all", "--author=@zone>", "--format=%an")...)
 	if r.Code != 0 {
 		return "", fmt.Errorf("git can't read the wiki's history, to see whether it had users (its settings file "+
-			"%s sets no login): %s", ConfigName(), strings.TrimSpace(r.Stderr))
+			"%s sets no login): %s", people.ConfigName(), strings.TrimSpace(r.Stderr))
 	}
 	if user := author(r.Stdout); user != "" {
 		return user, nil
@@ -826,7 +827,7 @@ func (wk *Wiki) userInObjects(git []string) (string, error) {
 	}
 	if r.Code != 0 {
 		return "", fmt.Errorf("git can't read the wiki's history, to see whether it had users (its settings file "+
-			"%s sets no login): %s", ConfigName(), strings.TrimSpace(r.Stderr))
+			"%s sets no login): %s", people.ConfigName(), strings.TrimSpace(r.Stderr))
 	}
 	if ids.Len() == 0 {
 		return "", nil
@@ -858,14 +859,14 @@ func (wk *Wiki) lostPackIndex(git []string) error {
 	dir := strings.TrimSpace(r.Stdout)
 	if r.Code != 0 || dir == "" {
 		return fmt.Errorf("git can't find the wiki's objects, to see whether its history had users (its settings file "+
-			"%s sets no login): %s", ConfigName(), strings.TrimSpace(r.Stderr))
+			"%s sets no login): %s", people.ConfigName(), strings.TrimSpace(r.Stderr))
 	}
 	if !filepath.IsAbs(dir) {
 		dir = filepath.Join(wk.Cfg.Data, dir)
 	}
 	entries, err := os.ReadDir(dir)
 	if err != nil && !os.IsNotExist(err) {
-		return fmt.Errorf("can't tell whether the wiki's history had users (its settings file %s sets no login): %v", ConfigName(), err)
+		return fmt.Errorf("can't tell whether the wiki's history had users (its settings file %s sets no login): %v", people.ConfigName(), err)
 	}
 	for _, e := range entries {
 		if base, ok := strings.CutSuffix(e.Name(), ".pack"); ok && !Exists(filepath.Join(dir, base+".idx")) {
@@ -873,7 +874,7 @@ func (wk *Wiki) lostPackIndex(git []string) error {
 				"and its settings file %s sets no login, so its history can't say whether it had users. "+
 				"Restore the repository or %s from a backup. "+
 				"To run this wiki without a login on purpose: zonewiki config set no-login yes (no-login = yes in %s).",
-				filepath.Join(dir, e.Name()), ConfigName(), ConfigName(), ConfigName())
+				filepath.Join(dir, e.Name()), people.ConfigName(), people.ConfigName(), people.ConfigName())
 		}
 	}
 	return nil
@@ -898,7 +899,7 @@ func (wk *Wiki) MissingUsers() error {
 			"so a clone of the git remote has none). "+
 			"Restore %s from a backup, or add the users again (zonewiki user add NAME). "+
 			"To run this wiki without a login on purpose: zonewiki config set no-login yes (no-login = yes in %s).",
-			user, ConfigName(), ConfigName(), ConfigName())
+			user, people.ConfigName(), people.ConfigName(), people.ConfigName())
 	}
 	return nil
 }

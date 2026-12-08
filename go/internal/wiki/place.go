@@ -220,49 +220,11 @@ func (wk *Wiki) placeOf(rel string, pulls bool) Place {
 	case !inside:
 		return Place{Kind: place.OfNoOne}
 	case name == place.UserMark && in && user != "" && s.Users[user] != nil:
-		return Place{Kind: place.OfUser, Name: user, Space: s.Spaces().privateIn(user, below)}
+		return Place{Kind: place.OfUser, Name: user, Space: s.Spaces().PrivateIn(user, below)}
 	case !strings.HasPrefix(name, place.UserMark):
 		return spacePlace(name)
 	}
 	return Place{Kind: place.OfNoOne}
-}
-
-// privateIn: the private space of user that below (what lies in their
-// folder, its case folded) is in: its first name where a folder is below
-// it and the space book has a file of that name under that very user
-// (privateSpace: one that can't be read is none), the name as the file's
-// is written; "" for the personal space, as without the file. Never from
-// the path alone, so a folder with no file is the personal space's, and a
-// look-alike spelling ("journaſ") another folder's.
-func (b *spaceBook) privateIn(user, below string) string {
-	space, _, deeper := strings.Cut(below, "/")
-	if !deeper || !b.privateSpace(user, space) {
-		return ""
-	}
-	return space
-}
-
-// privateUnread: the private space of user that below (as privateIn has
-// it) may be, where the space book can't say: its file is there and can't
-// be read, or user's files, or the spaces' folder, can't be listed
-// (unlisted); false where it is a space or its file isn't there (the
-// personal space's folder).
-func (b *spaceBook) privateUnread(user, below string) (string, bool) {
-	space, _, deeper := strings.Cut(below, "/")
-	if b == nil || !deeper {
-		return "", false
-	}
-	if k := b.private[user][space]; b.unread.all || b.unread.users[user] || k != nil && k.Broken != "" {
-		return space, true
-	}
-	return "", false
-}
-
-// spaceGoneIn: p is a private space whose file the settings s don't keep,
-// or keep and can't read (privateSpace): one removed, or never made, whose
-// tasks no one sees (seesTasksAt). The book only denies here, never grants.
-func (s *Settings) spaceGoneIn(p Place) bool {
-	return p.Kind == place.OfUser && p.Space != "" && !s.spaces.privateSpace(p.Name, p.Space)
 }
 
 // wikiGuide: the path clean (cleaned; dir its first name, without .md
@@ -418,7 +380,7 @@ func (wk *Wiki) GroupPlace(group string) (Place, bool) {
 
 // listsOwnerAt: whose lists a plain list name means on the page at path:
 // its place's (ListsOwner), but in a folder of a user's that may be a
-// private space the space book can't read (privateUnread) that space's,
+// private space the space book can't read (PrivateUnread) that space's,
 // whose lists no one reads while it can't (seesTasksAt): no list, never
 // its user's own.
 func (wk *Wiki) listsOwnerAt(path string) Owner {
@@ -427,7 +389,7 @@ func (wk *Wiki) listsOwnerAt(path string) Owner {
 		return p.ListsOwner()
 	}
 	below, _ := strings.CutPrefix(strings.ToLower(path), place.UserFolder(p.Name)+"/")
-	if space, unread := wk.Settings().Spaces().privateUnread(p.Name, below); unread {
+	if space, unread := wk.Settings().Spaces().PrivateUnread(p.Name, below); unread {
 		return taskmodel.PrivateSpaceOwner(p.Name, space)
 	}
 	return p.ListsOwner()

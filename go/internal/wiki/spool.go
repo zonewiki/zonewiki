@@ -18,6 +18,7 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+	"zonewiki/internal/people"
 )
 
 // spoolDirName: the mail folder, in .zone/.
@@ -57,7 +58,7 @@ func (wk *Wiki) SpoolMail(to, subject, body string) error {
 	}
 	if len(waiting) >= SpoolMax {
 		return fmt.Errorf("the mail folder %s holds %d mails that nobody fetched: dropped the mail to %s (%s)",
-			filepath.Join(StateDirName, spoolDirName), len(waiting), to, oneLine(subject))
+			filepath.Join(people.StateDirName, spoolDirName), len(waiting), to, oneLine(subject))
 	}
 	t := wk.Now()
 	b, err := json.Marshal(SpooledMail{To: to, Subject: strings.Join(strings.Fields(subject), " "),

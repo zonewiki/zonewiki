@@ -19,6 +19,7 @@ import (
 	"time"
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/jsonobj"
+	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/semantic"
 	"zonewiki/internal/settingsfile"
@@ -86,19 +87,19 @@ func ConfigWiki(t *testing.T, text string) (*wiki.Wiki, string) {
 			t.Fatal(err)
 		}
 	}
-	f, err := wiki.ReadConfigFile(path)
+	f, err := people.ReadConfigFile(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	s, err := wiki.LoadSettings(f)
+	s, err := people.LoadSettings(f)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if err := wk.WriteGroupSpaces(s); err != nil {
 		t.Fatal(err)
 	}
-	if wiki.ReloadEvery != 0 { // the wiki's own tests set it once, for tests that run at once (TestMain)
-		Set(t, &wiki.ReloadEvery, 0)
+	if people.ReloadEvery != 0 { // the wiki's own tests set it once, for tests that run at once (TestMain)
+		Set(t, &people.ReloadEvery, 0)
 	}
 	wk.StartSettings(s)
 	return wk, path
@@ -117,7 +118,7 @@ func Rewrite(t *testing.T, path, text string) {
 // isn't one.
 func MustParse(t *testing.T, text string) *settingsfile.File {
 	t.Helper()
-	f, err := wiki.ParseConfig(text)
+	f, err := people.ParseConfig(text)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -155,7 +156,7 @@ func ImportOpWiki(t *testing.T) *wiki.Wiki {
 		t.Skip("no git")
 	}
 	user := func(name, more string) string {
-		return "[user " + name + "]\npassword = " + wiki.HashPassword(name+"-pw") + "\n" + more
+		return "[user " + name + "]\npassword = " + people.HashPassword(name+"-pw") + "\n" + more
 	}
 	wk, _ := ConfigWiki(t, user("alice", "groups = dev\n")+user("bob", "")+user("vera", "role = viewer\n"))
 	if err := os.WriteFile(filepath.Join(wk.Cfg.Data, "index.md"), []byte("# Home\n\nWelcome.\n"), 0o666); err != nil {
@@ -183,7 +184,7 @@ func OldLayout(t *testing.T) *wiki.Wiki {
 		t.Skip("no git")
 	}
 	user := func(name, more string) string {
-		return "[user " + name + "]\npassword = " + wiki.HashPassword(name+"-pw") + "\n" + more
+		return "[user " + name + "]\npassword = " + people.HashPassword(name+"-pw") + "\n" + more
 	}
 	wk, _ := ConfigWiki(t, user("alice", "groups = dev, artemis\n")+user("bob", "")+user("carol", "role = admin\n")+
 		user("vera", "role = viewer\ngroups = dev\n")+"[group artemis]\nwas = apollo\n")

@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 )
 
@@ -90,7 +91,7 @@ func TestAPrivateSpacesFileFailsClosed(t *testing.T) {
 		wk.Sees(p, AsUser("frank")) || slices.Contains(wk.SpaceNames(), "shared-with-bob") {
 		t.Errorf("members widened it: %+v", p)
 	}
-	if got := wk.Settings().Spaces().spacesNaming("bob", nil, true, false); len(got) != 0 {
+	if got := wk.Settings().Spaces().SpacesNaming("bob", nil, true, false); len(got) != 0 {
 		t.Errorf("bob's spaces: %v", got)
 	}
 	for name, text := range map[string]string{
@@ -112,7 +113,7 @@ func TestAPrivateSpacesFileFailsClosed(t *testing.T) {
 			t.Errorf("%s: the log says %q", name, log)
 		}
 	}
-	if err := os.MkdirAll(wk.StatePath(spaceFilesDir, "~alice", "folder"), 0o700); err != nil {
+	if err := os.MkdirAll(wk.StatePath(people.SpaceFilesDir, "~alice", "folder"), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	wk.takeSpacesNow()
@@ -124,7 +125,7 @@ func TestAPrivateSpacesFileFailsClosed(t *testing.T) {
 		t.Errorf("no user's: %+v", got)
 	}
 	writeSpace(t, wk, "~alice/journal", "title = Journal\n")
-	if err := os.Remove(wk.StatePath(spaceFilesDir, "~alice", "journal")); err != nil {
+	if err := os.Remove(wk.StatePath(people.SpaceFilesDir, "~alice", "journal")); err != nil {
 		t.Fatal(err)
 	}
 	wk.takeSpacesNow()
@@ -139,7 +140,7 @@ func TestAPrivateSpacesFileFailsClosed(t *testing.T) {
 func TestAnUnreadSpaceBookLeavesPrivateSpacesFolders(t *testing.T) {
 	wk := spacesWiki(t)
 	writeSpace(t, wk, "~alice/journal", "title = Journal\n")
-	dir := wk.StatePath(spaceFilesDir)
+	dir := wk.StatePath(people.SpaceFilesDir)
 	if err := os.RemoveAll(dir); err != nil {
 		t.Fatal(err)
 	}
@@ -159,9 +160,9 @@ func TestAnUnreadSpaceBookLeavesPrivateSpacesFolders(t *testing.T) {
 // tells a private space's file too, and the file's change is taken up.
 func TestAPrivateSpacesFileIsTakenUp(t *testing.T) {
 	wk := spacesWiki(t)
-	before := wk.Settings().Spaces().key()
+	before := wk.Settings().Spaces().Key()
 	writeSpace(t, wk, "~alice/journal", "title = Journal\n")
-	after := wk.Settings().Spaces().key()
+	after := wk.Settings().Spaces().Key()
 	if before == after {
 		t.Error("the key didn't change")
 	}
@@ -172,7 +173,7 @@ func TestAPrivateSpacesFileIsTakenUp(t *testing.T) {
 	if got := wk.PrivateSpaces(AsUser("alice")); len(got) != 1 || got[0].Title != "My journal" {
 		t.Errorf("%+v", got)
 	}
-	if b := wk.Settings().Spaces(); loadSpaceBook(wk.StatePath(spaceFilesDir), b) != b {
+	if b := wk.Settings().Spaces(); people.LoadSpaceBook(wk.StatePath(people.SpaceFilesDir), b) != b {
 		t.Error("a look with nothing changed made a new book")
 	}
 }
@@ -187,7 +188,7 @@ func TestAPrivateSpacesFileIsNoMadeSpaces(t *testing.T) {
 	if err != nil || slices.ContainsFunc(names, func(n string) bool { return strings.Contains(n, "~") || n == "journal" }) {
 		t.Errorf("%v %v", names, err)
 	}
-	if slices.Contains(wk.SpaceNames(), "journal") || wk.Settings().Spaces().space("~alice") != nil {
+	if slices.Contains(wk.SpaceNames(), "journal") || wk.Settings().Spaces().Space("~alice") != nil {
 		t.Error("a made space")
 	}
 }
@@ -248,8 +249,8 @@ func TestAPrivateSpacesNameIsChecked(t *testing.T) {
 func TestThePeopleOfNoPrivateSpaceAreNotKept(t *testing.T) {
 	wk := spacesWiki(t)
 	writeSpace(t, wk, "~alice/journal", "title = x\n")
-	f := wk.Settings().people()
-	if !f.kept(Place{Kind: place.OfUser, Name: "alice", Space: "journal"}) || f.kept(Place{Kind: place.OfUser, Name: "alice", Space: "nofile"}) {
+	f := wk.Settings().People()
+	if !f.Kept(Place{Kind: place.OfUser, Name: "alice", Space: "journal"}) || f.Kept(Place{Kind: place.OfUser, Name: "alice", Space: "nofile"}) {
 		t.Error("kept wrongly")
 	}
 }
@@ -296,7 +297,7 @@ func TestPrivatePlacesHoldThePrivateSpaces(t *testing.T) {
 	if got := wk.PrivatePlaces(Asker{Name: "alice", NoPrivate: true}); got != nil {
 		t.Errorf("a connection not given Private: %+v", got)
 	}
-	dir := wk.StatePath(spaceFilesDir)
+	dir := wk.StatePath(people.SpaceFilesDir)
 	if err := os.RemoveAll(dir); err != nil {
 		t.Fatal(err)
 	}

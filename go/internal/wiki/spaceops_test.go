@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 	"zonewiki/internal/jsonobj"
+	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/taskmodel"
@@ -690,7 +691,7 @@ func TestASpacesListsCloseWithItsEndAndComeBackWithRestore(t *testing.T) {
 // mustSpace: the space name as its file has it now.
 func mustSpace(t *testing.T, wk *Wiki, name string) Space {
 	t.Helper()
-	return readSpace(wk.StatePath(spaceFilesDir, name), name)
+	return people.ReadSpace(wk.StatePath(people.SpaceFilesDir, name), name)
 }
 
 func TestAnEndTakesTheNameOutOfEveryConnectionsLimit(t *testing.T) {
@@ -1112,7 +1113,7 @@ func TestARenameAsksWhoWritesUnderTheTaskFilesLock(t *testing.T) {
 	}
 }
 
-// An archived space is read alone by everyone in it (listOf): bob, who
+// An archived space is read alone by everyone in it (ListOf): bob, who
 // wrote, and alice, its owner, write no page, task or list there and her
 // guide neither, and are told it is archived; alice still manages it, and
 // Unarchive gives both their roles back. bob, who doesn't manage it,

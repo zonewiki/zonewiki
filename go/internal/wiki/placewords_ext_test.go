@@ -2,6 +2,7 @@ package wiki_test
 
 import (
 	"testing"
+	"zonewiki/internal/people"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
 )
@@ -60,16 +61,16 @@ func TestTheMarkSaysWhoReadsAndWhoWrites(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	set(wiki.SpaceEntry{Who: "everyone", Role: wiki.SpaceReads}, wiki.SpaceEntry{Who: "@dev", Role: wiki.SpaceOwns})
+	set(wiki.SpaceEntry{Who: "everyone", Role: people.SpaceReads}, wiki.SpaceEntry{Who: "@dev", Role: people.SpaceOwns})
 	if got, want := wk.PageMark("spaces/dev/x", wiki.AsUser("alice")).Title, "dev: everyone reads, @dev writes"; got != want {
 		t.Errorf("a handbook: %q, want %q", got, want)
 	}
-	set(wiki.SpaceEntry{Who: "bob", Role: wiki.SpaceReads}, wiki.SpaceEntry{Who: "carol", Role: wiki.SpaceReads},
-		wiki.SpaceEntry{Who: "alice", Role: wiki.SpaceOwns}, wiki.SpaceEntry{Who: "@ops", Role: wiki.SpaceWrites})
+	set(wiki.SpaceEntry{Who: "bob", Role: people.SpaceReads}, wiki.SpaceEntry{Who: "carol", Role: people.SpaceReads},
+		wiki.SpaceEntry{Who: "alice", Role: people.SpaceOwns}, wiki.SpaceEntry{Who: "@ops", Role: people.SpaceWrites})
 	if got, want := wk.PageMark("spaces/dev/x", wiki.AsUser("alice")).Title, "dev: bob and carol read, alice and @ops write"; got != want {
 		t.Errorf("readers and writers: %q, want %q", got, want)
 	}
-	set(wiki.SpaceEntry{Who: "alice", Role: wiki.SpaceOwns}, wiki.SpaceEntry{Who: "bob", Role: wiki.SpaceWrites})
+	set(wiki.SpaceEntry{Who: "alice", Role: people.SpaceOwns}, wiki.SpaceEntry{Who: "bob", Role: people.SpaceWrites})
 	if got, want := wk.PageMark("spaces/dev/x", wiki.AsUser("alice")).Title, "dev: alice and bob see this page"; got != want {
 		t.Errorf("no reader: %q, want %q", got, want)
 	}

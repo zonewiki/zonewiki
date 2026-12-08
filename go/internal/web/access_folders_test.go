@@ -5,6 +5,7 @@ import (
 	"testing"
 	"zonewiki/internal/asker"
 	"zonewiki/internal/mcp"
+	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
@@ -19,8 +20,8 @@ import (
 
 // What is said of a group's or a user's folder in words, as it was said.
 func TestTheKeptFoldersInWords(t *testing.T) {
-	wk, _ := wikitest.ConfigWiki(t, "[user alice]\npassword = "+wiki.HashPassword("alice-pw")+"\ngroups = dev, ops\n"+
-		"[user bob]\npassword = "+wiki.HashPassword("bob-pw")+"\n[user carol]\npassword = "+wiki.HashPassword("carol-pw")+"\ngroups = ops\n")
+	wk, _ := wikitest.ConfigWiki(t, "[user alice]\npassword = "+people.HashPassword("alice-pw")+"\ngroups = dev, ops\n"+
+		"[user bob]\npassword = "+people.HashPassword("bob-pw")+"\n[user carol]\npassword = "+people.HashPassword("carol-pw")+"\ngroups = ops\n")
 	note, _, _ := strings.Cut(mcp.For(wk).GroupsNote(wiki.AsUser("alice")), " the people")
 	for _, c := range []struct{ got, want string }{
 		{mcp.For(wk).NotYours("spaces/x/y", wiki.AsUser("alice")), `"spaces/x/y": of spaces/, only the folders of the spaces you are in are yours to read or write (spaces/dev/, spaces/ops/)`},

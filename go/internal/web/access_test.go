@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
@@ -226,7 +227,7 @@ func gardenWiki(t *testing.T) *wiki.Wiki {
 	t.Helper()
 	wk := wikitest.New(t, nil)
 	wikitest.WithUsers(t, wk, "alice")
-	if _, err := wk.MakeSpaceOnHost("garden", []wiki.SpaceEntry{{Who: "alice", Role: wiki.SpaceOwns}}, false); err != nil {
+	if _, err := wk.MakeSpaceOnHost("garden", []wiki.SpaceEntry{{Who: "alice", Role: people.SpaceOwns}}, false); err != nil {
 		t.Fatal(err)
 	}
 	return wk

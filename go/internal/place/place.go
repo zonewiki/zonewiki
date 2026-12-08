@@ -160,7 +160,7 @@ type Place struct {
 	// Space: of a user's place, the private space's name, its folder
 	// spaces/~/<user>/<space>; "" for the personal space, spaces/~/<user>,
 	// and for every other kind. Who is in it is the personal space's
-	// question alone (membersIn reads Kind and Name), so a private space is
+	// question alone (MembersIn reads Kind and Name), so a private space is
 	// seen by its user alone, as everything of their folder is.
 	Space string
 }

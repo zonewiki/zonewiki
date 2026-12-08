@@ -4,22 +4,23 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"zonewiki/internal/people"
 	"zonewiki/internal/settingsfile"
 )
 
 // entriesUser: a user's section of a settings file, with more lines.
 func entriesUser(name, more string) string {
-	return "[user " + name + "]\npassword = " + HashPassword(name+"-pw") + "\n" + more
+	return "[user " + name + "]\npassword = " + people.HashPassword(name+"-pw") + "\n" + more
 }
 
 // membersOf: the space name's members value as its file has it now.
 func membersOf(t *testing.T, wk *Wiki, name string) string {
 	t.Helper()
-	b, err := os.ReadFile(wk.StatePath(spaceFilesDir, name))
+	b, err := os.ReadFile(wk.StatePath(people.SpaceFilesDir, name))
 	if err != nil {
 		t.Fatal(err)
 	}
-	f, err := settingsfile.Parse(name, string(b), spaceKeys)
+	f, err := settingsfile.Parse(name, string(b), people.SpaceKeys)
 	if err != nil {
 		t.Fatalf("%s: %v", name, err)
 	}
@@ -31,12 +32,12 @@ func membersOf(t *testing.T, wk *Wiki, name string) string {
 func TestEveryoneAndAdminsAreNoNewUsersName(t *testing.T) {
 	t.Parallel()
 	for _, u := range []string{"admins", "everyone", "me", "none"} {
-		if !NewUserNameRefused(u) || !strings.Contains(ReservedNameMsg(u).String(), "can't be a user name") {
+		if !people.NewUserNameRefused(u) || !strings.Contains(people.ReservedNameMsg(u).String(), "can't be a user name") {
 			t.Errorf("the doors take a new user %s", u)
 		}
 	}
 	for _, u := range []string{"private", "main", "member"} {
-		if NewUserNameRefused(u) {
+		if people.NewUserNameRefused(u) {
 			t.Errorf("%s is refused as a user's name", u)
 		}
 	}

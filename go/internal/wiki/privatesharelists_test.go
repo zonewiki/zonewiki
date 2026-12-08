@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"zonewiki/internal/people"
 
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
@@ -69,7 +70,7 @@ func writeFiles(t *testing.T, wk *Wiki, files map[string]string) {
 func askShare(t *testing.T, wk *Wiki) *AskError {
 	t.Helper()
 	ask := (*AskError)(nil)
-	if _, err := wk.SharePrivateOp(AsUser("alice"), "journal", "journal", "", []SpaceEntry{{"bob", SpaceWrites}}, ""); !errors.As(err, &ask) {
+	if _, err := wk.SharePrivateOp(AsUser("alice"), "journal", "journal", "", []SpaceEntry{{Who: "bob", Role: people.SpaceWrites}}, ""); !errors.As(err, &ask) {
 		t.Fatalf("not asked: %v", err)
 	}
 	return ask
@@ -79,7 +80,7 @@ func askShare(t *testing.T, wk *Wiki) *AskError {
 func shareYes(wk *Wiki, yes string) error {
 	wk.PagesMu.Lock()
 	defer wk.PagesMu.Unlock()
-	_, err := wk.SharePrivateOp(AsUser("alice"), "journal", "journal", "", []SpaceEntry{{"bob", SpaceWrites}}, yes)
+	_, err := wk.SharePrivateOp(AsUser("alice"), "journal", "journal", "", []SpaceEntry{{Who: "bob", Role: people.SpaceWrites}}, yes)
 	return err
 }
 
@@ -210,7 +211,7 @@ func TestSharePrivateRefusesTaskFilesItCantCarry(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			wk := journalToShare(t)
 			want := spoil(t, wk)
-			_, err := wk.SharePrivateOp(AsUser("alice"), "journal", "journal", "", []SpaceEntry{{"bob", SpaceWrites}}, "")
+			_, err := wk.SharePrivateOp(AsUser("alice"), "journal", "journal", "", []SpaceEntry{{Who: "bob", Role: people.SpaceWrites}}, "")
 			if err == nil || errors.As(err, new(*AskError)) || !strings.Contains(err.Error(), want) {
 				t.Fatalf("not refused with %q: %v", want, err)
 			}

@@ -22,6 +22,7 @@ import (
 	"strings"
 	"time"
 	"zonefiles"
+	"zonewiki/internal/people"
 	"zonewiki/internal/web"
 	"zonewiki/internal/wiki"
 )
@@ -171,7 +172,7 @@ var commands = map[string]func(wk *wiki.Wiki, args []string) int{
 		return health(healthClient(args), healthURL(args))
 	},
 	"user": func(wk *wiki.Wiki, args []string) int {
-		restore := wiki.EchoOff()
+		restore := people.EchoOff()
 		code := userMain(wk, args, wiki.Environ, os.Stdin, os.Stdout, os.Stderr)
 		restore()
 		return code
@@ -183,7 +184,7 @@ var commands = map[string]func(wk *wiki.Wiki, args []string) int{
 		return spaceMain(wk, args, wiki.Environ, os.Stdout, os.Stderr)
 	},
 	"config": func(wk *wiki.Wiki, args []string) int {
-		restore := wiki.EchoOff()
+		restore := people.EchoOff()
 		code := configMain(wk, args, wiki.Environ, os.Stdin, os.Stdout, os.Stderr)
 		restore()
 		return code

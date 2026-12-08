@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 	"zonewiki/internal/jsonobj"
+	"zonewiki/internal/people"
 	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
@@ -21,7 +22,7 @@ import (
 // TicketsPerUser at once.
 func TestUploadTickets(t *testing.T) {
 	wk := wikitest.New(t, nil)
-	wk.Settings().MCPToken = wiki.HashToken("the wiki's token")
+	wk.Settings().MCPToken = people.HashToken("the wiki's token")
 	by := wiki.Handed{Token: wk.Settings().MCPToken} // what hands the tickets out
 	at := wikitest.Clock(t, wk, time.Date(2026, 11, 28, 12, 0, 0, 0, time.UTC))
 	with := func(method, path, bearer string) *http.Request {
@@ -83,7 +84,7 @@ func TestUploadTickets(t *testing.T) {
 func TestUploadTicketsWayIn(t *testing.T) {
 	wk := wikitest.New(t, nil)
 	s := wk.Settings()
-	s.Users = map[string]*wiki.User{"alice": {Name: "alice", MCPToken: wiki.HashToken("hers")}, "bob": {Name: "bob"}}
+	s.Users = map[string]*wiki.User{"alice": {Name: "alice", MCPToken: people.HashToken("hers")}, "bob": {Name: "bob"}}
 	_, bobs, err := wk.NewGrant("bob", "Claude", "", "claude.ai", wiki.Less{}, func(string) bool { return true })
 	if err != nil {
 		t.Fatal(err)

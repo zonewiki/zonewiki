@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"zonewiki/internal/people"
 
 	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/taskmodel"
@@ -153,7 +154,7 @@ func TestOnlyMeRefusesWhatItCantRead(t *testing.T) {
 		if text, _ := ReadText(wk.SafePath(page)); !strings.Contains(text, "[[tasks: list=todo]]") {
 			t.Errorf("%s: %s was rewritten", name, page)
 		}
-		if Exists(wk.StatePath(spaceFilesDir, "~alice", name)) {
+		if Exists(wk.StatePath(people.SpaceFilesDir, "~alice", name)) {
 			t.Errorf("%s: its file was written", name)
 		}
 	}
@@ -202,7 +203,7 @@ func TestOnlyMeRefusesWhatTheFileWouldBeforeAnyPage(t *testing.T) {
 	}
 	_, err := wk.MakePrivateSpaceOp(alice, "journal", "two\nlines")
 	unchanged("a bad title", err)
-	file := wk.StatePath(spaceFilesDir, "~alice", "journal")
+	file := wk.StatePath(people.SpaceFilesDir, "~alice", "journal")
 	if err := os.MkdirAll(filepath.Dir(file), 0o700); err != nil {
 		t.Fatal(err)
 	}

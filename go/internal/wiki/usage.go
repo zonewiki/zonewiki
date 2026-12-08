@@ -23,6 +23,7 @@ import (
 	"time"
 	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/oplog"
+	"zonewiki/internal/people"
 )
 
 const (
@@ -111,7 +112,7 @@ func readUsageFile(path string, into any) bool {
 		err = json.Unmarshal(b, into)
 	}
 	if err != nil {
-		oplog.Logf("%s/usage/%s: %v; counting from nothing", StateDirName, filepath.Base(path), err)
+		oplog.Logf("%s/usage/%s: %v; counting from nothing", people.StateDirName, filepath.Base(path), err)
 		return false
 	}
 	return true

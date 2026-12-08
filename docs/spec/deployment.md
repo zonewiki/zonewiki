@@ -1297,7 +1297,7 @@ So nothing of it is used as it is:
    So is a `.zone-import` there, which would take the name of the folder the import works in.
 4. **Check the format** (`.zone-format`): a newer one is refused.
 5. **Take the settings file** through the same parser and checks a start uses (`importedSettings`); one Zonewiki wouldn't start with is refused, with the line.
-   The host's keys (`HostKeys` in `go/internal/wiki/configfile.go`) are taken out; with `--users-only` every key but the users, the groups and `UsersOnlyKeys`.
+   The host's keys (`HostKeys` in `go/internal/people/configfile.go`) are taken out; with `--users-only` every key but the users, the groups and `UsersOnlyKeys`.
    It is written 0600.
    The users' files are written beside it, each anew from what was read of it, for the users these settings have (`readUserFiles`), and so are the spaces' files (`readSpaceFiles`).
 6. **Move into place**: the wiki's entries are renamed up into `ZONE_DATA`, `.git` last, and `.zone-import/` is removed after that.

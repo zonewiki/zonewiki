@@ -32,6 +32,7 @@ import (
 	"strings"
 	"time"
 	"zonewiki/internal/oplog"
+	"zonewiki/internal/people"
 	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/wiki"
 )
@@ -221,7 +222,7 @@ func (sv *Server) emailRoute(w http.ResponseWriter, r *http.Request) {
 		return
 	case remove:
 		email = ""
-	case !wiki.ValidEmail(email):
+	case !people.ValidEmail(email):
 		sv.showEmail(w, r, http.StatusBadRequest, u, "", "That isn't a mail address. Write it as name@example.org.")
 		return
 	case email == u.Email:
@@ -267,7 +268,7 @@ func (sv *Server) confirms(token, name, email string) bool {
 	if !found || err != nil || email == "" || !sv.wk.Now().Before(time.Unix(expires, 0)) {
 		return false
 	}
-	return wiki.SameSecret(token, sv.confirmToken(name, email, time.Unix(expires, 0)))
+	return people.SameSecret(token, sv.confirmToken(name, email, time.Unix(expires, 0)))
 }
 
 // mailConfirm mails email the link that confirms it as name's, unless the
@@ -352,7 +353,7 @@ func (sv *Server) userEmailRoute(w http.ResponseWriter, r *http.Request) {
 	}
 	email := cleanEmail(r.PostFormValue("email"))
 	switch {
-	case email != "" && !wiki.ValidEmail(email):
+	case email != "" && !people.ValidEmail(email):
 		sv.showUsers(w, r, http.StatusBadRequest, "", fmt.Sprintf("%q isn't a mail address (name@example.org).", email))
 		return
 	case email == u.Email && (email != "" || u.EmailPending == ""), email != "" && email == u.EmailPending:

@@ -15,6 +15,7 @@ import (
 	"time"
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/oplog"
+	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
@@ -55,10 +56,10 @@ func (wk *Wiki) SetUpTasks() {
 
 // filedOwners: the owners whose task files a start files (EveryOwner):
 // not an ended space's, whose lists are closed until it is restored, nor
-// one whose space's file can't be read (tasksClosed).
+// one whose space's file can't be read (TasksClosed).
 func (wk *Wiki) filedOwners() []Owner {
 	s := wk.Settings()
-	return slices.DeleteFunc(wk.TaskFiles.EveryOwner(), func(o Owner) bool { return s.tasksClosed(wk.OwnerPlace(o)) })
+	return slices.DeleteFunc(wk.TaskFiles.EveryOwner(), func(o Owner) bool { return s.TasksClosed(wk.OwnerPlace(o)) })
 }
 
 // spaceGeneralPinsPath: the mark that a start named the pins of a space's
@@ -93,12 +94,12 @@ func (wk *Wiki) repinSpaceGenerals() error {
 		return os.WriteFile(wk.spaceGeneralPinsPath(), nil, 0o666)
 	}
 	for _, o := range spaces {
-		list, ok := set.membersIn(wk.OwnerPlace(o))
+		list, ok := set.MembersIn(wk.OwnerPlace(o))
 		for _, name := range SortedKeys(set.Users) {
 			// Asked as if signed in (signedIn): a disabled member's pin
 			// follows too, to a list they see once back.
 			if _, had := spaceOf[name]; !had && ok {
-				if back := wk.signedIn(set, name); back != nil && list.userIn(back, name) {
+				if back := wk.signedIn(set, name); back != nil && list.UserIn(back, name) {
 					spaceOf[name] = o
 				}
 			}
@@ -152,14 +153,14 @@ func (wk *Wiki) spaceGeneralsStrict(set *Settings) (mainHas bool, spaces []Owner
 	for _, o := range spaceListOwners(names) { // the main space first
 		reg, readErr := wk.TaskFiles.ReadListsStrict(o)
 		name, _ := o.Group() // "" for the main space, which is no made space
-		switch k := set.Spaces().space(name); {
+		switch k := set.Spaces().Space(name); {
 		case readErr != nil:
 			return false, nil, errors.New(wk.TaskFiles.ListsPath(o) + ": " + readErr.Error())
 		case reg.Find(GeneralListName) == nil:
 		case o.Shared():
 			return true, nil, nil // the spaces' are no matter then
 		case k != nil && k.Broken != "":
-			return false, nil, errors.New(spaceFileName(k.Name) + ": " + k.Broken)
+			return false, nil, errors.New(people.SpaceFileName(k.Name) + ": " + k.Broken)
 		default:
 			spaces = append(spaces, o)
 		}

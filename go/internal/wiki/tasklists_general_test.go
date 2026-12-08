@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
+	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
@@ -41,7 +42,7 @@ func TestAGroupCalledSharedNeverTakesTheMainSpacesRef(t *testing.T) {
 		t.Skip("no git")
 	}
 	user := func(name, more string) string {
-		return "[user " + name + "]\npassword = " + HashPassword(name+"-pw") + "\n" + more
+		return "[user " + name + "]\npassword = " + people.HashPassword(name+"-pw") + "\n" + more
 	}
 	wk, _ := configWiki(t, user("alice", "groups = shared\n")+user("bob", ""))
 	if err := os.WriteFile(filepath.Join(wk.Cfg.Data, "index.md"), []byte("# Home\n\nWelcome.\n"), 0o666); err != nil {
@@ -244,7 +245,7 @@ func TestAGeneralIsMadeByItsPlacesOwnersAlone(t *testing.T) {
 	if err := wk.generalNameRefused(alice, GeneralListName, garden, false); err != nil {
 		t.Fatalf("alice, garden's owner: %v", err)
 	}
-	if err := os.WriteFile(wk.StatePath(spaceFilesDir, "garden"), []byte("not a setting\n"), 0o600); err != nil {
+	if err := os.WriteFile(wk.StatePath(people.SpaceFilesDir, "garden"), []byte("not a setting\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	wk.ReloadSettings()
@@ -829,7 +830,7 @@ func repinFailsThenMends(t *testing.T, wk *Wiki, own Owner, mend func()) {
 func TestASpacesBrokenFileLeavesThePinsForTheNextStart(t *testing.T) {
 	t.Parallel()
 	wk, own := repinPinGeneralOfAlice(t)
-	path := wk.StatePath(spaceFilesDir, "dev")
+	path := wk.StatePath(people.SpaceFilesDir, "dev")
 	good, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)

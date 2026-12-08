@@ -6,6 +6,7 @@ import (
 	"slices"
 	"testing"
 	"time"
+	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 
 	"zonewiki/internal/taskmodel"
@@ -70,7 +71,7 @@ func TestNewsForMatchesToldOf(t *testing.T) {
 		writeSpace(t, wk, "x", "members = frank:owns, alice:writes, bob:writes\nended = yes\n")
 	}
 	gone := func(t *testing.T, wk *Wiki) {
-		if err := os.Remove(wk.StatePath(spaceFilesDir, "x")); err != nil {
+		if err := os.Remove(wk.StatePath(people.SpaceFilesDir, "x")); err != nil {
 			t.Fatal(err)
 		}
 		wk.takeSpacesNow()

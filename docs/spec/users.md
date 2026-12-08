@@ -37,7 +37,7 @@ Three rules; the rest of this file is how they are kept.
 
 ## The settings file
 
-The wiki's settings and its users are in `.zone/config` in the wiki, a small INI read by Zonewiki's own parser (`go/internal/wiki/configfile.go`; no dependency).
+The wiki's settings and its users are in `.zone/config` in the wiki, a small INI read by Zonewiki's own parser (`go/internal/people/configfile.go`; no dependency).
 Zonewiki reloads it when it changes, so nothing here needs a restart.
 `.env` holds only the deployment (`docs/spec/deployment.md`).
 
@@ -447,7 +447,7 @@ A user who is no longer in the settings, however they went (the admin page, `zon
 
 ## Roles
 
-Each user has a role, `role` in their section (`Roles`, `User.Role` in `go/internal/wiki/users.go`):
+Each user has a role, `role` in their section (`Roles`, `User.Role` in `go/internal/people/users.go`):
 
 | Role | Can |
 |------|-----|
@@ -459,7 +459,7 @@ Visitors of a public wiki are no role (Visitors, below).
 
 ### Admins
 
-What an admin may do beyond an editor, each where it is described (the role is asked by `IsAdmin` in `go/internal/wiki/users.go`, and a disabled admin is none):
+What an admin may do beyond an editor, each where it is described (the role is asked by `IsAdmin` in `go/internal/people/users.go`, and a disabled admin is none):
 
 | Area | An admin may |
 |------|--------------|
@@ -532,7 +532,7 @@ Signing out ends only the session it is done in.
 
 #### How a shared account is kept from changing its login
 
-`Settings.SharedAccount` (`go/internal/wiki/users.go`) is the one place that says an account is shared.
+`Settings.SharedAccount` (`go/internal/people/users.go`) is the one place that says an account is shared.
 The password page and the token's two routes ask it before they look at a password (`passwordRoute`, `refusedShared` in `go/internal/web/assistant.go`), so a refusal tells a right password from a wrong one in nothing and counts against no client;
 each also looks at the file it is about to change (`ChangeSettings`), for an account made shared meanwhile.
 The menu's entry follows `pageShell.ChangePassword`.
@@ -638,7 +638,7 @@ An admin's assistant is an admin: if it reads a prompt injection, it can write t
 Who belongs together is said once: on the users, or by the groups a group is made of.
 A space's member list may name a group (`@dev`, A space's member list in Group pages, below), and then whoever is in the group is in that space; one group can be named in as many spaces as it should be.
 
-`groups = dev, hiring` in a user's section puts them in groups (`User.Groups`, `ParseGroups` in `go/internal/wiki/users.go`; commas or spaces between them, a leading `@` allowed, written A–Z).
+`groups = dev, hiring` in a user's section puts them in groups (`User.Groups`, `ParseGroups` in `go/internal/people/users.go`; commas or spaces between them, a leading `@` allowed, written A–Z).
 A group is its name (lowercase letters, digits and hyphens, starting with a letter or digit, at most 40; `GroupNameRE`), but never `private`, `main`, `everyone` or `admins` (The names no group has, below): there is no list of groups to keep, a group exists while someone is in it, it has a section or a group includes it (`KnownGroups`), and one nobody is in has no members, which is no error.
 A name that is none is an error of the settings file, which then keeps the settings from before.
 
@@ -678,7 +678,7 @@ The settings' log says it ("product includes design, dev").
 **Taking a group out is a narrowing**, like taking a user out of a group: its people no longer see what is for the larger group at their next request, and their tasks in its lists count as no one's (Assigning in a group's list in `docs/spec/tasks.md`).
 The command and the page say who that was (the command "No longer in product: bob. What is for @product they no longer see.", the page "No longer in it: bob. …"); putting the group back gives it all back.
 
-A group that includes itself, directly or by way of others, is an error of the file naming its line ("[group a] includes itself, by way of b: a group is made of other groups."; `includesItself` in `go/internal/wiki/configfile.go`), as is a word in `includes` that isn't a group's name.
+A group that includes itself, directly or by way of others, is an error of the file naming its line ("[group a] includes itself, by way of b: a group is made of other groups."; `includesItself` in `go/internal/people/configfile.go`), as is a word in `includes` that isn't a group's name.
 A name nobody is in is none: a group made of empty groups has no members.
 Only the browser refuses a name that is no group there is (An admin on Groups, below); the file and `zonewiki group includes` take any group's name.
 The section has the keys `includes`, `owners` and `was` (`groupKeys`, A group's keys above; `was` is only read), and any other is an error.
@@ -710,7 +710,7 @@ without JavaScript it is a text field, and the server refuses a name that is no 
 
 #### The names no group has
 
-`everyone` matches a group's name but is none (`noGroupsName`, `NoGroupsName` in `go/internal/wiki/users.go`):
+`everyone` matches a group's name but is none (`NoGroupsWord`, `NoGroupsName` in `go/internal/people/users.go`):
 a task list for `@everyone` is a shared list (`cleanGroup`; New list…, Make shared…; `create_task_list`'s `space` takes no `everyone` either, the main space being `main`), and `everyone` on a member list is every user, so a group of that name would be read as everyone, its list seen by every user.
 `ParseGroups` takes it as no group's name, so every door that names a group refuses it: a new group, a rename, a group of groups and what a group includes, the users' Groups field, `zonewiki user group` and `zonewiki group`.
 They say it is a name that can't be used, not that it is taken ("\"everyone\" can't be a group's name: a task list for everyone is a shared list, and everyone on a member list means every user. Choose another."; `GroupNameWhy`).
@@ -916,7 +916,7 @@ One timezone for the wiki, not one a user: with one each, "due today" would be a
 
 ### How the timezone works
 
-`timezone` is read with the settings (`LoadZone` in `go/internal/wiki/configfile.go`); a name that is no timezone is an error in the file, as any other, and the Wiki tab refuses it before it is written.
+`timezone` is read with the settings (`LoadZone` in `go/internal/people/configfile.go`); a name that is no timezone is an error in the file, as any other, and the Wiki tab refuses it before it is written.
 The binary carries the timezone database (Go's `time/tzdata`), so an image without one knows the names too; `Local` isn't taken, since unset already says that.
 `Zone()` in `go/internal/wiki/clock.go` is the one place that says which timezone holds, and `Now()` is the clock in it: code never asks `time.Local` or `.Local()` (`TestTheZoneIsAskedInOnePlace` fails for one that does).
 Git is run with `TZ` set to the timezone (`zoneEnv`), so a commit carries its offset, and history asks git for times in it (`--date=format-local`): a commit made elsewhere, or before the timezone was set, reads in the wiki's time too.
@@ -1173,7 +1173,7 @@ Not built: choosing per page or per list what is mailed.
 
 #### How the choices are kept
 
-`MailKinds` in `go/internal/wiki/users.go` names the kinds (`assigned`, `mentioned`, `comments`, `digest`), and `MailChoices` says which of them a user can have: all four for one a task can be given to, `mentioned` and `digest` for a viewer who isn't a shared account, none for anyone else.
+`MailKinds` in `go/internal/people/users.go` names the kinds (`assigned`, `mentioned`, `comments`, `digest`), and `MailChoices` says which of them a user can have: all four for one a task can be given to, `mentioned` and `digest` for a viewer who isn't a shared account, none for anyone else.
 The kinds turned on are `"mail": ["assigned", "digest"]` in the user's watch file, `.zone/watch/<user>.json`, beside what they watch (Watching pages in `docs/spec/navigation.md`): theirs alone, out of git, the same for a viewer as for an editor (`SetMails`; a file with no watch and no mail is removed).
 `mails` is the one question every mail asks before it goes out: the deployment sends mail, the user has a confirmed address, the kind is one of theirs to have, and they turned it on.
 So a viewer made an editor keeps the morning's mail and can tick the others, and an editor made a viewer keeps the morning's mail alone, whatever their file still names.
@@ -1471,7 +1471,7 @@ A name a group went by before (`was`) is no group's there, as it was before: the
 
 **Only the doors that read the past ask it**: a page's history (`PageLog`: a page's versions from before the upgrade's move read on, which keeps it in its place), a version, a diff, Changes and the MCP tool `history` (a commit's files, `WikiChanges`), the names in a commit's message (`HideNames`: an old path is named to who reads it, "a private page" or "a group's page" to everyone else), Deleted Pages and the news of a watched page (`changesSince`).
 **What lies in `private/` or `groups/` now stays no one's**: every door to what is on disk asks `CanSeePath` (a page's view and editor, search, grep, the uncommitted list and Commit all, uploads, guides, watching), so a file left there, or put there by hand, is seen and written by nobody.
-Nor does someone else's change write it: what rewrites pages wherever they are (links re-pointed for a rename, a folder's move, a note appended, a group renamed or ended; a tag or a list renamed in embeds) leaves the pages in `private/` and `groups/` alone, neither written nor committed (`pagesToRewrite`, `inFormerFolders`), so their former place's people never read another's write there; a no one's page elsewhere (`spaces/~/<removed user>/`) is rewritten only by what rewrites every space (a tag's rename), never by a move, whose links follow only where someone reads (`readByNoOne`).
+Nor does someone else's change write it: what rewrites pages wherever they are (links re-pointed for a rename, a folder's move, a note appended, a group renamed or ended; a tag or a list renamed in embeds) leaves the pages in `private/` and `groups/` alone, neither written nor committed (`pagesToRewrite`, `inFormerFolders`), so their former place's people never read another's write there; a no one's page elsewhere (`spaces/~/<removed user>/`) is rewritten only by what rewrites every space (a tag's rename), never by a move, whose links follow only where someone reads (`ReadByNoOne`).
 The move into `spaces/` itself (`go/internal/wiki/upgrade_spaces.go`) moves those pages and re-points their links: it reads every page itself.
 A page whose past alone is the user's (`SeesPast`: one deleted in `private/alice/` before the move, `/history/private/alice/old`) is read as a page that isn't there: its history, versions and diffs open, and nothing of a file at its path is read (its title, its text, whether it is current, its tags).
 In sharing mode such a past is left out when its folder is not for sharing by its old name or by the name it became in `spaces/` (`private/alice/x` is `spaces/~/alice/x`), or when the page lying now where it became is not for sharing (its own tags), in Deleted Pages, its versions and Changes alike (`pastNoshare`); the move into `spaces/` keeps `noshare`'s old folder names and adds the new ones (Sharing mode in `docs/spec/deployment.md`).
@@ -1582,7 +1582,7 @@ Each is said in Zonewiki's log when the file is read, and none stops a start.
 
 **A change is taken up between requests**: Zonewiki looks at the spaces' files when it looks at the settings file (at most once a second), reads again only a file that changed, and puts the change in effect once no request runs, as a change of the settings (Reloading, above), without reading the settings file again; a settings file with an error meanwhile holds no space's change back.
 The settings in effect carry the files' lookups (each space's entries, and which spaces name a user, a group, `everyone` or `admins`), so a request reads no file and walks no space: who is in a space is a lookup by the asker's name and their groups.
-A write of a space's list or title (`SetSpaceMembers`, `SetSpaceTitle`: Spaces and `zonewiki space` make them) writes that file alone, under its own lock, keeping the keys it doesn't change, and adds a line to `.zone/spaces.log` (when, by whom, the space, the entries added, taken out and changed, the title); an entry that is none or is given twice, a title of more than a line or 200 characters or with a character that changes the text around it (a control character, C1's too, or one that turns the direction of text, U+202E and the rest of Unicode's `Bidi_Control`; a zero-width joiner, part of an emoji, is kept: `spaceTitleBad`, which making a space and `zonewiki space title` ask too), and a file there that can't be read, are refused. A title written into the file before loads as it is; `zonewiki space list` shows it with such characters escaped (`oplog.Printable`).
+A write of a space's list or title (`SetSpaceMembers`, `SetSpaceTitle`: Spaces and `zonewiki space` make them) writes that file alone, under its own lock, keeping the keys it doesn't change, and adds a line to `.zone/spaces.log` (when, by whom, the space, the entries added, taken out and changed, the title); an entry that is none or is given twice, a title of more than a line or 200 characters or with a character that changes the text around it (a control character, C1's too, or one that turns the direction of text, U+202E and the rest of Unicode's `Bidi_Control`; a zero-width joiner, part of an emoji, is kept: `SpaceTitleBad`, which making a space and `zonewiki space title` ask too), and a file there that can't be read, are refused. A title written into the file before loads as it is; `zonewiki space list` shows it with such characters escaped (`oplog.Printable`).
 
 #### Entries that name no one
 
@@ -1678,7 +1678,7 @@ A user's name and a group's are free.
 #### A space archived
 
 **Archive** under Manage… (`POST /spaces/<name>/archive`, `SpaceArchiveOp`) is for a space that has done its work and should be kept: it writes `archived = yes` into its file, its member list as it stands, and **Unarchive** there takes it out again, so every role comes back as it was.
-While it is archived its list takes in whom it did, each to read alone (`listOf`, `membershipIn`: the one place `archived` is turned into what people may do; no write asks it, `TestAnArchivedSpaceIsLoweredInOnePlace`), so every door that asks a write says no as it does to who reads a space: no page, upload, task, comment, list or list's setting is written there, nothing moves in or out (its pages, folders, tasks and lists; a move's or a new page's choices don't offer it, `SpacesWritten`), no undo or restore writes there, its guide neither, and no task of it is given or taken from elsewhere.
+While it is archived its list takes in whom it did, each to read alone (`ListOf`, `MembershipIn`: the one place `archived` is turned into what people may do; no write asks it, `TestAnArchivedSpaceIsLoweredInOnePlace`), so every door that asks a write says no as it does to who reads a space: no page, upload, task, comment, list or list's setting is written there, nothing moves in or out (its pages, folders, tasks and lists; a move's or a new page's choices don't offer it, `SpacesWritten`), no undo or restore writes there, its guide neither, and no task of it is given or taken from elsewhere.
 The refusal, the read-only line under a page's title and an assistant's error say why, to who is in it: "The garden is archived: nothing in it changes. Its owners unarchive it under Archived on Spaces." (`WriteRefused`, `archivedTo`); to anyone else it is a space there is none of.
 Its owners keep what an owner needs to keep it (`asArchivedOwner`, `OwnedBy`): its member list and title, Archive and Unarchive, Remove (ending it, which moves its pages out or deletes them as for any space), and they count as its owners for a space keeps an owner; they write no page, task, list, comment or upload, its guide neither, manage none of its lists, and delete no one's task or comment there (`OwnsTasksAt` asks `MayWriteTasksAt` first). Its tasks stay whose they were: who they can be given to goes by the roles its list gives, archived or not (`writesIn`).
 It leaves the Spaces menu (`MenuSpaces`) for **Archived** on Spaces, listed to its members with Manage… as before (Unarchive in it for who manages it), to an admin also among Other spaces; its pages are still read, searched (search's Where offers it), listed and linked to for its members.
@@ -1703,12 +1703,12 @@ a write of tasks asks the settings held in memory, which take up `ended` only on
 a list folder its `lists.json` doesn't name counts as a list, by the folder's name, and a task whose list is in neither its `lists.json` nor `lists/` (a list's move cut off between the registries) counts as in no list;
 a `lists.json` that can't be read (a link, or lists of the wrong shape, too), a folder of `_tasks/` that can't be read, a link in `lists/` or a task file that can't be read refuses it, naming the file or folder (a task file by its `_tasks/`), never read as "no lists".
 The space's folder or its `_tasks/` that is a link (made on the host; Zonewiki makes none) refuses it the same way, naming it ("spaces/garden/ can't be read"), before anything is asked or removed, so an end never empties a folder outside the wiki; a link among its pages is removed as a link, what it leads to left alone.
-While it is ended, nobody sees its lists or their tasks, its members, an admin, an assignee or a follower neither (`seesTasksAt` asks `tasksClosed`: an ended space, or one whose file can't be read): not in My tasks, the task app, its pins (which stay, naming nothing until it comes back), embeds, search, mail, an assistant's tools, a tag's rename (its tags are in use to no one), the history of its `_tasks/` (its members still read its pages' past) or a commit message naming its lists; nobody writes there, and a start's filing and the archive of old closed tasks leave its task files alone (`filedOwners`).
+While it is ended, nobody sees its lists or their tasks, its members, an admin, an assignee or a follower neither (`seesTasksAt` asks `TasksClosed`: an ended space, or one whose file can't be read): not in My tasks, the task app, its pins (which stay, naming nothing until it comes back), embeds, search, mail, an assistant's tools, a tag's rename (its tags are in use to no one), the history of its `_tasks/` (its members still read its pages' past) or a commit message naming its lists; nobody writes there, and a start's filing and the archive of old closed tasks leave its task files alone (`filedOwners`).
 Only the links in its closed tasks follow a page renamed or moved meanwhile (`RenamePageRefs`), so a task Restore brings back still leads to the page; the rename names none of those files to whoever renames, nor puts them in their commit.
 Make private refuses with the same words.
 A list deleted without naming another leaves its tasks in the space, in its own `general` (The list general in `docs/spec/tasks.md`), which goes only with a list named for them: no task of a space ends up outside it unasked.
 Then its name leaves every connection's limit (where "only this space" becomes "no space"), and its file is kept with `ended = yes`, its member list as it stood: **an ended space is kept, closed**, and its name stays taken.
-Its members, as its list takes them in (a group's people as they are now, a disabled user none), read its history and its Deleted Pages: Changes, the versions of its pages and what each changed (`listOf`: a closed list takes in whom its entries do, to read alone).
+Its members, as its list takes them in (a group's people as they are now, a disabled user none), read its history and its Deleted Pages: Changes, the versions of its pages and what each changed (`ListOf`: a closed list takes in whom its entries do, to read alone).
 Nobody changes anything in it, through any door, its owners neither: no page, upload, task or list is written there, nothing moves in or out, no deleted page comes back there and no undo writes there (`Writes` says no to who is in a closed place, `closedTo`, and `StoreUpload` asks it for every upload); the refusal says why ("The garden has ended: nothing in it changes. Restore the space first (its owners or an admin, under Ended on Spaces)": `WriteRefused`; of a space Make private ended, which is never restored, "The shed has ended: its owner closed it for good, so it can't be restored and nothing in it changes."), and Deleted Pages and a deleted page's view say it where Restore would be (`NoRestoreWhy`).
 Its member list and title stay as they stood: no one manages it while it is ended (`ManagesSpace`), and its routes refuse its members and an admin with the same words.
 **Ended** on Spaces lists it to its members, with its member list as it stood and the people it takes in, its **Changes** (`/changes?under=spaces/<name>`) and **Deleted Pages**, and to an admin, every ended space, with its list and no link into it (`EndedSpaces`); no Manage… and no Leave….
@@ -2047,7 +2047,7 @@ A removed user's open link (an invite not taken, a reset) goes with them, by the
 
 ### Who can be assigned
 
-`Assignable` in `go/internal/wiki/users.go`, `applyAssignee` in `go/internal/wiki/tasks.go`: a user who is not disabled, not waiting for approval and not a viewer (who couldn't complete the task or comment on it), and, for a task in a list for some, one of those it is for (anyone else wouldn't see the task; Lists for some in `docs/spec/tasks.md`).
+`Assignable` in `go/internal/people/users.go`, `applyAssignee` in `go/internal/wiki/tasks.go`: a user who is not disabled, not waiting for approval and not a viewer (who couldn't complete the task or comment on it), and, for a task in a list for some, one of those it is for (anyone else wouldn't see the task; Lists for some in `docs/spec/tasks.md`).
 Any other name is refused with a 400 that says why (`NotAssignable`: "… is not a user of this wiki", "…'s account is waiting for an admin's approval", "…'s account is disabled", "… is a viewer, and a viewer can't change tasks"; "… isn't one of those the list #… is for"), and nothing of the write is kept.
 
 **`me` and `none` are reserved names**, since they are the words for whoever is signed in and for no one (and `anonymous` too: User names, above).

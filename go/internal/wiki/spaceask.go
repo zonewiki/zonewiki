@@ -61,7 +61,7 @@ func membersMark(sp Space) string {
 // listed, not ended, whose file reads, that user isn't in. Its file and
 // place.
 func (wk *Wiki) listedTo(s *Settings, user Asker, name string) (Space, Place, bool) {
-	k := s.Spaces().space(name)
+	k := s.Spaces().Space(name)
 	p, placed := managedPlace(name)
 	if k == nil || !placed || !s.ListedSpaces || accountGone(s, user.Name) || s.IsAdmin(user.Name) {
 		return Space{}, Place{}, false
@@ -114,7 +114,7 @@ func (wk *Wiki) asked(s *Settings, sp Space, p Place, asker string) bool {
 // their owners hold it.
 func (wk *Wiki) asksToday(s *Settings, asker string) int {
 	n := 0
-	for _, name := range s.Spaces().names() {
+	for _, name := range s.Spaces().Names() {
 		p, ok := managedPlace(name)
 		if ok && slices.ContainsFunc(wk.placePeople(s, p).Owners(), func(owner string) bool {
 			a, ok := wk.askIn(owner, askKey(name, asker))

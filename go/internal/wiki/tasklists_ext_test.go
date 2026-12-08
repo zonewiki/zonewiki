@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"zonewiki/internal/people"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/wiki"
@@ -23,7 +24,7 @@ func TestCreateList(t *testing.T) {
 	t.Parallel()
 	wk := wikitest.New(t, nil)
 	wikitest.WithUsers(t, wk, "alice", "bob", "vera")
-	wk.Settings().Users["vera"].Role = wiki.RoleViewer
+	wk.Settings().Users["vera"].Role = people.RoleViewer
 	if ref := wikitest.MustList(t, wk, "alice", " #Shop List ", false); ref != "shop-list" {
 		t.Errorf("made %q", ref)
 	}
@@ -453,7 +454,7 @@ func TestInbox(t *testing.T) {
 		t.Errorf("without users: %+v", loose)
 	}
 	wikitest.WithUsers(t, wk, "alice", "bob", "vera")
-	wk.Settings().Users["vera"].Role = wiki.RoleViewer
+	wk.Settings().Users["vera"].Role = people.RoleViewer
 	if wk.InboxOwner(wiki.AsUser("alice")) != "alice" || wk.InboxOwner(wiki.AsUser(wiki.Visitor)) != "" {
 		t.Error("InboxOwner")
 	}

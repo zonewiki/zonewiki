@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
+	"zonewiki/internal/people"
 )
 
 // lastCommitsWiki: a wiki with users (alice, bob) in git, and LastCommits
@@ -17,7 +18,7 @@ func lastCommitsWiki(t *testing.T, users bool) *Wiki {
 	}
 	text := ""
 	if users {
-		text = "[user alice]\npassword = " + HashPassword("alice-pw") + "\n[user bob]\npassword = " + HashPassword("bob-pw") + "\n"
+		text = "[user alice]\npassword = " + people.HashPassword("alice-pw") + "\n[user bob]\npassword = " + people.HashPassword("bob-pw") + "\n"
 	}
 	wk, _ := configWiki(t, text)
 	wk.Cfg.GitEnabled = true

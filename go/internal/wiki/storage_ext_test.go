@@ -3,6 +3,7 @@ package wiki_test
 import (
 	"strings"
 	"testing"
+	"zonewiki/internal/people"
 	"zonewiki/internal/wiki"
 )
 
@@ -12,12 +13,12 @@ func TestParseSize(t *testing.T) {
 		"300": 300, "300 bytes": 300, "1b": 1, "512KB": 512 << 10, "25MB": 25 << 20, "25 mb": 25 << 20,
 		"5GB": 5 << 30, "1.5GB": 3 << 29, "2TB": 2 << 40, " 100MB ": 100 << 20,
 	} {
-		if got, err := wiki.ParseSize(s); err != nil || got != want {
+		if got, err := people.ParseSize(s); err != nil || got != want {
 			t.Errorf("%q: %d, %v; want %d", s, got, err, want)
 		}
 	}
 	for _, s := range []string{"", "MB", "0", "0.1", "-5MB", "5 PB", "5M", "lots", "1e9", "99999999TB"} {
-		if got, err := wiki.ParseSize(s); err == nil {
+		if got, err := people.ParseSize(s); err == nil {
 			t.Errorf("%q: %d, want an error", s, got)
 		}
 	}
@@ -39,11 +40,11 @@ func TestSizeSettings(t *testing.T) {
 	t.Parallel()
 	load := func(text string) (*wiki.Settings, error) {
 		t.Helper()
-		f, err := wiki.ParseConfig(text)
+		f, err := people.ParseConfig(text)
 		if err != nil {
 			t.Fatal(err)
 		}
-		return wiki.LoadSettings(f)
+		return people.LoadSettings(f)
 	}
 	s, err := load("upload-max = 25MB\nstorage-max = 5GB\n")
 	if err != nil || s.UploadMax != 25<<20 || s.UploadLimit() != 25<<20 || s.StorageMax != 5<<30 {
@@ -65,7 +66,7 @@ func TestSizeSettings(t *testing.T) {
 		}
 	}
 	defaults, _ := load("")
-	if got := wiki.SettingsChange(defaults, s); got != "Change settings: upload-max, storage-max" {
+	if got := people.SettingsChange(defaults, s); got != "Change settings: upload-max, storage-max" {
 		t.Errorf("%q", got)
 	}
 }

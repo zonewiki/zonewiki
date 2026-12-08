@@ -246,6 +246,7 @@ var wikiImports = map[string]string{
 	"zonewiki/internal/gitrepo":      "git run in the wiki's repository, under a time limit (gitstore.go)",
 	"zonewiki/internal/jsonobj":      "JSON read a member at a time: task requests and task files",
 	"zonewiki/internal/mdimport":     "a folder of markdown notes turned into pages and files, for Import pages (imports.go)",
+	"zonewiki/internal/people":       "who the people are: the settings, users, groups, the spaces' files and member lists, which the access code asks (membership.go)",
 	"zonewiki/internal/place":        "what a place is and where it is kept, which the access code asks of a place (place.go, membership.go)",
 	"zonewiki/internal/mdtext":       "markdown source text: frontmatter, code, headings and anchors, wikilinks, checkboxes, slugs",
 	"zonewiki/internal/oplog":        "Zonewiki's log, the operator's, and a name as a terminal may be shown it",
@@ -334,6 +335,7 @@ var mcpImports = map[string]string{
 // mcpTestImports: what of Zonewiki the tools' tests may import besides
 // mcpImports, each with why.
 var mcpTestImports = map[string]string{
+	"zonewiki/internal/people":        "a user's role, which a test gives the users of its wiki",
 	"zonewiki/internal/wiki/wikitest": "a test's wiki and the helpers the tests of every package share",
 }
 
@@ -389,6 +391,7 @@ var webImports = map[string]string{
 	"zonewiki/internal/mdimport":     "a folder of markdown notes as Import pages plans it, for the form that shows the plan",
 	"zonewiki/internal/mdtext":       "markdown source text: slugs, titles, headings, wikilinks, tags, code",
 	"zonewiki/internal/oplog":        "Zonewiki's log, the operator's: what a request's failure was, which the browser isn't told",
+	"zonewiki/internal/people":       "the settings' rules, roles, name rules and hashes, which a handler's forms, sign-in and admin pages use",
 	"zonewiki/internal/place":        "a place's folders, kinds and the reserved names, which a handler's paths and forms spell",
 	"zonewiki/internal/render":       "a page's text as HTML (render.Env, which the server sets), its headings, sections and checkboxes",
 	"zonewiki/internal/settingsfile": "the settings file as the admin page and the setup edit it, a line at a time",

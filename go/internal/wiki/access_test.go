@@ -12,6 +12,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/mdtext"
+	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/textsearch"
 	"zonewiki/internal/wiki"
@@ -428,7 +429,7 @@ func TestGroupFolders(t *testing.T) {
 	t.Parallel()
 	wk := wikitest.New(t, nil)
 	wikitest.WithGroups(t, wk, map[string][]string{"product": {"dev", "design"}}, "alice:dev", "bob:design", "carol", "dana:ops", "eve:dev")
-	wk.Settings().Users["dana"].Role = wiki.RoleAdmin
+	wk.Settings().Users["dana"].Role = people.RoleAdmin
 	wk.Settings().Users["eve"].Disabled = true
 	for _, c := range []struct {
 		slug               string
@@ -517,10 +518,10 @@ func TestGroupFolders(t *testing.T) {
 	// A space's guide is its owners'; the others in it read it, an admin
 	// among them, and an admin outside it doesn't see it.
 	wikitest.WithGroups(t, wk, nil, "alice:dev", "dana:dev", "erin:dev", "frank")
-	if err := wk.SetSpaceMembers("", "dev", []wiki.SpaceEntry{{Who: "@dev", Role: wiki.SpaceWrites}, {Who: "erin", Role: wiki.SpaceOwns}}); err != nil {
+	if err := wk.SetSpaceMembers("", "dev", []wiki.SpaceEntry{{Who: "@dev", Role: people.SpaceWrites}, {Who: "erin", Role: people.SpaceOwns}}); err != nil {
 		t.Fatal(err)
 	}
-	wk.Settings().Users["dana"].Role, wk.Settings().Users["frank"].Role = wiki.RoleAdmin, wiki.RoleAdmin
+	wk.Settings().Users["dana"].Role, wk.Settings().Users["frank"].Role = people.RoleAdmin, people.RoleAdmin
 	for who, want := range map[string]bool{"alice": false, "dana": false, "erin": true, "frank": false} {
 		if wk.CanWrite(wiki.AsUser(who), "spaces/dev/AGENTS") != want || wk.CanWrite(wiki.AsUser(who), "spaces/dev/sub/claude") != want {
 			t.Errorf("%s writes the space's guide: %v", who, !want)
@@ -878,12 +879,12 @@ func TestWindowsReadsNoNameAsAnother(t *testing.T) {
 // space by its name, so neither she nor a connection reaches dev by it.
 func TestAGroupsEndAndRenameLeaveTheConnectionsAsTheyAre(t *testing.T) {
 	t.Parallel()
-	wk, _ := wikitest.ConfigWiki(t, "[user alice]\npassword = "+wiki.HashPassword("p")+"\ngroups = dev, ops\nrole = admin\n")
+	wk, _ := wikitest.ConfigWiki(t, "[user alice]\npassword = "+people.HashPassword("p")+"\ngroups = dev, ops\nrole = admin\n")
 	wikitest.WritePage(t, wk, "spaces/dev/plan.md")
 	alice := wiki.AsUser("alice")
 	only := func(g ...string) wiki.Less { return wiki.Less{Spaces: &g} }
 	for client, l := range map[string]wiki.Less{"dev": only("dev"), "both": only("dev", "ops"), "ops": only("ops"), "all": {NoPrivate: true}} {
-		if _, _, err := wk.NewGrant("alice", client, wiki.HashToken(client), "example.org", l, func(string) bool { return true }); err != nil {
+		if _, _, err := wk.NewGrant("alice", client, people.HashToken(client), "example.org", l, func(string) bool { return true }); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -1044,7 +1045,7 @@ func TestAPlaceNobodyNamedIsNoOnes(t *testing.T) {
 
 	// With users.
 	wikitest.WithGroups(t, wk, nil, "alice:dev", "bob", "dana", "vera")
-	wk.Settings().Users["dana"].Role, wk.Settings().Users["vera"].Role = wiki.RoleAdmin, wiki.RoleViewer
+	wk.Settings().Users["dana"].Role, wk.Settings().Users["vera"].Role = people.RoleAdmin, people.RoleViewer
 	for how, p := range unnamed() {
 		noOnes(how, p)
 	}
@@ -1170,7 +1171,7 @@ func TestWhoWritesAtAPlace(t *testing.T) {
 	}
 
 	wikitest.WithGroups(t, wk, nil, "alice:dev", "bob:ops", "dana", "vera:dev")
-	wk.Settings().Users["dana"].Role, wk.Settings().Users["vera"].Role = wiki.RoleAdmin, wiki.RoleViewer
+	wk.Settings().Users["dana"].Role, wk.Settings().Users["vera"].Role = people.RoleAdmin, people.RoleViewer
 	alice := wiki.AsUser("alice")
 	users := []who{
 		{"an editor", alice, true, ""},

@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"zonewiki/internal/people"
 	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
@@ -88,8 +89,8 @@ func benchHistory(b *testing.B, pages, commits int) *wiki.Wiki {
 	if err := settingsfile.Write(wk.ConfigPath(), "[user alice]\n[user bob]\n[user carol]\n"); err != nil {
 		b.Fatal(err)
 	}
-	if f, err := wiki.ReadConfigFile(wk.ConfigPath()); err == nil {
-		if s, err := wiki.LoadSettings(f); err == nil {
+	if f, err := people.ReadConfigFile(wk.ConfigPath()); err == nil {
+		if s, err := people.LoadSettings(f); err == nil {
 			wk.Current.Store(s)
 		}
 	}

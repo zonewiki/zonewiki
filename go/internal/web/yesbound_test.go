@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"zonewiki/internal/people"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
 )
@@ -22,9 +23,9 @@ func TestASpaceQuestionsKeyIsTheDigestOfItsWords(t *testing.T) {
 	wikitest.WithUsers(t, wk, "alice", "bob")
 	alice := wiki.AsUser("alice")
 	for _, name := range []string{"garden", "yard", "shed", "barn"} {
-		entries := []wiki.SpaceEntry{{Who: "alice", Role: wiki.SpaceOwns}}
+		entries := []wiki.SpaceEntry{{Who: "alice", Role: people.SpaceOwns}}
 		if name == "garden" {
-			entries = append(entries, wiki.SpaceEntry{Who: "bob", Role: wiki.SpaceWrites})
+			entries = append(entries, wiki.SpaceEntry{Who: "bob", Role: people.SpaceWrites})
 		}
 		if _, err := wk.MakeSpaceOnHost(name, entries, false); err != nil {
 			t.Fatal(err)
@@ -54,7 +55,7 @@ func TestASpaceQuestionsKeyIsTheDigestOfItsWords(t *testing.T) {
 		op          func() error
 	}{
 		{"garden", "members", url.Values{"members": {"alice:owns"}}, sv.spaceMembersRoute, func() error {
-			return wk.SpaceMembersOp(alice, "garden", []wiki.SpaceEntry{{Who: "alice", Role: wiki.SpaceOwns}}, "")
+			return wk.SpaceMembersOp(alice, "garden", []wiki.SpaceEntry{{Who: "alice", Role: people.SpaceOwns}}, "")
 		}},
 		{"yard", "end", url.Values{}, sv.spaceEndRoute, func() error {
 			_, err := wk.EndSpaceOp(alice, "yard", "", "", "", "", false)

@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 	"unsafe"
+	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/semantic"
 	"zonewiki/internal/taskfiles"
@@ -1470,7 +1471,7 @@ func TestEveryAskerReadsTheIndexesOfTheirPlaces(t *testing.T) {
 	t.Parallel()
 	wk := wikitest.New(t, nil)
 	wikitest.WithGroups(t, wk, map[string][]string{"product": {"dev"}}, "alice:dev,ops", "bob", "carol:dev", "vera:dev", "dana")
-	wk.Settings().Users["vera"].Role, wk.Settings().Users["dana"].Role = wiki.RoleViewer, wiki.RoleAdmin
+	wk.Settings().Users["vera"].Role, wk.Settings().Users["dana"].Role = people.RoleViewer, people.RoleAdmin
 	n := 0
 	// Each doc with whose it is and what it is: "a page", "a page with a
 	// reference", "a task".

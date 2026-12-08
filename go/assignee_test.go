@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"zonewiki/internal/people"
 	"zonewiki/internal/wiki"
 )
 
@@ -37,13 +38,13 @@ func TestReservedUserNames(t *testing.T) {
 		t.Errorf("add men: %d %q", code, errs)
 	}
 	// Nor does a settings file written by hand have one: it is refused, naming the line.
-	hash := wiki.HashPassword("p")
+	hash := people.HashPassword("p")
 	for _, name := range []string{"me", "none", "anonymous"} {
-		f, err := wiki.ParseConfig("[user alice]\npassword = " + hash + "\n\n[user " + name + "]\npassword = " + hash + "\n")
+		f, err := people.ParseConfig("[user alice]\npassword = " + hash + "\n\n[user " + name + "]\npassword = " + hash + "\n")
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := wiki.LoadSettings(f); err == nil || !strings.Contains(err.Error(), "can't be a user name") || !strings.Contains(err.Error(), "line 4") {
+		if _, err := people.LoadSettings(f); err == nil || !strings.Contains(err.Error(), "can't be a user name") || !strings.Contains(err.Error(), "line 4") {
 			t.Errorf("a file with [user %s]: %v", name, err)
 		}
 	}

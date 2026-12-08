@@ -13,6 +13,7 @@ import (
 	"strings"
 	"unicode/utf8"
 	"zonewiki/internal/oplog"
+	"zonewiki/internal/people"
 	"zonewiki/internal/wiki"
 )
 
@@ -130,7 +131,7 @@ func (sv *Server) welcomeRoute(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case link.Kind == "signup" && v.User == "":
 			v.Error = "Choose a user name."
-		case utf8.RuneCountInString(password) < wiki.PasswordMin:
+		case utf8.RuneCountInString(password) < people.PasswordMin:
 			v.Error = "Choose a password of at least 8 characters."
 		case password != r.PostFormValue("again"):
 			v.Error = "The passwords differ."

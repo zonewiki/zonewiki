@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/atomicfile"
+	"zonewiki/internal/people"
 	"zonewiki/internal/wiki"
 )
 
@@ -136,7 +137,7 @@ func TestAnImportWritesTheSpacesFilesDurably(t *testing.T) {
 	if err := f.write(dir); err != nil {
 		t.Fatal(err)
 	}
-	state := filepath.Join(dir, wiki.StateDirName)
+	state := filepath.Join(dir, people.StateDirName)
 	for _, p := range []string{filepath.Join(state, wiki.SpaceFilesFolder, "dev"), filepath.Join(state, wiki.SpaceFilesFolder, "~alice", "diary"), filepath.Join(state, wiki.SpacesLogFile)} {
 		d, base := filepath.Split(p)
 		i := slices.IndexFunc(synced, func(s string) bool { return strings.HasPrefix(s, d+"."+base+".tmp-") })

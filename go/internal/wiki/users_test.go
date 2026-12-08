@@ -5,28 +5,29 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"zonewiki/internal/people"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
 )
 
 func TestPasswordHash(t *testing.T) {
 	t.Parallel()
-	h := wiki.HashPassword("correct horse ✓")
+	h := people.HashPassword("correct horse ✓")
 	if !strings.HasPrefix(h, "pbkdf2-sha256:600000:") || strings.Contains(h, "$") {
 		t.Fatalf("hash %q", h)
 	}
-	if !wiki.CheckPassword("correct horse ✓", h) || wiki.CheckPassword("correct horse", h) || wiki.CheckPassword("", h) {
+	if !people.CheckPassword("correct horse ✓", h) || people.CheckPassword("correct horse", h) || people.CheckPassword("", h) {
 		t.Error("CheckPassword")
 	}
-	if h == wiki.HashPassword("correct horse ✓") {
+	if h == people.HashPassword("correct horse ✓") {
 		t.Error("no salt")
 	}
 	for _, bad := range []string{"", "plain", "pbkdf2-sha256:0:AA:AA", "pbkdf2-sha256:1:!!:AA", "bcrypt:1:AA:AA",
 		"pbkdf2-sha256:1::AA"} {
-		if _, _, _, err := wiki.ParseHash(bad); err == nil {
+		if _, _, _, err := people.ParseHash(bad); err == nil {
 			t.Errorf("%q parses", bad)
 		}
-		if wiki.CheckPassword("", bad) {
+		if people.CheckPassword("", bad) {
 			t.Errorf("%q checks", bad)
 		}
 	}
@@ -35,7 +36,7 @@ func TestPasswordHash(t *testing.T) {
 func TestAuthenticate(t *testing.T) {
 	t.Parallel()
 	wk := wikitest.New(t, nil)
-	wk.Settings().Users = map[string]*wiki.User{"alice": {Name: "alice", PasswordHash: wiki.HashPassword("pw")}}
+	wk.Settings().Users = map[string]*wiki.User{"alice": {Name: "alice", PasswordHash: people.HashPassword("pw")}}
 	if u, right := wk.Settings().Authenticate(" Alice ", "pw"); u == nil || u.Name != "alice" || !right {
 		t.Error("alice")
 	}
@@ -49,18 +50,18 @@ func TestAuthenticate(t *testing.T) {
 // Key derivations run in a few slots at once, wiki-wide: with every slot
 // taken a check waits, and goes on once one is free (not refused).
 func TestKeyDerivationsWaitForASlot(t *testing.T) {
-	hash := wiki.HashPassword("pw")
-	for range cap(wiki.KeySlots) {
-		wiki.KeySlots <- struct{}{}
+	hash := people.HashPassword("pw")
+	for range cap(people.KeySlots) {
+		people.KeySlots <- struct{}{}
 	}
 	done := make(chan bool, 1)
-	go func() { done <- wiki.CheckPassword("pw", hash) }()
+	go func() { done <- people.CheckPassword("pw", hash) }()
 	select {
 	case <-done:
 		t.Fatal("a check ran with every slot taken")
 	case <-time.After(200 * time.Millisecond):
 	}
-	<-wiki.KeySlots
+	<-people.KeySlots
 	select {
 	case ok := <-done:
 		if !ok {
@@ -69,11 +70,11 @@ func TestKeyDerivationsWaitForASlot(t *testing.T) {
 	case <-time.After(10 * time.Second):
 		t.Fatal("the check still waits with a slot free")
 	}
-	for range cap(wiki.KeySlots) - 1 {
-		<-wiki.KeySlots
+	for range cap(people.KeySlots) - 1 {
+		<-people.KeySlots
 	}
-	if cap(wiki.KeySlots) > max(1, runtime.NumCPU()/2) {
-		t.Errorf("%d slots on %d cores", cap(wiki.KeySlots), runtime.NumCPU())
+	if cap(people.KeySlots) > max(1, runtime.NumCPU()/2) {
+		t.Errorf("%d slots on %d cores", cap(people.KeySlots), runtime.NumCPU())
 	}
 }
 
@@ -82,15 +83,15 @@ func TestKeyDerivationsWaitForASlot(t *testing.T) {
 // matches no password, the empty one included.
 func TestDummyHash(t *testing.T) {
 	t.Parallel()
-	iterations, salt, key, err := wiki.ParseHash(wiki.DummyHash)
-	if err != nil || iterations != wiki.HashIterations || len(salt) != 16 || len(key) != wiki.HashLen {
-		t.Fatalf("DummyHash %q: %d iterations, salt %d, key %d, %v", wiki.DummyHash, iterations, len(salt), len(key), err)
+	iterations, salt, key, err := people.ParseHash(people.DummyHash)
+	if err != nil || iterations != people.HashIterations || len(salt) != 16 || len(key) != people.HashLen {
+		t.Fatalf("DummyHash %q: %d iterations, salt %d, key %d, %v", people.DummyHash, iterations, len(salt), len(key), err)
 	}
-	_, _, realKey, _ := wiki.ParseHash(wiki.HashPassword("pw"))
+	_, _, realKey, _ := people.ParseHash(people.HashPassword("pw"))
 	if len(realKey) != len(key) {
 		t.Errorf("key %d bytes, a real hash's %d", len(key), len(realKey))
 	}
-	if wiki.CheckPassword("", wiki.DummyHash) || wiki.CheckPassword("pw", wiki.DummyHash) {
+	if people.CheckPassword("", people.DummyHash) || people.CheckPassword("pw", people.DummyHash) {
 		t.Error("the dummy hash matches")
 	}
 }

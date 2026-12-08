@@ -32,6 +32,7 @@ import (
 	"time"
 	"zonewiki/internal/gitrepo"
 	"zonewiki/internal/oplog"
+	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/wiki"
@@ -243,7 +244,7 @@ func (r *exportRun) cloneWiki(wk *wiki.Wiki) error {
 	// What git still keeps in .zone/ (a git add -f, a wiki not started since
 	// its import) is checked out, but isn't the wiki's: the archive's .zone/
 	// is what addSettings writes.
-	return os.RemoveAll(filepath.Join(r.clone, wiki.StateDirName))
+	return os.RemoveAll(filepath.Join(r.clone, people.StateDirName))
 }
 
 // addSettings: the settings file into the clone, if the wiki has one, and
@@ -253,16 +254,16 @@ func (r *exportRun) addSettings(wk *wiki.Wiki) error {
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil
 	} else if err != nil {
-		return fmt.Errorf("%s: %v", wiki.ConfigName(), err)
+		return fmt.Errorf("%s: %v", people.ConfigName(), err)
 	}
 	// Zonewiki writes the file whole, by a rename: never half of it.
-	if err := settingsfile.Write(filepath.Join(r.clone, wiki.StateDirName, "config"), string(b)); err != nil {
+	if err := settingsfile.Write(filepath.Join(r.clone, people.StateDirName, "config"), string(b)); err != nil {
 		return err
 	}
 	r.hasConfig = true
 	// What the users keep beside the wiki; of users the file doesn't
 	// name (one removed since) nothing.
-	if f, err := wiki.ParseConfig(string(b)); err == nil {
+	if f, err := people.ParseConfig(string(b)); err == nil {
 		var names []string
 		for _, u := range f.Users {
 			names = append(names, u.Name)
@@ -456,7 +457,7 @@ func importOptions(args []string, stdin io.Reader, stdout, stderr io.Writer) (*i
 	}
 	r := &importRun{usersOnly: *usersOnly, work: *work, file: fl.Arg(0), stdin: stdin, stdout: stdout, stderr: stderr}
 	if *maxSize != "" {
-		n, err := wiki.ParseSize(*maxSize)
+		n, err := people.ParseSize(*maxSize)
 		if err != nil {
 			return nil, 1, fmt.Errorf("--max-size %s isn't a size (500MB, 1GB).", *maxSize)
 		}
@@ -618,7 +619,7 @@ func (r *importRun) unpack(in io.Reader) error {
 // what the users kept beside the wiki.
 func (r *importRun) readSettings() error {
 	if r.found.Config {
-		b, err := os.ReadFile(filepath.Join(r.src, wiki.StateDirName, "config"))
+		b, err := os.ReadFile(filepath.Join(r.src, people.StateDirName, "config"))
 		if err != nil {
 			return err
 		}
@@ -680,7 +681,7 @@ func (r *importRun) fetchHistory() error {
 	// be no one's check. The import writes .zone/ (writeState); the start
 	// untracks what git still keeps there (untrackState). A .zone-import
 	// would take the stage's name in ZONE_DATA (moveIntoPlace).
-	for _, name := range []string{wiki.StateDirName, wiki.ImportDirName} {
+	for _, name := range []string{people.StateDirName, wiki.ImportDirName} {
 		if err := os.RemoveAll(filepath.Join(r.wiki, name)); err != nil {
 			return err
 		}
@@ -702,7 +703,7 @@ func (r *importRun) writeState() error {
 			"and would misread it. Import it with the newer Zonewiki.", format, wiki.FormatFileName, wiki.Version, wiki.WikiFormat)
 	}
 	if r.found.Config {
-		if err := settingsfile.Write(filepath.Join(r.wiki, wiki.StateDirName, "config"), r.config); err != nil {
+		if err := settingsfile.Write(filepath.Join(r.wiki, people.StateDirName, "config"), r.config); err != nil {
 			return err
 		}
 	}
@@ -715,10 +716,10 @@ func (r *importRun) writeState() error {
 	wiki.ExcludeState(r.wiki)
 	wiki.NoDeltaForUploads(r.wiki)
 	note := fmt.Sprintf("Imported by Zonewiki %s on %s.\n", wiki.Version, time.Now().UTC().Format(time.RFC3339))
-	if err := os.MkdirAll(filepath.Join(r.wiki, wiki.StateDirName), 0o777); err != nil {
+	if err := os.MkdirAll(filepath.Join(r.wiki, people.StateDirName), 0o777); err != nil {
 		return err
 	}
-	if err := os.WriteFile(filepath.Join(r.wiki, wiki.StateDirName, wiki.ImportedName), []byte(note), 0o666); err != nil {
+	if err := os.WriteFile(filepath.Join(r.wiki, people.StateDirName, wiki.ImportedName), []byte(note), 0o666); err != nil {
 		return err
 	}
 	r.pages = countPages(r.wiki)
@@ -842,15 +843,15 @@ func checkedOutSize(wiki string) (int64, error) {
 // the users' names and the keys left out. An error for a file Zonewiki
 // wouldn't start with, as it stands after that.
 func importedSettings(text string, usersOnly bool) (out string, users, left []string, err error) {
-	f, err := wiki.ParseConfig(text)
+	f, err := people.ParseConfig(text)
 	if err != nil {
 		return "", nil, nil, err
 	}
-	for _, key := range wiki.ConfigKeys {
+	for _, key := range people.ConfigKeys {
 		if _, set := f.Top[key]; !set {
 			continue
 		}
-		if slices.Contains(wiki.HostKeys, key) || usersOnly && !slices.Contains(wiki.UsersOnlyKeys, key) {
+		if slices.Contains(people.HostKeys, key) || usersOnly && !slices.Contains(people.UsersOnlyKeys, key) {
 			f.Unset("", key)
 			left = append(left, key)
 		}
@@ -867,8 +868,8 @@ func importedSettings(text string, usersOnly bool) (out string, users, left []st
 		}
 	}
 	out = f.Text()
-	if f, err = wiki.ParseConfig(out); err == nil {
-		_, err = wiki.LoadSettings(f)
+	if f, err = people.ParseConfig(out); err == nil {
+		_, err = people.LoadSettings(f)
 	}
 	if err != nil {
 		return "", nil, nil, err

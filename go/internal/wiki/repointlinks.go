@@ -238,7 +238,7 @@ func (wk *Wiki) taskReferences(into func(Place) bool, oldSlug, newSlug, section 
 // connection's (reachesLess) goes only into the places it sees: it
 // writes nowhere its user didn't give it. A guide the mover doesn't
 // write keeps its link (guideRefused, asked by the callers).
-// Nothing is written where no one reads (readByNoOne). Elsewhere the links keep the old address
+// Nothing is written where no one reads (ReadByNoOne). Elsewhere the links keep the old address
 // (docs/spec/spaces.md, What a move does to links). Each place is asked
 // once per move.
 func (wk *Wiki) linksInto(mover Asker, moves map[string]string) func(Place) bool {
@@ -261,8 +261,8 @@ func (wk *Wiki) followsInto(mover Asker, to []Place) func(Place) bool {
 		in, ok := seen[q]
 		if !ok {
 			in = mover.Name != "" && wk.Own(q, mover) ||
-				(!narrowed || wk.Sees(q, mover)) && !s.readByNoOne(q) &&
-					!slices.ContainsFunc(to, func(p Place) bool { return !s.withinIn(q, p) })
+				(!narrowed || wk.Sees(q, mover)) && !s.ReadByNoOne(q) &&
+					!slices.ContainsFunc(to, func(p Place) bool { return !s.WithinIn(q, p) })
 			seen[q] = in
 		}
 		return in
@@ -276,7 +276,7 @@ func (wk *Wiki) followsInto(mover Asker, to []Place) func(Place) bool {
 // path, a page's name in a place they don't see (a page moved into a
 // group's folder, or renamed there). Asked under s (rewriteLinksSeenBy).
 func (wk *Wiki) keepWords(s *Settings, l wikilink, m string, readers Place) wikilink {
-	if l.hasLabel || s.withinIn(readers, wk.PlaceOf(l.page)) {
+	if l.hasLabel || s.WithinIn(readers, wk.PlaceOf(l.page)) {
 		return l
 	}
 	_, _, words := mdtext.SplitWikilink(m[2 : len(m)-2])
@@ -561,7 +561,7 @@ func (wk *Wiki) rebaseLinks(s *Settings, text, source, newSource string, moves m
 			return text[m.start:m.end]
 		}
 		if readers, to := wk.PlaceOf(newSource), wk.PlaceOf(newTarget); wk.HistoryPlaceOf(source+".md") != wk.HistoryPlaceOf(newSource+".md") &&
-			!to.Shared() && !to.WikiGuide() && !s.withinIn(readers, to) {
+			!to.Shared() && !to.WikiGuide() && !s.WithinIn(readers, to) {
 			// Moved to another place (not the upgrade's move to spaces/,
 			// which keeps a page in its place), re-based it would name a
 			// space not all its new readers see (../ops/sib): it keeps its

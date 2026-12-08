@@ -209,7 +209,7 @@ func (wk *Wiki) privateOffered(user Asker, from string) string {
 	switch {
 	case folder == "" || from == "private":
 		return folder
-	case inSpace && NewFromRE.MatchString(from) && wk.Settings().Spaces().privateSpace(user.Name, name):
+	case inSpace && NewFromRE.MatchString(from) && wk.Settings().Spaces().PrivateSpace(user.Name, name):
 		return place.PrivateSpaceFolder(user.Name, name)
 	}
 	return ""

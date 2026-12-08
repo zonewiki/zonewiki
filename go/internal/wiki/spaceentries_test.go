@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/settingsfile"
 )
@@ -14,7 +15,7 @@ import (
 // it (SaveConfig), and taken up.
 func saveSettings(t *testing.T, wk *Wiki, edit func(f *settingsfile.File)) error {
 	t.Helper()
-	f, err := ReadConfigFile(wk.ConfigPath())
+	f, err := people.ReadConfigFile(wk.ConfigPath())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -54,7 +55,7 @@ func TestMakingAGroupTakesOutTheEntriesNamingIt(t *testing.T) {
 			t.Errorf("%s: %q, want %q", name, got, want)
 		}
 	}
-	log, _ := os.ReadFile(wk.StatePath(spacesLogName))
+	log, _ := os.ReadFile(wk.StatePath(people.SpacesLogName))
 	if !strings.Contains(string(log), `"space":"board","removed":["@ops"]`) || !strings.Contains(string(log), `"by":"maker"`) {
 		t.Errorf("the log: %s", log)
 	}
@@ -93,10 +94,10 @@ func TestARenameCarriesTheGroupsEntries(t *testing.T) {
 	if !wk.CanSee(member, "spaces/team/x") || !wk.CanSee(member, "spaces/lead/y") || wk.CanSee(member, "spaces/stale/z") {
 		t.Errorf("member after the rename: %v", wk.SpacesFor(member))
 	}
-	if !wk.member(wk.PlaceOf("spaces/lead/y"), member).owns() {
+	if !wk.member(wk.PlaceOf("spaces/lead/y"), member).Owns() {
 		t.Error("the carried entry lost its role")
 	}
-	log, _ := os.ReadFile(wk.StatePath(spacesLogName))
+	log, _ := os.ReadFile(wk.StatePath(people.SpacesLogName))
 	if !strings.Contains(string(log), `"space":"team","added":["@new:writes"],"removed":["@old"]`) || strings.Contains(string(log), `"came_in"`) {
 		t.Errorf("the log (no one came into a space by the rename): %s", log)
 	}
@@ -147,7 +148,7 @@ func TestAUsersEntriesComeAndGoWithThem(t *testing.T) {
 	if got := membersOf(t, wk, "s"); got != "owner:owns, newcomer:writes, admins:writes, waiting:writes" {
 		t.Errorf("after member's removal: %q", got)
 	}
-	if err := saveSettings(t, wk, func(f *settingsfile.File) { f.Set("newcomer", "password", HashPassword("z")) }); err != nil {
+	if err := saveSettings(t, wk, func(f *settingsfile.File) { f.Set("newcomer", "password", people.HashPassword("z")) }); err != nil {
 		t.Fatal(err)
 	}
 	if got := membersOf(t, wk, "s"); got != "owner:owns, admins:writes, waiting:writes" {
@@ -191,7 +192,7 @@ func TestTheKeptNamesAreNoNewGroupsOrUsers(t *testing.T) {
 		}
 	}
 	for _, u := range []string{"admins", "everyone"} {
-		if err := saveSettings(t, wk, func(f *settingsfile.File) { f.Set(u, "password", HashPassword("x")) }); err == nil {
+		if err := saveSettings(t, wk, func(f *settingsfile.File) { f.Set(u, "password", people.HashPassword("x")) }); err == nil {
 			t.Errorf("a command made the user %s", u)
 		}
 	}
@@ -230,7 +231,7 @@ func TestAFileThatCantBeReadHasItsEntriesTakenOutToo(t *testing.T) {
 		"unknown": "# kept\r\nmembers = owner:owns ,,x : y\r\nwhat =\r\n",
 		"section": "\ufefftitle = Ops, @ops\n[user x]\nMembers =\n",
 	} {
-		if b, _ := os.ReadFile(wk.StatePath(spaceFilesDir, name)); string(b) != want {
+		if b, _ := os.ReadFile(wk.StatePath(people.SpaceFilesDir, name)); string(b) != want {
 			t.Errorf("%s: %q, want %q", name, b, want)
 		}
 	}
@@ -255,7 +256,7 @@ func TestALoneCRHidesNoEntry(t *testing.T) {
 		t.Fatal(err)
 	}
 	wk.ReloadSettings()
-	if b, _ := os.ReadFile(wk.StatePath(spaceFilesDir, "crtitle")); string(b) != "title = Ops\rmembers = owner:owns\n" {
+	if b, _ := os.ReadFile(wk.StatePath(people.SpaceFilesDir, "crtitle")); string(b) != "title = Ops\rmembers = owner:owns\n" {
 		t.Errorf("crtitle: %q", b)
 	}
 	const inValue = "members = owner:owns\r@crew:writes\n"
@@ -263,7 +264,7 @@ func TestALoneCRHidesNoEntry(t *testing.T) {
 	if _, err := wk.MakeGroupOp(maker, "crew", ""); err == nil {
 		t.Error("crew was made, an entry naming it after a lone CR left in crvalue")
 	}
-	if b, _ := os.ReadFile(wk.StatePath(spaceFilesDir, "crvalue")); string(b) != inValue {
+	if b, _ := os.ReadFile(wk.StatePath(people.SpaceFilesDir, "crvalue")); string(b) != inValue {
 		t.Errorf("crvalue: %q", b)
 	}
 }
@@ -279,7 +280,7 @@ func TestANameIsNotMadeWhileAFileNamingItCantBeChanged(t *testing.T) {
 	wk, _ := configWiki(t, "base-url = https://wiki.example.org\n"+entriesUser("owner", "role = admin\n")+entriesUser("member", "")+entriesUser("maker", ""))
 	wk.Cfg.Signup, wk.Cfg.Mail = true, MailConfig{Spool: true}
 	// A sign-up link as MailSignup keeps it: one is asked as it is used.
-	link := WelcomeLink{Hash: HashToken("signup-token"), Kind: "signup", Email: "m@example.org", Expires: wk.Now().Add(time.Hour).UTC()}
+	link := WelcomeLink{Hash: people.HashToken("signup-token"), Kind: "signup", Email: "m@example.org", Expires: wk.Now().Add(time.Hour).UTC()}
 	if err := wk.changeLinks(func(l []WelcomeLink) ([]WelcomeLink, error) { return append(l, link), nil }); err != nil {
 		t.Fatal(err)
 	}
@@ -297,25 +298,25 @@ func TestANameIsNotMadeWhileAFileNamingItCantBeChanged(t *testing.T) {
 	if wk.Settings().Users["member"] != nil || !strings.Contains(log, "member") {
 		t.Errorf("member wasn't removed, or the log doesn't say what is left: %q", log)
 	}
-	if b, _ := os.ReadFile(wk.StatePath(spaceFilesDir, "s")); string(b) != stuck {
+	if b, _ := os.ReadFile(wk.StatePath(people.SpaceFilesDir, "s")); string(b) != stuck {
 		t.Errorf("s: %q", b)
 	}
 	// The same name made again: by an admin, the refusal names the file.
-	err = wk.ChangeSettings("owner", func(f *settingsfile.File) error { f.Set("member", "password", HashPassword("m")); return nil })
-	if err == nil || !strings.Contains(err.Error(), spaceFileName("s")) {
+	err = wk.ChangeSettings("owner", func(f *settingsfile.File) error { f.Set("member", "password", people.HashPassword("m")); return nil })
+	if err == nil || !strings.Contains(err.Error(), people.SpaceFileName("s")) {
 		t.Errorf("an admin's making member again: %v", err)
 	}
 	// By the host's command, the same.
-	if err := saveSettings(t, wk, func(f *settingsfile.File) { f.Set("member", "password", HashPassword("m")) }); err == nil ||
-		!strings.Contains(err.Error(), spaceFileName("s")) {
+	if err := saveSettings(t, wk, func(f *settingsfile.File) { f.Set("member", "password", people.HashPassword("m")) }); err == nil ||
+		!strings.Contains(err.Error(), people.SpaceFileName("s")) {
 		t.Errorf("the host's making member again: %v", err)
 	}
 	// By signing up, and a group by someone who isn't an admin: refused,
 	// no space named.
-	if _, _, err := wk.UseSignup(&link, "member", "member-pw"); err == nil || strings.Contains(err.Error(), spaceFileName("s")) {
+	if _, _, err := wk.UseSignup(&link, "member", "member-pw"); err == nil || strings.Contains(err.Error(), people.SpaceFileName("s")) {
 		t.Errorf("member's sign-up: %v", err)
 	}
-	if _, err := wk.MakeGroupOp(AsUser("maker"), "ops", ""); err == nil || strings.Contains(err.Error(), spaceFileName("s")) {
+	if _, err := wk.MakeGroupOp(AsUser("maker"), "ops", ""); err == nil || strings.Contains(err.Error(), people.SpaceFileName("s")) {
 		t.Errorf("maker's group ops: %v", err)
 	}
 	wk.ReloadSettings()
@@ -355,7 +356,7 @@ func TestARenameCarriesOnlyWhatIsRead(t *testing.T) {
 	if got := membersOf(t, wk, "s"); got != "other:owns , @new:owns, other : reads,@new:reads" {
 		t.Errorf("s after the rename: %q", got)
 	}
-	if !wk.CanSee(member, "spaces/s/x") || !wk.member(wk.PlaceOf("spaces/s/x"), member).owns() {
+	if !wk.CanSee(member, "spaces/s/x") || !wk.member(wk.PlaceOf("spaces/s/x"), member).Owns() {
 		t.Errorf("member lost what @OLD:owns gave: %v", wk.SpacesFor(member))
 	}
 	// Taken out only, the same: s had member in by @OLD:owns alone.
@@ -399,7 +400,10 @@ func TestMendingABrokenSettingsFileLeavesTheListsAsTheyAre(t *testing.T) {
 	}
 	// What the mending change makes is made all the same.
 	breakIt()
-	if err := saveSettings(t, wk, func(f *settingsfile.File) { f.Unset("bob", "role"); f.Set("carol", "password", HashPassword("c")) }); err != nil {
+	if err := saveSettings(t, wk, func(f *settingsfile.File) {
+		f.Unset("bob", "role")
+		f.Set("carol", "password", people.HashPassword("c"))
+	}); err != nil {
 		t.Fatal(err)
 	}
 	if got := membersOf(t, wk, "s"); got != "owner:owns, bob:writes, @dev:writes" {
@@ -411,7 +415,7 @@ func TestMendingABrokenSettingsFileLeavesTheListsAsTheyAre(t *testing.T) {
 	broken, _ := os.ReadFile(path)
 	was := wk.Current.Swap(nil)
 	defer wk.Current.Store(was)
-	f, err := ReadConfigFile(path)
+	f, err := people.ReadConfigFile(path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -465,7 +469,7 @@ func TestWhoComesIntoASpaceByAGroupOrAsAnAdminIsSeenTo(t *testing.T) {
 	if c := wk.SpaceChanges(AsUser("bob"), "shed"); len(c) != 0 {
 		t.Errorf("shed, which names no group: %+v", c)
 	}
-	if err := wk.ChangeSettings("dana", func(f *settingsfile.File) error { SetUserRole(f, "erin", RoleAdmin); return nil }); err != nil {
+	if err := wk.ChangeSettings("dana", func(f *settingsfile.File) error { SetUserRole(f, "erin", people.RoleAdmin); return nil }); err != nil {
 		t.Fatal(err)
 	}
 	if c := wk.SpaceChanges(AsUser("bob"), "board"); len(c) != 1 || c[0].By != "dana" || !slices.Equal(c[0].CameIn, []string{"erin"}) {

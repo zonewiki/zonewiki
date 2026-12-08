@@ -8,6 +8,7 @@ import (
 	"os"
 	"strings"
 	"unicode"
+	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/wiki"
 )
@@ -97,7 +98,7 @@ type loginView struct {
 // wiki's (without users): one check whoever is named, disabled or not.
 func checkLogin(s *wiki.Settings, r *http.Request) (named *wiki.User, right bool) {
 	if s.Users == nil {
-		return nil, wiki.CheckPassword(r.PostFormValue("password"), s.PasswordHash)
+		return nil, people.CheckPassword(r.PostFormValue("password"), s.PasswordHash)
 	}
 	return s.Authenticate(r.PostFormValue("username"), r.PostFormValue("password"))
 }

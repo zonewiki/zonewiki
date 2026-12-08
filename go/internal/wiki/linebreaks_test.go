@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/mdtext"
+	"zonewiki/internal/people"
 )
 
 // lineBreaks: the line breaks a heading or a name may hold, each of which
@@ -80,7 +81,7 @@ func TestATagsNewNameWithALineBreakIsRefused(t *testing.T) {
 func TestASpacesTitleWithALineBreakIsRefused(t *testing.T) {
 	t.Parallel()
 	for _, br := range lineBreaks {
-		if !spaceTitleBad("Team" + br + "@other.md") {
+		if !people.SpaceTitleBad("Team" + br + "@other.md") {
 			t.Errorf("%q: a space's title", br)
 		}
 	}

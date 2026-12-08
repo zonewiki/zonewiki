@@ -6,6 +6,7 @@ import (
 	"go/constant"
 	"go/token"
 	"go/types"
+	"maps"
 	"path"
 	"slices"
 	"sort"
@@ -24,7 +25,8 @@ import (
 // the web, package main and the rest of go/internal/, so a text said with
 // said.Message in a package below the wiki is held to the catalog too.
 //
-// TestMessagesAreTheCatalogs: the catalog is the messages*.go files, and a
+// TestMessagesAreTheCatalogs: the catalog is the messages*.go files (the
+// wiki's, and package people's messages.go), and a
 // key handed to refuse or RefuseAs, or given its values by with, is one of
 // its constants with values that fit its text. The compiler lets a string
 // literal through where a key is wanted (Refuse("Choose a page") compiles:
@@ -38,15 +40,20 @@ import (
 // RefuseAs themselves hand their key and values on to with that way, and
 // are held to the catalog at their own calls instead.
 
-// catalogFiles: the catalog's files, the wiki's messages*.go; catalogNames:
-// the one of them that names the types message and said; catalogTypes: the
+// catalogNames: the file of the catalog that names the types message and
+// said; catalogTypes: the
 // file that declares them, internal/said's Message and Said, whose
 // composite literal With writes.
 const (
-	catalogFiles = "internal/wiki/messages*.go"
 	catalogNames = "internal/wiki/messages.go"
 	catalogTypes = "internal/said/said.go"
 )
+
+// catalogFiles: the catalog's files, the wiki's messages*.go and package
+// people's messages.go (the texts of the settings file's parser and the
+// space book, which the wiki's refusals repeat). Each pattern has a file,
+// or the guard fails: a catalog moved away would leave its texts unheld.
+var catalogFiles = []string{"internal/wiki/messages*.go", "internal/people/messages.go"}
 
 // wholeTexts: the keys whose text is "%s" alone, a text from outside the
 // program passed on whole, and why it can't be the catalog's. Any other
@@ -78,6 +85,11 @@ func TestMessagesAreTheCatalogs(t *testing.T) {
 		t.Fatal("message has no method With: the guard would pass whatever the source says")
 	}
 	keys := map[types.Object]bool{}
+	for _, pattern := range catalogFiles {
+		if !slices.ContainsFunc(slices.Collect(maps.Keys(s.files)), func(name string) bool { ok, _ := path.Match(pattern, name); return ok }) {
+			t.Fatalf("no file of the catalog is %s: the guard would pass whatever is said there", pattern)
+		}
+	}
 	if s.files[catalogTypes] == nil {
 		t.Fatalf("%s isn't there: the guard would pass whatever the source says", catalogTypes)
 	}
@@ -184,7 +196,7 @@ func catalogDecl(s *source, msg types.Type, name string, d ast.Decl, keys map[ty
 	if path.Dir(name) == path.Dir(catalogTypes) {
 		return typesDecl(name, d)
 	}
-	if ok, _ := path.Match(catalogFiles, name); !ok {
+	if !slices.ContainsFunc(catalogFiles, func(pattern string) bool { ok, _ := path.Match(pattern, name); return ok }) {
 		return ""
 	}
 	switch x := d.(type) {
@@ -322,8 +334,8 @@ func (s *source) calls(call *ast.CallExpr, names ...string) bool {
 }
 
 // heldFolders: the folders of the code the guards hold, by their paths from
-// go/: package main, the wiki, the tools, the web and place.
-var heldFolders = []string{".", "internal/wiki", "internal/mcp", "internal/web", "internal/place"}
+// go/: package main, the wiki, the tools, the web, place and people.
+var heldFolders = []string{".", "internal/wiki", "internal/mcp", "internal/web", "internal/place", "internal/people"}
 
 // packageFiles: the source's files of the folders held (heldFolders), the
 // code the guards hold, each by its path from go/ (main.go,

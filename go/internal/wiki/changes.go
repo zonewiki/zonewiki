@@ -17,6 +17,7 @@ import (
 	"unicode"
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/mdtext"
+	"zonewiki/internal/people"
 )
 
 // AssistantMark ends the first line of a commit an assistant made (mcpMark),
@@ -387,7 +388,7 @@ func changesKept(past *pastSeer, of ChangesOf, shown func(sha, path string) bool
 // undo refuses it (undoAsk.take: no one sees its files).
 func ownStateCommit(e LogEntry) bool {
 	return e.Msg == untrackMessage && len(e.Files)+len(e.Outside) == 0 && len(e.hidden) > 0 &&
-		!slices.ContainsFunc(e.hidden, func(c FileChange) bool { return !strings.HasPrefix(c.Path, StateDirName+"/") })
+		!slices.ContainsFunc(e.hidden, func(c FileChange) bool { return !strings.HasPrefix(c.Path, people.StateDirName+"/") })
 }
 
 // all: every file of e's commit, with what it did to each: those listed,
@@ -733,7 +734,7 @@ func (wk *Wiki) pageLogSeen(past *pastSeer, path string) ([]GitEntry, error) {
 	for i := range out {
 		e := &out[i]
 		e.Msg = wk.commitSaid(user, e.Sha, e.Msg, &e.CommitMark, splits[i], nil, rn)
-		if user.Name == Visitor && e.Author != VisitorAuthor {
+		if user.Name == Visitor && e.Author != people.VisitorAuthor {
 			e.Author = "" // a public wiki's visitor learns no user's name
 		}
 	}

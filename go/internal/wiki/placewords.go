@@ -28,6 +28,7 @@ import (
 	"slices"
 	"strings"
 	"zonewiki/internal/mdtext"
+	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/textsearch"
 )
@@ -72,7 +73,7 @@ func (wk *Wiki) spaceWords(p Place) (title, list, sees fmt.Stringer) {
 	switch p.Kind {
 	case place.OfEveryone:
 		title = msgSpaceMain.With()
-		if t := wk.mainTitle(); t != mainSpaceTitle {
+		if t := wk.mainTitle(); t != people.MainSpaceTitle {
 			title = nameList(t)
 		}
 	case place.OfUser:
@@ -101,7 +102,7 @@ func (wk *Wiki) spaceWords(p Place) (title, list, sees fmt.Stringer) {
 func listWords(l memberList) (list, sees fmt.Stringer) {
 	var entries []string
 	for _, e := range l.Entries() {
-		if w := e.word(); w != "" && !slices.Contains(entries, w) {
+		if w := e.Word(); w != "" && !slices.Contains(entries, w) {
 			entries = append(entries, w)
 		}
 	}
@@ -129,7 +130,7 @@ func (wk *Wiki) whoReadsWrites(p Place) (string, bool) {
 	roles := map[string]SpaceRole{}
 	var order []string
 	for _, e := range l.Entries() {
-		w := e.word()
+		w := e.Word()
 		if _, seen := roles[w]; !seen && w != "" {
 			order = append(order, w)
 		}
@@ -137,7 +138,7 @@ func (wk *Wiki) whoReadsWrites(p Place) (string, bool) {
 	}
 	var readers, writers []string
 	for _, w := range order {
-		if roles[w] == SpaceReads {
+		if roles[w] == people.SpaceReads {
 			readers = append(readers, w)
 		} else {
 			writers = append(writers, w)
@@ -227,14 +228,14 @@ func (wk *Wiki) offeredTitle(p Place) string {
 // where one is set and user is in it, as Share… says it (offeredTitle),
 // else "The main space".
 func (wk *Wiki) MainLabel(user Asker) string {
-	if t := wk.mainTitle(); t != mainSpaceTitle && wk.Sees(place.Everyone(), user) {
+	if t := wk.mainTitle(); t != people.MainSpaceTitle && wk.Sees(place.Everyone(), user) {
 		return t
 	}
 	return "The main space"
 }
 
 // goneSaid: why no one writes the tasks of p, a private space without its
-// file (spaceGoneIn), in the words making a list there says of a private
+// file (SpaceGoneIn), in the words making a list there says of a private
 // space its user hasn't (newListOwner): only its user is ever told, and
 // the words don't tell a removed space from one never made.
 func goneSaid(p Place) said { return msgListNoPrivateSpace.With(p.Space) }
@@ -268,7 +269,7 @@ func (wk *Wiki) privateTitle(p Place) string {
 	if p.Space == "" {
 		return "Private"
 	}
-	if k := wk.Settings().Spaces().privateKept(p.Name, p.Space); k != nil && k.Broken == "" && k.Title != "" {
+	if k := wk.Settings().Spaces().PrivateKept(p.Name, p.Space); k != nil && k.Broken == "" && k.Title != "" {
 		return k.Title
 	}
 	return p.Space
@@ -356,7 +357,7 @@ func (wk *Wiki) mainTitle() string {
 	if sp, ok := wk.MainSpace(); ok {
 		return sp.Title
 	}
-	return mainSpaceTitle
+	return people.MainSpaceTitle
 }
 
 // PageSeenBy: a line saying who sees the page slug, when it isn't everyone

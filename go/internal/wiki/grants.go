@@ -22,6 +22,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 	"zonewiki/internal/oplog"
+	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/settingsfile"
 )
@@ -360,8 +361,8 @@ type GrantTokens struct{ Access, Refresh string }
 func (g *Grant) renew(wk *Wiki) GrantTokens {
 	t := GrantTokens{NewToken(), NewToken()}
 	g.PrevRefresh = g.Refresh
-	g.Access, g.AccessExpires = HashToken(t.Access), wk.Now().Add(AccessLifetime).UTC().Truncate(time.Second)
-	g.Refresh, g.RefreshExpires = HashToken(t.Refresh), wk.Now().Add(refreshLifetime).UTC().Truncate(time.Second)
+	g.Access, g.AccessExpires = people.HashToken(t.Access), wk.Now().Add(AccessLifetime).UTC().Truncate(time.Second)
+	g.Refresh, g.RefreshExpires = people.HashToken(t.Refresh), wk.Now().Add(refreshLifetime).UTC().Truncate(time.Second)
 	g.Used = wk.grantDay()
 	return t
 }
@@ -389,7 +390,7 @@ func (wk *Wiki) NewGrant(user, client, clientHash, redirect string, l Less, may 
 // copied (the client, or a thief, has a newer one): the connection ends.
 // may: the user may still have one (else nothing changes).
 func (wk *Wiki) RefreshGrant(refresh, clientHash string, may func(user string) bool) (t GrantTokens, user string, err error) {
-	hash := HashToken(refresh)
+	hash := people.HashToken(refresh)
 	reused := false
 	err = wk.changeGrants(func(grants []Grant) ([]Grant, error) {
 		for i := range grants {
@@ -434,7 +435,7 @@ func (wk *Wiki) GrantOf(access string) *Grant {
 		oplog.Logf("%v", err)
 		return nil
 	}
-	hash := HashToken(access)
+	hash := people.HashToken(access)
 	for i := range grants {
 		g := grants[i]
 		if !SameHash(g.Access, hash) || !wk.Now().Before(g.AccessExpires) {
@@ -478,7 +479,7 @@ func (wk *Wiki) RevokeGrants(gone func(g Grant) bool) (n int, err error) {
 // when the client named itself, must be the connection's. No such
 // connection is no error, and writes nothing.
 func (wk *Wiki) EndGrantOf(token, clientHash string) error {
-	hash := HashToken(token)
+	hash := people.HashToken(token)
 	grants, err := wk.ReadGrants()
 	if err != nil {
 		return err

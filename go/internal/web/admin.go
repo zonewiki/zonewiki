@@ -20,6 +20,7 @@ import (
 	"strings"
 	"time"
 	"zonewiki/internal/oplog"
+	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/wiki"
@@ -127,7 +128,7 @@ func (sv *Server) usersPage(w http.ResponseWriter, r *http.Request) {
 		done = usersEmailDone(r.URL.Query().Get("done"), name)
 		switch r.URL.Query().Get("done") {
 		case "role":
-			done = name + " is " + wiki.WithArticle(u.Role) + " now."
+			done = name + " is " + people.WithArticle(u.Role) + " now."
 		case "groups":
 			if done = name + " is in no group now."; len(u.Groups) > 0 {
 				done = name + " is in " + strings.Join(u.Groups, ", ") + " now."
@@ -160,7 +161,7 @@ func (sv *Server) showUsers(w http.ResponseWriter, r *http.Request, status int, 
 // usersData: what the Users tab lists, the users and the open links.
 func (sv *Server) usersData(r *http.Request) *usersView {
 	s, me := sv.wk.LatestSettings(), userOf(r)
-	v := &usersView{Me: me.Name, Mail: sv.wk.Cfg.Mail.On(), Roles: wiki.Roles, Groups: sv.groupChoices(s), Links: sv.openLinks(), Tabs: adminTabs, Tab: "users",
+	v := &usersView{Me: me.Name, Mail: sv.wk.Cfg.Mail.On(), Roles: people.Roles, Groups: sv.groupChoices(s), Links: sv.openLinks(), Tabs: adminTabs, Tab: "users",
 		Signup: sv.wk.SignupOn(s), SignupRole: s.SignupRole, SignupDomains: s.SignupDomains, SignupApproval: s.SignupApproval,
 		BreadcrumbHTML: sv.breadcrumb(sv.newReq(r), []wiki.Crumb{{Label: "Admin", Href: "/admin"}, {Label: "Users", Href: ""}}, "", false, "", "")}
 	v.Stray = sv.wk.StrayPrivate()
@@ -222,7 +223,7 @@ func (sv *Server) userRoleRoute(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	role := r.PostFormValue("role")
-	if !slices.Contains(wiki.Roles, role) {
+	if !slices.Contains(people.Roles, role) {
 		badRequestPage(w)
 		return
 	}
@@ -389,7 +390,7 @@ func (sv *Server) showAdminWiki(w http.ResponseWriter, r *http.Request, status i
 func (sv *Server) timezoneRoute(w http.ResponseWriter, r *http.Request) {
 	name := strings.TrimSpace(r.PostFormValue("timezone"))
 	if name != "" {
-		if _, err := wiki.LoadZone(name); err != nil || len(name) > 64 {
+		if _, err := people.LoadZone(name); err != nil || len(name) > 64 {
 			sv.showAdminWiki(w, r, http.StatusBadRequest, "",
 				"That isn't a timezone Zonewiki knows. Use a name like Europe/Vienna or America/New_York, or UTC.", name)
 			return

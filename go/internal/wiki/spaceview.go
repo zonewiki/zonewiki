@@ -21,6 +21,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 )
 
@@ -121,7 +122,7 @@ func (wk *Wiki) ListedSpaces(rq *Req, justAsked string) []ListedSpace {
 		return nil
 	}
 	var out []ListedSpace
-	for _, name := range s.Spaces().names() {
+	for _, name := range s.Spaces().Names() {
 		if sp, p, ok := wk.listedTo(s, user, name); ok {
 			out = append(out, ListedSpace{Name: name, Title: sp.Title, Owners: listedOwners(s, sp),
 				Asked: name == justAsked || wk.asked(s, sp, p, user.Name)})
@@ -140,7 +141,7 @@ func listedOwners(s *Settings, sp Space) []string {
 	admins, group := false, false
 	for _, e := range sp.Entries {
 		switch {
-		case e.Role != SpaceOwns:
+		case e.Role != people.SpaceOwns:
 		case e.Who == place.AdminsEntry:
 			admins = true
 		case strings.HasPrefix(e.Who, "@"):
@@ -181,7 +182,7 @@ func (wk *Wiki) spaceShown(user Asker, name string, pages map[string]int, named 
 	v.Main = name == place.MainSpaceFile
 	if i := slices.IndexFunc(sp.Entries, func(e SpaceEntry) bool { return e.Who == user.Name }); i >= 0 && v.In && !sp.Ended {
 		rest := slices.Delete(slices.Clone(sp.Entries), i, i+1)
-		v.Leaves = sp.Entries[i].Role != SpaceOwns || keepsOwner(rest)
+		v.Leaves = sp.Entries[i].Role != people.SpaceOwns || keepsOwner(rest)
 	}
 	// Its owners as its list takes them in (placePeople): the list as read
 	// where it can be read and the space isn't ended, the only case asked.
@@ -235,15 +236,15 @@ func (wk *Wiki) SpacesStartLines() []string {
 	var lines []string
 	if _, ok := wk.MainSpace(); !ok {
 		lines = append(lines, fmt.Sprintf("%s isn't there: the main space, everything outside the spaces' folders, is no one's, and no one "+
-			"sees it. Write it as a new wiki gets it (members = %s), or with the entries it should have", spaceFileName(place.MainSpaceFile),
-			strings.Join(entryWords(mainFirstList), ", ")))
+			"sees it. Write it as a new wiki gets it (members = %s), or with the entries it should have", people.SpaceFileName(place.MainSpaceFile),
+			strings.Join(entryWords(people.MainFirstList), ", ")))
 	}
 	noSpace := wk.FoldersNoSpace()
 	if len(noSpace) > 0 {
 		lines = append(lines, fmt.Sprintf("%s: no space's file names them (%s), so no one sees what lies there, and Zonewiki doesn't guess "+
 			"who should from a name. An admin says who is in each: zonewiki space add NAME --existing-folder +ENTRY:owns (where the name "+
 			"has a past of its own, such as a group's folder before the upgrade, write %s by hand)",
-			strings.Join(noSpace, ", "), spaceFileName("<name>"), spaceFileName("NAME")))
+			strings.Join(noSpace, ", "), people.SpaceFileName("<name>"), people.SpaceFileName("NAME")))
 	}
 	for _, p := range wk.StraySpaces() {
 		if !slices.Contains(noSpace, p) {
@@ -300,7 +301,7 @@ func (wk *Wiki) SpacesChanges(user Asker, names ...string) map[string][]SpaceCha
 		return out
 	}
 	wk.SpacesLogReads.Add(1)
-	f, err := os.Open(wk.StatePath(spacesLogName))
+	f, err := os.Open(wk.StatePath(people.SpacesLogName))
 	if err != nil {
 		return out
 	}

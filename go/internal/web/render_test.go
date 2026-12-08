@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/oplog"
+	"zonewiki/internal/people"
 	"zonewiki/internal/render"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
@@ -40,7 +41,7 @@ func TestExternalImages(t *testing.T) {
 		}
 	}
 	for _, bad := range []string{"https://x.org", "x.org/path", "'unsafe-inline'", "data:", "x.org; script-src *", "*.*"} {
-		if _, err := wiki.LoadSettings(wikitest.MustParse(t, "external-content = "+bad+"\n")); err == nil {
+		if _, err := people.LoadSettings(wikitest.MustParse(t, "external-content = "+bad+"\n")); err == nil {
 			t.Errorf("%q was taken", bad)
 		}
 	}

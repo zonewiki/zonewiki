@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"zonewiki/internal/people"
 
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
@@ -271,7 +272,7 @@ func TestMakePrivateWithoutItsFileMovesNoList(t *testing.T) {
 	alice := AsUser("alice")
 	yes := wk.MakePrivateYes(alice, "shed")
 	before := filesUnder(t, wk.TaskFiles.Dir(shedOwner))
-	if err := os.MkdirAll(wk.StatePath(spaceFilesDir, "~alice", ".shed.lock"), 0o700); err != nil {
+	if err := os.MkdirAll(wk.StatePath(people.SpaceFilesDir, "~alice", ".shed.lock"), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	wk.PagesMu.Lock()
@@ -322,7 +323,7 @@ func TestShareCarriesTheGeneralOfASpaceMadePrivate(t *testing.T) {
 	share := func(yes string) error {
 		wk.PagesMu.Lock()
 		defer wk.PagesMu.Unlock()
-		_, err := wk.SharePrivateOp(alice, "shed", "barn", "", []SpaceEntry{{"bob", SpaceWrites}}, yes)
+		_, err := wk.SharePrivateOp(alice, "shed", "barn", "", []SpaceEntry{{Who: "bob", Role: people.SpaceWrites}}, yes)
 		return err
 	}
 	err := share("")

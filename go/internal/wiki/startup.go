@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 
 	"zonewiki/internal/commitwords"
@@ -47,7 +48,7 @@ func (wk *Wiki) StartFromSettings(s *Settings) int {
 	wk.StartSettings(s)
 	if s.AuthOn() && s.NoLogin { // a file from before no write kept them together (SaveConfig)
 		oplog.Logf("%s says no-login = yes beside its users or password: it changes nothing now, but would open the wiki "+
-			"if they were lost. Remove the line no-login = yes from %s.", ConfigName(), ConfigName())
+			"if they were lost. Remove the line no-login = yes from %s.", people.ConfigName(), people.ConfigName())
 	}
 	format, err := wk.checkWikiFormat() // a wiki a newer Zonewiki wrote isn't touched (wikiformat.go)
 	if err != nil {
@@ -110,7 +111,7 @@ func (wk *Wiki) mainSpaceOfNewWiki(format int) {
 		return
 	}
 	if err := wk.writeMainSpaceAtStart("", true); err != nil { // format 0: this start makes the wiki
-		oplog.Logf("%s can't be written (%v): the main space is no one's until it is", spaceFileName(place.MainSpaceFile), err)
+		oplog.Logf("%s can't be written (%v): the main space is no one's until it is", people.SpaceFileName(place.MainSpaceFile), err)
 	}
 }
 

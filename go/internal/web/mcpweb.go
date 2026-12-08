@@ -17,6 +17,7 @@ import (
 	"zonewiki/internal/asker"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/mcp"
+	"zonewiki/internal/people"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/wiki"
 )
@@ -70,10 +71,10 @@ func (sv *Server) mcpAuthorized(r *http.Request) (user asker.Asker, via string, 
 	given := strings.TrimSpace(auth[len("Bearer "):])
 	s := sv.wk.Settings()
 	if s.Users == nil {
-		if wiki.TokenMatches(given, s.MCPToken) {
+		if people.TokenMatches(given, s.MCPToken) {
 			return asker.Asker{}, "", wiki.Handed{Token: s.MCPToken}, true
 		}
-		if wiki.TokenMatches(given, s.MCPReadToken) {
+		if people.TokenMatches(given, s.MCPReadToken) {
 			return wiki.Less{ReadOnly: true}.Asker(""), "", wiki.Handed{}, true
 		}
 		return sv.connectionUser(s, given)
@@ -82,10 +83,10 @@ func (sv *Server) mcpAuthorized(r *http.Request) (user asker.Asker, via string, 
 		if u.Disabled {
 			continue
 		}
-		if wiki.TokenMatches(given, u.MCPToken) {
+		if people.TokenMatches(given, u.MCPToken) {
 			return wiki.AsUser(u.Name), "", wiki.Handed{Token: u.MCPToken}, true
 		}
-		if wiki.TokenMatches(given, u.MCPReadToken) {
+		if people.TokenMatches(given, u.MCPReadToken) {
 			return wiki.Less{ReadOnly: true}.Asker(u.Name), "", wiki.Handed{}, true
 		}
 	}

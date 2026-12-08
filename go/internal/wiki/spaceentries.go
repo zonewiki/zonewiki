@@ -35,6 +35,7 @@ import (
 	"unicode/utf8"
 	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/oplog"
+	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 )
 
@@ -98,13 +99,13 @@ func namesChange(before, after *Settings) (come, gone []string) {
 // (entryNames).
 func keptNameCome(before, after *Settings) error {
 	for _, g := range KnownGroups(after) {
-		if GroupNameKept(g) && !slices.Contains(KnownGroups(before), g) {
+		if people.GroupNameKept(g) && !slices.Contains(KnownGroups(before), g) {
 			return RefuseSaid(RefusedInvalid, msgGroupNameKept.With(g))
 		}
 	}
 	for name := range after.Users {
-		if UserNameKept(name) && before.Users[name] == nil {
-			return RefuseSaid(RefusedInvalid, ReservedNameMsg(name))
+		if people.UserNameKept(name) && before.Users[name] == nil {
+			return RefuseSaid(RefusedInvalid, people.ReservedNameMsg(name))
 		}
 	}
 	return nil
@@ -114,7 +115,7 @@ func keptNameCome(before, after *Settings) error {
 // space's and the main space's; a temporary file, a lock, a name no space
 // has are none.
 func (wk *Wiki) spaceFileNames() ([]string, error) {
-	entries, err := os.ReadDir(wk.StatePath(spaceFilesDir))
+	entries, err := os.ReadDir(wk.StatePath(people.SpaceFilesDir))
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, nil
 	}
@@ -146,13 +147,13 @@ func (wk *Wiki) rewriteEntries(by string, change map[string]string, stop bool) (
 	}
 	names, err := wk.spaceFileNames()
 	if err != nil {
-		return StateDirName + "/" + spaceFilesDir, err
+		return people.StateDirName + "/" + people.SpaceFilesDir, err
 	}
 	var first error
 	for _, name := range names {
 		err := wk.rewriteSpaceMembers(by, name, change)
 		if err != nil && first == nil {
-			file, first = spaceFileName(name), err
+			file, first = people.SpaceFileName(name), err
 		}
 		if err != nil && stop {
 			break
@@ -280,7 +281,7 @@ func rewrittenMembers(value string, change map[string]string, line *spaceLogLine
 	ok := false
 	for _, piece := range strings.Split(value, ",") {
 		w := strings.TrimSpace(piece)
-		e, read := ParseSpaceEntry(w)
+		e, read := people.ParseSpaceEntry(w)
 		read = read && !strings.ContainsFunc(w, func(r rune) bool { return r <= ' ' })
 		who, as := looseWho(w), w
 		if read {
@@ -358,7 +359,7 @@ func (wk *Wiki) entriesAfter(by string, gone []string, renamed map[string]string
 
 // logPeopleMoved: a line of .zone/spaces.log by by for each space whose
 // people a change of the settings from before to after changes by way of
-// a group its list names or of admins (peopleMoved): who came into it and
+// a group its list names or of admins (PeopleMoved): who came into it and
 // who left it. Its members see these under Manage…, as they see an admin
 // adding themselves to its list. The lists are read as they are after the
 // change, a group renamed (renamed: old → new name) by its old name before
@@ -371,8 +372,8 @@ func (wk *Wiki) logPeopleMoved(by string, before, after *Settings, renamed map[s
 	if before == nil || after == nil || before == after {
 		return
 	}
-	change := newPeopleChange(before, after)
-	if !change.movesAny(renamed) {
+	change := people.NewPeopleChange(before, after)
+	if !change.MovesAny(renamed) {
 		return
 	}
 	names, err := wk.spaceFileNames()
@@ -384,7 +385,7 @@ func (wk *Wiki) logPeopleMoved(by string, before, after *Settings, renamed map[s
 		oldName[now] = old
 	}
 	for _, name := range names {
-		sp := readSpace(wk.StatePath(spaceFilesDir, name), name)
+		sp := people.ReadSpace(wk.StatePath(people.SpaceFilesDir, name), name)
 		if sp.Broken != "" || sp.Ended {
 			continue
 		}
@@ -396,11 +397,11 @@ func (wk *Wiki) logPeopleMoved(by string, before, after *Settings, renamed map[s
 			}
 		}
 		line := spaceLogLine{At: wk.Now().UTC().Format("2006-01-02T15:04:05Z"), By: by, Space: name}
-		if line.CameIn, line.Left = peopleMoved(change, was, sp); len(line.CameIn)+len(line.Left) == 0 {
+		if line.CameIn, line.Left = people.PeopleMoved(change, was, sp); len(line.CameIn)+len(line.Left) == 0 {
 			continue
 		}
 		if err := wk.appendSpaceLog(line); err != nil {
-			oplog.Logf("%s can't be written (%v): who came into %s and left it isn't recorded", StateDirName+"/"+spacesLogName, err, spaceFileName(name))
+			oplog.Logf("%s can't be written (%v): who came into %s and left it isn't recorded", people.StateDirName+"/"+people.SpacesLogName, err, people.SpaceFileName(name))
 		}
 	}
 }
@@ -413,7 +414,7 @@ func (wk *Wiki) GroupSpacesSeen(user Asker, group string) []string {
 	book := wk.Settings().Spaces()
 	for _, name := range book.OfGroup(group) {
 		if p, ok := wk.PlaceAt(place.SpaceFolder(name)); ok && wk.Sees(p, user) {
-			out = append(out, book.space(name).Title)
+			out = append(out, book.Space(name).Title)
 		}
 	}
 	return out

@@ -54,8 +54,6 @@ const (
 	PublicView = "view"
 	PublicEdit = "edit"
 	Visitor    = "_visitor"
-	// VisitorAuthor: who a visitor's commits are by.
-	VisitorAuthor = "anonymous"
 )
 
 // PublicMode: how the wiki is public now: PublicView, PublicEdit, or "" (it
@@ -95,7 +93,7 @@ func (wk *Wiki) keepsUnsaved(user Asker) bool {
 // managing one they aren't in, leaving one) asks the account's cap and the
 // place apart instead.
 func (wk *Wiki) Writes(p Place, user Asker) bool {
-	return wk.underBoth(user, func(u Asker) bool { return !wk.ChangesNothing(u) && wk.member(p, u).writes() })
+	return wk.underBoth(user, func(u Asker) bool { return !wk.ChangesNothing(u) && wk.member(p, u).Writes() })
 }
 
 // underBoth: the write question asks holds for user under the settings in
@@ -240,7 +238,7 @@ func (wk *Wiki) WriteRefused(user Asker, p Place) said {
 		return MsgVisitor.With()
 	case wk.IsViewer(wk.settingsOf(user), user.Name):
 		return MsgReadOnly.With()
-	case user.ReadOnly || !wk.member(p, user).in():
+	case user.ReadOnly || !wk.member(p, user).In():
 		return MsgReadOnlyConnection.With()
 	case p.WikiGuide():
 		return msgGuide.With()
@@ -254,7 +252,7 @@ func (wk *Wiki) WriteRefused(user Asker, p Place) said {
 func (wk *Wiki) refusedAs(user Asker, p Place) Asker {
 	wk.underBoth(user, func(u Asker) bool {
 		writes := u.Name != Visitor && !wk.ChangesNothing(u) && !wk.closedTo(p, u) && (p == Place{} || wk.Writes(p, u))
-		if !writes && (p == Place{} || wk.member(p, u).in()) {
+		if !writes && (p == Place{} || wk.member(p, u).In()) {
 			user = u
 		}
 		return writes
@@ -430,12 +428,12 @@ func (wk *Wiki) CanSeeTask(user Asker, t *Task) bool {
 // the place, and never a visitor, who sees no task; of a private space only
 // while its file is there and read under the settings user is asked under
 // (a removed space's tasks are no one's); nor anyone where they are closed
-// (an ended space's: tasksClosed), its members neither. What CanSeeTask and
+// (an ended space's: TasksClosed), its members neither. What CanSeeTask and
 // CanSeeList ask, search of a place's tasks all at once, and the history
 // of its task files.
 func (wk *Wiki) seesTasksAt(user Asker, p Place) bool {
 	settings := wk.settingsOf(user)
-	return user.Name != Visitor && !settings.spaceGoneIn(p) && wk.Sees(p, user) && !settings.tasksClosed(p)
+	return user.Name != Visitor && !settings.SpaceGoneIn(p) && wk.Sees(p, user) && !settings.TasksClosed(p)
 }
 
 // CanSeeList: user may see the list l and the tasks in it: who sees its
@@ -533,7 +531,7 @@ func (wk *Wiki) NewListSpaces(user Asker) []string {
 // task, and otherwise who writes there (Writes). Like Writes it
 // is asked beside who sees the place (CanWriteList asks both), by every
 // door that writes tasks there or offers to; its refusal is MayWriteTasks'.
-// No one writes the tasks of a private space without its file (spaceGoneIn),
+// No one writes the tasks of a private space without its file (SpaceGoneIn),
 // under the settings in effect nor under a change waiting (underBoth), so
 // nothing goes in once Remove's settings are swapped in; a task written in
 // the instant before, after its file went (takeSpacesNow not yet run),
@@ -543,7 +541,7 @@ func (wk *Wiki) MayWriteTasksAt(user Asker, p Place) error {
 	if user.Name == Visitor || !wk.Writes(p, user) {
 		return RefuseSaid(RefusedReadOnly, wk.WriteRefused(user, p))
 	}
-	if !wk.underBoth(user, func(u Asker) bool { return !wk.settingsOf(u).spaceGoneIn(p) }) {
+	if !wk.underBoth(user, func(u Asker) bool { return !wk.settingsOf(u).SpaceGoneIn(p) }) {
 		return RefuseSaid(RefusedInvalid, goneSaid(p))
 	}
 	return nil

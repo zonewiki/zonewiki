@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/taskmodel"
 )
@@ -33,7 +34,7 @@ func spacesWiki(t *testing.T) *Wiki {
 // taken up as a running Zonewiki takes it up between requests.
 func writeSpace(t *testing.T, wk *Wiki, name, text string) {
 	t.Helper()
-	p := wk.StatePath(spaceFilesDir, name)
+	p := wk.StatePath(people.SpaceFilesDir, name)
 	if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -81,9 +82,9 @@ func inSpace(t *testing.T, wk *Wiki, name string) string {
 	var out []string
 	for who, user := range spaceAskers() {
 		switch m := wk.member(spacePlace(name), user); {
-		case m.owns():
+		case m.Owns():
 			out = append(out, who+"!")
-		case m.in():
+		case m.In():
 			out = append(out, who)
 		}
 	}
@@ -128,20 +129,15 @@ func TestAMadeSpaceTakesInWhomItsEntriesName(t *testing.T) {
 		}
 	}
 	// Each layer holds alone: an entry of the role reads takes in a reader,
-	// one who writes through another entry writes, and a made space's
-	// everyone takes in no one who isn't a user of the wiki.
-	if membershipAs(SpaceReads) != asReader {
+	// one who writes through another entry writes (a made space's everyone
+	// is held in package people: TestAMadeSpacesEveryoneIsTheUsers).
+	if people.MembershipAs(people.SpaceReads) != people.AsReader {
 		t.Error("reads is no way of being in a space")
 	}
-	l := listOf(Space{Entries: []SpaceEntry{{"frank", SpaceReads}, {"bob", SpaceReads}, {"@product", SpaceWrites}, {"everyone", SpaceReads}}})
-	for who, want := range map[string]SpaceRole{"frank": SpaceReads, "bob": SpaceWrites, "vera": SpaceReads} {
-		if r := l.roleIn(wk.Settings(), who); r != want {
+	l := people.ListOf(Space{Entries: []SpaceEntry{{Who: "frank", Role: people.SpaceReads}, {Who: "bob", Role: people.SpaceReads}, {Who: "@product", Role: people.SpaceWrites}, {Who: "everyone", Role: people.SpaceReads}}})
+	for who, want := range map[string]SpaceRole{"frank": people.SpaceReads, "bob": people.SpaceWrites, "vera": people.SpaceReads} {
+		if r := l.RoleIn(wk.Settings(), who); r != want {
 			t.Errorf("%s's role in the list: %v, want %v", who, r, want)
-		}
-	}
-	for _, who := range []Asker{AsUser(Visitor), {}, AsUser("stranger")} {
-		if (memberEntry{everyUser, "", SpaceWrites}).takesIn(wk.Settings(), who.Name) {
-			t.Errorf("a made space's everyone takes in %+v", who)
 		}
 	}
 	// A group's space as the fixtures write it is the group's people.
@@ -277,18 +273,18 @@ func TestASpacesFileIsWrittenWhole(t *testing.T) {
 		t.Fatalf("read: %+v", sp)
 	}
 	clock(t, wk, mustTime(t, "2026-12-03T10:00:00Z"))
-	err := wk.SetSpaceMembers("frank", "recipes", []SpaceEntry{{"frank", SpaceOwns}, {"@design", SpaceWrites}, {"bob", SpaceOwns}})
+	err := wk.SetSpaceMembers("frank", "recipes", []SpaceEntry{{Who: "frank", Role: people.SpaceOwns}, {Who: "@design", Role: people.SpaceWrites}, {Who: "bob", Role: people.SpaceOwns}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if err := wk.SetSpaceTitle("bob", "recipes", "Kitchen"); err != nil {
 		t.Fatal(err)
 	}
-	text := fileText(t, wk.StatePath(spaceFilesDir, "recipes"))
+	text := fileText(t, wk.StatePath(people.SpaceFilesDir, "recipes"))
 	if want := "# Our recipes\ntitle = Kitchen\nmembers = frank:owns, @design:writes, bob:owns\narchived = no\nlisted = yes\n"; text != want {
 		t.Errorf("the file:\n%s\nwant\n%s", text, want)
 	}
-	if st, _ := os.Stat(wk.StatePath(spaceFilesDir, "recipes")); st.Mode().Perm() != 0o600 {
+	if st, _ := os.Stat(wk.StatePath(people.SpaceFilesDir, "recipes")); st.Mode().Perm() != 0o600 {
 		t.Errorf("its mode %o", st.Mode().Perm())
 	}
 	// Taken up at once: the next request sees it.
@@ -296,7 +292,7 @@ func TestASpacesFileIsWrittenWhole(t *testing.T) {
 		t.Errorf("in it now: %q", got)
 	}
 	var lines []spaceLogLine
-	for _, l := range strings.Split(strings.TrimSpace(fileText(t, wk.StatePath(spacesLogName))), "\n") {
+	for _, l := range strings.Split(strings.TrimSpace(fileText(t, wk.StatePath(people.SpacesLogName))), "\n") {
 		var line spaceLogLine
 		if err := json.Unmarshal([]byte(l), &line); err != nil {
 			t.Fatalf("%q: %v", l, err)
@@ -314,7 +310,7 @@ func TestASpacesFileIsWrittenWhole(t *testing.T) {
 		t.Errorf("the log:\n%s\nwant\n%s", b1, b2)
 	}
 	// A space that has no file is made by its first list.
-	if err := wk.SetSpaceMembers("", "garden", []SpaceEntry{{"everyone", SpaceWrites}}); err != nil {
+	if err := wk.SetSpaceMembers("", "garden", []SpaceEntry{{Who: "everyone", Role: people.SpaceWrites}}); err != nil {
 		t.Fatal(err)
 	}
 	if got := inSpace(t, wk, "garden"); got != "alice bob dana frank vera" || !slices.Equal(wk.SpaceNames(), []string{"design", "dev", "garden", "old", "ops", "product", "recipes"}) {
@@ -333,24 +329,24 @@ func TestASpacesListIsRefused(t *testing.T) {
 		entries []SpaceEntry
 		want    string
 	}{
-		{"x", []SpaceEntry{{"everyone", SpaceOwns}}, "isn't an entry"},
-		{"x", []SpaceEntry{{"Bob", SpaceWrites}}, "isn't an entry"},
-		{"x", []SpaceEntry{{"bob", 0}}, "isn't an entry"},
-		{"x", []SpaceEntry{{"@everyone", SpaceWrites}}, "isn't an entry"},
-		{"x", []SpaceEntry{{"bob, frank", SpaceWrites}}, "isn't an entry"},
-		{"x", []SpaceEntry{{"bob", SpaceWrites}, {"bob", SpaceOwns}}, "twice"},
-		{"private", []SpaceEntry{{"bob", SpaceWrites}}, "can't be a space's name"},
-		{"everyone", []SpaceEntry{{"bob", SpaceWrites}}, "can't be a space's name"},
-		{"shared", []SpaceEntry{{"bob", SpaceWrites}}, "can't be a space's name"},
-		{"~bob", []SpaceEntry{{"bob", SpaceWrites}}, "can't be a space's name"},
-		{"broken", []SpaceEntry{{"bob", SpaceWrites}}, "can't be read"},
+		{"x", []SpaceEntry{{Who: "everyone", Role: people.SpaceOwns}}, "isn't an entry"},
+		{"x", []SpaceEntry{{Who: "Bob", Role: people.SpaceWrites}}, "isn't an entry"},
+		{"x", []SpaceEntry{{Who: "bob", Role: 0}}, "isn't an entry"},
+		{"x", []SpaceEntry{{Who: "@everyone", Role: people.SpaceWrites}}, "isn't an entry"},
+		{"x", []SpaceEntry{{Who: "bob, frank", Role: people.SpaceWrites}}, "isn't an entry"},
+		{"x", []SpaceEntry{{Who: "bob", Role: people.SpaceWrites}, {Who: "bob", Role: people.SpaceOwns}}, "twice"},
+		{"private", []SpaceEntry{{Who: "bob", Role: people.SpaceWrites}}, "can't be a space's name"},
+		{"everyone", []SpaceEntry{{Who: "bob", Role: people.SpaceWrites}}, "can't be a space's name"},
+		{"shared", []SpaceEntry{{Who: "bob", Role: people.SpaceWrites}}, "can't be a space's name"},
+		{"~bob", []SpaceEntry{{Who: "bob", Role: people.SpaceWrites}}, "can't be a space's name"},
+		{"broken", []SpaceEntry{{Who: "bob", Role: people.SpaceWrites}}, "can't be read"},
 	} {
 		if err := wk.SetSpaceMembers("dana", c.name, c.entries); err == nil || !strings.Contains(err.Error(), c.want) {
 			t.Errorf("%s %v: %v", c.name, c.entries, err)
 		}
 	}
-	if Exists(wk.StatePath(spaceFilesDir, "x")) || fileText(t, wk.StatePath(spaceFilesDir, "broken")) != "members = alice\nwho = bob\n" ||
-		strings.Contains(fileText(t, wk.StatePath(spacesLogName)), `"space":"x"`) || strings.Contains(fileText(t, wk.StatePath(spacesLogName)), `"space":"broken"`) {
+	if Exists(wk.StatePath(people.SpaceFilesDir, "x")) || fileText(t, wk.StatePath(people.SpaceFilesDir, "broken")) != "members = alice\nwho = bob\n" ||
+		strings.Contains(fileText(t, wk.StatePath(people.SpacesLogName)), `"space":"x"`) || strings.Contains(fileText(t, wk.StatePath(people.SpacesLogName)), `"space":"broken"`) {
 		t.Error("a refused list was written")
 	}
 }
@@ -450,7 +446,7 @@ func TestAConnectionGivenLessIsInLessOfTheSpaces(t *testing.T) {
 			t.Errorf("%+v: %q, want %q", c.user, got, c.want)
 		}
 	}
-	if m := wk.member(spacePlace("recipes"), alice.WithSpaces([]string{"main", "recipes"})); !m.owns() {
+	if m := wk.member(spacePlace("recipes"), alice.WithSpaces([]string{"main", "recipes"})); !m.Owns() {
 		t.Error("given the space, she owns it still")
 	}
 }
@@ -496,8 +492,8 @@ func TestWithinBetweenMemberLists(t *testing.T) {
 // space's change back.
 func TestASpacesFileIsTakenUpBetweenRequests(t *testing.T) {
 	t.Parallel()
-	wk, path := configWiki(t, "[user frank]\npassword = "+HashPassword("pw")+"\n")
-	p := wk.StatePath(spaceFilesDir, "recipes")
+	wk, path := configWiki(t, "[user frank]\npassword = "+people.HashPassword("pw")+"\n")
+	p := wk.StatePath(people.SpaceFilesDir, "recipes")
 	_ = os.MkdirAll(filepath.Dir(p), 0o700)
 	if err := os.WriteFile(p, []byte("members = frank\n"), 0o600); err != nil {
 		t.Fatal(err)
@@ -564,7 +560,7 @@ func TestTheListedKeyIsRead(t *testing.T) {
 		{"recipes", "members = bob:owns\nlisted = often\n", false, false},
 		{place.MainSpaceFile, "members = everyone\nlisted = yes\n", false, true},
 	} {
-		sp := parseSpace(c.name, c.text)
+		sp := people.ParseSpace(c.name, c.text)
 		if sp.Listed != c.listed || (sp.Broken == "") != c.read {
 			t.Errorf("%s %q: listed %v, broken %q", c.name, c.text, sp.Listed, sp.Broken)
 		}
@@ -578,11 +574,11 @@ func TestTheListedKeyIsRead(t *testing.T) {
 func TestASpacesTitleTurnsNoText(t *testing.T) {
 	t.Parallel()
 	for _, r := range []rune{0x1b, 0x7f, 0x80, 0x9b, 0x9f, 0x61c, 0x200e, 0x200f, 0x202a, 0x202e, 0x2066, 0x2069} {
-		if !spaceTitleBad("Team" + string(r) + "x") {
+		if !people.SpaceTitleBad("Team" + string(r) + "x") {
 			t.Errorf("%U: a space's title", r)
 		}
 	}
-	if family := "Family 👩‍👩‍👧"; spaceTitleBad(family) {
+	if family := "Family 👩‍👩‍👧"; people.SpaceTitleBad(family) {
 		t.Errorf("%q is refused", family)
 	}
 	wk := spacesWiki(t)
@@ -593,7 +589,7 @@ func TestASpacesTitleTurnsNoText(t *testing.T) {
 	if err := wk.SetSpaceTitle("bob", "recipes", "Kit⁧chen"); err == nil {
 		t.Error("the title is set")
 	}
-	if text := fileText(t, wk.StatePath(spaceFilesDir, "recipes")); !strings.Contains(text, "title = Re‮cipes\n") {
+	if text := fileText(t, wk.StatePath(people.SpaceFilesDir, "recipes")); !strings.Contains(text, "title = Re‮cipes\n") {
 		t.Errorf("the file: %q", text)
 	}
 }
@@ -608,18 +604,18 @@ func TestTheSpaceBooksKeyChangesWithEveryFile(t *testing.T) {
 	step := func(what string, change func()) {
 		t.Helper()
 		change()
-		k := wk.Settings().Spaces().key()
+		k := wk.Settings().Spaces().Key()
 		if was, ok := seen[k]; ok {
 			t.Errorf("after %s the key is that after %s", what, was)
 		}
 		seen[k] = what
 	}
-	path := wk.StatePath(spaceFilesDir, "~alice", "journal")
+	path := wk.StatePath(people.SpaceFilesDir, "~alice", "journal")
 	step("the start", func() {})
 	step("a made space's file", func() { writeSpace(t, wk, "recipes", "members = alice\n") })
 	step("its members", func() { writeSpace(t, wk, "recipes", "members = alice, bob\n") })
 	step("its title", func() { writeSpace(t, wk, "recipes", "title = Recipes\nmembers = alice, bob\n") })
-	titled := wk.Settings().Spaces().key()
+	titled := wk.Settings().Spaces().Key()
 	step("a private space's file", func() { writeSpace(t, wk, "~alice/journal", "title = Journal\n") })
 	step("the private one's title", func() { writeSpace(t, wk, "~alice/journal", "title = My journal\n") })
 	step("its mode", func() {
@@ -630,17 +626,17 @@ func TestTheSpaceBooksKeyChangesWithEveryFile(t *testing.T) {
 		_ = os.Chtimes(path, st.ModTime(), st.ModTime())
 		wk.takeSpacesNow()
 	})
-	gone := wk.Settings().Spaces().key()
+	gone := wk.Settings().Spaces().Key()
 	if err := os.Remove(path); err != nil {
 		t.Fatal(err)
 	}
 	wk.takeSpacesNow()
-	if k := wk.Settings().Spaces().key(); k == gone || k != titled {
+	if k := wk.Settings().Spaces().Key(); k == gone || k != titled {
 		t.Errorf("without the private space's file the key is %q, not that before it", k)
 	}
-	before := wk.Settings().Spaces().key()
+	before := wk.Settings().Spaces().Key()
 	wk.takeSpacesNow()
-	if after := wk.Settings().Spaces().key(); after != before {
+	if after := wk.Settings().Spaces().Key(); after != before {
 		t.Errorf("a look with nothing changed changed the key: %q, %q", before, after)
 	}
 }
@@ -658,8 +654,8 @@ func TestTheSpaceBooksKeyCostsAlikeForAnyNumber(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	b := loadSpaceBook(dir, nil)
-	if n := testing.AllocsPerRun(10, func() { _ = b.key() }); n != 0 {
+	b := people.LoadSpaceBook(dir, nil)
+	if n := testing.AllocsPerRun(10, func() { _ = b.Key() }); n != 0 {
 		t.Errorf("a key costs %v allocations", n)
 	}
 }

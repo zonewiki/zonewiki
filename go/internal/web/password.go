@@ -12,8 +12,8 @@ import (
 	"html/template"
 	"net/http"
 	"unicode/utf8"
+	"zonewiki/internal/people"
 	"zonewiki/internal/settingsfile"
-	"zonewiki/internal/wiki"
 )
 
 func (sv *Server) passwordRoutes(mux *http.ServeMux) {
@@ -92,7 +92,7 @@ func (sv *Server) passwordRoute(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	right, wait := sv.loginThrottle.Try(sv.wk, sv.clientKey(r), name, func() bool {
-		return wiki.CheckPassword(r.PostFormValue("current"), old)
+		return people.CheckPassword(r.PostFormValue("current"), old)
 	})
 	if wait > 0 {
 		v.Error = waitMessage(wait)
@@ -103,7 +103,7 @@ func (sv *Server) passwordRoute(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case !right:
 		v.Error = "Incorrect password: nothing was changed."
-	case utf8.RuneCountInString(password) < wiki.PasswordMin:
+	case utf8.RuneCountInString(password) < people.PasswordMin:
 		v.Error = "Choose a password of at least 8 characters."
 	case password != r.PostFormValue("again"):
 		v.Error = "The new passwords differ."
@@ -112,14 +112,14 @@ func (sv *Server) passwordRoute(w http.ResponseWriter, r *http.Request) {
 		sv.showPassword(w, r, http.StatusForbidden, v)
 		return
 	}
-	hash := wiki.HashPassword(password)
+	hash := people.HashPassword(password)
 	err := sv.wk.ChangeSettings(name, func(f *settingsfile.File) error {
 		switch {
 		case name != "" && f.User(name) == nil:
 			return errors.New("there is no user " + name + " any more.")
 		case name == "" && len(f.Users) > 0:
 			return errors.New("this wiki has users now: sign in again.")
-		case name != "" && wiki.Truthy(f.User(name).Values["shared"].Value):
+		case name != "" && people.Truthy(f.User(name).Values["shared"].Value):
 			return errors.New(sharedPasswordMsg(name)) // made shared meanwhile
 		}
 		f.Set(name, "password", hash)

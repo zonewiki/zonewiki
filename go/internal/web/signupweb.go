@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"strings"
 	"zonewiki/internal/oplog"
+	"zonewiki/internal/people"
 	"zonewiki/internal/wiki"
 )
 
@@ -44,7 +45,7 @@ func (sv *Server) signupRoute(w http.ResponseWriter, r *http.Request) {
 			v.Email = local + "@" + strings.ToLower(domain)
 		}
 		switch {
-		case !wiki.ValidEmail(v.Email):
+		case !people.ValidEmail(v.Email):
 			v.Error, status = "That isn't a mail address. Write it as name@example.org.", http.StatusBadRequest
 		case !wiki.DomainAllowed(s, v.Email):
 			v.Error, status = "This wiki takes sign-ups only with an address at "+wiki.OrList(s.SignupDomains)+".",

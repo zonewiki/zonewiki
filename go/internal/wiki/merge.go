@@ -19,6 +19,7 @@ import (
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/oplog"
+	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/render"
 )
@@ -422,7 +423,7 @@ func (wk *Wiki) OtherAuthor(path, user string) string {
 			return ""
 		}
 		if a == Visitor {
-			return VisitorAuthor // a public wiki's visitor, as their commits name them
+			return people.VisitorAuthor // a public wiki's visitor, as their commits name them
 		}
 		return a
 	}

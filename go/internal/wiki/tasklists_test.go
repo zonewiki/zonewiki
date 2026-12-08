@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
@@ -389,7 +390,7 @@ func TestDeleteList(t *testing.T) {
 	if _, err := wk.DeleteListOp(AsUser("alice"), GeneralListName, "team", false, "", ""); !refusedWith(err, RefusedReadOnly) {
 		t.Errorf("#general deleted by who owns no space: %v", err)
 	}
-	wk.Settings().Users["alice"].Role = RoleAdmin
+	wk.Settings().Users["alice"].Role = people.RoleAdmin
 	if _, err := wk.DeleteListOp(AsUser("alice"), GeneralListName, "", false, "", ""); !refusedWith(err, RefusedInvalid) {
 		t.Errorf("#general deleted into itself: %v", err)
 	}
@@ -732,7 +733,7 @@ func TestAMadeSpacesListsAreNamedOnlyToWhoSeesThem(t *testing.T) {
 	if got := wk.HideNames(owner, lone, nil); got != lone {
 		t.Fatalf("hidden from lone's owner: %q", got)
 	}
-	if err := os.Remove(wk.StatePath(spaceFilesDir, "lone")); err != nil {
+	if err := os.Remove(wk.StatePath(people.SpaceFilesDir, "lone")); err != nil {
 		t.Fatal(err)
 	}
 	wk.takeSpacesNow()

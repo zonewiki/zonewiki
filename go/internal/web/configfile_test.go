@@ -9,6 +9,7 @@ import (
 	"sync"
 	"testing"
 	"time"
+	"zonewiki/internal/people"
 	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
@@ -55,9 +56,9 @@ func TestReloadBetweenRequests(t *testing.T) {
 	}
 	wk.EndRequest()
 
-	oldWait := wiki.DrainWait
-	wiki.DrainWait = 50 * time.Millisecond
-	t.Cleanup(func() { wiki.DrainWait = oldWait })
+	oldWait := people.DrainWait
+	people.DrainWait = 50 * time.Millisecond
+	t.Cleanup(func() { people.DrainWait = oldWait })
 	wk.BeginRequest()
 	wikitest.Rewrite(t, path, "locale = it\n")
 	wk.ReloadSettings()
@@ -130,8 +131,8 @@ func (b *swapBody) Read(p []byte) (int, error) {
 func (b *swapBody) Close() error { return nil }
 
 func raceWiki(t *testing.T) *wiki.Wiki {
-	wk, _ := wikitest.ConfigWiki(t, "[user alice]\npassword = "+wiki.HashPassword("alice-pw")+
-		"\n[user bob]\npassword = "+wiki.HashPassword("bob-pw")+"\nrole = admin\n")
+	wk, _ := wikitest.ConfigWiki(t, "[user alice]\npassword = "+people.HashPassword("alice-pw")+
+		"\n[user bob]\npassword = "+people.HashPassword("bob-pw")+"\nrole = admin\n")
 	wk.SessionKey = []byte(strings.Repeat("k", 64))
 	return wk
 }
@@ -149,7 +150,7 @@ func change(t *testing.T, wk *wiki.Wiki, edit func(f *settingsfile.File)) func()
 func TestLoginUnderAChangeMakesNoSessionOfTheOldSet(t *testing.T) {
 	for name, edit := range map[string]func(f *settingsfile.File){
 		"removed":  func(f *settingsfile.File) { f.RemoveUser("alice") },
-		"password": func(f *settingsfile.File) { f.Set("alice", "password", wiki.HashPassword("new-pw-1")) },
+		"password": func(f *settingsfile.File) { f.Set("alice", "password", people.HashPassword("new-pw-1")) },
 		"disabled": func(f *settingsfile.File) { f.Set("alice", "disabled", "yes") },
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -185,13 +186,13 @@ func TestLoginUnderAChangeMakesNoSessionOfTheOldSet(t *testing.T) {
 func TestASecondSetupSetsNothing(t *testing.T) {
 	wk, _ := wikitest.ConfigWiki(t, "")
 	wk.SessionKey = []byte(strings.Repeat("k", 64))
-	first := wiki.HashPassword("first-pw")
+	first := people.HashPassword("first-pw")
 	form := url.Values{"username": {"mallory"}, "password": {"second-pw"}, "again": {"second-pw"}}.Encode()
 	req := httptest.NewRequest("POST", "/setup", nil)
 	req.Body = &swapBody{r: strings.NewReader(form), swap: func() {
 		if err := wk.ChangeSettings("", func(f *settingsfile.File) error {
 			f.Set("alice", "password", first)
-			f.Set("alice", "role", wiki.RoleAdmin)
+			f.Set("alice", "role", people.RoleAdmin)
 			return nil
 		}); err != nil {
 			t.Errorf("first setup: %v", err)

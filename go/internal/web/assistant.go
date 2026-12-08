@@ -22,6 +22,7 @@ import (
 	"slices"
 	"time"
 	"zonewiki/internal/oplog"
+	"zonewiki/internal/people"
 	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/wiki"
 )
@@ -187,7 +188,7 @@ func (sv *Server) passwordAgain(r *http.Request, s *wiki.Settings, name string) 
 		}
 	}
 	return sv.loginThrottle.Try(sv.wk, sv.clientKey(r), name, func() bool {
-		return wiki.CheckPassword(r.PostFormValue("password"), hash)
+		return people.CheckPassword(r.PostFormValue("password"), hash)
 	})
 }
 
@@ -213,13 +214,13 @@ func (sv *Server) refusedShared(w http.ResponseWriter, r *http.Request, s *wiki.
 // file: the one that reads and changes, or (read) the one that only reads.
 func (sv *Server) setToken(r *http.Request, name, hash string, read bool) error {
 	return sv.wk.ChangeSettings(userOf(r).Name, func(f *settingsfile.File) error {
-		if name != "" && f.User(name) != nil && wiki.Truthy(f.User(name).Values["shared"].Value) {
+		if name != "" && f.User(name) != nil && people.Truthy(f.User(name).Values["shared"].Value) {
 			return errors.New(sharedTokenMsg(name)) // made shared meanwhile
 		}
 		if hash == "" {
-			f.Unset(name, wiki.TokenKey(read))
+			f.Unset(name, people.TokenKey(read))
 		} else {
-			f.Set(name, wiki.TokenKey(read), hash)
+			f.Set(name, people.TokenKey(read), hash)
 		}
 		return nil
 	})
@@ -252,7 +253,7 @@ func (sv *Server) assistantTokenRoute(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	token := wiki.NewToken()
-	if err := sv.setToken(r, name, wiki.HashToken(token), readKind(r)); err != nil {
+	if err := sv.setToken(r, name, people.HashToken(token), readKind(r)); err != nil {
 		v := sv.assistantData(r)
 		v.Error = err.Error()
 		sv.showAssistant(w, r, http.StatusConflict, v)

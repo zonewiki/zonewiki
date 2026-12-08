@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"zonewiki/internal/people"
 	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/web"
 	"zonewiki/internal/wiki"
@@ -29,7 +30,7 @@ func TestUserCommands(t *testing.T) {
 	}
 	read := func() *settingsfile.File {
 		t.Helper()
-		f, err := wiki.ReadConfigFile(filepath.Join(dir, ".zone", "config"))
+		f, err := people.ReadConfigFile(filepath.Join(dir, ".zone", "config"))
 		if err != nil || f == nil {
 			t.Fatal(err)
 		}
@@ -43,7 +44,7 @@ func TestUserCommands(t *testing.T) {
 		t.Fatalf("add: %d %q %q", code, out, errs)
 	}
 	f := read()
-	if !strings.HasPrefix(f.Lines[0], "# ") || f.Lines[1] != "" || f.Lines[2] != "[user alice]" || !wiki.CheckPassword("s3cret-pw", f.User("alice").Values["password"].Value) {
+	if !strings.HasPrefix(f.Lines[0], "# ") || f.Lines[1] != "" || f.Lines[2] != "[user alice]" || !people.CheckPassword("s3cret-pw", f.User("alice").Values["password"].Value) {
 		t.Fatalf("%q", f.Text())
 	}
 	if st, _ := os.Stat(filepath.Join(dir, ".zone", "config")); st.Mode().Perm() != 0o600 {
@@ -53,18 +54,18 @@ func TestUserCommands(t *testing.T) {
 	token := f.User("bob")
 	f = read()
 	if token = f.User("bob"); code != 0 || token == nil ||
-		token.Values["mcp-token"].Value != wiki.HashToken(lastWord(out)) || len(lastWord(out)) != 64 {
+		token.Values["mcp-token"].Value != people.HashToken(lastWord(out)) || len(lastWord(out)) != 64 {
 		t.Fatalf("add with a token: %d %q", code, out)
 	}
 	old := token.Values["mcp-token"].Value
 	if code, out, _ = run("", "token", "bob"); code != 0 || read().User("bob").Values["mcp-token"].Value == old ||
-		read().User("bob").Values["mcp-token"].Value != wiki.HashToken(lastWord(out)) {
+		read().User("bob").Values["mcp-token"].Value != people.HashToken(lastWord(out)) {
 		t.Errorf("token: %d %q", code, out)
 	}
 	// token NAME --read: their token that only reads, beside the other.
 	full := read().User("bob").Values["mcp-token"].Value
 	code, out, _ = run("", "token", "bob", "--read")
-	if got := read().User("bob").Values; code != 0 || got["mcp-read-token"].Value != wiki.HashToken(lastWord(out)) ||
+	if got := read().User("bob").Values; code != 0 || got["mcp-read-token"].Value != people.HashToken(lastWord(out)) ||
 		got["mcp-token"].Value != full || !strings.Contains(out, "only reads") {
 		t.Errorf("token --read: %d %q", code, out)
 	}
@@ -75,7 +76,7 @@ func TestUserCommands(t *testing.T) {
 		t.Errorf("--read on another command: %d %q", code, errs)
 	}
 	if code, _, _ = run("new-password\nnew-password\n", "passwd", "alice"); code != 0 ||
-		!wiki.CheckPassword("new-password", read().User("alice").Values["password"].Value) {
+		!people.CheckPassword("new-password", read().User("alice").Values["password"].Value) {
 		t.Error("passwd")
 	}
 	if code, out, _ = run("", "list"); code != 0 || out != "  alice (admin)\n  bob (MCP token, read-only MCP token)\n" {
@@ -125,13 +126,13 @@ func TestUserCommands(t *testing.T) {
 		t.Errorf("remove the last: %d %q", code, errs)
 	}
 	if code, out, _ := run("wiki-password\nwiki-password\n", "remove", "alice", "--password"); code != 0 ||
-		len(read().Users) != 0 || !wiki.CheckPassword("wiki-password", read().Top["password"].Value) ||
+		len(read().Users) != 0 || !people.CheckPassword("wiki-password", read().Top["password"].Value) ||
 		!strings.Contains(out, "password signs in") {
 		t.Errorf("remove the last, with a password: %d %q", code, out)
 	}
 	// The first user replaces the wiki's password and token.
 	f = read()
-	f.Set("", "mcp-token", wiki.HashToken("t"))
+	f.Set("", "mcp-token", people.HashToken("t"))
 	_ = settingsfile.Write(path, f.Text())
 	if code, out, _ := run("password\npassword\n", "add", "carol"); code != 0 || read().Top["password"].Line != 0 ||
 		read().Top["mcp-token"].Line != 0 || read().User("carol") == nil ||
@@ -168,7 +169,7 @@ func TestNoLoginNeverStaysBesideALogin(t *testing.T) {
 	}
 	noLogin := func() bool {
 		t.Helper()
-		f, err := wiki.ReadConfigFile(filepath.Join(dir, ".zone", "config"))
+		f, err := people.ReadConfigFile(filepath.Join(dir, ".zone", "config"))
 		if err != nil || f == nil {
 			t.Fatal(err)
 		}
@@ -198,11 +199,11 @@ func TestNoLoginNeverStaysBesideALogin(t *testing.T) {
 		wk.GitSetup()
 		wikitest.WritePage(t, wk, "vacation.md")
 		wk.GitCommit("maria", "By maria", filepath.Join(dir, "vacation.md"))
-		f, _ := wiki.ReadConfigFile(wk.ConfigPath())
+		f, _ := people.ReadConfigFile(wk.ConfigPath())
 		f.RemoveUser("maria")
 		wikitest.Rewrite(t, wk.ConfigPath(), f.Text())
-		f, _ = wiki.ReadConfigFile(wk.ConfigPath())
-		s, err := wiki.LoadSettings(f)
+		f, _ = people.ReadConfigFile(wk.ConfigPath())
+		s, err := people.LoadSettings(f)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -234,7 +235,7 @@ func TestUserEmail(t *testing.T) {
 	path := filepath.Join(dir, ".zone", "config")
 	email := func(name string) string {
 		t.Helper()
-		f, err := wiki.ReadConfigFile(path)
+		f, err := people.ReadConfigFile(path)
 		if err != nil || f == nil || f.User(name) == nil {
 			t.Fatal(err)
 		}
@@ -319,25 +320,25 @@ func TestUserRoles(t *testing.T) {
 	}
 	// The first user is an admin; the others editors unless told.
 	if code, out, _ := run("password\npassword\n", "add", "alice"); code != 0 || !strings.Contains(out, "as an admin") ||
-		users()["alice"].Role != wiki.RoleAdmin || !strings.Contains(readFile(t, path), "role = admin") {
+		users()["alice"].Role != people.RoleAdmin || !strings.Contains(readFile(t, path), "role = admin") {
 		t.Fatalf("first: %d %q", code, out)
 	}
-	if code, _, _ := run("password\npassword\n", "add", "bob"); code != 0 || users()["bob"].Role != wiki.RoleEditor ||
+	if code, _, _ := run("password\npassword\n", "add", "bob"); code != 0 || users()["bob"].Role != people.RoleEditor ||
 		strings.Count(readFile(t, path), "role =") != 1 {
 		t.Fatalf("second: %d", code)
 	}
-	if code, _, errs := run("password\npassword\n", "add", "carol", "--role", "viewer"); code != 0 || users()["carol"].Role != wiki.RoleViewer {
+	if code, _, errs := run("password\npassword\n", "add", "carol", "--role", "viewer"); code != 0 || users()["carol"].Role != people.RoleViewer {
 		t.Fatalf("--role: %d %q", code, errs)
 	}
 	if code, _, errs := run("password\npassword\n", "add", "dave", "--role", "boss"); code == 0 || !strings.Contains(errs, "isn't a role") {
 		t.Errorf("a bad role: %d %q", code, errs)
 	}
 	// role: editor is the default, so its line goes.
-	if code, out, _ := run("", "role", "carol", "editor"); code != 0 || users()["carol"].Role != wiki.RoleEditor ||
+	if code, out, _ := run("", "role", "carol", "editor"); code != 0 || users()["carol"].Role != people.RoleEditor ||
 		!strings.Contains(out, "carol is an editor now") {
 		t.Errorf("role editor: %d %q", code, out)
 	}
-	if code, _, _ := run("", "role", "carol", "viewer"); code != 0 || users()["carol"].Role != wiki.RoleViewer {
+	if code, _, _ := run("", "role", "carol", "viewer"); code != 0 || users()["carol"].Role != people.RoleViewer {
 		t.Error("role viewer")
 	}
 	// disable and enable.
@@ -359,7 +360,7 @@ func TestUserRoles(t *testing.T) {
 		t.Errorf("list, shared: %q", out)
 	}
 	if code, _, errs := run("", "role", "bob", "admin"); code == 0 || !strings.Contains(errs, "bob is shared and an admin") ||
-		users()["bob"].Role != wiki.RoleEditor {
+		users()["bob"].Role != people.RoleEditor {
 		t.Errorf("a shared admin: %d %q", code, errs)
 	}
 	if code, _, errs := run("", "shared", "alice"); code == 0 || !strings.Contains(errs, "alice is shared and an admin") ||
@@ -400,12 +401,12 @@ func TestUserRoles(t *testing.T) {
 		t.Errorf("group -: %d %q", code, out)
 	}
 	// A disabled user is in no group for what a group is for, and a name that is none is an error of the file.
-	if s := wiki.SettingsOf("[user x]\npassword = " + wiki.HashPassword("p") + "\ngroups = @dev ops\ndisabled = yes\n"); s == nil ||
+	if s := wiki.SettingsOf("[user x]\npassword = " + people.HashPassword("p") + "\ngroups = @dev ops\ndisabled = yes\n"); s == nil ||
 		!slices.Equal(s.Users["x"].Groups, []string{"dev", "ops"}) || s.MemberOf("x", "dev") {
 		t.Error("groups of a disabled user")
 	}
-	badGroups, _ := wiki.ParseConfig("[user x]\npassword = " + wiki.HashPassword("p") + "\ngroups = dev, Not_A_Group\n")
-	if _, err := wiki.LoadSettings(badGroups); err == nil || !strings.Contains(err.Error(), "Not_A_Group") {
+	badGroups, _ := people.ParseConfig("[user x]\npassword = " + people.HashPassword("p") + "\ngroups = dev, Not_A_Group\n")
+	if _, err := people.LoadSettings(badGroups); err == nil || !strings.Contains(err.Error(), "Not_A_Group") {
 		t.Errorf("a bad group's name: %v", err)
 	}
 	// Never back to no admin: the last one can't be demoted, disabled or removed.
@@ -426,7 +427,7 @@ func TestUserRoles(t *testing.T) {
 		t.Errorf("demote with another admin: %q", errs)
 	}
 	// A wiki from before roles has no admin, and changes go through.
-	_ = settingsfile.Write(path, "[user x]\npassword = "+wiki.HashPassword("p")+"\n\n[user y]\npassword = "+wiki.HashPassword("p")+"\n")
+	_ = settingsfile.Write(path, "[user x]\npassword = "+people.HashPassword("p")+"\n\n[user y]\npassword = "+people.HashPassword("p")+"\n")
 	if code, _, errs := run("", "remove", "y"); code != 0 {
 		t.Errorf("no admin before: %q", errs)
 	}
@@ -558,8 +559,8 @@ func TestUserLinks(t *testing.T) {
 	}
 	token := strings.TrimPrefix(strings.Fields(strings.Split(out, "\n")[1])[0], "/welcome/")
 	links, err := wk.ReadLinks()
-	if err != nil || len(links) != 1 || links[0].User != "dave" || links[0].Role != wiki.RoleViewer ||
-		links[0].Hash != wiki.HashToken(token) || links[0].Kind != "invite" {
+	if err != nil || len(links) != 1 || links[0].User != "dave" || links[0].Role != people.RoleViewer ||
+		links[0].Hash != people.HashToken(token) || links[0].Kind != "invite" {
 		t.Fatalf("links: %+v %v", links, err)
 	}
 	if st, _ := os.Stat(filepath.Join(dir, ".zone", "links")); st.Mode().Perm() != 0o600 {
@@ -582,7 +583,7 @@ func TestUserLinks(t *testing.T) {
 		}
 	}
 	// A reset, with base-url: the whole address; it replaces nothing of dave's.
-	f, _ := wiki.ReadConfigFile(filepath.Join(dir, ".zone", "config"))
+	f, _ := people.ReadConfigFile(filepath.Join(dir, ".zone", "config"))
 	f.Set("", "base-url", "https://wiki.example.org/")
 	_ = settingsfile.Write(filepath.Join(dir, ".zone", "config"), f.Text())
 	if code, out, _ := run("", "reset", "alice"); code != 0 || !strings.Contains(out, "https://wiki.example.org/welcome/") ||
@@ -617,7 +618,7 @@ func TestUserLinks(t *testing.T) {
 func TestConfigCommands(t *testing.T) {
 	wk := wiki.NewWiki()
 	dir := t.TempDir()
-	hash := wiki.HashPassword("pw")
+	hash := people.HashPassword("pw")
 	env := map[string]string{"ZONE_DATA": dir, "ZONE_ALLOW_REMOTE": "1"}
 	getenv := func(k string) string { return env[k] }
 	run := func(input string, args ...string) (int, string, string) {
@@ -627,7 +628,7 @@ func TestConfigCommands(t *testing.T) {
 	}
 	_ = os.Mkdir(filepath.Join(dir, ".zone"), 0o777)
 	_ = settingsfile.Write(filepath.Join(dir, ".zone", "config"), "locale = de-AT\nhosts = nas.local\n\n[user alice]\npassword = "+hash+
-		"\nmcp-token = "+wiki.HashToken("s3cret-tok")+"\n\n[user mary-ann]\npassword = "+hash+"\n")
+		"\nmcp-token = "+people.HashToken("s3cret-tok")+"\n\n[user mary-ann]\npassword = "+hash+"\n")
 	code, out, _ := run("", "check")
 	if code != 0 || !strings.Contains(out, "locale             de-AT  [line ") ||
 		!strings.Contains(out, "users              alice (MCP token), mary-ann") ||
@@ -644,14 +645,14 @@ func TestConfigCommands(t *testing.T) {
 		t.Fatal(errs)
 	}
 	code, out, _ = run("", "token")
-	f, _ := wiki.ReadConfigFile(filepath.Join(wiki2, ".zone", "config"))
-	if code != 0 || !wiki.CheckPassword("new-password", f.Top["password"].Value) || f.Top["mcp-token"].Value != wiki.HashToken(lastWord(out)) {
+	f, _ := people.ReadConfigFile(filepath.Join(wiki2, ".zone", "config"))
+	if code != 0 || !people.CheckPassword("new-password", f.Top["password"].Value) || f.Top["mcp-token"].Value != people.HashToken(lastWord(out)) {
 		t.Errorf("passwd, token: %q %s", out, f.Text())
 	}
 	// token --read: the wiki's token that only reads, beside the other.
 	code, out, _ = run("", "token", "--read")
-	f, _ = wiki.ReadConfigFile(filepath.Join(wiki2, ".zone", "config"))
-	if code != 0 || f.Top["mcp-read-token"].Value != wiki.HashToken(lastWord(out)) || f.Top["mcp-token"].Value == "" ||
+	f, _ = people.ReadConfigFile(filepath.Join(wiki2, ".zone", "config"))
+	if code != 0 || f.Top["mcp-read-token"].Value != people.HashToken(lastWord(out)) || f.Top["mcp-token"].Value == "" ||
 		f.Top["mcp-read-token"].Value == f.Top["mcp-token"].Value || !strings.Contains(out, "only reads") {
 		t.Errorf("token --read: %q %s", out, f.Text())
 	}
@@ -661,7 +662,7 @@ func TestConfigCommands(t *testing.T) {
 	if code, _, errs := run("", "unset", "mcp-read-token"); code != 0 {
 		t.Fatal(errs)
 	}
-	if f, _ = wiki.ReadConfigFile(filepath.Join(wiki2, ".zone", "config")); f.Top["mcp-read-token"].Line != 0 || f.Top["mcp-token"].Line == 0 {
+	if f, _ = people.ReadConfigFile(filepath.Join(wiki2, ".zone", "config")); f.Top["mcp-read-token"].Line != 0 || f.Top["mcp-token"].Line == 0 {
 		t.Errorf("unset mcp-read-token: %s", f.Text())
 	}
 	if code, _, errs := run("", "set", "hosts", "nas.local,", "wiki.example.org"); code != 0 {
@@ -670,14 +671,14 @@ func TestConfigCommands(t *testing.T) {
 	if code, _, errs := run("", "set", "locale", "de-AT"); code != 0 {
 		t.Fatal(errs)
 	}
-	f, _ = wiki.ReadConfigFile(filepath.Join(wiki2, ".zone", "config"))
+	f, _ = people.ReadConfigFile(filepath.Join(wiki2, ".zone", "config"))
 	if f.Top["hosts"].Value != "nas.local, wiki.example.org" || f.Top["locale"].Value != "de-AT" {
 		t.Errorf("set: %s", f.Text())
 	}
 	if code, _, errs := run("", "unset", "locale"); code != 0 {
 		t.Fatal(errs)
 	}
-	f, _ = wiki.ReadConfigFile(filepath.Join(wiki2, ".zone", "config"))
+	f, _ = people.ReadConfigFile(filepath.Join(wiki2, ".zone", "config"))
 	if _, ok := f.Top["locale"]; ok || f.Top["hosts"].Value == "" {
 		t.Errorf("unset: %s", f.Text())
 	}
@@ -688,8 +689,8 @@ func TestConfigCommands(t *testing.T) {
 		}
 	}
 	// The password and token are unset like the others (no login, /mcp off).
-	f.Set("", "password", wiki.HashPassword("pw"))
-	f.Set("", "mcp-token", wiki.HashToken("t"))
+	f.Set("", "password", people.HashPassword("pw"))
+	f.Set("", "mcp-token", people.HashToken("t"))
 	_ = settingsfile.Write(filepath.Join(wiki2, ".zone", "config"), f.Text())
 	code, out, errs := run("", "unset", "password")
 	if code2, _, _ := run("", "unset", "mcp-token"); code != 0 || code2 != 0 || !strings.Contains(out, "no login") {
@@ -705,7 +706,7 @@ func TestConfigCommands(t *testing.T) {
 	if _, out, _ := run("", "unset", "no-login"); !strings.Contains(out, "zonewiki config set no-login yes") {
 		t.Errorf("no-login unset, the next start: %q", out)
 	}
-	if f, _ = wiki.ReadConfigFile(filepath.Join(wiki2, ".zone", "config")); f.Top["password"].Line != 0 ||
+	if f, _ = people.ReadConfigFile(filepath.Join(wiki2, ".zone", "config")); f.Top["password"].Line != 0 ||
 		f.Top["mcp-token"].Line != 0 {
 		t.Errorf("unset password, token: %s", f.Text())
 	}
@@ -725,7 +726,7 @@ func TestConfigCommands(t *testing.T) {
 	if err := wk.SaveConfig(f); err == nil || !strings.Contains(err.Error(), "changed while this command ran") {
 		t.Errorf("changed meanwhile: %v", err)
 	}
-	if f, _ = wiki.ReadConfigFile(filepath.Join(wiki2, ".zone", "config")); f.Top["locale"].Value != "it" {
+	if f, _ = people.ReadConfigFile(filepath.Join(wiki2, ".zone", "config")); f.Top["locale"].Value != "it" {
 		t.Errorf("overwritten: %s", f.Text())
 	}
 	_ = os.WriteFile(filepath.Join(wiki2, ".zone", "config"), []byte("x\n"), 0o600)
@@ -790,7 +791,7 @@ func TestCommandsAskForEightCharacters(t *testing.T) {
 	if code, errs := config("seven-c\nseven-c\n", "passwd"); code == 0 || !strings.Contains(errs, short) {
 		t.Errorf("config passwd, 7 characters: %d %q", code, errs)
 	}
-	if f, _ := wiki.ReadConfigFile(filepath.Join(dir, ".zone", "config")); f != nil && f.Top["password"].Value != "" {
+	if f, _ := people.ReadConfigFile(filepath.Join(dir, ".zone", "config")); f != nil && f.Top["password"].Value != "" {
 		t.Errorf("a short password was set: %q", f.Text())
 	}
 	if code, errs := config("äöüäöüäö\näöüäöüäö\n", "passwd"); code != 0 { // 8 characters, 16 bytes
@@ -805,14 +806,14 @@ func TestCommandsAskForEightCharacters(t *testing.T) {
 	if code, errs := user("seven-c\nseven-c\n", "passwd", "alice"); code == 0 || !strings.Contains(errs, short) {
 		t.Errorf("user passwd, 7 characters: %d %q", code, errs)
 	}
-	f, _ := wiki.ReadConfigFile(filepath.Join(dir, ".zone", "config"))
-	if f == nil || !wiki.CheckPassword("eight-ch", f.User("alice").Values["password"].Value) {
+	f, _ := people.ReadConfigFile(filepath.Join(dir, ".zone", "config"))
+	if f == nil || !people.CheckPassword("eight-ch", f.User("alice").Values["password"].Value) {
 		t.Error("alice's password changed")
 	}
 	if code, errs := user("seven-c\nseven-c\n", "remove", "alice", "--password"); code == 0 || !strings.Contains(errs, short) {
 		t.Errorf("user remove --password, 7 characters: %d %q", code, errs)
 	}
-	if f, _ := wiki.ReadConfigFile(filepath.Join(dir, ".zone", "config")); f == nil || f.User("alice") == nil {
+	if f, _ := people.ReadConfigFile(filepath.Join(dir, ".zone", "config")); f == nil || f.User("alice") == nil {
 		t.Error("alice was removed")
 	}
 }

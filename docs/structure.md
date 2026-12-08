@@ -76,10 +76,12 @@ go/layers_guard_test.go says, and only the web serves HTTP.
   that reaches it is a method of *Wiki. Where to look:
   - access: place.go (which place a path is; what a place is and where it
     is kept are internal/place), placealias.go, membership.go
-    (who is in one), access.go (who may see and change what),
+    (who is in one for an asker; member lists are internal/people),
+    peoplealias.go, access.go (who may see and change what),
     placewords.go (how a place is said and shown); go/access_guard_test.go
     says what each alone may say;
-  - spaces and groups: spacefile.go (a space's file and its API),
+  - spaces and groups: spacefile.go (a space's file written; its reading
+    is internal/people),
     spaceops.go, spaceview.go, spaceentries.go, spacemoves.go,
     spacetransfer.go, groups.go, placefolders.go;
   - pages: pages.go, pageops.go (the writes the routes and tools share),
@@ -94,9 +96,10 @@ go/layers_guard_test.go says, and only the web serves HTTP.
   - refusals: refusal.go, and the texts in messages.go and
     messages_<area>.go (constants alone; go/messages_guard_test.go; their
     types are internal/said's);
-  - settings and people: configfile.go (the keys of .zone/config),
+  - settings and people: configfile.go (the settings in effect; the
+    keys of .zone/config and the users are internal/people),
     settingsedit.go (its edits, the commands' and the browser's), config.go
-    (the environment), users.go, links.go, signup.go, grants.go (the
+    (the environment), users.go (viewers), links.go, signup.go, grants.go (the
     assistants' connections), throttle.go, secret.go;
   - news and mail: watch.go, mentions.go, tell.go, notify.go, digest.go,
     mail.go, spool.go, usage.go;
@@ -136,7 +139,7 @@ go/layers_guard_test.go says, and only the web serves HTTP.
     headings, wikilinks, slugs), internal/mdimport (a folder of notes, an
     Obsidian vault, planned as pages; testdata/ a sample vault),
     internal/settingsfile (the settings file's format; what its keys mean
-    is configfile.go's), internal/wikiarchive (the file a whole wiki moves
+    is internal/people's configfile.go), internal/wikiarchive (the file a whole wiki moves
     in, read as untrusted), internal/asker (who is asking),
     internal/atomicfile (a file no reader sees half of), internal/jsonobj
     (JSON objects a member at a time), internal/gitrepo (git run under a
@@ -147,7 +150,10 @@ go/layers_guard_test.go says, and only the web serves HTTP.
     text with its values; go/messages_guard_test.go), internal/oplog
     (Zonewiki's log, the operator's, and text as a terminal may be shown
     it), internal/place (what a place is, its kinds and folders, the names of
-    users, groups and spaces; reads no file, knows no asker).
+    users, groups and spaces; reads no file, knows no asker),
+    internal/people (the settings, users, groups, the spaces' files and
+    member lists, who is in what; knows no wiki; its texts are its
+    messages.go; only the wiki asks who is in what).
 
 ## public/: the browser code
 

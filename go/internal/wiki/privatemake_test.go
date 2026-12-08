@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 
 	"zonewiki/internal/taskmodel"
@@ -24,7 +25,7 @@ func TestAPrivateSpaceIsMadeByItsUserAloneUnderAnyNameButTheirOwn(t *testing.T) 
 	if name, err := wk.MakePrivateSpaceOp(alice, " Journal ", "My journal"); err != nil || name != "journal" {
 		t.Fatalf("alice's journal: %q, %v", name, err)
 	}
-	if b, err := os.ReadFile(wk.StatePath(spaceFilesDir, "~alice", "journal")); err != nil || string(b) != "title = My journal\n" {
+	if b, err := os.ReadFile(wk.StatePath(people.SpaceFilesDir, "~alice", "journal")); err != nil || string(b) != "title = My journal\n" {
 		t.Errorf("its file: %q, %v", b, err)
 	}
 	for _, who := range []Asker{bob, alice} {
@@ -35,7 +36,7 @@ func TestAPrivateSpaceIsMadeByItsUserAloneUnderAnyNameButTheirOwn(t *testing.T) 
 	if _, err := wk.MakePrivateSpaceOp(bob, "journal", ""); err != nil {
 		t.Errorf("bob's journal beside alice's: %v", err)
 	}
-	if b, _ := os.ReadFile(wk.StatePath(spaceFilesDir, "~bob", "journal")); string(b) != "title = journal\n" {
+	if b, _ := os.ReadFile(wk.StatePath(people.SpaceFilesDir, "~bob", "journal")); string(b) != "title = journal\n" {
 		t.Errorf("a file with no title given holds the name: %q", b)
 	}
 	if got := wk.PlaceOf("spaces/~/bob/journal/x"); got != (Place{Kind: place.OfUser, Name: "bob", Space: "journal"}) {
@@ -61,7 +62,7 @@ func TestAPrivateSpaceIsMadeByItsUserAloneUnderAnyNameButTheirOwn(t *testing.T) 
 			t.Errorf("%+v made one", who)
 		}
 	}
-	if b, err := os.ReadFile(wk.StatePath(spacesLogName)); !errors.Is(err, os.ErrNotExist) && strings.Contains(string(b), "journal") {
+	if b, err := os.ReadFile(wk.StatePath(people.SpacesLogName)); !errors.Is(err, os.ErrNotExist) && strings.Contains(string(b), "journal") {
 		t.Errorf("spaces.log names it: %s", b)
 	}
 }
@@ -252,7 +253,7 @@ func TestAPrivateSpaceMadeAndRemovedKeepsItsUsersTasksWatchesAndGuide(t *testing
 // is hers alone to read, as the spaces' files are.
 func TestAPrivateSpaceNotWrittenIsNoSpace(t *testing.T) {
 	wk := spacesWiki(t)
-	if err := os.WriteFile(wk.StatePath(spaceFilesDir, "~bob"), []byte("x"), 0o600); err != nil {
+	if err := os.WriteFile(wk.StatePath(people.SpaceFilesDir, "~bob"), []byte("x"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := wk.MakePrivateSpaceOp(AsUser("bob"), "journal", ""); err == nil {
@@ -264,7 +265,7 @@ func TestAPrivateSpaceNotWrittenIsNoSpace(t *testing.T) {
 	if _, err := wk.MakePrivateSpaceOp(AsUser("alice"), "journal", ""); err != nil {
 		t.Fatal(err)
 	}
-	for _, p := range []string{wk.StatePath(spaceFilesDir, "~alice"), wk.StatePath(spaceFilesDir, "~alice", "journal")} {
+	for _, p := range []string{wk.StatePath(people.SpaceFilesDir, "~alice"), wk.StatePath(people.SpaceFilesDir, "~alice", "journal")} {
 		if st, err := os.Stat(p); err != nil || st.Mode().Perm()&0o077 != 0 {
 			t.Errorf("%s: %v, %v", p, st.Mode(), err)
 		}

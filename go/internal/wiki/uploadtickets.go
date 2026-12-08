@@ -4,6 +4,8 @@
 
 package wiki
 
+import "zonewiki/internal/people"
+
 import "time"
 
 // UploadTicket: the right to send one file over HTTP, which upload_file
@@ -67,6 +69,6 @@ func (wk *Wiki) NewUploadTicket(t UploadTicket) string {
 	if held >= TicketsPerUser {
 		delete(wk.UploadTickets.ByHash, oldest)
 	}
-	wk.UploadTickets.ByHash[HashToken(ticket)] = t
+	wk.UploadTickets.ByHash[people.HashToken(ticket)] = t
 	return ticket
 }

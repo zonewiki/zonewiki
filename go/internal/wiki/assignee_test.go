@@ -3,6 +3,7 @@ package wiki_test
 import (
 	"strings"
 	"testing"
+	"zonewiki/internal/people"
 	"zonewiki/internal/wiki"
 )
 
@@ -11,8 +12,8 @@ import (
 func TestAssignable(t *testing.T) {
 	t.Parallel()
 	s := &wiki.Settings{Users: map[string]*wiki.User{
-		"alice": {Name: "alice", Role: wiki.RoleAdmin}, "bob": {Name: "bob", Role: wiki.RoleEditor}, "ed": {Name: "ed"},
-		"carol": {Name: "carol", Role: wiki.RoleViewer}, "dan": {Name: "dan", Disabled: true},
+		"alice": {Name: "alice", Role: people.RoleAdmin}, "bob": {Name: "bob", Role: people.RoleEditor}, "ed": {Name: "ed"},
+		"carol": {Name: "carol", Role: people.RoleViewer}, "dan": {Name: "dan", Disabled: true},
 		"eve": {Name: "eve", Disabled: true, Pending: true},
 	}}
 	if got := strings.Join(s.AssignableUsers(), " "); got != "alice bob ed" {

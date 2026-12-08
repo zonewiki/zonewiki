@@ -25,6 +25,7 @@ import (
 	"unicode/utf8"
 	"zonewiki/internal/asker"
 	"zonewiki/internal/oplog"
+	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/wiki"
 )
@@ -479,7 +480,7 @@ func (sv *Server) oauthAuthorize(w http.ResponseWriter, r *http.Request) {
 		show(status)
 		return
 	}
-	code := sv.newCode(wiki.AuthCode{User: user.Name, Client: q.client.Name, ClientHash: wiki.HashToken(q.ClientID),
+	code := sv.newCode(wiki.AuthCode{User: user.Name, Client: q.client.Name, ClientHash: people.HashToken(q.ClientID),
 		RedirectURI: q.RedirectURI, RedirectHost: to.Host, Challenge: q.Challenge, Less: given})
 	// Not a redirect: the page policy lets a form lead only to Zonewiki itself
 	// (form-action 'self', which browsers hold a form's redirects to), so
@@ -548,7 +549,7 @@ func (sv *Server) newCode(c wiki.AuthCode) string {
 			delete(sv.wk.AuthCodes.ByHash, hash)
 		}
 	}
-	sv.wk.AuthCodes.ByHash[wiki.HashToken(code)] = c
+	sv.wk.AuthCodes.ByHash[people.HashToken(code)] = c
 	return code
 }
 
@@ -558,7 +559,7 @@ func (sv *Server) newCode(c wiki.AuthCode) string {
 func (sv *Server) takeCode(code string) (c wiki.AuthCode, ok bool, copied string) {
 	sv.wk.AuthCodes.Lock()
 	defer sv.wk.AuthCodes.Unlock()
-	hash := wiki.HashToken(code)
+	hash := people.HashToken(code)
 	c, found := sv.wk.AuthCodes.ByHash[hash]
 	switch {
 	case !found || !sv.wk.Now().Before(c.Expires):
@@ -578,7 +579,7 @@ func (sv *Server) takeCode(code string) (c wiki.AuthCode, ok bool, copied string
 func (sv *Server) spendCode(code, id string) bool {
 	sv.wk.AuthCodes.Lock()
 	defer sv.wk.AuthCodes.Unlock()
-	hash := wiki.HashToken(code)
+	hash := people.HashToken(code)
 	c, found := sv.wk.AuthCodes.ByHash[hash]
 	if !found {
 		return true
@@ -671,7 +672,7 @@ func (sv *Server) grantTokensFor(s *wiki.Settings, r *http.Request) (wiki.GrantT
 			fallthrough
 		case !found:
 			return none, &tokenRefusal{"invalid_grant", "The code is wrong, used or older than a minute."}
-		case !wiki.SameHash(c.ClientHash, wiki.HashToken(clientID)) || c.RedirectURI != r.PostFormValue("redirect_uri"):
+		case !wiki.SameHash(c.ClientHash, people.HashToken(clientID)) || c.RedirectURI != r.PostFormValue("redirect_uri"):
 			return none, &tokenRefusal{"invalid_grant", "The code was given to another client or redirect URI."}
 		case !pkceMatches(r.PostFormValue("code_verifier"), c.Challenge):
 			return none, &tokenRefusal{"invalid_grant", "The code_verifier doesn't match the code's challenge."}
@@ -688,7 +689,7 @@ func (sv *Server) grantTokensFor(s *wiki.Settings, r *http.Request) (wiki.GrantT
 		}
 		return tokens, err
 	case "refresh_token":
-		tokens, _, err := sv.wk.RefreshGrant(r.PostFormValue("refresh_token"), wiki.HashToken(clientID), may)
+		tokens, _, err := sv.wk.RefreshGrant(r.PostFormValue("refresh_token"), people.HashToken(clientID), may)
 		if errors.Is(err, wiki.ErrNoGrant) {
 			return none, &tokenRefusal{"invalid_grant", "The refresh token is wrong, used, expired or revoked: connect again."}
 		}
@@ -714,7 +715,7 @@ func (sv *Server) oauthRevoke(w http.ResponseWriter, r *http.Request) {
 	}
 	clientHash := ""
 	if id := r.PostFormValue("client_id"); id != "" {
-		clientHash = wiki.HashToken(id)
+		clientHash = people.HashToken(id)
 	}
 	if err := sv.wk.EndGrantOf(token, clientHash); err != nil {
 		serverError(w, r, err)

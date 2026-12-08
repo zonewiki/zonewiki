@@ -3,6 +3,7 @@ package web
 import (
 	"testing"
 	"zonewiki/internal/asker"
+	"zonewiki/internal/people"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
 )
@@ -29,7 +30,7 @@ func TestWhereAnEmbedsSettingsGo(t *testing.T) {
 		t.Errorf("an embed on a page she may not write: %+v", at)
 	}
 	all := embed("view=open", -1)
-	wk.Settings().Users["bob"].Role = wiki.RoleAdmin
+	wk.Settings().Users["bob"].Role = people.RoleAdmin
 	if at := web(wk).embedSettingsFor(alice, all, "", wiki.ListInfo{}, false); at != nil {
 		t.Errorf("All tasks for who writes in the main space and doesn't own it: %+v", at)
 	}

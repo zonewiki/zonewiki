@@ -19,6 +19,7 @@ import (
 	"time"
 	"zonewiki/internal/gitrepo"
 	"zonewiki/internal/oplog"
+	"zonewiki/internal/people"
 )
 
 // lastCommit: what a page's last commit says of who made it.
@@ -99,7 +100,7 @@ func (wk *Wiki) changedBy(who Asker, slug string, mtime time.Time) string {
 		return ""
 	}
 	name := wk.CommitAuthor(c.author)
-	if who.Name == Visitor && c.author != VisitorAuthor {
+	if who.Name == Visitor && c.author != people.VisitorAuthor {
 		name = ""
 	}
 	if m := (CommitMark{Assistant: c.assistant}); m.ByAssistant() {

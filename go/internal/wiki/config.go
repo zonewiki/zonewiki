@@ -12,12 +12,12 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"regexp"
 	"runtime"
 	"runtime/debug"
 	"strings"
 	"time"
 	"zonewiki/internal/oplog"
+	"zonewiki/internal/people"
 )
 
 // AppName: Zonewiki's name where it is said to people: a mail's subject
@@ -63,64 +63,18 @@ type Config struct {
 	Mail       MailConfig // ZONE_SMTP_HOST …, ZONE_MAIL_FROM, or ZONE_MAIL_SPOOL: how Zonewiki sends mail (mail.go); neither: it sends none
 }
 
-// Zonewiki's own folder in the wiki: the settings file, the session key, the
-// caches, drafts. None of it is in git (ExcludeState).
-const StateDirName = ".zone"
-
 // StateDirIn: Zonewiki's folder in the wiki data.
-func StateDirIn(data string) string { return filepath.Join(data, StateDirName) }
+func StateDirIn(data string) string { return filepath.Join(data, people.StateDirName) }
 
 // StatePath: a file in Zonewiki's folder of the wiki (StateDirIn).
 func (wk *Wiki) StatePath(parts ...string) string {
 	return filepath.Join(append([]string{StateDirIn(wk.Cfg.Data)}, parts...)...)
 }
 
-// Truthy: a setting's value says yes: 1, true or yes, in any case. Anything
-// else is no, the empty value too.
-func Truthy(s string) bool {
-	switch strings.ToLower(s) {
-	case "1", "true", "yes":
-		return true
-	}
-	return false
-}
-
 // IsHelp: whether arg asks for a command's usage.
 func IsHelp(arg string) bool {
 	return arg == "-h" || arg == "-help" || arg == "--help" || arg == "help"
 }
-
-// HostName is a Host header's name without its port, lowercase ("[::1]:5080"
-// → "[::1]", "Wiki.Example.org:443" → "wiki.example.org").
-func HostName(host string) string {
-	host = strings.ToLower(strings.TrimSpace(host))
-	if strings.HasPrefix(host, "[") {
-		before, _, _ := strings.Cut(host, "]")
-		return before + "]"
-	}
-	before, _, _ := strings.Cut(host, ":")
-	return before
-}
-
-// parseNoshare reads noshare (the settings file): "#tag" entries are tags, "folder/"
-// entries folders (everything below them); a bare word counts as a tag.
-func parseNoshare(spec string) (map[string]bool, []string) {
-	tags, folders := map[string]bool{}, []string{}
-	for _, item := range strings.Split(spec, ",") {
-		item = strings.TrimSpace(item)
-		if item == "" {
-			continue
-		}
-		if strings.HasSuffix(item, "/") && !strings.HasPrefix(item, "#") {
-			folders = append(folders, strings.ToLower(strings.Trim(item, "/"))+"/")
-		} else {
-			tags[strings.ToLower(strings.TrimLeft(item, "#"))] = true
-		}
-	}
-	return tags, folders
-}
-
-var localeRE = regexp.MustCompile(`^[A-Za-z]{2,3}(-[A-Za-z0-9]{1,8})*$`)
 
 // LoadConfig reads the settings, the deployment's from the environment and
 // the wiki's from its settings file and the spaces' files, or says what is
@@ -131,15 +85,15 @@ func (wk *Wiki) LoadConfig(getenv func(string) string) (*Config, *Settings, erro
 	if err != nil {
 		return nil, nil, err
 	}
-	f, err := ReadConfigFile(filepath.Join(StateDirIn(c.Data), "config"))
+	f, err := people.ReadConfigFile(filepath.Join(StateDirIn(c.Data), "config"))
 	if err != nil {
 		return nil, nil, err
 	}
-	s, err := LoadSettings(f)
+	s, err := people.LoadSettings(f)
 	if err != nil {
 		return nil, nil, err
 	}
-	return c, s.WithSpaceBook(loadSpaceBook(filepath.Join(StateDirIn(c.Data), spaceFilesDir), nil)), nil
+	return c, s.WithSpaceBook(people.LoadSpaceBook(filepath.Join(StateDirIn(c.Data), people.SpaceFilesDir), nil)), nil
 }
 
 // LoadWiki: the settings fixed for the process (Config), the wiki first.
@@ -147,7 +101,7 @@ func (wk *Wiki) LoadWiki(getenv func(string) string) (*Config, error) {
 	c := &Config{
 		Build:       wk.BuildOf(getenv),
 		HostData:    strings.TrimRight(strings.TrimSpace(getenv("ZONE_HOST_DATA")), "/"),
-		AllowRemote: Truthy(getenv("ZONE_ALLOW_REMOTE")),
+		AllowRemote: people.Truthy(getenv("ZONE_ALLOW_REMOTE")),
 		Published:   published(getenv("ZONE_BIND")),
 		PortMapped:  strings.TrimSpace(getenv("ZONE_BIND")) != "",
 	}
@@ -186,8 +140,8 @@ func (wk *Wiki) LoadWiki(getenv func(string) string) (*Config, error) {
 				"as 15m or 1h (a second at least), or off", v)
 		}
 	}
-	c.Init = Truthy(getenv("ZONE_INIT"))
-	if c.Signup = Truthy(getenv("ZONE_SIGNUP")); c.Signup && !c.Mail.On() {
+	c.Init = people.Truthy(getenv("ZONE_INIT"))
+	if c.Signup = people.Truthy(getenv("ZONE_SIGNUP")); c.Signup && !c.Mail.On() {
 		return nil, fmt.Errorf("ZONE_SIGNUP needs mail, for the link that confirms an address: " +
 			"set ZONE_SMTP_HOST and ZONE_MAIL_FROM, or ZONE_MAIL_SPOOL (see .env.example)")
 	}
@@ -310,7 +264,7 @@ func (wk *Wiki) newWikiError() error {
 	}
 	var names []string
 	for _, e := range entries {
-		if e.Name() == StateDirName || e.Name() == "_assets" || e.Name() == ".git" {
+		if e.Name() == people.StateDirName || e.Name() == "_assets" || e.Name() == ".git" {
 			continue // an empty repository holds no files either
 		}
 		name := e.Name()

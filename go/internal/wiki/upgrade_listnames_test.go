@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"zonewiki/internal/people"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
 )
@@ -346,11 +347,11 @@ func TestMoveToSpacesNamesNoSpaceOutsideIt(t *testing.T) {
 // embedding devlist (dev's list to who is in dev), and files, committed.
 func formerWiki(t *testing.T, cfg string, files ...string) *Wiki {
 	t.Helper()
-	wk, _ := configWiki(t, strings.ReplaceAll(cfg, "password = x", "password = "+HashPassword("pw")))
-	if err := os.RemoveAll(wk.StatePath(spaceFilesDir)); err != nil {
+	wk, _ := configWiki(t, strings.ReplaceAll(cfg, "password = x", "password = "+people.HashPassword("pw")))
+	if err := os.RemoveAll(wk.StatePath(people.SpaceFilesDir)); err != nil {
 		t.Fatal(err)
 	}
-	_ = os.Remove(wk.StatePath(spacesLogName))
+	_ = os.Remove(wk.StatePath(people.SpacesLogName))
 	wk.takeSpacesNow()
 	wk.Cfg.GitEnabled = true
 	if err := wk.GitSetup(); err != nil {

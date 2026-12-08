@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 )
 
@@ -64,7 +65,7 @@ func TestAnUnreadableSpacesUploadsAreServedToNoOne(t *testing.T) {
 	t.Parallel()
 	wk := opsWiki(t)
 	endedUploadsPut(t, wk)
-	file := wk.StatePath(spaceFilesDir, "garden")
+	file := wk.StatePath(people.SpaceFilesDir, "garden")
 	if err := os.Chmod(file, 0); err != nil {
 		t.Fatal(err)
 	}

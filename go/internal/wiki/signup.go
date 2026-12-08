@@ -14,15 +14,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"net/mail"
 	"os"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strings"
 	"sync"
 	"time"
 	"zonewiki/internal/oplog"
+	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/taskmodel"
@@ -71,22 +70,6 @@ func SignupWho(s *Settings) string {
 		return ""
 	}
 	return " with an address at " + OrList(s.SignupDomains)
-}
-
-var domainRE = regexp.MustCompile(`^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z][a-z0-9-]*[a-z0-9]$`)
-
-// ValidEmail: a bare address, user@domain, nothing else (no name, no
-// comments), as a mail header can carry it.
-func ValidEmail(s string) bool {
-	if len(s) > 254 || strings.ContainsAny(s, " \t\r\n<>\"(),;:\\[]") {
-		return false
-	}
-	a, err := mail.ParseAddress(s)
-	if err != nil || a.Name != "" || a.Address != s {
-		return false
-	}
-	_, domain, _ := strings.Cut(s, "@")
-	return domainRE.MatchString(strings.ToLower(domain))
 }
 
 // DomainAllowed: the address is in one of the signup-domains (or there
@@ -162,7 +145,7 @@ func (wk *Wiki) MailSignup(s *Settings, email string) error {
 		if open >= signupsOpen {
 			return nil, ErrTooManySignups
 		}
-		return append(links, WelcomeLink{Hash: HashToken(token), Kind: "signup", Email: email,
+		return append(links, WelcomeLink{Hash: people.HashToken(token), Kind: "signup", Email: email,
 			Expires: wk.Now().Add(signupLifetime).UTC().Truncate(time.Second)}), nil
 	})
 	if err != nil {
@@ -175,7 +158,7 @@ func (wk *Wiki) MailSignup(s *Settings, email string) error {
 		app, s.BaseURL, LinkURL(s.BaseURL, token)))
 	if err != nil {
 		_ = wk.changeLinks(func(links []WelcomeLink) ([]WelcomeLink, error) {
-			return slices.DeleteFunc(links, func(l WelcomeLink) bool { return l.Hash == HashToken(token) }), nil
+			return slices.DeleteFunc(links, func(l WelcomeLink) bool { return l.Hash == people.HashToken(token) }), nil
 		})
 	}
 	return err
@@ -315,12 +298,12 @@ func (wk *Wiki) UseSignup(link *WelcomeLink, name, password string) (hash string
 	switch {
 	case !place.UserNameRE.MatchString(name):
 		return "", false, Refuse(msgSignupNameInvalid)
-	case NewUserNameRefused(name):
-		return "", false, RefuseSaid(RefusedInvalid, ReservedNameMsg(name))
+	case people.NewUserNameRefused(name):
+		return "", false, RefuseSaid(RefusedInvalid, people.ReservedNameMsg(name))
 	case s.Users[name] != nil, LinkFor(links, name) != nil, wk.userNameHasHistory(name):
 		return "", false, Refuse(msgSignupNameTaken, name)
 	}
-	hash = HashPassword(password)
+	hash = people.HashPassword(password)
 	err = wk.ChangeSettings(name, func(f *settingsfile.File) error {
 		// As the file is now: sign-up may have gone off since the form
 		// was shown, its role or approval changed.
@@ -341,7 +324,7 @@ func (wk *Wiki) UseSignup(link *WelcomeLink, name, password string) (hash string
 			}
 		}
 		f.Set(name, "password", hash)
-		if now.SignupRole != RoleEditor {
+		if now.SignupRole != people.RoleEditor {
 			f.Set(name, "role", now.SignupRole)
 		}
 		pending = now.SignupApproval

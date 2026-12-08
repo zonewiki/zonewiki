@@ -6,7 +6,6 @@ package wiki
 
 import (
 	"crypto/rand"
-	"crypto/subtle"
 	"encoding/hex"
 	"os"
 	"path/filepath"
@@ -20,11 +19,6 @@ func NewToken() string {
 	raw := make([]byte, 32)
 	_, _ = rand.Read(raw)
 	return hex.EncodeToString(raw)
-}
-
-// SameSecret compares in constant time, as bytes, so non-ASCII passwords work.
-func SameSecret(given, secret string) bool {
-	return subtle.ConstantTimeCompare([]byte(given), []byte(secret)) == 1
 }
 
 // SecretKey signs session cookies: one Zonewiki made once and keeps in

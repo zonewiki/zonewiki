@@ -12,6 +12,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"zonewiki/internal/people"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
 )
@@ -336,9 +337,9 @@ func TestUserSession(t *testing.T) {
 	// A new password ends the sessions of the old one, the same password
 	// set again too (a new salt); the other users' stay.
 	bob := session("bob")
-	wk.Settings().Users["alice"].PasswordHash = wiki.HashPassword("pw")
+	wk.Settings().Users["alice"].PasswordHash = people.HashPassword("pw")
 	alice = session("alice")
-	wk.Settings().Users["alice"] = &wiki.User{Name: "alice", PasswordHash: wiki.HashPassword("pw")}
+	wk.Settings().Users["alice"] = &wiki.User{Name: "alice", PasswordHash: people.HashPassword("pw")}
 	if _, ok, _ := web(wk).signedIn(wk.Settings(), withCookie(alice)); ok {
 		t.Error("a session of the old password passes")
 	}
@@ -355,9 +356,9 @@ func TestUserSession(t *testing.T) {
 		t.Error("a user removed and added again has their old sessions")
 	}
 	// The wiki's password likewise.
-	wk.Settings().Users, wk.Settings().PasswordHash = nil, wiki.HashPassword("pw")
+	wk.Settings().Users, wk.Settings().PasswordHash = nil, people.HashPassword("pw")
 	anyone = session("")
-	wk.Settings().PasswordHash = wiki.HashPassword("new")
+	wk.Settings().PasswordHash = people.HashPassword("new")
 	if _, ok, _ := web(wk).signedIn(wk.Settings(), withCookie(anyone)); ok {
 		t.Error("a session of the wiki's old password passes")
 	}

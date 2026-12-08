@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/asker"
+	"zonewiki/internal/people"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
 )
@@ -72,7 +73,7 @@ func TestMyTasks(t *testing.T) {
 	// wherever it is (in a list left out too), and in nobody else's; one's own
 	// tasks are, but those of a list left out.
 	wikitest.WithUsers(t, wk, "alice", "bob", "vera")
-	wk.Settings().Users["vera"].Role = wiki.RoleViewer
+	wk.Settings().Users["vera"].Role = people.RoleViewer
 	wikitest.MustList(t, wk, "alice", "diary", true)
 	wikitest.MustList(t, wk, "alice", "someday", true)
 	wikitest.NewTask(t, wk, "alice", "Bob's report", false, "list", "work", "assignee", "bob")

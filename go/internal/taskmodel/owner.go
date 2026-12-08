@@ -94,7 +94,7 @@ func (o Owner) Space() (string, bool) {
 	return space, ok
 }
 
-// privateSpace: the user and space of a private space's owner, cut at the
+// PrivateSpace: the user and space of a private space's owner, cut at the
 // first "/"; false for a group's, the shared one, a text without "/" or
 // with an empty part.
 func (o Owner) privateSpace() (user, space string, ok bool) {

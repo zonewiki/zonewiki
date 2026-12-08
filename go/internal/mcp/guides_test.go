@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/asker"
+	"zonewiki/internal/people"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
 )
@@ -136,7 +137,7 @@ func TestAGuideChangedOnDiskIsGivenAsTheCheckCountsIt(t *testing.T) {
 func TestAGuideWrittenCountsWhatItPullsInAtOnce(t *testing.T) {
 	wk := wikitest.New(t, map[string]string{"wiki-guide": "# G\n\nRule G.\n", "y": "# Y\n\nRule-Y-end\n", "zz": "# P\n"})
 	wikitest.WithGroups(t, wk, nil, "alice", "root")
-	wk.Settings().Users["root"].Role = wiki.RoleAdmin
+	wk.Settings().Users["root"].Role = people.RoleAdmin
 	alice := wiki.AsUser("alice")
 	if wk.ReadOnly(alice, "y") {
 		t.Fatal("y counted before")

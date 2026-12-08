@@ -17,6 +17,7 @@ import (
 	"slices"
 	"time"
 	"zonewiki/internal/oplog"
+	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/settingsfile"
 )
@@ -102,11 +103,11 @@ func (wk *Wiki) MakeLink(s *Settings, kind, name, role, by string) (string, erro
 		return "", fmt.Errorf("%q isn't a user name. Use lowercase letters, digits and hyphens (e.g. alice, mary-ann).", name)
 	case s.Users == nil:
 		return "", errors.New("this wiki has no users: add the first one on the host (zonewiki user add NAME).")
-	case kind == "invite" && NewUserNameRefused(name):
-		return "", errors.New(ReservedNameMsg(name).String())
+	case kind == "invite" && people.NewUserNameRefused(name):
+		return "", errors.New(people.ReservedNameMsg(name).String())
 	case kind == "invite" && s.Users[name] != nil:
 		return "", fmt.Errorf("%s is a user already. For a new password, make them a reset link.", name)
-	case kind == "invite" && !slices.Contains(Roles, role):
+	case kind == "invite" && !slices.Contains(people.Roles, role):
 		return "", fmt.Errorf("%q isn't a role. Use admin, editor or viewer.", role)
 	case kind == "reset" && s.Users[name] == nil:
 		return "", fmt.Errorf("there is no user %s.", name)
@@ -124,7 +125,7 @@ func (wk *Wiki) MakeLink(s *Settings, kind, name, role, by string) (string, erro
 			return nil, errors.New("you are no admin any more.")
 		}
 		links = slices.DeleteFunc(links, func(l WelcomeLink) bool { return l.User == name })
-		return append(links, WelcomeLink{Hash: HashToken(token), User: name, Kind: kind, Role: role, By: by,
+		return append(links, WelcomeLink{Hash: people.HashToken(token), User: name, Kind: kind, Role: role, By: by,
 			Expires: wk.Now().Add(lifetime).UTC().Truncate(time.Second)}), nil
 	})
 	return token, err
@@ -180,7 +181,7 @@ func (wk *Wiki) FindLink(token string) *WelcomeLink {
 		return nil
 	}
 	for i := range links {
-		if TokenMatches(token, links[i].Hash) && MadeByAdmin(wk.Settings(), links[i]) {
+		if people.TokenMatches(token, links[i].Hash) && MadeByAdmin(wk.Settings(), links[i]) {
 			return &links[i]
 		}
 	}
@@ -212,7 +213,7 @@ func (wk *Wiki) linkOpens(f *settingsfile.File, link *WelcomeLink) (*Settings, e
 	if err != nil {
 		return nil, err
 	}
-	s, err := LoadSettings(f)
+	s, err := people.LoadSettings(f)
 	if err != nil {
 		return nil, err
 	}
@@ -226,7 +227,7 @@ func (wk *Wiki) linkOpens(f *settingsfile.File, link *WelcomeLink) (*Settings, e
 // the settings file (logged as the user's: they chose it), and
 // the link gone; the password's hash, for the session.
 func (wk *Wiki) UseLink(link *WelcomeLink, password string) (string, error) {
-	hash := HashPassword(password)
+	hash := people.HashPassword(password)
 	err := wk.ChangeSettings(link.User, func(f *settingsfile.File) error {
 		if _, err := wk.linkOpens(f, link); err != nil {
 			return err
@@ -241,7 +242,7 @@ func (wk *Wiki) UseLink(link *WelcomeLink, password string) (string, error) {
 			return errors.New("this wiki has no users any more. Ask whoever sent the link.")
 		}
 		f.Set(link.User, "password", hash)
-		if link.Kind == "invite" && link.Role != "" && link.Role != RoleEditor {
+		if link.Kind == "invite" && link.Role != "" && link.Role != people.RoleEditor {
 			f.Set(link.User, "role", link.Role)
 		}
 		return nil

@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"zonewiki/internal/people"
 	"zonewiki/internal/wiki"
 )
 
@@ -56,7 +57,7 @@ func TestTheFirstUserAddedWithFoldersToMoveSaysRestart(t *testing.T) {
 		if code := userMain(wk, []string{"add", "alice"}, getenv, strings.NewReader("password\npassword\n"), &out, &errs); code != 0 {
 			t.Fatalf("add alice: %d %q", code, errs.String())
 		}
-		b, _ := os.ReadFile(filepath.Join(dir, wiki.ConfigName()))
+		b, _ := os.ReadFile(filepath.Join(dir, people.ConfigName()))
 		if said := out.String(); !strings.Contains(string(b), "[user alice]") || strings.Contains(said, "restart") != folder ||
 			folder && !strings.Contains(said, "without a login where it had none") {
 			t.Errorf("folder %v: the file %q, said %q", folder, b, said)
@@ -72,8 +73,8 @@ func TestTheFirstUserWaitingDoesNotEndTheWikisTokenYet(t *testing.T) {
 	dir := t.TempDir()
 	if err := os.MkdirAll(filepath.Join(dir, "private", "alice"), 0o777); err != nil ||
 		os.WriteFile(filepath.Join(dir, "private", "alice", "diary.md"), []byte("# D\n"), 0o666) != nil ||
-		os.MkdirAll(filepath.Join(dir, wiki.StateDirName), 0o700) != nil ||
-		os.WriteFile(filepath.Join(dir, wiki.ConfigName()), []byte("mcp-token = "+wiki.HashToken("tok")+"\n"), 0o600) != nil {
+		os.MkdirAll(filepath.Join(dir, people.StateDirName), 0o700) != nil ||
+		os.WriteFile(filepath.Join(dir, people.ConfigName()), []byte("mcp-token = "+people.HashToken("tok")+"\n"), 0o600) != nil {
 		t.Fatal("the folder and the token")
 	}
 	getenv := func(k string) string { return map[string]string{"ZONE_DATA": dir}[k] }
@@ -105,12 +106,12 @@ func TestAHostCommandOnABrokenSettingsFileIsRefused(t *testing.T) {
 	if err := os.WriteFile(main, []byte("members = alice:owns, dave:writes\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	config := filepath.Join(dir, wiki.ConfigName())
+	config := filepath.Join(dir, people.ConfigName())
 	b, err := os.ReadFile(config)
 	if err != nil {
 		t.Fatal(err)
 	}
-	broken := string(b) + "\n[user dave]\npassword = " + wiki.HashPassword("dave-pw") + "\nrole = boss\n"
+	broken := string(b) + "\n[user dave]\npassword = " + people.HashPassword("dave-pw") + "\nrole = boss\n"
 	for _, args := range [][]string{{"role", "dave", "editor"}, {"remove", "dave"}} {
 		if err := os.WriteFile(config, []byte(broken), 0o600); err != nil {
 			t.Fatal(err)

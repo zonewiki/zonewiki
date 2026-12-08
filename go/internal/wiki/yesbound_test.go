@@ -3,6 +3,7 @@ package wiki
 import (
 	"errors"
 	"testing"
+	"zonewiki/internal/people"
 )
 
 // yesBoundSpaces: the spaces shed and barn, both titled Store, alice
@@ -116,7 +117,7 @@ func endSpaceYes(wk *Wiki, user Asker, name, pages, to, folderText string) strin
 // restoreSpaceYes: the yes to restoring the space name as user asks it,
 // as its file has it now; "" where it is refused.
 func restoreSpaceYes(wk *Wiki, user Asker, name string) string {
-	ask, err := wk.restoreAsk(user, readSpace(wk.StatePath(spaceFilesDir, name), name))
+	ask, err := wk.restoreAsk(user, people.ReadSpace(wk.StatePath(people.SpaceFilesDir, name), name))
 	if err != nil {
 		return ""
 	}
@@ -127,7 +128,7 @@ func restoreSpaceYes(wk *Wiki, user Asker, name string) string {
 // entries, asked from the list its file has now; "" where it asks
 // nothing.
 func spaceMembersYes(wk *Wiki, name string, entries []SpaceEntry) string {
-	if asked := wk.membersAsked(readSpace(wk.StatePath(spaceFilesDir, name), name), entries); asked != nil {
+	if asked := wk.membersAsked(people.ReadSpace(wk.StatePath(people.SpaceFilesDir, name), name), entries); asked != nil {
 		return asked.Digest()
 	}
 	return ""

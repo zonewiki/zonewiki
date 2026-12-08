@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 	"zonewiki/internal/asker"
+	"zonewiki/internal/people"
 	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
@@ -162,7 +163,7 @@ func TestAuthCodes(t *testing.T) {
 func TestAConnectionsReach(t *testing.T) {
 	wk := wikitest.New(t, nil)
 	wikitest.WithGroups(t, wk, nil, "alice:dev,ops", "carol")
-	wk.Settings().Users["carol"].Role = wiki.RoleViewer
+	wk.Settings().Users["carol"].Role = people.RoleViewer
 	alice := wiki.AsUser("alice")
 	spaces := func(g ...string) *[]string {
 		g = append([]string{}, g...)
@@ -198,7 +199,7 @@ func TestAConnectionsReach(t *testing.T) {
 	// (hr, made for carol), one that isn't (qa), a group's name and a
 	// choice that is none.
 	wikitest.WithGroups(t, wk, nil, "alice:dev,ops", "carol:hr")
-	wk.Settings().Users["carol"].Role = wiki.RoleViewer
+	wk.Settings().Users["carol"].Role = people.RoleViewer
 	for _, see := range [][]string{{"space:hr"}, {"space:qa"}, {"group:dev"}, {"space:"}, {"everything"}, {"space:main", "space:dev", "space:ops", "space:hr"}} {
 		if _, _, ok := web(wk).chooseReach(wk.Settings(), alice, everything, form("write", append([]string{"private"}, see...)...)); ok {
 			t.Errorf("%v: taken", see)
@@ -271,7 +272,7 @@ func TestACodeExchangedAsItsUserGoesMakesNoConnection(t *testing.T) {
 	clientID := oauthClient{Name: "C", Redirects: []string{cb}}.id(sv)
 	verifier := strings.Repeat("a", 43)
 	sum := sha256.Sum256([]byte(verifier))
-	code := sv.newCode(wiki.AuthCode{User: "alice", Client: "C", ClientHash: wiki.HashToken(clientID), RedirectURI: cb,
+	code := sv.newCode(wiki.AuthCode{User: "alice", Client: "C", ClientHash: people.HashToken(clientID), RedirectURI: cb,
 		RedirectHost: "client.example", Challenge: base64.RawURLEncoding.EncodeToString(sum[:])})
 	form := url.Values{"grant_type": {"authorization_code"}, "code": {code}, "client_id": {clientID},
 		"redirect_uri": {cb}, "code_verifier": {verifier}}.Encode()
@@ -298,7 +299,7 @@ func TestACodeExchangedAsItsUserGoesMakesNoConnection(t *testing.T) {
 		t.Error("a connection made for a removed user works")
 	}
 	// A new user named alice, by an admin: not the one who allowed it.
-	change(t, wk, func(f *settingsfile.File) { f.Set("alice", "password", wiki.HashPassword("other-pw")) })()
+	change(t, wk, func(f *settingsfile.File) { f.Set("alice", "password", people.HashPassword("other-pw")) })()
 	if _, _, _, ok := sv.connectionUser(wk.Settings(), tokens.Access); ok {
 		t.Error("a connection made for a removed user works for the new user of that name")
 	}
@@ -308,11 +309,11 @@ func TestACodeExchangedAsItsUserGoesMakesNoConnection(t *testing.T) {
 // with the reload, as one the admin page removes does: else they came
 // alive again for a user later made under that name.
 func TestAUserRemovedByHandLosesTheirConnections(t *testing.T) {
-	bob := "[user bob]\npassword = " + wiki.HashPassword("bob-pw") + "\nrole = admin\n"
-	wk, path := wikitest.ConfigWiki(t, "[user alice]\npassword = "+wiki.HashPassword("alice-pw")+"\n"+bob)
+	bob := "[user bob]\npassword = " + people.HashPassword("bob-pw") + "\nrole = admin\n"
+	wk, path := wikitest.ConfigWiki(t, "[user alice]\npassword = "+people.HashPassword("alice-pw")+"\n"+bob)
 	yes := func(string) bool { return true }
 	for _, user := range []string{"alice", "bob"} {
-		if _, _, err := wk.NewGrant(user, "C", wiki.HashToken("c"), "client.example", wiki.Less{}, yes); err != nil {
+		if _, _, err := wk.NewGrant(user, "C", people.HashToken("c"), "client.example", wiki.Less{}, yes); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -337,7 +338,7 @@ func TestACodeExchangedAsItsUserIsDisabledMakesNoConnection(t *testing.T) {
 	clientID := oauthClient{Name: "C", Redirects: []string{cb}}.id(sv)
 	verifier := strings.Repeat("a", 43)
 	sum := sha256.Sum256([]byte(verifier))
-	code := sv.newCode(wiki.AuthCode{User: "alice", Client: "C", ClientHash: wiki.HashToken(clientID), RedirectURI: cb,
+	code := sv.newCode(wiki.AuthCode{User: "alice", Client: "C", ClientHash: people.HashToken(clientID), RedirectURI: cb,
 		RedirectHost: "client.example", Challenge: base64.RawURLEncoding.EncodeToString(sum[:])})
 	form := url.Values{"grant_type": {"authorization_code"}, "code": {code}, "client_id": {clientID},
 		"redirect_uri": {cb}, "code_verifier": {verifier}}.Encode()

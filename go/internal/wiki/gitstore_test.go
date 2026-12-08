@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 	"zonewiki/internal/gitrepo"
+	"zonewiki/internal/people"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
 )
@@ -573,7 +574,7 @@ func TestCommitDrafts(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
 	}
-	wk, _ := wikitest.ConfigWiki(t, "[user alice]\npassword = "+wiki.HashPassword("alice-pw")+"\n[user bob]\npassword = "+wiki.HashPassword("bob-pw")+"\n")
+	wk, _ := wikitest.ConfigWiki(t, "[user alice]\npassword = "+people.HashPassword("alice-pw")+"\n[user bob]\npassword = "+people.HashPassword("bob-pw")+"\n")
 	wk.Cfg.GitEnabled = true
 	wk.GitSetup()
 	t.Cleanup(func() { wk.ForgetDrafts("p.md", "q.md") })
@@ -600,7 +601,7 @@ func TestCommitDraftsOfAFile(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
 	}
-	wk, _ := wikitest.ConfigWiki(t, "[user alice]\npassword = "+wiki.HashPassword("alice-pw")+"\n")
+	wk, _ := wikitest.ConfigWiki(t, "[user alice]\npassword = "+people.HashPassword("alice-pw")+"\n")
 	wk.Cfg.GitEnabled = true
 	wk.GitSetup()
 	path := filepath.Join(wk.Cfg.Data, "uploads", "x.png")
@@ -667,7 +668,7 @@ func TestMissingUsersAsksTheSettingsNotTheFile(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
 	}
-	removed := wikitest.MustParse(t, "locale = de\n[user maria]\npassword = "+wiki.HashPassword("pw")+"\n")
+	removed := wikitest.MustParse(t, "locale = de\n[user maria]\npassword = "+people.HashPassword("pw")+"\n")
 	removed.RemoveUser("maria")
 	noLogin := map[string]string{
 		"missing": "", "empty": "", "comments only": "# a vacation's notes\n\n# nothing set\n",
@@ -681,11 +682,11 @@ func TestMissingUsersAsksTheSettingsNotTheFile(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		f, err := wiki.ReadConfigFile(wk.ConfigPath())
+		f, err := people.ReadConfigFile(wk.ConfigPath())
 		if err != nil {
 			t.Fatal(err)
 		}
-		s, err := wiki.LoadSettings(f)
+		s, err := people.LoadSettings(f)
 		if err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}
@@ -715,7 +716,7 @@ func TestMissingUsersAsksTheSettingsNotTheFile(t *testing.T) {
 		}
 	}
 	t.Setenv("PATH", t.TempDir()) // git asked would fail
-	for _, text := range []string{"[user maria]\npassword = " + wiki.HashPassword("pw") + "\n", "password = " + wiki.HashPassword("pw") + "\n"} {
+	for _, text := range []string{"[user maria]\npassword = " + people.HashPassword("pw") + "\n", "password = " + people.HashPassword("pw") + "\n"} {
 		if err := starts(wk, "a login", text); err != nil {
 			t.Errorf("a login, %q: %v", text, err)
 		}

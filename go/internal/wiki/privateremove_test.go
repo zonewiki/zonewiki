@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"zonewiki/internal/people"
 
 	"zonewiki/internal/taskmodel"
 )
@@ -287,7 +288,7 @@ func TestEndOverAStrayListEntryNamesItOnlyToTheSpace(t *testing.T) {
 	if _, err := wk.EndSpaceOp(AsUser("dana"), "dev", "", "", "", "", false); err == nil || strings.Contains(err.Error(), "secretplans") || !strings.Contains(err.Error(), folder+" can't be read") {
 		t.Errorf("an admin outside the space: %v", err)
 	}
-	wk.Settings().Users["alice"].Role = RoleAdmin // in dev, to manage it
+	wk.Settings().Users["alice"].Role = people.RoleAdmin // in dev, to manage it
 	if _, err := wk.EndSpaceOp(AsUser("alice"), "dev", "", "", "", "", false); err == nil || !strings.Contains(err.Error(), folder+"lists/secretplans can't be read") {
 		t.Errorf("a member: %v", err)
 	}

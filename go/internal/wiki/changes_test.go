@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/jsonobj"
+	"zonewiki/internal/people"
 	"zonewiki/internal/taskmodel"
 )
 
@@ -191,7 +192,9 @@ func changesSay(wk *Wiki, user string) string {
 // docs/spec/rendering.md).
 func TestMovedPagesAreCountedWhereTheReaderSees(t *testing.T) {
 	t.Parallel()
-	user := func(name string) string { return "[user " + name + "]\npassword = " + HashPassword(name+"-pw") + "\n" }
+	user := func(name string) string {
+		return "[user " + name + "]\npassword = " + people.HashPassword(name+"-pw") + "\n"
+	}
 	wk, _ := configWiki(t, user("alice")+user("bob"))
 	wk.Cfg.GitEnabled = true
 	if err := wk.GitSetup(); err != nil {
@@ -498,7 +501,7 @@ func commitsChangesOneByOne(wk *Wiki, shas []string) map[string][]FileChange {
 func pastWiki(t *testing.T) *Wiki {
 	t.Helper()
 	user := func(name, more string) string {
-		return "[user " + name + "]\npassword = " + HashPassword(name+"-pw") + "\n" + more
+		return "[user " + name + "]\npassword = " + people.HashPassword(name+"-pw") + "\n" + more
 	}
 	wk, _ := configWiki(t, user("alice", "groups = dev, ops\n")+user("bob", "groups = ops\n")+user("carol", "role = admin\n")+
 		user("vera", "role = viewer\ngroups = dev\n")+user("dan", ""))
@@ -645,12 +648,12 @@ func TestThePastIsToldAlikeAskedOncePerPlace(t *testing.T) {
 // asked alone.
 func TestAPastSeerAsksAnewOnceTheSettingsChange(t *testing.T) {
 	t.Parallel()
-	wk, _ := configWiki(t, "[user alice]\npassword = "+HashPassword("a")+"\ngroups = dev\n[user bob]\npassword = "+HashPassword("b")+"\n")
+	wk, _ := configWiki(t, "[user alice]\npassword = "+people.HashPassword("a")+"\ngroups = dev\n[user bob]\npassword = "+people.HashPassword("b")+"\n")
 	past := wk.pastSeer(AsUser("alice"))
 	if !past.at("spaces/dev/plan.md", "") {
 		t.Fatal("alice, in dev, doesn't see spaces/dev/plan.md")
 	}
-	if err := wk.SetSpaceMembers("", "dev", []SpaceEntry{{"bob", SpaceOwns}}); err != nil {
+	if err := wk.SetSpaceMembers("", "dev", []SpaceEntry{{Who: "bob", Role: people.SpaceOwns}}); err != nil {
 		t.Fatal(err)
 	}
 	if wk.CanSeeInHistoryAt(AsUser("alice"), "spaces/dev/plan.md", "") {
@@ -744,7 +747,7 @@ func TestAFirstCommitsRegistryIsReadWithoutABefore(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
 	}
-	wk, _ := configWiki(t, "[user alice]\npassword = "+HashPassword("alice-pw")+"\ngroups = dev\n[user bob]\npassword = "+HashPassword("bob-pw")+"\n")
+	wk, _ := configWiki(t, "[user alice]\npassword = "+people.HashPassword("alice-pw")+"\ngroups = dev\n[user bob]\npassword = "+people.HashPassword("bob-pw")+"\n")
 	path := wk.TaskFiles.ListsPath(taskmodel.SpaceOwner("dev"))
 	if err := os.MkdirAll(filepath.Dir(path), 0o777); err != nil {
 		t.Fatal(err)

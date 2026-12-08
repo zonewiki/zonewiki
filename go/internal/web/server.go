@@ -25,6 +25,7 @@ import (
 	"syscall"
 	"time"
 	"zonewiki/internal/oplog"
+	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/wiki"
 )
@@ -126,9 +127,9 @@ func (sv *Server) LogStartWarnings(s *wiki.Settings) {
 	} else if sv.wk.SignupOn(s) {
 		oplog.Logf("sign-up is on: anyone%s can make an account at %s/signup, as %s", wiki.SignupWho(s), s.BaseURL, s.SignupRole)
 	}
-	if sv.wk.Cfg.Public != "" && s.Users[wiki.VisitorAuthor] != nil {
+	if sv.wk.Cfg.Public != "" && s.Users[people.VisitorAuthor] != nil {
 		oplog.Logf("The user %q has the name a public wiki's visitors commit under (ZONE_PUBLIC): the history "+
-			"can't tell their changes from a visitor's. Give them another name.", wiki.VisitorAuthor)
+			"can't tell their changes from a visitor's. Give them another name.", people.VisitorAuthor)
 	}
 	switch {
 	case sv.wk.Cfg.Public != "" && s.Users == nil:
@@ -640,7 +641,7 @@ func (sv *Server) apiHealth(w http.ResponseWriter, r *http.Request) {
 	if msg := sv.wk.SettingsError(); msg != "" {
 		s := sv.wk.Settings()
 		if _, ok, _ := sv.signedIn(s, r); s.AuthOn() && !ok {
-			msg = wiki.ConfigName() + " has an error, or a change Zonewiki doesn't take while it runs: see Zonewiki's log " +
+			msg = people.ConfigName() + " has an error, or a change Zonewiki doesn't take while it runs: see Zonewiki's log " +
 				"(./run.sh logs), or run zonewiki config check"
 		}
 		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": msg})

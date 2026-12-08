@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"zonewiki/internal/people"
 	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
@@ -20,7 +21,7 @@ import (
 func TestLinkAddresses(t *testing.T) {
 	wk := wikitest.New(t, nil)
 	wikitest.WithUsers(t, wk, "alice")
-	wk.Settings().Users["alice"].Role = wiki.RoleAdmin // who makes links
+	wk.Settings().Users["alice"].Role = people.RoleAdmin // who makes links
 	shown := regexp.MustCompile(`<code class="users-link">([^<]*)</code>`)
 	for i, c := range []struct {
 		base, proto, want string
@@ -75,7 +76,7 @@ func TestLinkAddresses(t *testing.T) {
 func TestAnInviteOfALoweredAdminMakesNoUser(t *testing.T) {
 	wk := raceWiki(t)
 	sv := web(wk)
-	token, err := wk.MakeLink(wk.Settings(), "invite", "eve", wiki.RoleAdmin, "bob")
+	token, err := wk.MakeLink(wk.Settings(), "invite", "eve", people.RoleAdmin, "bob")
 	if err != nil {
 		t.Skipf("no link: %v", err)
 	}
@@ -83,7 +84,7 @@ func TestAnInviteOfALoweredAdminMakesNoUser(t *testing.T) {
 	req := httptest.NewRequest("POST", "/welcome/"+token, nil)
 	req.Body = &swapBody{r: strings.NewReader(form), swap: func() {
 		change(t, wk, func(f *settingsfile.File) {
-			f.Set("alice", "role", wiki.RoleAdmin)
+			f.Set("alice", "role", people.RoleAdmin)
 			f.Unset("bob", "role")
 		})()
 	}}
@@ -105,7 +106,7 @@ func TestAnInviteOfALoweredAdminMakesNoUser(t *testing.T) {
 func TestARevokedInviteMakesNoUser(t *testing.T) {
 	wk := raceWiki(t)
 	sv := web(wk)
-	token, err := wk.MakeLink(wk.Settings(), "invite", "eve", wiki.RoleAdmin, "bob")
+	token, err := wk.MakeLink(wk.Settings(), "invite", "eve", people.RoleAdmin, "bob")
 	if err != nil {
 		t.Fatal(err)
 	}

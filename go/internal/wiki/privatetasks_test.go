@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 
 	"zonewiki/internal/settingsfile"
@@ -248,7 +249,7 @@ func TestAPrivateSpacesListIsAddressedByItsUserAlone(t *testing.T) {
 	}
 	for name, text := range map[string]*string{"removed": nil, "unreadable": ptr("[[[\n")} {
 		if text == nil {
-			if err := os.Remove(wk.StatePath(spaceFilesDir, "~alice/journal")); err != nil {
+			if err := os.Remove(wk.StatePath(people.SpaceFilesDir, "~alice/journal")); err != nil {
 				t.Fatal(err)
 			}
 			wk.takeSpacesNow()
@@ -326,7 +327,7 @@ func TestAPlainListNameInAPrivateSpaceIsTheSpaces(t *testing.T) {
 	if text, _ := ReadText(wk.SafePath("spaces/~/alice/day")); !strings.Contains(text, "[[tasks: list=private/journal/days]]") {
 		t.Errorf("a move out of the journal: %s", text)
 	}
-	if err := os.Remove(wk.StatePath(spaceFilesDir, "~alice/journal")); err != nil {
+	if err := os.Remove(wk.StatePath(people.SpaceFilesDir, "~alice/journal")); err != nil {
 		t.Fatal(err)
 	}
 	wk.takeSpacesNow()
@@ -353,7 +354,7 @@ func plainNameUnderABrokenFile(t *testing.T, how string) {
 		withUsers(t, wk, "alice", "bob")
 		mustList(t, wk, "alice", "todo", true)
 		writeSpace(t, wk, "~alice/journal", "title = Journal\n")
-		file := wk.StatePath(spaceFilesDir, "~alice/journal")
+		file := wk.StatePath(people.SpaceFilesDir, "~alice/journal")
 		switch how {
 		case "unparsable":
 			writeSpace(t, wk, "~alice/journal", "[[[\n")
@@ -368,7 +369,7 @@ func plainNameUnderABrokenFile(t *testing.T, how string) {
 			wk.takeSpacesNow()
 			unreadable(t, filepath.Dir(file))
 		case "spaces' folder unreadable":
-			unreadable(t, wk.StatePath(spaceFilesDir))
+			unreadable(t, wk.StatePath(people.SpaceFilesDir))
 		}
 		wk.takeSpacesNow()
 		alice, day := AsUser("alice"), "spaces/~/alice/journal/day"
@@ -402,7 +403,7 @@ func TestAPrivateSpacesFolderReadableAgainGivesBackPlainNames(t *testing.T) {
 	withUsers(t, wk, "alice", "bob")
 	mustList(t, wk, "alice", "todo", true)
 	writeSpace(t, wk, "~alice/journal", "title = Journal\n")
-	file := wk.StatePath(spaceFilesDir, "~alice/journal")
+	file := wk.StatePath(people.SpaceFilesDir, "~alice/journal")
 	if err := os.Remove(file); err != nil {
 		t.Fatal(err)
 	}
@@ -487,14 +488,14 @@ func TestAListIsMadeInAPrivateSpaceByItsUserAlone(t *testing.T) {
 	}
 	writeSpace(t, wk, "~alice/journal", "[[[\n")
 	refused(alice, "journal", "unreadable")
-	if err := os.Remove(wk.StatePath(spaceFilesDir, "~alice/journal")); err != nil {
+	if err := os.Remove(wk.StatePath(people.SpaceFilesDir, "~alice/journal")); err != nil {
 		t.Fatal(err)
 	}
 	wk.takeSpacesNow()
 	refused(alice, "journal", "removed")
 	// A removed space that never had a list gets no _tasks/ folder.
 	writeSpace(t, wk, "~alice/diary", "title = Diary\n")
-	if err := os.Remove(wk.StatePath(spaceFilesDir, "~alice/diary")); err != nil {
+	if err := os.Remove(wk.StatePath(people.SpaceFilesDir, "~alice/diary")); err != nil {
 		t.Fatal(err)
 	}
 	wk.takeSpacesNow()

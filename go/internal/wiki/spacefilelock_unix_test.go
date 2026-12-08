@@ -9,6 +9,7 @@ import (
 	"syscall"
 	"testing"
 	"time"
+	"zonewiki/internal/people"
 
 	"zonewiki/internal/settingsfile"
 )
@@ -19,7 +20,7 @@ import (
 // and the lock is tried once the file is written.
 func TestAMadeSpacesLogLineIsWrittenUnderItsFilesLock(t *testing.T) {
 	wk := spacesWiki(t)
-	log := wk.StatePath(spacesLogName)
+	log := wk.StatePath(people.SpacesLogName)
 	_ = os.Remove(log)
 	if err := syscall.Mkfifo(log, 0o600); err != nil {
 		t.Fatal(err)
@@ -38,11 +39,11 @@ func TestAMadeSpacesLogLineIsWrittenUnderItsFilesLock(t *testing.T) {
 	go func() {
 		done <- wk.editSpaceFile("alice", "dev", func(f *settingsfile.File, _ Space, _ *spaceLogLine) { f.Set("", "title", "Dev two") })
 	}()
-	for b, _ := os.ReadFile(wk.StatePath(spaceFilesDir, "dev")); !strings.Contains(string(b), "Dev two"); b, _ = os.ReadFile(wk.StatePath(spaceFilesDir, "dev")) {
+	for b, _ := os.ReadFile(wk.StatePath(people.SpaceFilesDir, "dev")); !strings.Contains(string(b), "Dev two"); b, _ = os.ReadFile(wk.StatePath(people.SpaceFilesDir, "dev")) {
 		time.Sleep(time.Millisecond)
 	}
 	time.Sleep(50 * time.Millisecond)
-	lock, err := os.OpenFile(filepath.Join(wk.StatePath(spaceFilesDir), ".dev.lock"), os.O_RDWR, 0)
+	lock, err := os.OpenFile(filepath.Join(wk.StatePath(people.SpaceFilesDir), ".dev.lock"), os.O_RDWR, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
