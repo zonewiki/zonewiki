@@ -139,7 +139,9 @@ func TestNewsForMatchesToldOf(t *testing.T) {
 			task.ClosedAt = "2026-01-03T10:00:00Z"
 			task.History = append(task.History, HistoryEntry{At: task.ClosedAt, Event: "closed", By: "frank"})
 		}},
-		{name: "private space's task, file gone", reader: "alice", task: func(task *Task) {
+		// A private space's task is nobody's news (NewsFor returns early); only
+		// FollowedBy is compared here. No space file is made, so none is gone.
+		{name: "private space's task (no news)", reader: "alice", task: func(task *Task) {
 			task.Owner = taskmodel.PrivateSpaceOwner("alice", "shed")
 		}},
 	}
