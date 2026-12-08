@@ -113,7 +113,9 @@ func (wk *Wiki) folderMoveRefused(user Asker, from, to string) error {
 // A–Z by slug, and whether it holds anything at all but its task folder
 // (_tasks/) and its uploads (_assets/), which stay with the place
 // (removePlaceFolder): pages, other files; a part of it that can't be read
-// holds something, so it is never taken for empty.
+// holds something, so it is never taken for empty, as does an _assets or
+// _tasks that is no real folder (a file, a link), and a page the index
+// holds.
 func (wk *Wiki) folderHolds(from string) (paths []string, holds bool) {
 	dir := filepath.Join(wk.Cfg.Data, from)
 	for _, p := range wk.SortedPages() {
@@ -122,10 +124,11 @@ func (wk *Wiki) folderHolds(from string) (paths []string, holds bool) {
 		}
 	}
 	tasks, uploads := filepath.Join(dir, taskfiles.DirName), filepath.Join(dir, "_assets")
+	holds = len(paths) > 0
 	_ = filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
 		switch {
-		case p == tasks || p == uploads:
-			return fs.SkipDir
+		case (p == tasks || p == uploads) && err == nil && d.IsDir():
+			return fs.SkipDir // a real folder (a link's entry is no folder): SkipDir on a file would skip the rest
 		case err != nil && !(p == dir && errors.Is(err, fs.ErrNotExist)):
 			holds = true
 		case err == nil && !d.IsDir():

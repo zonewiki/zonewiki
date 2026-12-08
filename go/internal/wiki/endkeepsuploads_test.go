@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"zonewiki/internal/taskfiles"
 )
 
 // endKeepsUploadsGarden: gitOpsWiki with garden's beds showing a.png, an
@@ -172,5 +174,26 @@ func TestMakePrivatesEndSweepsOnlyAfterItsChecks(t *testing.T) {
 	endKeepsUploadsCheck(t, wk, false, "spaces/garden/_assets", "spaces/garden/beds.md")
 	if sp, _ := wk.Space("garden"); !sp.EndedPrivate {
 		t.Errorf("not ended for good: %+v", sp)
+	}
+}
+
+// An _assets or _tasks in a space's folder that is no real folder (a
+// file, or a link made on the host) isn't passed over as the folder is:
+// the pages after it still count, so the space isn't taken for empty.
+func TestAnEndCountsThePagesPastAnAssetsThatIsNoFolder(t *testing.T) {
+	t.Parallel()
+	for _, name := range []string{"_assets", taskfiles.DirName} {
+		for _, kind := range []string{"file", "link"} {
+			wk := opsWiki(t)
+			at := filepath.Join(wk.Cfg.Data, "spaces/garden", name)
+			if kind == "file" {
+				putTestFile(t, wk, "spaces/garden/"+name, "not a folder")
+			} else if err := os.Symlink(t.TempDir(), at); err != nil {
+				t.Fatal(err)
+			}
+			if _, holds := wk.folderHolds("spaces/garden"); !holds {
+				t.Errorf("%s as a %s: beds.md isn't counted", name, kind)
+			}
+		}
 	}
 }
