@@ -621,7 +621,9 @@ function scopeQuery() {
 // of the main space or a made space, that space's general (data-new-list:
 // embedNewList in go/internal/web/tasksembed.go), so the page's readers see
 // it; else the view's own, else none: the Inbox.
-const newList = appEl?.dataset.newList || '';
+// (Not where the address filters by person, ?assignee=, which the server
+// doesn't see: that is a personal view, and its new task the Inbox's.)
+const newList = initAssignee ? '' : appEl?.dataset.newList || '';
 function newTaskList() { return newList || (inboxView ? '' : initList); }
 // ref is that general while it isn't there yet (data-new-list-pending, no
 // task in it): the server makes it for a new task only, so it is no list
