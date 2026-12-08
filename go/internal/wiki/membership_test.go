@@ -324,18 +324,18 @@ func TestTheQuestionsOfAPlaceAgreeWithMember(t *testing.T) {
 		// themselves; losers, those of them not in the other place; a group's
 		// list's members, its place's people.
 		for _, c := range memberPlaces {
-			var people []string
+			var them []string
 			for _, u := range SortedKeys(wk.Settings().Users) {
 				if !wk.Settings().Users[u].Disabled && wk.member(c.p, AsUser(u)).in() {
-					people = append(people, u)
+					them = append(them, u)
 				}
 			}
-			if got := wk.PlaceSeers(c.p); !slices.Equal(got, people) {
-				t.Errorf("users %v, %s: PlaceSeers %v, in it %v", users, c.name, got, people)
+			if got := wk.PlaceSeers(c.p); !slices.Equal(got, them) {
+				t.Errorf("users %v, %s: PlaceSeers %v, in it %v", users, c.name, got, them)
 			}
 			for _, to := range memberPlaces {
 				var lost []string
-				for _, u := range people {
+				for _, u := range them {
 					if !wk.member(to.p, AsUser(u)).in() {
 						lost = append(lost, u)
 					}

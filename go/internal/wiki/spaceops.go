@@ -1711,7 +1711,7 @@ func (wk *Wiki) shareAsk(user Asker, from Place, sp Space, moves map[string]stri
 	}
 	ask := msgMoveAskSame.With(what, nameList(sp.Title), sees, now)
 	if len(gain) > 0 {
-		ask = msgMoveAskGain.With(what, list, nameList(sp.Title), now, people(slices.Clone(gain)))
+		ask = msgMoveAskGain.With(what, list, nameList(sp.Title), now, peopleNamed(slices.Clone(gain)))
 	}
 	switch {
 	case len(pages) == 1:

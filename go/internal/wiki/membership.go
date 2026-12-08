@@ -1141,11 +1141,11 @@ func (wk *Wiki) seersAmong(s *Settings, p Place, names []string) []string {
 // reads alone), A–Z, each once: whose tasks a move to p takes from them,
 // as its tasks are given only to who writes there (writesIn).
 func (wk *Wiki) readersAmong(s *Settings, p Place, names []string) []string {
-	people := wk.placePeople(s, p)
+	them := wk.placePeople(s, p)
 	var out []string
 	for _, name := range names {
-		_, in := slices.BinarySearch(people.In(), name)
-		_, writes := slices.BinarySearch(people.Writers(), name)
+		_, in := slices.BinarySearch(them.In(), name)
+		_, writes := slices.BinarySearch(them.Writers(), name)
 		if in && !writes && !slices.Contains(out, name) {
 			out = append(out, name)
 		}
@@ -1265,18 +1265,18 @@ func (wk *Wiki) WritersSaid(user Asker) map[string]WritersOf {
 	}
 	out := map[string]WritersOf{}
 	for _, p := range places {
-		people := wk.placePeople(s, p)
-		if len(people.Writers()) == len(people.In()) {
+		them := wk.placePeople(s, p)
+		if len(them.Writers()) == len(them.In()) {
 			continue
 		}
 		var readers []string
-		for _, name := range people.In() {
-			if _, writes := slices.BinarySearch(people.Writers(), name); !writes {
+		for _, name := range them.In() {
+			if _, writes := slices.BinarySearch(them.Writers(), name); !writes {
 				readers = append(readers, name)
 			}
 		}
-		w := WritersOf{Names: append([]string{}, people.Writers()...)} // [], never null
-		if len(readers) < len(people.Writers()) {
+		w := WritersOf{Names: append([]string{}, them.Writers()...)} // [], never null
+		if len(readers) < len(them.Writers()) {
 			w = WritersOf{Names: readers, Readers: true}
 		}
 		out[cmp.Or(p.Name, addressMain)] = w

@@ -45,7 +45,7 @@ func (wk *Wiki) spaceMoveQuestion(what said, subject, name string, from, to Owne
 	readers := wk.readersAmong(s, t, given)
 	if len(readers) > 0 {
 		title, _, _ := wk.spaceWords(t)
-		ask = msgMoveAskThen.With(ask, msgSpaceMoveReadsOnly.With(title, people(readers)))
+		ask = msgMoveAskThen.With(ask, msgSpaceMoveReadsOnly.With(title, peopleNamed(readers)))
 	}
 	return &AskError{
 		said:  ask,
@@ -327,7 +327,7 @@ func (wk *Wiki) crossingQuestion(from, to Place, pages []string) said {
 func (wk *Wiki) crossingSaid(from, to Place, what said, page bool) said {
 	left, _, now := wk.spaceWords(from)
 	title, list, sees := wk.spaceWords(to)
-	losing, gaining := people(wk.losers(from, to)), people(wk.losers(to, from))
+	losing, gaining := peopleNamed(wk.losers(from, to)), peopleNamed(wk.losers(to, from))
 	switch {
 	case losing != nil && gaining != nil:
 		return msgSpaceMoveBoth.With(losing, what, left, gaining, title, sees)
@@ -362,9 +362,9 @@ func namesOr(names []string, most int) fmt.Stringer {
 	return nameList(strings.Join(names, ", "))
 }
 
-// people: the people named, each once, A–Z, in a row ("anna, bo and
+// peopleNamed: the people named, each once, A–Z, in a row ("anna, bo and
 // carol"), more than eight by their number ("12 people"); nil for none.
-func people(names []string) fmt.Stringer {
+func peopleNamed(names []string) fmt.Stringer {
 	slices.Sort(names)
 	names = slices.Compact(names)
 	switch {
