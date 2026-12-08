@@ -22,8 +22,8 @@ import (
 
 // wikiLayers: the layers of go/internal/wiki, bottom first.
 //
-//   - base: the wiki itself (Wiki, its settings, clock, storage, git), the
-//     catalog of refusals, mail, the files Zonewiki keeps.
+//   - base: the store (Store: the wiki's settings, clock, storage, git),
+//     the catalog of refusals, mail, the files Zonewiki keeps.
 //   - access: places, who is in one, who may see and change what, users
 //     and groups.
 //   - tasks: tasks and lists.
@@ -33,7 +33,8 @@ import (
 //   - news: watching, mentions, what is told and mailed.
 //   - spaces: spaces made, moved and given away, sign-up, the settings'
 //     edits.
-//   - start: what runs at start: the upgrades, imports, getting started.
+//   - start: what runs at start: the upgrades, imports, getting started;
+//     NewWiki, which makes a wiki of every layer's parts.
 var wikiLayers = []string{"base", "access", "tasks", "pages", "search", "news", "spaces", "start"}
 
 // wikiLayerOf: every file of go/internal/wiki but its tests, by its name,
@@ -74,7 +75,6 @@ var wikiLayerOf = map[string]string{
 	"throttle.go":        "base",
 	"usage.go":           "base",
 	"versions.go":        "base",
-	"wiki.go":            "base",
 	"wikiformat.go":      "base",
 	"words.go":           "base",
 	// access
@@ -153,6 +153,7 @@ var wikiLayerOf = map[string]string{
 	"upgrade_spacefiles.go": "start",
 	"upgrade_spaces.go":     "start",
 	"upgrade_steps.go":      "start",
+	"wiki.go":               "start",
 }
 
 // wikiNotBuilt: the files of go/internal/wiki go build leaves out on Linux,
@@ -216,31 +217,6 @@ var wikiUpward = []string{
 	"access -> tasks: Wiki.resolveTaskRefsWhere",
 	"access -> tasks: Wiki.seesTaskFilesPast",
 	"access -> tasks: Wiki.spaceListNames",
-	"base -> access: AuthCode",
-	"base -> access: Grant",
-	"base -> news: Watched",
-	"base -> news: digestSent",
-	"base -> pages: DeletedPage",
-	"base -> pages: GuideReading",
-	"base -> pages: LinksPerHour",
-	"base -> pages: UploadTicket",
-	"base -> pages: baseList",
-	"base -> search: IndexCache",
-	"base -> search: PageCache",
-	"base -> search: SearchDoc",
-	"base -> search: TextCache",
-	"base -> search: taskDocFile",
-	"base -> search: tokenCache",
-	"base -> spaces: hourlyCap",
-	"base -> spaces: newHourlyCap",
-	"base -> spaces: signupsPerClient",
-	"base -> spaces: signupsPerHour",
-	"base -> start: Wiki.committed",     // NewWiki sets the hook Committed (3.2-G); gone when wiki.go goes up (H)
-	"base -> start: Wiki.settingsTaken", // NewWiki sets the hook SettingsTaken (3.2-F); gone when wiki.go goes up (H)
-	"base -> tasks: Look",
-	"base -> tasks: Wiki.newTaskStore",
-	"base -> tasks: listFollowIndex",
-	"base -> tasks: taskFilesPast",
 	"news -> spaces: SpaceAsk",
 	"news -> spaces: SpaceAsk.fresh",
 	"pages -> news: Watched",
@@ -296,12 +272,15 @@ var wikiUpward = []string{
 // methods, types, variables, constants, and fields, each counted as the
 // declaration it is a field of: its struct) is declared in its own layer
 // or below, or listed in wikiUpward; no more and no fewer than listed.
-// Wiki and its fields are declared in wiki.go, the bottom layer's, so every
-// layer may use them.
+// The type Wiki and its fields count as wikiTypeLayer's, though wiki.go is
+// start's: every layer above the store may name them, the store may not.
 func TestTheWikisLayersPointDown(t *testing.T) {
 	rank := map[string]int{}
 	for i, layer := range wikiLayers {
 		rank[layer] = i
+	}
+	if rank[wikiTypeLayer] <= rank[wikiLayerOf["store.go"]] {
+		t.Fatalf("wikiTypeLayer %q isn't a layer above the store's: the store could name Wiki unseen.", wikiTypeLayer)
 	}
 	s, _ := readTypedSource(t)
 	wikiLayersCoverTheFiles(t, s, rank)
@@ -429,8 +408,19 @@ func wikiObjectLayer(s *source, fields map[types.Object]string, obj types.Object
 	if filepath.ToSlash(dir) != "internal/wiki/" {
 		return "", ""
 	}
+	if name == "Wiki" {
+		return name, wikiTypeLayer
+	}
 	return name, wikiLayerOf[file]
 }
+
+// wikiTypeLayer: the layer the type Wiki and its fields count as (a method
+// of Wiki as its file's): the lowest above the store. A wiki holds the
+// parts of every layer, so each layer above the store reaches its own
+// through it (wk.TaskFiles, wk.watchStore); the store, below them all,
+// holds its own part (Store, store.go) and names neither Wiki nor a field
+// of it: what it does for the layers above, it hands them through its hooks.
+const wikiTypeLayer = "access"
 
 // wikiFields: every field declared in a top-level declaration of a file of
 // go/internal/wiki, with the name of that declaration (its struct's, or the
