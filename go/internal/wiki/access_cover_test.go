@@ -188,6 +188,47 @@ func TestHistoryHidesAListNameWhenSpacesCantBeListed(t *testing.T) {
 	}
 }
 
+// When a space's registry can't be read (unreadable, or not a registry),
+// its lists' names aren't known: a message that may name one is hidden,
+// and the failed reading isn't kept, so that once the file reads again (a
+// chmod changes neither its time nor its size) its names are read from it.
+func TestHistoryHidesAListNameWhenASpacesRegistryCantBeRead(t *testing.T) {
+	t.Parallel()
+	wk := importOpWiki(t)
+	alice, bob := AsUser("alice"), AsUser("bob")
+	hiddenMsg := msgListChangedHidden.With().String()
+	if _, err := wk.CreateListOp(alice, "secretplan", false, false, "dev", ""); err != nil {
+		t.Fatal(err)
+	}
+	msg := "Make list #secretplan"
+	// Unread before it is unreadable: a reading kept from before would
+	// answer for it.
+	kept := wk.spaceLists.Load()
+	registry := wk.TaskFiles.ListsPath(taskmodel.SpaceOwner("dev"))
+	unreadable(t, registry)
+	if got := wk.HideNames(bob, msg, nil); got != hiddenMsg {
+		t.Errorf("registry unreadable: %q to bob, want it hidden", got)
+	}
+	if wk.spaceLists.Load() != kept {
+		t.Error("the failed reading was kept as the spaces' lists")
+	}
+	if err := os.Chmod(registry, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got := wk.HideNames(bob, msg, nil); got != hiddenMsg {
+		t.Errorf("readable again: %q to bob, want it hidden", got)
+	}
+	if got := wk.HideNames(alice, msg, nil); got != msg {
+		t.Errorf("readable again: %q to alice reads %q", msg, got)
+	}
+	if err := os.WriteFile(registry, []byte("{not a registry"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got := wk.HideNames(bob, msg, nil); got != hiddenMsg {
+		t.Errorf("registry corrupt: %q to bob, want it hidden", got)
+	}
+}
+
 // A wiki is public only with users to tell its visitors from.
 func TestPublicModeNeedsUsers(t *testing.T) {
 	t.Parallel()

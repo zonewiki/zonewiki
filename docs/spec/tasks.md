@@ -1773,7 +1773,7 @@ The main space's lists are hidden so from who isn't in it, and a private list's 
 Which list a commit named is told by the commit's files and the list registries as that commit has them (`listChangeHidden`), not by the names the lists have now: a list moved into a space and renamed there, its old name given to a new list of the main space, stays unnamed in the move's commit.
 A list moved out of a space into a place the reader sees is named to them: that commit wrote the registry they see with the list in it.
 The names are the main space's lists' and every made space's lists' (`spaceListNames` in `go/internal/wiki/spacelists.go`), whatever the groups are called (a list stays the space's when the group of its name is renamed or ended), a space with no file among them, whose lists' names are no one's;
-they are kept as read until the folders in `spaces/` or a space's registry change, so a message shown costs a look at those files, not a read.
+they are kept as read until the folders in `spaces/` or a space's registry change, so a message shown costs a look at those files, not a read; when `spaces/` or a space's registry can't be read, a message with `#` is hidden from everyone, and the failed reading isn't kept.
 The tasks' word leaves it out for anyone else (`Store.Word(who, …)`): a write to it doesn't make their browser load its lists again.
 
 ### Who manages a list

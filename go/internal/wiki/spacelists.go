@@ -27,7 +27,8 @@ import (
 // nothing changed. The folders are listed, not told by spaces/'s time: a
 // folder made within one tick of the file system's clock, or while the
 // names were read, would otherwise be missed for good. ok false when
-// spaces/ can't be listed: no made space's names are known, and nothing
+// spaces/ can't be listed or a registry there can't be read (ReadListsStrict;
+// one that isn't there has no lists): their names aren't known, and nothing
 // is kept.
 func (wk *Wiki) spaceListNames() (names map[string][]Owner, ok bool) {
 	if wk.Settings().Users == nil {
@@ -42,7 +43,11 @@ func (wk *Wiki) spaceListNames() (names map[string][]Owner, ok bool) {
 	}
 	b := &tasksyntax.SpaceListBook{Spaces: spaces, Look: wk.spaceListsLook(spaces), Names: map[string][]Owner{}}
 	for _, owner := range tasksyntax.SpaceListOwners(spaces) {
-		for _, l := range wk.TaskFiles.ReadLists(owner).Lists {
+		r, err := wk.TaskFiles.ReadListsStrict(owner)
+		if err != nil {
+			return nil, false
+		}
+		for _, l := range r.Lists {
 			b.Names[l.Name] = append(b.Names[l.Name], owner)
 		}
 	}
