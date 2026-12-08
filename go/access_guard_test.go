@@ -395,13 +395,19 @@ func TestTheKeptFoldersAreBuiltInOnePlace(t *testing.T) {
 	// The parts the folders are put together from that only place.go used
 	// before package place had them are the wiki's, place's and people's
 	// (the space book, which reads the private spaces' files) alone; and
-	// package pagefiles's NameRefused, the wiki's own check that a page's
-	// name has no "~" outside the users' folder, which builds no folder.
-	for where, at := range s.outside(nil, func(n ast.Node) bool {
-		return s.named(n, "ClosedDir", "ClosedPrivate", "ClosedGroups", "UsersDir", "UserMark", "NoOwnersFolder")
-	}) {
-		if !strings.HasPrefix(where, "internal/wiki/") && !strings.HasPrefix(where, "internal/place/") && !strings.HasPrefix(where, "internal/people/") &&
-			where != "internal/pagefiles/pages.go NameRefused" {
+	// UserMark in package pagefiles's NameRefused, the wiki's own check that
+	// a page's name has no "~" outside the users' folder, which builds no
+	// folder (UserMark there only, the other parts not).
+	named := s.outside(nil, func(n ast.Node) bool {
+		return s.named(n, "ClosedDir", "ClosedPrivate", "ClosedGroups", "UsersDir", "NoOwnersFolder")
+	})
+	for where, at := range s.outside(nil, func(n ast.Node) bool { return s.named(n, "UserMark") }) {
+		if where != "internal/pagefiles/pages.go NameRefused" {
+			named[where] = append(named[where], at...)
+		}
+	}
+	for where, at := range named {
+		if !strings.HasPrefix(where, "internal/wiki/") && !strings.HasPrefix(where, "internal/place/") && !strings.HasPrefix(where, "internal/people/") {
 			t.Errorf("%s names a part of the kept folders (%s): ask the wiki for a folder (UserFolder, SpaceFolder, PlaceOf …), "+
 				"which alone puts one together", where, strings.Join(at, ", "))
 		}
@@ -1185,6 +1191,46 @@ func TestOnlyTheWikiMovesFilesOfPagefiles(t *testing.T) {
 	}
 }
 
+// pagefilesWriters: the functions of package pagefiles that write, move or
+// take away files (os's writers, package atomicfile), each with how many
+// uses: WriteText, a page (held where it is called by
+// TestAPageIsWrittenInOnePlace), and what MoveInto and MendInto (on
+// pagefilesWikiOnly) run. Any other function of pagefiles that does is a
+// new door past both, and fails until it is held as these are.
+var pagefilesWriters = map[string]int{
+	"internal/pagefiles/pages.go WriteText":       1,
+	"internal/pagefiles/uploads.go moveFilesInto": 3,
+	"internal/pagefiles/uploads.go copyFile":      2,
+}
+
+// osWriters: the functions of package os that change files.
+var osWriters = []string{"WriteFile", "Create", "CreateTemp", "OpenFile", "Rename", "Remove", "RemoveAll", "Mkdir", "MkdirAll",
+	"MkdirTemp", "Link", "Symlink", "Chmod", "Chown", "Lchown", "Chtimes", "Truncate", "CopyFS"}
+
+// TestOnlyTheListedPagefilesWrite: in package pagefiles only the functions
+// pagefilesWriters names use os's writers or package atomicfile, as often
+// as it says.
+func TestOnlyTheListedPagefilesWrite(t *testing.T) {
+	s, _ := readTypedSource(t)
+	found := map[string][]string{}
+	for where, at := range s.outside(nil, func(n ast.Node) bool {
+		id, ok := n.(*ast.Ident)
+		if !ok || s.info.Uses[id] == nil || s.info.Uses[id].Pkg() == nil {
+			return false
+		}
+		obj := s.info.Uses[id]
+		_, isFunc := obj.(*types.Func)
+		return obj.Pkg().Path() == "zonewiki/internal/atomicfile" || isFunc && obj.Pkg().Path() == "os" && slices.Contains(osWriters, obj.Name())
+	}) {
+		if strings.HasPrefix(where, "internal/pagefiles/") {
+			found[where] = at
+		}
+	}
+	holdTo(t, nil, found, pagefilesWriters, "a file written, moved or taken away in package pagefiles",
+		"Write through the wiki, which asks who may first; a new writer in pagefiles is held like WriteText or MoveInto "+
+			"(TestAPageIsWrittenInOnePlace, pagefilesWikiOnly) before it goes on pagefilesWriters.")
+}
+
 // peopleWikiOnlyInterfaces: an interface declared outside the wiki and
 // package people that declares a method named as one of only's methods
 // fails: a value of package people's type would answer it past the wiki
@@ -1593,7 +1639,8 @@ func receiver(t ast.Expr) string {
 // a page, and os.Rename, which moves one's file, wherever else they are
 // called; the list says for each why it may. WriteText is package
 // pagefiles' function, found by what it is (any import name, a call or a
-// value handed on), in every held folder, pagefiles' own files too. Not seen: a page taken away
+// value handed on), in every package of go/ the source reads, pagefiles'
+// own files too; os.Rename in the held folders. Not seen: a page taken away
 // (os.Remove, called on many files that are no pages: a delete can only
 // make the guide pull in less, as its pulls are read nearest first) or
 // written another way (os.WriteFile, package atomicfile).
@@ -1613,10 +1660,14 @@ func TestAPageIsWrittenInOnePlace(t *testing.T) {
 	if _, ok := writeText.(*types.Func); !ok {
 		t.Fatal("package pagefiles has no function WriteText: the guard would pass whatever the source says. Name what writes a page now.")
 	}
-	found := s.outside(nil, func(n ast.Node) bool {
-		if id, ok := n.(*ast.Ident); ok { // every use, a call or the function as a value, by any import name
-			return s.info.Uses[id] == writeText
-		}
+	// WriteText in every package read, as pagefiles is a leaf any of them
+	// may import; os.Rename in the held folders, as before.
+	typed, _ := readTypedSource(t)
+	found := typed.outside(nil, func(n ast.Node) bool {
+		id, ok := n.(*ast.Ident) // every use, a call or the function as a value, by any import name
+		return ok && s.info.Uses[id] == writeText
+	})
+	for where, at := range s.outside(nil, func(n ast.Node) bool {
 		call, ok := n.(*ast.CallExpr)
 		if !ok {
 			return false
@@ -1627,7 +1678,9 @@ func TestAPageIsWrittenInOnePlace(t *testing.T) {
 		}
 		fn, ok := s.info.Uses[sel.Sel].(*types.Func)
 		return ok && fn.Pkg() != nil && fn.Pkg().Path() == "os" && fn.Name() == "Rename"
-	})
+	}) {
+		found[where] = append(found[where], at...)
+	}
 	holdTo(t, nil, found, today, "a page written (WriteText) or a file moved (os.Rename)",
 		"Write a page through writeFiles, with every other file the operation writes, so that what the wiki's guide "+
 			"pulls in after it is asked of them all at once (guidePullsRefused) before anything is written.")
