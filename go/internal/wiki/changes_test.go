@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
 	"reflect"
 	"slices"
@@ -685,21 +686,30 @@ func TestAListNameStaysHiddenWhenGitCantShowItsRegistry(t *testing.T) {
 	}
 }
 
-// A registry whose object is gone from the repository (git says "missing"
-// for it as for a file the commit hasn't) hides the list's name too.
+// A registry whose object is gone from the repository (its blob, the tree
+// of its folder, or the commit before) hides the list's name too: git
+// answers each differently, none as "the commit has no registry".
 func TestAListNameStaysHiddenWhenItsRegistryIsDamaged(t *testing.T) {
-	wk, sha, files, msg := registryFailopenWiki(t)
-	rel, _ := wk.WikiRel(wk.TaskFiles.ListsPath(taskmodel.SpaceOwner("dev")))
-	blob := strings.TrimSpace(wk.RunGit("rev-parse", sha+"^:"+rel).Stdout)
-	obj := filepath.Join(wk.Cfg.Data, ".git", "objects", blob[:2], blob[2:])
-	if err := os.Remove(obj); err != nil {
-		t.Fatalf("the registry's blob isn't a loose object: %v", err)
-	}
-	if got, hidden := wk.hideCommitNames(AsUser("bob"), sha, msg, files), msgListChangedHidden.With().String(); got != hidden {
-		t.Errorf("bob, registry before damaged: %q, want %q", got, hidden)
-	}
-	if got := wk.hideCommitNames(AsUser("alice"), sha, msg, files); got != msg {
-		t.Errorf("alice (in dev): %q, want %q", got, msg)
+	for name, object := range map[string]func(sha, rel string) string{
+		"blob":   func(sha, rel string) string { return sha + "^:" + rel },
+		"tree":   func(sha, rel string) string { return sha + "^:" + path.Dir(rel) },
+		"commit": func(sha, rel string) string { return sha + "^" },
+	} {
+		t.Run(name, func(t *testing.T) {
+			wk, sha, files, msg := registryFailopenWiki(t)
+			rel, _ := wk.WikiRel(wk.TaskFiles.ListsPath(taskmodel.SpaceOwner("dev")))
+			id := strings.TrimSpace(wk.RunGit("rev-parse", object(sha, rel)).Stdout)
+			obj := filepath.Join(wk.Cfg.Data, ".git", "objects", id[:2], id[2:])
+			if err := os.Remove(obj); err != nil {
+				t.Fatalf("the registry's %s isn't a loose object: %v", name, err)
+			}
+			if got, hidden := wk.hideCommitNames(AsUser("bob"), sha, msg, files), msgListChangedHidden.With().String(); got != hidden {
+				t.Errorf("bob, registry before damaged: %q, want %q", got, hidden)
+			}
+			if got := wk.hideCommitNames(AsUser("alice"), sha, msg, files); got != msg {
+				t.Errorf("alice (in dev): %q, want %q", got, msg)
+			}
+		})
 	}
 }
 
