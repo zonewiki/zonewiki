@@ -7,7 +7,6 @@
 package wiki
 
 import (
-	"errors"
 	"fmt"
 	"os"
 	"time"
@@ -54,48 +53,6 @@ func (wk *Wiki) SettingsError() string {
 		return *e
 	}
 	return ""
-}
-
-// ReloadSettings: if the settings file changed (looked at no more often than
-// ReloadEvery), its settings take effect between requests (betweenRequests).
-// A file with an error, or one that is gone, keeps the settings from before,
-// and the log says why (settingsFailed).
-func (wk *Wiki) ReloadSettings() { _ = wk.reloadSettings() }
-
-// reloadSettings: ReloadSettings, one look at a time from the file's read
-// to the settings put in effect (reloadMu), so two never cross; the
-// spaces' files are looked at with it, and where only they changed they
-// are taken up with the settings as they are (takeSpaces). Returns
-// why the file's settings were refused, nil when they were taken or
-// nothing changed. Only settings takeSettings checked are put in effect:
-// the first users (usersCame: format 2 first, noshare in spaces/ too) add
-// to the file takeSettings read, and where the file changed since, nothing
-// is taken from this look and the next takes the newest through the checks.
-func (wk *Wiki) reloadSettings() error {
-	wk.reloadMu.Lock()
-	defer wk.reloadMu.Unlock()
-	due := time.Since(wk.lastLook) >= people.ReloadEvery
-	s, f, err := wk.takeSettings()
-	if s == nil {
-		if due {
-			wk.takeSpaces() // the settings as they are, a file with an error too: the spaces' files alone
-		}
-		return err
-	}
-	s, err = wk.usersCame(wk.LatestSettings(), s, f)
-	if s != nil {
-		s = s.WithSpaceBook(people.LoadSpaceBook(wk.StatePath(people.SpaceFilesDir), wk.LatestSettings().Spaces()))
-	}
-	switch {
-	case errors.Is(err, errSettingsMoved):
-		wk.lastStat = nil // the next look takes the newest file
-		return nil
-	case err != nil:
-		wk.settingsFailed(err)
-		return err
-	}
-	wk.betweenRequests(s)
-	return nil
 }
 
 // BeginRequest: a request starts, counted under FlightMu until its

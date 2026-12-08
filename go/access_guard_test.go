@@ -629,13 +629,13 @@ func TestSettingsAreNotChangedOnceMade(t *testing.T) {
 		"internal/wiki/watch.go signedIn":                      2, // a copy (WithUsers) with a user who may sign in, in its own users map
 	}
 	copiesToday := map[string]int{
-		"internal/wiki/config.go LoadConfig":         1, // WithSpaceBook: the spaces' files read with the settings, before Zonewiki starts on them
-		"internal/wiki/configfile.go StartSettings":  1, // WithSpaceBook: the spaces' files read again with the settings Zonewiki starts on, before they are in effect
-		"internal/wiki/configfile.go reloadSettings": 1, // WithSpaceBook: the spaces' files read with settings just read, before betweenRequests
-		"internal/wiki/spacefile.go takeSpaces":      1, // WithSpaceBook: a copy with the spaces' files read again
-		"internal/wiki/watch.go signedIn":            1, // WithUsers: a copy with a user who may sign in
-		"internal/people/configfile.go LoadSettings": 1, // Settings{…}: the settings a file makes, with their own memo
-		"internal/wiki/settingsedit.go SettingsOf":   1, // Settings{}: empty settings, where the text has an error
+		"internal/wiki/config.go LoadConfig":           1, // WithSpaceBook: the spaces' files read with the settings, before Zonewiki starts on them
+		"internal/wiki/configfile.go StartSettings":    1, // WithSpaceBook: the spaces' files read again with the settings Zonewiki starts on, before they are in effect
+		"internal/wiki/settingsedit.go reloadSettings": 1, // WithSpaceBook: the spaces' files read with settings just read, before betweenRequests
+		"internal/wiki/spacefile.go takeSpaces":        1, // WithSpaceBook: a copy with the spaces' files read again
+		"internal/wiki/watch.go signedIn":              1, // WithUsers: a copy with a user who may sign in
+		"internal/people/configfile.go LoadSettings":   1, // Settings{…}: the settings a file makes, with their own memo
+		"internal/wiki/settingsedit.go SettingsOf":     1, // Settings{}: empty settings, where the text has an error
 	}
 	s := readSource(t)
 	settings := s.people.Scope().Lookup("Settings").Type()
