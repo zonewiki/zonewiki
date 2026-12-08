@@ -774,8 +774,9 @@ func TestAPlaceIsWhatItIsWhoeverAsks(t *testing.T) {
 // and in package people alone: a use anywhere else in the source read (the
 // web, the tools, package main, any other package of go/internal/, its
 // tests aside) fails, a call, a method value or a method expression alike,
-// and so does an interface declared outside the two that declares a method
-// of the list's name, which would reach it without naming the type. Every
+// and so does an interface declared outside the wiki that declares a method
+// of the list's name, which would reach it without naming the type (in
+// package people, unless that interface's method is listed itself). Every
 // exported name of package people, at its top or a method of any of its
 // types, is on peopleWikiOnly or on peopleForAnyone with the reason anyone
 // may use it: a new one on neither fails, until someone has decided which.
@@ -990,7 +991,10 @@ func TestOnlyTheWikiAsksWhoIsInWhat(t *testing.T) {
 // peopleWikiOnlyInterfaces: an interface declared outside the wiki and
 // package people that declares a method named as one of only's methods
 // fails: a value of package people's type would answer it past the wiki
-// without its type being named.
+// without its type being named. In package people such an interface is
+// held only where its own method is on peopleWikiOnly (Type.Method), so
+// that its uses are held too; any other fails, a type or one written out
+// alike.
 func peopleWikiOnlyInterfaces(t *testing.T, s *source, only map[types.Object]string) {
 	t.Helper()
 	methods := map[string]string{}
@@ -1000,7 +1004,8 @@ func peopleWikiOnlyInterfaces(t *testing.T, s *source, only map[types.Object]str
 		}
 	}
 	for name, f := range s.files {
-		if dir := path.Dir(name); dir == "internal/wiki" || dir == "internal/people" {
+		dir := path.Dir(name)
+		if dir == "internal/wiki" {
 			continue
 		}
 		ast.Inspect(f, func(n ast.Node) bool {
@@ -1010,6 +1015,9 @@ func peopleWikiOnlyInterfaces(t *testing.T, s *source, only map[types.Object]str
 			}
 			for _, field := range it.Methods.List {
 				for _, id := range field.Names {
+					if _, held := only[s.info.Defs[id]]; dir == "internal/people" && held {
+						continue
+					}
 					if what, ok := methods[id.Name]; ok {
 						t.Errorf("%s: an interface declares %s, named as %s, which only the wiki asks: through the interface it would be asked "+
 							"past the wiki without naming its type. Ask the wiki.", s.fset.Position(id.Pos()), id.Name, what)
