@@ -29,6 +29,7 @@ import (
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/render"
+	"zonewiki/internal/tasklogic"
 	"zonewiki/internal/tasksyntax"
 	"zonewiki/internal/wiki"
 )
@@ -180,7 +181,7 @@ func (sv *Server) tasksLinkHref(rq *wiki.Req) string {
 	if href := rq.PlaceHref(sv.wk, place); href != "" {
 		return href
 	}
-	return wiki.MineHref
+	return tasklogic.MineHref
 }
 
 // tasksPlaceCookie: the view /tasks showed last (a key of the list
@@ -663,7 +664,7 @@ func (sv *Server) page(w http.ResponseWriter, rq *wiki.Req, status int, name, ti
 		sh.ModuleLinks = sv.moduleLinks(rq)
 		sh.Changes = sv.wk.Cfg.GitEnabled
 		if sh.Updates = rq.HasUpdates(sv.wk); sh.Updates {
-			sh.UpdatesNew, sh.UpdatesOpen = sv.updatesCount(rq), rq.Asked != nil && rq.Asked.Path == wiki.UpdatesHref
+			sh.UpdatesNew, sh.UpdatesOpen = sv.updatesCount(rq), rq.Asked != nil && rq.Asked.Path == tasklogic.UpdatesHref
 		}
 		sh.Watches = sv.wk.MayWatch(rq.User) && sv.wk.Cfg.GitEnabled
 	}

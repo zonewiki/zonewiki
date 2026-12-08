@@ -17,6 +17,7 @@ import (
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/render"
+	"zonewiki/internal/tasklogic"
 	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/tasksyntax"
 	"zonewiki/internal/textsearch"
@@ -64,9 +65,9 @@ func (tl *Tools) mcpTaskText(t *wiki.Task, base string, user asker.Asker, lists 
 	// What it has for the user that they haven't seen. Reading it here
 	// doesn't see it for them: their own look does.
 	// All of it since their last look, the oldest first, with the time of
-	// the latest (NewsText: what its card in Updates says).
+	// the latest (tasklogic.NewsText: what its card in Updates says).
 	if all := tl.wk.NewsAll(t, user); len(all) > 0 {
-		facts = append(facts, "update: "+wiki.NewsText(all, "the user", ", ")+" ("+strings.Replace(all[len(all)-1].At, "T", " ", 1)+")")
+		facts = append(facts, "update: "+tasklogic.NewsText(all, "the user", ", ")+" ("+strings.Replace(all[len(all)-1].At, "T", " ", 1)+")")
 	}
 	if tl.wk.FollowedBy(t, user.Name) {
 		facts = append(facts, "the user follows it")
@@ -193,7 +194,7 @@ func (tl *Tools) mcpLinkedTasks(slug, content, base string, user asker.Asker) st
 	}
 	lists := tl.wk.TaskLists(user)
 	var lines []string
-	for _, t := range wiki.FindTaskBacklinks(tl.wk.TaskFiles.Open(user), slug) {
+	for _, t := range tasklogic.FindTaskBacklinks(tl.wk.TaskFiles.Open(user), slug) {
 		if inline[t.ID] {
 			continue
 		}
@@ -366,7 +367,7 @@ func (tl *Tools) sortTasks(s *taskSearch, docs []*wiki.SearchDoc, user asker.Ask
 			done = append(done, d)
 		}
 	}
-	or9 := func(s string) string { return wiki.FirstNonEmpty(s, "9999") }
+	or9 := func(s string) string { return tasklogic.FirstNonEmpty(s, "9999") }
 	if s.order == "manual" {
 		// My tasks has the user's own order, across lists (MineOrder):
 		// its tasks first, as that view shows them (one not yet placed
@@ -749,8 +750,8 @@ func (tl *Tools) createTaskTool(args jsonobj.Obj, base string, user asker.Asker)
 // which there are rather than refuse with the write's own words.
 func (tl *Tools) assignedInInbox(data jsonobj.Obj, user asker.Asker) error {
 	if data.Has("assignee") && !data.Null("assignee") && !tl.wk.InboxOwner(user).Shared() {
-		s, _ := wiki.AsStr(data["assignee"], "assignee")
-		ref, _ := wiki.AsStr(data["list"], "list")
+		s, _ := tasklogic.AsStr(data["assignee"], "assignee")
+		ref, _ := tasklogic.AsStr(data["list"], "list")
 		lists := tl.wk.TaskLists(user)
 		if name := taskmodel.CleanAssignee(s); name != "" && name != "none" && name != "me" && name != user.Name && (!data.Has("list") || data.Null("list") || tasksyntax.CleanList(ref) == "" || tasksyntax.IsInbox(ref, lists)) {
 			return tl.sharedListNeeded(user, lists)
@@ -780,7 +781,7 @@ func (tl *Tools) sharedListNeeded(user asker.Asker, lists map[string]wiki.ListIn
 }
 
 // positionArg: the position in the manual order that position, after or
-// before gives (one of them), as the tasks API takes it (positionField);
+// before gives (one of them), as the tasks API takes it (tasklogic.PositionField);
 // nil for none. after and before name a task as findTask finds it: one the
 // user sees, so one they don't is no task here either.
 func (tl *Tools) positionArg(args jsonobj.Obj, user asker.Asker) (*wiki.OrderPos, error) {

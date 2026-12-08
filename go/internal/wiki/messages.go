@@ -60,24 +60,11 @@ const (
 		"what it made there it couldn't see again. Use a shared page or a shared list (a task without a list goes to the private Inbox)."
 )
 
-// A place in a manual order: of the tasks (movesTo) and of My tasks
-// (PositionMine).
-const (
-	msgPositionItself  message = "A task can't be put after or before itself"
-	msgPositionUnknown message = "A position is top, bottom, after or before a task"
-)
-
 // A list named that isn't there: a task put in it (applyList,
 // importTargetOf), a list to change (listForWrite, PinListOp,
 // FollowListOp).
 const (
 	MsgNoList message = "No list #%s"
-)
-
-// A name in quotes: a page that moves (moveQuestion), a task an
-// undo names (taskUndo.title).
-const (
-	msgQuoted message = "“%s”"
 )
 
 // Names in a row, more of them than are named (namesOr): the names, how

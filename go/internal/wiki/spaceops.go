@@ -43,6 +43,7 @@ import (
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/taskfiles"
+	"zonewiki/internal/tasklogic"
 	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/tasksyntax"
 )
@@ -1706,9 +1707,9 @@ func (wk *Wiki) shareAsk(user Asker, from Place, sp Space, moves map[string]stri
 	var what said
 	switch len(pages) {
 	case 0:
-		what = msgQuoted.With(wk.PrivateSpaceTitle(user, from.Space))
+		what = tasklogic.MsgQuoted.With(wk.PrivateSpaceTitle(user, from.Space))
 	case 1:
-		what = msgQuoted.With(pages[0])
+		what = tasklogic.MsgQuoted.With(pages[0])
 	default:
 		what = msgMovePages.With(len(pages), pages[0])
 	}

@@ -19,6 +19,7 @@ import (
 	"time"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/oplog"
+	"zonewiki/internal/tasklogic"
 	"zonewiki/internal/tasksyntax"
 )
 
@@ -41,14 +42,14 @@ type PageMention struct {
 
 // namesIn: the users text names with @name, each once, in the text's
 // order: those ok says yes to, not in code, not the @ of a mail address
-// (mentionRE).
+// (tasklogic.MentionRE).
 func namesIn(text string, ok func(name string) bool) []string {
 	if !strings.Contains(text, "@") {
 		return nil
 	}
 	masked, _ := mdtext.MaskCode(text)
 	var out []string
-	for _, m := range mentionRE.FindAllStringSubmatch(strings.ToLower(masked), -1) {
+	for _, m := range tasklogic.MentionRE.FindAllStringSubmatch(strings.ToLower(masked), -1) {
 		if name := m[1]; !slices.Contains(out, name) && ok(name) {
 			out = append(out, name)
 		}
@@ -215,7 +216,7 @@ func mentionSaid(text, name string) string {
 	masked, stash := mdtext.MaskCode(text)
 	for _, line := range strings.Split(masked, "\n") {
 		named := false
-		for _, m := range mentionRE.FindAllStringSubmatch(strings.ToLower(line), -1) {
+		for _, m := range tasklogic.MentionRE.FindAllStringSubmatch(strings.ToLower(line), -1) {
 			named = named || m[1] == name
 		}
 		if !named {

@@ -18,6 +18,7 @@ import (
 	"slices"
 	"strings"
 	"zonewiki/internal/refusal"
+	"zonewiki/internal/tasklogic"
 	"zonewiki/internal/tasksyntax"
 )
 
@@ -86,7 +87,7 @@ func (wk *Wiki) taskMoveAsked(user Asker, t *Task, data JSONObj, to ListInfo, gi
 	if err := wk.MayWriteTasksAt(user, wk.OwnerPlace(t.Owner)); err != nil {
 		return err
 	}
-	ask := wk.spaceMoveQuestion(msgQuoted.With(t.Title), "task "+t.ID+" "+tasksyntax.ListRef(t.Owner, t.List)+" "+to.Ref, to.Ref, t.Owner, to.Owner, []string{given})
+	ask := wk.spaceMoveQuestion(tasklogic.MsgQuoted.With(t.Title), "task "+t.ID+" "+tasksyntax.ListRef(t.Owner, t.List)+" "+to.Ref, to.Ref, t.Owner, to.Owner, []string{given})
 	if ask == nil {
 		return nil
 	}
@@ -95,7 +96,7 @@ func (wk *Wiki) taskMoveAsked(user Asker, t *Task, data JSONObj, to ListInfo, gi
 	}
 	confirm := ""
 	if data.Has("confirm") && !data.Null("confirm") {
-		s, err := AsStr(data["confirm"], "confirm")
+		s, err := tasklogic.AsStr(data["confirm"], "confirm")
 		if err != nil {
 			return err
 		}
@@ -315,7 +316,7 @@ func (wk *Wiki) crossingQuestion(from, to Place, pages []string) said {
 	if len(pages) > 1 {
 		return msgMoveAskKeptMany.With(wk.crossingSaid(from, to, msgMovePages.With(len(pages), pages[0]), true), left)
 	}
-	return msgMoveAskKept.With(wk.crossingSaid(from, to, msgQuoted.With(pages[0]), true), left)
+	return msgMoveAskKept.With(wk.crossingSaid(from, to, tasklogic.MsgQuoted.With(pages[0]), true), left)
 }
 
 // crossingSaid: the question of what (said) leaving the space from for the

@@ -10,6 +10,7 @@ import (
 	"time"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/taskfiles"
+	"zonewiki/internal/tasklogic"
 	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/tasksyntax"
 )
@@ -179,7 +180,7 @@ func TestRenamedTags(t *testing.T) {
 		{[]string{"a"}, []string{"a"}, false},
 		{[]string{}, []string{}, false},
 	} {
-		got, changed := renamedTags(c.in, "shop", "food")
+		got, changed := tasklogic.RenamedTags(c.in, "shop", "food")
 		if !slices.Equal(got, c.want) || changed != c.changed {
 			t.Errorf("%q: got %q %v", c.in, got, changed)
 		}

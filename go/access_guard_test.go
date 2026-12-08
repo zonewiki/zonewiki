@@ -990,6 +990,49 @@ func TestOnlyTheWikiAsksWhoIsInWhat(t *testing.T) {
 	peopleWikiOnlyInterfaces(t, s, only)
 }
 
+// tasklogicWikiOnly: the names of package tasklogic that the wiki alone
+// calls, as TestOnlyTheWikiAsksWhoIsInWhat holds peopleWikiOnly's: they
+// tell a task's news to whoever the caller says the reader is to the task.
+// NewsAllAs takes who the reader is (has, made) from its caller, past the
+// wiki's Private check and toldRoles (Wiki.NewsAll asks them); a door that
+// called it with has or made of its own would tell a reader what only the
+// task's assignee or followers are told.
+var tasklogicWikiOnly = []string{"NewsAllAs"}
+
+// TestOnlyTheWikiTellsTaskNews: the names of tasklogicWikiOnly are used in
+// go/internal/wiki and go/internal/tasklogic alone (their tests aside).
+func TestOnlyTheWikiTellsTaskNews(t *testing.T) {
+	s, _ := readTypedSource(t)
+	var logic *types.Package
+	for _, p := range s.wiki.Imports() {
+		if p.Path() == "zonewiki/internal/tasklogic" {
+			logic = p
+		}
+	}
+	if logic == nil {
+		t.Fatal("the wiki imports no package tasklogic: the guard would pass whatever the source says")
+	}
+	only := map[types.Object]string{}
+	for _, name := range tasklogicWikiOnly {
+		obj := logic.Scope().Lookup(name)
+		if obj == nil || !obj.Exported() {
+			t.Fatalf("tasklogicWikiOnly names %s, which package tasklogic doesn't have or doesn't export: name what it is now.", name)
+		}
+		only[obj] = name
+	}
+	for id, obj := range s.info.Uses {
+		what, ok := only[obj]
+		if !ok {
+			continue
+		}
+		at := s.fset.Position(id.Pos())
+		if dir := path.Dir(filepath.ToSlash(at.Filename)); dir != "internal/wiki" && dir != "internal/tasklogic" {
+			t.Errorf("%s: tasklogic.%s, which only the wiki calls: it tells a task's news to whoever its caller says the reader is. "+
+				"Ask the wiki (NewsFor, NewsAll), which asks who they are to the task.", at, what)
+		}
+	}
+}
+
 // peopleWikiOnlyInterfaces: an interface declared outside the wiki and
 // package people that declares a method named as one of only's methods
 // fails: a value of package people's type would answer it past the wiki

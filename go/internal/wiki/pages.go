@@ -22,6 +22,7 @@ import (
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
+	"zonewiki/internal/tasklogic"
 	"zonewiki/internal/tasksyntax"
 )
 
@@ -924,18 +925,18 @@ func (rq *Req) KeptCounts(wk *Wiki, key string, count func() TaskCounts) TaskCou
 	stamp, day, set := rq.tasksStamp(wk)+Itoa(int(wk.seenVersion(user.Name))), tasksyntax.IsoDay(wk.Today()), wk.Settings()
 	wk.countsKept.Lock()
 	kept := wk.countsKept.of[user.Name]
-	if kept == nil || kept.stamp != stamp || kept.day != day || kept.set != set {
-		kept = &userCounts{stamp: stamp, day: day, set: set, counts: map[string]TaskCounts{}}
+	if kept == nil || kept.Stamp != stamp || kept.Day != day || kept.Set != set {
+		kept = &tasklogic.UserCounts{Stamp: stamp, Day: day, Set: set, Counts: map[string]TaskCounts{}}
 		wk.countsKept.of[user.Name] = kept
 	}
-	c, ok := kept.counts[key]
+	c, ok := kept.Counts[key]
 	wk.countsKept.Unlock()
 	if ok {
 		return c
 	}
 	c = count()
 	wk.countsKept.Lock()
-	kept.counts[key] = c
+	kept.Counts[key] = c
 	wk.countsKept.Unlock()
 	return c
 }
@@ -982,7 +983,7 @@ func (rq *Req) HasInbox(wk *Wiki) bool {
 func (rq *Req) PlaceHref(wk *Wiki, place string) string {
 	switch place {
 	case "mine":
-		return MineHref
+		return tasklogic.MineHref
 	case "all":
 		return "/tasks"
 	case tasksyntax.InboxRef:

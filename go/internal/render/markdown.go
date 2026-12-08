@@ -837,7 +837,7 @@ func attrBytes(v any) []byte {
 // A mention (@name; Mentions on pages in docs/spec/navigation.md) is an
 // inline of its own, parsed where goldmark parses inlines, so code spans,
 // math, raw HTML and a mail address keep their @ as text. It is what
-// mentionRE (go/internal/wiki/tasklogic.go) finds in the text: @ after a space, a bracket or
+// tasklogic.MentionRE (go/internal/tasklogic/tasklogic.go) finds in the text: @ after a space, a bracket or
 // a line's start, then a name. The node holds the text as its child, so
 // whatever reads a heading's or a link's text reads the name as written;
 // the renderer puts a chip around it where Env.Mention says the name is a
@@ -870,7 +870,7 @@ type mentionParser struct{}
 func (mentionParser) Trigger() []byte { return []byte{'@'} }
 
 func (mentionParser) Parse(parent ast.Node, block text.Reader, pc parser.Context) ast.Node {
-	// What may come before the @ (mentionRE): not a letter, so not a mail
+	// What may come before the @ (tasklogic.MentionRE): not a letter, so not a mail
 	// address's.
 	if before := block.PrecendingCharacter(); !unicode.IsSpace(before) && !strings.ContainsRune("([{>,;:", before) {
 		return nil
@@ -887,7 +887,7 @@ func (mentionParser) Parse(parent ast.Node, block text.Reader, pc parser.Context
 }
 
 // mentionNameLen: how long the name b starts with is: a letter or digit,
-// then letters, digits and "-" (a user's name, as mentionRE reads one).
+// then letters, digits and "-" (a user's name, as tasklogic.MentionRE reads one).
 func mentionNameLen(b []byte) int {
 	n := 0
 	for n < len(b) {

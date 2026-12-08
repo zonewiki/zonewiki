@@ -1,7 +1,7 @@
 // The tasks API: the /api/tasks routes. Each reads its request and answers.
 // The writes of one task (create, change, comment, tag, delete) are in
 // tasks.go, which the MCP tools share, and so are moves in the manual order
-// (PlaceTasks); the routes that write several at once and have no tool
+// (tasklogic.PlaceTasks); the routes that write several at once and have no tool
 // (batch complete, batch update, import, restore, a comment's edit) put
 // theirs together here from the same parts (ChangeTaskFields, CompleteTask,
 // KeepDone, UncompleteTask …).
@@ -25,6 +25,7 @@ import (
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/taskfiles"
+	"zonewiki/internal/tasklogic"
 	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/tasksyntax"
 	"zonewiki/internal/wiki"
@@ -107,16 +108,16 @@ func newListFields(r *http.Request) (name, place string, err error) {
 		return "", "", err
 	}
 	if data.Has("name") {
-		if name, err = wiki.AsStr(data["name"], "name"); err != nil {
+		if name, err = tasklogic.AsStr(data["name"], "name"); err != nil {
 			return "", "", err
 		}
 	}
 	if data.Has("for") {
-		if place, err = wiki.AsStr(data["for"], "for"); err != nil {
+		if place, err = tasklogic.AsStr(data["for"], "for"); err != nil {
 			return "", "", err
 		}
 	}
-	private, err := wiki.BoolField(data, "private")
+	private, err := tasklogic.BoolField(data, "private")
 	switch {
 	case private && data.Has("for") && strings.TrimSpace(place) != "private":
 		return "", "", refusal.Refuse(wiki.MsgListForAndPrivate)
@@ -363,7 +364,7 @@ func (sv *Server) apiToggleCheck(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	idx, err := wiki.AsInt(data["idx"], "idx")
+	idx, err := tasklogic.AsInt(data["idx"], "idx")
 	if err != nil {
 		return err
 	}
@@ -385,7 +386,7 @@ func (sv *Server) apiAddComment(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	text, err := wiki.AsStr(data["text"], "text")
+	text, err := tasklogic.AsStr(data["text"], "text")
 	if err != nil {
 		return err
 	}
@@ -413,17 +414,17 @@ func (sv *Server) apiBatchTag(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	ids, err := wiki.IDList(data)
+	ids, err := tasklogic.IDList(data)
 	if err != nil {
 		return err
 	}
 	var tags [2][]string
 	for i, k := range []string{"add", "remove"} {
-		if _, ok := wiki.ListField(data, k); !ok {
+		if _, ok := tasklogic.ListField(data, k); !ok {
 			return refusal.Refuse(wiki.MsgTaskTagChangesNotLists)
 		}
 		if data.Has(k) {
-			if tags[i], err = wiki.AsStrList(data[k], k); err != nil {
+			if tags[i], err = tasklogic.AsStrList(data[k], k); err != nil {
 				return err
 			}
 		}
@@ -458,11 +459,11 @@ func (sv *Server) apiEditComment(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	text, err := wiki.AsStr(data["text"], "text")
+	text, err := tasklogic.AsStr(data["text"], "text")
 	if err != nil {
 		return err
 	}
-	if text, err = wiki.CommentText(text); err != nil {
+	if text, err = tasklogic.CommentText(text); err != nil {
 		return err
 	}
 	sv.wk.TaskFiles.Lock()
@@ -471,7 +472,7 @@ func (sv *Server) apiEditComment(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	i, err := wiki.TaskComment(t, r.PathValue("cid"))
+	i, err := tasklogic.TaskComment(t, r.PathValue("cid"))
 	if err != nil {
 		return err
 	}
@@ -494,7 +495,7 @@ func (sv *Server) apiDeleteComment(w http.ResponseWriter, r *http.Request) error
 	if err != nil {
 		return err
 	}
-	i, err := wiki.TaskComment(t, r.PathValue("cid"))
+	i, err := tasklogic.TaskComment(t, r.PathValue("cid"))
 	if err != nil {
 		return err
 	}
@@ -515,7 +516,7 @@ func (sv *Server) apiBatchDelete(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	ids, err := wiki.IDList(data)
+	ids, err := tasklogic.IDList(data)
 	if err != nil {
 		return err
 	}
@@ -524,7 +525,7 @@ func (sv *Server) apiBatchDelete(w http.ResponseWriter, r *http.Request) error {
 	}
 	sv.wk.TaskFiles.Lock()
 	defer sv.wk.TaskFiles.Unlock()
-	if err := sv.wk.DeleteTasksLocked(userOf(r), wiki.IDSet(ids), commitwords.TasksDeleted.Say()); err != nil {
+	if err := sv.wk.DeleteTasksLocked(userOf(r), tasklogic.IDSet(ids), commitwords.TasksDeleted.Say()); err != nil {
 		return err
 	}
 	w.WriteHeader(http.StatusNoContent)
@@ -631,7 +632,7 @@ func (sv *Server) apiExport(w http.ResponseWriter, r *http.Request) error {
 			tasks = append(tasks, t)
 		}
 	}
-	name := strings.NewReplacer("/", "-", "|", "-").Replace(wiki.FirstNonEmpty(list, "all"))
+	name := strings.NewReplacer("/", "-", "|", "-").Replace(tasklogic.FirstNonEmpty(list, "all"))
 	if list == tasksyntax.MineScope {
 		list, name = "", "my-tasks" // no one list's
 	}
@@ -808,7 +809,7 @@ func (sv *Server) planImport(user asker.Asker, snaps []json.RawMessage, add []st
 		who, _ := jsonobj.As[string](snap["assignee"])
 		lost := sv.wk.Settings().Users != nil && taskmodel.CleanAssignee(who) != "" && t.Assignee == ""
 		if id, _ := jsonobj.As[string](snap["id"]); !importIDRE.MatchString(id) {
-			t.ID = wiki.UUID4()
+			t.ID = tasklogic.UUID4()
 		}
 		// An admin's import keeps the file's names and series (a wiki
 		// moved, a backup put back); anyone else's only their own.
@@ -884,19 +885,19 @@ func (sv *Server) apiBatchComplete(w http.ResponseWriter, r *http.Request) error
 	if err != nil {
 		return err
 	}
-	ids, err := wiki.IDList(data)
+	ids, err := tasklogic.IDList(data)
 	if err != nil {
 		return err
 	}
 	markCompleted := true
 	if data.Has("completed") {
-		if markCompleted, err = wiki.AsBool(data["completed"], "completed"); err != nil {
+		if markCompleted, err = tasklogic.AsBool(data["completed"], "completed"); err != nil {
 			return err
 		}
 	}
 	// wont_do: close them undone, as PUT's wont_do does one (no next
 	// occurrence, a keep task archived too).
-	wontDo, err := wiki.BoolField(data, "wont_do")
+	wontDo, err := tasklogic.BoolField(data, "wont_do")
 	if err != nil {
 		return err
 	}
@@ -906,7 +907,7 @@ func (sv *Server) apiBatchComplete(w http.ResponseWriter, r *http.Request) error
 	if len(ids) == 0 {
 		return refusal.Refuse(wiki.MsgTaskBadRequest)
 	}
-	set := wiki.IDSet(ids)
+	set := tasklogic.IDSet(ids)
 	sv.wk.TaskFiles.Lock()
 	defer sv.wk.TaskFiles.Unlock()
 	active, closed, err := sv.wk.TaskFiles.ReadTasksForWriteLocked(userOf(r), set)
@@ -916,13 +917,13 @@ func (sv *Server) apiBatchComplete(w http.ResponseWriter, r *http.Request) error
 	stamp := sv.wk.Timestamp()
 	updated := []*wiki.Task{}
 	if wontDo {
-		moving, movingIDs := wiki.SelectTasks(active, func(t *wiki.Task) bool { return set[t.ID] && t.IsOpen() })
+		moving, movingIDs := tasklogic.SelectTasks(active, func(t *wiki.Task) bool { return set[t.ID] && t.IsOpen() })
 		for _, t := range moving {
 			t.ClosedAt, t.WontDo = stamp, true
 			sv.wk.LogEvent(t, userOf(r).Name, "wontdo", "", "")
 			updated = append(updated, t)
 		}
-		active = wiki.WithoutIDs(active, movingIDs)
+		active = tasklogic.WithoutIDs(active, movingIDs)
 		closed = append(closed, moving...)
 	} else if markCompleted {
 		for _, t := range active {
@@ -931,7 +932,7 @@ func (sv *Server) apiBatchComplete(w http.ResponseWriter, r *http.Request) error
 				updated = append(updated, t)
 			}
 		}
-		moving, movingIDs := wiki.SelectTasks(active, func(t *wiki.Task) bool { return set[t.ID] && t.IsOpen() && !t.Keep })
+		moving, movingIDs := tasklogic.SelectTasks(active, func(t *wiki.Task) bool { return set[t.ID] && t.IsOpen() && !t.Keep })
 		var spawned []*wiki.Task
 		for _, t := range moving {
 			if s := sv.wk.CompleteTask(userOf(r), t, stamp, active); s != nil {
@@ -939,17 +940,17 @@ func (sv *Server) apiBatchComplete(w http.ResponseWriter, r *http.Request) error
 			}
 			updated = append(updated, t)
 		}
-		active = append(wiki.WithoutIDs(active, movingIDs), spawned...)
+		active = append(tasklogic.WithoutIDs(active, movingIDs), spawned...)
 		closed = append(closed, moving...)
 	} else {
-		moving, movingIDs := wiki.SelectTasks(closed, func(t *wiki.Task) bool { return set[t.ID] && !t.IsOpen() })
+		moving, movingIDs := tasklogic.SelectTasks(closed, func(t *wiki.Task) bool { return set[t.ID] && !t.IsOpen() })
 		for _, t := range moving {
 			active = sv.wk.UncompleteTask(userOf(r), t, active, set)
 			updated = append(updated, t)
 		}
-		closed = wiki.WithoutIDs(closed, movingIDs)
+		closed = tasklogic.WithoutIDs(closed, movingIDs)
 		active = append(active, moving...)
-		wiki.PlaceReopened(active, moving)
+		tasklogic.PlaceReopened(active, moving)
 	}
 	msg := commitwords.TasksReopened.Say()
 	if wontDo {
@@ -972,7 +973,7 @@ func (sv *Server) apiReorder(w http.ResponseWriter, r *http.Request) error {
 	// moves: [{id, after, before}], as a list sends them (js/taskorder.js
 	// placeShown): the one way an order is changed here, so no view puts a
 	// whole order, as it has it, over what was ranked meanwhile.
-	rawMoves, ok := wiki.ListField(data, "moves")
+	rawMoves, ok := tasklogic.ListField(data, "moves")
 	placed := make([]wiki.TaskMove, len(rawMoves))
 	for i, raw := range rawMoves {
 		m, isObj := jsonobj.As[jsonobj.Obj](raw)
@@ -986,7 +987,7 @@ func (sv *Server) apiReorder(w http.ResponseWriter, r *http.Request) error {
 	}
 	// mine: the order of My tasks, the user's own (ReorderMine): no task
 	// is written, and a list's order stays as it is.
-	if mine, err := wiki.BoolField(data, "mine"); err != nil {
+	if mine, err := tasklogic.BoolField(data, "mine"); err != nil {
 		return err
 	} else if mine {
 		err := sv.wk.ReorderMine(userOf(r), commitwords.MyTasksReordered.Say(), func([]string) ([]wiki.TaskMove, error) { return placed, nil })
@@ -1002,7 +1003,7 @@ func (sv *Server) apiReorder(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	wiki.PlaceTasks(active, placed)
+	tasklogic.PlaceTasks(active, placed)
 	if err := sv.wk.TaskFiles.WriteOpenLocked(userOf(r), active, commitwords.TasksReordered.Say()); err != nil {
 		return err
 	}
@@ -1018,16 +1019,16 @@ func (sv *Server) arrivedOnTop(active, updated []*wiki.Task, space map[*wiki.Tas
 	msg := commitwords.TasksUpdated.Say()
 	for _, t := range updated {
 		if sv.wk.OtherSpace(space[t], t.Owner) {
-			msg = wiki.MovedMessage(commitwords.TasksUpdated.Say(), true)
+			msg = tasklogic.MovedMessage(commitwords.TasksUpdated.Say(), true)
 		}
 		switch {
 		case t.IsOpen() && t.Owner != space[t]:
 			arrived = append(arrived, t)
 		case t.Owner != space[t]:
-			wiki.LeftItsSpace(t)
+			tasklogic.LeftItsSpace(t)
 		}
 	}
-	wiki.PutOnTop(active, arrived)
+	tasklogic.PutOnTop(active, arrived)
 	return msg
 }
 

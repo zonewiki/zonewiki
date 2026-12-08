@@ -3,6 +3,7 @@ package wiki
 import (
 	"strings"
 	"testing"
+	"zonewiki/internal/tasklogic"
 	"zonewiki/internal/tasksyntax"
 
 	"zonewiki/internal/commitwords"
@@ -84,19 +85,19 @@ var hostileNames = []string{
 	`$1\`, " with the group dev", ": via the assistant (connection x)",
 }
 
-// oldStatusMessage and oldMovedMessage: StatusMessage and MovedMessage
+// oldStatusMessage and oldMovedMessage: tasklogic.StatusMessage and tasklogic.MovedMessage
 // as they were before the table.
-func oldStatusMessage(data JSONObj, st statusChange, didSkip bool) string {
+func oldStatusMessage(data JSONObj, st tasklogic.StatusChange, didSkip bool) string {
 	switch {
 	case didSkip:
 		return "Skip task"
 	case data.Has("wont_do"):
-		if !st.wontDo {
+		if !st.WontDo {
 			return "Reopen task"
 		}
 		return "Close task as won't do"
 	case data.Has("completed"):
-		if !st.done {
+		if !st.Done {
 			return "Uncomplete task"
 		}
 		return "Complete task"
@@ -116,10 +117,10 @@ func oldMovedMessage(msg string, tasks bool) string {
 }
 
 // TestTaskUpdateSubjectsAreSpelledAsBefore: a task's update, said in
-// steps (StatusMessage, then MovedMessage when it went to another space,
+// steps (tasklogic.StatusMessage, then tasklogic.MovedMessage when it went to another space,
 // then the suffix of who wrote it), is byte for byte what it was, for
 // every status asked and any suffix; the batches' words of the web
-// (commitwords.TasksUpdated and the rest) go through MovedMessage the same way.
+// (commitwords.TasksUpdated and the rest) go through tasklogic.MovedMessage the same way.
 func TestTaskUpdateSubjectsAreSpelledAsBefore(t *testing.T) {
 	var datas []JSONObj
 	for _, keys := range [][]string{nil, {"wont_do"}, {"completed"}, {"wont_do", "completed"}} {
@@ -131,12 +132,12 @@ func TestTaskUpdateSubjectsAreSpelledAsBefore(t *testing.T) {
 	}
 	var said []string
 	for _, d := range datas {
-		for _, st := range []statusChange{{}, {wontDo: true}, {done: true}, {wontDo: true, done: true}} {
+		for _, st := range []tasklogic.StatusChange{{}, {WontDo: true}, {Done: true}, {WontDo: true, Done: true}} {
 			for _, skip := range []bool{false, true} {
-				if got, want := StatusMessage(d, st, skip), oldStatusMessage(d, st, skip); got != want {
+				if got, want := tasklogic.StatusMessage(d, st, skip), oldStatusMessage(d, st, skip); got != want {
 					t.Errorf("StatusMessage(%v, %+v, %v) = %q, was %q", d, st, skip, got, want)
 				}
-				said = append(said, StatusMessage(d, st, skip))
+				said = append(said, tasklogic.StatusMessage(d, st, skip))
 			}
 		}
 	}
@@ -146,7 +147,7 @@ func TestTaskUpdateSubjectsAreSpelledAsBefore(t *testing.T) {
 	for _, msg := range said {
 		for _, tasks := range []bool{false, true} {
 			for _, suffix := range hostileNames {
-				if got, want := MovedMessage(msg, tasks)+suffix, oldMovedMessage(msg, tasks)+suffix; got != want {
+				if got, want := tasklogic.MovedMessage(msg, tasks)+suffix, oldMovedMessage(msg, tasks)+suffix; got != want {
 					t.Errorf("MovedMessage(%q, %v)+%q = %q, was %q", msg, tasks, suffix, got, want)
 				}
 			}

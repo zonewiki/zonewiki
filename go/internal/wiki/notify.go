@@ -16,6 +16,7 @@ import (
 	"strings"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/oplog"
+	"zonewiki/internal/tasklogic"
 )
 
 // AssignedBefore: who had each task (by id) before a write; a task the
@@ -183,7 +184,7 @@ func assignedMail(s *Settings, by string, tasks []*Task) string {
 		}
 	}
 	if s.BaseURL != "" {
-		b.WriteString("\nAll your tasks: " + s.BaseURL + MineHref + "\n")
+		b.WriteString("\nAll your tasks: " + s.BaseURL + tasklogic.MineHref + "\n")
 	}
 	b.WriteString(mailFooter(s, "when someone gives you a task"))
 	return b.String()

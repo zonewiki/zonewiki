@@ -12,6 +12,7 @@ import (
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/taskfiles"
+	"zonewiki/internal/tasklogic"
 	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/tasksyntax"
 	"zonewiki/internal/wiki"
@@ -350,7 +351,7 @@ func TestNewsCases(t *testing.T) {
 			Comments  []wiki.Comment
 		}
 		Want string
-		// Text: what NewsText says of all the task has (the cases that have it).
+		// Text: what tasklogic.NewsText says of all the task has (the cases that have it).
 		Text *string
 		// ListSince: anna follows the task's list since this minute.
 		ListSince string `json:"list_since"`
@@ -367,14 +368,14 @@ func TestNewsCases(t *testing.T) {
 		}
 		news := wk.NewsFor(task, wiki.AsUser("anna"))
 		if !task.Private() {
-			news = wiki.NewsIn(task, task.History, wiki.AsUser("anna"), c.ListSince) // the looks are in the case's history
+			news = tasklogic.NewsIn(task, task.History, wiki.AsUser("anna"), c.ListSince) // the looks are in the case's history
 		}
 		if got := news.Kind; got != c.Want {
 			t.Errorf("%s: %q, want %q", c.Name, got, c.Want)
 		}
 		if c.Text != nil && !task.Private() {
 			texts++
-			if got := wiki.NewsText(wiki.NewsAllIn(task, task.History, wiki.AsUser("anna"), c.ListSince), "you", " · "); got != *c.Text {
+			if got := tasklogic.NewsText(tasklogic.NewsAllIn(task, task.History, wiki.AsUser("anna"), c.ListSince), "you", " · "); got != *c.Text {
 				t.Errorf("%s: says %q, want %q", c.Name, got, *c.Text)
 			}
 		}
@@ -412,15 +413,15 @@ func TestATasksStatusIsWorkedOutBeforeTheWrite(t *testing.T) {
 		{`{"wont_do": true, "completed": true}`, false, "Close task as won't do"},
 	} {
 		data := ask(c.data)
-		st, err := wiki.StatusAsked(data)
+		st, err := tasklogic.StatusAsked(data)
 		if err != nil {
 			t.Fatalf("%s: %v", c.data, err)
 		}
-		if got := wiki.StatusMessage(data, st, c.didSkip); got != c.want {
+		if got := tasklogic.StatusMessage(data, st, c.didSkip); got != c.want {
 			t.Errorf("%s (skipped %v): %q, want %q", c.data, c.didSkip, got, c.want)
 		}
 	}
-	if _, err := wiki.StatusAsked(ask(`{"completed": "maybe"}`)); err == nil {
+	if _, err := tasklogic.StatusAsked(ask(`{"completed": "maybe"}`)); err == nil {
 		t.Error("a status that is no yes or no was taken")
 	}
 
@@ -435,7 +436,7 @@ func TestATasksStatusIsWorkedOutBeforeTheWrite(t *testing.T) {
 		t.Fatal(err)
 	}
 	done := ask(`{"completed": true}`)
-	st, _ := wiki.StatusAsked(done)
+	st, _ := tasklogic.StatusAsked(done)
 	active, closed = wk.MoveStatus(wiki.Asker{}, task, done, st, active, closed)
 	has := func(tasks []*wiki.Task) bool { return slices.Contains(tasks, task) }
 	if task.IsOpen() || has(active) || !has(closed) {
@@ -445,7 +446,7 @@ func TestATasksStatusIsWorkedOutBeforeTheWrite(t *testing.T) {
 		t.Error("moving the task wrote it")
 	}
 	again := ask(`{"completed": false}`)
-	st, _ = wiki.StatusAsked(again)
+	st, _ = tasklogic.StatusAsked(again)
 	active, closed = wk.MoveStatus(wiki.Asker{}, task, again, st, active, closed)
 	if !task.IsOpen() || !has(active) || has(closed) {
 		t.Errorf("reopened: open %v, in the open tasks %v, in the closed %v", task.IsOpen(), has(active), has(closed))

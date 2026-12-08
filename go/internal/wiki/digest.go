@@ -19,6 +19,7 @@ import (
 	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/oplog"
+	"zonewiki/internal/tasklogic"
 	"zonewiki/internal/tasksyntax"
 )
 
@@ -268,7 +269,7 @@ func (wk *Wiki) digestFor(name string, since, t time.Time) digest {
 			continue
 		}
 		if at := all[len(all)-1].At; at >= sinceMinute {
-			updates = append(updates, update{digestTask{task.ID, oneLine(task.Title), NewsText(all, "you", " · ")}, at})
+			updates = append(updates, update{digestTask{task.ID, oneLine(task.Title), tasklogic.NewsText(all, "you", " · ")}, at})
 		} else {
 			d.OlderUpdates++
 		}
@@ -305,7 +306,7 @@ func (wk *Wiki) digestFor(name string, since, t time.Time) digest {
 	}
 	slices.SortStableFunc(due, func(a, b *Task) int { return strings.Compare(a.DueDate, b.DueDate) })
 	for _, task := range due {
-		if TaskOverdue(task, day) {
+		if tasklogic.TaskOverdue(task, day) {
 			d.Overdue = append(d.Overdue, digestTask{task.ID, oneLine(task.Title), "due " + task.DueDate})
 		} else {
 			d.DueToday = append(d.DueToday, digestTask{task.ID, oneLine(task.Title), ""})
@@ -366,7 +367,7 @@ func (d digest) mail(s *Settings) (subject, body string) {
 		fmt.Fprintf(&b, "\n  and %d %s from before, not read yet\n", d.OlderUpdates, Plural(d.OlderUpdates, "update"))
 	}
 	if len(d.Updates) > 0 && s.BaseURL != "" {
-		b.WriteString("\n  All of them: " + s.BaseURL + UpdatesHref + "\n")
+		b.WriteString("\n  All of them: " + s.BaseURL + tasklogic.UpdatesHref + "\n")
 	}
 	if len(d.Mentions) > 0 {
 		b.WriteString("\nMENTIONS\n")
@@ -389,7 +390,7 @@ func (d digest) mail(s *Settings) (subject, body string) {
 			fmt.Fprintf(&b, "\n  and %d %s from before, not read yet\n", d.OlderMentions, Plural(d.OlderMentions, "mention"))
 		}
 		if s.BaseURL != "" {
-			b.WriteString("\n  All of them: " + s.BaseURL + UpdatesHref + "\n")
+			b.WriteString("\n  All of them: " + s.BaseURL + tasklogic.UpdatesHref + "\n")
 		}
 	}
 	if len(d.Pages) > 0 {
@@ -416,7 +417,7 @@ func (d digest) mail(s *Settings) (subject, body string) {
 	tasks("DUE TODAY", d.DueToday)
 	tasks("OVERDUE", d.Overdue)
 	if s.BaseURL != "" && len(d.DueToday)+len(d.Overdue) > 0 {
-		b.WriteString("\n  Your tasks: " + s.BaseURL + MineHref + "\n")
+		b.WriteString("\n  Your tasks: " + s.BaseURL + tasklogic.MineHref + "\n")
 	}
 	if s.MayViewerDigest(d.user) {
 		b.WriteString(mailFooter(s, "on a morning when pages you watch changed or a page mentions you"))

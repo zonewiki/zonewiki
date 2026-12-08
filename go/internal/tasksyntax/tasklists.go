@@ -233,7 +233,7 @@ func MineOrderOf(reg *taskfiles.Registry, open []*taskmodel.Task, in func(*taskm
 
 // MoveIDs: the order of ids order after moves, one after the other: each
 // moved id right after the id After names, else right before the one Before
-// names, else first. As a list's moves (PlaceTasks), it is the order the
+// names, else first. As a list's moves (tasklogic.PlaceTasks), it is the order the
 // server has that they are made in, so a view that is stale in one browser
 // doesn't put its old order back over what was ranked in another. An id
 // that isn't in order is not moved.

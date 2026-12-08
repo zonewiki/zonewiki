@@ -300,6 +300,65 @@ func TestTasksyntaxImportsOnlyLeaves(t *testing.T) {
 	}
 }
 
+// tasklogicImports: the packages of Zonewiki the task logic
+// (go/internal/tasklogic: a task request's fields, order and positions,
+// recurrence, comments and history caps, an undo of tasks, the news of a
+// task for a reader, counts) imports, each with why: leaves. It reads no
+// file and asks no wiki, which hands it the tasks and their histories.
+var tasklogicImports = map[string]string{
+	"zonewiki/internal/asker":       "who asks, whose name decides what a task's news tells them and what is given to others",
+	"zonewiki/internal/commitwords": "the commit subjects a status change or a move of tasks says (StatusMessage, MovedMessage)",
+	"zonewiki/internal/jsonobj":     "a request's JSON object, whose fields are read and checked",
+	"zonewiki/internal/mdtext":      "markdown source text: wikilinks a backlink is found by, a comment's text cut short",
+	"zonewiki/internal/people":      "the settings, which the users' kept counts were made under (UserCounts)",
+	"zonewiki/internal/place":       "the user name's syntax, which a mention and a history entry's author spell",
+	"zonewiki/internal/refusal":     "an operation's refusal, its kind and its text of the catalog, which a bad field or position is refused with",
+	"zonewiki/internal/render":      "a heading's anchor as the parser makes it, which a backlink to a section names",
+	"zonewiki/internal/said":        "the types of the catalog's texts (messages.go)",
+	"zonewiki/internal/taskmodel":   "a task, its history, comments and recurrence as the task store keeps them",
+	"zonewiki/internal/tasksyntax":  "the task syntax below it: list names and their places, a task's link and move, dates",
+}
+
+// tasklogicPackage: package tasklogic's files but its tests, held to the
+// disk, so that a file added there is a choice: pure task logic, no
+// operation.
+var tasklogicPackage = []string{"internal/tasklogic/messages.go", "internal/tasklogic/tasklogic.go", "internal/tasklogic/tasks.go"}
+
+// TestTasklogicImportsOnlyLeaves: the files of package tasklogic, its tests
+// too, import of Zonewiki only what tasklogicImports names (and tasklogic
+// itself), and nothing of net/http; its files but the tests are those
+// tasklogicPackage lists.
+func TestTasklogicImportsOnlyLeaves(t *testing.T) {
+	names, _ := filepath.Glob("internal/tasklogic/*.go")
+	if len(names) == 0 {
+		t.Fatal("no files in internal/tasklogic: the guard would pass whatever tasklogic imports")
+	}
+	if onDisk := packageFilesOnDisk("internal/tasklogic"); !slices.Equal(onDisk, tasklogicPackage) {
+		t.Errorf("package tasklogic's files are %q, and tasklogicPackage lists %q: list a new file there only if it is "+
+			"pure task logic or its catalog, no operation", onDisk, tasklogicPackage)
+	}
+	fset := token.NewFileSet()
+	for _, name := range names {
+		f, err := parser.ParseFile(fset, name, nil, parser.ImportsOnly)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, im := range f.Imports {
+			path, _ := strconv.Unquote(im.Path.Value)
+			if (path == "zonewiki" || path == "zonefiles" || strings.HasPrefix(path, "zonewiki/")) && tasklogicImports[path] == "" && path != "zonewiki/internal/tasklogic" ||
+				path == "net/http" || strings.HasPrefix(path, "net/http/") {
+				t.Errorf("%s imports %s: package tasklogic imports of Zonewiki only the leaves tasklogicImports names (layers_guard_test.go), "+
+					"and nothing of net/http. What reads or writes the wiki's files or asks the wiki is package wiki's.", name, path)
+			}
+		}
+	}
+	for path := range tasklogicImports {
+		if !strings.HasPrefix(path, "zonewiki/internal/") {
+			t.Errorf("tasklogicImports names %s, which is no package of go/internal/", path)
+		}
+	}
+}
+
 // semanticImports: the packages of Zonewiki the semantic index
 // (go/internal/semantic) imports, each with why: leaf packages, which
 // import nothing of Zonewiki themselves, and the renderer, which imports
@@ -409,6 +468,7 @@ var wikiImports = map[string]string{
 	"zonewiki/internal/taskfiles":    "the task store: the task files, lists.json, their locks",
 	"zonewiki/internal/taskmodel":    "a task, its owner and its series, as the store keeps them",
 	"zonewiki/internal/tasksyntax":   "the task syntax: the embeds' parameters and settings, list names, addresses and references, the space list book",
+	"zonewiki/internal/tasklogic":    "the task logic: a request's fields, order and positions, recurrence, an undo of tasks, a task's news for a reader",
 	"zonewiki/internal/textsearch":   "BM25 over a place's docs, its index files, the words of a query",
 	"zonewiki/internal/wikiarchive":  "a whole wiki as one file, for export and import",
 }
@@ -483,6 +543,7 @@ var mcpImports = map[string]string{
 	"zonewiki/internal/semantic":    "a semantic hit's score, as search_wiki shows it",
 	"zonewiki/internal/taskmodel":   "an assignee as the task store keeps it",
 	"zonewiki/internal/tasksyntax":  "the task syntax: list names, scopes and addresses, the links of the Tasks page, which a tool's arguments and answers spell",
+	"zonewiki/internal/tasklogic":   "the task logic: a write's fields read (AsStr, IDList), a position in an order, a task's news in words",
 	"zonewiki/internal/textsearch":  "a search query, its limit, and the titles close to one",
 	"zonewiki/internal/wiki":        "the wiki, whose operations the tools call",
 }
@@ -554,6 +615,7 @@ var webImports = map[string]string{
 	"zonewiki/internal/taskfiles":    "the task store's errors, which an answer tells apart (ErrCorrupt)",
 	"zonewiki/internal/taskmodel":    "a task's owner, tags and assignee as the task store keeps them",
 	"zonewiki/internal/tasksyntax":   "the task syntax: an embed's parameters and settings, list names, scopes and addresses, the links of the Tasks page",
+	"zonewiki/internal/tasklogic":    "the task logic: a write's fields read and checked, a position in an order, a task's counts and news",
 	"zonewiki/internal/textsearch":   "a search query's words, and a hit's excerpt with the words it matched",
 	"zonewiki/internal/wiki":         "the wiki, whose operations the handlers call",
 }

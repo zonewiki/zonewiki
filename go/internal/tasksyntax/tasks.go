@@ -31,7 +31,7 @@ func IsTaskFile(fp string) bool {
 // named by their ids: After, the one now before it ("": none), and Before,
 // the next one after it that doesn't move ("": none). What a list sends
 // for a drop (TasksCore.orderMoves), and what a position comes to
-// (movesTo).
+// (tasklogic's movesTo).
 type TaskMove struct{ ID, After, Before string }
 
 // OpenOrder: the manual order over several spaces (All tasks, a tag's, a

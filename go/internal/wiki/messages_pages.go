@@ -242,7 +242,7 @@ const (
 )
 
 // Moving pages to another space, asked first (moveQuestion): what moves
-// (one page: msgQuoted; several), then the question with it: who no longer
+// (one page: tasklogic.MsgQuoted; several), then the question with it: who no longer
 // sees it and the space it leaves, who sees it for the first time, the space it goes to by its
 // title and its list (spaceWords), who sees it now, and that its versions
 // so far stay with the space it leaves; a folder's pages that

@@ -15,6 +15,7 @@ import (
 	"strings"
 	"unicode/utf8"
 	"zonewiki/internal/place"
+	"zonewiki/internal/tasklogic"
 
 	"zonewiki/internal/asker"
 	"zonewiki/internal/jsonobj"
@@ -143,7 +144,7 @@ var shortTaskRefRE = regexp.MustCompile(`^[0-9a-f]{8}[0-9a-f-]{0,28}$`)
 // never a file for a task the assistant meant left with everyone's).
 func (tl *Tools) uploadTaskRef(user asker.Asker, page string) (id string, isTask bool, err error) {
 	ref := strings.ToLower(strings.TrimSpace(page))
-	if wiki.UUID4RE.MatchString(ref) {
+	if tasklogic.UUID4RE.MatchString(ref) {
 		return ref, true, nil
 	}
 	if !shortTaskRefRE.MatchString(ref) && !taskLinkRE.MatchString(ref) {

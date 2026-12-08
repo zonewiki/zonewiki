@@ -22,6 +22,7 @@ import (
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/render"
+	"zonewiki/internal/tasklogic"
 	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/tasksyntax"
 	"zonewiki/internal/wiki"
@@ -314,7 +315,7 @@ func (sv *Server) pageLinkedTasks(rq *wiki.Req, slug, content string, headings [
 		}
 	}
 	var tasks []wiki.TaskLink
-	for _, t := range wiki.FindTaskBacklinks(rq.OpenTasks(sv.wk), slug) {
+	for _, t := range tasklogic.FindTaskBacklinks(rq.OpenTasks(sv.wk), slug) {
 		if inline[t.ID] {
 			continue
 		}
@@ -1174,7 +1175,7 @@ func (sv *Server) tasksPage(w http.ResponseWriter, r *http.Request) {
 	case q.Get("updates") != "":
 		// ?updates=1: where Updates was, a view of the tasks until it became
 		// a page of its own (updates.go), which sends who has none on.
-		http.Redirect(w, r, wiki.UpdatesHref, http.StatusFound)
+		http.Redirect(w, r, tasklogic.UpdatesHref, http.StatusFound)
 		return
 	default:
 		c = sv.allTasksCase(rq.Who())
@@ -1214,7 +1215,7 @@ func (sv *Server) allTasksCase(user asker.Asker) tasksCase {
 // mineTasksCase: ?mine=1, My tasks.
 func (sv *Server) mineTasksCase(rq *wiki.Req) tasksCase {
 	return tasksCase{params: sv.wk.MineParams(rq.Who()), title: "My tasks", heading: "My tasks", mine: true,
-		crumbs: []wiki.Crumb{{Label: "Tasks", Href: "/tasks"}, {Label: "My tasks", Href: ""}}, key: wiki.MineHref, place: "mine"}
+		crumbs: []wiki.Crumb{{Label: "Tasks", Href: "/tasks"}, {Label: "My tasks", Href: ""}}, key: tasklogic.MineHref, place: "mine"}
 }
 
 // listTasksCase: ?list=<ref>: the list of that ref, the Inbox (?list=inbox,
@@ -1261,7 +1262,7 @@ func (sv *Server) tasksPageViewOf(rq *wiki.Req, q url.Values, c tasksCase) *task
 	if c.mine {
 		v.LeftOutLists = sv.leftOutLinks(rq)
 		if v.MineAssigns {
-			v.Given, v.GivenHref = wiki.GivenToOthers(rq.Who(), rq.OpenTasks(sv.wk)), wiki.GivenHref
+			v.Given, v.GivenHref = tasklogic.GivenToOthers(rq.Who(), rq.OpenTasks(sv.wk)), tasklogic.GivenHref
 		}
 	}
 	if c.list != nil {
@@ -1320,7 +1321,7 @@ func (sv *Server) newListDialog(rq *wiki.Req, q url.Values, v *tasksPageView, li
 func (sv *Server) tagMenuOf(rq *wiki.Req, q url.Values, v *tasksPageView, place string) {
 	if tags := taskmodel.CleanTags([]string{q.Get("tag")}); place == "all" && len(tags) == 1 && !strings.ContainsAny(tags[0], ",|") {
 		v.Tag = tags[0]
-		v.RenameName = wiki.FirstNonEmpty(q.Get("rename_name"), v.Tag)
+		v.RenameName = tasklogic.FirstNonEmpty(q.Get("rename_name"), v.Tag)
 		if q.Has("rename_name") {
 			v.RenameError, v.RenameMerge = sv.tagRenameAsk(rq.Who(), v.Tag, q.Get("rename_name"))
 		}
@@ -1371,7 +1372,7 @@ func (sv *Server) listPlaceDialogs(rq *wiki.Req, q url.Values, v *tasksPageView,
 		_, group := placeField(place)
 		v.ForError, v.ForConfirm = listAsk(sv.wk.CheckListPlace(rq.Who(), list.Ref, group), placeName(group))
 	}
-	v.ListRenameName = wiki.FirstNonEmpty(q.Get("rename_name"), list.Name)
+	v.ListRenameName = tasklogic.FirstNonEmpty(q.Get("rename_name"), list.Name)
 	if q.Has("rename_name") {
 		v.ListRenameError, _ = listAsk(sv.wk.CheckListRename(rq.Who(), list.Ref, q.Get("rename_name")), "")
 	}
@@ -1934,7 +1935,7 @@ type tasksPageView struct {
 	LeftOutLists              []listLink
 	Unassigned                int
 	GivenHref                 string
-	Given                     int // My tasks: the open tasks the user made that someone else has (GivenToOthers)
+	Given                     int // My tasks: the open tasks the user made that someone else has (tasklogic.GivenToOthers)
 	LeftOut, DeleteToGeneral  bool
 	DeleteGeneral             string
 	LinkSections              []linkSection

@@ -98,7 +98,7 @@ func (sv *Server) markdown(src string, env *render.Env, inline bool) string {
 }
 
 // RenderOpts: what a page view adds to a render. EditSlug gives each ## and
-// ### heading its ✎, SectionTasks (FindTaskBacklinks) a heading tasks link
+// ### heading its ✎, SectionTasks (tasklogic.FindTaskBacklinks) a heading tasks link
 // to its ☑ N chip.
 type RenderOpts struct {
 	Page               string // the page rendered, "" none: an embed's list=<name> is the list of that name as the page has it, its links are marked by where it is (a preview gets it as ?page=)

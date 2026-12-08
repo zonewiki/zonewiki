@@ -21,6 +21,7 @@ import (
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/refusal"
+	"zonewiki/internal/tasklogic"
 	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/tasksyntax"
 	"zonewiki/internal/wiki"
@@ -780,10 +781,10 @@ func (sv *Server) countTasks(user asker.Asker, tasks []*wiki.Task, lists map[str
 		if !shows(t) {
 			continue
 		}
-		if wiki.TaskFocus(t, day) {
+		if tasklogic.TaskFocus(t, day) {
 			c.Focus++
 		}
-		if wiki.TaskOverdue(t, day) {
+		if tasklogic.TaskOverdue(t, day) {
 			c.Overdue++
 		} else if t.DueDate == day {
 			c.Today++
@@ -822,9 +823,9 @@ func (sv *Server) taskPlaces(rq *wiki.Req) []TaskPlace {
 	mine := sv.taskCounts(rq)
 	updates := wiki.TaskCounts{New: mine.New}
 	mine.New = 0
-	out := []TaskPlace{{Key: "mine", Label: "My tasks", Title: title, Href: wiki.MineHref, Counts: mine}}
+	out := []TaskPlace{{Key: "mine", Label: "My tasks", Title: title, Href: tasklogic.MineHref, Counts: mine}}
 	if rq.HasUpdates(sv.wk) {
-		out = append(out, TaskPlace{Key: updatesPlace, Label: "Updates", Title: "What is new for you: opens Updates, a page of its own", Href: wiki.UpdatesHref, Counts: updates})
+		out = append(out, TaskPlace{Key: updatesPlace, Label: "Updates", Title: "What is new for you: opens Updates, a page of its own", Href: tasklogic.UpdatesHref, Counts: updates})
 	}
 	if rq.HasInbox(sv.wk) {
 		p := TaskPlace{Key: tasksyntax.InboxRef, Label: "Inbox", Title: "Inbox: new tasks land here", Href: tasksyntax.ListHref(tasksyntax.InboxRef),

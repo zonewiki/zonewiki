@@ -26,6 +26,7 @@ import (
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/taskfiles"
+	"zonewiki/internal/tasklogic"
 	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/tasksyntax"
 )
@@ -834,7 +835,7 @@ func (p *tagPlan) VisibleSlugs(wk *Wiki, user Asker) []string {
 // tagChange: a task's tags, title and description with the tag renamed;
 // changed: any differs.
 func tagChange(t *Task, old, name string) (changed bool) {
-	tags, tagged := renamedTags(t.Tags, old, name)
+	tags, tagged := tasklogic.RenamedTags(t.Tags, old, name)
 	t.Tags, changed = tags, tagged
 	for _, field := range []*string{&t.Title, &t.Description} {
 		if n := tasksyntax.RenameTagInText(*field, old, name); n != *field {
@@ -1429,7 +1430,7 @@ const UndoMost = 50
 // before the changes, a deleted page brought back) and those taken away
 // (made by the changes), by slug; the uploads likewise, by their paths in
 // the wiki; and the tasks put back as they were, taken away and brought
-// back, each by its title in quotes (taskUndo.title). Sha: the undo's
+// back, each by its title in quotes (tasklogic.TaskUndo.Title). Sha: the undo's
 // commit (gitCommitSha), "" where none was made.
 type undone struct {
 	Sha                                 string
@@ -1517,7 +1518,7 @@ func (wk *Wiki) CheckUndo(user Asker, versions []string) error {
 		if err != nil {
 			return err
 		}
-		if len(plan.steps) == 0 && len(tw.back)+len(tw.gone)+len(tw.returned) == 0 {
+		if len(plan.steps) == 0 && len(tw.Back)+len(tw.Gone)+len(tw.Returned) == 0 {
 			return refusal.RefuseAs(refusal.RefusedUnchanged, msgUndoAlreadyPagesAndTasks)
 		}
 	}
@@ -1723,7 +1724,7 @@ type undoPlan struct {
 	commits []undoCommit
 	steps   []undoStep
 	grows   int64
-	tasks   []*taskUndo
+	tasks   []*tasklogic.TaskUndo
 	done    *undone
 }
 
@@ -1889,7 +1890,7 @@ func (p *undoPlan) page(wk *Wiki, slug, path, oldest string, made bool) error {
 // theirs, then every page and upload written.
 func (wk *Wiki) applyUndo(user Asker, plan *undoPlan, suffix string) (*undone, error) {
 	done, message := plan.done, plan.message()
-	var tw *taskUndoWrite
+	var tw *tasklogic.TaskUndoWrite
 	if len(plan.tasks) > 0 {
 		// The task files' lock before the first page is written (PagesMu,
 		// then TaskFiles.Lock, then CommitMu): the tasks are checked
@@ -1900,10 +1901,10 @@ func (wk *Wiki) applyUndo(user Asker, plan *undoPlan, suffix string) (*undone, e
 		if tw, err = wk.taskUndoLocked(user, plan.tasks); err != nil {
 			return nil, err
 		}
-		if len(plan.steps) == 0 && len(tw.back)+len(tw.gone)+len(tw.returned) == 0 {
+		if len(plan.steps) == 0 && len(tw.Back)+len(tw.Gone)+len(tw.Returned) == 0 {
 			return nil, refusal.RefuseAs(refusal.RefusedUnchanged, msgUndoAlreadyPagesAndTasks)
 		}
-		done.tasksBack, done.tasksGone, done.tasksReturned = tw.back, tw.gone, tw.returned
+		done.tasksBack, done.tasksGone, done.tasksReturned = tw.Back, tw.Gone, tw.Returned
 	}
 	if uploads := len(done.filesBack) + len(done.filesGone); uploads > 0 {
 		// An upload isn't written under PagesMu but under uploadMu (after
@@ -1933,7 +1934,7 @@ func (wk *Wiki) applyUndo(user Asker, plan *undoPlan, suffix string) (*undone, e
 	// HEAD by now may be another's commit, made right after.
 	var sha string
 	if tw != nil {
-		sha, err = wk.TaskFiles.WriteBothCommitted(user, tw.active, tw.closed, message+suffix, paths...)
+		sha, err = wk.TaskFiles.WriteBothCommitted(user, tw.Active, tw.Closed, message+suffix, paths...)
 	} else {
 		sha, err = wk.gitCommitSha(user.Name, message+suffix, paths...)
 		err = NotCommitted(err)

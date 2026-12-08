@@ -20,6 +20,7 @@ import (
 	"zonewiki/internal/semantic"
 	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/taskfiles"
+	"zonewiki/internal/tasklogic"
 	"zonewiki/internal/tasksyntax"
 )
 
@@ -443,7 +444,7 @@ type Wiki struct {
 	seenWrite sync.Mutex
 	// brought: the tasks a user brought in with an import (apiImport), which
 	// its undo deletes again though others made them, by id; in memory, the
-	// oldest forgotten past broughtMax.
+	// oldest forgotten past tasklogic.BroughtMax.
 	brought struct {
 		sync.Mutex
 		by    map[string]string // task id → who imported it
@@ -460,7 +461,7 @@ type Wiki struct {
 	// through, for a number that changes with a write.
 	countsKept struct {
 		sync.Mutex
-		of map[string]*userCounts
+		of map[string]*tasklogic.UserCounts
 	}
 	// TasksSetUp: the wiki whose task files this run set up (SetUpTasks), so
 	// its mark may follow Zonewiki's commits; the commit it moves to next,
@@ -549,7 +550,7 @@ func NewWiki() *Wiki {
 
 	wk.TaskFiles = wk.newTaskStore()
 	wk.brought.by = map[string]string{}
-	wk.countsKept.of = map[string]*userCounts{}
+	wk.countsKept.of = map[string]*tasklogic.UserCounts{}
 
 	wk.flightDone = sync.NewCond(&wk.FlightMu)
 	return wk

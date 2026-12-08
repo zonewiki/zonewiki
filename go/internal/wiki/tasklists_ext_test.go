@@ -14,6 +14,7 @@ import (
 	"zonewiki/internal/people"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/taskfiles"
+	"zonewiki/internal/tasklogic"
 	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/tasksyntax"
 	"zonewiki/internal/wiki"
@@ -298,7 +299,7 @@ func TestFocusCases(t *testing.T) {
 	}
 	for _, c := range cases {
 		task := &wiki.Task{StartDate: c.Task.StartDate, DueDate: c.Task.DueDate}
-		if f, o := wiki.TaskFocus(task, c.Today), wiki.TaskOverdue(task, c.Today); f != c.Focus || o != c.Overdue {
+		if f, o := tasklogic.TaskFocus(task, c.Today), tasklogic.TaskOverdue(task, c.Today); f != c.Focus || o != c.Overdue {
 			t.Errorf("%s: focus %v overdue %v, want %v %v", c.Name, f, o, c.Focus, c.Overdue)
 		}
 	}

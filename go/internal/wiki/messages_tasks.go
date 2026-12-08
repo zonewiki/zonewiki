@@ -3,18 +3,6 @@
 
 package wiki
 
-// Reading a write's fields (AsStr, AsBool, AsInt, AsStrList, IDList,
-// validateDate, CommentText).
-const (
-	msgTaskFieldNotString  message = "%s must be a string"
-	msgTaskFieldNotBool    message = "%s must be true or false"
-	msgTaskFieldNotInteger message = "%s must be an integer"
-	msgTaskFieldNotStrings message = "%s must be a list of strings"
-	msgTaskIdsNotList      message = "ids must be a list of task ids"
-	msgTaskDateInvalid     message = "Invalid date format, expected YYYY-MM-DD"
-	msgTaskCommentEmpty    message = "Comment cannot be empty"
-)
-
 // Making a task (CreateTask).
 const (
 	msgTaskTitleEmpty message = "Title cannot be empty"
@@ -22,10 +10,9 @@ const (
 	msgTaskIdExists   message = "There is a task with this id already"
 )
 
-// Changing a task's text and order (applyText, applyOrder).
+// Changing a task's text and order (applyText, tasklogic.ApplyOrder).
 const (
-	msgTaskCommentsNotList   message = "comments must be a list"
-	msgTaskImportanceInvalid message = "importance must be high, normal or low"
+	msgTaskCommentsNotList message = "comments must be a list"
 )
 
 // Putting a task in a list (applyList).
@@ -64,42 +51,15 @@ const (
 	msgTaskPrivateNotFollowed message = "A private task is yours alone: there is no one else's news to follow. Put it in a shared list first (list)"
 )
 
-// A task's recurrence (applyRecurrence).
-const (
-	msgTaskRecIntervalTooLarge message = "rec_interval must be at most %d"
-	msgTaskRecurrenceNoType    message = "recurrence must be null or have a type"
-)
-
-// A text changed by someone else meanwhile (textUnchanged).
-const (
-	msgTaskWasNotObject                   message = "was must be an object"
-	msgTaskTitleChangedWhileEditing       message = "Someone changed this task's title while you were editing it. Copy what you wrote, close the dialog and open the task again."
-	msgTaskDescriptionChangedWhileEditing message = "Someone changed this task's description while you were editing it. Copy what you wrote, close the dialog and open the task again."
-)
-
-// Deleting a task someone else made (errNotYours).
-const (
-	msgTaskDeleteNotYours message = "Only who made a task, or its space's owners, delete it"
-)
-
 // Tagging tasks (TagTasks).
 const (
 	msgTaskTagsMissing message = "Give task ids and tags to add or remove"
 )
 
-// A place in the manual order (positionField, movesTo).
-const (
-	msgTaskPositionInvalid    message = `position must be "top", "bottom", {"after": id} or {"before": id}`
-	msgTaskPositionNotOpen    message = "Only an open task has a position in the manual order"
-	msgTaskPositionTargetGone message = "The task to put it after or before is closed or not there: only open tasks have a position in the manual order"
-	msgTaskPositionOtherSpace message = "The task to put it after or before is in another space: each space has its own manual order"
-)
-
 // Undoing changes of tasks (tasksOfCommit, taskUndoPlan, taskUndoLocked,
-// mayUndoTask); the task as an undo names it (taskUndo.title): its title
+// mayUndoTask); the task as an undo names it (tasklogic.TaskUndo.Title): its title
 // in quotes, or none.
 const (
-	msgUndoTaskUntitled          message = "“a task”"
 	msgUndoTaskHistoryUnreadable message = "Change %s: its tasks can't be read from the history."
 	msgUndoTaskTooFarBack        message = "Change %s is too far back to undo together with later changes of its tasks: undo it on its own."
 	msgUndoTaskChangedBetween    message = "The task %s was changed between these changes: undoing them would take that along."

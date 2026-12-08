@@ -1,0 +1,67 @@
+// The catalog's texts of package tasklogic: a task request's fields, its
+// position in an order, its recurrence and comments, an undo of tasks.
+
+package tasklogic
+
+import (
+	"zonewiki/internal/said"
+)
+
+// A place in a manual order: of the tasks (movesTo) and of My tasks
+// (PositionMine).
+const (
+	MsgPositionItself  said.Message = "A task can't be put after or before itself"
+	MsgPositionUnknown said.Message = "A position is top, bottom, after or before a task"
+)
+
+// A name in quotes: a page that moves (moveQuestion), a task an
+// undo names (TaskUndo.Title).
+const (
+	MsgQuoted said.Message = "“%s”"
+)
+
+// Reading a write's fields (AsStr, AsBool, AsInt, AsStrList, IDList,
+// ValidateDate, CommentText).
+const (
+	msgTaskFieldNotString  said.Message = "%s must be a string"
+	msgTaskFieldNotBool    said.Message = "%s must be true or false"
+	msgTaskFieldNotInteger said.Message = "%s must be an integer"
+	msgTaskFieldNotStrings said.Message = "%s must be a list of strings"
+	msgTaskIdsNotList      said.Message = "ids must be a list of task ids"
+	msgTaskDateInvalid     said.Message = "Invalid date format, expected YYYY-MM-DD"
+	msgTaskCommentEmpty    said.Message = "Comment cannot be empty"
+)
+
+const (
+	msgTaskImportanceInvalid said.Message = "importance must be high, normal or low"
+)
+
+// A task's recurrence (ApplyRecurrence).
+const (
+	msgTaskRecIntervalTooLarge said.Message = "rec_interval must be at most %d"
+	msgTaskRecurrenceNoType    said.Message = "recurrence must be null or have a type"
+)
+
+// A text changed by someone else meanwhile (TextUnchanged).
+const (
+	msgTaskWasNotObject                   said.Message = "was must be an object"
+	msgTaskTitleChangedWhileEditing       said.Message = "Someone changed this task's title while you were editing it. Copy what you wrote, close the dialog and open the task again."
+	msgTaskDescriptionChangedWhileEditing said.Message = "Someone changed this task's description while you were editing it. Copy what you wrote, close the dialog and open the task again."
+)
+
+// Deleting a task someone else made (ErrNotYours).
+const (
+	msgTaskDeleteNotYours said.Message = "Only who made a task, or its space's owners, delete it"
+)
+
+// A place in the manual order (PositionField, movesTo).
+const (
+	msgTaskPositionInvalid    said.Message = `position must be "top", "bottom", {"after": id} or {"before": id}`
+	msgTaskPositionNotOpen    said.Message = "Only an open task has a position in the manual order"
+	msgTaskPositionTargetGone said.Message = "The task to put it after or before is closed or not there: only open tasks have a position in the manual order"
+	msgTaskPositionOtherSpace said.Message = "The task to put it after or before is in another space: each space has its own manual order"
+)
+
+const (
+	msgUndoTaskUntitled said.Message = "“a task”"
+)

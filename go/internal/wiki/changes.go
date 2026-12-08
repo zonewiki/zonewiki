@@ -18,6 +18,7 @@ import (
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/people"
+	"zonewiki/internal/tasklogic"
 	"zonewiki/internal/tasksyntax"
 )
 
@@ -880,7 +881,7 @@ func (wk *Wiki) putsTasksBack(user Asker, run []LogEntry, ct ChangedTasks) bool 
 		lists = wk.TaskLists(user)
 	}
 	for _, u := range plan {
-		if wk.mayUndoTask(user, u, u.left, lists) != nil {
+		if wk.mayUndoTask(user, u, u.Left, lists) != nil {
 			return false
 		}
 	}
@@ -1042,11 +1043,11 @@ func (wk *Wiki) UndoneSaid(user Asker, sha string) string {
 		for _, id := range tasksyntax.SortedKeys(changed) {
 			// As the undo's own plan had it: to what it put back, left
 			// what it found.
-			c := &taskUndo{id: id, to: changed[id].left, left: changed[id].to}
-			switch title := c.title().String(); {
-			case c.to == nil:
+			c := &tasklogic.TaskUndo{ID: id, To: changed[id].Left, Left: changed[id].To}
+			switch title := c.Title().String(); {
+			case c.To == nil:
 				u.tasksGone = append(u.tasksGone, title)
-			case c.left == nil:
+			case c.Left == nil:
 				u.tasksReturned = append(u.tasksReturned, title)
 			default:
 				u.tasksBack = append(u.tasksBack, title)

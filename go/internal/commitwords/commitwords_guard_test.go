@@ -67,12 +67,13 @@ var (
 	subjectFields  = []string{"message"}
 )
 
-// guardedSources: the files of the packages that write commits, and of
-// this one, parsed.
+// guardedSources: the files of the packages that write commits, of the
+// task logic (whose StatusMessage and MovedMessage say subjects the wiki
+// commits), and of this one, parsed.
 func guardedSources(t *testing.T) map[string]*ast.File {
 	t.Helper()
 	files := map[string]*ast.File{}
-	for _, dir := range []string{".", "../wiki", "../web", "../mcp", "../taskfiles"} {
+	for _, dir := range []string{".", "../wiki", "../web", "../mcp", "../taskfiles", "../tasklogic"} {
 		names, err := filepath.Glob(filepath.Join(dir, "*.go"))
 		if err != nil || len(names) == 0 {
 			t.Fatalf("no Go files in %s (%v)", dir, err)
@@ -377,10 +378,30 @@ func unsaidSubjects(files map[string]*ast.File, entries map[string]bool) []strin
 
 // TestCommitSubjectsAreSaidWithTheTable: no code outside the table
 // builds a commit subject of its own words (the comment at the top), and
-// Say is called on the table's entries alone.
+// Say is called on the table's entries alone; every function subjectSayers
+// names is declared in the files read, so that one moved out of them fails
+// rather than go unchecked.
 func TestCommitSubjectsAreSaidWithTheTable(t *testing.T) {
 	files := guardedSources(t)
 	for _, bad := range unsaidSubjects(files, tableEntries(files["commitwords.go"])) {
 		t.Error(bad)
 	}
+	for _, name := range subjectSayers {
+		if !declaresFunc(files, name) {
+			t.Errorf("subjectSayers names %s, which no file of guardedSources declares: what it returns goes unread. "+
+				"Add the folder it moved to to guardedSources, or take it off the list if it is gone.", name)
+		}
+	}
+}
+
+// declaresFunc: a file of files declares a function or method called name.
+func declaresFunc(files map[string]*ast.File, name string) bool {
+	for _, f := range files {
+		for _, d := range f.Decls {
+			if fn, ok := d.(*ast.FuncDecl); ok && fn.Name.Name == name {
+				return true
+			}
+		}
+	}
+	return false
 }

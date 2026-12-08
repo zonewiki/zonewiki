@@ -22,6 +22,7 @@ import (
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/taskfiles"
+	"zonewiki/internal/tasklogic"
 	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/tasksyntax"
 )
@@ -357,7 +358,7 @@ func (wk *Wiki) PositionMine(user Asker, ids []string, pos OrderPos, message str
 			}
 		}
 		if slices.Contains(ids, pos.Task) {
-			return nil, refusal.Refuse(msgPositionItself)
+			return nil, refusal.Refuse(tasklogic.MsgPositionItself)
 		}
 		var rest []string
 		for _, id := range order {
@@ -377,7 +378,7 @@ func (wk *Wiki) PositionMine(user Asker, ids []string, pos OrderPos, message str
 		case "before":
 			before = pos.Task
 		default:
-			return nil, refusal.Refuse(msgPositionUnknown)
+			return nil, refusal.Refuse(tasklogic.MsgPositionUnknown)
 		}
 		var moves []TaskMove
 		for _, id := range ids {
@@ -757,12 +758,12 @@ func (wk *Wiki) EnsureGeneralLocked(owner Owner) (string, error) {
 // one that leaves a shared list for a private one (Make private) is no
 // one's to do or follow any more.
 // The open ones that change their space go on top of its order there, in
-// their order (PutOnTop), the closed ones leave their old space's order
-// (LeftItsSpace). Returns how many moved.
+// their order (tasklogic.PutOnTop), the closed ones leave their old space's order
+// (tasklogic.LeftItsSpace). Returns how many moved.
 func (wk *Wiki) moveListTasks(user Asker, tasks []*Task, from ListInfo, to *ListInfo) int {
 	n := 0
 	var open, arrived []*Task
-	defer func() { PutOnTop(open, arrived) }()
+	defer func() { tasklogic.PutOnTop(open, arrived) }()
 	for _, t := range tasks {
 		if t.IsOpen() {
 			open = append(open, t)
@@ -786,7 +787,7 @@ func (wk *Wiki) moveListTasks(user Asker, tasks []*Task, from ListInfo, to *List
 			if t.IsOpen() {
 				arrived = append(arrived, t)
 			} else {
-				LeftItsSpace(t)
+				tasklogic.LeftItsSpace(t)
 			}
 		}
 	}
@@ -908,12 +909,12 @@ func (wk *Wiki) planListDelete(user Asker, l ListInfo, target *ListInfo, wontDo 
 	}
 	if wontDo {
 		stamp := wk.Timestamp()
-		closing, closingIDs := SelectTasks(active, func(t *Task) bool { return t.List == l.Name && t.Owner == l.Owner && t.IsOpen() })
+		closing, closingIDs := tasklogic.SelectTasks(active, func(t *Task) bool { return t.List == l.Name && t.Owner == l.Owner && t.IsOpen() })
 		for _, t := range closing {
 			t.ClosedAt, t.WontDo = stamp, true
 			wk.LogEvent(t, user.Name, "wontdo", "", "")
 		}
-		active = WithoutIDs(active, closingIDs)
+		active = tasklogic.WithoutIDs(active, closingIDs)
 		closed = append(closed, closing...)
 	}
 	plan.Active, plan.Closed = active, closed

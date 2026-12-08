@@ -1,0 +1,576 @@
+// Package tasklogic is the wiki's pure task logic below it: what a reader
+// is told of a task (its news), backlinks, history and comment caps, counts.
+// It reads no file and asks no wiki; the wiki hands it the tasks and
+// histories (tasks.go: a request's fields, order, recurrence, undo).
+package tasklogic
+
+import (
+	"crypto/rand"
+	"encoding/hex"
+	"encoding/json"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+	"zonewiki/internal/asker"
+	"zonewiki/internal/jsonobj"
+	"zonewiki/internal/mdtext"
+	"zonewiki/internal/people"
+	"zonewiki/internal/place"
+	"zonewiki/internal/render"
+	"zonewiki/internal/taskmodel"
+	"zonewiki/internal/tasksyntax"
+)
+
+// GeneralNameIn: the name of the list general of the place owner among
+// lists: one whose name looks like general (tasksyntax.ListLike), as
+// EnsureGeneralLocked finds it, else general, which it makes.
+func GeneralNameIn(owner taskmodel.Owner, lists map[string]tasksyntax.ListInfo) string {
+	if l, ok := tasksyntax.ListLike(tasksyntax.GeneralListName, owner, lists); ok {
+		return l.Name
+	}
+	return tasksyntax.GeneralListName
+}
+
+// GivenToOthers: how many of the open shared tasks user made someone else
+// has: what they gave away, and are waiting for. My tasks links to them
+// (GivenHref): they are not the user's to do, so they are not in it.
+func GivenToOthers(user asker.Asker, open []*taskmodel.Task) int {
+	n := 0
+	for _, t := range open {
+		if !t.Private() && t.Assignee != "" && t.Assignee != user.Name && t.CreatedBy == user.Name {
+			n++
+		}
+	}
+	return n
+}
+
+// GivenHref: the view of what the user gave to others: All tasks, of the
+// tasks from them that are not theirs to do, a section per person.
+const GivenHref = "/tasks?view=open&group=person&from=me&assignee=-me,-none"
+
+// MineHref: My tasks, where the Tasks links go.
+const MineHref = "/tasks?mine=1"
+
+// UpdatesHref: where Updates is.
+const UpdatesHref = "/updates"
+
+// News: what someone else did on a task that user has to do with and
+// hasn't seen: its kind, who did it and when ("" kind: nothing).
+type News struct{ Kind, By, At string }
+
+// The kinds of news: a task given to the user (its card says "new"), a
+// comment, a mention of them, the task closed or reopened, its due date or
+// its description changed, for who made it that it was given to someone
+// else, and for who follows its list that someone added it.
+const (
+	newsGiven     = "given"
+	NewsComment   = "comment"
+	newsMention   = "mention"
+	newsClosed    = "closed"
+	newsReopened  = "reopened"
+	newsHandedOn  = "handed"
+	newsDue       = "due"
+	newsDescribed = "described"
+	newsStart     = "start"
+	newsAdded     = "added"
+)
+
+// NewsIn: NewsFor over a history that has the looks in it, as the API
+// answers it (and the shared cases write it), for a user who follows the
+// task's list since the minute since ("" not).
+func NewsIn(t *taskmodel.Task, history []taskmodel.HistoryEntry, user asker.Asker, since string) News {
+	all := NewsAllIn(t, history, user, since)
+	if len(all) == 0 {
+		return News{}
+	}
+	return Headline(all)
+}
+
+// lesserNews: a change of the task's dates or description, which comes
+// with giving it and doesn't take the place of "given" (headline).
+func lesserNews(kind string) bool {
+	return kind == newsDue || kind == newsDescribed || kind == newsStart
+}
+
+// headline: the news of all, the latest, except that a due date or a
+// description changed after the task was given to the user leaves it given:
+// its card still says "new" (TasksCore.newsFor, the shared cases).
+func Headline(all []News) News {
+	i := len(all) - 1
+	for i >= 0 && lesserNews(all[i].Kind) {
+		i--
+	}
+	if i >= 0 && all[i].Kind == newsGiven {
+		return all[i]
+	}
+	return all[len(all)-1]
+}
+
+// NewsText: what all says, in words: "bob commented twice, anna closed it"
+// (TasksCore.newsText; the shared cases). What one person did several times
+// in a row is said once with how often; a comment that mentions the user is
+// the mention alone (both are logged, in one minute). you: how the user is
+// called; sep: what stands between two things.
+func NewsText(all []News, you, sep string) string {
+	words := map[string]string{newsGiven: "gave it to YOU", NewsComment: "commented", newsMention: "mentioned YOU",
+		newsClosed: "closed it", newsReopened: "reopened it", newsHandedOn: "gave it to someone else",
+		newsDue: "changed the due date", newsDescribed: "changed the description", newsAdded: "added it",
+		newsStart: "moved the start"}
+	type said struct {
+		kind, by string
+		n        int
+	}
+	var out []said
+	for _, n := range all {
+		if n.Kind == NewsComment && slices.ContainsFunc(all, func(m News) bool { return m.Kind == newsMention && m.By == n.By && m.At == n.At }) {
+			continue
+		}
+		if l := len(out) - 1; l >= 0 && out[l].kind == n.Kind && out[l].by == n.By {
+			out[l].n++
+		} else {
+			out = append(out, said{n.Kind, n.By, 1})
+		}
+	}
+	parts := make([]string, len(out))
+	for i, s := range out {
+		parts[i] = s.by + " " + strings.Replace(words[s.kind], "YOU", you, 1)
+		switch {
+		case s.n == 2:
+			parts[i] += " twice"
+		case s.n > 2:
+			parts[i] += " " + strconv.Itoa(s.n) + " times"
+		}
+	}
+	return strings.Join(parts, sep)
+}
+
+// NewsAllIn: NewsAll over a history that has the looks in it, for a user
+// who follows the task's list since the minute since ("" not, or they
+// unfollowed the task): they are told what who follows the task is told,
+// and that someone else added it, of what came from then on.
+func NewsAllIn(t *taskmodel.Task, history []taskmodel.HistoryEntry, user asker.Asker, since string) []News {
+	return NewsAllAs(t, history, user, since, t.Assignee == user.Name, t.CreatedBy == user.Name || slices.Contains(t.Followers, user.Name))
+}
+
+// NewsAllAs: NewsAllIn for a user who has the task (has) and made or
+// follows it (made) as they are told of it (toldRoles), whatever names
+// the task holds.
+func NewsAllAs(t *taskmodel.Task, history []taskmodel.HistoryEntry, user asker.Asker, since string, has, made bool) []News {
+	r := newsReaderOf(t, history, user, since)
+	r.has, r.made = has, made
+	all := withoutGivenParts(r.ofHistory(history))
+	if r.has || r.made || r.since != "" {
+		all = append(all, r.ofComments()...)
+	}
+	// By the minute; within one, the history's before the comments, each in
+	// its order, so the last is the news.
+	slices.SortStableFunc(all, func(a, b News) int { return strings.Compare(a.At, b.At) })
+	return all
+}
+
+// minuteOf: a history entry's or comment's time, to the minute.
+func minuteOf(at string) string { return mdtext.RunePrefix(at, 16) }
+
+// newsReader: what NewsAllIn reads a task's news for one user by: who
+// they are to the task, and what they last did on it.
+type newsReader struct {
+	t            *taskmodel.Task
+	user         string
+	has          bool   // the task is assigned to them
+	made         bool   // they made it or follow it
+	since        string // they follow its list since this minute; "" not
+	mine         int    // their last entry in the history, -1 none
+	myAct        string // its minute
+	sawIt        bool   // it is their look at the task ("seen")
+	sawComment   string // the last comment that look saw (taskseen.go)
+	lastAssigned int    // the history's last "assigned" entry, -1 none
+	myComment    int    // their last comment, -1 none
+	said         string // its minute
+}
+
+// newsReaderOf: user as a reader of the task t, with its history (the
+// looks in it) and since, and what they last did on it; who they are to
+// it (has, made) NewsAllAs sets.
+func newsReaderOf(t *taskmodel.Task, history []taskmodel.HistoryEntry, user asker.Asker, since string) newsReader {
+	r := newsReader{t: t, user: user.Name, since: since, mine: -1, lastAssigned: -1, myComment: -1}
+	for i, e := range history {
+		if e.By == user.Name {
+			r.mine, r.myAct, r.sawIt, r.sawComment = i, minuteOf(e.At), e.Event == "seen", ""
+			if r.sawIt {
+				r.sawComment = e.To
+			}
+		}
+		if e.Event == "assigned" {
+			r.lastAssigned = i
+		}
+	}
+	for i, c := range t.Comments {
+		if c.By == user.Name {
+			r.myComment, r.said = i, minuteOf(c.At)
+		}
+	}
+	return r
+}
+
+// told: what happened at is told to who made it or follows it, to this
+// user, who has it, made it, follows it, or follows its list since then.
+func (r newsReader) told(at string) bool { return r.has || r.made || r.since != "" && at >= r.since }
+
+// ofHistory: the news in the history after the user's last entry, by
+// someone else and after the user's last comment, the oldest first.
+func (r newsReader) ofHistory(history []taskmodel.HistoryEntry) []News {
+	t, user, has, made, since := r.t, r.user, r.has, r.made, r.since
+	var all []News
+	take := func(kind, by, at string) { all = append(all, News{kind, by, at}) }
+	for i := r.mine + 1; i < len(history); i++ {
+		e := history[i]
+		at := minuteOf(e.At)
+		if e.By == "" || e.By == user || r.said != "" && at <= r.said {
+			continue
+		}
+		to := strings.ToLower(e.To)
+		switch e.Event {
+		case "assigned":
+			if has && to == user && i == r.lastAssigned && t.IsOpen() {
+				take(newsGiven, e.By, at)
+			} else if (made || since != "" && at >= since) && to != "" && to != user {
+				take(newsHandedOn, e.By, at)
+			}
+		case "created":
+			if has && r.lastAssigned < 0 && t.IsOpen() {
+				take(newsGiven, e.By, at)
+			} else if since != "" && at >= since {
+				take(newsAdded, e.By, at)
+			}
+		case "done", "wontdo":
+			if r.told(at) && !t.IsOpen() {
+				take(newsClosed, e.By, at)
+			}
+		case "reopened":
+			if r.told(at) && t.IsOpen() {
+				take(newsReopened, e.By, at)
+			}
+		case "mentioned":
+			if to == user {
+				take(newsMention, e.By, at)
+			}
+		case "due":
+			if r.told(at) {
+				take(newsDue, e.By, at)
+			}
+		case "described":
+			if r.told(at) {
+				take(newsDescribed, e.By, at)
+			}
+		case "start":
+			// When someone else plans a task they have (their Today moves),
+			// not for who made it or follows it: a start is the assignee's
+			// planning.
+			if has {
+				take(newsStart, e.By, at)
+			}
+		}
+	}
+	return all
+}
+
+// withoutGivenParts: all but a date or description that came with giving
+// the task to the user (by the same person, in the same minute), which is
+// part of the task given.
+func withoutGivenParts(all []News) []News {
+	given := map[News]bool{}
+	for _, n := range all {
+		if n.Kind == newsGiven {
+			given[News{"", n.By, n.At}] = true
+		}
+	}
+	return slices.DeleteFunc(all, func(n News) bool {
+		return lesserNews(n.Kind) && given[News{"", n.By, n.At}]
+	})
+}
+
+// ofComments: the comments that are news to the user, the oldest first:
+// someone else's, told to them, after their own last one and after their
+// last entry in the history (within its minute, unless that was a look).
+// When the look named the last comment it saw, and the task still has it
+// (or had none then), what comes after it is news, whatever the minute.
+func (r newsReader) ofComments() []News {
+	var all []News
+	comments := r.t.Comments
+	from, after := r.myComment+1, r.sawComment == NoComment
+	if i := slices.IndexFunc(comments, func(c taskmodel.Comment) bool { return c.ID != "" && c.ID == r.sawComment }); i >= 0 {
+		from, after = max(from, i+1), true
+	}
+	for _, c := range comments[from:] {
+		if at := minuteOf(c.At); c.By != "" && c.By != r.user && r.told(at) && (after || r.myAct == "" || at > r.myAct || at == r.myAct && !r.sawIt) {
+			all = append(all, News{NewsComment, c.By, at})
+		}
+	}
+	return all
+}
+
+// MentionRE: @name in a text: a user's name after a space, a bracket or the
+// text's start (not the @ of a mail address).
+var MentionRE = regexp.MustCompile(`(?:^|[\s(\[{>,;:])@([a-z0-9][a-z0-9-]*)`)
+
+// UUID4 is a random (version 4) UUID, in its usual 36-character form.
+func UUID4() string {
+	b := make([]byte, 16)
+	_, _ = rand.Read(b)
+	b[6] = b[6]&0x0f | 0x40
+	b[8] = b[8]&0x3f | 0x80
+	h := hex.EncodeToString(b)
+	return h[:8] + "-" + h[8:12] + "-" + h[12:16] + "-" + h[16:20] + "-" + h[20:]
+}
+
+// UUID4RE: an id as UUID4 makes them.
+var UUID4RE = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$`)
+
+// DaysBetween: the whole days from a to b, rounded to the hour first, so a
+// day that a clock change made 23 or 25 hours long is one.
+func DaysBetween(a, b time.Time) int {
+	return int(b.Sub(a).Round(time.Hour).Hours() / 24)
+}
+
+// A task's history: what happened and when, newest last, capped. Undo
+// sends the old history back with the old fields, so an undone change
+// leaves no trace.
+var historyEvents = map[string]bool{"created": true, "start": true, "due": true, "done": true,
+	"reopened": true, "wontdo": true, "skipped": true, "repeat": true, "private": true, "shared": true, "assigned": true, "seen": true, "mentioned": true, "described": true, "moved": true}
+
+const historyLimit = 30
+
+// CapHistory: h with at most historyLimit entries beside those a task is
+// read by for good: who made it ("created"), who has it (the last
+// "assigned") and who shared it (the last "shared"). The oldest of the rest
+// go: a task's dates moved forty times still says who made it, and its news
+// is still right (NewsFor).
+func CapHistory(h []taskmodel.HistoryEntry) []taskmodel.HistoryEntry {
+	kept := map[int]bool{}
+	for i, e := range h {
+		if e.Event == "created" {
+			kept[i] = true
+			break
+		}
+	}
+	for _, event := range []string{"assigned", "shared"} {
+		for i := len(h) - 1; i >= 0; i-- {
+			if h[i].Event == event {
+				kept[i] = true
+				break
+			}
+		}
+	}
+	over := len(h) - len(kept) - historyLimit
+	if over <= 0 {
+		return h
+	}
+	out := make([]taskmodel.HistoryEntry, 0, len(h)-over)
+	for i, e := range h {
+		if !kept[i] && over > 0 {
+			over--
+			continue
+		}
+		out = append(out, e)
+	}
+	return out
+}
+
+// CleanHistory validates a history list from a request or snapshot.
+func CleanHistory(raw json.RawMessage) []taskmodel.HistoryEntry {
+	out := []taskmodel.HistoryEntry{}
+	for _, e := range jsonobj.List(raw) {
+		at, isStr := jsonobj.As[string](e["at"])
+		event, isStrEvent := jsonobj.As[string](e["event"])
+		if !isStr || !isStrEvent || !historyEvents[event] {
+			continue
+		}
+		by, _ := jsonobj.As[string](e["by"])
+		entry := taskmodel.HistoryEntry{At: mdtext.RunePrefix(at, 16), Event: event, By: byUser(by)}
+		if taskmodel.DatedEvents[event] {
+			if s, ok := jsonobj.As[string](e["from"]); ok && tasksyntax.IsoDateRE.MatchString(s) {
+				entry.From = s
+			}
+			if s, ok := jsonobj.As[string](e["to"]); ok && tasksyntax.IsoDateRE.MatchString(s) {
+				entry.To = s
+			}
+		}
+		if taskmodel.NamedEvents[event] {
+			from, _ := jsonobj.As[string](e["from"])
+			to, _ := jsonobj.As[string](e["to"])
+			entry.From, entry.To = byUser(from), byUser(to)
+		}
+		out = append(out, entry)
+	}
+	return CapHistory(out)
+}
+
+// A task's comments: markdown, a line or several, oldest first, {id, at, by, text}
+// (by: who wrote it, with users), never capped; undo of other changes
+// leaves them alone.
+const commentMax = 2000
+
+// NewCommentID: a new comment's id, eight hex digits of a UUID4.
+func NewCommentID() string { return strings.ReplaceAll(UUID4(), "-", "")[:8] }
+
+// CleanComments validates a comment list from a request or snapshot.
+func CleanComments(raw json.RawMessage) []taskmodel.Comment {
+	var cs []taskmodel.Comment
+	for _, c := range jsonobj.List(raw) {
+		text, isText := jsonobj.As[string](c["text"])
+		at, isAt := jsonobj.As[string](c["at"])
+		if !isText || !isAt {
+			continue
+		}
+		id, _ := jsonobj.As[string](c["id"])
+		by, _ := jsonobj.As[string](c["by"])
+		if !SnapshotIDRE.MatchString(id) {
+			id = "" // a new one (CleanCommentList)
+		}
+		cs = append(cs, taskmodel.Comment{ID: id, At: at, By: byUser(by), Text: text})
+	}
+	return CleanCommentList(cs)
+}
+
+// CleanCommentList: comments with text and a time, each with an id of its
+// own, the time to the minute, the text stripped and capped.
+func CleanCommentList(cs []taskmodel.Comment) []taskmodel.Comment {
+	out := []taskmodel.Comment{}
+	seen := map[string]bool{}
+	for _, c := range cs {
+		if strings.TrimSpace(c.Text) == "" || c.At == "" {
+			continue
+		}
+		id := c.ID
+		if id == "" || seen[id] {
+			id = NewCommentID()
+		}
+		seen[id] = true
+		out = append(out, taskmodel.Comment{ID: id, At: mdtext.RunePrefix(c.At, 16), By: c.By,
+			Text: mdtext.RunePrefix(strings.TrimSpace(c.Text), commentMax)})
+	}
+	return out
+}
+
+// UntouchedSpawn: the occurrence task spawned is still as the spawn made it
+// (its history ends with the "repeat", its title, notes, tags and comments
+// are task's); only such a spawn may go when task is reopened.
+func UntouchedSpawn(spawn, task *taskmodel.Task) bool {
+	h := spawn.History
+	if len(h) == 0 || h[len(h)-1].Event != "repeat" || spawn.Keep {
+		return false
+	}
+	if spawn.Title != task.Title || spawn.Description != task.Description || !slices.Equal(spawn.Tags, task.Tags) ||
+		spawn.Importance != task.Importance {
+		return false
+	}
+	for _, c := range spawn.Comments {
+		if !slices.Contains(task.Comments, c) {
+			return false
+		}
+	}
+	return true
+}
+
+// RenamedTags: tags with old (lowercase) as name, first spelling kept if the
+// task has both; changed: they differ from tags.
+func RenamedTags(tags []string, old, name string) (out []string, changed bool) {
+	out = slices.Clone(tags)
+	for i, t := range out {
+		if strings.ToLower(t) == old {
+			out[i] = name
+		}
+	}
+	out = taskmodel.CleanTags(out)
+	return out, !slices.Equal(out, tags)
+}
+
+// FindTaskBacklinks: those of the open tasks (a user's: rq.OpenTasks)
+// whose title or notes link to slug (a wikilink, or a markdown link to
+// /page/<slug>).
+func FindTaskBacklinks(open []*taskmodel.Task, slug string) []tasksyntax.TaskLink {
+	var out []tasksyntax.TaskLink
+	for _, t := range open {
+		text := t.Title + "\n" + t.Description
+		found, section, anchor := false, "", ""
+		for _, m := range mdtext.WikilinkRE.FindAllStringSubmatch(text, -1) {
+			l := mdtext.ParseWikilink(m[0])
+			page, sec := strings.TrimSpace(l.Page), strings.TrimSpace(l.Section)
+			if page != "" && (page == slug || mdtext.ToSlug(page) == slug) {
+				found = true
+				if sec != "" && section == "" {
+					section, anchor = sec, render.SectionAnchor(sec)
+				}
+			}
+		}
+		for _, m := range tasksyntax.MdLinkRE.FindAllStringSubmatch(text, -1) {
+			page, frag, _ := strings.Cut(m[2], "#")
+			if page == slug {
+				found = true
+				if frag != "" && section == "" {
+					section, anchor = strings.ReplaceAll(frag, "-", " "), render.HeadingID(frag)
+				}
+			}
+		}
+		if found {
+			out = append(out, tasksyntax.TaskLink{ID: t.ID, Title: t.Title, List: t.List, Owner: t.Owner, Section: section, Anchor: anchor, Comments: len(t.Comments)})
+		}
+	}
+	return out
+}
+
+// What a snapshot's ids and times may be (SanitizeSnapshot): an id as Zonewiki
+// makes them (a UUID) or as a file written by hand may have it (letters,
+// digits, - and _), a time as Timestamp() writes it, or its day alone.
+var (
+	SnapshotIDRE   = regexp.MustCompile(`^[0-9A-Za-z_-]{1,64}$`)
+	SnapshotTimeRE = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}(:\d{2})?)?$`)
+)
+
+// byUser: who a snapshot's history entry or comment says it is by, if that
+// could be a user's name; else no one.
+func byUser(by string) string {
+	if place.UserNameRE.MatchString(by) {
+		return by
+	}
+	return ""
+}
+
+// TaskCounts is what the Tasks module links show.
+type TaskCounts struct {
+	Count   int `json:"count"`   // overdue and due today together
+	Overdue int `json:"overdue"` // due before today (TaskOverdue)
+	Today   int `json:"today"`   // due today
+	Focus   int `json:"focus"`   // in Focus: started, or due today or earlier (TaskFocus)
+	// New: the tasks with news for the user (UpdatesFor): the Tasks links'
+	// and Updates' pill's alone. Such a task often has no date, and may not
+	// be the user's to do, so it is in neither of the counts above.
+	New   int    `json:"new,omitempty"`
+	Title string `json:"-"` // the counts in words, the links' tooltip
+}
+
+// UserCounts: a user's TaskCounts as the wiki keeps them (Req.KeptCounts),
+// with what they were counted under: the tasks' stamp, the day and the
+// settings; Counts by the view's key.
+type UserCounts struct {
+	Stamp, Day string
+	Set        *people.Settings
+	Counts     map[string]TaskCounts
+}
+
+// TaskFocus: the task is for today (the Today tab, the Tasks links' count):
+// started, or due today or earlier. TaskOverdue: its due date has passed.
+// The browser's rule is TasksCore.isFocus and isOverdue: both run through
+// go/testdata/focus_cases.json.
+func TaskFocus(t *taskmodel.Task, day string) bool {
+	return t.StartDate != "" && t.StartDate <= day || t.DueDate != "" && t.DueDate <= day
+}
+
+// TaskOverdue: t was due before day (YYYY-MM-DD, the wiki's today). Due on
+// day is not overdue yet, and a task without a due date never is.
+func TaskOverdue(t *taskmodel.Task, day string) bool { return t.DueDate != "" && t.DueDate < day }
+
+// NoComment: what a look names as the last comment of a task without one.
+const NoComment = "-"

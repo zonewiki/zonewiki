@@ -8,6 +8,7 @@ import (
 	"time"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
+	"zonewiki/internal/tasklogic"
 
 	"zonewiki/internal/taskmodel"
 )
@@ -158,7 +159,7 @@ func TestNewsForMatchesToldOf(t *testing.T) {
 			if row.task != nil {
 				row.task(task)
 			}
-			if got := wk.NewsFor(task, AsUser(row.reader)).Kind == newsComment; got != row.told {
+			if got := wk.NewsFor(task, AsUser(row.reader)).Kind == tasklogic.NewsComment; got != row.told {
 				t.Errorf("%s is told frank's comment: %v, want %v", row.reader, got, row.told)
 			}
 			told := wk.toldOf(task)
@@ -169,10 +170,10 @@ func TestNewsForMatchesToldOf(t *testing.T) {
 						t.Errorf("%s has news of a private task", name)
 					}
 				} else {
-					if got, want := wk.NewsFor(task, user), NewsIn(told, wk.historyWithSeen(task), user, since); got != want {
+					if got, want := wk.NewsFor(task, user), tasklogic.NewsIn(told, wk.historyWithSeen(task), user, since); got != want {
 						t.Errorf("NewsFor %s: %+v, toldOf says %+v", name, got, want)
 					}
-					if got, want := wk.NewsAll(task, user), NewsAllIn(told, wk.historyWithSeen(task), user, since); !reflect.DeepEqual(got, want) {
+					if got, want := wk.NewsAll(task, user), tasklogic.NewsAllIn(told, wk.historyWithSeen(task), user, since); !reflect.DeepEqual(got, want) {
 						t.Errorf("NewsAll %s: %+v, toldOf says %+v", name, got, want)
 					}
 				}

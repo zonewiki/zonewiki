@@ -17,6 +17,7 @@ import (
 	"time"
 	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/oplog"
+	"zonewiki/internal/tasklogic"
 )
 
 // lookAfter: how a look names the history entry it came after: a few
@@ -34,7 +35,7 @@ func sha1Hex(s string) string {
 const seenKept = 300
 
 // Look: when a user looked at a task, the last entry its history had, and
-// the last comment it had (its id; noComment when it had none): a
+// the last comment it had (its id; tasklogic.NoComment when it had none): a
 // comment's time is to the
 // minute too, and one written after a look within its minute is news.
 type Look struct {
@@ -46,9 +47,6 @@ type Look struct {
 	// (unseeTask). nil: nothing to put back.
 	Before *Look `json:"before,omitempty"`
 }
-
-// noComment: what a look names as the last comment of a task without one.
-const noComment = "-"
 
 func (wk *Wiki) seenDir() string { return wk.StatePath("seen") }
 
@@ -122,7 +120,7 @@ func (wk *Wiki) MarkSeen(user string, t *Task) {
 	if n := len(t.History); n > 0 {
 		at.After = lookAfter(t.ID, t.History[n-1])
 	}
-	at.Comment = noComment
+	at.Comment = tasklogic.NoComment
 	if n := len(t.Comments); n > 0 && t.Comments[n-1].ID != "" {
 		at.Comment = t.Comments[n-1].ID
 	}
@@ -289,5 +287,5 @@ func sentHistory(sent, had []HistoryEntry) []HistoryEntry {
 			out = insertByTime(out, e)
 		}
 	}
-	return capHistory(out)
+	return tasklogic.CapHistory(out)
 }

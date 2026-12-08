@@ -204,8 +204,8 @@ var (
 )
 
 // The wordings of a task's commits written in this package: a task's
-// update by what it changed (StatusMessage), a move to another space with
-// it (MovedMessage), the task files rewritten at start (ArchiveOldClosed).
+// update by what it changed (tasklogic.StatusMessage), a move to another space with
+// it (tasklogic.MovedMessage), the task files rewritten at start (ArchiveOldClosed).
 var (
 	TaskUpdated        = commitWords("Update task")
 	TaskSkipped        = commitWords("Skip task")

@@ -31,10 +31,10 @@ import (
 
 // docFolders: the packages whose exported names are held to a comment, by
 // their folders from go/: the wiki, the tools, the web, the renderer, the
-// semantic index, the task syntax, markdown source text, and the tests'
+// semantic index, the task syntax and logic, markdown source text, and the tests'
 // wiki and helpers.
 var docFolders = []string{"internal/wiki", "internal/mcp", "internal/web", "internal/render", "internal/semantic", "internal/tasksyntax",
-	"internal/mdtext", "internal/wiki/wikitest"}
+	"internal/tasklogic", "internal/mdtext", "internal/wiki/wikitest"}
 
 // TestExportedNamesSayWhatTheyAre: every exported function, method, type,
 // constant and variable of docFolders' packages (their tests aside) has a

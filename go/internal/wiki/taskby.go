@@ -141,7 +141,7 @@ func (wk *Wiki) RememberBy(tasks ...*Task) {
 // file has: only entries Zonewiki has had for the task (in had, or replaced
 // before: RememberBy), so nobody writes an event that wasn't, such as a
 // "created" in their own name (who made a task may delete it, created_by) or an
-// "assigned" that hands it to whom the history says had it (hadAssignee);
+// "assigned" that hands it to whom the history says had it (tasklogic.HadAssignee);
 // and its "created" entry stays, so nobody makes a task no one's by
 // dropping it.
 func (wk *Wiki) knownHistory(id string, sent, had []HistoryEntry) []HistoryEntry {
@@ -234,7 +234,7 @@ func (wk *Wiki) checkByLocked(user string, t *Task, known bool) {
 	}
 	// An entry Zonewiki hasn't had keeps no one else in it: not who did it, nor
 	// whom it was given to (an "assigned" to bob says he had it, and who had
-	// a task may be given it again: hadAssignee).
+	// a task may be given it again: tasklogic.HadAssignee).
 	for i, e := range t.History {
 		if known && wk.seenBy.set[historyKey(t.ID, e)] {
 			continue
