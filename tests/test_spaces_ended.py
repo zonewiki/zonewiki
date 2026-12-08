@@ -118,6 +118,36 @@ def test_its_pages_come_back_only_once_it_is_restored(client, wiki):
     assert git(wiki, "rev-parse", "HEAD") == head and not (wiki / f"{BEDS}.md").exists()
 
 
+def test_its_files_are_served_to_no_one_until_it_is_restored(client, wiki):
+    """A file left in the ended garden's uploads (End deletes them; put
+    back by hand) is answered to alice, bob and dana, in the browser and
+    to their assistants, as a file that isn't there, and a page of alice's
+    own that links it lists no file; Restore serves it again."""
+    ended(client, wiki)
+    notes = layout.own("alice", "notes")
+    resp = client.post(f"/edit/{notes}", data={"content": "# Notes\n\n[a](/spaces/garden/_assets/a.png)\n"}, headers=HOST)
+    assert resp.status_code in (302, 303), body(resp)[:300]
+    (wiki / layout.uploads(layout.space("garden"), "a.png")).parent.mkdir(parents=True, exist_ok=True)
+    (wiki / layout.uploads(layout.space("garden"), "a.png")).write_bytes(b"png")
+
+    def answers(who, name):
+        resp = client.get(f"/spaces/garden/_assets/{name}", headers=HOST)
+        said = tool(client, who, "read_file", url=f"/spaces/garden/_assets/{name}")
+        return resp.status_code, resp.get_data(as_text=True), said.replace(name, "…")
+
+    for who in ("alice", "bob", "dana"):
+        sign_in(client, who)
+        there, missing = answers(who, "a.png"), answers(who, "none.png")
+        assert there[2] == missing[2], who     # the assistant's read_file
+        assert there[0] == 404 and there == missing, who
+    sign_in(client, "alice")
+    assert "page-files" not in page(client, f"/page/{notes}")
+    assert restore(client)[1].status_code == 303
+    assert until(lambda: client.get("/spaces/garden/_assets/a.png", headers=HOST).status_code == 200)
+    assert "a.png (image/png, 3 bytes)" in tool(client, "alice", "read_file", url="/spaces/garden/_assets/a.png")
+    assert "page-files" in page(client, f"/page/{notes}")
+
+
 def test_nothing_else_lists_an_ended_space(client, wiki):
     """The space switcher, search's Where, a new page's and a new list's
     For, the import's choices, a connection's spaces and the assistant's

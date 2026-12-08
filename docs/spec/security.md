@@ -345,6 +345,7 @@ What the history holds in `private/<user>/` and `groups/<group>/`, from before `
 **An upload likewise** (`UploadPath`, which every door to an upload asks: the routes that serve and write one, `read_file` and `upload_file`, a page's files taken along when it moves).
 Its name is one plain part: no `/`, no `\` (which leads out of the folder on Windows), no dot file, no end in `.` or a space, no device's name (`nul.png`).
 A `:` an upload may have: screenshots are named by the time, and no system Zonewiki runs on minds it.
+An ended space, or one whose file can't be read, has no upload: every name is answered as one no file has, to its members too (`tasksClosed`; A space ended in `spaces.md`).
 Its file is the one the name says, so an upload reached through a symlink (the file, or the `_assets/` folder) is none: no door serves it, reads it or writes through it.
 
 ## The permission model

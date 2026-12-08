@@ -559,7 +559,8 @@ func (p Place) closedIn(s *Settings) bool {
 }
 
 // tasksClosed: under the settings s nobody sees or writes the tasks and
-// lists kept at p, nor does a start file them: p is an ended space (its
+// lists kept at p, nor does a start file them, nor is any of its uploads
+// served or written (UploadPath): p is an ended space (its
 // lists close with it, and Restore brings them back), or a space whose
 // file can't be read, so whether it is ended isn't known.
 func (p Place) tasksClosed(s *Settings) bool {
