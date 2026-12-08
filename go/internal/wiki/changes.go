@@ -1,9 +1,10 @@
 // The wiki's recent commits as their reader may see them, for the Changes
 // page (changesweb.go) and the MCP tool history: when, who, what, which
 // pages and tasks (docs/spec/rendering.md, Changes); a page's versions the
-// same way; what a commit's trailers say (whether an assistant wrote it,
-// which, where its text is from, the tasks it changed), and what a row of
-// Changes offers to undo.
+// same way, its log across renames (GitLog), the uncommitted files; what
+// a commit's trailers say (whether an assistant wrote it, which, where its
+// text is from, the tasks it changed), and what a row of Changes offers
+// to undo.
 
 package wiki
 
