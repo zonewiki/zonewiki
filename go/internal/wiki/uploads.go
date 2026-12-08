@@ -433,7 +433,7 @@ func (wk *Wiki) mayUndoUpload(user Asker, rel string) bool {
 // UploadURL: the URL of file in a place's uploads, as a markdown link takes
 // it: percent-encoded (mdtext.PathURL), since a space in a link's target ends the
 // link and a bracket may ("My Deck (v2).pdf"); a personal space's by its
-// name (/spaces/~alice/_assets/…, addressFolder), where it is kept in
+// name (/spaces/~alice/_assets/…, AddressFolder), where it is kept in
 // spaces/~/alice/_assets/. "" for no one's, which keeps none.
 func UploadURL(p Place, file string) string {
 	if uploadRel(p, file) == "" {

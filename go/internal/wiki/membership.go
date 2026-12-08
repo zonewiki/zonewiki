@@ -426,7 +426,7 @@ func peopleMoved(c *peopleChange, was, now Space) (cameIn, left []string) {
 // What a connection was given less than its user sees is applied here and
 // nowhere else, to the place before its list is read: not their private
 // place (HasPrivate), only some of their spaces, by name, the main space's
-// "main" (HasSpace, limitName). The wiki's guide, which every user reads, a
+// "main" (HasSpace, LimitName). The wiki's guide, which every user reads, a
 // connection without the main space still reads, and only reads: it is
 // kept in the main space's folder. SpacePlaces asks the lists which spaces
 // could be the user's only to know which to put to this question.
