@@ -692,7 +692,7 @@ So a file uploaded by mistake is taken away from Changes, and a change that adds
 - **Changed again since**: as a page, by a commit not among those undone or by what is on disk and not committed; checked again under the uploads' lock (`uploadMu`, after the task files' lock and before `CommitMu`), so a file uploaded meanwhile isn't overwritten.
 - **Storage**: a file written back asks for room, as an upload does (`CheckRoom`: what it adds over the file there now; refused when the wiki is full, Storage limit in `docs/spec/users.md`); one taken away is counted at once (`ForgetUsage`).
 - **Links**: a page that links the file since is left with a link to nothing, as a page linking an undone page is: the undo doesn't look at who links it, which would also say that a page is there.
-- **Not undone**: a task's files (`_tasks/files/<id>/_assets/` of its space's folder, which go with their task: an upload to a task is no change Undo takes back, and in the commit of a task's move to another space they go back with the task, `carriedWith`), a list's registry, any other file.
+- **Not undone**: a task's files (`_tasks/files/<id>/_assets/` of its space's folder, which go with their task: an upload to a task is no change Undo takes back, and in the commit of a task's move to another space they go back with the task, `CarriedWith`), a list's registry, any other file.
 
 This is the history's undo; the editor's Ctrl+Z after pasting a file takes back only the link it put in the text (Undoing an upload in `docs/spec/editor.md`).
 

@@ -200,7 +200,7 @@ func (wk *Wiki) rewriteEntries(by string, change map[string]string, stop bool) (
 // is no key = value, comment or section (rewrittenLines), where the file
 // can't be read or written.
 func (wk *Wiki) rewriteSpaceMembers(by, name string, change map[string]string) error {
-	path, unlock, err := wk.lockSpaceFile(name)
+	path, unlock, err := wk.LockSpaceFile(name)
 	if err != nil {
 		return err
 	}
@@ -220,7 +220,7 @@ func (wk *Wiki) rewriteSpaceMembers(by, name string, change map[string]string) e
 	if err := atomicfile.WriteDurable(path, text, 0o600); err != nil {
 		return err
 	}
-	return wk.appendSpaceLog(line)
+	return wk.AppendSpaceLog(line)
 }
 
 // rewrittenLines: a space's file's text with change made to every line
@@ -429,7 +429,7 @@ func (wk *Wiki) logPeopleMoved(by string, before, after *Settings, renamed map[s
 		if line.CameIn, line.Left = people.PeopleMoved(change, was, sp); len(line.CameIn)+len(line.Left) == 0 {
 			continue
 		}
-		if err := wk.appendSpaceLog(line); err != nil {
+		if err := wk.AppendSpaceLog(line); err != nil {
 			oplog.Logf("%s can't be written (%v): who came into %s and left it isn't recorded", people.StateDirName+"/"+people.SpacesLogName, err, people.SpaceFileName(name))
 		}
 	}

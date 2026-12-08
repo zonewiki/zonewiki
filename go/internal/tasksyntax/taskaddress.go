@@ -151,7 +151,7 @@ func ListRefIn(ref string, home taskmodel.Owner) string {
 // and private/<space>/ it reads (their personal space's, or one of their
 // private spaces'; an owner that is no user's: none, and false for both);
 // false for no name. Whether that private space is there, and theirs to
-// see, is the lists' and the places' to say (TaskLists, seesTasksAt).
+// see, is the lists' and the places' to say (TaskLists, SeesTasksAt).
 func AddressedList(ref string, home, own taskmodel.Owner) (taskmodel.Owner, string, bool) {
 	a := ParseListAddress(ref)
 	user, personal := own.User()

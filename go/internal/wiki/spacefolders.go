@@ -16,14 +16,14 @@ import (
 )
 
 // moveFolderInto moves the pages of a place's folder from (paths, their
-// files: folderHolds) to folder, a folder of another place that isn't
+// files: FolderHolds) to folder, a folder of another place that isn't
 // there yet, with the links on that place's pages re-pointed and the files
 // they show, so who sees that place sees them; what else is left in from,
 // but its uploads, goes with it (it stays in git). The links on the pages of every other
 // place stay as they were: who reads there isn't told where the pages
 // went, and nothing is written in a place the mover may not be in. Its
 // uploads (_assets/) stay where they are, the originals of the copies the
-// pages took along too, closed with the space (removePlaceFolder). Which
+// pages took along too, closed with the space (RemovePlaceFolder). Which
 // place folder is in, and whether user may move the pages there, is the
 // caller's to have asked. moved is the message of the commit that brings
 // the pages in, which who is in the other place reads: it says nothing of
@@ -37,7 +37,7 @@ func (wk *Wiki) moveFolderInto(user Asker, from, folder string, paths []string, 
 	case pagefiles.Exists(filepath.Join(wk.Cfg.Data, filepath.FromSlash(folder))):
 		return nil, refusal.RefuseAs(refusal.RefusedExists, msgShareFolderExists, folder)
 	}
-	if err := wk.folderMoveRefused(user, from, folder); err != nil {
+	if err := wk.FolderMoveRefused(user, from, folder); err != nil {
 		return nil, err
 	}
 	if len(paths) > 0 {
@@ -55,15 +55,15 @@ func (wk *Wiki) moveFolderInto(user Asker, from, folder string, paths []string, 
 		wk.WatchesMoved(user, nil, from, folder, true) // the place moved whole: every watch in it, as its pages
 	}
 	// What else is left goes with the folder (it stays in git), but for
-	// its task folder and its uploads (removePlaceFolder).
-	if err := wk.removePlaceFolder(user, from, left, true); err != nil {
+	// its task folder and its uploads (RemovePlaceFolder).
+	if err := wk.RemovePlaceFolder(user, from, left, true); err != nil {
 		uncommitted = errOr(uncommitted, err)
 	}
 	return uncommitted, nil
 }
 
 // deletePlaceFolder deletes the pages of a place's folder (paths:
-// folderHolds) and what else is in it but its task folder, and but its
+// FolderHolds) and what else is in it but its task folder, and but its
 // uploads where keepUploads (End's: they come back with Restore, for the
 // pages restored from its Deleted Pages too), in one commit with the
 // message given; what it deletes stays in git. Returns why nothing was
@@ -72,7 +72,7 @@ func (wk *Wiki) deletePlaceFolder(user Asker, folder string, paths []string, mes
 	if _, err := wk.keepPendingPages(paths, folder+"/"); err != nil {
 		return nil, err
 	}
-	if err := wk.removePlaceFolder(user, folder, message, keepUploads); err != nil {
+	if err := wk.RemovePlaceFolder(user, folder, message, keepUploads); err != nil {
 		if !pagefiles.WrittenAnyway(err) {
 			return nil, err
 		}

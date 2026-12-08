@@ -54,7 +54,7 @@ func TestAnEndKeepsItsSpacesUploadsForRestore(t *testing.T) {
 		t.Run(pages, func(t *testing.T) {
 			t.Parallel()
 			wk := endKeepsUploadsGarden(t)
-			alice, garden := AsUser("alice"), spacePlace("garden")
+			alice, garden := AsUser("alice"), SpacePlace("garden")
 			to, folder := "", ""
 			if pages == SpacePagesMove {
 				writeSpace(t, wk, "shed", "members = alice:owns\n")
@@ -63,7 +63,7 @@ func TestAnEndKeepsItsSpacesUploadsForRestore(t *testing.T) {
 			if _, err := endIt(t, wk, alice, "garden", pages, to, folder); err != nil {
 				t.Fatal(err)
 			}
-			wk.takeSpacesNow()
+			wk.TakeSpacesNow()
 			endKeepsUploadsCheck(t, wk, true, "spaces/garden/_assets/a.png", "spaces/garden/_assets/b.pdf")
 			endKeepsUploadsCheck(t, wk, false, "spaces/garden/beds.md", "spaces/garden/stray.md", "spaces/garden/notes.txt")
 			if pages == SpacePagesMove {
@@ -82,7 +82,7 @@ func TestAnEndKeepsItsSpacesUploadsForRestore(t *testing.T) {
 			if err := wk.RestoreSpaceOp(alice, "garden", restoreSpaceYes(wk, alice, "garden")); err != nil {
 				t.Fatal(err)
 			}
-			wk.takeSpacesNow()
+			wk.TakeSpacesNow()
 			if path, ok := wk.UploadPath(garden, "b.pdf"); !ok || !pagefiles.Exists(path) {
 				t.Errorf("a restored space's upload isn't served: %q %v", path, ok)
 			}
@@ -126,7 +126,7 @@ func TestAnEndOfASpaceWithFilesOnlySaysTheyStay(t *testing.T) {
 	if _, err := endIt(t, wk, alice, "shed", "", "", ""); err != nil {
 		t.Fatal(err)
 	}
-	wk.takeSpacesNow()
+	wk.TakeSpacesNow()
 	endKeepsUploadsCheck(t, wk, true, "spaces/shed/_assets/a.png")
 	err = wk.RestoreSpaceOp(alice, "shed", "")
 	if !errors.As(err, &ask) || !strings.HasSuffix(ask.Text(), ". Its files come back with it.") {
@@ -142,7 +142,7 @@ func TestAnEndOfASpaceWithFilesOnlySaysTheyStay(t *testing.T) {
 	if _, err := os.ReadDir(filepath.Join(dir, "x")); err == nil {
 		t.Skip("the folder is read anyway (root with DAC_OVERRIDE)")
 	}
-	if !wk.uploadsKept("spaces/garden") || wk.uploadsKept("spaces/none") {
+	if !wk.UploadsKept("spaces/garden") || wk.UploadsKept("spaces/none") {
 		t.Error("uploads that can't be read are taken for none, or a missing folder for some")
 	}
 }
@@ -165,7 +165,7 @@ func TestAYesToEndingASpaceWithFilesIsNoYesWithoutThem(t *testing.T) {
 		if !errors.As(err, &ask) || ask.Text() != want.String() {
 			t.Fatalf("asked %v", err)
 		}
-		wk.takeSpacesNow()
+		wk.TakeSpacesNow()
 		if sp, ok := wk.Space("shed"); !ok || sp.Ended {
 			t.Fatalf("the shed is ended: %+v", sp)
 		}
@@ -193,7 +193,7 @@ func TestMakePrivatesEndSweepsOnlyAfterItsChecks(t *testing.T) {
 	end := func(user Asker) error {
 		wk.PagesMu.Lock()
 		defer wk.PagesMu.Unlock()
-		path, unlock, err := wk.lockSpaceFile("garden")
+		path, unlock, err := wk.LockSpaceFile("garden")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -208,7 +208,7 @@ func TestMakePrivatesEndSweepsOnlyAfterItsChecks(t *testing.T) {
 	if err := end(AsUser("alice")); err != nil {
 		t.Fatal(err)
 	}
-	wk.takeSpacesNow()
+	wk.TakeSpacesNow()
 	endKeepsUploadsCheck(t, wk, false, "spaces/garden/_assets", "spaces/garden/beds.md")
 	if sp, _ := wk.Space("garden"); !sp.EndedPrivate {
 		t.Errorf("not ended for good: %+v", sp)
@@ -229,7 +229,7 @@ func TestAnEndCountsThePagesPastAnAssetsThatIsNoFolder(t *testing.T) {
 			} else if err := os.Symlink(t.TempDir(), at); err != nil {
 				t.Fatal(err)
 			}
-			if _, holds := wk.folderHolds("spaces/garden"); !holds {
+			if _, holds := wk.FolderHolds("spaces/garden"); !holds {
 				t.Errorf("%s as a %s: beds.md isn't counted", name, kind)
 			}
 		}
@@ -323,7 +323,7 @@ func TestAYesToEndingWithoutFilesIsNoYesOnceOneIsThere(t *testing.T) {
 	if !errors.As(err, &ask) || !strings.Contains(ask.Text(), "Its files stay closed with it") {
 		t.Fatalf("asked %v", err)
 	}
-	wk.takeSpacesNow()
+	wk.TakeSpacesNow()
 	if sp, ok := wk.Space("shed"); !ok || sp.Ended {
 		t.Fatalf("the shed is ended: %+v", sp)
 	}

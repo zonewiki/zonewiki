@@ -59,7 +59,7 @@ func (wk *Wiki) ListFolder(rq *Req, folder string, ask FolderAsk) (FolderList, b
 func (wk *Wiki) FoundFolder(rq *Req, dir string) (found string, ok bool) {
 	for f := dir; f != "."; f = path.Dir(f) {
 		space := wk.PlaceOf(path.Join(f, "x"))
-		wk.walkPages(f, func(p PageFile) bool {
+		wk.WalkPages(f, func(p PageFile) bool {
 			ok = space.Lists(wk.PlaceOf(p.Slug)) && !wk.HiddenPage(rq, p.Slug)
 			return !ok
 		}, nil)

@@ -843,7 +843,7 @@ func (wk *Wiki) watcherMoveTo(s *Settings, user string, lists map[Place]watchPla
 		if !ok {
 			return "", false
 		}
-		if spacesFolderKey(n) {
+		if SpacesFolderKey(n) {
 			return n, true
 		}
 		probe := n
@@ -975,13 +975,13 @@ type WatchedItem struct {
 }
 
 // WatchedItems: what user watches, A–Z, of what they see: a page they see,
-// a folder they see pages in or below (seesIn: spaces/ itself too,
+// a folder they see pages in or below (SeesIn: spaces/ itself too,
 // for who has a place there).
 func (wk *Wiki) WatchedItems(user Asker) []WatchedItem {
 	var items []WatchedItem
 	for key := range wk.WatchesOf(user.Name).Watch {
 		if folder, isFolder := strings.CutSuffix(key, "/"); isFolder {
-			if wk.seesIn(user, folder) {
+			if wk.SeesIn(user, folder) {
 				items = append(items, WatchedItem{Key: folder, Label: key, Href: "/changes?under=" + url.QueryEscape(folder), Folder: true})
 			}
 		} else if wk.CanSee(user, key) {

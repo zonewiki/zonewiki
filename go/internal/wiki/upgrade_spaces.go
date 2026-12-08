@@ -339,7 +339,7 @@ func (wk *Wiki) mainSpaceAtUpgrade(format int) error {
 	if format >= store.SpacesFormat {
 		return nil
 	}
-	if err := wk.writeMainSpaceAtStart("", true); err != nil {
+	if err := wk.WriteMainSpaceAtStart("", true); err != nil {
 		return fmt.Errorf("%s can't be written (%v), and the wiki's upgrade to spaces writes it: mend it (the folder, its owner, the disk) "+
 			"and start again", people.SpaceFileName(place.MainSpaceFile), err)
 	}
@@ -517,7 +517,7 @@ func (wk *Wiki) spacesEntries() (entries []string) {
 		for _, e := range inside {
 			switch {
 			case emptyFolder(filepath.Join(dir, e.Name())):
-			case e.IsDir() && holdsFolders(top.Name()+"/"+e.Name()):
+			case e.IsDir() && HoldsFolders(top.Name()+"/"+e.Name()):
 				users, _ := os.ReadDir(filepath.Join(dir, e.Name()))
 				for _, u := range users {
 					if !emptyFolder(filepath.Join(dir, e.Name(), u.Name())) {
@@ -539,7 +539,7 @@ func (wk *Wiki) spacesEntries() (entries []string) {
 // group's name, as a folder in spaces/ without a file is no one's.
 func (wk *Wiki) whoseNow(s *Settings, e string) string {
 	low := strings.ToLower(e)
-	user, mine := folderUser(low)
+	user, mine := FolderUser(low)
 	_, name, _ := strings.Cut(low, "/")
 	switch made := !mine && place.SpaceName(name); {
 	case mine && s.Users[user] != nil:
@@ -782,7 +782,7 @@ func (wk *Wiki) usersCame(old, s *Settings, f *settingsfile.File) (*Settings, er
 			return nil, err
 		}
 	}
-	if err := wk.writeMainSpace("", false); err != nil {
+	if err := wk.WriteMainSpaceUntaken("", false); err != nil {
 		oplog.Logf("%s can't be written (%v): the main space is no one's until it is", people.SpaceFileName(place.MainSpaceFile), err)
 	}
 	return wk.noshareInFile(s, f)
@@ -887,9 +887,9 @@ func (wk *Wiki) spacesMoveDryRun() (lines []string, folders []folderMove, stop e
 	}
 	if !m.resumed && len(m.Folders) == 0 && len(m.stops) == 0 {
 		lines = []string{fmt.Sprintf("Nothing to move: the start notes format %d (%s), in a commit of its own if it isn't.", store.SpacesFormat, store.FormatFileName)}
-		if format < store.SpacesFormat && !wk.mainSpaceFileThere() {
+		if format < store.SpacesFormat && !wk.MainSpaceFileThere() {
 			lines = append(lines, fmt.Sprintf("It writes the main space's member list, %s: members = %s.", people.SpaceFileName(place.MainSpaceFile),
-				strings.Join(entryWords(people.MainFirstList()), ", ")))
+				strings.Join(EntryWords(people.MainFirstList()), ", ")))
 		}
 		return append(lines, m.leftLines()...), nil, nil
 	}

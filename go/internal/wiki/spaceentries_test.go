@@ -446,14 +446,14 @@ func TestWhoComesIntoASpaceByAGroupOrAsAnAdminIsSeenTo(t *testing.T) {
 	writeSpace(t, wk, "barn", "members = @clan:writes, bob:owns\n")
 	writeSpace(t, wk, "board", "members = admins:writes, bob:owns\n")
 	writeSpace(t, wk, "shed", "members = bob:owns\n")
-	if wk.Sees(spacePlace("garden"), AsUser("dana")) {
+	if wk.Sees(SpacePlace("garden"), AsUser("dana")) {
 		t.Fatal("dana is in garden")
 	}
 	if _, err := wk.GroupPeopleOp(AsUser("dana"), "family", "alice, dana", "alice"); err != nil {
 		t.Fatal(err)
 	}
 	wk.ReloadSettings()
-	if !wk.Sees(spacePlace("garden"), AsUser("dana")) || !wk.Sees(spacePlace("barn"), AsUser("dana")) {
+	if !wk.Sees(SpacePlace("garden"), AsUser("dana")) || !wk.Sees(SpacePlace("barn"), AsUser("dana")) {
 		t.Fatal("dana isn't in garden and barn through family")
 	}
 	if _, err := wk.GroupPeopleOp(AsUser("dana"), "family", "alice", "alice"); err != nil {

@@ -37,11 +37,11 @@ import (
 // a filter's paths leave out. An error where git couldn't give the log
 // (GitLogAll).
 func (wk *Wiki) WikiChanges(user Asker, of ChangesOf, limit int) ([]LogEntry, error) {
-	return wk.changesSeen(wk.pastSeer(user), of, limit)
+	return wk.changesSeen(wk.PastSeer(user), of, limit)
 }
 
 // changesSeen: WikiChanges, of the reader of past.
-func (wk *Wiki) changesSeen(past *pastSeer, of ChangesOf, limit int) ([]LogEntry, error) {
+func (wk *Wiki) changesSeen(past *PastSeer, of ChangesOf, limit int) ([]LogEntry, error) {
 	user := past.user
 	shown := wk.changesShown(past, of)
 	see, keep := shown, changesKept(past, of, shown)
@@ -77,9 +77,9 @@ func (wk *Wiki) changesSeen(past *pastSeer, of ChangesOf, limit int) ([]LogEntry
 // changesShown: whether changesSeen shows the reader of past the file at
 // path in the commit sha, as of filters it (in sharing mode no page of a
 // page that isn't shared).
-func (wk *Wiki) changesShown(past *pastSeer, of ChangesOf) func(sha, path string) bool {
+func (wk *Wiki) changesShown(past *PastSeer, of ChangesOf) func(sha, path string) bool {
 	return func(sha, path string) bool {
-		if !past.at(path, sha) {
+		if !past.At(path, sha) {
 			return false
 		}
 		slug, isPage := strings.CutSuffix(path, ".md")
@@ -89,7 +89,7 @@ func (wk *Wiki) changesShown(past *pastSeer, of ChangesOf) func(sha, path string
 		// One lying in private/ or groups/ now is no page of theirs: its
 		// past is asked by its folder and by what it became, as SeesPast
 		// asks it (pastNoshare).
-		if wk.inFormerFolders(slug) {
+		if wk.InFormerFolders(slug) {
 			return !wk.pastNoshare(slug)
 		}
 		return !wk.IsNoshare(slug)
@@ -109,7 +109,7 @@ func watchedSee(w Watched, shown func(sha, path string) bool) func(sha, path str
 
 // changesSplits: each listed commit's files split by what the reader of
 // past sees, and the commits whose renames are asked (history.AsksRenames).
-func changesSplits(past *pastSeer, entries []LogEntry, watched bool) ([]history.CommitSplit, []string) {
+func changesSplits(past *PastSeer, entries []LogEntry, watched bool) ([]history.CommitSplit, []string) {
 	splits := make([]history.CommitSplit, len(entries))
 	var asks []string
 	for i, e := range entries {
@@ -148,7 +148,7 @@ func allChanges(e LogEntry) []FileChange {
 
 // changeHiddenPaths: the paths of the commit e its reader doesn't see, of
 // those outside the filter's too where its message may name them.
-func changeHiddenPaths(past *pastSeer, e *LogEntry) []string {
+func changeHiddenPaths(past *PastSeer, e *LogEntry) []string {
 	var hidden []string
 	for _, c := range e.HiddenChanges() {
 		hidden = append(hidden, c.Path)
@@ -158,7 +158,7 @@ func changeHiddenPaths(past *pastSeer, e *LogEntry) []string {
 	// other the files outside aren't asked about.
 	if history.MayNameHidden(e.Msg) {
 		for _, c := range e.Outside {
-			if !past.at(c.Path, e.Sha) {
+			if !past.At(c.Path, e.Sha) {
 				hidden = append(hidden, c.Path)
 			}
 		}
@@ -168,7 +168,7 @@ func changeHiddenPaths(past *pastSeer, e *LogEntry) []string {
 
 // changesKept: whether changesSeen lists a commit (GitLogAll's keep) to
 // the reader of past, of the files it sees (shown): as of filters it.
-func changesKept(past *pastSeer, of ChangesOf, shown func(sha, path string) bool) func(LogEntry) bool {
+func changesKept(past *PastSeer, of ChangesOf, shown func(sha, path string) bool) func(LogEntry) bool {
 	return func(e LogEntry) bool {
 		// Who made it through what and its source, as commitSaid tells
 		// them: none of a commit they don't see all of.
@@ -198,7 +198,7 @@ func (wk *Wiki) commitSaid(user Asker, sha, msg string, m *CommitMark, split his
 		return msg
 	}
 	if !split.Told() {
-		return wk.hideCommitNames(user, sha, msg, unlisted)
+		return wk.HideCommitNames(user, sha, msg, unlisted)
 	}
 	*m = CommitMark{}
 	return wk.partSaid(sha, split.Seen, rn)
@@ -208,7 +208,7 @@ func (wk *Wiki) commitSaid(user Asker, sha, msg string, m *CommitMark, split his
 // history (CanSeeInHistoryAt), but where known says already. No files at
 // all: unknown, as no commit a door lists changed none. A wiki without
 // users: none hidden, all told as written.
-func (ps *pastSeer) split(sha string, changes []FileChange, known map[string]bool) history.CommitSplit {
+func (ps *PastSeer) split(sha string, changes []FileChange, known map[string]bool) history.CommitSplit {
 	if ps.ac.Settings().Users == nil {
 		return history.CommitSplit{}
 	}
@@ -216,7 +216,7 @@ func (ps *pastSeer) split(sha string, changes []FileChange, known map[string]boo
 	for _, c := range changes {
 		sees, ok := known[c.Path]
 		if !ok {
-			sees = ps.at(c.Path, sha)
+			sees = ps.At(c.Path, sha)
 		}
 		if sees {
 			s.Seen = append(s.Seen, c)
@@ -230,7 +230,7 @@ func (ps *pastSeer) split(sha string, changes []FileChange, known map[string]boo
 // seesWhole: the reader of past reads the commit as written, who made it
 // through what and its source too (commitSaid): they see every one of its
 // files (changes; none: not known, so not seen whole).
-func seesWhole(past *pastSeer, sha string, changes []FileChange) bool {
+func seesWhole(past *PastSeer, sha string, changes []FileChange) bool {
 	return !past.split(sha, changes, nil).Told()
 }
 
@@ -327,11 +327,11 @@ func (r *renames) of(sha string) map[string]string {
 // it was in private/ or groups/, before spaces/, to who is in the place
 // it became. An error where git couldn't give the log (GitLog).
 func (wk *Wiki) PageLog(user Asker, path string) ([]GitEntry, error) {
-	return wk.pageLogSeen(wk.pastSeer(user), path)
+	return wk.pageLogSeen(wk.PastSeer(user), path)
 }
 
 // pageLogSeen: PageLog, of the reader of past.
-func (wk *Wiki) pageLogSeen(past *pastSeer, path string) ([]GitEntry, error) {
+func (wk *Wiki) pageLogSeen(past *PastSeer, path string) ([]GitEntry, error) {
 	user := past.user
 	log, err := wk.GitLog(path, 0)
 	if err != nil {
@@ -339,7 +339,7 @@ func (wk *Wiki) pageLogSeen(past *pastSeer, path string) ([]GitEntry, error) {
 	}
 	var out []GitEntry
 	for _, e := range log {
-		if past.at(e.Path, e.Sha) {
+		if past.At(e.Path, e.Sha) {
 			out = append(out, e)
 		}
 	}

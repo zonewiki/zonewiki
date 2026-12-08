@@ -13,7 +13,7 @@ import (
 
 // AssigneeGone: the shared task's assignee no longer has it
 // (TasksCore.assigneeGone): someone who can no longer be given tasks, or
-// who doesn't write in its list's space (writesIn: a space they left, or
+// who doesn't write in its list's space (WritesIn: a space they left, or
 // that the list moved to since, or one they only read now). The name
 // stays on the task: back among who writes there, it is theirs as before;
 // until then it counts as no one's.
@@ -21,7 +21,7 @@ func (wk *Wiki) AssigneeGone(t *Task) bool { return wk.assigneeGoneIn(wk.Setting
 
 // assigneeGoneIn: AssigneeGone under the settings s.
 func (wk *Wiki) assigneeGoneIn(s *Settings, t *Task) bool {
-	return t.Assignee != "" && (!s.Assignable(t.Assignee) || !wk.writesIn(s, wk.OwnerPlace(t.Owner), t.Assignee))
+	return t.Assignee != "" && (!s.Assignable(t.Assignee) || !wk.WritesIn(s, wk.OwnerPlace(t.Owner), t.Assignee))
 }
 
 // assigneeIs: t's assignee is what word names, for user: a user's name,

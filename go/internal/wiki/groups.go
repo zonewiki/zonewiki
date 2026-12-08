@@ -99,8 +99,8 @@ func OneGroupName(text string) (string, error) {
 	return named[0], nil
 }
 
-// usersNamed: the users text names, or the first that is none.
-func usersNamed(s *Settings, text string) ([]string, error) {
+// UsersNamed: the users text names, or the first that is none.
+func UsersNamed(s *Settings, text string) ([]string, error) {
 	names, bad := people.ParseNames(text)
 	if bad == "" {
 		for _, n := range names {

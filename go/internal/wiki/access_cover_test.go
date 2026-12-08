@@ -1,6 +1,6 @@
 package wiki
 
-// Who reads the name of a task list in a commit's message (hideCommitNames,
+// Who reads the name of a task list in a commit's message (HideCommitNames,
 // listChangeHidden: told by the registries as the commit had them), and
 // the small decisions of who may do or see what beside it: the public
 // mode, managing a list, the spaces offered for a new one, the folders
@@ -35,7 +35,7 @@ func accessCoverRegistry(t *testing.T, wk *Wiki, owner Owner) string {
 func accessCoverSays(t *testing.T, wk *Wiki, sha, msg string, hidden []string, want map[string]string) {
 	t.Helper()
 	for user, w := range want {
-		if got := wk.hideCommitNames(AsUser(user), sha, msg, hidden); got != w {
+		if got := wk.HideCommitNames(AsUser(user), sha, msg, hidden); got != w {
 			t.Errorf("%q (commit %.8s) to %s: %q, want %q", msg, sha, user, got, w)
 		}
 	}
@@ -308,8 +308,8 @@ func TestSeesInHoldingFolder(t *testing.T) {
 		{"alice", "spaces/dev", true},
 		{"bob", "spaces/dev", false},
 	} {
-		if got := wk.seesIn(AsUser(c.user), c.folder); got != c.want {
-			t.Errorf("seesIn(%s, %s) = %v", c.user, c.folder, got)
+		if got := wk.SeesIn(AsUser(c.user), c.folder); got != c.want {
+			t.Errorf("SeesIn(%s, %s) = %v", c.user, c.folder, got)
 		}
 	}
 }
@@ -318,13 +318,13 @@ func TestSeesInHoldingFolder(t *testing.T) {
 // visitors' uploads are by that name.
 func TestUploadedByVisitorNever(t *testing.T) {
 	t.Parallel()
-	if uploadedBy(AsUser(store.Visitor), store.Visitor) {
+	if UploadedBy(AsUser(store.Visitor), store.Visitor) {
 		t.Error("a visitor's upload is a visitor's")
 	}
-	if uploadedBy(AsUser("bob"), "alice") {
+	if UploadedBy(AsUser("bob"), "alice") {
 		t.Error("alice's upload is bob's")
 	}
-	if !uploadedBy(AsUser("alice"), "alice") {
+	if !UploadedBy(AsUser("alice"), "alice") {
 		t.Error("alice's upload isn't hers")
 	}
 }
@@ -369,17 +369,17 @@ func TestGuidePullRefusesOwnFolders(t *testing.T) {
 func TestKeptNowhereWithoutUsers(t *testing.T) {
 	t.Parallel()
 	wk := testWiki(t, nil)
-	if _, _, ok := wk.keptNowhere("private/x.md"); ok {
+	if _, _, ok := wk.KeptNowhere("private/x.md"); ok {
 		t.Error("without users private/ is nowhere")
 	}
 	withUsers(t, wk, "alice")
-	if folder, spaces, ok := wk.keptNowhere("Private/x.md"); !ok || spaces || folder != "private" {
+	if folder, spaces, ok := wk.KeptNowhere("Private/x.md"); !ok || spaces || folder != "private" {
 		t.Errorf("private/: %q %v %v", folder, spaces, ok)
 	}
-	if folder, spaces, ok := wk.keptNowhere("Spaces.md"); !ok || !spaces || folder != place.SpacesDir {
+	if folder, spaces, ok := wk.KeptNowhere("Spaces.md"); !ok || !spaces || folder != place.SpacesDir {
 		t.Errorf("spaces.md: %q %v %v", folder, spaces, ok)
 	}
-	if _, _, ok := wk.keptNowhere("notes/x.md"); ok {
+	if _, _, ok := wk.KeptNowhere("notes/x.md"); ok {
 		t.Error("notes/ is nowhere")
 	}
 }
@@ -390,7 +390,7 @@ func TestGuidePastIsMainSpace(t *testing.T) {
 	if got := (Place{Kind: place.OfGuide}).SpaceOfPast(); got != place.Everyone() {
 		t.Errorf("the guide's: %+v", got)
 	}
-	dev := spacePlace("dev")
+	dev := SpacePlace("dev")
 	if got := dev.SpaceOfPast(); got != dev {
 		t.Errorf("dev's: %+v", got)
 	}
@@ -400,13 +400,13 @@ func TestGuidePastIsMainSpace(t *testing.T) {
 func TestAddressedPlaceOutsideSpaces(t *testing.T) {
 	t.Parallel()
 	wk := accessCoverWiki(t)
-	if p, ok := wk.addressedPlace("notes/dev"); ok {
+	if p, ok := wk.AddressedPlace("notes/dev"); ok {
 		t.Errorf("notes/dev is a place: %+v", p)
 	}
-	if p, ok := wk.addressedPlace(""); !ok || p != place.Everyone() {
+	if p, ok := wk.AddressedPlace(""); !ok || p != place.Everyone() {
 		t.Errorf("the main space's: %+v %v", p, ok)
 	}
-	if p, ok := wk.addressedPlace("spaces/dev"); !ok || p.Name != "dev" {
+	if p, ok := wk.AddressedPlace("spaces/dev"); !ok || p.Name != "dev" {
 		t.Errorf("dev's: %+v %v", p, ok)
 	}
 }

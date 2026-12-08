@@ -14,14 +14,14 @@ import (
 	"zonewiki/internal/place"
 )
 
-// privateHomeText is what a new private home holds.
-const privateHomeText = "# Private\n\nPages in your private folder are hidden from the other users of this wiki.\n\n## Links\n\n"
+// PrivateHomeText is what a new private home holds.
+const PrivateHomeText = "# Private\n\nPages in your private folder are hidden from the other users of this wiki.\n\n## Links\n\n"
 
-// privateSpaceHomeText is what the home of a private space titled title
+// PrivateSpaceHomeText is what the home of a private space titled title
 // holds when Zonewiki makes it: its title, a line that asks what it is
 // for, and that its user alone sees its pages, as a made space's home
 // says who sees its own (SpaceHomeText).
-func privateSpaceHomeText(title string) string {
+func PrivateSpaceHomeText(title string) string {
 	return "# " + title + "\n\n_What is this space for? A journal, a job search: say it here in a line or two._\n\n" +
 		"Pages in this space are seen by you alone, as every page of your Private is.\n\n## Links\n\n"
 }
@@ -34,9 +34,9 @@ func (ac *Access) PrivateHomeSlug(user Asker) string {
 	return ""
 }
 
-// isPrivateHome: slug is some user's private home (never renamed or deleted,
+// IsPrivateHome: slug is some user's private home (never renamed or deleted,
 // like the wiki's own home). Without users spaces/ is an ordinary folder.
-func (ac *Access) isPrivateHome(slug string) bool {
+func (ac *Access) IsPrivateHome(slug string) bool {
 	p := ac.PlaceOf(slug)
 	return p.Personal() && slug == p.Home()
 }
@@ -94,16 +94,16 @@ func GroupHomeSlug(group string) string { return place.SpaceFolder(group) + "/in
 // happens to look like.
 func GroupHomeURL(group string) string { return "/groups/" + url.PathEscape(group) }
 
-// isGroupHome: slug is a group's home (never renamed or deleted, like the
+// IsGroupHome: slug is a group's home (never renamed or deleted, like the
 // wiki's own home and a private one). Without users spaces/ is an ordinary
 // folder.
-func (ac *Access) isGroupHome(slug string) bool {
+func (ac *Access) IsGroupHome(slug string) bool {
 	p := ac.PlaceOf(slug)
 	return p.ForMembers() && strings.EqualFold(path.Clean(slug), p.Home())
 }
 
-// prefixed: rest in each of the folders.
-func prefixed(folders []string, rest string) []string {
+// Prefixed: rest in each of the folders.
+func Prefixed(folders []string, rest string) []string {
 	out := make([]string, len(folders))
 	for i, f := range folders {
 		out[i] = f + "/" + rest

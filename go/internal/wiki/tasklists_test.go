@@ -739,7 +739,7 @@ func TestAMadeSpacesListsAreNamedOnlyToWhoSeesThem(t *testing.T) {
 	if err := os.Remove(wk.StatePath(people.SpaceFilesDir, "lone")); err != nil {
 		t.Fatal(err)
 	}
-	wk.takeSpacesNow()
+	wk.TakeSpacesNow()
 	if got := wk.HideNames(owner, lone, nil); got == lone {
 		t.Errorf("a space with no file: its list's name shown: %q", got)
 	}

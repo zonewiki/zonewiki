@@ -35,7 +35,7 @@ func TestAPrivateSpaceIsMarkedByItsTitle(t *testing.T) {
 			t.Errorf("the crumb of %s: %q, want %q", c.slug, got.Label, c.want)
 		}
 	}
-	if got := wk.folderLabel(journal, "spaces/~/alice/journal/notes"); got != "🔒 My <b>journal</b>/notes" {
+	if got := wk.FolderLabel(journal, "spaces/~/alice/journal/notes"); got != "🔒 My <b>journal</b>/notes" {
 		t.Errorf("its folder's label: %q", got)
 	}
 	if !slices.Contains(wk.FolderTargets(alice), FolderTarget{"spaces/~/alice/journal", "🔒 My <b>journal</b>"}) {

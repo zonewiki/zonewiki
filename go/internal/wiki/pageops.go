@@ -64,7 +64,7 @@ type fileWrites struct {
 	// written: the text the files held uncommitted kept (keepPending), the
 	// other users' drafts committed (CommitOthersDrafts).
 	first func() error
-	// asked: the operation asked guidePullsRefused itself, of every state
+	// asked: the operation asked GuidePullsRefused itself, of every state
 	// its writes leave, before its first write (SetAsideOp: two writes, two
 	// commits): not asked again here, against what a write before it left.
 	asked bool
@@ -79,7 +79,7 @@ type fileWrites struct {
 // through: a save, a restore, a delete, a rename or a folder's move with
 // the links they re-point, a note appended, a tag's or a list's rename, an
 // import, an undo. All the files it writes are asked at once, before any is
-// written (guidePullsRefused): one that would have the wiki's guide pull in
+// written (GuidePullsRefused): one that would have the wiki's guide pull in
 // a page user doesn't see and write where it is refuses the whole of it,
 // with nothing written (err). Then first, then the moves (one that fails
 // takes those made back, and the rest isn't done: err), then the files.
@@ -95,7 +95,7 @@ func (wk *Wiki) writeFiles(user Asker, w fileWrites) (written []string, failed, 
 	if err := wk.beforeWrites(user, w, over); err != nil {
 		return nil, nil, err
 	}
-	defer func() { wk.forgetGuideReadings(slices.Collect(maps.Keys(over))) }() // once written, the moves' both ends too
+	defer func() { wk.ForgetGuideReadings(slices.Collect(maps.Keys(over))) }() // once written, the moves' both ends too
 	var made []string                                                          // the folders the moves made, to go again when they are taken back
 	moveBack := func(upto int) {
 		for j := upto - 1; j >= 0; j-- { // nothing moved, as the refusals promise
@@ -169,7 +169,7 @@ func writesOver(w fileWrites) (map[string]*string, error) {
 // w.first.
 func (wk *Wiki) beforeWrites(user Asker, w fileWrites, over map[string]*string) error {
 	if !w.asked {
-		if err := wk.guidePullsRefused(user, over); err != nil {
+		if err := wk.GuidePullsRefused(user, over); err != nil {
 			return err
 		}
 	}
@@ -430,7 +430,7 @@ func (wk *Wiki) writePagesOp(user Asker, w pagesWrite) (kept int, err error) {
 // put back as it is, so what was typed is in the page's history and not
 // lost: two commits, "Set aside an edit of <slug>" and "Reload <slug>".
 // What the page held that was never in git is committed first. Both
-// writes are asked as one, before the first (guidePullsRefused, of each
+// writes are asked as one, before the first (GuidePullsRefused, of each
 // text against the page as it is now), so a refusal leaves nothing
 // committed, and putting back what the page held is never refused for the
 // text set aside before it. A commit that fails stops it there: putting
@@ -441,7 +441,7 @@ func (wk *Wiki) SetAsideOp(user Asker, slug, mine, theirs string) error {
 		return err
 	}
 	for _, text := range []*string{&mine, &theirs} {
-		if err := wk.guidePullsRefused(user, map[string]*string{path: text}); err != nil {
+		if err := wk.GuidePullsRefused(user, map[string]*string{path: text}); err != nil {
 			return err
 		}
 	}
@@ -656,7 +656,7 @@ func (wk *Wiki) checkTarget(user Asker, slug, newSlug, yes string) error {
 	case pagefiles.Exists(newPath):
 		return refusal.RefuseAs(refusal.RefusedExists, msgPageExists, newSlug)
 	}
-	if err := wk.movePullsRefused(user, map[string]string{slug: newSlug}); err != nil {
+	if err := wk.MovePullsRefused(user, map[string]string{slug: newSlug}); err != nil {
 		return err
 	}
 	if err := wk.uploadsRefused(map[string]string{slug: newSlug}); err != nil {
@@ -680,7 +680,7 @@ func (wk *Wiki) RenamePageOp(user Asker, slug, newSlug, suffix, yes string) (cha
 		return err
 	}
 	changed, err = wk.movePage(user, path, newPath, slug, newSlug, commitwords.PageRenamed.Say(slug, newSlug)+suffix, keep)
-	return wk.seenFiles(user, changed), kept, err
+	return wk.SeenFiles(user, changed), kept, err
 }
 
 // CheckFolderMove: why user can't move folder to newFolder, if not; else
@@ -697,7 +697,7 @@ func (wk *Wiki) CheckFolderMove(user Asker, folder, newFolder, yes string) ([]st
 // folderTopRefused: why the folder, a space's own or one above it
 // (SpaceTop), isn't moved: user's own private space's says what moves it.
 func (wk *Wiki) folderTopRefused(user Asker, folder string) error {
-	if !spaceTopByName(folder) {
+	if !SpaceTopByName(folder) {
 		return refusal.Refuse(msgFolderPrivateTop, folder)
 	}
 	return refusal.Refuse(msgFolderSpaceTop, folder)
@@ -762,7 +762,7 @@ func (wk *Wiki) checkFolderPages(user Asker, folder, newFolder, yes string) ([]s
 	if len(taken) > 0 {
 		return nil, refusal.RefuseAs(refusal.RefusedExists, msgFolderMovePagesExist, strings.Join(taken, ", "))
 	}
-	if err := wk.movePullsRefused(user, moved); err != nil {
+	if err := wk.MovePullsRefused(user, moved); err != nil {
 		return nil, err
 	}
 	if err := wk.uploadsRefused(moved); err != nil {
@@ -797,7 +797,7 @@ func (wk *Wiki) moveFolderPages(user Asker, folder, newFolder, suffix string, pa
 		return err
 	}
 	moves, changed, err = wk.moveFolder(user, folder, newFolder, commitwords.FolderMoved.Say(folder, newFolder)+suffix, keep)
-	return moves, wk.seenFiles(user, changed), kept, err
+	return moves, wk.SeenFiles(user, changed), kept, err
 }
 
 // tagPlan: what renaming a tag would change.
@@ -841,7 +841,7 @@ func tagChange(t *Task, old, name string) (changed bool) {
 // CheckTagRename: why user can't rename the tag, if not; else what it changes.
 // A tag user sees on anything shared (a task, an embed on a page) is one
 // name for all, so the rename reaches every place user writes in
-// (ownersWritten, CanWrite): their own, the main space and the made spaces
+// (OwnersWritten, CanWrite): their own, the main space and the made spaces
 // they are in. Nothing of a place they aren't in is written: its tasks and
 // pages keep the old tag, and whether it has the tag changes nothing of
 // what the rename does. A tag only user sees stays theirs: another user's
@@ -932,8 +932,8 @@ func (wk *Wiki) tagSeenInTasks(user Asker, files []tagFileTasks, old, name strin
 	for _, f := range files {
 		for _, t := range f.tasks {
 			// By the file's owner (a task read from its file doesn't say whose
-			// it is); an ended space's tasks are seen by no one (seesTasksAt).
-			tags, visible := tasksyntax.TaskTagsLower(t), wk.seesTasksAt(user, wk.OwnerPlace(f.owner))
+			// it is); an ended space's tasks are seen by no one (SeesTasksAt).
+			tags, visible := tasksyntax.TaskTagsLower(t), wk.SeesTasksAt(user, wk.OwnerPlace(f.owner))
 			seen = seen || visible && tags[old]
 			shared = shared || visible && !f.owner.Personal() && tags[old]
 			taken = taken || visible && tags[strings.ToLower(name)]
@@ -973,12 +973,12 @@ func (wk *Wiki) tagOwners(user Asker, shared bool) []Owner {
 		// A tag of their own alone: their own tasks, personal and their
 		// private spaces', if those are there for them (the store's owners).
 		owners = nil
-		if wk.hasPrivate(user) {
+		if wk.HasPrivate(user) {
 			owners = slices.DeleteFunc(wk.TaskFiles.Owners(user), func(o Owner) bool { return !o.Private() })
 		}
 	}
 	if shared {
-		owners = wk.ownersWritten(user)
+		owners = wk.OwnersWritten(user)
 	}
 	return owners
 }
@@ -1049,7 +1049,7 @@ func (wk *Wiki) RenameTagOp(user Asker, tag, newName string, merge bool, suffix 
 		}
 		if n > 0 {
 			writes = append(writes, taskWrite{f.Path, tasks})
-			if wk.seesFile(user, f.Path) { // not another user's, nor a list's for some user is none of
+			if wk.SeesFile(user, f.Path) { // not another user's, nor a list's for some user is none of
 				done.Tasks += n
 			}
 		}
@@ -1118,7 +1118,7 @@ func (wk *Wiki) checkImportFolder(user Asker, folder string) (ImportInto, error)
 	// Said first, of the folder's place, whether or not they see it: who
 	// changes nothing is told so wherever they would import (and a member
 	// of an ended space that it has ended).
-	if err := wk.capRefused(user, wk.PlaceOf(probe)); err != nil {
+	if err := wk.CapRefused(user, wk.PlaceOf(probe)); err != nil {
 		return ImportInto{}, err
 	}
 	if !wk.CanWrite(user, probe) {
@@ -1337,7 +1337,7 @@ func (wk *Wiki) importHome(user Asker, to ImportInto) (string, error) {
 		return "", wk.notWritable(user, to.home, msgNoPage.With(to.home))
 	}
 	if !pagefiles.Exists(file) {
-		text := homeText(to.Up)
+		text := HomeText(to.Up)
 		if err := wk.writeFile(user, file, &text, nil); err != nil {
 			return "", err
 		}
@@ -1562,7 +1562,7 @@ func (a *undoAsk) take(wk *Wiki, user Asker, v string, recent map[string]bool) e
 			a.tasks[sha] = append(a.tasks[sha], c)
 			continue
 		}
-		if wk.carriedWith(user, c.Path, changes) {
+		if wk.CarriedWith(user, c.Path, changes) {
 			continue // the task's undo takes it back where the task goes
 		}
 		if p, _, isUpload := wk.UploadOf(c.Path); isUpload {
@@ -1588,7 +1588,7 @@ func (a *undoAsk) take(wk *Wiki, user Asker, v string, recent map[string]bool) e
 // offered, and its undo, which would delete the task, refused where user
 // may not delete it (mayDeleteTask).
 // A commit with a file user doesn't see (as an undo writes it, on
-// disk: CanSeePath; a task's file that went with its task, carriedWith,
+// disk: CanSeePath; a task's file that went with its task, CarriedWith,
 // goes back with it), or with none (an empty commit, a merge), is no
 // change to them: answered as one that isn't there; but one whose every
 // such file they see in its past (CanSeeInHistoryAt: in private/ or
@@ -1642,7 +1642,7 @@ func (wk *Wiki) undoRefusal(user Asker, v, sha, subject string, changes []FileCh
 // its past alone. seen false: one they see nowhere, checked no further.
 func (wk *Wiki) undoSeen(user Asker, sha string, changes []FileChange) (moved, seen bool) {
 	for _, c := range changes {
-		if !wk.CanSeePath(user, c.Path) && !wk.carriedWith(user, c.Path, changes) {
+		if !wk.CanSeePath(user, c.Path) && !wk.CarriedWith(user, c.Path, changes) {
 			if !wk.CanSeeInHistoryAt(user, c.Path, sha) {
 				return moved, false
 			}
@@ -1659,7 +1659,7 @@ func (wk *Wiki) undoFileRefusal(user Asker, v, short string, c FileChange, chang
 	if owner, isTasks := wk.TaskFiles.FileOwner(c.Path); isTasks {
 		return false, wk.MayWriteTasksAt(user, wk.OwnerPlace(owner))
 	}
-	if wk.carriedWith(user, c.Path, changes) {
+	if wk.CarriedWith(user, c.Path, changes) {
 		return false, nil
 	}
 	slug, isPage := strings.CutSuffix(c.Path, ".md")
@@ -2067,7 +2067,7 @@ func PendingPagesNote(n int, what string) string {
 
 // EnsurePrivateHome makes the home of user's private space name (their
 // personal space's for "") when it is missing (committed in their name),
-// with privateHomeText or privateSpaceHomeText; returns its slug, "" where they have no such space.
+// with PrivateHomeText or PrivateSpaceHomeText; returns its slug, "" where they have no such space.
 func (wk *Wiki) EnsurePrivateHome(user Asker, name string) (string, error) {
 	slug := wk.PrivateSpaceHome(user, name)
 	if slug == "" {
@@ -2077,9 +2077,9 @@ func (wk *Wiki) EnsurePrivateHome(user Asker, name string) (string, error) {
 	if p == "" || pagefiles.Exists(p) {
 		return slug, nil
 	}
-	text := privateHomeText
+	text := PrivateHomeText
 	if name != "" {
-		text = privateSpaceHomeText(wk.PrivateSpaceTitle(user, name))
+		text = PrivateSpaceHomeText(wk.PrivateSpaceTitle(user, name))
 	}
 	if err := wk.writeFile(user, p, &text, nil); err != nil {
 		return "", err

@@ -31,7 +31,7 @@ type TellGroup struct {
 // Tellables: who user can tell about the page slug: the users who read it
 // and can be told (MentionableOn), not user, and the spaces user is in
 // with someone of those in them, each with those of its people (by its
-// member list: seersAmong, the names A–Z as MentionableOn gives them).
+// member list: SeersAmong, the names A–Z as MentionableOn gives them).
 // Nothing for a page user doesn't see, in a
 // wiki without users, for a visitor.
 func (wk *Wiki) Tellables(user Asker, slug string) (names []string, groups []TellGroup) {
@@ -42,7 +42,7 @@ func (wk *Wiki) Tellables(user Asker, slug string) (names []string, groups []Tel
 	s := wk.Settings()
 	for _, g := range wk.SpacesFor(user) {
 		p, _ := wk.PlaceAt(place.SpaceFolder(g))
-		if who := wk.seersAmong(s, p, names); len(who) > 0 {
+		if who := wk.SeersAmong(s, p, names); len(who) > 0 {
 			groups = append(groups, TellGroup{g, who})
 		}
 	}

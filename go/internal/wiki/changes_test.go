@@ -599,7 +599,7 @@ func noRel[T any](entries []T) []T {
 }
 
 // Who sees a file of the history is asked once per place for one request
-// (pastSeer), which the files of a commit kept at one place share: every
+// (PastSeer), which the files of a commit kept at one place share: every
 // reader (in one space, in two, in none, a viewer, an admin, a visitor, a
 // connection given two spaces) reads every commit's files, Changes (all,
 // a space's, sharing) and every page's History exactly as when each file
@@ -617,11 +617,11 @@ func TestThePastIsToldAlikeAskedOncePerPlace(t *testing.T) {
 	pages = slices.Compact(pages)
 	for name, a := range map[string]Asker{"alice": AsUser("alice"), "bob": AsUser("bob"), "carol": AsUser("carol"), "vera": AsUser("vera"),
 		"dan": AsUser("dan"), "a visitor": AsUser(store.Visitor), "alice's connection": {Name: "alice", OnlySpaces: true, Spaces: []string{"dev", "ops"}}} {
-		past, each := wk.pastSeer(a), &pastSeer{ac: wk.Access, user: a}
+		past, each := wk.PastSeer(a), &PastSeer{ac: wk.Access, user: a}
 		seen := 0
 		for _, sha := range shas {
 			for _, c := range changes[sha] {
-				if got, want := past.at(c.Path, sha), wk.CanSeeInHistoryAt(a, c.Path, sha); got != want {
+				if got, want := past.At(c.Path, sha), wk.CanSeeInHistoryAt(a, c.Path, sha); got != want {
 					t.Errorf("%s, %s at %.7s: %v, alone %v", name, c.Path, sha, got, want)
 				} else if got {
 					seen++
@@ -644,7 +644,7 @@ func TestThePastIsToldAlikeAskedOncePerPlace(t *testing.T) {
 	}
 }
 
-// What a pastSeer asked once is asked anew once other settings are in
+// What a PastSeer asked once is asked anew once other settings are in
 // effect: a request held up past DrainWait sees a change come in, and
 // a reader taken out of a space mustn't go on being told its files from
 // what was asked of the settings before, any more than when each file is
@@ -652,8 +652,8 @@ func TestThePastIsToldAlikeAskedOncePerPlace(t *testing.T) {
 func TestAPastSeerAsksAnewOnceTheSettingsChange(t *testing.T) {
 	t.Parallel()
 	wk, _ := configWiki(t, "[user alice]\npassword = "+people.HashPassword("a")+"\ngroups = dev\n[user bob]\npassword = "+people.HashPassword("b")+"\n")
-	past := wk.pastSeer(AsUser("alice"))
-	if !past.at("spaces/dev/plan.md", "") {
+	past := wk.PastSeer(AsUser("alice"))
+	if !past.At("spaces/dev/plan.md", "") {
 		t.Fatal("alice, in dev, doesn't see spaces/dev/plan.md")
 	}
 	if err := wk.SetSpaceMembers("", "dev", []SpaceEntry{{Who: "bob", Role: people.SpaceOwns}}); err != nil {
@@ -662,8 +662,8 @@ func TestAPastSeerAsksAnewOnceTheSettingsChange(t *testing.T) {
 	if wk.CanSeeInHistoryAt(AsUser("alice"), "spaces/dev/plan.md", "") {
 		t.Fatal("alice still in dev once its list names bob alone")
 	}
-	if past.at("spaces/dev/plan.md", "") {
-		t.Error("the pastSeer still tells alice spaces/dev/plan.md, from the settings before")
+	if past.At("spaces/dev/plan.md", "") {
+		t.Error("the PastSeer still tells alice spaces/dev/plan.md, from the settings before")
 	}
 }
 
@@ -673,21 +673,21 @@ func TestAPastSeerAsksAnewOnceTheSettingsChange(t *testing.T) {
 func TestAListNameStaysHiddenWhenGitCantShowItsRegistry(t *testing.T) {
 	wk, sha, files, msg := registryFailopenWiki(t)
 	hidden := msgListChangedHidden.With().String()
-	if got := wk.hideCommitNames(AsUser("bob"), sha, msg, files); got != hidden {
+	if got := wk.HideCommitNames(AsUser("bob"), sha, msg, files); got != hidden {
 		t.Errorf("bob, git working: %q, want %q", got, hidden)
 	}
-	if got := wk.hideCommitNames(AsUser("alice"), sha, msg, files); got != msg {
+	if got := wk.HideCommitNames(AsUser("alice"), sha, msg, files); got != msg {
 		t.Errorf("alice (in dev), git working: %q, want %q", got, msg)
 	}
 	failingGit(t, "show")
-	if got := wk.hideCommitNames(AsUser("bob"), sha, msg, files); got != hidden {
+	if got := wk.HideCommitNames(AsUser("bob"), sha, msg, files); got != hidden {
 		t.Errorf("bob, git show failing: %q, want %q", got, hidden)
 	}
-	if got := wk.hideCommitNames(AsUser("alice"), sha, msg, files); got != msg {
+	if got := wk.HideCommitNames(AsUser("alice"), sha, msg, files); got != msg {
 		t.Errorf("alice, git show failing: %q, want %q (she sees dev)", got, msg)
 	}
 	failingGit(t, "")
-	if got := wk.hideCommitNames(AsUser("bob"), sha, msg, files); got != hidden {
+	if got := wk.HideCommitNames(AsUser("bob"), sha, msg, files); got != hidden {
 		t.Errorf("bob, every git failing: %q, want %q", got, hidden)
 	}
 }
@@ -709,10 +709,10 @@ func TestAListNameStaysHiddenWhenItsRegistryIsDamaged(t *testing.T) {
 			if err := os.Remove(obj); err != nil {
 				t.Fatalf("the registry's %s isn't a loose object: %v", name, err)
 			}
-			if got, hidden := wk.hideCommitNames(AsUser("bob"), sha, msg, files), msgListChangedHidden.With().String(); got != hidden {
+			if got, hidden := wk.HideCommitNames(AsUser("bob"), sha, msg, files), msgListChangedHidden.With().String(); got != hidden {
 				t.Errorf("bob, registry before damaged: %q, want %q", got, hidden)
 			}
-			if got := wk.hideCommitNames(AsUser("alice"), sha, msg, files); got != msg {
+			if got := wk.HideCommitNames(AsUser("alice"), sha, msg, files); got != msg {
 				t.Errorf("alice (in dev): %q, want %q", got, msg)
 			}
 		})
@@ -739,7 +739,7 @@ func TestAListNameStaysHiddenWhenItsRegistryDoesntParse(t *testing.T) {
 		t.Fatal(r.Stderr)
 	}
 	sha := headSHA(t, wk)
-	if got, hidden := wk.hideCommitNames(AsUser("bob"), sha, msg, []string{rel}), msgListChangedHidden.With().String(); got != hidden {
+	if got, hidden := wk.HideCommitNames(AsUser("bob"), sha, msg, []string{rel}), msgListChangedHidden.With().String(); got != hidden {
 		t.Errorf("bob, registry not JSON: %q, want %q", got, hidden)
 	}
 }
@@ -776,7 +776,7 @@ func TestAFirstCommitsRegistryIsReadWithoutABefore(t *testing.T) {
 			if user == "alice" {
 				want = c.msg
 			}
-			if got := wk.hideCommitNames(AsUser(user), sha, c.msg, []string{rel}); got != want {
+			if got := wk.HideCommitNames(AsUser(user), sha, c.msg, []string{rel}); got != want {
 				t.Errorf("%s, %q: %q, want %q", user, c.msg, got, want)
 			}
 		}

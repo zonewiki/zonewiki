@@ -46,7 +46,7 @@ func (wk *Wiki) CreateTask(user Asker, data JSONObj, message string) (*Task, err
 	// id: the id its dialog made up, so that the files pasted there before
 	// it was saved are its files (TaskUploadPlace). One of Zonewiki's form, that
 	// no task has, and whose folder, if it has one, is user's: the files
-	// they pasted (seesTaskFiles), not another's nor a deleted task's.
+	// they pasted (SeesTaskFiles), not another's nor a deleted task's.
 	if data.Has("id") && !data.Null("id") {
 		id, err := tasklogic.AsStr(data["id"], "id")
 		if err != nil {
@@ -55,7 +55,7 @@ func (wk *Wiki) CreateTask(user Asker, data JSONObj, message string) (*Task, err
 		if !tasklogic.UUID4RE.MatchString(id) {
 			return nil, refusal.Refuse(msgTaskIdNotNew)
 		}
-		if wk.TaskFiles.IDsLocked()[id] || wk.taskFolderAnywhere(id) && !wk.seesTaskFiles(user, id) {
+		if wk.TaskFiles.IDsLocked()[id] || wk.TaskFolderAnywhere(id) && !wk.SeesTaskFiles(user, id) {
 			return nil, refusal.RefuseAs(refusal.RefusedExists, msgTaskIdExists)
 		}
 		t.ID = id
@@ -87,7 +87,7 @@ func (wk *Wiki) CreateTask(user Asker, data JSONObj, message string) (*Task, err
 	if err := wk.writeNewTaskLocked(user, t, active, message); err != nil {
 		return t, err
 	}
-	wk.dropUnsaved(t.ID) // its files, if any were pasted before, are its readers' now
+	wk.DropUnsaved(t.ID) // its files, if any were pasted before, are its readers' now
 	wk.TellAssigned(user.Name, nil, t)
 	wk.TellMentioned(user.Name, t, named)
 	return t, nil
@@ -373,7 +373,7 @@ func (wk *Wiki) applyAssignee(user Asker, t *Task, data JSONObj) error {
 		return refusal.Refuse(msgTaskPrivateNotGiven, name)
 	case !s.Assignable(name) && !tasklogic.HadAssignee(t, name):
 		return refusal.RefuseSaid(refusal.RefusedInvalid, s.NotAssignable(name))
-	case !wk.writesIn(s, wk.OwnerPlace(t.Owner), name) && !tasklogic.HadAssignee(t, name):
+	case !wk.WritesIn(s, wk.OwnerPlace(t.Owner), name) && !tasklogic.HadAssignee(t, name):
 		// A space's list: a task there is given only to one who writes
 		// there (anyone else wouldn't see it, or couldn't change it); the
 		// space by its label, as the user, who sees the list, knows it.
@@ -436,7 +436,7 @@ func (wk *Wiki) applyFollow(user Asker, t *Task, data JSONObj) error {
 }
 
 // followersTold: of the task's followers those who write in its space and
-// see it (writesIn, CanSeeTask): who is told of its news, and whose names
+// see it (WritesIn, CanSeeTask): who is told of its news, and whose names
 // are shown. One who no longer does (a list narrowed, a group left, a
 // space they only read now, where they couldn't let the task go, which
 // writes it) stays in the file and is told nothing until they do again,
@@ -456,7 +456,7 @@ func (wk *Wiki) followersTold(t *Task) []string {
 // settings s (followersTold's rule for one name): a user who writes in its
 // space and sees it.
 func (wk *Wiki) followerTold(s *Settings, t *Task, name string) bool {
-	return s.Users[name] != nil && wk.writesIn(s, wk.OwnerPlace(t.Owner), name) && wk.CanSeeTask(AsUser(name), t)
+	return s.Users[name] != nil && wk.WritesIn(s, wk.OwnerPlace(t.Owner), name) && wk.CanSeeTask(AsUser(name), t)
 }
 
 // FollowedBy: the user of that name follows the task and is told of it
@@ -789,10 +789,10 @@ func (wk *Wiki) NoteBrought(user string, ids []string) {
 // space's owners any of its tasks (OwnsTasksAt; an admin only as one of
 // them); and what they imported, while Zonewiki runs (the import's undo). A
 // task someone else made is closed (Won't do), not deleted: others have
-// seen it. Asked under a change waiting too (underBoth).
+// seen it. Asked under a change waiting too (UnderBoth).
 func (wk *Wiki) mayDeleteTask(user Asker, t *Task) bool {
-	if wk.underBoth(user, func(u Asker) bool {
-		return wk.settingsOf(u).Users == nil || t.Owner.Personal() || t.CreatedBy == u.Name || t.CreatedBy == "" || wk.OwnsTasksAt(u, wk.OwnerPlace(t.Owner))
+	if wk.UnderBoth(user, func(u Asker) bool {
+		return wk.SettingsUnder(u).Users == nil || t.Owner.Personal() || t.CreatedBy == u.Name || t.CreatedBy == "" || wk.OwnsTasksAt(u, wk.OwnerPlace(t.Owner))
 	}) {
 		return true
 	}

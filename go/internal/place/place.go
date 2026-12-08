@@ -192,7 +192,7 @@ func Everyone() Place { return Place{Kind: OfEveryone} }
 // the task is made), seen by who sees the task, and goes with it to
 // another space (Wiki.carryTaskFiles). Its address stays this one,
 // /_tasks/files/<id>/_assets/<file>, wherever the task is: the route finds
-// the file by the task (Wiki.keptFolder), so no task's text names a space.
+// the file by the task (Wiki.KeptFolder), so no task's text names a space.
 const TaskFilesDir = taskfiles.DirName + "/files"
 
 // TaskFilesFolder: the folder the files of the task id of owner are kept

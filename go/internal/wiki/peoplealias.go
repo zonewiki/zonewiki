@@ -11,7 +11,7 @@ import "zonewiki/internal/people"
 // access.go and spacefile.go.
 type (
 	// Settings: the settings file as read, with the spaces' files
-	// (Wiki.Settings, settingsOf).
+	// (Wiki.Settings, SettingsUnder).
 	Settings = people.Settings
 	// User: a user of the settings.
 	User = people.User
@@ -27,7 +27,7 @@ type (
 	memberEntry = people.MemberEntry
 	// membership: the way an asker is in a place (member).
 	membership = people.Membership
-	// peopleOf: a place's people, writers and owners (placePeople).
+	// peopleOf: a place's people, writers and owners (PlacePeople).
 	peopleOf = people.PeopleOf
 	// spaceEdit: a change of a space's file; spaceLogLine a line of the
 	// spaces' log.

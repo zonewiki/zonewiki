@@ -61,7 +61,7 @@ type Access struct {
 		reading GuideReading
 	}
 
-	// guidePulls: the pages the wiki's guide pulls in (wikiGuidePulls),
+	// guidePulls: the pages the wiki's guide pulls in (WikiGuidePulls),
 	// which are its place: looked up at most once a second (the guide's
 	// files at the top and what they import, no walk), as PlaceOf asks for
 	// every page outside spaces/. Its own lock, apart from imports', whose
@@ -75,7 +75,7 @@ type Access struct {
 
 	// wikiRoots: the wiki's folder, its symlinks followed (cfg.Data is so
 	// from the start, but a test may set another), which SafePath finds
-	// pages in (wikiRoot); its own lock.
+	// pages in (WikiRoot); its own lock.
 	wikiRoots struct {
 		sync.Mutex
 		data, root string
@@ -87,7 +87,7 @@ type Access struct {
 	// unsavedFiles: the task folders that got their first file before any
 	// task had their id (a new task's dialog pastes a file for the id it
 	// made up, before its first Save), by id: who put it there, and when.
-	// Until a task has the id its files are theirs alone (seesTaskFiles);
+	// Until a task has the id its files are theirs alone (SeesTaskFiles);
 	// the record goes when the task is made (CreateTask), so the files are
 	// its readers' from then on, and a task deleted for good leaves them to
 	// no one (until an undo brings the task back). Kept in Zonewiki's
@@ -102,15 +102,15 @@ type Access struct {
 
 	// mixedTaskPast: what the history holds in the main space's
 	// _tasks/files/ from when every task's files were kept there, whatever
-	// its space (mixedPast): closed to everyone. Read from
+	// its space (MixedPast): closed to everyone. Read from
 	// .zone/task-files-mixed.json, made from the history once git answers
 	// whole (until then nil, and tried again after mixedPastRetry); and
-	// what closedTaskFilesPast found of a version there, by its commit and
+	// what ClosedTaskFilesPast found of a version there, by its commit and
 	// path. Its own lock.
 	mixedTaskPast struct {
 		sync.Mutex
 		path     string // the file it was read from (a test's wiki is another)
-		past     *taskFilesPast
+		past     *TaskFilesPast
 		triedAt  time.Time // when git last failed to answer
 		versions map[string]bool
 	}
@@ -144,13 +144,13 @@ func (ac *Access) newTaskStore(catchUp func(paths []string), carry func(moved []
 		Folder:      place.OwnerFolder,
 		FolderOwner: place.FolderOwner,
 		Users:       func() []string { return tasksyntax.SortedKeys(ac.Settings().Users) },
-		Private:     ac.hasPrivate,
+		Private:     ac.HasPrivate,
 		NoTasks:     func(user Asker) bool { return user.Name == store.Visitor },
-		Shared:      func(user Asker) bool { return ac.seesTasksAt(user, ac.OwnerPlace(taskmodel.SharedOwner)) },
-		MayWrite:    ac.mayWriteTaskFiles,
-		Groups:      ac.taskSpaces,
-		Spaces:      ac.taskPrivateSpaces,
-		EverySpace:  ac.everyPrivateSpace,
+		Shared:      func(user Asker) bool { return ac.SeesTasksAt(user, ac.OwnerPlace(taskmodel.SharedOwner)) },
+		MayWrite:    ac.MayWriteTaskFiles,
+		Groups:      ac.TaskSpaces,
+		Spaces:      ac.TaskPrivateSpaces,
+		EverySpace:  ac.EveryPrivateSpace,
 		Commit:      ac.commitTasks,
 		CatchUp:     catchUp,
 		Carry:       carry,

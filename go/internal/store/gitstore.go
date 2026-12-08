@@ -936,7 +936,7 @@ func (st *Store) CommitChanges(sha string) []FileChange {
 // and name): of a merge those it changed against each of its parents
 // (-m), each file once. A commit git didn't answer for (a failed call, an
 // empty commit) has none: its files aren't known, and whoever asks what
-// it says is told in Zonewiki's words (pastSeer.split).
+// it says is told in Zonewiki's words (PastSeer.split).
 func (st *Store) CommitsChanges(shas []string) map[string][]FileChange {
 	out := map[string][]FileChange{}
 	if len(shas) == 0 {

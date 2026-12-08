@@ -10,7 +10,7 @@ const (
 	msgGroupNameKept message = "\"%s\" can't be a group's name: private, main, everyone, admins and shared stand for places and people wherever a space, its lists or its members are named. Choose another."
 )
 
-// The people named for a group (usersNamed, MakeGroupOp).
+// The people named for a group (UsersNamed, MakeGroupOp).
 const (
 	msgGroupNotUser message = "\"%s\" is not a user of this wiki."
 )

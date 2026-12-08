@@ -122,8 +122,8 @@ func (n *listNamer) reg(owner Owner) *taskfiles.Registry {
 }
 
 // seesAt: user sees what is kept in the place p, as the upgrade judges it
-// (seenAtUpgrade).
-func (n *listNamer) seesAt(user string, p Place) bool { return n.wk.seenAtUpgrade(p, user) }
+// (SeenAtUpgrade).
+func (n *listNamer) seesAt(user string, p Place) bool { return n.wk.SeenAtUpgrade(p, user) }
 
 // seesList: user sees the lists of owner: their own private ones, and
 // those of a space they are in.
@@ -135,11 +135,11 @@ func (n *listNamer) seesList(user string, owner Owner) bool {
 }
 
 // sawList: user saw the lists of owner before the upgrade, by the rule
-// before spaces (seenBeforeUpgrade): a group's to who is in the
+// before spaces (SeenBeforeUpgrade): a group's to who is in the
 // group, not to its owner who isn't in it, whom the move makes an owner
 // of its space.
 func (n *listNamer) sawList(user string, owner Owner) bool {
-	return n.wk.seenBeforeUpgrade(n.wk.OwnerPlace(owner), user)
+	return n.wk.SeenBeforeUpgrade(n.wk.OwnerPlace(owner), user)
 }
 
 // oldView: the lists user saw before addresses (sawList), by how they

@@ -192,19 +192,19 @@ func (wk *Wiki) userNameHasHistory(name string) bool {
 		pagefiles.Exists(wk.watchPath(name)) || wk.namedInTasks(name) {
 		return true
 	}
-	if wk.folderLies(place.UserFolders(name)...) {
+	if wk.FolderLies(place.UserFolders(name)...) {
 		return true
 	}
 	if !wk.Cfg.GitEnabled {
 		return false
 	}
-	return wk.folderHasHistory(place.UserFolders(name)...) || wk.authoredBy(name)
+	return wk.FolderHasHistory(place.UserFolders(name)...) || wk.authoredBy(name)
 }
 
 // authoredBy: a commit of the history names the user name as its author,
-// or git couldn't say (logFinds).
+// or git couldn't say (LogFinds).
 func (wk *Wiki) authoredBy(name string) bool {
-	return wk.logFinds(wk.RunGit("log", "-1", "--format=%H", "--fixed-strings", "--author=<"+name+"@zone>"))
+	return wk.LogFinds(wk.RunGit("log", "-1", "--format=%H", "--fixed-strings", "--author=<"+name+"@zone>"))
 }
 
 // namedInTasks: a shared or a group's list names name among its owners, or

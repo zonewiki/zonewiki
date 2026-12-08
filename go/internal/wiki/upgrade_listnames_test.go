@@ -354,7 +354,7 @@ func formerWiki(t *testing.T, cfg string, files ...string) *Wiki {
 		t.Fatal(err)
 	}
 	_ = os.Remove(wk.StatePath(people.SpacesLogName))
-	wk.takeSpacesNow()
+	wk.TakeSpacesNow()
 	wk.Cfg.GitEnabled = true
 	if err := wk.GitSetup(); err != nil {
 		t.Fatal(err)

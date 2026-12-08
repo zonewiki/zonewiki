@@ -148,7 +148,7 @@ func (wk *Wiki) ResultMeta(d *SearchDoc, names map[string]ListInfo, by func(slug
 		if l := tasksyntax.TaskListRef(d.Task, names); l != "" {
 			where += " › " + l
 		}
-		if icon := placeIcon(wk.OwnerPlace(d.Task.Owner)); icon != "" {
+		if icon := PlaceIcon(wk.OwnerPlace(d.Task.Owner)); icon != "" {
 			where = icon + " " + where
 		}
 		return where + " · " + status
@@ -161,7 +161,7 @@ func (wk *Wiki) ResultMeta(d *SearchDoc, names map[string]ListInfo, by func(slug
 	// A user's own private page, or one of a group of theirs (no result
 	// shows another's): its sign and whose it is, then the folder inside
 	// that place: "👥 dev", "👥 dev/specs", "🔒 Private/notes".
-	dir = wk.folderLabel(wk.PlaceOf(d.Slug), dir)
+	dir = wk.FolderLabel(wk.PlaceOf(d.Slug), dir)
 	if dir != "" {
 		return dir + " · " + edited
 	}

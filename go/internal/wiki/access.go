@@ -2,7 +2,7 @@
 // or a list is seen by who is in its place (place.go: what a place is and
 // where it is kept; membership.go: who is in one), and changed by who sees
 // it and changes anything at all (ChangesNothing: not a viewer, not a
-// connection that only reads), a guide by who writes it (guideRefused). Every route and
+// connection that only reads), a guide by who writes it (GuideRefused). Every route and
 // tool that shows or changes a page, a task or a list asks here (CanSee,
 // CanWrite, CanSeePath, CanSeeTask, CanSeeList, CanWriteList,
 // CanManageList; CanSeeInHistory for what reads the past alone), so the
@@ -13,7 +13,7 @@
 // outside it is on a list (access_guard_test.go).
 //
 // What follows from who sees what is here too: the pages and folders an
-// asker sees (VisiblePages, seenFolders, seesIn), and a commit message with
+// asker sees (VisiblePages, SeenFolders, SeesIn), and a commit message with
 // the paths and lists they don't see taken out (HideNames).
 //
 // This file, place.go and membership.go are the access files, and with
@@ -60,7 +60,7 @@ func (ac *Access) PublicMode() string {
 // private place is there for them, as such files are theirs alone until
 // the task is made.
 func (ac *Access) keepsUnsaved(user Asker) bool {
-	if !ac.hasPrivate(user) || ac.ChangesNothing(user) {
+	if !ac.HasPrivate(user) || ac.ChangesNothing(user) {
 		return false
 	}
 	u := ac.Settings().Users[user.Name]
@@ -83,21 +83,21 @@ func (ac *Access) keepsUnsaved(user Asker) bool {
 // managing one they aren't in, leaving one) asks the account's cap and the
 // place apart instead.
 func (ac *Access) Writes(p Place, user Asker) bool {
-	return ac.underBoth(user, func(u Asker) bool { return !ac.ChangesNothing(u) && ac.member(p, u).Writes() })
+	return ac.UnderBoth(user, func(u Asker) bool { return !ac.ChangesNothing(u) && ac.member(p, u).Writes() })
 }
 
-// underBoth: the write question asks holds for user under the settings in
+// UnderBoth: the write question asks holds for user under the settings in
 // effect and, while a change of them waits for the requests running
 // (BetweenRequests), under that change too (LatestSettings): someone whose
 // role was lowered, who left a space or whose account went writes nothing
 // from the change on, while what they read follows at the swap; a role
 // raised writes from the swap, not in the request running before it; who
-// can't sign in under the change (accountGone) writes nowhere. Both,
+// can't sign in under the change (AccountGone) writes nowhere. Both,
 // so it fails closed: a switch from users to a password, under which
 // spaces/ is an ordinary folder, writes nothing for the request still
 // signed in under the users. Asked once where no change waits, the usual
-// case; asked as it is for an asker already under a set (settingsOf).
-func (ac *Access) underBoth(user Asker, asks func(Asker) bool) bool {
+// case; asked as it is for an asker already under a set (SettingsUnder).
+func (ac *Access) UnderBoth(user Asker, asks func(Asker) bool) bool {
 	now := ac.Settings()
 	if user.Under != nil || now == nil { // no settings yet: a text function's test
 		return asks(user)
@@ -110,26 +110,26 @@ func (ac *Access) underBoth(user Asker, asks func(Asker) bool) bool {
 	if latest == now {
 		return true
 	}
-	if latest == nil || now.Users[user.Name] != nil && accountGone(latest, user.Name) {
+	if latest == nil || now.Users[user.Name] != nil && AccountGone(latest, user.Name) {
 		return false
 	}
 	user.Under = latest
 	return asks(user)
 }
 
-// accountGone: under s the user of that name can't sign in (removed,
+// AccountGone: under s the user of that name can't sign in (removed,
 // disabled, or no users at all): a session of theirs signed in under the
 // settings before writes nothing under s, their own place neither, which
 // no list but their account's says is theirs.
-func accountGone(s *Settings, name string) bool {
+func AccountGone(s *Settings, name string) bool {
 	u := s.Users[name]
 	return u == nil || u.Disabled
 }
 
-// settingsOf: the settings user is asked under: those it was put under
-// (underBoth), else those in effect. What the questions a write asks read
+// SettingsUnder: the settings user is asked under: those it was put under
+// (UnderBoth), else those in effect. What the questions a write asks read
 // the settings through, so that asked again under a change they read it.
-func (ac *Access) settingsOf(user Asker) *Settings {
+func (ac *Access) SettingsUnder(user Asker) *Settings {
 	if s, ok := user.Under.(*Settings); ok {
 		return s
 	}
@@ -138,15 +138,15 @@ func (ac *Access) settingsOf(user Asker) *Settings {
 
 // AdminWrites: user changes what only an admin changes (the web's admin
 // routes, an import keeping the file's names), an admin under the settings
-// in effect and a change waiting (underBoth).
+// in effect and a change waiting (UnderBoth).
 func (ac *Access) AdminWrites(user Asker) bool {
-	return ac.underBoth(user, func(u Asker) bool { return ac.settingsOf(u).IsAdmin(u.Name) })
+	return ac.UnderBoth(user, func(u Asker) bool { return ac.SettingsUnder(u).IsAdmin(u.Name) })
 }
 
-// uploadedBy: a waiting upload (a markdown import's, go/internal/wiki/imports.go) by the
+// UploadedBy: a waiting upload (a markdown import's, go/internal/wiki/imports.go) by the
 // user named by is user's: only its uploader sees it, applies it or
 // cancels it, not an admin, never a visitor.
-func uploadedBy(user Asker, by string) bool {
+func UploadedBy(user Asker, by string) bool {
 	return user.Name != store.Visitor && user.Name == by
 }
 
@@ -165,7 +165,7 @@ func (ac *Access) CanFind(user Asker, slug string) bool { return ac.Finds(ac.Pla
 // viewer (users.go: RoleViewer), who changes nothing.
 func (ac *Access) CanWrite(user Asker, slug string) bool {
 	p := ac.PlaceOf(slug)
-	return ac.Sees(p, user) && ac.Writes(p, user) && !ac.guideRefused(user, slug)
+	return ac.Sees(p, user) && ac.Writes(p, user) && !ac.GuideRefused(user, slug)
 }
 
 // MayMakePageIn: user may make a page straight in folder ("" the wiki's
@@ -184,18 +184,18 @@ func (ac *Access) MayMakePageIn(user Asker, folder string) bool {
 // read-only connection). The one place that says so: Writes and
 // MayWriteTasks ask it, so every write does.
 func (ac *Access) ChangesNothing(user Asker) bool {
-	return !ac.underBoth(user, func(u Asker) bool { return !u.ReadOnly && !ac.IsViewer(ac.settingsOf(u), u.Name) })
+	return !ac.UnderBoth(user, func(u Asker) bool { return !u.ReadOnly && !ac.IsViewer(ac.SettingsUnder(u), u.Name) })
 }
 
-// mayRestore: user may bring back p, an ended space (RestoreSpaceOp):
+// MayRestore: user may bring back p, an ended space (RestoreSpaceOp):
 // who changes anything at all (ChangesNothing: no viewer, no connection
 // that only reads), as an owner of it as its list stands (RestoredBy) or
 // an admin, who manages every space without being in it. Restoring writes
 // no page, so this, not Writes, which says no to who is in a closed place,
 // is what it asks with the place.
-func (ac *Access) mayRestore(user Asker, p Place) bool {
-	return ac.closed(p) && ac.underBoth(user, func(u Asker) bool {
-		return !ac.ChangesNothing(u) && (ac.settingsOf(u).IsAdmin(u.Name) || ac.RestoredBy(p, u))
+func (ac *Access) MayRestore(user Asker, p Place) bool {
+	return ac.closed(p) && ac.UnderBoth(user, func(u Asker) bool {
+		return !ac.ChangesNothing(u) && (ac.SettingsUnder(u).IsAdmin(u.Name) || ac.RestoredBy(p, u))
 	})
 }
 
@@ -210,7 +210,7 @@ func (ac *Access) mayRestore(user Asker, p Place) bool {
 // p; with no place (Place{}) by a door that refuses before it knows one,
 // which then says the account's or the connection's. A task's files, to
 // who sees the task, say what the task's place says (listedAs). Said
-// under the settings that refuse it (underBoth): a change waiting, where
+// under the settings that refuse it (UnderBoth): a change waiting, where
 // it alone does and still takes them in at p; one that takes them off it
 // says what the settings in effect do (they read it alone until the swap),
 // not that the space has ended.
@@ -226,7 +226,7 @@ func (ac *Access) WriteRefused(user Asker, p Place) said {
 		return msgSpaceArchived.With(ac.SpaceTitle(p))
 	case user.Name == store.Visitor:
 		return MsgVisitor.With()
-	case ac.IsViewer(ac.settingsOf(user), user.Name):
+	case ac.IsViewer(ac.SettingsUnder(user), user.Name):
 		return MsgReadOnly.With()
 	case user.ReadOnly || !ac.member(p, user).In():
 		return MsgReadOnlyConnection.With()
@@ -237,10 +237,10 @@ func (ac *Access) WriteRefused(user Asker, p Place) said {
 }
 
 // refusedAs: user as WriteRefused says why they may not write at p, under
-// the settings that refuse it (underBoth): those of a change waiting,
+// the settings that refuse it (UnderBoth): those of a change waiting,
 // where it alone does and still takes them in at p, else those in effect.
 func (ac *Access) refusedAs(user Asker, p Place) Asker {
-	ac.underBoth(user, func(u Asker) bool {
+	ac.UnderBoth(user, func(u Asker) bool {
 		writes := u.Name != store.Visitor && !ac.ChangesNothing(u) && !ac.closedTo(p, u) && (p == Place{} || ac.Writes(p, u))
 		if !writes && (p == Place{} || ac.member(p, u).In()) {
 			user = u
@@ -250,7 +250,7 @@ func (ac *Access) refusedAs(user Asker, p Place) Asker {
 	return user
 }
 
-// guideRefused: slug is a guide (guidePage) that with users user doesn't
+// GuideRefused: slug is a guide (guidePage) that with users user doesn't
 // write (writesGuide): the wiki's guide is an admin's, a space's
 // guide its owners', a personal space's its user's. A guide is what an
 // assistant is told to follow (mcpguides.go: the wiki's guide in its
@@ -259,16 +259,16 @@ func (ac *Access) refusedAs(user Asker, p Place) Asker {
 // read a prompt injection, could have them copy what they read into the
 // open. Without users there are no owners, and the wiki's one user writes
 // its guides.
-func (ac *Access) guideRefused(user Asker, slug string) bool {
-	return !ac.underBoth(user, func(u Asker) bool {
-		return ac.settingsOf(u).Users == nil || !ac.guidePage(slug) || ac.writesGuide(ac.PlaceOf(slug), u)
+func (ac *Access) GuideRefused(user Asker, slug string) bool {
+	return !ac.UnderBoth(user, func(u Asker) bool {
+		return ac.SettingsUnder(u).Users == nil || !ac.guidePage(slug) || ac.writesGuide(ac.PlaceOf(slug), u)
 	})
 }
 
 // guidePage: slug is a guide: the wiki's (wiki-guide), a folder's
 // (AGENTS.md, CLAUDE.md), or a page one of those pulls in with a line
 // "@other.md" (guideText), there or not yet: what the wiki's guide pulls
-// in by its place (PlaceOf: wikiGuidePulls, the one reading of it), what a
+// in by its place (PlaceOf: WikiGuidePulls, the one reading of it), what a
 // space's guide pulls in by guideImports.
 func (ac *Access) guidePage(slug string) bool {
 	clean := path.Clean(slug)
@@ -282,13 +282,13 @@ func (ac *Access) guidePage(slug string) bool {
 
 // othersFollow: a guide kept at p steers an assistant: the wiki's guide's,
 // a space's (the main one, a made one, a personal one): what it pulls in
-// is written by who writes the guide (guideRefused). One no one sees
+// is written by who writes the guide (GuideRefused). One no one sees
 // steers no one.
 func othersFollow(p Place) bool { return p.WikiGuide() || p.Shared() || p.ForMembers() || p.Personal() }
 
 // guideImports: the files the spaces' guides pull in (a folder's AGENTS.md
 // or CLAUDE.md but those at the top, which are the wiki's guide's:
-// wikiGuidePulls reads what that pulls in), pages of the guide's own
+// WikiGuidePulls reads what that pulls in), pages of the guide's own
 // place, looked up at most once a second.
 func (ac *Access) guideImports() map[string]bool {
 	ac.imports.Lock()
@@ -307,7 +307,7 @@ func (ac *Access) SpaceGuidesReading() GuideReading {
 }
 
 // keepImports: imports read anew where they are older than a second or
-// forgotten (forgetGuideReadings); under imports' lock.
+// forgotten (ForgetGuideReadings); under imports' lock.
 func (ac *Access) keepImports() {
 	if ac.imports.files != nil && time.Since(ac.imports.at) < time.Second {
 		return
@@ -349,8 +349,8 @@ func (ac *Access) spaceGuidesReading() GuideReading {
 			// Only where an assistant follows a guide (othersFollow): one no
 			// one sees (private/, groups/, a folder in spaces/ of no user or
 			// space) steers no one. spaces/ itself and spaces/~ are walked
-			// for the spaces' folders in them (holdsFolders).
-			if p != root && !holdsFolders(rel) && !othersFollow(ac.PlaceOf(rel+"/x")) {
+			// for the spaces' folders in them (HoldsFolders).
+			if p != root && !HoldsFolders(rel) && !othersFollow(ac.PlaceOf(rel+"/x")) {
 				return filepath.SkipDir
 			}
 			return nil
@@ -393,7 +393,7 @@ func (ac *Access) ReadOnlyWhy(user Asker, slug string) said {
 }
 
 // ReadOnly: user sees the page slug but may not change it: a viewer, or
-// anyone but who writes a guide on it (guideRefused; ReadOnlyWhy says
+// anyone but who writes a guide on it (GuideRefused; ReadOnlyWhy says
 // which).
 // Refusals then say so (403, MsgReadOnly), as the page is there for them;
 // one they can't see stays a 404.
@@ -401,8 +401,8 @@ func (ac *Access) ReadOnly(user Asker, slug string) bool {
 	return ac.CanSee(user, slug) && !ac.CanWrite(user, slug)
 }
 
-// errReadOnly: a viewer's change to something shared, refused.
-var errReadOnly = refusal.RefuseAs(refusal.RefusedReadOnly, MsgReadOnly)
+// ErrReadOnly: a viewer's change to something shared, refused.
+var ErrReadOnly = refusal.RefuseAs(refusal.RefusedReadOnly, MsgReadOnly)
 
 // CanSeeTask: user may see the task t: who sees its place (OwnerPlace):
 // everyone a shared one, a user their own, a group's members the group's
@@ -411,18 +411,18 @@ var errReadOnly = refusal.RefuseAs(refusal.RefusedReadOnly, MsgReadOnly)
 // what holds every user's tasks, the search index and a task found by its
 // id. A visitor sees no task.
 func (ac *Access) CanSeeTask(user Asker, t *Task) bool {
-	return ac.seesTasksAt(user, ac.OwnerPlace(t.Owner))
+	return ac.SeesTasksAt(user, ac.OwnerPlace(t.Owner))
 }
 
-// seesTasksAt: user sees the tasks and lists kept in the place p: who sees
+// SeesTasksAt: user sees the tasks and lists kept in the place p: who sees
 // the place, and never a visitor, who sees no task; of a private space only
 // while its file is there and read under the settings user is asked under
 // (a removed space's tasks are no one's); nor anyone where they are closed
 // (an ended space's: TasksClosed), its members neither. What CanSeeTask and
 // CanSeeList ask, search of a place's tasks all at once, and the history
 // of its task files.
-func (ac *Access) seesTasksAt(user Asker, p Place) bool {
-	settings := ac.settingsOf(user)
+func (ac *Access) SeesTasksAt(user Asker, p Place) bool {
+	settings := ac.SettingsUnder(user)
 	return user.Name != store.Visitor && !settings.SpaceGoneIn(p) && ac.Sees(p, user) && !settings.TasksClosed(p)
 }
 
@@ -430,7 +430,7 @@ func (ac *Access) seesTasksAt(user Asker, p Place) bool {
 // place, as for its tasks. To anyone else it is no list. A visitor sees no
 // list. What lists, counts or names a list asks (TaskLists gives only these).
 func (ac *Access) CanSeeList(user Asker, l ListInfo) bool {
-	return ac.seesTasksAt(user, ac.OwnerPlace(l.Owner))
+	return ac.SeesTasksAt(user, ac.OwnerPlace(l.Owner))
 }
 
 // CanWriteList: user may change the tasks in the list l (make, change, move
@@ -443,26 +443,26 @@ func (ac *Access) CanWriteList(user Asker, l ListInfo) bool {
 	return ac.CanSeeList(user, l) && ac.MayWriteTasksAt(user, ac.OwnerPlace(l.Owner)) == nil
 }
 
-// ownersWritten: the owners whose tasks and lists user sees and writes
-// (seesTasksAt, MayWriteTasksAt): the places a change that reaches every
+// OwnersWritten: the owners whose tasks and lists user sees and writes
+// (SeesTasksAt, MayWriteTasksAt): the places a change that reaches every
 // place holding a name (a tag's rename) writes text in for them. Nothing
 // of a place they aren't in is written in their name.
-func (ac *Access) ownersWritten(user Asker) []Owner {
+func (ac *Access) OwnersWritten(user Asker) []Owner {
 	var out []Owner
 	for _, o := range ac.TaskFiles.EveryOwner() {
-		if p := ac.OwnerPlace(o); ac.seesTasksAt(user, p) && ac.MayWriteTasksAt(user, p) == nil {
+		if p := ac.OwnerPlace(o); ac.SeesTasksAt(user, p) && ac.MayWriteTasksAt(user, p) == nil {
 			out = append(out, o)
 		}
 	}
 	return out
 }
 
-// pinOwners: the users who see the list l (PlaceSeers of its place, as
+// PinOwners: the users who see the list l (PlaceSeers of its place, as
 // CanSeeList: no visitor is a user), as owners in the task store: whose
 // registries may pin it, and follow it when it is renamed or let go of it
 // when it is deleted, as their follows do. A disabled user's pins stay as
 // they are: they see nothing until they are let in again.
-func (ac *Access) pinOwners(l ListInfo) []Owner {
+func (ac *Access) PinOwners(l ListInfo) []Owner {
 	var out []Owner
 	for _, name := range ac.PlaceSeers(ac.OwnerPlace(l.Owner)) {
 		out = append(out, taskmodel.UserOwner(name))
@@ -495,10 +495,10 @@ func (ac *Access) CanManageList(user Asker, l ListInfo) bool {
 // (mayDeleteTask) and removes anyone's comment on them (MayChangeComment);
 // a user in their own place. Without users whoever writes there. Asked
 // beside who sees the place, as Writes is, and under a change
-// waiting too (underBoth): an owner lowered manages nothing from then on.
+// waiting too (UnderBoth): an owner lowered manages nothing from then on.
 func (ac *Access) OwnsTasksAt(user Asker, p Place) bool {
-	return ac.underBoth(user, func(u Asker) bool {
-		return ac.MayWriteTasksAt(u, p) == nil && (ac.settingsOf(u).Users == nil || ac.OwnedBy(p, u))
+	return ac.UnderBoth(user, func(u Asker) bool {
+		return ac.MayWriteTasksAt(u, p) == nil && (ac.SettingsUnder(u).Users == nil || ac.OwnedBy(p, u))
 	})
 }
 
@@ -522,16 +522,16 @@ func (ac *Access) NewListSpaces(user Asker) []string {
 // is asked beside who sees the place (CanWriteList asks both), by every
 // door that writes tasks there or offers to; its refusal is MayWriteTasks'.
 // No one writes the tasks of a private space without its file (SpaceGoneIn),
-// under the settings in effect nor under a change waiting (underBoth), so
+// under the settings in effect nor under a change waiting (UnderBoth), so
 // nothing goes in once Remove's settings are swapped in; a task written in
-// the instant before, after its file went (takeSpacesNow not yet run),
+// the instant before, after its file went (TakeSpacesNow not yet run),
 // still goes in, closes with the space and comes back with Only me, as at
 // End. Its refusal then is goneSaid's.
 func (ac *Access) MayWriteTasksAt(user Asker, p Place) error {
 	if user.Name == store.Visitor || !ac.Writes(p, user) {
 		return refusal.RefuseSaid(refusal.RefusedReadOnly, ac.WriteRefused(user, p))
 	}
-	if !ac.underBoth(user, func(u Asker) bool { return !ac.settingsOf(u).SpaceGoneIn(p) }) {
+	if !ac.UnderBoth(user, func(u Asker) bool { return !ac.SettingsUnder(u).SpaceGoneIn(p) }) {
 		return refusal.RefuseSaid(refusal.RefusedInvalid, goneSaid(p))
 	}
 	return nil
@@ -544,10 +544,10 @@ func (ac *Access) MayWriteTasksAt(user Asker, p Place) error {
 // owners at once, so no route or tool changes a task for a viewer, whatever
 // it does; and by a door before it knows which tasks or list it writes.
 func (ac *Access) MayWriteTasks(user Asker) error {
-	return ac.capRefused(user, Place{})
+	return ac.CapRefused(user, Place{})
 }
 
-// capRefused: why user writes nothing at p whether or not they are in it
+// CapRefused: why user writes nothing at p whether or not they are in it
 // to write, nil if that isn't so: a visitor, who the account's role or the
 // connection caps (ChangesNothing), and who is in p, an ended space. Asked
 // with WriteRefused's words by the doors that write for the asker where
@@ -558,18 +558,18 @@ func (ac *Access) MayWriteTasks(user Asker) error {
 // registry (My tasks, their pins) through a connection not given their
 // private place, which says so in its own words (LacksPrivate). Every
 // other write asks Writes.
-func (ac *Access) capRefused(user Asker, p Place) error {
-	if !ac.underBoth(user, func(u Asker) bool { return u.Name != store.Visitor && !ac.ChangesNothing(u) && !ac.closedTo(p, u) }) {
+func (ac *Access) CapRefused(user Asker, p Place) error {
+	if !ac.UnderBoth(user, func(u Asker) bool { return u.Name != store.Visitor && !ac.ChangesNothing(u) && !ac.closedTo(p, u) }) {
 		return refusal.RefuseSaid(refusal.RefusedReadOnly, ac.WriteRefused(user, p))
 	}
 	return nil
 }
 
-// mayWriteTaskFiles: the task store's MayWrite: user may write task files
+// MayWriteTaskFiles: the task store's MayWrite: user may write task files
 // at all (MayWriteTasks) and, of each of owners, those kept at its place
 // (MayWriteTasksAt): a write that would change a task or a list of a space
 // user only reads is refused whole, however a door came to it.
-func (ac *Access) mayWriteTaskFiles(user Asker, owners ...Owner) error {
+func (ac *Access) MayWriteTaskFiles(user Asker, owners ...Owner) error {
 	if err := ac.MayWriteTasks(user); err != nil {
 		return err
 	}
@@ -595,19 +595,19 @@ func (ac *Access) InQuicknote(user Asker, slug string) bool {
 	return ac.PrivateFolder(user) == "" || ac.OwnPrivate(user, slug)
 }
 
-// seesIn: user sees pages that can be in the folder or below it: the
+// SeesIn: user sees pages that can be in the folder or below it: the
 // folder is in a place they see, or it is spaces/ itself or spaces/~
-// (holdsFolders), which are no one's place but hold theirs (their private
+// (HoldsFolders), which are no one's place but hold theirs (their private
 // place where it is there for them, a group's they are in). The folder as it was
 // typed: cleaned and without regard to case here, as PlaceOf takes a page.
 // For a folder's watch, which covers every page below it: whether it is
 // one the asker has anything of (WatchedItems).
-func (ac *Access) seesIn(user Asker, folder string) bool {
+func (ac *Access) SeesIn(user Asker, folder string) bool {
 	switch top := strings.ToLower(path.Clean(folder)); {
 	case ac.CanSee(user, folder+"/page"):
 		return true
-	case holdsFolders(top):
-		return ac.hasPrivate(user) || len(ac.SpacePlaces(user)) > 0
+	case HoldsFolders(top):
+		return ac.HasPrivate(user) || len(ac.SpacePlaces(user)) > 0
 	}
 	return false
 }
@@ -640,7 +640,7 @@ func (ac *Access) CanSeePath(user Asker, rel string) bool {
 // one else. Never asked by a door that shows or writes what lies on disk,
 // where private/ and groups/ are no one's (CanSeePath).
 // Of a task's file in the main space's folder it answers for every
-// version (closedTaskFilesPast): a door that reads one asks
+// version (ClosedTaskFilesPast): a door that reads one asks
 // CanSeeInHistoryAt.
 func (ac *Access) CanSeeInHistory(user Asker, rel string) bool {
 	return ac.seesPathIn(user, rel, ac.HistoryPlaceOf(rel), true, "", nil)
@@ -650,12 +650,12 @@ func (ac *Access) CanSeeInHistory(user Asker, rel string) bool {
 // left (a commit that changed it, as a log lists it; or a later one): a
 // task's file in the main space's folder as committed after the upgrade
 // is the main space's, what was committed there before no one's
-// (closedTaskFilesPast).
+// (ClosedTaskFilesPast).
 func (ac *Access) CanSeeInHistoryAt(user Asker, rel, sha string) bool {
 	return ac.seesPathIn(user, rel, ac.HistoryPlaceOf(rel), true, sha, nil)
 }
 
-// pastSeer: CanSeeInHistoryAt of one reader for the many files of the
+// PastSeer: CanSeeInHistoryAt of one reader for the many files of the
 // commits one door shows them (Changes, a page's History: an import's
 // commit or the upgrade's holds tens of thousands, asked again on every
 // page whose history holds it): each file asked as ever (seesPathIn), but
@@ -663,26 +663,26 @@ func (ac *Access) CanSeeInHistoryAt(user Asker, rel, sha string) bool {
 // kept there, asked of the place once under the settings in effect
 // (under: those it was asked under; others put in effect, as they are
 // once a request is held up past DrainWait, are asked anew).
-type pastSeer struct {
+type PastSeer struct {
 	ac    *Access
 	user  Asker
 	under *Settings
 	finds map[Place]bool
 }
 
-// pastSeer: a pastSeer of user's.
-func (ac *Access) pastSeer(user Asker) *pastSeer {
-	return &pastSeer{ac: ac, user: user, finds: map[Place]bool{}}
+// PastSeer: a PastSeer of user's.
+func (ac *Access) PastSeer(user Asker) *PastSeer {
+	return &PastSeer{ac: ac, user: user, finds: map[Place]bool{}}
 }
 
-// at: CanSeeInHistoryAt(user, rel, sha).
-func (ps *pastSeer) at(rel, sha string) bool {
+// At: CanSeeInHistoryAt(user, rel, sha).
+func (ps *PastSeer) At(rel, sha string) bool {
 	return ps.ac.seesPathIn(ps.user, rel, ps.ac.HistoryPlaceOf(rel), true, sha, ps.placeFinds)
 }
 
 // placeFinds: p.Finds of the reader, asked once for the settings in
 // effect (without its map: every time, as CanSeeInHistoryAt asks it).
-func (ps *pastSeer) placeFinds(p Place) bool {
+func (ps *PastSeer) placeFinds(p Place) bool {
 	if s := ps.ac.Settings(); ps.finds != nil && s != ps.under {
 		ps.under, ps.finds = s, map[Place]bool{}
 	}
@@ -706,7 +706,7 @@ func (ac *Access) seesPathIn(user Asker, rel string, p Place, past bool, at stri
 	// What a place keeps of tasks (its _tasks/), now and in the past, who
 	// sees the tasks there: an ended space's members read its pages' past,
 	// not its closed lists'.
-	if ac.inPlaceTasks(rel, p) && !ac.seesTasksAt(user, p) {
+	if ac.inPlaceTasks(rel, p) && !ac.SeesTasksAt(user, p) {
 		return false
 	}
 	// A task's files: on disk who sees the task, in the space they are kept
@@ -727,7 +727,7 @@ func (ac *Access) seesPathIn(user Asker, rel string, p Place, past bool, at stri
 }
 
 // inPlaceTasks: rel is in the task folder of the place p (_tasks/ of its
-// folder), in any case: what seesTasksAt decides there. In the history,
+// folder), in any case: what SeesTasksAt decides there. In the history,
 // the old layout's folder (groups/<name>/) is the same place's
 // (HistoryPlaceOf), so its _tasks/ is read where it went (FormerPathNow).
 func (ac *Access) inPlaceTasks(rel string, p Place) bool {
@@ -744,39 +744,39 @@ func (ac *Access) inPlaceTasks(rel string, p Place) bool {
 
 // seesTaskFilesAt: user may see the files of the task id kept in the
 // folder of the place p (_tasks/files/<id>/ there), as they lie on disk:
-// who sees the task (seesTaskFiles), where its files are kept now
+// who sees the task (SeesTaskFiles), where its files are kept now
 // (taskFilesOwner), and no one in any other folder (one it left, a copy
 // made by hand, a carry cut off). The history is seesTaskFilesPast's.
 func (ac *Access) seesTaskFilesAt(user Asker, id string, p Place) bool {
-	return ac.seesTaskFiles(user, id) && p == ac.OwnerPlace(ac.taskFilesOwner(id))
+	return ac.SeesTaskFiles(user, id) && p == ac.OwnerPlace(ac.taskFilesOwner(id))
 }
 
-// carriedWith: rel, a change of the commit whose changes are changes, is
+// CarriedWith: rel, a change of the commit whose changes are changes, is
 // a task's file that went along with its task (Wiki.carryTaskFiles): the
 // commit changed task files too, and user sees the task. An undo takes such
 // a file along with the task, whose files go where it goes back to.
-func (ac *Access) carriedWith(user Asker, rel string, changes []FileChange) bool {
+func (ac *Access) CarriedWith(user Asker, rel string, changes []FileChange) bool {
 	id, ok := taskFileAt(rel)
-	return ok && ac.seesTaskFiles(user, id) && slices.ContainsFunc(changes, func(c FileChange) bool {
+	return ok && ac.SeesTaskFiles(user, id) && slices.ContainsFunc(changes, func(c FileChange) bool {
 		_, isTasks := ac.TaskFiles.FileOwner(c.Path)
 		return isTasks
 	})
 }
 
-// seesFile: user may see the file at path (in the wiki, as the code holds
+// SeesFile: user may see the file at path (in the wiki, as the code holds
 // it): CanSeePath. What a write tells its user it changed, where it changed
 // files of others too (a rename's links on another user's private page, a
 // tag in a list for some), is counted with it.
-func (ac *Access) seesFile(user Asker, path string) bool {
+func (ac *Access) SeesFile(user Asker, path string) bool {
 	rel, ok := pagefiles.RelInside(ac.Cfg.Data, path)
 	return ok && ac.CanSeePath(user, filepath.ToSlash(rel))
 }
 
-// seenFiles: of files (paths in the wiki), those user sees (seesFile).
-func (ac *Access) seenFiles(user Asker, files []string) []string {
+// SeenFiles: of files (paths in the wiki), those user sees (SeesFile).
+func (ac *Access) SeenFiles(user Asker, files []string) []string {
 	var out []string
 	for _, f := range files {
-		if ac.seesFile(user, f) {
+		if ac.SeesFile(user, f) {
 			out = append(out, f)
 		}
 	}
@@ -850,7 +850,7 @@ func (ac *Access) unseenTaskOwners(user Asker, hidden []string) []Owner {
 	var unseen []Owner
 	for _, f := range hidden {
 		p := ac.HistoryPlaceOf(f)
-		if owner, ok := p.TasksOwner(); ok && !slices.Contains(unseen, owner) && !ac.seesTasksAt(user, p) {
+		if owner, ok := p.TasksOwner(); ok && !slices.Contains(unseen, owner) && !ac.SeesTasksAt(user, p) {
 			unseen = append(unseen, owner)
 		}
 	}
@@ -894,7 +894,7 @@ func (ac *Access) listsNamedAt(sha, msg string, unseen []Owner) ([]string, bool)
 func (ac *Access) listCameToSeen(user Asker, sha, msg string, named []string) bool {
 	for _, c := range ac.CommitChanges(sha) {
 		p := ac.HistoryPlaceOf(c.Path)
-		if owner, ok := p.TasksOwner(); ok && ac.seesTasksAt(user, p) {
+		if owner, ok := p.TasksOwner(); ok && ac.SeesTasksAt(user, p) {
 			if rel, _ := ac.WikiRel(ac.TaskFiles.ListsPath(owner)); rel == c.Path {
 				for _, l := range named {
 					if !saysListCameTo(msg, l, owner) {
@@ -994,7 +994,7 @@ func (ac *Access) VisibleSlugs(user Asker) map[string]bool {
 	return out
 }
 
-// seenFolders: the folders whose pages user sees, for what opens the files
+// SeenFolders: the folders whose pages user sees, for what opens the files
 // itself rather than through VisiblePages (grep_wiki's git grep, which is
 // told these and no other): "" for the wiki's top and each folder at the
 // top that is the main space's, where they are in it, and in spaces/ the
@@ -1004,7 +1004,7 @@ func (ac *Access) VisibleSlugs(user Asker) map[string]bool {
 // folders (_…, .…) are none of them, and the caller leaves them out below
 // these too. Listed from what is there: a folder made since isn't searched,
 // rather than searched unasked.
-func (ac *Access) seenFolders(user Asker) []string {
+func (ac *Access) SeenFolders(user Asker) []string {
 	var out []string
 	main := ac.PlaceOf("page") // the main space's, whose folder is the wiki's top
 	if ac.Sees(main, user) {
@@ -1031,7 +1031,7 @@ func (ac *Access) seenFolders(user Asker) []string {
 
 // seenPlacesIn: the folders in dir (spaces/ as on disk, or private/,
 // groups/) whose place user sees, and those in the users' folder there
-// (holdsFolders), relative to the wiki (seenFolders).
+// (HoldsFolders), relative to the wiki (SeenFolders).
 func (ac *Access) seenPlacesIn(user Asker, dir string) []string {
 	var out []string
 	inside, _ := os.ReadDir(filepath.Join(ac.Cfg.Data, filepath.FromSlash(dir)))
@@ -1039,7 +1039,7 @@ func (ac *Access) seenPlacesIn(user Asker, dir string) []string {
 		folder := dir + "/" + f.Name()
 		switch {
 		case !f.IsDir():
-		case holdsFolders(folder):
+		case HoldsFolders(folder):
 			out = append(out, ac.seenPlacesIn(user, folder)...)
 		case ac.Sees(ac.PlaceOf(folder+"/page"), user):
 			out = append(out, folder)
@@ -1048,11 +1048,11 @@ func (ac *Access) seenPlacesIn(user Asker, dir string) []string {
 	return out
 }
 
-// unseenAtTop: the files of the pages at the wiki's top user doesn't see,
+// UnseenAtTop: the files of the pages at the wiki's top user doesn't see,
 // by their names on disk ("private.md": with users a page named spaces,
 // private or groups is no one's), for what reads the top's pages itself
 // (grepSpecs) and must leave these out.
-func (ac *Access) unseenAtTop(user Asker) []string {
+func (ac *Access) UnseenAtTop(user Asker) []string {
 	var out []string
 	top, _ := os.ReadDir(ac.Cfg.Data)
 	for _, e := range top {
@@ -1121,19 +1121,19 @@ func pathRune(r rune) bool {
 // space, renamed in the pages that show it, deleted into a shared list)
 // is in their history; to them it says only that a list changed. That is
 // told by the commit's files and the registries as the commit has them
-// (hideCommitNames; HideNames has no commit, and any such file hides it),
+// (HideCommitNames; HideNames has no commit, and any such file hides it),
 // as the names the lists have today may have changed since (a list
 // renamed, deleted, its name given to another); and by those names too
 // (spaceListNames: the main space's and every made space's, whatever the
 // groups are called, a space with no file no one's), for a message read
 // without the commit's files.
 func (ac *Access) HideNames(user Asker, msg string, hidden []string) string {
-	return ac.hideCommitNames(user, "", msg, hidden)
+	return ac.HideCommitNames(user, "", msg, hidden)
 }
 
-// hideCommitNames: HideNames of the commit sha's message, whose registries
+// HideCommitNames: HideNames of the commit sha's message, whose registries
 // as they were then tell which list it named (listChangeHidden).
-func (ac *Access) hideCommitNames(user Asker, sha, msg string, hidden []string) string {
+func (ac *Access) HideCommitNames(user Asker, sha, msg string, hidden []string) string {
 	if ac.Settings().Users == nil {
 		return msg
 	}
@@ -1163,7 +1163,7 @@ func (ac *Access) namesListUnseen(user Asker, msg string) bool {
 	// hidden only from who sees none of them: the commit may be about
 	// the reader's.
 	for name, owners := range lists {
-		if namesList(msg, name) && !slices.ContainsFunc(owners, func(o Owner) bool { return ac.seesTasksAt(user, ac.OwnerPlace(o)) }) {
+		if namesList(msg, name) && !slices.ContainsFunc(owners, func(o Owner) bool { return ac.SeesTasksAt(user, ac.OwnerPlace(o)) }) {
 			return true
 		}
 	}
@@ -1315,12 +1315,12 @@ func ReplaceName(msg, name, as string) string {
 }
 
 // SpaceTop: folder is a space's own folder or one above it, which Move
-// folder… doesn't move: by its names alone (spaceTopByName), and a private
+// folder… doesn't move: by its names alone (SpaceTopByName), and a private
 // space's folder once user finds it there (privateTop, user's own place):
 // to anyone else that is a folder of a user's, not there for them, so what
 // they are answered is a missing folder's, as for any other of it.
 func (ac *Access) SpaceTop(user Asker, folder string) bool {
-	return spaceTopByName(folder) || ac.privateTop(folder) && ac.Own(ac.PlaceOf(folder+"/x"), user)
+	return SpaceTopByName(folder) || ac.privateTop(folder) && ac.Own(ac.PlaceOf(folder+"/x"), user)
 }
 
 // IsQuicknote: slug is a note (QuicknoteRE): at the top level, or (with

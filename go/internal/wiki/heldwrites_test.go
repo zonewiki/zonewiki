@@ -59,7 +59,7 @@ func TestAWriteIsRefusedAtOnceByAChangeWaiting(t *testing.T) {
 	t.Parallel()
 	bob := AsUser("bob")
 	page := place.SpaceFolder("recipes") + "/soup"
-	recipes := spacePlace("recipes")
+	recipes := SpacePlace("recipes")
 	for name, change := range map[string]func(*testing.T, *Wiki, string){
 		"lowered to read": func(t *testing.T, wk *Wiki, _ string) {
 			writeSpace(t, wk, "recipes", "members = alice:owns, bob:reads\n")
@@ -92,7 +92,7 @@ func TestAWriteIsRefusedAtOnceByAChangeWaiting(t *testing.T) {
 				if wk.CanWrite(bob, page) {
 					t.Error("bob writes a page of recipes")
 				}
-				if wk.MayWriteTasksAt(bob, recipes) == nil || wk.mayWriteTaskFiles(bob, taskmodel.SpaceOwner("recipes")) == nil {
+				if wk.MayWriteTasksAt(bob, recipes) == nil || wk.MayWriteTaskFiles(bob, taskmodel.SpaceOwner("recipes")) == nil {
 					t.Error("bob writes the tasks of recipes")
 				}
 				if wk.MayUpload(bob, recipes) == nil {
@@ -112,7 +112,7 @@ func TestAWriteIsRefusedAtOnceByAChangeWaiting(t *testing.T) {
 // Who was a viewer and is raised writes from the swap on, not in the
 // request running before it; an admin demoted writes the wiki's guide and
 // passes the admin's gates no more at once, and a viewer or a read-only
-// connection is capped at once too (capRefused).
+// connection is capped at once too (CapRefused).
 func TestARaiseWaitsAndADemotionHoldsAtOnce(t *testing.T) {
 	t.Parallel()
 	wk, path := configWiki(t, userSection("alice", "")+userSection("bob", "role = viewer\n")+userSection("dana", "role = admin\n"))
@@ -144,13 +144,13 @@ func TestAWriteIsAskedOnceWhereNoChangeWaits(t *testing.T) {
 	wk, path := heldWiki(t)
 	asks := 0
 	count := func(Asker) bool { asks++; return true }
-	wk.underBoth(AsUser("bob"), count)
+	wk.UnderBoth(AsUser("bob"), count)
 	if asks != 1 {
 		t.Errorf("asked %d times with no change waiting", asks)
 	}
 	whileHeld(t, wk, func() { writeSettings(t, wk, path, userSection("bob", "")) }, func() {
 		asks = 0
-		wk.underBoth(AsUser("bob"), count)
+		wk.UnderBoth(AsUser("bob"), count)
 		if asks != 2 {
 			t.Errorf("asked %d times with a change waiting", asks)
 		}
@@ -164,7 +164,7 @@ func TestAWriteIsAskedOnceWhereNoChangeWaits(t *testing.T) {
 func TestAnOwnerLoweredOwnsNothingAtOnce(t *testing.T) {
 	t.Parallel()
 	wk, _ := heldWiki(t)
-	alice, recipes := AsUser("alice"), spacePlace("recipes")
+	alice, recipes := AsUser("alice"), SpacePlace("recipes")
 	if !wk.OwnsTasksAt(alice, recipes) {
 		t.Fatal("alice doesn't own recipes' tasks before the change")
 	}
@@ -250,7 +250,7 @@ func TestAnEndedSpaceIsManagedByNoOneAtOnce(t *testing.T) {
 // nor that a space he is leaving has ended.
 func TestAWriteRefusedByAChangeWaitingSaysItsReason(t *testing.T) {
 	t.Parallel()
-	bob, recipes := AsUser("bob"), spacePlace("recipes")
+	bob, recipes := AsUser("bob"), SpacePlace("recipes")
 	for name, c := range map[string]struct {
 		change func(*testing.T, *Wiki, string)
 		want   said

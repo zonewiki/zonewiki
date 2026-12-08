@@ -44,7 +44,7 @@ func TestTheMainFoldersPastStaysClosedUntilGitAnswers(t *testing.T) {
 	}
 	branch := gitOut(wk, "symbolic-ref", "HEAD")
 	gitOut(wk, "symbolic-ref", "HEAD", "refs/heads/none")
-	if _, known := wk.mixedPast(); known {
+	if _, known := wk.MixedPast(); known {
 		t.Error("the ids are known without git's answer")
 	}
 	gitOut(wk, "symbolic-ref", "HEAD", branch)
@@ -94,7 +94,7 @@ func TestMainTaskFilesCommittedAfterTheUpgradeAreTheMainSpaces(t *testing.T) {
 	if _, err := startMove(t, wk); err != nil {
 		t.Fatal(err)
 	}
-	if _, known := wk.mixedPast(); !known { // as a start asks it
+	if _, known := wk.MixedPast(); !known { // as a start asks it
 		t.Fatal("the main folder's past isn't known")
 	}
 	rel := "_tasks/files/t-shared/_assets/minutes.txt"
@@ -153,7 +153,7 @@ func TestAPrivateTasksFileFromBeforeTheUpgradeStaysClosedInTheMainSpace(t *testi
 	if _, err := startMove(t, wk); err != nil {
 		t.Fatal(err)
 	}
-	if _, known := wk.mixedPast(); !known {
+	if _, known := wk.MixedPast(); !known {
 		t.Fatal("the main folder's past isn't known")
 	}
 	list, err := wk.CreateListOp(AsUser("alice"), "todo", false, false, "", "")
@@ -233,7 +233,7 @@ func TestARewrittenHistoryKeepsTheMainFoldersPastClosed(t *testing.T) {
 	if _, err := startMove(t, wk); err != nil {
 		t.Fatal(err)
 	}
-	if _, known := wk.mixedPast(); !known {
+	if _, known := wk.MixedPast(); !known {
 		t.Fatal("the main folder's past isn't known")
 	}
 	if r := wk.RunGit("rebase", "-q", "--root", "--exec", `git commit -q --amend --allow-empty -m "$(git log -1 --format=%B) (copied)"`); r.Code != 0 {
@@ -268,7 +268,7 @@ func TestABranchFromBeforeTheUpgradeMergedAfterStaysClosed(t *testing.T) {
 	if _, err := startMove(t, wk); err != nil {
 		t.Fatal(err)
 	}
-	if _, known := wk.mixedPast(); !known {
+	if _, known := wk.MixedPast(); !known {
 		t.Fatal("the main folder's past isn't known")
 	}
 	branch := gitOut(wk, "symbolic-ref", "HEAD")
@@ -306,7 +306,7 @@ func TestAStartWithoutGitKeepsTheMainFoldersPastClosed(t *testing.T) {
 		t.Fatal(err)
 	}
 	wk.Cfg.GitEnabled = false
-	if _, known := wk.mixedPast(); known {
+	if _, known := wk.MixedPast(); known {
 		t.Error("the main folder's past is known without git")
 	}
 	wk.Cfg.GitEnabled = true

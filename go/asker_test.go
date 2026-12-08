@@ -44,11 +44,11 @@ func TestAskersAreMadeInFewPlaces(t *testing.T) {
 		"tellComment",    // who has or gave the task: do they see it, before a mail
 		"TellMentioned",  // who was mentioned: do they see the task, before a mail
 		"tellMentions",   // who a page names: do they see the page, before a note and a mail
-		"UsersWhere",     // each user who can sign in: are they in a place without a member list, do they write there (placePeople: a task's files)
+		"UsersWhere",     // each user who can sign in: are they in a place without a member list, do they write there (PlacePeople: a task's files)
 		"withUser",       // a session's user, or a visitor
 		"mcpAuthorized",  // an MCP token's user: a token is of no connection
 		"ticketAsker",    // the user of an upload ticket handed out under their MCP token, while it is still theirs: of no connection, as mcpAuthorized
-		"seenAtUpgrade",  // each user the settings name: do they read a page, see a list, as the upgrade names the lists by their addresses
+		"SeenAtUpgrade",  // each user the settings name: do they read a page, see a list, as the upgrade names the lists by their addresses
 	}
 	// Where an asker is written out as a literal with a name.
 	askerMakers := []string{"Asker"} // Less.Asker: a connection's, from what its user gave it less

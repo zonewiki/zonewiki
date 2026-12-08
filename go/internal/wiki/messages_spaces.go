@@ -4,7 +4,7 @@
 package wiki
 
 // Writing a space's member list or title (SetSpaceMembers, SetSpaceTitle,
-// changeSpaceFile).
+// ChangeSpaceFile).
 const (
 	msgSpaceName     message = "\"%s\" can't be a space's name: %s, and not private, main, everyone, admins or shared."
 	msgSpaceTitleBad message = "A space's title is one line of at most 200 characters, with no hidden character that controls the text or turns its direction."
@@ -89,27 +89,27 @@ const (
 	msgSpaceEndNoTarget message = "You don't write in a space called %s: choose one of yours."
 	msgSpaceEndEmptyAsk message = "Remove %s? It holds nothing. Its name stays taken."
 	// A space with task lists and no pages, and one whose uploads stay
-	// closed with it (uploadsKept), with or without lists (endQuestion).
+	// closed with it (UploadsKept), with or without lists (endQuestion).
 	msgSpaceEndNoPagesAsk message = "Remove %s? It holds no pages. Its name stays taken."
 	msgSpaceEndFilesAsk   message = "Remove %s? It holds no pages; its files stay closed with it: no one opens them while it is removed, and Restore brings them back. Its name stays taken."
 	msgSpaceEndDeleteAsk  message = "Remove %s and delete its %s? Who loses them: %s. The space is kept, closed: its members still read its history and Deleted Pages, nothing in it changes, and its name stays taken."
 	msgSpaceEndMoveAsk    message = "Remove %s and move its %s to %s/ in %s, where %s them and the folder's name? Its name stays taken."
 	msgSpaceEndNoFolder   message = "Say the folder its pages go into. Who is in the space they go to sees its name."
 	// The question (%s) of a delete or move where its uploads stay closed
-	// with it (uploadsKept): a moved page's files go along as copies.
+	// with it (UploadsKept): a moved page's files go along as copies.
 	msgSpaceEndFilesStay message = "%s Its files stay closed with it: no one opens them while it is removed, and Restore brings them back."
 	// The question (%s) as one alone in the space is asked it (endAsk): the
 	// space is kept, so its pages' past is too.
 	msgSpaceEndAlone            message = "%s You alone are in it, but an admin can restore it later and add members, who then read its pages' past."
 	msgSpaceEndAloneMakePrivate message = "%s You alone are in it, but an admin can restore it later and add members, who then read its pages' past: to take its pages along for good, choose Make private instead."
-	// The same where its uploads stay closed with it too (uploadsKept):
+	// The same where its uploads stay closed with it too (UploadsKept):
 	// Make private takes along only the files its pages show.
 	msgSpaceEndAloneFiles            message = "%s You alone are in it, but an admin can restore it later and add members, who then read its pages' past and open its files."
 	msgSpaceEndAloneFilesMakePrivate message = "%s You alone are in it, but an admin can restore it later and add members, who then read its pages' past and open its files: to close it for good instead, choose Make private, which takes its pages along and deletes the files they don't show."
 	// The question (%s) with the task lists that close with the space
 	// (listsSaid).
 	msgSpaceEndListsClose message = "%s Its %s close with it: no one sees them while it is removed, and Restore brings them back as they were."
-	// The same of one task in no list alone (oneLoose).
+	// The same of one task in no list alone (OneLoose).
 	msgSpaceEndTaskCloses message = "%s Its %s closes with it: no one sees it while it is removed, and Restore brings it back as it was."
 	// A space's task lists, named (to who is in it) or counted (to an admin
 	// who isn't), and their open tasks (listsSaid).
@@ -124,7 +124,7 @@ const (
 )
 
 // Ending a space or making it private: what its task folder holds, read
-// strictly (ownerHolds).
+// strictly (OwnerHolds).
 const (
 	msgSpaceHasTasks        message = "%s has %s in no list. Move or delete them first."
 	msgSpaceTasksUnreadable message = "Nothing was done to %s: %s can't be read, so what it holds isn't known. Fix it or bring it back from its history first."
@@ -146,7 +146,7 @@ const (
 	// The question (%s) with the task lists that come back (listsSaid).
 	msgSpaceRestoreLists message = "%s Its %s come back as they were."
 	msgSpaceRestoreTask  message = "%s Its %s comes back as it was."
-	// The question (%s) of one whose uploads come back (uploadsKept).
+	// The question (%s) of one whose uploads come back (UploadsKept).
 	msgSpaceRestoreFiles message = "%s Its files come back with it."
 )
 

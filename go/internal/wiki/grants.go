@@ -151,7 +151,7 @@ func (ac *Access) ReachSaid(user Asker, l Less) string {
 			switch {
 			case name == place.MainSpaceName && ac.Sees(place.Everyone(), user):
 				titles = append([]string{ac.mainTitle()}, titles...)
-			case name != place.MainSpaceName && ac.Sees(spacePlace(name), user):
+			case name != place.MainSpaceName && ac.Sees(SpacePlace(name), user):
 				title := name
 				if sp, ok := ac.Space(name); ok {
 					title = sp.Title
@@ -226,13 +226,13 @@ func (l Less) respace(names []string, to string) Less {
 	return l
 }
 
-// regroupGrants gives every stored limit that names one of the spaces
+// RegroupGrants gives every stored limit that names one of the spaces
 // names (the connections in .zone/grants, the open authorization codes)
 // the space to instead (respace; "": none, they ended: a limit of only
 // those spaces becomes no space, never every one). A wiki that never had a
 // connection has no file, and gets none. A group's rename or end is no
 // space's, and touches no limit.
-func (ac *Access) regroupGrants(names []string, to string) error {
+func (ac *Access) RegroupGrants(names []string, to string) error {
 	ac.AuthCodes.Lock()
 	for hash, c := range ac.AuthCodes.ByHash {
 		c.Less = c.Less.respace(names, to)
@@ -487,7 +487,7 @@ func (ac *Access) RevokeGrantsOf(user string) int {
 	return n
 }
 
-// endGoneUsersGrants ends the connections of who is no user in s, at start
+// EndGoneUsersGrants ends the connections of who is no user in s, at start
 // and with every change of the settings (settingsTaken), however they went:
 // else one came alive again for a user later made under that name. A
 // connection made without users (user "") stays: refused while there are.
@@ -496,7 +496,7 @@ func (ac *Access) RevokeGrantsOf(user string) int {
 // name's return let it in again; a user new in s has none yet (NewGrant
 // asks the set before until s is in effect). At start there is no old.
 // A failure is logged.
-func (ac *Access) endGoneUsersGrants(old, s *Settings) {
+func (ac *Access) EndGoneUsersGrants(old, s *Settings) {
 	gone := func(g Grant) bool {
 		return g.User != "" && (s.Users[g.User] == nil || old != nil && old.Users[g.User] == nil)
 	}

@@ -337,7 +337,7 @@ func (wk *Wiki) ReloadSettings() { _ = wk.reloadSettings() }
 // reloadSettings: ReloadSettings, one look at a time from the file's read
 // to the settings put in effect (ReloadMu), so two never cross; the
 // spaces' files are looked at with it, and where only they changed they
-// are taken up with the settings as they are (takeSpaces). Returns
+// are taken up with the settings as they are (TakeSpaces). Returns
 // why the file's settings were refused, nil when they were taken or
 // nothing changed. Only settings TakeSettings checked are put in effect:
 // the first users (usersCame: format 2 first, noshare in spaces/ too) add
@@ -350,7 +350,7 @@ func (wk *Wiki) reloadSettings() error {
 	s, f, err := wk.TakeSettings()
 	if s == nil {
 		if due {
-			wk.takeSpaces() // the settings as they are, a file with an error too: the spaces' files alone
+			wk.TakeSpaces() // the settings as they are, a file with an error too: the spaces' files alone
 		}
 		return err
 	}

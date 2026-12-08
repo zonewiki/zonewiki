@@ -18,7 +18,7 @@ import (
 // space's owner in the task store that has a list of that name, as a name
 // is one list's in its space only): what a commit message names only to
 // who sees that space's tasks (HideNames). The main space's lists
-// (SharedOwner), and every made space's with a folder (madeSpacesOnDisk),
+// (SharedOwner), and every made space's with a folder (MadeSpacesOnDisk),
 // whether or not it has a file and whatever the groups are called: a list
 // is the space's, whoever its members are.
 // Kept as read (spaceLists) for as long as the spaces' folders are the
@@ -34,7 +34,7 @@ func (ac *Access) spaceListNames() (names map[string][]Owner, ok bool) {
 	if ac.Settings().Users == nil {
 		return nil, true
 	}
-	spaces, err := ac.madeSpacesOnDisk()
+	spaces, err := ac.MadeSpacesOnDisk()
 	if err != nil {
 		return nil, false
 	}

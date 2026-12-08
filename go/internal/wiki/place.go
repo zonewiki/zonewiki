@@ -60,31 +60,31 @@ import (
 // made from it (privateNameRE).
 var keptDirs = strings.Join(place.TopNamesKept(), "|")
 
-// spacesFolderKey: the watch key is spaces/ itself or spaces/~/ (holdsFolders):
+// SpacesFolderKey: the watch key is spaces/ itself or spaces/~/ (HoldsFolders):
 // no one's place, whose watch lists only what its user sees below it.
-func spacesFolderKey(key string) bool {
+func SpacesFolderKey(key string) bool {
 	folder, ok := strings.CutSuffix(key, "/")
-	return ok && holdsFolders(folder)
+	return ok && HoldsFolders(folder)
 }
 
-// holdsFolders: rel (slash-separated, cleaned) is spaces/ itself or the
+// HoldsFolders: rel (slash-separated, cleaned) is spaces/ itself or the
 // users' folder in it, spaces/~, spaces in any case: a folder that holds
 // places' folders and is no place itself, where what is put straight in it
 // is no one's, so no folder a page may be put in, but walked, watched and
 // listed for the places below it.
-func holdsFolders(rel string) bool {
+func HoldsFolders(rel string) bool {
 	dir, rest, found := strings.Cut(rel, "/")
 	return strings.EqualFold(dir, place.SpacesDir) && (!found || rest == place.UserMark)
 }
 
-// spaceTopByName: folder is a space's own folder or one above it by its
+// SpaceTopByName: folder is a space's own folder or one above it by its
 // names alone: the wiki's top, spaces, spaces/<name>, spaces/~ and
 // spaces/~/<name>, spelt as PlaceOf reads them (the top folder as EqualFold
 // folds it: spaceſ too). Not by PlaceOf, which takes spaces/~/<name> for
 // no one's where no user has that name: so what a door answers of it
 // (Move folder…'s refusal, SpaceTop) is alike whether the space or user is
 // there or not.
-func spaceTopByName(folder string) bool {
+func SpaceTopByName(folder string) bool {
 	parts := strings.Split(folder, "/")
 	if !strings.EqualFold(parts[0], place.SpacesDir) {
 		return folder == ""
@@ -109,28 +109,28 @@ func (ac *Access) taskFilesOwner(id string) Owner {
 	if t := ac.TaskFiles.Find(id); t != nil && t.ID == id {
 		return t.Owner
 	}
-	if by := ac.unsavedBy(id); by != "" {
+	if by := ac.UnsavedBy(id); by != "" {
 		return taskmodel.UserOwner(by)
 	}
 	return taskmodel.SharedOwner
 }
 
-// keptFolder: where the uploads of p are on disk, relative to the wiki:
+// KeptFolder: where the uploads of p are on disk, relative to the wiki:
 // a page's place's as uploads says; a task's (PlaceOfTask) in the
 // folder of the task's space (taskFilesOwner), whose address uploads
 // keeps. ok false for no one's, which keeps none.
-func (ac *Access) keptFolder(p Place) (string, bool) {
+func (ac *Access) KeptFolder(p Place) (string, bool) {
 	if p.Kind == place.OfTask {
 		return place.TaskFilesFolder(ac.taskFilesOwner(p.Name), p.Name) + "/_assets", true
 	}
 	return p.Uploads()
 }
 
-// taskFolderAnywhere: some space's folder holds a folder of the task id's
+// TaskFolderAnywhere: some space's folder holds a folder of the task id's
 // files (_tasks/files/<id> at the top or in spaces/*/), as the file system
 // spells it: an id whose files are there, a deleted task's among them.
-func (ac *Access) taskFolderAnywhere(id string) bool {
-	for _, folder := range ac.taskFilesFolders() {
+func (ac *Access) TaskFolderAnywhere(id string) bool {
+	for _, folder := range ac.TaskFilesFolders() {
 		if _, err := os.Lstat(filepath.Join(ac.Cfg.Data, filepath.FromSlash(folder), id)); err == nil {
 			return true
 		}
@@ -138,11 +138,11 @@ func (ac *Access) taskFolderAnywhere(id string) bool {
 	return false
 }
 
-// taskFilesFolders: every space's folder of tasks' files that is there
+// TaskFilesFolders: every space's folder of tasks' files that is there
 // (_tasks/files at the top, spaces/<name>/_tasks/files,
 // spaces/~/<user>/_tasks/files), relative to the wiki, as the file system
 // spells them.
-func (ac *Access) taskFilesFolders() []string {
+func (ac *Access) TaskFilesFolders() []string {
 	out := []string{place.TaskFilesDir}
 	for _, folder := range ac.foldersOnDisk() {
 		if pagefiles.Exists(filepath.Join(ac.Cfg.Data, filepath.FromSlash(folder), filepath.FromSlash(place.TaskFilesDir))) {
@@ -187,9 +187,9 @@ func (ac *Access) foldersOnDisk() []string {
 func (ac *Access) PlaceOf(rel string) Place { return ac.placeOf(rel, true) }
 
 // placeApart: the place of the page slug as PlaceOf says it but for the
-// wiki's guide's pulls (wikiGuidePulls): where the page is kept by its
+// wiki's guide's pulls (WikiGuidePulls): where the page is kept by its
 // path, a page of the main space's folder the main space's whether or not
-// a line "@page.md" of the guide pulls it in (guidePullsRefused).
+// a line "@page.md" of the guide pulls it in (GuidePullsRefused).
 func (ac *Access) placeApart(slug string) Place { return ac.placeOf(slug, false) }
 
 // placeOf: PlaceOf, the wiki's guide's pulls counted or not (pulls).
@@ -220,7 +220,7 @@ func (ac *Access) placeOf(rel string, pulls bool) Place {
 	case name == place.UserMark && in && user != "" && s.Users[user] != nil:
 		return Place{Kind: place.OfUser, Name: user, Space: s.Spaces().PrivateIn(user, below)}
 	case !strings.HasPrefix(name, place.UserMark):
-		return spacePlace(name)
+		return SpacePlace(name)
 	}
 	return Place{Kind: place.OfNoOne}
 }
@@ -229,19 +229,19 @@ func (ac *Access) placeOf(rel string, pulls bool) Place {
 // where it is all of it, found: there is more) outside spaces/ is the
 // wiki's guide: the page wiki-guide or a guide's file (AGENTS.md,
 // CLAUDE.md) at the top, in any case, as guidePage takes them, or a page
-// they pull in (wikiGuidePulls) as it is spelled, where pulls.
+// they pull in (WikiGuidePulls) as it is spelled, where pulls.
 func (ac *Access) wikiGuide(clean, dir string, found, pulls bool) bool {
 	if !found && (strings.EqualFold(dir, GuideSlug) || GuideFiles[strings.ToLower(dir)+".md"]) {
 		return true
 	}
-	return pulls && ac.Cfg != nil && ac.wikiGuidePulls()[strings.TrimSuffix(clean, ".md")]
+	return pulls && ac.Cfg != nil && ac.WikiGuidePulls()[strings.TrimSuffix(clean, ".md")]
 }
 
 // inMainFolder: rel (slash-separated, cleaned, relative to the wiki) lies
 // in the main space's folder, by its names alone: not in spaces/ or the
 // closed private/ and groups/ (any case, as PlaceOf reads them), not in or
 // below a folder of Zonewiki's own (_…, .…). Where the wiki's guide may
-// pull a page in from (wikiGuidePulls), which can't ask PlaceOf.
+// pull a page in from (WikiGuidePulls), which can't ask PlaceOf.
 func inMainFolder(rel string) bool {
 	parts := strings.Split(rel, "/")
 	if len(parts) > 1 && slices.ContainsFunc(place.TopNamesKept(), func(d string) bool { return strings.EqualFold(parts[0], d) }) {
@@ -255,17 +255,17 @@ func inMainFolder(rel string) bool {
 	return rel != "" && !strings.HasPrefix(rel, "/")
 }
 
-// spacePlace: the place of the made space name, whose folder is
+// SpacePlace: the place of the made space name, whose folder is
 // spaces/<name>/: who is in it is what its file says, and with no file no
 // one; no one's for a name no space can have (SpaceName).
-func spacePlace(name string) Place {
+func SpacePlace(name string) Place {
 	if place.SpaceName(name) {
 		return Place{Kind: place.OfSpace, Name: name}
 	}
 	return Place{Kind: place.OfNoOne}
 }
 
-// keptNowhere: what with users nothing can be kept at rel (slash-separated,
+// KeptNowhere: what with users nothing can be kept at rel (slash-separated,
 // relative to the wiki), by its name alone, whoever asks and whoever the
 // users are: the name spaces itself (a page or a file of that name at the
 // top, never in it), and private/ and groups/ at the top, those names too,
@@ -273,7 +273,7 @@ func spacePlace(name string) Place {
 // Zonewiki spells it, and whether rel is the name of spaces/. Not a path in
 // spaces/ that is no one's (spaces/~/ghost/x, spaces/x_y/z): whether that is
 // a user's depends on who the users are, which a refusal doesn't tell.
-func (ac *Access) keptNowhere(rel string) (folder string, spaces, ok bool) {
+func (ac *Access) KeptNowhere(rel string) (folder string, spaces, ok bool) {
 	if s := ac.Settings(); s == nil || s.Users == nil {
 		return "", false, false
 	}
@@ -298,7 +298,7 @@ func (ac *Access) keptNowhere(rel string) (folder string, spaces, ok bool) {
 // has it again), a group's of that name (whoever is in it now; a name a
 // group went by before is no group's). Cleaned, and in any ASCII case,
 // as git's icase pathspec finds a folder for the name checks
-// (folderHasHistory): a letter only Unicode folds to one of theirs (the
+// (FolderHasHistory): a letter only Unicode folds to one of theirs (the
 // Kelvin sign, ſ) makes the path no one's, so no name check misses what
 // is read here; anything else there no one's too. What the history holds
 // in spaces/ is read the same way, a user's (~) and a group's folder alike,
@@ -321,7 +321,7 @@ func (ac *Access) HistoryPlaceOf(rel string) Place {
 		return Place{Kind: place.OfUser, Name: user}
 	case place.ASCIILower(dir) == place.ClosedGroups && inside && place.GroupNameRE.MatchString(name),
 		place.ASCIILower(dir) == place.SpacesDir && place.GroupNameRE.MatchString(name):
-		return spacePlace(name)
+		return SpacePlace(name)
 	case place.ASCIILower(dir) == place.SpacesDir, strings.EqualFold(dir, place.SpacesDir):
 		return Place{Kind: place.OfNoOne} // a spelling the name check (:(icase), A–Z alone) can't find
 	}
@@ -338,11 +338,11 @@ func (ac *Access) OnePast(a, b string) bool {
 	return ac.HistoryPlaceOf(a).SpaceOfPast() == ac.HistoryPlaceOf(b).SpaceOfPast()
 }
 
-// inFormerFolders: with users, rel (a slug, or a file as git names it)
+// InFormerFolders: with users, rel (a slug, or a file as git names it)
 // lies in private/ or groups/ at the wiki's top, in any case as PlaceOf
 // reads it: what is left there is no one's, and no one's change writes it
 // (pagesToRewrite). A page of the name at the top is no part of it.
-func (ac *Access) inFormerFolders(rel string) bool {
+func (ac *Access) InFormerFolders(rel string) bool {
 	if s := ac.Settings(); s == nil || s.Users == nil {
 		return false
 	}
@@ -376,12 +376,12 @@ func (ac *Access) GroupPlace(group string) (Place, bool) {
 	return Place{}, false
 }
 
-// listsOwnerAt: whose lists a plain list name means on the page at path:
+// ListsOwnerAt: whose lists a plain list name means on the page at path:
 // its place's (ListsOwner), but in a folder of a user's that may be a
 // private space the space book can't read (PrivateUnread) that space's,
-// whose lists no one reads while it can't (seesTasksAt): no list, never
+// whose lists no one reads while it can't (SeesTasksAt): no list, never
 // its user's own.
-func (ac *Access) listsOwnerAt(path string) Owner {
+func (ac *Access) ListsOwnerAt(path string) Owner {
 	p := ac.PlaceOf(path)
 	if p.Kind != place.OfUser || p.Space != "" {
 		return p.ListsOwner()
@@ -393,11 +393,11 @@ func (ac *Access) listsOwnerAt(path string) Owner {
 	return p.ListsOwner()
 }
 
-// addressedPlace: the place whose folder an address names as folder
+// AddressedPlace: the place whose folder an address names as folder
 // (AddressFolder the other way: "spaces/~alice", "spaces/~alice/journal",
 // "spaces/dev", "" for the main space's); ok false, the place no one's,
 // for a folder that is no place's.
-func (ac *Access) addressedPlace(folder string) (Place, bool) {
+func (ac *Access) AddressedPlace(folder string) (Place, bool) {
 	if folder == "" {
 		return place.Everyone(), true
 	}
@@ -411,7 +411,7 @@ func (ac *Access) addressedPlace(folder string) (Place, bool) {
 // OwnerPlace: the place of the tasks and lists of owner, as the task store
 // files them (Store.Dir): the shared owner's everyone's, a user's
 // (Owner.User) their private place, a private space's (Owner.Space, asked
-// first) that space's, by the names alone (seesTasksAt denies one without
+// first) that space's, by the names alone (SeesTasksAt denies one without
 // its file; one OwnerFolder can't file no one's), a group's (Owner.Group)
 // the group's: where a task is kept is who sees it, as for a page
 // (PlaceOf). Without users nothing is anyone's.
@@ -420,7 +420,7 @@ func (ac *Access) OwnerPlace(owner Owner) Place {
 		return place.Everyone()
 	}
 	if g, ok := owner.Group(); ok {
-		return spacePlace(g)
+		return SpacePlace(g)
 	}
 	if place.OwnerFolder(owner) == place.NoOwnersFolder {
 		return Place{}
@@ -456,20 +456,20 @@ func (ac *Access) StrayPrivate() []string {
 	return stray
 }
 
-// folderUser: the user whose folder rel is (spaces/~/<name> exactly,
+// FolderUser: the user whose folder rel is (spaces/~/<name> exactly,
 // spaces in any case, the rest as spelled), the name unchecked; ok false
 // for any other path.
-func folderUser(rel string) (string, bool) {
+func FolderUser(rel string) (string, bool) {
 	dir, rest, _ := strings.Cut(rel, "/")
 	user, mine := strings.CutPrefix(rest, place.UserMark+"/")
 	return user, strings.EqualFold(dir, place.SpacesDir) && mine && user != "" && !strings.Contains(user, "/")
 }
 
-// madeSpacesOnDisk: the names of the folders in spaces/ that are made
+// MadeSpacesOnDisk: the names of the folders in spaces/ that are made
 // spaces' (SpaceName: not the users' folder, ~), A–Z, whatever the spaces'
 // files say: a folder with no file is a space, no one's. No spaces/ is
 // none; one that can't be listed is the error too, with what was read.
-func (ac *Access) madeSpacesOnDisk() ([]string, error) {
+func (ac *Access) MadeSpacesOnDisk() ([]string, error) {
 	entries, err := os.ReadDir(filepath.Join(ac.Cfg.Data, place.SpacesDir))
 	if errors.Is(err, os.ErrNotExist) {
 		err = nil
@@ -621,7 +621,7 @@ const strayMarksShown = 20
 // what it skips handed back.
 func (ac *Access) StrayMarks() []string {
 	var found []string
-	ac.walkPages("", func(PageFile) bool { return true }, func(rel string) { found = append(found, rel) })
+	ac.WalkPages("", func(PageFile) bool { return true }, func(rel string) { found = append(found, rel) })
 	slices.Sort(found)
 	return found
 }

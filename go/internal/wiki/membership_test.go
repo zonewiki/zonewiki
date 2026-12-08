@@ -118,7 +118,7 @@ func TestWhoIsInAPlace(t *testing.T) {
 			"alice's, that only reads":            "everyone alice dev product ops", // reading is not narrowed by what it may write
 			"vera's, with no group":               "everyone",
 			"carol's, without her private place":  "",
-			"the task store's every reader":       "everyone", // a member of nothing: it reads every owner's files by taskSpaces, not by a place
+			"the task store's every reader":       "everyone", // a member of nothing: it reads every owner's files by TaskSpaces, not by a place
 			"alice's, read-only with ops, no own": "everyone ops",
 			"alice's, with dev, not the main one": "alice dev", // the main space is a space a limit names, main
 			"alice's, with no space at all":       "",
@@ -214,7 +214,7 @@ func TestAConnectionsLimitNamesSpacesTheMainOneAmongThem(t *testing.T) {
 	}
 	// The doors that list a place: the main space and a made one alike.
 	onlyDev := Less{Spaces: &[]string{"dev"}}.Asker("alice")
-	if wk.Sees(place.Everyone(), onlyDev) || !wk.Sees(spacePlace("dev"), onlyDev) || wk.Sees(spacePlace("ops"), onlyDev) {
+	if wk.Sees(place.Everyone(), onlyDev) || !wk.Sees(SpacePlace("dev"), onlyDev) || wk.Sees(SpacePlace("ops"), onlyDev) {
 		t.Error("given dev alone: not the main space, dev, not ops")
 	}
 	if got := wk.SpacesFor(onlyDev); !slices.Equal(got, []string{"dev"}) {
@@ -236,9 +236,9 @@ func TestAConnectionsLimitNamesSpacesTheMainOneAmongThem(t *testing.T) {
 	all := Less{}.Asker("alice")
 	writeSpace(t, wk, "garden", "members = alice:writes\n")
 	switch {
-	case !wk.Sees(place.Everyone(), onlyMain), wk.Sees(spacePlace("garden"), onlyMain), wk.Sees(wk.PlaceOf("spaces/~/alice/x"), onlyMain):
+	case !wk.Sees(place.Everyone(), onlyMain), wk.Sees(SpacePlace("garden"), onlyMain), wk.Sees(wk.PlaceOf("spaces/~/alice/x"), onlyMain):
 		t.Error("given the main space alone: it alone")
-	case !wk.Sees(spacePlace("garden"), all):
+	case !wk.Sees(SpacePlace("garden"), all):
 		t.Error("given everything: a space joined later")
 	}
 }
@@ -292,8 +292,8 @@ func TestTheQuestionsOfAPlaceAgreeWithMember(t *testing.T) {
 			}
 			// Their own private place: there is one, and they are in it.
 			own := wk.PrivateFolder(user) != "" && wk.member(Place{Kind: place.OfUser, Name: user.Name}, user).In()
-			if wk.hasPrivate(user) != own || wk.LacksPrivate(user) != (wk.PrivateFolder(user) != "" && !own) {
-				t.Errorf("users %v, %s: hasPrivate %v, LacksPrivate %v, in their own %v", users, name, wk.hasPrivate(user), wk.LacksPrivate(user), own)
+			if wk.HasPrivate(user) != own || wk.LacksPrivate(user) != (wk.PrivateFolder(user) != "" && !own) {
+				t.Errorf("users %v, %s: HasPrivate %v, LacksPrivate %v, in their own %v", users, name, wk.HasPrivate(user), wk.LacksPrivate(user), own)
 			}
 			// The owners whose task files the store reads for them: the shared
 			// ones where they are in the main space, their own, their groups'
@@ -324,7 +324,7 @@ func TestTheQuestionsOfAPlaceAgreeWithMember(t *testing.T) {
 			}
 		}
 		// A place's people: the users who can sign in and are in it, asked as
-		// themselves; losers, those of them not in the other place; a group's
+		// themselves; Losers, those of them not in the other place; a group's
 		// list's members, its place's people.
 		for _, c := range memberPlaces {
 			var them []string
@@ -343,8 +343,8 @@ func TestTheQuestionsOfAPlaceAgreeWithMember(t *testing.T) {
 						lost = append(lost, u)
 					}
 				}
-				if got := wk.losers(c.p, to.p); !slices.Equal(got, lost) {
-					t.Errorf("users %v, %s to %s: losers %v, want %v", users, c.name, to.name, got, lost)
+				if got := wk.Losers(c.p, to.p); !slices.Equal(got, lost) {
+					t.Errorf("users %v, %s to %s: Losers %v, want %v", users, c.name, to.name, got, lost)
 				}
 			}
 			if c.p.ForMembers() {
@@ -370,7 +370,7 @@ func TestTheQuestionsOfAPlaceAgreeWithMember(t *testing.T) {
 			}
 		}
 	}
-	if got := strings.Join(wk.losers(Place{Kind: place.OfSpace, Name: "product"}, Place{Kind: place.OfSpace, Name: "dev"}), " "); got != "bob" {
+	if got := strings.Join(wk.Losers(Place{Kind: place.OfSpace, Name: "product"}, Place{Kind: place.OfSpace, Name: "dev"}), " "); got != "bob" {
 		t.Errorf("who loses a page moved from product to dev: %q, want bob", got)
 	}
 }
@@ -437,8 +437,8 @@ func TestWhoSeesATaskIsInItsFilesPlace(t *testing.T) {
 		var got []string
 		for _, f := range []struct{ name, id string }{{"shared", shared.ID}, {"private", private.ID}, {"devs", devs.ID}, {"unsaved", unsaved}} {
 			p := place.PlaceOfTask(f.id)
-			if wk.member(p, c.user).In() != wk.seesTaskFiles(c.user, f.id) || wk.Sees(p, c.user) != wk.seesTaskFiles(c.user, f.id) || wk.Own(p, c.user) || wk.Theirs(p, c.user) {
-				t.Errorf("%s, the files of %s: member, sees and seesTaskFiles differ, or it is their own", c.name, f.name)
+			if wk.member(p, c.user).In() != wk.SeesTaskFiles(c.user, f.id) || wk.Sees(p, c.user) != wk.SeesTaskFiles(c.user, f.id) || wk.Own(p, c.user) || wk.Theirs(p, c.user) {
+				t.Errorf("%s, the files of %s: member, sees and SeesTaskFiles differ, or it is their own", c.name, f.name)
 			}
 			if wk.member(p, c.user).In() {
 				got = append(got, f.name)

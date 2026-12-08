@@ -116,7 +116,7 @@ func TestMakePrivateMovesThePagesIntoPrivateAndEndsTheSpace(t *testing.T) {
 		t.Errorf("the private space: %+v %q", got, wk.PrivateSpaceTitle(alice, "shed"))
 	}
 	sp, ok := wk.Space("shed")
-	if !ok || !sp.Ended || !wk.SpaceNameTaken("shed") || !wk.Sees(spacePlace("shed"), alice) {
+	if !ok || !sp.Ended || !wk.SpaceNameTaken("shed") || !wk.Sees(SpacePlace("shed"), alice) {
 		t.Errorf("the made space: %+v", sp)
 	}
 	if pagefiles.Exists(filepath.Join(wk.Cfg.Data, "spaces/shed")) {
@@ -146,7 +146,7 @@ func TestMakePrivateIsRefusedForAMemberAddedInBetween(t *testing.T) {
 	if !pagefiles.Exists(filepath.Join(wk.Cfg.Data, "spaces/shed/beds.md")) || pagefiles.Exists(filepath.Join(wk.Cfg.Data, "spaces/~/alice/shed")) {
 		t.Error("pages moved")
 	}
-	if wk.takeSpacesNow(); !strings.Contains(membersOf(t, wk, "shed"), "bob") {
+	if wk.TakeSpacesNow(); !strings.Contains(membersOf(t, wk, "shed"), "bob") {
 		t.Error("the list changed")
 	}
 }
@@ -408,7 +408,7 @@ func TestAWriteToASpaceMadePrivateOffersNoRestore(t *testing.T) {
 		t.Fatal(err)
 	}
 	sp, _ := wk.spaceOf("shed")
-	got := wk.WriteRefused(AsUser("alice"), spacePlace("shed")).String()
+	got := wk.WriteRefused(AsUser("alice"), SpacePlace("shed")).String()
 	if want := msgSpaceEndedPrivate.With(sp.Title).String(); got != want {
 		t.Errorf("alice is told %q, want %q", got, want)
 	}

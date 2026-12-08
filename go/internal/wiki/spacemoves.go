@@ -34,7 +34,7 @@ import (
 // list's address it goes to, which its yes names (AskError.Yes). given:
 // whom what moves is given to (a task's assignee, a list's tasks'); those
 // of them who only read where it goes are named, as their tasks count as
-// no one's there (readersAmong; who isn't there at all loses it, and is
+// no one's there (ReadersAmong; who isn't there at all loses it, and is
 // named so).
 func (wk *Wiki) spaceMoveQuestion(what said, subject, name string, from, to Owner, given []string) *AskError {
 	s := wk.Settings()
@@ -46,9 +46,9 @@ func (wk *Wiki) spaceMoveQuestion(what said, subject, name string, from, to Owne
 		return nil
 	}
 	ask := wk.crossingSaid(f, t, what, false)
-	readers := wk.readersAmong(s, t, given)
+	readers := wk.ReadersAmong(s, t, given)
 	if len(readers) > 0 {
-		title, _, _ := wk.spaceWords(t)
+		title, _, _ := wk.SpaceWords(t)
 		ask = msgMoveAskThen.With(ask, msgSpaceMoveReadsOnly.With(title, peopleNamed(readers)))
 	}
 	return &AskError{
@@ -222,9 +222,9 @@ func ConfirmedDigest(confirm, to string) string {
 
 // moveQuestion: what a move to another space asks before it is made (nil
 // for moves that all stay with the same people, Place.SamePeople): who will no longer see the
-// pages and who will see them for the first time, by name (losers both
+// pages and who will see them for the first time, by name (Losers both
 // ways), and the space they go to by its title and its member list as
-// written (spaceWords), or that the same people see it there. A folder's
+// written (SpaceWords), or that the same people see it there. A folder's
 // move asks once, of all its pages: one sentence for each pair of spaces
 // its pages leave and enter (by its first page A–Z), each naming its own
 // pages and people. Its words name a few where there are many (the first
@@ -287,7 +287,7 @@ func (wk *Wiki) moveFacts(moves map[string]string, all []*crossing) string {
 // crossingFacts: who loses what leaves the place from for to and who gains
 // it, every name A–Z, a line: a move's facts (moveFacts, spaceMoveQuestion).
 func (wk *Wiki) crossingFacts(from, to Place) string {
-	lose, gain := wk.losers(from, to), wk.losers(to, from)
+	lose, gain := wk.Losers(from, to), wk.Losers(to, from)
 	slices.Sort(lose)
 	slices.Sort(gain)
 	return fmt.Sprintf("crossing %v %v loses %q gains %q\n", from, to, lose, gain)
@@ -298,7 +298,7 @@ func (wk *Wiki) crossingFacts(from, to Place) string {
 func (wk *Wiki) memberFacts(places ...Place) string {
 	var b strings.Builder
 	for _, p := range places {
-		l, ok := wk.members(p)
+		l, ok := wk.Members(p)
 		fmt.Fprintf(&b, "list %v %t", p, ok)
 		for _, e := range l.Entries() {
 			b.WriteString(" " + e.Fact())
@@ -313,7 +313,7 @@ func (wk *Wiki) memberFacts(places ...Place) string {
 // space they leave too, so a folder's pages that leave several spaces for
 // one are told apart.
 func (wk *Wiki) crossingQuestion(from, to Place, pages []string) said {
-	left, _, _ := wk.spaceWords(from)
+	left, _, _ := wk.SpaceWords(from)
 	if len(pages) > 1 {
 		return msgMoveAskKeptMany.With(wk.crossingSaid(from, to, msgMovePages.With(len(pages), pages[0]), true), left)
 	}
@@ -323,15 +323,15 @@ func (wk *Wiki) crossingQuestion(from, to Place, pages []string) said {
 // crossingSaid: the question of what (said) leaving the space from for the
 // space to: who loses it, by name, and the space it leaves, or who gains
 // it, or that the same people see it there, and the space it goes to by
-// its title and its member list (spaceWords). A page's question (page,
+// its title and its member list (SpaceWords). A page's question (page,
 // crossingQuestion) and a task's or a list's (spaceMoveQuestion) differ
 // only in what a page's says more to who loses it: that links to it on
 // pages they see lead to no page (crossingQuestion adds, for everyone,
 // that a page's earlier versions stay with the space it leaves).
 func (wk *Wiki) crossingSaid(from, to Place, what said, page bool) said {
-	left, _, now := wk.spaceWords(from)
-	title, list, sees := wk.spaceWords(to)
-	losing, gaining := peopleNamed(wk.losers(from, to)), peopleNamed(wk.losers(to, from))
+	left, _, now := wk.SpaceWords(from)
+	title, list, sees := wk.SpaceWords(to)
+	losing, gaining := peopleNamed(wk.Losers(from, to)), peopleNamed(wk.Losers(to, from))
 	switch {
 	case losing != nil && gaining != nil:
 		return msgSpaceMoveBoth.With(losing, what, left, gaining, title, sees)
@@ -366,7 +366,7 @@ func peopleNamed(names []string) fmt.Stringer {
 	case len(names) > 8:
 		return msgPeopleCount.With(len(names))
 	}
-	return namesAnd(names)
+	return NamesAnd(names)
 }
 
 // ShareTarget: a space a page can go to by Share…, as the page menu's
@@ -410,7 +410,7 @@ func (wk *Wiki) ShareTargets(user Asker, slug string) []ShareTarget {
 		folders = append(folders, p.Folder())
 	}
 	var out []ShareTarget
-	for _, t := range append(prefixed(folders, rest), rest) {
+	for _, t := range append(Prefixed(folders, rest), rest) {
 		to := wk.PlaceOf(t)
 		// Not onto a page that is there, nor where they may not write (a guide's
 		// name), nor into a space a page's path inside its folder names.
@@ -427,7 +427,7 @@ func (wk *Wiki) ShareTargets(user Asker, slug string) []ShareTarget {
 // question and its yes; between two private spaces of one user it asks
 // nothing (Place.SamePeople), and the yes is the name alone.
 func (wk *Wiki) shareTarget(slug, t string, to Place) ShareTarget {
-	target := ShareTarget{t, wk.offeredTitle(to), "", t}
+	target := ShareTarget{t, wk.OfferedTitle(to), "", t}
 	if ask := wk.moveQuestion(map[string]string{slug: t}); ask != nil {
 		target.Ask, target.Confirm = ask.Text(), ask.Confirm(t)
 	}

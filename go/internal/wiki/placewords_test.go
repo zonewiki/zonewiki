@@ -30,7 +30,7 @@ type placeAnswers struct {
 	private                bool // MarkedAs
 	group                  string
 	linkClass, linkTitle   string
-	label                  string // folderLabel of the folder dir
+	label                  string // FolderLabel of the folder dir
 	crumb                  Crumb  // PlaceCrumb's; Label "": none
 	homeText               string
 	uploadRel, uploadURL   string
@@ -40,7 +40,7 @@ type placeAnswers struct {
 func answersOf(wk *Wiki, p Place, user Asker, dir string) placeAnswers {
 	a := placeAnswers{personal: p.Personal(), forMembers: p.ForMembers(), author: p.Author(), listsOwner: p.ListsOwner(),
 		from: NewFrom(p), home: p.Home(), indexName: p.IndexName(), who: wk.PlaceWho(p).String(), opens: wk.WhoOpens(p),
-		name: PlaceName(p), icon: placeIcon(p), label: wk.folderLabel(p, dir), homeText: homeText(p),
+		name: PlaceName(p), icon: PlaceIcon(p), label: wk.FolderLabel(p, dir), homeText: HomeText(p),
 		uploadRel: pagefiles.UploadRel(p, "a b.png"), uploadURL: pagefiles.UploadURL(p, "a b.png")}
 	if folder, ok := p.Uploads(); ok {
 		a.uploads = folder
@@ -101,14 +101,14 @@ func TestWhatAPlaceAnswers(t *testing.T) {
 	own := placeAnswers{personal: true, author: "alice", listsOwner: "alice", from: "private", home: "spaces/~/alice/index",
 		uploads: "spaces/~/alice/_assets", who: "only alice", opens: "private: only alice can open it", name: textsearch.PlacePrivate,
 		icon: "🔒", mark: [2]string{"🔒", "Private: only you see this page"}, private: true, label: "🔒 Private/notes",
-		crumb: Crumb{Label: "🔒 Private"}, homeText: privateHomeText, uploadRel: "spaces/~/alice/_assets/a b.png",
+		crumb: Crumb{Label: "🔒 Private"}, homeText: PrivateHomeText, uploadRel: "spaces/~/alice/_assets/a b.png",
 		uploadURL: "/spaces/~alice/_assets/a%20b.png", uploadDir: "spaces/~/alice/_assets", linkClass: privateLink[0], linkTitle: privateLink[1]}
 	check("with users", "alice's own", wk.PlaceOf("spaces/~/alice/x"), alice, "spaces/~/alice/notes", own)
 	check("with users", "alice's tasks", wk.OwnerPlace("alice"), alice, "spaces/~/alice/notes", own)
 	bobs := placeAnswers{personal: true, author: "bob", listsOwner: "bob", from: "private", home: "spaces/~/bob/index",
 		uploads: "spaces/~/bob/_assets", who: "only bob", opens: "private: only bob can open it", name: textsearch.PlacePrivate,
 		icon: "🔒", mark: [2]string{"🔒", "Private: only you see this page"}, private: true, label: "🔒 Private/notes",
-		homeText: privateHomeText, uploadRel: "spaces/~/bob/_assets/a b.png", uploadURL: "/spaces/~bob/_assets/a%20b.png",
+		homeText: PrivateHomeText, uploadRel: "spaces/~/bob/_assets/a b.png", uploadURL: "/spaces/~bob/_assets/a%20b.png",
 		uploadDir: "spaces/~/bob/_assets", linkClass: privateLink[0], linkTitle: privateLink[1]}
 	check("with users", "bob's, to alice", wk.PlaceOf("spaces/~/bob/x"), alice, "spaces/~/bob/notes", bobs)
 	check("with users", "alice's own, to a connection without it", wk.PlaceOf("spaces/~/alice/x"), Asker{Name: "alice", NoPrivate: true},
@@ -348,7 +348,7 @@ func TestPrivatePlacesAndTheirTitle(t *testing.T) {
 	} {
 		_, mark := wk.placeMark(p)
 		crumb, _ := wk.PlaceCrumb(p, AsUser("alice"))
-		if got := []string{wk.SpaceTitle(p), mark, crumb.Label, wk.folderLabel(p, p.Folder()+"/notes")}; !slices.Equal(got, want) {
+		if got := []string{wk.SpaceTitle(p), mark, crumb.Label, wk.FolderLabel(p, p.Folder()+"/notes")}; !slices.Equal(got, want) {
 			t.Errorf("%+v said as %q, want %q", p, got, want)
 		}
 	}

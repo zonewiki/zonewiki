@@ -213,7 +213,7 @@ func TestNoListIsMadeInARemovedPrivateSpace(t *testing.T) {
 			t.Fatal(err)
 		}
 	}, func() { refused("before the swap") })
-	wk.takeSpacesNow()
+	wk.TakeSpacesNow()
 	refused("after the swap")
 }
 
@@ -259,7 +259,7 @@ func TestPuttingIntoARemovedPrivateSpaceSaysItIsGone(t *testing.T) {
 	if err := removeAsked(t, wk); err != nil {
 		t.Fatal(err)
 	}
-	wk.takeSpacesNow()
+	wk.TakeSpacesNow()
 	alice := AsUser("alice")
 	gone := wk.MayPutAt(alice, journalOwner)
 	never := wk.MayPutAt(alice, taskmodel.PrivateSpaceOwner("alice", "nospace"))
@@ -331,7 +331,7 @@ func TestARenameRepointsARemovedPrivateSpacesTasks(t *testing.T) {
 	if err := removeAsked(t, wk); err != nil {
 		t.Fatal(err)
 	}
-	wk.takeSpacesNow()
+	wk.TakeSpacesNow()
 	dir := wk.TaskFiles.Dir(journalOwner)
 	broken := filepath.Join(dir, "closed.json")
 	if err := os.WriteFile(broken, []byte(`[{"id":"j2","title":"[[notes]]"`), 0o600); err != nil {
@@ -355,7 +355,7 @@ func TestARenameRepointsARemovedPrivateSpacesTasks(t *testing.T) {
 	if _, err := wk.MakePrivateSpaceOp(alice, "journal", ""); err != nil {
 		t.Fatal(err)
 	}
-	wk.takeSpacesNow()
+	wk.TakeSpacesNow()
 	if got := wk.FindTasks(alice, "j1"); len(got) != 1 || got[0].Title != "Read [[notes2]]" {
 		t.Errorf("brought back: %d, %+v", len(got), got)
 	}

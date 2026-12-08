@@ -32,7 +32,7 @@ func (wk *Wiki) uploadDir(p Place) string {
 	if p.Shared() {
 		return wk.Cfg.Uploads
 	}
-	folder, ok := wk.keptFolder(p)
+	folder, ok := wk.KeptFolder(p)
 	if !ok {
 		return "" // no one's: it keeps no uploads
 	}
@@ -75,7 +75,7 @@ func (wk *Wiki) TaskUploadPlace(user Asker, id string) (p Place, ok bool) {
 	if wk.Settings().Users == nil {
 		return place.Everyone(), true
 	}
-	if !wk.seesTaskFiles(user, id) && !wk.ClaimUnsaved(user, id) {
+	if !wk.SeesTaskFiles(user, id) && !wk.ClaimUnsaved(user, id) {
 		return Place{}, false
 	}
 	return place.PlaceOfTask(id), true
@@ -95,7 +95,7 @@ func (wk *Wiki) carryTaskFiles(moved []taskfiles.Moved) []string {
 	var paths []string
 	for _, m := range moved {
 		from := m.From
-		if by := wk.unsavedBy(m.ID); m.New && by != "" {
+		if by := wk.UnsavedBy(m.ID); m.New && by != "" {
 			from = taskmodel.UserOwner(by) // its dialog's files, in their uploader's own space
 		} else if m.New {
 			continue
@@ -117,9 +117,9 @@ func (wk *Wiki) carryTaskFiles(moved []taskfiles.Moved) []string {
 }
 
 // keptRel: file in a place's uploads, as its path in the wiki where it is
-// kept (keptFolder: a task's in its space's folder); "" for no one's.
+// kept (KeptFolder: a task's in its space's folder); "" for no one's.
 func (wk *Wiki) keptRel(p Place, file string) string {
-	folder, ok := wk.keptFolder(p)
+	folder, ok := wk.KeptFolder(p)
 	if !ok {
 		return ""
 	}
@@ -172,7 +172,7 @@ func (wk *Wiki) UploadPath(p Place, name string) (string, bool) {
 	if _, keeps := p.Uploads(); !keeps || !pagefiles.UploadNamed(name) || wk.Settings().TasksClosed(p) {
 		return "", false
 	}
-	path := filepath.Join(wk.wikiRoot(), filepath.FromSlash(wk.keptRel(p, name)))
+	path := filepath.Join(wk.WikiRoot(), filepath.FromSlash(wk.keptRel(p, name)))
 	if pagefiles.ResolvePath(path) != path {
 		return "", false
 	}

@@ -150,18 +150,18 @@ func (rq *Req) Who() Asker {
 
 // IsProtected: the home page, a user's private home and a group's home, never renamed or deleted.
 func (wk *Wiki) IsProtected(slug string) bool {
-	return slug == "index" || wk.isPrivateHome(slug) || wk.isGroupHome(slug)
+	return slug == "index" || wk.IsPrivateHome(slug) || wk.IsGroupHome(slug)
 }
 
 // pagesToRewrite: the pages a change rewrites wherever they are, for
 // whoever makes it (links re-pointed for a rename, a folder's move or a
 // note appended; a tag or a list renamed in embeds): IterPages, but for
-// what lies in private/ or groups/ from before spaces/ (inFormerFolders),
+// what lies in private/ or groups/ from before spaces/ (InFormerFolders),
 // which no one sees: written and committed, it would be read in the
 // history by its former place's people. The move into spaces/ itself
 // (upgrade_spaces.go) reads IterPages.
 func (wk *Wiki) pagesToRewrite() []PageFile {
-	return slices.DeleteFunc(wk.IterPages(), func(p PageFile) bool { return wk.inFormerFolders(p.Slug) })
+	return slices.DeleteFunc(wk.IterPages(), func(p PageFile) bool { return wk.InFormerFolders(p.Slug) })
 }
 
 // AllSlugs: every page's slug, sorted, whoever may see the page
@@ -571,12 +571,12 @@ func (wk *Wiki) FindBacklinksIn(pages []PageFile, slug string) []PageRef {
 }
 
 // NoOnesFolder: what is said of slug, a page or a folder no one may write
-// whoever asks, by its name alone (keptNowhere): the name of spaces/
+// whoever asks, by its name alone (KeptNowhere): the name of spaces/
 // itself, or private/ or groups/ at the top, where with users nothing is
 // kept. It tells nothing of whether anything lies there. ok false for any
 // other slug, which is a user's or a group's folder to the refusal.
 func (wk *Wiki) NoOnesFolder(slug string) (why said, ok bool) {
-	folder, spaces, ok := wk.keptNowhere(slug)
+	folder, spaces, ok := wk.KeptNowhere(slug)
 	switch {
 	case !ok:
 		return why, false
@@ -615,7 +615,7 @@ func (wk *Wiki) NotYoursFolder(slug string) said {
 // are committed first only in the files it writes, the moved pages and
 // those whose links it re-points (othersFirst, writtenBy): a draft
 // elsewhere in such a place isn't the move's to commit. A guide the mover
-// doesn't write keeps its links (guideRefused). changed: the files whose
+// doesn't write keeps its links (GuideRefused). changed: the files whose
 // links changed, which the caller commits apart, those the mover writes
 // in their commit and the rest in Zonewiki's (repointedApart,
 // commitRepointed); linkErr: what failed of those (linkErrors), as a file
@@ -653,7 +653,7 @@ func (wk *Wiki) moveWithLinks(user Asker, pairs [][2]string, moves, paths map[st
 			return text
 		}
 		for _, o := range tasksyntax.SortedKeys(moves) {
-			text = wk.rewriteLinksSeenBy(wk.settingsOf(user), text, o, moves[o], "", "", readers)
+			text = wk.rewriteLinksSeenBy(wk.SettingsUnder(user), text, o, moves[o], "", "", readers)
 		}
 		return text
 	}
@@ -702,7 +702,7 @@ func (wk *Wiki) movedText(user Asker, p PageFile, moves, paths map[string]string
 	if moving {
 		newSlug, path = n, paths[n]
 	}
-	rebase := into(wk.PlaceOf(newSlug)) && (moving || !wk.guideRefused(user, p.Slug))
+	rebase := into(wk.PlaceOf(newSlug)) && (moving || !wk.GuideRefused(user, p.Slug))
 	if !rebase && !moving {
 		return pagefiles.FileWrite{}, false, nil
 	}
@@ -712,7 +712,7 @@ func (wk *Wiki) movedText(user Asker, p PageFile, moves, paths map[string]string
 	}
 	text := content
 	if rebase {
-		text = wk.rebaseLinks(wk.settingsOf(user), content, p.Slug, newSlug, moves)
+		text = wk.rebaseLinks(wk.SettingsUnder(user), content, p.Slug, newSlug, moves)
 	}
 	f := pagefiles.FileWrite{Path: path, MayFail: true}
 	if moving {
@@ -762,7 +762,7 @@ func (wk *Wiki) FolderChoices(rq *Req) []FolderChoice {
 		switch {
 		case !wk.CanWrite(rq.Who(), f+"/x"):
 		case f == p.Folder() && (wk.Own(p, rq.Who()) || p.ForMembers()):
-			own = append(own, FolderChoice{Path: f, Label: wk.folderLabel(p, f)})
+			own = append(own, FolderChoice{Path: f, Label: wk.FolderLabel(p, f)})
 		case p.Shared():
 			wiki = append(wiki, FolderChoice{Path: f})
 		case p.Folder() == "":

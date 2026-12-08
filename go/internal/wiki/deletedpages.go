@@ -128,7 +128,7 @@ func (wk *Wiki) readDeletions(revs string) ([]DeletedPage, bool) {
 }
 
 // deletedPageName: slug, a deleted file's path without .md, names a page
-// as the wiki's walk finds pages (walkPages): every part of it a page's,
+// as the wiki's walk finds pages (WalkPages): every part of it a page's,
 // no folder of it hidden or beginning with "_" (an upload's folder, a
 // task's files' at the top and in every space), a user's mark only where
 // it may be. Anything else git holds as .md is no page Deleted Pages lists

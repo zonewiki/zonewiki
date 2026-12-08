@@ -117,7 +117,7 @@ func TestMakePrivateCarriesTheListsWithoutAssigneesOrFollowers(t *testing.T) {
 			t.Errorf("%s isn't the private space's: %+v", n, l)
 		}
 	}
-	if held, err := wk.ownerHolds(shedOwner); err != nil || held.any() {
+	if held, err := wk.OwnerHolds(shedOwner); err != nil || held.Any() {
 		t.Errorf("left in the made space: %+v %v", held, err)
 	}
 	if sp, _ := wk.Space("shed"); !sp.Ended || !sp.EndedPrivate {
@@ -258,7 +258,7 @@ func TestMakePrivateStoppedPartwayKeepsTheSpaceAndItsLists(t *testing.T) {
 	if sp, _ := wk.Space("shed"); sp.Ended {
 		t.Error("the space ended with lists in it")
 	}
-	if held, err := wk.ownerHolds(shedOwner); err != nil || !slices.Equal(slices.Sorted(slices.Values(held.lists)), []string{"later", "todo"}) {
+	if held, err := wk.OwnerHolds(shedOwner); err != nil || !slices.Equal(slices.Sorted(slices.Values(held.lists)), []string{"later", "todo"}) {
 		t.Errorf("left in the made space: %+v %v", held, err)
 	}
 	if _, ok := wk.TaskLists(alice)["private/shed/general"]; !ok || !wk.ownPrivateSpace(alice, "shed") {
@@ -366,7 +366,7 @@ func TestMakePrivateAsksOnceTheKeptListsAreEmptied(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if held, err := wk.ownerHolds(shedPrivate); err != nil || held.tasks != 4 {
+	if held, err := wk.OwnerHolds(shedPrivate); err != nil || held.tasks != 4 {
 		t.Fatalf("the removed space holds %+v, %v; want 4 tasks", held, err)
 	}
 	kept := msgMakePrivateListsKept.With("shed", "shed").String()

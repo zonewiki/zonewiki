@@ -149,7 +149,7 @@ func (wk *Wiki) repinSpaceGenerals() error {
 // general (which would rename, or keep, pins for good), so that the
 // repair leaves all as they were for the next start.
 func (wk *Wiki) spaceGeneralsStrict(set *Settings) (mainHas bool, spaces []Owner, err error) {
-	names, err := wk.madeSpacesOnDisk()
+	names, err := wk.MadeSpacesOnDisk()
 	if err != nil {
 		return false, nil, err
 	}

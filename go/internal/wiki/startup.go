@@ -61,7 +61,7 @@ func (wk *Wiki) StartFromSettings(s *Settings) int {
 	// while Zonewiki was down, its sweep having failed, isn't seen as new.
 	if wk.MissingUsers() == nil {
 		wk.endFormerAdminsLinks(nil, s) // demoted or removed while Zonewiki was down
-		wk.endGoneUsersGrants(nil, s)   // removed while Zonewiki was down
+		wk.EndGoneUsersGrants(nil, s)   // removed while Zonewiki was down
 	}
 	return format
 }
@@ -74,7 +74,7 @@ func (wk *Wiki) StartFromSettings(s *Settings) int {
 // morning's mail, whose loop looks again now (who has an address, and the
 // wiki's timezone, say when it is due) and says so in .zone/wake.
 func (wk *Wiki) settingsTaken(old, s *Settings) {
-	wk.endGoneUsersGrants(old, s)
+	wk.EndGoneUsersGrants(old, s)
 	wk.noshareMu.Lock()
 	clear(wk.noshareCache)
 	wk.noshareMu.Unlock()
@@ -123,7 +123,7 @@ func (wk *Wiki) MakeReady(format int) {
 	// After the move, which reads the last commit's subject to resume.
 	wk.UntrackState() // what git still tracks in .zone/ (gitstore.go)
 	if wk.Settings().Users != nil {
-		_, _ = wk.mixedPast() // the past of the tasks' files kept apart, before anything is committed there
+		_, _ = wk.MixedPast() // the past of the tasks' files kept apart, before anything is committed there
 	}
 	wk.MendTaskFiles()    // a task's files outside its space's folder go there (taskfilesmend.go)
 	wk.DropStagedCopies() // a moved page's copies its move left unplaced (moveuploads.go)
@@ -145,7 +145,7 @@ func (wk *Wiki) mainSpaceOfNewWiki(format int) {
 	if format != 0 || wk.Settings().Users == nil {
 		return
 	}
-	if err := wk.writeMainSpaceAtStart("", true); err != nil { // format 0: this start makes the wiki
+	if err := wk.WriteMainSpaceAtStart("", true); err != nil { // format 0: this start makes the wiki
 		oplog.Logf("%s can't be written (%v): the main space is no one's until it is", people.SpaceFileName(place.MainSpaceFile), err)
 	}
 }

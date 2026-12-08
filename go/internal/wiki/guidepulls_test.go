@@ -191,7 +191,7 @@ func TestANotesAppendMakesTheGuidePullNothingNew(t *testing.T) {
 func TestTakingAFileAwayMakesTheGuidePullInLess(t *testing.T) {
 	t.Parallel()
 	wk := pullsWiki(t, false, map[string]string{})
-	root := wk.wikiRoot()
+	root := wk.WikiRoot()
 	names := []string{"wiki-guide.md", "AGENTS.md", "CLAUDE.md", "a.md", "b.md", "notes/c.md", "notes/d.md", "notes/deep/e.md", "f.md"}
 	rnd := rand.New(rand.NewPCG(1, 2))
 	subset := func(what string, got, of map[string]bool) {
@@ -387,11 +387,11 @@ func TestASpacesGuidesPullsAreReadNearestFirst(t *testing.T) {
 	}
 	bob := AsUser("bob")
 	for _, slug := range []string{"spaces/dev/p", "spaces/dev/q", "spaces/dev/A/x", "spaces/dev/A/y"} {
-		if !wk.guideRefused(bob, slug) {
+		if !wk.GuideRefused(bob, slug) {
 			t.Errorf("bob writes %s, which the space's guide pulls in", slug)
 		}
 	}
-	if wk.guideRefused(bob, "spaces/dev/z") {
+	if wk.GuideRefused(bob, "spaces/dev/z") {
 		t.Error("a page no guide pulls in is a guide's")
 	}
 }
@@ -405,7 +405,7 @@ func TestTakingAFileAwayMakesASpacesGuidePullInLess(t *testing.T) {
 	wk, _ := configWiki(t, entriesUser("alice", ""))
 	writeSpace(t, wk, place.MainSpaceFile, "members = everyone:writes, admins:owns\n")
 	writeSpace(t, wk, "dev", "members = alice:owns\n")
-	root := wk.wikiRoot()
+	root := wk.WikiRoot()
 	names := []string{"AGENTS.md", "A/AGENTS.md", "A/B/CLAUDE.md", "a.md", "b.md", "A/c.md", "A/d.md", "A/B/e.md", "f.md"}
 	rnd := rand.New(rand.NewPCG(3, 4))
 	file := func(name string) string {
@@ -566,7 +566,7 @@ func TestTheWikisGuideInAnotherCasePullsIn(t *testing.T) {
 		t.Errorf("Wiki-Guide's pull isn't read: %v", wk.readGuidePulls(nil))
 	}
 	text := "# Guide\n\n@notes/style.md\n@diary.md\n"
-	if err := wk.guidePullRefused(AsUser("dana"), wk.SafePath("Wiki-Guide"), text); err == nil {
+	if err := wk.GuidePullRefused(AsUser("dana"), wk.SafePath("Wiki-Guide"), text); err == nil {
 		t.Error("dana makes Wiki-Guide pull in the diary")
 	}
 }

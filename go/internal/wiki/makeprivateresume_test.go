@@ -24,7 +24,7 @@ func makePrivateResumeState(t *testing.T, wk *Wiki) []string {
 	var out []string
 	for _, dir := range []string{"spaces/~/alice", "spaces/shed"} {
 		root := filepath.Join(wk.Cfg.Data, dir)
-		if missing(root) {
+		if Missing(root) {
 			continue
 		}
 		for p, text := range filesUnder(t, root) {
@@ -43,7 +43,7 @@ func makePrivateResumeState(t *testing.T, wk *Wiki) []string {
 			out = append(out, fmt.Sprintf("task %s of %s in %s: %q %v", id, owner, task.List, task.Assignee, task.Followers))
 		}
 	}
-	held, err := wk.ownerHolds(shedOwner)
+	held, err := wk.OwnerHolds(shedOwner)
 	sp, _ := wk.Space("shed")
 	out = append(out, fmt.Sprintf("made space holds %+v %v, ended %v private %v", held, err, sp.Ended, sp.EndedPrivate))
 	slices.Sort(out)
@@ -251,7 +251,7 @@ func TestMakePrivateAgainRefusesAFolderWhosePlainNamesAreHers(t *testing.T) {
 		!strings.Contains(err.Error(), "Only me") {
 		t.Fatalf("made private again: %v", err)
 	}
-	if !maps.Equal(before, filesUnder(t, filepath.Join(wk.Cfg.Data, "spaces"))) || !missing(wk.StatePath(people.SpaceFilesDir, privateSpaceFile("alice", "shed"))) {
+	if !maps.Equal(before, filesUnder(t, filepath.Join(wk.Cfg.Data, "spaces"))) || !Missing(wk.StatePath(people.SpaceFilesDir, privateSpaceFile("alice", "shed"))) {
 		t.Error("something was written")
 	}
 	if got := shownList(wk, "errands", page); got != "alice:errands" {

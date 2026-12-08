@@ -118,7 +118,7 @@ func TestAPrivateSpacesFileFailsClosed(t *testing.T) {
 	if err := os.MkdirAll(wk.StatePath(people.SpaceFilesDir, "~alice", "folder"), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	wk.takeSpacesNow()
+	wk.TakeSpacesNow()
 	if got := wk.PlaceOf("spaces/~/alice/folder/x"); got != alice {
 		t.Errorf("a folder as the file: %+v", got)
 	}
@@ -130,7 +130,7 @@ func TestAPrivateSpacesFileFailsClosed(t *testing.T) {
 	if err := os.Remove(wk.StatePath(people.SpaceFilesDir, "~alice", "journal")); err != nil {
 		t.Fatal(err)
 	}
-	wk.takeSpacesNow()
+	wk.TakeSpacesNow()
 	if got := wk.PlaceOf("spaces/~/alice/journal/x"); got != alice {
 		t.Errorf("its file taken away: %+v", got)
 	}
@@ -149,7 +149,7 @@ func TestAnUnreadSpaceBookLeavesPrivateSpacesFolders(t *testing.T) {
 	if err := os.WriteFile(dir, []byte("not a folder"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	log := stderrOf(t, wk.takeSpacesNow)
+	log := stderrOf(t, wk.TakeSpacesNow)
 	if got := wk.PlaceOf("spaces/~/alice/journal/x"); got != (Place{Kind: place.OfUser, Name: "alice"}) || !wk.CanSee(AsUser("alice"), "spaces/~/alice/journal/x") {
 		t.Errorf("%+v", got)
 	}
@@ -306,7 +306,7 @@ func TestPrivatePlacesHoldThePrivateSpaces(t *testing.T) {
 	if err := os.WriteFile(dir, []byte("x"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	stderrOf(t, wk.takeSpacesNow)
+	stderrOf(t, wk.TakeSpacesNow)
 	if got := wk.PrivatePlaces(AsUser("alice")); !slices.Equal(got, []Place{{Kind: place.OfUser, Name: "alice"}}) {
 		t.Errorf("the book unreadable: %+v", got)
 	}

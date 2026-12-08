@@ -263,7 +263,7 @@ func MayNameHidden(msg string) bool {
 }
 
 // CommitSplit: a commit's files, those its reader sees and those they
-// don't (pastSeer.split); unknown: git gave none (a merge it wasn't asked of
+// don't (PastSeer.split); unknown: git gave none (a merge it wasn't asked of
 // right, a failed call), so it is seen whole by no one.
 type CommitSplit struct {
 	Seen, Hidden []FileChange

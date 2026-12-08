@@ -42,13 +42,13 @@ func setMembers(f *settingsfile.File, s *Settings, group string, members []strin
 func (wk *Wiki) MakeGroupOp(user Asker, nameText, people string) (string, error) {
 	s := wk.LatestSettings()
 	if !wk.MayMakeGroup(s, user) {
-		return "", errReadOnly
+		return "", ErrReadOnly
 	}
 	name, err := OneGroupName(nameText)
 	if err != nil {
 		return "", err
 	}
-	members, err := usersNamed(s, people)
+	members, err := UsersNamed(s, people)
 	if err != nil {
 		return "", err
 	}
@@ -83,11 +83,11 @@ func (wk *Wiki) GroupPeopleOp(user Asker, group, people, owners string) (left []
 	if !place.GroupNameRE.MatchString(group) || !slices.Contains(KnownGroups(before), group) || !wk.ManagesGroup(before, user.Name, group) {
 		return nil, refusal.ErrNotFound
 	}
-	members, err := usersNamed(before, people)
+	members, err := UsersNamed(before, people)
 	if err != nil {
 		return nil, err
 	}
-	own, err := usersNamed(before, owners)
+	own, err := UsersNamed(before, owners)
 	if err != nil {
 		return nil, err
 	}

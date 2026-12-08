@@ -39,9 +39,9 @@ func (ac *Access) unsavedRecord(id string) (pagefiles.UnsavedFile, bool) {
 	return u, true
 }
 
-// unsavedBy: who put the first file in the folder of the task id while no
+// UnsavedBy: who put the first file in the folder of the task id while no
 // task had it, "" for none (also once a task was made with it).
-func (ac *Access) unsavedBy(id string) string {
+func (ac *Access) UnsavedBy(id string) string {
 	ac.unsavedFiles.Lock()
 	defer ac.unsavedFiles.Unlock()
 	ac.loadUnsaved()
@@ -68,7 +68,7 @@ func (ac *Access) writeUnsaved() error {
 // which no task has (in any case of the id: Find) and nothing is in yet
 // (also as the file system spells it), and which nobody claimed: it is
 // theirs from now on, until a task has the id. False for anything else: a
-// task's folder (seesTaskFiles answers for it), another's, or one with
+// task's folder (SeesTaskFiles answers for it), another's, or one with
 // files and no record in any space's folder (a task deleted for good, a
 // record forgotten), and
 // for an asker that may keep no such folder (keepsUnsaved).
@@ -82,7 +82,7 @@ func (ac *Access) ClaimUnsaved(user Asker, id string) bool {
 	if _, ok := ac.unsavedRecord(id); ok {
 		return false
 	}
-	if ac.taskFolderAnywhere(id) {
+	if ac.TaskFolderAnywhere(id) {
 		return false
 	}
 	ac.unsavedFiles.by[id] = pagefiles.UnsavedFile{By: user.Name, At: ac.Now().Format("2006-01-02T15:04")}
@@ -94,8 +94,8 @@ func (ac *Access) ClaimUnsaved(user Asker, id string) bool {
 	return true
 }
 
-// dropUnsaved: a task has the id now: its files are its readers'.
-func (ac *Access) dropUnsaved(id string) {
+// DropUnsaved: a task has the id now: its files are its readers'.
+func (ac *Access) DropUnsaved(id string) {
 	ac.unsavedFiles.Lock()
 	defer ac.unsavedFiles.Unlock()
 	ac.loadUnsaved()

@@ -630,7 +630,7 @@ def guides(client, git_wiki_dir, monkeypatch):
 class TestGuidesAreAnAdmins:
     """Every user's assistant follows the guides, so with users only an
     admin writes the wiki's guide, and only the main space's owners (the
-    admins, by its first list) a guide of its folders (guideRefused in
+    admins, by its first list) a guide of its folders (GuideRefused in
     go/internal/wiki/access.go)."""
 
     @pytest.mark.parametrize("slug", GUIDES)

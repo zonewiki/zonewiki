@@ -66,7 +66,7 @@ func MembershipAs(r SpaceRole) Membership {
 	return NotIn
 }
 
-// MemberEntry: one entry of a place's member list (members): who it
+// MemberEntry: one entry of a place's member list (Members): who it
 // takes in (everyone, a user by name, a group's members, every user, the
 // admins) and as what. Its zero value takes in no one and covers nothing.
 type MemberEntry struct {
@@ -87,7 +87,7 @@ const (
 	theAdmins                  // whoever has the admin role
 )
 
-// MemberList: a place's member list (members): its entries, and for
+// MemberList: a place's member list (Members): its entries, and for
 // a made space's and the main space's, the lookups that answer who is in
 // it at the size of a company (by a user's name, by a group's), and that
 // no account that can't be used is in it.
@@ -106,7 +106,7 @@ type MemberList struct {
 	archived bool
 }
 
-// Entries: the list's entries as written (members): shared, read, never
+// Entries: the list's entries as written (Members): shared, read, never
 // changed.
 func (l MemberList) Entries() []MemberEntry { return l.entries }
 
@@ -382,7 +382,7 @@ func (l MemberList) MembershipIn(s *Settings, name string, readsOnly bool) Membe
 	}
 }
 
-// UserIn: the list l, a place's (members), takes in the user of that name
+// UserIn: the list l, a place's (Members), takes in the user of that name
 // under the settings s, asked as themselves: member's answer for
 // AsUser(name), who has every limit open, for a user the settings know.
 // What a place's people are (PlaceSeers) and whom a watch follows to it
@@ -411,7 +411,7 @@ func (s *Settings) TasksClosed(p place.Place) bool {
 }
 
 // ReadByNoOne: no one reads what is kept at p: its list takes in no one
-// (members): no one's (spaces/~/name of a removed user, a folder that is no
+// (Members): no one's (spaces/~/name of a removed user, a folder that is no
 // space's), a made space without a file. A move's links aren't written
 // there (linksInto), though such a place is within a main space with
 // everyone in it (Within).
@@ -422,14 +422,14 @@ func (s *Settings) ReadByNoOne(p place.Place) bool {
 
 // UsersWhere: the users of the settings s who can sign in (not disabled)
 // of whom in says yes, each asked as themselves, A–Z: of a place without a
-// member list, who is in it and who writes there (placePeople: a task's
+// member list, who is in it and who writes there (PlacePeople: a task's
 // files).
 func UsersWhere(s *Settings, in func(user asker.Asker) bool) []string {
 	return s.People().where(func(name string) bool { return in(asker.User(name)) })
 }
 
 // PeopleWhere: the people of a place without a member list under the
-// settings s (placePeople): the users who can sign in of whom sees says
+// settings s (PlacePeople): the users who can sign in of whom sees says
 // yes, and those of them of whom writes does, each asked as themselves,
 // A–Z, worked out on every call.
 func PeopleWhere(s *Settings, sees, writes func(user asker.Asker) bool) PeopleOf {
@@ -439,7 +439,7 @@ func PeopleWhere(s *Settings, sees, writes func(user asker.Asker) bool) PeopleOf
 // settingsPeople: who is in what under one set of settings, worked out
 // from them once and kept on them (Settings.people): the users who can
 // sign in, A–Z; each group's people (MemberOf); and each place's people,
-// writers and owners (placePeople), each the first time it is asked. Nothing here
+// writers and owners (PlacePeople), each the first time it is asked. Nothing here
 // is read from anywhere but the settings it was made of, the spaces' files
 // as they read them (Settings.spaces) included, and the settings are never
 // changed once made: a reload, a change of a space's file, a user disabled
@@ -457,13 +457,13 @@ type settingsPeople struct {
 	groups map[string][]string // each group's people (GroupsOf), A–Z
 
 	mu     sync.Mutex
-	places map[place.Place]PeopleOf // each place the settings know asked about so far (placePeople, kept)
+	places map[place.Place]PeopleOf // each place the settings know asked about so far (PlacePeople, kept)
 }
 
 // PeopleOf: a place's people (in), those of them whose role there writes
 // (writers: members and owners, not who reads alone; an ended space's as
 // its roles say, so its tasks stay whose they were) and those it takes in
-// as owners (owners), A–Z, as placePeople gives them: shared, never changed.
+// as owners (owners), A–Z, as PlacePeople gives them: shared, never changed.
 type PeopleOf struct {
 	in, writers, owners []string
 }
@@ -571,7 +571,7 @@ func (f *settingsPeople) Place(p place.Place, list MemberList) PeopleOf {
 // Listed: the people a member list takes in (the users who can sign in,
 // asked as themselves: UserIn), those of them its roles let write and
 // those it takes in as owners, A–Z, worked out on every call: a place's
-// (place, which keeps them) or a list not written yet (listPeople).
+// (place, which keeps them) or a list not written yet (ListPeople).
 func (f *settingsPeople) Listed(list MemberList) (got PeopleOf) {
 	got.in = f.where(func(name string) bool { return list.UserIn(f.of, name) })
 	for _, name := range got.in {
@@ -600,7 +600,7 @@ func (f *settingsPeople) Kept(p place.Place) bool {
 }
 
 // WithinIn: Within under the settings s, which a move asks of its mover's
-// (settingsOf: Share…'s, with the made space it moves into).
+// (SettingsUnder: Share…'s, with the made space it moves into).
 func (s *Settings) WithinIn(p, q place.Place) bool {
 	outer, _ := s.MembersIn(q)
 	if slices.ContainsFunc(outer.entries, func(o MemberEntry) bool { return o.who == anyone }) {

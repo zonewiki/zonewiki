@@ -72,7 +72,7 @@ type listRenamePlan struct {
 // list, and in user's own personal space (followsInto, as a moved page's
 // links follow): a page or a task of a place some of whose readers don't
 // see it keeps the old address, which tells them nothing of it; and, as
-// their follows, the pins of everyone who sees it (pinOwners). A private
+// their follows, the pins of everyone who sees it (PinOwners). A private
 // list's only its owner's.
 //
 // check (a door's own, optional) is asked before anything is written, with
@@ -175,7 +175,7 @@ func (wk *Wiki) PlanListRename(user Asker, l ListInfo, name string) (*listRename
 // anew, where every reader sees it where it is then (followsInto); whose
 // tasks' text that is, its own place's always (its tasks say its name, and
 // go where it goes); and the registries of its place, of to, and of who sees it
-// there and is such a place (pinOwners).
+// there and is such a place (PinOwners).
 func (wk *Wiki) newListPlan(user Asker, l ListInfo, to Owner, name string) (*listRenamePlan, error) {
 	into := wk.followsInto(user, []Place{wk.OwnerPlace(to)})
 	var owners []Owner
@@ -188,7 +188,7 @@ func (wk *Wiki) newListPlan(user Asker, l ListInfo, to Owner, name string) (*lis
 	if to != l.Owner {
 		pins = append(pins, to)
 	}
-	for _, o := range wk.pinOwners(ListInfo{Owner: to}) {
+	for _, o := range wk.PinOwners(ListInfo{Owner: to}) {
 		if !slices.Contains(pins, o) && into(wk.OwnerPlace(o)) {
 			pins = append(pins, o)
 		}
@@ -292,13 +292,13 @@ func (p *listRenamePlan) ownTextMoved(tasks []*Task) {
 }
 
 // scanPages: the pages in the plan: those of the places whose text names
-// the list anew (into), but a guide user doesn't write (guideRefused, as a
+// the list anew (into), but a guide user doesn't write (GuideRefused, as a
 // moved page's links), each with its new text; those user sees are what
 // the rename will say it changed.
 func (p *listRenamePlan) scanPages(wk *Wiki, user Asker) error {
 	for _, page := range wk.pagesToRewrite() {
 		o := wk.listsHome(page.Slug)
-		if !p.into(wk.PlaceOf(page.Slug)) || wk.guideRefused(user, page.Slug) {
+		if !p.into(wk.PlaceOf(page.Slug)) || wk.GuideRefused(user, page.Slug) {
 			continue
 		}
 		text, err := pagefiles.ReadText(page.Path)

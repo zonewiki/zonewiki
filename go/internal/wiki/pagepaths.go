@@ -50,7 +50,7 @@ func (ac *Access) SafePath(slug string) string {
 			return ""
 		}
 	}
-	target := filepath.Join(ac.wikiRoot(), filepath.FromSlash(clean+".md"))
+	target := filepath.Join(ac.WikiRoot(), filepath.FromSlash(clean+".md"))
 	if pagefiles.ResolvePath(target) != target {
 		return ""
 	}
@@ -61,10 +61,10 @@ func (ac *Access) SafePath(slug string) string {
 	return target
 }
 
-// wikiRoot: the wiki's folder, its symlinks followed (cfg.Data is so from
+// WikiRoot: the wiki's folder, its symlinks followed (cfg.Data is so from
 // the start, but a test may set another), which SafePath finds pages in;
 // kept in wikiRoots.
-func (ac *Access) wikiRoot() string {
+func (ac *Access) WikiRoot() string {
 	ac.wikiRoots.Lock()
 	defer ac.wikiRoots.Unlock()
 	if ac.wikiRoots.data != ac.Cfg.Data || ac.wikiRoots.root == "" {
@@ -81,18 +81,18 @@ func (ac *Access) wikiRoot() string {
 func (ac *Access) IterPages() []PageFile {
 	ac.PageWalks.Add(1)
 	var out []PageFile
-	ac.walkPages("", func(p PageFile) bool { out = append(out, p); return true }, nil)
+	ac.WalkPages("", func(p PageFile) bool { out = append(out, p); return true }, nil)
 	return out
 }
 
-// walkPages: IterPages' walk, each page handed to page, which answers
+// WalkPages: IterPages' walk, each page handed to page, which answers
 // false to end it; and, when marked isn't nil, what it skips for a "~"
 // alone (UserMarkPlaced) handed to marked, by its path as on disk: a
 // page's file, or a folder's (with "/") that holds a page, nothing in it
 // besides (StrayMarks). A folder under ("" none) keeps it to the pages in
 // that folder and below, going into no other, the folders it is in judged
 // as on the whole walk.
-func (ac *Access) walkPages(under string, page func(PageFile) bool, marked func(rel string)) {
+func (ac *Access) WalkPages(under string, page func(PageFile) bool, marked func(rel string)) {
 	root := ac.Cfg.Data
 	_ = filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
 		if err != nil || p == root || d.Type()&fs.ModeSymlink != 0 {

@@ -105,7 +105,7 @@ func TestALimitKeptBeforeSpacesReachesWhatItDid(t *testing.T) {
 			for _, p := range []struct {
 				name string
 				p    Place
-			}{{"main", place.Everyone()}, {"dev", spacePlace("dev")}, {"ops", spacePlace("ops")}} {
+			}{{"main", place.Everyone()}, {"dev", SpacePlace("dev")}, {"ops", SpacePlace("ops")}} {
 				if wk.Sees(p.p, g.Less.Asker("alice")) {
 					got = append(got, p.name)
 				}
@@ -117,7 +117,7 @@ func TestALimitKeptBeforeSpacesReachesWhatItDid(t *testing.T) {
 	}
 	check("as kept")
 	// Any change of the file writes every connection back, as spaces.
-	if err := wk.regroupGrants([]string{"nosuch"}, ""); err != nil {
+	if err := wk.RegroupGrants([]string{"nosuch"}, ""); err != nil {
 		t.Fatal(err)
 	}
 	check("written back")
@@ -208,13 +208,13 @@ func TestASpacesEndTakesItOutOfEveryLimit(t *testing.T) {
 		"old-dev":  `"groups": ["dev"]`,
 	})
 	wk.AuthCodes.ByHash["code"] = AuthCode{User: "alice", Less: Less{Spaces: &[]string{"dev"}}}
-	if err := wk.regroupGrants([]string{"ops"}, "crew"); err != nil {
+	if err := wk.RegroupGrants([]string{"ops"}, "crew"); err != nil {
 		t.Fatal(err)
 	}
 	if got := limitOf(t, wk, "dev-ops"); got != "crew dev" {
 		t.Errorf("renamed: %q", got)
 	}
-	if err := wk.regroupGrants([]string{"dev"}, ""); err != nil {
+	if err := wk.RegroupGrants([]string{"dev"}, ""); err != nil {
 		t.Fatal(err)
 	}
 	for client, want := range map[string]string{"only-dev": "", "dev-ops": "crew", "main-dev": "main", "all": "all", "old-dev": "main"} {
@@ -229,14 +229,14 @@ func TestASpacesEndTakesItOutOfEveryLimit(t *testing.T) {
 	// neither.
 	g := wk.GrantOf("token-only-dev")
 	writeSpace(t, wk, "dev", "members = alice:owns\n")
-	for _, p := range []Place{place.Everyone(), spacePlace("dev"), spacePlace("ops")} {
+	for _, p := range []Place{place.Everyone(), SpacePlace("dev"), SpacePlace("ops")} {
 		if wk.Sees(p, g.Less.Asker("alice")) {
 			t.Errorf("only dev, ended: reaches %+v", p)
 		}
 	}
 	// A wiki that never had a connection gets no file by an end.
 	other := membersWiki(t)
-	if err := other.regroupGrants([]string{"dev"}, ""); err != nil {
+	if err := other.RegroupGrants([]string{"dev"}, ""); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(other.grantsPath()); !os.IsNotExist(err) {
@@ -282,7 +282,7 @@ func TestWhatAConnectionReachesNamesOnlyTheUsersSpaces(t *testing.T) {
 	if err := wk.SetSpaceTitle("", "design", "Secret merger"); err != nil {
 		t.Fatal(err)
 	}
-	if wk.Sees(spacePlace("design"), AsUser("alice")) {
+	if wk.Sees(SpacePlace("design"), AsUser("alice")) {
 		t.Fatal("alice is in design")
 	}
 	l := Less{Spaces: &[]string{place.MainSpaceName, "ops", "design"}}
@@ -290,7 +290,7 @@ func TestWhatAConnectionReachesNamesOnlyTheUsersSpaces(t *testing.T) {
 		t.Errorf("while in ops: %q, want %q", got, want)
 	}
 	writeSpace(t, wk, "ops", "title = Moved on\nmembers = vera:owns\n") // she is out, the title changed
-	if wk.Sees(spacePlace("ops"), AsUser("alice")) {
+	if wk.Sees(SpacePlace("ops"), AsUser("alice")) {
 		t.Fatal("alice is still in ops")
 	}
 	if got, want := wk.ReachSaid(AsUser("alice"), l), "the space Wiki and 2 spaces you're not in; your private pages, notes and tasks"; got != want {
@@ -414,7 +414,7 @@ func TestAConnectionWrittenWhileTheGoneUsersAreEndedIsEndedToo(t *testing.T) {
 	may := func(string) bool {
 		// Allowed under the set before; the end of the gone users'
 		// connections starts before this connection is written.
-		go func() { wk.endGoneUsersGrants(nil, without); close(done) }()
+		go func() { wk.EndGoneUsersGrants(nil, without); close(done) }()
 		select {
 		case <-done:
 		case <-time.After(300 * time.Millisecond):
@@ -467,7 +467,7 @@ func TestTheEndOfTheGoneUsersConnectionsLogsAnUnreadableFile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := stderrOf(t, func() { wk.endGoneUsersGrants(nil, without) }); !strings.Contains(got, "ending the connections of who is no user any more: reading the connections:") {
+	if got := stderrOf(t, func() { wk.EndGoneUsersGrants(nil, without) }); !strings.Contains(got, "ending the connections of who is no user any more: reading the connections:") {
 		t.Errorf("log: %q", got)
 	}
 }
@@ -519,8 +519,8 @@ func TestAConnectionOfAUserRemovedWhileUnreadableEndsWhenTheNameComesBack(t *tes
 	with := wk.Settings()
 	without := *with
 	without.Users = map[string]*User{"alice": with.Users["alice"]}
-	endingsRemovedWhileUnreadable(t, wk.grantsPath(), func() { wk.endGoneUsersGrants(with, &without) })
-	wk.endGoneUsersGrants(&without, with)
+	endingsRemovedWhileUnreadable(t, wk.grantsPath(), func() { wk.EndGoneUsersGrants(with, &without) })
+	wk.EndGoneUsersGrants(&without, with)
 	if g := wk.GrantOf(tokens.Access); g != nil {
 		t.Errorf("the old connection lives on for the new bob: %+v", g)
 	}

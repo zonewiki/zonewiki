@@ -476,7 +476,7 @@ func (wk *Wiki) writeSpacesPages(m *spacesMove) error {
 	}
 	return fmt.Errorf("%s changed since the move into spaces/ began, so their links to private/ and groups/ aren't re-pointed: "+
 		"the next start keeps them as they are and finishes the move (re-point their links by hand then); to have them re-pointed instead, "+
-		"take the change back first (git diff says it)", namesOr(changed, 5))
+		"take the change back first (git diff says it)", NamesOr(changed, 5))
 }
 
 // tasksToSpaces re-points the links in the tasks (titles and notes) to the
@@ -692,7 +692,7 @@ func (m *spacesMove) logSpacesMoved() {
 		nothing = "; nothing moved now"
 	}
 	if len(before) > 0 {
-		oplog.Logf("finished the move into spaces/ that a start began: it had moved %s%s", namesOr(before, 10), nothing)
+		oplog.Logf("finished the move into spaces/ that a start began: it had moved %s%s", NamesOr(before, 10), nothing)
 	} else {
 		oplog.Logf("finished the move into spaces/ that a start began%s", nothing)
 	}

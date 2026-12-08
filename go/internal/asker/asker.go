@@ -34,7 +34,7 @@ type Asker struct {
 	// Under: the settings it is asked under where they aren't those in
 	// effect, opaque here (nil: those in effect): a write is asked again
 	// under a change that waits for the requests running (go/internal/wiki:
-	// settingsOf, underBoth).
+	// SettingsUnder, UnderBoth).
 	Under any
 }
 

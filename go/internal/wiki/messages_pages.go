@@ -51,7 +51,7 @@ const (
 
 // A folder that isn't the user's, the part after its name (NotYoursFolder):
 // a group's they aren't in, another user's; or, with users, what is no
-// one's by its name alone (keptNowhere): the name of spaces/ itself,
+// one's by its name alone (KeptNowhere): the name of spaces/ itself,
 // private/ or groups/ at the wiki's top.
 const (
 	msgFolderGroupNotYours message = "that folder is a space's you aren't in"
@@ -167,7 +167,7 @@ const (
 	msgImportNoNotes message = "The zip holds no markdown notes (.md files): there is nothing to import."
 )
 
-// Moving a place's folder whole (folderMoveRefused).
+// Moving a place's folder whole (FolderMoveRefused).
 const (
 	msgPlaceFolderCantBePage   message = "Nothing was moved: %s can't be a page (a folder on the way is a link, or a name the files can't have)."
 	msgPlaceFolderWouldBeGuide message = "Nothing was moved: %s would be a page a guide pulls in, which every user's assistant follows, so only an admin of this wiki changes it. Choose another name, or ask an admin."
@@ -225,7 +225,7 @@ const (
 // Moving pages to another space, asked first (moveQuestion): what moves
 // (one page: tasklogic.MsgQuoted; several), then the question with it: who no longer
 // sees it and the space it leaves, who sees it for the first time, the space it goes to by its
-// title and its list (spaceWords), who sees it now, and that its versions
+// title and its list (SpaceWords), who sees it now, and that its versions
 // so far stay with the space it leaves; a folder's pages that
 // go between other spaces too, one such question after another.
 const (
@@ -240,7 +240,7 @@ const (
 	msgMoveAskKeptMany message = "%s Their earlier versions stay with %s."
 )
 
-// A space as a move's question names it (spaceWords): the main space, the
+// A space as a move's question names it (SpaceWords): the main space, the
 // wiki's guide (its title, its list, its list with its verb), a user's
 // personal space, a list of more than eight entries, the list with its
 // verb (one entry, several).

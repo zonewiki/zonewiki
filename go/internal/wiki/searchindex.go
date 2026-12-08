@@ -157,7 +157,7 @@ func (x *DocIndex) searchWhereID(text string, limit int, accept func(id int, d *
 // lists' tasks, no one's; a place's pages that say tasks' titles are with
 // its tasks), and each place's docs have an index of their own (PlaceDocs),
 // the shared place's as any other's. A search reads the indexes of the places
-// its asker sees (SeenBy: Sees, seesTasksAt), and no other: the words, counts and lengths
+// its asker sees (SeenBy: Sees, SeesTasksAt), and no other: the words, counts and lengths
 // of what a viewer doesn't see take no part in their ranking (document
 // frequencies, lengths and the vocabulary typo matching draws on would
 // otherwise show through). No index is taken to be every asker's: the
@@ -262,10 +262,10 @@ func (wk *Wiki) PlaceOfDoc(d *SearchDoc) DocPlace {
 // SeenBy: user's search reads the place's docs: who finds what is there
 // (Finds: the wiki's guide only who is in the main space), and its
 // tasks, with the pages that say tasks' titles, who sees tasks there
-// (seesTasksAt: no visitor) and finds what is there: a page of the wiki's
+// (SeesTasksAt: no visitor) and finds what is there: a page of the wiki's
 // guide that names a task is no more found than one that doesn't.
 func (p DocPlace) SeenBy(wk *Wiki, user Asker) bool {
-	return wk.Finds(p.Place, user) && (!p.Tasks || wk.seesTasksAt(user, p.Place))
+	return wk.Finds(p.Place, user) && (!p.Tasks || wk.SeesTasksAt(user, p.Place))
 }
 
 // PlaceDocs: the docs of a place, in order, with their index: made when
@@ -332,7 +332,7 @@ func MaxChanges(n int) int { return max(32, n/50) }
 // placesKey: what the docs' places (PlaceOfDoc) are read from besides the
 // docs: which users there are (nothing is private without users), the
 // spaces' files as read (spaceBook.key), and the pages the wiki's guide
-// pulls in (wikiGuidePulls), so that a settings reload, a space file's
+// pulls in (WikiGuidePulls), so that a settings reload, a space file's
 // change or a line of the guide splits the docs again though none changed.
 func (wk *Wiki) placesKey() string {
 	s := wk.Settings()
@@ -340,7 +340,7 @@ func (wk *Wiki) placesKey() string {
 		return ""
 	}
 	return "users:" + strings.Join(tasksyntax.SortedKeys(s.Users), ",") + "\x00spaces:" + s.Spaces().Key() +
-		"\x00guide:" + strings.Join(tasksyntax.SortedKeys(wk.wikiGuidePulls()), ",")
+		"\x00guide:" + strings.Join(tasksyntax.SortedKeys(wk.WikiGuidePulls()), ",")
 }
 
 // Get: the index rq searches (nil: Zonewiki itself, over everything): that

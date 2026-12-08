@@ -87,9 +87,9 @@ func (wk *Wiki) ListOnPage(ref, page string, lists map[string]ListInfo) (ListInf
 	return tasksyntax.ResolveListIn(ref, wk.listsHome(page), lists)
 }
 
-// listsHome: whose lists a plain name means on page (listsOwnerAt): its
+// listsHome: whose lists a plain name means on page (ListsOwnerAt): its
 // space's.
-func (wk *Wiki) listsHome(page string) Owner { return wk.listsOwnerAt(page) }
+func (wk *Wiki) listsHome(page string) Owner { return wk.ListsOwnerAt(page) }
 
 // ListRefsOn: the addresses of lists as page writes them (ListRefOn): a
 // list of the page's space by its name alone, the main space's from another
@@ -225,7 +225,7 @@ func (wk *Wiki) MineParams(user Asker) TasksParams {
 // changed, in a commit by user; was: the params as the dialog saw them.
 func (wk *Wiki) SetMineParams(user Asker, was string, set map[string]string) error {
 	owner := wk.MineOwner(user)
-	if err := wk.capRefused(user, wk.OwnerPlace(owner)); err != nil {
+	if err := wk.CapRefused(user, wk.OwnerPlace(owner)); err != nil {
 		return err
 	}
 	set, err := tasksyntax.CheckEmbedSettings(set, tasksyntax.MineSettingKeys)
@@ -265,7 +265,7 @@ func (wk *Wiki) MineOrder(user Asker) []string {
 // is written, and no list's order changes.
 func (wk *Wiki) ReorderMine(user Asker, message string, moves func(order []string) ([]TaskMove, error)) error {
 	owner := wk.MineOwner(user)
-	if err := wk.capRefused(user, wk.OwnerPlace(owner)); err != nil {
+	if err := wk.CapRefused(user, wk.OwnerPlace(owner)); err != nil {
 		return err
 	}
 	if wk.LacksPrivate(user) {
@@ -422,7 +422,7 @@ func (wk *Wiki) cleanGroup(user Asker, text string) (string, error) {
 // (ListAddress.Space, "" read as where there is no page: the main space;
 // "main", "private" user's own, "private/<space>" one of their private
 // spaces, a made space's name), and whether user
-// sees the tasks kept there (seesTasksAt). False alike for a word that
+// sees the tasks kept there (SeesTasksAt). False alike for a word that
 // names no space, a space they aren't in and one their connection wasn't
 // given, so what says so tells nothing of which spaces there are; without
 // users the main space is the only one.
@@ -437,7 +437,7 @@ func (wk *Wiki) ListSpaceOwner(user Asker, word string) (Owner, bool) {
 	if _, made := owner.Group(); made && wk.Settings().Users == nil {
 		ok = false
 	}
-	return owner, ok && wk.seesTasksAt(user, wk.OwnerPlace(owner))
+	return owner, ok && wk.SeesTasksAt(user, wk.OwnerPlace(owner))
 }
 
 // newListAsked: the name and the place of the list user asks to make
@@ -812,10 +812,10 @@ func (wk *Wiki) planListDelete(user Asker, l ListInfo, target *ListInfo, wontDo 
 		target = general
 	}
 	// The refs to it: in its owner's registry, and the pins of who sees it
-	// (pinOwners), as their follows go; no other place's registry.
+	// (PinOwners), as their follows go; no other place's registry.
 	owners := []Owner{l.Owner}
 	if !l.Private() {
-		owners = append(owners, slices.DeleteFunc(wk.pinOwners(l), func(o Owner) bool { return o == l.Owner })...)
+		owners = append(owners, slices.DeleteFunc(wk.PinOwners(l), func(o Owner) bool { return o == l.Owner })...)
 	}
 	plan := &tasksyntax.ListDeletePlan{List: l, Regs: map[Owner]*taskfiles.Registry{}}
 	for _, o := range owners {
@@ -1081,7 +1081,7 @@ func (wk *Wiki) moveStopped(user Asker, to Owner, written []string, err error) e
 // (their registry); without users the wiki's.
 func (wk *Wiki) PinListOp(user Asker, ref, pin string) error {
 	owner := wk.pinOwner(user)
-	if err := wk.capRefused(user, wk.OwnerPlace(owner)); err != nil {
+	if err := wk.CapRefused(user, wk.OwnerPlace(owner)); err != nil {
 		return err
 	}
 	if wk.LacksPrivate(user) {
@@ -1128,7 +1128,7 @@ func (wk *Wiki) PinListOp(user Asker, ref, pin string) error {
 // they have writes nothing.
 func (wk *Wiki) PinOrderOp(user Asker, refs []string) error {
 	owner := wk.pinOwner(user)
-	if err := wk.capRefused(user, wk.OwnerPlace(owner)); err != nil {
+	if err := wk.CapRefused(user, wk.OwnerPlace(owner)); err != nil {
 		return err
 	}
 	wk.TaskFiles.Lock()

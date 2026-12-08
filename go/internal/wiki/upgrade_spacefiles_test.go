@@ -44,7 +44,7 @@ func TestMoveToSpacesWritesTheSpacesFiles(t *testing.T) {
 		}
 	}
 	for name, who := range map[string][]string{"dev": {"alice"}, "ops": {"bob"}, "old": nil} {
-		if got := wk.PlaceSeers(spacePlace(name)); !slices.Equal(got, who) {
+		if got := wk.PlaceSeers(SpacePlace(name)); !slices.Equal(got, who) {
 			t.Errorf("the space %s is seen by %v, not %v", name, got, who)
 		}
 	}
@@ -139,7 +139,7 @@ func TestMoveToSpacesMainSpaceAtTheUpgrade(t *testing.T) {
 		if c.there != "" {
 			_ = os.WriteFile(wk.StatePath(people.SpaceFilesDir, place.MainSpaceFile), []byte(c.there), 0o600)
 		}
-		wk.takeSpacesNow()
+		wk.TakeSpacesNow()
 		lines, _ := wk.SpacesMoveDryRun()
 		if said := strings.Contains(strings.Join(lines, "\n"), "It writes the main space's member list"); said != (c.format == "1" && c.there == "") {
 			t.Errorf("format %s, %q: the dry run says %q", c.format, c.there, lines)
@@ -234,7 +234,7 @@ func TestSpacesStartLinesNameFoldersWithNoFile(t *testing.T) {
 	t.Parallel()
 	wk := layoutWiki(t, "2", "spaces/dev/roadmap.md", "# R\n", "spaces/research/x.md", "# X\n", "spaces/~/alice/p.md", "# P\n")
 	_ = os.Remove(wk.StatePath(people.SpaceFilesDir, "dev")) // layoutWiki's helper wrote it for the group dev
-	wk.takeSpacesNow()
+	wk.TakeSpacesNow()
 	if _, err := startMove(t, wk); err != nil {
 		t.Fatal(err)
 	}

@@ -228,7 +228,7 @@ type Settings struct {
 	// (Settings.people, membership.go); nil: worked out on every call.
 	memo *peopleMemo
 	// from: the settings file these settings were read from (LoadSettings),
-	// which a change of the spaces' files alone keeps (takeSpaces), so its
+	// which a change of the spaces' files alone keeps (TakeSpaces), so its
 	// log line doesn't say the settings changed (tookSettings).
 	from *settingsfile.File
 }

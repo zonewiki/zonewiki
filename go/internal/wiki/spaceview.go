@@ -146,7 +146,7 @@ func listedOwners(s *Settings, sp Space) []string {
 			admins = true
 		case strings.HasPrefix(e.Who, "@"):
 			group = true
-		case !accountGone(s, e.Who):
+		case !AccountGone(s, e.Who):
 			users = append(users, e.Who)
 		}
 	}
@@ -171,7 +171,7 @@ func (wk *Wiki) spaceShown(user Asker, name string, pages map[string]int, named 
 		return SpaceShown{}, false
 	}
 	s := wk.Settings()
-	them := wk.placePeople(s, p)
+	them := wk.PlacePeople(s, p)
 	v := SpaceShown{Space: sp, People: slices.Clone(them.In()), Owns: wk.OwnedBy(p, user), In: wk.Sees(p, user), Writes: wk.Writes(p, user),
 		Manages: wk.ManagesSpace(user, name), Lists: wk.OwnsSpace(user, name), Pages: pages[name], Restores: sp.Ended && wk.RestoresSpace(user, name)}
 	for _, e := range sp.Entries {
@@ -184,7 +184,7 @@ func (wk *Wiki) spaceShown(user Asker, name string, pages map[string]int, named 
 		rest := slices.Delete(slices.Clone(sp.Entries), i, i+1)
 		v.Leaves = sp.Entries[i].Role != people.SpaceOwns || keepsOwner(rest)
 	}
-	// Its owners as its list takes them in (placePeople): the list as read
+	// Its owners as its list takes them in (PlacePeople): the list as read
 	// where it can be read and the space isn't ended, the only case asked.
 	v.NoOwner = !sp.Ended && sp.Broken == "" &&
 		!slices.ContainsFunc(them.Owners(), func(name string) bool { return !wk.IsViewer(s, name) })
@@ -237,7 +237,7 @@ func (wk *Wiki) SpacesStartLines() []string {
 	if _, ok := wk.MainSpace(); !ok {
 		lines = append(lines, fmt.Sprintf("%s isn't there: the main space, everything outside the spaces' folders, is no one's, and no one "+
 			"sees it. Write it as a new wiki gets it (members = %s), or with the entries it should have", people.SpaceFileName(place.MainSpaceFile),
-			strings.Join(entryWords(people.MainFirstList()), ", ")))
+			strings.Join(EntryWords(people.MainFirstList()), ", ")))
 	}
 	noSpace := wk.FoldersNoSpace()
 	if len(noSpace) > 0 {

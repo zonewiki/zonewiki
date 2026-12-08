@@ -67,7 +67,7 @@ func takesUploads(from, to Place) bool {
 
 // uploadsRefused: why the pages moved (a slug and its new one) can't take
 // the uploads they show along (planUploads), nil when they can. Asked by
-// the moves' checks beside movePullsRefused and by a space's end, so that
+// the moves' checks beside MovePullsRefused and by a space's end, so that
 // such a move is refused before its question is asked, and again by the
 // move's write (moveWithLinks) before anything is written, for every door.
 func (wk *Wiki) uploadsRefused(moved map[string]string) error {
@@ -150,7 +150,7 @@ func (wk *Wiki) uploadLinks(text string, from Place, host string) []shownUpload 
 	masked, _ := mdtext.MaskCode(text)
 	var files []shownUpload
 	for _, r := range uploadRefs(masked, host) {
-		p, _ := wk.addressedPlace(r.folder)
+		p, _ := wk.AddressedPlace(r.folder)
 		u := shownUpload{r.folder, p, r.file}
 		if p.SamePeople(from) && !slices.Contains(files, u) {
 			files = append(files, u)
@@ -308,7 +308,7 @@ func (wk *Wiki) uploadCopyOf(slug string, from, to Place, file, src string, clai
 		return uploadCopy{}, refusal.RefuseAs(refusal.RefusedConflict, msgMoveUploadUnreadable, slug, pagefiles.UploadRel(from, file))
 	}
 	folder, _ := to.Uploads()
-	if fst, e := os.Lstat(filepath.Join(wk.wikiRoot(), filepath.FromSlash(folder))); e == nil && !fst.IsDir() {
+	if fst, e := os.Lstat(filepath.Join(wk.WikiRoot(), filepath.FromSlash(folder))); e == nil && !fst.IsDir() {
 		return uploadCopy{}, refusal.RefuseAs(refusal.RefusedConflict, msgMoveUploadInTheWay, slug, folder)
 	}
 	base, ext := file, ""

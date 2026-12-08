@@ -73,7 +73,7 @@ func TestAMainSpaceWithoutAFileIsNoOnes(t *testing.T) {
 		if text != "" {
 			writeSpace(t, wk, place.MainSpaceFile, text)
 		}
-		wk.takeSpacesNow()
+		wk.TakeSpacesNow()
 		if got := inMain(t, wk); got != "" {
 			t.Errorf("%s: %q in it", name, got)
 		}
@@ -82,13 +82,13 @@ func TestAMainSpaceWithoutAFileIsNoOnes(t *testing.T) {
 				t.Errorf("%s: %s sees the main space", name, who)
 			}
 		}
-		if wk.Within(place.Everyone(), spacePlace("dev")) || wk.Within((Place{Kind: place.OfUser, Name: "alice"}), place.Everyone()) {
+		if wk.Within(place.Everyone(), SpacePlace("dev")) || wk.Within((Place{Kind: place.OfUser, Name: "alice"}), place.Everyone()) {
 			t.Errorf("%s: within an empty list", name)
 		}
 	}
 	bare := testWiki(t, nil)
 	_ = os.Remove(bare.StatePath(people.SpaceFilesDir, place.MainSpaceFile))
-	bare.takeSpacesNow()
+	bare.TakeSpacesNow()
 	if !bare.CanWrite(AsUser(""), "plans") || !bare.CanSee(AsUser(store.Visitor), "plans") {
 		t.Error("without users the main space isn't everyone's")
 	}
@@ -109,8 +109,8 @@ func TestWithinTheMainSpaceGoesByItsList(t *testing.T) {
 		want bool
 	}{
 		{Place{Kind: place.OfUser, Name: "alice"}, place.Everyone(), true}, {Place{Kind: place.OfUser, Name: "dana"}, place.Everyone(), true}, {Place{Kind: place.OfUser, Name: "frank"}, place.Everyone(), false},
-		{spacePlace("devs"), place.Everyone(), true}, {spacePlace("all"), place.Everyone(), false},
-		{place.Everyone(), spacePlace("all"), true}, {place.Everyone(), spacePlace("devs"), false},
+		{SpacePlace("devs"), place.Everyone(), true}, {SpacePlace("all"), place.Everyone(), false},
+		{place.Everyone(), SpacePlace("all"), true}, {place.Everyone(), SpacePlace("devs"), false},
 		{place.Everyone(), place.Everyone(), true}, {Place{Kind: place.OfNoOne}, place.Everyone(), false},
 	} {
 		if got := wk.Within(c.p, c.q); got != c.want {
@@ -169,7 +169,7 @@ func TestWhatReadsTheMainSpacesFilesAsksItsList(t *testing.T) {
 	wk := narrowedMain(t)
 	writePages(t, wk, "plans", "notes/x", "spaces/~/bob/mine")
 	for who, want := range map[string]string{"alice": "|notes", "dana": "|notes", "bob": "spaces/~/bob", "frank": ""} {
-		if got := strings.Join(wk.seenFolders(AsUser(who)), "|"); got != want {
+		if got := strings.Join(wk.SeenFolders(AsUser(who)), "|"); got != want {
 			t.Errorf("%s greps %q, want %q", who, got, want)
 		}
 	}
@@ -298,7 +298,7 @@ func TestTheWikisGuideIsAPlaceOfItsOwn(t *testing.T) {
 	}
 }
 
-// Which pages the wiki's guide pulls in is read once (wikiGuidePulls), by
+// Which pages the wiki's guide pulls in is read once (WikiGuidePulls), by
 // its place and by who may write a guide alike, and the guide's place
 // itself is written by an admin alone: a page a line has just pulled in is
 // never everyone's to write for the moment two lookups disagree. Here the

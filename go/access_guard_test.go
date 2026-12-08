@@ -41,7 +41,7 @@ import (
 //
 // Not watched: a function that asks the access code is itself a door. New
 // code that decides who sees or changes something by calling one
-// (IsQuicknote, isPrivateHome, isGroupHome, mayUndoUpload, UploadOf,
+// (IsQuicknote, IsPrivateHome, IsGroupHome, mayUndoUpload, UploadOf,
 // mayDiscuss …), or from a value such a function worked out, names nothing
 // that is counted here and passes. So a list, and such a function, is also
 // where a review looks: it answers for what it was written for, and not for
@@ -133,7 +133,7 @@ func TestAWriteIsAskedWithWhatItWrites(t *testing.T) {
 // refusal on their own today, each saying why.
 func TestAWriteSaysWhyItIsRefusedInOneFunction(t *testing.T) {
 	today := map[string]int{
-		"internal/wiki/access.go errReadOnly":          1, // a list's tasks not written (CanWriteList): a viewer's words, also for a connection that only reads
+		"internal/wiki/access.go ErrReadOnly":          1, // a list's tasks not written (CanWriteList): a viewer's words, also for a connection that only reads
 		"internal/wiki/spaceops.go madePrivateRefused": 1, // a restore or a change of a space closed for good, which is no write to a place
 		"internal/wiki/spaceops.go spaceToManage":      1, // an ended space, also to an admin who isn't in it, whom WriteRefused doesn't count among its members
 		"internal/web/server.go Server.viewerGate":     1, // a viewer's write, before the route runs and knows where it writes
@@ -157,7 +157,7 @@ func TestAWriteSaysWhyItIsRefusedInOneFunction(t *testing.T) {
 // compares them instead.
 func TestAWriteIsDecidedInOneQuestion(t *testing.T) {
 	today := map[string]int{
-		"internal/wiki/membership.go writesGuide":               1, // the wiki's guide is written by its list's admins (guideRefused asks it beside Writes)
+		"internal/wiki/membership.go writesGuide":               1, // the wiki's guide is written by its list's admins (GuideRefused asks it beside Writes)
 		"internal/people/membership.go Membership.Writes":       2, // the question itself
 		"internal/people/membership.go Membership.Owns":         2, // who owns, asked beside Writes, an archived space's owner too
 		"internal/people/membership.go MembershipAs":            3, // a role's way of being in a place, one for each of the three roles
@@ -165,7 +165,7 @@ func TestAWriteIsDecidedInOneQuestion(t *testing.T) {
 		"internal/wiki/membership.go member":                    1, // who is no user reads the wiki's guide
 		"internal/wiki/membership.go RestoredBy":                1, // an ended space's owner
 		"internal/people/membership.go PeopleMoved":             2, // whom a change of a list takes in and leaves
-		"internal/people/membership.go settingsPeople.Listed":   2, // who writes, as people: whom a place's tasks are given to (writesIn), whom a change of a list lowers or raises
+		"internal/people/membership.go settingsPeople.Listed":   2, // who writes, as people: whom a place's tasks are given to (WritesIn), whom a change of a list lowers or raises
 	}
 	s := readSource(t)
 	obj := s.lookup("Membership")
@@ -223,28 +223,28 @@ func TestAnArchivedSpaceIsLoweredInOnePlace(t *testing.T) {
 }
 
 // A write is asked under the settings in effect and under a change that
-// waits for the requests running (underBoth): each question a write asks
+// waits for the requests running (UnderBoth): each question a write asks
 // of the settings asks through it, and a function that reads the settings
-// its asker is put under (settingsOf) reads no other set beside them
+// its asker is put under (SettingsUnder) reads no other set beside them
 // (Wiki.Settings), which a question asked again under the change would
 // read the old way halfway.
 func TestAWriteIsAskedUnderTheNewestSettingsToo(t *testing.T) {
 	s := readSource(t)
-	both := s.outside(nil, func(n ast.Node) bool { return s.of(n, "Access", "underBoth") })
-	for _, q := range []string{"Writes", "ChangesNothing", "capRefused", "guideRefused", "mayRestore", "AdminWrites", "OwnsTasksAt"} {
+	both := s.outside(nil, func(n ast.Node) bool { return s.of(n, "Access", "UnderBoth") })
+	for _, q := range []string{"Writes", "ChangesNothing", "CapRefused", "GuideRefused", "MayRestore", "AdminWrites", "OwnsTasksAt"} {
 		if both["internal/wiki/access.go "+q] == nil {
-			t.Errorf("%s doesn't ask underBoth: a write judged by the settings in effect alone, which a change waits behind", q)
+			t.Errorf("%s doesn't ask UnderBoth: a write judged by the settings in effect alone, which a change waits behind", q)
 		}
 	}
 	for _, q := range []string{"spaceops.go ManagesSpace", "taskby.go MayChangeComment", "tasks.go mayDeleteTask"} {
 		if both["internal/wiki/"+q] == nil {
-			t.Errorf("%s doesn't ask underBoth", q)
+			t.Errorf("%s doesn't ask UnderBoth", q)
 		}
 	}
 	now := s.outside(nil, func(n ast.Node) bool { return s.of(n, "Store", "Settings") })
-	for where := range s.outside(nil, func(n ast.Node) bool { return s.of(n, "Access", "settingsOf") }) {
+	for where := range s.outside(nil, func(n ast.Node) bool { return s.of(n, "Access", "SettingsUnder") }) {
 		if now[where] != nil {
-			t.Errorf("%s reads the settings through settingsOf and Settings both (%s): read them through settingsOf alone", where, strings.Join(now[where], ", "))
+			t.Errorf("%s reads the settings through SettingsUnder and Settings both (%s): read them through SettingsUnder alone", where, strings.Join(now[where], ", "))
 		}
 	}
 }
@@ -540,7 +540,7 @@ func TestAPlacesKindIsNamedInOnePlace(t *testing.T) {
 // answers for an asker and is where a connection's limits are applied;
 // sees, own, theirs, CanSee, CanSeeTask and CanSeeList ask it, and so do
 // the places an asker is in (SpacePlaces) and a place's people (PlaceSeers,
-// losers, ListMembers). Who is in a group is another: the settings' fact
+// Losers, ListMembers). Who is in a group is another: the settings' fact
 // about people, asked by a name (MemberOf, GroupsOf, groupIn,
 // GroupMembers, DirectMembers, and OwnerOf for who owns it), which knows no connection: counted wherever it is asked
 // outside membership.go (in place.go, access.go and placewords.go too). An
@@ -634,7 +634,7 @@ func TestSettingsAreNotChangedOnceMade(t *testing.T) {
 		"internal/store/config.go Store.LoadConfig":        1, // WithSpaceBook: the spaces' files read with the settings, before Zonewiki starts on them
 		"internal/store/configfile.go Store.StartSettings": 1, // WithSpaceBook: the spaces' files read again with the settings Zonewiki starts on, before they are in effect
 		"internal/wiki/settingsedit.go reloadSettings":     1, // WithSpaceBook: the spaces' files read with settings just read, before BetweenRequests
-		"internal/wiki/spacefile.go takeSpaces":            1, // WithSpaceBook: a copy with the spaces' files read again
+		"internal/wiki/spacefile.go TakeSpaces":            1, // WithSpaceBook: a copy with the spaces' files read again
 		"internal/wiki/watch.go signedIn":                  1, // WithUsers: a copy with a user who may sign in
 		"internal/people/configfile.go LoadSettings":       1, // Settings{…}: the settings a file makes, with their own memo
 		"internal/wiki/settingsedit.go SettingsOf":         1, // Settings{}: empty settings, where the text has an error
@@ -707,7 +707,7 @@ func TestSettingsAreNotChangedOnceMade(t *testing.T) {
 // sees what), and those fields set in an asker written out. Not seen:
 // Asker.Spaces, which says nothing without OnlySpaces, a limit read in
 // go/internal/ (the asker's own package), and code that decides by a
-// function that asks here (LacksPrivate, hasPrivate). One read asks only
+// function that asks here (LacksPrivate, HasPrivate). One read asks only
 // whether there is a limit, not what it reaches: watchesFolder, where a person
 // names any folder to watch and a connection given less only one it sees
 // (CanSee, so member decides which), asked for a watch set or ended
@@ -747,7 +747,7 @@ func TestAConnectionsLimitsDecideInOnePlace(t *testing.T) {
 		return false
 	})
 	holdTo(t, []string{"member (membership.go)"}, found, today, "what a connection was given less (HasPrivate, HasSpace, Narrowed, NoPrivate, OnlySpaces, WithSpaces)",
-		"Ask of the place: Own or Sees for one thing, hasPrivate or LacksPrivate for the asker's own private place, "+
+		"Ask of the place: Own or Sees for one thing, HasPrivate or LacksPrivate for the asker's own private place, "+
 			"SpacePlaces or SpacesFor for their spaces; a limit is applied in member and nowhere else.")
 }
 
@@ -776,7 +776,7 @@ func TestAPlaceIsWhatItIsWhoeverAsks(t *testing.T) {
 }
 
 // What decides who is in what is package people's, and the wiki alone asks
-// it: the wiki narrows an asker first (settingsOf, underBoth, member), and
+// it: the wiki narrows an asker first (SettingsUnder, UnderBoth, member), and
 // a door above it that asked people directly (s.MembersIn(p),
 // list.UserIn(s, name), the space book's lookups) would answer past what a
 // connection was given less and past the settings a change waits behind.
@@ -1645,7 +1645,7 @@ func receiver(t ast.Expr) string {
 // A page is written in one place: writeFiles (go/internal/wiki/pageops.go),
 // which asks of all an operation writes at once, before anything is
 // written, what the wiki's guide would pull in after it
-// (guidePullsRefused). So a page written on the way (a link re-pointed by
+// (GuidePullsRefused). So a page written on the way (a link re-pointed by
 // a rename or a folder's move, an embed by a tag's or a list's rename, a
 // note's append) is asked as the page the operation is for, and a door
 // added later is asked as the others are. Counted: WriteText, which writes
@@ -1697,7 +1697,7 @@ func TestAPageIsWrittenInOnePlace(t *testing.T) {
 	}
 	holdTo(t, nil, found, today, "a page written (WriteText) or a file moved (os.Rename)",
 		"Write a page through writeFiles, with every other file the operation writes, so that what the wiki's guide "+
-			"pulls in after it is asked of them all at once (guidePullsRefused) before anything is written.")
+			"pulls in after it is asked of them all at once (GuidePullsRefused) before anything is written.")
 }
 
 // reachedThroughLayer: a type of a layer whose fields and methods only the

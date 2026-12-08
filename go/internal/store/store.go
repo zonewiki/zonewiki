@@ -61,7 +61,7 @@ type Store struct {
 	// SettingsTaken: what a change of the settings put in effect does in
 	// the layers above (settingsTaken), called by tookSettings after
 	// FlightMu's unlock, under ReloadMu where the reload puts it in effect
-	// at once (reloadSettings, takeSpacesNow). Handed to New; never nil.
+	// at once (reloadSettings, TakeSpacesNow). Handed to New; never nil.
 	SettingsTaken func(old, s *Settings)
 	// Committed: what a commit git made does in the layers above
 	// (committed), called by commitChanged under CommitMu, after the

@@ -17,17 +17,17 @@ import (
 )
 
 // grepSpecs: what git grep is told to read for user (GrepPages), as
-// pathspecs: the folders of seenFolders, Zonewiki's own (_…, .…) left out
+// pathspecs: the folders of SeenFolders, Zonewiki's own (_…, .…) left out
 // below them too, and at the wiki's top its pages but those user doesn't
-// see (unseenAtTop: with users a page named spaces, private or groups is
+// see (UnseenAtTop: with users a page named spaces, private or groups is
 // no one's). The pathspecs are patterns (package gitrepo takes paths
 // literally): git's, since Zonewiki wrote them, a name escaped.
 func (wk *Wiki) grepSpecs(user Asker) []string {
 	specs := []string{":(exclude,glob)**/_*/**", ":(exclude,glob)**/.*/**"}
-	for _, folder := range wk.seenFolders(user) {
+	for _, folder := range wk.SeenFolders(user) {
 		if folder == "" {
 			specs = append(specs, ":(glob)*.md")
-			for _, name := range wk.unseenAtTop(user) {
+			for _, name := range wk.UnseenAtTop(user) {
 				specs = append(specs, ":(exclude,glob)"+history.GlobEscapeRE.ReplaceAllString(name, `\$0`))
 			}
 		} else {
@@ -44,7 +44,7 @@ func (wk *Wiki) grepSpecs(user Asker) []string {
 // or that takes too long is a refusal.
 //
 // The regex never reads a file user may not see: git is given only the
-// folders of seenFolders and the pages at the top user sees (grepSpecs).
+// folders of SeenFolders and the pages at the top user sees (grepSpecs).
 // Hits it doesn't return still tell: a pattern that gives up on a line
 // holding a word (PCRE's match limit, or the timeout) is an error only
 // where that word is, so a search over everything, its hits filtered

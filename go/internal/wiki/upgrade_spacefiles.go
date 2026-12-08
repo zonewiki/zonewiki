@@ -46,7 +46,7 @@ func (m *spacesMove) movedGroups(s *Settings) []string {
 }
 
 // planSpaceFiles: m.Spaces, the member list each moved group's space's
-// file gets (groupSpaceEntries, with the settings s, which name the
+// file gets (GroupSpaceEntries, with the settings s, which name the
 // group: movedGroups), where it has no file. A file there already that
 // says just that is kept (filesKept); any other stops the move with what
 // to mend. So does a file there for the folder of a group s
@@ -65,10 +65,10 @@ func (m *spacesMove) planSpaceFiles(wk *Wiki, s *Settings) {
 		}
 	}
 	for _, g := range moved {
-		entries := groupSpaceEntries(s, g)
+		entries := GroupSpaceEntries(s, g)
 		file := wk.StatePath(people.SpaceFilesDir, g)
 		if _, err := os.Lstat(file); errors.Is(err, os.ErrNotExist) {
-			m.Spaces[g] = entryWords(entries)
+			m.Spaces[g] = EntryWords(entries)
 			continue
 		}
 		if sameFirstList(people.ReadSpace(file, g), entries) {
@@ -105,7 +105,7 @@ func spaceFileOther(g string, entries []SpaceEntry) string {
 // writeSpaceFiles: the move's step that writes the spaces' files before
 // any folder moves: each of m.Spaces where there is no file (one there
 // that says just that is a step done before, and kept; any other stops
-// the start), then the main space's where there is none (writeMainSpace);
+// the start), then the main space's where there is none (WriteMainSpaceUntaken);
 // each with its line in .zone/spaces.log by Zonewiki, and taken up. A
 // journal from before the move wrote them (no Spaces) has them planned
 // now, and judged as a start's plan judges them (planSpaceFiles): one
@@ -117,11 +117,11 @@ func (wk *Wiki) writeSpaceFiles(m *spacesMove) error {
 			return err
 		}
 	}
-	defer wk.takeSpacesNow()
+	defer wk.TakeSpacesNow()
 	if err := wk.writeGroupFirstLists(m.Spaces, m.Upgrade); err != nil {
 		return err
 	}
-	if err := wk.writeMainSpace("", m.Upgrade); err != nil {
+	if err := wk.WriteMainSpaceUntaken("", m.Upgrade); err != nil {
 		return fmt.Errorf("%s can't be written (%v), so nothing is moved into spaces/; mend it (the folder, its owner, the disk) and start again",
 			people.SpaceFileName(place.MainSpaceFile), err)
 	}
@@ -151,20 +151,20 @@ func (wk *Wiki) writeGroupFirstLists(spaces map[string][]string, mendEmpty bool)
 // writeFirstList: the space name's first member list, entries, written
 // into its file with its line in .zone/spaces.log by Zonewiki, where it
 // has no file, or an empty one where mendEmpty (the upgrade's own write
-// cut off: spaceFileCutOff, writeMainSpace); one there that says just
+// cut off: SpaceFileCutOff, WriteMainSpaceUntaken); one there that says just
 // that (sameFirstList: a step done before) is left as it is, and any other
 // is an error saying what to mend. Not taken up: the caller's to do.
 func (wk *Wiki) writeFirstList(name string, entries []SpaceEntry, mendEmpty bool) error {
-	words, err := memberWords(entries)
+	words, err := MemberWords(entries)
 	if err != nil {
 		return err
 	}
-	file, unlock, err := wk.lockSpaceFile(name)
+	file, unlock, err := wk.LockSpaceFile(name)
 	if err != nil {
 		return fmt.Errorf("%s can't be written (%v): mend it and start again", people.SpaceFileName(name), err)
 	}
 	defer unlock()
-	if _, err := os.Lstat(file); err == nil && mendEmpty && wk.spaceFileCutOff(name) {
+	if _, err := os.Lstat(file); err == nil && mendEmpty && wk.SpaceFileCutOff(name) {
 		oplog.Logf("%s is empty, as a write of it cut off leaves it: written again with its first list", people.SpaceFileName(name))
 	} else if err == nil {
 		if sameFirstList(people.ReadSpace(file, name), entries) {
@@ -181,7 +181,7 @@ func (wk *Wiki) writeFirstList(name string, entries []SpaceEntry, mendEmpty bool
 	}
 	line := spaceLogLine{At: wk.Now().UTC().Format("2006-01-02T15:04:05Z"), Space: name}
 	line.Diff(Space{}, entries)
-	return wk.appendSpaceLog(line)
+	return wk.AppendSpaceLog(line)
 }
 
 // spaceFileLines: the dry run's lines of the spaces' files the start
@@ -189,7 +189,7 @@ func (wk *Wiki) writeFirstList(name string, entries []SpaceEntry, mendEmpty bool
 func (wk *Wiki) spaceFileLines(m *spacesMove) []string {
 	var lines []string
 	files := tasksyntax.SortedKeys(m.Spaces)
-	mainMissing := !wk.mainSpaceFileThere()
+	mainMissing := !wk.MainSpaceFileThere()
 	if len(files) > 0 || mainMissing {
 		lines = append(lines, "Before any folder moves, it writes the spaces' member lists:")
 	}
@@ -198,7 +198,7 @@ func (wk *Wiki) spaceFileLines(m *spacesMove) []string {
 	}
 	if mainMissing {
 		lines = append(lines, fmt.Sprintf("  %s: members = %s (the main space: everything outside spaces/)", people.SpaceFileName(place.MainSpaceFile),
-			strings.Join(entryWords(people.MainFirstList()), ", ")))
+			strings.Join(EntryWords(people.MainFirstList()), ", ")))
 	}
 	for _, g := range m.filesKept {
 		lines = append(lines, fmt.Sprintf("It keeps %s as it is.", people.SpaceFileName(g)))

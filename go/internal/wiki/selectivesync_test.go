@@ -130,7 +130,7 @@ func TestTheMoveIntoSpacesIsOnDiskBeforeItsJournalGoes(t *testing.T) {
 	if !slices.Contains(synced(), "") || !journalAtSync || pagefiles.Exists(journal) {
 		t.Errorf("every file synced %v, the journal there then %v, there after %v", slices.Contains(synced(), ""), journalAtSync, pagefiles.Exists(journal))
 	}
-	if _, known := wk.mixedPast(); !known || !durablyWritten(synced(), wk.StatePath(mixedPastFile)) {
+	if _, known := wk.MixedPast(); !known || !durablyWritten(synced(), wk.StatePath(mixedPastFile)) {
 		t.Errorf("the past of the tasks' files known %v, written durably %v", known, durablyWritten(synced(), wk.StatePath(mixedPastFile)))
 	}
 }

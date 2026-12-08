@@ -75,7 +75,7 @@ func TestNewsForMatchesToldOf(t *testing.T) {
 		if err := os.Remove(wk.StatePath(people.SpaceFilesDir, "x")); err != nil {
 			t.Fatal(err)
 		}
-		wk.takeSpacesNow()
+		wk.TakeSpacesNow()
 	}
 	back := func(who string) func(*testing.T, *Wiki) {
 		return func(t *testing.T, wk *Wiki) {

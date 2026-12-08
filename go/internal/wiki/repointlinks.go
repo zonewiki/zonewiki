@@ -126,7 +126,7 @@ func (wk *Wiki) RewritePageLinks(text, oldSlug, newSlug, source, section string)
 
 // rewriteLinksSeenBy: RewritePageLinks for a text that those who see
 // readers' place read, which needn't be source's: a task's (TaskReaders);
-// who sees which place asked under s (a move's: its mover's, settingsOf).
+// who sees which place asked under s (a move's: its mover's, SettingsUnder).
 func (wk *Wiki) rewriteLinksSeenBy(s *Settings, text, oldSlug, newSlug, source, section string, readers Place) string {
 	text, stash := mdtext.MaskCode(text)
 	text = mdtext.WikilinkRE.ReplaceAllStringFunc(text, func(m string) string {
@@ -171,17 +171,17 @@ func (wk *Wiki) rewriteLinksSeenBy(s *Settings, text, oldSlug, newSlug, source, 
 // gives one (the page appended to; nil: the note, gone), for writeFiles;
 // and the pages that couldn't be read. Only the pages of the places into
 // says yes to are rewritten (linksInto), and of those no guide user
-// doesn't write (guideRefused): its link stays. The tasks' links follow
+// doesn't write (GuideRefused): its link stays. The tasks' links follow
 // by taskReferences.
 func (wk *Wiki) referenceWrites(user Asker, into func(Place) bool, oldSlug, newSlug, section string, over map[string]*string) ([]pagefiles.FileWrite, []error) {
 	var files []pagefiles.FileWrite
 	var errs []error
 	for _, p := range wk.pagesToRewrite() {
 		given, ok := over[p.Path]
-		if !into(wk.PlaceOf(p.Slug)) || !ok && wk.guideRefused(user, p.Slug) {
+		if !into(wk.PlaceOf(p.Slug)) || !ok && wk.GuideRefused(user, p.Slug) {
 			continue
 		}
-		content := deref(given)
+		content := Deref(given)
 		if ok && given == nil {
 			continue
 		}
@@ -223,9 +223,9 @@ func (wk *Wiki) taskReferences(into func(Place) bool, oldSlug, newSlug, section 
 // which only they read, follows too. The rewrite is Zonewiki's, wherever
 // a link follows: what the mover doesn't write is committed in
 // Zonewiki's name, not theirs (commitRepointed); but a narrowed
-// connection's (reachesLess) goes only into the places it sees: it
+// connection's (ReachesLess) goes only into the places it sees: it
 // writes nowhere its user didn't give it. A guide the mover doesn't
-// write keeps its link (guideRefused, asked by the callers).
+// write keeps its link (GuideRefused, asked by the callers).
 // Nothing is written where no one reads (ReadByNoOne). Elsewhere the links keep the old address
 // (docs/spec/spaces.md, What a move does to links). Each place is asked
 // once per move.
@@ -243,7 +243,7 @@ func (wk *Wiki) linksInto(mover Asker, moves map[string]string) func(Place) bool
 // moved pages are, where a renamed or moved list is): whether the text of
 // a place names it there, written by mover's move or rename.
 func (wk *Wiki) followsInto(mover Asker, to []Place) func(Place) bool {
-	narrowed, s := wk.reachesLess(mover), wk.settingsOf(mover)
+	narrowed, s := wk.ReachesLess(mover), wk.SettingsUnder(mover)
 	seen := map[Place]bool{}
 	return func(q Place) bool {
 		in, ok := seen[q]
@@ -500,7 +500,7 @@ func (wk *Wiki) RebaseLinks(text, source, newSource string, moves map[string]str
 }
 
 // rebaseLinks: RebaseLinks, who sees which place asked under s (a move's:
-// its mover's, settingsOf).
+// its mover's, SettingsUnder).
 func (wk *Wiki) rebaseLinks(s *Settings, text, source, newSource string, moves map[string]string) string {
 	text, stash := mdtext.MaskCode(text)
 	text = mdtext.WikilinkRE.ReplaceAllStringFunc(text, func(m string) string {

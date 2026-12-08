@@ -135,13 +135,13 @@ func TestImportOpIntoAPlace(t *testing.T) {
 	if r := wk.RunGit("log", "-1", "--format=%s", "HEAD~1"); strings.TrimSpace(r.Stdout) != "Create spaces/~/alice/index" {
 		t.Errorf("the home made first: %q", r.Stdout)
 	}
-	if got, _ := dataFile(t, wk, "spaces/~/alice/index.md"); got != privateHomeText+"- [[spaces/~/alice/vault/index|vault]]\n" {
+	if got, _ := dataFile(t, wk, "spaces/~/alice/index.md"); got != PrivateHomeText+"- [[spaces/~/alice/vault/index|vault]]\n" {
 		t.Errorf("the private home: %q", got)
 	}
 	if _, err := wk.UndoChangesOp(AsUser("alice"), []string{headSHA(t, wk)}, "", nil); err != nil {
 		t.Errorf("the import's undo: %v", err)
 	}
-	if got, _ := dataFile(t, wk, "spaces/~/alice/index.md"); got != privateHomeText {
+	if got, _ := dataFile(t, wk, "spaces/~/alice/index.md"); got != PrivateHomeText {
 		t.Errorf("the private home after the undo: %q", got)
 	}
 

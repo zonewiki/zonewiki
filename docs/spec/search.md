@@ -230,7 +230,7 @@ With users, a search finds what its user may see and nothing else, and what they
 
 - **An index per place, and a search reads those of the places its asker sees**: search's keyword index (BM25) is kept place by place (`IndexCache`, `PlaceOfDoc`):
   the shared pages, the shared tasks, a user's private pages, their private tasks, a group's folder, a group's lists' tasks.
-  A search asks each place whether who asks sees it (`DocPlace.SeenBy`: `Sees`, the permission model's one question, and of a place's tasks `seesTasksAt`, which no visitor passes) and reads the indexes of those that say so, together
+  A search asks each place whether who asks sees it (`DocPlace.SeenBy`: `Sees`, the permission model's one question, and of a place's tasks `SeesTasksAt`, which no visitor passes) and reads the indexes of those that say so, together
   (`IndexCache.View`, `textsearch.Layer`, `Index.View`;
   their document counts, frequencies and lengths are joined at query time, so they rank exactly as if one index held what the viewer sees),
   while another user's words,

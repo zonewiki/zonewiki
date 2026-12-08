@@ -48,10 +48,10 @@ func (wk *Wiki) KnownTask(t *Task) bool {
 // MayChangeComment: with users a comment on the task t is its author's:
 // only they edit or delete it, and its space's owners delete any
 // (OwnsTasksAt; an admin only as one of them). One by no one (from before
-// users) is anyone's. Asked under a change waiting too (underBoth).
+// users) is anyone's. Asked under a change waiting too (UnderBoth).
 func (wk *Wiki) MayChangeComment(user Asker, t *Task, c Comment, deleting bool) bool {
-	return wk.underBoth(user, func(u Asker) bool {
-		return wk.settingsOf(u).Users == nil || c.By == "" || c.By == u.Name || deleting && wk.OwnsTasksAt(u, wk.OwnerPlace(t.Owner))
+	return wk.UnderBoth(user, func(u Asker) bool {
+		return wk.SettingsUnder(u).Users == nil || c.By == "" || c.By == u.Name || deleting && wk.OwnsTasksAt(u, wk.OwnerPlace(t.Owner))
 	})
 }
 

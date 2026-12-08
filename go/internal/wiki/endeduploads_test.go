@@ -54,7 +54,7 @@ func TestAnEndedSpacesUploadsAreServedToNoOne(t *testing.T) {
 	if err := wk.RestoreSpaceOp(AsUser("alice"), "garden", restoreSpaceYes(wk, AsUser("alice"), "garden")); err != nil {
 		t.Fatal(err)
 	}
-	wk.takeSpacesNow()
+	wk.TakeSpacesNow()
 	if path, ok := wk.UploadPath(garden, "a.png"); !ok || !pagefiles.Exists(path) {
 		t.Errorf("a restored space's upload isn't served: %q %v", path, ok)
 	}
@@ -74,7 +74,7 @@ func TestAnUnreadableSpacesUploadsAreServedToNoOne(t *testing.T) {
 	if _, err := os.ReadFile(file); err == nil {
 		t.Skip("the file is read anyway (root with DAC_OVERRIDE)")
 	}
-	wk.takeSpacesNow()
+	wk.TakeSpacesNow()
 	garden := Place{Kind: place.OfSpace, Name: "garden"}
 	if path, ok := wk.UploadPath(garden, "a.png"); ok {
 		t.Errorf("an upload of a space whose file can't be read is served: %s", path)
@@ -82,7 +82,7 @@ func TestAnUnreadableSpacesUploadsAreServedToNoOne(t *testing.T) {
 	if err := os.Chmod(file, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	wk.takeSpacesNow()
+	wk.TakeSpacesNow()
 	if path, ok := wk.UploadPath(garden, "a.png"); !ok || !pagefiles.Exists(filepath.Clean(path)) {
 		t.Errorf("once readable, its upload isn't served: %q %v", path, ok)
 	}

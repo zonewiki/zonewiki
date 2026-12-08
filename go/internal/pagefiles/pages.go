@@ -206,7 +206,7 @@ func CurrentText(path string) (*string, error) {
 // PageFile is a page's file and slug.
 type PageFile struct{ Path, Slug string }
 
-// WalkPagesFolder: whether walkPages goes into the folder at p (rel, its
+// WalkPagesFolder: whether WalkPages goes into the folder at p (rel, its
 // path in the wiki; name, its own): filepath.SkipDir where it doesn't.
 func WalkPagesFolder(p, rel, name, under string, marked func(rel string)) error {
 	switch {
@@ -224,7 +224,7 @@ func WalkPagesFolder(p, rel, name, under string, marked func(rel string)) error 
 }
 
 // WalkPagesFile: the file at p (rel, its path in the wiki; name, its own)
-// handed to page or marked as walkPages does; filepath.SkipAll where page
+// handed to page or marked as WalkPages does; filepath.SkipAll where page
 // ends the walk.
 func WalkPagesFile(p, rel, name, under string, page func(PageFile) bool, marked func(rel string)) error {
 	slug, ok := strings.CutSuffix(rel, ".md")

@@ -60,7 +60,7 @@ var importLeftOut = map[string]bool{".obsidian": true, ".trash": true, ".git": t
 // WaitingImport: an upload unpacked, waiting in .zone/imports/<id>/: its
 // file import.json, beside the folder notes/ that holds what was unpacked.
 type WaitingImport struct {
-	User     string    `json:"user"`     // who uploaded it, and the only one who sees it (uploadedBy)
+	User     string    `json:"user"`     // who uploaded it, and the only one who sees it (UploadedBy)
 	Folder   string    `json:"folder"`   // the folder the pages go into, checked at the upload, again at Import
 	Name     string    `json:"name"`     // what was imported (the zip's one folder, else the zip): the index's title
 	Root     string    `json:"root"`     // the notes' folder in notes/: "" or the zip's one folder
@@ -141,7 +141,7 @@ func (wk *Wiki) DropImportsOf(user Asker, keep string) {
 	defer wk.ImportsMu.Unlock()
 	entries, _ := os.ReadDir(wk.importsDir())
 	for _, e := range entries {
-		if wi, ok := wk.readWaiting(e.Name()); ok && wi.ID != keep && !wk.ImportsMu.Busy[wi.ID] && uploadedBy(user, wi.User) {
+		if wi, ok := wk.readWaiting(e.Name()); ok && wi.ID != keep && !wk.ImportsMu.Busy[wi.ID] && UploadedBy(user, wi.User) {
 			_ = os.RemoveAll(wi.Dir(wk))
 		}
 	}
@@ -151,7 +151,7 @@ func (wk *Wiki) DropImportsOf(user Asker, keep string) {
 // answers as one that isn't there.
 func (wk *Wiki) UserImport(user Asker, id string) (WaitingImport, bool) {
 	wi, ok := wk.readWaiting(id)
-	if !ok || !uploadedBy(user, wi.User) {
+	if !ok || !UploadedBy(user, wi.User) {
 		return WaitingImport{}, false
 	}
 	return wi, true

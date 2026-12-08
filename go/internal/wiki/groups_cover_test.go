@@ -216,7 +216,7 @@ func TestMemberChoicesCover(t *testing.T) {
 }
 
 // A task's files have no member list: their people are who sees the task,
-// asked one by one (placePeople, UsersWhere); a private task's, its user.
+// asked one by one (PlacePeople, UsersWhere); a private task's, its user.
 func TestTaskFilesPeopleCover(t *testing.T) {
 	t.Parallel()
 	wk := groupCoverWiki(t)
@@ -224,17 +224,17 @@ func TestTaskFilesPeopleCover(t *testing.T) {
 	if got := wk.PlaceSeers(place.PlaceOfTask(own.ID)); !slices.Equal(got, []string{"member"}) {
 		t.Errorf("a private task's files: %v", got)
 	}
-	if wk.writesIn(wk.Settings(), place.PlaceOfTask(own.ID), "other") || !wk.writesIn(wk.Settings(), place.PlaceOfTask(own.ID), "member") {
+	if wk.WritesIn(wk.Settings(), place.PlaceOfTask(own.ID), "other") || !wk.WritesIn(wk.Settings(), place.PlaceOfTask(own.ID), "member") {
 		t.Error("who writes at a private task's files")
 	}
 }
 
-// readersAmong: of those named, who is in the place to read alone, once.
+// ReadersAmong: of those named, who is in the place to read alone, once.
 func TestReadersAmongCover(t *testing.T) {
 	t.Parallel()
 	wk := groupCoverWiki(t)
 	writeSpace(t, wk, "team", "members = owner:owns, member:writes, other:reads, @dev:reads\n")
-	got := wk.readersAmong(wk.Settings(), spacePlace("team"), []string{"other", "member", "ghost", "", "other", "owner", "viewer", "gone", "root"})
+	got := wk.ReadersAmong(wk.Settings(), SpacePlace("team"), []string{"other", "member", "ghost", "", "other", "owner", "viewer", "gone", "root"})
 	if !slices.Equal(got, []string{"other", "viewer"}) {
 		t.Errorf("readers: %v", got)
 	}

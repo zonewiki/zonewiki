@@ -145,7 +145,7 @@ func TestAPrivateSpaceWithoutItsFileHasNoTasks(t *testing.T) {
 		if slices.Contains(wk.TaskFiles.Owners(alice), journalOwner) || slices.Contains(wk.TaskFiles.EveryOwner(), journalOwner) {
 			t.Errorf("%s: the journal is an owner", name)
 		}
-		if wk.seesTasksAt(alice, wk.OwnerPlace(journalOwner)) || wk.CanSeeTask(alice, &Task{Owner: journalOwner}) {
+		if wk.SeesTasksAt(alice, wk.OwnerPlace(journalOwner)) || wk.CanSeeTask(alice, &Task{Owner: journalOwner}) {
 			t.Errorf("%s: alice sees the journal's tasks", name)
 		}
 		for _, task := range wk.TaskFiles.All(alice) {
@@ -255,7 +255,7 @@ func TestAPrivateSpacesListIsAddressedByItsUserAlone(t *testing.T) {
 			if err := os.Remove(wk.StatePath(people.SpaceFilesDir, "~alice/journal")); err != nil {
 				t.Fatal(err)
 			}
-			wk.takeSpacesNow()
+			wk.TakeSpacesNow()
 		} else {
 			writeSpace(t, wk, "~alice/journal", *text)
 		}
@@ -333,7 +333,7 @@ func TestAPlainListNameInAPrivateSpaceIsTheSpaces(t *testing.T) {
 	if err := os.Remove(wk.StatePath(people.SpaceFilesDir, "~alice/journal")); err != nil {
 		t.Fatal(err)
 	}
-	wk.takeSpacesNow()
+	wk.TakeSpacesNow()
 	if l, ok := wk.ListOnPage("chores", "spaces/~/alice/journal/away", wk.TaskLists(alice)); !ok || l.Owner != taskmodel.UserOwner("alice") {
 		t.Errorf("without the space's file its folder's plain name: %+v %v", l, ok)
 	}
@@ -369,12 +369,12 @@ func plainNameUnderABrokenFile(t *testing.T, how string) {
 			if err := os.Remove(file); err != nil {
 				t.Fatal(err)
 			}
-			wk.takeSpacesNow()
+			wk.TakeSpacesNow()
 			unreadable(t, filepath.Dir(file))
 		case "spaces' folder unreadable":
 			unreadable(t, wk.StatePath(people.SpaceFilesDir))
 		}
-		wk.takeSpacesNow()
+		wk.TakeSpacesNow()
 		alice, day := AsUser("alice"), "spaces/~/alice/journal/day"
 		if l, ok := wk.ListOnPage("todo", day, wk.TaskLists(alice)); ok {
 			t.Errorf("%s: the plain name is %+v", how, l)
@@ -411,7 +411,7 @@ func TestAPrivateSpacesFolderReadableAgainGivesBackPlainNames(t *testing.T) {
 		t.Fatal(err)
 	}
 	unreadable(t, filepath.Dir(file))
-	wk.takeSpacesNow()
+	wk.TakeSpacesNow()
 	alice, day := AsUser("alice"), "spaces/~/alice/journal/day"
 	if l, ok := wk.ListOnPage("todo", day, wk.TaskLists(alice)); ok {
 		t.Fatalf("unreadable: the plain name is %+v", l)
@@ -419,7 +419,7 @@ func TestAPrivateSpacesFolderReadableAgainGivesBackPlainNames(t *testing.T) {
 	if err := os.Chmod(filepath.Dir(file), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	wk.takeSpacesNow()
+	wk.TakeSpacesNow()
 	if l, ok := wk.ListOnPage("todo", day, wk.TaskLists(alice)); !ok || l.Owner != taskmodel.UserOwner("alice") {
 		t.Errorf("readable again: the plain name is %+v %v", l, ok)
 	}
@@ -494,14 +494,14 @@ func TestAListIsMadeInAPrivateSpaceByItsUserAlone(t *testing.T) {
 	if err := os.Remove(wk.StatePath(people.SpaceFilesDir, "~alice/journal")); err != nil {
 		t.Fatal(err)
 	}
-	wk.takeSpacesNow()
+	wk.TakeSpacesNow()
 	refused(alice, "journal", "removed")
 	// A removed space that never had a list gets no _tasks/ folder.
 	writeSpace(t, wk, "~alice/diary", "title = Diary\n")
 	if err := os.Remove(wk.StatePath(people.SpaceFilesDir, "~alice/diary")); err != nil {
 		t.Fatal(err)
 	}
-	wk.takeSpacesNow()
+	wk.TakeSpacesNow()
 	refused(alice, "diary", "removed diary")
 }
 

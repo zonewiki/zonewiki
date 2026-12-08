@@ -25,15 +25,15 @@ import (
 	"zonewiki/internal/taskfiles"
 )
 
-// folderHasHistory: git has a commit that touched something in one of the
+// FolderHasHistory: git has a commit that touched something in one of the
 // folders (a place's, by the names it is or was kept under: SpaceFolders,
 // UserFolders), in any case, as PlaceOf and HistoryPlaceOf read a path
 // ("Groups/Dev/x" is dev's), whatever is there now; false without git.
 // A log git couldn't give (a timeout, a broken object) is no proof of no
 // past: the folders have one then, unless git says it has no commit at
 // all, as a repository just made has none, or there is no repository
-// (logFinds).
-func (ac *Access) folderHasHistory(folders ...string) bool {
+// (LogFinds).
+func (ac *Access) FolderHasHistory(folders ...string) bool {
 	if !ac.Cfg.GitEnabled {
 		return false
 	}
@@ -41,14 +41,14 @@ func (ac *Access) folderHasHistory(folders ...string) bool {
 	for _, f := range folders {
 		args = append(args, ":(icase,literal)"+f)
 	}
-	return ac.logFinds(ac.RunGitEnv(history.GitTimeout, "", []string{"GIT_LITERAL_PATHSPECS=0"}, args...))
+	return ac.LogFinds(ac.RunGitEnv(history.GitTimeout, "", []string{"GIT_LITERAL_PATHSPECS=0"}, args...))
 }
 
-// logFinds: a git log asked for one commit (r, its answer) found one,
+// LogFinds: a git log asked for one commit (r, its answer) found one,
 // for whether a name has a past: a log git couldn't give counts as one
 // that did, unless the repository has no commit at all. No repository
 // (a folder never started as a wiki): nothing found.
-func (ac *Access) logFinds(r store.GitResult) bool {
+func (ac *Access) LogFinds(r store.GitResult) bool {
 	if !pagefiles.Exists(filepath.Join(ac.Cfg.Data, ".git")) {
 		return false
 	}
@@ -58,11 +58,11 @@ func (ac *Access) logFinds(r store.GitResult) bool {
 	return strings.TrimSpace(r.Stdout) != ""
 }
 
-// folderLies: one of the folders (as place.go gives them: SpaceFolders,
+// FolderLies: one of the folders (as place.go gives them: SpaceFolders,
 // UserFolders) lies on disk in the wiki, in any case (EqualFold, wider
 // than git's ASCII: on disk more names are taken, never fewer), whatever
 // is in it: for whether a name is taken.
-func (ac *Access) folderLies(folders ...string) bool {
+func (ac *Access) FolderLies(folders ...string) bool {
 	for _, f := range folders {
 		if liesFolded(ac.Cfg.Data, strings.Split(f, "/")) {
 			return true
@@ -86,16 +86,16 @@ func liesFolded(dir string, names []string) bool {
 	return false
 }
 
-// folderMoveRefused: why the pages in the folder from can't move to to
+// FolderMoveRefused: why the pages in the folder from can't move to to
 // (where they would be the same path below it) for user, who moves a
 // place's folder whole: one would land where SafePath opens no page (a
 // link on the way), or would become a guide there that wasn't one where it
 // was (a page a guide pulls in: only who writes the guide writes those,
-// guideRefused, as the assistants that read the guide follow them). A place's folder
+// GuideRefused, as the assistants that read the guide follow them). A place's folder
 // moves with its pages whoever wrote them (a group renamed or ended, by
 // who manages it), so where they come from isn't asked, but where they
 // land is, as a move asks it (checkTarget).
-func (ac *Access) folderMoveRefused(user Asker, from, to string) error {
+func (ac *Access) FolderMoveRefused(user Asker, from, to string) error {
 	for _, p := range ac.SortedPages() {
 		rest, ok := strings.CutPrefix(p.Slug, from+"/")
 		if !ok {
@@ -105,21 +105,21 @@ func (ac *Access) folderMoveRefused(user Asker, from, to string) error {
 		switch {
 		case ac.SafePath(n) == "":
 			return refusal.Refuse(msgPlaceFolderCantBePage, n)
-		case ac.guideRefused(user, n) && !ac.guideRefused(user, p.Slug):
+		case ac.GuideRefused(user, n) && !ac.GuideRefused(user, p.Slug):
 			return refusal.RefuseAs(refusal.RefusedReadOnly, msgPlaceFolderWouldBeGuide, n)
 		}
 	}
 	return nil
 }
 
-// folderHolds: the files of the pages in the folder from (and below it),
+// FolderHolds: the files of the pages in the folder from (and below it),
 // A–Z by slug, and whether it holds anything at all but its task folder
 // (_tasks/) and its uploads (_assets/), which stay with the place
-// (removePlaceFolder): pages, other files; a part of it that can't be read
+// (RemovePlaceFolder): pages, other files; a part of it that can't be read
 // holds something, so it is never taken for empty, as does an _assets or
 // _tasks that is no real folder (a file, a link), and a page the index
 // holds.
-func (ac *Access) folderHolds(from string) (paths []string, holds bool) {
+func (ac *Access) FolderHolds(from string) (paths []string, holds bool) {
 	dir := filepath.Join(ac.Cfg.Data, from)
 	for _, p := range ac.SortedPages() {
 		if strings.HasPrefix(p.Slug, from+"/") {
@@ -142,12 +142,12 @@ func (ac *Access) folderHolds(from string) (paths []string, holds bool) {
 	return paths, holds
 }
 
-// uploadsKept: the uploads folder (_assets/) of the place's folder from
+// UploadsKept: the uploads folder (_assets/) of the place's folder from
 // holds a file, or can't be read all through, so it may: what End leaves
-// closed with the space and Restore brings back (removePlaceFolder).
-func (ac *Access) uploadsKept(from string) bool {
+// closed with the space and Restore brings back (RemovePlaceFolder).
+func (ac *Access) UploadsKept(from string) bool {
 	dir := filepath.Join(ac.Cfg.Data, from, "_assets")
-	if missing(dir) {
+	if Missing(dir) {
 		return false
 	}
 	found := errors.New("found")
@@ -160,20 +160,20 @@ func (ac *Access) uploadsKept(from string) bool {
 	return err != nil
 }
 
-// removePlaceFolder deletes what is left of a place's folder (pages,
+// RemovePlaceFolder deletes what is left of a place's folder (pages,
 // files), in one commit with the message given; its task folder
 // (_tasks/) stays where it is, untouched: the place's lists close with it
 // and come back with it (an ended space restored), and nothing of them is
 // lost to a removal. So do its uploads (_assets/) where keepUploads: an
 // End's, which Restore brings back; Make private's end, never restored,
 // deletes them.
-func (ac *Access) removePlaceFolder(user Asker, folder, message string, keepUploads bool) error {
+func (ac *Access) RemovePlaceFolder(user Asker, folder, message string, keepUploads bool) error {
 	dir := filepath.Join(ac.Cfg.Data, folder)
 	if !pagefiles.IsDir(dir) {
 		return nil
 	}
 	// A link to a folder is never read through: what it leads to isn't the
-	// place's (ownerHolds refuses it first; this holds beside the removal).
+	// place's (OwnerHolds refuses it first; this holds beside the removal).
 	if st, err := os.Lstat(dir); err != nil || !st.IsDir() {
 		return fmt.Errorf("%s is not a folder", folder)
 	}
@@ -200,9 +200,9 @@ func (ac *Access) removePlaceFolder(user Asker, folder, message string, keepUplo
 	return pagefiles.NotCommitted(ac.GitCommit(user.Name, message, removed...))
 }
 
-// missing: there is nothing at path, as far as it can be told: a path that
+// Missing: there is nothing at path, as far as it can be told: a path that
 // can't be looked at is there.
-func missing(path string) bool {
+func Missing(path string) bool {
 	_, err := os.Lstat(path)
 	return errors.Is(err, os.ErrNotExist)
 }

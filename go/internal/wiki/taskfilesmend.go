@@ -77,7 +77,7 @@ func (wk *Wiki) MendTaskFiles() {
 	defer wk.TaskFiles.Unlock()
 	type move struct{ id, here, to string }
 	var moves []move
-	for _, folder := range wk.taskFilesFolders() {
+	for _, folder := range wk.TaskFilesFolders() {
 		entries, _ := os.ReadDir(filepath.Join(wk.Cfg.Data, filepath.FromSlash(folder)))
 		for _, e := range entries {
 			id := e.Name()
@@ -118,7 +118,7 @@ func (wk *Wiki) taskFilesHome(id, here string) (string, bool) {
 	if t := wk.TaskFiles.Find(id); t != nil && t.ID == id {
 		return place.TaskFilesFolder(t.Owner, id), true
 	}
-	if by := wk.unsavedBy(id); by != "" && here == place.TaskFilesFolder(taskmodel.SharedOwner, id) {
+	if by := wk.UnsavedBy(id); by != "" && here == place.TaskFilesFolder(taskmodel.SharedOwner, id) {
 		return place.TaskFilesFolder(taskmodel.UserOwner(by), id), true
 	}
 	return "", false
@@ -129,16 +129,16 @@ func (wk *Wiki) taskFilesHome(id, here string) (string, bool) {
 // dialog's not saved, which a task restored or imported under that id into
 // owner's space must not take up (it is skipped, as a task whose id is
 // there). So does owner's own folder where it is the main space's and
-// holds files of an id whose files lay there before the upgrade (mixedPast:
+// holds files of an id whose files lay there before the upgrade (MixedPast:
 // a task deleted for good then, a private or a group's task's, is no one's),
 // unless the task comes back as Zonewiki had it (known: the undo of its
 // delete).
 func (wk *Wiki) TaskFolderElsewhere(id string, owner Owner, known bool) bool {
 	mine := place.TaskFilesFolder(owner, id)
-	for _, folder := range wk.taskFilesFolders() {
+	for _, folder := range wk.TaskFilesFolders() {
 		here := folder + "/" + id
 		if here == mine {
-			if !known && wk.closedTaskFilesPast(here+"/", "") && pagefiles.Exists(filepath.Join(wk.Cfg.Data, filepath.FromSlash(here))) {
+			if !known && wk.ClosedTaskFilesPast(here+"/", "") && pagefiles.Exists(filepath.Join(wk.Cfg.Data, filepath.FromSlash(here))) {
 				return true
 			}
 			continue

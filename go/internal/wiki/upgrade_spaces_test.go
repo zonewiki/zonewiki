@@ -52,7 +52,7 @@ func oldLayoutWiki(t *testing.T) *Wiki {
 	if err := os.RemoveAll(wk.StatePath(people.SpaceFilesDir)); err != nil || os.Remove(wk.StatePath(people.SpacesLogName)) != nil {
 		t.Fatal("the spaces' files are still there")
 	}
-	wk.takeSpacesNow()
+	wk.TakeSpacesNow()
 	files := map[string]string{
 		"index.md": "# Home\n\nAlice's plan: [[private/alice/plan]]. The roadmap: [[groups/dev/roadmap]], [r](groups/dev/roadmap.md).\n\n" +
 			"![chart](/groups/dev/_assets/chart.png)\n\n```\n[[groups/dev/roadmap]] /groups/dev/_assets/chart.png\n```\n",
@@ -1548,7 +1548,7 @@ func TestEmptyMainAfterTheUpgradeIsNoOnes(t *testing.T) {
 		if _, err := startMove(t, wk); err != nil {
 			t.Fatal(err)
 		}
-		wk.takeSpacesNow()
+		wk.TakeSpacesNow()
 	})
 	if sp := people.ReadSpace(wk.StatePath(people.SpaceFilesDir, place.MainSpaceFile), place.MainSpaceFile); sp.Broken == "" || len(sp.Entries) > 0 {
 		t.Errorf("main: %+v", sp)
@@ -1781,7 +1781,7 @@ func TestMoveToSpacesLinksAreNoUndos(t *testing.T) {
 	if err := os.RemoveAll(wk.StatePath(people.SpaceFilesDir)); err != nil {
 		t.Fatal(err)
 	}
-	wk.takeSpacesNow()
+	wk.TakeSpacesNow()
 	wk.Cfg.GitEnabled = true
 	if err := wk.GitSetup(); err != nil {
 		t.Fatal(err)
@@ -2085,7 +2085,7 @@ func TestMoveToSpacesSavedChangesUndo(t *testing.T) {
 		if err := os.RemoveAll(wk.StatePath(people.SpaceFilesDir)); err != nil {
 			t.Fatal(err)
 		}
-		wk.takeSpacesNow()
+		wk.TakeSpacesNow()
 		wk.Cfg.GitEnabled = true
 		if err := wk.GitSetup(); err != nil {
 			t.Fatal(err)

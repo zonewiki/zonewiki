@@ -35,16 +35,16 @@ func TestOwnerHoldsReadsTheFilesStrictly(t *testing.T) {
 	t.Parallel()
 	wk := opsWiki(t)
 	garden := taskmodel.SpaceOwner("garden")
-	if held, err := wk.ownerHolds(garden); err != nil || held.any() {
+	if held, err := wk.OwnerHolds(garden); err != nil || held.Any() {
 		t.Fatalf("an empty space holds %+v, %v", held, err)
 	}
 	putTestFile(t, wk, "spaces/garden/_tasks/lists/x/tasks.json", oneTaskJSON)
-	held, err := wk.ownerHolds(garden)
+	held, err := wk.OwnerHolds(garden)
 	if err != nil || !slices.Equal(held.lists, []string{"x"}) || held.tasks != 1 {
 		t.Errorf("a list folder with no entry: %+v, %v", held, err)
 	}
 	putTestFile(t, wk, "spaces/garden/_tasks/lists.json", "{not json")
-	if _, err := wk.ownerHolds(garden); err == nil {
+	if _, err := wk.OwnerHolds(garden); err == nil {
 		t.Error("an unreadable registry read as an answer")
 	}
 }
@@ -84,7 +84,7 @@ func TestOwnerHoldsNamesWhatItCantRead(t *testing.T) {
 		if _, err := os.ReadDir(filepath.Join(wk.Cfg.Data, c.want)); strings.HasSuffix(c.want, "/") && err == nil {
 			continue // root reading past the mode: run with DAC_OVERRIDE and DAC_READ_SEARCH dropped
 		}
-		_, err := wk.ownerHolds(taskmodel.SpaceOwner("garden"))
+		_, err := wk.OwnerHolds(taskmodel.SpaceOwner("garden"))
 		if err == nil || !strings.HasPrefix(err.Error(), c.want+" ") {
 			t.Errorf("%s: %v", c.name, err)
 		}
@@ -179,7 +179,7 @@ func TestAStartFilesNothingOfAClosedSpace(t *testing.T) {
 		putTestFile(t, wk, "spaces/garden/_tasks/lists.json", `{"lists":[{"name":"x"}]}`)
 		putTestFile(t, wk, rel, oneTaskJSON)
 		writeSpace(t, wk, "garden", c.file)
-		wk.takeSpacesNow()
+		wk.TakeSpacesNow()
 		_ = os.Remove(wk.TasksCheckedPath())
 		wk.SetUpTasks()
 		got, _ := os.ReadFile(filepath.Join(wk.Cfg.Data, rel))
@@ -236,7 +236,7 @@ func TestRemovePlaceFolderNeverReadsThroughALink(t *testing.T) {
 	outside := t.TempDir()
 	mustDo(t, os.WriteFile(filepath.Join(outside, "kept.md"), []byte("# Kept\n"), 0o644))
 	mustDo(t, os.Symlink(outside, filepath.Join(wk.Cfg.Data, "spaces/linked")))
-	if err := wk.removePlaceFolder(AsUser("alice"), "spaces/linked", "Remove", true); err == nil {
+	if err := wk.RemovePlaceFolder(AsUser("alice"), "spaces/linked", "Remove", true); err == nil {
 		t.Error("a linked folder was removed")
 	}
 	if !pagefiles.Exists(filepath.Join(outside, "kept.md")) {
@@ -334,7 +334,7 @@ func TestAMadePrivateEndRefusesATaskWrittenSinceItsCount(t *testing.T) {
 	t.Parallel()
 	wk := opsWiki(t)
 	putTestFile(t, wk, "spaces/garden/_tasks/tasks.json", oneTaskJSON)
-	path, unlock, err := wk.lockSpaceFile("garden")
+	path, unlock, err := wk.LockSpaceFile("garden")
 	if err != nil {
 		t.Fatal(err)
 	}

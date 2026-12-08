@@ -229,7 +229,7 @@ What is made once for all of a page's readers asks for the least of them: search
 A list it makes isn't pinned (pins are kept with the user's own lists), and My tasks' own order and settings aren't read.
 
 **What the user watches** is one file for their browser and all their connections, so with `watch_page` (below) a connection given less sets and ends a folder's watch only where it reaches: not of the user's private folder without the private place, not of the folder of a space it wasn't given.
-Nor is it told of a watch there: `history` with `watched` answers "The user watches nothing" when nothing they watch is the asker's to see (`WatchedItems`, the list Changes shows: a page it sees, a folder it sees pages in or below, `seesIn` in `go/internal/wiki/access.go`, so `spaces/` for who is in a made space or has their private place), as it does when they watch nothing at all (`test_what_she_watches_where_it_doesnt_reach_is_nothing_to_it` in `tests/test_narrowed.py`).
+Nor is it told of a watch there: `history` with `watched` answers "The user watches nothing" when nothing they watch is the asker's to see (`WatchedItems`, the list Changes shows: a page it sees, a folder it sees pages in or below, `SeesIn` in `go/internal/wiki/access.go`, so `spaces/` for who is in a made space or has their private place), as it does when they watch nothing at all (`test_what_she_watches_where_it_doesnt_reach_is_nothing_to_it` in `tests/test_narrowed.py`).
 
 A list that names the user themselves (`for = alice`) is theirs whatever spaces the connection has; one of a space goes with that space.
 
@@ -246,7 +246,7 @@ A limit kept before spaces names `"groups"` and no `"spaces"`: the made spaces' 
 It is read as those spaces and the main space (`Grant.UnmarshalJSON`), so an existing connection neither loses nor gains, and written back as `spaces` at the next change of the file (a token's use writes the day, a refresh the new hashes).
 A name there that no space can have (`private`, `admins`, `everyone`: no group may be called so, but an old file can name one) reached no space, so it is dropped as read, and what is written back reads the same; one no group could have either (a blank, a capital) fails the file as below.
 `"groups": null`, like `"spaces": null` or neither key, is every space; a value of either that can't be read fails the whole file, so no connection is let in, never one read as given everything.
-A space's end takes its name out of every limit (`regroupGrants`: the connections kept and the authorization codes open), where "only this space" becomes "no space", never "all"; a limit of more keeps the others.
+A space's end takes its name out of every limit (`RegroupGrants`: the connections kept and the authorization codes open), where "only this space" becomes "no space", never "all"; a limit of more keeps the others.
 A group is people, not a place, so a group's rename or end changes no limit (`RenameGroupOp`, `RemoveGroupOp` don't touch `.zone/grants`): renamed, the group stays in the spaces whose lists named it, by its new name, and the connection reaches them as before; ended, its entries leave those lists, so its people, and their connections, are out of a space they were in only by it, while the limit still names the space.
 A group made later by an ended one's name is in no space by its name (an entry left naming it is taken out first: Entries that name no one in `docs/spec/users.md`), so a connection that was given a space reaches nothing more by it (`test_a_groups_rename_and_end_leave_a_connections_spaces_as_they_are` in `tests/test_narrowed.py`).
 A connection given every space (`null`) stays so.
@@ -372,7 +372,7 @@ A bad pattern is a tool error that says what is wrong with it; the timeout, or t
 Without git, the pattern is matched as plain text and the result says so.
 
 **The regex reads only what its asker sees.**
-git is given the folders of `seenFolders` (`go/internal/wiki/access.go`) as pathspecs, and no other: the wiki's top, its shared folders, and in `spaces/` the folders of the places the asker sees (judged as `PlaceOf` judges, in lower case), with Zonewiki's own folders (`_…`, `.…`) left out at every depth, and at the top the pages the asker doesn't see (`grepSpecs`, `unseenAtTop`: with users a page named `spaces`, `private` or `groups`).
+git is given the folders of `SeenFolders` (`go/internal/wiki/access.go`) as pathspecs, and no other: the wiki's top, its shared folders, and in `spaces/` the folders of the places the asker sees (judged as `PlaceOf` judges, in lower case), with Zonewiki's own folders (`_…`, `.…`) left out at every depth, and at the top the pages the asker doesn't see (`grepSpecs`, `UnseenAtTop`: with users a page named `spaces`, `private` or `groups`).
 A folder made since they were listed isn't searched.
 Filtering the hits afterwards wasn't enough: a pattern that gives up only on a line holding a word (`^(?=.*word)(?:.|.)*(*FAIL)`) failed only where that word was, so the error read other users' pages, uploads and drafts a guess at a time.
 

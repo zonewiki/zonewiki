@@ -149,7 +149,7 @@ var headingTextRE = regexp.MustCompile(`(?m)^#{1,6}[ \t]+(.+?)[ \t]*#*[ \t]*$`)
 // slug (its file oldPath) is to be appended to, and the page's text with the
 // note appended, as AppendQuicknote asks; refused where it can't be: no
 // page user may change of that name, the note itself, no heading, one the
-// page has, or a text a guide's pull refuses (guidePullRefused).
+// page has, or a text a guide's pull refuses (GuidePullRefused).
 func (wk *Wiki) appendAsked(user Asker, slug, oldPath, target, heading string) (string, string, string, error) {
 	if err := headingRefused(heading); err != nil {
 		return "", "", "", err
@@ -189,7 +189,7 @@ func (wk *Wiki) appendAsked(user Asker, slug, oldPath, target, heading string) (
 	section, tags := mdtext.NoteAsSection(note, heading)
 	section = wk.listsKept(section, slug, target) // read where the page is, it shows the note's lists
 	pageText = store.TrimNewlines(mdtext.AddFrontmatterTags(pageText, tags)) + "\n\n" + section
-	if err := wk.guidePullRefused(user, targetPath, pageText); err != nil {
+	if err := wk.GuidePullRefused(user, targetPath, pageText); err != nil {
 		return "", "", "", err
 	}
 	return heading, targetPath, pageText, nil

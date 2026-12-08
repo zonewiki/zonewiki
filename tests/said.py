@@ -46,7 +46,7 @@ def every_task_of(name):
 
 
 def names(*who):
-    """Names in a row, the last after "and" (namesAnd): "bob, dana and erin"."""
+    """Names in a row, the last after "and" (NamesAnd): "bob, dana and erin"."""
     if len(who) == 1:
         return who[0]
     return ", ".join(who[:-1]) + " and " + who[-1]
