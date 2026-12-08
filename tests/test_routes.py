@@ -2696,6 +2696,20 @@ class TestCrossSiteWrites:
         assert client.post("/delete/b", headers=HOST).status_code == 302   # curl, scripts
         assert client.post("/api/tasks", json={"title": "Ok"}, headers=self.SAME).status_code == 201
 
+    def test_an_https_write_from_an_http_page_is_refused(self, client, wiki_dir):
+        # A network attacker's page on http:// of the same host posts to the
+        # wiki reached over https (a proxy says so): the Origin's scheme counts.
+        write_page(wiki_dir, "victim", "# Victim\n")
+        https = {**HOST, "X-Forwarded-Proto": "https"}
+        resp = client.post("/edit/victim", data={"content": "# Gone\n"},
+                           headers={**https, "Origin": "http://localhost:5000"})
+        assert resp.status_code == 403
+        assert (wiki_dir / "victim.md").read_text(encoding="utf-8") == "# Victim\n"
+        resp = client.post("/edit/victim", data={"content": "# Kept\n"},
+                           headers={**https, "Origin": "https://localhost:5000"})
+        assert resp.status_code != 403
+        assert (wiki_dir / "victim.md").read_text(encoding="utf-8") == "# Kept\n"
+
     def test_reads_are_not_affected(self, client, wiki_dir):
         write_page(wiki_dir, "r", "# R\n")
         assert client.get("/page/r", headers=self.EVIL).status_code == 200

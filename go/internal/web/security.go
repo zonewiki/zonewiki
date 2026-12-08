@@ -70,7 +70,11 @@ const hostsLogMax = 20
 // check passes because the Host really is localhost. Browsers send Origin on
 // every cross-site POST, so a write whose Origin names another site, or is
 // "null" (a sandboxed iframe), is refused. Zonewiki's own forms, fetches and the
-// pagehide beacon are same-origin; tools like curl send no Origin.
+// pagehide beacon are same-origin; tools like curl send no Origin. Over https
+// (isHTTPS) the Origin must be https too, so a page on http:// of the same
+// host, which a network attacker may serve, can't write; over plain http only
+// the host and port are compared, as a proxy that ends TLS without passing
+// X-Forwarded-Proto makes an https request read as http.
 func crossSite(r *http.Request) bool {
 	switch r.Method {
 	case "POST", "PUT", "PATCH", "DELETE":
@@ -86,7 +90,7 @@ func crossSite(r *http.Request) bool {
 		return true
 	}
 	u, err := url.Parse(origin)
-	return err != nil || u.Host != r.Host
+	return err != nil || u.Host != r.Host || (isHTTPS(r) && u.Scheme != "https")
 }
 
 // isPing: the request is a link's ping (hyperlink auditing: a POST the

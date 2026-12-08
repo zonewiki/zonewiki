@@ -662,6 +662,8 @@ Behind a reverse proxy on the same host, `hosts` alone is enough (the port stays
 
 Cross-site writes are refused (`crossSite`, checked after the Host check).
 A POST, PUT, PATCH or DELETE whose `Origin` header names another site, or is `null` (a sandboxed iframe), gets 403.
+A request that came over HTTPS (`isHTTPS`: Zonewiki's own TLS, or a proxy's `X-Forwarded-Proto: https`) needs an `https` Origin too: a page on `http://` of the same host (one a network attacker may serve) can't write.
+Over plain http only the host and port are compared, so a proxy that ends TLS without passing `X-Forwarded-Proto` works as before.
 Requests without `Origin` (curl, scripts) are allowed.
 
 Without it any web page could post a form to `localhost:5080` and delete or overwrite pages, or write tasks (the tasks API parses text/plain bodies, which need no CORS preflight).

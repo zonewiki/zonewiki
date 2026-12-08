@@ -1,6 +1,7 @@
 package web
 
 import (
+	"crypto/tls"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -80,6 +81,41 @@ func TestHostAllowedDecides(t *testing.T) {
 	}
 }
 
+// Over https (Zonewiki's own TLS, or a proxy's X-Forwarded-Proto: https) a
+// write's Origin must be https too: a page on http:// of the same host,
+// which a network attacker may serve, can't write.
+func TestCrossSiteHTTPSOrigin(t *testing.T) {
+	const host = "wiki.example.org"
+	for _, c := range []struct {
+		proto, origin string
+		cross         bool
+	}{
+		{"https", "http://wiki.example.org", true},
+		{"https", "//wiki.example.org", true},
+		{"https", "https://wiki.example.org", false},
+		{"https", "HTTPS://wiki.example.org", false},
+		{"https", "", false}, // no Origin header at all
+		{"http", "http://wiki.example.org", false},
+	} {
+		req := httptest.NewRequest("POST", "/x", nil)
+		req.Host = host
+		req.Header.Set("X-Forwarded-Proto", c.proto)
+		if c.origin != "" {
+			req.Header.Set("Origin", c.origin)
+		}
+		if got := crossSite(req); got != c.cross {
+			t.Errorf("X-Forwarded-Proto %s, Origin %q: cross-site %v, want %v", c.proto, c.origin, got, c.cross)
+		}
+	}
+	req := httptest.NewRequest("POST", "/x", nil)
+	req.Host = host
+	req.TLS = &tls.ConnectionState{}
+	req.Header.Set("Origin", "http://wiki.example.org")
+	if !crossSite(req) {
+		t.Error("an http Origin on a TLS request isn't cross-site")
+	}
+}
+
 // Cross-site writes: an Origin of another host, port or none parsable, or
 // "null", is refused (403) on every writing method; no Origin (curl), a
 // read, or Zonewiki's own origin passes.
@@ -90,8 +126,9 @@ func TestCrossSiteDecides(t *testing.T) {
 		cross          bool
 	}{
 		{"POST", "http://localhost:5080", false},
-		// Behind a proxy that ends TLS the scheme the browser used isn't
-		// the server's: only the host and port are compared.
+		// Behind a proxy that ends TLS without saying so (no
+		// X-Forwarded-Proto), the request reads as http, and over http
+		// only the host and port are compared.
 		{"POST", "https://localhost:5080", false},
 		{"GET", "http://evil.example", false},
 		{"HEAD", "null", false},
