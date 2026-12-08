@@ -625,7 +625,7 @@ A call that names someone else as assignee (with users) needs a shared list: wit
 The user's own name (`me`) needs none: a task in their Inbox is theirs, and no name is kept with it (A private task is yours in `docs/spec/users.md`).
 `update_task` gives a private task to someone else only with `list` in the same call, which asks first as any move to another space; the name alone is a tool error that says so, and nothing is shared without being asked.
 A task in the user's Inbox or one of their private lists is theirs alone (Private tasks in `docs/spec/users.md`), one in a shared list shared, and with users a shared task is always in a list (`update_task` with `list: ""` on one is a tool error): a tag never decides, and a list's name given as a tag is a tag.
-A name no list has is a tool error.
+A name no list has is a tool error, but for a space's `general` (`dev/general`, the main space's `general`) in `create_task`, which is made with the task where the space has none and the user writes tasks there (The list general in `docs/spec/tasks.md`).
 `update_task` moves a task with `list`: never a shared task into a private list; **to another space** (a private one to a shared list too) only asked first, as a page's move is (Moving a task or a list to another space in `docs/spec/tasks.md`): the first try is a tool error that says the question and the exact `confirm` to pass ("Not moved: … To move it all the same, ask the user, then call again with confirm=\"recipes/todo#3fa1c2d4e5f6\" …", `moveHint`), the second, with it, moves it; a yes to one move is none to another.
 A move to another space changes no comments in the same call.
 `share`, the yes before, is a tool error that says so.

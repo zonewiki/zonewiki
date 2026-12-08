@@ -1880,6 +1880,10 @@ With users there is no Inbox for a viewer (they make no task), nor in sharing mo
 #### The list general
 
 A shared task that loses its list (with users) goes to the list **`general`** of its own space, made there for it when there is none (`GeneralListName`, `GeneralFor`, `EnsureGeneralLocked`), or to its list whose name looks the same (`listNameKey`: a full-width `ｇｅｎｅｒａｌ`), so that none is made beside it: a list deleted without naming another (the list's space), a restored or imported task whose list is gone (the space its snapshot's `space` names, else the main space), and the tasks that were in no list before the Inbox (the main space's).
+A new task named into a place's `general` before it has one is the same: the list is made with the task, in its commit, with no owners (`writtenList`, `writeNewTaskLocked` in `go/internal/wiki/tasks.go`), by whoever may write tasks in the space, a member who doesn't own it too.
+`POST /api/tasks` or an assistant's `create_task` naming `dev/general` makes it so.
+It is made only as `general` of a place that isn't yours alone, with users: any other name no list has is refused as ever ("No list #dev/plans"), and so is a space's `general` named by who isn't in the space, in the same words, which say nothing of the space; a viewer is told they don't write there.
+Where the space's registry can't be read the task is refused, and nothing is written.
 So a space's task never lands in the main space's `general`, nor in another space's.
 **Every place has its own `general`**, whatever the others have, as any name is one list's in its space only.
 A space's is named with its space, `dev/general` (`generalRef`, A list's address), the main space's `general`. Who isn't in the space never sees it.
@@ -1888,9 +1892,9 @@ Otherwise **`general` is a list like any other** in what it does, not in who giv
 New list… and Rename… say it ("#general takes the tasks of the space dev that lose their list, so only the space's owners give a list that name: choose another name, or ask one of them") before they look whether the name is taken there; Who sees… and Make shared… say first that a list of the place has the name, then their own ("… only the space's owners bring a list of that name there: rename the list first, choose another space, or ask one of them").
 Where who owns the space can't be read the name is refused too, and a space left with no owner gets no hand-made `general` until it has one again, while the server's own making of it goes on.
 Your own lists and your private spaces' are yours: you call one `general` as you like.
-The server's own making of it (above) stays, whoever's delete, undo or import caused it.
+The server's own making of it (above) stays, whoever's delete, undo, import or new task caused it.
 Its owners rename a `general` away, and it moves, is made private or is deleted as any list; a name that looks like a list's of its space is refused as ever (List names, above).
-A list called `general` has no owners of its own (a name that looks the same, `listNameKey`, counts as `general` here: the lost tasks go to it, `isGeneral`), however it is made or came by its name (a list deleted into it, a restored or imported task, a start, New list…, a rename): it holds the tasks of whoever's list goes or comes back, so it is its space's owners' (Who manages a list), who can take its tasks elsewhere and delete it.
+A list called `general` has no owners of its own (a name that looks the same, `listNameKey`, counts as `general` here: the lost tasks go to it, `isGeneral`), however it is made or came by its name (a list deleted into it, a restored or imported task, a new task, a start, New list…, a rename): it holds the tasks of whoever's list goes or comes back, so it is its space's owners' (Who manages a list), who can take its tasks elsewhere and delete it.
 So **no list is handed to a space's owners by its name**: who may give the name owns the place.
 Owners an older Zonewiki wrote into a `general`'s entry (who deleted a list into it) are not read (`CanManageList`), and a rename away from `general` or a name that looks the same writes the entry with none (`PlanListRename`), so they don't come to manage the list under its new name.
 

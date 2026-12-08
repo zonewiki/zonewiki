@@ -335,6 +335,33 @@ def test_a_generals_owners_from_before_go_with_its_name(client, garden):
     assert resp.status_code == 403, resp.get_data(as_text=True)
 
 
+def test_a_members_first_task_in_its_spaces_general_makes_it(client, garden):
+    """dave only writes in garden, which has no general: his new task there
+    (where an embed on a garden page starts it) makes it, with no owners,
+    and carol, another member, sees the task. alice, an admin outside
+    garden, is told there is no list, as for a name no list has, and
+    nothing is written."""
+    wiki = garden["wiki"]
+    before = space_registry(wiki)
+    sign_in(client, "alice")
+    said = []
+    for ref in ("garden/general", "garden/nosuch"):
+        resp = client.post("/api/tasks", json={"title": "Mulch", "list": ref}, headers=HOST)
+        said.append((resp.status_code, resp.get_data(as_text=True).replace(ref, "?")))
+    assert said[0] == said[1] and said[0][0] == 400, said
+    assert space_registry(wiki) == before and "Mulch" not in space_tasks(wiki)
+    sign_in(client, "dave")
+    resp = client.post("/api/tasks", json={"title": "Mulch", "list": "garden/general"}, headers=HOST)
+    assert resp.status_code == 201 and resp.get_json()["list"] == "garden/general", resp.get_data(as_text=True)
+    general = next(l for l in space_registry(wiki)["lists"] if l["name"] == "general")
+    assert "owners" not in general, general
+    resp = client.post("/api/tasks", json={"title": "Weed", "list": "garden/plans"}, headers=HOST)
+    assert resp.status_code == 400, resp.get_data(as_text=True)
+    sign_in(client, "carol")
+    titles = [t["title"] for t in client.get("/api/tasks", query_string={"list": "garden/general"}, headers=HOST).get_json()]
+    assert titles == ["Mulch"], titles
+
+
 def tool_as(client, who, tool, **args):
     """The JSON-RPC answer to who's assistant calling tool with args."""
     return client.post("/mcp", headers={**HOST, "Authorization": f"Bearer {SPACE_USERS[who][1]}"}, json={

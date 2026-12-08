@@ -210,13 +210,30 @@ func (wk *Wiki) CreateTask(user Asker, data JSONObj, message string) (*Task, err
 			return nil, err
 		}
 	}
-	if err := wk.TaskFiles.WriteOpenLocked(user, active, message); err != nil {
+	if err := wk.writeNewTaskLocked(user, t, active, message); err != nil {
 		return t, err
 	}
 	wk.dropUnsaved(t.ID) // its files, if any were pasted before, are its readers' now
 	wk.TellAssigned(user.Name, nil, t)
 	wk.TellMentioned(user.Name, t, named)
 	return t, nil
+}
+
+// writeNewTaskLocked writes the open tasks active with the new task t in
+// them, by user, in one commit with the registry written to make the list
+// general of t's place where t starts it and it isn't there yet
+// (writtenList). A registry that can't be read refuses the task, before
+// anything is written. The caller holds the task files' lock.
+func (wk *Wiki) writeNewTaskLocked(user Asker, t *Task, active []*Task, message string) error {
+	var made []string
+	if !t.Owner.Personal() && isGeneral(t.List) && wk.Settings().Users != nil {
+		path, err := wk.EnsureGeneralLocked(t.Owner)
+		if err != nil {
+			return err
+		}
+		made = NonEmpty([]string{path})
+	}
+	return wk.TaskFiles.WriteOpenLocked(user, active, message, made...)
 }
 
 // applyTaskFields applies the field changes in data (not completion); fresh:
@@ -396,7 +413,7 @@ func (wk *Wiki) applyList(user Asker, t *Task, data JSONObj, fresh bool) error {
 	lists := wk.TaskLists(user)
 	name, owner := "", wk.InboxOwner(user)
 	if ref != "" && !IsInbox(ref, lists) {
-		l, ok := ResolveList(ref, lists)
+		l, ok := wk.writtenList(user, ref, lists, fresh)
 		if !ok || !wk.CanSeeList(user, l) {
 			return Refuse(MsgNoList, ref)
 		}
@@ -442,6 +459,27 @@ func (wk *Wiki) applyList(user Asker, t *Task, data JSONObj, fresh bool) error {
 	}
 	t.List, t.Owner = name, owner
 	return nil
+}
+
+// writtenList: the list a write's list ref names among lists
+// (ResolveList); for a new task (fresh), where there is none, the list
+// general of the place ref addresses, which isn't there yet: a space's
+// page's embed starts its new tasks there (buildTasksEmbed), and CreateTask
+// makes it with the task (writeNewTaskLocked), with no owners. Its name there
+// is generalNameIn's (a list that looks like general is it). Only with
+// users, and never for a user's own place or private space; false for any
+// other ref, which names no list, as before. Who may put the task there is
+// applyList's to ask, as for any list.
+func (wk *Wiki) writtenList(user Asker, ref string, lists map[string]ListInfo, fresh bool) (ListInfo, bool) {
+	if l, ok := ResolveList(ref, lists); ok || !fresh {
+		return l, ok
+	}
+	owner, name, ok := addressedList(ref, taskmodel.SharedOwner, wk.InboxOwner(user))
+	if !ok || !isGeneral(name) || owner.Personal() || wk.Settings().Users == nil {
+		return ListInfo{}, false
+	}
+	name = generalNameIn(owner, lists)
+	return ListInfo{Ref: ListRef(owner, name), Name: name, Owner: owner}, true
 }
 
 // sharedBy: the private task t (its Owner set to none already) is shared
