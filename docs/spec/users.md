@@ -502,8 +502,8 @@ No admin sees another user's private pages, tasks or notes, or knows their passw
 Rule 1 above holds for everyone.
 **But an admin decides who a user is**,
 and that is a way in which Zonewiki can't close,
-as Zonewiki mails no invite or reset link and the admin hands the links out: a reset link sets a user's password for whoever opens it,
-the admin too,
+as the admin makes the invite and reset links and hands them out: a reset link sets a user's password for whoever opens it,
+the admin too (where Zonewiki has mail, a user may also get a reset link by mail to their own confirmed address, Forgot your password below, but that is a second way, not instead of the admin's),
 and someone invited under a removed user's name gets that user's private folder (as Remove's dialog says).
 So private pages are private from an admin as long as the admin leaves the account alone, not against one who takes it over.
 It doesn't go unseen: a reset ends the user's sessions and their old password stops working, and the settings file's log line names the change.
@@ -1006,7 +1006,8 @@ Tests: `tests/test_usage.py` (who sees it, each count through its door, the file
 ## Invite and reset links
 
 A link that lets one person set a password, once (`go/internal/wiki/links.go`).
-Zonewiki doesn't mail these: the admin copies the link and sends it any way they like (only sign-up mails its link, below).
+Zonewiki doesn't mail an admin's links: the admin copies the link and sends it any way they like.
+Zonewiki mails a link only to whoever asks for it themselves: a reset to a user's own confirmed address (Forgot your password, below), and sign-up's (below).
 
 ```bash
 ./run.sh user invite dave --role viewer   # an invite: the link, shown once
@@ -1024,7 +1025,7 @@ A link is valid 7 days (an invite) or 24 hours (a reset), **once**.
 A new link for the same name replaces the old one; **Revoke** on the Users tab (open links: for whom, what, by whom, until when) deletes it.
 Expired links go at the next change.
 **A link is as good as its maker**: one an admin made on the Users tab ends when they are an admin no longer (demoted, disabled or removed, on the Users tab, by a command or in the settings file by hand), for good, so making them admin again doesn't bring it back (`MadeByAdmin`, `endFormerAdminsLinks`, at start and with every change of the settings); otherwise an invite as an admin outlived the admin who made it. A link whose maker is demoted while they make it isn't made (asked again of the newest settings as it is written).
-A link made on the host (`zonewiki user invite`, `reset`) has no maker and stays.
+A link made on the host (`zonewiki user invite`, `reset`) has no maker and stays, as does one a user asked for by mail (Forgot your password, below: no maker either, `mailed` in `.zone/links`; the Users tab lists it as "mailed to them").
 The Users tab makes 10 links per admin in an hour at most (`LinksPerHour`, in memory; 429 "You made 10 links in the last hour: try again later."), so a stolen session can't fill the list; the commands aren't capped.
 
 ### The welcome page
@@ -1054,6 +1055,44 @@ not committed (state, like the session key: the rest of `.zone/` is excluded fro
 
 The welcome page's address holds the token, and no other site is told it (`Referrer-Policy: same-origin`, as every page).
 Not `no-referrer`: under it a browser sends the form with `Origin: null`, which the Origin check refuses, and the links wouldn't work in a browser (`test_a_reset_link_works_in_a_browser` in `tests/e2e/test_admin.py`).
+
+## Forgot your password
+
+A user who forgot their password asks for a reset link by mail, without an admin (`go/internal/wiki/forgot.go`, `go/internal/web/forgotweb.go`).
+
+### When it is on
+
+On when the deployment has mail (a mail server or the mail folder, Mail in `docs/spec/deployment.md`), the wiki has users and `base-url` is set (`ResetByMailOn`): no setting of its own.
+Then the login page links to it ("Forgot your password?"); otherwise there is no link and `/password/forgot` answers 404.
+The link in the mail is always on `base-url`, never on the address the request came in on, as sign-up's.
+
+### Asking for a link
+
+`/password/forgot` (signed out; someone signed in is sent home) asks for "Name or mail address", read as the login reads it: with an `@` the user whose confirmed address it is (`UserByEmail`), else a user name, in lower case without surrounding spaces.
+Whatever was typed, the page says the same, with the same status (200): "If an account has that name or address, Zonewiki mailed it a link to set a new password."
+So the page tells no one who has an account, which accounts are shared or disabled, who has an address, or that a limit was reached.
+
+Only these get a link (`ResetMailable`): a user with a confirmed address (`email`; an address waiting to be confirmed, `email-pending`, gets nothing), not a shared account (a new password would lock the others out: theirs is set on the host), not disabled and not waiting for approval.
+The link goes to the user's confirmed address, never to what was typed: an address typed in other case names the same user and the mail goes to the address as kept.
+The mail says whose password the link sets, that it works once within 24 hours, and that nothing changed if they didn't ask.
+
+**The same time, too**: the request decides nothing about the account.
+It hands what was typed to a goroutine and answers at once; the goroutine looks the user up, counts, makes the link and sends the mail (as the mails about tasks are sent, `notify.go`).
+So a request takes as long for a known name as for an unknown one, and a slow mail server shows in no answer.
+A mail that can't be sent is logged, and its link taken back.
+
+### The mailed link
+
+A reset link as an admin's (Invite and reset links, above): valid **24 hours**, **once**; its page sets the new password, which ends every session of the old one and the connections of the assistants they allowed.
+It has no maker (`by` empty, `mailed = true`), so it doesn't end with an admin's demotion (`endFormerAdminsLinks`).
+**A mailed link replaces the user's open reset link**, one an admin made too: a user has one open link at a time.
+So someone who types another's name can only make Zonewiki mail that user a fresh link, to their own address, at most 3 times a day; the link the admin made stops working, and the user uses the mailed one.
+
+### The limits on reset mails
+
+At most **3 mailed reset links per user a day** and **10 per wiki an hour** (`resetsPerUserDay`, `resetsPerWikiHour`), counted with the confirmation links in `.zone/confirms` (each with its kind, `reset`; owner-only, not committed; kept in a file, as a Zonewiki that sleeps when idle would forget a count in memory).
+Past them no mail goes out, the log says so, and the page says the same as always.
+Only a mail that goes out counts: an unknown name costs nothing.
 
 ## Sign-up
 
@@ -1089,7 +1128,7 @@ It must be a bare address (`name@example.org`: no display name, no spaces or com
 Zonewiki then mails the address a link, and the page says "Check your mail".
 The name and password are chosen only after the address is confirmed, so this form tells no one which names exist.
 The link's page does say that a name is taken (The sign-up link, below), as a person choosing one must be told, but only to whoever confirmed an address, and slowly: each refusal there counts as a wrong try.
-An address that has an account gets a mail with its user name instead of a link, and the form says the same "Check your mail": the page tells no one who has an account.
+An address that has an account gets a mail with its user name instead of a link (and, where its user may have one, the way to a reset link: Forgot your password, above), and the form says the same "Check your mail": the page tells no one who has an account.
 
 ### The sign-up link
 
@@ -1124,7 +1163,6 @@ Zonewiki doesn't mail the admins about a waiting account: they see it on the Use
 
 5 mails per client and 50 in all in an hour (`hourlyCap`, in memory; "Too many sign-ups in the last hour: try again later.", 429), so the form can't flood someone's inbox or the mail server's quota.
 A mail that can't be sent (the server down, refusing, no STARTTLS) is logged with why, the link is taken back, and the form says "Zonewiki couldn't send the mail: try again later." (502).
-Not yet: a password reset by mail ("forgot password"): an admin makes a reset link, as before.
 
 ## Signing in
 
@@ -1231,7 +1269,7 @@ So a mistyped address, or one typed for someone, gets one mail with a text nobod
 The link is `/email/confirm/<token>`, on `base-url`, or where that isn't set on the address the request came in on (which the Host check let in).
 The token is when the link ends and a MAC over the user, the address and that time, made with the session key (`confirmToken`, `sign`): Zonewiki keeps nothing for it, and it stops working with the address it names.
 `POST /email/confirm/<token>` writes `email` and takes `email-pending` out, as the user's own change in the log (`emailConfirmRoute`).
-The links sent are counted in `.zone/confirms` (who for and when, a day back; owner-only, not committed), not in memory: a Zonewiki that sleeps when idle would start the count anew with each start (`countConfirm`).
+The links sent are counted in `.zone/confirms` (who for, when and, for a mailed reset link (Forgot your password), its kind; a day back; owner-only, not committed), not in memory: a Zonewiki that sleeps when idle would start the count anew with each start (`countMail`).
 A viewer has the tab too: their address is theirs, and nothing of the wiki (`viewerWrites`).
 Without mail in the deployment, or without users, `/notifications`, `/email` and what is under it are 404.
 

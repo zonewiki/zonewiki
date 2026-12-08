@@ -63,7 +63,8 @@ Type **Your password now**, then the new one twice, at least 8 characters, and c
 Every other place you were signed in is signed out, so changing your password is also how you end a session someone else got hold of.
 An assistant you connected stays connected; you end that on **Connect an assistant**.
 
-Forgot your password? Zonewiki doesn't mail one: ask an admin for a reset link ([Reset links](#reset-links)).
+Forgot your password? Where the wiki sends mail, click **Forgot your password?** under the sign-in form, type your user name or mail address and click **Send the link**: Zonewiki mails a link to your confirmed mail address, and with it you choose a new password, once, within 24 hours ([Forgot your password](../spec/users.md#forgot-your-password)).
+Without mail, or without a confirmed address, ask an admin for a reset link ([Reset links](#reset-links)).
 
 An account several people share (a demo's) has no **Password** tab: see [A shared account](#a-shared-account).
 
@@ -443,7 +444,7 @@ To turn someone down, remove them.
 
 ### Reset links
 
-Zonewiki has no "forgot password" mail.
+Where the wiki sends mail, a user with a confirmed address gets a reset link themselves (**Forgot your password?** on the sign-in page); a mailed link replaces one you made.
 Click **Reset password** in a user's **⋯** menu, **Copy** the link and send it to them; it works once, within 24 hours.
 Setting a new password with it signs them out everywhere and ends the connections of the assistants they allowed.
 

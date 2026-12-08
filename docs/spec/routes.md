@@ -6,7 +6,7 @@ Every route the server answers, by area (pages, notes, search, history, uploads,
 
 ## Routes
 
-Every route wants a session where the wiki has a login, but those that need none (`authExempt`): `/login`, `/logout`, `/setup`, `/signup`, `/welcome/<token>`, `/public/…`, `/api/health`, `/mcp` (its own token) and an MCP client's OAuth calls.
+Every route wants a session where the wiki has a login, but those that need none (`authExempt`): `/login`, `/logout`, `/setup`, `/signup`, `/password/forgot`, `/welcome/<token>`, `/public/…`, `/api/health`, `/mcp` (its own token) and an MCP client's OAuth calls.
 In a public wiki (`ZONE_PUBLIC`; Public wikis in `docs/spec/security.md`) a visitor reaches the ones listed there without one: pages, the page list, search, history, uploads, and with `edit` the editor and a new page.
 With `require-email = yes` a user signed in without a confirmed mail address reaches only `/notifications`, `/email` and what is under it, signing out and OAuth's pages, until they confirm one (Requiring a mail address in `docs/spec/users.md`).
 
@@ -182,6 +182,7 @@ To anyone else such a link says nothing, not even that there is such a group (`g
 | POST   | `/logout`             | Sign out: the session ends wherever a copy of its cookie is (`.zone/signed-out`); redirects to `/login` |
 | GET, POST | `/setup`           | First run: a wiki other devices reach with no login sets one here, then is signed in (First run in `docs/spec/security.md`); so does a wiki on localhost alone, on purpose (A login on purpose, there); once there is a login, and in a wiki open to the network on purpose, a redirect to `/` |
 | GET, POST | `/signup`          | Sign-up (`email`): mails a link that makes the account (Sign-up in `docs/spec/users.md`); 404 while sign-up is off, a redirect to `/` for whoever is signed in |
+| GET, POST | `/password/forgot` | Forgot your password (`who`: a name or mail address): mails a reset link to that user's confirmed address, the page the same whoever it names (Forgot your password in `docs/spec/users.md`); 404 without mail, users or `base-url`, a redirect to `/` for whoever is signed in |
 | GET/POST | `/welcome/<token>`  | An invite or reset link's page: choose a password, once (no login needed) |
 | GET, POST | `/password`        | Change password: whoever is signed in sets a new one (without users, the wiki's), with the one they have (Signing in in `docs/spec/users.md`); 404 without a login |
 | GET, POST | `/notifications`    | The settings pages' **Notifications** tab: your mail address, and under **Mail me when** a box a kind of mail. POST saves the boxes: `mail` once for each kind ticked (`assigned`, `mentioned`, `comments`, `digest`), the others are off; kept with your watches, no password, no commit (Notifications in `docs/spec/users.md`); 404 where the wiki sends no mail or has no users |
