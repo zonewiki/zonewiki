@@ -139,10 +139,11 @@ func (wk *Wiki) betweenRequests(s *Settings) {
 	}()
 }
 
-// tookSettings: what a change in effect does besides (the remote, the
-// noshare cache), and its lines in the log (require-email's where why it
-// does nothing changed: WarnRequireEmailIdle); for a change of the spaces'
-// files alone (the settings file read as before) that line alone.
+// tookSettings: what a change in effect does besides (the remote, then
+// what the layers above do: SettingsTaken), and its lines in the log
+// (require-email's where why it does nothing changed:
+// WarnRequireEmailIdle); for a change of the spaces' files alone (the
+// settings file read as before) that line alone.
 func (wk *Wiki) tookSettings(old, s *Settings) {
 	if old != nil && old.Spaces() != s.Spaces() {
 		oplog.Logf("took up the spaces' files in %s/%s/: %s", people.StateDirName, people.SpaceFilesDir, people.SpacesChange(old.Spaces(), s.Spaces()))
@@ -152,10 +153,12 @@ func (wk *Wiki) tookSettings(old, s *Settings) {
 	}
 	oplog.Logf("reloaded %s", people.ConfigName())
 	wk.WarnRequireEmailIdle(old, s)
-	wk.applySettings(old, s)
-	// Who has an address, and the wiki's timezone, say when the morning's
-	// mail is due: its loop looks again now, and says so in .zone/wake.
-	wk.kickDigests()
+	if s.GitRemote != old.GitRemote {
+		wk.setGitRemote()
+	}
+	// Not nil-guarded: NewWiki sets it, and a wiki without it panics here
+	// rather than keep a gone user's connections or a former admin's links.
+	wk.SettingsTaken(old, s)
 	by := ""
 	if a := wk.settingsAuthor.Swap(nil); a != nil && *a != "" {
 		by = " (by " + *a + ")" // a change on the Users tab (ChangeSettings)
@@ -239,20 +242,4 @@ func (wk *Wiki) settingsFailed(err error) {
 	msg := err.Error() + " (Zonewiki keeps its settings from before)"
 	wk.settingsErr.Store(&msg)
 	oplog.Logf("%s", msg)
-}
-
-// applySettings: what changes with the settings beyond reading them: the
-// git remote, the noshare cache, the links of who is no admin, and the
-// connections of who is no user any more, however they went (the admin
-// page ends them too, at once): else one came alive again for a user later
-// made under that name.
-func (wk *Wiki) applySettings(old, s *Settings) {
-	wk.endGoneUsersGrants(s)
-	if s.GitRemote != old.GitRemote {
-		wk.setGitRemote()
-	}
-	wk.noshareMu.Lock()
-	clear(wk.noshareCache)
-	wk.noshareMu.Unlock()
-	wk.endFormerAdminsLinks(s)
 }

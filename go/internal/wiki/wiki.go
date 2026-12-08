@@ -362,6 +362,11 @@ type Wiki struct {
 	// (StartDigests); nil where no server was made, as in most tests:
 	// then no one is told.
 	DigestsSent func()
+	// SettingsTaken: what a change of the settings put in effect does in
+	// the layers above (settingsTaken), called by tookSettings after
+	// FlightMu's unlock, under reloadMu where the reload puts it in effect
+	// at once (reloadSettings, takeSpacesNow). Set in NewWiki; never nil.
+	SettingsTaken func(old, s *Settings)
 	// digestKick: the loop looks again now instead of within the minute: the
 	// settings changed (an address was confirmed, the wiki's timezone set).
 	digestKick chan struct{}
@@ -555,6 +560,7 @@ func NewWiki() *Wiki {
 	wk.countsKept.of = map[string]*tasklogic.UserCounts{}
 
 	wk.flightDone = sync.NewCond(&wk.FlightMu)
+	wk.SettingsTaken = wk.settingsTaken
 	return wk
 }
 

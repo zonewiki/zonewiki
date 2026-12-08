@@ -487,7 +487,7 @@ func (wk *Wiki) RevokeGrantsOf(user string) int {
 }
 
 // endGoneUsersGrants ends the connections of who is no user in s, at start
-// and with every change of the settings (applySettings), however they went:
+// and with every change of the settings (settingsTaken), however they went:
 // else one came alive again for a user later made under that name. A
 // connection made without users (user "") stays: refused while there are.
 func (wk *Wiki) endGoneUsersGrants(s *Settings) {

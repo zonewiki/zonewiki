@@ -178,7 +178,7 @@ func ResetMailable(u *User) bool {
 
 // endFormerAdminsLinks drops the links whose maker is no admin in s, for
 // good: made admin again, they don't bring them back. At start and with
-// every change of the settings (applySettings), whoever made it.
+// every change of the settings (settingsTaken), whoever made it.
 func (wk *Wiki) endFormerAdminsLinks(s *Settings) {
 	stale := func(l WelcomeLink) bool { return !MadeByAdmin(s, l) }
 	// Looked at under the links' lock: one being written (MakeLink, its

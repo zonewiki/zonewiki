@@ -64,6 +64,22 @@ func (wk *Wiki) StartFromSettings(s *Settings) int {
 	return format
 }
 
+// settingsTaken: what changes with the settings beyond reading them and
+// the git remote (SettingsTaken, from tookSettings): the connections of
+// who is no user any more, however they went (the admin page ends them
+// too, at once), else one came alive again for a user later made under
+// that name; the noshare cache; the links of who is no admin; and the
+// morning's mail, whose loop looks again now (who has an address, and the
+// wiki's timezone, say when it is due) and says so in .zone/wake.
+func (wk *Wiki) settingsTaken(old, s *Settings) {
+	wk.endGoneUsersGrants(s)
+	wk.noshareMu.Lock()
+	clear(wk.noshareCache)
+	wk.noshareMu.Unlock()
+	wk.endFormerAdminsLinks(s)
+	wk.kickDigests()
+}
+
 // MakeReady: the wiki made ready to serve: the session key, git, the
 // users' folders, the excludes, a new wiki's main space's file, the users'
 // and groups' folders moved into
