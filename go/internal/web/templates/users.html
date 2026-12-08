@@ -124,7 +124,7 @@
   {{- range .}}
   <tr>
     <td class="user-name">{{.User}}</td>
-    <td class="link-what">{{if eq .Kind "reset"}}New password{{else}}Invite, as {{.Role}}{{end}} <span class="user-you">by {{.By}}</span></td>
+    <td class="link-what">{{if eq .Kind "reset"}}New password{{else}}Invite, as {{.Role}}{{end}} <span class="user-you">{{if .Mailed}}mailed to them{{else}}by {{or .By "the host"}}{{end}}</span></td>
     <td class="link-until">{{.Expires}}</td>
     <td class="link-revoke"><form method="post" action="/admin/users/{{.User}}/revoke"><button type="submit" class="btn">Revoke</button></form></td>
   </tr>

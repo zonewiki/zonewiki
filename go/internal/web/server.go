@@ -69,7 +69,7 @@ type Server struct {
 		seen map[string]bool
 	}
 	// confirmsMu with the file lock: one count of the confirmation links
-	// sent at a time (countConfirm).
+	// sent at a time (countMail).
 	confirmsMu sync.Mutex
 	// signedOut: the sessions signed out, by id, each with the time until
 	// which it is kept; in memory as the file at path has them (only the
@@ -515,6 +515,7 @@ func (sv *Server) NewHandler() http.Handler {
 	sv.tasksRoutes(mux)
 	sv.adminRoutes(mux)
 	sv.signupRoutes(mux)
+	sv.forgotRoutes(mux)
 	sv.assistantRoutes(mux)
 	sv.passwordRoutes(mux)
 	sv.emailRoutes(mux)
@@ -834,7 +835,7 @@ func dotSegments(p string) bool {
 // /oauth/authorize, where its user allows it.
 func authExempt(r *http.Request) bool {
 	switch p := r.URL.Path; {
-	case p == "/login", p == "/logout", p == "/mcp", p == "/api/health", p == "/setup", p == "/signup":
+	case p == "/login", p == "/logout", p == "/mcp", p == "/api/health", p == "/setup", p == "/signup", p == "/password/forgot":
 		return true
 	case strings.HasPrefix(p, "/welcome/"):
 		return true // an invite or reset link: the person has no password yet (links.go)

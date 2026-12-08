@@ -78,7 +78,7 @@ var views = func() map[string]*template.Template {
 	for _, name := range []string{"login.html", "view.html", "edit.html", "new.html", "folder.html", "notes.html",
 		"hidden.html", "deleted_page.html", "tasks_page.html", "updates.html", "search.html", "history/changes.html", "history/deleted.html",
 		"history/diff.html", "history/diff_uncommitted.html", "history/history.html",
-		"history/revision.html", "history/uncommitted.html", "users.html", "admin_wiki.html", "groups.html", "spaces.html", "welcome.html", "signup.html", "assistant.html",
+		"history/revision.html", "history/uncommitted.html", "users.html", "admin_wiki.html", "groups.html", "spaces.html", "welcome.html", "signup.html", "forgot.html", "assistant.html",
 		"password.html", "email.html", "usage.html", "oauth.html", "help.html",
 		"setup.html", "import.html"} {
 		views[name] = template.Must(template.Must(partials.Clone()).ParseFS(templateFS, "templates/"+name))

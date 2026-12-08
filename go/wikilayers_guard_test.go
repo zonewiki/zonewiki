@@ -129,6 +129,7 @@ var wikiLayerOf = map[string]string{
 	"tell.go":     "news",
 	"watch.go":    "news",
 	// spaces
+	"forgot.go":        "spaces",
 	"settingsedit.go":  "spaces",
 	"signup.go":        "spaces",
 	"spaceask.go":      "spaces",

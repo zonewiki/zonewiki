@@ -1,8 +1,9 @@
 // Invite and reset links (docs/spec/users.md, Invite and reset links): a
 // link that lets one person set a password, once. An invite adds a new
 // user with the role the admin chose; a reset sets an existing user's new
-// password. Zonewiki doesn't mail these: the admin copies the link and sends it any
-// way they like. Zonewiki keeps only the token's hash, in .zone/links (owner
+// password. Zonewiki doesn't mail an admin's: the admin copies the link and sends
+// it any way they like; a user who forgot their password may have a reset
+// link mailed to themselves (forgot.go). Zonewiki keeps only the token's hash, in .zone/links (owner
 // only, not committed: it is state, like the session key), with whom it is
 // for, what it does, who made it and when it expires.
 
@@ -36,6 +37,7 @@ type WelcomeLink struct {
 	Email   string    `json:"email,omitempty"` // a sign-up's address
 	Role    string    `json:"role,omitempty"`
 	By      string    `json:"by,omitempty"`
+	Mailed  bool      `json:"mailed,omitempty"` // a reset the user asked for by mail (forgot.go): no maker
 	Expires time.Time `json:"expires"`
 }
 
@@ -98,6 +100,11 @@ func LinkFor(links []WelcomeLink, name string) *WelcomeLink {
 // the admin by, replacing an open one for name; it returns the token, to
 // show once. An invite is for a name no user has, a reset for a user there.
 func (wk *Wiki) MakeLink(s *Settings, kind, name, role, by string) (string, error) {
+	return wk.makeLink(s, kind, name, role, by, false)
+}
+
+// makeLink: MakeLink, mailed for a reset the user asked for by mail.
+func (wk *Wiki) makeLink(s *Settings, kind, name, role, by string, mailed bool) (string, error) {
 	switch {
 	case !place.UserNameRE.MatchString(name):
 		return "", fmt.Errorf("%q isn't a user name. Use lowercase letters, digits and hyphens (e.g. alice, mary-ann).", name)
@@ -125,7 +132,7 @@ func (wk *Wiki) MakeLink(s *Settings, kind, name, role, by string) (string, erro
 			return nil, errors.New("you are no admin any more.")
 		}
 		links = slices.DeleteFunc(links, func(l WelcomeLink) bool { return l.User == name })
-		return append(links, WelcomeLink{Hash: people.HashToken(token), User: name, Kind: kind, Role: role, By: by,
+		return append(links, WelcomeLink{Hash: people.HashToken(token), User: name, Kind: kind, Role: role, By: by, Mailed: mailed,
 			Expires: wk.Now().Add(lifetime).UTC().Truncate(time.Second)}), nil
 	})
 	return token, err
@@ -143,8 +150,8 @@ func (wk *Wiki) RevokeLink(name string) (found bool, err error) {
 }
 
 // MadeByAdmin: the link is as good as who made it: an admin still, or the
-// host (By "": zonewiki user invite or reset, and a sign-up's, which
-// Zonewiki made). A link gives what its maker may give, so one whose maker
+// host (By "": zonewiki user invite or reset, and a sign-up's or a
+// mailed reset's, which Zonewiki made). A link gives what its maker may give, so one whose maker
 // was demoted, disabled or removed since lets no one in (an invite as an
 // admin least of all).
 func MadeByAdmin(s *Settings, l WelcomeLink) bool { return l.By == "" || s.IsAdmin(l.By) }

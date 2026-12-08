@@ -100,8 +100,9 @@ go/layers_guard_test.go says, and only the web serves HTTP.
   - settings and people: configfile.go (the settings in effect; the
     keys of .zone/config and the users are internal/people),
     settingsedit.go (its edits, the commands' and the browser's), config.go
-    (the environment), users.go (viewers), links.go, signup.go, grants.go (the
-    assistants' connections), throttle.go, secret.go;
+    (the environment), users.go (viewers), links.go, signup.go, forgot.go
+    (a reset link by mail), grants.go (the assistants' connections),
+    throttle.go, secret.go;
   - news and mail: watch.go, mentions.go, tell.go, notify.go, digest.go,
     mail.go, spool.go, usage.go;
   - search: retrieval.go (what a search calls), searchdocs.go,

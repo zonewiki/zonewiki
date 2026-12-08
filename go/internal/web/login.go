@@ -82,7 +82,7 @@ func (sv *Server) login(w http.ResponseWriter, r *http.Request) {
 	}
 	sv.page(w, sv.newReq(r), status, "login.html", "Sign in", shell{noActions: true, badgeInForm: true}, &loginView{
 		Error: errorText, NextURL: r.URL.Query().Get("next"), Username: r.PostFormValue("username"),
-		Signup: sv.wk.SignupOn(s)})
+		Signup: sv.wk.SignupOn(s), Forgot: sv.wk.ResetByMailOn(s)})
 }
 
 // loginView: the login form (login.html); the shell says whether it asks
@@ -91,6 +91,7 @@ type loginView struct {
 	view
 	Error, NextURL, Username string
 	Signup                   bool // people may sign up: a link to /signup
+	Forgot                   bool // a reset link by mail: a link to /password/forgot
 }
 
 // checkLogin: the user the login form names (nil without users, or for

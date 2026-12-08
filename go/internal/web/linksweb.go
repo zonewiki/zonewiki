@@ -20,6 +20,7 @@ import (
 // linkRow: an open link as the Users tab lists it.
 type linkRow struct {
 	User, Kind, Role, By, Expires string
+	Mailed                        bool // a reset the user asked for by mail
 }
 
 // openLinks: the open links an admin made, for the Users tab, by name
@@ -33,7 +34,7 @@ func (sv *Server) openLinks() []linkRow {
 	sort.Slice(links, func(i, j int) bool { return links[i].User < links[j].User })
 	var rows []linkRow
 	for _, l := range links {
-		rows = append(rows, linkRow{User: l.User, Kind: l.Kind, Role: l.Role, By: l.By,
+		rows = append(rows, linkRow{User: l.User, Kind: l.Kind, Role: l.Role, By: l.By, Mailed: l.Mailed,
 			Expires: l.Expires.In(sv.wk.Zone()).Format("2 Jan 2006 15:04")})
 	}
 	return rows

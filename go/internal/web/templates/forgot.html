@@ -1,0 +1,21 @@
+{{- /* /password/forgot: ask for a reset link by mail (forgotweb.go). The
+    answer is the same whoever was named. */ -}}
+{{define "body"}}
+<div class="login-wrap">
+  {{- if .Sent}}
+  <div class="login-form">
+    <h2>Check your mail</h2>
+    <p class="welcome-note" role="status">If an account has that name or address, Zonewiki mailed it a link to set a new password. The link works once, for 24 hours. Nothing there? Look in the spam folder, or ask an admin of this wiki.</p>
+    <p class="welcome-note"><a href="/login">Sign in</a></p>
+  </div>
+  {{- else}}
+  <form class="login-form" method="post" action="/password/forgot">
+    <h2>Forgot your password</h2>
+    <p class="welcome-note">Zonewiki mails a link to your account's confirmed mail address: with it you choose a new password.</p>
+    <input type="text" name="who" placeholder="Name or mail address" aria-label="Name or mail address" autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="username" autofocus required>
+    <button type="submit" class="btn btn-primary">Send the link</button>
+    <p class="welcome-note"><a href="/login">Sign in</a></p>
+  </form>
+  {{- end}}
+</div>
+{{end}}

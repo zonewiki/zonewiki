@@ -120,9 +120,8 @@ func (wk *Wiki) MailSignup(s *Settings, email string) error {
 	if u := s.UserByEmail(email); u != nil {
 		return wk.SendMail(wk.Cfg.Mail, email, "Your account on "+app, fmt.Sprintf(
 			"Someone, maybe you, asked for an account on %s (%s) with this address.\n\n"+
-				"You have one already: your user name is %s. Sign in at %s/login\n\n"+
-				"If you forgot your password, ask an admin of the wiki for a new one.\n"+
-				"If it wasn't you, you can ignore this mail.\n", app, s.BaseURL, u.Name, s.BaseURL))
+				"You have one already: your user name is %s. Sign in at %s/login\n\n%s"+
+				"If it wasn't you, you can ignore this mail.\n", app, s.BaseURL, u.Name, s.BaseURL, wk.forgotHint(s, u)))
 	}
 	token := NewToken()
 	err := wk.changeLinks(func(links []WelcomeLink) ([]WelcomeLink, error) {

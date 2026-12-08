@@ -98,7 +98,8 @@ func TestNoLoginIsNotCounted(t *testing.T) {
 	}))
 	for route, want := range map[string]int{
 		"POST /login": 0, "GET /login": 0, "POST /logout": 0, "POST /setup": 0, "POST /signup": 0,
-		"POST /welcome/abc": 0, "GET /api/health": 0, "POST /oauth/token": 0, "POST /oauth/register": 0,
+		"POST /password/forgot": 0,
+		"POST /welcome/abc":     0, "GET /api/health": 0, "POST /oauth/token": 0, "POST /oauth/register": 0,
 		"POST /oauth/revoke": 0, "GET /.well-known/oauth-authorization-server": 0, "GET /public/app.js": 0,
 		"POST /mcp": 1, "GET /x": 1, "POST /api/preview": 1, "POST /oauth/authorize": 1, "POST /public/app.js": 1,
 	} {

@@ -281,7 +281,7 @@ func (sv *Server) confirms(token, name, email string) bool {
 // wiki sent too many; what happened, as the page says it (emailDone):
 // "sent", "unsent" or "failed".
 func (sv *Server) mailConfirm(s *wiki.Settings, r *http.Request, name, email string) string {
-	ok, err := sv.countConfirm(name)
+	ok, err := sv.countMail("", name, confirmsPerUserDay, confirmsPerWikiHour)
 	if err != nil {
 		oplog.Logf("counting the confirmation links: %v", err)
 		return "failed"
@@ -396,21 +396,22 @@ func usersEmailDone(done, name string) string {
 	return ""
 }
 
-// The confirmation links sent (.zone/confirms, a JSON list of who for and
-// when, owner-only and not committed): kept in a file, since a Zonewiki
-// that sleeps when idle forgets what is in memory, and its caps would
-// start anew with each start.
+// The confirmation links sent, and the reset links mailed (forgotweb.go)
+// (.zone/confirms, a JSON list of who for, when and what, owner-only and
+// not committed): kept in a file, since a Zonewiki that sleeps when idle
+// forgets what is in memory, and its caps would start anew with each start.
 type confirmSent struct {
 	User string    `json:"user"`
 	At   time.Time `json:"at"`
+	Kind string    `json:"kind,omitempty"` // "": a confirmation link; "reset": a mailed reset link
 }
 
 func (sv *Server) confirmsPath() string { return sv.wk.StatePath("confirms") }
 
-// countConfirm counts a confirmation link for name; false when name had
-// confirmsPerUserDay in the last day, or the wiki confirmsPerWikiHour in
-// the last hour.
-func (sv *Server) countConfirm(name string) (bool, error) {
+// countMail counts a mail of kind ("": a confirmation link, "reset") for
+// name; false when name had perUserDay of the kind in the last day, or the
+// wiki perWikiHour of it in the last hour.
+func (sv *Server) countMail(kind, name string, perUserDay, perWikiHour int) (bool, error) {
 	sv.confirmsMu.Lock()
 	defer sv.confirmsMu.Unlock()
 	if err := os.MkdirAll(filepath.Dir(sv.confirmsPath()), 0o777); err != nil {
@@ -431,6 +432,9 @@ func (sv *Server) countConfirm(name string) (bool, error) {
 	sent = slices.DeleteFunc(sent, func(c confirmSent) bool { return t.Sub(c.At) >= 24*time.Hour })
 	user, hour := 0, 0
 	for _, c := range sent {
+		if c.Kind != kind {
+			continue
+		}
 		if c.User == name {
 			user++
 		}
@@ -438,10 +442,10 @@ func (sv *Server) countConfirm(name string) (bool, error) {
 			hour++
 		}
 	}
-	if user >= confirmsPerUserDay || hour >= confirmsPerWikiHour {
+	if user >= perUserDay || hour >= perWikiHour {
 		return false, nil
 	}
-	sent = append(sent, confirmSent{User: name, At: t.UTC().Truncate(time.Second)})
+	sent = append(sent, confirmSent{User: name, At: t.UTC().Truncate(time.Second), Kind: kind})
 	b, _ := json.MarshalIndent(sent, "", "  ")
 	return true, settingsfile.Write(sv.confirmsPath(), string(b)+"\n")
 }

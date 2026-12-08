@@ -52,13 +52,13 @@ func TestConfirmToken(t *testing.T) {
 }
 
 // Three links a user a day, ten a wiki an hour, kept in a file.
-func TestCountConfirm(t *testing.T) {
+func TestCountMail(t *testing.T) {
 	wk := wikitest.New(t, nil)
 	at := time.Date(2026, 11, 25, 12, 0, 0, 0, time.UTC)
 	wikitest.Set(t, &wk.Clock, func() time.Time { return at })
 	count := func(name string) bool {
 		t.Helper()
-		ok, err := web(wk).countConfirm(name)
+		ok, err := web(wk).countMail("", name, confirmsPerUserDay, confirmsPerWikiHour)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -99,5 +99,18 @@ func TestCountConfirm(t *testing.T) {
 	}
 	if !count("bob") {
 		t.Error("a broken file stops the links")
+	}
+	// Mailed reset links are counted apart: the confirmations bob had
+	// don't stop his resets, nor do his resets his confirmations.
+	for i := 0; i < resetsPerUserDay; i++ {
+		if ok, err := web(wk).countMail("reset", "bob", resetsPerUserDay, resetsPerWikiHour); err != nil || !ok {
+			t.Fatalf("bob's reset %d isn't counted: %v", i+1, err)
+		}
+	}
+	if ok, _ := web(wk).countMail("reset", "bob", resetsPerUserDay, resetsPerWikiHour); ok {
+		t.Error("bob gets a fourth reset in a day")
+	}
+	if !count("bob") || !count("bob") {
+		t.Error("bob's resets stop his confirmation links")
 	}
 }
