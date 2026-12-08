@@ -73,7 +73,8 @@ go/layers_guard_test.go says, and only the web serves HTTP.
   and access, history and undo, refusals and their catalog, settings,
   users, mail, its own search, its start (startup.go). The type Wiki
   (wiki.go) holds what the process keeps of a wiki; a function that
-  reaches it is a method of *Wiki or its *Store. Where to look:
+  reaches it is a method of *Wiki (wk), its *Store (st) or *Access (ac,
+  accessstruct.go). Where to look:
   - access: place.go (which place a path is; what a place is and where it
     is kept are internal/place), placealias.go, membership.go
     (who is in one for an asker; member lists are internal/people),
@@ -91,8 +92,8 @@ go/layers_guard_test.go says, and only the web serves HTTP.
     listrename.go, listfollow.go, tasksyntax.go, taskaddress.go,
     taskalias.go (taskmodel's types), tasksetup.go (the syntax is
     internal/tasksyntax's, the pure logic internal/tasklogic's: *alias.go);
-  - history: changes.go, lastchange.go, deletedpages.go (the words of the
-    commit subjects are internal/commitwords);
+  - history: changes.go, lastchange.go, deletedpages.go (the commit
+    subjects' words are internal/commitwords);
   - refusals: the texts in messages.go and messages_<area>.go (constants
     alone; go/messages_guard_test.go; their types are internal/said's, a
     refusal is internal/refusal's, refusalalias.go names its type);
@@ -103,9 +104,8 @@ go/layers_guard_test.go says, and only the web serves HTTP.
   - search: retrieval.go (what a search calls), searchdocs.go,
     searchindex.go, searchrank.go, semantic.go (what it hands
     internal/semantic), manual.go (Zonewiki's own docs for zone_help);
-  - the upgrade to spaces: upgrade_*.go, run once per wiki, frozen bar
-    fixes;
-  - examples/tour/: the example pages Add example pages writes (embedded).
+  - the upgrade to spaces: upgrade_*.go, run once, frozen bar fixes;
+  - examples/tour/: the pages Add example pages writes (embedded).
 - **internal/store**: the store Wiki embeds (its hooks: store.New):
   gitstore.go, versions.go, configfile.go (the settings in effect),
   config.go, mail.go, spool.go, usage.go, storage.go, throttle.go,
@@ -122,12 +122,12 @@ go/layers_guard_test.go says, and only the web serves HTTP.
   says the rest):
   - internal/render: markdown to HTML on goldmark with Zonewiki's rules,
     knowing no wiki (what it needs comes in Env); headings, sections and
-    checkboxes as the parser finds them; start at doc.go.
+    checkboxes as parsed; start at doc.go.
   - internal/semantic: optional semantic search (section embeddings, the
     index and its cache kept fresh in the background, Related pages),
     knowing no wiki (a Source hands it in); the tests' fake embedder;
     start at doc.go.
-  - internal/encoder (the embedding model run in Go, float16 weights,
+  - internal/encoder (the embedding model in Go, float16 weights,
     vector kernels with GOEXPERIMENT=simd) and internal/tokenizer (its
     byte-level BPE).
   - internal/textsearch: BM25 ranking, the query syntax, rank fusion,

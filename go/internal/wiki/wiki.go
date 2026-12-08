@@ -44,9 +44,11 @@ import (
 //   - A function that reaches a wiki's state, itself or through what it
 //     calls, is a method of its layer's type, the receiver named for the
 //     layer: of *Store, called st, in the store's files (st.Cfg.Data,
-//     st.Settings()), which reach nothing of Wiki; of *Wiki, called wk,
-//     above them (wk.CanSee(…), and the store's as wk.Cfg.Data). It lives
-//     in the file of its area, not here.
+//     st.Settings()), which reach nothing of Wiki; of *Access, called ac,
+//     in the access layer's files (ac.TaskFiles, ac.Sees(…), and the
+//     store's as ac.Cfg.Data), which reach nothing of Wiki either; of
+//     *Wiki, called wk, above them (wk.CanSee(…), and the store's as
+//     wk.Cfg.Data). It lives in the file of its area, not here.
 //   - A method of another type that reaches it takes wk *Wiki as its first
 //     parameter (p.SeenBy(wk, user)). Where something else calls the method
 //     by its name and can't hand it one (a template, the markdown library,
@@ -82,8 +84,9 @@ import (
 //     and hands it to the helpers it calls. When the test ends, what its
 //     wiki still had running has ended.
 //   - A field's zero value is ready to use where that can be; what has to
-//     be made (a map, the task store) is made in NewWiki, and the store's
-//     (the drafts map, a sync.Cond on a lock) in store.New.
+//     be made (a map, the task store) is made in NewWiki, access's in
+//     newAccess, and the store's (the drafts map, a sync.Cond on a lock)
+//     in store.New.
 type Wiki struct {
 	// Store: the wiki's store (package store): its commits, settings, config,
 	// clock, usage and the wait for the requests running. Embedded, so its

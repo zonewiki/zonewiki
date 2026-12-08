@@ -218,14 +218,15 @@ var wikiUpward = []string{
 // declaration it is a field of: its struct) is declared in its own layer
 // or below, or listed in wikiUpward; no more and no fewer than listed.
 // The type Wiki and its fields count as wikiTypeLayer's, though wiki.go is
-// start's: every layer above base may name them, base may not.
+// start's: every layer from tasks up may name them, access and base may not
+// (access has its own type, Access, whose fields count as accessstruct.go's).
 func TestTheWikisLayersPointDown(t *testing.T) {
 	rank := map[string]int{}
 	for i, layer := range wikiLayers {
 		rank[layer] = i
 	}
-	if rank[wikiTypeLayer] <= rank["base"] {
-		t.Fatalf("wikiTypeLayer %q isn't a layer above base: a base file could name Wiki unseen.", wikiTypeLayer)
+	if rank[wikiTypeLayer] <= rank["access"] {
+		t.Fatalf("wikiTypeLayer %q isn't a layer above access: an access file could name Wiki unseen.", wikiTypeLayer)
 	}
 	s, _ := readTypedSource(t)
 	wikiLayersCoverTheFiles(t, s, rank)
@@ -374,12 +375,14 @@ func wikiObjectLayer(s *source, fields map[types.Object]string, obj types.Object
 }
 
 // wikiTypeLayer: the layer the type Wiki and its fields count as (a method
-// of Wiki as its file's): the lowest above base. A wiki holds the parts of
-// every layer, so each layer above base reaches its own through it
-// (wk.TaskFiles, wk.watchStore); base names neither Wiki nor a field of
-// it, and the store, below the wiki (package store, which Wiki embeds),
-// can't: what it does for the layers above, it hands them through its hooks.
-const wikiTypeLayer = "access"
+// of Wiki as its file's): the lowest above access. A wiki holds the parts
+// of every layer, so each layer above access reaches its own through it
+// (wk.watchStore, and access's through the embedded Access: wk.TaskFiles);
+// access names neither Wiki nor a field of it (its methods are Access's),
+// nor does base, and the store, below the wiki (package store, which Wiki
+// and Access embed), can't: what it does for the layers above, it hands
+// them through its hooks.
+const wikiTypeLayer = "tasks"
 
 // wikiFields: every field declared in a top-level declaration of a file of
 // go/internal/wiki, with the name of that declaration (its struct's, or the
