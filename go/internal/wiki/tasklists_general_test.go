@@ -329,6 +329,33 @@ func TestALookalikeGeneralIsItsSpacesOwners(t *testing.T) {
 	}
 }
 
+// A member who renames his list to a name that looks like general hands
+// it to the space's owners for good: it isn't his to manage under that
+// name, nor under the next one an owner gives it.
+func TestAListRenamedToGeneralAndAwayStaysItsSpacesOwners(t *testing.T) {
+	t.Parallel()
+	wk := opsWiki(t)
+	alice, bob := AsUser("alice"), AsUser("bob")
+	if _, err := wk.CreateListOp(bob, "tools", false, false, "garden", ""); err != nil {
+		t.Fatal(err)
+	}
+	if l := wk.TaskLists(bob)["garden/tools"]; !wk.CanManageList(bob, l) {
+		t.Fatalf("bob's own list isn't his to manage: %+v", l)
+	}
+	for _, c := range []struct {
+		who      Asker
+		from, to string
+	}{{bob, "tools", GeneralListName}, {alice, GeneralListName, "chores"}} {
+		if _, err := wk.RenameListOp(c.who, "garden/"+c.from, c.to, ""); err != nil {
+			t.Fatal(err)
+		}
+		l, ok := wk.TaskLists(bob)["garden/"+c.to]
+		if !ok || len(l.Owners) != 0 || wk.CanManageList(bob, l) {
+			t.Errorf("%s: there %v, owners %v, bob's to manage %v", c.to, ok, l.Owners, wk.CanManageList(bob, l))
+		}
+	}
+}
+
 // A shared task in no list at start goes to the main space's list whose
 // name looks like general, when it has one.
 func TestAStrayTaskGoesToTheMainSpacesLookalikeGeneral(t *testing.T) {
