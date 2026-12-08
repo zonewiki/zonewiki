@@ -143,7 +143,7 @@ func TestAWriteSaysWhyItIsRefusedInOneFunction(t *testing.T) {
 		return s.named(n, "MsgVisitor", "MsgReadOnly", "MsgReadOnlyConnection", "msgSpaceEndedClosed", "msgSpaceEndedPrivate", "msgSpaceReadsOnly", "msgGuide")
 	})
 	delete(found, "internal/wiki/access.go WriteRefused")
-	holdTo(t, []string{"Wiki.WriteRefused"}, found, today, "a write's refusal worded on the spot",
+	holdTo(t, []string{"Access.WriteRefused"}, found, today, "a write's refusal worded on the spot",
 		"Say why with WriteRefused(user, place), or WriteRefused(user, Place{}) where no place is known yet.")
 }
 
@@ -185,7 +185,7 @@ func TestAWriteIsDecidedInOneQuestion(t *testing.T) {
 			s.named(n, "AsMember", "AsOwner", "AsReader", "AsEndedOwner", "asArchivedOwner")
 	})
 	delete(found, "internal/wiki/access.go Writes")
-	holdTo(t, []string{"Wiki.Writes"}, found, today, "who writes in a place read from the way they are in it",
+	holdTo(t, []string{"Access.Writes"}, found, today, "who writes in a place read from the way they are in it",
 		"Ask Writes(place, user), or CanWrite / CanWriteList / MayWriteTasksAt, which ask it.")
 }
 
@@ -216,7 +216,7 @@ func TestAnArchivedSpaceIsLoweredInOnePlace(t *testing.T) {
 	s := readSource(t)
 	found := s.outside(nil, func(n ast.Node) bool {
 		return s.of(n, "Space", "Archived") || s.of(n, "MemberList", "archived", "Archived") ||
-			s.of(n, "Wiki", "archivedTo", "MenuSpaces") // the flag read under another name
+			s.of(n, "Access", "archivedTo", "MenuSpaces") // the flag read under another name
 	})
 	holdTo(t, nil, found, today, "whether a space is archived read",
 		"Ask Writes(place, user), CanWrite or MayWriteTasksAt: an archived space's list already lets no one write.")
@@ -230,7 +230,7 @@ func TestAnArchivedSpaceIsLoweredInOnePlace(t *testing.T) {
 // read the old way halfway.
 func TestAWriteIsAskedUnderTheNewestSettingsToo(t *testing.T) {
 	s := readSource(t)
-	both := s.outside(nil, func(n ast.Node) bool { return s.of(n, "Wiki", "underBoth") })
+	both := s.outside(nil, func(n ast.Node) bool { return s.of(n, "Access", "underBoth") })
 	for _, q := range []string{"Writes", "ChangesNothing", "capRefused", "guideRefused", "mayRestore", "AdminWrites", "OwnsTasksAt"} {
 		if both["internal/wiki/access.go "+q] == nil {
 			t.Errorf("%s doesn't ask underBoth: a write judged by the settings in effect alone, which a change waits behind", q)
@@ -241,8 +241,8 @@ func TestAWriteIsAskedUnderTheNewestSettingsToo(t *testing.T) {
 			t.Errorf("%s doesn't ask underBoth", q)
 		}
 	}
-	now := s.outside(nil, func(n ast.Node) bool { return s.of(n, "Wiki", "Settings") })
-	for where := range s.outside(nil, func(n ast.Node) bool { return s.of(n, "Wiki", "settingsOf") }) {
+	now := s.outside(nil, func(n ast.Node) bool { return s.of(n, "Store", "Settings") })
+	for where := range s.outside(nil, func(n ast.Node) bool { return s.of(n, "Access", "settingsOf") }) {
 		if now[where] != nil {
 			t.Errorf("%s reads the settings through settingsOf and Settings both (%s): read them through settingsOf alone", where, strings.Join(now[where], ", "))
 		}
@@ -317,7 +317,7 @@ func TestAWriteIsAskedWithItsOwnPlace(t *testing.T) {
 		if !ok {
 			return false
 		}
-		if sel, ok := call.Fun.(*ast.SelectorExpr); ok && s.of(sel, "Wiki", "Writes") {
+		if sel, ok := call.Fun.(*ast.SelectorExpr); ok && s.of(sel, "Access", "Writes") {
 			return len(call.Args) > 0 && madeUp(call.Args[0]) // wk.Writes(place, user)
 		}
 		fun := call.Fun
@@ -765,7 +765,7 @@ func TestAPlaceIsWhatItIsWhoeverAsks(t *testing.T) {
 	for _, name := range placeFile {
 		ast.Inspect(s.files[name], func(n ast.Node) bool {
 			e, _ := n.(ast.Expr)
-			if n != nil && (s.named(n, "Asker", "AsUser") || s.of(n, "Wiki", "member", "Sees", "Own", "Theirs", "Writes") ||
+			if n != nil && (s.named(n, "Asker", "AsUser") || s.of(n, "Access", "member", "Sees", "Own", "Theirs", "Writes") ||
 				e != nil && s.imported(e, "zonewiki/internal/asker", "Asker", "User")) {
 				t.Errorf("%s: %s names who asks. What a place is doesn't depend on that: "+
 					"who is in a place goes in membership.go, who may see or change what is kept there in access.go.", s.fset.Position(n.Pos()), name)
@@ -1450,15 +1450,15 @@ func (s *source) lookup(name string) types.Object {
 }
 
 // function: a function of the package by its name: one declared at its top,
-// a method of Wiki, which is what a function that reaches a wiki's state
-// is (wiki.go), a method of Server, which is what one of the web is
+// a method of Access or of Wiki, which is what a function that reaches a
+// wiki's state is (wiki.go), a method of Server, which is what one of the web is
 // (server.go), or a method of Tools, which is what one of the tools is
 // (mcp.go). nil when there is none.
 func (s *source) function(name string) types.Object {
 	if obj, ok := s.lookup(name).(*types.Func); ok {
 		return obj
 	}
-	for _, typ := range []string{"Wiki", "Server", "Tools"} {
+	for _, typ := range []string{"Access", "Wiki", "Server", "Tools"} {
 		if obj, ok := s.member(typ, name).(*types.Func); ok {
 			return obj
 		}

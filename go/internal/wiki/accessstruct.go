@@ -124,8 +124,12 @@ type Access struct {
 
 // newAccess: the access layer on st, its task store handed the task
 // store's catch-up and carry (catchUpTasks, carryTaskFiles: the tasks' and
-// the pages', which package taskfiles calls under its write lock).
+// the pages', which package taskfiles calls under its write lock). It
+// panics on a nil one, which taskfiles would read as nothing to do.
 func newAccess(st *store.Store, catchUp func(paths []string), carry func(moved []taskfiles.Moved) []string) *Access {
+	if catchUp == nil || carry == nil {
+		panic("newAccess: a task store hook is nil")
+	}
 	ac := &Access{Store: st}
 	ac.AuthCodes.ByHash = map[string]AuthCode{}
 	ac.TaskFiles = ac.newTaskStore(catchUp, carry)
