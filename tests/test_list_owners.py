@@ -405,6 +405,25 @@ def test_an_embed_of_every_task_starts_a_new_one_in_its_spaces_general(client, g
     assert ref == "garden/general" and list(lists).count(ref) == 1
 
 
+def test_an_embed_filtered_by_person_starts_a_new_task_in_the_inbox(client, garden):
+    """Per option of an embed of no list on garden's page: one that shows
+    each reader their own (assignee=, whatever it names, the empty one too)
+    is a personal view, as My tasks, and keeps a new task in the typist's
+    Inbox; a filter by tag, a tab, a grouping and the options an embed
+    ignores (limit, labels, new, keep, pin) show the space's tasks as such:
+    its general."""
+    general = ["", "tag=weed", "tag=-weed", "view=open", "group=person", "limit=3",
+               "labels=a,b,c", "new=weed", "keep=1", "pin=1"]
+    inbox = ["assignee=me", "assignee=carol", "assignee=bob", "assignee=none", "assignee=-bob",
+             "assignee=me|none", "assignee=", "tag=weed assignee=me", "mine=1", "list=inbox"]
+    embeds = "\n\n".join(f"[[tasks: {o}]]" for o in general + inbox)
+    write_page(garden["wiki"], layout.space("garden", "beds"), f"# Beds\n\n{embeds}\n")
+    sign_in(client, "carol")
+    got = [ref for ref, _ in embeds_new_lists(client, layout.space("garden", "beds"))]
+    want = ["garden/general"] * len(general) + [""] * len(inbox)
+    assert dict(zip(general + inbox, got)) == dict(zip(general + inbox, want))
+
+
 def test_without_users_an_embed_starts_a_new_task_in_the_inbox(client, git_wiki_dir):
     write_page(git_wiki_dir, "notes", "# Notes\n\n[[tasks:]]\n")
     [(ref, _)] = embeds_new_lists(client, "notes")

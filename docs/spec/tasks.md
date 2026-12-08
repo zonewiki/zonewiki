@@ -59,7 +59,8 @@ A name no list has shows a line that says so, with a button that makes the list 
 The name is cleaned like tags, lowercased (`CleanList`).
 
 `mine=1` shows My tasks, with your settings of it, and a new task made there goes into the Inbox; an embed of no list is All tasks, with its settings.
-With users, a new task made in an embed of no list (a `tag=` or `assignee=` filter too) on a page of the main space or of a made space starts in that space's `general` (`data-new-list`, `embedNewList` in `go/internal/web/tasksembed.go`; `newTaskList` in `tasks.js`), where the reader may put a task there (`MayPutAt`), so that what is typed on a page is seen by its readers; the list is made with the first task when the space has none (The list general), and the List field offers it before (`data-new-list-pending`).
+With users, a new task made in an embed of no list (a `tag=` filter, a `view` or `group` too) on a page of the main space or of a made space starts in that space's `general` (`data-new-list`, `embedNewList` in `go/internal/web/tasksembed.go`; `newTaskList` in `tasks.js`), where the reader may put a task there (`MayPutAt`), so that what is typed on a page is seen by its readers; the list is made with the first task when the space has none (The list general), and the List field offers it before (`data-new-list-pending`).
+An embed filtered by person (`assignee=`, whatever it names) is a personal view, as My tasks: a new task made there is its typist's, in their Inbox, wherever the page is.
 On your own pages and your private spaces' pages, for a reader who doesn't write tasks in the page's space (a viewer, who isn't in an everyone-reads space), in a preview or sharing mode, and without users, it is your Inbox, as the line under the title says (Where a new task goes).
 Over the settings of what an embed shows, its `view`, `group`, `tag` and `assignee` are this page's.
 
@@ -2057,7 +2058,7 @@ Pins in the shared registry from before the wiki had users (or from an older Zon
 The edit dialog of a new task says it under the title (`.task-edit-target`, `syncTarget` in `js/taskmodal.js`), and with users who sees it: "Adds to your Inbox: only you see it.", "Adds to the list team: the main space sees it.", "Adds to the list hiring: only the space hiring sees it." (a made space's list), "Adds to the list diary: only you see it."; without users "Adds to the Inbox." or "Adds to the list shop.".
 It follows the List field (a `#word` in the title is a tag: Quick-add).
 In an embed of no list on a page of the main space or a made space the field starts with that space's `general` (Embedding a list): "Adds to the list general: the main space sees it.", "Adds to the list Recipes / general: only the space Recipes sees it.", in the warning's colour while that `general` isn't there yet, before anything is saved; **🔒 Inbox** or another list can still be chosen.
-The move dialog (List…, Move to list…) doesn't offer that `general` until it is there: the server makes it for a new task only (`pendingList` in `tasks.js`).
+The move dialog (List…, Move to list…) and an existing task's List field don't offer that `general` until it is there: the server makes it for a new task only (`pendingList` in `tasks.js`).
 Hidden when editing a task and for several titles at once.
 
 **A task for someone else needs a shared list** (with users; `askForList`): a private task is yours alone, so on a new task in the Inbox or a private list, naming someone else (the Assignee field; the title's `@name` and a view's `assignee=` while the task is in the Inbox that nobody chose a list for, `autoInbox`) makes the List field ask for one.

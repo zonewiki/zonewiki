@@ -210,7 +210,8 @@ def test_a_new_task_on_a_spaces_page_goes_to_its_general(bob, wiki):
     """An embed of no list on a page of recipes starts a new task in
     recipes' general, which isn't there yet: the List field and the line
     under the title say so before Save, the line in the warning's colour,
-    and the move dialog offers no general that isn't there. Saved, the
+    and neither the move dialog nor an existing task's List field offers a
+    general that isn't there (the server makes it for a new task). Saved, the
     task is in the embed, and alice, in recipes too, sees it there. On
     alice's own page the embed's new task goes to her Inbox."""
     new_list(bob, "todo", "group:recipes")
@@ -222,6 +223,10 @@ def test_a_new_task_on_a_spaces_page_goes_to_its_general(bob, wiki):
     expect(bob.locator('.bulk-list-modal .bulk-list-row[data-list="recipes/todo"]')).to_be_visible()
     expect(bob.locator('.bulk-list-modal .bulk-list-row[data-list="recipes/general"]')).to_have_count(0)
     bob.keyboard.press("Escape")
+    modal = open_edit(bob, "Soup")
+    expect(modal.locator('#task-edit-list option[value="recipes/todo"]')).to_have_count(1)
+    expect(modal.locator('#task-edit-list option[value="recipes/general"]')).to_have_count(0)
+    modal.locator("#task-edit-cancel").click()
     bob.locator("#task-add-btn").click()
     modal = bob.locator("#task-edit-modal")
     expect(modal.locator("#task-edit-list")).to_have_value("recipes/general")

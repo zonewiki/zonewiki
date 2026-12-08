@@ -49,7 +49,7 @@ A keep task can't repeat: both say what happens after done.
 - **c t** on any page opens a new task in your **Inbox**, starting today; you stay on the page.
   On a phone, the **Task** button in the bottom bar does the same.
 - **+ New** (or **n**) in a task list makes a task there: in that list, with its tags, and starting today when you are on the Today tab.
-  With several users, a task list of no one list on a page of the main space or of a space you write in starts a new task in that space's list **general** (made with the first task when the space has none), so that whoever reads the page sees it; choose **🔒 Inbox** in **List** to keep it yours.
+  With several users, a task list of no one list on a page of the main space or of a space you write in starts a new task in that space's list **general** (made with the first task when the space has none), so that whoever reads the page sees it (one that shows tasks by person, `assignee=`, keeps it in your Inbox); choose **🔒 Inbox** in **List** to keep it yours.
   On your own pages and your private spaces' it starts in your Inbox.
 - **Make a task** in the editor's formatting bar turns lines of a page into tasks and puts references to them in their place, handy for action items in meeting notes ([Make task](../spec/rendering.md#make-task)).
 - Your assistant can make tasks too (see [AI assistants](assistants.md)).

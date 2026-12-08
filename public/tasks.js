@@ -625,7 +625,7 @@ const newList = appEl?.dataset.newList || '';
 function newTaskList() { return newList || (inboxView ? '' : initList); }
 // ref is that general while it isn't there yet (data-new-list-pending, no
 // task in it): the server makes it for a new task only, so it is no list
-// to move a task to (openBulkListModal).
+// to move a task to (openBulkListModal, an existing task's List field).
 function pendingList(ref) {
   return !!ref && ref === newList && !!appEl.dataset.newListPending && !st.tasks.some(t => t.list === ref);
 }

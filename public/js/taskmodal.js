@@ -523,7 +523,8 @@ app.listSelect?.addEventListener('change', titleChanged);
 
 // The List field: the lists the user sees, their own private ones marked,
 // and the Inbox (no list). A task is as private as its list: one in a private list is
-// the user's alone, any other everyone's. A shared task stays shared, so
+// the user's alone, any other everyone's. An existing task isn't offered a
+// space's general that isn't there yet (pendingList). A shared task stays shared, so
 // the private lists are off for it; a private task leaves for a shared
 // place by choosing one, and the line under the fields says what that does.
 // Its last choice, New list…, asks for a name (openNewList) and makes the
@@ -546,6 +547,7 @@ function fillLists(task, ref) {
   const home = aboutPage?.home;
   const first = l => home && (l.space || 'main') === home ? 0 : 1;
   for (const l of [...app.listChoices].sort((a, b) => first(a) - first(b) || app.byListLabel(a.ref, b.ref))) {
+    if (task && app.pendingList(l.ref)) continue;   // made for a new task only
     const o = new Option(app.listLabel(l.ref), l.ref);
     o.disabled = l.private && shared;
     if (o.disabled) o.title = 'A shared task stays shared';

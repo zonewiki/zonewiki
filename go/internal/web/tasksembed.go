@@ -146,7 +146,7 @@ func (sv *Server) buildTasksEmbed(rq *wiki.Req, params wiki.TasksParams, instanc
 	if wiki.IsTrue(params.Get("keep")) {
 		keep = "1"
 	}
-	newList, made, choices := sv.embedNewList(rq, page, home, scope, headless, lists)
+	newList, made, choices := sv.embedNewList(rq, page, home, params, headless, lists)
 	v := tasksEmbedView{
 		NewList: newList, NewListMade: made,
 		Tag: params.Get("tag"), View: view, Group: group, Settings: settingsAt, ListHome: home,
@@ -223,8 +223,9 @@ func (sv *Server) buildTasksEmbed(rq *wiki.Req, params wiki.TasksParams, instanc
 	return b.String()
 }
 
-// embedNewList: the list a new task made in an embed of every task (scope
-// "", a tag filter too) on page starts in, for who looks (rq): with users,
+// embedNewList: the list a new task made in an embed of every task (no
+// list, mine or updates; a tag filter too) on page starts in, for who looks
+// (rq): with users,
 // on a page of the main space or of a made space (home, its ListSpace)
 // whose tasks they write (MayPutAt), that space's general (GeneralFor), so
 // that the page's readers see what is typed there; whether it is there
@@ -232,10 +233,12 @@ func (sv *Server) buildTasksEmbed(rq *wiki.Req, params wiki.TasksParams, instanc
 // general that isn't there yet, which CreateTask makes with the first task
 // (writtenList). "" elsewhere, where the view decides (newTaskList in
 // tasks.js): their own and private spaces' pages, a reader who doesn't
-// write there, a view of one list, My tasks, the Inbox, c t's hidden app,
-// sharing mode, and a wiki without users.
-func (sv *Server) embedNewList(rq *wiki.Req, page, home, scope string, headless bool, lists map[string]wiki.ListInfo) (ref string, made bool, choices map[string]wiki.ListInfo) {
-	if rq == nil || rq.Sharing || headless || page == "" || scope != "" || sv.wk.PrivateFolder(rq.Who()) == "" {
+// write there, a view of one list, My tasks, the Inbox, an embed filtered
+// by person (assignee=, whatever it names: a personal view, as My tasks,
+// whose new task stays its typist's), c t's hidden app, sharing mode, and
+// a wiki without users.
+func (sv *Server) embedNewList(rq *wiki.Req, page, home string, params wiki.TasksParams, headless bool, lists map[string]wiki.ListInfo) (ref string, made bool, choices map[string]wiki.ListInfo) {
+	if rq == nil || rq.Sharing || headless || page == "" || paramsScope(params) != "" || params.Has("assignee") || sv.wk.PrivateFolder(rq.Who()) == "" {
 		return "", false, lists
 	}
 	owner, ok := sv.wk.ListSpaceOwner(rq.Who(), home)
