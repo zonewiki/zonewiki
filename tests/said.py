@@ -222,7 +222,7 @@ def make_private_not_alone(title, user):
 def make_private_space_there(name, title):
     """What Make private is refused with where the asker has a private
     space of its name (msgMakePrivateSpaceThere)."""
-    return f"You have a private space {name} already, and {title} would become one of that name: remove that one under Only you first."
+    return f"You have a private space {name} already, and {title} would become one of that name: remove that one under Only you, and rename or move its folder in your Private, first."
 
 
 def restore_asks(title, who):
