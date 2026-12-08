@@ -877,7 +877,6 @@ var peopleForAnyone = map[string]string{
 	"Settings.MailChoices":     "the mails a user may choose",
 	"Settings.MayViewerDigest": "a viewer may get the digest",
 	"Settings.UploadLimit":     "the largest upload",
-	"Settings.NeedsEmail":      "the user is asked for a mail address before they use the browser (require-email): their own account, not who is in what",
 	"Settings.LoadsFrom":       "a host pages may load from",
 	"RoleAdmin":                "a role's word",
 	"RoleEditor":               "a role's word",

@@ -174,7 +174,7 @@ func (sv *Server) usersData(r *http.Request) *usersView {
 		u := s.Users[name]
 		row := userRow{Name: name, Role: u.Role, Email: u.Email, EmailPending: u.EmailPending, Groups: strings.Join(u.Groups, ", "), Token: u.MCPToken != "" || u.MCPReadToken != "",
 			Also:     strings.Join(slices.DeleteFunc(slices.Clone(u.In), func(g string) bool { return slices.Contains(u.Groups, g) }), ", "),
-			Disabled: u.Disabled, Pending: u.Pending, Shared: u.Shared, NoAddress: s.NeedsEmail(u),
+			Disabled: u.Disabled, Pending: u.Pending, Shared: u.Shared, NoAddress: sv.wk.NeedsEmail(s, u),
 			Me: name == me.Name, Private: pagefiles.IsDir(filepath.Join(sv.wk.Cfg.Data, place.UserFolder(name)))}
 		if !s.Assignable(name) {
 			row.Tasks = assigned[name]

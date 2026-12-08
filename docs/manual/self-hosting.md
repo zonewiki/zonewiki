@@ -387,7 +387,7 @@ It also needs users and `base-url` in `.zone/config`.
 There, `signup-domains` limits it to addresses at your domains, `signup-role` gives new accounts `viewer` (the default) or `editor`, and `signup-approval = yes` has an admin approve each one.
 See [Sign-up](../spec/users.md#sign-up).
 
-`require-email = yes` in `.zone/config` asks every account for a confirmed mail address before it uses the wiki in the browser; it needs mail, as sign-up does ([Requiring a mail address](../spec/users.md#requiring-a-mail-address)).
+`require-email = yes` in `.zone/config` asks every account for a confirmed mail address before it uses the wiki in the browser; without mail it does nothing, and Zonewiki says so in its log ([Requiring a mail address](../spec/users.md#requiring-a-mail-address)).
 
 ## A public wiki
 

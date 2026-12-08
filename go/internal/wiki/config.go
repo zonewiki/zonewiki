@@ -91,27 +91,38 @@ func (wk *Wiki) LoadConfig(getenv func(string) string) (*Config, *Settings, erro
 		return nil, nil, err
 	}
 	s, err := people.LoadSettings(f)
-	if err == nil {
-		err = requireEmailRefused(c, s)
-	}
 	if err != nil {
 		return nil, nil, err
 	}
 	return c, s.WithSpaceBook(people.LoadSpaceBook(filepath.Join(StateDirIn(c.Data), people.SpaceFilesDir), nil)), nil
 }
 
-// requireEmailRefused: why settings s can't be taken where the deployment
-// is c, nil if they can: require-email asks each account to confirm an
-// address by a mailed link, so without mail no one could get past it. A
-// start refuses it, as a reload does (the settings from before stay); no
-// deployment known (c nil) counts as no mail.
-func requireEmailRefused(c *Config, s *Settings) error {
-	if s.RequireEmail && (c == nil || !c.Mail.On()) {
-		return fmt.Errorf("%s sets require-email = yes, which needs mail, for the link that confirms an address: "+
-			"set ZONE_SMTP_HOST and ZONE_MAIL_FROM, or ZONE_MAIL_SPOOL (see .env.example), or take require-email out",
-			people.ConfigName())
+// NeedsEmail: the user u is asked for a mail address before they use the
+// wiki in the browser, by the settings s: the wiki requires one
+// (require-email), u has none confirmed (one that waits isn't) and isn't
+// a shared account (whose address is the host's; a nil u, no such user,
+// needs none), and the deployment sends mail. Without mail no
+// one could confirm an address, so the setting holds no one
+// (WarnRequireEmailIdle says so). The one question the gate, the
+// Notifications tab and the Users tab ask.
+func (wk *Wiki) NeedsEmail(s *Settings, u *User) bool {
+	return s.RequireEmail && s.Users != nil && u != nil && u.Email == "" && !u.Shared && wk.Cfg.Mail.On()
+}
+
+// WarnRequireEmailIdle logs, where the settings s set require-email, that
+// it does nothing: in a wiki without users, which has no one to ask, or
+// where the deployment sends no mail (NeedsEmail). Once at each start and
+// each reload that takes the file.
+func (wk *Wiki) WarnRequireEmailIdle(s *Settings) {
+	switch {
+	case !s.RequireEmail:
+	case s.Users == nil:
+		oplog.Logf("require-email = yes does nothing yet: it asks a wiki's users for a mail address, and this one has none " +
+			"(zonewiki user add NAME)")
+	case !wk.Cfg.Mail.On():
+		oplog.Logf("require-email = yes does nothing without mail, for the link that confirms an address: no one is asked for one. " +
+			"Set ZONE_SMTP_HOST and ZONE_MAIL_FROM, or ZONE_MAIL_SPOOL (see .env.example), or take require-email out")
 	}
-	return nil
 }
 
 // LoadWiki: the settings fixed for the process (Config), the wiki first.

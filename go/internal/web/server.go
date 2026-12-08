@@ -114,7 +114,8 @@ func New(wk *wiki.Wiki) *Server {
 }
 
 // LogStartWarnings: what a start warns of: no login where other devices
-// reach the wiki, sign-up, require-email without users, a public wiki,
+// reach the wiki, sign-up, require-email where it does nothing (without
+// users or mail: WarnRequireEmailIdle, which a reload asks too), a public wiki,
 // pages in the users' and the groups' folders that no one sees, pages and
 // folders with a "~" where no page's name may hold one (StrayMarks: the
 // start's one walk of the wiki).
@@ -128,7 +129,7 @@ func (sv *Server) LogStartWarnings(s *wiki.Settings) {
 	} else if sv.wk.SignupOn(s) {
 		oplog.Logf("sign-up is on: anyone%s can make an account at %s/signup, as %s", wiki.SignupWho(s), s.BaseURL, s.SignupRole)
 	}
-	warnRequireEmailIdle(s)
+	sv.wk.WarnRequireEmailIdle(s)
 	if sv.wk.Cfg.Public != "" && s.Users[people.VisitorAuthor] != nil {
 		oplog.Logf("The user %q has the name a public wiki's visitors commit under (ZONE_PUBLIC): the history "+
 			"can't tell their changes from a visitor's. Give them another name.", people.VisitorAuthor)
@@ -527,15 +528,6 @@ func (sv *Server) NewHandler() http.Handler {
 	return noStalls(sv.oauthLog(sv.checks(sv.emailGate(mux, sv.visitorGate(mux, sv.usageGate(mux, gzipTasks(sv.viewerGate(mux))))))))
 }
 
-// warnRequireEmailIdle logs that require-email does nothing in a wiki
-// without users, which has no one to ask.
-func warnRequireEmailIdle(s *wiki.Settings) {
-	if s.RequireEmail && s.Users == nil {
-		oplog.Logf("require-email = yes does nothing yet: it asks a wiki's users for a mail address, and this one has none " +
-			"(zonewiki user add NAME)")
-	}
-}
-
 // emailExempt: the routes a user signed in without a confirmed mail
 // address reaches where the wiki requires one (require-email, emailGate):
 // the Notifications tab and what sets and confirms the address, signing
@@ -560,7 +552,7 @@ var emailExempt = map[string]bool{
 func (sv *Server) emailGate(mux *http.ServeMux, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		s := sv.wk.Settings()
-		if user := userOf(r); user.Name == "" || byToken(r) || !s.NeedsEmail(s.Users[user.Name]) {
+		if user := userOf(r); user.Name == "" || byToken(r) || !sv.wk.NeedsEmail(s, s.Users[user.Name]) {
 			next.ServeHTTP(w, r)
 			return
 		}

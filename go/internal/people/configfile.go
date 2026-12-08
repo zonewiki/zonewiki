@@ -216,7 +216,7 @@ type Settings struct {
 	SignupDomains    []string            // the mail domains sign-up takes (signup.go), lowercase; none: any
 	SignupRole       string              // the role an account made by sign-up gets: RoleViewer (default) or RoleEditor
 	SignupApproval   bool                // an account made by sign-up waits for an admin (pending)
-	RequireEmail     bool                // require-email = yes: every account confirms a mail address before it uses the browser (NeedsEmail)
+	RequireEmail     bool                // require-email = yes: every account confirms a mail address before it uses the browser (Wiki.NeedsEmail)
 	NoOAuth          bool                // mcp-oauth = no: assistants connect with a static token only (oauth.go)
 	OAuthLog         bool                // oauth-log = yes: a line in the log for each request of an MCP client's connect (oauthlog.go)
 	ListedSpaces     bool                // listed-spaces isn't no: a space its owners mark listed is shown to every user (ListedSpaces)
@@ -235,15 +235,6 @@ type Settings struct {
 
 // AuthOn: the wiki has a login gate, a password or users.
 func (s *Settings) AuthOn() bool { return s.PasswordHash != "" || s.Users != nil }
-
-// NeedsEmail: the user u is asked for a mail address before they use the
-// wiki in the browser: the wiki requires one (require-email) and u has
-// none confirmed (one that waits isn't), unless u is a shared account,
-// whose address is the host's. A nil u (no such user) needs none: who
-// isn't a user has nothing to confirm, and is refused elsewhere.
-func (s *Settings) NeedsEmail(u *User) bool {
-	return s.RequireEmail && s.Users != nil && u != nil && u.Email == "" && !u.Shared
-}
 
 // UploadLimit: the biggest upload, upload-max or 100 MB.
 func (s *Settings) UploadLimit() int64 {

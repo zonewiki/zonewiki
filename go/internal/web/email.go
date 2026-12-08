@@ -129,7 +129,7 @@ func (sv *Server) showEmail(w http.ResponseWriter, r *http.Request, status int, 
 	v := &emailView{User: u.Name, Shared: u.Shared, Email: u.Email, Pending: u.EmailPending, Done: done, Error: refused,
 		Viewer:         s.MayViewerDigest(u.Name),
 		BreadcrumbHTML: sv.breadcrumb(rq, sv.settingsCrumb(rq, "Notifications"), "", false, "", "")}
-	if s.NeedsEmail(u) {
+	if sv.wk.NeedsEmail(s, u) {
 		v.Required = wiki.MsgEmailRequired.With().String()
 	}
 	on := sv.wk.WatchesOf(u.Name).Mail

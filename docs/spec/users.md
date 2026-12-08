@@ -1304,18 +1304,20 @@ An invited user, or one made by `zonewiki user add`, has no address yet, and mee
 | What stays open | The **Notifications** tab (`GET`, `POST /notifications`), `POST /email`, `POST /email/resend`, `/email/confirm/<token>`, signing in and out, **Password** (`GET`, `POST /password`: an account made with a temporary password changes it first), the browser's code and icons (`/public/…`), and OAuth's pages (`/oauth/…`), so an assistant can still be connected |
 | Everything else | A `GET` or `HEAD` of a page is sent to the **Notifications** tab; any other request (a save, `/api/…`) is refused with 403 and the sentence above |
 | The Users tab | Says "no address" under the name of a user who has none confirmed, so an admin sees who will be asked |
-| Without mail | The link can't be sent: Zonewiki doesn't start with `require-email = yes` and no mail server (`ZONE_SMTP_HOST`, or `ZONE_MAIL_SPOOL`), and a reload that turns it on then is refused as a file with an error (A file with an error, above), keeping the settings from before. The commands refuse it the same way: `zonewiki config set require-email yes` and every other write of the file, and `zonewiki config check`, so once it is on they need the deployment's mail environment too (`.env`; `./run.sh` passes it), and taking mail out of a deployment that has it on stops the next start |
-| Without users | Does nothing: a wiki without users has no one to ask; the start says so in the log |
+| Without mail | Does nothing: the link can't be sent, so no one could confirm an address, and no one is asked (no one is held, the Users tab says "no address" of no one). Whether the deployment has mail (`ZONE_SMTP_HOST`, or `ZONE_MAIL_SPOOL`) only the running Zonewiki knows: it starts with the setting, and takes a reload that has it, and says each time in the log that it does nothing without mail. The commands take it and show it as any setting (`zonewiki config set require-email yes`, `zonewiki config check`, every other write of the file), so a host's one-off command needs no mail environment. Only a write of the running Zonewiki that turns it on (off before, on after) is refused without mail; any other change of a file that has it on goes through |
+| Without users | Does nothing: a wiki without users has no one to ask; the start and a reload say so in the log |
 | Without `base-url` | Works: the link is on the address the request came in on, as every confirmation link (How an address is kept and confirmed, above) |
 
 #### How the address is required
 
-`emailGate` in `go/internal/web/server.go` runs for every request, after `checks` has found its session: a request with a session's user who `NeedsEmail` (`go/internal/people`) and whose route isn't in `emailExempt` is answered there, before the route runs.
+`emailGate` in `go/internal/web/server.go` runs for every request, after `checks` has found its session: a request with a session's user who `NeedsEmail` (below) and whose route isn't in `emailExempt` is answered there, before the route runs.
 So a new route is closed to them until it is listed (fail closed).
 What needs no login (`authExempt`: `/login`, `/logout`, `/mcp`, `/public/…`, OAuth's calls) never has a session's user, and a request with an MCP token (`byToken`) is let through.
-The refusal is `MsgEmailRequired` (`go/internal/wiki/messages.go`); the check of mail is `requireEmailRefused` (`go/internal/wiki/config.go`), asked at start (`LoadConfig`) and, through `LoadRunning`, by a reload, every write of the file and `zonewiki config check`.
+The refusal is `MsgEmailRequired` (`go/internal/wiki/messages.go`).
+Who is asked is one question, `NeedsEmail` (`go/internal/wiki/config.go`), which asks whether the deployment has mail too: the gate, the Notifications tab and the Users tab ask it, so without mail the setting holds no one.
+The start and a reload log that it does nothing without mail, or without users (`WarnRequireEmailIdle`); a write of the running Zonewiki that turns it on without mail is refused (`requireEmailTurnedOn`, in `ChangeSettings`), the commands' writes (`SaveConfig`) are not.
 
-Tests: `tests/test_require_email.py`; `TestRequireEmail…` in `go/internal/wiki` and `go/internal/web`.
+Tests: `tests/test_require_email.py`; `TestRequireEmail…` in `go/internal/wiki`, `go/internal/web` and `go/` (the commands).
 
 ### Change password
 

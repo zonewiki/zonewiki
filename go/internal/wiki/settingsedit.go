@@ -63,7 +63,7 @@ func (wk *Wiki) saveConfig(f *settingsfile.File, by string, renamed map[string]s
 	parsed, err := people.ParseConfig(f.Text())
 	var s *Settings
 	if err == nil {
-		s, err = wk.LoadRunning(parsed)
+		s, err = people.LoadSettings(parsed)
 	}
 	if err == nil {
 		err = people.KeepsAdmin(SettingsOf(f.Read), s)
@@ -301,6 +301,9 @@ func (wk *Wiki) changeSettings(user string, renamed map[string]string, edit func
 	if err := edit(f); err != nil {
 		return err
 	}
+	if err := wk.requireEmailTurnedOn(f); err != nil {
+		return fmt.Errorf("not changed: %w", err)
+	}
 	if _, moved, err := wk.saveConfig(f, user, renamed); moved {
 		return fmt.Errorf("not changed: %s changed while this was saved. Try again.", people.ConfigName())
 	} else if err != nil {
@@ -323,6 +326,20 @@ func (wk *Wiki) changeSettings(user string, renamed map[string]string, edit func
 			}
 		}
 		return &SettingsRefused{err}
+	}
+	return nil
+}
+
+// requireEmailTurnedOn: why the running Zonewiki doesn't write f, nil if
+// it does: f turns require-email on (off as it was read, on now) where the
+// deployment sends no mail, where it would hold no one (NeedsEmail). A
+// file that has it on already is written; the commands don't ask
+// (SaveConfig), as only the running Zonewiki knows whether it has mail.
+func (wk *Wiki) requireEmailTurnedOn(f *settingsfile.File) error {
+	if !wk.Cfg.Mail.On() && SettingsOf(f.Text()).RequireEmail && !SettingsOf(f.Read).RequireEmail {
+		return fmt.Errorf("%s sets require-email = yes, which needs mail, for the link that confirms an address: "+
+			"set ZONE_SMTP_HOST and ZONE_MAIL_FROM, or ZONE_MAIL_SPOOL (see .env.example), or take require-email out",
+			people.ConfigName())
 	}
 	return nil
 }

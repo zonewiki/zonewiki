@@ -245,7 +245,7 @@ func (wk *Wiki) takeSettings() (s *Settings, f *settingsfile.File, err error) {
 	wk.lastStat = st
 	f, err = people.ReadConfigFile(path)
 	if err == nil {
-		s, err = wk.LoadRunning(f)
+		s, err = people.LoadSettings(f)
 	}
 	if old := wk.LatestSettings(); err == nil && old.AuthOn() && !s.AuthOn() {
 		// The users (or the password) gone: everyone could get in, and
@@ -265,6 +265,7 @@ func (wk *Wiki) takeSettings() (s *Settings, f *settingsfile.File, err error) {
 	wk.settingsErr.Store(nil)
 	people.WarnReadable(path)
 	logNonASCIIEmails(s)
+	wk.WarnRequireEmailIdle(s)
 	return s, f, nil
 }
 
@@ -274,19 +275,6 @@ func logNonASCIIEmails(s *Settings) {
 	for _, line := range people.NonASCIIEmailLines(s) {
 		oplog.Logf("%s", line)
 	}
-}
-
-// LoadRunning: the settings f sets, as this deployment (wk.Cfg) takes
-// them, or why it doesn't: what LoadSettings refuses, and require-email
-// where the deployment sends no mail (requireEmailRefused). A reload, a
-// write of the file and zonewiki config check ask it, so none of them
-// takes what the next start would refuse.
-func (wk *Wiki) LoadRunning(f *settingsfile.File) (*Settings, error) {
-	s, err := people.LoadSettings(f)
-	if err == nil {
-		err = requireEmailRefused(wk.Cfg, s)
-	}
-	return s, err
 }
 
 func (wk *Wiki) settingsFailed(err error) {

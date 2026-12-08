@@ -2,9 +2,9 @@
 with require-email = yes, a user signed in in the browser without a
 confirmed address reaches only Settings, Notifications and what sets and
 confirms the address until they confirm one; a shared account, an
-assistant over MCP and a wiki without the setting go on as before. The
-setting needs mail: a start without it fails, a reload keeps the settings
-from before."""
+assistant over MCP and a wiki without the setting go on as before.
+Without mail in the deployment it does nothing: a start and a reload take
+it, say so in the log, and hold no one."""
 
 import time
 
@@ -123,23 +123,30 @@ def test_without_the_setting_nothing_is_held(client, mail_wiki):
     assert ">no address</span>" not in client.get("/admin/users", headers=HOST).get_data(as_text=True)
 
 
-def test_a_start_without_mail_refuses_it(client, required, monkeypatch):
+NO_MAIL = "require-email = yes does nothing without mail"
+
+
+def test_a_start_without_mail_takes_it_and_holds_no_one(client, required, monkeypatch):
     monkeypatch.setattr(settings, "ENV", {})
-    with pytest.raises(RuntimeError):
-        client.get("/login", headers=HOST)
+    login(client, "bob")
+    assert client.get("/page/index", headers=HOST).status_code == 200
+    assert NO_MAIL in client.live.log.read_text()
+    login(client, "alice")
+    assert ">no address</span>" not in client.get("/admin/users", headers=HOST).get_data(as_text=True)
 
 
-def test_a_reload_without_mail_keeps_the_settings_from_before(client, mail_wiki, monkeypatch):
+def test_a_reload_without_mail_takes_it_and_holds_no_one(client, mail_wiki, monkeypatch):
     monkeypatch.setattr(settings, "ENV", {})
     login(client, "bob")
     config = mail_wiki / ".zone" / "config"
     config.write_text("require-email = yes\n" + config.read_text(), encoding="utf-8")
     time.sleep(1.1)
     end = time.monotonic() + 5
-    while client.get("/api/health", headers=HOST).status_code != 503 and time.monotonic() < end:
+    while NO_MAIL not in client.live.log.read_text() and time.monotonic() < end:
+        client.get("/api/health", headers=HOST)
         time.sleep(0.1)
-    error = client.get("/api/health", headers=HOST).get_json()["error"]
-    assert "require-email = yes, which needs mail" in error and "keeps its settings from before" in error
+    assert NO_MAIL in client.live.log.read_text()
+    assert client.get("/api/health", headers=HOST).status_code == 200
     assert client.get("/page/index", headers=HOST).status_code == 200
 
 
