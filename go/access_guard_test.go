@@ -257,7 +257,7 @@ func TestAWriteIsAskedUnderTheNewestSettingsToo(t *testing.T) {
 // held by it as any other file. Wherever place.go is left out, so is
 // package place, which holds what place.go held of a place alone.
 var (
-	placePackage   = placePackageFiles()
+	placePackage   = []string{"internal/place/doc.go", "internal/place/names.go", "internal/place/place.go"}
 	accessFile     = []string{"internal/wiki/access.go"}
 	placeFile      = append([]string{"internal/wiki/place.go"}, placePackage...)
 	membershipFile = []string{"internal/wiki/membership.go"}
@@ -266,7 +266,9 @@ var (
 )
 
 // placePackageFiles: package place's files but its tests, as they are on
-// disk, so that a file added there is held as the others are.
+// disk. A file added there is held as any other until it is listed in
+// placePackage, which readSource holds to this list, so that leaving one more
+// file out of the guards is a choice written down, not a file's arrival.
 func placePackageFiles() []string {
 	all, _ := filepath.Glob("internal/place/*.go")
 	files := slices.DeleteFunc(all, func(p string) bool { return strings.HasSuffix(p, "_test.go") })
@@ -785,8 +787,8 @@ func readSource(t *testing.T) *source {
 	if s.pkg == nil || s.function("PlaceOf") == nil || s.member("Place", "Kind") == nil || s.member("Settings", "MemberOf") == nil {
 		t.Fatal("the package's names weren't resolved: the guards would pass whatever the source says")
 	}
-	if !slices.Contains(placePackage, "internal/place/place.go") {
-		t.Fatalf("package place's files weren't found (%q): the guards would leave it out", placePackage)
+	if onDisk := placePackageFiles(); !slices.Equal(onDisk, placePackage) {
+		t.Fatalf("package place's files are %q, and placePackage lists %q: list a new file there only if the guards may leave it out as they leave place.go", onDisk, placePackage)
 	}
 	for _, name := range slices.Concat(accessFile, placeFile, membershipFile, accessFiles, kindFiles) {
 		if s.files[name] == nil {
