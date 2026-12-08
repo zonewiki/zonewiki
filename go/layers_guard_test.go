@@ -149,6 +149,50 @@ func TestPlaceImportsOnlyLeaves(t *testing.T) {
 	}
 }
 
+// peopleImports: the packages of Zonewiki who the people are
+// (go/internal/people) imports, each with why: leaves. It reads the
+// settings file and the spaces' files, so os is its; never the wiki, which
+// asks it, nor anything above.
+var peopleImports = map[string]string{
+	"zonewiki/internal/asker":        "who asks, as a place's people are asked as themselves (UsersWhere)",
+	"zonewiki/internal/mdtext":       "a space's title as a line of text, its hidden characters refused",
+	"zonewiki/internal/oplog":        "Zonewiki's log, where the space book says what it can't read",
+	"zonewiki/internal/place":        "what a place is, its kinds and the reserved names, whose member list is asked",
+	"zonewiki/internal/said":         "the types of the catalog's texts, which its parsers and name rules say (messages.go)",
+	"zonewiki/internal/settingsfile": "the settings file's and the spaces' files' format, read strictly",
+}
+
+// TestPeopleImportsOnlyLeaves: the files of package people, its tests too,
+// import of Zonewiki only what peopleImports names (and people itself), and
+// nothing of net/http: who is in what is asked of the settings, never of a
+// request.
+func TestPeopleImportsOnlyLeaves(t *testing.T) {
+	names, _ := filepath.Glob("internal/people/*.go")
+	if len(names) == 0 {
+		t.Fatal("no files in internal/people: the guard would pass whatever people imports")
+	}
+	fset := token.NewFileSet()
+	for _, name := range names {
+		f, err := parser.ParseFile(fset, name, nil, parser.ImportsOnly)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, im := range f.Imports {
+			path, _ := strconv.Unquote(im.Path.Value)
+			if (path == "zonewiki" || strings.HasPrefix(path, "zonewiki/")) && peopleImports[path] == "" && path != "zonewiki/internal/people" ||
+				path == "net/http" || strings.HasPrefix(path, "net/http/") {
+				t.Errorf("%s imports %s: package people imports of Zonewiki only the leaves peopleImports names (layers_guard_test.go), "+
+					"and nothing of net/http. What needs the wiki, an asker's limits or a request is package wiki's (membership.go, access.go).", name, path)
+			}
+		}
+	}
+	for path := range peopleImports {
+		if !strings.HasPrefix(path, "zonewiki/internal/") {
+			t.Errorf("peopleImports names %s, which is no package of go/internal/", path)
+		}
+	}
+}
+
 // semanticImports: the packages of Zonewiki the semantic index
 // (go/internal/semantic) imports, each with why: leaf packages, which
 // import nothing of Zonewiki themselves, and the renderer, which imports

@@ -7,6 +7,7 @@ import (
 	"go/token"
 	"go/types"
 	"io/fs"
+	"path"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -261,7 +262,9 @@ func TestAWriteIsAskedUnderTheNewestSettingsToo(t *testing.T) {
 // that name, which holds what they held of the settings' people (the space
 // book's private spaces, member lists, who is in a group).
 var (
-	placePackage   = []string{"internal/place/doc.go", "internal/place/names.go", "internal/place/place.go"}
+	placePackage  = []string{"internal/place/doc.go", "internal/place/names.go", "internal/place/place.go"}
+	peoplePackage = []string{"internal/people/configfile.go", "internal/people/doc.go", "internal/people/membership.go", "internal/people/messages.go",
+		"internal/people/place.go", "internal/people/rules.go", "internal/people/spacefile.go", "internal/people/users.go"}
 	accessFile     = []string{"internal/wiki/access.go"}
 	placeFile      = append([]string{"internal/wiki/place.go", "internal/people/place.go"}, placePackage...)
 	membershipFile = []string{"internal/wiki/membership.go", "internal/people/membership.go"}
@@ -273,8 +276,15 @@ var (
 // disk. A file added there is held as any other until it is listed in
 // placePackage, which readSource holds to this list, so that leaving one more
 // file out of the guards is a choice written down, not a file's arrival.
-func placePackageFiles() []string {
-	all, _ := filepath.Glob("internal/place/*.go")
+// peoplePackage, package people's files, is held to its own the same way
+// (packageFilesOnDisk), so that what the wiki alone may ask of people
+// (TestOnlyTheWikiAsksWhoIsInWhat) is asked in a file the list knows.
+func placePackageFiles() []string { return packageFilesOnDisk("internal/place") }
+
+// packageFilesOnDisk: the files of the package in dir but its tests, as they
+// are on disk, by their paths from go/.
+func packageFilesOnDisk(dir string) []string {
+	all, _ := filepath.Glob(dir + "/*.go")
 	files := slices.DeleteFunc(all, func(p string) bool { return strings.HasSuffix(p, "_test.go") })
 	for i, p := range files {
 		files[i] = filepath.ToSlash(p)
@@ -742,6 +752,70 @@ func TestAPlaceIsWhatItIsWhoeverAsks(t *testing.T) {
 	}
 }
 
+// What decides who is in what is package people's, and the wiki alone asks
+// it: the wiki narrows an asker first (settingsOf, underBoth, member), and
+// a door above it that asked people directly (s.MembersIn(p),
+// list.UserIn(s, name), the space book's lookups) would answer past what a
+// connection was given less and past the settings a change waits behind.
+// So the names peopleWikiOnly lists, by their type ("" for a function), are
+// used in the wiki and in package people alone: a use anywhere else in the
+// source read (the web, the tools, package main, any other package of
+// go/internal/, its tests aside) fails, a call, a method value or a method
+// expression alike. Every name listed is looked up in package people: one
+// that isn't there (renamed, moved) fails rather than pass whatever the
+// source says. Not seen: a use through an interface that declares such a
+// method (none does), or through package reflect.
+var peopleWikiOnly = map[string][]string{
+	"": {"MembershipAs", "AsMember", "AsOwner", "AsReader", "AsEndedOwner", "ListOf", "LoadSpaceBook",
+		"PeopleMoved", "NewPeopleChange", "UsersWhere", "PeopleWhere"},
+	"Settings": {"MembersIn", "WithinIn", "ClosedIn", "TasksClosed", "ReadByNoOne", "SpaceGoneIn",
+		"People", "Spaces", "WithSpaceBook", "WithUsers", "SameFile"},
+	"MemberList":     {"MembershipIn", "RoleIn", "UserIn", "Entries", "Archived", "Closed"},
+	"MemberEntry":    {"Role", "Anyone", "Fact", "Word"},
+	"Membership":     {"In", "Owns", "Writes"},
+	"PeopleOf":       {"In", "Writers", "Owners"},
+	"settingsPeople": {"Kept", "Listed", "Place"},
+	"spaceBook": {"Space", "Names", "Key", "PrivateKept", "PrivateSpace", "SpacesNaming", "PrivateNames",
+		"PrivateIn", "PrivateUnread", "OfGroup", "MainKept", "ByName"},
+}
+
+// TestOnlyTheWikiAsksWhoIsInWhat: the names of peopleWikiOnly are used in
+// go/internal/wiki and go/internal/people alone.
+func TestOnlyTheWikiAsksWhoIsInWhat(t *testing.T) {
+	s, _ := readTypedSource(t)
+	if s.people == nil {
+		t.Fatal("package people wasn't read: the guard would pass whatever the source says")
+	}
+	only := map[types.Object]string{}
+	for typ, names := range peopleWikiOnly {
+		for _, name := range names {
+			var obj types.Object
+			if typ == "" {
+				obj, _ = s.people.Scope().Lookup(name).(*types.Func)
+			} else if tn, ok := s.people.Scope().Lookup(typ).(*types.TypeName); ok {
+				obj, _, _ = types.LookupFieldOrMethod(tn.Type(), true, s.people, name)
+			}
+			if obj == nil {
+				t.Fatalf("peopleWikiOnly names %s, which package people doesn't have: the guard would pass whatever the source says. "+
+					"Name what it is now (its type, its new name).", strings.TrimPrefix(typ+"."+name, "."))
+			}
+			only[obj] = strings.TrimPrefix(typ+"."+name, ".")
+		}
+	}
+	for id, obj := range s.info.Uses {
+		what, ok := only[obj]
+		if !ok {
+			continue
+		}
+		at := s.fset.Position(id.Pos())
+		if dir := path.Dir(filepath.ToSlash(at.Filename)); dir != "internal/wiki" && dir != "internal/people" {
+			t.Errorf("%s: %s, which only the wiki asks: it decides who is in what before the wiki has narrowed the asker "+
+				"(what a connection was given less) or put it under the newest settings. Ask the wiki: Sees, Writes, Own, PlaceSeers, "+
+				"ListMembers, Space, SpaceNames …; what is missing is a method of Wiki that asks here.", at, what)
+		}
+	}
+}
+
 // holdTo: what was found outside the files inside names is what the list
 // says, function by function: no use the list doesn't have, and no entry
 // the source doesn't have any more.
@@ -821,7 +895,10 @@ func readSource(t *testing.T) *source {
 	if onDisk := placePackageFiles(); !slices.Equal(onDisk, placePackage) {
 		t.Fatalf("package place's files are %q, and placePackage lists %q: list a new file there only if the guards may leave it out as they leave place.go", onDisk, placePackage)
 	}
-	for _, name := range slices.Concat(accessFile, placeFile, membershipFile, accessFiles, kindFiles) {
+	if onDisk := packageFilesOnDisk("internal/people"); !slices.Equal(onDisk, peoplePackage) {
+		t.Fatalf("package people's files are %q, and peoplePackage lists %q: list a new file there, after a look at what of it only the wiki may call (peopleWikiOnly)", onDisk, peoplePackage)
+	}
+	for _, name := range slices.Concat(accessFile, placeFile, membershipFile, accessFiles, kindFiles, peoplePackage) {
 		if s.files[name] == nil {
 			t.Fatalf("%s isn't there: accessFile, placeFile, membershipFile, accessFiles and kindFiles name the files the guards leave out", name)
 		}
