@@ -46,6 +46,12 @@ const (
 	msgListExists         message = "There is a list #%s already"
 )
 
+// Giving a list the name general where the asker doesn't own the place
+// (generalNameRefused): making, renaming, moving or sharing one.
+const (
+	msgListGeneralNotOwner message = "#%s takes the tasks of %s that lose their list, so only the space's owners give a list that name: choose another name, or ask one of them"
+)
+
 // Making a list through the task API (the web's apiNewList): for and
 // private: true naming two places.
 const MsgListForAndPrivate message = "Give for or private: true, not both: private: true is for: \"private\""

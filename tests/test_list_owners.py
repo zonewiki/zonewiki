@@ -335,38 +335,55 @@ def test_a_generals_owners_from_before_go_with_its_name(client, garden):
     assert resp.status_code == 403, resp.get_data(as_text=True)
 
 
-def test_a_list_a_member_calls_general_is_its_spaces_owners(client, garden):
-    """dave, who only writes in garden, makes a list general there, a name
-    as any other: like every general it is garden's owners' to manage, not
-    his; bob, its owner, renames it."""
+def tool_as(client, who, tool, **args):
+    """The JSON-RPC answer to who's assistant calling tool with args."""
+    return client.post("/mcp", headers={**HOST, "Authorization": f"Bearer {SPACE_USERS[who][1]}"}, json={
+        "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": tool, "arguments": args}}).get_json()
+
+
+GENERAL_REFUSED = "that lose their list, so only the space"
+
+
+def test_a_member_makes_no_list_called_general(client, garden):
+    """dave, who only writes in garden, may not make a list general there:
+    it takes garden's lost tasks, so it is its owners' to make. New list…
+    goes back to its dialog, which says why; the task app's New list… and
+    his assistant are refused alike. bob, garden's owner, makes it."""
     sign_in(client, "dave")
-    assert client.post("/tasks/new-list", data={"name": "general", "for": "group:garden"}, headers=HOST).status_code == 302
-    assert any(l["name"] == "general" for l in space_registry(garden["wiki"])["lists"])
-    resp = client.post("/tasks/rename-list", data={"list": "garden/general", "new_name": "daves"}, headers=HOST)
-    assert resp.status_code == 403, resp.headers.get("Location")
+    before = space_registry(garden["wiki"])
+    resp = client.post("/tasks/new-list", data={"name": "general", "for": "group:garden"}, headers=HOST)
+    assert resp.status_code == 302 and resp.headers["Location"].startswith("/tasks?newlist_name=general"), resp.headers.get("Location")
+    said = html.unescape(client.get(resp.headers["Location"], headers=HOST).get_data(as_text=True))
+    assert GENERAL_REFUSED in said and "ask one of them" in said
+    resp = client.post("/api/tasks/lists", json={"name": "general", "for": "group:garden"}, headers=HOST)
+    assert resp.status_code == 400 and GENERAL_REFUSED in resp.get_json()["error"], resp.get_data(as_text=True)
+    out = tool_as(client, "dave", "create_task_list", name="general", space="garden", summary="x")
+    assert GENERAL_REFUSED in json.dumps(out), out
+    assert space_registry(garden["wiki"]) == before
     sign_in(client, "bob")
-    resp = client.post("/tasks/rename-list", data={"list": "garden/general", "new_name": "chores"}, headers=HOST)
-    assert resp.status_code == 302 and "chores" in resp.headers["Location"], resp.headers.get("Location")
+    resp = client.post("/tasks/new-list", data={"name": "general", "for": "group:garden"}, headers=HOST)
+    assert resp.headers["Location"] == "/tasks?list=garden/general", resp.headers["Location"]
 
 
 def test_a_list_whose_name_looks_like_general_is_its_spaces_owners(client, garden):
-    """dave makes a list whose name looks like general (full-width) in
-    garden, which has none: bob deletes a list there with no other named,
-    its task goes to dave's list, which is garden's owners' as general is,
-    so dave can't rename it, before or after."""
+    """dave may not make a list whose name looks like general (full-width)
+    in garden either. bob makes one, and deletes a list there with no other
+    named: its task goes to that list, which dave can't rename."""
     lookalike = "ｇｅｎｅｒａｌ"
     sign_in(client, "dave")
-    assert client.post("/tasks/new-list", data={"name": lookalike, "for": "group:garden"}, headers=HOST).status_code == 302
-    rename = lambda name: client.post("/tasks/rename-list", data={"list": f"garden/{lookalike}", "new_name": name}, headers=HOST)
-    assert rename("daves").status_code == 403
+    resp = client.post("/tasks/new-list", data={"name": lookalike, "for": "group:garden"}, headers=HOST)
+    assert resp.status_code == 302 and resp.headers["Location"].startswith("/tasks?newlist_name="), resp.headers.get("Location")
+    assert sorted(l["name"] for l in space_registry(garden["wiki"])["lists"]) == ["seeds"]
     sign_in(client, "bob")
-    assert client.post("/tasks/new-list", data={"name": "beds", "for": "group:garden"}, headers=HOST).status_code == 302
+    for name in (lookalike, "beds"):
+        assert client.post("/tasks/new-list", data={"name": name, "for": "group:garden"}, headers=HOST).status_code == 302
     task = client.post("/api/tasks", json={"list": "garden/beds", "title": "Water the ferns"}, headers=HOST).get_json()
     assert client.post("/tasks/delete-list", data={"list": "garden/beds", "to": ""}, headers=HOST).status_code == 302
     assert sorted(l["name"] for l in space_registry(garden["wiki"])["lists"]) == ["seeds", lookalike]
     sign_in(client, "dave")
     assert {t["id"]: t["list"] for t in client.get("/api/tasks", headers=HOST).get_json()}[task["id"]] == f"garden/{lookalike}"
-    assert rename("daves").status_code == 403
+    resp = client.post("/tasks/rename-list", data={"list": f"garden/{lookalike}", "new_name": "daves"}, headers=HOST)
+    assert resp.status_code == 403
 
 
 def test_a_generals_owners_from_before_are_not_named_in_its_refusal(client, garden):

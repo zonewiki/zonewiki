@@ -887,7 +887,24 @@ func (wk *Wiki) newListAsked(user Asker, name string, private bool, group string
 	if err := wk.MayPutAt(user, owner); err != nil {
 		return "", owner, err
 	}
+	if err := wk.generalNameRefused(user, list, owner); err != nil {
+		return "", owner, err
+	}
 	return list, owner, nil
+}
+
+// generalNameRefused: refused where user would give a list of owner's
+// place the name general, or one that looks like it (isGeneral), and
+// doesn't own that place (OwnsTasksAt, which is false where who owns it
+// can't be read): that list takes the place's tasks that lose theirs, and
+// is its owners' alone (CanManageList). A user's own place and private
+// spaces are theirs. Another name, or the place's owners, mend it, so it
+// is an invalid name (Refuse), which the dialogs say again in place.
+func (wk *Wiki) generalNameRefused(user Asker, name string, owner Owner) error {
+	if !isGeneral(name) || owner.Personal() || wk.OwnsTasksAt(user, wk.OwnerPlace(owner)) {
+		return nil
+	}
+	return Refuse(msgListGeneralNotOwner, name, placeWords(owner))
 }
 
 // newListOwner: whose a new list is by CreateListOp's private and group:

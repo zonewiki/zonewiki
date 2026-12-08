@@ -149,18 +149,35 @@ func ordinaryGeneralYes(t *testing.T, op func(yes string) error) error {
 	return err
 }
 
-// A list is made general, or renamed to it and away, as any list: only a
-// name of its space that looks the same refuses it. A general made or
-// renamed so is its space's owners' to manage (listInfo), not the maker's.
-func TestGeneralIsAListNameAsAnyOther(t *testing.T) {
+// generalNameRefusal: err is generalNameRefused's refusal of the name
+// given to a list of owner's place.
+func generalNameRefusal(err error, name string, owner Owner) bool {
+	return refusedWith(err, RefusedInvalid) && err.Error() == msgListGeneralNotOwner.With(name, placeWords(owner)).String()
+}
+
+// Only a space's owners make a list called general there, or rename one
+// to it and away; a member's is refused, the dialog's check says so too.
+// A general made or renamed so is its space's owners' to manage
+// (listInfo), not the maker's.
+func TestOnlyItsSpacesOwnersMakeAGeneral(t *testing.T) {
 	t.Parallel()
 	wk := opsWiki(t)
 	alice, bob := AsUser("alice"), AsUser("bob")
-	if _, err := wk.CreateListOp(bob, GeneralListName, false, false, "garden", ""); err != nil {
-		t.Fatalf("bob's general in garden: %v", err)
+	garden := taskmodel.SpaceOwner("garden")
+	if _, err := wk.CreateListOp(bob, GeneralListName, false, false, "garden", ""); !generalNameRefusal(err, GeneralListName, garden) {
+		t.Errorf("bob, who writes in garden, made its general: %v", err)
+	}
+	if err := wk.CheckNewList(bob, GeneralListName, false, "garden"); !generalNameRefusal(err, GeneralListName, garden) {
+		t.Errorf("New list…'s check of bob's general in garden: %v", err)
+	}
+	if _, _, _, ok := wk.NewListAt(bob, "general", "spaces/garden/beds.md"); ok {
+		t.Error("Create the list offered bob garden's general")
+	}
+	if _, err := wk.CreateListOp(alice, GeneralListName, false, false, "garden", ""); err != nil {
+		t.Fatalf("alice's general in garden: %v", err)
 	}
 	if _, err := wk.RenameListOp(bob, "garden/general", "mine", ""); !refusedWith(err, RefusedReadOnly) {
-		t.Errorf("bob renamed the general he made, garden's owners' to manage: %v", err)
+		t.Errorf("bob renamed garden's general, its owners' to manage: %v", err)
 	}
 	if _, err := wk.CreateListOp(alice, generalLookalike, false, false, "garden", ""); !refusedWith(err, RefusedExists) {
 		t.Errorf("a second general in garden: %v", err)
@@ -177,6 +194,36 @@ func TestGeneralIsAListNameAsAnyOther(t *testing.T) {
 	}
 	if got := wk.TaskFiles.ReadLists(taskmodel.SpaceOwner("garden")).Lists; len(got) != 1 || got[0].Name != generalLookalike {
 		t.Errorf("garden's lists: %+v", got)
+	}
+}
+
+// The main space's general is its owners' to make (dana, the admin, by
+// admins:owns), not alice's, who writes there; a user's own list may be
+// called general by them. Where who owns the space can't be read (its
+// file broken), the name is refused to its owner too.
+func TestAGeneralIsMadeByItsPlacesOwnersAlone(t *testing.T) {
+	t.Parallel()
+	wk := opsWiki(t)
+	alice := AsUser("alice")
+	if _, err := wk.CreateListOp(alice, GeneralListName, false, false, "", ""); !generalNameRefusal(err, GeneralListName, taskmodel.SharedOwner) {
+		t.Errorf("alice made the main space's general: %v", err)
+	}
+	if _, err := wk.CreateListOp(AsUser("dana"), GeneralListName, false, false, "", ""); err != nil {
+		t.Errorf("dana's general in the main space: %v", err)
+	}
+	if _, err := wk.CreateListOp(AsUser("bob"), GeneralListName, true, false, "", ""); err != nil {
+		t.Errorf("bob's own list called general: %v", err)
+	}
+	garden := taskmodel.SpaceOwner("garden")
+	if err := wk.generalNameRefused(alice, GeneralListName, garden); err != nil {
+		t.Fatalf("alice, garden's owner: %v", err)
+	}
+	if err := os.WriteFile(wk.StatePath(spaceFilesDir, "garden"), []byte("not a setting\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	wk.ReloadSettings()
+	if err := wk.generalNameRefused(alice, GeneralListName, garden); !generalNameRefusal(err, GeneralListName, garden) {
+		t.Errorf("garden's file broken, alice gives a list its name: %v", err)
 	}
 }
 
@@ -288,21 +335,30 @@ func TestATaskThatLosesItsListGoesToALookalikeGeneral(t *testing.T) {
 }
 
 // A list whose name looks like general is read as general where its
-// owners are concerned: a member who makes one in a space manages it no
-// more than he would general, before and after the fallback filed a task
-// in it, and a rename away writes its stored owners as none.
+// owners are concerned: a member may not make one in a space, and one
+// whose entry names him (an older Zonewiki's) he manages no more than he
+// would general, before and after the fallback filed a task in it; a
+// rename away writes its stored owners as none.
 func TestALookalikeGeneralIsItsSpacesOwners(t *testing.T) {
 	t.Parallel()
 	wk := opsWiki(t)
 	alice, bob := AsUser("alice"), AsUser("bob")
 	garden := taskmodel.SpaceOwner("garden")
-	for _, c := range []struct {
-		who  Asker
-		name string
-	}{{bob, generalLookalike}, {alice, "beds"}} {
-		if _, err := wk.CreateListOp(c.who, c.name, false, false, "garden", ""); err != nil {
-			t.Fatal(err)
-		}
+	if _, err := wk.CreateListOp(bob, generalLookalike, false, false, "garden", ""); !generalNameRefusal(err, generalLookalike, garden) {
+		t.Errorf("bob made a lookalike general in garden: %v", err)
+	}
+	if _, err := wk.CreateListOp(alice, "beds", false, false, "garden", ""); err != nil {
+		t.Fatal(err)
+	}
+	wk.TaskFiles.Lock()
+	reg := wk.TaskFiles.ReadLists(garden)
+	l := &taskfiles.List{Name: generalLookalike, Settings: map[string]string{}}
+	l.SetOwners([]string{"bob"})
+	reg.Lists = append(reg.Lists, l)
+	_, err := wk.TaskFiles.WriteListsOf(garden, reg)
+	wk.TaskFiles.Unlock()
+	if err != nil {
+		t.Fatal(err)
 	}
 	ref := "garden/" + generalLookalike
 	unmanaged := func(when string) {
@@ -361,7 +417,7 @@ func TestAListRenamedToGeneralAndAwayStaysItsSpacesOwners(t *testing.T) {
 func TestAStrayTaskGoesToTheMainSpacesLookalikeGeneral(t *testing.T) {
 	t.Parallel()
 	wk := opsWiki(t)
-	if _, err := wk.CreateListOp(AsUser("alice"), generalLookalike, false, false, "", ""); err != nil {
+	if _, err := wk.CreateListOp(AsUser("dana"), generalLookalike, false, false, "", ""); err != nil {
 		t.Fatal(err)
 	}
 	writeTasks(t, wk, taskmodel.SharedOwner, &Task{ID: "x1", Title: "Stray", Owner: taskmodel.SharedOwner})
