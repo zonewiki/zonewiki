@@ -531,7 +531,7 @@ func TestAPlacesKindIsNamedInOnePlace(t *testing.T) {
 // the places an asker is in (SpacePlaces) and a place's people (PlaceSeers,
 // losers, ListMembers). Who is in a group is another: the settings' fact
 // about people, asked by a name (MemberOf, GroupsOf, groupIn,
-// GroupMembers), which knows no connection: counted wherever it is asked
+// GroupMembers, DirectMembers, and OwnerOf for who owns it), which knows no connection: counted wherever it is asked
 // outside membership.go (in place.go, access.go and placewords.go too). An
 // asker's groups by their names are counted outside the access files. Each
 // has its own list.
@@ -560,11 +560,12 @@ func TestMembershipIsAskedInOnePlace(t *testing.T) {
 	people := map[string]int{
 		"internal/wiki/settingsedit.go GroupLine":      1, // a group in a line, of the settings handed in: zonewiki group list, the Groups page's message after a change
 		"internal/wiki/settingsedit.go LeftGroup":      2, // who a change to a group takes out: between the settings before and after
-		"internal/web/groupsweb.go Server.groupLinks":  3, // the Groups page: each group's people, and whether the person in the browser is one, as the latest settings have it
-		"internal/web/groupsweb.go Server.groupsDone":  2, // the Groups page's messages: to who is in the group by the latest settings, and who of those named left it
+		"internal/web/groupsweb.go Server.groupLinks":  4, // the Groups page: each group's people (those its line names too), and whether the person in the browser is one, as the latest settings have it
+		"internal/web/groupsweb.go Server.groupsDone":  3, // the Groups page's messages: to who is in the group or owns it by the latest settings, and who of those named left it
 		"internal/web/groupsweb.go Server.groupsRoute": 1, // the same, after leaving: no longer in it by the latest settings
-		"internal/web/groupsweb.go Server.showGroups":  1, // the Groups page: the groups of the person in the browser first, by the latest settings
+		"internal/web/groupsweb.go Server.showGroups":  2, // the Groups page: the groups of the person in the browser first, and those they own, by the latest settings
 		"internal/people/users.go Settings.MemberOf":   1, // the same
+		"internal/wiki/users.go ManagesGroup":          1, // who may say who is in a group: its owners and the admins
 	}
 	names := map[string]int{
 		"internal/web/importsweb.go Server.showImport":  1, // Import pages' form: the spaces it offers, those written in
@@ -577,9 +578,9 @@ func TestMembershipIsAskedInOnePlace(t *testing.T) {
 	}
 	s := readSource(t)
 	found := s.outside(membershipFile, func(n ast.Node) bool {
-		return s.of(n, "Settings", "MemberOf", "GroupsOf", "groupIn", "GroupMembers")
+		return s.of(n, "Settings", "MemberOf", "GroupsOf", "groupIn", "GroupMembers", "DirectMembers", "OwnerOf")
 	})
-	holdTo(t, membershipFile, found, people, "who is in a group, asked of the settings (MemberOf, GroupsOf, groupIn, GroupMembers)",
+	holdTo(t, membershipFile, found, people, "who is in a group or owns it, asked of the settings (MemberOf, GroupsOf, groupIn, GroupMembers, DirectMembers, OwnerOf)",
 		"Ask the place: Sees(PlaceOf(slug), user), CanSee, CanSeeTask or CanSeeList for what an asker sees, PlaceSeers(place) or ListMembers "+
 			"for a place's people; what is missing is a function in membership.go, which takes the asker (never the settings with an asker's name).")
 	found = s.outside(accessFiles, func(n ast.Node) bool { return s.named(n, "inSpace", "SpacesFor", "SpacesWritten", "NewListSpaces") })
@@ -841,8 +842,8 @@ var peopleForAnyone = map[string]string{
 	"Settings.MemberOf":      "who is in a group; its uses are counted by TestMembershipIsAskedInOnePlace",
 	"Settings.GroupsOf":      "a user's groups; its uses are counted by TestMembershipIsAskedInOnePlace",
 	"Settings.GroupMembers":  "a group's members; its uses are counted by TestMembershipIsAskedInOnePlace",
-	"Settings.DirectMembers": "the names a group's line writes, shown on the Groups page",
-	"Settings.OwnerOf":       "who owns a group (says who is in it), on the Groups page; not a place",
+	"Settings.DirectMembers": "the names a group's line writes; its uses are counted by TestMembershipIsAskedInOnePlace",
+	"Settings.OwnerOf":       "who owns a group (says who is in it); its uses are counted by TestMembershipIsAskedInOnePlace",
 	"Settings.Groups":        "the groups' names, as zonewiki group list prints them",
 	"Settings.IsAdmin":       "the user's role is admin: the settings' own word, which the web asks for its admin pages",
 	"Settings.HasAdmin":      "the settings have an admin at all",
