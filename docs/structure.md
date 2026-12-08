@@ -141,8 +141,8 @@ go/layers_guard_test.go says, and only the web serves HTTP.
     headings, wikilinks, slugs), internal/mdimport (a folder of notes, an
     Obsidian vault, planned as pages; testdata/ a sample vault),
     internal/settingsfile (the settings file's format; its keys' meaning is
-    internal/people's configfile.go), internal/wikiarchive (the file a whole
-    wiki moves in, read as untrusted), internal/asker (who is asking),
+    internal/people's configfile.go), internal/wikiarchive (the file a wiki
+    moves in, read as untrusted), internal/asker (who is asking),
     internal/atomicfile (a file no reader sees half of), internal/jsonobj
     (JSON objects a member at a time), internal/gitrepo (git run under a
     time limit, pathspecs literal), internal/commitwords (the words of
@@ -151,16 +151,15 @@ go/layers_guard_test.go says, and only the web serves HTTP.
     catalog of texts, a text and a text with its values;
     go/messages_guard_test.go), internal/oplog (Zonewiki's log, the
     operator's, and text as a terminal may be shown it), internal/place
-    (what a place is, its kinds and folders, the names of users, groups and
-    spaces; reads no file, knows no asker), internal/people (the settings,
+    (what a place is, its kinds and folders, users', groups' and spaces'
+    names; reads no file, knows no asker), internal/people (the settings,
     users, groups, the spaces' files and member lists, who is in what, which
     only the wiki asks; knows no wiki; texts in its messages.go; a test of
     it needing a wiki is the wiki's), internal/refusal (an operation's
     refusal: its kind and catalog text, Refuse, RefuseAs, RefuseSaid,
-    RefusalOf, ErrNotFound; its text its messages.go; imports internal/said
-    alone), internal/tasksyntax (the tasks' syntax in page text: embeds and
-    their settings, references, tags; a list's name, address and place in
-    words) and internal/tasklogic (pure task logic), texts in messages.go,
+    RefusalOf, ErrNotFound; texts in messages.go; imports internal/said
+    alone), internal/tasksyntax (task syntax in page text: embeds, their
+    settings, references, tags; a list's name, address, place in words) and internal/tasklogic (pure task logic), texts in messages.go,
     internal/history (log entries, commit marks), internal/pagefiles (a
     page's path, name, links, uploads): the four ask no wiki.
 
