@@ -72,14 +72,45 @@ func (wk *Wiki) RunGitEnv(timeout time.Duration, input string, env []string, arg
 // where the command takes it (runGitPaths), or in shares that fit
 // (runGitShares).
 
-// runGitPaths: RunGit with paths as the pathspec, read from git's standard
-// input (--pathspec-from-file: add, commit, reset, rm, checkout, restore).
-// No paths: git isn't run, for none would mean every file.
+// runGitPaths: RunGit with paths as the pathspec (add, commit, reset, rm,
+// checkout, restore): a short list as arguments after "--", a long one
+// read from git's standard input (gitPathsCall). No paths: git isn't run,
+// for none would mean every file.
 func (wk *Wiki) runGitPaths(paths []string, args ...string) GitResult {
 	if len(paths) == 0 {
 		return GitResult{}
 	}
-	return wk.RunGitIn(GitTimeout, strings.Join(paths, "\x00")+"\x00", append(args, "--pathspec-from-file=-", "--pathspec-file-nul")...)
+	argv, input := gitPathsCall(paths, args...)
+	return wk.RunGitIn(GitTimeout, input, argv...)
+}
+
+// pathArgsCount and pathArgsBytes: the most paths, and bytes of them with
+// their ends, that runGitPaths hands git as arguments. Feeding git's
+// standard input takes a goroutine, and with readers keeping the CPUs busy
+// git waited on it under the commit's lock (git add 7 -> 16 ms on 2 CPUs).
+// A page's or a task's commit names a handful of paths, a folder's move
+// or a list's a few dozen; 32 KB is a sixtieth of the smallest usual
+// ARG_MAX (2 MiB), leaving the environment its room.
+const (
+	pathArgsCount = 256
+	pathArgsBytes = 32 << 10
+)
+
+// gitPathsCall: git's arguments for args and paths, and its standard
+// input: the paths after "--" and no input up to pathArgsCount paths and
+// pathArgsBytes bytes, past either --pathspec-from-file with the paths
+// NUL-separated. Both read each path as a pathspec, so --literal-pathspecs
+// in args (or Zonewiki's GIT_LITERAL_PATHSPECS) means the same for both.
+func gitPathsCall(paths []string, args ...string) (argv []string, input string) {
+	args = args[:len(args):len(args)]
+	size := 0
+	for _, p := range paths {
+		size += len(p) + 1
+	}
+	if len(paths) <= pathArgsCount && size <= pathArgsBytes {
+		return append(append(args, "--"), paths...), ""
+	}
+	return append(args, "--pathspec-from-file=-", "--pathspec-file-nul"), strings.Join(paths, "\x00") + "\x00"
 }
 
 // pathShare: the bytes of paths a share of runGitShares holds at most, a
