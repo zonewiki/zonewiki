@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 	"zonewiki/internal/gitrepo"
+	"zonewiki/internal/history"
 	"zonewiki/internal/people"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
@@ -42,7 +43,7 @@ func TestCommitMessage(t *testing.T) {
 	for path, want := range map[string]string{
 		"notes.md": "Save notes", "journal/day.md": "Save journal/day", "_assets/a.png": "Update _assets/a.png",
 	} {
-		if got := wiki.CommitMessage(path); got != want {
+		if got := history.CommitMessage(path); got != want {
 			t.Errorf("CommitMessage(%q) = %q, want %q", path, got, want)
 		}
 	}
@@ -154,24 +155,24 @@ func TestPackSoon(t *testing.T) {
 		t.Errorf("a commit of nothing counted: %d", c)
 	}
 	// Up to the one before PackEvery: nothing.
-	set(wiki.PackEvery-2, false)
+	set(history.PackEvery-2, false)
 	commit()
-	if c, running := state(); c != wiki.PackEvery-1 || running {
+	if c, running := state(); c != history.PackEvery-1 || running {
 		t.Fatalf("one before: counted %d, running %v", c, running)
 	}
 	// While a pack runs (here: one that never ends), the next starts none.
-	set(wiki.PackEvery-1, true)
+	set(history.PackEvery-1, true)
 	commit()
 	commit()
 	time.Sleep(100 * time.Millisecond)
-	if c, running := state(); c != wiki.PackEvery+1 || !running {
+	if c, running := state(); c != history.PackEvery+1 || !running {
 		t.Errorf("while one runs: counted %d, running %v", c, running)
 	}
 	if l, p := gitObjects(t, wk); p != 0 || l <= loose {
 		t.Errorf("a second pack ran beside the first: %d loose objects, %d packs", l, p)
 	}
 	// It ended: the next commit packs, what it made too or not (it runs beside).
-	set(wiki.PackEvery+1, false)
+	set(history.PackEvery+1, false)
 	commit()
 	if !packed(wk, 30*time.Second) {
 		t.Fatal("the pack didn't end")
@@ -183,7 +184,7 @@ func TestPackSoon(t *testing.T) {
 		t.Errorf("after the pack: %d loose objects, %d packs", l, p)
 	}
 	// The PackEvery-th commit packs, counted from there.
-	for range wiki.PackEvery - 1 {
+	for range history.PackEvery - 1 {
 		wk.Packing.Lock()
 		wk.Packing.Commits++ // a commit, without git
 		wk.Packing.Unlock()
@@ -193,7 +194,7 @@ func TestPackSoon(t *testing.T) {
 	}
 	commit()
 	if c, running := state(); c != 0 || !packed(wk, 30*time.Second) {
-		t.Errorf("the %dth commit: counted %d, running %v", wiki.PackEvery, c, running)
+		t.Errorf("the %dth commit: counted %d, running %v", history.PackEvery, c, running)
 	}
 	if _, p := gitObjects(t, wk); p != 2 {
 		t.Errorf("packs after the second: %d", p)
@@ -231,11 +232,11 @@ func TestPackSoon(t *testing.T) {
 	if !packed(wk, 30*time.Second) {
 		t.Fatal("the start's look didn't end")
 	}
-	if l, p := gitObjects(t, wk); l < 4 || l >= wiki.PackLoose || p != 3 || wk.LooseObjects() != l {
+	if l, p := gitObjects(t, wk); l < 4 || l >= history.PackLoose || p != 3 || wk.LooseObjects() != l {
 		t.Errorf("a start with few loose objects: %d (counted %d), %d packs", l, wk.LooseObjects(), p)
 	}
 	// many are packed.
-	for i := range wiki.PackLoose {
+	for i := range history.PackLoose {
 		if err := os.WriteFile(filepath.Join(wk.Cfg.Data, fmt.Sprintf("loose%d.md", i)), []byte(fmt.Sprintf("# %d\n", i)), 0o666); err != nil {
 			t.Fatal(err)
 		}
@@ -243,7 +244,7 @@ func TestPackSoon(t *testing.T) {
 	if r := wk.RunGit("add", "-A"); r.Code != 0 {
 		t.Fatalf("add: %s", r.Stderr)
 	}
-	if got := wk.LooseObjects(); got < wiki.PackLoose {
+	if got := wk.LooseObjects(); got < history.PackLoose {
 		t.Fatalf("loose objects before a start: %d", got)
 	}
 	wk.PackAtStart()
@@ -304,12 +305,12 @@ func TestPackSoon(t *testing.T) {
 	}
 	// A wiki without git packs nothing, at the start or later.
 	wk.Cfg.GitEnabled = false
-	set(wiki.PackEvery-1, false)
+	set(history.PackEvery-1, false)
 	wk.PackAtStart()
 	if err := wk.GitCommit("", "No git", filepath.Join(wk.Cfg.Data, "p1.md")); err != nil {
 		t.Fatal(err)
 	}
-	if c, running := state(); c != wiki.PackEvery-1 || running {
+	if c, running := state(); c != history.PackEvery-1 || running {
 		t.Errorf("without git: counted %d, running %v", c, running)
 	}
 }
@@ -468,7 +469,7 @@ func BenchmarkPathSetTakes(b *testing.B) {
 	paths, files := benchPaths()
 	b.ResetTimer()
 	for range b.N {
-		set, n := wiki.PathsOf(paths), 0
+		set, n := history.PathsOf(paths), 0
 		for _, f := range files {
 			if set.Takes(f) {
 				n++
@@ -562,7 +563,7 @@ func TestLogRecordsStartAfterANul(t *testing.T) {
 		{Head: "aaa\x1falice\x1fRename tag #x\x1ebbb\x1fdana\x1fy", Fields: []string{"M", "notes/a.md"}},
 		{Head: "ccc\x1fbob\x1fEmpty", Fields: nil},
 	}
-	if got := wiki.LogRecords(out); !reflect.DeepEqual(got, want) {
+	if got := history.LogRecords(out); !reflect.DeepEqual(got, want) {
 		t.Errorf("%q", got)
 	}
 }
@@ -1090,7 +1091,7 @@ func TestMissingUsersWhatTheRepositorySaysCantHide(t *testing.T) {
 			return writeMailmap(t, mm, []string{"config", "mailmap.file", mm})
 		},
 		"mailmap.blob": func(wk *wiki.Wiki, _ string) []string {
-			r := wk.RunGitIn(wiki.GitTimeout, "Maria <maria@example.org> <maria@zone>\n", "hash-object", "-w", "--stdin")
+			r := wk.RunGitIn(history.GitTimeout, "Maria <maria@example.org> <maria@zone>\n", "hash-object", "-w", "--stdin")
 			return []string{"config", "mailmap.blob", strings.TrimSpace(r.Stdout)}
 		},
 		"a replace ref": func(wk *wiki.Wiki, maria string) []string {
@@ -1226,13 +1227,13 @@ func TestNoDeltaForUploads(t *testing.T) {
 	if err := os.WriteFile(path, []byte("*.psd binary"), 0o666); err != nil {
 		t.Fatal(err)
 	}
-	wiki.NoDeltaForUploads(wk.Cfg.Data)
-	wiki.NoDeltaForUploads(wk.Cfg.Data)
+	history.NoDeltaForUploads(wk.Cfg.Data)
+	history.NoDeltaForUploads(wk.Cfg.Data)
 	b, _ := os.ReadFile(path)
 	if want := "*.psd binary\n_assets/** -delta\nspaces/*/_assets/** -delta\n_tasks/files/*/_assets/** -delta\nspaces/*/_tasks/files/*/_assets/** -delta\nspaces/~/*/_assets/** -delta\nspaces/~/*/_tasks/files/*/_assets/** -delta\nspaces/~/*/*/_assets/** -delta\n"; string(b) != want {
 		t.Errorf("attributes: %q, want %q", b, want)
 	}
-	if out := wk.RunGitEnv(wiki.GitTimeout, "", []string{"GIT_LITERAL_PATHSPECS=0"}, "check-attr", "delta", "--", "_assets/photo.png", "spaces/~/anna/_assets/a.pdf", "p.md").Stdout; !strings.Contains(out, "_assets/photo.png: delta: unset") ||
+	if out := wk.RunGitEnv(history.GitTimeout, "", []string{"GIT_LITERAL_PATHSPECS=0"}, "check-attr", "delta", "--", "_assets/photo.png", "spaces/~/anna/_assets/a.pdf", "p.md").Stdout; !strings.Contains(out, "_assets/photo.png: delta: unset") ||
 		!strings.Contains(out, "spaces/~/anna/_assets/a.pdf: delta: unset") || !strings.Contains(out, "p.md: delta: unspecified") {
 		t.Errorf("git reads them as: %s", out)
 	}
@@ -1333,7 +1334,7 @@ func TestGitLogFollowsRenamesAsGitDoes(t *testing.T) {
 	follow := func(rel string) []string {
 		t.Helper()
 		var out []string
-		for _, record := range wiki.LogRecords(wk.RunGit("log", "--follow", "-z", "--numstat", "--format=\x1e%H", "--", rel).Stdout) {
+		for _, record := range history.LogRecords(wk.RunGit("log", "--follow", "-z", "--numstat", "--format=\x1e%H", "--", rel).Stdout) {
 			name, added, deleted := "", 0, 0
 			for i := 0; i < len(record.Fields); i++ {
 				cols := strings.SplitN(record.Fields[i], "\t", 3)

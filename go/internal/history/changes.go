@@ -1,0 +1,528 @@
+// Package history: what Zonewiki makes of git's answers, apart from the
+// wiki: the marks and trailers of a commit (CommitMark, TaskTrailers), log
+// records and entries (LogEntry), the words that tell a change (UndoneSays,
+// PartMoves), last change and version labels. It asks no wiki and sees for
+// no reader: which files a reader sees is the wiki's, which hands this
+// package the paths and keeps the hidden ones to itself
+// (LogEntry.HiddenChanges). Git itself is run by package gitrepo, under the
+// wiki's methods in go/internal/wiki/gitstore.go.
+//
+// This file: a commit's mark and trailers, the facts of a change and the
+// words Changes and an undo say of it (the wiki's changes.go asks them).
+
+package history
+
+import (
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+	"unicode"
+	"unicode/utf8"
+	"zonewiki/internal/commitwords"
+	"zonewiki/internal/people"
+	"zonewiki/internal/place"
+	"zonewiki/internal/taskmodel"
+	"zonewiki/internal/tasksyntax"
+)
+
+// AssistantMark ends the first line of a commit an assistant made (mcpMark),
+// for whoever reads the history with git. It says nothing to Zonewiki: a page's
+// name can end in it too ("notes (MCP)"), so what an assistant wrote is told
+// by its trailer (CommitMarkOf), and the mark is taken off only there.
+const AssistantMark = "(MCP)"
+
+// ViaTrailerKey names the trailer every commit an assistant writes carries
+// (CommitTrailers): which connection it came through, by the name its
+// client gave when it was let in (grants.go), TokenVia for an MCP token.
+// The name is the client's claim, and shown as one. A trailer is a line
+// after the first, which no name in a commit message reaches (A name holds
+// no line break in docs/spec/security.md).
+const ViaTrailerKey = "Assistant"
+
+// TokenVia: what the Assistant trailer names for a write with an MCP token,
+// which names no client (ClientName keeps a client from calling itself so).
+const TokenVia = "MCP token"
+
+// sourceTrailerKey names the trailer that says where an assistant's write
+// has its text from, when not from its user: a web page, a mail, a file
+// (the write tools' source). It is what the assistant says, and shown as
+// that; what it tells a reader is that nobody here wrote these words.
+const sourceTrailerKey = "Source"
+
+// CommitTrailers: what follows the first line of an assistant's commit
+// message: which connection it came through (via, a client's name; "" an
+// MCP token) and where its text is from, each a line.
+func CommitTrailers(via, source string) string {
+	name := TokenVia
+	if via != "" {
+		name = ClientName(via)
+	}
+	lines := []string{ViaTrailerKey + ": " + name}
+	if source = OnOneLine(source, sourceMax); source != "" {
+		lines = append(lines, sourceTrailerKey+": "+source)
+	}
+	return "\n\n" + strings.Join(lines, "\n")
+}
+
+// WithTrailers: a commit message with these trailer lines added to the ones
+// it has (Zonewiki's messages are a first line and, for an assistant's, its
+// trailers: CommitTrailers), or after it.
+func WithTrailers(message string, lines []string) string {
+	if len(lines) == 0 {
+		return message
+	}
+	if strings.Contains(message, "\n\n") {
+		return message + "\n" + strings.Join(lines, "\n")
+	}
+	return message + "\n\n" + strings.Join(lines, "\n")
+}
+
+// sourceMax: how long a write's source may be, in characters.
+const sourceMax = 200
+
+// OnOneLine: s on one line, without control characters, at most max characters.
+func OnOneLine(s string, max int) string {
+	s = strings.Join(strings.FieldsFunc(s, func(r rune) bool { return unicode.IsControl(r) || unicode.IsSpace(r) }), " ")
+	return tasksyntax.CutRunes(s, max, "")
+}
+
+// MarkFormat: a commit's Assistant and Source trailers in a git log format,
+// for CommitMarkOf: each value alone, on one line (the first, should a
+// commit have several), with a \x1f between them.
+const MarkFormat = "%(trailers:key=" + ViaTrailerKey + ",valueonly,separator=%x20)\x1f" +
+	"%(trailers:key=" + sourceTrailerKey + ",valueonly,separator=%x20)"
+
+// CommitMark: what a commit says of an assistant's part in it, from its
+// trailers alone (CommitMarkOf).
+type CommitMark struct {
+	// Assistant: the connection an assistant wrote it through, as its
+	// Assistant trailer names it (a client's name, NoClientName, TokenVia);
+	// "" for a commit no assistant wrote.
+	Assistant string
+	// Source: where its text is from, when the assistant said; "" for a
+	// commit no assistant wrote.
+	Source string
+}
+
+// CommitMarkOf: the mark of a commit whose Assistant and Source trailers
+// have these values (as MarkFormat gives them). The one place that decides
+// whether an assistant wrote a commit: by the trailer that each of its
+// writes carries (CommitTrailers), never by its message, which a page's
+// name can make read like one ("Update notes (MCP)"). A commit from before
+// 2026-11-20 has no such trailer when written with an MCP token, and is no
+// assistant's; one made by hand says what its author wrote, as its author
+// does.
+func CommitMarkOf(assistant, source string) CommitMark {
+	if assistant = OnOneLine(assistant, ClientNameMost); assistant == "" {
+		return CommitMark{}
+	}
+	return CommitMark{Assistant: assistant, Source: OnOneLine(source, sourceMax)}
+}
+
+// ByAssistant: an assistant wrote the commit.
+func (m CommitMark) ByAssistant() bool { return m.Assistant != "" }
+
+// Via: which assistant the commit names as its writer: its connection's
+// name; "" for none (no assistant's, an MCP token's, a client that gave no
+// name).
+func (m CommitMark) Via() string {
+	if m.Assistant == TokenVia || m.Assistant == NoClientName {
+		return ""
+	}
+	return m.Assistant
+}
+
+// Through: " through Claude" after who a commit is by, " through an
+// assistant" for one that names none; "" for no assistant's.
+func (m CommitMark) Through() string {
+	switch {
+	case !m.ByAssistant():
+		return ""
+	case m.Via() != "":
+		return " through " + m.Via()
+	}
+	return " through an assistant"
+}
+
+// CommitWhat: what a commit with this first line and mark says it did, as
+// the history shows it: an assistant's without AssistantMark.
+func CommitWhat(subject string, m CommitMark) string {
+	if !m.ByAssistant() {
+		return subject
+	}
+	return strings.TrimSpace(strings.TrimSuffix(subject, AssistantMark))
+}
+
+// taskTrailerKey names the trailers of a commit that changed tasks, a task
+// each, by its id (TaskTrailers): which tasks Changes names for it, and
+// whether a later commit changed one of them again (UndoOffers), without a
+// task file read. The task store knows which tasks a write changed
+// (taskfiles.Store.Touched); a commit names at most TaskTrailersMost, and
+// says how many more it changed (moreTasksTrailerKey).
+const (
+	taskTrailerKey      = "Task"
+	moreTasksTrailerKey = "More-Tasks"
+	TaskTrailersMost    = 20
+)
+
+// TaskTrailers: the trailer lines naming the tasks ids a commit changed:
+// "Task: <id>" for each of the first TaskTrailersMost whose id is one plain
+// word (place.TaskFolderRE: what Zonewiki makes, an import keeps; nothing that could
+// start a line of its own), "More-Tasks: N" for the rest.
+func TaskTrailers(ids []string) []string {
+	var lines []string
+	more := 0
+	for _, id := range ids {
+		if len(lines) < TaskTrailersMost && place.TaskFolderRE.MatchString(id) {
+			lines = append(lines, taskTrailerKey+": "+id)
+		} else {
+			more++
+		}
+	}
+	if more > 0 {
+		lines = append(lines, moreTasksTrailerKey+": "+strconv.Itoa(more))
+	}
+	return lines
+}
+
+// TasksFormat: a commit's Task trailers in a git log format, for
+// TaskMarkOf: their values with a comma between them, a \x1f, and its
+// More-Tasks trailer's.
+const TasksFormat = "%(trailers:key=" + taskTrailerKey + ",valueonly,separator=%x2C)\x1f" +
+	"%(trailers:key=" + moreTasksTrailerKey + ",valueonly,separator=%x2C)"
+
+// TaskMark: which tasks a commit says it changed (its Task trailers), by
+// id, and how many more it changed than it names. A commit that changed
+// task files and names none is from before 2026-11-20, or a write of every
+// owner's files that doesn't name them (a tag or list renamed).
+type TaskMark struct {
+	Tasks     []string
+	MoreTasks int
+}
+
+// TaskMarkOf: the task mark of a commit whose Task and More-Tasks trailers
+// have these values (as TasksFormat gives them).
+func TaskMarkOf(ids, more string) TaskMark {
+	var m TaskMark
+	for _, id := range strings.Split(ids, ",") {
+		if id = strings.TrimSpace(id); place.TaskFolderRE.MatchString(id) && !slices.Contains(m.Tasks, id) {
+			m.Tasks = append(m.Tasks, id)
+		}
+	}
+	m.MoreTasks, _ = strconv.Atoi(strings.TrimSpace(more))
+	return m
+}
+
+// FromWhere: "; from https://…" after who a commit is by; "" for none.
+func FromWhere(source string) string {
+	if source == "" {
+		return ""
+	}
+	return "; from " + source
+}
+
+// ChangesOf: which of the wiki's commits to list. Since a day (YYYY-MM-DD),
+// Under a folder, By a user (the commit's author), Assistant: only what an
+// assistant wrote; Via: only what one wrote through this connection (its
+// Assistant trailer, as CommitMarkOf reads it: a client's name, TokenVia,
+// NoClientName); Outside: only what an assistant said its text is from
+// (its Source trailer); Watched: only the pages the reader watches
+// (watch.go); each empty or false for all. Sharing: the browser
+// is in sharing mode, which leaves out a commit that changed a page not
+// for sharing.
+type ChangesOf struct {
+	Since, Under, By, Via       string
+	Assistant, Outside, Sharing bool
+	Watched                     bool
+}
+
+// takes: of says to list a commit with this author and mark (the filters
+// asked of each commit as it is read: GitLogAll's keep).
+func (of ChangesOf) Takes(author string, m CommitMark) bool {
+	return (of.By == "" || author == of.By) && (!of.Assistant || m.ByAssistant()) &&
+		(of.Via == "" || m.Assistant == of.Via) && (!of.Outside || m.Source != "")
+}
+
+// OwnStateCommit: e is Zonewiki's commit that took its own files in .zone/
+// out of git (untrackState), by its subject and its files, all in .zone/,
+// none of which anyone sees: Changes lists it, to everyone, in those words
+// alone and with no file, no name and no mark (GitLogAll); a commit by
+// hand of that subject is told the same, as it says nothing else. An
+// undo refuses it (undoAsk.take: no one sees its files).
+func OwnStateCommit(e LogEntry) bool {
+	return e.Msg == UntrackMessage && len(e.Files)+len(e.Outside) == 0 && len(e.hidden) > 0 &&
+		!slices.ContainsFunc(e.hidden, func(c FileChange) bool { return !strings.HasPrefix(c.Path, people.StateDirName+"/") })
+}
+
+// MayNameHidden: msg may name what a file user doesn't see holds, which
+// HideNames takes out: a user's or a group's folder, or a task's file
+// (place.NamesKeptDir), or a list (listChangeHidden).
+func MayNameHidden(msg string) bool {
+	return place.NamesKeptDir(msg) || strings.Contains(msg, "#")
+}
+
+// CommitSplit: a commit's files, those its reader sees and those they
+// don't (pastSeer.split); unknown: git gave none (a merge it wasn't asked of
+// right, a failed call), so it is seen whole by no one.
+type CommitSplit struct {
+	Seen, Hidden []FileChange
+	Unknown      bool
+}
+
+// told: the commit is told to its reader in Zonewiki's words (commitSaid):
+// they don't see a file of it, or its files aren't known.
+func (s CommitSplit) Told() bool { return s.Unknown || len(s.Hidden) > 0 }
+
+// AsksRenames: partSaid asks what the commit renamed: it is told, and
+// added or deleted a file its reader sees.
+func (s CommitSplit) AsksRenames() bool {
+	return s.Told() && slices.ContainsFunc(s.Seen, func(c FileChange) bool {
+		return (c.Kind == 'A' || c.Kind == 'D') && !tasksyntax.IsTaskFile(c.Path)
+	})
+}
+
+// saidIsPage: partSaid tells of the file at p as a page.
+func saidIsPage(p string) bool { return strings.HasSuffix(p, ".md") && !tasksyntax.IsTaskFile(p) }
+
+// saidName: how partSaid names the file at p: a page without its ".md", on
+// one line.
+func saidName(p string) string {
+	if saidIsPage(p) {
+		p = strings.TrimSuffix(p, ".md")
+	}
+	return OnOneLine(p, len(p))
+}
+
+// SortSeen: the paths of the changes seen deleted, added and otherwise
+// changed, tasks' files aside (tasks: one of them changed).
+func SortSeen(seen []FileChange) (gone, added, changed []string, tasks bool) {
+	for _, c := range seen {
+		switch {
+		case tasksyntax.IsTaskFile(c.Path):
+			tasks = true
+		case c.Kind == 'D':
+			gone = append(gone, c.Path)
+		case c.Kind == 'A':
+			added = append(added, c.Path)
+		default:
+			changed = append(changed, c.Path)
+		}
+	}
+	return gone, added, changed, tasks
+}
+
+// PartMoves: a commit's deleted and added files as partSaid tells them:
+// renamed where its reader sees both ends (each phrase, movedPages of them
+// pages), moved out of their sight or into it, or deleted and created.
+type PartMoves struct {
+	renamed, Deleted, Created, movedOut []string
+	movedPages                          int
+	movedIn                             bool
+}
+
+// SortMoves: the files gone and added paired by git's renames moves (old →
+// new), as the reader who sees the paths seen is told them.
+func SortMoves(gone, added []string, moves map[string]string, seen map[string]bool) PartMoves {
+	from := map[string]string{}
+	for o, n := range moves {
+		from[n] = o
+	}
+	var m PartMoves
+	for _, p := range gone {
+		switch n, ok := moves[p]; {
+		case ok && seen[n]:
+			m.renamed = append(m.renamed, commitwords.PageRenamed.Say(saidName(p), saidName(n)))
+			if saidIsPage(p) {
+				m.movedPages++
+			}
+		case saidIsPage(p) && ok: // renamed to a page they don't see
+			m.movedOut = append(m.movedOut, saidName(p))
+		default:
+			m.Deleted = append(m.Deleted, p)
+		}
+	}
+	for _, p := range added {
+		switch o, ok := from[p]; {
+		case ok && seen[o]:
+			// told with its old name
+		case saidIsPage(p) && ok: // renamed from a page they don't see
+			m.movedIn = true
+		default:
+			m.Created = append(m.Created, p)
+		}
+	}
+	return m
+}
+
+// said: the phrases of the renames and the moves out and in.
+func (m PartMoves) Said() []string {
+	var phrases []string
+	switch {
+	case len(m.renamed) == 1:
+		phrases = append(phrases, m.renamed[0])
+	case len(m.renamed) > 1:
+		phrases = append(phrases, commitwords.PagesMoved.Say(MovedSaid(m.movedPages, len(m.renamed)-m.movedPages)))
+	}
+	switch {
+	case len(m.movedOut) == 1:
+		phrases = append(phrases, commitwords.PageMovedOut.Say(m.movedOut[0]))
+	case len(m.movedOut) > 1:
+		phrases = append(phrases, commitwords.PageMovedOut.Say(commonFolder(m.movedOut)))
+	}
+	if m.movedIn {
+		phrases = append(phrases, commitwords.PageMovedIn.Say())
+	}
+	return phrases
+}
+
+// SomeSaid: the phrase for the files at paths: one by its name, more by
+// their number, "pages" or, with one not a page among them, "files".
+func SomeSaid(one, many commitwords.Word, paths []string) []string {
+	switch {
+	case len(paths) == 1:
+		return []string{one.Say(saidName(paths[0]))}
+	case len(paths) > 1:
+		what := "pages"
+		if slices.ContainsFunc(paths, func(p string) bool { return !saidIsPage(p) }) {
+			what = "files"
+		}
+		return []string{many.Say(strconv.Itoa(len(paths)), what)}
+	}
+	return nil
+}
+
+// commonFolder: the folder all of slugs are in, with its "/" ("" for the
+// wiki's top).
+func commonFolder(slugs []string) string {
+	folder := slugs[0][:strings.LastIndexByte(slugs[0], '/')+1]
+	for _, s := range slugs[1:] {
+		for !strings.HasPrefix(s, folder) {
+			folder = folder[:strings.LastIndexByte(strings.TrimSuffix(folder, "/"), '/')+1]
+		}
+	}
+	return folder
+}
+
+// UndoOffer: what a row of Changes offers to undo. Undo: the commit
+// itself (its sha), "" when it can't be. Session: the commits of the
+// assistant's run of work this one is the latest of (itself among them),
+// when they can be undone together; SessionSays what that would do.
+type UndoOffer struct {
+	Undo        string
+	Session     []string
+	SessionSays string
+}
+
+// UndoWindow: how far back Changes looks for whether a page was changed
+// again: a commit older than the wiki's latest UndoWindow is undone
+// neither from there nor asked directly (undoRefusal; a page's history
+// restores any version).
+const UndoWindow = 1000
+
+// SessionGap: an assistant's commits no further apart are one run of work.
+const SessionGap = 30 * time.Minute
+
+// CommitTime: when a commit was made, to the minute.
+func CommitTime(e LogEntry) time.Time {
+	t, _ := time.Parse("2006-01-02 15:04", e.Time)
+	return t
+}
+
+// undoneNames: how many of each kind UndoneSays names; the rest it counts.
+const undoneNames = 3
+
+// fewOf: names, the first undoneNames of them and how many more: an undo
+// of an import takes back thousands, and the sentence goes in a redirect's
+// URL (a proxy refuses a long header) and into an assistant's context.
+func fewOf(names []string) string {
+	if len(names) <= undoneNames {
+		return strings.Join(names, ", ")
+	}
+	return strings.Join(names[:undoneNames], ", ") + " and " + strconv.Itoa(len(names)-undoneNames) + " more"
+}
+
+// UndoneSays: what an undo did, in a sentence.
+func UndoneSays(u *Undone) string {
+	var parts []string
+	if len(u.Back) > 0 {
+		parts = append(parts, fewOf(u.Back)+" as before")
+	}
+	if len(u.Gone) > 0 {
+		parts = append(parts, fewOf(u.Gone)+" deleted again")
+	}
+	named := func(what string, names []string, did string) {
+		if len(names) > 0 {
+			parts = append(parts, "the "+Plural(len(names), what)+" "+fewOf(names)+" "+did)
+		}
+	}
+	named("file", u.FilesBack, "as before")
+	named("file", u.FilesGone, "deleted again")
+	named("task", u.TasksBack, "as before")
+	named("task", u.TasksGone, "deleted again")
+	named("task", u.TasksReturned, "back")
+	return "Undone: " + strings.Join(parts, "; ") + "."
+}
+
+// ChangeItem: something a commit changed: a page (Href: what the commit
+// changed on it), a task (Task: its id; Href: the task in its list), the
+// tasks without a name, or another file by its path (no Href).
+type ChangeItem struct{ Label, Href, Task string }
+
+// ChangedTasks: the tasks a list of commits names (their Task trailers) as
+// their reader sees them now: seen, those they see, as they are now (the
+// search's records, tasksOfIDs: no task file read for them); gone, the ids
+// no task has any more (deleted for good); and the lists they see, for a
+// task's link. A task someone else sees is in neither: it isn't named,
+// nor counted.
+type ChangedTasks struct {
+	Seen  map[string]*taskmodel.Task
+	Gone  map[string]bool
+	Lists map[string]tasksyntax.ListInfo
+}
+
+// TaskLabel: a task as Changes names it: its title, plain and short.
+func TaskLabel(t *taskmodel.Task) string {
+	if title := tasksyntax.ShortTitle(t); title != "" {
+		return title
+	}
+	return "a task"
+}
+
+// ClientName: the name a client gave, as Zonewiki shows it: one line, short.
+// None, or what an MCP token's commits name (TokenVia), is NoClientName:
+// a client can't make its changes read as a token's.
+func ClientName(name string) string {
+	name = strings.Join(strings.FieldsFunc(name, func(r rune) bool {
+		return unicode.IsControl(r) || unicode.IsSpace(r)
+	}), " ")
+	if utf8.RuneCountInString(name) > ClientNameMost {
+		name = string([]rune(name)[:ClientNameMost])
+	}
+	if name == "" || strings.EqualFold(name, TokenVia) {
+		return NoClientName
+	}
+	return name
+}
+
+// ClientNameMost: how long a client's name may be, in characters.
+const ClientNameMost = 80
+
+// NoClientName: what a client that gave no name is called.
+const NoClientName = "An MCP client"
+
+// undone: what an undo did: the pages put back as they were (their text
+// before the changes, a deleted page brought back) and those taken away
+// (made by the changes), by slug; the uploads likewise, by their paths in
+// the wiki; and the tasks put back as they were, taken away and brought
+// back, each by its title in quotes (tasklogic.TaskUndo.Title). Sha: the undo's
+// commit (gitCommitSha), "" where none was made.
+type Undone struct {
+	Sha                                 string
+	Back, Gone                          []string
+	FilesBack, FilesGone                []string
+	TasksBack, TasksGone, TasksReturned []string
+}
+
+// Pages: the pages the undo put back and took away, by slug.
+func (u *Undone) Pages() []string { return append(slices.Clone(u.Back), u.Gone...) }

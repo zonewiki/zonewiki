@@ -21,6 +21,7 @@ import (
 	"strings"
 	"time"
 	"zonewiki/internal/atomicfile"
+	"zonewiki/internal/history"
 	"zonewiki/internal/mcp"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
@@ -169,7 +170,7 @@ func importedWatch(raw []byte) string {
 	}
 	for _, slug := range slices.Sorted(maps.Keys(in.Seen)) {
 		at := in.Seen[slug]
-		if _, covered := out.Covers(slug); !covered || !watchKeyOK(slug) || at.At < 0 || at.Sha != "" && !wiki.ShaRE.MatchString(at.Sha) ||
+		if _, covered := out.Covers(slug); !covered || !watchKeyOK(slug) || at.At < 0 || at.Sha != "" && !history.ShaRE.MatchString(at.Sha) ||
 			len(out.Seen) >= importedWatches {
 			continue
 		}
@@ -183,7 +184,7 @@ func importedWatch(raw []byte) string {
 	for _, slug := range slices.Sorted(maps.Keys(in.Mentions)) {
 		m := in.Mentions[slug]
 		if !watchKeyOK(slug) || strings.HasSuffix(slug, "/") || m.At <= 0 || !place.UserNameRE.MatchString(m.By) ||
-			m.Sha != "" && !wiki.ShaRE.MatchString(m.Sha) || len(out.Mentions) >= importedWatches {
+			m.Sha != "" && !history.ShaRE.MatchString(m.Sha) || len(out.Mentions) >= importedWatches {
 			continue
 		}
 		if out.Mentions == nil {
@@ -362,7 +363,7 @@ func readSpaceFiles(src, config string) spaceFiles {
 	if raw, err := os.ReadFile(filepath.Join(src, people.StateDirName, wikiarchive.SpacesLog)); err == nil {
 		var n int
 		if out.log, n = wiki.ImportedSpacesLog(raw); n > 0 {
-			out.left = append(out.left, fmt.Sprintf("%s of %s that Zonewiki can't read", wiki.Counted(n, "line", "lines"), wiki.SpacesLogFile))
+			out.left = append(out.left, fmt.Sprintf("%s of %s that Zonewiki can't read", history.Counted(n, "line", "lines"), wiki.SpacesLogFile))
 		}
 	}
 	return out

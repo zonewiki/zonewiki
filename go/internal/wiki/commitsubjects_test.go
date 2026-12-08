@@ -3,6 +3,7 @@ package wiki
 import (
 	"strings"
 	"testing"
+	"zonewiki/internal/history"
 	"zonewiki/internal/tasklogic"
 	"zonewiki/internal/tasksyntax"
 
@@ -58,7 +59,7 @@ func TestOldSubjectsReadAsBefore(t *testing.T) {
 		"Add the example pages":                               "Add the example pages",
 		"Move 32 pages":                                       "Move 32 pages",
 	} {
-		if got := VersionLabel(GitEntry{Msg: subject, Path: "notes/b.md"}, entries); got != want {
+		if got := history.VersionLabel(GitEntry{Msg: subject, Path: "notes/b.md"}, entries); got != want {
 			t.Errorf("%q reads %q, want %q", subject, got, want)
 		}
 	}
@@ -72,7 +73,7 @@ func TestMovedPagesAndFilesAreSaid(t *testing.T) {
 		pages, files int
 		said         string
 	}{{20, 12, "20 pages and 12 files"}, {20, 0, "20 pages"}, {0, 12, "12 files"}, {1, 1, "1 page and 1 file"}, {2, 1, "2 pages and 1 file"}} {
-		if got := movedSaid(c.pages, c.files); got != c.said {
+		if got := history.MovedSaid(c.pages, c.files); got != c.said {
 			t.Errorf("movedSaid(%d, %d) = %q, want %q", c.pages, c.files, got, c.said)
 		}
 	}

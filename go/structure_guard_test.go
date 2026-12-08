@@ -443,7 +443,7 @@ func listed[V any](found map[string]V, line func(where string) string) string {
 // pointer). A new entry needs such a reason; what a wiki keeps is a field of
 // Wiki instead.
 var processOwn = map[string]string{
-	"internal/wiki/gitstore.go grepPerl":          "what the installed git can do (grep -P), found out once",
+	"internal/history/gitstore.go grepPerl":       "what the installed git can do (grep -P), found out once",
 	"internal/encoder/workspace.go workspaces":    "the model's scratch memory, a pool: as many as passes run at once, whichever wiki's",
 	"internal/render/markdown.go blockRenderers":  "markdown renderers, a pool: a render sets what it needs and clears it",
 	"internal/render/markdown.go inlineRenderers": "as blockRenderers",

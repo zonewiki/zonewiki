@@ -17,6 +17,7 @@ import (
 	"strings"
 	"time"
 	"zonewiki/internal/commitwords"
+	"zonewiki/internal/history"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/oplog"
@@ -50,9 +51,9 @@ func (wk *Wiki) newTaskStore() *taskfiles.Store {
 }
 
 // commitTasks: the task store's commits (GitCommit), each naming the tasks
-// it changed in its trailers (taskTrailers).
+// it changed in its trailers (history.TaskTrailers).
 func (wk *Wiki) commitTasks(user, message string, tasks []string, paths ...string) (string, error) {
-	sha, err := wk.gitCommitSha(user, withTrailers(message, taskTrailers(tasks)), paths...)
+	sha, err := wk.gitCommitSha(user, history.WithTrailers(message, history.TaskTrailers(tasks)), paths...)
 	return sha, NotCommitted(err)
 }
 
@@ -62,7 +63,7 @@ func (wk *Wiki) commitTasks(user, message string, tasks []string, paths ...strin
 // committed on its own in its writer's name, naming the tasks it holds
 // otherwise than HEAD does, as a task write's commit would have. Best
 // effort: where a file's tasks can't be read (logged here) or the commit
-// fails (logged by commitFailed, the draft kept as it was), the write goes
+// fails (logged by history.CommitFailed, the draft kept as it was), the write goes
 // on as it did before there was a catch-up, its own commit taking the
 // leftover in; not a way around anything, since that is all a write did
 // before, and refusing would leave a file whose leftover a hook rejects
@@ -86,7 +87,7 @@ func (wk *Wiki) catchUpTasks(paths []string) {
 			ids = append(ids, changed...)
 		}
 		slices.Sort(ids)
-		msg := withTrailers(commitwords.TasksUncommittedSaved.Say(), taskTrailers(slices.Compact(ids)))
+		msg := history.WithTrailers(commitwords.TasksUncommittedSaved.Say(), history.TaskTrailers(slices.Compact(ids)))
 		if _, err := wk.gitCommitSha(author, msg, byAuthor[author]...); err != nil {
 			return
 		}

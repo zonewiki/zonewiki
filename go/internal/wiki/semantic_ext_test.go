@@ -6,6 +6,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"zonewiki/internal/history"
 	"zonewiki/internal/textsearch"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
@@ -77,15 +78,15 @@ func TestFuse(t *testing.T) {
 func TestExcludeFromGit(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
-	wiki.ExcludeState(dir)
+	history.ExcludeState(dir)
 	if wiki.Exists(filepath.Join(dir, ".git")) {
 		t.Fatal("made a .git")
 	}
 	info := filepath.Join(dir, ".git", "info")
 	_ = os.MkdirAll(info, 0o777)
 	_ = os.WriteFile(filepath.Join(info, "exclude"), []byte("# *~"), 0o666)
-	wiki.ExcludeState(dir)
-	wiki.ExcludeState(dir)
+	history.ExcludeState(dir)
+	history.ExcludeState(dir)
 	if b, _ := os.ReadFile(filepath.Join(info, "exclude")); string(b) != "# *~\n/.zone/*\n.*.tmp-[0-9]*\n" {
 		t.Errorf("exclude %q", b)
 	}

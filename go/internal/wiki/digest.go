@@ -17,6 +17,7 @@ import (
 	"strings"
 	"time"
 	"zonewiki/internal/atomicfile"
+	"zonewiki/internal/history"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/tasklogic"
@@ -289,7 +290,7 @@ func (wk *Wiki) digestFor(name string, since, t time.Time) digest {
 	// Watched pages, A–Z.
 	news := wk.WatchNewsFor(user, nil)
 	for slug, c := range news {
-		if c.at <= since.Unix() {
+		if c.At <= since.Unix() {
 			d.OlderPages++
 			continue
 		}
@@ -364,7 +365,7 @@ func (d digest) mail(s *Settings) (subject, body string) {
 	fmt.Fprintf(&b, "Good morning, %s. On %s since %s:\n", d.user, AppName, d.since.Format("Jan 2, 15:04"))
 	tasks("UPDATES ON YOUR TASKS", d.Updates)
 	if d.OlderUpdates > 0 && len(d.Updates) > 0 {
-		fmt.Fprintf(&b, "\n  and %d %s from before, not read yet\n", d.OlderUpdates, Plural(d.OlderUpdates, "update"))
+		fmt.Fprintf(&b, "\n  and %d %s from before, not read yet\n", d.OlderUpdates, history.Plural(d.OlderUpdates, "update"))
 	}
 	if len(d.Updates) > 0 && s.BaseURL != "" {
 		b.WriteString("\n  All of them: " + s.BaseURL + tasklogic.UpdatesHref + "\n")
@@ -387,7 +388,7 @@ func (d digest) mail(s *Settings) (subject, body string) {
 			link(m.Href)
 		}
 		if d.OlderMentions > 0 {
-			fmt.Fprintf(&b, "\n  and %d %s from before, not read yet\n", d.OlderMentions, Plural(d.OlderMentions, "mention"))
+			fmt.Fprintf(&b, "\n  and %d %s from before, not read yet\n", d.OlderMentions, history.Plural(d.OlderMentions, "mention"))
 		}
 		if s.BaseURL != "" {
 			b.WriteString("\n  All of them: " + s.BaseURL + tasklogic.UpdatesHref + "\n")
@@ -408,7 +409,7 @@ func (d digest) mail(s *Settings) (subject, body string) {
 			link(mdtext.PathURL("page", p.Slug))
 		}
 		if d.OlderPages > 0 {
-			fmt.Fprintf(&b, "\n  and %d %s changed before, not looked at yet\n", d.OlderPages, Plural(d.OlderPages, "page"))
+			fmt.Fprintf(&b, "\n  and %d %s changed before, not looked at yet\n", d.OlderPages, history.Plural(d.OlderPages, "page"))
 		}
 		if s.BaseURL != "" {
 			b.WriteString("\n  What changed: " + s.BaseURL + WatchedHref + "\n")

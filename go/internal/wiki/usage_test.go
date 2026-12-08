@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
+	"zonewiki/internal/history"
 )
 
 // countingWiki: a fresh wiki that counts, as a serving Zonewiki does, with
@@ -55,8 +56,8 @@ func TestUsageCommitsByKind(t *testing.T) {
 	wk.usageCommit("Update task", []string{"_tasks/tasks.json"})
 	wk.usageCommit("Update task", []string{"spaces/~/ana/_tasks/tasks.json", "spaces/dev/_tasks/lists/x/tasks.json"})
 	wk.usageCommit("Rename a page", []string{"a.md", "_tasks/tasks.json"}) // a rename re-points tasks: a page's change
-	wk.usageCommit("Update index (MCP)"+CommitTrailers("Claude", ""), []string{"index.md"})
-	wk.usageCommit("Update task (MCP)"+CommitTrailers("", ""), []string{"_tasks/tasks.json"})
+	wk.usageCommit("Update index (MCP)"+history.CommitTrailers("Claude", ""), []string{"index.md"})
+	wk.usageCommit("Update task (MCP)"+history.CommitTrailers("", ""), []string{"_tasks/tasks.json"})
 	// A message is one line unless an assistant's: a page named like the trailer is no assistant.
 	wk.usageCommit("Update Assistant: notes", []string{"assistant-notes.md"})
 	wk.FlushUsage()

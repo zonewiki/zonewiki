@@ -31,6 +31,7 @@ import (
 	"syscall"
 	"time"
 	"zonewiki/internal/gitrepo"
+	"zonewiki/internal/history"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
@@ -240,7 +241,7 @@ func (r *exportRun) cloneWiki(wk *wiki.Wiki) error {
 	if res := transferGit(r.clone, "remote", "remove", "origin"); res.Code != 0 {
 		return fmt.Errorf("the copy of the repository couldn't be finished: %s", strings.TrimSpace(res.Stderr))
 	}
-	wiki.ExcludeState(r.clone)
+	history.ExcludeState(r.clone)
 	// What git still keeps in .zone/ (a git add -f, a wiki not started since
 	// its import) is checked out, but isn't the wiki's: the archive's .zone/
 	// is what addSettings writes.
@@ -294,7 +295,7 @@ func (r *exportRun) report(wk *wiki.Wiki) {
 	if pending := notInGit(wk); len(pending) > 0 {
 		fmt.Fprintf(r.stderr, "zonewiki export: %s that aren't committed yet, and those changes aren't in the export: %s. "+
 			"Zonewiki commits a page's text at Done or at its next change: open and save what should come along, then export again.\n",
-			wiki.Counted(len(pending), "file holds changes", "files hold changes"), shownNames(pending))
+			history.Counted(len(pending), "file holds changes", "files hold changes"), shownNames(pending))
 	}
 	if len(r.spacesOut) > 0 {
 		fmt.Fprintf(r.stderr, "zonewiki export: %s %s too big to take along, and isn't in the export: copy it by hand.\n",
@@ -713,8 +714,8 @@ func (r *importRun) writeState() error {
 	if err := r.spaces.write(r.wiki); err != nil {
 		return err
 	}
-	wiki.ExcludeState(r.wiki)
-	wiki.NoDeltaForUploads(r.wiki)
+	history.ExcludeState(r.wiki)
+	history.NoDeltaForUploads(r.wiki)
 	note := fmt.Sprintf("Imported by Zonewiki %s on %s.\n", wiki.Version, time.Now().UTC().Format(time.RFC3339))
 	if err := os.MkdirAll(filepath.Join(r.wiki, people.StateDirName), 0o777); err != nil {
 		return err
@@ -754,13 +755,13 @@ func (r *importRun) moveIntoPlace(wk *wiki.Wiki) error {
 
 // report: what the command says when the wiki is in place.
 func (r *importRun) report(wk *wiki.Wiki) {
-	said := fmt.Sprintf("Imported the wiki into %s: %s", wk.Cfg.Data, wiki.Counted(r.pages, "page", "pages"))
+	said := fmt.Sprintf("Imported the wiki into %s: %s", wk.Cfg.Data, history.Counted(r.pages, "page", "pages"))
 	if r.format > 0 {
 		said += fmt.Sprintf(", in format %d", r.format)
 	}
 	switch {
 	case len(r.users) > 0:
-		said += fmt.Sprintf(", with %s (%s).", wiki.Counted(len(r.users), "user", "users"), shownNames(r.users))
+		said += fmt.Sprintf(", with %s (%s).", history.Counted(len(r.users), "user", "users"), shownNames(r.users))
 	case r.found.Config:
 		said += ", with its settings and no users."
 	default:
@@ -777,13 +778,13 @@ func (r *importRun) report(wk *wiki.Wiki) {
 			strings.Join(r.left, ", "))
 	}
 	if n := r.theirs.users(); n > 0 {
-		fmt.Fprintf(r.stdout, "What they watch, have read and want mailed came along (%s).\n", wiki.Counted(n, "user", "users"))
+		fmt.Fprintf(r.stdout, "What they watch, have read and want mailed came along (%s).\n", history.Counted(n, "user", "users"))
 	}
 	if n := len(r.spaces.files); n > 0 {
-		fmt.Fprintf(r.stdout, "Who is in each space came along (%s).\n", wiki.Counted(n, "space", "spaces"))
+		fmt.Fprintf(r.stdout, "Who is in each space came along (%s).\n", history.Counted(n, "space", "spaces"))
 	}
 	if n := len(r.spaces.private); n > 0 {
-		fmt.Fprintf(r.stdout, "Private spaces came along (%s).\n", wiki.Counted(n, "private space", "private spaces"))
+		fmt.Fprintf(r.stdout, "Private spaces came along (%s).\n", history.Counted(n, "private space", "private spaces"))
 	}
 	for _, l := range r.spaces.left {
 		fmt.Fprintf(r.stdout, "Left out: %s.\n", l)

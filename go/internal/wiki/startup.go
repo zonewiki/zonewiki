@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"zonewiki/internal/history"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 
@@ -76,8 +77,8 @@ func (wk *Wiki) MakeReady(format int) {
 	if err := wk.MissingUsers(); err != nil {
 		Fatal(err)
 	}
-	ExcludeState(wk.Cfg.Data) // .zone/: the settings file, the secret key, the caches
-	NoDeltaForUploads(wk.Cfg.Data)
+	history.ExcludeState(wk.Cfg.Data) // .zone/: the settings file, the secret key, the caches
+	history.NoDeltaForUploads(wk.Cfg.Data)
 	wk.mainSpaceOfNewWiki(format)
 	// private/ and groups/ into spaces/, before anything is written there
 	// (upgrade_spaces.go); what stops it says what to rename.

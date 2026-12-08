@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"zonewiki/internal/history"
 )
 
 // trackedStateWiki: a wiki with git whose .zone/config and .zone/secret_key
@@ -23,7 +24,7 @@ func trackedStateWiki(t *testing.T) *Wiki {
 	if err := wk.GitSetup(); err != nil {
 		t.Fatal(err)
 	}
-	ExcludeState(wk.Cfg.Data)
+	history.ExcludeState(wk.Cfg.Data)
 	for rel, text := range map[string]string{".zone/config": "[user alice]\npassword = hash\n", ".zone/secret_key": "key", ".zonefoo/x.md": "# X\n"} {
 		writeRel(t, wk, rel, text)
 	}
@@ -84,7 +85,7 @@ func TestUntrackStateTakesOutZonewikisOwnFiles(t *testing.T) {
 	if got := gitIn(t, wk, "ls-files", "--", ".zonefoo/", ".zone-notes.md"); got != ".zone-notes.md\n.zonefoo/x.md" {
 		t.Errorf("tracked beside .zone/: %q", got)
 	}
-	if got := gitIn(t, wk, "log", "-1", "--format=%s%n%an", "--name-status"); got != untrackMessage+"\nZonewiki\n\nD\t.zone/config\nD\t.zone/secret_key" {
+	if got := gitIn(t, wk, "log", "-1", "--format=%s%n%an", "--name-status"); got != history.UntrackMessage+"\nZonewiki\n\nD\t.zone/config\nD\t.zone/secret_key" {
 		t.Errorf("the commit: %q", got)
 	}
 	if got := gitIn(t, wk, "rev-parse", "HEAD~"); got != head {
@@ -164,7 +165,7 @@ func TestUntrackStateTriesAgainAfterARefusal(t *testing.T) {
 		t.Fatal(err)
 	}
 	wk.untrackState()
-	if gitIn(t, wk, "ls-files", "--", ".zone/") != "" || gitIn(t, wk, "log", "-1", "--format=%s") != untrackMessage {
+	if gitIn(t, wk, "ls-files", "--", ".zone/") != "" || gitIn(t, wk, "log", "-1", "--format=%s") != history.UntrackMessage {
 		t.Errorf("not taken out at the next start")
 	}
 }
@@ -182,7 +183,7 @@ func TestUntrackStateAfterAKillLeftItsIndex(t *testing.T) {
 		}
 	}
 	wk.untrackState()
-	if got := gitIn(t, wk, "ls-files", "--", ".zone/"); got != "" || gitIn(t, wk, "log", "-1", "--format=%s") != untrackMessage {
+	if got := gitIn(t, wk, "ls-files", "--", ".zone/"); got != "" || gitIn(t, wk, "log", "-1", "--format=%s") != history.UntrackMessage {
 		t.Errorf("still tracked after a kill left the index: %q", got)
 	}
 	if Exists(index) || Exists(index+".lock") {
@@ -198,7 +199,7 @@ func TestUntrackStateLooksAlikeOutsideZoneIsLeftOut(t *testing.T) {
 	wk := trackedStateWiki(t)
 	gitIn(t, wk, "reset", "-q", "staged.md")
 	gitIn(t, wk, "rm", "-q", "--cached", ".zonefoo/x.md")
-	gitIn(t, wk, "commit", "-q", "-m", untrackMessage)
+	gitIn(t, wk, "commit", "-q", "-m", history.UntrackMessage)
 	sha := gitIn(t, wk, "rev-parse", "HEAD")
 	for _, e := range must(wk.WikiChanges(AsUser(""), ChangesOf{}, 10)) {
 		if e.Sha == sha {
@@ -226,7 +227,7 @@ func TestUntrackStateInChanges(t *testing.T) {
 				t.Fatalf("users %v, %v: not listed: %+v", users, user, entries)
 			}
 			e := entries[0]
-			if e.Msg != untrackMessage || len(e.Files) != 0 || e.Author != "" || e.ByAssistant() {
+			if e.Msg != history.UntrackMessage || len(e.Files) != 0 || e.Author != "" || e.ByAssistant() {
 				t.Errorf("users %v, %v: told as %+v", users, user, e)
 			}
 			if _, offered := wk.UndoOffers(user, entries, ChangedTasks{})[sha]; offered {
@@ -264,7 +265,7 @@ func TestUntrackStateAfterTheMoveToSpaces(t *testing.T) {
 		t.Fatal(err)
 	}
 	wk.MakeReady(format)
-	if got := gitIn(t, wk, "log", "--format=%s"); !strings.Contains(got, untrackMessage+"\n"+spacesLinksMessage+"\n") {
+	if got := gitIn(t, wk, "log", "--format=%s"); !strings.Contains(got, history.UntrackMessage+"\n"+spacesLinksMessage+"\n") {
 		t.Errorf("commits: %q", got)
 	}
 	if got := gitIn(t, wk, "ls-files", "--", ".zone/", "private/alice/", "groups/dev/"); got != "" {

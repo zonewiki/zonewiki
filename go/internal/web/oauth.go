@@ -24,6 +24,7 @@ import (
 	"time"
 	"unicode/utf8"
 	"zonewiki/internal/asker"
+	"zonewiki/internal/history"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
@@ -213,7 +214,7 @@ func (sv *Server) oauthRegister(w http.ResponseWriter, r *http.Request) {
 			"Give one to ten redirect_uris, each https, or http on localhost or 127.0.0.1, its host in ASCII (punycode for an international name).")
 		return
 	}
-	c := oauthClient{Name: wiki.ClientName(req.Name), Redirects: req.Redirects}
+	c := oauthClient{Name: history.ClientName(req.Name), Redirects: req.Redirects}
 	w.Header().Set("Cache-Control", "no-store")
 	writeJSON(w, http.StatusCreated, map[string]any{
 		"client_id":                  c.id(sv),

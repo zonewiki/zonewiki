@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"zonewiki/internal/history"
 	"zonewiki/internal/place"
 )
 
@@ -24,7 +25,7 @@ func fillerCommits(t *testing.T, wk *Wiki, n int) {
 		}
 		fmt.Fprintf(&stream, "M 100644 inline filler.md\ndata %d\n%s\n", len(text), text)
 	}
-	if r := wk.RunGitIn(GitTimeout, stream.String(), "fast-import", "--quiet", "--force"); r.Code != 0 {
+	if r := wk.RunGitIn(history.GitTimeout, stream.String(), "fast-import", "--quiet", "--force"); r.Code != 0 {
 		t.Fatal(r.Stderr)
 	}
 	gitIn(t, wk, "reset", "-q", "--hard")
@@ -60,7 +61,7 @@ func TestUndoIsOfferedWhereTheAskGoesThrough(t *testing.T) {
 	rows := map[string]string{}
 	rows["past the 1,000"] = commit("alice", "Update notes/old", "notes/old.md", "# Old\n\nedited\n")
 	commit("alice", "Create groups/dev/x", "groups/dev/x.md", "# X\n")
-	fillerCommits(t, wk, undoWindow)
+	fillerCommits(t, wk, history.UndoWindow)
 	mow := newTestTask(t, wk, "alice", "Mow", false)
 	rows["a task changed again since"] = headSHA(t, wk)
 	newTestTask(t, wk, "alice", "Water", true)
@@ -80,7 +81,7 @@ func TestUndoIsOfferedWhereTheAskGoesThrough(t *testing.T) {
 	rows["another user's change"] = commit("bob", "Update shed", "shed.md", "# Shed\n")
 	rows["a mixed-place commit"] = commit("alice", "Update two pages", "notes/m.md", "# M\n", place.UserFolder("alice")+"/m.md", "# Mine\n")
 	rows["the upgrade's links (by its subject)"] = commit("", spacesLinksMessage, "notes/l.md", "# L\n")
-	rows["the upgrade's links, with an assistant's mark"] = commit("", spacesLinksMessage+" "+AssistantMark+"\n\n"+viaTrailerKey+": Claude", "notes/k.md", "# K\n")
+	rows["the upgrade's links, with an assistant's mark"] = commit("", spacesLinksMessage+" "+history.AssistantMark+"\n\n"+history.ViaTrailerKey+": Claude", "notes/k.md", "# K\n")
 	gitIn(t, wk, "mv", "groups/dev/x.md", "notes/x.md")
 	gitIn(t, wk, "commit", "-q", "-m", spacesMoveMessage)
 	rows["the upgrade's move (from an old folder)"] = headSHA(t, wk)
@@ -109,7 +110,7 @@ func TestUndoIsOfferedWhereTheAskGoesThrough(t *testing.T) {
 		"the .zone/ untracking": {"alice", "bob"},
 	}
 	for name, user := range askers {
-		entries := must(wk.WikiChanges(user, ChangesOf{}, undoWindow+50))
+		entries := must(wk.WikiChanges(user, ChangesOf{}, history.UndoWindow+50))
 		offers := wk.UndoOffers(user, entries, wk.TasksOfChanges(user, entries, false))
 		for row, sha := range rows {
 			offered, err := offers[sha].Undo != "", wk.CheckUndo(user, []string{sha})

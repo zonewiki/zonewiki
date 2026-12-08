@@ -459,7 +459,7 @@ func (m *spacesMove) planTaskFiles(wk *Wiki) error {
 	m.TaskFiles = map[string]string{}
 	for _, e := range entries {
 		switch to, ok := goes[e.Name()]; {
-		case !e.IsDir() || !taskFolderRE.MatchString(e.Name()):
+		case !e.IsDir() || !place.TaskFolderRE.MatchString(e.Name()):
 		case ok:
 			m.TaskFiles[e.Name()] = to
 		case !main[e.Name()]:
@@ -713,7 +713,7 @@ func (wk *Wiki) readJournalFile(path string) (*spacesMove, error) {
 	}
 	for id, to := range m.TaskFiles {
 		folder := slices.ContainsFunc(m.Folders, func(f folderMove) bool { return f.To == to })
-		if err == nil && (!taskFolderRE.MatchString(id) || !folder) {
+		if err == nil && (!place.TaskFolderRE.MatchString(id) || !folder) {
 			err = fmt.Errorf("it moves the files of the task %q to %q", id, to)
 		}
 	}

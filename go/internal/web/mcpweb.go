@@ -15,6 +15,7 @@ import (
 	"slices"
 	"strings"
 	"zonewiki/internal/asker"
+	"zonewiki/internal/history"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/mcp"
 	"zonewiki/internal/people"
@@ -103,7 +104,7 @@ func (sv *Server) connectionUser(s *wiki.Settings, given string) (user asker.Ask
 		return asker.Asker{}, "", wiki.Handed{}, false
 	}
 	if g := sv.wk.GrantOf(given); g != nil && validGrantUser(s, g.User) {
-		return g.Asker(g.User), wiki.ClientName(g.Client), wiki.Handed{Grant: g.ID}, true
+		return g.Asker(g.User), history.ClientName(g.Client), wiki.Handed{Grant: g.ID}, true
 	}
 	return asker.Asker{}, "", wiki.Handed{}, false
 }

@@ -18,6 +18,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"zonewiki/internal/history"
 	"zonewiki/internal/refusal"
 
 	"zonewiki/internal/oplog"
@@ -40,7 +41,7 @@ func (wk *Wiki) folderHasHistory(folders ...string) bool {
 	for _, f := range folders {
 		args = append(args, ":(icase,literal)"+f)
 	}
-	return wk.logFinds(wk.RunGitEnv(GitTimeout, "", []string{"GIT_LITERAL_PATHSPECS=0"}, args...))
+	return wk.logFinds(wk.RunGitEnv(history.GitTimeout, "", []string{"GIT_LITERAL_PATHSPECS=0"}, args...))
 }
 
 // logFinds: a git log asked for one commit (r, its answer) found one,

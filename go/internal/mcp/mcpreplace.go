@@ -14,6 +14,7 @@ import (
 	"unicode"
 	"zonewiki/internal/asker"
 	"zonewiki/internal/commitwords"
+	"zonewiki/internal/history"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/tasksyntax"
@@ -362,7 +363,7 @@ func (tl *Tools) replaceInPages(args jsonobj.Obj, base string, user asker.Asker)
 	if len(hits) == 0 {
 		return "Nothing" + where + " matches " + strconv.Quote(spec.find) + code + ".", nil
 	}
-	counted := fmt.Sprintf("%d %s on %d %s", total, wiki.Plural(total, "occurrence"), len(hits), wiki.Plural(len(hits), "page"))
+	counted := fmt.Sprintf("%d %s on %d %s", total, history.Plural(total, "occurrence"), len(hits), history.Plural(len(hits), "page"))
 	if spec.dryRun {
 		return spec.dryRunReport(hits, counted+where+code), nil
 	}

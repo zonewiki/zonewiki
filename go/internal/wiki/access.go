@@ -1157,7 +1157,7 @@ func (wk *Wiki) hideCommitNames(user Asker, sha, msg string, hidden []string) st
 	}
 	main := place.Everyone()
 	inMain := wk.Sees(main, user)
-	if !namesKeptDir(msg) && inMain {
+	if !place.NamesKeptDir(msg) && inMain {
 		return msg
 	}
 	msg = replaceNames(msg, wk.hiddenNames(user, hidden, inMain))

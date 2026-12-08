@@ -175,7 +175,7 @@ func TestAnUndosPlanWritesNothing(t *testing.T) {
 			t.Errorf("a step: %+v", s)
 		}
 	}
-	if !slices.Equal(plan.done.Back, []string{"index"}) || !slices.Equal(plan.done.gone, []string{"made"}) {
+	if !slices.Equal(plan.done.Back, []string{"index"}) || !slices.Equal(plan.done.Gone, []string{"made"}) {
 		t.Errorf("what it will say: %+v", plan.done)
 	}
 	if want := "Undo " + sha[:7] + ": Change the home, make a page"; plan.message() != want {

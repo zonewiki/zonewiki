@@ -17,6 +17,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+	"zonewiki/internal/history"
 	"zonewiki/internal/semantic"
 	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/taskfiles"
@@ -260,8 +261,8 @@ type Wiki struct {
 		Wiki     string // the wiki they are of (cfg.Data then)
 		gen      int    // the scan filling them; a scan of an older one is dropped
 		head     string // the commit they are as of; "" for an empty repository
-		stamp    string // the reflog's stamp when head was asked (reflogStamp)
-		Pages    map[string]lastCommit
+		stamp    string // the reflog's stamp when head was asked (history.ReflogStamp)
+		Pages    map[string]history.LastCommit
 		done     chan struct{} // closed when the scan of gen ended; nil before one started
 		deadline time.Time     // how long a search waits for that scan
 		broken   bool          // a scan failed: none again in this run (it would fail again)

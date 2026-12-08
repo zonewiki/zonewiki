@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
+	"zonewiki/internal/history"
 	"zonewiki/internal/people"
 )
 
@@ -97,8 +98,8 @@ func TestWhoChangedAPage(t *testing.T) {
 	t.Parallel()
 	wk := lastCommitsWiki(t, true)
 	commitPage(t, wk, "p.md", "alice", "Update p")
-	commitPage(t, wk, "q.md", "bob", "Update q (MCP)"+CommitTrailers("Claude", ""))
-	commitPage(t, wk, "r.md", "alice", "Update r (MCP)"+CommitTrailers("", ""))
+	commitPage(t, wk, "q.md", "bob", "Update q (MCP)"+history.CommitTrailers("Claude", ""))
+	commitPage(t, wk, "r.md", "alice", "Update r (MCP)"+history.CommitTrailers("", ""))
 	commitPage(t, wk, "s (MCP).md", "alice", "Update s (MCP)") // a person's: no trailer says an assistant's
 	commitPage(t, wk, "z.md", "", "Update z")
 	byHand(t, wk, "notes/h.md", "carol")
@@ -126,7 +127,7 @@ func TestWhoChangedWithoutUsers(t *testing.T) {
 	t.Parallel()
 	wk := lastCommitsWiki(t, false)
 	commitPage(t, wk, "p.md", "", "Update p")
-	commitPage(t, wk, "q.md", "", "Update q (MCP)"+CommitTrailers("Claude", ""))
+	commitPage(t, wk, "q.md", "", "Update q (MCP)"+history.CommitTrailers("Claude", ""))
 	byHand(t, wk, "h.md", "carol")
 	wantWho(t, "no users", whoFor(t, wk, AsUser(""), "p", "q", "h"), map[string]string{
 		"p": "", "q": "by an assistant through Claude", "h": "",
@@ -175,7 +176,7 @@ func TestLastCommitsFollowTheRepository(t *testing.T) {
 	if n := asked(); n != 0 {
 		t.Errorf("nothing moved: git asked %d times", n)
 	}
-	commitPage(t, wk, "a.md", "bob", "Update a (MCP)"+CommitTrailers("Claude", ""))
+	commitPage(t, wk, "a.md", "bob", "Update a (MCP)"+history.CommitTrailers("Claude", ""))
 	byHand(t, wk, "b.md", "carol")
 	commitPage(t, wk, "c.md", "alice", "Update c")
 	if err := os.Remove(b); err != nil {

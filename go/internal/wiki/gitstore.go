@@ -5,7 +5,6 @@
 package wiki
 
 import (
-	"bufio"
 	"bytes"
 	"context"
 	"fmt"
@@ -14,25 +13,18 @@ import (
 	"os"
 	"path"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
-	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/gitrepo"
+	"zonewiki/internal/history"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/people"
-	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
 )
-
-// A git that hangs (a stale lock, a slow disk) must not hold its request
-// forever: after this long it counts as failed, which every caller handles.
-const GitTimeout = 60 * time.Second
 
 // GitResult: how a git call ended (gitrepo.Result; Code 124: timed out).
 type GitResult = gitrepo.Result
@@ -51,7 +43,7 @@ func (wk *Wiki) zoneEnv() []string {
 
 // RunGit runs git in the wiki. A git that can't start or times out counts
 // as failed, like a git that exits non-zero.
-func (wk *Wiki) RunGit(args ...string) GitResult { return wk.RunGitFor(GitTimeout, args...) }
+func (wk *Wiki) RunGit(args ...string) GitResult { return wk.RunGitFor(history.GitTimeout, args...) }
 
 // RunGitFor: RunGit with its own time limit in place of GitTimeout.
 func (wk *Wiki) RunGitFor(timeout time.Duration, args ...string) GitResult {
@@ -79,49 +71,15 @@ func (wk *Wiki) RunGitEnv(timeout time.Duration, input string, env []string, arg
 
 // runGitPaths: RunGit with paths as the pathspec (add, commit, reset, rm,
 // checkout, restore): a short list as arguments after "--", a long one
-// read from git's standard input (gitPathsCall). No paths: git isn't run,
+// read from git's standard input (history.GitPathsCall). No paths: git isn't run,
 // for none would mean every file.
 func (wk *Wiki) runGitPaths(paths []string, args ...string) GitResult {
 	if len(paths) == 0 {
 		return GitResult{}
 	}
-	argv, input := gitPathsCall(paths, args...)
-	return wk.RunGitIn(GitTimeout, input, argv...)
+	argv, input := history.GitPathsCall(paths, args...)
+	return wk.RunGitIn(history.GitTimeout, input, argv...)
 }
-
-// pathArgsCount and pathArgsBytes: the most paths, and bytes of them with
-// their ends, that runGitPaths hands git as arguments. Feeding git's
-// standard input takes a goroutine, and with readers keeping the CPUs busy
-// git waited on it under the commit's lock (git add 7 -> 16 ms on 2 CPUs).
-// A page's or a task's commit names a handful of paths, a folder's move
-// or a list's a few dozen; 32 KB is a sixtieth of the smallest usual
-// ARG_MAX (2 MiB), leaving the environment its room.
-const (
-	pathArgsCount = 256
-	pathArgsBytes = 32 << 10
-)
-
-// gitPathsCall: git's arguments for args and paths, and its standard
-// input: the paths after "--" and no input up to pathArgsCount paths and
-// pathArgsBytes bytes, past either --pathspec-from-file with the paths
-// NUL-separated. Both read each path as a pathspec, so --literal-pathspecs
-// in args (or Zonewiki's GIT_LITERAL_PATHSPECS) means the same for both.
-func gitPathsCall(paths []string, args ...string) (argv []string, input string) {
-	args = args[:len(args):len(args)]
-	size := 0
-	for _, p := range paths {
-		size += len(p) + 1
-	}
-	if len(paths) <= pathArgsCount && size <= pathArgsBytes {
-		return append(append(args, "--"), paths...), ""
-	}
-	return append(args, "--pathspec-from-file=-", "--pathspec-file-nul"), strings.Join(paths, "\x00") + "\x00"
-}
-
-// pathShare: the bytes of paths a share of runGitShares holds at most, a
-// tenth of the smallest ARG_MAX of a usual stack, leaving room for the
-// environment.
-const pathShare = 200 << 10
 
 // runGitShares: RunGit with args, "--" and the paths, as often as it
 // takes for the paths to fit (for a command that reads them from nowhere
@@ -133,7 +91,7 @@ func (wk *Wiki) runGitShares(paths []string, args ...string) GitResult {
 	var out GitResult
 	for {
 		n, size := 0, 0
-		for ; n < len(paths) && (n == 0 || size+len(paths[n]) <= pathShare); n++ {
+		for ; n < len(paths) && (n == 0 || size+len(paths[n]) <= history.PathShare); n++ {
 			size += len(paths[n]) + 9 // and its end and its pointer
 		}
 		r := wk.RunGit(append(args, paths[:n]...)...)
@@ -156,13 +114,13 @@ func (wk *Wiki) WikiRel(path string) (string, bool) {
 // It says in the log which it did: made the repository, found one, or
 // found no git to keep a history with. The error: the folder is inside
 // another repository that doesn't ignore it (outerRepo), or its .git is
-// there but can't be read (hasGitDir), so Zonewiki doesn't start.
+// there but can't be read (history.HasGitDir), so Zonewiki doesn't start.
 func (wk *Wiki) GitSetup() error {
 	if !wk.Cfg.GitEnabled {
 		oplog.Logf("git isn't installed (not on PATH): the wiki keeps no history, so no versions or undo")
 		return nil
 	}
-	there, err := hasGitDir(wk.Cfg.Data)
+	there, err := history.HasGitDir(wk.Cfg.Data)
 	if err != nil {
 		return err
 	}
@@ -176,7 +134,7 @@ func (wk *Wiki) GitSetup() error {
 		}
 		wk.SetCommitter()
 		// Before the first add: .zone/ holds the session key.
-		ExcludeState(wk.Cfg.Data)
+		history.ExcludeState(wk.Cfg.Data)
 		gitignore := filepath.Join(wk.Cfg.Data, ".gitignore")
 		if _, err := os.Stat(gitignore); err != nil {
 			if err := os.WriteFile(gitignore, nil, 0o666); err != nil {
@@ -233,7 +191,7 @@ func (wk *Wiki) wikiFolderError() error {
 	if !wk.Cfg.GitEnabled {
 		return nil
 	}
-	if there, err := hasGitDir(wk.Cfg.Data); err != nil {
+	if there, err := history.HasGitDir(wk.Cfg.Data); err != nil {
 		return err // one git would pass over
 	} else if !there {
 		return wk.outerRepo()
@@ -262,24 +220,6 @@ func (wk *Wiki) wikiFolderError() error {
 	return nil
 }
 
-// hasGitDir: whether the wiki's folder has a .git (a folder, or a file or
-// symlink naming the repository), false only where none is there. One
-// that can't be looked at, or a symlink to nothing (an unmounted volume),
-// is an error: git takes it for none and reads the folders above, and
-// GitSetup would make a repository in its place, with a history without
-// the users the lost one had (MissingUsers).
-func hasGitDir(data string) (bool, error) {
-	git := filepath.Join(data, ".git")
-	if _, err := os.Lstat(git); os.IsNotExist(err) {
-		return false, nil
-	}
-	if _, err := os.Stat(git); err != nil {
-		return false, fmt.Errorf("the wiki's %s is there but can't be read (%v): restore the repository it names, "+
-			"or remove it to start a new history", git, err)
-	}
-	return true, nil
-}
-
 // outerRepo: an error when the wiki's folder, not a repository yet, lies
 // inside another one's working tree, which doesn't ignore it. A repository
 // of the wiki's own there would hide its pages from the outer one (git
@@ -306,7 +246,7 @@ func (wk *Wiki) outerRepo() error {
 	// the folder's name is one with its glob characters escaped.
 	spec := strings.NewReplacer(`\`, `\\`, "*", `\*`, "?", `\?`, "[", `\[`).Replace(filepath.ToSlash(rel)) + "/"
 	ignored := gitrepo.Repo{Dir: top}.Run(context.Background(),
-		gitrepo.Call{Timeout: GitTimeout, Env: []string{"GIT_LITERAL_PATHSPECS=0"}}, "check-ignore", "-q", "--", spec)
+		gitrepo.Call{Timeout: history.GitTimeout, Env: []string{"GIT_LITERAL_PATHSPECS=0"}}, "check-ignore", "-q", "--", spec)
 	if ignored.Code == 0 {
 		return nil
 	}
@@ -419,13 +359,6 @@ func (wk *Wiki) commitPaths(user, message string, tells bool, paths ...string) (
 	return wk.commitChanged(user, message, tells, rels, changed)
 }
 
-// commitFailed: the error of a git call of a commit that failed, logged.
-func commitFailed(message, what string, r GitResult) error {
-	err := fmt.Errorf("git %s for %q failed: %s", what, message, strings.TrimSpace(r.Stderr+" "+r.Stdout))
-	oplog.Logf("%v", err)
-	return err
-}
-
 // commitCandidates: the paths relative to the wiki (rels), and those of
 // them a commit may take (candidates): those on disk, and those gone that
 // git has (a deletion), less what .gitignore leaves out. An error, logged,
@@ -467,10 +400,10 @@ func (wk *Wiki) commitCandidates(message string, paths []string) (rels, candidat
 		// add would refuse it (exit 1, 0 when some are).
 		// check-ignore takes names, not pathspecs, and refuses the literal
 		// kind (package gitrepo's environment).
-		r := wk.RunGitEnv(GitTimeout, strings.Join(candidates, "\x00")+"\x00", []string{"GIT_LITERAL_PATHSPECS=0"},
+		r := wk.RunGitEnv(history.GitTimeout, strings.Join(candidates, "\x00")+"\x00", []string{"GIT_LITERAL_PATHSPECS=0"},
 			"check-ignore", "-z", "--stdin")
 		if r.Code > 1 {
-			return nil, nil, commitFailed(message, "check-ignore", r)
+			return nil, nil, history.CommitFailed(message, "check-ignore", r)
 		}
 		ignored := map[string]bool{}
 		for _, f := range strings.Split(r.Stdout, "\x00") {
@@ -487,12 +420,12 @@ func (wk *Wiki) commitCandidates(message string, paths []string) (rels, candidat
 // another's add between this one and its commit would go into that commit.
 func (wk *Wiki) stageCandidates(message string, candidates []string) ([]string, error) {
 	if r := wk.runGitPaths(candidates, "--literal-pathspecs", "add", "-A"); r.Code != 0 {
-		return nil, commitFailed(message, "add", r)
+		return nil, history.CommitFailed(message, "add", r)
 	}
 	// What of them changed: the commit's paths.
 	r := wk.runGitShares(candidates, "--literal-pathspecs", "diff", "--cached", "--no-renames", "--name-only", "-z")
 	if r.Code != 0 {
-		return nil, commitFailed(message, "diff", r)
+		return nil, history.CommitFailed(message, "diff", r)
 	}
 	var changed []string
 	for _, f := range strings.Split(r.Stdout, "\x00") {
@@ -525,7 +458,7 @@ func (wk *Wiki) commitChanged(user, message string, tells bool, rels, changed []
 	}
 	r := wk.runGitPaths(changed, args...)
 	if r.Code != 0 {
-		return "", commitFailed(message, "commit", r)
+		return "", history.CommitFailed(message, "commit", r)
 	}
 	wk.ForgetDrafts(rels...) // committed: no one's draft now
 	wk.usageCommit(message, changed)
@@ -533,7 +466,7 @@ func (wk *Wiki) commitChanged(user, message string, tells bool, rels, changed []
 	// The commit it made ("[main 3b1b793] Update task"), for the mark of
 	// the task files (tasksetup.go).
 	sha := ""
-	if m := committedRE.FindStringSubmatch(r.Stdout); m != nil {
+	if m := history.CommittedRE.FindStringSubmatch(r.Stdout); m != nil {
 		sha = m[1]
 		wk.noteTaskCommit(changed, sha)
 	}
@@ -543,23 +476,11 @@ func (wk *Wiki) commitChanged(user, message string, tells bool, rels, changed []
 	return sha, nil
 }
 
-// Packing: a commit leaves loose objects (git's own packing after a commit
-// is off: package gitrepo), and every PackEvery commits Zonewiki packs them in
-// the background, one run at a time, beside whatever commits meanwhile; and
-// once after the start, when an earlier run left many (PackLoose: a Zonewiki
-// that is stopped while idle may never count PackEvery commits in one run).
-const (
-	PackEvery   = 50
-	PackLoose   = 4 * PackEvery // loose objects, about what PackEvery commits of a task leave
-	packTimeout = 10 * time.Minute
-	joinTimeout = 2 * time.Hour // the whole history, on half the processors, beside everything else
-)
-
 // packSoon counts a commit and starts a pack when it is time.
 func (wk *Wiki) packSoon() {
 	wk.Packing.Lock()
 	defer wk.Packing.Unlock()
-	if wk.Packing.Commits++; wk.Packing.Commits < PackEvery || wk.Packing.Running {
+	if wk.Packing.Commits++; wk.Packing.Commits < history.PackEvery || wk.Packing.Running {
 		return
 	}
 	wk.Packing.Commits, wk.Packing.Running = 0, true
@@ -576,7 +497,7 @@ func (wk *Wiki) PackAtStart() {
 	defer wk.Packing.Unlock()
 	if !wk.Packing.Running {
 		wk.Packing.Running = true
-		go wk.PackNow(PackLoose)
+		go wk.PackNow(history.PackLoose)
 	}
 }
 
@@ -609,14 +530,14 @@ func (wk *Wiki) PackNow(atLeast int) {
 	repo := wk.WikiRepo()
 	if atLeast > 0 && wk.LooseObjects() < atLeast {
 		if !repo.HasGraph() { // a wiki from before Zonewiki wrote it
-			writeGraph(repo)
+			history.WriteGraph(repo)
 		}
 		return
 	}
-	r := repo.Pack(context.Background(), packTimeout)
+	r := repo.Pack(context.Background(), history.PackTimeout)
 	if r.Code == 0 {
 		wk.CommitMu.Lock()
-		r = repo.Prune(context.Background(), GitTimeout)
+		r = repo.Prune(context.Background(), history.GitTimeout)
 		wk.CommitMu.Unlock()
 	}
 	if r.Code == 0 && repo.TimeToJoin() {
@@ -625,17 +546,7 @@ func (wk *Wiki) PackNow(atLeast int) {
 	if r.Code != 0 {
 		oplog.Logf("git: packing failed (the repository stays as it is, only larger): %s", strings.TrimSpace(r.Stderr+" "+r.Stdout))
 	}
-	writeGraph(repo)
-}
-
-// writeGraph adds the commits since the last pack to the commit-graph,
-// which a log of one path asks (Repo.WriteGraph); without it git reads the
-// history as before, only slower.
-func writeGraph(repo gitrepo.Repo) {
-	if r := repo.WriteGraph(context.Background(), packTimeout); r.Code != 0 {
-		oplog.Logf("git: writing the commit-graph failed (the history is read without it, more slowly): %s",
-			strings.TrimSpace(r.Stderr+" "+r.Stdout))
-	}
+	history.WriteGraph(repo)
 }
 
 // JoinPacks makes the repository's packs one. The pack is written beside
@@ -646,29 +557,15 @@ func writeGraph(repo gitrepo.Repo) {
 // of it, every save of the wiki would wait for the join, as long as the
 // history makes it.
 func (wk *Wiki) JoinPacks(repo gitrepo.Repo) gitrepo.Result {
-	old, r := repo.Join(context.Background(), joinTimeout)
+	old, r := repo.Join(context.Background(), history.JoinTimeout)
 	if r.Code != 0 || len(old) == 0 {
 		return r
 	}
 	wk.CommitMu.Lock()
 	defer wk.CommitMu.Unlock()
 	repo.Drop(old)
-	return repo.Prune(context.Background(), GitTimeout)
+	return repo.Prune(context.Background(), history.GitTimeout)
 }
-
-// ExcludeState keeps Zonewiki's folder .zone/ out of git, all of it: the
-// session key, the caches, the query log, and the settings file, which
-// holds the users and their password hashes (docs/spec/users.md: account
-// data stays out of git); and every folder's temp files of writes under way
-// or cut off (atomicfile.TempGlob), which are no one's change.
-func ExcludeState(wiki string) {
-	excludeFromGit(wiki, "/"+people.StateDirName+"/*")
-	excludeFromGit(wiki, atomicfile.TempGlob)
-}
-
-// untrackMessage: the subject of Zonewiki's commit that stops git keeping
-// .zone/ (untrackState); Changes tells it in these words (ownStateCommit).
-var untrackMessage = commitwords.OwnFilesUntracked.Say()
 
 // untrackState: what git tracks in .zone/ despite the exclude (a wiki
 // begun on an early build, or a git add -f by hand) is untracked, the files
@@ -704,7 +601,7 @@ func (wk *Wiki) untrackState() {
 	}
 	oplog.Logf("git kept %d of Zonewiki's own files in %s (the settings file holds password hashes): they are out of git now (%q) and stay on disk as they were; "+
 		"%s earlier commits still hold them: to take them out of the history too, rewrite it (git filter-repo --invert-paths --path %s)",
-		files, dir, untrackMessage, earlier, dir)
+		files, dir, history.UntrackMessage, earlier, dir)
 }
 
 // commitUntrack: the last commit's files in dir taken out, in a commit by
@@ -714,7 +611,7 @@ func (wk *Wiki) untrackState() {
 func (wk *Wiki) commitUntrack(dir string) error {
 	r := wk.RunGit("ls-tree", "-r", "-z", "--name-only", "HEAD", "--", dir)
 	if r.Code != 0 || r.Stdout == "" {
-		return gitError("ls-tree", r) // nil: none to take out
+		return history.GitError("ls-tree", r) // nil: none to take out
 	}
 	// A start killed while git wrote it (a long hook) left the index and its
 	// lock, which no other git command reads: neither stops this one.
@@ -722,20 +619,12 @@ func (wk *Wiki) commitUntrack(dir string) error {
 	_ = os.Remove(index + ".lock")
 	defer os.Remove(index)
 	env := []string{"GIT_INDEX_FILE=" + index}
-	for _, args := range [][]string{{"read-tree", "HEAD"}, {"rm", "--cached", "-r", "-q", "--", dir}, {"commit", "-q", "-m", untrackMessage}} {
-		if r := wk.RunGitEnv(GitTimeout, "", env, args...); r.Code != 0 {
-			return gitError(args[0], r)
+	for _, args := range [][]string{{"read-tree", "HEAD"}, {"rm", "--cached", "-r", "-q", "--", dir}, {"commit", "-q", "-m", history.UntrackMessage}} {
+		if r := wk.RunGitEnv(history.GitTimeout, "", env, args...); r.Code != 0 {
+			return history.GitError(args[0], r)
 		}
 	}
 	return nil
-}
-
-// gitError: the failure of the git call what ("ls-tree"), nil for none.
-func gitError(what string, r GitResult) error {
-	if r.Code == 0 {
-		return nil
-	}
-	return fmt.Errorf("git %s: %s", what, strings.TrimSpace(r.Stderr+" "+r.Stdout))
 }
 
 // usersInHistory: a user who made a commit in the wiki's history (Zonewiki
@@ -755,10 +644,10 @@ func gitError(what string, r GitResult) error {
 // Only a .git that isn't there is
 // no history: a .git file (a worktree, --separate-git-dir) is read as git
 // reads it, and a .git that can't be looked at or names nothing
-// (hasGitDir), or a history with no git on the PATH to read it, is an
+// (history.HasGitDir), or a history with no git on the PATH to read it, is an
 // error too.
 func (wk *Wiki) usersInHistory() (string, error) {
-	if there, err := hasGitDir(wk.Cfg.Data); err != nil {
+	if there, err := history.HasGitDir(wk.Cfg.Data); err != nil {
 		return "", fmt.Errorf("can't tell whether the wiki's history had users (its settings file %s sets no login): %v",
 			people.ConfigName(), err)
 	} else if !there {
@@ -790,7 +679,7 @@ func (wk *Wiki) usersInHistory() (string, error) {
 		return "", fmt.Errorf("git can't read the wiki's history, to see whether it had users (its settings file "+
 			"%s sets no login): %s", people.ConfigName(), strings.TrimSpace(r.Stderr))
 	}
-	if user := author(r.Stdout); user != "" {
+	if user := history.Author(r.Stdout); user != "" {
 		return user, nil
 	}
 	return wk.userInObjects(git)
@@ -812,9 +701,9 @@ func (wk *Wiki) userInObjects(git []string) (string, error) {
 	if err := wk.lostPackIndex(git); err != nil {
 		return "", err
 	}
-	r := wk.RunGitEnv(GitTimeout, "", []string{"LC_ALL=C"}, // git's own words, not a translation
+	r := wk.RunGitEnv(history.GitTimeout, "", []string{"LC_ALL=C"}, // git's own words, not a translation
 		append(git, "cat-file", "--batch-all-objects", "--unordered", "--batch-check=%(objecttype) %(objectname)")...)
-	if strings.TrimSpace(strings.ReplaceAll(r.Stderr, promisorWarning, "")) != "" {
+	if strings.TrimSpace(strings.ReplaceAll(r.Stderr, history.PromisorWarning, "")) != "" {
 		r.Code = max(r.Code, 1)
 	}
 	var ids strings.Builder
@@ -824,7 +713,7 @@ func (wk *Wiki) userInObjects(git []string) (string, error) {
 		}
 	}
 	if r.Code == 0 && ids.Len() > 0 {
-		r = wk.RunGitEnv(GitTimeout, ids.String(), nil, append(git, "log", "--no-walk=unsorted", "--stdin", "-1", "--author=@zone>", "--format=%an")...)
+		r = wk.RunGitEnv(history.GitTimeout, ids.String(), nil, append(git, "log", "--no-walk=unsorted", "--stdin", "-1", "--author=@zone>", "--format=%an")...)
 	}
 	if r.Code != 0 {
 		return "", fmt.Errorf("git can't read the wiki's history, to see whether it had users (its settings file "+
@@ -833,22 +722,8 @@ func (wk *Wiki) userInObjects(git []string) (string, error) {
 	if ids.Len() == 0 {
 		return "", nil
 	}
-	return author(r.Stdout), nil
+	return history.Author(r.Stdout), nil
 }
-
-// author: the user log's search printed, "" if it printed nothing. A line
-// without a name (a commit's header names an encoding the name's bytes
-// aren't in, and git's formatting converts from it) is a user too.
-func author(out string) string {
-	if name := strings.TrimSpace(out); name != "" || out == "" {
-		return name
-	}
-	return "someone"
-}
-
-// promisorWarning: what git cat-file --batch-all-objects says on stderr in
-// a partial clone (git clone --filter), in git's own words (LC_ALL=C).
-const promisorWarning = "warning: This repository uses promisor remotes. Some objects may not be loaded.\n"
 
 // lostPackIndex: an error when a pack of the repository has lost its index
 // (a .pack without its .idx), whose objects git passes over, so a user's
@@ -904,76 +779,6 @@ func (wk *Wiki) MissingUsers() error {
 	}
 	return nil
 }
-
-// excludeFromGit lists entry (e.g. /.zone/*: cache, secret key) in
-// .git/info/exclude, not .gitignore, which would itself show up as an
-// uncommitted change.
-func excludeFromGit(wiki, entry string) {
-	if !IsDir(filepath.Join(wiki, ".git")) {
-		return
-	}
-	info := filepath.Join(wiki, ".git", "info")
-	exclude := filepath.Join(info, "exclude")
-	b, err := os.ReadFile(exclude)
-	if err != nil && !os.IsNotExist(err) {
-		oplog.Logf("could not update %s: %v", exclude, err)
-		return
-	}
-	text := string(b)
-	for _, line := range strings.Split(text, "\n") {
-		if line == entry {
-			return
-		}
-	}
-	if text != "" && !strings.HasSuffix(text, "\n") {
-		text += "\n"
-	}
-	_ = os.Mkdir(info, 0o777)
-	if err := os.WriteFile(exclude, []byte(text+entry+"\n"), 0o666); err != nil {
-		oplog.Logf("could not update %s: %v", exclude, err)
-	}
-}
-
-// NoDeltaForUploads tells the wiki's repository (its own
-// .git/info/attributes, which is in no commit) not to look for differences
-// between uploads when it packs: gitrepo.NoDeltaAttributes.
-func NoDeltaForUploads(wiki string) {
-	if !IsDir(filepath.Join(wiki, ".git")) {
-		return
-	}
-	info := filepath.Join(wiki, ".git", "info")
-	path := filepath.Join(info, "attributes")
-	b, err := os.ReadFile(path)
-	if err != nil && !os.IsNotExist(err) {
-		oplog.Logf("could not update %s: %v", path, err)
-		return
-	}
-	text, have := string(b), strings.Split(string(b), "\n")
-	var add []string
-	for _, line := range gitrepo.NoDeltaAttributes(place.UploadFolderGlobs()...) {
-		if !slices.Contains(have, line) {
-			add = append(add, line)
-		}
-	}
-	if len(add) == 0 {
-		return
-	}
-	if text != "" && !strings.HasSuffix(text, "\n") {
-		text += "\n"
-	}
-	_ = os.Mkdir(info, 0o777)
-	if err := os.WriteFile(path, []byte(text+strings.Join(add, "\n")+"\n"), 0o666); err != nil {
-		oplog.Logf("could not update %s: %v", path, err)
-	}
-}
-
-// ShaRE: a commit's hash as a request, a tool's argument or an imported file
-// names it: 7 to 40 lowercase hex digits. Asked before such a name is used,
-// so that nothing else (a branch, an option) is taken for one.
-var ShaRE = regexp.MustCompile(`^[0-9a-f]{7,40}$`)
-
-// committedRE: the commit git commit says it made, in its first line.
-var committedRE = regexp.MustCompile(`^\[[^\]\n]* ([0-9a-f]{7,40})\]`)
 
 // movePage moves a page's file, points the links to it at the new slug
 // (wherever every reader sees where it went: moveWithLinks), and commits
@@ -1093,96 +898,6 @@ func (wk *Wiki) moveFolder(user Asker, folder, newFolder, message string, first 
 	return moves, still, moreLinksLeft(linkErr, wk.commitRepointed(user, newFolder+"/", theirs))
 }
 
-// LogRecord: a commit in git log's output with -z and a format that starts
-// with \x1e: the format's text (head), and what git says of its files
-// (fields: --name-status's letter and name, --numstat's counts and name,
-// --name-only's names), each a field of its own. With -z a name is the
-// file's own, whatever it holds; without it git quotes a name with a byte
-// outside ASCII, a quote, a backslash or a control character
-// ("spaces/~/alice/K\303\274ndigung.pdf"), which read as a path is another
-// one: it named no private folder, and Changes showed it to everyone.
-type LogRecord struct {
-	Head   string
-	Fields []string
-}
-
-// LogRecords: the commits of git log -z's output, as LogRecord says. A
-// commit starts after a NUL (or at the start), which no message holds, so
-// a \x1e in a subject (a tag's name in "Rename tag #…") starts none.
-func LogRecords(out string) []LogRecord {
-	var records []LogRecord
-	if !strings.HasPrefix(out, "\x1e") {
-		return nil
-	}
-	for _, record := range strings.Split(out[1:], "\x00\x1e") {
-		records = append(records, logRecordOf(record))
-	}
-	return records
-}
-
-// logRecordOf: one commit of git log -z's output, without the \x1e that
-// starts it.
-func logRecordOf(record string) LogRecord {
-	head, rest, _ := strings.Cut(record, "\x00")
-	rest = strings.TrimPrefix(rest, "\n")
-	var fields []string
-	if rest != "" {
-		fields = strings.Split(strings.TrimSuffix(rest, "\x00"), "\x00")
-	}
-	return LogRecord{head, fields}
-}
-
-// eachLogRecord streams git log -z's output (a format that starts with
-// \x1e) to each, a commit at a time, until each returns true (it has what
-// it wanted) or the output ends; as LogRecords, a commit starts only after
-// a NUL. False when it ended before each had enough.
-func eachLogRecord(out io.Reader, each func(LogRecord) bool) bool {
-	sc := bufio.NewScanner(out)
-	sc.Buffer(make([]byte, 0, 64*1024), logRecordMax)
-	sc.Split(func(data []byte, atEOF bool) (int, []byte, error) {
-		if i := bytes.Index(data, []byte("\x00\x1e")); i >= 0 {
-			return i + 2, data[:i+1], nil // the NUL ends its file names
-		}
-		if atEOF && len(data) > 0 {
-			return len(data), data, nil
-		}
-		return 0, nil, nil
-	})
-	for first := true; sc.Scan(); first = false {
-		record := sc.Text()
-		if first {
-			var ok bool
-			if record, ok = strings.CutPrefix(record, "\x1e"); !ok {
-				return false // not a log of records
-			}
-		}
-		if each(logRecordOf(record)) {
-			return true
-		}
-	}
-	return false
-}
-
-// logRecordMax: the longest commit eachLogRecord reads (its file names: an
-// import of a large wiki is one commit of every page).
-const logRecordMax = 256 << 20
-
-// GitEntry is a commit of a page: its sha, day, relative date, time
-// (YYYY-MM-DD HH:MM), message, author (CommitAuthor), lines added and
-// deleted, and the file's path at that commit (relative to the wiki;
-// another before a rename).
-type GitEntry struct {
-	Sha, Date, Rel, Time, Msg, Author string
-	CommitMark                        // whether an assistant wrote it, which, and where its text is from
-	Added, Deleted                    int
-	Path                              string
-	created                           bool   // the commit made the file (GitLog asks whether by a rename)
-	movedFrom                         string // the file's path in another place, which the commit moved it from (GitLog): where its history starts
-}
-
-// followMost: how many renames a file's history (GitLog) follows back.
-const followMost = 100
-
 // GitLog: the commits of a file, newest first, across renames; max 0: all.
 // As git log --follow has them, but without it: --follow walks the whole
 // history and compares every commit's files (2 s for a page at 200,000
@@ -1215,7 +930,7 @@ func (wk *Wiki) GitLog(path string, max int) ([]GitEntry, error) {
 			args = append(args, "-n", strconv.Itoa(max-len(entries)))
 		}
 		args = append(args, "-z", "--raw", "--numstat", "--date=format-local:%Y-%m-%d %H:%M",
-			"--format=\x1e%H\x1f%as\x1f%ar\x1f%ad\x1f%an\x1f"+markFormat+"\x1f%s", from, "--", name)
+			"--format=\x1e%H\x1f%as\x1f%ar\x1f%ad\x1f%an\x1f"+history.MarkFormat+"\x1f%s", from, "--", name)
 		r := wk.RunGit(args...)
 		if err := wk.logError(r, "log of "+name); err != nil {
 			return nil, err
@@ -1229,7 +944,7 @@ func (wk *Wiki) GitLog(path string, max int) ([]GitEntry, error) {
 			return append(entries, got...), nil
 		}
 		entries = append(entries, got[:cut+1]...)
-		if (max > 0 && len(entries) >= max) || hops == followMost {
+		if (max > 0 && len(entries) >= max) || hops == history.FollowMost {
 			return entries, nil
 		}
 		from, name = got[cut].Sha+"^", old
@@ -1242,7 +957,7 @@ func (wk *Wiki) GitLog(path string, max int) ([]GitEntry, error) {
 // an error where git couldn't say whether a commit renamed one.
 func (wk *Wiki) renameCut(got []GitEntry, name string) (cut int, old string, err error) {
 	for i := range got {
-		if !got[i].created {
+		if !got[i].Created {
 			continue
 		}
 		added, deleted, src, err := wk.renamedTo(got[i].Sha, name)
@@ -1251,7 +966,7 @@ func (wk *Wiki) renameCut(got []GitEntry, name string) (cut int, old string, err
 			return -1, "", err
 		case src == "":
 		case !wk.OnePast(src, name):
-			got[i].movedFrom = src
+			got[i].MovedFrom = src
 		default:
 			got[i].Added, got[i].Deleted = added, deleted
 			return i, src, nil
@@ -1278,13 +993,13 @@ func (wk *Wiki) logError(r GitResult, what string) error {
 // --numstat with GitLog's format).
 func (wk *Wiki) parseFileLog(out, rel string) []GitEntry {
 	var entries []GitEntry
-	for _, record := range LogRecords(out) {
+	for _, record := range history.LogRecords(out) {
 		parts := strings.SplitN(record.Head, "\x1f", 8)
 		if len(parts) != 8 {
 			continue
 		}
 		e := GitEntry{Sha: parts[0], Date: parts[1], Rel: parts[2], Time: parts[3], Author: wk.CommitAuthor(parts[4]),
-			Msg: parts[7], CommitMark: commitMarkOf(parts[5], parts[6]), Path: rel}
+			Msg: parts[7], CommitMark: history.CommitMarkOf(parts[5], parts[6]), Path: rel}
 		// --raw: ":100644 100644 <sha> <sha> M" and the name, a field each
 		// (A: the commit made the file); --numstat: "added\tdeleted\tname".
 		// A log of one path: no rename in it.
@@ -1292,7 +1007,7 @@ func (wk *Wiki) parseFileLog(out, rel string) []GitEntry {
 			field := record.Fields[i]
 			if strings.HasPrefix(field, ":") {
 				f := strings.Fields(field)
-				e.created = e.created || (len(f) > 0 && strings.HasPrefix(f[len(f)-1], "A"))
+				e.Created = e.Created || (len(f) > 0 && strings.HasPrefix(f[len(f)-1], "A"))
 				i++ // its name
 				continue
 			}
@@ -1336,25 +1051,6 @@ func (wk *Wiki) renamedTo(sha, rel string) (added, deleted int, old string, err 
 	return 0, 0, "", nil
 }
 
-// LogEntry is a commit of the wiki: sha, time (YYYY-MM-DD HH:MM), how long
-// ago, message, author (CommitAuthor) and the files it changed (relative
-// to the wiki) and what it did to each (Kinds, a letter a file: A added, M
-// changed, D deleted; a rename is a D and an A); Hidden: how many more it
-// changed that see didn't take, hidden those files (for HideNames);
-// outside: the files it changed that the log's paths didn't ask for, which
-// are no part of Files or Hidden (for HideNames too, and for what is asked
-// of the whole commit: WikiChanges, UndoOffers).
-type LogEntry struct {
-	Sha, Time, Rel, Msg, Author string
-	At                          int64 // when it was committed (unix seconds)
-	CommitMark                        // whether an assistant wrote it, which, and where its text is from
-	taskMark                          // which tasks it says it changed
-	Files                       []string
-	Kinds                       string
-	Hidden                      int
-	hidden, Outside             []FileChange
-}
-
 // GitLogAll: the wiki's commits, newest first, at most limit; since a day
 // (YYYY-MM-DD, from its start; "" for all), of these paths (pathspecs: a
 // file, or a folder with a "/" after it; none for all). The paths choose
@@ -1365,7 +1061,7 @@ type LogEntry struct {
 // each commit only the files see takes (given the commit and the path;
 // nil: all), and a commit with none
 // of them is left out (but Zonewiki's own that took .zone/ out of git:
-// ownStateCommit), as is one keep refuses (nil: none; it is given the
+// history.OwnStateCommit), as is one keep refuses (nil: none; it is given the
 // commit with the files see took); git is asked for more until limit are found, twice
 // as many each time (each call walks the history from the start again, so
 // a fixed batch would cost quadratic time on a long history where see
@@ -1379,40 +1075,39 @@ func (wk *Wiki) GitLogAll(since string, paths []string, limit int, see func(sha,
 	if see != nil || keep != nil {
 		batch = max(2*limit, 50)
 	}
-	asked := PathsOf(paths)
+	asked := history.PathsOf(paths)
 	var entries []LogEntry
 	for skip := 0; len(entries) < limit; skip, batch = skip+batch, 2*batch {
-		r := wk.RunGit(logAllArgs(since, paths, batch, skip)...)
+		r := wk.RunGit(history.LogAllArgs(since, paths, batch, skip)...)
 		if err := wk.logError(r, "wiki's log"); err != nil {
 			return nil, err
 		}
-		records := LogRecords(r.Stdout)
+		records := history.LogRecords(r.Stdout)
 		for _, record := range records {
 			parts := strings.SplitN(record.Head, "\x1f", 10)
 			if len(parts) != 10 {
 				continue
 			}
 			e := LogEntry{Sha: parts[0], Time: parts[1], Rel: parts[2], Author: wk.CommitAuthor(parts[3]), Msg: parts[9],
-				CommitMark: commitMarkOf(parts[5], parts[6]), taskMark: taskMarkOf(parts[7], parts[8])}
+				CommitMark: history.CommitMarkOf(parts[5], parts[6]), TaskMark: history.TaskMarkOf(parts[7], parts[8])}
 			e.At, _ = strconv.ParseInt(parts[4], 10, 64)
 			for i := 0; i+1 < len(record.Fields); i += 2 {
 				kind, n := record.Fields[i], record.Fields[i+1]
 				switch {
 				case n == "" || kind == "":
 				case !asked.Takes(n):
-					e.Outside = append(e.Outside, FileChange{n, kind[0]})
+					e.Outside = append(e.Outside, FileChange{Path: n, Kind: kind[0]})
 				case see == nil || see(e.Sha, n):
 					e.Files = append(e.Files, n)
 					e.Kinds += kind[:1]
 				default:
-					e.Hidden++
-					e.hidden = append(e.hidden, FileChange{n, kind[0]})
+					e.AddHidden(FileChange{Path: n, Kind: kind[0]})
 				}
 			}
-			if see != nil && ownStateCommit(e) {
+			if see != nil && history.OwnStateCommit(e) {
 				e.Author, e.CommitMark = "", CommitMark{} // Zonewiki's, in its words alone
 			}
-			if (see == nil || len(e.Files) > 0 || ownStateCommit(e)) && (keep == nil || keep(e)) {
+			if (see == nil || len(e.Files) > 0 || history.OwnStateCommit(e)) && (keep == nil || keep(e)) {
 				entries = append(entries, e)
 			}
 		}
@@ -1423,77 +1118,19 @@ func (wk *Wiki) GitLogAll(since string, paths []string, limit int, see func(sha,
 	return entries[:min(limit, len(entries))], nil
 }
 
-// logAllArgs: GitLogAll's git log of batch commits after skip, since
-// that day ("": all) of paths (none: all).
-func logAllArgs(since string, paths []string, batch, skip int) []string {
-	args := []string{"log", "-z", "-n", strconv.Itoa(batch), "--skip", strconv.Itoa(skip), "--name-status", "--no-renames",
-		"--date=format-local:%Y-%m-%d %H:%M", "--format=\x1e%H\x1f%ad\x1f%ar\x1f%an\x1f%ct\x1f" + markFormat + "\x1f" + tasksFormat + "\x1f%s"}
-	if since != "" {
-		args = append(args, "--since="+since+" 00:00")
-	}
-	if len(paths) > 0 {
-		args = append(append(args, "--full-diff", "--"), paths...)
-	}
-	return args
-}
-
-// pathSet: the paths of a log (GitLogAll) to hold a commit's files against,
-// as git matches a literal pathspec: each path as path.Clean leaves it, and
-// whether it takes a folder only, which is what a "/" after it says ("solo/"
-// is no file named solo; "solo" is the file or what is in the folder).
-type pathSet map[string]bool
-
-// PathsOf: the paths as a set, each cleaned once.
-func PathsOf(paths []string) pathSet {
-	set := pathSet{}
-	for _, p := range paths {
-		clean, folderOnly := path.Clean(p), strings.HasSuffix(p, "/")
-		if was, ok := set[clean]; !ok || was {
-			set[clean] = folderOnly
-		}
-	}
-	return set
-}
-
-// Takes: the file (relative to the wiki) is one of the paths or in one
-// that is a folder: the file and each folder around it, looked up; no
-// paths take every file.
-func (s pathSet) Takes(file string) bool {
-	if len(s) == 0 {
-		return true
-	}
-	if folderOnly, ok := s[file]; ok && !folderOnly {
-		return true
-	}
-	for i := strings.LastIndexByte(file, '/'); i > 0; i = strings.LastIndexByte(file[:i], '/') {
-		if _, ok := s[file[:i]]; ok {
-			return true
-		}
-	}
-	_, all := s["."]
-	return all
-}
-
-// FileChange: a file a commit changed (relative to the wiki) and how: 'A'
-// added, 'M' changed, 'D' deleted.
-type FileChange struct {
-	Path string
-	Kind byte
-}
-
 // CommitOf: the commit a version names (a sha or its start), whole, and
 // what it says it did (CommitWhat: its first line, an assistant's without
 // its mark); false for none.
 func (wk *Wiki) CommitOf(version string) (sha, what string, ok bool) {
-	if !ShaRE.MatchString(version) {
+	if !history.ShaRE.MatchString(version) {
 		return "", "", false
 	}
-	r := wk.RunGit("log", "-n", "1", "--format=%H\x1f"+markFormat+"\x1f%s", version+"^{commit}", "--")
+	r := wk.RunGit("log", "-n", "1", "--format=%H\x1f"+history.MarkFormat+"\x1f%s", version+"^{commit}", "--")
 	parts := strings.SplitN(strings.TrimRight(r.Stdout, "\n"), "\x1f", 4)
-	if r.Code != 0 || len(parts) != 4 || !ShaRE.MatchString(parts[0]) {
+	if r.Code != 0 || len(parts) != 4 || !history.ShaRE.MatchString(parts[0]) {
 		return "", "", false
 	}
-	return parts[0], CommitWhat(parts[3], commitMarkOf(parts[1], parts[2])), true
+	return parts[0], history.CommitWhat(parts[3], history.CommitMarkOf(parts[1], parts[2])), true
 }
 
 // commitChanges: every file the commit changed, with how (a rename is a
@@ -1524,7 +1161,7 @@ func (wk *Wiki) commitsChanges(shas []string) map[string][]FileChange {
 	if len(shas) == 0 {
 		return out
 	}
-	r := wk.RunGitIn(GitTimeout, strings.Join(shas, "\n")+"\n", "diff-tree", "--stdin", "--root", "-m", "-r", "--name-status", "--no-renames", "-z")
+	r := wk.RunGitIn(history.GitTimeout, strings.Join(shas, "\n")+"\n", "diff-tree", "--stdin", "--root", "-m", "-r", "--name-status", "--no-renames", "-z")
 	if r.Code != 0 {
 		return out
 	}
@@ -1534,7 +1171,7 @@ func (wk *Wiki) commitsChanges(shas []string) map[string][]FileChange {
 	for i := 0; i < len(parts); i++ {
 		switch p := strings.TrimSpace(parts[i]); {
 		case p == "":
-		case ShaRE.MatchString(p) && len(p) >= 40:
+		case history.ShaRE.MatchString(p) && len(p) >= 40:
 			sha = p
 			if listed[sha] == nil {
 				listed[sha] = map[string]bool{}
@@ -1556,17 +1193,12 @@ func (wk *Wiki) lastCommitsOf(rel string, n int) []string {
 	return strings.Fields(wk.RunGit("log", "-n", strconv.Itoa(n), "--format=%H", "--", rel).Stdout)
 }
 
-// fileHistory: the commits that changed each file since a commit, as
-// lastCommitsOf asks them file by file, in one git log: an undo of an
-// import asks for thousands of files, a git process each otherwise.
-type fileHistory map[string][]string
-
 // historySince: for every file, the commits from oldest (it included) to
 // HEAD that changed it, newest first. A file's lastCommitsOf(rel, n) is
 // its first n here as long as every commit asked about is in the range;
 // ok false when the range holds a merge, which a log limited to a path
 // simplifies and a plain one doesn't: then ask file by file (of).
-func (wk *Wiki) historySince(oldest string) (fileHistory, bool) {
+func (wk *Wiki) historySince(oldest string) (history.FileHistory, bool) {
 	args := []string{"log", "-z", "--name-only", "--no-renames", "--format=%x1e%H %P", "HEAD"}
 	if parent := wk.RunGit("rev-parse", "--verify", "-q", oldest+"^"); parent.Code == 0 {
 		args = append(args, "--not", strings.TrimSpace(parent.Stdout))
@@ -1575,8 +1207,8 @@ func (wk *Wiki) historySince(oldest string) (fileHistory, bool) {
 	if r.Code != 0 {
 		return nil, false
 	}
-	h := fileHistory{}
-	for _, record := range LogRecords(r.Stdout) {
+	h := history.FileHistory{}
+	for _, record := range history.LogRecords(r.Stdout) {
 		head := strings.Fields(record.Head)
 		if len(head) == 0 {
 			continue
@@ -1595,7 +1227,7 @@ func (wk *Wiki) historySince(oldest string) (fileHistory, bool) {
 
 // historyOf: the last n commits that changed rel, as lastCommitsOf gives
 // them, from h; a nil history asks git.
-func (wk *Wiki) historyOf(h fileHistory, rel string, n int) []string {
+func (wk *Wiki) historyOf(h history.FileHistory, rel string, n int) []string {
 	if h == nil {
 		return wk.lastCommitsOf(rel, n)
 	}
@@ -1624,23 +1256,14 @@ func (wk *Wiki) uncommittedSet() map[string]bool {
 	return set
 }
 
-// recentCommits: the wiki's latest commits as Changes asks them whether
-// something was changed again (UndoOffers): files, for each file they
-// changed, those of them that did, newest first; tasks, the tasks each
-// names (its taskMark), by sha.
-type recentCommits struct {
-	Files map[string][]string
-	tasks map[string]taskMark
-}
-
-// LatestCommits: the wiki's n latest commits, as recentCommits.
-func (wk *Wiki) LatestCommits(n int) recentCommits {
-	out := recentCommits{Files: map[string][]string{}, tasks: map[string]taskMark{}}
-	r := wk.RunGit("log", "-z", "-n", strconv.Itoa(n), "--name-only", "--no-renames", "--format=%x1e%H\x1f"+tasksFormat)
-	for _, record := range LogRecords(r.Stdout) {
+// LatestCommits: the wiki's n latest commits, as history.RecentCommits.
+func (wk *Wiki) LatestCommits(n int) history.RecentCommits {
+	out := history.RecentCommits{Files: map[string][]string{}, Tasks: map[string]history.TaskMark{}}
+	r := wk.RunGit("log", "-z", "-n", strconv.Itoa(n), "--name-only", "--no-renames", "--format=%x1e%H\x1f"+history.TasksFormat)
+	for _, record := range history.LogRecords(r.Stdout) {
 		sha, rest, _ := strings.Cut(record.Head, "\x1f")
 		ids, more, _ := strings.Cut(rest, "\x1f")
-		out.tasks[sha] = taskMarkOf(ids, more)
+		out.Tasks[sha] = history.TaskMarkOf(ids, more)
 		for _, name := range record.Fields {
 			if name != "" {
 				out.Files[name] = append(out.Files[name], sha)
@@ -1648,12 +1271,6 @@ func (wk *Wiki) LatestCommits(n int) recentCommits {
 		}
 	}
 	return out
-}
-
-// has: the commit sha is among them.
-func (r recentCommits) has(sha string) bool {
-	_, ok := r.tasks[sha]
-	return ok
 }
 
 // latestShas: the wiki's n latest commits, as LatestCommits finds them
@@ -1691,29 +1308,6 @@ func (wk *Wiki) IsUncommitted(path string) bool {
 	return r.Code == 0 && strings.TrimSpace(r.Stdout) != ""
 }
 
-// A pattern search (GrepPages) gets far less time than other git calls: a
-// pattern that backtracks badly is killed, instead of a whole minute of work.
-var GrepTimeout = 10 * time.Second
-
-// grepPerl: whether this git has Perl-style patterns (grep -P, built with
-// PCRE); else GrepPages uses extended regexes (-E). Found out on the first
-// search.
-var grepPerl struct {
-	sync.Mutex
-	known, perl bool
-}
-
-// globEscapeRE: what a pathspec with glob magic reads as a wildcard, or as
-// its escape, in a folder's name.
-var globEscapeRE = regexp.MustCompile(`[*?\[\]\\]`)
-
-// GrepHit is a line of a page that matched.
-type GrepHit struct {
-	Slug   string
-	Number int
-	Line   string
-}
-
 // grepSpecs: what git grep is told to read for user (GrepPages), as
 // pathspecs: the folders of seenFolders, Zonewiki's own (_…, .…) left out
 // below them too, and at the wiki's top its pages but those user doesn't
@@ -1726,10 +1320,10 @@ func (wk *Wiki) grepSpecs(user Asker) []string {
 		if folder == "" {
 			specs = append(specs, ":(glob)*.md")
 			for _, name := range wk.unseenAtTop(user) {
-				specs = append(specs, ":(exclude,glob)"+globEscapeRE.ReplaceAllString(name, `\$0`))
+				specs = append(specs, ":(exclude,glob)"+history.GlobEscapeRE.ReplaceAllString(name, `\$0`))
 			}
 		} else {
-			specs = append(specs, ":(glob)"+globEscapeRE.ReplaceAllString(folder, `\$0`)+"/**/*.md")
+			specs = append(specs, ":(glob)"+history.GlobEscapeRE.ReplaceAllString(folder, `\$0`)+"/**/*.md")
 		}
 	}
 	return specs
@@ -1770,18 +1364,13 @@ func (wk *Wiki) GrepPages(user Asker, pattern string, ignoreCase bool) ([]GrepHi
 					hay = strings.ToLower(line)
 				}
 				if strings.Contains(hay, needle) {
-					hits = append(hits, GrepHit{p.Slug, n + 1, line})
+					hits = append(hits, GrepHit{Slug: p.Slug, Number: n + 1, Line: line})
 				}
 			}
 		}
 		return hits, nil
 	}
-	grepPerl.Lock()
-	tries := []bool{true, false}
-	if grepPerl.known {
-		tries = []bool{grepPerl.perl}
-	}
-	grepPerl.Unlock()
+	tries := history.GrepTries()
 	specs := wk.grepSpecs(user)
 	var r GitResult
 	for _, perl := range tries {
@@ -1792,16 +1381,14 @@ func (wk *Wiki) GrepPages(user Asker, pattern string, ignoreCase bool) ([]GrepHi
 		if ignoreCase {
 			args = append(args, "-i")
 		}
-		r = wk.RunGitEnv(GrepTimeout, "", []string{"GIT_LITERAL_PATHSPECS=0"}, append(append(args, "-e", pattern, "--"), specs...)...)
+		r = wk.RunGitEnv(history.GrepTimeout, "", []string{"GIT_LITERAL_PATHSPECS=0"}, append(append(args, "-e", pattern, "--"), specs...)...)
 		if r.Code == gitrepo.TimedOut {
-			return nil, refusal.Refuse(msgGrepTookTooLong, int(GrepTimeout.Seconds()))
+			return nil, refusal.Refuse(msgGrepTookTooLong, int(history.GrepTimeout.Seconds()))
 		}
 		if perl && r.Code != 0 && r.Code != 1 && strings.Contains(r.Stderr, "PCRE") {
 			continue // this git has no -P: extended regexes instead
 		}
-		grepPerl.Lock()
-		grepPerl.known, grepPerl.perl = true, perl
-		grepPerl.Unlock()
+		history.GrepFound(perl)
 		break
 	}
 	if r.Code != 0 && r.Code != 1 {
@@ -1823,7 +1410,7 @@ func (wk *Wiki) GrepPages(user Asker, pattern string, ignoreCase bool) ([]GrepHi
 		n, err := strconv.Atoi(parts[1])
 		slug, ok := strings.CutSuffix(filepath.ToSlash(parts[0]), ".md")
 		if err == nil && ok && slugs[slug] { // pages only: not _assets/, _tasks/, …
-			hits = append(hits, GrepHit{slug, n, parts[2]})
+			hits = append(hits, GrepHit{Slug: slug, Number: n, Line: parts[2]})
 		}
 	}
 	return hits, nil
@@ -1846,7 +1433,7 @@ func (wk *Wiki) GitShow(sha, path string) (string, bool) {
 func (wk *Wiki) gitBlob(sha, rel string) ([]byte, bool) {
 	var buf bytes.Buffer
 	failed := false
-	r := wk.WikiRepo().Stream(context.Background(), gitrepo.Call{Timeout: GitTimeout}, func(out io.Reader) bool {
+	r := wk.WikiRepo().Stream(context.Background(), gitrepo.Call{Timeout: history.GitTimeout}, func(out io.Reader) bool {
 		_, err := io.Copy(&buf, out)
 		failed = err != nil
 		return false
@@ -1876,13 +1463,6 @@ func (wk *Wiki) RelativeTime(t time.Time) string {
 		return unit(seconds/2592000, "month")
 	}
 	return unit(seconds/31536000, "year")
-}
-
-// UncommittedFile is a file with uncommitted changes (modified, added,
-// deleted, untracked): its path in the wiki, and for a page its slug and
-// title; mtime and rel are empty for a deleted file.
-type UncommittedFile struct {
-	Slug, Title, Filepath, Mtime, Rel string
 }
 
 // GitUncommittedFiles: -z, so paths come unquoted (a name with a space or
@@ -1933,14 +1513,6 @@ func (wk *Wiki) uncommittedOf(said string) []UncommittedFile {
 		files = append(files, f)
 	}
 	return files
-}
-
-// CommitMessage: the message for committing a file from the uncommitted list.
-func CommitMessage(fp string) string {
-	if strings.HasSuffix(fp, ".md") {
-		return commitwords.PageSaved.Say(strings.TrimSuffix(fp, ".md"))
-	}
-	return commitwords.PageUpdated.Say(fp)
 }
 
 // gitDiff: what a commit changed in a file; also: its name before the

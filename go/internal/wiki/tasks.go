@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"zonewiki/internal/history"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/oplog"
@@ -975,7 +976,7 @@ func (wk *Wiki) taskUndoPlan(shas []string, files map[string][]FileChange) ([]*t
 		steps := byTask[id]
 		if len(steps) > 1 {
 			if at == nil {
-				at = wk.newestFirst(undoWindow)
+				at = wk.newestFirst(history.UndoWindow)
 			}
 			for _, s := range steps {
 				if _, ok := at[s.sha]; !ok {

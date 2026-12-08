@@ -57,7 +57,7 @@ func AsUser(name string) Asker { return askerpkg.User(name) }
 // none any more (deleted for good: the files stay, for the undo) no one's.
 // Without users everyone's, as everything is.
 func (wk *Wiki) seesTaskFiles(user Asker, id string) bool {
-	if user.Name == Visitor || !taskFolderRE.MatchString(id) {
+	if user.Name == Visitor || !place.TaskFolderRE.MatchString(id) {
 		return false
 	}
 	s := wk.settingsOf(user)

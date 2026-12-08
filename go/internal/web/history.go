@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"zonewiki/internal/asker"
+	"zonewiki/internal/history"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/refusal"
@@ -175,7 +176,7 @@ func (sv *Server) historyView(w http.ResponseWriter, r *http.Request) {
 		if current && i == 0 {
 			href = mdtext.PathURL("page", slug)
 		}
-		rows = append(rows, historyRow{E: e, Label: wiki.VersionLabel(e, entries), Current: current && i == 0, Href: href})
+		rows = append(rows, historyRow{E: e, Label: history.VersionLabel(e, entries), Current: current && i == 0, Href: href})
 	}
 	bc := sv.builtInBreadcrumb(rq, "_deleted", "Deleted Pages", "/page/_deleted", "", wiki.Crumb{Label: title, Href: ""})
 	if pageExists {
@@ -222,7 +223,7 @@ func (sv *Server) versionArg(w http.ResponseWriter, r *http.Request, rq *wiki.Re
 	case !sv.wk.Cfg.GitEnabled:
 		http.NotFound(w, r)
 	default:
-		if path = sv.wk.SafePath(slug); !wiki.ShaRE.MatchString(sha) || path == "" {
+		if path = sv.wk.SafePath(slug); !history.ShaRE.MatchString(sha) || path == "" {
 			badRequestPage(w)
 			return "", "", "", nil, false, false
 		}
@@ -243,7 +244,7 @@ func (sv *Server) revisionView(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	i := wiki.VersionIndex(entries, sha)
+	i := history.VersionIndex(entries, sha)
 	content, deleted, found := sv.wk.VersionText(path, entries, sha)
 	gone := false
 	if !found && (past || !wiki.Exists(path)) {
@@ -293,7 +294,7 @@ func (sv *Server) diffView(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	i := wiki.VersionIndex(entries, sha)
+	i := history.VersionIndex(entries, sha)
 	if i < 0 { // no version of the page's log (as revisionView)
 		http.NotFound(w, r)
 		return
@@ -303,8 +304,8 @@ func (sv *Server) diffView(w http.ResponseWriter, r *http.Request) {
 	// (Updates: what changed on a watched page since the user looked). A
 	// version that is none of the page's before this one: the one save.
 	saves, since := 0, ""
-	if base := r.URL.Query().Get("since"); base != "" && wiki.ShaRE.MatchString(base) && i >= 0 {
-		if j := wiki.VersionIndex(entries, base); j > i+1 {
+	if base := r.URL.Query().Get("since"); base != "" && history.ShaRE.MatchString(base) && i >= 0 {
+		if j := history.VersionIndex(entries, base); j > i+1 {
 			if d, ok := sv.wk.GitDiffRange(entries[j].Sha, entries[i].Sha, sv.wk.VersionPath(path, entries, base), sv.wk.VersionPath(path, entries, sha)); ok {
 				diff, found, saves, since = d, true, j-i, entries[j].Time
 			}
@@ -322,7 +323,7 @@ func (sv *Server) diffView(w http.ResponseWriter, r *http.Request) {
 	}
 	when, what := mdtext.RunePrefix(sha, 7), ""
 	if i >= 0 {
-		when, what = entries[i].Time, wiki.VersionLabel(entries[i], entries)
+		when, what = entries[i].Time, history.VersionLabel(entries[i], entries)
 	}
 	bc := sv.builtInBreadcrumb(rq, "_deleted", "Deleted Pages", "/page/_deleted", "", wiki.Crumb{Label: title, Href: mdtext.PathURL("history", slug)}, wiki.Crumb{Label: "Changes", Href: ""})
 	if pageExists {
@@ -362,7 +363,7 @@ func (sv *Server) restoreArg(w http.ResponseWriter, r *http.Request) (slug, sha 
 		http.NotFound(w, r)
 		return "", "", false
 	}
-	if !wiki.ShaRE.MatchString(sha) || sv.wk.SafePath(slug) == "" {
+	if !history.ShaRE.MatchString(sha) || sv.wk.SafePath(slug) == "" {
 		badRequestPage(w)
 		return "", "", false
 	}
@@ -478,7 +479,7 @@ func (sv *Server) apiCommitAll(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		path := filepath.Join(sv.wk.Cfg.Data, f.Filepath)
-		if err := sv.wk.GitCommit(sv.wk.CommitAuthorOf(path, userOf(r).Name), wiki.CommitMessage(f.Filepath), path); err != nil {
+		if err := sv.wk.GitCommit(sv.wk.CommitAuthorOf(path, userOf(r).Name), history.CommitMessage(f.Filepath), path); err != nil {
 			writeJSON(w, http.StatusInternalServerError, M{"error": err.Error(), "committed": len(committed), "files": committed})
 			return
 		}
@@ -515,7 +516,7 @@ func (sv *Server) apiCommitFile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	path := filepath.Join(sv.wk.Cfg.Data, fp)
-	if err := sv.wk.GitCommit(sv.wk.CommitAuthorOf(path, userOf(r).Name), wiki.CommitMessage(fp), path); err != nil {
+	if err := sv.wk.GitCommit(sv.wk.CommitAuthorOf(path, userOf(r).Name), history.CommitMessage(fp), path); err != nil {
 		writeJSON(w, http.StatusInternalServerError, M{"error": err.Error()})
 		return
 	}

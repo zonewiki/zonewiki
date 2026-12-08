@@ -1,0 +1,488 @@
+// The pure part of the git store: log records and entries, files changed,
+// grep hits, timeouts, path arguments, git's exclusions and the commit
+// graph; the wiki's gitstore.go runs git with them.
+
+package history
+
+import (
+	"bufio"
+	"bytes"
+	"context"
+	"fmt"
+	"io"
+	"os"
+	"path"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+	"zonewiki/internal/atomicfile"
+	"zonewiki/internal/commitwords"
+	"zonewiki/internal/gitrepo"
+	"zonewiki/internal/oplog"
+	"zonewiki/internal/people"
+	"zonewiki/internal/place"
+)
+
+// all: every file of e's commit, with what it did to each: those listed,
+// those the log's see didn't take, and those outside its paths.
+func (e LogEntry) All() []FileChange {
+	out := append(slices.Clone(e.hidden), e.Outside...)
+	for i, f := range e.Files {
+		if i < len(e.Kinds) {
+			out = append(out, FileChange{f, e.Kinds[i]})
+		}
+	}
+	return out
+}
+
+// A git that hangs (a stale lock, a slow disk) must not hold its request
+// forever: after this long it counts as failed, which every caller handles.
+const GitTimeout = 60 * time.Second
+
+// PathArgsCount and PathArgsBytes: the most paths, and bytes of them with
+// their ends, that runGitPaths hands git as arguments. Feeding git's
+// standard input takes a goroutine, and with readers keeping the CPUs busy
+// git waited on it under the commit's lock (git add 7 -> 16 ms on 2 CPUs).
+// A page's or a task's commit names a handful of paths, a folder's move
+// or a list's a few dozen; 32 KB is a sixtieth of the smallest usual
+// ARG_MAX (2 MiB), leaving the environment its room.
+const (
+	PathArgsCount = 256
+	PathArgsBytes = 32 << 10
+)
+
+// GitPathsCall: git's arguments for args and paths, and its standard
+// input: the paths after "--" and no input up to PathArgsCount paths and
+// PathArgsBytes bytes, past either --pathspec-from-file with the paths
+// NUL-separated. Both read each path as a pathspec, so --literal-pathspecs
+// in args (or Zonewiki's GIT_LITERAL_PATHSPECS) means the same for both.
+func GitPathsCall(paths []string, args ...string) (argv []string, input string) {
+	args = args[:len(args):len(args)]
+	size := 0
+	for _, p := range paths {
+		size += len(p) + 1
+	}
+	if len(paths) <= PathArgsCount && size <= PathArgsBytes {
+		return append(append(args, "--"), paths...), ""
+	}
+	return append(args, "--pathspec-from-file=-", "--pathspec-file-nul"), strings.Join(paths, "\x00") + "\x00"
+}
+
+// PathShare: the bytes of paths a share of runGitShares holds at most, a
+// tenth of the smallest ARG_MAX of a usual stack, leaving room for the
+// environment.
+const PathShare = 200 << 10
+
+// HasGitDir: whether the wiki's folder has a .git (a folder, or a file or
+// symlink naming the repository), false only where none is there. One
+// that can't be looked at, or a symlink to nothing (an unmounted volume),
+// is an error: git takes it for none and reads the folders above, and
+// GitSetup would make a repository in its place, with a history without
+// the users the lost one had (MissingUsers).
+func HasGitDir(data string) (bool, error) {
+	git := filepath.Join(data, ".git")
+	if _, err := os.Lstat(git); os.IsNotExist(err) {
+		return false, nil
+	}
+	if _, err := os.Stat(git); err != nil {
+		return false, fmt.Errorf("the wiki's %s is there but can't be read (%v): restore the repository it names, "+
+			"or remove it to start a new history", git, err)
+	}
+	return true, nil
+}
+
+// CommitFailed: the error of a git call of a commit that failed, logged.
+func CommitFailed(message, what string, r gitrepo.Result) error {
+	err := fmt.Errorf("git %s for %q failed: %s", what, message, strings.TrimSpace(r.Stderr+" "+r.Stdout))
+	oplog.Logf("%v", err)
+	return err
+}
+
+// Packing: a commit leaves loose objects (git's own packing after a commit
+// is off: package gitrepo), and every PackEvery commits Zonewiki packs them in
+// the background, one run at a time, beside whatever commits meanwhile; and
+// once after the start, when an earlier run left many (PackLoose: a Zonewiki
+// that is stopped while idle may never count PackEvery commits in one run).
+const (
+	PackEvery   = 50
+	PackLoose   = 4 * PackEvery // loose objects, about what PackEvery commits of a task leave
+	PackTimeout = 10 * time.Minute
+	JoinTimeout = 2 * time.Hour // the whole history, on half the processors, beside everything else
+)
+
+// WriteGraph adds the commits since the last pack to the commit-graph,
+// which a log of one path asks (Repo.WriteGraph); without it git reads the
+// history as before, only slower.
+func WriteGraph(repo gitrepo.Repo) {
+	if r := repo.WriteGraph(context.Background(), PackTimeout); r.Code != 0 {
+		oplog.Logf("git: writing the commit-graph failed (the history is read without it, more slowly): %s",
+			strings.TrimSpace(r.Stderr+" "+r.Stdout))
+	}
+}
+
+// ExcludeState keeps Zonewiki's folder .zone/ out of git, all of it: the
+// session key, the caches, the query log, and the settings file, which
+// holds the users and their password hashes (docs/spec/users.md: account
+// data stays out of git); and every folder's temp files of writes under way
+// or cut off (atomicfile.TempGlob), which are no one's change.
+func ExcludeState(wiki string) {
+	excludeFromGit(wiki, "/"+people.StateDirName+"/*")
+	excludeFromGit(wiki, atomicfile.TempGlob)
+}
+
+// UntrackMessage: the subject of Zonewiki's commit that stops git keeping
+// .zone/ (untrackState); Changes tells it in these words (OwnStateCommit).
+var UntrackMessage = commitwords.OwnFilesUntracked.Say()
+
+// GitError: the failure of the git call what ("ls-tree"), nil for none.
+func GitError(what string, r gitrepo.Result) error {
+	if r.Code == 0 {
+		return nil
+	}
+	return fmt.Errorf("git %s: %s", what, strings.TrimSpace(r.Stderr+" "+r.Stdout))
+}
+
+// author: the user log's search printed, "" if it printed nothing. A line
+// without a name (a commit's header names an encoding the name's bytes
+// aren't in, and git's formatting converts from it) is a user too.
+func Author(out string) string {
+	if name := strings.TrimSpace(out); name != "" || out == "" {
+		return name
+	}
+	return "someone"
+}
+
+// PromisorWarning: what git cat-file --batch-all-objects says on stderr in
+// a partial clone (git clone --filter), in git's own words (LC_ALL=C).
+const PromisorWarning = "warning: This repository uses promisor remotes. Some objects may not be loaded.\n"
+
+// excludeFromGit lists entry (e.g. /.zone/*: cache, secret key) in
+// .git/info/exclude, not .gitignore, which would itself show up as an
+// uncommitted change.
+func excludeFromGit(wiki, entry string) {
+	if st, err := os.Stat(filepath.Join(wiki, ".git")); err != nil || !st.IsDir() {
+		return
+	}
+	info := filepath.Join(wiki, ".git", "info")
+	exclude := filepath.Join(info, "exclude")
+	b, err := os.ReadFile(exclude)
+	if err != nil && !os.IsNotExist(err) {
+		oplog.Logf("could not update %s: %v", exclude, err)
+		return
+	}
+	text := string(b)
+	for _, line := range strings.Split(text, "\n") {
+		if line == entry {
+			return
+		}
+	}
+	if text != "" && !strings.HasSuffix(text, "\n") {
+		text += "\n"
+	}
+	_ = os.Mkdir(info, 0o777)
+	if err := os.WriteFile(exclude, []byte(text+entry+"\n"), 0o666); err != nil {
+		oplog.Logf("could not update %s: %v", exclude, err)
+	}
+}
+
+// NoDeltaForUploads tells the wiki's repository (its own
+// .git/info/attributes, which is in no commit) not to look for differences
+// between uploads when it packs: gitrepo.NoDeltaAttributes.
+func NoDeltaForUploads(wiki string) {
+	if st, err := os.Stat(filepath.Join(wiki, ".git")); err != nil || !st.IsDir() {
+		return
+	}
+	info := filepath.Join(wiki, ".git", "info")
+	path := filepath.Join(info, "attributes")
+	b, err := os.ReadFile(path)
+	if err != nil && !os.IsNotExist(err) {
+		oplog.Logf("could not update %s: %v", path, err)
+		return
+	}
+	text, have := string(b), strings.Split(string(b), "\n")
+	var add []string
+	for _, line := range gitrepo.NoDeltaAttributes(place.UploadFolderGlobs()...) {
+		if !slices.Contains(have, line) {
+			add = append(add, line)
+		}
+	}
+	if len(add) == 0 {
+		return
+	}
+	if text != "" && !strings.HasSuffix(text, "\n") {
+		text += "\n"
+	}
+	_ = os.Mkdir(info, 0o777)
+	if err := os.WriteFile(path, []byte(text+strings.Join(add, "\n")+"\n"), 0o666); err != nil {
+		oplog.Logf("could not update %s: %v", path, err)
+	}
+}
+
+// ShaRE: a commit's hash as a request, a tool's argument or an imported file
+// names it: 7 to 40 lowercase hex digits. Asked before such a name is used,
+// so that nothing else (a branch, an option) is taken for one.
+var ShaRE = regexp.MustCompile(`^[0-9a-f]{7,40}$`)
+
+// CommittedRE: the commit git commit says it made, in its first line.
+var CommittedRE = regexp.MustCompile(`^\[[^\]\n]* ([0-9a-f]{7,40})\]`)
+
+// LogRecord: a commit in git log's output with -z and a format that starts
+// with \x1e: the format's text (head), and what git says of its files
+// (fields: --name-status's letter and name, --numstat's counts and name,
+// --name-only's names), each a field of its own. With -z a name is the
+// file's own, whatever it holds; without it git quotes a name with a byte
+// outside ASCII, a quote, a backslash or a control character
+// ("spaces/~/alice/K\303\274ndigung.pdf"), which read as a path is another
+// one: it named no private folder, and Changes showed it to everyone.
+type LogRecord struct {
+	Head   string
+	Fields []string
+}
+
+// LogRecords: the commits of git log -z's output, as LogRecord says. A
+// commit starts after a NUL (or at the start), which no message holds, so
+// a \x1e in a subject (a tag's name in "Rename tag #…") starts none.
+func LogRecords(out string) []LogRecord {
+	var records []LogRecord
+	if !strings.HasPrefix(out, "\x1e") {
+		return nil
+	}
+	for _, record := range strings.Split(out[1:], "\x00\x1e") {
+		records = append(records, logRecordOf(record))
+	}
+	return records
+}
+
+// logRecordOf: one commit of git log -z's output, without the \x1e that
+// starts it.
+func logRecordOf(record string) LogRecord {
+	head, rest, _ := strings.Cut(record, "\x00")
+	rest = strings.TrimPrefix(rest, "\n")
+	var fields []string
+	if rest != "" {
+		fields = strings.Split(strings.TrimSuffix(rest, "\x00"), "\x00")
+	}
+	return LogRecord{head, fields}
+}
+
+// EachLogRecord streams git log -z's output (a format that starts with
+// \x1e) to each, a commit at a time, until each returns true (it has what
+// it wanted) or the output ends; as LogRecords, a commit starts only after
+// a NUL. False when it ended before each had enough.
+func EachLogRecord(out io.Reader, each func(LogRecord) bool) bool {
+	sc := bufio.NewScanner(out)
+	sc.Buffer(make([]byte, 0, 64*1024), logRecordMax)
+	sc.Split(func(data []byte, atEOF bool) (int, []byte, error) {
+		if i := bytes.Index(data, []byte("\x00\x1e")); i >= 0 {
+			return i + 2, data[:i+1], nil // the NUL ends its file names
+		}
+		if atEOF && len(data) > 0 {
+			return len(data), data, nil
+		}
+		return 0, nil, nil
+	})
+	for first := true; sc.Scan(); first = false {
+		record := sc.Text()
+		if first {
+			var ok bool
+			if record, ok = strings.CutPrefix(record, "\x1e"); !ok {
+				return false // not a log of records
+			}
+		}
+		if each(logRecordOf(record)) {
+			return true
+		}
+	}
+	return false
+}
+
+// logRecordMax: the longest commit EachLogRecord reads (its file names: an
+// import of a large wiki is one commit of every page).
+const logRecordMax = 256 << 20
+
+// GitEntry is a commit of a page: its sha, day, relative date, time
+// (YYYY-MM-DD HH:MM), message, author (CommitAuthor), lines added and
+// deleted, and the file's path at that commit (relative to the wiki;
+// another before a rename).
+type GitEntry struct {
+	Sha, Date, Rel, Time, Msg, Author string
+	CommitMark                        // whether an assistant wrote it, which, and where its text is from
+	Added, Deleted                    int
+	Path                              string
+	Created                           bool   // the commit made the file (GitLog asks whether by a rename)
+	MovedFrom                         string // the file's path in another place, which the commit moved it from (GitLog): where its history starts
+}
+
+// FollowMost: how many renames a file's history (GitLog) follows back.
+const FollowMost = 100
+
+// LogEntry is a commit of the wiki: sha, time (YYYY-MM-DD HH:MM), how long
+// ago, message, author (CommitAuthor) and the files it changed (relative
+// to the wiki) and what it did to each (Kinds, a letter a file: A added, M
+// changed, D deleted; a rename is a D and an A); Hidden: how many more it
+// changed that see didn't take, hidden those files (for HideNames);
+// outside: the files it changed that the log's paths didn't ask for, which
+// are no part of Files or Hidden (for HideNames too, and for what is asked
+// of the whole commit: WikiChanges, UndoOffers).
+type LogEntry struct {
+	Sha, Time, Rel, Msg, Author string
+	At                          int64 // when it was committed (unix seconds)
+	CommitMark                        // whether an assistant wrote it, which, and where its text is from
+	TaskMark                          // which tasks it says it changed
+	Files                       []string
+	Kinds                       string
+	Hidden                      int
+	hidden, Outside             []FileChange
+}
+
+// HiddenChanges: the files of e's commit that the log's see didn't take,
+// which its reader doesn't see. For the wiki alone, which holds them
+// against what a message names (HideNames) and what an undo takes back:
+// the access guard refuses the name to every package above it.
+func (e LogEntry) HiddenChanges() []FileChange { return e.hidden }
+
+// AddHidden: c is a file of e's commit its reader doesn't see: counted in
+// Hidden and kept for HiddenChanges (GitLogAll). For the wiki alone, as
+// HiddenChanges.
+func (e *LogEntry) AddHidden(c FileChange) {
+	e.Hidden++
+	e.hidden = append(e.hidden, c)
+}
+
+// LogAllArgs: GitLogAll's git log of batch commits after skip, since
+// that day ("": all) of paths (none: all).
+func LogAllArgs(since string, paths []string, batch, skip int) []string {
+	args := []string{"log", "-z", "-n", strconv.Itoa(batch), "--skip", strconv.Itoa(skip), "--name-status", "--no-renames",
+		"--date=format-local:%Y-%m-%d %H:%M", "--format=\x1e%H\x1f%ad\x1f%ar\x1f%an\x1f%ct\x1f" + MarkFormat + "\x1f" + TasksFormat + "\x1f%s"}
+	if since != "" {
+		args = append(args, "--since="+since+" 00:00")
+	}
+	if len(paths) > 0 {
+		args = append(append(args, "--full-diff", "--"), paths...)
+	}
+	return args
+}
+
+// pathSet: the paths of a log (GitLogAll) to hold a commit's files against,
+// as git matches a literal pathspec: each path as path.Clean leaves it, and
+// whether it takes a folder only, which is what a "/" after it says ("solo/"
+// is no file named solo; "solo" is the file or what is in the folder).
+type pathSet map[string]bool
+
+// PathsOf: the paths as a set, each cleaned once.
+func PathsOf(paths []string) pathSet {
+	set := pathSet{}
+	for _, p := range paths {
+		clean, folderOnly := path.Clean(p), strings.HasSuffix(p, "/")
+		if was, ok := set[clean]; !ok || was {
+			set[clean] = folderOnly
+		}
+	}
+	return set
+}
+
+// Takes: the file (relative to the wiki) is one of the paths or in one
+// that is a folder: the file and each folder around it, looked up; no
+// paths take every file.
+func (s pathSet) Takes(file string) bool {
+	if len(s) == 0 {
+		return true
+	}
+	if folderOnly, ok := s[file]; ok && !folderOnly {
+		return true
+	}
+	for i := strings.LastIndexByte(file, '/'); i > 0; i = strings.LastIndexByte(file[:i], '/') {
+		if _, ok := s[file[:i]]; ok {
+			return true
+		}
+	}
+	_, all := s["."]
+	return all
+}
+
+// FileChange: a file a commit changed (relative to the wiki) and how: 'A'
+// added, 'M' changed, 'D' deleted.
+type FileChange struct {
+	Path string
+	Kind byte
+}
+
+// FileHistory: the commits that changed each file since a commit, as
+// lastCommitsOf asks them file by file, in one git log: an undo of an
+// import asks for thousands of files, a git process each otherwise.
+type FileHistory map[string][]string
+
+// RecentCommits: the wiki's latest commits as Changes asks them whether
+// something was changed again (UndoOffers): files, for each file they
+// changed, those of them that did, newest first; tasks, the tasks each
+// names (its TaskMark), by sha.
+type RecentCommits struct {
+	Files map[string][]string
+	Tasks map[string]TaskMark
+}
+
+// has: the commit sha is among them.
+func (r RecentCommits) Has(sha string) bool {
+	_, ok := r.Tasks[sha]
+	return ok
+}
+
+// A pattern search (GrepPages) gets far less time than other git calls: a
+// pattern that backtracks badly is killed, instead of a whole minute of work.
+var GrepTimeout = 10 * time.Second
+
+// GrepPerl: whether this git has Perl-style patterns (grep -P, built with
+// PCRE); else the wiki's GrepPages uses extended regexes (-E). Found out on
+// the first search (GrepTries, GrepFound).
+var grepPerl struct {
+	sync.Mutex
+	known, perl bool
+}
+
+// GrepTries: the kinds of pattern a search tries in turn, Perl-style
+// (true) first, until one has found out which this git has (GrepFound).
+func GrepTries() []bool {
+	grepPerl.Lock()
+	defer grepPerl.Unlock()
+	if grepPerl.known {
+		return []bool{grepPerl.perl}
+	}
+	return []bool{true, false}
+}
+
+// GrepFound: a search found out whether this git has Perl-style patterns.
+func GrepFound(perl bool) {
+	grepPerl.Lock()
+	grepPerl.known, grepPerl.perl = true, perl
+	grepPerl.Unlock()
+}
+
+// GlobEscapeRE: what a pathspec with glob magic reads as a wildcard, or as
+// its escape, in a folder's name.
+var GlobEscapeRE = regexp.MustCompile(`[*?\[\]\\]`)
+
+// GrepHit is a line of a page that matched.
+type GrepHit struct {
+	Slug   string
+	Number int
+	Line   string
+}
+
+// UncommittedFile is a file with uncommitted changes (modified, added,
+// deleted, untracked): its path in the wiki, and for a page its slug and
+// title; mtime and rel are empty for a deleted file.
+type UncommittedFile struct {
+	Slug, Title, Filepath, Mtime, Rel string
+}
+
+// CommitMessage: the message for committing a file from the uncommitted list.
+func CommitMessage(fp string) string {
+	if strings.HasSuffix(fp, ".md") {
+		return commitwords.PageSaved.Say(strings.TrimSuffix(fp, ".md"))
+	}
+	return commitwords.PageUpdated.Say(fp)
+}

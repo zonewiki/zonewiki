@@ -624,3 +624,18 @@ func UploadFolderGlobs() []string {
 	return []string{"_assets", SpacesDir + "/*/_assets", TaskFilesDir + "/*/_assets", SpacesDir + "/*/" + TaskFilesDir + "/*/_assets",
 		UsersDir + "/*/_assets", UsersDir + "/*/" + TaskFilesDir + "/*/_assets", UsersDir + "/*/*/_assets"}
 }
+
+// TaskFolderRE: a task's id as a folder's name: a uuid as Zonewiki makes them,
+// or what an import brought, as long as it is one plain word.
+var TaskFolderRE = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$`)
+
+// NamesKeptDir: msg may name a path in a user's or a group's folder (or in
+// private/ or groups/), or a task's file, in any case as the wiki's PlaceOf
+// folds it (EqualFold's, which RE2's (?i) shares: "ſpaces/" and
+// "_tasKs/files/", with the Kelvin sign, are such paths, as strings.ToLower
+// doesn't say).
+func NamesKeptDir(msg string) bool { return keptDirRE.MatchString(msg) }
+
+// keptDirRE: a folder of TopNamesKept or the tasks' files, with its "/", in
+// any case (NamesKeptDir).
+var keptDirRE = regexp.MustCompile(`(?i)(?:` + strings.Join(TopNamesKept(), "|") + `|` + TaskFilesDir + `)/`)

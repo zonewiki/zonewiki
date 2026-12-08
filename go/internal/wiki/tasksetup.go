@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 	"zonewiki/internal/commitwords"
+	"zonewiki/internal/history"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
@@ -280,7 +281,7 @@ func (wk *Wiki) TasksChecked() bool {
 		return false
 	}
 	head, found := strings.CutPrefix(strings.TrimSpace(string(mark)), strings.TrimSpace(wk.tasksCheckedMark("")))
-	if !found || !ShaRE.MatchString(head) {
+	if !found || !history.ShaRE.MatchString(head) {
 		return false
 	}
 	dirs := wk.taskDirs()

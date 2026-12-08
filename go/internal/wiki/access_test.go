@@ -1268,7 +1268,7 @@ func TestOnlyAGuideOthersFollowMakesPagesAnAdmins(t *testing.T) {
 
 // A path's first names are read as PlaceOf reads them, in any case as
 // EqualFold folds it, where ſ is s and the Kelvin sign K is k: a commit
-// message that spells a hidden path so is hidden all the same (namesKeptDir
+// message that spells a hidden path so is hidden all the same (place.NamesKeptDir
 // once lower-cased it with strings.ToLower, which keeps ſ, and showed such
 // a message whole), its words say which kind of place it was, and a task's
 // files spelled so are the task's (CanSeePath).

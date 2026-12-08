@@ -76,7 +76,7 @@ func (wk *Wiki) UploadPlace(user Asker, page string) (Place, bool) {
 // a task's id, or a task they don't see, or a folder that is another's or
 // no one's (a task deleted for good).
 func (wk *Wiki) TaskUploadPlace(user Asker, id string) (p Place, ok bool) {
-	if !taskFolderRE.MatchString(id) {
+	if !place.TaskFolderRE.MatchString(id) {
 		return Place{}, false
 	}
 	if wk.Settings().Users == nil {

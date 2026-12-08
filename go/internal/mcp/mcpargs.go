@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 	"zonewiki/internal/asker"
+	"zonewiki/internal/history"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/place"
@@ -471,7 +472,7 @@ func (tl *Tools) similarPages(slug, title string, user asker.Asker) []wiki.PageR
 // changed. After that line, a trailer names the connection the write came
 // through ("Assistant: Claude", "Assistant: MCP token": CommitTrailers),
 // which is what tells the history the model's changes from the user's
-// (commitMarkOf).
+// (history.CommitMarkOf).
 
 // ViaArg: the argument callMCPTool sets to the name of the connection a
 // call came through ("" none: an MCP token). No client sets it: what one
@@ -484,7 +485,7 @@ const ViaArg = "\x00via"
 func mcpMark(args jsonobj.Obj) string {
 	via, _ := jsonobj.As[string](args[ViaArg])
 	source, _ := jsonobj.As[string](args["source"])
-	return " " + wiki.AssistantMark + wiki.CommitTrailers(via, source)
+	return " " + history.AssistantMark + history.CommitTrailers(via, source)
 }
 
 func msgSuffix(args jsonobj.Obj) (string, error) {

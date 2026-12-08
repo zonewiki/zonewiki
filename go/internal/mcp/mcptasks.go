@@ -14,6 +14,7 @@ import (
 	"strings"
 	"zonewiki/internal/asker"
 	"zonewiki/internal/commitwords"
+	"zonewiki/internal/history"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/render"
@@ -1174,7 +1175,7 @@ func (tl *Tools) moveBatch(args jsonobj.Obj, b *tasksBatch, found []string, user
 		for _, t := range tl.wk.TaskFiles.Open(user) {
 			title[t.ID] = t.Title
 		}
-		lines := []string{fmt.Sprintf("Moved %d %s in the user's own order of My tasks, now in this order:", len(found), wiki.Plural(len(found), "task"))}
+		lines := []string{fmt.Sprintf("Moved %d %s in the user's own order of My tasks, now in this order:", len(found), history.Plural(len(found), "task"))}
 		for _, id := range found {
 			lines = append(lines, "- "+title[id]+" ("+shortID(id)+")")
 		}
@@ -1188,7 +1189,7 @@ func (tl *Tools) moveBatch(args jsonobj.Obj, b *tasksBatch, found []string, user
 	if err != nil {
 		return "", err
 	}
-	lines := []string{fmt.Sprintf("Moved %d %s in the manual order, now in this order:", len(moved), wiki.Plural(len(moved), "task"))}
+	lines := []string{fmt.Sprintf("Moved %d %s in the manual order, now in this order:", len(moved), history.Plural(len(moved), "task"))}
 	for _, t := range moved {
 		lines = append(lines, "- "+t.Title+" ("+shortID(t.ID)+")")
 	}
@@ -1264,9 +1265,9 @@ func (tl *Tools) renameTaskListTool(args jsonobj.Obj, base string, user asker.As
 	if err != nil {
 		return "", err
 	}
-	out := fmt.Sprintf("Renamed the list %s to %s, in one commit: %d %s", tasksyntax.CleanList(ref), done.Ref, done.Tasks, wiki.Plural(done.Tasks, "task"))
+	out := fmt.Sprintf("Renamed the list %s to %s, in one commit: %d %s", tasksyntax.CleanList(ref), done.Ref, done.Tasks, history.Plural(done.Tasks, "task"))
 	if len(done.Pages) > 0 {
-		out += fmt.Sprintf(", %d %s (%s)", len(done.Pages), wiki.Plural(len(done.Pages), "page"), strings.Join(done.Pages, ", "))
+		out += fmt.Sprintf(", %d %s (%s)", len(done.Pages), history.Plural(len(done.Pages), "page"), strings.Join(done.Pages, ", "))
 	}
 	return out + ".\n" + base + tasksyntax.ListHref(done.Ref), nil
 }

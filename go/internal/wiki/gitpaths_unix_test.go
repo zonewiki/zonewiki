@@ -10,6 +10,7 @@ import (
 	"strings"
 	"syscall"
 	"testing"
+	"zonewiki/internal/history"
 )
 
 // commandLineBytes: more bytes than a command line holds here: Linux gives
@@ -124,24 +125,24 @@ func gitPathsCallNames(n, size int) []string {
 
 // A short list of paths goes to git as arguments after "--", with nothing
 // on its standard input (feeding it made git wait under the commit's
-// lock); a list past pathArgsCount paths or pathArgsBytes bytes goes on
+// lock); a list past history.PathArgsCount paths or history.PathArgsBytes bytes goes on
 // its standard input, NUL-separated.
 func TestGitPathsCallArgsUpToTheBound(t *testing.T) {
 	t.Parallel()
-	byCount := pathArgsBytes / pathArgsCount / 2 // paths of this size reach the count first
-	byBytes := pathArgsBytes / 8                 // and of this one the bytes
+	byCount := history.PathArgsBytes / history.PathArgsCount / 2 // paths of this size reach the count first
+	byBytes := history.PathArgsBytes / 8                         // and of this one the bytes
 	for _, c := range []struct {
 		name  string
 		paths []string
 		args  bool
 	}{
 		{"one path", []string{"-a b.md"}, true},
-		{"as many paths as the bound", gitPathsCallNames(pathArgsCount, byCount), true},
-		{"one path more", gitPathsCallNames(pathArgsCount+1, byCount), false},
+		{"as many paths as the bound", gitPathsCallNames(history.PathArgsCount, byCount), true},
+		{"one path more", gitPathsCallNames(history.PathArgsCount+1, byCount), false},
 		{"as many bytes as the bound", gitPathsCallNames(8, byBytes), true},
 		{"one byte more", append(gitPathsCallNames(7, byBytes), strings.Repeat("y", byBytes)), false},
 	} {
-		argv, input := gitPathsCall(c.paths, "--literal-pathspecs", "add", "-A")
+		argv, input := history.GitPathsCall(c.paths, "--literal-pathspecs", "add", "-A")
 		lead := []string{"--literal-pathspecs", "add", "-A"}
 		if c.args {
 			if want := append(append(lead, "--"), c.paths...); input != "" || !slices.Equal(argv, want) {
@@ -168,7 +169,7 @@ func TestGitPathsCallOddNamesCommitBothWays(t *testing.T) {
 		filler int // more paths in the same commit
 	}{
 		{"as arguments", 0},
-		{"on stdin", pathArgsCount},
+		{"on stdin", history.PathArgsCount},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
@@ -182,10 +183,10 @@ func TestGitPathsCallOddNamesCommitBothWays(t *testing.T) {
 				names = append(names, fmt.Sprintf("filler-%03d.md", i))
 			}
 			if c.filler > 0 {
-				if _, in := gitPathsCall(names, "add"); in == "" {
+				if _, in := history.GitPathsCall(names, "add"); in == "" {
 					t.Fatal("the long list went as arguments")
 				}
-			} else if _, in := gitPathsCall(names, "add"); in != "" {
+			} else if _, in := history.GitPathsCall(names, "add"); in != "" {
 				t.Fatal("the short list went on stdin")
 			}
 			var paths []string

@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"os"
 	"strings"
+	"zonewiki/internal/history"
 	"zonewiki/internal/mcp"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/place"
@@ -222,7 +223,7 @@ func (sv *Server) apiUpload(w http.ResponseWriter, r *http.Request) {
 func (sv *Server) saveUpload(w http.ResponseWriter, r *http.Request, src io.ReadSeeker, owner wiki.Place, filename string) bool {
 	via := ""
 	if byToken(r) {
-		via = " " + wiki.AssistantMark + wiki.CommitTrailers(viaOf(r), "")
+		via = " " + history.AssistantMark + history.CommitTrailers(viaOf(r), "")
 	}
 	sv.wk.PagesMu.Lock()
 	err := sv.wk.StoreUpload(userOf(r), owner, filename, src, via)

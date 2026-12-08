@@ -22,6 +22,7 @@ import (
 	"strings"
 	"time"
 	"zonewiki/internal/atomicfile"
+	"zonewiki/internal/history"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/people"
 	"zonewiki/internal/tasksyntax"
@@ -171,7 +172,7 @@ func (wk *Wiki) UsageActive(user string) {
 func (wk *Wiki) usageCommit(message string, changed []string) {
 	wk.CountUsage(func(d *UsageDay) {
 		switch {
-		case strings.Contains(message, "\n"+viaTrailerKey+": "):
+		case strings.Contains(message, "\n"+history.ViaTrailerKey+": "):
 			d.AssistantEdits++
 		case !slices.ContainsFunc(changed, func(rel string) bool { return !tasksyntax.IsTaskFile(rel) }):
 			d.TaskEdits++

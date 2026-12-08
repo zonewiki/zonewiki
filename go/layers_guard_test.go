@@ -359,6 +359,63 @@ func TestTasklogicImportsOnlyLeaves(t *testing.T) {
 	}
 }
 
+// historyImports: the packages of Zonewiki the history's pure part
+// (go/internal/history: commit marks and trailers, change facts, log
+// records and entries, last change, version labels) imports, each with why:
+// leaves. It asks no wiki and sees for no reader: what a reader may see of a
+// commit is the wiki's, which hands it the paths.
+var historyImports = map[string]string{
+	"zonewiki/internal/atomicfile":  "the temporary files' glob, which git is told to leave out (ExcludeState)",
+	"zonewiki/internal/commitwords": "the words of Zonewiki's commit subjects, which a commit message and an undo's sentence say",
+	"zonewiki/internal/gitrepo":     "git's result and repository, which a failed commit and the commit graph are told of",
+	"zonewiki/internal/oplog":       "Zonewiki's log, where what git couldn't do is written",
+	"zonewiki/internal/people":      "the state folder's name, which Zonewiki's own commits and git's exclusions spell",
+	"zonewiki/internal/place":       "the upload folders and a task's folder name and the kept folders, which a commit's trailers and messages spell",
+	"zonewiki/internal/taskmodel":   "a task as the task store keeps it, which a change's tasks are",
+	"zonewiki/internal/tasksyntax":  "a task's short title, its file and a list's facts, which a change names",
+}
+
+// historyPackage: package history's files but its tests, held to the disk,
+// so that a file added there is a choice: what Zonewiki makes of git's
+// answers, no operation.
+var historyPackage = []string{"internal/history/changes.go", "internal/history/gitstore.go", "internal/history/lastchange.go",
+	"internal/history/versions.go", "internal/history/words.go"}
+
+// TestHistoryImportsOnlyLeaves: the files of package history, its tests
+// too, import of Zonewiki only what historyImports names (and history
+// itself), and nothing of net/http; its files but the tests are those
+// historyPackage lists.
+func TestHistoryImportsOnlyLeaves(t *testing.T) {
+	names, _ := filepath.Glob("internal/history/*.go")
+	if len(names) == 0 {
+		t.Fatal("no files in internal/history: the guard would pass whatever history imports")
+	}
+	if onDisk := packageFilesOnDisk("internal/history"); !slices.Equal(onDisk, historyPackage) {
+		t.Errorf("package history's files are %q, and historyPackage lists %q: list a new file there only if it is "+
+			"what Zonewiki makes of git's answers, no operation", onDisk, historyPackage)
+	}
+	fset := token.NewFileSet()
+	for _, name := range names {
+		f, err := parser.ParseFile(fset, name, nil, parser.ImportsOnly)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, im := range f.Imports {
+			path, _ := strconv.Unquote(im.Path.Value)
+			if (path == "zonewiki" || path == "zonefiles" || strings.HasPrefix(path, "zonewiki/")) && historyImports[path] == "" && path != "zonewiki/internal/history" ||
+				path == "net/http" || strings.HasPrefix(path, "net/http/") {
+				t.Errorf("%s imports %s: package history imports of Zonewiki only the leaves historyImports names (layers_guard_test.go), "+
+					"and nothing of net/http. What asks the wiki or sees for a reader is package wiki's.", name, path)
+			}
+		}
+	}
+	for path := range historyImports {
+		if !strings.HasPrefix(path, "zonewiki/internal/") {
+			t.Errorf("historyImports names %s, which is no package of go/internal/", path)
+		}
+	}
+}
+
 // semanticImports: the packages of Zonewiki the semantic index
 // (go/internal/semantic) imports, each with why: leaf packages, which
 // import nothing of Zonewiki themselves, and the renderer, which imports
@@ -454,6 +511,7 @@ var wikiImports = map[string]string{
 	"zonewiki/internal/atomicfile":   "a file written so that no reader sees half of it: the registries, the settings' companions, the caches",
 	"zonewiki/internal/commitwords":  "the words of Zonewiki's commit subjects, which a write says and a history reads",
 	"zonewiki/internal/gitrepo":      "git run in the wiki's repository, under a time limit (gitstore.go)",
+	"zonewiki/internal/history":      "what Zonewiki makes of git's answers: commit marks and trailers, log entries, change facts, last change, version labels",
 	"zonewiki/internal/jsonobj":      "JSON read a member at a time: task requests and task files",
 	"zonewiki/internal/mdimport":     "a folder of markdown notes turned into pages and files, for Import pages (imports.go)",
 	"zonewiki/internal/people":       "who the people are: the settings, users, groups, the spaces' files and member lists, which the access code asks (membership.go)",
@@ -534,6 +592,7 @@ func TestWikiImportsOnlyThoseBelow(t *testing.T) {
 var mcpImports = map[string]string{
 	"zonewiki/internal/asker":       "who asks: the asker a tool is called for, which every question of the wiki takes",
 	"zonewiki/internal/commitwords": "the words of a commit's subject, which a tool's write says (a task's, a replace)",
+	"zonewiki/internal/history":     "a commit's trailers and mark, an undo's sentence, version labels and counted words, which a tool's write and answer say",
 	"zonewiki/internal/jsonobj":     "JSON read a member at a time: a tool's arguments, a JSON-RPC message",
 	"zonewiki/internal/mdtext":      "markdown source text: slugs, titles, headings, tags, wikilinks, code, lines",
 	"zonewiki/internal/oplog":       "Zonewiki's log, where a tool's failure the asker isn't told is written",
@@ -602,6 +661,7 @@ func TestMCPImportsOnlyThoseBelow(t *testing.T) {
 var webImports = map[string]string{
 	"zonewiki/internal/asker":        "who asks: the asker a request's session or token makes, which every question of the wiki takes",
 	"zonewiki/internal/commitwords":  "the words of a task's commit subjects, which a handler's write says",
+	"zonewiki/internal/history":      "a commit's message, trailers and mark, a client's name, version labels, which a handler's write and history page say",
 	"zonewiki/internal/jsonobj":      "JSON read a member at a time: a request's body, the task API's requests",
 	"zonewiki/internal/mcp":          "the assistants' tools, whose HTTP door, /mcp, the web is (mcpweb.go)",
 	"zonewiki/internal/mdimport":     "a folder of markdown notes as Import pages plans it, for the form that shows the plan",

@@ -166,10 +166,6 @@ func (wk *Wiki) foldersOnDisk() []string {
 	return out
 }
 
-// taskFolderRE: a task's id as a folder's name: a uuid as Zonewiki makes them, or
-// what an import brought, as long as it is one plain word.
-var taskFolderRE = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$`)
-
 // PlaceOf: the place of the page slug, or of the file rel (slash-separated,
 // relative to the wiki): spaces/~/<user>/… is that user's, spaces/<name>/…
 // the made space's of that name (SpaceName), anything else in spaces/ no
@@ -524,16 +520,6 @@ var privateNameRE = regexp.MustCompile(`(?i)(^|[^` + nameClass + `./~-])((?:` + 
 // nameClass: the letters, digits and marks of a path's name in a commit
 // message (inside a regex's brackets), with "_".
 const nameClass = `\p{L}\p{N}\p{M}_`
-
-// namesKeptDir: msg may name a path in a user's or a group's folder (or in
-// private/ or groups/), or a task's file, in any case as PlaceOf folds it
-// (EqualFold's, which RE2's (?i) shares: "ſpaces/" and "_tasKs/files/",
-// with the Kelvin sign, are such paths, as strings.ToLower doesn't say).
-func namesKeptDir(msg string) bool { return keptDirRE.MatchString(msg) }
-
-// keptDirRE: a folder of keptDirs or the tasks' files, with its "/", in any
-// case (namesKeptDir).
-var keptDirRE = regexp.MustCompile(`(?i)(?:` + keptDirs + `|` + place.TaskFilesDir + `)/`)
 
 // taskFile: rel is a task's file (_tasks/files/<id>/… of any space's
 // folder), whose place is the task's and its space's (seesTaskFilesAt),

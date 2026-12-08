@@ -21,6 +21,7 @@ import (
 	"strconv"
 	"strings"
 	"zonewiki/internal/commitwords"
+	"zonewiki/internal/history"
 	"zonewiki/internal/mdimport"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/oplog"
@@ -1324,9 +1325,9 @@ func (wk *Wiki) ImportOp(user Asker, folder string, plan *mdimport.Plan, src fs.
 	if from == "" {
 		from = BaseName(folder)
 	}
-	message := Counted(len(plan.Pages), "page", "pages")
+	message := history.Counted(len(plan.Pages), "page", "pages")
 	if len(files) > 0 {
-		message += " and " + Counted(len(files), "file", "files")
+		message += " and " + history.Counted(len(files), "file", "files")
 	}
 	kept, err = wk.writePagesOp(user, pagesWrite{pages: pages, message: commitwords.PagesImported.Say(message, from) + suffix, what: to.home, also: written, quiet: true})
 	if err != nil && !WrittenAnyway(err) {
@@ -1426,21 +1427,6 @@ func copyNewFile(src fs.FS, name, dest string) (int64, error) {
 // UndoMost: how many changes one undo takes.
 const UndoMost = 50
 
-// undone: what an undo did: the pages put back as they were (their text
-// before the changes, a deleted page brought back) and those taken away
-// (made by the changes), by slug; the uploads likewise, by their paths in
-// the wiki; and the tasks put back as they were, taken away and brought
-// back, each by its title in quotes (tasklogic.TaskUndo.Title). Sha: the undo's
-// commit (gitCommitSha), "" where none was made.
-type undone struct {
-	Sha                                 string
-	Back, gone                          []string
-	filesBack, filesGone                []string
-	tasksBack, tasksGone, tasksReturned []string
-}
-
-func (u *undone) pages() []string { return append(slices.Clone(u.Back), u.gone...) }
-
 // UndoChangesOp undoes changes of the wiki, commits by their versions:
 // every page they changed is as it was before them, and every task, in one
 // commit ("Undo <version>: <what it said>", "Undo N changes: …"), which is
@@ -1457,7 +1443,7 @@ func (u *undone) pages() []string { return append(slices.Clone(u.Back), u.gone..
 //   - it moved no page (a rename is undone by renaming back, which asks
 //     who may: checkReaders), and isn't the upgrade's re-pointing of the
 //     links to the folders it moved into spaces/ (repointedAtUpgrade);
-//   - it is among the wiki's latest undoWindow commits, as Changes offers
+//   - it is among the wiki's latest history.UndoWindow commits, as Changes offers
 //     it (undoRefusal says these rules, for both);
 //   - no page or upload it changed was changed since by a commit that
 //     isn't among those undone, or holds what isn't committed yet: the undo
@@ -1468,13 +1454,13 @@ func (u *undone) pages() []string { return append(slices.Clone(u.Back), u.gone..
 //
 // check, when given, is asked with the pages before anything is written
 // (the MCP tool's guides).
-func (wk *Wiki) UndoChangesOp(user Asker, versions []string, suffix string, check func(slugs []string) error) (*undone, error) {
+func (wk *Wiki) UndoChangesOp(user Asker, versions []string, suffix string, check func(slugs []string) error) (*history.Undone, error) {
 	plan, err := wk.undoPlanOf(user, versions)
 	if err != nil {
 		return nil, err
 	}
 	if check != nil {
-		if err := check(plan.done.pages()); err != nil {
+		if err := check(plan.done.Pages()); err != nil {
 			return nil, err
 		}
 	}
@@ -1555,7 +1541,7 @@ func (a *undoAsk) shas() []string {
 // counts once.
 func (wk *Wiki) undoAsked(user Asker, versions []string) (*undoAsk, error) {
 	a := &undoAsk{how: map[string]map[string]byte{}, uploads: map[string]Place{}, tasks: map[string][]FileChange{}}
-	recent := wk.latestShas(undoWindow)
+	recent := wk.latestShas(history.UndoWindow)
 	for _, v := range versions {
 		if err := a.take(wk, user, v, recent); err != nil {
 			return nil, err
@@ -1565,7 +1551,7 @@ func (wk *Wiki) undoAsked(user Asker, versions []string) (*undoAsk, error) {
 }
 
 // take: the change the version v names, added to what is asked, or why
-// user can't undo it (undoRefusal; recent: the wiki's latest undoWindow
+// user can't undo it (undoRefusal; recent: the wiki's latest history.UndoWindow
 // commits).
 func (a *undoAsk) take(wk *Wiki, user Asker, v string, recent map[string]bool) error {
 	sha, subject, ok := wk.CommitOf(strings.ToLower(strings.TrimSpace(v)))
@@ -1602,7 +1588,7 @@ func (a *undoAsk) take(wk *Wiki, user Asker, v string, recent map[string]bool) e
 
 // undoRefusal: why user may not undo the commit sha (v: the version it was
 // asked by; subject: its first line; changes: every file it changed;
-// recent: it is among the wiki's latest undoWindow commits), nil when they
+// recent: it is among the wiki's latest history.UndoWindow commits), nil when they
 // may. The one answer Changes' Undo (undoable) and an undo asked directly
 // (undoAsk.take) both give, so the button shows where the ask gets past
 // it; the operation's task rules (mayUndoTask) may still refuse what the
@@ -1641,7 +1627,7 @@ func (wk *Wiki) undoRefusal(user Asker, v, sha, subject string, changes []FileCh
 	case repointedAtUpgrade(subject):
 		return refusal.Refuse(msgUndoUpgrade, short)
 	case !recent:
-		return refusal.Refuse(msgUndoTooOld, short, undoWindow)
+		return refusal.Refuse(msgUndoTooOld, short, history.UndoWindow)
 	}
 	kinds := ""
 	for _, c := range changes {
@@ -1725,7 +1711,7 @@ type undoPlan struct {
 	steps   []undoStep
 	grows   int64
 	tasks   []*tasklogic.TaskUndo
-	done    *undone
+	done    *history.Undone
 }
 
 // shas: the changes, by their commits.
@@ -1756,7 +1742,7 @@ func (p *undoPlan) message() string {
 // (taskUndoPlan). Refused where there is nothing left to put back. Nothing
 // is written.
 func (wk *Wiki) planUndo(a *undoAsk) (*undoPlan, error) {
-	plan := &undoPlan{commits: a.commits, done: &undone{}}
+	plan := &undoPlan{commits: a.commits, done: &history.Undone{}}
 	history, dirty := wk.undoLookups(a.shas(), len(a.files))
 	for _, rel := range a.files {
 		if err := plan.file(wk, a, rel, history, dirty); err != nil {
@@ -1787,7 +1773,7 @@ func (wk *Wiki) planUndo(a *undoAsk) (*undoPlan, error) {
 // file: the page or upload rel in the plan: nothing but the changes asked
 // for changed it since the oldest of them, nothing in it is uncommitted,
 // and then what it was before that one (page, upload).
-func (p *undoPlan) file(wk *Wiki, a *undoAsk, rel string, history fileHistory, dirty uncommitted) error {
+func (p *undoPlan) file(wk *Wiki, a *undoAsk, rel string, history history.FileHistory, dirty uncommitted) error {
 	slug, path := strings.TrimSuffix(rel, ".md"), filepath.Join(wk.Cfg.Data, rel)
 	at, isUpload := a.uploads[rel]
 	if isUpload {
@@ -1836,7 +1822,7 @@ func (p *undoPlan) upload(wk *Wiki, rel, path, newest, oldest string, added bool
 			return nil
 		}
 		p.steps = append(p.steps, s)
-		p.done.filesGone = append(p.done.filesGone, rel)
+		p.done.FilesGone = append(p.done.FilesGone, rel)
 		return nil
 	}
 	before, ok := wk.gitBlob(oldest+"^", rel)
@@ -1850,7 +1836,7 @@ func (p *undoPlan) upload(wk *Wiki, rel, path, newest, oldest string, added bool
 	s.text = &text
 	p.steps = append(p.steps, s)
 	p.grows += int64(len(before) - len(current))
-	p.done.filesBack = append(p.done.filesBack, rel)
+	p.done.FilesBack = append(p.done.FilesBack, rel)
 	return nil
 }
 
@@ -1870,7 +1856,7 @@ func (p *undoPlan) page(wk *Wiki, slug, path, oldest string, made bool) error {
 			return refusal.RefuseAs(refusal.RefusedProtected, msgPageHomeNotDeleted, slug)
 		}
 		p.steps = append(p.steps, undoStep{slug: slug, path: path})
-		p.done.gone = append(p.done.gone, slug)
+		p.done.Gone = append(p.done.Gone, slug)
 		return nil
 	}
 	before, ok := wk.GitShow(oldest+"^", path)
@@ -1888,7 +1874,7 @@ func (p *undoPlan) page(wk *Wiki, slug, path, oldest string, made bool) error {
 // applyUndo does what plan says, in one commit: the tasks checked and put
 // back under the task files' lock, the uploads checked once more under
 // theirs, then every page and upload written.
-func (wk *Wiki) applyUndo(user Asker, plan *undoPlan, suffix string) (*undone, error) {
+func (wk *Wiki) applyUndo(user Asker, plan *undoPlan, suffix string) (*history.Undone, error) {
 	done, message := plan.done, plan.message()
 	var tw *tasklogic.TaskUndoWrite
 	if len(plan.tasks) > 0 {
@@ -1904,9 +1890,9 @@ func (wk *Wiki) applyUndo(user Asker, plan *undoPlan, suffix string) (*undone, e
 		if len(plan.steps) == 0 && len(tw.Back)+len(tw.Gone)+len(tw.Returned) == 0 {
 			return nil, refusal.RefuseAs(refusal.RefusedUnchanged, msgUndoAlreadyPagesAndTasks)
 		}
-		done.tasksBack, done.tasksGone, done.tasksReturned = tw.Back, tw.Gone, tw.Returned
+		done.TasksBack, done.TasksGone, done.TasksReturned = tw.Back, tw.Gone, tw.Returned
 	}
-	if uploads := len(done.filesBack) + len(done.filesGone); uploads > 0 {
+	if uploads := len(done.FilesBack) + len(done.FilesGone); uploads > 0 {
 		// An upload isn't written under PagesMu but under uploadMu (after
 		// the task files' lock, before CommitMu, as StoreUpload takes it
 		// before its commit): each still as these changes left it, so one
@@ -1969,7 +1955,7 @@ const undoBatch = 20
 // what changed each since and whether it holds what isn't committed: at
 // once for more than undoBatch files, else file by file (nil history,
 // nil set).
-func (wk *Wiki) undoLookups(shas []string, files int) (fileHistory, uncommitted) {
+func (wk *Wiki) undoLookups(shas []string, files int) (history.FileHistory, uncommitted) {
 	if files <= undoBatch {
 		return nil, nil
 	}

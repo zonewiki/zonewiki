@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"zonewiki/internal/history"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/place"
 )
@@ -98,7 +99,7 @@ func (wk *Wiki) readDeletions(revs string) ([]DeletedPage, bool) {
 	}
 	deleted := map[string]bool{}
 	var out []DeletedPage
-	for _, record := range LogRecords(r.Stdout) {
+	for _, record := range history.LogRecords(r.Stdout) {
 		sha, parent, date := deletionCommit(record.Head)
 		if parent == "" {
 			continue
@@ -157,7 +158,7 @@ func (wk *Wiki) addDeletedTitles(pages []DeletedPage) {
 	}
 	if len(ask) > 0 {
 		// cat-file --batch: "<sha> blob <size>\n<content>\n" an object, "<name> missing\n" for none.
-		out := wk.RunGitIn(GitTimeout, strings.Join(ask, "\n")+"\n", "cat-file", "--batch").Stdout
+		out := wk.RunGitIn(history.GitTimeout, strings.Join(ask, "\n")+"\n", "cat-file", "--batch").Stdout
 		for _, name := range ask {
 			key := strings.TrimSuffix(name, ".md")
 			line, rest, _ := strings.Cut(out, "\n")
@@ -239,7 +240,7 @@ func (wk *Wiki) LastDeletion(user Asker, slug string) (sha, parent, date string,
 // version user may not read.
 func (wk *Wiki) DeletedVersion(user Asker, slug, sha string) (version, text string, ok bool) {
 	rel := slug + ".md"
-	if !wk.Cfg.GitEnabled || !ShaRE.MatchString(sha) || strings.ContainsAny(rel, "\n\r") || !deletedPageName(slug) || !wk.CanSeeInHistory(user, rel) ||
+	if !wk.Cfg.GitEnabled || !history.ShaRE.MatchString(sha) || strings.ContainsAny(rel, "\n\r") || !deletedPageName(slug) || !wk.CanSeeInHistory(user, rel) ||
 		wk.RunGit("cat-file", "-e", sha+":"+rel).Code == 0 || wk.RunGit("cat-file", "-e", sha+"^:"+rel).Code != 0 ||
 		!wk.movedOut(DeletedPage{Slug: slug, to: wk.wentTo(rel, sha)}) {
 		return "", "", false

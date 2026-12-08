@@ -18,6 +18,7 @@ import (
 	"strings"
 	"time"
 	"zonewiki/internal/asker"
+	"zonewiki/internal/history"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/oplog"
@@ -371,7 +372,7 @@ func (tl *Tools) history(args jsonobj.Obj, base string, user asker.Asker) (strin
 			return "", ToolErr(noWatchMsg)
 		}
 		of := wiki.ChangesOf{Since: since, Under: under, Outside: outside, Watched: watched}
-		if via = wiki.OnOneLine(via, wiki.ClientNameMost); strings.EqualFold(via, "any") {
+		if via = history.OnOneLine(via, history.ClientNameMost); strings.EqualFold(via, "any") {
 			of.Assistant = true
 		} else {
 			of.Via = via
@@ -398,7 +399,7 @@ func (tl *Tools) history(args jsonobj.Obj, base string, user asker.Asker) (strin
 	var rows []string
 	for _, e := range entries[:min(limit, len(entries))] {
 		rows = append(rows, fmt.Sprintf("%s | %s | +%d -%d | %s", mdtext.RunePrefix(e.Sha, 7), e.Time, e.Added, e.Deleted,
-			wiki.CommitWhat(e.Msg, e.CommitMark)+byAuthor(e.Author, e.CommitMark)))
+			history.CommitWhat(e.Msg, e.CommitMark)+byAuthor(e.Author, e.CommitMark)))
 	}
 	shown := fmt.Sprintf("all %d", len(entries))
 	if len(rows) < len(entries) {
@@ -439,17 +440,17 @@ func byAuthor(author string, m wiki.CommitMark) string {
 	if author != "" {
 		who = "by " + author + m.Through()
 	}
-	if who += wiki.FromWhere(m.Source); who == "" {
+	if who += history.FromWhere(m.Source); who == "" {
 		return ""
 	}
 	return " (" + strings.TrimPrefix(who, "; ") + ")"
 }
 
 func versionOf(entries []wiki.GitEntry, version string) int {
-	if !wiki.ShaRE.MatchString(version) {
+	if !history.ShaRE.MatchString(version) {
 		return -1
 	}
-	return wiki.VersionIndex(entries, version)
+	return history.VersionIndex(entries, version)
 }
 
 // pageChange: what one version changed on the page, as a diff.
@@ -570,7 +571,7 @@ func (tl *Tools) recentChanges(of wiki.ChangesOf, limit int, user asker.Asker) (
 		if fresh != nil && fresh(e) {
 			news, anyNews = " | new", true
 		}
-		rows = append(rows, e.Time+" | "+mdtext.RunePrefix(e.Sha, 7)+" | "+wiki.CommitWhat(e.Msg, e.CommitMark)+byAuthor(e.Author, e.CommitMark)+" | "+
+		rows = append(rows, e.Time+" | "+mdtext.RunePrefix(e.Sha, 7)+" | "+history.CommitWhat(e.Msg, e.CommitMark)+byAuthor(e.Author, e.CommitMark)+" | "+
 			strings.Join(labels, ", ")+news)
 	}
 	newSays := ""

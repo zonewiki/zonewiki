@@ -27,6 +27,7 @@ import (
 	"strings"
 	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/commitwords"
+	"zonewiki/internal/history"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/people"
@@ -320,7 +321,7 @@ type uncommittedSave struct {
 func (s uncommittedSave) message() string {
 	switch {
 	case len(s.files) == 1:
-		return CommitMessage(s.files[0])
+		return history.CommitMessage(s.files[0])
 	case s.user != "":
 		return commitwords.FilesSaved.Say(strconv.Itoa(len(s.files)), s.dir)
 	}

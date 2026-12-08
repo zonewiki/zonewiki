@@ -63,7 +63,7 @@ var subjectsLeft = []string{"ChangePageOp"}
 // message with the trailers or the suffix put on).
 var (
 	subjectSayers  = []string{"CommitMessage", "StatusMessage", "MovedMessage", "PageCreatedMessage", "message", "arrivedOnTop"}
-	subjectPassers = map[string]int{"withTrailers": 0, "commitMsg": 0}
+	subjectPassers = map[string]int{"WithTrailers": 0, "commitMsg": 0}
 	subjectFields  = []string{"message"}
 )
 
@@ -73,7 +73,7 @@ var (
 func guardedSources(t *testing.T) map[string]*ast.File {
 	t.Helper()
 	files := map[string]*ast.File{}
-	for _, dir := range []string{".", "../wiki", "../web", "../mcp", "../taskfiles", "../tasklogic"} {
+	for _, dir := range []string{".", "../wiki", "../web", "../mcp", "../taskfiles", "../tasklogic", "../history"} {
 		names, err := filepath.Glob(filepath.Join(dir, "*.go"))
 		if err != nil || len(names) == 0 {
 			t.Fatalf("no Go files in %s (%v)", dir, err)
@@ -376,6 +376,25 @@ func unsaidSubjects(files map[string]*ast.File, entries map[string]bool) []strin
 	return bad
 }
 
+// TestHistorySayersAndPassersAreDeclared: every listed sayer and passer is
+// a function of a guarded package: one moved or renamed out of their reach
+// would be read as no sayer at all, and its returns go unchecked.
+func TestHistorySayersAndPassersAreDeclared(t *testing.T) {
+	declared := map[string]bool{}
+	for _, f := range guardedSources(t) {
+		for _, d := range f.Decls {
+			if fn, ok := d.(*ast.FuncDecl); ok {
+				declared[fn.Name.Name] = true
+			}
+		}
+	}
+	for _, name := range slices.Concat(subjectSayers, slices.Collect(maps.Keys(subjectPassers))) {
+		if !declared[name] {
+			t.Errorf("%s: listed in subjectSayers or subjectPassers, and no guarded package declares it: add its folder to guardedSources, or take it off the list", name)
+		}
+	}
+}
+
 // TestCommitSubjectsAreSaidWithTheTable: no code outside the table
 // builds a commit subject of its own words (the comment at the top), and
 // Say is called on the table's entries alone; every function subjectSayers
@@ -397,7 +416,7 @@ func TestCommitSubjectsAreSaidWithTheTable(t *testing.T) {
 // sayerFolders: the folder of guardedSources that declares each of
 // subjectSayers, so that one of the name declared elsewhere doesn't stand
 // in for it.
-var sayerFolders = map[string]string{"CommitMessage": "../wiki", "StatusMessage": "../tasklogic", "MovedMessage": "../tasklogic",
+var sayerFolders = map[string]string{"CommitMessage": "../history", "StatusMessage": "../tasklogic", "MovedMessage": "../tasklogic",
 	"PageCreatedMessage": ".", "message": "../wiki", "arrivedOnTop": "../web"}
 
 // declaresFunc: a file of files in the folder dir declares a function or

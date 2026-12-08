@@ -21,6 +21,7 @@ import (
 	"net/http"
 	"slices"
 	"time"
+	"zonewiki/internal/history"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/people"
 	"zonewiki/internal/settingsfile"
@@ -137,7 +138,7 @@ func (sv *Server) assistantData(r *http.Request) *assistantView {
 		c.Reach, _, _ = sv.chooseReach(s, userOf(r), c.had, nil)
 		c.Reach.Change = true
 		if sv.wk.Cfg.GitEnabled {
-			c.Changes = changesURL(wiki.ChangesOf{By: name, Via: wiki.ClientName(c.Client)}, 0)
+			c.Changes = changesURL(wiki.ChangesOf{By: name, Via: history.ClientName(c.Client)}, 0)
 		}
 	}
 	if sv.wk.Cfg.GitEnabled {

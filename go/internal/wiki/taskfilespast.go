@@ -20,6 +20,7 @@ import (
 	"time"
 	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/commitwords"
+	"zonewiki/internal/history"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
@@ -46,7 +47,7 @@ const mixedPastRetry = time.Minute
 // visitor, who sees no task. In the main space's folder no one reads what
 // was committed there before the upgrade (closedTaskFilesPast).
 func (wk *Wiki) seesTaskFilesPast(user Asker, rel, id string, p Place, at string) bool {
-	if user.Name == Visitor || !taskFolderRE.MatchString(id) || wk.closedTaskFilesPast(rel, at) {
+	if user.Name == Visitor || !place.TaskFolderRE.MatchString(id) || wk.closedTaskFilesPast(rel, at) {
 		return false
 	}
 	return wk.Sees(p, user)
@@ -246,7 +247,7 @@ func (wk *Wiki) mixedPastOfGit() (taskFilesPast, error) {
 	if log.Code != 0 {
 		return past, fmt.Errorf("git log: %s", strings.TrimSpace(log.Stderr))
 	}
-	for _, record := range LogRecords(log.Stdout) {
+	for _, record := range history.LogRecords(log.Stdout) {
 		for _, name := range record.Fields {
 			name = strings.TrimSpace(name)
 			if id, ok := taskFileAt(name); ok && mainTaskFile(name) {
@@ -319,7 +320,7 @@ func (wk *Wiki) MendTaskFiles() {
 		entries, _ := os.ReadDir(filepath.Join(wk.Cfg.Data, filepath.FromSlash(folder)))
 		for _, e := range entries {
 			id := e.Name()
-			if !e.IsDir() || !taskFolderRE.MatchString(id) {
+			if !e.IsDir() || !place.TaskFolderRE.MatchString(id) {
 				continue
 			}
 			here := folder + "/" + id

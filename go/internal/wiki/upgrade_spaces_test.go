@@ -17,6 +17,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"zonewiki/internal/history"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
@@ -2113,7 +2114,7 @@ func TestMoveToSpacesSavedChangesUndo(t *testing.T) {
 			continue
 		}
 		saved := gitOut(wk, "rev-parse", "HEAD~2")
-		if got := gitOut(wk, "log", "-1", "--format=%an|%s", saved); got != "Zonewiki|"+CommitMessage(edited) {
+		if got := gitOut(wk, "log", "-1", "--format=%an|%s", saved); got != "Zonewiki|"+history.CommitMessage(edited) {
 			t.Errorf("%s: the commits %q", edited, subjects)
 		}
 		err, missing := wk.CheckUndo(AsUser("alice"), []string{saved}), wk.CheckUndo(AsUser("alice"), []string{strings.Repeat("ab", 20)})

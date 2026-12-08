@@ -17,6 +17,7 @@ import (
 	"sync"
 	"time"
 	"zonewiki/internal/commitwords"
+	"zonewiki/internal/history"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/people"
@@ -165,7 +166,7 @@ func (wk *Wiki) CommitOthersDrafts(user Asker, in func(rel string) bool) error {
 	}
 	for _, folder := range tasksyntax.SortedKeys(byGroup) {
 		files := byGroup[folder]
-		msg := CommitMessage(files[0])
+		msg := history.CommitMessage(files[0])
 		if len(files) > 1 {
 			msg = commitwords.FilesSaved.Say(strconv.Itoa(len(files)), folder)
 		}
@@ -179,7 +180,7 @@ func (wk *Wiki) CommitOthersDrafts(user Asker, in func(rel string) bool) error {
 	}
 	for _, owner := range tasksyntax.SortedKeys(byOwner) {
 		files := byOwner[owner]
-		msg := CommitMessage(files[0])
+		msg := history.CommitMessage(files[0])
 		if len(files) > 1 {
 			msg = commitwords.FilesSaved.Say(strconv.Itoa(len(files)), place.UserFolder(owner))
 		}
@@ -218,7 +219,7 @@ func (wk *Wiki) CommitDrafts() {
 		if !wk.IsUncommitted(path) {
 			continue
 		}
-		if err := wk.GitCommit(authors[rel], CommitMessage(rel), path); err != nil {
+		if err := wk.GitCommit(authors[rel], history.CommitMessage(rel), path); err != nil {
 			oplog.Logf("%s's draft of %s couldn't be committed before the exit: %v", authors[rel], rel, err)
 		}
 	}

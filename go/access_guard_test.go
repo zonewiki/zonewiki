@@ -1057,6 +1057,52 @@ func TestOnlyTheWikiTellsTaskNews(t *testing.T) {
 	}
 }
 
+// historyWikiOnly: the names of package history that read or keep the
+// files of a commit its reader doesn't see (GitLogAll's see didn't take
+// them): only the wiki and package history use them, as only the wiki
+// knows who reads (HideNames, an undo). A door that read them would show
+// a reader what is hidden from them.
+var historyWikiOnly = []string{"LogEntry.HiddenChanges", "LogEntry.AddHidden", "CommitSplit", "CommitSplit.Hidden"}
+
+// TestOnlyTheWikiReadsHiddenChanges: the names of historyWikiOnly are used
+// in go/internal/wiki and go/internal/history alone, and no interface
+// outside them declares one of its methods.
+func TestOnlyTheWikiReadsHiddenChanges(t *testing.T) {
+	s, _ := readTypedSource(t)
+	var history *types.Package
+	for _, p := range s.wiki.Imports() {
+		if p.Path() == "zonewiki/internal/history" {
+			history = p
+		}
+	}
+	if history == nil {
+		t.Fatal("package history wasn't read: the guard would pass whatever the source says")
+	}
+	only := map[types.Object]string{}
+	for _, key := range historyWikiOnly {
+		typ, name, _ := strings.Cut(key, ".")
+		obj := history.Scope().Lookup(typ)
+		if tn, ok := obj.(*types.TypeName); ok && name != "" {
+			obj, _, _ = types.LookupFieldOrMethod(tn.Type(), true, history, name)
+		}
+		if obj == nil || !obj.Exported() {
+			t.Fatalf("historyWikiOnly names %s, which package history doesn't have or doesn't export: the guard would pass whatever the source says", key)
+		}
+		only[obj] = key
+	}
+	for id, obj := range s.info.Uses {
+		what, ok := only[obj]
+		if !ok {
+			continue
+		}
+		at := s.fset.Position(id.Pos())
+		if dir := path.Dir(filepath.ToSlash(at.Filename)); dir != "internal/wiki" && dir != "internal/history" {
+			t.Errorf("%s: %s, the files of a commit its reader doesn't see, which only the wiki reads: ask the wiki for what the reader sees", at, what)
+		}
+	}
+	peopleWikiOnlyInterfaces(t, s, only)
+}
+
 // peopleWikiOnlyInterfaces: an interface declared outside the wiki and
 // package people that declares a method named as one of only's methods
 // fails: a value of package people's type would answer it past the wiki

@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"zonewiki/internal/history"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
 )
@@ -66,7 +67,7 @@ func TestStateWithUsersWordsIsOwnerOnly(t *testing.T) {
 func TestGrepTimeout(t *testing.T) {
 	wk := wikitest.New(t, map[string]string{"a": "# A\n"})
 	wk.Cfg.GitEnabled = true
-	wikitest.Set(t, &wiki.GrepTimeout, time.Nanosecond)
+	wikitest.Set(t, &history.GrepTimeout, time.Nanosecond)
 	if _, err := wk.GrepPages(wiki.Asker{}, "(a+)+$", false); err == nil || !strings.Contains(err.Error(), "took longer than") {
 		t.Errorf("err %v", err)
 	}

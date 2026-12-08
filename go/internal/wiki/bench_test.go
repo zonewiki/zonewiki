@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"zonewiki/internal/history"
 	"zonewiki/internal/people"
 	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/wiki"
@@ -27,9 +28,9 @@ func BenchmarkWhoChanged(b *testing.B) {
 		b.Run(fmt.Sprintf("pages=%d,commits=%d", pages, commits), func(b *testing.B) {
 			wk := benchHistory(b, pages, commits)
 			rq := func() *wiki.Req { return &wiki.Req{User: wiki.AsUser("alice")} }
-			old := wiki.LastCommitWait
-			wiki.LastCommitWait = time.Hour
-			b.Cleanup(func() { wiki.LastCommitWait = old })
+			old := history.LastCommitWait
+			history.LastCommitWait = time.Hour
+			b.Cleanup(func() { history.LastCommitWait = old })
 			b.Run("scan", func(b *testing.B) {
 				var before, after runtime.MemStats
 				for range b.N {
@@ -48,7 +49,7 @@ func BenchmarkWhoChanged(b *testing.B) {
 			})
 			b.Run("git-log-alone", func(b *testing.B) { // what of the scan is git's
 				for range b.N {
-					wk.RunGit("log", "-z", "--name-status", "--no-renames", wiki.LastCommitFormat, "HEAD", "--")
+					wk.RunGit("log", "-z", "--name-status", "--no-renames", history.LastCommitFormat, "HEAD", "--")
 				}
 			})
 			b.Run("after-a-commit", func(b *testing.B) {
@@ -117,7 +118,7 @@ func benchHistory(b *testing.B, pages, commits int) *wiki.Wiki {
 		}
 		msg := "Update " + name(page)
 		if c%5 == 0 {
-			msg += " (MCP)" + wiki.CommitTrailers("Claude", "")
+			msg += " (MCP)" + history.CommitTrailers("Claude", "")
 		}
 		u := users[c%3]
 		fmt.Fprintf(&stream, "commit refs/heads/main\nauthor %s <%s@zone> %d +0000\ncommitter Zonewiki <zonewiki@localhost> %d +0000\n", u, u, at, at)
@@ -125,7 +126,7 @@ func benchHistory(b *testing.B, pages, commits int) *wiki.Wiki {
 		fmt.Fprintf(&stream, "M 100644 inline %s\n", name(page))
 		data(fmt.Sprintf("# Page %d\n\nChange %d.\n", page, c))
 	}
-	if r := wk.RunGitIn(wiki.GitTimeout, stream.String(), "fast-import", "--quiet"); r.Code != 0 {
+	if r := wk.RunGitIn(history.GitTimeout, stream.String(), "fast-import", "--quiet"); r.Code != 0 {
 		b.Fatal(r.Stderr)
 	}
 	if r := wk.RunGit("checkout", "-q", "-f", "main"); r.Code != 0 {

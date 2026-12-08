@@ -16,6 +16,7 @@ import (
 	"time"
 	"unicode"
 	"zonewiki/internal/asker"
+	"zonewiki/internal/history"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/refusal"
@@ -464,9 +465,9 @@ func (tl *Tools) renameFolder(folder string, args jsonobj.Obj, base string, user
 	if err != nil {
 		return "", err
 	}
-	head := fmt.Sprintf("Moved folder %s/ to %s/: %s.", folder, newFolder, wiki.Counted(len(moves), "page", "pages"))
+	head := fmt.Sprintf("Moved folder %s/ to %s/: %s.", folder, newFolder, history.Counted(len(moves), "page", "pages"))
 	if len(changed) > 0 {
-		head += " Links to them were updated in " + wiki.Counted(len(changed), "file", "files") + "."
+		head += " Links to them were updated in " + history.Counted(len(changed), "file", "files") + "."
 	}
 	out := []string{head}
 	for _, m := range moves[:min(len(moves), movesShown)] {
@@ -511,9 +512,9 @@ func (tl *Tools) renameTaskTag(args jsonobj.Obj, base string, user asker.Asker) 
 	if done.Merged {
 		verb = "Merged tag #" + plan.Old + " into #" + done.Name
 	}
-	out := fmt.Sprintf("%s, in one commit: %d %s", verb, done.Tasks, wiki.Plural(done.Tasks, "task"))
+	out := fmt.Sprintf("%s, in one commit: %d %s", verb, done.Tasks, history.Plural(done.Tasks, "task"))
 	if len(done.Pages) > 0 {
-		out += fmt.Sprintf(", %d %s (%s)", len(done.Pages), wiki.Plural(len(done.Pages), "page"), strings.Join(done.Pages, ", "))
+		out += fmt.Sprintf(", %d %s (%s)", len(done.Pages), history.Plural(len(done.Pages), "page"), strings.Join(done.Pages, ", "))
 	}
 	return out + ".", nil
 }
@@ -606,7 +607,7 @@ func (tl *Tools) renamePageTool(args jsonobj.Obj, base string, user asker.Asker)
 	}
 	refs := ""
 	if len(changed) > 0 {
-		refs = " Links to it were updated in " + wiki.Counted(len(changed), "file", "files") + "."
+		refs = " Links to it were updated in " + history.Counted(len(changed), "file", "files") + "."
 	}
 	return "Renamed page " + slug + " to " + newS + "." + refs + "\n" + tl.pageInfo(newS, base) + wiki.PendingNote(slug, kept) + left, nil
 }
@@ -733,7 +734,7 @@ func (tl *Tools) undoChangesTool(args jsonobj.Obj, base string, user asker.Asker
 	if more := len(done.Back) - undoPageLines; more > 0 {
 		lines = append(lines, "… and "+strconv.Itoa(more)+" more pages (history lists them)")
 	}
-	out := wiki.UndoneSays(done) + " The undo is a change itself (history), and can be undone."
+	out := history.UndoneSays(done) + " The undo is a change itself (history), and can be undone."
 	if len(lines) > 0 {
 		out += "\n" + strings.Join(lines, "\n")
 	}

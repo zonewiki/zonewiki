@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"zonewiki/internal/history"
 
 	"zonewiki/internal/commitwords"
 )
@@ -63,7 +64,7 @@ func logOf(wk *Wiki, user Asker, rel string) []GitEntry {
 
 // hasSha: whether one of entries is the commit sha.
 func hasSha(entries []GitEntry, sha string) bool {
-	return VersionIndex(entries, sha) >= 0
+	return history.VersionIndex(entries, sha) >= 0
 }
 
 // A page moved from dev to ops: in ops its history is the move alone, for
@@ -86,11 +87,11 @@ func TestAMovedPagesHistoryStartsAtTheMove(t *testing.T) {
 		}
 	}
 	bobs := logOf(wk, bob, "spaces/ops/p.md")
-	if label := VersionLabel(bobs[0], bobs); label != commitwords.MovedInMessage {
+	if label := history.VersionLabel(bobs[0], bobs); label != commitwords.MovedInMessage {
 		t.Errorf("bob's label of the move: %q", label)
 	}
 	alices := logOf(wk, alice, "spaces/ops/p.md")
-	if label := VersionLabel(alices[0], alices); !strings.Contains(label, "spaces/dev/p") {
+	if label := history.VersionLabel(alices[0], alices); !strings.Contains(label, "spaces/dev/p") {
 		t.Errorf("alice's label of the move: %q", label)
 	}
 	for _, u := range []Asker{alice, carol} {
@@ -140,8 +141,8 @@ func TestAPageMovedAwayAndBackReadsOnlyItsSpacesStretches(t *testing.T) {
 	}
 	carols := logOf(wk, carol, "spaces/dev/p.md")
 	for _, e := range carols {
-		if strings.Contains(VersionLabel(e, carols), "ops") {
-			t.Errorf("carol is told of ops: %q", VersionLabel(e, carols))
+		if strings.Contains(history.VersionLabel(e, carols), "ops") {
+			t.Errorf("carol is told of ops: %q", history.VersionLabel(e, carols))
 		}
 	}
 	for _, u := range []Asker{alice, bob} {
@@ -187,7 +188,7 @@ func TestEveryMoveToAnotherSpaceStartsTheHistory(t *testing.T) {
 		}
 	}
 	q := logOf(wk, carol, "spaces/dev/q.md")
-	if len(q) != 1 || VersionLabel(q[0], q) != commitwords.MovedInMessage {
+	if len(q) != 1 || history.VersionLabel(q[0], q) != commitwords.MovedInMessage {
 		t.Errorf("carol's history of a page from alice's own space: %+v", q)
 	}
 

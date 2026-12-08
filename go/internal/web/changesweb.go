@@ -15,6 +15,7 @@ import (
 	"strings"
 	"time"
 	"zonewiki/internal/asker"
+	"zonewiki/internal/history"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/wiki"
@@ -86,7 +87,7 @@ func (sv *Server) changesView(w http.ResponseWriter, r *http.Request) {
 // wiki's users' names.
 func (sv *Server) changesOfQuery(rq *wiki.Req, q url.Values) (wiki.ChangesOf, []string) {
 	of := wiki.ChangesOf{Under: wiki.CleanFolder(q.Get("under")), By: strings.TrimSpace(q.Get("user")),
-		Via: wiki.OnOneLine(q.Get("via"), wiki.ClientNameMost), Assistant: q.Get("assistant") != "", Outside: q.Get("outside") != "",
+		Via: history.OnOneLine(q.Get("via"), history.ClientNameMost), Assistant: q.Get("assistant") != "", Outside: q.Get("outside") != "",
 		Sharing: rq.Sharing}
 	if since := strings.TrimSpace(q.Get("since")); dayRE.MatchString(since) {
 		of.Since = since
@@ -154,11 +155,11 @@ func (sv *Server) changesVias(user asker.Asker, of wiki.ChangesOf, entries []wik
 	}
 	if user.Name != wiki.Visitor {
 		for _, g := range sv.grantsOf(user) {
-			add(wiki.ClientName(g.Client))
+			add(history.ClientName(g.Client))
 		}
 		s := sv.wk.Settings()
 		if u := s.Users[user.Name]; s.Users == nil && s.MCPToken != "" || u != nil && u.MCPToken != "" {
-			add(wiki.TokenVia)
+			add(history.TokenVia)
 		}
 	}
 	for _, e := range entries {
@@ -302,7 +303,7 @@ func (sv *Server) changeDays(entries []wiki.LogEntry, now time.Time, offers map[
 			days, last = append(days, changeDay{Label: label}), day
 		}
 		row := changeRow{Time: clock, Rel: e.Rel, Author: e.Author, Assistant: e.ByAssistant(), Via: e.Via(), Source: e.Source,
-			UndoOffer: offers[e.Sha], What: wiki.CommitWhat(e.Msg, e.CommitMark), Items: sv.wk.ChangeItems(e, ct),
+			UndoOffer: offers[e.Sha], What: history.CommitWhat(e.Msg, e.CommitMark), Items: sv.wk.ChangeItems(e, ct),
 			New: fresh != nil && fresh(e)}
 		days[len(days)-1].Rows = append(days[len(days)-1].Rows, row)
 	}

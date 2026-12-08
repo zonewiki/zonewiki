@@ -89,7 +89,7 @@ func TestImportOpIsOneCommitAndUndoesWhole(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(u.gone) != 3 || len(u.filesGone) != 2 || !slices.Equal(u.Back, []string{"index"}) {
+	if len(u.Gone) != 3 || len(u.FilesGone) != 2 || !slices.Equal(u.Back, []string{"index"}) {
 		t.Errorf("undone: %+v", u)
 	}
 	for _, rel := range []string{"my-vault/index.md", "my-vault/garden.md", "my-vault/deep/notes.md", "_assets/pic.png", "_assets/deck.pdf"} {
