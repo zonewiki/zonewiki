@@ -747,7 +747,7 @@ func configMain(wk *wiki.Wiki, args []string, getenv func(string) string, stdin 
 	}
 	switch args[0] {
 	case "check":
-		s, err := people.LoadSettings(f)
+		s, err := wk.LoadRunning(f)
 		if err != nil {
 			return fail("%v", err)
 		}

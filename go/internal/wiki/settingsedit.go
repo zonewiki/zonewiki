@@ -63,7 +63,7 @@ func (wk *Wiki) saveConfig(f *settingsfile.File, by string, renamed map[string]s
 	parsed, err := people.ParseConfig(f.Text())
 	var s *Settings
 	if err == nil {
-		s, err = people.LoadSettings(parsed)
+		s, err = wk.LoadRunning(parsed)
 	}
 	if err == nil {
 		err = people.KeepsAdmin(SettingsOf(f.Read), s)
