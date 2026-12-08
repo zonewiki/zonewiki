@@ -153,7 +153,7 @@ A user's section, `[user NAME]` (the name: lowercase letters, digits and inner h
 | `disabled` | They can't sign in, their token is refused (`zonewiki user disable`, the Users tab) | `yes`/`no`, `true`/`false`, `1`/`0` | no |
 | `shared` | Several people sign in to this account: its password and token aren't changed in the browser, and it is no admin (Shared accounts, below; `zonewiki user shared`) | as `disabled` | no |
 | `pending` | A sign-up waiting for an admin's approval: disabled until approved (Sign-up, below) | as `disabled` | no |
-| `email` | Their mail address, confirmed: for task mails (Assigning tasks, below), to sign in with instead of the user name (The login page, below) and to tell sign-ups apart (`zonewiki user email`, sign-up, the link that confirms an address) | a bare address (`name@example.org`, `ValidEmail`), no other user's `email` (case aside) | none: no mail |
+| `email` | Their mail address, confirmed: for task mails (Assigning tasks, below), to sign in with instead of the user name (The login page, below) and to tell sign-ups apart (`zonewiki user email`, sign-up, the link that confirms an address) | a bare address in ASCII (`name@example.org`, `ValidEmail`), no other user's `email` (case aside) | none: no mail |
 | `email-pending` | An address set in the browser that its owner hasn't confirmed yet: no mail goes to it but the link (Mail addresses, below) | as `email` | none |
 
 ### A user's mail address
@@ -171,6 +171,7 @@ A confirmed address names its user at the login, in place of the user name (The 
 the settings file is refused with a second one, naming its line (`addressesOwnedOnce`), as with an address that is none, and `zonewiki user email` refuses an address another user has ("carol has the address … already: an address is one user's.");
 sign-up makes no account for an address an account has, and confirming in the browser refuses one another user has (Mail addresses, below).
 An `email-pending` equal to another user's `email` is kept in the file: it names no one at the login, and its confirmation is refused.
+Every comparison of two addresses is one rule (`SameEmail`: lowercase, no spaces around), the file's, the login's and each door's that writes one (`FileEmailOwner`), and an address is ASCII (`ValidEmail`), where lowercasing and case folding agree: a look-alike such as `alİce@example.org` is no address, never a second spelling of `alice@example.org`.
 A wiki whose file holds the same `email` twice from before this rule doesn't start with it, and a running one keeps the settings it had, until one of the two is taken out.
 An import with `--users-only` brings each user's `email` along as `email-pending`: the host a wiki moves to answers for the mail it sends, so each owner confirms there (`importedSettings` in `go/transfer.go`).
 Without it the user gets no mail, whatever they tick on their **Notifications** tab (Notifications, below).
@@ -1082,7 +1083,7 @@ The login page links to it ("No account yet? Sign up"), and the admin page's Use
 ### Asking for an account
 
 `/signup` (signed out; someone signed in is sent home) asks for a mail address, nothing else.
-It must be a bare address (`name@example.org`: no display name, no spaces or commas, a domain with a dot; `ValidEmail`; else 400 "That isn't a mail address. Write it as name@example.org."), at one of `signup-domains` if there are any (refused on the form, 400, naming them: "This wiki takes sign-ups only with an address at …").
+It must be a bare address (`name@example.org`: no display name, no spaces or commas, ASCII only, a domain with a dot; `ValidEmail`; else 400 "That isn't a mail address. Write it as name@example.org."), at one of `signup-domains` if there are any (refused on the form, 400, naming them: "This wiki takes sign-ups only with an address at …").
 Zonewiki then mails the address a link, and the page says "Check your mail".
 The name and password are chosen only after the address is confirmed, so this form tells no one which names exist.
 The link's page does say that a name is taken (The sign-up link, below), as a person choosing one must be told, but only to whoever confirmed an address, and slowly: each refusal there counts as a wrong try.

@@ -596,3 +596,12 @@ class TestOneAddressOneUser:
         r = zonewiki("user", "email", "erin", "ALICE@example.org", data=by_address)
         assert r.returncode == 1 and "alice has the address" in r.stderr and "one user's" in r.stderr
         assert "email" not in section(by_address, "erin")
+
+    def test_a_look_alike_of_a_taken_address_is_refused_in_words(self, client, by_address):
+        # "İ" lowercases to "i" and a dot: the command's own check and the
+        # file's must be one rule, so it is refused as taken or as no
+        # address, never by the file's error after the command's check passed.
+        client.get("/login", headers=HOST)
+        r = zonewiki("user", "email", "erin", "al\u0130ce@example.org", data=by_address)
+        assert r.returncode == 1 and ("alice has the address" in r.stderr or "isn't a mail address" in r.stderr), r.stderr
+        assert "email" not in section(by_address, "erin")

@@ -432,10 +432,8 @@ func (c *userCommand) setEmail(wk *wiki.Wiki) int {
 	case !people.ValidEmail(c.email):
 		return c.fail("%q isn't a mail address (name@example.org).", c.email)
 	}
-	for _, u := range c.f.Users {
-		if u.Name != c.name && strings.EqualFold(u.Values["email"].Value, c.email) {
-			return c.fail("%s has the address %s already: an address is one user's.", u.Name, c.email)
-		}
+	if other := people.FileEmailOwner(c.f, c.email, c.name); other != "" {
+		return c.fail("%s has the address %s already: an address is one user's.", other, c.email)
 	}
 	// Set on the host it is confirmed: whoever runs this owns the server.
 	c.f.Set(c.name, "email", c.email)

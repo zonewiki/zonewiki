@@ -464,12 +464,8 @@ func (s *Settings) Authenticate(name, password string) (named *User, right bool)
 // address has an account; the settings file gives an address to one user
 // at most (addressesOwnedOnce).
 func (s *Settings) UserByEmail(addr string) *User {
-	addr = strings.ToLower(strings.TrimSpace(addr))
-	if addr == "" {
-		return nil
-	}
 	for _, u := range s.Users {
-		if u.Email == addr {
+		if SameEmail(u.Email, addr) {
 			return u
 		}
 	}

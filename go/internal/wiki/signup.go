@@ -309,10 +309,8 @@ func (wk *Wiki) UseSignup(link *WelcomeLink, name, password string) (hash string
 		case f.User(name) != nil:
 			return refusal.Refuse(msgSignupNameTaken, name)
 		}
-		for _, u := range f.Users {
-			if strings.EqualFold(u.Values["email"].Value, link.Email) {
-				return refusal.Refuse(msgSignupAddressTaken)
-			}
+		if people.FileEmailOwner(f, link.Email, "") != "" {
+			return refusal.Refuse(msgSignupAddressTaken)
 		}
 		f.Set(name, "password", hash)
 		if now.SignupRole != people.RoleEditor {

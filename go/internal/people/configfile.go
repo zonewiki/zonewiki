@@ -689,15 +689,15 @@ func fileUsers(f *settingsfile.File) (map[string]*User, error) {
 }
 
 // addressesOwnedOnce: no two users have one confirmed address (email,
-// case aside), or an error naming the second's line: the login takes an
-// address in place of the name (UserByEmail), so it must name one user.
-// An email-pending equal to another's email is no error: it names no
-// one, and confirming it is refused.
+// as SameEmail compares), or an error naming the second's line: the
+// login takes an address in place of the name (UserByEmail), so it must
+// name one user. An email-pending equal to another's email is no error:
+// it names no one, and confirming it is refused.
 func addressesOwnedOnce(f *settingsfile.File) error {
 	owners := map[string]string{}
 	for _, u := range f.Users {
 		email := u.Values["email"]
-		addr := strings.ToLower(strings.TrimSpace(email.Value))
+		addr := emailKey(email.Value)
 		if other, taken := owners[addr]; taken && addr != "" {
 			return lineError(email.Line, "%s's email %s is %s's already: an address is one user's. "+
 				"Take it out of one of them.", u.Name, email.Value, other)
@@ -706,6 +706,28 @@ func addressesOwnedOnce(f *settingsfile.File) error {
 	}
 	return nil
 }
+
+// FileEmailOwner: the user of the file f whose confirmed address (email)
+// addr is, as SameEmail compares, but except; "" for none. The doors
+// that write an address ask it of the file they change (user email,
+// confirming an address, sign-up), with the rule the file is held to.
+func FileEmailOwner(f *settingsfile.File, addr, except string) string {
+	for _, u := range f.Users {
+		if u.Name != except && SameEmail(u.Values["email"].Value, addr) {
+			return u.Name
+		}
+	}
+	return ""
+}
+
+// SameEmail: a and b are one address, case and surrounding spaces aside
+// (emailKey, the one rule of every comparison); "" is no address.
+func SameEmail(a, b string) bool {
+	return emailKey(a) != "" && emailKey(a) == emailKey(b)
+}
+
+// emailKey: an address as it is compared: lowercase, no spaces around.
+func emailKey(addr string) string { return strings.ToLower(strings.TrimSpace(addr)) }
 
 // fileGroups: the file's [group …] sections: what each group includes and
 // who its owners are (nil without any). A group that includes itself, by

@@ -185,3 +185,17 @@ func TestTheFileGivesAnAddressToOneUser(t *testing.T) {
 		t.Errorf("a pending one: %v", err)
 	}
 }
+
+// An address is ASCII: lowercasing then compares as case folding does,
+// and no look-alike ("alİce", "ſam") names another user's address.
+func TestValidEmailTakesASCIIOnly(t *testing.T) {
+	t.Parallel()
+	for _, addr := range []string{"alİce@corp.io", "ſam@corp.io", "jörg@corp.io", "ann@corp.io "} {
+		if ValidEmail(addr) {
+			t.Errorf("ValidEmail(%q)", addr)
+		}
+	}
+	if !ValidEmail("Ann.O'Neil+wiki@Corp.io") {
+		t.Error("an ASCII address is refused")
+	}
+}

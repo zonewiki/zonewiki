@@ -12,6 +12,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"unicode"
 )
 
 const (
@@ -73,9 +74,12 @@ func SameSecret(given, secret string) bool {
 var domainRE = regexp.MustCompile(`^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z][a-z0-9-]*[a-z0-9]$`)
 
 // ValidEmail: a bare address, user@domain, nothing else (no name, no
-// comments), as a mail header can carry it.
+// comments), as a mail header can carry it, in ASCII: an address names
+// an account at the login, and only in ASCII do lowercasing and case
+// folding agree, so no look-alike ("alİce") is another user's address.
 func ValidEmail(s string) bool {
-	if len(s) > 254 || strings.ContainsAny(s, " \t\r\n<>\"(),;:\\[]") {
+	if len(s) > 254 || strings.ContainsAny(s, " \t\r\n<>\"(),;:\\[]") ||
+		strings.ContainsFunc(s, func(r rune) bool { return r > unicode.MaxASCII }) {
 		return false
 	}
 	a, err := mail.ParseAddress(s)

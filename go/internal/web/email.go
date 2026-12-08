@@ -326,10 +326,8 @@ func (sv *Server) emailConfirmRoute(w http.ResponseWriter, r *http.Request) {
 		if fu == nil || cleanEmail(fu.Values["email-pending"].Value) != email {
 			return errors.New("the address was changed meanwhile: this link is for " + email + ".")
 		}
-		for _, other := range f.Users {
-			if other.Name != u.Name && strings.EqualFold(other.Values["email"].Value, email) {
-				return errors.New("another user of this wiki has the address " + email + " already: an address is one user's.")
-			}
+		if people.FileEmailOwner(f, email, u.Name) != "" {
+			return errors.New("another user of this wiki has the address " + email + " already: an address is one user's.")
 		}
 		f.Set(u.Name, "email", email)
 		f.Unset(u.Name, "email-pending")
