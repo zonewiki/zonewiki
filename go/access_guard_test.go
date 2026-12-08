@@ -921,7 +921,7 @@ func TestOnlyTheWikiAsksWhoIsInWhat(t *testing.T) {
 	if s.people == nil {
 		t.Fatal("package people wasn't read: the guard would pass whatever the source says")
 	}
-	lookup := func(key string) types.Object {
+	find := func(key string) types.Object {
 		typ, name, method := strings.Cut(key, ".")
 		if !method {
 			return s.people.Scope().Lookup(key)
@@ -933,13 +933,19 @@ func TestOnlyTheWikiAsksWhoIsInWhat(t *testing.T) {
 		obj, _, _ := types.LookupFieldOrMethod(tn.Type(), true, s.people, name)
 		return obj
 	}
+	lookup := func(key string) types.Object { // an unexported name is no one else's to use: listed, it would guard nothing
+		if obj := find(key); obj != nil && obj.Exported() {
+			return obj
+		}
+		return nil
+	}
 	only, listed := map[types.Object]string{}, map[string]bool{}
 	for typ, names := range peopleWikiOnly {
 		for _, name := range names {
 			key := strings.TrimPrefix(typ+"."+name, ".")
 			obj := lookup(key)
 			if obj == nil {
-				t.Fatalf("peopleWikiOnly names %s, which package people doesn't have: the guard would pass whatever the source says. "+
+				t.Fatalf("peopleWikiOnly names %s, which package people doesn't have or doesn't export: the guard would pass whatever the source says. "+
 					"Name what it is now (its type, its new name).", key)
 			}
 			only[obj], listed[key] = key, true
@@ -947,7 +953,7 @@ func TestOnlyTheWikiAsksWhoIsInWhat(t *testing.T) {
 	}
 	for key := range peopleForAnyone {
 		if obj := lookup(key); obj == nil {
-			t.Errorf("peopleForAnyone names %s, which package people doesn't have: take it out, or name what it is now.", key)
+			t.Errorf("peopleForAnyone names %s, which package people doesn't have or doesn't export: take it out, or name what it is now.", key)
 		} else if listed[key] {
 			t.Errorf("%s is on peopleWikiOnly and on peopleForAnyone: it is one or the other.", key)
 		}
