@@ -315,14 +315,6 @@ type Wiki struct {
 	// LoginThrottle slows down a guesser of passwords, MCPThrottle one of
 	// MCP tokens (Throttle); each its own lock.
 	LoginThrottle, MCPThrottle *Throttle
-	// SignedOut: the sessions signed out, by id, each with the time until
-	// which it is kept; in memory as the file at path has them (only the
-	// server writes it).
-	SignedOut struct {
-		sync.Mutex
-		Path  string
-		Until map[string]time.Time
-	}
 	// SignupsByClient, SignupsInAll: the mails sent for sign-ups in the last
 	// hour, per client and in all (signupsPerClient, signupsPerHour).
 	SignupsByClient, SignupsInAll *hourlyCap

@@ -69,6 +69,14 @@ type Server struct {
 	// confirmsMu with the file lock: one count of the confirmation links
 	// sent at a time (countConfirm).
 	confirmsMu sync.Mutex
+	// signedOut: the sessions signed out, by id, each with the time until
+	// which it is kept; in memory as the file at path has them (only the
+	// server writes it), read at the first ask (loadSignedOut).
+	signedOut struct {
+		sync.Mutex
+		path  string
+		until map[string]time.Time
+	}
 }
 
 // newServer: a server of wk, with what it keeps made.

@@ -42,7 +42,7 @@ func readSignedOut(path string) (map[string]time.Time, error) {
 // loadSignedOut reads the file once per data folder; the caller holds the lock.
 func (sv *Server) loadSignedOut() {
 	path := sv.signedOutPath()
-	if sv.wk.SignedOut.Until != nil && sv.wk.SignedOut.Path == path {
+	if sv.signedOut.until != nil && sv.signedOut.path == path {
 		return
 	}
 	until, err := readSignedOut(path)
@@ -52,15 +52,15 @@ func (sv *Server) loadSignedOut() {
 		fmt.Fprintf(os.Stderr, "Zonewiki: %s: %v\n", filepath.Base(wiki.StateDirIn(sv.wk.Cfg.Data))+"/signed-out", err)
 		until = map[string]time.Time{}
 	}
-	sv.wk.SignedOut.Path, sv.wk.SignedOut.Until = path, until
+	sv.signedOut.path, sv.signedOut.until = path, until
 }
 
 // isSignedOut: the session with this id was signed out.
 func (sv *Server) isSignedOut(id string) bool {
-	sv.wk.SignedOut.Lock()
-	defer sv.wk.SignedOut.Unlock()
+	sv.signedOut.Lock()
+	defer sv.signedOut.Unlock()
 	sv.loadSignedOut()
-	until, found := sv.wk.SignedOut.Until[id]
+	until, found := sv.signedOut.until[id]
 	return found && sv.wk.Now().Before(until)
 }
 
@@ -72,14 +72,14 @@ func (sv *Server) isSignedOut(id string) bool {
 // is never written over it; while it can't be read, the sign-out holds in
 // this process only and is reported as not written.
 func (sv *Server) signOut(id string) error {
-	sv.wk.SignedOut.Lock()
-	defer sv.wk.SignedOut.Unlock()
+	sv.signedOut.Lock()
+	defer sv.signedOut.Unlock()
 	sv.loadSignedOut()
-	until := sv.wk.SignedOut.Until
+	until := sv.signedOut.until
 	until[id] = sv.wk.Now().Add(sessionLifetime).UTC().Truncate(time.Second)
-	disk, err := readSignedOut(sv.wk.SignedOut.Path)
+	disk, err := readSignedOut(sv.signedOut.path)
 	if err != nil {
-		return fmt.Errorf("%s unreadable, sign-out not written: %w", filepath.Base(sv.wk.SignedOut.Path), err)
+		return fmt.Errorf("%s unreadable, sign-out not written: %w", filepath.Base(sv.signedOut.path), err)
 	}
 	for k, t := range disk {
 		if t.After(until[k]) {
@@ -91,9 +91,9 @@ func (sv *Server) signOut(id string) error {
 			delete(until, old)
 		}
 	}
-	if err := os.MkdirAll(filepath.Dir(sv.wk.SignedOut.Path), 0o777); err != nil {
+	if err := os.MkdirAll(filepath.Dir(sv.signedOut.path), 0o777); err != nil {
 		return err
 	}
 	b, _ := json.MarshalIndent(until, "", "  ")
-	return settingsfile.Write(sv.wk.SignedOut.Path, string(b)+"\n")
+	return settingsfile.Write(sv.signedOut.path, string(b)+"\n")
 }

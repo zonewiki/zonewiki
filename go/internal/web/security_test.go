@@ -175,52 +175,53 @@ func serverStateStderr(t *testing.T, f func()) string {
 
 func TestSigningOut(t *testing.T) {
 	wk := wikitest.New(t, nil)
+	sv := web(wk) // its sign-outs are kept by the server: one for the whole test
 	wk.SessionKey = []byte(strings.Repeat("k", 64))
 	at := wikitest.Clock(t, wk, time.Unix(1_000_000, 0))
 	cookieOf := func(w *httptest.ResponseRecorder) string { return w.Result().Cookies()[0].Value }
 	w := httptest.NewRecorder()
-	web(wk).setSession(w, httptest.NewRequest("GET", "/", nil), "")
+	sv.setSession(w, httptest.NewRequest("GET", "/", nil), "")
 	first := cookieOf(w)
 	w = httptest.NewRecorder()
-	web(wk).setSession(w, httptest.NewRequest("GET", "/", nil), "")
+	sv.setSession(w, httptest.NewRequest("GET", "/", nil), "")
 	other := cookieOf(w)
 
 	// Renewed, it is still the same session: signing out the renewed
 	// cookie ends the old copy too, and the other session goes on.
 	*at = at.Add(2 * 24 * time.Hour)
 	w = httptest.NewRecorder()
-	web(wk).renewSession(w, withCookie(first))
+	sv.renewSession(w, withCookie(first))
 	renewed := cookieOf(w)
 	if renewed == first {
 		t.Fatal("not renewed")
 	}
-	web(wk).logout(httptest.NewRecorder(), withCookie(renewed))
+	sv.logout(httptest.NewRecorder(), withCookie(renewed))
 	for _, c := range []string{first, renewed} {
-		if _, ok, _ := web(wk).signedIn(wk.Settings(), withCookie(c)); ok {
+		if _, ok, _ := sv.signedIn(wk.Settings(), withCookie(c)); ok {
 			t.Fatal("a signed-out session passes")
 		}
 	}
-	if _, ok, _ := web(wk).signedIn(wk.Settings(), withCookie(other)); !ok {
+	if _, ok, _ := sv.signedIn(wk.Settings(), withCookie(other)); !ok {
 		t.Fatal("another session was signed out with it")
 	}
 
 	// Read again from the file (a restart).
-	wk.SignedOut.Until = nil
-	if _, ok, _ := web(wk).signedIn(wk.Settings(), withCookie(first)); ok {
+	sv.signedOut.until = nil
+	if _, ok, _ := sv.signedIn(wk.Settings(), withCookie(first)); ok {
 		t.Fatal("forgotten with a restart")
 	}
 
 	// Kept until no cookie of the session can be valid, then dropped.
 	*at = at.Add(sessionLifetime + time.Hour)
-	web(wk).logout(httptest.NewRecorder(), withCookie(other))
-	if len(wk.SignedOut.Until) != 1 {
-		t.Fatalf("kept %d, want only the one just signed out", len(wk.SignedOut.Until))
+	sv.logout(httptest.NewRecorder(), withCookie(other))
+	if len(sv.signedOut.until) != 1 {
+		t.Fatalf("kept %d, want only the one just signed out", len(sv.signedOut.until))
 	}
 
 	// A session without an id is none: it couldn't be signed out.
-	raw, _ := json.Marshal(session{Auth: true, Issued: wk.Now().Unix(), Pw: web(wk).passwordStamp(wk.Settings(), "")})
+	raw, _ := json.Marshal(session{Auth: true, Issued: wk.Now().Unix(), Pw: sv.passwordStamp(wk.Settings(), "")})
 	payload := base64.RawURLEncoding.EncodeToString(raw)
-	if _, ok, _ := web(wk).signedIn(wk.Settings(), withCookie(payload+"."+web(wk).sign(payload))); ok {
+	if _, ok, _ := sv.signedIn(wk.Settings(), withCookie(payload+"."+sv.sign(payload))); ok {
 		t.Fatal("a session without an id passes")
 	}
 }
@@ -365,9 +366,10 @@ func TestUserSession(t *testing.T) {
 // list over the file: the earlier sign-outs stay in it.
 func TestASignOutAfterAnUnreadableLoadKeepsTheEarlierOnes(t *testing.T) {
 	wk := wikitest.New(t, nil)
+	sv := web(wk) // its sign-outs are kept by the server: one for the whole test
 	wikitest.Clock(t, wk, time.Unix(1_000_000, 0))
 	path := wk.StatePath("signed-out")
-	if err := web(wk).signOut("a"); err != nil {
+	if err := sv.signOut("a"); err != nil {
 		t.Fatal(err)
 	}
 	kept, err := os.ReadFile(path)
@@ -379,15 +381,15 @@ func TestASignOutAfterAnUnreadableLoadKeepsTheEarlierOnes(t *testing.T) {
 	if err := os.WriteFile(path, []byte("not json"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	wk.SignedOut.Until = nil
-	web(wk).isSignedOut("a")
-	if err := web(wk).signOut("b"); err == nil {
+	sv.signedOut.until = nil
+	sv.isSignedOut("a")
+	if err := sv.signOut("b"); err == nil {
 		t.Fatal("a sign-out over an unreadable file says nothing")
 	}
 	if b, _ := os.ReadFile(path); string(b) != "not json" {
 		t.Fatalf("the unreadable file was overwritten: %q", b)
 	}
-	if !web(wk).isSignedOut("b") {
+	if !sv.isSignedOut("b") {
 		t.Fatal("the session not written goes on in this process")
 	}
 
@@ -395,7 +397,7 @@ func TestASignOutAfterAnUnreadableLoadKeepsTheEarlierOnes(t *testing.T) {
 	if err := os.WriteFile(path, kept, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := web(wk).signOut("c"); err != nil {
+	if err := sv.signOut("c"); err != nil {
 		t.Fatal(err)
 	}
 	b, _ := os.ReadFile(path)
@@ -416,7 +418,7 @@ func TestASignOutAfterAnUnreadableLoadKeepsTheEarlierOnes(t *testing.T) {
 	if err := os.WriteFile(path, b, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := web(wk).signOut("d"); err != nil {
+	if err := sv.signOut("d"); err != nil {
 		t.Fatal(err)
 	}
 	b, _ = os.ReadFile(path)
@@ -429,8 +431,8 @@ func TestASignOutAfterAnUnreadableLoadKeepsTheEarlierOnes(t *testing.T) {
 	if err := os.WriteFile(path, []byte("null"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	wk.SignedOut.Until = nil
-	if err := web(wk).signOut("e"); err == nil {
+	sv.signedOut.until = nil
+	if err := sv.signOut("e"); err == nil {
 		t.Fatal("a sign-out over a null file says nothing")
 	}
 	if b, _ := os.ReadFile(path); string(b) != "null" {
