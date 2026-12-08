@@ -71,9 +71,9 @@ go/layers_guard_test.go says, and only the web serves HTTP.
   …, mcpargs.go what they share). Nothing of net/http.
 - **internal/wiki**: the operations: pages, tasks, lists, notes, places
   and access, history and undo, refusals and their catalog, settings,
-  users, mail, the wiki's own search, the wiki's start (startup.go). The
-  type Wiki (wiki.go) holds what the process keeps of a wiki; a function
-  that reaches it is a method of *Wiki. Where to look:
+  users, mail, its own search, its start (startup.go). The type Wiki
+  (wiki.go) holds what the process keeps of a wiki; a function that
+  reaches it is a method of *Wiki or its *Store. Where to look:
   - access: place.go (which place a path is; what a place is and where it
     is kept are internal/place), placealias.go, membership.go
     (who is in one for an asker; member lists are internal/people),

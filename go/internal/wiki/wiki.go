@@ -3,11 +3,14 @@
 // environment, the settings in effect and their reloading, the page writes'
 // locks, the page and search caches, the semantic index, the task store,
 // sessions, throttles, connections, the morning mail's state, the usage
-// counts, the watches), and NewWiki. A function that reaches any of it is a
-// method of *Wiki in the file of its area, or of the web's *Server
-// (server.go, as sv.wk) or the tools' *Tools (mcp.go, as tl.wk), or in
-// package main a function that takes wk first; main makes the wiki the
-// process serves, a test makes its own, and no variable holds one.
+// counts, the watches), and NewWiki, which makes it of every layer's parts.
+// A function that reaches a wiki's state is a method of its layer's type in
+// the file of its area, the receiver named for the layer: of the store's
+// *Store (store.go) as st, which the store's files keep to (they name no
+// Wiki), of *Wiki as wk above it, or of the web's *Server (server.go, as
+// sv.wk) or the tools' *Tools (mcp.go, as tl.wk), or in package main a
+// function that takes wk first; main makes the wiki the process serves, a
+// test makes its own, and no variable holds one.
 
 package wiki
 
@@ -40,8 +43,11 @@ import (
 // How code reaches it:
 //
 //   - A function that reaches a wiki's state, itself or through what it
-//     calls, is a method of *Wiki, its receiver called wk: wk.CanSee(…),
-//     wk.Cfg.Data. It lives in the file of its area, not here.
+//     calls, is a method of its layer's type, the receiver named for the
+//     layer: of *Store, called st, in the store's files (st.Cfg.Data,
+//     st.Settings()), which reach nothing of Wiki; of *Wiki, called wk,
+//     above them (wk.CanSee(…), and the store's as wk.Cfg.Data). It lives
+//     in the file of its area, not here.
 //   - A method of another type that reaches it takes wk *Wiki as its first
 //     parameter (p.SeenBy(wk, user)). Where something else calls the method
 //     by its name and can't hand it one (a template, the markdown library,
@@ -77,8 +83,8 @@ import (
 //     and hands it to the helpers it calls. When the test ends, what its
 //     wiki still had running has ended.
 //   - A field's zero value is ready to use where that can be; what has to
-//     be made (a map, a sync.Cond on a field's lock, the task store) is
-//     made in NewWiki.
+//     be made (a map, the task store) is made in NewWiki, and the store's
+//     (the drafts map, a sync.Cond on a lock) in newStore.
 type Wiki struct {
 	// Store: the wiki's store (store.go): its commits, settings, config,
 	// clock, usage and the wait for the requests running. Embedded, so its
