@@ -369,7 +369,6 @@ func peopleNamed(names []string) fmt.Stringer {
 	return namesAnd(names)
 }
 
-
 // ShareTarget: a space a page can go to by Share…, as the page menu's
 // dialog offers it: the name it would have there, the space's title, and
 // the move's question (moveQuestion), which the dialog shows beside it, so
