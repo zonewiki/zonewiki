@@ -93,9 +93,9 @@ go/layers_guard_test.go says, and only the web serves HTTP.
   - history: gitstore.go, versions.go, changes.go, lastchange.go,
     deletedpages.go (the words of the commit subjects are
     internal/commitwords);
-  - refusals: refusal.go, and the texts in messages.go and
-    messages_<area>.go (constants alone; go/messages_guard_test.go; their
-    types are internal/said's);
+  - refusals: the texts in messages.go and messages_<area>.go (constants
+    alone; go/messages_guard_test.go; their types are internal/said's, a
+    refusal is internal/refusal's, refusalalias.go names its type);
   - settings and people: configfile.go (the settings in effect; the
     keys of .zone/config and the users are internal/people),
     settingsedit.go (its edits, the commands' and the browser's), config.go
@@ -153,7 +153,10 @@ go/layers_guard_test.go says, and only the web serves HTTP.
     users, groups and spaces; reads no file, knows no asker),
     internal/people (the settings, users, groups, the spaces' files and
     member lists, who is in what; knows no wiki; its texts are its
-    messages.go; only the wiki asks who is in what).
+    messages.go; only the wiki asks who is in what), internal/refusal (an
+    operation's refusal: its kind and its text of the catalog, Refuse,
+    RefuseAs, RefuseSaid, RefusalOf, ErrNotFound; its own text is its
+    messages.go; imports internal/said alone).
 
 ## public/: the browser code
 

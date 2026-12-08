@@ -259,7 +259,7 @@ The server's code has no variable that holds a wiki: `main` makes the one it ser
 
 Read this before writing a refusal, a question asked first or a message an operation returns (What an operation refuses with is a catalog in `AGENTS.md` is the short form; `TestMessagesAreTheCatalogs` holds it).
 
-**What an operation refuses with is a catalog** (the comments of `go/internal/wiki/messages.go` and `go/internal/wiki/refusal.go`): a refusal is `Refuse(key, values…)`, `RefuseAs(kind, key, values…)` or `RefuseSaid(kind, said)`, and a question asked first `&AskError{key.With(…)}`.
+**What an operation refuses with is a catalog** (the comments of `go/internal/wiki/messages.go` and `go/internal/refusal/refusal.go`): a refusal is `refusal.Refuse(key, values…)`, `refusal.RefuseAs(kind, key, values…)` or `refusal.RefuseSaid(kind, said)`, and a question asked first `&AskError{key.With(…)}`.
 The text is a `message` constant in its area's `go/internal/wiki/messages_*.go`, under the operation it belongs to; one that more than one area uses is in `go/internal/wiki/messages.go`, named without an area's noun.
 The values are names and numbers as they are at the call, or a `said` for words; a helper that says why something can't be done (`ReadOnlyWhy`), or a part of a sentence (`PlaceWho`), returns a `said` (`msgNoPage.With(slug)`).
 No sentence is put together in an operation, and one text is one key.
@@ -586,10 +586,10 @@ It is for questions, not checks: `test`, `e2e` and the rest keep their own one-o
 ```bash
 cd go
 ../run.sh ask gopls workspace_symbol RefuseAs                 # where RefuseAs is declared: file:line:column
-../run.sh ask gopls call_hierarchy refusal.go:LINE:COL        # who calls it (the position of its name)
+../run.sh ask gopls call_hierarchy internal/refusal/refusal.go:LINE:COL  # who calls it (the position of its name)
 ../run.sh ask gopls references wiki.go:LINE:COL               # where Wiki, or a field at its column, is used
-../run.sh ask gopls rename -d refusal.go:LINE:COL refuseWith  # a rename as a diff; -w writes it
-../run.sh ask ast-grep run -l go -p 'RefuseAs($$$)' .         # every call, by syntax rather than text
+../run.sh ask gopls rename -d internal/refusal/refusal.go:LINE:COL refuseWith  # a rename as a diff; -w writes it
+../run.sh ask ast-grep run -l go -p 'refusal.RefuseAs($$$)' . # every call, by syntax rather than text
 ```
 
 A rename changes identifiers only: the guards' lists that name functions as text (`go/access_guard_test.go`, `go/structure_guard_test.go`) and the comments that name the function change in the same commit; a file renamed or moved to another package changes the guards' entries that name it by its path.
