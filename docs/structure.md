@@ -164,7 +164,8 @@ go/layers_guard_test.go says, and only the web serves HTTP.
     tags; a list's name, address and place in words; asks no wiki; its
     texts are its messages.go), internal/tasklogic (the same for the
     pure task logic), internal/history (log entries, commit marks; asks
-    no wiki).
+    no wiki), internal/pagefiles (a page's path, name, links, uploads;
+    asks no wiki).
 
 ## public/: the browser code
 
