@@ -53,12 +53,12 @@ func (sv *Server) hostAllowed(host string) bool {
 // put in the hosts setting if it is one of the wiki's.
 func (sv *Server) hostRefused(w http.ResponseWriter, host string) {
 	name := wiki.HostName(host)
-	sv.wk.RefusedHosts.Lock()
-	if !sv.wk.RefusedHosts.Seen[name] && len(sv.wk.RefusedHosts.Seen) < hostsLogMax {
-		sv.wk.RefusedHosts.Seen[name] = true
+	sv.refusedHosts.Lock()
+	if !sv.refusedHosts.seen[name] && len(sv.refusedHosts.seen) < hostsLogMax {
+		sv.refusedHosts.seen[name] = true
 		oplog.Logf("refused a request for host %q: if Zonewiki is reached by that name, add it to hosts in .zone/config (zonewiki config set hosts %s, with the names it has, comma-separated)", name, name)
 	}
-	sv.wk.RefusedHosts.Unlock()
+	sv.refusedHosts.Unlock()
 	http.Error(w, "Bad Request: Zonewiki isn't reached by the name "+strconv.Quote(name)+
 		". If it is this wiki's, an admin adds it to hosts in the wiki's settings file (zonewiki config set hosts …).", http.StatusBadRequest)
 }
@@ -469,12 +469,12 @@ func (sv *Server) untrustedForwarder(peer netip.Addr) {
 	if !peer.IsPrivate() && !peer.IsLoopback() {
 		return
 	}
-	sv.wk.Forwarders.Lock()
-	defer sv.wk.Forwarders.Unlock()
-	if sv.wk.Forwarders.Seen[peer] || len(sv.wk.Forwarders.Seen) > 100 {
+	sv.forwarders.Lock()
+	defer sv.forwarders.Unlock()
+	if sv.forwarders.seen[peer] || len(sv.forwarders.seen) > 100 {
 		return
 	}
-	sv.wk.Forwarders.Seen[peer] = true
+	sv.forwarders.seen[peer] = true
 	oplog.Logf("requests from %s carry X-Forwarded-For, which Zonewiki ignores from it: if %s is your reverse proxy, "+
 		"add it to trusted-proxies in %s (zonewiki config set trusted-proxies %s), so its clients are told apart "+
 		"when wrong passwords are throttled", peer, peer, wiki.ConfigName(), peer)

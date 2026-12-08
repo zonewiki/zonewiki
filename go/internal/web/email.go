@@ -406,8 +406,8 @@ func (sv *Server) confirmsPath() string { return sv.wk.StatePath("confirms") }
 // confirmsPerUserDay in the last day, or the wiki confirmsPerWikiHour in
 // the last hour.
 func (sv *Server) countConfirm(name string) (bool, error) {
-	sv.wk.ConfirmsMu.Lock()
-	defer sv.wk.ConfirmsMu.Unlock()
+	sv.confirmsMu.Lock()
+	defer sv.confirmsMu.Unlock()
 	if err := os.MkdirAll(filepath.Dir(sv.confirmsPath()), 0o777); err != nil {
 		return false, err
 	}

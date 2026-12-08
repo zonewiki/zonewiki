@@ -3,8 +3,10 @@ package web
 import (
 	"encoding/base64"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"os"
 	"strings"
 	"testing"
@@ -124,6 +126,51 @@ func TestClientKey(t *testing.T) {
 	if got := web(wk).clientKey(r); got != "203.0.113.9" {
 		t.Errorf("two lines: %q", got)
 	}
+}
+
+// A refused host and an untrusted forwarder are told to the log once each
+// for as long as the server runs, not at every request.
+func TestTheServerSaysARefusedHostAndAForwarderOnce(t *testing.T) {
+	wk := wikitest.New(t, nil)
+	sv := web(wk)
+	logged := serverStateStderr(t, func() {
+		for range 3 {
+			sv.hostRefused(httptest.NewRecorder(), "nas.local:5000")
+			sv.untrustedForwarder(netip.MustParseAddr("172.17.0.1"))
+		}
+		sv.hostRefused(httptest.NewRecorder(), "other.local")
+	})
+	if n := strings.Count(logged, `refused a request for host "nas.local"`); n != 1 {
+		t.Errorf("a refused host told %d times:\n%s", n, logged)
+	}
+	if n := strings.Count(logged, `refused a request for host "other.local"`); n != 1 {
+		t.Errorf("another refused host told %d times:\n%s", n, logged)
+	}
+	if n := strings.Count(logged, "requests from 172.17.0.1 carry X-Forwarded-For"); n != 1 {
+		t.Errorf("an untrusted forwarder told %d times:\n%s", n, logged)
+	}
+}
+
+// serverStateStderr: what f writes on standard error, Zonewiki's log
+// among it. It swaps os.Stderr, the process's: never from a test that runs
+// in parallel.
+func serverStateStderr(t *testing.T, f func()) string {
+	t.Helper()
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	was := os.Stderr
+	os.Stderr = w
+	done := make(chan string)
+	go func() {
+		b, _ := io.ReadAll(r)
+		done <- string(b)
+	}()
+	f()
+	os.Stderr = was
+	w.Close()
+	return <-done
 }
 
 func TestSigningOut(t *testing.T) {

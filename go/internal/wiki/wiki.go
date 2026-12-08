@@ -12,7 +12,6 @@
 package wiki
 
 import (
-	"net/netip"
 	"os"
 	"path/filepath"
 	"sync"
@@ -316,18 +315,6 @@ type Wiki struct {
 	// LoginThrottle slows down a guesser of passwords, MCPThrottle one of
 	// MCP tokens (Throttle); each its own lock.
 	LoginThrottle, MCPThrottle *Throttle
-	// Forwarders: the untrusted peers that sent X-Forwarded-For, said once
-	// each.
-	Forwarders struct {
-		sync.Mutex
-		Seen map[netip.Addr]bool
-	}
-	// RefusedHosts: the names a request was refused for, each told to the
-	// log once (hostRefused), the first hostsLogMax.
-	RefusedHosts struct {
-		sync.Mutex
-		Seen map[string]bool
-	}
 	// SignedOut: the sessions signed out, by id, each with the time until
 	// which it is kept; in memory as the file at path has them (only the
 	// server writes it).
@@ -369,9 +356,6 @@ type Wiki struct {
 	// grantsMu with the file lock: one change of the connections at a time,
 	// the server's and a command's.
 	grantsMu sync.Mutex
-	// ConfirmsMu with the file lock: one count of the confirmation links
-	// sent at a time (countConfirm).
-	ConfirmsMu sync.Mutex
 	// digestState: .zone/digest.json, user → digestSent. Lost with Zonewiki's
 	// folder, the next morning's mail tells of the last day.
 	digestState struct {
@@ -566,8 +550,6 @@ func NewWiki() *Wiki {
 	wk.UploadTickets.ByHash = map[string]UploadTicket{}
 
 	wk.LoginThrottle, wk.MCPThrottle = NewThrottle(), NewThrottle()
-	wk.Forwarders.Seen = map[netip.Addr]bool{}
-	wk.RefusedHosts.Seen = map[string]bool{}
 	wk.SignupsByClient, wk.SignupsInAll = newHourlyCap(signupsPerClient), newHourlyCap(signupsPerHour)
 	wk.linksMade = newHourlyCap(LinksPerHour)
 	wk.WelcomeThrottle = NewThrottle()

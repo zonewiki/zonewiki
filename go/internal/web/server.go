@@ -54,12 +54,29 @@ type Server struct {
 	}
 	// changeLookups counts the times git was asked (the tests').
 	changeLookups atomic.Int64
+	// forwarders: the untrusted peers that sent X-Forwarded-For, said once
+	// each.
+	forwarders struct {
+		sync.Mutex
+		seen map[netip.Addr]bool
+	}
+	// refusedHosts: the names a request was refused for, each told to the
+	// log once (hostRefused), the first hostsLogMax.
+	refusedHosts struct {
+		sync.Mutex
+		seen map[string]bool
+	}
+	// confirmsMu with the file lock: one count of the confirmation links
+	// sent at a time (countConfirm).
+	confirmsMu sync.Mutex
 }
 
 // newServer: a server of wk, with what it keeps made.
 func newServer(wk *wiki.Wiki) *Server {
 	sv := &Server{wk: wk}
 	sv.pageChanges.pages = map[string]wiki.ChangeFacts{}
+	sv.forwarders.seen = map[netip.Addr]bool{}
+	sv.refusedHosts.seen = map[string]bool{}
 	return sv
 }
 
