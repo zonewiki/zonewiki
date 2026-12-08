@@ -1902,6 +1902,18 @@ func checkLayerFolderWithTests(t *testing.T, im *internalImporter, dir string) *
 		if match, err := build.Default.MatchFile(dir, filepath.Base(name)); err != nil {
 			t.Fatal(err)
 		} else if !match {
+			// Not built on this system (darwin is released too), so not type-checked: it may hold only code that
+			// imports nothing of Zonewiki's, which can't reach a wiki or its store.
+			f, err := parser.ParseFile(im.s.fset, name, nil, parser.ImportsOnly)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, spec := range f.Imports {
+				if strings.HasPrefix(strings.Trim(spec.Path.Value, `"`), "zonewiki/") {
+					t.Fatalf("%s is not built on %s, so the guard can't read it, and it imports %s: keep code that may reach the wiki in files every system builds",
+						name, build.Default.GOOS, spec.Path.Value)
+				}
+			}
 			continue
 		}
 		f, err := parser.ParseFile(im.s.fset, name, nil, 0)
