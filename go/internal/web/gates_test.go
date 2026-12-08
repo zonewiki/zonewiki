@@ -256,6 +256,7 @@ func TestSetupRouteClosedSendsHome(t *testing.T) {
 			wk, _ := wikitest.ConfigWiki(t, c.config)
 			wikitest.Set(t, &wk.Cfg.AllowRemote, c.remote)
 			sv := web(wk)
+			before := wk.Settings().PasswordHash
 			for _, m := range []string{"GET", "POST"} {
 				req := httptest.NewRequest(m, "/setup", strings.NewReader(url.Values{"password": {"taken-over-1"}}.Encode()))
 				req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
@@ -265,7 +266,7 @@ func TestSetupRouteClosedSendsHome(t *testing.T) {
 					t.Errorf("%s /setup: %d to %q", m, w.Code, w.Header().Get("Location"))
 				}
 			}
-			if wk.Settings().PasswordHash != "" && wiki.CheckPassword("taken-over-1", wk.Settings().PasswordHash) {
+			if wk.Settings().PasswordHash != before {
 				t.Error("the form set the password")
 			}
 		})
