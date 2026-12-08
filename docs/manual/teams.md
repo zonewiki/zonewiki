@@ -53,6 +53,8 @@ Your address is at the top of the same tab.
 A new address replaces the old one at once, and waits for its own confirmation.
 The full rules: [Mail addresses](../spec/users.md#mail-addresses).
 
+Some wikis, a hosted one mostly, ask every account for a confirmed address: there, signed in without one, you land on this tab, which says "Confirm your mail address to go on", until you have confirmed it ([Requiring a mail address](../spec/users.md#requiring-a-mail-address)).
+
 ### Changing your password
 
 Choose **Settings** in the user menu, then the **Password** tab (the `?` shortcuts dialog links to it too).

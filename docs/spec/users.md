@@ -1264,7 +1264,7 @@ So a new route is closed to them until it is listed (fail closed).
 What needs no login (`authExempt`: `/login`, `/logout`, `/mcp`, `/public/…`, OAuth's calls) never has a session's user, and a request with an MCP token (`byToken`) is let through.
 The refusal is `MsgEmailRequired` (`go/internal/wiki/messages.go`); the check of mail at start and reload is `requireEmailRefused` (`go/internal/wiki/config.go`).
 
-Tests: `tests/test_require_email.py`; `TestRequireEmail…` in `go/internal/people` and `go/internal/web`.
+Tests: `tests/test_require_email.py`; `TestRequireEmail…` in `go/internal/wiki` and `go/internal/web`.
 
 ### Change password
 
