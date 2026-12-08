@@ -46,7 +46,7 @@ var subjectTakers = map[string][]int{
 	"movePage": {5}, "moveFolder": {3}, "moveListTo": {3},
 	"deletePlaceFolder": {3}, "removePlaceFolder": {2}, "moveFolderInto": {4, 5},
 	"commitApart": {1}, "ReorderTasks": {3}, "DeleteTasksLocked": {2}, "ReplacePagesOp": {2},
-	"WriteOpenLocked": {2}, "writeBoth": {3}, "commitTasks": {1}, "CreateTask": {2}, "AddComment": {3},
+	"WriteOpenLocked": {2}, "writeBoth": {3}, "commitTasks": {1}, "CreateTask": {2}, "writeNewTaskLocked": {3}, "AddComment": {3},
 	"DeleteTask": {2}, "TagTasks": {4}, "ReorderMine": {1}, "PositionMine": {3},
 }
 
