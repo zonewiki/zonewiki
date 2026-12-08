@@ -288,10 +288,10 @@ func TestASpacesTasksInNoListCloseWithItsEndAndComeBackWithRestore(t *testing.T)
 			if openByID(wk, "alice")["t1"] != nil {
 				t.Error("alice sees the ended space's task")
 			}
-			if a, _, err := wk.restoreAsk(alice, mustSpace(t, wk, "garden")); err != nil || !strings.Contains(a.String(), c.back) {
+			if a, err := wk.restoreAsk(alice, mustSpace(t, wk, "garden")); err != nil || !strings.Contains(a.String(), c.back) {
 				t.Errorf("restore asks %q, %v", a, err)
 			}
-			if err := wk.RestoreSpaceOp(alice, "garden", wk.RestoreSpaceYes(alice, "garden")); err != nil {
+			if err := wk.RestoreSpaceOp(alice, "garden", restoreSpaceYes(wk, alice, "garden")); err != nil {
 				t.Fatal(err)
 			}
 			if openByID(wk, "alice")["t1"] == nil {
@@ -313,7 +313,7 @@ func TestARestoreIsRefusedOnTaskFilesItCantRead(t *testing.T) {
 		t.Fatal(err)
 	}
 	putTestFile(t, wk, "spaces/garden/_tasks/tasks.json", "{not json")
-	if yes := wk.RestoreSpaceYes(alice, "garden"); yes != "" {
+	if yes := restoreSpaceYes(wk, alice, "garden"); yes != "" {
 		t.Errorf("a yes to restore: %q", yes)
 	}
 	if err := wk.RestoreSpaceOp(alice, "garden", ""); err == nil || !strings.Contains(err.Error(), "spaces/garden/_tasks/ can't be read") {

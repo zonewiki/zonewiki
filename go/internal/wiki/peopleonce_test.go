@@ -462,7 +462,7 @@ func TestWhoIsInWhatAnswersAChangeAtOnce(t *testing.T) {
 		{"a space ended", nil, func(t *testing.T, wk *Wiki) {
 			wk.PagesMu.Lock()
 			defer wk.PagesMu.Unlock()
-			yes := wk.EndSpaceYes(AsUser("root"), "s2", "", "", "")
+			yes := endSpaceYes(wk, AsUser("root"), "s2", "", "", "")
 			if _, err := wk.EndSpaceOp(AsUser("root"), "s2", "", "", "", yes, false); err != nil {
 				t.Fatal(err)
 			}

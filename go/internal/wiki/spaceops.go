@@ -459,7 +459,8 @@ func (ss sentences) String() string {
 // user, who manages it. A space keeps an owner: a list without an entry
 // that owns is refused. A change that takes the space from anyone, or
 // shows it to anyone new, is asked first (AskError) unless confirmed is the
-// yes to this change from the list it has now (SpaceMembersYes): a yes to
+// Digest of the question it returns (membersAsked), asked from the list it
+// has now: a yes to
 // one list is none to another, nor to the same list once another owner
 // has changed it meanwhile, nor once the people it named have changed.
 // The question is asked, and its yes checked, on the list in the space's
@@ -482,17 +483,6 @@ func (wk *Wiki) SpaceMembersOp(user Asker, name string, entries []SpaceEntry, co
 		}
 		return entries, nil
 	})
-}
-
-// SpaceMembersYes: what a yes to setting the space name's member list to
-// entries is (SpaceMembersOp), for the form that says yes: the Digest of
-// its question as the list its file has now asks it (membersAsked); ""
-// where it asks nothing.
-func (wk *Wiki) SpaceMembersYes(name string, entries []SpaceEntry) string {
-	if asked := wk.membersAsked(readSpace(wk.StatePath(spaceFilesDir, name), name), entries); asked != nil {
-		return asked.Digest()
-	}
-	return ""
 }
 
 // membersAsked: the question of changing the space was's member list to
@@ -703,8 +693,8 @@ type spaceEnd struct {
 // sees them while it is ended (seesTasksAt), and Restore brings them back
 // as they were; a task folder that can't be read refuses the end, naming
 // the file. Asked first (AskError), an end of a space with nothing in
-// it too, unless confirmed is what the question was about
-// (endChoice: the pages, the lists and the people it named too). Then its name leaves every connection's limit, and
+// it too, unless confirmed is the yes to that question (endAsked: of the
+// space, the pages, the lists and the people it named too). Then its name leaves every connection's limit, and
 // its file is kept with ended = yes: the name stays taken, and the space
 // is closed, read by its members as its list stands. Returns the folder its pages are in now ("" when none moved).
 // sharing: the browser is in sharing mode, where the question to one alone
@@ -728,8 +718,8 @@ func (wk *Wiki) EndSpaceOp(user Asker, name, pages, to, folderText, confirmed st
 		return "", err
 	}
 	end.makePrivate = end.makePrivate && !sharing // sharing mode offers none
-	if confirmed != wk.endChoice(end, to) {
-		return "", &AskError{said: wk.endAsk(end)}
+	if asked := wk.endAsked(end, to); confirmed != asked.Digest() {
+		return "", asked
 	}
 	return wk.endSpace(user, end, func(edit spaceEdit) error { return wk.editHeldSpaceFile(path, user.Name, name, edit) })
 }
@@ -781,30 +771,19 @@ func EndSpaceChoice(pages, to, folder string) string {
 	return pages
 }
 
-// EndSpaceYes: what a yes to the end of the space name as user asked for
-// it is (endChoice), for the form that says yes; "" where the end is
-// refused.
-func (wk *Wiki) EndSpaceYes(user Asker, name, pages, to, folderText string) string {
-	end, err := wk.planSpaceEnd(user, name, pages, to, folderText)
-	if err != nil {
-		return ""
-	}
-	return wk.endChoice(end, to)
-}
-
-// endChoice: what a yes to the end is a yes to: its question, and as its
-// facts the space's name, the choice (EndSpaceChoice), the pages it
+// endAsked: the end's question (endAsk), with what its yes is to besides
+// its words: as its facts the space's name, the choice (EndSpaceChoice), the pages it
 // deletes or moves and the people its question is of (who loses them, or
 // who sees them where they go), as its Digest: a yes to it is none to
 // another space of the same title, and holds no longer once another page
 // is there or another person would read them.
-func (wk *Wiki) endChoice(end spaceEnd, to string) string {
+func (wk *Wiki) endAsked(end spaceEnd, to string) *AskError {
 	who := end.place
 	if end.pages == SpacePagesMove {
 		who = end.to
 	}
-	return (&AskError{said: wk.endQuestion(end), facts: fmt.Sprintf("end %q\nchoice %q\npaths %q\nseers %q",
-		end.name, EndSpaceChoice(end.pages, to, end.folder), end.paths, wk.PlaceSeers(who))}).Digest()
+	return &AskError{said: wk.endAsk(end), facts: fmt.Sprintf("end %q\nchoice %q\npaths %q\nseers %q",
+		end.name, EndSpaceChoice(end.pages, to, end.folder), end.paths, wk.PlaceSeers(who))}
 }
 
 // planSpaceEnd: the end of the space name as user asked for it, checked:
@@ -925,8 +904,7 @@ func (wk *Wiki) endAsk(end spaceEnd) said {
 }
 
 // endQuestion: End's question without what endAsk adds for one alone in
-// the space, which follows from the people it names: what a yes is a yes
-// to (endChoice), in sharing mode too.
+// the space, which follows from the people it names.
 func (wk *Wiki) endQuestion(end spaceEnd) said {
 	var ask said
 	switch {
@@ -1006,7 +984,7 @@ func madePrivateRefused(sp Space) error {
 // It shows the space to people again, so it is asked first (AskError):
 // who will see it, and that it brings back no page (its Deleted Pages
 // restore them) and no connection's limit its end took its name out of;
-// confirmed is the yes to that question (RestoreSpaceYes), checked under
+// confirmed is the yes to that question (its Digest), checked under
 // the file's lock. To who isn't in it and isn't an admin there is no such
 // space; a member who doesn't restore it is told why.
 func (wk *Wiki) RestoreSpaceOp(user Asker, name, confirmed string) error {
@@ -1044,34 +1022,26 @@ func (wk *Wiki) restoreRefused(user Asker, was Space, confirmed string) error {
 	if !was.Ended {
 		return nil
 	}
-	ask, yes, err := wk.restoreAsk(user, was)
+	ask, err := wk.restoreAsk(user, was)
 	switch {
 	case err != nil:
 		return err
-	case confirmed != yes:
-		return &AskError{said: ask}
+	case confirmed != ask.Digest():
+		return ask
 	}
 	return nil
-}
-
-// RestoreSpaceYes: what a yes to restoring the space name as user asks
-// it is (RestoreSpaceOp), for the form that says yes: the digest of its
-// question, as its file has it now; "" where it is refused.
-func (wk *Wiki) RestoreSpaceYes(user Asker, name string) string {
-	_, yes, _ := wk.restoreAsk(user, readSpace(wk.StatePath(spaceFilesDir, name), name))
-	return yes
 }
 
 // restoreAsk: what restoring the ended space sp asks first, of user: whom
 // it shows the space to again (its list's people, more than eight by
 // their number) and its lists coming back as they were (spaceTasks: one
 // that can't be read refuses, naming it), named to who is in it, counted
-// to an admin who isn't; and the yes to it: the question's Digest with the
-// space's name and the list as its facts, so a yes is none to another
+// to an admin who isn't, with the space's name and the list as its facts:
+// its Digest is the yes to it, so a yes is none to another
 // space of the same title and holds no longer once the list, its people
 // or its lists are other. One that was archived comes back archived, and its
 // question says so.
-func (wk *Wiki) restoreAsk(user Asker, sp Space) (said, string, error) {
+func (wk *Wiki) restoreAsk(user Asker, sp Space) (*AskError, error) {
 	ask := msgSpaceRestoreAsk.With(sp.Title, peopleSaid(wk.listPeople(sp.Name, sp.Entries).in))
 	if sp.Archived {
 		ask = msgSpaceRestoreArchivedAsk.With(sp.Title, peopleSaid(wk.listPeople(sp.Name, sp.Entries).in))
@@ -1079,7 +1049,7 @@ func (wk *Wiki) restoreAsk(user Asker, sp Space) (said, string, error) {
 	p, _ := managedPlace(sp.Name)
 	held, err := wk.spaceTasks(sp, p.Sees(wk, user))
 	if err != nil {
-		return ask, "", err
+		return nil, err
 	}
 	switch {
 	case held.oneLoose():
@@ -1087,7 +1057,7 @@ func (wk *Wiki) restoreAsk(user Asker, sp Space) (said, string, error) {
 	case held.any():
 		ask = msgSpaceRestoreLists.With(ask, listsSaid(held, p.Sees(wk, user)))
 	}
-	return ask, (&AskError{said: ask, facts: fmt.Sprintf("restore %q\nentries %q", sp.Name, SpaceEntriesText(sp.Entries))}).Digest(), nil
+	return &AskError{said: ask, facts: fmt.Sprintf("restore %q\nentries %q", sp.Name, SpaceEntriesText(sp.Entries))}, nil
 }
 
 // MakeSpaceOnHost makes the space nameText for zonewiki space add, by the
@@ -1834,7 +1804,7 @@ type makePrivate struct {
 	paths    []string
 	tasks    carriedTasks
 	ask      said
-	yes      string
+	asked    *AskError // ask, with what its yes is to besides its words
 	// again: it finishes a Make private that stopped (makePrivateAgain);
 	// there: the private space's file is there, so it isn't written.
 	again, there bool
@@ -1875,8 +1845,8 @@ func (wk *Wiki) MakePrivateOp(user Asker, name, confirmed string) error {
 	if err != nil {
 		return err
 	}
-	if confirmed != mk.yes {
-		return &AskError{said: mk.ask}
+	if confirmed != mk.asked.Digest() {
+		return mk.asked
 	}
 	return wk.moveIntoPrivate(user, mk)
 }
@@ -1888,7 +1858,7 @@ func (wk *Wiki) MakePrivateYes(user Asker, name string) string {
 	if err != nil {
 		return ""
 	}
-	return mk.yes
+	return mk.asked.Digest()
 }
 
 // planMakePrivate: the making private of the space name as user asks for
@@ -1931,8 +1901,8 @@ func (wk *Wiki) planMakePrivate(user Asker, name string) (makePrivate, error) {
 	} else if len(mk.tasks.lists) > 0 {
 		mk.ask = msgMakePrivateListsGo.With(mk.ask, hashNames(mk.tasks.lists), Counted(len(mk.tasks.ids), "task", "tasks"))
 	}
-	mk.yes = (&AskError{said: mk.ask, facts: fmt.Sprintf("make private %q\npaths %q\nentries %q\nlists %q\ntasks %q",
-		sp.Name, mk.paths, SpaceEntriesText(sp.Entries), mk.tasks.lists, mk.tasks.ids)}).Digest()
+	mk.asked = &AskError{said: mk.ask, facts: fmt.Sprintf("make private %q\npaths %q\nentries %q\nlists %q\ntasks %q",
+		sp.Name, mk.paths, SpaceEntriesText(sp.Entries), mk.tasks.lists, mk.tasks.ids)}
 	return mk, nil
 }
 

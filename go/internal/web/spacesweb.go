@@ -233,9 +233,9 @@ func spaceRows(spaces []wiki.SpaceShown, changes map[string][]wiki.SpaceChange) 
 // spaceAnswer: what a space's route answers for err: a question (the page
 // again, asking, with the form that says yes), a 404 for a space that
 // isn't there for the asker, or the page again saying why.
-func (sv *Server) spaceAnswer(w http.ResponseWriter, r *http.Request, err error, yes func(ask string) *spaceAsk) {
+func (sv *Server) spaceAnswer(w http.ResponseWriter, r *http.Request, err error, yes func(ask *wiki.AskError) *spaceAsk) {
 	if ask := (*wiki.AskError)(nil); errors.As(err, &ask) {
-		sv.showSpaces(w, r, http.StatusOK, "", "", yes(ask.Text()))
+		sv.showSpaces(w, r, http.StatusOK, "", "", yes(ask))
 		return
 	}
 	status := http.StatusConflict
@@ -402,7 +402,8 @@ func (sv *Server) privateShareRoute(w http.ResponseWriter, r *http.Request) {
 // spaceMembersRoute: POST /spaces/{space}/members: the space's member list
 // (SpaceMembersOp), asked first where it takes the space from anyone or
 // shows it to anyone new; confirmed is the yes to the change the question
-// was about, from the list it had then (SpaceMembersYes).
+// was about, from the list it had then: the Digest of the question the
+// op returned, so the yes is to the words shown.
 func (sv *Server) spaceMembersRoute(w http.ResponseWriter, r *http.Request) {
 	if sv.noGroupsHere(w, r) {
 		return
@@ -417,9 +418,9 @@ func (sv *Server) spaceMembersRoute(w http.ResponseWriter, r *http.Request) {
 		err = sv.wk.SpaceMembersOp(userOf(r), name, entries, r.PostFormValue("confirmed"))
 	}
 	if err != nil {
-		sv.spaceAnswer(w, r, err, func(ask string) *spaceAsk {
-			return &spaceAsk{Text: ask, Action: "/spaces/" + url.PathEscape(name) + "/members",
-				Fields: map[string]string{"members": text, "confirmed": sv.wk.SpaceMembersYes(name, entries)}}
+		sv.spaceAnswer(w, r, err, func(ask *wiki.AskError) *spaceAsk {
+			return &spaceAsk{Text: ask.Text(), Action: "/spaces/" + url.PathEscape(name) + "/members",
+				Fields: map[string]string{"members": text, "confirmed": ask.Digest()}}
 		})
 		return
 	}
@@ -513,9 +514,9 @@ func (sv *Server) spaceEndRoute(w http.ResponseWriter, r *http.Request) {
 		err = nil // done, but not all of it committed: it shows in Uncommitted
 	}
 	if err != nil {
-		sv.spaceAnswer(w, r, err, func(ask string) *spaceAsk {
-			return &spaceAsk{Text: ask, Action: "/spaces/" + url.PathEscape(name) + "/end", Fields: map[string]string{"pages": pages, "to": to,
-				"folder": folder, "confirmed": sv.wk.EndSpaceYes(userOf(r), name, pages, to, folder)}}
+		sv.spaceAnswer(w, r, err, func(ask *wiki.AskError) *spaceAsk {
+			return &spaceAsk{Text: ask.Text(), Action: "/spaces/" + url.PathEscape(name) + "/end", Fields: map[string]string{"pages": pages, "to": to,
+				"folder": folder, "confirmed": ask.Digest()}}
 		})
 		return
 	}
@@ -524,7 +525,7 @@ func (sv *Server) spaceEndRoute(w http.ResponseWriter, r *http.Request) {
 
 // spaceMakePrivateRoute: POST /spaces/{space}/make-private: the made
 // space becomes a private space of the asker's (MakePrivateOp), asked
-// first; confirmed is the yes to that question (MakePrivateYes). Not in
+// first; confirmed is the yes to that question (its Digest). Not in
 // sharing mode: 404, as for a space that isn't there. Holds PagesMu
 // (writesPages).
 func (sv *Server) spaceMakePrivateRoute(w http.ResponseWriter, r *http.Request) {
@@ -539,9 +540,9 @@ func (sv *Server) spaceMakePrivateRoute(w http.ResponseWriter, r *http.Request) 
 		err = nil // done, but not all of it committed: it shows in Uncommitted
 	}
 	if err != nil {
-		sv.spaceAnswer(w, r, err, func(ask string) *spaceAsk {
-			return &spaceAsk{Text: ask, Action: "/spaces/" + url.PathEscape(name) + "/make-private",
-				Fields: map[string]string{"confirmed": sv.wk.MakePrivateYes(userOf(r), name)}}
+		sv.spaceAnswer(w, r, err, func(ask *wiki.AskError) *spaceAsk {
+			return &spaceAsk{Text: ask.Text(), Action: "/spaces/" + url.PathEscape(name) + "/make-private",
+				Fields: map[string]string{"confirmed": ask.Digest()}}
 		})
 		return
 	}
@@ -550,16 +551,16 @@ func (sv *Server) spaceMakePrivateRoute(w http.ResponseWriter, r *http.Request) 
 
 // spaceRestoreRoute: POST /spaces/{space}/restore: the ended space comes
 // back (RestoreSpaceOp), asked first with who will see it again;
-// confirmed is the yes to that question (RestoreSpaceYes).
+// confirmed is the yes to that question (its Digest).
 func (sv *Server) spaceRestoreRoute(w http.ResponseWriter, r *http.Request) {
 	if sv.noGroupsHere(w, r) {
 		return
 	}
 	name := r.PathValue("space")
 	if err := sv.wk.RestoreSpaceOp(userOf(r), name, r.PostFormValue("confirmed")); err != nil {
-		sv.spaceAnswer(w, r, err, func(ask string) *spaceAsk {
-			return &spaceAsk{Text: ask, Action: "/spaces/" + url.PathEscape(name) + "/restore",
-				Fields: map[string]string{"confirmed": sv.wk.RestoreSpaceYes(userOf(r), name)}}
+		sv.spaceAnswer(w, r, err, func(ask *wiki.AskError) *spaceAsk {
+			return &spaceAsk{Text: ask.Text(), Action: "/spaces/" + url.PathEscape(name) + "/restore",
+				Fields: map[string]string{"confirmed": ask.Digest()}}
 		})
 		return
 	}

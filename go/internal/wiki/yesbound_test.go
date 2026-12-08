@@ -31,7 +31,7 @@ func TestAnEndsYesIsToItsOwnSpace(t *testing.T) {
 		wk := yesBoundSpaces(t, lists)
 		alice := AsUser("alice")
 		wk.PagesMu.Lock()
-		yes := wk.EndSpaceYes(alice, "shed", "", "", "")
+		yes := endSpaceYes(wk, alice, "shed", "", "", "")
 		var ask *AskError
 		if _, err := wk.EndSpaceOp(alice, "barn", "", "", "", yes, false); !errors.As(err, &ask) || mustSpace(t, wk, "barn").Ended {
 			t.Errorf("lists %v: the shed's yes for the barn: %v", lists, err)
@@ -54,7 +54,7 @@ func TestARestoresYesIsToItsOwnSpace(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	yes := wk.RestoreSpaceYes(alice, "shed")
+	yes := restoreSpaceYes(wk, alice, "shed")
 	var ask *AskError
 	if err := wk.RestoreSpaceOp(alice, "barn", yes); !errors.As(err, &ask) || !mustSpace(t, wk, "barn").Ended {
 		t.Errorf("the shed's yes for the barn: %v", err)
@@ -92,7 +92,7 @@ func TestAMemberChangesYesIsToItsOwnSpace(t *testing.T) {
 	t.Parallel()
 	wk := yesBoundSpaces(t, true)
 	alice, want := AsUser("alice"), entries(t, wk, "alice:owns, frank")
-	yes := wk.SpaceMembersYes("shed", want)
+	yes := spaceMembersYes(wk, "shed", want)
 	var ask *AskError
 	if err := wk.SpaceMembersOp(alice, "barn", want, yes); !errors.As(err, &ask) || membersOf(t, wk, "barn") != "alice:owns" {
 		t.Errorf("the shed's yes for the barn: %v (%s)", err, membersOf(t, wk, "barn"))
@@ -100,4 +100,35 @@ func TestAMemberChangesYesIsToItsOwnSpace(t *testing.T) {
 	if err := wk.SpaceMembersOp(alice, "shed", want, yes); err != nil || membersOf(t, wk, "shed") != "alice:owns, frank:writes" {
 		t.Errorf("the shed's own yes: %v (%s)", err, membersOf(t, wk, "shed"))
 	}
+}
+
+// endSpaceYes: the yes to the end of the space name as user asks for it,
+// not in sharing mode (the Digest of EndSpaceOp's question); "" where
+// the end is refused.
+func endSpaceYes(wk *Wiki, user Asker, name, pages, to, folderText string) string {
+	end, err := wk.planSpaceEnd(user, name, pages, to, folderText)
+	if err != nil {
+		return ""
+	}
+	return wk.endAsked(end, to).Digest()
+}
+
+// restoreSpaceYes: the yes to restoring the space name as user asks it,
+// as its file has it now; "" where it is refused.
+func restoreSpaceYes(wk *Wiki, user Asker, name string) string {
+	ask, err := wk.restoreAsk(user, readSpace(wk.StatePath(spaceFilesDir, name), name))
+	if err != nil {
+		return ""
+	}
+	return ask.Digest()
+}
+
+// spaceMembersYes: the yes to setting the space name's member list to
+// entries, asked from the list its file has now; "" where it asks
+// nothing.
+func spaceMembersYes(wk *Wiki, name string, entries []SpaceEntry) string {
+	if asked := wk.membersAsked(readSpace(wk.StatePath(spaceFilesDir, name), name), entries); asked != nil {
+		return asked.Digest()
+	}
+	return ""
 }

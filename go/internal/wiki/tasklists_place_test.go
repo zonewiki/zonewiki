@@ -108,7 +108,7 @@ func TestEndingASpaceWhoseListsWentLeavesItsTasksInIt(t *testing.T) {
 			t.Errorf("%s sees the ended space's task: %+v", who, got)
 		}
 	}
-	if err := wk.RestoreSpaceOp(alice, "dev", wk.RestoreSpaceYes(alice, "dev")); err != nil {
+	if err := wk.RestoreSpaceOp(alice, "dev", restoreSpaceYes(wk, alice, "dev")); err != nil {
 		t.Fatal(err)
 	}
 	got := openByID(wk, "alice")[task.ID]

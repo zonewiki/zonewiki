@@ -370,7 +370,7 @@ func TestASpaceMadePrivateIsNeverRestoredNorChanged(t *testing.T) {
 		if wk.RestoresSpace(u, "shed") {
 			t.Errorf("%s restores it", who)
 		}
-		for _, yes := range []string{"", wk.RestoreSpaceYes(AsUser("dana"), "shed")} {
+		for _, yes := range []string{"", restoreSpaceYes(wk, AsUser("dana"), "shed")} {
 			if err := wk.RestoreSpaceOp(u, "shed", yes); err == nil || !strings.Contains(err.Error(), "closed it for good") || strings.Contains(err.Error(), "private") {
 				t.Errorf("%s restores it: %v", who, err)
 			}
@@ -451,8 +451,11 @@ func TestEndAloneSaysARestoreShowsThePast(t *testing.T) {
 			}
 		}
 		if c.sharing {
-			yes := wk.EndSpaceYes(alice, "shed", SpacePagesDelete, "", "")
-			if _, err := wk.EndSpaceOp(alice, "shed", SpacePagesDelete, "", "", yes, true); err != nil {
+			var ask *AskError
+			if _, err := wk.EndSpaceOp(alice, "shed", SpacePagesDelete, "", "", "", true); !errors.As(err, &ask) {
+				t.Fatalf("not asked in sharing mode: %v", err)
+			}
+			if _, err := wk.EndSpaceOp(alice, "shed", SpacePagesDelete, "", "", ask.Digest(), true); err != nil {
 				t.Errorf("a yes in sharing mode: %v", err)
 			}
 		}
@@ -464,7 +467,7 @@ func TestEndAloneSaysARestoreShowsThePast(t *testing.T) {
 func TestRestoreRefusesASpaceMadePrivateMeanwhile(t *testing.T) {
 	wk := makePrivateWiki(t)
 	writeSpace(t, wk, "shed", "members = alice:owns\nended = yes\n")
-	yes := wk.RestoreSpaceYes(AsUser("dana"), "shed")
+	yes := restoreSpaceYes(wk, AsUser("dana"), "shed")
 	if err := os.WriteFile(wk.StatePath(spaceFilesDir, "shed"), []byte("members = alice:owns\nended = private\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -479,11 +482,11 @@ func TestRestoreRefusesASpaceMadePrivateMeanwhile(t *testing.T) {
 func TestEndedPrivateIsReadStrictly(t *testing.T) {
 	wk := makePrivateWiki(t)
 	writeSpace(t, wk, "shed", "members = alice:owns\nended = privat\n")
-	if sp, _ := wk.spaceOf("shed"); sp.Broken == "" || wk.RestoresSpace(AsUser("dana"), "shed") || wk.RestoreSpaceOp(AsUser("dana"), "shed", wk.RestoreSpaceYes(AsUser("dana"), "shed")) == nil {
+	if sp, _ := wk.spaceOf("shed"); sp.Broken == "" || wk.RestoresSpace(AsUser("dana"), "shed") || wk.RestoreSpaceOp(AsUser("dana"), "shed", restoreSpaceYes(wk, AsUser("dana"), "shed")) == nil {
 		t.Errorf("a word that is no state is read loosely: %+v", sp)
 	}
 	writeSpace(t, wk, "shed", "members = alice:owns\nended = yes\n")
-	if err := wk.RestoreSpaceOp(AsUser("dana"), "shed", wk.RestoreSpaceYes(AsUser("dana"), "shed")); err != nil {
+	if err := wk.RestoreSpaceOp(AsUser("dana"), "shed", restoreSpaceYes(wk, AsUser("dana"), "shed")); err != nil {
 		t.Errorf("an old ended file isn't restored: %v", err)
 	}
 	if sp := parseSpace(mainSpaceFile, "members = alice:owns\nended = private\n"); sp.Ended || sp.EndedPrivate {
