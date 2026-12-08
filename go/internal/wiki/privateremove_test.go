@@ -310,3 +310,51 @@ func TestRemovesYesIsToItsOwnSpace(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// A page's rename re-points the links in a removed private space's tasks
+// too, as in an ended space's, so the tasks Only me brings back still
+// lead to the page; a task file of it that can't be read stays as it
+// lies, never written from an empty read, and the rest still follow.
+func TestARenameRepointsARemovedPrivateSpacesTasks(t *testing.T) {
+	t.Parallel()
+	wk := gitOpsWiki(t)
+	alice := AsUser("alice")
+	putTestFile(t, wk, "notes.md", "# Notes\n")
+	mustDo(t, wk.GitCommit("alice", "Save", filepath.Join(wk.Cfg.Data, "notes.md")))
+	writeSpace(t, wk, "~alice/journal", "title = Journal\n")
+	if _, err := wk.CreateListOp(alice, "errands", true, false, "journal", ""); err != nil {
+		t.Fatal(err)
+	}
+	writeTasks(t, wk, journalOwner, &Task{ID: "j1", Title: "Read [[notes]]", List: "errands", Owner: journalOwner})
+	if err := removeAsked(t, wk); err != nil {
+		t.Fatal(err)
+	}
+	wk.takeSpacesNow()
+	dir := wk.TaskFiles.Dir(journalOwner)
+	broken := filepath.Join(dir, "closed.json")
+	if err := os.WriteFile(broken, []byte(`[{"id":"j2","title":"[[notes]]"`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := wk.RenamePageOp(alice, "notes", "notes2", "", yesTo(wk, alice, "notes", "notes2")); err != nil {
+		t.Logf("the rename: %v", err) // the broken file is told as a link left
+	}
+	if text, _ := os.ReadFile(filepath.Join(dir, "tasks.json")); !strings.Contains(string(text), "[[notes2]]") {
+		t.Errorf("the removed space's task link isn't re-pointed:\n%s", text)
+	}
+	if text, _ := os.ReadFile(broken); string(text) != `[{"id":"j2","title":"[[notes]]"` {
+		t.Errorf("the file that can't be read was written:\n%s", text)
+	}
+	if mine := gitOut(wk, "log", "-1", "--author=alice", "--format=%s", "--name-only"); strings.Contains(mine, "_tasks") {
+		t.Errorf("the renamer's commit holds the removed space's task file:\n%s", mine)
+	}
+	if st := gitOut(wk, "status", "--porcelain"); strings.Contains(st, "journal/_tasks/tasks.json") {
+		t.Errorf("the re-pointed task file isn't committed:\n%s", st)
+	}
+	if _, err := wk.MakePrivateSpaceOp(alice, "journal", ""); err != nil {
+		t.Fatal(err)
+	}
+	wk.takeSpacesNow()
+	if got := wk.FindTasks(alice, "j1"); len(got) != 1 || got[0].Title != "Read [[notes2]]" {
+		t.Errorf("brought back: %d, %+v", len(got), got)
+	}
+}

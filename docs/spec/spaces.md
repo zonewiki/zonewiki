@@ -344,6 +344,7 @@ A folder that is a link, a file or one that can't be looked at, or a private spa
 It asks first ("Journal will be a folder of Private again; its pages stay").
 Its task lists close with it, and the question names them and counts their open tasks ("Its task lists #errands, #reading (3 open tasks) close with it: no one sees them while it is removed, and they stay in its folder. Make the space journal again under Make a space with Only me to bring them back as they were.").
 While it is removed they are no one's: not in My tasks, the task app, search, an embed, the task API or your assistant's tools, and nothing is written into them (no list made there, no undo of a change to them); their files stay as they were, with their history.
+Only the links in their tasks follow a page renamed or moved meanwhile, as an ended space's do (`RenamePageRefs`, which finds the space's task folder though its file is gone: `closedPrivateOwners`), so the tasks Only me brings back still lead to the page; a task file that can't be read is left as it lies.
 A task written in the instant Remove takes its file away, before the settings change, still goes in, and closes and comes back with the others, as at End.
 Its pages are deleted as pages are; making the space again with the same name adopts the folder again, and its lists come back with the same tasks, ids and history.
 

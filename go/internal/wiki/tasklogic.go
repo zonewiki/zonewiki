@@ -14,6 +14,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strconv"
@@ -981,7 +982,7 @@ func renamedTags(tags []string, old, name string) (out []string, changed bool) {
 
 // RenamePageRefs follows a page rename in the tasks: links in task titles
 // and descriptions rewritten (by rewrite, given the files' owner), every
-// owner's tasks. Writes the files that changed, doesn't commit: returns
+// owner's tasks, a removed private space's too (closedPrivateOwners). Writes the files that changed, doesn't commit: returns
 // them for the rename's commit, and what kept any from being read or
 // written (a fileErr each), which doesn't stop the others.
 func (wk *Wiki) RenamePageRefs(rewrite func(owner Owner, text string) string) ([]string, error) {
@@ -1003,7 +1004,8 @@ func (wk *Wiki) pageRefs(rewrite func(owner Owner, text string) string, write bo
 	defer wk.TaskFiles.Unlock()
 	var changed []string
 	var errs []error
-	for _, f := range wk.TaskFiles.Files(wk.TaskFiles.EveryOwner()) {
+	every := wk.TaskFiles.EveryOwner()
+	for _, f := range wk.TaskFiles.Files(append(every, wk.closedPrivateOwners(every)...)) {
 		p := f.Path
 		tasks, err := taskfiles.ReadStrict(p)
 		if err != nil {
@@ -1032,6 +1034,30 @@ func (wk *Wiki) pageRefs(rewrite func(owner Owner, text string) string, write bo
 		}
 	}
 	return changed, errors.Join(errs...)
+}
+
+// closedPrivateOwners: the private spaces of the users whose task folder
+// is there though every (EveryOwner) leaves them out, their file gone
+// (removed) or unreadable: their lists are closed, kept as they were for
+// Only me of the name to bring back (A private space removed in
+// docs/spec/spaces.md), as an ended space's are, which every holds. Only
+// a folder as it is: a link, or a user's folder that can't be read,
+// gives none.
+func (wk *Wiki) closedPrivateOwners(every []Owner) []Owner {
+	var out []Owner
+	for _, u := range SortedKeys(wk.Settings().Users) {
+		entries, _ := os.ReadDir(filepath.Join(wk.Cfg.Data, filepath.FromSlash(UserFolder(u))))
+		for _, e := range entries {
+			o, ok := FolderOwner(UserFolder(u) + "/" + e.Name())
+			if !ok || !e.IsDir() || slices.Contains(every, o) {
+				continue
+			}
+			if st, err := os.Lstat(wk.TaskFiles.Dir(o)); err == nil && st.IsDir() {
+				out = append(out, o)
+			}
+		}
+	}
+	return out
 }
 
 // TaskLink is an open task that links to a page: to one of its sections,

@@ -2442,7 +2442,7 @@ Every reader takes the user and reads the shared files and theirs (`go/internal/
 Zonewiki itself (`""`) reads only the shared ones.
 A write splits the tasks by owner (`byOwner`) and writes the files that changed, all in one commit; a task can only be written by its own user, since another user's is never read for them.
 One lock (`TaskFiles.Lock`) for all files' writes, and a second one that readers share and a write holds while it replaces its files (`Open` for `GET /api/tasks`, `All`; Reading and writing, above): a task that is shared moves between two files, and a read between their writes would miss it.
-What Zonewiki does over every task list covers every user's files (`EveryOwner`): the closed tasks' filing by month at start (`ArchiveOldClosed`), a rename's links in tasks (`RenamePageRefs`), a shared list's rename, the search index (`Every`, filtered per user by `CanSeeTask`, `HiddenDoc`).
+What Zonewiki does over every task list covers every user's files (`EveryOwner`): the closed tasks' filing by month at start (`ArchiveOldClosed`), a rename's links in tasks (`RenamePageRefs`, a removed private space's too), a shared list's rename, the search index (`Every`, filtered per user by `CanSeeTask`, `HiddenDoc`).
 
 #### The files' format
 
