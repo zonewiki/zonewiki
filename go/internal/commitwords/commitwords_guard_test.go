@@ -44,11 +44,11 @@ import (
 var subjectTakers = map[string][]int{
 	"GitCommit": {1}, "gitCommitSha": {1}, "gitCommitQuiet": {1}, "commitPaths": {1},
 	"CommitFiles": {1}, "CommitLists": {1},
-	"WriteBothLocked": {3}, "WriteBothCommitted": {3}, "WriteBothThen": {3},
+	"WriteBothLocked": {3}, "WriteBothCommitted": {3},
 	"movePage": {5}, "moveFolder": {3}, "moveListTo": {3},
 	"deletePlaceFolder": {3}, "removePlaceFolder": {2}, "moveFolderInto": {4, 5},
 	"commitApart": {1}, "ReorderTasks": {3}, "DeleteTasksLocked": {2}, "ReplacePagesOp": {2},
-	"WriteOpenLocked": {2}, "writeBoth": {3}, "commitTasks": {1}, "CreateTask": {2}, "writeNewTaskLocked": {3}, "AddComment": {3},
+	"WriteOpenLocked": {2}, "commitTasks": {1}, "CreateTask": {2}, "writeNewTaskLocked": {3}, "AddComment": {3},
 	"DeleteTask": {2}, "TagTasks": {4}, "ReorderMine": {1}, "PositionMine": {3},
 }
 
@@ -68,8 +68,9 @@ var (
 )
 
 // guardedSources: the files of the packages that write commits, of the
-// task logic (whose StatusMessage and MovedMessage say subjects the wiki
-// commits), and of this one, parsed.
+// task logic and history (whose StatusMessage, MovedMessage, CommitMessage
+// and WithTrailers say or pass on subjects the wiki commits), and of this
+// one, parsed.
 func guardedSources(t *testing.T) map[string]*ast.File {
 	t.Helper()
 	files := map[string]*ast.File{}
@@ -376,48 +377,48 @@ func unsaidSubjects(files map[string]*ast.File, entries map[string]bool) []strin
 	return bad
 }
 
-// TestHistorySayersAndPassersAreDeclared: every listed sayer and passer is
-// a function of a guarded package: one moved or renamed out of their reach
-// would be read as no sayer at all, and its returns go unchecked.
-func TestHistorySayersAndPassersAreDeclared(t *testing.T) {
-	declared := map[string]bool{}
-	for _, f := range guardedSources(t) {
-		for _, d := range f.Decls {
-			if fn, ok := d.(*ast.FuncDecl); ok {
-				declared[fn.Name.Name] = true
-			}
-		}
-	}
-	for _, name := range slices.Concat(subjectSayers, slices.Collect(maps.Keys(subjectPassers))) {
-		if !declared[name] {
-			t.Errorf("%s: listed in subjectSayers or subjectPassers, and no guarded package declares it: add its folder to guardedSources, or take it off the list", name)
-		}
-	}
-}
-
 // TestCommitSubjectsAreSaidWithTheTable: no code outside the table
 // builds a commit subject of its own words (the comment at the top), and
-// Say is called on the table's entries alone; every function subjectSayers
-// names is declared in the files read, so that one moved out of them fails
-// rather than go unchecked.
+// Say is called on the table's entries alone; every function
+// subjectSayers, subjectPassers and subjectTakers name is declared in its
+// folder of listedFolders, so that one moved or renamed fails rather than
+// go unchecked.
 func TestCommitSubjectsAreSaidWithTheTable(t *testing.T) {
 	files := guardedSources(t)
 	for _, bad := range unsaidSubjects(files, tableEntries(files["commitwords.go"])) {
 		t.Error(bad)
 	}
-	for _, name := range subjectSayers {
-		if dir := sayerFolders[name]; dir == "" || !declaresFunc(files, dir, name) {
-			t.Errorf("subjectSayers names %s, which no file of %q declares (sayerFolders): what it returns goes unread. "+
-				"Say in sayerFolders where it is now, and add that folder to guardedSources; or take it off the list if it is gone.", name, dir)
+	listed := slices.Concat(subjectSayers, slices.Collect(maps.Keys(subjectPassers)), slices.Collect(maps.Keys(subjectTakers)))
+	for _, name := range listed {
+		if dir := listedFolders[name]; dir == "" || !declaresFunc(files, dir, name) {
+			t.Errorf("subjectSayers, subjectPassers or subjectTakers names %s, which no file of %q declares (listedFolders): "+
+				"what it says, passes or takes goes unread. Say in listedFolders where it is now, and add that folder to "+
+				"guardedSources; or take it off the list if it is gone.", name, dir)
+		}
+	}
+	for name := range listedFolders {
+		if !slices.Contains(listed, name) {
+			t.Errorf("listedFolders names %s, which no list of sayers, passers or takers has: take it out", name)
 		}
 	}
 }
 
-// sayerFolders: the folder of guardedSources that declares each of
-// subjectSayers, so that one of the name declared elsewhere doesn't stand
-// in for it.
-var sayerFolders = map[string]string{"CommitMessage": "../history", "StatusMessage": "../tasklogic", "MovedMessage": "../tasklogic",
-	"PageCreatedMessage": ".", "message": "../wiki", "arrivedOnTop": "../web"}
+// listedFolders: the folder of guardedSources that declares each function
+// of subjectSayers, subjectPassers and subjectTakers, so that one of the
+// name declared elsewhere doesn't stand in for it.
+var listedFolders = map[string]string{
+	"CommitMessage": "../history", "StatusMessage": "../tasklogic", "MovedMessage": "../tasklogic",
+	"PageCreatedMessage": ".", "message": "../wiki", "arrivedOnTop": "../web",
+	"WithTrailers": "../history", "commitMsg": "../mcp",
+	"GitCommit": "../wiki", "gitCommitSha": "../wiki", "gitCommitQuiet": "../wiki", "commitPaths": "../wiki",
+	"CommitFiles": "../taskfiles", "CommitLists": "../wiki",
+	"WriteBothLocked": "../taskfiles", "WriteBothCommitted": "../taskfiles", "WriteOpenLocked": "../taskfiles",
+	"movePage": "../wiki", "moveFolder": "../wiki", "moveListTo": "../wiki",
+	"deletePlaceFolder": "../wiki", "removePlaceFolder": "../wiki", "moveFolderInto": "../wiki",
+	"commitApart": "../wiki", "ReorderTasks": "../wiki", "DeleteTasksLocked": "../wiki", "ReplacePagesOp": "../wiki",
+	"commitTasks": "../wiki", "CreateTask": "../wiki", "writeNewTaskLocked": "../wiki", "AddComment": "../wiki",
+	"DeleteTask": "../wiki", "TagTasks": "../wiki", "ReorderMine": "../wiki", "PositionMine": "../wiki",
+}
 
 // declaresFunc: a file of files in the folder dir declares a function or
 // method called name.

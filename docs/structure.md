@@ -140,32 +140,29 @@ go/layers_guard_test.go says, and only the web serves HTTP.
   - internal/mdtext (markdown source text: frontmatter, fences, masking,
     headings, wikilinks, slugs), internal/mdimport (a folder of notes, an
     Obsidian vault, planned as pages; testdata/ a sample vault),
-    internal/settingsfile (the settings file's format; what its keys mean
-    is internal/people's configfile.go), internal/wikiarchive (the file a whole wiki moves
-    in, read as untrusted), internal/asker (who is asking),
+    internal/settingsfile (the settings file's format; its keys' meaning is
+    internal/people's configfile.go), internal/wikiarchive (the file a whole
+    wiki moves in, read as untrusted), internal/asker (who is asking),
     internal/atomicfile (a file no reader sees half of), internal/jsonobj
     (JSON objects a member at a time), internal/gitrepo (git run under a
     time limit, pathspecs literal), internal/commitwords (the words of
-    Zonewiki's commit subjects, said and read back by one table; its
-    guard reads the writers in wiki, web, mcp and taskfiles),
-    internal/said (the types of the wiki's catalog of texts, a text and a
-    text with its values; go/messages_guard_test.go), internal/oplog
-    (Zonewiki's log, the operator's, and text as a terminal may be shown
-    it), internal/place (what a place is, its kinds and folders, the names of
-    users, groups and spaces; reads no file, knows no asker),
-    internal/people (the settings, users, groups, the spaces' files and
-    member lists, who is in what; knows no wiki; its texts are its
-    messages.go; only the wiki asks who is in what; its tests need no
-    wiki, and a test of people that needs one is the wiki's), internal/refusal (an
-    operation's refusal: its kind and its text of the catalog, Refuse,
-    RefuseAs, RefuseSaid, RefusalOf, ErrNotFound; its own text is its
-    messages.go; imports internal/said alone), internal/tasksyntax (the
-    tasks' syntax in page text: embeds and their settings, references,
-    tags; a list's name, address and place in words; asks no wiki; its
-    texts are its messages.go), internal/tasklogic (the same for the
-    pure task logic), internal/history (log entries, commit marks; asks
-    no wiki), internal/pagefiles (a page's path, name, links, uploads;
-    asks no wiki).
+    Zonewiki's commit subjects, said and read back by one table; its guard
+    reads the commits' writers), internal/said (the types of the wiki's
+    catalog of texts, a text and a text with its values;
+    go/messages_guard_test.go), internal/oplog (Zonewiki's log, the
+    operator's, and text as a terminal may be shown it), internal/place
+    (what a place is, its kinds and folders, the names of users, groups and
+    spaces; reads no file, knows no asker), internal/people (the settings,
+    users, groups, the spaces' files and member lists, who is in what, which
+    only the wiki asks; knows no wiki; texts in its messages.go; a test of
+    it needing a wiki is the wiki's), internal/refusal (an operation's
+    refusal: its kind and catalog text, Refuse, RefuseAs, RefuseSaid,
+    RefusalOf, ErrNotFound; its text its messages.go; imports internal/said
+    alone), internal/tasksyntax (the tasks' syntax in page text: embeds and
+    their settings, references, tags; a list's name, address and place in
+    words) and internal/tasklogic (pure task logic), texts in messages.go,
+    internal/history (log entries, commit marks), internal/pagefiles (a
+    page's path, name, links, uploads): the four ask no wiki.
 
 ## public/: the browser code
 
