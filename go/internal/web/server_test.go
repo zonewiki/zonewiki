@@ -120,8 +120,9 @@ func TestTheServerHearsOfTheMorningsMail(t *testing.T) {
 // no request.
 func TestIdleLongEnough(t *testing.T) {
 	wk, _ := wikitest.ConfigWiki(t, "")
+	sv := web(wk) // its throttles are the server's: one for the whole test
 	at := wikitest.Clock(t, wk, time.Unix(2_000_000, 0))
-	h := web(wk).countRequests(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	h := sv.countRequests(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if idle.busy.Load() != 1 && r.URL.Path != "/api/health" {
 			t.Errorf("%s: %d requests counted while it runs", r.URL.Path, idle.busy.Load())
 		}
@@ -129,33 +130,33 @@ func TestIdleLongEnough(t *testing.T) {
 	ask := func(path string) { h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest("GET", path, nil)) }
 	const after = 15 * time.Minute
 	ask("/page/index")
-	if web(wk).idleLongEnough(after) {
+	if sv.idleLongEnough(after) {
 		t.Error("idle right after a request")
 	}
 	*at = at.Add(14 * time.Minute)
 	ask("/api/health")
 	*at = at.Add(time.Minute)
-	if !web(wk).idleLongEnough(after) {
+	if !sv.idleLongEnough(after) {
 		t.Error("not idle 15 minutes after the last request, with a healthcheck between")
 	}
 	idle.busy.Add(1)
-	if web(wk).idleLongEnough(after) {
+	if sv.idleLongEnough(after) {
 		t.Error("idle while a request runs")
 	}
 	idle.busy.Add(-1)
-	wk.LoginThrottle.Failed(wk, "203.0.113.9", "alice")
+	sv.loginThrottle.Failed(wk, "203.0.113.9", "alice")
 	*at = at.Add(23 * time.Hour)
-	if web(wk).idleLongEnough(after) {
+	if sv.idleLongEnough(after) {
 		t.Error("idle while the throttle remembers a wrong password")
 	}
 	*at = at.Add(2 * time.Hour)
-	if !web(wk).idleLongEnough(after) {
+	if !sv.idleLongEnough(after) {
 		t.Error("not idle a day after the wrong password")
 	}
-	wk.LoginThrottle.Failed(wk, "203.0.113.9", "alice")
-	wk.LoginThrottle.Succeeded("203.0.113.9", "alice")
+	sv.loginThrottle.Failed(wk, "203.0.113.9", "alice")
+	sv.loginThrottle.Succeeded("203.0.113.9", "alice")
 	*at = at.Add(after)
-	if !web(wk).idleLongEnough(after) {
+	if !sv.idleLongEnough(after) {
 		t.Error("not idle after the right password cleared the account")
 	}
 	// Nor while the repository is packed: a join stopped halfway starts anew.
@@ -166,11 +167,11 @@ func TestIdleLongEnough(t *testing.T) {
 	}
 	setPacking(true)
 	t.Cleanup(func() { setPacking(false) })
-	if web(wk).idleLongEnough(after) {
+	if sv.idleLongEnough(after) {
 		t.Error("idle while the repository is packed")
 	}
 	setPacking(false)
-	if !web(wk).idleLongEnough(after) {
+	if !sv.idleLongEnough(after) {
 		t.Error("not idle after the pack ended")
 	}
 }

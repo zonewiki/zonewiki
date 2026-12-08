@@ -54,7 +54,7 @@ The page never shows it again: lost, make a new one.
 
 **It takes the password again** (the user's own, or the wiki's; nothing to ask in a wiki without a login).
 A token outlasts the session it was made in, and signing out or a new password doesn't end it, so a session someone else got hold of mustn't be enough to make one.
-A wrong password is a 403 ("Incorrect password: no token was made."), and counts against the client as a wrong login does (`LoginThrottle`: 429 with the wait), so the page guesses a password no faster than the login page.
+A wrong password is a 403 ("Incorrect password: no token was made."), and counts against the client as a wrong login does (`loginThrottle`: 429 with the wait), so the page guesses a password no faster than the login page.
 
 #### Revoke the token
 
@@ -111,7 +111,7 @@ The question (`GET /oauth/authorize`, signed in: anyone else goes through the lo
   A viewer isn't asked: theirs reads only, and is kept as a connection that only reads, so it stays one if they are made an editor later (then they may give it more on Connect an assistant, with their password).
 - The two questions are a template of their own (`partials/reach.html`), which Change… on Connect an assistant shows too.
 - **Allow takes the password again** (`POST /oauth/authorize`), as making a token does and for the same reason: a connection outlasts the session, so a session someone else got hold of mustn't be enough.
-  A wrong one is a 403 ("Incorrect password: nothing was allowed.") and counts against the client as a wrong login (`LoginThrottle`: 429).
+  A wrong one is a 403 ("Incorrect password: nothing was allowed.") and counts against the client as a wrong login (`loginThrottle`: 429).
 - After Allow the page says "Connected" and the browser goes on to the client; Deny goes back to it too (The answer is a page, under How OAuth works).
 
 #### What ends a connection
@@ -260,7 +260,7 @@ Without JavaScript the row's `<details>` unfolds the form instead of the dialog 
 - **Taking away needs no password**: to only read, without the private place, without a space, the main space among them.
 - **Giving anything back or more takes the password again**, as Allow does: read and change where it only read, the private place where it had none, a space it didn't have, the main space as any other; a change that takes one thing away and gives another counts as giving more (`Less.Beyond` in `go/internal/wiki/grants.go`).
   The dialog shows the password field only while a choice gives more (a choice it has now is marked `data-had`); the server decides all the same.
-  None is a 403 ("That gives it more than it has: enter your password.") and no guess; a wrong one a 403 ("Incorrect password: nothing was changed.") counted against the client as a wrong login (`LoginThrottle`: 429 with the wait).
+  None is a 403 ("That gives it more than it has: enter your password.") and no guess; a wrong one a 403 ("Incorrect password: nothing was changed.") counted against the client as a wrong login (`loginThrottle`: 429 with the wait).
   Refused, the page comes back with the dialog open as chosen and why.
 - **It goes no further than its user**: a viewer isn't asked what it may do (theirs only reads, whatever is posted); only the spaces its user is in now are offered and taken (`see=space:<name>`, the main space's `space:main`).
   A form that names a space that isn't theirs, one they aren't in or one that isn't, is refused alike, here and on Allow, and nothing is changed or allowed (403, "That names a space that isn't one of yours.").
@@ -768,14 +768,14 @@ A tool call carries a file only as text the model writes out, and the token rout
 - **That route alone**: it fetches no file and is no token for `/mcp` or any other route.
 - **As who asked**: the upload runs as the asker the call came from, so through a connection given less it reaches no more than the connection does, and its commit names that connection.
   What they may do is asked twice: when the ticket is made (a viewer or a read-only connection has no `upload_file`; a place that isn't theirs is refused as ever; one they see and don't write in, a space they read alone or one ended, gets no ticket, with the words the upload would have refused it with) and again when it is used, as the browser's upload asks (`apiUpload`), so a user made a viewer or taken out of the group since uploads nothing, and one removed or disabled since has no ticket (401). The ticket is of the way in that asked for it, and is spent as that is then (`ticketAsker`): its connection as changed since (made to only read or given fewer places, the upload is refused as any call of it would be), and none (401) once the connection is ended, can't be read or OAuth is off, or once the user's token is taken back or another put in its place; another connection or token of the same user counts for nothing.
-- **Counted like a token**: a wrong, used or expired one is a wrong bearer token (`MCPThrottle`).
+- **Counted like a token**: a wrong, used or expired one is a wrong bearer token (`mcpThrottle`).
 
 Tickets are kept in memory by their hash, as authorization codes are, so a restart drops the few that are open, and a user's assistants hold at most 20 at once (`TicketsPerUser`: one more ends the oldest).
 
 #### Over HTTP with the token
 
 For an assistant that holds its MCP token: `POST /api/upload` (multipart, the field `file`, optionally `page`; the answer is `{"url": …}`) and `GET /_assets/<file>`, `/spaces/~<user>/_assets/<file>`, a private space's `/spaces/~<user>/<name>/_assets/<file>`, `/spaces/<group>/_assets/<file>` or `/_tasks/files/<id>/_assets/<file>` take the MCP token (or a connection's access token) as `Authorization: Bearer …` in place of a session (`tokenForFiles`, `tokenRequest` in the request checks).
-The token is checked as `/mcp` checks it: a wrong one is 401 and counts against the client (`MCPThrottle`); the request then runs as the token's user, so a viewer's upload is refused (403) and a private upload is its owner's.
+The token is checked as `/mcp` checks it: a wrong one is 401 and counts against the client (`mcpThrottle`); the request then runs as the token's user, so a viewer's upload is refused (403) and a private upload is its owner's.
 Its commit is an assistant's, as `upload_file`'s is (`saveUpload`: "Upload <name> (MCP)" and the `Assistant` trailer).
 An upload sent this way takes a free name like the tool's, whatever `overwrite` says (`byToken`).
 The token opens these routes only: a page, the task API or any other route with a bearer token and no session goes to the login as ever.
@@ -945,7 +945,7 @@ Without a token set and without a login, `/mcp` is off: every request gets 403 w
 With a login (users or a password) OAuth is on, and a request without a token is a 401 that says where to sign in (`/mcp` says where to sign in, below);
 there the 403 is only for a wiki with `mcp-oauth = no` and no token.
 The tools write, so an open `/mcp` would let anything that reaches the port change the wiki; a token is never optional.
-A wrong or missing bearer gets 401 (`WWW-Authenticate: Bearer`); wrong tokens are throttled per client like wrong passwords (`MCPThrottle`, its own count: after 5, 429 with `Retry-After`, waits doubling from 1 minute to an hour; see `docs/spec/security.md`).
+A wrong or missing bearer gets 401 (`WWW-Authenticate: Bearer`); wrong tokens are throttled per client like wrong passwords (`mcpThrottle`, its own count: after 5, 429 with `Retry-After`, waits doubling from 1 minute to an hour; see `docs/spec/security.md`).
 The Host and cross-site Origin checks apply as everywhere.
 
 ### How OAuth works
@@ -999,7 +999,7 @@ The answer: an `access_token` (an hour), a `refresh_token`, `token_type: Bearer`
   A client that lost an answer to a refresh therefore has to connect again.
 - A refresh token is its client's: another client id gets nothing.
 - What gets none is a **400** with `error`: `invalid_grant` (a code wrong, used, older than a minute, for another client or redirect URI, the wrong verifier; a refresh token wrong, used, expired or revoked; a user who can't sign in any more), `invalid_client`, `invalid_target` (another `resource`), `unsupported_grant_type`.
-  Failures count against the client as wrong MCP tokens do (`MCPThrottle`: **429** with `Retry-After`).
+  Failures count against the client as wrong MCP tokens do (`mcpThrottle`: **429** with `Retry-After`).
 
 **One scope**, `mcp`: what an assistant may do is its user's role, as with a static token.
 

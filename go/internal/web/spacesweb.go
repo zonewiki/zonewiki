@@ -256,7 +256,7 @@ func (sv *Server) spaceAnswer(w http.ResponseWriter, r *http.Request, err error,
 
 // newSpaceRoute: POST /spaces: a new space, its name, title and the other
 // entries (MakeSpaceOp), then its home, which the first visit makes. A
-// name that is taken counts as a wrong try (SpaceNameThrottle): "taken"
+// name that is taken counts as a wrong try (spaceNameThrottle): "taken"
 // tells that a space of the name is or was. Only a space made clears the
 // count; any other refusal leaves it as it was, so it buys no more tries.
 func (sv *Server) newSpaceRoute(w http.ResponseWriter, r *http.Request) {
@@ -270,7 +270,7 @@ func (sv *Server) newSpaceRoute(w http.ResponseWriter, r *http.Request) {
 	}
 	var name string
 	var err error
-	_, wait := sv.wk.SpaceNameThrottle.TryTold(sv.wk, sv.clientKey(r), "spaces "+user.Name, func() wiki.TryOutcome {
+	_, wait := sv.spaceNameThrottle.TryTold(sv.wk, sv.clientKey(r), "spaces "+user.Name, func() wiki.TryOutcome {
 		var entries []wiki.SpaceEntry
 		if entries, err = wiki.ParseSpaceEntries(sv.wk.Settings(), r.PostFormValue("members")); err == nil {
 			name, err = sv.wk.MakeSpaceOp(user, r.PostFormValue("name"), r.PostFormValue("title"), entries)
@@ -360,7 +360,7 @@ func (sv *Server) privateRemoveRoute(w http.ResponseWriter, r *http.Request) {
 // asker's private space of that name, into the made space the form names
 // with its title and members (SharePrivateOp), asked first with who will
 // see its pages; confirmed is the yes to that question, sent back with
-// the form's values. A taken name counts as a wrong try, as on Make a space (SpaceNameThrottle). 404 as
+// the form's values. A taken name counts as a wrong try, as on Make a space (spaceNameThrottle). 404 as
 // privateTitleRoute.
 func (sv *Server) privateShareRoute(w http.ResponseWriter, r *http.Request) {
 	if sv.noGroupsHere(w, r) {
@@ -373,7 +373,7 @@ func (sv *Server) privateShareRoute(w http.ResponseWriter, r *http.Request) {
 	}
 	var name string
 	var err error
-	_, wait := sv.wk.SpaceNameThrottle.TryTold(sv.wk, sv.clientKey(r), "spaces "+user.Name, func() wiki.TryOutcome {
+	_, wait := sv.spaceNameThrottle.TryTold(sv.wk, sv.clientKey(r), "spaces "+user.Name, func() wiki.TryOutcome {
 		var entries []wiki.SpaceEntry
 		if entries, err = wiki.ParseSpaceEntries(sv.wk.Settings(), text); err == nil {
 			name, err = sv.wk.SharePrivateOp(user, space, r.PostFormValue("name"), r.PostFormValue("title"), entries, r.PostFormValue("confirmed"))

@@ -154,7 +154,7 @@ func (sv *Server) mcpEndpoint(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	user, via, by := asker.Asker{}, "", wiki.Handed{}
-	ok, wait := sv.wk.MCPThrottle.Try(sv.wk, sv.clientKey(r), "", func() (ok bool) { // a token names no account
+	ok, wait := sv.mcpThrottle.Try(sv.wk, sv.clientKey(r), "", func() (ok bool) { // a token names no account
 		user, via, by, ok = sv.mcpAuthorized(r)
 		return ok
 	})

@@ -1028,7 +1028,7 @@ a reset sets the new password, which ends every session of the old one (`passwor
 either way the change is logged as that user's, the link is gone, and they are signed in (a session made with the new hash, `setSessionHash`, as the settings take effect only once the request has ended).
 A user who was removed (reset), or a name someone took meanwhile (invite), is refused, as is a wiki that has no users any more.
 
-**A link that doesn't work**, wrong, used, expired, replaced or its maker no admin any more, gets one page for all ("This link doesn't work", 404), and a client trying them is throttled as for wrong passwords (`WelcomeThrottle`).
+**A link that doesn't work**, wrong, used, expired, replaced or its maker no admin any more, gets one page for all ("This link doesn't work", 404), and a client trying them is throttled as for wrong passwords (`welcomeThrottle`).
 
 ### How links are kept
 
@@ -1090,7 +1090,7 @@ A sign-up link stops working when sign-up is turned off.
 
 Its page (`/welcome/<token>`) says the address is confirmed and asks for a user name (as everywhere: lowercase letters, digits and inner hyphens) and a password twice (at least 8 characters).
 A name that is taken, by a user or an open invite, is refused there ("The user name alice is taken: choose another.") and the link stays good, as for any other mistake on the form.
-**Each name refused counts as a wrong try** (`WelcomeThrottle`, under the link, apart from the check of the link itself, which a link that works passes): after 5 in a row the page waits a minute, doubling up to an hour (429, "Too many wrong attempts …"), and the client's total over every link and every wrong one bounds the rest (Throttling in `docs/spec/security.md`), so a link is no way to try every name to learn which are taken.
+**Each name refused counts as a wrong try** (`welcomeThrottle`, under the link, apart from the check of the link itself, which a link that works passes): after 5 in a row the page waits a minute, doubling up to an hour (429, "Too many wrong attempts …"), and the client's total over every link and every wrong one bounds the rest (Throttling in `docs/spec/security.md`), so a link is no way to try every name to learn which are taken.
 So is the name of a user who was removed (`userNameHasHistory`):
 Zonewiki noted them removed (`.zone/removed-users`, written by the Users tab's Remove and by `zonewiki user remove`),
 their private folder is there or in the history (in any case; also `private/<name>/` from before `spaces/`, whose history a user of the name reads), a commit names them as its author,
@@ -1125,7 +1125,7 @@ The name is compared in lower case, without surrounding spaces.
 A wrong name or password says "Incorrect user name or password." (not which one; without users "Incorrect password."), keeps the name typed, and costs the same time either way: an unknown name is checked against a dummy hash (`Authenticate`), so timing doesn't tell which names exist.
 The dummy hash has a real one's iterations but zeros for salt and key (`DummyHash`), so Zonewiki doesn't spend the 600,000 rounds making it at every start.
 Every try checks one password, a disabled or waiting user's too (the check that says "Your account is disabled" is the try's own), so timing doesn't tell which accounts are disabled or wait for approval either.
-Wrong tries are throttled per client and the user name it tries, with a total for the client over every name (`LoginThrottle`, Throttling in `docs/spec/security.md`): signing in as oneself clears only one's own count, not the guesses at someone else's password; there is no count for a name over all clients, which would let anyone lock a user out.
+Wrong tries are throttled per client and the user name it tries, with a total for the client over every name (`loginThrottle`, Throttling in `docs/spec/security.md`): signing in as oneself clears only one's own count, not the guesses at someone else's password; there is no count for a name over all clients, which would let anyone lock a user out.
 
 ### Who is signed in
 
@@ -1237,7 +1237,7 @@ A shared account's isn't changed here: the page says so and has no form (Shared 
 
 The form takes the password you have (`current`) and the new one twice (`password`, `again`; at least 8 characters, `PasswordMin`).
 The password you have is asked for because a session someone else got hold of (an unlocked laptop, a copied cookie) mustn't be enough to take the account over.
-A wrong one changes nothing (**403** "Incorrect password: nothing was changed.") and counts against the client as a wrong login does (`LoginThrottle`: **429** with the wait), so the page guesses a password no faster than the login page.
+A wrong one changes nothing (**403** "Incorrect password: nothing was changed.") and counts against the client as a wrong login does (`loginThrottle`: **429** with the wait), so the page guesses a password no faster than the login page.
 A new one too short or typed two ways ("The new passwords differ.") is refused too (403).
 A user removed meanwhile, or a wiki that got users meanwhile, is a 409 ("there is no user … any more.", "this wiki has users now: sign in again.").
 
@@ -1673,7 +1673,7 @@ An admin also sees **Other spaces**: every space there is but the ended ones, wi
 A name is lowercase letters, digits and hyphens, starts with a letter or digit, at most 40, and not `private`, `main`, `everyone` or `admins`.
 **It is taken for good** (`SpaceNameTaken`) when a space has it or had it (its file, also one that can't be read or one that is ended), a folder lies under it in `spaces/` or the earlier `groups/`, in any case, git's history holds anything under either (in any ASCII case; a log git can't give counts as one that does, but in a repository with no commit yet), a connection's limit or an open authorization code names it, or a user's watch file names a page in it or follows a list of it: what the history and a watch hold there is read by who is in the space of that name, so a new space on such a name would show a stranger's past.
 A user's name and a group's are free.
-"Taken" is all that is said, and the tries are throttled as a guesser's of passwords are (`SpaceNameThrottle`: five taken names free a client and user, then a minute's wait, doubling).
+"Taken" is all that is said, and the tries are throttled as a guesser's of passwords are (`spaceNameThrottle`: five taken names free a client and user, then a minute's wait, doubling).
 
 #### A space archived
 

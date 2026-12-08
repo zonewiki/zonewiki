@@ -1010,9 +1010,9 @@ Each with the same numbers (`NewThrottle`):
 
 | Count | What it counts |
 |-------|----------------|
-| The password's (`LoginThrottle`) | The login page, Change password, a token made on Connect an assistant, Allow on OAuth's consent page |
-| The token's (`MCPThrottle`) | `/mcp`, the file routes with a token or an upload ticket, OAuth's `/oauth/token` |
-| The welcome links' (`WelcomeThrottle`) | A link that doesn't work (`/welcome/<token>`); a user name the sign-up link's form refuses, counted under that link |
+| The password's (`loginThrottle`) | The login page, Change password, a token made on Connect an assistant, Allow on OAuth's consent page |
+| The token's (`mcpThrottle`) | `/mcp`, the file routes with a token or an upload ticket, OAuth's `/oauth/token` |
+| The welcome links' (`welcomeThrottle`) | A link that doesn't work (`/welcome/<token>`); a user name the sign-up link's form refuses, counted under that link |
 
 So an assistant's mistakes don't lock its user's browser out.
 Sign-up has caps of its own: 5 mails a client and 50 in all an hour (Sign-up in `docs/spec/users.md`).

@@ -118,7 +118,7 @@ func byToken(r *http.Request) bool {
 func (sv *Server) tokenRequest(w http.ResponseWriter, r *http.Request) (*http.Request, bool) {
 	user, via := asker.Asker{}, ""
 	ticket, ticketed := wiki.UploadTicket{}, false
-	ok, wait := sv.wk.MCPThrottle.Try(sv.wk, sv.clientKey(r), "", func() (ok bool) {
+	ok, wait := sv.mcpThrottle.Try(sv.wk, sv.clientKey(r), "", func() (ok bool) {
 		if ticket, ticketed = sv.takeUploadTicket(r); ticketed {
 			user, via = ticket.User, ticket.Via
 			return true

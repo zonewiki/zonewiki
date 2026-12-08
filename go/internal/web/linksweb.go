@@ -109,7 +109,7 @@ func (sv *Server) welcomeRoute(w http.ResponseWriter, r *http.Request) {
 	}
 	var link *wiki.WelcomeLink
 	s := sv.wk.Settings() // the one set it asks: it isn't counted as running (checks)
-	ok, wait := sv.wk.WelcomeThrottle.Try(sv.wk, key, "", func() bool {
+	ok, wait := sv.welcomeThrottle.Try(sv.wk, key, "", func() bool {
 		link = sv.wk.FindLink(r.PathValue("token"))
 		return link != nil && s.Users != nil && (link.Kind != "signup" || sv.wk.SignupOn(s))
 	})
@@ -142,7 +142,7 @@ func (sv *Server) welcomeRoute(w http.ResponseWriter, r *http.Request) {
 			var hash string
 			var pending bool
 			var err error
-			_, wait := sv.wk.WelcomeThrottle.Try(sv.wk, key, "names "+link.Hash, func() bool {
+			_, wait := sv.welcomeThrottle.Try(sv.wk, key, "names "+link.Hash, func() bool {
 				hash, pending, err = sv.wk.UseSignup(link, v.User, password)
 				return err == nil
 			})

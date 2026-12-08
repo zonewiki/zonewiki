@@ -312,9 +312,6 @@ type Wiki struct {
 	// SessionKey: the key session cookies are signed with (SecretKey), set
 	// in main before the wiki answers a request.
 	SessionKey []byte
-	// LoginThrottle slows down a guesser of passwords, MCPThrottle one of
-	// MCP tokens (Throttle); each its own lock.
-	LoginThrottle, MCPThrottle *Throttle
 	// SignupsByClient, SignupsInAll: the mails sent for sign-ups in the last
 	// hour, per client and in all (signupsPerClient, signupsPerHour).
 	SignupsByClient, SignupsInAll *hourlyCap
@@ -324,13 +321,6 @@ type Wiki struct {
 	// linksMade: the welcome links each admin made in the last hour, at
 	// most LinksPerHour.
 	linksMade *hourlyCap
-	// WelcomeThrottle: a client trying links that don't work is slowed down
-	// as one guessing passwords.
-	WelcomeThrottle *Throttle
-	// SpaceNameThrottle: a client asking for space names that are taken is
-	// slowed down as one guessing passwords: "taken" tells that a space of
-	// the name is or was.
-	SpaceNameThrottle *Throttle
 	// AuthCodes: the open authorization codes (AuthCode), by the hash of
 	// each; its own lock.
 	AuthCodes struct {
@@ -541,11 +531,8 @@ func NewWiki() *Wiki {
 	}
 	wk.UploadTickets.ByHash = map[string]UploadTicket{}
 
-	wk.LoginThrottle, wk.MCPThrottle = NewThrottle(), NewThrottle()
 	wk.SignupsByClient, wk.SignupsInAll = newHourlyCap(signupsPerClient), newHourlyCap(signupsPerHour)
 	wk.linksMade = newHourlyCap(LinksPerHour)
-	wk.WelcomeThrottle = NewThrottle()
-	wk.SpaceNameThrottle = NewThrottle()
 	wk.AuthCodes.ByHash = map[string]AuthCode{}
 	wk.digestKick = make(chan struct{}, 1)
 

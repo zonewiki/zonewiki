@@ -77,6 +77,16 @@ type Server struct {
 		path  string
 		until map[string]time.Time
 	}
+	// loginThrottle slows down a guesser of passwords, mcpThrottle one of
+	// MCP tokens (wiki.Throttle); each its own lock.
+	loginThrottle, mcpThrottle *wiki.Throttle
+	// welcomeThrottle: a client trying links that don't work is slowed down
+	// as one guessing passwords.
+	welcomeThrottle *wiki.Throttle
+	// spaceNameThrottle: a client asking for space names that are taken is
+	// slowed down as one guessing passwords: "taken" tells that a space of
+	// the name is or was.
+	spaceNameThrottle *wiki.Throttle
 }
 
 // newServer: a server of wk, with what it keeps made.
@@ -85,6 +95,8 @@ func newServer(wk *wiki.Wiki) *Server {
 	sv.pageChanges.pages = map[string]wiki.ChangeFacts{}
 	sv.forwarders.seen = map[netip.Addr]bool{}
 	sv.refusedHosts.seen = map[string]bool{}
+	sv.loginThrottle, sv.mcpThrottle = wiki.NewThrottle(), wiki.NewThrottle()
+	sv.welcomeThrottle, sv.spaceNameThrottle = wiki.NewThrottle(), wiki.NewThrottle()
 	return sv
 }
 
@@ -428,7 +440,7 @@ func (sv *Server) countRequests(next http.Handler) http.Handler {
 // sends them all first.
 func (sv *Server) idleLongEnough(after time.Duration) bool {
 	return idle.busy.Load() == 0 && sv.wk.Now().Sub(time.Unix(0, idle.last.Load())) >= after &&
-		!sv.wk.LoginThrottle.Remembers(sv.wk) && !sv.wk.MCPThrottle.Remembers(sv.wk) && !sv.wk.PackingNow() && !sv.wk.DigestsRunning.Load()
+		!sv.loginThrottle.Remembers(sv.wk) && !sv.mcpThrottle.Remembers(sv.wk) && !sv.wk.PackingNow() && !sv.wk.DigestsRunning.Load()
 }
 
 // exitWhenIdle ends Zonewiki, with exit code 0, once idleLongEnough: requests

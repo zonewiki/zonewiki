@@ -186,7 +186,7 @@ func (sv *Server) passwordAgain(r *http.Request, s *wiki.Settings, name string) 
 			hash = u.PasswordHash
 		}
 	}
-	return sv.wk.LoginThrottle.Try(sv.wk, sv.clientKey(r), name, func() bool {
+	return sv.loginThrottle.Try(sv.wk, sv.clientKey(r), name, func() bool {
 		return wiki.CheckPassword(r.PostFormValue("password"), hash)
 	})
 }

@@ -621,7 +621,7 @@ func (sv *Server) oauthToken(w http.ResponseWriter, r *http.Request) {
 	}
 	var tokens wiki.GrantTokens
 	var err error
-	_, wait := sv.wk.MCPThrottle.Try(sv.wk, sv.clientKey(r), "", func() bool { // a code or refresh token names no account
+	_, wait := sv.mcpThrottle.Try(sv.wk, sv.clientKey(r), "", func() bool { // a code or refresh token names no account
 		tokens, err = sv.grantTokensFor(s, r)
 		return err == nil
 	})

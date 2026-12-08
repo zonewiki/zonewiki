@@ -91,7 +91,7 @@ func (sv *Server) passwordRoute(w http.ResponseWriter, r *http.Request) {
 		sv.showPassword(w, r, http.StatusForbidden, v)
 		return
 	}
-	right, wait := sv.wk.LoginThrottle.Try(sv.wk, sv.clientKey(r), name, func() bool {
+	right, wait := sv.loginThrottle.Try(sv.wk, sv.clientKey(r), name, func() bool {
 		return wiki.CheckPassword(r.PostFormValue("current"), old)
 	})
 	if wait > 0 {
