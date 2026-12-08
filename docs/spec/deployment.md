@@ -444,7 +444,7 @@ That is safe because runs don't overlap; with the queue turned off on the server
 | **test** | gofmt, go vet, go test, the unit/API tests (`./run.sh test`) | Every run but a pull request from another repository (Forgejo's runner, below) |
 | **e2e** | The browser and Node tasks-core tests (`./run.sh e2e`) | The same |
 | **leaks** | gitleaks over every commit (`./run.sh leaks`) | The same |
-| **bench** | `./run.sh bench` with `ZONE_BENCH_SLACK=3` | After the checks |
+| **bench** | `./run.sh bench` with `ZONE_BENCH_SLACK=3` | After the checks, retrieval and the image (whatever those two end in) |
 | **retrieval** | `./run.sh retrieval` | After the checks |
 | **image** | Builds the `Containerfile` and pushes it to the Forgejo registry | Not a pull request's run, once the three checks pass |
 | **github** | Pushes main's commit or the tag to another repository, as it is (Publishing to GitHub, below) | A push, with `PUBLISH_REPO` set, once the three checks pass |
@@ -455,6 +455,7 @@ Only **leaks** and **github** fetch the full history; the others check out the l
 It waits for the checks because the jobs share the host's engine:
 beside test's worker per CPU and e2e's browsers, the bench's clients at once measured the CPU they waited for
 (a page beside thirty searches seven times slower than alone, where the slack allows three).
+It waits for retrieval and the image as well, for the same reason (beside them the reads beside writes did a third less), and runs once the checks have passed, whether those two passed, failed or were skipped.
 GitHub's workflow has no bench: what reaches GitHub has passed Forgejo's run (a fork's pull request runs no bench anywhere),
 and GitHub's shared runners would measure their neighbours more than Zonewiki, a red mark on the public main that says nothing.
 

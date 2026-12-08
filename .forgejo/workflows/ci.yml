@@ -82,8 +82,12 @@ jobs:
     # After the checks: the jobs share the host's engine, and beside test's
     # worker per CPU and e2e's browsers the bench's clients at once measured
     # the CPU they waited for (a page beside 30 searches 7 times slower than
-    # alone, where the slack allows 3).
-    needs: [checks]
+    # alone, where the slack allows 3). After retrieval and the image too, for
+    # the same reason: beside them on a runner with a few CPUs the reads beside
+    # writes lost a third of their throughput. A skipped image (no registry, a
+    # pull request) doesn't hold it back; failed checks do.
+    needs: [checks, retrieval, image]
+    if: ${{ !cancelled() && needs.checks.result == 'success' }}
     runs-on: docker
     container:
       image: docker:29.9.3-cli@sha256:2357639ad1ea7d0194134bf3292622fd4e562483966ed674e5d7c945b5f3b28d

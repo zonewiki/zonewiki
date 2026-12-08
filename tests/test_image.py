@@ -275,7 +275,12 @@ def test_forgejo_runs_no_forks_code():
             assert "\n    if: github.event_name != 'pull_request' || " \
                    "github.event.pull_request.head.repo.full_name == github.repository\n" in job
         else:
-            assert "needs: [checks]" in job, name
+            assert re.search(r"\n    needs: \[checks[,\]]", job), name
+        if name == "bench":
+            # It also waits for retrieval and the image, whatever they end in,
+            # so its own if: must still ask that the checks passed (a fork's
+            # pull request skips them, and !cancelled() alone would run it).
+            assert "\n    if: ${{ !cancelled() && needs.checks.result == 'success' }}\n" in job
 
 
 def test_only_forgejo_runs_the_bench():
