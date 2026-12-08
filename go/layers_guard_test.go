@@ -584,9 +584,9 @@ var storeImports = map[string]string{
 }
 
 // storeTestImports: what of Zonewiki the store's tests (its _test.go
-// files) may import besides storeImports, each with why: leaves still,
-// never the wiki or a layer above it. None today: they import what the
-// store does.
+// files) may import besides storeImports, each with why: only packages
+// below the wiki (ones the wiki imports itself), never the wiki or a layer
+// above it. None today: they import what the store does.
 var storeTestImports = map[string]string{}
 
 // TestStoreImportsOnlyLeaves: the files of package store, its tests too,
