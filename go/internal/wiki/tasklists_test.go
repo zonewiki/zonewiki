@@ -266,7 +266,7 @@ func TestAListDeletesPlanWritesNothing(t *testing.T) {
 		wk.TaskFiles.Unlock()
 		t.Fatalf("asked: %+v, %+v, %v", l, target, err)
 	}
-	plan, err := wk.PlanListDelete(alice, l, target, false, "")
+	plan, err := wk.planListDelete(alice, l, target, false, "")
 	if err != nil {
 		wk.TaskFiles.Unlock()
 		t.Fatal(err)
@@ -285,7 +285,7 @@ func TestAListDeletesPlanWritesNothing(t *testing.T) {
 		t.Error("planning the delete wrote something")
 	}
 
-	n, err := wk.ApplyListDelete(alice, plan, " (test)")
+	n, err := wk.applyListDelete(alice, plan, " (test)")
 	wk.TaskFiles.Unlock()
 	if err != nil || n != 1 {
 		t.Fatalf("apply: %d, %v", n, err)

@@ -50,7 +50,7 @@ const (
 	msgListsChanged        message = "The lists have changed since. Reload and try again."
 )
 
-// Deleting a list (ListDeleteAsked, PlanListDelete, listDeleteTarget).
+// Deleting a list (ListDeleteAsked, planListDelete, listDeleteTarget).
 const (
 	msgListDeleteSameTarget  message = "Move its tasks to another list"
 	msgListDeleteNeedsTarget message = "With users a shared task is always in a list: name the list the tasks of #%s go to"

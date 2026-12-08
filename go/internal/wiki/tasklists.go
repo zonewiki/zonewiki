@@ -816,11 +816,11 @@ func (wk *Wiki) DeleteListOp(user Asker, ref, to string, wontDo bool, yes, suffi
 	if err != nil {
 		return 0, err
 	}
-	plan, err := wk.PlanListDelete(user, l, target, wontDo, yes)
+	plan, err := wk.planListDelete(user, l, target, wontDo, yes)
 	if err != nil {
 		return 0, err
 	}
-	return wk.ApplyListDelete(user, plan, suffix)
+	return wk.applyListDelete(user, plan, suffix)
 }
 
 // CheckListDelete: why DeleteListOp of the same list, target and choices
@@ -866,7 +866,7 @@ func (wk *Wiki) ListDeleteAsked(user Asker, ref, to string) (ListInfo, *ListInfo
 	return l, target, nil
 }
 
-// PlanListDelete: what deleting the list l takes, its tasks going to
+// planListDelete: what deleting the list l takes, its tasks going to
 // target (nil: none named), read under the task files' lock, which the
 // caller holds until the plan is written: the tasks and the registries,
 // refused or asked first where its tasks can't go there yet
@@ -874,7 +874,7 @@ func (wk *Wiki) ListDeleteAsked(user Asker, ref, to string) (ListInfo, *ListInfo
 // taken out of its owner's registry (with general made for its tasks when
 // they go there and there is none), its open tasks closed with wontDo, its
 // tasks moved, and the refs to it dropped. Nothing is written.
-func (wk *Wiki) PlanListDelete(user Asker, l ListInfo, target *ListInfo, wontDo bool, yes string) (*tasksyntax.ListDeletePlan, error) {
+func (wk *Wiki) planListDelete(user Asker, l ListInfo, target *ListInfo, wontDo bool, yes string) (*tasksyntax.ListDeletePlan, error) {
 	active, closed, err := wk.TaskFiles.ReadForWriteLocked(user)
 	if err != nil {
 		return nil, err
@@ -958,13 +958,13 @@ func (wk *Wiki) listDeleteTarget(l ListInfo, target *ListInfo, tasks []*Task, ye
 	return general, nil
 }
 
-// ApplyListDelete writes what plan says, under the task files' lock the
+// applyListDelete writes what plan says, under the task files' lock the
 // caller still holds: the registries that change, then the tasks, in one
 // commit of the list's place, and the pins it drops from users' own
 // registries in Zonewiki's commits right after (listFilesApart); then
 // nobody follows the list any more. Returns how many tasks
 // moved.
-func (wk *Wiki) ApplyListDelete(user Asker, plan *tasksyntax.ListDeletePlan, suffix string) (int, error) {
+func (wk *Wiki) applyListDelete(user Asker, plan *tasksyntax.ListDeletePlan, suffix string) (int, error) {
 	l, n := plan.List, plan.Moved
 	var paths []string
 	for _, o := range plan.Writes {
