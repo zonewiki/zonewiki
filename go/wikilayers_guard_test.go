@@ -331,7 +331,7 @@ func TestTheWikisLayersPointDown(t *testing.T) {
 			t.Errorf("%s: used by %s, a use that points up, and not among today's.\n"+
 				"A layer of go/internal/wiki uses only what is declared in its own or a lower one (wikiLayers). "+
 				"Cut the use rather than list it: move what is used down, or what uses it up, or hand it in from above "+
-				"(a parameter, a field of Wiki set at start). wikiUpward only gets shorter.",
+				"(a parameter, a hook handed to newStore at start). wikiUpward only gets shorter.",
 				key, strings.Join(found[key], ", "))
 		}
 	}

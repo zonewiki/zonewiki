@@ -142,6 +142,9 @@ func newStore(committed func(c Commit), settingsTaken func(old, s *Settings)) *S
 		Committed:     committed,
 		SettingsTaken: settingsTaken,
 	}
+	if committed == nil || settingsTaken == nil {
+		panic("newStore: a hook is nil")
+	}
 	st.flightDone = sync.NewCond(&st.FlightMu)
 	return st
 }

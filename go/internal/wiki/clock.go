@@ -8,7 +8,7 @@ import "time"
 
 // Now is Zonewiki's clock, in the wiki's timezone (zone): what day it is,
 // what is due, when the morning is. A test sets the wiki's clock instead
-// (Wiki.Clock).
+// (Store.Clock).
 func (st *Store) Now() time.Time {
 	if st.Clock != nil {
 		return st.Clock()

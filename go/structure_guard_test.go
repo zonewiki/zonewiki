@@ -23,7 +23,7 @@ import (
 // while Zonewiki runs (a setting read at start, a cache, a lock, a count) is
 // state of the process, not of a wiki. A test can't have two of it, one
 // test's leftovers are the next one's start, and a second wiki in one
-// process would share it. So what a wiki keeps is a field of Wiki (wiki.go),
+// process would share it. So what a wiki keeps is a field of Wiki or of its Store (wiki.go, store.go),
 // and a new variable that is state fails. What is left is listed by name:
 // what the process keeps on purpose, for every wiki it serves, each with
 // its reason (processOwn), and a listener's few that wait for a process
@@ -69,7 +69,7 @@ func TestTheProcessKeepsNoNewState(t *testing.T) {
 	for _, where := range tasksyntax.SortedKeys(found) {
 		if !today[where] {
 			t.Errorf("%s: a variable at the top of a file that is state of the process (%s), and not among today's.\n"+
-				"What a wiki keeps (a cache, a lock, a count, a setting) is a field of Wiki (wiki.go), "+
+				"What a wiki keeps (a cache, a lock, a count, a setting) is a field of Wiki or of its Store (wiki.go, store.go), "+
 				"so that a test has its own and two wikis in one process share nothing. "+
 				"A table that never changes isn't counted: make it one (made where it is declared, no assignment, no pointer, no lock). "+
 				"What every wiki of the process is meant to share goes in processOwn, with the reason.",

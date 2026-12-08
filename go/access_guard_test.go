@@ -1578,7 +1578,10 @@ func declared(d ast.Decl) []declaration {
 		// a function, so that a list's entry stays what it was when one
 		// becomes the other. A method of Server, the web's (server.go), or
 		// of Tools, the tools' (mcp.go), is named with its type as any other
-		// method: Server.page, Tools.readPage.
+		// method: Server.page, Tools.readPage. So is a method of Store, the
+		// wiki's store (store.go): Store.Now. Named bare, it would take
+		// taskfiles.Store's methods with it, which this sees by the name of
+		// their type alone.
 		if x.Recv != nil && len(x.Recv.List) == 1 && receiver(x.Recv.List[0].Type) != "Wiki" {
 			name = receiver(x.Recv.List[0].Type) + "." + name
 		}
