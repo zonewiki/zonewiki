@@ -744,6 +744,7 @@ You are no longer in the spaces you were in only by it from your next request; i
 Not a group without owners (it is an admin's, and who is in it is the admin's to say),
 not one you are in only by way of a group it includes (there is nothing of it on you to take off: you leave that one),
 and not for who manages it (Manage… is their way, where a group keeps an owner).
+A viewer doesn't leave either, a group as little as a space (`docs/spec/spaces.md`): which groups a viewer is in is not the viewer's own to change, so `MayLeave` refuses and the route isn't in `viewerWrites`.
 
 ### A name that is taken
 
