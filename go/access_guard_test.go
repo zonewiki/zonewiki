@@ -1479,7 +1479,11 @@ func (s *source) of(n ast.Node, typ string, names ...string) bool {
 		return false
 	}
 	if selected := s.info.Selections[sel]; selected != nil {
-		return selected.Obj() == s.member(typ, sel.Sel.Name)
+		// An access method asked for is matched through Wiki too: a Wiki
+		// method of the same name would shadow the promoted one, and a rule
+		// naming Access alone would then not see it called through wk.
+		obj := selected.Obj()
+		return obj == s.member(typ, sel.Sel.Name) || typ == "Access" && obj == s.member("Wiki", sel.Sel.Name)
 	}
 	if id, ok := sel.X.(*ast.Ident); ok {
 		if _, imported := s.info.Uses[id].(*types.PkgName); imported {
