@@ -219,7 +219,8 @@ A listed space that is archived isn't shown under **Listed spaces** until it is 
 **Remove…** under **Manage…** asks what becomes of the space's pages: **Delete them**, or move them to another space you write in, into a folder there.
 Links to them on that space's pages follow; links on the pages of other spaces keep the old address.
 Zonewiki asks once more, saying who loses them.
-If you alone are in the space, it also says that an admin can restore it later and add members, who then read its pages' past; where **Make private…** would be done, it names that as the way to take the pages along for good.
+If the space holds uploaded files, it says that they stay closed with it and come back if it is restored.
+If you alone are in the space, it also says that an admin can restore it later and add members, who then read its pages' past and open its files; where **Make private…** would be done, it names that as the way to take the pages along for good (it deletes the files they don't show).
 A space's task lists close with it, and so do tasks in no list: the question names the lists and counts those tasks and the open ones.
 Nobody sees them while the space is removed, its members neither, and **Restore the space…** brings them back as they were.
 If its task files can't be read, Remove names the file or folder and removes nothing until it is fixed.

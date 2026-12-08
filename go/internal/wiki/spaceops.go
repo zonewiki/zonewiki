@@ -678,7 +678,7 @@ type spaceEnd struct {
 	held       ownerHeld
 	namesLists bool
 	// files: its uploads stay closed with it (uploadsKept), which its
-	// question says where it holds no pages.
+	// question says.
 	files bool
 }
 
@@ -893,12 +893,16 @@ func (wk *Wiki) endTarget(user Asker, end *spaceEnd, to, folderText string) erro
 
 // endAsk: what an end asks first: what becomes of the pages, and who
 // loses them (endQuestion); to one alone in the space, that its pages'
-// past stays (endAlone).
+// past stays, and its files where it keeps some (endAlone).
 func (wk *Wiki) endAsk(end spaceEnd) said {
 	ask := wk.endQuestion(end)
 	switch {
-	case end.pages == "":
+	case end.pages == "" && !end.files:
 		return ask
+	case end.makePrivate && end.files:
+		return msgSpaceEndAloneFilesMakePrivate.With(ask)
+	case end.alone && end.files:
+		return msgSpaceEndAloneFiles.With(ask)
 	case end.makePrivate:
 		return msgSpaceEndAloneMakePrivate.With(ask)
 	case end.alone:
@@ -922,6 +926,9 @@ func (wk *Wiki) endQuestion(end spaceEnd) said {
 		ask = msgSpaceEndNoPagesAsk.With(end.space.Title)
 	default:
 		return msgSpaceEndEmptyAsk.With(end.space.Title)
+	}
+	if end.files && end.pages != "" {
+		ask = msgSpaceEndFilesStay.With(ask)
 	}
 	if !end.held.any() {
 		return ask

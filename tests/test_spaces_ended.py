@@ -206,6 +206,21 @@ def test_end_keeps_its_files_closed_and_restore_brings_them_back(client, wiki):
     assert say.end_files_stay("The shed") in plain(body(resp)) and "holds nothing" not in body(resp)
 
 
+def test_ends_question_says_its_files_stay_where_its_pages_go(client, wiki):
+    """Deleting the pages of a space that holds a file too, End's dialog
+    says, after what becomes of the pages, that its files stay closed with
+    it and come back with Restore; with bob in it too, nothing of an
+    admin's restore."""
+    garden(client, wiki)
+    upload = wiki / layout.uploads(layout.space("garden"), "a.pdf")
+    upload.parent.mkdir(parents=True, exist_ok=True)
+    upload.write_bytes(b"pdf")
+    text = plain(body(client.post("/spaces/garden/end", data={"pages": "delete"}, headers=HOST)))
+    assert "Remove The garden and delete its" in text and say.END_FILES_STAY in text, text[:800]
+    assert text.index("Remove The garden and delete its") < text.index(say.END_FILES_STAY)
+    assert "open its files" not in text, text[:800]    # bob is in it too
+
+
 def restore(client, name="garden"):
     """POST Restore the space; where it asks, again with the yes. Both responses."""
     asked = client.post(f"/spaces/{name}/restore", headers=HOST)

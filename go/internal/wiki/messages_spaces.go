@@ -94,14 +94,21 @@ const (
 	// A space with task lists and no pages, and one whose uploads stay
 	// closed with it (uploadsKept), with or without lists (endQuestion).
 	msgSpaceEndNoPagesAsk message = "Remove %s? It holds no pages. Its name stays taken."
-	msgSpaceEndFilesAsk   message = "Remove %s? It holds no pages; its files stay closed with it. Its name stays taken."
+	msgSpaceEndFilesAsk   message = "Remove %s? It holds no pages; its files stay closed with it: no one opens them while it is removed, and Restore brings them back. Its name stays taken."
 	msgSpaceEndDeleteAsk  message = "Remove %s and delete its %s? Who loses them: %s. The space is kept, closed: its members still read its history and Deleted Pages, nothing in it changes, and its name stays taken."
 	msgSpaceEndMoveAsk    message = "Remove %s and move its %s to %s/ in %s, where %s them and the folder's name? Its name stays taken."
 	msgSpaceEndNoFolder   message = "Say the folder its pages go into. Who is in the space they go to sees its name."
+	// The question (%s) of a delete or move where its uploads stay closed
+	// with it (uploadsKept): a moved page's files go along as copies.
+	msgSpaceEndFilesStay message = "%s Its files stay closed with it: no one opens them while it is removed, and Restore brings them back."
 	// The question (%s) as one alone in the space is asked it (endAsk): the
 	// space is kept, so its pages' past is too.
 	msgSpaceEndAlone            message = "%s You alone are in it, but an admin can restore it later and add members, who then read its pages' past."
 	msgSpaceEndAloneMakePrivate message = "%s You alone are in it, but an admin can restore it later and add members, who then read its pages' past: to take its pages along for good, choose Make private instead."
+	// The same where its uploads stay closed with it too (uploadsKept):
+	// Make private takes along only the files its pages show.
+	msgSpaceEndAloneFiles            message = "%s You alone are in it, but an admin can restore it later and add members, who then read its pages' past and open its files."
+	msgSpaceEndAloneFilesMakePrivate message = "%s You alone are in it, but an admin can restore it later and add members, who then read its pages' past and open its files: to close it for good instead, choose Make private, which takes its pages along and deletes the files they don't show."
 	// The question (%s) with the task lists that close with the space
 	// (listsSaid).
 	msgSpaceEndListsClose message = "%s Its %s close with it: no one sees them while it is removed, and Restore brings them back as they were."

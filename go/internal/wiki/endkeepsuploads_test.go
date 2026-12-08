@@ -2,6 +2,7 @@ package wiki
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -116,7 +117,7 @@ func TestAnEndOfASpaceWithFilesOnlySaysTheyStay(t *testing.T) {
 	_, err := wk.EndSpaceOp(alice, "shed", "", "", "", "", false)
 	wk.PagesMu.Unlock()
 	var ask *AskError
-	if !errors.As(err, &ask) || ask.Text() != msgSpaceEndFilesAsk.With("The shed").String() {
+	if !errors.As(err, &ask) || ask.Text() != msgSpaceEndAloneFilesMakePrivate.With(msgSpaceEndFilesAsk.With("The shed")).String() {
 		t.Fatalf("asked %v", err)
 	}
 	if _, err := endIt(t, wk, alice, "shed", "", "", ""); err != nil {
@@ -152,13 +153,13 @@ func TestAYesToEndingASpaceWithFilesIsNoYesWithoutThem(t *testing.T) {
 	alice := AsUser("alice")
 	writeSpace(t, wk, "shed", "title = The shed\nmembers = alice:owns\n")
 	file := filepath.Join(wk.Cfg.Data, "spaces/shed/_assets/a.png")
-	asked := func(yes string, want message) {
+	asked := func(yes string, want said) {
 		t.Helper()
 		wk.PagesMu.Lock()
 		_, err := wk.EndSpaceOp(alice, "shed", "", "", "", yes, false)
 		wk.PagesMu.Unlock()
 		var ask *AskError
-		if !errors.As(err, &ask) || ask.Text() != want.With("The shed").String() {
+		if !errors.As(err, &ask) || ask.Text() != want.String() {
 			t.Fatalf("asked %v", err)
 		}
 		wk.takeSpacesNow()
@@ -171,10 +172,10 @@ func TestAYesToEndingASpaceWithFilesIsNoYesWithoutThem(t *testing.T) {
 	if err := os.Remove(file); err != nil {
 		t.Fatal(err)
 	}
-	asked(withFile, msgSpaceEndEmptyAsk)
+	asked(withFile, msgSpaceEndEmptyAsk.With("The shed"))
 	empty := endSpaceYes(wk, alice, "shed", "", "", "")
 	putTestFile(t, wk, "spaces/shed/_assets/a.png", "png")
-	asked(empty, msgSpaceEndFilesAsk)
+	asked(empty, msgSpaceEndAloneFilesMakePrivate.With(msgSpaceEndFilesAsk.With("The shed")))
 }
 
 // Make private's end deletes what no page took along, its uploads too,
@@ -229,5 +230,98 @@ func TestAnEndCountsThePagesPastAnAssetsThatIsNoFolder(t *testing.T) {
 				t.Errorf("%s as a %s: beds.md isn't counted", name, kind)
 			}
 		}
+	}
+}
+
+// endFilesWordsAsked: End's question of the shed to alice, under PagesMu
+// as the route holds it.
+func endFilesWordsAsked(t *testing.T, wk *Wiki, pages string, sharing bool) string {
+	t.Helper()
+	wk.PagesMu.Lock()
+	defer wk.PagesMu.Unlock()
+	var ask *AskError
+	if _, err := wk.EndSpaceOp(AsUser("alice"), "shed", pages, mainSpaceFile, "old-shed", "", sharing); !errors.As(err, &ask) {
+		t.Fatalf("%s: not asked: %v", pages, err)
+	}
+	return ask.Text()
+}
+
+// End's question says that a space's files stay closed with it and come
+// back with Restore, whether its pages are deleted or moved or it holds
+// none; to one alone in it, that members an admin adds open its files
+// too, and Make private, where offered, not as taking the files along.
+// Without files it is as it was.
+func TestEndSaysItsFilesStayAndComeBack(t *testing.T) {
+	t.Parallel()
+	const (
+		deleteAsk = "Remove The shed and delete its 2 pages? Who loses them: %s. The space is kept, closed: its members still read its history and Deleted Pages, nothing in it changes, and its name stays taken."
+		moveAsk   = "Remove The shed and move its 2 pages to old-shed/ in Wiki, where %s them and the folder's name? Its name stays taken."
+		filesAsk  = "Remove The shed? It holds no pages; its files stay closed with it: no one opens them while it is removed, and Restore brings them back. Its name stays taken."
+		stay      = " Its files stay closed with it: no one opens them while it is removed, and Restore brings them back."
+		alone     = " You alone are in it, but an admin can restore it later and add members, who then read its pages' past."
+		aloneMP   = " You alone are in it, but an admin can restore it later and add members, who then read its pages' past: to take its pages along for good, choose Make private instead."
+		aloneF    = " You alone are in it, but an admin can restore it later and add members, who then read its pages' past and open its files."
+		aloneFMP  = " You alone are in it, but an admin can restore it later and add members, who then read its pages' past and open its files: to close it for good instead, choose Make private, which takes its pages along and deletes the files they don't show."
+	)
+	for _, c := range []struct {
+		name, pages    string
+		pagesThere     bool
+		files, sharing bool
+		notAlone       bool
+		want           string
+	}{
+		{"delete, no files", SpacePagesDelete, true, false, false, false, fmt.Sprintf(deleteAsk, "alice") + aloneMP},
+		{"move, no files", SpacePagesMove, true, false, false, false, fmt.Sprintf(moveAsk, "alice, bob, dana, frank and vera see") + aloneMP},
+		{"delete, no files, not alone", SpacePagesDelete, true, false, false, true, fmt.Sprintf(deleteAsk, "alice, bob")},
+		{"delete", SpacePagesDelete, true, true, false, false, fmt.Sprintf(deleteAsk, "alice") + stay + aloneFMP},
+		{"delete, sharing", SpacePagesDelete, true, true, true, false, fmt.Sprintf(deleteAsk, "alice") + stay + aloneF},
+		{"delete, not alone", SpacePagesDelete, true, true, false, true, fmt.Sprintf(deleteAsk, "alice, bob") + stay},
+		{"move", SpacePagesMove, true, true, false, false, fmt.Sprintf(moveAsk, "alice, bob, dana, frank and vera see") + stay + aloneFMP},
+		{"move, not alone", SpacePagesMove, true, true, false, true, fmt.Sprintf(moveAsk, "alice, bob, dana, frank and vera see") + stay},
+		{"files only", "", false, true, false, false, filesAsk + aloneFMP},
+		{"files only, sharing", "", false, true, true, false, filesAsk + aloneF},
+		{"files only, not alone", "", false, true, false, true, filesAsk},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			wk := spacesWiki(t)
+			members := "alice:owns"
+			if c.notAlone {
+				members += ", bob:writes"
+			}
+			writeSpace(t, wk, "shed", "title = The shed\nmembers = "+members+"\n")
+			if c.pagesThere {
+				writeTestPage(t, wk, "spaces/shed/beds.md")
+				writeTestPage(t, wk, "spaces/shed/plan.md")
+			}
+			if c.files {
+				putTestFile(t, wk, "spaces/shed/_assets/a.pdf", "pdf")
+			}
+			if got := endFilesWordsAsked(t, wk, c.pages, c.sharing); got != c.want {
+				t.Errorf("asked\n%q\nwant\n%q", got, c.want)
+			}
+		})
+	}
+}
+
+// A yes to deleting a space's pages, said where it held no files, is no
+// yes once a file is there: the question then says it stays, and nothing
+// ends.
+func TestAYesToEndingWithoutFilesIsNoYesOnceOneIsThere(t *testing.T) {
+	t.Parallel()
+	wk := makePrivateWiki(t)
+	alice := AsUser("alice")
+	yes := endSpaceYes(wk, alice, "shed", SpacePagesDelete, "", "")
+	putTestFile(t, wk, "spaces/shed/_assets/a.pdf", "pdf")
+	wk.PagesMu.Lock()
+	_, err := wk.EndSpaceOp(alice, "shed", SpacePagesDelete, "", "", yes, false)
+	wk.PagesMu.Unlock()
+	var ask *AskError
+	if !errors.As(err, &ask) || !strings.Contains(ask.Text(), "Its files stay closed with it") {
+		t.Fatalf("asked %v", err)
+	}
+	wk.takeSpacesNow()
+	if sp, ok := wk.Space("shed"); !ok || sp.Ended {
+		t.Fatalf("the shed is ended: %+v", sp)
 	}
 }

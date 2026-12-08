@@ -210,6 +210,14 @@ END_ALONE = ("You alone are in it, but an admin can restore it later and add mem
 END_ALONE_MAKE_PRIVATE = ("You alone are in it, but an admin can restore it later and add members, "
                           "who then read its pages' past: to take its pages along for good, "
                           "choose Make private instead.")  # msgSpaceEndAloneMakePrivate
+END_ALONE_FILES = ("You alone are in it, but an admin can restore it later and add members, "
+                   "who then read its pages' past and open its files.")  # msgSpaceEndAloneFiles
+END_ALONE_FILES_MAKE_PRIVATE = ("You alone are in it, but an admin can restore it later and add members, "
+                                "who then read its pages' past and open its files: to close it for good instead, "
+                                "choose Make private, which takes its pages along and deletes the files they don't show."
+                                )  # msgSpaceEndAloneFilesMakePrivate
+END_FILES_STAY = ("Its files stay closed with it: no one opens them while it is removed, "
+                  "and Restore brings them back.")  # msgSpaceEndFilesStay, after a delete's or move's question
 
 
 def make_private_not_alone(title, user):
@@ -234,7 +242,8 @@ def restore_asks(title, who):
 def end_files_stay(title):
     """What End asks of a space that holds files and no page
     (msgSpaceEndFilesAsk)."""
-    return f"Remove {title}? It holds no pages; its files stay closed with it. Its name stays taken."
+    return (f"Remove {title}? It holds no pages; its files stay closed with it: no one opens them while it is removed, "
+            "and Restore brings them back. Its name stays taken.")
 
 
 RESTORE_FILES_BACK = "Its files come back with it."  # msgSpaceRestoreFiles
