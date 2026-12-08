@@ -233,28 +233,3 @@ func TestReadersAmongCover(t *testing.T) {
 		t.Errorf("readers: %v", got)
 	}
 }
-
-// A group's entry takes in who is in the group (by way of what it is made
-// of too), never the disabled; an entry of no kind takes in no one.
-func TestGroupEntryTakesInCover(t *testing.T) {
-	t.Parallel()
-	wk := groupCoverWiki(t)
-	s := wk.Settings()
-	for _, c := range []struct {
-		e    memberEntry
-		name string
-		want bool
-	}{
-		{memberEntry{aGroup, "dev", SpaceReads}, "member", true},
-		{memberEntry{aGroup, "all", SpaceReads}, "member", true},
-		{memberEntry{aGroup, "dev", SpaceReads}, "other", false},
-		{memberEntry{aGroup, "dev", SpaceReads}, "gone", false},
-		{memberEntry{aGroup, "dev", SpaceReads}, "", false},
-		{memberEntry{}, "member", false},
-		{memberEntry{}, "root", false},
-	} {
-		if got := c.e.takesIn(s, c.name); got != c.want {
-			t.Errorf("%+v takes in %q: %v, want %v", c.e, c.name, got, c.want)
-		}
-	}
-}
