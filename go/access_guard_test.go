@@ -966,6 +966,12 @@ func TestOnlyTheWikiAsksWhoIsInWhat(t *testing.T) {
 		}
 	}
 	for id, obj := range s.info.Uses {
+		switch o := obj.(type) { // a method or field of a generic type, as used, is its instance's: the one listed is its origin
+		case *types.Func:
+			obj = o.Origin()
+		case *types.Var:
+			obj = o.Origin()
+		}
 		what, ok := only[obj]
 		if !ok {
 			continue
