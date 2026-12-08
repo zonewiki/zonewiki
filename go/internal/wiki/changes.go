@@ -11,10 +11,12 @@ import (
 	"fmt"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/history"
 	"zonewiki/internal/mdtext"
+	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/people"
 	"zonewiki/internal/tasklogic"
 	"zonewiki/internal/tasksyntax"
@@ -697,4 +699,138 @@ func (wk *Wiki) ChangeItems(e LogEntry, ct ChangedTasks) []ChangeItem {
 		add(ChangeItem{Label: label, Href: "/tasks"})
 	}
 	return items
+}
+
+// GitLog: the commits of a file, newest first, across renames; max 0: all.
+// As git log --follow has them, but without it: --follow walks the whole
+// history and compares every commit's files (2 s for a page at 200,000
+// commits), where a log of one path asks the commit-graph's filters which
+// commits touched it (0.1 s; WriteGraph in package gitrepo). So the path's
+// own log is read, and where a commit created the file (--raw's A) git is
+// asked whether that commit renamed another to it (renamedTo); the newest
+// such commit ends what is the file's, and its history goes on under the
+// old name from the commit before. A creation that is no rename (a page
+// deleted and made again) goes on under the same name, as --follow does,
+// and so does a rename from another place (OnePast): a page's history
+// doesn't cross spaces, so in the one it entered it starts with the move
+// (marked movedFrom), and what it was before is the old name's, read
+// there. A page moved away and back reads its stretches in this place.
+// A log git couldn't give is an error (logError), not a file without
+// commits: that is a repository with none yet.
+func (wk *Wiki) GitLog(path string, max int) ([]GitEntry, error) {
+	if !wk.Cfg.GitEnabled {
+		return nil, nil
+	}
+	rel, ok := wk.WikiRel(path)
+	if !ok {
+		return nil, nil
+	}
+	var entries []GitEntry
+	from, name := "HEAD", rel
+	for hops := 0; ; hops++ {
+		args := []string{"log"}
+		if max > 0 {
+			args = append(args, "-n", strconv.Itoa(max-len(entries)))
+		}
+		args = append(args, "-z", "--raw", "--numstat", "--date=format-local:%Y-%m-%d %H:%M",
+			"--format=\x1e%H\x1f%as\x1f%ar\x1f%ad\x1f%an\x1f"+history.MarkFormat+"\x1f%s", from, "--", name)
+		r := wk.RunGit(args...)
+		if err := wk.logError(r, "log of "+name); err != nil {
+			return nil, err
+		}
+		got := wk.parseFileLog(r.Stdout, name)
+		cut, old, err := wk.renameCut(got, name)
+		if err != nil {
+			return nil, err
+		}
+		if cut < 0 {
+			return append(entries, got...), nil
+		}
+		entries = append(entries, got[:cut+1]...)
+		if (max > 0 && len(entries) >= max) || hops == history.FollowMost {
+			return entries, nil
+		}
+		from, name = got[cut].Sha+"^", old
+	}
+}
+
+// renameCut: of got, GitLog's commits of the file name, the newest that
+// renamed another file of this place to it (cut, -1: none) and that file
+// (old), marking those that moved it in from another place (movedFrom);
+// an error where git couldn't say whether a commit renamed one.
+func (wk *Wiki) renameCut(got []GitEntry, name string) (cut int, old string, err error) {
+	for i := range got {
+		if !got[i].Created {
+			continue
+		}
+		added, deleted, src, err := wk.renamedTo(got[i].Sha, name)
+		switch {
+		case err != nil:
+			return -1, "", err
+		case src == "":
+		case !wk.OnePast(src, name):
+			got[i].MovedFrom = src
+		default:
+			got[i].Added, got[i].Deleted = added, deleted
+			return i, src, nil
+		}
+	}
+	return -1, "", nil
+}
+
+// parseFileLog: GitLog's records of the file rel (git log -z --raw
+// --numstat with GitLog's format).
+func (wk *Wiki) parseFileLog(out, rel string) []GitEntry {
+	var entries []GitEntry
+	for _, record := range history.LogRecords(out) {
+		parts := strings.SplitN(record.Head, "\x1f", 8)
+		if len(parts) != 8 {
+			continue
+		}
+		e := GitEntry{Sha: parts[0], Date: parts[1], Rel: parts[2], Time: parts[3], Author: wk.CommitAuthor(parts[4]),
+			Msg: parts[7], CommitMark: history.CommitMarkOf(parts[5], parts[6]), Path: rel}
+		// --raw: ":100644 100644 <sha> <sha> M" and the name, a field each
+		// (A: the commit made the file); --numstat: "added\tdeleted\tname".
+		// A log of one path: no rename in it.
+		for i := 0; i < len(record.Fields); i++ {
+			field := record.Fields[i]
+			if strings.HasPrefix(field, ":") {
+				f := strings.Fields(field)
+				e.Created = e.Created || (len(f) > 0 && strings.HasPrefix(f[len(f)-1], "A"))
+				i++ // its name
+				continue
+			}
+			if cols := strings.SplitN(field, "\t", 3); len(cols) == 3 {
+				if n, err := strconv.Atoi(cols[0]); err == nil {
+					e.Added += n
+				}
+				if n, err := strconv.Atoi(cols[1]); err == nil {
+					e.Deleted += n
+				}
+			}
+		}
+		entries = append(entries, e)
+	}
+	return entries
+}
+
+// UncommittedEntries: the uncommitted files, a page's with its slug and title.
+func (wk *Wiki) UncommittedEntries() []UncommittedFile {
+	files := wk.GitUncommittedFiles()
+	for i, f := range files {
+		if strings.HasSuffix(f.Filepath, ".md") && !strings.HasPrefix(f.Filepath, "_assets") {
+			f.Slug = strings.TrimSuffix(f.Filepath, ".md")
+			// Its title from the page SafePath opens: not through a symlink,
+			// whose target may be a page the list's reader doesn't see.
+			if p := wk.SafePath(f.Slug); p == "" {
+				f.Title = mdtext.SlugDisplayName(f.Slug)
+			} else if text, err := pagefiles.ReadText(p); err == nil {
+				f.Title = mdtext.PageTitle(text, f.Slug)
+			} else {
+				f.Title = mdtext.SlugDisplayName(f.Slug)
+			}
+			files[i] = f
+		}
+	}
+	return files
 }

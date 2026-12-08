@@ -19,11 +19,9 @@ import (
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/gitrepo"
 	"zonewiki/internal/history"
-	"zonewiki/internal/mdtext"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/people"
-	"zonewiki/internal/refusal"
 )
 
 // GitResult: how a git call ended (gitrepo.Result; Code 124: timed out).
@@ -780,83 +778,6 @@ func (wk *Wiki) MissingUsers() error {
 	return nil
 }
 
-// GitLog: the commits of a file, newest first, across renames; max 0: all.
-// As git log --follow has them, but without it: --follow walks the whole
-// history and compares every commit's files (2 s for a page at 200,000
-// commits), where a log of one path asks the commit-graph's filters which
-// commits touched it (0.1 s; WriteGraph in package gitrepo). So the path's
-// own log is read, and where a commit created the file (--raw's A) git is
-// asked whether that commit renamed another to it (renamedTo); the newest
-// such commit ends what is the file's, and its history goes on under the
-// old name from the commit before. A creation that is no rename (a page
-// deleted and made again) goes on under the same name, as --follow does,
-// and so does a rename from another place (OnePast): a page's history
-// doesn't cross spaces, so in the one it entered it starts with the move
-// (marked movedFrom), and what it was before is the old name's, read
-// there. A page moved away and back reads its stretches in this place.
-// A log git couldn't give is an error (logError), not a file without
-// commits: that is a repository with none yet.
-func (wk *Wiki) GitLog(path string, max int) ([]GitEntry, error) {
-	if !wk.Cfg.GitEnabled {
-		return nil, nil
-	}
-	rel, ok := wk.WikiRel(path)
-	if !ok {
-		return nil, nil
-	}
-	var entries []GitEntry
-	from, name := "HEAD", rel
-	for hops := 0; ; hops++ {
-		args := []string{"log"}
-		if max > 0 {
-			args = append(args, "-n", strconv.Itoa(max-len(entries)))
-		}
-		args = append(args, "-z", "--raw", "--numstat", "--date=format-local:%Y-%m-%d %H:%M",
-			"--format=\x1e%H\x1f%as\x1f%ar\x1f%ad\x1f%an\x1f"+history.MarkFormat+"\x1f%s", from, "--", name)
-		r := wk.RunGit(args...)
-		if err := wk.logError(r, "log of "+name); err != nil {
-			return nil, err
-		}
-		got := wk.parseFileLog(r.Stdout, name)
-		cut, old, err := wk.renameCut(got, name)
-		if err != nil {
-			return nil, err
-		}
-		if cut < 0 {
-			return append(entries, got...), nil
-		}
-		entries = append(entries, got[:cut+1]...)
-		if (max > 0 && len(entries) >= max) || hops == history.FollowMost {
-			return entries, nil
-		}
-		from, name = got[cut].Sha+"^", old
-	}
-}
-
-// renameCut: of got, GitLog's commits of the file name, the newest that
-// renamed another file of this place to it (cut, -1: none) and that file
-// (old), marking those that moved it in from another place (movedFrom);
-// an error where git couldn't say whether a commit renamed one.
-func (wk *Wiki) renameCut(got []GitEntry, name string) (cut int, old string, err error) {
-	for i := range got {
-		if !got[i].Created {
-			continue
-		}
-		added, deleted, src, err := wk.renamedTo(got[i].Sha, name)
-		switch {
-		case err != nil:
-			return -1, "", err
-		case src == "":
-		case !wk.OnePast(src, name):
-			got[i].MovedFrom = src
-		default:
-			got[i].Added, got[i].Deleted = added, deleted
-			return i, src, nil
-		}
-	}
-	return -1, "", nil
-}
-
 // logError: git's answer r to a log of the wiki's history (what: which,
 // for Zonewiki's log) as an error: nil where git gave it, and where it
 // failed for there being no history to give, a repository without a commit
@@ -869,42 +790,6 @@ func (wk *Wiki) logError(r GitResult, what string) error {
 		return nil
 	}
 	return fmt.Errorf("git couldn't give the %s (exit %d): %s", what, r.Code, strings.TrimSpace(r.Stderr))
-}
-
-// parseFileLog: GitLog's records of the file rel (git log -z --raw
-// --numstat with GitLog's format).
-func (wk *Wiki) parseFileLog(out, rel string) []GitEntry {
-	var entries []GitEntry
-	for _, record := range history.LogRecords(out) {
-		parts := strings.SplitN(record.Head, "\x1f", 8)
-		if len(parts) != 8 {
-			continue
-		}
-		e := GitEntry{Sha: parts[0], Date: parts[1], Rel: parts[2], Time: parts[3], Author: wk.CommitAuthor(parts[4]),
-			Msg: parts[7], CommitMark: history.CommitMarkOf(parts[5], parts[6]), Path: rel}
-		// --raw: ":100644 100644 <sha> <sha> M" and the name, a field each
-		// (A: the commit made the file); --numstat: "added\tdeleted\tname".
-		// A log of one path: no rename in it.
-		for i := 0; i < len(record.Fields); i++ {
-			field := record.Fields[i]
-			if strings.HasPrefix(field, ":") {
-				f := strings.Fields(field)
-				e.Created = e.Created || (len(f) > 0 && strings.HasPrefix(f[len(f)-1], "A"))
-				i++ // its name
-				continue
-			}
-			if cols := strings.SplitN(field, "\t", 3); len(cols) == 3 {
-				if n, err := strconv.Atoi(cols[0]); err == nil {
-					e.Added += n
-				}
-				if n, err := strconv.Atoi(cols[1]); err == nil {
-					e.Deleted += n
-				}
-			}
-		}
-		entries = append(entries, e)
-	}
-	return entries
 }
 
 // renamedTo: which file commit sha renamed to make rel (git's rename
@@ -1190,114 +1075,6 @@ func (wk *Wiki) IsUncommitted(path string) bool {
 	return r.Code == 0 && strings.TrimSpace(r.Stdout) != ""
 }
 
-// grepSpecs: what git grep is told to read for user (GrepPages), as
-// pathspecs: the folders of seenFolders, Zonewiki's own (_…, .…) left out
-// below them too, and at the wiki's top its pages but those user doesn't
-// see (unseenAtTop: with users a page named spaces, private or groups is
-// no one's). The pathspecs are patterns (package gitrepo takes paths
-// literally): git's, since Zonewiki wrote them, a name escaped.
-func (wk *Wiki) grepSpecs(user Asker) []string {
-	specs := []string{":(exclude,glob)**/_*/**", ":(exclude,glob)**/.*/**"}
-	for _, folder := range wk.seenFolders(user) {
-		if folder == "" {
-			specs = append(specs, ":(glob)*.md")
-			for _, name := range wk.unseenAtTop(user) {
-				specs = append(specs, ":(exclude,glob)"+history.GlobEscapeRE.ReplaceAllString(name, `\$0`))
-			}
-		} else {
-			specs = append(specs, ":(glob)"+history.GlobEscapeRE.ReplaceAllString(folder, `\$0`)+"/**/*.md")
-		}
-	}
-	return specs
-}
-
-// GrepPages: every line of every page user sees matching a regex, in file
-// order. git matches (git grep --no-index, so pages not yet committed count
-// too) in its own process, which a timeout can kill. Without git, the
-// pattern is matched as plain text. A pattern git refuses (bad syntax)
-// or that takes too long is a refusal.
-//
-// The regex never reads a file user may not see: git is given only the
-// folders of seenFolders and the pages at the top user sees (grepSpecs).
-// Hits it doesn't return still tell: a pattern that gives up on a line
-// holding a word (PCRE's match limit, or the timeout) is an error only
-// where that word is, so a search over everything, its hits filtered
-// after, read other users' pages a guess at a time.
-func (wk *Wiki) GrepPages(user Asker, pattern string, ignoreCase bool) ([]GrepHit, error) {
-	slugs := wk.VisibleSlugs(user)
-	var hits []GrepHit
-	if !wk.Cfg.GitEnabled {
-		needle := pattern
-		if ignoreCase {
-			needle = strings.ToLower(pattern)
-		}
-		for _, p := range wk.SortedPages() {
-			if !slugs[p.Slug] {
-				continue
-			}
-			text, err := pagefiles.ReadText(p.Path)
-			if err != nil {
-				continue
-			}
-			for n, line := range mdtext.SplitLines(strings.ToValidUTF8(text, "\uFFFD")) {
-				line = mdtext.LineBody(line)
-				hay := line
-				if ignoreCase {
-					hay = strings.ToLower(line)
-				}
-				if strings.Contains(hay, needle) {
-					hits = append(hits, GrepHit{Slug: p.Slug, Number: n + 1, Line: line})
-				}
-			}
-		}
-		return hits, nil
-	}
-	tries := history.GrepTries()
-	specs := wk.grepSpecs(user)
-	var r GitResult
-	for _, perl := range tries {
-		args := []string{"grep", "--no-index", "--no-color", "-I", "-n", "-z", "-E"}
-		if perl {
-			args[len(args)-1] = "-P"
-		}
-		if ignoreCase {
-			args = append(args, "-i")
-		}
-		r = wk.RunGitEnv(history.GrepTimeout, "", []string{"GIT_LITERAL_PATHSPECS=0"}, append(append(args, "-e", pattern, "--"), specs...)...)
-		if r.Code == gitrepo.TimedOut {
-			return nil, refusal.Refuse(msgGrepTookTooLong, int(history.GrepTimeout.Seconds()))
-		}
-		if perl && r.Code != 0 && r.Code != 1 && strings.Contains(r.Stderr, "PCRE") {
-			continue // this git has no -P: extended regexes instead
-		}
-		history.GrepFound(perl)
-		break
-	}
-	if r.Code != 0 && r.Code != 1 {
-		// What is wrong with the pattern itself is the asker's to hear
-		// ("-e option, '(': missing closing parenthesis"); anything else
-		// (the regex giving up on a line) only that it failed.
-		stderr := strings.TrimSpace(r.Stderr)
-		if msg, ok := strings.CutPrefix(stderr, "fatal: -e option, "); ok {
-			return nil, refusal.Refuse(msgGrepBadPattern, msg)
-		}
-		oplog.Logf("git grep failed (%d): %s", r.Code, stderr)
-		return nil, refusal.Refuse(msgGrepTooHard)
-	}
-	for _, row := range mdtext.SplitLines(strings.ToValidUTF8(r.Stdout, "\uFFFD")) {
-		parts := strings.SplitN(mdtext.LineBody(row), "\x00", 3)
-		if len(parts) != 3 {
-			continue
-		}
-		n, err := strconv.Atoi(parts[1])
-		slug, ok := strings.CutSuffix(filepath.ToSlash(parts[0]), ".md")
-		if err == nil && ok && slugs[slug] { // pages only: not _assets/, _tasks/, …
-			hits = append(hits, GrepHit{Slug: slug, Number: n, Line: parts[2]})
-		}
-	}
-	return hits, nil
-}
-
 // GitShow: a file as a commit has it (ok false when it hasn't).
 func (wk *Wiki) GitShow(sha, path string) (string, bool) {
 	rel, ok := wk.WikiRel(path)
@@ -1431,25 +1208,4 @@ func (wk *Wiki) GitDiffRange(from, to, fromPath, toPath string) (string, bool) {
 	}
 	r := wk.RunGit(args...)
 	return strings.TrimSpace(r.Stdout), r.Code == 0
-}
-
-// UncommittedEntries: the uncommitted files, a page's with its slug and title.
-func (wk *Wiki) UncommittedEntries() []UncommittedFile {
-	files := wk.GitUncommittedFiles()
-	for i, f := range files {
-		if strings.HasSuffix(f.Filepath, ".md") && !strings.HasPrefix(f.Filepath, "_assets") {
-			f.Slug = strings.TrimSuffix(f.Filepath, ".md")
-			// Its title from the page SafePath opens: not through a symlink,
-			// whose target may be a page the list's reader doesn't see.
-			if p := wk.SafePath(f.Slug); p == "" {
-				f.Title = mdtext.SlugDisplayName(f.Slug)
-			} else if text, err := pagefiles.ReadText(p); err == nil {
-				f.Title = mdtext.PageTitle(text, f.Slug)
-			} else {
-				f.Title = mdtext.SlugDisplayName(f.Slug)
-			}
-			files[i] = f
-		}
-	}
-	return files
 }
