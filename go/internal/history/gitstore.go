@@ -27,18 +27,6 @@ import (
 	"zonewiki/internal/place"
 )
 
-// all: every file of e's commit, with what it did to each: those listed,
-// those the log's see didn't take, and those outside its paths.
-func (e LogEntry) All() []FileChange {
-	out := append(slices.Clone(e.hidden), e.Outside...)
-	for i, f := range e.Files {
-		if i < len(e.Kinds) {
-			out = append(out, FileChange{f, e.Kinds[i]})
-		}
-	}
-	return out
-}
-
 // A git that hangs (a stale lock, a slow disk) must not hold its request
 // forever: after this long it counts as failed, which every caller handles.
 const GitTimeout = 60 * time.Second
@@ -146,7 +134,7 @@ func GitError(what string, r gitrepo.Result) error {
 	return fmt.Errorf("git %s: %s", what, strings.TrimSpace(r.Stderr+" "+r.Stdout))
 }
 
-// author: the user log's search printed, "" if it printed nothing. A line
+// Author: the user log's search printed, "" if it printed nothing. A line
 // without a name (a commit's header names an encoding the name's bytes
 // aren't in, and git's formatting converts from it) is a user too.
 func Author(out string) string {
@@ -425,7 +413,7 @@ type RecentCommits struct {
 	Tasks map[string]TaskMark
 }
 
-// has: the commit sha is among them.
+// Has: the commit sha is among them.
 func (r RecentCommits) Has(sha string) bool {
 	_, ok := r.Tasks[sha]
 	return ok

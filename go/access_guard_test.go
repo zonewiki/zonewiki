@@ -1057,16 +1057,27 @@ func TestOnlyTheWikiTellsTaskNews(t *testing.T) {
 	}
 }
 
-// historyWikiOnly: the names of package history that read or keep the
-// files of a commit its reader doesn't see (GitLogAll's see didn't take
-// them): only the wiki and package history use them, as only the wiki
-// knows who reads (HideNames, an undo). A door that read them would show
-// a reader what is hidden from them.
-var historyWikiOnly = []string{"LogEntry.HiddenChanges", "LogEntry.AddHidden", "CommitSplit", "CommitSplit.Hidden"}
+// historyWikiOnly: the names of package history only the wiki and history
+// itself use, each with why: those that read or keep the files of a commit
+// its reader doesn't see (GitLogAll's see didn't take them; only the wiki
+// knows who reads: HideNames, an undo), and those that set what the whole
+// process takes. A door that read the first would show a reader what is
+// hidden from them.
+var historyWikiOnly = map[string]string{
+	"LogEntry.HiddenChanges": "the files of a commit its reader doesn't see",
+	"LogEntry.AddHidden":     "keeps a file of a commit its reader doesn't see",
+	"CommitSplit":            "a commit's files split by what its reader sees, the hidden ones among them",
+	"CommitSplit.Hidden":     "the files of a commit its reader doesn't see",
+	"OwnStateCommit":         "a question asked of the files of a commit its reader doesn't see",
+	"GrepFound":              "sets for the whole process whether git greps with Perl's patterns",
+	"GitEntry.MovedFrom":     "the path in another place a page's history starts at, which its reader may not see",
+}
 
 // TestOnlyTheWikiReadsHiddenChanges: the names of historyWikiOnly are used
 // in go/internal/wiki and go/internal/history alone, and no interface
-// outside them declares one of its methods.
+// outside them declares one of its methods. The tests of package main, the
+// web and the tools, which the typed source leaves out, are read for the
+// functions', methods' and types' names (a field's is too common a word).
 func TestOnlyTheWikiReadsHiddenChanges(t *testing.T) {
 	s, _ := readTypedSource(t)
 	var history *types.Package
@@ -1078,8 +1089,8 @@ func TestOnlyTheWikiReadsHiddenChanges(t *testing.T) {
 	if history == nil {
 		t.Fatal("package history wasn't read: the guard would pass whatever the source says")
 	}
-	only := map[types.Object]string{}
-	for _, key := range historyWikiOnly {
+	only, names := map[types.Object]string{}, map[string]string{}
+	for key, why := range historyWikiOnly {
 		typ, name, _ := strings.Cut(key, ".")
 		obj := history.Scope().Lookup(typ)
 		if tn, ok := obj.(*types.TypeName); ok && name != "" {
@@ -1088,7 +1099,10 @@ func TestOnlyTheWikiReadsHiddenChanges(t *testing.T) {
 		if obj == nil || !obj.Exported() {
 			t.Fatalf("historyWikiOnly names %s, which package history doesn't have or doesn't export: the guard would pass whatever the source says", key)
 		}
-		only[obj] = key
+		only[obj] = key + " (" + why + ")"
+		if v, field := obj.(*types.Var); !field || !v.IsField() {
+			names[obj.Name()] = only[obj]
+		}
 	}
 	for id, obj := range s.info.Uses {
 		what, ok := only[obj]
@@ -1097,10 +1111,29 @@ func TestOnlyTheWikiReadsHiddenChanges(t *testing.T) {
 		}
 		at := s.fset.Position(id.Pos())
 		if dir := path.Dir(filepath.ToSlash(at.Filename)); dir != "internal/wiki" && dir != "internal/history" {
-			t.Errorf("%s: %s, the files of a commit its reader doesn't see, which only the wiki reads: ask the wiki for what the reader sees", at, what)
+			t.Errorf("%s: %s, which only the wiki uses: ask the wiki for what the reader sees", at, what)
 		}
 	}
 	peopleWikiOnlyInterfaces(t, s, only)
+	fset := token.NewFileSet()
+	for _, dir := range []string{".", "internal/web", "internal/mcp"} {
+		tests, _ := filepath.Glob(filepath.Join(dir, "*_test.go"))
+		if len(tests) == 0 {
+			t.Fatalf("no tests in %s: the guard would pass whatever they say", dir)
+		}
+		for _, name := range tests {
+			f, err := parser.ParseFile(fset, name, nil, 0)
+			if err != nil {
+				t.Fatal(err)
+			}
+			ast.Inspect(f, func(n ast.Node) bool {
+				if id, ok := n.(*ast.Ident); ok && names[id.Name] != "" {
+					t.Errorf("%s: %s, which only the wiki uses: a test of the doors asks the wiki too", fset.Position(id.Pos()), names[id.Name])
+				}
+				return true
+			})
+		}
+	}
 }
 
 // peopleWikiOnlyInterfaces: an interface declared outside the wiki and

@@ -237,7 +237,7 @@ type ChangesOf struct {
 	Watched                     bool
 }
 
-// takes: of says to list a commit with this author and mark (the filters
+// Takes: of says to list a commit with this author and mark (the filters
 // asked of each commit as it is read: GitLogAll's keep).
 func (of ChangesOf) Takes(author string, m CommitMark) bool {
 	return (of.By == "" || author == of.By) && (!of.Assistant || m.ByAssistant()) &&
@@ -270,7 +270,7 @@ type CommitSplit struct {
 	Unknown      bool
 }
 
-// told: the commit is told to its reader in Zonewiki's words (commitSaid):
+// Told: the commit is told to its reader in Zonewiki's words (commitSaid):
 // they don't see a file of it, or its files aren't known.
 func (s CommitSplit) Told() bool { return s.Unknown || len(s.Hidden) > 0 }
 
@@ -355,7 +355,7 @@ func SortMoves(gone, added []string, moves map[string]string, seen map[string]bo
 	return m
 }
 
-// said: the phrases of the renames and the moves out and in.
+// Said: the phrases of the renames and the moves out and in.
 func (m PartMoves) Said() []string {
 	var phrases []string
 	switch {
@@ -511,7 +511,7 @@ const ClientNameMost = 80
 // NoClientName: what a client that gave no name is called.
 const NoClientName = "An MCP client"
 
-// undone: what an undo did: the pages put back as they were (their text
+// Undone: what an undo did: the pages put back as they were (their text
 // before the changes, a deleted page brought back) and those taken away
 // (made by the changes), by slug; the uploads likewise, by their paths in
 // the wiki; and the tasks put back as they were, taken away and brought

@@ -121,11 +121,25 @@ func changesSplits(past *pastSeer, entries []LogEntry, watched bool) ([]history.
 				known[c.Path] = false
 			}
 		}
-		if splits[i] = past.split(e.Sha, e.All(), known); splits[i].AsksRenames() {
+		if splits[i] = past.split(e.Sha, allChanges(e), known); splits[i].AsksRenames() {
 			asks = append(asks, e.Sha)
 		}
 	}
 	return splits, asks
+}
+
+// allChanges: every file of e's commit, with what it did to each: those
+// listed, those the log's see didn't take (HiddenChanges), and those
+// outside its paths. The wiki's alone: what isn't listed is hidden from
+// e's reader.
+func allChanges(e LogEntry) []FileChange {
+	out := append(slices.Clone(e.HiddenChanges()), e.Outside...)
+	for i, f := range e.Files {
+		if i < len(e.Kinds) {
+			out = append(out, FileChange{Path: f, Kind: e.Kinds[i]})
+		}
+	}
+	return out
 }
 
 // changeHiddenPaths: the paths of the commit e its reader doesn't see, of
@@ -154,7 +168,7 @@ func changesKept(past *pastSeer, of ChangesOf, shown func(sha, path string) bool
 	return func(e LogEntry) bool {
 		// Who made it through what and its source, as commitSaid tells
 		// them: none of a commit they don't see all of.
-		if (of.Assistant || of.Via != "" || of.Outside) && !seesWhole(past, e.Sha, e.All()) {
+		if (of.Assistant || of.Via != "" || of.Outside) && !seesWhole(past, e.Sha, allChanges(e)) {
 			e.CommitMark = CommitMark{}
 		}
 		return of.Takes(e.Author, e.CommitMark) &&
@@ -424,7 +438,7 @@ func (wk *Wiki) UndoOffers(user Asker, listed []LogEntry, ct ChangedTasks) map[s
 // one deleted for good): what the list knows of a conflict before
 // undoneTogether, as one they don't see now isn't as the change left it.
 func (wk *Wiki) undoable(user Asker, e LogEntry, latest history.RecentCommits, ct ChangedTasks) bool {
-	if wk.undoRefusal(user, e.Sha, e.Sha, history.CommitWhat(e.Msg, e.CommitMark), e.All(), latest.Has(e.Sha)) != nil {
+	if wk.undoRefusal(user, e.Sha, e.Sha, history.CommitWhat(e.Msg, e.CommitMark), allChanges(e), latest.Has(e.Sha)) != nil {
 		return false
 	}
 	for _, id := range e.Tasks {
@@ -448,7 +462,7 @@ func (wk *Wiki) putsTasksBack(user Asker, run []LogEntry, ct ChangedTasks) bool 
 	var shas []string
 	places := map[Place]bool{}
 	for _, e := range run {
-		for _, c := range e.All() {
+		for _, c := range allChanges(e) {
 			if owner, isTasks := wk.TaskFiles.FileOwner(c.Path); isTasks {
 				places[wk.OwnerPlace(owner)] = true
 				files[e.Sha] = append(files[e.Sha], c)
