@@ -1860,7 +1860,7 @@ There is no way back.
 **A new task goes there unless it is made in a list's view or names a list**: from `c t`, New task, My tasks' **+ New**, an assistant's `create_task`, `POST /api/tasks` without `list`.
 With users it is yours alone (the task is kept in your files, `spaces/~/<user>/_tasks/`): what you capture is seen by nobody until you file it.
 Without users it is the wiki's: the tasks in no list, in the shared files.
-An Inbox shows only the tasks in no list of its own files (`InScope`, by `InboxOwner`): a shared task in no list, which no door writes but a file changed by hand or the tasks from before there were users can hold, is in no one's Inbox; All tasks shows it, and a start files the main space's (The list general).
+An Inbox shows only the tasks in no list of its user's own files, their private spaces' too (`InScope`, by `InboxOwner`): a shared task in no list, which no door writes but a file changed by hand or the tasks from before there were users can hold, is in no one's Inbox; All tasks shows it, and a start files the main space's (The list general).
 
 **Filing** is moving a task to a list: the List field, **Move to list…**, `m`.
 Into a shared list that shares it (asked first: Moving a task or a list to another space), and Zonewiki then **assigns it to you** unless the write says who has it (`sharedBy`, whatever door shares it: Private tasks in `docs/spec/users.md`; the dialog shows the name, to be taken off; the move dialog sends it), so what was yours stays in your My tasks unless you say otherwise.

@@ -538,6 +538,11 @@ func TestInbox(t *testing.T) {
 		if mine := wikitest.NewTask(t, wk, "alice", "Inbox of alice "+who, false, "list", ""); inbox(mine) != (who == "alice") {
 			t.Errorf("alice's capture in %s's Inbox: %v", who, inbox(mine))
 		}
+		// One in no list in a private space of hers (a file by hand) is
+		// hers alone too.
+		if kept := (&wiki.Task{ID: "kept", Owner: taskmodel.PrivateSpaceOwner("alice", "journal")}); inbox(kept) != (who == "alice") {
+			t.Errorf("alice's private space's task in %s's Inbox: %v", who, inbox(kept))
+		}
 	}
 	if err := wk.FileInGeneral(); err != nil {
 		t.Fatal(err)

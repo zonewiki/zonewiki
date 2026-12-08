@@ -304,15 +304,16 @@ func (wk *Wiki) InboxOwner(user Asker) Owner {
 
 // InScope: a task belongs to a view: scope is a list's address (its tasks,
 // read where there is no page), several joined by "|" (any of theirs),
-// "inbox" for the tasks in no list kept in inbox's files, the viewer's
-// Inbox (IsInbox, InboxOwner: a shared task in no list is in no one's), or
-// "" for every task.
+// "inbox" for the tasks in no list kept in inbox's files or its user's
+// private spaces', the viewer's Inbox (IsInbox, InboxOwner: a shared task
+// in no list is in no one's), or "" for every task.
 func InScope(t *Task, scope string, lists map[string]ListInfo, inbox Owner) bool {
 	if scope == "" {
 		return true
 	}
 	if IsInbox(scope, lists) {
-		return t.List == "" && t.Owner == inbox
+		user, mine := t.Owner.User()
+		return t.List == "" && (t.Owner == inbox || mine && taskmodel.UserOwner(user) == inbox)
 	}
 	ref := TaskListRef(t, lists)
 	return ref != "" && slices.ContainsFunc(strings.Split(scope, "|"), func(s string) bool { return ListRefIn(s, taskmodel.SharedOwner) == ref })
