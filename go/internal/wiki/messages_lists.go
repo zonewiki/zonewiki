@@ -47,9 +47,11 @@ const (
 )
 
 // Giving a list the name general where the asker doesn't own the place
-// (generalNameRefused): making, renaming, moving or sharing one.
+// (generalNameRefused): making or renaming one; bringing one there by
+// Who sees… or Make shared…, where no name is chosen.
 const (
-	msgListGeneralNotOwner message = "#%s takes the tasks of %s that lose their list, so only the space's owners give a list that name: choose another name, or ask one of them"
+	msgListGeneralNotOwner     message = "#%s takes the tasks of %s that lose their list, so only the space's owners give a list that name: choose another name, or ask one of them"
+	msgListGeneralMoveNotOwner message = "#%s would take the tasks of %s that lose their list, so only the space's owners bring a list of that name there: rename the list first, choose another space, or ask one of them"
 )
 
 // Making a list through the task API (the web's apiNewList): for and

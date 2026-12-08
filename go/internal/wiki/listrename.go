@@ -120,7 +120,7 @@ func (wk *Wiki) ListRenameAsked(user Asker, ref, newName string) (ListInfo, stri
 	if name == l.Name {
 		return ListInfo{}, "", RefuseAs(RefusedUnchanged, msgListRenameUnchanged, name)
 	}
-	if err := wk.generalNameRefused(user, name, l.Owner); err != nil {
+	if err := wk.generalNameRefused(user, name, l.Owner, false); err != nil {
 		return ListInfo{}, "", err
 	}
 	if nameTaken(name, l.Owner, lists, l.Ref) {

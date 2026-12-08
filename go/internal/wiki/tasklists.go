@@ -887,7 +887,7 @@ func (wk *Wiki) newListAsked(user Asker, name string, private bool, group string
 	if err := wk.MayPutAt(user, owner); err != nil {
 		return "", owner, err
 	}
-	if err := wk.generalNameRefused(user, list, owner); err != nil {
+	if err := wk.generalNameRefused(user, list, owner, false); err != nil {
 		return "", owner, err
 	}
 	return list, owner, nil
@@ -898,11 +898,16 @@ func (wk *Wiki) newListAsked(user Asker, name string, private bool, group string
 // doesn't own that place (OwnsTasksAt, which is false where who owns it
 // can't be read): that list takes the place's tasks that lose theirs, and
 // is its owners' alone (CanManageList). A user's own place and private
-// spaces are theirs. Another name, or the place's owners, mend it, so it
-// is an invalid name (Refuse), which the dialogs say again in place.
-func (wk *Wiki) generalNameRefused(user Asker, name string, owner Owner) error {
-	if !isGeneral(name) || owner.Personal() || wk.OwnsTasksAt(user, wk.OwnerPlace(owner)) {
+// spaces are theirs. Another name or place, or the place's owners, mend
+// it, so it is invalid (Refuse), which the dialogs say again in place;
+// brought: the list comes there by its name (Who sees…, Make shared…),
+// so no other name is chosen.
+func (wk *Wiki) generalNameRefused(user Asker, name string, owner Owner, brought bool) error {
+	switch {
+	case !isGeneral(name) || owner.Personal() || wk.OwnsTasksAt(user, wk.OwnerPlace(owner)):
 		return nil
+	case brought:
+		return Refuse(msgListGeneralMoveNotOwner, name, placeWords(owner))
 	}
 	return Refuse(msgListGeneralNotOwner, name, placeWords(owner))
 }
@@ -1474,7 +1479,7 @@ func (wk *Wiki) listShareAsked(user Asker, ref, group, yes string) (l ListInfo, 
 	case regTaken(wk.TaskFiles.ReadLists(to), l.Name):
 		err = RefuseAs(RefusedExists, msgListSharedExists, l.Name)
 	default:
-		err = wk.generalNameRefused(user, l.Name, to)
+		err = wk.generalNameRefused(user, l.Name, to, true)
 	}
 	if err != nil {
 		return
@@ -1777,7 +1782,7 @@ func (wk *Wiki) listPlaceAsked(user Asker, ref, group, yes string) (l ListInfo, 
 		err = Refuse(msgListPlaceTaken, l.Name, placeWords(to))
 		return
 	}
-	if err = wk.generalNameRefused(user, l.Name, to); err != nil {
+	if err = wk.generalNameRefused(user, l.Name, to, true); err != nil {
 		return
 	}
 	if active, closed, err = wk.TaskFiles.ReadForWriteLocked(user); err != nil {
