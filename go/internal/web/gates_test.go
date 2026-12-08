@@ -1,0 +1,367 @@
+package web
+
+import (
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"strings"
+	"testing"
+	"zonewiki/internal/wiki"
+	"zonewiki/internal/wiki/wikitest"
+)
+
+// gatesDo sends one request through the whole handler, as a browser on
+// host would, and returns the answer.
+func gatesDo(t *testing.T, h http.Handler, method, host, target string, header http.Header, form url.Values) *httptest.ResponseRecorder {
+	t.Helper()
+	var body *strings.Reader
+	if form != nil {
+		body = strings.NewReader(form.Encode())
+	} else {
+		body = strings.NewReader("")
+	}
+	req := httptest.NewRequest(method, target, body)
+	req.Host = host
+	if form != nil {
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	}
+	for k, vs := range header {
+		req.Header[k] = vs
+	}
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, req)
+	return w
+}
+
+// The Host check (DNS rebinding): which names get in, at any port and in
+// any case, and the near misses that only start or end like one of them.
+// Refused is 400; let in, /api/health answers 200.
+func TestHostAllowedDecides(t *testing.T) {
+	for _, c := range []struct {
+		name, config string
+		remote       bool
+		in, out      []string
+	}{
+		{name: "localhost only",
+			in: []string{"localhost", "localhost:5080", "LOCALHOST:5080", "127.0.0.1:1", "[::1]:5080", "[::1]"},
+			out: []string{"evil.example", "localhost.evil.example", "evil.example:5080", "127.0.0.1.nip.io",
+				"10.0.0.1", "10.0.0.1:5080", "[fe80::1]", "host.containers.internal", "wiki.example.org", ""}},
+		{name: "hosts", config: "hosts = wiki.example.org\n",
+			in: []string{"wiki.example.org", "WIKI.Example.org:443", "localhost:5080"},
+			out: []string{"wiki.example.org.evil.example", "evil.wiki.example.org", "example.org", "xwiki.example.org",
+				"10.0.0.1"}},
+		{name: "allow remote", remote: true,
+			in: []string{"10.0.0.1", "10.0.0.1:5080", "[fe80::1]:5080", "[2001:db8::1]", "host.containers.internal",
+				"HOST.CONTAINERS.INTERNAL:5080", "localhost"},
+			out: []string{"evil.example", "10.0.0.1.nip.io", "internal", "x.internal.evil.example", "x.internalx",
+				"10.0.0.256", "1.2.3"}},
+		// With hosts, ZONE_ALLOW_REMOTE lets in no address or .internal
+		// name beyond them.
+		{name: "allow remote with hosts", config: "hosts = wiki.example.org\n", remote: true,
+			in:  []string{"wiki.example.org:443", "localhost"},
+			out: []string{"10.0.0.1", "[fe80::1]", "host.containers.internal"}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			wk, _ := wikitest.ConfigWiki(t, c.config)
+			wikitest.Set(t, &wk.Cfg.AllowRemote, c.remote)
+			h := web(wk).NewHandler()
+			for _, host := range c.in {
+				if w := gatesDo(t, h, "GET", host, "/api/health", nil, nil); w.Code != http.StatusOK {
+					t.Errorf("host %q refused: %d %s", host, w.Code, w.Body)
+				}
+			}
+			for _, host := range c.out {
+				w := gatesDo(t, h, "GET", host, "/api/health", nil, nil)
+				if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "isn't reached by the name") {
+					t.Errorf("host %q let in: %d %s", host, w.Code, w.Body)
+				}
+			}
+		})
+	}
+}
+
+// Cross-site writes: an Origin of another host, port or none parsable, or
+// "null", is refused (403) on every writing method; no Origin (curl), a
+// read, or Zonewiki's own origin passes.
+func TestCrossSiteDecides(t *testing.T) {
+	const host = "localhost:5080"
+	for _, c := range []struct {
+		method, origin string
+		cross          bool
+	}{
+		{"POST", "http://localhost:5080", false},
+		// Behind a proxy that ends TLS the scheme the browser used isn't
+		// the server's: only the host and port are compared.
+		{"POST", "https://localhost:5080", false},
+		{"GET", "http://evil.example", false},
+		{"HEAD", "null", false},
+		{"OPTIONS", "http://evil.example", false},
+		{"POST", "null", true},
+		{"POST", "http://evil.example", true},
+		{"PUT", "http://evil.example", true},
+		{"PATCH", "http://evil.example", true},
+		{"DELETE", "http://evil.example", true},
+		{"POST", "http://localhost:5081", true},
+		{"POST", "http://localhost:50801", true},
+		{"POST", "http://localhost", true},
+		{"POST", "http://localhost:5080.evil.example", true},
+		{"POST", "http://localhost:5080@evil.example", true},
+		{"POST", "http://evil.example/localhost:5080", true},
+		{"POST", "localhost:5080", true},
+		{"POST", "", true},
+		{"POST", "http://[::1", true},
+		{"POST", "http://local host:5080", true},
+	} {
+		req := httptest.NewRequest(c.method, "/x", nil)
+		req.Host = host
+		req.Header.Set("Origin", c.origin)
+		if got := crossSite(req); got != c.cross {
+			t.Errorf("%s Origin %q: cross-site %v, want %v", c.method, c.origin, got, c.cross)
+		}
+	}
+	req := httptest.NewRequest("POST", "/x", nil)
+	req.Host = host
+	if crossSite(req) {
+		t.Error("a POST without Origin is cross-site")
+	}
+
+	wk, _ := wikitest.ConfigWiki(t, "")
+	h := web(wk).NewHandler()
+	form := url.Values{"text": {"x"}}
+	w := gatesDo(t, h, "POST", host, "/edit/gates", http.Header{"Origin": {"http://evil.example"}}, form)
+	if w.Code != http.StatusForbidden || !strings.Contains(w.Body.String(), "Cross-site request refused") {
+		t.Errorf("a cross-site write: %d %s", w.Code, w.Body)
+	}
+	w = gatesDo(t, h, "POST", host, "/edit/gates", http.Header{"Origin": {"null"}}, form)
+	if w.Code != http.StatusForbidden {
+		t.Errorf("a write from Origin null: %d %s", w.Code, w.Body)
+	}
+	w = gatesDo(t, h, "POST", host, "/edit/gates", http.Header{"Origin": {"http://" + host}}, form)
+	if strings.Contains(w.Body.String(), "Cross-site") {
+		t.Errorf("a same-origin write refused: %d %s", w.Code, w.Body)
+	}
+}
+
+// A link's ping (hyperlink auditing) is known by its headers or its type,
+// in any case and with parameters; a type that only starts like it isn't one.
+func TestIsPingDecides(t *testing.T) {
+	for _, c := range []struct {
+		header http.Header
+		ping   bool
+	}{
+		{http.Header{"Ping-To": {"http://localhost:5080/x"}}, true},
+		{http.Header{"Ping-From": {"http://localhost:5080/y"}}, true},
+		{http.Header{"Content-Type": {"text/ping"}}, true},
+		{http.Header{"Content-Type": {"TEXT/Ping; charset=utf-8"}}, true},
+		{http.Header{"Content-Type": {" text/ping "}}, true},
+		{http.Header{"Content-Type": {"text/pinger"}}, false},
+		{http.Header{"Content-Type": {"text/plain"}}, false},
+		{http.Header{"Content-Type": {"application/x-www-form-urlencoded"}}, false},
+		{http.Header{"Ping-To": {""}}, false},
+		{http.Header{}, false},
+	} {
+		req := httptest.NewRequest("POST", "/x", nil)
+		for k, vs := range c.header {
+			req.Header[k] = vs
+		}
+		if got := isPing(req); got != c.ping {
+			t.Errorf("%v: ping %v, want %v", c.header, got, c.ping)
+		}
+	}
+
+	wk, _ := wikitest.ConfigWiki(t, "")
+	h := web(wk).NewHandler()
+	for _, hd := range []http.Header{
+		{"Ping-To": {"http://localhost:5080/page/x"}, "Origin": {"http://localhost:5080"}},
+		{"Ping-From": {"http://localhost:5080/page/x"}},
+	} {
+		w := gatesDo(t, h, "POST", "localhost:5080", "/edit/gates", hd, url.Values{"text": {"x"}})
+		if w.Code != http.StatusForbidden || !strings.Contains(w.Body.String(), "ping changes nothing") {
+			t.Errorf("a ping %v: %d %s", hd, w.Code, w.Body)
+		}
+	}
+}
+
+// While Zonewiki waits for its first login (reachable, no login), only the
+// setup page, the healthcheck, /mcp and reading the browser code answer;
+// a path that only looks like one of them is sent to /setup (a page) or
+// refused (anything else).
+func TestSetupExemptDecides(t *testing.T) {
+	wk, _ := wikitest.ConfigWiki(t, "")
+	wikitest.Set(t, &wk.Cfg.AllowRemote, true)
+	sv := web(wk)
+	if !sv.needsSetup(wk.Settings()) {
+		t.Fatal("the wiki doesn't wait for its first login")
+	}
+	h := sv.NewHandler()
+	const host = "localhost:5080"
+	for _, c := range []struct{ method, path string }{
+		{"GET", "/setup"}, {"GET", "/api/health"}, {"POST", "/mcp"}, {"GET", "/mcp"},
+		{"GET", "/public/app.js"}, {"HEAD", "/public/app.js"}, {"GET", "/public/nothing-here"},
+	} {
+		w := gatesDo(t, h, c.method, host, c.path, nil, nil)
+		if (w.Code == http.StatusFound && w.Header().Get("Location") == "/setup") ||
+			strings.Contains(w.Body.String(), setupFirstMsg) {
+			t.Errorf("%s %s held for setup: %d %s", c.method, c.path, w.Code, w.Body)
+		}
+	}
+	for _, c := range []struct {
+		method, path string
+		code         int
+	}{
+		{"GET", "/", http.StatusFound},
+		{"GET", "/setupx", http.StatusFound},
+		{"GET", "/setup/", http.StatusFound},
+		{"GET", "/Setup", http.StatusFound},
+		{"GET", "/public", http.StatusFound},
+		{"GET", "/mcp/x", http.StatusFound},
+		{"GET", "/x/public/app.js", http.StatusFound},
+		{"GET", "/api/healthz", http.StatusForbidden},
+		{"GET", "/api/health/x", http.StatusForbidden},
+		{"POST", "/setupx", http.StatusForbidden},
+		{"POST", "/public/app.js", http.StatusForbidden},
+		{"PUT", "/public/app.js", http.StatusForbidden},
+		{"DELETE", "/public/x", http.StatusForbidden},
+	} {
+		w := gatesDo(t, h, c.method, host, c.path, nil, nil)
+		switch c.code {
+		case http.StatusFound:
+			if w.Code != http.StatusFound || w.Header().Get("Location") != "/setup" {
+				t.Errorf("%s %s: %d to %q, want sent to /setup", c.method, c.path, w.Code, w.Header().Get("Location"))
+			}
+		case http.StatusForbidden:
+			if w.Code != http.StatusForbidden || !strings.Contains(w.Body.String(), setupFirstMsg) {
+				t.Errorf("%s %s: %d %s, want refused for setup", c.method, c.path, w.Code, w.Body)
+			}
+		}
+	}
+	// "/public/../setup" isn't resolved to an exempt path: refused whole.
+	if w := gatesDo(t, h, "GET", host, "/public/../x", nil, nil); w.Code != http.StatusBadRequest {
+		t.Errorf("a path with ..: %d", w.Code)
+	}
+}
+
+// /setup once a login exists, or on a wiki open to the network on purpose
+// (no-login = yes), sends the browser home: the form never answers there.
+func TestSetupRouteClosedSendsHome(t *testing.T) {
+	for name, c := range map[string]struct {
+		config string
+		remote bool
+	}{
+		"password":         {config: "password = " + wiki.HashPassword("wiki-pw") + "\n"},
+		"user":             {config: "[user alice]\npassword = " + wiki.HashPassword("alice-pw") + "\n"},
+		"no-login, remote": {config: "no-login = yes\n", remote: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			wk, _ := wikitest.ConfigWiki(t, c.config)
+			wikitest.Set(t, &wk.Cfg.AllowRemote, c.remote)
+			sv := web(wk)
+			for _, m := range []string{"GET", "POST"} {
+				req := httptest.NewRequest(m, "/setup", strings.NewReader(url.Values{"password": {"taken-over-1"}}.Encode()))
+				req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+				w := httptest.NewRecorder()
+				sv.setupRoute(w, req)
+				if w.Code != http.StatusFound || w.Header().Get("Location") != "/" {
+					t.Errorf("%s /setup: %d to %q", m, w.Code, w.Header().Get("Location"))
+				}
+			}
+			if wk.Settings().PasswordHash != "" && wiki.CheckPassword("taken-over-1", wk.Settings().PasswordHash) {
+				t.Error("the form set the password")
+			}
+		})
+	}
+}
+
+// gatesLogin posts the login form from one client and returns the answer.
+func gatesLogin(t *testing.T, h http.Handler, user, password string) *httptest.ResponseRecorder {
+	t.Helper()
+	form := url.Values{"password": {password}}
+	if user != "" {
+		form.Set("username", user)
+	}
+	return gatesDo(t, h, "POST", "localhost:5080", "/login", nil, form)
+}
+
+// A wiki without a login has no login form: /login sends home.
+func TestLoginWithoutALoginSendsHome(t *testing.T) {
+	wk, _ := wikitest.ConfigWiki(t, "")
+	h := web(wk).NewHandler()
+	for _, m := range []string{"GET", "POST"} {
+		w := gatesDo(t, h, m, "localhost:5080", "/login", nil, url.Values{"password": {""}})
+		if w.Code != http.StatusFound || w.Header().Get("Location") != "/" || w.Header().Get("Set-Cookie") != "" {
+			t.Errorf("%s /login: %d to %q, cookie %q", m, w.Code, w.Header().Get("Location"), w.Header().Get("Set-Cookie"))
+		}
+	}
+}
+
+// The wiki's password (no users) is checked whatever name the form sends;
+// a wrong one gets no session, and past five the right one waits (429).
+func TestLoginWithTheWikisPassword(t *testing.T) {
+	wk, _ := wikitest.ConfigWiki(t, "password = "+wiki.HashPassword("wiki-pw-1")+"\n")
+	wk.SessionKey = []byte(strings.Repeat("k", 64))
+	h := web(wk).NewHandler()
+	if w := gatesLogin(t, h, "anyone", "wiki-pw-1"); w.Code != http.StatusFound || w.Header().Get("Set-Cookie") == "" {
+		t.Fatalf("the right password: %d, cookie %q", w.Code, w.Header().Get("Set-Cookie"))
+	}
+	for _, pw := range []string{"", "wiki-pw-2", "WIKI-PW-1", "wiki-pw-1 ", "wiki-pw-"} {
+		w := gatesLogin(t, h, "", pw)
+		if w.Code != http.StatusOK || w.Header().Get("Set-Cookie") != "" || !strings.Contains(w.Body.String(), "Incorrect password.") {
+			t.Errorf("password %q: %d, cookie %q", pw, w.Code, w.Header().Get("Set-Cookie"))
+		}
+	}
+	w := gatesLogin(t, h, "", "wiki-pw-1")
+	if w.Code != http.StatusTooManyRequests || w.Header().Get("Set-Cookie") != "" || !strings.Contains(w.Body.String(), "Try again in") {
+		t.Errorf("the right password after five wrong: %d, cookie %q", w.Code, w.Header().Get("Set-Cookie"))
+	}
+}
+
+// loginAccount: the throttle's key for a try. A name is compared as the
+// user's (case and spaces dropped); whatever is no user name counts as
+// one key, "?", so made-up names can't each get five tries of their own.
+func TestLoginAccountKeys(t *testing.T) {
+	keyOf := func(s *wiki.Settings, name string) string {
+		req := httptest.NewRequest("POST", "/login", strings.NewReader(url.Values{"username": {name}}.Encode()))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		return loginAccount(s, req)
+	}
+	noUsers, _ := wikitest.ConfigWiki(t, "password = "+wiki.HashPassword("wiki-pw-1")+"\n")
+	for _, name := range []string{"", "alice", "?", "a b"} {
+		if k := keyOf(noUsers.Settings(), name); k != "" {
+			t.Errorf("without users %q is keyed %q", name, k)
+		}
+	}
+	users, _ := wikitest.ConfigWiki(t, "[user alice]\npassword = "+wiki.HashPassword("alice-pw")+"\n")
+	for name, want := range map[string]string{
+		"alice": "alice", " Alice ": "alice", "ALICE": "alice", "bob": "bob", "a-b-1": "a-b-1",
+		strings.Repeat("a", 64): strings.Repeat("a", 64), strings.Repeat("a", 65): "?",
+		"": "?", "a b": "?", "../alice": "?", "alice/x": "?", "-alice": "?", "alice-": "?", "a--b": "?",
+		"alice\x00": "?", "älice": "?", "alice@example.org": "?",
+	} {
+		if k := keyOf(users.Settings(), name); k != want {
+			t.Errorf("%q is keyed %q, want %q", name, k, want)
+		}
+	}
+
+	users.SessionKey = []byte(strings.Repeat("k", 64))
+	h := web(users).NewHandler()
+	// Five made-up names, each wrong once: the sixth waits like a sixth
+	// try of one name, though the client is far from its total.
+	for _, name := range []string{"x y", "../x", strings.Repeat("z", 65), "a--b", "ÿ"} {
+		if w := gatesLogin(t, h, name, "guess"); w.Code != http.StatusOK {
+			t.Fatalf("%q: %d", name, w.Code)
+		}
+	}
+	if w := gatesLogin(t, h, "made up", "guess"); w.Code != http.StatusTooManyRequests {
+		t.Errorf("a sixth made-up name: %d, want 429", w.Code)
+	}
+	// A real name still has its own count, and one in other case or with
+	// spaces is the same name.
+	for _, name := range []string{"ALICE", " alice", "Alice ", "alice", "aLiCe"} {
+		if w := gatesLogin(t, h, name, "guess"); w.Code != http.StatusOK {
+			t.Fatalf("%q: %d", name, w.Code)
+		}
+	}
+	if w := gatesLogin(t, h, "alice", "alice-pw"); w.Code != http.StatusTooManyRequests || w.Header().Get("Set-Cookie") != "" {
+		t.Errorf("alice after five wrong in other spellings: %d, cookie %q", w.Code, w.Header().Get("Set-Cookie"))
+	}
+}
