@@ -152,97 +152,6 @@ func (wk *Wiki) IsProtected(slug string) bool {
 	return slug == "index" || wk.isPrivateHome(slug) || wk.isGroupHome(slug)
 }
 
-// SafePath is the page's file when it is inside the wiki and not in a
-// folder IterPages skips (_assets, _tasks, .leaf, .git …: no pages there,
-// so no route reads or writes a .md file there); "" otherwise.
-//
-// It is the file the slug names and no other, so that what a route opens
-// is what PlaceOf judged (the slug, cleaned): nothing on the way to it is
-// a symlink (a link would take a shared page's name to another user's
-// page, or out of the wiki: a link is no page, as IterPages skips it), and
-// the file system reads the name as it is written: no '\', which Windows
-// takes for a folder's end, no name ending in '.' or ' ', which it drops,
-// no ':' and none of its devices' names (pagefiles.PagePart), and no short 8.3 name or other case that it would find
-// another folder by (the path resolved is the path asked for).
-//
-// Nor for a "~" anywhere but first in a user's folder in spaces/
-// (UserMarkPlaced), where mdtext.ToSlug keeps it and nowhere else, and for
-// a name with a control character or a backslash
-// (mdtext.BadNameRune) or a double quote at its start: a line break in a
-// name started a commit message's next line, where git reads trailers
-// ("Assistant: Claude"), and git quotes such a name where it lists files
-// (cleanPath hides it).
-func (wk *Wiki) SafePath(slug string) string {
-	if strings.HasPrefix(slug, "/") || strings.HasPrefix(slug, `"`) || strings.ContainsFunc(slug, mdtext.BadNameRune) {
-		return ""
-	}
-	clean := path.Clean(slug)
-	if !place.UserMarkPlaced(clean) {
-		return ""
-	}
-	parts := strings.Split(clean, "/")
-	for i, part := range parts {
-		if part == ".." || !pagefiles.PagePart(part) || i < len(parts)-1 && (strings.HasPrefix(part, "_") || strings.HasPrefix(part, ".")) {
-			return ""
-		}
-	}
-	target := filepath.Join(wk.wikiRoot(), filepath.FromSlash(clean+".md"))
-	if pagefiles.ResolvePath(target) != target {
-		return ""
-	}
-	// A link that leads nowhere resolves to itself: a write would go through it.
-	if st, err := os.Lstat(target); err == nil && st.Mode()&fs.ModeSymlink != 0 {
-		return ""
-	}
-	return target
-}
-
-// wikiRoot: the wiki's folder, its symlinks followed (cfg.Data is so from
-// the start, but a test may set another), which SafePath finds pages in;
-// kept in wikiRoots.
-func (wk *Wiki) wikiRoot() string {
-	wk.wikiRoots.Lock()
-	defer wk.wikiRoots.Unlock()
-	if wk.wikiRoots.data != wk.Cfg.Data || wk.wikiRoots.root == "" {
-		wk.wikiRoots.data, wk.wikiRoots.root = wk.Cfg.Data, pagefiles.ResolvePath(wk.Cfg.Data)
-	}
-	return wk.wikiRoots.root
-}
-
-// IterPages lists every page, skipping _* folders (assets, the tasks) and
-// hidden ones (.zone, .git), which it doesn't walk into, and what SafePath
-// opens no page by: a symlink (to a file or a folder; whoever reads the
-// list reads its files), a name the file system wouldn't read as written,
-// a "~" anywhere but first in a user's folder (UserMarkPlaced).
-func (wk *Wiki) IterPages() []PageFile {
-	wk.PageWalks.Add(1)
-	var out []PageFile
-	wk.walkPages("", func(p PageFile) bool { out = append(out, p); return true }, nil)
-	return out
-}
-
-// walkPages: IterPages' walk, each page handed to page, which answers
-// false to end it; and, when marked isn't nil, what it skips for a "~"
-// alone (UserMarkPlaced) handed to marked, by its path as on disk: a
-// page's file, or a folder's (with "/") that holds a page, nothing in it
-// besides (StrayMarks). A folder under ("" none) keeps it to the pages in
-// that folder and below, going into no other, the folders it is in judged
-// as on the whole walk.
-func (wk *Wiki) walkPages(under string, page func(PageFile) bool, marked func(rel string)) {
-	root := wk.Cfg.Data
-	_ = filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
-		if err != nil || p == root || d.Type()&fs.ModeSymlink != 0 {
-			return nil
-		}
-		rel, _ := filepath.Rel(root, p)
-		rel = filepath.ToSlash(rel)
-		if d.IsDir() {
-			return pagefiles.WalkPagesFolder(p, rel, d.Name(), under, marked)
-		}
-		return pagefiles.WalkPagesFile(p, rel, d.Name(), under, page, marked)
-	})
-}
-
 // pagesToRewrite: the pages a change rewrites wherever they are, for
 // whoever makes it (links re-pointed for a rename, a folder's move or a
 // note appended; a tag or a list renamed in embeds): IterPages, but for
@@ -253,10 +162,6 @@ func (wk *Wiki) walkPages(under string, page func(PageFile) bool, marked func(re
 func (wk *Wiki) pagesToRewrite() []PageFile {
 	return slices.DeleteFunc(wk.IterPages(), func(p PageFile) bool { return wk.inFormerFolders(p.Slug) })
 }
-
-// SortedPages: every page of the wiki (IterPages), by slug, whoever may see
-// it: what shows them to someone asks first (CanSee).
-func (wk *Wiki) SortedPages() []PageFile { return pagefiles.SortPages(wk.IterPages()) }
 
 // AllSlugs: every page's slug, sorted, whoever may see the page
 // (SortedPages).
