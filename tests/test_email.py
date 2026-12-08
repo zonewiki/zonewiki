@@ -510,3 +510,89 @@ class TestOnTheHost:
         config.write_text(config.read_text().replace("[user bob]\n", "[user bob]\nemail-pending = nonsense\n"))
         r = zonewiki("config", "check", data=wiki)
         assert r.returncode == 1 and "bob's email-pending nonsense isn't a mail address" in r.stderr
+
+
+@pytest.fixture()
+def by_address(wiki, monkeypatch):
+    """The wiki above, bob's address waiting, carol disabled and dan waiting
+    for approval, each with a confirmed address."""
+    monkeypatch.setattr(settings, "USERS", {**USERS, "erin": ("erin-pw", "")})
+    monkeypatch.setattr(settings, "USER_SETTINGS", {
+        "alice": {"role": "admin", "email": "alice@example.org"}, "bob": {"email-pending": "bob@example.org"},
+        "carol": {"email": "carol@example.org", "disabled": "yes"},
+        "dan": {"email": "dan@example.org", "pending": "yes"}})
+    return wiki
+
+
+def sign_in(client, typed, password):
+    client.cookies.clear()
+    return client.post("/login", data={"username": typed, "password": password}, headers=HOST)
+
+
+class TestSigningInByAddress:
+    """The login takes a confirmed mail address in place of the user name
+    (docs/spec/users.md, The login page)."""
+
+    def test_the_form_asks_for_a_name_or_an_address(self, client, by_address):
+        body = client.get("/login", headers=HOST).data.decode()
+        assert 'placeholder="Name or mail address"' in body and 'autocomplete="username"' in body
+
+    def test_a_confirmed_address_signs_its_user_in(self, client, by_address):
+        for typed in ("alice@example.org", "  ALICE@Example.org "):
+            assert sign_in(client, typed, "alice-pw").status_code == 302
+            assert "Signed in as <strong>alice</strong>" in client.get("/page/index", headers=HOST).data.decode()
+
+    def test_a_waiting_unknown_or_wrong_one_is_the_usual_failure(self, client, by_address):
+        for typed, password in [("bob@example.org", "bob-pw"), ("nobody@example.org", "alice-pw"),
+                                ("alice@example.org", "bob-pw"), ("@", "x")]:
+            resp = sign_in(client, typed, password)
+            assert resp.status_code == 200 and "Incorrect user name or password." in resp.data.decode()
+        assert client.get("/page/index", headers=HOST).status_code == 302
+
+    def test_a_disabled_or_waiting_account_by_address_as_by_name(self, client, by_address):
+        for name in ("carol", "dan"):
+            for typed in (name, f"{name}@example.org"):
+                said = sign_in(client, typed, f"{name}-pw").data.decode()
+                assert ("disabled" if name == "carol" else "waits for an admin") in said
+                assert "Incorrect" in sign_in(client, typed, "guess").data.decode()
+
+    def test_name_and_address_share_one_count(self, client, by_address):
+        for i in range(3):
+            assert sign_in(client, "alice", f"guess{i}").status_code == 200
+        for i in range(2):
+            assert sign_in(client, "alice@example.org", f"guess{i}").status_code == 200
+        assert sign_in(client, "Alice@example.org", "alice-pw").status_code == 429
+        assert sign_in(client, "alice", "alice-pw").status_code == 429
+        assert sign_in(client, "erin", "erin-pw").status_code == 302   # another account isn't held up
+
+    def test_unknown_addresses_count_together(self, client, by_address):
+        for i in range(5):
+            assert sign_in(client, f"guess{i}@example.org", "x").status_code == 200
+        assert sign_in(client, "nobody@example.org", "x").status_code == 429
+        assert sign_in(client, "alice@example.org", "alice-pw").status_code == 302
+
+
+class TestOneAddressOneUser:
+    """A confirmed address is one user's: the file and the command refuse a
+    second (docs/spec/users.md, A user's mail address)."""
+
+    def test_the_file_with_an_address_twice_is_refused(self, client, by_address):
+        client.get("/login", headers=HOST)   # the server has written the users
+        config = by_address / ".zone" / "config"
+        text = config.read_text()
+        config.write_text(text.replace("[user erin]\n", "[user erin]\nemail = Alice@example.org\n"))
+        r = zonewiki("config", "check", data=by_address)
+        assert r.returncode == 1 and "erin's email Alice@example.org is alice's already" in r.stderr
+
+    def test_one_that_waits_is_kept(self, client, by_address):
+        client.get("/login", headers=HOST)
+        config = by_address / ".zone" / "config"
+        config.write_text(config.read_text().replace("[user erin]\n", "[user erin]\nemail-pending = alice@example.org\n"))
+        assert zonewiki("config", "check", data=by_address).returncode == 0
+        assert "Incorrect" not in sign_in(client, "alice@example.org", "alice-pw").data.decode()
+
+    def test_the_command_refuses_a_taken_address(self, client, by_address):
+        client.get("/login", headers=HOST)
+        r = zonewiki("user", "email", "erin", "ALICE@example.org", data=by_address)
+        assert r.returncode == 1 and "alice has the address" in r.stderr and "one user's" in r.stderr
+        assert "email" not in section(by_address, "erin")

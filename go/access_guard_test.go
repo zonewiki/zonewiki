@@ -859,6 +859,7 @@ var peopleForAnyone = map[string]string{
 	// Accounts, sign-in and tasks' assignees: about one user, not who is in a place.
 	"Settings.AuthOn":          "sign-in is on",
 	"Settings.Authenticate":    "a login checked against its user's password",
+	"Settings.UserByEmail":     "the account a confirmed mail address names, at the login and sign-up",
 	"Settings.SharedAccount":   "an account is shared (no password change)",
 	"Settings.Assignable":      "a task may be given to the name",
 	"Settings.NotAssignable":   "why a task may not be given to the name",

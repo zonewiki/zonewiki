@@ -117,3 +117,71 @@ func TestAssignable(t *testing.T) {
 		t.Error("without users no one is assignable")
 	}
 }
+
+// usersByEmailSettings: two users with confirmed addresses and one whose
+// address waits, for the lookup by address.
+func usersByEmailSettings(t *testing.T) *Settings {
+	t.Helper()
+	hash := HashPassword("pw")
+	f, err := ParseConfig("[user ann]\npassword = " + hash + "\nemail = Ann@Example.org\n" +
+		"[user bo]\npassword = " + hash + "\nemail-pending = bo@example.org\n" +
+		"[user cy]\npassword = " + hash + "\nemail = cy@example.org\nemail-pending = new@example.org\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := LoadSettings(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s
+}
+
+// A confirmed address names its user, case and spaces aside; one that
+// waits, or nothing, names no one.
+func TestUserByEmailFindsOnlyAConfirmedAddress(t *testing.T) {
+	t.Parallel()
+	s := usersByEmailSettings(t)
+	for addr, want := range map[string]string{"ann@example.org": "ann", " ANN@example.ORG ": "ann",
+		"cy@example.org": "cy", "bo@example.org": "", "new@example.org": "", "": "", " ": "", "ann": ""} {
+		got := ""
+		if u := s.UserByEmail(addr); u != nil {
+			got = u.Name
+		}
+		if got != want {
+			t.Errorf("UserByEmail(%q) = %q, want %q", addr, got, want)
+		}
+	}
+}
+
+// Authenticate takes a confirmed address in place of the name.
+func TestAuthenticateByAddress(t *testing.T) {
+	t.Parallel()
+	s := usersByEmailSettings(t)
+	if u, right := s.Authenticate(" Ann@example.org", "pw"); u == nil || u.Name != "ann" || !right {
+		t.Errorf("by address: %v %v", u, right)
+	}
+	if u, right := s.Authenticate("bo@example.org", "pw"); u != nil || right {
+		t.Errorf("by an address that waits: %v %v", u, right)
+	}
+}
+
+// Two users with one confirmed address (case aside) are refused, naming
+// the second's line; a pending one equal to another's confirmed is kept.
+func TestTheFileGivesAnAddressToOneUser(t *testing.T) {
+	t.Parallel()
+	hash := HashPassword("pw")
+	f, err := ParseConfig("[user ann]\npassword = " + hash + "\nemail = ann@example.org\n" +
+		"[user bo]\npassword = " + hash + "\nemail = ANN@example.org\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := LoadSettings(f); err == nil || !strings.Contains(err.Error(), "line 6") ||
+		!strings.Contains(err.Error(), "bo's email ANN@example.org is ann's already") {
+		t.Errorf("a second address: %v", err)
+	}
+	f, _ = ParseConfig("[user ann]\npassword = " + hash + "\nemail = ann@example.org\n" +
+		"[user bo]\npassword = " + hash + "\nemail-pending = ann@example.org\n")
+	if _, err := LoadSettings(f); err != nil {
+		t.Errorf("a pending one: %v", err)
+	}
+}

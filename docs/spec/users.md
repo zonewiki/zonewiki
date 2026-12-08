@@ -153,7 +153,7 @@ A user's section, `[user NAME]` (the name: lowercase letters, digits and inner h
 | `disabled` | They can't sign in, their token is refused (`zonewiki user disable`, the Users tab) | `yes`/`no`, `true`/`false`, `1`/`0` | no |
 | `shared` | Several people sign in to this account: its password and token aren't changed in the browser, and it is no admin (Shared accounts, below; `zonewiki user shared`) | as `disabled` | no |
 | `pending` | A sign-up waiting for an admin's approval: disabled until approved (Sign-up, below) | as `disabled` | no |
-| `email` | Their mail address, confirmed: for task mails (Assigning tasks, below) and to tell sign-ups apart (`zonewiki user email`, sign-up, the link that confirms an address) | a bare address (`name@example.org`, `ValidEmail`) | none: no mail |
+| `email` | Their mail address, confirmed: for task mails (Assigning tasks, below), to sign in with instead of the user name (The login page, below) and to tell sign-ups apart (`zonewiki user email`, sign-up, the link that confirms an address) | a bare address (`name@example.org`, `ValidEmail`), no other user's `email` (case aside) | none: no mail |
 | `email-pending` | An address set in the browser that its owner hasn't confirmed yet: no mail goes to it but the link (Mail addresses, below) | as `email` | none |
 
 ### A user's mail address
@@ -164,7 +164,14 @@ On the host an admin sets it with `zonewiki user email bob bob@example.org` (`./
 The command refuses what isn't a bare address and an address another user has already (case aside, as sign-up tells accounts apart by it), leaving the file as it was;
 `zonewiki user email bob --remove` takes the address out (one that waits too), and `zonewiki user email bob` alone says it, or the one that waits, "not confirmed by bob yet".
 Setting an address with the command takes one that waits away.
-A hand edit works too (`email = bob@example.org` under `[user bob]`): Zonewiki takes it within a second, or refuses the file, naming the line, when it isn't an address.
+A hand edit works too (`email = bob@example.org` under `[user bob]`): Zonewiki takes it within a second, or refuses the file, naming the line, when it isn't an address or another user's `email` is the same.
+
+**One address, one user.**
+A confirmed address names its user at the login, in place of the user name (The login page, below), so no two users have the same `email`, case aside:
+the settings file is refused with a second one, naming its line (`addressesOwnedOnce`), as with an address that is none, and `zonewiki user email` refuses an address another user has ("carol has the address … already: an address is one user's.");
+sign-up makes no account for an address an account has, and confirming in the browser refuses one another user has (Mail addresses, below).
+An `email-pending` equal to another user's `email` is kept in the file: it names no one at the login, and its confirmation is refused.
+A wiki whose file holds the same `email` twice from before this rule doesn't start with it, and a running one keeps the settings it had, until one of the two is taken out.
 An import with `--users-only` brings each user's `email` along as `email-pending`: the host a wiki moves to answers for the mail it sends, so each owner confirms there (`importedSettings` in `go/transfer.go`).
 Without it the user gets no mail, whatever they tick on their **Notifications** tab (Notifications, below).
 
@@ -302,7 +309,7 @@ With `run.sh` they are `./run.sh user …`, `./run.sh group …` and `./run.sh c
 | `user passwd NAME` | A new password, asked twice |
 | `user token NAME [--read]` | A new MCP token, shown once; the old one stops working at once. `--read`: their token that only reads, which replaces only that one |
 | `user role NAME ROLE` | Changes a role |
-| `user email NAME ADDRESS` | Sets their mail address, for task mails, confirmed; `--remove` instead of the address takes it out; NAME alone says it (A user's mail address, above) |
+| `user email NAME ADDRESS` | Sets their mail address, for task mails and signing in, confirmed; refused when another user has it; `--remove` instead of the address takes it out; NAME alone says it (A user's mail address, above) |
 | `user group NAME [+G] [-G]` | Puts them in a group (`+dev`) or takes them out (`-hiring`); alone: their groups |
 | `user disable NAME`, `user enable NAME` | They can't sign in, and their token stops; `enable` undoes it, and approves a sign-up |
 | `user shared NAME` | Several people sign in to this account (a demo's): its password and token are set by these commands only; `--remove` undoes it (Shared accounts, below) |
@@ -1120,12 +1127,14 @@ Not yet: a password reset by mail ("forgot password"): an admin makes a reset li
 
 ### The login page
 
-The login page asks for the user name and the password (`login.html`; the name field only with users).
-The name is compared in lower case, without surrounding spaces.
-A wrong name or password says "Incorrect user name or password." (not which one; without users "Incorrect password."), keeps the name typed, and costs the same time either way: an unknown name is checked against a dummy hash (`Authenticate`), so timing doesn't tell which names exist.
+The login page asks for the user name or mail address, and the password (`login.html`; the field "Name or mail address" only with users).
+What is typed there with an `@` is a mail address: it names the user whose confirmed address it is (`email`, `UserByEmail`), never an address waiting to be confirmed (`email-pending`); without an `@` it is a user name.
+Either is compared in lower case, without surrounding spaces.
+The user name stays who one is (sessions, commits, mentions, their folder): the address is only another way to name the account here.
+A wrong name, address or password says "Incorrect user name or password." (not which one; without users "Incorrect password."), keeps what was typed, and costs the same time either way: an unknown name or address is checked against a dummy hash (`Authenticate`), so timing doesn't tell which names or addresses exist.
 The dummy hash has a real one's iterations but zeros for salt and key (`dummyHash`), so Zonewiki doesn't spend the 600,000 rounds making it at every start.
 Every try checks one password, a disabled or waiting user's too (the check that says "Your account is disabled" is the try's own), so timing doesn't tell which accounts are disabled or wait for approval either.
-Wrong tries are throttled per client and the user name it tries, with a total for the client over every name (`loginThrottle`, Throttling in `docs/spec/security.md`): signing in as oneself clears only one's own count, not the guesses at someone else's password; there is no count for a name over all clients, which would let anyone lock a user out.
+Wrong tries are throttled per client and the user it tries, by name or by address alike (one count for both; an address that is no user's counts with what is no user name at all, as one account), with a total for the client over every name (`loginThrottle`, Throttling in `docs/spec/security.md`): signing in as oneself clears only one's own count, not the guesses at someone else's password; there is no count for a name over all clients, which would let anyone lock a user out.
 
 ### Who is signed in
 

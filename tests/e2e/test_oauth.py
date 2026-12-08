@@ -40,7 +40,7 @@ def test_allow_sends_the_browser_back_to_the_client_and_its_code_works(page, wik
     client_id, address = ask(page)
     # Signed out: through the login, and back to the question.
     page.goto(address)
-    page.get_by_placeholder("User name").fill("alice")
+    page.get_by_placeholder("Name or mail address").fill("alice")
     page.get_by_placeholder("Password").fill("pw")
     page.get_by_role("button", name="Sign in").click()
     expect(page.locator("h2")).to_have_text("Connect an assistant?")
@@ -102,7 +102,7 @@ def test_only_read_is_chosen_on_the_question_and_said_on_the_page(page, wiki, mo
     client_side(page)
     _, address = ask(page)
     page.goto(address)
-    page.get_by_placeholder("User name").fill("alice")
+    page.get_by_placeholder("Name or mail address").fill("alice")
     page.get_by_placeholder("Password").fill("pw")
     page.get_by_role("button", name="Sign in").click()
     expect(page.get_by_label("Read and change")).to_be_checked()
@@ -141,7 +141,7 @@ def test_what_it_sees_is_chosen_on_the_question(page, wiki, monkeypatch):
     client_side(page)
     _, address = ask(page)
     page.goto(address)
-    page.get_by_placeholder("User name").fill("alice")
+    page.get_by_placeholder("Name or mail address").fill("alice")
     page.get_by_placeholder("Password").fill("pw")
     page.get_by_role("button", name="Sign in").click()
     for place in ("The space Wiki", "Your private pages, notes and tasks", "The space dev", "The space ops"):

@@ -269,6 +269,9 @@ func LoadSettings(f *settingsfile.File) (*Settings, error) {
 	if s.Users, err = fileUsers(f); err != nil {
 		return nil, err
 	}
+	if err = addressesOwnedOnce(f); err != nil {
+		return nil, err
+	}
 	if s.Includes, s.Owners, s.Was, err = fileGroups(f); err != nil {
 		return nil, err
 	}
@@ -683,6 +686,25 @@ func fileUsers(f *settingsfile.File) (map[string]*User, error) {
 			Email: strings.ToLower(email.Value), EmailPending: strings.ToLower(waiting.Value), Groups: groups, Shared: Truthy(shared.Value)}
 	}
 	return users, nil
+}
+
+// addressesOwnedOnce: no two users have one confirmed address (email,
+// case aside), or an error naming the second's line: the login takes an
+// address in place of the name (UserByEmail), so it must name one user.
+// An email-pending equal to another's email is no error: it names no
+// one, and confirming it is refused.
+func addressesOwnedOnce(f *settingsfile.File) error {
+	owners := map[string]string{}
+	for _, u := range f.Users {
+		email := u.Values["email"]
+		addr := strings.ToLower(strings.TrimSpace(email.Value))
+		if other, taken := owners[addr]; taken && addr != "" {
+			return lineError(email.Line, "%s's email %s is %s's already: an address is one user's. "+
+				"Take it out of one of them.", u.Name, email.Value, other)
+		}
+		owners[addr] = u.Name
+	}
+	return nil
 }
 
 // fileGroups: the file's [group …] sections: what each group includes and

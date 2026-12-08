@@ -988,7 +988,7 @@ Tests: `tests/test_import.py`, the probes in `tests/test_places.py` and `tests/t
 ## Throttling
 
 Wrong passwords and wrong MCP tokens are throttled per client, and counted for each account a try was for (`Throttle`, in memory).
-The account is the user name the login form names, or whose password Change password, Connect an assistant and OAuth's Allow ask for; `""` for what names no one (the wiki's one password, a token, a code, a link).
+The account is the user the login form names, by user name or confirmed mail address (one count for both; an address that is no user's counts with what isn't a user name, as one account `?`), or whose password Change password, Connect an assistant and OAuth's Allow ask for; `""` for what names no one (the wiki's one password, a token, a code, a link).
 
 | Rule | Numbers |
 |------|---------|

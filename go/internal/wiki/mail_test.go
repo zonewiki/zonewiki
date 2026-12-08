@@ -198,8 +198,8 @@ func TestSignupSettings(t *testing.T) {
 	if u := s.Users["a"]; !u.Pending || !u.Disabled || u.Email != "a@example.org" {
 		t.Errorf("%+v", u)
 	}
-	if userWithEmail(s, "a@example.org") == nil || userWithEmail(s, "b@example.org") != nil {
-		t.Error("userWithEmail")
+	if s.UserByEmail("a@example.org") == nil || s.UserByEmail("b@example.org") != nil {
+		t.Error("UserByEmail")
 	}
 	if !DomainAllowed(s, "x@b.net") || DomainAllowed(s, "x@c.net") || DomainAllowed(s, "x@sub.example.org") {
 		t.Error("DomainAllowed")

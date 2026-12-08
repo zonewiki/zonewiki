@@ -441,15 +441,39 @@ var dummyHash = fmt.Sprintf("%s:%d:%s:%s", hashScheme, hashIterations,
 
 // Authenticate: the user name names (nil if none) and whether password is
 // theirs, in one check: a disabled user is returned too (the login says
-// they are disabled, only to whoever knows their password). Asked of s,
+// they are disabled, only to whoever knows their password). A name with
+// an @ is a mail address, naming whoever confirmed it (UserByEmail); an
+// unknown one costs the dummy check as an unknown name does. Asked of s,
 // the one set the login answers from.
 func (s *Settings) Authenticate(name, password string) (named *User, right bool) {
 	u := s.Users[strings.ToLower(strings.TrimSpace(name))]
+	if strings.Contains(name, "@") {
+		u = s.UserByEmail(name)
+	}
 	if u == nil {
 		CheckPassword(password, dummyHash)
 		return nil, false
 	}
 	return u, CheckPassword(password, u.PasswordHash)
+}
+
+// UserByEmail: the user whose confirmed address (email) addr is, case
+// and surrounding spaces aside; nil for none, for "" and for an address
+// that waits to be confirmed (email-pending), which names no one. The
+// login takes it in place of a user name, and sign-up asks it whether an
+// address has an account; the settings file gives an address to one user
+// at most (addressesOwnedOnce).
+func (s *Settings) UserByEmail(addr string) *User {
+	addr = strings.ToLower(strings.TrimSpace(addr))
+	if addr == "" {
+		return nil
+	}
+	for _, u := range s.Users {
+		if u.Email == addr {
+			return u
+		}
+	}
+	return nil
 }
 
 // PasswordMin: the fewest characters of a password, set on a page or by a

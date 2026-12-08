@@ -19,7 +19,7 @@ If you run Zonewiki yourself, the first user you make is the admin.
 
 ## Signing in
 
-Open the wiki, type your **User name** and **Password**, and click **Sign in**.
+Open the wiki, type your user name or your confirmed mail address in **Name or mail address**, and your **Password**, and click **Sign in**.
 A wrong name or password says "Incorrect user name or password.", without saying which one was wrong.
 
 Once signed in, the round button with your initial at the top right opens your **user menu**:

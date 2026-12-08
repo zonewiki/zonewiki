@@ -104,13 +104,22 @@ func checkLogin(s *wiki.Settings, r *http.Request) (named *wiki.User, right bool
 }
 
 // loginAccount: whose password the login form tries, for the throttle: the
-// user it names (with users), as a name is compared; "?" for what is no
-// user's name, so made-up ones count together; "" for the wiki's password.
+// user it names (with users), as a name is compared, or by their confirmed
+// address (Authenticate), so name and address share one count; "?" for
+// what is no user's name and an address that is no user's, so made-up
+// ones count together; "" for the wiki's password.
 func loginAccount(s *wiki.Settings, r *http.Request) string {
 	if s.Users == nil {
 		return ""
 	}
-	name := strings.ToLower(strings.TrimSpace(r.PostFormValue("username")))
+	typed := r.PostFormValue("username")
+	if strings.Contains(typed, "@") {
+		if u := s.UserByEmail(typed); u != nil {
+			return u.Name
+		}
+		return "?"
+	}
+	name := strings.ToLower(strings.TrimSpace(typed))
 	if len(name) > 64 || !place.UserNameRE.MatchString(name) {
 		return "?"
 	}

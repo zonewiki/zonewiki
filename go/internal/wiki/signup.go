@@ -83,16 +83,6 @@ func DomainAllowed(s *Settings, email string) bool {
 	return slices.Contains(s.SignupDomains, domain)
 }
 
-// userWithEmail: the user whose address email is, nil if none.
-func userWithEmail(s *Settings, email string) *User {
-	for _, name := range SortedKeys(s.Users) {
-		if u := s.Users[name]; u.Email != "" && strings.EqualFold(u.Email, email) {
-			return u
-		}
-	}
-	return nil
-}
-
 // hourlyCap counts what a key did in the last hour, up to a limit.
 type hourlyCap struct {
 	sync.Mutex
@@ -127,7 +117,7 @@ var ErrTooManySignups = errors.New("too many sign-up links open")
 // the same either way.
 func (wk *Wiki) MailSignup(s *Settings, email string) error {
 	app := AppName
-	if u := userWithEmail(s, email); u != nil {
+	if u := s.UserByEmail(email); u != nil {
 		return wk.SendMail(wk.Cfg.Mail, email, "Your account on "+app, fmt.Sprintf(
 			"Someone, maybe you, asked for an account on %s (%s) with this address.\n\n"+
 				"You have one already: your user name is %s. Sign in at %s/login\n\n"+
