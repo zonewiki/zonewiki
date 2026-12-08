@@ -26,6 +26,9 @@
 {{- template "settings_tabs" .Shell}}
 <h1>Notifications</h1>
 <p>Zonewiki mails you only what you turn on here, and only at an address you confirmed by the link it sends there.</p>
+{{- with .Required}}
+<p class="users-error" role="alert">{{.}}</p>
+{{- end}}
 {{- with .Done}}
 <p class="users-done" role="status">{{.}}</p>
 {{- end}}

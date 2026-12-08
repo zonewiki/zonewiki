@@ -98,6 +98,7 @@ Edit it by hand or with the commands (Commands, below); a running Zonewiki takes
 | `signup-domains` | Sign-up takes only addresses at these domains (Sign-up, below) | domains, comma-separated (`example.org, example.net`), a leading `@` allowed | any address |
 | `signup-role` | The role an account made by sign-up gets | `viewer` or `editor` (never `admin`), any case | `viewer` |
 | `signup-approval` | An account made by sign-up can't sign in until an admin approves it | `yes`/`no` (as `query-log`) | no |
+| `require-email` | Every account confirms a mail address before it uses the wiki in the browser (Requiring a mail address, below); needs mail in the deployment | `yes`/`no` (as `query-log`) | no |
 | `listed-spaces` | `no`: no space is shown to anyone who isn't in it, one its owners marked listed too, and Manage… offers no Listed (A listed space, below; the Admin page's Wiki tab) | `yes`/`no` (as `query-log`); a value that is neither is the file's error, and leaves it off | yes |
 
 ### The notice
@@ -252,7 +253,7 @@ An exclude doesn't untrack what git already tracks (a wiki begun on an early bui
 Zonewiki never shows it either (The settings file is never shown in `docs/spec/security.md`): `CanSeePath` is false for `.zone/` for everyone, so history, the uncommitted list, Commit all and the MCP tools leave it (and a commit of nothing else) out, and `SafePath` refuses it to every page route and MCP tool.
 
 A wiki still moves with its users: `zonewiki export` puts the file beside the history in its archive, and `zonewiki import` takes it from there, so everyone signs in where the wiki moves to with the password they had.
-The keys that are a host's (`hosts`, `base-url`, `git-remote`, `trusted-proxies`, `storage-max`, `imprint`, `privacy`, `oauth-log`) stay in the archive, and with `--users-only` every key but the users, the groups, `locale`, `date-format`, `timezone` and `noshare` (Moving a wiki in `docs/spec/deployment.md`).
+The keys that are a host's (`hosts`, `base-url`, `git-remote`, `trusted-proxies`, `storage-max`, `imprint`, `privacy`, `oauth-log`, `require-email`) stay in the archive, and with `--users-only` every key but the users, the groups, `locale`, `date-format`, `timezone` and `noshare` (Moving a wiki in `docs/spec/deployment.md`).
 
 **Account data stays out of git**: the file holds the users,
 their password and token hashes,
@@ -1235,6 +1236,35 @@ A viewer has the tab too: their address is theirs, and nothing of the wiki (`vie
 Without mail in the deployment, or without users, `/notifications`, `/email` and what is under it are 404.
 
 Tests: `tests/test_email.py` (each door, that no mail goes out before, the link's user and address, the caps), `TestConfirmToken` and `TestCountConfirm` in `go/internal/web/email_test.go`, `test_users_only_brings_addresses_not_confirmed` in `tests/test_transfer.py`.
+
+### Requiring a mail address
+
+With `require-email = yes` in the settings file, every account of the wiki has a confirmed mail address before it uses the wiki in the browser.
+It is for a hosted wiki, whose host turns it on, so that each account can be reached (for a reset, about the wiki); a wiki without it works as without the key.
+It is the host's setting, as `hosts` is: an import leaves it in the archive (`HostKeys`), since a host without mail couldn't take it.
+
+Signed in without a confirmed address, you are taken to the **Notifications** tab, which says "Confirm your mail address to go on: this wiki asks every account for one."
+Set your address there and confirm it by the link in the mail (Mail addresses, above); from then on the wiki is yours as before.
+An invited user, or one made by `zonewiki user add`, has no address yet, and meets this at their first sign-in; sign-up's accounts have theirs already.
+
+| | |
+|---|---|
+| Who is asked | Every user signed in in the browser whose `email` is empty: editors, viewers and admins alike. An address that waits (`email-pending`) isn't confirmed yet, so it doesn't count |
+| Who isn't | A shared account (its address is the host's, Shared accounts, above); assistants over `/mcp` and an MCP token's uploads and downloads, by a token or OAuth (they act for the user, who confirms in the browser); the commands on the host; a wiki without users |
+| What stays open | The **Notifications** tab (`GET`, `POST /notifications`), `POST /email`, `POST /email/resend`, `/email/confirm/<token>`, signing in and out, the browser's code and icons (`/public/…`), and OAuth's pages (`/oauth/…`), so an assistant can still be connected |
+| Everything else | A `GET` of a page is sent to the **Notifications** tab; any other request (a save, `/api/…`) is refused with 403 and the sentence above |
+| The Users tab | Says "no address" under the name of a user who has none confirmed, so an admin sees who will be asked |
+| Without mail | The link can't be sent: Zonewiki doesn't start with `require-email = yes` and no mail server (`ZONE_SMTP_HOST`, or `ZONE_MAIL_SPOOL`), and a reload that turns it on then is refused as a file with an error (A file with an error, above), keeping the settings from before |
+| Without `base-url` | Works: the link is on the address the request came in on, as every confirmation link (How an address is kept and confirmed, above) |
+
+#### How the address is required
+
+`emailGate` in `go/internal/web/server.go` runs for every request, after `checks` has found its session: a request with a session's user who `NeedsEmail` (`go/internal/people`) and whose route isn't in `emailExempt` is answered there, before the route runs.
+So a new route is closed to them until it is listed (fail closed).
+What needs no login (`authExempt`: `/login`, `/logout`, `/mcp`, `/public/…`, OAuth's calls) never has a session's user, and a request with an MCP token (`byToken`) is let through.
+The refusal is `MsgEmailRequired` (`go/internal/wiki/messages.go`); the check of mail at start and reload is `requireEmailRefused` (`go/internal/wiki/config.go`).
+
+Tests: `tests/test_require_email.py`; `TestRequireEmail…` in `go/internal/people` and `go/internal/web`.
 
 ### Change password
 

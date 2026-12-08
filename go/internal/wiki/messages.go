@@ -46,6 +46,10 @@ const (
 	// MsgReadOnly: what a viewer is told when they try to change something
 	// shared.
 	MsgReadOnly message = "You can read this wiki but not change it: you are a viewer. Ask an admin of this wiki."
+	// MsgEmailRequired: what a user without a confirmed mail address is
+	// told where the wiki requires one (require-email, NeedsEmail): on the
+	// Notifications tab, and with a request refused until they confirm.
+	MsgEmailRequired message = "Confirm your mail address to go on: this wiki asks every account for one."
 	// MsgReadOnlyConnection: what an assistant is told when it tries to change
 	// something through a connection that only reads.
 	MsgReadOnlyConnection message = "This connection only reads: whoever connected you chose that. Nothing was changed. " +

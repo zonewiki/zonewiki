@@ -8,6 +8,7 @@ Every route the server answers, by area (pages, notes, search, history, uploads,
 
 Every route wants a session where the wiki has a login, but those that need none (`authExempt`): `/login`, `/logout`, `/setup`, `/signup`, `/welcome/<token>`, `/public/…`, `/api/health`, `/mcp` (its own token) and an MCP client's OAuth calls.
 In a public wiki (`ZONE_PUBLIC`; Public wikis in `docs/spec/security.md`) a visitor reaches the ones listed there without one: pages, the page list, search, history, uploads, and with `edit` the editor and a new page.
+With `require-email = yes` a user signed in without a confirmed mail address reaches only `/notifications`, `/email` and what is under it, signing out and OAuth's pages, until they confirm one (Requiring a mail address in `docs/spec/users.md`).
 
 ### Slugs that name no page
 

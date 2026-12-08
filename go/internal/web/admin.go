@@ -102,6 +102,7 @@ type userRow struct {
 	Token, Disabled bool
 	Shared          bool // an account several people sign in to
 	Pending         bool // signed up, waiting for approval
+	NoAddress       bool // asked for a mail address at sign-in (require-email, NeedsEmail)
 	Me, Private     bool // the admin themselves; has a private folder
 	// Tasks: the open tasks still assigned to a user who can't be given
 	// any (disabled, a viewer): to hand on.
@@ -171,7 +172,7 @@ func (sv *Server) usersData(r *http.Request) *usersView {
 		u := s.Users[name]
 		row := userRow{Name: name, Role: u.Role, Email: u.Email, EmailPending: u.EmailPending, Groups: strings.Join(u.Groups, ", "), Token: u.MCPToken != "" || u.MCPReadToken != "",
 			Also:     strings.Join(slices.DeleteFunc(slices.Clone(u.In), func(g string) bool { return slices.Contains(u.Groups, g) }), ", "),
-			Disabled: u.Disabled, Pending: u.Pending, Shared: u.Shared,
+			Disabled: u.Disabled, Pending: u.Pending, Shared: u.Shared, NoAddress: s.NeedsEmail(u),
 			Me: name == me.Name, Private: wiki.IsDir(filepath.Join(sv.wk.Cfg.Data, place.UserFolder(name)))}
 		if !s.Assignable(name) {
 			row.Tasks = assigned[name]

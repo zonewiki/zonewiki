@@ -521,7 +521,46 @@ func (sv *Server) NewHandler() http.Handler {
 	sv.oauthRoutes(mux)
 	sv.importRoutes(mux)
 	sv.gettingStartedRoutes(mux)
-	return noStalls(sv.oauthLog(sv.checks(sv.visitorGate(mux, sv.usageGate(mux, gzipTasks(sv.viewerGate(mux)))))))
+	return noStalls(sv.oauthLog(sv.checks(sv.emailGate(mux, sv.visitorGate(mux, sv.usageGate(mux, gzipTasks(sv.viewerGate(mux))))))))
+}
+
+// emailExempt: the routes a user signed in without a confirmed mail
+// address reaches where the wiki requires one (require-email, emailGate):
+// the Notifications tab and what sets and confirms the address, signing
+// out, and OAuth's pages, so an assistant can still be connected. What
+// needs no login (authExempt: /login, /logout, /public/ …) never has a
+// session's user, so it is let through anyway. A new route is closed to
+// them until it is listed here.
+var emailExempt = map[string]bool{
+	"GET /notifications": true, "POST /notifications": true,
+	"POST /email": true, "POST /email/resend": true,
+	"GET /email/confirm/{token}": true, "POST /email/confirm/{token}": true,
+	"POST /logout":         true,
+	"GET /oauth/authorize": true, "POST /oauth/authorize": true,
+}
+
+// emailGate holds a user signed in in the browser who has no confirmed mail
+// address, where the wiki requires one (NeedsEmail), to emailExempt's
+// routes: a GET of a page goes to the Notifications tab, which says why,
+// anything else is refused (403). A request with an MCP token (byToken) is
+// an assistant's, which goes on working; no session's user, nothing to hold.
+func (sv *Server) emailGate(mux *http.ServeMux, next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		s := sv.wk.Settings()
+		if user := userOf(r); user.Name == "" || byToken(r) || !s.NeedsEmail(s.Users[user.Name]) {
+			next.ServeHTTP(w, r)
+			return
+		}
+		if _, pattern := mux.Handler(r); emailExempt[pattern] {
+			next.ServeHTTP(w, r)
+			return
+		}
+		if r.Method == "GET" && !strings.HasPrefix(r.URL.Path, "/api/") {
+			http.Redirect(w, r, notificationsHref, http.StatusFound)
+			return
+		}
+		http.Error(w, wiki.MsgEmailRequired.With().String(), http.StatusForbidden)
+	})
 }
 
 // visitorRoutes: what a visitor of a public wiki (ZONE_PUBLIC; access.go)

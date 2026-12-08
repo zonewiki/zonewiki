@@ -66,6 +66,9 @@ type emailView struct {
 	Email          string // the confirmed address, "" none
 	Pending        string // the address waiting for its owner's confirmation
 	Done, Error    string
+	// Required: why the address is asked for, where the wiki requires one
+	// and the user has none confirmed (require-email, NeedsEmail); "": not.
+	Required string
 	// The confirmation page (/email/confirm/…): Confirm is the address the
 	// link is for; Dead: the link doesn't work for who is signed in.
 	Confirm string
@@ -126,6 +129,9 @@ func (sv *Server) showEmail(w http.ResponseWriter, r *http.Request, status int, 
 	v := &emailView{User: u.Name, Shared: u.Shared, Email: u.Email, Pending: u.EmailPending, Done: done, Error: refused,
 		Viewer:         s.MayViewerDigest(u.Name),
 		BreadcrumbHTML: sv.breadcrumb(rq, sv.settingsCrumb(rq, "Notifications"), "", false, "", "")}
+	if s.NeedsEmail(u) {
+		v.Required = wiki.MsgEmailRequired.With().String()
+	}
 	on := sv.wk.WatchesOf(u.Name).Mail
 	for _, kind := range s.MailChoices(u.Name) {
 		v.Choices = append(v.Choices, mailChoice{kind, slices.Contains(on, kind)})

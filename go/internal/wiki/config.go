@@ -90,10 +90,27 @@ func (wk *Wiki) LoadConfig(getenv func(string) string) (*Config, *Settings, erro
 		return nil, nil, err
 	}
 	s, err := people.LoadSettings(f)
+	if err == nil {
+		err = requireEmailRefused(c, s)
+	}
 	if err != nil {
 		return nil, nil, err
 	}
 	return c, s.WithSpaceBook(people.LoadSpaceBook(filepath.Join(StateDirIn(c.Data), people.SpaceFilesDir), nil)), nil
+}
+
+// requireEmailRefused: why settings s can't be taken where the deployment
+// is c, nil if they can: require-email asks each account to confirm an
+// address by a mailed link, so without mail no one could get past it. A
+// start refuses it, as a reload does (the settings from before stay); no
+// deployment known (c nil) counts as no mail.
+func requireEmailRefused(c *Config, s *Settings) error {
+	if s.RequireEmail && (c == nil || !c.Mail.On()) {
+		return fmt.Errorf("%s sets require-email = yes, which needs mail, for the link that confirms an address: "+
+			"set ZONE_SMTP_HOST and ZONE_MAIL_FROM, or ZONE_MAIL_SPOOL (see .env.example), or take require-email out",
+			people.ConfigName())
+	}
+	return nil
 }
 
 // LoadWiki: the settings fixed for the process (Config), the wiki first.

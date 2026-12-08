@@ -43,7 +43,8 @@
         <input type="email" name="email" value="{{or .EmailPending .Email}}" aria-label="Mail address of {{.Name}}" placeholder="no mail address" maxlength="254" autocomplete="off" spellcheck="false" size="18">
         <button type="submit" class="btn" aria-label="Save the mail address of {{.Name}}">Save</button>
       </form>
-      {{- if .EmailPending}}<span class="user-also" title="No mail goes to an address until its owner confirmed it, by the link Zonewiki mailed there">not confirmed yet</span>{{end}}
+      {{- if .EmailPending}}<span class="user-also" title="No mail goes to an address until its owner confirmed it, by the link Zonewiki mailed there">not confirmed yet</span>
+      {{- else if .NoAddress}}<span class="user-also" title="This wiki asks every account for a confirmed mail address: they are asked for one when they sign in">no address</span>{{end}}
       {{- else}}{{with .Email}}<span class="user-email">{{.}}</span>{{end}}
       {{- end}}
       {{- /* Tasks still assigned to someone who can't be given any: to hand on. */}}
