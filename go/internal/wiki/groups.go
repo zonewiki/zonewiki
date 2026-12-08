@@ -59,9 +59,9 @@ func GroupsNamed(text string, known []string) ([]string, error) {
 
 // MayMakeGroup: user may make a group: a user who may write (no viewer,
 // not disabled).
-func (wk *Wiki) MayMakeGroup(s *Settings, user Asker) bool {
+func (ac *Access) MayMakeGroup(s *Settings, user Asker) bool {
 	u := s.Users[user.Name]
-	return u != nil && !u.Disabled && !user.ReadOnly && !wk.IsViewer(s, user.Name)
+	return u != nil && !u.Disabled && !user.ReadOnly && !ac.IsViewer(s, user.Name)
 }
 
 // GroupNameTaken: a group goes by the name already, so a new group (or one
@@ -121,16 +121,16 @@ func usersNamed(s *Settings, text string) ([]string, error) {
 // owners (a group without is an admin's, and who is in it is the admin's
 // to say), and they don't manage it (who does has Manage…, where a group
 // keeps an owner). A viewer changes nothing.
-func (wk *Wiki) MayLeave(s *Settings, user Asker, group string) bool {
+func (ac *Access) MayLeave(s *Settings, user Asker, group string) bool {
 	u := s.Users[user.Name]
-	return u != nil && !u.Disabled && !user.ReadOnly && !wk.IsViewer(s, user.Name) && slices.Contains(u.Groups, group) &&
-		len(s.Owners[group]) > 0 && !wk.ManagesGroup(s, user.Name, group)
+	return u != nil && !u.Disabled && !user.ReadOnly && !ac.IsViewer(s, user.Name) && slices.Contains(u.Groups, group) &&
+		len(s.Owners[group]) > 0 && !ac.ManagesGroup(s, user.Name, group)
 }
 
 // GroupKept: why the group can't be removed by user yet (nil: it can):
 // another group includes it and user is no admin (what a group is made of
 // is an admin's).
-func (wk *Wiki) GroupKept(s *Settings, user Asker, group string) error {
+func (ac *Access) GroupKept(s *Settings, user Asker, group string) error {
 	if s.IsAdmin(user.Name) {
 		return nil
 	}

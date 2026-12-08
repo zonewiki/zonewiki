@@ -209,7 +209,7 @@ func (wk *Wiki) commitSaid(user Asker, sha, msg string, m *CommitMark, split his
 // all: unknown, as no commit a door lists changed none. A wiki without
 // users: none hidden, all told as written.
 func (ps *pastSeer) split(sha string, changes []FileChange, known map[string]bool) history.CommitSplit {
-	if ps.wk.Settings().Users == nil {
+	if ps.ac.Settings().Users == nil {
 		return history.CommitSplit{}
 	}
 	s := history.CommitSplit{Unknown: len(changes) == 0}

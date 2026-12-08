@@ -36,7 +36,7 @@ import (
 // name started a commit message's next line, where git reads trailers
 // ("Assistant: Claude"), and git quotes such a name where it lists files
 // (cleanPath hides it).
-func (wk *Wiki) SafePath(slug string) string {
+func (ac *Access) SafePath(slug string) string {
 	if strings.HasPrefix(slug, "/") || strings.HasPrefix(slug, `"`) || strings.ContainsFunc(slug, mdtext.BadNameRune) {
 		return ""
 	}
@@ -50,7 +50,7 @@ func (wk *Wiki) SafePath(slug string) string {
 			return ""
 		}
 	}
-	target := filepath.Join(wk.wikiRoot(), filepath.FromSlash(clean+".md"))
+	target := filepath.Join(ac.wikiRoot(), filepath.FromSlash(clean+".md"))
 	if pagefiles.ResolvePath(target) != target {
 		return ""
 	}
@@ -64,13 +64,13 @@ func (wk *Wiki) SafePath(slug string) string {
 // wikiRoot: the wiki's folder, its symlinks followed (cfg.Data is so from
 // the start, but a test may set another), which SafePath finds pages in;
 // kept in wikiRoots.
-func (wk *Wiki) wikiRoot() string {
-	wk.wikiRoots.Lock()
-	defer wk.wikiRoots.Unlock()
-	if wk.wikiRoots.data != wk.Cfg.Data || wk.wikiRoots.root == "" {
-		wk.wikiRoots.data, wk.wikiRoots.root = wk.Cfg.Data, pagefiles.ResolvePath(wk.Cfg.Data)
+func (ac *Access) wikiRoot() string {
+	ac.wikiRoots.Lock()
+	defer ac.wikiRoots.Unlock()
+	if ac.wikiRoots.data != ac.Cfg.Data || ac.wikiRoots.root == "" {
+		ac.wikiRoots.data, ac.wikiRoots.root = ac.Cfg.Data, pagefiles.ResolvePath(ac.Cfg.Data)
 	}
-	return wk.wikiRoots.root
+	return ac.wikiRoots.root
 }
 
 // IterPages lists every page, skipping _* folders (assets, the tasks) and
@@ -78,10 +78,10 @@ func (wk *Wiki) wikiRoot() string {
 // opens no page by: a symlink (to a file or a folder; whoever reads the
 // list reads its files), a name the file system wouldn't read as written,
 // a "~" anywhere but first in a user's folder (UserMarkPlaced).
-func (wk *Wiki) IterPages() []PageFile {
-	wk.PageWalks.Add(1)
+func (ac *Access) IterPages() []PageFile {
+	ac.PageWalks.Add(1)
 	var out []PageFile
-	wk.walkPages("", func(p PageFile) bool { out = append(out, p); return true }, nil)
+	ac.walkPages("", func(p PageFile) bool { out = append(out, p); return true }, nil)
 	return out
 }
 
@@ -92,8 +92,8 @@ func (wk *Wiki) IterPages() []PageFile {
 // besides (StrayMarks). A folder under ("" none) keeps it to the pages in
 // that folder and below, going into no other, the folders it is in judged
 // as on the whole walk.
-func (wk *Wiki) walkPages(under string, page func(PageFile) bool, marked func(rel string)) {
-	root := wk.Cfg.Data
+func (ac *Access) walkPages(under string, page func(PageFile) bool, marked func(rel string)) {
+	root := ac.Cfg.Data
 	_ = filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
 		if err != nil || p == root || d.Type()&fs.ModeSymlink != 0 {
 			return nil
@@ -109,4 +109,4 @@ func (wk *Wiki) walkPages(under string, page func(PageFile) bool, marked func(re
 
 // SortedPages: every page of the wiki (IterPages), by slug, whoever may see
 // it: what shows them to someone asks first (CanSee).
-func (wk *Wiki) SortedPages() []PageFile { return pagefiles.SortPages(wk.IterPages()) }
+func (ac *Access) SortedPages() []PageFile { return pagefiles.SortPages(ac.IterPages()) }

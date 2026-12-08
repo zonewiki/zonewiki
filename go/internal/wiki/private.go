@@ -27,8 +27,8 @@ func privateSpaceHomeText(title string) string {
 }
 
 // PrivateHomeSlug: user's private home ("spaces/~/alice/index"), "" without users.
-func (wk *Wiki) PrivateHomeSlug(user Asker) string {
-	if folder := wk.PrivateFolder(user); folder != "" {
+func (ac *Access) PrivateHomeSlug(user Asker) string {
+	if folder := ac.PrivateFolder(user); folder != "" {
 		return folder + "/index"
 	}
 	return ""
@@ -36,8 +36,8 @@ func (wk *Wiki) PrivateHomeSlug(user Asker) string {
 
 // isPrivateHome: slug is some user's private home (never renamed or deleted,
 // like the wiki's own home). Without users spaces/ is an ordinary folder.
-func (wk *Wiki) isPrivateHome(slug string) bool {
-	p := wk.PlaceOf(slug)
+func (ac *Access) isPrivateHome(slug string) bool {
+	p := ac.PlaceOf(slug)
 	return p.Personal() && slug == p.Home()
 }
 
@@ -47,16 +47,16 @@ func (wk *Wiki) isPrivateHome(slug string) bool {
 // its folder as its pages spell it, in any case as PlaceOf folds it
 // (spaces/~/alice/Journal/index), and its index in any case where it
 // holds one, so a first visit makes no second folder beside it.
-func (wk *Wiki) PrivateSpaceHome(user Asker, name string) string {
+func (ac *Access) PrivateSpaceHome(user Asker, name string) string {
 	switch {
 	case name == "":
-		return wk.PrivateHomeSlug(user)
-	case wk.PrivateSpaceTitle(user, name) == "":
+		return ac.PrivateHomeSlug(user)
+	case ac.PrivateSpaceTitle(user, name) == "":
 		return ""
 	}
-	home := wk.PrivateFolder(user) + "/" + name + "/index"
+	home := ac.PrivateFolder(user) + "/" + name + "/index"
 	folder, found := len(home)-len("index"), home
-	for _, p := range wk.SortedPages() {
+	for _, p := range ac.SortedPages() {
 		switch {
 		case p.Slug == home:
 			return home
@@ -97,8 +97,8 @@ func GroupHomeURL(group string) string { return "/groups/" + url.PathEscape(grou
 // isGroupHome: slug is a group's home (never renamed or deleted, like the
 // wiki's own home and a private one). Without users spaces/ is an ordinary
 // folder.
-func (wk *Wiki) isGroupHome(slug string) bool {
-	p := wk.PlaceOf(slug)
+func (ac *Access) isGroupHome(slug string) bool {
+	p := ac.PlaceOf(slug)
 	return p.ForMembers() && strings.EqualFold(path.Clean(slug), p.Home())
 }
 
@@ -115,13 +115,13 @@ func prefixed(folders []string, rest string) []string {
 // their personal folder for private, their private space name's for
 // private:<name> while they have it; "" for anything else, a private space
 // of the name they don't have too.
-func (wk *Wiki) privateOffered(user Asker, from string) string {
+func (ac *Access) privateOffered(user Asker, from string) string {
 	name, inSpace := strings.CutPrefix(from, "private:")
-	folder := wk.PrivateFolder(user)
+	folder := ac.PrivateFolder(user)
 	switch {
 	case folder == "" || from == "private":
 		return folder
-	case inSpace && NewFromRE.MatchString(from) && wk.Settings().Spaces().PrivateSpace(user.Name, name):
+	case inSpace && NewFromRE.MatchString(from) && ac.Settings().Spaces().PrivateSpace(user.Name, name):
 		return place.PrivateSpaceFolder(user.Name, name)
 	}
 	return ""
@@ -134,12 +134,12 @@ var NewFromRE = regexp.MustCompile(`^(?:private(?::[a-z0-9][a-z0-9-]{0,39})?|gro
 // NewFromRE), when its place is one user sees (a group they are in): its
 // name and its folder. ok false for anything else: what a form or a link
 // names is offered only as far as the place answers for it.
-func (wk *Wiki) GroupOffered(user Asker, who string) (group, folder string, ok bool) {
+func (ac *Access) GroupOffered(user Asker, who string) (group, folder string, ok bool) {
 	g, named := strings.CutPrefix(who, "group:")
 	if !named || !NewFromRE.MatchString(who) {
 		return "", "", false
 	}
-	if p, there := wk.GroupPlace(g); there && wk.Sees(p, user) {
+	if p, there := ac.GroupPlace(g); there && ac.Sees(p, user) {
 		return g, p.Folder(), true
 	}
 	return "", "", false
@@ -152,18 +152,18 @@ func (wk *Wiki) GroupOffered(user Asker, who string) (group, folder string, ok b
 // for ("" for the user's own). "" when there is nothing to offer (not from
 // such a page, no users, the page isn't a shared one, that page exists, or
 // the user doesn't write there: a space they read alone).
-func (wk *Wiki) SharedNewOffer(user Asker, slug, from string) (target, group string) {
+func (ac *Access) SharedNewOffer(user Asker, slug, from string) (target, group string) {
 	folder := ""
-	if g, at, ok := wk.GroupOffered(user, from); ok {
+	if g, at, ok := ac.GroupOffered(user, from); ok {
 		folder, group = at, g
 	} else {
-		folder = wk.privateOffered(user, from)
+		folder = ac.privateOffered(user, from)
 	}
-	if folder == "" || !wk.PlaceOf(slug).Shared() {
+	if folder == "" || !ac.PlaceOf(slug).Shared() {
 		return "", ""
 	}
 	target = folder + "/" + slug
-	if p := wk.SafePath(target); p == "" || pagefiles.Exists(p) || !wk.CanWrite(user, target) {
+	if p := ac.SafePath(target); p == "" || pagefiles.Exists(p) || !ac.CanWrite(user, target) {
 		return "", ""
 	}
 	return target, group

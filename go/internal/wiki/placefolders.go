@@ -33,27 +33,27 @@ import (
 // past: the folders have one then, unless git says it has no commit at
 // all, as a repository just made has none, or there is no repository
 // (logFinds).
-func (wk *Wiki) folderHasHistory(folders ...string) bool {
-	if !wk.Cfg.GitEnabled {
+func (ac *Access) folderHasHistory(folders ...string) bool {
+	if !ac.Cfg.GitEnabled {
 		return false
 	}
 	args := []string{"log", "-1", "--format=%H", "--"}
 	for _, f := range folders {
 		args = append(args, ":(icase,literal)"+f)
 	}
-	return wk.logFinds(wk.RunGitEnv(history.GitTimeout, "", []string{"GIT_LITERAL_PATHSPECS=0"}, args...))
+	return ac.logFinds(ac.RunGitEnv(history.GitTimeout, "", []string{"GIT_LITERAL_PATHSPECS=0"}, args...))
 }
 
 // logFinds: a git log asked for one commit (r, its answer) found one,
 // for whether a name has a past: a log git couldn't give counts as one
 // that did, unless the repository has no commit at all. No repository
 // (a folder never started as a wiki): nothing found.
-func (wk *Wiki) logFinds(r store.GitResult) bool {
-	if !pagefiles.Exists(filepath.Join(wk.Cfg.Data, ".git")) {
+func (ac *Access) logFinds(r store.GitResult) bool {
+	if !pagefiles.Exists(filepath.Join(ac.Cfg.Data, ".git")) {
 		return false
 	}
 	if r.Code != 0 {
-		return wk.LogError(r, "log") != nil
+		return ac.LogError(r, "log") != nil
 	}
 	return strings.TrimSpace(r.Stdout) != ""
 }
@@ -62,9 +62,9 @@ func (wk *Wiki) logFinds(r store.GitResult) bool {
 // UserFolders) lies on disk in the wiki, in any case (EqualFold, wider
 // than git's ASCII: on disk more names are taken, never fewer), whatever
 // is in it: for whether a name is taken.
-func (wk *Wiki) folderLies(folders ...string) bool {
+func (ac *Access) folderLies(folders ...string) bool {
 	for _, f := range folders {
-		if liesFolded(wk.Cfg.Data, strings.Split(f, "/")) {
+		if liesFolded(ac.Cfg.Data, strings.Split(f, "/")) {
 			return true
 		}
 	}
@@ -95,17 +95,17 @@ func liesFolded(dir string, names []string) bool {
 // moves with its pages whoever wrote them (a group renamed or ended, by
 // who manages it), so where they come from isn't asked, but where they
 // land is, as a move asks it (checkTarget).
-func (wk *Wiki) folderMoveRefused(user Asker, from, to string) error {
-	for _, p := range wk.SortedPages() {
+func (ac *Access) folderMoveRefused(user Asker, from, to string) error {
+	for _, p := range ac.SortedPages() {
 		rest, ok := strings.CutPrefix(p.Slug, from+"/")
 		if !ok {
 			continue
 		}
 		n := to + "/" + rest
 		switch {
-		case wk.SafePath(n) == "":
+		case ac.SafePath(n) == "":
 			return refusal.Refuse(msgPlaceFolderCantBePage, n)
-		case wk.guideRefused(user, n) && !wk.guideRefused(user, p.Slug):
+		case ac.guideRefused(user, n) && !ac.guideRefused(user, p.Slug):
 			return refusal.RefuseAs(refusal.RefusedReadOnly, msgPlaceFolderWouldBeGuide, n)
 		}
 	}
@@ -119,9 +119,9 @@ func (wk *Wiki) folderMoveRefused(user Asker, from, to string) error {
 // holds something, so it is never taken for empty, as does an _assets or
 // _tasks that is no real folder (a file, a link), and a page the index
 // holds.
-func (wk *Wiki) folderHolds(from string) (paths []string, holds bool) {
-	dir := filepath.Join(wk.Cfg.Data, from)
-	for _, p := range wk.SortedPages() {
+func (ac *Access) folderHolds(from string) (paths []string, holds bool) {
+	dir := filepath.Join(ac.Cfg.Data, from)
+	for _, p := range ac.SortedPages() {
 		if strings.HasPrefix(p.Slug, from+"/") {
 			paths = append(paths, p.Path)
 		}
@@ -145,8 +145,8 @@ func (wk *Wiki) folderHolds(from string) (paths []string, holds bool) {
 // uploadsKept: the uploads folder (_assets/) of the place's folder from
 // holds a file, or can't be read all through, so it may: what End leaves
 // closed with the space and Restore brings back (removePlaceFolder).
-func (wk *Wiki) uploadsKept(from string) bool {
-	dir := filepath.Join(wk.Cfg.Data, from, "_assets")
+func (ac *Access) uploadsKept(from string) bool {
+	dir := filepath.Join(ac.Cfg.Data, from, "_assets")
 	if missing(dir) {
 		return false
 	}
@@ -167,8 +167,8 @@ func (wk *Wiki) uploadsKept(from string) bool {
 // lost to a removal. So do its uploads (_assets/) where keepUploads: an
 // End's, which Restore brings back; Make private's end, never restored,
 // deletes them.
-func (wk *Wiki) removePlaceFolder(user Asker, folder, message string, keepUploads bool) error {
-	dir := filepath.Join(wk.Cfg.Data, folder)
+func (ac *Access) removePlaceFolder(user Asker, folder, message string, keepUploads bool) error {
+	dir := filepath.Join(ac.Cfg.Data, folder)
 	if !pagefiles.IsDir(dir) {
 		return nil
 	}
@@ -193,11 +193,11 @@ func (wk *Wiki) removePlaceFolder(user Asker, folder, message string, keepUpload
 		removed = append(removed, p)
 	}
 	_ = os.Remove(dir) // fails where its task folder or uploads are left
-	wk.ForgetUsage()
+	ac.ForgetUsage()
 	if len(removed) == 0 {
 		return nil
 	}
-	return pagefiles.NotCommitted(wk.GitCommit(user.Name, message, removed...))
+	return pagefiles.NotCommitted(ac.GitCommit(user.Name, message, removed...))
 }
 
 // missing: there is nothing at path, as far as it can be told: a path that

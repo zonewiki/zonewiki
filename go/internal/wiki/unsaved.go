@@ -16,24 +16,24 @@ import (
 // loadUnsaved: the records, read once for a wiki's folder (unsavedFiles
 // locked). A file that can't be read is no records: the folders are no
 // one's.
-func (wk *Wiki) loadUnsaved() {
-	path := wk.StatePath("unsaved-files.json")
-	if wk.unsavedFiles.by != nil && wk.unsavedFiles.path == path {
+func (ac *Access) loadUnsaved() {
+	path := ac.StatePath("unsaved-files.json")
+	if ac.unsavedFiles.by != nil && ac.unsavedFiles.path == path {
 		return
 	}
-	wk.unsavedFiles.path, wk.unsavedFiles.by = path, map[string]pagefiles.UnsavedFile{}
+	ac.unsavedFiles.path, ac.unsavedFiles.by = path, map[string]pagefiles.UnsavedFile{}
 	if raw, err := os.ReadFile(path); err == nil {
-		if json.Unmarshal(raw, &wk.unsavedFiles.by) != nil || wk.unsavedFiles.by == nil {
-			wk.unsavedFiles.by = map[string]pagefiles.UnsavedFile{}
+		if json.Unmarshal(raw, &ac.unsavedFiles.by) != nil || ac.unsavedFiles.by == nil {
+			ac.unsavedFiles.by = map[string]pagefiles.UnsavedFile{}
 		}
 	}
 }
 
 // unsavedRecord: the record of the folder of the task id (unsavedFiles
 // locked), ok false when there is none or it is too old.
-func (wk *Wiki) unsavedRecord(id string) (pagefiles.UnsavedFile, bool) {
-	u, ok := wk.unsavedFiles.by[id]
-	if at, err := time.ParseInLocation("2006-01-02T15:04", u.At, wk.Zone()); !ok || err != nil || wk.Now().Sub(at) > pagefiles.UnsavedKept {
+func (ac *Access) unsavedRecord(id string) (pagefiles.UnsavedFile, bool) {
+	u, ok := ac.unsavedFiles.by[id]
+	if at, err := time.ParseInLocation("2006-01-02T15:04", u.At, ac.Zone()); !ok || err != nil || ac.Now().Sub(at) > pagefiles.UnsavedKept {
 		return pagefiles.UnsavedFile{}, false
 	}
 	return u, true
@@ -41,27 +41,27 @@ func (wk *Wiki) unsavedRecord(id string) (pagefiles.UnsavedFile, bool) {
 
 // unsavedBy: who put the first file in the folder of the task id while no
 // task had it, "" for none (also once a task was made with it).
-func (wk *Wiki) unsavedBy(id string) string {
-	wk.unsavedFiles.Lock()
-	defer wk.unsavedFiles.Unlock()
-	wk.loadUnsaved()
-	u, _ := wk.unsavedRecord(id)
+func (ac *Access) unsavedBy(id string) string {
+	ac.unsavedFiles.Lock()
+	defer ac.unsavedFiles.Unlock()
+	ac.loadUnsaved()
+	u, _ := ac.unsavedRecord(id)
 	return u.By
 }
 
 // writeUnsaved writes the records, those too old left out (unsavedFiles
 // locked).
-func (wk *Wiki) writeUnsaved() error {
-	for id := range wk.unsavedFiles.by {
-		if _, ok := wk.unsavedRecord(id); !ok {
-			delete(wk.unsavedFiles.by, id)
+func (ac *Access) writeUnsaved() error {
+	for id := range ac.unsavedFiles.by {
+		if _, ok := ac.unsavedRecord(id); !ok {
+			delete(ac.unsavedFiles.by, id)
 		}
 	}
-	text, err := json.MarshalIndent(wk.unsavedFiles.by, "", "  ")
+	text, err := json.MarshalIndent(ac.unsavedFiles.by, "", "  ")
 	if err != nil {
 		return err
 	}
-	return atomicfile.WriteDurable(wk.unsavedFiles.path, string(text)+"\n", 0o600) // users' names and their tasks' ids
+	return atomicfile.WriteDurable(ac.unsavedFiles.path, string(text)+"\n", 0o600) // users' names and their tasks' ids
 }
 
 // ClaimUnsaved: user puts the first file in the folder of the task id,
@@ -72,38 +72,38 @@ func (wk *Wiki) writeUnsaved() error {
 // files and no record in any space's folder (a task deleted for good, a
 // record forgotten), and
 // for an asker that may keep no such folder (keepsUnsaved).
-func (wk *Wiki) ClaimUnsaved(user Asker, id string) bool {
-	if !wk.keepsUnsaved(user) || wk.TaskFiles.Find(id) != nil {
+func (ac *Access) ClaimUnsaved(user Asker, id string) bool {
+	if !ac.keepsUnsaved(user) || ac.TaskFiles.Find(id) != nil {
 		return false
 	}
-	wk.unsavedFiles.Lock()
-	defer wk.unsavedFiles.Unlock()
-	wk.loadUnsaved()
-	if _, ok := wk.unsavedRecord(id); ok {
+	ac.unsavedFiles.Lock()
+	defer ac.unsavedFiles.Unlock()
+	ac.loadUnsaved()
+	if _, ok := ac.unsavedRecord(id); ok {
 		return false
 	}
-	if wk.taskFolderAnywhere(id) {
+	if ac.taskFolderAnywhere(id) {
 		return false
 	}
-	wk.unsavedFiles.by[id] = pagefiles.UnsavedFile{By: user.Name, At: wk.Now().Format("2006-01-02T15:04")}
-	if err := wk.writeUnsaved(); err != nil {
-		oplog.Logf("%s: %v", wk.unsavedFiles.path, err)
-		delete(wk.unsavedFiles.by, id)
+	ac.unsavedFiles.by[id] = pagefiles.UnsavedFile{By: user.Name, At: ac.Now().Format("2006-01-02T15:04")}
+	if err := ac.writeUnsaved(); err != nil {
+		oplog.Logf("%s: %v", ac.unsavedFiles.path, err)
+		delete(ac.unsavedFiles.by, id)
 		return false
 	}
 	return true
 }
 
 // dropUnsaved: a task has the id now: its files are its readers'.
-func (wk *Wiki) dropUnsaved(id string) {
-	wk.unsavedFiles.Lock()
-	defer wk.unsavedFiles.Unlock()
-	wk.loadUnsaved()
-	if _, ok := wk.unsavedFiles.by[id]; !ok {
+func (ac *Access) dropUnsaved(id string) {
+	ac.unsavedFiles.Lock()
+	defer ac.unsavedFiles.Unlock()
+	ac.loadUnsaved()
+	if _, ok := ac.unsavedFiles.by[id]; !ok {
 		return
 	}
-	delete(wk.unsavedFiles.by, id)
-	if err := wk.writeUnsaved(); err != nil {
-		oplog.Logf("%s: %v", wk.unsavedFiles.path, err)
+	delete(ac.unsavedFiles.by, id)
+	if err := ac.writeUnsaved(); err != nil {
+		oplog.Logf("%s: %v", ac.unsavedFiles.path, err)
 	}
 }

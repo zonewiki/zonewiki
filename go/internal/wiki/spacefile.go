@@ -27,11 +27,11 @@ import (
 // its name and title, A–Z by title (then name): those whose file is there
 // and read, for user alone, while they have their Private (hasPrivate:
 // none to a connection not given it, a visitor, Zonewiki itself).
-func (wk *Wiki) PrivateSpaces(user Asker) []Space {
-	if !wk.hasPrivate(user) {
+func (ac *Access) PrivateSpaces(user Asker) []Space {
+	if !ac.hasPrivate(user) {
 		return nil
 	}
-	b := wk.Settings().Spaces()
+	b := ac.Settings().Spaces()
 	var out []Space
 	for _, name := range b.PrivateNames(user.Name) {
 		out = append(out, Space{Name: name, Title: b.PrivateKept(user.Name, name).Title})
@@ -42,8 +42,8 @@ func (wk *Wiki) PrivateSpaces(user Asker) []Space {
 
 // PrivateSpaceTitle: the title of user's private space name, for user
 // alone (PrivateSpaces); "" where they have none of that name.
-func (wk *Wiki) PrivateSpaceTitle(user Asker, name string) string {
-	for _, sp := range wk.PrivateSpaces(user) {
+func (ac *Access) PrivateSpaceTitle(user Asker, name string) string {
+	for _, sp := range ac.PrivateSpaces(user) {
 		if sp.Name == name {
 			return sp.Title
 		}
@@ -53,8 +53,8 @@ func (wk *Wiki) PrivateSpaceTitle(user Asker, name string) string {
 
 // removePrivateSpaceFile: the private space's file (~<user>/<name>) taken
 // away under its lock; one that is gone already is no error.
-func (wk *Wiki) removePrivateSpaceFile(file string) error {
-	path, unlock, err := wk.lockSpaceFile(file)
+func (ac *Access) removePrivateSpaceFile(file string) error {
+	path, unlock, err := ac.lockSpaceFile(file)
 	if err != nil {
 		return err
 	}
@@ -69,9 +69,9 @@ func (wk *Wiki) removePrivateSpaceFile(file string) error {
 // Share… by by whose move wrote nothing (never in effect, nothing in it),
 // with its line in .zone/spaces.log as its making had one: every entry
 // taken out.
-func (wk *Wiki) unmakeSpace(by, name string) error {
-	defer wk.takeSpacesNow()
-	path, unlock, err := wk.lockSpaceFile(name)
+func (ac *Access) unmakeSpace(by, name string) error {
+	defer ac.takeSpacesNow()
+	path, unlock, err := ac.lockSpaceFile(name)
 	if err != nil {
 		return err
 	}
@@ -80,16 +80,16 @@ func (wk *Wiki) unmakeSpace(by, name string) error {
 	if err := os.Remove(path); err != nil {
 		return err
 	}
-	line := spaceLogLine{By: by, Space: name, At: wk.Now().UTC().Format("2006-01-02T15:04:05Z")}
+	line := spaceLogLine{By: by, Space: name, At: ac.Now().UTC().Format("2006-01-02T15:04:05Z")}
 	line.Diff(was, nil)
-	return wk.appendSpaceLog(line)
+	return ac.appendSpaceLog(line)
 }
 
 // MainSpace: the main space's file as read, in the settings in effect: ok
 // false when there is none, and then the main space is no one's (with
 // users; without users it is everyone's whatever the file says).
-func (wk *Wiki) MainSpace() (Space, bool) {
-	k := wk.Settings().Spaces().MainKept()
+func (ac *Access) MainSpace() (Space, bool) {
+	k := ac.Settings().Spaces().MainKept()
 	if k == nil {
 		return Space{}, false
 	}
@@ -101,8 +101,8 @@ func (wk *Wiki) MainSpace() (Space, bool) {
 // Space: the space name as its file says, in the settings in effect: ok
 // false when there is no file of that name, and then it is no one's. A
 // space whose file can't be read is there, with Broken saying why.
-func (wk *Wiki) Space(name string) (Space, bool) {
-	k := wk.Settings().Spaces().Space(name)
+func (ac *Access) Space(name string) (Space, bool) {
+	k := ac.Settings().Spaces().Space(name)
 	if k == nil {
 		return Space{}, false
 	}
@@ -113,7 +113,7 @@ func (wk *Wiki) Space(name string) (Space, bool) {
 
 // SpaceNames: the names of the spaces there is a file of, in the settings
 // in effect, A–Z; those whose file can't be read too.
-func (wk *Wiki) SpaceNames() []string { return wk.Settings().Spaces().Names() }
+func (ac *Access) SpaceNames() []string { return ac.Settings().Spaces().Names() }
 
 // SetSpaceMembers: the space name's member list is entries (main: the
 // main space's), written into its file (made when it isn't there: the space is made) with a line in
@@ -122,7 +122,7 @@ func (wk *Wiki) SpaceNames() []string { return wk.Settings().Spaces().Names() }
 // space's, an entry that is none or names one twice, and a file that is
 // there and can't be read, which is left as it is. Who may change a space is the caller's to
 // ask; this writes what it is given.
-func (wk *Wiki) SetSpaceMembers(by, name string, entries []SpaceEntry) error {
+func (ac *Access) SetSpaceMembers(by, name string, entries []SpaceEntry) error {
 	if !place.SpaceName(name) && name != place.MainSpaceFile {
 		return refusal.Refuse(msgSpaceName, name, people.MsgGroupNameRule.With())
 	}
@@ -130,7 +130,7 @@ func (wk *Wiki) SetSpaceMembers(by, name string, entries []SpaceEntry) error {
 	if err != nil {
 		return err
 	}
-	return wk.changeSpaceFile(by, name, func(f *settingsfile.File, was Space, line *spaceLogLine) {
+	return ac.changeSpaceFile(by, name, func(f *settingsfile.File, was Space, line *spaceLogLine) {
 		f.Set("", "members", strings.Join(words, ", "))
 		line.Diff(was, entries)
 	})
@@ -159,7 +159,7 @@ func memberWords(entries []SpaceEntry) ([]string, error) {
 // empty), written into its file with a line in .zone/spaces.log, as
 // SetSpaceMembers writes a list. Refused: a name that is no space's, a
 // title over a line, and a file that is there and can't be read.
-func (wk *Wiki) SetSpaceTitle(by, name, title string) error {
+func (ac *Access) SetSpaceTitle(by, name, title string) error {
 	title = strings.TrimSpace(title)
 	switch {
 	case !place.SpaceName(name) && name != place.MainSpaceFile:
@@ -167,7 +167,7 @@ func (wk *Wiki) SetSpaceTitle(by, name, title string) error {
 	case people.SpaceTitleBad(title):
 		return refusal.Refuse(msgSpaceTitleBad)
 	}
-	return wk.changeSpaceFile(by, name, func(f *settingsfile.File, _ Space, line *spaceLogLine) {
+	return ac.changeSpaceFile(by, name, func(f *settingsfile.File, _ Space, line *spaceLogLine) {
 		if title == "" {
 			f.Unset("", "title")
 		} else {
@@ -178,9 +178,9 @@ func (wk *Wiki) SetSpaceTitle(by, name, title string) error {
 }
 
 // changeSpaceFile: editSpaceFile, and the change taken up (takeSpacesNow).
-func (wk *Wiki) changeSpaceFile(by, name string, edit spaceEdit) error {
-	defer wk.takeSpacesNow()
-	return wk.editSpaceFile(by, name, edit)
+func (ac *Access) changeSpaceFile(by, name string, edit spaceEdit) error {
+	defer ac.takeSpacesNow()
+	return ac.editSpaceFile(by, name, edit)
 }
 
 // editSpaceFile: edit made to the space name's file under its lock, onto
@@ -188,24 +188,24 @@ func (wk *Wiki) changeSpaceFile(by, name string, edit spaceEdit) error {
 // they were; then the file written whole and its line in the log, unless
 // edit left its text as it was. Not taken up: the caller's to do, or the
 // next look's.
-func (wk *Wiki) editSpaceFile(by, name string, edit spaceEdit) error {
-	return wk.editHeldSpaceFile("", by, name, edit)
+func (ac *Access) editSpaceFile(by, name string, edit spaceEdit) error {
+	return ac.editHeldSpaceFile("", by, name, edit)
 }
 
 // editHeldSpaceFile: editSpaceFile, of the file at the path held whose
 // lock the caller holds (lockSpaceFile); "": its lock taken.
-func (wk *Wiki) editHeldSpaceFile(held, by, name string, edit spaceEdit) error {
+func (ac *Access) editHeldSpaceFile(held, by, name string, edit spaceEdit) error {
 	line := spaceLogLine{By: by, Space: name}
 	read := func(path string) Space { return people.ReadSpace(path, name) }
 	log := func() error { // under the lock, as the write: the lines in the order of the writes
-		line.At = wk.Now().UTC().Format("2006-01-02T15:04:05Z")
-		return wk.appendSpaceLog(line)
+		line.At = ac.Now().UTC().Format("2006-01-02T15:04:05Z")
+		return ac.appendSpaceLog(line)
 	}
 	write := func(f *settingsfile.File, was Space) { edit(f, was, &line) }
 	if held != "" {
 		return writeHeldSpaceFile(held, name, read, write, log)
 	}
-	return wk.writeSpaceFile(name, read, write, log)
+	return ac.writeSpaceFile(name, read, write, log)
 }
 
 // writeSpaceFile: edit made to the file of a space (file: a made space's
@@ -216,8 +216,8 @@ func (wk *Wiki) editHeldSpaceFile(held, by, name string, edit spaceEdit) error {
 // lock, so a made space's log lines follow its writes in order. Refused: a
 // file there that can't be read, which is left as it is. The one writer of
 // the spaces' files.
-func (wk *Wiki) writeSpaceFile(file string, read func(path string) Space, edit func(f *settingsfile.File, was Space), after func() error) error {
-	path, unlock, err := wk.lockSpaceFile(file)
+func (ac *Access) writeSpaceFile(file string, read func(path string) Space, edit func(f *settingsfile.File, was Space), after func() error) error {
+	path, unlock, err := ac.lockSpaceFile(file)
 	if err != nil {
 		return err
 	}
@@ -256,8 +256,8 @@ func writeHeldSpaceFile(path, file string, read func(path string) Space, edit fu
 // ~<user>/<name> for a private space's), locked against every other write
 // of it (writeSpaceFile, rewriteSpaceMembers, removePrivateSpaceFile)
 // until unlock; its folder made where it isn't there.
-func (wk *Wiki) lockSpaceFile(file string) (path string, unlock func(), err error) {
-	dir := wk.StatePath(people.SpaceFilesDir, filepath.Dir(file))
+func (ac *Access) lockSpaceFile(file string) (path string, unlock func(), err error) {
+	dir := ac.StatePath(people.SpaceFilesDir, filepath.Dir(file))
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return "", nil, err
 	}
@@ -269,12 +269,12 @@ func (wk *Wiki) lockSpaceFile(file string) (path string, unlock func(), err erro
 
 // appendSpaceLog: line at the end of .zone/spaces.log, which only the
 // wiki's owner reads.
-func (wk *Wiki) appendSpaceLog(line spaceLogLine) error {
+func (ac *Access) appendSpaceLog(line spaceLogLine) error {
 	b, err := json.Marshal(line)
 	if err != nil {
 		return err
 	}
-	f, err := os.OpenFile(wk.StatePath(people.SpacesLogName), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
+	f, err := os.OpenFile(ac.StatePath(people.SpacesLogName), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
 	if err != nil {
 		return err
 	}
@@ -290,11 +290,11 @@ func (wk *Wiki) appendSpaceLog(line spaceLogLine) error {
 // whole), as its line follows a whole write (editSpaceFile). One the log
 // has was written whole once, so emptied since by someone, whose word it
 // is; as is one where the log can't be read.
-func (wk *Wiki) spaceFileCutOff(name string) bool {
-	if !people.SpaceFileEmpty(wk.StatePath(people.SpaceFilesDir, name)) {
+func (ac *Access) spaceFileCutOff(name string) bool {
+	if !people.SpaceFileEmpty(ac.StatePath(people.SpaceFilesDir, name)) {
 		return false
 	}
-	f, err := os.Open(wk.StatePath(people.SpacesLogName))
+	f, err := os.Open(ac.StatePath(people.SpacesLogName))
 	if errors.Is(err, os.ErrNotExist) {
 		return true
 	} else if err != nil {
@@ -319,15 +319,15 @@ func (wk *Wiki) spaceFileCutOff(name string) bool {
 // by Zonewiki. A group whose name is no space's (main, admins) gets none.
 // For the tests' wikis, whose groups' folders are their people's as they
 // were when a group was its folder's one member.
-func (wk *Wiki) WriteGroupSpaces(s *Settings) error {
+func (ac *Access) WriteGroupSpaces(s *Settings) error {
 	for _, g := range KnownGroups(s) {
 		if !place.SpaceName(g) {
 			continue
 		}
-		if _, err := os.Stat(wk.StatePath(people.SpaceFilesDir, g)); !errors.Is(err, os.ErrNotExist) {
+		if _, err := os.Stat(ac.StatePath(people.SpaceFilesDir, g)); !errors.Is(err, os.ErrNotExist) {
 			continue
 		}
-		if err := wk.SetSpaceMembers("", g, groupSpaceEntries(s, g)); err != nil {
+		if err := ac.SetSpaceMembers("", g, groupSpaceEntries(s, g)); err != nil {
 			return err
 		}
 	}
@@ -342,17 +342,17 @@ func (wk *Wiki) WriteGroupSpaces(s *Settings) error {
 // of a new one, the first user set in the browser or by zonewiki user
 // add, the upgrade of a wiki from before the main space had a list.
 // Without it the main space of a wiki with users is no one's.
-func (wk *Wiki) WriteMainSpace(by string) error { return wk.writeMainSpaceAtStart(by, false) }
+func (ac *Access) WriteMainSpace(by string) error { return ac.writeMainSpaceAtStart(by, false) }
 
 // writeMainSpaceAtStart: WriteMainSpace, an empty file written over where
 // mendEmpty, for a start that is the upgrade (writeMainSpace).
-func (wk *Wiki) writeMainSpaceAtStart(by string, mendEmpty bool) error {
-	if _, err := os.Lstat(wk.StatePath(people.SpaceFilesDir, place.MainSpaceFile)); err == nil && !(mendEmpty && wk.spaceFileCutOff(place.MainSpaceFile)) ||
+func (ac *Access) writeMainSpaceAtStart(by string, mendEmpty bool) error {
+	if _, err := os.Lstat(ac.StatePath(people.SpaceFilesDir, place.MainSpaceFile)); err == nil && !(mendEmpty && ac.spaceFileCutOff(place.MainSpaceFile)) ||
 		err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
-	defer wk.takeSpacesNow()
-	return wk.writeMainSpace(by, mendEmpty)
+	defer ac.takeSpacesNow()
+	return ac.writeMainSpace(by, mendEmpty)
 }
 
 // writeMainSpace: WriteMainSpace, not taken up: for the reload that brings
@@ -366,9 +366,9 @@ func (wk *Wiki) writeMainSpaceAtStart(by string, mendEmpty bool) error {
 // (spaceFileCutOff): it is written again, and said. Anywhere else, and
 // where the log has the file, an empty file is someone's doing, left as it
 // is, no one's, which the log says (logUnread).
-func (wk *Wiki) writeMainSpace(by string, mendEmpty bool) error {
-	cutOff := mendEmpty && wk.spaceFileCutOff(place.MainSpaceFile)
-	if wk.mainSpaceFileThere() && !cutOff {
+func (ac *Access) writeMainSpace(by string, mendEmpty bool) error {
+	cutOff := mendEmpty && ac.spaceFileCutOff(place.MainSpaceFile)
+	if ac.mainSpaceFileThere() && !cutOff {
 		return nil
 	}
 	if cutOff {
@@ -376,7 +376,7 @@ func (wk *Wiki) writeMainSpace(by string, mendEmpty bool) error {
 			people.SpaceFileName(place.MainSpaceFile), strings.Join(entryWords(people.MainFirstList()), ", "))
 	}
 	words := entryWords(people.MainFirstList())
-	return wk.editSpaceFile(by, place.MainSpaceFile, func(f *settingsfile.File, was Space, line *spaceLogLine) {
+	return ac.editSpaceFile(by, place.MainSpaceFile, func(f *settingsfile.File, was Space, line *spaceLogLine) {
 		f.Set("", "members", strings.Join(words, ", "))
 		line.Diff(was, people.MainFirstList())
 	})
@@ -384,26 +384,26 @@ func (wk *Wiki) writeMainSpace(by string, mendEmpty bool) error {
 
 // takeSpacesNow: what changed in the spaces' files taken up between
 // requests now, not at the next look (takeSpaces).
-func (wk *Wiki) takeSpacesNow() {
-	wk.ReloadMu.Lock()
-	defer wk.ReloadMu.Unlock()
-	wk.takeSpaces()
+func (ac *Access) takeSpacesNow() {
+	ac.ReloadMu.Lock()
+	defer ac.ReloadMu.Unlock()
+	ac.takeSpaces()
 }
 
 // takeSpaces: the spaces' files that changed since the settings in effect
 // (or the change waiting) read them, read again and put in effect between
 // requests (BetweenRequests) with the settings as they are: the settings
 // file isn't read for it. Called with ReloadMu held.
-func (wk *Wiki) takeSpaces() {
-	base := wk.LatestSettings()
-	if base == nil || wk.Cfg == nil {
+func (ac *Access) takeSpaces() {
+	base := ac.LatestSettings()
+	if base == nil || ac.Cfg == nil {
 		return
 	}
-	book := people.LoadSpaceBook(wk.StatePath(people.SpaceFilesDir), base.Spaces())
+	book := people.LoadSpaceBook(ac.StatePath(people.SpaceFilesDir), base.Spaces())
 	if book == base.Spaces() {
 		return
 	}
-	wk.BetweenRequests(base.WithSpaceBook(book))
+	ac.BetweenRequests(base.WithSpaceBook(book))
 }
 
 // groupSpaceEntries: the member list the space of the group g's folder
@@ -446,7 +446,7 @@ func entryWords(entries []SpaceEntry) []string {
 // mainSpaceFileThere: the main space has a file (one that can't be read
 // too, and an empty one), which the upgrade leaves as it is but an empty
 // one of its own (writeMainSpace).
-func (wk *Wiki) mainSpaceFileThere() bool {
-	_, err := os.Lstat(wk.StatePath(people.SpaceFilesDir, place.MainSpaceFile))
+func (ac *Access) mainSpaceFileThere() bool {
+	_, err := os.Lstat(ac.StatePath(people.SpaceFilesDir, place.MainSpaceFile))
 	return !errors.Is(err, os.ErrNotExist)
 }

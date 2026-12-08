@@ -46,21 +46,21 @@ const ImportDepth = 3
 // pulls in (forgetGuideReadings); the one reading of them, which PlaceOf,
 // the write check (guidePage) and what an assistant is given of the
 // wiki's guide (WikiGuideReading) all ask.
-func (wk *Wiki) wikiGuidePulls() map[string]bool {
-	wk.guidePulls.Lock()
-	defer wk.guidePulls.Unlock()
-	wk.keepGuidePulls()
-	return wk.guidePulls.slugs
+func (ac *Access) wikiGuidePulls() map[string]bool {
+	ac.guidePulls.Lock()
+	defer ac.guidePulls.Unlock()
+	ac.keepGuidePulls()
+	return ac.guidePulls.slugs
 }
 
 // keepGuidePulls: guidePulls read anew where they are older than a second
 // or forgotten; under guidePulls' lock.
-func (wk *Wiki) keepGuidePulls() {
-	if wk.guidePulls.slugs != nil && time.Since(wk.guidePulls.at) < time.Second {
+func (ac *Access) keepGuidePulls() {
+	if ac.guidePulls.slugs != nil && time.Since(ac.guidePulls.at) < time.Second {
 		return
 	}
-	r := wk.wikiGuideReading(nil)
-	wk.guidePulls.slugs, wk.guidePulls.reading, wk.guidePulls.at = r.pulledSlugs(wk), r, time.Now()
+	r := ac.wikiGuideReading(nil)
+	ac.guidePulls.slugs, ac.guidePulls.reading, ac.guidePulls.at = r.pulledSlugs(ac), r, time.Now()
 }
 
 // forgetGuideReadings: the readings of what the guides pull in, the
@@ -68,14 +68,14 @@ func (wk *Wiki) keepGuidePulls() {
 // ask where one of the files written (paths, absolute, resolved) is a
 // guide's or one a guide pulls in: so the write check and what an
 // assistant is given of the guides change together, at once.
-func (wk *Wiki) forgetGuideReadings(paths []string) {
-	root := pagefiles.ResolvePath(wk.Cfg.Data)
-	wk.guidePulls.Lock()
-	wikiReading := wk.guidePulls.reading
-	wk.guidePulls.Unlock()
-	wk.imports.Lock()
-	spacesReading := wk.imports.reading
-	wk.imports.Unlock()
+func (ac *Access) forgetGuideReadings(paths []string) {
+	root := pagefiles.ResolvePath(ac.Cfg.Data)
+	ac.guidePulls.Lock()
+	wikiReading := ac.guidePulls.reading
+	ac.guidePulls.Unlock()
+	ac.imports.Lock()
+	spacesReading := ac.imports.reading
+	ac.imports.Unlock()
 	touched := false
 	for _, p := range paths {
 		name := filepath.Base(p)
@@ -88,26 +88,26 @@ func (wk *Wiki) forgetGuideReadings(paths []string) {
 	if !touched {
 		return
 	}
-	wk.guidePulls.Lock()
-	wk.guidePulls.slugs = nil
-	wk.guidePulls.Unlock()
-	wk.imports.Lock()
-	wk.imports.files = nil
-	wk.imports.Unlock()
+	ac.guidePulls.Lock()
+	ac.guidePulls.slugs = nil
+	ac.guidePulls.Unlock()
+	ac.imports.Lock()
+	ac.imports.files = nil
+	ac.imports.Unlock()
 }
 
 // readGuidePulls: wikiGuidePulls read now, not kept, as they would be with
 // the files of over (each by its path as SafePath gives it) holding the
 // text over gives (nil: not there): what a write would make the wiki's
 // guide pull in (guidePullsRefused).
-func (wk *Wiki) readGuidePulls(over map[string]*string) map[string]bool {
-	return wk.wikiGuideReading(over).pulledSlugs(wk)
+func (ac *Access) readGuidePulls(over map[string]*string) map[string]bool {
+	return ac.wikiGuideReading(over).pulledSlugs(ac)
 }
 
 // pulledSlugs: the pages pulled in, by their paths from the wiki without
 // .md.
-func (r GuideReading) pulledSlugs(wk *Wiki) map[string]bool {
-	root := pagefiles.ResolvePath(wk.Cfg.Data)
+func (r GuideReading) pulledSlugs(ac *Access) map[string]bool {
+	root := pagefiles.ResolvePath(ac.Cfg.Data)
 	slugs := map[string]bool{}
 	for file := range r.steps {
 		rel, _ := pagefiles.RelInside(root, file)
@@ -158,17 +158,17 @@ func (r GuideReading) Pulls(from, target string) bool { return r.pulls(from, tar
 // WikiGuideReading: how the wiki's guide is read (GuideReading): from its
 // files at the top all at once, pulling in pages of the main space's
 // folder; as wikiGuidePulls was last read, what the check counts as its.
-func (wk *Wiki) WikiGuideReading() GuideReading {
-	wk.guidePulls.Lock()
-	defer wk.guidePulls.Unlock()
-	wk.keepGuidePulls()
-	return wk.guidePulls.reading
+func (ac *Access) WikiGuideReading() GuideReading {
+	ac.guidePulls.Lock()
+	defer ac.guidePulls.Unlock()
+	ac.keepGuidePulls()
+	return ac.guidePulls.reading
 }
 
 // wikiGuideReading: WikiGuideReading as it would be with the files of
 // over holding the text over gives (readGuidePulls).
-func (wk *Wiki) wikiGuideReading(over map[string]*string) GuideReading {
-	root := pagefiles.ResolvePath(wk.Cfg.Data)
+func (ac *Access) wikiGuideReading(over map[string]*string) GuideReading {
+	root := pagefiles.ResolvePath(ac.Cfg.Data)
 	textOf := func(file string) (string, bool) {
 		if text, ok := over[file]; ok {
 			return deref(text), text != nil
@@ -319,14 +319,14 @@ func deref(text *string) string {
 // the main space and writes there may pull in any page the guide may (all
 // of the main space's folder), and a write of no file the guide reads
 // (one of its own at the top, or a page it pulls in) adds nothing.
-func (wk *Wiki) guidePullsRefused(user Asker, over map[string]*string) error {
-	if wk.Settings().Users == nil || len(over) == 0 {
+func (ac *Access) guidePullsRefused(user Asker, over map[string]*string) error {
+	if ac.Settings().Users == nil || len(over) == 0 {
 		return nil
 	}
-	if main := place.Everyone(); wk.Sees(main, user) && wk.Writes(main, user) {
+	if main := place.Everyone(); ac.Sees(main, user) && ac.Writes(main, user) {
 		return nil
 	}
-	root, before := wk.wikiRoot(), wk.readGuidePulls(nil)
+	root, before := ac.wikiRoot(), ac.readGuidePulls(nil)
 	read := false
 	for file := range over {
 		rel, ok := pagefiles.RelInside(root, file)
@@ -336,9 +336,9 @@ func (wk *Wiki) guidePullsRefused(user Asker, over map[string]*string) error {
 	if !read {
 		return nil
 	}
-	after := wk.readGuidePulls(over)
+	after := ac.readGuidePulls(over)
 	for _, slug := range slices.Sorted(maps.Keys(after)) {
-		if p := wk.placeApart(slug); !before[slug] && !(wk.Sees(p, user) && wk.Writes(p, user)) {
+		if p := ac.placeApart(slug); !before[slug] && !(ac.Sees(p, user) && ac.Writes(p, user)) {
 			return refusal.RefuseAs(refusal.RefusedNotFound, msgNoPage, slug)
 		}
 	}
@@ -349,8 +349,8 @@ func (wk *Wiki) guidePullsRefused(user Asker, over map[string]*string) error {
 // asked of the page a note's append writes before its dialog's question
 // (CheckAppend), so the refusal is said before the append is tried; the
 // append's write asks again of all it writes (writeFiles).
-func (wk *Wiki) guidePullRefused(user Asker, path, text string) error {
-	return wk.guidePullsRefused(user, map[string]*string{path: &text})
+func (ac *Access) guidePullRefused(user Asker, path, text string) error {
+	return ac.guidePullsRefused(user, map[string]*string{path: &text})
 }
 
 // movePullsRefused: guidePullsRefused of the pages moved (a slug and its
@@ -359,18 +359,18 @@ func (wk *Wiki) guidePullRefused(user Asker, path, text string) error {
 // a move is refused before its question is asked (checkReaders) or the
 // guides are; the move's write asks it again with the links it re-points
 // (writeFiles).
-func (wk *Wiki) movePullsRefused(user Asker, moved map[string]string) error {
+func (ac *Access) movePullsRefused(user Asker, moved map[string]string) error {
 	over := map[string]*string{}
 	for slug := range moved {
-		if from := wk.SafePath(slug); from != "" {
+		if from := ac.SafePath(slug); from != "" {
 			over[from] = nil
 		}
 	}
 	for slug, to := range moved {
-		from, dest := wk.SafePath(slug), wk.SafePath(to)
+		from, dest := ac.SafePath(slug), ac.SafePath(to)
 		if text, err := pagefiles.ReadText(from); from != "" && dest != "" && err == nil {
 			over[dest] = &text
 		}
 	}
-	return wk.guidePullsRefused(user, over)
+	return ac.guidePullsRefused(user, over)
 }

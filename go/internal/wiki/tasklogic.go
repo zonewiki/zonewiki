@@ -23,41 +23,11 @@ import (
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/place"
-	"zonewiki/internal/store"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/tasklogic"
 	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/tasksyntax"
 )
-
-// newTaskStore: a wiki's task store (Wiki.TaskFiles), handed what it needs
-// of Zonewiki.
-func (wk *Wiki) newTaskStore() *taskfiles.Store {
-	return &taskfiles.Store{
-		Root:        func() string { return wk.Cfg.Data },
-		Folder:      place.OwnerFolder,
-		FolderOwner: place.FolderOwner,
-		Users:       func() []string { return tasksyntax.SortedKeys(wk.Settings().Users) },
-		Private:     wk.hasPrivate,
-		NoTasks:     func(user Asker) bool { return user.Name == store.Visitor },
-		Shared:      func(user Asker) bool { return wk.seesTasksAt(user, wk.OwnerPlace(taskmodel.SharedOwner)) },
-		MayWrite:    wk.mayWriteTaskFiles,
-		Groups:      wk.taskSpaces,
-		Spaces:      wk.taskPrivateSpaces,
-		EverySpace:  wk.everyPrivateSpace,
-		Commit:      wk.commitTasks,
-		CatchUp:     wk.catchUpTasks,
-		Carry:       wk.carryTaskFiles,
-		Now:         func() time.Time { return wk.Now() },
-	}
-}
-
-// commitTasks: the task store's commits (GitCommit), each naming the tasks
-// it changed in its trailers (history.TaskTrailers).
-func (wk *Wiki) commitTasks(user, message string, tasks []string, paths ...string) (string, error) {
-	sha, err := wk.GitCommitSha(user, history.WithTrailers(message, history.TaskTrailers(tasks)), paths...)
-	return sha, pagefiles.NotCommitted(err)
-}
 
 // catchUpTasks: the task store's CatchUp. Of the task files paths, each
 // that a task write left uncommitted, its commit failed (its draft,

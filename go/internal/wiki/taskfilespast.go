@@ -41,11 +41,11 @@ const mixedPastRetry = time.Minute
 // dialog's wait in its uploader's own space, taskFilesOwner). Never a
 // visitor, who sees no task. In the main space's folder no one reads what
 // was committed there before the upgrade (closedTaskFilesPast).
-func (wk *Wiki) seesTaskFilesPast(user Asker, rel, id string, p Place, at string) bool {
-	if user.Name == store.Visitor || !place.TaskFolderRE.MatchString(id) || wk.closedTaskFilesPast(rel, at) {
+func (ac *Access) seesTaskFilesPast(user Asker, rel, id string, p Place, at string) bool {
+	if user.Name == store.Visitor || !place.TaskFolderRE.MatchString(id) || ac.closedTaskFilesPast(rel, at) {
 		return false
 	}
-	return wk.Sees(p, user)
+	return ac.Sees(p, user)
 }
 
 // closedTaskFilesPast: with users, rel is a task's file in the main
@@ -55,12 +55,12 @@ func (wk *Wiki) seesTaskFilesPast(user Asker, rel, id string, p Place, at string
 // folder kept every task's files whatever its space: closed to everyone,
 // as every version of that folder is while mixedPast isn't known. What a
 // commit deleted is the version it took away, committed when that was.
-func (wk *Wiki) closedTaskFilesPast(rel, at string) bool {
+func (ac *Access) closedTaskFilesPast(rel, at string) bool {
 	id, ok := taskFileAt(rel)
-	if !ok || !mainTaskFile(rel) || wk.Settings().Users == nil {
+	if !ok || !mainTaskFile(rel) || ac.Settings().Users == nil {
 		return false
 	}
-	past, known := wk.mixedPast()
+	past, known := ac.mixedPast()
 	switch {
 	case !known:
 		return true
@@ -69,7 +69,7 @@ func (wk *Wiki) closedTaskFilesPast(rel, at string) bool {
 	case at == "" || past.commits[at]:
 		return true
 	}
-	m := &wk.mixedTaskPast
+	m := &ac.mixedTaskPast
 	key := at + "\x00" + rel
 	m.Lock()
 	closed, asked := m.versions[key]
@@ -77,7 +77,7 @@ func (wk *Wiki) closedTaskFilesPast(rel, at string) bool {
 	if asked {
 		return closed
 	}
-	closed, sure := wk.committedBefore(past, rel, at)
+	closed, sure := ac.committedBefore(past, rel, at)
 	if sure {
 		m.Lock()
 		if len(m.versions) >= 10000 {
@@ -97,16 +97,16 @@ func (wk *Wiki) closedTaskFilesPast(rel, at string) bool {
 // left the history before it and came back since, one a host rewrote
 // under a new name) counts as before. sure false where git didn't answer,
 // which counts as before.
-func (wk *Wiki) committedBefore(past taskFilesPast, rel, at string) (before, sure bool) {
+func (ac *Access) committedBefore(past taskFilesPast, rel, at string) (before, sure bool) {
 	last := func(from string) (string, bool) {
-		r := wk.RunGit("rev-list", "-1", from, "--", rel)
+		r := ac.RunGit("rev-list", "-1", from, "--", rel)
 		return strings.TrimSpace(r.Stdout), r.Code == 0
 	}
 	in := func(c string) (bool, bool) {
 		if past.commits[c] || c == past.upTo {
 			return true, true
 		}
-		switch wk.RunGit("merge-base", "--is-ancestor", past.upTo, c).Code {
+		switch ac.RunGit("merge-base", "--is-ancestor", past.upTo, c).Code {
 		case 0:
 			return false, true
 		case 1:
@@ -121,7 +121,7 @@ func (wk *Wiki) committedBefore(past taskFilesPast, rel, at string) (before, sur
 	if b, ok := in(wrote); b || !ok {
 		return true, ok
 	}
-	if wk.RunGit("cat-file", "-e", wrote+":"+rel).Code == 0 {
+	if ac.RunGit("cat-file", "-e", wrote+":"+rel).Code == 0 {
 		return false, true
 	}
 	if wrote, ok = last(wrote + "^"); !ok || wrote == "" {
@@ -163,11 +163,11 @@ type taskFilesPastKept struct {
 // false while git hasn't answered whole (it failed, ran out of time, isn't
 // there, or the kept commit is no commit of the history any more): nothing
 // is kept then, and git is asked again after mixedPastRetry.
-func (wk *Wiki) mixedPast() (past taskFilesPast, known bool) {
-	m := &wk.mixedTaskPast
+func (ac *Access) mixedPast() (past taskFilesPast, known bool) {
+	m := &ac.mixedTaskPast
 	m.Lock()
 	defer m.Unlock()
-	path := wk.StatePath(mixedPastFile)
+	path := ac.StatePath(mixedPastFile)
 	if m.path != path {
 		m.path, m.past, m.triedAt, m.versions = path, nil, time.Time{}, map[string]bool{}
 	}
@@ -181,10 +181,10 @@ func (wk *Wiki) mixedPast() (past taskFilesPast, known bool) {
 	raw, err := os.ReadFile(path)
 	if err == nil && json.Unmarshal(raw, &kept) == nil && kept.UpTo != nil && kept.IDs != nil {
 		past = taskFilesPast{upTo: *kept.UpTo, ids: setOf(kept.IDs), commits: setOf(kept.Commits)}
-		if past.upTo != "" && wk.RunGit("cat-file", "-e", past.upTo+"^{commit}").Code != 0 {
+		if past.upTo != "" && ac.RunGit("cat-file", "-e", past.upTo+"^{commit}").Code != 0 {
 			err = errors.New("its commit " + past.upTo + " isn't there")
 		}
-	} else if past, err = wk.mixedPastOfGit(); err == nil {
+	} else if past, err = ac.mixedPastOfGit(); err == nil {
 		kept = taskFilesPastKept{&past.upTo, tasksyntax.SortedKeys(past.ids), tasksyntax.SortedKeys(past.commits)}
 		b, _ := json.Marshal(kept)
 		if err := atomicfile.WriteDurable(path, string(b)+"\n", 0o600); err != nil {
@@ -222,23 +222,23 @@ var errNoGit = errors.New("git isn't there")
 // history has no commit yet (no branch at all). An error where git didn't
 // answer whole: it isn't there (errNoGit), it failed, ran out of time, or
 // HEAD names no commit while branches are there.
-func (wk *Wiki) mixedPastOfGit() (taskFilesPast, error) {
+func (ac *Access) mixedPastOfGit() (taskFilesPast, error) {
 	past := taskFilesPast{ids: map[string]bool{}, commits: map[string]bool{}}
-	if !wk.Cfg.GitEnabled {
+	if !ac.Cfg.GitEnabled {
 		return past, errNoGit
 	}
-	if !pagefiles.Exists(filepath.Join(wk.Cfg.Data, ".git")) {
+	if !pagefiles.Exists(filepath.Join(ac.Cfg.Data, ".git")) {
 		return past, nil
 	}
-	head := wk.RunGit("rev-parse", "--verify", "-q", "HEAD^{commit}")
+	head := ac.RunGit("rev-parse", "--verify", "-q", "HEAD^{commit}")
 	if head.Code != 0 {
-		if refs := wk.RunGit("for-each-ref", "--count=1"); refs.Code == 0 && strings.TrimSpace(refs.Stdout) == "" {
+		if refs := ac.RunGit("for-each-ref", "--count=1"); refs.Code == 0 && strings.TrimSpace(refs.Stdout) == "" {
 			return past, nil
 		}
 		return past, errors.New("HEAD names no commit")
 	}
 	past.upTo = strings.TrimSpace(head.Stdout)
-	log := wk.RunGitFor(10*time.Minute, "log", "-z", "--format=\x1e%H", "--name-only", "--no-renames", past.upTo)
+	log := ac.RunGitFor(10*time.Minute, "log", "-z", "--format=\x1e%H", "--name-only", "--no-renames", past.upTo)
 	if log.Code != 0 {
 		return past, fmt.Errorf("git log: %s", strings.TrimSpace(log.Stderr))
 	}

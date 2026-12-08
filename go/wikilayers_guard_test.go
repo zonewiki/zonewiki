@@ -62,6 +62,7 @@ var wikiLayerOf = map[string]string{
 	"pagefilesalias.go":  "base",
 	// access
 	"access.go":        "access",
+	"accessstruct.go":  "access",
 	"grants.go":        "access",
 	"groups.go":        "access",
 	"guides.go":        "access",
@@ -192,7 +193,6 @@ var wikiUpward = []string{
 	"tasks -> news: Wiki.watchers",
 	"tasks -> news: namesIn",
 	"tasks -> pages: Wiki.CommitAuthorOf",
-	"tasks -> pages: Wiki.carryTaskFiles",
 	"tasks -> pages: Wiki.commitApart",
 	"tasks -> pages: Wiki.followsInto",
 	"tasks -> pages: Wiki.keepPendingPages",

@@ -25,9 +25,7 @@ import (
 	"zonewiki/internal/semantic"
 	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/store"
-	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/tasklogic"
-	"zonewiki/internal/tasksyntax"
 )
 
 // Wiki is one wiki as Zonewiki serves it: what the process keeps of it
@@ -93,6 +91,12 @@ type Wiki struct {
 	// NewWiki, with the wiki's hooks.
 	*store.Store
 
+	// Access: the wiki's access layer (Access, accessstruct.go): who may
+	// see and write what, and what it keeps for that. Embedded, so its
+	// fields and methods are the wiki's (wk.TaskFiles, wk.CanSee(…));
+	// made by NewWiki on the same Store.
+	*Access
+
 	// Semantic is the index ZONE_SEMANTIC_SEARCH turns on, nil when it is
 	// off: then search is by keywords only and pages have no Related
 	// section. Set once, before the wiki answers a request (main; a test,
@@ -134,35 +138,6 @@ type Wiki struct {
 	linksMu sync.Mutex
 	// uploadMu keeps two uploads from writing one file at once.
 	uploadMu sync.Mutex
-	// unsavedFiles: the task folders that got their first file before any
-	// task had their id (a new task's dialog pastes a file for the id it
-	// made up, before its first Save), by id: who put it there, and when.
-	// Until a task has the id its files are theirs alone (seesTaskFiles);
-	// the record goes when the task is made (CreateTask), so the files are
-	// its readers' from then on, and a task deleted for good leaves them to
-	// no one (until an undo brings the task back). Kept in Zonewiki's
-	// folder, out of git (.zone/unsaved-files.json); one older than
-	// pagefiles.UnsavedKept is forgotten (a dialog closed without a Save), and its
-	// files are no one's. Its own lock.
-	unsavedFiles struct {
-		sync.Mutex
-		path string // the file the records were read from (a test's wiki is another)
-		by   map[string]pagefiles.UnsavedFile
-	}
-	// mixedTaskPast: what the history holds in the main space's
-	// _tasks/files/ from when every task's files were kept there, whatever
-	// its space (mixedPast): closed to everyone. Read from
-	// .zone/task-files-mixed.json, made from the history once git answers
-	// whole (until then nil, and tried again after mixedPastRetry); and
-	// what closedTaskFilesPast found of a version there, by its commit and
-	// path. Its own lock.
-	mixedTaskPast struct {
-		sync.Mutex
-		path     string // the file it was read from (a test's wiki is another)
-		past     *taskFilesPast
-		triedAt  time.Time // when git last failed to answer
-		versions map[string]bool
-	}
 	// givenBases, writtenBases: the texts handed out and the texts saves
 	// wrote, by their hash, for a save from an older one to be merged from
 	// (Bases, merge.go); each list has its own lock.
@@ -184,15 +159,6 @@ type Wiki struct {
 	// Page and search caches: what is read of the pages, the tasks and
 	// the history, kept to be asked again.
 
-	// wikiRoots: the wiki's folder, its symlinks followed (cfg.Data is so
-	// from the start, but a test may set another), which SafePath finds
-	// pages in (wikiRoot); its own lock.
-	wikiRoots struct {
-		sync.Mutex
-		data, root string
-	}
-	// PageWalks counts IterPages' walks of the wiki (a test's measure).
-	PageWalks atomic.Int64
 	// SpacesLogReads counts SpacesChanges' reads of the spaces log (a
 	// test's measure).
 	SpacesLogReads atomic.Int64
@@ -270,26 +236,6 @@ type Wiki struct {
 	// disabled or pending watcher as if signed in (signedIn: once a
 	// watcher a move, not once a key).
 	signedInCopies atomic.Int64
-	// imports: the files the shared guides pull in, looked up at most once
-	// a second (a walk of the wiki's folders): CanWrite asks for every page
-	// of a list. Its own lock.
-	imports struct {
-		sync.Mutex
-		at      time.Time
-		files   map[string]bool
-		reading GuideReading
-	}
-	// guidePulls: the pages the wiki's guide pulls in (wikiGuidePulls),
-	// which are its place: looked up at most once a second (the guide's
-	// files at the top and what they import, no walk), as PlaceOf asks for
-	// every page outside spaces/. Its own lock, apart from imports', whose
-	// walk asks PlaceOf.
-	guidePulls struct {
-		sync.Mutex
-		at      time.Time
-		slugs   map[string]bool
-		reading GuideReading
-	}
 
 	// People: their sessions and sign-ins, what slows down or caps what
 	// they try, their connections, mails and watches, and the wiki's use.
@@ -309,23 +255,6 @@ type Wiki struct {
 	// linksMade: the welcome links each admin made in the last hour, at
 	// most LinksPerHour.
 	linksMade *hourlyCap
-	// AuthCodes: the open authorization codes (AuthCode), by the hash of
-	// each; its own lock.
-	AuthCodes struct {
-		sync.Mutex
-		ByHash map[string]AuthCode
-	}
-	// grantsCache: the connections as the file at path had them when it was
-	// last read (stamp: its time and size), so a call of /mcp doesn't parse
-	// it. A command on the host writes the file too (zonewiki user remove).
-	grantsCache struct {
-		sync.Mutex
-		path, stamp string
-		all         []Grant
-	}
-	// grantsMu with the file lock: one change of the connections at a time,
-	// the server's and a command's.
-	grantsMu sync.Mutex
 	// digestState: .zone/digest.json, user → digestSent. Lost with Zonewiki's
 	// folder, the next morning's mail tells of the last day.
 	digestState struct {
@@ -373,11 +302,6 @@ type Wiki struct {
 	// saw and brought in which tasks, of the counts shown, and of the task
 	// files' setup.
 
-	// TaskFiles: the wiki's task files (package taskfiles): where they are,
-	// reading them, and writing them under their lock. What the store needs
-	// of Zonewiki it is handed by newTaskStore: the wiki's folder, its users,
-	// who may write, the clock, and how a write is committed.
-	TaskFiles *taskfiles.Store
 	// seenBy: the comments and history entries Zonewiki took out of the
 	// tasks' files or was about to replace, as it had them, so the undo that
 	// sends them back is believed. In memory, the oldest forgotten past
@@ -436,12 +360,6 @@ type Wiki struct {
 		Wiki, commit string
 		Timer        *time.Timer
 	}
-
-	// spaceLists: the made spaces' lists by name, and the look at the
-	// files they were read with (spaceListNames, spacelists.go): what a
-	// commit message names only to who sees a space's tasks (HideNames),
-	// asked for every commit shown. Replaced whole.
-	spaceLists atomic.Pointer[tasksyntax.SpaceListBook]
 }
 
 // Asks for a reset link by mail a client makes in an hour, at most,
@@ -463,15 +381,14 @@ func NewWiki() *Wiki {
 		WriteIndexFiles:  true,
 	}
 	wk.Store = store.New(wk.committed, wk.settingsTaken)
+	wk.Access = newAccess(wk.Store, wk.catchUpTasks, wk.carryTaskFiles)
 	wk.UploadTickets.ByHash = map[string]UploadTicket{}
 
 	wk.SignupsByClient, wk.SignupsInAll = newHourlyCap(signupsPerClient), newHourlyCap(signupsPerHour)
 	wk.linksMade = newHourlyCap(LinksPerHour)
 	wk.ResetsByClient = newHourlyCap(resetsPerClient)
-	wk.AuthCodes.ByHash = map[string]AuthCode{}
 	wk.digestKick = make(chan struct{}, 1)
 
-	wk.TaskFiles = wk.newTaskStore()
 	wk.brought.by = map[string]string{}
 	wk.countsKept.of = map[string]*tasklogic.UserCounts{}
 

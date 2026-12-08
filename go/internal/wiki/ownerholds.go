@@ -49,8 +49,8 @@ func (u unreadableTasks) Error() string { return string(u) + " can't be read" }
 // its task folder and that folder's lists/ that are there but are no
 // folder (a link: Zonewiki writes none) are unreadableTasks too, so no removal follows a link out
 // of the wiki (removePlaceFolder).
-func (wk *Wiki) ownerHolds(owner Owner) (ownerHeld, error) {
-	store := wk.TaskFiles
+func (ac *Access) ownerHolds(owner Owner) (ownerHeld, error) {
+	store := ac.TaskFiles
 	folder := filepath.ToSlash(store.Folder(owner))
 	rel := path.Join(folder, taskfiles.DirName)
 	for _, f := range []string{folder, rel, path.Join(rel, taskfiles.ListsDirName)} {
@@ -145,10 +145,10 @@ func listFolders(dir, rel string) ([]string, error) {
 // lists nobody sees, is told it has ended, and who names a private space
 // of theirs that isn't there (removed or never made, told alike) that it
 // isn't (MayWriteTasksAt refuses both).
-func (wk *Wiki) MayPutAt(user Asker, owner Owner) error {
-	p := wk.OwnerPlace(owner)
-	if wk.seesTasksAt(user, p) || wk.closedTo(p, user) || wk.Own(p, user) && wk.settingsOf(user).SpaceGoneIn(p) {
-		return wk.MayWriteTasksAt(user, p)
+func (ac *Access) MayPutAt(user Asker, owner Owner) error {
+	p := ac.OwnerPlace(owner)
+	if ac.seesTasksAt(user, p) || ac.closedTo(p, user) || ac.Own(p, user) && ac.settingsOf(user).SpaceGoneIn(p) {
+		return ac.MayWriteTasksAt(user, p)
 	}
 	if g, ok := owner.Group(); ok {
 		return refusal.Refuse(msgListGroupNotMember, g)

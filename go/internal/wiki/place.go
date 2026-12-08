@@ -95,8 +95,8 @@ func spaceTopByName(folder string) bool {
 // privateTop: folder is a private space's own folder,
 // spaces/~/<user>/<name> as PlaceOf finds the space (PlaceAt), in any
 // case it folds.
-func (wk *Wiki) privateTop(folder string) bool {
-	p := wk.PlaceOf(folder + "/x")
+func (ac *Access) privateTop(folder string) bool {
+	p := ac.PlaceOf(folder + "/x")
 	return p.Space != "" && strings.EqualFold(p.Folder(), folder)
 }
 
@@ -105,11 +105,11 @@ func (wk *Wiki) privateTop(folder string) bool {
 // (ClaimUnsaved), where the files a new task's dialog sends wait for the
 // task and are committed as theirs alone; else the main space's (a task
 // deleted for good there).
-func (wk *Wiki) taskFilesOwner(id string) Owner {
-	if t := wk.TaskFiles.Find(id); t != nil && t.ID == id {
+func (ac *Access) taskFilesOwner(id string) Owner {
+	if t := ac.TaskFiles.Find(id); t != nil && t.ID == id {
 		return t.Owner
 	}
-	if by := wk.unsavedBy(id); by != "" {
+	if by := ac.unsavedBy(id); by != "" {
 		return taskmodel.UserOwner(by)
 	}
 	return taskmodel.SharedOwner
@@ -119,9 +119,9 @@ func (wk *Wiki) taskFilesOwner(id string) Owner {
 // a page's place's as uploads says; a task's (PlaceOfTask) in the
 // folder of the task's space (taskFilesOwner), whose address uploads
 // keeps. ok false for no one's, which keeps none.
-func (wk *Wiki) keptFolder(p Place) (string, bool) {
+func (ac *Access) keptFolder(p Place) (string, bool) {
 	if p.Kind == place.OfTask {
-		return place.TaskFilesFolder(wk.taskFilesOwner(p.Name), p.Name) + "/_assets", true
+		return place.TaskFilesFolder(ac.taskFilesOwner(p.Name), p.Name) + "/_assets", true
 	}
 	return p.Uploads()
 }
@@ -129,9 +129,9 @@ func (wk *Wiki) keptFolder(p Place) (string, bool) {
 // taskFolderAnywhere: some space's folder holds a folder of the task id's
 // files (_tasks/files/<id> at the top or in spaces/*/), as the file system
 // spells it: an id whose files are there, a deleted task's among them.
-func (wk *Wiki) taskFolderAnywhere(id string) bool {
-	for _, folder := range wk.taskFilesFolders() {
-		if _, err := os.Lstat(filepath.Join(wk.Cfg.Data, filepath.FromSlash(folder), id)); err == nil {
+func (ac *Access) taskFolderAnywhere(id string) bool {
+	for _, folder := range ac.taskFilesFolders() {
+		if _, err := os.Lstat(filepath.Join(ac.Cfg.Data, filepath.FromSlash(folder), id)); err == nil {
 			return true
 		}
 	}
@@ -142,10 +142,10 @@ func (wk *Wiki) taskFolderAnywhere(id string) bool {
 // (_tasks/files at the top, spaces/<name>/_tasks/files,
 // spaces/~/<user>/_tasks/files), relative to the wiki, as the file system
 // spells them.
-func (wk *Wiki) taskFilesFolders() []string {
+func (ac *Access) taskFilesFolders() []string {
 	out := []string{place.TaskFilesDir}
-	for _, folder := range wk.foldersOnDisk() {
-		if pagefiles.Exists(filepath.Join(wk.Cfg.Data, filepath.FromSlash(folder), filepath.FromSlash(place.TaskFilesDir))) {
+	for _, folder := range ac.foldersOnDisk() {
+		if pagefiles.Exists(filepath.Join(ac.Cfg.Data, filepath.FromSlash(folder), filepath.FromSlash(place.TaskFilesDir))) {
 			out = append(out, folder+"/"+place.TaskFilesDir)
 		}
 	}
@@ -155,10 +155,10 @@ func (wk *Wiki) taskFilesFolders() []string {
 // foldersOnDisk: the folders in spaces/ and in spaces/~/ as the file
 // system spells them, relative to the wiki (spaces/dev, spaces/~/alice),
 // whoever's they are or not: not spaces/~ itself, nor a file.
-func (wk *Wiki) foldersOnDisk() []string {
+func (ac *Access) foldersOnDisk() []string {
 	var out []string
 	for _, dir := range []string{place.SpacesDir, place.UsersDir} {
-		entries, _ := os.ReadDir(filepath.Join(wk.Cfg.Data, filepath.FromSlash(dir)))
+		entries, _ := os.ReadDir(filepath.Join(ac.Cfg.Data, filepath.FromSlash(dir)))
 		for _, e := range entries {
 			if e.IsDir() && dir+"/"+e.Name() != place.UsersDir {
 				out = append(out, dir+"/"+e.Name())
@@ -184,17 +184,17 @@ func (wk *Wiki) foldersOnDisk() []string {
 // case: where file names don't tell case apart, "Spaces/~/Alice" is
 // spaces/~/alice, and so is "SPACES" or "ſpaces" (ſ is an s to a
 // case-insensitive volume, which folds case as EqualFold does).
-func (wk *Wiki) PlaceOf(rel string) Place { return wk.placeOf(rel, true) }
+func (ac *Access) PlaceOf(rel string) Place { return ac.placeOf(rel, true) }
 
 // placeApart: the place of the page slug as PlaceOf says it but for the
 // wiki's guide's pulls (wikiGuidePulls): where the page is kept by its
 // path, a page of the main space's folder the main space's whether or not
 // a line "@page.md" of the guide pulls it in (guidePullsRefused).
-func (wk *Wiki) placeApart(slug string) Place { return wk.placeOf(slug, false) }
+func (ac *Access) placeApart(slug string) Place { return ac.placeOf(slug, false) }
 
 // placeOf: PlaceOf, the wiki's guide's pulls counted or not (pulls).
-func (wk *Wiki) placeOf(rel string, pulls bool) Place {
-	s := wk.Settings()
+func (ac *Access) placeOf(rel string, pulls bool) Place {
+	s := ac.Settings()
 	if s == nil || s.Users == nil { // no settings yet: a text function's test
 		return place.Everyone()
 	}
@@ -205,7 +205,7 @@ func (wk *Wiki) placeOf(rel string, pulls bool) Place {
 	switch {
 	case place.ClosedDir(dir) != "":
 		return Place{Kind: place.OfNoOne}
-	case !strings.EqualFold(dir, place.SpacesDir) && wk.wikiGuide(path.Clean(rel), dir, found, pulls):
+	case !strings.EqualFold(dir, place.SpacesDir) && ac.wikiGuide(path.Clean(rel), dir, found, pulls):
 		return Place{Kind: place.OfGuide}
 	case !strings.EqualFold(dir, place.SpacesDir):
 		return place.Everyone()
@@ -230,11 +230,11 @@ func (wk *Wiki) placeOf(rel string, pulls bool) Place {
 // wiki's guide: the page wiki-guide or a guide's file (AGENTS.md,
 // CLAUDE.md) at the top, in any case, as guidePage takes them, or a page
 // they pull in (wikiGuidePulls) as it is spelled, where pulls.
-func (wk *Wiki) wikiGuide(clean, dir string, found, pulls bool) bool {
+func (ac *Access) wikiGuide(clean, dir string, found, pulls bool) bool {
 	if !found && (strings.EqualFold(dir, GuideSlug) || GuideFiles[strings.ToLower(dir)+".md"]) {
 		return true
 	}
-	return pulls && wk.Cfg != nil && wk.wikiGuidePulls()[strings.TrimSuffix(clean, ".md")]
+	return pulls && ac.Cfg != nil && ac.wikiGuidePulls()[strings.TrimSuffix(clean, ".md")]
 }
 
 // inMainFolder: rel (slash-separated, cleaned, relative to the wiki) lies
@@ -273,8 +273,8 @@ func spacePlace(name string) Place {
 // Zonewiki spells it, and whether rel is the name of spaces/. Not a path in
 // spaces/ that is no one's (spaces/~/ghost/x, spaces/x_y/z): whether that is
 // a user's depends on who the users are, which a refusal doesn't tell.
-func (wk *Wiki) keptNowhere(rel string) (folder string, spaces, ok bool) {
-	if s := wk.Settings(); s == nil || s.Users == nil {
+func (ac *Access) keptNowhere(rel string) (folder string, spaces, ok bool) {
+	if s := ac.Settings(); s == nil || s.Users == nil {
 		return "", false, false
 	}
 	dir, _, found := strings.Cut(path.Clean(rel), "/")
@@ -306,8 +306,8 @@ func (wk *Wiki) keptNowhere(rel string) (folder string, spaces, ok bool) {
 // Kelvin-sign Kit is no one's in the past. For the doors that read the past
 // alone (CanSeeInHistory): what lies in those folders now is PlaceOf's, no
 // one's.
-func (wk *Wiki) HistoryPlaceOf(rel string) Place {
-	s := wk.Settings()
+func (ac *Access) HistoryPlaceOf(rel string) Place {
+	s := ac.Settings()
 	dir, rest, _ := strings.Cut(path.Clean(rel), "/")
 	name, after, inside := strings.Cut(place.ASCIILower(rest), "/")
 	user, _, in := strings.Cut(after, "/")
@@ -325,7 +325,7 @@ func (wk *Wiki) HistoryPlaceOf(rel string) Place {
 	case place.ASCIILower(dir) == place.SpacesDir, strings.EqualFold(dir, place.SpacesDir):
 		return Place{Kind: place.OfNoOne} // a spelling the name check (:(icase), A–Z alone) can't find
 	}
-	return wk.PlaceOf(rel)
+	return ac.PlaceOf(rel)
 }
 
 // OnePast: files at a and at b (as git names them) are in one place as
@@ -334,16 +334,16 @@ func (wk *Wiki) HistoryPlaceOf(rel string) Place {
 // its own path): a rename between them is one a page's history follows,
 // one between two places a move to another space, where its history
 // starts (GitLog).
-func (wk *Wiki) OnePast(a, b string) bool {
-	return wk.HistoryPlaceOf(a).SpaceOfPast() == wk.HistoryPlaceOf(b).SpaceOfPast()
+func (ac *Access) OnePast(a, b string) bool {
+	return ac.HistoryPlaceOf(a).SpaceOfPast() == ac.HistoryPlaceOf(b).SpaceOfPast()
 }
 
 // inFormerFolders: with users, rel (a slug, or a file as git names it)
 // lies in private/ or groups/ at the wiki's top, in any case as PlaceOf
 // reads it: what is left there is no one's, and no one's change writes it
 // (pagesToRewrite). A page of the name at the top is no part of it.
-func (wk *Wiki) inFormerFolders(rel string) bool {
-	if s := wk.Settings(); s == nil || s.Users == nil {
+func (ac *Access) inFormerFolders(rel string) bool {
+	if s := ac.Settings(); s == nil || s.Users == nil {
 		return false
 	}
 	dir, _, found := strings.Cut(path.Clean(rel), "/")
@@ -357,8 +357,8 @@ func (wk *Wiki) inFormerFolders(rel string) bool {
 // "spaces/~/Alice"; of no user; everyone's; no one's), and the place then
 // no one's: what it gives is PlaceOf's answer, never a place PlaceOf
 // wouldn't give.
-func (wk *Wiki) PlaceAt(folder string) (Place, bool) {
-	if p := wk.PlaceOf(folder + "/x"); p.Folder() != "" && p.Folder() == folder {
+func (ac *Access) PlaceAt(folder string) (Place, bool) {
+	if p := ac.PlaceOf(folder + "/x"); p.Folder() != "" && p.Folder() == folder {
 		return p, true
 	}
 	return Place{}, false
@@ -369,8 +369,8 @@ func (wk *Wiki) PlaceAt(folder string) (Place, bool) {
 // group's place. ok false for any other name, and the place no one's: a
 // name no group can have, and above all a personal space's ("~alice",
 // whose SpaceFolder spaces/~alice is no one's), which is never a group's.
-func (wk *Wiki) GroupPlace(group string) (Place, bool) {
-	if p, ok := wk.PlaceAt(place.SpaceFolder(group)); ok && p.Kind == place.OfSpace {
+func (ac *Access) GroupPlace(group string) (Place, bool) {
+	if p, ok := ac.PlaceAt(place.SpaceFolder(group)); ok && p.Kind == place.OfSpace {
 		return p, true
 	}
 	return Place{}, false
@@ -381,13 +381,13 @@ func (wk *Wiki) GroupPlace(group string) (Place, bool) {
 // private space the space book can't read (PrivateUnread) that space's,
 // whose lists no one reads while it can't (seesTasksAt): no list, never
 // its user's own.
-func (wk *Wiki) listsOwnerAt(path string) Owner {
-	p := wk.PlaceOf(path)
+func (ac *Access) listsOwnerAt(path string) Owner {
+	p := ac.PlaceOf(path)
 	if p.Kind != place.OfUser || p.Space != "" {
 		return p.ListsOwner()
 	}
 	below, _ := strings.CutPrefix(strings.ToLower(path), place.UserFolder(p.Name)+"/")
-	if space, unread := wk.Settings().Spaces().PrivateUnread(p.Name, below); unread {
+	if space, unread := ac.Settings().Spaces().PrivateUnread(p.Name, below); unread {
 		return taskmodel.PrivateSpaceOwner(p.Name, space)
 	}
 	return p.ListsOwner()
@@ -397,7 +397,7 @@ func (wk *Wiki) listsOwnerAt(path string) Owner {
 // (AddressFolder the other way: "spaces/~alice", "spaces/~alice/journal",
 // "spaces/dev", "" for the main space's); ok false, the place no one's,
 // for a folder that is no place's.
-func (wk *Wiki) addressedPlace(folder string) (Place, bool) {
+func (ac *Access) addressedPlace(folder string) (Place, bool) {
 	if folder == "" {
 		return place.Everyone(), true
 	}
@@ -405,7 +405,7 @@ func (wk *Wiki) addressedPlace(folder string) (Place, bool) {
 	if !ok {
 		return Place{}, false
 	}
-	return wk.PlaceAt(place.AddressedFolder(name))
+	return ac.PlaceAt(place.AddressedFolder(name))
 }
 
 // OwnerPlace: the place of the tasks and lists of owner, as the task store
@@ -415,8 +415,8 @@ func (wk *Wiki) addressedPlace(folder string) (Place, bool) {
 // its file; one OwnerFolder can't file no one's), a group's (Owner.Group)
 // the group's: where a task is kept is who sees it, as for a page
 // (PlaceOf). Without users nothing is anyone's.
-func (wk *Wiki) OwnerPlace(owner Owner) Place {
-	if wk.Settings().Users == nil || owner.Shared() {
+func (ac *Access) OwnerPlace(owner Owner) Place {
+	if ac.Settings().Users == nil || owner.Shared() {
 		return place.Everyone()
 	}
 	if g, ok := owner.Group(); ok {
@@ -436,20 +436,20 @@ func (wk *Wiki) OwnerPlace(owner Owner) Place {
 // file so named, a folder spelled as no user's is (spaces/~alice/), or
 // spaces/~ itself as a file. What else lies in spaces/ that no one sees is
 // StraySpaces'.
-func (wk *Wiki) StrayPrivate() []string {
-	if wk.Settings().Users == nil {
+func (ac *Access) StrayPrivate() []string {
+	if ac.Settings().Users == nil {
 		return nil
 	}
 	var stray []string
-	entries, _ := os.ReadDir(filepath.Join(wk.Cfg.Data, place.SpacesDir))
+	entries, _ := os.ReadDir(filepath.Join(ac.Cfg.Data, place.SpacesDir))
 	for _, e := range entries {
 		if strings.HasPrefix(e.Name(), place.UserMark) && (e.Name() != place.UserMark || !e.IsDir()) {
 			stray = append(stray, place.SpaceFolder(e.Name()))
 		}
 	}
-	entries, _ = os.ReadDir(filepath.Join(wk.Cfg.Data, filepath.FromSlash(place.UsersDir)))
+	entries, _ = os.ReadDir(filepath.Join(ac.Cfg.Data, filepath.FromSlash(place.UsersDir)))
 	for _, e := range entries {
-		if !e.IsDir() || wk.Settings().Users[strings.ToLower(e.Name())] == nil {
+		if !e.IsDir() || ac.Settings().Users[strings.ToLower(e.Name())] == nil {
 			stray = append(stray, place.UserFolder(e.Name()))
 		}
 	}
@@ -469,8 +469,8 @@ func folderUser(rel string) (string, bool) {
 // spaces' (SpaceName: not the users' folder, ~), A–Z, whatever the spaces'
 // files say: a folder with no file is a space, no one's. No spaces/ is
 // none; one that can't be listed is the error too, with what was read.
-func (wk *Wiki) madeSpacesOnDisk() ([]string, error) {
-	entries, err := os.ReadDir(filepath.Join(wk.Cfg.Data, place.SpacesDir))
+func (ac *Access) madeSpacesOnDisk() ([]string, error) {
+	entries, err := os.ReadDir(filepath.Join(ac.Cfg.Data, place.SpacesDir))
 	if errors.Is(err, os.ErrNotExist) {
 		err = nil
 	}
@@ -485,19 +485,19 @@ func (wk *Wiki) madeSpacesOnDisk() ([]string, error) {
 
 // spacesFolderStat: spaces/ as it is on disk (nil when it isn't there),
 // whose time changes when a folder in it comes or goes.
-func (wk *Wiki) spacesFolderStat() os.FileInfo {
-	st, _ := os.Stat(filepath.Join(wk.Cfg.Data, place.SpacesDir))
+func (ac *Access) spacesFolderStat() os.FileInfo {
+	st, _ := os.Stat(filepath.Join(ac.Cfg.Data, place.SpacesDir))
 	return st
 }
 
 // ClosedFolders: the folders at the wiki's top that, with users, are no
 // one's (private/, groups/) and are there, by their names as on disk, for
 // a warning at start: what lies in them no one sees.
-func (wk *Wiki) ClosedFolders() []string {
-	if wk.Settings().Users == nil {
+func (ac *Access) ClosedFolders() []string {
+	if ac.Settings().Users == nil {
 		return nil
 	}
-	entries, _ := os.ReadDir(wk.Cfg.Data)
+	entries, _ := os.ReadDir(ac.Cfg.Data)
 	var found []string
 	for _, e := range entries {
 		if place.ClosedDir(e.Name()) != "" {
@@ -619,9 +619,9 @@ const strayMarksShown = 20
 // what Zonewiki lists, opens, searches and re-points links on none of, for
 // a warning at start (StrayMarksLine) and the dry run. IterPages' walk,
 // what it skips handed back.
-func (wk *Wiki) StrayMarks() []string {
+func (ac *Access) StrayMarks() []string {
 	var found []string
-	wk.walkPages("", func(PageFile) bool { return true }, func(rel string) { found = append(found, rel) })
+	ac.walkPages("", func(PageFile) bool { return true }, func(rel string) { found = append(found, rel) })
 	slices.Sort(found)
 	return found
 }
@@ -630,7 +630,7 @@ func (wk *Wiki) StrayMarks() []string {
 // each as given, the first strayMarksShown of them), and what to do; ""
 // for none. An earlier Zonewiki, whose rename re-points the links, is
 // named only while it opens the wiki: its format on disk before 2.
-func (wk *Wiki) StrayMarksLine(paths []string) string {
+func (ac *Access) StrayMarksLine(paths []string) string {
 	if len(paths) == 0 {
 		return ""
 	}
@@ -639,7 +639,7 @@ func (wk *Wiki) StrayMarksLine(paths []string) string {
 		shown = append(slices.Clone(paths[:strayMarksShown]), fmt.Sprintf("and %d more", n-strayMarksShown))
 	}
 	todo := `Rename each without the "~"; the links to it then need re-pointing by hand`
-	if format, err := wk.ReadWikiFormat(); err == nil && format < store.SpacesFormat {
+	if format, err := ac.ReadWikiFormat(); err == nil && format < store.SpacesFormat {
 		todo += ", unless it is renamed in an earlier Zonewiki first, which re-points them"
 	}
 	return fmt.Sprintf(`%s: a "~" in the name, where only a user's folder in %s/ may start with one (%s/), so Zonewiki doesn't `+

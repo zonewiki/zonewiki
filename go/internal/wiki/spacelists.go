@@ -30,20 +30,20 @@ import (
 // spaces/ can't be listed or a registry there can't be read (ReadListsStrict;
 // one that isn't there has no lists): their names aren't known, and nothing
 // is kept.
-func (wk *Wiki) spaceListNames() (names map[string][]Owner, ok bool) {
-	if wk.Settings().Users == nil {
+func (ac *Access) spaceListNames() (names map[string][]Owner, ok bool) {
+	if ac.Settings().Users == nil {
 		return nil, true
 	}
-	spaces, err := wk.madeSpacesOnDisk()
+	spaces, err := ac.madeSpacesOnDisk()
 	if err != nil {
 		return nil, false
 	}
-	if b := wk.spaceLists.Load(); b != nil && slices.Equal(b.Spaces, spaces) && b.Look == wk.spaceListsLook(spaces) {
+	if b := ac.spaceLists.Load(); b != nil && slices.Equal(b.Spaces, spaces) && b.Look == ac.spaceListsLook(spaces) {
 		return b.Names, true
 	}
-	b := &tasksyntax.SpaceListBook{Spaces: spaces, Look: wk.spaceListsLook(spaces), Names: map[string][]Owner{}}
+	b := &tasksyntax.SpaceListBook{Spaces: spaces, Look: ac.spaceListsLook(spaces), Names: map[string][]Owner{}}
 	for _, owner := range tasksyntax.SpaceListOwners(spaces) {
-		r, err := wk.TaskFiles.ReadListsStrict(owner)
+		r, err := ac.TaskFiles.ReadListsStrict(owner)
 		if err != nil {
 			return nil, false
 		}
@@ -51,7 +51,7 @@ func (wk *Wiki) spaceListNames() (names map[string][]Owner, ok bool) {
 			b.Names[l.Name] = append(b.Names[l.Name], owner)
 		}
 	}
-	wk.spaceLists.Store(b)
+	ac.spaceLists.Store(b)
 	return b.Names, true
 }
 
@@ -60,7 +60,7 @@ func (wk *Wiki) spaceListNames() (names map[string][]Owner, ok bool) {
 // spaces' by its time and size (a change by hand too), and the task
 // store's count of its own writes to them (Word: two within one tick of
 // the file system's clock). A look at each file, not a read.
-func (wk *Wiki) spaceListsLook(spaces []string) string {
+func (ac *Access) spaceListsLook(spaces []string) string {
 	var b strings.Builder
 	add := func(st os.FileInfo) {
 		if st != nil {
@@ -68,12 +68,12 @@ func (wk *Wiki) spaceListsLook(spaces []string) string {
 		}
 		b.WriteByte(' ')
 	}
-	add(wk.spacesFolderStat())
+	add(ac.spacesFolderStat())
 	var places []taskfiles.Place
 	for _, owner := range tasksyntax.SpaceListOwners(spaces) {
-		st, _ := os.Stat(wk.TaskFiles.ListsPath(owner))
+		st, _ := os.Stat(ac.TaskFiles.ListsPath(owner))
 		add(st)
 		places = append(places, taskfiles.Place{Owner: owner})
 	}
-	return b.String() + wk.TaskFiles.Word(taskfiles.Everyone, places)
+	return b.String() + ac.TaskFiles.Word(taskfiles.Everyone, places)
 }

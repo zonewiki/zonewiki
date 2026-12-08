@@ -39,22 +39,22 @@ import (
 // wiki" (the main space while its everyone is in it), "the space Wiki
 // (anna, bo)" (the main space without), "@dev (anna, bo)", "only alice",
 // "nobody".
-func (wk *Wiki) PlaceWho(p Place) said {
+func (ac *Access) PlaceWho(p Place) said {
 	switch p.Kind {
 	case place.OfEveryone:
-		if wk.everyoneIn(p) {
+		if ac.everyoneIn(p) {
 			return msgPlaceWhoEveryone.With()
 		}
-		if seers := wk.PlaceSeers(p); len(seers) > 0 {
-			return msgPlaceWhoMain.With(wk.mainTitle(), namesOr(seers, 8))
+		if seers := ac.PlaceSeers(p); len(seers) > 0 {
+			return msgPlaceWhoMain.With(ac.mainTitle(), namesOr(seers, 8))
 		}
-		return msgPlaceWhoMain.With(wk.mainTitle(), msgPlaceWhoNobody.With())
+		return msgPlaceWhoMain.With(ac.mainTitle(), msgPlaceWhoNobody.With())
 	case place.OfGuide:
 		return msgPlaceWhoGuide.With()
 	case place.OfUser:
 		return msgPlaceWhoUser.With(p.Name)
 	case place.OfSpace:
-		if seers := wk.PlaceSeers(p); len(seers) > 0 {
+		if seers := ac.PlaceSeers(p); len(seers) > 0 {
 			return msgPlaceWhoGroup.With(p.Name, namesOr(seers, 8))
 		}
 		return msgPlaceWhoGroup.With(p.Name, msgPlaceWhoNobody.With())
@@ -71,21 +71,21 @@ func (wk *Wiki) PlaceWho(p Place) said {
 // number), without a verb and with one ("@dev sees", "@family and bob
 // see"). Read from the place's member list, whatever it says, so the main
 // space is said by its list too.
-func (wk *Wiki) spaceWords(p Place) (title, list, sees fmt.Stringer) {
+func (ac *Access) spaceWords(p Place) (title, list, sees fmt.Stringer) {
 	switch p.Kind {
 	case place.OfEveryone:
 		title = tasksyntax.MsgSpaceMain.With()
-		if t := wk.mainTitle(); t != people.MainSpaceTitle {
+		if t := ac.mainTitle(); t != people.MainSpaceTitle {
 			title = tasksyntax.NameList(t)
 		}
 	case place.OfUser:
 		title = msgSpacePersonal.With(p.Name)
 		if p.Space != "" {
-			title = tasksyntax.NameList(wk.privateTitle(p)) // a private space, by its title
+			title = tasksyntax.NameList(ac.privateTitle(p)) // a private space, by its title
 		}
 	case place.OfSpace:
 		title = tasksyntax.NameList(p.Name)
-		if sp, ok := wk.Space(p.Name); ok && sp.Title != "" {
+		if sp, ok := ac.Space(p.Name); ok && sp.Title != "" {
 			title = tasksyntax.NameList(sp.Title)
 		}
 	case place.OfGuide:
@@ -94,7 +94,7 @@ func (wk *Wiki) spaceWords(p Place) (title, list, sees fmt.Stringer) {
 	default:
 		title = msgPlaceWhoNobody.With()
 	}
-	l, _ := wk.members(p)
+	l, _ := ac.members(p)
 	list, sees = listWords(l)
 	return title, list, sees
 }
@@ -127,8 +127,8 @@ func listWords(l memberList) (list, sees fmt.Stringer) {
 // highest role, those that own among who writes ("everyone reads, @hr
 // writes"; more than eight of a role by their number); ok false where no
 // entry reads, which WhoSees says.
-func (wk *Wiki) whoReadsWrites(p Place) (string, bool) {
-	l, _ := wk.members(p)
+func (ac *Access) whoReadsWrites(p Place) (string, bool) {
+	l, _ := ac.members(p)
 	roles := map[string]SpaceRole{}
 	var order []string
 	for _, e := range l.Entries() {
@@ -177,8 +177,8 @@ func roleSaid(entries []string, reads bool) string {
 // WhoSees: who sees what is kept at p, by its member list (PlaceSeers), as
 // a sentence's start: "anna, bo and carol see", "anna sees", "14 people
 // see", "nobody sees".
-func (wk *Wiki) WhoSees(p Place) string {
-	who := wk.PlaceSeers(p)
+func (ac *Access) WhoSees(p Place) string {
+	who := ac.PlaceSeers(p)
 	switch {
 	case len(who) == 0:
 		return "nobody sees"
@@ -192,8 +192,8 @@ func (wk *Wiki) WhoSees(p Place) string {
 
 // everyoneIn: the main space p takes in everyone who uses the wiki: its
 // list has everyone in it (or the wiki has no users).
-func (wk *Wiki) everyoneIn(p Place) bool {
-	list, _ := wk.members(p)
+func (ac *Access) everyoneIn(p Place) bool {
+	list, _ := ac.members(p)
 	return slices.ContainsFunc(list.Entries(), memberEntry.Anyone)
 }
 
@@ -202,8 +202,8 @@ func (wk *Wiki) everyoneIn(p Place) bool {
 // title isn't its name, the name too ("The garden (garden)"). A title is
 // anyone's to give, the name its own: two spaces of one title are told
 // apart, and one made to look like another is seen for what it is.
-func (wk *Wiki) SpaceLabel(p Place) string {
-	title := wk.SpaceTitle(p)
+func (ac *Access) SpaceLabel(p Place) string {
+	title := ac.SpaceTitle(p)
 	if p.Kind == place.OfSpace && title != p.Name {
 		return title + " (" + p.Name + ")"
 	}
@@ -214,14 +214,14 @@ func (wk *Wiki) SpaceLabel(p Place) string {
 // title as the questions say it (spaceWords), a made space's with its
 // name (SpaceLabel), so two spaces of one title are told apart, a private
 // space besides the personal one by 🔒 and its title.
-func (wk *Wiki) offeredTitle(p Place) string {
+func (ac *Access) offeredTitle(p Place) string {
 	switch {
 	case p.Kind == place.OfSpace:
-		return wk.SpaceLabel(p)
+		return ac.SpaceLabel(p)
 	case p.Kind == place.OfUser && p.Space != "":
-		return "🔒 " + wk.privateTitle(p)
+		return "🔒 " + ac.privateTitle(p)
 	}
-	title, _, _ := wk.spaceWords(p)
+	title, _, _ := ac.spaceWords(p)
 	return title.String()
 }
 
@@ -229,8 +229,8 @@ func (wk *Wiki) offeredTitle(p Place) string {
 // list's or a page's For, search's Where) calls it, for user: its title
 // where one is set and user is in it, as Share… says it (offeredTitle),
 // else "The main space".
-func (wk *Wiki) MainLabel(user Asker) string {
-	if t := wk.mainTitle(); t != people.MainSpaceTitle && wk.Sees(place.Everyone(), user) {
+func (ac *Access) MainLabel(user Asker) string {
+	if t := ac.mainTitle(); t != people.MainSpaceTitle && ac.Sees(place.Everyone(), user) {
 		return t
 	}
 	return "The main space"
@@ -246,17 +246,17 @@ func goneSaid(p Place) said { return msgListNoPrivateSpace.With(p.Space) }
 // title (Wiki by default), a made space's (its name by default), a
 // private space's (privateTitle: the personal space "Private"); "" for
 // any other place.
-func (wk *Wiki) SpaceTitle(p Place) string {
+func (ac *Access) SpaceTitle(p Place) string {
 	switch p.Kind {
 	case place.OfEveryone:
-		return wk.mainTitle()
+		return ac.mainTitle()
 	case place.OfSpace:
-		if sp, ok := wk.Space(p.Name); ok {
+		if sp, ok := ac.Space(p.Name); ok {
 			return sp.Title
 		}
 		return p.Name
 	case place.OfUser:
-		return wk.privateTitle(p)
+		return ac.privateTitle(p)
 	}
 	return ""
 }
@@ -267,11 +267,11 @@ func (wk *Wiki) SpaceTitle(p Place) string {
 // place, for SpaceTitle and the words that carry no Wiki (folderLabel),
 // so a private space is called as the personal one is. A title, never a
 // key: what names the space is its name.
-func (wk *Wiki) privateTitle(p Place) string {
+func (ac *Access) privateTitle(p Place) string {
 	if p.Space == "" {
 		return "Private"
 	}
-	if k := wk.Settings().Spaces().PrivateKept(p.Name, p.Space); k != nil && k.Broken == "" && k.Title != "" {
+	if k := ac.Settings().Spaces().PrivateKept(p.Name, p.Space); k != nil && k.Broken == "" && k.Title != "" {
 		return k.Title
 	}
 	return p.Space
@@ -284,28 +284,28 @@ func (wk *Wiki) privateTitle(p Place) string {
 // (garden)", "Private (work)"), as a title is anyone's to give and a space
 // made to look like another is seen for what it is; and where it is
 // another's title and name (namedLabel), so no two show one label.
-func (wk *Wiki) MarkLabel(p Place, user Asker) string {
-	label := wk.SpaceTitle(p)
+func (ac *Access) MarkLabel(p Place, user Asker) string {
+	label := ac.SpaceTitle(p)
 	if p.Kind != place.OfSpace && (p.Kind != place.OfUser || p.Space == "") {
 		return label
 	}
-	others := append(wk.SpacePlaces(user), wk.PrivatePlaces(user)...)
-	if !strings.EqualFold(label, wk.mainTitle()) && !slices.ContainsFunc(others, func(q Place) bool {
-		return q != p && (strings.EqualFold(label, wk.SpaceTitle(q)) || strings.EqualFold(label, wk.namedLabel(q)))
+	others := append(ac.SpacePlaces(user), ac.PrivatePlaces(user)...)
+	if !strings.EqualFold(label, ac.mainTitle()) && !slices.ContainsFunc(others, func(q Place) bool {
+		return q != p && (strings.EqualFold(label, ac.SpaceTitle(q)) || strings.EqualFold(label, ac.namedLabel(q)))
 	}) {
 		return label
 	}
-	return wk.namedLabel(p)
+	return ac.namedLabel(p)
 }
 
 // namedLabel: the space p's title with its name, as MarkLabel says it where
 // the title alone is another's, or another's title and name ("X (b)"): a
 // made space's SpaceLabel, a private space's "title (name)".
-func (wk *Wiki) namedLabel(p Place) string {
+func (ac *Access) namedLabel(p Place) string {
 	if p.Kind == place.OfUser && p.Space != "" {
-		return wk.SpaceTitle(p) + " (" + p.Space + ")"
+		return ac.SpaceTitle(p) + " (" + p.Space + ")"
 	}
-	return wk.SpaceLabel(p)
+	return ac.SpaceLabel(p)
 }
 
 // HomeURL: where the home of the space p is opened: the main space's /,
@@ -326,12 +326,12 @@ func HomeURL(p Place) string {
 // SpaceOrder: the names of the made spaces user is in (SpacePlaces), in
 // the order a view of tasks over several spaces shows them (OpenOrder): by
 // title, A–Z whatever the case, then by name.
-func (wk *Wiki) SpaceOrder(user Asker) []string {
-	places := wk.SpacePlaces(user)
+func (ac *Access) SpaceOrder(user Asker) []string {
+	places := ac.SpacePlaces(user)
 	title := make(map[string]string, len(places))
 	names := make([]string, len(places))
 	for i, p := range places {
-		names[i], title[p.Name] = p.Name, strings.ToLower(wk.SpaceTitle(p))
+		names[i], title[p.Name] = p.Name, strings.ToLower(ac.SpaceTitle(p))
 	}
 	slices.SortStableFunc(names, func(a, b string) int { return cmp.Or(strings.Compare(title[a], title[b]), strings.Compare(a, b)) })
 	return names
@@ -341,13 +341,13 @@ func (wk *Wiki) SpaceOrder(user Asker) []string {
 // that is given it: "" for the wiki's guide, "the guide of the space
 // Recipes, written by its owners" for a space's, "your own guide" in a
 // personal space.
-func (wk *Wiki) GuideWhose(slug string) string {
-	if wk.Settings().Users == nil {
+func (ac *Access) GuideWhose(slug string) string {
+	if ac.Settings().Users == nil {
 		return "" // no spaces: every guide is the wiki's one user's
 	}
-	switch p := wk.PlaceOf(slug); p.Kind {
+	switch p := ac.PlaceOf(slug); p.Kind {
 	case place.OfEveryone, place.OfSpace:
-		return "the guide of the space " + wk.SpaceTitle(p) + ", written by its owners"
+		return "the guide of the space " + ac.SpaceTitle(p) + ", written by its owners"
 	case place.OfUser:
 		return "your own guide"
 	}
@@ -355,8 +355,8 @@ func (wk *Wiki) GuideWhose(slug string) string {
 }
 
 // mainTitle: what the main space is called (its file's title, else Wiki).
-func (wk *Wiki) mainTitle() string {
-	if sp, ok := wk.MainSpace(); ok {
+func (ac *Access) mainTitle() string {
+	if sp, ok := ac.MainSpace(); ok {
 		return sp.Title
 	}
 	return people.MainSpaceTitle
@@ -368,18 +368,18 @@ func (wk *Wiki) mainTitle() string {
 // ("" for a page of a main space everyone is in): what an assistant must
 // know before it quotes the page elsewhere, or links to it from a page more
 // people read.
-func (wk *Wiki) PageSeenBy(slug string) string {
-	switch p := wk.PlaceOf(slug); p.Kind {
+func (ac *Access) PageSeenBy(slug string) string {
+	switch p := ac.PlaceOf(slug); p.Kind {
 	case place.OfEveryone:
-		if !wk.everyoneIn(p) {
-			return "\nseen by: the space " + wk.mainTitle() + " only, the main space (" +
-				strings.TrimSuffix(strings.TrimSuffix(wk.WhoSees(p), " sees"), " see") + "). Not for a page or task outside it"
+		if !ac.everyoneIn(p) {
+			return "\nseen by: the space " + ac.mainTitle() + " only, the main space (" +
+				strings.TrimSuffix(strings.TrimSuffix(ac.WhoSees(p), " sees"), " see") + "). Not for a page or task outside it"
 		}
 	case place.OfUser:
 		return "\nseen by: only " + p.Name + " (a private page, in " + p.Folder() + "/)"
 	case place.OfSpace:
-		return "\nseen by: the space " + wk.SpaceTitle(p) + " (" + wk.entriesSaid(p) + ": " +
-			strings.TrimSuffix(strings.TrimSuffix(wk.WhoSees(p), " sees"), " see") +
+		return "\nseen by: the space " + ac.SpaceTitle(p) + " (" + ac.entriesSaid(p) + ": " +
+			strings.TrimSuffix(strings.TrimSuffix(ac.WhoSees(p), " sees"), " see") +
 			"; its folder is " + p.Folder() + "/). Not for a page or task outside the space"
 	}
 	return ""
@@ -391,22 +391,22 @@ func (wk *Wiki) PageSeenBy(slug string) string {
 // space Recipes (@family, bob: anna, bob and carol)"; "only alice (a
 // private list, in spaces/~/alice/)". "" without users, where everyone
 // sees every list.
-func (wk *Wiki) ListSeenBy(owner Owner) string {
-	if wk.Settings().Users == nil {
+func (ac *Access) ListSeenBy(owner Owner) string {
+	if ac.Settings().Users == nil {
 		return ""
 	}
-	p := wk.OwnerPlace(owner)
-	who := strings.TrimSuffix(strings.TrimSuffix(wk.WhoSees(p), " sees"), " see")
+	p := ac.OwnerPlace(owner)
+	who := strings.TrimSuffix(strings.TrimSuffix(ac.WhoSees(p), " sees"), " see")
 	switch p.Kind {
 	case place.OfEveryone:
-		if wk.everyoneIn(p) {
+		if ac.everyoneIn(p) {
 			who = "everyone who uses the wiki"
 		}
-		return "the space " + wk.mainTitle() + ", the main space (" + who + ")"
+		return "the space " + ac.mainTitle() + ", the main space (" + who + ")"
 	case place.OfUser:
 		return "only " + p.Name + " (a private list, in " + p.Folder() + "/)"
 	case place.OfSpace:
-		return "the space " + wk.SpaceLabel(p) + " (" + wk.entriesSaid(p) + ": " + who + ")"
+		return "the space " + ac.SpaceLabel(p) + " (" + ac.entriesSaid(p) + ": " + who + ")"
 	}
 	return ""
 }
@@ -414,17 +414,17 @@ func (wk *Wiki) ListSeenBy(owner Owner) string {
 // ListSpaceSaid: the space of a list of owner in a few words, for a line
 // of lists: "the space Wiki, the main space", "the space Recipes"
 // (SpaceLabel), "private: only the user sees it"; "" without users.
-func (wk *Wiki) ListSpaceSaid(owner Owner) string {
-	if wk.Settings().Users == nil {
+func (ac *Access) ListSpaceSaid(owner Owner) string {
+	if ac.Settings().Users == nil {
 		return ""
 	}
-	switch p := wk.OwnerPlace(owner); p.Kind {
+	switch p := ac.OwnerPlace(owner); p.Kind {
 	case place.OfEveryone:
-		return "the space " + wk.mainTitle() + ", the main space"
+		return "the space " + ac.mainTitle() + ", the main space"
 	case place.OfUser:
 		return "private: only the user sees it"
 	case place.OfSpace:
-		return "the space " + wk.SpaceLabel(p)
+		return "the space " + ac.SpaceLabel(p)
 	}
 	return ""
 }
@@ -433,8 +433,8 @@ func (wk *Wiki) ListSpaceSaid(owner Owner) string {
 // names without their roles ("@family, bob"), more than eight by their
 // number; "no entry" for none, or one whose file can't be read, which
 // takes in no one. An ended space's is the list as it stood.
-func (wk *Wiki) entriesSaid(p Place) string {
-	sp, ok := wk.Space(p.Name)
+func (ac *Access) entriesSaid(p Place) string {
+	sp, ok := ac.Space(p.Name)
 	if !ok || sp.Broken != "" || len(sp.Entries) == 0 {
 		return "no entry"
 	}
@@ -452,11 +452,11 @@ func (wk *Wiki) entriesSaid(p Place) string {
 // everyone for the main space's while its everyone is in it, else who is
 // in it, no one for a place that keeps none (no
 // one's: UploadPath refuses it before anything is said).
-func (wk *Wiki) WhoOpens(owner Place) string {
+func (ac *Access) WhoOpens(owner Place) string {
 	switch owner.Kind {
 	case place.OfEveryone:
-		if !wk.everyoneIn(owner) {
-			return "the space " + wk.mainTitle() + "'s: only who is in it can open it"
+		if !ac.everyoneIn(owner) {
+			return "the space " + ac.mainTitle() + "'s: only who is in it can open it"
 		}
 		return "everyone who uses the wiki can open it"
 	case place.OfUser:
@@ -474,21 +474,21 @@ func (wk *Wiki) WhoOpens(owner Place) string {
 // spaces (private/<name>, as the store has them: Owners), then the made
 // spaces they are in as SpacePlaces gives them. What a write aimed at
 // another space is told are its own, which names no space but these.
-func (wk *Wiki) ListSpacesReached(user Asker) []string {
+func (ac *Access) ListSpacesReached(user Asker) []string {
 	var out []string
-	if wk.seesTasksAt(user, place.Everyone()) {
+	if ac.seesTasksAt(user, place.Everyone()) {
 		out = append(out, tasksyntax.AddressMain)
 	}
-	if wk.hasPrivate(user) {
+	if ac.hasPrivate(user) {
 		out = append(out, tasksyntax.AddressPrivate)
-		for _, o := range wk.TaskFiles.Owners(user) {
-			if _, ok := o.Space(); ok && wk.seesTasksAt(user, wk.OwnerPlace(o)) {
-				out = append(out, PlaceName(wk.OwnerPlace(o)))
+		for _, o := range ac.TaskFiles.Owners(user) {
+			if _, ok := o.Space(); ok && ac.seesTasksAt(user, ac.OwnerPlace(o)) {
+				out = append(out, PlaceName(ac.OwnerPlace(o)))
 			}
 		}
 	}
-	for _, p := range wk.SpacePlaces(user) {
-		if wk.seesTasksAt(user, p) {
+	for _, p := range ac.SpacePlaces(user) {
+		if ac.seesTasksAt(user, p) {
 			out = append(out, PlaceName(p))
 		}
 	}
@@ -544,22 +544,22 @@ func placeIcon(p Place) string {
 // number), its list by role where an entry of it reads ("Handbook:
 // everyone reads, @hr writes": whoReadsWrites). A list that can't be read
 // takes in no one, and is said so ("nobody sees this page").
-func (wk *Wiki) placeMark(p Place) (icon, title string) {
+func (ac *Access) placeMark(p Place) (icon, title string) {
 	switch p.Kind {
 	case place.OfUser:
-		return "🔒", wk.privateTitle(p) + ": only you see this page"
+		return "🔒", ac.privateTitle(p) + ": only you see this page"
 	case place.OfEveryone:
-		if wk.everyoneIn(p) {
+		if ac.everyoneIn(p) {
 			return "", ""
 		}
 	case place.OfSpace:
 	default:
 		return "", ""
 	}
-	if who, ok := wk.whoReadsWrites(p); ok {
-		return "👥", wk.SpaceTitle(p) + ": " + who
+	if who, ok := ac.whoReadsWrites(p); ok {
+		return "👥", ac.SpaceTitle(p) + ": " + who
 	}
-	return "👥", wk.SpaceTitle(p) + ": " + wk.WhoSees(p) + " this page"
+	return "👥", ac.SpaceTitle(p) + ": " + ac.WhoSees(p) + " this page"
 }
 
 // Mark is the mark beside the title of a page (PageMark): the space's
@@ -575,16 +575,16 @@ type Mark struct{ Label, Href, Title string }
 // the space. A made space whose list so far takes in user alone says so
 // ("Recipes: only you so far"), from who it takes in (PlaceSeers), however
 // the list is written.
-func (wk *Wiki) PageMark(slug string, user Asker) Mark {
-	p := wk.PlaceOf(slug)
-	icon, title := wk.placeMark(p)
+func (ac *Access) PageMark(slug string, user Asker) Mark {
+	p := ac.PlaceOf(slug)
+	icon, title := ac.placeMark(p)
 	if icon == "" || p.Kind == place.OfUser && p.Space == "" {
 		return Mark{}
 	}
-	if p.Kind == place.OfSpace && slices.Equal(wk.PlaceSeers(p), []string{user.Name}) {
-		title = wk.SpaceTitle(p) + ": only you so far"
+	if p.Kind == place.OfSpace && slices.Equal(ac.PlaceSeers(p), []string{user.Name}) {
+		title = ac.SpaceTitle(p) + ": only you so far"
 	}
-	return Mark{wk.MarkLabel(p, user), HomeURL(p), title}
+	return Mark{ac.MarkLabel(p, user), HomeURL(p), title}
 }
 
 // MarkedAs: a place as the templates and the browser's code are told it,
@@ -610,11 +610,11 @@ type Choice struct{ Value, Label string }
 // PrivateWhere: search's Where rows of the private spaces of user besides
 // the personal one (whose row is Private): each its in: (private/<name>,
 // PlaceName) and its label (MarkLabel). None where they have no Private.
-func (wk *Wiki) PrivateWhere(user Asker) []Choice {
+func (ac *Access) PrivateWhere(user Asker) []Choice {
 	var out []Choice
-	for _, p := range wk.PrivatePlaces(user) {
+	for _, p := range ac.PrivatePlaces(user) {
 		if p.Space != "" {
-			out = append(out, Choice{PlaceName(p), wk.MarkLabel(p, user)})
+			out = append(out, Choice{PlaceName(p), ac.MarkLabel(p, user)})
 		}
 	}
 	return out
@@ -648,10 +648,10 @@ func LinkMark(p Place) (class, title string) {
 // to whoever's place it is (a search result's line, the folders a note can
 // be filed in): "🔒 Private" and "🔒 Private/notes" in a user's own, "👥
 // dev" and "👥 dev/specs" in a group's; dir as it is anywhere else.
-func (wk *Wiki) folderLabel(p Place, dir string) string {
+func (ac *Access) folderLabel(p Place, dir string) string {
 	switch p.Kind {
 	case place.OfUser:
-		return "🔒 " + wk.privateTitle(p) + strings.TrimPrefix(dir, p.Folder())
+		return "🔒 " + ac.privateTitle(p) + strings.TrimPrefix(dir, p.Folder())
 	case place.OfSpace:
 		return "👥 " + p.Name + strings.TrimPrefix(dir, p.Folder())
 	}
@@ -672,9 +672,9 @@ type Crumb struct {
 // "🔒 Journal" in another private one, "👥 Dev team" in a space they are
 // in, its Href the web's to set (the place's folder view). ok false
 // anywhere else: the page's folders are crumbs as in the wiki.
-func (wk *Wiki) PlaceCrumb(p Place, user Asker) (Crumb, bool) {
-	if icon := placeIcon(p); icon != "" && wk.Sees(p, user) {
-		return Crumb{Label: icon + " " + wk.MarkLabel(p, user)}, true
+func (ac *Access) PlaceCrumb(p Place, user Asker) (Crumb, bool) {
+	if icon := placeIcon(p); icon != "" && ac.Sees(p, user) {
+		return Crumb{Label: icon + " " + ac.MarkLabel(p, user)}, true
 	}
 	return Crumb{}, false
 }

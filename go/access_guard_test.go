@@ -1578,16 +1578,19 @@ func declared(d ast.Decl) []declaration {
 	switch x := d.(type) {
 	case *ast.FuncDecl:
 		name := x.Name.Name
-		// A method of Wiki is a function that is handed its wiki: named as
-		// a function, so that a list's entry stays what it was when one
-		// becomes the other. A method of Server, the web's (server.go), or
+		// A method of Wiki or of Access, its access layer (accessstruct.go),
+		// is a function that is handed its wiki: named as a function, so
+		// that a list's entry stays what it was when one becomes the other.
+		// A method of Server, the web's (server.go), or
 		// of Tools, the tools' (mcp.go), is named with its type as any other
 		// method: Server.page, Tools.readPage. So is a method of Store, the
 		// wiki's store (store.go): Store.Now. Named bare, it would take
 		// taskfiles.Store's methods with it, which this sees by the name of
 		// their type alone.
-		if x.Recv != nil && len(x.Recv.List) == 1 && receiver(x.Recv.List[0].Type) != "Wiki" {
-			name = receiver(x.Recv.List[0].Type) + "." + name
+		if r := ""; x.Recv != nil && len(x.Recv.List) == 1 {
+			if r = receiver(x.Recv.List[0].Type); r != "Wiki" && r != "Access" {
+				name = r + "." + name
+			}
 		}
 		out = append(out, declaration{name, x})
 	case *ast.GenDecl:
