@@ -26,6 +26,7 @@ package wiki
 import (
 	"cmp"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -377,7 +378,7 @@ func newPeopleChange(before, after *Settings) *peopleChange {
 			seen[u] = true
 		}
 	}
-	c.users = SortedKeys(seen)
+	c.users = slices.Sorted(maps.Keys(seen))
 	c.admins = !slices.Equal(c.was.where(before.IsAdmin), c.now.where(after.IsAdmin))
 	return c
 }
@@ -401,7 +402,7 @@ func (c *peopleChange) movesAny(renamed map[string]string) bool {
 	if c.admins {
 		return true
 	}
-	for _, g := range slices.Concat(SortedKeys(c.was.groups), SortedKeys(c.now.groups)) {
+	for _, g := range slices.Concat(slices.Sorted(maps.Keys(c.was.groups)), slices.Sorted(maps.Keys(c.now.groups))) {
 		if c.groupMoved(g, g) {
 			return true
 		}
@@ -1012,7 +1013,7 @@ func (s *Settings) people() *settingsPeople {
 func newSettingsPeople(s *Settings) *settingsPeople {
 	f := &settingsPeople{of: s, spaces: s.spaces, users: s.Users, partOf: s.partOf, count: len(s.Users),
 		groups: map[string][]string{}, places: map[Place]peopleOf{}}
-	for _, name := range SortedKeys(s.Users) {
+	for _, name := range slices.Sorted(maps.Keys(s.Users)) {
 		if s.Users[name].Disabled {
 			continue
 		}

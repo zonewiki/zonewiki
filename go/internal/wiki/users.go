@@ -15,6 +15,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"os/exec"
 	"runtime"
@@ -138,7 +139,7 @@ func (wk *Wiki) ManagesGroup(s *Settings, user, group string) bool {
 // field lists and sets.
 func (s *Settings) DirectMembers(group string) []string {
 	var out []string
-	for _, name := range SortedKeys(s.Users) {
+	for _, name := range slices.Sorted(maps.Keys(s.Users)) {
 		if slices.Contains(s.Users[name].Groups, group) {
 			out = append(out, name)
 		}
@@ -167,7 +168,7 @@ func (s *Settings) MemberOf(user, group string) bool {
 func (s *Settings) JoinGroups() {
 	// madeOf: the groups that include a group, directly.
 	madeOf := map[string][]string{}
-	for _, g := range SortedKeys(s.Includes) {
+	for _, g := range slices.Sorted(maps.Keys(s.Includes)) {
 		for _, in := range s.Includes[g] {
 			madeOf[in] = append(madeOf[in], g)
 		}
@@ -214,7 +215,9 @@ func (s *Settings) Groups() []string {
 			seen[g] = true
 		}
 	}
-	return SortedKeys(seen)
+	out := slices.AppendSeq(make([]string, 0, len(seen)), maps.Keys(seen)) // [], never nil, as before
+	slices.Sort(out)
+	return out
 }
 
 // isGroup: name is a group there is (groups), or one a group is said to

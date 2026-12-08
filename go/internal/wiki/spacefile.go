@@ -433,7 +433,7 @@ func (b *spaceBook) privateSpace(user, name string) bool {
 func (b *spaceBook) privateNames(user string) []string {
 	var out []string
 	if b != nil {
-		for _, name := range SortedKeys(b.private[user]) {
+		for _, name := range slices.Sorted(maps.Keys(b.private[user])) {
 			if b.privateSpace(user, name) {
 				out = append(out, name)
 			}
@@ -530,7 +530,7 @@ func logUnread(sp Space) {
 // index: b's lookups, made of what it keeps.
 func (b *spaceBook) index() {
 	b.byUser, b.byGroup = map[string][]string{}, map[string][]string{}
-	for _, name := range SortedKeys(b.kept) {
+	for _, name := range slices.Sorted(maps.Keys(b.kept)) {
 		add := func(to []string) []string {
 			if len(to) == 0 || to[len(to)-1] != name {
 				to = append(to, name)
@@ -603,13 +603,13 @@ func (b *spaceBook) stampOf() string {
 			fmt.Fprintf(h, "%s %d %d %d %+v\x00", k.Name, k.stat.ModTime().UnixNano(), k.stat.Size(), k.stat.Mode(), k.Space)
 		}
 	}
-	for _, user := range SortedKeys(b.private) {
-		for _, name := range SortedKeys(b.private[user]) { // a private space's file is read for its title alone
+	for _, user := range slices.Sorted(maps.Keys(b.private)) {
+		for _, name := range slices.Sorted(maps.Keys(b.private[user])) { // a private space's file is read for its title alone
 			k := b.private[user][name]
 			fmt.Fprintf(h, "%s%s/%s %d %d %d %q %q\x00", place.UserMark, user, name, k.stat.ModTime().UnixNano(), k.stat.Size(), k.stat.Mode(), k.Title, k.Broken)
 		}
 	}
-	fmt.Fprintf(h, "unread %t %q\x00", b.unread.all, SortedKeys(b.unread.users))
+	fmt.Fprintf(h, "unread %t %q\x00", b.unread.all, slices.Sorted(maps.Keys(b.unread.users)))
 	return hex.EncodeToString(h.Sum(nil))
 }
 
@@ -644,7 +644,7 @@ func (b *spaceBook) names() []string {
 	if b == nil {
 		return nil
 	}
-	return SortedKeys(b.kept)
+	return slices.Sorted(maps.Keys(b.kept))
 }
 
 // MainSpace: the main space's file as read, in the settings in effect: ok

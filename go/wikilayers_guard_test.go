@@ -313,7 +313,6 @@ var wikiUpward = []string{
 	"base -> start: spacesFormat",
 	"base -> tasks: IsTaskFile",
 	"base -> tasks: Look",
-	"base -> tasks: SortedKeys",
 	"base -> tasks: Wiki.newTaskStore",
 	"base -> tasks: Wiki.noteTaskCommit",
 	"base -> tasks: listFollowIndex",

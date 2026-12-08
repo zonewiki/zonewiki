@@ -1066,12 +1066,12 @@ func (wk *Wiki) takeSettings() (s *Settings, f *settingsfile.File, err error) {
 // carol, alice's password, locale"), names and keys only.
 func SettingsChange(old, s *Settings) string {
 	changes := userChanges(old, s)
-	for _, g := range SortedKeys(old.Includes) {
+	for _, g := range slices.Sorted(maps.Keys(old.Includes)) {
 		if _, still := s.Includes[g]; !still && len(old.Includes[g]) > 0 {
 			changes = append(changes, g+" includes no group")
 		}
 	}
-	for _, g := range SortedKeys(s.Includes) {
+	for _, g := range slices.Sorted(maps.Keys(s.Includes)) {
 		if now := s.Includes[g]; !slices.Equal(old.Includes[g], now) {
 			if len(now) == 0 {
 				changes = append(changes, g+" includes no group")
@@ -1080,12 +1080,12 @@ func SettingsChange(old, s *Settings) string {
 			}
 		}
 	}
-	for _, g := range SortedKeys(old.Owners) {
+	for _, g := range slices.Sorted(maps.Keys(old.Owners)) {
 		if len(s.Owners[g]) == 0 {
 			changes = append(changes, g+" has no owner")
 		}
 	}
-	for _, g := range SortedKeys(s.Owners) {
+	for _, g := range slices.Sorted(maps.Keys(s.Owners)) {
 		if now := s.Owners[g]; !slices.Equal(old.Owners[g], now) {
 			changes = append(changes, g+"'s owners: "+strings.Join(now, ", "))
 		}
@@ -1129,12 +1129,12 @@ func SettingsChange(old, s *Settings) string {
 // changed: password, MCP tokens, role, groups, shared, disabled.
 func userChanges(old, s *Settings) []string {
 	var changes []string
-	for _, name := range SortedKeys(old.Users) {
+	for _, name := range slices.Sorted(maps.Keys(old.Users)) {
 		if s.Users[name] == nil {
 			changes = append(changes, "remove user "+name)
 		}
 	}
-	for _, name := range SortedKeys(s.Users) {
+	for _, name := range slices.Sorted(maps.Keys(s.Users)) {
 		was, now := old.Users[name], s.Users[name]
 		switch {
 		case was == nil:
