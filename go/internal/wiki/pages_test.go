@@ -223,26 +223,54 @@ func TestPageMetaForgetsPagesThatAreGone(t *testing.T) {
 func TestPageMetaLeavesSummariesToFolders(t *testing.T) {
 	t.Parallel()
 	wk := testWiki(t, map[string]string{"a": "# A\n\nAy.\n\n[[b]]\n", "b": "# B\n\nBee.\n"})
-	summarized := func() (n int) {
+	summarized := func() (n, some int) {
 		wk.metaMu.Lock()
 		defer wk.metaMu.Unlock()
 		for _, e := range wk.metaCache {
-			if e.summarized || e.summary != "" {
+			if e.summarized {
 				n++
 			}
+			if e.summary != "" {
+				some++
+			}
 		}
-		return n
+		return n, some
 	}
 	wk.FindBacklinks("b")
 	wk.PageMeta(filepath.Join(wk.Cfg.Data, "b.md"), "b")
-	if n := summarized(); n != 0 {
-		t.Fatalf("%d summaries worked out for backlinks and titles", n)
+	if n, some := summarized(); n+some != 0 {
+		t.Fatalf("%d summaries worked out for backlinks and titles, %d kept", n, some)
 	}
 	if l, _ := wk.ListFolder(&Req{}, "", FolderAsk{}); len(l.Pages) != 2 || l.Pages[0].Summary != "Ay." {
 		t.Fatalf("listing: %+v", l.Pages)
 	}
-	if n := summarized(); n != 2 {
+	if n, _ := summarized(); n != 2 {
 		t.Errorf("%d summaries kept after a listing, want 2", n)
+	}
+}
+
+// A summary is kept only on the entry of the text it was worked out from:
+// a page edited since its entry was made (a later mtime) gives its new
+// summary, but the old entry isn't marked as summed up with it.
+func TestAFolderKeepsNoSummaryOnAnOlderEntry(t *testing.T) {
+	t.Parallel()
+	wk := testWiki(t, map[string]string{"a": "# A\n\nFirst.\n"})
+	p := PageFile{Slug: "a", Path: filepath.Join(wk.Cfg.Data, "a.md")}
+	e := wk.pageMetaEntryOf(p.Path, p.Slug)
+	if err := os.WriteFile(p.Path, []byte("# A\n\nSecond.\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	later := e.mtime.Add(time.Hour)
+	if err := os.Chtimes(p.Path, later, later); err != nil {
+		t.Fatal(err)
+	}
+	if got := wk.folderSummary(p, e); got != "Second." {
+		t.Errorf("summary %q, want the edited text's", got)
+	}
+	wk.metaMu.Lock()
+	defer wk.metaMu.Unlock()
+	if cached := wk.metaCache["a"]; cached.summarized || cached.summary != "" {
+		t.Errorf("the older entry holds %q (summarized %v)", cached.summary, cached.summarized)
 	}
 }
 
