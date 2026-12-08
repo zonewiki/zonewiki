@@ -2071,13 +2071,6 @@ func lookedAt(dir string) bool {
 	return filepath.WalkDir(dir, func(_ string, _ fs.DirEntry, err error) error { return err }) == nil
 }
 
-// missing: there is nothing at path, as far as it can be told: a path that
-// can't be looked at is there.
-func missing(path string) bool {
-	_, err := os.Lstat(path)
-	return errors.Is(err, os.ErrNotExist)
-}
-
 // soleOwner: the space sp's list, as read, is one entry, the user name by
 // name, owning, and it is no ended space nor one whose file can't be read.
 func soleOwner(sp Space, name string) bool {

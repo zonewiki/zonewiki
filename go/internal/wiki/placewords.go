@@ -691,3 +691,23 @@ func homeText(p Place) string {
 	}
 	return "# Home\n\n"
 }
+
+// namesOr: names in a row, the first most of them and how many more
+// ("anna, bo and 12 others"), the value of a text's %s: the names alone
+// are no words of any language and stay a tasksyntax.NameList, the more a text of the
+// catalog. No names are none ("").
+func namesOr(names []string, most int) fmt.Stringer {
+	if len(names) > most {
+		return msgNamesAndOthers.With(strings.Join(names[:most], ", "), len(names)-most)
+	}
+	return tasksyntax.NameList(strings.Join(names, ", "))
+}
+
+// namesAnd: names in a row, the last after "and" ("@dev and bob", "anna,
+// bo and carol"), one name as it is.
+func namesAnd(names []string) fmt.Stringer {
+	if len(names) == 1 {
+		return tasksyntax.NameList(names[0])
+	}
+	return msgNamesAnd.With(tasksyntax.NameList(strings.Join(names[:len(names)-1], ", ")), tasksyntax.NameList(names[len(names)-1]))
+}

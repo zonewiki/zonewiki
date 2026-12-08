@@ -14,17 +14,12 @@ import (
 // tasklogic.go and package taskfiles: the files, the lock, the commits, who
 // may see what.
 type (
-	// Task: a task as its file keeps it.
-	Task = taskmodel.Task
 	// Recurrence: how a task repeats, and when it comes next.
 	Recurrence = taskmodel.Recurrence
 	// HistoryEntry: one change of a task, by whom and when, in its history.
 	HistoryEntry = taskmodel.HistoryEntry
 	// Comment: what someone said on a task.
 	Comment = taskmodel.Comment
-	// Owner: whose a task or list is: everyone's, a user's or a group's; who
-	// sees what it owns is OwnerPlace.
-	Owner = taskmodel.Owner
 )
 
 // APITask: a task as the API and the browser get it: as in its file but

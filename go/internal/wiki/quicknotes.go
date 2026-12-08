@@ -19,18 +19,6 @@ import (
 	"zonewiki/internal/store"
 )
 
-// IsQuicknote: slug is a note (QuicknoteRE): at the top level, or (with
-// users) at the top of a user's private folder.
-func (wk *Wiki) IsQuicknote(slug string) bool {
-	if !place.QuicknoteRE.MatchString(slug) {
-		return false
-	}
-	if !place.InUserFolder(slug) {
-		return true
-	}
-	return wk.PlaceOf(slug).Personal()
-}
-
 // NoteDate: the day a note was created (YYYY-MM-DD).
 func NoteDate(slug string) string {
 	m := place.QuicknoteRE.FindStringSubmatch(slug)

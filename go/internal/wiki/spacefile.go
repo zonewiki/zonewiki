@@ -405,3 +405,48 @@ func (wk *Wiki) takeSpaces() {
 	}
 	wk.BetweenRequests(base.WithSpaceBook(book))
 }
+
+// groupSpaceEntries: the member list the space of the group g's folder
+// gets at the move, with the settings s: @g:writes and g's owners as its
+// owners, in the settings' order. An owner called everyone or admins
+// (UserNameKept) is left out, said in the log: a member list reads the
+// word, never that user; and so is one who is no user of s (taken out
+// since, the settings keeping the name): an entry naming no one would
+// take in a user of that name added later.
+func groupSpaceEntries(s *Settings, g string) []SpaceEntry { return groupEntries(s, g, oplog.Logf) }
+
+// groupEntries: groupSpaceEntries, what is left out said by logf.
+func groupEntries(s *Settings, g string, logf func(string, ...any)) []SpaceEntry {
+	entries := []SpaceEntry{{Who: "@" + g, Role: people.SpaceWrites}}
+	for _, o := range s.Owners[g] {
+		switch {
+		case people.UserNameKept(o):
+			logf("the group %s's owner %s is left out of %s: a member list reads %s as a word, not as that user", g, o, people.SpaceFileName(g), o)
+			continue
+		case s.Users[o] == nil:
+			logf("the group %s's owner %s is left out of %s: no user is called so", g, o, people.SpaceFileName(g))
+			continue
+		}
+		if e, ok := people.ParseSpaceEntry(o + ":owns"); ok && !slices.Contains(entries, e) {
+			entries = append(entries, e)
+		}
+	}
+	return entries
+}
+
+// entryWords: the entries as a file writes them, each with its role.
+func entryWords(entries []SpaceEntry) []string {
+	words := make([]string, len(entries))
+	for i, e := range entries {
+		words[i] = e.String()
+	}
+	return words
+}
+
+// mainSpaceFileThere: the main space has a file (one that can't be read
+// too, and an empty one), which the upgrade leaves as it is but an empty
+// one of its own (writeMainSpace).
+func (wk *Wiki) mainSpaceFileThere() bool {
+	_, err := os.Lstat(wk.StatePath(people.SpaceFilesDir, place.MainSpaceFile))
+	return !errors.Is(err, os.ErrNotExist)
+}

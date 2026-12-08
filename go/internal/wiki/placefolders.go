@@ -267,3 +267,10 @@ func (wk *Wiki) removePlaceFolder(user Asker, folder, message string, keepUpload
 	}
 	return pagefiles.NotCommitted(wk.GitCommit(user.Name, message, removed...))
 }
+
+// missing: there is nothing at path, as far as it can be told: a path that
+// can't be looked at is there.
+func missing(path string) bool {
+	_, err := os.Lstat(path)
+	return errors.Is(err, os.ErrNotExist)
+}

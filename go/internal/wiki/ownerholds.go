@@ -12,6 +12,7 @@ import (
 	"slices"
 
 	"zonewiki/internal/jsonobj"
+	"zonewiki/internal/refusal"
 	"zonewiki/internal/taskfiles"
 )
 
@@ -133,4 +134,27 @@ func listFolders(dir, rel string) ([]string, error) {
 		names = append(names, e.Name())
 	}
 	return names, nil
+}
+
+// MayPutAt: why user may not put a list or a task into the place of owner
+// (a new list, one shared or moved there, a task restored or imported
+// there), nil if they may: they see the tasks kept there and write there
+// (MayWriteTasksAt). Asked before any name or id is looked at, so who
+// isn't in the place is told the same whatever they name, and learns
+// nothing of the lists and tasks it has. Who is in an ended space, whose
+// lists nobody sees, is told it has ended, and who names a private space
+// of theirs that isn't there (removed or never made, told alike) that it
+// isn't (MayWriteTasksAt refuses both).
+func (wk *Wiki) MayPutAt(user Asker, owner Owner) error {
+	p := wk.OwnerPlace(owner)
+	if wk.seesTasksAt(user, p) || wk.closedTo(p, user) || wk.Own(p, user) && wk.settingsOf(user).SpaceGoneIn(p) {
+		return wk.MayWriteTasksAt(user, p)
+	}
+	if g, ok := owner.Group(); ok {
+		return refusal.Refuse(msgListGroupNotMember, g)
+	}
+	if owner.Shared() {
+		return refusal.Refuse(msgNotInMain)
+	}
+	return refusal.Refuse(msgNoPrivate)
 }

@@ -1317,3 +1317,25 @@ func ReplaceName(msg, name, as string) string {
 func (wk *Wiki) SpaceTop(user Asker, folder string) bool {
 	return spaceTopByName(folder) || wk.privateTop(folder) && wk.Own(wk.PlaceOf(folder+"/x"), user)
 }
+
+// IsQuicknote: slug is a note (QuicknoteRE): at the top level, or (with
+// users) at the top of a user's private folder.
+func (wk *Wiki) IsQuicknote(slug string) bool {
+	if !place.QuicknoteRE.MatchString(slug) {
+		return false
+	}
+	if !place.InUserFolder(slug) {
+		return true
+	}
+	return wk.PlaceOf(slug).Personal()
+}
+
+// The task's types the access code names, package taskmodel's, under the
+// wiki's names (the others are in taskalias.go).
+type (
+	// Task: a task as its file keeps it.
+	Task = taskmodel.Task
+	// Owner: whose a task or list is: everyone's, a user's or a group's; who
+	// sees what it owns is OwnerPlace.
+	Owner = taskmodel.Owner
+)
