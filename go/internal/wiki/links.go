@@ -178,17 +178,20 @@ func ResetMailable(u *User) bool {
 
 // endFormerAdminsLinks drops the links whose maker is no admin in s, for
 // good: made admin again, they don't bring them back. At start and with
-// every change of the settings (settingsTaken), whoever made it. A
-// failure is logged.
-func (wk *Wiki) endFormerAdminsLinks(s *Settings) {
-	stale := func(l WelcomeLink) bool { return !MadeByAdmin(s, l) }
+// every change of the settings (settingsTaken), whoever made it. With a
+// change, an admin in s who wasn't in old loses theirs too: else a link
+// left by a sweep that couldn't read the file opened again (an admin new
+// in s made none yet: MakeLink asks the set before until s is in effect).
+// At start there is no old. A failure is logged.
+func (wk *Wiki) endFormerAdminsLinks(old, s *Settings) {
+	stale := func(l WelcomeLink) bool { return !MadeByAdmin(s, l) || old != nil && !MadeByAdmin(old, l) }
 	// Looked at under the links' lock: one being written (MakeLink, its
 	// maker an admin still in the set before) is seen here.
 	wk.linksMu.Lock()
 	links, err := wk.ReadLinks()
 	wk.linksMu.Unlock()
 	if err != nil {
-		// The next change of the settings, or start, tries again.
+		// The next sweep looks again, against the settings in effect then.
 		oplog.Logf("ending the links of who is no admin any more: reading the links: %v", err)
 		return
 	}

@@ -414,7 +414,7 @@ func TestAConnectionWrittenWhileTheGoneUsersAreEndedIsEndedToo(t *testing.T) {
 	may := func(string) bool {
 		// Allowed under the set before; the end of the gone users'
 		// connections starts before this connection is written.
-		go func() { wk.endGoneUsersGrants(without); close(done) }()
+		go func() { wk.endGoneUsersGrants(nil, without); close(done) }()
 		select {
 		case <-done:
 		case <-time.After(300 * time.Millisecond):
@@ -467,7 +467,7 @@ func TestTheEndOfTheGoneUsersConnectionsLogsAnUnreadableFile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := stderrOf(t, func() { wk.endGoneUsersGrants(without) }); !strings.Contains(got, "ending the connections of who is no user any more: reading the connections:") {
+	if got := stderrOf(t, func() { wk.endGoneUsersGrants(nil, without) }); !strings.Contains(got, "ending the connections of who is no user any more: reading the connections:") {
 		t.Errorf("log: %q", got)
 	}
 }
@@ -482,7 +482,66 @@ func TestTheEndOfTheFormerAdminsLinksLogsAnUnreadableFile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := stderrOf(t, func() { wk.endFormerAdminsLinks(without) }); !strings.Contains(got, "ending the links of who is no admin any more: reading the links:") {
+	if got := stderrOf(t, func() { wk.endFormerAdminsLinks(nil, without) }); !strings.Contains(got, "ending the links of who is no admin any more: reading the links:") {
 		t.Errorf("log: %q", got)
+	}
+}
+
+// endingsRemovedWhileUnreadable: the file at path unreadable (a directory
+// in its place) while sweep runs, then readable again as it was.
+func endingsRemovedWhileUnreadable(t *testing.T, path string, sweep func()) {
+	t.Helper()
+	if err := os.Rename(path, path+".aside"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(path, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	stderrOf(t, sweep)
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(path+".aside", path); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A user removed while the connections file couldn't be read, and made
+// anew under that name before any other change: that change's sweep ends
+// the old connection (a user new in it can have none yet), else it let the
+// new user in as the old one's client.
+func TestAConnectionOfAUserRemovedWhileUnreadableEndsWhenTheNameComesBack(t *testing.T) {
+	wk, _ := configWiki(t, "[user alice]\npassword = "+people.HashPassword("alice-pw")+"\n[user bob]\npassword = "+people.HashPassword("bob-pw")+"\n")
+	tokens, _, err := wk.NewGrant("bob", "C", people.HashToken("c"), "client.example", Less{}, func(string) bool { return true })
+	if err != nil {
+		t.Fatal(err)
+	}
+	with := wk.Settings()
+	without := *with
+	without.Users = map[string]*User{"alice": with.Users["alice"]}
+	endingsRemovedWhileUnreadable(t, wk.grantsPath(), func() { wk.endGoneUsersGrants(with, &without) })
+	wk.endGoneUsersGrants(&without, with)
+	if g := wk.GrantOf(tokens.Access); g != nil {
+		t.Errorf("the old connection lives on for the new bob: %+v", g)
+	}
+}
+
+// The same for the links of an admin demoted while the links file couldn't
+// be read and made admin again before any other change.
+func TestALinkOfAnAdminDemotedWhileUnreadableEndsWhenMadeAdminAgain(t *testing.T) {
+	wk, _ := configWiki(t, "[user alice]\npassword = "+people.HashPassword("alice-pw")+"\nrole = admin\n[user bob]\npassword = "+people.HashPassword("bob-pw")+"\nrole = admin\n")
+	admin := wk.Settings()
+	token, err := wk.MakeLink(admin, "invite", "carol", "editor", "bob")
+	if err != nil {
+		t.Fatal(err)
+	}
+	demoted := *admin
+	bob := *admin.Users["bob"]
+	bob.Role = people.RoleEditor
+	demoted.Users = map[string]*User{"alice": admin.Users["alice"], "bob": &bob}
+	endingsRemovedWhileUnreadable(t, wk.linksPath(), func() { wk.endFormerAdminsLinks(admin, &demoted) })
+	wk.endFormerAdminsLinks(&demoted, admin)
+	if l := wk.FindLink(token); l != nil {
+		t.Errorf("bob's old link opens again: %+v", l)
 	}
 }

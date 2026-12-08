@@ -490,16 +490,22 @@ func (wk *Wiki) RevokeGrantsOf(user string) int {
 // and with every change of the settings (settingsTaken), however they went:
 // else one came alive again for a user later made under that name. A
 // connection made without users (user "") stays: refused while there are.
+// With a change, a user new in s against old (made, or back) counts as
+// gone too: one ended while the file couldn't be read lives on, and the
+// name's return let it in again; a user new in s has none yet (NewGrant
+// asks the set before until s is in effect). At start there is no old.
 // A failure is logged.
-func (wk *Wiki) endGoneUsersGrants(s *Settings) {
-	gone := func(g Grant) bool { return g.User != "" && s.Users[g.User] == nil }
+func (wk *Wiki) endGoneUsersGrants(old, s *Settings) {
+	gone := func(g Grant) bool {
+		return g.User != "" && (s.Users[g.User] == nil || old != nil && old.Users[g.User] == nil)
+	}
 	// Looked at under the connections' lock: one being written (NewGrant,
 	// allowed under the set before) is seen here, else it lived on.
 	wk.grantsMu.Lock()
 	grants, err := wk.ReadGrants()
 	wk.grantsMu.Unlock()
 	if err != nil {
-		// The next change of the settings, or start, tries again.
+		// The next sweep looks again, against the settings in effect then.
 		oplog.Logf("ending the connections of who is no user any more: reading the connections: %v", err)
 		return
 	}

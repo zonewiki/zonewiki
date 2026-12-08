@@ -56,10 +56,11 @@ func (wk *Wiki) StartFromSettings(s *Settings) int {
 		Fatal(err)
 	}
 	// Lost users stop the start (MakeReady): their file restored, they are
-	// its users' still.
+	// its users' still. No set before here (nil): a name gone and back
+	// while Zonewiki was down, its sweep having failed, isn't seen as new.
 	if wk.MissingUsers() == nil {
-		wk.endFormerAdminsLinks(s) // demoted or removed while Zonewiki was down
-		wk.endGoneUsersGrants(s)   // removed while Zonewiki was down
+		wk.endFormerAdminsLinks(nil, s) // demoted or removed while Zonewiki was down
+		wk.endGoneUsersGrants(nil, s)   // removed while Zonewiki was down
 	}
 	return format
 }
@@ -72,11 +73,11 @@ func (wk *Wiki) StartFromSettings(s *Settings) int {
 // morning's mail, whose loop looks again now (who has an address, and the
 // wiki's timezone, say when it is due) and says so in .zone/wake.
 func (wk *Wiki) settingsTaken(old, s *Settings) {
-	wk.endGoneUsersGrants(s)
+	wk.endGoneUsersGrants(old, s)
 	wk.noshareMu.Lock()
 	clear(wk.noshareCache)
 	wk.noshareMu.Unlock()
-	wk.endFormerAdminsLinks(s)
+	wk.endFormerAdminsLinks(old, s)
 	wk.kickDigests()
 }
 
