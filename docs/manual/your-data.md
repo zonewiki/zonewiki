@@ -99,6 +99,7 @@ Zonewiki refuses to overwrite a task file it can't read rather than lose its tas
 
 The wiki folder is the whole wiki, and there is nothing of it anywhere else.
 Back up the whole folder, including `.git/` and `.zone/`.
+If the machine itself crashes or loses power, what was written in the last seconds can be lost, the history's last commits too: like git, Zonewiki doesn't wait for the disk on every write.
 
 | How | What you get |
 |-----|--------------|

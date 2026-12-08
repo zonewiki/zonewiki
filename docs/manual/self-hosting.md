@@ -344,6 +344,19 @@ Then tell Zonewiki its name and address, and set the login:
 Leave `ZONE_ALLOW_REMOTE` off: the proxy reaches Zonewiki on localhost, and nobody can go around HTTPS to port 5080.
 A proxy on another machine needs `ZONE_ALLOW_REMOTE=1`, and its address in `trusted-proxies` so that wrong passwords are counted per visitor, not all as the proxy's.
 Any other proxy must pass on the original host name and say the request came over HTTPS (`X-Forwarded-Proto`).
+It must say so truthfully, from the request it got: `$scheme` in nginx, not a fixed `https`.
+A proxy that says `https` for a request that came over plain http makes Zonewiki refuse that page's writes, and its login doesn't hold.
+With nginx:
+
+```nginx
+location / {
+    proxy_pass http://localhost:5080;
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_set_header X-Forwarded-For $remote_addr;
+}
+```
+
 See [Self-hosting behind HTTPS](../spec/security.md#self-hosting-behind-https).
 
 ## Mail

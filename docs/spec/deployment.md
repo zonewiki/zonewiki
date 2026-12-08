@@ -943,6 +943,7 @@ Those whose old or cut copy would change who sees what, or break a recovery, are
 | the task files of a write that changes more than one owner's (a task made private, moved to another space) | an old copy keeps the task where those who are no longer to see it read it; each file synced in turn, the new one first, and a file the write removes has its folder synced after |
 
 The move into spaces/ writes its pages durably (one a crash left empty would read as changed by hand), its task files, pins and state without a sync, and syncs the whole disk before each mark a start reads as a step done: each of its commits, each write of its journal and the journal's removal (`atomicfile.SyncAll`, The move into spaces/ below).
+Git's own files aren't synced either: Zonewiki leaves `core.fsync` at git's default, so a crash of the host can lose the last commits themselves; every commit stays as fast as it is.
 A user's watch file that is empty (0 bytes, a write a host's crash cut off) is taken for none and written over by the next change, where one with anything else it can't read is kept as it is (Watching pages in `docs/spec/navigation.md`).
 
 ### The move into spaces/
