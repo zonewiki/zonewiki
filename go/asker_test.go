@@ -33,22 +33,22 @@ import (
 func TestAskersAreMadeInFewPlaces(t *testing.T) {
 	// Where AsUser is called, and for whom.
 	asUserIn := []string{
-		"applyAssignee",        // the new assignee who doesn't write there: do they see the task's list
-		"canHaveNews",          // a user, by their seen-file: the tasks that can have news for them
-		"digestFor",            // who the morning's mail goes to: what is new for them, of what they see
-		"followerTold",         // one follower, by the task's file: do they see the task
-		"logMentions",          // who is mentioned: do they see the task's list
-		"ownsListed",           // who asked to join, by an owner's watch file: is the space listed to them still, before their ask is shown
-		"tasksEveryReaderSees", // a private place's user, without groups, or no one: the tasks a page's text names, for the search index; the asker isn't handed out
-		"TellAssigned",         // the assignee: do they see the task, before a mail
-		"tellComment",          // who has or gave the task: do they see it, before a mail
-		"TellMentioned",        // who was mentioned: do they see the task, before a mail
-		"tellMentions",         // who a page names: do they see the page, before a note and a mail
-		"UsersWhere",           // each user who can sign in: are they in a place without a member list, do they write there (placePeople: a task's files)
-		"withUser",             // a session's user, or a visitor
-		"mcpAuthorized",        // an MCP token's user: a token is of no connection
-		"ticketAsker",          // the user of an upload ticket handed out under their MCP token, while it is still theirs: of no connection, as mcpAuthorized
-		"seenAtUpgrade",        // each user the settings name: do they read a page, see a list, as the upgrade names the lists by their addresses
+		"applyAssignee",  // the new assignee who doesn't write there: do they see the task's list
+		"canHaveNews",    // a user, by their seen-file: the tasks that can have news for them
+		"digestFor",      // who the morning's mail goes to: what is new for them, of what they see
+		"followerTold",   // one follower, by the task's file: do they see the task
+		"logMentions",    // who is mentioned: do they see the task's list
+		"ownsListed",     // who asked to join, by an owner's watch file: is the space listed to them still, before their ask is shown
+		"everyReaderAsk", // a private place's user, without groups, or no one: the tasks a page's text names, for the search index; the asker is handed only to tasksEveryReaderSees
+		"TellAssigned",   // the assignee: do they see the task, before a mail
+		"tellComment",    // who has or gave the task: do they see it, before a mail
+		"TellMentioned",  // who was mentioned: do they see the task, before a mail
+		"tellMentions",   // who a page names: do they see the page, before a note and a mail
+		"UsersWhere",     // each user who can sign in: are they in a place without a member list, do they write there (placePeople: a task's files)
+		"withUser",       // a session's user, or a visitor
+		"mcpAuthorized",  // an MCP token's user: a token is of no connection
+		"ticketAsker",    // the user of an upload ticket handed out under their MCP token, while it is still theirs: of no connection, as mcpAuthorized
+		"seenAtUpgrade",  // each user the settings name: do they read a page, see a list, as the upgrade names the lists by their addresses
 	}
 	// Where an asker is written out as a literal with a name.
 	askerMakers := []string{"Asker"} // Less.Asker: a connection's, from what its user gave it less

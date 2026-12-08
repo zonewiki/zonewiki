@@ -3,6 +3,7 @@ package wiki
 import (
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/place"
@@ -257,6 +258,62 @@ func TestWhatEveryReaderOfAPlaceSees(t *testing.T) {
 			}
 		}
 	})
+}
+
+// The three answers of what every reader of a place sees of the tasks a
+// page there names (tasksEveryReaderSees), pinned case by case as they were
+// before access kept only who asks (everyReaderAsk) and the tasks the rest:
+// a personal place its user's own private tasks, asked as that user given no
+// space (not the shared task, not their group's list's); the main space and
+// the guide the shared task alone, while every reader there is in the main
+// space, and the guide none once the main space is narrowed; any other place
+// (a made space, no one's) none.
+func TestTasksEveryReaderSeesByPlaceKind(t *testing.T) {
+	t.Parallel()
+	wk := testWiki(t, nil)
+	withGroups(t, wk, nil, "alice:dev", "bob:ops", "dana:admins")
+	devList, err := wk.CreateListOp(AsUser("alice"), "devwork", false, false, "dev", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	tasks := []*Task{newTestTask(t, wk, "alice", "Shared", false), newTestTask(t, wk, "alice", "Alice's", true),
+		newTestTask(t, wk, "bob", "Bob's", true), newTestTask(t, wk, "alice", "Dev's", false, "list", devList)}
+	refs := []string{}
+	for _, task := range tasks {
+		refs = append(refs, task.ID)
+	}
+	seen := func(slug string) string {
+		got := []string{}
+		for _, task := range wk.tasksEveryReaderSees(wk.PlaceOf(slug), refs) {
+			if task != nil {
+				got = append(got, task.Title)
+			}
+		}
+		slices.Sort(got)
+		return strings.Join(got, "|")
+	}
+	if !wk.PlaceOf("wiki-guide").WikiGuide() {
+		t.Fatal("wiki-guide is not the guide's place")
+	}
+	for _, c := range []struct{ when, slug, want string }{
+		{"open", "spaces/~/alice/x", "Alice's"},
+		{"open", "spaces/~/bob/x", "Bob's"},
+		{"open", "notes/x", "Shared"},
+		{"open", "wiki-guide", "Shared"},
+		{"open", "spaces/dev/x", ""},
+		{"open", "spaces/nobody/x", ""},
+		{"narrowed", "spaces/~/alice/x", "Alice's"},
+		{"narrowed", "notes/x", "Shared"},
+		{"narrowed", "wiki-guide", ""},
+		{"narrowed", "spaces/dev/x", ""},
+	} {
+		if c.when == "narrowed" && wk.Within(wk.PlaceOf("wiki-guide"), place.Everyone()) {
+			writeSpace(t, wk, place.MainSpaceFile, "members = @dev, admins:owns\n")
+		}
+		if got := seen(c.slug); got != c.want {
+			t.Errorf("%s, %s: %q, want %q", c.when, c.slug, got, c.want)
+		}
+	}
 }
 
 // The private spaces a user has (PrivatePlaces): the personal space first,

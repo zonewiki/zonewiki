@@ -172,8 +172,6 @@ var wikiUpward = []string{
 	"access -> pages: Wiki.SortedPages",
 	"access -> pages: Wiki.walkPages",
 	"access -> pages: Wiki.wikiGuidePulls",
-	"access -> tasks: Wiki.ResolveTaskRefs",
-	"access -> tasks: Wiki.resolveTaskRefsWhere",
 	"access -> tasks: Wiki.seesTaskFilesPast",
 	"access -> tasks: Wiki.spaceListNames",
 	"news -> spaces: SpaceAsk",

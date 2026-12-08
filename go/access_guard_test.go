@@ -714,10 +714,10 @@ func TestSettingsAreNotChangedOnceMade(t *testing.T) {
 // and for one a folder's move would carry.
 func TestAConnectionsLimitsDecideInOnePlace(t *testing.T) {
 	today := map[string]int{
-		"internal/wiki/membership.go member":               2, // the one place they decide: HasPrivate for a user's place, HasSpace for the main space's and a made one's
-		"internal/wiki/membership.go tasksEveryReaderSees": 1, // WithSpaces(nil): makes an asker of no space but the personal one to ask as, for what every reader sees
-		"internal/wiki/watch.go watchesFolder":             1, // Narrowed: that there is a limit at all, then CanSee for what it reaches; for a folder's watch alone
-		"internal/wiki/grants.go Less.Asker":               2, // makes a connection's asker from its grant: NoPrivate set, WithSpaces
+		"internal/wiki/membership.go member":         2, // the one place they decide: HasPrivate for a user's place, HasSpace for the main space's and a made one's
+		"internal/wiki/membership.go everyReaderAsk": 1, // WithSpaces(nil): makes an asker of no space but the personal one to ask as, for what every reader sees
+		"internal/wiki/watch.go watchesFolder":       1, // Narrowed: that there is a limit at all, then CanSee for what it reaches; for a folder's watch alone
+		"internal/wiki/grants.go Less.Asker":         2, // makes a connection's asker from its grant: NoPrivate set, WithSpaces
 	}
 	s := readSource(t)
 	found := s.outside(nil, func(n ast.Node) bool {

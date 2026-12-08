@@ -646,6 +646,20 @@ func (wk *Wiki) ResolveTaskRefs(user Asker, refs []string) map[string]*Task {
 	return wk.resolveTaskRefsWhere(func(t *Task) bool { return wk.CanSeeTask(user, t) }, refs)
 }
 
+// tasksEveryReaderSees: the tasks refs name (ResolveTaskRefs: an id or its
+// start, a done task by the one it spawned) that every reader of what is
+// kept at p sees, asked as everyReaderAsk says: a personal place's as its
+// user given no space but that one; the main space's and the guide's the
+// main space's tasks, where every reader of p is in it; anywhere else none.
+func (wk *Wiki) tasksEveryReaderSees(p Place, refs []string) map[string]*Task {
+	as, main := wk.everyReaderAsk(p)
+	if as.Name != "" {
+		return wk.ResolveTaskRefs(as, refs)
+	}
+	everyone := place.Everyone()
+	return wk.resolveTaskRefsWhere(func(t *Task) bool { return main && wk.OwnerPlace(t.Owner) == everyone }, refs)
+}
+
 // resolveTaskRefsWhere: ResolveTaskRefs among the tasks sees takes.
 func (wk *Wiki) resolveTaskRefsWhere(sees func(*Task) bool, refs []string) map[string]*Task {
 	out := map[string]*Task{}

@@ -77,24 +77,21 @@ func (wk *Wiki) seesTaskFiles(user Asker, id string) bool {
 	return wk.Own(Place{Kind: place.OfUser, Name: wk.unsavedBy(id)}, user)
 }
 
-// tasksEveryReaderSees: the tasks refs name (ResolveTaskRefs: an id or its
-// start, a done task by the one it spawned) that every reader of what is
-// kept at p sees, for what is made once for all of them (the tasks a
-// page's text names, in the search index): asked as a personal place's
-// user given no space but that one (a connection of theirs may lack every
-// other, the main space too); in the main space, and in the wiki's guide
-// (found only by who is in the main space: Finds), the main space's, where
-// every reader of p is in it (Within); anywhere else none, as a connection
-// given that space alone may lack the main space and every other. The
-// asker it asks with stays here.
-func (wk *Wiki) tasksEveryReaderSees(p Place, refs []string) map[string]*Task {
+// everyReaderAsk: who to ask as for what every reader of what is kept at
+// p sees, for what is made once for all of them (the tasks a page's text
+// names, in the search index; tasksEveryReaderSees): in a personal place
+// as its user given no space but that one (a connection of theirs may lack
+// every other, the main space too); in the main space, and in the wiki's
+// guide (found only by who is in the main space: Finds), main, where every
+// reader of p is in it (Within): what the main space shares; anywhere else
+// neither (as without a name, main false), as a connection given that space
+// alone may lack the main space and every other. The asker stays here.
+func (wk *Wiki) everyReaderAsk(p Place) (as Asker, main bool) {
 	if p.Kind == place.OfUser {
-		return wk.ResolveTaskRefs(AsUser(p.User()).WithSpaces(nil), refs)
+		return AsUser(p.User()).WithSpaces(nil), false
 	}
-	main := place.Everyone()
-	return wk.resolveTaskRefsWhere(func(t *Task) bool {
-		return wk.OwnerPlace(t.Owner) == main && (p == main || p.Kind == place.OfGuide) && wk.Within(p, main)
-	}, refs)
+	everyone := place.Everyone()
+	return Asker{}, (p == everyone || p.Kind == place.OfGuide) && wk.Within(p, everyone)
 }
 
 // members: the place's member list: the main space's what its file says
