@@ -62,3 +62,13 @@ func TestATaskWriteTellsTheHookWhatItWrote(t *testing.T) {
 		t.Fatalf("after the comment, the hook got %+v, want %+v", *got, want)
 	}
 }
+
+// A wiki's hook is news's handler (taskWritten) from NewWiki on: a hook
+// that tells no one would pass every test above, since they replace it.
+func TestAWikisTaskHookIsNewsHandler(t *testing.T) {
+	t.Parallel()
+	wk, _ := configWiki(t, "")
+	if wk.TaskWritten == nil || reflect.ValueOf(wk.TaskWritten).Pointer() != reflect.ValueOf(wk.taskWritten).Pointer() {
+		t.Fatal("NewWiki's TaskWritten is not news's handler, taskWritten: a task write would tell no one")
+	}
+}

@@ -4,8 +4,9 @@
 // (CreateTask and updateTaskLocked through Wiki.TaskWritten,
 // apiBatchUpdate itself), with who had each task before. No mail without
 // an SMTP server (mail.go), to a user without an address, or to one who
-// didn't turn that mail on (mails; Settings, Notifications). In the app such a task is marked on its card and
-// counted on the Tasks links (NewsFor), from the task alone.
+// didn't turn that mail on (mails; Settings, Notifications). In the app
+// such a task is marked on its card and counted on the Tasks links
+// (NewsFor), from the task alone.
 
 package wiki
 
