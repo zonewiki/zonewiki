@@ -55,7 +55,10 @@ var subjectTakers = map[string][]int{
 // subjectLiterals: the types whose literals take a commit message, by
 // name, and the field that holds it (store.Landing's, which Land takes:
 // commitPaths' message before it). A literal of them that doesn't name
-// its fields is refused: its message goes unread.
+// its fields is refused, and so is a literal of a slice, an array or a map
+// of them (its own literals leave their type out): their message goes
+// unread. The field set after the literal (l.Message = …) must be said,
+// whatever value's field it is.
 var subjectLiterals = map[string]string{"Landing": "Message"}
 
 // subjectsLeft: the functions that build a subject of words given them,
@@ -371,6 +374,9 @@ func unsaidSubjects(files map[string]*ast.File, entries map[string]bool) []strin
 						bad = append(bad, where+"returns a message not said with the table's words")
 					}
 				case *ast.CompositeLit:
+					if _, ok := subjectLiterals[elemName(n.Type)]; ok {
+						bad = append(bad, where+"a literal of "+elemName(n.Type)+"s, whose message goes unread: make each with its type")
+					}
 					if field, ok := subjectLiterals[typeName(n.Type)]; ok {
 						for _, e := range n.Elts {
 							kv, keyed := e.(*ast.KeyValueExpr)
@@ -388,7 +394,7 @@ func unsaidSubjects(files map[string]*ast.File, entries map[string]bool) []strin
 					}
 				case *ast.AssignStmt:
 					for i, l := range n.Lhs {
-						if s, ok := l.(*ast.SelectorExpr); ok && slices.Contains(subjectFields, s.Sel.Name) &&
+						if s, ok := l.(*ast.SelectorExpr); ok && (slices.Contains(subjectFields, s.Sel.Name) || slices.Contains(slices.Collect(maps.Values(subjectLiterals)), s.Sel.Name)) &&
 							(n.Tok != token.ASSIGN || !c.said(valueAt(n.Lhs, n.Rhs, i))) {
 							bad = append(bad, where+"a message field set to what is not said with the table's words")
 						}
@@ -478,6 +484,24 @@ func typeName(e ast.Expr) string {
 	return ""
 }
 
+// elemName: the name of the type of what a slice's, an array's or a
+// map's literal holds (Landing of []*store.Landing); "" for another.
+func elemName(e ast.Expr) string {
+	var el ast.Expr
+	switch e := e.(type) {
+	case *ast.ArrayType:
+		el = e.Elt
+	case *ast.MapType:
+		el = e.Value
+	default:
+		return ""
+	}
+	if star, ok := el.(*ast.StarExpr); ok {
+		el = star.X
+	}
+	return typeName(el)
+}
+
 // declaresFunc: a file of files in the folder dir declares a function or
 // method called name, or a type of subjectLiterals.
 func declaresFunc(files map[string]*ast.File, dir, name string) bool {
@@ -516,5 +540,27 @@ func (cn *Content) save(slug string, paths []string) {
 	bad := unsaidSubjects(map[string]*ast.File{"plant.go": f}, tableEntries(files["commitwords.go"]))
 	if len(bad) != 2 {
 		t.Errorf("the raw message and the unkeyed literal are to be refused, the said one taken; the guard says %q", bad)
+	}
+}
+
+// A Landing's message set after its literal is read as the literal's is,
+// and a literal of Landings, whose own literals leave their type out, is
+// refused: the guard reads no types, so it can't tell those are Landings.
+func TestCommitWordsGuardReadsALandingsShapes(t *testing.T) {
+	src := `package content
+func (cn *Content) save(slug string, l store.Landing) {
+	l.Message = "Saved " + slug
+	l.Message = commitwords.PageCreated.Say(slug)
+	ls := []store.Landing{{Message: commitwords.PageCreated.Say(slug)}}
+	ps := map[string]*Landing{"a": {Message: "Saved"}}
+}`
+	f, err := parser.ParseFile(token.NewFileSet(), "plant.go", src, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	files := guardedSources(t)
+	bad := unsaidSubjects(map[string]*ast.File{"plant.go": f}, tableEntries(files["commitwords.go"]))
+	if len(bad) != 3 {
+		t.Errorf("the raw message set and the two literals of Landings are to be refused, the said one set taken; the guard says %q", bad)
 	}
 }
