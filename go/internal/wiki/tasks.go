@@ -90,7 +90,7 @@ func (wk *Wiki) CreateTask(user access.Asker, data jsonobj.Obj, message string) 
 		return t, err
 	}
 	wk.DropUnsaved(t.ID) // its files, if any were pasted before, are its readers' now
-	wk.TaskWritten(TaskWrite{By: user.Name, Task: t, Named: named})
+	wk.tellTaskWritten(TaskWrite{By: user.Name, Task: t, Named: named})
 	return t, nil
 }
 
@@ -578,7 +578,7 @@ func (wk *Wiki) SentBack(user access.Asker, t *access.Task, data jsonobj.Obj) {
 type AssignedBefore map[string]string
 
 // TaskWrite: what a task write that went through tells the layer above it
-// (Wiki.TaskWritten): By wrote Task (as written); Before, who had it
+// (Hooks.TaskWritten): By wrote Task (as written); Before, who had it
 // before, by id (nil for a new task); Named, who its text names
 // (logMentions); and, when Commented, the comment's text as the file
 // holds it (tasklogic.CommentText).
@@ -589,6 +589,20 @@ type TaskWrite struct {
 	Named     []string
 	Comment   string
 	Commented bool
+}
+
+// Hooks: what content tells the layers above, handed to newContent and
+// never nil.
+type Hooks struct {
+	// TaskWritten: told of every task write that went through (CreateTask,
+	// updateTaskLocked, AddComment), after its commit, under TaskFiles'
+	// lock still; news's taskWritten, handed in by NewWiki.
+	TaskWritten func(TaskWrite)
+}
+
+// tellTaskWritten: the hook TaskWritten told of w (Hooks).
+func (cn *Content) tellTaskWritten(w TaskWrite) {
+	cn.hooks.TaskWritten(w)
 }
 
 // updateTaskLocked: UpdateTask under the task files' lock, which the caller
@@ -655,7 +669,7 @@ func (wk *Wiki) updateTaskLocked(user access.Asker, id string, data jsonobj.Obj,
 	if err := wk.TaskFiles.WriteBothLocked(user, active, closed, msg+suffix); err != nil {
 		return t, err
 	}
-	wk.TaskWritten(TaskWrite{By: user.Name, Task: t, Before: before, Named: named})
+	wk.tellTaskWritten(TaskWrite{By: user.Name, Task: t, Before: before, Named: named})
 	return t, nil
 }
 
@@ -779,7 +793,7 @@ func (wk *Wiki) AddComment(user access.Asker, id string, text string, message st
 	if err := wk.TaskFiles.WriteBothLocked(user, active, closed, message); err != nil {
 		return t, err
 	}
-	wk.TaskWritten(TaskWrite{By: user.Name, Task: t, Named: named, Comment: s, Commented: true})
+	wk.tellTaskWritten(TaskWrite{By: user.Name, Task: t, Named: named, Comment: s, Commented: true})
 	return t, nil
 }
 

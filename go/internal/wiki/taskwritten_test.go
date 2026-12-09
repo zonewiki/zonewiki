@@ -9,7 +9,7 @@ import (
 )
 
 // taskWrittenWiki: a wiki of alice, bob and carol, with alice's shared
-// list team, whose hook TaskWritten
+// list team, whose hook Hooks.TaskWritten
 // records what each task write tells it, in place of news's handler.
 func taskWrittenWiki(t *testing.T) (*Wiki, *[]TaskWrite) {
 	t.Helper()
@@ -22,11 +22,11 @@ func taskWrittenWiki(t *testing.T) (*Wiki, *[]TaskWrite) {
 		t.Fatal(err)
 	}
 	var got []TaskWrite
-	wk.TaskWritten = func(w TaskWrite) { got = append(got, w) }
+	wk.hooks.TaskWritten = func(w TaskWrite) { got = append(got, w) }
 	return wk, &got
 }
 
-// What a task write hands the hook (Wiki.TaskWritten): who wrote, the task
+// What a task write hands the hook (Hooks.TaskWritten): who wrote, the task
 // as written, who had it before (nil for a new task), who its text names,
 // and a comment's text as the file holds it, not as it was sent.
 func TestATaskWriteTellsTheHookWhatItWrote(t *testing.T) {
@@ -70,7 +70,7 @@ func TestATaskWriteTellsTheHookWhatItWrote(t *testing.T) {
 func TestAWikisTaskHookIsNewsHandler(t *testing.T) {
 	t.Parallel()
 	wk, _ := configWiki(t, "")
-	if wk.TaskWritten == nil || reflect.ValueOf(wk.TaskWritten).Pointer() != reflect.ValueOf(wk.taskWritten).Pointer() {
+	if wk.hooks.TaskWritten == nil || reflect.ValueOf(wk.hooks.TaskWritten).Pointer() != reflect.ValueOf(wk.taskWritten).Pointer() {
 		t.Fatal("NewWiki's TaskWritten is not news's handler, taskWritten: a task write would tell no one")
 	}
 }

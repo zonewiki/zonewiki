@@ -82,6 +82,7 @@ var wikiLayerOf = map[string]string{
 	"watchfile.go":     "tasks",
 	// pages
 	"changes.go":       "pages",
+	"contentstruct.go": "pages",
 	"deletedpages.go":  "pages",
 	"files.go":         "pages",
 	"folders.go":       "pages",
@@ -175,10 +176,10 @@ var wikiUpward = []string{
 // methods, types, variables, constants, and fields, each counted as the
 // declaration it is a field of: its struct) is declared in its own layer
 // or below, or listed in wikiUpward; no more and no fewer than listed.
-// The type Wiki and its fields count as wikiTypeLayer's, though wiki.go is
-// start's: every layer from tasks up may name them, base may not (the
-// access layer, package access below the wiki, can't: it has its own type,
-// Access, which Wiki embeds).
+// The types Wiki and Content and their fields count as wikiTypeLayer's,
+// though wiki.go is start's and contentstruct.go pages': every layer from
+// tasks up may name them, base may not (the access layer, package access
+// below the wiki, can't: it has its own type, Access, which Content embeds).
 func TestTheWikisLayersPointDown(t *testing.T) {
 	rank := map[string]int{}
 	for i, layer := range wikiLayers {
@@ -342,20 +343,22 @@ func wikiObjectLayer(s *source, fields map[types.Object]string, obj types.Object
 	if filepath.ToSlash(dir) != "internal/wiki/" {
 		return "", ""
 	}
-	if name == "Wiki" {
+	if name == "Wiki" || name == "Content" {
 		return name, wikiTypeLayer
 	}
 	return name, wikiLayerOf[file]
 }
 
-// wikiTypeLayer: the layer the type Wiki and its fields count as (a method
-// of Wiki as its file's): the lowest above base. A wiki holds the parts
-// of every layer, so each layer above base reaches its own through it
-// (wk.watchStore, and access's through the embedded *access.Access:
-// wk.TaskFiles); base names neither Wiki nor a field of it, and the store
-// and the access layer, below the wiki (packages store and access, which
-// Wiki embeds), can't: what the store does for the layers above, it hands
-// them through its hooks; access is asked by them.
+// wikiTypeLayer: the layer the types Wiki and Content and their fields
+// count as (a method of either as its file's): the lowest above base. A
+// wiki holds the parts of every layer, so each layer above base reaches its
+// own through it (wk.watchStore, a field of the embedded Content, and
+// access's through Content's embedded *access.Access: wk.TaskFiles); base
+// names neither Wiki nor Content nor a field of them, and the store and the
+// access layer, below the wiki (packages store and access, which Content
+// embeds), can't: what the store does for the layers above, it hands them
+// through its hooks; access is asked by them. Content's struct holds what
+// the pages keep too (BaseList, UploadTicket), so its file is pages'.
 const wikiTypeLayer = "tasks"
 
 // wikiFields: every field declared in a top-level declaration of a file of

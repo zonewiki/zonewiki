@@ -1,7 +1,7 @@
 // Telling a user that a task was given to them (Assigning tasks in
 // docs/spec/users.md): a mail, at once, when someone else assigns them a
 // task. The task writes call TellAssigned after a write went through
-// (CreateTask and updateTaskLocked through Wiki.TaskWritten,
+// (CreateTask and updateTaskLocked through Hooks.TaskWritten,
 // apiBatchUpdate itself), with who had each task before. No mail without
 // an SMTP server (mail.go), to a user without an address, or to one who
 // didn't turn that mail on (mails; Settings, Notifications). In the app
@@ -84,7 +84,7 @@ func (wk *Wiki) taskMail(s *Settings, name, subject, intro string, t *access.Tas
 	}()
 }
 
-// taskWritten: the task layer's hook (Wiki.TaskWritten): a comment is
+// taskWritten: the task layer's hook (Hooks.TaskWritten): a comment is
 // told as one (tellComment); any other write tells who was given the task
 // (TellAssigned), then who its text names (TellMentioned).
 func (wk *Wiki) taskWritten(w TaskWrite) {
