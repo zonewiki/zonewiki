@@ -830,7 +830,9 @@ func (sv *Server) taskPlaces(rq *wiki.Req) []TaskPlace {
 	if rq.HasInbox(sv.wk.Content) {
 		p := TaskPlace{Key: tasksyntax.InboxRef, Label: "Inbox", Title: "Inbox: new tasks land here", Href: tasksyntax.ListHref(tasksyntax.InboxRef),
 			Private: !sv.wk.InboxOwner(user).Shared(),
-			Counts:  rq.KeptCounts(sv.wk.Content, tasksyntax.InboxRef, func() wiki.TaskCounts { return sv.countTasks(user, rq.OpenTasks(sv.wk.Content), lists, sv.inboxParams(user)) })}
+			Counts: rq.KeptCounts(sv.wk.Content, tasksyntax.InboxRef, func() wiki.TaskCounts {
+				return sv.countTasks(user, rq.OpenTasks(sv.wk.Content), lists, sv.inboxParams(user))
+			})}
 		out = append(out, p)
 	}
 	for _, l := range pinned {
