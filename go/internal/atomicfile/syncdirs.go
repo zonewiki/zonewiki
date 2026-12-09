@@ -5,6 +5,7 @@ package atomicfile
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -16,19 +17,23 @@ import (
 // before git is asked). For each path the deepest folder of it that exists
 // (its own folder, or the folder above one the write removed) and every
 // folder above that up to top, each folder once: that covers the folders
-// a write made and those it removed. A path not under top is no folder of
-// the wiki's and syncs nothing. A filesystem that can't sync a folder
-// (EINVAL, ENOTSUP) fails nothing, as syncDir; any other error (a folder
-// that can't be opened, a sync the disk refuses) is returned: the write
-// stands on disk, not known to be durable.
+// a write made and those it removed. A path not under top is no write of
+// the wiki's: an error, before anything is synced. A filesystem that
+// can't sync a folder (EINVAL, ENOTSUP) fails nothing, as syncDir; any
+// other error (a folder that can't be opened, a sync the disk refuses) is
+// returned: the write stands on disk, not known to be durable.
 func SyncDirs(top string, paths ...string) error {
 	top = filepath.Clean(top)
-	done := map[string]bool{}
+	rels := make([]string, 0, len(paths))
 	for _, p := range paths {
 		rel, err := filepath.Rel(top, filepath.Clean(p))
-		if err != nil || rel == "." || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
-			continue
+		if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+			return fmt.Errorf("atomicfile: %s is not under %s: no folder of it synced", p, top)
 		}
+		rels = append(rels, rel)
+	}
+	done := map[string]bool{}
+	for _, rel := range rels {
 		dir := filepath.Dir(filepath.Join(top, rel))
 		for dir != top && !isDir(dir) {
 			dir = filepath.Dir(dir)

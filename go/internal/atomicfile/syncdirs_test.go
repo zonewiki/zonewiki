@@ -25,8 +25,7 @@ func syncDirsSeen(t *testing.T, top string, answer func(rel string) error) *[]st
 
 // The deepest folder of each path that exists and every folder above it
 // up to the top, each once: a file in folders a write made, a folder a
-// write removed, two files in one folder; a path outside the top, and
-// the top itself, sync nothing more.
+// write removed, two files in one folder.
 func TestSyncDirsSyncsEachFolderUpToTheTopOnce(t *testing.T) {
 	top := t.TempDir()
 	if err := os.MkdirAll(filepath.Join(top, "a", "b", "c"), 0o755); err != nil {
@@ -40,8 +39,6 @@ func TestSyncDirsSyncsEachFolderUpToTheTopOnce(t *testing.T) {
 		filepath.Join(top, "a", "b", "c", "new.md"),   // made a/b/c
 		filepath.Join(top, "a", "b", "c", "other.md"), // the same folders again
 		filepath.Join(top, "x", "gone", "old.md"),     // x/gone removed
-		filepath.Join(filepath.Dir(top), "elsewhere.md"),
-		top,
 	)
 	want := []string{"a/b/c", "a/b", "a", ".", "x"}
 	if err != nil || !slices.Equal(*seen, want) {
@@ -90,5 +87,23 @@ func TestSyncDirsFailsOnAFolderItCantOpen(t *testing.T) {
 	defer os.Chmod(dir, 0o755)
 	if err := SyncDirs(top, filepath.Join(dir, "f.md")); !errors.Is(err, os.ErrPermission) {
 		t.Errorf("SyncDirs: %v, want a permission error", err)
+	}
+}
+
+// A path not under the top is no write of the wiki's: an error, nothing
+// synced (the paths are checked first), not a write landed as synced.
+func TestSyncDirsRefusesAPathOutsideTheTop(t *testing.T) {
+	top := filepath.Join(t.TempDir(), "wiki")
+	if err := os.Mkdir(top, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	seen := syncDirsSeen(t, top, func(string) error { return nil })
+	for _, p := range []string{filepath.Join(filepath.Dir(top), "elsewhere.md"), filepath.Join(top, "..", "x.md"), "rel.md"} {
+		if err := SyncDirs(top, filepath.Join(top, "a.md"), p); err == nil {
+			t.Errorf("SyncDirs of %s: no error", p)
+		}
+	}
+	if len(*seen) != 0 {
+		t.Errorf("synced %q", *seen)
 	}
 }
