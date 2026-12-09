@@ -392,7 +392,7 @@ def repoint_links(to):
 
 
 def move_list(name, place=None):
-    """A list's move to another place (moveListTo); place as placeWords says it (MAIN, in_space)."""
+    """A list's move to another place (MoveListTo); place as placeWords says it (MAIN, in_space)."""
     return f"Move list #{name}" + (f" to {place}" if place is not None else "")
 
 
