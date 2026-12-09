@@ -1,0 +1,94 @@
+package atomicfile
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+	"slices"
+	"syscall"
+	"testing"
+)
+
+// syncDirsSeen swaps SyncFile for the test: what SyncDirs syncs, as
+// folders relative to top, each answered with answer(rel).
+func syncDirsSeen(t *testing.T, top string, answer func(rel string) error) *[]string {
+	var seen []string
+	was := SyncFile
+	SyncFile = func(f *os.File) error {
+		rel, _ := filepath.Rel(top, f.Name())
+		seen = append(seen, filepath.ToSlash(rel))
+		return answer(rel)
+	}
+	t.Cleanup(func() { SyncFile = was })
+	return &seen
+}
+
+// The deepest folder of each path that exists and every folder above it
+// up to the top, each once: a file in folders a write made, a folder a
+// write removed, two files in one folder; a path outside the top, and
+// the top itself, sync nothing more.
+func TestSyncDirsSyncsEachFolderUpToTheTopOnce(t *testing.T) {
+	top := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(top, "a", "b", "c"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(top, "x"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	seen := syncDirsSeen(t, top, func(string) error { return nil })
+	err := SyncDirs(top,
+		filepath.Join(top, "a", "b", "c", "new.md"),   // made a/b/c
+		filepath.Join(top, "a", "b", "c", "other.md"), // the same folders again
+		filepath.Join(top, "x", "gone", "old.md"),     // x/gone removed
+		filepath.Join(filepath.Dir(top), "elsewhere.md"),
+		top,
+	)
+	want := []string{"a/b/c", "a/b", "a", ".", "x"}
+	if err != nil || !slices.Equal(*seen, want) {
+		t.Errorf("SyncDirs: %v, synced %q, want %q", err, *seen, want)
+	}
+}
+
+// A filesystem that can't sync a folder fails nothing; any other error
+// is the write's.
+func TestSyncDirsIgnoresOnlyAFolderThatCantSync(t *testing.T) {
+	top := t.TempDir()
+	if err := os.Mkdir(filepath.Join(top, "d"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	p := filepath.Join(top, "d", "f.md")
+	for _, ignored := range []error{syscall.EINVAL, syscall.ENOTSUP} {
+		syncDirsSeen(t, top, func(string) error { return &os.PathError{Op: "sync", Err: ignored} })
+		if err := SyncDirs(top, p); err != nil {
+			t.Errorf("%v: SyncDirs said %v", ignored, err)
+		}
+	}
+	syncDirsSeen(t, top, func(rel string) error {
+		if rel == "." {
+			return &os.PathError{Op: "sync", Err: syscall.EIO}
+		}
+		return nil
+	})
+	if err := SyncDirs(top, p); !errors.Is(err, syscall.EIO) {
+		t.Errorf("an EIO at the top: SyncDirs said %v", err)
+	}
+}
+
+// A folder that can't be opened is an error, not a folder synced.
+func TestSyncDirsFailsOnAFolderItCantOpen(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root opens any folder")
+	}
+	top := t.TempDir()
+	dir := filepath.Join(top, "d")
+	if err := os.Mkdir(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(dir, 0o333); err != nil {
+		t.Fatal(err)
+	}
+	defer os.Chmod(dir, 0o755)
+	if err := SyncDirs(top, filepath.Join(dir, "f.md")); !errors.Is(err, os.ErrPermission) {
+		t.Errorf("SyncDirs: %v, want a permission error", err)
+	}
+}
