@@ -54,7 +54,7 @@ type Content struct {
 	// lock (a rename's links in tasks), then CommitMu.
 	PagesMu sync.Mutex
 	// deletions: every page's latest deletion in the history and its
-	// renames since (readDeletions), newest first (Sha the deleting or
+	// renames since (deletedPagesOf), newest first (Sha the deleting or
 	// renaming commit, Title not yet known), as read up to the
 	// commit head of the wiki's repository (wiki: cfg.Data then); and the
 	// titles found so far, by parent and slug. ListDeletedPages reads the

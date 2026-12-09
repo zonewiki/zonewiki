@@ -6,14 +6,15 @@
 package content
 
 import (
+	"path/filepath"
 	"slices"
-	"strconv"
 	"strings"
 	"zonewiki/internal/access"
 	"zonewiki/internal/history"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/place"
+	"zonewiki/internal/store"
 )
 
 // DeletedPage is a page in git history but not on disk.
@@ -41,7 +42,7 @@ func (cn *Content) ListDeletedPages() []DeletedPage {
 	if !cn.Cfg.GitEnabled {
 		return nil
 	}
-	head := strings.TrimSpace(cn.RunGit("rev-parse", "--verify", "-q", "HEAD").Stdout)
+	head := cn.Head()
 	if head == "" {
 		return nil
 	}
@@ -51,15 +52,12 @@ func (cn *Content) ListDeletedPages() []DeletedPage {
 		cn.deletions.wiki, cn.deletions.head, cn.deletions.pages, cn.deletions.titles = cn.Cfg.Data, "", nil, nil
 	}
 	if head != cn.deletions.head {
-		since := head
-		if cn.deletions.head != "" && cn.RunGit("merge-base", "--is-ancestor", cn.deletions.head, head).Code == 0 {
-			since = cn.deletions.head + ".." + head
-		}
-		newer, ok := cn.readDeletions(since)
+		all, removals, ok := cn.RemovalsSince(cn.deletions.head, head)
 		if !ok {
 			return nil
 		}
-		if since == head { // the first look, or a history that was rewritten
+		newer := deletedPagesOf(removals)
+		if all { // the first look, or a history that was rewritten
 			cn.deletions.pages = nil
 		}
 		// A name deleted in what is new has nothing older to keep; one only
@@ -86,46 +84,30 @@ func (cn *Content) ListDeletedPages() []DeletedPage {
 	return out
 }
 
-// readDeletions: the pages deleted or renamed in the commits of revs
-// (git log's range, renames found as git finds them), newest first, each
-// slug's renames down to its latest deletion and that deletion, with the
-// commit before each (DeletedPage.parent: its tree has the last text) and,
-// for a rename, the name it went to (DeletedPage.to): whether a rename
-// left the page's place is asked as the list is (movedOut), which lists a
-// slug's newest event that did. The same walk of the history as deletions
-// alone took: git finds the renames to tell them from deletions either way.
-func (cn *Content) readDeletions(revs string) ([]DeletedPage, bool) {
-	r := cn.RunGit("log", "-M", "--diff-filter=DR", "--format=%x1e%H\t%P\t%as", "--name-status", "-z", revs)
-	if r.Code != 0 {
-		return nil, false
-	}
+// deletedPagesOf: the pages among the files the removals took away (the
+// store's RemovalsSince, newest first, renames found as git finds them),
+// each slug's renames down to its latest deletion and that deletion, with
+// the commit before each (DeletedPage.parent: its tree has the last text)
+// and, for a rename, the name it went to (DeletedPage.to): whether a
+// rename left the page's place is asked as the list is (movedOut), which
+// lists a slug's newest event that did. The same walk of the history as
+// deletions alone took: git finds the renames to tell them from deletions
+// either way.
+func deletedPagesOf(removals []store.Removal) []DeletedPage {
 	deleted := map[string]bool{}
 	var out []DeletedPage
-	for _, record := range history.LogRecords(r.Stdout) {
-		sha, parent, date := deletionCommit(record.Head)
-		if parent == "" {
+	for _, rm := range removals {
+		if !strings.HasSuffix(rm.Path, ".md") || strings.HasPrefix(rm.Path, ".") {
 			continue
 		}
-		// -z --name-status: a status, then its path, or a rename's two.
-		for f := record.Fields; len(f) >= 2; {
-			name, to := f[1], ""
-			if strings.HasPrefix(f[0], "R") && len(f) >= 3 {
-				to, f = f[2], f[3:]
-			} else {
-				f = f[2:]
-			}
-			if !strings.HasSuffix(name, ".md") || strings.HasPrefix(name, ".") {
-				continue
-			}
-			slug := strings.TrimSuffix(name, ".md")
-			if deleted[slug] || !deletedPageName(slug) {
-				continue
-			}
-			deleted[slug] = to == ""
-			out = append(out, DeletedPage{Slug: slug, Sha: sha, Date: date, parent: parent, to: strings.TrimSuffix(to, ".md")})
+		slug := strings.TrimSuffix(rm.Path, ".md")
+		if deleted[slug] || !deletedPageName(slug) {
+			continue
 		}
+		deleted[slug] = rm.To == ""
+		out = append(out, DeletedPage{Slug: slug, Sha: rm.Sha, Date: rm.Date, parent: rm.Parent, to: strings.TrimSuffix(rm.To, ".md")})
 	}
-	return out, true
+	return out
 }
 
 // deletedPageName: slug, a deleted file's path without .md, names a page
@@ -151,32 +133,20 @@ func (cn *Content) addDeletedTitles(pages []DeletedPage) {
 	if cn.deletions.titles == nil {
 		cn.deletions.titles = map[string]string{}
 	}
-	var ask []string
+	var ask []store.Removal
 	for _, p := range pages {
 		// A name with a line break can't be asked in a batch (a line a name).
 		if _, ok := cn.deletions.titles[p.parent+":"+p.Slug]; !ok && !strings.ContainsAny(p.Slug, "\n\r") {
-			ask = append(ask, p.parent+":"+p.Slug+".md")
+			ask = append(ask, store.Removal{Parent: p.parent, Path: p.Slug + ".md"})
 		}
 	}
 	if len(ask) > 0 {
-		// cat-file --batch: "<sha> blob <size>\n<content>\n" an object, "<name> missing\n" for none.
-		out := cn.RunGitIn(history.GitTimeout, strings.Join(ask, "\n")+"\n", "cat-file", "--batch").Stdout
-		for _, name := range ask {
-			key := strings.TrimSuffix(name, ".md")
-			line, rest, _ := strings.Cut(out, "\n")
-			f := strings.Fields(line)
-			size, err := 0, error(nil)
-			if len(f) == 3 && f[1] == "blob" {
-				size, err = strconv.Atoi(f[2])
+		texts, _ := cn.RemovedTexts(ask)
+		for i, rm := range ask {
+			slug := strings.TrimSuffix(rm.Path, ".md")
+			if cn.deletions.titles[rm.Parent+":"+slug] = ""; texts[i] != "" {
+				cn.deletions.titles[rm.Parent+":"+slug] = mdtext.PageTitle(texts[i], slug)
 			}
-			if len(f) != 3 || f[1] != "blob" || err != nil || size > len(rest) {
-				cn.deletions.titles[key] = ""
-				out = rest
-				continue
-			}
-			_, slug, _ := strings.Cut(key, ":")
-			cn.deletions.titles[key] = mdtext.PageTitle(rest[:size], slug)
-			out = strings.TrimPrefix(rest[size:], "\n")
 		}
 	}
 	for i := range pages {
@@ -186,21 +156,6 @@ func (cn *Content) addDeletedTitles(pages []DeletedPage) {
 			pages[i].Title = mdtext.SlugDisplayName(pages[i].Slug)
 		}
 	}
-}
-
-// deletionCommit: a commit as "%H\t%P\t%as" reads: its sha, its first
-// parent ("" for none) and its day.
-func deletionCommit(line string) (sha, parent, date string) {
-	parts := strings.SplitN(line, "\t", 3)
-	if len(parts) > 1 {
-		if ps := strings.Fields(parts[1]); len(ps) > 0 {
-			parent = ps[0]
-		}
-	}
-	if len(parts) > 2 {
-		date = parts[2]
-	}
-	return parts[0], parent, date
 }
 
 // LastDeletion: what Deleted Pages lists for the page slug: the newest
@@ -217,16 +172,13 @@ func (cn *Content) LastDeletion(user access.Asker, slug string) (sha, parent, da
 	if !cn.Cfg.GitEnabled || strings.ContainsAny(rel, "\n\r") || !deletedPageName(slug) || !cn.CanSeeInHistory(user, rel) {
 		return "", "", "", false
 	}
-	r := cn.RunGit("--literal-pathspecs", "log", "--format=%H\t%P\t%as", "--diff-filter=D", "--", rel)
-	if r.Code != 0 {
+	rm, found := cn.LastRemoval(rel, func(rm store.Removal) bool {
+		return cn.movedOut(DeletedPage{Slug: slug, to: strings.TrimSuffix(rm.To, ".md")})
+	})
+	if !found {
 		return "", "", "", false
 	}
-	for _, line := range strings.Split(strings.TrimSpace(r.Stdout), "\n") {
-		if sha, parent, date = deletionCommit(line); parent != "" && cn.movedOut(DeletedPage{Slug: slug, to: cn.wentTo(rel, sha)}) {
-			return sha, parent, date, cn.CanSeeInHistoryAt(user, rel, parent)
-		}
-	}
-	return "", "", "", false
+	return rm.Sha, rm.Parent, rm.Date, cn.CanSeeInHistoryAt(user, rel, rm.Parent)
 }
 
 // DeletedVersion: the page slug that the commit sha took out of its
@@ -242,36 +194,15 @@ func (cn *Content) LastDeletion(user access.Asker, slug string) (sha, parent, da
 // version user may not read.
 func (cn *Content) DeletedVersion(user access.Asker, slug, sha string) (version, text string, ok bool) {
 	rel := slug + ".md"
-	if !cn.Cfg.GitEnabled || !history.ShaRE.MatchString(sha) || strings.ContainsAny(rel, "\n\r") || !deletedPageName(slug) || !cn.CanSeeInHistory(user, rel) ||
-		cn.RunGit("cat-file", "-e", sha+":"+rel).Code == 0 || cn.RunGit("cat-file", "-e", sha+"^:"+rel).Code != 0 ||
-		!cn.movedOut(DeletedPage{Slug: slug, to: cn.wentTo(rel, sha)}) {
+	if !cn.Cfg.GitEnabled || !history.ShaRE.MatchString(sha) || strings.ContainsAny(rel, "\n\r") || !deletedPageName(slug) || !cn.CanSeeInHistory(user, rel) {
 		return "", "", false
 	}
-	r := cn.RunGit("--literal-pathspecs", "log", "-1", "--format=%H", sha+"^", "--", rel)
-	if version = strings.TrimSpace(r.Stdout); r.Code != 0 || version == "" || !cn.CanSeeInHistoryAt(user, rel, version) {
+	to, version, ok := cn.Removed(sha, rel)
+	if !ok || !cn.movedOut(DeletedPage{Slug: slug, to: strings.TrimSuffix(to, ".md")}) || !cn.CanSeeInHistoryAt(user, rel, version) {
 		return "", "", false
 	}
-	show := cn.RunGit("show", version+":"+rel)
-	return version, show.Stdout, show.Code == 0
-}
-
-// wentTo: the page the file rel went to in the commit sha, as git
-// finds renames in it against its first parent (as readDeletions reads
-// them): "" when sha deleted it, or didn't take it away.
-func (cn *Content) wentTo(rel, sha string) string {
-	r := cn.RunGit("diff-tree", "-M", "-r", "--name-status", "-z", sha+"^", sha)
-	f := strings.Split(strings.TrimSuffix(r.Stdout, "\x00"), "\x00")
-	for len(f) >= 2 {
-		if strings.HasPrefix(f[0], "R") && len(f) >= 3 {
-			if f[1] == rel {
-				return strings.TrimSuffix(f[2], ".md")
-			}
-			f = f[3:]
-		} else {
-			f = f[2:]
-		}
-	}
-	return ""
+	text, ok = cn.GitShow(version, filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel)))
+	return version, text, ok
 }
 
 // DeletedTitle: a deleted page's title as its last version (at parent)
@@ -279,8 +210,8 @@ func (cn *Content) wentTo(rel, sha string) string {
 // (CanSeeInHistoryAt); its name's otherwise.
 func (cn *Content) DeletedTitle(user access.Asker, parent, slug string) string {
 	if cn.CanSeeInHistoryAt(user, slug+".md", parent) {
-		if r := cn.RunGit("show", parent+":"+slug+".md"); r.Code == 0 {
-			return mdtext.PageTitle(r.Stdout, slug)
+		if text, ok := cn.GitShow(parent, filepath.Join(cn.Cfg.Data, filepath.FromSlash(slug+".md"))); ok {
+			return mdtext.PageTitle(text, slug)
 		}
 	}
 	return mdtext.SlugDisplayName(slug)

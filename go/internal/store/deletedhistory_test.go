@@ -1,0 +1,168 @@
+package store
+
+import (
+	"os/exec"
+	"strings"
+	"testing"
+)
+
+// deletedHistoryRepo: a store with git on and a repository of its own, no
+// commit yet, and the helpers that commit a change to it.
+func deletedHistoryRepo(t *testing.T) (*Store, storeGitWrites) {
+	t.Helper()
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("no git")
+	}
+	st := testStore(t, nil)
+	st.Cfg.GitEnabled = true
+	st.GitSetup()
+	return st, storeGitWrites{t}
+}
+
+// Head: the commit HEAD is at, "" on a branch with none.
+func TestHeadOfARepository(t *testing.T) {
+	t.Parallel()
+	st, g := deletedHistoryRepo(t)
+	before := st.Head()
+	g.write(st, "a.md", "# A\n")
+	if after := st.Head(); after == before || len(after) != 40 || len(before) != 40 {
+		t.Errorf("head %q, then %q", before, after)
+	}
+	if r := st.RunGit("symbolic-ref", "HEAD", "refs/heads/unborn"); r.Code != 0 {
+		t.Fatal(r.Stderr)
+	}
+	if h := st.Head(); h != "" {
+		t.Errorf("on a branch with no commit: %q", h)
+	}
+}
+
+// RemovalsSince reads every deletion and rename away, newest first, the
+// whole history the first time and what is new after; a known commit the
+// history no longer has reads the whole again.
+func TestRemovalsSinceWholeThenNew(t *testing.T) {
+	t.Parallel()
+	st, g := deletedHistoryRepo(t)
+	g.write(st, "a.md", "# A\n")
+	g.write(st, "b.md", "# B\nsome text that stays the same\n")
+	wrote := st.Head()
+	g.remove(st, "a.md")
+	deleted := st.Head()
+	g.move(st, "b.md", "c.md")
+	renamed := st.Head()
+	all, rs, ok := st.RemovalsSince("", renamed)
+	want := []Removal{{Sha: renamed, Parent: deleted, Path: "b.md", To: "c.md"}, {Sha: deleted, Parent: wrote, Path: "a.md"}}
+	if !ok || !all || len(rs) != 2 || !sameRemovals(rs, want) {
+		t.Fatalf("whole: %v %+v %v", all, rs, ok)
+	}
+	g.remove(st, "c.md")
+	last := st.Head()
+	all, rs, ok = st.RemovalsSince(renamed, last)
+	if !ok || all || !sameRemovals(rs, []Removal{{Sha: last, Parent: renamed, Path: "c.md"}}) {
+		t.Errorf("since: %v %+v %v", all, rs, ok)
+	}
+	// A commit off the history (as after a rewrite): the whole again.
+	off := strings.TrimSpace(st.RunGitIn(0, "off\n", "commit-tree", wrote+"^{tree}").Stdout)
+	if all, rs, ok = st.RemovalsSince(off, last); !ok || !all || len(rs) != 3 {
+		t.Errorf("after a rewrite (%s): %v %+v %v", off, all, rs, ok)
+	}
+}
+
+// sameRemovals: the removals have these shas, parents, paths and Tos, in
+// this order, each with a day.
+func sameRemovals(got, want []Removal) bool {
+	if len(got) != len(want) {
+		return false
+	}
+	for i := range got {
+		d := got[i].Date
+		if got[i].Date = want[i].Date; got[i] != want[i] || len(d) != len("2006-01-02") {
+			return false
+		}
+		got[i].Date = d
+	}
+	return true
+}
+
+// RemovalsSince runs no git for what isn't a commit id, and says it
+// couldn't for a commit git hasn't.
+func TestRemovalsSinceRefusesWhatIsNoCommit(t *testing.T) {
+	t.Parallel()
+	st, g := deletedHistoryRepo(t)
+	g.write(st, "a.md", "# A\n")
+	head := st.Head()
+	for _, c := range [][2]string{{"", "--all"}, {"", "HEAD"}, {"-q", head}, {"HEAD~1", head}, {"", strings.Repeat("0", 40)}} {
+		if all, rs, ok := st.RemovalsSince(c[0], c[1]); ok || all || rs != nil {
+			t.Errorf("%q, %q: %v %+v %v", c[0], c[1], all, rs, ok)
+		}
+	}
+}
+
+// RemovedTexts gives each file's text at its parent, "" where that has
+// none or the name can't go on a line.
+func TestRemovedTextsOfTheirParents(t *testing.T) {
+	t.Parallel()
+	st, g := deletedHistoryRepo(t)
+	g.write(st, "a.md", "# A\n")
+	first := st.Head()
+	g.write(st, "a.md", "# A, later\n")
+	second := st.Head()
+	texts, ok := st.RemovedTexts([]Removal{{Parent: second, Path: "a.md"}, {Parent: first, Path: "a.md"}, {Parent: first, Path: "none.md"}, {Parent: first, Path: "a\n.md"}, {Parent: second, Path: "a.md"}})
+	if want := []string{"# A, later\n", "# A\n", "", "", "# A, later\n"}; !ok || strings.Join(texts, "|") != strings.Join(want, "|") {
+		t.Errorf("%q %v", texts, ok)
+	}
+	if texts, ok := st.RemovedTexts(nil); !ok || len(texts) != 0 {
+		t.Errorf("none asked: %q %v", texts, ok)
+	}
+}
+
+// LastRemoval asks took of each commit that took the file away, newest
+// first, a rename with where it went, and answers the first it takes.
+func TestLastRemovalAsksNewestFirst(t *testing.T) {
+	t.Parallel()
+	st, g := deletedHistoryRepo(t)
+	g.write(st, "p.md", "# P\nsome text that stays the same\n")
+	wrote := st.Head()
+	g.remove(st, "p.md")
+	deleted := st.Head()
+	g.write(st, "p.md", "# P\nsome text that stays the same\n")
+	again := st.Head()
+	g.move(st, "p.md", "q.md")
+	renamed := st.Head()
+	var asked []Removal
+	rm, ok := st.LastRemoval("p.md", func(rm Removal) bool { asked = append(asked, rm); return rm.To == "" })
+	if !ok || !sameRemovals([]Removal{rm}, []Removal{{Sha: deleted, Parent: wrote, Path: "p.md"}}) ||
+		!sameRemovals(asked, []Removal{{Sha: renamed, Parent: again, Path: "p.md", To: "q.md"}, {Sha: deleted, Parent: wrote, Path: "p.md"}}) {
+		t.Errorf("%+v %v, asked %+v", rm, ok, asked)
+	}
+	if rm, ok := st.LastRemoval("p.md", func(Removal) bool { return false }); ok {
+		t.Errorf("none taken: %+v", rm)
+	}
+	if rm, ok := st.LastRemoval("never.md", func(Removal) bool { return true }); ok {
+		t.Errorf("never there: %+v", rm)
+	}
+}
+
+// Removed: the commit took the file away, where to, and its last version
+// before; not for a commit that didn't, nor for what isn't a commit id.
+func TestRemovedSaysWhereToAndTheLastVersion(t *testing.T) {
+	t.Parallel()
+	st, g := deletedHistoryRepo(t)
+	g.write(st, "p.md", "# P\nsome text that stays the same\n")
+	wrote := st.Head()
+	g.write(st, "other.md", "# O\n")
+	g.move(st, "p.md", "q.md")
+	renamed := st.Head()
+	g.remove(st, "q.md")
+	deleted := st.Head()
+	if to, version, ok := st.Removed(renamed, "p.md"); !ok || to != "q.md" || version != wrote {
+		t.Errorf("renamed: %q %q %v", to, version, ok)
+	}
+	if to, version, ok := st.Removed(deleted, "q.md"); !ok || to != "" || version != renamed {
+		t.Errorf("deleted: %q %q %v", to, version, ok)
+	}
+	for _, c := range [][2]string{{wrote, "p.md"}, {deleted, "p.md"}, {"-p", "q.md"}, {"HEAD", "q.md"}, {deleted + "^", "q.md"}} {
+		if to, version, ok := st.Removed(c[0], c[1]); ok {
+			t.Errorf("%q, %q: %q %q", c[0], c[1], to, version)
+		}
+	}
+}
