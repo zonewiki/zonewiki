@@ -311,7 +311,8 @@ case "${1:-up}" in
     # The server's own checks (gofmt, go vet, go test under the race detector,
     # which needs cgo: the image is without it otherwise; and the model's
     # arithmetic once more as a plain go build has it, without the simd
-    # experiment the image sets), then the unit/API
+    # experiment the image sets; and the fault matrix's build, -tags
+    # faultpoints, of the two packages it changes), then the unit/API
     # tests against it (API_TESTS), in the tools image (Containerfile.tools).
     # In CI on a v* tag (GITHUB_REF, GitHub's and Forgejo's): the tag is the
     # version the binary says (go/internal/store/config.go), or nothing is released, since
@@ -355,7 +356,8 @@ case "${1:-up}" in
          go vet ./...) || exit 1
        gotests() {
          cd go && echo "==> go test -race" >&2 && CGO_ENABLED=1 go test -race -timeout 20m ./... &&
-           echo "==> the encoder without the simd experiment" >&2 && GOEXPERIMENT= go vet ./internal/encoder && GOEXPERIMENT= go test ./internal/encoder
+           echo "==> the encoder without the simd experiment" >&2 && GOEXPERIMENT= go vet ./internal/encoder && GOEXPERIMENT= go test ./internal/encoder &&
+           echo "==> the fault matrix'"'"'s build (-tags faultpoints)" >&2 && go vet -tags faultpoints ./internal/atomicfile ./internal/store && go test -tags faultpoints ./internal/atomicfile ./internal/store
        }
        if [ -z "$ZONE_TESTS_TOGETHER" ]; then
          (gotests) || exit 1
