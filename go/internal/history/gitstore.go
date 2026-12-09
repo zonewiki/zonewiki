@@ -211,9 +211,10 @@ func NoDeltaForUploads(wiki string) {
 }
 
 // ShaRE: a commit's hash as a request, a tool's argument or an imported file
-// names it: 7 to 40 lowercase hex digits. Asked before such a name is used,
-// so that nothing else (a branch, an option) is taken for one.
-var ShaRE = regexp.MustCompile(`^[0-9a-f]{7,40}$`)
+// names it: 7 to 64 lowercase hex digits (SHA-1's 40, SHA-256's 64, or
+// their start). Asked before such a name is used, so that nothing else (a
+// branch, an option, a range) is taken for one.
+var ShaRE = regexp.MustCompile(`^[0-9a-f]{7,64}$`)
 
 // CommittedRE: the commit git commit says it made, in its first line.
 var CommittedRE = regexp.MustCompile(`^\[[^\]\n]* ([0-9a-f]{7,40})\]`)
