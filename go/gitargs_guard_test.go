@@ -20,7 +20,7 @@ import (
 // a method promoted through Content or Wiki): the store's RunGit,
 // RunGitFor, RunGitIn, RunGitEnv, RunGitPaths, RunGitShares and WikiRepo,
 // gitrepo.Repo's Run and Stream; a function declared above the store that
-// takes its arguments as ...string and hands them on to one of those
+// takes a list of strings and hands it on to one of those
 // (lastCommitGit), whose callers are held as the calls themselves are; and
 // os/exec's Command and CommandContext anywhere but gitrepo. gitArgsToday
 // lists today's, each function with how many; the list only gets shorter.
@@ -56,9 +56,10 @@ func TestGitIsAskedThroughTheStore(t *testing.T) {
 
 // gitArgsCallers: what runs git with an argument list: the store's and
 // gitrepo's functions, and each function declared above them that takes
-// ...string and hands it on to one of them as its arguments (f(args...);
-// and so on, until none is new). Not one that makes its own list of what
-// it is handed (FolderHasHistory's folders, each a pathspec after "--"). Fails
+// ...string or []string and hands it on to one of them in its arguments
+// (f(args...), f(append(own, args...)...), f(paths, …); and so on, until
+// none is new). Not one that makes its own list of what it is handed
+// (FolderHasHistory's folders, each a pathspec after "--"). Fails
 // where one of those named isn't found, as the guard would pass anything.
 func gitArgsCallers(t *testing.T, s *source) map[types.Object]bool {
 	t.Helper()
@@ -91,28 +92,29 @@ func gitArgsCallers(t *testing.T, s *source) map[types.Object]bool {
 			}
 			for _, d := range f.Decls {
 				fd, ok := d.(*ast.FuncDecl)
-				if !ok || fd.Body == nil || git[s.info.Defs[fd.Name]] || !gitArgsTakesStrings(s, fd) {
+				if !ok || fd.Body == nil || git[s.info.Defs[fd.Name]] {
 					continue
 				}
-				params := fd.Type.Params.List
-				names := params[len(params)-1].Names
-				if len(names) == 0 {
-					continue
-				}
-				own := s.info.Defs[names[len(names)-1]]
+				lists := gitArgsStringLists(s, fd)
 				ast.Inspect(fd.Body, func(n ast.Node) bool {
 					call, ok := n.(*ast.CallExpr)
-					if !ok || !call.Ellipsis.IsValid() || len(call.Args) == 0 {
+					if !ok || len(lists) == 0 {
 						return true
 					}
 					fun := ast.Unparen(call.Fun)
 					if sel, ok := fun.(*ast.SelectorExpr); ok {
 						fun = sel.Sel
 					}
-					last, _ := call.Args[len(call.Args)-1].(*ast.Ident)
-					if id, ok := fun.(*ast.Ident); ok && last != nil && git[s.info.Uses[id]] && s.info.Uses[last] == own {
-						git[s.info.Defs[fd.Name]], grew = true, true
-						return false
+					if id, ok := fun.(*ast.Ident); !ok || !git[s.info.Uses[id]] {
+						return true
+					}
+					for _, arg := range call.Args {
+						ast.Inspect(arg, func(m ast.Node) bool {
+							if id, ok := m.(*ast.Ident); ok && lists[s.info.Uses[id]] {
+								git[s.info.Defs[fd.Name]], grew = true, true
+							}
+							return true
+						})
 					}
 					return true
 				})
@@ -122,15 +124,20 @@ func gitArgsCallers(t *testing.T, s *source) map[types.Object]bool {
 	return git
 }
 
-// gitArgsTakesStrings: fd's last parameter is ...string.
-func gitArgsTakesStrings(s *source, fd *ast.FuncDecl) bool {
-	sig, ok := s.info.Defs[fd.Name].Type().(*types.Signature)
-	if !ok || !sig.Variadic() {
-		return false
+// gitArgsStringLists: fd's parameters that are lists of strings (...string
+// or []string).
+func gitArgsStringLists(s *source, fd *ast.FuncDecl) map[types.Object]bool {
+	lists := map[types.Object]bool{}
+	for _, field := range fd.Type.Params.List {
+		for _, name := range field.Names {
+			if sl, ok := s.info.Defs[name].Type().(*types.Slice); ok {
+				if b, ok := sl.Elem().Underlying().(*types.Basic); ok && b.Kind() == types.String {
+					lists[s.info.Defs[name]] = true
+				}
+			}
+		}
 	}
-	last, _ := sig.Params().At(sig.Params().Len() - 1).Type().(*types.Slice)
-	b, ok := last.Elem().Underlying().(*types.Basic)
-	return ok && b.Kind() == types.String
+	return lists
 }
 
 // gitArgsToday: today's calls with an argument list for git above the
