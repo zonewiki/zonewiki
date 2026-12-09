@@ -34,6 +34,20 @@ func init() {
 	faultAt.Store(&stop)
 }
 
+// setFault: the fault point v says (faultFrom), for a test of this package;
+// "" takes it away.
+func setFault(v string) error {
+	if v == "" {
+		faultAt.Store(nil)
+		return nil
+	}
+	stop, err := faultFrom(v)
+	if err == nil {
+		faultAt.Store(&stop)
+	}
+	return err
+}
+
 // faultFrom: the fault point that v (<step>:<nth>:<kill|fail>) says: the
 // nth time a write comes to step (write, sync, commit, tell), kill sends
 // the process SIGKILL and fail fails the write there. Each is said on
