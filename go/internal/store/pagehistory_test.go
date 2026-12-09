@@ -172,19 +172,38 @@ func TestPageChangeOfAPage(t *testing.T) {
 	st := pageHistoryRepo(t)
 	path := filepath.Join(st.Cfg.Data, "a.md")
 	pageHistoryWrite(t, st, "a.md", "# A\n", "")
-	if dirty, at := st.PageChange("a.md", path); !dirty || !at.IsZero() {
+	if dirty, at, ok := st.PageChange("a.md", path); !dirty || !at.IsZero() || !ok {
 		t.Errorf("never committed: %v %v", dirty, at)
 	}
 	pageHistoryWrite(t, st, "a.md", "# A\n", "Create a")
-	if dirty, at := st.PageChange("a.md", path); dirty || at.IsZero() {
+	if dirty, at, ok := st.PageChange("a.md", path); dirty || at.IsZero() || !ok {
 		t.Errorf("committed: %v %v", dirty, at)
 	}
 	pageHistoryWrite(t, st, "a.md", "# A\nmore\n", "")
-	if dirty, _ := st.PageChange("a.md", path); !dirty {
+	if dirty, _, ok := st.PageChange("a.md", path); !dirty || !ok {
 		t.Error("changed: not dirty")
 	}
-	if dirty, at := st.PageChange("b.md", filepath.Join(st.Cfg.Data, "b.md")); dirty || !at.IsZero() {
+	if dirty, at, ok := st.PageChange("b.md", filepath.Join(st.Cfg.Data, "b.md")); dirty || !at.IsZero() || !ok {
 		t.Errorf("no such file: %v %v", dirty, at)
+	}
+}
+
+// Where git fails, PageChange says it couldn't (ok false), so that its
+// answer is not kept as the page's (F6).
+func TestPageChangeSaysWhenGitFails(t *testing.T) {
+	st := pageHistoryRepo(t)
+	path := filepath.Join(st.Cfg.Data, "a.md")
+	pageHistoryWrite(t, st, "a.md", "# A\n", "Create a")
+	realPath := os.Getenv("PATH")
+	for _, sub := range []string{"status", "log"} {
+		deletedHistoryFailingGit(t, sub)
+		if _, _, ok := st.PageChange("a.md", path); ok {
+			t.Errorf("%s failing: ok", sub)
+		}
+		t.Setenv("PATH", realPath)
+	}
+	if dirty, at, ok := st.PageChange("a.md", path); dirty || at.IsZero() || !ok {
+		t.Errorf("git answering: %v %v %v", dirty, at, ok)
 	}
 }
 

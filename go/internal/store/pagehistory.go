@@ -150,24 +150,28 @@ func (st *Store) UncommittedDiff(path string) (string, error) {
 // was never committed (dirty; git status of rel, the file as the page's
 // slug names it), and else when the file at path (where the page's slug
 // leads) was last committed under this name (zero where git has no such
-// commit or couldn't say).
-func (st *Store) PageChange(rel, path string) (dirty bool, at time.Time) {
+// commit or couldn't say); ok false where git failed (what it gave then
+// is no answer to keep).
+func (st *Store) PageChange(rel, path string) (dirty bool, at time.Time, ok bool) {
 	// Single-file status: much cheaper than the whole tree's. Without the
 	// optional lock, so that asking doesn't write the index it is stamped by
 	// (git refreshes it after a look, for as long as a file is as new as it).
-	if r := st.RunGit("status", "--porcelain", "--untracked-files=all", "--", rel); strings.TrimSpace(r.Stdout) != "" {
-		return true, time.Time{}
+	r := st.RunGit("status", "--porcelain", "--untracked-files=all", "--", rel)
+	if strings.TrimSpace(r.Stdout) != "" {
+		return true, time.Time{}, r.Code == 0
 	}
-	if rel, ok := st.WikiRel(path); ok {
+	ok = r.Code == 0
+	if rel, in := st.WikiRel(path); in {
 		// The file is as committed under this name, so its latest commit is
 		// this name's (no --follow, which walks the whole history: 0.1 s at
 		// 200,000 commits, where the commit-graph's filters answer in 5 ms).
-		out := strings.TrimSpace(st.RunGit("log", "-n", "1", "--format=%at", "--", rel).Stdout)
-		if secs, err := strconv.ParseInt(out, 10, 64); err == nil {
+		r := st.RunGit("log", "-n", "1", "--format=%at", "--", rel)
+		if secs, err := strconv.ParseInt(strings.TrimSpace(r.Stdout), 10, 64); err == nil {
 			at = time.Unix(secs, 0)
 		}
+		ok = ok && r.Code == 0
 	}
-	return false, at
+	return false, at, ok
 }
 
 // ownDiff: RunGitIn for a git that diffs or counts lines (its args with

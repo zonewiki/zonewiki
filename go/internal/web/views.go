@@ -1308,10 +1308,12 @@ func (sv *Server) changeOf(slug, path string, st os.FileInfo) wiki.ChangeFacts {
 	}
 	sv.changeLookups.Add(1)
 	c := wiki.ChangeFacts{Stamp: stamp}
-	c.Dirty, c.At = sv.wk.PageChange(slug+".md", path)
+	var ok bool
+	c.Dirty, c.At, ok = sv.wk.PageChange(slug+".md", path)
 	// The stamp is from before git was asked: a change meanwhile makes it
-	// differ at the next view, which asks again.
-	if stamped {
+	// differ at the next view, which asks again. What git couldn't say is
+	// not kept: the next view asks again.
+	if stamped && ok {
 		sv.pageChanges.Lock()
 		if len(sv.pageChanges.pages) >= changesMax {
 			sv.pageChanges.pages = map[string]wiki.ChangeFacts{}
