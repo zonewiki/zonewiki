@@ -345,3 +345,28 @@ func TestARestoredTaskTakesUpNoFilesFromBeforeTheUpgrade(t *testing.T) {
 		t.Error("a main task deleted after the upgrade can't come back with its files")
 	}
 }
+
+// A git that fails to say whether a commit after the upgrade still has a
+// main task's file (here the one git that asks it) leaves that version
+// closed for this ask only: once git answers, the main space reads it
+// again, rather than a closed answer kept as sure.
+func TestAFailedFileCheckKeepsNoClosedVersion(t *testing.T) {
+	wk := oldLayoutWiki(t)
+	if _, err := startMove(t, wk); err != nil {
+		t.Fatal(err)
+	}
+	if _, known := wk.MixedPast(); !known {
+		t.Fatal("the main folder's past isn't known")
+	}
+	rel := "_tasks/files/t-shared/_assets/minutes.txt" // t-shared has files from before the upgrade
+	commitFiles(t, wk, "Upload "+rel, map[string]string{rel: "v1"})
+	v1 := shaOf(wk, "")
+	path := os.Getenv("PATH")
+	failingGit(t, "cat-file")
+	failingGit(t, "ls-tree")
+	wk.ClosedTaskFilesPast(rel, v1)
+	os.Setenv("PATH", path) // git answers again
+	if wk.ClosedTaskFilesPast(rel, v1) {
+		t.Errorf("%s at %s, committed after the upgrade, stays closed after git failed once", rel, v1[:7])
+	}
+}

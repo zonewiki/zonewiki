@@ -95,8 +95,8 @@ func (ac *Access) ClosedTaskFilesPast(rel, at string) bool {
 // what it deleted. A commit after the upgrade is one made on past.upTo, a
 // descendant of it; any other (one of its history, one of a branch that
 // left the history before it and came back since, one a host rewrote
-// under a new name) counts as before. sure false where git didn't answer,
-// which counts as before.
+// under a new name) counts as before. sure false where git didn't answer
+// (whether wrote still has rel too), which counts as before.
 func (ac *Access) committedBefore(past TaskFilesPast, rel, at string) (before, sure bool) {
 	last := func(from string) (string, bool) {
 		r := ac.RunGit("rev-list", "-1", from, "--", rel)
@@ -121,7 +121,10 @@ func (ac *Access) committedBefore(past TaskFilesPast, rel, at string) (before, s
 	if b, ok := in(wrote); b || !ok {
 		return true, ok
 	}
-	if ac.RunGit("cat-file", "-e", wrote+":"+rel).Code == 0 {
+	switch has := ac.RunGit("ls-tree", "-z", wrote, "--", rel); {
+	case has.Code != 0:
+		return true, false // git couldn't say whether wrote deleted rel
+	case has.Stdout != "":
 		return false, true
 	}
 	if wrote, ok = last(wrote + "^"); !ok || wrote == "" {
