@@ -1822,7 +1822,7 @@ func receiver(t ast.Expr) string {
 func TestAPageIsWrittenInOnePlace(t *testing.T) {
 	today := map[string]int{
 		"internal/wiki/pageops.go writeFiles":                3, // the door itself: a page written, a file moved and moved back
-		"internal/web/privateweb.go Server.groupRoute":       1, // a group's home made on a visit, in its space's folder, which the wiki's guide never pulls from
+		"internal/wiki/startup.go ensureHomePage":            1, // a new wiki's home at its start, before any request, a fixed text, so nothing a guide pulls in is asked
 		"internal/wiki/retrieval.go LogQuery":                1, // the query log, kept in Zonewiki's own folder: no page
 		"internal/store/spool.go Store.SpoolMail":            1, // a mail into the spool: no page
 		"internal/wiki/upgrade_steps.go draftsToSpaces":      1, // the upgrade into spaces/ (Zonewiki itself): the drafts' folder

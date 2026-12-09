@@ -7,9 +7,6 @@ package web
 import (
 	"net/http"
 	"net/url"
-	"os"
-	"path/filepath"
-	"zonewiki/internal/commitwords"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/place"
@@ -80,14 +77,7 @@ func (sv *Server) groupRoute(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		sv.wk.PagesMu.Lock()
-		var err error
-		if !pagefiles.Exists(file) {
-			if err = os.MkdirAll(filepath.Dir(file), 0o777); err == nil {
-				if err = pagefiles.WriteText(file, sv.wk.SpaceHomeText(group)); err == nil {
-					err = pagefiles.NotCommitted(sv.wk.GitCommit(user.Name, commitwords.PageCreatedMessage(slug), file))
-				}
-			}
-		}
+		err := sv.wk.MakeGroupHomeOp(user, group)
 		sv.wk.PagesMu.Unlock()
 		if err != nil {
 			serverError(w, r, err)

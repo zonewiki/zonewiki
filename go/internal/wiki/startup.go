@@ -18,6 +18,7 @@ import (
 
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/oplog"
+	"zonewiki/internal/pagefiles"
 )
 
 // OpenFolder: the settings (the environment's and the wiki's settings file),
@@ -174,7 +175,9 @@ func Fatal(err error) {
 func (wk *Wiki) ensureHomePage() {
 	path := filepath.Join(wk.Cfg.Data, "index.md")
 	if _, err := os.Stat(path); errors.Is(err, os.ErrNotExist) {
-		if os.WriteFile(path, []byte("# Home\n\n"), 0o666) == nil {
+		// Atomic: a crash halfway leaves no cut-off home, which, being
+		// there, would never be written again.
+		if pagefiles.WriteText(path, "# Home\n\n") == nil {
 			wk.GitCommit("", commitwords.PageCreated.Say("index"), path)
 		}
 	}

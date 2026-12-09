@@ -312,6 +312,31 @@ func (wk *Wiki) SpaceHomeText(name string) string {
 	return spaceHomeText(title)
 }
 
+// MakeGroupHomeOp makes the home of group (GroupHomeSlug), SpaceHomeText
+// written as any page and committed in user's name, when it isn't there
+// yet; one there is left as it is. The caller holds PagesMu, as for every
+// page write, so two first visits make it once. Who may not write there
+// is refused as for any page.
+func (wk *Wiki) MakeGroupHomeOp(user access.Asker, group string) error {
+	slug := GroupHomeSlug(group)
+	file := ""
+	if wk.CanWrite(user, slug) {
+		file = wk.SafePath(slug)
+	}
+	if file == "" {
+		return wk.notWritable(user, slug, msgNoPage.With(slug))
+	}
+	if pagefiles.Exists(file) {
+		return nil
+	}
+	text := wk.SpaceHomeText(group)
+	if err := wk.writeFile(user, file, &text, nil); err != nil {
+		return err
+	}
+	wk.Added(int64(len(text)))
+	return pagefiles.NotCommitted(wk.GitCommit(user.Name, commitwords.PageCreatedMessage(slug), file))
+}
+
 // spaceHomeText: SpaceHomeText of a space titled title.
 func spaceHomeText(title string) string {
 	return "# " + title + "\n\n_What is this space for? A team, a project: say it here in a line or two._\n\n" +
