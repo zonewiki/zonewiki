@@ -124,7 +124,8 @@ func TestDiffUncommittedTakesNoLock(t *testing.T) {
 
 // A page's uncommitted change that git couldn't show is an error (500),
 // not "(no changes)": a diff that failed, or a status that failed of a
-// page git never saw. A page git never saw is shown whole (git diff
+// page git never saw, or a git diff --no-index of it that exited 1 with
+// nothing to show. A page git never saw is shown whole (git diff
 // --no-index exits 1 for a difference: an answer, not a failure).
 func TestDiffUncommittedSaysWhenGitCant(t *testing.T) {
 	wk := wikitest.New(t, nil)
@@ -146,7 +147,7 @@ func TestDiffUncommittedSaysWhenGitCant(t *testing.T) {
 	if resp, body := fetch(t, srv, "/diff-uncommitted/q"); resp.StatusCode != 200 || strings.Contains(string(body), "(no changes)") {
 		t.Errorf("never committed: %d: %.300s", resp.StatusCode, body)
 	}
-	for _, failing := range []struct{ sub, page string }{{"diff-files", "p"}, {"status", "q"}} {
+	for _, failing := range []struct{ sub, page string }{{"diff-files", "p"}, {"status", "q"}, {"--no-index", "q"}} {
 		t.Run(failing.sub, func(t *testing.T) {
 			wikitest.FailingGit(t, failing.sub)
 			if resp, body := fetch(t, srv, "/diff-uncommitted/"+failing.page); resp.StatusCode != 500 {

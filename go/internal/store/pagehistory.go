@@ -127,9 +127,11 @@ func (st *Store) UncommittedDiff(path string) (string, error) {
 	}
 	if strings.HasPrefix(status.Stdout, "??") {
 		// --no-index exits 1 where the files differ, as a new one always
-		// does from /dev/null: an answer, like 0.
+		// does from /dev/null: an answer, which is never empty (an empty
+		// file is still "new file mode"). An exit 1 with nothing is a
+		// failure: a file it couldn't read, a git that couldn't start.
 		r := st.ownDiff("", "diff", "--no-textconv", "--no-ext-diff", "--no-index", "--", "/dev/null", rel)
-		if r.Code != 0 && r.Code != 1 {
+		if r.Code != 0 && (r.Code != 1 || r.Stdout == "") {
 			return "", fmt.Errorf("git couldn't show %s (exit %d): %s", rel, r.Code, strings.TrimSpace(r.Stderr))
 		}
 		return r.Stdout, nil
