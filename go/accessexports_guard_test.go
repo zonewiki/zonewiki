@@ -56,13 +56,21 @@ var accessExports = []string{
 // files included) uses a name of accessExports. Each package is
 // type-checked with its tests against readTypedSource's packages, and a use
 // is matched by the object it names, so wk.SeesIn promoted from Wiki's
-// *Access counts and a name of the web's own spelled the same doesn't.
+// *Access counts and a name of the web's own spelled the same doesn't; an
+// interface method of the package's own named as one of Access's counts
+// too, since a *wiki.Wiki held as that interface would answer it.
 func TestOnlyTheWikiAsksTheAccessLayer(t *testing.T) {
 	readTypedSource(t)
 	shared := typedSource.im
 	im := &internalImporter{t: t, pkgs: maps.Clone(shared.pkgs), std: shared.std,
 		s: &source{fset: shared.s.fset, files: map[string]*ast.File{}, info: &types.Info{}}}
 	denied := accessExportObjects(t, im.pkgs["zonewiki/internal/wiki"])
+	deniedMethods := map[string]bool{}
+	for _, name := range accessExports {
+		if typ, member, ok := strings.Cut(name, "."); ok && typ == "Access" {
+			deniedMethods[member] = true
+		}
+	}
 	found, uses := map[string][]string{}, 0
 	var checked []string
 	for _, dir := range goFolders(t) {
@@ -71,6 +79,18 @@ func TestOnlyTheWikiAsksTheAccessLayer(t *testing.T) {
 		}
 		info := checkLayerFolderWithTests(t, im, dir)
 		checked, uses = append(checked, dir), uses+len(info.Uses)
+		// An interface of the package's own with a method named as one of
+		// Access's would let it ask that method through a *wiki.Wiki held
+		// as the interface, which info.Uses sees as the interface's method.
+		for id, obj := range info.Defs {
+			if f, ok := obj.(*types.Func); ok && deniedMethods[f.Name()] {
+				if sig := f.Type().(*types.Signature); sig.Recv() != nil && types.IsInterface(sig.Recv().Type()) {
+					at := im.s.fset.Position(id.Pos())
+					name := "an interface's " + f.Name()
+					found[name] = append(found[name], fmt.Sprintf("%s:%d", at.Filename, at.Line))
+				}
+			}
+		}
 		for id, obj := range info.Uses {
 			if f, ok := obj.(*types.Func); ok {
 				obj = f.Origin()

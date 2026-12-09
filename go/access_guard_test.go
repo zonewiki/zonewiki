@@ -1906,7 +1906,8 @@ func goFolders(t *testing.T) []string {
 
 // checkLayerFolderWithTests: the package in dir type-checked with its tests
 // (those go build takes), its external tests (package x_test) against it,
-// the packages it imports taken from im; what each name is used as.
+// the packages it imports taken from im; what each name is used as, and
+// what each declared name is.
 func checkLayerFolderWithTests(t *testing.T, im *internalImporter, dir string) *types.Info {
 	t.Helper()
 	names, _ := filepath.Glob(filepath.Join(dir, "*.go"))
@@ -1941,7 +1942,7 @@ func checkLayerFolderWithTests(t *testing.T, im *internalImporter, dir string) *
 	if own == "" || len(byName) > 2 || len(byName) == 2 && byName[own+"_test"] == nil {
 		t.Fatalf("%s holds the packages %v: the guard reads one package and its external tests", dir, slices.Sorted(maps.Keys(byName)))
 	}
-	info := &types.Info{Uses: map[*ast.Ident]types.Object{}, Selections: map[*ast.SelectorExpr]*types.Selection{}}
+	info := &types.Info{Uses: map[*ast.Ident]types.Object{}, Defs: map[*ast.Ident]types.Object{}, Selections: map[*ast.SelectorExpr]*types.Selection{}}
 	pkgPath := "zonewiki/" + dir
 	if dir == "." {
 		pkgPath = "main"
