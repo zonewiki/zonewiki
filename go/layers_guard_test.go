@@ -804,9 +804,17 @@ var contentImports = map[string]string{
 	"zonewiki/internal/textsearch":  "a query's words and a hit's excerpt",
 }
 
+// contentTestImports: what of Zonewiki content's tests (its _test.go
+// files) may import besides contentImports, each with why: only packages
+// below the wiki that don't import content.
+var contentTestImports = map[string]string{
+	"zonewiki/internal/settingsfile": "a settings file written or parsed as a test's wiki has it (configContent, zoneSettings)",
+}
+
 // TestContentImportsOnlyThoseBelow: the files of package content import of
-// Zonewiki only what contentImports names (and content itself), and
-// nothing of net/http: the wiki, the tools and the web are above it.
+// Zonewiki only what contentImports names (and content itself; its tests
+// also what contentTestImports names), and nothing of net/http: the wiki,
+// the tools and the web are above it.
 func TestContentImportsOnlyThoseBelow(t *testing.T) {
 	names, _ := filepath.Glob("internal/content/*.go")
 	if len(names) == 0 {
@@ -820,17 +828,26 @@ func TestContentImportsOnlyThoseBelow(t *testing.T) {
 		}
 		for _, im := range f.Imports {
 			path, _ := strconv.Unquote(im.Path.Value)
-			allowed := contentImports[path] != "" || path == "zonewiki/internal/content"
+			allowed := contentImports[path] != "" || path == "zonewiki/internal/content" ||
+				strings.HasSuffix(name, "_test.go") && contentTestImports[path] != ""
 			if (path == "zonewiki" || path == "zonefiles" || strings.HasPrefix(path, "zonewiki/")) && !allowed ||
 				path == "net/http" || strings.HasPrefix(path, "net/http/") {
 				t.Errorf("%s imports %s: content imports of Zonewiki only the access layer, the store and the leaves "+
-					"contentImports names (layers_guard_test.go), and nothing of net/http.", name, path)
+					"contentImports names, its tests also those contentTestImports names (layers_guard_test.go), "+
+					"and nothing of net/http.", name, path)
 			}
 		}
 	}
 	for path := range contentImports {
 		if wikiImports[path] == "" || path == "zonewiki/internal/content" {
 			t.Errorf("contentImports names %s, which the wiki doesn't import itself: content imports only what is below the wiki", path)
+		}
+	}
+	for path := range contentTestImports {
+		if !strings.HasPrefix(path, "zonewiki/internal/") || wikiImports[path] == "" || path == "zonewiki/internal/content" ||
+			importsReach(t, path, "zonewiki/internal/content") {
+			t.Errorf("contentTestImports names %s, which the wiki doesn't import itself, or which imports content: "+
+				"content's tests import only what is below the wiki and below content", path)
 		}
 	}
 }

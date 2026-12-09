@@ -1,4 +1,4 @@
-package wiki
+package content
 
 import (
 	"os"
@@ -7,7 +7,6 @@ import (
 	"testing"
 	"time"
 	"zonewiki/internal/access"
-	"zonewiki/internal/content"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/tasklogic"
@@ -21,7 +20,7 @@ import (
 type newsForToldRow struct {
 	name   string
 	reader string
-	wiki   func(t *testing.T, wk *Wiki)
+	wiki   func(t *testing.T, cn *Content)
 	task   func(task *access.Task)
 	told   bool
 }
@@ -30,13 +29,13 @@ type newsForToldRow struct {
 // alice, bob, carol (disabled) and vera (a viewer) write, the space y of
 // frank's alone, and the main space where everyone reads and alice, bob
 // and frank write.
-func newsForToldWiki(t *testing.T) *Wiki {
+func newsForToldWiki(t *testing.T) *Content {
 	t.Helper()
-	wk := spacesWiki(t)
-	writeSpace(t, wk, "x", "members = frank:owns, alice:writes, bob:writes, carol:writes, vera:writes\n")
-	writeSpace(t, wk, "y", "members = frank:owns\n")
-	writeSpace(t, wk, place.MainSpaceFile, "members = everyone:reads, alice:writes, bob:writes, frank:writes\n")
-	return wk
+	cn := spacesWiki(t)
+	writeSpace(t, cn, "x", "members = frank:owns, alice:writes, bob:writes, carol:writes, vera:writes\n")
+	writeSpace(t, cn, "y", "members = frank:owns\n")
+	writeSpace(t, cn, place.MainSpaceFile, "members = everyone:reads, alice:writes, bob:writes, frank:writes\n")
+	return cn
 }
 
 // newsForToldTask: a task of x frank made, given to bob, followed by
@@ -44,8 +43,8 @@ func newsForToldWiki(t *testing.T) *Wiki {
 func newsForToldTask() *access.Task {
 	return &access.Task{ID: "t1", Title: "T", Owner: taskmodel.SpaceOwner("x"), List: "todo", CreatedBy: "frank",
 		Assignee: "bob", Followers: []string{"alice"},
-		History:  []content.HistoryEntry{{At: "2026-01-01T10:00:00Z", Event: "created", By: "frank"}},
-		Comments: []content.Comment{{ID: "c1", At: "2026-01-02T10:00:00Z", By: "frank", Text: "hi"}}}
+		History:  []HistoryEntry{{At: "2026-01-01T10:00:00Z", Event: "created", By: "frank"}},
+		Comments: []Comment{{ID: "c1", At: "2026-01-02T10:00:00Z", By: "frank", Text: "hi"}}}
 }
 
 // NewsFor and NewsAll read who has a shared task and who follows it as
@@ -53,36 +52,36 @@ func newsForToldTask() *access.Task {
 // a follower or assignee who no longer writes where the task is, or no
 // longer sees it, is told nothing, one who does again is.
 func TestNewsForMatchesToldOf(t *testing.T) {
-	demote := func(who string) func(*testing.T, *Wiki) {
-		return func(t *testing.T, wk *Wiki) {
+	demote := func(who string) func(*testing.T, *Content) {
+		return func(t *testing.T, cn *Content) {
 			list := "members = frank:owns, " + who + ":reads"
 			for _, w := range []string{"alice", "bob", "carol", "vera"} {
 				if w != who {
 					list += ", " + w + ":writes"
 				}
 			}
-			writeSpace(t, wk, "x", list+"\n")
+			writeSpace(t, cn, "x", list+"\n")
 		}
 	}
-	disable := func(who string) func(*testing.T, *Wiki) {
-		return func(_ *testing.T, wk *Wiki) { wk.Settings().Users[who].Disabled = true }
+	disable := func(who string) func(*testing.T, *Content) {
+		return func(_ *testing.T, cn *Content) { cn.Settings().Users[who].Disabled = true }
 	}
-	remove := func(who string) func(*testing.T, *Wiki) {
-		return func(_ *testing.T, wk *Wiki) { delete(wk.Settings().Users, who) }
+	remove := func(who string) func(*testing.T, *Content) {
+		return func(_ *testing.T, cn *Content) { delete(cn.Settings().Users, who) }
 	}
-	ended := func(t *testing.T, wk *Wiki) {
-		writeSpace(t, wk, "x", "members = frank:owns, alice:writes, bob:writes\nended = yes\n")
+	ended := func(t *testing.T, cn *Content) {
+		writeSpace(t, cn, "x", "members = frank:owns, alice:writes, bob:writes\nended = yes\n")
 	}
-	gone := func(t *testing.T, wk *Wiki) {
-		if err := os.Remove(wk.StatePath(people.SpaceFilesDir, "x")); err != nil {
+	gone := func(t *testing.T, cn *Content) {
+		if err := os.Remove(cn.StatePath(people.SpaceFilesDir, "x")); err != nil {
 			t.Fatal(err)
 		}
-		wk.TakeSpacesNow()
+		cn.TakeSpacesNow()
 	}
-	back := func(who string) func(*testing.T, *Wiki) {
-		return func(t *testing.T, wk *Wiki) {
-			demote(who)(t, wk)
-			writeSpace(t, wk, "x", "members = frank:owns, alice:writes, bob:writes, carol:writes\n")
+	back := func(who string) func(*testing.T, *Content) {
+		return func(t *testing.T, cn *Content) {
+			demote(who)(t, cn)
+			writeSpace(t, cn, "x", "members = frank:owns, alice:writes, bob:writes, carol:writes\n")
 		}
 	}
 	toY := func(task *access.Task) { task.Owner = taskmodel.SpaceOwner("y") }
@@ -107,7 +106,7 @@ func TestNewsForMatchesToldOf(t *testing.T) {
 		{name: "assignee's space's file removed", reader: "bob", wiki: gone},
 		{name: "assignee's list moved to y", reader: "bob", task: toY},
 		{name: "assignee back to writer", reader: "bob", wiki: back("bob"), told: true},
-		{name: "no users", reader: "alice", wiki: func(_ *testing.T, wk *Wiki) { wk.Settings().Users = nil }, told: true},
+		{name: "no users", reader: "alice", wiki: func(_ *testing.T, cn *Content) { cn.Settings().Users = nil }, told: true},
 		{name: "maker who is a demoted follower", reader: "alice", wiki: demote("alice"),
 			task: func(task *access.Task) { task.CreatedBy = "alice" }, told: true},
 		{name: "follower listed twice", reader: "alice", task: follower("alice", "bob", "alice"), told: true},
@@ -119,30 +118,30 @@ func TestNewsForMatchesToldOf(t *testing.T) {
 		{name: "main space, follower writes", reader: "alice", task: toMain, told: true},
 		{name: "main space, follower reads", reader: "dana", task: func(task *access.Task) { toMain(task); follower("dana")(task) }},
 		{name: "main space, everyone writes", reader: "dana",
-			wiki: func(t *testing.T, wk *Wiki) { writeSpace(t, wk, place.MainSpaceFile, "members = everyone:writes\n") },
+			wiki: func(t *testing.T, cn *Content) { writeSpace(t, cn, place.MainSpaceFile, "members = everyone:writes\n") },
 			task: func(task *access.Task) { toMain(task); follower("dana")(task) }, told: true},
 		{name: "demoted reader follows the list", reader: "alice", task: func(task *access.Task) {
 			toMain(task)
 			task.List = "board"
 			follower()(task)
-		}, wiki: func(t *testing.T, wk *Wiki) {
-			clock(t, wk, time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC))
-			mustList(t, wk, "frank", "board", false)
-			if _, err := wk.FollowListOp(access.AsUser("alice"), "board", true); err != nil {
+		}, wiki: func(t *testing.T, cn *Content) {
+			clock(t, cn, time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC))
+			mustList(t, cn, "frank", "board", false)
+			if _, err := cn.FollowListOp(access.AsUser("alice"), "board", true); err != nil {
 				t.Fatal(err)
 			}
-			writeSpace(t, wk, place.MainSpaceFile, "members = everyone:reads, bob:writes, frank:writes\n")
-			if wk.ListSince(&access.Task{ID: "t1", Owner: taskmodel.SharedOwner, List: "board"}, "alice") == "" {
+			writeSpace(t, cn, place.MainSpaceFile, "members = everyone:reads, bob:writes, frank:writes\n")
+			if cn.ListSince(&access.Task{ID: "t1", Owner: taskmodel.SharedOwner, List: "board"}, "alice") == "" {
 				t.Fatal("alice doesn't follow the list board")
 			}
 		}, told: true},
 		{name: "closed, follower writes", reader: "alice", task: func(task *access.Task) {
 			task.ClosedAt = "2026-01-03T10:00:00Z"
-			task.History = append(task.History, content.HistoryEntry{At: task.ClosedAt, Event: "closed", By: "frank"})
+			task.History = append(task.History, HistoryEntry{At: task.ClosedAt, Event: "closed", By: "frank"})
 		}, told: true},
 		{name: "closed, follower demoted", reader: "alice", wiki: demote("alice"), task: func(task *access.Task) {
 			task.ClosedAt = "2026-01-03T10:00:00Z"
-			task.History = append(task.History, content.HistoryEntry{At: task.ClosedAt, Event: "closed", By: "frank"})
+			task.History = append(task.History, HistoryEntry{At: task.ClosedAt, Event: "closed", By: "frank"})
 		}},
 		// A private space's task is nobody's news (NewsFor returns early); only
 		// FollowedBy is compared here. No space file is made, so none is gone.
@@ -153,33 +152,33 @@ func TestNewsForMatchesToldOf(t *testing.T) {
 	readers := []string{"alice", "bob", "carol", "dana", "erin", "frank", "vera", "dev", "nobody"}
 	for _, row := range rows {
 		t.Run(row.name, func(t *testing.T) {
-			wk := newsForToldWiki(t)
+			cn := newsForToldWiki(t)
 			if row.wiki != nil {
-				row.wiki(t, wk)
+				row.wiki(t, cn)
 			}
 			task := newsForToldTask()
 			if row.task != nil {
 				row.task(task)
 			}
-			if got := wk.NewsFor(task, access.AsUser(row.reader)).Kind == tasklogic.NewsComment; got != row.told {
+			if got := cn.NewsFor(task, access.AsUser(row.reader)).Kind == tasklogic.NewsComment; got != row.told {
 				t.Errorf("%s is told frank's comment: %v, want %v", row.reader, got, row.told)
 			}
-			told := wk.TaskAsTold(task)
+			told := cn.TaskAsTold(task)
 			for _, name := range readers {
-				user, since := access.AsUser(name), wk.ListSince(task, name)
+				user, since := access.AsUser(name), cn.ListSince(task, name)
 				if task.Private() { // NewsFor's own early answer
-					if wk.NewsFor(task, user) != (News{}) || wk.NewsAll(task, user) != nil {
+					if cn.NewsFor(task, user) != (tasklogic.News{}) || cn.NewsAll(task, user) != nil {
 						t.Errorf("%s has news of a private task", name)
 					}
 				} else {
-					if got, want := wk.NewsFor(task, user), tasklogic.NewsIn(told, wk.HistoryWithSeen(task), user, since); got != want {
+					if got, want := cn.NewsFor(task, user), tasklogic.NewsIn(told, cn.HistoryWithSeen(task), user, since); got != want {
 						t.Errorf("NewsFor %s: %+v, TaskAsTold says %+v", name, got, want)
 					}
-					if got, want := wk.NewsAll(task, user), tasklogic.NewsAllIn(told, wk.HistoryWithSeen(task), user, since); !reflect.DeepEqual(got, want) {
+					if got, want := cn.NewsAll(task, user), tasklogic.NewsAllIn(told, cn.HistoryWithSeen(task), user, since); !reflect.DeepEqual(got, want) {
 						t.Errorf("NewsAll %s: %+v, TaskAsTold says %+v", name, got, want)
 					}
 				}
-				if got, want := wk.FollowedBy(task, name), slices.Contains(wk.FollowersTold(task), name); got != want {
+				if got, want := cn.FollowedBy(task, name), slices.Contains(cn.FollowersTold(task), name); got != want {
 					t.Errorf("FollowedBy %s: %v, followersTold says %v", name, got, want)
 				}
 			}

@@ -1,4 +1,4 @@
-package wiki
+package content
 
 import (
 	"encoding/json"

@@ -29,82 +29,42 @@ import (
 //     package store (go/internal/store), below the wiki, and so is the
 //     access layer (places, who is in one, who may see and change what,
 //     users and groups: package access, go/internal/access, on the store);
-//     neither can import the wiki, so neither names Wiki.
-//   - tasks: tasks and lists.
-//   - pages: pages and their writes, uploads, notes, links, guides,
-//     history, the manual.
+//     neither can import the wiki, so neither names Wiki. Below it too is
+//     content (pages and tasks: package content, go/internal/content, on
+//     the access layer, which Wiki embeds; contentnames.go forwards its
+//     names), which imports what layers_guard_test.go's contentImports says.
 //   - search: the indexes, the ranking, semantic search.
 //   - news: watching, mentions, what is told and mailed.
 //   - spaces: spaces made, moved and given away, sign-up, the settings'
 //     edits.
 //   - start: what runs at start: the upgrades, imports, getting started;
 //     NewWiki, which makes a wiki of every layer's parts.
-var wikiLayers = []string{"base", "tasks", "pages", "search", "news", "spaces", "start"}
+var wikiLayers = []string{"base", "search", "news", "spaces", "start"}
 
 // wikiLayerOf: every file of go/internal/wiki but its tests, by its name,
-// and of go/internal/content (pages and tasks, which Wiki embeds), by its
-// path, with its layer (wikiLayerKey). The files go build leaves out here (wikiNotBuilt) are
+// with its layer. The files go build leaves out here (wikiNotBuilt) are
 // listed too, though only those it takes are read.
 var wikiLayerOf = map[string]string{
 	// base
-	"doc.go":                             "base",
-	"jsonalias.go":                       "base",
-	"messages.go":                        "base",
-	"messages_lists.go":                  "base",
-	"messages_notes.go":                  "base",
-	"messages_pages.go":                  "base",
-	"messages_people.go":                 "base",
-	"messages_spaces.go":                 "base",
-	"messages_tasks.go":                  "base",
-	"refusalalias.go":                    "base",
-	"storenames.go":                      "base",
-	"tasksyntaxalias.go":                 "base",
-	"tasklogicalias.go":                  "base",
-	"historyalias.go":                    "base",
-	"pagefilesalias.go":                  "base",
-	"placealias.go":                      "base",
-	"peoplealias.go":                     "base",
-	"accessnames.go":                     "base",
-	"contentnames.go":                    "pages",
-	"internal/content/messages.go":       "base",
-	"internal/content/messages_lists.go": "base",
-	"internal/content/messages_notes.go": "base",
-	"internal/content/messages_pages.go": "base",
-	"internal/content/messages_tasks.go": "base",
-	// tasks
-	"internal/content/listfollow.go":    "tasks",
-	"internal/content/listrename.go":    "tasks",
-	"internal/content/movequestions.go": "tasks",
-	"internal/content/taskaddress.go":   "tasks",
-	"internal/content/taskalias.go":     "tasks",
-	"internal/content/taskby.go":        "tasks",
-	"internal/content/taskfilesmend.go": "tasks",
-	"internal/content/tasklists.go":     "tasks",
-	"internal/content/tasklogic.go":     "tasks",
-	"internal/content/taskrecords.go":   "tasks",
-	"internal/content/tasks.go":         "tasks",
-	"internal/content/taskseen.go":      "tasks",
-	"internal/content/tasksetup.go":     "tasks",
-	"internal/content/tasksyntax.go":    "tasks",
-	"internal/content/watchfile.go":     "tasks",
-	// pages
-	"internal/content/changes.go":       "pages",
-	"internal/content/contentstruct.go": "pages",
-	"internal/content/deletedpages.go":  "pages",
-	"internal/content/files.go":         "pages",
-	"internal/content/folders.go":       "pages",
-	"internal/content/grep.go":          "pages",
-	"internal/content/lastchange.go":    "pages",
-	"internal/content/manual.go":        "pages",
-	"internal/content/merge.go":         "pages",
-	"internal/content/moveuploads.go":   "pages",
-	"internal/content/pageops.go":       "pages",
-	"internal/content/pagemoves.go":     "pages",
-	"internal/content/pages.go":         "pages",
-	"internal/content/quicknotes.go":    "pages",
-	"internal/content/repointlinks.go":  "pages",
-	"internal/content/uploads.go":       "pages",
-	"internal/content/uploadtickets.go": "pages",
+	"doc.go":             "base",
+	"jsonalias.go":       "base",
+	"messages.go":        "base",
+	"messages_lists.go":  "base",
+	"messages_notes.go":  "base",
+	"messages_pages.go":  "base",
+	"messages_people.go": "base",
+	"messages_spaces.go": "base",
+	"messages_tasks.go":  "base",
+	"refusalalias.go":    "base",
+	"storenames.go":      "base",
+	"tasksyntaxalias.go": "base",
+	"tasklogicalias.go":  "base",
+	"historyalias.go":    "base",
+	"pagefilesalias.go":  "base",
+	"placealias.go":      "base",
+	"peoplealias.go":     "base",
+	"accessnames.go":     "base",
+	"contentnames.go":    "base",
 	// search
 	"retrieval.go":   "search",
 	"searchdocs.go":  "search",
@@ -167,15 +127,6 @@ var accessNotBuilt = []string{}
 var wikiUpward = []string{
 	"spaces -> start: Wiki.usersCame",
 	"spaces -> start: errUsersAtStart",
-	"tasks -> pages: Content.CommitAuthorOf",
-	"tasks -> pages: Content.commitApart",
-	"tasks -> pages: Content.followsInto",
-	"tasks -> pages: Content.KeepPendingPages",
-	"tasks -> pages: Content.PagesToRewrite",
-	"tasks -> pages: Content.repointedApart",
-	"tasks -> pages: Content.WriteFiles",
-	"tasks -> pages: FileWrites",
-	"tasks -> pages: placeFiles",
 }
 
 // TestTheWikisLayersPointDown: every file of go/internal/wiki is in
@@ -183,10 +134,10 @@ var wikiUpward = []string{
 // methods, types, variables, constants, and fields, each counted as the
 // declaration it is a field of: its struct) is declared in its own layer
 // or below, or listed in wikiUpward; no more and no fewer than listed.
-// The types Wiki and Content and their fields count as wikiTypeLayer's,
-// though wiki.go is start's and contentstruct.go pages': every layer from
-// tasks up may name them, base may not (the access layer, package access
-// below the wiki, can't: it has its own type, Access, which Content embeds).
+// The type Wiki and its fields count as wikiTypeLayer's, though wiki.go is
+// start's: every layer from search up may name them, base may not (content
+// and the access layer, packages below the wiki, can't: they have their
+// own types, Content, which Wiki embeds, and Access, which Content embeds).
 func TestTheWikisLayersPointDown(t *testing.T) {
 	rank := map[string]int{}
 	for i, layer := range wikiLayers {
@@ -266,16 +217,11 @@ func wikiLayersCoverTheFiles(t *testing.T, s *source, rank map[string]int) {
 	if len(names) == 0 {
 		t.Fatal("no Go files in internal/wiki: the guard would read nothing there")
 	}
-	contentNames, _ := filepath.Glob("internal/content/*.go")
-	if len(contentNames) == 0 {
-		t.Fatal("no Go files in internal/content: the guard would read nothing there")
-	}
 	there := map[string]bool{}
-	for _, name := range append(names, contentNames...) {
+	for _, name := range names {
 		if file := filepath.Base(name); !strings.HasSuffix(file, "_test.go") {
-			key, _ := wikiLayerKey(filepath.ToSlash(name))
-			there[key] = true
-			if _, ok := wikiLayerOf[key]; !ok {
+			there[file] = true
+			if _, ok := wikiLayerOf[file]; !ok {
 				t.Errorf("%s: a file without a layer. Add it to wikiLayerOf, in the layer of what it holds (wikiLayers says what each holds).", name)
 			}
 			read := s.files[filepath.ToSlash(name)] != nil
@@ -325,17 +271,10 @@ func wikiLayersCoverTheFiles(t *testing.T, s *source, rank map[string]int) {
 }
 
 // wikiLayerKey: the key of wikiLayerOf of the file at path: its name for a
-// file of go/internal/wiki, its path for one of go/internal/content; false
-// for any other.
+// file of go/internal/wiki; false for any other.
 func wikiLayerKey(path string) (string, bool) {
 	dir, file := filepath.Split(filepath.ToSlash(path))
-	switch dir {
-	case "internal/wiki/":
-		return file, true
-	case "internal/content/":
-		return dir + file, true
-	}
-	return "", false
+	return file, dir == "internal/wiki/"
 }
 
 // wikiObjectLayer: a package-level object of go/internal/wiki, a method
@@ -344,7 +283,7 @@ func wikiLayerKey(path string) (string, bool) {
 // layer of the file it is declared in. Anything else (a local, a package
 // imported, another package's object) is "".
 func wikiObjectLayer(s *source, fields map[types.Object]string, obj types.Object) (name, layer string) {
-	if obj == nil || obj.Pkg() != s.wiki && obj.Pkg() != s.content {
+	if obj == nil || obj.Pkg() != s.wiki {
 		return "", ""
 	}
 	name = obj.Name()
@@ -369,23 +308,21 @@ func wikiObjectLayer(s *source, fields map[types.Object]string, obj types.Object
 	if !ok {
 		return "", ""
 	}
-	if name == "Wiki" || name == "Content" {
+	if name == "Wiki" {
 		return name, wikiTypeLayer
 	}
 	return name, wikiLayerOf[file]
 }
 
-// wikiTypeLayer: the layer the types Wiki and Content and their fields
-// count as (a method of either as its file's): the lowest above base. A
-// wiki holds the parts of every layer, so each layer above base reaches its
-// own through it (wk.watchStore, a field of the embedded Content, and
-// access's through Content's embedded *access.Access: wk.TaskFiles); base
-// names neither Wiki nor Content nor a field of them, and the store and the
-// access layer, below the wiki (packages store and access, which Content
-// embeds), can't: what the store does for the layers above, it hands them
-// through its hooks; access is asked by them. Content's struct holds what
-// the pages keep too (BaseList, UploadTicket), so its file is pages'.
-const wikiTypeLayer = "tasks"
+// wikiTypeLayer: the layer the type Wiki and its fields count as (a
+// method of it as its file's): the lowest above base. A wiki holds the
+// parts of every layer, so each layer above base reaches its own through it
+// (wk.SearchIndexCache, and content's through the embedded Content:
+// wk.WatchStore); base names neither Wiki nor a field of it, and content,
+// the store and the access layer, below the wiki (packages content, store
+// and access), can't: what the store does for the layers above, it hands
+// them through its hooks, content through its Hooks; access is asked by them.
+const wikiTypeLayer = "search"
 
 // wikiFields: every field declared in a top-level declaration of a file of
 // go/internal/wiki, with the name of that declaration (its struct's, or the

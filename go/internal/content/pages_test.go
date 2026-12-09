@@ -1,4 +1,4 @@
-package wiki
+package content
 
 import (
 	"errors"
@@ -9,7 +9,6 @@ import (
 	"testing"
 	"time"
 	"zonewiki/internal/access"
-	"zonewiki/internal/content"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/taskfiles"
@@ -23,19 +22,19 @@ import (
 
 func TestReferenceWrites(t *testing.T) {
 	t.Parallel()
-	wk := testWiki(t, map[string]string{"old-page": "# Old\n\ncontent\n", "referencer": "# Ref\n\n[[old-page]]\n", "no-link": "# No Link\n\nbody\n"})
-	got, errs := wk.ReferenceWrites(access.Asker{}, wk.LinksInto(access.Asker{}, map[string]string{"old-page": "new-page"}), "old-page", "new-page", "", nil)
-	if len(errs) > 0 || len(got) != 1 || got[0].Path != filepath.Join(wk.Cfg.Data, "referencer.md") || *got[0].Text != "# Ref\n\n[[new-page]]\n" || !got[0].MayFail {
+	cn := testContent(t, map[string]string{"old-page": "# Old\n\ncontent\n", "referencer": "# Ref\n\n[[old-page]]\n", "no-link": "# No Link\n\nbody\n"})
+	got, errs := cn.ReferenceWrites(access.Asker{}, cn.LinksInto(access.Asker{}, map[string]string{"old-page": "new-page"}), "old-page", "new-page", "", nil)
+	if len(errs) > 0 || len(got) != 1 || got[0].Path != filepath.Join(cn.Cfg.Data, "referencer.md") || *got[0].Text != "# Ref\n\n[[new-page]]\n" || !got[0].MayFail {
 		t.Errorf("the pages to write: %+v, %v", got, errs)
 	}
-	if b, _ := os.ReadFile(filepath.Join(wk.Cfg.Data, "referencer.md")); string(b) != "# Ref\n\n[[old-page]]\n" {
+	if b, _ := os.ReadFile(filepath.Join(cn.Cfg.Data, "referencer.md")); string(b) != "# Ref\n\n[[old-page]]\n" {
 		t.Errorf("referencer written before its write: %q", b)
 	}
-	if got, errs := wk.ReferenceWrites(access.Asker{}, wk.LinksInto(access.Asker{}, map[string]string{"no-link": "elsewhere"}), "no-link", "elsewhere", "", nil); got != nil || errs != nil {
+	if got, errs := cn.ReferenceWrites(access.Asker{}, cn.LinksInto(access.Asker{}, map[string]string{"no-link": "elsewhere"}), "no-link", "elsewhere", "", nil); got != nil || errs != nil {
 		t.Errorf("nothing links to no-link: %+v, %v", got, errs)
 	}
 	gone := "# Ref\n"
-	if got, _ := wk.ReferenceWrites(access.Asker{}, wk.LinksInto(access.Asker{}, map[string]string{"old-page": "new-page"}), "old-page", "new-page", "", map[string]*string{filepath.Join(wk.Cfg.Data, "referencer.md"): &gone}); got != nil {
+	if got, _ := cn.ReferenceWrites(access.Asker{}, cn.LinksInto(access.Asker{}, map[string]string{"old-page": "new-page"}), "old-page", "new-page", "", map[string]*string{filepath.Join(cn.Cfg.Data, "referencer.md"): &gone}); got != nil {
 		t.Errorf("the text a write gives the page isn't the one re-pointed: %+v", got)
 	}
 }
@@ -44,23 +43,23 @@ func TestReferenceWrites(t *testing.T) {
 // doesn't stop the others, and the caller hears of it.
 func TestRelinkingReportsWhatFailed(t *testing.T) {
 	t.Parallel()
-	wk := testWiki(t, map[string]string{"old-page": "# Old\n", "referencer": "# Ref\n\n[[old-page]]\n"})
-	tasks := filepath.Join(wk.Cfg.Data, taskfiles.DirName, "tasks.json")
+	cn := testContent(t, map[string]string{"old-page": "# Old\n", "referencer": "# Ref\n\n[[old-page]]\n"})
+	tasks := filepath.Join(cn.Cfg.Data, taskfiles.DirName, "tasks.json")
 	if err := os.MkdirAll(filepath.Dir(tasks), 0o777); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(tasks, []byte("{not json"), 0o666); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := wk.RenamePageRefs(wk.TaskReferences(wk.LinksInto(access.Asker{}, map[string]string{"old-page": "new-page"}), "old-page", "new-page", "")); err == nil {
+	if _, err := cn.RenamePageRefs(cn.TaskReferences(cn.LinksInto(access.Asker{}, map[string]string{"old-page": "new-page"}), "old-page", "new-page", "")); err == nil {
 		t.Error("RenamePageRefs: no error")
 	}
-	from, to := filepath.Join(wk.Cfg.Data, "old-page.md"), filepath.Join(wk.Cfg.Data, "new-page.md")
-	got, _, linkErr, err := wk.MoveWithLinks(access.AsUser(""), [][2]string{{from, to}}, map[string]string{"old-page": "new-page"}, map[string]string{"new-page": to}, nil)
+	from, to := filepath.Join(cn.Cfg.Data, "old-page.md"), filepath.Join(cn.Cfg.Data, "new-page.md")
+	got, _, linkErr, err := cn.MoveWithLinks(access.AsUser(""), [][2]string{{from, to}}, map[string]string{"old-page": "new-page"}, map[string]string{"new-page": to}, nil)
 	if err != nil || len(got) != 1 || !pagefiles.Exists(to) {
 		t.Errorf("the move and the page's link: %q, %v", got, err)
 	}
-	var left *content.LinksLeft
+	var left *LinksLeft
 	if !errors.As(linkErr, &left) || !strings.Contains(linkErr.Error(), "not every link") {
 		t.Errorf("error: %v", linkErr)
 	}
@@ -69,20 +68,20 @@ func TestRelinkingReportsWhatFailed(t *testing.T) {
 // A folder move that fails part way moves back what it moved.
 func TestMoveFolderFailingMovesBack(t *testing.T) {
 	t.Parallel()
-	wk := testWiki(t, map[string]string{"a/one": "# One\n", "a/two": "# Two\n"})
+	cn := testContent(t, map[string]string{"a/one": "# One\n", "a/two": "# Two\n"})
 	// b/two.md is a folder with something in it: the second rename fails.
-	if err := os.MkdirAll(filepath.Join(wk.Cfg.Data, "b", "two.md", "x"), 0o777); err != nil {
+	if err := os.MkdirAll(filepath.Join(cn.Cfg.Data, "b", "two.md", "x"), 0o777); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := wk.MoveFolder(access.AsUser(""), "a", "b", "Move a/ to b/", nil); err == nil {
+	if _, _, err := cn.MoveFolder(access.AsUser(""), "a", "b", "Move a/ to b/", nil); err == nil {
 		t.Fatal("no error")
 	}
 	for _, slug := range []string{"a/one", "a/two"} {
-		if !pagefiles.Exists(filepath.Join(wk.Cfg.Data, filepath.FromSlash(slug)+".md")) {
+		if !pagefiles.Exists(filepath.Join(cn.Cfg.Data, filepath.FromSlash(slug)+".md")) {
 			t.Errorf("%s isn't back", slug)
 		}
 	}
-	if pagefiles.Exists(filepath.Join(wk.Cfg.Data, "b", "one.md")) {
+	if pagefiles.Exists(filepath.Join(cn.Cfg.Data, "b", "one.md")) {
 		t.Error("b/one.md stayed")
 	}
 }
@@ -194,30 +193,30 @@ func TestRenamedTags(t *testing.T) {
 // the wiki's pages drops it (it used to stay for as long as Zonewiki ran).
 func TestPageMetaForgetsPagesThatAreGone(t *testing.T) {
 	t.Parallel()
-	wk := testWiki(t, map[string]string{"a": "# A\n\n[[b]]\n", "b": "# B\n", "c": "# C\n\n[[b]]\n"})
-	at := clock(t, wk, time.Date(2026, 5, 1, 12, 0, 0, 0, time.Local))
+	cn := testContent(t, map[string]string{"a": "# A\n\n[[b]]\n", "b": "# B\n", "c": "# C\n\n[[b]]\n"})
+	at := clock(t, cn, time.Date(2026, 5, 1, 12, 0, 0, 0, time.Local))
 	cached := func(slug string) bool {
-		wk.MetaMu.Lock()
-		defer wk.MetaMu.Unlock()
-		_, ok := wk.MetaCache[slug]
+		cn.MetaMu.Lock()
+		defer cn.MetaMu.Unlock()
+		_, ok := cn.MetaCache[slug]
 		return ok
 	}
-	if got := wk.FindBacklinks("b"); len(got) != 2 || !cached("a") || !cached("c") {
+	if got := cn.FindBacklinks("b"); len(got) != 2 || !cached("a") || !cached("c") {
 		t.Fatalf("backlinks %v, cached a %v c %v", got, cached("a"), cached("c"))
 	}
-	if err := os.Remove(filepath.Join(wk.Cfg.Data, "c.md")); err != nil {
+	if err := os.Remove(filepath.Join(cn.Cfg.Data, "c.md")); err != nil {
 		t.Fatal(err)
 	}
 	*at = at.Add(2 * time.Minute) // a look at every page: at most once a minute
-	if got := wk.FindBacklinks("b"); len(got) != 1 || got[0].Slug != "a" {
+	if got := cn.FindBacklinks("b"); len(got) != 1 || got[0].Slug != "a" {
 		t.Errorf("backlinks after the delete: %v", got)
 	}
 	if cached("c") || !cached("a") {
 		t.Errorf("cached: c %v (gone), a %v (there)", cached("c"), cached("a"))
 	}
 	// Asked for by name: gone at once.
-	_ = os.Remove(filepath.Join(wk.Cfg.Data, "a.md"))
-	if title, _ := wk.PageMeta(filepath.Join(wk.Cfg.Data, "a.md"), "a"); title != "A" || cached("a") {
+	_ = os.Remove(filepath.Join(cn.Cfg.Data, "a.md"))
+	if title, _ := cn.PageMeta(filepath.Join(cn.Cfg.Data, "a.md"), "a"); title != "A" || cached("a") {
 		t.Errorf("a: title %q, cached %v", title, cached("a"))
 	}
 }
@@ -228,11 +227,11 @@ func TestPageMetaForgetsPagesThatAreGone(t *testing.T) {
 // long, summing up every page for a page's backlinks).
 func TestPageMetaLeavesSummariesToFolders(t *testing.T) {
 	t.Parallel()
-	wk := testWiki(t, map[string]string{"a": "# A\n\nAy.\n\n[[b]]\n", "b": "# B\n\nBee.\n"})
+	cn := testContent(t, map[string]string{"a": "# A\n\nAy.\n\n[[b]]\n", "b": "# B\n\nBee.\n"})
 	summarized := func() (n, some int) {
-		wk.MetaMu.Lock()
-		defer wk.MetaMu.Unlock()
-		for _, e := range wk.MetaCache {
+		cn.MetaMu.Lock()
+		defer cn.MetaMu.Unlock()
+		for _, e := range cn.MetaCache {
 			if e.Summarized {
 				n++
 			}
@@ -242,12 +241,12 @@ func TestPageMetaLeavesSummariesToFolders(t *testing.T) {
 		}
 		return n, some
 	}
-	wk.FindBacklinks("b")
-	wk.PageMeta(filepath.Join(wk.Cfg.Data, "b.md"), "b")
+	cn.FindBacklinks("b")
+	cn.PageMeta(filepath.Join(cn.Cfg.Data, "b.md"), "b")
 	if n, some := summarized(); n+some != 0 {
 		t.Fatalf("%d summaries worked out for backlinks and titles, %d kept", n, some)
 	}
-	if l, _ := wk.ListFolder(&Req{}, "", FolderAsk{}); len(l.Pages) != 2 || l.Pages[0].Summary != "Ay." {
+	if l, _ := cn.ListFolder(&Req{}, "", pagefiles.FolderAsk{}); len(l.Pages) != 2 || l.Pages[0].Summary != "Ay." {
 		t.Fatalf("listing: %+v", l.Pages)
 	}
 	if n, _ := summarized(); n != 2 {
@@ -260,9 +259,9 @@ func TestPageMetaLeavesSummariesToFolders(t *testing.T) {
 // summary, but the old entry isn't marked as summed up with it.
 func TestAFolderKeepsNoSummaryOnAnOlderEntry(t *testing.T) {
 	t.Parallel()
-	wk := testWiki(t, map[string]string{"a": "# A\n\nFirst.\n"})
-	p := PageFile{Slug: "a", Path: filepath.Join(wk.Cfg.Data, "a.md")}
-	e := wk.PageMetaEntryOf(p.Path, p.Slug)
+	cn := testContent(t, map[string]string{"a": "# A\n\nFirst.\n"})
+	p := pagefiles.PageFile{Slug: "a", Path: filepath.Join(cn.Cfg.Data, "a.md")}
+	e := cn.PageMetaEntryOf(p.Path, p.Slug)
 	if err := os.WriteFile(p.Path, []byte("# A\n\nSecond.\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -270,12 +269,12 @@ func TestAFolderKeepsNoSummaryOnAnOlderEntry(t *testing.T) {
 	if err := os.Chtimes(p.Path, later, later); err != nil {
 		t.Fatal(err)
 	}
-	if got := wk.FolderSummary(p, e); got != "Second." {
+	if got := cn.FolderSummary(p, e); got != "Second." {
 		t.Errorf("summary %q, want the edited text's", got)
 	}
-	wk.MetaMu.Lock()
-	defer wk.MetaMu.Unlock()
-	if cached := wk.MetaCache["a"]; cached.Summarized || cached.Summary != "" {
+	cn.MetaMu.Lock()
+	defer cn.MetaMu.Unlock()
+	if cached := cn.MetaCache["a"]; cached.Summarized || cached.Summary != "" {
 		t.Errorf("the older entry holds %q (summarized %v)", cached.Summary, cached.Summarized)
 	}
 }
@@ -287,15 +286,15 @@ func TestAFolderKeepsNoSummaryOnAnOlderEntry(t *testing.T) {
 // users nothing is.
 func TestGrepReadsNoPageAtTheTopNoOneSees(t *testing.T) {
 	t.Parallel()
-	wk := testWiki(t, map[string]string{"index": "# I\n", "private": "# P\n", "Groups": "# G\n", "spaces": "# S\n",
+	cn := testContent(t, map[string]string{"index": "# I\n", "private": "# P\n", "Groups": "# G\n", "spaces": "# S\n",
 		"spaces/~/alice/x": "# X\n", "notes/a": "# A\n"})
-	if got := wk.GrepSpecs(access.AsUser("alice")); slices.ContainsFunc(got, func(s string) bool {
+	if got := cn.GrepSpecs(access.AsUser("alice")); slices.ContainsFunc(got, func(s string) bool {
 		return s[:3] == ":(e" && s != ":(exclude,glob)**/_*/**" && s != ":(exclude,glob)**/.*/**"
 	}) {
 		t.Errorf("without users: %q", got)
 	}
-	withUsers(t, wk, "alice")
-	got := wk.GrepSpecs(access.AsUser("alice"))
+	withUsers(t, cn, "alice")
+	got := cn.GrepSpecs(access.AsUser("alice"))
 	for _, want := range []string{":(glob)*.md", ":(exclude,glob)private.md", ":(exclude,glob)Groups.md", ":(exclude,glob)spaces.md",
 		":(glob)spaces/~/alice/**/*.md", ":(glob)notes/**/*.md"} {
 		if !slices.Contains(got, want) {

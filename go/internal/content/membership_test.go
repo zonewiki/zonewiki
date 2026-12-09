@@ -1,8 +1,9 @@
-package wiki
+package content
 
 import (
 	"strings"
 	"testing"
+	"zonewiki/internal/access"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/store"
@@ -12,50 +13,50 @@ import (
 // in two (dev, ops) and, as dev is part of it, in product; bob in design
 // and so in product; carol in dev but disabled; dana an admin in none; vera
 // a viewer in ops; and the group old, which nobody is in.
-func membersWiki(t *testing.T) *Wiki {
+func membersWiki(t *testing.T) *Content {
 	t.Helper()
-	wk := testWiki(t, nil)
-	withGroups(t, wk, map[string][]string{"product": {"dev", "design"}, "old": {}}, "alice:dev,ops", "bob:design", "carol:dev", "dana", "vera:ops")
-	wk.Settings().Users["dana"].Role = people.RoleAdmin
-	wk.Settings().Users["vera"].Role = people.RoleViewer
-	wk.Settings().Users["carol"].Disabled = true
-	return wk
+	cn := testContent(t, nil)
+	withGroups(t, cn, map[string][]string{"product": {"dev", "design"}, "old": {}}, "alice:dev,ops", "bob:design", "carol:dev", "dana", "vera:ops")
+	cn.Settings().Users["dana"].Role = people.RoleAdmin
+	cn.Settings().Users["vera"].Role = people.RoleViewer
+	cn.Settings().Users["carol"].Disabled = true
+	return cn
 }
 
 // Who sees a task is in the place of its files: before there is a task,
 // who put the first file there, if their private place is there for them.
 func TestWhoSeesATaskIsInItsFilesPlace(t *testing.T) {
 	t.Parallel()
-	wk := membersWiki(t)
-	devList, err := wk.CreateListOp(AsUser("alice"), "devwork", false, false, "dev", "")
+	cn := membersWiki(t)
+	devList, err := cn.CreateListOp(access.AsUser("alice"), "devwork", false, false, "dev", "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	shared, private, devs := newTestTask(t, wk, "alice", "Shared", false), newTestTask(t, wk, "alice", "Hers", true), newTestTask(t, wk, "alice", "Dev's", false, "list", devList)
+	shared, private, devs := newTestTask(t, cn, "alice", "Shared", false), newTestTask(t, cn, "alice", "Hers", true), newTestTask(t, cn, "alice", "Dev's", false, "list", devList)
 	const unsaved = "0a1b2c3d-0000-4000-8000-00000000abcd"
-	if !wk.ClaimUnsaved(AsUser("alice"), unsaved) {
+	if !cn.ClaimUnsaved(access.AsUser("alice"), unsaved) {
 		t.Fatal("no claim")
 	}
-	alice := AsUser("alice")
+	alice := access.AsUser("alice")
 	for _, c := range []struct {
 		name string
-		user Asker
+		user access.Asker
 		in   string // the tasks whose files' place they are in
 	}{
 		{"alice", alice, "shared private devs unsaved"},
-		{"bob", AsUser("bob"), "shared"},
-		{"carol, disabled", AsUser("carol"), ""},
-		{"a visitor", AsUser(store.Visitor), ""},
-		{"alice's, without her private place", Asker{Name: "alice", NoPrivate: true}, "shared devs"},
+		{"bob", access.AsUser("bob"), "shared"},
+		{"carol, disabled", access.AsUser("carol"), ""},
+		{"a visitor", access.AsUser(store.Visitor), ""},
+		{"alice's, without her private place", access.Asker{Name: "alice", NoPrivate: true}, "shared devs"},
 		{"alice's, with no group", alice.WithSpaces([]string{"main"}), "shared private unsaved"},
 	} {
 		var got []string
 		for _, f := range []struct{ name, id string }{{"shared", shared.ID}, {"private", private.ID}, {"devs", devs.ID}, {"unsaved", unsaved}} {
 			p := place.PlaceOfTask(f.id)
-			if wk.Member(p, c.user).In() != wk.SeesTaskFiles(c.user, f.id) || wk.Sees(p, c.user) != wk.SeesTaskFiles(c.user, f.id) || wk.Own(p, c.user) || wk.Theirs(p, c.user) {
+			if cn.Member(p, c.user).In() != cn.SeesTaskFiles(c.user, f.id) || cn.Sees(p, c.user) != cn.SeesTaskFiles(c.user, f.id) || cn.Own(p, c.user) || cn.Theirs(p, c.user) {
 				t.Errorf("%s, the files of %s: member, sees and SeesTaskFiles differ, or it is their own", c.name, f.name)
 			}
-			if wk.Member(p, c.user).In() {
+			if cn.Member(p, c.user).In() {
 				got = append(got, f.name)
 			}
 		}

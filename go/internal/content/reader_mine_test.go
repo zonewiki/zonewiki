@@ -1,8 +1,9 @@
-package wiki
+package content
 
 import (
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/tasksyntax"
 
 	"zonewiki/internal/taskmodel"
 )
@@ -13,13 +14,13 @@ import (
 // name), where he can change nothing of it. Copy into go/internal/wiki/ to
 // run; it fails while My tasks keeps it.
 func TestAReadersTaskThatCountsAsNoOnesIsNotInTheirMyTasks(t *testing.T) {
-	wk := spacesWiki(t)
-	writeSpace(t, wk, "x", "members = bob:reads, frank:owns\n")
+	cn := spacesWiki(t)
+	writeSpace(t, cn, "x", "members = bob:reads, frank:owns\n")
 	task := &access.Task{Owner: taskmodel.SpaceOwner("x"), List: "todo", Assignee: "bob"}
-	if !wk.AssigneeGone(task) {
+	if !cn.AssigneeGone(task) {
 		t.Fatal("bob's task of x is his, though he reads x alone")
 	}
-	mine := wk.MineFilter(access.AsUser("bob"), map[string]ListInfo{})
+	mine := cn.MineFilter(access.AsUser("bob"), map[string]tasksyntax.ListInfo{})
 	if mine(task) {
 		t.Error("a task that counts as no one's is in bob's My tasks")
 	}

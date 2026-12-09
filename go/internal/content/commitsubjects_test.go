@@ -1,9 +1,10 @@
-package wiki
+package content
 
 import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/tasklogic"
 	"zonewiki/internal/tasksyntax"
 
@@ -66,7 +67,7 @@ func TestSaysListCameToReadsTheSubjectsAsBefore(t *testing.T) {
 
 // oldStatusMessage and oldMovedMessage: tasklogic.StatusMessage and tasklogic.MovedMessage
 // as they were before the table.
-func oldStatusMessage(data JSONObj, st tasklogic.StatusChange, didSkip bool) string {
+func oldStatusMessage(data jsonobj.Obj, st tasklogic.StatusChange, didSkip bool) string {
 	switch {
 	case didSkip:
 		return "Skip task"
@@ -101,9 +102,9 @@ func oldMovedMessage(msg string, tasks bool) string {
 // every status asked and any suffix; the batches' words of the web
 // (commitwords.TasksUpdated and the rest) go through tasklogic.MovedMessage the same way.
 func TestTaskUpdateSubjectsAreSpelledAsBefore(t *testing.T) {
-	var datas []JSONObj
+	var datas []jsonobj.Obj
 	for _, keys := range [][]string{nil, {"wont_do"}, {"completed"}, {"wont_do", "completed"}} {
-		d := JSONObj{}
+		d := jsonobj.Obj{}
 		for _, k := range keys {
 			d.Set(k, true)
 		}

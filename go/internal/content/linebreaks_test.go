@@ -1,10 +1,9 @@
-package wiki
+package content
 
 import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
-	"zonewiki/internal/content"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/people"
@@ -21,29 +20,29 @@ var lineBreaks = []string{"\n", "\r", "\r\n", "\v", "\f", "\x1c", "\x1d", "\x1e"
 // to page's check and by the append itself, with nothing written.
 func TestANotesHeadingWithALineBreakIsRefused(t *testing.T) {
 	t.Parallel()
-	wk := pullsWiki(t, true, map[string]string{"spaces/ops/t.md": "# T\n"})
+	cn := pullsWiki(t, true, map[string]string{"spaces/ops/t.md": "# T\n"})
 	dana := access.AsUser("dana")
 	for i, br := range lineBreaks {
-		note, err := wk.CreateQuicknote(dana, "idea", nil, "")
+		note, err := cn.CreateQuicknote(dana, "idea", nil, "")
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := wk.CreatePageOp(dana, "spaces/ops/hub", "# Hub\n\nSee [["+note+"]].\n", ""); err != nil {
+		if err := cn.CreatePageOp(dana, "spaces/ops/hub", "# Hub\n\nSee [["+note+"]].\n", ""); err != nil {
 			t.Fatal(err)
 		}
-		hub, page := wikiFile(wk, "spaces/ops/hub.md"), wikiFile(wk, "spaces/ops/t.md")
+		hub, page := wikiFile(cn, "spaces/ops/hub.md"), wikiFile(cn, "spaces/ops/t.md")
 		heading := strings.Repeat("x", i+1) + br + "@other.md" // a heading the page has no section of yet
-		if _, ok := refusal.RefusalOf(wk.CheckAppend(dana, note, "spaces/ops/t", heading)); !ok {
+		if _, ok := refusal.RefusalOf(cn.CheckAppend(dana, note, "spaces/ops/t", heading)); !ok {
 			t.Errorf("%q: Append to page's check doesn't refuse the heading", br)
 		}
-		_, _, _, err = wk.AppendQuicknote(dana, note, "spaces/ops/t", heading, "")
+		_, _, _, err = cn.AppendQuicknote(dana, note, "spaces/ops/t", heading, "")
 		if _, ok := refusal.RefusalOf(err); !ok {
 			t.Errorf("%q: the append isn't refused: %v", br, err)
 		}
-		if wikiFile(wk, "spaces/ops/hub.md") != hub || wikiFile(wk, "spaces/ops/t.md") != page || !pagefiles.Exists(wk.SafePath(note)) {
-			t.Errorf("%q: the append wrote: %q", br, wikiFile(wk, "spaces/ops/hub.md"))
+		if wikiFile(cn, "spaces/ops/hub.md") != hub || wikiFile(cn, "spaces/ops/t.md") != page || !pagefiles.Exists(cn.SafePath(note)) {
+			t.Errorf("%q: the append wrote: %q", br, wikiFile(cn, "spaces/ops/hub.md"))
 		}
-		if _, err := wk.DeletePageOp(dana, "spaces/ops/hub", ""); err != nil {
+		if _, err := cn.DeletePageOp(dana, "spaces/ops/hub", ""); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -53,11 +52,11 @@ func TestANotesHeadingWithALineBreakIsRefused(t *testing.T) {
 // break is refused, by either door (the form's title, the tool's name).
 func TestANotesTitleWithALineBreakIsRefused(t *testing.T) {
 	t.Parallel()
-	wk := pullsWiki(t, false, map[string]string{})
+	cn := pullsWiki(t, false, map[string]string{})
 	for _, br := range lineBreaks {
-		slug, err := wk.CreateQuicknote(access.AsUser("dana"), "Idea"+br+"@other.md", nil, "")
+		slug, err := cn.CreateQuicknote(access.AsUser("dana"), "Idea"+br+"@other.md", nil, "")
 		if _, ok := refusal.RefusalOf(err); !ok {
-			t.Errorf("%q: the note is made: %v %q", br, err, wikiFile(wk, slug+".md"))
+			t.Errorf("%q: the note is made: %v %q", br, err, wikiFile(cn, slug+".md"))
 		}
 	}
 }
@@ -68,13 +67,13 @@ func TestANotesTitleWithALineBreakIsRefused(t *testing.T) {
 // line).
 func TestATagsNewNameWithALineBreakIsRefused(t *testing.T) {
 	t.Parallel()
-	wk := pullsWiki(t, false, map[string]string{"spaces/ops/p.md": "# P\n\n[[tasks: tag=old]]\n"})
+	cn := pullsWiki(t, false, map[string]string{"spaces/ops/p.md": "# P\n\n[[tasks: tag=old]]\n"})
 	for _, br := range lineBreaks {
-		_, err := wk.RenameTagOp(access.AsUser("dana"), "old", "new"+br+"@other.md", false, "")
+		_, err := cn.RenameTagOp(access.AsUser("dana"), "old", "new"+br+"@other.md", false, "")
 		if _, ok := refusal.RefusalOf(err); !ok {
 			t.Errorf("%q: the rename isn't refused: %v", br, err)
 		}
-		if got := wikiFile(wk, "spaces/ops/p.md"); got != "# P\n\n[[tasks: tag=old]]\n" {
+		if got := wikiFile(cn, "spaces/ops/p.md"); got != "# P\n\n[[tasks: tag=old]]\n" {
 			t.Fatalf("%q: the rename wrote %q", br, got)
 		}
 	}
@@ -96,7 +95,7 @@ func TestASpacesTitleWithALineBreakIsRefused(t *testing.T) {
 func TestAnImportsLineHoldsNoLineBreak(t *testing.T) {
 	t.Parallel()
 	for _, br := range lineBreaks {
-		if line := content.ImportLine("vault", "vault/index", "My"+br+"@other.md"); mdtext.HasLineBreak(line) {
+		if line := ImportLine("vault", "vault/index", "My"+br+"@other.md"); mdtext.HasLineBreak(line) {
 			t.Errorf("%q: the import's line %q", br, line)
 		}
 	}
