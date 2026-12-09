@@ -781,7 +781,7 @@ func TestAccessImportsOnlyThoseBelow(t *testing.T) {
 var contentImports = map[string]string{
 	"zonefiles":                     "Zonewiki's own files built into the binary: the browser code and the docs Help shows (files.go)",
 	"zonewiki/internal/access":      "the access layer, which Content embeds: who may see and change a page or a task",
-	"zonewiki/internal/atomicfile":  "a file written so that no reader sees half of it: the watch files, the records kept",
+	"zonewiki/internal/atomicfile":  "a file written so that no reader sees half of it: the watch files, the records kept; a page moved or taken away (WriteFiles)",
 	"zonewiki/internal/commitwords": "the words of Zonewiki's commit subjects, which content's commits say",
 	"zonewiki/internal/gitrepo":     "git run on the wiki's folder: a page's history, grep",
 	"zonewiki/internal/history":     "what Zonewiki makes of git's answers: commit marks, trailers, a page's changes",

@@ -21,6 +21,7 @@ import (
 	"strconv"
 	"strings"
 	"zonewiki/internal/access"
+	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/history"
 	"zonewiki/internal/mdimport"
@@ -101,7 +102,7 @@ func (cn *Content) WriteFiles(user access.Asker, w FileWrites) (written []string
 	var made []string                                                          // the folders the moves made, to go again when they are taken back
 	moveBack := func(upto int) {
 		for j := upto - 1; j >= 0; j-- { // nothing moved, as the refusals promise
-			if back := os.Rename(w.moves[j][1], w.moves[j][0]); back != nil {
+			if back := atomicfile.Rename(w.moves[j][1], w.moves[j][0]); back != nil {
 				oplog.Logf("moving %s back after a failed move: %v", w.moves[j][1], back)
 			}
 		}
@@ -111,7 +112,7 @@ func (cn *Content) WriteFiles(user access.Asker, w FileWrites) (written []string
 		dirs, err := makeFolders(filepath.Dir(m[1])) // those on the way too, the deepest first
 		made = append(dirs, made...)
 		if err == nil {
-			err = os.Rename(m[0], m[1])
+			err = atomicfile.Rename(m[0], m[1])
 		}
 		if err != nil {
 			moveBack(i)
@@ -193,7 +194,7 @@ func removeFolders(folders []string) {
 
 // removeFile: the file at path taken away; one not there is no error.
 func removeFile(path string) error {
-	err := os.Remove(path)
+	err := atomicfile.Remove(path)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil
 	}

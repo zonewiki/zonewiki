@@ -1815,18 +1815,20 @@ func receiver(t ast.Expr) string {
 // a rename or a folder's move, an embed by a tag's or a list's rename, a
 // note's append) is asked as the page the operation is for, and a door
 // added later is asked as the others are. Counted: WriteText, which writes
-// a page, and os.Rename, which moves one's file, wherever else they are
-// called; the list says for each why it may. WriteText is package
-// pagefiles' function, found by what it is (any import name, a call or a
-// value handed on), in package main and every package it imports, pagefiles'
-// own files too (not a package nothing imports yet, wikitest, or another
-// main under cmd/); os.Rename in the held folders. Not seen: a page taken away
-// (os.Remove, called on many files that are no pages: a delete can only
+// a page, os.Rename and atomicfile.Rename, which move one's file, and
+// atomicfile.Remove, which takes one away, wherever else they are called;
+// the list says for each why it may. WriteText and atomicfile's two are
+// found by what they are (any import name, a call or a value handed on),
+// in package main and every package it imports, pagefiles' own files too
+// (not a package nothing imports yet, wikitest, or another main under
+// cmd/); os.Rename in the held folders. Not seen: a page taken away by
+// os.Remove (called on many files that are no pages: a delete can only
 // make the guide pull in less, as its pulls are read nearest first) or
-// written another way (os.WriteFile, package atomicfile).
+// written another way (os.WriteFile, atomicfile's writers).
 func TestAPageIsWrittenInOnePlace(t *testing.T) {
 	today := map[string]int{
 		"internal/content/pageops.go WriteFiles":             3, // the door itself: a page written, a file moved and moved back
+		"internal/content/pageops.go removeFile":             1, // the door's (WriteFiles, its only caller): a page taken away
 		"internal/wiki/startup.go ensureHomePage":            1, // a new wiki's home at its start, before any request, a fixed text, so nothing a guide pulls in is asked
 		"internal/wiki/retrieval.go LogQuery":                1, // the query log, kept in Zonewiki's own folder: no page
 		"internal/store/spool.go Store.SpoolMail":            1, // a mail into the spool: no page
@@ -1840,12 +1842,27 @@ func TestAPageIsWrittenInOnePlace(t *testing.T) {
 	if _, ok := writeText.(*types.Func); !ok {
 		t.Fatal("package pagefiles has no function WriteText: the guard would pass whatever the source says. Name what writes a page now.")
 	}
-	// WriteText in main and every package it imports, as pagefiles is a
-	// leaf any of them may import; os.Rename in the held folders, as before.
+	// atomicfile's Rename and Remove, a content write's move and removal
+	// of a file (WriteFiles').
 	typed, _ := readTypedSource(t)
+	var moves []types.Object
+	if p := typedSource.im.pkgs["zonewiki/internal/atomicfile"]; p != nil {
+		moves = []types.Object{p.Scope().Lookup("Rename"), p.Scope().Lookup("Remove")}
+	}
+	for _, m := range moves {
+		if _, ok := m.(*types.Func); !ok {
+			t.Fatal("package atomicfile has no function Rename or Remove: the guard would pass whatever the source says. Name what moves a page now.")
+		}
+	}
+	if len(moves) == 0 {
+		t.Fatal("package atomicfile wasn't read: the guard would pass whatever the source says")
+	}
+	// WriteText and atomicfile's in main and every package it imports, as
+	// both are leaves any of them may import; os.Rename in the held
+	// folders, as before.
 	found := typed.outside(nil, func(n ast.Node) bool {
 		id, ok := n.(*ast.Ident) // every use, a call or the function as a value, by any import name
-		return ok && s.info.Uses[id] == writeText
+		return ok && (s.info.Uses[id] == writeText || slices.Contains(moves, s.info.Uses[id]))
 	})
 	for where, at := range s.outside(nil, func(n ast.Node) bool {
 		call, ok := n.(*ast.CallExpr)
@@ -1861,7 +1878,7 @@ func TestAPageIsWrittenInOnePlace(t *testing.T) {
 	}) {
 		found[where] = append(found[where], at...)
 	}
-	holdTo(t, nil, found, today, "a page written (WriteText) or a file moved (os.Rename)",
+	holdTo(t, nil, found, today, "a page written (WriteText), a file moved (os.Rename, atomicfile.Rename) or taken away (atomicfile.Remove)",
 		"Write a page through WriteFiles, with every other file the operation writes, so that what the wiki's guide "+
 			"pulls in after it is asked of them all at once (GuidePullsRefused) before anything is written.")
 }
