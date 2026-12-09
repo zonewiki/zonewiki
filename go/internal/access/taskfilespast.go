@@ -198,7 +198,7 @@ func (ac *Access) MixedPast() (past TaskFilesPast, known bool) {
 
 // keptMixedPast: the past MixedPastFile keeps at path; false where it
 // can't be read, was kept without the commit, or names none (a history
-// without a commit) while Head says the history has one, or can't say:
+// without a commit) while the history may have one (noCommitYet):
 // an older Zonewiki kept none where git hadn't answered whole, and that
 // past is made again (it closes more, never less).
 func (ac *Access) keptMixedPast(path string) (TaskFilesPast, bool) {
@@ -207,12 +207,21 @@ func (ac *Access) keptMixedPast(path string) (TaskFilesPast, bool) {
 	if err != nil || json.Unmarshal(raw, &kept) != nil || kept.UpTo == nil || kept.IDs == nil {
 		return TaskFilesPast{}, false
 	}
-	if *kept.UpTo == "" {
-		if head, ok := ac.Head(); !ok || head != "" {
-			return TaskFilesPast{}, false
-		}
+	if *kept.UpTo == "" && !ac.noCommitYet() {
+		return TaskFilesPast{}, false
 	}
 	return TaskFilesPast{upTo: *kept.UpTo, ids: setOf(kept.IDs), commits: setOf(kept.Commits)}, true
+}
+
+// noCommitYet: the wiki's history has no commit: there is no .git at all
+// (git on or off), or Head says the repository has none; false where
+// either can't be told.
+func (ac *Access) noCommitYet() bool {
+	if there, err := history.HasGitDir(ac.Cfg.Data); err != nil || !there {
+		return err == nil
+	}
+	head, ok := ac.Head()
+	return ok && head == ""
 }
 
 // setOf: the strings as a set.

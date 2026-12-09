@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 	"zonewiki/internal/pagefiles"
+	"zonewiki/internal/people"
 	"zonewiki/internal/taskmodel"
 )
 
@@ -490,5 +491,32 @@ func TestAKeptPastWithoutACommitStaysClosedWhileHeadCantSay(t *testing.T) {
 	}
 	if raw, _ := os.ReadFile(wk.StatePath(mixedPastFile)); string(raw) != stale {
 		t.Errorf("the file was written over while git couldn't say: %s", raw)
+	}
+}
+
+// A wiki kept without a repository (no .git at all, git off) has no
+// history to hold anything from before the upgrade: a kept past that names
+// no commit is read as it is, and a task restored or imported into the
+// main space takes up the files lying in its folder, as before.
+func TestAKeptPastWithoutACommitHoldsWithoutARepository(t *testing.T) {
+	t.Parallel()
+	wk, _ := configWiki(t, "[user alice]\npassword = "+people.HashPassword("alice-pw")+"\n")
+	wk.Cfg.GitEnabled = false
+	if err := os.RemoveAll(filepath.Join(wk.Cfg.Data, ".git")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(wk.StatePath(mixedPastFile), []byte(`{"upto":"","ids":[],"commits":[]}`+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	p := filepath.Join(wk.Cfg.Data, "_tasks", "files", "t-new", "_assets", "n.txt")
+	if err := os.MkdirAll(filepath.Dir(p), 0o777); err != nil || os.WriteFile(p, []byte("n"), 0o666) != nil {
+		t.Fatal("the file")
+	}
+	wk.MixedTaskPast.Past, wk.MixedTaskPast.TriedAt = nil, time.Time{} // the next start
+	if _, known := wk.MixedPast(); !known {
+		t.Error("the kept past isn't read in a wiki without a repository")
+	}
+	if wk.TaskFolderElsewhere("t-new", taskmodel.SharedOwner, false) {
+		t.Error("a task restored into the main space can't take up its files in a wiki without a repository")
 	}
 }
