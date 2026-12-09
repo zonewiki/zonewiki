@@ -42,7 +42,7 @@ import (
 // subjectTakers: the functions that take a commit message, by name, and
 // which of their arguments it is (several for a function that takes more).
 var subjectTakers = map[string][]int{
-	"GitCommit": {1}, "GitCommitSha": {1}, "GitCommitQuiet": {1}, "commitPaths": {1},
+	"GitCommit": {1}, "GitCommitSha": {1}, "GitCommitQuiet": {1},
 	"CommitFiles": {1}, "CommitLists": {1},
 	"WriteBothLocked": {3}, "WriteBothCommitted": {3},
 	"movePage": {5}, "MoveFolder": {3}, "MoveListTo": {3},
@@ -51,6 +51,12 @@ var subjectTakers = map[string][]int{
 	"WriteOpenLocked": {2}, "commitTasks": {1}, "CreateTask": {2}, "writeNewTaskLocked": {3}, "AddComment": {3},
 	"DeleteTask": {2}, "TagTasks": {4}, "ReorderMine": {1}, "PositionMine": {3},
 }
+
+// subjectLiterals: the types whose literals take a commit message, by
+// name, and the field that holds it (store.Landing's, which Land takes:
+// commitPaths' message before it). A literal of them that doesn't name
+// its fields is refused: its message goes unread.
+var subjectLiterals = map[string]string{"Landing": "Message"}
 
 // subjectsLeft: the functions that build a subject of words given them,
 // which the guard doesn't read: ChangePageOp puts its action before the
@@ -364,6 +370,18 @@ func unsaidSubjects(files map[string]*ast.File, entries map[string]bool) []strin
 					if slices.Contains(subjectSayers, fn.Name.Name) && len(n.Results) > 0 && !c.said(n.Results[0]) {
 						bad = append(bad, where+"returns a message not said with the table's words")
 					}
+				case *ast.CompositeLit:
+					if field, ok := subjectLiterals[typeName(n.Type)]; ok {
+						for _, e := range n.Elts {
+							kv, keyed := e.(*ast.KeyValueExpr)
+							if !keyed {
+								bad = append(bad, where+"a "+typeName(n.Type)+" without its fields' names")
+								break
+							} else if k, _ := kv.Key.(*ast.Ident); k != nil && k.Name == field && !c.said(kv.Value) {
+								bad = append(bad, where+"a "+typeName(n.Type)+"'s message not said with the table's words")
+							}
+						}
+					}
 				case *ast.KeyValueExpr:
 					if k, ok := n.Key.(*ast.Ident); ok && slices.Contains(subjectFields, k.Name) && !c.said(n.Value) {
 						bad = append(bad, where+"a message field not said with the table's words")
@@ -394,10 +412,11 @@ func TestCommitSubjectsAreSaidWithTheTable(t *testing.T) {
 	for _, bad := range unsaidSubjects(files, tableEntries(files["commitwords.go"])) {
 		t.Error(bad)
 	}
-	listed := slices.Concat(subjectSayers, slices.Collect(maps.Keys(subjectPassers)), slices.Collect(maps.Keys(subjectTakers)))
+	listed := slices.Concat(subjectSayers, slices.Collect(maps.Keys(subjectPassers)), slices.Collect(maps.Keys(subjectTakers)),
+		slices.Collect(maps.Keys(subjectLiterals)))
 	for _, name := range listed {
 		if dir := listedFolders[name]; dir == "" || !declaresFunc(files, dir, name) {
-			t.Errorf("subjectSayers, subjectPassers or subjectTakers names %s, which no file of %q declares (listedFolders): "+
+			t.Errorf("subjectSayers, subjectPassers, subjectTakers or subjectLiterals names %s, which no file of %q declares (listedFolders): "+
 				"what it says, passes or takes goes unread. Say in listedFolders where it is now, and add that folder to "+
 				"guardedSources; or take it off the list if it is gone.", name, dir)
 		}
@@ -437,7 +456,7 @@ var listedFolders = map[string]string{
 	"CommitMessage": "../history", "StatusMessage": "../tasklogic", "MovedMessage": "../tasklogic",
 	"PageCreatedMessage": ".", "message": "../wiki", "Message": "../content", "arrivedOnTop": "../web",
 	"WithTrailers": "../history", "commitMsg": "../mcp",
-	"GitCommit": "../store", "GitCommitSha": "../store", "GitCommitQuiet": "../store", "commitPaths": "../store",
+	"GitCommit": "../store", "GitCommitSha": "../store", "GitCommitQuiet": "../store", "Landing": "../store",
 	"CommitFiles": "../taskfiles", "CommitLists": "../content",
 	"WriteBothLocked": "../taskfiles", "WriteBothCommitted": "../taskfiles", "WriteOpenLocked": "../taskfiles",
 	"movePage": "../content", "MoveFolder": "../content", "MoveListTo": "../content",
@@ -447,8 +466,20 @@ var listedFolders = map[string]string{
 	"DeleteTask": "../content", "TagTasks": "../content", "ReorderMine": "../content", "PositionMine": "../content",
 }
 
+// typeName: the name of a literal's type (Landing, store.Landing); "" for
+// one of no name.
+func typeName(e ast.Expr) string {
+	switch e := e.(type) {
+	case *ast.Ident:
+		return e.Name
+	case *ast.SelectorExpr:
+		return e.Sel.Name
+	}
+	return ""
+}
+
 // declaresFunc: a file of files in the folder dir declares a function or
-// method called name.
+// method called name, or a type of subjectLiterals.
 func declaresFunc(files map[string]*ast.File, dir, name string) bool {
 	for path, f := range files {
 		if filepath.Dir(path) != filepath.Clean(dir) {
@@ -458,7 +489,32 @@ func declaresFunc(files map[string]*ast.File, dir, name string) bool {
 			if fn, ok := d.(*ast.FuncDecl); ok && fn.Name.Name == name {
 				return true
 			}
+			if g, ok := d.(*ast.GenDecl); ok && g.Tok == token.TYPE && slices.ContainsFunc(g.Specs, func(s ast.Spec) bool {
+				return s.(*ast.TypeSpec).Name.Name == name && subjectLiterals[name] != ""
+			}) {
+				return true
+			}
 		}
 	}
 	return false
+}
+
+// A Landing's message is read as a taker's is: raw words, and a literal
+// without its fields' names, are refused; a said message is taken.
+func TestCommitWordsGuardReadsALanding(t *testing.T) {
+	src := `package content
+func (cn *Content) save(slug string, paths []string) {
+	cn.Land(store.Landing{User: author, Message: "Saved " + slug, Paths: paths})
+	cn.Land(store.Landing{author, commitwords.PageCreated.Say(slug), paths, false})
+	cn.Land(store.Landing{User: author, Message: commitwords.PageCreated.Say(slug), Paths: paths})
+}`
+	f, err := parser.ParseFile(token.NewFileSet(), "plant.go", src, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	files := guardedSources(t)
+	bad := unsaidSubjects(map[string]*ast.File{"plant.go": f}, tableEntries(files["commitwords.go"]))
+	if len(bad) != 2 {
+		t.Errorf("the raw message and the unkeyed literal are to be refused, the said one taken; the guard says %q", bad)
+	}
 }

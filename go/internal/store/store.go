@@ -78,6 +78,13 @@ type Store struct {
 	// (committed), called by commitChanged under CommitMu, after the
 	// commit. Handed to New; never nil.
 	Committed func(c Commit)
+	// Steps: a test's stop of a write (Land) at a step, a non-nil error
+	// stopping it there; set before the test writes. nil, as in Zonewiki
+	// itself: no stop.
+	Steps func(step Step, l Landing) error
+	// syncFolders: Land syncs the folders a write changed (SyncDirs);
+	// off for now.
+	syncFolders bool
 
 	// UsageStats: the counts in memory, as the files have them plus what
 	// came since the last write. on: this process serves the wiki (a

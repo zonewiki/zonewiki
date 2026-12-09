@@ -289,72 +289,25 @@ func (st *Store) CommitAuthor(name string) string {
 	return name
 }
 
-// GitCommit stages paths (in the wiki) and commits them, and only them,
-// together, by user (the author; "": Zonewiki itself, or a wiki without users).
-// The committer is always Zonewiki. One at a time (CommitMu): another's add
-// between this add and its commit would go into this commit, in this
-// user's name. Only these paths go in (git commit -- paths): whatever else
-// is staged (a git add by hand on the host) stays staged, out of this
-// commit. A path that is neither on disk nor in git (the old name of a
-// page never committed) has nothing to commit; nothing to commit at all
-// (the files are as committed) is no error. A failure (a stale
-// index.lock, a hook that refuses) is logged and returned: the files stay
-// as written, in the Uncommitted list, and their drafts keep their
-// authors, so a later commit still names them.
+// GitCommit: Land of paths (in the wiki) by user (the author; "":
+// Zonewiki itself, or a wiki without users), the sha left out.
 func (st *Store) GitCommit(user, message string, paths ...string) error {
-	_, err := st.commitPaths(user, message, true, paths...)
+	_, err := st.Land(Landing{User: user, Message: message, Paths: paths})
 	return err
 }
 
 // GitCommitSha: GitCommit, and the commit it made, as git named it when it
-// made it ("" for none): not HEAD as it is by the time it is asked, which
+// made it (Land's sha): not HEAD as it is by the time it is asked, which
 // another's commit may have moved on.
 func (st *Store) GitCommitSha(user, message string, paths ...string) (string, error) {
-	return st.commitPaths(user, message, true, paths...)
+	return st.Land(Landing{User: user, Message: message, Paths: paths})
 }
 
 // GitCommitQuiet: GitCommit for a write that tells nobody of the names its
 // pages hold (mentions.go): an import brings text written elsewhere.
 func (st *Store) GitCommitQuiet(user, message string, paths ...string) error {
-	_, err := st.commitPaths(user, message, false, paths...)
+	_, err := st.Land(Landing{User: user, Message: message, Paths: paths, Quiet: true})
 	return err
-}
-
-// commitPaths: GitCommit, and the commit it made (GitCommitSha); tells:
-// who the commit's pages name anew is told (Committed). A commit that
-// fails leaves what it was to commit user's drafts (keepDrafts).
-func (st *Store) commitPaths(user, message string, tells bool, paths ...string) (sha string, err error) {
-	if !st.Cfg.GitEnabled {
-		// No history: a write still counts as one (usage.go), by its paths.
-		var rels []string
-		for _, p := range paths {
-			if rel, ok := st.WikiRel(p); ok {
-				rels = append(rels, rel)
-			}
-		}
-		st.usageCommit(message, rels)
-		return "", nil
-	}
-	defer st.keepDrafts(user, paths, &err)
-	st.CommitMu.Lock()
-	defer st.CommitMu.Unlock()
-	rels, candidates, err := st.commitCandidates(message, paths)
-	if err != nil {
-		return "", err
-	}
-	if len(candidates) == 0 {
-		st.ForgetDrafts(rels...)
-		return "", nil
-	}
-	changed, err := st.stageCandidates(message, candidates)
-	if err != nil {
-		return "", err
-	}
-	if len(changed) == 0 {
-		st.ForgetDrafts(rels...)
-		return "", nil
-	}
-	return st.commitChanged(user, message, tells, rels, changed)
 }
 
 // commitCandidates: the paths relative to the wiki (rels), and those of
@@ -445,14 +398,17 @@ type Commit struct {
 	Tells             bool
 }
 
-// commitChanged commits the staged paths changed, by user, and after the
-// commit forgets the drafts of rels, counts the commit (usageCommit,
-// packSoon) and hands it to the hook Committed (with tells, and HEAD
-// before it as its parent); the commit, as git commit says it made it (an
-// abbreviation of its sha). An error, logged, when git commit fails: then
-// nothing after it is done. A tells whose HEAD git can't say tells nobody.
-// Called with CommitMu held: HEAD before the commit is its parent.
-func (st *Store) commitChanged(user, message string, tells bool, rels, changed []string) (string, error) {
+// commitChanged commits the staged paths changed, by l's user, and after
+// the commit forgets the drafts of rels, counts the commit (usageCommit,
+// packSoon) and hands it to the hook Committed (telling, unless l is
+// Quiet, with HEAD before it as its parent) unless the step tell stops it
+// (landStep: logged, the commit stands); the commit, as git commit says it
+// made it (an abbreviation of its sha). An error, logged, when git commit
+// fails: then nothing after it is done. A tells whose HEAD git can't say
+// tells nobody. Called with CommitMu held: HEAD before the commit is its
+// parent.
+func (st *Store) commitChanged(l Landing, rels, changed []string) (string, error) {
+	user, message, tells := l.User, l.Message, !l.Quiet
 	parent := ""
 	if tells {
 		// Exit 1 and not a word: no HEAD yet, nothing before (a git that
@@ -483,6 +439,10 @@ func (st *Store) commitChanged(user, message string, tells bool, rels, changed [
 	sha := ""
 	if m := history.CommittedRE.FindStringSubmatch(r.Stdout); m != nil {
 		sha = m[1]
+	}
+	if err := st.landStep(StepTell, l); err != nil {
+		oplog.Logf("commit %q: %s stopped before its hook: %v", message, sha, err)
+		return sha, nil
 	}
 	st.Committed(Commit{User: asked, Sha: sha, Parent: parent, Changed: changed, Tells: tells})
 	return sha, nil
