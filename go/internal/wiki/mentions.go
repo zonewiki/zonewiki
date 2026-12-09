@@ -18,6 +18,7 @@ import (
 	"strings"
 	"time"
 	"zonewiki/internal/access"
+	"zonewiki/internal/content"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/pagefiles"
@@ -85,7 +86,7 @@ func (wk *Wiki) mentionsBefore(by string, changed []string, parent string) (page
 		}
 		// A read that fails, for whatever reason, counts as nothing before (as on main).
 		if r := wk.RunGit("--literal-pathspecs", "show", parent+":"+rel); r.Code == 0 {
-			for _, name := range MentionedNames(r.Stdout, s.CanBeTold) {
+			for _, name := range content.MentionedNames(r.Stdout, s.CanBeTold) {
 				if !slices.Contains(before, name) {
 					before = append(before, name)
 				}
@@ -107,7 +108,7 @@ func (wk *Wiki) tellMentions(by, sha string, pages map[string]string, before []s
 		if !ok {
 			continue // the page went with this commit
 		}
-		for _, name := range MentionedNames(text, s.CanBeTold) {
+		for _, name := range content.MentionedNames(text, s.CanBeTold) {
 			if name == by || slices.Contains(before, name) || !wk.CanSee(access.AsUser(name), slug) {
 				continue
 			}

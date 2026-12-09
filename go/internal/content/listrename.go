@@ -6,7 +6,7 @@
 // written in one commit, and Zonewiki's of each other place right after
 // (ApplyListRename, writeListRefs), with the pins that follow it.
 
-package wiki
+package content
 
 import (
 	"errors"
@@ -127,7 +127,7 @@ func (cn *Content) ListRenameAsked(user access.Asker, ref, newName string) (task
 	if name == l.Name {
 		return tasksyntax.ListInfo{}, "", refusal.RefuseAs(refusal.RefusedUnchanged, msgListRenameUnchanged, name)
 	}
-	if err := cn.generalNameRefused(user, name, l.Owner, false); err != nil {
+	if err := cn.GeneralNameRefused(user, name, l.Owner, false); err != nil {
 		return tasksyntax.ListInfo{}, "", err
 	}
 	if tasksyntax.NameTaken(name, l.Owner, lists, l.Ref) {
@@ -150,7 +150,7 @@ func (cn *Content) PlanListRename(user access.Asker, l tasksyntax.ListInfo, name
 	reg := plan.regs[l.Owner]
 	entry := reg.Find(l.Name)
 	if entry == nil || reg.Find(name) != nil {
-		return nil, refusal.RefuseAs(refusal.RefusedConflict, msgListsChanged)
+		return nil, refusal.RefuseAs(refusal.RefusedConflict, MsgListsChanged)
 	}
 	if tasksyntax.RegTaken(reg, name, l.Name) {
 		return nil, refusal.RefuseAs(refusal.RefusedExists, msgListExists, name)

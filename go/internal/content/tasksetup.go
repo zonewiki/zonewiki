@@ -2,7 +2,7 @@
 // Zonewiki's format, a shared task in no list put into #general), and the
 // mark that lets later starts leave it out (Storage in docs/spec/tasks.md).
 
-package wiki
+package content
 
 import (
 	"errors"
@@ -43,8 +43,8 @@ func (cn *Content) SetUpTasks() {
 	// A start whose renaming fails makes no main general either: the
 	// next start would read it as one a pin of general always named.
 	ok := true
-	if cn.Settings().Users != nil && !pagefiles.Exists(cn.spaceGeneralPinsPath()) {
-		if err := cn.repinSpaceGenerals(); err != nil {
+	if cn.Settings().Users != nil && !pagefiles.Exists(cn.SpaceGeneralPinsPath()) {
+		if err := cn.RepinSpaceGenerals(); err != nil {
 			ok = false
 			oplog.Logf("The pins of a space's #%s couldn't be named with its space (the next start tries again): %v", tasksyntax.GeneralListName, err)
 		}
@@ -70,7 +70,7 @@ func (cn *Content) filedOwners() []access.Owner {
 // general with its space (repinSpaceGenerals), in Zonewiki's folder of the
 // wiki (out of git): done once, as a pin of general written since is the
 // main space's.
-func (cn *Content) spaceGeneralPinsPath() string { return cn.StatePath("space-general-pins") }
+func (cn *Content) SpaceGeneralPinsPath() string { return cn.StatePath("space-general-pins") }
 
 // repinSpaceGenerals: a pin of general a user wrote while a space's general
 // was named so (before tasksyntax.GeneralRef) named their space's, when they were in
@@ -83,7 +83,7 @@ func (cn *Content) spaceGeneralPinsPath() string { return cn.StatePath("space-ge
 // start without the mark changes nothing there. In one commit by
 // Zonewiki; then the mark. Pages that name
 // general are left: they name the main space's.
-func (cn *Content) repinSpaceGenerals() error {
+func (cn *Content) RepinSpaceGenerals() error {
 	cn.TaskFiles.Lock()
 	defer cn.TaskFiles.Unlock()
 	spaceOf := map[string]access.Owner{} // a user's first space with a general
@@ -95,7 +95,7 @@ func (cn *Content) repinSpaceGenerals() error {
 	if mainHas {
 		// A list's name was one across the spaces: with the main space's
 		// general there, a pin of general names it.
-		return os.WriteFile(cn.spaceGeneralPinsPath(), nil, 0o666)
+		return os.WriteFile(cn.SpaceGeneralPinsPath(), nil, 0o666)
 	}
 	for _, o := range spaces {
 		list, ok := set.MembersIn(cn.OwnerPlace(o))
@@ -103,7 +103,7 @@ func (cn *Content) repinSpaceGenerals() error {
 			// Asked as if signed in (signedIn): a disabled member's pin
 			// follows too, to a list they see once back.
 			if _, had := spaceOf[name]; !had && ok {
-				if back := cn.signedIn(set, name); back != nil && list.UserIn(back, name) {
+				if back := cn.SignedIn(set, name); back != nil && list.UserIn(back, name) {
 					spaceOf[name] = o
 				}
 			}
@@ -140,7 +140,7 @@ func (cn *Content) repinSpaceGenerals() error {
 	if err := cn.CommitLists(access.Asker{}, commitwords.GeneralPinsNamed.Say(tasksyntax.GeneralListName), written); err != nil {
 		return err
 	}
-	return os.WriteFile(cn.spaceGeneralPinsPath(), nil, 0o666)
+	return os.WriteFile(cn.SpaceGeneralPinsPath(), nil, 0o666)
 }
 
 // signedIn: the settings s as they would be once the user of that name
@@ -153,7 +153,7 @@ func (cn *Content) repinSpaceGenerals() error {
 // isn't on a space's list (an admin too), and a watch doesn't stay on a
 // page that is gone, which a page made under that name later would take
 // up.
-func (cn *Content) signedIn(s *people.Settings, name string) *people.Settings {
+func (cn *Content) SignedIn(s *people.Settings, name string) *people.Settings {
 	u := s.Users[name]
 	switch {
 	case u == nil:
@@ -161,7 +161,7 @@ func (cn *Content) signedIn(s *people.Settings, name string) *people.Settings {
 	case !u.Disabled && !u.Pending: // as the settings file has it, pending is disabled too
 		return s
 	}
-	cn.signedInCopies.Add(1)
+	cn.SignedInCopies.Add(1)
 	them := *u
 	them.Disabled, them.Pending = false, false
 	back := s.WithUsers(maps.Clone(s.Users))

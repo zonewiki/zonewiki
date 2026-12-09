@@ -11,6 +11,7 @@ package wiki
 import (
 	"path/filepath"
 	"zonewiki/internal/access"
+	"zonewiki/internal/content"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/refusal"
@@ -47,18 +48,18 @@ func (wk *Wiki) moveFolderInto(user access.Asker, from, folder string, paths []s
 			return err
 		}
 		if _, _, err := wk.MoveFolder(user, from, folder, moved, keep); err != nil {
-			if _, linksOnly := err.(*LinksLeft); !linksOnly && !pagefiles.WrittenAnyway(err) {
+			if _, linksOnly := err.(*content.LinksLeft); !linksOnly && !pagefiles.WrittenAnyway(err) {
 				return nil, err // nothing moved
 			}
 			uncommitted = err
-			oplog.Logf("%s: %s", doing, ErrLogDetail(err))
+			oplog.Logf("%s: %s", doing, content.ErrLogDetail(err))
 		}
 		wk.WatchesMoved(user, nil, from, folder, true) // the place moved whole: every watch in it, as its pages
 	}
 	// What else is left goes with the folder (it stays in git), but for
 	// its task folder and its uploads (RemovePlaceFolder).
 	if err := wk.RemovePlaceFolder(user, from, left, true); err != nil {
-		uncommitted = ErrOrElse(uncommitted, err)
+		uncommitted = content.ErrOrElse(uncommitted, err)
 	}
 	return uncommitted, nil
 }

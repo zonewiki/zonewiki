@@ -967,9 +967,9 @@ func TestAWatchMoveForADisabledWatcherCopiesTheSettingsOnce(t *testing.T) {
 	}
 	wk.ChangeWatches("carol", func(w *Watched) bool { w.Watch = watch; return true })
 	wk.Settings().Users["carol"].Disabled = true
-	before := wk.signedInCopies.Load()
+	before := wk.SignedInCopies.Load()
 	wk.WatchesMoved(access.AsUser("alice"), moves, "big", "spaces/dev/big", false)
-	if n := wk.signedInCopies.Load() - before; n != 1 {
+	if n := wk.SignedInCopies.Load() - before; n != 1 {
 		t.Errorf("the settings copied %d times for one disabled watcher", n)
 	}
 	w := wk.WatchesOf("carol").Watch

@@ -45,14 +45,13 @@ import (
 // made by them and RefuseSaid alone: a *refusalError written anywhere else
 // could carry no text, or one past the catalog.
 
-// catalogNames: the file of the catalog that names the types message and
-// said; catalogTypes: the
+// catalogNames: the files of the catalog that name the types message and
+// said, the wiki's and content's; catalogTypes: the
 // file that declares them, internal/said's Message and Said, whose
 // composite literal With writes.
-const (
-	catalogNames = "internal/wiki/messages.go"
-	catalogTypes = "internal/said/said.go"
-)
+var catalogNames = []string{"internal/wiki/messages.go", "internal/content/messages.go"}
+
+const catalogTypes = "internal/said/said.go"
 
 // catalogFiles: the catalog's files, the wiki's messages*.go, the store's
 // messages.go (a wiki with no room left), package people's messages.go
@@ -65,7 +64,7 @@ const (
 // says too) and package pagefiles's (a page's name and title, a moved page
 // not written). Each pattern has a file, or the guard
 // fails: a catalog moved away would leave its texts unheld.
-var catalogFiles = []string{"internal/wiki/messages*.go", "internal/store/messages.go", "internal/access/messages.go", "internal/people/messages.go", "internal/refusal/messages.go", "internal/tasksyntax/messages.go",
+var catalogFiles = []string{"internal/wiki/messages*.go", "internal/content/messages*.go", "internal/store/messages.go", "internal/access/messages.go", "internal/people/messages.go", "internal/refusal/messages.go", "internal/tasksyntax/messages.go",
 	"internal/tasklogic/messages.go", "internal/pagefiles/messages.go"}
 
 // refusalPath: the package whose Refuse and RefuseAs say a text of the
@@ -300,7 +299,7 @@ func catalogDecl(s *source, msg types.Type, name string, d ast.Decl, keys map[ty
 		for _, spec := range x.Specs {
 			switch sp := spec.(type) {
 			case *ast.TypeSpec:
-				if name != catalogNames || sp.Name.Name != "message" && sp.Name.Name != "said" {
+				if !slices.Contains(catalogNames, name) || sp.Name.Name != "message" && sp.Name.Name != "said" {
 					return name + " declares the type " + sp.Name.Name + ": a messages file holds message constants alone " +
 						"(messages.go also the names message and said of internal/said's types)."
 				}
@@ -483,12 +482,12 @@ func (s *source) calls(call *ast.CallExpr, names ...string) bool {
 // commit's reader is told of it) and the pages' files (pagefiles: a page is
 // written there, WriteText, and its path is checked, ResolvePath,
 // RelInside).
-var heldFolders = []string{".", "internal/wiki", "internal/store", "internal/access", "internal/mcp", "internal/web", "internal/place", "internal/people", "internal/tasksyntax",
+var heldFolders = []string{".", "internal/wiki", "internal/content", "internal/store", "internal/access", "internal/mcp", "internal/web", "internal/place", "internal/people", "internal/tasksyntax",
 	"internal/tasklogic", "internal/history", "internal/pagefiles"}
 
 // packageFiles: the source's files of the folders held (heldFolders), the
 // code the guards hold, each by its path from go/ (main.go,
-// internal/wiki/pages.go); not those of the rest of go/internal/.
+// internal/content/pages.go); not those of the rest of go/internal/.
 func packageFiles(s *source) map[string]*ast.File {
 	files := map[string]*ast.File{}
 	for name, f := range s.files {

@@ -9,6 +9,7 @@ import (
 	"strings"
 	"syscall"
 	"testing"
+	"zonewiki/internal/content"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/store"
 )
@@ -26,7 +27,7 @@ func TestMoveToSpacesCommitsMoreThanACommandLine(t *testing.T) {
 	if format, err := startMove(t, wk); err != nil || format != store.SpacesFormat {
 		t.Fatalf("the move: %d, %v", format, err)
 	}
-	if got := gitOut(wk, "log", "-1", "--format=%s"); got != SpacesLinksMessage {
+	if got := gitOut(wk, "log", "-1", "--format=%s"); got != content.SpacesLinksMessage {
 		t.Errorf("the last commit: %q", got)
 	}
 	if got := gitOut(wk, "status", "--porcelain", "--", "many"); got != "" {

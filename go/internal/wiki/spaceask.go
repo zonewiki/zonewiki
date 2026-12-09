@@ -19,6 +19,7 @@ import (
 	"strings"
 	"time"
 	"zonewiki/internal/access"
+	"zonewiki/internal/content"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/store"
@@ -70,7 +71,7 @@ func (wk *Wiki) listedToBoth(user access.Asker, name string) bool {
 
 // askStands: a, at an owner's, stops a second ask of the space sp: made
 // within a day under the member list sp has now.
-func (wk *Wiki) askStands(a SpaceAsk, sp Space) bool {
+func (wk *Wiki) askStands(a content.SpaceAsk, sp Space) bool {
 	return a.Fresh(wk.Content) && a.Members == membersMark(sp)
 }
 
@@ -116,7 +117,7 @@ func (wk *Wiki) AskToJoin(user access.Asker, name string) error {
 	if wk.asksToday(s, user.Name) >= askDayMost {
 		return nil
 	}
-	ask, key := SpaceAsk{At: wk.Now().Unix(), Members: membersMark(sp)}, askKey(name, user.Name)
+	ask, key := content.SpaceAsk{At: wk.Now().Unix(), Members: membersMark(sp)}, askKey(name, user.Name)
 	for _, owner := range wk.PlacePeople(s, p).Owners() {
 		told := false
 		wk.ChangeWatches(owner, func(w *Watched) bool {
@@ -124,7 +125,7 @@ func (wk *Wiki) AskToJoin(user access.Asker, name string) error {
 				return false
 			}
 			if w.Asks == nil {
-				w.Asks = map[string]SpaceAsk{}
+				w.Asks = map[string]content.SpaceAsk{}
 			}
 			w.Asks[key], told = ask, true
 			return true

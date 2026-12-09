@@ -4,7 +4,7 @@
 // the watches, who saw and brought in which tasks), and newContent, which
 // makes it on a store.
 
-package wiki
+package content
 
 import (
 	"sync"
@@ -36,7 +36,7 @@ type Content struct {
 
 	// hooks: what content tells the layers above (Hooks); handed to
 	// newContent.
-	hooks Hooks
+	Hooks Hooks
 
 	// Page writes: the locks, and what waits for a write.
 
@@ -69,11 +69,11 @@ type Content struct {
 		titles     map[string]string
 	}
 	// uploadMu keeps two uploads from writing one file at once.
-	uploadMu sync.Mutex
+	UploadMu sync.Mutex
 	// givenBases, writtenBases: the texts handed out and the texts saves
 	// wrote, by their hash, for a save from an older one to be merged from
 	// (Bases, merge.go); each list has its own lock.
-	givenBases, writtenBases *BaseList
+	GivenBases, WrittenBases *BaseList
 	// UploadTickets: the open upload tickets (UploadTicket, uploadtickets.go),
 	// by the hash of each; its own lock.
 	UploadTickets struct {
@@ -87,15 +87,15 @@ type Content struct {
 	// noshareCache: the noshare tags of each page, by its file's mtime,
 	// under noshareMu.
 	noshareMu    sync.Mutex
-	noshareCache map[string]pagefiles.NoshareEntry
+	NoshareCache map[string]pagefiles.NoshareEntry
 	// metaCache: per page, by its file's mtime: title, link targets, task
 	// list embeds' params, and its summary once a folder lists it. Edits made outside the app show, as the mtime
 	// changes. A page that is gone (deleted, renamed, moved) leaves the
 	// cache when it is next asked for, or with the next look at every page
 	// (prunePageMeta). metaMu locks it and metaPruned, prunePageMeta's last
 	// look.
-	metaMu     sync.Mutex
-	metaCache  map[string]pagefiles.PageMetaEntry
+	MetaMu     sync.Mutex
+	MetaCache  map[string]pagefiles.PageMetaEntry
 	metaPruned time.Time
 	// TaskRecs: every task's record (TaskRecords), kept task file by task
 	// file, as of the task files' stamp key; under Mu.
@@ -126,21 +126,21 @@ type Content struct {
 	}
 	// lastCommitGits counts the git processes LastCommits started, and
 	// scannedCommits the commits their scans read (the tests' measures).
-	lastCommitGits, scannedCommits atomic.Int64
+	LastCommitGits, ScannedCommits atomic.Int64
 	// signedInCopies: how many times a move copied the settings to ask a
 	// disabled or pending watcher as if signed in (signedIn: once a
 	// watcher a move, not once a key).
-	signedInCopies atomic.Int64
+	SignedInCopies atomic.Int64
 
 	// People: their watches.
 
 	// watchStore: every user's watches, read once for a wiki's folder and
 	// written when one changes. Lost with Zonewiki's folder, nobody watches
 	// anything, and nothing else happens.
-	watchStore struct {
+	WatchStore struct {
 		sync.Mutex
 		dir string
-		by  map[string]*Watched
+		By  map[string]*Watched
 		// unread: the users whose file was there and couldn't be read,
 		// which no write goes over (ChangeWatches), with when it was last
 		// tried.
@@ -177,7 +177,7 @@ type Content struct {
 	seenStore struct {
 		sync.Mutex
 		dir     string                     // the folder by was read from
-		by      map[string]map[string]Look // user → task id → their look
+		By      map[string]map[string]Look // user → task id → their look
 		byTask  map[string]map[string]Look // task id → user → the same looks
 		version map[string]int64           // user → their looks since Zonewiki started (KeptCounts)
 	}
@@ -186,9 +186,9 @@ type Content struct {
 	// brought: the tasks a user brought in with an import (apiImport), which
 	// its undo deletes again though others made them, by id; in memory, the
 	// oldest forgotten past tasklogic.BroughtMax.
-	brought struct {
+	Brought struct {
 		sync.Mutex
-		by    map[string]string // task id → who imported it
+		By    map[string]string // task id → who imported it
 		order []string
 	}
 	// countsKept: the counts each user was last shown (the Tasks links' and
@@ -200,9 +200,9 @@ type Content struct {
 	// counts and every open page asks for them once a minute: counted anew
 	// each time, that is every open task the user sees read and looked
 	// through, for a number that changes with a write.
-	countsKept struct {
+	CountsKept struct {
 		sync.Mutex
-		of map[string]*tasklogic.UserCounts
+		Of map[string]*tasklogic.UserCounts
 	}
 	// TasksSetUp: the wiki whose task files this run set up (SetUpTasks), so
 	// its mark may follow Zonewiki's commits; the commit it moves to next,
@@ -218,24 +218,24 @@ type Content struct {
 // the layers above through hooks, with its access layer on st, whose two
 // hooks are content's (CatchUpTasks, CarryTaskFiles); it panics on a hook
 // that is nil, which would tell no one.
-func newContent(st *store.Store, hooks Hooks) *Content {
+func New(st *store.Store, hooks Hooks) *Content {
 	if hooks.TaskWritten == nil {
 		panic("newContent: Hooks.TaskWritten is nil")
 	}
 	cn := &Content{
 		Store: st,
-		hooks: hooks,
+		Hooks: hooks,
 
-		givenBases:   &BaseList{texts: map[string]string{}},
-		writtenBases: &BaseList{texts: map[string]string{}},
+		GivenBases:   &BaseList{Texts: map[string]string{}},
+		WrittenBases: &BaseList{Texts: map[string]string{}},
 
-		noshareCache:    map[string]pagefiles.NoshareEntry{},
-		metaCache:       map[string]pagefiles.PageMetaEntry{},
+		NoshareCache:    map[string]pagefiles.NoshareEntry{},
+		MetaCache:       map[string]pagefiles.PageMetaEntry{},
 		WriteIndexFiles: true,
 	}
 	cn.UploadTickets.ByHash = map[string]UploadTicket{}
-	cn.brought.by = map[string]string{}
-	cn.countsKept.of = map[string]*tasklogic.UserCounts{}
+	cn.Brought.By = map[string]string{}
+	cn.CountsKept.Of = map[string]*tasklogic.UserCounts{}
 	cn.Access = access.NewAccess(st, cn.CatchUpTasks, cn.CarryTaskFiles)
 	return cn
 }

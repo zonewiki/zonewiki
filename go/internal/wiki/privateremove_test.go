@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"zonewiki/internal/access"
 	"zonewiki/internal/people"
 	"zonewiki/internal/tasksyntax"
 
@@ -201,11 +202,11 @@ func TestNoListIsMadeInARemovedPrivateSpace(t *testing.T) {
 		if tasksyntax.RegTaken(wk.TaskFiles.ReadLists(journalOwner), "late") {
 			t.Errorf("%s: written into the journal's registry", when)
 		}
-		if _, err := wk.undoFileRefusal(AsUser("alice"), "", "abc1234", FileChange{Path: tasksFile, Kind: 'M'}, nil, nil); err == nil {
+		if _, err := wk.UndoFileRefusal(AsUser("alice"), "", "abc1234", FileChange{Path: tasksFile, Kind: 'M'}, nil, nil); err == nil {
 			t.Errorf("%s: an undo writes the removed journal's task file", when)
 		}
 	}
-	if _, err := wk.undoFileRefusal(alice, "", "abc1234", FileChange{Path: tasksFile, Kind: 'M'}, nil, nil); err != nil {
+	if _, err := wk.UndoFileRefusal(alice, "", "abc1234", FileChange{Path: tasksFile, Kind: 'M'}, nil, nil); err != nil {
 		t.Fatalf("the journal's task file isn't alice's to undo: %v", err)
 	}
 	whileHeld(t, wk, func() {
@@ -267,7 +268,7 @@ func TestPuttingIntoARemovedPrivateSpaceSaysItIsGone(t *testing.T) {
 	if gone == nil || want == nil || gone.Error() != want.Error() || never == nil || gone.Error() != strings.ReplaceAll(never.Error(), "nospace", "journal") {
 		t.Errorf("putting into the removed journal: %v (one never made: %v; a write there: %v)", gone, never, want)
 	}
-	if err := wk.MayPutAt(Asker{Name: "alice", NoPrivate: true}, journalOwner); err == nil || err.Error() != string(msgNoPrivate) {
+	if err := wk.MayPutAt(Asker{Name: "alice", NoPrivate: true}, journalOwner); err == nil || err.Error() != string(access.MsgNoPrivate) {
 		t.Errorf("a connection not given the private pages: %v", err)
 	}
 }

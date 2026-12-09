@@ -773,6 +773,68 @@ func TestAccessImportsOnlyThoseBelow(t *testing.T) {
 	}
 }
 
+// contentImports: the packages of Zonewiki content (go/internal/content:
+// pages and tasks, which Wiki embeds) imports, each with why: the access
+// layer, the store and leaves, what the wiki imports itself. Not the wiki
+// (Go refuses that anyway: the wiki imports content), nor the tools or the
+// web.
+var contentImports = map[string]string{
+	"zonefiles":                     "Zonewiki's own files built into the binary: the browser code and the docs Help shows (files.go)",
+	"zonewiki/internal/access":      "the access layer, which Content embeds: who may see and change a page or a task",
+	"zonewiki/internal/atomicfile":  "a file written so that no reader sees half of it: the watch files, the records kept",
+	"zonewiki/internal/commitwords": "the words of Zonewiki's commit subjects, which content's commits say",
+	"zonewiki/internal/gitrepo":     "git run on the wiki's folder: a page's history, grep",
+	"zonewiki/internal/history":     "what Zonewiki makes of git's answers: commit marks, trailers, a page's changes",
+	"zonewiki/internal/jsonobj":     "JSON read a member at a time: a task's request",
+	"zonewiki/internal/mdimport":    "a folder of markdown notes as an import plans it",
+	"zonewiki/internal/mdtext":      "markdown source text: slugs, titles, headings, links, tags",
+	"zonewiki/internal/oplog":       "Zonewiki's log, where what content couldn't do is written",
+	"zonewiki/internal/pagefiles":   "the pages as files: a page's file and path, its write, uploads",
+	"zonewiki/internal/people":      "who the people are: the settings, users, groups, member lists",
+	"zonewiki/internal/place":       "what a place is and where it is kept",
+	"zonewiki/internal/refusal":     "a refusal and its kind, which a write refused gets",
+	"zonewiki/internal/render":      "a page's text as HTML: its headings, links and checkboxes",
+	"zonewiki/internal/said":        "the type of the catalog's texts (messages.go)",
+	"zonewiki/internal/semantic":    "the semantic index's settings a task's record keeps",
+	"zonewiki/internal/store":       "the wiki's store, which Content embeds: the settings in effect, commits",
+	"zonewiki/internal/taskfiles":   "the task store, which the access layer owns",
+	"zonewiki/internal/tasklogic":   "the task logic: a write's fields, a position, a task's counts and news",
+	"zonewiki/internal/taskmodel":   "a task and its owner, as the task store keeps them",
+	"zonewiki/internal/tasksyntax":  "the task syntax: list names, addresses, embeds",
+	"zonewiki/internal/textsearch":  "a query's words and a hit's excerpt",
+}
+
+// TestContentImportsOnlyThoseBelow: the files of package content import of
+// Zonewiki only what contentImports names (and content itself), and
+// nothing of net/http: the wiki, the tools and the web are above it.
+func TestContentImportsOnlyThoseBelow(t *testing.T) {
+	names, _ := filepath.Glob("internal/content/*.go")
+	if len(names) == 0 {
+		t.Fatal("no files in internal/content: the guard would pass whatever content imports")
+	}
+	fset := token.NewFileSet()
+	for _, name := range names {
+		f, err := parser.ParseFile(fset, name, nil, parser.ImportsOnly)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, im := range f.Imports {
+			path, _ := strconv.Unquote(im.Path.Value)
+			allowed := contentImports[path] != "" || path == "zonewiki/internal/content"
+			if (path == "zonewiki" || path == "zonefiles" || strings.HasPrefix(path, "zonewiki/")) && !allowed ||
+				path == "net/http" || strings.HasPrefix(path, "net/http/") {
+				t.Errorf("%s imports %s: content imports of Zonewiki only the access layer, the store and the leaves "+
+					"contentImports names (layers_guard_test.go), and nothing of net/http.", name, path)
+			}
+		}
+	}
+	for path := range contentImports {
+		if wikiImports[path] == "" || path == "zonewiki/internal/content" {
+			t.Errorf("contentImports names %s, which the wiki doesn't import itself: content imports only what is below the wiki", path)
+		}
+	}
+}
+
 // wikiImports: the packages of Zonewiki the wiki (go/internal/wiki)
 // imports, each with why: leaf packages, which import nothing of Zonewiki
 // or only other leaves, the renderer and the semantic index, which import
@@ -783,6 +845,7 @@ var wikiImports = map[string]string{
 	"zonefiles":                      "Zonewiki's own files built into the binary: the browser code and the docs Help and zone_help show (files.go)",
 	"zonewiki/internal/access":       "the access layer: places, who is in one, who may see and change what (Access there), which Wiki embeds",
 	"zonewiki/internal/asker":        "who asks, as every question of who may see or change something takes it",
+	"zonewiki/internal/content":      "content: pages and tasks (Content there), which Wiki embeds",
 	"zonewiki/internal/atomicfile":   "a file written so that no reader sees half of it: the registries, the settings' companions, the caches",
 	"zonewiki/internal/commitwords":  "the words of Zonewiki's commit subjects, which a write says and a history reads",
 	"zonewiki/internal/gitrepo":      "git run in the wiki's repository, under a time limit (gitstore.go)",
@@ -939,6 +1002,7 @@ func TestMCPImportsOnlyThoseBelow(t *testing.T) {
 var webImports = map[string]string{
 	"zonewiki/internal/asker":        "who asks: the asker a request's session or token makes, which every question of the wiki takes",
 	"zonewiki/internal/commitwords":  "the words of a task's commit subjects, which a handler's write says",
+	"zonewiki/internal/content":      "content's PublicDir and DocsDir, the folders the start and help's command set: variables, which the wiki can't forward",
 	"zonewiki/internal/history":      "a commit's message, trailers and mark, a client's name, version labels, which a handler's write and history page say",
 	"zonewiki/internal/jsonobj":      "JSON read a member at a time: a request's body, the task API's requests",
 	"zonewiki/internal/mcp":          "the assistants' tools, whose HTTP door, /mcp, the web is (mcpweb.go)",
@@ -1008,6 +1072,7 @@ func TestWebImportsOnlyThoseBelow(t *testing.T) {
 var mainImports = map[string]string{
 	"zonefiles":                      "Zonewiki's own files built into the binary, which the start checks",
 	"zonewiki/internal/atomicfile":   "a file written whole or not at all: a transfer's state files",
+	"zonewiki/internal/content":      "content's PublicDir and DocsDir, the folders the flags set: variables, which the wiki can't forward",
 	"zonewiki/internal/gitrepo":      "git run on a wiki's folder, which a transfer reads and writes",
 	"zonewiki/internal/history":      "a sha's pattern, counted words and git's settings of a wiki, which a transfer checks and sets",
 	"zonewiki/internal/jsonobj":      "JSON read a member at a time: the eval's cases",

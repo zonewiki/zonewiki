@@ -5,13 +5,14 @@ import (
 	"reflect"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/content"
 	"zonewiki/internal/people"
 )
 
 // taskWrittenWiki: a wiki of alice, bob and carol, with alice's shared
 // list team, whose hook Hooks.TaskWritten
 // records what each task write tells it, in place of news's handler.
-func taskWrittenWiki(t *testing.T) (*Wiki, *[]TaskWrite) {
+func taskWrittenWiki(t *testing.T) (*Wiki, *[]content.TaskWrite) {
 	t.Helper()
 	config := ""
 	for _, name := range []string{"alice", "bob", "carol"} {
@@ -21,8 +22,8 @@ func taskWrittenWiki(t *testing.T) (*Wiki, *[]TaskWrite) {
 	if _, err := wk.CreateListOp(access.AsUser("alice"), "team", false, false, "", ""); err != nil {
 		t.Fatal(err)
 	}
-	var got []TaskWrite
-	wk.hooks.TaskWritten = func(w TaskWrite) { got = append(got, w) }
+	var got []content.TaskWrite
+	wk.Hooks.TaskWritten = func(w content.TaskWrite) { got = append(got, w) }
 	return wk, &got
 }
 
@@ -41,7 +42,7 @@ func TestATaskWriteTellsTheHookWhatItWrote(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []TaskWrite{{By: "alice", Task: task, Named: []string{"carol"}}}
+	want := []content.TaskWrite{{By: "alice", Task: task, Named: []string{"carol"}}}
 	if !reflect.DeepEqual(*got, want) {
 		t.Fatalf("after the create, the hook got %+v, want %+v", *got, want)
 	}
@@ -49,7 +50,7 @@ func TestATaskWriteTellsTheHookWhatItWrote(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want = append(want, TaskWrite{By: "alice", Task: updated, Before: AssignedBefore{task.ID: "bob"}})
+	want = append(want, content.TaskWrite{By: "alice", Task: updated, Before: AssignedBefore{task.ID: "bob"}})
 	if !reflect.DeepEqual(*got, want) {
 		t.Fatalf("after the update, the hook got %+v, want %+v", *got, want)
 	}
@@ -57,7 +58,7 @@ func TestATaskWriteTellsTheHookWhatItWrote(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want = append(want, TaskWrite{By: "carol", Task: commented, Named: []string{"bob"}, Comment: "Done, @bob\nsee the file", Commented: true})
+	want = append(want, content.TaskWrite{By: "carol", Task: commented, Named: []string{"bob"}, Comment: "Done, @bob\nsee the file", Commented: true})
 	if !reflect.DeepEqual(*got, want) {
 		t.Fatalf("after the comment, the hook got %+v, want %+v", *got, want)
 	}
@@ -70,7 +71,7 @@ func TestATaskWriteTellsTheHookWhatItWrote(t *testing.T) {
 func TestAWikisTaskHookIsNewsHandler(t *testing.T) {
 	t.Parallel()
 	wk, _ := configWiki(t, "")
-	if wk.hooks.TaskWritten == nil || reflect.ValueOf(wk.hooks.TaskWritten).Pointer() != reflect.ValueOf(wk.taskWritten).Pointer() {
+	if wk.Hooks.TaskWritten == nil || reflect.ValueOf(wk.Hooks.TaskWritten).Pointer() != reflect.ValueOf(wk.taskWritten).Pointer() {
 		t.Fatal("NewWiki's TaskWritten is not news's handler, taskWritten: a task write would tell no one")
 	}
 }

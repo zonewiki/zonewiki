@@ -158,7 +158,7 @@ func TestOnlyTheWikiAsksTheAccessLayer(t *testing.T) {
 	found, uses := map[string][]string{}, 0
 	var checked []string
 	for _, dir := range goFolders(t) {
-		if dir == "internal/wiki" || dir == "internal/access" {
+		if dir == "internal/wiki" || dir == "internal/content" || dir == "internal/access" {
 			continue
 		}
 		info := checkLayerFolderWithTests(t, im, dir)

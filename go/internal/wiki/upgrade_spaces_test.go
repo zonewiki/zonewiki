@@ -18,6 +18,7 @@ import (
 	"testing"
 	"time"
 	"zonewiki/internal/access"
+	"zonewiki/internal/content"
 	"zonewiki/internal/history"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/people"
@@ -1210,10 +1211,10 @@ func TestPastNoshareReadsNothingAtTheOldPath(t *testing.T) {
 	wk := layoutWiki(t, "2", "private/alice/x.md", "---\ntags: [noshare]\n---\n# X\n", "private/alice/y.md", "# Y\n",
 		"spaces/~/alice/y.md", "---\ntags: [noshare]\n---\n# Y\n")
 	wk.Settings().NoshareTags = map[string]bool{"noshare": true}
-	if wk.pastNoshare("private/alice/x") {
+	if wk.PastNoshare("private/alice/x") {
 		t.Error("the tag of a file at the old path was read")
 	}
-	if !wk.pastNoshare("private/alice/y") || !wk.pastNoshare("Private/Alice/y") {
+	if !wk.PastNoshare("private/alice/y") || !wk.PastNoshare("Private/Alice/y") {
 		t.Error("the page now where it became isn't asked")
 	}
 }
@@ -1716,7 +1717,7 @@ func TestMoveToSpacesKeepsEachFilesHistory(t *testing.T) {
 	if _, err := startMove(t, wk); err != nil {
 		t.Fatal(err)
 	}
-	if got := gitOut(wk, "log", "-2", "--format=%an|%s"); got != "Zonewiki|"+SpacesLinksMessage+"\nZonewiki|"+spacesMoveMessage {
+	if got := gitOut(wk, "log", "-2", "--format=%an|%s"); got != "Zonewiki|"+content.SpacesLinksMessage+"\nZonewiki|"+spacesMoveMessage {
 		t.Errorf("the move's commits: %q", got)
 	}
 	if !strings.Contains(fileText(t, filepath.Join(data, "spaces/~/alice/links.md")), "[[spaces/~/alice/plan]]") {
@@ -1952,7 +1953,7 @@ func TestMoveToSpacesSavesOutsideChangesFirst(t *testing.T) {
 		t.Fatal(err)
 	}
 	log := strings.Split(gitOut(wk, "log", "--format=%an|%s", before+"..HEAD"), "\n")
-	if !slices.Equal(log, []string{"Zonewiki|" + SpacesLinksMessage, "Zonewiki|" + spacesMoveMessage, "Zonewiki|" + handSaved(4), "alice|Save 2 files in private/alice"}) {
+	if !slices.Equal(log, []string{"Zonewiki|" + content.SpacesLinksMessage, "Zonewiki|" + spacesMoveMessage, "Zonewiki|" + handSaved(4), "alice|Save 2 files in private/alice"}) {
 		t.Fatalf("the commits: %q", log)
 	}
 	saved := gitOut(wk, "rev-parse", "HEAD~2")
@@ -2064,7 +2065,7 @@ func TestMoveToSpacesSavedChangesUndoSaysWhy(t *testing.T) {
 	for _, ref := range []string{"HEAD~2", "HEAD~3"} {
 		sha := gitOut(wk, "rev-parse", ref)
 		rf, refused := refusal.RefusalOf(wk.CheckUndo(access.AsUser("alice"), []string{sha}))
-		if !refused || rf.Kind == refusal.RefusedNotFound || rf.Text() != msgUndoMovedAtUpgrade.With(sha[:7]).String() {
+		if !refused || rf.Kind == refusal.RefusedNotFound || rf.Text() != content.MsgUndoMovedAtUpgrade.With(sha[:7]).String() {
 			t.Errorf("alice's undo of %s: %v", ref, rf)
 		}
 	}
@@ -2111,7 +2112,7 @@ func TestMoveToSpacesSavedChangesUndo(t *testing.T) {
 		}
 		subjects := gitOut(wk, "log", "--format=%s", "-4")
 		if edited == "" {
-			if subjects != SpacesLinksMessage+"\n"+spacesMoveMessage+"\nTasks\nPages" {
+			if subjects != content.SpacesLinksMessage+"\n"+spacesMoveMessage+"\nTasks\nPages" {
 				t.Errorf("with nothing uncommitted: %q", subjects)
 			}
 			continue

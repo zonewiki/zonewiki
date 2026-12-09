@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/content"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/people"
 	"zonewiki/internal/taskfiles"
@@ -147,7 +148,7 @@ func TestMoveToSpacesNamesListsByAddress(t *testing.T) {
 		t.Fatal(err)
 	}
 	checkNamed(t, wk)
-	if got := gitOut(wk, "log", "-1", "--format=%an|%s"); got != "Zonewiki|"+SpacesLinksMessage {
+	if got := gitOut(wk, "log", "-1", "--format=%an|%s"); got != "Zonewiki|"+content.SpacesLinksMessage {
 		t.Errorf("the last commit: %s", got)
 	}
 	if got := gitOut(wk, "status", "--porcelain", "--untracked-files=all"); got != "" {
@@ -251,7 +252,7 @@ func TestMoveJournalOfAnEarlierBuildNamesNothing(t *testing.T) {
 	if _, err := startMove(t, wk); err != nil {
 		t.Fatal(err)
 	}
-	if pagefiles.Exists(wk.spacesJournal()) || gitOut(wk, "log", "-1", "--format=%an|%s") != "Zonewiki|"+SpacesLinksMessage {
+	if pagefiles.Exists(wk.spacesJournal()) || gitOut(wk, "log", "-1", "--format=%an|%s") != "Zonewiki|"+content.SpacesLinksMessage {
 		t.Fatalf("the move isn't finished: %s", gitOut(wk, "log", "-1", "--format=%an|%s"))
 	}
 	for rel, want := range map[string]string{"lists.md": formerListFiles[5], "spaces/~/alice/lists.md": formerListFiles[9]} {

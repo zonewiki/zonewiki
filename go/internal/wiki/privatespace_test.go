@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"zonewiki/internal/content"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/place"
 )
@@ -66,8 +67,8 @@ func TestAPrivateSpacesUploadIsKnownByItsAddress(t *testing.T) {
 	if url != "/spaces/~alice/journal/_assets/a%20b.png" {
 		t.Fatalf("UploadURL %q", url)
 	}
-	refs := uploadRefs("![a]("+url+") ![b](/spaces/~alice/_assets/b.png) ![c](/spaces/dev/x/_assets/c.png)", "")
-	if len(refs) != 2 || refs[0].folder != "spaces/~alice/journal" || refs[0].file != "a b.png" || refs[1].folder != "spaces/~alice" {
+	refs := content.UploadRefs("![a]("+url+") ![b](/spaces/~alice/_assets/b.png) ![c](/spaces/dev/x/_assets/c.png)", "")
+	if len(refs) != 2 || refs[0].Folder != "spaces/~alice/journal" || refs[0].File != "a b.png" || refs[1].Folder != "spaces/~alice" {
 		t.Errorf("uploadRefs %+v", refs)
 	}
 	if m := place.PrivateUploadRE.FindStringSubmatch("/spaces/~alice/journal/_assets/a.png"); m == nil || m[2] != "~alice/journal" || m[3] != "a.png" {
@@ -91,7 +92,7 @@ func TestAMoveBetweenOnesPrivateSpacesAsksNothing(t *testing.T) {
 	writeSpace(t, wk, "~alice/papers", "title = Papers\n")
 	for from, to := range map[string]string{"spaces/~/alice/x": "spaces/~/alice/journal/x", "spaces/~/alice/journal/x": "spaces/~/alice/papers/x"} {
 		if ask := wk.MoveQuestion(map[string]string{from: to}); ask != nil {
-			t.Errorf("%s → %s asks %q", from, to, ask.said)
+			t.Errorf("%s → %s asks %q", from, to, ask.Said)
 		}
 	}
 	if wk.MoveQuestion(map[string]string{"spaces/~/alice/journal/x": "spaces/~/bob/x"}) == nil {
@@ -117,8 +118,8 @@ func TestAPageLeavingAPrivateSpaceTakesNoOtherUsersUploads(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	plan, err := wk.planUploads(map[string]string{"spaces/~/alice/journal/p": "spaces/dev/p"})
-	if err != nil || len(plan.copies) != 1 || !strings.HasSuffix(plan.copies[0].src, filepath.FromSlash("alice/journal/_assets/j.png")) {
-		t.Errorf("copies %+v, %v", plan.copies, err)
+	plan, err := wk.PlanUploads(map[string]string{"spaces/~/alice/journal/p": "spaces/dev/p"})
+	if err != nil || len(plan.Copies) != 1 || !strings.HasSuffix(plan.Copies[0].Src, filepath.FromSlash("alice/journal/_assets/j.png")) {
+		t.Errorf("copies %+v, %v", plan.Copies, err)
 	}
 }

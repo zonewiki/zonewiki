@@ -4,6 +4,7 @@ import (
 	"os"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/content"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 
@@ -212,12 +213,12 @@ func TestADeletionIsAskedUnderTheUsersGivenAtOnce(t *testing.T) {
 	wk, path := configWiki(t, "")
 	alice := access.AsUser("alice")
 	task := &access.Task{Owner: taskmodel.SharedOwner, CreatedBy: "bob"}
-	comment := Comment{By: "bob"}
-	if !wk.mayDeleteTask(alice, task) || !wk.MayChangeComment(alice, task, comment, true) {
+	comment := content.Comment{By: "bob"}
+	if !wk.MayDeleteTask(alice, task) || !wk.MayChangeComment(alice, task, comment, true) {
 		t.Fatal("without users alice doesn't delete bob's task and comment")
 	}
 	whileHeld(t, wk, func() { writeSettings(t, wk, path, userSection("alice", "")+userSection("bob", "")) }, func() {
-		if wk.mayDeleteTask(alice, task) {
+		if wk.MayDeleteTask(alice, task) {
 			t.Error("alice deletes bob's task for good under the users given")
 		}
 		if wk.MayChangeComment(alice, task, comment, true) {

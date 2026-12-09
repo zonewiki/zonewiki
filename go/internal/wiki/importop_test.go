@@ -8,6 +8,7 @@ import (
 	"testing"
 	"testing/fstest"
 	"zonewiki/internal/access"
+	"zonewiki/internal/content"
 	"zonewiki/internal/mdimport"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/refusal"
@@ -333,14 +334,14 @@ func TestWithLine(t *testing.T) {
 		"# Home\n\n- a\n":     "# Home\n\n- a\n- L\n",
 		"# Home\n\n- a\n\n\n": "# Home\n\n- a\n\n\n- L\n",
 	} {
-		if got := WithLineAdded(text, "- L"); got != want {
+		if got := content.WithLineAdded(text, "- L"); got != want {
 			t.Errorf("WithLineAdded(%q) = %q, want %q", text, got, want)
 		}
 	}
-	if got := importLine("a/my-vault", "a/my-vault/index", "My [Vault] | x\n"); got != "- [[a/my-vault/index|My Vault  x]]" {
+	if got := content.ImportLine("a/my-vault", "a/my-vault/index", "My [Vault] | x\n"); got != "- [[a/my-vault/index|My Vault  x]]" {
 		t.Errorf("importLine: %q", got)
 	}
-	if got := importLine("a/my-vault", "a/my-vault/index", ""); got != "- [[a/my-vault/index|my-vault]]" {
+	if got := content.ImportLine("a/my-vault", "a/my-vault/index", ""); got != "- [[a/my-vault/index|my-vault]]" {
 		t.Errorf("importLine without a name: %q", got)
 	}
 }

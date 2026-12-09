@@ -22,6 +22,7 @@ import (
 	"strings"
 	"time"
 	"zonefiles"
+	"zonewiki/internal/content"
 	"zonewiki/internal/people"
 	"zonewiki/internal/web"
 	"zonewiki/internal/wiki"
@@ -102,7 +103,7 @@ func main() {
 	wk := wiki.NewWiki() // the wiki this process serves
 	addr := flag.String("addr", ":5080", "the `address` to listen on (:PORT: on localhost, on every interface with ZONE_ALLOW_REMOTE; 0.0.0.0:PORT: every interface; 127.0.0.1:0: a free port; unix:PATH: a Unix socket; fd:3: the socket systemd hands over)")
 	public := flag.String("public", "", "the `folder` of the browser code (default: public/ next to the binary or in its checkout, else the copy built into it)")
-	flag.StringVar(&wiki.DocsDir, "docs", "", "the `folder` of README.md and docs/ (the manual, the spec), for /help and zone_help (default: beside the browser code's folder, else the copy built into the binary)")
+	flag.StringVar(&content.DocsDir, "docs", "", "the `folder` of README.md and docs/ (the manual, the spec), for /help and zone_help (default: beside the browser code's folder, else the copy built into the binary)")
 	initWiki := flag.Bool("init", false, "make the wiki's folder a wiki though it holds files already (ZONE_INIT=1 does the same): its files become the wiki's pages and its first commit")
 	semanticTest := flag.String("semantic-test", "", "the tests' embedder and index state, as `JSON` (internal/semantic/embedtest.go)")
 	flag.Usage = printUsage
@@ -115,8 +116,8 @@ func main() {
 	s := wk.OpenFolder(*initWiki)
 	*addr = listenAddress(wk, *addr)
 	format := wk.StartFromSettings(s)
-	if wiki.PublicDir = *public; wiki.PublicDir == "" {
-		wiki.PublicDir = wiki.FindPublic()
+	if content.PublicDir = *public; content.PublicDir == "" {
+		content.PublicDir = wiki.FindPublic()
 	}
 	sv := web.New(wk) // the routes it serves the wiki on
 	wk.MakeReady(format)

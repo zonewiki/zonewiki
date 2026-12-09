@@ -1,7 +1,7 @@
 // Grep over the pages a user sees (GrepPages): git grep given only the
 // folders and top pages user may read, or a plain match without git.
 
-package wiki
+package content
 
 import (
 	"path/filepath"
@@ -23,7 +23,7 @@ import (
 // see (UnseenAtTop: with users a page named spaces, private or groups is
 // no one's). The pathspecs are patterns (package gitrepo takes paths
 // literally): git's, since Zonewiki wrote them, a name escaped.
-func (cn *Content) grepSpecs(user access.Asker) []string {
+func (cn *Content) GrepSpecs(user access.Asker) []string {
 	specs := []string{":(exclude,glob)**/_*/**", ":(exclude,glob)**/.*/**"}
 	for _, folder := range cn.SeenFolders(user) {
 		if folder == "" {
@@ -80,7 +80,7 @@ func (cn *Content) GrepPages(user access.Asker, pattern string, ignoreCase bool)
 		return hits, nil
 	}
 	tries := history.GrepTries()
-	specs := cn.grepSpecs(user)
+	specs := cn.GrepSpecs(user)
 	var r store.GitResult
 	for _, perl := range tries {
 		args := []string{"grep", "--no-index", "--no-color", "-I", "-n", "-z", "-E"}

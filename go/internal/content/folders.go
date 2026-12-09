@@ -2,7 +2,7 @@
 // pages in a folder the request finds, and its subfolders with how many
 // of those each holds, read from the page list the search modal reads.
 
-package wiki
+package content
 
 import (
 	"os"
@@ -77,7 +77,7 @@ func (cn *Content) folderPage(p pagefiles.PageFile) (pagefiles.FolderPage, bool)
 		return pagefiles.FolderPage{}, false
 	}
 	e := cn.PageMetaEntryOf(p.Path, p.Slug)
-	return pagefiles.FolderPage{Slug: p.Slug, Title: e.Title, Summary: cn.folderSummary(p, e), Edited: st.ModTime()}, true
+	return pagefiles.FolderPage{Slug: p.Slug, Title: e.Title, Summary: cn.FolderSummary(p, e), Edited: st.ModTime()}, true
 }
 
 // folderSummary: e's summary, worked out from p's file when e has none yet
@@ -85,7 +85,7 @@ func (cn *Content) folderPage(p pagefiles.PageFile) (pagefiles.FolderPage, bool)
 // mtime) and the file wasn't changed since it was read: a summary of older
 // text never goes on a newer entry. A file that can't be read gives none,
 // kept nowhere.
-func (cn *Content) folderSummary(p pagefiles.PageFile, e pagefiles.PageMetaEntry) string {
+func (cn *Content) FolderSummary(p pagefiles.PageFile, e pagefiles.PageMetaEntry) string {
 	if e.Summarized {
 		return e.Summary
 	}
@@ -98,11 +98,11 @@ func (cn *Content) folderSummary(p pagefiles.PageFile, e pagefiles.PageMetaEntry
 	if err != nil || !st.ModTime().Equal(e.Mtime) {
 		return summary
 	}
-	cn.metaMu.Lock()
-	defer cn.metaMu.Unlock()
-	if cached, ok := cn.metaCache[p.Slug]; ok && cached.Mtime.Equal(e.Mtime) {
+	cn.MetaMu.Lock()
+	defer cn.MetaMu.Unlock()
+	if cached, ok := cn.MetaCache[p.Slug]; ok && cached.Mtime.Equal(e.Mtime) {
 		cached.Summary, cached.Summarized = summary, true
-		cn.metaCache[p.Slug] = cached
+		cn.MetaCache[p.Slug] = cached
 	}
 	return summary
 }

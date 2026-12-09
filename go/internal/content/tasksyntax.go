@@ -1,7 +1,7 @@
 // The tasks' syntax in page text: [[tasks: …]] embeds and
 // their params, [[task:<id>]] references, and how tags are written.
 
-package wiki
+package content
 
 import (
 	"slices"
@@ -90,7 +90,7 @@ func (cn *Content) ParseDateWord(word string, today time.Time) string {
 		return tasksyntax.IsoDay(today.AddDate(0, 0, n))
 	}
 	if tasksyntax.IsoDateRE.MatchString(w) {
-		if d, ok := cn.parseDay(w); ok {
+		if d, ok := cn.ParseDay(w); ok {
 			return tasksyntax.IsoDay(d)
 		}
 		return ""
@@ -107,7 +107,7 @@ func (cn *Content) ParseDateWord(word string, today time.Time) string {
 }
 
 // parseDay reads YYYY-MM-DD (ASCII digits, a real day).
-func (cn *Content) parseDay(s string) (time.Time, bool) {
+func (cn *Content) ParseDay(s string) (time.Time, bool) {
 	t, err := time.ParseInLocation("2006-01-02", s, cn.Zone())
 	return t, err == nil
 }

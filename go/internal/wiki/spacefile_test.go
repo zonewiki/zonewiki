@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/content"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/store"
@@ -137,12 +138,12 @@ func TestATaskIsGivenToWhoWritesInItsSpace(t *testing.T) {
 		}
 	}
 	for who, want := range map[string]string{
-		"alice": msgTaskAssigneeReads.With("alice", label, "todo").String(),
-		"dana":  msgTaskAssigneeNotInGroup.With("dana", label, "todo").String(),
+		"alice": content.MsgTaskAssigneeReads.With("alice", label, "todo").String(),
+		"dana":  content.MsgTaskAssigneeNotInGroup.With("dana", label, "todo").String(),
 		"bob":   "",
 	} {
 		task := &Task{Owner: owner, List: "todo"}
-		err := wk.applyAssignee(AsUser("frank"), task, JSONObj{"assignee": json.RawMessage(`"` + who + `"`)})
+		err := wk.ApplyAssignee(AsUser("frank"), task, JSONObj{"assignee": json.RawMessage(`"` + who + `"`)})
 		if got := fmt.Sprint(err); want == "" && err != nil || want != "" && got != want {
 			t.Errorf("giving a task of x to %s: %v, want %q", who, err, want)
 		}

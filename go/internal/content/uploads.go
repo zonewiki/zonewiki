@@ -3,7 +3,7 @@
 // of its space's folder): where a file is kept and under what name,
 // and how it is written; served and saved in the browser by uploadsweb.go.
 
-package wiki
+package content
 
 import (
 	"io"
@@ -29,7 +29,7 @@ import (
 // URLs follow the spaces' names: /_assets/<file>, /spaces/~<user>/_assets/<file>,
 // /spaces/<group>/_assets/<file>. "" for no one's, which keeps none
 // (Place.Uploads).
-func (cn *Content) uploadDir(p place.Place) string {
+func (cn *Content) UploadDir(p place.Place) string {
 	if p.Shared() {
 		return cn.Cfg.Uploads
 	}
@@ -206,8 +206,8 @@ func (cn *Content) StoreUpload(user access.Asker, owner place.Place, filename st
 	if !ok {
 		return refusal.Refuse(msgUploadBadName, filename)
 	}
-	cn.uploadMu.Lock()
-	defer cn.uploadMu.Unlock()
+	cn.UploadMu.Lock()
+	defer cn.UploadMu.Unlock()
 	// What it adds: its size, less the file's it replaces.
 	size, _ := src.Seek(0, io.SeekEnd)
 	if _, err := src.Seek(0, io.SeekStart); err != nil {
@@ -240,7 +240,7 @@ func (cn *Content) FreeUploadName(owner place.Place, filename string) string {
 	stem, ext := filename, pagefiles.Suffix(filename)
 	stem = strings.TrimSuffix(stem, ext)
 	name := filename
-	for n := 2; pagefiles.Exists(filepath.Join(cn.uploadDir(owner), name)); n++ {
+	for n := 2; pagefiles.Exists(filepath.Join(cn.UploadDir(owner), name)); n++ {
 		name = stem + "-" + strconv.Itoa(n) + ext
 	}
 	return name

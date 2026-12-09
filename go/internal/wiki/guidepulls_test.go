@@ -198,7 +198,7 @@ func TestEveryPageWriteAsksWhatTheGuidePullsIn(t *testing.T) {
 			return wk.CreatePageOp(dana, "notes/x", "# X\n\n@../diary.md\n", "")
 		},
 		"a replace": func(wk *Wiki) error {
-			_, err := wk.ReplacePagesOp(dana, []PageNewText{{"wiki-guide", added}}, "Replace", "wiki-guide")
+			_, err := wk.ReplacePagesOp(dana, []PageNewText{{Slug: "wiki-guide", Text: added}}, "Replace", "wiki-guide")
 			return err
 		},
 		"an edit": func(wk *Wiki) error {
@@ -217,7 +217,7 @@ func TestEveryPageWriteAsksWhatTheGuidePullsIn(t *testing.T) {
 			return err
 		},
 		"a rename, its checks skipped": func(wk *Wiki) error {
-			_, err := wk.movePage(dana, wk.SafePath("spaces/ops/p"), wk.SafePath("notes/x"), "spaces/ops/p", "notes/x", "Rename", nil)
+			_, err := wk.MovePage(dana, wk.SafePath("spaces/ops/p"), wk.SafePath("notes/x"), "spaces/ops/p", "notes/x", "Rename", nil)
 			return err
 		},
 		"a folder's move": func(wk *Wiki) error {
@@ -323,7 +323,7 @@ func TestARefusedOperationCommitsNothing(t *testing.T) {
 			return err
 		},
 		"a rename, its checks skipped": func(wk *Wiki, _ string) error {
-			_, err := wk.movePage(dana, wk.SafePath("spaces/ops/q"), wk.SafePath("notes/x"), "spaces/ops/q", "notes/x", "Rename", nil)
+			_, err := wk.MovePage(dana, wk.SafePath("spaces/ops/q"), wk.SafePath("notes/x"), "spaces/ops/q", "notes/x", "Rename", nil)
 			return err
 		},
 		"a folder's move, its checks skipped": func(wk *Wiki, _ string) error {

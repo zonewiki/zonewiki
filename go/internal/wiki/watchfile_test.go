@@ -69,9 +69,9 @@ func TestTellNamesWhoItCouldntTell(t *testing.T) {
 		t.Fatal(err)
 	}
 	path := brokenWatchFile(t, wk, "alice")
-	wk.watchStore.Lock()
-	wk.watchStore.by = nil // read again, as at a start
-	wk.watchStore.Unlock()
+	wk.WatchStore.Lock()
+	wk.WatchStore.By = nil // read again, as at a start
+	wk.WatchStore.Unlock()
 	told, untold, err := wk.TellPage(access.AsUser("bob"), "roadmap", []string{"alice"}, nil, "")
 	if err != nil || len(told) != 0 || !slices.Equal(untold, []string{"alice"}) {
 		t.Errorf("told %v, not %v: %v", told, untold, err)

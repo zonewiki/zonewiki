@@ -1,7 +1,7 @@
 // The task's types, package taskmodel's, under the wiki's names (Task and
 // Owner, which access uses too, are in access.go).
 
-package wiki
+package content
 
 import (
 	"maps"
@@ -34,20 +34,20 @@ type (
 // (json.Marshaler).
 type APITask struct {
 	*access.Task          // the task as its file has it
-	Wk           *Content // the wiki it is of, whose settings and looks its JSON depends on
+	Cn           *Content // the content of the wiki it is of, whose settings and looks its JSON depends on
 }
 
 func (a APITask) MarshalJSON() ([]byte, error) {
-	wk := a.Wk
-	if wk.Settings().Users != nil {
+	cn := a.Cn
+	if cn.Settings().Users != nil {
 		// In its history who looked at it (historyWithSeen).
 		t := *a.Task
 		if t.List != "" {
 			t.List = tasksyntax.ListRef(t.Owner, t.List)
 		}
-		t.History = wk.historyWithSeen(a.Task)
+		t.History = cn.HistoryWithSeen(a.Task)
 		if len(t.Followers) > 0 {
-			t.Followers = wk.followersTold(a.Task) // those who are told: the others are told nothing
+			t.Followers = cn.FollowersTold(a.Task) // those who are told: the others are told nothing
 		}
 		space, ok := t.Owner.Group()
 		if _, kept := t.Extra["space"]; kept {

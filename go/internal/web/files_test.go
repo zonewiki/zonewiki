@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 	"zonefiles"
+	"zonewiki/internal/content"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
 )
@@ -19,9 +20,9 @@ import (
 // and the docs, as a binary with no public/ beside it does.
 func builtInOnly(t *testing.T) {
 	t.Helper()
-	oldPublic, oldDocs := wiki.PublicDir, wiki.DocsDir
-	wiki.PublicDir, wiki.DocsDir = "", ""
-	t.Cleanup(func() { wiki.PublicDir, wiki.DocsDir = oldPublic, oldDocs })
+	oldPublic, oldDocs := content.PublicDir, content.DocsDir
+	content.PublicDir, content.DocsDir = "", ""
+	t.Cleanup(func() { content.PublicDir, content.DocsDir = oldPublic, oldDocs })
 }
 
 // fetch: GET path from srv as a browser on localhost would, with headers
@@ -59,8 +60,8 @@ func TestServesTheBuiltInBrowserCode(t *testing.T) {
 	// Each file as the folder serves it: the same type, headers and bytes.
 	folder, _ := filepath.Abs(filepath.Join("..", "..", "..", "public"))
 	fromFolder := func(path string, headers ...string) (*http.Response, []byte) {
-		wiki.PublicDir = folder
-		defer func() { wiki.PublicDir = "" }()
+		content.PublicDir = folder
+		defer func() { content.PublicDir = "" }()
 		return fetch(t, srv, path, headers...)
 	}
 	for path, typ := range map[string]string{
@@ -157,7 +158,7 @@ func TestAFolderWinsOverTheBuiltInCopy(t *testing.T) {
 	os.MkdirAll(filepath.Join(public, "vendor"), 0o777)
 	os.WriteFile(filepath.Join(public, "style.css"), []byte("body{}"), 0o666)
 	os.WriteFile(filepath.Join(public, "vendor", "x.js"), []byte("let x = 1;"), 0o666)
-	wiki.PublicDir = public
+	content.PublicDir = public
 	srv := httptest.NewServer(web(wk).NewHandler())
 	defer srv.Close()
 	if resp, body := fetch(t, srv, "/public/style.css"); resp.StatusCode != 200 || string(body) != "body{}" {
@@ -184,11 +185,11 @@ func TestAFolderWinsOverTheBuiltInCopy(t *testing.T) {
 		t.Errorf("/help: %d, not the folder's manual", resp.StatusCode)
 	}
 	// --docs names the folder; one without the docs has none (Help says so).
-	wiki.PublicDir, wiki.DocsDir = "", dir
+	content.PublicDir, content.DocsDir = "", dir
 	if pages := wiki.ManualPages(); len(pages) != 1 || pages[0].Path != "docs/manual/README.md" {
 		t.Errorf("--docs: %v", pages)
 	}
-	wiki.DocsDir = filepath.Join(dir, "nowhere")
+	content.DocsDir = filepath.Join(dir, "nowhere")
 	if wiki.DocsRoot() != nil || len(wiki.ManualPages()) != 0 {
 		t.Error("--docs naming a folder without the docs: docs found")
 	}
@@ -253,9 +254,9 @@ func TestServesAPackedVendorBundle(t *testing.T) {
 	zw.Close()
 	os.WriteFile(filepath.Join(dir, "vendor", "lib", "x.js.gz"), packed.Bytes(), 0o666)
 	os.WriteFile(filepath.Join(dir, "vendor", "lib", "bad.js.gz"), packed.Bytes()[:packed.Len()/2], 0o666)
-	oldPublic := wiki.PublicDir
-	wiki.PublicDir = dir
-	t.Cleanup(func() { wiki.PublicDir = oldPublic })
+	oldPublic := content.PublicDir
+	content.PublicDir = dir
+	t.Cleanup(func() { content.PublicDir = oldPublic })
 
 	const path = "/public/vendor/lib/x.js"
 	resp, body := fetch(t, srv, path, "Accept-Encoding", "gzip")
@@ -312,9 +313,9 @@ func TestAPackedBundleHasACap(t *testing.T) {
 	zw.Close()
 	os.WriteFile(filepath.Join(dir, "vendor", "lib", "bomb.js.gz"), bomb.Bytes(), 0o666)
 	os.WriteFile(filepath.Join(dir, "vendor", "lib", "big.js.gz"), big, 0o666)
-	oldPublic := wiki.PublicDir
-	wiki.PublicDir = dir
-	t.Cleanup(func() { wiki.PublicDir = oldPublic })
+	oldPublic := content.PublicDir
+	content.PublicDir = dir
+	t.Cleanup(func() { content.PublicDir = oldPublic })
 
 	if resp, body := fetch(t, srv, "/public/vendor/lib/bomb.js"); resp.StatusCode == 200 {
 		t.Errorf("unpacks to 33 MB: 200, %d bytes", len(body))

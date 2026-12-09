@@ -16,6 +16,7 @@ import (
 	"sort"
 	"strings"
 	"zonewiki/internal/access"
+	"zonewiki/internal/content"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/store"
@@ -87,7 +88,7 @@ func (wk *Wiki) taskMail(s *Settings, name, subject, intro string, t *access.Tas
 // taskWritten: the task layer's hook (Hooks.TaskWritten): a comment is
 // told as one (tellComment); any other write tells who was given the task
 // (TellAssigned), then who its text names (TellMentioned).
-func (wk *Wiki) taskWritten(w TaskWrite) {
+func (wk *Wiki) taskWritten(w content.TaskWrite) {
 	if w.Commented {
 		wk.tellComment(w.By, w.Task, w.Comment, w.Named)
 		return

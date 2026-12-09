@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 	"zonewiki/internal/access"
+	"zonewiki/internal/content"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/people"
 	"zonewiki/internal/refusal"
@@ -571,8 +572,8 @@ func TestAStartReadsTheArchivesWhenItMust(t *testing.T) {
 	wk := wikitest.New(t, nil)
 	wk.Cfg.GitEnabled = true
 	wk.GitSetup()
-	wiki.TaskMarkDelay = 10 * time.Millisecond
-	t.Cleanup(func() { wiki.TaskMarkDelay = 3 * time.Second })
+	content.TaskMarkDelay = 10 * time.Millisecond
+	t.Cleanup(func() { content.TaskMarkDelay = 3 * time.Second })
 	wikitest.WithUsers(t, wk, "alice", "bob")
 	wikitest.MustList(t, wk, "alice", "shop", false)
 	done := wikitest.NewTask(t, wk, "alice", "Milk", false, "list", "shop")

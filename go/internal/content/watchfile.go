@@ -4,7 +4,7 @@
 // page's move. Content's: the task news, the list following and Changes
 // read it for answers. What counts as news, and telling, stay in watch.go.
 
-package wiki
+package content
 
 import (
 	"encoding/json"
@@ -139,11 +139,11 @@ func (cn *Content) WatchPath(user string) string {
 // (watchStore.unread).
 func (cn *Content) loadWatches() {
 	dir := cn.WatchDir()
-	if cn.watchStore.by != nil && cn.watchStore.dir == dir {
+	if cn.WatchStore.By != nil && cn.WatchStore.dir == dir {
 		return
 	}
-	cn.watchStore.dir, cn.watchStore.by, cn.watchStore.follows = dir, map[string]*Watched{}, nil
-	cn.watchStore.unread = map[string]time.Time{}
+	cn.WatchStore.dir, cn.WatchStore.By, cn.WatchStore.follows = dir, map[string]*Watched{}, nil
+	cn.WatchStore.unread = map[string]time.Time{}
 	entries, _ := os.ReadDir(dir)
 	for _, e := range entries {
 		user, isJSON := strings.CutSuffix(e.Name(), ".json")
@@ -153,7 +153,7 @@ func (cn *Content) loadWatches() {
 		if w, err := readWatched(filepath.Join(dir, e.Name())); err != nil {
 			cn.watchUnread(user, err)
 		} else if !w.Empty() {
-			cn.watchStore.by[user] = w
+			cn.WatchStore.By[user] = w
 		}
 	}
 }
@@ -174,10 +174,10 @@ func readWatched(path string) (*Watched, error) {
 // watchUnread: user's file was there and couldn't be read (err), which no
 // write goes over; logged once while it stays so (watchStore locked).
 func (cn *Content) watchUnread(user string, err error) {
-	if _, was := cn.watchStore.unread[user]; !was {
+	if _, was := cn.WatchStore.unread[user]; !was {
 		oplog.Logf("watching: what %s watches can't be read, and isn't written over until it can: %v", user, err)
 	}
-	cn.watchStore.unread[user] = cn.Now()
+	cn.WatchStore.unread[user] = cn.Now()
 }
 
 // rereadWatched: user's file at path read again, one that wasn't loaded
@@ -189,11 +189,11 @@ func (cn *Content) rereadWatched(user, path string) (w *Watched, ok bool) {
 		cn.watchUnread(user, err)
 		return nil, false
 	}
-	delete(cn.watchStore.unread, user)
+	delete(cn.WatchStore.unread, user)
 	if !w.Empty() {
-		cn.watchStore.by[user] = w
+		cn.WatchStore.By[user] = w
 	}
-	cn.watchStore.follows = nil
+	cn.WatchStore.follows = nil
 	return w, true
 }
 
@@ -223,13 +223,13 @@ func (w Watched) clone() Watched {
 // nothing, or whose file can't be read (read again here at most once a
 // minute, so one repaired is shown without a write).
 func (cn *Content) WatchesOf(user string) Watched {
-	cn.watchStore.Lock()
-	defer cn.watchStore.Unlock()
+	cn.WatchStore.Lock()
+	defer cn.WatchStore.Unlock()
 	cn.loadWatches()
-	if at, unread := cn.watchStore.unread[user]; unread && cn.Now().Sub(at) >= time.Minute {
+	if at, unread := cn.WatchStore.unread[user]; unread && cn.Now().Sub(at) >= time.Minute {
 		cn.rereadWatched(user, cn.WatchPath(user))
 	}
-	if w := cn.watchStore.by[user]; w != nil {
+	if w := cn.WatchStore.By[user]; w != nil {
 		return w.clone()
 	}
 	return Watched{}
@@ -237,11 +237,11 @@ func (cn *Content) WatchesOf(user string) Watched {
 
 // Watchers: the users who watch something, A–Z.
 func (cn *Content) Watchers() []string {
-	cn.watchStore.Lock()
-	defer cn.watchStore.Unlock()
+	cn.WatchStore.Lock()
+	defer cn.WatchStore.Unlock()
 	cn.loadWatches()
-	names := make([]string, 0, len(cn.watchStore.by))
-	for name := range cn.watchStore.by {
+	names := make([]string, 0, len(cn.WatchStore.By))
+	for name := range cn.WatchStore.By {
 		names = append(names, name)
 	}
 	sort.Strings(names)
@@ -259,11 +259,11 @@ func (cn *Content) ChangeWatches(user string, change func(w *Watched) bool) (ok 
 	if path == "" {
 		return false
 	}
-	cn.watchStore.Lock()
-	defer cn.watchStore.Unlock()
+	cn.WatchStore.Lock()
+	defer cn.WatchStore.Unlock()
 	cn.loadWatches()
-	w := cn.watchStore.by[user]
-	if _, unread := cn.watchStore.unread[user]; w == nil || unread {
+	w := cn.WatchStore.By[user]
+	if _, unread := cn.WatchStore.unread[user]; w == nil || unread {
 		// None loaded: read the file now, so that one repaired since, or
 		// kept from the load by a passing error, is taken, not written over.
 		if w, ok = cn.rereadWatched(user, path); !ok {
@@ -289,15 +289,15 @@ func (cn *Content) ChangeWatches(user string, change func(w *Watched) bool) (ok 
 			delete(w.Seen, slug)
 		}
 	}
-	cn.watchStore.follows = nil
+	cn.WatchStore.follows = nil
 	var err error
 	if w.Empty() {
-		delete(cn.watchStore.by, user)
+		delete(cn.WatchStore.By, user)
 		if err = os.Remove(path); os.IsNotExist(err) {
 			err = nil
 		}
 	} else {
-		cn.watchStore.by[user] = w
+		cn.WatchStore.By[user] = w
 		var text []byte
 		if text, err = json.MarshalIndent(w, "", "  "); err == nil {
 			err = atomicfile.WriteOwnerOnly(path, string(text)+"\n")
@@ -486,7 +486,7 @@ type watchPlaceList struct {
 // new name they wouldn't see signed in moves to "" (dropped). lists: the
 // places' member lists read so far in the move.
 func (cn *Content) watcherMoveTo(s *people.Settings, user string, lists map[place.Place]watchPlaceList, to func(string) (string, bool)) func(key string) (string, bool) {
-	back := cn.signedIn(s, user)   // asked as if signed in: once a watcher
+	back := cn.SignedIn(s, user)   // asked as if signed in: once a watcher
 	sees := map[place.Place]bool{} // and once a place
 	return func(key string) (string, bool) {
 		n, ok := to(key)
@@ -603,10 +603,10 @@ func (a SpaceAsk) Fresh(cn *Content) bool {
 
 // AskIn: the ask key at owner's, if their file holds one.
 func (cn *Content) AskIn(owner, key string) (SpaceAsk, bool) {
-	cn.watchStore.Lock()
-	defer cn.watchStore.Unlock()
+	cn.WatchStore.Lock()
+	defer cn.WatchStore.Unlock()
 	cn.loadWatches()
-	if w := cn.watchStore.by[owner]; w != nil {
+	if w := cn.WatchStore.By[owner]; w != nil {
 		a, ok := w.Asks[key]
 		return a, ok
 	}

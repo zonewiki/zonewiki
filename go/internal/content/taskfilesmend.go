@@ -5,7 +5,7 @@
 // tasks) go to its space (MendTaskFiles). What of their past is closed is
 // access/taskfilespast.go's.
 
-package wiki
+package content
 
 import (
 	"errors"

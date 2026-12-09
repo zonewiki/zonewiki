@@ -370,11 +370,11 @@ func TestAPrivateSpacesTasksAreItsUsersOwn(t *testing.T) {
 	if wk.AssigneeParamMatches(task, "me", AsUser("bob")) || wk.AssigneeParamMatches(task, "none", alice) {
 		t.Error("a journal task is someone else's or no one's")
 	}
-	if !slices.Contains(wk.tagOwners(alice, false), journalOwner) {
-		t.Errorf("a rename of alice's tag misses her journal: %v", wk.tagOwners(alice, false))
+	if !slices.Contains(wk.TagOwners(alice, false), journalOwner) {
+		t.Errorf("a rename of alice's tag misses her journal: %v", wk.TagOwners(alice, false))
 	}
 	for _, who := range []Asker{AsUser("bob"), {Name: "alice", NoPrivate: true}} {
-		if slices.Contains(wk.tagOwners(who, false), journalOwner) || slices.Contains(wk.tagOwners(who, true), journalOwner) {
+		if slices.Contains(wk.TagOwners(who, false), journalOwner) || slices.Contains(wk.TagOwners(who, true), journalOwner) {
 			t.Errorf("%+v renames tags in alice's journal", who)
 		}
 	}

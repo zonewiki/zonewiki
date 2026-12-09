@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"zonewiki/internal/content"
 	"zonewiki/internal/mdtext"
 )
 
@@ -51,7 +52,7 @@ func TestMergeText(t *testing.T) {
 		t.Errorf("left %d files", len(entries))
 	}
 	wk.Cfg.GitEnabled = false
-	if _, _, err := wk.MergeText(base, base, base, "bob"); err != errNoMerge {
+	if _, _, err := wk.MergeText(base, base, base, "bob"); err != content.ErrNoMerge {
 		t.Errorf("without git: %v", err)
 	}
 }
@@ -59,9 +60,9 @@ func TestMergeText(t *testing.T) {
 // Not parallel: it lowers the limits every wiki's kept texts are cut to.
 func TestBases(t *testing.T) {
 	wk := NewWiki()
-	oldCount, oldBytes := baseCount, baseBytes
-	t.Cleanup(func() { baseCount, baseBytes = oldCount, oldBytes })
-	baseCount, baseBytes = 3, 100
+	oldCount, oldBytes := content.BaseCount, content.BaseBytes
+	t.Cleanup(func() { content.BaseCount, content.BaseBytes = oldCount, oldBytes })
+	content.BaseCount, content.BaseBytes = 3, 100
 	a := wk.KeepBase("a")
 	if got, ok := wk.BaseText(a); !ok || got != "a" || a != mdtext.ContentHash("a") {
 		t.Fatal("kept")
@@ -95,7 +96,7 @@ func TestGivenBasesOutlastSaves(t *testing.T) {
 	t.Parallel()
 	wk := NewWiki()
 	given := wk.KeepGivenBase("the text an idle editor started from")
-	for i := range 2 * baseCount {
+	for i := range 2 * content.BaseCount {
 		wk.KeepBase(strings.Repeat("x", i))
 	}
 	if _, ok := wk.BaseText(given); !ok {

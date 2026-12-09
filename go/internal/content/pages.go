@@ -5,7 +5,7 @@
 // tasks and lists, the counts kept for its user, whether it has Updates
 // and an Inbox.
 
-package wiki
+package content
 
 import (
 	"io/fs"
@@ -258,7 +258,7 @@ func (cn *Content) IsNoshare(slug string) bool {
 		return false
 	}
 	cn.noshareMu.Lock()
-	cached, ok := cn.noshareCache[slug]
+	cached, ok := cn.NoshareCache[slug]
 	cn.noshareMu.Unlock()
 	if ok && cached.Mtime.Equal(st.ModTime()) {
 		return cached.Hidden
@@ -273,7 +273,7 @@ func (cn *Content) IsNoshare(slug string) bool {
 		}
 	}
 	cn.noshareMu.Lock()
-	cn.noshareCache[slug] = pagefiles.NoshareEntry{Mtime: st.ModTime(), Hidden: hidden}
+	cn.NoshareCache[slug] = pagefiles.NoshareEntry{Mtime: st.ModTime(), Hidden: hidden}
 	cn.noshareMu.Unlock()
 	return hidden
 }
@@ -283,7 +283,7 @@ func (cn *Content) IsNoshare(slug string) bool {
 // settingsTaken): the noshare tags of every page, under noshareMu.
 func (cn *Content) ForgetSettingsCaches() {
 	cn.noshareMu.Lock()
-	clear(cn.noshareCache)
+	clear(cn.NoshareCache)
 	cn.noshareMu.Unlock()
 }
 
@@ -314,7 +314,7 @@ func (cn *Content) inNoshareFolder(slug string) bool {
 // spaces/ (FormerPathNow), or the page lying now where it became is not
 // (IsNoshare of that page: its own tags). Nothing of a file lying at slug
 // itself is read.
-func (cn *Content) pastNoshare(slug string) bool {
+func (cn *Content) PastNoshare(slug string) bool {
 	if cn.inNoshareFolder(slug) {
 		return true
 	}
@@ -335,7 +335,7 @@ func (cn *Content) SeesPast(rq *Req, slug string) (shown, past bool) {
 	if cn.CanSee(rq.User, slug) {
 		return !cn.HiddenPage(rq, slug), false
 	}
-	if !cn.CanSeeInHistory(rq.User, slug) || rq.Sharing && cn.pastNoshare(slug) {
+	if !cn.CanSeeInHistory(rq.User, slug) || rq.Sharing && cn.PastNoshare(slug) {
 		return false, false
 	}
 	return true, true
@@ -365,14 +365,14 @@ func (cn *Content) PageTaskRefs(user access.Asker, content string) map[string]bo
 func (cn *Content) PageMetaEntryOf(p, slug string) pagefiles.PageMetaEntry {
 	st, err := os.Stat(p)
 	if err != nil {
-		cn.metaMu.Lock()
-		delete(cn.metaCache, slug)
-		cn.metaMu.Unlock()
+		cn.MetaMu.Lock()
+		delete(cn.MetaCache, slug)
+		cn.MetaMu.Unlock()
 		return pagefiles.PageMetaEntry{Title: mdtext.SlugDisplayName(slug), Targets: map[string]bool{}}
 	}
-	cn.metaMu.Lock()
-	cached, ok := cn.metaCache[slug]
-	cn.metaMu.Unlock()
+	cn.MetaMu.Lock()
+	cached, ok := cn.MetaCache[slug]
+	cn.MetaMu.Unlock()
 	if ok && cached.Mtime.Equal(st.ModTime()) {
 		return cached
 	}
@@ -385,9 +385,9 @@ func (cn *Content) PageMetaEntryOf(p, slug string) pagefiles.PageMetaEntry {
 	entry := pagefiles.PageMetaEntry{Mtime: st.ModTime(), Title: strings.Clone(mdtext.PageTitle(content, slug)),
 		Targets: pagefiles.PageLinkTargets(content, slug), Embeds: pagefiles.PageTasksEmbeds(content),
 		TaskRefs: tasksyntax.TaskRefRE.MatchString(content)}
-	cn.metaMu.Lock()
-	cn.metaCache[slug] = entry
-	cn.metaMu.Unlock()
+	cn.MetaMu.Lock()
+	cn.MetaCache[slug] = entry
+	cn.MetaMu.Unlock()
 	return entry
 }
 
@@ -396,8 +396,8 @@ func (cn *Content) PageMetaEntryOf(p, slug string) pagefiles.PageMetaEntry {
 // would stay for as long as Zonewiki runs. At most once a minute: it goes
 // through every page.
 func (cn *Content) prunePageMeta(pages []pagefiles.PageFile) {
-	cn.metaMu.Lock()
-	defer cn.metaMu.Unlock()
+	cn.MetaMu.Lock()
+	defer cn.MetaMu.Unlock()
 	if since := cn.Now().Sub(cn.metaPruned); since >= 0 && since < time.Minute { // not if the clock went back
 		return
 	}
@@ -406,9 +406,9 @@ func (cn *Content) prunePageMeta(pages []pagefiles.PageFile) {
 	for _, p := range pages {
 		there[p.Slug] = true
 	}
-	for slug := range cn.metaCache {
+	for slug := range cn.MetaCache {
 		if !there[slug] {
-			delete(cn.metaCache, slug)
+			delete(cn.MetaCache, slug)
 		}
 	}
 }
@@ -460,21 +460,21 @@ func (rq *Req) KeptCounts(cn *Content, key string, count func() tasklogic.TaskCo
 	// The stamp before the count: a write between the two gives counts kept
 	// under a stamp that is no longer the files', which are then counted anew.
 	stamp, day, set := rq.tasksStamp(cn)+store.Itoa(int(cn.seenVersion(user.Name))), tasksyntax.IsoDay(cn.Today()), cn.Settings()
-	cn.countsKept.Lock()
-	kept := cn.countsKept.of[user.Name]
+	cn.CountsKept.Lock()
+	kept := cn.CountsKept.Of[user.Name]
 	if kept == nil || kept.Stamp != stamp || kept.Day != day || kept.Set != set {
 		kept = &tasklogic.UserCounts{Stamp: stamp, Day: day, Set: set, Counts: map[string]tasklogic.TaskCounts{}}
-		cn.countsKept.of[user.Name] = kept
+		cn.CountsKept.Of[user.Name] = kept
 	}
 	c, ok := kept.Counts[key]
-	cn.countsKept.Unlock()
+	cn.CountsKept.Unlock()
 	if ok {
 		return c
 	}
 	c = count()
-	cn.countsKept.Lock()
+	cn.CountsKept.Lock()
 	kept.Counts[key] = c
-	cn.countsKept.Unlock()
+	cn.CountsKept.Unlock()
 	return c
 }
 
@@ -637,12 +637,12 @@ func (cn *Content) NotYoursFolder(slug string) said {
 // commitRepointed); linkErr: what failed of those (linkErrors), as a file
 // that can't be read or written doesn't stop the others. first is done
 // once the write may be made, before anything moves (FileWrites.First).
-func (cn *Content) moveWithLinks(user access.Asker, pairs [][2]string, moves, paths map[string]string, first func() error) (changed, taken []string, linkErr, err error) {
-	plan, err := cn.planUploads(moves)
+func (cn *Content) MoveWithLinks(user access.Asker, pairs [][2]string, moves, paths map[string]string, first func() error) (changed, taken []string, linkErr, err error) {
+	plan, err := cn.PlanUploads(moves)
 	if err != nil {
 		return nil, nil, nil, err // the uploads the pages show can't go along: nothing is written
 	}
-	into := cn.linksInto(user, moves)
+	into := cn.LinksInto(user, moves)
 	var written []string
 	for _, pr := range pairs {
 		written = append(written, pr[0])
@@ -682,20 +682,20 @@ func (cn *Content) moveWithLinks(user access.Asker, pairs [][2]string, moves, pa
 	// uploads' lock, after the task files' one, before CommitMu), so none
 	// takes a copy's name meanwhile: one that came since the plan refuses
 	// the move (shareUploads).
-	cn.uploadMu.Lock()
-	staged, err := shareUploads(plan)
+	cn.UploadMu.Lock()
+	staged, err := ShareUploads(plan)
 	if err != nil {
-		cn.uploadMu.Unlock()
+		cn.UploadMu.Unlock()
 		return nil, nil, nil, err
 	}
 	changed, failed, err := cn.WriteFiles(user, FileWrites{moves: pairs, Files: files, First: first, whole: true})
 	if err != nil {
 		staged.drop() // nothing moved: what was made for the copies goes too
-		cn.uploadMu.Unlock()
+		cn.UploadMu.Unlock()
 		return nil, nil, nil, pagefiles.MovedPageFailed(err, files, paths)
 	}
-	taken = staged.place()
-	cn.uploadMu.Unlock()
+	taken = staged.Place()
+	cn.UploadMu.Unlock()
 	tasks, err := cn.RenamePageRefs(rewrite)
 	for _, t := range tasks {
 		if !slices.Contains(changed, t) {
@@ -712,7 +712,7 @@ func (cn *Content) moveWithLinks(user access.Asker, pairs [][2]string, moves, pa
 // the uploads it takes along pointing at their copies (plan, takenText): a
 // write that must not fail then, or the page would show lists or files of
 // the space it left. ok false: it stays as it is.
-func (cn *Content) movedText(user access.Asker, p pagefiles.PageFile, moves, paths map[string]string, into func(place.Place) bool, plan uploadPlan) (pagefiles.FileWrite, bool, error) {
+func (cn *Content) movedText(user access.Asker, p pagefiles.PageFile, moves, paths map[string]string, into func(place.Place) bool, plan UploadPlan) (pagefiles.FileWrite, bool, error) {
 	newSlug, path := p.Slug, p.Path
 	n, moving := moves[p.Slug]
 	if moving {
@@ -732,7 +732,7 @@ func (cn *Content) movedText(user access.Asker, p pagefiles.PageFile, moves, pat
 	}
 	f := pagefiles.FileWrite{Path: path, MayFail: true}
 	if moving {
-		if t := takenText(plan, p.Slug, cn.PlaceOf(newSlug), cn.listsKept(text, p.Slug, newSlug)); t != text {
+		if t := TakenText(plan, p.Slug, cn.PlaceOf(newSlug), cn.listsKept(text, p.Slug, newSlug)); t != text {
 			text, f.MayFail = t, false
 		}
 	}

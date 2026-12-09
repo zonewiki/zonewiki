@@ -43,7 +43,7 @@ func TestSearchKeepsNoIndexForEveryoneApart(t *testing.T) {
 // what of the results they see is retrieval.go's (DocHider).
 func TestADocIsWhatItIsWhoeverSearches(t *testing.T) {
 	s := readSource(t)
-	for _, f := range []string{"internal/wiki/searchdocs.go", "internal/wiki/taskrecords.go"} {
+	for _, f := range []string{"internal/wiki/searchdocs.go", "internal/content/taskrecords.go"} {
 		if s.files[f] == nil {
 			t.Fatalf("%s isn't there: the test would pass reading nothing", f)
 		}

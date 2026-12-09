@@ -2,6 +2,7 @@ package wiki
 
 import (
 	"testing"
+	"zonewiki/internal/content"
 )
 
 // What newContent makes is made: a map left nil would panic at its first
@@ -13,13 +14,13 @@ func TestAWikisContentHasWhatNewContentMakes(t *testing.T) {
 	for when, made := range map[string]func() *Wiki{"new": NewWiki, "of a folder": func() *Wiki { return testWiki(t, nil) }} {
 		cn := made().Content
 		for what, unmade := range map[string]bool{
-			"givenBases":           cn.givenBases == nil || cn.givenBases.texts == nil,
-			"writtenBases":         cn.writtenBases == nil || cn.writtenBases.texts == nil,
+			"givenBases":           cn.GivenBases == nil || cn.GivenBases.Texts == nil,
+			"writtenBases":         cn.WrittenBases == nil || cn.WrittenBases.Texts == nil,
 			"UploadTickets.ByHash": cn.UploadTickets.ByHash == nil,
-			"noshareCache":         cn.noshareCache == nil,
-			"metaCache":            cn.metaCache == nil,
-			"brought.by":           cn.brought.by == nil,
-			"countsKept.of":        cn.countsKept.of == nil,
+			"noshareCache":         cn.NoshareCache == nil,
+			"metaCache":            cn.MetaCache == nil,
+			"brought.by":           cn.Brought.By == nil,
+			"countsKept.of":        cn.CountsKept.Of == nil,
 			"WriteIndexFiles":      !cn.WriteIndexFiles,
 			"the access layer":     cn.Access == nil || cn.Access.Store != cn.Store,
 		} {
@@ -39,5 +40,5 @@ func TestNewContentRefusesANilHook(t *testing.T) {
 			t.Error("newContent made a content whose TaskWritten is nil")
 		}
 	}()
-	newContent(NewWiki().Store, Hooks{})
+	content.New(NewWiki().Store, content.Hooks{})
 }

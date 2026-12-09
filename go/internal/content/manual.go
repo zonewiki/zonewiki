@@ -7,7 +7,7 @@
 // the manual has, in reading order (ManualPages), is here too: /help shows
 // the same (help.go).
 
-package wiki
+package content
 
 import (
 	"io/fs"

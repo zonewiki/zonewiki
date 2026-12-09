@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/content"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/store"
@@ -252,7 +253,7 @@ func TestAPlaceNobodyNamedIsNoOnes(t *testing.T) {
 			"place{}":                    {},
 			"a variable":                 unset,
 			"a key a map doesn't have":   map[string]wiki.Place{"_assets/a.png": place.Everyone()}["_assets/b.png"],
-			"a field":                    wiki.ImportInto{}.Up,
+			"a field":                    content.ImportInto{}.Up,
 			"a DocPlace":                 wiki.DocPlace{}.Place,
 			"a DocPlace of tasks":        wiki.DocPlace{Tasks: true}.Place,
 			"a task's upload, of no id":  noTask,

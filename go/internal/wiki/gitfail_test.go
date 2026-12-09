@@ -70,7 +70,7 @@ func TestPendingPageGitCantNameRefusesTheWrite(t *testing.T) {
 	writeTestPage(t, wk, "p.md")
 	failingGit(t, "status")
 	var err error
-	said := stderrOf(t, func() { _, err = wk.keepPending(path, "p") })
+	said := stderrOf(t, func() { _, err = wk.KeepPending(path, "p") })
 	if err == nil || strings.Contains(err.Error(), "purpose") || !strings.Contains(said, "purpose") {
 		t.Errorf("told %v, logged %q", err, said)
 	}
@@ -90,7 +90,7 @@ func TestOthersDraftGitCantNameRefusesTheWrite(t *testing.T) {
 	writeTestPage(t, wk, "p.md")
 	wk.NoteDraft(path, "bob")
 	failingGit(t, "status")
-	if err := wk.commitOthersDraft(access.AsUser("alice"), "p", path); err == nil {
+	if err := wk.CommitOthersDraft(access.AsUser("alice"), "p", path); err == nil {
 		t.Error("a draft git couldn't say is pending: written on")
 	}
 	wk.NoteDraft(path, "alice")

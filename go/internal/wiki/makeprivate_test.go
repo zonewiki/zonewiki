@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/content"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
@@ -341,7 +342,7 @@ func TestMakePrivateStoppedAfterTheMoveIsFinishedByMakePrivateAgain(t *testing.T
 		_, _, _, err = wk.MoveFolderPages(alice, mk.from, mk.to, "", mk.paths)
 	}
 	wk.PagesMu.Unlock()
-	if _, linksOnly := err.(*LinksLeft); err != nil && !linksOnly {
+	if _, linksOnly := err.(*content.LinksLeft); err != nil && !linksOnly {
 		t.Fatal(err)
 	}
 	var ask *AskError

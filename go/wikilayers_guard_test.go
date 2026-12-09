@@ -42,62 +42,69 @@ import (
 var wikiLayers = []string{"base", "tasks", "pages", "search", "news", "spaces", "start"}
 
 // wikiLayerOf: every file of go/internal/wiki but its tests, by its name,
-// with its layer. The files go build leaves out here (wikiNotBuilt) are
+// and of go/internal/content (pages and tasks, which Wiki embeds), by its
+// path, with its layer (wikiLayerKey). The files go build leaves out here (wikiNotBuilt) are
 // listed too, though only those it takes are read.
 var wikiLayerOf = map[string]string{
 	// base
-	"doc.go":             "base",
-	"jsonalias.go":       "base",
-	"messages.go":        "base",
-	"messages_lists.go":  "base",
-	"messages_notes.go":  "base",
-	"messages_pages.go":  "base",
-	"messages_people.go": "base",
-	"messages_spaces.go": "base",
-	"messages_tasks.go":  "base",
-	"refusalalias.go":    "base",
-	"storenames.go":      "base",
-	"tasksyntaxalias.go": "base",
-	"tasklogicalias.go":  "base",
-	"historyalias.go":    "base",
-	"pagefilesalias.go":  "base",
-	"placealias.go":      "base",
-	"peoplealias.go":     "base",
-	"accessnames.go":     "base",
+	"doc.go":                             "base",
+	"jsonalias.go":                       "base",
+	"messages.go":                        "base",
+	"messages_lists.go":                  "base",
+	"messages_notes.go":                  "base",
+	"messages_pages.go":                  "base",
+	"messages_people.go":                 "base",
+	"messages_spaces.go":                 "base",
+	"messages_tasks.go":                  "base",
+	"refusalalias.go":                    "base",
+	"storenames.go":                      "base",
+	"tasksyntaxalias.go":                 "base",
+	"tasklogicalias.go":                  "base",
+	"historyalias.go":                    "base",
+	"pagefilesalias.go":                  "base",
+	"placealias.go":                      "base",
+	"peoplealias.go":                     "base",
+	"accessnames.go":                     "base",
+	"contentnames.go":                    "pages",
+	"internal/content/messages.go":       "base",
+	"internal/content/messages_lists.go": "base",
+	"internal/content/messages_notes.go": "base",
+	"internal/content/messages_pages.go": "base",
+	"internal/content/messages_tasks.go": "base",
 	// tasks
-	"listfollow.go":    "tasks",
-	"listrename.go":    "tasks",
-	"movequestions.go": "tasks",
-	"taskaddress.go":   "tasks",
-	"taskalias.go":     "tasks",
-	"taskby.go":        "tasks",
-	"taskfilesmend.go": "tasks",
-	"tasklists.go":     "tasks",
-	"tasklogic.go":     "tasks",
-	"taskrecords.go":   "tasks",
-	"tasks.go":         "tasks",
-	"taskseen.go":      "tasks",
-	"tasksetup.go":     "tasks",
-	"tasksyntax.go":    "tasks",
-	"watchfile.go":     "tasks",
+	"internal/content/listfollow.go":    "tasks",
+	"internal/content/listrename.go":    "tasks",
+	"internal/content/movequestions.go": "tasks",
+	"internal/content/taskaddress.go":   "tasks",
+	"internal/content/taskalias.go":     "tasks",
+	"internal/content/taskby.go":        "tasks",
+	"internal/content/taskfilesmend.go": "tasks",
+	"internal/content/tasklists.go":     "tasks",
+	"internal/content/tasklogic.go":     "tasks",
+	"internal/content/taskrecords.go":   "tasks",
+	"internal/content/tasks.go":         "tasks",
+	"internal/content/taskseen.go":      "tasks",
+	"internal/content/tasksetup.go":     "tasks",
+	"internal/content/tasksyntax.go":    "tasks",
+	"internal/content/watchfile.go":     "tasks",
 	// pages
-	"changes.go":       "pages",
-	"contentstruct.go": "pages",
-	"deletedpages.go":  "pages",
-	"files.go":         "pages",
-	"folders.go":       "pages",
-	"grep.go":          "pages",
-	"lastchange.go":    "pages",
-	"manual.go":        "pages",
-	"merge.go":         "pages",
-	"moveuploads.go":   "pages",
-	"pageops.go":       "pages",
-	"pagemoves.go":     "pages",
-	"pages.go":         "pages",
-	"quicknotes.go":    "pages",
-	"repointlinks.go":  "pages",
-	"uploads.go":       "pages",
-	"uploadtickets.go": "pages",
+	"internal/content/changes.go":       "pages",
+	"internal/content/contentstruct.go": "pages",
+	"internal/content/deletedpages.go":  "pages",
+	"internal/content/files.go":         "pages",
+	"internal/content/folders.go":       "pages",
+	"internal/content/grep.go":          "pages",
+	"internal/content/lastchange.go":    "pages",
+	"internal/content/manual.go":        "pages",
+	"internal/content/merge.go":         "pages",
+	"internal/content/moveuploads.go":   "pages",
+	"internal/content/pageops.go":       "pages",
+	"internal/content/pagemoves.go":     "pages",
+	"internal/content/pages.go":         "pages",
+	"internal/content/quicknotes.go":    "pages",
+	"internal/content/repointlinks.go":  "pages",
+	"internal/content/uploads.go":       "pages",
+	"internal/content/uploadtickets.go": "pages",
 	// search
 	"retrieval.go":   "search",
 	"searchdocs.go":  "search",
@@ -193,8 +200,8 @@ func TestTheWikisLayersPointDown(t *testing.T) {
 	fields := wikiFields(s)
 	found := map[string][]string{} // "lower -> higher: name": the declarations that use it, "file.go name"
 	for path, f := range s.files {
-		dir, file := filepath.Split(path)
-		if filepath.ToSlash(dir) != "internal/wiki/" {
+		file, ok := wikiLayerKey(path)
+		if !ok {
 			continue
 		}
 		for _, d := range f.Decls {
@@ -259,14 +266,19 @@ func wikiLayersCoverTheFiles(t *testing.T, s *source, rank map[string]int) {
 	if len(names) == 0 {
 		t.Fatal("no Go files in internal/wiki: the guard would read nothing there")
 	}
+	contentNames, _ := filepath.Glob("internal/content/*.go")
+	if len(contentNames) == 0 {
+		t.Fatal("no Go files in internal/content: the guard would read nothing there")
+	}
 	there := map[string]bool{}
-	for _, name := range names {
+	for _, name := range append(names, contentNames...) {
 		if file := filepath.Base(name); !strings.HasSuffix(file, "_test.go") {
-			there[file] = true
-			if _, ok := wikiLayerOf[file]; !ok {
-				t.Errorf("internal/wiki/%s: a file without a layer. Add it to wikiLayerOf, in the layer of what it holds (wikiLayers says what each holds).", file)
+			key, _ := wikiLayerKey(filepath.ToSlash(name))
+			there[key] = true
+			if _, ok := wikiLayerOf[key]; !ok {
+				t.Errorf("%s: a file without a layer. Add it to wikiLayerOf, in the layer of what it holds (wikiLayers says what each holds).", name)
 			}
-			read := s.files["internal/wiki/"+file] != nil
+			read := s.files[filepath.ToSlash(name)] != nil
 			if build.Default.GOOS == "linux" && read == slices.Contains(wikiNotBuilt, file) {
 				t.Errorf("internal/wiki/%s: go build takes it here: %v, and wikiNotBuilt says the opposite. "+
 					"A file only another system builds isn't read by the guards: keep in it no more than a stand-in "+
@@ -304,12 +316,26 @@ func wikiLayersCoverTheFiles(t *testing.T, s *source, rank map[string]int) {
 	}
 	for _, file := range tasksyntax.SortedKeys(wikiLayerOf) {
 		if _, ok := rank[wikiLayerOf[file]]; !ok {
-			t.Errorf("internal/wiki/%s: its layer %q isn't one of wikiLayers.", file, wikiLayerOf[file])
+			t.Errorf("%s: its layer %q isn't one of wikiLayers.", file, wikiLayerOf[file])
 		}
 		if !there[file] {
-			t.Errorf("internal/wiki/%s: listed in wikiLayerOf, and the file is gone: take the entry out.", file)
+			t.Errorf("%s: listed in wikiLayerOf, and the file is gone: take the entry out.", file)
 		}
 	}
+}
+
+// wikiLayerKey: the key of wikiLayerOf of the file at path: its name for a
+// file of go/internal/wiki, its path for one of go/internal/content; false
+// for any other.
+func wikiLayerKey(path string) (string, bool) {
+	dir, file := filepath.Split(filepath.ToSlash(path))
+	switch dir {
+	case "internal/wiki/":
+		return file, true
+	case "internal/content/":
+		return dir + file, true
+	}
+	return "", false
 }
 
 // wikiObjectLayer: a package-level object of go/internal/wiki, a method
@@ -318,7 +344,7 @@ func wikiLayersCoverTheFiles(t *testing.T, s *source, rank map[string]int) {
 // layer of the file it is declared in. Anything else (a local, a package
 // imported, another package's object) is "".
 func wikiObjectLayer(s *source, fields map[types.Object]string, obj types.Object) (name, layer string) {
-	if obj == nil || obj.Pkg() != s.wiki {
+	if obj == nil || obj.Pkg() != s.wiki && obj.Pkg() != s.content {
 		return "", ""
 	}
 	name = obj.Name()
@@ -336,11 +362,11 @@ func wikiObjectLayer(s *source, fields map[types.Object]string, obj types.Object
 			return "", "" // a method of an interface written out, which only its own declaration names
 		}
 		name = named.Obj().Name() + "." + name
-	} else if obj.Parent() != s.wiki.Scope() {
+	} else if obj.Parent() != obj.Pkg().Scope() {
 		return "", ""
 	}
-	dir, file := filepath.Split(s.fset.Position(obj.Pos()).Filename)
-	if filepath.ToSlash(dir) != "internal/wiki/" {
+	file, ok := wikiLayerKey(s.fset.Position(obj.Pos()).Filename)
+	if !ok {
 		return "", ""
 	}
 	if name == "Wiki" || name == "Content" {
@@ -368,7 +394,7 @@ const wikiTypeLayer = "tasks"
 func wikiFields(s *source) map[types.Object]string {
 	fields := map[types.Object]string{}
 	for path, f := range s.files {
-		if dir, _ := filepath.Split(path); filepath.ToSlash(dir) != "internal/wiki/" {
+		if _, ok := wikiLayerKey(path); !ok {
 			continue
 		}
 		for _, d := range f.Decls {

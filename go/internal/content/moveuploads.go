@@ -6,7 +6,7 @@
 // (stagedCopies.place); the moved page's links at the copies (takenText).
 // Every form of link the wiki serves as an upload is found (uploadRefs).
 
-package wiki
+package content
 
 import (
 	"errors"
@@ -32,8 +32,8 @@ import (
 // old slug) the name in its new space's uploads of each file it takes
 // (takenText), and the host of the wiki's own address (base-url; "" for
 // none), with which a link is the wiki's own too.
-type uploadPlan struct {
-	copies []uploadCopy
+type UploadPlan struct {
+	Copies []uploadCopy
 	names  map[string]map[string]string
 	host   string
 }
@@ -43,8 +43,8 @@ type uploadPlan struct {
 // goes to and that file in the wiki as the space it goes to names it, and
 // whether that file holds the same bytes already (it was there).
 type uploadCopy struct {
-	page, src, dest, rel string
-	there                bool
+	page, Src, dest, Rel string
+	There                bool
 }
 
 // copyKey: a file taken along into one space, which a move copies once
@@ -71,7 +71,7 @@ func takesUploads(from, to place.Place) bool {
 // such a move is refused before its question is asked, and again by the
 // move's write (moveWithLinks) before anything is written, for every door.
 func (cn *Content) UploadsRefused(moved map[string]string) error {
-	_, err := cn.planUploads(moved)
+	_, err := cn.PlanUploads(moved)
 	return err
 }
 
@@ -97,8 +97,8 @@ func (cn *Content) ownHost() string {
 // refuses the move: what is in the way where a copy goes, or a file of the
 // space it leaves that can't be opened (uploadCopyOf), named in a space
 // whoever moves the page writes in.
-func (cn *Content) planUploads(moved map[string]string) (uploadPlan, error) {
-	plan := uploadPlan{names: map[string]map[string]string{}, host: cn.ownHost()}
+func (cn *Content) PlanUploads(moved map[string]string) (UploadPlan, error) {
+	plan := UploadPlan{names: map[string]map[string]string{}, host: cn.ownHost()}
 	chosen, claimed := map[copyKey]string{}, map[string]bool{}
 	for _, slug := range tasksyntax.SortedKeys(moved) {
 		from, to := cn.PlaceOf(slug), cn.PlaceOf(moved[slug])
@@ -119,10 +119,10 @@ func (cn *Content) planUploads(moved map[string]string) (uploadPlan, error) {
 			if !done {
 				c, err := cn.uploadCopyOf(slug, u.place, to, u.file, src, claimed)
 				if err != nil {
-					return uploadPlan{}, err
+					return UploadPlan{}, err
 				}
 				name, chosen[key], claimed[c.dest] = filepath.Base(c.dest), filepath.Base(c.dest), true
-				plan.copies = append(plan.copies, c)
+				plan.Copies = append(plan.Copies, c)
 			}
 			if plan.names[slug] == nil {
 				plan.names[slug] = map[string]string{}
@@ -149,9 +149,9 @@ type shownUpload struct {
 func (cn *Content) uploadLinks(text string, from place.Place, host string) []shownUpload {
 	masked, _ := mdtext.MaskCode(text)
 	var files []shownUpload
-	for _, r := range uploadRefs(masked, host) {
-		p, _ := cn.AddressedPlace(r.folder)
-		u := shownUpload{r.folder, p, r.file}
+	for _, r := range UploadRefs(masked, host) {
+		p, _ := cn.AddressedPlace(r.Folder)
+		u := shownUpload{r.Folder, p, r.File}
 		if p.SamePeople(from) && !slices.Contains(files, u) {
 			files = append(files, u)
 		}
@@ -166,7 +166,7 @@ func (cn *Content) uploadLinks(text string, from place.Place, host string) []sho
 // follows the name (a ?query, a #fragment), kept as it is.
 type uploadRef struct {
 	start, end         int
-	site, folder, file string
+	site, Folder, File string
 	keep               string
 }
 
@@ -189,7 +189,7 @@ var (
 // HTML attribute's value, quoted or not, each address of a srcset; an
 // autolink and an address written out. Another site's address is none,
 // nor a path that only ends in one ("?to=/_assets/a.png").
-func uploadRefs(masked, host string) []uploadRef {
+func UploadRefs(masked, host string) []uploadRef {
 	var refs []uploadRef
 	taken := func(start, end int) bool {
 		return slices.ContainsFunc(refs, func(r uploadRef) bool { return start < r.end && r.start < end })
@@ -277,7 +277,7 @@ func parseUploadRef(target, host string) (uploadRef, bool) {
 	if !ok {
 		return uploadRef{}, false
 	}
-	r.folder = folder
+	r.Folder = folder
 	if k := strings.IndexAny(name, "?#"); k >= 0 {
 		name, r.keep = name[:k], name[k:]
 	}
@@ -287,7 +287,7 @@ func parseUploadRef(target, host string) (uploadRef, bool) {
 	if plain, err := url.PathUnescape(name); err == nil {
 		name = plain // the name percent-encoded (UploadURL)
 	}
-	r.file = name
+	r.File = name
 	return r, name != ""
 }
 
@@ -321,9 +321,9 @@ func (cn *Content) uploadCopyOf(slug string, from, to place.Place, file, src str
 			name = base + "-" + strconv.Itoa(n) + ext
 		}
 		dest, ok := cn.UploadPath(to, name)
-		c := uploadCopy{page: slug, src: src, dest: dest, rel: pagefiles.UploadRel(to, name)}
+		c := uploadCopy{page: slug, Src: src, dest: dest, Rel: pagefiles.UploadRel(to, name)}
 		if !ok {
-			return uploadCopy{}, refusal.RefuseAs(refusal.RefusedConflict, msgMoveUploadInTheWay, slug, c.rel)
+			return uploadCopy{}, refusal.RefuseAs(refusal.RefusedConflict, msgMoveUploadInTheWay, slug, c.Rel)
 		}
 		if claimed[dest] {
 			continue
@@ -333,9 +333,9 @@ func (cn *Content) uploadCopyOf(slug string, from, to place.Place, file, src str
 		case os.IsNotExist(err):
 			return c, nil
 		case err != nil || !have.Mode().IsRegular():
-			return uploadCopy{}, refusal.RefuseAs(refusal.RefusedConflict, msgMoveUploadInTheWay, slug, c.rel)
+			return uploadCopy{}, refusal.RefuseAs(refusal.RefusedConflict, msgMoveUploadInTheWay, slug, c.Rel)
 		case have.Size() == st.Size() && pagefiles.SameBytes(src, dest):
-			c.there = true
+			c.There = true
 			return c, nil
 		}
 	}
@@ -345,7 +345,7 @@ func (cn *Content) uploadCopyOf(slug string, from, to place.Place, file, src str
 // to, with its links to the files it takes along (plan) pointing at their
 // copies, the wiki's address before one and what follows its name kept;
 // the rest as it was, code too.
-func takenText(plan uploadPlan, oldSlug string, to place.Place, text string) string {
+func TakenText(plan UploadPlan, oldSlug string, to place.Place, text string) string {
 	names := plan.names[oldSlug]
 	if len(names) == 0 {
 		return text
@@ -353,8 +353,8 @@ func takenText(plan uploadPlan, oldSlug string, to place.Place, text string) str
 	masked, stash := mdtext.MaskCode(text)
 	var b strings.Builder
 	at := 0
-	for _, r := range uploadRefs(masked, plan.host) {
-		name, ok := names[r.folder+"/"+r.file]
+	for _, r := range UploadRefs(masked, plan.host) {
+		name, ok := names[r.Folder+"/"+r.File]
 		if !ok {
 			continue
 		}
@@ -370,7 +370,7 @@ func takenText(plan uploadPlan, oldSlug string, to place.Place, text string) str
 // yet put in place (stagedCopies): a dot file, which is no upload's name
 // (UploadNamed), so nothing serves it while the move may still stop, and
 // a start takes away what a move cut off left (DropStagedCopies).
-const stagingPrefix = ".moving-"
+const StagingPrefix = ".moving-"
 
 // stagedCopies: the copies a move wrote (shareUploads), each under a name
 // nothing serves (stagingPrefix) and where it goes, and the folders made
@@ -396,7 +396,7 @@ func (s stagedCopies) drop() {
 // link to it under its name, then the staged name taken away, so a file
 // that came there meanwhile is never written over (said in the log, and
 // that copy missing). Returns the copies in place, for the move's commit.
-func (s stagedCopies) place() []string {
+func (s stagedCopies) Place() []string {
 	var placed []string
 	for _, f := range s.files {
 		if err := os.Link(f[0], f[1]); err != nil {
@@ -418,29 +418,29 @@ func (s stagedCopies) place() []string {
 // as one in the way does. One that fails (a full disk) stops the move:
 // what it wrote is taken away again (drop), and the mover is told which
 // copy failed, as the space it goes to names it; the cause goes to the log.
-func shareUploads(plan uploadPlan) (stagedCopies, error) {
-	for _, c := range plan.copies {
+func ShareUploads(plan UploadPlan) (stagedCopies, error) {
+	for _, c := range plan.Copies {
 		if !c.stillAsPlanned() {
-			return stagedCopies{}, refusal.RefuseAs(refusal.RefusedConflict, msgMoveUploadInTheWay, c.page, c.rel)
+			return stagedCopies{}, refusal.RefuseAs(refusal.RefusedConflict, msgMoveUploadInTheWay, c.page, c.Rel)
 		}
 	}
 	var s stagedCopies
-	for _, c := range plan.copies {
-		if c.there {
+	for _, c := range plan.Copies {
+		if c.There {
 			continue
 		}
 		dir := filepath.Dir(c.dest)
-		staged := filepath.Join(dir, stagingPrefix+filepath.Base(c.dest))
+		staged := filepath.Join(dir, StagingPrefix+filepath.Base(c.dest))
 		made, err := makeFolders(dir)
 		s.made = append(made, s.made...)
 		if err == nil {
 			_ = os.Remove(staged) // one a move cut off left
-			err = copyUpload(c.src, staged)
+			err = copyUpload(c.Src, staged)
 		}
 		if err != nil {
 			s.drop()
-			oplog.Logf("a move of %s takes %s along: %v", c.page, c.rel, err)
-			return stagedCopies{}, pagefiles.WriteFailed(msgMoveUploadNotWritten.With(c.page, c.rel).String(), errors.New("see Zonewiki's log"))
+			oplog.Logf("a move of %s takes %s along: %v", c.page, c.Rel, err)
+			return stagedCopies{}, pagefiles.WriteFailed(msgMoveUploadNotWritten.With(c.page, c.Rel).String(), errors.New("see Zonewiki's log"))
 		}
 		s.files = append(s.files, [2]string{staged, c.dest})
 	}
@@ -451,10 +451,10 @@ func shareUploads(plan uploadPlan) (stagedCopies, error) {
 // file there, or one of the same bytes (there).
 func (c uploadCopy) stillAsPlanned() bool {
 	st, err := os.Lstat(c.dest)
-	if !c.there {
+	if !c.There {
 		return os.IsNotExist(err)
 	}
-	return err == nil && st.Mode().IsRegular() && pagefiles.SameBytes(c.src, c.dest)
+	return err == nil && st.Mode().IsRegular() && pagefiles.SameBytes(c.Src, c.dest)
 }
 
 // makeFolders makes the folder dir and those on the way to it that
@@ -504,7 +504,7 @@ func (cn *Content) DropStagedCopies() {
 	for _, glob := range place.UploadFolderGlobs() {
 		dirs, _ := filepath.Glob(filepath.Join(cn.Cfg.Data, filepath.FromSlash(glob)))
 		for _, dir := range dirs {
-			staged, _ := filepath.Glob(filepath.Join(dir, stagingPrefix+"*"))
+			staged, _ := filepath.Glob(filepath.Join(dir, StagingPrefix+"*"))
 			for _, f := range staged {
 				if err := os.Remove(f); err == nil {
 					oplog.Logf("took away %s, a moved page's copy its move left unplaced", f)

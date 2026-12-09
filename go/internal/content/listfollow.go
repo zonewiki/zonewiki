@@ -5,7 +5,7 @@
 // the pages they watch, not in the list's registry; following makes no
 // commit. A task of a followed list can be unfollowed on its own.
 
-package wiki
+package content
 
 import (
 	"slices"
@@ -33,11 +33,11 @@ type listFollowIndex struct {
 // since (watchStore locked).
 func (cn *Content) listFollowsLocked() *listFollowIndex {
 	cn.loadWatches()
-	if cn.watchStore.follows != nil {
-		return cn.watchStore.follows
+	if cn.WatchStore.follows != nil {
+		return cn.WatchStore.follows
 	}
 	ix := &listFollowIndex{byList: map[string]map[string]string{}, unfollowed: map[string][]string{}}
-	for user, w := range cn.watchStore.by {
+	for user, w := range cn.WatchStore.By {
 		for key, since := range w.Lists {
 			if ix.byList[key] == nil {
 				ix.byList[key] = map[string]string{}
@@ -48,7 +48,7 @@ func (cn *Content) listFollowsLocked() *listFollowIndex {
 			ix.unfollowed[id] = append(ix.unfollowed[id], user)
 		}
 	}
-	cn.watchStore.follows = ix
+	cn.WatchStore.follows = ix
 	return ix
 }
 
@@ -59,8 +59,8 @@ func (cn *Content) ListSince(t *access.Task, user string) string {
 	if user == "" || t.List == "" || t.Private() || cn.Current.Load().Users == nil {
 		return ""
 	}
-	cn.watchStore.Lock()
-	defer cn.watchStore.Unlock()
+	cn.WatchStore.Lock()
+	defer cn.WatchStore.Unlock()
 	ix := cn.listFollowsLocked()
 	since := ix.byList[ListFollowKey(t.Owner, t.List)][user]
 	if since == "" || slices.Contains(ix.unfollowed[t.ID], user) {
@@ -84,8 +84,8 @@ func (cn *Content) ListFollowers(t *access.Task) []string {
 	if t.List == "" || t.Private() || cn.Settings().Users == nil {
 		return nil
 	}
-	cn.watchStore.Lock()
-	defer cn.watchStore.Unlock()
+	cn.WatchStore.Lock()
+	defer cn.WatchStore.Unlock()
 	ix := cn.listFollowsLocked()
 	var out []string
 	for user := range ix.byList[ListFollowKey(t.Owner, t.List)] {

@@ -19,7 +19,7 @@ extensions:
       # into a folder Zonewiki keeps (_…, .…) or through a link.
       - ["zonewiki/internal/access", "Access", False, "SafePath", "", "", "ReturnValue", "path-injection", "manual"]
       # An upload's file from its name: one plain part, nothing on the way a link.
-      - ["zonewiki/internal/wiki", "Content", False, "UploadPath", "", "", "ReturnValue[0]", "path-injection", "manual"]
+      - ["zonewiki/internal/content", "Content", False, "UploadPath", "", "", "ReturnValue[0]", "path-injection", "manual"]
       # An upload's name: its last part, "" for one that is no plain file name.
       - ["zonewiki/internal/pagefiles", "", False, "UploadName", "", "", "ReturnValue", "path-injection", "manual"]
       # Whose place a path is: its name is a user's of the settings, or a group's as GroupNameRE has it.

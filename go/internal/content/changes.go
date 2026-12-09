@@ -6,7 +6,7 @@
 // text is from, the tasks it changed), and what a row of Changes offers
 // to undo.
 
-package wiki
+package content
 
 import (
 	"fmt"
@@ -39,11 +39,11 @@ import (
 // a filter's paths leave out. An error where git couldn't give the log
 // (GitLogAll).
 func (cn *Content) WikiChanges(user access.Asker, of history.ChangesOf, limit int) ([]history.LogEntry, error) {
-	return cn.changesSeen(cn.PastSeer(user), of, limit)
+	return cn.ChangesSeen(cn.PastSeer(user), of, limit)
 }
 
 // changesSeen: WikiChanges, of the reader of past.
-func (cn *Content) changesSeen(past *access.PastSeer, of history.ChangesOf, limit int) ([]history.LogEntry, error) {
+func (cn *Content) ChangesSeen(past *access.PastSeer, of history.ChangesOf, limit int) ([]history.LogEntry, error) {
 	user := past.Seer
 	shown := cn.changesShown(past, of)
 	see, keep := shown, changesKept(past, of, shown)
@@ -92,7 +92,7 @@ func (cn *Content) changesShown(past *access.PastSeer, of history.ChangesOf) fun
 		// past is asked by its folder and by what it became, as SeesPast
 		// asks it (pastNoshare).
 		if cn.InFormerFolders(slug) {
-			return !cn.pastNoshare(slug)
+			return !cn.PastNoshare(slug)
 		}
 		return !cn.IsNoshare(slug)
 	}
@@ -283,7 +283,7 @@ func (cn *Content) partSaid(sha string, seen []history.FileChange, rn *renames) 
 // -M, as readDeletions and wentTo read them), asked of git once for all
 // the commits shas, the first time one is asked of (of).
 type renames struct {
-	wk   *Content
+	cn   *Content
 	shas []string
 	got  map[string]map[string]string
 }
@@ -291,7 +291,7 @@ type renames struct {
 // renamesOf: renames of the commits shas (those partSaid asks of:
 // history.AsksRenames).
 func (cn *Content) renamesOf(shas []string) *renames {
-	return &renames{wk: cn, shas: shas}
+	return &renames{cn: cn, shas: shas}
 }
 
 // of: what the commit sha renamed (none for one renamesOf wasn't given).
@@ -299,7 +299,7 @@ func (r *renames) of(sha string) map[string]string {
 	if r.got == nil {
 		r.got = map[string]map[string]string{}
 		if len(r.shas) > 0 {
-			out := r.wk.RunGitIn(history.GitTimeout, strings.Join(r.shas, "\n")+"\n", "diff-tree", "--stdin", "--root", "-M", "-r", "--name-status", "-z").Stdout
+			out := r.cn.RunGitIn(history.GitTimeout, strings.Join(r.shas, "\n")+"\n", "diff-tree", "--stdin", "--root", "-M", "-r", "--name-status", "-z").Stdout
 			f := strings.Split(strings.TrimSuffix(out, "\x00"), "\x00")
 			at := ""
 			for i := 0; i < len(f); i++ {
@@ -329,11 +329,11 @@ func (r *renames) of(sha string) map[string]string {
 // it was in private/ or groups/, before spaces/, to who is in the place
 // it became. An error where git couldn't give the log (GitLog).
 func (cn *Content) PageLog(user access.Asker, path string) ([]history.GitEntry, error) {
-	return cn.pageLogSeen(cn.PastSeer(user), path)
+	return cn.PageLogSeen(cn.PastSeer(user), path)
 }
 
 // pageLogSeen: PageLog, of the reader of past.
-func (cn *Content) pageLogSeen(past *access.PastSeer, path string) ([]history.GitEntry, error) {
+func (cn *Content) PageLogSeen(past *access.PastSeer, path string) ([]history.GitEntry, error) {
 	user := past.Seer
 	log, err := cn.GitLog(path, 0)
 	if err != nil {
@@ -401,7 +401,7 @@ func (cn *Content) UndoOffers(user access.Asker, listed []history.LogEntry, ct h
 	latest := cn.LatestCommits(history.UndoWindow)
 	runs := map[string][]history.LogEntry{} // who and through what → their run of work being read
 	finish := func(key string) {
-		if run := runs[key]; len(run) > 1 && cn.undoneTogether(run, latest) && cn.putsTasksBack(user, run, ct) {
+		if run := runs[key]; len(run) > 1 && cn.UndoneTogether(run, latest) && cn.putsTasksBack(user, run, ct) {
 			o := offers[run[0].Sha]
 			for _, e := range run {
 				o.Session = append(o.Session, e.Sha)
@@ -420,7 +420,7 @@ func (cn *Content) UndoOffers(user access.Asker, listed []history.LogEntry, ct h
 		if !cn.undoable(user, listed[i], latest, ct) {
 			continue
 		}
-		if cn.undoneTogether([]history.LogEntry{e}, latest) && cn.putsTasksBack(user, []history.LogEntry{e}, ct) {
+		if cn.UndoneTogether([]history.LogEntry{e}, latest) && cn.putsTasksBack(user, []history.LogEntry{e}, ct) {
 			offers[e.Sha] = history.UndoOffer{Undo: e.Sha}
 		}
 		if !e.ByAssistant() {
@@ -503,7 +503,7 @@ func (cn *Content) putsTasksBack(user access.Asker, run []history.LogEntry, ct h
 // every task it changed. A task file one of them changed without naming
 // every task it changed (by hand, more than history.TaskTrailersMost) is asked
 // as a page is: no later commit changed it.
-func (cn *Content) undoneTogether(run []history.LogEntry, latest history.RecentCommits) bool {
+func (cn *Content) UndoneTogether(run []history.LogEntry, latest history.RecentCommits) bool {
 	touched := map[string]map[string]bool{} // file → the run's commits that changed it
 	names := map[string]bool{}              // the tasks the run names
 	asPage := map[string]bool{}             // the task files a commit of run changed without naming all it changed
@@ -586,13 +586,13 @@ func (cn *Content) UndoneSaid(user access.Asker, sha string) string {
 	if !ok || !commitwords.ChangeUndone.StartsLike(what) {
 		return ""
 	}
-	a, err := cn.undoAsked(user, []string{full})
+	a, err := cn.UndoAsked(user, []string{full})
 	if err != nil {
 		return ""
 	}
 	u := &history.Undone{}
-	for _, rel := range a.files {
-		took := a.how[rel][full] == 'D' // what the undo took away its changes had made
+	for _, rel := range a.Files {
+		took := a.How[rel][full] == 'D' // what the undo took away its changes had made
 		if _, upload := a.uploads[rel]; upload && took {
 			u.FilesGone = append(u.FilesGone, rel)
 		} else if upload {
@@ -603,7 +603,7 @@ func (cn *Content) UndoneSaid(user access.Asker, sha string) string {
 			u.Back = append(u.Back, slug)
 		}
 	}
-	if files := a.tasks[full]; files != nil {
+	if files := a.Tasks[full]; files != nil {
 		changed, err := cn.tasksOfCommit(full, files)
 		if err != nil {
 			return ""

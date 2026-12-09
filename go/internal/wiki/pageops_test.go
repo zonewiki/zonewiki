@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/content"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
@@ -43,8 +44,8 @@ func TestWritePagesOpWritesAMixedList(t *testing.T) {
 	freshUsage(t, wk)
 	before := wk.UsedBytes(false)
 
-	kept, err := wk.WritePagesOp(access.AsUser("alice"), PagesWrite{
-		Pages: []PageWrite{
+	kept, err := wk.WritePagesOp(access.AsUser("alice"), content.PagesWrite{
+		Pages: []content.PageWrite{
 			{Slug: "a", Text: "# A\n\nnew a\n"},
 			{Slug: "new", Text: "# New\n", IsNew: true},
 			{Slug: "b", Text: "# B\n\nnew b\n"},
@@ -89,21 +90,21 @@ func TestWritePagesOpIsRefusedWhole(t *testing.T) {
 	commitPage(t, wk, "spaces/~/bob/b.md", "bob", "Update b")
 	writePageSaying(t, wk, "a.md", "typed, not saved")
 	head := strings.TrimSpace(wk.RunGit("rev-parse", "HEAD").Stdout)
-	ok := []PageWrite{{Slug: "a", Text: "# A\n\nnew\n"}, {Slug: "fresh", Text: "# Fresh\n", IsNew: true}}
+	ok := []content.PageWrite{{Slug: "a", Text: "# A\n\nnew\n"}, {Slug: "fresh", Text: "# Fresh\n", IsNew: true}}
 	for _, c := range []struct {
 		name string
-		bad  PageWrite
+		bad  content.PageWrite
 		kind Refusal
 	}{
-		{"a new page that is there", PageWrite{Slug: "a", Text: "x", IsNew: true}, refusal.RefusedExists},
-		{"a page that isn't there", PageWrite{Slug: "missing", Text: "x"}, refusal.RefusedNotFound},
-		{"another user's private page", PageWrite{Slug: "spaces/~/bob/b", Text: "x"}, refusal.RefusedNotFound},
-		{"a new page in another user's folder", PageWrite{Slug: "spaces/~/bob/c", Text: "x", IsNew: true}, refusal.RefusedNotFound},
-		{"a new page in a hidden folder", PageWrite{Slug: "_assets/c", Text: "x", IsNew: true}, refusal.RefusedInvalid},
-		{"a page named twice", PageWrite{Slug: "fresh", Text: "again", IsNew: true}, refusal.RefusedInvalid},
+		{"a new page that is there", content.PageWrite{Slug: "a", Text: "x", IsNew: true}, refusal.RefusedExists},
+		{"a page that isn't there", content.PageWrite{Slug: "missing", Text: "x"}, refusal.RefusedNotFound},
+		{"another user's private page", content.PageWrite{Slug: "spaces/~/bob/b", Text: "x"}, refusal.RefusedNotFound},
+		{"a new page in another user's folder", content.PageWrite{Slug: "spaces/~/bob/c", Text: "x", IsNew: true}, refusal.RefusedNotFound},
+		{"a new page in a hidden folder", content.PageWrite{Slug: "_assets/c", Text: "x", IsNew: true}, refusal.RefusedInvalid},
+		{"a page named twice", content.PageWrite{Slug: "fresh", Text: "again", IsNew: true}, refusal.RefusedInvalid},
 	} {
 		pages := append(slices.Clone(ok), c.bad)
-		_, err := wk.WritePagesOp(access.AsUser("alice"), PagesWrite{Pages: pages, Message: "Write", What: "pages"})
+		_, err := wk.WritePagesOp(access.AsUser("alice"), content.PagesWrite{Pages: pages, Message: "Write", What: "pages"})
 		if pe, isRefusal := refusal.RefusalOf(err); !isRefusal || pe.Kind != c.kind {
 			t.Errorf("%s: %v, want a refusal of kind %v", c.name, err, c.kind)
 		}
@@ -119,7 +120,7 @@ func TestWritePagesOpIsRefusedWhole(t *testing.T) {
 	s := *wk.Settings()
 	s.StorageMax = wk.UsedBytes(true) + 5
 	wk.Current.Store(&s)
-	_, err := wk.WritePagesOp(access.AsUser("alice"), PagesWrite{Pages: ok, Message: "Write", What: "pages"})
+	_, err := wk.WritePagesOp(access.AsUser("alice"), content.PagesWrite{Pages: ok, Message: "Write", What: "pages"})
 	if pe, isRefusal := refusal.RefusalOf(err); !isRefusal || pe.Kind != refusal.RefusedFull {
 		t.Errorf("no room: %v", err)
 	}
@@ -127,7 +128,7 @@ func TestWritePagesOpIsRefusedWhole(t *testing.T) {
 		t.Error("no room: written")
 	}
 	// Replacing a page's text adds nothing new: it is never refused for room.
-	if kept, err := wk.WritePagesOp(access.AsUser("alice"), PagesWrite{Pages: ok[:1], Message: "Write", What: "pages"}); err != nil || kept != 1 {
+	if kept, err := wk.WritePagesOp(access.AsUser("alice"), content.PagesWrite{Pages: ok[:1], Message: "Write", What: "pages"}); err != nil || kept != 1 {
 		t.Errorf("a replacement in a full wiki: kept %d, %v", kept, err)
 	}
 }
@@ -153,35 +154,35 @@ func TestAnUndosPlanWritesNothing(t *testing.T) {
 	}
 	sha := headSHA(t, wk)
 
-	asked, err := wk.undoAsked(alice, []string{sha, " " + strings.ToUpper(sha[:12])})
+	asked, err := wk.UndoAsked(alice, []string{sha, " " + strings.ToUpper(sha[:12])})
 	if err != nil {
 		t.Fatal(err)
 	}
-	slices.Sort(asked.files)
-	if len(asked.commits) != 1 || !slices.Equal(asked.files, []string{"index.md", "made.md"}) ||
-		asked.how["index.md"][sha] != 'M' || asked.how["made.md"][sha] != 'A' || len(asked.tasks) != 0 {
+	slices.Sort(asked.Files)
+	if len(asked.Commits) != 1 || !slices.Equal(asked.Files, []string{"index.md", "made.md"}) ||
+		asked.How["index.md"][sha] != 'M' || asked.How["made.md"][sha] != 'A' || len(asked.Tasks) != 0 {
 		t.Fatalf("asked: %+v", asked)
 	}
-	plan, err := wk.planUndo(asked)
+	plan, err := wk.PlanUndo(asked)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(plan.steps) != 2 || plan.grows != 0 || len(plan.tasks) != 0 {
+	if len(plan.Steps) != 2 || plan.Grows != 0 || len(plan.Tasks) != 0 {
 		t.Fatalf("the plan: %+v", plan)
 	}
-	for _, s := range plan.steps {
+	for _, s := range plan.Steps {
 		switch {
-		case s.slug == "made" && s.path == made && s.text == nil:
-		case s.slug == "index" && s.path == home && s.text != nil && *s.text == "# Home\n\nWelcome.\n":
+		case s.Slug == "made" && s.Path == made && s.Text == nil:
+		case s.Slug == "index" && s.Path == home && s.Text != nil && *s.Text == "# Home\n\nWelcome.\n":
 		default:
 			t.Errorf("a step: %+v", s)
 		}
 	}
-	if !slices.Equal(plan.done.Back, []string{"index"}) || !slices.Equal(plan.done.Gone, []string{"made"}) {
-		t.Errorf("what it will say: %+v", plan.done)
+	if !slices.Equal(plan.Done.Back, []string{"index"}) || !slices.Equal(plan.Done.Gone, []string{"made"}) {
+		t.Errorf("what it will say: %+v", plan.Done)
 	}
-	if want := "Undo " + sha[:7] + ": Change the home, make a page"; plan.message() != want {
-		t.Errorf("message %q, want %q", plan.message(), want)
+	if want := "Undo " + sha[:7] + ": Change the home, make a page"; plan.Message() != want {
+		t.Errorf("message %q, want %q", plan.Message(), want)
 	}
 	// Nothing is written yet.
 	if got, _ := dataFile(t, wk, "index.md"); got != "# Home\n\nChanged.\n" {
@@ -191,11 +192,11 @@ func TestAnUndosPlanWritesNothing(t *testing.T) {
 		t.Error("planning wrote something")
 	}
 
-	done, err := wk.applyUndo(alice, plan, " (test)")
+	done, err := wk.ApplyUndo(alice, plan, " (test)")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if done != plan.done {
+	if done != plan.Done {
 		t.Error("the undo says something else than its plan")
 	}
 	if got, _ := dataFile(t, wk, "index.md"); got != "# Home\n\nWelcome.\n" {
@@ -204,20 +205,20 @@ func TestAnUndosPlanWritesNothing(t *testing.T) {
 	if _, there := dataFile(t, wk, "made.md"); there {
 		t.Error("the page the change made is still there")
 	}
-	if subject, files := headCommit(t, wk); subject != plan.message()+" (test)" || !slices.Equal(files, []string{"index.md", "made.md"}) {
+	if subject, files := headCommit(t, wk); subject != plan.Message()+" (test)" || !slices.Equal(files, []string{"index.md", "made.md"}) {
 		t.Errorf("the undo's commit: %q %v", subject, files)
 	}
 	// Asked again, the change is still the user's to undo, and has no plan:
 	// its pages were changed since.
-	asked, err = wk.undoAsked(alice, []string{sha})
+	asked, err = wk.UndoAsked(alice, []string{sha})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := wk.planUndo(asked); !refusedWith(err, refusal.RefusedConflict) {
+	if _, err := wk.PlanUndo(asked); !refusedWith(err, refusal.RefusedConflict) {
 		t.Errorf("a plan for what was changed again: %v", err)
 	}
 	// What isn't the user's to undo is refused when asked, before any plan.
-	if _, err := wk.undoAsked(access.AsUser("vera"), []string{sha}); !refusedWith(err, refusal.RefusedReadOnly) {
+	if _, err := wk.UndoAsked(access.AsUser("vera"), []string{sha}); !refusedWith(err, refusal.RefusedReadOnly) {
 		t.Errorf("a viewer asked: %v", err)
 	}
 }

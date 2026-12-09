@@ -175,7 +175,7 @@ func TestWhatIsUndoneTogether(t *testing.T) {
 			history.RecentCommits{Files: latest.Files, Tasks: map[string]history.TaskMark{"c4": {Tasks: []string{"b"}, MoreTasks: 3}}}, false},
 		{"a file the latest commits don't have", []LogEntry{commit("c0", "shed.md")}, latest, false},
 	} {
-		if got := wk.undoneTogether(c.run, c.latest); got != c.want {
+		if got := wk.UndoneTogether(c.run, c.latest); got != c.want {
 			t.Errorf("%s: %v, want %v", c.what, got, c.want)
 		}
 	}
@@ -630,12 +630,12 @@ func TestThePastIsToldAlikeAskedOncePerPlace(t *testing.T) {
 			}
 		}
 		for _, of := range []ChangesOf{{}, {Under: "spaces/dev"}, {Under: "spaces/ops"}, {Sharing: true}} {
-			if got, want := noRel(must(wk.WikiChanges(a, of, 100))), noRel(must(wk.changesSeen(each, of, 100))); !reflect.DeepEqual(got, want) {
+			if got, want := noRel(must(wk.WikiChanges(a, of, 100))), noRel(must(wk.ChangesSeen(each, of, 100))); !reflect.DeepEqual(got, want) {
 				t.Errorf("%s, Changes of %+v:\n%+v\nwant\n%+v", name, of, got, want)
 			}
 		}
 		for _, page := range pages {
-			if got, want := noRel(must(wk.PageLog(a, filepath.Join(wk.Cfg.Data, page)))), noRel(must(wk.pageLogSeen(each, filepath.Join(wk.Cfg.Data, page)))); !reflect.DeepEqual(got, want) {
+			if got, want := noRel(must(wk.PageLog(a, filepath.Join(wk.Cfg.Data, page)))), noRel(must(wk.PageLogSeen(each, filepath.Join(wk.Cfg.Data, page)))); !reflect.DeepEqual(got, want) {
 				t.Errorf("%s, History of %s:\n%+v\nwant\n%+v", name, page, got, want)
 			}
 		}

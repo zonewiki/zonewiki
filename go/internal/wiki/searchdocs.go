@@ -22,6 +22,7 @@ import (
 	"sync/atomic"
 	"time"
 	"zonewiki/internal/access"
+	"zonewiki/internal/content"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/render"
@@ -54,7 +55,7 @@ type SearchDoc struct {
 	// is read from its file when it is asked for (FullTask): for a hit's
 	// text, its tokens when it is indexed, an assistant's answer.
 	Task *access.Task
-	Tk   *TaskRecord // Task is Tk.Task
+	Tk   *content.TaskRecord // Task is Tk.Task
 
 	Key textsearch.DocKey // what its tokens are made from, hashed (DocKey)
 }
@@ -100,7 +101,7 @@ func (d *SearchDoc) TaskText() (string, bool) {
 	if t == nil {
 		return "", false
 	}
-	return TaskSearchText(t), true
+	return content.TaskSearchText(t), true
 }
 
 // IsTask: the doc is a task's, not a page's or a section's.
@@ -580,7 +581,7 @@ func (wk *Wiki) TaskSearchDocs() []*SearchDoc {
 	if wk.TaskDocs.Done && len(recs) == len(wk.TaskDocs.of) && (len(recs) == 0 || &recs[0] == &wk.TaskDocs.of[0]) {
 		return wk.TaskDocs.Docs
 	}
-	previous := map[*TaskRecord]*SearchDoc{}
+	previous := map[*content.TaskRecord]*SearchDoc{}
 	for _, d := range wk.TaskDocs.Docs {
 		previous[d.Tk] = d
 	}
@@ -596,18 +597,18 @@ func (wk *Wiki) TaskSearchDocs() []*SearchDoc {
 
 // taskDoc: the search doc of the task record r, its key made of the task's
 // id, title and its text's sum (what its tokens are made from).
-func taskDoc(r *TaskRecord) *SearchDoc {
+func taskDoc(r *content.TaskRecord) *SearchDoc {
 	return newTaskDoc(r, DocKey("task", r.Task.ID, mdtext.PlainTaskTitle(r.Task.Title), r.Sum))
 }
 
 // newTaskDoc: the doc of a task's record, with its key; its status and year
 // follow from the record.
-func newTaskDoc(r *TaskRecord, key textsearch.DocKey) *SearchDoc {
+func newTaskDoc(r *content.TaskRecord, key textsearch.DocKey) *SearchDoc {
 	rec := r.Task
 	title := mdtext.PlainTaskTitle(rec.Title)
 	var lowTags []string
 	for _, tag := range rec.Tags {
-		lowTags = append(lowTags, SharedText(strings.ToLower(tag)))
+		lowTags = append(lowTags, content.SharedText(strings.ToLower(tag)))
 	}
 	// The record's own tags where they are lowercase already (most are).
 	if slices.Equal(lowTags, rec.Tags) {

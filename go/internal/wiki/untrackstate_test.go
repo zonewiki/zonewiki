@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/content"
 	"zonewiki/internal/history"
 )
 
@@ -84,7 +85,7 @@ func TestUntrackStateAfterTheMoveToSpaces(t *testing.T) {
 		t.Fatal(err)
 	}
 	wk.MakeReady(format)
-	if got := gitIn(t, wk, "log", "--format=%s"); !strings.Contains(got, history.UntrackMessage+"\n"+SpacesLinksMessage+"\n") {
+	if got := gitIn(t, wk, "log", "--format=%s"); !strings.Contains(got, history.UntrackMessage+"\n"+content.SpacesLinksMessage+"\n") {
 		t.Errorf("commits: %q", got)
 	}
 	if got := gitIn(t, wk, "ls-files", "--", ".zone/", "private/alice/", "groups/dev/"); got != "" {

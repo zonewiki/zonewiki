@@ -20,6 +20,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"zonewiki/internal/content"
 	"zonewiki/internal/render"
 	"zonewiki/internal/wiki"
 )
@@ -271,7 +272,7 @@ func (sv *Server) ManualMain(args []string, stdout, stderr io.Writer) int {
 				return 2
 			}
 			i++
-			wiki.DocsDir = args[i]
+			content.DocsDir = args[i]
 		case strings.HasPrefix(args[i], "-") || out != "":
 			fmt.Fprintln(stderr, manualUsage)
 			return 2
@@ -283,8 +284,8 @@ func (sv *Server) ManualMain(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, manualUsage)
 		return 2
 	}
-	if wiki.DocsDir == "" {
-		wiki.PublicDir = wiki.FindPublic()
+	if content.DocsDir == "" {
+		content.PublicDir = wiki.FindPublic()
 	}
 	pages := wiki.ManualPages()
 	if len(pages) == 0 {

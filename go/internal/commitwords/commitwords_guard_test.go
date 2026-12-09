@@ -45,7 +45,7 @@ var subjectTakers = map[string][]int{
 	"GitCommit": {1}, "GitCommitSha": {1}, "GitCommitQuiet": {1}, "commitPaths": {1},
 	"CommitFiles": {1}, "CommitLists": {1},
 	"WriteBothLocked": {3}, "WriteBothCommitted": {3},
-	"movePage": {5}, "MoveFolder": {3}, "MoveListTo": {3},
+	"MovePage": {5}, "MoveFolder": {3}, "MoveListTo": {3},
 	"deletePlaceFolder": {3}, "RemovePlaceFolder": {2}, "moveFolderInto": {4, 5},
 	"commitApart": {1}, "ReorderTasks": {3}, "DeleteTasksLocked": {2}, "ReplacePagesOp": {2},
 	"WriteOpenLocked": {2}, "commitTasks": {1}, "CreateTask": {2}, "writeNewTaskLocked": {3}, "AddComment": {3},
@@ -62,7 +62,7 @@ var subjectsLeft = []string{"ChangePageOp"}
 // those whose result is said when their argument at the index is (a
 // message with the trailers or the suffix put on).
 var (
-	subjectSayers  = []string{"CommitMessage", "StatusMessage", "MovedMessage", "PageCreatedMessage", "message", "arrivedOnTop"}
+	subjectSayers  = []string{"CommitMessage", "StatusMessage", "MovedMessage", "PageCreatedMessage", "message", "Message", "arrivedOnTop"}
 	subjectPassers = map[string]int{"WithTrailers": 0, "commitMsg": 0}
 	subjectFields  = []string{"message"}
 )
@@ -74,7 +74,7 @@ var (
 func guardedSources(t *testing.T) map[string]*ast.File {
 	t.Helper()
 	files := map[string]*ast.File{}
-	for _, dir := range []string{".", "../wiki", "../store", "../access", "../web", "../mcp", "../taskfiles", "../tasklogic", "../history"} {
+	for _, dir := range []string{".", "../wiki", "../content", "../store", "../access", "../web", "../mcp", "../taskfiles", "../tasklogic", "../history"} {
 		names, err := filepath.Glob(filepath.Join(dir, "*.go"))
 		if err != nil || len(names) == 0 {
 			t.Fatalf("no Go files in %s (%v)", dir, err)
@@ -166,6 +166,9 @@ func (c *subjectCheck) said(e ast.Expr) bool {
 		}
 		return name == "Say" && c.isEntry(e.Fun.(*ast.SelectorExpr).X) || slices.Contains(subjectSayers, name)
 	case *ast.SelectorExpr:
+		if x, ok := e.X.(*ast.Ident); ok && x.Name == "content" {
+			return c.said(e.Sel) // package content's variable, as the wiki names it (content.SpacesLinksMessage)
+		}
 		return slices.Contains(subjectFields, e.Sel.Name)
 	case *ast.Ident:
 		return c.saidVariable(e.Name)
@@ -408,16 +411,16 @@ func TestCommitSubjectsAreSaidWithTheTable(t *testing.T) {
 // name declared elsewhere doesn't stand in for it.
 var listedFolders = map[string]string{
 	"CommitMessage": "../history", "StatusMessage": "../tasklogic", "MovedMessage": "../tasklogic",
-	"PageCreatedMessage": ".", "message": "../wiki", "arrivedOnTop": "../web",
+	"PageCreatedMessage": ".", "message": "../wiki", "Message": "../content", "arrivedOnTop": "../web",
 	"WithTrailers": "../history", "commitMsg": "../mcp",
 	"GitCommit": "../store", "GitCommitSha": "../store", "GitCommitQuiet": "../store", "commitPaths": "../store",
-	"CommitFiles": "../taskfiles", "CommitLists": "../wiki",
+	"CommitFiles": "../taskfiles", "CommitLists": "../content",
 	"WriteBothLocked": "../taskfiles", "WriteBothCommitted": "../taskfiles", "WriteOpenLocked": "../taskfiles",
-	"movePage": "../wiki", "MoveFolder": "../wiki", "MoveListTo": "../wiki",
+	"MovePage": "../content", "MoveFolder": "../content", "MoveListTo": "../content",
 	"deletePlaceFolder": "../wiki", "RemovePlaceFolder": "../access", "moveFolderInto": "../wiki",
-	"commitApart": "../wiki", "ReorderTasks": "../wiki", "DeleteTasksLocked": "../wiki", "ReplacePagesOp": "../wiki",
-	"commitTasks": "../access", "CreateTask": "../wiki", "writeNewTaskLocked": "../wiki", "AddComment": "../wiki",
-	"DeleteTask": "../wiki", "TagTasks": "../wiki", "ReorderMine": "../wiki", "PositionMine": "../wiki",
+	"commitApart": "../content", "ReorderTasks": "../content", "DeleteTasksLocked": "../content", "ReplacePagesOp": "../content",
+	"commitTasks": "../access", "CreateTask": "../content", "writeNewTaskLocked": "../content", "AddComment": "../content",
+	"DeleteTask": "../content", "TagTasks": "../content", "ReorderMine": "../content", "PositionMine": "../content",
 }
 
 // declaresFunc: a file of files in the folder dir declares a function or

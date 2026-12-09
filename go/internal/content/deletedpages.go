@@ -3,7 +3,7 @@
 // commit that took it away, its title and its last version, and who may
 // read one of them (ReadsDeleted).
 
-package wiki
+package content
 
 import (
 	"slices"

@@ -17,6 +17,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/content"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/refusal"
 )
@@ -35,10 +36,10 @@ func putFile(t *testing.T, wk *Wiki, rel string, data []byte) {
 
 // copiesSaid: a plan's copies, each as the space it goes to names it and
 // whether it was there already.
-func copiesSaid(plan uploadPlan) []string {
+func copiesSaid(plan content.UploadPlan) []string {
 	var out []string
-	for _, c := range plan.copies {
-		out = append(out, fmt.Sprintf("%s:%v", c.rel, c.there))
+	for _, c := range plan.Copies {
+		out = append(out, fmt.Sprintf("%s:%v", c.Rel, c.There))
 	}
 	return out
 }
@@ -56,13 +57,13 @@ func TestAMovingPagesFilesGoAlongOnceEachUnderNamesFreeThere(t *testing.T) {
 	}
 	text := "![a](/_assets/a.png) ![again](/_assets/a.png) ![b](/_assets/b.png) ![b2](/_assets/b-2.png) `/_assets/a.png`\n"
 	putFile(t, wk, "x.md", []byte(text))
-	plan, err := wk.planUploads(map[string]string{"x": "spaces/dev/x"})
+	plan, err := wk.PlanUploads(map[string]string{"x": "spaces/dev/x"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	want := "![a](/spaces/dev/_assets/a.png) ![again](/spaces/dev/_assets/a.png) ![b](/spaces/dev/_assets/b-2.png) " +
 		"![b2](/spaces/dev/_assets/b-2-2.png) `/_assets/a.png`\n"
-	if out := takenText(plan, "x", wk.PlaceOf("spaces/dev/x"), text); out != want {
+	if out := content.TakenText(plan, "x", wk.PlaceOf("spaces/dev/x"), text); out != want {
 		t.Errorf("the text: %q, want %q", out, want)
 	}
 	if got, w := copiesSaid(plan), []string{"spaces/dev/_assets/a.png:true", "spaces/dev/_assets/b-2.png:false",
@@ -70,7 +71,7 @@ func TestAMovingPagesFilesGoAlongOnceEachUnderNamesFreeThere(t *testing.T) {
 		t.Errorf("the copies: %q, want %q", got, w)
 	}
 	// Within one space, nothing goes anywhere.
-	if plan, err := wk.planUploads(map[string]string{"x": "y"}); err != nil || len(plan.copies) != 0 {
+	if plan, err := wk.PlanUploads(map[string]string{"x": "y"}); err != nil || len(plan.Copies) != 0 {
 		t.Errorf("a rename in the main space: %q %v", copiesSaid(plan), err)
 	}
 }
@@ -87,8 +88,8 @@ func TestAnotherSitesAssetsStayAsWritten(t *testing.T) {
 		"[h](https://example.com/app#/_assets/a.png)\n",
 	} {
 		putFile(t, wk, "x.md", []byte(text))
-		plan, err := wk.planUploads(map[string]string{"x": "spaces/dev/x"})
-		if out := takenText(plan, "x", wk.PlaceOf("spaces/dev/x"), text); err != nil || out != text || len(plan.copies) != 0 {
+		plan, err := wk.PlanUploads(map[string]string{"x": "spaces/dev/x"})
+		if out := content.TakenText(plan, "x", wk.PlaceOf("spaces/dev/x"), text); err != nil || out != text || len(plan.Copies) != 0 {
 			t.Errorf("%q became %q, copies %q (%v)", text, out, copiesSaid(plan), err)
 		}
 	}
@@ -126,21 +127,21 @@ func TestAMovesCopiesAreStreamedNotHeld(t *testing.T) {
 	var before, after runtime.MemStats
 	runtime.GC()
 	runtime.ReadMemStats(&before)
-	plan, err := wk.planUploads(map[string]string{"x": "spaces/dev/x"})
+	plan, err := wk.PlanUploads(map[string]string{"x": "spaces/dev/x"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	staged, err := shareUploads(plan)
+	staged, err := content.ShareUploads(plan)
 	if err != nil {
 		t.Fatal(err)
 	}
-	written := staged.place()
+	written := staged.Place()
 	runtime.ReadMemStats(&after)
 	if got := after.TotalAlloc - before.TotalAlloc; got > 8<<20 {
 		t.Errorf("%d MiB taken for %d files", got>>20, len(written))
 	}
-	if len(written) != 63 || !plan.copies[0].there {
-		t.Errorf("%d copies written, the first there already: %v", len(written), plan.copies[0].there)
+	if len(written) != 63 || !plan.Copies[0].There {
+		t.Errorf("%d copies written, the first there already: %v", len(written), plan.Copies[0].There)
 	}
 	if got, _ := os.ReadFile(filepath.Join(wk.Cfg.Data, "spaces/dev/_assets/f63.bin")); !bytes.Equal(got, append([]byte("f63.bin"), big...)) {
 		t.Errorf("the last copy holds %d bytes", len(got))
@@ -202,8 +203,8 @@ func TestEveryFormOfAnUploadsLinkIsPointedAtItsCopy(t *testing.T) {
 		"`/_assets/a.png`\n":                                     "`/_assets/a.png`\n",
 	} {
 		putFile(t, wk, "x.md", []byte(text))
-		plan, err := wk.planUploads(map[string]string{"x": "spaces/dev/x"})
-		if out := takenText(plan, "x", wk.PlaceOf("spaces/dev/x"), text); err != nil || out != want {
+		plan, err := wk.PlanUploads(map[string]string{"x": "spaces/dev/x"})
+		if out := content.TakenText(plan, "x", wk.PlaceOf("spaces/dev/x"), text); err != nil || out != want {
 			t.Errorf("%q became %q, want %q (copies %q, %v)", text, out, want, copiesSaid(plan), err)
 		}
 	}
@@ -219,7 +220,7 @@ func TestAMoveStoppedAfterItsCopiesLeavesNoFolder(t *testing.T) {
 	putFile(t, wk, "x.md", []byte("# X\n\n![a](/_assets/a.png)\n"))
 	from := filepath.Join(wk.Cfg.Data, "x.md")
 	to := filepath.Join(wk.Cfg.Data, "spaces/dev/x2.md")
-	_, _, _, err := wk.moveWithLinks(access.AsUser("alice"), [][2]string{{from, to}}, map[string]string{"x": "spaces/dev/x2"},
+	_, _, _, err := wk.MoveWithLinks(access.AsUser("alice"), [][2]string{{from, to}}, map[string]string{"x": "spaces/dev/x2"},
 		map[string]string{"spaces/dev/x2": to}, func() error { return errors.New("stop") })
 	if err == nil {
 		t.Fatal("not stopped")
@@ -237,11 +238,11 @@ func TestACopyIsServedOnlyOnceItsMoveIsMade(t *testing.T) {
 	wk := moveWiki(t)
 	putFile(t, wk, "_assets/a.png", []byte("a"))
 	putFile(t, wk, "x.md", []byte("![a](/_assets/a.png)\n"))
-	plan, err := wk.planUploads(map[string]string{"x": "spaces/dev/x"})
+	plan, err := wk.PlanUploads(map[string]string{"x": "spaces/dev/x"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	staged, err := shareUploads(plan)
+	staged, err := content.ShareUploads(plan)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -249,17 +250,17 @@ func TestACopyIsServedOnlyOnceItsMoveIsMade(t *testing.T) {
 	if p, _ := wk.UploadPath(dev, "a.png"); pagefiles.Exists(p) {
 		t.Error("the copy is there before the move is made")
 	}
-	if _, ok := wk.UploadPath(dev, stagingPrefix+"a.png"); ok {
+	if _, ok := wk.UploadPath(dev, content.StagingPrefix+"a.png"); ok {
 		t.Error("the staged copy is an upload's name")
 	}
-	if placed := staged.place(); len(placed) != 1 || pagefiles.Exists(filepath.Join(filepath.Dir(placed[0]), stagingPrefix+"a.png")) {
+	if placed := staged.Place(); len(placed) != 1 || pagefiles.Exists(filepath.Join(filepath.Dir(placed[0]), content.StagingPrefix+"a.png")) {
 		t.Errorf("placed %q", placed)
 	}
-	putFile(t, wk, "spaces/dev/_assets/"+stagingPrefix+"b.png", []byte("b"))
-	putFile(t, wk, "_assets/"+stagingPrefix+"c.png", []byte("c"))
+	putFile(t, wk, "spaces/dev/_assets/"+content.StagingPrefix+"b.png", []byte("b"))
+	putFile(t, wk, "_assets/"+content.StagingPrefix+"c.png", []byte("c"))
 	wk.DropStagedCopies()
-	for rel, want := range map[string]bool{"spaces/dev/_assets/" + stagingPrefix + "b.png": false,
-		"_assets/" + stagingPrefix + "c.png": false, "spaces/dev/_assets/a.png": true, "_assets/a.png": true} {
+	for rel, want := range map[string]bool{"spaces/dev/_assets/" + content.StagingPrefix + "b.png": false,
+		"_assets/" + content.StagingPrefix + "c.png": false, "spaces/dev/_assets/a.png": true, "_assets/a.png": true} {
 		if pagefiles.Exists(filepath.Join(wk.Cfg.Data, filepath.FromSlash(rel))) != want {
 			t.Errorf("%s there: %v", rel, !want)
 		}
@@ -275,12 +276,12 @@ func TestAFileThatComesWhereACopyGoesStopsTheMove(t *testing.T) {
 	wk := moveWiki(t)
 	putFile(t, wk, "_assets/a.png", []byte("a"))
 	putFile(t, wk, "x.md", []byte("# X\n\n![a](/_assets/a.png)\n"))
-	plan, err := wk.planUploads(map[string]string{"x": "spaces/dev/x"})
+	plan, err := wk.PlanUploads(map[string]string{"x": "spaces/dev/x"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	putFile(t, wk, "spaces/dev/_assets/a.png", []byte("bob's"))
-	if _, err := shareUploads(plan); err == nil || !strings.Contains(err.Error(), "spaces/dev/_assets/a.png is in the way") {
+	if _, err := content.ShareUploads(plan); err == nil || !strings.Contains(err.Error(), "spaces/dev/_assets/a.png is in the way") {
 		t.Errorf("the copies written all the same: %v", err)
 	}
 	if got, _ := os.ReadFile(filepath.Join(wk.Cfg.Data, "spaces/dev/_assets/a.png")); string(got) != "bob's" {
@@ -290,11 +291,11 @@ func TestAFileThatComesWhereACopyGoesStopsTheMove(t *testing.T) {
 	from := filepath.Join(wk.Cfg.Data, "x.md")
 	to := filepath.Join(wk.Cfg.Data, "spaces/dev/x2.md")
 	uploading := false
-	_, taken, _, err := wk.moveWithLinks(access.AsUser("alice"), [][2]string{{from, to}}, map[string]string{"x": "spaces/dev/x2"},
+	_, taken, _, err := wk.MoveWithLinks(access.AsUser("alice"), [][2]string{{from, to}}, map[string]string{"x": "spaces/dev/x2"},
 		map[string]string{"spaces/dev/x2": to}, func() error {
-			if wk.uploadMu.TryLock() {
+			if wk.UploadMu.TryLock() {
 				uploading = true
-				wk.uploadMu.Unlock()
+				wk.UploadMu.Unlock()
 			}
 			return nil
 		})
@@ -304,9 +305,9 @@ func TestAFileThatComesWhereACopyGoesStopsTheMove(t *testing.T) {
 	if uploading {
 		t.Error("an upload could be written while the move wrote")
 	}
-	if !wk.uploadMu.TryLock() {
+	if !wk.UploadMu.TryLock() {
 		t.Error("uploads are still held after the move")
 	} else {
-		wk.uploadMu.Unlock()
+		wk.UploadMu.Unlock()
 	}
 }

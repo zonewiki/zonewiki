@@ -338,7 +338,7 @@ func (sv *Server) apiCreateTask(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	writeJSON(w, http.StatusCreated, wiki.APITask{Task: t, Wk: sv.wk.Content})
+	writeJSON(w, http.StatusCreated, wiki.APITask{Task: t, Cn: sv.wk.Content})
 	return nil
 }
 
@@ -353,7 +353,7 @@ func (sv *Server) apiUpdateTask(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	writeJSON(w, http.StatusOK, wiki.APITask{Task: t, Wk: sv.wk.Content})
+	writeJSON(w, http.StatusOK, wiki.APITask{Task: t, Cn: sv.wk.Content})
 	return nil
 }
 
@@ -375,7 +375,7 @@ func (sv *Server) apiToggleCheck(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	writeJSON(w, http.StatusOK, wiki.APITask{Task: t, Wk: sv.wk.Content})
+	writeJSON(w, http.StatusOK, wiki.APITask{Task: t, Cn: sv.wk.Content})
 	return nil
 }
 
@@ -394,7 +394,7 @@ func (sv *Server) apiAddComment(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	writeJSON(w, http.StatusCreated, wiki.APITask{Task: t, Wk: sv.wk.Content})
+	writeJSON(w, http.StatusCreated, wiki.APITask{Task: t, Cn: sv.wk.Content})
 	return nil
 }
 
@@ -484,7 +484,7 @@ func (sv *Server) apiEditComment(w http.ResponseWriter, r *http.Request) error {
 	if err := sv.wk.TaskFiles.WriteBothLocked(userOf(r), active, closed, commitwords.TaskCommentEdited.Say()); err != nil {
 		return err
 	}
-	writeJSON(w, http.StatusOK, wiki.APITask{Task: t, Wk: sv.wk.Content})
+	writeJSON(w, http.StatusOK, wiki.APITask{Task: t, Cn: sv.wk.Content})
 	return nil
 }
 
@@ -507,7 +507,7 @@ func (sv *Server) apiDeleteComment(w http.ResponseWriter, r *http.Request) error
 	if err := sv.wk.TaskFiles.WriteBothLocked(userOf(r), active, closed, commitwords.TaskCommentDeleted.Say()); err != nil {
 		return err
 	}
-	writeJSON(w, http.StatusOK, wiki.APITask{Task: t, Wk: sv.wk.Content})
+	writeJSON(w, http.StatusOK, wiki.APITask{Task: t, Cn: sv.wk.Content})
 	return nil
 }
 

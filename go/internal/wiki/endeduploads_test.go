@@ -31,7 +31,7 @@ func TestAnEndedSpacesUploadsAreServedToNoOne(t *testing.T) {
 	}
 	putTestFile(t, wk, "spaces/garden/x.md", "![a](/spaces/garden/_assets/a.png)\n")
 	moved := map[string]string{"spaces/garden/x": "spaces/~/alice/x"}
-	if plan, err := wk.planUploads(moved); err != nil || len(plan.copies) != 1 {
+	if plan, err := wk.PlanUploads(moved); err != nil || len(plan.Copies) != 1 {
 		t.Fatalf("a page moving with a live space's file: %q %v", copiesSaid(plan), err)
 	}
 	if _, err := endIt(t, wk, access.AsUser("alice"), "garden", SpacePagesDelete, "", ""); err != nil {
@@ -49,7 +49,7 @@ func TestAnEndedSpacesUploadsAreServedToNoOne(t *testing.T) {
 	if _, ok := wk.UploadPath(garden, "none.png"); ok {
 		t.Error("a missing upload of an ended space is a file")
 	}
-	if plan, err := wk.planUploads(moved); err != nil || len(plan.copies) != 0 {
+	if plan, err := wk.PlanUploads(moved); err != nil || len(plan.Copies) != 0 {
 		t.Errorf("its page, moved, takes its file along: %q %v", copiesSaid(plan), err)
 	}
 	if err := wk.RestoreSpaceOp(access.AsUser("alice"), "garden", restoreSpaceYes(wk, access.AsUser("alice"), "garden")); err != nil {

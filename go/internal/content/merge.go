@@ -3,7 +3,7 @@
 // someone else's write to the page; the texts the editors started from
 // (bases), and the three-way merge of a save onto a page that changed.
 
-package wiki
+package content
 
 import (
 	"encoding/json"
@@ -35,7 +35,7 @@ import (
 // it, and not in user's commit. One person's own drafts stay uncommitted
 // (no commit per pause in typing). Without users there is one author. A
 // commit that fails stops the write, as keepPending's does.
-func (cn *Content) commitOthersDraft(user access.Asker, slug, path string) error {
+func (cn *Content) CommitOthersDraft(user access.Asker, slug, path string) error {
 	if cn.Settings().Users == nil {
 		return nil
 	}
@@ -68,7 +68,7 @@ func (cn *Content) unseenNotCommitted(err error) error {
 
 // othersDrafts: the files (from the wiki's folder, sorted) of the drafts
 // Zonewiki knows of other users than user, those the function in takes.
-func (cn *Content) othersDrafts(user access.Asker, in func(rel string) bool) []string {
+func (cn *Content) OthersDrafts(user access.Asker, in func(rel string) bool) []string {
 	var rels []string
 	for rel, author := range cn.Drafts() {
 		if author != user.Name && in(rel) {
@@ -93,8 +93,8 @@ func (cn *Content) CommitOthersDrafts(user access.Asker, in func(rel string) boo
 	if in == nil {
 		in = func(string) bool { return true }
 	}
-	for _, rel := range cn.othersDrafts(user, in) {
-		if err := cn.commitOthersDraft(user, strings.TrimSuffix(rel, ".md"), filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel))); err != nil {
+	for _, rel := range cn.OthersDrafts(user, in) {
+		if err := cn.CommitOthersDraft(user, strings.TrimSuffix(rel, ".md"), filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel))); err != nil {
 			return err
 		}
 	}
@@ -191,18 +191,20 @@ func (cn *Content) CommitAuthorOf(path, fallback string) string {
 // lists, so a busy page's auto-saves don't push out the text an idle
 // editor started from: the texts handed out (/edit, read_page, a
 // conflict's answer) and the texts saves wrote. Each in memory, the most
-// recent baseCount, at most baseBytes; a hash in neither (an old tab, a
+// recent BaseCount, at most BaseBytes; a hash in neither (an old tab, a
 // restart) can't be merged.
 type BaseList struct {
 	mu    sync.Mutex
-	texts map[string]string
+	Texts map[string]string
 	order []string // oldest first
 	size  int
 }
 
 var (
-	baseCount = 200
-	baseBytes = 20 << 20
+	// BaseCount: how many bases a merge keeps at most.
+	BaseCount = 200
+	// BaseBytes: how many bytes of bases a merge keeps at most.
+	BaseBytes = 20 << 20
 )
 
 // keep: text as a base for later merges; returns its hash.
@@ -210,19 +212,19 @@ func (l *BaseList) keep(text string) string {
 	hash := mdtext.ContentHash(text)
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	if _, ok := l.texts[hash]; ok {
+	if _, ok := l.Texts[hash]; ok {
 		// The most recent again.
 		l.order = append(slices.DeleteFunc(l.order, func(h string) bool { return h == hash }), hash)
 		return hash
 	}
-	l.texts[hash] = text
+	l.Texts[hash] = text
 	l.order = append(l.order, hash)
 	l.size += len(text)
-	for len(l.order) > baseCount || l.size > baseBytes && len(l.order) > 1 {
+	for len(l.order) > BaseCount || l.size > BaseBytes && len(l.order) > 1 {
 		old := l.order[0]
 		l.order = l.order[1:]
-		l.size -= len(l.texts[old])
-		delete(l.texts, old)
+		l.size -= len(l.Texts[old])
+		delete(l.Texts, old)
 	}
 	return hash
 }
@@ -230,28 +232,29 @@ func (l *BaseList) keep(text string) string {
 func (l *BaseList) get(hash string) (string, bool) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	text, ok := l.texts[hash]
+	text, ok := l.Texts[hash]
 	return text, ok
 }
 
 // KeepBase: a text a save wrote; KeepGivenBase: one handed to an editor
 // or an assistant. Both return its hash.
-func (cn *Content) KeepBase(text string) string { return cn.writtenBases.keep(text) }
+func (cn *Content) KeepBase(text string) string { return cn.WrittenBases.keep(text) }
 
 // KeepGivenBase: KeepBase for a text handed out to be changed (the editor's,
 // read_page's), so that a save made from it is merged with what was saved
 // since (BaseText).
-func (cn *Content) KeepGivenBase(text string) string { return cn.givenBases.keep(text) }
+func (cn *Content) KeepGivenBase(text string) string { return cn.GivenBases.keep(text) }
 
 // BaseText: the text behind hash, if Zonewiki still has it.
 func (cn *Content) BaseText(hash string) (string, bool) {
-	if text, ok := cn.givenBases.get(hash); ok {
+	if text, ok := cn.GivenBases.get(hash); ok {
 		return text, true
 	}
-	return cn.writtenBases.get(hash)
+	return cn.WrittenBases.get(hash)
 }
 
-var errNoMerge = errors.New("no merge without git")
+// ErrNoMerge: a merge asked of a wiki without git.
+var ErrNoMerge = errors.New("no merge without git")
 
 // MergeText merges two texts that both changed base, line by line: mine
 // (the save) and theirs (the file as it is now), with git merge-file, as
@@ -260,7 +263,7 @@ var errNoMerge = errors.New("no merge without git")
 // theirName. Without git: errNoMerge.
 func (cn *Content) MergeText(base, theirs, mine, theirName string) (merged string, clean bool, err error) {
 	if !cn.Cfg.GitEnabled {
-		return "", false, errNoMerge
+		return "", false, ErrNoMerge
 	}
 	dir := cn.StatePath("tmp")
 	if err := os.MkdirAll(dir, 0o777); err != nil {

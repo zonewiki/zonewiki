@@ -1,7 +1,7 @@
 // Page moves: a page or a folder of pages to a new place, with the links
 // to them re-pointed and the commits they need (movePage, MoveFolder).
 
-package wiki
+package content
 
 import (
 	"io/fs"
@@ -24,9 +24,9 @@ import (
 // other users' drafts of the pages and task files whose links it
 // re-points are committed, and of no other: a refused move commits
 // nothing (othersFirst).
-func (cn *Content) movePage(user access.Asker, oldPath, newPath, slug, newSlug, message string, first func() error) ([]string, error) {
+func (cn *Content) MovePage(user access.Asker, oldPath, newPath, slug, newSlug, message string, first func() error) ([]string, error) {
 	moves := map[string]string{slug: newSlug}
-	changed, taken, linkErr, err := cn.moveWithLinks(user, [][2]string{{oldPath, newPath}}, moves, map[string]string{newSlug: newPath}, first)
+	changed, taken, linkErr, err := cn.MoveWithLinks(user, [][2]string{{oldPath, newPath}}, moves, map[string]string{newSlug: newPath}, first)
 	if err != nil {
 		return nil, err
 	}
@@ -93,7 +93,7 @@ func (cn *Content) MoveFolder(user access.Asker, folder, newFolder, message stri
 		touched = append(touched, p.Path, newPath)
 	}
 	// Nothing moved when one can't be, as the refusals promise.
-	changed, taken, linkErr, err := cn.moveWithLinks(user, pairs, moved, paths, first)
+	changed, taken, linkErr, err := cn.MoveWithLinks(user, pairs, moved, paths, first)
 	if err != nil {
 		return nil, nil, err
 	}

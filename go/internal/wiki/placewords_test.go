@@ -52,7 +52,7 @@ func answersOf(wk *Wiki, p Place, user Asker, dir string) placeAnswers {
 	if c, ok := wk.PlaceCrumb(p, user); ok {
 		a.crumb = c
 	}
-	if d := wk.uploadDir(p); d != "" {
+	if d := wk.UploadDir(p); d != "" {
 		rel, _ := filepath.Rel(wk.Cfg.Data, d)
 		a.uploadDir = filepath.ToSlash(rel)
 	}
@@ -174,7 +174,7 @@ func TestAPrivateSpacesPlaceIsItsFolder(t *testing.T) {
 	journal := Place{Kind: place.OfUser, Name: "alice", Space: "journal"}
 	uploads, _ := journal.Uploads()
 	got := []string{journal.Folder(), journal.Home(), uploads, journal.AddressFolder(), pagefiles.UploadRel(journal, "a b.png"),
-		pagefiles.UploadURL(journal, "a b.png"), wk.uploadDir(journal), journal.User(), journal.Author(), string(journal.ListsOwner())}
+		pagefiles.UploadURL(journal, "a b.png"), wk.UploadDir(journal), journal.User(), journal.Author(), string(journal.ListsOwner())}
 	want := []string{"spaces/~/alice/journal", "spaces/~/alice/journal/index", "spaces/~/alice/journal/_assets", "spaces/~alice/journal",
 		"spaces/~/alice/journal/_assets/a b.png", "/spaces/~alice/journal/_assets/a%20b.png",
 		filepath.Join(wk.Cfg.Data, "spaces/~/alice/journal/_assets"), "alice", "alice", "alice/journal"}

@@ -641,7 +641,7 @@ func TestSettingsPeopleAreTheirOwn(t *testing.T) {
 	// signedIn's copy, which has a disabled user sign in, has them among its people.
 	changeUser(t, wk, func(f *settingsfile.File) { f.Set("zed", "disabled", "yes") })
 	s = wk.Settings()
-	if back := wk.signedIn(s, "zed"); !slices.Contains(people.UsersWhere(back, anyUser), "zed") || slices.Contains(people.UsersWhere(s, anyUser), "zed") {
+	if back := wk.SignedIn(s, "zed"); !slices.Contains(people.UsersWhere(back, anyUser), "zed") || slices.Contains(people.UsersWhere(s, anyUser), "zed") {
 		t.Errorf("signedIn's copy: zed among its people %v, among the settings' %v", slices.Contains(people.UsersWhere(back, anyUser), "zed"), slices.Contains(people.UsersWhere(s, anyUser), "zed"))
 	}
 	s.Users["newcomer"] = &User{Name: "newcomer", Groups: []string{"dev"}}

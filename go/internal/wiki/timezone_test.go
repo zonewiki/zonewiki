@@ -28,7 +28,7 @@ func TestTheWikisDayIsItsTimezones(t *testing.T) {
 		if wk.Zone().String() != name || tasksyntax.IsoDay(wk.Today()) != day || wk.Today().Location().String() != name {
 			t.Errorf("%s: zone %s, today %s in %s", name, wk.Zone(), tasksyntax.IsoDay(wk.Today()), wk.Today().Location())
 		}
-		if d, ok := wk.parseDay(day); !ok || !d.Equal(wk.Today()) {
+		if d, ok := wk.ParseDay(day); !ok || !d.Equal(wk.Today()) {
 			t.Errorf("%s: %s read as %s, today is %s", name, day, d, wk.Today())
 		}
 		if got := wk.FmtDate(at); got != day {

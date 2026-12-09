@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/content"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/people"
@@ -95,7 +96,7 @@ func TestASpacesTitleWithALineBreakIsRefused(t *testing.T) {
 func TestAnImportsLineHoldsNoLineBreak(t *testing.T) {
 	t.Parallel()
 	for _, br := range lineBreaks {
-		if line := importLine("vault", "vault/index", "My"+br+"@other.md"); mdtext.HasLineBreak(line) {
+		if line := content.ImportLine("vault", "vault/index", "My"+br+"@other.md"); mdtext.HasLineBreak(line) {
 			t.Errorf("%q: the import's line %q", br, line)
 		}
 	}

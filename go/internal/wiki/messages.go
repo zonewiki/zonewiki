@@ -30,6 +30,7 @@ package wiki
 
 import (
 	"zonewiki/internal/access"
+	"zonewiki/internal/content"
 	saidpkg "zonewiki/internal/said"
 )
 
@@ -50,30 +51,17 @@ const (
 	// Notifications tab, and with a request refused until they confirm.
 	MsgEmailRequired      message = "Confirm your mail address to go on: this wiki asks every account for one."
 	MsgReadOnlyConnection         = access.MsgReadOnlyConnection
-	msgNoPrivate                  = access.MsgNoPrivate
 )
 
 // A list named that isn't there: a task put in it (applyList,
 // importTargetOf), a list to change (listForWrite, PinListOp,
 // FollowListOp).
 const (
-	MsgNoList message = "No list #%s"
+	MsgNoList = content.MsgNoList
 )
 
 // How many pages (pagesSaid): one, more or none.
 const (
 	msgOnePage    message = "1 page"
 	msgPagesCount message = "%d pages"
-)
-
-// Names in a row, the last after "and" (NamesAnd), and people too many to
-// name (people): the names before the last, the last; how many.
-const (
-	msgPeopleCount message = "%d people"
-)
-
-// Renaming what pages name, a tag (CheckTagRename) or a list (scanPages),
-// when a page can't be read.
-const (
-	msgRenamePageUnreadable message = "Nothing was renamed: a page can't be read (Zonewiki's log says which)"
 )

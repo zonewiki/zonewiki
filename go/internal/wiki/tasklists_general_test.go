@@ -9,6 +9,7 @@ import (
 	"slices"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/content"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
@@ -119,7 +120,7 @@ func TestOldPinsOfASpacesGeneralFollowIt(t *testing.T) {
 	}
 	pin("alice", "private/mine", "general")
 	pin("bob", "general")
-	if err := wk.repinSpaceGenerals(); err != nil {
+	if err := wk.RepinSpaceGenerals(); err != nil {
 		t.Fatal(err)
 	}
 	if got := wk.TaskFiles.ReadLists(taskmodel.UserOwner("alice")).Pinned; !slices.Equal(got, []string{"private/mine", "dev/general"}) {
@@ -158,13 +159,13 @@ func ordinaryGeneralYes(t *testing.T, op func(yes string) error) error {
 // generalNameRefusal: err is generalNameRefused's refusal of the name
 // given to a list of owner's place.
 func generalNameRefusal(err error, name string, owner access.Owner) bool {
-	return refusedWith(err, refusal.RefusedInvalid) && err.Error() == msgListGeneralNotOwner.With(name, tasksyntax.PlaceWords(owner)).String()
+	return refusedWith(err, refusal.RefusedInvalid) && err.Error() == content.MsgListGeneralNotOwner.With(name, tasksyntax.PlaceWords(owner)).String()
 }
 
 // generalMoveRefusal: err is generalNameRefused's refusal of a list
 // called name brought into owner's place (Who sees…, Make shared…).
 func generalMoveRefusal(err error, name string, owner access.Owner) bool {
-	return refusedWith(err, refusal.RefusedInvalid) && err.Error() == msgListGeneralMoveNotOwner.With(name, tasksyntax.PlaceWords(owner)).String()
+	return refusedWith(err, refusal.RefusedInvalid) && err.Error() == content.MsgListGeneralMoveNotOwner.With(name, tasksyntax.PlaceWords(owner)).String()
 }
 
 // Without users there are no owners: whoever writes makes a list called
@@ -246,14 +247,14 @@ func TestAGeneralIsMadeByItsPlacesOwnersAlone(t *testing.T) {
 		t.Errorf("bob's own list called general: %v", err)
 	}
 	garden := taskmodel.SpaceOwner("garden")
-	if err := wk.generalNameRefused(alice, tasksyntax.GeneralListName, garden, false); err != nil {
+	if err := wk.GeneralNameRefused(alice, tasksyntax.GeneralListName, garden, false); err != nil {
 		t.Fatalf("alice, garden's owner: %v", err)
 	}
 	if err := os.WriteFile(wk.StatePath(people.SpaceFilesDir, "garden"), []byte("not a setting\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	wk.ReloadSettings()
-	if err := wk.generalNameRefused(alice, tasksyntax.GeneralListName, garden, false); !generalNameRefusal(err, tasksyntax.GeneralListName, garden) {
+	if err := wk.GeneralNameRefused(alice, tasksyntax.GeneralListName, garden, false); !generalNameRefusal(err, tasksyntax.GeneralListName, garden) {
 		t.Errorf("garden's file broken, alice gives a list its name: %v", err)
 	}
 }
@@ -315,7 +316,7 @@ func TestAGeneralMovesAndIsSharedOnlyByItsPlacesOwners(t *testing.T) {
 		t.Errorf("garden's general to the main space, not alice's: %v", err)
 	}
 	makeGeneral(t, wk, taskmodel.SharedOwner)
-	if err := move(""); err == nil || err.Error() != msgListPlaceTaken.With(tasksyntax.GeneralListName, tasksyntax.PlaceWords(taskmodel.SharedOwner)).String() {
+	if err := move(""); err == nil || err.Error() != content.MsgListPlaceTaken.With(tasksyntax.GeneralListName, tasksyntax.PlaceWords(taskmodel.SharedOwner)).String() {
 		t.Errorf("garden's general to the main space, which has one: %v", err)
 	}
 	if err := move("orchard"); err != nil {
@@ -522,14 +523,14 @@ func TestAPinOfGeneralStaysWithTheMainSpacesGeneral(t *testing.T) {
 	if _, err := wk.TaskFiles.WriteListsOf(own, reg); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Remove(wk.spaceGeneralPinsPath()); err != nil && !os.IsNotExist(err) {
+	if err := os.Remove(wk.SpaceGeneralPinsPath()); err != nil && !os.IsNotExist(err) {
 		t.Fatal(err)
 	}
 	wk.SetUpTasks()
 	if got := wk.TaskFiles.ReadLists(own).Pinned; !slices.Equal(got, []string{"general"}) {
 		t.Errorf("alice's pins: %v", got)
 	}
-	if !pagefiles.Exists(wk.spaceGeneralPinsPath()) {
+	if !pagefiles.Exists(wk.SpaceGeneralPinsPath()) {
 		t.Error("no mark")
 	}
 }
@@ -551,7 +552,7 @@ func TestADisabledMembersPinOfASpacesGeneralFollowsIt(t *testing.T) {
 		}
 		wk.Settings().Users[who].Disabled = true
 	}
-	if err := wk.repinSpaceGenerals(); err != nil {
+	if err := wk.RepinSpaceGenerals(); err != nil {
 		t.Fatal(err)
 	}
 	for who, want := range map[string]string{"alice": "dev/general", "bob": "general"} {
@@ -590,7 +591,7 @@ func TestAPinOfASpacesGeneralFollowsItThoughTheStartMakesTheMainOne(t *testing.T
 		t.Fatal(err)
 	}
 	_ = os.Remove(wk.TasksCheckedPath())
-	_ = os.Remove(wk.spaceGeneralPinsPath())
+	_ = os.Remove(wk.SpaceGeneralPinsPath())
 	wk.SetUpTasks()
 	if got := wk.TaskFiles.ReadLists(own).Pinned; !slices.Equal(got, []string{"dev/general"}) {
 		t.Errorf("alice's pin of dev's general after the upgrade start: %v", got)
@@ -618,13 +619,13 @@ func TestPinsOfASpacesGeneralAreRenamedAllOrNone(t *testing.T) {
 	if err := os.WriteFile(wk.TaskFiles.ListsPath(taskmodel.UserOwner("bob")), []byte("{not json"), 0o666); err != nil {
 		t.Fatal(err)
 	}
-	if err := wk.repinSpaceGenerals(); err == nil {
+	if err := wk.RepinSpaceGenerals(); err == nil {
 		t.Fatal("no error for bob's registry")
 	}
 	if got := wk.TaskFiles.ReadLists(taskmodel.UserOwner("alice")).Pinned; !slices.Equal(got, []string{"general"}) {
 		t.Errorf("alice's pins: %v", got)
 	}
-	if pagefiles.Exists(wk.spaceGeneralPinsPath()) {
+	if pagefiles.Exists(wk.SpaceGeneralPinsPath()) {
 		t.Error("the mark is written")
 	}
 }
@@ -643,7 +644,7 @@ func repinGeneralSetUp(t *testing.T) (*Wiki, access.Owner) {
 	if _, err := wk.TaskFiles.WriteListsOf(own, reg); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Remove(wk.spaceGeneralPinsPath()); err != nil && !os.IsNotExist(err) {
+	if err := os.Remove(wk.SpaceGeneralPinsPath()); err != nil && !os.IsNotExist(err) {
 		t.Fatal(err)
 	}
 	return wk, own
@@ -672,7 +673,7 @@ func TestAPinOfGeneralStaysWhileTheMainRegistryCantBeRead(t *testing.T) {
 			if got := wk.TaskFiles.ReadLists(own).Pinned; !slices.Equal(got, []string{"general"}) {
 				t.Errorf("alice's pins: %v", got)
 			}
-			if pagefiles.Exists(wk.spaceGeneralPinsPath()) {
+			if pagefiles.Exists(wk.SpaceGeneralPinsPath()) {
 				t.Error("the mark is written")
 			}
 			if err := os.Chmod(path, 0o666); err != nil {
@@ -685,7 +686,7 @@ func TestAPinOfGeneralStaysWhileTheMainRegistryCantBeRead(t *testing.T) {
 			if got := wk.TaskFiles.ReadLists(own).Pinned; !slices.Equal(got, []string{"general"}) {
 				t.Errorf("alice's pins once mended: %v", got)
 			}
-			if !pagefiles.Exists(wk.spaceGeneralPinsPath()) {
+			if !pagefiles.Exists(wk.SpaceGeneralPinsPath()) {
 				t.Error("no mark once mended")
 			}
 		})
@@ -716,19 +717,19 @@ func TestASpacesBrokenRegistryLeavesThePinsForTheNextStart(t *testing.T) {
 	if err := os.WriteFile(path, []byte("{not json"), 0o666); err != nil {
 		t.Fatal(err)
 	}
-	if err := wk.repinSpaceGenerals(); err == nil {
+	if err := wk.RepinSpaceGenerals(); err == nil {
 		t.Error("no error for dev's registry")
 	}
 	if got := wk.TaskFiles.ReadLists(own).Pinned; !slices.Equal(got, []string{"general"}) {
 		t.Errorf("alice's pins: %v", got)
 	}
-	if pagefiles.Exists(wk.spaceGeneralPinsPath()) {
+	if pagefiles.Exists(wk.SpaceGeneralPinsPath()) {
 		t.Error("the mark is written")
 	}
 	if err := os.WriteFile(path, good, 0o666); err != nil {
 		t.Fatal(err)
 	}
-	if err := wk.repinSpaceGenerals(); err != nil {
+	if err := wk.RepinSpaceGenerals(); err != nil {
 		t.Fatal(err)
 	}
 	if got := wk.TaskFiles.ReadLists(own).Pinned; !slices.Equal(got, []string{"dev/general"}) {
@@ -774,7 +775,7 @@ func TestAStartWhosePinsArentRenamedMakesNoMainGeneral(t *testing.T) {
 		t.Fatal(err)
 	}
 	_ = os.Remove(wk.TasksCheckedPath())
-	_ = os.Remove(wk.spaceGeneralPinsPath())
+	_ = os.Remove(wk.SpaceGeneralPinsPath())
 	wk.SetUpTasks()
 	if wk.TaskFiles.ReadLists(taskmodel.SharedOwner).Find(tasksyntax.GeneralListName) != nil {
 		t.Error("the main general is made")
@@ -811,17 +812,17 @@ func repinPinGeneralOfAlice(t *testing.T) (*Wiki, access.Owner) {
 // mark (looked at once mended); then it renames the pin to dev's.
 func repinFailsThenMends(t *testing.T, wk *Wiki, own access.Owner, mend func()) {
 	t.Helper()
-	if err := wk.repinSpaceGenerals(); err == nil {
+	if err := wk.RepinSpaceGenerals(); err == nil {
 		t.Error("no error")
 	}
 	mend() // first: alice's registry is in spaces/ too
 	if got := wk.TaskFiles.ReadLists(own).Pinned; !slices.Equal(got, []string{"general"}) {
 		t.Errorf("alice's pins: %v", got)
 	}
-	if pagefiles.Exists(wk.spaceGeneralPinsPath()) {
+	if pagefiles.Exists(wk.SpaceGeneralPinsPath()) {
 		t.Error("the mark is written")
 	}
-	if err := wk.repinSpaceGenerals(); err != nil {
+	if err := wk.RepinSpaceGenerals(); err != nil {
 		t.Fatal(err)
 	}
 	if got := wk.TaskFiles.ReadLists(own).Pinned; !slices.Equal(got, []string{"dev/general"}) {

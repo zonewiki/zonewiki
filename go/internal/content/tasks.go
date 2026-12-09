@@ -3,7 +3,7 @@
 // (tasksapi.go) and the MCP tools (mcptasks.go) share, and the reading of
 // the values a write is given.
 
-package wiki
+package content
 
 import (
 	"cmp"
@@ -125,7 +125,7 @@ func (cn *Content) applyTaskFields(user access.Asker, t *access.Task, data jsono
 		func() error { return cn.applyDate(user, t, data, "due_date", "due", &t.DueDate) },
 		func() error { return tasklogic.ApplyOrder(t, data) },
 		func() error { return cn.applyList(user, t, data, fresh) },
-		func() error { return cn.applyAssignee(user, t, data) }, // after its list: a private task has none
+		func() error { return cn.ApplyAssignee(user, t, data) }, // after its list: a private task has none
 		func() error { return cn.applyFollow(user, t, data) },   // after its list too: only a shared task is followed
 		func() error { return cn.applyDate(user, t, data, "last_done", "", &t.LastDone) },
 		func() error { return cn.applyDate(user, t, data, "start_date", "start", &t.StartDate) },
@@ -352,7 +352,7 @@ func (cn *Content) sharedBy(t *access.Task, user string, takes bool) {
 // in the same write (applyList runs first). A name the task had
 // before (its history says so) is taken back as it is, so an undo of the
 // change that replaced a former assignee goes through.
-func (cn *Content) applyAssignee(user access.Asker, t *access.Task, data jsonobj.Obj) error {
+func (cn *Content) ApplyAssignee(user access.Asker, t *access.Task, data jsonobj.Obj) error {
 	if !data.Has("assignee") {
 		return nil
 	}
@@ -380,9 +380,9 @@ func (cn *Content) applyAssignee(user access.Asker, t *access.Task, data jsonobj
 		// space by its label, as the user, who sees the list, knows it.
 		p := cn.OwnerPlace(t.Owner)
 		if cn.Sees(p, access.AsUser(name)) {
-			return refusal.Refuse(msgTaskAssigneeReads, name, cn.SpaceLabel(p), t.List)
+			return refusal.Refuse(MsgTaskAssigneeReads, name, cn.SpaceLabel(p), t.List)
 		}
-		return refusal.Refuse(msgTaskAssigneeNotInGroup, name, cn.SpaceLabel(p), t.List)
+		return refusal.Refuse(MsgTaskAssigneeNotInGroup, name, cn.SpaceLabel(p), t.List)
 	}
 	cn.LogEvent(t, user.Name, "assigned", t.Assignee, name)
 	t.Assignee = name
@@ -442,7 +442,7 @@ func (cn *Content) applyFollow(user access.Asker, t *access.Task, data jsonobj.O
 // space they only read now, where they couldn't let the task go, which
 // writes it) stays in the file and is told nothing until they do again,
 // as an assignee for whom the task counts as no one's (AssigneeGone).
-func (cn *Content) followersTold(t *access.Task) []string {
+func (cn *Content) FollowersTold(t *access.Task) []string {
 	var out []string
 	s := cn.Settings()
 	for _, name := range t.Followers {
@@ -475,7 +475,7 @@ func (cn *Content) TaskAsTold(t *access.Task) *access.Task {
 		return t
 	}
 	told := *t
-	told.Followers = cn.followersTold(t)
+	told.Followers = cn.FollowersTold(t)
 	if cn.AssigneeGone(t) {
 		told.Assignee = ""
 	}
@@ -602,7 +602,7 @@ type Hooks struct {
 
 // tellTaskWritten: the hook TaskWritten told of w (Hooks).
 func (cn *Content) tellTaskWritten(w TaskWrite) {
-	cn.hooks.TaskWritten(w)
+	cn.Hooks.TaskWritten(w)
 }
 
 // updateTaskLocked: UpdateTask under the task files' lock, which the caller
@@ -799,19 +799,19 @@ func (cn *Content) AddComment(user access.Asker, id string, text string, message
 
 // NoteBrought: user imported the tasks ids.
 func (cn *Content) NoteBrought(user string, ids []string) {
-	cn.brought.Lock()
-	defer cn.brought.Unlock()
+	cn.Brought.Lock()
+	defer cn.Brought.Unlock()
 	for _, id := range ids {
-		if _, ok := cn.brought.by[id]; !ok {
-			cn.brought.order = append(cn.brought.order, id)
+		if _, ok := cn.Brought.By[id]; !ok {
+			cn.Brought.order = append(cn.Brought.order, id)
 		}
-		cn.brought.by[id] = user
+		cn.Brought.By[id] = user
 	}
-	if over := len(cn.brought.order) - tasklogic.BroughtMax; over > 0 {
-		for _, id := range cn.brought.order[:over] {
-			delete(cn.brought.by, id)
+	if over := len(cn.Brought.order) - tasklogic.BroughtMax; over > 0 {
+		for _, id := range cn.Brought.order[:over] {
+			delete(cn.Brought.By, id)
 		}
-		cn.brought.order = append([]string(nil), cn.brought.order[over:]...)
+		cn.Brought.order = append([]string(nil), cn.Brought.order[over:]...)
 	}
 }
 
@@ -822,15 +822,15 @@ func (cn *Content) NoteBrought(user string, ids []string) {
 // them); and what they imported, while Zonewiki runs (the import's undo). A
 // task someone else made is closed (Won't do), not deleted: others have
 // seen it. Asked under a change waiting too (UnderBoth).
-func (cn *Content) mayDeleteTask(user access.Asker, t *access.Task) bool {
+func (cn *Content) MayDeleteTask(user access.Asker, t *access.Task) bool {
 	if cn.UnderBoth(user, func(u access.Asker) bool {
 		return cn.SettingsUnder(u).Users == nil || t.Owner.Personal() || t.CreatedBy == u.Name || t.CreatedBy == "" || cn.OwnsTasksAt(u, cn.OwnerPlace(t.Owner))
 	}) {
 		return true
 	}
-	cn.brought.Lock()
-	defer cn.brought.Unlock()
-	return cn.brought.by[t.ID] == user.Name
+	cn.Brought.Lock()
+	defer cn.Brought.Unlock()
+	return cn.Brought.By[t.ID] == user.Name
 }
 
 // DeleteTask deletes the task id for good, as user, in a commit with
@@ -853,7 +853,7 @@ func (cn *Content) DeleteTasksLocked(user access.Asker, ids map[string]bool, mes
 	}
 	for _, t := range slices.Concat(active, closed) {
 		if ids[t.ID] {
-			if !cn.mayDeleteTask(user, t) {
+			if !cn.MayDeleteTask(user, t) {
 				return tasklogic.ErrNotYours
 			}
 			cn.RememberBy(t) // the undo restores it
@@ -1111,7 +1111,7 @@ func (cn *Content) taskUndoLocked(user access.Asker, plan []*tasklogic.TaskUndo)
 // goes back: they see it alone either way.
 func (cn *Content) mayUndoTask(user access.Asker, u *tasklogic.TaskUndo, cur *access.Task, lists map[string]tasksyntax.ListInfo) error {
 	if u.To == nil {
-		if !cn.mayDeleteTask(user, cur) {
+		if !cn.MayDeleteTask(user, cur) {
 			return refusal.Refuse(msgUndoTaskWouldDelete, u.Title())
 		}
 		return nil

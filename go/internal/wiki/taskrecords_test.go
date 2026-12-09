@@ -5,6 +5,7 @@ package wiki_test
 
 import (
 	"testing"
+	"zonewiki/internal/content"
 
 	"zonewiki/internal/access"
 	"zonewiki/internal/semantic"
@@ -14,8 +15,8 @@ import (
 )
 
 // taskRecordsByID: every task's record, by its id.
-func taskRecordsByID(wk *wiki.Wiki) map[string]*wiki.TaskRecord {
-	out := map[string]*wiki.TaskRecord{}
+func taskRecordsByID(wk *wiki.Wiki) map[string]*content.TaskRecord {
+	out := map[string]*content.TaskRecord{}
 	for _, r := range wk.TaskRecords() {
 		out[r.Task.ID] = r
 	}

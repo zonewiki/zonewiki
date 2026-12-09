@@ -6,7 +6,7 @@
 // dialog's message, the tools into a tool error. suffix follows a commit's message (the MCP
 // tools' summary and "(MCP)").
 
-package wiki
+package content
 
 import (
 	"bytes"
@@ -228,7 +228,7 @@ func (cn *Content) DeletePageOp(user access.Asker, slug, suffix string) (kept bo
 		return false, refusal.RefuseAs(refusal.RefusedProtected, msgPageHomeNotDeleted, slug)
 	}
 	keep := func() (err error) {
-		kept, err = cn.keepPending(path, slug)
+		kept, err = cn.KeepPending(path, slug)
 		return err
 	}
 	if err := cn.WriteFile(user, path, nil, keep); err != nil {
@@ -305,7 +305,7 @@ func (cn *Content) restoreText(user access.Asker, path, slug, content, short, su
 		return old, false, refusal.RefuseAs(refusal.RefusedUnchanged, msgPageAlreadyVersion, slug, short)
 	}
 	keep := func() (err error) {
-		kept, err = cn.keepPending(path, slug)
+		kept, err = cn.KeepPending(path, slug)
 		return err
 	}
 	if err := cn.WriteFile(user, path, &content, keep); err != nil {
@@ -448,7 +448,7 @@ func (cn *Content) SetAsideOp(user access.Asker, slug, mine, theirs string) erro
 		}
 	}
 	keep := func() error {
-		_, err := cn.keepPending(path, slug)
+		_, err := cn.KeepPending(path, slug)
 		return err
 	}
 	write := func(text *string, first func() error) error {
@@ -477,7 +477,7 @@ func (cn *Content) SetAsideOp(user access.Asker, slug, mine, theirs string) erro
 // user's draft, as any save (WriteDraft).
 func (cn *Content) KeepMineOp(user access.Asker, slug, path string, current *string, text string) error {
 	keep := func() error {
-		_, err := cn.keepPending(path, slug)
+		_, err := cn.KeepPending(path, slug)
 		return err
 	}
 	return cn.writeDraft(user, slug, path, current, text, false, keep)
@@ -574,7 +574,7 @@ func (cn *Content) writeDraft(user access.Asker, slug, path string, current *str
 				return err
 			}
 		}
-		return cn.commitOthersDraft(user, slug, path)
+		return cn.CommitOthersDraft(user, slug, path)
 	}
 	if current == nil || *current != text {
 		if err := cn.WriteFile(user, path, &text, others); err != nil {
@@ -611,7 +611,7 @@ func (cn *Content) ChangePageOp(user access.Asker, slug, action, suffix string, 
 		return old, "", false, err
 	}
 	keep := func() (err error) {
-		kept, err = cn.keepPending(path, slug)
+		kept, err = cn.KeepPending(path, slug)
 		return err
 	}
 	if err := cn.WriteFile(user, path, &text, keep); err != nil {
@@ -678,10 +678,10 @@ func (cn *Content) RenamePageOp(user access.Asker, slug, newSlug, suffix, yes st
 		return nil, false, err
 	}
 	keep := func() (err error) {
-		kept, err = cn.keepPending(path, slug)
+		kept, err = cn.KeepPending(path, slug)
 		return err
 	}
-	changed, err = cn.movePage(user, path, newPath, slug, newSlug, commitwords.PageRenamed.Say(slug, newSlug)+suffix, keep)
+	changed, err = cn.MovePage(user, path, newPath, slug, newSlug, commitwords.PageRenamed.Say(slug, newSlug)+suffix, keep)
 	return cn.SeenFiles(user, changed), kept, err
 }
 
@@ -741,7 +741,7 @@ func (cn *Content) CheckFolderPages(user access.Asker, folder, newFolder, yes st
 			if cn.ReadOnly(user, s) && cn.SafePath(s) != "" {
 				return nil, refusal.RefuseSaid(refusal.RefusedReadOnly, cn.ReadOnlyWhy(user, s))
 			} else if !cn.CanWrite(user, s) {
-				return nil, refusal.Refuse(msgFolderMoveNotYours, folder)
+				return nil, refusal.Refuse(MsgFolderMoveNotYours, folder)
 			}
 		}
 		np := cn.SafePath(n)
@@ -759,7 +759,7 @@ func (cn *Content) CheckFolderPages(user access.Asker, folder, newFolder, yes st
 		return nil, refusal.RefuseAs(refusal.RefusedNotFound, msgNoFolder, folder)
 	case hidden:
 		// spaces/ itself, say: it holds the spaces of others too.
-		return nil, refusal.Refuse(msgFolderMoveNotYours, folder)
+		return nil, refusal.Refuse(MsgFolderMoveNotYours, folder)
 	}
 	if len(taken) > 0 {
 		return nil, refusal.RefuseAs(refusal.RefusedExists, msgFolderMovePagesExist, strings.Join(taken, ", "))
@@ -879,7 +879,7 @@ func (cn *Content) checkTagRenameLocked(user access.Asker, tag, newName string, 
 	if !seen {
 		return nil, notFound
 	}
-	plan := &tagPlan{Old: old, name: name, owners: cn.tagOwners(user, shared)}
+	plan := &tagPlan{Old: old, name: name, owners: cn.TagOwners(user, shared)}
 	plan.merges = taken && strings.ToLower(name) != old
 	if plan.merges && !merge {
 		return nil, refusal.RefuseAs(refusal.RefusedExists, msgTagRenameMerges, name, old)
@@ -969,7 +969,7 @@ func (cn *Content) tagSeenInPages(user access.Asker, pages []pagefiles.PageFile,
 }
 
 // tagOwners: whose tasks a rename of a tag user sees writes.
-func (cn *Content) tagOwners(user access.Asker, shared bool) []access.Owner {
+func (cn *Content) TagOwners(user access.Asker, shared bool) []access.Owner {
 	owners := []access.Owner{taskmodel.SharedOwner}
 	if cn.PrivateFolder(user) != "" {
 		// A tag of their own alone: their own tasks, personal and their
@@ -1263,8 +1263,8 @@ func (cn *Content) ImportOp(user access.Asker, folder string, plan *mdimport.Pla
 	// The uploads' lock (after PagesMu and the task files' lock, before
 	// CommitMu) from the names' check to the commit: no upload takes one
 	// meanwhile.
-	cn.uploadMu.Lock()
-	defer cn.uploadMu.Unlock()
+	cn.UploadMu.Lock()
+	defer cn.UploadMu.Unlock()
 	type upload struct{ src, dest string }
 	var files []upload
 	names := map[string]bool{}
@@ -1294,7 +1294,7 @@ func (cn *Content) ImportOp(user access.Asker, folder string, plan *mdimport.Pla
 	if err != nil {
 		return 0, err
 	}
-	dir := cn.uploadDir(to.Up)
+	dir := cn.UploadDir(to.Up)
 	madeDir := !pagefiles.Exists(dir)
 	var written []string
 	removeFiles := func() {
@@ -1315,7 +1315,7 @@ func (cn *Content) ImportOp(user access.Asker, folder string, plan *mdimport.Pla
 		written = append(written, f.dest)
 		cn.Added(n)
 	}
-	pages = append(pages, PageWrite{Slug: to.home, Text: WithLineAdded(home, importLine(folder, plan.Index.Slug, from))})
+	pages = append(pages, PageWrite{Slug: to.home, Text: WithLineAdded(home, ImportLine(folder, plan.Index.Slug, from))})
 	if from == "" {
 		from = pagefiles.BaseName(folder)
 	}
@@ -1361,7 +1361,7 @@ func (cn *Content) importHome(user access.Asker, to ImportInto) (string, error) 
 // importLine: the line on the home page that links an import's index
 // ("- [[my-vault/index|My Vault]]"): its words what was imported (from),
 // without what would end the link, or else the folder's name.
-func importLine(folder, index, from string) string {
+func ImportLine(folder, index, from string) string {
 	label := strings.TrimSpace(strings.Map(func(r rune) rune {
 		switch {
 		case mdtext.LineBreak(r): // NEL, U+2028 and U+2029 too: the label stays on the home page's line
@@ -1454,14 +1454,14 @@ func (cn *Content) UndoChangesOp(user access.Asker, versions []string, suffix st
 		return nil, err
 	}
 	if check != nil {
-		if err := check(plan.done.Pages()); err != nil {
+		if err := check(plan.Done.Pages()); err != nil {
 			return nil, err
 		}
 	}
-	if err := cn.CheckRoom(plan.grows); err != nil {
+	if err := cn.CheckRoom(plan.Grows); err != nil {
 		return nil, err
 	}
-	return cn.applyUndo(user, plan, suffix)
+	return cn.ApplyUndo(user, plan, suffix)
 }
 
 // undoPlanOf: what undoing the changes versions name takes, as user asks
@@ -1473,11 +1473,11 @@ func (cn *Content) undoPlanOf(user access.Asker, versions []string) (*undoPlan, 
 	if len(versions) == 0 || len(versions) > UndoMost {
 		return nil, refusal.Refuse(msgUndoHowMany, UndoMost)
 	}
-	asked, err := cn.undoAsked(user, versions)
+	asked, err := cn.UndoAsked(user, versions)
 	if err != nil {
 		return nil, err
 	}
-	return cn.planUndo(asked)
+	return cn.PlanUndo(asked)
 }
 
 // CheckUndo: why UndoChangesOp of the same changes would be refused now,
@@ -1488,17 +1488,17 @@ func (cn *Content) CheckUndo(user access.Asker, versions []string) error {
 	if err != nil {
 		return err
 	}
-	if err := cn.CheckRoom(plan.grows); err != nil {
+	if err := cn.CheckRoom(plan.Grows); err != nil {
 		return err
 	}
-	if len(plan.tasks) > 0 {
+	if len(plan.Tasks) > 0 {
 		cn.TaskFiles.Lock()
 		defer cn.TaskFiles.Unlock()
-		tw, err := cn.taskUndoLocked(user, plan.tasks)
+		tw, err := cn.taskUndoLocked(user, plan.Tasks)
 		if err != nil {
 			return err
 		}
-		if len(plan.steps) == 0 && len(tw.Back)+len(tw.Gone)+len(tw.Returned) == 0 {
+		if len(plan.Steps) == 0 && len(tw.Back)+len(tw.Gone)+len(tw.Returned) == 0 {
 			return refusal.RefuseAs(refusal.RefusedUnchanged, msgUndoAlreadyPagesAndTasks)
 		}
 	}
@@ -1514,17 +1514,17 @@ type undoCommit struct{ sha, subject string }
 // undo; whether it can be undone without losing anything is the plan's to
 // say (planUndo).
 type undoAsk struct {
-	commits []undoCommit
-	files   []string                        // the pages and uploads the changes changed, as first found
-	how     map[string]map[string]byte      // file → commit → A, M or D
+	Commits []undoCommit
+	Files   []string                        // the pages and uploads the changes changed, as first found
+	How     map[string]map[string]byte      // file → commit → A, M or D
 	uploads map[string]place.Place          // of files, the uploads, with their places
-	tasks   map[string][]history.FileChange // commit → the task files it changed
+	Tasks   map[string][]history.FileChange // commit → the task files it changed
 }
 
 // shas: the changes, by their commits.
 func (a *undoAsk) shas() []string {
-	shas := make([]string, len(a.commits))
-	for i, c := range a.commits {
+	shas := make([]string, len(a.Commits))
+	for i, c := range a.Commits {
 		shas[i] = c.sha
 	}
 	return shas
@@ -1533,8 +1533,8 @@ func (a *undoAsk) shas() []string {
 // undoAsked: the changes versions name, as what user asks to undo: each a
 // change there is that user may undo (undoRefusal). A change named twice
 // counts once.
-func (cn *Content) undoAsked(user access.Asker, versions []string) (*undoAsk, error) {
-	a := &undoAsk{how: map[string]map[string]byte{}, uploads: map[string]place.Place{}, tasks: map[string][]history.FileChange{}}
+func (cn *Content) UndoAsked(user access.Asker, versions []string) (*undoAsk, error) {
+	a := &undoAsk{How: map[string]map[string]byte{}, uploads: map[string]place.Place{}, Tasks: map[string][]history.FileChange{}}
 	recent := cn.LatestShas(history.UndoWindow)
 	for _, v := range versions {
 		if err := a.take(cn, user, v, recent); err != nil {
@@ -1552,7 +1552,7 @@ func (a *undoAsk) take(cn *Content, user access.Asker, v string, recent map[stri
 	if !ok {
 		return refusal.RefuseAs(refusal.RefusedNotFound, msgUndoNoChange, v)
 	}
-	if slices.ContainsFunc(a.commits, func(c undoCommit) bool { return c.sha == sha }) {
+	if slices.ContainsFunc(a.Commits, func(c undoCommit) bool { return c.sha == sha }) {
 		return nil
 	}
 	changes := cn.CommitChanges(sha)
@@ -1561,7 +1561,7 @@ func (a *undoAsk) take(cn *Content, user access.Asker, v string, recent map[stri
 	}
 	for _, c := range changes {
 		if _, isTasks := cn.TaskFiles.FileOwner(c.Path); isTasks {
-			a.tasks[sha] = append(a.tasks[sha], c)
+			a.Tasks[sha] = append(a.Tasks[sha], c)
 			continue
 		}
 		if cn.CarriedWith(user, c.Path, changes) {
@@ -1570,13 +1570,13 @@ func (a *undoAsk) take(cn *Content, user access.Asker, v string, recent map[stri
 		if p, _, isUpload := cn.UploadOf(c.Path); isUpload {
 			a.uploads[c.Path] = p
 		}
-		if a.how[c.Path] == nil {
-			a.how[c.Path] = map[string]byte{}
-			a.files = append(a.files, c.Path)
+		if a.How[c.Path] == nil {
+			a.How[c.Path] = map[string]byte{}
+			a.Files = append(a.Files, c.Path)
 		}
-		a.how[c.Path][sha] = c.Kind
+		a.How[c.Path][sha] = c.Kind
 	}
-	a.commits = append(a.commits, undoCommit{sha, subject})
+	a.Commits = append(a.Commits, undoCommit{sha, subject})
 	return nil
 }
 
@@ -1628,7 +1628,7 @@ func (cn *Content) undoRefusal(user access.Asker, v, sha, subject string, change
 	short := mdtext.RunePrefix(sha, 7)
 	switch {
 	case moved:
-		return refusal.Refuse(msgUndoMovedAtUpgrade, short)
+		return refusal.Refuse(MsgUndoMovedAtUpgrade, short)
 	case repointedAtUpgrade(subject):
 		return refusal.Refuse(msgUndoUpgrade, short)
 	case !recent:
@@ -1636,7 +1636,7 @@ func (cn *Content) undoRefusal(user access.Asker, v, sha, subject string, change
 	}
 	kinds := ""
 	for _, c := range changes {
-		page, err := cn.undoFileRefusal(user, v, short, c, changes, none)
+		page, err := cn.UndoFileRefusal(user, v, short, c, changes, none)
 		if err != nil {
 			return err
 		}
@@ -1668,7 +1668,7 @@ func (cn *Content) undoSeen(user access.Asker, sha string, changes []history.Fil
 // undoFileRefusal: why user may not undo the change c of a commit (short:
 // its short hash; none: the refusal of a change that isn't there), nil
 // when they may; page: c is a page's, whose kind tells a page moved.
-func (cn *Content) undoFileRefusal(user access.Asker, v, short string, c history.FileChange, changes []history.FileChange, none error) (page bool, err error) {
+func (cn *Content) UndoFileRefusal(user access.Asker, v, short string, c history.FileChange, changes []history.FileChange, none error) (page bool, err error) {
 	if owner, isTasks := cn.TaskFiles.FileOwner(c.Path); isTasks {
 		return false, cn.MayWriteTasksAt(user, cn.OwnerPlace(owner))
 	}
@@ -1699,8 +1699,8 @@ func (cn *Content) undoFileRefusal(user access.Asker, v, short string, c history
 // undoStep: a page or an upload an undo writes: its text or bytes before
 // the changes, or nothing where they made it.
 type undoStep struct {
-	slug, path string
-	text       *string // nil: the page or upload is taken away
+	Slug, Path string
+	Text       *string // nil: the page or upload is taken away
 	upload     string  // an upload: its path in the wiki, and its
 	newest     string  // latest commit, one of these changes
 }
@@ -1713,10 +1713,10 @@ type undoStep struct {
 // be looked at; applyUndo does it.
 type undoPlan struct {
 	commits []undoCommit
-	steps   []undoStep
-	grows   int64
-	tasks   []*tasklogic.TaskUndo
-	done    *history.Undone
+	Steps   []undoStep
+	Grows   int64
+	Tasks   []*tasklogic.TaskUndo
+	Done    *history.Undone
 }
 
 // shas: the changes, by their commits.
@@ -1729,7 +1729,7 @@ func (p *undoPlan) shas() []string {
 }
 
 // message: the undo's commit message, without what the door adds to it.
-func (p *undoPlan) message() string {
+func (p *undoPlan) Message() string {
 	if len(p.commits) == 1 {
 		return commitwords.ChangeUndone.Say(mdtext.RunePrefix(p.commits[0].sha, 7), p.commits[0].subject)
 	}
@@ -1746,28 +1746,28 @@ func (p *undoPlan) message() string {
 // task as before the first of them that changed it, read from the history
 // (taskUndoPlan). Refused where there is nothing left to put back. Nothing
 // is written.
-func (cn *Content) planUndo(a *undoAsk) (*undoPlan, error) {
-	plan := &undoPlan{commits: a.commits, done: &history.Undone{}}
-	history, dirty := cn.undoLookups(a.shas(), len(a.files))
-	for _, rel := range a.files {
+func (cn *Content) PlanUndo(a *undoAsk) (*undoPlan, error) {
+	plan := &undoPlan{commits: a.Commits, Done: &history.Undone{}}
+	history, dirty := cn.undoLookups(a.shas(), len(a.Files))
+	for _, rel := range a.Files {
 		if err := plan.file(cn, a, rel, history, dirty); err != nil {
 			return nil, err
 		}
 	}
-	if len(a.tasks) > 0 {
+	if len(a.Tasks) > 0 {
 		var shas []string
-		for _, c := range a.commits {
-			if a.tasks[c.sha] != nil {
+		for _, c := range a.Commits {
+			if a.Tasks[c.sha] != nil {
 				shas = append(shas, c.sha)
 			}
 		}
 		var err error
-		if plan.tasks, err = cn.taskUndoPlan(shas, a.tasks); err != nil {
+		if plan.Tasks, err = cn.taskUndoPlan(shas, a.Tasks); err != nil {
 			return nil, err
 		}
 	}
-	if len(plan.steps) == 0 && len(plan.tasks) == 0 {
-		if len(a.tasks) > 0 {
+	if len(plan.Steps) == 0 && len(plan.Tasks) == 0 {
+		if len(a.Tasks) > 0 {
 			return nil, refusal.RefuseAs(refusal.RefusedUnchanged, msgUndoAlreadyPagesAndTasks)
 		}
 		return nil, refusal.RefuseAs(refusal.RefusedUnchanged, msgUndoAlreadyPages)
@@ -1788,7 +1788,7 @@ func (p *undoPlan) file(cn *Content, a *undoAsk, rel string, history history.Fil
 			return refusal.Refuse(msgUndoNotAnUpload, rel)
 		}
 	}
-	ours := a.how[rel]
+	ours := a.How[rel]
 	last := cn.HistoryOf(history, rel, len(ours))
 	for _, sha := range last {
 		if _, is := ours[sha]; !is {
@@ -1821,13 +1821,13 @@ func (p *undoPlan) upload(cn *Content, rel, path, newest, oldest string, added b
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
-	s := undoStep{slug: rel, path: path, upload: rel, newest: newest}
+	s := undoStep{Slug: rel, Path: path, upload: rel, newest: newest}
 	if added {
 		if !there {
 			return nil
 		}
-		p.steps = append(p.steps, s)
-		p.done.FilesGone = append(p.done.FilesGone, rel)
+		p.Steps = append(p.Steps, s)
+		p.Done.FilesGone = append(p.Done.FilesGone, rel)
 		return nil
 	}
 	before, ok := cn.GitBlob(oldest+"^", rel)
@@ -1838,10 +1838,10 @@ func (p *undoPlan) upload(cn *Content, rel, path, newest, oldest string, added b
 		return nil
 	}
 	text := string(before)
-	s.text = &text
-	p.steps = append(p.steps, s)
-	p.grows += int64(len(before) - len(current))
-	p.done.FilesBack = append(p.done.FilesBack, rel)
+	s.Text = &text
+	p.Steps = append(p.Steps, s)
+	p.Grows += int64(len(before) - len(current))
+	p.Done.FilesBack = append(p.Done.FilesBack, rel)
 	return nil
 }
 
@@ -1860,8 +1860,8 @@ func (p *undoPlan) page(cn *Content, slug, path, oldest string, made bool) error
 		if cn.IsProtected(slug) {
 			return refusal.RefuseAs(refusal.RefusedProtected, msgPageHomeNotDeleted, slug)
 		}
-		p.steps = append(p.steps, undoStep{slug: slug, path: path})
-		p.done.Gone = append(p.done.Gone, slug)
+		p.Steps = append(p.Steps, undoStep{Slug: slug, Path: path})
+		p.Done.Gone = append(p.Done.Gone, slug)
 		return nil
 	}
 	before, ok := cn.GitShow(oldest+"^", path)
@@ -1871,28 +1871,28 @@ func (p *undoPlan) page(cn *Content, slug, path, oldest string, made bool) error
 	if current != nil && *current == before {
 		return nil
 	}
-	p.steps = append(p.steps, undoStep{slug: slug, path: path, text: &before})
-	p.done.Back = append(p.done.Back, slug)
+	p.Steps = append(p.Steps, undoStep{Slug: slug, Path: path, Text: &before})
+	p.Done.Back = append(p.Done.Back, slug)
 	return nil
 }
 
 // applyUndo does what plan says, in one commit: the tasks checked and put
 // back under the task files' lock, the uploads checked once more under
 // theirs, then every page and upload written.
-func (cn *Content) applyUndo(user access.Asker, plan *undoPlan, suffix string) (*history.Undone, error) {
-	done, message := plan.done, plan.message()
+func (cn *Content) ApplyUndo(user access.Asker, plan *undoPlan, suffix string) (*history.Undone, error) {
+	done, message := plan.Done, plan.Message()
 	var tw *tasklogic.TaskUndoWrite
-	if len(plan.tasks) > 0 {
+	if len(plan.Tasks) > 0 {
 		// The task files' lock before the first page is written (PagesMu,
 		// then TaskFiles.Lock, then CommitMu): the tasks are checked
 		// exactly, and the pages go into the tasks' commit.
 		cn.TaskFiles.Lock()
 		defer cn.TaskFiles.Unlock()
 		var err error
-		if tw, err = cn.taskUndoLocked(user, plan.tasks); err != nil {
+		if tw, err = cn.taskUndoLocked(user, plan.Tasks); err != nil {
 			return nil, err
 		}
-		if len(plan.steps) == 0 && len(tw.Back)+len(tw.Gone)+len(tw.Returned) == 0 {
+		if len(plan.Steps) == 0 && len(tw.Back)+len(tw.Gone)+len(tw.Returned) == 0 {
 			return nil, refusal.RefuseAs(refusal.RefusedUnchanged, msgUndoAlreadyPagesAndTasks)
 		}
 		done.TasksBack, done.TasksGone, done.TasksReturned = tw.Back, tw.Gone, tw.Returned
@@ -1902,14 +1902,14 @@ func (cn *Content) applyUndo(user access.Asker, plan *undoPlan, suffix string) (
 		// the task files' lock, before CommitMu, as StoreUpload takes it
 		// before its commit): each still as these changes left it, so one
 		// uploaded meanwhile isn't overwritten.
-		cn.uploadMu.Lock()
-		defer cn.uploadMu.Unlock()
+		cn.UploadMu.Lock()
+		defer cn.UploadMu.Unlock()
 		history, dirty := cn.undoLookups(plan.shas(), uploads)
-		for _, s := range plan.steps {
+		for _, s := range plan.Steps {
 			if s.upload == "" {
 				continue
 			}
-			if last := cn.HistoryOf(history, s.upload, 1); len(last) != 1 || last[0] != s.newest || dirty.has(cn, s.upload, s.path) {
+			if last := cn.HistoryOf(history, s.upload, 1); len(last) != 1 || last[0] != s.newest || dirty.has(cn, s.upload, s.Path) {
 				return nil, refusal.RefuseAs(refusal.RefusedConflict, msgUndoChangedSince, s.upload)
 			}
 		}
@@ -1918,7 +1918,7 @@ func (cn *Content) applyUndo(user access.Asker, plan *undoPlan, suffix string) (
 	if err != nil {
 		return nil, err
 	}
-	if len(plan.steps) > 0 {
+	if len(plan.Steps) > 0 {
 		cn.ForgetUsage()
 	}
 	// The undo's commit as git named it when it made it, under CommitMu:
@@ -1939,10 +1939,10 @@ func (cn *Content) applyUndo(user access.Asker, plan *undoPlan, suffix string) (
 // write: the plan's pages and uploads written or taken away by user
 // (WriteFiles); the paths it was to write, for the commit.
 func (p *undoPlan) write(cn *Content, user access.Asker) ([]string, error) {
-	paths := make([]string, len(p.steps))
-	files := make([]pagefiles.FileWrite, len(p.steps))
-	for i, s := range p.steps {
-		paths[i], files[i] = s.path, pagefiles.FileWrite{Path: s.path, Text: s.text}
+	paths := make([]string, len(p.Steps))
+	files := make([]pagefiles.FileWrite, len(p.Steps))
+	for i, s := range p.Steps {
+		paths[i], files[i] = s.Path, pagefiles.FileWrite{Path: s.Path, Text: s.Text}
 	}
 	if _, failed, err := cn.WriteFiles(user, FileWrites{Files: files}); err != nil || failed != nil {
 		return nil, errors.Join(err, failed)
@@ -1990,7 +1990,7 @@ func (u uncommitted) has(cn *Content, rel, path string) bool {
 // (A write that continues the text, an auto-save or a checkbox, commits
 // only another user's draft: commitOthersDraft.) A commit that fails
 // stops the write: the text would be lost.
-func (cn *Content) keepPending(path, slug string) (bool, error) {
+func (cn *Content) KeepPending(path, slug string) (bool, error) {
 	rel, ok := cn.WikiRel(path)
 	if path == "" || !ok || !pagefiles.Exists(path) {
 		return false, nil

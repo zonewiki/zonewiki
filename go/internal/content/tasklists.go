@@ -8,7 +8,7 @@
 // (make, rename, delete, share, pin, settings), which the routes and the
 // MCP tools share.
 
-package wiki
+package content
 
 import (
 	"errors"
@@ -21,6 +21,7 @@ import (
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
+	saidpkg "zonewiki/internal/said"
 	"zonewiki/internal/store"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/tasklogic"
@@ -456,7 +457,7 @@ func (cn *Content) newListAsked(user access.Asker, name string, private bool, gr
 	if err := cn.MayPutAt(user, owner); err != nil {
 		return "", owner, err
 	}
-	if err := cn.generalNameRefused(user, list, owner, false); err != nil {
+	if err := cn.GeneralNameRefused(user, list, owner, false); err != nil {
 		return "", owner, err
 	}
 	return list, owner, nil
@@ -471,14 +472,14 @@ func (cn *Content) newListAsked(user access.Asker, name string, private bool, gr
 // it, so it is invalid (Refuse), which the dialogs say again in place;
 // brought: the list comes there by its name (Who sees…, Make shared…),
 // so no other name is chosen.
-func (cn *Content) generalNameRefused(user access.Asker, name string, owner access.Owner, brought bool) error {
+func (cn *Content) GeneralNameRefused(user access.Asker, name string, owner access.Owner, brought bool) error {
 	switch {
 	case !tasksyntax.IsGeneral(name) || owner.Personal() || cn.OwnsTasksAt(user, cn.OwnerPlace(owner)):
 		return nil
 	case brought:
-		return refusal.Refuse(msgListGeneralMoveNotOwner, name, tasksyntax.PlaceWords(owner))
+		return refusal.Refuse(MsgListGeneralMoveNotOwner, name, tasksyntax.PlaceWords(owner))
 	}
-	return refusal.Refuse(msgListGeneralNotOwner, name, tasksyntax.PlaceWords(owner))
+	return refusal.Refuse(MsgListGeneralNotOwner, name, tasksyntax.PlaceWords(owner))
 }
 
 // newListOwner: whose a new list is by CreateListOp's private and group:
@@ -666,7 +667,7 @@ func (cn *Content) EnsureGeneralLocked(owner access.Owner) (string, error) {
 		return "", nil
 	}
 	if owner.Personal() {
-		return "", refusal.RefuseAs(refusal.RefusedConflict, msgListsChanged)
+		return "", refusal.RefuseAs(refusal.RefusedConflict, MsgListsChanged)
 	}
 	paths, err := cn.TaskFiles.WriteListsOf(owner, reg)
 	if err != nil || len(paths) == 0 {
@@ -741,11 +742,11 @@ func (cn *Content) DeleteListOp(user access.Asker, ref, to string, wontDo bool, 
 	if err != nil {
 		return 0, err
 	}
-	plan, err := cn.planListDelete(user, l, target, wontDo, yes)
+	plan, err := cn.PlanListDelete(user, l, target, wontDo, yes)
 	if err != nil {
 		return 0, err
 	}
-	return cn.applyListDelete(user, plan, suffix)
+	return cn.ApplyListDelete(user, plan, suffix)
 }
 
 // CheckListDelete: why DeleteListOp of the same list, target and choices
@@ -799,7 +800,7 @@ func (cn *Content) ListDeleteAsked(user access.Asker, ref, to string) (tasksynta
 // taken out of its owner's registry (with general made for its tasks when
 // they go there and there is none), its open tasks closed with wontDo, its
 // tasks moved, and the refs to it dropped. Nothing is written.
-func (cn *Content) planListDelete(user access.Asker, l tasksyntax.ListInfo, target *tasksyntax.ListInfo, wontDo bool, yes string) (*tasksyntax.ListDeletePlan, error) {
+func (cn *Content) PlanListDelete(user access.Asker, l tasksyntax.ListInfo, target *tasksyntax.ListInfo, wontDo bool, yes string) (*tasksyntax.ListDeletePlan, error) {
 	active, closed, err := cn.TaskFiles.ReadForWriteLocked(user)
 	if err != nil {
 		return nil, err
@@ -889,7 +890,7 @@ func (cn *Content) listDeleteTarget(l tasksyntax.ListInfo, target *tasksyntax.Li
 // registries in Zonewiki's commits right after (listFilesApart); then
 // nobody follows the list any more. Returns how many tasks
 // moved.
-func (cn *Content) applyListDelete(user access.Asker, plan *tasksyntax.ListDeletePlan, suffix string) (int, error) {
+func (cn *Content) ApplyListDelete(user access.Asker, plan *tasksyntax.ListDeletePlan, suffix string) (int, error) {
 	l, n := plan.List, plan.Moved
 	var paths []string
 	for _, o := range plan.Writes {
@@ -938,7 +939,7 @@ func (cn *Content) listShareAsked(user access.Asker, ref, group, yes string) (l 
 	case tasksyntax.RegTaken(cn.TaskFiles.ReadLists(to), l.Name):
 		err = refusal.RefuseAs(refusal.RefusedExists, msgListSharedExists, l.Name)
 	default:
-		err = cn.generalNameRefused(user, l.Name, to, true)
+		err = cn.GeneralNameRefused(user, l.Name, to, true)
 	}
 	if err != nil {
 		return
@@ -1003,7 +1004,7 @@ func (cn *Content) MoveListTo(user access.Asker, l tasksyntax.ListInfo, to acces
 	from, dest := plan.regs[l.Owner], plan.regs[to]
 	entry := from.Find(l.Name)
 	if entry == nil || dest.Find(l.Name) != nil {
-		return refusal.RefuseAs(refusal.RefusedConflict, msgListsChanged)
+		return refusal.RefuseAs(refusal.RefusedConflict, MsgListsChanged)
 	}
 	if err := plan.scanTasks(cn); err != nil {
 		return err
@@ -1058,7 +1059,7 @@ func (cn *Content) MoveListTo(user access.Asker, l tasksyntax.ListInfo, to acces
 func (cn *Content) newMovePlan(user access.Asker, l tasksyntax.ListInfo, to access.Owner) (*listRenamePlan, error) {
 	if cn.TaskFiles.WritesLists(user, l.Owner, to) != nil {
 		// The door asked who writes where already: what differs now are the places since.
-		return nil, refusal.RefuseAs(refusal.RefusedConflict, msgListsChanged)
+		return nil, refusal.RefuseAs(refusal.RefusedConflict, MsgListsChanged)
 	}
 	return cn.newListPlan(user, l, to, l.Name)
 }
@@ -1225,10 +1226,10 @@ func (cn *Content) listPlaceAsked(user access.Asker, ref, group, yes string) (l 
 		return
 	}
 	if tasksyntax.RegTaken(cn.TaskFiles.ReadLists(to), l.Name) {
-		err = refusal.Refuse(msgListPlaceTaken, l.Name, tasksyntax.PlaceWords(to))
+		err = refusal.Refuse(MsgListPlaceTaken, l.Name, tasksyntax.PlaceWords(to))
 		return
 	}
-	if err = cn.generalNameRefused(user, l.Name, to, true); err != nil {
+	if err = cn.GeneralNameRefused(user, l.Name, to, true); err != nil {
 		return
 	}
 	if active, closed, err = cn.TaskFiles.ReadForWriteLocked(user); err != nil {
@@ -1245,13 +1246,13 @@ func (cn *Content) listPlaceAsked(user access.Asker, ref, group, yes string) (l 
 // takes them from and to by name, and the lists it goes between with
 // their roles (MoveQuestion), where its words say a few of them.
 type AskError struct {
-	said
+	saidpkg.Said
 	Facts string
 	name  string // what a yes to a move names (Yes): where the task or list goes; "" for other questions
 }
 
 // Text: the question for the user, the key's text with its values.
-func (e *AskError) Text() string { return e.said.String() }
+func (e *AskError) Text() string { return e.Said.String() }
 
 func (e *AskError) Error() string { return e.Text() }
 
@@ -1296,7 +1297,7 @@ func (cn *Content) SetListSettingsOp(user access.Asker, ref string, set map[stri
 	}
 	entry := reg.Find(l.Name)
 	if entry == nil {
-		return refusal.RefuseAs(refusal.RefusedConflict, msgListsChanged)
+		return refusal.RefuseAs(refusal.RefusedConflict, MsgListsChanged)
 	}
 	for k, v := range set {
 		if v == "" {

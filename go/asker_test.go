@@ -33,7 +33,7 @@ import (
 func TestAskersAreMadeInFewPlaces(t *testing.T) {
 	// Where AsUser is called, and for whom.
 	asUserIn := []string{
-		"applyAssignee",  // the new assignee who doesn't write there: do they see the task's list
+		"ApplyAssignee",  // the new assignee who doesn't write there: do they see the task's list
 		"canHaveNews",    // a user, by their seen-file: the tasks that can have news for them
 		"digestFor",      // who the morning's mail goes to: what is new for them, of what they see
 		"followerTold",   // one follower, by the task's file: do they see the task
@@ -113,7 +113,7 @@ func TestAskersAreMadeInFewPlaces(t *testing.T) {
 func TestWhatIsTheirsIsAskedInOnePlace(t *testing.T) {
 	// file: the lines there that may, each said why.
 	allowed := map[string][]string{
-		"internal/wiki/merge.go":    {`owner != "" && owner != user.Name`},                                                                                                 // whose a draft is: its author, for the commit
+		"internal/content/merge.go": {`owner != "" && owner != user.Name`},                                                                                                 // whose a draft is: its author, for the commit
 		"internal/web/groupsweb.go": {"LatestSettings().MemberOf(userOf(r).Name, g)", "s.GroupsOf(user.Name)", "s.MemberOf(user.Name, g)", "s.MemberOf(user.Name, group)"}, // the Groups page: who is in which, for the person in the browser
 	}
 	// An owner made of an asker's name (taskmodel.UserOwner) and compared is
@@ -219,7 +219,7 @@ func isRequestsAsker(e ast.Expr) bool {
 }
 
 // packagePaths: the files of the folders held (heldFolders), tests too, by
-// their paths from go/ (main.go, internal/wiki/pages.go), for a guard that
+// their paths from go/ (main.go, internal/content/pages.go), for a guard that
 // reads their text: the code the guards hold. A folder with none fails the
 // test, so that such a guard can't pass by reading nothing there.
 func packagePaths(t *testing.T) []string {

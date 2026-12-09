@@ -20,6 +20,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+	"zonewiki/internal/content"
 	"zonewiki/internal/semantic"
 	"zonewiki/internal/store"
 )
@@ -91,7 +92,7 @@ type Wiki struct {
 	// the store and the access layer it embeds. Embedded, so its fields and
 	// methods are the wiki's, and the store's and access's through it
 	// (wk.PagesMu, wk.Cfg, wk.TaskFiles, wk.CanSee(…)); made by NewWiki.
-	*Content
+	*content.Content
 
 	// Semantic is the index ZONE_SEMANTIC_SEARCH turns on, nil when it is
 	// off: then search is by keywords only and pages have no Related
@@ -129,7 +130,7 @@ type Wiki struct {
 	// is taken before TaskRecs.Mu, never after.
 	TaskDocs struct {
 		Mu   sync.Mutex
-		of   []*TaskRecord
+		of   []*content.TaskRecord
 		Docs []*SearchDoc
 		Done bool
 	}
@@ -215,7 +216,7 @@ func NewWiki() *Wiki {
 		ChunkIndexCache:  IndexCache{File: "sections.idx"},
 	}
 	st := store.New(wk.committed, wk.settingsTaken)
-	wk.Content = newContent(st, Hooks{TaskWritten: wk.taskWritten})
+	wk.Content = content.New(st, content.Hooks{TaskWritten: wk.taskWritten})
 
 	wk.SignupsByClient, wk.SignupsInAll = newHourlyCap(signupsPerClient), newHourlyCap(signupsPerHour)
 	wk.linksMade = newHourlyCap(LinksPerHour)

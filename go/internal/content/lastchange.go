@@ -6,7 +6,7 @@
 // repository moved: never git per result, nor the history per search.
 // Beside it what git says of a page for its view (ChangeFacts).
 
-package wiki
+package content
 
 import (
 	"context"
@@ -192,10 +192,10 @@ func (cn *Content) scanLastCommits(repo gitrepo.Repo, want map[string]bool) (str
 		return head, pages, nil // no commit yet, or no page
 	}
 	names := map[string]string{}
-	cn.lastCommitGits.Add(1)
+	cn.LastCommitGits.Add(1)
 	res := repo.Stream(context.Background(), gitrepo.Call{Timeout: history.ScanTimeout}, func(out io.Reader) bool {
 		return history.EachLogRecord(out, func(r history.LogRecord) bool {
-			cn.scannedCommits.Add(1)
+			cn.ScannedCommits.Add(1)
 			c, ok := history.LastCommitOf(r.Head, names)
 			for i := 0; ok && i+1 < len(r.Fields); i += 2 {
 				name := r.Fields[i+1]
@@ -258,13 +258,13 @@ func (cn *Content) lastCommitsSince(head, now string) bool {
 
 // headOf: the commit a repository is at; "" for none yet.
 func (cn *Content) headOf(repo gitrepo.Repo) string {
-	cn.lastCommitGits.Add(1)
+	cn.LastCommitGits.Add(1)
 	r := repo.Run(context.Background(), gitrepo.Call{Timeout: history.GitTimeout}, "rev-parse", "-q", "--verify", "HEAD^{commit}")
 	return strings.TrimSpace(r.Stdout)
 }
 
 // lastCommitGit: RunGit, counted.
 func (cn *Content) lastCommitGit(args ...string) store.GitResult {
-	cn.lastCommitGits.Add(1)
+	cn.LastCommitGits.Add(1)
 	return cn.RunGit(args...)
 }

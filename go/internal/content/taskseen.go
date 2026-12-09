@@ -1,7 +1,7 @@
 // What a user has seen of the tasks' news (Updates in docs/spec/tasks.md):
 // kept beside the tasks, in Zonewiki's folder, not in them.
 
-package wiki
+package content
 
 import (
 	"cmp"
@@ -63,10 +63,10 @@ func (cn *Content) SeenPath(user string) string {
 // locked). A file that can't be read is no looks.
 func (cn *Content) loadSeen() {
 	dir := cn.seenDir()
-	if cn.seenStore.by != nil && cn.seenStore.dir == dir {
+	if cn.seenStore.By != nil && cn.seenStore.dir == dir {
 		return
 	}
-	cn.seenStore.dir, cn.seenStore.by, cn.seenStore.version = dir, map[string]map[string]Look{}, map[string]int64{}
+	cn.seenStore.dir, cn.seenStore.By, cn.seenStore.version = dir, map[string]map[string]Look{}, map[string]int64{}
 	cn.seenStore.byTask = map[string]map[string]Look{}
 	entries, _ := os.ReadDir(dir)
 	for _, e := range entries {
@@ -80,7 +80,7 @@ func (cn *Content) loadSeen() {
 		}
 		seen := map[string]Look{}
 		if json.Unmarshal(raw, &seen) == nil {
-			cn.seenStore.by[user] = seen
+			cn.seenStore.By[user] = seen
 			for id, at := range seen {
 				cn.noteSeen(id, user, at)
 			}
@@ -157,26 +157,26 @@ func (cn *Content) setLook(user, id string, change func(had Look, ok bool) (at L
 	defer cn.seenWrite.Unlock()
 	cn.seenStore.Lock()
 	cn.loadSeen()
-	if cn.seenStore.by[user] == nil {
-		cn.seenStore.by[user] = map[string]Look{}
+	if cn.seenStore.By[user] == nil {
+		cn.seenStore.By[user] = map[string]Look{}
 	}
-	had, ok := cn.seenStore.by[user][id]
+	had, ok := cn.seenStore.By[user][id]
 	if at, keep := change(had, ok); keep {
-		cn.seenStore.by[user][id] = at
+		cn.seenStore.By[user][id] = at
 		cn.noteSeen(id, user, at)
 	} else {
-		delete(cn.seenStore.by[user], id)
+		delete(cn.seenStore.By[user], id)
 		delete(cn.seenStore.byTask[id], user)
 	}
 	cn.seenStore.version[user]++
-	many := len(cn.seenStore.by[user]) > seenKept
+	many := len(cn.seenStore.By[user]) > seenKept
 	cn.seenStore.Unlock()
 	var keep map[string]bool
 	if many {
 		keep = cn.canHaveNews(user) // reads the tasks: not under seenStore's lock
 	}
 	cn.seenStore.Lock()
-	seen := cn.seenStore.by[user]
+	seen := cn.seenStore.By[user]
 	for id := range seen {
 		if keep != nil && !keep[id] {
 			delete(seen, id)
@@ -217,7 +217,7 @@ func (cn *Content) canHaveNews(user string) map[string]bool {
 // (newsFor) and what the API answers, so the browser's rule and a task's
 // History ("Seen · anna") have them as they always did. A "seen" entry in
 // the task's file (written there by hand or by an import) is none.
-func (cn *Content) historyWithSeen(t *access.Task) []HistoryEntry {
+func (cn *Content) HistoryWithSeen(t *access.Task) []HistoryEntry {
 	if t.Private() {
 		return t.History
 	}

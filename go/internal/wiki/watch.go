@@ -15,6 +15,7 @@ import (
 	"strings"
 	"time"
 	"zonewiki/internal/access"
+	"zonewiki/internal/content"
 	"zonewiki/internal/history"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/oplog"
@@ -22,9 +23,9 @@ import (
 )
 
 // keep: the MarkReadUndo to note something in, made when there is none.
-func keep(w *Watched, wk *Wiki) *MarkReadUndo {
+func keep(w *Watched, wk *Wiki) *content.MarkReadUndo {
 	if w.Read == nil {
-		w.Read = &MarkReadUndo{}
+		w.Read = &content.MarkReadUndo{}
 	}
 	if w.Read.Mentions == nil {
 		w.Read.Mentions = map[string]PageMention{}
@@ -162,7 +163,7 @@ func changesSince(w Watched, wk *Wiki, user access.Asker, slug string) (n int, b
 			base = e.Sha
 			break
 		}
-		if OwnChange(user, e.Author, e.Assistant) {
+		if content.OwnChange(user, e.Author, e.Assistant) {
 			continue
 		}
 		n++
@@ -278,7 +279,7 @@ func (wk *Wiki) SetWatch(user access.Asker, key string, on bool) {
 		case on && !has:
 			w.Watch[key] = wk.Now().Unix()
 			if _, covered := w.Seen[key]; !covered && last.Sha != "" {
-				w.Seen[key] = SeenAt{last.At, last.Sha}
+				w.Seen[key] = SeenAt{At: last.At, Sha: last.Sha}
 			}
 		case !on && has:
 			delete(w.Watch, key)
@@ -300,7 +301,7 @@ func (wk *Wiki) LookedAt(rq *Req, slug string) {
 	}
 	rq.WatchNews = nil
 	wk.ChangeWatches(rq.Who().Name, func(w *Watched) bool {
-		w.Seen[slug] = SeenAt{c.At, c.Sha}
+		w.Seen[slug] = SeenAt{At: c.At, Sha: c.Sha}
 		return true
 	})
 }
@@ -337,7 +338,7 @@ func (wk *Wiki) ReadWatched(rq *Req, slugs ...string) {
 		back := keep(w, wk)
 		for slug, c := range news {
 			back.Seen[slug] = w.Seen[slug]
-			w.Seen[slug] = SeenAt{c.At, c.Sha}
+			w.Seen[slug] = SeenAt{At: c.At, Sha: c.Sha}
 		}
 		return true
 	})

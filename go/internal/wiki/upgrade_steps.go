@@ -28,6 +28,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/commitwords"
+	"zonewiki/internal/content"
 	"zonewiki/internal/history"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/oplog"
@@ -219,7 +220,7 @@ func (m *spacesMove) imageLinks(text, source, newSource string) string {
 		} else if source == newSource {
 			return s
 		}
-		return g[1] + pagefiles.RelPath(target, SlashDir(newSource))
+		return g[1] + pagefiles.RelPath(target, content.SlashDir(newSource))
 	})
 	if out == masked {
 		return text
@@ -389,7 +390,7 @@ func (wk *Wiki) renameFormerFolders(m *spacesMove) error {
 			continue // moved by the start that stopped
 		}
 		err := os.MkdirAll(filepath.Dir(to), 0o777)
-		if err == nil && IsEmptyFolder(to) {
+		if err == nil && content.IsEmptyFolder(to) {
 			err = os.RemoveAll(to) // folders alone, no file: nothing of anyone's
 		}
 		if err == nil {
@@ -555,7 +556,7 @@ func (wk *Wiki) spacesCommits(m *spacesMove) [2]spacesCommit {
 	for _, u := range tasksyntax.SortedKeys(m.Pins) {
 		links = append(links, wk.TaskFiles.ListsPath(taskmodel.UserOwner(u)))
 	}
-	return [2]spacesCommit{{message: spacesMoveMessage, paths: moved, noted: &m.Commit}, {message: SpacesLinksMessage, paths: links, noted: &m.Linked}}
+	return [2]spacesCommit{{message: spacesMoveMessage, paths: moved, noted: &m.Commit}, {message: content.SpacesLinksMessage, paths: links, noted: &m.Linked}}
 }
 
 // commitSpacesMove makes the move's commit i (spacesCommits) where it
@@ -740,7 +741,7 @@ func (wk *Wiki) spacesLinked(m *spacesMove) (bool, error) {
 		return false, err
 	}
 	return m.Linked != "" && wk.RunGit("merge-base", "--is-ancestor", m.Linked, "HEAD").Code == 0 ||
-		m.madeBySubject(wk.headCommit(), SpacesLinksMessage), nil
+		m.madeBySubject(wk.headCommit(), content.SpacesLinksMessage), nil
 }
 
 // spacesPagesWritten: each page with a new text holds it, or is kept.
@@ -808,12 +809,12 @@ func (wk *Wiki) stateToSpaces(m *spacesMove) error {
 func (wk *Wiki) watchesToSpaces(m *spacesMove) {
 	for _, user := range wk.Watchers() {
 		wk.ChangeWatches(user, func(w *Watched) bool {
-			changed := MoveMapKeys(w.Watch, m.moved)
-			changed = MoveMapKeys(w.Seen, m.moved) || changed
-			changed = MoveMapKeys(w.Mentions, m.moved) || changed
+			changed := content.MoveMapKeys(w.Watch, m.moved)
+			changed = content.MoveMapKeys(w.Seen, m.moved) || changed
+			changed = content.MoveMapKeys(w.Mentions, m.moved) || changed
 			if w.Read != nil {
-				changed = MoveMapKeys(w.Read.Mentions, m.moved) || changed
-				changed = MoveMapKeys(w.Read.Seen, m.moved) || changed
+				changed = content.MoveMapKeys(w.Read.Mentions, m.moved) || changed
+				changed = content.MoveMapKeys(w.Read.Seen, m.moved) || changed
 			}
 			return changed
 		})

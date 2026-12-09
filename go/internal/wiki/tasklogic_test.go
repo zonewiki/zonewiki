@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/content"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/refusal"
@@ -37,7 +38,7 @@ func TestLastActivity(t *testing.T) {
 		{task(`{"created_at": "2026-01-02T10:00:00", "comments": [{"at": "2026-04-01T09:00", "text": "x"}]}`), "2026-04-01"},
 		{task(`{}`), ""},
 	} {
-		if got := wiki.LastActivity(c.t); got != c.want {
+		if got := content.LastActivity(c.t); got != c.want {
 			t.Errorf("LastActivity(%+v) = %q, want %q", c.t, got, c.want)
 		}
 	}
@@ -96,7 +97,7 @@ func TestPrivateTasksInTheirUsersFiles(t *testing.T) {
 	if _, err := os.Stat(wk.TaskFiles.OpenPath("bob")); err == nil {
 		t.Error("bob got files of his own for no task")
 	}
-	b, _ := json.Marshal(wiki.APITask{Task: mine, Wk: wk.Content})
+	b, _ := json.Marshal(wiki.APITask{Task: mine, Cn: wk.Content})
 	if !strings.Contains(string(b), `"private":true`) {
 		t.Errorf("API JSON %s", b)
 	}
@@ -234,7 +235,7 @@ func TestNoPrivateTasksWithoutUsers(t *testing.T) {
 		t.Error("private taken as a field of a write")
 	}
 	task := wikitest.NewTask(t, wk, "", "y", false)
-	if b, _ := json.Marshal(wiki.APITask{Task: task, Wk: wk.Content}); strings.Contains(string(b), "private") {
+	if b, _ := json.Marshal(wiki.APITask{Task: task, Cn: wk.Content}); strings.Contains(string(b), "private") {
 		t.Errorf("JSON %s", b)
 	}
 }
@@ -349,8 +350,8 @@ func TestNewsCases(t *testing.T) {
 			Followers []string
 			ClosedAt  string `json:"closed_at"`
 			Private   bool
-			History   []wiki.HistoryEntry
-			Comments  []wiki.Comment
+			History   []content.HistoryEntry
+			Comments  []content.Comment
 		}
 		Want string
 		// Text: what tasklogic.NewsText says of all the task has (the cases that have it).

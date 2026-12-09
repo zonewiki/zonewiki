@@ -9,7 +9,7 @@
 // whether a move crosses spaces, what it asks and whether a yes is to
 // that question; where Share… offers a page to go is spacemoves.go's.
 
-package wiki
+package content
 
 import (
 	"crypto/sha256"
@@ -54,7 +54,7 @@ func (cn *Content) spaceMoveQuestion(what said, subject, name string, from, to a
 		ask = msgMoveAskThen.With(ask, msgSpaceMoveReadsOnly.With(title, PeopleNamed(readers)))
 	}
 	return &AskError{
-		said:  ask,
+		Said:  ask,
 		Facts: fmt.Sprintf("%s\n%s%sreads only %q\n", subject, cn.crossingFacts(f, t), cn.memberFacts(f, t), readers),
 		name:  name,
 	}
@@ -253,7 +253,7 @@ func (cn *Content) MoveQuestion(moves map[string]string) *AskError {
 	for _, c := range all[1:] {
 		ask = msgMoveAskThen.With(ask, cn.crossingQuestion(c.from, c.to, c.pages))
 	}
-	return &AskError{said: ask, Facts: cn.moveFacts(moves, all)}
+	return &AskError{Said: ask, Facts: cn.moveFacts(moves, all)}
 }
 
 // crossing: the pages (A–Z) of a move that leave the place from for to.
@@ -317,9 +317,9 @@ func (cn *Content) memberFacts(places ...place.Place) string {
 func (cn *Content) crossingQuestion(from, to place.Place, pages []string) said {
 	left, _, _ := cn.SpaceWords(from)
 	if len(pages) > 1 {
-		return msgMoveAskKeptMany.With(cn.crossingSaid(from, to, msgMovePages.With(len(pages), pages[0]), true), left)
+		return MsgMoveAskKeptMany.With(cn.crossingSaid(from, to, MsgMovePages.With(len(pages), pages[0]), true), left)
 	}
-	return msgMoveAskKept.With(cn.crossingSaid(from, to, tasklogic.MsgQuoted.With(pages[0]), true), left)
+	return MsgMoveAskKept.With(cn.crossingSaid(from, to, tasklogic.MsgQuoted.With(pages[0]), true), left)
 }
 
 // crossingSaid: the question of what (said) leaving the space from for the
@@ -342,9 +342,9 @@ func (cn *Content) crossingSaid(from, to place.Place, what said, page bool) said
 	case losing != nil:
 		return msgSpaceMoveLose.With(losing, what, left, title, sees)
 	case gaining != nil:
-		return msgMoveAskGain.With(what, list, title, now, gaining)
+		return MsgMoveAskGain.With(what, list, title, now, gaining)
 	}
-	return msgMoveAskSame.With(what, title, sees, now)
+	return MsgMoveAskSame.With(what, title, sees, now)
 }
 
 // PeopleNamed: the people named, each once, A–Z, in a row ("anna, bo and
@@ -356,7 +356,7 @@ func PeopleNamed(names []string) fmt.Stringer {
 	case len(names) == 0:
 		return nil
 	case len(names) > 8:
-		return msgPeopleCount.With(len(names))
+		return MsgPeopleCount.With(len(names))
 	}
 	return access.NamesAnd(names)
 }

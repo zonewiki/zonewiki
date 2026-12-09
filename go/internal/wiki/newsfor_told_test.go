@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 	"zonewiki/internal/access"
+	"zonewiki/internal/content"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/tasklogic"
@@ -43,8 +44,8 @@ func newsForToldWiki(t *testing.T) *Wiki {
 func newsForToldTask() *access.Task {
 	return &access.Task{ID: "t1", Title: "T", Owner: taskmodel.SpaceOwner("x"), List: "todo", CreatedBy: "frank",
 		Assignee: "bob", Followers: []string{"alice"},
-		History:  []HistoryEntry{{At: "2026-01-01T10:00:00Z", Event: "created", By: "frank"}},
-		Comments: []Comment{{ID: "c1", At: "2026-01-02T10:00:00Z", By: "frank", Text: "hi"}}}
+		History:  []content.HistoryEntry{{At: "2026-01-01T10:00:00Z", Event: "created", By: "frank"}},
+		Comments: []content.Comment{{ID: "c1", At: "2026-01-02T10:00:00Z", By: "frank", Text: "hi"}}}
 }
 
 // NewsFor and NewsAll read who has a shared task and who follows it as
@@ -137,11 +138,11 @@ func TestNewsForMatchesToldOf(t *testing.T) {
 		}, told: true},
 		{name: "closed, follower writes", reader: "alice", task: func(task *access.Task) {
 			task.ClosedAt = "2026-01-03T10:00:00Z"
-			task.History = append(task.History, HistoryEntry{At: task.ClosedAt, Event: "closed", By: "frank"})
+			task.History = append(task.History, content.HistoryEntry{At: task.ClosedAt, Event: "closed", By: "frank"})
 		}, told: true},
 		{name: "closed, follower demoted", reader: "alice", wiki: demote("alice"), task: func(task *access.Task) {
 			task.ClosedAt = "2026-01-03T10:00:00Z"
-			task.History = append(task.History, HistoryEntry{At: task.ClosedAt, Event: "closed", By: "frank"})
+			task.History = append(task.History, content.HistoryEntry{At: task.ClosedAt, Event: "closed", By: "frank"})
 		}},
 		// A private space's task is nobody's news (NewsFor returns early); only
 		// FollowedBy is compared here. No space file is made, so none is gone.
@@ -171,14 +172,14 @@ func TestNewsForMatchesToldOf(t *testing.T) {
 						t.Errorf("%s has news of a private task", name)
 					}
 				} else {
-					if got, want := wk.NewsFor(task, user), tasklogic.NewsIn(told, wk.historyWithSeen(task), user, since); got != want {
+					if got, want := wk.NewsFor(task, user), tasklogic.NewsIn(told, wk.HistoryWithSeen(task), user, since); got != want {
 						t.Errorf("NewsFor %s: %+v, TaskAsTold says %+v", name, got, want)
 					}
-					if got, want := wk.NewsAll(task, user), tasklogic.NewsAllIn(told, wk.historyWithSeen(task), user, since); !reflect.DeepEqual(got, want) {
+					if got, want := wk.NewsAll(task, user), tasklogic.NewsAllIn(told, wk.HistoryWithSeen(task), user, since); !reflect.DeepEqual(got, want) {
 						t.Errorf("NewsAll %s: %+v, TaskAsTold says %+v", name, got, want)
 					}
 				}
-				if got, want := wk.FollowedBy(task, name), slices.Contains(wk.followersTold(task), name); got != want {
+				if got, want := wk.FollowedBy(task, name), slices.Contains(wk.FollowersTold(task), name); got != want {
 					t.Errorf("FollowedBy %s: %v, followersTold says %v", name, got, want)
 				}
 			}
