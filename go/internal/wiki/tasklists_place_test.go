@@ -566,7 +566,7 @@ func TestAMoveKeepsTextNotYetCommittedFirst(t *testing.T) {
 	mustList(t, wk, "alice", "board", false)
 	writeWikiFiles(t, wk, "Pages", "spaces/dev/plans.md", "# P\n\n[[tasks: list=main/board]]\n")
 	draft := "# P\n\n[[tasks: list=main/board]]\n\nA draft line\n"
-	if err := pagefiles.WriteText(filepath.Join(wk.Cfg.Data, "spaces/dev/plans.md"), draft); err != nil {
+	if err := pagefiles.WriteText(filepath.Join(wk.Cfg.Data, "spaces/dev/plans.md"), draft, false); err != nil {
 		t.Fatal(err)
 	}
 	_, asked := wk.SetListPlaceOp(alice, "board", "dev", "", "")

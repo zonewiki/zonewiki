@@ -36,6 +36,7 @@ type UploadPlan struct {
 	Copies []uploadCopy
 	names  map[string]map[string]string
 	host   string
+	synced bool // each copy's bytes synced before it is closed (ZONE_SYNC: Config.Sync)
 }
 
 // uploadCopy: one upload a move takes along: the page that takes it first
@@ -98,7 +99,7 @@ func (cn *Content) ownHost() string {
 // space it leaves that can't be opened (uploadCopyOf), named in a space
 // whoever moves the page writes in.
 func (cn *Content) PlanUploads(moved map[string]string) (UploadPlan, error) {
-	plan := UploadPlan{names: map[string]map[string]string{}, host: cn.ownHost()}
+	plan := UploadPlan{names: map[string]map[string]string{}, host: cn.ownHost(), synced: cn.Cfg.Sync}
 	chosen, claimed := map[copyKey]string{}, map[string]bool{}
 	for _, slug := range tasksyntax.SortedKeys(moved) {
 		from, to := cn.PlaceOf(slug), cn.PlaceOf(moved[slug])
@@ -435,7 +436,7 @@ func ShareUploads(plan UploadPlan) (stagedCopies, error) {
 		s.made = append(made, s.made...)
 		if err == nil {
 			_ = os.Remove(staged) // one a move cut off left
-			err = copyUpload(c.Src, staged)
+			err = copyUpload(c.Src, staged, plan.synced)
 		}
 		if err != nil {
 			s.drop()
@@ -471,8 +472,9 @@ func makeFolders(dir string) ([]string, error) {
 }
 
 // copyUpload copies the file src to dest, a file that isn't there yet,
-// streamed; one that fails is taken away again.
-func copyUpload(src, dest string) error {
+// streamed, its bytes on disk before it is closed when synced; one that
+// fails is taken away again.
+func copyUpload(src, dest string, synced bool) error {
 	in, err := os.Open(src)
 	if err != nil {
 		return err
@@ -482,7 +484,10 @@ func copyUpload(src, dest string) error {
 	if err != nil {
 		return err
 	}
-	if _, err = io.Copy(out, in); err == nil {
+	if _, err = io.Copy(out, in); err == nil && synced {
+		err = atomicfile.SyncFile(out)
+	}
+	if err == nil {
 		err = out.Close()
 	} else {
 		_ = out.Close()

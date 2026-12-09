@@ -594,7 +594,7 @@ func TestHolds(t *testing.T) {
 	if holds(path, nil) || holds(path, []*Task{}) {
 		t.Error("a file that isn't there holds no tasks")
 	}
-	if err := Write(path, tasks); err != nil {
+	if err := Write(path, tasks, false); err != nil {
 		t.Fatal(err)
 	}
 	if !holds(path, tasks) {
@@ -846,7 +846,7 @@ func TestArchiveOldClosed(t *testing.T) {
 	f := newStore(t, "alice")
 	for owner, id := range map[Owner]string{"": "s", "alice": "a"} {
 		if err := Write(f.ClosedPath(owner), []*Task{task(id+"-old", owner, "2025-02-03T10:00:00"), task(id+"-spring", owner, "2026-02-03T10:00:00"),
-			task(id+"-new", owner, "2026-06-01T08:00:00"), task(id+"-undated", owner, "sometime")}); err != nil {
+			task(id+"-new", owner, "2026-06-01T08:00:00"), task(id+"-undated", owner, "sometime")}, false); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -890,7 +890,7 @@ func TestArchiveOldClosed(t *testing.T) {
 func TestArchiveOldClosedAsksNobody(t *testing.T) {
 	f := newStore(t, "alice")
 	f.MayWrite = func(asker.Asker, ...Owner) error { return errors.New("reads alone") }
-	if err := Write(f.ClosedPath(""), []*Task{task("s-old", "", "2025-02-03T10:00:00")}); err != nil {
+	if err := Write(f.ClosedPath(""), []*Task{task("s-old", "", "2025-02-03T10:00:00")}, false); err != nil {
 		t.Fatal(err)
 	}
 	f.ArchiveOldClosed(f.EveryOwner(), rewrittenWords, archivedWords)
@@ -905,7 +905,7 @@ func TestArchiveOldClosedAsksNobody(t *testing.T) {
 func TestReadsAreCopiesOfAFileParsedOnce(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "tasks.json")
 	order := 1.0
-	if err := Write(path, []*Task{{ID: "1", Title: "One", Tags: []string{"a"}, SortOrder: &order}}); err != nil {
+	if err := Write(path, []*Task{{ID: "1", Title: "One", Tags: []string{"a"}, SortOrder: &order}}, false); err != nil {
 		t.Fatal(err)
 	}
 	first := ReadLenient(path)
@@ -916,7 +916,7 @@ func TestReadsAreCopiesOfAFileParsedOnce(t *testing.T) {
 		t.Errorf("a read changed the next one: %+v, %v", second[0], err)
 	}
 	// Written by Zonewiki: the next read has it.
-	if err := Write(path, []*Task{{ID: "1", Title: "Two"}}); err != nil {
+	if err := Write(path, []*Task{{ID: "1", Title: "Two"}}, false); err != nil {
 		t.Fatal(err)
 	}
 	if got := ReadLenient(path); len(got) != 1 || got[0].Title != "Two" {

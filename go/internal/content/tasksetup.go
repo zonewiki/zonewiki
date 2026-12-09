@@ -245,7 +245,7 @@ func (cn *Content) FileInGeneral() error {
 	var written []string
 	for _, f := range files {
 		if f.changed {
-			if err := taskfiles.Write(f.path, f.tasks); err != nil {
+			if err := taskfiles.Write(f.path, f.tasks, cn.Cfg.Sync); err != nil {
 				return err
 			}
 			written = append(written, f.path)

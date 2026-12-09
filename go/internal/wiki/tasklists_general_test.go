@@ -580,7 +580,7 @@ func TestAPinOfASpacesGeneralFollowsItThoughTheStartMakesTheMainOne(t *testing.T
 		for _, x := range tasks {
 			x.List = ""
 		}
-		if err := taskfiles.Write(f.Path, tasks); err != nil {
+		if err := taskfiles.Write(f.Path, tasks, false); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -756,7 +756,7 @@ func TestAStartWhosePinsArentRenamedMakesNoMainGeneral(t *testing.T) {
 		for _, x := range tasks {
 			x.List = ""
 		}
-		if err := taskfiles.Write(f.Path, tasks); err != nil {
+		if err := taskfiles.Write(f.Path, tasks, false); err != nil {
 			t.Fatal(err)
 		}
 	}

@@ -111,11 +111,11 @@ func TestATaskInItsOpenAndClosedFileIsOneTask(t *testing.T) {
 			was = shut.Clone()
 			was.ClosedAt = ""
 			cn.LogEvent(was, "alice", "reopened", "", "")
-			if err := taskfiles.Write(open, []*access.Task{was}); err != nil {
+			if err := taskfiles.Write(open, []*access.Task{was}, false); err != nil {
 				t.Fatal(err)
 			}
 		}
-		if err := taskfiles.Write(closed, []*access.Task{shut}); err != nil {
+		if err := taskfiles.Write(closed, []*access.Task{shut}, false); err != nil {
 			t.Fatal(err)
 		}
 		n, openShown := 0, false
@@ -270,7 +270,7 @@ func TestAWriteThatFailsPartWayLosesNoTask(t *testing.T) {
 			t.Fatalf("closed: %v %v", tasks, err)
 		}
 		tasks[0].ClosedAt = "2020-01-05T10:00:00"
-		if err := taskfiles.Write(cn.TaskFiles.PathIn(taskmodel.SharedOwner, "board", "closed-2020-01.json"), tasks); err != nil {
+		if err := taskfiles.Write(cn.TaskFiles.PathIn(taskmodel.SharedOwner, "board", "closed-2020-01.json"), tasks, false); err != nil {
 			t.Fatal(err)
 		}
 		if err := os.Remove(closed); err != nil {

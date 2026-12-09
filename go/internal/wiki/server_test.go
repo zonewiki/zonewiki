@@ -56,3 +56,21 @@ func TestTheWikiByDefault(t *testing.T) {
 		t.Error("a home folder that isn't there: made")
 	}
 }
+
+// ZONE_SYNC is on unless it says off (no, 0, false); anything else is
+// refused, as a typo shouldn't leave the wiki unsynced.
+func TestZoneSyncIsOnUnlessOff(t *testing.T) {
+	t.Parallel()
+	wk := wiki.NewWiki()
+	dir := t.TempDir()
+	for v, want := range map[string]bool{"": true, "on": true, "1": true, " Yes ": true, "off": false, "no": false, "0": false, "FALSE": false} {
+		c, err := wk.LoadWiki(func(k string) string { return map[string]string{"ZONE_DATA": dir, "ZONE_SYNC": v}[k] })
+		if err != nil || c.Sync != want {
+			t.Errorf("ZONE_SYNC=%q: %v, Sync %v, want %v", v, err, c != nil && c.Sync, want)
+		}
+	}
+	if _, err := wk.LoadWiki(func(k string) string { return map[string]string{"ZONE_DATA": dir, "ZONE_SYNC": "of"}[k] }); err == nil ||
+		!strings.Contains(err.Error(), "ZONE_SYNC") {
+		t.Errorf("ZONE_SYNC=of: %v", err)
+	}
+}

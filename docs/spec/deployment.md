@@ -168,6 +168,7 @@ Zonewiki itself reads no `.env` file, only its environment: `run.sh` and compose
 | `ZONE_MAIL_SPOOL` | `1`: no mail server; each mail is a file in the wiki, which the host sends (The mail folder, below) |
 | `ZONE_BIND`, `ZONE_UID`/`ZONE_GID` | For compose without `run.sh`; with it, they win over what it works out (run.sh, above) |
 | `ZONE_PORT` | The host's port, for compose (default 5080) |
+| `ZONE_SYNC` | `off`: writes aren't synced to disk; faster, but a power cut can lose saves and damage the repository (Which writes are synced, below) |
 
 `ZONE_PUBLIC` is described in Public wikis in `docs/spec/security.md`.
 With rootless podman, keep-id (`compose.podman.yaml`) runs Zonewiki as the host user, so files written to the mounted wiki directory are the host user's.
@@ -927,7 +928,9 @@ The pages themselves, in the wiki, keep the umask's mode, as a file made in an e
 ### Which writes are synced
 
 Every file Zonewiki writes is written whole: to a temporary file beside it, with its final mode, renamed into place (`atomicfile`), so a killed Zonewiki leaves the old file or the new one, never half of one or an empty one.
-Most writes stop there, without syncing to disk (pages, task files, uploads, `watch/`, `seen/`, `digest.json`, `usage/`, `wake`, the index files): after a crash of the host, one may be old, empty, cut short or missing, as an editor's file may.
+With `ZONE_SYNC` on (the default, `Config.Sync`) a content write is on disk before Zonewiki says it is done: the bytes of each page, draft, task file and upload are synced before its rename (`atomicfile.WriteSynced`, `WriteFromSynced`; an upload an import or a move copies is synced before it is closed), the write's folders up to the wiki's top once each before git is asked (`Store.Land`, `atomicfile.SyncDirs`; a folder that can't be synced fails the write, kept as a draft), and git syncs its own objects, index and refs (`core.fsync=all`, passed in git's environment, never written to `.git/config`).
+With `ZONE_SYNC=off` none of that is synced: about 45 ms less per save, but after a power cut or a crash of the host a page may be old, empty, cut short or missing, and the repository may be left with empty objects.
+Zonewiki's own state is never synced but as below (`watch/`, `seen/`, `digest.json`, `usage/`, `wake`, the index files).
 Those whose old or cut copy would change who sees what, or break a recovery, are synced: the temporary file before its rename, the folder after (`atomicfile.WriteDurable`):
 
 | File | Why |
@@ -941,11 +944,10 @@ Those whose old or cut copy would change who sees what, or break a recovery, are
 | `.zone/secret_key` | one a crash left of its full length with zeros would sign the session cookies with a key anyone knows (a key that is short or has a zero byte is never taken: a start makes a new one and writes it over it) |
 | `.zone/config`, `grants`, `links`, `signed-out`, `removed-users`, `confirms` (`settingsfile.Write`) | an old copy brings back a removed user, a taken-back grant or link, a signed-out session |
 | `_tasks/lists.json` | an old copy gives a list back an owner taken off, or its `noshare` |
-| a task file Zonewiki makes new | an empty one is refused by every write after, until it is mended by hand (a rewrite of one that is there isn't synced) |
+| a task file Zonewiki makes new | an empty one is refused by every write after, until it is mended by hand (a rewrite of one that is there is synced only with `ZONE_SYNC` on, above) |
 | the task files of a write that changes more than one owner's (a task made private, moved to another space) | an old copy keeps the task where those who are no longer to see it read it; each file synced in turn, the new one first, and a file the write removes has its folder synced after |
 
 The move into spaces/ writes its pages durably (one a crash left empty would read as changed by hand), its task files, pins and state without a sync, and syncs the whole disk before each mark a start reads as a step done: each of its commits, each write of its journal and the journal's removal (`atomicfile.SyncAll`, The move into spaces/ below).
-Git's own files aren't synced either: Zonewiki leaves `core.fsync` at git's default, so a crash of the host can lose the last commits themselves; every commit stays as fast as it is.
 A user's watch file that is empty (0 bytes, a write a host's crash cut off) is taken for none and written over by the next change, where one with anything else it can't read is kept as it is (Watching pages in `docs/spec/navigation.md`).
 
 ### The move into spaces/

@@ -188,7 +188,14 @@ func Newlines(s string) string {
 
 // WriteText writes a page (its folders made), atomically (atomicfile.Write):
 // the search, the semantic index's worker and git never read half a page.
-func WriteText(p, text string) error { return atomicfile.Write(p, text) }
+// synced (ZONE_SYNC: Config.Sync): its bytes on disk before its rename
+// (atomicfile.WriteSynced).
+func WriteText(p, text string, synced bool) error {
+	if synced {
+		return atomicfile.WriteSynced(p, text)
+	}
+	return atomicfile.Write(p, text)
+}
 
 // CurrentText is the page's text, nil when the file isn't there.
 func CurrentText(path string) (*string, error) {

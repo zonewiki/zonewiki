@@ -588,7 +588,7 @@ func TestAStartReadsTheArchivesWhenItMust(t *testing.T) {
 	closedFile := wk.TaskFiles.PathIn("", "shop", "closed.json")
 	tasks := taskfiles.ReadLenient(closedFile)
 	tasks[0].ClosedAt = "2001-05-01T10:00:00"
-	if err := taskfiles.Write(closedFile, tasks); err != nil {
+	if err := taskfiles.Write(closedFile, tasks, false); err != nil {
 		t.Fatal(err)
 	}
 	archive := wk.TaskFiles.PathIn("", "shop", "closed-2001-05.json")
@@ -703,7 +703,7 @@ func TestACutArchiveCacheIsMadeAgain(t *testing.T) {
 	for i := range tasks {
 		tasks[i].ClosedAt = "2001-05-01T10:00:00"
 	}
-	if err := taskfiles.Write(closed, tasks); err != nil {
+	if err := taskfiles.Write(closed, tasks, false); err != nil {
 		t.Fatal(err)
 	}
 	wk.TaskFiles.ArchiveOldClosed(wk.TaskFiles.EveryOwner(), "Write the task files in Zonewiki's format", "Archive closed tasks")
@@ -780,7 +780,7 @@ func TestTheSearchKeepsRecordsOfTasks(t *testing.T) {
 	for _, f := range []string{wk.TaskFiles.PathIn("", "shop", "closed.json"), wk.TaskFiles.PathIn("alice", "diary", "closed.json")} {
 		tasks := taskfiles.ReadLenient(f)
 		tasks[0].ClosedAt = "2001-05-01T10:00:00"
-		if err := taskfiles.Write(f, tasks); err != nil {
+		if err := taskfiles.Write(f, tasks, false); err != nil {
 			t.Fatal(err)
 		}
 	}

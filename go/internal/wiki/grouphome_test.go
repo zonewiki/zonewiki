@@ -34,7 +34,7 @@ func TestMakeGroupHomeOp(t *testing.T) {
 		t.Error("the home was left uncommitted")
 	}
 
-	if err := pagefiles.WriteText(home, "# Ours\n"); err != nil {
+	if err := pagefiles.WriteText(home, "# Ours\n", false); err != nil {
 		t.Fatal(err)
 	}
 	if err := wk.MakeGroupHomeOp(AsUser("alice"), "shed"); err != nil {

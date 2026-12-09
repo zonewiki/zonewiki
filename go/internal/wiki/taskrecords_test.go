@@ -117,7 +117,7 @@ func TestAnArchivedTasksRecordFollowsItsFile(t *testing.T) {
 	f := wk.TaskFiles.PathIn("", "shop", "closed.json")
 	tasks := taskfiles.ReadLenient(f)
 	tasks[0].ClosedAt = "2001-05-01T10:00:00"
-	if err := taskfiles.Write(f, tasks); err != nil {
+	if err := taskfiles.Write(f, tasks, false); err != nil {
 		t.Fatal(err)
 	}
 	if taskRecordsByID(wk)[milk.ID] == nil {

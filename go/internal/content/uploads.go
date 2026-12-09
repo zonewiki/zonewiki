@@ -221,8 +221,13 @@ func (cn *Content) StoreUpload(user access.Asker, owner place.Place, filename st
 		return err
 	}
 	// Whole or not at all: a write cut off (a full disk) leaves the file
-	// that was there, or none.
-	if err := atomicfile.WriteFrom(dest, src, 0); err != nil {
+	// that was there, or none; its bytes on disk before its rename where
+	// ZONE_SYNC is on.
+	write := atomicfile.WriteFrom
+	if cn.Cfg.Sync {
+		write = atomicfile.WriteFromSynced
+	}
+	if err := write(dest, src, 0); err != nil {
 		return err
 	}
 	name := filename

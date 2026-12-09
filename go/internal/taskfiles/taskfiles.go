@@ -114,6 +114,9 @@ type Store struct {
 	Carry func(moved []Moved) []string
 	// Now: the clock (which year closed tasks belong to the archives).
 	Now func() time.Time
+	// Synced: a written file's bytes go to disk before its rename
+	// (atomicfile.WriteSynced; ZONE_SYNC); nil: not.
+	Synced func() bool
 
 	// mu: one write at a time, from its read to its commit (Lock).
 	mu sync.Mutex
@@ -778,16 +781,20 @@ func ReadLenient(path string) []*Task {
 // Lock, the write in progress held first (Hold).
 func (s *Store) WriteHeld(path string, tasks []*Task) error {
 	s.Hold()
-	return Write(path, tasks)
+	return Write(path, tasks, s.synced())
 }
 
-// Write writes a task list file, atomically.
-func Write(path string, tasks []*Task) error {
+// synced: the store's writes sync a file's bytes (Synced).
+func (s *Store) synced() bool { return s.Synced != nil && s.Synced() }
+
+// Write writes a task list file, atomically, its bytes on disk before its
+// rename when synced (ZONE_SYNC).
+func Write(path string, tasks []*Task, synced bool) error {
 	text, err := taskmodel.Encode(tasks)
 	if err != nil {
 		return err
 	}
-	return writeTasks(path, tasks, text, false)
+	return writeTasks(path, tasks, text, false, synced)
 }
 
 // writeTasks writes a task file, atomically: tasks as text (their
@@ -797,13 +804,17 @@ func Write(path string, tasks []*Task) error {
 // (atomicfile.WriteDurable) where durable (a write between owners:
 // writePlanned) or where it is new: a new file that a crash of the host
 // left empty is refused by every write after (peekFile), a rewrite left
-// so is on most disks flushed with its rename, and is cheap to lose.
-func writeTasks(path string, tasks []*Task, text string, durable bool) error {
+// so is on most disks flushed with its rename, and is cheap to lose; where
+// synced (ZONE_SYNC) its bytes are synced all the same (WriteSynced).
+func writeTasks(path string, tasks []*Task, text string, durable, synced bool) error {
 	parsed.Lock()
 	defer parsed.Unlock()
 	delete(parsed.files, path)
 	changed(path)
 	write := atomicfile.Write
+	if synced {
+		write = atomicfile.WriteSynced
+	}
 	if _, err := os.Stat(path); durable || errors.Is(err, os.ErrNotExist) {
 		write = func(path, text string) error { return atomicfile.WriteDurable(path, text, 0) }
 	}
@@ -831,7 +842,7 @@ func (s *Store) writeFile(path string, tasks []*Task, text string, durable bool)
 			return err
 		}
 	}
-	return writeTasks(path, tasks, text, durable)
+	return writeTasks(path, tasks, text, durable, s.synced())
 }
 
 // StopEach: stop is asked before each task file of a write (stops): what

@@ -155,6 +155,7 @@ func (ac *Access) newTaskStore(catchUp func(paths []string), carry func(moved []
 		CatchUp:     catchUp,
 		Carry:       carry,
 		Now:         func() time.Time { return ac.Now() },
+		Synced:      func() bool { return ac.Cfg.Sync },
 	}
 }
 

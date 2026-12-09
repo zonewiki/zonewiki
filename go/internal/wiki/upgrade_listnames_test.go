@@ -291,7 +291,7 @@ func TestMoveToSpacesNamesListsInTasks(t *testing.T) {
 	}
 	tasks = append(tasks, &access.Task{ID: "t-link", Title: "Buy", Description: "From [my gifts](/tasks?list=gifts)", List: "gifts",
 		CreatedAt: "2026-01-02T10:00:00"})
-	if err := taskfiles.Write(p, tasks); err != nil {
+	if err := taskfiles.Write(p, tasks, false); err != nil {
 		t.Fatal(err)
 	}
 	if err := wk.GitCommit("", "Task", p); err != nil {
@@ -400,7 +400,7 @@ func TestMoveToSpacesNamesASpaceInItsOwnTasks(t *testing.T) {
 	for _, rel := range []string{"groups/dev/_tasks/tasks.json", "_tasks/tasks.json"} {
 		p := filepath.Join(wk.Cfg.Data, filepath.FromSlash(rel))
 		id := map[bool]string{true: "t-dev", false: "t-shared"}[strings.HasPrefix(rel, "groups")]
-		if taskfiles.Write(p, []*access.Task{{ID: id, Title: "Look", Description: link, CreatedAt: "2026-01-02T10:00:00"}}) != nil || wk.GitCommit("", "Task", p) != nil {
+		if taskfiles.Write(p, []*access.Task{{ID: id, Title: "Look", Description: link, CreatedAt: "2026-01-02T10:00:00"}}, false) != nil || wk.GitCommit("", "Task", p) != nil {
 			t.Fatal("task")
 		}
 	}
@@ -445,7 +445,7 @@ func TestMoveToSpacesNamesTasksAlone(t *testing.T) {
 	writeWikiFiles(t, wk, "Page", "lists.md", "# Lists\n")
 	p := filepath.Join(wk.Cfg.Data, "private", "alice", "_tasks", "tasks.json")
 	tasks := []*access.Task{{ID: "t-link", Title: "Buy", Description: "From [my gifts](/tasks?list=gifts)", List: "gifts", CreatedAt: "2026-01-02T10:00:00"}}
-	if taskfiles.Write(p, tasks) != nil || wk.GitCommit("", "Task", p) != nil {
+	if taskfiles.Write(p, tasks, false) != nil || wk.GitCommit("", "Task", p) != nil {
 		t.Fatal("task")
 	}
 	if lines, err := wk.SpacesMoveDryRun(); err != nil || !strings.Contains(strings.Join(lines, "\n"), "in the text of 1 tasks") ||
@@ -556,7 +556,7 @@ func TestMoveToSpacesNamesATaskInTwoSpacesEachByItsOwn(t *testing.T) {
 	link := "See [devlist](/tasks?list=devlist)"
 	for _, rel := range []string{"groups/dev/_tasks/tasks.json", "_tasks/tasks.json"} {
 		p := filepath.Join(wk.Cfg.Data, filepath.FromSlash(rel))
-		if taskfiles.Write(p, []*access.Task{{ID: "t-both", Title: "Look", Description: link, CreatedAt: "2026-01-02T10:00:00"}}) != nil || wk.GitCommit("", "Task", p) != nil {
+		if taskfiles.Write(p, []*access.Task{{ID: "t-both", Title: "Look", Description: link, CreatedAt: "2026-01-02T10:00:00"}}, false) != nil || wk.GitCommit("", "Task", p) != nil {
 			t.Fatal("task")
 		}
 	}
@@ -604,7 +604,7 @@ func TestMoveToSpacesNamesTasksOfAUserWithoutLists(t *testing.T) {
 	wk := formerWiki(t, "[user alice]\npassword = x\n[user bob]\npassword = x\n", "private/alice/index.md", "# Mine\n")
 	p := filepath.Join(wk.Cfg.Data, "private", "alice", "_tasks", "tasks.json")
 	tasks := []*access.Task{{ID: "t-inbox", Title: "Buy", Description: "From [the gifts](/tasks?list=shared/gifts)", CreatedAt: "2026-01-02T10:00:00"}}
-	if taskfiles.Write(p, tasks) != nil || wk.GitCommit("", "Task", p) != nil {
+	if taskfiles.Write(p, tasks, false) != nil || wk.GitCommit("", "Task", p) != nil {
 		t.Fatal("task")
 	}
 	if _, err := startMove(t, wk); err != nil {

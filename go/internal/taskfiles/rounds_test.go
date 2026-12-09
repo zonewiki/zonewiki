@@ -91,7 +91,7 @@ func benchWiki(b *testing.B) (*fixture, string) {
 					first = x.ID
 				}
 			}
-			if err := Write(openIn(f.dirOf(o, list)), open); err != nil {
+			if err := Write(openIn(f.dirOf(o, list)), open, false); err != nil {
 				b.Fatal(err)
 			}
 			for m := range 24 {
@@ -100,7 +100,7 @@ func benchWiki(b *testing.B) (*fixture, string) {
 				for i := range 20 {
 					shut = append(shut, in(list, task(fmt.Sprintf("%s-%s-%s-%d", o, list, month, i), o, month+"-05T10:00:00")))
 				}
-				if err := Write(archiveIn(f.dirOf(o, list), month), shut); err != nil {
+				if err := Write(archiveIn(f.dirOf(o, list), month), shut, false); err != nil {
 					b.Fatal(err)
 				}
 			}

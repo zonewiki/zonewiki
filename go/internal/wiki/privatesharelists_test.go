@@ -41,7 +41,7 @@ func journalToShare(t *testing.T) *Wiki {
 		if err := os.MkdirAll(filepath.Dir(filepath.Join(dir, file)), 0o777); err != nil {
 			t.Fatal(err)
 		}
-		if err := taskfiles.Write(filepath.Join(dir, file), tasks); err != nil {
+		if err := taskfiles.Write(filepath.Join(dir, file), tasks, false); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -161,7 +161,7 @@ func TestSharePrivateAsksAgainWhenItsListsChanged(t *testing.T) {
 	dir := wk.TaskFiles.Dir(journalOwner)
 	j3 := &Task{ID: "j3", Title: "a book", List: "reading", CreatedAt: "2026-01-01T10:00:00"}
 	j4 := &Task{ID: "j4", Title: "another", List: "reading", CreatedAt: "2026-01-01T10:00:00"}
-	if err := taskfiles.Write(filepath.Join(dir, "lists/reading/tasks.json"), []*Task{j3, j4}); err != nil {
+	if err := taskfiles.Write(filepath.Join(dir, "lists/reading/tasks.json"), []*Task{j3, j4}, false); err != nil {
 		t.Fatal(err)
 	}
 	again := (*AskError)(nil)
@@ -381,7 +381,7 @@ func TestSharePrivateKeepsAListWhoseTasksChangedAfterTheYes(t *testing.T) {
 	stopBeforeLists(t, func() {
 		j3 := &Task{ID: "j3", Title: "a book", List: "reading", CreatedAt: "2026-01-01T10:00:00"}
 		j5 := &Task{ID: "j5", Title: "unasked", List: "reading", CreatedAt: "2026-01-01T10:00:00"}
-		if err := taskfiles.Write(filepath.Join(wk.TaskFiles.Dir(journalOwner), "lists/reading/tasks.json"), []*Task{j3, j5}); err != nil {
+		if err := taskfiles.Write(filepath.Join(wk.TaskFiles.Dir(journalOwner), "lists/reading/tasks.json"), []*Task{j3, j5}, false); err != nil {
 			t.Error(err)
 		}
 	})
@@ -403,7 +403,7 @@ func TestSharePrivateCarriesAListWhoseTasksArentInIdOrder(t *testing.T) {
 	wk := journalToShare(t)
 	j9 := &Task{ID: "j9", Title: "another book", List: "reading", CreatedAt: "2026-01-01T10:00:00"}
 	j3 := &Task{ID: "j3", Title: "a book", List: "reading", CreatedAt: "2026-01-01T10:00:00"}
-	if err := taskfiles.Write(filepath.Join(wk.TaskFiles.Dir(journalOwner), "lists/reading/tasks.json"), []*Task{j9, j3}); err != nil {
+	if err := taskfiles.Write(filepath.Join(wk.TaskFiles.Dir(journalOwner), "lists/reading/tasks.json"), []*Task{j9, j3}, false); err != nil {
 		t.Fatal(err)
 	}
 	if err := shareYes(wk, askShare(t, wk).Digest()); err != nil {

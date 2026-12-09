@@ -176,7 +176,7 @@ func (wk *Wiki) ensureHomePage() {
 	if _, err := os.Stat(path); errors.Is(err, os.ErrNotExist) {
 		// Atomic: a crash halfway leaves no cut-off home, which, being
 		// there, would never be written again.
-		if pagefiles.WriteText(path, "# Home\n\n") == nil {
+		if pagefiles.WriteText(path, "# Home\n\n", wk.Cfg.Sync) == nil {
 			wk.Land(store.Landing{User: "", Message: commitwords.PageCreated.Say("index"), Paths: []string{path}})
 		}
 	}

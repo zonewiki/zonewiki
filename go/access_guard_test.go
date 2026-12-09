@@ -1296,12 +1296,12 @@ func TestOnlyTheWikiMovesFilesOfPagefiles(t *testing.T) {
 
 // pagefilesWriters: the functions of package pagefiles that write, move or
 // take away files (os's writers, package atomicfile), each with how many
-// uses: WriteText, a page (held where it is called by
+// uses: WriteText, a page, plain or synced (ZONE_SYNC; held where it is called by
 // TestAPageIsWrittenInOnePlace), and what MoveInto and MendInto (on
 // pagefilesWikiOnly) run. Any other function of pagefiles that does is a
 // new door past both, and fails until it is held as these are.
 var pagefilesWriters = map[string]int{
-	"internal/pagefiles/pages.go WriteText":       1,
+	"internal/pagefiles/pages.go WriteText":       2,
 	"internal/pagefiles/uploads.go moveFilesInto": 3,
 	"internal/pagefiles/uploads.go copyFile":      2,
 }

@@ -176,7 +176,7 @@ func TestTaskListInFile(t *testing.T) {
 	f := newStore(t)
 	with, without := task("a", "", ""), task("b", "", "")
 	with.List = "shop"
-	if err := Write(f.OpenPath(""), []*Task{with, without}); err != nil {
+	if err := Write(f.OpenPath(""), []*Task{with, without}, false); err != nil {
 		t.Fatal(err)
 	}
 	raw, _ := os.ReadFile(f.OpenPath(""))

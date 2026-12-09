@@ -2,11 +2,13 @@ package wiki
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/atomicfile"
@@ -91,20 +93,110 @@ func TestTheFilesOfWhoSeesWhatAreWrittenDurably(t *testing.T) {
 	}
 }
 
-// A page and a task of one owner are written without a sync, where the
-// task's file is there (a new one is written durably).
-func TestAPageAndATaskAreWrittenWithoutASync(t *testing.T) {
+// syncedWrite: path was written by atomicfile.WriteSynced or
+// WriteDurable: a temp file of it synced.
+func syncedWrite(synced []string, path string) bool {
+	dir, base := filepath.Split(path)
+	return slices.ContainsFunc(synced, func(s string) bool { return strings.HasPrefix(s, dir+"."+base+".tmp-") })
+}
+
+// syncWiki: a wiki with git and the user alice, her list made and a task
+// on it (so its file is there), ZONE_SYNC on or off (a test's wiki has
+// it off: the suite pays no fsync per write); what it syncs from then on
+// is seen (selectiveSyncs).
+func syncWiki(t *testing.T, on bool) (*Wiki, func() []string) {
+	t.Helper()
 	wk := testWiki(t, nil)
+	if wk.Cfg.Sync {
+		t.Error("a test's wiki has ZONE_SYNC on")
+	}
 	withUsers(t, wk, "alice")
+	wk.Cfg.GitEnabled = true
+	wk.GitSetup()
 	teamList(t, wk, "alice")
 	newTestTask(t, wk, "alice", "First", false)
-	synced := selectiveSyncs(t, nil)
-	if err := wk.CreatePageOp(access.AsUser("alice"), "plan", "# Plan\n", ""); err != nil {
-		t.Fatal(err)
+	wk.Cfg.Sync = on
+	return wk, selectiveSyncs(t, nil)
+}
+
+// With ZONE_SYNC on, a page saved and a task added are on disk before
+// they are said done: each file's bytes synced before its rename, its
+// folders up to the wiki's top after (Land), and git syncs its own
+// (core.fsync=all, through git's environment, never .git/config). Off,
+// a page and a task of one owner make no sync where the task's file is
+// there (a new one is written durably), and git keeps its default.
+func TestAPageAndATaskAreSyncedWithZoneSync(t *testing.T) {
+	for _, on := range []bool{true, false} {
+		wk, synced := syncWiki(t, on)
+		page := filepath.Join(wk.Cfg.Data, "plan.md")
+		if err := wk.CreatePageOp(access.AsUser("alice"), "plan", "# Plan\n", ""); err != nil {
+			t.Fatal(err)
+		}
+		saved := synced()
+		newTestTask(t, wk, "alice", "Errand", false)
+		tasked := synced()[len(saved):]
+		taskSynced := slices.ContainsFunc(tasked, func(s string) bool { return strings.Contains(s, "/_tasks/") && strings.Contains(s, ".tmp-") })
+		if on && (!syncedWrite(saved, page) || !slices.Contains(saved, wk.Cfg.Data) || !taskSynced || !slices.Contains(tasked, wk.Cfg.Data)) {
+			t.Errorf("ZONE_SYNC on: the save synced %q, the task %q", saved, tasked)
+		}
+		if !on && len(synced()) != 0 {
+			t.Errorf("ZONE_SYNC off: synced %q", synced())
+		}
+		want := map[bool]string{true: "all", false: ""}[on]
+		if got := strings.TrimSpace(wk.RunGit("config", "--get", "core.fsync").Stdout); got != want {
+			t.Errorf("ZONE_SYNC %v: git's core.fsync is %q, want %q", on, got, want)
+		}
+		if b, err := os.ReadFile(filepath.Join(wk.Cfg.Data, ".git", "config")); err != nil || strings.Contains(string(b), "fsync") {
+			t.Errorf(".git/config: %v, %q", err, b)
+		}
 	}
-	newTestTask(t, wk, "alice", "Errand", false)
-	if got := synced(); len(got) != 0 {
-		t.Errorf("synced %q", got)
+}
+
+// A synced save stopped after its sync step, git not yet asked, has its
+// page's bytes and folders on disk, is said written but not committed,
+// and stays alice's draft. A folder sync the disk refuses (EIO) is the
+// same failure, before git is asked; one the filesystem can't do (EINVAL,
+// ENOTSUP) fails nothing.
+func TestASyncedSaveStoppedBeforeGitStaysADraft(t *testing.T) {
+	wk, synced := syncWiki(t, true)
+	var steps []store.Step
+	wk.Steps = func(step store.Step, l store.Landing) error {
+		steps = append(steps, step)
+		if step == store.StepCommit {
+			return errors.New("stopped")
+		}
+		return nil
+	}
+	committed := func(slug string) bool {
+		return wk.RunGit("log", "--oneline", "--", slug+".md").Stdout != ""
+	}
+	page := filepath.Join(wk.Cfg.Data, "plan.md")
+	err := wk.CreatePageOp(access.AsUser("alice"), "plan", "# Plan\n", "")
+	if !pagefiles.WrittenAnyway(err) || committed("plan") || wk.DraftAuthor(page) != "alice" {
+		t.Errorf("stopped before git: %v, committed %v, draft of %q", err, committed("plan"), wk.DraftAuthor(page))
+	}
+	if got := synced(); !syncedWrite(got, page) || !slices.Contains(got, wk.Cfg.Data) {
+		t.Errorf("stopped before git: synced %q", got)
+	}
+	wk.Steps = func(step store.Step, l store.Landing) error { steps = append(steps, step); return nil }
+	for i, refused := range []error{syscall.EIO, syscall.EINVAL, syscall.ENOTSUP} {
+		set(t, &atomicfile.SyncFile, func(f *os.File) error {
+			if st, err := f.Stat(); err == nil && st.IsDir() {
+				return refused
+			}
+			return nil
+		})
+		steps = nil
+		slug := fmt.Sprintf("note%d", i)
+		err := wk.CreatePageOp(access.AsUser("alice"), slug, "# Note\n", "")
+		path := filepath.Join(wk.Cfg.Data, slug+".md")
+		if refused == syscall.EIO && (!pagefiles.WrittenAnyway(err) || !errors.Is(err, syscall.EIO) ||
+			slices.Contains(steps, store.StepCommit) || committed(slug) || wk.DraftAuthor(path) != "alice") {
+			t.Errorf("EIO: %v, steps %q, committed %v, draft of %q", err, steps, committed(slug), wk.DraftAuthor(path))
+		}
+		if refused != syscall.EIO && (err != nil || !committed(slug) || wk.DraftAuthor(path) != "") {
+			t.Errorf("%v: %v, committed %v, draft of %q", refused, err, committed(slug), wk.DraftAuthor(path))
+		}
 	}
 }
 

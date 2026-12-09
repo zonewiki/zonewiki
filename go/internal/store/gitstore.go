@@ -28,7 +28,10 @@ import (
 type GitResult = gitrepo.Result
 
 // WikiRepo: the wiki as a git repository.
-func (st *Store) WikiRepo() gitrepo.Repo { return gitrepo.Repo{Dir: st.Cfg.Data, Env: st.ZoneEnv()} }
+// It syncs what git writes where ZONE_SYNC is on (gitrepo.Repo.Sync).
+func (st *Store) WikiRepo() gitrepo.Repo {
+	return gitrepo.Repo{Dir: st.Cfg.Data, Env: st.ZoneEnv(), Sync: st.Cfg.Sync}
+}
 
 // ZoneEnv: with the wiki's timezone set, git writes a commit's time and
 // reads "local" as that zone's (history's times, --date=format-local).

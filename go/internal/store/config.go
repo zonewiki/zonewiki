@@ -76,6 +76,12 @@ type Config struct {
 	Signup     bool       // ZONE_SIGNUP: people may make an account themselves (signup.go)
 	Public     string     // ZONE_PUBLIC: who isn't signed in reads the wiki (PublicView) or edits its pages too (PublicEdit); "": signs in first
 	Mail       MailConfig // ZONE_SMTP_HOST …, ZONE_MAIL_FROM, or ZONE_MAIL_SPOOL: how Zonewiki sends mail (mail.go); neither: it sends none
+	// Sync: a write is on disk before Zonewiki says it is done (ZONE_SYNC,
+	// on unless off): each file's bytes synced where it is written
+	// (atomicfile.WriteSynced), its folders by Land (SyncDirs), git's
+	// objects, index and refs by git (gitrepo.Repo.Sync). Off, a power cut
+	// can lose saves Zonewiki called saved and damage the repository.
+	Sync bool
 }
 
 // StateDirIn: Zonewiki's folder in the wiki data.
@@ -188,11 +194,11 @@ func (st *Store) LoadWiki(getenv func(string) string) (*Config, error) {
 		return nil, fmt.Errorf("ZONE_PUBLIC is %q: it is view (anyone reads the wiki without signing in), "+
 			"edit (anyone edits its pages too) or off", p)
 	}
-	if v := strings.TrimSpace(getenv("ZONE_IDLE_EXIT")); v != "" && v != "off" && v != "0" {
-		if c.IdleExit, err = time.ParseDuration(v); err != nil || c.IdleExit < time.Second {
-			return nil, fmt.Errorf("ZONE_IDLE_EXIT is %q: it is how long Zonewiki waits without a request before it exits, "+
-				"as 15m or 1h (a second at least), or off", v)
-		}
+	if c.IdleExit, err = idleExitOf(getenv); err != nil {
+		return nil, err
+	}
+	if c.Sync, err = syncOf(getenv); err != nil {
+		return nil, err
 	}
 	c.Init = people.Truthy(getenv("ZONE_INIT"))
 	if c.Signup = people.Truthy(getenv("ZONE_SIGNUP")); c.Signup && !c.Mail.On() {
@@ -200,6 +206,33 @@ func (st *Store) LoadWiki(getenv func(string) string) (*Config, error) {
 			"set ZONE_SMTP_HOST and ZONE_MAIL_FROM, or ZONE_MAIL_SPOOL (see .env.example)")
 	}
 	return c, nil
+}
+
+// idleExitOf: ZONE_IDLE_EXIT, 0 when unset or off (Config.IdleExit).
+func idleExitOf(getenv func(string) string) (time.Duration, error) {
+	v := strings.TrimSpace(getenv("ZONE_IDLE_EXIT"))
+	if v == "" || v == "off" || v == "0" {
+		return 0, nil
+	}
+	if d, err := time.ParseDuration(v); err == nil && d >= time.Second {
+		return d, nil
+	}
+	return 0, fmt.Errorf("ZONE_IDLE_EXIT is %q: it is how long Zonewiki waits without a request before it exits, "+
+		"as 15m or 1h (a second at least), or off", v)
+}
+
+// syncOf: ZONE_SYNC, on unless it says off; anything else is refused, as
+// a typo shouldn't leave the wiki unsynced (Config.Sync).
+func syncOf(getenv func(string) string) (bool, error) {
+	switch v := strings.ToLower(strings.TrimSpace(getenv("ZONE_SYNC"))); v {
+	case "", "on", "yes", "1", "true":
+		return true, nil
+	case "off", "no", "0", "false":
+		return false, nil
+	default:
+		return false, fmt.Errorf("ZONE_SYNC is %q: on (each write on disk before it is called done) or off "+
+			"(faster, but a power cut can lose saves and damage the repository)", v)
+	}
 }
 
 // defaultDataName: the wiki's folder in the home folder, where ZONE_DATA

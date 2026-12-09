@@ -41,7 +41,7 @@ func partWiki(t *testing.T) (*Wiki, map[string]string) {
 		t.Fatalf("closed: %v %v", tasks, err)
 	}
 	tasks[0].ClosedAt = "2020-01-05T10:00:00"
-	if err := taskfiles.Write(wk.TaskFiles.PathIn(taskmodel.SharedOwner, "board", "closed-2020-01.json"), tasks); err != nil {
+	if err := taskfiles.Write(wk.TaskFiles.PathIn(taskmodel.SharedOwner, "board", "closed-2020-01.json"), tasks, false); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.Remove(closed); err != nil {

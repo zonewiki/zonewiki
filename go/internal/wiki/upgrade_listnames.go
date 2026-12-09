@@ -599,7 +599,7 @@ func (wk *Wiki) tasksToAddresses(texts map[string]namedText) error {
 			}
 		}
 		if changed {
-			if err := taskfiles.Write(f.Path, tasks); err != nil {
+			if err := taskfiles.Write(f.Path, tasks, wk.Cfg.Sync); err != nil {
 				return fmt.Errorf("%s can't be written (%v), so the task lists in its tasks' text can't be named by their addresses", f.Path, err)
 			}
 		}

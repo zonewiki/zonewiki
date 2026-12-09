@@ -28,9 +28,10 @@ const (
 )
 
 // Land makes the write at l.Paths durable and committed, and tells who is
-// to be told. Its folders are synced (atomicfile.SyncDirs, when
-// syncFolders), also in a wiki without git, where the write then counts as
-// one (usage.go) and nothing is committed. Then the paths, and only they,
+// to be told. Its folders are synced (atomicfile.SyncDirs, where
+// ZONE_SYNC is on: Config.Sync) before git is asked, also in a wiki
+// without git, where the write then counts as one (usage.go) and nothing
+// is committed. Then the paths, and only they,
 // are staged and committed together as l.User's, the committer always
 // Zonewiki, one commit at a time (CommitMu): another's add between this
 // add and its commit would go into this commit, in this user's name.
@@ -54,7 +55,7 @@ func (st *Store) Land(l Landing) (sha string, err error) {
 	if err = st.landStep(StepSync, l); err != nil {
 		return "", err
 	}
-	if st.syncFolders {
+	if st.Cfg.Sync {
 		if err = atomicfile.SyncDirs(st.Cfg.Data, l.Paths...); err != nil {
 			oplog.Logf("commit %q: the folders not synced: %v", l.Message, err)
 			return "", err

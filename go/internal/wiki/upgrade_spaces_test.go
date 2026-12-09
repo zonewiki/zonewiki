@@ -96,7 +96,7 @@ func oldLayoutWiki(t *testing.T) *Wiki {
 	writeTasks := func(rel string, tasks ...*access.Task) {
 		p := filepath.Join(wk.Cfg.Data, filepath.FromSlash(rel))
 		_ = os.MkdirAll(filepath.Dir(p), 0o777)
-		if err := taskfiles.Write(p, tasks); err != nil {
+		if err := taskfiles.Write(p, tasks, false); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -920,7 +920,7 @@ func TestMoveToSpacesResumesInsideASteps(t *testing.T) {
 				run(5)
 				for i, rel := range tasksyntax.SortedKeys(m.Pages) {
 					if i%2 == 0 {
-						_ = pagefiles.WriteText(filepath.Join(wk.Cfg.Data, filepath.FromSlash(rel)), m.Pages[rel])
+						_ = pagefiles.WriteText(filepath.Join(wk.Cfg.Data, filepath.FromSlash(rel)), m.Pages[rel], false)
 					}
 				}
 			case "tasks":
@@ -1897,7 +1897,7 @@ func handEdited(t *testing.T) *Wiki {
 		t.Fatal(err)
 	}
 	if err := taskfiles.Write(filepath.Join(data, "_tasks", "tasks.json"), []*access.Task{{ID: "t-shared", Title: "See [[groups/dev/roadmap]]", CreatedAt: "2026-01-02T10:00:00"},
-		{ID: "t-milk", Title: "Buy milk", CreatedAt: "2026-01-03T10:00:00"}}); err != nil {
+		{ID: "t-milk", Title: "Buy milk", CreatedAt: "2026-01-03T10:00:00"}}, false); err != nil {
 		t.Fatal(err)
 	}
 	return wk
@@ -2096,12 +2096,12 @@ func TestMoveToSpacesSavedChangesUndo(t *testing.T) {
 			"private/alice/plan.md", "# Plan\n", "groups/dev/x.md", "# X\n")
 		tasks := filepath.Join(wk.Cfg.Data, "_tasks", "tasks.json")
 		water := &access.Task{ID: "t-water", Title: "Water the beds", CreatedAt: "2026-01-02T10:00:00"}
-		if taskfiles.Write(tasks, []*access.Task{water}) != nil || wk.GitCommit("", "Tasks", tasks) != nil {
+		if taskfiles.Write(tasks, []*access.Task{water}, false) != nil || wk.GitCommit("", "Tasks", tasks) != nil {
 			t.Fatal("the tasks' commit")
 		}
 		switch edited {
 		case "_tasks/tasks.json":
-			if err := taskfiles.Write(tasks, []*access.Task{water, {ID: "t-milk", Title: "Buy milk", CreatedAt: "2026-01-03T10:00:00"}}); err != nil {
+			if err := taskfiles.Write(tasks, []*access.Task{water, {ID: "t-milk", Title: "Buy milk", CreatedAt: "2026-01-03T10:00:00"}}, false); err != nil {
 				t.Fatal(err)
 			}
 		case "groups/dev/x.md":

@@ -81,7 +81,7 @@ func fileText(t *testing.T, path string) string {
 // writeTasks writes owner's open tasks as a file edited by hand has them.
 func writeTasks(t *testing.T, ac *Access, owner Owner, tasks ...*Task) {
 	t.Helper()
-	if err := taskfiles.Write(ac.TaskFiles.OpenPath(owner), tasks); err != nil {
+	if err := taskfiles.Write(ac.TaskFiles.OpenPath(owner), tasks, false); err != nil {
 		t.Fatal(err)
 	}
 }

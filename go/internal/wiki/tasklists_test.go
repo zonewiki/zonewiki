@@ -20,7 +20,7 @@ import (
 // writeTasks writes owner's open tasks as a file edited by hand has them.
 func writeTasks(t *testing.T, wk *Wiki, owner access.Owner, tasks ...*access.Task) {
 	t.Helper()
-	if err := taskfiles.Write(wk.TaskFiles.OpenPath(owner), tasks); err != nil {
+	if err := taskfiles.Write(wk.TaskFiles.OpenPath(owner), tasks, false); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -592,7 +592,7 @@ func TestSharedTasksWithoutAListGoToGeneral(t *testing.T) {
 	wk := testWiki(t, nil)
 	writeRegistry(t, wk, "", `{"lists": [{"name": "work"}], "pinned": ["work"]}`)
 	writeTasks(t, wk, "", oldTask("1", "Loose"), inList("work", oldTask("2", "Report"))[0])
-	if err := taskfiles.Write(wk.TaskFiles.ClosedPath(""), []*access.Task{{ID: "3", Title: "Done", ClosedAt: "2026-02-01T10:00:00", CreatedAt: "2026-01-01T10:00:00"}}); err != nil {
+	if err := taskfiles.Write(wk.TaskFiles.ClosedPath(""), []*access.Task{{ID: "3", Title: "Done", ClosedAt: "2026-02-01T10:00:00", CreatedAt: "2026-01-01T10:00:00"}}, false); err != nil {
 		t.Fatal(err)
 	}
 	// Without users: nothing moves, and no list is made.

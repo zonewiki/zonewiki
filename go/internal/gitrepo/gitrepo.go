@@ -266,6 +266,24 @@ type Repo struct {
 	// Env: what every call in this repository adds to git's environment,
 	// before a call's own (the wiki's timezone, TZ).
 	Env []string
+	// Sync: git syncs what it writes (core.fsync=all: objects, index,
+	// refs, packs) before it says it is done, as ZONE_SYNC asks
+	// (Config.Sync). Through the environment (syncEnv), never the
+	// repository's config, which the user may share with their own git.
+	Sync bool
+}
+
+// syncEnv: baseEnv's settings and core.fsync=all, for a Repo that syncs.
+var syncEnv = []string{"GIT_CONFIG_COUNT=5", "GIT_CONFIG_KEY_4=core.fsync", "GIT_CONFIG_VALUE_4=all"}
+
+// env: the environment of a call in r: baseEnv, r's syncs (syncEnv), r.Env
+// and the call's own, a later one of a name winning (os/exec).
+func (r Repo) env(call Call) []string {
+	env := slices.Clone(baseEnv)
+	if r.Sync {
+		env = append(env, syncEnv...)
+	}
+	return append(append(env, r.Env...), call.Env...)
 }
 
 // Result: how a call ended. Code is git's exit code, TimedOut when it ran
@@ -290,7 +308,7 @@ func (r Repo) Run(ctx context.Context, call Call, args ...string) Result {
 	ctx, cancel := context.WithTimeout(ctx, call.Timeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "git", args...)
-	cmd.Dir, cmd.Env = r.Dir, append(append(slices.Clone(baseEnv), r.Env...), call.Env...)
+	cmd.Dir, cmd.Env = r.Dir, r.env(call)
 	if call.Input != "" {
 		cmd.Stdin = strings.NewReader(call.Input)
 	}
@@ -324,7 +342,7 @@ func (r Repo) Stream(ctx context.Context, call Call, read func(io.Reader) bool, 
 	ctx, cancel := context.WithTimeout(ctx, call.Timeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "git", args...)
-	cmd.Dir, cmd.Env = r.Dir, append(append(slices.Clone(baseEnv), r.Env...), call.Env...)
+	cmd.Dir, cmd.Env = r.Dir, r.env(call)
 	if call.Input != "" {
 		cmd.Stdin = strings.NewReader(call.Input)
 	}

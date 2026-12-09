@@ -82,10 +82,6 @@ type Store struct {
 	// stopping it there; set before the test writes. nil, as in Zonewiki
 	// itself: no stop.
 	Steps func(step Step, l Landing) error
-	// syncFolders: Land syncs the folders a write changed (SyncDirs);
-	// off for now.
-	syncFolders bool
-
 	// UsageStats: the counts in memory, as the files have them plus what
 	// came since the last write. on: this process serves the wiki (a
 	// command's commits, a test's, count nothing). seen: each user's last
@@ -171,7 +167,9 @@ func New(committed func(c Commit), settingsTaken func(old, s *Settings)) *Store 
 // pages (slug → text) as a page's file, and settings as the wiki's
 // settings file. It is made by New with the two hooks, and opened as eval
 // opens a wiki (LoadConfig, its settings in effect), with ZONE_DATA set to
-// dir and nothing else of the environment, and without git. Every test's
+// dir and nothing else of the environment, and without git or syncs
+// (Config.Sync off: the suite pays no fsync per write); a test turns
+// either on. Every test's
 // store is made with it: the wiki's (NewWikiIn), access's (testAccess) and
 // the store's own (testStore), so each is made the same way.
 func NewIn(dir string, pages map[string]string, settings string, committed func(c Commit), settingsTaken func(old, s *Settings)) (*Store, error) {
@@ -190,7 +188,7 @@ func NewIn(dir string, pages map[string]string, settings string, committed func(
 	if err != nil {
 		return nil, err
 	}
-	c.GitEnabled = false
+	c.GitEnabled, c.Sync = false, false
 	st.Cfg = c
 	st.Current.Store(s)
 	return st, nil

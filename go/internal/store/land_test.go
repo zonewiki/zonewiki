@@ -108,13 +108,13 @@ func TestLandWithoutGitStopsOnlyAtSync(t *testing.T) {
 	}
 }
 
-// With folders synced (syncFolders), Land syncs the page's folders, those
+// With ZONE_SYNC on (Config.Sync), Land syncs the page's folders, those
 // the write made among them, up to the wiki's top; a sync the disk refuses
 // fails the write before git is asked: an error, the draft kept. Not
 // parallel: it swaps atomicfile.SyncFile.
 func TestLandSyncsTheFoldersBeforeGitIsAsked(t *testing.T) {
 	st := textGitRepo(t)
-	st.syncFolders = true
+	st.Cfg.Sync = true
 	var synced []string
 	fail := false
 	set(t, &atomicfile.SyncFile, func(f *os.File) error {

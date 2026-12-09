@@ -260,7 +260,7 @@ func TestEveryUsersFiles(t *testing.T) {
 	own := func(file string) string { return wk.TaskFiles.PathIn("alice", "own", file) }
 	done := taskfiles.ReadLenient(own("closed.json"))
 	done[0].ClosedAt = "2001-05-01T10:00:00"
-	if err := taskfiles.Write(own("closed.json"), done); err != nil {
+	if err := taskfiles.Write(own("closed.json"), done, false); err != nil {
 		t.Fatal(err)
 	}
 	wk.TaskFiles.ArchiveOldClosed(wk.TaskFiles.EveryOwner(), "Write the task files in Zonewiki's format", "Archive closed tasks")

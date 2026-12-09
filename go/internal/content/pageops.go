@@ -130,7 +130,7 @@ func (cn *Content) WriteFiles(user access.Asker, w FileWrites) (written []string
 			if was := heldBefore(f.Path, w.whole); was != nil {
 				before = append(before, *was)
 			}
-			err = pagefiles.WriteText(f.Path, *f.Text)
+			err = pagefiles.WriteText(f.Path, *f.Text, cn.Cfg.Sync)
 		}
 		if err == nil {
 			written = append(written, f.Path)
@@ -1311,7 +1311,7 @@ func (cn *Content) ImportOp(user access.Asker, folder string, plan *mdimport.Pla
 		cn.ForgetUsage()
 	}
 	for _, f := range files {
-		n, err := copyNewFile(src, f.src, f.dest)
+		n, err := copyNewFile(src, f.src, f.dest, cn.Cfg.Sync)
 		if err != nil {
 			removeFiles()
 			return 0, err
@@ -1396,9 +1396,10 @@ func WithLineAdded(text, line string) string {
 }
 
 // copyNewFile copies the file name of src to dest, which must not be
-// there (an upload is never overwritten); returns how many bytes. A copy
-// that fails leaves no file.
-func copyNewFile(src fs.FS, name, dest string) (int64, error) {
+// there (an upload is never overwritten), its bytes on disk before it is
+// closed when synced; returns how many bytes. A copy that fails leaves no
+// file.
+func copyNewFile(src fs.FS, name, dest string, synced bool) (int64, error) {
 	in, err := src.Open(name)
 	if err != nil {
 		return 0, err
@@ -1412,6 +1413,9 @@ func copyNewFile(src fs.FS, name, dest string) (int64, error) {
 		return 0, err
 	}
 	n, err := io.Copy(out, in)
+	if err == nil && synced {
+		err = atomicfile.SyncFile(out)
+	}
 	if cerr := out.Close(); err == nil {
 		err = cerr
 	}

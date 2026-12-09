@@ -58,6 +58,27 @@ func TestRun(t *testing.T) {
 	}
 }
 
+// A Repo that syncs (ZONE_SYNC) has git sync what it writes
+// (core.fsync=all), through git's environment: the repository's config
+// is left as it was, and git's other settings stay. Without Sync git
+// keeps its default.
+func TestARepoThatSyncsHasGitSync(t *testing.T) {
+	r := repo(t)
+	call := Call{Timeout: time.Minute}
+	for sync, want := range map[bool]string{true: "all", false: ""} {
+		r.Sync = sync
+		if res := r.Run(context.Background(), call, "config", "--get", "core.fsync"); strings.TrimSpace(res.Stdout) != want {
+			t.Errorf("Sync %v: core.fsync = %q, want %q", sync, res.Stdout, want)
+		}
+		if res := r.Run(context.Background(), call, "config", "--get", "gc.auto"); strings.TrimSpace(res.Stdout) != "0" {
+			t.Errorf("Sync %v: gc.auto = %q, want 0", sync, res.Stdout)
+		}
+	}
+	if b, err := os.ReadFile(filepath.Join(r.Dir, ".git", "config")); err != nil || strings.Contains(string(b), "fsync") {
+		t.Errorf(".git/config: %v, %q", err, b)
+	}
+}
+
 // What git takes as naming a repository, its index, objects or config is
 // left out of the environment Zonewiki was started with; the rest stays.
 func TestWithoutRepoVars(t *testing.T) {
