@@ -30,6 +30,14 @@ func WriteOwnerOnly(path, text string) error {
 	return WriteFrom(path, strings.NewReader(text), 0o600)
 }
 
+// WriteSynced: Write, the temp file synced to disk before its rename, so
+// that the name never points at bytes not on disk: for a page, a draft or
+// a task file written where ZONE_SYNC is on (Config.Sync). Its folder isn't
+// synced: a write's Land syncs its folders once (SyncDirs).
+func WriteSynced(path, text string) error {
+	return writeFrom(path, strings.NewReader(text), 0, syncFile)
+}
+
 // WriteDurable: Write of text with mode mode (0: as it was, or a new
 // file's; 0o600 as WriteOwnerOnly), the temp file synced to disk before its
 // rename and the folder after it, so that a crash of the host leaves the
@@ -38,17 +46,32 @@ func WriteOwnerOnly(path, text string) error {
 // recovery (an upgrade's journal, the data format). Two syncs, about 10 ms
 // each on a slow disk: not for a file written at every request.
 func WriteDurable(path, text string, mode os.FileMode) error {
-	return writeFrom(path, strings.NewReader(text), mode, true)
+	return writeFrom(path, strings.NewReader(text), mode, syncFileAndDir)
 }
 
 // WriteFrom: Write of what r reads, the file's mode mode (0: as it was, or
 // a new file's). A read that fails leaves the file as it was.
 func WriteFrom(path string, r io.Reader, mode os.FileMode) error {
-	return writeFrom(path, r, mode, false)
+	return writeFrom(path, r, mode, syncNone)
 }
 
-// writeFrom: WriteFrom, the file and its folder synced to disk when sync.
-func writeFrom(path string, r io.Reader, mode os.FileMode, sync bool) error {
+// WriteFromSynced: WriteFrom, the temp file synced to disk before its
+// rename (WriteSynced): an upload where ZONE_SYNC is on.
+func WriteFromSynced(path string, r io.Reader, mode os.FileMode) error {
+	return writeFrom(path, r, mode, syncFile)
+}
+
+// syncs: what of a write writeFrom syncs to disk.
+type syncs int
+
+const (
+	syncNone       syncs = iota // nothing
+	syncFile                    // the temp file, before its rename
+	syncFileAndDir              // the temp file, and the folder after the rename
+)
+
+// writeFrom: WriteFrom, with what sync says synced to disk.
+func writeFrom(path string, r io.Reader, mode os.FileMode, sync syncs) error {
 	path, mode, err := resolveTarget(path, mode)
 	if err != nil {
 		return err
@@ -65,7 +88,7 @@ func writeFrom(path string, r io.Reader, mode os.FileMode, sync bool) error {
 	if err == nil && mode != 0 {
 		err = tmp.Chmod(mode) // before the sync: the mode on disk with the text
 	}
-	if err == nil && sync {
+	if err == nil && sync != syncNone {
 		err = SyncFile(tmp)
 	}
 	if cerr := tmp.Close(); err == nil {
@@ -81,7 +104,7 @@ func writeFrom(path string, r io.Reader, mode os.FileMode, sync bool) error {
 		os.Remove(tmp.Name())
 		return err
 	}
-	if sync {
+	if sync == syncFileAndDir {
 		syncDir(filepath.Dir(path))
 	}
 	return nil
@@ -128,7 +151,8 @@ func syncDir(dir string) {
 	}
 }
 
-// SyncFile: a file's or folder's bytes to disk (WriteDurable's two syncs),
+// SyncFile: a file's or folder's bytes to disk (WriteDurable's two syncs,
+// WriteSynced's one, SyncDirs' and an O_EXCL write's own: copyNewFile),
 // with nil every file's (SyncAll); a test swaps it to see them, in a test
 // that doesn't run in parallel (t.Parallel), never in Zonewiki's own code.
 var SyncFile = func(f *os.File) error {

@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"syscall"
 	"testing"
 )
@@ -153,5 +154,34 @@ func TestSyncDirsSyncsALinksFolderNotItsTarget(t *testing.T) {
 		if err := SyncDirs(top, c.path); err != nil || !slices.Equal(*seen, c.want) {
 			t.Errorf("%s: %v, synced %q, want %q", c.path, err, *seen, c.want)
 		}
+	}
+}
+
+// WriteSynced and WriteFromSynced sync the temp file before its rename,
+// and its folder not (a write's Land syncs that once); Write syncs
+// nothing.
+func TestWriteSyncedSyncsTheFileOnly(t *testing.T) {
+	top := t.TempDir()
+	seen := syncDirsSeen(t, top, func(string) error { return nil })
+	p := filepath.Join(top, "d", "p.md")
+	for _, c := range []struct {
+		write  func() error
+		synced bool
+	}{
+		{func() error { return Write(p, "a") }, false},
+		{func() error { return WriteSynced(p, "b") }, true},
+		{func() error { return WriteFromSynced(p, strings.NewReader("c"), 0) }, true},
+	} {
+		*seen = nil
+		if err := c.write(); err != nil {
+			t.Fatal(err)
+		}
+		temp := len(*seen) == 1 && strings.HasPrefix((*seen)[0], "d/.p.md"+tempMark)
+		if c.synced != temp || !c.synced && len(*seen) != 0 {
+			t.Errorf("synced %q, want the temp file only: %v", *seen, c.synced)
+		}
+	}
+	if b, _ := os.ReadFile(p); string(b) != "c" {
+		t.Errorf("the file says %q", b)
 	}
 }
