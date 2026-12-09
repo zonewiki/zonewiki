@@ -159,7 +159,8 @@ in_image() {
     # on the container's overlay they went to the SSD (one package of Go
     # tests: 1.27 GB, in memory 19 MB; 2026-12-08). Not in CI (a copy): its
     # runner has little memory, and its disk is no one's SSD. It counts as
-    # memory: a full ./run.sh test peaked at 3.4 GB of the 8 GB cap.
+    # memory: a full ./run.sh test peaked at 3.4 GB of the 8 GB cap (Go's
+    # tests and pytest still one after the other).
     $ENGINE run --rm --tmpfs /tmp:rw,exec,size=8g "${opts[@]}" -v "$PWD:/repo:z" -w /repo "$image" "$@"
   fi
 }
@@ -330,13 +331,17 @@ case "${1:-up}" in
         ;;
     esac
     image=$(build_image zonewiki-tools -f Containerfile.tools)
-    # Locally, go test -race and pytest run at the same time: go test -race
-    # spends most of its time in one package, internal/wiki, leaving half the
-    # threads idle (294 s instead of about 375 s for both, 16 threads,
-    # 2026-12-09). Go's output is held back and shown after pytest's. In CI
-    # (a copy) one after the other: its runner has little memory.
+    # On a machine of 8 threads or more, go test -race and pytest run at the
+    # same time: go test -race spends most of its time in one package,
+    # internal/wiki, leaving half the threads idle (294 s instead of about
+    # 375 s for both, 16 threads, 2026-12-09). Go's output is held back and
+    # shown after pytest's, so a run killed from outside shows none of it.
+    # In CI (GitHub's and Forgejo's set CI; Forgejo's runs a copy) one after
+    # the other: its runners have few threads and little memory.
     together=
-    [[ -n "$ZONE_COPY_REPO" ]] || together=1
+    if [[ -z "$ZONE_COPY_REPO" && -z "${CI:-}" ]] && (( $(nproc 2>/dev/null || echo 1) >= 8 )); then
+      together=1
+    fi
     if [[ -n $together ]]; then
       say "Running the tests in the tools image: gofmt, go vet, then go test -race and pytest at the same time…"
     else

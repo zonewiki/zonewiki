@@ -197,7 +197,7 @@ edited by hand or with `./run.sh user …`/`./run.sh group …`/`./run.sh config
 | `./run.sh export > FILE` | The whole wiki in one file, to move it to another Zonewiki (`zonewiki export`; Moving a wiki, below) |
 | `./run.sh import < FILE` | The wiki from such a file, into an empty wiki folder (`zonewiki import`; its options before the `<`) |
 | `./run.sh build` | Checkout only: build the container image only (`compose build`) |
-| `./run.sh test` | gofmt, go vet, go test -race, then the unit/API tests, in the tools image |
+| `./run.sh test` | gofmt, go vet, then go test -race and the unit/API tests (at the same time on 8 threads or more, outside CI), in the tools image |
 | `./run.sh e2e` | The browser tests and the tasks-core.js (Node) tests, in the tools image |
 | `./run.sh flaky [N]` | Chosen browser tests N times each on a busy machine, to find one that fails now and then (A test that fails now and then in `docs/spec/testing.md`) |
 | `./run.sh bench` | The tasks at a team's size against their budgets, then against a race build |

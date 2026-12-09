@@ -66,7 +66,7 @@ A server makes the wiki a git repository at start (`GitSetup`), so every module'
 
 End-to-end tests drive the real app in headless Chromium via Playwright.
 They run in the tools image (`Containerfile.tools`, based on Microsoft's Playwright image; it also has Go, Node, gitleaks, pngquant for the README's screenshots, and gopls and ast-grep for questions about the code) so the app image stays browser-free and the app still has no build step or npm.
-Every local `./run.sh` command in an image (not CI's copy) mounts `/tmp` as a tmpfs of at most 8 GB, which counts as memory (a full `./run.sh test` peaked at 3.4 GB on 2026-12-09): the tests make and delete many small wikis there, and on the container's overlay one package of Go tests wrote 1.27 GB to the SSD, in memory 19 MB.
+Every local `./run.sh` command in an image (not CI's copy) mounts `/tmp` as a tmpfs of at most 8 GB, which counts as memory (a full `./run.sh test` peaked at 3.4 GB on 2026-12-09, Go's tests and pytest still one after the other): the tests make and delete many small wikis there, and on the container's overlay one package of Go tests wrote 1.27 GB to the SSD, in memory 19 MB.
 A command run by hand with `podman run` adds `--tmpfs /tmp:rw,exec,size=8g` for the same reason.
 `./run.sh e2e` builds that image (cached) and runs them in parallel (Suites and runs, below) with the repo bind-mounted; extra args pass through to pytest (e.g. `./run.sh e2e -k tasks`).
 Without Playwright installed they skip, so plain `pytest tests/` is unaffected.
@@ -505,7 +505,7 @@ The `*_cases.json` files are edited by hand: add the case, then change both side
 
 | Command | Runs |
 |---------|------|
-| `./run.sh test` | gofmt, go vet, `go test -race -timeout 20m ./...`, then the API tests (pytest), in the tools image with the repo mounted; extra args go to pytest |
+| `./run.sh test` | gofmt, go vet, then `go test -race -timeout 20m ./...` and the API tests (pytest), in the tools image with the repo mounted; extra args go to pytest. On a machine of 8 threads or more and outside CI the two run at the same time, Go's output shown after pytest's (294 s instead of about 375 s on 16 threads, 2026-12-09; the container then peaked at 10.5 GB of memory, the in-memory `/tmp` included); in CI one after the other |
 | `./run.sh api` | The API tests alone, as `test` runs them, without the Go checks: for narrowed runs while building (`-k`, a file); a change lands only after `./run.sh test` |
 | `./run.sh e2e` | The browser tests and the Node tests (`tests/test_tasks_core.py`) in the tools image |
 | `./run.sh flaky [N] [pytest args]` | The chosen browser tests N times each (20) on a machine made busy |

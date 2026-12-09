@@ -64,6 +64,12 @@ def sandbox(tmp_path):
             if d and not (os.path.exists(os.path.join(d, "gitleaks")) and not os.path.exists(os.path.join(d, "bash")))]
     env["PATH"] = os.pathsep.join([str(bin_dir), *path])
     env["FAKE_LOG"] = str(tmp_path / "engine.log")
+    # A machine of 16 threads, not in CI: ./run.sh test runs Go's tests and
+    # pytest at the same time there.
+    env.pop("CI", None)
+    nproc = bin_dir / "nproc"
+    nproc.write_text("#!/bin/sh\necho 16\n")
+    nproc.chmod(0o755)
     _git(repo, "init", "-q")
     _git(repo, "config", "core.hooksPath", ".githooks")
     (repo / "notes.txt").write_text("one\n")
@@ -343,6 +349,25 @@ def test_each_command_says_what_it_does(sandbox, tmp_path):
         assert said in r.stderr, (args, r.stderr)
         # Never on stdout: build_image's is the image ID the commands run.
         assert "==>" not in r.stdout
+
+
+@pytest.mark.parametrize("ci, threads, together", [
+    ({}, 16, True),
+    ({}, 8, True),
+    ({}, 4, False),
+    ({"CI": "true"}, 16, False),
+    ({"ZONE_COPY_REPO": "1"}, 16, False),
+])
+def test_go_tests_and_pytest_run_at_the_same_time_only_on_a_big_machine_outside_ci(sandbox, tmp_path, ci, threads, together):
+    repo, env, log = sandbox
+    (tmp_path / "bin" / "nproc").write_text(f"#!/bin/sh\necho {threads}\n")
+    r = subprocess.run(["./run.sh", "test"], cwd=repo, env={**env, **ci}, capture_output=True, text=True,
+                       stdin=subprocess.DEVNULL)
+    assert r.returncode == 0, r.stderr
+    said = "then go test -race and pytest at the same time" if together else "go test -race, then pytest"
+    assert said in r.stderr
+    calls = " ".join(_engine_calls(log, "run") + _engine_calls(log, "create"))
+    assert ("ZONE_TESTS_TOGETHER=1" in calls) == together, calls
 
 
 def test_every_build_names_its_containerfile(sandbox):

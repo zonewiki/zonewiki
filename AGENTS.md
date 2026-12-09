@@ -94,7 +94,7 @@ Read it before looking for where something lives; when the project structure cha
 ```bash
 ./run.sh            # build the image from the checkout and start Zonewiki (default: "up"), via compose.build.yaml
 ./run.sh build|up|down|logs|update   # beside compose.yaml alone (no checkout), run.sh runs the prebuilt image instead
-./run.sh test       # gofmt + go vet + go test -race, then the unit/API tests, in the tools image (extra args go to pytest)
+./run.sh test       # gofmt + go vet + go test -race and the unit/API tests, in the tools image (extra args go to pytest)
 ./run.sh api        # the unit/API tests alone, without the Go checks: for narrowed runs while building (-k, a file); a change lands only after ./run.sh test
 ./run.sh e2e        # browser tests + tasks-core.js (Node) tests in the tools image
 ./run.sh flaky [N] [pytest args]  # chosen browser tests N times each (20) on a busy machine: finds a test that fails now and then
