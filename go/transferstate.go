@@ -1,6 +1,6 @@
 // What a wiki's users keep beside it, moving with the wiki (Moving a wiki
 // in docs/spec/deployment.md): what each watches and wants mailed
-// (.zone/watch/<user>.json, watch.go) and what each has seen of the tasks'
+// (.zone/watch/<user>.json, watchfile.go) and what each has seen of the tasks'
 // news (.zone/seen/<user>.json, taskseen.go). An export copies the files of
 // the users the settings file names; an import takes each for what anyone
 // may have made (transfer.go): it reads what Zonewiki would have written

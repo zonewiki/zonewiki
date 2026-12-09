@@ -1,7 +1,7 @@
 // Watching pages in the browser (Watching pages in docs/spec/navigation.md):
 // POST /watch, which watches a page or a folder or no longer, and POST
 // /watch/read, which reads every watched page's news, on the watches
-// watch.go keeps.
+// watchfile.go keeps.
 
 package web
 

@@ -228,7 +228,7 @@ func FromWhere(source string) string {
 // Assistant trailer, as CommitMarkOf reads it: a client's name, TokenVia,
 // NoClientName); Outside: only what an assistant said its text is from
 // (its Source trailer); Watched: only the pages the reader watches
-// (watch.go); each empty or false for all. Sharing: the browser
+// (watchfile.go); each empty or false for all. Sharing: the browser
 // is in sharing mode, which leaves out a commit that changed a page not
 // for sharing.
 type ChangesOf struct {

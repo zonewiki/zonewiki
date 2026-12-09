@@ -1,5 +1,5 @@
 // The MCP tool watch_page (Watching pages in docs/spec/navigation.md): a
-// page or a folder watched, or no longer, on the watches watch.go keeps,
+// page or a folder watched, or no longer, on the watches watchfile.go keeps,
 // and a task list followed (listfollow.go).
 
 package mcp

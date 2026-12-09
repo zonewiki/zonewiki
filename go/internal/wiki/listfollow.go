@@ -1,7 +1,7 @@
 // Following a task list (Following a list in docs/spec/tasks.md): a user
 // follows a shared or group's list, and from then on is told of every task
 // in it what who follows the task is told, and of a task someone else adds
-// to it. Opt-in, theirs alone: kept in their watch file (watch.go), beside
+// to it. Opt-in, theirs alone: kept in their watch file (watchfile.go), beside
 // the pages they watch, not in the list's registry; following makes no
 // commit. A task of a followed list can be unfollowed on its own.
 
