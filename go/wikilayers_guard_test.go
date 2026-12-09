@@ -74,6 +74,7 @@ var wikiLayerOf = map[string]string{
 	"taskfilesmend.go": "tasks",
 	"tasklists.go":     "tasks",
 	"tasklogic.go":     "tasks",
+	"taskrecords.go":   "tasks",
 	"tasks.go":         "tasks",
 	"taskseen.go":      "tasks",
 	"tasksetup.go":     "tasks",
