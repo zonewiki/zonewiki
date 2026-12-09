@@ -1,0 +1,520 @@
+package access
+
+import (
+	"encoding/json"
+	"io"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+	"zonewiki/internal/pagefiles"
+	"zonewiki/internal/people"
+	"zonewiki/internal/place"
+	"zonewiki/internal/store"
+	"zonewiki/internal/taskmodel"
+	"zonewiki/internal/tasksyntax"
+)
+
+// spacesWiki: membersWiki (alice in dev and ops, so in product; bob in
+// design, so in product; carol in dev, disabled; dana an admin in no
+// group; vera a viewer in ops), with erin, who waits for approval and is in
+// dev, and frank, an editor in no group; each group's space as the
+// fixtures write it (@<group>:writes).
+func spacesWiki(t *testing.T) *Access {
+	t.Helper()
+	ac := membersWiki(t)
+	s := ac.Settings()
+	s.Users["erin"] = &people.User{Name: "erin", Groups: []string{"dev"}, Disabled: true, Pending: true}
+	s.Users["frank"] = &people.User{Name: "frank"}
+	s.JoinGroups()
+	return ac
+}
+
+// writeSpace: the space name's file is text, written past Zonewiki and
+// taken up as a running Zonewiki takes it up between requests.
+func writeSpace(t *testing.T, ac *Access, name, text string) {
+	t.Helper()
+	p := ac.StatePath(people.SpaceFilesDir, name)
+	if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(p, []byte(text), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	ac.TakeSpacesNow()
+}
+
+// stderrOf: what f writes on standard error, Zonewiki's log among it.
+// It swaps os.Stderr, the process's: never from a test that runs in parallel,
+// or the log of another test races with the swap.
+func stderrOf(t *testing.T, f func()) string {
+	t.Helper()
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	was := os.Stderr
+	os.Stderr = w
+	done := make(chan string)
+	go func() {
+		b, _ := io.ReadAll(r)
+		done <- string(b)
+	}()
+	f()
+	os.Stderr = was
+	w.Close()
+	return <-done
+}
+
+// spaceAskers: who asks, by a name for the tables.
+func spaceAskers() map[string]Asker {
+	return map[string]Asker{
+		"alice": AsUser("alice"), "bob": AsUser("bob"), "carol": AsUser("carol"), "dana": AsUser("dana"),
+		"vera": AsUser("vera"), "erin": AsUser("erin"), "frank": AsUser("frank"), "visitor": AsUser(store.Visitor),
+		"zonewiki": {}, "stranger": AsUser("stranger"),
+	}
+}
+
+// inSpace: who of spaceAskers is in the space name, A–Z, each with "!" when
+// as its owner.
+func inSpace(t *testing.T, ac *Access, name string) string {
+	t.Helper()
+	var out []string
+	for who, user := range spaceAskers() {
+		switch m := ac.Member(SpacePlace(name), user); {
+		case m.Owns():
+			out = append(out, who+"!")
+		case m.In():
+			out = append(out, who)
+		}
+	}
+	slices.Sort(out)
+	return strings.Join(out, " ")
+}
+
+// A made space's list takes in whom each entry names, as the highest role
+// of those that take them in: a user, a group's members (by way of the
+// groups it is made of too), every user of the wiki, the admins; never a
+// visitor or Zonewiki itself, and never a user who is disabled or waits for
+// approval, whatever names them.
+func TestAMadeSpaceTakesInWhomItsEntriesName(t *testing.T) {
+	t.Parallel()
+	ac := spacesWiki(t)
+	for _, c := range []struct{ members, want string }{
+		{"frank", "frank"},
+		{"frank:owns", "frank!"},
+		{"@dev", "alice"}, // carol disabled, erin waiting
+		{"@product", "alice bob"},
+		{"@product, bob:owns", "alice bob!"}, // the highest role wins
+		{"bob:owns, @product", "alice bob!"},
+		{"@design:owns, bob:writes", "bob!"},
+		{"bob:owns, bob", "bob!"},
+		{"frank, frank:owns, @dev:owns, @dev", "alice! frank!"},
+		{"everyone", "alice bob dana frank vera"}, // no visitor, no Zonewiki, no one disabled or waiting
+		{"everyone, dana:owns", "alice bob dana! frank vera"},
+		{"admins", "dana"},
+		{"admins:owns", "dana!"},
+		{"carol, erin:owns, @dev", "alice"}, // named or not, disabled and waiting are in no made space
+		{"stranger, @nosuch", ""},           // naming no user and no group: no one
+		{"frank:reads", "frank"},
+		{"admins:reads", "dana"},
+		{"everyone:reads, bob:owns", "alice bob! dana frank vera"},
+		{"@product:reads, bob:owns", "alice bob!"}, // the highest role wins, reads too
+		{"", ""},
+		{"_visitor, visitor", ""},
+	} {
+		writeSpace(t, ac, "x", "members = "+c.members+"\n")
+		if got := inSpace(t, ac, "x"); got != c.want {
+			t.Errorf("members = %s: %q, want %q", c.members, got, c.want)
+		}
+	}
+	// Each layer holds alone: an entry of the role reads takes in a reader,
+	// one who writes through another entry writes (a made space's everyone
+	// is held in package people: TestAMadeSpacesEveryoneIsTheUsers).
+	if people.MembershipAs(people.SpaceReads) != people.AsReader {
+		t.Error("reads is no way of being in a space")
+	}
+	l := people.ListOf(people.Space{Entries: []people.SpaceEntry{{Who: "frank", Role: people.SpaceReads}, {Who: "bob", Role: people.SpaceReads}, {Who: "@product", Role: people.SpaceWrites}, {Who: "everyone", Role: people.SpaceReads}}})
+	for who, want := range map[string]people.SpaceRole{"frank": people.SpaceReads, "bob": people.SpaceWrites, "vera": people.SpaceReads} {
+		if r := l.RoleIn(ac.Settings(), who); r != want {
+			t.Errorf("%s's role in the list: %v, want %v", who, r, want)
+		}
+	}
+	// A group's space as the fixtures write it is the group's people.
+	if got := inSpace(t, ac, "ops"); got != "alice vera" {
+		t.Errorf("ops: %q", got)
+	}
+}
+
+// Who the closed default leaves out: a folder in spaces/ with no file is
+// no one's, a file that can't be read leaves its whole space no one's, an
+// entry that can't be read is left out alone, the others counting; each is said in the log, and
+// nothing stops.
+func TestWhatCantBeReadIsNoOnes(t *testing.T) {
+	ac := spacesWiki(t)
+	writeTestPage(t, ac, "spaces/nofile/x.md")
+	if got := inSpace(t, ac, "nofile"); got != "" || ac.CanSee(AsUser("dana"), "spaces/nofile/x") {
+		t.Errorf("a folder with no file: %q", got)
+	}
+	if !slices.Contains(ac.StraySpaces(), "spaces/nofile") {
+		t.Errorf("not named at start: %v", ac.StraySpaces())
+	}
+	for _, text := range []string{
+		"members = alice\nowner = bob\n", // a key Zonewiki doesn't know
+		"members = alice\nmembers = bob\n",
+		"[user alice]\nmembers = alice\n",
+		"members = alice\narchived = maybe\n",
+		"members alice\n",
+	} {
+		log := stderrOf(t, func() { writeSpace(t, ac, "broken", text) })
+		if got := inSpace(t, ac, "broken"); got != "" {
+			t.Errorf("%q: %q in it", text, got)
+		}
+		if sp, ok := ac.Space("broken"); !ok || sp.Broken == "" || len(sp.Entries) != 0 {
+			t.Errorf("%q: %+v", text, sp)
+		}
+		if !strings.Contains(log, ".zone/spaces/broken can't be read") || !strings.Contains(log, "no one's") {
+			t.Errorf("%q: the log says %q", text, log)
+		}
+	}
+	log := stderrOf(t, func() {
+		writeSpace(t, ac, "some", "members = frank, bob:maybe, everyone:owns, @everyone, @admins, alice : owns, vera:reads\n")
+	})
+	if got := inSpace(t, ac, "some"); got != "frank vera" {
+		t.Errorf("the entries that can be read: %q", got)
+	}
+	sp, _ := ac.Space("some")
+	if want := []string{"bob:maybe", "everyone:owns", "@everyone", "@admins", "alice : owns"}; !slices.Equal(sp.Unread, want) {
+		t.Errorf("unread %q, want %q", sp.Unread, want)
+	}
+	if !strings.Contains(log, "bob:maybe, everyone:owns") || strings.Contains(log, "vera:reads") || !strings.Contains(log, "takes in no one") {
+		t.Errorf("the log says %q", log)
+	}
+}
+
+// What a space's file says besides its list is kept: its title, and the
+// keys Zonewiki doesn't act on yet, which a write of the list leaves as
+// they are; each write a line of .zone/spaces.log.
+func TestASpacesFileIsWrittenWhole(t *testing.T) {
+	t.Parallel()
+	ac := spacesWiki(t)
+	writeSpace(t, ac, "recipes", "# Our recipes\ntitle = Recipes\nmembers = bob, frank:owns, nobody:maybe\narchived = no\nlisted = yes\n")
+	sp, ok := ac.Space("recipes")
+	if !ok || sp.Title != "Recipes" || !sp.Listed || sp.Archived || sp.Ended || len(sp.Entries) != 2 {
+		t.Fatalf("read: %+v", sp)
+	}
+	clock(t, ac, mustTime(t, "2026-12-03T10:00:00Z"))
+	err := ac.SetSpaceMembers("frank", "recipes", []people.SpaceEntry{{Who: "frank", Role: people.SpaceOwns}, {Who: "@design", Role: people.SpaceWrites}, {Who: "bob", Role: people.SpaceOwns}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := ac.SetSpaceTitle("bob", "recipes", "Kitchen"); err != nil {
+		t.Fatal(err)
+	}
+	text := fileText(t, ac.StatePath(people.SpaceFilesDir, "recipes"))
+	if want := "# Our recipes\ntitle = Kitchen\nmembers = frank:owns, @design:writes, bob:owns\narchived = no\nlisted = yes\n"; text != want {
+		t.Errorf("the file:\n%s\nwant\n%s", text, want)
+	}
+	if st, _ := os.Stat(ac.StatePath(people.SpaceFilesDir, "recipes")); st.Mode().Perm() != 0o600 {
+		t.Errorf("its mode %o", st.Mode().Perm())
+	}
+	// Taken up at once: the next request sees it.
+	if got := inSpace(t, ac, "recipes"); got != "bob! frank!" {
+		t.Errorf("in it now: %q", got)
+	}
+	var lines []people.SpaceLogLine
+	for _, l := range strings.Split(strings.TrimSpace(fileText(t, ac.StatePath(people.SpacesLogName))), "\n") {
+		var line people.SpaceLogLine
+		if err := json.Unmarshal([]byte(l), &line); err != nil {
+			t.Fatalf("%q: %v", l, err)
+		}
+		if line.Space == "recipes" { // not the groups' spaces the fixture wrote
+			lines = append(lines, line)
+		}
+	}
+	kitchen := "Kitchen"
+	want := []people.SpaceLogLine{
+		{At: "2026-12-03T10:00:00Z", By: "frank", Space: "recipes", Added: []string{"@design:writes"}, Removed: []string{"nobody:maybe"}, Changed: []string{"bob:owns"}},
+		{At: "2026-12-03T10:00:00Z", By: "bob", Space: "recipes", Title: &kitchen},
+	}
+	if b1, b2 := mustJSON(t, lines), mustJSON(t, want); b1 != b2 {
+		t.Errorf("the log:\n%s\nwant\n%s", b1, b2)
+	}
+	// A space that has no file is made by its first list.
+	if err := ac.SetSpaceMembers("", "garden", []people.SpaceEntry{{Who: "everyone", Role: people.SpaceWrites}}); err != nil {
+		t.Fatal(err)
+	}
+	if got := inSpace(t, ac, "garden"); got != "alice bob dana frank vera" || !slices.Equal(ac.SpaceNames(), []string{"design", "dev", "garden", "old", "ops", "product", "recipes"}) {
+		t.Errorf("garden: %q, the spaces %v", got, ac.SpaceNames())
+	}
+}
+
+// What a list is never written with: an entry that is none or names one
+// twice, a name no space can have; and a file that can't be read is left for a hand to fix.
+func TestASpacesListIsRefused(t *testing.T) {
+	t.Parallel()
+	ac := spacesWiki(t)
+	writeSpace(t, ac, "broken", "members = alice\nwho = bob\n")
+	for _, c := range []struct {
+		name    string
+		entries []people.SpaceEntry
+		want    string
+	}{
+		{"x", []people.SpaceEntry{{Who: "everyone", Role: people.SpaceOwns}}, "isn't an entry"},
+		{"x", []people.SpaceEntry{{Who: "Bob", Role: people.SpaceWrites}}, "isn't an entry"},
+		{"x", []people.SpaceEntry{{Who: "bob", Role: 0}}, "isn't an entry"},
+		{"x", []people.SpaceEntry{{Who: "@everyone", Role: people.SpaceWrites}}, "isn't an entry"},
+		{"x", []people.SpaceEntry{{Who: "bob, frank", Role: people.SpaceWrites}}, "isn't an entry"},
+		{"x", []people.SpaceEntry{{Who: "bob", Role: people.SpaceWrites}, {Who: "bob", Role: people.SpaceOwns}}, "twice"},
+		{"private", []people.SpaceEntry{{Who: "bob", Role: people.SpaceWrites}}, "can't be a space's name"},
+		{"everyone", []people.SpaceEntry{{Who: "bob", Role: people.SpaceWrites}}, "can't be a space's name"},
+		{"shared", []people.SpaceEntry{{Who: "bob", Role: people.SpaceWrites}}, "can't be a space's name"},
+		{"~bob", []people.SpaceEntry{{Who: "bob", Role: people.SpaceWrites}}, "can't be a space's name"},
+		{"broken", []people.SpaceEntry{{Who: "bob", Role: people.SpaceWrites}}, "can't be read"},
+	} {
+		if err := ac.SetSpaceMembers("dana", c.name, c.entries); err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%s %v: %v", c.name, c.entries, err)
+		}
+	}
+	if pagefiles.Exists(ac.StatePath(people.SpaceFilesDir, "x")) || fileText(t, ac.StatePath(people.SpaceFilesDir, "broken")) != "members = alice\nwho = bob\n" ||
+		strings.Contains(fileText(t, ac.StatePath(people.SpacesLogName)), `"space":"x"`) || strings.Contains(fileText(t, ac.StatePath(people.SpacesLogName)), `"space":"broken"`) {
+		t.Error("a refused list was written")
+	}
+}
+
+// The words that stand for a place or an entry are no made space's name:
+// a folder of such a name is no one's, whatever a file of that name says
+// (.zone/spaces/main is the main space's), and so is a task list of a group
+// of such a name.
+func TestNoFolderOfAKeptWordIsASpace(t *testing.T) {
+	t.Parallel()
+	ac := spacesWiki(t)
+	for _, name := range []string{"main", "everyone", "admins", "private"} {
+		writeSpace(t, ac, name, "members = everyone\n")
+		if p := ac.PlaceOf("spaces/" + name + "/x"); ac.Sees(p, AsUser("alice")) || p.ForMembers() {
+			t.Errorf("spaces/%s/ is %+v", name, p)
+		}
+		if ac.Sees(ac.OwnerPlace(taskmodel.SpaceOwner(name)), AsUser("alice")) {
+			t.Errorf("@%s's lists are seen", name)
+		}
+	}
+	if names := ac.SpaceNames(); slices.ContainsFunc(names, func(n string) bool { return n == "main" || n == "everyone" }) {
+		t.Errorf("the spaces: %v", names)
+	}
+}
+
+// The doors built on member answer from the lists: which made spaces an
+// asker is in comes from the lookups (a space no group is named after, too),
+// and a task list of a space by name is that space's.
+func TestTheSpacesOfAnAskerComeFromTheLists(t *testing.T) {
+	t.Parallel()
+	ac := spacesWiki(t)
+	writeSpace(t, ac, "recipes", "members = frank, @design:owns\n")
+	writeSpace(t, ac, "handbook", "members = everyone\n")
+	writeSpace(t, ac, "board", "members = admins:owns, @old\n")
+	for user, want := range map[string]string{
+		"alice": "dev handbook ops product", "bob": "design handbook product recipes", "frank": "handbook recipes",
+		"dana": "board handbook", "carol": "", "erin": "", "vera": "handbook ops", "visitor": "", "zonewiki": "",
+	} {
+		if got := strings.Join(ac.SpacesFor(spaceAskers()[user]), " "); got != want {
+			t.Errorf("%s is in %q, want %q", user, got, want)
+		}
+	}
+	if got := strings.Join(ac.PlaceSeers(SpacePlace("recipes")), " "); got != "bob frank" {
+		t.Errorf("recipes' people: %q", got)
+	}
+	l := tasksyntax.ListInfo{Name: "dinners", Owner: taskmodel.SpaceOwner("recipes")}
+	if !ac.CanSeeList(AsUser("frank"), l) || ac.CanSeeList(AsUser("alice"), l) || !slices.Equal(ac.ListMembers(l), []string{"bob", "frank"}) {
+		t.Error("recipes' list is not its people's")
+	}
+	if got := ac.WhoSees(SpacePlace("recipes")); got != "bob and frank see" {
+		t.Errorf("in words: %q", got)
+	}
+	// Zonewiki itself reads the task files of every space and every group.
+	if got := ac.TaskSpaces(AsUser("\x00everyone")); !slices.Equal(got, []string{"board", "design", "dev", "handbook", "old", "ops", "product", "recipes"}) {
+		t.Errorf("Zonewiki reads %v", got)
+	}
+}
+
+// A made space's everyone is every user of the wiki: on a public wiki a
+// visitor reads the main place, never a made space everyone is in.
+func TestAVisitorIsInNoMadeSpace(t *testing.T) {
+	t.Parallel()
+	ac := spacesWiki(t)
+	ac.Cfg.Public = store.PublicEdit
+	writeSpace(t, ac, "handbook", "members = everyone\n")
+	writePages(t, ac, "spaces/handbook/rules", "plans")
+	visitor := AsUser(store.Visitor)
+	if !ac.CanSee(visitor, "plans") || ac.CanSee(visitor, "spaces/handbook/rules") || ac.CanWrite(visitor, "spaces/handbook/rules") {
+		t.Error("a visitor in a made space everyone is in")
+	}
+	if !ac.CanSee(AsUser("frank"), "spaces/handbook/rules") {
+		t.Error("a user isn't in it")
+	}
+}
+
+// What a connection was given less is applied to a made space by its name,
+// before its list is read: given only some spaces, it is in those its user
+// is in, whichever entry takes the user in.
+func TestAConnectionGivenLessIsInLessOfTheSpaces(t *testing.T) {
+	t.Parallel()
+	ac := spacesWiki(t)
+	writeSpace(t, ac, "recipes", "members = alice:owns\n")
+	writeSpace(t, ac, "handbook", "members = everyone\n")
+	alice := AsUser("alice")
+	for _, c := range []struct {
+		user Asker
+		want string
+	}{
+		{alice, "dev handbook ops product recipes"},
+		{alice.WithSpaces([]string{"main", "recipes"}), "recipes"},
+		{alice.WithSpaces([]string{"main", "handbook", "dev"}), "dev handbook"},
+		{alice.WithSpaces([]string{"main", "design"}), ""}, // a space she isn't in: a limit only takes away
+		{alice.WithSpaces([]string{"main"}), ""},
+		{Asker{Name: "alice", NoPrivate: true, ReadOnly: true}, "dev handbook ops product recipes"},
+	} {
+		if got := strings.Join(ac.SpacesFor(c.user), " "); got != c.want {
+			t.Errorf("%+v: %q, want %q", c.user, got, c.want)
+		}
+	}
+	if m := ac.Member(SpacePlace("recipes"), alice.WithSpaces([]string{"main", "recipes"})); !m.Owns() {
+		t.Error("given the space, she owns it still")
+	}
+}
+
+// Within, between the lists: every entry of the one is covered by one of
+// the other's, whatever the roles; a made space's everyone covers every
+// user and their groups but not everyone's place, which has visitors in
+// it; admins covers an admin.
+func TestWithinBetweenMemberLists(t *testing.T) {
+	t.Parallel()
+	ac := spacesWiki(t)
+	for name, members := range map[string]string{
+		"all": "everyone", "staff": "admins", "pair": "alice, bob:owns", "devs": "@dev:owns", "prod": "@product",
+		"aliceonly": "alice:owns", "danaonly": "dana", "mixed": "@dev, admins", "nofile": "",
+	} {
+		if members != "" {
+			writeSpace(t, ac, name, "members = "+members+"\n")
+		}
+	}
+	sp := func(n string) place.Place { return SpacePlace(n) }
+	for _, c := range []struct {
+		p, q place.Place
+		want bool
+	}{
+		{sp("devs"), sp("prod"), true}, {sp("prod"), sp("devs"), false},
+		{sp("devs"), sp("all"), true}, {sp("staff"), sp("all"), true}, {sp("pair"), sp("all"), true},
+		{place.Everyone(), sp("all"), false}, {sp("all"), place.Everyone(), true},
+		{sp("danaonly"), sp("staff"), true}, {sp("aliceonly"), sp("staff"), false}, {sp("staff"), sp("danaonly"), false},
+		{sp("aliceonly"), sp("pair"), true}, {sp("pair"), sp("aliceonly"), false},
+		{sp("aliceonly"), sp("devs"), true}, {sp("mixed"), sp("all"), true}, {sp("mixed"), sp("devs"), false},
+		{place.Place{Kind: place.OfUser, Name: "alice"}, sp("devs"), true}, {place.Place{Kind: place.OfUser, Name: "dana"}, sp("staff"), true}, {place.Place{Kind: place.OfUser, Name: "bob"}, sp("devs"), false},
+		{sp("nofile"), sp("all"), false}, {sp("all"), sp("nofile"), false}, {sp("nofile"), sp("nofile"), true}, {sp("nofile"), place.Everyone(), true},
+	} {
+		if got := ac.Within(c.p, c.q); got != c.want {
+			t.Errorf("%+v within %+v: %v, want %v", c.p, c.q, got, c.want)
+		}
+	}
+}
+
+func mustTime(t *testing.T, s string) (at time.Time) {
+	t.Helper()
+	at, err := time.Parse(time.RFC3339, s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return at
+}
+
+func mustJSON(t *testing.T, v any) string {
+	t.Helper()
+	b, err := json.Marshal(v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
+
+// writePages: pages "# P" at these slugs.
+func writePages(t *testing.T, ac *Access, slugs ...string) {
+	t.Helper()
+	for _, s := range slugs {
+		writeTestPage(t, ac, s+".md")
+	}
+}
+
+// A space's title stands beside other text (the Spaces menu, a crumb, a
+// mail): one with a control character (C1's too) or a character that turns
+// the text's direction is refused where it is set; a zero-width joiner,
+// part of an emoji, is kept. One written into its file before still loads.
+func TestASpacesTitleTurnsNoText(t *testing.T) {
+	t.Parallel()
+	for _, r := range []rune{0x1b, 0x7f, 0x80, 0x9b, 0x9f, 0x61c, 0x200e, 0x200f, 0x202a, 0x202e, 0x2066, 0x2069} {
+		if !people.SpaceTitleBad("Team" + string(r) + "x") {
+			t.Errorf("%U: a space's title", r)
+		}
+	}
+	if family := "Family 👩‍👩‍👧"; people.SpaceTitleBad(family) {
+		t.Errorf("%q is refused", family)
+	}
+	ac := spacesWiki(t)
+	writeSpace(t, ac, "recipes", "title = Re‮cipes\nmembers = bob:owns\n")
+	if sp, ok := ac.Space("recipes"); !ok || sp.Title != "Re‮cipes" || sp.Broken != "" {
+		t.Fatalf("read: %+v", sp)
+	}
+	if err := ac.SetSpaceTitle("bob", "recipes", "Kit⁧chen"); err == nil {
+		t.Error("the title is set")
+	}
+	if text := fileText(t, ac.StatePath(people.SpaceFilesDir, "recipes")); !strings.Contains(text, "title = Re‮cipes\n") {
+		t.Errorf("the file: %q", text)
+	}
+}
+
+// A book's key changes with every kind of change to the spaces' files, a
+// made space's and a private one's, and comes back to an earlier book's
+// only where the files are again as they were; a look with nothing
+// changed keeps it.
+func TestTheSpaceBooksKeyChangesWithEveryFile(t *testing.T) {
+	ac := spacesWiki(t)
+	seen := map[string]string{}
+	step := func(what string, change func()) {
+		t.Helper()
+		change()
+		k := ac.Settings().Spaces().Key()
+		if was, ok := seen[k]; ok {
+			t.Errorf("after %s the key is that after %s", what, was)
+		}
+		seen[k] = what
+	}
+	path := ac.StatePath(people.SpaceFilesDir, "~alice", "journal")
+	step("the start", func() {})
+	step("a made space's file", func() { writeSpace(t, ac, "recipes", "members = alice\n") })
+	step("its members", func() { writeSpace(t, ac, "recipes", "members = alice, bob\n") })
+	step("its title", func() { writeSpace(t, ac, "recipes", "title = Recipes\nmembers = alice, bob\n") })
+	titled := ac.Settings().Spaces().Key()
+	step("a private space's file", func() { writeSpace(t, ac, "~alice/journal", "title = Journal\n") })
+	step("the private one's title", func() { writeSpace(t, ac, "~alice/journal", "title = My journal\n") })
+	step("its mode", func() {
+		st, _ := os.Stat(path)
+		if err := os.Chmod(path, 0); err != nil {
+			t.Fatal(err)
+		}
+		_ = os.Chtimes(path, st.ModTime(), st.ModTime())
+		ac.TakeSpacesNow()
+	})
+	gone := ac.Settings().Spaces().Key()
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	ac.TakeSpacesNow()
+	if k := ac.Settings().Spaces().Key(); k == gone || k != titled {
+		t.Errorf("without the private space's file the key is %q, not that before it", k)
+	}
+	before := ac.Settings().Spaces().Key()
+	ac.TakeSpacesNow()
+	if after := ac.Settings().Spaces().Key(); after != before {
+		t.Errorf("a look with nothing changed changed the key: %q, %q", before, after)
+	}
+}

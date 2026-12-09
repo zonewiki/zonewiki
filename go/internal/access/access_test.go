@@ -1,0 +1,934 @@
+package access
+
+import (
+	"fmt"
+	"os"
+	pathpkg "path"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"zonewiki/internal/mdtext"
+	"zonewiki/internal/pagefiles"
+	"zonewiki/internal/people"
+	"zonewiki/internal/place"
+	"zonewiki/internal/refusal"
+	"zonewiki/internal/store"
+	"zonewiki/internal/tasksyntax"
+)
+
+func TestAccessWithoutUsers(t *testing.T) {
+	t.Parallel()
+	ac := testAccess(t, nil)
+	for _, slug := range []string{"index", "spaces/~/alice/diary", "spaces/~/x"} {
+		if p := ac.PlaceOf(slug); p.User() != "" || !p.Shared() || !ac.CanSee(Asker{}, slug) || !ac.CanWrite(Asker{}, slug) {
+			t.Errorf("%s: private without users", slug)
+		}
+	}
+	if !ac.CanSeePath(Asker{}, "spaces/~/alice/_tasks/tasks.json") || !ac.CanSeePath(Asker{}, "spaces/~/alice/_assets/a.png") ||
+		ac.CanSeePath(Asker{}, ".leaf/config") || ac.CanSeePath(Asker{}, ".zone/config") || ac.CanSeePath(Asker{}, ".zone/secret_key") {
+		t.Error("paths")
+	}
+}
+
+func TestAccessWithUsers(t *testing.T) {
+	t.Parallel()
+	ac := testAccess(t, nil)
+	withUsers(t, ac, "alice", "mary-ann")
+	for _, c := range []struct {
+		slug, owner string
+		private     bool
+		alice, bob  bool
+	}{
+		{"index", "", false, true, true},
+		{"private", "", true, false, false}, // the name of a closed folder at the top: no one's, a page too
+		{"spaces", "", true, false, false},
+		{"privately/x", "", false, true, true},
+		{"spacesx/~alice/x", "", false, true, true},
+		{"notes/spaces/~/alice/x", "", false, true, true},
+		{"spaces/~/alice/diary", "alice", true, true, false},
+		{"Spaces/~/Alice/Diary", "alice", true, true, false},
+		{"spaces/~/alice", "", true, false, false}, // a page beside the folders: no one's
+		{"spaces/~/carol/x", "", true, false, false},
+		{"spaces/~/mary-ann/x", "mary-ann", true, false, false},
+		{"spaces/alice/x", "", true, false, false}, // a group's folder, of the group alice: no user's
+		{"spaces/~", "", true, false, false},
+		{"spaces/~/x", "", true, false, false},
+		{"spaces/~/~alice/x", "", true, false, false},
+		// The users' folders before they had their own folder in spaces/: no one's, no other spelling of hers.
+		{"spaces/~alice/diary", "", true, false, false},
+		{"Spaces/~Alice/Diary", "", true, false, false},
+		{"spaces/~alice", "", true, false, false},
+		{"spaces/~/alice/../../~alice/diary", "", true, false, false},
+		{"spaces/%7Ealice/x", "", true, false, false}, // a path is judged as the file system names it: percent-encoding is a route's
+		{"Spaces/~/ALICE/x", "alice", true, true, false},
+		{"spaces//~/alice/diary", "alice", true, true, false},
+		// Where a user's pages were kept before spaces/: no one's, whoever it names.
+		{"private/alice/diary", "", true, false, false},
+		{"Private/Alice/Diary", "", true, false, false},
+		{"private/~alice/diary", "", true, false, false},
+		{"groups/alice/diary", "", true, false, false},
+		{"GROUPS/x", "", true, false, false},
+		// Judged as SafePath opens them, cleaned.
+		{"spaces/~/bob/../alice/diary", "alice", true, true, false},
+		{"spaces/~/alice/../bob/x", "", true, false, false},
+		{"spaces/~/alice/../../../private/alice/x", "", true, false, false},
+		{"spaces/~/alice/./diary", "alice", true, true, false},
+		{"notes/../spaces/~/alice/x", "alice", true, true, false},
+		{"spaces/~/alice/../../../index", "", false, true, true},
+		{"spaces/~/alice/../../index", "", true, false, false}, // spaces/index: a page beside the folders
+	} {
+		if p := ac.PlaceOf(c.slug); p.User() != c.owner || p.Shared() == c.private {
+			t.Errorf("PlaceOf(%s) = %+v", c.slug, p)
+		}
+		if ac.CanSee(AsUser("alice"), c.slug) != c.alice || ac.CanSee(AsUser("bob"), c.slug) != c.bob || ac.CanWrite(AsUser("alice"), c.slug) != c.alice {
+			t.Errorf("%s: alice %v bob %v", c.slug, ac.CanSee(AsUser("alice"), c.slug), ac.CanSee(AsUser("bob"), c.slug))
+		}
+		if ac.CanSee(Asker{}, c.slug) != !c.private {
+			t.Errorf("%s: no user", c.slug)
+		}
+	}
+	for path, want := range map[string]bool{
+		"index.md": true, "spaces/~/alice/diary.md": true, "spaces/~/bob/x.md": false, "spaces/~/alice/img.png": true,
+		"_assets/a.png": true, "spaces/~/alice/_assets/a.png": true, "spaces/~/mary-ann/_assets/a.png": false,
+		"spaces/_assets/a.png": false, "_tasks/tasks.json": true, "spaces/~/alice/_tasks/tasks.json": true,
+		"spaces/~/mary-ann/_tasks/tasks.json": false, "_tasks/users.json": true,
+		"private/alice/diary.md": false, "private/alice/_assets/a.png": false, "private/alice/_tasks/tasks.json": false,
+		"Private/alice/diary.md": false, "groups/x/a.md": false, "spaces/alice/a.md": false,
+	} {
+		if ac.CanSeePath(AsUser("alice"), path) != want {
+			t.Errorf("CanSeePath(alice, %s) != %v", path, want)
+		}
+	}
+}
+
+func TestStrayPrivate(t *testing.T) {
+	t.Parallel()
+	ac := testAccess(t, map[string]string{"spaces/~/alice/a": "# A\n", "spaces/~/carol/c": "# C\n", "spaces/~/loose": "# L\n"})
+	if ac.StrayPrivate() != nil {
+		t.Error("without users")
+	}
+	withUsers(t, ac, "alice")
+	_ = os.WriteFile(filepath.Join(ac.Cfg.Data, place.SpacesDir, ".DS_Store"), nil, 0o666)
+	if got := ac.StrayPrivate(); !slices.Equal(got, []string{"spaces/~/carol", "spaces/~/loose.md"}) {
+		t.Errorf("%v", got)
+	}
+}
+
+// A "~" where no page's name may hold one (UserMarkPlaced) is named for the
+// start's warning, by its path as on disk: a page's, a folder's that holds
+// pages (once, not what lies in it), one in a user's folder, one in
+// private/ of the earlier layout; with users or without. A user's folder
+// itself isn't, nor what lies in Zonewiki's own folders, nor a folder of
+// no page. A long list is cut; an earlier Zonewiki is named only where it
+// still opens the wiki (its format before 2).
+func TestStrayMarks(t *testing.T) {
+	t.Parallel()
+	ac := testAccess(t, map[string]string{"index": "# Home\n", "notes/a~b": "# A\n", "~drafts/x": "# X\n", "~drafts/y": "# Y\n",
+		"spaces/~/alice/x": "# X\n", "spaces/~/alice/~scratch": "# S\n", "private/alice/~scratch": "# S\n", "deep/~sub/more/z": "# Z\n"})
+	for _, rel := range []string{"_assets/~x.md", ".zone/~x.md", "_tasks/~y/z.md", "~empty/note.txt", "notes/~x.txt", ".~hidden/x.md"} {
+		p := filepath.Join(ac.Cfg.Data, filepath.FromSlash(rel))
+		_ = os.MkdirAll(filepath.Dir(p), 0o777)
+		if err := os.WriteFile(p, []byte("# X\n"), 0o666); err != nil {
+			t.Fatal(err)
+		}
+	}
+	want := []string{"deep/~sub/", "notes/a~b.md", "private/alice/~scratch.md", "spaces/~/alice/~scratch.md", "~drafts/"}
+	if got := ac.StrayMarks(); !slices.Equal(got, want) {
+		t.Errorf("without users: %v", got)
+	}
+	line := ac.StrayMarksLine(ac.StrayMarks())
+	for _, w := range append(slices.Clone(want), `without the "~"`, "by hand", "earlier Zonewiki") {
+		if !strings.Contains(line, w) {
+			t.Errorf("the line doesn't say %q: %s", w, line)
+		}
+	}
+	if strings.Contains(line, "spaces/~/alice/x") || strings.Contains(line, "# ") {
+		t.Errorf("the line names more than the paths: %s", line)
+	}
+	withUsers(t, ac, "alice")
+	if got := ac.StrayMarks(); !slices.Equal(got, want) {
+		t.Errorf("with users: %v", got)
+	}
+	if err := os.WriteFile(filepath.Join(ac.Cfg.Data, store.FormatFileName), []byte("2\n"), 0o666); err != nil {
+		t.Fatal(err)
+	}
+	if line := ac.StrayMarksLine(want); strings.Contains(line, "earlier Zonewiki") {
+		t.Errorf("in format 2 an earlier Zonewiki is named: %s", line)
+	}
+	var many []string
+	for i := range 25 {
+		many = append(many, fmt.Sprintf("n%02d~.md", i))
+	}
+	if line := ac.StrayMarksLine(many); !strings.Contains(line, "n19~.md, and 5 more") || strings.Contains(line, "n20~.md") {
+		t.Errorf("a long list: %s", line)
+	}
+	if ac.StrayMarksLine(nil) != "" {
+		t.Error("a line for none")
+	}
+}
+
+// What lies in spaces/ outside the users' folders that no one sees is
+// StraySpaces', a user's folder never among it; and private/ and groups/ at
+// the wiki's top are named for a warning with users, as they are no one's.
+func TestStrayGroupsAndClosedFolders(t *testing.T) {
+	t.Parallel()
+	ac := testAccess(t, map[string]string{"spaces/~/alice/a": "# A\n", "spaces/~/carol/c": "# C\n", "spaces/dev/x": "# X\n",
+		"spaces/nobody/x": "# X\n", "spaces/Not_A_Group/x": "# X\n", "spaces/loose": "# L\n", "private/alice/a": "# A\n",
+		"Groups/dev/x": "# X\n", "notes/private/x": "# X\n"})
+	if ac.StraySpaces() != nil || ac.ClosedFolders() != nil {
+		t.Error("without users")
+	}
+	withGroups(t, ac, nil, "alice:dev")
+	if got := ac.StraySpaces(); !slices.Equal(got, []string{"spaces/Not_A_Group", "spaces/loose.md", "spaces/nobody"}) {
+		t.Errorf("StraySpaces: %v", got)
+	}
+	if got := ac.ClosedFolders(); !slices.Equal(got, []string{"Groups", "private"}) {
+		t.Errorf("ClosedFolders: %v", got)
+	}
+}
+
+func TestInQuicknote(t *testing.T) {
+	t.Parallel()
+	ac := testAccess(t, nil)
+	old, mine, theirs := "2026-10-27_12-00-00_idea", "spaces/~/alice/2026-10-27_12-00-00_idea", "spaces/~/carol/2026-10-27_12-00-00_idea"
+	if !ac.InQuicknote(Asker{}, old) || ac.InQuicknote(Asker{}, "notes") {
+		t.Error("without users: the top-level notes")
+	}
+	withUsers(t, ac, "alice")
+	if !ac.InQuicknote(AsUser("alice"), mine) || ac.InQuicknote(AsUser("alice"), old) || ac.InQuicknote(AsUser("alice"), theirs) || !ac.InQuicknote(Asker{}, old) {
+		t.Error("with users: only the user's own; Zonewiki itself sees all")
+	}
+}
+
+func TestHideNames(t *testing.T) {
+	t.Parallel()
+	ac := testAccess(t, nil)
+	msg := "Promote spaces/~/alice/2026-10-27_12-00-00_idea to idea (MCP)"
+	if ac.HideNames(AsUser("bob"), msg, nil) != msg {
+		t.Error("without users nothing is private")
+	}
+	withUsers(t, ac, "alice", "bob")
+	for user, want := range map[string]string{
+		"alice": msg,
+		"bob":   "Promote a private page to idea (MCP)",
+	} {
+		if got := ac.HideNames(AsUser(user), msg, nil); got != want {
+			t.Errorf("%s: %q", user, got)
+		}
+	}
+	// Someone's own commit: a folder without its "/", and in another case.
+	files := []string{"spaces/~/alice/how to quit/a.md", "spaces/~/alice/how to quit/deep and down/b.md"}
+	for msg, want := range map[string]string{
+		"moved spaces/~/alice/how to quit into notes":             "moved a private page into notes",
+		"Move SPACES/~/Alice/how to quit/ to notes/x/":            "Move a private page to notes/x/",
+		"moved SPACES/~/alice/how to quit/deep and down to notes": "moved a private page to notes",
+		"spaces/~/alice/how to quitting stays as the pattern has": "a private page to quitting stays as the pattern has",
+		// Letters whose small form takes fewer bytes, or more, leave every place where it is.
+		"İ moved spaces/~/alice/how to quit into notes Ⱥ": "İ moved a private page into notes Ⱥ",
+		"Ⱥ moved SPACES/~/alice/how to quit into notes ẞ": "Ⱥ moved a private page into notes ẞ",
+	} {
+		if got := ac.HideNames(AsUser("bob"), msg, files); got != want {
+			t.Errorf("%q: %q, want %q", msg, got, want)
+		}
+		if got := ac.HideNames(AsUser("alice"), msg, files); got != msg {
+			t.Errorf("alice reads her own: %q", got)
+		}
+	}
+	if got := ReplaceName("İ éspaces/~/alice/x (1)  Ⱥ", "spaces/~/alice/x (1)", "a private page"); got != "İ éspaces/~/alice/x (1)  Ⱥ" {
+		t.Errorf("a name that doesn't stand whole: %q", got)
+	}
+	// A folder of the reader's own stays named, whatever else of it is hidden (a file no one is shown).
+	own := "Move spaces/~/bob/x y/ to spaces/~/bob/z/"
+	if got := ac.HideNames(AsUser("bob"), own, []string{"spaces/~/bob/x y/.DS_Store", "spaces/~/bob/x y/a.md"}); got != own {
+		t.Errorf("bob's own folder: %q", got)
+	}
+	for msg, want := range map[string]string{
+		"Rename spaces/~/bob/a to spaces/~/alice/b.": "Rename spaces/~/bob/a to a private page.",
+		// Only a path that starts there.
+		"Rename notspaces/x to archive/x":         "Rename notspaces/x to archive/x",
+		"Edit notes/spaces/~/alice/x":             "Edit notes/spaces/~/alice/x",
+		"Upload spaces/~/alice/_assets/photo.png": "Upload a private page",
+		"Move (spaces/~/alice/a) to x":            "Move (a private page) to x",
+		"spaces/~/alice/a, spaces/~/bob/b":        "a private page, spaces/~/bob/b",
+		// A folder made by hand in another case is the same user's (PlaceOf).
+		"Rename Spaces/~/alice/a to x": "Rename a private page to x",
+		// A name in any script, with spaces: hidden whole, up to what goes on
+		// with the message.
+		"Rename spaces/~/alice/gehälter-übersicht to notes":      "Rename a private page to notes",
+		"Upload spaces/~/alice/_assets/Arztbrief März.pdf":       "Upload a private page",
+		"Upload spaces/~/alice/_assets/Arztbrief März.pdf (MCP)": "Upload a private page (MCP)",
+		"Move spaces/~/alice/a b/ to spaces/~/alice/c d/":        "Move a private page to a private page",
+		"Rename spaces/~/alice/a to notes, then spaces/~/bob/b":  "Rename a private page to notes, then spaces/~/bob/b",
+		// A task's file in a space bob isn't in (a task no one has, made
+		// yet or any more, among them): its id and its name are that
+		// space's past.
+		"Upload spaces/~/alice/_tasks/files/0a1b2c3d-0000-4000-8000-00000000abcd/_assets/scan.png": "Upload a task's file",
+		"Upload x_tasks/files/0a1b/_assets/scan.png":                                               "Upload x_tasks/files/0a1b/_assets/scan.png",
+	} {
+		if got := ac.HideNames(AsUser("bob"), msg, nil); got != want {
+			t.Errorf("%q: %q", msg, got)
+		}
+	}
+	// The commit's own files that bob may not see are taken out whole,
+	// whatever their names hold; a longer name isn't cut by a shorter one.
+	for _, c := range []struct {
+		msg    string
+		hidden []string
+		want   string
+	}{
+		{"Upload spaces/~/alice/_assets/Brief to Mom (Kopie).pdf", []string{"spaces/~/alice/_assets/Brief to Mom (Kopie).pdf"},
+			"Upload a private page"},
+		{"Rename spaces/~/alice/Brief, 1 to brief", []string{"spaces/~/alice/Brief, 1.md"}, "Rename a private page to brief"},
+		{"Rename spaces/~/alice/ab to spaces/~/alice/a", []string{"spaces/~/alice/a.md"}, "Rename a private page to a private page"},
+		{"Share spaces/dev/plan (alt) to plan", []string{"spaces/dev/plan (alt).md"}, "Share a group's page to plan"},
+		// A folder such a file is in, as a message writes one, reads as a
+		// page does: whole too, the folders in it as well, and for several
+		// files in one message.
+		{"Move spaces/~/alice/how to quit/ to notes/x/ (MCP)",
+			[]string{"spaces/~/alice/how to quit/a.md", "spaces/~/alice/how to quit/sub, two/b.md"}, "Move a private page to notes/x/ (MCP)"},
+		{"Move spaces/dev/how to quit/ to notes/x/", []string{"spaces/dev/how to quit/a.md"}, "Move a group's page to notes/x/"},
+		{"Move spaces/dev/a, b (c)/ to spaces/dev/“d” and 'é'/", []string{"spaces/dev/a, b (c)/x.md", "spaces/dev/“d” and 'é'/x.md", "spaces/dev/“d” and 'é'/y.md"},
+			"Move a group's page to a group's page"},
+		{"Save spaces/~/alice/how to quit/sub, two/", []string{"spaces/~/alice/how to quit/sub, two/b.md"}, "Save a private page"},
+		{"Move spaces/~/alice/in a/ to spaces/~/alice/in a/b and c/", []string{"spaces/~/alice/in a/x.md", "spaces/~/alice/in a/b and c/x.md"},
+			"Move a private page to a private page"},
+		// Not the folder of a file that is everyone's, nor a part of a path.
+		{"Move notes/how to/ to spaces/~/alice/x/", []string{"notes/how to/a.md", "spaces/~/alice/x/a.md"}, "Move notes/how to/ to a private page"},
+		{"Move xspaces/~/alice/a b/ to notes/", []string{"spaces/~/alice/a b/x.md"}, "Move xspaces/~/alice/a b/ to notes/"},
+		// A place's own folder is its user's or group's name: by the pattern.
+		{"The group dev is called ops: spaces/dev/ is spaces/ops/", []string{"spaces/dev/a.md", "spaces/ops/a.md"},
+			"The group dev is called ops: a group's page"},
+		{"Save 2 files in spaces/~/alice", []string{"spaces/~/alice/a b.md", "spaces/~/alice/c.md"}, "Save 2 files in a private page"},
+	} {
+		if got := ac.HideNames(AsUser("bob"), c.msg, c.hidden); got != c.want {
+			t.Errorf("%q, %q: %q", c.msg, c.hidden, got)
+		}
+	}
+	// Whose folder it is reads its name, also where the list of files holds
+	// one of theirs (the watched changes' list: what they don't list).
+	if msg := "Move spaces/~/alice/how to quit/ to notes/x/"; ac.HideNames(AsUser("alice"), msg, []string{"spaces/~/alice/how to quit/photo.png"}) != msg {
+		t.Error("alice's own folder")
+	}
+	if got := FoldersWithin("spaces/~/alice/a b/c/d.md"); !slices.Equal(got, []string{"spaces/~/alice/a b/", "spaces/~/alice/a b/c/"}) || FoldersWithin("spaces/~/alice/d.md") != nil {
+		t.Errorf("FoldersWithin: %q", got)
+	}
+	// A path in private/ or groups/, where users' and groups' pages were
+	// kept before spaces/, is named as the history names it to who is in
+	// the place it became (HistoryPlaceOf: alice's own, in any case), and
+	// to no one else; a group's there to no one here, who is in none.
+	for msg, want := range map[string]string{
+		"Create private/alice/plan":            "Create a private page",
+		"Move PRIVATE/alice/plans/ to notes/":  "Move a private page to notes/",
+		"Rename groups/dev/roadmap to roadmap": "Rename a group's page to roadmap",
+		"Edit notes/private/alice/x":           "Edit notes/private/alice/x",
+	} {
+		for _, user := range []string{"alice", "bob"} {
+			want := want
+			if user == "alice" && strings.Contains(strings.ToLower(msg), " private/alice/") {
+				want = msg
+			}
+			if got := ac.HideNames(AsUser(user), msg, nil); got != want {
+				t.Errorf("%s: %q: %q, want %q", user, msg, got, want)
+			}
+		}
+	}
+	// alice sees her own names.
+	if msg := "Upload spaces/~/alice/_assets/Arztbrief März.pdf"; ac.HideNames(AsUser("alice"), msg, nil) != msg {
+		t.Error("alice's own upload")
+	}
+}
+
+// What isn't a clean path, as git names a file with -z, is no one's to
+// see: git's quoting of a name it printed without -z (which named no
+// private folder), a backslash, a control character, a "." or ".." part.
+func TestCanSeePathOnlyOfCleanPaths(t *testing.T) {
+	t.Parallel()
+	ac := testAccess(t, nil)
+	withUsers(t, ac, "alice", "bob")
+	for path, want := range map[string]bool{
+		"spaces/~/alice/_assets/Arztbrief März.pdf": true, "spaces/~/alice/notes/": true, "notes/a b.md": true,
+		`_assets/Offer "final".pdf`: true, `"notes".md`: false,
+		`"spaces/~/alice/_assets/Arztbrief M\303\244rz.pdf"`: false, `"notes/K\303\274che.md"`: false,
+		`notes/a\b.md`: false, "notes/a\nb.md": false, "notes/a\x1eb.md": false, "notes/../spaces/~/alice/x.md": false,
+		"notes/./x.md": false, "/notes/x.md": false, "notes//x.md": false, "": false,
+	} {
+		if got := ac.CanSeePath(AsUser("alice"), path); got != want {
+			t.Errorf("CanSeePath(alice, %q) = %v", path, got)
+		}
+		if strings.HasPrefix(path, "spaces/~/alice") && ac.CanSeePath(AsUser("bob"), path) {
+			t.Errorf("CanSeePath(bob, %q)", path)
+		}
+	}
+}
+
+// A place and the places within it: who sees one sees the other.
+func TestPlaceWithin(t *testing.T) {
+	t.Parallel()
+	ac := testAccess(t, nil)
+	withUsers(t, ac, "alice", "bob")
+	shared, alice, bob, none := ac.PlaceOf("notes/x"), ac.PlaceOf("spaces/~/alice/x"), ac.PlaceOf("spaces/~/bob/x"), ac.PlaceOf("spaces/~/carol/x")
+	if !shared.Shared() || alice.User() != "alice" || !ac.Own(alice, AsUser("alice")) || ac.Own(alice, AsUser("bob")) || none.User() != "" || none.Shared() ||
+		ac.Sees(none, AsUser("alice")) || ac.Sees(none, Asker{}) || ac.Own(shared, AsUser("alice")) {
+		t.Errorf("places %+v %+v %+v", shared, alice, none)
+	}
+	for _, c := range []struct {
+		name string
+		p, q place.Place
+		want bool
+	}{
+		{"shared in shared", shared, shared, true}, {"alice in shared", alice, shared, true}, {"no one's in shared", none, shared, true},
+		{"alice in alice", alice, ac.PlaceOf("spaces/~/alice/deep/y"), true},
+		{"shared in alice", shared, alice, false}, {"alice in bob", alice, bob, false}, {"alice in no one's", alice, none, false},
+		{"shared in no one's", shared, none, false},
+	} {
+		if got := ac.Within(c.p, c.q); got != c.want {
+			t.Errorf("%s: %v", c.name, got)
+		}
+	}
+}
+
+// A group's folder (docs/spec/users.md, Group pages): spaces/<group>/ is
+// its members', whoever they are now; anything else in spaces/ no one's.
+func TestGroupFolders(t *testing.T) {
+	t.Parallel()
+	ac := testAccess(t, nil)
+	withGroups(t, ac, map[string][]string{"product": {"dev", "design"}}, "alice:dev", "bob:design", "carol", "dana:ops", "eve:dev")
+	ac.Settings().Users["dana"].Role = people.RoleAdmin
+	ac.Settings().Users["eve"].Disabled = true
+	for _, c := range []struct {
+		slug               string
+		kind               place.PlaceKind
+		group              string
+		alice, bob, others bool
+	}{
+		{"spaces/dev/roadmap", place.OfSpace, "dev", true, false, false},
+		{"Spaces/Dev/Roadmap", place.OfSpace, "dev", true, false, false},
+		{"spaces/dev/deep/down/x", place.OfSpace, "dev", true, false, false},
+		{"spaces/design/x", place.OfSpace, "design", false, true, false},
+		{"spaces/product/x", place.OfSpace, "product", true, true, false}, // by way of dev, of design
+		{"spaces/nobody/x", place.OfSpace, "nobody", false, false, false}, // a group nobody is in: its folder all the same
+		{"spaces/dev", place.OfNoOne, "", false, false, false},            // a page beside the folders
+		{"spaces/Not_A_Group/x", place.OfNoOne, "", false, false, false},
+		{"spaces/ops/../dev/x", place.OfSpace, "dev", true, false, false}, // judged as it is opened, cleaned
+		{"spaces/dev/../../index", place.OfEveryone, "", true, true, true},
+		{"groups", place.OfNoOne, "", false, false, false}, // the name of a closed folder at the top: no one's, a page too
+		{"spaces", place.OfNoOne, "", false, false, false},
+		{"notes/spaces/dev/x", place.OfEveryone, "", true, true, true},
+		{"spaces/~/spaces/dev/x", place.OfNoOne, "", false, false, false},
+		{"spaces/~/dev/x", place.OfNoOne, "", false, false, false}, // a user's folder, of no user: never the group's
+		{"spaces//dev/x", place.OfSpace, "dev", true, false, false},
+		{"spaces/dev/~x/y", place.OfSpace, "dev", true, false, false},
+		// Where a group's pages were kept before spaces/: no one's.
+		{"groups/dev/roadmap", place.OfNoOne, "", false, false, false},
+		{"Groups/Dev/Roadmap", place.OfNoOne, "", false, false, false},
+		{"private/groups/dev/x", place.OfNoOne, "", false, false, false},
+	} {
+		p := ac.PlaceOf(c.slug)
+		if p.Kind != c.kind || p.Group() != c.group || p.User() != "" {
+			t.Errorf("PlaceOf(%s) = %+v", c.slug, p)
+		}
+		if ac.CanSee(AsUser("alice"), c.slug) != c.alice || ac.CanSee(AsUser("bob"), c.slug) != c.bob {
+			t.Errorf("%s: alice %v bob %v", c.slug, ac.CanSee(AsUser("alice"), c.slug), ac.CanSee(AsUser("bob"), c.slug))
+		}
+		// carol is in no group, dana an admin in another, a visitor and
+		// Zonewiki's own "" in none; eve, disabled, is in no space, the
+		// main space neither.
+		for _, who := range []string{"carol", "dana", "eve", store.Visitor, "", "nobody"} {
+			others := c.others && who != "eve"
+			if ac.CanSee(AsUser(who), c.slug) != others || ac.CanWrite(AsUser(who), c.slug) && !others {
+				t.Errorf("%s: %q sees %v", c.slug, who, ac.CanSee(AsUser(who), c.slug))
+			}
+		}
+	}
+	for path, want := range map[string]bool{
+		"spaces/dev/roadmap.md": true, "spaces/dev/_assets/a.png": true, "spaces/design/_assets/a.png": false,
+		"spaces/_assets/a.png": false, "spaces/product/x.md": true, "spaces/nobody/x.md": false, "spaces/loose.md": false,
+	} {
+		if ac.CanSeePath(AsUser("alice"), path) != want {
+			t.Errorf("CanSeePath(alice, %s) != %v", path, want)
+		}
+		if ac.CanSeePath(AsUser("carol"), path) || ac.CanSeePath(AsUser(store.Visitor), path) {
+			t.Errorf("%s: seen by someone in no group", path)
+		}
+	}
+	// Whoever sees one place sees the other: to more people, never to fewer.
+	shared, hers, dev, design, product, ops := ac.PlaceOf("x"), ac.PlaceOf("spaces/~/alice/x"), ac.PlaceOf("spaces/dev/x"), ac.PlaceOf("spaces/design/x"),
+		ac.PlaceOf("spaces/product/x"), ac.PlaceOf("spaces/ops/x")
+	for _, c := range []struct {
+		name string
+		p, q place.Place
+		want bool
+	}{
+		{"hers in her group's", hers, dev, true}, {"hers in a group that includes hers", hers, product, true},
+		{"hers in a group she isn't in", hers, design, false}, {"hers in shared", hers, shared, true},
+		{"dev in shared", dev, shared, true}, {"dev in dev", dev, ac.PlaceOf("spaces/dev/sub/y"), true},
+		{"dev in product", dev, product, true}, {"design in product", design, product, true},
+		{"product in dev", product, dev, false}, {"dev in design", dev, design, false}, {"dev in ops", dev, ops, false},
+		{"dev in hers", dev, hers, false}, {"shared in dev", shared, dev, false}, {"shared in product", shared, product, false},
+		{"no one's in dev", ac.PlaceOf("spaces/loose"), dev, false},
+	} {
+		if got := ac.Within(c.p, c.q); got != c.want {
+			t.Errorf("%s: %v", c.name, got)
+		}
+	}
+	// A commit message names no page of a group to who isn't in it.
+	msg := "Rename spaces/dev/roadmap to roadmap, and notspaces/dev/x"
+	if got := ac.HideNames(AsUser("carol"), msg, nil); got != "Rename a group's page to roadmap, and notspaces/dev/x" {
+		t.Errorf("HideNames for carol: %q", got)
+	}
+	if got := ac.HideNames(AsUser("alice"), msg, nil); got != msg {
+		t.Errorf("HideNames for alice: %q", got)
+	}
+	// A space's guide is its owners'; the others in it read it, an admin
+	// among them, and an admin outside it doesn't see it.
+	withGroups(t, ac, nil, "alice:dev", "dana:dev", "erin:dev", "frank")
+	if err := ac.SetSpaceMembers("", "dev", []people.SpaceEntry{{Who: "@dev", Role: people.SpaceWrites}, {Who: "erin", Role: people.SpaceOwns}}); err != nil {
+		t.Fatal(err)
+	}
+	ac.Settings().Users["dana"].Role, ac.Settings().Users["frank"].Role = people.RoleAdmin, people.RoleAdmin
+	for who, want := range map[string]bool{"alice": false, "dana": false, "erin": true, "frank": false} {
+		if ac.CanWrite(AsUser(who), "spaces/dev/AGENTS") != want || ac.CanWrite(AsUser(who), "spaces/dev/sub/claude") != want {
+			t.Errorf("%s writes the space's guide: %v", who, !want)
+		}
+	}
+	if !ac.CanSee(AsUser("alice"), "spaces/dev/AGENTS") || !ac.ReadOnly(AsUser("alice"), "spaces/dev/AGENTS") || !ac.ReadOnly(AsUser("dana"), "spaces/dev/AGENTS") ||
+		!ac.CanWrite(AsUser("alice"), "spaces/dev/roadmap") || ac.ReadOnlyWhy(AsUser("alice"), "spaces/dev/AGENTS").String() != MsgSpaceGuide.With("dev").String() {
+		t.Error("the space's guide for a member who doesn't own it")
+	}
+	// Without users spaces/ is an ordinary folder.
+	ac.Settings().Users = nil
+	if p := ac.PlaceOf("spaces/dev/x"); !p.Shared() || !ac.CanSee(Asker{}, "spaces/dev/x") {
+		t.Error("spaces/ without users")
+	}
+}
+
+// A "~" in a page's name is only the users' folder in spaces/ (spaces/~/,
+// alice's spaces/~/alice/), with users or without: SafePath opens no other
+// such name (spaces/~alice/, where the users' folders were before, among
+// them), IterPages lists none, and mdtext.ToSlug makes none, so no
+// page's name looks like a user's folder where it isn't one. A group's name
+// never starts with "~", so no group's folder is a user's, and a user's
+// name is never a group's folder: spaces/alice/ is the group alice's.
+func TestATildeIsOnlyAUsersFolders(t *testing.T) {
+	t.Parallel()
+	for _, users := range []bool{false, true} {
+		ac := testAccess(t, map[string]string{"spaces/~/alice/diary": "# Diary\n", "notes/a": "# A\n"})
+		if users {
+			withUsers(t, ac, "alice")
+		}
+		for slug, opens := range map[string]bool{
+			"spaces/~/alice/diary": true, "spaces/~/alice/new": true, "Spaces/~/Alice/x": true, "spaces/~/ghost/x": true,
+			"spaces//~/alice/x": true, "spaces/~/bob/../alice/x": true, "spaces/~/alice/sub/x": true,
+			"notes/~x": false, "~alice": false, "~alice/x": false, "spaces/dev/~x": false, "spaces/~/alice/~x": false,
+			"spaces/~/~alice/x": false, "spaces/a~b/x": false, "spaces/~/alice/x~": false, "x/spaces/~/alice/y": false,
+			"spaces/~/alice/../dev/~x": false, "spaces/~": true, "spaces/~/x": true,
+			"spaces/~alice/x": false, "spaces/~alice": false, "Spaces/~Alice/x": false, "spaces/~~/alice/x": false, "spaces/~/alice/~": false,
+		} {
+			if got := ac.SafePath(slug) != ""; got != opens {
+				t.Errorf("users %v: SafePath(%q) opens: %v", users, slug, got)
+			}
+			if place.UserMarkPlaced(pathpkg.Clean(slug)) != opens {
+				t.Errorf("users %v: UserMarkPlaced(%q): %v", users, slug, !opens)
+			}
+		}
+		for _, rel := range []string{"notes/~x.md", "~top.md", "spaces/dev/~x/y.md", "spaces/~/alice/~x.md", "notes~/x.md"} {
+			if err := os.MkdirAll(filepath.Join(ac.Cfg.Data, filepath.Dir(rel)), 0o777); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(ac.Cfg.Data, rel), []byte("# X\n"), 0o666); err != nil {
+				t.Fatal(err)
+			}
+		}
+		var slugs []string
+		for _, p := range ac.IterPages() {
+			slugs = append(slugs, p.Slug)
+		}
+		if slices.Sort(slugs); !slices.Equal(slugs, []string{"notes/a", "spaces/~/alice/diary"}) {
+			t.Errorf("users %v: IterPages %q", users, slugs)
+		}
+	}
+	// The names of the two kinds can't be taken for each other, and no
+	// user's name leads out of spaces/~/<name>/ or is another's spelled
+	// in other letters.
+	for _, name := range []string{"~alice", "~", "~dev"} {
+		if place.GroupNameRE.MatchString(name) || place.UserNameRE.MatchString(name) {
+			t.Errorf("%q is a group's or a user's name", name)
+		}
+	}
+	for _, name := range []string{"", ".", "..", "a/b", "../alice", "Alice", "_x", ".x"} {
+		if place.UserNameRE.MatchString(name) {
+			t.Errorf("%q is a user's name", name)
+		}
+	}
+	if place.UserFolder("alice") == place.SpaceFolder("alice") || !place.InUserFolder(place.UserFolder("alice")) || place.InUserFolder(place.SpaceFolder("alice")) ||
+		!place.InSpaceFolder(place.SpaceFolder("alice")) || place.InSpaceFolder(place.UserFolder("alice")) {
+		t.Errorf("a user's folder %s and a group's %s of the same name", place.UserFolder("alice"), place.SpaceFolder("alice"))
+	}
+	if mdtext.ToSlug(place.UserFolder("alice")+"/My Notes") != place.UserFolder("alice")+"/my-notes" {
+		t.Error("mdtext.ToSlug and UserFolder spell a user's folder apart")
+	}
+}
+
+// The users' folder hides no name that would be refused without it: in
+// spaces/~/ a name that starts with "_" or "." (Zonewiki's own folders, as
+// spaces/_x/ is no page's folder) is no page's name, with users or
+// without: SafePath opens none (spaces/~_visitor/x was a visitor's way to
+// a private folder when a user's folder was spaces/~<user>/, as
+// private/_visitor/x was refused), IterPages lists none, and mdtext.ToSlug
+// makes no such name it doesn't make without the "~" (_x it keeps, for a
+// note's timestamp, as everywhere).
+func TestATildeHidesNoRefusedName(t *testing.T) {
+	t.Parallel()
+	for _, users := range []bool{false, true} {
+		ac := testAccess(t, map[string]string{"spaces/~/alice/diary": "# Diary\n"})
+		if users {
+			withUsers(t, ac, "alice")
+		}
+		for _, slug := range []string{"spaces/~/_visitor/x", "spaces/~/_visitor", "spaces/~/.git/x", "spaces/~/.zone",
+			"spaces/~_visitor/x", "spaces/~.git/x", "Spaces/~/_x/y", "spaces/~/alice/../~_x/y", "spaces/~/alice/../_x/y"} {
+			if ac.SafePath(slug) != "" || place.UserMarkPlaced(pathpkg.Clean(slug)) {
+				t.Errorf("users %v: %q opens", users, slug)
+			}
+		}
+		for _, rel := range []string{"spaces/~/_x/y.md", "spaces/~/.x/y.md", "spaces/~_x/y.md", "spaces/~/_top.md", "spaces/~/.top.md",
+			"spaces/~alice/y.md"} {
+			writeTestPage(t, ac, rel)
+		}
+		var slugs []string
+		for _, p := range ac.IterPages() {
+			slugs = append(slugs, p.Slug)
+		}
+		if !slices.Equal(slugs, []string{"spaces/~/alice/diary"}) {
+			t.Errorf("users %v: IterPages %q", users, slugs)
+		}
+		// A hidden folder is no one's to see, in the users' folder too, as .git/ is.
+		for rel, sees := range map[string]bool{"spaces/~/.git/config": false, "Spaces/~/.zone/config": false, "notes/.git/config": false,
+			"spaces/~/alice/_assets/a.png": true, "spaces/~/alice/.x/y": false} {
+			if ac.CanSeePath(AsUser("alice"), rel) != sees {
+				t.Errorf("users %v: CanSeePath(%q): %v", users, rel, !sees)
+			}
+		}
+	}
+	// Nor does the task store read such a folder as a user's.
+	for folder, ok := range map[string]bool{"spaces/~/alice": true, "spaces/~/_visitor": false, "spaces/~/.x": false, "spaces/~": false} {
+		if _, got := place.FolderOwner(folder); got != ok {
+			t.Errorf("FolderOwner(%q): %v", folder, got)
+		}
+	}
+	for _, name := range []string{"spaces/~/.x/y", "spaces/~/y", "spaces/~ /y", "spaces/~/-x/y"} {
+		if s := mdtext.ToSlug(name); !place.UserMarkPlaced(s) && !strings.Contains(s, "/_") {
+			t.Errorf("mdtext.ToSlug(%q) = %q", name, s)
+		}
+	}
+}
+
+// What SafePath opens is the file the slug names, which PlaceOf judged: no
+// symlink on the way to it (a shared name linking to a private page, a
+// folder linking to a private folder, a link out of the wiki), no name a
+// file system reads as another (Windows' '\', its dropped trailing '.' and
+// ' ', its ':' and its devices' names: TestWindowsReadsNoNameAsAnother);
+// IterPages lists none of those; and PlaceOf folds the case of
+// spaces/ (and of private/ and groups/) as a case-insensitive volume does.
+func TestSafePathOpensWhatPlaceOfJudged(t *testing.T) {
+	t.Parallel()
+	ac := testAccess(t, map[string]string{"notes/a": "# A\n", "spaces/~/alice/diary": "# Diary\n", "odd./x": "# Odd\n", "dots.": "# Dots\n"})
+	withUsers(t, ac, "alice", "bob")
+	root := ac.Cfg.Data
+	for link, target := range map[string]string{
+		"leak.md": filepath.Join(root, "spaces/~/alice/diary.md"), "peek": filepath.Join(root, "spaces/~/alice"),
+		"notes/passwd.md": "/etc/passwd", "state": filepath.Join(root, ".zone"), "dangling.md": filepath.Join(root, "nowhere.md"),
+	} {
+		if err := os.Symlink(target, filepath.Join(root, link)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, slug := range []string{"leak", "peek/diary", "peek/new", "notes/passwd", "state/config", "dangling",
+		`private\alice\diary`, "private./alice/diary", "private /alice/diary", "odd./x", "dots.", "notes/a ",
+		"", ".", "..", "../x", "notes/../../x", "/etc/passwd"} {
+		if p := ac.SafePath(slug); p != "" {
+			t.Errorf("SafePath(%q) = %s", slug, p)
+		}
+	}
+	for slug, file := range map[string]string{"notes/a": "notes/a.md", "notes/new": "notes/new.md", "notes/": "notes.md",
+		"notes//a": "notes/a.md", "spaces/~/alice/./diary": "spaces/~/alice/diary.md", "spaces/~/alice/../..": "spaces.md"} {
+		if p := ac.SafePath(slug); p != filepath.Join(root, filepath.FromSlash(file)) {
+			t.Errorf("SafePath(%q) = %q, want %s", slug, p, file)
+		}
+	}
+	// What a slug ending in .. opens (spaces.md, beside the folders) is what it is judged as.
+	if p := ac.PlaceOf("spaces/~/alice/../.."); p != ac.PlaceOf("spaces") || p.Shared() || p.Folder() != "" {
+		t.Error("spaces/~/alice/../.. is judged other than the page it opens")
+	}
+	var slugs []string
+	for _, p := range ac.IterPages() {
+		slugs = append(slugs, p.Slug)
+	}
+	if slices.Sort(slugs); !slices.Equal(slugs, []string{"notes/a", "spaces/~/alice/diary"}) {
+		t.Errorf("IterPages: %q", slugs)
+	}
+	// A wiki whose folder is a symlink finds its pages all the same.
+	link := filepath.Join(t.TempDir(), "wiki")
+	if err := os.Symlink(root, link); err != nil {
+		t.Fatal(err)
+	}
+	ac.Cfg.Data = link
+	if p := ac.SafePath("notes/a"); p != filepath.Join(root, "notes/a.md") {
+		t.Errorf("through a linked wiki folder: %q", p)
+	}
+	ac.Cfg.Data = root
+	for rel, want := range map[string]place.Place{"SPACES/~/alice/x": {Kind: place.OfUser, Name: "alice"}, "Spaces/~/Alice/x": {Kind: place.OfUser, Name: "alice"},
+		"Spaces/Dev/x": {Kind: place.OfSpace, Name: "dev"}, "spaceſ/dev/x": {Kind: place.OfSpace, Name: "dev"}, "spacesſ/~alice/x": place.Everyone(),
+		"PRIVATE/alice/x": {}, "privateſ/alice/x": place.Everyone(), "groupſ/dev/x": {}, "Groups/Dev/x": {}} {
+		if p := ac.PlaceOf(rel); p != want {
+			t.Errorf("PlaceOf(%q) = %+v, want %+v", rel, p, want)
+		}
+	}
+}
+
+// A name Windows would read as another file, a stream or a device is no
+// page's or folder's on any system (a wiki's files are copied and cloned):
+// SafePath opens none, IterPages lists none. An upload may have a ':'
+// (a screenshot named by the time), but no device's name.
+func TestWindowsReadsNoNameAsAnother(t *testing.T) {
+	t.Parallel()
+	ac := testAccess(t, map[string]string{"notes/a": "# A\n", "nul": "# Nul\n", "aux/x": "# X\n", "notes/10:30": "# Time\n", "COM1.old": "# Port\n"})
+	withUsers(t, ac, "alice")
+	for _, slug := range []string{"nul", "NUL", "con", "prn", "aux", "aux/x", "notes/aux", "com1", "COM9", "lpt0", "com¹", "conin$", "CONOUT$",
+		"nul.old", "notes/con.backup", "nul .x", "notes/10:30", "a:b", "notes:x/a", "notes/a:$DATA"} {
+		if p := ac.SafePath(slug); p != "" {
+			t.Errorf("SafePath(%q) = %s", slug, p)
+		}
+	}
+	// Names that only look like one.
+	for _, slug := range []string{"console", "nulls", "com", "com10", "lpt", "auxiliary", "notes/con-artists", "icon", "x.nul", "com1x"} {
+		if ac.SafePath(slug) == "" {
+			t.Errorf("SafePath(%q) refused", slug)
+		}
+	}
+	var slugs []string
+	for _, p := range ac.IterPages() {
+		slugs = append(slugs, p.Slug)
+	}
+	if !slices.Equal(slugs, []string{"notes/a"}) {
+		t.Errorf("IterPages: %q", slugs)
+	}
+	for name, want := range map[string]bool{"shot 10:30.png": true, "console.log": true, "nul": false, "NUL.png": false, "aux.tar.gz": false, "com3.txt": false} {
+		if got := pagefiles.UploadNamed(name); got != want {
+			t.Errorf("UploadNamed(%q) = %v", name, got)
+		}
+	}
+}
+
+// Who writes at a place (Writes; of its tasks, MayWriteTasksAt): who
+// is in it to write, capped by the account's role and what a connection was
+// let do, so no one writes where they don't see; still asked beside who
+// sees the place (CanWrite, CanWriteList), never instead. Asked here of
+// each kind of place as each kind of asker: one the cap holds writes
+// nothing anywhere and is told so wherever they ask; anyone else writes
+// where they see, none of these places taking anyone in to read alone.
+func TestWhoWritesAtAPlace(t *testing.T) {
+	t.Parallel()
+	ac := testAccess(t, map[string]string{"plans": "# Plans\n", "spaces/~/alice/diary": "# Diary\n", "spaces/~/bob/own": "# Own\n",
+		"spaces/dev/roadmap": "# Roadmap\n", "spaces/ops/runbook": "# Runbook\n"})
+	places := []struct {
+		what string
+		p    func() place.Place
+	}{
+		{"everyone's", place.Everyone},
+		{"alice's own", func() place.Place { return ac.PlaceOf("spaces/~/alice/diary") }},
+		{"bob's own", func() place.Place { return ac.PlaceOf("spaces/~/bob/own") }},
+		{"the group dev's", func() place.Place { return ac.PlaceOf("spaces/dev/roadmap") }},
+		{"the group ops's", func() place.Place { return ac.PlaceOf("spaces/ops/runbook") }},
+		{"a shared list's", func() place.Place { return ac.OwnerPlace("") }},
+		{"alice's tasks'", func() place.Place { return ac.OwnerPlace("alice") }},
+		{"the group dev's tasks'", func() place.Place { return ac.OwnerPlace("@dev") }},
+		{"a task's files'", func() place.Place { return place.PlaceOfTask("t1") }},
+		{"no one's", func() place.Place { return ac.PlaceOf("spaces/~/nobody/x") }},
+		{"no one's, unnamed", func() place.Place { return place.Place{} }},
+	}
+	type who struct {
+		what   string
+		user   Asker
+		writes bool   // Writes, in every place they see
+		tasks  string // MayWriteTasksAt's refusal, in every place; "": none where they see
+	}
+	check := func(when string, askers []who) {
+		t.Helper()
+		for _, a := range askers {
+			for _, pl := range places {
+				p := pl.p()
+				sees := ac.Sees(p, a.user)
+				if got := ac.Writes(p, a.user); got != (a.writes && sees) {
+					t.Errorf("%s, %s at %s place: writes %v, want %v", when, a.what, pl.what, got, a.writes && sees)
+				}
+				err := ac.MayWriteTasksAt(a.user, p)
+				if a.tasks == "" {
+					if (err == nil) != sees {
+						t.Errorf("%s, %s at %s place (sees it: %v): tasks refused: %v", when, a.what, pl.what, sees, err)
+					}
+					if !sees {
+						continue
+					}
+				} else if rf, ok := refusal.RefusalOf(err); !ok || rf.Kind != refusal.RefusedReadOnly || rf.Text() != a.tasks {
+					t.Errorf("%s, %s at %s place: tasks: %v, want refused read-only with %q", when, a.what, pl.what, err, a.tasks)
+				}
+				// The same as asked of the user alone, where there is no place.
+				if alone := ac.MayWriteTasks(a.user); (alone == nil) != (err == nil) || alone != nil && alone.Error() != err.Error() {
+					t.Errorf("%s, %s at %s place: tasks: %v, of the user alone %v", when, a.what, pl.what, err, alone)
+				}
+				if ac.Writes(p, a.user) && ac.ChangesNothing(a.user) {
+					t.Errorf("%s, %s at %s place: writes, and changes nothing", when, a.what, pl.what)
+				}
+			}
+		}
+	}
+
+	// Without users: everyone writes everywhere.
+	check("without users", []who{{"the wiki's one user", Asker{}, true, ""}})
+	for _, slug := range []string{"plans", "spaces/~/alice/diary", "spaces/dev/roadmap"} {
+		if !ac.CanWrite(Asker{}, slug) {
+			t.Errorf("without users, %s isn't written", slug)
+		}
+	}
+	if !ac.CanWriteList(Asker{}, tasksyntax.ListInfo{Name: "l", Owner: "alice"}) {
+		t.Error("without users, a list isn't written")
+	}
+
+	withGroups(t, ac, nil, "alice:dev", "bob:ops", "dana", "vera:dev")
+	ac.Settings().Users["dana"].Role, ac.Settings().Users["vera"].Role = people.RoleAdmin, people.RoleViewer
+	alice := AsUser("alice")
+	users := []who{
+		{"an editor", alice, true, ""},
+		{"an admin", AsUser("dana"), true, ""},
+		{"a viewer", AsUser("vera"), false, MsgReadOnly.With().String()},
+		{"a connection that only reads", Asker{Name: "alice", ReadOnly: true}, false, MsgReadOnlyConnection.With().String()},
+		{"a viewer's connection that only reads", Asker{Name: "vera", ReadOnly: true}, false, MsgReadOnly.With().String()},
+		{"a connection without the private place", Asker{Name: "alice", NoPrivate: true}, true, ""},
+		{"a connection without a group", Asker{Name: "alice", OnlySpaces: true, Spaces: []string{"main"}}, true, ""},
+	}
+	check("with users", users)
+	// A visitor, who is there only in a public wiki: of pages by how it is
+	// public, of tasks never.
+	ac.Cfg.Public = store.PublicView
+	check("public to read", append(users, who{"a visitor", AsUser(store.Visitor), false, MsgVisitor.With().String()}))
+	ac.Cfg.Public = store.PublicEdit
+	check("public to edit", append(users, who{"a visitor", AsUser(store.Visitor), true, MsgVisitor.With().String()}))
+	ac.Cfg.Public = ""
+
+	// Asked beside who sees the place: CanWrite and CanWriteList are both.
+	for _, c := range []struct {
+		user  Asker
+		slug  string // a page
+		owner Owner  // the owner of a list in the same place
+		sees  bool
+	}{
+		{alice, "plans", "", true},
+		{alice, "spaces/~/alice/diary", "alice", true},
+		{alice, "spaces/~/bob/own", "bob", false},
+		{alice, "spaces/dev/roadmap", "@dev", true},
+		{alice, "spaces/ops/runbook", "@ops", false},
+		{AsUser("dana"), "spaces/dev/roadmap", "@dev", false},
+		{AsUser("vera"), "plans", "", true},
+		{AsUser("vera"), "spaces/dev/roadmap", "@dev", true},
+		{Asker{Name: "alice", ReadOnly: true}, "spaces/~/alice/diary", "alice", true},
+		{Asker{Name: "alice", NoPrivate: true}, "spaces/~/alice/diary", "alice", false},
+		{Asker{Name: "alice", NoPrivate: true}, "plans", "", true},
+		{Asker{Name: "alice", OnlySpaces: true, Spaces: []string{"main"}}, "spaces/dev/roadmap", "@dev", false},
+	} {
+		p, l := ac.PlaceOf(c.slug), tasksyntax.ListInfo{Name: "l", Owner: c.owner}
+		if ac.CanSee(c.user, c.slug) != c.sees || ac.CanSeeList(c.user, l) != c.sees {
+			t.Errorf("%+v sees %s and the list of %q: want %v", c.user, c.slug, c.owner, c.sees)
+		}
+		if got, want := ac.CanWrite(c.user, c.slug), c.sees && ac.Writes(p, c.user); got != want {
+			t.Errorf("%+v writes %s: %v, want %v (sees it, and writes there)", c.user, c.slug, got, want)
+		}
+		if got, want := ac.CanWriteList(c.user, l), c.sees && ac.MayWriteTasksAt(c.user, ac.OwnerPlace(c.owner)) == nil; got != want {
+			t.Errorf("%+v writes the list of %q: %v, want %v (sees it, and writes tasks there)", c.user, c.owner, got, want)
+		}
+		if c.sees && !ac.Writes(p, c.user) && !ac.ReadOnly(c.user, c.slug) {
+			t.Errorf("%+v, who sees %s and writes nothing there: not read-only", c.user, c.slug)
+		}
+	}
+	// A visitor edits what is everyone's, and no task.
+	ac.Cfg.Public = store.PublicEdit
+	if v := AsUser(store.Visitor); !ac.CanWrite(v, "plans") || ac.CanWrite(v, "spaces/dev/roadmap") || ac.CanWriteList(v, tasksyntax.ListInfo{Name: "l"}) {
+		t.Error("a visitor of a wiki public to edit: the shared page, and nothing else")
+	}
+	ac.Cfg.Public = store.PublicView
+	if v := AsUser(store.Visitor); ac.CanWrite(v, "plans") || !ac.ReadOnly(v, "plans") || ac.ReadOnlyWhy(v, "plans").String() != MsgVisitor.With().String() || ac.CanWriteList(v, tasksyntax.ListInfo{Name: "l"}) {
+		t.Error("a visitor of a wiki public to read")
+	}
+}
+
+// A guide pulls in only pages of its own place, and only a guide someone
+// sees does: one no one sees (private/<user>/, groups/<group>/, a user's
+// folder of no user, a page in spaces/ itself) steers no assistant, and a
+// space's guide (a made space's, a personal one's) pulls in nothing of the
+// main space, so what they name there stays every editor's to write. A
+// guide of the main space's folder makes what it pulls in there its
+// owners'.
+func TestOnlyAGuideOthersFollowMakesPagesAnAdmins(t *testing.T) {
+	t.Parallel()
+	const pull = "# Guide\n\n@../../notes/%s.md\n"
+	ac := testAccess(t, map[string]string{
+		"notes/a": "# A\n", "notes/b": "# B\n", "notes/c": "# C\n", "notes/d": "# D\n", "notes/e": "# E\n",
+		"notes/f": "# F\n", "notes/g": "# G\n", "notes/h": "# H\n",
+		"private/alice/AGENTS": fmt.Sprintf(pull, "a"), "groups/dev/CLAUDE": fmt.Sprintf(pull, "b"),
+		"spaces/~/ghost/AGENTS": fmt.Sprintf(pull, "c"), "spaces/~/alice/AGENTS": fmt.Sprintf(pull, "d"),
+		"spaces/Not_A_Group/AGENTS": fmt.Sprintf(pull, "e"), "Private/alice/AGENTS": fmt.Sprintf(pull, "h"),
+		"spaces/dev/AGENTS": fmt.Sprintf(pull, "f"), "team/x/AGENTS": fmt.Sprintf(pull, "g"),
+	})
+	_ = os.WriteFile(filepath.Join(ac.Cfg.Data, "spaces", "AGENTS.md"), []byte("# G\n\n@../notes/h.md\n"), 0o666)
+	withGroups(t, ac, nil, "alice:dev", "bob")
+	bob := AsUser("bob")
+	for slug, want := range map[string]bool{"notes/a": true, "notes/b": true, "notes/c": true, "notes/d": true, "notes/e": true,
+		"notes/h": true, "notes/f": true, "notes/g": false} {
+		if got := ac.CanWrite(bob, slug); got != want {
+			t.Errorf("bob writes %s: %v, want %v", slug, got, want)
+		}
+	}
+}
+
+// A path's first names are read as PlaceOf reads them, in any case as
+// EqualFold folds it, where ſ is s and the Kelvin sign K is k: a commit
+// message that spells a hidden path so is hidden all the same (place.NamesKeptDir
+// once lower-cased it with strings.ToLower, which keeps ſ, and showed such
+// a message whole), its words say which kind of place it was, and a task's
+// files spelled so are the task's (CanSeePath).
+func TestAPathsFolderIsReadInAnyCaseAsPlaceOfFolds(t *testing.T) {
+	t.Parallel()
+	ac := testAccess(t, nil)
+	withGroups(t, ac, nil, "alice:dev", "bob")
+	const kelvin = "K"
+	id := "0a1b2c3d-0000-4000-8000-00000000abcd"
+	for _, c := range []struct {
+		msg    string
+		hidden []string
+		want   string
+	}{
+		{"Move ſpaces/~alice/secret plan to notes/x", []string{"ſpaces/~alice/secret plan.md"}, "Move a private page to notes/x"},
+		{"Move ſpaces/~alice/secret plan to notes/x", nil, "Move a private page to notes/x"},
+		{"Move ſPACES/~alice/plan to notes/x", nil, "Move a private page to notes/x"},
+		{"Rename ſpaces/dev/plan to plan", nil, "Rename a group's page to plan"},
+		{"Rename groupſ/dev/plan to plan", nil, "Rename a group's page to plan"},
+		{"Rename GROUPſ/dev/plan to plan", []string{"GROUPſ/dev/plan.md"}, "Rename a group's page to plan"},
+		{"Rename PRIVATE/alice/plan to plan", nil, "Rename a private page to plan"},
+		{"Upload spaces/~/alice/_taſks/files/" + id + "/_assets/scan.png", nil, "Upload a task's file"},
+		{"Upload spaces/~/alice/_tas" + kelvin + "s/files/" + id + "/_assets/scan.png", nil, "Upload a task's file"},
+		{"Upload spaces/~/alice/_tasks/fileſ/" + id + "/_assets/scan.png", nil, "Upload a task's file"},
+	} {
+		if got := ac.HideNames(AsUser("bob"), c.msg, c.hidden); got != c.want {
+			t.Errorf("%q: %q, want %q", c.msg, got, c.want)
+		}
+	}
+	for _, rel := range []string{"ſpaces/~alice/x.md", "_taſks/files/" + id + "/_assets/scan.png", "_tas" + kelvin + "s/files/" + id + "/_assets/scan.png",
+		"_TASKS/FILES/" + id + "/_assets/scan.png", "groupſ/dev/x.md"} {
+		if ac.CanSeePath(AsUser("bob"), rel) {
+			t.Errorf("bob sees %s", rel)
+		}
+	}
+	if ac.CanSeePath(AsUser(store.Visitor), "_TASKS/tasks.json") {
+		t.Error("a visitor sees a task file spelled in capitals")
+	}
+}

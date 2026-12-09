@@ -1,10 +1,8 @@
 package wiki
 
 import (
-	"math/rand/v2"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"testing"
 	"zonewiki/internal/pagefiles"
@@ -184,91 +182,6 @@ func TestANotesAppendMakesTheGuidePullNothingNew(t *testing.T) {
 	}
 }
 
-// What the wiki's guide pulls in is read nearest first, so that a file
-// taken away, or a line, never makes it pull in more: tried on many
-// guides that pull in each other, every file and every line taken away in
-// turn.
-func TestTakingAFileAwayMakesTheGuidePullInLess(t *testing.T) {
-	t.Parallel()
-	wk := pullsWiki(t, false, map[string]string{})
-	root := wk.WikiRoot()
-	names := []string{"wiki-guide.md", "AGENTS.md", "CLAUDE.md", "a.md", "b.md", "notes/c.md", "notes/d.md", "notes/deep/e.md", "f.md"}
-	rnd := rand.New(rand.NewPCG(1, 2))
-	subset := func(what string, got, of map[string]bool) {
-		for slug := range got {
-			if !of[slug] {
-				t.Fatalf("%s: the guide pulls in %s, which it didn't before (%v, before %v)", what, slug, got, of)
-			}
-		}
-	}
-	for range 300 {
-		texts := map[string][]string{}
-		for _, name := range names {
-			if rnd.IntN(5) == 0 {
-				continue // not there
-			}
-			lines := []string{"# " + name}
-			for range rnd.IntN(4) {
-				to := names[rnd.IntN(len(names))]
-				rel, _ := filepath.Rel(filepath.Dir(name), to)
-				lines = append(lines, "@"+filepath.ToSlash(rel))
-			}
-			texts[name] = lines
-		}
-		over := func(skip string) map[string]*string {
-			o := map[string]*string{}
-			for _, name := range names {
-				var text *string
-				if lines, ok := texts[name]; ok && name != skip {
-					s := strings.Join(lines, "\n") + "\n"
-					text = &s
-				}
-				o[filepath.Join(root, filepath.FromSlash(name))] = text
-			}
-			return o
-		}
-		all := wk.ReadGuidePulls(over(""))
-		for _, name := range names {
-			subset(name+" taken away", wk.ReadGuidePulls(over(name)), all)
-			for i := 1; i < len(texts[name]); i++ {
-				o := over("")
-				kept := slices.Delete(slices.Clone(texts[name]), i, i+1)
-				s := strings.Join(kept, "\n") + "\n"
-				o[filepath.Join(root, filepath.FromSlash(name))] = &s
-				subset(name+"'s line "+texts[name][i]+" taken away", wk.ReadGuidePulls(o), all)
-			}
-		}
-	}
-}
-
-// A line pulls in a file it names plainly: not one whose path holds a ?, #,
-// [, ( or %, nor one that leaves the wiki's folder on the way, even when it
-// comes back.
-func TestAGuidesLinePullsInWhatItNamesPlainly(t *testing.T) {
-	t.Parallel()
-	root := t.TempDir()
-	guide := filepath.Join(root, "notes", "AGENTS.md")
-	for spec, want := range map[string]string{
-		"style.md":                 "notes/style.md",
-		"../diary.md":              "diary.md",
-		"a/../style.md":            "notes/style.md",
-		"./x/./y.md":               "notes/x/y.md",
-		"../../wiki/diary.md":      "",
-		"a/../../../x/diary.md":    "",
-		"[x](a.md)/../../diary.md": "",
-		"a?b=1/../diary.md":        "",
-		"a#b.md":                   "",
-		"a%2F../diary.md":          "",
-		"(a)/../diary.md":          "",
-	} {
-		got, ok := PullTarget(root, guide, spec)
-		rel, _ := filepath.Rel(root, got)
-		if want == "" && ok || want != "" && (!ok || filepath.ToSlash(rel) != want) {
-			t.Errorf("@%s pulls in %q (%v), want %q", spec, rel, ok, want)
-		}
-	}
-}
-
 // Every door that writes pages writes them through one (writeFiles), which
 // asks what the wiki's guide pulls in after all the operation writes: dana
 // (an admin outside the main space) can't make it pull in the diary by any
@@ -356,109 +269,6 @@ func TestEveryPageWriteAsksWhatTheGuidePullsIn(t *testing.T) {
 				}
 			}
 		})
-	}
-}
-
-// A space's guide pulls in p one step away (spaces/dev/AGENTS.md: @p.md)
-// and p pulls in q, two steps away: both are the guide's, written only by
-// the space's owners. Another guide of the space (spaces/dev/A/AGENTS.md)
-// reaches p three steps deep, where its lines aren't read. Read nearest
-// first, p is read where it is one step away, and q is the guide's
-// whichever guide is read first: bob, who writes in the space but doesn't
-// own it, writes neither.
-func TestASpacesGuidesPullsAreReadNearestFirst(t *testing.T) {
-	t.Parallel()
-	wk, _ := configWiki(t, entriesUser("alice", "")+entriesUser("bob", ""))
-	writeSpace(t, wk, place.MainSpaceFile, "members = everyone:writes, admins:owns\n")
-	writeSpace(t, wk, "dev", "members = alice:owns, bob:writes\n")
-	for rel, text := range map[string]string{
-		"spaces/dev/AGENTS.md":   "# Guide\n\n@p.md\n",
-		"spaces/dev/p.md":        "# P\n\n@q.md\n",
-		"spaces/dev/q.md":        "# Q\n",
-		"spaces/dev/A/AGENTS.md": "# Guide of A\n\n@x.md\n",
-		"spaces/dev/A/x.md":      "# X\n\n@y.md\n",
-		"spaces/dev/A/y.md":      "# Y\n\n@../p.md\n",
-	} {
-		p := filepath.Join(wk.Cfg.Data, filepath.FromSlash(rel))
-		_ = os.MkdirAll(filepath.Dir(p), 0o777)
-		if err := os.WriteFile(p, []byte(text), 0o666); err != nil {
-			t.Fatal(err)
-		}
-	}
-	bob := AsUser("bob")
-	for _, slug := range []string{"spaces/dev/p", "spaces/dev/q", "spaces/dev/A/x", "spaces/dev/A/y"} {
-		if !wk.GuideRefused(bob, slug) {
-			t.Errorf("bob writes %s, which the space's guide pulls in", slug)
-		}
-	}
-	if wk.GuideRefused(bob, "spaces/dev/z") {
-		t.Error("a page no guide pulls in is a guide's")
-	}
-}
-
-// What a space's guides pull in is read nearest first too, so that a file
-// taken away, or a line, never makes them pull in more: tried on many
-// guides of a space that pull in each other, every file and every line
-// taken away in turn.
-func TestTakingAFileAwayMakesASpacesGuidePullInLess(t *testing.T) {
-	t.Parallel()
-	wk, _ := configWiki(t, entriesUser("alice", ""))
-	writeSpace(t, wk, place.MainSpaceFile, "members = everyone:writes, admins:owns\n")
-	writeSpace(t, wk, "dev", "members = alice:owns\n")
-	root := wk.WikiRoot()
-	names := []string{"AGENTS.md", "A/AGENTS.md", "A/B/CLAUDE.md", "a.md", "b.md", "A/c.md", "A/d.md", "A/B/e.md", "f.md"}
-	rnd := rand.New(rand.NewPCG(3, 4))
-	file := func(name string) string {
-		return filepath.Join(root, "spaces", "dev", filepath.FromSlash(name))
-	}
-	subset := func(what string, got, of map[string]bool) {
-		for f := range got {
-			if !of[f] {
-				t.Fatalf("%s: the space's guides pull in %s, which they didn't before (%v, before %v)", what, f, got, of)
-			}
-		}
-	}
-	for range 60 { // each try writes the files on disk
-		texts := map[string][]string{}
-		for _, name := range names {
-			if rnd.IntN(5) == 0 {
-				continue // not there
-			}
-			lines := []string{"# " + name}
-			for range rnd.IntN(4) {
-				to := names[rnd.IntN(len(names))]
-				rel, _ := filepath.Rel(filepath.Dir(name), to)
-				lines = append(lines, "@"+filepath.ToSlash(rel))
-			}
-			texts[name] = lines
-		}
-		// The files on disk with skip not there and the line cut of the
-		// file of that name taken away (none for 0): what the guides pull
-		// in then.
-		pulls := func(skip, of string, cut int) map[string]bool {
-			for _, name := range names {
-				lines, ok := texts[name]
-				if !ok || name == skip {
-					_ = os.Remove(file(name))
-					continue
-				}
-				if name == of {
-					lines = slices.Delete(slices.Clone(lines), cut, cut+1)
-				}
-				_ = os.MkdirAll(filepath.Dir(file(name)), 0o777)
-				if err := os.WriteFile(file(name), []byte(strings.Join(lines, "\n")+"\n"), 0o666); err != nil {
-					t.Fatal(err)
-				}
-			}
-			return wk.ReadGuideImports()
-		}
-		all := pulls("", "", 0)
-		for _, name := range names {
-			subset(name+" taken away", pulls(name, "", 0), all)
-			for i := 1; i < len(texts[name]); i++ {
-				subset(name+"'s line "+texts[name][i]+" taken away", pulls("", name, i), all)
-			}
-		}
 	}
 }
 
@@ -553,20 +363,5 @@ func TestARefusedOperationCommitsNothing(t *testing.T) {
 				t.Errorf("committed: %s", wk.RunGit("log", "--format=%s", head+".."+now).Stdout)
 			}
 		})
-	}
-}
-
-// A page named wiki-guide in another case at the top is the wiki's guide,
-// as PlaceOf takes it (where file names don't tell case apart it is the
-// one file): what it pulls in is read and asked as wiki-guide's is.
-func TestTheWikisGuideInAnotherCasePullsIn(t *testing.T) {
-	t.Parallel()
-	wk := pullsWiki(t, false, map[string]string{"Wiki-Guide.md": "# Guide\n\n@notes/style.md\n", "notes/style.md": "# Style\n"})
-	if !wk.PlaceOf("Wiki-Guide").WikiGuide() || !wk.ReadGuidePulls(nil)["notes/style"] {
-		t.Errorf("Wiki-Guide's pull isn't read: %v", wk.ReadGuidePulls(nil))
-	}
-	text := "# Guide\n\n@notes/style.md\n@diary.md\n"
-	if err := wk.GuidePullRefused(AsUser("dana"), wk.SafePath("Wiki-Guide"), text); err == nil {
-		t.Error("dana makes Wiki-Guide pull in the diary")
 	}
 }

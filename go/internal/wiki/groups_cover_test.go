@@ -108,34 +108,6 @@ func groupCoverSettingsText(t *testing.T, wk *Wiki) string {
 	return string(b)
 }
 
-// MayLeave: only one whose own groups name the group, who may write, of a
-// group with owners that they don't manage.
-func TestMayLeaveCover(t *testing.T) {
-	t.Parallel()
-	wk := groupCoverWiki(t)
-	s := wk.LatestSettings()
-	for _, c := range []struct {
-		user  Asker
-		group string
-		want  bool
-	}{
-		{AsUser("member"), "dev", true},
-		{groupCoverReadOnly("member"), "dev", false},
-		{AsUser("member"), "lone", false}, // no owners: the admin's to say
-		{AsUser("member"), "all", false},  // in it by way of dev
-		{AsUser("owner"), "dev", false},   // manages it
-		{AsUser("viewer"), "dev", false},
-		{AsUser("gone"), "dev", false},
-		{AsUser("other"), "dev", false},
-		{AsUser("ghost"), "dev", false},
-		{AsUser("root"), "all", false},
-	} {
-		if got := wk.MayLeave(s, c.user, c.group); got != c.want {
-			t.Errorf("MayLeave(%s read-only %v, %s) = %v, want %v", c.user.Name, c.user.ReadOnly, c.group, got, c.want)
-		}
-	}
-}
-
 // Leaving a group takes its name off the one who leaves, and off nobody
 // else.
 func TestLeaveGroupOpCover(t *testing.T) {
@@ -168,21 +140,6 @@ func TestAdminRemovesIncludedGroupCover(t *testing.T) {
 	s := wk.LatestSettings()
 	if slices.Contains(KnownGroups(s), "dev") || slices.Contains(s.Includes["all"], "dev") || s.MemberOf("member", "all") {
 		t.Errorf("dev is left: known %v, all includes %v, member in %v", KnownGroups(s), s.Includes["all"], s.GroupsOf("member"))
-	}
-}
-
-// GroupsNamed takes only groups there are, and text that names groups.
-func TestGroupsNamedCover(t *testing.T) {
-	t.Parallel()
-	known := []string{"dev", "ops"}
-	if got, err := GroupsNamed("@dev, ops", known); err != nil || !slices.Equal(got, []string{"dev", "ops"}) {
-		t.Errorf("known: %v %v", got, err)
-	}
-	if got, err := GroupsNamed("dev, ghost", known); got != nil || !strings.Contains(groupCoverErrText(err), "no group called ghost") {
-		t.Errorf("unknown: %v %v", got, err)
-	}
-	if got, err := GroupsNamed("dev, a b!", known); got != nil || !refusedWith(err, refusal.RefusedInvalid) {
-		t.Errorf("not a name: %v %v", got, err)
 	}
 }
 
@@ -226,16 +183,5 @@ func TestTaskFilesPeopleCover(t *testing.T) {
 	}
 	if wk.WritesIn(wk.Settings(), place.PlaceOfTask(own.ID), "other") || !wk.WritesIn(wk.Settings(), place.PlaceOfTask(own.ID), "member") {
 		t.Error("who writes at a private task's files")
-	}
-}
-
-// ReadersAmong: of those named, who is in the place to read alone, once.
-func TestReadersAmongCover(t *testing.T) {
-	t.Parallel()
-	wk := groupCoverWiki(t)
-	writeSpace(t, wk, "team", "members = owner:owns, member:writes, other:reads, @dev:reads\n")
-	got := wk.ReadersAmong(wk.Settings(), SpacePlace("team"), []string{"other", "member", "ghost", "", "other", "owner", "viewer", "gone", "root"})
-	if !slices.Equal(got, []string{"other", "viewer"}) {
-		t.Errorf("readers: %v", got)
 	}
 }

@@ -1,29 +1,27 @@
-package wiki_test
+package access
 
 import (
 	"testing"
 	"zonewiki/internal/people"
-	"zonewiki/internal/wiki"
-	"zonewiki/internal/wiki/wikitest"
 )
 
 // PageSeenBy and PageMark, which say a page's place by its slug, for each
 // kind of place and spelling, with users and without.
 func TestWhoSeesAPageInWords(t *testing.T) {
 	t.Parallel()
-	wk := wikitest.New(t, nil)
+	ac := testAccess(t, nil)
 	slugs := []string{"notes/x", "index", "spaces/~/alice/x", "spaces/~/alice/index", "Spaces/~/Alice/x", "spaces/~/bob/../alice/x",
 		"spaces/~/bob/x", "spaces/~/zed/x", "spaces/~/x", "private", "spaces/dev/x", "spaces/dev/index", "Spaces/Dev/x",
 		"spaces/ops/../dev/x", "spaces/ops/x", "spaces/nobody/x", "spaces/Not_A_Group/x", "spaces/x", "groups", "spaces/alice/x",
 		"private/alice/x", "groups/dev/x",
 		"_tasks/files/t1/_assets/a.png"}
 	for _, slug := range slugs {
-		if seen, title := wk.PageSeenBy(slug), wk.PageMark(slug, wiki.AsUser("alice")).Title; seen != "" || title != "" {
+		if seen, title := ac.PageSeenBy(slug), ac.PageMark(slug, AsUser("alice")).Title; seen != "" || title != "" {
 			t.Errorf("without users, %s: %q, %q", slug, seen, title)
 		}
 	}
 
-	wikitest.WithGroups(t, wk, nil, "alice:dev", "bob:ops", "carol:dev")
+	withGroups(t, ac, nil, "alice:dev", "bob:ops", "carol:dev")
 	const alices, devs = "\nseen by: only alice (a private page, in spaces/~/alice/)",
 		"\nseen by: the space dev (@dev: alice and carol; its folder is spaces/dev/). Not for a page or task outside the space"
 	const devTitle = "dev: alice and carol see this page"
@@ -42,7 +40,7 @@ func TestWhoSeesAPageInWords(t *testing.T) {
 			"alice: nobody sees this page"},
 	}
 	for _, slug := range slugs {
-		if got := [2]string{wk.PageSeenBy(slug), wk.PageMark(slug, wiki.AsUser("alice")).Title}; got != want[slug] {
+		if got := [2]string{ac.PageSeenBy(slug), ac.PageMark(slug, AsUser("alice")).Title}; got != want[slug] {
 			t.Errorf("with users, %s: %q, want %q", slug, got, want[slug])
 		}
 	}
@@ -53,25 +51,25 @@ func TestWhoSeesAPageInWords(t *testing.T) {
 // still said by its people.
 func TestTheMarkSaysWhoReadsAndWhoWrites(t *testing.T) {
 	t.Parallel()
-	wk := wikitest.New(t, nil)
-	wikitest.WithGroups(t, wk, nil, "alice:dev", "bob:ops", "carol:dev")
-	set := func(entries ...wiki.SpaceEntry) {
+	ac := testAccess(t, nil)
+	withGroups(t, ac, nil, "alice:dev", "bob:ops", "carol:dev")
+	set := func(entries ...people.SpaceEntry) {
 		t.Helper()
-		if err := wk.SetSpaceMembers("", "dev", entries); err != nil {
+		if err := ac.SetSpaceMembers("", "dev", entries); err != nil {
 			t.Fatal(err)
 		}
 	}
-	set(wiki.SpaceEntry{Who: "everyone", Role: people.SpaceReads}, wiki.SpaceEntry{Who: "@dev", Role: people.SpaceOwns})
-	if got, want := wk.PageMark("spaces/dev/x", wiki.AsUser("alice")).Title, "dev: everyone reads, @dev writes"; got != want {
+	set(people.SpaceEntry{Who: "everyone", Role: people.SpaceReads}, people.SpaceEntry{Who: "@dev", Role: people.SpaceOwns})
+	if got, want := ac.PageMark("spaces/dev/x", AsUser("alice")).Title, "dev: everyone reads, @dev writes"; got != want {
 		t.Errorf("a handbook: %q, want %q", got, want)
 	}
-	set(wiki.SpaceEntry{Who: "bob", Role: people.SpaceReads}, wiki.SpaceEntry{Who: "carol", Role: people.SpaceReads},
-		wiki.SpaceEntry{Who: "alice", Role: people.SpaceOwns}, wiki.SpaceEntry{Who: "@ops", Role: people.SpaceWrites})
-	if got, want := wk.PageMark("spaces/dev/x", wiki.AsUser("alice")).Title, "dev: bob and carol read, alice and @ops write"; got != want {
+	set(people.SpaceEntry{Who: "bob", Role: people.SpaceReads}, people.SpaceEntry{Who: "carol", Role: people.SpaceReads},
+		people.SpaceEntry{Who: "alice", Role: people.SpaceOwns}, people.SpaceEntry{Who: "@ops", Role: people.SpaceWrites})
+	if got, want := ac.PageMark("spaces/dev/x", AsUser("alice")).Title, "dev: bob and carol read, alice and @ops write"; got != want {
 		t.Errorf("readers and writers: %q, want %q", got, want)
 	}
-	set(wiki.SpaceEntry{Who: "alice", Role: people.SpaceOwns}, wiki.SpaceEntry{Who: "bob", Role: people.SpaceWrites})
-	if got, want := wk.PageMark("spaces/dev/x", wiki.AsUser("alice")).Title, "dev: alice and bob see this page"; got != want {
+	set(people.SpaceEntry{Who: "alice", Role: people.SpaceOwns}, people.SpaceEntry{Who: "bob", Role: people.SpaceWrites})
+	if got, want := ac.PageMark("spaces/dev/x", AsUser("alice")).Title, "dev: alice and bob see this page"; got != want {
 		t.Errorf("no reader: %q, want %q", got, want)
 	}
 }

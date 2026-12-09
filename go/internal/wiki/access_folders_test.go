@@ -1,106 +1,13 @@
 package wiki_test
 
 import (
-	"net/url"
 	"os/exec"
-	"path/filepath"
 	"strings"
 	"testing"
 	"zonewiki/internal/people"
-	"zonewiki/internal/place"
-	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
 )
-
-// A note is one at the wiki's top or at the top of a user's own folder,
-// spelled as Zonewiki writes it (IsQuicknote).
-func TestANoteIsInTheUsersFolderAsSpelled(t *testing.T) {
-	t.Parallel()
-	wk := wikitest.New(t, nil)
-	wikitest.WithUsers(t, wk, "alice")
-	for slug, want := range map[string]bool{
-		"2026-03-01_10-00-00_idea":                  true,
-		"2026-03-01_10-00-00_idea/x":                true,
-		"spaces/~/alice/2026-03-01_10-00-00_idea":   true,
-		"spaces/~/carol/2026-03-01_10-00-00_idea":   false, // no user's folder
-		"Spaces/~/alice/2026-03-01_10-00-00_idea":   false, // the pattern is in lower case
-		"spaces/~/alice/x/2026-03-01_10-00-00_idea": false,
-		"notes/2026-03-01_10-00-00_idea":            false,
-	} {
-		if got := wk.IsQuicknote(slug); got != want {
-			t.Errorf("%s: %v", slug, got)
-		}
-	}
-}
-
-// The task store keeps each owner's files where it always did, and reads
-// an owner back from a path as it did: Zonewiki tells it where
-// (OwnerFolder, FolderOwner), with or without users, whatever the name;
-// but for a private space's folder, which is now that space's.
-func TestTheTaskStoreKeepsEachOwnerWhereItDid(t *testing.T) {
-	t.Parallel()
-	wk := wikitest.New(t, nil)
-	// What the store built itself when it was told the folders' names.
-	wasDir := func(owner string) string {
-		base := wk.Cfg.Data
-		if g, ok := strings.CutPrefix(owner, "@"); ok && g != "" {
-			base = filepath.Join(base, "spaces", g)
-		} else if strings.Contains(owner, "/") {
-			base = filepath.Join(base, "spaces", "~") // the other change: a "/" in no private space's spelling is no one's (OwnerFolder)
-		} else if owner != "" {
-			base = filepath.Join(base, "spaces", "~", owner)
-		}
-		return filepath.Join(base, "_tasks")
-	}
-	wasOwner := func(rel string) (string, bool) {
-		parts := strings.Split(rel, "/")
-		dir := parts[:len(parts)-1]
-		if n := len(dir); n >= 3 && dir[n-2] == "lists" && dir[n-3] == "_tasks" {
-			dir = dir[:n-2]
-		}
-		switch {
-		case len(dir) == 1 && dir[0] == "_tasks":
-			return "", true
-		case len(dir) == 4 && dir[3] == "_tasks" && dir[0] == "spaces" && dir[1] == "~" && dir[2] != "" && dir[2][0] != '@':
-			return dir[2], true
-		case len(dir) == 5 && dir[4] == "_tasks" && strings.Join(dir[:4], "/") == "spaces/~/alice/sub":
-			return "alice/sub", true // the one change: a private space's folder is that space's (FolderOwner)
-		case len(dir) == 3 && dir[2] == "_tasks" && dir[0] == "spaces" && dir[1] != "" && dir[1][0] != '~':
-			return "@" + dir[1], true
-		}
-		return "", false
-	}
-	owners := []string{"", "alice", "carol", "Alice", "@dev", "@ops", "@", "@@dev", "@Not_A_Group", "@dev/../alice",
-		"a/../../x", "../x", "x y", "@ſ", "private", "groups", "alice/", "@dev/"}
-	var rels []string
-	for _, folder := range []string{"", "spaces/~/alice", "spaces/~/carol", "spaces/~/@dev", "spaces/~", "spaces/~alice", "spaces/", "spaces", "spaces/dev",
-		"spaces/Not_A_Group", "spaces/alice", "Spaces/~/alice", "SPACES/dev", "spaceſ/dev", "notes/x", "spaces/~/alice/sub",
-		"spaces/dev/sub", "x/spaces/~/alice", "notes", "private/alice", "groups/dev"} {
-		for _, file := range []string{"_tasks/tasks.json", "_tasks/closed.json", "_tasks/lists/l/tasks.json",
-			"_tasks/lists/diary/closed-2025-01.json"} {
-			rels = append(rels, strings.TrimPrefix(folder+"/"+file, "/"))
-		}
-	}
-	for _, users := range []bool{false, true} {
-		if users {
-			wikitest.WithGroups(t, wk, nil, "alice:dev", "bob")
-		} else {
-			wk.Settings().Users = nil
-		}
-		for _, owner := range owners {
-			if got, want := wk.TaskFiles.Dir(taskmodel.ParseOwner(owner)), wasDir(owner); got != want {
-				t.Errorf("users %v, %q: %s, was %s", users, owner, got, want)
-			}
-		}
-		for _, rel := range rels {
-			got, ok := wk.TaskFiles.FileOwner(rel)
-			if want, wok := wasOwner(rel); got.String() != want || ok != wok {
-				t.Errorf("users %v, %s: %q %v, was %q %v", users, rel, got, ok, want, wok)
-			}
-		}
-	}
-}
 
 // What lies uncommitted in a group's folder that the writer isn't in, or
 // in another user's, is committed first, under the folder's name: as
@@ -125,25 +32,6 @@ func TestOthersFilesInAGroupsFolderAreSavedUnderItsName(t *testing.T) {
 		}
 		if got := strings.TrimSpace(wk.RunGit("log", "-1", "--format=%s").Stdout); got != c.want {
 			t.Errorf("the commit of %s: %q, want %q", c.files, got, c.want)
-		}
-	}
-}
-
-// A group's home is linked by its route, /groups/<group>, for every name a
-// group can have, whatever folder its pages are kept in.
-func TestAGroupsHomeIsLinkedByItsRoute(t *testing.T) {
-	t.Parallel()
-	for _, g := range []string{"dev", "a", "0", "a-b", "ops-2", strings.Repeat("z", 40), "abcdefghijklmnopqrstuvwxyz0123456789-"} {
-		if !place.GroupNameRE.MatchString(g) {
-			t.Fatalf("%s is no group's name", g)
-		}
-		if got, was := wiki.GroupHomeURL(g), "/groups/"+g; got != was {
-			t.Errorf("%s: %s, was %s", g, got, was)
-		}
-	}
-	for _, r := range "abcdefghijklmnopqrstuvwxyz0123456789-" {
-		if url.PathEscape(string(r)) != string(r) {
-			t.Errorf("%c is escaped in a path", r)
 		}
 	}
 }

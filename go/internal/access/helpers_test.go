@@ -1,0 +1,199 @@
+package access
+
+// The helpers the access layer's own tests call: an access layer alone
+// (testAccess), made as the wiki's testWiki makes a wiki, but without one,
+// and the wiki's test helpers its moved tests use, copied.
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+	"zonewiki/internal/people"
+	"zonewiki/internal/refusal"
+	"zonewiki/internal/settingsfile"
+	"zonewiki/internal/store"
+	"zonewiki/internal/taskfiles"
+)
+
+// testAccess gives the test an access layer of its own: a store of a
+// fresh folder with these pages (slug → text; pages under secret/ are not
+// for sharing) and the settings testWiki writes (store.NewIn), the access
+// layer on it with the task store's two hooks from above doing nothing (no
+// pages to catch up with or carry into), and the main space's first list
+// written, as testWiki does. Of the store's hooks, a change of the
+// settings ends the grants of who is gone (access's part of the wiki's
+// settingsTaken); a commit is real, but nothing follows it (no mark of the
+// task files: that is the wiki's). When the test ends, a pack it started
+// and a change of the settings waiting have ended, so that its folder can
+// go.
+func testAccess(t testing.TB, pages map[string]string) *Access {
+	t.Helper()
+	var ac *Access
+	st, err := store.NewIn(t.TempDir(), pages, "noshare = #noshare, secret/\n",
+		func(store.Commit) {},
+		func(old, s *people.Settings) { ac.EndGoneUsersGrants(old, s) })
+	if err != nil {
+		t.Fatal(err)
+	}
+	ac = NewAccess(st, func([]string) {}, func([]taskfiles.Moved) []string { return nil })
+	t.Cleanup(func() { settleAccess(ac) })
+	if err := ac.WriteMainSpace(""); err != nil {
+		t.Fatal(err)
+	}
+	return ac
+}
+
+// settleAccess: what the store still has running ended, as Wiki.Settle
+// waits for it: a pack a commit started (waited for up to ten seconds),
+// and a change of the settings waiting for the requests running.
+func settleAccess(ac *Access) {
+	for end := time.Now().Add(10 * time.Second); ; time.Sleep(5 * time.Millisecond) {
+		ac.Packing.Lock()
+		running := ac.Packing.Running
+		ac.Packing.Unlock()
+		if !running || time.Now().After(end) {
+			break
+		}
+	}
+	ac.Draining.Wait()
+}
+
+func fileText(t *testing.T, path string) string {
+	t.Helper()
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return ""
+	}
+	return string(b)
+}
+
+// writeTasks writes owner's open tasks as a file edited by hand has them.
+func writeTasks(t *testing.T, ac *Access, owner Owner, tasks ...*Task) {
+	t.Helper()
+	if err := taskfiles.Write(ac.TaskFiles.OpenPath(owner), tasks); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func withUsers(t *testing.T, ac *Access, names ...string) {
+	t.Helper()
+	ac.Settings().Users = map[string]*people.User{}
+	for _, n := range names {
+		ac.Settings().Users[n] = &people.User{Name: n}
+	}
+}
+
+// configAccess: a test wiki with this settings file, Zonewiki started on it,
+// and a space's file for each group it names (WriteGroupSpaces).
+func configAccess(t *testing.T, text string) (*Access, string) {
+	t.Helper()
+	ac := testAccess(t, nil)
+	path := ac.ConfigPath()
+	if text != "" {
+		if err := settingsfile.Write(path, text); err != nil {
+			t.Fatal(err)
+		}
+	}
+	f, err := people.ReadConfigFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := people.LoadSettings(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := ac.WriteGroupSpaces(s); err != nil {
+		t.Fatal(err)
+	}
+	if people.ReloadEvery != 0 { // the wiki's own tests set it once, for tests that run at once (TestMain)
+		set(t, &people.ReloadEvery, 0)
+	}
+	ac.StartSettings(s)
+	return ac, path
+}
+
+// entriesUser: a user's section of a settings file, with more lines.
+func entriesUser(name, more string) string {
+	return "[user " + name + "]\npassword = " + people.HashPassword(name+"-pw") + "\n" + more
+}
+
+// withGroups: users as "name" or "name:group,group", and the groups made of
+// groups (group → what it includes), as a settings file would give them;
+// each group's folder its people's, as a space's file of @<group>:writes
+// makes it (WriteGroupSpaces).
+func withGroups(t *testing.T, ac *Access, includes map[string][]string, users ...string) {
+	t.Helper()
+	s := ac.Settings()
+	s.Users, s.Includes = map[string]*people.User{}, includes
+	for _, u := range users {
+		name, groups, _ := strings.Cut(u, ":")
+		s.Users[name] = &people.User{Name: name}
+		if groups != "" {
+			s.Users[name].Groups = strings.Split(groups, ",")
+		}
+	}
+	s.JoinGroups()
+	if err := ac.WriteGroupSpaces(s); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func writeTestPage(t *testing.T, ac *Access, rel string) {
+	t.Helper()
+	p := filepath.Join(ac.Cfg.Data, filepath.FromSlash(rel))
+	if err := os.MkdirAll(filepath.Dir(p), 0o777); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(p, []byte("# P\n"), 0o666); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func refusedWith(err error, kind refusal.Refusal) bool {
+	rf, ok := refusal.RefusalOf(err)
+	return ok && rf.Kind == kind
+}
+
+// opsAccess: membersWiki (alice in dev and ops, bob in design, carol in dev
+// and disabled, dana an admin in no group, vera a viewer in ops) with
+// frank, an editor in no group, and the space garden that alice owns and
+// bob writes in, with a page.
+func opsAccess(t *testing.T) *Access {
+	t.Helper()
+	ac := membersWiki(t)
+	ac.Settings().Users["frank"] = &people.User{Name: "frank"}
+	writeSpace(t, ac, "garden", "title = The garden\nmembers = alice:owns, bob:writes\n")
+	writeTestPage(t, ac, "spaces/garden/beds.md")
+	return ac
+}
+
+// whileHeld: change is made while a request is held open (BeginRequest),
+// so it waits for that request; check is asked then, before it ends.
+func whileHeld(t *testing.T, ac *Access, change, check func()) {
+	t.Helper()
+	before := ac.Settings()
+	ac.BeginRequest()
+	defer ac.EndRequest()
+	change()
+	if ac.Settings() != before || ac.LatestSettings() == before {
+		t.Fatal("the change isn't waiting for the request held open")
+	}
+	check()
+}
+
+// clock replaces now for a test.
+func clock(t *testing.T, ac *Access, at time.Time) *time.Time {
+	t.Helper()
+	cur := at
+	set(t, &ac.Clock, func() time.Time { return cur })
+	return &cur
+}
+
+// set changes a variable for one test.
+func set[T any](t *testing.T, v *T, to T) {
+	old := *v
+	*v = to
+	t.Cleanup(func() { *v = old })
+}

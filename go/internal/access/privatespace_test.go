@@ -1,0 +1,291 @@
+package access
+
+import (
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"zonewiki/internal/pagefiles"
+	"zonewiki/internal/people"
+	"zonewiki/internal/place"
+	"zonewiki/internal/store"
+)
+
+// A private space is found by its file in the space book, under its very
+// user: spaces/~/alice/journal/… is the space journal of alice's where
+// .zone/spaces/~alice/journal is there, and anywhere else in her folder
+// (with no file, the page journal beside the folder, a look-alike spelling)
+// the personal space's. Case is folded as PlaceOf folds the rest of the path.
+func TestAPrivateSpaceIsFoundByItsFile(t *testing.T) {
+	ac := spacesWiki(t)
+	alice := func(space string) place.Place { return place.Place{Kind: place.OfUser, Name: "alice", Space: space} }
+	if got := ac.PlaceOf("spaces/~/alice/journal/x"); got != alice("") {
+		t.Errorf("without a file: %+v", got)
+	}
+	writeSpace(t, ac, "~alice/journal", "title = Journal\n")
+	for rel, want := range map[string]place.Place{
+		"spaces/~/alice/journal/x":           alice("journal"),
+		"spaces/~/alice/journal/a/b.md":      alice("journal"),
+		"Spaces/~/Alice/JOURNAL/x":           alice("journal"),
+		"spaces/~/alice/x/../journal/x":      alice("journal"),
+		"spaces/~/alice/journal":             alice(""), // the page journal beside the folder
+		"spaces/~/alice/journal.md":          alice(""),
+		"spaces/~/alice/journaſ/x":           alice(""), // a look-alike is another folder's name
+		"spaces/~/alice/x/journal/y":         alice(""),
+		"spaces/~/bob/journal/x":             {Kind: place.OfUser, Name: "bob"},
+		"spaces/journal/x":                   {Kind: place.OfSpace, Name: "journal"},
+		"spaces/~alice/journal/x":            {Kind: place.OfNoOne},
+		"spaces/~/alice/journal/../../bob/x": {Kind: place.OfUser, Name: "bob"},
+	} {
+		if got := ac.PlaceOf(rel); got != want {
+			t.Errorf("%s: %+v, want %+v", rel, got, want)
+		}
+	}
+	if got := alice("journal").Folder(); got != "spaces/~/alice/journal" {
+		t.Errorf("its folder: %q", got)
+	}
+	if !ac.CanSee(AsUser("alice"), "spaces/~/alice/journal/x") || ac.CanSee(AsUser("bob"), "spaces/~/alice/journal/x") ||
+		ac.CanSee(AsUser("dana"), "spaces/~/alice/journal/x") {
+		t.Error("seen by someone else than alice alone")
+	}
+	if got := ac.PrivateSpaces(AsUser("alice")); len(got) != 1 || got[0].Name != "journal" || got[0].Title != "Journal" {
+		t.Errorf("alice's private spaces: %+v", got)
+	}
+	if got := ac.PrivateSpaces(AsUser("bob")); len(got) != 0 {
+		t.Errorf("bob's private spaces: %+v", got)
+	}
+}
+
+// A user's private spaces from the book, A–Z by title, the name where it
+// has none; to no one else, nor a connection not given Private.
+func TestAUsersPrivateSpacesAreTheirsAlone(t *testing.T) {
+	ac := spacesWiki(t)
+	writeSpace(t, ac, "~alice/papers", "title = Papers\n")
+	writeSpace(t, ac, "~alice/journal", "title = Journal\n")
+	writeSpace(t, ac, "~alice/zz", "members = bob\n")
+	var got []string
+	for _, sp := range ac.PrivateSpaces(AsUser("alice")) {
+		got = append(got, sp.Name+"="+sp.Title)
+	}
+	if want := []string{"journal=Journal", "papers=Papers", "zz=zz"}; !slices.Equal(got, want) {
+		t.Errorf("%q, want %q", got, want)
+	}
+	for _, who := range []Asker{AsUser("bob"), AsUser(store.Visitor), {}, {Name: "alice", NoPrivate: true}} {
+		if got := ac.PrivateSpaces(who); len(got) != 0 {
+			t.Errorf("%+v is given %+v", who, got)
+		}
+	}
+}
+
+// A private space's file widens nothing and fails closed: a members line is
+// read as nothing (alice's alone still, in no list of bob's spaces), a file
+// that can't be read, an empty one, one under a name no space may have or
+// spelt otherwise, one not a file, and one under a name that is no user's
+// leave the folder what it is without them: a folder of Private, or no
+// one's for no user. None makes a made space.
+func TestAPrivateSpacesFileFailsClosed(t *testing.T) {
+	ac := spacesWiki(t)
+	alice := place.Place{Kind: place.OfUser, Name: "alice"}
+	writeSpace(t, ac, "~alice/shared-with-bob", "members = bob:owns, everyone\ntitle = Mine\n")
+	p := ac.PlaceOf("spaces/~/alice/shared-with-bob/x")
+	if p != (place.Place{Kind: place.OfUser, Name: "alice", Space: "shared-with-bob"}) || ac.CanSee(AsUser("bob"), "spaces/~/alice/shared-with-bob/x") ||
+		ac.Sees(p, AsUser("frank")) || slices.Contains(ac.SpaceNames(), "shared-with-bob") {
+		t.Errorf("members widened it: %+v", p)
+	}
+	if got := ac.Settings().Spaces().SpacesNaming("bob", nil, true, false); len(got) != 0 {
+		t.Errorf("bob's spaces: %v", got)
+	}
+	for name, text := range map[string]string{
+		"~alice/broken":  "[user bob]\ntitle = x\n",
+		"~alice/unknown": "title = x\nowner = bob\n",
+		"~alice/empty":   "",
+		"~alice/private": "title = x\n",
+		"~alice/main":    "title = x\n",
+		"~alice/Caps":    "title = x\n",
+		"~alice/_tasks":  "title = x\n",
+		"~Alice/upper":   "title = x\n",
+	} {
+		log := stderrOf(t, func() { writeSpace(t, ac, name, text) })
+		folder := strings.ToLower(strings.TrimPrefix(name, "~alice/"))
+		if got := ac.PlaceOf("spaces/~/alice/" + folder + "/x"); got != alice {
+			t.Errorf("%s: %+v", name, got)
+		}
+		if name == "~alice/broken" && !strings.Contains(log, "can't be read") {
+			t.Errorf("%s: the log says %q", name, log)
+		}
+	}
+	if err := os.MkdirAll(ac.StatePath(people.SpaceFilesDir, "~alice", "folder"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	ac.TakeSpacesNow()
+	if got := ac.PlaceOf("spaces/~/alice/folder/x"); got != alice {
+		t.Errorf("a folder as the file: %+v", got)
+	}
+	writeSpace(t, ac, "~nobody/journal", "title = x\n")
+	if got := ac.PlaceOf("spaces/~/nobody/journal/x"); got != (place.Place{Kind: place.OfNoOne}) {
+		t.Errorf("no user's: %+v", got)
+	}
+	writeSpace(t, ac, "~alice/journal", "title = Journal\n")
+	if err := os.Remove(ac.StatePath(people.SpaceFilesDir, "~alice", "journal")); err != nil {
+		t.Fatal(err)
+	}
+	ac.TakeSpacesNow()
+	if got := ac.PlaceOf("spaces/~/alice/journal/x"); got != alice {
+		t.Errorf("its file taken away: %+v", got)
+	}
+}
+
+// A space book that can't be read at all is read as an empty one, as for the
+// made spaces: every made space no one's, every private space a folder of
+// its user's Private, still theirs alone.
+func TestAnUnreadSpaceBookLeavesPrivateSpacesFolders(t *testing.T) {
+	ac := spacesWiki(t)
+	writeSpace(t, ac, "~alice/journal", "title = Journal\n")
+	dir := ac.StatePath(people.SpaceFilesDir)
+	if err := os.RemoveAll(dir); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(dir, []byte("not a folder"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	log := stderrOf(t, ac.TakeSpacesNow)
+	if got := ac.PlaceOf("spaces/~/alice/journal/x"); got != (place.Place{Kind: place.OfUser, Name: "alice"}) || !ac.CanSee(AsUser("alice"), "spaces/~/alice/journal/x") {
+		t.Errorf("%+v", got)
+	}
+	if !strings.Contains(log, "can't be read") {
+		t.Errorf("the log says %q", log)
+	}
+}
+
+// What tells one book from another (the search index's places, caches)
+// tells a private space's file too, and the file's change is taken up.
+func TestAPrivateSpacesFileIsTakenUp(t *testing.T) {
+	ac := spacesWiki(t)
+	before := ac.Settings().Spaces().Key()
+	writeSpace(t, ac, "~alice/journal", "title = Journal\n")
+	after := ac.Settings().Spaces().Key()
+	if before == after {
+		t.Error("the key didn't change")
+	}
+	log := stderrOf(t, func() { writeSpace(t, ac, "~alice/journal", "title = My journal\n") })
+	if !strings.Contains(log, "spaces/: a private space's file") || strings.Contains(log, "journal") {
+		t.Errorf("the log says %q", log)
+	}
+	if got := ac.PrivateSpaces(AsUser("alice")); len(got) != 1 || got[0].Title != "My journal" {
+		t.Errorf("%+v", got)
+	}
+	if b := ac.Settings().Spaces(); people.LoadSpaceBook(ac.StatePath(people.SpaceFilesDir), b) != b {
+		t.Error("a look with nothing changed made a new book")
+	}
+}
+
+// Move folder…'s refusal of a space's own folder knows a private space's
+// once its user finds it: to anyone else it is a folder like the others of
+// alice's, which their move then finds not there.
+func TestAPrivateSpacesTopIsASpacesTop(t *testing.T) {
+	ac := spacesWiki(t)
+	if ac.SpaceTop(AsUser("alice"), "spaces/~/alice/journal") {
+		t.Error("without a file")
+	}
+	writeSpace(t, ac, "~alice/journal", "title = Journal\n")
+	for folder, want := range map[string]bool{
+		"spaces/~/alice/journal":   true,
+		"Spaces/~/alice/Journal":   true,
+		"spaces/~/alice/journal/a": false,
+		"spaces/~/alice/other":     false,
+		"spaces/~/alice":           true,
+		"spaces/dev":               true,
+		"notes":                    false,
+	} {
+		if got := ac.SpaceTop(AsUser("alice"), folder); got != want {
+			t.Errorf("%s: %v", folder, got)
+		}
+	}
+	for _, who := range []Asker{AsUser("bob"), AsUser("dana"), {Name: "alice", NoPrivate: true}} {
+		if ac.SpaceTop(who, "spaces/~/alice/journal") {
+			t.Errorf("%+v finds it a space's top", who)
+		}
+	}
+}
+
+// The setter's name check: a file named index, or a name only a page or
+// Zonewiki's own folder has, makes no space; the owner's personal folder
+// is still the personal space's own (PlaceAt) whatever spaces it holds,
+// and its page of a space's name is the personal space's.
+func TestAPrivateSpacesNameIsChecked(t *testing.T) {
+	ac := spacesWiki(t)
+	writeSpace(t, ac, "~alice/index", "title = x\n")
+	writeSpace(t, ac, "~alice/x", "title = x\n")
+	if got := ac.PlaceOf("spaces/~/alice/index/a"); got.Space != "" {
+		t.Errorf("index: %+v", got)
+	}
+	if got, ok := ac.PlaceAt("spaces/~/alice"); !ok || got != (place.Place{Kind: place.OfUser, Name: "alice"}) {
+		t.Errorf("the personal folder: %+v %v", got, ok)
+	}
+	if got, ok := ac.PlaceAt("spaces/~/alice/x"); !ok || got.Space != "x" {
+		t.Errorf("the space's folder: %+v %v", got, ok)
+	}
+	if got := ac.PlaceOf("spaces/~/alice/x.md"); got.Space != "" {
+		t.Errorf("the page x: %+v", got)
+	}
+}
+
+// The people of a place are kept for the places the settings know: a
+// private space whose file isn't in the book is none.
+func TestThePeopleOfNoPrivateSpaceAreNotKept(t *testing.T) {
+	ac := spacesWiki(t)
+	writeSpace(t, ac, "~alice/journal", "title = x\n")
+	f := ac.Settings().People()
+	if !f.Kept(place.Place{Kind: place.OfUser, Name: "alice", Space: "journal"}) || f.Kept(place.Place{Kind: place.OfUser, Name: "alice", Space: "nofile"}) {
+		t.Error("kept wrongly")
+	}
+}
+
+// The Private module holds the personal space and then each private space
+// found by its file, A–Z by title (PrivatePlaces), each the place its pages
+// are found in, so the switcher counts their pages as Private; with the
+// book unreadable the personal space alone, and to whom Private isn't
+// there nothing, as before.
+func TestPrivatePlacesHoldThePrivateSpaces(t *testing.T) {
+	ac := spacesWiki(t)
+	writeSpace(t, ac, "~alice/papers", "title = A papers\n")
+	writeSpace(t, ac, "~alice/journal", "title = B journal\n")
+	got := ac.PrivatePlaces(AsUser("alice"))
+	want := []place.Place{{Kind: place.OfUser, Name: "alice"}, ac.PlaceOf("spaces/~/alice/papers/x"), ac.PlaceOf("spaces/~/alice/journal/x")}
+	if !slices.Equal(got, want) || want[1].Space != "papers" {
+		t.Errorf("%+v, want %+v", got, want)
+	}
+	if got := ac.PrivatePlaces(Asker{Name: "alice", NoPrivate: true}); got != nil {
+		t.Errorf("a connection not given Private: %+v", got)
+	}
+	dir := ac.StatePath(people.SpaceFilesDir)
+	if err := os.RemoveAll(dir); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(dir, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	stderrOf(t, ac.TakeSpacesNow)
+	if got := ac.PrivatePlaces(AsUser("alice")); !slices.Equal(got, []place.Place{{Kind: place.OfUser, Name: "alice"}}) {
+		t.Errorf("the book unreadable: %+v", got)
+	}
+}
+
+// A guide pulls in only pages of its own place (docs/spec/spaces.md,
+// Guides in a space), and a private space is a place of its own: a guide
+// of the personal space pulls in no page of a private space of its user's,
+// nor the other way, as a space's guide pulls in none of another space's.
+func TestAGuidePullsInOnlyItsOwnPrivateSpacesPages(t *testing.T) {
+	ac := spacesWiki(t)
+	writeSpace(t, ac, "~alice/journal", "title = Journal\n")
+	root := pagefiles.ResolvePath(ac.Cfg.Data)
+	at := func(rel string) string { return filepath.Join(root, filepath.FromSlash(rel)) }
+	if ac.SamePlace(root, at("spaces/~/alice/AGENTS.md"), at("spaces/~/alice/journal/x.md")) ||
+		ac.SamePlace(root, at("spaces/~/alice/journal/AGENTS.md"), at("spaces/~/alice/x.md")) {
+		t.Error("a guide pulls in a page of another of her private spaces")
+	}
+	if !ac.SamePlace(root, at("spaces/~/alice/journal/AGENTS.md"), at("spaces/~/alice/journal/a/x.md")) {
+		t.Error("a private space's guide doesn't pull in its own pages")
+	}
+}
