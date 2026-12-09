@@ -10,6 +10,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/store"
+	"zonewiki/internal/tasksyntax"
 )
 
 // viewBackWait: what ch gives within a while, or the test fails on what.
@@ -117,6 +118,17 @@ func TestATaskReadDuringARenamesCommitSeesItWhole(t *testing.T) {
 			for _, task := range tasks {
 				if !c.renamed(task, ref) {
 					t.Errorf("%s during the commit: tags %v, list %q", task.Title, task.Tags, task.List)
+				}
+			}
+			if c.name == "list" { // the list's registry is written before the view goes back too
+				lists := make(chan map[string]tasksyntax.ListInfo, 1)
+				go func() { lists <- wk.TaskLists(alice) }()
+				named := false
+				for r, l := range viewBackWait(t, lists, "the lists read during the rename's commit") {
+					named = named || r != ref && strings.Contains(r+" "+l.Name, "flowers")
+				}
+				if !named {
+					t.Error("the lists read during the commit don't name the renamed list")
 				}
 			}
 			unlock()
