@@ -525,25 +525,24 @@ func (cn *Content) DropStagedCopies() {
 }
 
 // untracked: those of paths (in the wiki's folder) git doesn't track, by
-// one ls-files when there are any; a git error leaves none, said in the log.
+// the store's TrackedFiles when there are any; a git error leaves none, said in the log.
 func (cn *Content) untracked(paths []string) []string {
 	if len(paths) == 0 || !cn.Cfg.GitEnabled || !pagefiles.IsDir(filepath.Join(cn.Cfg.Data, ".git")) {
 		return paths
 	}
-	args := []string{"--literal-pathspecs", "ls-files", "-z", "--"}
-	for _, p := range paths {
+	rels := make([]string, len(paths))
+	for i, p := range paths {
 		rel, _ := filepath.Rel(cn.Cfg.Data, p)
-		args = append(args, filepath.ToSlash(rel))
+		rels[i] = filepath.ToSlash(rel)
 	}
-	r := cn.RunGit(args...)
-	if r.Code != 0 {
-		oplog.Logf("git can't say whether it tracks %d temp-like files in the uploads folders (%s): all are left", len(paths), strings.TrimSpace(r.Stderr))
+	tracked, err := cn.TrackedFiles(rels)
+	if err != nil {
+		oplog.Logf("git can't say whether it tracks %d temp-like files in the uploads folders (%v): all are left", len(paths), err)
 		return nil
 	}
-	tracked := strings.Split(r.Stdout, "\x00")
 	var left []string
 	for i, p := range paths {
-		if !slices.Contains(tracked, args[4+i]) {
+		if !tracked[rels[i]] {
 			left = append(left, p)
 		}
 	}

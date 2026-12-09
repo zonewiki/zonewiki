@@ -265,37 +265,7 @@ func (cn *Content) MergeText(base, theirs, mine, theirName string) (merged strin
 	if !cn.Cfg.GitEnabled {
 		return "", false, ErrNoMerge
 	}
-	dir := cn.StatePath("tmp")
-	if err := os.MkdirAll(dir, 0o777); err != nil {
-		return "", false, err
-	}
-	var files []string
-	defer func() {
-		for _, f := range files {
-			os.Remove(f)
-		}
-	}()
-	for _, text := range []string{mine, base, theirs} {
-		f, err := os.CreateTemp(dir, "merge-*")
-		if err != nil {
-			return "", false, err
-		}
-		files = append(files, f.Name())
-		_, err = f.WriteString(text)
-		if cerr := f.Close(); err == nil {
-			err = cerr
-		}
-		if err != nil {
-			return "", false, err
-		}
-	}
-	r := cn.RunGit("merge-file", "-p", "-L", "yours", "-L", "base", "-L", theirName, "--", files[0], files[1], files[2])
-	// The exit code is the number of conflicts, whose markers the text then
-	// has; anything else (255, a timeout, a git that didn't start) an error.
-	if r.Code != 0 && (r.Code > 127 || !strings.Contains(r.Stdout, "<<<<<<< ")) {
-		return "", false, errors.New("git merge-file: " + strings.TrimSpace(r.Stderr))
-	}
-	return r.Stdout, r.Code == 0, nil
+	return cn.GitMerge(mine, base, theirs, theirName)
 }
 
 // EditorSave is what the editor posts: the text, the file's hash as the

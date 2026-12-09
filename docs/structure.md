@@ -100,10 +100,10 @@ go/layers_guard_test.go says, and only the web serves HTTP.
     internal/tasksyntax, internal/tasklogic);
   - history: changes.go, lastchange.go, deletedpages.go (commit
     subjects' words: internal/commitwords);
-- **internal/store**: Content's store: gitstore.go, versions.go,
-  pagehistory.go, deletedhistory.go, commits.go, configfile.go
-  (settings in effect), config.go, mail.go, spool.go, usage.go,
-  storage.go, throttle.go, secret.go, wikiformat.go.
+- **internal/store**: the store: gitstore.go, versions.go,
+  pagehistory.go, deletedhistory.go, commits.go, textgit.go,
+  configfile.go (settings), config.go, mail.go, spool.go,
+  usage.go, storage.go, throttle.go, secret.go, wikiformat.go.
 - **internal/access**: the access layer Content embeds (*Access, ac;
   accessstruct.go): place.go (which place a path is; what a place is and
   where it is kept are internal/place), membership.go (who is in one for

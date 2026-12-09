@@ -145,18 +145,16 @@ func gitArgsStringLists(s *source, fd *ast.FuncDecl) map[types.Object]bool {
 // TestGitIsAskedThroughTheStore -v prints what the source has.
 // The history reads of 6.2 (a page's log, its renames, its uncommitted
 // change, the mentions' earlier text) have none any more, nor access's
-// reads of the past and a name's (6.4-A); the rest are for the steps
-// after it: content's search scan and tasks, the upgrade's.
+// reads of the past and a name's (6.4-A), nor search, merge and the
+// uploads' cleanup (6.4-C1); the rest: content's last-change scan and
+// tasks (6.4-C2), the upgrade's.
 var gitArgsToday = map[string]int{
-	"internal/content/grep.go GrepPages":               1,
 	"internal/content/lastchange.go LastCommitsNow":    2, // search's whole-history scan: the repository captured, its gits counted (lastCommitGit)
 	"internal/content/lastchange.go headOf":            1,
 	"internal/content/lastchange.go lastCommitGit":     1,
 	"internal/content/lastchange.go lastCommitsSince":  1,
 	"internal/content/lastchange.go scanLastCommits":   1,
 	"internal/content/lastchange.go startScan":         1,
-	"internal/content/merge.go MergeText":              1,
-	"internal/content/moveuploads.go untracked":        1,
 	"internal/content/tasklogic.go taskFileChangedIDs": 1,
 	"internal/content/tasksetup.go TasksChecked":       2,
 	"internal/content/tasksetup.go markTasksChecked":   1,

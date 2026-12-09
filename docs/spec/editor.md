@@ -580,7 +580,7 @@ so a busy page's auto-saves don't push out the text an idle editor started from:
 the texts handed out (`KeepGivenBase`: every text `/edit` gives, read_page's, a conflict's) and the texts saves write (`KeepBase`),
 each the 200 most recent,
 at most 20 MB,
-and merges with `git merge-file` (`MergeText`, `MergeSave`).
+and merges with `git merge-file` (`MergeText`, the store's `GitMerge`, `MergeSave`).
 
 ### A merged save in the editor
 

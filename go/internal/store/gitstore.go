@@ -1,6 +1,6 @@
 // Version history in git: setting the wiki's repository up, .zone/ kept
 // out of git (ExcludeState, UntrackState), commits, diffs (a page's log
-// across renames is changes.go's, grep over pages grep.go's).
+// across renames is changes.go's, grep over pages textgit.go's).
 
 package store
 

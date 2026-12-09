@@ -279,29 +279,30 @@ func TestAFolderKeepsNoSummaryOnAnOlderEntry(t *testing.T) {
 	}
 }
 
-// What git grep is told to read (grepSpecs) holds no file user may not see:
+// What git grep is told to read (seenScope) holds no file user may not see:
 // with users, the pages at the wiki's top that are no one's (a page named
-// spaces, private or groups, in any case) are left out of the top's
-// pattern, as the folders of places they don't see are never named; without
-// users nothing is.
+// spaces, private or groups, in any case) are left out of the top, as the
+// folders of places they don't see are never named; without users nothing is.
 func TestGrepReadsNoPageAtTheTopNoOneSees(t *testing.T) {
 	t.Parallel()
 	cn := testContent(t, map[string]string{"index": "# I\n", "private": "# P\n", "Groups": "# G\n", "spaces": "# S\n",
 		"spaces/~/alice/x": "# X\n", "notes/a": "# A\n"})
-	if got := cn.grepSpecs(access.AsUser("alice")); slices.ContainsFunc(got, func(s string) bool {
-		return s[:3] == ":(e" && s != ":(exclude,glob)**/_*/**" && s != ":(exclude,glob)**/.*/**"
-	}) {
-		t.Errorf("without users: %q", got)
+	if _, left := cn.seenScope(access.AsUser("alice")); len(left) != 0 {
+		t.Errorf("without users: %q", left)
 	}
 	withUsers(t, cn, "alice")
-	got := cn.grepSpecs(access.AsUser("alice"))
-	for _, want := range []string{":(glob)*.md", ":(exclude,glob)private.md", ":(exclude,glob)Groups.md", ":(exclude,glob)spaces.md",
-		":(glob)spaces/~/alice/**/*.md", ":(glob)notes/**/*.md"} {
-		if !slices.Contains(got, want) {
-			t.Errorf("no %q in %q", want, got)
+	folders, left := cn.seenScope(access.AsUser("alice"))
+	for _, want := range []string{"", "spaces/~/alice", "notes"} {
+		if !slices.Contains(folders, want) {
+			t.Errorf("no folder %q in %q", want, folders)
 		}
 	}
-	if slices.Contains(got, ":(exclude,glob)index.md") {
-		t.Errorf("index left out: %q", got)
+	for _, want := range []string{"private.md", "Groups.md", "spaces.md"} {
+		if !slices.Contains(left, want) {
+			t.Errorf("%q not left out: %q", want, left)
+		}
+	}
+	if slices.Contains(left, "index.md") {
+		t.Errorf("index left out: %q", left)
 	}
 }
